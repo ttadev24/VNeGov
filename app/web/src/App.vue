@@ -46,9 +46,12 @@ function logout() {
 
 <template>
   <header class="masthead">
-    <div>
-      <p class="kicker">DX-OS Open-Core · Một cửa phường/xã</p>
-      <h1>Trợ lý thủ tục</h1>
+    <div class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <div>
+        <p class="kicker">DX-OS Open-Core · Một cửa phường/xã</p>
+        <h1>Trợ lý thủ tục</h1>
+      </div>
     </div>
     <div class="who">
       <template v-if="kc.authenticated">
