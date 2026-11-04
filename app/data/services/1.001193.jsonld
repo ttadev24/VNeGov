@@ -26,11 +26,11 @@
       "required": true
     },
     {
-      "name": "Giấy tờ chứng minh thông tin về cư trú, chỉ khi cơ quan đăng ký hộ tịch không khai thác được thông tin cư trú từ Cơ sở dữ liệu quốc gia về dân cư (theo trang thủ tục; căn cứ khoản 2 Điều 14 Nghị định 104/2022/NĐ-CP, chưa có trong kho văn bản)",
+      "name": "Giấy tờ có giá trị chứng minh thông tin về cư trú (Thẻ Căn cước công dân, Giấy xác nhận thông tin về cư trú, Giấy thông báo số định danh cá nhân và thông tin công dân trong Cơ sở dữ liệu quốc gia về dân cư), chỉ khi không khai thác được thông tin cư trú trong Cơ sở dữ liệu quốc gia về dân cư (Nghị định 104/2022/NĐ-CP Điều 14 khoản 3, 4)",
       "required": false
     },
     {
-      "name": "Văn bản ủy quyền theo quy định của pháp luật, nếu ủy quyền thực hiện việc đăng ký khai sinh",
+      "name": "Văn bản ủy quyền, nếu ủy quyền cho người khác thực hiện; văn bản phải được chứng thực, trừ khi người được ủy quyền là ông, bà, cha, mẹ, con, vợ, chồng, anh, chị, em ruột của người ủy quyền (Thông tư 04/2020/TT-BTP Điều 2 khoản 1)",
       "required": false
     }
   ],
@@ -45,7 +45,9 @@
     "nd-120-2025/dieu-5",
     "nq-18-2026-hdnd-hcm/dieu-1",
     "nq-18-2026-hdnd-hcm/dieu-3",
-    "nq-18-2026-hdnd-hcm/phu-luc"
+    "nq-18-2026-hdnd-hcm/phu-luc",
+    "nd-104-2022/dieu-14",
+    "tt-04-2020-btp/dieu-2"
   ],
   "x:jurisdiction": "noi-cu-tru",
   "x:fields": [

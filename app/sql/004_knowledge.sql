@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS api.law_articles (
   replaced_by text,
   UNIQUE (law_slug, number)
 );
+-- Databases created before annexes were stored had number NOT NULL.
+ALTER TABLE api.law_articles ALTER COLUMN number DROP NOT NULL;
 COMMENT ON TABLE api.law_articles IS 'Từng Điều (hoặc Phụ lục) của văn bản; replaced_by trỏ tới Điều thay thế (không dùng để trả lời)';
 
 CREATE TABLE IF NOT EXISTS api.services (

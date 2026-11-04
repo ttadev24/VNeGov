@@ -37,7 +37,7 @@ test('every amount and deadline a service states is in an article it cites', () 
   for (const s of data.services) {
     const cited = s.legislation.map((id) => articles.get(id).text).join('\n')
     const claims = `${s.offers.description} ${s['x:processingTimeNote'] ?? ''}`
-    for (const token of claims.match(/\d{1,3}(\.\d{3})+|\d+ giờ|\d+ ngày làm việc/g) ?? []) {
+    for (const token of claims.match(/\d{1,3}(\.\d{3})+|\d+ giờ|\d+ (\([^)]*\) )?ngày làm việc|\d+ tháng/g) ?? []) {
       assert.ok(cited.includes(token), `${s.identifier}: "${token}" is not in a cited article`)
     }
     if (s.offers.price > 0) assert.ok(cited.includes(s.offers.price.toLocaleString('de-DE')), `${s.identifier}: price ${s.offers.price}`)
