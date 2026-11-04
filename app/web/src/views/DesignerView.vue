@@ -5,7 +5,7 @@
 import { ref, computed, onMounted } from 'vue'
 import Sortable from 'sortablejs'
 import { kc, api, login } from '../api.js'
-import { fmtDate, moved, withCertificate } from '../helpers.js'
+import { fmtDate, moved, withCertificate, domainOf } from '../helpers.js'
 
 const STATUS = { 'xuat-ban': 'Đã xuất bản', nhap: 'Bản nháp' }
 const TYPES = { text: 'Văn bản', number: 'Số', date: 'Ngày', choice: 'Lựa chọn', file: 'Tệp đính kèm' }
@@ -306,7 +306,7 @@ onMounted(() => kc.authenticated && load())
 
       <template v-else>
         <p><button type="button" class="primary" @click="edit(null)">Thêm thủ tục mới</button></p>
-        <button v-for="r in rows" :key="r.code" type="button" class="row as-button" :disabled="!!busy" @click="edit(r)">
+        <button v-for="r in rows" :key="r.code" type="button" class="row as-button" :data-domain="domainOf(r.code, (r.draft ?? r.jsonld)?.name ?? r.name)" :disabled="!!busy" @click="edit(r)">
           <div>
             <p class="doc-meta">{{ r.code }} · sửa ngày {{ fmtDate(r.updated_at) }} bởi {{ r.updated_by ?? '—' }}</p>
             <h3>{{ (r.draft ?? r.jsonld)?.name ?? r.name }}</h3>

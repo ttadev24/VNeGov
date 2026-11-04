@@ -3,7 +3,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { kc, api, publicApi, login } from '../api.js'
-import { fmtDate, dateInputValue } from '../helpers.js'
+import { fmtDate, dateInputValue, domainOf } from '../helpers.js'
 import Fields from '../Fields.vue'
 import Documents from '../Documents.vue'
 
@@ -74,7 +74,7 @@ onMounted(() => kc.authenticated && load())
 
       <template v-else>
         <p v-if="!requests.length && !busy">Bạn chưa nộp hồ sơ nào. <a href="#/thu-tuc">Xem các thủ tục</a></p>
-        <article v-for="r in requests" :key="r.id" class="row" :class="{ done: ['da-duyet', 'tu-choi'].includes(r.status) }">
+        <article v-for="r in requests" :key="r.id" class="row" :class="{ done: ['da-duyet', 'tu-choi'].includes(r.status) }" :data-domain="domainOf(r.service_code, r.title)">
           <div>
             <p class="doc-meta">Nộp ngày {{ fmtDate(r.created_at) }} · {{ wardNames.get(r.ward_code) ?? r.ward_code }}</p>
             <h3>{{ r.title }}</h3>
