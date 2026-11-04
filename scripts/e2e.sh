@@ -1,78 +1,133 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# End-to-end check of the demo flow through the app API (Tier 2 -> gateway -> Tier 1):
-# AI draft, submit, AI review step, approvals, and the access rules that must hold.
+# End-to-end check through the app API (Tier 2 -> gateway -> Tier 1): roles, ward claim and the public verify route.
+# Later tasks extend it with the filing, officer and assistant flows.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 
-APP=http://localhost:8000/api
+PUB=http://localhost:8000
+APP=$PUB/api
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi; }
 token() {
   curl -sf http://localhost:8080/realms/dxos/protocol/openid-connect/token -d grant_type=password \
     -d client_id=dxos-web -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token
 }
-call() { # user method path [json]
-  local t=${tokens[$1]}
-  curl -s -X "$2" -H "Authorization: Bearer $t" -H 'Content-Type: application/json' ${4:+-d "$4"} "$APP$3"
-}
-status() { curl -s -o /dev/null -w '%{http_code}' -X "$2" -H "Authorization: Bearer ${tokens[$1]}" \
-  -H 'Content-Type: application/json' ${4:+-d "$4"} "$APP$3"; }
+call() { curl -s -H "Authorization: Bearer ${tokens[$1]}" "$APP$2"; } # user path
 
 declare -A tokens
-for u in nhanvien1 nhanvien2 truongphong ketoan; do tokens[$u]=$(token "$u"); done
+tokens[an]=$(token dan.an)
+tokens[saigon]=$(token canbo.saigon)
+tokens[phucuong]=$(token canbo.phucuong)
+tokens[binh]=$(token dan.binh)
+tokens[quantri]=$(token quantri)
 
-for _ in $(seq 60); do [ "$(status nhanvien1 GET /processes)" = 200 ] && break; sleep 3; done
-pid_def=$(call nhanvien1 GET /processes | jq -r '.[] | select(.key=="de-nghi-mua-sam") | .id')
-check "process catalog lists de-nghi-mua-sam" true "$([ -n "$pid_def" ] && echo true)"
-check "app API needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$APP/processes")"
-
-draft=$(call nhanvien1 POST /agent/draft "$(jq -nc --arg p "$pid_def" \
-  '{processId:$p, text:"Cần mua 2 laptop Dell, 25 triệu mỗi cái, cho dự án X để thay máy hỏng"}')")
-echo "     AI draft: $draft"
-check "AI draft: quantity" 2 "$(jq -r .quantity <<<"$draft")"
-check "AI draft: unit price" 25000000 "$(jq -r .unitPrice <<<"$draft")"
-
-check "invalid number is rejected" 400 "$(status nhanvien1 POST /requests "$(jq -nc --arg p "$pid_def" \
-  '{processId:$p, values:{title:"x", project:"X", quantity:"hai", unitPrice:1}}')")"
-
-created=$(call nhanvien1 POST /requests "$(jq -nc --arg p "$pid_def" --argjson v "$draft" \
-  '{processId:$p, values:($v + {project:"X"})}')")
-pi=$(jq -r .process_instance_id <<<"$created")
-check "request created" true "$([ "$pi" != null ] && [ -n "$pi" ] && echo true)"
-
-verdict=null
-for _ in $(seq 40); do
-  verdict=$(call nhanvien1 GET /requests | jq -r --arg pi "$pi" '.[] | select(.process_instance_id==$pi) | .aiVerdict')
-  [ "$verdict" != null ] && break; sleep 3
+# The app answers only after the platform is up.
+for _ in $(seq 60); do
+  [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${tokens[an]}" "$APP/me")" = 200 ] && break
+  sleep 3
 done
-echo "     AI review: $(call nhanvien1 GET /requests | jq -r --arg pi "$pi" '.[] | select(.process_instance_id==$pi) | .aiReview')"
-check "AI review flags the over-budget request" can-luu-y "$verdict"
 
-within=$(call nhanvien1 POST /requests "$(jq -nc --arg p "$pid_def" \
-  '{processId:$p, values:{title:"3 màn hình LG 27 inch", project:"Y", quantity:3, unitPrice:6000000}}')" | jq -r .process_instance_id)
-verdict_y=null
-for _ in $(seq 40); do
-  verdict_y=$(call nhanvien1 GET /requests | jq -r --arg pi "$within" '.[] | select(.process_instance_id==$pi) | .aiVerdict')
-  [ "$verdict_y" != null ] && break; sleep 3
+check "citizen role" citizen "$(call an /me | jq -r '.roles[] | select(. == "citizen")')"
+check "citizen has no ward" null "$(call an /me | jq -r '.wardCode')"
+check "officer role" officer "$(call saigon /me | jq -r '.roles[] | select(. == "officer")')"
+check "officer ward comes from the token" 26740 "$(call saigon /me | jq -r '.wardCode')"
+check "designer role" designer "$(call quantri /me | jq -r '.roles[] | select(. == "designer")')"
+check "citizen is not an officer" 0 "$(call an /me | jq '[.roles[] | select(. == "officer" or . == "designer")] | length')"
+check "app API needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$APP/me")"
+check "encoded /api path still needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/%61pi/me")"
+check "encoded upload path still needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: text/plain' -d x "$PUB/%61pi/files")"
+check "citizen cannot revoke" 403 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer ${tokens[an]}" \
+  -H 'Content-Type: application/json' -d '{"reason":"x"}' "$APP/documents/$(cat /proc/sys/kernel/random/uuid)/revoke")"
+check "verify: unknown id" khong-ton-tai "$(curl -s "$PUB/public/verify/$(cat /proc/sys/kernel/random/uuid)" | jq -r .status)"
+check "verify: malformed id" khong-ton-tai "$(curl -s "$PUB/public/verify/not-a-uuid" | jq -r .status)"
+check "verify page is served without login" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/v/$(cat /proc/sys/kernel/random/uuid)")"
+check "linked data: legacy ward is replaced" true "$(curl -s -H 'Accept: application/ld+json' "$PUB/id/legacy-area/26740" | jq 'has("isReplacedBy")')"
+check "linked data: new ward lists what it replaces" true "$(curl -s "$PUB/id/area/26740?format=jsonld" | jq '.replaces | any(endswith("/id/legacy-area/26740"))')"
+check "linked data: unknown ward" 404 "$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: application/ld+json' "$PUB/id/area/00000")"
+check "linked data: browser gets the app page" text/html "$(curl -s -o /dev/null -w '%{content_type}' -H 'Accept: text/html' "$PUB/id/area/26740" | cut -d';' -f1)"
+
+# Assistant: a cited answer or a referral are both acceptable here (quality is measured by the eval set).
+ask=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/ask" \
+  -d '{"question":"Tôi ở phường Bến Nghé quận 1, làm giấy khai sinh cho con cần gì?"}')
+check "assistant: cited answer or referral" true "$(jq '(.kind == "answer" and (.citations | length > 0)) or .kind == "referred"' <<<"$ask")"
+check "assistant: question too long" 400 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+  -d "{\"question\":\"$(printf 'x%.0s' $(seq 501))\"}" "$PUB/public/ask")"
+codes=$(for _ in $(seq 11); do curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' -d '{}' "$PUB/public/ask"; done)
+check "assistant: rate limited within a minute" 429 "$(tail -1 <<<"$codes")"
+
+# Filing: dan.an files a birth registration for ward 26740 and sees it being processed.
+post() { curl -s -X POST -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/json' -d "$3" "$APP$2"; } # user path body
+check "public services: khai sinh is published" 1 "$(curl -s "$PUB/public/services" | jq '[.[] | select(.code == "1.001193")] | length')"
+svc=$(call an /services | jq -c '.[] | select(.code == "1.001193")')
+check "services: form comes with the service" true "$(jq '.form | length > 0' <<<"$svc")"
+values=$(jq -c '[.form[] | select(.writable)] | map({key: .id, value: (if .type == "date" then "2026-01-15" elif .type == "enum" then .enumValues[0].id elif .type == "long" then 1 else "Nguyễn Văn An" end)}) | from_entries' <<<"$svc")
+check "filing: unknown ward is refused" 400 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer ${tokens[an]}" -H 'Content-Type: application/json' \
+  -d "{\"serviceCode\":\"1.001193\",\"wardCode\":\"00000\",\"values\":$values}" "$APP/requests")"
+filed=$(post an /requests "{\"serviceCode\":\"1.001193\",\"wardCode\":\"26740\",\"values\":$values}")
+check "filing: request created" true "$(jq 'has("processInstanceId")' <<<"$filed")"
+pid=$(jq -r .processInstanceId <<<"$filed")
+status_of() { call an /requests | jq -r --arg p "$pid" '.[] | select(.process_instance_id == $p) | .status'; }
+check "filing: appears as dang-xu-ly" dang-xu-ly "$(status_of)"
+
+# Officer: the AI-notes worker hands the request to review; only the officer of ward 26740 may handle it.
+code() { curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/json' "${@:3}" "$APP$2"; } # user path curl-args
+task_of() { # user taskKey: waits up to 110 s (under the 2-minute AI timer) for the task of this request
+  for _ in $(seq 55); do
+    t=$(call "$1" /tasks | jq -r --arg p "$pid" --arg k "$2" '.[] | select(.processInstanceId == $p and .taskDefinitionKey == $k) | .id')
+    [ -n "$t" ] && { echo "$t"; return; }
+    sleep 2
+  done
+}
+review=$(task_of saigon review)
+check "officer: request reaches review" true "$([ -n "$review" ] && echo true || echo false)"
+check "officer: AI notes are written by the worker" true "$(call saigon "/tasks/$review" | jq '.aiNotes | type == "array"')"
+check "officer: AI notes all carry a citation" true "$(call saigon "/tasks/$review" | jq '.aiNotes | all(.citation.uri | type == "string")')"
+check "officer of another ward: not in queue" 0 "$(call phucuong /tasks | jq --arg p "$pid" '[.[] | select(.processInstanceId == $p)] | length')"
+check "officer of another ward: detail 403" 403 "$(code phucuong "/tasks/$review")"
+check "officer of another ward: decision 403" 403 "$(code phucuong "/tasks/$review" -X POST -d '{"decision":"duyet"}')"
+check "officer: return needs a reason" 400 "$(code saigon "/tasks/$review" -X POST -d '{"decision":"tra-lai"}')"
+check "officer: return with a reason" 200 "$(code saigon "/tasks/$review" -X POST -d '{"decision":"tra-lai","comment":"Bổ sung bản chụp giấy chứng sinh"}')"
+check "citizen: request needs supplement" can-bo-sung "$(status_of)"
+supplement=$(task_of an supplement)
+check "citizen: resubmits the supplement" 200 "$(code an "/tasks/$supplement" -X POST -d "{\"values\":$values}")"
+review=$(task_of saigon review)
+check "officer: approves the resubmitted request" 200 "$(code saigon "/tasks/$review" -X POST -d '{"decision":"duyet"}')"
+check "citizen: request approved" da-duyet "$(status_of)"
+check "citizen: old reason is cleared on approval" null "$(call an /requests | jq -r --arg p "$pid" '.[] | select(.process_instance_id == $p) | .comment')"
+check "referred questions: officers only" 403 "$(code an /referred-questions)"
+check "referred questions: officer reads them" array "$(call saigon /referred-questions | jq -r type)"
+
+# Certificate: the marital status confirmation is issued only after the officer approves, then verified by its QR link.
+tthn=$(call an /services | jq -c '.[] | select(.code == "1.004873")')
+tvalues=$(jq -c '[.form[] | select(.writable)] | map({key: .id, value: (if .type == "date" then "1990-05-01" elif .type == "enum" then .enumValues[0].id else "Nguyễn Thị Ánh Tuyết" end)}) | from_entries' <<<"$tthn")
+before=$(call an /documents | jq -r '.[0].id // ""')
+pid=$(post an /requests "{\"serviceCode\":\"1.004873\",\"wardCode\":\"26740\",\"values\":$tvalues}" | jq -r .processInstanceId)
+check "certificate: nothing is issued before approval" "$before" "$(call an /documents | jq -r '.[0].id // ""')"
+review=$(task_of saigon review)
+check "certificate: officer approves" 200 "$(code saigon "/tasks/$review" -X POST -d '{"decision":"duyet"}')"
+doc=""
+for _ in $(seq 30); do
+  doc=$(call an /documents | jq -r '.[0].id // ""')
+  [ "$doc" != "$before" ] && break
+  sleep 2
 done
-echo "     AI review: $(call nhanvien1 GET /requests | jq -r --arg pi "$within" '.[] | select(.process_instance_id==$pi) | .aiReview')"
-check "AI review accepts the within-budget request" hop-le "$verdict_y"
-
-check "another employee cannot see the request (RLS)" 0 \
-  "$(call nhanvien2 GET /requests | jq --arg pi "$pi" '[.[] | select(.process_instance_id==$pi)] | length')"
-
-task_tp=$(call truongphong GET /tasks | jq -r --arg t "$(jq -r .title <<<"$created")" '[.[] | select(.title==$t)][0].id')
-check "head of dept gets the task" true "$([ "$task_tp" != null ] && echo true)"
-check "employee cannot open the head's task" 403 "$(status nhanvien1 GET "/tasks/$task_tp")"
-check "employee cannot decide the head's task" 403 "$(status nhanvien1 POST "/tasks/$task_tp" '{"values":{"decision":"duyet"}}')"
-check "unknown decision is rejected" 400 "$(status truongphong POST "/tasks/$task_tp" '{"values":{"decision":"ok"}}')"
-check "head approves" 200 "$(status truongphong POST "/tasks/$task_tp" '{"values":{"decision":"duyet","comment":"Đồng ý"}}')"
-
-task_kt=$(call ketoan GET /tasks | jq -r --arg t "$(jq -r .title <<<"$created")" '[.[] | select(.title==$t)][0].id')
-check "accountant approves" 200 "$(status ketoan POST "/tasks/$task_kt" '{"values":{"decision":"duyet"}}')"
-check "request ends approved" "Đã duyệt" \
-  "$(call nhanvien1 GET /requests | jq -r --arg pi "$pi" '.[] | select(.process_instance_id==$pi) | .status')"
+check "certificate: citizen sees the issued document" true "$([ -n "$doc" ] && [ "$doc" != "$before" ] && echo true || echo false)"
+check "certificate: officer of the ward sees it" 1 "$(call saigon /documents | jq --arg d "$doc" '[.[] | select(.id == $d)] | length')"
+check "certificate: officer of another ward does not" 0 "$(call phucuong /documents | jq --arg d "$doc" '[.[] | select(.id == $d)] | length')"
+check "certificate: another citizen does not" 0 "$(call binh /documents | jq --arg d "$doc" '[.[] | select(.id == $d)] | length')"
+check "certificate: PDF is served to the citizen" application/pdf "$(curl -s -o /dev/null -w '%{content_type}' -H "Authorization: Bearer ${tokens[an]}" "$APP/documents/$doc/pdf")"
+v=$(curl -s "$PUB/public/verify/$doc")
+check "verify: hop-le" hop-le "$(jq -r .status <<<"$v")"
+check "verify: holder is abbreviated" "Nguyễn T. Á. T." "$(jq -r .holder <<<"$v")"
+check "verify: ward and service names" "Phường Sài Gòn|Cấp Giấy xác nhận tình trạng hôn nhân" "$(jq -r '[.ward_name, .service_name] | join("|")' <<<"$v")"
+check "verify: no full name or birth date" false "$(jq 'tostring | contains("Tuyết") or contains("1990")' <<<"$v")"
+check "verify: valid about six months" true "$([ "$(date -d "$(jq -r .expires_at <<<"$v")" +%s)" -gt $(( $(date +%s) + 170 * 86400 )) ] && echo true || echo false)"
+check "revoke: officer of another ward is refused" 404 "$(code phucuong "/documents/$doc/revoke" -X POST -d '{"reason":"thử"}')"
+check "revoke: officer of the ward" 200 "$(code saigon "/documents/$doc/revoke" -X POST -d '{"reason":"Kiểm thử e2e"}')"
+v=$(curl -s "$PUB/public/verify/$doc")
+check "verify: da-thu-hoi after revoke" da-thu-hoi "$(jq -r .status <<<"$v")"
+check "verify: revoked time is shown" true "$(jq '.revoked_at != null' <<<"$v")"
 
 exit $fail

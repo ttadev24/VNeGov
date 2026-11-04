@@ -2,7 +2,19 @@
 # Declares licenses for files that cannot carry a comment header (https://reuse.software).
 version = 1
 
+# Copyright for every file without editing each one; licences come from file headers or the entry below.
 [[annotations]]
-path = ["**/*.json", ".gitignore", "**/.dockerignore"]
+path = "**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 DX-OS Open-Core contributors"
+
+[[annotations]]
+path = ["**/*.json", "**/*.jsonld", "**/*.csv", ".gitignore", "**/.dockerignore", "**/.gitkeep"]
 SPDX-FileCopyrightText = "2026 DX-OS Open-Core contributors"
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["app/data/areas-hcm.csv", "app/data/areas-vn-names.csv"]
+precedence = "override"
+SPDX-FileCopyrightText = "tranngocminhhieu/vietnamadminunits contributors"
+SPDX-License-Identifier = "MIT"

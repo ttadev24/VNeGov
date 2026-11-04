@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { fmtDate, citationHref, askHistory, mergeDraft, dateInputValue, moved, withCertificate, wardChain, entityRows } from './helpers.js'
+
+test('dates show as dd/mm/yyyy in the ward calendar', () => {
+  assert.equal(fmtDate('2026-11-04T10:15:00.000+07:00'), '04/11/2026')
+  assert.equal(fmtDate('2026-11-04T23:30:00.000Z'), '05/11/2026')
+  assert.equal(fmtDate('2026-11-04'), '04/11/2026')
+  assert.equal(fmtDate(null), '')
+  assert.equal(fmtDate('không phải ngày'), '')
+})
+
+test('citations link to the hash route of an /id/ path only', () => {
+  assert.equal(citationHref('http://localhost:8000/id/law/luat-ho-tich-2014/dieu-16'), '#/id/law/luat-ho-tich-2014/dieu-16')
+  assert.equal(citationHref('https://mc.example/id/area/26740'), '#/id/area/26740')
+  assert.equal(citationHref('javascript:alert(1)'), null)
+  assert.equal(citationHref('https://evil.example/other'), null)
+  assert.equal(citationHref(undefined), null)
+})
+
+test('history keeps the last 6 questions, cut to 500 characters, all as user turns', () => {
+  const h = askHistory(Array.from({ length: 8 }, (_, i) => `${i}`.padEnd(600, 'x')))
+  assert.equal(h.length, 6)
+  assert.ok(h.every((t) => t.role === 'user' && t.content.length === 500))
+  assert.equal(h[0].content[0], '2')
+})
+
+const fields = [
+  { id: 'name', type: 'string', writable: true },
+  { id: 'sex', type: 'enum', writable: true, enumValues: [{ id: 'Nam' }, { id: 'Nữ' }] },
+  { id: 'born', type: 'date', writable: true },
+  { id: 'age', type: 'long', writable: true },
+  { id: 'proof', type: 'string', writable: true },
+  { id: 'wardCode', type: 'string', writable: false },
+]
+
+test('a draft fills only what a field accepts and keeps what the citizen typed', () => {
+  const draft = { name: ' An ', sex: 'Khác', born: '04/11/2026', age: 'ba', proof: 'tep.pdf', wardCode: '1', extra: 'x' }
+  assert.deepEqual(mergeDraft(fields, { age: '30' }, draft, ['proof']), { age: '30', name: 'An' })
+  assert.deepEqual(mergeDraft(fields, {}, { sex: 'Nữ', born: '2026-11-04', age: 7 }), { sex: 'Nữ', born: '2026-11-04', age: '7' })
+  assert.deepEqual(mergeDraft(fields, { name: 'B' }, null), { name: 'B' })
+})
+
+test('date inputs get the day part of an ISO datetime', () => {
+  assert.equal(dateInputValue('2026-11-04T00:00:00.000+0000'), '2026-11-04')
+  assert.equal(dateInputValue('2026-11-04'), '2026-11-04')
+  assert.equal(dateInputValue(undefined), undefined)
+})
+
+test('moved returns a reordered copy and leaves the list alone', () => {
+  const list = ['a', 'b', 'c']
+  assert.deepEqual(moved(list, 0, 2), ['b', 'c', 'a'])
+  assert.deepEqual(moved(list, 2, 0), ['c', 'a', 'b'])
+  assert.deepEqual(moved(list, 1, 5), ['a', 'c', 'b'])
+  assert.equal(moved(list, 0, -1), list)
+  assert.deepEqual(list, ['a', 'b', 'c'])
+})
+
+test('the QR certificate toggle adds the holder fields once and removes them when off', () => {
+  const base = { name: 'X', 'x:issuesCertificate': false, 'x:fields': [{ id: 'purpose', type: 'text' }] }
+  const on = withCertificate(base, true)
+  assert.deepEqual(on['x:fields'].map((f) => [f.id, f.type, f.required]), [['holderName', 'text', true], ['holderBirthDate', 'date', true], ['purpose', 'text', undefined]])
+  assert.equal(on['x:certificateValidityMonths'], 12)
+  assert.equal(withCertificate(on, true)['x:fields'].length, 3)
+  const off = withCertificate(on, false)
+  assert.deepEqual(off['x:fields'], base['x:fields'])
+  assert.equal('x:certificateValidityMonths' in off, false)
+  assert.equal(base['x:fields'].length, 1)
+})
+
+const ID = 'http://h/id'
+const GRAPH = { '@graph': [
+  { '@id': `${ID}/area/79`, '@type': 'AdministrativeArea', name: 'Thành phố Hồ Chí Minh' },
+  { '@id': `${ID}/legacy-area/25747`, name: 'Phường Phú Cường', containedInPlace: { name: 'Thành phố Thủ Dầu Một' }, isReplacedBy: [`${ID}/area/25747`] },
+  { '@id': `${ID}/legacy-area/25750`, name: 'Phường Hiệp Thành', isReplacedBy: [`${ID}/area/25747`] },
+  { '@id': `${ID}/area/25747`, name: 'Phường Thủ Dầu Một', replaces: [`${ID}/legacy-area/25747`, `${ID}/legacy-area/25750`] },
+  { '@id': `${ID}/area/26740`, name: 'Phường Sài Gòn', replaces: [] },
+  { '@id': `${ID}/service/1`, '@type': 'GovernmentService', name: 'Khai sinh', legislation: [`${ID}/law/a/dieu-1`, `${ID}/law/gone/dieu-9`] },
+  { '@id': `${ID}/law/a/dieu-1`, '@type': 'Legislation', name: 'Điều 1', legislationIdentifier: '60/2014/QH13 - Điều 1' },
+] }
+
+test('a legacy ward name shows the chain to the new ward, services and articles', () => {
+  const { columns, edges } = wardChain(GRAPH, 'phú cường')
+  assert.deepEqual(columns.map((c) => c.map((n) => n.name)), [['Phường Phú Cường'], ['Phường Thủ Dầu Một'], ['Khai sinh'], ['Điều 1']])
+  assert.equal(columns[0][0].note, 'Thành phố Thủ Dầu Một')
+  assert.deepEqual(edges, [[`${ID}/legacy-area/25747`, `${ID}/area/25747`], [`${ID}/area/25747`, `${ID}/service/1`], [`${ID}/service/1`, `${ID}/law/a/dieu-1`]])
+})
+
+test('a new ward name shows the legacy wards it replaces; unknown names show nothing', () => {
+  assert.deepEqual(wardChain(GRAPH, 'Thủ Dầu Một').columns[0].map((n) => n.name), ['Phường Phú Cường', 'Phường Hiệp Thành'])
+  assert.deepEqual(wardChain(GRAPH, 'không có').columns, [[], [], [], []])
+  assert.deepEqual(wardChain(GRAPH, '').columns, [[], [], [], []])
+})
+
+test('a linked-data node becomes labelled rows; only /id/ URIs become links', () => {
+  const names = new Map([[`${ID}/area/25747`, 'Phường Thủ Dầu Một']])
+  const rows = entityRows({
+    '@context': {}, '@id': `${ID}/legacy-area/25747`, '@type': 'AdministrativeArea', name: 'Phường Phú Cường', identifier: '25747',
+    containedInPlace: { name: 'Thành phố Thủ Dầu Một', containedInPlace: { name: 'Tỉnh Bình Dương' } },
+    isReplacedBy: [`${ID}/area/25747`, `${ID}/area/1`], source: 'https://vbpl.vn/x', offers: { price: 2000, priceCurrency: 'VND', description: 'Theo trang' },
+    'x:issuesCertificate': true, empty: [],
+  }, names)
+  assert.deepEqual(rows, [
+    { label: 'Mã', values: [{ text: '25747' }] },
+    { label: 'Thuộc', values: [{ text: 'Thành phố Thủ Dầu Một, Tỉnh Bình Dương' }] },
+    { label: 'Nay là', values: [{ text: 'Phường Thủ Dầu Một', href: '#/id/area/25747' }, { text: '/id/area/1', href: '#/id/area/1' }] },
+    { label: 'Nguồn', values: [{ text: 'https://vbpl.vn/x' }] },
+    { label: 'Lệ phí', values: [{ text: `${(2000).toLocaleString('vi-VN')} VND — Theo trang` }] },
+    { label: 'Cấp giấy có mã QR', values: [{ text: 'Có' }] },
+  ])
+})

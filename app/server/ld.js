@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: Apache-2.0
+// Linked-data (JSON-LD) view of the knowledge base: schema.org + Dublin Core, one stable URI per entity.
+
+export const CONTEXT = {
+  '@vocab': 'https://schema.org/',
+  dcterms: 'http://purl.org/dc/terms/',
+  isReplacedBy: { '@id': 'dcterms:isReplacedBy', '@type': '@id' },
+  replaces: { '@id': 'dcterms:replaces', '@type': '@id' },
+  source: { '@id': 'dcterms:source', '@type': '@id' },
+  legislation: { '@type': '@id' },
+  // Our own terms for what schema.org lacks (jurisdiction, form fields, certificate validity).
+  x: `${process.env.PUBLIC_URL ?? 'http://localhost:8000'}/vocab#`,
+}
+
+export const HCM_CODE = '79'
+const LEGACY_END = '2025-07-01' // two-tier local government starts; old units stop existing
+const unique = (list) => [...new Set(list)]
+
+// Read PUBLIC_URL per call so tests and deployments can change it.
+export const uri = (kind, ...parts) =>
+  `${process.env.PUBLIC_URL ?? 'http://localhost:8000'}/id/${kind}/${parts.map(encodeURIComponent).join('/')}`
+
+const hcmRef = () => ({ '@id': uri('area', HCM_CODE) })
+
+export const provinceLd = () => ({
+  '@context': CONTEXT, '@id': uri('area', HCM_CODE), '@type': 'AdministrativeArea', identifier: HCM_CODE, name: 'Thành phố Hồ Chí Minh',
+})
+
+/** area: api.areas row; legacyRows: api.legacy_areas rows whose new_code is this area. */
+export const areaLd = (area, legacyRows) => ({
+  '@context': CONTEXT,
+  '@id': uri('area', area.code),
+  '@type': 'AdministrativeArea',
+  identifier: area.code,
+  name: area.name,
+  containedInPlace: hcmRef(),
+  geo: { '@type': 'GeoCoordinates', latitude: area.lat, longitude: area.lon },
+  replaces: unique(legacyRows.map((r) => uri('legacy-area', r.code))),
+})
+
+/** legacy: one api.legacy_areas row; newAreas: [{ code }] it was merged into (several when the ward was divided). */
+export const legacyAreaLd = (legacy, newAreas) => ({
+  '@context': CONTEXT,
+  '@id': uri('legacy-area', legacy.code),
+  '@type': 'AdministrativeArea',
+  identifier: legacy.code,
+  name: legacy.name,
+  containedInPlace: { '@type': 'AdministrativeArea', name: legacy.district, containedInPlace: { '@type': 'AdministrativeArea', name: legacy.province } },
+  'dcterms:valid': `end=${LEGACY_END}; scheme=W3C-DTF`,
+  isReplacedBy: unique(newAreas.map((a) => uri('area', a.code))),
+})
+
+const articleUri = (id) => uri('law', ...id.split('/'))
+
+// The stored document may carry any @id/@context; the URI scheme and vocabulary are ours.
+// Stored legislation entries are article ids ('<slug>/dieu-<n>'); every service serves TP.HCM.
+export const serviceLd = (row) => ({
+  ...row.jsonld,
+  '@context': CONTEXT,
+  '@id': uri('service', row.code),
+  areaServed: hcmRef(),
+  legislation: (row.jsonld?.legislation ?? []).map((id) => (id.startsWith('http') ? id : articleUri(id))),
+})
+
+/** article: api.law_articles row (number null for an annex); law: its api.laws row. */
+export const articleLd = (article, law) => ({
+  '@context': CONTEXT,
+  '@id': articleUri(article.id),
+  '@type': 'Legislation',
+  name: article.number == null ? article.title : `Điều ${article.number}. ${article.title}`,
+  text: article.text,
+  legislationIdentifier: `${law.number} - ${article.number == null ? article.title : `Điều ${article.number}`}`,
+  isPartOf: { '@type': 'Legislation', name: law.title, legislationIdentifier: law.number, url: law.source_url },
+  source: law.source_url,
+  ...(article.replaced_by ? { isReplacedBy: articleUri(article.replaced_by) } : {}),
+})
+
+const withoutContext = ({ '@context': _, ...node }) => node
+
+/** all: { areas, legacy, services, articles, laws } as stored rows; every list may be empty. */
+export function graphLd({ areas = [], legacy = [], services = [], articles = [], laws = [] }) {
+  const lawBySlug = new Map(laws.map((l) => [l.slug, l]))
+  const legacyByNew = Map.groupBy(legacy, (r) => r.new_code)
+  const legacyByCode = Map.groupBy(legacy, (r) => r.code)
+  const nodes = [
+    provinceLd(),
+    ...areas.map((a) => areaLd(a, legacyByNew.get(a.code) ?? [])),
+    ...[...legacyByCode.values()].map((rows) => legacyAreaLd(rows[0], rows.map((r) => ({ code: r.new_code })))),
+    ...services.map(serviceLd),
+    ...articles.filter((a) => lawBySlug.has(a.law_slug)).map((a) => articleLd(a, lawBySlug.get(a.law_slug))),
+  ]
+  return { '@context': CONTEXT, '@graph': nodes.map(withoutContext) }
+}

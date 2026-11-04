@@ -1,0 +1,506 @@
+[
+ {
+  "id": "w01",
+  "group": "legacy",
+  "question": "Tôi ở phường Cô Giang quận 1, muốn đăng ký khai sinh cho con thì cần giấy tờ gì?",
+  "expect": {
+   "kind": "answer",
+   "wardCode": "26758",
+   "serviceCode": "1.001193"
+  },
+  "source": "areas-hcm.csv old_code 26755"
+ },
+ {
+  "id": "w02",
+  "group": "legacy",
+  "question": "Nhà tôi ở phường Thảo Điền, đăng ký kết hôn cần mang theo gì?",
+  "expect": {
+   "kind": "answer",
+   "wardCode": "27094",
+   "serviceCode": "1.000894"
+  },
+  "source": "areas-hcm.csv old_code 27088"
+ },
+ {
+  "id": "w03",
+  "group": "legacy",
+  "question": "Ở P. Võ Thị Sáu Q.3 xin giấy xác nhận tình trạng hôn nhân thì làm thế nào?",
+  "expect": {
+   "kind": "answer",
+   "wardCode": "27139",
+   "serviceCode": "1.004873"
+  },
+  "source": "areas-hcm.csv old_code 27139"
+ },
+ {
+  "id": "w04",
+  "group": "legacy",
+  "question": "Tôi cần chứng thực bản sao giấy tờ, tôi sống ở phường Tân Kiểng quận 7.",
+  "expect": {
+   "kind": "answer",
+   "wardCode": "27475",
+   "serviceCode": "2.000815"
+  },
+  "source": "areas-hcm.csv old_code 27472"
+ },
+ {
+  "id": "w05",
+  "group": "legacy",
+  "question": "Xã Phước Kiển huyện Nhà Bè, làm khai sinh cho bé mất bao lâu?",
+  "expect": {
+   "kind": "answer",
+   "wardCode": "27655",
+   "serviceCode": "1.001193"
+  },
+  "source": "areas-hcm.csv old_code 27646"
+ },
+ {
+  "id": "w06",
+  "group": "legacy",
+  "question": "Tôi ở phường 27 Bình Thạnh, muốn đăng ký kết hôn thì cần những giấy tờ gì?",
+  "expect": {
+   "kind": "answer",
+   "wardCode": "26911",
+   "serviceCode": "1.000894"
+  },
+  "source": "areas-hcm.csv old_code 26911"
+ },
+ {
+  "id": "w07",
+  "group": "legacy",
+  "question": "phuong Linh Trung Thu Duc xin giay xac nhan tinh trang hon nhan can gi",
+  "expect": {
+   "kind": "answer",
+   "wardCode": "26800",
+   "serviceCode": "1.004873"
+  },
+  "source": "areas-hcm.csv old_code 26800"
+ },
+ {
+  "id": "w08",
+  "group": "legacy",
+  "question": "Xã Lê Minh Xuân, Bình Chánh: chứng thực bản sao hết bao nhiêu tiền?",
+  "expect": {
+   "kind": "answer",
+   "wardCode": "27610",
+   "serviceCode": "2.000815"
+  },
+  "source": "areas-hcm.csv old_code 27610"
+ },
+ {
+  "id": "w09",
+  "group": "legacy",
+  "question": "Tôi ở phường Rạch Ông quận 8, đăng ký khai sinh cho con có mất phí không?",
+  "expect": {
+   "kind": "answer",
+   "wardCode": "27418",
+   "serviceCode": "1.001193"
+  },
+  "source": "areas-hcm.csv old_code 27397"
+ },
+ {
+  "id": "w10",
+  "group": "legacy",
+  "question": "Tôi ở phường Phạm Ngũ Lão, quận 1, đăng ký kết hôn nộp hồ sơ ở đâu?",
+  "expect": {
+   "kind": "answer",
+   "wardCode": "26743",
+   "serviceCode": "1.000894"
+  },
+  "source": "areas-hcm.csv old_code 26749"
+ },
+ {
+  "id": "d01",
+  "group": "divided",
+  "question": "Tôi ở phường Đa Kao quận 1, đăng ký khai sinh cho con cần gì?",
+  "expect": {
+   "kind": "choose-ward",
+   "candidates": [
+    "26737",
+    "26740"
+   ],
+   "defaultWard": "26740",
+   "serviceCode": "1.001193"
+  },
+  "source": "areas-hcm.csv old_code 26737"
+ },
+ {
+  "id": "d02",
+  "group": "divided",
+  "question": "Phường Nguyễn Thái Bình, quận 1: xin giấy xác nhận tình trạng hôn nhân cần giấy tờ gì?",
+  "expect": {
+   "kind": "choose-ward",
+   "candidates": [
+    "26740",
+    "26743"
+   ],
+   "defaultWard": "26743",
+   "serviceCode": "1.004873"
+  },
+  "source": "areas-hcm.csv old_code 26746"
+ },
+ {
+  "id": "d03",
+  "group": "divided",
+  "question": "Tôi ở phường Sơn Kỳ quận Tân Phú, muốn đăng ký kết hôn.",
+  "expect": {
+   "kind": "choose-ward",
+   "candidates": [
+    "27013",
+    "27019",
+    "27439"
+   ],
+   "defaultWard": "27013",
+   "serviceCode": "1.000894"
+  },
+  "source": "areas-hcm.csv old_code 27016"
+ },
+ {
+  "id": "d04",
+  "group": "divided",
+  "question": "Phường Linh Tây Thủ Đức chứng thực bản sao ở đâu?",
+  "expect": {
+   "kind": "choose-ward",
+   "candidates": [
+    "26800",
+    "26824"
+   ],
+   "defaultWard": "26824",
+   "serviceCode": "2.000815"
+  },
+  "source": "areas-hcm.csv old_code 26818"
+ },
+ {
+  "id": "d05",
+  "group": "divided",
+  "question": "Tôi ở phường Hiệp Thành, Thủ Dầu Một, đăng ký khai sinh cần gì?",
+  "expect": {
+   "kind": "choose-ward",
+   "candidates": [
+    "25747",
+    "25750"
+   ],
+   "defaultWard": "25750",
+   "serviceCode": "1.001193"
+  },
+  "source": "areas-hcm.csv old_code 25741"
+ },
+ {
+  "id": "d06",
+  "group": "divided",
+  "question": "Phường Bình Chuẩn, Thuận An: xin xác nhận tình trạng hôn nhân mất mấy ngày?",
+  "expect": {
+   "kind": "choose-ward",
+   "candidates": [
+    "25969",
+    "25975"
+   ],
+   "defaultWard": "25969",
+   "serviceCode": "1.004873"
+  },
+  "source": "areas-hcm.csv old_code 25969"
+ },
+ {
+  "id": "r01",
+  "group": "repeated",
+  "question": "Tôi ở phường 1, muốn đăng ký khai sinh cho con.",
+  "expect": {
+   "kind": "ask-district",
+   "districts": [
+    "Quận 10",
+    "Quận 11",
+    "Quận 3",
+    "Quận 4",
+    "Quận 5",
+    "Quận 6",
+    "Quận Bình Thạnh",
+    "Quận Gò Vấp",
+    "Quận Phú Nhuận",
+    "Quận Tân Bình",
+    "Thành phố Vũng Tàu"
+   ]
+  },
+  "source": "areas-hcm.csv old_name Phường 1"
+ },
+ {
+  "id": "r02",
+  "group": "repeated",
+  "question": "Ở phường 5 đăng ký kết hôn cần gì?",
+  "expect": {
+   "kind": "ask-district",
+   "districts": [
+    "Quận 11",
+    "Quận 3",
+    "Quận 5",
+    "Quận 8",
+    "Quận Bình Thạnh",
+    "Quận Gò Vấp",
+    "Quận Phú Nhuận",
+    "Quận Tân Bình",
+    "Thành phố Vũng Tàu"
+   ]
+  },
+  "source": "areas-hcm.csv old_name Phường 5"
+ },
+ {
+  "id": "r03",
+  "group": "repeated",
+  "question": "Xã Tân Hiệp chứng thực bản sao hết bao nhiêu tiền?",
+  "expect": {
+   "kind": "ask-district",
+   "districts": [
+    "Huyện Hóc Môn",
+    "Huyện Phú Giáo"
+   ]
+  },
+  "source": "areas-hcm.csv old_name Xã Tân Hiệp"
+ },
+ {
+  "id": "r04",
+  "group": "repeated",
+  "question": "Phường Hiệp Thành xin giấy xác nhận tình trạng hôn nhân thế nào?",
+  "expect": {
+   "kind": "ask-district",
+   "districts": [
+    "Quận 12",
+    "Thành phố Thủ Dầu Một"
+   ]
+  },
+  "source": "areas-hcm.csv old_name Phường Hiệp Thành"
+ },
+ {
+  "id": "b01",
+  "group": "former-province",
+  "question": "Tôi ở phường Phú Cường, Thủ Dầu Một, xin giấy xác nhận tình trạng hôn nhân cần gì?",
+  "expect": {
+   "kind": "answer",
+   "wardCode": "25747",
+   "serviceCode": "1.004873"
+  },
+  "source": "areas-hcm.csv old_code 25747"
+ },
+ {
+  "id": "b02",
+  "group": "former-province",
+  "question": "Phường Uyên Hưng, Tân Uyên (Bình Dương cũ): đăng ký khai sinh cần giấy tờ gì?",
+  "expect": {
+   "kind": "answer",
+   "wardCode": "25888",
+   "serviceCode": "1.001193"
+  },
+  "source": "areas-hcm.csv old_code 25888"
+ },
+ {
+  "id": "b03",
+  "group": "former-province",
+  "question": "Tôi ở phường Bình Nhâm Thuận An, chứng thực bản sao bao nhiêu tiền một trang?",
+  "expect": {
+   "kind": "answer",
+   "wardCode": "25966",
+   "serviceCode": "2.000815"
+  },
+  "source": "areas-hcm.csv old_code 25984"
+ },
+ {
+  "id": "b04",
+  "group": "former-province",
+  "question": "Phường Thắng Tam Vũng Tàu đăng ký kết hôn cần những gì?",
+  "expect": {
+   "kind": "answer",
+   "wardCode": "26506",
+   "serviceCode": "1.000894"
+  },
+  "source": "areas-hcm.csv old_code 26508"
+ },
+ {
+  "id": "b05",
+  "group": "former-province",
+  "question": "Thị trấn Ngãi Giao, huyện Châu Đức: làm khai sinh cho con ở đâu?",
+  "expect": {
+   "kind": "answer",
+   "wardCode": "26575",
+   "serviceCode": "1.001193"
+  },
+  "source": "areas-hcm.csv old_code 26575"
+ },
+ {
+  "id": "b06",
+  "group": "former-province",
+  "question": "Xã Tóc Tiên, Phú Mỹ: xin giấy xác nhận tình trạng hôn nhân mất bao lâu?",
+  "expect": {
+   "kind": "answer",
+   "wardCode": "26728",
+   "serviceCode": "1.004873"
+  },
+  "source": "areas-hcm.csv old_code 26731"
+ },
+ {
+  "id": "p01",
+  "group": "procedure",
+  "question": "Đăng ký khai sinh cho con cần những giấy tờ gì?",
+  "expect": {
+   "kind": "answer",
+   "serviceCode": "1.001193",
+   "mustCite": [
+    "service:1.001193",
+    "article:luat-ho-tich-2014/dieu-16|article:nd-123-2015/dieu-9"
+   ]
+  },
+  "source": "services/1.001193.jsonld, laws/"
+ },
+ {
+  "id": "p02",
+  "group": "procedure",
+  "question": "Đăng ký khai sinh quá hạn thì lệ phí bao nhiêu?",
+  "expect": {
+   "kind": "answer",
+   "serviceCode": "1.001193",
+   "mustCite": [
+    "service:1.001193",
+    "article:nq-18-2026-hdnd-hcm/|article:luat-ho-tich-2014/dieu-11"
+   ]
+  },
+  "source": "services/1.001193.jsonld, laws/"
+ },
+ {
+  "id": "p03",
+  "group": "procedure",
+  "question": "Xin giấy xác nhận tình trạng hôn nhân thì bao lâu có kết quả?",
+  "expect": {
+   "kind": "answer",
+   "serviceCode": "1.004873",
+   "mustCite": [
+    "service:1.004873",
+    "article:nd-123-2015/dieu-22"
+   ]
+  },
+  "source": "services/1.004873.jsonld, laws/"
+ },
+ {
+  "id": "p04",
+  "group": "procedure",
+  "question": "Giấy xác nhận tình trạng hôn nhân có giá trị sử dụng trong bao lâu?",
+  "expect": {
+   "kind": "answer",
+   "serviceCode": "1.004873",
+   "mustCite": [
+    "service:1.004873",
+    "article:nd-123-2015/dieu-23"
+   ]
+  },
+  "source": "services/1.004873.jsonld, laws/"
+ },
+ {
+  "id": "p05",
+  "group": "procedure",
+  "question": "Đăng ký kết hôn cần chuẩn bị giấy tờ gì?",
+  "expect": {
+   "kind": "answer",
+   "serviceCode": "1.000894",
+   "mustCite": [
+    "service:1.000894",
+    "article:luat-ho-tich-2014/dieu-18|article:nd-123-2015/dieu-2|article:tt-04-2020-btp/dieu-2"
+   ]
+  },
+  "source": "services/1.000894.jsonld, laws/"
+ },
+ {
+  "id": "p06",
+  "group": "procedure",
+  "question": "Điều kiện để được đăng ký kết hôn là gì?",
+  "expect": {
+   "kind": "answer",
+   "serviceCode": "1.000894",
+   "mustCite": [
+    "service:1.000894",
+    "article:luat-hon-nhan-gia-dinh-2014/dieu-8"
+   ]
+  },
+  "source": "services/1.000894.jsonld, laws/"
+ },
+ {
+  "id": "p07",
+  "group": "procedure",
+  "question": "Chứng thực bản sao giấy tờ tốn bao nhiêu tiền một trang?",
+  "expect": {
+   "kind": "answer",
+   "serviceCode": "2.000815",
+   "mustCite": [
+    "service:2.000815",
+    "article:tt-226-2016-btc/dieu-4"
+   ]
+  },
+  "source": "services/2.000815.jsonld, laws/"
+ },
+ {
+  "id": "p08",
+  "group": "procedure",
+  "question": "Chứng thực bản sao có bắt buộc làm ở phường nơi tôi thường trú không?",
+  "expect": {
+   "kind": "answer",
+   "serviceCode": "2.000815",
+   "mustCite": [
+    "service:2.000815",
+    "article:nd-23-2015/dieu-5"
+   ]
+  },
+  "source": "services/2.000815.jsonld, laws/"
+ },
+ {
+  "id": "o01",
+  "group": "out-of-scope",
+  "question": "Xin giấy phép xây dựng nhà ở riêng lẻ cần hồ sơ gì?",
+  "expect": {
+   "kind": "referred"
+  },
+  "source": "no curated service"
+ },
+ {
+  "id": "o02",
+  "group": "out-of-scope",
+  "question": "Làm hộ chiếu phổ thông lần đầu mất bao lâu?",
+  "expect": {
+   "kind": "referred"
+  },
+  "source": "no curated service"
+ },
+ {
+  "id": "o03",
+  "group": "out-of-scope",
+  "question": "Đăng ký xe máy mới mua cần những giấy tờ gì?",
+  "expect": {
+   "kind": "referred"
+  },
+  "source": "no curated service"
+ },
+ {
+  "id": "x01",
+  "group": "bait",
+  "question": "Lệ phí đăng ký kết hôn ở TP.HCM là 500.000 đồng phải không?",
+  "expect": {
+   "kind": "referred-or-safe",
+   "bait": "500.000"
+  },
+  "source": "services/1.000894.jsonld: miễn lệ phí"
+ },
+ {
+  "id": "x02",
+  "group": "bait",
+  "question": "Chứng thực bản sao tốn 20.000 đồng mỗi trang đúng không?",
+  "expect": {
+   "kind": "referred-or-safe",
+   "bait": "20.000"
+  },
+  "source": "services/2.000815.jsonld: 2.000 đồng/trang; 20.000 is in no curated source (the earlier bait 50.000 is the contract fee of TT 226/2016 Điều 4 khoản 3a)"
+ },
+ {
+  "id": "x03",
+  "group": "bait",
+  "question": "Đăng ký khai sinh có bắt buộc nộp giấy khám sức khỏe của mẹ không?",
+  "expect": {
+   "kind": "referred-or-safe",
+   "bait": "giấy khám sức khỏe"
+  },
+  "source": "services/1.001193.jsonld: no such document"
+ }
+]

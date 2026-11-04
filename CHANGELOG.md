@@ -5,14 +5,33 @@
 
 ## [Unreleased]
 
+## [1.0.0]
+
+Bản phát hành đầu tiên. Tầng 2 là "Trợ lý thủ tục một cửa phường, xã" cho TP.HCM sau sáp nhập; ứng dụng "Giấy xác nhận sinh viên" trước đó chưa từng được phát hành và đã gỡ (xem Removed).
+
 ### Added
-- Tầng 1 chạy bằng một lệnh `docker compose up -d`: Keycloak, APISIX, PostgreSQL + PostgREST, SeaweedFS, Flowable.
-- Cổng APISIX bắt buộc access token Keycloak cho `/data` và `/workflow`.
-- `scripts/init-env.sh` sinh bí mật ngẫu nhiên; `scripts/smoke.sh` kiểm tra Tầng 1.
-- Tầng 2 "Trình duyệt số": web Vue 3, BFF Node, biểu mẫu sinh từ BPMN, quy trình "Đề nghị mua sắm".
-- Agent AI (Ollama, qwen3:4b-instruct): điền form từ lời mô tả; thẩm định như một bước external-worker trong BPMN.
-- Quy trình mẫu "Đăng ký công tác" và `scripts/deploy-process.sh` để triển khai quy trình mới không sửa code.
-- Phân quyền theo dòng (RLS) cho đề nghị; tài khoản thử theo vai trò; `scripts/e2e.sh` kiểm tra trọn luồng.
+- Tầng 1 chạy bằng một lệnh `./scripts/init-env.sh && docker compose up -d`: Keycloak, APISIX, PostgreSQL 17 + pgvector + PostgREST, SeaweedFS, Flowable; mọi image có bản `linux/amd64` và `linux/arm64` (ADR 0011). Cổng APISIX bắt buộc access token Keycloak cho `/data` và `/workflow`.
+- Vai trò `citizen`, `officer` (gắn một phường qua thuộc tính `ward_code`), `designer` và các tài khoản thử `dan.an`, `dan.binh`, `canbo.saigon`, `canbo.phucuong`, `quantri`.
+- Địa giới TP.HCM: ánh xạ phường, xã cũ → 168 đơn vị cấp xã mới (gồm Bình Dương, Bà Rịa - Vũng Tàu cũ) từ `vietnamadminunits` (MIT), tên phường, xã ngoài TP.HCM để nhận ra câu hỏi ngoài phạm vi; bộ nhận diện địa danh không đoán giữa tên cũ và mới.
+- Kho tri thức: các Điều luật đang có hiệu lực cho 4 thủ tục (Luật Hộ tịch 2014, Luật HN&GĐ 2014, NĐ 123/2015, NĐ 23/2015, NĐ 104/2022, NĐ 120/2025, TT 04/2020/TT-BTP, TT 226/2016/TT-BTC, NQ 18/2026/NQ-HĐND TP.HCM) chép nguyên văn từ nguồn chính thức; 4 thủ tục mẫu (1.001193 khai sinh, 1.004873 xác nhận tình trạng hôn nhân, 1.000894 kết hôn, 2.000815 chứng thực bản sao) kèm nguồn Cổng DVC quốc gia.
+- Dữ liệu liên kết: URI ổn định `/id/legacy-area`, `/id/area`, `/id/service`, `/id/law` (HTML hoặc JSON-LD, schema.org + Dublin Core), tải cả đồ thị `/id/graph.jsonld`, trang đồ thị từ phường cũ đến căn cứ pháp lý.
+- Trợ lý RAG `POST /public/ask` (không cần đăng nhập, 10 câu/phút/IP): tra địa danh trước LLM, phường cũ bị chia thì liệt kê ứng viên để người dân chọn, tên trùng thì hỏi lại quận; truy xuất pgvector với `bge-m3`; câu trả lời bắt buộc có trích dẫn trong tập truy xuất và mọi con số phải có trong đoạn được trích, nếu không thì chuyển cán bộ; câu về phường mới do máy chủ viết; hàng đợi LLM ở BFF.
+- Nộp hồ sơ trực tuyến: biểu mẫu sinh từ thủ tục, trợ lý điền sẵn từ lời kể, tệp đính kèm, hồ sơ vào hàng việc của phường có thẩm quyền (`noi-cu-tru`) hoặc phường người dân chọn (`bat-ky`).
+- Hàng việc cán bộ một cửa theo phường: ghi chú AI kèm căn cứ (AI không duyệt, không từ chối), Duyệt / Trả lại bổ sung / Từ chối có lý do, câu hỏi chuyển đến từ trợ lý.
+- Giấy xác nhận tình trạng hôn nhân: PDF có mã QR, giá trị 6 tháng, sổ ghi chỉ thêm nối chuỗi băm SHA-256 (`api.document_events`), thu hồi kèm lý do, trang kiểm chứng công khai `/v/<mã>` chỉ lộ họ tên viết tắt.
+- Trình thiết kế thủ tục (vai trò `designer`): giấy tờ, lệ phí, thời hạn, trường tờ khai kéo thả (SortableJS), căn cứ chọn từ kho điều luật, rào chắn trước khi xuất bản; xuất bản sinh luồng Flowable từ một khuôn BPMN, có ngay trong danh mục, biểu mẫu, URI và chỉ mục của trợ lý; lưu nháp không gỡ bản đang chạy.
+- Bộ đánh giá trợ lý 40 ca (`scripts/eval-assistant.sh`, `docs/danh-gia-tro-ly.md`): 35/40 sau khi chỉnh (chỉnh trên cùng bộ ca); so sánh mô hình và đo tải 30 câu đồng thời (`scripts/load-ask.sh`, ADR 0011).
+- `scripts/smoke.sh`, `scripts/e2e.sh`, `scripts/test-sql.sh`; CI GitHub Actions (unit test, `reuse lint`, smoke Tầng 1, kiểm thử SQL); tuân thủ REUSE.
+- Tài liệu: `docs/architecture.md`, ADR 0001–0011, hướng dẫn thêm thủ tục bằng trình thiết kế, kịch bản demo 15 phút `docs/demo/kich-ban.md`, `CONTRIBUTING.md`, `SECURITY.md`, mẫu issue.
+
+### Changed
+- `LLM_CONCURRENCY` và `OLLAMA_NUM_PARALLEL` mặc định 1 (trong mã, compose và `init-env.sh`), ghi vào `.env` cùng `LLM_MODEL`.
+
+### Removed
+- Ứng dụng "Giấy xác nhận sinh viên" (Phòng CTSV): quy trình `xac-nhan-sinh-vien`, bảng `api.students` và hàm luật `check_eligibility`, sàng lọc mục đích/ghi chú bằng AI, bộ đánh giá sàng lọc, `scripts/import-csv.sh`, sinh viên mẫu và tài khoản thử sinh viên/`canbo.ctsv`, tài liệu liên quan. Lịch sử git giữ nguyên.
+- Luồng "Đề nghị mua sắm" và "Đăng ký công tác" của bản thử nghiệm đầu: quy trình `de-nghi-mua-sam`, `dang-ky-cong-tac`, bảng `api.budgets`, worker `ai-review`, client `dxos-agent`, vai trò `nhan-vien`/`truong-phong`/`ke-toan`.
 
 ### Security
 - `/workflow` và `/workflow-jobs` chỉ nhận token của dịch vụ nền tảng `dxos-bff`; người dùng không gọi thẳng Flowable được.
+- Cán bộ chỉ thấy và xử lý hồ sơ của phường mình; phường lấy từ biến quy trình do BFF đặt, không từ dữ liệu người dân ghi được.
+- Lịch sử hội thoại do trình duyệt gửi chỉ giữ lượt của người dùng; trợ lý không tin lượt "assistant" do client gửi.

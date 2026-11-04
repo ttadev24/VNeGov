@@ -4,9 +4,9 @@
   "registrationAllowed": false,
   "roles": {
     "realm": [
-      { "name": "nhan-vien", "description": "Nhân viên" },
-      { "name": "truong-phong", "description": "Trưởng phòng" },
-      { "name": "ke-toan", "description": "Kế toán" }
+      { "name": "citizen", "description": "Người dân" },
+      { "name": "officer", "description": "Cán bộ một cửa của phường/xã" },
+      { "name": "designer", "description": "Quản trị quy trình dịch vụ công" }
     ]
   },
   "clients": [
@@ -31,6 +31,19 @@
             "id.token.claim": "false",
             "userinfo.token.claim": "false"
           }
+        },
+        {
+          "name": "ward-code",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "ward_code",
+            "claim.name": "ward_code",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
         }
       ]
     },
@@ -49,15 +62,6 @@
       "secret": "${BFF_CLIENT_SECRET}",
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": true
-    },
-    {
-      "clientId": "dxos-agent",
-      "description": "AI agent identity: reads data through the gateway under row-level security",
-      "publicClient": false,
-      "secret": "${AGENT_CLIENT_SECRET}",
-      "standardFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
       "protocolMappers": [
         {
@@ -66,7 +70,7 @@
           "protocolMapper": "oidc-hardcoded-claim-mapper",
           "config": {
             "claim.name": "role",
-            "claim.value": "app_user",
+            "claim.value": "app_service",
             "jsonType.label": "String",
             "access.token.claim": "true",
             "id.token.claim": "false",
@@ -78,43 +82,55 @@
   ],
   "users": [
     {
-      "username": "nhanvien1",
-      "email": "nhanvien1@dxos.local",
-      "firstName": "An",
+      "username": "dan.an",
+      "email": "dan.an@dxos.local",
+      "firstName": "Văn An",
       "lastName": "Nguyễn",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "nhan-vien"],
+      "realmRoles": ["default-roles-dxos", "citizen"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
-      "username": "nhanvien2",
-      "email": "nhanvien2@dxos.local",
-      "firstName": "Bình",
+      "username": "dan.binh",
+      "email": "dan.binh@dxos.local",
+      "firstName": "Thị Bình",
       "lastName": "Trần",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "nhan-vien"],
+      "realmRoles": ["default-roles-dxos", "citizen"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
-      "username": "truongphong",
-      "email": "truongphong@dxos.local",
-      "firstName": "Cường",
-      "lastName": "Lê",
-      "enabled": true,
-      "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "nhan-vien", "truong-phong"],
-      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
-    },
-    {
-      "username": "ketoan",
-      "email": "ketoan@dxos.local",
-      "firstName": "Dung",
+      "username": "canbo.saigon",
+      "email": "canbo.saigon@dxos.local",
+      "firstName": "Hoa",
       "lastName": "Phạm",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "nhan-vien", "ke-toan"],
+      "attributes": { "ward_code": ["26740"] },
+      "realmRoles": ["default-roles-dxos", "officer"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "canbo.phucuong",
+      "email": "canbo.phucuong@dxos.local",
+      "firstName": "Lan",
+      "lastName": "Lê",
+      "enabled": true,
+      "emailVerified": true,
+      "attributes": { "ward_code": ["25747"] },
+      "realmRoles": ["default-roles-dxos", "officer"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "quantri",
+      "email": "quantri@dxos.local",
+      "firstName": "Minh",
+      "lastName": "Võ",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-dxos", "designer"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     }
   ]

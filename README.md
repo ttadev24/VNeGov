@@ -4,7 +4,42 @@
 Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở*.
 
 - **Tầng 1 – Nền tảng dịch vụ lõi (headless, không có UI):** định danh/SSO, cổng API, quản trị dữ liệu có cấu trúc và phi cấu trúc, động cơ quy trình.
-- **Tầng 2 – Ứng dụng minh họa "Trình duyệt số":** trình – duyệt đề nghị [P], có trợ lý AI điền giúp và thẩm định [I].
+- **Tầng 2 – Ứng dụng "Trợ lý thủ tục một cửa phường, xã" (TP.HCM sau sáp nhập):** người dân hỏi bằng tiếng Việt và nhận câu trả lời có trích dẫn điều luật, nộp hồ sơ điền sẵn; AI ghi chú kèm căn cứ cho cán bộ một cửa, cán bộ quyết định; giấy xác nhận tình trạng hôn nhân có mã QR kiểm chứng được; cán bộ nghiệp vụ thêm thủ tục mới bằng trình thiết kế, không cần lập trình viên.
+
+## Vấn đề giải quyết
+
+**1. Nỗi đau cụ thể là gì?** Từ 01/7/2025 cả nước còn 34 tỉnh, thành phố và 3.321 đơn vị hành chính cấp xã, không còn cấp huyện (Quyết định 19/2025/QĐ-TTg về danh mục và mã số đơn vị hành chính). TP.HCM mới gộp TP.HCM, Bình Dương và Bà Rịa - Vũng Tàu: theo dữ liệu dùng ở đây, 441 phường, xã cũ nay thuộc 168 đơn vị cấp xã mới, trong đó 47 phường, xã cũ bị chia cho hai đơn vị mới trở lên. Người dân không biết phường cũ của mình nay là phường nào, thủ tục nộp ở đâu, cần giấy tờ gì, lệ phí bao nhiêu, căn cứ văn bản nào; cán bộ một cửa phải trả lời lặp lại những câu đó.
+
+**2. Có gì mới?** Tra cứu địa danh mới thôi là chưa đủ. Hệ thống nối liền một chuỗi: *địa danh cũ → phường mới → thủ tục → giấy tờ, lệ phí, thời hạn kèm điều luật → hồ sơ điền sẵn → cán bộ duyệt → kết quả có QR kiểm chứng*.
+
+1. **Trả lời bắt buộc có căn cứ:** mỗi khẳng định về giấy tờ, lệ phí, thời hạn gắn với một Điều luật hoặc thủ tục vừa truy xuất; BFF kiểm tra trích dẫn và mọi con số, không đạt thì trả đúng câu "Tôi chưa có căn cứ để trả lời, đã chuyển câu hỏi cho cán bộ." và chuyển câu hỏi cho cán bộ.
+2. **Không đoán phường:** địa danh được tra bằng dữ liệu địa giới trước khi gọi LLM. Phường cũ bị chia thì liệt kê các phường mới (đánh dấu phường mặc định) để người dân tự chọn; tên trùng thì hỏi lại quận, huyện.
+3. **AI không duyệt hồ sơ:** AI chỉ ghi chú và cảnh báo kèm căn cứ; cán bộ một cửa duyệt, trả lại bổ sung hoặc từ chối.
+4. **Thủ tục mới không cần lập trình:** trình thiết kế sinh biểu mẫu, luồng Flowable, URI dữ liệu liên kết và chỉ mục cho trợ lý ngay khi xuất bản.
+
+**3. Có dễ triển khai không?** Một lệnh cài (`./scripts/init-env.sh && docker compose up -d`), mô hình AI chạy cục bộ (không gửi câu hỏi của người dân ra ngoài), đã cài sạch và chạy thử trên `linux/amd64`; mọi image đều có bản `linux/arm64` nhưng chưa chạy thử trên máy arm64 (xem danh sách kiểm tra trong [ADR 0011](docs/adr/0011-arm64-va-mo-hinh.md)). Dữ liệu địa giới, điều luật và thủ tục nằm trong kho mã dưới dạng tệp có nguồn, nạp lại được.
+
+### Ba chủ đề OLP trong một chuỗi
+
+| Kỳ OLP | Công nghệ | Ở đâu trong hệ thống |
+|---|---|---|
+| 2023 | LLM + RAG | Trợ lý hỏi đáp (`app/server/assistant.js`, `rag.js`): pgvector, embedding `bge-m3`, LLM `qwen3:4b-instruct` qua Ollama, trích dẫn bắt buộc ([ADR 0009](docs/adr/0009-rag-trich-dan.md)). AI ghi chú hồ sơ cho cán bộ (`notes.js`) |
+| 2024 | Low-code | Trình thiết kế thủ tục (`#/thiet-ke`, `app/server/designer.js`): giấy tờ, lệ phí, thời hạn, trường tờ khai kéo thả, căn cứ chọn từ kho điều luật; sinh luồng Flowable từ một mẫu BPMN ([ADR 0010](docs/adr/0010-thiet-ke-thu-tuc.md)) |
+| 2025 | Dữ liệu mở liên kết | Địa giới, thủ tục, điều luật có URI ổn định `/id/legacy-area/<mã>` (phường cũ), `/id/area/<mã>`, `/id/service/<mã>`, `/id/law/<số hiệu>/dieu-<n>` (HTML hoặc JSON-LD theo `Accept`), từ vựng schema.org + Dublin Core, tải cả đồ thị tại `/id/graph.jsonld`, trang đồ thị `#/do-thi` ([ADR 0008](docs/adr/0008-json-ld.md)) |
+
+### Nguồn
+
+Dữ liệu (chi tiết, cách sinh lại và các điểm cần xác minh: [app/data/README.md](app/data/README.md)):
+
+| Dữ liệu | Nguồn | Giấy phép |
+|---|---|---|
+| Ánh xạ phường, xã cũ → mới (`app/data/areas-hcm.csv`, `areas-vn-names.csv`) | [tranngocminhhieu/vietnamadminunits](https://github.com/tranngocminhhieu/vietnamadminunits), tệp `convert_legacy_2025_with_location_and_default_ward.csv`, commit `7fac8c4` | MIT (`LICENSES/MIT.txt`) |
+| Điều luật (`app/data/laws/*.json`): Luật Hộ tịch 2014, Luật Hôn nhân và gia đình 2014, NĐ 123/2015, NĐ 23/2015, NĐ 104/2022, NĐ 120/2025, TT 04/2020/TT-BTP, TT 226/2016/TT-BTC, NQ 18/2026/NQ-HĐND TP.HCM | Chép nguyên văn từ Công báo, vanban.chinhphu.vn, văn bản hợp nhất của Bộ Tư pháp và trang HĐND TP.HCM (`sourceUrl` trong từng tệp, kiểm tra hiệu lực 04/11/2026). Không dùng các bộ dữ liệu Hugging Face nêu trong đặc tả. TT 226/2016 lấy chữ từ Lawgical.vn (nguồn thứ cấp) vì bản PDF chính thức là bản quét | Văn bản quy phạm pháp luật không thuộc đối tượng bảo hộ quyền tác giả; tệp JSON theo Apache-2.0 |
+| Bốn thủ tục (`app/data/services/*.jsonld`): 1.001193 khai sinh, 1.004873 xác nhận tình trạng hôn nhân, 1.000894 kết hôn, 2.000815 chứng thực bản sao | Trang thủ tục trên Cổng Dịch vụ công quốc gia (vpcp.dichvucong.gov.vn, `dcterms:source` trong từng tệp, đọc 04/11/2026) | Thông tin công khai; tệp theo Apache-2.0 |
+
+**Cần xác minh trước buổi demo (người có chuyên môn pháp lý):** văn bản sửa đổi ban hành sau các bản hợp nhất 01/2026 chưa rà soát hết (đối chiếu NĐ 123/2015 và NĐ 23/2015 trên vbpl.vn); thời hạn "không quá 23 ngày" khi phải xác minh của thủ tục xác nhận tình trạng hôn nhân không tìm được căn cứ nên không đưa vào; cách hiểu quy tắc "sau 15 giờ" (Luật Hộ tịch Điều 5 khoản 3) cho khai sinh và kết hôn; mức lệ phí khi nộp trực tuyến (NQ 18/2026 chỉ nói nộp trực tiếp và bưu chính). Luật Hộ tịch 03/2026/QH16 thay Luật 60/2014/QH13 từ 01/3/2027, khi đó phải thay toàn bộ căn cứ hộ tịch. Danh sách đầy đủ ở mục "Cần xác minh" của [app/data/README.md](app/data/README.md).
+
+Phạm vi và quyết định thiết kế: [docs/superpowers/specs/2026-11-04-mot-cua-phuong-xa-design.md](docs/superpowers/specs/2026-11-04-mot-cua-phuong-xa-design.md).
 
 ## Kiến trúc Tầng 1
 
@@ -22,44 +57,36 @@ Mọi lời gọi từ bên ngoài đi qua cổng `:9080` và phải có access 
 |---|---|
 | `/data/*` | PostgREST, schema `api` (PostgREST tự kiểm tra lại token và áp row-level security theo claim `role`) |
 | `/workflow/*` | Flowable REST API, **chỉ nhận token của dịch vụ nền tảng** (`dxos-bff`) |
-| `/workflow-jobs/*` | Flowable external worker API (agent AI lấy việc ở đây), chỉ dịch vụ nền tảng |
+| `/workflow-jobs/*` | Flowable external worker API (worker AI lấy việc ở đây), chỉ dịch vụ nền tảng |
 
-## Tầng 2: Trình duyệt số
+Tầng 1 không biết gì về phường, xã hay thủ tục: mọi nghiệp vụ nằm trong `app/`.
+
+## Tầng 2: Trợ lý thủ tục một cửa
 
 ```
-Trình duyệt (Vue 3 + keycloak-js)
-   │  token người dùng
+Trình duyệt / điện thoại (Vue 3 + keycloak-js)
+   │  không đăng nhập: hỏi đáp, danh mục, /id/..., /v/<mã>
+   │  đăng nhập: nộp hồ sơ, hàng việc cán bộ, trình thiết kế
    ▼
-BFF (Node, :8000) ──token người dùng──▶ /data      (RLS: mỗi người chỉ thấy đề nghị của mình)
-   │               ──token dxos-bff──▶ /workflow  (BFF kiểm tra quyền trên từng task)
-   │
-   └─ Agent AI ──token dxos-agent──▶ /data        (agent cũng bị RLS giới hạn)
-                ──token dxos-bff──▶ /workflow-jobs (agent là một bước BPMN)
-                ──▶ Ollama qwen3:4b-instruct
+BFF (Fastify, :8000) ──token người dùng──▶ /data      (RLS theo người nộp, phường của cán bộ)
+   │                 ──token dxos-bff───▶ /workflow  (BFF kiểm tra vai trò và phường trên từng task)
+   ├─ Trợ lý: tra địa giới → pgvector (bge-m3) → qwen3:4b-instruct → kiểm tra trích dẫn và con số
+   └─ Worker ──token dxos-bff──▶ /workflow-jobs (ghi chú AI cho cán bộ, cấp giấy có QR)
 ```
 
-- **Biểu mẫu sinh từ BPMN.** Các trường trong `flowable:formProperty` là nguồn duy nhất cho form web, kiểm tra dữ liệu ở BFF và công cụ của agent. Thêm quy trình mới không cần sửa code:
-  ```bash
-  ./scripts/deploy-process.sh app/processes/extra/dang-ky-cong-tac.bpmn20.xml
-  ```
-- **Agent điền giúp:** người dùng mô tả bằng lời, agent điền form, người dùng kiểm tra rồi mới gửi.
-- **Agent thẩm định:** bước `external-worker` trong BPMN. Agent tự tra dữ liệu qua `/data` (công cụ sinh từ OpenAPI của PostgREST), ghi nhận xét cho người duyệt. Agent không duyệt thay người. Nếu agent không chạy, bộ hẹn giờ 2 phút đẩy đề nghị sang người duyệt.
+- **Trợ lý** (`POST /public/ask`, không cần đăng nhập, giới hạn 10 câu/phút/IP, hàng đợi LLM ở BFF): bước địa danh chạy trước LLM; câu trả lời chỉ dùng các đoạn vừa truy xuất (Điều luật chia theo khoản, mô tả thủ tục, địa giới); trích dẫn hiện thành liên kết tới URI của Điều luật hoặc thủ tục. Câu hỏi chuyển cán bộ nằm ở tab "Câu hỏi chuyển đến" của cán bộ.
+- **Nộp hồ sơ:** nút "Tạo hồ sơ" mở biểu mẫu của thủ tục, trợ lý điền sẵn từ lời kể; người dân sửa rồi gửi. Thủ tục `noi-cu-tru` vào hàng việc của phường nơi cư trú, `bat-ky` (chứng thực) người dân tự chọn phường.
+- **Cán bộ một cửa** (`#/can-bo`) chỉ thấy hồ sơ của phường mình: cột "AI lưu ý" kèm căn cứ, quyết định Duyệt / Trả lại bổ sung / Từ chối (hai lựa chọn sau cần lý do).
+- **Kết quả:** thủ tục xác nhận tình trạng hôn nhân sinh PDF có mã QR, giá trị 6 tháng (NĐ 123/2015 Điều 23); mỗi lần cấp và thu hồi là một sự kiện trong sổ chỉ thêm `api.document_events` (chuỗi băm SHA-256, trigger chặn sửa và xóa). Trang công khai `/v/<mã>` báo Hợp lệ / Hết hạn / Đã thu hồi và chỉ lộ họ tên viết tắt. Ba thủ tục còn lại cho kết quả là trạng thái hồ sơ, không sinh giấy giả lập bản chính hộ tịch.
+- **Trình thiết kế** (`#/thiet-ke`): rào chắn không cho xuất bản thủ tục thiếu giấy tờ bắt buộc hoặc thiếu căn cứ có trong kho điều luật; lưu nháp không gỡ bản đang chạy; xuất bản là có ngay trong danh mục, biểu mẫu, URI và câu trả lời của trợ lý.
 
-Tài khoản thử (mật khẩu `DEMO_USER_PASSWORD` trong `.env`):
-
-| User | Vai trò |
-|---|---|
-| `nhanvien1`, `nhanvien2` | Nhân viên |
-| `truongphong` | Trưởng phòng |
-| `ketoan` | Kế toán |
-
-Dữ liệu mẫu: ngân sách dự án `X` còn 30 triệu, dự án `Y` còn 400 triệu.
+Kiến trúc đầy đủ, luồng token và luồng một hồ sơ: [docs/architecture.md](docs/architecture.md).
 
 ## Yêu cầu
 
-- Docker 24+ và Docker Compose v2.20+
+- Docker 24+ và Docker Compose v2.20+, `linux/amd64` (đã kiểm); `linux/arm64` chưa chạy thử, xem ADR 0011
 - Khoảng 10 GB RAM trống
-- GPU NVIDIA (khuyến nghị, từ 4 GB VRAM) và NVIDIA Container Toolkit. Không có GPU thì model chạy bằng CPU, chậm hơn nhiều.
+- GPU NVIDIA (khuyến nghị, từ 4 GB VRAM) và NVIDIA Container Toolkit. Không có GPU thì mô hình chạy bằng CPU, chậm hơn nhiều.
 - `curl`, `jq` (chỉ cần cho các script kiểm tra)
 
 ## Cài đặt và chạy
@@ -68,59 +95,110 @@ Dữ liệu mẫu: ngân sách dự án `X` còn 30 triệu, dự án `Y` còn 4
 ./scripts/init-env.sh      # sinh/bổ sung .env (mật khẩu ngẫu nhiên, tự bật GPU nếu Docker dùng được)
 docker compose up -d       # dựng Tầng 1 + Tầng 2
 ./scripts/smoke.sh         # kiểm tra 4 dịch vụ lõi và các quy tắc chặn của cổng
-./scripts/e2e.sh           # chạy trọn luồng demo qua API của ứng dụng
+./scripts/e2e.sh           # chạy trọn luồng qua API của ứng dụng (cần mô hình AI)
+./scripts/test-sql.sh      # kiểm thử SQL (sổ ghi cần cơ sở dữ liệu trống: chạy ngay sau lần cài đầu)
+cd app && npm ci && npm test
 ```
 
-Lần chạy đầu cần tải image và model (~2,5 GB), Flowable khởi động khoảng 1 phút.
+Lần chạy đầu cần tải image và hai mô hình (`qwen3:4b-instruct`, `bge-m3`, tổng khoảng 4 GB); Flowable khởi động khoảng 1 phút, lần đầu ứng dụng còn tính embedding cho toàn bộ điều luật và địa giới.
 Chỉ chạy Tầng 1: `docker compose -f docker-compose.yml up -d`.
 
 | Địa chỉ | Dùng để |
 |---|---|
-| http://localhost:8000 | Ứng dụng Trình duyệt số |
+| http://localhost:8000 | Ứng dụng: hỏi đáp (trang chủ), thủ tục, hồ sơ, cán bộ, thiết kế, đồ thị |
+| http://localhost:8000/id/graph.jsonld | Toàn bộ đồ thị dữ liệu liên kết TP.HCM |
 | http://localhost:9080 | Cổng API |
 | http://localhost:8080 | Keycloak: trang đăng nhập; trang quản trị dùng user `admin`, mật khẩu `KEYCLOAK_ADMIN_PASSWORD` trong `.env` |
 
-Phát triển giao diện: `cd app && npm install && npm run dev` (http://localhost:5173, gọi API qua BFF đang chạy ở :8000). Unit test: `npm test`.
+Phát triển giao diện: `cd app && npm install && npm run dev` (http://localhost:5173, gọi API qua BFF đang chạy ở :8000).
 
-Lấy token và gọi API dữ liệu trực tiếp:
+Dừng: `docker compose down`. Xóa dữ liệu nhưng giữ mô hình AI: `docker compose down && docker volume rm dxos_pgdata dxos_jwks dxos_s3data`. Xóa sạch cả mô hình: `docker compose down -v`.
+Realm Keycloak và dữ liệu khởi tạo chỉ được nạp khi volume còn trống: máy đã chạy bản cũ (giấy xác nhận sinh viên) phải xóa volume như trên.
 
-```bash
-set -a; . ./.env; set +a
-TOKEN=$(curl -s http://localhost:8080/realms/dxos/protocol/openid-connect/token \
-  -d grant_type=password -d client_id=dxos-web -d username=nhanvien1 \
-  --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
-curl -H "Authorization: Bearer $TOKEN" http://localhost:9080/data/
-```
+### Tài khoản thử
 
-Dừng: `docker compose down`. Xóa sạch dữ liệu: `docker compose down -v`.
+Mật khẩu của mọi tài khoản thử là giá trị `DEMO_USER_PASSWORD` trong `.env` (do `scripts/init-env.sh` sinh ngẫu nhiên); tài khoản khai báo trong `platform/keycloak/realm-dxos.json`.
+
+| User | Vai trò |
+|---|---|
+| `dan.an` (Nguyễn Văn An), `dan.binh` (Trần Thị Bình) | Người dân (`citizen`) |
+| `canbo.saigon` | Cán bộ một cửa Phường Sài Gòn (`officer`, `ward_code` 26740) |
+| `canbo.phucuong` | Cán bộ một cửa Phường Thủ Dầu Một (`officer`, `ward_code` 25747) |
+| `quantri` | Quản trị nghiệp vụ, dùng trình thiết kế (`designer`) |
+
+Hỏi đáp, danh mục, trang dữ liệu liên kết và trang kiểm chứng không cần đăng nhập.
+
+## Kịch bản demo 15 phút
+
+Xem [docs/demo/kich-ban.md](docs/demo/kich-ban.md): câu hỏi về phường cũ ở Bình Dương và trang đồ thị (2025), phường cũ bị chia, nộp hồ sơ → cán bộ với ghi chú AI → duyệt → quét QR (2023 + sổ ghi), thêm thủ tục bằng trình thiết kế và trợ lý trích dẫn ngay (2024), số liệu đánh giá.
+
+## Đánh giá trợ lý
+
+Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển chọn (phường thường, phường bị chia, tên trùng, địa danh Bình Dương / Bà Rịa - Vũng Tàu cũ, câu hỏi thủ tục, ngoài phạm vi, câu dụ bịa), chạy với truy xuất và LLM thật. Chi tiết: [docs/danh-gia-tro-ly.md](docs/danh-gia-tro-ly.md); chạy lại: `scripts/eval-assistant.sh`.
+
+| Chỉ số (04/11/2026, `qwen3:4b-instruct` + `bge-m3`) | Lần chạy đầu | Sau khi chỉnh |
+|---|---|---|
+| Số ca đạt | 29/40 | **35/40** |
+| Đúng phường mới | 24/26 | 26/26 |
+| Đúng thủ tục | 16/24 | 20/24 |
+| Trích dẫn hợp lệ | 27/27 | 33/33 |
+| Từ chối đúng (ngoài phạm vi, dụ bịa) | 5/6 | 6/6 |
+| Chuyển cán bộ khi trả lời được | 3/24 | 0/24 |
+
+**Lưu ý:** prompt và các quy tắc kiểm tra được chỉnh trên chính 40 ca này (không có bộ đối chứng riêng), nên 35/40 lạc quan hơn so với câu hỏi mới. Năm ca còn sai đều đúng nội dung nhưng thiếu nguồn bắt buộc: bốn ca không trích thủ tục (b05, p04, p06, p08; ba ca trong số đó chỉ trích một Điều luật), còn p05 trích thủ tục nhưng trích Điều 17 Luật Hộ tịch thay vì Điều quy định giấy tờ kết hôn. Một lần chạy lại trên cùng mã cho đúng lại 35/40; hai mô hình OSI khác cho 23/40 (`granite4:micro`) và 16/40 (`phi4-mini`) ([ADR 0011](docs/adr/0011-arm64-va-mo-hinh.md)).
+
+**Thời gian:** trên máy phát triển (GPU RTX 3050 Ti Laptop 4 GB), mỗi lần gọi LLM mất p50 13,3 s, p95 16,2 s. Với 30 câu hỏi cùng lúc (`scripts/load-ask.sh 30`), cả 30 đều có câu trả lời, không lỗi, nhưng **p95 là 184 s, chưa đạt mục tiêu 20 s**: GPU 4 GB trả lời từng câu một. Số đo này có trước hạn chờ 30 s của hàng đợi LLM; nay người chờ quá 30 s nhận "Hệ thống đang bận" thay vì chờ tiếp. Máy demo (ASUS Ascent GX10, GB10, 128 GB) chưa được đo; danh sách kiểm tra trên GX10 ở [ADR 0011](docs/adr/0011-arm64-va-mo-hinh.md).
 
 ## Cấu hình
 
 | Tệp | Nội dung |
 |---|---|
-| `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git. `LLM_MODEL`, `LLM_URL` đổi được model hoặc dùng máy chủ tương thích OpenAI khác (vLLM) |
-| `platform/keycloak/realm-dxos.json` | Realm `dxos`, client, vai trò, user thử |
-| `app/processes/*.bpmn20.xml` | Quy trình được BFF triển khai lúc khởi động (nếu chưa có) |
+| `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git. `LLM_MODEL`, `EMBED_MODEL`, `LLM_URL` đổi mô hình hoặc dùng máy chủ tương thích OpenAI khác; `OLLAMA_NUM_PARALLEL` và `LLM_CONCURRENCY` (mặc định 1, luôn đặt bằng nhau) |
+| `.env`: `PUBLIC_URL` | Địa chỉ in vào mã QR và gốc của URI dữ liệu liên kết (`${PUBLIC_URL}/id/...`), mặc định `http://localhost:8000`. Đổi xong chạy `docker compose up -d` |
+| `platform/keycloak/realm-dxos.json` | Realm `dxos`, client, vai trò `citizen`/`officer`/`designer`, user thử |
+| `app/data/` | Địa giới, điều luật, thủ tục (nạp mỗi lần ứng dụng khởi động, upsert; thủ tục do trình thiết kế sửa được giữ nguyên) |
+| `app/processes/template/ward-service.bpmn20.xml.tpl` | Khuôn BPMN; mỗi thủ tục xuất bản sinh một quy trình `svc-<mã>` từ khuôn này |
 | `app/sql/*.sql` | Bảng của Tầng 2, chạy mỗi lần `up` (an toàn khi chạy lại) |
 | `platform/apisix/apisix.yaml` | Tuyến đường và plugin của cổng |
 | `platform/postgres/init.sh` | Cơ sở dữ liệu và role, chạy một lần khi volume còn trống |
 
 ## Mô hình AI
 
-`qwen3:4b-instruct` (Apache-2.0) chạy qua Ollama (MIT) trong Docker. Trên GPU 4 GB (RTX 3050 Ti), một lượt gọi công cụ mất khoảng 1,3 giây.
-Không dùng các model có giấy phép không được OSI phê duyệt (Llama, Gemma).
+`qwen3:4b-instruct` (Apache-2.0) và embedding `bge-m3` (MIT) chạy qua Ollama (MIT) trong Docker. Chỉ dùng mô hình có giấy phép OSI; lý do chọn và so sánh: [ADR 0006](docs/adr/0006-ollama-qwen3.md), [ADR 0011](docs/adr/0011-arm64-va-mo-hinh.md).
 
-## Báo lỗi
+## Tài liệu
 
-Dùng mục Issues của kho mã nguồn.
+| Tài liệu | Nội dung |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | Sơ đồ ba lớp, luồng token, luồng một hồ sơ từ câu hỏi đến QR |
+| [docs/adr/](docs/adr/) | Quyết định công nghệ: Keycloak, APISIX, PostgREST, SeaweedFS, Flowable, Ollama, sổ ghi PostgreSQL, JSON-LD, RAG có trích dẫn, trình thiết kế thủ tục, ARM64 và chọn mô hình |
+| [docs/guides/them-quy-trinh.md](docs/guides/them-quy-trinh.md) | Thêm một thủ tục mới bằng trình thiết kế |
+| [docs/danh-gia-tro-ly.md](docs/danh-gia-tro-ly.md) | Đánh giá trợ lý: cách đo, kết quả, các ca còn sai |
+| [docs/demo/kich-ban.md](docs/demo/kich-ban.md) | Kịch bản demo 15 phút |
+| [app/data/README.md](app/data/README.md) | Nguồn dữ liệu, giấy phép, các điểm cần xác minh |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Cách đóng góp, quy ước, kiểm thử |
+| [CHANGELOG.md](CHANGELOG.md) | Lịch sử thay đổi |
+
+## Báo lỗi và đóng góp
+
+Dùng mục Issues của kho mã nguồn (có mẫu báo lỗi và đề xuất tính năng). Xem [CONTRIBUTING.md](CONTRIBUTING.md) trước khi gửi pull request.
 
 ## Giấy phép
 
-Apache License 2.0, xem [LICENSE](LICENSE). Các thành phần bên thứ ba được dùng qua image Docker chính thức của từng dự án, không đóng gói kèm mã nguồn.
-Thư viện JavaScript của Tầng 2 (khai báo trong `app/package.json`, cài qua npm): Fastify, @fastify/static, jose, Vue, Vite, @vitejs/plugin-vue (MIT); keycloak-js (Apache-2.0).
+Mã nguồn: Apache License 2.0, xem [LICENSE](LICENSE). Kiểm tra bằng `pipx run reuse lint`. Các thành phần của Tầng 1 và Ollama được dùng qua image Docker chính thức của từng dự án, không đóng gói kèm mã nguồn.
+
+- Dữ liệu địa giới `app/data/areas-*.csv`: MIT, bản quyền Tran Ngoc Minh Hieu và cộng sự (khai báo trong `REUSE.toml`, văn bản giấy phép `LICENSES/MIT.txt`).
+- Điều luật và thủ tục: nội dung văn bản quy phạm pháp luật và thông tin thủ tục công khai; tệp tuyển chọn theo Apache-2.0.
+- Thư viện JavaScript (`app/package.json`, cài qua npm): Fastify, @fastify/static, @fastify/rate-limit, jose, pdf-lib, @pdf-lib/fontkit, qrcode, Vue, Vite, @vitejs/plugin-vue, SortableJS (MIT); keycloak-js (Apache-2.0). Không dùng bpmn-js/form-js (giấy phép bpmn.io không thuộc OSI).
+- Font giấy PDF: Noto Serif (SIL OFL-1.1), `app/Dockerfile` tải từ [notofonts/notofonts.github.io](https://github.com/notofonts/notofonts.github.io) theo commit cố định và kiểm tra `sha256sum -c`. Chạy test ngoài Docker: đặt `FONT_PATH` và `FONT_BOLD_PATH` tới font TTF có tiếng Việt (mặc định `/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf`, không có thì test PDF bị bỏ qua).
+- Mô hình: Qwen3-4B-Instruct-2507 (Apache-2.0), bge-m3 (MIT).
 
 ## Hạn chế đã biết
 
-- SeaweedFS chưa bật xác thực S3, chỉ truy cập được trong mạng Docker và từ máy chủ. Cần bật trước khi đưa lên Internet.
-- Ai đăng nhập mà biết khóa ngẫu nhiên của tệp đính kèm thì tải được tệp đó.
-- Keycloak chạy chế độ `start-dev` (HTTP).
+- Dữ liệu pháp lý cần người có chuyên môn rà lại trước khi dùng thật (mục "Nguồn" ở trên); chỉ có 4 thủ tục mẫu và chỉ TP.HCM.
+- Trên GPU 4 GB, 30 người hỏi cùng lúc thì chỉ vài người đầu được trả lời; ai chờ quá 30 s (`LLM_MAX_WAIT_SECONDS`) hoặc xếp sau 50 người nhận "Hệ thống đang bận". Chưa đo trên GX10.
+- Mô hình 4B thường chỉ trích một nguồn; khi không trích thủ tục thì không có nút "Tạo hồ sơ" cho câu trả lời đó.
+- SeaweedFS chưa bật xác thực S3, chỉ truy cập được trong mạng Docker và từ máy chủ. Ai đăng nhập mà biết khóa ngẫu nhiên của tệp đính kèm thì tải được tệp đó.
+- Keycloak chạy chế độ `start-dev` (HTTP); chưa đưa lên Internet (HTTPS, tên miền): QR chỉ quét được trong cùng mạng với `PUBLIC_URL`.
+- Giấy chưa có chữ ký số (PAdES); tính xác thực đến từ sổ ghi và trang kiểm chứng. Chuỗi băm phát hiện sửa dữ liệu nhưng không ngăn được quản trị viên CSDL dựng lại cả chuỗi ([ADR 0007](docs/adr/0007-so-ghi-postgresql.md)).
+- Không tích hợp VNeID, Cổng DVC quốc gia hay thanh toán lệ phí.

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Tier 2: approvals app (web + BFF + AI agent) on top of Tier 1.
+# Tier 2: ward one-stop procedure assistant (web + BFF + AI workers) on top of Tier 1.
 # Loaded through COMPOSE_FILE in .env; paths are relative to the project root.
 services:
   app-migrate:
@@ -10,21 +10,27 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - ./app/sql:/sql:ro
+      - ./app/data:/data:ro
     entrypoint: ["sh", "-c", "for f in /sql/*.sql; do psql -v ON_ERROR_STOP=1 -q -f \"$$f\" || exit 1; done"]
     depends_on:
       postgres: { condition: service_healthy }
 
   ollama:
     image: ollama/ollama:0.12.6
+    environment:
+      # Requests one loaded model serves at once; each needs its own context in GPU memory (ADR 0011).
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-1}
     volumes:
       - ollama:/root/.ollama
 
-  # Downloads the model once (~2.5 GB); later runs find it in the volume. The app waits for it.
+  # Downloads the chat and embedding models once (~3.7 GB); later runs find them in the volume. The app waits for it.
   ollama-pull:
     image: ollama/ollama:0.12.6
     environment:
       OLLAMA_HOST: ollama:11434
-    command: ["pull", "${LLM_MODEL:-qwen3:4b-instruct}"]
+      LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
+      EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
+    entrypoint: ["sh", "-c", "ollama pull $$LLM_MODEL && ollama pull $$EMBED_MODEL"]
     restart: on-failure
     depends_on: [ollama]
 
@@ -33,9 +39,15 @@ services:
     environment:
       TOKEN_ISSUER: http://localhost:8080/realms/dxos
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
-      AGENT_CLIENT_SECRET: ${AGENT_CLIENT_SECRET:?run scripts/init-env.sh}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
+      EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
+      # LLM calls the BFF sends at once; more than OLLAMA_NUM_PARALLEL only queue inside Ollama, where the 60 s timeout runs.
+      LLM_CONCURRENCY: ${LLM_CONCURRENCY:-1}
+      # Seconds a call may wait for its turn before the user gets "Hệ thống đang bận" (ai-notes: within the 2-minute BPMN timer).
+      LLM_MAX_WAIT_SECONDS: ${LLM_MAX_WAIT_SECONDS:-30}
+      # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
     ports:
       - "8000:8000"
     depends_on:

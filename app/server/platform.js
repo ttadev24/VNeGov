@@ -15,13 +15,13 @@ export async function verifyUser(header) {
   if (!token) throw new HttpError(401, 'Chưa đăng nhập')
   try {
     const { payload } = await jwtVerify(token, jwks, { issuer: process.env.TOKEN_ISSUER })
-    return { token, username: payload.preferred_username, roles: payload.realm_access?.roles ?? [] }
+    return { token, username: payload.preferred_username, roles: payload.realm_access?.roles ?? [], wardCode: payload.ward_code ?? null }
   } catch {
     throw new HttpError(401, 'Phiên đăng nhập không hợp lệ')
   }
 }
 
-// Client-credentials tokens for the BFF (workflow) and the agent (data), cached until near expiry.
+// Client-credentials tokens for the BFF (workflow), cached until near expiry.
 const cache = new Map()
 export async function serviceToken(clientId, secret) {
   const hit = cache.get(clientId)
@@ -36,12 +36,12 @@ export async function serviceToken(clientId, secret) {
   return t.access_token
 }
 export const bffToken = () => serviceToken('dxos-bff', process.env.BFF_CLIENT_SECRET)
-export const agentToken = () => serviceToken('dxos-agent', process.env.AGENT_CLIENT_SECRET)
 
-export async function gw(token, path, { method = 'GET', body, form } = {}) {
+export async function gw(token, path, { method = 'GET', body, form, prefer } = {}) {
   const headers = { Authorization: `Bearer ${token}` }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
-  if (path.startsWith('/data/') && method === 'POST') headers.Prefer = 'return=representation'
+  if (prefer) headers.Prefer = prefer
+  else if (path.startsWith('/data/') && method === 'POST') headers.Prefer = 'return=representation'
   const res = await fetch(GATEWAY + path, {
     method,
     headers,
@@ -63,12 +63,22 @@ export async function ensureBucket() {
   if (!res.ok && res.status !== 409) throw new Error(`create bucket: HTTP ${res.status}`)
 }
 
+// Defence in depth for the routes' own checks: no empty, "." or ".." segment, raw or percent-encoded, and no encoded separator.
+function checkKey(key) {
+  const bad = key.split('/').some((seg) => {
+    try { const d = decodeURIComponent(seg); return d === '' || d === '.' || d === '..' || /[/\\]/.test(d) } catch { return true }
+  })
+  if (bad) throw new HttpError(404, 'Không tìm thấy tệp')
+}
+
 export async function putFile(key, body, type) {
+  checkKey(key)
   const res = await fetch(`${S3}/${BUCKET}/${key}`, { method: 'PUT', body, headers: { 'Content-Type': type } })
   if (!res.ok) throw new Error(`S3 put: HTTP ${res.status}`)
 }
 
 export async function getFile(key) {
+  checkKey(key)
   const res = await fetch(`${S3}/${BUCKET}/${key}`)
   if (res.status === 404) throw new HttpError(404, 'Không tìm thấy tệp')
   if (!res.ok) throw new Error(`S3 get: HTTP ${res.status}`)

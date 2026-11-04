@@ -9,16 +9,21 @@
     "dev": "vite",
     "build": "vite build",
     "start": "node server/index.js",
-    "test": "node --test server/*.test.js"
+    "test": "node --test server/*.test.js web/src/*.test.js"
   },
   "dependencies": {
-    "@fastify/static": "^8.2.0",
+    "@fastify/rate-limit": "10.3.0",
+    "@fastify/static": "^10.1.7",
+    "@pdf-lib/fontkit": "1.1.1",
     "fastify": "^5.6.1",
-    "jose": "^6.1.0"
+    "jose": "^6.1.0",
+    "pdf-lib": "1.17.1",
+    "qrcode": "1.5.4"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.0.1",
     "keycloak-js": "^26.2.0",
+    "sortablejs": "1.15.7",
     "vite": "^7.1.7",
     "vue": "^3.5.22"
   }

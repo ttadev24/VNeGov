@@ -11,12 +11,18 @@ get() { grep "^$1=" .env | cut -d= -f2- || true; }
 add() { [ -n "$(get "$1")" ] || echo "$1=$2" >> .env; }
 
 for name in POSTGRES_PASSWORD AUTHENTICATOR_PASSWORD KEYCLOAK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD \
-  GATEWAY_CLIENT_SECRET BFF_CLIENT_SECRET AGENT_CLIENT_SECRET DEMO_USER_PASSWORD \
+  GATEWAY_CLIENT_SECRET BFF_CLIENT_SECRET DEMO_USER_PASSWORD \
   FLOWABLE_DB_PASSWORD FLOWABLE_ADMIN_PASSWORD; do
   add "$name" "$(rand)"
 done
 # Quoted: the value has a space, and the scripts `source` this file.
 add FLOWABLE_BASIC_AUTH "\"Basic $(printf 'rest-admin:%s' "$(get FLOWABLE_ADMIN_PASSWORD)" | base64 -w0)\""
+
+# Models and LLM concurrency (ADR 0011). On a large-memory GPU (GX10) raise both parallel values together.
+add LLM_MODEL qwen3:4b-instruct
+add EMBED_MODEL bge-m3
+add OLLAMA_NUM_PARALLEL 1
+add LLM_CONCURRENCY 1
 
 # Tier 1 + Tier 2; run the model on the GPU when Docker can use one.
 gpu=""

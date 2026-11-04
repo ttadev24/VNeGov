@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { validateService, toBpmn, publish, RESERVED } from './designer.js'
+import { buildApp } from './index.js'
+import { HttpError } from './forms.js'
+
+const ARTICLES = ['luat-ho-tich-2014/dieu-16']
+const ARTICLE_ROWS = [
+  { id: 'luat-ho-tich-2014/dieu-16', law_slug: 'luat-ho-tich-2014', number: 16, title: 'Thủ tục đăng ký khai sinh', replaced_by: null },
+  { id: 'luat-ho-tich-2014/dieu-3', law_slug: 'luat-ho-tich-2014', number: 3, title: 'Nội dung đăng ký hộ tịch', replaced_by: 'luat-ho-tich-2014/dieu-16' },
+  { id: 'luat-ho-tich-2014/phu-luc', law_slug: 'luat-ho-tich-2014', number: null, title: 'Phụ lục biểu mẫu', replaced_by: null },
+]
+const service = (over = {}) => ({
+  '@type': 'GovernmentService',
+  identifier: '9.000001',
+  name: 'Thủ tục thử nghiệm',
+  offers: { '@type': 'Offer', price: 0, priceCurrency: 'VND', description: 'Miễn phí' },
+  processingTime: 'P1D',
+  documentsRequired: [{ name: 'Tờ khai', required: true }],
+  legislation: ['luat-ho-tich-2014/dieu-16'],
+  'x:jurisdiction': 'noi-cu-tru',
+  'x:fields': [
+    { id: 'full_name', label: 'Họ tên', type: 'text', required: true },
+    { id: 'count', label: 'Số bản', type: 'number', required: true },
+    { id: 'when', label: 'Ngày', type: 'date', required: false },
+    { id: 'kind', label: 'Loại', type: 'choice', required: true, options: ['A', 'B'] },
+    { id: 'scan', label: 'Bản chụp', type: 'file', required: false },
+  ],
+  'x:issuesCertificate': false,
+  ...over,
+})
+
+test('a valid service has no errors', () => {
+  assert.deepEqual(validateService(service(), [], ARTICLES), [])
+})
+
+test('rejects duplicate code', () => {
+  assert.equal(validateService(service(), ['9.000001'], ARTICLES).length, 1)
+  assert.match(validateService(service(), ['9.000001'], ARTICLES)[0], /Mã thủ tục/)
+})
+
+test('rejects reserved field id', () => {
+  const fields = [...service()['x:fields'], { id: 'decision', label: 'Quyết định', type: 'text' }]
+  assert.match(validateService(service({ 'x:fields': fields }), [], ARTICLES).join('\n'), /decision/)
+})
+
+test('rejects missing legislation / unknown article', () => {
+  assert.equal(validateService(service({ legislation: [] }), [], ARTICLES).length, 1)
+  assert.match(validateService(service({ legislation: ['khong-co/dieu-1'] }), [], ARTICLES).join('\n'), /khong-co\/dieu-1/)
+})
+
+test('rejects no required document', () => {
+  assert.equal(validateService(service({ documentsRequired: [{ name: 'Bản sao', required: false }] }), [], ARTICLES).length, 1)
+})
+
+test('rejects bad field shapes, jurisdiction, duration and price', () => {
+  const errors = validateService(service({
+    'x:fields': [
+      { id: '1bad', label: 'X', type: 'text' },
+      { id: 'dup', label: 'X', type: 'text' },
+      { id: 'dup', label: 'Y', type: 'text' },
+      { id: 'pick', label: 'Z', type: 'choice', options: ['only'] },
+      { id: 'blob', label: 'W', type: 'image' },
+    ],
+    'x:jurisdiction': 'tinh',
+    processingTime: '3 ngày',
+    offers: { price: -1, description: 'Miễn phí' },
+  }), [], ARTICLES)
+  assert.equal(errors.length, 7, errors.join('\n'))
+})
+
+test('a certificate needs holderName (text), holderBirthDate (date) and a validity in months', () => {
+  const cert = { 'x:issuesCertificate': true, 'x:certificateValidityMonths': 6 }
+  assert.equal(validateService(service(cert), [], ARTICLES).length, 2)
+  const holder = [{ id: 'holderName', label: 'Họ tên', type: 'text', required: true }, { id: 'holderBirthDate', label: 'Ngày sinh', type: 'date', required: true }]
+  assert.deepEqual(validateService(service({ ...cert, 'x:fields': holder }), [], ARTICLES), [])
+  assert.equal(validateService(service({ ...cert, 'x:fields': holder, 'x:certificateValidityMonths': 0 }), [], ARTICLES).length, 1)
+  // Outside a certificate the holder ids are reserved like the others.
+  assert.equal(validateService(service({ 'x:fields': holder }), [], ARTICLES).length, 2)
+})
+
+test('rejects prototype keys as field types', () => {
+  const errors = validateService(service({ 'x:fields': [{ id: 'odd', label: 'Lạ', type: 'constructor' }, { id: 'odd2', label: 'Lạ', type: '__proto__' }] }), [], ARTICLES)
+  assert.equal(errors.length, 2, errors.join('\n'))
+})
+
+test('requires a fee description', () => {
+  assert.equal(validateService(service({ offers: { price: 0, description: ' ' } }), [], ARTICLES).length, 1)
+  assert.equal(validateService(service({ offers: { price: 0 } }), [], ARTICLES).length, 1)
+})
+
+test('certificate holder fields must be required', () => {
+  const holder = [{ id: 'holderName', label: 'Họ tên', type: 'text', required: false }, { id: 'holderBirthDate', label: 'Ngày sinh', type: 'date' }]
+  const errors = validateService(service({ 'x:issuesCertificate': true, 'x:certificateValidityMonths': 6, 'x:fields': holder }), [], ARTICLES)
+  assert.equal(errors.length, 2, errors.join('\n'))
+})
+
+test('choice options must be distinct and trimmed', () => {
+  const field = (options) => service({ 'x:fields': [{ id: 'kind', label: 'Loại', type: 'choice', options }] })
+  assert.equal(validateService(field(['A', 'A']), [], ARTICLES).length, 1)
+  assert.equal(validateService(field(['A', ' B']), [], ARTICLES).length, 1)
+})
+
+test('review_by and issueError are reserved', () => {
+  assert.ok(RESERVED.includes('review_by') && RESERVED.includes('issueError'))
+})
+
+test('toBpmn drops characters that are illegal in XML 1.0', () => {
+  assert.match(toBpmn(service({ name: 'Thủ\u0000 tục\u0008 thử\uFFFE' })), /name="Thủ tục thử"/)
+})
+
+test('expressions in labels and options are emitted as literal text', () => {
+  const xml = toBpmn(service({ 'x:fields': [{ id: 'kind', label: '${1+1}', type: 'choice', options: ['#{x}', '${initiator}'] }] }))
+  assert.match(xml, /name="\$\{1\+1\}" type="enum"/)
+  assert.match(xml, /<flowable:value id="#\{x\}" name="#\{x\}"\/>/)
+  assert.equal(/flowable:formProperty[^>]*(expression|variable)=/.test(xml), false)
+})
+
+test('toBpmn escapes XML in names', () => {
+  const xml = toBpmn(service({ name: 'A & <B>', 'x:fields': [{ id: 'kind', label: 'Loại "x"', type: 'choice', options: ['<1>', '2 & 3'] }] }))
+  assert.match(xml, /<process id="svc-9-000001" name="A &amp; &lt;B&gt;"/)
+  assert.match(xml, /name="Loại &quot;x&quot;"/)
+  assert.match(xml, /<flowable:value id="2 &amp; 3" name="2 &amp; 3"\/>/)
+  assert.equal(xml.includes('<B>'), false)
+})
+
+test('toBpmn includes issue task only when issuesCertificate', () => {
+  assert.equal(toBpmn(service()).includes('issue-document'), false)
+  assert.match(toBpmn(service({ 'x:issuesCertificate': true })), /flowable:topic="issue-document"/)
+  for (const xml of [toBpmn(service()), toBpmn(service({ 'x:issuesCertificate': true }))]) {
+    assert.match(xml, /flowable:candidateStarterGroups="citizen"/)
+    assert.match(xml, /<userTask id="review"[^>]*flowable:candidateGroups="officer"/)
+    assert.match(xml, /flowable:topic="ai-notes"/)
+    assert.match(xml, /<endEvent id="end-approved"/)
+    assert.equal(/\{\{|<!-- (issue|direct):/.test(xml), false)
+  }
+})
+
+test('toBpmn maps field types', () => {
+  const xml = toBpmn(service())
+  assert.match(xml, /id="full_name" name="Họ tên" type="string" required="true"/)
+  assert.match(xml, /id="count" name="Số bản" type="long" required="true"/)
+  assert.match(xml, /id="when" name="Ngày" type="date" datePattern="yyyy-MM-dd" required="false"/)
+  assert.match(xml, /id="kind" name="Loại" type="enum" required="true">\s*<flowable:value id="A" name="A"\/>/)
+  assert.match(xml, /id="scan" name="Bản chụp" type="string" required="false"/)
+  assert.match(xml, /id="wardCode" name="Phường\/xã" type="string" writable="false"/)
+  // The supplement task asks for the start fields again.
+  assert.equal(xml.match(/id="full_name"/g).length, 2)
+})
+
+/** Stateful stand-in for PostgREST + Flowable: services rows, deployments, and the latest definition per key. */
+function fakePlatform(rows = []) {
+  const calls = []
+  const deployments = []
+  const services = new Map(rows.map((r) => [r.code, r]))
+  const eq = (params) => params.get('code')?.replace(/^eq\./, '')
+  const gw = async (_token, path, opts = {}) => {
+    const method = opts.method ?? 'GET'
+    const [base, query = ''] = path.split('?')
+    const params = new URLSearchParams(query)
+    calls.push(`${method} ${base}`)
+    if (base === '/data/law_articles') return ARTICLE_ROWS
+    if (base === '/data/laws') return [{ slug: 'luat-ho-tich-2014', number: '60/2014/QH13', title: 'Luật Hộ tịch' }]
+    if (base === '/data/services' && method === 'GET') return [...services.values()].filter((r) => !eq(params) || r.code === eq(params))
+    if (base === '/data/services' && method === 'POST') { for (const r of opts.body) services.set(r.code, { ...services.get(r.code), ...r }); return [] }
+    if (base === '/data/services' && method === 'PATCH') { services.set(eq(params), { ...services.get(eq(params)), ...opts.body }); return null }
+    if (base === '/workflow/repository/deployments' && method === 'POST') {
+      deployments.push({ id: `d${deployments.length + 1}`, name: params.get('deploymentName') })
+      return {}
+    }
+    if (base === '/workflow/repository/deployments') return { data: deployments.filter((d) => d.name === params.get('name')) }
+    if (base === '/workflow/repository/process-definitions') return { data: deployments.length ? [{ deploymentId: deployments.at(-1).id }] : [] }
+    throw new Error(`Unexpected gateway request: ${method} ${path}`)
+  }
+  return { calls, deployments, services, gw, sync: async () => { calls.push('sync'); return {} } }
+}
+const writes = (calls) => calls.filter((c) => !c.startsWith('GET'))
+
+test('publish deploys then upserts then embeds, in that order', async () => {
+  const { calls, gw, sync } = fakePlatform()
+  assert.deepEqual(await publish('svc', service(), 'quantri', { gw, sync }), { code: '9.000001', processKey: 'svc-9-000001' })
+  assert.deepEqual(writes(calls), ['POST /workflow/repository/deployments', 'POST /data/services', 'sync'])
+})
+
+test('publish skips the deployment only when the latest definition is this BPMN (A, A, B, A)', async () => {
+  const { deployments, gw, sync } = fakePlatform()
+  const a = service()
+  const b = service({ name: 'Thủ tục thử nghiệm đã sửa' })
+  for (const s of [a, a, b, a]) await publish('svc', s, 'quantri', { gw, sync })
+  assert.equal(deployments.length, 3)
+  assert.equal(deployments[0].name, deployments[2].name)
+})
+
+test('publish of an invalid service deploys nothing and lists the errors', async () => {
+  const { calls, gw, sync } = fakePlatform()
+  await assert.rejects(publish('svc', service({ legislation: [] }), 'quantri', { gw, sync }), (e) => e.status === 400 && e.errors.length === 1)
+  assert.deepEqual(writes(calls), [])
+})
+
+async function app(t, roles, rows = []) {
+  const fake = fakePlatform(rows)
+  const instance = await buildApp({ logger: false,
+    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'quantri', roles, token: 'user' } },
+    bffToken: async () => 'service',
+    gw: fake.gw,
+    sync: fake.sync,
+  })
+  t.after(() => instance.close())
+  const call = (method, url, payload) => instance.inject({ method, url, headers: { authorization: 'Bearer x' }, payload })
+  return { call, ...fake }
+}
+
+test('non-designer gets 403 on publish', async (t) => {
+  const { call, calls } = await app(t, ['officer'], [{ code: '9.000001', jsonld: service(), status: 'nhap' }])
+  assert.equal((await call('POST', '/api/designer/services/9.000001/publish')).statusCode, 403)
+  assert.equal((await call('GET', '/api/designer/services')).statusCode, 403)
+  assert.equal((await call('PUT', '/api/designer/services/9.000001', service())).statusCode, 403)
+  assert.deepEqual(calls, [])
+})
+
+test('a new draft is stored as nhap; an invalid publish answers 400 with errors', async (t) => {
+  const { call, services, deployments } = await app(t, ['designer'])
+  assert.equal((await call('PUT', '/api/designer/services/9.000001', service({ identifier: 'khac' }))).statusCode, 400)
+  const saved = await call('PUT', '/api/designer/services/9.000001', service({ legislation: [] }))
+  assert.equal(saved.statusCode, 200, saved.body)
+  assert.equal(services.get('9.000001').status, 'nhap')
+  assert.equal((await call('PUT', '/api/designer/services/9.000001?new=1', service())).statusCode, 400)
+  const res = await call('POST', '/api/designer/services/9.000001/publish')
+  assert.equal(res.statusCode, 400)
+  assert.ok(res.json().message && res.json().errors.length === 1)
+  assert.equal(deployments.length, 0)
+})
+
+test('saving a draft keeps the published version live', async (t) => {
+  const live = service()
+  const { call, services } = await app(t, ['designer'], [{ code: '9.000001', name: live.name, jsonld: live, status: 'xuat-ban', process_key: 'svc-9-000001', draft: null }])
+  const edit = service({ name: 'Tên mới đang soạn' })
+  assert.equal((await call('PUT', '/api/designer/services/9.000001', edit)).statusCode, 200)
+  const row = services.get('9.000001')
+  assert.equal(row.status, 'xuat-ban')
+  assert.equal(row.name, live.name)
+  assert.deepEqual(row.jsonld, live)
+  assert.deepEqual(row.draft, edit)
+  const listed = (await call('GET', '/api/designer/services')).json()
+  assert.deepEqual(listed[0].draft, edit)
+  assert.deepEqual(listed[0].jsonld, live)
+})
+
+test('publish promotes the draft', async (t) => {
+  const live = service()
+  const { call, services, deployments } = await app(t, ['designer'], [{ code: '9.000001', name: live.name, jsonld: live, status: 'xuat-ban', draft: null }])
+  const edit = service({ name: 'Tên mới đã xuất bản' })
+  await call('PUT', '/api/designer/services/9.000001', edit)
+  const res = await call('POST', '/api/designer/services/9.000001/publish')
+  assert.equal(res.statusCode, 200, res.body)
+  const row = services.get('9.000001')
+  assert.deepEqual([row.status, row.name, row.draft, row.updated_by], ['xuat-ban', edit.name, null, 'quantri'])
+  assert.deepEqual(row.jsonld, edit)
+  assert.equal(deployments.length, 1)
+})
+
+test('the legislation picker searches articles in force by law number, article and title', async (t) => {
+  const { call } = await app(t, ['designer'])
+  const found = (q) => call('GET', `/api/designer/articles?q=${encodeURIComponent(q)}`).then((r) => r.json().map((a) => a.id))
+  assert.deepEqual(await found('khai sinh'), ['luat-ho-tich-2014/dieu-16'])
+  assert.deepEqual(await found('60/2014 điều 16'), ['luat-ho-tich-2014/dieu-16'])
+  assert.deepEqual(await found('NỘI DUNG'), [], 'a replaced article is not offered')
+  const [annex] = (await call('GET', '/api/designer/articles?q=phụ lục')).json()
+  assert.deepEqual(annex, { id: 'luat-ho-tich-2014/phu-luc', law: '60/2014/QH13', article: 'Phụ lục', title: 'Phụ lục biểu mẫu' })
+  assert.equal((await call('GET', '/api/designer/articles')).json().length, 2)
+})
+
+test('the legislation picker is for designers only', async (t) => {
+  const { call } = await app(t, ['officer'])
+  assert.equal((await call('GET', '/api/designer/articles?q=a')).statusCode, 403)
+})
