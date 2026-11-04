@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { validateService, toBpmn, publish } from './designer.js'
+import { validateService, toBpmn, publish, RESERVED } from './designer.js'
 import { buildApp } from './index.js'
 import { HttpError } from './forms.js'
 
@@ -60,7 +60,7 @@ test('rejects bad field shapes, jurisdiction, duration and price', () => {
     ],
     'x:jurisdiction': 'tinh',
     processingTime: '3 ngày',
-    offers: { price: -1 },
+    offers: { price: -1, description: 'Miễn phí' },
   }), [], ARTICLES)
   assert.equal(errors.length, 7, errors.join('\n'))
 })
@@ -73,6 +73,43 @@ test('a certificate needs holderName (text), holderBirthDate (date) and a validi
   assert.equal(validateService(service({ ...cert, 'x:fields': holder, 'x:certificateValidityMonths': 0 }), [], ARTICLES).length, 1)
   // Outside a certificate the holder ids are reserved like the others.
   assert.equal(validateService(service({ 'x:fields': holder }), [], ARTICLES).length, 2)
+})
+
+test('rejects prototype keys as field types', () => {
+  const errors = validateService(service({ 'x:fields': [{ id: 'odd', label: 'Lạ', type: 'constructor' }, { id: 'odd2', label: 'Lạ', type: '__proto__' }] }), [], ARTICLES)
+  assert.equal(errors.length, 2, errors.join('\n'))
+})
+
+test('requires a fee description', () => {
+  assert.equal(validateService(service({ offers: { price: 0, description: ' ' } }), [], ARTICLES).length, 1)
+  assert.equal(validateService(service({ offers: { price: 0 } }), [], ARTICLES).length, 1)
+})
+
+test('certificate holder fields must be required', () => {
+  const holder = [{ id: 'holderName', label: 'Họ tên', type: 'text', required: false }, { id: 'holderBirthDate', label: 'Ngày sinh', type: 'date' }]
+  const errors = validateService(service({ 'x:issuesCertificate': true, 'x:certificateValidityMonths': 6, 'x:fields': holder }), [], ARTICLES)
+  assert.equal(errors.length, 2, errors.join('\n'))
+})
+
+test('choice options must be distinct and trimmed', () => {
+  const field = (options) => service({ 'x:fields': [{ id: 'kind', label: 'Loại', type: 'choice', options }] })
+  assert.equal(validateService(field(['A', 'A']), [], ARTICLES).length, 1)
+  assert.equal(validateService(field(['A', ' B']), [], ARTICLES).length, 1)
+})
+
+test('review_by and issueError are reserved', () => {
+  assert.ok(RESERVED.includes('review_by') && RESERVED.includes('issueError'))
+})
+
+test('toBpmn drops characters that are illegal in XML 1.0', () => {
+  assert.match(toBpmn(service({ name: 'Thủ\u0000 tục\u0008 thử\uFFFE' })), /name="Thủ tục thử"/)
+})
+
+test('expressions in labels and options are emitted as literal text', () => {
+  const xml = toBpmn(service({ 'x:fields': [{ id: 'kind', label: '${1+1}', type: 'choice', options: ['#{x}', '${initiator}'] }] }))
+  assert.match(xml, /name="\$\{1\+1\}" type="enum"/)
+  assert.match(xml, /<flowable:value id="#\{x\}" name="#\{x\}"\/>/)
+  assert.equal(/flowable:formProperty[^>]*(expression|variable)=/.test(xml), false)
 })
 
 test('toBpmn escapes XML in names', () => {
@@ -107,72 +144,112 @@ test('toBpmn maps field types', () => {
   assert.equal(xml.match(/id="full_name"/g).length, 2)
 })
 
-function recordingGw({ deployed = 0 } = {}) {
+/** Stateful stand-in for PostgREST + Flowable: services rows, deployments, and the latest definition per key. */
+function fakePlatform(rows = []) {
   const calls = []
+  const deployments = []
+  const services = new Map(rows.map((r) => [r.code, r]))
+  const eq = (params) => params.get('code')?.replace(/^eq\./, '')
   const gw = async (_token, path, opts = {}) => {
-    calls.push(`${opts.method ?? 'GET'} ${path.split('?')[0]}`)
-    if (path.startsWith('/data/services?')) return [{ code: '1.001193' }]
-    if (path.startsWith('/data/law_articles?')) return ARTICLES.map((id) => ({ id }))
-    if (path.startsWith('/workflow/repository/deployments?')) return { total: deployed, data: [] }
-    return opts.method === 'POST' && path.startsWith('/data/') ? [] : {}
+    const method = opts.method ?? 'GET'
+    const [base, query = ''] = path.split('?')
+    const params = new URLSearchParams(query)
+    calls.push(`${method} ${base}`)
+    if (base === '/data/law_articles') return ARTICLES.map((id) => ({ id }))
+    if (base === '/data/services' && method === 'GET') return [...services.values()].filter((r) => !eq(params) || r.code === eq(params))
+    if (base === '/data/services' && method === 'POST') { for (const r of opts.body) services.set(r.code, { ...services.get(r.code), ...r }); return [] }
+    if (base === '/data/services' && method === 'PATCH') { services.set(eq(params), { ...services.get(eq(params)), ...opts.body }); return null }
+    if (base === '/workflow/repository/deployments' && method === 'POST') {
+      deployments.push({ id: `d${deployments.length + 1}`, name: params.get('deploymentName') })
+      return {}
+    }
+    if (base === '/workflow/repository/deployments') return { data: deployments.filter((d) => d.name === params.get('name')) }
+    if (base === '/workflow/repository/process-definitions') return { data: deployments.length ? [{ deploymentId: deployments.at(-1).id }] : [] }
+    throw new Error(`Unexpected gateway request: ${method} ${path}`)
   }
-  return { calls, gw, sync: async () => { calls.push('sync'); return {} } }
+  return { calls, deployments, services, gw, sync: async () => { calls.push('sync'); return {} } }
 }
+const writes = (calls) => calls.filter((c) => !c.startsWith('GET'))
 
 test('publish deploys then upserts then embeds, in that order', async () => {
-  const { calls, gw, sync } = recordingGw()
+  const { calls, gw, sync } = fakePlatform()
   assert.deepEqual(await publish('svc', service(), 'quantri', { gw, sync }), { code: '9.000001', processKey: 'svc-9-000001' })
-  assert.deepEqual(calls.filter((c) => !c.startsWith('GET')), ['POST /workflow/repository/deployments', 'POST /data/services', 'sync'])
+  assert.deepEqual(writes(calls), ['POST /workflow/repository/deployments', 'POST /data/services', 'sync'])
 })
 
-test('publish skips the deployment when the same BPMN is already deployed', async () => {
-  const { calls, gw, sync } = recordingGw({ deployed: 1 })
-  await publish('svc', service(), 'quantri', { gw, sync })
-  assert.deepEqual(calls.filter((c) => !c.startsWith('GET')), ['POST /data/services', 'sync'])
+test('publish skips the deployment only when the latest definition is this BPMN (A, A, B, A)', async () => {
+  const { deployments, gw, sync } = fakePlatform()
+  const a = service()
+  const b = service({ name: 'Thủ tục thử nghiệm đã sửa' })
+  for (const s of [a, a, b, a]) await publish('svc', s, 'quantri', { gw, sync })
+  assert.equal(deployments.length, 3)
+  assert.equal(deployments[0].name, deployments[2].name)
 })
 
 test('publish of an invalid service deploys nothing and lists the errors', async () => {
-  const { calls, gw, sync } = recordingGw()
+  const { calls, gw, sync } = fakePlatform()
   await assert.rejects(publish('svc', service({ legislation: [] }), 'quantri', { gw, sync }), (e) => e.status === 400 && e.errors.length === 1)
-  assert.equal(calls.some((c) => !c.startsWith('GET')), false)
+  assert.deepEqual(writes(calls), [])
 })
 
-async function app(t, roles) {
-  const writes = []
+async function app(t, roles, rows = []) {
+  const fake = fakePlatform(rows)
   const instance = await buildApp({ logger: false,
-    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'u', roles, token: 'user' } },
+    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'quantri', roles, token: 'user' } },
     bffToken: async () => 'service',
-    gw: async (_token, path, opts = {}) => {
-      if (opts.method && opts.method !== 'GET') writes.push(path)
-      if (path.startsWith('/data/services?code=eq.')) return [{ code: '9.000001', jsonld: service({ legislation: [] }) }]
-      if (path.startsWith('/data/services?')) return []
-      if (path.startsWith('/data/law_articles?')) return []
-      return []
-    },
+    gw: fake.gw,
+    sync: fake.sync,
   })
   t.after(() => instance.close())
   const call = (method, url, payload) => instance.inject({ method, url, headers: { authorization: 'Bearer x' }, payload })
-  return { call, writes }
+  return { call, ...fake }
 }
 
 test('non-designer gets 403 on publish', async (t) => {
-  const { call, writes } = await app(t, ['officer'])
+  const { call, calls } = await app(t, ['officer'], [{ code: '9.000001', jsonld: service(), status: 'nhap' }])
   assert.equal((await call('POST', '/api/designer/services/9.000001/publish')).statusCode, 403)
   assert.equal((await call('GET', '/api/designer/services')).statusCode, 403)
   assert.equal((await call('PUT', '/api/designer/services/9.000001', service())).statusCode, 403)
-  assert.deepEqual(writes, [])
+  assert.deepEqual(calls, [])
 })
 
-test('designer routes: draft is saved as nhap, invalid publish answers 400 with errors', async (t) => {
-  const { call, writes } = await app(t, ['designer'])
-  assert.equal((await call('GET', '/api/designer/services')).statusCode, 200)
+test('a new draft is stored as nhap; an invalid publish answers 400 with errors', async (t) => {
+  const { call, services, deployments } = await app(t, ['designer'])
   assert.equal((await call('PUT', '/api/designer/services/9.000001', service({ identifier: 'khac' }))).statusCode, 400)
-  const saved = await call('PUT', '/api/designer/services/9.000001', service())
+  const saved = await call('PUT', '/api/designer/services/9.000001', service({ legislation: [] }))
   assert.equal(saved.statusCode, 200, saved.body)
-  assert.deepEqual(writes, ['/data/services'])
+  assert.equal(services.get('9.000001').status, 'nhap')
+  assert.equal((await call('PUT', '/api/designer/services/9.000001?new=1', service())).statusCode, 400)
   const res = await call('POST', '/api/designer/services/9.000001/publish')
   assert.equal(res.statusCode, 400)
-  assert.ok(res.json().errors.length > 0)
-  assert.ok(res.json().message)
-  assert.deepEqual(writes, ['/data/services'])
+  assert.ok(res.json().message && res.json().errors.length === 1)
+  assert.equal(deployments.length, 0)
+})
+
+test('saving a draft keeps the published version live', async (t) => {
+  const live = service()
+  const { call, services } = await app(t, ['designer'], [{ code: '9.000001', name: live.name, jsonld: live, status: 'xuat-ban', process_key: 'svc-9-000001', draft: null }])
+  const edit = service({ name: 'Tên mới đang soạn' })
+  assert.equal((await call('PUT', '/api/designer/services/9.000001', edit)).statusCode, 200)
+  const row = services.get('9.000001')
+  assert.equal(row.status, 'xuat-ban')
+  assert.equal(row.name, live.name)
+  assert.deepEqual(row.jsonld, live)
+  assert.deepEqual(row.draft, edit)
+  const listed = (await call('GET', '/api/designer/services')).json()
+  assert.deepEqual(listed[0].draft, edit)
+  assert.deepEqual(listed[0].jsonld, live)
+})
+
+test('publish promotes the draft', async (t) => {
+  const live = service()
+  const { call, services, deployments } = await app(t, ['designer'], [{ code: '9.000001', name: live.name, jsonld: live, status: 'xuat-ban', draft: null }])
+  const edit = service({ name: 'Tên mới đã xuất bản' })
+  await call('PUT', '/api/designer/services/9.000001', edit)
+  const res = await call('POST', '/api/designer/services/9.000001/publish')
+  assert.equal(res.statusCode, 200, res.body)
+  const row = services.get('9.000001')
+  assert.deepEqual([row.status, row.name, row.draft, row.updated_by], ['xuat-ban', edit.name, null, 'quantri'])
+  assert.deepEqual(row.jsonld, edit)
+  assert.equal(deployments.length, 1)
 })

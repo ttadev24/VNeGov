@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS api.services (
   updated_by text NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+-- A designer's unpublished edit; the live version stays in jsonld until the draft is published.
+ALTER TABLE api.services ADD COLUMN IF NOT EXISTS draft jsonb;
 COMMENT ON TABLE api.services IS 'Thủ tục hành chính cấp xã (JSON-LD GovernmentService); chỉ bản xuất bản hiển thị cho người dùng';
 
 CREATE TABLE IF NOT EXISTS api.chunks (
@@ -66,8 +68,8 @@ GRANT DELETE ON api.law_articles, api.chunks TO app_service; -- seed removes art
 GRANT SELECT, INSERT, UPDATE ON api.referred_questions TO app_service;
 GRANT USAGE ON SEQUENCE api.chunks_id_seq, api.referred_questions_id_seq TO app_service;
 
--- Users see only published procedures; the BFF sees all of them.
-GRANT SELECT ON api.services TO app_user;
+-- Users see only published procedures and never a pending draft; the BFF sees all of them.
+GRANT SELECT (code, name, jsonld, jurisdiction, status, process_key, updated_by, updated_at) ON api.services TO app_user;
 ALTER TABLE api.services ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS published ON api.services;
 CREATE POLICY published ON api.services FOR SELECT TO app_user USING (status = 'xuat-ban');

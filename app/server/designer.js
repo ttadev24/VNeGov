@@ -9,7 +9,7 @@ import { syncChunks } from './rag.js'
 const TEMPLATE = readFileSync(new URL('../processes/template/ward-service.bpmn20.xml.tpl', import.meta.url), 'utf8')
 
 /** Process variables the platform writes; a service field may not use these ids. */
-export const RESERVED = ['initiator', 'wardCode', 'serviceCode', 'holderName', 'holderBirthDate', 'decision', 'comment', 'issued', 'documentId', 'workerError', 'aiNotes']
+export const RESERVED = ['initiator', 'wardCode', 'serviceCode', 'holderName', 'holderBirthDate', 'decision', 'comment', 'issued', 'documentId', 'workerError', 'aiNotes', 'review_by', 'issueError']
 const HOLDER = { holderName: 'text', holderBirthDate: 'date' }
 const FLOWABLE_TYPE = { text: 'string', number: 'long', date: 'date', choice: 'enum', file: 'string' }
 export const JURISDICTIONS = ['noi-cu-tru', 'bat-ky']
@@ -18,6 +18,9 @@ const FIELD_ID = /^[a-zA-Z][a-zA-Z0-9_]{1,30}$/
 const DURATION = /^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/
 
 const text = (v, min, max) => typeof v === 'string' && v.trim().length >= min && v.length <= max
+// Options become enum ids that toVariables compares after trimming the user's input, so they must be trimmed and distinct.
+const validOptions = (o) => Array.isArray(o) && o.length >= 2 && o.length <= 20 && new Set(o).size === o.length
+  && o.every((x) => text(x, 1, 200) && x === x.trim())
 
 function fieldErrors(fields, issuesCertificate) {
   if (!Array.isArray(fields)) return ['Danh sách trường thông tin không hợp lệ']
@@ -28,16 +31,16 @@ function fieldErrors(fields, issuesCertificate) {
     if (!FIELD_ID.test(f?.id ?? '')) { errors.push(`${at}: mã trường phải bắt đầu bằng chữ cái, 2–31 ký tự chữ, số hoặc "_"`); continue }
     if (seen.has(f.id)) errors.push(`${at}: mã trường bị trùng`)
     seen.add(f.id)
-    if (RESERVED.includes(f.id) && !(issuesCertificate && f.id in HOLDER)) errors.push(`${at}: mã "${f.id}" do hệ thống dùng, hãy đặt mã khác`)
+    if (RESERVED.includes(f.id) && !(issuesCertificate && Object.hasOwn(HOLDER, f.id))) errors.push(`${at}: mã "${f.id}" do hệ thống dùng, hãy đặt mã khác`)
     if (!text(f.label, 1, 200)) errors.push(`${at}: thiếu nhãn (tối đa 200 ký tự)`)
-    if (!(f.type in FLOWABLE_TYPE)) errors.push(`${at}: kiểu phải là một trong ${Object.keys(FLOWABLE_TYPE).join(', ')}`)
-    else if (f.type === 'choice' && !(Array.isArray(f.options) && f.options.length >= 2 && f.options.length <= 20 && f.options.every((o) => text(o, 1, 200)))) {
-      errors.push(`${at}: lựa chọn cần từ 2 đến 20 phương án`)
+    if (!Object.hasOwn(FLOWABLE_TYPE, f.type)) errors.push(`${at}: kiểu phải là một trong ${Object.keys(FLOWABLE_TYPE).join(', ')}`)
+    else if (f.type === 'choice' && !validOptions(f.options)) {
+      errors.push(`${at}: lựa chọn cần từ 2 đến 20 phương án khác nhau, không có khoảng trắng thừa ở đầu hoặc cuối`)
     }
   }
   if (issuesCertificate) {
     for (const [id, type] of Object.entries(HOLDER)) {
-      if (!fields.some((f) => f?.id === id && f.type === type)) errors.push(`Thủ tục cấp giấy cần trường "${id}" kiểu ${type}`)
+      if (!fields.some((f) => f?.id === id && f.type === type && f.required === true)) errors.push(`Thủ tục cấp giấy cần trường bắt buộc "${id}" kiểu ${type}`)
     }
   }
   return errors
@@ -61,6 +64,7 @@ export function validateService(draft, existingCodes, articleIds) {
   if (!JURISDICTIONS.includes(s['x:jurisdiction'])) errors.push('Nơi nộp phải là "noi-cu-tru" hoặc "bat-ky"')
   if (!DURATION.test(s.processingTime ?? '')) errors.push('Thời hạn giải quyết phải theo ISO 8601, ví dụ P3D')
   if (!Number.isSafeInteger(s.offers?.price) || s.offers.price < 0) errors.push('Lệ phí phải là số nguyên không âm')
+  if (!text(s.offers?.description, 1, 2000)) errors.push('Thiếu mô tả lệ phí (tối đa 2000 ký tự)')
   if (s['x:issuesCertificate'] === true) {
     const months = s['x:certificateValidityMonths']
     if (!Number.isInteger(months) || months < 1 || months > 120) errors.push('Thời hạn của giấy phải từ 1 đến 120 tháng')
@@ -68,7 +72,9 @@ export function validateService(draft, existingCodes, articleIds) {
   return errors
 }
 
-const xml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c])
+// Characters outside XML 1.0's Char production are dropped; the rest is escaped. Expressions such as ${...} stay text:
+// they only ever land in name/id attributes, which Flowable does not evaluate.
+const xml = (v) => String(v).replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c])
 
 export const processKey = (code) => `svc-${code.replace(/\./g, '-')}`
 
@@ -105,9 +111,14 @@ export async function publish(svc, service, actor, { gw = platformGw, sync = syn
 
   const key = processKey(service.identifier)
   const bpmn = toBpmn(service)
-  // The deployment name carries a hash of the XML, so an unchanged service is never deployed twice.
+  // The deployment name carries a hash of the XML; deploy unless the latest definition came from this very XML
+  // (an older deployment with the same hash does not count: publishing A, B, A must make A current again).
   const name = `${key}-${createHash('sha256').update(bpmn).digest('hex').slice(0, 16)}`
-  if ((await gw(svc, `/workflow/repository/deployments?name=${encodeURIComponent(name)}`)).total === 0) {
+  const [latest, same] = await Promise.all([
+    gw(svc, `/workflow/repository/process-definitions?key=${encodeURIComponent(key)}&latest=true`),
+    gw(svc, `/workflow/repository/deployments?name=${encodeURIComponent(name)}`),
+  ])
+  if (!same.data.some((d) => d.id === latest.data[0]?.deploymentId)) {
     const form = new FormData()
     form.append('file', new Blob([bpmn], { type: 'text/xml' }), `${key}.bpmn20.xml`)
     await gw(svc, `/workflow/repository/deployments?deploymentName=${encodeURIComponent(name)}`, { method: 'POST', form })
@@ -116,7 +127,7 @@ export async function publish(svc, service, actor, { gw = platformGw, sync = syn
     method: 'POST', prefer: 'resolution=merge-duplicates',
     body: [{
       code: service.identifier, name: service.name, jsonld: service, jurisdiction: service['x:jurisdiction'],
-      status: 'xuat-ban', process_key: key, updated_by: actor, updated_at: new Date().toISOString(),
+      status: 'xuat-ban', process_key: key, draft: null, updated_by: actor, updated_at: new Date().toISOString(),
     }],
   })
   await sync({ gw, svc })

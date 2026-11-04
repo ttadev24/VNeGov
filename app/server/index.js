@@ -18,7 +18,7 @@ import { seed } from './seed.js'
 import { publish, CODE, JURISDICTIONS } from './designer.js'
 import { ask } from './assistant.js'
 import { buildAreaIndex } from './areas.js'
-import { retrieve } from './rag.js'
+import { retrieve, syncChunks } from './rag.js'
 import { HCM_CODE, areaLd, legacyAreaLd, serviceLd, articleLd, graphLd, provinceLd } from './ld.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
@@ -31,6 +31,7 @@ export async function buildApp(deps = {}) {
 const { verifyUser, bffToken, gw, putFile, getFile } = { ...platform, ...deps }
 const { draftForm, chat } = { ...agent, ...deps }
 const retrieveChunks = deps.retrieve ?? retrieve
+const sync = deps.sync ?? syncChunks
 const app = Fastify({ logger: deps.logger ?? true })
 const aiLimit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }
 
@@ -332,10 +333,10 @@ app.get('/id/graph.jsonld', idLimit, async (_req, reply) => {
 const designerOnly = { preHandler: async (req) => { if (!req.user.roles.includes('designer')) throw new HttpError(403, 'Chỉ người thiết kế thủ tục được dùng chức năng này') } }
 
 app.get('/api/designer/services', designerOnly, async () =>
-  gw(await bffToken(), '/data/services?select=code,name,status,process_key,updated_by,updated_at,jsonld&order=code'))
+  gw(await bffToken(), '/data/services?select=code,name,status,process_key,updated_by,updated_at,jsonld,draft&order=code'))
 
-// Saves a draft (status 'nhap'; a published service leaves the public list until it is published again).
-// ?new=1 refuses to overwrite an existing code. Full validation happens at publish.
+// Saves a draft into `draft`; a published version stays live in `jsonld` until the draft is published.
+// A code never seen before gets a row with status 'nhap'. ?new=1 refuses an existing code. Full validation happens at publish.
 app.put('/api/designer/services/:code', designerOnly, async (req) => {
   const s = req.body
   const { code } = req.params
@@ -344,20 +345,21 @@ app.put('/api/designer/services/:code', designerOnly, async (req) => {
   if (!CODE.test(code) || s?.identifier !== code) errors.push('Mã thủ tục không hợp lệ hoặc không khớp đường dẫn')
   if (typeof s?.name !== 'string' || !s.name.trim()) errors.push('Thiếu tên thủ tục')
   if (!JURISDICTIONS.includes(s?.['x:jurisdiction'])) errors.push('Nơi nộp phải là "noi-cu-tru" hoặc "bat-ky"')
-  if (!errors.length && req.query.new && (await gw(svc, `/data/services?select=code&code=eq.${enc(code)}`)).length) errors.push(`Mã thủ tục ${code} đã tồn tại`)
+  const exists = !errors.length && (await gw(svc, `/data/services?select=code&code=eq.${enc(code)}`)).length > 0
+  if (exists && req.query.new) errors.push(`Mã thủ tục ${code} đã tồn tại`)
   if (errors.length) throw Object.assign(new HttpError(400, 'Bản nháp chưa hợp lệ'), { errors })
-  await gw(svc, '/data/services', {
-    method: 'POST', prefer: 'resolution=merge-duplicates',
-    body: [{ code, name: s.name, jsonld: s, jurisdiction: s['x:jurisdiction'], status: 'nhap', updated_by: req.user.username, updated_at: new Date().toISOString() }],
-  })
-  return { code, status: 'nhap' }
+  const edit = { draft: s, updated_by: req.user.username, updated_at: new Date().toISOString() }
+  if (exists) await gw(svc, `/data/services?code=eq.${enc(code)}`, { method: 'PATCH', body: edit })
+  // shortcut: two designers creating the same new code at once — the second insert fails (502); fine for one designer.
+  else await gw(svc, '/data/services', { method: 'POST', body: [{ code, name: s.name, jsonld: s, jurisdiction: s['x:jurisdiction'], status: 'nhap', ...edit }] })
+  return { code, saved: true }
 })
 
 app.post('/api/designer/services/:code/publish', designerOnly, async (req) => {
   const svc = await bffToken()
-  const [row] = CODE.test(req.params.code) ? await gw(svc, `/data/services?code=eq.${enc(req.params.code)}&select=jsonld`) : []
+  const [row] = CODE.test(req.params.code) ? await gw(svc, `/data/services?code=eq.${enc(req.params.code)}&select=jsonld,draft`) : []
   if (!row) throw new HttpError(404, 'Không tìm thấy thủ tục')
-  return publish(svc, row.jsonld, req.user.username, { gw })
+  return publish(svc, row.draft ?? row.jsonld, req.user.username, { gw, sync })
 })
 
 app.register(fastifyStatic, { root: join(ROOT, 'dist') })
