@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS api.documents (
   pdf_sha256 text NOT NULL,
   approved_by text NOT NULL
 );
+-- The person who filed the request (process variable `initiator`). Rows issued before this column stay NULL.
+ALTER TABLE api.documents ADD COLUMN IF NOT EXISTS owner text;
 COMMENT ON TABLE api.documents IS 'Giấy xác nhận đã cấp; chỉ thêm, không sửa, không xóa';
 
 CREATE TABLE IF NOT EXISTS api.document_events (
@@ -54,12 +56,13 @@ RETURNS text LANGUAGE sql STABLE AS $$
   SELECT encode(sha256(convert_to(concat_ws('|', prev_hash, document_id, kind, coalesce(reason, ''), actor,
     to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'),
     -- 'cap' also seals the document row, so rewriting api.documents breaks the chain (NULL is skipped for thu-hoi).
+    -- concat_ws skips a NULL owner, so rows sealed before the owner column existed keep their hash.
     CASE WHEN kind = 'cap' THEN (
       SELECT encode(sha256(convert_to(concat_ws('|', d.process_instance_id, d.service_code, d.holder_name,
-        coalesce(d.holder_birth_date::text, ''), d.ward_code, d.pdf_sha256,
+        coalesce(to_char(d.holder_birth_date, 'YYYY-MM-DD'), ''), d.ward_code, d.pdf_sha256,
         to_char(d.issued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'),
         to_char(d.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'),
-        d.approved_by), 'UTF8')), 'hex')
+        d.approved_by, d.owner), 'UTF8')), 'hex')
       FROM api.documents d WHERE d.id = document_event_hash.document_id) END), 'UTF8')), 'hex')
 $$;
 
@@ -94,10 +97,10 @@ BEGIN
   ts := clock_timestamp();
   -- Expiry is decided by the caller (per service); the NOT NULL columns reject an incomplete call.
   INSERT INTO api.documents (id, process_instance_id, service_code, holder_name, holder_birth_date, ward_code,
-                             issued_at, expires_at, pdf_sha256, approved_by)
+                             issued_at, expires_at, pdf_sha256, approved_by, owner)
   VALUES (new_id, p ->> 'process_instance_id', p ->> 'service_code', p ->> 'holder_name',
           (p ->> 'holder_birth_date')::date, p ->> 'ward_code', ts, (p ->> 'expires_at')::timestamptz,
-          p ->> 'pdf_sha256', p ->> 'approved_by');
+          p ->> 'pdf_sha256', p ->> 'approved_by', p ->> 'owner');
   PERFORM api.append_document_event(new_id, 'cap', NULL, p ->> 'approved_by', ts);
   RETURN new_id;
 END $$;
@@ -121,7 +124,6 @@ BEGIN
 END $$;
 
 -- Public verification: never returns the full name or the birth date.
--- shortcut: service_name echoes the code until api.services exists (Task 4).
 CREATE OR REPLACE FUNCTION api.verify_document(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
@@ -141,7 +143,7 @@ BEGIN
   names := regexp_split_to_array(trim(d.holder_name), '\s+');
   RETURN jsonb_build_object(
     'status', CASE WHEN revoked IS NOT NULL THEN 'da-thu-hoi' WHEN as_of > d.expires_at THEN 'het-han' ELSE 'hop-le' END,
-    'service_name', d.service_code,
+    'service_name', coalesce((SELECT s.name FROM api.services s WHERE s.code = d.service_code), d.service_code),
     'ward_name', coalesce((SELECT a.name FROM api.areas a WHERE a.code = d.ward_code), d.ward_code),
     'holder', concat_ws(' ', names[1], (SELECT string_agg(left(w, 1) || '.', ' ' ORDER BY i)
                                         FROM unnest(names[2:]) WITH ORDINALITY u(w, i))),
@@ -168,7 +170,7 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'events', n, 'first_broken_seq', NULL);
 END $$;
 
--- Owner-rights view: the filer (api.requests owner) sees their documents, an officer sees their own ward's.
+-- Owner-rights view: the filer (documents.owner, set by the BFF from the process initiator) sees their documents, an officer sees their own ward's.
 -- app_user needs no grant on the tables; that keeps event hashes and actors away from users.
 DROP VIEW IF EXISTS api.document_list;
 CREATE VIEW api.document_list WITH (security_barrier = true) AS
@@ -176,8 +178,7 @@ SELECT d.id, d.service_code, d.holder_name, d.ward_code, d.issued_at, d.expires_
        CASE WHEN r.at IS NOT NULL THEN 'da-thu-hoi' WHEN now() > d.expires_at THEN 'het-han' ELSE 'hop-le' END AS status
 FROM api.documents d
 LEFT JOIN api.document_events r ON r.document_id = d.id AND r.kind = 'thu-hoi'
-WHERE EXISTS (SELECT 1 FROM api.requests q WHERE q.process_instance_id = d.process_instance_id
-                AND q.owner = current_setting('request.jwt.claims', true)::jsonb ->> 'preferred_username')
+WHERE d.owner = current_setting('request.jwt.claims', true)::jsonb ->> 'preferred_username'
    OR ((current_setting('request.jwt.claims', true)::jsonb -> 'realm_access' -> 'roles') ? 'officer'
        AND d.ward_code = current_setting('request.jwt.claims', true)::jsonb ->> 'ward_code');
 COMMENT ON VIEW api.document_list IS 'Giấy xác nhận đã cấp; người nộp hồ sơ thấy giấy của mình, cán bộ thấy giấy của phường mình';

@@ -2,14 +2,17 @@
 BEGIN;
 SET LOCAL ROLE app_service;
 DO $$ DECLARE a uuid; b uuid; v jsonb; BEGIN
-  a := api.issue_document('{"process_instance_id":"t1","service_code":"xac-nhan-hon-nhan","holder_name":"Nguyễn Văn An","holder_birth_date":"1990-05-01","ward_code":"26740","expires_at":"2099-01-01T00:00:00Z","pdf_sha256":"ab","approved_by":"canbo.saigon"}');
-  b := api.issue_document('{"process_instance_id":"t1","service_code":"xac-nhan-hon-nhan","holder_name":"Nguyễn Văn An","holder_birth_date":"1990-05-01","ward_code":"26740","expires_at":"2099-01-01T00:00:00Z","pdf_sha256":"ab","approved_by":"canbo.saigon"}');
+  a := api.issue_document('{"process_instance_id":"t1","service_code":"xac-nhan-hon-nhan","holder_name":"Nguyễn Văn An","holder_birth_date":"1990-05-01","ward_code":"26740","expires_at":"2099-01-01T00:00:00Z","pdf_sha256":"ab","approved_by":"canbo.saigon","owner":"dan.an"}');
+  b := api.issue_document('{"process_instance_id":"t1","service_code":"xac-nhan-hon-nhan","holder_name":"Nguyễn Văn An","holder_birth_date":"1990-05-01","ward_code":"26740","expires_at":"2099-01-01T00:00:00Z","pdf_sha256":"ab","approved_by":"canbo.saigon","owner":"dan.an"}');
   ASSERT a = b, 'idempotent per process';
   v := api.verify_document(jsonb_build_object('id', a));
   ASSERT v->>'status' = 'hop-le', v::text;
   ASSERT v->>'holder' = 'Nguyễn V. A.', v->>'holder';
   ASSERT v ? 'service_name' AND v ? 'ward_name' AND v ? 'issued_at' AND v ? 'expires_at' AND v->'revoked_at' = 'null'::jsonb, v::text;
   ASSERT v->>'ward_name' = 'Phường Sài Gòn', v->>'ward_name';
+  ASSERT v->>'service_name' = 'xac-nhan-hon-nhan', 'an unknown service falls back to its code';
+  INSERT INTO api.services (code, name, jsonld, jurisdiction, status, updated_by) VALUES ('xac-nhan-hon-nhan', 'Cấp Giấy xác nhận thử', '{}', 'noi-cu-tru', 'xuat-ban', 'test');
+  ASSERT api.verify_document(jsonb_build_object('id', a))->>'service_name' = 'Cấp Giấy xác nhận thử', 'service name comes from api.services';
   ASSERT position('Nguyễn Văn An' IN v::text) = 0 AND position('1990' IN v::text) = 0, 'full name and birth date must not leak';
   ASSERT api.verify_document(jsonb_build_object('id', a, 'at', '2100-01-01T00:00:00Z'::timestamptz))->>'status' = 'het-han';
   PERFORM api.revoke_document(jsonb_build_object('id', a, 'reason', 'test', 'actor', 'canbo.saigon'));
@@ -29,12 +32,12 @@ DO $$ DECLARE a uuid; b uuid; v jsonb; BEGIN
   BEGIN PERFORM api.issue_document('{"process_instance_id":"t3","service_code":"khai-sinh","ward_code":"26740","expires_at":"2099-01-01T00:00:00Z","pdf_sha256":"cd","approved_by":"x"}');
     ASSERT false, 'holder_name is required';
   EXCEPTION WHEN not_null_violation THEN NULL; END;
+  PERFORM set_config('test.ward_docs', (SELECT count(*) FROM api.documents WHERE ward_code = '26740')::text, true);
 END $$;
 
 -- app_user reads through the view: the filer sees own documents, an officer sees own ward; nobody writes.
 SET LOCAL ROLE app_user;
 SELECT set_config('request.jwt.claims', '{"preferred_username":"dan.an"}', true);
-INSERT INTO api.requests (process_instance_id, process_key, service_code, ward_code, title) VALUES ('t1', 'xac-nhan-hon-nhan', '1.001193', '26740', 'Thử');
 DO $$ BEGIN
   ASSERT (SELECT count(*) FROM api.document_list) = 1;
   ASSERT (SELECT status FROM api.document_list) = 'da-thu-hoi';
@@ -48,8 +51,11 @@ DO $$ BEGIN
 END $$;
 SELECT set_config('request.jwt.claims', '{"preferred_username":"dan.binh"}', true);
 DO $$ BEGIN ASSERT (SELECT count(*) FROM api.document_list) = 0; END $$;
+-- Citizens write api.requests: a forged row for someone else's process must not open the document.
+INSERT INTO api.requests (process_instance_id, process_key, service_code, ward_code, title) VALUES ('t1', 'xac-nhan-hon-nhan', '1.001193', '26740', 'Giả');
+DO $$ BEGIN ASSERT (SELECT count(*) FROM api.document_list) = 0, 'forged request row must not grant access'; END $$;
 SELECT set_config('request.jwt.claims', '{"preferred_username":"canbo.saigon","realm_access":{"roles":["officer"]},"ward_code":"26740"}', true);
-DO $$ BEGIN ASSERT (SELECT count(*) FROM api.document_list) >= 2; END $$;
+DO $$ BEGIN ASSERT (SELECT count(*) FROM api.document_list) = current_setting('test.ward_docs')::int, 'officer sees exactly the ward''s documents'; END $$;
 SELECT set_config('request.jwt.claims', '{"preferred_username":"canbo.phucuong","realm_access":{"roles":["officer"]},"ward_code":"25747"}', true);
 DO $$ BEGIN ASSERT (SELECT count(*) FROM api.document_list) = 0, 'officer of another ward sees nothing'; END $$;
 

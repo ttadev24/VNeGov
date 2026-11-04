@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { issueHandler } from './issuing.js'
+import { issueHandler, issue, certificateExpiry, CERTIFICATES } from './issuing.js'
+import { formatDate } from './documents.js'
 
 const log = { info() {}, error() {} }
 const job = { id: 'j1', processInstanceId: 'pi1' }
@@ -20,4 +21,61 @@ test('a retry after a committed issue returns the existing document without issu
     { name: 'issued', type: 'boolean', value: true },
     { name: 'documentId', type: 'string', value: 'doc-1' },
   ])
+})
+
+const SERVICE = { name: 'Cấp Giấy xác nhận tình trạng hôn nhân', jsonld: { identifier: '1.004873', 'x:issuesCertificate': true, 'x:certificateValidityMonths': 6 } }
+const vars = { serviceCode: '1.004873', wardCode: '26740', holderName: 'Nguyễn Thị Ánh Tuyết', holderBirthDate: '1990-05-01T00:00:00Z', review_by: 'canbo.saigon', initiator: 'dan.an' }
+
+test('expiry uses certificateValidityMonths', () => {
+  const at = (iso, months) => formatDate(certificateExpiry(new Date(iso), months))
+  assert.equal(at('2026-05-04T03:00:00Z', 6), '04/11/2026')
+  assert.equal(at('2026-01-31T03:00:00Z', 1), '28/02/2026') // month-end clamps, never 03/03
+  assert.equal(at('2028-01-31T03:00:00Z', 1), '29/02/2028')
+  assert.equal(at('2026-08-31T03:00:00Z', 6), '28/02/2027')
+  assert.equal(at('2026-12-31T20:00:00Z', 1), '01/02/2027') // 03:00 on 1 Jan in Vietnam
+  // Valid through the end of the last day.
+  assert.equal(certificateExpiry(new Date('2026-05-04T03:00:00Z'), 6).toISOString(), '2026-11-04T16:59:59.999Z')
+})
+
+function fakeIo({ service = SERVICE, ward = { name: 'Phường Sài Gòn' } } = {}) {
+  const calls = { rpc: null, files: [] }
+  return {
+    calls,
+    bffToken: async () => 'svc',
+    gw: async (_t, path, opts) => {
+      if (path.startsWith('/data/services?')) return service ? [service] : []
+      if (path.startsWith('/data/areas?')) return ward ? [ward] : []
+      if (path === '/data/rpc/issue_document') { calls.rpc = opts.body.p; return opts.body.p.id }
+      throw new Error(`unexpected ${path}`)
+    },
+    putFile: async (key, bytes, type) => { calls.files.push({ key, size: bytes.length, type }) },
+  }
+}
+
+test('issue resolves service and ward from the database and seals the holder facts', async () => {
+  const io = fakeIo()
+  const [ok, id] = await issue(job, vars, io)
+  assert.deepEqual([ok.value, id.name], [true, 'documentId'])
+  const p = io.calls.rpc
+  assert.deepEqual(
+    [p.service_code, p.ward_code, p.holder_name, p.holder_birth_date, p.approved_by, p.owner],
+    ['1.004873', '26740', 'Nguyễn Thị Ánh Tuyết', '1990-05-01', 'canbo.saigon', 'dan.an'])
+  assert.equal(io.calls.files[0].key, `documents/${p.id}.pdf`)
+  assert.equal(io.calls.files[0].type, 'application/pdf')
+  assert.ok(new Date(p.expires_at) > new Date(Date.now() + 170 * 86400e3), 'about six months out')
+})
+
+test('issue refuses a service without a certificate, a missing ward or a missing approver', async () => {
+  await assert.rejects(issue(job, vars, fakeIo({ service: null })), /service/)
+  await assert.rejects(issue(job, vars, fakeIo({ service: { name: 'x', jsonld: { identifier: '9.9', 'x:certificateValidityMonths': 6 } } })), /certificate/)
+  await assert.rejects(issue(job, vars, fakeIo({ ward: null })), /ward/)
+  await assert.rejects(issue(job, { ...vars, review_by: undefined }, fakeIo()), /approver/)
+  await assert.rejects(issue(job, { ...vars, initiator: undefined }, fakeIo()), /initiator/)
+  await assert.rejects(issue(job, { ...vars, holderBirthDate: '' }, fakeIo()), /birth/)
+})
+
+test('the marital status wording confirms the holder at the ward', () => {
+  assert.equal(
+    CERTIFICATES['1.004873'].body({ holderName: 'Nguyễn Thị Ánh Tuyết', birth: '01/05/1990', wardName: 'Phường Sài Gòn' }),
+    'Xác nhận Nguyễn Thị Ánh Tuyết, sinh ngày 01/05/1990, hiện chưa đăng ký kết hôn với ai tại Phường Sài Gòn, TP. Hồ Chí Minh.')
 })

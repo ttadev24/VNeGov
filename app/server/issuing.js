@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // "issue-document" step: renders the PDF, stores it and writes the ledger. It always answers with `issued`,
-// so the BPMN gateway can hand a failed issue back to the officer. Holder fields come from process variables.
+// so the BPMN gateway can hand a failed issue back to the officer. Holder fields come from process variables;
+// the service definition (validity) and the ward name come from the database.
 import { randomUUID } from 'node:crypto'
 import { gw, bffToken, putFile } from './platform.js'
-import { renderConfirmation, sha256Hex } from './documents.js'
+import { renderConfirmation, sha256Hex, formatDate } from './documents.js'
 
 const SYSTEM_ERROR = 'Lỗi hệ thống khi cấp giấy, vui lòng duyệt lại'
 
@@ -13,29 +14,70 @@ const notIssued = (message) => [
   { name: 'issueError', type: 'string', value: message },
 ]
 
-// shortcut: title, body and the ward name come straight from process variables, and the expiry from `expiresAt`;
-// Task 10 resolves them from the service definition and api.areas.
-async function issue(job, vars) {
-  const expiresAt = new Date(vars.expiresAt)
-  if (Number.isNaN(expiresAt.getTime())) throw new Error('expiresAt is missing or invalid')
+// shortcut: only 1.004873 has certificate wording; another service that issues a certificate fails here until
+// its title and body are added, because the officer's approval must confirm a fact we actually know.
+export const CERTIFICATES = {
+  '1.004873': {
+    title: 'GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN',
+    body: ({ holderName, birth, wardName }) =>
+      `Xác nhận ${holderName}, sinh ngày ${birth}, hiện chưa đăng ký kết hôn với ai tại ${wardName}, TP. Hồ Chí Minh.`,
+  },
+}
+
+const VN_OFFSET_MS = 7 * 3600e3 // Vietnam has no daylight saving time
+
+// issuedAt + N calendar months, clamped to the month's last day (31 Jan + 1 month = 28/29 Feb), valid through the end of that day in Vietnam.
+export function certificateExpiry(issuedAt, months) {
+  const local = new Date(issuedAt.getTime() + VN_OFFSET_MS)
+  const month = local.getUTCMonth() + months
+  const lastDay = new Date(Date.UTC(local.getUTCFullYear(), month + 1, 0)).getUTCDate()
+  const day = Math.min(local.getUTCDate(), lastDay)
+  return new Date(Date.UTC(local.getUTCFullYear(), month, day, 23, 59, 59, 999) - VN_OFFSET_MS)
+}
+
+async function one(io, token, path, what) {
+  const [row] = await io.gw(token, path)
+  if (!row) throw new Error(`${what} not found`)
+  return row
+}
+
+const defaultIo = { gw, bffToken, putFile }
+
+export async function issue(job, vars, io = defaultIo) {
+  const svc = await io.bffToken()
+  const service = await one(io, svc, `/data/services?code=eq.${encodeURIComponent(vars.serviceCode)}&status=eq.xuat-ban&select=name,jsonld`, 'service')
+  const ward = await one(io, svc, `/data/areas?code=eq.${encodeURIComponent(vars.wardCode)}&select=name`, 'ward')
+  const template = CERTIFICATES[vars.serviceCode]
+  const months = service.jsonld['x:certificateValidityMonths']
+  if (!template || service.jsonld['x:issuesCertificate'] !== true || !Number.isInteger(months) || months < 1) {
+    throw new Error(`service ${vars.serviceCode} has no certificate definition`)
+  }
+  // Flowable returns dates as '1990-05-01T00:00:00Z'.
+  const birthDate = String(vars.holderBirthDate ?? '').slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) throw new Error('holder birth date is missing or invalid')
+  const holderName = String(vars.holderName ?? '').trim()
+  if (!holderName) throw new Error('holder name is missing')
+  if (!vars.review_by) throw new Error('approver (review_by) is missing')
+  if (!vars.initiator) throw new Error('initiator is missing') // the filer could not see the document
+
   const issuedAt = new Date()
+  const expiresAt = certificateExpiry(issuedAt, months)
   const generated = randomUUID()
   const pdf = await renderConfirmation({
-    id: generated, wardName: String(vars.wardName ?? vars.wardCode ?? '').toUpperCase(),
-    holder: { fullName: String(vars.holderName ?? ''), birthDate: vars.holderBirthDate || null },
-    title: String(vars.title ?? ''), body: String(vars.body ?? ''),
-    issuedAt, expiresAt, approvedBy: String(vars.review_by ?? ''),
+    id: generated, wardName: ward.name.toUpperCase(), holder: { fullName: holderName, birthDate },
+    title: template.title, body: template.body({ holderName, birth: formatDate(birthDate), wardName: ward.name }),
+    issuedAt, expiresAt, approvedBy: String(vars.review_by),
   })
   // Stored before the ledger row so a listed document always has its file. On a retry the ledger returns the
   // first id and that PDF stays; this one is left unused under its own key.
-  await putFile(`documents/${generated}.pdf`, pdf, 'application/pdf')
-  const id = await gw(await bffToken(), '/data/rpc/issue_document', {
+  await io.putFile(`documents/${generated}.pdf`, pdf, 'application/pdf')
+  const id = await io.gw(await io.bffToken(), '/data/rpc/issue_document', {
     method: 'POST',
     body: {
       p: {
         id: generated, process_instance_id: job.processInstanceId, service_code: vars.serviceCode,
-        holder_name: vars.holderName, holder_birth_date: vars.holderBirthDate || null, ward_code: vars.wardCode,
-        expires_at: expiresAt.toISOString(), pdf_sha256: sha256Hex(pdf), approved_by: vars.review_by,
+        holder_name: holderName, holder_birth_date: birthDate, ward_code: vars.wardCode,
+        expires_at: expiresAt.toISOString(), pdf_sha256: sha256Hex(pdf), approved_by: vars.review_by, owner: vars.initiator,
       },
     },
   })

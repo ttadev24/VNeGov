@@ -21,18 +21,29 @@ export function formatDate(value) {
   return new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, day: '2-digit', month: '2-digit', year: 'numeric' }).format(value)
 }
 
+// Greedy word wrap; a single word wider than the line is split by character.
 function wrap(text, font, size, maxWidth) {
+  const fits = (t) => font.widthOfTextAtSize(t, size) <= maxWidth
   const lines = []
   let line = ''
-  for (const word of text.split(/\s+/)) {
+  for (const word of text.split(/\s+/).filter(Boolean)) {
     const next = line ? `${line} ${word}` : word
-    if (line && font.widthOfTextAtSize(next, size) > maxWidth) {
-      lines.push(line)
-      line = word
-    } else line = next
+    if (fits(next)) { line = next; continue }
+    if (line) lines.push(line)
+    line = ''
+    for (const ch of word) {
+      if (line && !fits(line + ch)) { lines.push(line); line = '' }
+      line += ch
+    }
   }
   return [...lines, line]
 }
+
+export const DEMO_FOOTER = 'BẢN DEMO – KHÔNG CÓ GIÁ TRỊ PHÁP LÝ'
+const QR_SIZE = 110
+// The body may not run into the dates, the approver and the QR block below it.
+const BODY_FLOOR = 310
+const LINE = 17
 
 export async function renderConfirmation({ id, wardName, holder, title, body, issuedAt, expiresAt, approvedBy }) {
   const pdf = await PDFDocument.create()
@@ -50,9 +61,10 @@ export async function renderConfirmation({ id, wardName, holder, title, body, is
   center('Độc lập - Tự do - Hạnh phúc', 763, 12, bold)
   page.drawLine({ start: { x: 215, y: 756 }, end: { x: 380, y: 756 }, thickness: 0.7 })
   center(`ỦY BAN NHÂN DÂN ${wardName}`, 725, 13, bold)
-  center(title, 670, 18, bold)
+  const titleLines = wrap(String(title ?? ''), bold, 18, contentWidth).slice(0, 2)
+  titleLines.forEach((l, i) => center(l, 670 - i * 22, 18, bold))
 
-  let y = 620
+  let y = 620 - (titleLines.length - 1) * 22
   const row = (label, value) => {
     page.drawText(label, { x: MARGIN, y, size: 12, font: regular })
     // The holder's birth date may be unknown: print an empty value.
@@ -64,12 +76,14 @@ export async function renderConfirmation({ id, wardName, holder, title, body, is
   y -= 22
   row('Họ và tên:', holder.fullName)
   row('Ngày sinh:', holder.birthDate && formatDate(holder.birthDate))
-  for (const paragraph of String(body ?? '').split('\n').filter(Boolean)) {
-    for (const line of wrap(paragraph, regular, 12, contentWidth)) {
-      page.drawText(line, { x: MARGIN, y, size: 12, font: regular })
-      y -= 17
-    }
-    y -= 7
+  // shortcut: a body longer than the space above the dates is cut with "…"; add pages if longer texts are needed.
+  const bodyLines = String(body ?? '').split('\n').filter(Boolean).flatMap((p) => [...wrap(p, regular, 12, contentWidth), null])
+  for (const line of bodyLines) {
+    if (line === null) { y -= 7; continue }
+    const full = y < BODY_FLOOR
+    page.drawText(full ? '…' : line, { x: MARGIN, y, size: 12, font: regular })
+    y -= LINE
+    if (full) break
   }
   y -= 10
   row('Ngày cấp:', formatDate(issuedAt))
@@ -80,13 +94,15 @@ export async function renderConfirmation({ id, wardName, holder, title, body, is
 
   const url = verifyUrl(id)
   const qr = await pdf.embedPng(await QRCode.toBuffer(url, { margin: 1, width: 320, errorCorrectionLevel: 'M' }))
-  const qrSize = 110
+  const qrSize = QR_SIZE
   page.drawImage(qr, { x: MARGIN, y: MARGIN, width: qrSize, height: qrSize })
   const textX = MARGIN + qrSize + 14
   page.drawText('Kiểm tra tính xác thực tại:', { x: textX, y: MARGIN + 80, size: 10, font: regular })
   wrap(url, regular, 10, PAGE.width - MARGIN - textX).forEach((l, i) =>
     page.drawText(l, { x: textX, y: MARGIN + 64 - i * 13, size: 10, font: bold, color: rgb(0.1, 0.2, 0.6) }))
   page.drawText(`Mã giấy: ${id}`, { x: textX, y: MARGIN + 14, size: 9, font: regular })
+
+  center(DEMO_FOOTER, 36, 9, bold)
 
   return pdf.save()
 }

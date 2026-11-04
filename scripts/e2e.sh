@@ -20,6 +20,7 @@ declare -A tokens
 tokens[an]=$(token dan.an)
 tokens[saigon]=$(token canbo.saigon)
 tokens[phucuong]=$(token canbo.phucuong)
+tokens[binh]=$(token dan.binh)
 tokens[quantri]=$(token quantri)
 
 # The app answers only after the platform is up.
@@ -97,5 +98,36 @@ check "citizen: request approved" da-duyet "$(status_of)"
 check "citizen: old reason is cleared on approval" null "$(call an /requests | jq -r --arg p "$pid" '.[] | select(.process_instance_id == $p) | .comment')"
 check "referred questions: officers only" 403 "$(code an /referred-questions)"
 check "referred questions: officer reads them" array "$(call saigon /referred-questions | jq -r type)"
+
+# Certificate: the marital status confirmation is issued only after the officer approves, then verified by its QR link.
+tthn=$(call an /services | jq -c '.[] | select(.code == "1.004873")')
+tvalues=$(jq -c '[.form[] | select(.writable)] | map({key: .id, value: (if .type == "date" then "1990-05-01" elif .type == "enum" then .enumValues[0].id else "Nguyễn Thị Ánh Tuyết" end)}) | from_entries' <<<"$tthn")
+before=$(call an /documents | jq -r '.[0].id // ""')
+pid=$(post an /requests "{\"serviceCode\":\"1.004873\",\"wardCode\":\"26740\",\"values\":$tvalues}" | jq -r .processInstanceId)
+check "certificate: nothing is issued before approval" "$before" "$(call an /documents | jq -r '.[0].id // ""')"
+review=$(task_of saigon review)
+check "certificate: officer approves" 200 "$(code saigon "/tasks/$review" -X POST -d '{"decision":"duyet"}')"
+doc=""
+for _ in $(seq 30); do
+  doc=$(call an /documents | jq -r '.[0].id // ""')
+  [ "$doc" != "$before" ] && break
+  sleep 2
+done
+check "certificate: citizen sees the issued document" true "$([ -n "$doc" ] && [ "$doc" != "$before" ] && echo true || echo false)"
+check "certificate: officer of the ward sees it" 1 "$(call saigon /documents | jq --arg d "$doc" '[.[] | select(.id == $d)] | length')"
+check "certificate: officer of another ward does not" 0 "$(call phucuong /documents | jq --arg d "$doc" '[.[] | select(.id == $d)] | length')"
+check "certificate: another citizen does not" 0 "$(call binh /documents | jq --arg d "$doc" '[.[] | select(.id == $d)] | length')"
+check "certificate: PDF is served to the citizen" application/pdf "$(curl -s -o /dev/null -w '%{content_type}' -H "Authorization: Bearer ${tokens[an]}" "$APP/documents/$doc/pdf")"
+v=$(curl -s "$PUB/public/verify/$doc")
+check "verify: hop-le" hop-le "$(jq -r .status <<<"$v")"
+check "verify: holder is abbreviated" "Nguyễn T. Á. T." "$(jq -r .holder <<<"$v")"
+check "verify: ward and service names" "Phường Sài Gòn|Cấp Giấy xác nhận tình trạng hôn nhân" "$(jq -r '[.ward_name, .service_name] | join("|")' <<<"$v")"
+check "verify: no full name or birth date" false "$(jq 'tostring | contains("Tuyết") or contains("1990")' <<<"$v")"
+check "verify: valid about six months" true "$([ "$(date -d "$(jq -r .expires_at <<<"$v")" +%s)" -gt $(( $(date +%s) + 170 * 86400 )) ] && echo true || echo false)"
+check "revoke: officer of another ward is refused" 404 "$(code phucuong "/documents/$doc/revoke" -X POST -d '{"reason":"thử"}')"
+check "revoke: officer of the ward" 200 "$(code saigon "/documents/$doc/revoke" -X POST -d '{"reason":"Kiểm thử e2e"}')"
+v=$(curl -s "$PUB/public/verify/$doc")
+check "verify: da-thu-hoi after revoke" da-thu-hoi "$(jq -r .status <<<"$v")"
+check "verify: revoked time is shown" true "$(jq '.revoked_at != null' <<<"$v")"
 
 exit $fail
