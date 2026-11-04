@@ -44,6 +44,8 @@ services:
       EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
       # LLM calls the BFF sends at once; more than OLLAMA_NUM_PARALLEL only queue inside Ollama, where the 60 s timeout runs.
       LLM_CONCURRENCY: ${LLM_CONCURRENCY:-1}
+      # Seconds a call may wait for its turn before the user gets "Hệ thống đang bận" (ai-notes: within the 2-minute BPMN timer).
+      LLM_MAX_WAIT_SECONDS: ${LLM_MAX_WAIT_SECONDS:-30}
       # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
     ports:

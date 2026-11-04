@@ -50,7 +50,7 @@ Ghi chú:
 
 Có hai tham số:
 - `OLLAMA_NUM_PARALLEL` (dịch vụ `ollama`): số yêu cầu một mô hình đã nạp xử lý cùng lúc. Mỗi yêu cầu cần một ngữ cảnh riêng trong bộ nhớ GPU. Ollama 0.12.6 tự đặt là 1 trên máy 4 GB (nhật ký: `OLLAMA_NUM_PARALLEL:1`).
-- `LLM_CONCURRENCY` (dịch vụ `app`, `app/server/llmQueue.js`): số lượt gọi LLM mà BFF gửi cùng lúc; tối đa 50 lượt chờ thêm, quá nữa thì trả 503 "Hệ thống đang bận". Trước ADR này biến không được truyền vào container nên luôn là 4 (mặc định cũ trong mã); nay mặc định trong mã cũng là 1, bằng giá trị của compose và init-env.
+- `LLM_CONCURRENCY` (dịch vụ `app`, `app/server/llmQueue.js`): số lượt gọi LLM mà BFF gửi cùng lúc; tối đa 50 lượt chờ thêm, mỗi lượt chờ tối đa `LLM_MAX_WAIT_SECONDS` (mặc định 30 s); quá một trong hai thì trả 503 "Hệ thống đang bận". 30 s chờ cộng 60 s gọi vẫn dưới hẹn giờ 2 phút của bước `ai-notes`, nên khi bận chỉ mất ghi chú LLM, còn ghi chú theo luật vẫn đến cán bộ. Trước ADR này biến không được truyền vào container nên luôn là 4 (mặc định cũ trong mã); nay mặc định trong mã cũng là 1, bằng giá trị của compose và init-env.
 
 Thời hạn 60 giây của mỗi lượt gọi LLM (`app/server/agent.js`) được tính từ lúc BFF gửi đi. Nếu `LLM_CONCURRENCY` lớn hơn `OLLAMA_NUM_PARALLEL`, các lượt thừa phải xếp hàng bên trong Ollama và thời gian xếp hàng đó cũng bị tính vào 60 giây; khi mỗi lượt chậm (13–17 s như lúc chạy bộ đánh giá) thì lượt thứ tư có thể chạm hạn 60 giây và thành 503 "Trợ lý AI đang không khả dụng". Đây là rủi ro suy ra từ thời gian mỗi lượt, không phải điều đã thấy: lần đo 4 / 1 bên dưới không có 503 nào. Xếp hàng trong BFF thì không bị tính giờ.
 

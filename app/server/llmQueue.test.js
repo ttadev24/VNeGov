@@ -36,3 +36,16 @@ test('a failing job frees its slot', async () => {
   await assert.rejects(enqueue(async () => { throw new Error('down') }), /down/)
   assert.equal(await enqueue(() => 'next'), 'next')
 })
+
+test('a job that waited past the deadline gets 503 and never runs; the running job is not cut', async () => {
+  const enqueue = createQueue(1, 50, 20)
+  const g = gate()
+  let ran = false
+  const first = enqueue(() => g.opened.then(() => 'first'))
+  const late = enqueue(() => { ran = true })
+  await assert.rejects(late, (e) => e.status === 503 && e.message === 'Hệ thống đang bận, vui lòng thử lại sau ít phút')
+  g.open()
+  assert.equal(await first, 'first')
+  assert.equal(await enqueue(() => 'next'), 'next')
+  assert.equal(ran, false)
+})
