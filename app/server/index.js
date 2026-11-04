@@ -220,6 +220,7 @@ app.get('/api/tasks/:id', async (req) => {
   // Flowable returns date variables as ISO datetimes; people and forms want the day.
   const plain = vars.map((x) => (x.type === 'date' && x.value ? { ...x, value: String(x.value).slice(0, 10) } : x))
   const v = Object.fromEntries(plain.map((x) => [x.name, x.value]))
+  const review = task.taskDefinitionKey === 'review'
   return {
     id: task.id,
     taskDefinitionKey: task.taskDefinitionKey,
@@ -230,9 +231,10 @@ app.get('/api/tasks/:id', async (req) => {
     serviceCode: v.serviceCode,
     form: form.map((p) => ({ ...p, value: p.value ?? v[p.id] ?? '' })),
     details: describe(await startForm(svc, pi.processDefinitionId), plain),
-    issueError: v.issueError || null,
+    // Officer-only: the citizen's supplement task gets neither.
+    issueError: (review && v.issueError) || null,
     lastComment: v.comment || null,
-    aiNotes: v.aiNotes ? parseNotes(v.aiNotes) : [],
+    aiNotes: review && v.aiNotes ? parseNotes(v.aiNotes) : [],
   }
 })
 

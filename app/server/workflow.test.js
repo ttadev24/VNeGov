@@ -262,3 +262,11 @@ test('officers read referred questions and mark them answered', async (t) => {
   assert.equal((await call('/api/referred-questions/8/answered')).statusCode, 404)
   assert.equal((await call('/api/referred-questions/x/answered')).statusCode, 404)
 })
+
+test('citizen supplement detail carries no officer-only notes', async (t) => {
+  const { state, call } = await fixture(t, { vars: { initiator: 'dan.an', wardCode: '26740', kind: 'a', title: 'x',
+    aiNotes: JSON.stringify([{ message: 'Thiếu giấy' }]), issueError: 'lỗi cấp giấy' } })
+  state.task = { ...state.task, taskDefinitionKey: 'supplement', assignee: 'dan.an', name: 'Bổ sung hồ sơ' }
+  const detail = (await call('/api/tasks/t1', undefined, 'GET')).json()
+  assert.deepEqual([detail.aiNotes, detail.issueError], [[], null])
+})
