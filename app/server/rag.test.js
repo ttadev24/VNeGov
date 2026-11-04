@@ -90,7 +90,15 @@ test('retrieve passes k and returns rows', async (t) => {
   const gw = async (...args) => { call = args; return rows }
   assert.deepEqual(await retrieve('svc-token', 'khai sinh', 3, gw), rows)
   assert.equal(call[1], '/data/rpc/match_chunks')
-  assert.deepEqual(call[2].body, { query_embedding: '[0.25,0.75]', k: 3 })
+  assert.deepEqual(call[2].body, { query_embedding: '[0.25,0.75]', k: 9 }, 'over-fetches so wards cannot crowd out sources')
+})
+
+test('retrieve keeps at most one ward chunk, so a place name cannot push laws and procedures out', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ embeddings: [[1]] }))
+  const row = (source_kind, source_id) => ({ source_kind, source_id, text: 'x', score: 0.5 })
+  const rows = [row('area', '1'), row('area', '2'), row('article', 'a'), row('area', '3'), row('service', 's'), row('article', 'b')]
+  const got = await retrieve('svc-token', 'phường X khai sinh', 3, async () => rows)
+  assert.deepEqual(got.map((c) => `${c.source_kind}:${c.source_id}`), ['area:1', 'article:a', 'service:s'])
 })
 
 // A fake PostgREST over an in-memory chunks table.

@@ -74,7 +74,7 @@ const ambiguous = (groups) =>
 const legacyOrAmbiguous = (groups) => (groups.length === 1 ? { kind: 'legacy', ...groups[0] } : ambiguous(groups))
 
 // "Quận Bình Thạnh" -> "binh thanh"; numbered districts ("Quận 3") have no usable bare name.
-function bareDistrict(district) {
+export function bareDistrict(district) {
   const bare = normalise(district).replace(/^(quan|huyen|thanh pho|thi xa) /, '')
   return /^\d+$/.test(bare) ? null : bare
 }
@@ -109,12 +109,12 @@ const mentionEnd = (text, phrase) => {
 // A province outside HCMC named in the text (normalised).
 const provinceIn = (text, index) => index.provinces.find((p) => hasWord(text, p.key))?.name
 // A province that directly follows a ward name ("phường X, Hà Nội", "xã Y tỉnh Cà Mau", "phường X, quận Hoàn Kiếm, TP Hà Nội");
-// later mentions are other places. One district phrase may stand in between unless it is an HCMC district.
+// later mentions are other places. One district phrase may stand in between unless it is an HCMC district or names HCMC.
 function provinceAfter(after, index) {
   const text = after.replace(/(^| )tp(?= )/g, '$1thanh pho')
   for (const p of index.provinces) {
     const m = new RegExp(`^ ?((?:quan|huyen|thi xa|thanh pho) (?:[a-z0-9]+ ){1,4}?)?(?:(?:tinh|thanh pho) )?${escapeRegex(p.key)}( |$)`).exec(text)
-    if (m && !(m[1] && index.districts.includes(m[1].trim()))) return p.name
+    if (m && !(m[1] && (index.districts.includes(m[1].trim()) || HCM_MENTION.test(m[1])))) return p.name
   }
   return undefined
 }

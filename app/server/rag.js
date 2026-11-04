@@ -95,10 +95,14 @@ export const chunkSources = ({ articles, services, areas }) => [
   ...areas.filter((a) => a.legacy.length).flatMap((a) => toChunks('area', a.code, areaText(a))),
 ]
 
-/** Top-k chunks by cosine similarity to the query; articles replaced by a newer one are excluded in SQL. */
+/**
+ * Top-k chunks by cosine similarity to the query; articles replaced by a newer one are excluded in SQL. At most one
+ * ward chunk is kept: a question naming a place is otherwise answered with wards only (the ward is resolved by lookup).
+ */
 export async function retrieve(svc, query, k = 6, gw = platformGw) {
   const [vector] = await embed([query])
-  return gw(svc, '/data/rpc/match_chunks', { method: 'POST', body: { query_embedding: JSON.stringify(vector), k } })
+  const rows = await gw(svc, '/data/rpc/match_chunks', { method: 'POST', body: { query_embedding: JSON.stringify(vector), k: 3 * k } })
+  return rows.filter((c, i) => c.source_kind !== 'area' || rows.findIndex((x) => x.source_kind === 'area') === i).slice(0, k)
 }
 
 async function loadSources(gw, svc) {

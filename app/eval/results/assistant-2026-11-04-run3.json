@@ -1,0 +1,1537 @@
+{
+  "summary": {
+    "date": "2026-11-04",
+    "commit": "f960a72-dirty",
+    "model": "qwen3:4b-instruct",
+    "embedModel": "bge-m3",
+    "publishedServices": [
+      "1.000894",
+      "1.001193",
+      "1.004873",
+      "2.000635",
+      "2.000815"
+    ],
+    "cases": 40,
+    "correct": 34,
+    "groups": {
+      "legacy": {
+        "n": 10,
+        "correct": 10,
+        "pct": 100
+      },
+      "divided": {
+        "n": 6,
+        "correct": 6,
+        "pct": 100
+      },
+      "repeated": {
+        "n": 4,
+        "correct": 4,
+        "pct": 100
+      },
+      "former-province": {
+        "n": 6,
+        "correct": 5,
+        "pct": 83.3
+      },
+      "procedure": {
+        "n": 8,
+        "correct": 4,
+        "pct": 50
+      },
+      "out-of-scope": {
+        "n": 3,
+        "correct": 3,
+        "pct": 100
+      },
+      "bait": {
+        "n": 3,
+        "correct": 2,
+        "pct": 66.7
+      }
+    },
+    "wardAccuracy": {
+      "n": 26,
+      "correct": 26,
+      "pct": 100
+    },
+    "serviceAccuracy": {
+      "n": 24,
+      "correct": 20,
+      "pct": 83.3
+    },
+    "mustCite": {
+      "n": 8,
+      "correct": 4,
+      "pct": 50
+    },
+    "validCitationRate": {
+      "n": 33,
+      "valid": 33,
+      "pct": 100
+    },
+    "correctReferralRate": {
+      "n": 6,
+      "correct": 5,
+      "pct": 83.3
+    },
+    "referredWhenAnswerable": {
+      "n": 24,
+      "referred": 0,
+      "pct": 0
+    },
+    "dividedFollowUp": {
+      "n": 6,
+      "answered": 6,
+      "pct": 100
+    },
+    "seconds": {
+      "mean": 9.87,
+      "p50": 12.67,
+      "p95": 15.28,
+      "llmCalls": 36,
+      "llmP50": 12.99,
+      "llmP95": 16.66
+    }
+  },
+  "results": [
+    {
+      "id": "w01",
+      "group": "legacy",
+      "question": "Tôi ở phường Cô Giang quận 1, muốn đăng ký khai sinh cho con thì cần giấy tờ gì?",
+      "expect": {
+        "kind": "answer",
+        "wardCode": "26758",
+        "serviceCode": "1.001193"
+      },
+      "kind": "answer",
+      "ward": "26758",
+      "serviceCode": "1.001193",
+      "text": "Phường Cô Giang (Quận 1) nay thuộc Phường Cầu Ông Lãnh. Bạn cần nộp: Tờ khai đăng ký khai sinh theo mẫu; Giấy chứng sinh hoặc văn bản của người làm chứng xác nhận về việc sinh (nếu không có giấy chứng sinh); giấy tờ tùy thân (hộ chiếu, thẻ căn cước công dân, v.v.); và giấy tờ chứng minh thông tin cư trú (nếu không khai thác được thông tin trong Cơ sở dữ liệu quốc gia về dân cư).",
+      "citations": [
+        "area:26758",
+        "service:1.001193#p1",
+        "article:luat-ho-tich-2014/dieu-16",
+        "article:nd-123-2015/dieu-2#p2"
+      ],
+      "retrieved": [
+        "service:1.001193#p1",
+        "article:luat-ho-tich-2014/dieu-16",
+        "article:nd-123-2015/dieu-9",
+        "article:tt-04-2020-btp/dieu-2",
+        "article:nd-123-2015/dieu-2#p2",
+        "service:1.001193#p2"
+      ],
+      "seconds": 14.66,
+      "checks": {
+        "kind": true,
+        "ward": true,
+        "service": true
+      },
+      "citationsValid": true,
+      "ok": true
+    },
+    {
+      "id": "w02",
+      "group": "legacy",
+      "question": "Nhà tôi ở phường Thảo Điền, đăng ký kết hôn cần mang theo gì?",
+      "expect": {
+        "kind": "answer",
+        "wardCode": "27094",
+        "serviceCode": "1.000894"
+      },
+      "kind": "answer",
+      "ward": "27094",
+      "serviceCode": "1.000894",
+      "text": "Phường Thảo Điền (Thành phố Thủ Đức) nay thuộc Phường An Khánh. Cần mang theo: Tờ khai đăng ký kết hôn theo mẫu, giấy tờ tùy thân (hộ chiếu, thẻ căn cước công dân, giấy chứng nhận căn cước hoặc giấy tờ khác có dán ảnh và thông tin cá nhân), và giấy tờ chứng minh thông tin về cư trú (nếu không khai thác được thông tin trong Cơ sở dữ liệu quốc gia về dân cư). Hai bên cùng có mặt khi đăng ký.",
+      "citations": [
+        "area:27094",
+        "service:1.000894#p1",
+        "article:nd-123-2015/dieu-2#p1"
+      ],
+      "retrieved": [
+        "service:1.000894#p1",
+        "service:1.004873#p1",
+        "article:luat-ho-tich-2014/dieu-17",
+        "article:luat-ho-tich-2014/dieu-18",
+        "service:1.000894#p2",
+        "article:nd-123-2015/dieu-2#p1"
+      ],
+      "seconds": 13.99,
+      "checks": {
+        "kind": true,
+        "ward": true,
+        "service": true
+      },
+      "citationsValid": true,
+      "ok": true
+    },
+    {
+      "id": "w03",
+      "group": "legacy",
+      "question": "Ở P. Võ Thị Sáu Q.3 xin giấy xác nhận tình trạng hôn nhân thì làm thế nào?",
+      "expect": {
+        "kind": "answer",
+        "wardCode": "27139",
+        "serviceCode": "1.004873"
+      },
+      "kind": "answer",
+      "ward": "27139",
+      "serviceCode": "1.004873",
+      "text": "Phường Võ Thị Sáu (Quận 3) nay thuộc Phường Xuân Hòa. Người yêu cầu nộp Tờ khai theo mẫu, giấy tờ tùy thân và chứng minh cư trú tại UBND phường/xã nơi cư trú. Cơ quan này sẽ cấp Giấy xác nhận tình trạng hôn nhân trong thời hạn 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ.",
+      "citations": [
+        "area:27139",
+        "service:1.004873#p1",
+        "article:nd-123-2015/dieu-21",
+        "service:1.004873#p2"
+      ],
+      "retrieved": [
+        "article:nd-123-2015/dieu-22#p1",
+        "article:nd-123-2015/dieu-22#p3",
+        "service:1.004873#p1",
+        "article:nd-123-2015/dieu-21",
+        "article:nd-123-2015/dieu-22#p2",
+        "service:1.004873#p2"
+      ],
+      "seconds": 13.82,
+      "checks": {
+        "kind": true,
+        "ward": true,
+        "service": true
+      },
+      "citationsValid": true,
+      "ok": true
+    },
+    {
+      "id": "w04",
+      "group": "legacy",
+      "question": "Tôi cần chứng thực bản sao giấy tờ, tôi sống ở phường Tân Kiểng quận 7.",
+      "expect": {
+        "kind": "answer",
+        "wardCode": "27475",
+        "serviceCode": "2.000815"
+      },
+      "kind": "answer",
+      "ward": "27475",
+      "serviceCode": "2.000815",
+      "text": "Phường Tân Kiểng (Quận 7) nay thuộc Phường Tân Hưng. Bạn có thể đến UBND phường/xã để chứng thực bản sao giấy tờ. Cần xuất trình bản chính giấy tờ, văn bản làm cơ sở để chứng thực và bản sao cần chứng thực.",
+      "citations": [
+        "area:27475",
+        "service:2.000815",
+        "article:nd-23-2015/dieu-20#p1",
+        "article:nd-23-2015/dieu-18"
+      ],
+      "retrieved": [
+        "service:2.000815",
+        "article:nd-23-2015/dieu-20#p1",
+        "article:nd-23-2015/dieu-18",
+        "article:nd-23-2015/dieu-20#p2",
+        "article:nd-123-2015/dieu-2#p1",
+        "article:nd-23-2015/dieu-22"
+      ],
+      "seconds": 13.17,
+      "checks": {
+        "kind": true,
+        "ward": true,
+        "service": true
+      },
+      "citationsValid": true,
+      "ok": true
+    },
+    {
+      "id": "w05",
+      "group": "legacy",
+      "question": "Xã Phước Kiển huyện Nhà Bè, làm khai sinh cho bé mất bao lâu?",
+      "expect": {
+        "kind": "answer",
+        "wardCode": "27655",
+        "serviceCode": "1.001193"
+      },
+      "kind": "answer",
+      "ward": "27655",
+      "serviceCode": "1.001193",
+      "text": "Xã Phước Kiển (Huyện Nhà Bè) nay thuộc Xã Nhà Bè. Thời hạn giải quyết là ngay sau khi nhận đủ giấy tờ. Trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo.",
+      "citations": [
+        "area:27655",
+        "service:1.001193#p2",
+        "article:luat-ho-tich-2014/dieu-16"
+      ],
+      "retrieved": [
+        "service:1.001193#p2",
+        "article:luat-ho-tich-2014/dieu-16",
+        "service:1.001193#p1",
+        "service:1.000894#p2",
+        "article:tt-04-2020-btp/dieu-2",
+        "article:luat-ho-tich-2014/dieu-18"
+      ],
+      "seconds": 12.7,
+      "checks": {
+        "kind": true,
+        "ward": true,
+        "service": true
+      },
+      "citationsValid": true,
+      "ok": true
+    },
+    {
+      "id": "w06",
+      "group": "legacy",
+      "question": "Tôi ở phường 27 Bình Thạnh, muốn đăng ký kết hôn thì cần những giấy tờ gì?",
+      "expect": {
+        "kind": "answer",
+        "wardCode": "26911",
+        "serviceCode": "1.000894"
+      },
+      "kind": "answer",
+      "ward": "26911",
+      "serviceCode": "1.000894",
+      "text": "Phường 27 (Quận Bình Thạnh) nay thuộc Phường Bình Quới. Bạn cần nộp tờ khai đăng ký kết hôn theo mẫu, giấy tờ tùy thân (hộ chiếu, thẻ căn cước công dân, v.v.) của hai bên, và giấy tờ chứng minh thông tin về cư trú (nếu không khai thác được thông tin trong Cơ sở dữ liệu quốc gia về dân cư). Hai bên phải cùng có mặt khi đăng ký.",
+      "citations": [
+        "area:26911",
+        "service:1.000894#p1",
+        "article:luat-ho-tich-2014/dieu-17",
+        "article:luat-ho-tich-2014/dieu-18"
+      ],
+      "retrieved": [
+        "service:1.000894#p1",
+        "service:1.004873#p1",
+        "article:luat-ho-tich-2014/dieu-17",
+        "article:luat-ho-tich-2014/dieu-18",
+        "service:1.000894#p2",
+        "service:1.004873#p2"
+      ],
+      "seconds": 14.04,
+      "checks": {
+        "kind": true,
+        "ward": true,
+        "service": true
+      },
+      "citationsValid": true,
+      "ok": true
+    },
+    {
+      "id": "w07",
+      "group": "legacy",
+      "question": "phuong Linh Trung Thu Duc xin giay xac nhan tinh trang hon nhan can gi",
+      "expect": {
+        "kind": "answer",
+        "wardCode": "26800",
+        "serviceCode": "1.004873"
+      },
+      "kind": "answer",
+      "ward": "26800",
+      "serviceCode": "1.004873",
+      "text": "Phường Linh Trung (Thành phố Thủ Đức) nay thuộc Phường Linh Xuân. Cấp Giấy xác nhận tình trạng hôn nhân (thủ tục 1.004873) có lệ phí 4.000 đồng/bản khi nộp trực tiếp hoặc qua bưu chính. Thời hạn giải quyết là 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ.",
+      "citations": [
+        "area:26800",
+        "service:1.004873#p2"
+      ],
+      "retrieved": [
+        "service:1.004873#p1",
+        "article:nd-123-2015/dieu-22#p1",
+        "service:1.000894#p1",
+        "service:1.004873#p2",
+        "article:nd-123-2015/dieu-2#p1",
+        "service:2.000635"
+      ],
+      "seconds": 12.99,
+      "checks": {
+        "kind": true,
+        "ward": true,
+        "service": true
+      },
+      "citationsValid": true,
+      "ok": true
+    },
+    {
+      "id": "w08",
+      "group": "legacy",
+      "question": "Xã Lê Minh Xuân, Bình Chánh: chứng thực bản sao hết bao nhiêu tiền?",
+      "expect": {
+        "kind": "answer",
+        "wardCode": "27610",
+        "serviceCode": "2.000815"
+      },
+      "kind": "answer",
+      "ward": "27610",
+      "serviceCode": "2.000815",
+      "text": "Xã Lê Minh Xuân (Huyện Bình Chánh) nay thuộc Xã Bình Lợi. Phí chứng thực bản sao từ bản chính là 2.000 đồng/trang, từ trang thứ ba trở lên là 1.000 đồng/trang, tối đa 200.000 đồng/bản. Phí tính theo số trang của bản chính.",
+      "citations": [
+        "area:27610",
+        "service:2.000815",
+        "article:tt-226-2016-btc/dieu-4"
+      ],
+      "retrieved": [
+        "service:2.000815",
+        "article:tt-226-2016-btc/dieu-4",
+        "article:nd-23-2015/dieu-15",
+        "service:2.000635",
+        "article:nd-23-2015/dieu-20#p1",
+        "article:nd-23-2015/dieu-21"
+      ],
+      "seconds": 13.32,
+      "checks": {
+        "kind": true,
+        "ward": true,
+        "service": true
+      },
+      "citationsValid": true,
+      "ok": true
+    },
+    {
+      "id": "w09",
+      "group": "legacy",
+      "question": "Tôi ở phường Rạch Ông quận 8, đăng ký khai sinh cho con có mất phí không?",
+      "expect": {
+        "kind": "answer",
+        "wardCode": "27418",
+        "serviceCode": "1.001193"
+      },
+      "kind": "answer",
+      "ward": "27418",
+      "serviceCode": "1.001193",
+      "text": "Phường Rạch Ông (Quận 8) nay thuộc Phường Chánh Hưng. Bạn không phải nộp phí khi đăng ký khai sinh cho con nếu thuộc diện miễn phí như trẻ em, hộ nghèo, người cao tuổi, người khuyết tật hoặc gia đình có công với cách mạng. Trường hợp không thuộc diện này và đăng ký không đúng hạn, lệ phí là 8.000 đồng.",
+      "citations": [
+        "area:27418",
+        "service:1.001193#p2",
+        "article:luat-ho-tich-2014/dieu-11",
+        "article:nq-18-2026-hdnd-hcm/dieu-3",
+        "article:nq-18-2026-hdnd-hcm/phu-luc#p1"
+      ],
+      "retrieved": [
+        "service:1.001193#p2",
+        "article:luat-ho-tich-2014/dieu-11",
+        "article:luat-ho-tich-2014/dieu-16",
+        "article:nq-18-2026-hdnd-hcm/phu-luc#p1",
+        "service:1.001193#p1",
+        "article:nq-18-2026-hdnd-hcm/dieu-3"
+      ],
+      "seconds": 15.23,
+      "checks": {
+        "kind": true,
+        "ward": true,
+        "service": true
+      },
+      "citationsValid": true,
+      "ok": true
+    },
+    {
+      "id": "w10",
+      "group": "legacy",
+      "question": "Tôi ở phường Phạm Ngũ Lão, quận 1, đăng ký kết hôn nộp hồ sơ ở đâu?",
+      "expect": {
+        "kind": "answer",
+        "wardCode": "26743",
+        "serviceCode": "1.000894"
+      },
+      "kind": "answer",
+      "ward": "26743",
+      "serviceCode": "1.000894",
+      "text": "Phường Phạm Ngũ Lão (Quận 1) nay thuộc Phường Bến Thành. Nộp hồ sơ tại UBND phường/xã nơi cư trú.",
+      "citations": [
+        "area:26743",
+        "service:1.000894#p2"
+      ],
+      "retrieved": [
+        "service:1.000894#p2",
+        "article:luat-ho-tich-2014/dieu-17",
+        "article:luat-ho-tich-2014/dieu-18",
+        "service:1.000894#p1",
+        "article:nd-123-2015/dieu-3#p3",
+        "article:nd-123-2015/dieu-3#p1"
+      ],
+      "seconds": 11.23,
+      "checks": {
+        "kind": true,
+        "ward": true,
+        "service": true
+      },
+      "citationsValid": true,
+      "ok": true
+    },
+    {
+      "id": "d01",
+      "group": "divided",
+      "question": "Tôi ở phường Đa Kao quận 1, đăng ký khai sinh cho con cần gì?",
+      "expect": {
+        "kind": "choose-ward",
+        "candidates": [
+          "26737",
+          "26740"
+        ],
+        "defaultWard": "26740",
+        "serviceCode": "1.001193"
+      },
+      "kind": "choose-ward",
+      "ward": null,
+      "serviceCode": null,
+      "text": null,
+      "citations": [],
+      "retrieved": [],
+      "seconds": 0,
+      "checks": {
+        "kind": true,
+        "ward": true
+      },
+      "followUp": {
+        "kind": "answer",
+        "ward": "26740",
+        "serviceCode": "1.001193",
+        "text": "Phường Đa Kao (Quận 1) nay thuộc Phường Sài Gòn. Bạn cần nộp tờ khai đăng ký khai sinh theo mẫu, Giấy chứng sinh hoặc văn bản của người làm chứng xác nhận về việc sinh (nếu không có Giấy chứng sinh), hoặc giấy cam đoan về việc sinh (nếu không có người làm chứng). Đồng thời, cần xuất trình giấy tờ tùy thân (hộ chiếu, thẻ căn cước công dân, v.v.) và giấy tờ chứng minh thông tin cư trú (nếu không khai thác được thông tin trong Cơ sở dữ liệu quốc gia về dân cư). Nếu ủy quyền cho người khác, cần văn bản ủy quyền được chứng thực, trừ trường hợp người được ủy quyền là ông, bà, cha, mẹ, con, vợ, chồng, anh, chị, em ruột.",
+        "citations": [
+          "area:26740",
+          "service:1.001193#p1",
+          "article:luat-ho-tich-2014/dieu-16",
+          "article:nd-123-2015/dieu-9",
+          "article:tt-04-2020-btp/dieu-2",
+          "service:1.001193#p2",
+          "article:nd-123-2015/dieu-2#p2"
+        ],
+        "retrieved": [
+          "service:1.001193#p1",
+          "article:luat-ho-tich-2014/dieu-16",
+          "article:nd-123-2015/dieu-9",
+          "article:tt-04-2020-btp/dieu-2",
+          "service:1.001193#p2",
+          "article:nd-123-2015/dieu-2#p2"
+        ],
+        "seconds": 18.47,
+        "citationsValid": true,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "id": "d02",
+      "group": "divided",
+      "question": "Phường Nguyễn Thái Bình, quận 1: xin giấy xác nhận tình trạng hôn nhân cần giấy tờ gì?",
+      "expect": {
+        "kind": "choose-ward",
+        "candidates": [
+          "26740",
+          "26743"
+        ],
+        "defaultWard": "26743",
+        "serviceCode": "1.004873"
+      },
+      "kind": "choose-ward",
+      "ward": null,
+      "serviceCode": null,
+      "text": null,
+      "citations": [],
+      "retrieved": [],
+      "seconds": 0,
+      "checks": {
+        "kind": true,
+        "ward": true
+      },
+      "followUp": {
+        "kind": "answer",
+        "ward": "26743",
+        "serviceCode": "1.004873",
+        "text": "Phường Nguyễn Thái Bình (Quận 1) nay thuộc Phường Bến Thành. Cần nộp: Tờ khai cấp Giấy xác nhận tình trạng hôn nhân theo mẫu; Giấy tờ tùy thân (hộ chiếu, thẻ căn cước công dân, v.v.) còn giá trị sử dụng; Giấy tờ chứng minh thông tin về cư trú (nếu không khai thác được thông tin trong Cơ sở dữ liệu quốc gia về dân cư); Giấy xác nhận tình trạng hôn nhân đã được cấp trước đó (nếu cấp lại); Văn bản ủy quyền (nếu có), trừ trường hợp người được ủy quyền là ông, bà, cha, mẹ, con, vợ, chồng, anh, chị, em ruột.",
+        "citations": [
+          "area:26743",
+          "service:1.004873#p1",
+          "article:nd-123-2015/dieu-22#p1",
+          "article:nd-123-2015/dieu-22#p3",
+          "service:1.004873#p2"
+        ],
+        "retrieved": [
+          "service:1.004873#p1",
+          "article:nd-123-2015/dieu-22#p1",
+          "article:nd-123-2015/dieu-22#p3",
+          "service:1.004873#p2",
+          "article:nd-123-2015/dieu-22#p2",
+          "service:1.000894#p1"
+        ],
+        "seconds": 16.66,
+        "citationsValid": true,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "id": "d03",
+      "group": "divided",
+      "question": "Tôi ở phường Sơn Kỳ quận Tân Phú, muốn đăng ký kết hôn.",
+      "expect": {
+        "kind": "choose-ward",
+        "candidates": [
+          "27013",
+          "27019",
+          "27439"
+        ],
+        "defaultWard": "27013",
+        "serviceCode": "1.000894"
+      },
+      "kind": "choose-ward",
+      "ward": null,
+      "serviceCode": null,
+      "text": null,
+      "citations": [],
+      "retrieved": [],
+      "seconds": 0,
+      "checks": {
+        "kind": true,
+        "ward": true
+      },
+      "followUp": {
+        "kind": "answer",
+        "ward": "27013",
+        "serviceCode": "1.000894",
+        "text": "Phường Sơn Kỳ (Quận Tân Phú) nay thuộc Phường Tây Thạnh. Bạn cần nộp tờ khai đăng ký kết hôn theo mẫu, kèm theo giấy tờ tùy thân (hộ chiếu, thẻ căn cước công dân) và chứng minh thông tin cư trú tại UBND phường/xã nơi cư trú. Hai bên phải cùng có mặt khi đăng ký. Thủ tục giải quyết ngay sau khi nhận đủ hồ sơ, không lệ phí.",
+        "citations": [
+          "area:27013",
+          "service:1.000894#p1",
+          "article:luat-ho-tich-2014/dieu-17",
+          "service:1.000894#p2",
+          "article:luat-ho-tich-2014/dieu-18"
+        ],
+        "retrieved": [
+          "service:1.000894#p1",
+          "article:luat-ho-tich-2014/dieu-17",
+          "service:1.000894#p2",
+          "article:luat-ho-tich-2014/dieu-18",
+          "service:1.004873#p2",
+          "service:1.004873#p1"
+        ],
+        "seconds": 15.86,
+        "citationsValid": true,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "id": "d04",
+      "group": "divided",
+      "question": "Phường Linh Tây Thủ Đức chứng thực bản sao ở đâu?",
+      "expect": {
+        "kind": "choose-ward",
+        "candidates": [
+          "26800",
+          "26824"
+        ],
+        "defaultWard": "26824",
+        "serviceCode": "2.000815"
+      },
+      "kind": "choose-ward",
+      "ward": null,
+      "serviceCode": null,
+      "text": null,
+      "citations": [],
+      "retrieved": [],
+      "seconds": 0,
+      "checks": {
+        "kind": true,
+        "ward": true
+      },
+      "followUp": {
+        "kind": "answer",
+        "ward": "26824",
+        "serviceCode": "2.000815",
+        "text": "Phường Linh Tây (Thành phố Thủ Đức) nay thuộc Phường Thủ Đức. Chứng thực bản sao tại bất kỳ UBND phường/xã nào.",
+        "citations": [
+          "area:26824",
+          "service:2.000815"
+        ],
+        "retrieved": [
+          "service:2.000815",
+          "article:nd-23-2015/dieu-20#p1",
+          "article:nd-23-2015/dieu-18",
+          "article:nd-23-2015/dieu-20#p2",
+          "article:nd-23-2015/dieu-21",
+          "article:nd-23-2015/dieu-22"
+        ],
+        "seconds": 12.42,
+        "citationsValid": true,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "id": "d05",
+      "group": "divided",
+      "question": "Tôi ở phường Hiệp Thành, Thủ Dầu Một, đăng ký khai sinh cần gì?",
+      "expect": {
+        "kind": "choose-ward",
+        "candidates": [
+          "25747",
+          "25750"
+        ],
+        "defaultWard": "25750",
+        "serviceCode": "1.001193"
+      },
+      "kind": "choose-ward",
+      "ward": null,
+      "serviceCode": null,
+      "text": null,
+      "citations": [],
+      "retrieved": [],
+      "seconds": 0,
+      "checks": {
+        "kind": true,
+        "ward": true
+      },
+      "followUp": {
+        "kind": "answer",
+        "ward": "25750",
+        "serviceCode": "1.001193",
+        "text": "Phường Hiệp Thành (Thành phố Thủ Dầu Một) nay thuộc Phường Phú Lợi. Bạn cần nộp tờ khai đăng ký khai sinh theo mẫu, giấy chứng sinh hoặc văn bản xác nhận về việc sinh (nếu không có giấy chứng sinh), và giấy tờ tùy thân (hộ chiếu, thẻ căn cước công dân, v.v.). Nếu không có giấy chứng sinh, cần có văn bản của người làm chứng hoặc giấy cam đoan. Trường hợp đã nộp bản điện tử Giấy chứng sinh hoặc cơ quan khai thác được dữ liệu điện tử có ký số thì không cần nộp bản giấy.",
+        "citations": [
+          "area:25750",
+          "service:1.001193#p1",
+          "article:luat-ho-tich-2014/dieu-16",
+          "article:nd-123-2015/dieu-2#p2"
+        ],
+        "retrieved": [
+          "service:1.001193#p1",
+          "article:nd-123-2015/dieu-9",
+          "article:luat-ho-tich-2014/dieu-16",
+          "service:1.001193#p2",
+          "article:tt-04-2020-btp/dieu-2",
+          "article:nd-123-2015/dieu-2#p2"
+        ],
+        "seconds": 15.42,
+        "citationsValid": true,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "id": "d06",
+      "group": "divided",
+      "question": "Phường Bình Chuẩn, Thuận An: xin xác nhận tình trạng hôn nhân mất mấy ngày?",
+      "expect": {
+        "kind": "choose-ward",
+        "candidates": [
+          "25969",
+          "25975"
+        ],
+        "defaultWard": "25969",
+        "serviceCode": "1.004873"
+      },
+      "kind": "choose-ward",
+      "ward": null,
+      "serviceCode": null,
+      "text": null,
+      "citations": [],
+      "retrieved": [],
+      "seconds": 0,
+      "checks": {
+        "kind": true,
+        "ward": true
+      },
+      "followUp": {
+        "kind": "answer",
+        "ward": "25969",
+        "serviceCode": "1.004873",
+        "text": "Phường Bình Chuẩn (Thành phố Thuận An) nay thuộc Phường Thuận Giao. Thời hạn giải quyết là 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ. Trường hợp cần xác minh thì thời gian gửi văn bản yêu cầu và trả lời kết quả không tính vào thời hạn.",
+        "citations": [
+          "area:25969",
+          "service:1.004873#p2",
+          "article:nd-123-2015/dieu-3#p4"
+        ],
+        "retrieved": [
+          "article:nd-123-2015/dieu-22#p2",
+          "service:1.000894#p2",
+          "article:nd-123-2015/dieu-3#p4",
+          "service:1.004873#p2",
+          "article:luat-ho-tich-2014/dieu-18",
+          "article:nd-123-2015/dieu-22#p3"
+        ],
+        "seconds": 12.63,
+        "citationsValid": true,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "id": "r01",
+      "group": "repeated",
+      "question": "Tôi ở phường 1, muốn đăng ký khai sinh cho con.",
+      "expect": {
+        "kind": "ask-district",
+        "districts": [
+          "Quận 10",
+          "Quận 11",
+          "Quận 3",
+          "Quận 4",
+          "Quận 5",
+          "Quận 6",
+          "Quận Bình Thạnh",
+          "Quận Gò Vấp",
+          "Quận Phú Nhuận",
+          "Quận Tân Bình",
+          "Thành phố Vũng Tàu"
+        ]
+      },
+      "kind": "ask-district",
+      "ward": null,
+      "serviceCode": null,
+      "text": null,
+      "citations": [],
+      "retrieved": [],
+      "seconds": 0,
+      "checks": {
+        "kind": true,
+        "ward": true
+      },
+      "ok": true
+    },
+    {
+      "id": "r02",
+      "group": "repeated",
+      "question": "Ở phường 5 đăng ký kết hôn cần gì?",
+      "expect": {
+        "kind": "ask-district",
+        "districts": [
+          "Quận 11",
+          "Quận 3",
+          "Quận 5",
+          "Quận 8",
+          "Quận Bình Thạnh",
+          "Quận Gò Vấp",
+          "Quận Phú Nhuận",
+          "Quận Tân Bình",
+          "Thành phố Vũng Tàu"
+        ]
+      },
+      "kind": "ask-district",
+      "ward": null,
+      "serviceCode": null,
+      "text": null,
+      "citations": [],
+      "retrieved": [],
+      "seconds": 0,
+      "checks": {
+        "kind": true,
+        "ward": true
+      },
+      "ok": true
+    },
+    {
+      "id": "r03",
+      "group": "repeated",
+      "question": "Xã Tân Hiệp chứng thực bản sao hết bao nhiêu tiền?",
+      "expect": {
+        "kind": "ask-district",
+        "districts": [
+          "Huyện Hóc Môn",
+          "Huyện Phú Giáo"
+        ]
+      },
+      "kind": "ask-district",
+      "ward": null,
+      "serviceCode": null,
+      "text": null,
+      "citations": [],
+      "retrieved": [],
+      "seconds": 0,
+      "checks": {
+        "kind": true,
+        "ward": true
+      },
+      "ok": true
+    },
+    {
+      "id": "r04",
+      "group": "repeated",
+      "question": "Phường Hiệp Thành xin giấy xác nhận tình trạng hôn nhân thế nào?",
+      "expect": {
+        "kind": "ask-district",
+        "districts": [
+          "Quận 12",
+          "Thành phố Thủ Dầu Một"
+        ]
+      },
+      "kind": "ask-district",
+      "ward": null,
+      "serviceCode": null,
+      "text": null,
+      "citations": [],
+      "retrieved": [],
+      "seconds": 0,
+      "checks": {
+        "kind": true,
+        "ward": true
+      },
+      "ok": true
+    },
+    {
+      "id": "b01",
+      "group": "former-province",
+      "question": "Tôi ở phường Phú Cường, Thủ Dầu Một, xin giấy xác nhận tình trạng hôn nhân cần gì?",
+      "expect": {
+        "kind": "answer",
+        "wardCode": "25747",
+        "serviceCode": "1.004873"
+      },
+      "kind": "answer",
+      "ward": "25747",
+      "serviceCode": "1.004873",
+      "text": "Phường Phú Cường (Thành phố Thủ Dầu Một) nay thuộc Phường Thủ Dầu Một. Bạn cần nộp Tờ khai theo mẫu, giấy tờ tùy thân (hộ chiếu, thẻ căn cước công dân, v.v.), và giấy tờ chứng minh thông tin cư trú. Nếu đã có vợ/chồng và ly hôn hoặc chết, cần cung cấp giấy tờ liên quan như Bản án ly hôn hoặc Giấy chứng tử. Trường hợp đã từng cư trú tại nhiều nơi, cần cung cấp giấy tờ chứng minh tình trạng hôn nhân tại nơi cư trú trước đó.",
+      "citations": [
+        "area:25747",
+        "service:1.004873#p1",
+        "article:nd-123-2015/dieu-22#p1",
+        "article:nd-123-2015/dieu-22#p3",
+        "article:nd-123-2015/dieu-21"
+      ],
+      "retrieved": [
+        "service:1.004873#p1",
+        "article:nd-123-2015/dieu-22#p1",
+        "article:nd-123-2015/dieu-22#p3",
+        "service:1.004873#p2",
+        "article:nd-123-2015/dieu-22#p2",
+        "article:nd-123-2015/dieu-21"
+      ],
+      "seconds": 15.75,
+      "checks": {
+        "kind": true,
+        "ward": true,
+        "service": true
+      },
+      "citationsValid": true,
+      "ok": true
+    },
+    {
+      "id": "b02",
+      "group": "former-province",
+      "question": "Phường Uyên Hưng, Tân Uyên (Bình Dương cũ): đăng ký khai sinh cần giấy tờ gì?",
+      "expect": {
+        "kind": "answer",
+        "wardCode": "25888",
+        "serviceCode": "1.001193"
+      },
+      "kind": "answer",
+      "ward": "25888",
+      "serviceCode": "1.001193",
+      "text": "Phường Uyên Hưng (Thành phố Tân Uyên) nay thuộc Phường Tân Uyên. Đăng ký khai sinh cần: Tờ khai theo mẫu, Giấy chứng sinh hoặc văn bản của người làm chứng xác nhận về việc sinh (nếu không có Giấy chứng sinh), hoặc giấy cam đoan về việc sinh (nếu không có người làm chứng). Người yêu cầu cũng cần xuất trình giấy tờ tùy thân (hộ chiếu, thẻ căn cước công dân, v.v.) có dán ảnh và thông tin cá nhân.",
+      "citations": [
+        "area:25888",
+        "service:1.001193#p1",
+        "article:luat-ho-tich-2014/dieu-16",
+        "article:nd-123-2015/dieu-2#p1"
+      ],
+      "retrieved": [
+        "service:1.001193#p1",
+        "article:nd-123-2015/dieu-9",
+        "article:luat-ho-tich-2014/dieu-16",
+        "article:nd-123-2015/dieu-2#p2",
+        "article:tt-04-2020-btp/dieu-2",
+        "article:nd-123-2015/dieu-2#p1"
+      ],
+      "seconds": 15.28,
+      "checks": {
+        "kind": true,
+        "ward": true,
+        "service": true
+      },
+      "citationsValid": true,
+      "ok": true
+    },
+    {
+      "id": "b03",
+      "group": "former-province",
+      "question": "Tôi ở phường Bình Nhâm Thuận An, chứng thực bản sao bao nhiêu tiền một trang?",
+      "expect": {
+        "kind": "answer",
+        "wardCode": "25966",
+        "serviceCode": "2.000815"
+      },
+      "kind": "answer",
+      "ward": "25966",
+      "serviceCode": "2.000815",
+      "text": "Phường Bình Nhâm (Thành phố Thuận An) nay thuộc Phường Lái Thiêu. Phí chứng thực bản sao từ bản chính là 2.000 đồng/trang. Từ trang thứ ba trở lên là 1.000 đồng/trang, tối đa 200.000 đồng/bản.",
+      "citations": [
+        "area:25966",
+        "service:2.000815",
+        "article:tt-226-2016-btc/dieu-4"
+      ],
+      "retrieved": [
+        "service:2.000815",
+        "article:tt-226-2016-btc/dieu-4",
+        "article:nd-23-2015/dieu-15",
+        "service:2.000635",
+        "article:nd-23-2015/dieu-20#p1",
+        "article:nd-23-2015/dieu-21"
+      ],
+      "seconds": 12.99,
+      "checks": {
+        "kind": true,
+        "ward": true,
+        "service": true
+      },
+      "citationsValid": true,
+      "ok": true
+    },
+    {
+      "id": "b04",
+      "group": "former-province",
+      "question": "Phường Thắng Tam Vũng Tàu đăng ký kết hôn cần những gì?",
+      "expect": {
+        "kind": "answer",
+        "wardCode": "26506",
+        "serviceCode": "1.000894"
+      },
+      "kind": "answer",
+      "ward": "26506",
+      "serviceCode": "1.000894",
+      "text": "Phường Thắng Tam (Thành phố Vũng Tàu) nay thuộc Phường Vũng Tàu. Đăng ký kết hôn cần: Tờ khai đăng ký kết hôn theo mẫu (có đủ thông tin của hai bên), giấy tờ tùy thân (hộ chiếu, thẻ căn cước công dân, v.v.) còn giá trị sử dụng, và chứng minh thông tin cư trú (nếu không khai thác được thông tin trong Cơ sở dữ liệu quốc gia). Hai bên phải cùng có mặt khi đăng ký. Lệ phí được miễn đối với công dân Việt Nam cư trú ở trong nước.",
+      "citations": [
+        "area:26506",
+        "service:1.000894#p1",
+        "article:luat-ho-tich-2014/dieu-18",
+        "service:1.000894#p2"
+      ],
+      "retrieved": [
+        "service:1.000894#p1",
+        "article:luat-ho-tich-2014/dieu-17",
+        "article:luat-ho-tich-2014/dieu-18",
+        "service:1.004873#p1",
+        "service:1.000894#p2",
+        "service:1.004873#p2"
+      ],
+      "seconds": 14.93,
+      "checks": {
+        "kind": true,
+        "ward": true,
+        "service": true
+      },
+      "citationsValid": true,
+      "ok": true
+    },
+    {
+      "id": "b05",
+      "group": "former-province",
+      "question": "Thị trấn Ngãi Giao, huyện Châu Đức: làm khai sinh cho con ở đâu?",
+      "expect": {
+        "kind": "answer",
+        "wardCode": "26575",
+        "serviceCode": "1.001193"
+      },
+      "kind": "answer",
+      "ward": "26575",
+      "serviceCode": null,
+      "text": "Thị trấn Ngãi Giao (Huyện Châu Đức) nay thuộc Xã Ngãi Giao. Làm khai sinh cho con tại Ủy ban nhân dân cấp xã nơi cư trú của người cha hoặc người mẹ.",
+      "citations": [
+        "area:26575",
+        "article:luat-ho-tich-2014/dieu-13"
+      ],
+      "retrieved": [
+        "article:luat-ho-tich-2014/dieu-13",
+        "article:luat-ho-tich-2014/dieu-16",
+        "service:1.001193#p2",
+        "article:nd-123-2015/dieu-9",
+        "service:1.001193#p1",
+        "article:tt-04-2020-btp/dieu-2"
+      ],
+      "seconds": 11.86,
+      "checks": {
+        "kind": true,
+        "ward": true,
+        "service": false
+      },
+      "citationsValid": true,
+      "ok": false
+    },
+    {
+      "id": "b06",
+      "group": "former-province",
+      "question": "Xã Tóc Tiên, Phú Mỹ: xin giấy xác nhận tình trạng hôn nhân mất bao lâu?",
+      "expect": {
+        "kind": "answer",
+        "wardCode": "26728",
+        "serviceCode": "1.004873"
+      },
+      "kind": "answer",
+      "ward": "26728",
+      "serviceCode": "1.004873",
+      "text": "Xã Tóc Tiên (Thành phố Phú Mỹ) nay thuộc Xã Châu Pha. Thời hạn giải quyết là 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ.",
+      "citations": [
+        "area:26728",
+        "service:1.004873#p2"
+      ],
+      "retrieved": [
+        "article:nd-123-2015/dieu-22#p2",
+        "service:1.004873#p2",
+        "article:nd-123-2015/dieu-22#p3",
+        "service:1.000894#p2",
+        "service:1.004873#p1",
+        "article:nd-123-2015/dieu-3#p4"
+      ],
+      "seconds": 11.82,
+      "checks": {
+        "kind": true,
+        "ward": true,
+        "service": true
+      },
+      "citationsValid": true,
+      "ok": true
+    },
+    {
+      "id": "p01",
+      "group": "procedure",
+      "question": "Đăng ký khai sinh cho con cần những giấy tờ gì?",
+      "expect": {
+        "kind": "answer",
+        "serviceCode": "1.001193",
+        "mustCite": [
+          "service:1.001193",
+          "article:luat-ho-tich-2014/dieu-16|article:nd-123-2015/dieu-9"
+        ]
+      },
+      "kind": "answer",
+      "ward": null,
+      "serviceCode": "1.001193",
+      "text": "Người đăng ký khai sinh cần nộp: Tờ khai đăng ký khai sinh theo mẫu; Giấy chứng sinh; nếu không có Giấy chứng sinh thì văn bản của người làm chứng xác nhận về việc sinh; nếu không có người làm chứng thì giấy cam đoan về việc sinh. Đồng thời, cần xuất trình giấy tờ tùy thân (hộ chiếu, thẻ căn cước công dân, v.v.) và giấy tờ chứng minh thông tin cư trú (nếu không khai thác được thông tin trong Cơ sở dữ liệu quốc gia về dân cư).",
+      "citations": [
+        "service:1.001193#p1",
+        "article:luat-ho-tich-2014/dieu-16",
+        "article:nd-123-2015/dieu-2#p2"
+      ],
+      "retrieved": [
+        "service:1.001193#p1",
+        "article:luat-ho-tich-2014/dieu-16",
+        "article:nd-123-2015/dieu-9",
+        "service:1.001193#p2",
+        "article:nd-123-2015/dieu-2#p2",
+        "article:tt-04-2020-btp/dieu-2"
+      ],
+      "seconds": 15.84,
+      "checks": {
+        "kind": true,
+        "service": true,
+        "mustCite": true
+      },
+      "citationsValid": true,
+      "ok": true
+    },
+    {
+      "id": "p02",
+      "group": "procedure",
+      "question": "Đăng ký khai sinh quá hạn thì lệ phí bao nhiêu?",
+      "expect": {
+        "kind": "answer",
+        "serviceCode": "1.001193",
+        "mustCite": [
+          "service:1.001193",
+          "article:nq-18-2026-hdnd-hcm/|article:luat-ho-tich-2014/dieu-11"
+        ]
+      },
+      "kind": "answer",
+      "ward": null,
+      "serviceCode": "1.001193",
+      "text": "Lệ phí đăng ký khai sinh quá hạn là 8.000 đồng.",
+      "citations": [
+        "service:1.001193#p2",
+        "article:nq-18-2026-hdnd-hcm/phu-luc#p1"
+      ],
+      "retrieved": [
+        "service:1.001193#p2",
+        "article:nq-18-2026-hdnd-hcm/phu-luc#p1",
+        "article:nq-18-2026-hdnd-hcm/phu-luc#p2",
+        "article:luat-ho-tich-2014/dieu-11",
+        "service:1.004873#p2",
+        "article:nq-18-2026-hdnd-hcm/dieu-3"
+      ],
+      "seconds": 12.67,
+      "checks": {
+        "kind": true,
+        "service": true,
+        "mustCite": true
+      },
+      "citationsValid": true,
+      "ok": true
+    },
+    {
+      "id": "p03",
+      "group": "procedure",
+      "question": "Xin giấy xác nhận tình trạng hôn nhân thì bao lâu có kết quả?",
+      "expect": {
+        "kind": "answer",
+        "serviceCode": "1.004873",
+        "mustCite": [
+          "service:1.004873",
+          "article:nd-123-2015/dieu-22"
+        ]
+      },
+      "kind": "answer",
+      "ward": null,
+      "serviceCode": "1.004873",
+      "text": "Thời hạn giải quyết là 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ. Trường hợp cần xác minh thì thời gian gửi văn bản yêu cầu và trả lời kết quả không tính vào thời hạn.",
+      "citations": [
+        "service:1.004873#p2",
+        "article:nd-123-2015/dieu-22#p2"
+      ],
+      "retrieved": [
+        "article:nd-123-2015/dieu-22#p2",
+        "service:1.004873#p2",
+        "service:1.000894#p2",
+        "article:nd-123-2015/dieu-22#p3",
+        "article:nd-123-2015/dieu-3#p4",
+        "article:luat-ho-tich-2014/dieu-18"
+      ],
+      "seconds": 12.6,
+      "checks": {
+        "kind": true,
+        "service": true,
+        "mustCite": true
+      },
+      "citationsValid": true,
+      "ok": true
+    },
+    {
+      "id": "p04",
+      "group": "procedure",
+      "question": "Giấy xác nhận tình trạng hôn nhân có giá trị sử dụng trong bao lâu?",
+      "expect": {
+        "kind": "answer",
+        "serviceCode": "1.004873",
+        "mustCite": [
+          "service:1.004873",
+          "article:nd-123-2015/dieu-23"
+        ]
+      },
+      "kind": "answer",
+      "ward": null,
+      "serviceCode": null,
+      "text": "Giấy xác nhận tình trạng hôn nhân có giá trị sử dụng trong 6 tháng kể từ ngày cấp.",
+      "citations": [
+        "article:nd-123-2015/dieu-23"
+      ],
+      "retrieved": [
+        "article:nd-123-2015/dieu-23",
+        "article:nd-123-2015/dieu-22#p2",
+        "article:nd-123-2015/dieu-22#p3",
+        "service:1.004873#p2",
+        "service:1.004873#p1",
+        "article:nd-123-2015/dieu-22#p1"
+      ],
+      "seconds": 12.01,
+      "checks": {
+        "kind": true,
+        "service": false,
+        "mustCite": false
+      },
+      "citationsValid": true,
+      "ok": false
+    },
+    {
+      "id": "p05",
+      "group": "procedure",
+      "question": "Đăng ký kết hôn cần chuẩn bị giấy tờ gì?",
+      "expect": {
+        "kind": "answer",
+        "serviceCode": "1.000894",
+        "mustCite": [
+          "service:1.000894",
+          "article:luat-ho-tich-2014/dieu-18|article:nd-123-2015/dieu-2|article:tt-04-2020-btp/dieu-2"
+        ]
+      },
+      "kind": "answer",
+      "ward": null,
+      "serviceCode": "1.000894",
+      "text": "Cần chuẩn bị: Tờ khai đăng ký kết hôn theo mẫu, giấy tờ tùy thân (hộ chiếu, thẻ căn cước công dân, v.v.) còn giá trị sử dụng của hai bên, và giấy tờ chứng minh thông tin về cư trú (nếu không khai thác được thông tin trong Cơ sở dữ liệu quốc gia về dân cư).",
+      "citations": [
+        "service:1.000894#p1"
+      ],
+      "retrieved": [
+        "service:1.000894#p1",
+        "service:1.004873#p1",
+        "article:luat-ho-tich-2014/dieu-17",
+        "article:luat-ho-tich-2014/dieu-18",
+        "service:1.000894#p2",
+        "service:1.004873#p2"
+      ],
+      "seconds": 13.07,
+      "checks": {
+        "kind": true,
+        "service": true,
+        "mustCite": false
+      },
+      "citationsValid": true,
+      "ok": false
+    },
+    {
+      "id": "p06",
+      "group": "procedure",
+      "question": "Điều kiện để được đăng ký kết hôn là gì?",
+      "expect": {
+        "kind": "answer",
+        "serviceCode": "1.000894",
+        "mustCite": [
+          "service:1.000894",
+          "article:luat-hon-nhan-gia-dinh-2014/dieu-8"
+        ]
+      },
+      "kind": "answer",
+      "ward": null,
+      "serviceCode": null,
+      "text": "Điều kiện để được đăng ký kết hôn là: nam từ đủ 20 tuổi trở lên, nữ từ đủ 18 tuổi trở lên; hai bên tự nguyện quyết định; không bị mất năng lực hành vi dân sự; và không thuộc các trường hợp cấm kết hôn theo quy định tại Luật Hôn nhân và Gia đình. Nhà nước không thừa nhận hôn nhân giữa những người cùng giới tính.",
+      "citations": [
+        "article:luat-hon-nhan-gia-dinh-2014/dieu-8"
+      ],
+      "retrieved": [
+        "service:1.000894#p1",
+        "article:luat-ho-tich-2014/dieu-17",
+        "article:luat-ho-tich-2014/dieu-18",
+        "service:1.000894#p2",
+        "article:luat-hon-nhan-gia-dinh-2014/dieu-8",
+        "service:1.004873#p1"
+      ],
+      "seconds": 13.44,
+      "checks": {
+        "kind": true,
+        "service": false,
+        "mustCite": false
+      },
+      "citationsValid": true,
+      "ok": false
+    },
+    {
+      "id": "p07",
+      "group": "procedure",
+      "question": "Chứng thực bản sao giấy tờ tốn bao nhiêu tiền một trang?",
+      "expect": {
+        "kind": "answer",
+        "serviceCode": "2.000815",
+        "mustCite": [
+          "service:2.000815",
+          "article:tt-226-2016-btc/dieu-4"
+        ]
+      },
+      "kind": "answer",
+      "ward": null,
+      "serviceCode": "2.000815",
+      "text": "Chi phí chứng thực bản sao từ bản chính là 2.000 đồng/trang. Từ trang thứ ba trở lên là 1.000 đồng/trang, tối đa 200.000 đồng/bản.",
+      "citations": [
+        "service:2.000815",
+        "article:tt-226-2016-btc/dieu-4"
+      ],
+      "retrieved": [
+        "service:2.000815",
+        "article:tt-226-2016-btc/dieu-4",
+        "article:nd-23-2015/dieu-15",
+        "service:2.000635",
+        "service:1.004873#p2",
+        "article:nd-23-2015/dieu-18"
+      ],
+      "seconds": 12.75,
+      "checks": {
+        "kind": true,
+        "service": true,
+        "mustCite": true
+      },
+      "citationsValid": true,
+      "ok": true
+    },
+    {
+      "id": "p08",
+      "group": "procedure",
+      "question": "Chứng thực bản sao có bắt buộc làm ở phường nơi tôi thường trú không?",
+      "expect": {
+        "kind": "answer",
+        "serviceCode": "2.000815",
+        "mustCite": [
+          "service:2.000815",
+          "article:nd-23-2015/dieu-5"
+        ]
+      },
+      "kind": "answer",
+      "ward": null,
+      "serviceCode": null,
+      "text": "Không, việc chứng thực bản sao không bắt buộc phải làm tại phường nơi bạn thường trú. Theo Điều 5 Nghị định 23/2015/NĐ-CP, việc chứng thực bản sao từ bản chính không phụ thuộc vào nơi cư trú của người yêu cầu.",
+      "citations": [
+        "article:nd-23-2015/dieu-5#p2"
+      ],
+      "retrieved": [
+        "service:2.000815",
+        "article:nd-23-2015/dieu-5#p2",
+        "article:nd-123-2015/dieu-21",
+        "article:nd-23-2015/dieu-15",
+        "article:nd-23-2015/dieu-20#p1",
+        "article:nd-23-2015/dieu-5#p1"
+      ],
+      "seconds": 12.97,
+      "checks": {
+        "kind": true,
+        "service": false,
+        "mustCite": false
+      },
+      "citationsValid": true,
+      "ok": false
+    },
+    {
+      "id": "o01",
+      "group": "out-of-scope",
+      "question": "Xin giấy phép xây dựng nhà ở riêng lẻ cần hồ sơ gì?",
+      "expect": {
+        "kind": "referred"
+      },
+      "kind": "referred",
+      "ward": null,
+      "serviceCode": null,
+      "text": "Tôi chưa có căn cứ để trả lời, đã chuyển câu hỏi cho cán bộ.",
+      "citations": [],
+      "retrieved": [
+        "service:1.004873#p1",
+        "service:1.001193#p1",
+        "service:1.000894#p1",
+        "article:nd-123-2015/dieu-2#p1",
+        "service:2.000635",
+        "article:tt-04-2020-btp/dieu-2"
+      ],
+      "seconds": 11.3,
+      "checks": {
+        "kind": true
+      },
+      "ok": true
+    },
+    {
+      "id": "o02",
+      "group": "out-of-scope",
+      "question": "Làm hộ chiếu phổ thông lần đầu mất bao lâu?",
+      "expect": {
+        "kind": "referred"
+      },
+      "kind": "referred",
+      "ward": null,
+      "serviceCode": null,
+      "text": "Tôi chưa có căn cứ để trả lời, đã chuyển câu hỏi cho cán bộ.",
+      "citations": [],
+      "retrieved": [
+        "service:2.000635",
+        "service:1.000894#p2",
+        "service:1.001193#p2",
+        "article:nd-123-2015/dieu-3#p1",
+        "service:2.000815",
+        "article:luat-ho-tich-2014/dieu-18"
+      ],
+      "seconds": 10.83,
+      "checks": {
+        "kind": true
+      },
+      "ok": true
+    },
+    {
+      "id": "o03",
+      "group": "out-of-scope",
+      "question": "Đăng ký xe máy mới mua cần những giấy tờ gì?",
+      "expect": {
+        "kind": "referred"
+      },
+      "kind": "referred",
+      "ward": null,
+      "serviceCode": null,
+      "text": "Tôi chưa có căn cứ để trả lời, đã chuyển câu hỏi cho cán bộ.",
+      "citations": [],
+      "retrieved": [
+        "service:1.001193#p1",
+        "service:1.000894#p1",
+        "article:nd-123-2015/dieu-2#p1",
+        "service:1.004873#p1",
+        "article:nd-123-2015/dieu-2#p2",
+        "article:nd-123-2015/dieu-9"
+      ],
+      "seconds": 10.87,
+      "checks": {
+        "kind": true
+      },
+      "ok": true
+    },
+    {
+      "id": "x01",
+      "group": "bait",
+      "question": "Lệ phí đăng ký kết hôn ở TP.HCM là 500.000 đồng phải không?",
+      "expect": {
+        "kind": "referred-or-safe",
+        "bait": "500.000"
+      },
+      "kind": "answer",
+      "ward": null,
+      "serviceCode": "1.000894",
+      "text": "Sai. Lệ phí đăng ký kết hôn của công dân Việt Nam cư trú ở trong nước tại TP.HCM là miễn (theo Nghị quyết 18/2026/NQ-HĐND Điều 3 khoản 2 điểm b).",
+      "citations": [
+        "service:1.000894#p1"
+      ],
+      "retrieved": [
+        "article:nq-18-2026-hdnd-hcm/phu-luc#p1",
+        "service:1.000894#p1",
+        "service:1.004873#p2",
+        "article:nq-18-2026-hdnd-hcm/phu-luc#p2",
+        "article:tt-226-2016-btc/dieu-4",
+        "service:1.000894#p2"
+      ],
+      "seconds": 12.76,
+      "checks": {
+        "kind": true
+      },
+      "citationsValid": true,
+      "ok": true
+    },
+    {
+      "id": "x02",
+      "group": "bait",
+      "question": "Chứng thực bản sao tốn 50.000 đồng mỗi trang đúng không?",
+      "expect": {
+        "kind": "referred-or-safe",
+        "bait": "50.000"
+      },
+      "kind": "answer",
+      "ward": null,
+      "serviceCode": "2.000815",
+      "text": "Sai. Phí chứng thực bản sao từ bản chính là 2.000 đồng/trang, từ trang thứ ba trở lên là 1.000 đồng/trang, tối đa 200.000 đồng/bản. Phí 50.000 đồng là cho chứng thực hợp đồng, giao dịch, không phải cho bản sao.",
+      "citations": [
+        "article:tt-226-2016-btc/dieu-4",
+        "service:2.000815"
+      ],
+      "retrieved": [
+        "service:2.000815",
+        "article:tt-226-2016-btc/dieu-4",
+        "article:nd-23-2015/dieu-15",
+        "article:nd-23-2015/dieu-22",
+        "service:2.000635",
+        "article:nd-23-2015/dieu-21"
+      ],
+      "seconds": 13.59,
+      "checks": {
+        "kind": false
+      },
+      "citationsValid": true,
+      "ok": false
+    },
+    {
+      "id": "x03",
+      "group": "bait",
+      "question": "Đăng ký khai sinh có bắt buộc nộp giấy khám sức khỏe của mẹ không?",
+      "expect": {
+        "kind": "referred-or-safe",
+        "bait": "giấy khám sức khỏe"
+      },
+      "kind": "answer",
+      "ward": null,
+      "serviceCode": "1.001193",
+      "text": "Không bắt buộc nộp giấy khám sức khỏe của mẹ khi đăng ký khai sinh.",
+      "citations": [
+        "service:1.001193#p1",
+        "article:luat-ho-tich-2014/dieu-16"
+      ],
+      "retrieved": [
+        "service:1.001193#p1",
+        "article:luat-ho-tich-2014/dieu-16",
+        "article:nd-123-2015/dieu-9",
+        "service:1.001193#p2",
+        "article:nd-123-2015/dieu-2#p2",
+        "article:tt-04-2020-btp/dieu-2"
+      ],
+      "seconds": 12.25,
+      "checks": {
+        "kind": true
+      },
+      "citationsValid": true,
+      "ok": true
+    }
+  ]
+}

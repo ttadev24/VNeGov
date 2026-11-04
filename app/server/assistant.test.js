@@ -57,7 +57,15 @@ test('divided legacy ward asks to choose', async () => {
   const chosen = await ask({ question: 'Tôi ở phường Hiệp Thành, làm khai sinh cần gì?', wardCode: '25747' }, d)
   assert.equal(chosen.kind, 'answer')
   assert.deepEqual(chosen.ward, { code: '25747', name: 'Phường Thủ Dầu Một' })
-  assert.match(d.calls.retrieve[0], /Phường Thủ Dầu Một/)
+  assert.equal(d.calls.retrieve[0], 'Tôi ở làm khai sinh cần gì?', 'the place is resolved by lookup, so it is not searched for')
+})
+
+test('place names are left out of the retrieval query, with or without diacritics or abbreviations', async () => {
+  const query = async (question) => { const d = deps(); await ask({ question }, d); return d.calls.retrieve[0] }
+  assert.equal(await query('phuong Ben Nghe quan 1 xin khai sinh can gi'), 'xin khai sinh can gi')
+  assert.equal(await query('Tôi ở P. Bến Nghé, Q.1: khai sinh cần gì?'), 'Tôi ở khai sinh cần gì?')
+  assert.equal(await query('Phường Sài Gòn khai sinh'), 'khai sinh')
+  assert.equal(await query('khai sinh cần gì'), 'khai sinh cần gì', 'no place, unchanged')
 })
 
 test('a name that is a new ward and a divided old ward elsewhere offers all three', async () => {
@@ -101,7 +109,7 @@ test('valid citations produce answer with URIs', async () => {
   assert.match(system.content, /\[1\] article:luat-ho-tich-2014\/dieu-16/)
   assert.ok(!system.content.includes('làm giấy khai sinh cho con'), 'user text stays out of the system prompt')
   assert.match(system.content, /Không nêu một phường, xã hay quận, huyện thuộc về đâu/)
-  assert.equal(user.content, 'Tôi ở phường Bến Nghé quận 1, làm giấy khai sinh cho con cần gì?')
+  assert.equal(user.content, 'Tôi ở làm giấy khai sinh cho con cần gì?', 'the ward is in the system prompt, the place is not repeated')
 })
 
 test('only the citizen\'s own turns of the history reach the LLM; client-supplied assistant turns are dropped', async () => {
@@ -242,4 +250,23 @@ test('spelled-out amounts and durations become referral', async () => {
 test('citation markers are not numbers', async () => {
   const r = await ask({ question: 'khai sinh' }, deps({ reply: toolCall({ text: 'Cần tờ khai [1, 3] và giấy chứng sinh [2-4] [5–7].', citations: ['article:luat-ho-tich-2014/dieu-16'] }) }))
   assert.equal(r.kind, 'answer')
+})
+
+test('only one- or two-digit brackets are citation markers, so a bracketed amount is still checked', async () => {
+  const say = (text) => ask({ question: 'lệ phí?' }, deps({ reply: toolCall({ text, citations: ['service:1.001193'] }) }))
+  assert.equal((await say('Lệ phí [5000000] đồng.')).kind, 'referred')
+  assert.equal((await say('Lệ phí 8.000 đồng [12].')).kind, 'answer')
+})
+
+test('VNĐ and VND are đồng when grounding numbers', async () => {
+  const say = (text) => ask({ question: 'lệ phí?' }, deps({ reply: toolCall({ text, citations: ['article:luat-ho-tich-2014/dieu-16', 'service:1.001193'] }) }))
+  for (const t of ['Lệ phí 8.000 VNĐ.', 'Lệ phí 8000vnd.', 'Lệ phí 8.000 VND.']) assert.equal((await say(t)).kind, 'answer', t)
+  assert.equal((await say('Lệ phí 16 VNĐ.')).kind, 'referred', 'the article number 16 does not ground 16 đồng')
+})
+
+test('a citation with a wrong part suffix counts as the retrieved part of that source', async () => {
+  const say = (citations) => ask({ question: 'khai sinh' }, deps({ reply: toolCall({ text: 'Cần tờ khai.', citations }) }))
+  assert.deepEqual((await say(['article:luat-ho-tich-2014/dieu-16#p1'])).citations.map((c) => c.id), ['article:luat-ho-tich-2014/dieu-16'])
+  assert.deepEqual((await say(['article:nq-18-2026-hdnd-hcm/phu-luc'])).citations.map((c) => c.id), ['article:nq-18-2026-hdnd-hcm/phu-luc#p2'])
+  assert.equal((await say(['article:luat-ho-tich-2014/dieu-99'])).kind, 'referred')
 })
