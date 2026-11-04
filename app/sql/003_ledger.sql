@@ -121,7 +121,7 @@ BEGIN
 END $$;
 
 -- Public verification: never returns the full name or the birth date.
--- shortcut: service_name and ward_name echo the codes until api.services / api.areas exist (Tasks 2 and 4).
+-- shortcut: service_name echoes the code until api.services exists (Task 4).
 CREATE OR REPLACE FUNCTION api.verify_document(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
@@ -142,7 +142,7 @@ BEGIN
   RETURN jsonb_build_object(
     'status', CASE WHEN revoked IS NOT NULL THEN 'da-thu-hoi' WHEN as_of > d.expires_at THEN 'het-han' ELSE 'hop-le' END,
     'service_name', d.service_code,
-    'ward_name', d.ward_code,
+    'ward_name', coalesce((SELECT a.name FROM api.areas a WHERE a.code = d.ward_code), d.ward_code),
     'holder', concat_ws(' ', names[1], (SELECT string_agg(left(w, 1) || '.', ' ' ORDER BY i)
                                         FROM unnest(names[2:]) WITH ORDINALITY u(w, i))),
     'issued_at', d.issued_at,

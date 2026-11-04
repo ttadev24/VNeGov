@@ -10,6 +10,7 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - ./app/sql:/sql:ro
+      - ./app/data:/data:ro
     entrypoint: ["sh", "-c", "for f in /sql/*.sql; do psql -v ON_ERROR_STOP=1 -q -f \"$$f\" || exit 1; done"]
     depends_on:
       postgres: { condition: service_healthy }

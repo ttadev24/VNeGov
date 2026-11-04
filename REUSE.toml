@@ -12,3 +12,9 @@ SPDX-FileCopyrightText = "2026 DX-OS Open-Core contributors"
 path = ["**/*.json", "**/*.csv", ".gitignore", "**/.dockerignore", "**/.gitkeep"]
 SPDX-FileCopyrightText = "2026 DX-OS Open-Core contributors"
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "app/data/areas-hcm.csv"
+precedence = "override"
+SPDX-FileCopyrightText = "tranngocminhhieu/vietnamadminunits contributors"
+SPDX-License-Identifier = "MIT"

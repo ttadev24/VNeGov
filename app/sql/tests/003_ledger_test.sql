@@ -9,6 +9,7 @@ DO $$ DECLARE a uuid; b uuid; v jsonb; BEGIN
   ASSERT v->>'status' = 'hop-le', v::text;
   ASSERT v->>'holder' = 'Nguyễn V. A.', v->>'holder';
   ASSERT v ? 'service_name' AND v ? 'ward_name' AND v ? 'issued_at' AND v ? 'expires_at' AND v->'revoked_at' = 'null'::jsonb, v::text;
+  ASSERT v->>'ward_name' = 'Phường Sài Gòn', v->>'ward_name';
   ASSERT position('Nguyễn Văn An' IN v::text) = 0 AND position('1990' IN v::text) = 0, 'full name and birth date must not leak';
   ASSERT api.verify_document(jsonb_build_object('id', a, 'at', '2100-01-01T00:00:00Z'::timestamptz))->>'status' = 'het-han';
   PERFORM api.revoke_document(jsonb_build_object('id', a, 'reason', 'test', 'actor', 'canbo.saigon'));
