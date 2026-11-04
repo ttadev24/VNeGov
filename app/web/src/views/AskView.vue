@@ -2,18 +2,19 @@
 <!-- The home page: a citizen asks about a procedure, with or without logging in. The server resolves the ward and
      cites its sources; this view only shows what came back and sends the choices the citizen makes. -->
 <script setup>
-import { ref, nextTick } from 'vue'
+import { ref, watch, nextTick } from 'vue'
 import { kc, publicApi, login } from '../api.js'
-import { saveIntent } from '../intent.js'
+import { saveIntent, readChat, saveChat } from '../intent.js'
 import { askHistory, citationHref } from '../helpers.js'
 
 const EXAMPLES = ['Đăng ký khai sinh ở phường Bến Nghé cần giấy tờ gì?', 'Xin giấy xác nhận tình trạng hôn nhân ở phường Phú Cường mất bao lâu?']
 const MAX_QUESTION = 500
 
-const messages = ref([]) // { id, role: 'user', text } | { id, role: 'bot', question, history, result?, error? }
+const messages = ref(readChat()) // { id, role: 'user', text } | { id, role: 'bot', question, history, result?, error? }
 const input = ref('')
 const busy = ref(false)
-let nextId = 0
+let nextId = Math.max(-1, ...messages.value.map((m) => m.id)) + 1
+watch(messages, saveChat, { deep: true })
 
 const userQuestions = () => messages.value.filter((m) => m.role === 'user').map((m) => m.text)
 

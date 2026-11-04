@@ -1,23 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
-// What the citizen was about to file when the chat sent them to the form. Kept in sessionStorage so it survives the login redirect.
-const KEY = 'filing-intent'
+// Things the citizen must not lose when the page changes: the chat (a citation chip or "Quay lại" leaves the view) and the
+// filing they were about to start (it must survive the login redirect). sessionStorage can be unavailable; then nothing is kept.
+const INTENT = 'filing-intent'
+const CHAT = 'chat'
 
-export function readIntent() {
+function read(key) {
   try {
-    return JSON.parse(sessionStorage.getItem(KEY)) ?? null
+    return JSON.parse(sessionStorage.getItem(key)) ?? null
   } catch {
     return null
   }
 }
 
-export function saveIntent(intent) {
+function write(key, value) {
   try {
-    sessionStorage.setItem(KEY, JSON.stringify(intent))
-  } catch { /* private mode: the form simply opens without a prefill */ }
+    sessionStorage.setItem(key, JSON.stringify(value))
+  } catch { /* private mode or full: the page simply forgets */ }
 }
 
+export const readIntent = () => read(INTENT)
+export const saveIntent = (intent) => write(INTENT, intent)
 export function clearIntent() {
   try {
-    sessionStorage.removeItem(KEY)
+    sessionStorage.removeItem(INTENT)
   } catch { /* nothing to clear */ }
 }
+
+/** Saved chat messages; anything that is not an array of messages is ignored. */
+const validMessage = (m) => Number.isInteger(m?.id) && (m.role === 'user' ? typeof m.text === 'string' : m.role === 'bot' && (typeof m.error === 'string' || typeof m.result?.kind === 'string'))
+export const readChat = () => (Array.isArray(read(CHAT)) ? read(CHAT).filter(validMessage) : [])
+export const saveChat = (messages) => write(CHAT, messages)

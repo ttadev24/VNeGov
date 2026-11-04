@@ -56,6 +56,14 @@ function boundedText(value, max) {
   return value.trim()
 }
 
+// Models write Vietnamese dates as dd/mm/yyyy; forms and Flowable want yyyy-mm-dd. null when it is not a real calendar date.
+export function isoDate(text) {
+  const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(text)
+  const iso = m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : text
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T00:00:00Z`) : null
+  return d && !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso ? iso : null
+}
+
 // --- Draft: free text -> form values. The user reviews them before anything is sent. ---
 export async function draftForm(processName, props, text) {
   const fields = props.filter((p) => p.writable && p.id !== 'attachment')
@@ -68,7 +76,7 @@ export async function draftForm(processName, props, text) {
         type: 'object',
         properties: Object.fromEntries(fields.map((p) => [p.id, {
           type: JSON_TYPE[p.type] ?? 'string',
-          description: p.name,
+          description: p.type === 'date' ? `${p.name} (định dạng yyyy-mm-dd)` : p.name,
           ...(p.type === 'enum' && { enum: p.enumValues.map((e) => e.id) }),
         }])),
         // Required submission fields may still be unknown at the drafting stage.
@@ -90,6 +98,11 @@ export async function draftForm(processName, props, text) {
       return [[field.id, value]]
     }
     const text = boundedText(value, field.id === 'title' ? 200 : 2000)
+    if (field.type === 'date') {
+      // An unreadable date is left blank for the citizen rather than failing the whole draft.
+      const iso = isoDate(text)
+      return iso ? [[field.id, iso]] : []
+    }
     if (field.type === 'enum' && !field.enumValues.some((e) => e.id === text)) throw new HttpError(422, `Trợ lý AI điền "${field.name}" chưa hợp lệ`)
     return [[field.id, text]]
   }))

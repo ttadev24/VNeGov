@@ -7,6 +7,7 @@ const fields = [
   { id: 'docType', name: 'Loại giấy', type: 'enum', writable: true, required: true, enumValues: [{ id: 'xe-buyt', name: 'Đi xe buýt' }] },
   { id: 'title', name: 'Mục đích', type: 'string', writable: true, required: true },
   { id: 'copies', name: 'Số bản', type: 'long', writable: true },
+  { id: 'born', name: 'Ngày sinh', type: 'date', writable: true },
   { id: 'attachment', name: 'Tệp', type: 'string', writable: true },
   { id: 'initiator', name: 'Người gửi', type: 'string', writable: false },
 ]
@@ -52,4 +53,14 @@ test('malformed model JSON is a user-safe draft error', async (t) => {
 test('draft reports unavailable model without leaking transport errors', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('private upstream address') })
   await assert.rejects(agent.draftForm('Giấy xác nhận', fields, 'Đi xe buýt'), (e) => e.status === 503 && !e.message.includes('private'))
+})
+
+test('draft turns dd/mm/yyyy dates into yyyy-mm-dd and leaves unreadable ones blank', async (t) => {
+  for (const [given, expected] of [['01/10/2026', '2026-10-01'], ['1/2/2026', '2026-02-01'], ['05-11-2026', '2026-11-05'], ['2026-10-01', '2026-10-01'], ['30/02/2026', undefined], ['tháng 10', undefined]]) {
+    respond(t, 'fill_form', { title: 'x', born: given })
+    const draft = await agent.draftForm('Giấy xác nhận', fields, 'Đi xe buýt')
+    assert.equal(draft.born, expected, given)
+    assert.equal(draft.title, 'x')
+    t.mock.restoreAll()
+  }
 })

@@ -6,7 +6,7 @@ import { HttpError } from './forms.js'
 
 const DEF = { id: 'dich-vu:1:1', key: 'dich-vu', name: 'Dịch vụ thử' }
 const SERVICE = { code: '1.001193', name: 'Đăng ký khai sinh', jurisdiction: 'noi-cu-tru', process_key: 'svc-1-001193',
-  jsonld: { documentsRequired: [{ name: 'Tờ khai', required: true }], offers: { price: 0 }, processingTime: 'P1D' } }
+  jsonld: { 'x:fields': [{ id: 'title', type: 'text' }, { id: 'proof', type: 'file' }, { id: 'proof2', type: 'file' }], documentsRequired: [{ name: 'Tờ khai', required: true }], offers: { price: 0 }, processingTime: 'P1D' } }
 const fields = [
   { id: 'kind', name: 'Loại', writable: true, required: true, type: 'enum', enumValues: [{ id: 'a', name: 'A' }] },
   { id: 'title', name: 'Nội dung', writable: true, required: true, type: 'string' },
@@ -85,7 +85,7 @@ test('services list carries the form and the public list does not', async (t) =>
 
 test('services list names the file fields of the service', async (t) => {
   const { call } = await fixture(t)
-  assert.deepEqual((await call('/api/services', undefined, 'GET')).json()[0].fileFields, [])
+  assert.deepEqual((await call('/api/services', undefined, 'GET')).json()[0].fileFields, ['proof', 'proof2'])
 })
 
 test('public areas are sorted by name, need no login, and are cached once non-empty', async (t) => {
