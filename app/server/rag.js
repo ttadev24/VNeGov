@@ -6,9 +6,9 @@ const OLLAMA = process.env.OLLAMA_URL ?? (process.env.LLM_URL ?? 'http://ollama:
 const EMBED_MODEL = process.env.EMBED_MODEL ?? 'bge-m3'
 const BATCH = 32
 const TIMEOUT_MS = 60_000
-// shortcut: Ollama 0.12.6 returns a wrong vector for bge-m3 inputs over 512 tokens (num_batch; raising it crashes the
-// runner), so only the head of a long chunk is embedded. Split long chunks or upgrade Ollama to embed the whole text.
-const MAX_EMBED_CHARS = 1400
+// Ollama 0.12.6 returns a wrong vector for bge-m3 inputs over 512 tokens (about 1800 characters; raising num_batch
+// crashes the runner), so no chunk is longer than this. embed() still cuts a longer query rather than get a bad vector.
+export const MAX_EMBED_CHARS = 1400
 const FILING = { 'noi-cu-tru': 'nộp tại UBND phường/xã nơi cư trú', 'bat-ky': 'nộp tại bất kỳ UBND phường/xã nào' }
 const inList = (items) => encodeURIComponent(`(${items.join(',')})`)
 
@@ -50,14 +50,49 @@ function serviceText({ jsonld: s }) {
 const areaText = (a) =>
   `${a.name} được hình thành từ: ${a.legacy.map((l) => `${l.name} (${l.district}, ${l.province})`).join('; ')}.`
 
+/** Splits one line longer than max at spaces (never mid-word, unless a word alone is longer). */
+function wrapLine(line, max) {
+  const out = []
+  let rest = line
+  while (rest.length > max) {
+    const cut = rest.lastIndexOf(' ', max)
+    out.push(rest.slice(0, cut > 0 ? cut : max))
+    rest = rest.slice(cut > 0 ? cut + 1 : max)
+  }
+  return [...out, rest]
+}
+
+/** Texts of one source: whole if it fits, else parts at line (khoản) boundaries, each starting with the header line. */
+function splitText(text) {
+  if (text.length <= MAX_EMBED_CHARS) return [text]
+  const [header, ...body] = text.split('\n')
+  const room = MAX_EMBED_CHARS - header.length - 1
+  const parts = []
+  let current = ''
+  for (const line of body.flatMap((l) => wrapLine(l, room))) {
+    if (current && current.length + 1 + line.length > room) { parts.push(current); current = '' }
+    current = current ? `${current}\n${line}` : line
+  }
+  if (current) parts.push(current)
+  return parts.map((p) => `${header}\n${p}`)
+}
+
+const toChunks = (source_kind, source_id, text) => {
+  const parts = splitText(text)
+  return parts.map((t, i) => ({ source_kind, source_id: parts.length === 1 ? source_id : `${source_id}#p${i + 1}`, text: t }))
+}
+
+/** The source (article id, service code, area code) a chunk's source_id belongs to; strips the '#p<n>' part suffix. */
+export const sourceIdOf = (chunkSourceId) => chunkSourceId.replace(/#p\d+$/, '')
+
 /**
  * articles: {id, number|null, title, text, law_number}[]; services: {code, jsonld}[]; areas: {code, name, legacy: {name, district, province}[]}[].
- * One chunk per source; source_id is the article id, service code or new area code.
+ * A source that fits in MAX_EMBED_CHARS is one chunk with source_id = its id; a longer one becomes parts '<id>#p<n>'.
  */
 export const chunkSources = ({ articles, services, areas }) => [
-  ...articles.map((a) => ({ source_kind: 'article', source_id: a.id, text: articleText(a) })),
-  ...services.map((s) => ({ source_kind: 'service', source_id: s.code, text: serviceText(s) })),
-  ...areas.filter((a) => a.legacy.length).map((a) => ({ source_kind: 'area', source_id: a.code, text: areaText(a) })),
+  ...articles.flatMap((a) => toChunks('article', a.id, articleText(a))),
+  ...services.flatMap((s) => toChunks('service', s.code, serviceText(s))),
+  ...areas.filter((a) => a.legacy.length).flatMap((a) => toChunks('area', a.code, areaText(a))),
 ]
 
 /** Top-k chunks by cosine similarity to the query; articles replaced by a newer one are excluded in SQL. */
@@ -82,7 +117,8 @@ async function loadSources(gw, svc) {
 
 /**
  * Makes api.chunks match the sources: new or changed text is stored with a NULL embedding, vanished sources are
- * deleted, then every NULL embedding is filled. If Ollama is unavailable the NULLs stay (retried at the next start).
+ * deleted, then every NULL embedding is filled. If Ollama is unavailable the NULLs stay (retried at the next start);
+ * a failed database write is not caught.
  */
 export async function syncChunks({ gw, svc }) {
   const wanted = await loadSources(gw, svc)
@@ -95,16 +131,16 @@ export async function syncChunks({ gw, svc }) {
   if (stale.length) await gw(svc, `/data/chunks?id=in.${inList(stale)}`, { method: 'DELETE' })
 
   const todo = await gw(svc, '/data/chunks?embedding=is.null&select=id,source_kind,source_id,text')
-  try {
-    // shortcut: 32 rows per upsert and no resume mid-way; fine for hundreds of chunks, batch across runs for more.
-    for (let i = 0; i < todo.length; i += BATCH) {
-      const rows = todo.slice(i, i + BATCH)
-      const vectors = await embed(rows.map((r) => r.text))
-      const body = rows.map((r, j) => ({ ...r, embedding: JSON.stringify(vectors[j]) }))
-      await gw(svc, '/data/chunks?on_conflict=id', { method: 'POST', prefer: 'resolution=merge-duplicates', body })
+  for (let i = 0; i < todo.length; i += BATCH) {
+    const rows = todo.slice(i, i + BATCH)
+    let vectors
+    try {
+      vectors = await embed(rows.map((r) => r.text))
+    } catch (e) {
+      return { chunks: wanted.length, pending: todo.length - i, embedError: e.message }
     }
-    return { chunks: wanted.length, pending: 0 }
-  } catch (e) {
-    return { chunks: wanted.length, pending: todo.length, embedError: e.message }
+    const body = rows.map((r, j) => ({ ...r, embedding: JSON.stringify(vectors[j]) }))
+    await gw(svc, '/data/chunks?on_conflict=id', { method: 'POST', prefer: 'resolution=merge-duplicates', body })
   }
+  return { chunks: wanted.length, pending: 0 }
 }

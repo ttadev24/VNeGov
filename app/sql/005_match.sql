@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Nearest chunks to a query embedding (cosine). Called by the BFF as app_service through PostgREST /rpc.
--- Articles replaced by a newer one are never returned: the assistant must not cite them.
+-- A long article is stored as parts '<id>#p<n>'. Articles replaced by a newer one are never returned: the assistant must not cite them.
 
 CREATE OR REPLACE FUNCTION api.match_chunks(query_embedding vector(1024), k int)
 RETURNS TABLE (source_kind text, source_id text, text text, score float8)
@@ -9,7 +9,7 @@ LANGUAGE sql STABLE AS $$
   FROM api.chunks c
   WHERE c.embedding IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM api.law_articles a
-                    WHERE c.source_kind = 'article' AND a.id = c.source_id AND a.replaced_by IS NOT NULL)
+                    WHERE c.source_kind = 'article' AND a.id = regexp_replace(c.source_id, '#p\d+$', '') AND a.replaced_by IS NOT NULL)
   ORDER BY c.embedding <=> query_embedding
   LIMIT k
 $$;
