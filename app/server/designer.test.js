@@ -6,6 +6,11 @@ import { buildApp } from './index.js'
 import { HttpError } from './forms.js'
 
 const ARTICLES = ['luat-ho-tich-2014/dieu-16']
+const ARTICLE_ROWS = [
+  { id: 'luat-ho-tich-2014/dieu-16', law_slug: 'luat-ho-tich-2014', number: 16, title: 'Thủ tục đăng ký khai sinh', replaced_by: null },
+  { id: 'luat-ho-tich-2014/dieu-3', law_slug: 'luat-ho-tich-2014', number: 3, title: 'Nội dung đăng ký hộ tịch', replaced_by: 'luat-ho-tich-2014/dieu-16' },
+  { id: 'luat-ho-tich-2014/phu-luc', law_slug: 'luat-ho-tich-2014', number: null, title: 'Phụ lục biểu mẫu', replaced_by: null },
+]
 const service = (over = {}) => ({
   '@type': 'GovernmentService',
   identifier: '9.000001',
@@ -155,7 +160,8 @@ function fakePlatform(rows = []) {
     const [base, query = ''] = path.split('?')
     const params = new URLSearchParams(query)
     calls.push(`${method} ${base}`)
-    if (base === '/data/law_articles') return ARTICLES.map((id) => ({ id }))
+    if (base === '/data/law_articles') return ARTICLE_ROWS
+    if (base === '/data/laws') return [{ slug: 'luat-ho-tich-2014', number: '60/2014/QH13', title: 'Luật Hộ tịch' }]
     if (base === '/data/services' && method === 'GET') return [...services.values()].filter((r) => !eq(params) || r.code === eq(params))
     if (base === '/data/services' && method === 'POST') { for (const r of opts.body) services.set(r.code, { ...services.get(r.code), ...r }); return [] }
     if (base === '/data/services' && method === 'PATCH') { services.set(eq(params), { ...services.get(eq(params)), ...opts.body }); return null }
@@ -252,4 +258,20 @@ test('publish promotes the draft', async (t) => {
   assert.deepEqual([row.status, row.name, row.draft, row.updated_by], ['xuat-ban', edit.name, null, 'quantri'])
   assert.deepEqual(row.jsonld, edit)
   assert.equal(deployments.length, 1)
+})
+
+test('the legislation picker searches articles in force by law number, article and title', async (t) => {
+  const { call } = await app(t, ['designer'])
+  const found = (q) => call('GET', `/api/designer/articles?q=${encodeURIComponent(q)}`).then((r) => r.json().map((a) => a.id))
+  assert.deepEqual(await found('khai sinh'), ['luat-ho-tich-2014/dieu-16'])
+  assert.deepEqual(await found('60/2014 điều 16'), ['luat-ho-tich-2014/dieu-16'])
+  assert.deepEqual(await found('NỘI DUNG'), [], 'a replaced article is not offered')
+  const [annex] = (await call('GET', '/api/designer/articles?q=phụ lục')).json()
+  assert.deepEqual(annex, { id: 'luat-ho-tich-2014/phu-luc', law: '60/2014/QH13', article: 'Phụ lục', title: 'Phụ lục biểu mẫu' })
+  assert.equal((await call('GET', '/api/designer/articles')).json().length, 2)
+})
+
+test('the legislation picker is for designers only', async (t) => {
+  const { call } = await app(t, ['officer'])
+  assert.equal((await call('GET', '/api/designer/articles?q=a')).statusCode, 403)
 })

@@ -20,8 +20,11 @@ async function request(url, { method = 'GET', body, headers = {} } = {}) {
     body: isJson ? JSON.stringify(body) : body,
   })
   if (!res.ok) {
-    const message = res.status === 429 ? RATE_LIMITED : (await res.json().catch(() => null))?.message ?? `Lỗi ${res.status}`
-    throw Object.assign(new Error(message), { status: res.status })
+    const body = await res.json().catch(() => null)
+    const message = res.status === 429 ? RATE_LIMITED : body?.message ?? `Lỗi ${res.status}`
+    // The designer's validation answers a list of problems; anything else has none.
+    const errors = Array.isArray(body?.errors) ? body.errors.filter((e) => typeof e === 'string') : []
+    throw Object.assign(new Error(message), { status: res.status, errors })
   }
   return res.headers.get('content-type')?.includes('json') ? res.json() : res.blob()
 }
@@ -43,4 +46,11 @@ export const publicApi = (path, options) => request(`/public${path}`, options)
 export async function uploadFile(file) {
   const { key } = await api('/files', { method: 'POST', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURI(file.name) } })
   return key
+}
+
+let graph = null
+/** The whole public knowledge graph (/id/graph.jsonld), fetched once per page load; a failed fetch is retried next time. */
+export function linkedGraph() {
+  graph ??= request('/id/graph.jsonld', { headers: { Accept: 'application/ld+json' } }).catch((e) => { graph = null; throw e })
+  return graph
 }

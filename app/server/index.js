@@ -415,6 +415,17 @@ const designerOnly = { preHandler: async (req) => { if (!req.user.roles.includes
 app.get('/api/designer/services', designerOnly, async () =>
   gw(await bffToken(), '/data/services?select=code,name,status,process_key,updated_by,updated_at,jsonld,draft&order=code'))
 
+// Legislation picker: articles in force whose law number, article or title contain every word of q (all of them without q).
+app.get('/api/designer/articles', designerOnly, async (req) => {
+  const svc = await bffToken()
+  const [articles, laws] = await Promise.all([gw(svc, '/data/law_articles?select=id,law_slug,number,title,replaced_by&order=id'), gw(svc, '/data/laws?select=slug,number')])
+  const lawNumber = new Map(laws.map((l) => [l.slug, l.number]))
+  const words = String(req.query.q ?? '').slice(0, 100).toLocaleLowerCase('vi').split(/\s+/).filter(Boolean)
+  return articles.filter((a) => !a.replaced_by && lawNumber.has(a.law_slug)).map((a) => ({
+    id: a.id, law: lawNumber.get(a.law_slug), article: a.number == null ? 'Phụ lục' : `Điều ${a.number}`, title: a.title,
+  })).filter((a) => words.every((w) => `${a.law} ${a.article} ${a.title}`.toLocaleLowerCase('vi').includes(w))).slice(0, 30)
+})
+
 // Saves a draft into `draft`; a published version stays live in `jsonld` until the draft is published.
 // A code never seen before gets a row with status 'nhap'. ?new=1 refuses an existing code. Full validation happens at publish.
 app.put('/api/designer/services/:code', designerOnly, async (req) => {

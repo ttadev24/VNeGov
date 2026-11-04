@@ -20,11 +20,14 @@ function write(key, value) {
 
 export const readIntent = () => read(INTENT)
 export const saveIntent = (intent) => write(INTENT, intent)
-export function clearIntent() {
+function remove(key) {
   try {
-    sessionStorage.removeItem(INTENT)
+    sessionStorage.removeItem(key)
   } catch { /* nothing to clear */ }
 }
+export const clearIntent = () => remove(INTENT)
+/** On logout: the next person at the same browser must not see this conversation. */
+export const clearChat = () => remove(CHAT)
 
 /** Saved chat messages; anything that is not an array of messages is ignored. */
 const validMessage = (m) => Number.isInteger(m?.id) && (m.role === 'user' ? typeof m.text === 'string' : m.role === 'bot' && (typeof m.error === 'string' || typeof m.result?.kind === 'string'))
