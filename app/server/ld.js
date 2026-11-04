@@ -59,17 +59,17 @@ export const serviceLd = (row) => ({
   '@context': CONTEXT,
   '@id': uri('service', row.code),
   areaServed: hcmRef(),
-  legislation: (row.jsonld?.legislation ?? []).map(articleUri),
+  legislation: (row.jsonld?.legislation ?? []).map((id) => (id.startsWith('http') ? id : articleUri(id))),
 })
 
-/** article: api.law_articles row; law: its api.laws row. */
+/** article: api.law_articles row (number null for an annex); law: its api.laws row. */
 export const articleLd = (article, law) => ({
   '@context': CONTEXT,
   '@id': articleUri(article.id),
   '@type': 'Legislation',
-  name: `Điều ${article.number}. ${article.title}`,
+  name: article.number == null ? article.title : `Điều ${article.number}. ${article.title}`,
   text: article.text,
-  legislationIdentifier: `${law.number} - Điều ${article.number}`,
+  legislationIdentifier: `${law.number} - ${article.number == null ? article.title : `Điều ${article.number}`}`,
   isPartOf: { '@type': 'Legislation', name: law.title, legislationIdentifier: law.number, url: law.source_url },
   source: law.source_url,
   ...(article.replaced_by ? { isReplacedBy: articleUri(article.replaced_by) } : {}),

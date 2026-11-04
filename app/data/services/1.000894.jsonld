@@ -8,31 +8,73 @@
     "@type": "Offer",
     "price": 0,
     "priceCurrency": "VND",
-    "description": "Miễn lệ phí đăng ký kết hôn của công dân Việt Nam cư trú ở trong nước."
+    "description": "Miễn lệ phí đăng ký kết hôn của công dân Việt Nam cư trú ở trong nước (Luật Hộ tịch Điều 11 khoản 1 điểm b; Nghị quyết 18/2026/NQ-HĐND Điều 3 khoản 2 điểm b)."
   },
   "processingTime": "P1D",
-  "x:processingTimeNote": "Ngay trong ngày tiếp nhận hồ sơ; trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo. Trường hợp cần xác minh điều kiện kết hôn của hai bên nam, nữ thì thời hạn giải quyết không quá 05 ngày làm việc.",
+  "x:processingTimeNote": "Giải quyết ngay sau khi nhận đủ giấy tờ (Luật Hộ tịch Điều 18 khoản 2); trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo (Luật Hộ tịch Điều 5 khoản 3). Trường hợp cần xác minh điều kiện kết hôn của hai bên nam, nữ thì thời hạn giải quyết không quá 05 ngày làm việc (Luật Hộ tịch Điều 18 khoản 2).",
   "documentsRequired": [
-    { "name": "Tờ khai đăng ký kết hôn theo mẫu, có đủ thông tin của hai bên nam, nữ (hai bên có thể khai chung một Tờ khai)", "required": true },
-    { "name": "Giấy tờ tùy thân của hai bên (xuất trình): Hộ chiếu, Thẻ căn cước công dân, Thẻ căn cước, Căn cước điện tử, Giấy chứng nhận căn cước hoặc giấy tờ khác có dán ảnh do cơ quan có thẩm quyền cấp, còn giá trị sử dụng", "required": true }
+    {
+      "name": "Tờ khai đăng ký kết hôn theo mẫu, có đủ thông tin của hai bên nam, nữ (hai bên có thể khai chung một Tờ khai)",
+      "required": true
+    },
+    {
+      "name": "Giấy tờ tùy thân (xuất trình bản chính hoặc cung cấp số định danh cá nhân): Hộ chiếu, Thẻ căn cước công dân, Thẻ căn cước, Giấy chứng nhận căn cước hoặc giấy tờ khác có dán ảnh và thông tin cá nhân do cơ quan có thẩm quyền cấp, còn giá trị sử dụng (của hai bên)",
+      "required": true
+    },
+    {
+      "name": "Giấy tờ chứng minh thông tin về cư trú, chỉ khi cơ quan đăng ký hộ tịch không khai thác được thông tin cư trú từ Cơ sở dữ liệu quốc gia về dân cư (theo trang thủ tục; căn cứ khoản 2 Điều 14 Nghị định 104/2022/NĐ-CP, chưa có trong kho văn bản)",
+      "required": false
+    }
   ],
   "legislation": [
     "luat-ho-tich-2014/dieu-17",
     "luat-ho-tich-2014/dieu-18",
+    "luat-ho-tich-2014/dieu-5",
     "luat-ho-tich-2014/dieu-11",
     "luat-hon-nhan-gia-dinh-2014/dieu-8",
+    "nd-123-2015/dieu-2",
     "nd-120-2025/dieu-4",
     "nd-120-2025/dieu-5",
     "nq-18-2026-hdnd-hcm/dieu-3"
   ],
   "x:jurisdiction": "noi-cu-tru",
   "x:fields": [
-    { "id": "bride_name", "label": "Họ, chữ đệm và tên bên nữ", "type": "text", "required": true },
-    { "id": "bride_birth_date", "label": "Ngày sinh bên nữ", "type": "date", "required": true },
-    { "id": "bride_id_number", "label": "Số định danh cá nhân bên nữ", "type": "text", "required": true },
-    { "id": "groom_name", "label": "Họ, chữ đệm và tên bên nam", "type": "text", "required": true },
-    { "id": "groom_birth_date", "label": "Ngày sinh bên nam", "type": "date", "required": true },
-    { "id": "groom_id_number", "label": "Số định danh cá nhân bên nam", "type": "text", "required": true }
+    {
+      "id": "bride_name",
+      "label": "Họ, chữ đệm và tên bên nữ",
+      "type": "text",
+      "required": true
+    },
+    {
+      "id": "bride_birth_date",
+      "label": "Ngày sinh bên nữ",
+      "type": "date",
+      "required": true
+    },
+    {
+      "id": "bride_id_number",
+      "label": "Số định danh cá nhân bên nữ",
+      "type": "text",
+      "required": true
+    },
+    {
+      "id": "groom_name",
+      "label": "Họ, chữ đệm và tên bên nam",
+      "type": "text",
+      "required": true
+    },
+    {
+      "id": "groom_birth_date",
+      "label": "Ngày sinh bên nam",
+      "type": "date",
+      "required": true
+    },
+    {
+      "id": "groom_id_number",
+      "label": "Số định danh cá nhân bên nam",
+      "type": "text",
+      "required": true
+    }
   ],
   "x:issuesCertificate": false,
   "dcterms:source": "https://vpcp.dichvucong.gov.vn/p/home/dvc-tthc-thu-tuc-hanh-chinh-chi-tiet.html?ma_thu_tuc=1325"

@@ -14,15 +14,15 @@ CREATE TABLE IF NOT EXISTS api.laws (
 COMMENT ON TABLE api.laws IS 'Văn bản pháp luật đang có hiệu lực, kèm nguồn và ngày kiểm tra hiệu lực';
 
 CREATE TABLE IF NOT EXISTS api.law_articles (
-  id text PRIMARY KEY, -- '<slug>/dieu-<n>'
+  id text PRIMARY KEY, -- '<slug>/dieu-<n>', or '<slug>/phu-luc[-<part>]' for an annex
   law_slug text NOT NULL REFERENCES api.laws,
-  number int NOT NULL,
+  number int, -- null for an annex
   title text NOT NULL,
   text text NOT NULL,
   replaced_by text,
   UNIQUE (law_slug, number)
 );
-COMMENT ON TABLE api.law_articles IS 'Từng Điều của văn bản; replaced_by trỏ tới Điều thay thế (không dùng để trả lời)';
+COMMENT ON TABLE api.law_articles IS 'Từng Điều (hoặc Phụ lục) của văn bản; replaced_by trỏ tới Điều thay thế (không dùng để trả lời)';
 
 CREATE TABLE IF NOT EXISTS api.services (
   code text PRIMARY KEY,
@@ -60,6 +60,7 @@ COMMENT ON TABLE api.referred_questions IS 'Câu hỏi trợ lý chưa có căn 
 REVOKE ALL ON api.laws, api.law_articles, api.services, api.chunks, api.referred_questions FROM app_user;
 GRANT SELECT ON api.laws, api.law_articles TO app_user;
 GRANT SELECT, INSERT, UPDATE ON api.laws, api.law_articles, api.services, api.chunks TO app_service;
+GRANT DELETE ON api.law_articles, api.chunks TO app_service; -- seed removes articles dropped from the data
 GRANT SELECT, INSERT, UPDATE ON api.referred_questions TO app_service;
 GRANT USAGE ON SEQUENCE api.chunks_id_seq, api.referred_questions_id_seq TO app_service;
 

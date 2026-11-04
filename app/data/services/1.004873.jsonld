@@ -8,31 +8,80 @@
     "@type": "Offer",
     "price": 4000,
     "priceCurrency": "VND",
-    "description": "4.000 đồng/bản khi nộp trực tiếp hoặc qua bưu chính (Nghị quyết 18/2026/NQ-HĐND, Phụ lục mục I.7); các trường hợp miễn theo Điều 3 khoản 2 của Nghị quyết."
+    "description": "4.000 đồng/bản khi nộp trực tiếp hoặc qua bưu chính (Nghị quyết 18/2026/NQ-HĐND Điều 1; Phụ lục, mục I.7). Miễn cho trẻ em, hộ nghèo, người cao tuổi, người khuyết tật, người thuộc gia đình có công với cách mạng, đồng bào dân tộc thiểu số ở xã có điều kiện kinh tế - xã hội đặc biệt khó khăn (Điều 3 khoản 2)."
   },
   "processingTime": "P3D",
-  "x:processingTimeNote": "03 ngày làm việc; trường hợp phải xác minh thì thời hạn giải quyết không quá 23 ngày.",
+  "x:processingTimeNote": "03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ (Nghị định 123/2015/NĐ-CP Điều 22 khoản 3); trường hợp phải xác minh thì thời gian gửi văn bản yêu cầu và trả lời kết quả không tính vào thời hạn (Nghị định 123/2015/NĐ-CP Điều 3 khoản 4).",
   "documentsRequired": [
-    { "name": "Tờ khai cấp Giấy xác nhận tình trạng hôn nhân theo mẫu", "required": true },
-    { "name": "Giấy tờ tùy thân (xuất trình): Hộ chiếu, Thẻ căn cước công dân, Thẻ căn cước, Căn cước điện tử, Giấy chứng nhận căn cước hoặc giấy tờ khác có dán ảnh do cơ quan có thẩm quyền cấp, còn giá trị sử dụng", "required": true },
-    { "name": "Giấy xác nhận tình trạng hôn nhân đã được cấp trước đó, nếu yêu cầu cấp lại", "required": false },
-    { "name": "Văn bản ủy quyền theo quy định của pháp luật, nếu ủy quyền thực hiện việc cấp Giấy xác nhận tình trạng hôn nhân", "required": false }
+    {
+      "name": "Tờ khai cấp Giấy xác nhận tình trạng hôn nhân theo mẫu",
+      "required": true
+    },
+    {
+      "name": "Giấy tờ tùy thân (xuất trình bản chính hoặc cung cấp số định danh cá nhân): Hộ chiếu, Thẻ căn cước công dân, Thẻ căn cước, Giấy chứng nhận căn cước hoặc giấy tờ khác có dán ảnh và thông tin cá nhân do cơ quan có thẩm quyền cấp, còn giá trị sử dụng",
+      "required": true
+    },
+    {
+      "name": "Giấy tờ chứng minh thông tin về cư trú, chỉ khi cơ quan đăng ký hộ tịch không khai thác được thông tin cư trú từ Cơ sở dữ liệu quốc gia về dân cư (theo trang thủ tục; căn cứ khoản 2 Điều 14 Nghị định 104/2022/NĐ-CP, chưa có trong kho văn bản)",
+      "required": false
+    },
+    {
+      "name": "Giấy xác nhận tình trạng hôn nhân đã được cấp trước đó, nếu yêu cầu cấp lại",
+      "required": false
+    },
+    {
+      "name": "Văn bản ủy quyền theo quy định của pháp luật, nếu ủy quyền thực hiện việc cấp Giấy xác nhận tình trạng hôn nhân",
+      "required": false
+    }
   ],
   "legislation": [
     "nd-123-2015/dieu-21",
     "nd-123-2015/dieu-22",
     "nd-123-2015/dieu-23",
+    "nd-123-2015/dieu-2",
+    "nd-123-2015/dieu-3",
     "luat-hon-nhan-gia-dinh-2014/dieu-8",
     "nd-120-2025/dieu-5",
-    "nq-18-2026-hdnd-hcm/dieu-3"
+    "nq-18-2026-hdnd-hcm/dieu-1",
+    "nq-18-2026-hdnd-hcm/dieu-3",
+    "nq-18-2026-hdnd-hcm/phu-luc"
   ],
   "x:jurisdiction": "noi-cu-tru",
   "x:fields": [
-    { "id": "full_name", "label": "Họ, chữ đệm và tên", "type": "text", "required": true },
-    { "id": "birth_date", "label": "Ngày, tháng, năm sinh", "type": "date", "required": true },
-    { "id": "id_number", "label": "Số định danh cá nhân", "type": "text", "required": true },
-    { "id": "purpose", "label": "Mục đích sử dụng", "type": "choice", "required": true, "options": ["Đăng ký kết hôn", "Mục đích khác"] },
-    { "id": "purpose_detail", "label": "Ghi rõ mục đích khác", "type": "text", "required": false }
+    {
+      "id": "full_name",
+      "label": "Họ, chữ đệm và tên",
+      "type": "text",
+      "required": true
+    },
+    {
+      "id": "birth_date",
+      "label": "Ngày, tháng, năm sinh",
+      "type": "date",
+      "required": true
+    },
+    {
+      "id": "id_number",
+      "label": "Số định danh cá nhân",
+      "type": "text",
+      "required": true
+    },
+    {
+      "id": "purpose",
+      "label": "Mục đích sử dụng",
+      "type": "choice",
+      "required": true,
+      "options": [
+        "Đăng ký kết hôn",
+        "Mục đích khác"
+      ]
+    },
+    {
+      "id": "purpose_detail",
+      "label": "Ghi rõ mục đích khác",
+      "type": "text",
+      "required": false
+    }
   ],
   "x:issuesCertificate": true,
   "x:certificateValidityMonths": 6,

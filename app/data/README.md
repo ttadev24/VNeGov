@@ -25,19 +25,19 @@ To move to a newer upstream, change `SHA` in `scripts/build-areas.mjs` and re-ru
 
 Curated legal knowledge for the four ward procedures. The assistant may only state what is here, so every article text is copied from an official source, never written from memory. Loaded into `api.laws`, `api.law_articles` and `api.services` by `app/server/seed.js` when the app starts (upsert; a service whose `updated_by` is not `seed` was edited by a designer and is left alone).
 
-Law file: `{ slug, number, title, issuer, effectiveFrom, checkedAt, sourceUrl, articles: [{ number, title, text, replacedBy? }] }`. Only the articles a procedure cites or the assistant needs. `checkedAt` is the day the text was confirmed to be in force (04/11/2026 for all files). Article text keeps the official wording; line breaks separate khoản/điểm; footnote numbers of the consolidated texts are removed.
+Law file: `{ slug, number, title, issuer, effectiveFrom, checkedAt, sourceUrl, articles: [{ number, title, text, replacedBy? }] }`. An annex is stored as a citable unit with `number: null` and `part: "phu-luc"` (id `<slug>/phu-luc`, URI `/id/law/<slug>/phu-luc`); its table is flattened to one row per line, wording and amounts unchanged. Only the articles a procedure cites or the assistant needs. `checkedAt` is the day the text was confirmed to be in force (04/11/2026 for all files). Article text keeps the official wording; line breaks separate khoản/điểm; footnote numbers of the consolidated texts are removed.
 
 | File | Document | Text taken from |
 |---|---|---|
-| `luat-ho-tich-2014.json` | Luật Hộ tịch 60/2014/QH13 (Điều 11, 13, 16, 17, 18) | Công báo số 1165+1166/2014, PDF linked from vanban.chinhphu.vn; Công báo lists no amending document |
-| `nd-123-2015.json` | NĐ 123/2015/NĐ-CP (Điều 9, 21, 22, 23) | Văn bản hợp nhất 401/VBHN-BTP ngày 22/01/2026 (includes NĐ 87/2020, 104/2022, 07/2025, 18/2026), PDF on chinhphu.vn |
-| `nd-23-2015.json` | NĐ 23/2015/NĐ-CP (Điều 5, 7, 15, 18, 20, 22) | Văn bản hợp nhất 753/VBHN-BTP (includes NĐ 07/2025, 280/2025, 18/2026), PDF on chinhphu.vn |
+| `luat-ho-tich-2014.json` | Luật Hộ tịch 60/2014/QH13 (Điều 5, 11, 13, 16, 17, 18) | Công báo số 1165+1166/2014, PDF linked from vanban.chinhphu.vn; Công báo lists no amending document |
+| `nd-123-2015.json` | NĐ 123/2015/NĐ-CP (Điều 2, 3, 9, 21, 22, 23) | Văn bản hợp nhất 401/VBHN-BTP ngày 22/01/2026 (includes NĐ 87/2020, 104/2022, 07/2025, 18/2026), PDF on chinhphu.vn |
+| `nd-23-2015.json` | NĐ 23/2015/NĐ-CP (Điều 5, 7, 15, 18, 20, 21, 22) | Văn bản hợp nhất 753/VBHN-BTP (includes NĐ 07/2025, 280/2025, 18/2026), PDF on chinhphu.vn |
 | `luat-hon-nhan-gia-dinh-2014.json` | Luật Hôn nhân và gia đình 52/2014/QH13 (Điều 8) | Công báo số 681+682/2014 |
 | `nd-120-2025.json` | NĐ 120/2025/NĐ-CP, phân định thẩm quyền chính quyền 2 cấp (Điều 4, 5) | Công báo số 777+778/2025 |
-| `nq-18-2026-hdnd-hcm.json` | Nghị quyết 18/2026/NQ-HĐND TP.HCM, lệ phí hộ tịch (Điều 1, 3) | PDF on hdnd.hochiminhcity.gov.vn |
+| `nq-18-2026-hdnd-hcm.json` | Nghị quyết 18/2026/NQ-HĐND TP.HCM, lệ phí hộ tịch (Điều 1, 3, Phụ lục) | PDF on hdnd.hochiminhcity.gov.vn |
 | `tt-226-2016-btc.json` | Thông tư 226/2016/TT-BTC, phí chứng thực (Điều 4) | The chinhphu.vn PDF is a scan; text from Lawgical.vn (secondary), table flattened to one row per line |
 
-Service file (`<DVC code>.jsonld`, schema.org `GovernmentService`): code, documents, deadline and fee from the procedure page on the national portal (`dcterms:source`, vpcp.dichvucong.gov.vn, read 04/11/2026). `legislation` holds article ids (`<slug>/dieu-<n>`); the JSON-LD view turns them into `/id/law/...` URIs and adds `areaServed` (TP.HCM). `processingTime` is an ISO 8601 duration in working days; `x:processingTimeNote` keeps the portal wording. Fees: hộ tịch from NQ 18/2026/NQ-HĐND (Phụ lục; it applies to direct and postal submission), chứng thực from TT 226/2016/TT-BTC.
+Service file (`<DVC code>.jsonld`, schema.org `GovernmentService`): code, documents, deadline and fee from the procedure page on the national portal (`dcterms:source`, vpcp.dichvucong.gov.vn, read 04/11/2026). `legislation` holds article ids (`<slug>/dieu-<n>`); the JSON-LD view turns them into `/id/law/...` URIs and adds `areaServed` (TP.HCM). `processingTime` is an ISO 8601 duration in working days; `x:processingTimeNote` and `offers.description` state only what a cited article says and name it; `seed.test.js` checks that every amount and deadline in them appears in a cited article. Where the portal states more than the stored articles (for example "không quá 23 ngày" for TTHN), it is left out. Fees: hộ tịch from NQ 18/2026/NQ-HĐND (Phụ lục; it applies to direct and postal submission), chứng thực from TT 226/2016/TT-BTC.
 
 | Code | Procedure | Jurisdiction |
 |---|---|---|
@@ -53,5 +53,6 @@ Service file (`<DVC code>.jsonld`, schema.org `GovernmentService`): code, docume
 - Luật Hôn nhân và gia đình có văn bản hợp nhất 121/VBHN-VPQH (2025); theo phần trích đã xem, lần sửa đổi chỉ thay cụm từ "Tòa án nhân dân cấp huyện", Điều 8 lấy từ Công báo 2014. Đối chiếu Điều 8 với bản hợp nhất.
 - TT 226/2016/TT-BTC: còn hiệu lực theo Lawgical.vn; chưa đối chiếu được với bản chính thức dạng văn bản (PDF chinhphu.vn là bản quét).
 - Lệ phí trên chỉ áp dụng khi nộp trực tiếp hoặc qua bưu chính (NQ 18/2026 Điều 1). Mức thu khi nộp trực tuyến chưa xác minh.
-- Mức lệ phí 4.000 đồng/bản và 8.000 đồng (khai sinh không đúng hạn) nằm ở Phụ lục của NQ 18/2026, không có trong kho Điều; trợ lý chỉ trích được qua thủ tục (`offers`).
+- Trang thủ tục ghi thời hạn TTHN "trường hợp phải xác minh thì không quá 23 ngày"; không tìm thấy căn cứ trong NĐ 123/2015 (bản hợp nhất) hay Phụ lục NĐ 120/2025, nên không đưa vào.
+- Giấy tờ chứng minh cư trú: căn cứ trang thủ tục nêu là khoản 2 Điều 14 NĐ 104/2022/NĐ-CP, chưa nhập văn bản này; mục này để `required: false`.
 - NĐ 123/2015 Điều 9 khoản 1 vẫn nhắc "Ủy ban nhân dân cấp huyện" (nguyên văn bản hợp nhất); thẩm quyền sau 01/7/2025 theo NĐ 120/2025 Điều 4.

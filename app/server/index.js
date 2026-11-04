@@ -243,7 +243,7 @@ app.get('/api/files/:id/:name', async (req, reply) => {
 })
 
 // Linked data: /id/... answers JSON-LD to machines and the SPA page to browsers. Public, read-only.
-const ID_PARAM = { code: /^[0-9A-Za-z.-]{1,20}$/, lawSlug: /^[a-z0-9-]{1,80}$/, article: /^dieu-\d{1,4}$/ }
+const ID_PARAM = { code: /^[0-9A-Za-z.-]{1,20}$/, lawSlug: /^[a-z0-9-]{1,80}$/, article: /^(dieu-\d{1,4}|phu-luc(-[a-z0-9]{1,10})?)$/ }
 const idLimit = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }
 const wantsLd = (req) => req.query.format === 'jsonld' || String(req.headers.accept ?? '').includes('application/ld+json')
 const rows = async (path) => gw(await bffToken(), `/data/${path}`)

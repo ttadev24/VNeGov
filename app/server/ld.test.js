@@ -48,6 +48,13 @@ test('service links its articles and TP.HCM by URI', () => {
   assert.deepEqual(ld.legislation, [uri('law', 'luat-ho-tich-2014', 'dieu-16')])
   assert.deepEqual(ld.areaServed, { '@id': uri('area', '79') })
   assert.equal(CONTEXT.x, `${PUBLIC}/vocab#`)
+  assert.deepEqual(serviceLd({ code: 'x', jsonld: { legislation: ['https://example.org/law'] } }).legislation, ['https://example.org/law'])
+})
+
+test('an annex is named by its title, not as an article', () => {
+  const law = { slug: 'nq-18', number: '18/2026/NQ-HĐND', title: 'Nghị quyết 18', source_url: 'https://x' }
+  const ld = articleLd({ id: 'nq-18/phu-luc', law_slug: 'nq-18', number: null, title: 'Phụ lục: Mức thu', text: 'x' }, law)
+  assert.deepEqual([ld['@id'], ld.name, ld.legislationIdentifier], [uri('law', 'nq-18', 'phu-luc'), 'Phụ lục: Mức thu', '18/2026/NQ-HĐND - Phụ lục: Mức thu'])
 })
 
 test('article links to its law and to the article replacing it', () => {
@@ -103,7 +110,7 @@ test('province 79 resolves without a row', async (t) => {
 
 test('unknown or malformed ids answer 404', async (t) => {
   const get = await fixture(t)
-  for (const url of ['/id/area/00000', '/id/legacy-area/00000', '/id/service/1.001193', '/id/law/nd-123-2015/dieu-16', '/id/area/a,b', '/id/law/x/not-an-article']) {
+  for (const url of ['/id/area/00000', '/id/legacy-area/00000', '/id/service/1.001193', '/id/law/nd-123-2015/dieu-16', '/id/area/a,b', '/id/law/x/not-an-article', '/id/law/x/phu-luc-A']) {
     assert.equal((await get(url, 'application/ld+json')).statusCode, 404, url)
   }
 })

@@ -8,34 +8,105 @@
     "@type": "Offer",
     "price": 0,
     "priceCurrency": "VND",
-    "description": "Miễn lệ phí khi đăng ký khai sinh đúng hạn. Đăng ký khai sinh không đúng hạn: 8.000 đồng (Nghị quyết 18/2026/NQ-HĐND, Phụ lục mục I.1)."
+    "description": "Miễn lệ phí đăng ký khai sinh đúng hạn (Luật Hộ tịch Điều 11; Nghị quyết 18/2026/NQ-HĐND Điều 3 khoản 2 điểm b) và miễn lệ phí đăng ký hộ tịch cho trẻ em, hộ nghèo, người cao tuổi, người khuyết tật, người thuộc gia đình có công với cách mạng (Nghị quyết 18/2026/NQ-HĐND Điều 3 khoản 2 điểm a). Trường hợp không thuộc diện miễn, đăng ký khai sinh không đúng hạn khi nộp trực tiếp hoặc qua bưu chính: 8.000 đồng (Nghị quyết 18/2026/NQ-HĐND, Phụ lục, mục I.1)."
   },
   "processingTime": "P1D",
-  "x:processingTimeNote": "Ngay trong ngày tiếp nhận yêu cầu, trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo.",
+  "x:processingTimeNote": "Giải quyết ngay sau khi nhận đủ giấy tờ (Luật Hộ tịch Điều 16 khoản 2); trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo (Luật Hộ tịch Điều 5 khoản 3).",
   "documentsRequired": [
-    { "name": "Tờ khai đăng ký khai sinh theo mẫu", "required": true },
-    { "name": "Giấy chứng sinh; trường hợp không có Giấy chứng sinh thì nộp văn bản của người làm chứng xác nhận về việc sinh; nếu không có người làm chứng thì phải có giấy cam đoan về việc sinh", "required": true },
-    { "name": "Giấy tờ tùy thân của người đi đăng ký (xuất trình): Hộ chiếu, Thẻ căn cước công dân, Thẻ căn cước, Căn cước điện tử, Giấy chứng nhận căn cước hoặc giấy tờ khác có dán ảnh do cơ quan có thẩm quyền cấp, còn giá trị sử dụng", "required": true },
-    { "name": "Văn bản ủy quyền theo quy định của pháp luật, nếu ủy quyền thực hiện việc đăng ký khai sinh", "required": false }
+    {
+      "name": "Tờ khai đăng ký khai sinh theo mẫu",
+      "required": true
+    },
+    {
+      "name": "Một trong các giấy tờ về việc sinh: Giấy chứng sinh; nếu không có Giấy chứng sinh thì văn bản của người làm chứng xác nhận về việc sinh; nếu không có người làm chứng thì giấy cam đoan về việc sinh. Không phải nộp bản giấy nếu đã nộp bản điện tử Giấy chứng sinh hoặc cơ quan đăng ký hộ tịch khai thác được dữ liệu điện tử có ký số của Giấy chứng sinh",
+      "required": true
+    },
+    {
+      "name": "Giấy tờ tùy thân (xuất trình bản chính hoặc cung cấp số định danh cá nhân): Hộ chiếu, Thẻ căn cước công dân, Thẻ căn cước, Giấy chứng nhận căn cước hoặc giấy tờ khác có dán ảnh và thông tin cá nhân do cơ quan có thẩm quyền cấp, còn giá trị sử dụng",
+      "required": true
+    },
+    {
+      "name": "Giấy tờ chứng minh thông tin về cư trú, chỉ khi cơ quan đăng ký hộ tịch không khai thác được thông tin cư trú từ Cơ sở dữ liệu quốc gia về dân cư (theo trang thủ tục; căn cứ khoản 2 Điều 14 Nghị định 104/2022/NĐ-CP, chưa có trong kho văn bản)",
+      "required": false
+    },
+    {
+      "name": "Văn bản ủy quyền theo quy định của pháp luật, nếu ủy quyền thực hiện việc đăng ký khai sinh",
+      "required": false
+    }
   ],
   "legislation": [
     "luat-ho-tich-2014/dieu-13",
     "luat-ho-tich-2014/dieu-16",
+    "luat-ho-tich-2014/dieu-5",
     "luat-ho-tich-2014/dieu-11",
+    "nd-123-2015/dieu-2",
     "nd-123-2015/dieu-9",
     "nd-120-2025/dieu-4",
     "nd-120-2025/dieu-5",
-    "nq-18-2026-hdnd-hcm/dieu-3"
+    "nq-18-2026-hdnd-hcm/dieu-1",
+    "nq-18-2026-hdnd-hcm/dieu-3",
+    "nq-18-2026-hdnd-hcm/phu-luc"
   ],
   "x:jurisdiction": "noi-cu-tru",
   "x:fields": [
-    { "id": "child_name", "label": "Họ, chữ đệm và tên của trẻ", "type": "text", "required": true },
-    { "id": "child_birth_date", "label": "Ngày, tháng, năm sinh", "type": "date", "required": true },
-    { "id": "child_sex", "label": "Giới tính", "type": "choice", "required": true, "options": ["Nam", "Nữ"] },
-    { "id": "birth_place", "label": "Nơi sinh", "type": "text", "required": true },
-    { "id": "mother_name", "label": "Họ, chữ đệm và tên của mẹ", "type": "text", "required": false },
-    { "id": "father_name", "label": "Họ, chữ đệm và tên của cha", "type": "text", "required": false },
-    { "id": "birth_certificate", "label": "Giấy chứng sinh (bản chụp)", "type": "file", "required": true }
+    {
+      "id": "child_name",
+      "label": "Họ, chữ đệm và tên của trẻ",
+      "type": "text",
+      "required": true
+    },
+    {
+      "id": "child_birth_date",
+      "label": "Ngày, tháng, năm sinh",
+      "type": "date",
+      "required": true
+    },
+    {
+      "id": "child_sex",
+      "label": "Giới tính",
+      "type": "choice",
+      "required": true,
+      "options": [
+        "Nam",
+        "Nữ"
+      ]
+    },
+    {
+      "id": "birth_place",
+      "label": "Nơi sinh",
+      "type": "text",
+      "required": true
+    },
+    {
+      "id": "mother_name",
+      "label": "Họ, chữ đệm và tên của mẹ",
+      "type": "text",
+      "required": false
+    },
+    {
+      "id": "father_name",
+      "label": "Họ, chữ đệm và tên của cha",
+      "type": "text",
+      "required": false
+    },
+    {
+      "id": "birth_evidence",
+      "label": "Giấy tờ về việc sinh",
+      "type": "choice",
+      "required": true,
+      "options": [
+        "Giấy chứng sinh",
+        "Giấy chứng sinh điện tử (đã có trên hệ thống)",
+        "Văn bản của người làm chứng",
+        "Giấy cam đoan về việc sinh"
+      ]
+    },
+    {
+      "id": "birth_evidence_file",
+      "label": "Bản chụp giấy tờ về việc sinh",
+      "type": "file",
+      "required": false
+    }
   ],
   "x:issuesCertificate": false,
   "dcterms:source": "https://vpcp.dichvucong.gov.vn/p/home/dvc-tthc-thu-tuc-hanh-chinh-chi-tiet.html?ma_thu_tuc=1774"
