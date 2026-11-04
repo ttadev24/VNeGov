@@ -50,11 +50,11 @@ Ghi chú:
 
 Có hai tham số:
 - `OLLAMA_NUM_PARALLEL` (dịch vụ `ollama`): số yêu cầu một mô hình đã nạp xử lý cùng lúc. Mỗi yêu cầu cần một ngữ cảnh riêng trong bộ nhớ GPU. Ollama 0.12.6 tự đặt là 1 trên máy 4 GB (nhật ký: `OLLAMA_NUM_PARALLEL:1`).
-- `LLM_CONCURRENCY` (dịch vụ `app`, `app/server/llmQueue.js`): số lượt gọi LLM mà BFF gửi cùng lúc; tối đa 50 lượt chờ thêm, mỗi lượt chờ tối đa `LLM_MAX_WAIT_SECONDS` (mặc định 30 s); quá một trong hai thì trả 503 "Hệ thống đang bận". 30 s chờ cộng 60 s gọi vẫn dưới hẹn giờ 2 phút của bước `ai-notes`, nên khi bận chỉ mất ghi chú LLM, còn ghi chú theo luật vẫn đến cán bộ. Trước ADR này biến không được truyền vào container nên luôn là 4 (mặc định cũ trong mã); nay mặc định trong mã cũng là 1, bằng giá trị của compose và init-env.
+- `LLM_CONCURRENCY` (dịch vụ `app`, `app/server/llmQueue.js`): số lượt gọi LLM mà BFF gửi cùng lúc; tối đa 50 lượt chờ thêm, mỗi lượt chờ tối đa `LLM_MAX_WAIT_SECONDS` (mặc định 30 s); quá một trong hai thì trả 503 "Hệ thống đang bận". Với bước `ai-notes`, 30 s chờ cộng 60 s gọi LLM thường vẫn dưới hẹn giờ 2 phút; nhưng bước truy xuất embedding trước đó không xếp hàng và có hạn 60 s riêng, worker hỏi việc mỗi 3 s và chạy tuần tự, nên trong trường hợp xấu nhất vẫn có thể chạm hẹn giờ. Khi đó chỉ mất ghi chú LLM, còn ghi chú theo luật vẫn đến cán bộ. Trước ADR này biến không được truyền vào container nên luôn là 4 (mặc định cũ trong mã); nay mặc định trong mã cũng là 1, bằng giá trị của compose và init-env.
 
-Thời hạn 60 giây của mỗi lượt gọi LLM (`app/server/agent.js`) được tính từ lúc BFF gửi đi. Nếu `LLM_CONCURRENCY` lớn hơn `OLLAMA_NUM_PARALLEL`, các lượt thừa phải xếp hàng bên trong Ollama và thời gian xếp hàng đó cũng bị tính vào 60 giây; khi mỗi lượt chậm (13–17 s như lúc chạy bộ đánh giá) thì lượt thứ tư có thể chạm hạn 60 giây và thành 503 "Trợ lý AI đang không khả dụng". Đây là rủi ro suy ra từ thời gian mỗi lượt, không phải điều đã thấy: lần đo 4 / 1 bên dưới không có 503 nào. Xếp hàng trong BFF thì không bị tính giờ.
+Thời hạn 60 giây của mỗi lượt gọi LLM (`app/server/agent.js`) được tính từ lúc BFF gửi đi. Nếu `LLM_CONCURRENCY` lớn hơn `OLLAMA_NUM_PARALLEL`, các lượt thừa phải xếp hàng bên trong Ollama và thời gian xếp hàng đó cũng bị tính vào 60 giây; khi mỗi lượt chậm (13–17 s như lúc chạy bộ đánh giá) thì lượt thứ tư có thể chạm hạn 60 giây và thành 503 "Trợ lý AI đang không khả dụng". Đây là rủi ro suy ra từ thời gian mỗi lượt, không phải điều đã thấy: lần đo 4 / 1 bên dưới không có 503 nào. Thời gian xếp hàng trong BFF không tính vào 60 giây này, nhưng bị giới hạn riêng bởi `LLM_MAX_WAIT_SECONDS`.
 
-Đo bằng `scripts/load-ask.sh` (30 câu hỏi cùng lúc tới `POST /public/ask`, mỗi câu từ một container riêng nên có IP riêng, như 30 người dân):
+Các số đo dưới đây được lấy **trước khi có giới hạn chờ 30 s** và chưa đo lại. Với giới hạn này, cùng mức tải đó thì những người hỏi sau sẽ nhận 503 "Hệ thống đang bận" thay vì chờ. Đo bằng `scripts/load-ask.sh` (30 câu hỏi cùng lúc tới `POST /public/ask`, mỗi câu từ một container riêng nên có IP riêng, như 30 người dân):
 
 | `LLM_CONCURRENCY` / `OLLAMA_NUM_PARALLEL` | Trạng thái | p50 | p95 | Tổng thời gian |
 |---|---|---|---|---|
@@ -62,7 +62,7 @@ Thời hạn 60 giây của mỗi lượt gọi LLM (`app/server/agent.js`) đư
 | 1 / 1 (ngay sau khi khởi động lại, gồm thời gian nạp mô hình) | 30 × 200, cả 30 là câu trả lời | 150,6 s | 232,1 s | 242 s |
 | 1 / 1 (máy đã nạp mô hình) | 30 × 200, cả 30 là câu trả lời | 103,9 s | 183,7 s | 192 s |
 
-**Quyết định:** mặc định `LLM_CONCURRENCY=1` và `OLLAMA_NUM_PARALLEL=1`, luôn đặt hai giá trị bằng nhau. Không có lỗi 5xx nào, cũng không có 503. Trên GPU 4 GB, 1 và 4 cho cùng thông lượng (khoảng 6,3 s cho mỗi câu trả lời, giới hạn bởi GPU), nhưng 1 không để lượt nào chờ trong Ollama khi đồng hồ 60 giây đang chạy.
+**Quyết định:** mặc định `LLM_CONCURRENCY=1` và `OLLAMA_NUM_PARALLEL=1`, luôn đặt hai giá trị bằng nhau. Ở lần đo (trước giới hạn chờ) không có lỗi 5xx nào, cũng không có 503. Trên GPU 4 GB, 1 và 4 cho cùng thông lượng (khoảng 6,3 s cho mỗi câu trả lời, giới hạn bởi GPU), nhưng 1 không để lượt nào chờ trong Ollama khi đồng hồ 60 giây đang chạy.
 
 **Chưa đạt mục tiêu p95 < 20 s trên máy này:** p95 là 184 s. Khi 30 câu đến cùng lúc mà GPU trả lời từng câu một, câu cuối phải chờ khoảng 30 × 6 s, nên không giá trị `LLM_CONCURRENCY` nào trên GPU 4 GB đạt được 20 s. Mục tiêu trên GX10: p95 < 20 s với 30 câu cùng lúc, tức cần chạy song song khoảng 10 lượt hoặc hơn ở cùng tốc độ mỗi lượt. Ví dụ `OLLAMA_NUM_PARALLEL=16` và `LLM_CONCURRENCY=16`, rồi đo lại (danh sách kiểm tra, bước 7).
 
@@ -85,4 +85,4 @@ Qwen3-4B-Instruct-2507: Apache-2.0. bge-m3: MIT. Các ứng viên không chọn:
 ## Hệ quả
 
 - `LLM_MODEL`, `OLLAMA_NUM_PARALLEL` và `LLM_CONCURRENCY` được `scripts/init-env.sh` ghi vào `.env`; như mọi giá trị khác, init-env không đổi giá trị đã có, nên máy cũ phải tự sửa `.env`.
-- Trên máy 4 GB, 30 người hỏi cùng lúc thì người cuối chờ khoảng 3 phút. Giao diện vẫn chờ, không có lỗi; nhưng đây là lý do buổi demo phải chạy trên GX10.
+- Trên máy 4 GB, 30 người hỏi cùng lúc thì chỉ khoảng 5 người đầu được trả lời trong 30 s; những người sau nhận 503 "Hệ thống đang bận" (ước tính từ khoảng 6,3 s mỗi câu, chưa đo lại). Đây là lý do buổi demo phải chạy trên GX10.
