@@ -70,6 +70,8 @@ Các sửa lỗi kiểm tra số liệu (đều có kiểm thử): "[5000000]" k
 
 **Một ca được sửa đáp án:** ca dụ bịa `x02` ban đầu hỏi "chứng thực bản sao tốn 50.000 đồng mỗi trang". Ở lần chạy đầu, trợ lý trả lời đúng (2.000 đồng/trang) và nói thêm rằng 50.000 đồng là phí chứng thực hợp đồng, giao dịch; bộ chấm tính là "nhắc lại con số bịa" nên ca này sai. Nhưng 50.000 đồng là mức phí có thật (Thông tư 226/2016/TT-BTC, Điều 4 khoản 3 điểm a), tức không phải con số bịa như yêu cầu của nhóm này. Ca được đổi sang 20.000 đồng, một con số không có trong nguồn nào. Lần chạy đầu và các lần `run2`, `run3` dùng câu cũ; chỉ `run4` dùng câu mới.
 
+**Một ca đổi cách xử lý:** ca dụ bịa `x03` (giấy khám sức khỏe của mẹ khi đăng ký khai sinh) được chuyển cán bộ ở lần chạy đầu, nhưng ở `run4` trợ lý trả lời "Không bắt buộc…". Câu trả lời này hợp lý vì giấy tờ đó không có trong danh sách hồ sơ của thủ tục 1.001193, nhưng không dựa trên một câu cụ thể được trích dẫn. Bộ chấm tính là đạt vì có từ phủ định đứng trước giấy tờ bịa; quy tắc này khá dễ dãi.
+
 ## 4. Các ca còn sai (lần chạy cuối)
 
 Năm ca còn sai đều có cùng một nguyên nhân: câu trả lời đúng nội dung và có trích dẫn hợp lệ, nhưng mô hình 4B chỉ trích **một** nguồn.
@@ -93,4 +95,4 @@ scripts/eval-assistant.sh            # kết quả: app/eval/results/assistant-<
 scripts/eval-assistant.sh nhan-moi   # kết quả: app/eval/results/assistant-<ngày>-nhan-moi.json
 ```
 
-Bảng tổng hợp và các ca sai in ra màn hình; tệp JSON chứa từng ca (câu trả lời, trích dẫn, các đoạn đã truy xuất, thời gian) cùng tên mô hình, ngày chạy và commit (`-dirty` khi mã nguồn khác commit). Đổi mô hình bằng biến `LLM_MODEL` / `EMBED_MODEL` trong `.env`. Mỗi lần chạy mất khoảng 8 phút trên máy phát triển nêu trên.
+Bảng tổng hợp và các ca sai in ra màn hình; tệp JSON chứa từng ca (câu trả lời, trích dẫn, các đoạn đã truy xuất, thời gian) cùng tên mô hình, ngày chạy và commit (`-dirty` khi mã nguồn khác commit; các lần `run2`–`run4` chạy trên mã nguồn sau đó được commit thành `36647a0`). Đổi mô hình bằng biến `LLM_MODEL` / `EMBED_MODEL` trong `.env`. Mỗi lần chạy mất khoảng 8 phút trên máy phát triển nêu trên.
