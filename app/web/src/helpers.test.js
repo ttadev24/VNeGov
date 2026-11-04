@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fmtDate, citationHref, askHistory, mergeDraft, dateInputValue, moved, withCertificate, wardChain, entityRows } from './helpers.js'
+import { fmtDate, citationHref, askHistory, mergeDraft, dateInputValue, moved, withCertificate, wardChain, entityRows, domainOf } from './helpers.js'
 
 test('dates show as dd/mm/yyyy in the ward calendar', () => {
   assert.equal(fmtDate('2026-11-04T10:15:00.000+07:00'), '04/11/2026')
@@ -109,4 +109,13 @@ test('a linked-data node becomes labelled rows; only /id/ URIs become links', ()
     { label: 'Lệ phí', values: [{ text: `${(2000).toLocaleString('vi-VN')} VND — Theo trang` }] },
     { label: 'Cấp giấy có mã QR', values: [{ text: 'Có' }] },
   ])
+})
+
+test('domainOf colours a service by its code, then by words in its name', () => {
+  assert.equal(domainOf('1.000894'), 'hon-nhan')
+  assert.equal(domainOf('1.001193'), 'khai-sinh')
+  assert.equal(domainOf('9.999999', 'Chứng thực chữ ký trong giấy tờ'), 'chung-thuc')
+  assert.equal(domainOf('', 'CẤP GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN'), 'hon-nhan')
+  assert.equal(domainOf('x', 'Đăng ký thường trú'), 'khac')
+  assert.equal(domainOf(undefined, undefined), 'khac')
 })

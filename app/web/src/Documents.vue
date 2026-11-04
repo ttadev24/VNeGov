@@ -3,7 +3,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { api } from './api.js'
-import { fmtDate } from './helpers.js'
+import { fmtDate, domainOf } from './helpers.js'
 
 const props = defineProps({ staff: { type: Boolean, default: false } })
 
@@ -54,7 +54,7 @@ onMounted(load)
     <p v-if="busy" class="status" role="status">{{ busy }}</p>
     <p v-if="!docs.length && !busy">{{ props.staff ? 'Chưa cấp giấy nào.' : 'Bạn chưa có giấy xác nhận nào.' }}</p>
 
-    <article v-for="d in docs" :key="d.id" class="row" :class="{ done: d.status !== 'hop-le' }">
+    <article v-for="d in docs" :key="d.id" class="row" :class="{ done: d.status !== 'hop-le' }" :data-domain="domainOf(d.service_code)">
       <div>
         <p class="doc-meta">
           Cấp ngày {{ fmtDate(d.issued_at) }} · có giá trị đến hết {{ fmtDate(d.expires_at) }}

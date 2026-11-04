@@ -140,3 +140,9 @@ export const entityRows = (node, names = new Map()) => Object.entries(node ?? {}
   .filter(([k]) => !LD_SKIP.has(k))
   .map(([k, v]) => ({ label: LD_LABELS[k] ?? k, values: ldValues(v, names) }))
   .filter((r) => r.values.length)
+
+// The colour family of a procedure (style.css [data-domain]); Documents only knows the code, so known codes come first.
+const DOMAIN_CODES = { '1.000894': 'hon-nhan', '1.004873': 'hon-nhan', '1.001193': 'khai-sinh', '2.000815': 'chung-thuc', '2.000884': 'chung-thuc' }
+const DOMAIN_WORDS = [[/hôn nhân|kết hôn/i, 'hon-nhan'], [/khai sinh/i, 'khai-sinh'], [/chứng thực/i, 'chung-thuc']]
+/** Service code and/or name -> 'hon-nhan' | 'khai-sinh' | 'chung-thuc' | 'khac'. */
+export const domainOf = (code, name = '') => DOMAIN_CODES[code] ?? DOMAIN_WORDS.find(([re]) => re.test(name ?? ''))?.[1] ?? 'khac'

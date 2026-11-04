@@ -5,7 +5,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { kc, api, publicApi, login } from '../api.js'
 import { readIntent, saveIntent, clearIntent } from '../intent.js'
-import { mergeDraft } from '../helpers.js'
+import { mergeDraft, domainOf } from '../helpers.js'
 import Fields from '../Fields.vue'
 
 const services = ref([])
@@ -84,7 +84,7 @@ const days = (iso) => /^P(\d+)D$/.exec(iso ?? '')?.[1]
     <template v-if="!selected">
       <p v-if="!services.length && !busy">Chưa có thủ tục nào được công bố.</p>
       <p v-if="services.length && !kc.authenticated" class="lead">Bạn có thể xem thủ tục không cần đăng nhập; nộp hồ sơ cần đăng nhập.</p>
-      <article v-for="s in services" :key="s.code" class="row">
+      <article v-for="s in services" :key="s.code" class="row" :data-domain="domainOf(s.code, s.name)">
         <div>
           <p class="doc-meta">Mã {{ s.code }} · {{ fee(s) }}<template v-if="days(s.processingTime)"> · giải quyết trong {{ days(s.processingTime) }} ngày</template></p>
           <h3>{{ s.name }}</h3>
@@ -94,7 +94,7 @@ const days = (iso) => /^P(\d+)D$/.exec(iso ?? '')?.[1]
       </article>
     </template>
 
-    <form v-else class="sheet" @submit.prevent="submit">
+    <form v-else class="sheet" :data-domain="domainOf(selected.code, selected.name)" @submit.prevent="submit">
       <h3>{{ selected.name }}</h3>
       <p v-if="note" class="status" role="status">{{ note }}</p>
 

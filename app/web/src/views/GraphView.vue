@@ -4,7 +4,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { linkedGraph } from '../api.js'
-import { citationHref, wardChain } from '../helpers.js'
+import { citationHref, wardChain, domainOf } from '../helpers.js'
 
 const HEADINGS = ['Phường/xã cũ', 'Phường/xã mới', 'Thủ tục', 'Điều luật']
 const COL_W = 210
@@ -76,9 +76,9 @@ const empty = computed(() => chain.value && !chain.value.columns[1].length)
         <text v-for="(h, c) in HEADINGS" :key="h" class="graph-heading" :x="c * (COL_W + GAP)" y="16">{{ h }}</text>
         <path v-for="(d, i) in layout.edges" :key="i" :d="d" class="graph-edge" />
         <template v-for="(col, c) in layout.columns" :key="c">
-          <a v-for="n in col" :key="n.id" :href="n.href ?? undefined" class="graph-node" :data-col="c">
+          <a v-for="n in col" :key="n.id" :href="n.href ?? undefined" class="graph-node" :data-col="c" :data-domain="c === 2 ? domainOf(null, n.name) : undefined">
             <title>{{ n.name }}{{ n.note ? ` (${n.note})` : '' }}</title>
-            <rect :x="n.x" :y="n.y" :width="COL_W" :height="NODE_H" rx="4" />
+            <rect :x="n.x" :y="n.y" :width="COL_W" :height="NODE_H" rx="10" />
             <text :x="n.x + 8" :y="n.y + 15">{{ short(n.name) }}</text>
             <text v-if="n.note" class="graph-note" :x="n.x + 8" :y="n.y + 29">{{ short(n.note) }}</text>
           </a>

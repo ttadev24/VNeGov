@@ -4,7 +4,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { kc, api, login } from '../api.js'
-import { fmtDate, citationHref } from '../helpers.js'
+import { fmtDate, citationHref, domainOf } from '../helpers.js'
 import Documents from '../Documents.vue'
 
 const TABS = { queue: 'Hồ sơ chờ duyệt', questions: 'Câu hỏi chuyển đến', documents: 'Giấy đã cấp' }
@@ -91,7 +91,7 @@ onMounted(() => kc.authenticated && loadTasks())
       <p v-if="busy" class="status" role="status">{{ busy }}</p>
 
       <template v-if="tab === 'queue'">
-        <form v-if="task" class="sheet" @submit.prevent>
+        <form v-if="task" class="sheet" :data-domain="domainOf(task.serviceCode, task.process)" @submit.prevent>
           <p class="doc-meta">{{ task.serviceCode }} · người nộp {{ task.initiator }}</p>
           <h3>{{ task.process }}</h3>
           <p v-if="task.lastComment" class="comment">Ý kiến trước: {{ task.lastComment }}</p>
@@ -136,7 +136,7 @@ onMounted(() => kc.authenticated && loadTasks())
 
         <template v-else>
           <p v-if="!tasks.length && !busy">Không có hồ sơ nào chờ duyệt.</p>
-          <button v-for="t in tasks" :key="t.id" type="button" class="row as-button" :disabled="!!busy" @click="open(t.id)">
+          <button v-for="t in tasks" :key="t.id" type="button" class="row as-button" :data-domain="domainOf(t.serviceCode, t.title)" :disabled="!!busy" @click="open(t.id)">
             <div>
               <p class="doc-meta">Nhận ngày {{ fmtDate(t.createTime) }} · {{ t.serviceCode }} · {{ t.initiator }}</p>
               <h3>{{ t.title || serviceName(t.serviceCode) }}</h3>
