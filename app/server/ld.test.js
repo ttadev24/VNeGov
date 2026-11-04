@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { buildApp } from './index.js'
+import { HttpError } from './forms.js'
+import { CONTEXT, uri, areaLd, legacyAreaLd, serviceLd, articleLd, graphLd } from './ld.js'
+
+const PUBLIC = process.env.PUBLIC_URL ?? 'http://localhost:8000'
+const legacyRow = (code, new_code) => ({ code, name: 'Phường Hiệp Thành', district: 'Thành phố Thủ Dầu Một', province: 'Tỉnh Bình Dương', new_code, is_default: true })
+const area = { code: '25750', name: 'Phường Phú Lợi', type: 'phuong', lat: 10.98, lon: 106.67 }
+
+test('uri uses PUBLIC_URL', () => {
+  const saved = process.env.PUBLIC_URL
+  process.env.PUBLIC_URL = 'https://dvc.example'
+  try {
+    assert.equal(uri('area', '26740'), 'https://dvc.example/id/area/26740')
+    assert.equal(uri('law', 'nd-123-2015', 'dieu-16'), 'https://dvc.example/id/law/nd-123-2015/dieu-16')
+  } finally {
+    if (saved === undefined) delete process.env.PUBLIC_URL
+    else process.env.PUBLIC_URL = saved
+  }
+})
+
+test('legacy area isReplacedBy every candidate', () => {
+  const ld = legacyAreaLd(legacyRow('25741', '25750'), [{ code: '25750' }, { code: '25747' }])
+  assert.equal(ld['@id'], uri('legacy-area', '25741'))
+  assert.equal(ld['@type'], 'AdministrativeArea')
+  assert.deepEqual(ld.isReplacedBy, [uri('area', '25750'), uri('area', '25747')])
+  assert.match(ld['dcterms:valid'], /end=2025-07-01/)
+})
+
+test('new area replaces its legacy units', () => {
+  const ld = areaLd(area, [legacyRow('25741', '25750'), legacyRow('25741', '25750'), legacyRow('25742', '25750')])
+  assert.equal(ld['@id'], uri('area', '25750'))
+  assert.deepEqual(ld.replaces, [uri('legacy-area', '25741'), uri('legacy-area', '25742')])
+  assert.deepEqual(ld.containedInPlace, { '@id': uri('area', '79') })
+  assert.deepEqual(ld.geo, { '@type': 'GeoCoordinates', latitude: 10.98, longitude: 106.67 })
+})
+
+test('service keeps its stored data but not a foreign @id or @context', () => {
+  const ld = serviceLd({ code: '1.001193', jsonld: { '@id': 'http://evil/x', '@context': 'http://evil/ctx', '@type': 'GovernmentService', name: 'Khai sinh' } })
+  assert.deepEqual([ld['@id'], ld['@context'], ld.name], [uri('service', '1.001193'), CONTEXT, 'Khai sinh'])
+})
+
+test('article links to its law and to the article replacing it', () => {
+  const law = { slug: 'nd-123-2015', number: '123/2015/NĐ-CP', title: 'Nghị định 123', source_url: 'https://vbpl.vn/x' }
+  const ld = articleLd({ id: 'nd-123-2015/dieu-16', law_slug: 'nd-123-2015', number: 16, title: 'Thẩm quyền', text: 'Nội dung', replaced_by: 'nd-999/dieu-3' }, law)
+  assert.equal(ld['@id'], uri('law', 'nd-123-2015', 'dieu-16'))
+  assert.equal(ld.isReplacedBy, uri('law', 'nd-999', 'dieu-3'))
+  assert.equal(ld.isPartOf.name, 'Nghị định 123')
+})
+
+test('graphLd is valid JSON with one @context', () => {
+  const g = JSON.parse(JSON.stringify(graphLd({ areas: [area], legacy: [legacyRow('25741', '25750')], services: [], articles: [], laws: [] })))
+  assert.deepEqual(g['@context'], CONTEXT)
+  assert.equal(JSON.stringify(g).split('"@context"').length - 1, 1)
+  const ids = g['@graph'].map((n) => n['@id'])
+  assert.ok(ids.includes(uri('area', '25750')) && ids.includes(uri('legacy-area', '25741')) && ids.includes(uri('area', '79')))
+  assert.deepEqual(g['@graph'].find((n) => n['@id'] === uri('legacy-area', '25741')).isReplacedBy, [uri('area', '25750')])
+})
+
+async function fixture(t) {
+  const app = await buildApp({ logger: false, bffToken: async () => 'service',
+    gw: async (_token, path) => {
+      if (path === '/data/areas') return [area]
+      if (path === '/data/legacy_areas') return [legacyRow('25741', '25750')]
+      if (path.startsWith('/data/areas?code=eq.25750')) return [area]
+      if (path.startsWith('/data/legacy_areas?new_code=eq.25750')) return [legacyRow('25741', '25750')]
+      if (path.startsWith('/data/legacy_areas?code=eq.25741')) return [legacyRow('25741', '25750'), legacyRow('25741', '25747')]
+      if (path.startsWith('/data/areas?')) return []
+      throw new HttpError(404, 'relation does not exist') // services and law_articles before Task 4
+    } })
+  t.after(() => app.close())
+  return (url, accept) => app.inject({ method: 'GET', url, headers: accept ? { accept } : {} })
+}
+
+test('area route answers JSON-LD with its own URI', async (t) => {
+  const get = await fixture(t)
+  const res = await get('/id/area/25750', 'application/ld+json')
+  assert.equal(res.statusCode, 200)
+  assert.match(res.headers['content-type'], /^application\/ld\+json/)
+  assert.equal(res.json()['@id'], `${PUBLIC}/id/area/25750`)
+  assert.equal((await get('/id/area/25750?format=jsonld')).json()['@id'], `${PUBLIC}/id/area/25750`)
+})
+
+test('legacy area route lists every new ward', async (t) => {
+  const get = await fixture(t)
+  assert.deepEqual((await get('/id/legacy-area/25741', 'application/ld+json')).json().isReplacedBy, [uri('area', '25750'), uri('area', '25747')])
+})
+
+test('province 79 resolves without a row', async (t) => {
+  const get = await fixture(t)
+  assert.equal((await get('/id/area/79', 'application/ld+json')).json().name, 'Thành phố Hồ Chí Minh')
+})
+
+test('unknown or malformed ids answer 404', async (t) => {
+  const get = await fixture(t)
+  for (const url of ['/id/area/00000', '/id/legacy-area/00000', '/id/service/1.001193', '/id/law/nd-123-2015/dieu-16', '/id/area/a,b', '/id/law/x/not-an-article']) {
+    assert.equal((await get(url, 'application/ld+json')).statusCode, 404, url)
+  }
+})
+
+test('graph route is JSON-LD without the Accept header', async (t) => {
+  const get = await fixture(t)
+  const res = await get('/id/graph.jsonld')
+  assert.match(res.headers['content-type'], /^application\/ld\+json/)
+  assert.ok(Array.isArray(res.json()['@graph']))
+})
+
+test('a browser gets the SPA page', { skip: !existsSync(new URL('../dist/index.html', import.meta.url)) && 'app/dist not built' }, async (t) => {
+  const get = await fixture(t)
+  const res = await get('/id/area/25750', 'text/html')
+  assert.equal(res.statusCode, 200)
+  assert.match(res.headers['content-type'], /^text\/html/)
+})
