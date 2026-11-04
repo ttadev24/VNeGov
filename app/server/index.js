@@ -109,12 +109,24 @@ app.get('/api/services', async (req) => {
   const svc = await bffToken()
   // shortcut: two workflow calls per service for its start form; fine for a handful of services, cache by definition id when the catalogue grows.
   return Promise.all((await publishedServices(req.user.token)).map(async (r) =>
-    ({ ...serviceSummary(r), form: await startForm(svc, (await latestDefinition(svc, r.process_key)).id) })))
+    ({ ...serviceSummary(r), form: await startForm(svc, (await latestDefinition(svc, r.process_key)).id),
+      // Flowable has no file type (a file field is a string), so the page learns which fields take an upload from the service.
+      fileFields: (r.jsonld['x:fields'] ?? []).filter((f) => f.type === 'file').map((f) => f.id) })))
 })
 
 app.get('/public/services', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
   reply.header('Cache-Control', 'no-store')
   return (await publishedServices(await bffToken())).map(serviceSummary)
+})
+
+// Ward picker for the filing form. shortcut: cached for the process lifetime; areas change only with a seed at start-up.
+let areaList = null
+app.get('/public/areas', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => {
+  if (areaList) return areaList
+  const rows = (await gw(await bffToken(), '/data/areas?select=code,name')).map(({ code, name }) => ({ code, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))
+  if (rows.length) areaList = rows
+  return rows
 })
 
 app.post('/api/requests/draft', aiLimit, async (req) => {

@@ -41,6 +41,7 @@ async function fixture(t, options = {}) {
       if (path === '/workflow/runtime/process-instances/p1') return { processDefinitionId: DEF.id, processDefinitionName: DEF.name }
       if (path === '/workflow/runtime/process-instances' && opts.method === 'POST') return { id: 'p1', processDefinitionKey: DEF.key }
       if (path.startsWith('/data/services?')) return [SERVICE]
+      if (path.startsWith('/data/areas?select=code,name')) return state.areas ?? []
       if (path.startsWith('/data/areas?')) return path.endsWith('code=eq.26740') ? [{ code: '26740' }] : []
       if (path === '/data/requests') return [{ id: 1, ...opts.body }]
       if (path.startsWith('/data/requests?')) return state.requests ?? []
@@ -80,6 +81,19 @@ test('services list carries the form and the public list does not', async (t) =>
   const [pub] = (await app.inject({ method: 'GET', url: '/public/services' })).json()
   assert.equal(pub.code, '1.001193')
   assert.equal('form' in pub, false)
+})
+
+test('services list names the file fields of the service', async (t) => {
+  const { call } = await fixture(t)
+  assert.deepEqual((await call('/api/services', undefined, 'GET')).json()[0].fileFields, [])
+})
+
+test('public areas are sorted by name, need no login, and are cached once non-empty', async (t) => {
+  const { app, state } = await fixture(t, { areas: [{ code: '2', name: 'Phường 10', extra: 1 }, { code: '1', name: 'Phường 2' }, { code: '3', name: 'Phường Bến Nghé' }] })
+  const res = await app.inject({ method: 'GET', url: '/public/areas' })
+  assert.deepEqual(res.json(), [{ code: '1', name: 'Phường 2' }, { code: '2', name: 'Phường 10' }, { code: '3', name: 'Phường Bến Nghé' }])
+  state.areas = []
+  assert.equal((await app.inject({ method: 'GET', url: '/public/areas' })).json().length, 3)
 })
 
 test('start requires a known wardCode', async (t) => {

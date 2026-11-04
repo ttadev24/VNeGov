@@ -3,6 +3,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { api } from './api.js'
+import { fmtDate } from './helpers.js'
 
 const props = defineProps({ staff: { type: Boolean, default: false } })
 
@@ -43,8 +44,6 @@ const revoke = () => run('Đang thu hồi…', async () => {
   docs.value = await api('/documents')
 })
 
-const day = (t) => new Date(t).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
-
 onMounted(load)
 </script>
 
@@ -58,7 +57,7 @@ onMounted(load)
     <article v-for="d in docs" :key="d.id" class="row" :class="{ done: d.status !== 'hop-le' }">
       <div>
         <p class="doc-meta">
-          Cấp ngày {{ day(d.issued_at) }} · có giá trị đến hết {{ day(d.expires_at) }}
+          Cấp ngày {{ fmtDate(d.issued_at) }} · có giá trị đến hết {{ fmtDate(d.expires_at) }}
           <template v-if="props.staff"> · {{ d.holder_name }}</template>
         </p>
         <h3>{{ d.service_code }}</h3>

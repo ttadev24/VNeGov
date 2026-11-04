@@ -33,8 +33,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .who .link { margin-left: 0.75rem; }
 
 .tabs { display: flex; gap: 0.25rem; margin: 1.25rem 0; border-bottom: 1px solid var(--rule); flex-wrap: wrap; }
-.tabs button { background: none; border: 0; padding: 0.6rem 0.9rem; cursor: pointer; border-bottom: 3px solid transparent; color: var(--ink-soft); }
-.tabs button[aria-current='true'] { color: var(--ink); border-bottom-color: var(--seal); font-weight: 600; }
+.tabs button, .tabs a { background: none; border: 0; padding: 0.6rem 0.9rem; cursor: pointer; border-bottom: 3px solid transparent; color: var(--ink-soft); }
+.tabs a { text-decoration: none; }
+.tabs button[aria-current='true'], .tabs a[aria-current='page'] { color: var(--ink); border-bottom-color: var(--seal); font-weight: 600; }
 .tabs .refresh { margin-left: auto; }
 .badge { display: inline-block; min-width: 1.4em; padding: 0 0.35em; border-radius: 1em; background: var(--seal); color: #fff; font-size: 0.75rem; text-align: center; }
 
@@ -88,6 +89,7 @@ button:disabled { opacity: 0.55; cursor: progress; }
 .pending b { color: var(--ink); font-size: 0.9rem; }
 .stamp[data-status='Đã duyệt'] { border-color: var(--ok); color: var(--ok); }
 .stamp[data-status='Từ chối'] { border-color: var(--seal); color: var(--seal); }
+.stamp[data-status='Cần bổ sung'] { border-color: var(--warn); color: var(--warn); }
 .stamp[data-status='Hợp lệ'] { border-color: var(--ok); color: var(--ok); }
 .stamp[data-status='Đã thu hồi'] { border-color: var(--seal); color: var(--seal); }
 
@@ -129,6 +131,8 @@ summary { cursor: pointer; }
 .evidence small { color: var(--ink-soft); }
 
 @media (max-width: 640px) {
+  .bubble { max-width: 100%; }
+  .tabs a, .tabs button { padding: 0.6rem 0.6rem; }
   .grid { grid-template-columns: 1fr; }
   .assist-row { flex-direction: column; }
   .assist-row button { padding: 0.6rem; }
@@ -138,6 +142,26 @@ summary { cursor: pointer; }
   .insight-counts { grid-template-columns: 1fr; gap: 0.5rem; }
 }
 @media (prefers-reduced-motion: reduce) { .doc-type { transition: none; } }
+
+/* Chat (citizen home). */
+.lead { color: var(--ink-soft); max-width: 40rem; }
+.chat { display: grid; gap: 0.75rem; margin: 1.25rem 0; }
+.bubble { margin: 0; padding: 0.7rem 1rem; max-width: min(40rem, 92%); border: 1px solid var(--rule); border-radius: var(--radius); overflow-wrap: anywhere; }
+.bubble.me { justify-self: end; background: var(--ink); color: var(--sheet); border-color: var(--ink); }
+.bubble.bot { background: var(--sheet); display: grid; gap: 0.6rem; justify-items: start; }
+.bubble.bot p { margin: 0; }
+.answer { white-space: pre-line; }
+.choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.tag { margin-left: 0.4rem; font-size: 0.75rem; padding: 0 0.5em; border-radius: 1em; background: var(--ok); color: #fff; }
+.chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip { display: inline-block; font-size: 0.8rem; padding: 0.15rem 0.6rem; border: 1px solid var(--ink-soft); border-radius: 1em; color: var(--ink); text-decoration: none; background: var(--paper); }
+a.chip:hover { border-color: var(--focus); color: var(--focus); }
+.examples { display: grid; gap: 0.5rem; justify-items: start; margin: 0; }
+.examples .secondary { text-align: left; }
+.ask-form label { font-size: 0.85rem; font-weight: 600; }
+.ask-line { display: flex; gap: 0.5rem; margin-top: 0.3rem; }
+.ask-line input { flex: 1; min-width: 0; }
+h2.after { margin-top: 2rem; }
 
 /* Public verification page (/v/<id>). */
 .verify { max-width: 36rem; }
