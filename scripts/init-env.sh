@@ -18,6 +18,8 @@ done
 # Quoted: the value has a space, and the scripts `source` this file.
 add FLOWABLE_BASIC_AUTH "\"Basic $(printf 'rest-admin:%s' "$(get FLOWABLE_ADMIN_PASSWORD)" | base64 -w0)\""
 
+add EMBED_MODEL bge-m3
+
 # Tier 1 + Tier 2; run the model on the GPU when Docker can use one.
 gpu=""
 docker info 2>/dev/null | grep -q nvidia && gpu=":app/compose.gpu.yml"

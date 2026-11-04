@@ -20,12 +20,14 @@ services:
     volumes:
       - ollama:/root/.ollama
 
-  # Downloads the model once (~2.5 GB); later runs find it in the volume. The app waits for it.
+  # Downloads the chat and embedding models once (~3.7 GB); later runs find them in the volume. The app waits for it.
   ollama-pull:
     image: ollama/ollama:0.12.6
     environment:
       OLLAMA_HOST: ollama:11434
-    command: ["pull", "${LLM_MODEL:-qwen3:4b-instruct}"]
+      LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
+      EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
+    entrypoint: ["sh", "-c", "ollama pull $$LLM_MODEL && ollama pull $$EMBED_MODEL"]
     restart: on-failure
     depends_on: [ollama]
 
@@ -36,6 +38,7 @@ services:
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
+      EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
       # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
     ports:

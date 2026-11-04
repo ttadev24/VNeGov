@@ -56,7 +56,7 @@ test('seed deletes articles and their chunks that are no longer in the data', as
     writes.push({ path, ...opts })
     return null
   }
-  await seed({ gw, svc: 'token', readData: () => data })
+  await seed({ gw, svc: 'token', readData: () => data, sync: async () => ({}) })
   const deletes = writes.filter((w) => w.method === 'DELETE').map((w) => decodeURIComponent(w.path))
   assert.deepEqual(deletes, ['/data/chunks?source_kind=eq.article&source_id=in.("old-law/dieu-1")', '/data/law_articles?id=in.("old-law/dieu-1")'])
 })
@@ -72,7 +72,7 @@ test('seed upserts and skips services edited by a designer', async () => {
     writes.push({ path, ...opts })
     return null
   }
-  const counts = await seed({ gw, svc: 'token', readData: () => data })
+  const counts = await seed({ gw, svc: 'token', readData: () => data, sync: async () => ({}) })
   const services = writes.find((w) => w.path.startsWith('/data/services'))
   assert.ok(writes.every((w) => w.method === 'POST' && w.prefer === 'resolution=merge-duplicates'))
   assert.ok(writes.find((w) => w.path.startsWith('/data/law_articles')).body.some((r) => r.id === 'nq-18-2026-hdnd-hcm/phu-luc' && r.number === null))

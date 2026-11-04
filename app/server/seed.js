@@ -2,6 +2,7 @@
 // Loads the curated laws and procedures (app/data, see app/data/README.md) into the knowledge tables. Idempotent.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { syncChunks } from './rag.js'
 
 const DATA = new URL('../data/', import.meta.url).pathname
 const SEED = 'seed'
@@ -15,8 +16,11 @@ const inList = (ids) => encodeURIComponent(`(${ids.map((id) => `"${id}"`).join('
 
 export const readData = () => ({ laws: readJson('laws', '.json'), services: readJson('services', '.jsonld') })
 
-/** Upserts laws, articles and services. A service a designer has edited (updated_by not 'seed') is left alone. */
-export async function seed({ gw, svc, readData: read = readData }) {
+/**
+ * Upserts laws, articles and services, then refreshes the RAG chunks. A service a designer has edited
+ * (updated_by not 'seed') is left alone.
+ */
+export async function seed({ gw, svc, readData: read = readData, sync = syncChunks }) {
   const { laws, services } = read()
   const lawRows = laws.map((l) => ({
     slug: l.slug, number: l.number, title: l.title, issuer: l.issuer,
@@ -43,5 +47,5 @@ export async function seed({ gw, svc, readData: read = readData }) {
     updated_by: SEED, updated_at: new Date().toISOString(),
   }))
   if (serviceRows.length) await gw(svc, '/data/services', { ...upsert, body: serviceRows })
-  return { laws: lawRows.length, articles: articleRows.length, services: serviceRows.length }
+  return { laws: lawRows.length, articles: articleRows.length, services: serviceRows.length, ...(await sync({ gw, svc })) }
 }
