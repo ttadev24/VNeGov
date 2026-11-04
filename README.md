@@ -17,7 +17,7 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hàn
 3. **AI không duyệt hồ sơ:** AI chỉ ghi chú và cảnh báo kèm căn cứ; cán bộ một cửa duyệt, trả lại bổ sung hoặc từ chối.
 4. **Thủ tục mới không cần lập trình:** trình thiết kế sinh biểu mẫu, luồng Flowable, URI dữ liệu liên kết và chỉ mục cho trợ lý ngay khi xuất bản.
 
-**3. Có dễ triển khai không?** Một lệnh cài (`./scripts/init-env.sh && docker compose up -d`), mô hình AI chạy cục bộ (không gửi câu hỏi của người dân ra ngoài), chạy trên `linux/amd64` và `linux/arm64`. Dữ liệu địa giới, điều luật và thủ tục nằm trong kho mã dưới dạng tệp có nguồn, nạp lại được.
+**3. Có dễ triển khai không?** Một lệnh cài (`./scripts/init-env.sh && docker compose up -d`), mô hình AI chạy cục bộ (không gửi câu hỏi của người dân ra ngoài), đã cài sạch và chạy thử trên `linux/amd64`; mọi image đều có bản `linux/arm64` nhưng chưa chạy thử trên máy arm64 (xem danh sách kiểm tra trong [ADR 0011](docs/adr/0011-arm64-va-mo-hinh.md)). Dữ liệu địa giới, điều luật và thủ tục nằm trong kho mã dưới dạng tệp có nguồn, nạp lại được.
 
 ### Ba chủ đề OLP trong một chuỗi
 
@@ -84,7 +84,7 @@ Kiến trúc đầy đủ, luồng token và luồng một hồ sơ: [docs/archi
 
 ## Yêu cầu
 
-- Docker 24+ và Docker Compose v2.20+, `linux/amd64` hoặc `linux/arm64`
+- Docker 24+ và Docker Compose v2.20+, `linux/amd64` (đã kiểm); `linux/arm64` chưa chạy thử, xem ADR 0011
 - Khoảng 10 GB RAM trống
 - GPU NVIDIA (khuyến nghị, từ 4 GB VRAM) và NVIDIA Container Toolkit. Không có GPU thì mô hình chạy bằng CPU, chậm hơn nhiều.
 - `curl`, `jq` (chỉ cần cho các script kiểm tra)
