@@ -7,6 +7,10 @@ const areas = [
   { code: '26740', name: 'Phường Sài Gòn' },
   { code: '25747', name: 'Phường Thủ Dầu Một' },
   { code: '25750', name: 'Phường Phú Lợi' },
+  { code: '30001', name: 'Phường Phú Mỹ' },
+  { code: '30002', name: 'Phường Phú Thuận' },
+  { code: '30003', name: 'Phường Tân Mỹ' },
+  { code: '30004', name: 'Phường Tân Định' },
 ]
 const old = (code, name, district, new_code, is_default = true) =>
   ({ code, name, district, province: 'Thành phố Hồ Chí Minh', new_code, is_default })
@@ -18,6 +22,10 @@ const legacy = [
   old('200', 'Phường 7', 'Quận 5', '26740'),
   old('300', 'Phường 1', 'Quận 10', '26740'),
   old('301', 'Phường 10', 'Quận 1', '26740'),
+  old('302', 'Phường 1', 'Quận 1', '26740'),
+  old('400', 'Phường Phú Mỹ', 'Quận 7', '30002'),
+  old('400', 'Phường Phú Mỹ', 'Quận 7', '30003', false),
+  old('401', 'Phường Tân Định', 'Quận 1', '30004'),
 ]
 const index = buildAreaIndex(legacy, areas)
 
@@ -43,17 +51,56 @@ test('ambiguous number ward asks for district', () => {
   assert.equal(m.old.code, '100')
 })
 
-test('longest name wins and district 1 does not match district 10', () => {
+test('longest name wins, and the district boundary keeps quận 1 apart from quận 10', () => {
   assert.equal(findAreas('phường 10', index)[0].old.code, '301')
   assert.equal(findAreas('phường 1 quận 10', index)[0].old.code, '300')
+  assert.equal(findAreas('phường 1 quận 1', index)[0].old.code, '302')
+  assert.deepEqual(findAreas('phường 1', index), [{ kind: 'ambiguous', name: 'Phường 1', districts: ['Quận 1', 'Quận 10'] }])
 })
 
 test('new ward name resolves directly', () => {
   assert.deepEqual(findAreas('phường Sài Gòn', index), [{ kind: 'new', area: { code: '26740', name: 'Phường Sài Gòn' } }])
 })
 
+test('same name as new ward and old ward elsewhere returns both', () => {
+  const found = findAreas('phường Phú Mỹ', index)
+  assert.deepEqual(found.map((m) => m.kind), ['new', 'legacy'])
+  assert.equal(found[0].area.code, '30001')
+  assert.deepEqual(found[1].candidates.map((c) => c.code), ['30002', '30003'])
+})
+
+test('old ward that maps only to its same-named new ward returns just the new ward', () => {
+  assert.deepEqual(findAreas('phường Tân Định', index), [{ kind: 'new', area: { code: '30004', name: 'Phường Tân Định' } }])
+})
+
+test('a named district beats a new ward of the same name', () => {
+  const found = findAreas('phường Phú Mỹ quận 7', index)
+  assert.deepEqual(found.map((m) => m.kind), ['legacy'])
+  assert.equal(found[0].old.district, 'Quận 7')
+})
+
+test('a district that matches none of the old wards asks instead of being ignored', () => {
+  assert.deepEqual(findAreas('phường Bến Nghé quận 3', index), [{ kind: 'ambiguous', name: 'Phường Bến Nghé', districts: ['Quận 1'] }])
+})
+
+test('abbreviations P.7 Q.3 resolve like phường 7 quận 3', () => {
+  const expected = findAreas('phường 7 quận 3', index)
+  assert.equal(expected[0].old.code, '100')
+  for (const t of ['P.7 Q.3', 'P7 Q3', 'p 7, q3', 'p.7 q. 3']) assert.deepEqual(findAreas(t, index), expected, t)
+  assert.equal(findAreas('X. Bình Mỹ', buildAreaIndex([old('9', 'Xã Bình Mỹ', 'Huyện Củ Chi', '26740')], areas))[0].old.code, '9')
+  assert.equal(findAreas('TT. Củ Chi', buildAreaIndex([old('8', 'Thị trấn Củ Chi', 'Huyện Củ Chi', '26740')], areas))[0].old.code, '8')
+  const hc = buildAreaIndex([old('7', 'Xã A', 'Huyện Củ Chi', '26740'), old('6', 'Xã A', 'Huyện Hóc Môn', '26740')], areas)
+  assert.equal(findAreas('xã A, H. Củ Chi', hc)[0].old.code, '7')
+})
+
 test('matching ignores case and accepts missing diacritics', () => {
   assert.deepEqual(findAreas('PHUONG BEN NGHE', index), findAreas('phường Bến Nghé quận 1', index))
+})
+
+test('PHUONG BEN NGHE Q1 resolves to the old ward', () => {
+  const [m] = findAreas('PHUONG BEN NGHE Q1', index)
+  assert.equal(m.kind, 'legacy')
+  assert.equal(m.old.name, 'Phường Bến Nghé')
 })
 
 test('several places are all returned', () => {
