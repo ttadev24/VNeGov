@@ -140,4 +140,4 @@ URL trong mã QR và gốc URI dữ liệu liên kết lấy từ `PUBLIC_URL` (
 | [0010](adr/0010-thiet-ke-thu-tuc.md) | Trình thiết kế thủ tục sinh luồng Flowable từ một mẫu BPMN |
 | [0011](adr/0011-arm64-va-mo-hinh.md) | Chạy trên ARM64 (GX10), chọn mô hình, số lượt gọi LLM đồng thời |
 
-ADR 0001, 0005 và 0006 viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; quyết định công nghệ vẫn giữ, ví dụ trong đó là của bài toán cũ.
+ADR 0001, 0003, 0005 và 0006 viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; quyết định công nghệ vẫn giữ, ví dụ trong đó là của bài toán cũ.

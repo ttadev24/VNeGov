@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Đăng nhập bằng Google Workspace của trường
 
+> **Lưu ý:** hướng dẫn này viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; bảng `students`, cột `student_id` và script `import-csv.sh` nêu dưới đây không còn. Các bước cấu hình Google làm Identity Provider trong Keycloak vẫn dùng được.
+
 Hướng dẫn cấu hình, **chưa được kiểm thử trong dự án này**: bản demo dùng tài khoản nội bộ của Keycloak. Làm theo [tài liệu Keycloak về Identity Brokering](https://www.keycloak.org/docs/latest/server_admin/#_identity_broker) nếu giao diện khác mô tả dưới đây.
 
 Điều kiện của trường: sinh viên có email dạng `<MSSV>@<miền-trường>` (ví dụ `2280600001@sv.truong.edu.vn`) trên Google Workspace. Quy ước của hệ thống là **username = MSSV**: row-level security so `preferred_username` với `student_id`, và CSV nạp danh sách dùng cùng MSSV. Vì vậy chỉ cần lấy phần trước `@` của email làm username; bảng `students` và CSV không đổi.
