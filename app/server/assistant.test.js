@@ -14,6 +14,7 @@ const index = buildAreaIndex([
   old('100', 'Phường 7', 'Quận 3', '26740'),
   old('200', 'Phường 7', 'Quận 5', '26740'),
   old('400', 'Phường Phú Mỹ', 'Quận 7', '30002'),
+  old('25740', 'Phường Phú Cường', 'Thành phố Thủ Dầu Một', '25747'),
   old('500', 'Phường Tân Mỹ', 'Quận 7', '30002'),
   old('501', 'Phường Tân Mỹ', 'Quận 8', '30002'),
   old('400', 'Phường Phú Mỹ', 'Quận 7', '30003', false),
@@ -88,16 +89,18 @@ test('valid citations produce answer with URIs', async () => {
   assert.equal(r.kind, 'answer')
   assert.deepEqual(r.ward, { code: '26740', name: 'Phường Sài Gòn' })
   assert.equal(r.serviceCode, '1.001193')
+  assert.equal(r.text, 'Phường Bến Nghé (Quận 1) nay thuộc Phường Sài Gòn. Cần tờ khai [1]; lệ phí theo phụ lục [3].')
   assert.deepEqual(r.citations, [
+    { id: 'area:26740', uri: 'https://mc.example/id/area/26740', label: 'Phường Sài Gòn' },
     { id: 'article:luat-ho-tich-2014/dieu-16', uri: 'https://mc.example/id/law/luat-ho-tich-2014/dieu-16', label: 'Luật Hộ tịch 2014, Điều 16' },
     { id: 'article:nq-18-2026-hdnd-hcm/phu-luc#p2', uri: 'https://mc.example/id/law/nq-18-2026-hdnd-hcm/phu-luc', label: 'Nghị quyết 18/2026/NQ-HĐND, Phụ lục' },
     { id: 'service:1.001193', uri: 'https://mc.example/id/service/1.001193', label: 'Thủ tục Đăng ký khai sinh' },
-    { id: 'area:26740', uri: 'https://mc.example/id/area/26740', label: 'Phường Sài Gòn' },
   ])
   const [system, user] = d.calls.chat[0].messages.slice(-2)
   assert.equal(system.role, 'system')
   assert.match(system.content, /\[1\] article:luat-ho-tich-2014\/dieu-16/)
   assert.ok(!system.content.includes('làm giấy khai sinh cho con'), 'user text stays out of the system prompt')
+  assert.match(system.content, /Không nêu một phường, xã hay quận, huyện thuộc về đâu/)
   assert.equal(user.content, 'Tôi ở phường Bến Nghé quận 1, làm giấy khai sinh cho con cần gì?')
 })
 
@@ -205,4 +208,38 @@ test('a citation by block number counts as that block id', async () => {
   assert.deepEqual(r.citations.map((c) => c.id), ['article:luat-ho-tich-2014/dieu-16', 'service:1.001193'])
   const bad = await ask({ question: 'khai sinh' }, deps({ reply: toolCall({ text: 'Cần tờ khai.', citations: ['9'] }) }))
   assert.equal(bad.kind, 'referred')
+})
+
+test('the server, not the LLM, states which ward a place belongs to', async () => {
+  const d = deps({ reply: toolCall({ text: 'Phường Phú Cường không thuộc phường Thủ Dầu Một. Cần tờ khai.', citations: ['service:1.001193'] }) })
+  const r = await ask({ question: 'phường Phú Cường Thủ Dầu Một xin xác nhận tình trạng hôn nhân' }, d)
+  assert.ok(r.text.startsWith('Phường Phú Cường (Thành phố Thủ Dầu Một) nay thuộc Phường Thủ Dầu Một. '), r.text)
+  assert.deepEqual(r.citations[0], { id: 'area:25747', uri: 'http://localhost:8000/id/area/25747', label: 'Phường Thủ Dầu Một' })
+  const chosen = await ask({ question: 'phường Hiệp Thành khai sinh', wardCode: '25747' }, deps())
+  assert.ok(chosen.text.startsWith('Phường Hiệp Thành (Thành phố Thủ Dầu Một) nay thuộc Phường Thủ Dầu Một. '))
+  const fresh = await ask({ question: 'phường Sài Gòn khai sinh' }, deps())
+  assert.ok(fresh.text.startsWith('Bạn đang hỏi về Phường Sài Gòn. '))
+  const none = await ask({ question: 'khai sinh cần gì' }, deps())
+  assert.equal(none.text, 'Cần tờ khai và giấy chứng sinh [1].', 'no ward, no prefix')
+})
+
+test('a number with a unit must appear with that unit in a cited chunk', async () => {
+  const say = (text) => ask({ question: 'lệ phí?' }, deps({ reply: toolCall({ text, citations: ['article:luat-ho-tich-2014/dieu-16', 'service:1.001193'] }) }))
+  for (const t of ['Lệ phí 16 triệu đồng.', 'Lệ phí 16tr.', 'Lệ phí 8.000 nghìn.', 'Giải quyết trong 16 ngày.']) {
+    assert.equal((await say(t)).kind, 'referred', t)
+  }
+  for (const t of ['Lệ phí 8.000đ, giải quyết 3 ngày.', 'Lệ phí 8000 đồng.', 'Theo Điều 16.']) assert.equal((await say(t)).kind, 'answer', t)
+})
+
+test('spelled-out amounts and durations become referral', async () => {
+  const say = (text) => ask({ question: 'lệ phí?' }, deps({ reply: toolCall({ text, citations: ['service:1.001193'] }) }))
+  for (const t of ['Lệ phí năm triệu đồng.', 'Giải quyết trong ba ngày.', 'Trong mười lăm ngày.', 'Hai mươi nghìn đồng.', 'Phạt năm tỷ.']) {
+    assert.equal((await say(t)).kind, 'referred', t)
+  }
+  assert.equal((await say('Cần hai bản sao và tờ khai.')).kind, 'answer', 'a count without a unit is fine')
+})
+
+test('citation markers are not numbers', async () => {
+  const r = await ask({ question: 'khai sinh' }, deps({ reply: toolCall({ text: 'Cần tờ khai [1, 3] và giấy chứng sinh [2-4] [5–7].', citations: ['article:luat-ho-tich-2014/dieu-16'] }) }))
+  assert.equal(r.kind, 'answer')
 })

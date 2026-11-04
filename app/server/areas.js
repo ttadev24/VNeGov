@@ -108,9 +108,16 @@ const mentionEnd = (text, phrase) => {
 }
 // A province outside HCMC named in the text (normalised).
 const provinceIn = (text, index) => index.provinces.find((p) => hasWord(text, p.key))?.name
-// A province that directly follows a ward name ("phường X, Hà Nội", "xã Y tỉnh Cà Mau"); later mentions are other places.
-const provinceAfter = (after, index) =>
-  index.provinces.find((p) => new RegExp(`^ ?((tinh|thanh pho) )?${escapeRegex(p.key)}( |$)`).test(after))?.name
+// A province that directly follows a ward name ("phường X, Hà Nội", "xã Y tỉnh Cà Mau", "phường X, quận Hoàn Kiếm, TP Hà Nội");
+// later mentions are other places. One district phrase may stand in between unless it is an HCMC district.
+function provinceAfter(after, index) {
+  const text = after.replace(/(^| )tp(?= )/g, '$1thanh pho')
+  for (const p of index.provinces) {
+    const m = new RegExp(`^ ?((?:quan|huyen|thi xa|thanh pho) (?:[a-z0-9]+ ){1,4}?)?(?:(?:tinh|thanh pho) )?${escapeRegex(p.key)}( |$)`).exec(text)
+    if (m && !(m[1] && index.districts.includes(m[1].trim()))) return p.name
+  }
+  return undefined
+}
 // The old district of this HCMC name is written next to it, so the place is in HCMC.
 const hcmDistrictNamed = (entry, segment, index) =>
   index.districts.some((d) => hasWord(segment, d)) || [...(entry?.olds.values() ?? [])].some((g) => {

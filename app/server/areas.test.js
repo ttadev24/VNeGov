@@ -160,6 +160,9 @@ test('a province later in the sentence is another place, not this ward', () => {
   assert.equal(findAreas('phường An Phú, Hà Nội', idx)[0].province, 'Hà Nội')
   assert.equal(findAreas('phường An Phú thành phố Hà Nội', idx)[0].kind, 'outside')
   assert.equal(findAreas('phường An Phú Thủ Đức, Hà Nội', idx)[0].kind, 'legacy', 'an HCMC district named for the ward wins')
+  assert.equal(findAreas('phường An Phú, TP Hà Nội', idx)[0].province, 'Hà Nội', 'bare TP')
+  assert.equal(findAreas('phường An Phú, quận Hoàn Kiếm, Hà Nội', idx)[0].province, 'Hà Nội', 'a district outside HCMC in between')
+  assert.equal(findAreas('phường An Phú, thành phố Thủ Đức, Hà Nội', idx)[0].kind, 'legacy', 'an HCMC district in between is not skipped')
 })
 
 test('a district written without its prefix resolves when it fits one district', () => {
