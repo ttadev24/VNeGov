@@ -9,6 +9,15 @@ import { askHistory, citationHref } from '../helpers.js'
 
 const EXAMPLES = ['Đăng ký khai sinh ở phường Bến Nghé cần giấy tờ gì?', 'Xin giấy xác nhận tình trạng hôn nhân ở phường Phú Cường mất bao lâu?']
 const MAX_QUESTION = 500
+// Example questions and shortcuts as bento tiles; data-domain picks the colour family (style.css).
+const EXAMPLE_TILES = [{ domain: 'khai-sinh', icon: '👶', title: 'Khai sinh' }, { domain: 'hon-nhan', icon: '💍', title: 'Hôn nhân' }]
+const SHORTCUTS = [
+  { href: '#/do-thi', domain: 'phuong', icon: '🏠', title: 'Phường tôi', text: 'Tra phường mới sau sáp nhập' },
+  { href: '#/ho-so', domain: 'ho-so', icon: '📂', title: 'Hồ sơ', text: 'Theo dõi hồ sơ đã nộp' },
+  { href: '#/thu-tuc', domain: 'khac', icon: '📋', title: 'Thủ tục', text: 'Giấy tờ, lệ phí, thời hạn' },
+]
+// Vietnamese is addressed by the last word of the given name ("Văn An" -> "An").
+const firstName = kc.tokenParsed?.given_name?.trim().split(/\s+/).pop() || 'bạn'
 
 const messages = ref(readChat()) // { id, role: 'user', text } | { id, role: 'bot', question, history, result?, error? }
 const input = ref('')
@@ -56,15 +65,13 @@ const isLatest = (m) => m.id === messages.value.at(-1)?.id && !busy.value
 
 <template>
   <section aria-labelledby="h-ask">
-    <h2 id="h-ask">Hỏi về thủ tục</h2>
-    <p class="lead">Hỏi bằng lời của bạn, ví dụ nêu tên phường/xã. Trợ lý chỉ trả lời có dẫn căn cứ; câu chưa có căn cứ sẽ chuyển cho cán bộ.</p>
+    <div class="hero">
+      <h2 id="h-ask">Hỏi về thủ tục</h2>
+      <p class="greeting">Chào {{ firstName }}, hôm nay <em>cần giúp gì?</em></p>
+      <p class="lead">Hỏi bằng lời của bạn, ví dụ nêu tên phường/xã. Trợ lý chỉ trả lời có dẫn căn cứ; câu chưa có căn cứ sẽ chuyển cho cán bộ.</p>
+    </div>
 
     <div class="chat" role="log" aria-live="polite" aria-label="Cuộc trò chuyện">
-      <p v-if="!messages.length" class="examples">
-        <span>Thử hỏi:</span>
-        <button v-for="e in EXAMPLES" :key="e" type="button" class="secondary" @click="ask(e)">{{ e }}</button>
-      </p>
-
       <template v-for="m in messages" :key="m.id">
         <p v-if="m.role === 'user'" :id="`m-${m.id}`" class="bubble me">{{ m.text }}</p>
         <div v-else :id="`m-${m.id}`" class="bubble bot">
@@ -109,12 +116,31 @@ const isLatest = (m) => m.id === messages.value.at(-1)?.id && !busy.value
       <p v-if="busy" class="status" role="status">Đang tìm căn cứ…</p>
     </div>
 
-    <form class="ask-form" @submit.prevent="ask(input)">
+    <form class="ask-form hero-ask" @submit.prevent="ask(input)">
       <label for="question">Câu hỏi của bạn</label>
       <div class="ask-line">
-        <input id="question" v-model="input" :maxlength="MAX_QUESTION" autocomplete="off" required />
+        <input id="question" v-model="input" :maxlength="MAX_QUESTION" autocomplete="off" placeholder="Ví dụ: Phường Phú Cường cũ giờ thuộc đâu?" required />
         <button type="submit" class="primary" :disabled="busy || !input.trim()">Gửi</button>
       </div>
     </form>
+
+    <div v-if="!messages.length" class="bento">
+      <p class="bento-label">Thử hỏi:</p>
+      <div class="examples">
+        <button v-for="(e, i) in EXAMPLES" :key="e" type="button" class="tile" :data-domain="EXAMPLE_TILES[i].domain" @click="ask(e)">
+          <span class="tile-icon" aria-hidden="true">{{ EXAMPLE_TILES[i].icon }}</span>
+          <b>{{ EXAMPLE_TILES[i].title }}</b>
+          <span class="tile-text">{{ e }}</span>
+        </button>
+      </div>
+      <p class="bento-label">Lối tắt</p>
+      <nav class="shortcuts" aria-label="Lối tắt">
+        <a v-for="t in SHORTCUTS" :key="t.href" :href="t.href" class="tile" :data-domain="t.domain">
+          <span class="tile-icon" aria-hidden="true">{{ t.icon }}</span>
+          <b>{{ t.title }}</b>
+          <span class="tile-text">{{ t.text }}</span>
+        </a>
+      </nav>
+    </div>
   </section>
 </template>
