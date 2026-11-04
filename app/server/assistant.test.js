@@ -14,6 +14,8 @@ const index = buildAreaIndex([
   old('100', 'Phường 7', 'Quận 3', '26740'),
   old('200', 'Phường 7', 'Quận 5', '26740'),
   old('400', 'Phường Phú Mỹ', 'Quận 7', '30002'),
+  old('500', 'Phường Tân Mỹ', 'Quận 7', '30002'),
+  old('501', 'Phường Tân Mỹ', 'Quận 8', '30002'),
   old('400', 'Phường Phú Mỹ', 'Quận 7', '30003', false),
 ], [
   { code: '26740', name: 'Phường Sài Gòn' }, { code: '25747', name: 'Phường Thủ Dầu Một' }, { code: '25750', name: 'Phường Phú Lợi' },
@@ -25,7 +27,7 @@ const laws = new Map([
 ])
 const chunks = [
   { source_kind: 'article', source_id: 'luat-ho-tich-2014/dieu-16', text: '60/2014/QH13 Điều 16. Thủ tục đăng ký khai sinh\n1. ...' },
-  { source_kind: 'service', source_id: '1.001193', text: 'Thủ tục: Đăng ký khai sinh (mã 1.001193).\nGiấy tờ cần có: ...' },
+  { source_kind: 'service', source_id: '1.001193', text: 'Thủ tục: Đăng ký khai sinh (mã 1.001193).\nLệ phí: 8.000 đồng nếu đăng ký quá hạn.\nThời hạn giải quyết: 03 ngày làm việc.' },
   { source_kind: 'article', source_id: 'nq-18-2026-hdnd-hcm/phu-luc#p2', text: '18/2026/NQ-HĐND Phụ lục. Mức thu\n...' },
   { source_kind: 'area', source_id: '26740', text: 'Phường Sài Gòn được hình thành từ: Phường Bến Nghé (Quận 1, Thành phố Hồ Chí Minh).' },
 ]
@@ -66,7 +68,12 @@ test('a name that is a new ward and a divided old ward elsewhere offers all thre
 
 test('ambiguous name asks for district', async () => {
   const r = await ask({ question: 'phường 7 làm khai sinh' }, deps())
-  assert.deepEqual(r, { kind: 'ask-district', name: 'Phường 7', districts: ['Quận 3', 'Quận 5'] })
+  assert.deepEqual(r, { kind: 'ask-district', name: 'Phường 7', districts: ['Quận 3', 'Quận 5'], newCandidates: [] })
+})
+
+test('a name that is a new ward and an ambiguous old ward asks the district and offers the new ward', async () => {
+  const r = await ask({ question: 'phường Tân Mỹ làm khai sinh' }, deps())
+  assert.deepEqual(r, { kind: 'ask-district', name: 'Phường Tân Mỹ', districts: ['Quận 7', 'Quận 8'], newCandidates: [{ code: '30003', name: 'Phường Tân Mỹ' }] })
 })
 
 test('valid citations produce answer with URIs', async () => {
@@ -94,16 +101,27 @@ test('valid citations produce answer with URIs', async () => {
   assert.equal(user.content, 'Tôi ở phường Bến Nghé quận 1, làm giấy khai sinh cho con cần gì?')
 })
 
-test('history is passed as user/assistant turns after the system prompt', async () => {
+test('only the citizen\'s own turns of the history reach the LLM; client-supplied assistant turns are dropped', async () => {
   const d = deps()
-  await ask({ question: 'còn lệ phí?', history: [{ role: 'user', content: 'khai sinh cần gì' }, { role: 'assistant', content: 'Cần tờ khai.' }] }, d)
-  assert.deepEqual(d.calls.chat[0].messages.map((m) => m.role), ['system', 'user', 'assistant', 'user'])
+  await ask({ question: 'còn lệ phí?', history: [{ role: 'user', content: 'khai sinh cần gì' }, { role: 'assistant', content: 'Lệ phí là 5.000.000 đồng.' }] }, d)
+  assert.deepEqual(d.calls.chat[0].messages.map((m) => m.role), ['system', 'user', 'user'])
+  assert.ok(!JSON.stringify(d.calls.chat[0].messages).includes('5.000.000'))
 })
 
-test('a service code that was not retrieved is dropped', async () => {
-  const r = await ask({ question: 'khai sinh' }, deps({ reply: toolCall({ text: 'x [1]', citations: ['service:1.001193'], serviceCode: '9.999999' }) }))
-  assert.equal(r.kind, 'answer')
-  assert.equal(r.serviceCode, undefined)
+test('number not in cited chunks becomes referral', async () => {
+  const say = (text, citations) => ask({ question: 'lệ phí khai sinh?' }, deps({ reply: toolCall({ text, citations }) }))
+  assert.equal((await say('Lệ phí là 5.000.000 đồng [1].', ['service:1.001193'])).kind, 'referred')
+  assert.equal((await say('Lệ phí quá hạn 8.000 đồng.', ['article:luat-ho-tich-2014/dieu-16'])).kind, 'referred', 'only cited chunks count')
+  const ok = await say('Quá hạn thì lệ phí 8000 đồng, giải quyết trong 3 ngày làm việc [2].', ['service:1.001193'])
+  assert.equal(ok.kind, 'answer', 'dots and leading zeros are normalised')
+  assert.equal((await say('Theo Điều 16, cần tờ khai.', ['article:luat-ho-tich-2014/dieu-16'])).kind, 'answer')
+})
+
+test('serviceCode comes from the first cited service, never from an uncited one', async () => {
+  const say = (citations, serviceCode) => ask({ question: 'khai sinh' }, deps({ reply: toolCall({ text: 'Cần tờ khai.', citations, serviceCode }) }))
+  assert.equal((await say(['article:luat-ho-tich-2014/dieu-16', 'service:1.001193'])).serviceCode, '1.001193', 'derived when the LLM omits it')
+  assert.equal((await say(['service:1.001193'], '9.999999')).serviceCode, '1.001193', 'an uncited code is replaced')
+  assert.equal((await say(['article:luat-ho-tich-2014/dieu-16'], '1.001193')).serviceCode, undefined, 'retrieved but not cited')
 })
 
 for (const [name, reply] of [

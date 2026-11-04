@@ -149,3 +149,28 @@ test('a one-word province must be written as a city, so a person named Huệ is 
   assert.deepEqual(findAreas('con tôi tên Huệ', hue), [])
   assert.equal(findAreas('tôi ở TP. Huế', hue)[0].province, 'Huế')
 })
+
+test('a province later in the sentence is another place, not this ward', () => {
+  const idx = buildAreaIndex([old('500', 'Phường An Phú', 'Thành phố Thủ Đức', '26740')], areas,
+    [{ name: 'Phường An Phú', province: 'Hà Nội' }, { name: 'Phường An Phú', province: 'An Giang' }])
+  const [m, ...rest] = findAreas('Tôi ở phường An Phú, TP Thủ Đức, muốn kết hôn với người ở Hà Nội', idx)
+  assert.equal(rest.length, 0)
+  assert.equal(m.kind, 'legacy')
+  assert.equal(m.old.code, '500')
+  assert.equal(findAreas('phường An Phú, Hà Nội', idx)[0].province, 'Hà Nội')
+  assert.equal(findAreas('phường An Phú thành phố Hà Nội', idx)[0].kind, 'outside')
+  assert.equal(findAreas('phường An Phú Thủ Đức, Hà Nội', idx)[0].kind, 'legacy', 'an HCMC district named for the ward wins')
+})
+
+test('a district written without its prefix resolves when it fits one district', () => {
+  const idx = buildAreaIndex([
+    old('600', 'Phường Phú Cường', 'Thành phố Thủ Dầu Một', '25747'),
+    old('601', 'Phường Phú Cường', 'Quận Gò Vấp', '25750'),
+  ], areas)
+  const [m] = findAreas('phường Phú Cường Thủ Dầu Một', idx)
+  assert.equal(m.kind, 'legacy')
+  assert.deepEqual(m.candidates.map((c) => c.code), ['25747'])
+  assert.equal(findAreas('phường Phú Cường, Gò Vấp', idx)[0].old.code, '601')
+  assert.equal(findAreas('phường Phú Cường', idx)[0].kind, 'ambiguous')
+  assert.equal(findAreas('phường Phú Cường Thủ Dầu', idx)[0].kind, 'ambiguous', 'whole words only')
+})

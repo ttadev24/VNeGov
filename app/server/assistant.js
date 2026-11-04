@@ -19,6 +19,16 @@ export function validateCitations(result, retrieved) {
   return Array.isArray(result?.citations) && result.citations.length >= 1 && result.citations.every((c) => ids.has(c))
 }
 
+// Numbers in a text, normalised: "8.000" -> "8000", "03" -> "3". "[1]" citation markers are not numbers.
+const numbers = (text) =>
+  (text.replace(/\[\d+\]/g, ' ').match(/\d+(?:[., \u00a0]\d{3})*/g) ?? []).map((n) => n.replace(/\D/g, '').replace(/^0+(?=\d)/, ''))
+
+/** Every number, amount or duration in the answer must appear in a cited chunk; the model may not add its own. */
+function grounded(text, citedChunks) {
+  const known = new Set(citedChunks.flatMap((c) => numbers(c.text)))
+  return numbers(text).every((n) => known.has(n))
+}
+
 // Small models often cite the block number ("1", "[1]") instead of its id.
 function byNumber(cite, retrieved) {
   const chunk = retrieved[Number(/^\[?(\d+)\]?$/.exec(cite)?.[1]) - 1]
@@ -64,7 +74,10 @@ function resolveWard(matches, wardCode, index) {
   const chosen = candidates.find((c) => c.code === wardCode)
   if (chosen) return { ward: { code: chosen.code, name: chosen.name } }
   const ambiguous = same.find((m) => m.kind === 'ambiguous')
-  if (ambiguous) return { reply: { kind: 'ask-district', name: ambiguous.name, districts: ambiguous.districts } }
+  if (ambiguous) {
+    const newCandidates = same.filter((m) => m.kind === 'new').map((m) => ({ code: m.area.code, name: m.area.name }))
+    return { reply: { kind: 'ask-district', name: ambiguous.name, districts: ambiguous.districts, newCandidates } }
+  }
   if (candidates.length === 1) return { ward: { code: candidates[0].code, name: candidates[0].name } }
   const old = same.find((m) => m.kind === 'legacy')?.old ?? null
   return { reply: { kind: 'choose-ward', old, candidates } }
@@ -132,7 +145,8 @@ export async function ask({ question, history = [], wardCode }, deps) {
   const serviceCodes = [...new Set(retrieved.filter((c) => c.source_kind === 'service').map((c) => sourceIdOf(c.source_id)))]
   const messages = [
     { role: 'system', content: systemPrompt(retrieved, ward) },
-    ...history.map(({ role, content }) => ({ role, content })),
+    // Only the citizen's own turns: an 'assistant' turn from the client could put words in the assistant's mouth.
+    ...history.filter((t) => t.role === 'user').map(({ content }) => ({ role: 'user', content })),
     { role: 'user', content: question },
   ]
   let result
@@ -147,12 +161,16 @@ export async function ask({ question, history = [], wardCode }, deps) {
   if (!text || text.length > MAX_ANSWER || !validateCitations({ citations: cited }, retrieved)) return referred()
 
   const byId = new Map(retrieved.map((c) => [citationId(c), c]))
-  const citations = [...new Set(cited)].map((id) => ({ id, ...citation(byId.get(id), deps) }))
+  const ids = [...new Set(cited)]
+  if (!grounded(text, ids.map((id) => byId.get(id)))) return referred()
+  // The procedure is decided by what was cited, not by the model's word.
+  const citedServices = ids.filter((id) => byId.get(id).source_kind === 'service').map((id) => sourceIdOf(byId.get(id).source_id))
+  const serviceCode = citedServices.includes(result.serviceCode) ? result.serviceCode : citedServices[0]
   return {
     kind: 'answer',
     text,
-    citations,
+    citations: ids.map((id) => ({ id, ...citation(byId.get(id), deps) })),
     ...(ward && { ward }),
-    ...(serviceCodes.includes(result.serviceCode) && { serviceCode: result.serviceCode }),
+    ...(serviceCode && { serviceCode }),
   }
 }

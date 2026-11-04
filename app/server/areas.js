@@ -73,11 +73,20 @@ const ambiguous = (groups) =>
   ({ kind: 'ambiguous', name: groups[0].old.name, districts: [...new Set(groups.map((g) => g.old.district))].sort() })
 const legacyOrAmbiguous = (groups) => (groups.length === 1 ? { kind: 'legacy', ...groups[0] } : ambiguous(groups))
 
+// "Quận Bình Thạnh" -> "binh thanh"; numbered districts ("Quận 3") have no usable bare name.
+function bareDistrict(district) {
+  const bare = normalise(district).replace(/^(quan|huyen|thanh pho|thi xa) /, '')
+  return /^\d+$/.test(bare) ? null : bare
+}
+
 // Never guesses between a new unit and an old unit of the same name: returns every reading that fits the text.
 function resolve(e, segment, index) {
   const groups = [...e.olds.values()]
   const news = e.news.map((area) => ({ kind: 'new', area }))
   const named = index.districts.filter((d) => hasWord(segment, d))
+  // "Thủ Dầu Một" for "Thành phố Thủ Dầu Một": a bare name counts when it fits exactly one of this name's districts.
+  const bare = named.length ? [] : groups.filter((g) => { const b = bareDistrict(g.old.district); return b && hasWord(segment, b) })
+  if (new Set(bare.map((g) => g.old.district)).size === 1) return [legacyOrAmbiguous(bare)]
   if (!named.length) {
     const newCodes = new Set(e.news.map((a) => a.code))
     // An old unit that maps only to its same-named new unit adds nothing.
@@ -99,9 +108,18 @@ const mentionEnd = (text, phrase) => {
 }
 // A province outside HCMC named in the text (normalised).
 const provinceIn = (text, index) => index.provinces.find((p) => hasWord(text, p.key))?.name
+// A province that directly follows a ward name ("phường X, Hà Nội", "xã Y tỉnh Cà Mau"); later mentions are other places.
+const provinceAfter = (after, index) =>
+  index.provinces.find((p) => new RegExp(`^ ?((tinh|thanh pho) )?${escapeRegex(p.key)}( |$)`).test(after))?.name
+// The old district of this HCMC name is written next to it, so the place is in HCMC.
+const hcmDistrictNamed = (entry, segment, index) =>
+  index.districts.some((d) => hasWord(segment, d)) || [...(entry?.olds.values() ?? [])].some((g) => {
+    const b = bareDistrict(g.old.district)
+    return b && hasWord(segment, b)
+  })
 
-function outsideMatch(entry, segment, index) {
-  const named = provinceIn(segment, index)
+function outsideMatch(entry, after, index) {
+  const named = provinceAfter(after, index)
   const province = named ?? (entry.provinces.length === 1 ? entry.provinces[0] : null)
   return { kind: 'outside', name: entry.name, province }
 }
@@ -133,11 +151,12 @@ export function findAreas(text, index) {
     const segment = stop < 0 ? after : after.slice(0, stop)
     // A district written after the previous ward belongs to it, not to this one.
     prevEnd = re.lastIndex + Math.max(0, ...index.districts.map((d) => mentionEnd(segment, d)))
-    if (outKey.length > key.length || (outKey && provinceIn(segment, index))) {
-      add(outsideMatch(out.entries.get(outKey), segment, index))
+    const hcm = key ? idx.entries.get(key) : null
+    if (outKey.length > key.length || (outKey && provinceAfter(after, index) && !hcmDistrictNamed(hcm, `${before} ${segment}`, index))) {
+      add(outsideMatch(out.entries.get(outKey), after, index))
       continue
     }
-    for (const match of resolve(idx.entries.get(key), `${before} ${segment}`, index)) add(match)
+    for (const match of resolve(hcm, `${before} ${segment}`, index)) add(match)
   }
   // No ward named, but a province outside HCMC is, and HCMC is not.
   const province = !found.length && !HCM_MENTION.test(norm) ? provinceIn(norm, index) : null
