@@ -15,7 +15,7 @@ const fields = [
 
 async function fixture(t, options = {}) {
   const state = {
-    writes: [], user: { username: 'dan.an', roles: ['citizen'], wardCode: null, token: 'user' },
+    writes: [], fileKeys: [], putKeys: [], user: { username: 'dan.an', roles: ['citizen'], wardCode: null, token: 'user' },
     task: { id: 't1', taskDefinitionKey: 'review', processInstanceId: 'p1', assignee: null, name: 'Cán bộ duyệt' },
     vars: { initiator: 'dan.an', kind: 'a', title: 'Hồ sơ thử', wardCode: '26740' },
     ...options,
@@ -24,8 +24,8 @@ async function fixture(t, options = {}) {
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
     bffToken: async () => 'service',
     draftForm: async () => ({ kind: 'a', title: 'Hồ sơ thử' }),
-    putFile: async () => {},
-    getFile: async () => new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf' } }),
+    putFile: async (key) => { state.putKeys.push(key) },
+    getFile: async (key) => { state.fileKeys.push(key); return new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf' } }) },
     gw: async (_token, path, opts = {}) => {
       if (opts.method && opts.method !== 'GET') state.writes.push({ path, ...opts })
       if (path.includes('/identitylinks')) return [{ type: 'candidate', group: path.includes('process-definitions') ? 'citizen' : 'officer' }]
@@ -261,6 +261,32 @@ test('officers read referred questions and mark them answered', async (t) => {
   assert.deepEqual(state.writes.at(-1).body, { answered: true })
   assert.equal((await call('/api/referred-questions/8/answered')).statusCode, 404)
   assert.equal((await call('/api/referred-questions/x/answered')).statusCode, 404)
+})
+
+test('file downloads reject traversal and issued documents, and are served as nosniff attachments', async (t) => {
+  const { state, call } = await fixture(t)
+  const doc = 'b6a1c0de-0000-4000-8000-000000000001'
+  for (const url of ['/api/files/x/..', `/api/files/./documents%2F${doc}.pdf`, `/api/files/%2E/documents%2F${doc}.pdf`,
+    `/api/files/x/..%2Fdocuments%2F${doc}.pdf`, `/api/files/documents/${doc}.pdf`, `/api/files/${doc}/..`, `/api/files/${doc}/.hidden`]) {
+    assert.equal((await call(url, undefined, 'GET')).statusCode, 404, url)
+  }
+  assert.deepEqual(state.fileKeys, [])
+  const res = await call(`/api/files/${doc}/gi%E1%BA%A5y-t%E1%BB%9D_1.pdf`, undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.headers['x-content-type-options'], 'nosniff')
+  assert.equal(res.headers['content-disposition'], 'attachment')
+  assert.equal(state.fileKeys.length, 1)
+})
+
+test('uploaded file names never start with a dot', async (t) => {
+  const { app, state } = await fixture(t)
+  for (const [name, want] of [['..', '_..'], ['.env', '_.env'], ['a/../b.pdf', 'a_.._b.pdf'], ['giấy.pdf', 'giấy.pdf']]) {
+    const res = await app.inject({ method: 'POST', url: '/api/files', payload: 'x',
+      headers: { authorization: 'Bearer test', 'content-type': 'text/plain', 'x-file-name': encodeURI(name) } })
+    assert.equal(res.statusCode, 200, res.body)
+    assert.equal(res.json().key.split('/')[1], want)
+    assert.equal(state.putKeys.at(-1), res.json().key)
+  }
 })
 
 test('citizen supplement detail carries no officer-only notes', async (t) => {

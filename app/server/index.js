@@ -25,6 +25,7 @@ import { HCM_CODE, areaLd, legacyAreaLd, serviceLd, articleLd, graphLd, province
 const ROOT = new URL('..', import.meta.url).pathname
 const MAX_UPLOAD = 10 * 1024 * 1024
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const FILE_NAME = /^[\p{L}\p{N}_-][\p{L}\p{N}._-]{0,99}$/u
 const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'text/plain'])
 const enc = encodeURIComponent
 
@@ -350,6 +351,7 @@ app.post('/api/files', async (req) => {
   let name = String(req.headers['x-file-name'] ?? 'tep')
   try { name = decodeURIComponent(name) } catch { /* keep the raw header; it is sanitised below */ }
   name = name.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 100)
+  if (!FILE_NAME.test(name)) name = `_${name}`.slice(0, 100) // never a leading dot, so no name is "." or ".."
   const key = `${randomUUID()}/${name}`
   await putFile(key, req.body, req.headers['content-type'])
   return { key }
@@ -357,10 +359,13 @@ app.post('/api/files', async (req) => {
 
 // shortcut: anyone signed in who knows the random key can download; check the owning request when files get sensitive.
 app.get('/api/files/:id/:name', async (req, reply) => {
-  // Issued documents live in the same bucket but are only served through /api/documents/:id/pdf.
-  if (req.params.id === 'documents') throw new HttpError(404, 'Không tìm thấy tệp')
+  // Only keys made by the upload above: a UUID and a name with no leading dot. That rules out ".", ".." and decoded
+  // "/", so a request cannot reach the bucket listing or documents/ (issued PDFs go through /api/documents/:id/pdf).
+  if (!UUID.test(req.params.id) || !FILE_NAME.test(req.params.name)) throw new HttpError(404, 'Không tìm thấy tệp')
   const res = await getFile(`${enc(req.params.id)}/${enc(req.params.name)}`)
   reply.header('Content-Type', res.headers.get('content-type') ?? 'application/octet-stream')
+  reply.header('X-Content-Type-Options', 'nosniff')
+  reply.header('Content-Disposition', 'attachment')
   return reply.send(Buffer.from(await res.arrayBuffer()))
 })
 

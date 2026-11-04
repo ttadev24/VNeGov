@@ -63,12 +63,22 @@ export async function ensureBucket() {
   if (!res.ok && res.status !== 409) throw new Error(`create bucket: HTTP ${res.status}`)
 }
 
+// Defence in depth for the routes' own checks: no empty, "." or ".." segment, raw or percent-encoded, and no encoded separator.
+function checkKey(key) {
+  const bad = key.split('/').some((seg) => {
+    try { const d = decodeURIComponent(seg); return d === '' || d === '.' || d === '..' || /[/\\]/.test(d) } catch { return true }
+  })
+  if (bad) throw new HttpError(404, 'Không tìm thấy tệp')
+}
+
 export async function putFile(key, body, type) {
+  checkKey(key)
   const res = await fetch(`${S3}/${BUCKET}/${key}`, { method: 'PUT', body, headers: { 'Content-Type': type } })
   if (!res.ok) throw new Error(`S3 put: HTTP ${res.status}`)
 }
 
 export async function getFile(key) {
+  checkKey(key)
   const res = await fetch(`${S3}/${BUCKET}/${key}`)
   if (res.status === 404) throw new HttpError(404, 'Không tìm thấy tệp')
   if (!res.ok) throw new Error(`S3 get: HTTP ${res.status}`)
