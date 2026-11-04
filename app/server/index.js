@@ -79,39 +79,65 @@ async function startableDefinition(svc, user, processId) {
 
 app.get('/api/me', async (req) => ({ username: req.user.username, roles: req.user.roles, wardCode: req.user.wardCode }))
 
-app.get('/api/processes', async (req) => {
+// Citizens read the published `jsonld` of a service, never its `draft`.
+const SERVICE_COLUMNS = 'code,name,jsonld,jurisdiction,process_key'
+const publishedServices = (token, filter = '') => gw(token, `/data/services?select=${SERVICE_COLUMNS}&status=eq.xuat-ban${filter}&order=code`)
+const serviceSummary = (r) => ({
+  code: r.code, name: r.name, jurisdiction: r.jurisdiction, documentsRequired: r.jsonld.documentsRequired ?? [],
+  price: r.jsonld.offers?.price ?? null, processingTime: r.jsonld.processingTime ?? null, processKey: r.process_key,
+})
+const latestDefinition = async (svc, key) => {
+  const { data } = await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true&suspended=false`)
+  if (!data[0]) throw new HttpError(404, 'Thủ tục chưa được triển khai')
+  return data[0]
+}
+async function publishedService(token, code) {
+  const [row] = typeof code === 'string' && /^[0-9A-Za-z.-]{1,40}$/.test(code) ? await publishedServices(token, `&code=eq.${enc(code)}`) : []
+  if (!row?.process_key) throw new HttpError(404, 'Không tìm thấy thủ tục')
+  return row
+}
+
+app.get('/api/services', async (req) => {
   const svc = await bffToken()
-  const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&suspended=false&size=100&sort=name')
-  // shortcut: one identity-link call per definition; fine for a handful of processes.
-  const rows = await Promise.all(defs.data.map(async (d) => {
-    const links = await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/identitylinks`)
-    return canStart(links, req.user.roles) ? { id: d.id, key: d.key, name: d.name, fields: await startForm(svc, d.id) } : null
-  }))
-  return rows.filter(Boolean)
+  // shortcut: two workflow calls per service for its start form; fine for a handful of services, cache by definition id when the catalogue grows.
+  return Promise.all((await publishedServices(req.user.token)).map(async (r) =>
+    ({ ...serviceSummary(r), form: await startForm(svc, (await latestDefinition(svc, r.process_key)).id) })))
 })
 
-app.post('/api/agent/draft', aiLimit, async (req) => {
-  const { processId, text } = req.body ?? {}
-  if (typeof text !== 'string' || !text.trim() || text.length > 2000) throw new HttpError(400, 'Hãy mô tả yêu cầu (tối đa 2000 ký tự)')
+app.get('/public/services', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
+  reply.header('Cache-Control', 'no-store')
+  return (await publishedServices(await bffToken())).map(serviceSummary)
+})
+
+app.post('/api/requests/draft', aiLimit, async (req) => {
+  const { serviceCode, conversation } = req.body ?? {}
+  if (typeof conversation !== 'string' || !conversation.trim() || conversation.length > 2000) throw new HttpError(400, 'Hãy mô tả yêu cầu (tối đa 2000 ký tự)')
   const svc = await bffToken()
-  const def = await startableDefinition(svc, req.user, processId)
-  return draftForm(def.name, await startForm(svc, def.id), text)
+  const service = await publishedService(req.user.token, serviceCode)
+  const def = await startableDefinition(svc, req.user, (await latestDefinition(svc, service.process_key)).id)
+  return { values: await draftForm(service.name, await startForm(svc, def.id), conversation) }
 })
 
 app.post('/api/requests', async (req) => {
-  const { processId, values } = req.body ?? {}
+  const { serviceCode, wardCode, values } = req.body ?? {}
   const svc = await bffToken()
-  await startableDefinition(svc, req.user, processId)
-  const props = await startForm(svc, String(processId))
-  const variables = [...toVariables(props, values), { name: 'initiator', type: 'string', value: req.user.username }]
-  const pi = await gw(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, variables } })
-  const title = variables.find((v) => v.name === 'title')?.value ?? pi.processDefinitionName ?? pi.processDefinitionId
+  const service = await publishedService(req.user.token, serviceCode)
+  const known = typeof wardCode === 'string' && /^\d{5}$/.test(wardCode) ? await gw(svc, `/data/areas?select=code&code=eq.${wardCode}`) : []
+  if (!known.length) throw new HttpError(400, 'Phường/xã không hợp lệ')
+  const def = await startableDefinition(svc, req.user, (await latestDefinition(svc, service.process_key)).id)
+  const variables = [
+    ...toVariables(await startForm(svc, def.id), values),
+    { name: 'wardCode', type: 'string', value: wardCode },
+    { name: 'serviceCode', type: 'string', value: service.code },
+    { name: 'initiator', type: 'string', value: req.user.username },
+  ]
+  const pi = await gw(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: def.id, variables } })
   try {
     const [row] = await gw(req.user.token, '/data/requests', {
       method: 'POST',
-      body: { process_instance_id: pi.id, process_key: pi.processDefinitionKey ?? String(processId).split(':')[0], title },
+      body: { process_instance_id: pi.id, process_key: service.process_key, service_code: service.code, ward_code: wardCode, title: service.name },
     })
-    return row
+    return { id: row.id, processInstanceId: row.process_instance_id }
   } catch (e) {
     // Without its row nobody could see the process, so undo it.
     await gw(svc, `/workflow/runtime/process-instances/${enc(pi.id)}`, { method: 'DELETE' }).catch((err) => req.log.error(err))
@@ -122,7 +148,7 @@ app.post('/api/requests', async (req) => {
 app.get('/api/requests', async (req) => {
   const rows = await gw(req.user.token, '/data/requests?order=created_at.desc&limit=50')
   const svc = await bffToken()
-  // shortcut: 2-3 workflow calls per row; fine for 50 rows, use one Flowable query when lists grow.
+  // shortcut: 2-3 workflow calls per row; fine for a citizen's few requests, use one Flowable query when lists grow.
   return Promise.all(rows.map(async (r) => {
     const pid = enc(r.process_instance_id)
     const [hist, vars] = await Promise.all([
@@ -132,13 +158,13 @@ app.get('/api/requests', async (req) => {
     const v = Object.fromEntries(vars.data.map((x) => [x.variable.name, x.variable.value]))
     // Users can write process_instance_id through /data, so the row only counts for the process's initiator.
     if (v.initiator !== req.user.username) return null
-    let status, currentTask = null
-    if (hist.endTime) status = hist.endActivityId === 'end-approved' ? 'Đã duyệt' : 'Từ chối'
+    let status
+    if (hist.endTime) status = v.decision === 'duyet' ? 'da-duyet' : 'tu-choi'
     else {
-      currentTask = (await gw(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data[0] ?? null
-      status = currentTask?.name ?? 'Hồ sơ đang được xử lý'
+      const open = (await gw(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data
+      status = open.some((t) => t.taskDefinitionKey === 'supplement') ? 'can-bo-sung' : 'dang-xu-ly'
     }
-    return { ...r, title: v.title ?? r.title, process: hist.processDefinitionName, status, done: Boolean(hist.endTime), comment: v.comment }
+    return { ...r, status, comment: v.comment ?? null }
   })).then((list) => list.filter(Boolean))
 })
 

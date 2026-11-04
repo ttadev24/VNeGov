@@ -34,7 +34,7 @@ END $$;
 -- app_user reads through the view: the filer sees own documents, an officer sees own ward; nobody writes.
 SET LOCAL ROLE app_user;
 SELECT set_config('request.jwt.claims', '{"preferred_username":"dan.an"}', true);
-INSERT INTO api.requests (process_instance_id, process_key, title) VALUES ('t1', 'xac-nhan-hon-nhan', 'Thử');
+INSERT INTO api.requests (process_instance_id, process_key, service_code, ward_code, title) VALUES ('t1', 'xac-nhan-hon-nhan', '1.001193', '26740', 'Thử');
 DO $$ BEGIN
   ASSERT (SELECT count(*) FROM api.document_list) = 1;
   ASSERT (SELECT status FROM api.document_list) = 'da-thu-hoi';

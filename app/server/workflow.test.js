@@ -5,6 +5,8 @@ import { buildApp } from './index.js'
 import { HttpError } from './forms.js'
 
 const DEF = { id: 'dich-vu:1:1', key: 'dich-vu', name: 'Dịch vụ thử' }
+const SERVICE = { code: '1.001193', name: 'Đăng ký khai sinh', jurisdiction: 'noi-cu-tru', process_key: 'svc-1-001193',
+  jsonld: { documentsRequired: [{ name: 'Tờ khai', required: true }], offers: { price: 0 }, processingTime: 'P1D' } }
 const fields = [
   { id: 'kind', name: 'Loại', writable: true, required: true, type: 'enum', enumValues: [{ id: 'a', name: 'A' }] },
   { id: 'title', name: 'Nội dung', writable: true, required: true, type: 'string' },
@@ -38,9 +40,11 @@ async function fixture(t, options = {}) {
       if (path === '/workflow/runtime/tasks/t1') return opts.method ? null : state.task
       if (path === '/workflow/runtime/process-instances/p1') return { processDefinitionId: DEF.id, processDefinitionName: DEF.name }
       if (path === '/workflow/runtime/process-instances' && opts.method === 'POST') return { id: 'p1', processDefinitionKey: DEF.key }
+      if (path.startsWith('/data/services?')) return [SERVICE]
+      if (path.startsWith('/data/areas?')) return path.endsWith('code=eq.26740') ? [{ code: '26740' }] : []
       if (path === '/data/requests') return [{ id: 1, ...opts.body }]
       if (path.startsWith('/data/requests?')) return state.requests ?? []
-      if (path.startsWith('/workflow/history/historic-process-instances/')) return { processDefinitionName: DEF.name }
+      if (path.startsWith('/workflow/history/historic-process-instances/')) return { processDefinitionName: DEF.name, ...state.hist }
       if (path.startsWith('/workflow/history/historic-variable-instances?')) {
         const id = new URLSearchParams(path.split('?')[1]).get('processInstanceId')
         return { data: Object.entries(state.variablesByProcess?.[id] ?? state.vars).map(([name, value]) => ({ variable: { name, value } })) }
@@ -65,37 +69,69 @@ test('/api/me returns the roles and the ward of the officer, and needs a login',
   assert.deepEqual((await call('/api/me', undefined, 'GET')).json(), { username: 'canbo.saigon', roles: ['officer'], wardCode: '26740' })
 })
 
-test('catalog hides disallowed processes and draft keeps its response contract', async (t) => {
+const filing = { serviceCode: SERVICE.code, wardCode: '26740', values: { kind: 'a', title: 'Hồ sơ thử' } }
+
+test('services list carries the form and the public list does not', async (t) => {
+  const { app, call } = await fixture(t)
+  const [svc] = (await call('/api/services', undefined, 'GET')).json()
+  assert.deepEqual([svc.code, svc.price, svc.processingTime, svc.processKey, svc.form.length], ['1.001193', 0, 'P1D', 'svc-1-001193', fields.length])
+  const [pub] = (await app.inject({ method: 'GET', url: '/public/services' })).json()
+  assert.equal(pub.code, '1.001193')
+  assert.equal('form' in pub, false)
+})
+
+test('start requires a known wardCode', async (t) => {
   const { state, call } = await fixture(t)
-  assert.equal((await call('/api/processes', undefined, 'GET')).json().length, 1)
-  const draft = await call('/api/agent/draft', { processId: DEF.id, text: 'Em cần làm thủ tục' })
-  assert.deepEqual(draft.json(), { kind: 'a', title: 'Hồ sơ thử' })
-  assert.equal((await call('/api/agent/draft', { processId: DEF.id, text: '' })).statusCode, 400)
+  for (const wardCode of [undefined, '00000', 'abc', 26740]) {
+    const res = await call('/api/requests', { ...filing, wardCode })
+    assert.equal(res.statusCode, 400, res.body)
+    assert.equal(res.json().message, 'Phường/xã không hợp lệ')
+  }
+  assert.equal(state.writes.length, 0)
+})
+
+test('start variables include wardCode and serviceCode, and the initiator cannot be forged', async (t) => {
+  const { state, call } = await fixture(t)
+  const res = await call('/api/requests', { ...filing, values: { ...filing.values, initiator: 'dan.binh', wardCode: '99999' } })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), { id: 1, processInstanceId: 'p1' })
+  const variables = Object.fromEntries(state.writes.find((w) => w.path === '/workflow/runtime/process-instances').body.variables.map((v) => [v.name, v.value]))
+  assert.deepEqual([variables.wardCode, variables.serviceCode, variables.initiator], ['26740', '1.001193', 'dan.an'])
+  assert.deepEqual(state.writes.find((w) => w.path === '/data/requests').body,
+    { process_instance_id: 'p1', process_key: 'svc-1-001193', service_code: '1.001193', ward_code: '26740', title: 'Đăng ký khai sinh' })
+  assert.equal((await call('/api/requests', { ...filing, values: { kind: 'a' } })).statusCode, 400)
+  assert.equal((await call('/api/requests', { ...filing, values: { kind: 'khac', title: 'x' } })).statusCode, 400)
+})
+
+test('draft returns values but writes nothing', async (t) => {
+  const { state, call } = await fixture(t)
+  const draft = await call('/api/requests/draft', { serviceCode: SERVICE.code, conversation: 'Em cần làm khai sinh' })
+  assert.deepEqual(draft.json(), { values: { kind: 'a', title: 'Hồ sơ thử' } })
+  assert.equal((await call('/api/requests/draft', { serviceCode: SERVICE.code, conversation: '' })).statusCode, 400)
+  assert.equal(state.writes.length, 0)
   state.user = { username: 'canbo.saigon', roles: ['officer'], wardCode: '26740', token: 'user' }
-  assert.deepEqual((await call('/api/processes', undefined, 'GET')).json(), [])
-  assert.equal((await call('/api/agent/draft', { processId: DEF.id, text: 'x' })).statusCode, 403)
+  assert.equal((await call('/api/requests/draft', { serviceCode: SERVICE.code, conversation: 'x' })).statusCode, 403)
 })
 
-test('request creation ignores injected initiator and rejects an incomplete form', async (t) => {
-  const { state, call } = await fixture(t)
-  const created = await call('/api/requests', { processId: DEF.id, values: { kind: 'a', title: 'Hồ sơ thử', initiator: 'dan.binh' } })
-  assert.equal(created.statusCode, 200, created.body)
-  const variables = state.writes.find((w) => w.path === '/workflow/runtime/process-instances').body.variables
-  assert.equal(variables.find((v) => v.name === 'initiator').value, 'dan.an')
-  assert.equal((await call('/api/requests', { processId: DEF.id, values: { kind: 'a' } })).statusCode, 400)
-  assert.equal((await call('/api/requests', { processId: DEF.id, values: { kind: 'khac', title: 'x' } })).statusCode, 400)
-})
-
-test('request list drops a forged process link', async (t) => {
-  const { call } = await fixture(t, {
-    requests: [{ id: 1, process_instance_id: 'p1', title: 'Cũ' }, { id: 2, process_instance_id: 'p2', title: 'Giả mạo' }],
-    variablesByProcess: { p1: { initiator: 'dan.an', title: 'Mới' }, p2: { initiator: 'dan.binh', title: 'Bí mật' } },
+test('citizen sees only own requests, with status and officer comment', async (t) => {
+  const { state, call } = await fixture(t, {
+    requests: [{ id: 1, process_instance_id: 'p1', title: 'Đăng ký khai sinh' }, { id: 2, process_instance_id: 'p2', title: 'Giả mạo' }],
+    variablesByProcess: { p1: { initiator: 'dan.an' }, p2: { initiator: 'dan.binh', comment: 'Bí mật' } },
   })
   const res = await call('/api/requests', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
-  assert.equal(res.json().length, 1)
-  assert.equal(res.json()[0].title, 'Mới')
+  assert.deepEqual(res.json().map((r) => [r.id, r.status]), [[1, 'dang-xu-ly']])
   assert.equal(res.body.includes('Bí mật'), false)
+
+  state.task = { ...state.task, taskDefinitionKey: 'supplement' }
+  state.variablesByProcess.p1 = { initiator: 'dan.an', comment: 'Thiếu tờ khai' }
+  assert.deepEqual((await call('/api/requests', undefined, 'GET')).json().map((r) => [r.status, r.comment]), [['can-bo-sung', 'Thiếu tờ khai']])
+
+  state.hist = { endTime: '2026-11-04T00:00:00Z' }
+  state.variablesByProcess.p1 = { initiator: 'dan.an', decision: 'duyet' }
+  assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'da-duyet')
+  state.variablesByProcess.p1 = { initiator: 'dan.an', decision: 'tu-choi' }
+  assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'tu-choi')
 })
 
 test('only candidate officers complete a task, and the completion records who did it', async (t) => {

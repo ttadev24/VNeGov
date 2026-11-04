@@ -55,4 +55,16 @@ check "assistant: question too long" 400 "$(curl -s -o /dev/null -w '%{http_code
 codes=$(for _ in $(seq 11); do curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' -d '{}' "$PUB/public/ask"; done)
 check "assistant: rate limited within a minute" 429 "$(tail -1 <<<"$codes")"
 
+# Filing: dan.an files a birth registration for ward 26740 and sees it being processed.
+post() { curl -s -X POST -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/json' -d "$3" "$APP$2"; } # user path body
+check "public services: khai sinh is published" 1 "$(curl -s "$PUB/public/services" | jq '[.[] | select(.code == "1.001193")] | length')"
+svc=$(call an /services | jq -c '.[] | select(.code == "1.001193")')
+check "services: form comes with the service" true "$(jq '.form | length > 0' <<<"$svc")"
+values=$(jq -c '[.form[] | select(.writable)] | map({key: .id, value: (if .type == "date" then "2026-01-15" elif .type == "enum" then .enumValues[0].id elif .type == "long" then 1 else "Nguyễn Văn An" end)}) | from_entries' <<<"$svc")
+check "filing: unknown ward is refused" 400 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer ${tokens[an]}" -H 'Content-Type: application/json' \
+  -d "{\"serviceCode\":\"1.001193\",\"wardCode\":\"00000\",\"values\":$values}" "$APP/requests")"
+filed=$(post an /requests "{\"serviceCode\":\"1.001193\",\"wardCode\":\"26740\",\"values\":$values}")
+check "filing: request created" true "$(jq 'has("processInstanceId")' <<<"$filed")"
+check "filing: appears as dang-xu-ly" dang-xu-ly "$(call an /requests | jq -r --arg p "$(jq -r .processInstanceId <<<"$filed")" '.[] | select(.process_instance_id == $p) | .status')"
+
 exit $fail

@@ -18,6 +18,11 @@ CREATE POLICY own_rows ON api.requests
   USING (owner = current_setting('request.jwt.claims', true)::json ->> 'preferred_username')
   WITH CHECK (owner = current_setting('request.jwt.claims', true)::json ->> 'preferred_username');
 
+-- Where a request was filed. Older databases may hold rows without them: add with a default, then drop it.
+ALTER TABLE api.requests ADD COLUMN IF NOT EXISTS service_code text NOT NULL DEFAULT '';
+ALTER TABLE api.requests ADD COLUMN IF NOT EXISTS ward_code text NOT NULL DEFAULT '';
+ALTER TABLE api.requests ALTER COLUMN service_code DROP DEFAULT, ALTER COLUMN ward_code DROP DEFAULT;
+
 -- The purchase flow is gone; drop its budget table from databases created earlier.
 DROP TABLE IF EXISTS api.budgets;
 
