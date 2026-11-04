@@ -16,7 +16,9 @@
 - PoF deadline 17:00 06/12/2026; release tag `v1.0.0` before it (tagging/pushing only after the user says so). Final demo 10/12/2026.
 - Every task keeps `cd app && npm test`, `scripts/smoke.sh`, `scripts/e2e.sh` green (e2e is rewritten in Task 1 and extended by later tasks).
 - New components: OSI licence only. Never bpmn-js / form-js (bpmn.io licence). Never `quangtam/vietnam-address-database` (no licence).
+<!-- REUSE-IgnoreStart -->
 - Every new file carries `SPDX-License-Identifier: Apache-2.0`; third-party data files are declared in `REUSE.toml` with their own licence (MIT for `vietnamadminunits`-derived data) and the licence text in `LICENSES/`.
+<!-- REUSE-IgnoreEnd -->
 - Clean install stays `./scripts/init-env.sh && docker compose up -d`, on both `linux/amd64` and `linux/arm64` (demo box: ASUS Ascent GX10, GB10, 128 GB unified memory).
 - Realm/DB changes apply only on empty volumes; test with `docker compose down && docker volume rm dxos_pgdata dxos_jwks dxos_s3data` (keep `dxos_ollama`).
 - No ward/procedure logic in Tier 1 (`docker-compose.yml`, `platform/` except the realm roles/users/mapper in Task 1).

@@ -1,179 +1,65 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-# Thêm một quy trình CTSV mới trong 10 phút
+# Thêm một thủ tục mới bằng trình thiết kế
 
-Ví dụ: quy trình **"Xác nhận điểm rèn luyện"** (khóa `xac-nhan-drl`). Sinh viên chọn học kỳ và mục đích, hệ thống kiểm tra điều kiện bằng một hàm SQL, AI đọc ghi chú, cán bộ CTSV duyệt hoặc từ chối. Không sửa dòng mã JavaScript hay Vue nào: form, danh mục, quyền khởi tạo và hàng việc đều sinh từ file BPMN.
+Ví dụ: thủ tục **"Chứng thực chữ ký trong giấy tờ, văn bản"**. Người quản trị nghiệp vụ nhập giấy tờ, lệ phí, thời hạn, các trường tờ khai và chọn căn cứ pháp lý từ kho điều luật; bấm **Xuất bản** là thủ tục có ngay trong danh mục, có biểu mẫu nộp, có URI dữ liệu liên kết và được trợ lý trích dẫn. Không vẽ BPMN, không sửa mã: luồng Flowable sinh từ khuôn chung (tiếp nhận → AI ghi chú → cán bộ duyệt, trả lại bổ sung hoặc từ chối).
 
-Cần có: hệ thống đang chạy (`docker compose up -d`, xem [README](../../README.md)) và file `.env` đã sinh bởi `scripts/init-env.sh`. Lệnh chạy từ thư mục gốc của kho mã.
+Cần có: hệ thống đang chạy (`docker compose up -d`, xem [README](../../README.md)) và tài khoản có vai trò `designer` (tài khoản thử `quantri`, mật khẩu `DEMO_USER_PASSWORD` trong `.env`).
 
-## Bước 1. Sao chép quy trình mẫu (1 phút)
+## Bước 1. Mở trình thiết kế
 
-```bash
-cp app/processes/xac-nhan-sinh-vien.bpmn20.xml app/processes/xac-nhan-drl.bpmn20.xml
-```
+Mở http://localhost:8000, **Đăng nhập** bằng `quantri`, chọn tab **Thiết kế thủ tục**, bấm **Thêm thủ tục mới**.
 
-## Bước 2. Sửa file BPMN (4 phút)
+## Bước 2. Thông tin chung
 
-Mở `app/processes/xac-nhan-drl.bpmn20.xml` và sửa theo bảng:
+| Ô | Ví dụ | Ghi chú |
+|---|---|---|
+| Mã thủ tục | mã trên Cổng Dịch vụ công quốc gia | chữ thường, số, dấu chấm, gạch ngang, 3–40 ký tự; không trùng thủ tục đã có. Luồng Flowable có khóa `svc-<mã>` |
+| Tên thủ tục | Chứng thực chữ ký trong giấy tờ, văn bản | 5–200 ký tự |
+| Lĩnh vực | Chứng thực | |
+| Lệ phí (đồng) | `10000` | số nguyên không âm |
+| Mô tả lệ phí, kèm căn cứ | 10.000 đồng/trường hợp (Thông tư 226/2016/TT-BTC, Điều 4 khoản 2) | trợ lý đọc ô này; con số phải có trong một Điều được chọn ở bước 5 |
+| Thời hạn giải quyết (ISO 8601) | `P1D` | `P1D` = 1 ngày làm việc, `P3D` = 3 ngày |
+| Ghi chú thời hạn | Trong ngày tiếp nhận; tiếp nhận sau 15 giờ thì trả trong ngày làm việc tiếp theo (NĐ 23/2015, Điều 7) | chỉ nêu điều mà Điều được trích nói |
 
-| Việc | Sửa gì |
+**Nơi nộp hồ sơ:** "Phường/xã nơi cư trú" (`noi-cu-tru`: hồ sơ vào hàng việc của phường nơi người nộp cư trú) hoặc "Bất kỳ phường/xã nào" (`bat-ky`: người dân chọn phường). Chứng thực chữ ký không phụ thuộc nơi cư trú (NĐ 23/2015 Điều 5 khoản 5), nên chọn `bat-ky`.
+
+## Bước 3. Giấy tờ phải nộp
+
+Bấm **Thêm giấy tờ** cho từng giấy, đánh dấu **Bắt buộc** khi cần; kéo để đổi thứ tự. Phải có ít nhất một giấy tờ bắt buộc. Ví dụ: "Bản chính hoặc bản sao có chứng thực giấy tờ tùy thân còn giá trị sử dụng"; "Giấy tờ, văn bản mà mình sẽ ký".
+
+Danh sách này lấy từ trang thủ tục trên Cổng Dịch vụ công quốc gia. Trợ lý trích chính thủ tục này khi nói về giấy tờ; nếu muốn trích điều luật quy định giấy tờ, Điều đó phải có trong kho (`app/data/laws/`, xem [app/data/README.md](../../app/data/README.md)).
+
+## Bước 4. Thông tin người dân khai
+
+Bấm **Thêm trường** cho từng ô của tờ khai, kéo để đổi thứ tự:
+
+| Ô | Ý nghĩa |
 |---|---|
-| Đổi định danh | `<process id="xac-nhan-drl" name="Xác nhận điểm rèn luyện" ...>`. `id` là khóa quy trình, viết thường, không dấu; `name` hiện trên màn hình |
-| Ai được xin | Thuộc tính `flowable:candidateStarterGroups="sinh-vien"` trên `<process>`: chỉ người có vai trò này thấy quy trình trong "Tạo đề nghị" và khởi tạo được. Bỏ thuộc tính thì mọi người đăng nhập đều thấy |
-| Luật kiểm tra | `dataObject` tên `screeningRule`, giá trị là tên hàm SQL (bước 3). Ở ví dụ: `check_training_score` |
-| Form của sinh viên | Các `flowable:formProperty` trong `startEvent`. Kiểu hỗ trợ: `string`, `long`, `enum` (kèm các `flowable:value`) |
-| Form của cán bộ | `userTask` `ctsvReview` giữ nguyên các trường `decision` (giá trị `duyet`, `tu-choi`), `comment` |
-| Bỏ bước cấp giấy | Xóa `serviceTask` `issue`, cổng `gwIssued` và `documentTemplate`; nối nhánh `duyet` của `gwDecision` thẳng tới `end-approved` |
+| Nhãn trường | Chữ hiện trên biểu mẫu, ví dụ "Họ và tên người yêu cầu" |
+| Mã trường | Tên biến trong quy trình, bắt đầu bằng chữ cái, 2–31 ký tự chữ, số hoặc `_`, ví dụ `requester_name`. Không dùng mã hệ thống (báo lỗi nếu trùng) |
+| Kiểu | Văn bản, Số, Ngày, Lựa chọn (mỗi dòng một lựa chọn, 2–20), Tệp đính kèm |
+| Bắt buộc | Kiểm tra ở cả giao diện lẫn BFF |
 
-Bước cấp giấy (`issue-document`) chỉ phát hành được bốn loại giấy xác nhận sinh viên: sổ ghi kiểm tra `doc_type` trong `vay-von`, `nvqs`, `xe-buyt`, `bo-sung`, và mẫu PDF chỉ có một. Quy trình mới không cấp giấy có QR thì bỏ bước này như trên. Muốn cấp giấy loại mới, cần thêm loại vào ràng buộc `CHECK` của `api.documents` và viết mẫu PDF trong `app/server/documents.js` (ngoài phạm vi hướng dẫn này).
+Ô **"Cấp giấy có mã QR"** thêm hai trường bắt buộc họ tên và ngày sinh người được cấp, và nhập số tháng giấy có giá trị (1–120). Chỉ bật khi kết quả của thủ tục là một giấy cấp ra (như xác nhận tình trạng hôn nhân); không bật cho chứng thực.
 
-Kết quả đầy đủ của ví dụ:
+## Bước 5. Căn cứ pháp lý
 
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!-- SPDX-License-Identifier: Apache-2.0 -->
-<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
-             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-             xmlns:xsd="http://www.w3.org/2001/XMLSchema"
-             xmlns:flowable="http://flowable.org/bpmn"
-             targetNamespace="https://dxos.local/processes">
-  <process id="xac-nhan-drl" name="Xác nhận điểm rèn luyện" isExecutable="true" flowable:candidateStarterGroups="sinh-vien">
+Ở ô **Tìm Điều luật** gõ số văn bản, số Điều hoặc tiêu đề (ví dụ `23/2015`, `226/2016`), bấm **Tìm**, chọn các Điều cần. Ví dụ: NĐ 23/2015 Điều 5 (thẩm quyền, không phụ thuộc nơi cư trú), Điều 7 (thời hạn), TT 226/2016 Điều 4 (mức phí). Chỉ chọn được Điều đã có trong kho; mọi lệ phí, thời hạn ghi ở bước 2 phải có nguyên văn trong một Điều đã chọn, nếu không trợ lý sẽ chuyển câu hỏi cho cán bộ thay vì trả lời.
 
-    <dataObject id="screeningRule" name="screeningRule" itemSubjectRef="xsd:string">
-      <extensionElements><flowable:value>check_training_score</flowable:value></extensionElements>
-    </dataObject>
+## Bước 6. Lưu nháp, xuất bản
 
-    <startEvent id="start">
-      <extensionElements>
-        <flowable:formProperty id="semester" name="Học kỳ" type="enum" required="true">
-          <flowable:value id="hk1" name="Học kỳ 1"/>
-          <flowable:value id="hk2" name="Học kỳ 2"/>
-        </flowable:formProperty>
-        <flowable:formProperty id="title" name="Mục đích cụ thể" type="string" required="true"/>
-        <flowable:formProperty id="note" name="Ghi chú cho phòng CTSV" type="string"/>
-      </extensionElements>
-    </startEvent>
-    <sequenceFlow sourceRef="start" targetRef="screen"/>
+- **Lưu nháp** giữ bản đang sửa; nếu thủ tục đã xuất bản, bản đang chạy vẫn giữ nguyên cho đến lần xuất bản sau.
+- **Xuất bản** (xác nhận thêm một lần): BFF kiểm tra rào chắn và trả danh sách lỗi nếu thiếu giấy tờ bắt buộc, thiếu căn cứ, căn cứ không có trong kho, mã trường sai hoặc trùng, thời hạn không đúng ISO 8601, lệ phí không hợp lệ. Hợp lệ thì BFF triển khai luồng `svc-<mã>` lên Flowable, ghi thủ tục ở trạng thái "Đã xuất bản" và cập nhật chỉ mục của trợ lý. Nhấn Enter trong một ô không xuất bản.
 
-    <serviceTask id="screen" name="Sàng lọc điều kiện" flowable:type="external-worker" flowable:topic="ai-screen"/>
-    <!-- Nếu worker không chạy, sau 2 phút hồ sơ vẫn đến cán bộ. -->
-    <boundaryEvent id="screenTimeout" attachedToRef="screen" cancelActivity="true">
-      <timerEventDefinition><timeDuration>PT2M</timeDuration></timerEventDefinition>
-    </boundaryEvent>
-    <sequenceFlow sourceRef="screen" targetRef="ctsvReview"/>
-    <sequenceFlow sourceRef="screenTimeout" targetRef="ctsvReview"/>
+## Bước 7. Kiểm tra
 
-    <userTask id="ctsvReview" name="Phòng CTSV duyệt" flowable:candidateGroups="ctsv">
-      <extensionElements>
-        <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
-          <flowable:value id="duyet" name="Duyệt"/>
-          <flowable:value id="tu-choi" name="Từ chối"/>
-        </flowable:formProperty>
-        <flowable:formProperty id="comment" name="Ý kiến" type="string"/>
-      </extensionElements>
-    </userTask>
-    <sequenceFlow sourceRef="ctsvReview" targetRef="gwDecision"/>
+1. Tab **Thủ tục** (không cần đăng nhập): thủ tục mới có trong danh mục.
+2. Mở `http://localhost:8000/id/service/<mã>`: trang dữ liệu liên kết của thủ tục, `legislation` trỏ tới từng Điều đã chọn. JSON-LD: `curl -H 'Accept: application/ld+json' http://localhost:8000/id/service/<mã>`.
+3. Tab **Hỏi đáp**: hỏi "Chứng thực chữ ký mất phí bao nhiêu?". Câu trả lời trích thủ tục mới hoặc TT 226/2016 Điều 4, và có nút **Tạo hồ sơ** khi thủ tục được trích.
+4. Đăng nhập `dan.an`, **Tạo hồ sơ**, chọn phường nộp (thủ tục `bat-ky`), gửi; đăng nhập cán bộ của phường đó (`canbo.saigon` cho Phường Sài Gòn) để thấy hồ sơ trong **Hồ sơ chờ duyệt** cùng ghi chú AI.
 
-    <exclusiveGateway id="gwDecision"/>
-    <sequenceFlow sourceRef="gwDecision" targetRef="end-approved">
-      <conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression>
-    </sequenceFlow>
-    <sequenceFlow sourceRef="gwDecision" targetRef="end-rejected">
-      <conditionExpression xsi:type="tFormalExpression">${decision != 'duyet'}</conditionExpression>
-    </sequenceFlow>
+## Giới hạn
 
-    <endEvent id="end-approved" name="Đã duyệt"/>
-    <endEvent id="end-rejected" name="Từ chối"/>
-  </process>
-</definitions>
-```
-
-Mỗi file mới trong kho mã cần dòng SPDX-License-Identifier với giá trị `Apache-2.0` (như ở trên) để `reuse lint` qua.
-
-### Những id mà ứng dụng tin cậy
-
-Form thì tự do, nhưng một số id được mã BFF và giao diện dùng chung, nên đổi là hỏng:
-
-| Id | Dùng ở đâu |
-|---|---|
-| Biến `initiator` | BFF tự thêm khi sinh viên gửi: là username (MSSV) của người gửi. Hàm luật dùng để tra hồ sơ |
-| `title` | Tiêu đề trong "Đề nghị của tôi" và hàng việc. Thiếu thì dùng tên quy trình |
-| `note` | Ghi chú mà bước `ai-screen` cho AI đọc. Thiếu thì AI không có gì để đọc |
-| `docType` | Nhãn loại giấy đưa cho AI để đối chiếu với ghi chú. Ví dụ trên không có nên nhãn loại giấy để trống; muốn AI đối chiếu loại giấy với ghi chú thì thêm `docType` kiểu `enum` |
-| `decision` (`duyet`/`tu-choi`) | Nút "Duyệt N hồ sơ hợp lệ" gửi `decision = duyet` cho mọi hồ sơ có nhãn `hop-le`, ở mọi quy trình |
-| Mã kết thúc `end-approved` | "Đề nghị của tôi" hiện "Đã duyệt" khi quy trình kết thúc ở đây, mọi mã khác hiện "Từ chối" |
-| `topic` `ai-screen`, `issue-document` | Worker của BFF nhận việc theo topic này |
-
-## Bước 3. Viết hàm luật (3 phút)
-
-Luật nằm trong PostgreSQL. Tạo `app/sql/004_training_score.sql`:
-
-```sql
--- SPDX-License-Identifier: Apache-2.0
-CREATE OR REPLACE FUNCTION api.check_training_score(p jsonb) RETURNS jsonb
-LANGUAGE plpgsql STABLE AS $$
-DECLARE
-  s api.students;
-  reasons text[] := '{}';
-BEGIN
-  SELECT * INTO s FROM api.students WHERE student_id = p ->> 'initiator';
-  IF NOT FOUND THEN
-    reasons := array_append(reasons, 'Không tìm thấy sinh viên');
-  ELSIF s.status <> 'dang-hoc' THEN
-    reasons := array_append(reasons, 'Sinh viên không ở trạng thái đang học');
-  END IF;
-  RETURN jsonb_build_object('ok', cardinality(reasons) = 0, 'reasons', to_jsonb(reasons));
-END $$;
-
-REVOKE EXECUTE ON FUNCTION api.check_training_score(jsonb) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION api.check_training_score(jsonb) TO app_service;
-
-NOTIFY pgrst, 'reload schema';
-```
-
-Quy ước hàm luật:
-
-- **Tên:** chỉ gồm `a-z` và `_` (BFF từ chối tên khác, kể cả chữ số), nằm trong schema `api`, trùng với giá trị `screeningRule` trong BPMN.
-- **Đầu vào:** một tham số `p jsonb` là **tất cả biến của quy trình**: các trường form (`semester`, `title`, `note`, ...), `initiator`, `screeningRule`.
-- **Đầu ra:** `{"ok": boolean, "reasons": [text, ...]}`. `ok = false` cho nhãn `khong-du-dieu-kien` kèm lý do bằng tiếng Việt; hồ sơ vẫn đến cán bộ, cán bộ được từ chối hoặc duyệt ngoại lệ. Luật không tự từ chối thay người.
-- **Quyền:** `GRANT EXECUTE ... TO app_service` (BFF gọi bằng token `dxos-bff`), `REVOKE ... FROM PUBLIC`.
-- **`NOTIFY pgrst, 'reload schema';`** ở cuối file để PostgREST thấy hàm mới. File chạy mỗi lần `docker compose up` nên dùng `CREATE OR REPLACE`.
-
-Áp dụng ngay, không cần dựng lại ảnh:
-
-```bash
-docker compose run --rm app-migrate
-```
-
-Nên kèm một kiểm thử trong `app/sql/tests/` (mẫu: `002_students_test.sql`) và chạy `./scripts/test-sql.sh`.
-
-## Bước 4. Triển khai (1 phút)
-
-```bash
-./scripts/deploy-process.sh app/processes/xac-nhan-drl.bpmn20.xml
-```
-
-Lệnh in `id` của bản triển khai. Triển khai lại cùng khóa sẽ tạo phiên bản mới; hồ sơ đang chạy giữ phiên bản cũ. Không cần khởi động lại ứng dụng. (Nếu bạn dựng lại ảnh `app`, BFF cũng tự triển khai các file trong `app/processes/` mà khóa của chúng chưa có trên nền tảng, nhưng không cập nhật khóa đã có.)
-
-## Bước 5. Kiểm tra (1 phút)
-
-Trên giao diện http://localhost:8000: đăng nhập `2280600001` (mật khẩu `DEMO_USER_PASSWORD` trong `.env`), mục **Tạo đề nghị** có thẻ "Xác nhận điểm rèn luyện" (nhấn **Làm mới** nếu chưa thấy), gửi một đề nghị. Đăng nhập `canbo.ctsv`, mục **Việc cần xử lý** có hồ sơ kèm nhãn AI. Đăng nhập `2280600002` (đang bảo lưu) và gửi thử: nhãn là "Không đủ điều kiện". Cán bộ không có thẻ này trong "Tạo đề nghị" vì `candidateStarterGroups` là `sinh-vien`.
-
-Hoặc kiểm tra bằng lệnh:
-
-```bash
-set -a; . ./.env; set +a
-TOKEN=$(curl -s http://localhost:8080/realms/dxos/protocol/openid-connect/token \
-  -d grant_type=password -d client_id=dxos-web -d username=2280600001 \
-  --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
-curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/processes | jq '.[] | {key, name}'
-```
-
-## Khi không thấy như mong đợi
-
-| Triệu chứng | Nguyên nhân thường gặp |
-|---|---|
-| Lệnh `deploy-process.sh` lỗi | Chưa có `.env`, hoặc `jq`/`curl` chưa cài, hoặc XML sai (mở file bằng trình duyệt để thấy lỗi cú pháp) |
-| Quy trình không hiện trong "Tạo đề nghị" | Vai trò của bạn không nằm trong `candidateStarterGroups` |
-| Hồ sơ đến cán bộ nhưng không có nhãn AI | Worker lỗi (tên hàm sai, thiếu `GRANT`, hàm chưa nạp). Xem `docker compose logs app \| grep "worker failed"`. Sau 2 phút, hẹn giờ cũng đẩy hồ sơ sang cán bộ khi worker không chạy |
-| Mọi hồ sơ đều "Không đủ điều kiện" | Hàm luật trả `ok = false`; kiểm tra `initiator` có trong `api.students` (nạp bằng `scripts/import-csv.sh`) |
-| Hồ sơ có dòng "Trợ lý AI không khả dụng" | Ollama chưa tải xong model hoặc chưa chạy; luật vẫn quyết định, cán bộ tự đọc ghi chú |
+- Mọi thủ tục dùng cùng một luồng; luồng khác (thêm bước lãnh đạo ký, liên thông nhiều cơ quan) phải sửa khuôn `app/processes/template/ward-service.bpmn20.xml.tpl`, tức sửa mã ([ADR 0010](../adr/0010-thiet-ke-thu-tuc.md)).
+- Thêm một văn bản hoặc Điều mới vào kho là thêm vào `app/data/laws/` (chép nguyên văn từ nguồn chính thức, ghi `sourceUrl` và `checkedAt`) rồi khởi động lại ứng dụng; trình thiết kế không nhập điều luật.
+- Mỗi lần xuất bản nội dung khác tạo một phiên bản quy trình mới trong Flowable; hồ sơ đang chạy giữ phiên bản cũ.

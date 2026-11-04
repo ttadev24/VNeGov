@@ -57,7 +57,7 @@ const empty = computed(() => chain.value && !chain.value.columns[1].length)
 
 <template>
   <section aria-labelledby="h-graph">
-    <h2 id="h-graph">Đô thị: từ phường cũ đến căn cứ pháp lý</h2>
+    <h2 id="h-graph">Đồ thị: từ phường cũ đến căn cứ pháp lý</h2>
     <p class="lead">Nhập tên phường/xã cũ hoặc mới. Sơ đồ đi từ đơn vị cũ, qua phường/xã mới, đến các thủ tục áp dụng ở TP.HCM và Điều luật làm căn cứ.</p>
     <form class="ask-form" @submit.prevent="show">
       <label for="ward-name">Tên phường/xã</label>

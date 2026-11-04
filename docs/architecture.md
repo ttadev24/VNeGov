@@ -1,45 +1,50 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Kiến trúc
 
-Hệ thống chia thành ba lớp. Mọi logic của Phòng CTSV nằm ở Tầng 2; Tầng 1 giữ tổng quát và không biết "giấy xác nhận sinh viên" là gì.
+Hệ thống chia thành ba lớp. Mọi nghiệp vụ phường, xã nằm ở Tầng 2 (`app/`); Tầng 1 giữ tổng quát và không biết "phường", "thủ tục" hay "giấy xác nhận tình trạng hôn nhân" là gì.
 
 ```mermaid
 flowchart TB
   subgraph Client["Lớp người dùng"]
-    SV["Sinh viên (trình duyệt)"]
-    CB["Cán bộ CTSV (trình duyệt)"]
-    TP["Bên nhận: ngân hàng, phường (quét QR, không đăng nhập)"]
+    ND["Người dân (trình duyệt, điện thoại)"]
+    CB["Cán bộ một cửa"]
+    QT["Quản trị nghiệp vụ"]
+    TP["Bên nhận giấy (quét QR, không đăng nhập)"]
   end
-  subgraph T2["Tầng 2: ứng dụng CTSV (app/)"]
+  subgraph T2["Tầng 2: trợ lý thủ tục một cửa (app/)"]
     WEB["Web Vue 3 + keycloak-js"]
-    BFF["BFF Fastify :8000<br/>kiểm tra token, quyền từng task,<br/>/public/verify, /v/:id"]
-    WK["Worker ai-screen + issue-document<br/>(Flowable external worker, chạy trong BFF)"]
-    LLM["Ollama + qwen3:4b-instruct"]
-    SQL["app/sql: students, documents,<br/>document_events, hàm luật"]
-    BPMN["app/processes/*.bpmn20.xml"]
+    BFF["BFF Fastify :8000<br/>/public/ask, /api/*, /id/*, /v/:id"]
+    WK["Worker ai-notes + issue-document<br/>(Flowable external worker, chạy trong BFF)"]
+    LLM["Ollama: qwen3:4b-instruct, bge-m3"]
+    DATA["app/data: địa giới, điều luật, thủ tục"]
+    SQL["app/sql: areas, laws, services, chunks (pgvector),<br/>requests, documents, document_events"]
+    TPL["Khuôn BPMN ward-service"]
   end
   subgraph T1["Tầng 1: nền tảng lõi (headless)"]
     KC["Keycloak: định danh, SSO"]
     GW["APISIX :9080: cổng API, kiểm tra token"]
-    PG[("PostgreSQL 17 + PostgREST<br/>schema api, row-level security")]
+    PG[("PostgreSQL 17 + pgvector + PostgREST<br/>schema api, row-level security")]
     FL["Flowable REST: động cơ BPMN"]
     S3[("SeaweedFS: S3")]
   end
-  SV --> WEB
+  ND --> WEB
   CB --> WEB
+  QT --> WEB
   TP -->|"GET /v/{mã}"| BFF
   WEB --> BFF
   WEB -->|"đăng nhập"| KC
-  BFF -->|"/data (token người dùng)"| GW
+  BFF -->|"/data (token người dùng hoặc dxos-bff)"| GW
   BFF -->|"/workflow (token dxos-bff)"| GW
   WK -->|"/workflow-jobs (token dxos-bff)"| GW
   BFF --> S3
+  BFF --> LLM
   WK --> LLM
   GW --> PG
   GW --> FL
   KC -. "JWKS" .-> GW
   KC -. "JWKS" .-> PG
-  BPMN -->|"triển khai"| FL
+  DATA -->|"seed lúc khởi động"| BFF
+  TPL -->|"xuất bản thủ tục = triển khai svc-mã"| FL
   SQL --> PG
 ```
 
@@ -49,59 +54,75 @@ Chỉ có hai loại danh tính cầm token: người dùng và dịch vụ nề
 
 | Danh tính | Lấy token thế nào | Gọi được gì | Ai chặn |
 |---|---|---|---|
-| Người dùng (`sinh-vien`, `ctsv`) | Đăng nhập Keycloak, client `dxos-web` (PKCE). Token có claim `role = app_user` | `/data/*` (PostgREST) với row-level security: sinh viên chỉ thấy dòng của mình, `ctsv` thấy tất cả. Không gọi được `/workflow*` | APISIX: `/workflow*` từ chối token có `azp` khác `dxos-bff` (403) |
-| `dxos-bff` | Client credentials, client `dxos-bff`. Token có claim `role = app_service` | `/workflow/*`, `/workflow-jobs/*`, và `/data/*` với vai trò `app_service` (ghi sổ, nạp CSV, gọi hàm luật) | Chỉ BFF và các script `scripts/*.sh` giữ `BFF_CLIENT_SECRET` |
-| Không đăng nhập | Không có token | `GET /v/{mã}` và `GET /public/verify/{mã}` do BFF phục vụ. BFF tự gọi hàm `verify_document` bằng token `dxos-bff`, giới hạn 30 lần/phút | BFF: chỉ trả họ tên viết tắt, 4 số cuối MSSV, không có trang liệt kê |
+| Người dùng (`citizen`, `officer`, `designer`) | Đăng nhập Keycloak, client `dxos-web` (PKCE). Token có claim `role = app_user`; cán bộ có thêm claim `ward_code` | `/data/*` (PostgREST) với row-level security: người dân chỉ thấy hồ sơ của mình (`api.requests.owner`), chỉ đọc được thủ tục `xuat-ban`. Không gọi được `/workflow*` | APISIX: `/workflow*` từ chối token có `azp` khác `dxos-bff` (403) |
+| `dxos-bff` | Client credentials, client `dxos-bff`. Token có claim `role = app_service` | `/workflow/*`, `/workflow-jobs/*`, và `/data/*` với vai trò `app_service` (seed dữ liệu, embedding, ghi sổ, trình thiết kế) | Chỉ BFF và các script `scripts/*.sh` giữ `BFF_CLIENT_SECRET` |
+| Không đăng nhập | Không có token | `POST /public/ask` (10 câu/phút/IP), `GET /public/services`, `/public/areas`, `/id/*`, `/id/graph.jsonld`, `GET /v/{mã}` và `/public/verify/{mã}` (30 lần/phút). BFF tự gọi Tầng 1 bằng token `dxos-bff` | BFF: chỉ trả dữ liệu công khai; trang kiểm chứng chỉ lộ họ tên viết tắt |
 
 PostgREST đăng nhập bằng role `authenticator` rồi chuyển sang role ghi trong claim `role` của token (`anon`, `app_user`, `app_service`). Claim này do mapper `postgrest-role` của từng client Keycloak đặt.
-BFF kiểm tra quyền trên từng task Flowable (`allowedTask`) vì Flowable chỉ biết một tài khoản quản trị duy nhất.
+Flowable chỉ biết một tài khoản quản trị, nên BFF kiểm tra quyền trên từng task (`allowedTask` trong `app/server/index.js`): task `review` chỉ cho cán bộ có `ward_code` bằng biến quy trình `wardCode` (do BFF đặt lúc nộp, không lấy từ cột `api.requests.ward_code` mà người dân ghi được); task `supplement` chỉ cho người nộp.
 
-## Luồng một giấy xác nhận, từ lúc xin đến lúc quét QR
+## Luồng một câu hỏi
+
+1. **Địa danh trước, LLM sau** (`app/server/areas.js`): nhận diện tên phường, xã, quận cũ hoặc mới trong câu hỏi bằng dữ liệu `api.areas` / `api.legacy_areas`. Phường cũ bị chia ⇒ trả danh sách phường mới (`isDefaultNewWard` được đánh dấu) để người dân chọn, không gọi LLM. Tên trùng ⇒ hỏi lại quận, huyện. Địa danh ngoài TP.HCM ⇒ nói rõ ngoài phạm vi.
+2. **Truy xuất** (`rag.js`): embedding `bge-m3` của câu hỏi (đã bỏ tên địa danh) so với `api.chunks` (pgvector): mỗi khoản điều luật, mỗi thủ tục đang xuất bản và đoạn mô tả địa giới là một đoạn; giữ tối đa một đoạn địa giới.
+3. **Trả lời** (`assistant.js`, `agent.js`): LLM phải gọi công cụ `answer` với văn bản và mã trích dẫn. Câu về phường mới do máy chủ tự viết từ dữ liệu địa giới, không để LLM nêu.
+4. **Kiểm tra**: mọi trích dẫn phải nằm trong tập vừa truy xuất; mọi con số kèm đơn vị (đồng, ngày, giờ, tháng...) phải có trong một đoạn được trích; số viết bằng chữ không được nhận. Không đạt ⇒ câu trả lời là đúng chuỗi "Tôi chưa có căn cứ để trả lời, đã chuyển câu hỏi cho cán bộ." và câu hỏi vào `api.referred_questions`.
+5. **Mã thủ tục** cho nút "Tạo hồ sơ" do máy chủ suy ra từ thủ tục được trích, không lấy từ LLM.
+
+Mỗi lượt gọi LLM xếp hàng trong BFF (`llmQueue.js`, `LLM_CONCURRENCY`, tối đa 50 lượt chờ, quá thì 503 "Hệ thống đang bận"). Xem [ADR 0009](adr/0009-rag-trich-dan.md), [ADR 0011](adr/0011-arm64-va-mo-hinh.md).
+
+## Luồng một hồ sơ, từ câu hỏi đến quét QR
 
 ```mermaid
 sequenceDiagram
   autonumber
-  actor SV as Sinh viên
+  actor ND as Người dân
   participant BFF
   participant FL as Flowable
   participant DB as PostgreSQL (api)
   participant AI as Ollama
-  actor CB as Cán bộ CTSV
+  actor CB as Cán bộ một cửa
   actor TP as Bên nhận
-  SV->>BFF: Gửi form (loại giấy, mục đích, ghi chú)
-  BFF->>FL: Khởi tạo xac-nhan-sinh-vien (initiator = MSSV)
-  FL-->>BFF: Việc ai-screen (external worker)
-  BFF->>DB: check_eligibility(biến quy trình) -> {ok, reasons}
-  BFF->>AI: Đọc ghi chú (sau bước chặn cố định)
-  AI-->>BFF: flag, reason
-  Note over BFF: verdict = luật, AI chỉ nâng thành can-luu-y
-  BFF->>FL: Hoàn thành ai-screen (aiVerdict, aiReview)
-  CB->>BFF: Xem hàng việc, duyệt từng hồ sơ hoặc "Duyệt N hồ sơ hợp lệ"
-  BFF->>FL: Hoàn thành ctsvReview (decision = duyet)
-  FL-->>BFF: Việc issue-document
-  BFF->>DB: Kiểm tra lại luật lúc cấp
-  BFF->>BFF: Sinh PDF A4 có QR, tính SHA-256
-  BFF->>BFF: Lưu PDF vào SeaweedFS (documents/{id}.pdf)
-  BFF->>DB: issue_document -> dòng documents + sự kiện cap (chuỗi băm)
-  SV->>BFF: Tải PDF từ "Giấy tờ"
-  TP->>BFF: Quét QR -> /v/{id}
+  ND->>BFF: Hỏi "Phú Cường, Thủ Dầu Một, xin xác nhận tình trạng hôn nhân?"
+  BFF->>DB: Tra địa giới, truy xuất đoạn (pgvector)
+  BFF->>AI: Câu hỏi + đoạn truy xuất
+  AI-->>BFF: answer(text, citations)
+  BFF-->>ND: Phường mới + giấy tờ, lệ phí, thời hạn kèm trích dẫn, nút "Tạo hồ sơ"
+  ND->>BFF: Lời kể → POST /api/requests/draft
+  BFF->>AI: Điền sẵn các trường của tờ khai
+  ND->>BFF: Sửa, gửi hồ sơ (phường nộp, tệp đính kèm)
+  BFF->>FL: Khởi tạo svc-<mã> (initiator, wardCode)
+  FL-->>BFF: Việc ai-notes (external worker)
+  BFF->>AI: So hồ sơ với giấy tờ yêu cầu và điều luật
+  AI-->>BFF: Ghi chú kèm trích dẫn (không có quyết định)
+  BFF->>FL: Hoàn thành ai-notes (aiNotes)
+  CB->>BFF: Hàng việc của phường mình, xem "AI lưu ý"
+  CB->>BFF: Duyệt / Trả lại bổ sung / Từ chối (có lý do)
+  BFF->>FL: Hoàn thành review (decision)
+  FL-->>BFF: Việc issue-document (chỉ thủ tục cấp giấy)
+  BFF->>BFF: Sinh PDF A4 có QR, tính SHA-256, lưu SeaweedFS
+  BFF->>DB: issue_document → dòng documents + sự kiện cap (chuỗi băm)
+  ND->>BFF: Tải PDF ở "Hồ sơ của tôi"
+  TP->>BFF: Quét QR → /v/{mã}
   BFF->>DB: verify_document
-  BFF-->>TP: HỢP LỆ / HẾT HẠN / ĐÃ THU HỒI (họ tên viết tắt, 4 số cuối MSSV)
-  CB->>BFF: Thu hồi kèm lý do
-  BFF->>DB: revoke_document -> sự kiện thu-hoi nối vào chuỗi
+  BFF-->>TP: HỢP LỆ / HẾT HẠN / ĐÃ THU HỒI (họ tên viết tắt)
 ```
 
 Các điểm cần nhớ:
 
-- **Luật quyết định, AI không quyết định.** Hàm SQL `check_eligibility` trả `{ok, reasons}`. Nếu `ok = false` thì verdict là `khong-du-dieu-kien`; nếu đủ điều kiện mà ghi chú đáng lưu ý thì `can-luu-y`; còn lại `hop-le`. AI không hạ được mức cảnh báo và không duyệt hay từ chối. Khi AI lỗi, verdict vẫn có từ luật, kèm ghi chú "AI không khả dụng". Hẹn giờ 2 phút trong BPMN đẩy hồ sơ sang cán bộ nếu worker không chạy.
-- **Cán bộ luôn là người quyết định.** Hồ sơ không qua luật vẫn đến cán bộ; duyệt ngoại lệ cần ghi lý do và được ghi vào sổ. Bước cấp giấy kiểm tra lại luật; nếu không còn đạt, hồ sơ quay về cán bộ kèm lý do.
-- **Sổ ghi chỉ thêm.** `api.documents` và `api.document_events` có trigger chặn `UPDATE`, `DELETE`, `TRUNCATE`. Mỗi sự kiện chứa SHA-256 của sự kiện trước; sự kiện `cap` còn niêm phong cả dòng giấy. `api.verify_ledger()` duyệt cả chuỗi và báo sự kiện đầu tiên bị phá. Xem [ADR 0007](adr/0007-so-ghi-postgresql.md).
-- **Trạng thái giấy suy ra, không lưu.** `hop-le`, `het-han`, `da-thu-hoi` tính từ sự kiện mới nhất và hạn dùng. Trang kiểm chứng còn cho thả file PDF để so SHA-256 với sổ (file không rời khỏi trình duyệt).
-- **Một file BPMN là một dịch vụ.** Form, danh mục và quyền khởi tạo (`flowable:candidateStarterGroups`) đều đọc từ BPMN. Xem [hướng dẫn thêm quy trình](guides/them-quy-trinh.md).
+- **AI không quyết định.** Bước `ai-notes` chỉ ghi chú và cảnh báo kèm căn cứ; quyết định là biến `decision` của task `review`, chỉ cán bộ đúng phường hoàn thành được. Nếu worker không chạy, hẹn giờ 2 phút trong BPMN đẩy hồ sơ sang cán bộ không kèm ghi chú.
+- **Trả lại bổ sung** đưa hồ sơ về task `supplement` của người nộp; nộp lại thì AI ghi chú lại rồi về cán bộ.
+- **Sổ ghi chỉ thêm.** `api.documents` và `api.document_events` có trigger chặn `UPDATE`, `DELETE`, `TRUNCATE`. Mỗi sự kiện chứa SHA-256 của sự kiện trước; sự kiện `cap` còn niêm phong dòng giấy. `api.verify_ledger()` duyệt cả chuỗi. Xem [ADR 0007](adr/0007-so-ghi-postgresql.md).
+- **Trạng thái giấy suy ra, không lưu.** `hop-le`, `het-han`, `da-thu-hoi` tính từ sự kiện mới nhất và hạn dùng (6 tháng, NĐ 123/2015 Điều 23).
+
+## Thủ tục và dữ liệu liên kết
+
+- **Một thủ tục là một bản ghi JSON-LD** `GovernmentService` trong `api.services` (bốn thủ tục gốc nạp từ `app/data/services/`). Luồng Flowable `svc-<mã>` sinh từ khuôn `app/processes/template/ward-service.bpmn20.xml.tpl`; chỉ các trường tờ khai thay đổi. Xuất bản từ trình thiết kế: kiểm tra rào chắn → triển khai BPMN qua `/workflow` → ghi `xuat-ban` → cập nhật đoạn RAG. Xem [ADR 0010](adr/0010-thiet-ke-thu-tuc.md) và [hướng dẫn](guides/them-quy-trinh.md).
+- **URI ổn định** dưới `${PUBLIC_URL}/id/`: `legacy-area/<mã>` (phường cũ, `dcterms:isReplacedBy` các phường mới), `area/<mã>`, `service/<mã>` (`legislation` trỏ tới từng Điều, `areaServed`), `law/<số hiệu>/dieu-<n>`. Trình duyệt nhận trang HTML, `Accept: application/ld+json` nhận JSON-LD; `/id/graph.jsonld` là cả đồ thị. Xem [ADR 0008](adr/0008-json-ld.md).
 
 ## Địa chỉ công khai
 
-URL trong mã QR và dòng "Kiểm tra tại" của PDF lấy từ biến `PUBLIC_URL` (mặc định `http://localhost:8000`) tại thời điểm cấp giấy. Đổi `PUBLIC_URL` không làm đổi QR của các giấy đã cấp. Đưa lên Internet (HTTPS, tên miền, Keycloak production, bật xác thực S3) chưa nằm trong phạm vi hiện tại.
+URL trong mã QR và gốc URI dữ liệu liên kết lấy từ `PUBLIC_URL` (mặc định `http://localhost:8000`). QR được ghi lúc cấp giấy: đổi `PUBLIC_URL` không đổi QR của các giấy đã cấp. Đưa lên Internet (HTTPS, tên miền, Keycloak production, bật xác thực S3) chưa nằm trong phạm vi hiện tại.
 
 ## Quyết định công nghệ
 
@@ -114,3 +135,9 @@ URL trong mã QR và dòng "Kiểm tra tại" của PDF lấy từ biến `PUBLI
 | [0005](adr/0005-flowable.md) | Flowable cho động cơ quy trình |
 | [0006](adr/0006-ollama-qwen3.md) | Ollama + Qwen3-4B cho trợ lý AI |
 | [0007](adr/0007-so-ghi-postgresql.md) | Sổ ghi trong PostgreSQL thay vì ImmuDB |
+| [0008](adr/0008-json-ld.md) | Dữ liệu liên kết JSON-LD với schema.org và Dublin Core |
+| [0009](adr/0009-rag-trich-dan.md) | RAG bắt buộc trích dẫn, embedding bge-m3 trong pgvector |
+| [0010](adr/0010-thiet-ke-thu-tuc.md) | Trình thiết kế thủ tục sinh luồng Flowable từ một mẫu BPMN |
+| [0011](adr/0011-arm64-va-mo-hinh.md) | Chạy trên ARM64 (GX10), chọn mô hình, số lượt gọi LLM đồng thời |
+
+ADR 0001, 0005 và 0006 viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; quyết định công nghệ vẫn giữ, ví dụ trong đó là của bài toán cũ.

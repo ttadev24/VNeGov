@@ -23,7 +23,7 @@ const ROUTES = [
   { path: '/ho-so', label: 'Hồ sơ của tôi', component: MyRequests, nav: true },
   { path: '/can-bo', label: 'Cán bộ', component: OfficerQueue, nav: true, role: 'officer' },
   { path: '/thiet-ke', label: 'Thiết kế thủ tục', component: DesignerView, nav: true, role: 'designer' },
-  { path: '/do-thi', label: 'Đô thị', component: GraphView, nav: true },
+  { path: '/do-thi', label: 'Đồ thị', component: GraphView, nav: true },
 ]
 
 const hash = ref(location.hash)
