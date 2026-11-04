@@ -23,6 +23,12 @@ export function toVariables(props, values = {}) {
       return [{ name: p.id, type: 'long', value: n }]
     }
     const text = String(raw).trim()
+    if (p.type === 'date') {
+      // Flowable accepts 2026-02-30 and rolls it over to March, so the calendar check is ours.
+      const d = /^\d{4}-\d{2}-\d{2}$/.test(text) ? new Date(`${text}T00:00:00Z`) : null
+      if (!d || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== text) throw new HttpError(400, `"${p.name}" phải là ngày hợp lệ (yyyy-mm-dd)`)
+      return [{ name: p.id, type: 'date', value: text }]
+    }
     if (p.type === 'enum' && !(p.enumValues ?? []).some((e) => e.id === text)) {
       throw new HttpError(400, `"${p.name}" không hợp lệ`)
     }

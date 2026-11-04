@@ -51,13 +51,13 @@
   "x:jurisdiction": "noi-cu-tru",
   "x:fields": [
     {
-      "id": "full_name",
+      "id": "holderName",
       "label": "Họ, chữ đệm và tên",
       "type": "text",
       "required": true
     },
     {
-      "id": "birth_date",
+      "id": "holderBirthDate",
       "label": "Ngày, tháng, năm sinh",
       "type": "date",
       "required": true

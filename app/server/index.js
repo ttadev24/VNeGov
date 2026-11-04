@@ -2,7 +2,7 @@
 // BFF for the approvals app (Tier 2). Users talk to /data with their own token (row-level security);
 // workflow calls use the platform service token, so every access check on tasks happens here.
 import { randomUUID } from 'node:crypto'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import Fastify from 'fastify'
@@ -15,6 +15,7 @@ import * as agent from './agent.js'
 import { startWorker } from './workers.js'
 import { issueHandler } from './issuing.js'
 import { seed } from './seed.js'
+import { publish, CODE, JURISDICTIONS } from './designer.js'
 import { ask } from './assistant.js'
 import { buildAreaIndex } from './areas.js'
 import { retrieve } from './rag.js'
@@ -43,7 +44,7 @@ app.setErrorHandler((err, req, reply) => {
   if (status >= 500) req.log.error({ err, detail: err.detail }, 'request failed')
   // HttpError messages are written for users; anything else may leak internals.
   const ours = err instanceof HttpError || status < 500
-  reply.code(status).send({ message: ours ? err.message : 'Lỗi hệ thống, vui lòng thử lại' })
+  reply.code(status).send({ message: ours ? err.message : 'Lỗi hệ thống, vui lòng thử lại', ...(ours && err.errors ? { errors: err.errors } : {}) })
 })
 
 // The matched route decides, not the raw URL: '/%61pi/me' is routed to '/api/me'. The raw prefix
@@ -327,30 +328,45 @@ app.get('/id/graph.jsonld', idLimit, async (_req, reply) => {
   return sendLd(reply, graphLd({ areas, legacy, services, articles, laws }))
 })
 
+// Procedure designer. Rows are read and written with the service token; this role check is the access rule.
+const designerOnly = { preHandler: async (req) => { if (!req.user.roles.includes('designer')) throw new HttpError(403, 'Chỉ người thiết kế thủ tục được dùng chức năng này') } }
+
+app.get('/api/designer/services', designerOnly, async () =>
+  gw(await bffToken(), '/data/services?select=code,name,status,process_key,updated_by,updated_at,jsonld&order=code'))
+
+// Saves a draft (status 'nhap'; a published service leaves the public list until it is published again).
+// ?new=1 refuses to overwrite an existing code. Full validation happens at publish.
+app.put('/api/designer/services/:code', designerOnly, async (req) => {
+  const s = req.body
+  const { code } = req.params
+  const svc = await bffToken()
+  const errors = []
+  if (!CODE.test(code) || s?.identifier !== code) errors.push('Mã thủ tục không hợp lệ hoặc không khớp đường dẫn')
+  if (typeof s?.name !== 'string' || !s.name.trim()) errors.push('Thiếu tên thủ tục')
+  if (!JURISDICTIONS.includes(s?.['x:jurisdiction'])) errors.push('Nơi nộp phải là "noi-cu-tru" hoặc "bat-ky"')
+  if (!errors.length && req.query.new && (await gw(svc, `/data/services?select=code&code=eq.${enc(code)}`)).length) errors.push(`Mã thủ tục ${code} đã tồn tại`)
+  if (errors.length) throw Object.assign(new HttpError(400, 'Bản nháp chưa hợp lệ'), { errors })
+  await gw(svc, '/data/services', {
+    method: 'POST', prefer: 'resolution=merge-duplicates',
+    body: [{ code, name: s.name, jsonld: s, jurisdiction: s['x:jurisdiction'], status: 'nhap', updated_by: req.user.username, updated_at: new Date().toISOString() }],
+  })
+  return { code, status: 'nhap' }
+})
+
+app.post('/api/designer/services/:code/publish', designerOnly, async (req) => {
+  const svc = await bffToken()
+  const [row] = CODE.test(req.params.code) ? await gw(svc, `/data/services?code=eq.${enc(req.params.code)}&select=jsonld`) : []
+  if (!row) throw new HttpError(404, 'Không tìm thấy thủ tục')
+  return publish(svc, row.jsonld, req.user.username, { gw })
+})
+
 app.register(fastifyStatic, { root: join(ROOT, 'dist') })
 return app
-}
-
-// Deploy bundled processes that the platform does not know yet. New versions go through scripts/deploy-process.sh.
-async function deployProcesses(app) {
-  const { gw, bffToken } = platform
-  const dir = join(ROOT, 'processes')
-  const svc = await bffToken()
-  for (const file of readdirSync(dir).filter((f) => f.endsWith('.bpmn20.xml'))) {
-    const xml = readFileSync(join(dir, file), 'utf8')
-    const key = xml.match(/<process\s+id="([^"]+)"/)?.[1]
-    if (!key || (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}`)).total > 0) continue
-    const form = new FormData()
-    form.append('file', new Blob([xml], { type: 'text/xml' }), file)
-    await gw(svc, '/workflow/repository/deployments', { method: 'POST', form })
-    app.log.info({ key }, 'process deployed')
-  }
 }
 
 async function waitForPlatform(app) {
   for (let attempt = 1; ; attempt++) {
     try {
-      await deployProcesses(app)
       await platform.ensureBucket()
       app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken() }), 'knowledge base seeded')
       return

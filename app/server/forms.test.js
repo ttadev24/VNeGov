@@ -19,6 +19,13 @@ test('types values from the form definition and drops read-only fields', () => {
   ])
 })
 
+test('date field is sent as a Flowable date and rejects 2026-02-30', () => {
+  const dateProps = [{ id: 'born', name: 'Ngày sinh', type: 'date', writable: true, required: true }]
+  assert.deepEqual(toVariables(dateProps, { born: '2026-02-28' }), [{ name: 'born', type: 'date', value: '2026-02-28' }])
+  assert.throws(() => toVariables(dateProps, { born: '2026-02-30' }), /ngày/)
+  assert.throws(() => toVariables(dateProps, { born: '28/02/2026' }), /ngày/)
+})
+
 test('rejects missing, non-integer and unknown enum values', () => {
   assert.throws(() => toVariables(props, { quantity: 1 }), HttpError)
   assert.throws(() => toVariables(props, { title: 'a', quantity: '1.5' }), /số nguyên/)

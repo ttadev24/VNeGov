@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: Apache-2.0
+// Procedure designer: checks a service (JSON-LD GovernmentService), turns it into a Flowable process and publishes it.
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { HttpError } from './forms.js'
+import { gw as platformGw } from './platform.js'
+import { syncChunks } from './rag.js'
+
+const TEMPLATE = readFileSync(new URL('../processes/template/ward-service.bpmn20.xml.tpl', import.meta.url), 'utf8')
+
+/** Process variables the platform writes; a service field may not use these ids. */
+export const RESERVED = ['initiator', 'wardCode', 'serviceCode', 'holderName', 'holderBirthDate', 'decision', 'comment', 'issued', 'documentId', 'workerError', 'aiNotes']
+const HOLDER = { holderName: 'text', holderBirthDate: 'date' }
+const FLOWABLE_TYPE = { text: 'string', number: 'long', date: 'date', choice: 'enum', file: 'string' }
+export const JURISDICTIONS = ['noi-cu-tru', 'bat-ky']
+export const CODE = /^[a-z0-9.-]{3,40}$/
+const FIELD_ID = /^[a-zA-Z][a-zA-Z0-9_]{1,30}$/
+const DURATION = /^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/
+
+const text = (v, min, max) => typeof v === 'string' && v.trim().length >= min && v.length <= max
+
+function fieldErrors(fields, issuesCertificate) {
+  if (!Array.isArray(fields)) return ['Danh sách trường thông tin không hợp lệ']
+  const errors = []
+  const seen = new Set()
+  for (const [i, f] of fields.entries()) {
+    const at = `Trường thứ ${i + 1}${typeof f?.id === 'string' ? ` (${f.id})` : ''}`
+    if (!FIELD_ID.test(f?.id ?? '')) { errors.push(`${at}: mã trường phải bắt đầu bằng chữ cái, 2–31 ký tự chữ, số hoặc "_"`); continue }
+    if (seen.has(f.id)) errors.push(`${at}: mã trường bị trùng`)
+    seen.add(f.id)
+    if (RESERVED.includes(f.id) && !(issuesCertificate && f.id in HOLDER)) errors.push(`${at}: mã "${f.id}" do hệ thống dùng, hãy đặt mã khác`)
+    if (!text(f.label, 1, 200)) errors.push(`${at}: thiếu nhãn (tối đa 200 ký tự)`)
+    if (!(f.type in FLOWABLE_TYPE)) errors.push(`${at}: kiểu phải là một trong ${Object.keys(FLOWABLE_TYPE).join(', ')}`)
+    else if (f.type === 'choice' && !(Array.isArray(f.options) && f.options.length >= 2 && f.options.length <= 20 && f.options.every((o) => text(o, 1, 200)))) {
+      errors.push(`${at}: lựa chọn cần từ 2 đến 20 phương án`)
+    }
+  }
+  if (issuesCertificate) {
+    for (const [id, type] of Object.entries(HOLDER)) {
+      if (!fields.some((f) => f?.id === id && f.type === type)) errors.push(`Thủ tục cấp giấy cần trường "${id}" kiểu ${type}`)
+    }
+  }
+  return errors
+}
+
+/** Vietnamese messages, one per problem; empty when the service can be published. existingCodes excludes the service itself when it is being edited. */
+export function validateService(draft, existingCodes, articleIds) {
+  const s = draft ?? {}
+  const errors = []
+  if (!CODE.test(s.identifier ?? '')) errors.push('Mã thủ tục chỉ gồm chữ thường, số, dấu chấm, gạch ngang (3–40 ký tự)')
+  else if (existingCodes.includes(s.identifier)) errors.push(`Mã thủ tục ${s.identifier} đã tồn tại`)
+  if (!text(s.name, 5, 200)) errors.push('Tên thủ tục cần từ 5 đến 200 ký tự')
+  if (!Array.isArray(s.documentsRequired) || !s.documentsRequired.some((d) => d?.required && text(d.name, 1, 1000))) {
+    errors.push('Cần ít nhất một giấy tờ bắt buộc')
+  }
+  const legislation = Array.isArray(s.legislation) ? s.legislation : []
+  if (!legislation.length) errors.push('Cần ít nhất một căn cứ pháp lý')
+  const unknown = legislation.filter((id) => !articleIds.includes(id))
+  if (unknown.length) errors.push(`Căn cứ pháp lý không có trong cơ sở dữ liệu: ${unknown.join(', ')}`)
+  errors.push(...fieldErrors(s['x:fields'], s['x:issuesCertificate'] === true))
+  if (!JURISDICTIONS.includes(s['x:jurisdiction'])) errors.push('Nơi nộp phải là "noi-cu-tru" hoặc "bat-ky"')
+  if (!DURATION.test(s.processingTime ?? '')) errors.push('Thời hạn giải quyết phải theo ISO 8601, ví dụ P3D')
+  if (!Number.isSafeInteger(s.offers?.price) || s.offers.price < 0) errors.push('Lệ phí phải là số nguyên không âm')
+  if (s['x:issuesCertificate'] === true) {
+    const months = s['x:certificateValidityMonths']
+    if (!Number.isInteger(months) || months < 1 || months > 120) errors.push('Thời hạn của giấy phải từ 1 đến 120 tháng')
+  }
+  return errors
+}
+
+const xml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c])
+
+export const processKey = (code) => `svc-${code.replace(/\./g, '-')}`
+
+function formProperty(f) {
+  const type = FLOWABLE_TYPE[f.type]
+  const attrs = `id="${xml(f.id)}" name="${xml(f.label)}" type="${type}"${type === 'date' ? ' datePattern="yyyy-MM-dd"' : ''} required="${f.required === true}"`
+  if (type !== 'enum') return `        <flowable:formProperty ${attrs}/>`
+  const values = f.options.map((o) => `          <flowable:value id="${xml(o)}" name="${xml(o)}"/>`).join('\n')
+  return `        <flowable:formProperty ${attrs}>\n${values}\n        </flowable:formProperty>`
+}
+
+/** BPMN 2.0 XML for a valid service (see the template for the flow). */
+export function toBpmn(service) {
+  const drop = service['x:issuesCertificate'] === true ? 'direct' : 'issue'
+  const values = {
+    processId: processKey(service.identifier),
+    processName: xml(service.name),
+    startFields: service['x:fields'].map(formProperty).join('\n'),
+  }
+  return TEMPLATE
+    .replace(new RegExp(`<!-- ${drop}:begin -->[\\s\\S]*?<!-- ${drop}:end -->\\n`), '')
+    .replace(/<!-- (issue|direct):(begin|end) -->\n/g, '')
+    .replace(/\{\{(\w+)\}\}/g, (_, name) => values[name])
+}
+
+/**
+ * Validates, deploys (unless the same BPMN is already deployed), stores the service as published and refreshes its
+ * RAG chunk. Throws HttpError 400 with `errors` when invalid; nothing is written then.
+ */
+export async function publish(svc, service, actor, { gw = platformGw, sync = syncChunks } = {}) {
+  const [codes, articles] = await Promise.all([gw(svc, '/data/services?select=code'), gw(svc, '/data/law_articles?select=id')])
+  const errors = validateService(service, codes.map((r) => r.code).filter((c) => c !== service?.identifier), articles.map((a) => a.id))
+  if (errors.length) throw Object.assign(new HttpError(400, 'Thủ tục chưa hợp lệ'), { errors })
+
+  const key = processKey(service.identifier)
+  const bpmn = toBpmn(service)
+  // The deployment name carries a hash of the XML, so an unchanged service is never deployed twice.
+  const name = `${key}-${createHash('sha256').update(bpmn).digest('hex').slice(0, 16)}`
+  if ((await gw(svc, `/workflow/repository/deployments?name=${encodeURIComponent(name)}`)).total === 0) {
+    const form = new FormData()
+    form.append('file', new Blob([bpmn], { type: 'text/xml' }), `${key}.bpmn20.xml`)
+    await gw(svc, `/workflow/repository/deployments?deploymentName=${encodeURIComponent(name)}`, { method: 'POST', form })
+  }
+  await gw(svc, '/data/services', {
+    method: 'POST', prefer: 'resolution=merge-duplicates',
+    body: [{
+      code: service.identifier, name: service.name, jsonld: service, jurisdiction: service['x:jurisdiction'],
+      status: 'xuat-ban', process_key: key, updated_by: actor, updated_at: new Date().toISOString(),
+    }],
+  })
+  await sync({ gw, svc })
+  return { code: service.identifier, processKey: key }
+}

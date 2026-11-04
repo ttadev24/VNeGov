@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readData, seed, articleId } from './seed.js'
+import { validateService } from './designer.js'
 
 const data = readData()
 const articles = new Map(data.laws.flatMap((l) => l.articles.map((a) => [articleId(l.slug, a), a])))
@@ -56,13 +57,14 @@ test('seed deletes articles and their chunks that are no longer in the data', as
     writes.push({ path, ...opts })
     return null
   }
-  await seed({ gw, svc: 'token', readData: () => data, sync: async () => ({}) })
+  await seed({ gw, svc: 'token', readData: () => data, sync: async () => ({}), publish: async () => ({}) })
   const deletes = writes.filter((w) => w.method === 'DELETE').map((w) => decodeURIComponent(w.path))
   assert.deepEqual(deletes, ['/data/chunks?source_kind=eq.article&source_id=in.("old-law/dieu-1")', '/data/law_articles?id=in.("old-law/dieu-1")'])
 })
 
-test('seed upserts and skips services edited by a designer', async () => {
+test('seed publishes the services not edited by a designer, as seed, then syncs once', async () => {
   const writes = []
+  const published = []
   const gw = async (_token, path, opts = {}) => {
     if (!opts.method || opts.method === 'GET') {
       if (path.startsWith('/data/law_articles')) return []
@@ -72,14 +74,19 @@ test('seed upserts and skips services edited by a designer', async () => {
     writes.push({ path, ...opts })
     return null
   }
-  const counts = await seed({ gw, svc: 'token', readData: () => data, sync: async () => ({}) })
-  const services = writes.find((w) => w.path.startsWith('/data/services'))
+  const publish = async (svc, service, actor, deps) => { published.push({ svc, code: service.identifier, actor, deps: await deps.sync() }); return {} }
+  let syncs = 0
+  const counts = await seed({ gw, svc: 'token', readData: () => data, sync: async () => { syncs++; return {} }, publish })
   assert.ok(writes.every((w) => w.method === 'POST' && w.prefer === 'resolution=merge-duplicates'))
   assert.ok(writes.find((w) => w.path.startsWith('/data/law_articles')).body.some((r) => r.id === 'nq-18-2026-hdnd-hcm/phu-luc' && r.number === null))
-  assert.deepEqual(services.body.map((r) => r.code).sort(), ['1.000894', '1.004873', '2.000815'])
-  assert.ok(services.body.every((r) => r.status === 'xuat-ban' && r.updated_by === 'seed' && !('process_key' in r)))
-  assert.equal(services.body.find((r) => r.code === '2.000815').jurisdiction, 'bat-ky')
+  assert.deepEqual(published.map((p) => p.code).sort(), ['1.000894', '1.004873', '2.000815'])
+  assert.ok(published.every((p) => p.svc === 'token' && p.actor === 'seed'))
+  assert.equal(syncs, 1)
   const rows = writes.find((w) => w.path.startsWith('/data/law_articles')).body
   assert.ok(rows.some((r) => r.id === 'luat-ho-tich-2014/dieu-16' && r.law_slug === 'luat-ho-tich-2014' && r.number === 16))
   assert.deepEqual(counts, { laws: data.laws.length, articles: articles.size, services: 3 })
+})
+
+test('every seeded service passes the designer validation', () => {
+  for (const s of data.services) assert.deepEqual(validateService(s, [], [...articles.keys()]), [], s.identifier)
 })

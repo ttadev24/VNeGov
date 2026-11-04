@@ -170,7 +170,7 @@ Dòng đầu của tệp CSV là tên cột của bảng `students`: `student_id
 | `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git. `LLM_MODEL`, `LLM_URL` đổi được model hoặc dùng máy chủ tương thích OpenAI khác (vLLM) |
 | `.env`: `PUBLIC_URL`, `SCHOOL_NAME` | `PUBLIC_URL` (mặc định `http://localhost:8000`) là địa chỉ in vào mã QR và dòng "Kiểm tra tính xác thực tại"; `SCHOOL_NAME` là tên trường trên giấy và trang kiểm chứng. Đổi xong chạy `docker compose up -d` |
 | `platform/keycloak/realm-dxos.json` | Realm `dxos`, client, vai trò, user thử |
-| `app/processes/*.bpmn20.xml` | Quy trình được BFF triển khai lúc khởi động (nếu chưa có) |
+| `app/processes/template/ward-service.bpmn20.xml.tpl` | Khuôn BPMN; mỗi thủ tục xuất bản (`app/server/designer.js`) sinh ra một quy trình `svc-<mã>` từ khuôn này |
 | `app/sql/*.sql` | Bảng của Tầng 2, chạy mỗi lần `up` (an toàn khi chạy lại) |
 | `platform/apisix/apisix.yaml` | Tuyến đường và plugin của cổng |
 | `platform/postgres/init.sh` | Cơ sở dữ liệu và role, chạy một lần khi volume còn trống |
