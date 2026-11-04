@@ -2,22 +2,23 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { renderCertificate, verifyUrl, sha256Hex, formatDate } from './documents.js'
+import { renderConfirmation, verifyUrl, sha256Hex, formatDate } from './documents.js'
 
 const fontPath = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 const skip = existsSync(fontPath) ? false : `no Vietnamese font: set FONT_PATH and FONT_BOLD_PATH (tried ${fontPath})`
+const id = '1b4e28ba-2fa1-11d2-883f-0016d3cca427'
 
-test('certificate renders Vietnamese text and embeds the verify URL', { skip }, async () => {
-  const bytes = await renderCertificate({ id: '1b4e28ba-2fa1-11d2-883f-0016d3cca427', schoolName: 'TRƯỜNG ĐẠI HỌC THỬ',
-    student: { student_id: '2280600001', full_name: 'Nguyễn Thị Ánh Tuyết', birth_date: '2004-05-01', class_name: '22DTHA1', faculty: 'Công nghệ thông tin' },
-    docTypeLabel: 'Vay vốn ngân hàng chính sách xã hội', purpose: 'Bổ sung hồ sơ vay vốn', issuedAt: new Date(), expiresAt: new Date(), approvedBy: 'canbo.ctsv' })
+test('confirmation renders Vietnamese text and embeds the verify URL', { skip }, async () => {
+  const bytes = await renderConfirmation({ id, wardName: 'PHƯỜNG SÀI GÒN',
+    holder: { fullName: 'Nguyễn Thị Ánh Tuyết', birthDate: '1990-05-01' },
+    title: 'GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN', body: 'Hiện chưa đăng ký kết hôn.\nCấp để làm thủ tục đăng ký kết hôn.',
+    issuedAt: new Date(), expiresAt: new Date(), approvedBy: 'canbo.saigon' })
   assert.equal(Buffer.from(bytes.slice(0, 4)).toString(), '%PDF')
 })
 
-test('certificate renders when class, faculty and birth date are missing', { skip }, async () => {
-  const bytes = await renderCertificate({ id: '1b4e28ba-2fa1-11d2-883f-0016d3cca427',
-    student: { student_id: '2280600009', full_name: 'Trần Văn B', birth_date: null, class_name: null, faculty: null },
-    docTypeLabel: 'Đi xe buýt', purpose: 'Làm vé tháng', issuedAt: new Date(), expiresAt: new Date(), approvedBy: 'canbo.ctsv' })
+test('confirmation renders when the birth date is missing', { skip }, async () => {
+  const bytes = await renderConfirmation({ id, wardName: 'PHƯỜNG SÀI GÒN', holder: { fullName: 'Trần Văn B', birthDate: null },
+    title: 'GIẤY XÁC NHẬN', body: '', issuedAt: new Date(), expiresAt: new Date(), approvedBy: 'canbo.saigon' })
   assert.equal(Buffer.from(bytes.slice(0, 4)).toString(), '%PDF')
 })
 

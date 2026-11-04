@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Issued certificates: students see and download their own; CTSV staff see all and may revoke. -->
+<!-- Issued documents: the filer sees and downloads their own; an officer sees the ward's and may revoke. -->
 <script setup>
 import { ref, onMounted } from 'vue'
 import { api } from './api.js'
@@ -59,12 +59,9 @@ onMounted(load)
       <div>
         <p class="doc-meta">
           Cấp ngày {{ day(d.issued_at) }} · có giá trị đến hết {{ day(d.expires_at) }}
-          <template v-if="props.staff"> · {{ d.full_name }} ({{ d.student_id }})</template>
+          <template v-if="props.staff"> · {{ d.holder_name }}</template>
         </p>
-        <h3>{{ d.doc_type_label }}</h3>
-        <p v-if="props.staff && d.student_changed" class="comment warn">
-          Hồ sơ sinh viên đã thay đổi sau khi cấp (không còn đang học hoặc bị kỷ luật): cân nhắc thu hồi.
-        </p>
+        <h3>{{ d.service_code }}</h3>
         <div class="doc-actions">
           <button type="button" class="link" :disabled="!!busy" @click="download(d)">Tải PDF</button>
           <button v-if="props.staff && d.status !== 'da-thu-hoi' && revoking !== d.id" type="button" class="link danger"

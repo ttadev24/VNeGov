@@ -7,7 +7,6 @@ import QRCode from 'qrcode'
 
 const FONT_PATH = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 const FONT_BOLD_PATH = process.env.FONT_BOLD_PATH ?? FONT_PATH.replace(/Regular\.ttf$/, 'Bold.ttf')
-export const SCHOOL_NAME = process.env.SCHOOL_NAME ?? 'TRƯỜNG ĐẠI HỌC DX-OS (BẢN DEMO)'
 const TIME_ZONE = 'Asia/Ho_Chi_Minh'
 const PAGE = { width: 595.28, height: 841.89 } // A4 in points
 const MARGIN = 64
@@ -35,7 +34,7 @@ function wrap(text, font, size, maxWidth) {
   return [...lines, line]
 }
 
-export async function renderCertificate({ id, schoolName = SCHOOL_NAME, student, docTypeLabel, purpose, issuedAt, expiresAt, approvedBy }) {
+export async function renderConfirmation({ id, wardName, holder, title, body, issuedAt, expiresAt, approvedBy }) {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
   const [regular, bold] = await Promise.all([
@@ -50,28 +49,29 @@ export async function renderCertificate({ id, schoolName = SCHOOL_NAME, student,
   center('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', 780, 12, bold)
   center('Độc lập - Tự do - Hạnh phúc', 763, 12, bold)
   page.drawLine({ start: { x: 215, y: 756 }, end: { x: 380, y: 756 }, thickness: 0.7 })
-  center(schoolName, 725, 13, bold)
-  center('GIẤY XÁC NHẬN SINH VIÊN', 670, 18, bold)
-  center(docTypeLabel, 648, 12)
+  center(`ỦY BAN NHÂN DÂN ${wardName}`, 725, 13, bold)
+  center(title, 670, 18, bold)
 
-  let y = 600
+  let y = 620
   const row = (label, value) => {
     page.drawText(label, { x: MARGIN, y, size: 12, font: regular })
-    // CSV-imported students may lack class, faculty or birth date: print an empty value.
+    // The holder's birth date may be unknown: print an empty value.
     const lines = wrap(String(value ?? ''), bold, 12, contentWidth - 150)
     lines.forEach((l, i) => page.drawText(l, { x: MARGIN + 150, y: y - i * 17, size: 12, font: bold }))
     y -= 24 + (lines.length - 1) * 17
   }
-  page.drawText(`${schoolName} xác nhận:`, { x: MARGIN, y: y + 6, size: 12, font: regular })
+  page.drawText(`Ủy ban nhân dân ${wardName} xác nhận:`, { x: MARGIN, y: y + 6, size: 12, font: regular })
   y -= 22
-  row('Họ và tên:', student.full_name)
-  row('Mã số sinh viên:', student.student_id)
-  row('Ngày sinh:', student.birth_date && formatDate(student.birth_date))
-  row('Lớp:', student.class_name)
-  row('Khoa:', student.faculty)
-  page.drawText('Hiện là sinh viên của trường.', { x: MARGIN, y, size: 12, font: regular })
-  y -= 24
-  row('Mục đích:', purpose)
+  row('Họ và tên:', holder.fullName)
+  row('Ngày sinh:', holder.birthDate && formatDate(holder.birthDate))
+  for (const paragraph of String(body ?? '').split('\n').filter(Boolean)) {
+    for (const line of wrap(paragraph, regular, 12, contentWidth)) {
+      page.drawText(line, { x: MARGIN, y, size: 12, font: regular })
+      y -= 17
+    }
+    y -= 7
+  }
+  y -= 10
   row('Ngày cấp:', formatDate(issuedAt))
   row('Có giá trị đến hết ngày:', formatDate(expiresAt))
   y -= 10

@@ -8,7 +8,7 @@ const STATUS = {
   'da-thu-hoi': 'ĐÃ THU HỒI',
   'khong-ton-tai': 'KHÔNG TỒN TẠI',
 }
-const MISSING = 'Mã giấy không có trong sổ ghi của trường. Hãy kiểm tra lại mã hoặc mã QR.'
+const MISSING = 'Mã giấy không có trong sổ ghi của phường/xã. Hãy kiểm tra lại mã hoặc mã QR.'
 const DAY = { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }
 const date = (v) => new Intl.DateTimeFormat('en-GB', DAY).format(new Date(v))
 const dateTime = (v) => new Intl.DateTimeFormat('en-GB', { ...DAY, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(v))
@@ -34,10 +34,9 @@ function render(doc) {
     return out
   }
   const rows = [
-    ['Loại giấy', doc.doc_type_label],
-    ['Sinh viên', doc.name_short],
-    ['Mã số sinh viên', `******${doc.student_tail}`],
-    ['Trường', doc.school_name],
+    ['Loại giấy', doc.service_name],
+    ['Người được xác nhận', doc.holder],
+    ['Nơi cấp', doc.ward_name],
     ['Ngày cấp', date(doc.issued_at)],
     ['Hạn dùng', date(doc.expires_at)],
     ...(doc.revoked_at ? [['Thu hồi lúc', dateTime(doc.revoked_at)]] : []),
