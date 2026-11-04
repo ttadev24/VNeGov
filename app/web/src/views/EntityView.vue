@@ -19,15 +19,15 @@ onMounted(async () => {
     if (res.status === 404) error.value = 'Không tìm thấy'
     else if (!res.ok) error.value = `Lỗi ${res.status}`
     else node.value = await res.json()
-    // Names of the linked resources; the card still shows their paths when the graph cannot be loaded.
-    const graph = await linkedGraph().catch(() => null)
-    names.value = new Map((graph?.['@graph'] ?? []).filter((n) => n.name)
-      .map((n) => [n['@id'], n.isPartOf?.legislationIdentifier ? `${n.isPartOf.legislationIdentifier} – ${n.name}` : n.name]))
-  } catch (e) {
-    error.value = e.message
+  } catch {
+    error.value = 'Không đọc được dữ liệu liên kết, vui lòng thử lại'
   } finally {
     busy.value = false
   }
+  // Names of the linked resources arrive later; until then (or if the graph fails) the card shows their paths.
+  const graph = await linkedGraph().catch(() => null)
+  names.value = new Map((graph?.['@graph'] ?? []).filter((n) => n.name)
+    .map((n) => [n['@id'], n.isPartOf?.legislationIdentifier ? `${n.isPartOf.legislationIdentifier} – ${n.name}` : n.name]))
 })
 
 const rows = computed(() => entityRows(node.value, names.value))

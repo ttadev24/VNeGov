@@ -32,7 +32,8 @@ onMounted(() => addEventListener('hashchange', onHashChange))
 onBeforeUnmount(() => removeEventListener('hashchange', onHashChange))
 
 const path = computed(() => hash.value.slice(1).split('?')[0] || '/hoi')
-const route = computed(() => ROUTES.find((r) => r.path === path.value))
+// A role-gated view does not exist for anyone else: the page says "not found" rather than showing the server's 403.
+const route = computed(() => ROUTES.find((r) => r.path === path.value && (!r.role || roles.includes(r.role))))
 const links = computed(() => ROUTES.filter((r) => r.nav && (!r.role || roles.includes(r.role))))
 // /id/... pages are the linked-data resources the citations point at; the server serves them as JSON-LD.
 const idPage = computed(() => (path.value.startsWith('/id/') ? path.value : null))

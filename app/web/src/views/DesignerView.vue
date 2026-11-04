@@ -23,6 +23,9 @@ const isNew = ref(false)
 const errors = ref([])
 const error = ref('')
 const notice = ref('')
+const asking = ref(null) // 'publish' | 'discard': the in-page confirmation being shown
+const saved = ref('') // the service as last opened or saved, to tell unsaved edits
+const dirty = computed(() => !!s.value && JSON.stringify(s.value) !== saved.value)
 const busy = ref('')
 const query = ref('')
 const found = ref([])
@@ -54,6 +57,8 @@ const rememberArticles = (list) => { articleLabels.value = new Map([...articleLa
 const edit = (row) => run('Đang mở…', async () => {
   s.value = row ? JSON.parse(JSON.stringify(row.draft ?? row.jsonld)) : blank() // a deep copy: the list rows stay as loaded
   isNew.value = !row
+  saved.value = JSON.stringify(s.value)
+  asking.value = null
   errors.value = []
   query.value = ''
   found.value = []
@@ -111,6 +116,7 @@ async function save() {
   await api(`/designer/services/${encodeURIComponent(code)}${isNew.value ? '?new=1' : ''}`, { method: 'PUT', body: s.value })
   isNew.value = false
   errors.value = []
+  saved.value = JSON.stringify(s.value)
 }
 
 const saveDraft = () => run('Đang lưu…', async () => {
@@ -120,11 +126,19 @@ const saveDraft = () => run('Đang lưu…', async () => {
 })
 
 const publishNow = () => run('Đang xuất bản…', async () => {
+  asking.value = null
   await save()
   await api(`/designer/services/${encodeURIComponent(s.value.identifier)}/publish`, { method: 'POST' })
   notice.value = `Đã xuất bản thủ tục ${s.value.identifier}. Người dân có thể hỏi và nộp hồ sơ ngay.`
   rows.value = await api('/designer/services')
 })
+
+function close() {
+  s.value = null
+  errors.value = []
+  asking.value = null
+}
+const back = () => (dirty.value ? (asking.value = 'discard') : close())
 
 onMounted(() => kc.authenticated && load())
 </script>
@@ -141,7 +155,8 @@ onMounted(() => kc.authenticated && load())
       <p v-if="notice" class="status" role="status">{{ notice }}</p>
       <p v-if="busy" class="status" role="status">{{ busy }}</p>
 
-      <form v-if="s" class="sheet designer" @submit.prevent="publishNow">
+      <form v-if="s" class="sheet designer" @submit.prevent>
+        <!-- Enter in a field must never publish: submit does nothing; publishing is a button plus a confirmation. -->
         <h3>{{ isNew ? 'Thủ tục mới' : s.name }}</h3>
 
         <fieldset>
@@ -271,11 +286,20 @@ onMounted(() => kc.authenticated && load())
           </ul>
         </fieldset>
 
-        <div class="actions">
-          <button type="button" class="link" @click="s = null; errors = []">Quay lại danh sách</button>
+        <div v-if="asking" class="confirm" role="alertdialog" aria-labelledby="h-confirm">
+          <p id="h-confirm">{{ asking === 'publish' ? 'Xuất bản thủ tục cho người dân?' : 'Bỏ các thay đổi chưa lưu?' }}</p>
+          <small v-if="asking === 'publish'">Bản này thay bản đang dùng; người dân hỏi và nộp hồ sơ theo bản mới ngay.</small>
+          <div class="choices">
+            <button type="button" class="secondary" @click="asking = null">{{ asking === 'publish' ? 'Hủy' : 'Tiếp tục sửa' }}</button>
+            <button v-if="asking === 'publish'" type="button" class="primary" :disabled="!!busy" @click="publishNow">Xuất bản</button>
+            <button v-else type="button" class="primary" @click="close">Bỏ thay đổi</button>
+          </div>
+        </div>
+        <div v-else class="actions">
+          <button type="button" class="link" @click="back">Quay lại danh sách</button>
           <div class="choices">
             <button type="button" class="secondary" :disabled="!!busy" @click="saveDraft">Lưu nháp</button>
-            <button type="submit" class="primary" :disabled="!!busy">Xuất bản</button>
+            <button type="button" class="primary" :disabled="!!busy" @click="asking = 'publish'">Xuất bản</button>
           </div>
         </div>
       </form>

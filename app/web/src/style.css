@@ -218,3 +218,6 @@ h2.after { margin-top: 2rem; }
   .actions { flex-wrap: wrap; gap: 0.75rem; }
 }
 .graph { display: block; width: 100%; min-width: 760px; height: auto; }
+.confirm { margin-top: 1.75rem; padding: 1rem; border: 2px solid var(--seal); background: var(--paper); display: grid; gap: 0.5rem; }
+.confirm p { margin: 0; font-weight: 600; }
+.confirm small { color: var(--ink-soft); }

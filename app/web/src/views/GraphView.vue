@@ -2,7 +2,7 @@
 <!-- Linked-data graph: the chain from a ward name (old or new) to the new ward, the procedures served there and their legal basis.
      Built in the browser from /id/graph.jsonld; every node links to its /id/ page. -->
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { linkedGraph } from '../api.js'
 import { citationHref, wardChain } from '../helpers.js'
 
@@ -51,6 +51,7 @@ const layout = computed(() => {
   })
   return { width: 4 * COL_W + 3 * GAP, height, columns, edges }
 })
+onMounted(show) // the prefilled example is shown on open
 const empty = computed(() => chain.value && !chain.value.columns[1].length)
 </script>
 
