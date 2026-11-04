@@ -46,4 +46,13 @@ check "linked data: new ward lists what it replaces" true "$(curl -s "$PUB/id/ar
 check "linked data: unknown ward" 404 "$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: application/ld+json' "$PUB/id/area/00000")"
 check "linked data: browser gets the app page" text/html "$(curl -s -o /dev/null -w '%{content_type}' -H 'Accept: text/html' "$PUB/id/area/26740" | cut -d';' -f1)"
 
+# Assistant: a cited answer or a referral are both acceptable here (quality is measured by the eval set).
+ask=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/ask" \
+  -d '{"question":"Tôi ở phường Bến Nghé quận 1, làm giấy khai sinh cho con cần gì?"}')
+check "assistant: cited answer or referral" true "$(jq '(.kind == "answer" and (.citations | length > 0)) or .kind == "referred"' <<<"$ask")"
+check "assistant: question too long" 400 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+  -d "{\"question\":\"$(printf 'x%.0s' $(seq 501))\"}" "$PUB/public/ask")"
+codes=$(for _ in $(seq 11); do curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' -d '{}' "$PUB/public/ask"; done)
+check "assistant: rate limited within a minute" 429 "$(tail -1 <<<"$codes")"
+
 exit $fail

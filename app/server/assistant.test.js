@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { ask, validateCitations, REFERRAL } from './assistant.js'
+import { buildAreaIndex } from './areas.js'
+import { HttpError } from './forms.js'
+
+const old = (code, name, district, new_code, is_default = true) =>
+  ({ code, name, district, province: 'Thành phố Hồ Chí Minh', new_code, is_default })
+const index = buildAreaIndex([
+  old('26734', 'Phường Bến Nghé', 'Quận 1', '26740'),
+  old('25741', 'Phường Hiệp Thành', 'Thành phố Thủ Dầu Một', '25750'),
+  old('25741', 'Phường Hiệp Thành', 'Thành phố Thủ Dầu Một', '25747', false),
+  old('100', 'Phường 7', 'Quận 3', '26740'),
+  old('200', 'Phường 7', 'Quận 5', '26740'),
+  old('400', 'Phường Phú Mỹ', 'Quận 7', '30002'),
+  old('400', 'Phường Phú Mỹ', 'Quận 7', '30003', false),
+], [
+  { code: '26740', name: 'Phường Sài Gòn' }, { code: '25747', name: 'Phường Thủ Dầu Một' }, { code: '25750', name: 'Phường Phú Lợi' },
+  { code: '30001', name: 'Phường Phú Mỹ' }, { code: '30002', name: 'Phường Phú Thuận' }, { code: '30003', name: 'Phường Tân Mỹ' },
+], [{ name: 'Phường Phúc Xá', province: 'Hà Nội' }])
+const laws = new Map([
+  ['luat-ho-tich-2014', { number: '60/2014/QH13', title: 'Luật Hộ tịch' }],
+  ['nq-18-2026-hdnd-hcm', { number: '18/2026/NQ-HĐND', title: 'Nghị quyết quy định lệ phí hộ tịch' }],
+])
+const chunks = [
+  { source_kind: 'article', source_id: 'luat-ho-tich-2014/dieu-16', text: '60/2014/QH13 Điều 16. Thủ tục đăng ký khai sinh\n1. ...' },
+  { source_kind: 'service', source_id: '1.001193', text: 'Thủ tục: Đăng ký khai sinh (mã 1.001193).\nGiấy tờ cần có: ...' },
+  { source_kind: 'article', source_id: 'nq-18-2026-hdnd-hcm/phu-luc#p2', text: '18/2026/NQ-HĐND Phụ lục. Mức thu\n...' },
+  { source_kind: 'area', source_id: '26740', text: 'Phường Sài Gòn được hình thành từ: Phường Bến Nghé (Quận 1, Thành phố Hồ Chí Minh).' },
+]
+const toolCall = (args) => ({ tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify(args) } }] })
+
+function deps({ reply = toolCall({ text: 'Cần tờ khai và giấy chứng sinh [1].', citations: ['article:luat-ho-tich-2014/dieu-16'] }), chat } = {}) {
+  const calls = { retrieve: [], chat: [], refer: [] }
+  return {
+    calls,
+    index,
+    laws,
+    retrieve: async (q) => { calls.retrieve.push(q); return chunks },
+    chat: chat ?? (async (messages, tools) => { calls.chat.push({ messages, tools }); return reply }),
+    refer: async (q) => { calls.refer.push(q) },
+  }
+}
+
+test('divided legacy ward asks to choose', async () => {
+  const d = deps()
+  const r = await ask({ question: 'Tôi ở phường Hiệp Thành, làm khai sinh cần gì?' }, d)
+  assert.equal(r.kind, 'choose-ward')
+  assert.equal(r.old.name, 'Phường Hiệp Thành')
+  assert.deepEqual(r.candidates.map((c) => [c.code, c.isDefault]), [['25750', true], ['25747', false]])
+  assert.equal(d.calls.chat.length, 0)
+
+  const chosen = await ask({ question: 'Tôi ở phường Hiệp Thành, làm khai sinh cần gì?', wardCode: '25747' }, d)
+  assert.equal(chosen.kind, 'answer')
+  assert.deepEqual(chosen.ward, { code: '25747', name: 'Phường Thủ Dầu Một' })
+  assert.match(d.calls.retrieve[0], /Phường Thủ Dầu Một/)
+})
+
+test('a name that is a new ward and a divided old ward elsewhere offers all three', async () => {
+  const r = await ask({ question: 'phường Phú Mỹ làm khai sinh' }, deps())
+  assert.equal(r.kind, 'choose-ward')
+  assert.deepEqual(r.candidates.map((c) => c.code), ['30001', '30002', '30003'])
+  assert.deepEqual(r.candidates.filter((c) => c.isDefault).map((c) => c.code), ['30002'])
+})
+
+test('ambiguous name asks for district', async () => {
+  const r = await ask({ question: 'phường 7 làm khai sinh' }, deps())
+  assert.deepEqual(r, { kind: 'ask-district', name: 'Phường 7', districts: ['Quận 3', 'Quận 5'] })
+})
+
+test('valid citations produce answer with URIs', async () => {
+  process.env.PUBLIC_URL = 'https://mc.example'
+  const d = deps({ reply: toolCall({
+    text: 'Cần tờ khai [1]; lệ phí theo phụ lục [3].',
+    citations: ['article:luat-ho-tich-2014/dieu-16', 'article:nq-18-2026-hdnd-hcm/phu-luc#p2', 'service:1.001193', 'area:26740'],
+    serviceCode: '1.001193',
+  }) })
+  const r = await ask({ question: 'Tôi ở phường Bến Nghé quận 1, làm giấy khai sinh cho con cần gì?' }, d)
+  delete process.env.PUBLIC_URL
+  assert.equal(r.kind, 'answer')
+  assert.deepEqual(r.ward, { code: '26740', name: 'Phường Sài Gòn' })
+  assert.equal(r.serviceCode, '1.001193')
+  assert.deepEqual(r.citations, [
+    { id: 'article:luat-ho-tich-2014/dieu-16', uri: 'https://mc.example/id/law/luat-ho-tich-2014/dieu-16', label: 'Luật Hộ tịch 2014, Điều 16' },
+    { id: 'article:nq-18-2026-hdnd-hcm/phu-luc#p2', uri: 'https://mc.example/id/law/nq-18-2026-hdnd-hcm/phu-luc', label: 'Nghị quyết 18/2026/NQ-HĐND, Phụ lục' },
+    { id: 'service:1.001193', uri: 'https://mc.example/id/service/1.001193', label: 'Thủ tục Đăng ký khai sinh' },
+    { id: 'area:26740', uri: 'https://mc.example/id/area/26740', label: 'Phường Sài Gòn' },
+  ])
+  const [system, user] = d.calls.chat[0].messages.slice(-2)
+  assert.equal(system.role, 'system')
+  assert.match(system.content, /\[1\] article:luat-ho-tich-2014\/dieu-16/)
+  assert.ok(!system.content.includes('làm giấy khai sinh cho con'), 'user text stays out of the system prompt')
+  assert.equal(user.content, 'Tôi ở phường Bến Nghé quận 1, làm giấy khai sinh cho con cần gì?')
+})
+
+test('history is passed as user/assistant turns after the system prompt', async () => {
+  const d = deps()
+  await ask({ question: 'còn lệ phí?', history: [{ role: 'user', content: 'khai sinh cần gì' }, { role: 'assistant', content: 'Cần tờ khai.' }] }, d)
+  assert.deepEqual(d.calls.chat[0].messages.map((m) => m.role), ['system', 'user', 'assistant', 'user'])
+})
+
+test('a service code that was not retrieved is dropped', async () => {
+  const r = await ask({ question: 'khai sinh' }, deps({ reply: toolCall({ text: 'x [1]', citations: ['service:1.001193'], serviceCode: '9.999999' }) }))
+  assert.equal(r.kind, 'answer')
+  assert.equal(r.serviceCode, undefined)
+})
+
+for (const [name, reply] of [
+  ['invented citation becomes referral', toolCall({ text: 'Lệ phí 1 triệu [1].', citations: ['article:x/dieu-99'] })],
+  ['answer without citations becomes referral', toolCall({ text: 'Lệ phí 1 triệu.', citations: [] })],
+  ['plain text instead of the tool becomes referral', { content: 'Lệ phí 1 triệu.' }],
+]) {
+  test(name, async () => {
+    const d = deps({ reply })
+    const r = await ask({ question: 'lệ phí khai sinh bao nhiêu?' }, d)
+    assert.deepEqual(r, { kind: 'referred', text: 'Tôi chưa có căn cứ để trả lời, đã chuyển câu hỏi cho cán bộ.' })
+    assert.deepEqual(d.calls.refer, ['lệ phí khai sinh bao nhiêu?'])
+  })
+}
+
+test('LLM down becomes referral', async () => {
+  const d = deps({ chat: async () => { throw new Error('LLM HTTP 500') } })
+  assert.equal((await ask({ question: 'khai sinh cần gì?' }, d)).text, REFERRAL)
+  assert.equal(d.calls.refer.length, 1)
+})
+
+test('a full LLM queue is a 503, not a referral', async () => {
+  const d = deps({ chat: async () => { throw new HttpError(503, 'Hệ thống đang bận, vui lòng thử lại sau ít phút') } })
+  await assert.rejects(ask({ question: 'khai sinh cần gì?' }, d), (e) => e.status === 503)
+  assert.equal(d.calls.refer.length, 0)
+})
+
+test('outside HCMC is flagged, not routed', async () => {
+  const d = deps()
+  const r = await ask({ question: 'Tôi ở phường Phúc Xá, Hà Nội, làm khai sinh ở đâu?' }, d)
+  assert.equal(r.kind, 'answer')
+  assert.equal(r.outside, 'Hà Nội')
+  assert.equal(r.ward, undefined)
+  assert.ok(r.text.includes('chỉ hỗ trợ TP.HCM'))
+  assert.deepEqual(r.citations, [])
+  assert.equal(d.calls.chat.length + d.calls.retrieve.length, 0)
+})
+
+test('validateCitations needs at least one citation, all from the retrieved set', () => {
+  assert.equal(validateCitations({ citations: ['service:1.001193'] }, chunks), true)
+  assert.equal(validateCitations({ citations: ['article:nq-18-2026-hdnd-hcm/phu-luc#p2'] }, chunks), true)
+  assert.equal(validateCitations({ citations: ['article:nq-18-2026-hdnd-hcm/phu-luc'] }, chunks), false)
+  assert.equal(validateCitations({ citations: [] }, chunks), false)
+  assert.equal(validateCitations({ citations: 'service:1.001193' }, chunks), false)
+  assert.equal(validateCitations({}, chunks), false)
+})
+
+test('POST /public/ask validates input, writes referrals with the service token and is rate limited', async () => {
+  const { buildApp } = await import('./index.js')
+  const writes = []
+  const app = await buildApp({
+    logger: false,
+    bffToken: async () => 'service',
+    gw: async (token, path, opts) => {
+      if (path.startsWith('/data/areas')) return [{ code: '26740', name: 'Phường Sài Gòn' }]
+      if (path.startsWith('/data/legacy_areas')) return []
+      if (path.startsWith('/data/laws')) return [{ slug: 'luat-ho-tich-2014', number: '60/2014/QH13', title: 'Luật Hộ tịch' }]
+      if (path === '/data/referred_questions') { writes.push({ token, ...opts }); return [{}] }
+      throw new Error(`unexpected ${path}`)
+    },
+    retrieve: async () => chunks,
+    chat: async () => ({ content: 'không gọi công cụ' }),
+  })
+  const post = (payload) => app.inject({ method: 'POST', url: '/public/ask', payload })
+  for (const bad of [{}, { question: ' ' }, { question: 'x'.repeat(501) }, { question: 'a', wardCode: '123' },
+    { question: 'a', history: Array(7).fill({ role: 'user', content: 'x' }) }, { question: 'a', history: [{ role: 'system', content: 'x' }] }]) {
+    assert.equal((await post(bad)).statusCode, 400, JSON.stringify(bad).slice(0, 60))
+  }
+  assert.equal((await post({ question: 'x'.repeat(400), history: Array(6).fill({ role: 'user', content: 'y'.repeat(300) }) })).statusCode, 413)
+  const r = await post({ question: 'khai sinh cần gì?' })
+  assert.deepEqual(r.json(), { kind: 'referred', text: REFERRAL })
+  assert.deepEqual(writes, [{ token: 'service', method: 'POST', body: { question: 'khai sinh cần gì?' } }])
+  assert.equal((await post({})).statusCode, 400, '9th call')
+  assert.equal((await post({})).statusCode, 400, '10th call')
+  assert.equal((await post({ question: 'a' })).statusCode, 429, '11th call in a minute')
+  await app.close()
+})
+
+test('a citation by block number counts as that block id', async () => {
+  const r = await ask({ question: 'khai sinh' }, deps({ reply: toolCall({ text: 'Cần tờ khai.', citations: ['1', '[2]'] }) }))
+  assert.deepEqual(r.citations.map((c) => c.id), ['article:luat-ho-tich-2014/dieu-16', 'service:1.001193'])
+  const bad = await ask({ question: 'khai sinh' }, deps({ reply: toolCall({ text: 'Cần tờ khai.', citations: ['9'] }) }))
+  assert.equal(bad.kind, 'referred')
+})

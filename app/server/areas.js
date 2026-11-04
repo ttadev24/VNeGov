@@ -24,12 +24,14 @@ const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const hasWord = (text, phrase) => new RegExp(`(^| )${escapeRegex(phrase)}( |$)`).test(text)
 
 /**
- * legacyRows: {code,name,district,province,new_code,is_default}[]; areaRows: {code,name}[] (new units).
+ * legacyRows: {code,name,district,province,new_code,is_default}[]; areaRows: {code,name}[] (new units);
+ * outsideRows: {name,province}[], ward names outside HCMC (app/data/areas-vn-names.csv).
  * Index shape: byKind: Map<kind, { entries: Map<key, {news: area[], olds: Map<oldCode, group>}>, keys: string[] }>,
- * districts: normalised names of every old district.
+ * districts: normalised names of every old district; areas: Map<code, area>;
+ * outside: Map<kind, { entries: Map<key, {name, provinces: string[]}>, keys }>; provinces: {key, name}[] outside HCMC.
  */
-export function buildAreaIndex(legacyRows, areaRows) {
-  const areas = new Map(areaRows.map((a) => [a.code, a]))
+export function buildAreaIndex(legacyRows, areaRows, outsideRows = []) {
+  const areas = new Map(areaRows.map((a) => [a.code, { code: a.code, name: a.name }]))
   const byKind = new Map()
   const entry = (kind, key) => {
     if (!byKind.has(kind)) byKind.set(kind, { entries: new Map(), keys: [] })
@@ -50,9 +52,21 @@ export function buildAreaIndex(legacyRows, areaRows) {
     }
     olds.get(r.code).candidates.push({ code: r.new_code, name: areas.get(r.new_code)?.name ?? r.new_code, isDefault: r.is_default })
   }
-  for (const v of byKind.values()) v.keys = [...v.entries.keys()].sort((a, b) => b.length - a.length)
+  const outside = new Map()
+  for (const r of outsideRows) {
+    const s = split(r.name)
+    if (!s) continue
+    if (!outside.has(s.kind)) outside.set(s.kind, { entries: new Map(), keys: [] })
+    const { entries } = outside.get(s.kind)
+    if (!entries.has(s.key)) entries.set(s.key, { name: r.name, provinces: [] })
+    entries.get(s.key).provinces.push(r.province)
+  }
+  for (const v of [...byKind.values(), ...outside.values()]) v.keys = [...v.entries.keys()].sort((a, b) => b.length - a.length)
   const districts = [...new Set(legacyRows.map((r) => normalise(r.district)))]
-  return { byKind, districts }
+  // A one-word province ("Huế") is also a person's name once diacritics go ("Huệ"), so it must be written "TP. Huế".
+  const provinces = [...new Set(outsideRows.map((r) => r.province))]
+    .map((name) => ({ key: normalise(name).includes(' ') ? normalise(name) : `thanh pho ${normalise(name)}`, name }))
+  return { byKind, districts, areas, outside, provinces }
 }
 
 const ambiguous = (groups) =>
@@ -77,25 +91,55 @@ function resolve(e, segment, index) {
   return [...news, ...(groups.length ? [ambiguous(groups)] : [])]
 }
 
+const HCM_MENTION = /(^| )(ho chi minh|hcm|tphcm|sai gon)( |$)/
+const longestKey = (idx, rest) => idx?.keys.find((k) => rest === k || rest.startsWith(`${k} `)) ?? ''
+const mentionEnd = (text, phrase) => {
+  const m = new RegExp(`(^| )${escapeRegex(phrase)}(?= |$)`).exec(text)
+  return m ? m.index + m[0].length : 0
+}
+// A province outside HCMC named in the text (normalised).
+const provinceIn = (text, index) => index.provinces.find((p) => hasWord(text, p.key))?.name
+
+function outsideMatch(entry, segment, index) {
+  const named = provinceIn(segment, index)
+  const province = named ?? (entry.provinces.length === 1 ? entry.provinces[0] : null)
+  return { kind: 'outside', name: entry.name, province }
+}
+
+/**
+ * Every place named in the text: 'new' | 'legacy' | 'ambiguous' for HCMC, 'outside' for a ward known only outside HCMC
+ * or followed by a province outside HCMC. A district may stand before or after its ward.
+ */
 export function findAreas(text, index) {
   const norm = normalise(text)
   const found = []
+  const add = (match) => { if (!found.some((f) => JSON.stringify(f) === JSON.stringify(match))) found.push(match) }
   const re = new RegExp(`\\b(${KINDS}) `, 'g')
   const next = new RegExp(`\\b(${KINDS}) `)
+  let prevEnd = 0
   let m
   while ((m = re.exec(norm))) {
     const idx = index.byKind.get(m[1])
+    const out = index.outside?.get(m[1])
     const rest = norm.slice(re.lastIndex)
-    const key = idx?.keys.find((k) => rest === k || rest.startsWith(`${k} `))
-    if (!key) continue
-    re.lastIndex += key.length
-    // The district is looked for between this name and the next place.
+    const key = longestKey(idx, rest)
+    const outKey = longestKey(out, rest)
+    if (!key && !outKey) continue
+    const before = norm.slice(prevEnd, m.index)
+    re.lastIndex += Math.max(key.length, outKey.length)
+    // The district is looked for after this name up to the next place, and before it back to the previous place.
     const after = norm.slice(re.lastIndex)
     const stop = after.search(next)
     const segment = stop < 0 ? after : after.slice(0, stop)
-    for (const match of resolve(idx.entries.get(key), segment, index)) {
-      if (!found.some((f) => JSON.stringify(f) === JSON.stringify(match))) found.push(match)
+    // A district written after the previous ward belongs to it, not to this one.
+    prevEnd = re.lastIndex + Math.max(0, ...index.districts.map((d) => mentionEnd(segment, d)))
+    if (outKey.length > key.length || (outKey && provinceIn(segment, index))) {
+      add(outsideMatch(out.entries.get(outKey), segment, index))
+      continue
     }
+    for (const match of resolve(idx.entries.get(key), `${before} ${segment}`, index)) add(match)
   }
-  return found
+  // No ward named, but a province outside HCMC is, and HCMC is not.
+  const province = !found.length && !HCM_MENTION.test(norm) ? provinceIn(norm, index) : null
+  return province ? [{ kind: 'outside', name: null, province }] : found
 }

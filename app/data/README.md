@@ -21,6 +21,12 @@ node scripts/build-areas.mjs
 
 To move to a newer upstream, change `SHA` in `scripts/build-areas.mjs` and re-run. Existing databases pick up the data on the next `docker compose up` (the load is an upsert).
 
+## areas-vn-names.csv
+
+Every old and new ward name outside HCMC (rows with `newProvince` other than HCMC), one row per distinct (normalised name, 2025 province): 10,501 rows. The assistant reads it at start-up to flag a place outside HCMC instead of routing it. Same source, commit, licence and script as `areas-hcm.csv`.
+
+- Columns: `name,province`. `name` is the first spelling seen ("Phường Phúc Xá"); `province` is the upstream `newProvinceShort` ("Hà Nội").
+
 ## laws/*.json, services/*.jsonld
 
 Curated legal knowledge for the four ward procedures. The assistant may only state what is here, so every article text is copied from an official source, never written from memory. Loaded into `api.laws`, `api.law_articles` and `api.services` by `app/server/seed.js` when the app starts (upsert; a service whose `updated_by` is not `seed` was edited by a designer and is left alone).

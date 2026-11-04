@@ -15,6 +15,9 @@ import * as agent from './agent.js'
 import { startWorker } from './workers.js'
 import { issueHandler } from './issuing.js'
 import { seed } from './seed.js'
+import { ask } from './assistant.js'
+import { buildAreaIndex } from './areas.js'
+import { retrieve } from './rag.js'
 import { HCM_CODE, areaLd, legacyAreaLd, serviceLd, articleLd, graphLd, provinceLd } from './ld.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
@@ -25,7 +28,8 @@ const enc = encodeURIComponent
 
 export async function buildApp(deps = {}) {
 const { verifyUser, bffToken, gw, putFile, getFile } = { ...platform, ...deps }
-const { draftForm } = { ...agent, ...deps }
+const { draftForm, chat } = { ...agent, ...deps }
+const retrieveChunks = deps.retrieve ?? retrieve
 const app = Fastify({ logger: deps.logger ?? true })
 const aiLimit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }
 
@@ -190,6 +194,40 @@ app.get('/public/verify/:id', { config: { rateLimit: { max: 30, timeWindow: '1 m
   reply.header('Cache-Control', 'no-store')
   if (!UUID.test(req.params.id)) return { status: 'khong-ton-tai' }
   return gw(await bffToken(), '/data/rpc/verify_document', { method: 'POST', body: { p: { id: req.params.id } } })
+})
+
+// Public assistant. Ward lookup data and law names are loaded once, after the platform has them.
+const OUTSIDE_NAMES = readFileSync(join(ROOT, 'data/areas-vn-names.csv'), 'utf8').trim().split('\n').slice(1)
+  .map((line) => { const [name, province] = line.split(','); return { name, province } })
+let knowledge = null
+// shortcut: cached for the process lifetime; areas and laws change only with a seed at start-up. Reload when the designer edits them.
+async function loadKnowledge(svc) {
+  if (knowledge) return knowledge
+  const [areas, legacy, laws] = await Promise.all([
+    gw(svc, '/data/areas?select=code,name'),
+    gw(svc, '/data/legacy_areas?select=code,name,district,province,new_code,is_default'),
+    gw(svc, '/data/laws?select=slug,number,title'),
+  ])
+  const loaded = { index: buildAreaIndex(legacy, areas, OUTSIDE_NAMES), laws: new Map(laws.map((l) => [l.slug, l])) }
+  if (areas.length && laws.length) knowledge = loaded
+  return loaded
+}
+
+const validTurn = (t) => ['user', 'assistant'].includes(t?.role) && typeof t.content === 'string' && t.content.length <= 500
+app.post('/public/ask', { bodyLimit: 2048, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+  const { question, history = [], wardCode } = req.body ?? {}
+  if (typeof question !== 'string' || !question.trim() || question.length > 500) throw new HttpError(400, 'Hãy nhập câu hỏi (tối đa 500 ký tự)')
+  if (!Array.isArray(history) || history.length > 6 || !history.every(validTurn)) throw new HttpError(400, 'Lịch sử hội thoại không hợp lệ')
+  if (wardCode !== undefined && (typeof wardCode !== 'string' || !/^\d{5}$/.test(wardCode))) throw new HttpError(400, 'Mã phường/xã không hợp lệ')
+  const svc = await bffToken()
+  const { index, laws } = await loadKnowledge(svc)
+  return ask({ question: question.trim(), history, wardCode }, {
+    index,
+    laws,
+    chat,
+    retrieve: (query) => retrieveChunks(svc, query, 6, gw),
+    refer: (q) => gw(svc, '/data/referred_questions', { method: 'POST', body: { question: q } }),
+  })
 })
 
 app.get('/v/:id', (_req, reply) => reply.sendFile('verify.html'))

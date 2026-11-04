@@ -2,11 +2,15 @@
 // AI helpers shared by the BFF: the LLM client and form drafting. The tool is generated from the BPMN
 // start form; the user reviews the draft before anything is sent. People always make the decision.
 import { HttpError } from './forms.js'
+import { enqueue } from './llmQueue.js'
 
 const LLM_URL = process.env.LLM_URL ?? 'http://ollama:11434/v1'
 const MODEL = process.env.LLM_MODEL ?? 'qwen3:4b-instruct'
 
-export async function chat(messages, tools) {
+/** Every LLM call waits its turn in the shared queue (see llmQueue.js). */
+export const chat = (messages, tools) => enqueue(() => post(messages, tools))
+
+async function post(messages, tools) {
   const res = await fetch(`${LLM_URL}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -37,6 +41,7 @@ async function callTool(system, content, tool) {
   try {
     msg = await chat([{ role: 'system', content: system }, { role: 'user', content }], [tool])
   } catch (e) {
+    if (e instanceof HttpError) throw e // the queue is full: keep its message
     throw Object.assign(new HttpError(503, 'Trợ lý AI đang không khả dụng'), { detail: e.message })
   }
   try {

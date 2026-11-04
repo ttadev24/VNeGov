@@ -111,3 +111,41 @@ test('no place mentioned returns []', () => {
   assert.deepEqual(findAreas('tôi muốn xin giấy xác nhận hôn nhân', index), [])
   assert.deepEqual(findAreas('phường Không Có', index), [])
 })
+
+test('district before ward resolves', () => {
+  for (const t of ['quận 3 phường 7', 'tôi ở Q.3, P.7']) assert.equal(findAreas(t, index)[0]?.old?.code, '100', t)
+  // A district after the first ward belongs to it, not to the next one.
+  const found = findAreas('phường 1 quận 10 và phường 7', index)
+  assert.equal(found[0].old.code, '300')
+  assert.equal(found[1].kind, 'ambiguous')
+})
+
+const outsideIndex = buildAreaIndex(legacy, areas, [
+  { name: 'Phường Phúc Xá', province: 'Hà Nội' },
+  { name: 'Phường Bến Nghé', province: 'Đà Nẵng' },
+  { name: 'Xã Tân Thành', province: 'Đồng Nai' },
+  { name: 'Xã Tân Thành', province: 'Cà Mau' },
+])
+
+test('a ward known only outside HCMC is outside', () => {
+  assert.deepEqual(findAreas('phường Phúc Xá, Hà Nội', outsideIndex), [{ kind: 'outside', name: 'Phường Phúc Xá', province: 'Hà Nội' }])
+  assert.deepEqual(findAreas('phuong phuc xa', outsideIndex), [{ kind: 'outside', name: 'Phường Phúc Xá', province: 'Hà Nội' }])
+  assert.deepEqual(findAreas('xã Tân Thành', outsideIndex), [{ kind: 'outside', name: 'Xã Tân Thành', province: null }])
+  assert.equal(findAreas('xã Tân Thành, Cà Mau', outsideIndex)[0].province, 'Cà Mau')
+})
+
+test('a name also in HCMC follows the HCMC path unless a province outside is named', () => {
+  assert.equal(findAreas('phường Bến Nghé quận 1', outsideIndex)[0].kind, 'legacy')
+  assert.deepEqual(findAreas('phường Bến Nghé, Đà Nẵng', outsideIndex), [{ kind: 'outside', name: 'Phường Bến Nghé', province: 'Đà Nẵng' }])
+})
+
+test('a province outside HCMC without a ward is outside, unless HCMC is named too', () => {
+  assert.deepEqual(findAreas('tôi ở Hà Nội', outsideIndex), [{ kind: 'outside', name: null, province: 'Hà Nội' }])
+  assert.deepEqual(findAreas('chuyển từ Hà Nội về TP.HCM', outsideIndex), [])
+})
+
+test('a one-word province must be written as a city, so a person named Huệ is not Huế', () => {
+  const hue = buildAreaIndex(legacy, areas, [{ name: 'Phường Thuận Hóa', province: 'Huế' }])
+  assert.deepEqual(findAreas('con tôi tên Huệ', hue), [])
+  assert.equal(findAreas('tôi ở TP. Huế', hue)[0].province, 'Huế')
+})

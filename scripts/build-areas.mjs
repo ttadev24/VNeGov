@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// Regenerates app/data/areas-hcm.csv: HCMC rows of the upstream legacy -> new ward mapping (MIT, see app/data/README.md).
+// Regenerates app/data/areas-hcm.csv (HCMC rows of the upstream legacy -> new ward mapping) and app/data/areas-vn-names.csv
+// (every old and new ward name outside HCMC, with its 2025 province). Upstream is MIT, see app/data/README.md.
 // Usage: node scripts/build-areas.mjs
 import { writeFileSync } from 'node:fs'
+import { normalise } from '../app/server/areas.js'
 
 const SHA = '7fac8c45805aad9916b17237c54baf4502303b93'
 const SRC = `https://raw.githubusercontent.com/tranngocminhhieu/vietnamadminunits/${SHA}/data/processed/convert_legacy_2025_with_location_and_default_ward.csv`
 const PROVINCE = 'Thành phố Hồ Chí Minh'
 const TYPES = { 'Phường': 'phuong', 'Xã': 'xa', 'Đặc khu': 'dac-khu' }
 const OUT = new URL('../app/data/areas-hcm.csv', import.meta.url)
+const OUT_VN = new URL('../app/data/areas-vn-names.csv', import.meta.url)
 const HEADER = 'old_code,old_name,old_district,old_province,new_code,new_name,new_type,is_default,new_lat,new_lon'
 
 // RFC 4180 reader: quoted fields may hold commas and doubled quotes.
@@ -54,3 +57,15 @@ const out = rows.map((r) => {
 })
 writeFileSync(OUT, [HEADER, ...out].join('\n') + '\n')
 console.log(`${out.length} rows, ${new Set(rows.map((r) => r[col.newWardCode])).size} new wards -> ${OUT.pathname}`)
+
+// One row per normalised name and province; the first spelling seen is kept for display.
+const names = new Map()
+for (const r of body.filter((r) => r.length > 1 && r[col.newProvince] !== PROVINCE)) {
+  for (const name of [r[col.ward], r[col.newWard]]) {
+    const key = `${normalise(name)}|${r[col.newProvinceShort]}`
+    if (!names.has(key)) names.set(key, [name, r[col.newProvinceShort]].map(cell).join(','))
+  }
+}
+const vn = [...names.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, row]) => row)
+writeFileSync(OUT_VN, ['name,province', ...vn].join('\n') + '\n')
+console.log(`${vn.length} ward names outside HCMC -> ${OUT_VN.pathname}`)
