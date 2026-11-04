@@ -50,9 +50,9 @@ Ghi chú:
 
 Có hai tham số:
 - `OLLAMA_NUM_PARALLEL` (dịch vụ `ollama`): số yêu cầu một mô hình đã nạp xử lý cùng lúc. Mỗi yêu cầu cần một ngữ cảnh riêng trong bộ nhớ GPU. Ollama 0.12.6 tự đặt là 1 trên máy 4 GB (nhật ký: `OLLAMA_NUM_PARALLEL:1`).
-- `LLM_CONCURRENCY` (dịch vụ `app`, `app/server/llmQueue.js`): số lượt gọi LLM mà BFF gửi cùng lúc; tối đa 50 lượt chờ thêm, quá nữa thì trả 503 "Hệ thống đang bận". Trước ADR này biến không được truyền vào container nên luôn là 4.
+- `LLM_CONCURRENCY` (dịch vụ `app`, `app/server/llmQueue.js`): số lượt gọi LLM mà BFF gửi cùng lúc; tối đa 50 lượt chờ thêm, quá nữa thì trả 503 "Hệ thống đang bận". Trước ADR này biến không được truyền vào container nên luôn là 4 (mặc định cũ trong mã); nay mặc định trong mã cũng là 1, bằng giá trị của compose và init-env.
 
-Thời hạn 60 giây của mỗi lượt gọi LLM (`app/server/agent.js`) được tính từ lúc BFF gửi đi. Nếu `LLM_CONCURRENCY` lớn hơn `OLLAMA_NUM_PARALLEL`, các lượt thừa phải xếp hàng bên trong Ollama và thời gian xếp hàng đó cũng bị tính vào 60 giây; khi mỗi lượt chậm (13–17 s như lúc chạy bộ đánh giá) thì lượt thứ tư đã sát hạn và sẽ thành 503 "Trợ lý AI đang không khả dụng". Xếp hàng trong BFF thì không bị tính giờ.
+Thời hạn 60 giây của mỗi lượt gọi LLM (`app/server/agent.js`) được tính từ lúc BFF gửi đi. Nếu `LLM_CONCURRENCY` lớn hơn `OLLAMA_NUM_PARALLEL`, các lượt thừa phải xếp hàng bên trong Ollama và thời gian xếp hàng đó cũng bị tính vào 60 giây; khi mỗi lượt chậm (13–17 s như lúc chạy bộ đánh giá) thì lượt thứ tư có thể chạm hạn 60 giây và thành 503 "Trợ lý AI đang không khả dụng". Đây là rủi ro suy ra từ thời gian mỗi lượt, không phải điều đã thấy: lần đo 4 / 1 bên dưới không có 503 nào. Xếp hàng trong BFF thì không bị tính giờ.
 
 Đo bằng `scripts/load-ask.sh` (30 câu hỏi cùng lúc tới `POST /public/ask`, mỗi câu từ một container riêng nên có IP riêng, như 30 người dân):
 
@@ -86,4 +86,3 @@ Qwen3-4B-Instruct-2507: Apache-2.0. bge-m3: MIT. Các ứng viên không chọn:
 
 - `LLM_MODEL`, `OLLAMA_NUM_PARALLEL` và `LLM_CONCURRENCY` được `scripts/init-env.sh` ghi vào `.env`; như mọi giá trị khác, init-env không đổi giá trị đã có, nên máy cũ phải tự sửa `.env`.
 - Trên máy 4 GB, 30 người hỏi cùng lúc thì người cuối chờ khoảng 3 phút. Giao diện vẫn chờ, không có lỗi; nhưng đây là lý do buổi demo phải chạy trên GX10.
-- Trên máy phát triển còn lại bản arm64 của `ollama/ollama:0.12.6` và `postgrest/postgrest:v12.2.3` từ lần chạy thử qemu (khoảng 2 GB, image store containerd); xóa bằng `docker image rm --platform linux/arm64 <image>` nếu cần chỗ.

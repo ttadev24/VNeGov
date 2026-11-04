@@ -23,4 +23,4 @@ export function createQueue(limit, maxWaiting = MAX_WAITING) {
   }
 }
 
-export const enqueue = createQueue(Math.max(1, Number(process.env.LLM_CONCURRENCY) || 4))
+export const enqueue = createQueue(Math.max(1, Number(process.env.LLM_CONCURRENCY) || 1))
