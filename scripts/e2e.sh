@@ -19,6 +19,7 @@ call() { curl -s -H "Authorization: Bearer ${tokens[$1]}" "$APP$2"; } # user pat
 declare -A tokens
 tokens[an]=$(token dan.an)
 tokens[saigon]=$(token canbo.saigon)
+tokens[phucuong]=$(token canbo.phucuong)
 tokens[quantri]=$(token quantri)
 
 # The app answers only after the platform is up.
@@ -65,6 +66,36 @@ check "filing: unknown ward is refused" 400 "$(curl -s -o /dev/null -w '%{http_c
   -d "{\"serviceCode\":\"1.001193\",\"wardCode\":\"00000\",\"values\":$values}" "$APP/requests")"
 filed=$(post an /requests "{\"serviceCode\":\"1.001193\",\"wardCode\":\"26740\",\"values\":$values}")
 check "filing: request created" true "$(jq 'has("processInstanceId")' <<<"$filed")"
-check "filing: appears as dang-xu-ly" dang-xu-ly "$(call an /requests | jq -r --arg p "$(jq -r .processInstanceId <<<"$filed")" '.[] | select(.process_instance_id == $p) | .status')"
+pid=$(jq -r .processInstanceId <<<"$filed")
+status_of() { call an /requests | jq -r --arg p "$pid" '.[] | select(.process_instance_id == $p) | .status'; }
+check "filing: appears as dang-xu-ly" dang-xu-ly "$(status_of)"
+
+# Officer: the AI-notes worker hands the request to review; only the officer of ward 26740 may handle it.
+code() { curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/json' "${@:3}" "$APP$2"; } # user path curl-args
+task_of() { # user taskKey: waits up to 110 s (under the 2-minute AI timer) for the task of this request
+  for _ in $(seq 55); do
+    t=$(call "$1" /tasks | jq -r --arg p "$pid" --arg k "$2" '.[] | select(.processInstanceId == $p and .taskDefinitionKey == $k) | .id')
+    [ -n "$t" ] && { echo "$t"; return; }
+    sleep 2
+  done
+}
+review=$(task_of saigon review)
+check "officer: request reaches review" true "$([ -n "$review" ] && echo true || echo false)"
+check "officer: AI notes are written by the worker" true "$(call saigon "/tasks/$review" | jq '.aiNotes | type == "array"')"
+check "officer: AI notes all carry a citation" true "$(call saigon "/tasks/$review" | jq '.aiNotes | all(.citation.uri | type == "string")')"
+check "officer of another ward: not in queue" 0 "$(call phucuong /tasks | jq --arg p "$pid" '[.[] | select(.processInstanceId == $p)] | length')"
+check "officer of another ward: detail 403" 403 "$(code phucuong "/tasks/$review")"
+check "officer of another ward: decision 403" 403 "$(code phucuong "/tasks/$review" -X POST -d '{"decision":"duyet"}')"
+check "officer: return needs a reason" 400 "$(code saigon "/tasks/$review" -X POST -d '{"decision":"tra-lai"}')"
+check "officer: return with a reason" 200 "$(code saigon "/tasks/$review" -X POST -d '{"decision":"tra-lai","comment":"Bổ sung bản chụp giấy chứng sinh"}')"
+check "citizen: request needs supplement" can-bo-sung "$(status_of)"
+supplement=$(task_of an supplement)
+check "citizen: resubmits the supplement" 200 "$(code an "/tasks/$supplement" -X POST -d "{\"values\":$values}")"
+review=$(task_of saigon review)
+check "officer: approves the resubmitted request" 200 "$(code saigon "/tasks/$review" -X POST -d '{"decision":"duyet"}')"
+check "citizen: request approved" da-duyet "$(status_of)"
+check "citizen: old reason is cleared on approval" null "$(call an /requests | jq -r --arg p "$pid" '.[] | select(.process_instance_id == $p) | .comment')"
+check "referred questions: officers only" 403 "$(code an /referred-questions)"
+check "referred questions: officer reads them" array "$(call saigon /referred-questions | jq -r type)"
 
 exit $fail

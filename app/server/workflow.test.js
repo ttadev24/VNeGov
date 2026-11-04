@@ -17,7 +17,7 @@ async function fixture(t, options = {}) {
   const state = {
     writes: [], user: { username: 'dan.an', roles: ['citizen'], wardCode: null, token: 'user' },
     task: { id: 't1', taskDefinitionKey: 'review', processInstanceId: 'p1', assignee: null, name: 'Cán bộ duyệt' },
-    vars: { initiator: 'dan.an', kind: 'a', title: 'Hồ sơ thử' },
+    vars: { initiator: 'dan.an', kind: 'a', title: 'Hồ sơ thử', wardCode: '26740' },
     ...options,
   }
   const app = await buildApp({ logger: false,
@@ -36,7 +36,7 @@ async function fixture(t, options = {}) {
         { id: 'decision', name: 'Quyết định', type: 'enum', writable: true, required: true, enumValues: [{ id: 'duyet' }, { id: 'tu-choi' }] },
         { id: 'comment', name: 'Ý kiến', type: 'string', writable: true },
       ] }
-      if (path.endsWith('/variables')) return Object.entries(state.vars).map(([name, value]) => ({ name, value }))
+      if (path.endsWith('/variables')) return Object.entries(state.vars).map(([name, value]) => (value?.type ? { name, ...value } : { name, value }))
       if (path === '/workflow/runtime/tasks/t1') return opts.method ? null : state.task
       if (path === '/workflow/runtime/process-instances/p1') return { processDefinitionId: DEF.id, processDefinitionName: DEF.name }
       if (path === '/workflow/runtime/process-instances' && opts.method === 'POST') return { id: 'p1', processDefinitionKey: DEF.key }
@@ -54,6 +54,8 @@ async function fixture(t, options = {}) {
       if (path.startsWith('/data/document_list')) return state.documents ?? []
       if (path === '/data/rpc/verify_document') return { status: 'khong-ton-tai' }
       if (path === '/data/rpc/revoke_document') return null
+      if (path.startsWith('/data/referred_questions?id=eq.')) return state.referred.filter((q) => path.includes(`id=eq.${q.id}&`))
+      if (path.startsWith('/data/referred_questions?')) return state.referred
       throw new Error(`Unexpected gateway request: ${path}`)
     },
   })
@@ -141,13 +143,14 @@ test('only candidate officers complete a task, and the completion records who di
   assert.equal((await call('/api/tasks/t1', { values: { decision: 'ok' } })).statusCode, 400)
   assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 200)
   const done = state.writes.find((w) => w.path === '/workflow/runtime/tasks/t1').body.variables
-  assert.deepEqual(done.map((v) => [v.name, v.value]), [['decision', 'duyet'], ['review_by', 'canbo.saigon']])
+  // An approval clears the comment of an earlier return, so the citizen does not see it on the approved request.
+  assert.deepEqual(done.map((v) => [v.name, v.value]), [['decision', 'duyet'], ['comment', ''], ['review_by', 'canbo.saigon']])
 })
 
 test('task lists return distinct tasks with the filer', async (t) => {
   const { call } = await fixture(t, {
     user: { username: 'canbo.saigon', roles: ['officer'], wardCode: '26740', token: 'user' },
-    queryTasks: [{ id: 't1', taskDefinitionKey: 'review', name: 'Duyệt', variables: [{ name: 'title', value: 'Hồ sơ thử' }, { name: 'initiator', value: 'dan.an' }] }],
+    queryTasks: [{ id: 't1', taskDefinitionKey: 'review', name: 'Duyệt', variables: [{ name: 'title', value: 'Hồ sơ thử' }, { name: 'initiator', value: 'dan.an' }, { name: 'wardCode', value: '26740' }] }],
   })
   const tasks = await call('/api/tasks', undefined, 'GET')
   assert.equal(tasks.statusCode, 200, tasks.body)
@@ -168,4 +171,80 @@ test('only officers revoke a document; the verify route is public and rejects ma
   assert.deepEqual(state.writes.at(-1).body.p, { id, reason: 'Nhập sai', actor: 'canbo.saigon' })
   assert.equal((await app.inject({ method: 'GET', url: `/public/verify/${id}` })).json().status, 'khong-ton-tai')
   assert.equal((await app.inject({ method: 'GET', url: '/public/verify/not-a-uuid' })).json().status, 'khong-ton-tai')
+})
+
+const saigon = { username: 'canbo.saigon', roles: ['officer'], wardCode: '26740', token: 'user' }
+
+test('officer of another ward gets 403', async (t) => {
+  const { state, call } = await fixture(t)
+  for (const user of [{ ...saigon, username: 'canbo.phucuong', wardCode: '25747' }, { ...saigon, wardCode: null }]) {
+    state.user = user
+    assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 403)
+    assert.equal((await call('/api/tasks/t1', { decision: 'duyet' })).statusCode, 403)
+  }
+  // The citizen's request row is not trusted: only the process variable counts.
+  state.user = saigon
+  state.vars = { ...state.vars, wardCode: '25747' }
+  assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 403)
+  assert.equal(state.writes.length, 0)
+})
+
+test('citizen handles only the supplement task assigned to them', async (t) => {
+  const { state, call } = await fixture(t)
+  state.task = { ...state.task, assignee: 'dan.an' }
+  assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 403)
+  state.task = { ...state.task, taskDefinitionKey: 'supplement', name: 'Bổ sung hồ sơ' }
+  assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 200)
+  state.user = { ...state.user, username: 'dan.binh' }
+  assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 403)
+  state.user = saigon
+  assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 403)
+})
+
+test('officer sees only own ward in /api/tasks', async (t) => {
+  const task = (id, key, wardCode, assignee = null) =>
+    ({ id, taskDefinitionKey: key, assignee, name: key, variables: [{ name: 'wardCode', value: wardCode }, { name: 'initiator', value: 'dan.an' }] })
+  const { state, call } = await fixture(t, {
+    user: saigon,
+    queryTasks: [task('t1', 'review', '26740'), task('t2', 'review', '25747'), task('t3', 'supplement', '26740', 'dan.an')],
+  })
+  assert.deepEqual((await call('/api/tasks', undefined, 'GET')).json().map((x) => [x.id, x.wardCode]), [['t1', '26740']])
+  state.user = { ...saigon, wardCode: null }
+  assert.deepEqual((await call('/api/tasks', undefined, 'GET')).json(), [])
+  state.user = { username: 'dan.an', roles: ['citizen'], wardCode: null, token: 'user' }
+  assert.deepEqual((await call('/api/tasks', undefined, 'GET')).json().map((x) => x.id), ['t3'])
+})
+
+test('task detail carries the AI notes and plain dates', async (t) => {
+  const notes = [{ message: 'Thiếu: Giấy chứng sinh', citation: { id: 'article:a/dieu-1', uri: 'u', label: 'l' } }]
+  const { call } = await fixture(t, { user: saigon, vars: { initiator: 'dan.an', wardCode: '26740', kind: 'a', aiNotes: JSON.stringify(notes),
+    title: { type: 'date', value: '2026-01-15T00:00:00.000+0000' } } })
+  const detail = (await call('/api/tasks/t1', undefined, 'GET')).json()
+  assert.deepEqual(detail.aiNotes, notes)
+  assert.equal(detail.details.find((d) => d.id === 'title').value, '2026-01-15')
+})
+
+test('return without comment is 400', async (t) => {
+  const { state, call } = await fixture(t, { user: saigon })
+  for (const decision of ['tra-lai', 'tu-choi']) {
+    const res = await call('/api/tasks/t1', { decision, comment: '  ' })
+    assert.equal(res.statusCode, 400)
+    assert.equal(res.json().message, 'Cần ghi lý do')
+  }
+  assert.equal(state.writes.length, 0)
+  assert.equal((await call('/api/tasks/t1', { decision: 'tu-choi', comment: 'Không đủ điều kiện' })).statusCode, 200)
+  assert.deepEqual(state.writes[0].body.variables.map((v) => [v.name, v.value]),
+    [['decision', 'tu-choi'], ['comment', 'Không đủ điều kiện'], ['review_by', 'canbo.saigon']])
+})
+
+test('officers read referred questions and mark them answered', async (t) => {
+  const { state, call } = await fixture(t, { referred: [{ id: 7, question: 'Lệ phí?', asked_at: '2026-11-04T00:00:00Z', answered: false }] })
+  assert.equal((await call('/api/referred-questions', undefined, 'GET')).statusCode, 403)
+  assert.equal((await call('/api/referred-questions/7/answered')).statusCode, 403)
+  state.user = saigon
+  assert.deepEqual((await call('/api/referred-questions', undefined, 'GET')).json().map((q) => q.question), ['Lệ phí?'])
+  assert.equal((await call('/api/referred-questions/7/answered')).statusCode, 200)
+  assert.deepEqual(state.writes.at(-1).body, { answered: true })
+  assert.equal((await call('/api/referred-questions/8/answered')).statusCode, 404)
+  assert.equal((await call('/api/referred-questions/x/answered')).statusCode, 404)
 })

@@ -11,7 +11,7 @@ export const REFERRAL = 'Tôi chưa có căn cứ để trả lời, đã chuy�
 const MAX_ANSWER = 2000
 const LAW_KINDS = [[/\/NĐ-CP$/, 'Nghị định'], [/\/TT-/, 'Thông tư'], [/\/NQ-/, 'Nghị quyết']]
 
-const citationId = (chunk) => `${chunk.source_kind}:${chunk.source_id}`
+export const citationId = (chunk) => `${chunk.source_kind}:${chunk.source_id}`
 
 /** True iff the result cites at least one source and every cited id is one of the retrieved chunks. */
 export function validateCitations(result, retrieved) {
@@ -35,14 +35,14 @@ const numbers = (text) => [...text.toLowerCase().replace(MARKERS, ' ').matchAll(
  * Every number in the answer must appear in a cited chunk, with its unit when it has one ("5 triệu" is not grounded by a
  * stray "5"); amounts or durations spelled out in words cannot be checked, so they are not accepted.
  */
-function grounded(text, citedChunks) {
+export function grounded(text, citedChunks) {
   if (SPELLED_AMOUNT.test(text.toLowerCase().replace(MARKERS, ' '))) return false
   const known = new Set(citedChunks.flatMap((c) => numbers(c.text).flatMap((n) => [n, n.split(' ')[0]])))
   return numbers(text).every((n) => known.has(n))
 }
 
 // Small models often cite the block number ("1", "[1]") instead of its id.
-function byNumber(cite, retrieved) {
+export function byNumber(cite, retrieved) {
   const chunk = retrieved[Number(/^\[?(\d+)\]?$/.exec(cite)?.[1]) - 1]
   return chunk ? citationId(chunk) : cite
 }
@@ -54,7 +54,7 @@ function lawLabel(law, slug) {
   return kind ? `${kind} ${law.number}` : law.number
 }
 
-function citation(chunk, { laws, index }) {
+export function citation(chunk, { laws, index }) {
   const id = sourceIdOf(chunk.source_id)
   if (chunk.source_kind === 'article') {
     const [slug, part] = id.split('/')
@@ -65,7 +65,7 @@ function citation(chunk, { laws, index }) {
     const name = /^Thủ tục: (.+?) \(mã /.exec(chunk.text)?.[1] ?? id
     return { uri: uri('service', id), label: `Thủ tục ${name}` }
   }
-  return { uri: uri('area', id), label: index.areas.get(id)?.name ?? id }
+  return { uri: uri('area', id), label: index?.areas.get(id)?.name ?? id }
 }
 
 const nameOf = (m) => normalise(m.kind === 'new' ? m.area.name : m.kind === 'legacy' ? m.old.name : m.name)
