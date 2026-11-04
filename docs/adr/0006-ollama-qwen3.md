@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # ADR 0006: Ollama + Qwen3-4B cho trợ lý AI
 
-Trạng thái: chấp nhận
+Trạng thái: chấp nhận; phần chọn mô hình được ADR 0011 đo lại và thay thế (vẫn `qwen3:4b-instruct`).
 
 ## Bối cảnh
 

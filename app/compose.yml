@@ -17,6 +17,9 @@ services:
 
   ollama:
     image: ollama/ollama:0.12.6
+    environment:
+      # Requests one loaded model serves at once; each needs its own context in GPU memory (ADR 0011).
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-1}
     volumes:
       - ollama:/root/.ollama
 
@@ -39,6 +42,8 @@ services:
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
       EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
+      # LLM calls the BFF sends at once; more than OLLAMA_NUM_PARALLEL only queue inside Ollama, where the 60 s timeout runs.
+      LLM_CONCURRENCY: ${LLM_CONCURRENCY:-1}
       # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
     ports:
