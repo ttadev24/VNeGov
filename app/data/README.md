@@ -20,3 +20,38 @@ node scripts/build-areas.mjs
 ```
 
 To move to a newer upstream, change `SHA` in `scripts/build-areas.mjs` and re-run. Existing databases pick up the data on the next `docker compose up` (the load is an upsert).
+
+## laws/*.json, services/*.jsonld
+
+Curated legal knowledge for the four ward procedures. The assistant may only state what is here, so every article text is copied from an official source, never written from memory. Loaded into `api.laws`, `api.law_articles` and `api.services` by `app/server/seed.js` when the app starts (upsert; a service whose `updated_by` is not `seed` was edited by a designer and is left alone).
+
+Law file: `{ slug, number, title, issuer, effectiveFrom, checkedAt, sourceUrl, articles: [{ number, title, text, replacedBy? }] }`. Only the articles a procedure cites or the assistant needs. `checkedAt` is the day the text was confirmed to be in force (04/11/2026 for all files). Article text keeps the official wording; line breaks separate khoản/điểm; footnote numbers of the consolidated texts are removed.
+
+| File | Document | Text taken from |
+|---|---|---|
+| `luat-ho-tich-2014.json` | Luật Hộ tịch 60/2014/QH13 (Điều 11, 13, 16, 17, 18) | Công báo số 1165+1166/2014, PDF linked from vanban.chinhphu.vn; Công báo lists no amending document |
+| `nd-123-2015.json` | NĐ 123/2015/NĐ-CP (Điều 9, 21, 22, 23) | Văn bản hợp nhất 401/VBHN-BTP ngày 22/01/2026 (includes NĐ 87/2020, 104/2022, 07/2025, 18/2026), PDF on chinhphu.vn |
+| `nd-23-2015.json` | NĐ 23/2015/NĐ-CP (Điều 5, 7, 15, 18, 20, 22) | Văn bản hợp nhất 753/VBHN-BTP (includes NĐ 07/2025, 280/2025, 18/2026), PDF on chinhphu.vn |
+| `luat-hon-nhan-gia-dinh-2014.json` | Luật Hôn nhân và gia đình 52/2014/QH13 (Điều 8) | Công báo số 681+682/2014 |
+| `nd-120-2025.json` | NĐ 120/2025/NĐ-CP, phân định thẩm quyền chính quyền 2 cấp (Điều 4, 5) | Công báo số 777+778/2025 |
+| `nq-18-2026-hdnd-hcm.json` | Nghị quyết 18/2026/NQ-HĐND TP.HCM, lệ phí hộ tịch (Điều 1, 3) | PDF on hdnd.hochiminhcity.gov.vn |
+| `tt-226-2016-btc.json` | Thông tư 226/2016/TT-BTC, phí chứng thực (Điều 4) | The chinhphu.vn PDF is a scan; text from Lawgical.vn (secondary), table flattened to one row per line |
+
+Service file (`<DVC code>.jsonld`, schema.org `GovernmentService`): code, documents, deadline and fee from the procedure page on the national portal (`dcterms:source`, vpcp.dichvucong.gov.vn, read 04/11/2026). `legislation` holds article ids (`<slug>/dieu-<n>`); the JSON-LD view turns them into `/id/law/...` URIs and adds `areaServed` (TP.HCM). `processingTime` is an ISO 8601 duration in working days; `x:processingTimeNote` keeps the portal wording. Fees: hộ tịch from NQ 18/2026/NQ-HĐND (Phụ lục; it applies to direct and postal submission), chứng thực from TT 226/2016/TT-BTC.
+
+| Code | Procedure | Jurisdiction |
+|---|---|---|
+| 1.001193 | Đăng ký khai sinh | `noi-cu-tru` |
+| 1.004873 | Cấp Giấy xác nhận tình trạng hôn nhân (issues a certificate, valid 6 months: NĐ 123 Điều 23) | `noi-cu-tru` |
+| 1.000894 | Đăng ký kết hôn | `noi-cu-tru` |
+| 2.000815 | Chứng thực bản sao từ bản chính | `bat-ky` (NĐ 23 Điều 5 khoản 5) |
+
+### Cần xác minh
+
+- Văn bản ban hành sau các bản hợp nhất trên (sau 01/2026) chưa được rà soát hết: kiểm tra lại NĐ 123/2015 và NĐ 23/2015 trên vbpl.vn trước khi trình diễn.
+- Luật Hộ tịch 03/2026/QH16 thay Luật 60/2014/QH13 từ **01/3/2027**; NĐ 120/2025 cũng hết hiệu lực từ 01/3/2027 (Điều 23). Khi đó phải thay toàn bộ căn cứ hộ tịch.
+- Luật Hôn nhân và gia đình có văn bản hợp nhất 121/VBHN-VPQH (2025); theo phần trích đã xem, lần sửa đổi chỉ thay cụm từ "Tòa án nhân dân cấp huyện", Điều 8 lấy từ Công báo 2014. Đối chiếu Điều 8 với bản hợp nhất.
+- TT 226/2016/TT-BTC: còn hiệu lực theo Lawgical.vn; chưa đối chiếu được với bản chính thức dạng văn bản (PDF chinhphu.vn là bản quét).
+- Lệ phí trên chỉ áp dụng khi nộp trực tiếp hoặc qua bưu chính (NQ 18/2026 Điều 1). Mức thu khi nộp trực tuyến chưa xác minh.
+- Mức lệ phí 4.000 đồng/bản và 8.000 đồng (khai sinh không đúng hạn) nằm ở Phụ lục của NQ 18/2026, không có trong kho Điều; trợ lý chỉ trích được qua thủ tục (`offers`).
+- NĐ 123/2015 Điều 9 khoản 1 vẫn nhắc "Ủy ban nhân dân cấp huyện" (nguyên văn bản hợp nhất); thẩm quyền sau 01/7/2025 theo NĐ 120/2025 Điều 4.

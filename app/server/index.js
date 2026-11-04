@@ -14,6 +14,7 @@ import { canStart } from './catalog.js'
 import * as agent from './agent.js'
 import { startWorker } from './workers.js'
 import { issueHandler } from './issuing.js'
+import { seed } from './seed.js'
 import { HCM_CODE, areaLd, legacyAreaLd, serviceLd, articleLd, graphLd, provinceLd } from './ld.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
@@ -313,6 +314,7 @@ async function waitForPlatform(app) {
     try {
       await deployProcesses(app)
       await platform.ensureBucket()
+      app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken() }), 'knowledge base seeded')
       return
     } catch (e) {
       if (attempt >= 60) throw e

@@ -37,10 +37,11 @@ export async function serviceToken(clientId, secret) {
 }
 export const bffToken = () => serviceToken('dxos-bff', process.env.BFF_CLIENT_SECRET)
 
-export async function gw(token, path, { method = 'GET', body, form } = {}) {
+export async function gw(token, path, { method = 'GET', body, form, prefer } = {}) {
   const headers = { Authorization: `Bearer ${token}` }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
-  if (path.startsWith('/data/') && method === 'POST') headers.Prefer = 'return=representation'
+  if (prefer) headers.Prefer = prefer
+  else if (path.startsWith('/data/') && method === 'POST') headers.Prefer = 'return=representation'
   const res = await fetch(GATEWAY + path, {
     method,
     headers,

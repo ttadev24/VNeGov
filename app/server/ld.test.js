@@ -43,6 +43,13 @@ test('service keeps its stored data but not a foreign @id or @context', () => {
   assert.deepEqual([ld['@id'], ld['@context'], ld.name], [uri('service', '1.001193'), CONTEXT, 'Khai sinh'])
 })
 
+test('service links its articles and TP.HCM by URI', () => {
+  const ld = serviceLd({ code: '1.001193', jsonld: { name: 'Khai sinh', legislation: ['luat-ho-tich-2014/dieu-16'] } })
+  assert.deepEqual(ld.legislation, [uri('law', 'luat-ho-tich-2014', 'dieu-16')])
+  assert.deepEqual(ld.areaServed, { '@id': uri('area', '79') })
+  assert.equal(CONTEXT.x, `${PUBLIC}/vocab#`)
+})
+
 test('article links to its law and to the article replacing it', () => {
   const law = { slug: 'nd-123-2015', number: '123/2015/NĐ-CP', title: 'Nghị định 123', source_url: 'https://vbpl.vn/x' }
   const ld = articleLd({ id: 'nd-123-2015/dieu-16', law_slug: 'nd-123-2015', number: 16, title: 'Thẩm quyền', text: 'Nội dung', replaced_by: 'nd-999/dieu-3' }, law)

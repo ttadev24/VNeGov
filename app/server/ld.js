@@ -7,6 +7,9 @@ export const CONTEXT = {
   isReplacedBy: { '@id': 'dcterms:isReplacedBy', '@type': '@id' },
   replaces: { '@id': 'dcterms:replaces', '@type': '@id' },
   source: { '@id': 'dcterms:source', '@type': '@id' },
+  legislation: { '@type': '@id' },
+  // Our own terms for what schema.org lacks (jurisdiction, form fields, certificate validity).
+  x: `${process.env.PUBLIC_URL ?? 'http://localhost:8000'}/vocab#`,
 }
 
 export const HCM_CODE = '79'
@@ -47,10 +50,17 @@ export const legacyAreaLd = (legacy, newAreas) => ({
   isReplacedBy: unique(newAreas.map((a) => uri('area', a.code))),
 })
 
-// The stored document may carry any @id/@context; the URI scheme and vocabulary are ours.
-export const serviceLd = (row) => ({ ...row.jsonld, '@context': CONTEXT, '@id': uri('service', row.code) })
-
 const articleUri = (id) => uri('law', ...id.split('/'))
+
+// The stored document may carry any @id/@context; the URI scheme and vocabulary are ours.
+// Stored legislation entries are article ids ('<slug>/dieu-<n>'); every service serves TP.HCM.
+export const serviceLd = (row) => ({
+  ...row.jsonld,
+  '@context': CONTEXT,
+  '@id': uri('service', row.code),
+  areaServed: hcmRef(),
+  legislation: (row.jsonld?.legislation ?? []).map(articleUri),
+})
 
 /** article: api.law_articles row; law: its api.laws row. */
 export const articleLd = (article, law) => ({

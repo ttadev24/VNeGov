@@ -1,0 +1,39 @@
+{
+  "@type": "GovernmentService",
+  "identifier": "1.000894",
+  "name": "Đăng ký kết hôn",
+  "serviceType": "Hộ tịch",
+  "provider": "UBND cấp xã",
+  "offers": {
+    "@type": "Offer",
+    "price": 0,
+    "priceCurrency": "VND",
+    "description": "Miễn lệ phí đăng ký kết hôn của công dân Việt Nam cư trú ở trong nước."
+  },
+  "processingTime": "P1D",
+  "x:processingTimeNote": "Ngay trong ngày tiếp nhận hồ sơ; trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo. Trường hợp cần xác minh điều kiện kết hôn của hai bên nam, nữ thì thời hạn giải quyết không quá 05 ngày làm việc.",
+  "documentsRequired": [
+    { "name": "Tờ khai đăng ký kết hôn theo mẫu, có đủ thông tin của hai bên nam, nữ (hai bên có thể khai chung một Tờ khai)", "required": true },
+    { "name": "Giấy tờ tùy thân của hai bên (xuất trình): Hộ chiếu, Thẻ căn cước công dân, Thẻ căn cước, Căn cước điện tử, Giấy chứng nhận căn cước hoặc giấy tờ khác có dán ảnh do cơ quan có thẩm quyền cấp, còn giá trị sử dụng", "required": true }
+  ],
+  "legislation": [
+    "luat-ho-tich-2014/dieu-17",
+    "luat-ho-tich-2014/dieu-18",
+    "luat-ho-tich-2014/dieu-11",
+    "luat-hon-nhan-gia-dinh-2014/dieu-8",
+    "nd-120-2025/dieu-4",
+    "nd-120-2025/dieu-5",
+    "nq-18-2026-hdnd-hcm/dieu-3"
+  ],
+  "x:jurisdiction": "noi-cu-tru",
+  "x:fields": [
+    { "id": "bride_name", "label": "Họ, chữ đệm và tên bên nữ", "type": "text", "required": true },
+    { "id": "bride_birth_date", "label": "Ngày sinh bên nữ", "type": "date", "required": true },
+    { "id": "bride_id_number", "label": "Số định danh cá nhân bên nữ", "type": "text", "required": true },
+    { "id": "groom_name", "label": "Họ, chữ đệm và tên bên nam", "type": "text", "required": true },
+    { "id": "groom_birth_date", "label": "Ngày sinh bên nam", "type": "date", "required": true },
+    { "id": "groom_id_number", "label": "Số định danh cá nhân bên nam", "type": "text", "required": true }
+  ],
+  "x:issuesCertificate": false,
+  "dcterms:source": "https://vpcp.dichvucong.gov.vn/p/home/dvc-tthc-thu-tuc-hanh-chinh-chi-tiet.html?ma_thu_tuc=1325"
+}
