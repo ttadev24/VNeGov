@@ -1,15 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Trợ lý thủ tục một cửa phường, xã (TP.HCM) — Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Replace the Tier 2 student-certificate app with a ward one-stop assistant for HCMC: linked data (OLP 2025) → procedure designer (OLP 2024) → cited RAG assistant (OLP 2023) → officer decision → QR-verifiable result.
 
 **Architecture:** Same shape as today: Vue 3 SPA + Fastify BFF in `app/`, calling Tier 1 only through the gateway (`/data` = PostgREST, `/workflow` = Flowable) plus Ollama for LLM/embeddings. Domain data (areas, laws, services, chunks with pgvector embeddings) lives in Tier 2 SQL in `app/sql/`; each procedure is a row whose JSON-LD is the source of truth and whose Flowable process is generated from one parametrised BPMN template.
 
 **Tech Stack:** Node 22 ESM, Fastify 5, Vue 3 + Vite, SortableJS (MIT), PostgreSQL 17 + pgvector, Flowable REST 7.1, Keycloak 26, Ollama (LLM per ADR 0006 successor, embeddings `bge-m3`), `node --test`.
 
-**Spec:** `docs/superpowers/specs/2026-11-04-mot-cua-phuong-xa-design.md`
+**Spec:** `docs/design/2026-11-04-mot-cua-phuong-xa-design.md`
 
 ## Global Constraints
 

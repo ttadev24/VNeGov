@@ -39,7 +39,7 @@ Dữ liệu (chi tiết, cách sinh lại và các điểm cần xác minh: [app
 
 **Cần xác minh trước buổi demo (người có chuyên môn pháp lý):** văn bản sửa đổi ban hành sau các bản hợp nhất 01/2026 chưa rà soát hết (đối chiếu NĐ 123/2015 và NĐ 23/2015 trên vbpl.vn); thời hạn "không quá 23 ngày" khi phải xác minh của thủ tục xác nhận tình trạng hôn nhân không tìm được căn cứ nên không đưa vào; cách hiểu quy tắc "sau 15 giờ" (Luật Hộ tịch Điều 5 khoản 3) cho khai sinh và kết hôn; mức lệ phí khi nộp trực tuyến (NQ 18/2026 chỉ nói nộp trực tiếp và bưu chính). Luật Hộ tịch 03/2026/QH16 thay Luật 60/2014/QH13 từ 01/3/2027, khi đó phải thay toàn bộ căn cứ hộ tịch. Danh sách đầy đủ ở mục "Cần xác minh" của [app/data/README.md](app/data/README.md).
 
-Phạm vi và quyết định thiết kế: [docs/superpowers/specs/2026-11-04-mot-cua-phuong-xa-design.md](docs/superpowers/specs/2026-11-04-mot-cua-phuong-xa-design.md).
+Phạm vi và quyết định thiết kế: [docs/design/2026-11-04-mot-cua-phuong-xa-design.md](docs/design/2026-11-04-mot-cua-phuong-xa-design.md).
 
 ## Kiến trúc Tầng 1
 

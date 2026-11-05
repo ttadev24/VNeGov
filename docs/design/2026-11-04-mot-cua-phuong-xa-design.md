@@ -110,16 +110,16 @@ Mã 2–4 lấy từ dichvucong.gov.vn khi nhập.
 
 ## 5. Quyết định sau vòng kiểm tra của người xây
 
-### 5.1 Nguồn pháp lý là văn bản đang có hiệu lực **[Claude quyết]**
+### 5.1 Nguồn pháp lý là văn bản đang có hiệu lực
 Kho RAG phản ánh pháp luật **hiện hành** cho 4 thủ tục, không chỉ các văn bản nêu ở 4.2. Sau 1/7/2025 thẩm quyền chuyển theo các nghị định về chính quyền hai cấp, NĐ 123/2015 đã được sửa đổi, lệ phí do Nghị quyết HĐND TP.HCM quy định. Người xây lập danh sách văn bản đang có hiệu lực cho từng thủ tục (đối chiếu trang thủ tục trên dichvucong.gov.vn), nhập tay nếu dataset không có, ghi ngày kiểm tra hiệu lực. Điều khoản đã bị thay thế không đưa vào kho, hoặc gắn `dcterms:isReplacedBy` và bị loại khỏi truy xuất.
 
-### 5.2 Nơi nộp hồ sơ **[Claude quyết]**
+### 5.2 Nơi nộp hồ sơ
 Mỗi thủ tục có trường "thẩm quyền nơi nộp" trong trình thiết kế: `noi-cu-tru` (UBND xã mới nơi người nộp cư trú; với khai sinh là nơi cư trú của cha hoặc mẹ, với kết hôn là nơi cư trú của một bên) hoặc `bat-ky` (chứng thực bản sao: phường nào cũng được). Hồ sơ vào hàng đợi của phường tương ứng; với `bat-ky`, người dân chọn phường.
 
-### 5.3 Bỏ bước "lãnh đạo ký" **[Claude quyết]**
+### 5.3 Bỏ bước "lãnh đạo ký"
 Luồng duyệt chỉ có tiếp nhận → cán bộ duyệt/trả lại. Không thêm vai trò thứ tư.
 
-### 5.4 Vai trò và tài khoản demo trong realm Keycloak **[Claude quyết]**
+### 5.4 Vai trò và tài khoản demo trong realm Keycloak
 Được sửa `platform/keycloak/realm-vnegov.json` để thay vai trò/tài khoản sinh viên bằng `citizen`, `officer`, `designer` và tài khoản demo, như cách repo đang làm. Đây là cấu hình, không phải logic nghiệp vụ; ràng buộc "Tầng 1 không chứa logic phường/xã" vẫn giữ.
 
 ### 5.5 Máy demo: ASUS Ascent GX10 (GX10-GG0012BN) **[đội quyết]**
