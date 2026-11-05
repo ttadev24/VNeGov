@@ -7,6 +7,10 @@
 
 ### Added
 - `COPYRIGHT.md`: mọi thành phần bên thứ ba (dịch vụ Tầng 1, mô hình AI, thư viện npm, font, dữ liệu) kèm phiên bản, giấy phép và kho nguồn.
+- `CODE_OF_CONDUCT.md`, mẫu pull request, `.github/ISSUE_TEMPLATE/config.yml` (chuyển báo lỗ hổng bảo mật sang `SECURITY.md`, tắt issue trống) và `.env.example` liệt kê mọi biến cấu hình.
+
+### Changed
+- Tài liệu thiết kế chuyển sang `docs/design/`; bỏ kế hoạch của ứng dụng "Giấy xác nhận sinh viên" đã gỡ.
 
 ## [1.0.0] - 2026-11-05
 
