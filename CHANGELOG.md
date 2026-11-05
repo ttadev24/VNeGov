@@ -5,7 +5,7 @@
 
 ## [Unreleased]
 
-## [1.0.0]
+## [1.0.0] - 2026-11-05
 
 Bản phát hành đầu tiên. Tầng 2 là "Trợ lý thủ tục một cửa phường, xã" cho TP.HCM sau sáp nhập; ứng dụng "Giấy xác nhận sinh viên" trước đó chưa từng được phát hành và đã gỡ (xem Removed).
 
@@ -26,6 +26,8 @@ Bản phát hành đầu tiên. Tầng 2 là "Trợ lý thủ tục một cửa 
 
 ### Changed
 - `LLM_CONCURRENCY` và `OLLAMA_NUM_PARALLEL` mặc định 1 (trong mã, compose và `init-env.sh`), ghi vào `.env` cùng `LLM_MODEL`.
+- Dự án đổi tên thành VNeGov – Chính Quyền Số (đội HUTECH-FOSS 2026): realm Keycloak `vnegov`, client `vnegov-web`, `vnegov-bff`, `vnegov-gateway`, project Compose và volume `vnegov_*`. Máy đã cài bản thử trước đó phải dựng lại dữ liệu.
+- Mọi tệp mã nguồn mở đầu bằng khối header giấy phép Apache-2.0 của dự án (tên dự án, bản quyền HUTECH-FOSS 2026, liên kết kho).
 
 ### Removed
 - Ứng dụng "Giấy xác nhận sinh viên" (Phòng CTSV): quy trình `xac-nhan-sinh-vien`, bảng `api.students` và hàm luật `check_eligibility`, sàng lọc mục đích/ghi chú bằng AI, bộ đánh giá sàng lọc, `scripts/import-csv.sh`, sinh viên mẫu và tài khoản thử sinh viên/`canbo.ctsv`, tài liệu liên quan. Lịch sử git giữ nguyên.
