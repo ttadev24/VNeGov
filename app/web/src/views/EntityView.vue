@@ -19,7 +19,6 @@ SPDX-License-Identifier: Apache-2.0
 For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
 -->
-<!-- One linked-data resource (/id/...) as a readable card. The same URL answers JSON-LD to machines; links stay inside /id/. -->
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { linkedGraph } from '../api.js'

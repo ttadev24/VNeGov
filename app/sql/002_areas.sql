@@ -17,8 +17,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- For more information, visit: https://github.com/ttadev24/VNeGov
 -- ============================================================================
--- HCMC administrative units (2025 reform) and the old wards that map to them. Safe to run many times.
--- Data: app/data/areas-hcm.csv (see app/data/README.md), mounted at /data in the migrate container.
 
 CREATE TABLE IF NOT EXISTS api.areas (
   code text PRIMARY KEY,

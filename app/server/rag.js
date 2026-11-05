@@ -17,7 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// Retrieval for the assistant: text chunks of laws, procedures and wards, embedded with Ollama and searched in pgvector.
 import { gw as platformGw } from './platform.js'
 
 const OLLAMA = process.env.OLLAMA_URL ?? (process.env.LLM_URL ?? 'http://ollama:11434/v1').replace(/\/v1$/, '')

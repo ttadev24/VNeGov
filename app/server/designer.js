@@ -17,7 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// Procedure designer: checks a service (JSON-LD GovernmentService), turns it into a Flowable process and publishes it.
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { HttpError } from './forms.js'

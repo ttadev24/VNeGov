@@ -18,10 +18,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
-# Runs the assistant evaluation (real area data, retrieval and LLM; nothing is written to the database) and keeps the
-# JSON result in app/eval/results/. Needs the stack running (docker compose up -d). The working tree's app/server and
-# app/eval are mounted into a one-off app container, so the code measured is the code checked out, not the built image.
-# Usage: scripts/eval-assistant.sh [label]   (result: app/eval/results/assistant-<date>[-label].json)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 label=${1:+-$1}

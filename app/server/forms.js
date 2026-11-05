@@ -17,7 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// Turns user input into typed Flowable variables, using the BPMN form definition as the schema.
 
 export class HttpError extends Error {
   constructor(status, message) {

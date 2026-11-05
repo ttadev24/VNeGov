@@ -17,7 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// Public verification page: no framework, no login. Text is always set with textContent.
 import './style.css'
 
 const STATUS = {

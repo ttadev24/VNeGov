@@ -17,8 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// "ai-notes" step: notes for the officer before review. Missing files are found by rule; the LLM may add up to three
-// notes, each kept only if it cites a retrieved source and its numbers appear there. The AI never decides the request.
 import * as platform from './platform.js'
 import * as agent from './agent.js'
 import { retrieve as ragRetrieve } from './rag.js'

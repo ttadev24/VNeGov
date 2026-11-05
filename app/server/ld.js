@@ -17,7 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// Linked-data (JSON-LD) view of the knowledge base: schema.org + Dublin Core, one stable URI per entity.
 
 export const CONTEXT = {
   '@vocab': 'https://schema.org/',

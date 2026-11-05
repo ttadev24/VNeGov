@@ -19,8 +19,6 @@ SPDX-License-Identifier: Apache-2.0
 For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
 -->
-<!-- The home page: a citizen asks about a procedure, with or without logging in. The server resolves the ward and
-     cites its sources; this view only shows what came back and sends the choices the citizen makes. -->
 <script setup>
 import { ref, watch, nextTick } from 'vue'
 import { kc, publicApi, login } from '../api.js'

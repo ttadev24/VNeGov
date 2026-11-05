@@ -17,7 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// Bounds concurrent LLM calls: one local model serves everyone, so excess callers wait in line or are turned away.
 import { HttpError } from './forms.js'
 
 const MAX_WAITING = 50

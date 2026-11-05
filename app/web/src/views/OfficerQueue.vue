@@ -19,8 +19,6 @@ SPDX-License-Identifier: Apache-2.0
 For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
 -->
-<!-- The officer's desk: the own ward's filings awaiting review, the questions the assistant referred, the ward's issued documents.
-     The AI notes only warn with citations; the decision is the officer's. -->
 <script setup>
 import { ref, onMounted } from 'vue'
 import { kc, api, login } from '../api.js'

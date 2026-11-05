@@ -17,8 +17,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- For more information, visit: https://github.com/ttadev24/VNeGov
 -- ============================================================================
--- Knowledge base: laws in force, ward procedures (JSON-LD) and RAG chunks. Safe to run many times.
--- Rows are loaded by the app at start (app/server/seed.js) from app/data; the vector extension comes from Tier 1 (platform/postgres/init.sh).
 
 CREATE TABLE IF NOT EXISTS api.laws (
   slug text PRIMARY KEY,

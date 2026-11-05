@@ -17,8 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// Things the citizen must not lose when the page changes: the chat (a citation chip or "Quay lại" leaves the view) and the
-// filing they were about to start (it must survive the login redirect). sessionStorage can be unavailable; then nothing is kept.
 const INTENT = 'filing-intent'
 const CHAT = 'chat'
 

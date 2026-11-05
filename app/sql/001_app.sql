@@ -17,7 +17,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- For more information, visit: https://github.com/ttadev24/VNeGov
 -- ============================================================================
--- Tier 2 data, exposed by PostgREST through the gateway. Safe to run many times.
 
 CREATE TABLE IF NOT EXISTS api.requests (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

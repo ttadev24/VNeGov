@@ -19,8 +19,6 @@ SPDX-License-Identifier: Apache-2.0
 For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
 -->
-<!-- Procedure designer: edits a service (JSON-LD GovernmentService) as a draft and publishes it. The server validates;
-     its messages are shown as they come. Lists reorder by drag (handle) or by the up/down buttons (keyboard). -->
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import Sortable from 'sortablejs'

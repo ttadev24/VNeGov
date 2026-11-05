@@ -17,8 +17,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- For more information, visit: https://github.com/ttadev24/VNeGov
 -- ============================================================================
--- Append-only, hash-chained ledger of issued ward confirmations. Safe to run many times.
--- Writes go only through the SECURITY DEFINER functions below (EXECUTE for app_service only).
 
 CREATE TABLE IF NOT EXISTS api.documents (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

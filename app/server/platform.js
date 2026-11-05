@@ -17,7 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// Calls into Tier 1. Everything goes through the API gateway, except S3 (see putFile).
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { HttpError } from './forms.js'
 

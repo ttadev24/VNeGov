@@ -19,8 +19,6 @@ SPDX-License-Identifier: Apache-2.0
 For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
 -->
-<!-- Shell: hash router and the account bar. #/hoi is home and works without login; a role-gated view is listed only for its role
-     (the server enforces the role). /id/... paths show the linked-data card. -->
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { kc, login } from './api.js'

@@ -18,8 +18,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
-# End-to-end check through the app API (Tier 2 -> gateway -> Tier 1): roles, ward claim and the public verify route.
-# Later tasks extend it with the filing, officer and assistant flows.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a

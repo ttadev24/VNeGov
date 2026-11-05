@@ -18,7 +18,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
-# Checks that the 4 Tier 1 core services answer, and that the gateway blocks calls it must block.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a

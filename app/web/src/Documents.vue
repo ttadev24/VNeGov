@@ -19,7 +19,6 @@ SPDX-License-Identifier: Apache-2.0
 For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
 -->
-<!-- Issued documents: the filer sees and downloads their own; an officer sees the ward's and may revoke. -->
 <script setup>
 import { ref, onMounted } from 'vue'
 import { api } from './api.js'

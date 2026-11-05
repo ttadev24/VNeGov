@@ -17,10 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// Assistant evaluation: runs the real ask() (real area data, real retrieval, real LLM) on cases written from the curated data.
-// It calls ask() in-process, not POST /public/ask: no rate limit to pace around, and referrals are counted here instead of
-// being written to api.referred_questions. The route's input checks and rate limit are covered by assistant.test.js.
-// Report goes to stderr, JSON result to stdout. Usage: see scripts/eval-assistant.sh
 import { readFileSync } from 'node:fs'
 import { gw, bffToken } from '../server/platform.js'
 import { chat } from '../server/agent.js'

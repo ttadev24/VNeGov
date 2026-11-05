@@ -19,8 +19,6 @@ SPDX-License-Identifier: Apache-2.0
 For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
 -->
-<!-- Linked-data graph: the chain from a ward name (old or new) to the new ward, the procedures served there and their legal basis.
-     Built in the browser from /id/graph.jsonld; every node links to its /id/ page. -->
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { linkedGraph } from '../api.js'

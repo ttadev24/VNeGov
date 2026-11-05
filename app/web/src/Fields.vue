@@ -19,7 +19,6 @@ SPDX-License-Identifier: Apache-2.0
 For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
 -->
-<!-- Renders any Flowable form definition: the app has no hard-coded forms. Flowable has no file type, so the caller lists the upload fields. -->
 <script setup>
 import { reactive } from 'vue'
 import { uploadFile } from './api.js'

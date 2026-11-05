@@ -17,7 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// Pure helpers of the citizen views, kept out of the components so they run under node --test.
 
 const DAY = { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }
 /** ISO date or datetime -> dd/mm/yyyy (the ward's calendar day); '' when missing or invalid. */

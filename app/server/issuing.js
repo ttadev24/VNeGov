@@ -17,9 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// "issue-document" step: renders the PDF, stores it and writes the ledger. It always answers with `issued`,
-// so the BPMN gateway can hand a failed issue back to the officer. Holder fields come from process variables;
-// the service definition (validity) and the ward name come from the database.
 import { randomUUID } from 'node:crypto'
 import { gw, bffToken, putFile } from './platform.js'
 import { renderConfirmation, sha256Hex, formatDate } from './documents.js'

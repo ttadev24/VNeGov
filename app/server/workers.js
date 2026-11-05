@@ -17,8 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// Flowable external-worker loop shared by the BFF's background steps. A failing handler never leaves
-// the job hanging: it is completed with workerError and the process moves on to people.
 import { gw, bffToken } from './platform.js'
 
 export function startWorker(topic, handler, log) {

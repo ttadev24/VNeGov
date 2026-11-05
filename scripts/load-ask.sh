@@ -18,12 +18,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
-# Load test for the assistant: N (default 30) parallel POST /public/ask, each from its own container on the compose
-# network, so each has its own IP like real citizens (the route allows 10 questions per minute per IP).
-# Prints status/reply-kind counts and p50/p95 seconds; fails on any 5xx other than the designed 503 ("busy" or
-# "AI unavailable") or on no response. Questions come from the eval set (app/eval/assistant-cases.json, answerable
-# groups); a question the model cannot ground is still referred and written to api.referred_questions.
-# Usage: scripts/load-ask.sh [N]   (needs the stack running: docker compose up -d)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 n=${1:-30}

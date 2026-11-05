@@ -17,8 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// AI helpers shared by the BFF: the LLM client and form drafting. The tool is generated from the BPMN
-// start form; the user reviews the draft before anything is sent. People always make the decision.
 import { HttpError } from './forms.js'
 import { enqueue } from './llmQueue.js'
 

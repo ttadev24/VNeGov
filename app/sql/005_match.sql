@@ -17,8 +17,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- For more information, visit: https://github.com/ttadev24/VNeGov
 -- ============================================================================
--- Nearest chunks to a query embedding (cosine). Called by the BFF as app_service through PostgREST /rpc.
--- A long article is stored as parts '<id>#p<n>'. Articles replaced by a newer one are never returned: the assistant must not cite them.
 
 CREATE OR REPLACE FUNCTION api.match_chunks(query_embedding vector(1024), k int)
 RETURNS TABLE (source_kind text, source_id text, text text, score float8)

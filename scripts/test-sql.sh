@@ -18,7 +18,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
-# Runs every app/sql/tests/*.sql inside the postgres container. Each file wraps itself in BEGIN/ROLLBACK.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 for f in app/sql/tests/*.sql; do

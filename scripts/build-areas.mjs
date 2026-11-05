@@ -18,9 +18,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// Regenerates app/data/areas-hcm.csv (HCMC rows of the upstream legacy -> new ward mapping) and app/data/areas-vn-names.csv
-// (every old and new ward name outside HCMC, with its 2025 province). Upstream is MIT, see app/data/README.md.
-// Usage: node scripts/build-areas.mjs
 import { writeFileSync } from 'node:fs'
 import { normalise } from '../app/server/areas.js'
 

@@ -17,7 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// Loads the curated laws and procedures (app/data, see app/data/README.md) into the knowledge tables. Idempotent.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { syncChunks } from './rag.js'

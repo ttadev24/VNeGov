@@ -18,7 +18,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
-# Creates or completes .env with random secrets. Existing values are never changed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

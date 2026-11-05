@@ -17,8 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// The citizen assistant: resolves the ward by lookup (never by the LLM), retrieves sources, and lets the LLM answer only
-// from them. Every answer must cite retrieved sources; otherwise the question is referred to an officer.
 import { bareDistrict, findAreas, normalise } from './areas.js'
 import { toolArgs } from './agent.js'
 import { HttpError } from './forms.js'

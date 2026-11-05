@@ -17,8 +17,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
-# Tier 1: headless core platform. No end-user UI.
-# Public entry points: gateway :9080, Keycloak :8080 (login pages). Everything else stays internal.
 name: vnegov
 
 services:

@@ -17,8 +17,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
-# Tier 2: ward one-stop procedure assistant (web + BFF + AI workers) on top of Tier 1.
-# Loaded through COMPOSE_FILE in .env; paths are relative to the project root.
 services:
   app-migrate:
     image: pgvector/pgvector:pg17

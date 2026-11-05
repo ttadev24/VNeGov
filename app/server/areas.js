@@ -17,7 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// Finds Vietnamese ward mentions in free text and maps them to the 2025 administrative units.
 
 const KINDS = 'phuong|xa|thi tran|dac khu'
 const PREFIX = new RegExp(`^(${KINDS}) (.+)$`)

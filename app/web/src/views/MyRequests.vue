@@ -19,7 +19,6 @@ SPDX-License-Identifier: Apache-2.0
 For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
 -->
-<!-- The citizen's own filings with their status, the supplement they owe when an officer returned one, and issued documents. -->
 <script setup>
 import { ref, onMounted } from 'vue'
 import { kc, api, publicApi, login } from '../api.js'

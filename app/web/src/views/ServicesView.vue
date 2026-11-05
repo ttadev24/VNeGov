@@ -19,8 +19,6 @@ SPDX-License-Identifier: Apache-2.0
 For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
 -->
-<!-- Procedures anyone can browse; filing one needs a login. A citizen sent here from the chat arrives with the
-     service, the ward and their own words, and the AI draft fills the form from those words. -->
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { kc, api, publicApi, login } from '../api.js'
