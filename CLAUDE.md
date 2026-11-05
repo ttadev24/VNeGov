@@ -45,6 +45,7 @@ The repository must score the full **50 PoF points** of the OLP 2026 rules (the 
 
 - At least one release exists **before the submission deadline**. Each release is a `vX.Y.Z` tag (Semantic Versioning) with a GitHub Release whose notes come from the matching `CHANGELOG.md` section.
 - Release assets use open formats: a `.tar.gz` built with `git archive --format=tar.gz --prefix=VNeGov-X.Y.Z/ vX.Y.Z`. Never attach `.zip`, `.rar` or `.arj`.
+- Release rarely: only when the team asks for it. Changes accumulate under `[Unreleased]`; never cut a new version just because docs or small fixes landed.
 - To release: rename `[Unreleased]` to `[X.Y.Z] - YYYY-MM-DD` in `CHANGELOG.md`, then create the tag and the release.
 
 ## 4. Building from source (10 points)
