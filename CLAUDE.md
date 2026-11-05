@@ -58,7 +58,7 @@ The repository must score the full **50 PoF points** of the OLP 2026 rules (the 
 
 - JS libraries are declared in `app/package.json` and locked by `package-lock.json`. Services use official Docker images with pinned tags. Anything downloaded at build time is pinned and checked with `sha256sum` (see the fonts in `app/Dockerfile`).
 - Never commit `node_modules/`, `dist/`, build output or another project's source. Never modify third-party library code; get different behaviour through configuration or a wrapper in our own code.
-- Adding or removing a dependency updates the library and license list in the README "Giấy phép" section.
+- Adding, removing or upgrading a dependency (npm package, Docker image, model, font or dataset) updates its row in `COPYRIGHT.md` (name, version, license, description, URL) and the README "Giấy phép" section in the same change. Check the license from the upstream LICENSE file or package metadata, never from memory.
 
 ## 6. Documentation and communication (10 points)
 

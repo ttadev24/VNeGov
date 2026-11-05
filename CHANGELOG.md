@@ -5,6 +5,9 @@
 
 ## [Unreleased]
 
+### Added
+- `COPYRIGHT.md`: mọi thành phần bên thứ ba (dịch vụ Tầng 1, mô hình AI, thư viện npm, font, dữ liệu) kèm phiên bản, giấy phép và kho nguồn.
+
 ## [1.0.0] - 2026-11-05
 
 Bản phát hành đầu tiên. Tầng 2 là "Trợ lý thủ tục một cửa phường, xã" cho TP.HCM sau sáp nhập; ứng dụng "Giấy xác nhận sinh viên" trước đó chưa từng được phát hành và đã gỡ (xem Removed).
