@@ -5,3 +5,4 @@ app/dist/
 .playwright-mcp/
 docs/notes/
 .superpowers/
+.connect-deploy
