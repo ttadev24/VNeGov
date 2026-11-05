@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-# DX-OS Open-Core
+# VNeGov – Chính Quyền Số
 
 Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở*.
 
@@ -56,7 +56,7 @@ Mọi lời gọi từ bên ngoài đi qua cổng `:9080` và phải có access 
 | Đường dẫn | Chuyển tới |
 |---|---|
 | `/data/*` | PostgREST, schema `api` (PostgREST tự kiểm tra lại token và áp row-level security theo claim `role`) |
-| `/workflow/*` | Flowable REST API, **chỉ nhận token của dịch vụ nền tảng** (`dxos-bff`) |
+| `/workflow/*` | Flowable REST API, **chỉ nhận token của dịch vụ nền tảng** (`vnegov-bff`) |
 | `/workflow-jobs/*` | Flowable external worker API (worker AI lấy việc ở đây), chỉ dịch vụ nền tảng |
 
 Tầng 1 không biết gì về phường, xã hay thủ tục: mọi nghiệp vụ nằm trong `app/`.
@@ -69,9 +69,9 @@ Trình duyệt / điện thoại (Vue 3 + keycloak-js)
    │  đăng nhập: nộp hồ sơ, hàng việc cán bộ, trình thiết kế
    ▼
 BFF (Fastify, :8000) ──token người dùng──▶ /data      (RLS theo người nộp, phường của cán bộ)
-   │                 ──token dxos-bff───▶ /workflow  (BFF kiểm tra vai trò và phường trên từng task)
+   │                 ──token vnegov-bff───▶ /workflow  (BFF kiểm tra vai trò và phường trên từng task)
    ├─ Trợ lý: tra địa giới → pgvector (bge-m3) → qwen3:4b-instruct → kiểm tra trích dẫn và con số
-   └─ Worker ──token dxos-bff──▶ /workflow-jobs (ghi chú AI cho cán bộ, cấp giấy có QR)
+   └─ Worker ──token vnegov-bff──▶ /workflow-jobs (ghi chú AI cho cán bộ, cấp giấy có QR)
 ```
 
 - **Trợ lý** (`POST /public/ask`, không cần đăng nhập, giới hạn 10 câu/phút/IP, hàng đợi LLM ở BFF): bước địa danh chạy trước LLM; câu trả lời chỉ dùng các đoạn vừa truy xuất (Điều luật chia theo khoản, mô tả thủ tục, địa giới); trích dẫn hiện thành liên kết tới URI của Điều luật hoặc thủ tục. Câu hỏi chuyển cán bộ nằm ở tab "Câu hỏi chuyển đến" của cán bộ.
@@ -112,12 +112,12 @@ Chỉ chạy Tầng 1: `docker compose -f docker-compose.yml up -d`.
 
 Phát triển giao diện: `cd app && npm install && npm run dev` (http://localhost:5173, gọi API qua BFF đang chạy ở :8000).
 
-Dừng: `docker compose down`. Xóa dữ liệu nhưng giữ mô hình AI: `docker compose down && docker volume rm dxos_pgdata dxos_jwks dxos_s3data`. Xóa sạch cả mô hình: `docker compose down -v`.
+Dừng: `docker compose down`. Xóa dữ liệu nhưng giữ mô hình AI: `docker compose down && docker volume rm vnegov_pgdata vnegov_jwks vnegov_s3data`. Xóa sạch cả mô hình: `docker compose down -v`.
 Realm Keycloak và dữ liệu khởi tạo chỉ được nạp khi volume còn trống: máy đã chạy bản cũ (giấy xác nhận sinh viên) phải xóa volume như trên.
 
 ### Tài khoản thử
 
-Mật khẩu của mọi tài khoản thử là giá trị `DEMO_USER_PASSWORD` trong `.env` (do `scripts/init-env.sh` sinh ngẫu nhiên); tài khoản khai báo trong `platform/keycloak/realm-dxos.json`.
+Mật khẩu của mọi tài khoản thử là giá trị `DEMO_USER_PASSWORD` trong `.env` (do `scripts/init-env.sh` sinh ngẫu nhiên); tài khoản khai báo trong `platform/keycloak/realm-vnegov.json`.
 
 | User | Vai trò |
 |---|---|
@@ -155,7 +155,7 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 |---|---|
 | `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git. `LLM_MODEL`, `EMBED_MODEL`, `LLM_URL` đổi mô hình hoặc dùng máy chủ tương thích OpenAI khác; `OLLAMA_NUM_PARALLEL` và `LLM_CONCURRENCY` (mặc định 1, luôn đặt bằng nhau) |
 | `.env`: `PUBLIC_URL` | Địa chỉ in vào mã QR và gốc của URI dữ liệu liên kết (`${PUBLIC_URL}/id/...`), mặc định `http://localhost:8000`. Đổi xong chạy `docker compose up -d` |
-| `platform/keycloak/realm-dxos.json` | Realm `dxos`, client, vai trò `citizen`/`officer`/`designer`, user thử |
+| `platform/keycloak/realm-vnegov.json` | Realm `vnegov`, client, vai trò `citizen`/`officer`/`designer`, user thử |
 | `app/data/` | Địa giới, điều luật, thủ tục (nạp mỗi lần ứng dụng khởi động, upsert; thủ tục do trình thiết kế sửa được giữ nguyên) |
 | `app/processes/template/ward-service.bpmn20.xml.tpl` | Khuôn BPMN; mỗi thủ tục xuất bản sinh một quy trình `svc-<mã>` từ khuôn này |
 | `app/sql/*.sql` | Bảng của Tầng 2, chạy mỗi lần `up` (an toàn khi chạy lại) |

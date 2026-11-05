@@ -20,7 +20,7 @@
 - Every new file carries `SPDX-License-Identifier: Apache-2.0`; third-party data files are declared in `REUSE.toml` with their own licence (MIT for `vietnamadminunits`-derived data) and the licence text in `LICENSES/`.
 <!-- REUSE-IgnoreEnd -->
 - Clean install stays `./scripts/init-env.sh && docker compose up -d`, on both `linux/amd64` and `linux/arm64` (demo box: ASUS Ascent GX10, GB10, 128 GB unified memory).
-- Realm/DB changes apply only on empty volumes; test with `docker compose down && docker volume rm dxos_pgdata dxos_jwks dxos_s3data` (keep `dxos_ollama`).
+- Realm/DB changes apply only on empty volumes; test with `docker compose down && docker volume rm vnegov_pgdata vnegov_jwks vnegov_s3data` (keep `vnegov_ollama`).
 - No ward/procedure logic in Tier 1 (`docker-compose.yml`, `platform/` except the realm roles/users/mapper in Task 1).
 - AI never approves or rejects; it may only answer with citations, warn with citations, or refer to an officer.
 - Divided old ward ⇒ list candidates (mark `isDefaultNewWard`), citizen chooses; never pick for them.
@@ -42,11 +42,11 @@
 
 **Files:**
 - Delete: `app/processes/xac-nhan-sinh-vien.bpmn20.xml`, `app/sql/002_students.sql`, `app/sql/tests/002_students_test.sql`, `app/server/screening.js`, `app/server/screening.test.js`, `app/server/assistance.js`, `app/server/assistance.test.js`, `app/server/web-assistance.test.js`, `app/web/src/assistance.js`, `app/eval/screening*.json`, `app/eval/screening.js`, `app/data/students-sample.csv`, `scripts/import-csv.sh`, `scripts/eval-screening.sh`
-- Modify: `app/sql/003_ledger.sql`, `app/sql/tests/003_ledger_test.sql`, `app/server/index.js` (drop routes `/api/agent/preflight`, `/api/tasks/:id/clarification`, `/api/tasks/batch`, `/api/insights`; keep `/api/me`, files, documents, verify), `app/server/issuing.js`, `app/server/documents.js`, `app/server/workflow.test.js`, `platform/keycloak/realm-dxos.json`, `scripts/e2e.sh`, `app/web/src/App.vue` (strip to a shell showing user + roles; real views come in Tasks 11–12)
+- Modify: `app/sql/003_ledger.sql`, `app/sql/tests/003_ledger_test.sql`, `app/server/index.js` (drop routes `/api/agent/preflight`, `/api/tasks/:id/clarification`, `/api/tasks/batch`, `/api/insights`; keep `/api/me`, files, documents, verify), `app/server/issuing.js`, `app/server/documents.js`, `app/server/workflow.test.js`, `platform/keycloak/realm-vnegov.json`, `scripts/e2e.sh`, `app/web/src/App.vue` (strip to a shell showing user + roles; real views come in Tasks 11–12)
 - Test: `app/sql/tests/003_ledger_test.sql`, `app/server/documents.test.js`
 
 **Interfaces:**
-- Produces: realm roles `citizen`, `officer`, `designer`; demo users `dan.an` / `dan.binh` (citizen), `canbo.saigon` (officer, attribute `ward_code=26740`), `canbo.phucuong`(officer, `ward_code` = new code of Phường Phú Cường's successor from the CSV), `quantri` (designer); protocol mapper on client `dxos-web` putting user attribute `ward_code` into the access token claim `ward_code`.
+- Produces: realm roles `citizen`, `officer`, `designer`; demo users `dan.an` / `dan.binh` (citizen), `canbo.saigon` (officer, attribute `ward_code=26740`), `canbo.phucuong`(officer, `ward_code` = new code of Phường Phú Cường's successor from the CSV), `quantri` (designer); protocol mapper on client `vnegov-web` putting user attribute `ward_code` into the access token claim `ward_code`.
 - Produces: `verifyUser(header) -> { token, username, roles: string[], wardCode: string|null }` in `app/server/platform.js`.
 - Produces: ledger table `api.documents(id uuid, process_instance_id text unique, service_code text, holder_name text, holder_birth_date date, ward_code text, issued_at, expires_at, pdf_sha256, approved_by)`; RPCs `api.issue_document(p jsonb) -> uuid` (idempotent on `process_instance_id`), `api.revoke_document(p jsonb)`, `api.verify_document(p jsonb) -> jsonb {status: 'hop-le'|'het-han'|'da-thu-hoi'|'khong-ton-tai', service_name, ward_name, holder ('Nguyễn V. A.'), issued_at, expires_at, revoked_at}`, `api.verify_ledger()`. Hash chain, append-only triggers, `forbid_change()` kept as is. Quota, semesters, eligibility removed.
 - Produces: `renderConfirmation({ id, wardName, holder: { fullName, birthDate }, title, body, issuedAt, expiresAt, approvedBy }) -> Uint8Array` in `app/server/documents.js` (replaces `renderCertificate`; header "ỦY BAN NHÂN DÂN <wardName>" instead of school name; `SCHOOL_NAME` removed).

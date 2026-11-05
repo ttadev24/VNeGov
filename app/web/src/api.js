@@ -3,8 +3,8 @@ import Keycloak from 'keycloak-js'
 
 export const kc = new Keycloak({
   url: import.meta.env.VITE_KEYCLOAK_URL ?? 'http://localhost:8080',
-  realm: 'dxos',
-  clientId: 'dxos-web',
+  realm: 'vnegov',
+  clientId: 'vnegov-web',
 })
 
 // Back to the given hash route of this page (default: where the citizen is now).

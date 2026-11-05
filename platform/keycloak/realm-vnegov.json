@@ -1,5 +1,5 @@
 {
-  "realm": "dxos",
+  "realm": "vnegov",
   "enabled": true,
   "registrationAllowed": false,
   "roles": {
@@ -11,7 +11,7 @@
   },
   "clients": [
     {
-      "clientId": "dxos-web",
+      "clientId": "vnegov-web",
       "publicClient": true,
       "directAccessGrantsEnabled": true,
       "standardFlowEnabled": true,
@@ -48,7 +48,7 @@
       ]
     },
     {
-      "clientId": "dxos-gateway",
+      "clientId": "vnegov-gateway",
       "publicClient": false,
       "secret": "${GATEWAY_CLIENT_SECRET}",
       "standardFlowEnabled": false,
@@ -56,7 +56,7 @@
       "serviceAccountsEnabled": false
     },
     {
-      "clientId": "dxos-bff",
+      "clientId": "vnegov-bff",
       "description": "Platform service identity: the only caller allowed on /workflow",
       "publicClient": false,
       "secret": "${BFF_CLIENT_SECRET}",
@@ -83,54 +83,54 @@
   "users": [
     {
       "username": "dan.an",
-      "email": "dan.an@dxos.local",
+      "email": "dan.an@vnegov.local",
       "firstName": "Văn An",
       "lastName": "Nguyễn",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "citizen"],
+      "realmRoles": ["default-roles-vnegov", "citizen"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
       "username": "dan.binh",
-      "email": "dan.binh@dxos.local",
+      "email": "dan.binh@vnegov.local",
       "firstName": "Thị Bình",
       "lastName": "Trần",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "citizen"],
+      "realmRoles": ["default-roles-vnegov", "citizen"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
       "username": "canbo.saigon",
-      "email": "canbo.saigon@dxos.local",
+      "email": "canbo.saigon@vnegov.local",
       "firstName": "Hoa",
       "lastName": "Phạm",
       "enabled": true,
       "emailVerified": true,
       "attributes": { "ward_code": ["26740"] },
-      "realmRoles": ["default-roles-dxos", "officer"],
+      "realmRoles": ["default-roles-vnegov", "officer"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
       "username": "canbo.phucuong",
-      "email": "canbo.phucuong@dxos.local",
+      "email": "canbo.phucuong@vnegov.local",
       "firstName": "Lan",
       "lastName": "Lê",
       "enabled": true,
       "emailVerified": true,
       "attributes": { "ward_code": ["25747"] },
-      "realmRoles": ["default-roles-dxos", "officer"],
+      "realmRoles": ["default-roles-vnegov", "officer"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
       "username": "quantri",
-      "email": "quantri@dxos.local",
+      "email": "quantri@vnegov.local",
       "firstName": "Minh",
       "lastName": "Võ",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "designer"],
+      "realmRoles": ["default-roles-vnegov", "designer"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     }
   ]

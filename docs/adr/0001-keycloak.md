@@ -9,7 +9,7 @@ Hệ thống cần đăng nhập tập trung cho sinh viên và cán bộ, phân
 
 ## Quyết định
 
-Dùng Keycloak 26 với một realm `dxos` nạp từ `platform/keycloak/realm-dxos.json`. Ba client: `dxos-web` (công khai, PKCE), `dxos-gateway` (APISIX kiểm tra token) và `dxos-bff` (client credentials cho dịch vụ nền tảng). Mỗi client có mapper `postgrest-role` đặt claim `role` (`app_user` hoặc `app_service`) để PostgREST chọn vai trò CSDL. Username của sinh viên là MSSV. Đăng nhập Google: xem [hướng dẫn](../guides/sso-google.md) (cũng viết cho ứng dụng cũ; các bước Keycloak vẫn đúng).
+Dùng Keycloak 26 với một realm `vnegov` nạp từ `platform/keycloak/realm-vnegov.json`. Ba client: `vnegov-web` (công khai, PKCE), `vnegov-gateway` (APISIX kiểm tra token) và `vnegov-bff` (client credentials cho dịch vụ nền tảng). Mỗi client có mapper `postgrest-role` đặt claim `role` (`app_user` hoặc `app_service`) để PostgREST chọn vai trò CSDL. Username của sinh viên là MSSV. Đăng nhập Google: xem [hướng dẫn](../guides/sso-google.md) (cũng viết cho ứng dụng cũ; các bước Keycloak vẫn đúng).
 
 ## Phương án đã cân nhắc
 
@@ -23,6 +23,6 @@ Apache-2.0.
 
 ## Hệ quả
 
-- Realm chỉ được nạp khi volume `dxos_pgdata` còn trống: đổi user, vai trò hay client trong JSON phải xóa volume mới áp dụng (README, mục "Cài đặt và chạy").
+- Realm chỉ được nạp khi volume `vnegov_pgdata` còn trống: đổi user, vai trò hay client trong JSON phải xóa volume mới áp dụng (README, mục "Cài đặt và chạy").
 - Keycloak đang chạy `start-dev` (HTTP); production cần cấu hình riêng.
 - Keycloak dùng nhiều RAM hơn các giải pháp nhẹ; chấp nhận để đổi lấy tính năng có sẵn.

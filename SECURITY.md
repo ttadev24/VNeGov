@@ -3,7 +3,7 @@
 
 ## Báo lỗ hổng
 
-Không đăng lỗ hổng bảo mật trong Issues hay Pull request công khai. Hãy báo riêng tư qua tính năng **Private vulnerability reporting** của GitHub: tab **Security** của kho mã, nút **Report a vulnerability** (https://github.com/anhnguyen888/olp-2026-os/security/advisories/new).
+Không đăng lỗ hổng bảo mật trong Issues hay Pull request công khai. Hãy báo riêng tư qua tính năng **Private vulnerability reporting** của GitHub: tab **Security** của kho mã, nút **Report a vulnerability** (https://github.com/anhnguyen888/VNeGov/security/advisories/new).
 
 Nên gửi kèm: thành phần bị ảnh hưởng (BFF, cổng APISIX, SQL, trang kiểm chứng...), các bước tái hiện, mức ảnh hưởng và phiên bản/commit đã thử.
 

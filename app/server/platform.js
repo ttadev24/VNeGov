@@ -4,7 +4,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { HttpError } from './forms.js'
 
 const GATEWAY = process.env.GATEWAY_URL ?? 'http://gateway:9080'
-const REALM = `${process.env.KEYCLOAK_URL ?? 'http://keycloak:8080'}/realms/dxos`
+const REALM = `${process.env.KEYCLOAK_URL ?? 'http://keycloak:8080'}/realms/vnegov`
 const S3 = process.env.S3_URL ?? 'http://storage:8333'
 const BUCKET = 'attachments'
 
@@ -35,7 +35,7 @@ export async function serviceToken(clientId, secret) {
   cache.set(clientId, { token: t.access_token, exp: Date.now() + (t.expires_in - 30) * 1000 })
   return t.access_token
 }
-export const bffToken = () => serviceToken('dxos-bff', process.env.BFF_CLIENT_SECRET)
+export const bffToken = () => serviceToken('vnegov-bff', process.env.BFF_CLIENT_SECRET)
 
 export async function gw(token, path, { method = 'GET', body, form, prefer } = {}) {
   const headers = { Authorization: `Bearer ${token}` }

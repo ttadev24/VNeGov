@@ -5,7 +5,7 @@ Thay thế toàn bộ ứng dụng Tầng 2 "Giấy xác nhận sinh viên" (spe
 
 ## 1. Ý định và lý do
 
-Quick-guide DX-OS của BTC (mục 2.1) yêu cầu đội thi lắp ráp công nghệ của ba kỳ OLP trước: **LLM + RAG (2023)** cho không gian [I], **Low-code (2024)** cho [P], **Dữ liệu mở liên kết (2025)** cho [D]. Tầng 2 cũ chỉ chạm được một phần (LLM, form sinh từ BPMN), không có LOD, không có RAG. Đội quyết bỏ bài toán cũ và chọn một bài toán mà cả ba công nghệ xuất hiện tự nhiên.
+Quick-guide VNeGov của BTC (mục 2.1) yêu cầu đội thi lắp ráp công nghệ của ba kỳ OLP trước: **LLM + RAG (2023)** cho không gian [I], **Low-code (2024)** cho [P], **Dữ liệu mở liên kết (2025)** cho [D]. Tầng 2 cũ chỉ chạm được một phần (LLM, form sinh từ BPMN), không có LOD, không có RAG. Đội quyết bỏ bài toán cũ và chọn một bài toán mà cả ba công nghệ xuất hiện tự nhiên.
 
 **Nỗi đau:** từ 1/7/2025 cả nước còn 34 tỉnh, 3.321 đơn vị cấp xã, bỏ cấp huyện (QĐ 19/2025/QĐ-TTg). Người dân không biết phường cũ của mình nay là phường nào, thủ tục nộp ở đâu, cần giấy tờ gì, căn cứ văn bản nào; cán bộ một cửa trả lời lặp lại. TP.HCM mới gộp TP.HCM, Bình Dương, Bà Rịa – Vũng Tàu: 168 đơn vị cấp xã mới, ~98 phường cũ bị chia cho nhiều phường mới.
 
@@ -120,7 +120,7 @@ Mỗi thủ tục có trường "thẩm quyền nơi nộp" trong trình thiết
 Luồng duyệt chỉ có tiếp nhận → cán bộ duyệt/trả lại. Không thêm vai trò thứ tư.
 
 ### 5.4 Vai trò và tài khoản demo trong realm Keycloak **[Claude quyết]**
-Được sửa `platform/keycloak/realm-dxos.json` để thay vai trò/tài khoản sinh viên bằng `citizen`, `officer`, `designer` và tài khoản demo, như cách repo đang làm. Đây là cấu hình, không phải logic nghiệp vụ; ràng buộc "Tầng 1 không chứa logic phường/xã" vẫn giữ.
+Được sửa `platform/keycloak/realm-vnegov.json` để thay vai trò/tài khoản sinh viên bằng `citizen`, `officer`, `designer` và tài khoản demo, như cách repo đang làm. Đây là cấu hình, không phải logic nghiệp vụ; ràng buộc "Tầng 1 không chứa logic phường/xã" vẫn giữ.
 
 ### 5.5 Máy demo: ASUS Ascent GX10 (GX10-GG0012BN) **[đội quyết]**
 NVIDIA GB10 Grace Blackwell, CPU **ARM64 (aarch64)**, 128 GB bộ nhớ hợp nhất CPU/GPU. Hệ quả:

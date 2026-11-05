@@ -33,9 +33,9 @@ flowchart TB
   TP -->|"GET /v/{mã}"| BFF
   WEB --> BFF
   WEB -->|"đăng nhập"| KC
-  BFF -->|"/data (token người dùng hoặc dxos-bff)"| GW
-  BFF -->|"/workflow (token dxos-bff)"| GW
-  WK -->|"/workflow-jobs (token dxos-bff)"| GW
+  BFF -->|"/data (token người dùng hoặc vnegov-bff)"| GW
+  BFF -->|"/workflow (token vnegov-bff)"| GW
+  WK -->|"/workflow-jobs (token vnegov-bff)"| GW
   BFF --> S3
   BFF --> LLM
   WK --> LLM
@@ -50,13 +50,13 @@ flowchart TB
 
 ## Luồng token
 
-Chỉ có hai loại danh tính cầm token: người dùng và dịch vụ nền tảng `dxos-bff`.
+Chỉ có hai loại danh tính cầm token: người dùng và dịch vụ nền tảng `vnegov-bff`.
 
 | Danh tính | Lấy token thế nào | Gọi được gì | Ai chặn |
 |---|---|---|---|
-| Người dùng (`citizen`, `officer`, `designer`) | Đăng nhập Keycloak, client `dxos-web` (PKCE). Token có claim `role = app_user`; cán bộ có thêm claim `ward_code` | `/data/*` (PostgREST) với row-level security: người dân chỉ thấy hồ sơ của mình (`api.requests.owner`), chỉ đọc được thủ tục `xuat-ban`. Không gọi được `/workflow*` | APISIX: `/workflow*` từ chối token có `azp` khác `dxos-bff` (403) |
-| `dxos-bff` | Client credentials, client `dxos-bff`. Token có claim `role = app_service` | `/workflow/*`, `/workflow-jobs/*`, và `/data/*` với vai trò `app_service` (seed dữ liệu, embedding, ghi sổ, trình thiết kế) | Chỉ BFF và các script `scripts/*.sh` giữ `BFF_CLIENT_SECRET` |
-| Không đăng nhập | Không có token | `POST /public/ask` (10 câu/phút/IP), `GET /public/services`, `/public/areas`, `/id/*`, `/id/graph.jsonld`, `GET /v/{mã}` và `/public/verify/{mã}` (30 lần/phút). BFF tự gọi Tầng 1 bằng token `dxos-bff` | BFF: chỉ trả dữ liệu công khai; trang kiểm chứng chỉ lộ họ tên viết tắt |
+| Người dùng (`citizen`, `officer`, `designer`) | Đăng nhập Keycloak, client `vnegov-web` (PKCE). Token có claim `role = app_user`; cán bộ có thêm claim `ward_code` | `/data/*` (PostgREST) với row-level security: người dân chỉ thấy hồ sơ của mình (`api.requests.owner`), chỉ đọc được thủ tục `xuat-ban`. Không gọi được `/workflow*` | APISIX: `/workflow*` từ chối token có `azp` khác `vnegov-bff` (403) |
+| `vnegov-bff` | Client credentials, client `vnegov-bff`. Token có claim `role = app_service` | `/workflow/*`, `/workflow-jobs/*`, và `/data/*` với vai trò `app_service` (seed dữ liệu, embedding, ghi sổ, trình thiết kế) | Chỉ BFF và các script `scripts/*.sh` giữ `BFF_CLIENT_SECRET` |
+| Không đăng nhập | Không có token | `POST /public/ask` (10 câu/phút/IP), `GET /public/services`, `/public/areas`, `/id/*`, `/id/graph.jsonld`, `GET /v/{mã}` và `/public/verify/{mã}` (30 lần/phút). BFF tự gọi Tầng 1 bằng token `vnegov-bff` | BFF: chỉ trả dữ liệu công khai; trang kiểm chứng chỉ lộ họ tên viết tắt |
 
 PostgREST đăng nhập bằng role `authenticator` rồi chuyển sang role ghi trong claim `role` của token (`anon`, `app_user`, `app_service`). Claim này do mapper `postgrest-role` của từng client Keycloak đặt.
 Flowable chỉ biết một tài khoản quản trị, nên BFF kiểm tra quyền trên từng task (`allowedTask` trong `app/server/index.js`): task `review` chỉ cho cán bộ có `ward_code` bằng biến quy trình `wardCode` (do BFF đặt lúc nộp, không lấy từ cột `api.requests.ward_code` mà người dân ghi được); task `supplement` chỉ cho người nộp.

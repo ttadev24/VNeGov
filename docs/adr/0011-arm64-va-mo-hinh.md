@@ -70,7 +70,7 @@ Các số đo dưới đây được lấy **trước khi có giới hạn chờ
 
 Người chạy ghi kết quả từng bước (đạt/không, con số) vào cuối ADR này.
 
-1. **Cài từ sạch:** `git clone`, rồi `./scripts/init-env.sh && docker compose up -d`. Kiểm tra `docker compose ps` thấy mọi dịch vụ chạy, và `docker image inspect dxos-app --format '{{.Architecture}}'` ra `arm64`.
+1. **Cài từ sạch:** `git clone`, rồi `./scripts/init-env.sh && docker compose up -d`. Kiểm tra `docker compose ps` thấy mọi dịch vụ chạy, và `docker image inspect vnegov-app --format '{{.Architecture}}'` ra `arm64`.
 2. **GPU cho Ollama:** `grep COMPOSE_FILE .env` phải có `app/compose.gpu.yml` (init-env chỉ thêm khi `docker info` có `nvidia`; nếu thiếu thì cài NVIDIA Container Toolkit rồi xóa dòng `COMPOSE_FILE` và chạy lại `init-env.sh`). Hỏi trợ lý một câu, rồi chạy `docker compose exec ollama ollama ps`: cột PROCESSOR phải là `100% GPU`. Nếu ra `CPU`, Ollama 0.12.6 có thể chưa nhận GB10: thử image `ollama/ollama` mới hơn, rồi kiểm tra lại lỗi vector của `bge-m3` với đầu vào dài (`MAX_EMBED_CHARS` trong `app/server/rag.js`).
 3. **Kiểm thử:** `scripts/smoke.sh` và `scripts/e2e.sh` xanh; `cd app && npm test` và `scripts/test-sql.sh` xanh (test-sql cần cơ sở dữ liệu trống: chạy ngay sau bước 1).
 4. **Embedding:** `docker compose exec postgres psql -U postgres -c "SELECT count(*) FROM api.chunks WHERE embedding IS NULL"` ra 0.

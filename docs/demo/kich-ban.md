@@ -15,7 +15,7 @@ Tài khoản: `dan.an` (người dân), `canbo.saigon` (cán bộ Phường Sài
    echo 'PUBLIC_URL=http://192.168.1.20:8000' >> .env   # bỏ dòng PUBLIC_URL cũ nếu có
    ```
    Mở cổng 8000 trên tường lửa (ví dụ `sudo ufw allow 8000/tcp`). `PUBLIC_URL` được ghi vào QR lúc cấp giấy và là gốc của URI `/id/...`.
-4. **Dữ liệu sạch** (giữ volume mô hình): `docker compose down && docker volume rm dxos_pgdata dxos_jwks dxos_s3data && docker compose up -d`. Chờ `docker compose logs app | grep 'knowledge base seeded'`. Các lần chạy `scripts/e2e.sh` để lại hồ sơ và giấy trong hàng việc: chạy e2e trước bước này, không chạy sau.
+4. **Dữ liệu sạch** (giữ volume mô hình): `docker compose down && docker volume rm vnegov_pgdata vnegov_jwks vnegov_s3data && docker compose up -d`. Chờ `docker compose logs app | grep 'knowledge base seeded'`. Các lần chạy `scripts/e2e.sh` để lại hồ sơ và giấy trong hàng việc: chạy e2e trước bước này, không chạy sau.
 5. **Thử mạng:** trên điện thoại mở `http://192.168.1.20:8000/v/x`, thấy trang "không tồn tại" là thông.
 6. **Khởi động mô hình:** hỏi một câu bất kỳ ở trang Hỏi đáp (lần gọi đầu nạp mô hình vào GPU), rồi đóng cửa sổ đó; demo dùng cửa sổ ẩn danh mới để không còn hội thoại cũ.
 7. **Nháp thủ tục cho phút 10:30** (để không phải gõ trước khán giả): đăng nhập `quantri`, **Thiết kế thủ tục** → **Thêm thủ tục mới**, nhập theo bảng ở bước 4 rồi **Lưu nháp** (không xuất bản). Thủ tục nháp không có trong danh mục và trợ lý không thấy nó.

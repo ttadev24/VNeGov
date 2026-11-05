@@ -49,7 +49,7 @@ function logout() {
     <div class="brand">
       <span class="mark" aria-hidden="true"></span>
       <div>
-        <p class="kicker">DX-OS Open-Core · Một cửa phường/xã</p>
+        <p class="kicker">VNeGov · Chính Quyền Số · Một cửa phường/xã</p>
         <h1>Trợ lý thủ tục</h1>
       </div>
     </div>

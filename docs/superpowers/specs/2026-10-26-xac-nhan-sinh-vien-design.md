@@ -5,7 +5,7 @@ Ngày: 26/10/2026 · Trạng thái: đã duyệt
 
 ## 1. Ý định và lý do
 
-Dự án OLP PMNM 2026 (DX-OS Open-Core) hiện có Tầng 1 headless (Keycloak, APISIX, PostgreSQL + PostgREST,
+Dự án OLP PMNM 2026 (VNeGov) hiện có Tầng 1 headless (Keycloak, APISIX, PostgreSQL + PostgREST,
 SeaweedFS, Flowable) và một ứng dụng Tầng 2 "Trình duyệt số" với agent AI điền form và thẩm định
 (quy trình "Đề nghị mua sắm"). Bài toán đó quá chung chung: BGK sẽ hỏi "khác gì e-Office có sẵn?".
 
@@ -50,7 +50,7 @@ Tiêu chí chấm sản phẩm (50 điểm, 5 × 10): nguyên gốc, hoàn thi�
 - Mọi thành phần mới phải có giấy phép OSI; mỗi tệp mã có header SPDX hoặc khai báo trong `REUSE.toml`; không đóng gói kèm mã nguồn dự án khác.
 - Cài đặt từ mã nguồn bằng `./scripts/init-env.sh && docker compose up -d`; phải tiếp tục chạy được từ trạng thái sạch.
 - Máy demo: laptop i7-11800H, 31 GB RAM, RTX 3050 Ti 4 GB; model `qwen3:4b-instruct` qua Ollama.
-- Giữ cấu trúc hiện có: Tầng 1 ở `docker-compose.yml` + `platform/`; Tầng 2 ở `app/` (Fastify BFF + Vue 3), form sinh từ `flowable:formProperty`, agent là external worker, BFF gọi `/workflow` bằng token `dxos-bff` và kiểm tra quyền trên từng task; người dùng gọi `/data` bằng token của mình (RLS).
+- Giữ cấu trúc hiện có: Tầng 1 ở `docker-compose.yml` + `platform/`; Tầng 2 ở `app/` (Fastify BFF + Vue 3), form sinh từ `flowable:formProperty`, agent là external worker, BFF gọi `/workflow` bằng token `vnegov-bff` và kiểm tra quyền trên từng task; người dùng gọi `/data` bằng token của mình (RLS).
 - Bộ kiểm tra hiện có (`scripts/smoke.sh`, `scripts/e2e.sh`, `npm test`) phải tiếp tục qua.
 
 ## 4. Thiết kế (phần đã quyết)
@@ -70,7 +70,7 @@ Tài khoản thử thêm vào realm: 3 sinh viên với hoàn cảnh khác nhau 
 - `api.sinh_vien`: MSSV, họ tên, ngày sinh, lớp, khoa, trạng thái (`dang-hoc`, `bao-luu`, `thoi-hoc`, `tot-nghiep`), đang bị kỷ luật (bool). RLS: sinh viên chỉ thấy dòng của mình; vai trò `ctsv` thấy tất cả. Seed khoảng 30 sinh viên giả, có đủ các ca biên.
 - **Điều kiện cấp giấy là luật cứng trong SQL** (một view hoặc hàm), trả về: đủ điều kiện hay không, kèm danh sách lý do. Luật: phải `dang-hoc`; không đang bị kỷ luật; loại "vay vốn" và "tạm hoãn NVQS" tối đa 1 giấy hợp lệ mỗi học kỳ (học kỳ tính theo ngày, quy ước để người xây chọn và ghi rõ).
 - **Sổ ghi giấy tờ, chỉ thêm**: mỗi sự kiện (`cap`, `thu-hoi`) là một dòng mới, chứa hash SHA-256 của dòng trước (chuỗi băm). Trigger chặn `UPDATE`/`DELETE`. Mỗi giấy có mã ngẫu nhiên khó đoán (UUID v4), loại, MSSV, ngày cấp, hạn dùng, hash SHA-256 của file PDF. Trạng thái hiện tại của giấy = sự kiện mới nhất + hạn dùng. Có cách kiểm tra toàn bộ chuỗi băm (một hàm SQL hoặc script) để trình diễn "sổ không bị sửa".
-- Việc ghi sổ dùng một danh tính dịch vụ có vai trò PostgREST riêng (ví dụ `app_service`), không dùng token người dùng. Ánh xạ vai trò này vào token client `dxos-bff` là thay đổi cấu hình realm ở Tầng 1 (cách làm giống mapper `postgrest-role` đã có).
+- Việc ghi sổ dùng một danh tính dịch vụ có vai trò PostgREST riêng (ví dụ `app_service`), không dùng token người dùng. Ánh xạ vai trò này vào token client `vnegov-bff` là thay đổi cấu hình realm ở Tầng 1 (cách làm giống mapper `postgrest-role` đã có).
 
 ### 4.3 Quy trình BPMN `xac-nhan-sinh-vien`
 

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Tier 1: headless core platform. No end-user UI.
 # Public entry points: gateway :9080, Keycloak :8080 (login pages). Everything else stays internal.
-name: dxos
+name: vnegov
 
 services:
   postgres:
@@ -37,7 +37,7 @@ services:
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?}
     volumes:
-      - ./platform/keycloak/realm-dxos.json:/opt/keycloak/data/import/realm-dxos.json:ro
+      - ./platform/keycloak/realm-vnegov.json:/opt/keycloak/data/import/realm-vnegov.json:ro
     ports:
       - "8080:8080"
     depends_on:
@@ -51,7 +51,7 @@ services:
   jwks:
     image: curlimages/curl:8.11.1
     user: "0" # the fresh volume is owned by root
-    command: ["-sfo", "/shared/jwks.json", "http://keycloak:8080/realms/dxos/protocol/openid-connect/certs"]
+    command: ["-sfo", "/shared/jwks.json", "http://keycloak:8080/realms/vnegov/protocol/openid-connect/certs"]
     volumes:
       - jwks:/shared
     depends_on:

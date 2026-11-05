@@ -29,9 +29,9 @@ Bản phát hành đầu tiên. Tầng 2 là "Trợ lý thủ tục một cửa 
 
 ### Removed
 - Ứng dụng "Giấy xác nhận sinh viên" (Phòng CTSV): quy trình `xac-nhan-sinh-vien`, bảng `api.students` và hàm luật `check_eligibility`, sàng lọc mục đích/ghi chú bằng AI, bộ đánh giá sàng lọc, `scripts/import-csv.sh`, sinh viên mẫu và tài khoản thử sinh viên/`canbo.ctsv`, tài liệu liên quan. Lịch sử git giữ nguyên.
-- Luồng "Đề nghị mua sắm" và "Đăng ký công tác" của bản thử nghiệm đầu: quy trình `de-nghi-mua-sam`, `dang-ky-cong-tac`, bảng `api.budgets`, worker `ai-review`, client `dxos-agent`, vai trò `nhan-vien`/`truong-phong`/`ke-toan`.
+- Luồng "Đề nghị mua sắm" và "Đăng ký công tác" của bản thử nghiệm đầu: quy trình `de-nghi-mua-sam`, `dang-ky-cong-tac`, bảng `api.budgets`, worker `ai-review`, client `vnegov-agent`, vai trò `nhan-vien`/`truong-phong`/`ke-toan`.
 
 ### Security
-- `/workflow` và `/workflow-jobs` chỉ nhận token của dịch vụ nền tảng `dxos-bff`; người dùng không gọi thẳng Flowable được.
+- `/workflow` và `/workflow-jobs` chỉ nhận token của dịch vụ nền tảng `vnegov-bff`; người dùng không gọi thẳng Flowable được.
 - Cán bộ chỉ thấy và xử lý hồ sơ của phường mình; phường lấy từ biến quy trình do BFF đặt, không từ dữ liệu người dân ghi được.
 - Lịch sử hội thoại do trình duyệt gửi chỉ giữ lượt của người dùng; trợ lý không tin lượt "assistant" do client gửi.

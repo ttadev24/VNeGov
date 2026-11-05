@@ -6,18 +6,18 @@ cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 
 GW=http://localhost:9080
-TOKEN_URL=http://localhost:8080/realms/dxos/protocol/openid-connect/token
+TOKEN_URL=http://localhost:8080/realms/vnegov/protocol/openid-connect/token
 fail=0
 check() { # name expected actual
   if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi
 }
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
-user=$(curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=dxos-web -d username=dan.an \
+user=$(curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=vnegov-web -d username=dan.an \
   --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
-svc=$(curl -sf "$TOKEN_URL" -d grant_type=client_credentials -d client_id=dxos-bff \
+svc=$(curl -sf "$TOKEN_URL" -d grant_type=client_credentials -d client_id=vnegov-bff \
   --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
-token_of() { curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=dxos-web -d "username=$1" \
+token_of() { curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=vnegov-web -d "username=$1" \
   --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token; }
 check "identity: user gets a token" true "$([ -n "$user" ] && [ "$user" != null ] && echo true)"
 check "identity: platform service gets a token" true "$([ -n "$svc" ] && [ "$svc" != null ] && echo true)"
@@ -34,7 +34,7 @@ check "gateway: forged token is rejected" 401 "$(code -H "Authorization: Bearer 
 check "gateway: user token cannot call /workflow" 403 "$(code -H "Authorization: Bearer $user" "$GW/workflow/repository/deployments")"
 b64url() { base64 -w0 | tr '+/' '-_' | tr -d '='; }
 claims=$(cut -d. -f2 <<<"$user" | tr '_-' '/+'); claims="$claims$(printf '%*s' $(( (4 - ${#claims} % 4) % 4 )) '' | tr ' ' '=')"
-fake_azp=$(cut -d. -f1 <<<"$user").$(base64 -d <<<"$claims" | jq -c '.azp="dxos-bff"' | b64url).$(cut -d. -f3 <<<"$user")
+fake_azp=$(cut -d. -f1 <<<"$user").$(base64 -d <<<"$claims" | jq -c '.azp="vnegov-bff"' | b64url).$(cut -d. -f3 <<<"$user")
 check "gateway: user token with forged azp cannot call /workflow" 401 "$(code -H "Authorization: Bearer $fake_azp" "$GW/workflow/repository/deployments")"
 check "data: auto API (OpenAPI) via gateway" 200 "$(code -H "Authorization: Bearer $user" "$GW/data/")"
 check "data: platform service token is accepted by PostgREST (role app_service)" 200 \

@@ -17,7 +17,7 @@
 <!-- REUSE-IgnoreStart -->
 - Thành phần mới phải có giấy phép OSI; mọi tệp mới có header `SPDX-License-Identifier: Apache-2.0` (JSON/CSV khai báo trong `REUSE.toml`); không đưa mã nguồn dự án khác vào repo.
 <!-- REUSE-IgnoreEnd -->
-- Cài từ sạch: `./scripts/init-env.sh && docker compose up -d`. Thay đổi realm/vai trò DB chỉ áp dụng khi volume trống: kiểm thử bằng `docker compose down && docker volume rm dxos_pgdata dxos_jwks dxos_s3data` (giữ `dxos_ollama`).
+- Cài từ sạch: `./scripts/init-env.sh && docker compose up -d`. Thay đổi realm/vai trò DB chỉ áp dụng khi volume trống: kiểm thử bằng `docker compose down && docker volume rm vnegov_pgdata vnegov_jwks vnegov_s3data` (giữ `vnegov_ollama`).
 - Không đưa logic CTSV vào Tầng 1 (`docker-compose.yml`, `platform/`).
 - Sản phẩm chỉ còn "Giấy xác nhận sinh viên": luồng "Đề nghị mua sắm" đã gỡ theo quyết định của đội (Task R).
 - AI không bao giờ tự duyệt/từ chối, chỉ được nâng mức cảnh báo.
@@ -43,7 +43,7 @@
 | Tệp | Trách nhiệm |
 |---|---|
 | `platform/postgres/init.sh` | (sửa) thêm vai trò `app_service` |
-| `platform/keycloak/realm-dxos.json` | (sửa) vai trò `sinh-vien`, `ctsv`; 4 user mới; mapper `role=app_service` cho `dxos-bff` |
+| `platform/keycloak/realm-vnegov.json` | (sửa) vai trò `sinh-vien`, `ctsv`; 4 user mới; mapper `role=app_service` cho `vnegov-bff` |
 | `app/sql/002_students.sql` | bảng `students`, seed, học kỳ, hạn mức, hàm luật `check_eligibility` |
 | `app/sql/003_ledger.sql` | `documents`, `document_events` (chuỗi băm, chỉ thêm), `issue_document`, `revoke_document`, `verify_document`, `verify_ledger`, view `document_list` |
 | `app/sql/tests/*.sql` + `scripts/test-sql.sh` | kiểm thử SQL chạy trong transaction rồi ROLLBACK |
@@ -67,10 +67,10 @@
 ### Task 1: Tầng 1 — vai trò dịch vụ và người dùng CTSV
 
 **Files:**
-- Modify: `platform/postgres/init.sh`, `platform/keycloak/realm-dxos.json`, `scripts/smoke.sh`
+- Modify: `platform/postgres/init.sh`, `platform/keycloak/realm-vnegov.json`, `scripts/smoke.sh`
 
 **Interfaces:**
-- Produces: vai trò PostgreSQL `app_service` (NOLOGIN, cấp cho `authenticator`, `USAGE` trên schema `api`); token client-credentials của `dxos-bff` có claim `role: "app_service"`; vai trò realm `sinh-vien`, `ctsv`; user `2280600001`, `2280600002`, `2280600003` (vai trò `sinh-vien`), `canbo.ctsv` (vai trò `ctsv`), mật khẩu `${DEMO_USER_PASSWORD}`.
+- Produces: vai trò PostgreSQL `app_service` (NOLOGIN, cấp cho `authenticator`, `USAGE` trên schema `api`); token client-credentials của `vnegov-bff` có claim `role: "app_service"`; vai trò realm `sinh-vien`, `ctsv`; user `2280600001`, `2280600002`, `2280600003` (vai trò `sinh-vien`), `canbo.ctsv` (vai trò `ctsv`), mật khẩu `${DEMO_USER_PASSWORD}`.
 
 - [ ] **Step 1: Thêm kiểm tra vào `scripts/smoke.sh`** (trước khi sửa cấu hình)
 
@@ -85,11 +85,11 @@ check "identity: CTSV officer gets a token" true "$([ "$(token_of canbo.ctsv)" !
 
 Run: `./scripts/smoke.sh` → Expected: `FAIL identity: CTSV officer gets a token` (dòng `app_service` có thể vẫn 200 vì token chưa có claim `role` → anon; chấp nhận).
 
-- [ ] **Step 3: Sửa `init.sh`**: `CREATE ROLE app_service NOLOGIN; GRANT app_service TO authenticator; GRANT USAGE ON SCHEMA api TO app_service;`. **Sửa realm**: thêm hai vai trò, bốn user (họ tên tiếng Việt), protocol mapper `oidc-hardcoded-claim-mapper` `role=app_service` trên client `dxos-bff` (giống mapper `postgrest-role` hiện có).
+- [ ] **Step 3: Sửa `init.sh`**: `CREATE ROLE app_service NOLOGIN; GRANT app_service TO authenticator; GRANT USAGE ON SCHEMA api TO app_service;`. **Sửa realm**: thêm hai vai trò, bốn user (họ tên tiếng Việt), protocol mapper `oidc-hardcoded-claim-mapper` `role=app_service` trên client `vnegov-bff` (giống mapper `postgrest-role` hiện có).
 
 - [ ] **Step 4: Dựng lại từ volume trống và chạy smoke**
 
-Run: `docker compose down && docker volume rm dxos_pgdata dxos_jwks dxos_s3data && docker compose up -d --build && ./scripts/smoke.sh && ./scripts/e2e.sh`
+Run: `docker compose down && docker volume rm vnegov_pgdata vnegov_jwks vnegov_s3data && docker compose up -d --build && ./scripts/smoke.sh && ./scripts/e2e.sh`
 Expected: mọi dòng `ok`, exit 0.
 
 - [ ] **Step 5: Commit** — `feat(platform): service DB role and CTSV roles/users`
@@ -274,7 +274,7 @@ test('rules decide; AI may only escalate', () => {
 - Produces:
   - `verifyUrl(id: string, publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:8000') => string` = `${publicUrl}/v/${id}`.
   - `sha256Hex(bytes: Uint8Array) => string`.
-  - `renderCertificate(data: {id, schoolName, student: {student_id, full_name, birth_date, class_name, faculty}, docTypeLabel, purpose, issuedAt: Date, expiresAt: Date, approvedBy}) => Promise<Uint8Array>` — A4, quốc hiệu "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM / Độc lập - Tự do - Hạnh phúc", tên trường (`SCHOOL_NAME`, mặc định "TRƯỜNG ĐẠI HỌC DX-OS (BẢN DEMO)"), tiêu đề "GIẤY XÁC NHẬN SINH VIÊN", thông tin sinh viên, mục đích, ngày cấp, hạn dùng, người duyệt, QR của `verifyUrl(id)`, mã giấy dạng chữ, dòng "Kiểm tra tính xác thực tại: <url>". Font OFL-1.1 có đủ dấu tiếng Việt, đường dẫn đọc từ `FONT_PATH`.
+  - `renderCertificate(data: {id, schoolName, student: {student_id, full_name, birth_date, class_name, faculty}, docTypeLabel, purpose, issuedAt: Date, expiresAt: Date, approvedBy}) => Promise<Uint8Array>` — A4, quốc hiệu "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM / Độc lập - Tự do - Hạnh phúc", tên trường (`SCHOOL_NAME`, mặc định "TRƯỜNG ĐẠI HỌC VNeGov (BẢN DEMO)"), tiêu đề "GIẤY XÁC NHẬN SINH VIÊN", thông tin sinh viên, mục đích, ngày cấp, hạn dùng, người duyệt, QR của `verifyUrl(id)`, mã giấy dạng chữ, dòng "Kiểm tra tính xác thực tại: <url>". Font OFL-1.1 có đủ dấu tiếng Việt, đường dẫn đọc từ `FONT_PATH`.
 - Font: Dockerfile tải `NotoSerif-Regular.ttf` và `NotoSerif-Bold.ttf` từ kho chính thức `notofonts` theo phiên bản cố định, kiểm tra `sha256sum -c`; không commit file font vào repo. Chạy test cục bộ: `FONT_PATH` trỏ tới font hệ thống có tiếng Việt (ghi lệnh trong README).
 
 - [ ] **Step 1: Unit test**
@@ -369,7 +369,7 @@ check "verify: revoked certificate" da-thu-hoi "$(curl -s "$PUB/public/verify/$d
 - Modify: `REUSE.toml` (khai báo `**/*.csv`), `scripts/e2e.sh`, `README.md`
 
 **Interfaces:**
-- Produces: `scripts/import-csv.sh <table> <file.csv>` — lấy token `dxos-bff`, `POST http://localhost:9080/data/<table>` với `Content-Type: text/csv`, `Prefer: resolution=merge-duplicates,return=minimal`; in số dòng; exit ≠ 0 khi lỗi. Tên bảng chỉ nhận `[a-z_]+`. CSV mẫu: 3 sinh viên mới, cột trùng tên cột `api.students`.
+- Produces: `scripts/import-csv.sh <table> <file.csv>` — lấy token `vnegov-bff`, `POST http://localhost:9080/data/<table>` với `Content-Type: text/csv`, `Prefer: resolution=merge-duplicates,return=minimal`; in số dòng; exit ≠ 0 khi lỗi. Tên bảng chỉ nhận `[a-z_]+`. CSV mẫu: 3 sinh viên mới, cột trùng tên cột `api.students`.
 
 - [ ] **Step 1: e2e trước** — chạy script với file mẫu, rồi `canbo.ctsv` `GET /data/students?student_id=eq.<một MSSV trong file>` qua gateway → 1 dòng; chạy lại lần hai → vẫn 1 dòng (upsert).
 - [ ] **Step 2:** FAIL. **Step 3:** viết script + CSV. **Step 4:** e2e xanh. **Step 5: Commit** — `feat: batch CSV import into platform tables`
@@ -397,7 +397,7 @@ check "verify: revoked certificate" da-thu-hoi "$(curl -s "$PUB/public/verify/$d
 - Modify: `REUSE.toml`
 
 **Interfaces:**
-- `REUSE.toml`: thêm annotation `path = "**"`, `precedence = "aggregate"`, `SPDX-FileCopyrightText = "2026 DX-OS Open-Core contributors"` để mọi tệp có thông tin bản quyền mà không sửa từng tệp.
+- `REUSE.toml`: thêm annotation `path = "**"`, `precedence = "aggregate"`, `SPDX-FileCopyrightText = "2026 VNeGov contributors"` để mọi tệp có thông tin bản quyền mà không sửa từng tệp.
 - CI (`push`, `pull_request`): job `unit` (`cd app && npm ci && npm test`); job `reuse` (`fsfe/reuse-action`); job `platform` (`./scripts/init-env.sh`, đặt `COMPOSE_FILE=docker-compose.yml` cho job, `docker compose up -d`, `./scripts/smoke.sh`, rồi `docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate` và `./scripts/test-sql.sh`). Không chạy LLM/e2e trên CI (không GPU).
 
 - [ ] **Step 1:** Chạy `pipx run reuse lint` cục bộ → ghi lỗi. **Step 2:** Sửa `REUSE.toml`, thêm `LICENSES/`. **Step 3:** `pipx run reuse lint` → "Congratulations". **Step 4:** Viết `ci.yml`; push lên nhánh; xác nhận cả 3 job xanh trên GitHub Actions. **Step 5: Commit** — `ci: unit tests, REUSE lint, platform smoke and SQL tests`
@@ -411,7 +411,7 @@ check "verify: revoked certificate" da-thu-hoi "$(curl -s "$PUB/public/verify/$d
 - Modify: `README.md`, `CHANGELOG.md`
 
 **Nội dung bắt buộc:**
-- `architecture.md`: sơ đồ 3 tầng (Mermaid), luồng token (người dùng / `dxos-bff`), luồng một giấy xác nhận từ lúc xin đến lúc quét QR.
+- `architecture.md`: sơ đồ 3 tầng (Mermaid), luồng token (người dùng / `vnegov-bff`), luồng một giấy xác nhận từ lúc xin đến lúc quét QR.
 - ADR: bối cảnh, quyết định, phương án đã cân nhắc, giấy phép, hệ quả — mỗi ADR ≤ 1 trang.
 - `them-quy-trinh.md`: làm theo được trong 10 phút, ví dụ: tạo một quy trình CTSV mới (ví dụ "Xác nhận điểm rèn luyện") bằng cách sao chép `xac-nhan-sinh-vien.bpmn20.xml`, gồm `candidateStarterGroups`, `dataObject` `screeningRule`, quy ước hàm luật `{ok, reasons}`.
 - `sso-google.md`: cấu hình Identity Provider Google trong Keycloak, mapper lấy phần trước `@` làm username (spec 6.4), giới hạn theo miền email trường.
@@ -426,5 +426,5 @@ check "verify: revoked certificate" da-thu-hoi "$(curl -s "$PUB/public/verify/$d
 
 - [ ] **Step 1:** Dựng lại từ volume trống; `npm test`, `./scripts/smoke.sh`, `./scripts/test-sql.sh`, `./scripts/e2e.sh` đều xanh.
 - [ ] **Step 2:** CHANGELOG: đổi `[Unreleased]` thành `[1.0.0] - <ngày>`.
-- [ ] **Step 3:** **Hỏi đội** trước khi: chuyển repo sang public, tạo tag `v1.0.0` và GitHub Release kèm `git archive --format=tar.gz --prefix=dxos-open-core-1.0.0/ v1.0.0`. Hạn chót: trước 17:00 06/12/2026.
+- [ ] **Step 3:** **Hỏi đội** trước khi: chuyển repo sang public, tạo tag `v1.0.0` và GitHub Release kèm `git archive --format=tar.gz --prefix=vnegov-open-core-1.0.0/ v1.0.0`. Hạn chót: trước 17:00 06/12/2026.
 - [ ] **Step 4:** Tải gói `.tar.gz` từ Release về thư mục trống, làm theo README → hệ thống chạy được.

@@ -5,7 +5,7 @@
 <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
              xmlns:flowable="http://flowable.org/bpmn"
-             targetNamespace="https://dxos.local/processes">
+             targetNamespace="https://vnegov.local/processes">
   <process id="{{processId}}" name="{{processName}}" isExecutable="true" flowable:candidateStarterGroups="citizen">
 
     <startEvent id="start">
