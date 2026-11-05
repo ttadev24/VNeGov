@@ -6,11 +6,11 @@ version = 1
 [[annotations]]
 path = "**"
 precedence = "aggregate"
-SPDX-FileCopyrightText = "2026 VNeGov contributors"
+SPDX-FileCopyrightText = "2026 HUTECH-FOSS 2026"
 
 [[annotations]]
 path = ["**/*.json", "**/*.jsonld", "**/*.csv", ".gitignore", "**/.dockerignore", "**/.gitkeep"]
-SPDX-FileCopyrightText = "2026 VNeGov contributors"
+SPDX-FileCopyrightText = "2026 HUTECH-FOSS 2026"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]

@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Trước khi đề xuất, hãy xem [kiến trúc](https://github.com/anhnguyen888/VNeGov/blob/main/docs/architecture.md) và [hướng dẫn thêm quy trình](https://github.com/anhnguyen888/VNeGov/blob/main/docs/guides/them-quy-trinh.md): nhiều dịch vụ mới của Phòng CTSV chỉ cần một file BPMN và một hàm SQL.
+        Trước khi đề xuất, hãy xem [kiến trúc](https://github.com/ttadev24/VNeGov/blob/main/docs/architecture.md) và [hướng dẫn thêm quy trình](https://github.com/ttadev24/VNeGov/blob/main/docs/guides/them-quy-trinh.md): nhiều dịch vụ mới của Phòng CTSV chỉ cần một file BPMN và một hàm SQL.
   - type: textarea
     id: problem
     attributes:
