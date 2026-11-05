@@ -68,6 +68,7 @@ The repository must score the full **50 PoF points** of the OLP 2026 rules (the 
 
 ## Git
 
+- **Never push to `main`.** Every change, however small, goes through a branch → pull request → merge: create a branch from `main` (`feat/…`, `fix/…`, `docs/…`, `chore/…`, `ci/…`), push it, open a PR with `gh pr create`, merge it with a merge commit (`gh pr merge --merge`), then update local `main` with `git pull --ff-only`. Release tags are created on `main` after the release PR is merged.
 - Commit authors are only `ttadev24 <tta24.dev@gmail.com>` or `toilact <dochithanh268@gmail.com>`. One person per commit: no `Co-authored-by` lines.
 - No trace of AI tools in commits, PRs or code: no `Co-Authored-By: Claude`, no "Generated with …".
 - Commit messages follow `<type>: <description>` (`feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `perf`, `ci`), one change per commit.
