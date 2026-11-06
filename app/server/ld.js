@@ -119,7 +119,7 @@ export const catalogLd = ({ publisher, packages }) => ({
   })),
 })
 
-const withoutContext =({ '@context': _, ...node }) => node
+const withoutContext = ({ '@context': _, ...node }) => node
 
 /** all: { areas, legacy, services, articles, laws } as stored rows; every list may be empty. */
 export function graphLd({ areas = [], legacy = [], services = [], articles = [], laws = [] }) {

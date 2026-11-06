@@ -20,6 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { get } from 'node:http'
 import { keyFromSeed, readPackage, verifySignature } from './package.js'
 import { readData } from './seed.js'
 import { buildNationalSource, loadReleases, nationalServer } from './nationalSource.js'
@@ -89,6 +90,14 @@ test('the server answers from memory only', async () => {
       assert.equal((await fetch(base + path)).status, 404, path)
     }
     assert.equal((await fetch(`${base}/packages/catalog.jsonld`, { method: 'POST' })).status, 405)
+    // fetch normalises the URL, so a request URL that does not parse has to be sent raw.
+    for (const path of ['//', '//[']) {
+      const status = await new Promise((resolve, reject) => {
+        get({ host: '127.0.0.1', port: server.address().port, path }, (res) => { res.resume(); resolve(res.statusCode) }).on('error', reject)
+      })
+      assert.equal(status, 400, path)
+    }
+    assert.equal((await fetch(`${base}/packages/catalog.jsonld`)).status, 200)
   } finally {
     server.close()
   }

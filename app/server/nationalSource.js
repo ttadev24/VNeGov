@@ -62,7 +62,13 @@ export function buildNationalSource({ releases, readData: read, key, publisher }
 // Lookups go through the in-memory map only, so a client-supplied name never reaches the disk.
 export const nationalServer = ({ catalog, archives }) => createServer((req, res) => {
   if (req.method !== 'GET') return res.writeHead(405, { allow: 'GET' }).end()
-  const { pathname } = new URL(req.url, 'http://localhost')
+  let pathname
+  try {
+    ;({ pathname } = new URL(req.url, 'http://localhost'))
+  } catch {
+    // A request line such as `GET //` is not a valid URL; a client must not be able to take the source down with it.
+    return res.writeHead(400).end()
+  }
   const name = pathname.startsWith(PREFIX) ? pathname.slice(PREFIX.length) : null
   if (name === 'catalog.jsonld') return res.writeHead(200, { 'content-type': 'application/ld+json' }).end(JSON.stringify(catalog))
   const gz = name === null ? undefined : archives.get(name)
