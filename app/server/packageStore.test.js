@@ -137,7 +137,7 @@ function world({ sources = {}, services = [], installations = [], packages = [],
     getFile: async (key) => new Response(stored.get(key)),
     sync: async () => { sync.count += 1; if (sync.fail) throw sync.fail },
     sources: {
-      list: async () => tables.package_sources,
+      catalogs: async () => tables.package_sources,
       locate: async (ref) => Object.keys(sources).filter((url) => sources[url].ref === ref),
       download: async (url) => {
         calls.push({ label: `download ${url}`, method: 'GET', path: url })
@@ -939,6 +939,19 @@ test('packageInfo logs a national layer it cannot read and keeps the fields lock
   const entry = (await w.store.packageInfo()).get(CODE)
   assert.deepEqual([entry.nationalRef, entry.locked, entry.national], [NATIONAL_REF, LOCKED_FIELDS, null])
   assert.equal(w.errors.some(([, message]) => message === 'national layer unreadable for the Studio'), true)
+})
+
+test('packageInfo reads a national layer once across list loads, and again after a failure', async () => {
+  const reads = (w) => w.calls.filter((c) => c.path.includes('select=storage_key,origin_url')).length
+  const w = world(heldNational())
+  const first = (await w.store.packageInfo()).get(CODE).national
+  const second = (await w.store.packageInfo()).get(CODE).national
+  assert.deepEqual(second, first)
+  assert.equal(reads(w), 1)
+  const broken = world({ packages: heldNational().packages })
+  await broken.store.packageInfo()
+  await broken.store.packageInfo()
+  assert.equal(reads(broken), 2)
 })
 
 test('a release refused before install is written to the ledger as tu-choi', async (t) => {

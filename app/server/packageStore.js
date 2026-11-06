@@ -379,8 +379,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       })
 
       const published = await step('deploy', async () => {
-        if (base) await keep(svc, base, citedIn(base.accepted))
-        await keep(svc, source, service.legislation)
+        await Promise.all([base && keep(svc, base, citedIn(base.accepted)), keep(svc, source, service.legislation)])
         return publish(svc, service, actor, { gw, sync: async () => ({}) })
       })
 
@@ -422,9 +421,14 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     return { code: installed, processKey, ref }
   }
 
+  // A ref names one signed content, so its values are read once per process; a failure is not kept, so the next load tries again.
+  const lockedByRef = new Map()
   async function lockedValuesOf(svc, ref) {
+    if (lockedByRef.has(ref)) return lockedByRef.get(ref)
     try {
-      return lockedValues((await obtainNational(svc, ref)).accepted)
+      const values = lockedValues((await obtainNational(svc, ref)).accepted)
+      lockedByRef.set(ref, values)
+      return values
     } catch (err) {
       // The fields stay locked; the Studio only loses the offer to copy the national values back.
       log.error({ err, ref }, 'national layer unreadable for the Studio')
@@ -485,7 +489,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   async function available(q = '') {
     const svc = await bffToken()
     const [rows, trusted, installs, articles] = await Promise.all([
-      sources.list(),
+      sources.catalogs(),
       gw(svc, '/data/trusted_publishers?select=id,name'),
       gw(svc, '/data/installations?select=service_code,package_ref'),
       gw(svc, '/data/law_articles?select=id&replaced_by=not.is.null'),
@@ -548,7 +552,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const [installs, held, rows] = await Promise.all([
       gw(svc, '/data/installations?select=service_code,package_ref,national_ref&order=service_code'),
       gw(svc, '/data/packages?select=code,publisher_id,version,name,effective_from,based_on'),
-      sources.list(),
+      sources.catalogs(),
     ])
     const candidates = [
       ...held.map((p) => ({ code: p.code, publisher: p.publisher_id, version: p.version, ref: formatRef(p.code, p.publisher_id, p.version), name: p.name, effectiveFrom: p.effective_from })),
@@ -713,8 +717,9 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     if (national && !current.manifest.dua_tren.quoc_gia) {
       throw new HttpError(400, `Thủ tục ${from.code} không ghép lớp quốc gia nên không nâng cấp lớp quốc gia được`)
     }
-    const before = { ...(await onBase(svc, current)), pkg: current }
-    const after = national ? { ...rebased(target, current), national: target, pkg: current } : { ...(await onBase(svc, target)), pkg: target }
+    const [onCurrent, onTarget] = await Promise.all([onBase(svc, current), national ? null : onBase(svc, target)])
+    const before = { ...onCurrent, pkg: current }
+    const after = national ? { ...rebased(target, current), national: target, pkg: current } : { ...onTarget, pkg: target }
     const guards = after.guards ?? await guardsOf(svc, after.service, after.excerpts)
     // A side that does not compose has nothing to diff; for the target its errors are the guards.
     const both = Boolean(before.service && after.service)

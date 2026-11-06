@@ -168,8 +168,13 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch }) {
     }
   }
 
+  // The cached catalogs can be large and no page shows them, so only `catalogs` reads them.
   async function list() {
-    return gw(await bffToken(), '/data/package_sources?select=*&order=id')
+    return gw(await bffToken(), '/data/package_sources?select=id,name,url,publisher_id,enabled,last_ok_at,last_error&order=id')
+  }
+
+  async function catalogs() {
+    return gw(await bffToken(), '/data/package_sources?select=name,enabled,catalog&order=id')
   }
 
   async function setEnabled(id, enabled) {
@@ -211,5 +216,5 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch }) {
 
   const download = (url) => fetchBytes(url, { limit: LIMITS.archive, totalMs: DOWNLOAD_MS, tooBig: `Gói lớn hơn ${LIMITS.archive / 1048576} MB` })
 
-  return { parseCatalog, preview, add, list, setEnabled, refresh, locate, download }
+  return { parseCatalog, preview, add, list, catalogs, setEnabled, refresh, locate, download }
 }

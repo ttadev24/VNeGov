@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { PassThrough } from 'node:stream'
+import { PassThrough, Readable } from 'node:stream'
 import { GENERIC_ERROR, HttpError, isCalendarDate } from '../forms.js'
 import { CODE, designerOnly } from '../designer.js'
 import { instance } from '../instance.js'
@@ -64,8 +64,10 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
   app.get('/packages/:file', { config: PUBLIC_LIMIT }, async (req, reply) => {
     const [row] = await gw(await bffToken(), `/data/packages?file=eq.${enc(req.params.file)}&select=storage_key`)
     if (!row) throw new HttpError(404, 'Không tìm thấy gói')
-    const bytes = Buffer.from(await (await getFile(row.storage_key)).arrayBuffer())
-    return reply.type('application/gzip').send(bytes)
+    const res = await getFile(row.storage_key)
+    const length = res.headers.get('content-length')
+    if (length) reply.header('content-length', length)
+    return reply.type('application/gzip').send(Readable.fromWeb(res.body))
   })
 
   app.get('/api/packages', designerOnly, async (req) => {

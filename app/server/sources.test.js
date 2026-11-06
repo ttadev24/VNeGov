@@ -99,6 +99,20 @@ test('one dead source does not stop the others', async () => {
   assert.ok(byName(rows, 'HCM').last_ok_at)
 })
 
+test('the source list leaves the cached catalogs out; only catalogs() reads them', async () => {
+  const good = { publisher: { id: 'hcm' }, packages: [] }
+  const w = world({ trusted: trustedRows, sourceRows: [{ name: 'HCM', url: 'http://hcm', publisher_id: 'hcm', catalog: good }] })
+  const lastRead = () => w.calls.filter((c) => c.method === 'GET' && c.path.startsWith('/data/package_sources')).at(-1).path
+  const columns = (path) => new URLSearchParams(path.split('?')[1]).get('select').split(',')
+  await w.sources.list()
+  assert.deepEqual(columns(lastRead()), ['id', 'name', 'url', 'publisher_id', 'enabled', 'last_ok_at', 'last_error'])
+  await w.sources.refresh()
+  assert.equal(columns(lastRead()).includes('catalog'), false)
+  const [row] = await w.sources.catalogs()
+  assert.ok(columns(lastRead()).includes('catalog'))
+  assert.deepEqual(row.catalog, good)
+})
+
 test('refresh keeps the last good catalog when a source fails', async () => {
   const good = { publisher: { id: 'hcm' }, packages: [] }
   const w = world({ trusted: trustedRows, sourceRows: [{ name: 'HCM', url: 'http://hcm', publisher_id: 'hcm', catalog: good, last_ok_at: 'then' }] })

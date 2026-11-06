@@ -108,11 +108,12 @@ test('a known file is served as gzip; an unknown name answers 404 and never reac
   const reads = []
   const { app } = await setup(t, {
     tables: { packages: [packageRow('hcm')] },
-    getFile: async (key) => { reads.push(key); return new Response(Buffer.from('gz-bytes')) },
+    getFile: async (key) => { reads.push(key); return new Response(Buffer.from('gz-bytes'), { headers: { 'content-length': '8' } }) },
   })
   const ok = await app.inject({ method: 'GET', url: '/packages/2.000815-hcm-1.0.0.tar.gz' })
   assert.equal(ok.statusCode, 200)
   assert.equal(ok.headers['content-type'], 'application/gzip')
+  assert.equal(ok.headers['content-length'], '8')
   assert.equal(ok.body, 'gz-bytes')
   assert.deepEqual(reads, ['packages/2.000815-hcm-1.0.0.tar.gz'])
   reads.length = 0
