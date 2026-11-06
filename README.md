@@ -33,7 +33,7 @@ Dữ liệu (chi tiết, cách sinh lại và các điểm cần xác minh: [app
 
 | Dữ liệu | Nguồn | Giấy phép |
 |---|---|---|
-| Ánh xạ phường, xã cũ → mới (`app/data/areas-hcm.csv`, `areas-vn-names.csv`) | [tranngocminhhieu/vietnamadminunits](https://github.com/tranngocminhhieu/vietnamadminunits), tệp `convert_legacy_2025_with_location_and_default_ward.csv`, commit `7fac8c4` | MIT (`LICENSES/MIT.txt`) |
+| Ánh xạ phường, xã cũ → mới (`app/data/areas-hcm.csv`, `areas-dong-nai.csv`, `areas-vn-names.csv`) | [tranngocminhhieu/vietnamadminunits](https://github.com/tranngocminhhieu/vietnamadminunits), tệp `convert_legacy_2025_with_location_and_default_ward.csv`, commit `7fac8c4` | MIT (`LICENSES/MIT.txt`) |
 | Điều luật (`app/data/laws/*.json`): Luật Hộ tịch 2014, Luật Hôn nhân và gia đình 2014, NĐ 123/2015, NĐ 23/2015, NĐ 104/2022, NĐ 120/2025, TT 04/2020/TT-BTP, TT 226/2016/TT-BTC, NQ 18/2026/NQ-HĐND TP.HCM | Chép nguyên văn từ Công báo, vanban.chinhphu.vn, văn bản hợp nhất của Bộ Tư pháp và trang HĐND TP.HCM (`sourceUrl` trong từng tệp, kiểm tra hiệu lực 04/11/2026). Không dùng các bộ dữ liệu Hugging Face nêu trong đặc tả. TT 226/2016 lấy chữ từ Lawgical.vn (nguồn thứ cấp) vì bản PDF chính thức là bản quét | Văn bản quy phạm pháp luật không thuộc đối tượng bảo hộ quyền tác giả; tệp JSON theo Apache-2.0 |
 | Bốn thủ tục (`app/data/services/*.jsonld`): 1.001193 khai sinh, 1.004873 xác nhận tình trạng hôn nhân, 1.000894 kết hôn, 2.000815 chứng thực bản sao | Trang thủ tục trên Cổng Dịch vụ công quốc gia (vpcp.dichvucong.gov.vn, `dcterms:source` trong từng tệp, đọc 04/11/2026) | Thông tin công khai; tệp theo Apache-2.0 |
 
@@ -96,7 +96,7 @@ Instance cài sạch bằng lệnh ở mục "Cài đặt và chạy" không có
 
 ## Yêu cầu
 
-- Docker 24+ và Docker Compose v2.20+, `linux/amd64` (đã kiểm); `linux/arm64` chưa chạy thử, xem ADR 0011
+- Docker 24+ và Docker Compose v2.24.4+, `linux/amd64` (đã kiểm); `linux/arm64` chưa chạy thử, xem ADR 0011
 - Khoảng 10 GB RAM trống
 - GPU NVIDIA (khuyến nghị, từ 4 GB VRAM) và NVIDIA Container Toolkit. Không có GPU thì mô hình chạy bằng CPU, chậm hơn nhiều.
 - `curl`, `jq` (chỉ cần cho các script kiểm tra)
@@ -170,7 +170,7 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 | `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git; danh sách đầy đủ các biến và giá trị mặc định ở `.env.example`. `LLM_MODEL`, `EMBED_MODEL`, `LLM_URL` đổi mô hình hoặc dùng máy chủ tương thích OpenAI khác; `OLLAMA_NUM_PARALLEL` và `LLM_CONCURRENCY` (mặc định 1, luôn đặt bằng nhau) |
 | `.env`: `PUBLIC_URL` | Địa chỉ in vào mã QR và gốc của URI dữ liệu liên kết (`${PUBLIC_URL}/id/...`), mặc định `http://localhost:8000`. Đổi xong chạy `docker compose up -d` |
 | `.env`: `PACKAGE_SIGNING_SEED` | Hạt khoá Ed25519 (base64, 32 byte) ký các gói thủ tục instance này phát hành. `scripts/init-env.sh` sinh; bắt buộc, không có mặc định. Đổi hạt thì khoá công khai đổi: nơi đã ghim khoá cũ không kiểm được gói mới, và chính các gói instance này đã ký trước đó cũng không kiểm được nữa (khi Quay lại, khi phát lại cho tỉnh khác). Đổi hạt trước khi phát hành gói nào, hoặc dựng lại dữ liệu demo từ đầu |
-| `.env`: `INSTANCE_ID`, `INSTANCE_NAME`, `INSTANCE_PROVINCE_CODE`, `INSTANCE_PROVINCE_NAME`, `INSTANCE_PLACE` | Tỉnh mà instance phục vụ: mã nhà phát hành của gói, tên hiển thị (phải trùng cột tỉnh của `app/data/areas-vn-names.csv`), mã và tên tỉnh trong dữ liệu liên kết, địa danh in trong câu của giấy xác nhận. Mặc định `hcm`, `TP.HCM`, `79`, `Thành phố Hồ Chí Minh`, `TP. Hồ Chí Minh` |
+| `.env`: `INSTANCE_ID`, `INSTANCE_NAME`, `INSTANCE_PROVINCE_CODE`, `INSTANCE_PROVINCE_NAME`, `INSTANCE_PLACE` | Tỉnh mà instance phục vụ: mã nhà phát hành của gói, tên hiển thị (phải trùng cột tỉnh của `app/data/areas-vn-names.csv`, hoặc là `TP.HCM`), mã và tên tỉnh trong dữ liệu liên kết, địa danh in trong câu của giấy xác nhận. Mặc định `hcm`, `TP.HCM`, `79`, `Thành phố Hồ Chí Minh`, `TP. Hồ Chí Minh` |
 | `.env`: `SEED_SERVICES` | `true` (mặc định) nạp 4 thủ tục mẫu lúc khởi động; `false` vẫn nạp kho điều luật nhưng không có sẵn thủ tục (stack Đồng Nai) |
 | `.env`: `NATIONAL_SOURCE_URL`, `NATIONAL_PUBLIC_KEY` | Địa chỉ gốc của Nguồn quốc gia và khoá công khai (base64) của Bộ để ghim sẵn. Mặc định trống: instance không có nguồn nào. Đặt URL mà thiếu khoá thì nguồn không được thêm. `scripts/init-instance.sh` điền cho `.env.hcm`, `.env.dong-nai` |
 | `.env`: `APP_PORT`, `KEYCLOAK_PORT`, `GATEWAY_PORT`, `S3_PORT`, `APP_PUBLIC_URL`, `KEYCLOAK_PUBLIC_URL`, `REALM_FILE`, `AREAS_FILE`, `COMPOSE_PROJECT_NAME` | Cổng, địa chỉ công khai, tệp realm và tệp địa giới, chỉ cần đổi khi chạy nhiều instance trên một máy. Mặc định `8000`, `8080`, `9080`, `8333`, `http://localhost:8000`, `http://localhost:8080`, `./platform/keycloak/realm-vnegov.json`, `areas-hcm.csv`, `vnegov`. Xem [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md) |

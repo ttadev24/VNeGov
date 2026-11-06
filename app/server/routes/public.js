@@ -24,8 +24,10 @@ import { buildAreaIndex } from '../areas.js'
 import { serviceSummary } from '../catalog.js'
 import { instance } from '../instance.js'
 
-const OUTSIDE_NAMES = readFileSync(new URL('../../data/areas-vn-names.csv', import.meta.url), 'utf8').trim().split('\n').slice(1)
-  .map((line) => { const [name, province] = line.split(','); return { name, province } })
+const csvRows = (file) => readFileSync(new URL(`../../data/${file}`, import.meta.url), 'utf8').trim().split('\n').slice(1).map((line) => line.split(','))
+// areas-vn-names.csv leaves TP.HCM out, so another instance takes the TP.HCM names from areas-hcm.csv, under the default instance name.
+const HCM_NAMES = [...new Set(csvRows('areas-hcm.csv').flatMap((r) => [r[1], r[5]]))].map((name) => ({ name, province: 'TP.HCM' }))
+const OUTSIDE_NAMES = [...csvRows('areas-vn-names.csv').map(([name, province]) => ({ name, province })), ...HCM_NAMES]
 // The instance's own wards are in the area table, so they are not "outside"; filtered per call because the instance reads the environment.
 export const outsideRows = () => OUTSIDE_NAMES.filter((r) => r.province !== instance().name)
 const validTurn = (t) => ['user', 'assistant'].includes(t?.role) && typeof t.content === 'string' && t.content.length <= 500
