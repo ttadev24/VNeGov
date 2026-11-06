@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import Keycloak from 'keycloak-js'
+import { splitLines } from './ndjson.js'
 
 export const kc = new Keycloak({
   url: process.env.NEXT_PUBLIC_KEYCLOAK_URL ?? 'http://localhost:8080',
@@ -30,6 +31,15 @@ export const login = (path = location.pathname) => kc.login({ redirectUri: `${lo
 
 const RATE_LIMITED = 'Bạn hỏi hơi nhanh, vui lòng đợi một phút.'
 
+// What a non-2xx answer becomes: an Error with the server's message, status and list of problems.
+async function failure(res) {
+  const body = await res.json().catch(() => null)
+  const message = res.status === 429 ? RATE_LIMITED : body?.message ?? `Lỗi ${res.status}`
+  // The designer's validation answers a list of problems; anything else has none.
+  const errors = Array.isArray(body?.errors) ? body.errors.filter((e) => typeof e === 'string') : []
+  return Object.assign(new Error(message), { status: res.status, errors })
+}
+
 async function request(url, { method = 'GET', body, headers = {} } = {}) {
   const isJson = body !== undefined && !(body instanceof Blob)
   const res = await fetch(url, {
@@ -37,13 +47,7 @@ async function request(url, { method = 'GET', body, headers = {} } = {}) {
     headers: { ...(isJson && { 'Content-Type': 'application/json' }), ...headers },
     body: isJson ? JSON.stringify(body) : body,
   })
-  if (!res.ok) {
-    const body = await res.json().catch(() => null)
-    const message = res.status === 429 ? RATE_LIMITED : body?.message ?? `Lỗi ${res.status}`
-    // The designer's validation answers a list of problems; anything else has none.
-    const errors = Array.isArray(body?.errors) ? body.errors.filter((e) => typeof e === 'string') : []
-    throw Object.assign(new Error(message), { status: res.status, errors })
-  }
+  if (!res.ok) throw await failure(res)
   return res.headers.get('content-type')?.includes('json') ? res.json() : res.blob()
 }
 
@@ -55,6 +59,34 @@ export async function api(path, options = {}) {
   }
   await kc.updateToken(30)
   return request(`/api${path}`, { ...options, headers: { Authorization: `Bearer ${kc.token}`, ...options.headers } })
+}
+
+/** Signed-in POST to /api whose answer is JSON lines; onLine sees each line as it arrives. A non-2xx answer throws like api(). */
+export async function apiStream(path, { body } = {}, onLine) {
+  if (!kc.authenticated) {
+    await login()
+    throw new Error('Cần đăng nhập')
+  }
+  await kc.updateToken(30)
+  const res = await fetch(`/api${path}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${kc.token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw await failure(res)
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    buffer += decoder.decode(value, { stream: !done })
+    const { lines, rest } = splitLines(buffer)
+    buffer = rest
+    lines.forEach(onLine)
+    if (done) break
+  }
+  // A last line without a newline still counts.
+  if (buffer.trim()) splitLines(`${buffer}\n`).lines.forEach(onLine)
 }
 
 /** Call to /public: no token, works for visitors. */

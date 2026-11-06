@@ -1,0 +1,235 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+'use client'
+import { useEffect, useState } from 'react'
+import { kc, api, login } from '../../../lib/api.js'
+import { fmtDate, domainOf } from '../../../lib/helpers.js'
+import { useBusy } from '../../../lib/useBusy.js'
+import InstallDialog from './InstallDialog.js'
+
+const TABS = [['find', 'Tìm gói'], ['installed', 'Đã cài'], ['updates', 'Cập nhật'], ['sources', 'Nguồn']]
+const LAYERS = { 'quoc-gia': 'quốc gia', tinh: 'tỉnh' }
+const when = (value) => (value ? new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' }) : '')
+
+// Every status is a word and a symbol: colour alone is not enough.
+function Chip({ tone, mark, children }) {
+  return <li className="chip kho-chip" data-tone={tone}><span aria-hidden="true">{mark}</span>{children}</li>
+}
+
+function PackageRow({ p, busy, onInstall, onPull }) {
+  const national = p.layer === 'quoc-gia'
+  let action
+  if (p.installed) action = <span className="kho-state"><span aria-hidden="true">✓</span> Đã cài</span>
+  else if (!p.trusted) action = <span className="kho-state">Cần tin cậy nhà phát hành ở thẻ Nguồn</span>
+  else if (national) action = <button type="button" className="primary" disabled={busy} aria-label={`Lấy về ${p.name}`} onClick={() => onPull(p)}>Lấy về</button>
+  else action = <button type="button" className="primary" disabled={busy} aria-label={`Cài gói ${p.name}`} onClick={() => onInstall(p)}>Cài gói</button>
+
+  return (
+    <li className="row" data-domain={domainOf(p.code, p.name)}>
+      <div>
+        <h3>{p.name}</h3>
+        <p className="doc-meta">{p.code} · {p.publisherName} · Lớp {LAYERS[p.layer] ?? p.layer} · Phiên bản {p.version} · Hiệu lực từ {fmtDate(p.effectiveFrom)}</p>
+        <ul className="chips kho-chips">
+          {p.trusted ? <Chip tone="ok" mark="✓">Nhà phát hành tin cậy</Chip> : <Chip tone="warn" mark="!">Chưa tin cậy</Chip>}
+          {p.reviewed ? <Chip tone="ok" mark="✓">Đã thẩm định</Chip> : <Chip tone="warn" mark="!">Chưa thẩm định</Chip>}
+          {p.legalOk ? <Chip tone="ok" mark="✓">Căn cứ còn hiệu lực</Chip> : <Chip tone="bad" mark="✕">Có căn cứ đã thay thế</Chip>}
+        </ul>
+      </div>
+      {action}
+    </li>
+  )
+}
+
+function Skeleton() {
+  return (
+    <div aria-busy="true" aria-label="Đang tải">
+      {[0, 1, 2].map((i) => <div key={i} className="row kho-skeleton" />)}
+    </div>
+  )
+}
+
+function FindTab({ catalog, query, setQuery, search, busy, failed, retry, goSources, onInstall, onPull }) {
+  return (
+    <>
+      <form className="ask-form" onSubmit={(e) => { e.preventDefault(); search() }}>
+        <label htmlFor="kho-q">Tìm theo tên hoặc mã thủ tục</label>
+        <div className="ask-line">
+          <input id="kho-q" type="search" value={query} maxLength={100} onChange={(e) => setQuery(e.target.value)} />
+          <button type="submit" className="secondary" disabled={busy}>Tìm</button>
+        </div>
+      </form>
+      {!catalog && failed && <p><button type="button" className="secondary" onClick={retry}>Thử lại</button></p>}
+      {!catalog && !failed && <Skeleton />}
+      {catalog && catalog.packages.length === 0 && (
+        <p className="status kho-empty">Không có gói nào khớp. <button type="button" className="link" onClick={goSources}>Xem các nguồn</button></p>
+      )}
+      {catalog && (
+        <ul className="kho-list">
+          {catalog.packages.map((p) => <PackageRow key={p.ref} p={p} busy={busy} onInstall={onInstall} onPull={onPull} />)}
+        </ul>
+      )}
+    </>
+  )
+}
+
+function Soon({ text, action, go }) {
+  return <p className="status kho-empty">{text} <button type="button" className="link" onClick={go}>{action}</button></p>
+}
+
+function SourcesTab({ sources, busy, run, reload, setNotice }) {
+  const [url, setUrl] = useState('')
+  const [preview, setPreview] = useState(null)
+
+  const look = () => run('Đang đọc nguồn…', async () => setPreview({ ...(await api('/sources/preview', { method: 'POST', body: { url: url.trim() } })), url: url.trim() }))
+  const add = () => run('Đang thêm nguồn…', async () => {
+    await api('/sources', { method: 'POST', body: { url: preview.url, fingerprint: preview.fingerprint } })
+    setNotice(`Đã thêm nguồn ${preview.publisher.name}.`)
+    setPreview(null)
+    setUrl('')
+    await reload()
+  })
+  const toggle = (s) => run('Đang lưu…', async () => {
+    await api(`/sources/${s.id}`, { method: 'PATCH', body: { enabled: !s.enabled } })
+    await reload()
+  })
+  const refresh = () => run('Đang làm mới các nguồn…', async () => {
+    await api('/sources/refresh', { method: 'POST' })
+    await reload()
+  })
+
+  if (!sources) return <Skeleton />
+  return (
+    <>
+      <div className="actions kho-toolbar">
+        <p className="lead">Gói chỉ được cài từ nguồn đang bật và do nhà phát hành đã tin cậy ký.</p>
+        <button type="button" className="secondary" disabled={!!busy} onClick={refresh}>Làm mới</button>
+      </div>
+      <ul className="kho-list">
+        {sources.map((s) => (
+          <li key={s.id} className="row">
+            <div>
+              <h3>{s.name}</h3>
+              <p className="doc-meta kho-url">{s.url}</p>
+              <p className="doc-meta">{s.last_ok_at ? `Đọc lần gần nhất: ${when(s.last_ok_at)}` : 'Chưa đọc được lần nào'}</p>
+              {s.last_error && <p className="error">{s.last_error}</p>}
+            </div>
+            <button type="button" role="switch" aria-checked={s.enabled} className="kho-switch" aria-label={`Nguồn ${s.name}`} disabled={!!busy} onClick={() => toggle(s)}>
+              <span className="kho-track" aria-hidden="true"></span>
+              {s.enabled ? 'Đang bật' : 'Đã tắt'}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {sources.length === 0 && <p className="status kho-empty">Chưa có nguồn nào. Thêm nguồn bên dưới.</p>}
+
+      <h3 className="kho-sub">Thêm nguồn</h3>
+      {preview ? (
+        <div className="confirm" role="group" aria-labelledby="h-fp">
+          <p id="h-fp">Đối chiếu dấu vân tay trước khi tin cậy</p>
+          <dl className="details">
+            <dt>Nhà phát hành</dt><dd>{preview.publisher.name}</dd>
+            <dt>Mã nhà phát hành</dt><dd>{preview.publisher.id}</dd>
+            <dt>Số gói</dt><dd>{preview.packages}</dd>
+            <dt>Dấu vân tay</dt><dd className="kho-fp">{preview.fingerprint}</dd>
+          </dl>
+          <small>Chỉ tin cậy khi dấu vân tay trùng với dấu vân tay nhà phát hành đã báo cho bạn qua một kênh khác. Khoá của nhà phát hành sẽ được ghim từ lúc này.</small>
+          <div className="choices">
+            <button type="button" className="secondary" disabled={!!busy} onClick={() => setPreview(null)}>Hủy</button>
+            <button type="button" className="primary" disabled={!!busy} onClick={add}>Tin cậy và thêm nguồn</button>
+          </div>
+        </div>
+      ) : (
+        <form className="ask-form" onSubmit={(e) => { e.preventDefault(); look() }}>
+          <label htmlFor="kho-url">Địa chỉ nguồn</label>
+          <div className="ask-line">
+            <input id="kho-url" type="url" required value={url} maxLength={300} placeholder="https://" onChange={(e) => setUrl(e.target.value)} />
+            <button type="submit" className="secondary" disabled={!!busy}>Xem nguồn</button>
+          </div>
+        </form>
+      )}
+    </>
+  )
+}
+
+export default function Kho() {
+  const [tab, setTab] = useState('find')
+  const [catalog, setCatalog] = useState(null)
+  const [sources, setSources] = useState(null)
+  const [query, setQuery] = useState('')
+  const [notice, setNotice] = useState('')
+  const [installing, setInstalling] = useState(null)
+  const { busy, error, run } = useBusy()
+
+  const loadCatalog = async (q = '') => setCatalog(await api(`/packages${q ? `?q=${encodeURIComponent(q)}` : ''}`))
+  const reload = async () => { await Promise.all([loadCatalog(query.trim()), api('/sources').then(setSources)]) }
+
+  useEffect(() => {
+    if (kc.authenticated) run('Đang tải…', reload)
+  }, [])
+
+  const pull = (p) => run(`Đang lấy về ${p.name}…`, async () => {
+    await api('/packages/pull', { method: 'POST', body: { ref: p.ref } })
+    setNotice(`Đã lấy về gói ${p.name}.`)
+    await reload()
+  })
+  const closeInstall = () => {
+    setInstalling(null)
+    // No busy label: it would disable the button the dialog is about to give focus back to.
+    run('', reload)
+  }
+  const go = (id) => () => setTab(id)
+
+  return (
+    <section aria-labelledby="h-kho">
+      <h2 id="h-kho">Kho thủ tục</h2>
+      {!kc.authenticated ? (
+        <p>Đăng nhập bằng tài khoản quản trị quy trình. <button type="button" className="link" onClick={() => login()}>Đăng nhập</button></p>
+      ) : (
+        <>
+          <div className="kho-banner">
+            <span className="chip">{catalog?.instance.name ?? '…'}</span>
+            <span>{catalog ? `${catalog.packages.length} gói có thể cài` : 'Đang đếm gói…'}</span>
+          </div>
+
+          <div className="tabs" role="group" aria-label="Các thẻ của Kho">
+            {TABS.map(([id, label]) => (
+              <button key={id} type="button" aria-current={tab === id ? 'true' : undefined} onClick={go(id)}>{label}</button>
+            ))}
+          </div>
+
+          {error && <div className="error" role="alert"><p>{error}</p></div>}
+          {notice && <p className="status" role="status">{notice}</p>}
+          {busy && <p className="status" role="status">{busy}</p>}
+
+          {tab === 'find' && (
+            <FindTab catalog={catalog} query={query} setQuery={setQuery} busy={!!busy} failed={!!error} goSources={go('sources')}
+              search={() => run('Đang tìm…', () => loadCatalog(query.trim()))} retry={() => run('Đang tải…', reload)}
+              onInstall={(p) => { setNotice(''); setInstalling(p) }} onPull={pull} />
+          )}
+          {tab === 'installed' && <Soon text="Các gói đã cài sẽ hiện ở đây." action="Tìm gói" go={go('find')} />}
+          {tab === 'updates' && <Soon text="Các bản cập nhật sẽ hiện ở đây." action="Xem các nguồn" go={go('sources')} />}
+          {tab === 'sources' && <SourcesTab sources={sources} busy={busy} run={run} reload={reload} setNotice={setNotice} />}
+
+          {installing && <InstallDialog key={installing.ref} pkg={installing} onClose={closeInstall} />}
+        </>
+      )}
+    </section>
+  )
+}

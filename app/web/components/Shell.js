@@ -31,6 +31,7 @@ const ROUTES = [
   { path: '/ho-so', label: 'Hồ sơ của tôi' },
   { path: '/can-bo', label: 'Cán bộ', role: 'officer' },
   { path: '/thiet-ke', label: 'Thiết kế thủ tục', role: 'designer' },
+  { path: '/kho', label: 'Kho thủ tục', role: 'designer' },
   { path: '/do-thi', label: 'Đồ thị' },
 ]
 
