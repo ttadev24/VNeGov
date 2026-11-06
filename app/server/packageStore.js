@@ -27,8 +27,9 @@ export const STEPS = ['fetch', 'verify', 'schema', 'compose', 'guards', 'deploy'
 
 const REFUSING_STEPS = STEPS.slice(0, STEPS.indexOf('guards') + 1)
 const INSTALL_KINDS = ['cai', 'nang-cap', 'quay-lai']
-// The upgrade itself is the confirmation, and a scheduled one has nobody left to ask.
+// An upgrade asks its own questions before install: it keeps the draft, and replacing another publisher's package needs the overwrite flag.
 const UPGRADE = { kind: 'nang-cap', overwrite: true }
+const RETRY_MS = 60 * 60 * 1000
 const NATIONAL = { id: 'quoc-gia', name: 'Bộ Tư pháp (mô phỏng)' }
 const SYSTEM_ACTOR = 'he-thong'
 const UNKNOWN_REF = 'khong-ro'
@@ -107,13 +108,16 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   // shortcut: một tiến trình BFF, đổi sang khoá DB khi chạy nhiều bản
   const installing = new Set()
 
+  // Returns whether the refusal reached the ledger, so a retry can try to write it again.
   async function recordRefusal(ref, err, actor) {
     try {
       await gw(await bffToken(), '/data/rpc/append_package_event', {
         method: 'POST', body: { p: { kind: 'tu-choi', package_ref: ref ?? UNKNOWN_REF, reason: err.message.slice(0, MAX_REASON), actor } },
       })
+      return true
     } catch (ledgerErr) {
       log.error({ err: ledgerErr }, 'could not record a refused package')
+      return false
     }
   }
 
@@ -207,13 +211,15 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   }
 
   async function record(svc, code, { ref, baseRef, running, kind, actor }) {
+    // A schedule ends when its target is what now runs; a release or a rollback in between leaves it to the ticker.
+    const applied = !running?.scheduled || running.scheduled === ref || running.scheduled === baseRef
     try {
       await gw(svc, '/data/installations', {
         ...upsert,
         body: [{
           service_code: code, package_ref: ref, national_ref: baseRef,
           previous: running?.package_ref === ref ? running.previous : running?.package_ref ?? null,
-          scheduled: null, scheduled_from: null, installed_at: new Date().toISOString(), installed_by: actor,
+          ...(applied ? { scheduled: null, scheduled_from: null } : {}), installed_at: new Date().toISOString(), installed_by: actor,
         }],
       })
       await gw(svc, '/data/rpc/append_package_event', { method: 'POST', body: { p: { kind, package_ref: ref, reason: null, actor } } })
@@ -281,7 +287,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
         if (baseRef && parseRef(baseRef).code !== manifest.ma) throw new HttpError(400, `Lớp nền ${baseRef} không cùng mã thủ tục ${manifest.ma}`)
         const code = enc(manifest.ma)
         const [[installed], [service], stored] = await Promise.all([
-          gw(svc, `/data/installations?service_code=eq.${code}&select=package_ref,previous`),
+          gw(svc, `/data/installations?service_code=eq.${code}&select=package_ref,previous,scheduled`),
           gw(svc, `/data/services?code=eq.${code}&select=status,draft`),
           isHeld(svc, pkg),
         ])
@@ -498,9 +504,38 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     return row
   }
 
+  // shortcut: retry times live in this process, so a restart retries at once; keep them in installations when more than one BFF runs
+  const retries = new Map()
+
   const runs = (installation, target) => target === installation.package_ref || target === installation.national_ref
   const setSchedule = (svc, code, target, from) =>
     gw(svc, `/data/installations?service_code=eq.${enc(code)}`, { method: 'PATCH', body: { scheduled: target, scheduled_from: from } })
+
+  async function refusing(ref, actor, work) {
+    try {
+      return await work()
+    } catch (err) {
+      await recordRefusal(ref, err, actor)
+      throw err
+    }
+  }
+
+  // A layer that does not compose is what the comparison screen shows in red, so its errors come back as guards.
+  function composed(national, province) {
+    try {
+      return compose(national, province)
+    } catch (err) {
+      if (!err.errors) throw err
+      return { service: null, excerpts: [], guards: err.errors }
+    }
+  }
+
+  // What replacing the running package with `manifest` would lose, for the user to confirm; null when nothing is lost.
+  function replaces(manifest, installation) {
+    const { publisher } = parseRef(installation.package_ref)
+    if (publisher === manifest.nha_phat_hanh) return null
+    return `Gói ${refOf(manifest)} sẽ thay gói đang chạy ${installation.package_ref} của nhà phát hành ${publisher}, những chỗ gói đó khác sẽ không còn`
+  }
 
   // The province files run on unchanged and only the national layer under them moves, so this instance signs the result.
   // provinceFiles is not used: it holds the locked fields to the old national layer, which a new one may change.
@@ -512,95 +547,134 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const [national, running] = await Promise.all([obtainNational(svc, target), obtainSigned(svc, installation.package_ref)])
     const nat = national.accepted.manifest
     const manifest = ownManifest({ code, name: nat.ten, baseRef: target, installation, held, effectiveFrom: nat.hieu_luc_tu })
-    const composed = compose(national.accepted, { manifest, data: running.accepted.data })
-    const files = new Map([...running.accepted.files].filter(([name]) => name !== 'thu-tuc.jsonld'))
-    files.set('thu-tuc.jsonld', Buffer.from(JSON.stringify(composed.service, null, 2)))
-    return { ...composed, effectiveFrom: nat.hieu_luc_tu, request: (from) => ({ built: buildPackage({ ...manifest, hieu_luc_tu: from }, files, instanceKey()) }) }
+    const result = composed(national.accepted, { manifest, data: running.accepted.data })
+    const request = (from) => {
+      const files = new Map([...running.accepted.files].filter(([name]) => name !== 'thu-tuc.jsonld'))
+      files.set('thu-tuc.jsonld', Buffer.from(JSON.stringify(result.service, null, 2)))
+      return { built: buildPackage({ ...manifest, hieu_luc_tu: from }, files, instanceKey()) }
+    }
+    // The province files are kept, so replacing the running package loses nothing and needs no confirmation.
+    return { ...result, manifest, confirm: null, effectiveFrom: nat.hieu_luc_tu, request }
   }
 
-  async function direct(svc, code, target) {
+  async function direct(svc, code, target, installation) {
     const { accepted: pkg } = await obtainSigned(svc, target, (m) => {
       if (m.lop !== 'tinh') throw new HttpError(400, `${target} không phải gói tỉnh`)
     })
     const baseRef = pkg.manifest.dua_tren.quoc_gia
     if (baseRef && parseRef(baseRef).code !== code) throw new HttpError(400, `Lớp nền ${baseRef} không cùng mã thủ tục ${code}`)
     const national = baseRef ? (await obtainNational(svc, baseRef)).accepted : null
-    return { ...compose(national, pkg), effectiveFrom: pkg.manifest.hieu_luc_tu, request: () => ({ ref: target }) }
+    return {
+      ...composed(national, pkg), manifest: pkg.manifest, confirm: replaces(pkg.manifest, installation),
+      effectiveFrom: pkg.manifest.hieu_luc_tu, request: () => ({ ref: target }),
+    }
   }
 
   // What an upgrade would run and what the guards say of it, without writing anything.
   async function plan(svc, code, target, installation) {
     if (parseRef(target).code !== code) throw new HttpError(400, `Gói ${target} không phải của thủ tục ${code}`)
     const held = await gw(svc, `/data/packages?code=eq.${enc(code)}&select=code,publisher_id,version,layer,based_on`)
-    const built = parseRef(target).publisher === NATIONAL.id ? await rebase(svc, { code, target, installation, held }) : await direct(svc, code, target)
-    return { ...built, guards: await guardsOf(svc, built.service, built.excerpts) }
+    const built = parseRef(target).publisher === NATIONAL.id ? await rebase(svc, { code, target, installation, held }) : await direct(svc, code, target, installation)
+    return { ...built, guards: built.guards ?? await guardsOf(svc, built.service, built.excerpts) }
   }
 
+  // Install's checks, run before a schedule is stored: the draft is not one of them, since an upgrade keeps it,
+  // and the confirmation stays in `confirm` for the caller to ask.
   async function checked(svc, code, target, installation) {
     const planned = await plan(svc, code, target, installation)
     if (planned.guards.length) throw refuse(planned.guards)
+    checkPlacement(planned.manifest, installation, null, { kind: 'nang-cap', overwrite: true })
     return planned
   }
 
-  async function preview(code, target) {
-    const svc = await bffToken()
-    const { service, excerpts, guards } = await plan(svc, code, target, await installationOf(svc, code))
-    return { service, excerpts, guards }
+  // Publishing over the service row clears its draft, so a designer's work in progress is put back afterwards.
+  async function keepingDraft(svc, code, work) {
+    const [row] = await gw(svc, `/data/services?code=eq.${enc(code)}&select=draft`)
+    const result = await work()
+    if (row?.draft) {
+      try {
+        await gw(svc, `/data/services?code=eq.${enc(code)}`, { method: 'PATCH', body: { draft: row.draft } })
+      } catch (err) {
+        log.error({ err, code }, 'upgraded but the Studio draft was not put back')
+        throw new HttpError(502, `Thủ tục ${code} đã được nâng cấp nhưng chưa giữ lại được bản nháp ở Xưởng`)
+      }
+    }
+    return result
   }
 
-  async function upgrade(code, target, from, actor) {
+  const apply = (svc, code, planned, from, actor) => keepingDraft(svc, code, () => install(planned.request(from), actor, UPGRADE))
+
+  async function preview(code, target) {
+    const svc = await bffToken()
+    const installation = await installationOf(svc, code)
+    const { service, excerpts, guards, manifest } = await plan(svc, code, target, installation)
+    const placement = []
+    try {
+      checkPlacement(manifest, installation, null, { kind: 'nang-cap', overwrite: true })
+    } catch (err) {
+      if (!(err instanceof HttpError)) throw err
+      placement.push(err.message)
+    }
+    return { service, excerpts, guards: [...guards, ...placement] }
+  }
+
+  async function upgrade(code, target, from, actor, { overwrite = false } = {}) {
     const svc = await bffToken()
     const installation = await installationOf(svc, code)
     if (runs(installation, target)) {
       await setSchedule(svc, code, null, null)
+      retries.delete(code)
       return { ref: installation.package_ref }
     }
-    let planned
-    try {
-      planned = await checked(svc, code, target, installation)
-    } catch (err) {
-      await recordRefusal(target, err, actor)
-      throw err
-    }
+    const planned = await refusing(target, actor, () => checked(svc, code, target, installation))
     if (from < planned.effectiveFrom) throw new HttpError(400, `Ngày nâng cấp không được sớm hơn ngày hiệu lực ${planned.effectiveFrom} của gói ${target}`)
-    if (from <= todayVN()) return { ref: (await install(planned.request(from), actor, UPGRADE)).ref }
+    const now = from <= todayVN()
+    // shortcut: installations has no column to keep a confirmation until the due day, so such an upgrade only runs now; add one if it must be scheduled
+    if (planned.confirm && !now) throw new HttpError(400, `${planned.confirm}. Việc này cần xác nhận nên không hẹn ngày được, hãy nâng cấp vào ngày ${from}`)
+    if (planned.confirm && !overwrite) {
+      const ask = Object.assign(new HttpError(409, planned.confirm), { overwrite: true })
+      await recordRefusal(target, ask, actor)
+      throw ask
+    }
+    if (now) return { ref: (await apply(svc, code, planned, from, actor)).ref }
     await setSchedule(svc, code, target, from)
+    retries.delete(code)
     await gw(svc, '/data/rpc/append_package_event', { method: 'POST', body: { p: { kind: 'hen', package_ref: target, reason: `Nâng cấp từ ngày ${from}`, actor } } })
     return { scheduled: from }
   }
 
-  // shortcut: a failure repeating every tick is logged and written once per process, so a restart reports it once more; keep it in the database if that matters
-  const reported = new Map()
-
-  async function reportDue({ service_code: code, scheduled: target }, err, refused) {
-    const key = `${target} ${err.message}`
-    if (reported.get(code) === key) return
-    reported.set(code, key)
-    log.error({ err, code, target }, 'scheduled upgrade failed, the next tick retries')
-    // Install writes tu-choi for its own steps; a refusal before it is written here.
-    if (refused) await recordRefusal(target, err, SYSTEM_ACTOR)
-  }
-
   // A schedule stays until it runs, so a date missed while the server was down is applied on the next call.
+  // A failing one is retried at most once an hour, which also bounds the tu-choi events install writes for it.
   async function applyDue(asOf) {
     const svc = await bffToken()
     const rows = await gw(svc, `/data/installations?scheduled_from=lte.${todayVN(asOf)}&select=service_code,package_ref,national_ref,scheduled,scheduled_from&order=service_code`)
+    const due = new Set(rows.map((r) => r.service_code))
+    for (const code of retries.keys()) if (!due.has(code)) retries.delete(code)
     const upgraded = []
     for (const row of rows) {
       const code = row.service_code
+      const schedule = `${row.scheduled} ${row.scheduled_from}`
+      const last = retries.get(code)
+      if (last?.schedule === schedule && Date.now() - last.at < RETRY_MS) continue
       const already = runs(row, row.scheduled)
       let planned = null
       try {
         if (already) {
           await setSchedule(svc, code, null, null)
         } else {
-          planned = await checked(svc, code, row.scheduled, row)
-          await install(planned.request(row.scheduled_from), SYSTEM_ACTOR, UPGRADE)
+          const ready = await checked(svc, code, row.scheduled, row)
+          // upgrade() never schedules these, but the running package may have changed since the schedule was stored.
+          if (ready.confirm) throw new HttpError(409, `${ready.confirm}. Không ai xác nhận được khi đến hẹn, hãy nâng cấp trực tiếp ở thẻ Cập nhật`)
+          planned = ready
+          await apply(svc, code, planned, row.scheduled_from, SYSTEM_ACTOR)
           upgraded.push(code)
         }
-        reported.delete(code)
+        retries.delete(code)
       } catch (err) {
-        await reportDue(row, err, !already && !planned)
+        log.error({ err, code, target: row.scheduled }, 'scheduled upgrade failed, retried in an hour')
+        // Install writes tu-choi for its own steps; a refusal before it is written here, and retried at once if that write failed.
+        const written = already || planned ? true : await recordRefusal(row.scheduled, err, SYSTEM_ACTOR)
+        if (written) retries.set(code, { schedule, at: Date.now() })
       }
     }
     return upgraded

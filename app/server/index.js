@@ -63,7 +63,8 @@ export async function buildApp(deps = {}) {
     if (status >= 500) req.log.error({ err, detail: err.detail }, 'request failed')
     // HttpError messages are written for users; anything else may leak internals.
     const ours = err instanceof HttpError || status < 500
-    reply.code(status).send({ message: ours ? err.message : GENERIC_ERROR, ...(ours && err.errors ? { errors: err.errors } : {}) })
+    // overwrite marks a refusal the page may ask about and send again, as the install stream does.
+    reply.code(status).send({ message: ours ? err.message : GENERIC_ERROR, ...(ours && err.errors ? { errors: err.errors } : {}), ...(ours && err.overwrite ? { overwrite: true } : {}) })
   })
 
   // The matched route decides, not the raw URL: '/%61pi/me' is routed to '/api/me'. The raw prefix

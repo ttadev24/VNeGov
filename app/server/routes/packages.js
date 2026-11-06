@@ -114,8 +114,11 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
   app.get('/api/packages/preview', designerOnly, async (req) => store.preview(codeFrom(req.query.code), refOfText(req.query.target)))
 
   // Like install, the kind is never taken from the client: this route always upgrades.
-  app.post('/api/packages/upgrade', designerOnly, async (req) =>
-    store.upgrade(codeFrom(req.body?.code), refOfText(req.body.target), dateFrom(req.body.from), req.user.username))
+  app.post('/api/packages/upgrade', designerOnly, async (req) => {
+    const overwrite = req.body?.overwrite ?? false
+    if (typeof overwrite !== 'boolean') throw new HttpError(400, 'overwrite phải là true hoặc false')
+    return store.upgrade(codeFrom(req.body?.code), refOfText(req.body.target), dateFrom(req.body.from), req.user.username, { overwrite })
+  })
 
   app.get('/api/sources', designerOnly, async () => (await sources.list()).map(withoutCatalog))
 

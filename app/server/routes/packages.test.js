@@ -227,13 +227,21 @@ test('upgrade checks code, target and date, passes them with the actor, and neve
   const { call } = await setup(t, { store: { ...installStore(), upgrade } })
   const res = await call('POST', '/api/packages/upgrade', { ...UPGRADE, kind: 'quay-lai' })
   assert.deepEqual([res.statusCode, res.json()], [200, { scheduled: '2027-01-01' }])
-  assert.deepEqual(seen, [[UPGRADE.code, UPGRADE.target, UPGRADE.from, 'quantri']])
-  for (const bad of [{ code: 'A B' }, { code: 5 }, { target: 'khong-hop-le' }, { target: undefined }, { from: '2027-02-30' }, { from: '01/01/2027' }, { from: undefined }]) {
+  await call('POST', '/api/packages/upgrade', { ...UPGRADE, overwrite: true })
+  assert.deepEqual(seen, [[UPGRADE.code, UPGRADE.target, UPGRADE.from, 'quantri', { overwrite: false }], [UPGRADE.code, UPGRADE.target, UPGRADE.from, 'quantri', { overwrite: true }]])
+  for (const bad of [{ code: 'A B' }, { code: 5 }, { target: 'khong-hop-le' }, { target: undefined }, { from: '2027-02-30' }, { from: '01/01/2027' }, { from: undefined }, { overwrite: 'true' }]) {
     const res = await call('POST', '/api/packages/upgrade', { ...UPGRADE, ...bad })
     assert.equal(res.statusCode, 400, JSON.stringify(bad))
   }
   assert.equal((await call('POST', '/api/packages/upgrade')).statusCode, 400)
-  assert.equal(seen.length, 1)
+  assert.equal(seen.length, 2)
+})
+
+test('an upgrade that needs confirmation answers 409 with overwrite so the page can ask', async (t) => {
+  const upgrade = async () => { throw Object.assign(new HttpError(409, 'Gói sẽ thay gói đang chạy'), { overwrite: true }) }
+  const { call } = await setup(t, { store: { ...installStore(), upgrade } })
+  const res = await call('POST', '/api/packages/upgrade', UPGRADE)
+  assert.deepEqual([res.statusCode, res.json()], [409, { message: 'Gói sẽ thay gói đang chạy', overwrite: true }])
 })
 
 test('an upgrade refused by the guards answers 400 with the errors', async (t) => {

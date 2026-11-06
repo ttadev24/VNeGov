@@ -1018,13 +1018,72 @@ test('a new national layer may change what a province may not: the rebase keeps 
   assert.deepEqual([service.processingTime, service.documentsRequired, service['x:fields']], ['P2D', documents, FIELDS])
 })
 
+const HCM_11 = `${CODE}/hcm@1.1.0`
+const hcmNext = (over) => provincePackage({ manifestOver: { phien_ban: '1.1.0', hieu_luc_tu: '2026-03-01', ...over }, flow: [{ ...FLOW[0], so_gio: 6 }] })
+const hcmNextSources = (bytes = hcmNext()) => ({ ...sourceOf(HCM_11, bytes), ...nationalSource() })
+const installs = (w) => w.calls.filter((c) => c.label.includes('select=package_ref,previous,scheduled')).length
+
 test('upgrading to a newer package of the followed province installs it as nang-cap', async (t) => {
-  const next = provincePackage({ manifestOver: { phien_ban: '1.1.0', hieu_luc_tu: '2026-03-01' }, flow: [{ ...FLOW[0], so_gio: 6 }] })
-  const w = dongNaiWorld(t, { extraSources: { ...sourceOf(`${CODE}/hcm@1.1.0`, next), ...nationalSource() } })
-  assert.deepEqual(await w.store.upgrade(CODE, `${CODE}/hcm@1.1.0`, TODAY, 'quantri'), { ref: `${CODE}/hcm@1.1.0` })
+  const w = dongNaiWorld(t, { extraSources: hcmNextSources(), installation: { package_ref: REF } })
+  assert.deepEqual(await w.store.upgrade(CODE, HCM_11, TODAY, 'quantri'), { ref: HCM_11 })
   assert.deepEqual(installedFlow(w.calls), [{ ...FLOW[0], so_gio: 6 }])
   const [row] = w.tables.installations
-  assert.deepEqual([row.package_ref, row.previous, w.events.at(-1).kind], [`${CODE}/hcm@1.1.0`, DN_OWN, 'nang-cap'])
+  assert.deepEqual([row.package_ref, row.previous, w.events.at(-1).kind], [HCM_11, REF, 'nang-cap'])
+})
+
+test('replacing this instance\'s own package with another publisher\'s asks first and is never scheduled', async (t) => {
+  const w = dongNaiWorld(t, { extraSources: hcmNextSources() })
+  await assert.rejects(w.store.upgrade(CODE, HCM_11, TODAY, 'quantri'), (e) => e.status === 409 && e.overwrite === true && e.message.includes(DN_OWN))
+  assert.deepEqual(writesTo(w.calls, NOTHING), [])
+  await assert.rejects(w.store.upgrade(CODE, HCM_11, '2099-01-01', 'quantri', { overwrite: true }), (e) => e.status === 400 && /2099-01-01/.test(e.message))
+  assert.deepEqual(hen(w), [])
+  assert.deepEqual(await w.store.upgrade(CODE, HCM_11, TODAY, 'quantri', { overwrite: true }), { ref: HCM_11 })
+  assert.equal(w.tables.installations[0].previous, DN_OWN)
+})
+
+test('scheduling a lower version of the running publisher is refused as install would refuse it', async (t) => {
+  const w = dongNaiWorld(t, { extraSources: hcmNextSources(), installation: { package_ref: `${CODE}/hcm@1.2.0` } })
+  await assert.rejects(w.store.upgrade(CODE, HCM_11, '2099-01-01', 'quantri'), (e) => e.status === 409 && /thấp hơn/.test(e.message))
+  assert.deepEqual([w.tables.installations[0].scheduled, hen(w).length], [null, 0])
+  assert.equal(refused(w).length, 1)
+  assert.match((await w.store.preview(CODE, HCM_11)).guards.at(-1), /thấp hơn/)
+})
+
+test('a Studio draft survives an upgrade now and a scheduled one', async (t) => {
+  const draft = { name: 'Đang soạn', 'x:fields': FIELDS }
+  const now = dongNaiWorld(t, { services: [{ code: CODE, status: 'xuat-ban', draft }] })
+  await now.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri')
+  assert.deepEqual([now.tables.services[0].draft, now.tables.services[0].jsonld.identifier], [draft, CODE])
+  const later = dongNaiWorld(t, { services: [{ code: CODE, status: 'xuat-ban', draft }], installation: scheduled(NATIONAL_2, '2026-03-01') })
+  assert.deepEqual(await later.store.applyDue(new Date()), [CODE])
+  assert.deepEqual([later.tables.services[0].draft, later.tables.services[0].jsonld.identifier], [draft, CODE])
+})
+
+test('a release made while a national upgrade is scheduled keeps the schedule, and the tick applies it to the released package', async (t) => {
+  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { hieuLuc: '2099-01-01' }) })
+  assert.deepEqual(await w.store.upgrade(CODE, NATIONAL_2, '2099-01-01', 'quantri'), { scheduled: '2099-01-01' })
+  const released = { ...SEEDED, 'x:flow': [{ ...FLOW[0], so_gio: 6 }] }
+  assert.equal((await w.store.release(released, 'quantri')).ref, `${CODE}/dong-nai@1.1.0`)
+  let [row] = w.tables.installations
+  assert.deepEqual([row.package_ref, row.national_ref, row.scheduled, row.scheduled_from], [`${CODE}/dong-nai@1.1.0`, NATIONAL_REF, NATIONAL_2, '2099-01-01'])
+  assert.deepEqual(await w.store.applyDue(new Date('2099-01-01T03:00:00Z')), [CODE])
+  ;[row] = w.tables.installations
+  assert.deepEqual([row.package_ref, row.national_ref, row.previous, row.scheduled], [`${CODE}/dong-nai@1.2.0`, NATIONAL_2, `${CODE}/dong-nai@1.1.0`, null])
+  assert.deepEqual(installedFlow(w.calls), released['x:flow'])
+})
+
+test('a rollback while an upgrade is scheduled keeps the schedule', async (t) => {
+  const w = dongNaiWorld(t, { extraSources: hcmSource(), installation: { package_ref: HCM_11, previous: REF, ...scheduled(NATIONAL_2, '2099-01-01') } })
+  await w.store.install({ ref: REF }, 'quantri', { kind: 'quay-lai', overwrite: true })
+  assert.deepEqual([w.tables.installations[0].package_ref, w.tables.installations[0].scheduled], [REF, NATIONAL_2])
+})
+
+test('preview reports a layer that does not compose as guards', async (t) => {
+  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { thuTuc: { offers: 'hai nghìn' } }) })
+  const res = await w.store.preview(CODE, NATIONAL_2)
+  assert.deepEqual([res.service, res.excerpts], [null, []])
+  assert.match(res.guards[0], /offers/)
+  await assert.rejects(w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri'), (e) => e.status === 400 && /offers/.test(e.errors[0]))
 })
 
 test('a date before hieu_luc_tu is refused', async (t) => {
@@ -1122,19 +1181,54 @@ test('a scheduled upgrade that fails its guards stays scheduled and logs the rea
   assert.deepEqual(refused(w).map((e) => [e.package_ref, e.actor]), [[NATIONAL_2, 'he-thong']])
   assert.match(refused(w)[0].reason, /vượt/)
   assert.equal(w.errors.length, 1)
-  // The next tick retries, without writing the same refusal again every minute.
-  const downloads = w.calls.filter((c) => c.label.startsWith('download')).length
-  assert.deepEqual(await w.store.applyDue(new Date()), [])
-  assert.ok(w.calls.filter((c) => c.label.startsWith('download')).length > downloads, 'retried')
-  assert.equal(refused(w).length, 1)
+})
+
+test('a failing schedule is retried once an hour, so install runs and refuses at most once an hour', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-06T03:00:00Z') })
+  const w = dongNaiWorld(t, { installation: scheduled(NATIONAL_2, '2026-03-01') })
+  w.faults.put = new Error('S3 down')
+  for (let i = 0; i < 3; i++) {
+    assert.deepEqual(await w.store.applyDue(new Date()), [])
+    t.mock.timers.tick(20 * 60 * 1000 - 1)
+  }
+  assert.equal(installs(w), 1)
   assert.equal(w.errors.length, 1)
+  t.mock.timers.tick(10)
+  await w.store.applyDue(new Date())
+  assert.equal(installs(w), 2)
+  w.faults.put = null
+  t.mock.timers.tick(60 * 60 * 1000)
+  assert.deepEqual(await w.store.applyDue(new Date()), [CODE])
+})
+
+test('a changed schedule is tried at once even inside the hour', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-06T03:00:00Z') })
+  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { thuTuc: { processingTime: 'PT4H' } }), installation: scheduled(NATIONAL_2, '2026-03-01') })
+  await w.store.applyDue(new Date())
+  await w.store.applyDue(new Date())
+  assert.equal(refused(w).length, 1)
+  w.tables.installations[0].scheduled_from = '2026-04-01'
+  await w.store.applyDue(new Date())
+  assert.equal(refused(w).length, 2)
+})
+
+test('a refusal the ledger did not take is written on the next tick', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-06T03:00:00Z') })
+  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { thuTuc: { processingTime: 'PT4H' } }), installation: scheduled(NATIONAL_2, '2026-03-01') })
+  w.faults.events = new Error('ledger down')
+  await w.store.applyDue(new Date())
+  w.faults.events = null
+  await w.store.applyDue(new Date())
+  assert.deepEqual(refused(w).map((e) => e.package_ref), [NATIONAL_2])
+  await w.store.applyDue(new Date())
+  assert.equal(refused(w).length, 1)
 })
 
 test('applyDue upgrades one code and keeps the schedule of another that fails', async (t) => {
   const other = '1.001193'
   const next = provincePackage({ manifestOver: { phien_ban: '1.1.0' } })
   const w = dongNaiWorld(t, {
-    installation: scheduled(`${CODE}/hcm@1.1.0`, '2026-03-01'),
+    installation: { package_ref: REF, ...scheduled(`${CODE}/hcm@1.1.0`, '2026-03-01') },
     extraSources: { ...sourceOf(`${CODE}/hcm@1.1.0`, next), ...nationalSource() },
   })
   const otherRow = { service_code: other, package_ref: `${other}/hcm@1.0.0`, national_ref: null, previous: null, ...scheduled(`${other}/hcm@1.1.0`, '2026-03-01') }
