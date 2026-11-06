@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { kc, api, login } from '../../../lib/api.js'
 import { fmtDate, domainOf } from '../../../lib/helpers.js'
 import { useBusy } from '../../../lib/useBusy.js'
@@ -175,6 +175,7 @@ export default function Kho() {
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useState('')
   const [installing, setInstalling] = useState(null)
+  const heading = useRef(null)
   const { busy, error, run } = useBusy()
 
   const loadCatalog = async (q = '') => setCatalog(await api(`/packages${q ? `?q=${encodeURIComponent(q)}` : ''}`))
@@ -189,16 +190,18 @@ export default function Kho() {
     setNotice(`Đã lấy về gói ${p.name}.`)
     await reload()
   })
-  const closeInstall = () => {
+  const closeInstall = async () => {
     setInstalling(null)
     // No busy label: it would disable the button the dialog is about to give focus back to.
-    run('', reload)
+    await run('', reload)
+    // An installed package's button turns into text, so the opener may be gone; keep focus on the page.
+    if (document.activeElement === document.body) heading.current?.focus()
   }
   const go = (id) => () => setTab(id)
 
   return (
     <section aria-labelledby="h-kho">
-      <h2 id="h-kho">Kho thủ tục</h2>
+      <h2 id="h-kho" ref={heading} tabIndex={-1}>Kho thủ tục</h2>
       {!kc.authenticated ? (
         <p>Đăng nhập bằng tài khoản quản trị quy trình. <button type="button" className="link" onClick={() => login()}>Đăng nhập</button></p>
       ) : (

@@ -34,6 +34,7 @@ const STEPS = [
 ]
 // Status is a symbol and a word, never colour alone.
 const MARK = { wait: ['○', 'Chờ'], running: ['●', 'Đang chạy'], done: ['✓', 'Xong'], failed: ['✕', 'Lỗi'] }
+const UNREADABLE = 'Máy chủ trả về dữ liệu không đọc được. Việc cài có thể vẫn đang chạy trên máy chủ.'
 const DROPPED = 'Kết nối bị ngắt trước khi có kết quả. Việc cài có thể vẫn đang chạy trên máy chủ.'
 
 const seconds = (ms) => `${(ms / 1000).toFixed(1).replace('.', ',')} giây`
@@ -48,6 +49,8 @@ export default function InstallDialog({ pkg, onClose }) {
   const box = useRef(null)
 
   async function start(overwrite) {
+    // The button that started this run (Cài đè) is about to unmount; without this, focus would fall out of the dialog.
+    box.current.focus()
     setSteps({})
     setResult(null)
     setElapsed(0)
@@ -61,7 +64,8 @@ export default function InstallDialog({ pkg, onClose }) {
       })
       setResult(last ?? { done: false, message: DROPPED })
     } catch (e) {
-      setResult({ done: false, message: e.message, errors: e.errors })
+      // A malformed stream line is a SyntaxError whose text is the parser's, not something to show.
+      setResult({ done: false, message: e instanceof SyntaxError ? UNREADABLE : e.message, errors: e.errors })
     } finally {
       setElapsed(performance.now() - began.current)
       setRunning(false)
