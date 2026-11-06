@@ -49,6 +49,16 @@ ENV_FILE=.env.hcm ./scripts/smoke.sh
 
 `test-sql.sh` và `e2e.sh` nhận `ENV_FILE` giống vậy. Bộ kiểm tra dùng tài khoản của TP.HCM nên chỉ chạy trên `.env.hcm`.
 
+## Kiểm tra liên thông
+
+`test-federation.sh` chạy trọn kịch bản nghiệm thu trên ba stack thật: dừng Nguồn quốc gia, Đồng Nai cài gói của TP.HCM dưới 30 giây, gói bị sửa một byte thì bị từ chối.
+
+```bash
+./scripts/test-federation.sh
+```
+
+Script bắt đầu từ trạng thái sạch nên **xoá toàn bộ dữ liệu của `hcm` và `dong-nai`**: gỡ container rồi xoá đúng các volume `pgdata`, `s3data`, `jwks` của hai stack đó. Volume mô hình `vnegov_ollama` và stack mặc định không bị đụng tới. Khi xong, `hcm` và `dong-nai` vẫn chạy, Nguồn quốc gia đang dừng.
+
 ## Dừng
 
 Dừng mà giữ dữ liệu:
