@@ -37,7 +37,7 @@ const PROVINCE_FILES = new Set(['thu-tuc.yaml', 'luong.yaml', 'to-khai.yaml', 'g
 const META = new Set(['manifest.yaml', 'manifest.sig'])
 
 // Date parsing rolls 2026-02-30 over to March, so the round trip is what proves the day exists.
-const isCalendarDate = (text) => {
+export const isCalendarDate = (text) => {
   const date = new Date(text)
   return DATE.test(text) && !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text
 }

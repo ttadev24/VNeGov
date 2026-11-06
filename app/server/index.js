@@ -26,7 +26,7 @@ import { GENERIC_ERROR, HttpError } from './forms.js'
 import * as platform from './platform.js'
 import { createCatalog } from './catalog.js'
 import * as agent from './agent.js'
-import { startWorker } from './workers.js'
+import { startPackageTicker, startWorker } from './workers.js'
 import { issueHandler } from './issuing.js'
 import { aiNotesHandler } from './notes.js'
 import { seed } from './seed.js'
@@ -77,8 +77,9 @@ export async function buildApp(deps = {}) {
   const sync = deps.sync ?? syncChunks
   const sources = createSources({ gw, bffToken, fetch: deps.fetch })
   const store = deps.store ?? createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log: app.log })
-  // waitForPlatform reaches the store through the app, so a start-up check and the routes share one instance.
+  // Start-up and the package ticker reach these through the app, so they and the routes share one instance.
   app.decorate('packageStore', store)
+  app.decorate('packageSources', sources)
   const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, sync, catalog: createCatalog(gw), sources, store }
   app.register(publicRoutes, ctx)
   app.register(requestRoutes, ctx)
@@ -116,4 +117,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   await waitForPlatform(app)
   startWorker('issue-document', issueHandler(app.log), app.log)
   startWorker('ai-notes', aiNotesHandler(app.log), app.log)
+  startPackageTicker(app.packageStore, app.packageSources, app.log)
 }

@@ -19,10 +19,10 @@
 // ============================================================================
 import { PassThrough } from 'node:stream'
 import { GENERIC_ERROR, HttpError } from '../forms.js'
-import { designerOnly } from '../designer.js'
+import { CODE, designerOnly } from '../designer.js'
 import { instance } from '../instance.js'
 import { catalogLd } from '../ld.js'
-import { instanceKey, parseRef } from '../package.js'
+import { instanceKey, isCalendarDate, parseRef } from '../package.js'
 
 const enc = encodeURIComponent
 const PUBLIC_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute' } }
@@ -33,10 +33,21 @@ const text = (value, what) => {
   if (typeof value !== 'string') throw new HttpError(400, `Thiếu ${what}`)
   return value
 }
-function refFrom(body) {
-  const ref = text(body?.ref, 'mã gói')
+function refOfText(value) {
+  const ref = text(value, 'mã gói')
   parseRef(ref)
   return ref
+}
+const refFrom = (body) => refOfText(body?.ref)
+function codeFrom(value) {
+  const code = text(value, 'mã thủ tục')
+  if (!CODE.test(code)) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
+  return code
+}
+function dateFrom(value) {
+  const date = text(value, 'ngày nâng cấp')
+  if (!isCalendarDate(date)) throw new HttpError(400, 'Ngày nâng cấp phải là ngày có thật, dạng YYYY-MM-DD')
+  return date
 }
 
 export default async function packageRoutes(app, { gw, bffToken, getFile, store, sources }) {
@@ -97,6 +108,14 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
   })
 
   app.post('/api/packages/pull', designerOnly, async (req) => store.pull(refFrom(req.body), req.user.username))
+
+  app.get('/api/packages/updates', designerOnly, () => store.updates())
+
+  app.get('/api/packages/preview', designerOnly, async (req) => store.preview(codeFrom(req.query.code), refOfText(req.query.target)))
+
+  // Like install, the kind is never taken from the client: this route always upgrades.
+  app.post('/api/packages/upgrade', designerOnly, async (req) =>
+    store.upgrade(codeFrom(req.body?.code), refOfText(req.body.target), dateFrom(req.body.from), req.user.username))
 
   app.get('/api/sources', designerOnly, async () => (await sources.list()).map(withoutCatalog))
 

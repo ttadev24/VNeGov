@@ -23,6 +23,7 @@ import { stringify } from 'yaml'
 import { buildPackage, keyFromSeed, parseRef, readPackage } from './package.js'
 import { packTar, unpackTar } from './tar.js'
 import { STEPS, createPackageStore, todayVN } from './packageStore.js'
+import { startPackageTicker } from './workers.js'
 import { LOCKED_FIELDS, defaultFlow } from './layers.js'
 
 const CODE = '2.000815'
@@ -99,12 +100,17 @@ function world({ sources = {}, services = [], installations = [], packages = [],
       return null
     }
     const [, table, query] = /^\/data\/(\w+)\??(.*)$/.exec(path)
-    if (method === 'GET') {
-      const filters = query.split('&').map((q) => q.split('=eq.')).filter((f) => f.length === 2).map(([k, v]) => [k, decodeURIComponent(v)])
-      const notNull = [...query.matchAll(/(\w+)=not\.is\.null/g)].map((m) => m[1])
-      return tables[table].filter((row) => filters.every(([k, v]) => String(row[k]) === v) && notNull.every((k) => row[k] != null))
-    }
+    const filters = query.split('&').map((q) => q.split('=eq.')).filter((f) => f.length === 2).map(([k, v]) => [k, decodeURIComponent(v)])
+    const notNull = [...query.matchAll(/(\w+)=not\.is\.null/g)].map((m) => m[1])
+    const atMost = [...query.matchAll(/(\w+)=lte\.([^&]+)/g)].map((m) => [m[1], decodeURIComponent(m[2])])
+    const hits = () => tables[table].filter((row) => filters.every(([k, v]) => String(row[k]) === v) && notNull.every((k) => row[k] != null)
+      && atMost.every(([k, v]) => row[k] != null && String(row[k]) <= v))
+    if (method === 'GET') return hits()
     if (table === 'installations' && faults.installations) throw faults.installations
+    if (method === 'PATCH') {
+      for (const row of hits()) Object.assign(row, opts.body)
+      return null
+    }
     for (const row of opts.body) {
       const same = (r) => keys[table].every((k) => r[k] === row[k])
       const at = tables[table].findIndex(same)
@@ -901,4 +907,284 @@ test('a release whose national layer cannot be obtained is refused and logged', 
   await assert.rejects(w.store.release(SEEDED, 'quantri'), { status: 404 })
   assert.deepEqual(refused(w).map((e) => e.package_ref), ['2.000815/hcm@1.1.0'])
   assert.deepEqual(puts(w), [])
+})
+
+// Updates, upgrades and schedules
+const TODAY = todayVN()
+const NATIONAL_2 = `${CODE}/quoc-gia@2.0.0`
+const DN_KEYS = [{ id: 'hcm', public_key: hcmKey.publicKey }, { id: 'quoc-gia', public_key: nationalKey.publicKey }, { id: 'dong-nai', public_key: foreignKey.publicKey }]
+const nationalV = (version, { hieuLuc = '2026-01-01', thuTuc } = {}) => nationalPackage({ manifestOver: { phien_ban: version, hieu_luc_tu: hieuLuc }, thuTuc })
+const sourceOf = (ref, bytes) => ({ [`http://src/${ref}.tar.gz`]: { ref, bytes } })
+const hold = (...packages) => {
+  const rows = packages.map(([bytes, over]) => {
+    const { manifest: m } = readPackage(bytes)
+    return heldRow(bytes, { layer: m.lop, name: m.ten, effective_from: m.hieu_luc_tu, based_on: m.dua_tren, ...over })
+  })
+  return { packages: rows, files: Object.fromEntries(rows.map((r, i) => [r.storage_key, packages[i][0]])) }
+}
+// Đồng Nai runs its own package, derived from the HCM one, on national 1.0.0.
+const DN_OWN = `${CODE}/dong-nai@1.0.0`
+const dongNaiWorld = (t, { national2 = nationalV('2.0.0'), installation, extraSources = {}, ...over } = {}) => {
+  asInstance(t, 'dong-nai', 3)
+  const own = provincePackage({ key: foreignKey, manifestOver: { nha_phat_hanh: 'dong-nai', dua_tren: { quoc_gia: NATIONAL_REF, tinh: REF } } })
+  return world({
+    trusted: DN_KEYS,
+    ...hold([own], [nationalPackage()]),
+    sources: { ...sourceOf(NATIONAL_2, national2), ...extraSources },
+    services: [{ code: CODE, status: 'xuat-ban', draft: null }],
+    installations: [{ service_code: CODE, package_ref: DN_OWN, national_ref: NATIONAL_REF, previous: null, scheduled: null, scheduled_from: null, ...installation }],
+    ...over,
+  })
+}
+const installedFlow = (calls) => calls.filter((c) => c.method === 'POST' && c.path === '/data/services').at(-1).body[0].jsonld['x:flow']
+const hen = (w) => w.events.filter((e) => e.kind === 'hen')
+const scheduled = (target, from) => ({ scheduled: target, scheduled_from: from })
+
+test('a newer national version shows as an update, an older one does not', async (t) => {
+  const w = dongNaiWorld(t, {
+    catalogs: [source('a', 'quoc-gia', [entry(`${CODE}/quoc-gia@0.9.0`), entry(`${CODE}/quoc-gia@1.1.0`), entry(NATIONAL_2, { name: 'Chứng thực (sửa đổi)', effectiveFrom: '2027-01-01' })])],
+  })
+  assert.deepEqual(await w.store.updates(), [
+    { code: CODE, name: 'Chứng thực (sửa đổi)', kind: 'national', current: NATIONAL_REF, target: NATIONAL_2, effectiveFrom: '2027-01-01' },
+  ])
+  const older = dongNaiWorld(t, { catalogs: [source('a', 'quoc-gia', [entry(`${CODE}/quoc-gia@0.9.0`), entry(NATIONAL_REF)])] })
+  assert.deepEqual(await older.store.updates(), [])
+})
+
+test('a national version held but in no catalog still shows as an update', async (t) => {
+  const w = dongNaiWorld(t)
+  w.tables.packages.push(heldRow(nationalV('1.2.0'), { layer: 'quoc-gia', name: 'Chứng thực bản sao', effective_from: '2026-02-01' }))
+  assert.deepEqual((await w.store.updates()).map((u) => [u.kind, u.target, u.effectiveFrom]), [['national', `${CODE}/quoc-gia@1.2.0`, '2026-02-01']])
+})
+
+test('a newer version of the followed province publisher shows as an update', async (t) => {
+  const catalogs = [source('h', 'hcm', [entry(`${CODE}/hcm@1.1.0`), entry(`${CODE}/hcm@1.2.0`), entry('9.000001/hcm@5.0.0'), entry(`${CODE}/tay-ninh@3.0.0`)])]
+  // Its own package follows HCM through dua_tren.tinh, compared with the HCM version it was derived from.
+  const own = dongNaiWorld(t, { catalogs })
+  assert.deepEqual(await own.store.updates(), [
+    { code: CODE, name: 'Chứng thực bản sao', kind: 'province', current: DN_OWN, target: `${CODE}/hcm@1.2.0`, effectiveFrom: '2026-01-01' },
+  ])
+  // A foreign package is followed directly, compared with its own version.
+  const foreign = dongNaiWorld(t, { catalogs, installation: { package_ref: `${CODE}/hcm@1.2.0` } })
+  assert.deepEqual(await foreign.store.updates(), [])
+  const behind = dongNaiWorld(t, { catalogs, installation: { package_ref: `${CODE}/hcm@1.1.0` } })
+  assert.deepEqual((await behind.store.updates()).map((u) => [u.kind, u.current, u.target]), [['province', `${CODE}/hcm@1.1.0`, `${CODE}/hcm@1.2.0`]])
+})
+
+test('a package of this instance with no lineage shows no province update', async (t) => {
+  asInstance(t, 'hcm', 1)
+  const w = world({
+    ...hold([provincePackage()]),
+    installations: [{ service_code: CODE, package_ref: REF, national_ref: NATIONAL_REF, previous: null }],
+    catalogs: [source('h', 'hcm', [entry(`${CODE}/hcm@1.1.0`)]), source('d', 'dong-nai', [entry(`${CODE}/dong-nai@4.0.0`)])],
+  })
+  assert.deepEqual(await w.store.updates(), [])
+})
+
+test('updates skip a stale cached catalog entry, a disabled source and a code with no installation', async (t) => {
+  const stale = { ref: NATIONAL_2, version: '2.0.0', layer: 'quoc-gia', file: '2.000815-quoc-gia-2.0.0.tar.gz' }
+  const w = dongNaiWorld(t, {
+    catalogs: [
+      source('old', 'quoc-gia', [stale, { version: '3.0.0', name: 'x', effectiveFrom: '2026-01-01' }, null]),
+      source('off', 'quoc-gia', [entry(`${CODE}/quoc-gia@4.0.0`)], { enabled: false }),
+      source('dead', 'quoc-gia', [], { catalog: null }),
+      source('a', 'quoc-gia', [entry('9.000009/quoc-gia@9.0.0')]),
+    ],
+  })
+  assert.deepEqual(await w.store.updates(), [])
+})
+
+test('upgrading the national layer builds an own package and keeps the province flow', async (t) => {
+  const w = dongNaiWorld(t)
+  const { ref } = await w.store.upgrade('2.000815', '2.000815/quoc-gia@2.0.0', TODAY, 'quantri')
+  assert.equal(ref, '2.000815/dong-nai@1.1.0')
+  assert.deepEqual(installedFlow(w.calls), FLOW)
+  const { manifest: m, data, files } = signed(w)
+  assert.deepEqual([m.nha_phat_hanh, m.phien_ban, m.lop, m.hieu_luc_tu], ['dong-nai', '1.1.0', 'tinh', TODAY])
+  assert.deepEqual(m.dua_tren, { quoc_gia: NATIONAL_2, tinh: REF })
+  assert.equal(data['thu-tuc.yaml'], undefined)
+  assert.deepEqual(JSON.parse(files.get('thu-tuc.jsonld')), w.tables.services.at(-1).jsonld)
+  const [row] = w.tables.installations
+  assert.deepEqual([row.package_ref, row.national_ref, row.previous, row.scheduled], [ref, NATIONAL_2, DN_OWN, null])
+  assert.equal(w.events.at(-1).kind, 'nang-cap')
+  assert.ok(w.tables.packages.some((p) => p.publisher_id === 'quoc-gia' && p.version === '2.0.0'), 'the new national layer is kept')
+})
+
+test('a new national layer may change what a province may not: the rebase keeps only the province files', async (t) => {
+  const documents = [{ name: 'Bản chính và bản sao', required: true }]
+  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { thuTuc: { documentsRequired: documents, processingTime: 'P2D' } }) })
+  await w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri')
+  const service = w.tables.services.at(-1).jsonld
+  assert.deepEqual([service.processingTime, service.documentsRequired, service['x:fields']], ['P2D', documents, FIELDS])
+})
+
+test('upgrading to a newer package of the followed province installs it as nang-cap', async (t) => {
+  const next = provincePackage({ manifestOver: { phien_ban: '1.1.0', hieu_luc_tu: '2026-03-01' }, flow: [{ ...FLOW[0], so_gio: 6 }] })
+  const w = dongNaiWorld(t, { extraSources: { ...sourceOf(`${CODE}/hcm@1.1.0`, next), ...nationalSource() } })
+  assert.deepEqual(await w.store.upgrade(CODE, `${CODE}/hcm@1.1.0`, TODAY, 'quantri'), { ref: `${CODE}/hcm@1.1.0` })
+  assert.deepEqual(installedFlow(w.calls), [{ ...FLOW[0], so_gio: 6 }])
+  const [row] = w.tables.installations
+  assert.deepEqual([row.package_ref, row.previous, w.events.at(-1).kind], [`${CODE}/hcm@1.1.0`, DN_OWN, 'nang-cap'])
+})
+
+test('a date before hieu_luc_tu is refused', async (t) => {
+  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { hieuLuc: '2099-01-01' }) })
+  await assert.rejects(w.store.upgrade(CODE, NATIONAL_2, '2098-12-31', 'quantri'), (e) => e.status === 400 && /2099-01-01/.test(e.message))
+  assert.deepEqual(writesTo(w.calls, NOTHING), [])
+  assert.deepEqual(hen(w), [])
+})
+
+test('a future date is stored as scheduled and logs hen', async (t) => {
+  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { hieuLuc: '2099-01-01' }) })
+  assert.deepEqual(await w.store.upgrade(CODE, NATIONAL_2, '2099-01-01', 'quantri'), { scheduled: '2099-01-01' })
+  const [row] = w.tables.installations
+  assert.deepEqual([row.package_ref, row.scheduled, row.scheduled_from], [DN_OWN, NATIONAL_2, '2099-01-01'])
+  assert.deepEqual(hen(w).map((e) => [e.package_ref, e.actor]), [[NATIONAL_2, 'quantri']])
+  assert.match(hen(w)[0].reason, /2099-01-01/)
+  assert.deepEqual(writesTo(w.calls, ['services', 'deployments', 'packages']), [])
+  assert.deepEqual(puts(w), [])
+})
+
+test('a new schedule replaces the older one', async (t) => {
+  const w = dongNaiWorld(t, {
+    national2: nationalV('2.0.0', { hieuLuc: '2099-01-01' }),
+    extraSources: sourceOf(`${CODE}/quoc-gia@2.1.0`, nationalV('2.1.0', { hieuLuc: '2099-06-01' })),
+  })
+  await w.store.upgrade(CODE, NATIONAL_2, '2099-01-01', 'quantri')
+  await w.store.upgrade(CODE, `${CODE}/quoc-gia@2.1.0`, '2099-07-01', 'quantri')
+  const [row] = w.tables.installations
+  assert.deepEqual([row.scheduled, row.scheduled_from], [`${CODE}/quoc-gia@2.1.0`, '2099-07-01'])
+  assert.equal(hen(w).length, 2)
+})
+
+test('upgrade refuses when guards fail', async (t) => {
+  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { thuTuc: { processingTime: 'PT4H' } }) })
+  await assert.rejects(w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri'), (e) => e.status === 400 && e.errors.some((m) => /vượt/.test(m)))
+  await assert.rejects(w.store.upgrade(CODE, NATIONAL_2, '2099-01-01', 'quantri'), (e) => e.status === 400 && e.errors.length > 0)
+  assert.deepEqual(writesTo(w.calls, NOTHING), [])
+  assert.deepEqual(hen(w), [])
+  assert.deepEqual(refused(w).map((e) => [e.package_ref, e.actor]), [[NATIONAL_2, 'quantri'], [NATIONAL_2, 'quantri']])
+})
+
+test('upgrade refuses another code, a lower national version, an unpackaged code and a national target with no national layer', async (t) => {
+  const w = dongNaiWorld(t, { extraSources: sourceOf(`${CODE}/quoc-gia@0.9.0`, nationalV('0.9.0')) })
+  await assert.rejects(w.store.upgrade(CODE, '1.001193/quoc-gia@2.0.0', TODAY, 'quantri'), { status: 400 })
+  await assert.rejects(w.store.upgrade(CODE, `${CODE}/quoc-gia@0.9.0`, TODAY, 'quantri'), { status: 409 })
+  await assert.rejects(w.store.upgrade('1.001193', '1.001193/quoc-gia@2.0.0', TODAY, 'quantri'), { status: 404 })
+  w.tables.installations[0].national_ref = null
+  await assert.rejects(w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri'), { status: 400 })
+  assert.deepEqual(writesTo(w.calls, NOTHING), [])
+})
+
+test('preview reports a guard failure for a shorter national deadline', async (t) => {
+  const code = CODE
+  const shorter = NATIONAL_2
+  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { thuTuc: { processingTime: 'PT4H' } }) })
+  assert.match((await w.store.preview(code, shorter)).guards[0], /vượt/)
+  assert.deepEqual(writesTo(w.calls, NOTHING), [])
+  assert.deepEqual(w.events, [])
+})
+
+test('preview returns the composed service and its excerpts, with no guard error when it passes', async (t) => {
+  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { thuTuc: { processingTime: 'P2D' } }) })
+  const res = await w.store.preview(CODE, NATIONAL_2)
+  assert.deepEqual([res.service.processingTime, res.service['x:flow'], res.guards], ['P2D', FLOW, []])
+  assert.deepEqual(res.excerpts, [{ id: ARTICLE.id, trich: 'Thẩm quyền chứng thực' }])
+  assert.deepEqual(writesTo(w.calls, NOTHING), [])
+  assert.deepEqual(puts(w), [])
+})
+
+test('applyDue installs what is due, including a date missed while the server was down', async (t) => {
+  const w = dongNaiWorld(t, { installation: scheduled(NATIONAL_2, '2026-03-01') })
+  assert.deepEqual(await w.store.applyDue(new Date('2026-11-06T03:00:00Z')), [CODE])
+  const [row] = w.tables.installations
+  assert.deepEqual([row.package_ref, row.national_ref, row.scheduled, row.scheduled_from, row.installed_by], [`${CODE}/dong-nai@1.1.0`, NATIONAL_2, null, null, 'he-thong'])
+  assert.equal(signed(w).manifest.hieu_luc_tu, '2026-03-01')
+  assert.deepEqual(installedFlow(w.calls), FLOW)
+  assert.equal(w.events.at(-1).kind, 'nang-cap')
+})
+
+test('applyDue leaves what is not due', async (t) => {
+  const due = dongNaiWorld(t, { installation: scheduled(NATIONAL_2, '2026-11-07') })
+  assert.deepEqual(await due.store.applyDue(new Date('2026-11-06T17:30:00Z')), [CODE])
+  const later = dongNaiWorld(t, { installation: scheduled(NATIONAL_2, '2026-11-08') })
+  assert.deepEqual(await later.store.applyDue(new Date('2026-11-06T17:30:00Z')), [])
+  assert.deepEqual(writesTo(later.calls, NOTHING), [])
+  assert.equal(later.tables.installations[0].scheduled, NATIONAL_2)
+})
+
+test('a scheduled upgrade that fails its guards stays scheduled and logs the reason', async (t) => {
+  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { thuTuc: { processingTime: 'PT4H' } }), installation: scheduled(NATIONAL_2, '2026-03-01') })
+  assert.deepEqual(await w.store.applyDue(new Date()), [])
+  const [row] = w.tables.installations
+  assert.deepEqual([row.package_ref, row.scheduled, row.scheduled_from], [DN_OWN, NATIONAL_2, '2026-03-01'])
+  assert.deepEqual(writesTo(w.calls, NOTHING), [])
+  assert.deepEqual(refused(w).map((e) => [e.package_ref, e.actor]), [[NATIONAL_2, 'he-thong']])
+  assert.match(refused(w)[0].reason, /vượt/)
+  assert.equal(w.errors.length, 1)
+  // The next tick retries, without writing the same refusal again every minute.
+  const downloads = w.calls.filter((c) => c.label.startsWith('download')).length
+  assert.deepEqual(await w.store.applyDue(new Date()), [])
+  assert.ok(w.calls.filter((c) => c.label.startsWith('download')).length > downloads, 'retried')
+  assert.equal(refused(w).length, 1)
+  assert.equal(w.errors.length, 1)
+})
+
+test('applyDue upgrades one code and keeps the schedule of another that fails', async (t) => {
+  const other = '1.001193'
+  const next = provincePackage({ manifestOver: { phien_ban: '1.1.0' } })
+  const w = dongNaiWorld(t, {
+    installation: scheduled(`${CODE}/hcm@1.1.0`, '2026-03-01'),
+    extraSources: { ...sourceOf(`${CODE}/hcm@1.1.0`, next), ...nationalSource() },
+  })
+  const otherRow = { service_code: other, package_ref: `${other}/hcm@1.0.0`, national_ref: null, previous: null, ...scheduled(`${other}/hcm@1.1.0`, '2026-03-01') }
+  w.tables.installations.unshift({ ...otherRow })
+  assert.deepEqual(await w.store.applyDue(new Date()), [CODE])
+  assert.deepEqual(w.tables.installations[0], otherRow)
+  assert.equal(w.tables.installations[1].package_ref, `${CODE}/hcm@1.1.0`)
+  assert.deepEqual(refused(w).map((e) => e.package_ref), [`${other}/hcm@1.1.0`])
+  assert.equal(w.errors.length, 1)
+})
+
+test('a schedule whose target already runs is cleared without reinstalling', async (t) => {
+  const w = dongNaiWorld(t, { installation: { national_ref: NATIONAL_2, ...scheduled(NATIONAL_2, '2026-03-01') } })
+  assert.deepEqual(await w.store.applyDue(new Date()), [])
+  assert.deepEqual([w.tables.installations[0].scheduled, w.tables.installations[0].scheduled_from], [null, null])
+  assert.deepEqual(writesTo(w.calls, ['services', 'deployments', 'packages']), [])
+  assert.deepEqual(w.events, [])
+})
+
+test('the ticker applies due upgrades on each tick, refreshes the sources every 15th and survives failures', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const seen = []
+  const errors = []
+  let refreshes = 0
+  const store = {
+    applyDue: async (asOf) => {
+      seen.push(asOf)
+      if (seen.length === 1) throw new Error('gateway down')
+      return []
+    },
+  }
+  const sources = {
+    refresh: async () => {
+      refreshes += 1
+      throw new Error('source down')
+    },
+  }
+  const ticker = startPackageTicker(store, sources, { error: (...args) => errors.push(args) }, { intervalMs: 10 })
+  for (let i = 0; i < 30; i++) {
+    await flush()
+    t.mock.timers.tick(10)
+  }
+  await flush()
+  ticker.stop()
+  const ticks = seen.length
+  assert.ok(ticks >= 30, `ticked ${ticks} times`)
+  assert.ok(seen.every((d) => d instanceof Date))
+  assert.equal(refreshes, Math.floor(ticks / 15))
+  assert.equal(errors.length, 1 + refreshes)
+  t.mock.timers.tick(100)
+  await flush()
+  assert.equal(seen.length, ticks, 'stop() ends the chain')
 })

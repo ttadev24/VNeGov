@@ -95,7 +95,8 @@ test('a citizen gets 403 on every package API', async (t) => {
   const { call, calls } = await setup(t, { roles: ['citizen'] })
   const apis = [
     ['GET', '/api/packages'], ['GET', '/api/packages/installed'], ['POST', '/api/packages/install'], ['POST', '/api/packages/upload'],
-    ['POST', '/api/packages/pull'], ['GET', '/api/sources'], ['POST', '/api/sources'], ['POST', '/api/sources/preview'],
+    ['POST', '/api/packages/pull'], ['GET', '/api/packages/updates'], ['GET', '/api/packages/preview'], ['POST', '/api/packages/upgrade'],
+    ['GET', '/api/sources'], ['POST', '/api/sources'], ['POST', '/api/sources/preview'],
     ['POST', '/api/sources/refresh'], ['PATCH', '/api/sources/1'],
   ]
   for (const [method, url] of apis) assert.equal((await call(method, url, method === 'GET' ? undefined : {})).statusCode, 403, `${method} ${url}`)
@@ -216,6 +217,48 @@ test('pull passes the ref and the actor to the store', async (t) => {
   const res = await call('POST', '/api/packages/pull', { ref: NATIONAL_REF, kind: 'quay-lai' })
   assert.deepEqual([res.statusCode, res.json()], [200, { ref: NATIONAL_REF }])
   assert.deepEqual(seen, [[NATIONAL_REF, 'quantri']])
+})
+
+const UPGRADE = { code: '2.000815', target: '2.000815/quoc-gia@2.0.0', from: '2027-01-01' }
+
+test('upgrade checks code, target and date, passes them with the actor, and never forwards a kind', async (t) => {
+  const seen = []
+  const upgrade = async (...args) => { seen.push(args); return { scheduled: args[2] } }
+  const { call } = await setup(t, { store: { ...installStore(), upgrade } })
+  const res = await call('POST', '/api/packages/upgrade', { ...UPGRADE, kind: 'quay-lai' })
+  assert.deepEqual([res.statusCode, res.json()], [200, { scheduled: '2027-01-01' }])
+  assert.deepEqual(seen, [[UPGRADE.code, UPGRADE.target, UPGRADE.from, 'quantri']])
+  for (const bad of [{ code: 'A B' }, { code: 5 }, { target: 'khong-hop-le' }, { target: undefined }, { from: '2027-02-30' }, { from: '01/01/2027' }, { from: undefined }]) {
+    const res = await call('POST', '/api/packages/upgrade', { ...UPGRADE, ...bad })
+    assert.equal(res.statusCode, 400, JSON.stringify(bad))
+  }
+  assert.equal((await call('POST', '/api/packages/upgrade')).statusCode, 400)
+  assert.equal(seen.length, 1)
+})
+
+test('an upgrade refused by the guards answers 400 with the errors', async (t) => {
+  const upgrade = async () => { throw Object.assign(new HttpError(400, 'Tổng số giờ vượt'), { errors: ['Tổng số giờ vượt'] }) }
+  const { call } = await setup(t, { store: { ...installStore(), upgrade } })
+  const res = await call('POST', '/api/packages/upgrade', UPGRADE)
+  assert.deepEqual([res.statusCode, res.json().errors], [400, ['Tổng số giờ vượt']])
+})
+
+test('updates and preview come from the store; preview checks its query first', async (t) => {
+  const seen = []
+  const store = {
+    ...installStore(),
+    updates: async () => [{ code: UPGRADE.code, kind: 'national' }],
+    preview: async (code, target) => { seen.push([code, target]); return { service: {}, excerpts: [], guards: [] } },
+  }
+  const { call } = await setup(t, { store })
+  assert.deepEqual((await call('GET', '/api/packages/updates')).json(), [{ code: UPGRADE.code, kind: 'national' }])
+  const ok = await call('GET', `/api/packages/preview?code=${UPGRADE.code}&target=${encodeURIComponent(UPGRADE.target)}`)
+  assert.deepEqual([ok.statusCode, ok.json()], [200, { service: {}, excerpts: [], guards: [] }])
+  assert.deepEqual(seen, [[UPGRADE.code, UPGRADE.target]])
+  for (const query of ['', `code=${UPGRADE.code}`, `target=${UPGRADE.target}`, `code=x&target=${UPGRADE.target}`, `code=${UPGRADE.code}&target=x`]) {
+    assert.equal((await call('GET', `/api/packages/preview?${query}`)).statusCode, 400, query)
+  }
+  assert.equal(seen.length, 1)
 })
 
 test('a client that leaves mid-stream does not stop the install or crash the server', async (t) => {
