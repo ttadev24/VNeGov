@@ -152,7 +152,8 @@ flowchart LR
   D --> E["guards<br/>validateService, đoạn trích, tổng giờ"]
   E --> F["deploy<br/>lưu gói rồi publish"]
   F --> G["ledger<br/>installations, package_events"]
-  B -. "sai: tu-choi" .-> X(["Không ghi gì vào services và Flowable"])
+  A -. "sai: tu-choi" .-> X(["Không ghi gì vào services và Flowable"])
+  B -.-> X
   C -.-> X
   D -.-> X
   E -.-> X
