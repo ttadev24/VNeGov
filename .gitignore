@@ -7,4 +7,4 @@ app/web/out/
 docs/notes/
 .superpowers/
 .connect-deploy
-.idea
+idea/
