@@ -63,13 +63,15 @@ wait_ready() { # <id> <app> <keycloak port> <user>
   fail "$1 is not ready after 10 minutes, read: docker compose --env-file .env.$1 logs app"
 }
 
+# First, because a fresh clone has no .env.<id> and compose refuses a missing env file; existing files are kept as they are.
+./scripts/init-instance.sh
+
 echo "This wipes the data of the hcm and dong-nai demo stacks (volumes pgdata, s3data, jwks of each)."
 for id in hcm dong-nai; do
   stack "$id" rm -sf
   docker volume rm -f "${id}_pgdata" "${id}_s3data" "${id}_jwks" >/dev/null
 done
 
-./scripts/init-instance.sh
 for id in quoc-gia hcm dong-nai; do stack "$id" up -d --build; done
 
 wait_ready hcm "$HCM" 8180 quantri
@@ -105,7 +107,7 @@ upload "$HCM" "$hcm" "$work/hcm.tar.gz" '?overwrite=true' > "$work/hcm.ndjson"
 check "TP.HCM publishes its package" true "$(finished "$work/hcm.ndjson")"
 
 post "$DONG_NAI" "$dongnai" /sources/refresh '{}' > "$work/sources.json"
-check "both sources are healthy" 0 "$(jq '[.[] | select(.last_error != null)] | length' "$work/sources.json")"
+check "both sources are healthy" "hcm quoc-gia" "$(jq -r '[.[] | select(.last_error == null and .last_ok_at != null) | .publisher_id] | sort | join(" ")' "$work/sources.json")"
 
 stack quoc-gia stop
 
@@ -114,11 +116,12 @@ check "national source reports the outage" "$UNREACHABLE" "$(jq -r '.[] | select
 check "TP.HCM source stays healthy" null "$(jq -r '.[] | select(.publisher_id == "hcm") | .last_error' "$work/sources.json")"
 check "the TP.HCM package is listed" 1 "$(get "$DONG_NAI" "$dongnai" /packages | jq --arg ref "$HCM_REF" '[.packages[] | select(.ref == $ref and .trusted)] | length')"
 
+dongnai=$(token 8280 quantri.dongnai dong-nai)
 post "$DONG_NAI" "$dongnai" /packages/install "{\"ref\":\"$HCM_REF\"}" > "$work/install.ndjson"
 check "Đồng Nai installs the package" true "$(finished "$work/install.ndjson")"
 check "all seven steps ran" "$INSTALL_STEPS" "$(jq -r 'select(.status == "done") | .step' "$work/install.ndjson" | xargs)"
 ms=$(tail -1 "$work/install.ndjson" | jq .ms)
-check "install under $MAX_INSTALL_MS ms (took $ms ms)" true "$(jq -n --argjson ms "$ms" --argjson max "$MAX_INSTALL_MS" '$ms < $max')"
+check "install under $MAX_INSTALL_MS ms (took $ms ms)" true "$(jq -n --argjson ms "$ms" --argjson max "$MAX_INSTALL_MS" '($ms | type) == "number" and $ms < $max')"
 check "procedure is public on Đồng Nai" 1 "$(curl -s --max-time 30 "$DONG_NAI/public/services" | jq '[.[] | select(.code == "2.000815")] | length')"
 catalog=$(curl -s --max-time 30 "$DONG_NAI/packages/catalog.jsonld")
 check "Đồng Nai keeps the national base" 1 "$(jq --arg ref "$NATIONAL_REF" '[."dcat:dataset"[] | select(."x:ref" == $ref)] | length' <<<"$catalog")"
@@ -136,6 +139,7 @@ const files = unpackTar(Buffer.from(await res.arrayBuffer()), { maxBytes: LIMITS
 files.get("luong.yaml")[0] ^= 1
 process.stdout.write(packTar([...files]).toString("base64"))
 ' | base64 -d > "$work/tampered.tar.gz"
+dongnai=$(token 8280 quantri.dongnai dong-nai)
 refused=$(upload "$DONG_NAI" "$dongnai" "$work/tampered.tar.gz" | tail -1)
 check "tampered package is refused" false "$(jq .done <<<"$refused")"
 check "refusal names the changed file" true "$(jq '.message | contains("luong.yaml")' <<<"$refused")"
