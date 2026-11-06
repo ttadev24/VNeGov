@@ -39,10 +39,13 @@ const natCatalog = () => catalogOf(natKey, 'quoc-gia', 'Bộ', [pkg({ publisher_
 // A body can be read once, so a page is a function that answers each request with a fresh response.
 const json = (body) => () => new Response(typeof body === 'string' ? body : JSON.stringify(body))
 const catalogUrl = (base) => `${base}/packages/catalog.jsonld`
+// The catalogs here are other instances', so this one is Đồng Nai unless a test says otherwise.
+process.env.INSTANCE_ID = 'dong-nai'
 
 // In-memory stand-in for the gateway: reads filter on `col=eq.value`, POST inserts, PATCH merges.
 function world({ pages = {}, trusted = [], sourceRows = [] } = {}) {
   const calls = []
+  const faults = { insert: null }
   const blank = { enabled: true, catalog: null, last_ok_at: null, last_error: null }
   const tables = { trusted_publishers: [...trusted], package_sources: sourceRows.map((r, i) => ({ id: i + 1, ...blank, ...r })) }
   const signals = []
@@ -58,6 +61,11 @@ function world({ pages = {}, trusted = [], sourceRows = [] } = {}) {
       rows.forEach((r) => Object.assign(r, opts.body))
       return opts.prefer ? rows : null
     }
+    if (method === 'DELETE') {
+      tables[table] = tables[table].filter((r) => !hit(r))
+      return null
+    }
+    if (faults.insert?.table === table) throw faults.insert.error
     const inserted = opts.body.map((row) => ({ ...(table === 'package_sources' ? { id: tables[table].length + 1, ...blank } : {}), ...row }))
     tables[table].push(...inserted)
     return inserted
@@ -69,7 +77,7 @@ function world({ pages = {}, trusted = [], sourceRows = [] } = {}) {
     return typeof page === 'function' ? page(init) : page
   }
   const sources = createSources({ gw, bffToken: async () => 'svc', fetch })
-  return { sources, tables, calls, signals }
+  return { sources, tables, calls, signals, faults }
 }
 
 const trustedRows = [
@@ -256,7 +264,7 @@ test('add keeps an existing pin when the key is the same', async () => {
 
 test('add refuses a publisher already trusted with another key, and a duplicate url', async () => {
   const w = world({
-    trusted: [{ id: 'hcm', public_key: otherKey.publicKey }],
+    trusted: [{ id: 'hcm', public_key: otherKey.publicKey }, { id: 'quoc-gia', public_key: natKey.publicKey }],
     pages: { [catalogUrl('http://hcm')]: json(hcmCatalog()), [catalogUrl('http://bo')]: json(natCatalog()) },
   })
   await assert.rejects(w.sources.add({ url: 'http://hcm', fingerprint: fingerprintOf(hcmKey.publicKey) }, 'a'), { status: 409 })
@@ -264,6 +272,47 @@ test('add refuses a publisher already trusted with another key, and a duplicate 
   await w.sources.add({ url: 'http://bo', fingerprint: fingerprintOf(natKey.publicKey) }, 'a')
   await assert.rejects(w.sources.add({ url: 'http://bo/', fingerprint: fingerprintOf(natKey.publicKey) }, 'a'), { status: 409 })
   assert.equal(w.tables.package_sources.length, 1)
+})
+
+const asInstance = (t, id, key) => {
+  const env = { ...process.env }
+  t.after(() => { process.env = env })
+  process.env = { ...env, INSTANCE_ID: id, PACKAGE_SIGNING_SEED: Buffer.alloc(32, key).toString('base64') }
+}
+const nonGetCalls = (w) => w.calls.filter((c) => c.method !== 'GET')
+
+test('add refuses a national source while NATIONAL_PUBLIC_KEY pins no national key, and still adds a province', async () => {
+  const w = world({ pages: { [catalogUrl('http://bo')]: json(natCatalog()), [catalogUrl('http://hcm')]: json(hcmCatalog()) } })
+  await assert.rejects(
+    w.sources.add({ url: 'http://bo', fingerprint: fingerprintOf(natKey.publicKey) }, 'can-bo'),
+    { status: 400, message: 'Nguồn quốc gia chỉ được ghim qua NATIONAL_PUBLIC_KEY' },
+  )
+  assert.deepEqual(nonGetCalls(w), [])
+  await w.sources.add({ url: 'http://hcm', fingerprint: fingerprintOf(hcmKey.publicKey) }, 'can-bo')
+  assert.deepEqual([w.tables.trusted_publishers.map((t) => t.id), w.tables.package_sources.map((s) => s.publisher_id)], [['hcm'], ['hcm']])
+})
+
+test('add refuses a catalog that claims this instance under another key', async (t) => {
+  asInstance(t, 'hcm', 1)
+  const forged = catalogOf(otherKey, 'hcm', 'TP.HCM giả')
+  const w = world({ pages: { [catalogUrl('http://gia')]: json(forged), [catalogUrl('http://hcm')]: json(hcmCatalog()) } })
+  await assert.rejects(w.sources.add({ url: 'http://gia', fingerprint: fingerprintOf(otherKey.publicKey) }, 'can-bo'), { status: 400 })
+  assert.deepEqual(nonGetCalls(w), [])
+  const row = await w.sources.add({ url: 'http://hcm', fingerprint: fingerprintOf(hcmKey.publicKey) }, 'can-bo')
+  assert.equal(row.publisher_id, 'hcm')
+})
+
+test('a failed source insert removes the pin that add just wrote, and keeps one that was there before', async () => {
+  const error = new Error('gateway down')
+  const fresh = world({ pages: { [catalogUrl('http://hcm')]: json(hcmCatalog()) } })
+  fresh.faults.insert = { table: 'package_sources', error }
+  await assert.rejects(fresh.sources.add({ url: 'http://hcm', fingerprint: fingerprintOf(hcmKey.publicKey) }, 'can-bo'), error)
+  assert.deepEqual([fresh.tables.trusted_publishers, fresh.tables.package_sources], [[], []])
+  const pinned = world({ trusted: trustedRows, pages: { [catalogUrl('http://hcm')]: json(hcmCatalog()) } })
+  pinned.faults.insert = { table: 'package_sources', error }
+  await assert.rejects(pinned.sources.add({ url: 'http://hcm', fingerprint: fingerprintOf(hcmKey.publicKey) }, 'can-bo'), error)
+  assert.deepEqual(pinned.tables.trusted_publishers.map((t) => t.id), ['hcm', 'quoc-gia'])
+  assert.equal(nonGetCalls(pinned).some((c) => c.method === 'DELETE'), false)
 })
 
 test('disabling a source keeps its publisher key', async () => {

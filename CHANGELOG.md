@@ -25,6 +25,9 @@
 - `npm test` chạy thêm các kiểm thử route (`server/routes/*.test.js`), nên CI và bước build image kiểm cả API của Kho.
 - Tài liệu thiết kế chuyển sang `docs/design/`; bỏ kế hoạch của ứng dụng "Giấy xác nhận sinh viên" đã gỡ.
 
+### Security
+- Kho thủ tục, thẻ Nguồn: nguồn tự nhận là nhà phát hành `quoc-gia` chỉ thêm được khi khoá quốc gia đã ghim qua `NATIONAL_PUBLIC_KEY`; nguồn tự nhận là chính instance này nhưng ký bằng khoá khác bị từ chối; thêm nguồn hỏng giữa chừng không để lại khoá đã ghim.
+
 ## [1.0.0] - 2026-11-05
 
 Bản phát hành đầu tiên. Tầng 2 là "Trợ lý thủ tục một cửa phường, xã" cho TP.HCM sau sáp nhập; ứng dụng "Giấy xác nhận sinh viên" trước đó chưa từng được phát hành và đã gỡ (xem Removed).

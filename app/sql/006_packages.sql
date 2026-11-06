@@ -149,7 +149,7 @@ CREATE POLICY service_read ON api.package_events FOR SELECT TO app_service USING
 REVOKE ALL ON api.trusted_publishers, api.package_sources, api.packages, api.installations, api.package_events FROM app_user;
 REVOKE ALL ON SEQUENCE api.package_sources_id_seq, api.package_events_seq_seq FROM app_user;
 GRANT SELECT, INSERT, UPDATE ON api.trusted_publishers, api.package_sources, api.packages, api.installations TO app_service;
-GRANT DELETE ON api.installations, api.package_sources TO app_service;
+GRANT DELETE ON api.installations, api.package_sources, api.trusted_publishers TO app_service;
 GRANT SELECT ON api.package_events TO app_service;
 GRANT USAGE ON SEQUENCE api.package_sources_id_seq TO app_service;
 

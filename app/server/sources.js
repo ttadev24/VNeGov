@@ -18,11 +18,13 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { HttpError } from './forms.js'
-import { LIMITS, fingerprintOf, parseRef } from './package.js'
+import { instance } from './instance.js'
+import { LIMITS, fingerprintOf, instanceKey, parseRef } from './package.js'
 
 const UNREACHABLE = 'Không kết nối được'
 const INVALID = 'Danh mục không hợp lệ'
 const KEY_CHANGED = 'Khoá công khai đã đổi'
+const NATIONAL_ID = 'quoc-gia'
 const CONNECT_MS = 5000
 const CATALOG_MS = 5000
 const DOWNLOAD_MS = 30000
@@ -132,12 +134,17 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch }) {
     const { publisher } = catalog
     const wanted = fingerprintOf(publisher.publicKey)
     if (String(fingerprint).trim().toLowerCase() !== wanted) throw new HttpError(400, 'Dấu vân tay không khớp với khoá công khai của nguồn')
+    // The fingerprint the designer confirms comes from the same catalog, so it cannot vouch for a name only configuration may give a key.
+    if (publisher.id === instance().id && publisher.publicKey !== instanceKey().publicKey) {
+      throw new HttpError(400, `Nguồn tự nhận là instance này ("${publisher.id}") nhưng ký bằng một khoá khác`)
+    }
     const svc = await bffToken()
     const [[duplicate], [pinned]] = await Promise.all([
       gw(svc, `/data/package_sources?url=eq.${enc(base)}&select=id`),
       gw(svc, `/data/trusted_publishers?id=eq.${enc(publisher.id)}&select=public_key`),
     ])
     if (duplicate) throw new HttpError(409, 'Nguồn này đã có trong danh sách')
+    if (publisher.id === NATIONAL_ID && !pinned) throw new HttpError(400, 'Nguồn quốc gia chỉ được ghim qua NATIONAL_PUBLIC_KEY')
     // A key that changes silently is the attack pinning prevents, so a known publisher never gets a second key.
     if (pinned && pinned.public_key !== publisher.publicKey) {
       throw new HttpError(409, `Nhà phát hành "${publisher.id}" đã được tin cậy với một khoá khác. Không thể thay khoá`)
@@ -147,10 +154,16 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch }) {
         method: 'POST', body: [{ id: publisher.id, name: publisher.name, public_key: publisher.publicKey, fingerprint: wanted, added_by: actor }],
       })
     }
-    const [row] = await gw(svc, '/data/package_sources', {
-      method: 'POST', body: [{ name: publisher.name, url: base, publisher_id: publisher.id, catalog, last_ok_at: new Date().toISOString() }],
-    })
-    return row
+    try {
+      const [row] = await gw(svc, '/data/package_sources', {
+        method: 'POST', body: [{ name: publisher.name, url: base, publisher_id: publisher.id, catalog, last_ok_at: new Date().toISOString() }],
+      })
+      return row
+    } catch (err) {
+      // A pin with no source behind it would trust the key without the designer ever seeing the source listed.
+      if (!pinned) await gw(svc, `/data/trusted_publishers?id=eq.${enc(publisher.id)}`, { method: 'DELETE' })
+      throw err
+    }
   }
 
   async function list() {
