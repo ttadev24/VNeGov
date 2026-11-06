@@ -108,3 +108,10 @@ test('seed publishes the services not edited by a designer, as seed, then syncs 
 test('every seeded service passes the designer validation', () => {
   for (const s of data.services) assert.deepEqual(validateService(s, [], [...articles.keys()]), [], s.identifier)
 })
+
+test('SEED_SERVICES=false seeds laws but publishes no service', async () => {
+  let published = 0
+  const gw = async () => []
+  await seed({ gw, svc: 'token', readData: () => data, sync: async () => ({}), publish: async () => { published++ }, seedServices: false })
+  assert.equal(published, 0)
+})

@@ -80,7 +80,7 @@ export default function GraphPage() {
   return (
     <section aria-labelledby="h-graph">
       <h2 id="h-graph">Đồ thị: từ phường cũ đến căn cứ pháp lý</h2>
-      <p className="lead">Nhập tên phường/xã cũ hoặc mới. Sơ đồ đi từ đơn vị cũ, qua phường/xã mới, đến các thủ tục áp dụng ở TP.HCM và Điều luật làm căn cứ.</p>
+      <p className="lead">Nhập tên phường/xã cũ hoặc mới. Sơ đồ đi từ đơn vị cũ, qua phường/xã mới, đến các thủ tục áp dụng và Điều luật làm căn cứ.</p>
       <form className="ask-form" onSubmit={show}>
         <label htmlFor="ward-name">Tên phường/xã</label>
         <div className="ask-line">

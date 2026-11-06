@@ -108,7 +108,7 @@ export default function AskPage() {
     if (r.kind === 'ask-district') {
       return (
         <>
-          <p>Có nhiều “{r.name}” ở TP.HCM. Bạn hỏi về quận/huyện nào?</p>
+          <p>Có nhiều “{r.name}”. Bạn hỏi về quận/huyện nào?</p>
           <div className="choices">
             {r.districts.map((d) => <button key={d} type="button" className="secondary" disabled={!isLatest(m)} onClick={() => chooseDistrict(m, d)}>{d}</button>)}
           </div>

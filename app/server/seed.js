@@ -38,7 +38,9 @@ export const readData = () => ({ laws: readJson('laws', '.json'), services: read
  * Upserts laws and articles, publishes the services (deploying their processes), then refreshes the RAG chunks.
  * A service a designer has edited (updated_by not 'seed') is left alone.
  */
-export async function seed({ gw, svc, readData: read = readData, sync = syncChunks, publish = publishService }) {
+export async function seed({
+  gw, svc, readData: read = readData, sync = syncChunks, publish = publishService, seedServices = process.env.SEED_SERVICES !== 'false',
+}) {
   const { laws, services } = read()
   const lawRows = laws.map((l) => ({
     slug: l.slug, number: l.number, title: l.title, issuer: l.issuer,
@@ -59,7 +61,7 @@ export async function seed({ gw, svc, readData: read = readData, sync = syncChun
 
   const edited = new Set((await gw(svc, '/data/services?select=code,updated_by'))
     .filter((r) => r.updated_by !== SEED).map((r) => r.code))
-  const fresh = services.filter((s) => !edited.has(s.identifier))
+  const fresh = seedServices ? services.filter((s) => !edited.has(s.identifier)) : []
   // Chunks are refreshed once below, not after each service.
   for (const s of fresh) await publish(svc, s, SEED, { gw, sync: async () => ({}) })
   return { laws: lawRows.length, articles: articleRows.length, services: fresh.length, ...(await sync({ gw, svc })) }

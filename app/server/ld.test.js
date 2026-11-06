@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { buildApp } from './index.js'
 import { HttpError } from './forms.js'
-import { CONTEXT, uri, areaLd, legacyAreaLd, serviceLd, articleLd, graphLd } from './ld.js'
+import { CONTEXT, uri, areaLd, legacyAreaLd, serviceLd, articleLd, graphLd, provinceLd } from './ld.js'
 
 const PUBLIC = process.env.PUBLIC_URL ?? 'http://localhost:8000'
 const legacyRow = (code, new_code) => ({ code, name: 'Phường Hiệp Thành', district: 'Thành phố Thủ Dầu Một', province: 'Tỉnh Bình Dương', new_code, is_default: true })
@@ -145,4 +145,12 @@ test('a browser gets the entity page', { skip: !existsSync(new URL('../web/out/i
   const res = await get('/id/area/25750', 'text/html')
   assert.equal(res.statusCode, 200)
   assert.match(res.headers['content-type'], /^text\/html/)
+})
+
+test('service and province follow the instance', (t) => {
+  process.env.INSTANCE_PROVINCE_CODE = '75'
+  process.env.INSTANCE_PROVINCE_NAME = 'Tỉnh Đồng Nai'
+  t.after(() => { delete process.env.INSTANCE_PROVINCE_CODE; delete process.env.INSTANCE_PROVINCE_NAME })
+  assert.match(serviceLd({ code: 'x', jsonld: {} }).areaServed['@id'], /\/id\/area\/75$/)
+  assert.equal(provinceLd().name, 'Tỉnh Đồng Nai')
 })

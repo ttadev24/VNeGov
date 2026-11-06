@@ -20,6 +20,7 @@
 import { randomUUID } from 'node:crypto'
 import { gw, bffToken, putFile } from './platform.js'
 import { renderConfirmation, sha256Hex, formatDate } from './documents.js'
+import { instance } from './instance.js'
 
 const SYSTEM_ERROR = 'Lỗi hệ thống khi cấp giấy, vui lòng duyệt lại'
 
@@ -35,7 +36,7 @@ export const CERTIFICATES = {
   '1.004873': {
     title: 'GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN',
     body: ({ holderName, birth, wardName }) =>
-      `Xác nhận ${holderName}, sinh ngày ${birth}, hiện chưa đăng ký kết hôn với ai tại ${wardName}, TP. Hồ Chí Minh.`,
+      `Xác nhận ${holderName}, sinh ngày ${birth}, hiện chưa đăng ký kết hôn với ai tại ${wardName}, ${instance().place}.`,
   },
 }
 

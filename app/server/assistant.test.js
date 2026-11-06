@@ -22,6 +22,7 @@ import assert from 'node:assert/strict'
 import { ask, validateCitations, REFERRAL } from './assistant.js'
 import { buildAreaIndex } from './areas.js'
 import { HttpError } from './forms.js'
+import { outsideRows } from './routes/public.js'
 
 const old = (code, name, district, new_code, is_default = true) =>
   ({ code, name, district, province: 'Thành phố Hồ Chí Minh', new_code, is_default })
@@ -287,4 +288,11 @@ test('a citation with a wrong part suffix counts as the retrieved part of that s
   assert.deepEqual((await say(['article:luat-ho-tich-2014/dieu-16#p1'])).citations.map((c) => c.id), ['article:luat-ho-tich-2014/dieu-16'])
   assert.deepEqual((await say(['article:nq-18-2026-hdnd-hcm/phu-luc'])).citations.map((c) => c.id), ['article:nq-18-2026-hdnd-hcm/phu-luc#p2'])
   assert.equal((await say(['article:luat-ho-tich-2014/dieu-99'])).kind, 'referred')
+})
+
+test('a ward whose province is the instance is not outside, and env changes apply per call', (t) => {
+  assert.ok(outsideRows().some((r) => r.province === 'Đồng Nai'))
+  process.env.INSTANCE_NAME = 'Đồng Nai'
+  t.after(() => { delete process.env.INSTANCE_NAME })
+  assert.ok(outsideRows().length > 0 && outsideRows().every((r) => r.province !== 'Đồng Nai'))
 })

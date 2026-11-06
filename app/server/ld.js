@@ -18,6 +18,8 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 
+import { instance } from './instance.js'
+
 export const CONTEXT = {
   '@vocab': 'https://schema.org/',
   dcterms: 'http://purl.org/dc/terms/',
@@ -29,7 +31,6 @@ export const CONTEXT = {
   x: `${process.env.PUBLIC_URL ?? 'http://localhost:8000'}/vocab#`,
 }
 
-export const HCM_CODE = '79'
 const LEGACY_END = '2025-07-01' // two-tier local government starts; old units stop existing
 const unique = (list) => [...new Set(list)]
 
@@ -37,11 +38,12 @@ const unique = (list) => [...new Set(list)]
 export const uri = (kind, ...parts) =>
   `${process.env.PUBLIC_URL ?? 'http://localhost:8000'}/id/${kind}/${parts.map(encodeURIComponent).join('/')}`
 
-const hcmRef = () => ({ '@id': uri('area', HCM_CODE) })
+const provinceRef = () => ({ '@id': uri('area', instance().provinceCode) })
 
-export const provinceLd = () => ({
-  '@context': CONTEXT, '@id': uri('area', HCM_CODE), '@type': 'AdministrativeArea', identifier: HCM_CODE, name: 'Thành phố Hồ Chí Minh',
-})
+export const provinceLd = () => {
+  const { provinceCode, provinceName } = instance()
+  return { '@context': CONTEXT, '@id': uri('area', provinceCode), '@type': 'AdministrativeArea', identifier: provinceCode, name: provinceName }
+}
 
 /** area: api.areas row; legacyRows: api.legacy_areas rows whose new_code is this area. */
 export const areaLd = (area, legacyRows) => ({
@@ -50,7 +52,7 @@ export const areaLd = (area, legacyRows) => ({
   '@type': 'AdministrativeArea',
   identifier: area.code,
   name: area.name,
-  containedInPlace: hcmRef(),
+  containedInPlace: provinceRef(),
   geo: { '@type': 'GeoCoordinates', latitude: area.lat, longitude: area.lon },
   replaces: unique(legacyRows.map((r) => uri('legacy-area', r.code))),
 })
@@ -70,12 +72,12 @@ export const legacyAreaLd = (legacy, newAreas) => ({
 const articleUri = (id) => uri('law', ...id.split('/'))
 
 // The stored document may carry any @id/@context; the URI scheme and vocabulary are ours.
-// Stored legislation entries are article ids ('<slug>/dieu-<n>'); every service serves TP.HCM.
+// Stored legislation entries are article ids ('<slug>/dieu-<n>'); every service serves the instance's province.
 export const serviceLd = (row) => ({
   ...row.jsonld,
   '@context': CONTEXT,
   '@id': uri('service', row.code),
-  areaServed: hcmRef(),
+  areaServed: provinceRef(),
   legislation: (row.jsonld?.legislation ?? []).map((id) => (id.startsWith('http') ? id : articleUri(id))),
 })
 
