@@ -41,40 +41,40 @@ async function failure(res) {
   return Object.assign(new Error(message), { status: res.status, errors, overwrite: body?.overwrite === true })
 }
 
-async function request(url, { method = 'GET', body, headers = {} } = {}) {
+// A Blob is sent as it is, with the caller's Content-Type; any other body goes as JSON.
+function bodyOf(body) {
   const isJson = body !== undefined && !(body instanceof Blob)
-  const res = await fetch(url, {
-    method,
-    headers: { ...(isJson && { 'Content-Type': 'application/json' }), ...headers },
-    body: isJson ? JSON.stringify(body) : body,
-  })
+  return { type: isJson ? { 'Content-Type': 'application/json' } : {}, body: isJson ? JSON.stringify(body) : body }
+}
+
+// The token of a signed-in user, fresh for at least 30 seconds; a visitor who is not signed in is sent to log in first.
+async function signedIn() {
+  if (!kc.authenticated) {
+    await login()
+    throw new Error('Cần đăng nhập')
+  }
+  await kc.updateToken(30)
+  return kc.token
+}
+
+async function request(url, { method = 'GET', body, headers = {} } = {}) {
+  const sent = bodyOf(body)
+  const res = await fetch(url, { method, headers: { ...sent.type, ...headers }, body: sent.body })
   if (!res.ok) throw await failure(res)
   return res.headers.get('content-type')?.includes('json') ? res.json() : res.blob()
 }
 
 /** Signed-in call to /api; a visitor who is not signed in is sent to log in first. */
 export async function api(path, options = {}) {
-  if (!kc.authenticated) {
-    await login()
-    throw new Error('Cần đăng nhập')
-  }
-  await kc.updateToken(30)
-  return request(`/api${path}`, { ...options, headers: { Authorization: `Bearer ${kc.token}`, ...options.headers } })
+  const token = await signedIn()
+  return request(`/api${path}`, { ...options, headers: { Authorization: `Bearer ${token}`, ...options.headers } })
 }
 
 /** Signed-in POST to /api whose answer is JSON lines; onLine sees each line as it arrives. A non-2xx answer throws like api(). A Blob body is sent as it is, with the caller's headers. */
 export async function apiStream(path, { body, headers = {} } = {}, onLine) {
-  if (!kc.authenticated) {
-    await login()
-    throw new Error('Cần đăng nhập')
-  }
-  await kc.updateToken(30)
-  const raw = body instanceof Blob
-  const res = await fetch(`/api${path}`, {
-    method: 'POST',
-    headers: { ...(!raw && { 'Content-Type': 'application/json' }), ...headers, Authorization: `Bearer ${kc.token}` },
-    body: raw ? body : JSON.stringify(body),
-  })
+  const token = await signedIn()
+  const sent = bodyOf(body)
+  const res = await fetch(`/api${path}`, { method: 'POST', headers: { ...sent.type, ...headers, Authorization: `Bearer ${token}` }, body: sent.body })
   if (!res.ok) throw await failure(res)
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
