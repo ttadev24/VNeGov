@@ -24,10 +24,14 @@ cd "$(dirname "$0")/.."
 NATIONAL_REF=2.000815/quoc-gia@1.0.0
 HCM_REF=2.000815/hcm@1.0.0
 DONG_NAI_REF=2.000815/dong-nai@1.0.0
+NATIONAL_NEXT_REF=2.000815/quoc-gia@2.0.0
+NEXT_RELEASES=data/national/releases-2.json # national 1.0.0 as before, plus 2.0.0 with the deadline cut from P1D (8 hours) to PT4H
+FLOW_GUARD='Tổng số giờ của luồng (8) vượt thời hạn giải quyết (4 giờ)'
 DONG_NAI_WARD=26068 # ward_code of canbo.dongnai in platform/keycloak/realm-dong-nai.json
 HCM=http://localhost:8100
 DONG_NAI=http://localhost:8200
 HCM_ALIAS=http://app-hcm:8000
+DONG_NAI_ALIAS=http://app-dong-nai:8000
 MAX_INSTALL_MS=30000
 INSTALL_STEPS='fetch verify schema compose guards deploy ledger'
 UNREACHABLE='Không kết nối được'
@@ -177,4 +181,123 @@ check "procedure is public again" 1 "$(curl -s --max-time 30 "$DONG_NAI/public/s
 check "a fresh install has no previous version to go back to" true "$(post "$DONG_NAI" "$dongnai" /packages/rollback '{"code":"2.000815"}' | jq '.message | contains("chưa có bản trước")')"
 check "the refused rollback changed nothing" "$HCM_REF" "$(running)"
 
-echo "PASS: Đồng Nai installed $HCM_REF in $ms ms with the national source stopped"
+# The national law shortens the deadline: Đồng Nai fits its flow, upgrades, schedules, lets the ticker upgrade, goes back and removes.
+# Requests filed before each of these go on to the officer's decision.
+today=$(TZ=Asia/Ho_Chi_Minh date +%F)
+yesterday=$(TZ=Asia/Ho_Chi_Minh date -d yesterday +%F)
+later=$(TZ=Asia/Ho_Chi_Minh date -d '+30 days' +%F)
+designer() { token 8280 quantri.dongnai dong-nai; }
+uri() { jq -rn --arg v "$1" '$v | @uri'; }
+send() { curl -s -o "$work/reply.json" -w '%{http_code}' --max-time 120 -H "Authorization: Bearer $2" -H 'Content-Type: application/json' -d "$4" "$1/api$3"; } # app token path body: prints the status, the body is in reply.json
+file_request() { post "$DONG_NAI" "$(token 8280 dan.dongnai dong-nai)" /requests "{\"serviceCode\":\"2.000815\",\"wardCode\":\"$DONG_NAI_WARD\",\"values\":$values}" | jq -r '.processInstanceId // empty'; }
+request_status() { get "$DONG_NAI" "$(token 8280 dan.dongnai dong-nai)" /requests | jq -r --arg p "$1" '.[] | select(.process_instance_id == $p) | .status'; }
+review_task() { # pid: waits up to 3 minutes, past the 2-minute AI timer, for the review task of this request
+  local t
+  for _ in $(seq 90); do
+    t=$(get "$DONG_NAI" "$(token 8280 canbo.dongnai dong-nai)" /tasks | jq -r --arg p "$1" '.[]? | select(.processInstanceId == $p and .taskDefinitionKey == "review") | .id')
+    [ -n "$t" ] && { echo "$t"; return; }
+    sleep 2
+  done
+}
+approve() { send "$DONG_NAI" "$(token 8280 canbo.dongnai dong-nai)" "/tasks/$1" '{"decision":"duyet"}'; }
+flow_hours() { sql dong-nai "select string_agg(s->>'so_gio', ' ' order by n) from api.services, jsonb_array_elements(jsonld->'x:flow') with ordinality as f(s, n) where code = '2.000815'"; }
+draft_hours() { sql dong-nai "select string_agg(s->>'so_gio', ' ' order by n) from api.services, jsonb_array_elements(draft->'x:flow') with ordinality as f(s, n) where code = '2.000815'"; }
+worker_vars() { stack dong-nai exec -T postgres psql -U postgres -d flowable -tAc "select string_agg(name_, ' ' order by name_) from act_hi_varinst where proc_inst_id_ = '$1' and name_ in ('aiNotes', 'workerError')"; }
+installation() { sql dong-nai "select concat_ws(' ', package_ref, national_ref, coalesce(scheduled, '-'), coalesce(scheduled_from::text, '-')) from api.installations where service_code = '2.000815'"; }
+based_on_national() { sql dong-nai "select based_on->>'quoc_gia' from api.packages where code = '2.000815' and publisher_id = 'dong-nai' and version = '$1'"; }
+update_to() { get "$DONG_NAI" "$(designer)" /packages/updates | jq -r '.[] | select(.code == "2.000815" and .kind == "national") | "\(.current) \(.target)"'; }
+
+check "Đồng Nai runs the TP.HCM flow of 2 + 4 + 2 hours" "$HCM_REF|2 4 2" "$(running)|$(flow_hours)"
+pid=$(file_request)
+check "a citizen files a request before the law changes" true "$([ -n "$pid" ] && echo true || echo false)"
+review=$(review_task "$pid")
+check "canbo.dongnai has the request to review" true "$([ -n "$review" ] && echo true || echo false)"
+
+NATIONAL_RELEASES=$NEXT_RELEASES stack quoc-gia up -d --force-recreate
+# The source listens a moment after its container starts.
+for _ in $(seq 30); do
+  post "$DONG_NAI" "$(designer)" /sources/refresh '{}' > "$work/sources.json"
+  jq -e '.[] | select(.publisher_id == "quoc-gia") | .last_error == null' "$work/sources.json" >/dev/null && break
+  sleep 2
+done
+check "the national source is back" null "$(jq -r '.[] | select(.publisher_id == "quoc-gia") | .last_error' "$work/sources.json")"
+check "Đồng Nai sees the national update" "$NATIONAL_REF $NATIONAL_NEXT_REF" "$(update_to)"
+
+dongnai=$(designer)
+get "$DONG_NAI" "$dongnai" "/packages/compare?a=$(uri "$HCM_REF")&b=$(uri "$NATIONAL_NEXT_REF")" > "$work/compare.json"
+check "the comparison shows the national deadline change" "P1D PT4H" "$(jq -r '.changes.national[] | select(.field == "processingTime") | "\(.before) \(.after)"' "$work/compare.json")"
+check "the comparison guards the 8-hour flow" "$FLOW_GUARD" "$(jq -r '.guards | join("; ")' "$work/compare.json")"
+check "the preview guards it too" "$FLOW_GUARD" "$(get "$DONG_NAI" "$dongnai" "/packages/preview?code=2.000815&target=$(uri "$NATIONAL_NEXT_REF")" | jq -r '.guards | join("; ")')"
+services_before=$(services_hash)
+refusals_before=$(refusals)
+check "the upgrade is refused" 400 "$(send "$DONG_NAI" "$dongnai" /packages/upgrade "{\"code\":\"2.000815\",\"target\":\"$NATIONAL_NEXT_REF\",\"from\":\"$today\"}")"
+check "the refusal names the guard" "$FLOW_GUARD" "$(jq -r '.errors | join("; ")' "$work/reply.json")"
+check "the refused upgrade installs nothing" "$HCM_REF|$services_before" "$(running)|$(services_hash)"
+check "the ledger records the refused upgrade" "$((refusals_before + 1))" "$(refusals)"
+
+# The designer fits the flow into the new 4 hours in the Studio; the release still builds on the national 1.0.0 it runs.
+row=$(get "$DONG_NAI" "$dongnai" /designer/services | jq -c '.[] | select(.code == "2.000815")')
+edited=$(jq -c '(.draft // .jsonld) + {"x:flow": (.flow | .[0].so_gio = 1 | .[1].so_gio = 2 | .[2].so_gio = 1)}' <<<"$row")
+check "Đồng Nai saves a 4-hour flow" true "$(put "$DONG_NAI" "$dongnai" /designer/services/2.000815 "$edited" | jq .saved)"
+check "Đồng Nai publishes the 4-hour flow" 2.000815/dong-nai@1.1.0 "$(post "$DONG_NAI" "$dongnai" /designer/services/2.000815/publish '{}' | jq -r .ref)"
+check "the release keeps the national 1.0.0" "2.000815/dong-nai@1.1.0 $NATIONAL_REF - -|1 2 1" "$(installation)|$(flow_hours)"
+upgrades_before=$(events nang-cap)
+check "Đồng Nai upgrades to the national 2.0.0" 2.000815/dong-nai@1.2.0 "$(post "$DONG_NAI" "$(designer)" /packages/upgrade "{\"code\":\"2.000815\",\"target\":\"$NATIONAL_NEXT_REF\",\"from\":\"$today\"}" | jq -r .ref)"
+check "the upgrade runs on the national 2.0.0" "2.000815/dong-nai@1.2.0 $NATIONAL_NEXT_REF - -|$NATIONAL_NEXT_REF" "$(installation)|$(based_on_national 1.2.0)"
+check "the running deadline is the national 4 hours" '"PT4H"|1 2 1' "$(sql dong-nai "select jsonld->'processingTime' from api.services where code = '2.000815'")|$(flow_hours)"
+check "the ledger records the upgrade" "$((upgrades_before + 1))" "$(events nang-cap)"
+check "no update is left" '' "$(update_to)"
+
+check "the request filed before the upgrade is still open" dang-xu-ly "$(request_status "$pid")"
+check "canbo.dongnai approves it after the upgrade" 200 "$(approve "$review")"
+check "the citizen sees it approved" da-duyet "$(request_status "$pid")"
+
+# Going back to 1.1.0 brings back the national 1.0.0, so the upgrade can be scheduled; nothing is built until the day.
+rollbacks_before=$(events quay-lai)
+check "Đồng Nai goes back to 1.1.0" 2.000815/dong-nai@1.1.0 "$(post "$DONG_NAI" "$(designer)" /packages/rollback '{"code":"2.000815"}' | jq -r .ref)"
+check "the national update is offered again" "$NATIONAL_REF $NATIONAL_NEXT_REF" "$(update_to)"
+schedules_before=$(events hen)
+check "Đồng Nai schedules the upgrade" "$later" "$(post "$DONG_NAI" "$(designer)" /packages/upgrade "{\"code\":\"2.000815\",\"target\":\"$NATIONAL_NEXT_REF\",\"from\":\"$later\"}" | jq -r .scheduled)"
+check "the schedule is stored and 1.1.0 still runs" "2.000815/dong-nai@1.1.0 $NATIONAL_REF $NATIONAL_NEXT_REF $later" "$(installation)"
+check "the ledger records the schedule" "$((schedules_before + 1))|Nâng cấp từ ngày $later" "$(events hen)|$(sql dong-nai "select reason from api.package_events where kind = 'hen' order by seq desc limit 1")"
+check "nothing is built before the day" 0 "$(sql dong-nai "select count(*) from api.packages where code = '2.000815' and publisher_id = 'dong-nai' and version = '1.3.0'")"
+# Work in progress in the Studio must outlive every package change that publishes over the service row.
+check "the designer keeps a 1 + 1 + 1 draft in the Studio" true "$(put "$DONG_NAI" "$(designer)" /designer/services/2.000815 "$(jq -c '."x:flow" |= map(.so_gio = 1)' <<<"$edited")" | jq .saved)"
+
+# The day comes: the ticker, once a minute, finds the schedule due and upgrades without anyone.
+sql dong-nai "update api.installations set scheduled = '$NATIONAL_NEXT_REF', scheduled_from = '$yesterday' where service_code = '2.000815'" >/dev/null
+for _ in $(seq 45); do
+  [ "$(installation)" = "2.000815/dong-nai@1.3.0 $NATIONAL_NEXT_REF - -" ] && break
+  sleep 2
+done
+check "the ticker upgrades a due schedule within 90 s" "2.000815/dong-nai@1.3.0 $NATIONAL_NEXT_REF - -" "$(installation)"
+check "the ledger records the ticker's upgrade" "2.000815/dong-nai@1.3.0 he-thong" "$(sql dong-nai "select package_ref || ' ' || actor from api.package_events where kind = 'nang-cap' order by seq desc limit 1")"
+check "the ticker's package starts on the due day" "$yesterday|$NATIONAL_NEXT_REF" "$(sql dong-nai "select effective_from from api.packages where code = '2.000815' and publisher_id = 'dong-nai' and version = '1.3.0'")|$(based_on_national 1.3.0)"
+check "the ticker keeps the Studio draft" '1 1 1|1 2 1' "$(draft_hours)|$(flow_hours)"
+
+# The ticker's install kept 1.1.0 as the version before it, so going back succeeds.
+check "Đồng Nai goes back again" 2.000815/dong-nai@1.1.0 "$(post "$DONG_NAI" "$(designer)" /packages/rollback '{"code":"2.000815"}' | jq -r .ref)"
+check "the rollback keeps the Studio draft" '1 1 1' "$(draft_hours)"
+check "the ledger records both rollbacks" "$((rollbacks_before + 2))" "$(events quay-lai)"
+pid=$(file_request)
+check "a citizen files a request before the removal" true "$([ -n "$pid" ] && echo true || echo false)"
+removals_before=$(events go)
+check "Đồng Nai removes the procedure again" '{}' "$(post "$DONG_NAI" "$(designer)" /packages/remove '{"code":"2.000815"}' | jq -c .)"
+check "procedure is gone from the public catalogue again" 0 "$(curl -s --max-time 30 "$DONG_NAI/public/services" | jq '[.[] | select(.code == "2.000815")] | length')"
+check "the ledger records the removal" "$((removals_before + 1))" "$(events go)"
+check "Đồng Nai ledger chain holds" true "$(sql dong-nai "select api.verify_package_ledger() ->> 'ok'")"
+check "TP.HCM ledger chain holds" true "$(sql hcm "select api.verify_package_ledger() ->> 'ok'")"
+review=$(review_task "$pid")
+check "canbo.dongnai gets the request filed before the removal" true "$([ -n "$review" ] && echo true || echo false)"
+check "the AI notes worker handled it without error" aiNotes "$(worker_vars "$pid")"
+check "canbo.dongnai approves it after the removal" 200 "$(approve "$review")"
+check "the citizen sees it approved after the removal" da-duyet "$(request_status "$pid")"
+check "the removal keeps the Studio draft" '1 1 1' "$(draft_hours)"
+
+hcm=$(token 8180 quantri hcm)
+fingerprint=$(post "$HCM" "$hcm" /sources/preview "{\"url\":\"$DONG_NAI_ALIAS\"}" | jq -r .fingerprint)
+check "TP.HCM adds the Đồng Nai source" dong-nai "$(post "$HCM" "$hcm" /sources "{\"url\":\"$DONG_NAI_ALIAS\",\"fingerprint\":\"$fingerprint\"}" | jq -r .publisher_id)"
+check "TP.HCM sees every Đồng Nai package" "$(printf '2.000815/dong-nai@1.%s.0 ' 0 1 2 3 | xargs)" "$(get "$HCM" "$hcm" '/packages?q=2.000815' | jq -r '[.packages[] | select(.publisher == "dong-nai" and .trusted) | .ref] | sort | join(" ")')"
+
+stack quoc-gia stop
+echo "PASS: Đồng Nai installed $HCM_REF in $ms ms with the national source stopped, then upgraded, rolled back and removed it"
