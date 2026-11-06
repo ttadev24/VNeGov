@@ -87,36 +87,60 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     if (refOf(manifest) !== ref) throw new HttpError(400, `Gói nhận được là ${refOf(manifest)}, không phải ${ref}`)
   }
 
-  // A source can fail on its own, so a bad answer from one URL only moves on to the next.
-  async function obtain(svc, ref, accept = (bytes) => bytes) {
+  // Every copy can fail on its own, so a bad one only moves on to the next. A corrupt held copy falls through too;
+  // `repair` marks that case so the good bytes replace it.
+  async function obtain(svc, ref, accept) {
     const { code, publisher, version } = parseRef(ref)
     const [held] = await gw(svc, `/data/packages?code=eq.${enc(code)}&publisher_id=eq.${enc(publisher)}&version=eq.${enc(version)}&select=storage_key,origin_url`)
-    if (held) {
-      const bytes = Buffer.from(await (await getFile(held.storage_key)).arrayBuffer())
-      return { bytes, accepted: await accept(bytes), origin: held.origin_url, held: true }
-    }
-    let failure = new HttpError(404, `Không tìm thấy gói ${ref} trong kho hay trên nguồn nào đang bật`)
-    for (const url of await sources.locate(ref)) {
+    let tried = 0
+    let failure = null
+    const attempt = async (read, origin) => {
+      tried += 1
       try {
-        const bytes = await sources.download(url)
-        return { bytes, accepted: await accept(bytes), origin: url, held: false }
+        const bytes = await read()
+        return { bytes, accepted: await accept(bytes), origin }
       } catch (err) {
-        log.error({ err, url }, 'package source failed')
+        log.error({ err, ref, origin }, 'package copy refused')
         failure = err
+        return null
       }
     }
-    throw failure
+    if (held) {
+      const got = await attempt(async () => Buffer.from(await (await getFile(held.storage_key)).arrayBuffer()), held.origin_url)
+      if (got) return got
+    }
+    for (const url of await sources.locate(ref)) {
+      const got = await attempt(() => sources.download(url), url)
+      if (got) return { ...got, repair: Boolean(held) }
+    }
+    if (!failure) throw new HttpError(404, `Không tìm thấy gói ${ref} trong kho hay trên nguồn nào đang bật`)
+    throw new HttpError(failure.status ?? 502, `${failure.message} (đã thử ${tried} bản)`)
   }
 
-  const obtainNational = (svc, ref) => obtain(svc, ref, async (bytes) => {
-    const pkg = readPackage(bytes)
-    await checkSigned(svc, pkg)
-    checkRef(pkg.manifest, ref)
-    if (pkg.manifest.lop !== 'quoc-gia' || pkg.manifest.nha_phat_hanh !== NATIONAL.id) throw new HttpError(400, `${ref} không phải gói quốc gia`)
-    return pkg
-  })
+  // A package is immutable once held, and two refs can map to one file name because codes and publishers may hold "-".
+  async function isHeld(svc, pkg) {
+    const ref = refOf(pkg.manifest)
+    const [row] = await gw(svc, `/data/packages?file=eq.${enc(fileNameOf(ref))}&select=code,publisher_id,version,sha256`)
+    if (!row) return false
+    const heldRef = `${row.code}/${row.publisher_id}@${row.version}`
+    if (heldRef !== ref) throw new HttpError(409, `Gói ${ref} trùng tên tệp với gói ${heldRef} đang giữ`)
+    if (row.sha256 !== pkg.sha256) throw new HttpError(409, `Gói ${ref} đã có trong kho với nội dung khác. Gói đã giữ thì không đổi được, hãy phát hành phiên bản mới`)
+    return true
+  }
 
-  async function keep(svc, pkg, bytes, origin, legislation) {
+  async function obtainNational(svc, ref) {
+    const got = await obtain(svc, ref, async (bytes) => {
+      const pkg = readPackage(bytes)
+      await checkSigned(svc, pkg)
+      checkRef(pkg.manifest, ref)
+      if (pkg.manifest.lop !== 'quoc-gia' || pkg.manifest.nha_phat_hanh !== NATIONAL.id) throw new HttpError(400, `${ref} không phải gói quốc gia`)
+      return pkg
+    })
+    return { ...got, stored: await isHeld(svc, got.accepted) }
+  }
+
+  async function keep(svc, { accepted: pkg, bytes, origin, stored, repair }, legislation) {
+    if (stored && !repair) return
     const { manifest: m } = pkg
     const file = fileNameOf(refOf(m))
     const storageKey = `packages/${file}`
@@ -129,6 +153,23 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
         file, storage_key: storageKey, origin_url: origin, fetched_at: new Date().toISOString(),
       }],
     })
+  }
+
+  async function record(svc, code, { ref, baseRef, running, kind, actor }) {
+    try {
+      await gw(svc, '/data/installations', {
+        ...upsert,
+        body: [{
+          service_code: code, package_ref: ref, national_ref: baseRef,
+          previous: running?.package_ref === ref ? running.previous : running?.package_ref ?? null,
+          scheduled: null, scheduled_from: null, installed_at: new Date().toISOString(), installed_by: actor,
+        }],
+      })
+      await gw(svc, '/data/rpc/append_package_event', { method: 'POST', body: { p: { kind, package_ref: ref, reason: null, actor } } })
+    } catch (err) {
+      log.error({ err, ref }, 'package is live but its install record failed')
+      throw new HttpError(502, `Thủ tục ${code} đã chạy với gói ${ref} nhưng chưa ghi được sổ cài`)
+    }
   }
 
   async function install(request, actor, { onStep = () => {}, overwrite = false, kind = 'cai' } = {}) {
@@ -144,51 +185,56 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       installing.add(code)
       locked = code
     }
-    const step = async (name, work) => {
+    const begin = (name) => {
       current = name
       onStep({ step: name, status: 'running' })
-      try {
-        const result = await work()
-        onStep({ step: name, status: 'done' })
-        return result
-      } catch (err) {
-        onStep({ step: name, status: 'failed', message: err.message })
-        throw err
+    }
+    const finish = () => onStep({ step: current, status: 'done' })
+    const step = async (name, work) => {
+      begin(name)
+      const result = await work()
+      finish()
+      return result
+    }
+    // Fetch ends when the first bytes arrive; later copies of a { ref } are tried inside the verify row.
+    const verify = async (bytes) => {
+      if (current === 'fetch') {
+        finish()
+        begin('verify')
       }
+      const read = readPackage(bytes)
+      ref ??= refOf(read.manifest)
+      if (!locked) lock(read.manifest.ma)
+      await checkSigned(svc, read)
+      checkRef(read.manifest, ref)
+      return read
     }
 
     try {
-      const source = await step('fetch', async () => {
-        if (request.ref === undefined) {
-          svc = await bffToken()
-          return { bytes: request.upload ?? request.built, origin: null, held: false }
-        }
+      begin('fetch')
+      if (request.ref !== undefined) {
         const { code } = parseRef(request.ref)
         ref = request.ref
         lock(code)
-        svc = await bffToken()
-        return obtain(svc, ref)
-      })
-
-      const pkg = await step('verify', async () => {
-        const read = readPackage(source.bytes)
-        ref ??= refOf(read.manifest)
-        if (!locked) lock(read.manifest.ma)
-        await checkSigned(svc, read)
-        return read
-      })
+      }
+      svc = await bffToken()
+      const source = request.ref === undefined ? { bytes: request.upload ?? request.built, origin: null } : await obtain(svc, ref, verify)
+      source.accepted ??= await verify(source.bytes)
+      finish()
+      const pkg = source.accepted
       const { manifest } = pkg
       const baseRef = manifest.dua_tren.quoc_gia ?? null
 
       const running = await step('schema', async () => {
-        checkRef(manifest, ref)
         if (manifest.lop === 'quoc-gia') throw new HttpError(400, 'Gói quốc gia không cài trực tiếp được. Hãy dùng Lấy về rồi tạo lớp tỉnh trong Xưởng')
         if (baseRef && parseRef(baseRef).code !== manifest.ma) throw new HttpError(400, `Lớp nền ${baseRef} không cùng mã thủ tục ${manifest.ma}`)
         const code = enc(manifest.ma)
-        const [[installed], [service]] = await Promise.all([
+        const [[installed], [service], stored] = await Promise.all([
           gw(svc, `/data/installations?service_code=eq.${code}&select=package_ref,previous`),
           gw(svc, `/data/services?code=eq.${code}&select=status,draft`),
+          isHeld(svc, pkg),
         ])
+        source.stored = stored
         checkPlacement(manifest, installed, service, { kind, overwrite })
         return installed
       })
@@ -206,27 +252,20 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       })
 
       const published = await step('deploy', async () => {
-        if (base && !base.held) await keep(svc, base.accepted, base.bytes, base.origin, citedIn(base.accepted))
-        if (!source.held) await keep(svc, pkg, source.bytes, source.origin, service.legislation)
+        if (base) await keep(svc, base, citedIn(base.accepted))
+        await keep(svc, source, service.legislation)
         return publish(svc, service, actor, { gw, sync: async () => ({}) })
       })
 
-      await step('ledger', async () => {
-        await gw(svc, '/data/installations', {
-          ...upsert,
-          body: [{
-            service_code: published.code, package_ref: ref, national_ref: baseRef,
-            previous: running?.package_ref === ref ? running.previous : running?.package_ref ?? null,
-            scheduled: null, scheduled_from: null, installed_at: new Date().toISOString(), installed_by: actor,
-          }],
-        })
-        await gw(svc, '/data/rpc/append_package_event', { method: 'POST', body: { p: { kind, package_ref: ref, reason: null, actor } } })
-      })
-
-      // The citizen flow needs only the service row and the deployment, so embeddings never delay the install.
-      Promise.resolve().then(() => sync({ gw, svc })).catch((err) => log.error({ err }, 'chunk sync after install failed'))
+      try {
+        await step('ledger', () => record(svc, published.code, { ref, baseRef, running, kind, actor }))
+      } finally {
+        // The citizen flow needs only the service row and the deployment, so embeddings never delay the install.
+        Promise.resolve().then(() => sync({ gw, svc })).catch((err) => log.error({ err }, 'chunk sync after install failed'))
+      }
       return { ref, code: published.code, processKey: published.processKey, ms: Date.now() - started }
     } catch (err) {
+      onStep({ step: current, status: 'failed', message: err.message })
       if (REFUSING_STEPS.includes(current)) await recordRefusal(ref, err, actor)
       throw err
     } finally {
@@ -244,7 +283,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       await recordRefusal(ref, err, actor)
       throw err
     }
-    if (!got.held) await keep(svc, got.accepted, got.bytes, got.origin, citedIn(got.accepted))
+    await keep(svc, got, citedIn(got.accepted))
     return { ref }
   }
 
