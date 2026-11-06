@@ -95,7 +95,7 @@ test('a citizen gets 403 on every package API', async (t) => {
   const { call, calls } = await setup(t, { roles: ['citizen'] })
   const apis = [
     ['GET', '/api/packages'], ['GET', '/api/packages/installed'], ['POST', '/api/packages/install'], ['POST', '/api/packages/upload'],
-    ['POST', '/api/packages/pull'], ['GET', '/api/packages/updates'], ['GET', '/api/packages/preview'], ['POST', '/api/packages/upgrade'],
+    ['POST', '/api/packages/pull'], ['GET', '/api/packages/updates'], ['GET', '/api/packages/preview'], ['GET', '/api/packages/compare'], ['POST', '/api/packages/upgrade'],
     ['GET', '/api/sources'], ['POST', '/api/sources'], ['POST', '/api/sources/preview'],
     ['POST', '/api/sources/refresh'], ['PATCH', '/api/sources/1'],
   ]
@@ -265,6 +265,19 @@ test('updates and preview come from the store; preview checks its query first', 
   assert.deepEqual(seen, [[UPGRADE.code, UPGRADE.target]])
   for (const query of ['', `code=${UPGRADE.code}`, `target=${UPGRADE.target}`, `code=x&target=${UPGRADE.target}`, `code=${UPGRADE.code}&target=x`]) {
     assert.equal((await call('GET', `/api/packages/preview?${query}`)).statusCode, 400, query)
+  }
+  assert.equal(seen.length, 1)
+})
+
+test('compare passes both refs to the store after checking them', async (t) => {
+  const seen = []
+  const store = { ...installStore(), compare: async (a, b) => { seen.push([a, b]); return { guards: [] } } }
+  const { call } = await setup(t, { store })
+  const ok = await call('GET', `/api/packages/compare?a=${encodeURIComponent(REF)}&b=${encodeURIComponent(UPGRADE.target)}`)
+  assert.deepEqual([ok.statusCode, ok.json()], [200, { guards: [] }])
+  assert.deepEqual(seen, [[REF, UPGRADE.target]])
+  for (const query of ['', `a=${REF}`, `b=${UPGRADE.target}`, `a=x&b=${UPGRADE.target}`, `a=${REF}&b=2.000815/quoc-gia`, `a=${REF}&a=${REF}&b=${UPGRADE.target}`]) {
+    assert.equal((await call('GET', `/api/packages/compare?${query}`)).statusCode, 400, query)
   }
   assert.equal(seen.length, 1)
 })

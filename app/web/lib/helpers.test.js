@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fmtDate, citationHref, askHistory, mergeDraft, dateInputValue, moved, withCertificate, wardChain, entityRows, domainOf } from './helpers.js'
+import { fmtDate, citationHref, askHistory, mergeDraft, dateInputValue, moved, withCertificate, wardChain, entityRows, domainOf, durationText, valueText } from './helpers.js'
 
 test('dates show as dd/mm/yyyy in the ward calendar', () => {
   assert.equal(fmtDate('2026-11-04T10:15:00.000+07:00'), '04/11/2026')
@@ -136,4 +136,31 @@ test('domainOf colours a service by its code, then by words in its name', () => 
   assert.equal(domainOf('', 'CẤP GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN'), 'hon-nhan')
   assert.equal(domainOf('x', 'Đăng ký thường trú'), 'khac')
   assert.equal(domainOf(undefined, undefined), 'khac')
+})
+
+test('durationText reads an ISO 8601 working time in words and leaves anything else as it is', () => {
+  assert.equal(durationText('P1D'), '1 ngày làm việc')
+  assert.equal(durationText('PT4H'), '4 giờ làm việc')
+  assert.equal(durationText('P2W3DT4H'), '2 tuần 3 ngày 4 giờ làm việc')
+  assert.equal(durationText('P1M'), 'P1M')
+  assert.equal(durationText('P'), 'P')
+  assert.equal(durationText(undefined), '')
+})
+
+test('valueText shows each compared field the way a clerk reads it', () => {
+  assert.equal(valueText('processingTime', 'PT4H'), '4 giờ làm việc')
+  assert.equal(valueText('offers', { price: 2000, priceCurrency: 'VND', description: 'Một trang' }), '2.000 đồng: Một trang')
+  assert.equal(valueText('offers', { price: 0, priceCurrency: 'VND' }), '0 đồng')
+  assert.equal(valueText('documentsRequired', [{ name: 'Bản chính' }, { name: 'Bản sao' }]), 'Bản chính; Bản sao')
+  assert.equal(valueText('legislation', ['a/dieu-1', 'b/dieu-2']), 'a/dieu-1, b/dieu-2')
+  assert.equal(valueText('x:fields', [{ label: 'Họ tên' }, { label: 'Số trang' }]), '2 trường: Họ tên, Số trang')
+  assert.equal(valueText('x:flow', [{ ten: 'Tiếp nhận', so_gio: 2 }, { ten: 'Ký', so_gio: 1 }]), 'Tổng 3 giờ qua 2 bước: Tiếp nhận 2 giờ, Ký 1 giờ')
+  assert.equal(valueText('x:issuesCertificate', false), 'Không cấp giấy')
+  assert.equal(valueText('x:certificateValidityMonths', 12), '12 tháng')
+  assert.equal(valueText('x:jurisdiction', 'bat-ky'), 'Nộp ở phường, xã nào cũng được')
+  assert.equal(valueText('name', 'Chứng thực'), 'Chứng thực')
+  assert.equal(valueText('provider', { name: 'UBND' }), '{"name":"UBND"}')
+  assert.equal(valueText('offers', undefined), 'Không có')
+  assert.equal(valueText('x:flow', 'hỏng'), '"hỏng"')
+  assert.equal(valueText('offers', { price: 'hai nghìn' }), '{"price":"hai nghìn"}')
 })

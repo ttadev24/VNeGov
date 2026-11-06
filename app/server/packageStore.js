@@ -17,10 +17,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { isDeepStrictEqual } from 'node:util'
 import { publish, validateService } from './designer.js'
 import { GENERIC_ERROR, HttpError } from './forms.js'
 import { instance } from './instance.js'
-import { LOCKED_FIELDS, compose, defaultFlow, guardErrors, lockedValues, provinceFiles } from './layers.js'
+import { LOCKED_FIELDS, compose, defaultFlow, diffServices, guardErrors, lockedValues, provinceFiles } from './layers.js'
 import { buildPackage, bumpMinor, compareVersions, fileNameOf, fingerprintOf, instanceKey, parseRef, readPackage, refOf, verifySignature } from './package.js'
 
 export const STEPS = ['fetch', 'verify', 'schema', 'compose', 'guards', 'deploy', 'ledger']
@@ -102,6 +103,35 @@ function checkPlacement(manifest, running, service, { kind, overwrite }) {
   }
   const reason = overwrite ? null : overwriteReason(manifest, running, service)
   if (reason) throw Object.assign(new HttpError(409, reason), { overwrite: true })
+}
+
+// A fee is the province's own when it differs from the fee of the national layer under it.
+const overrides = ({ service, national }) => national !== null && !isDeepStrictEqual(service.offers, national.data['thu-tuc.yaml']?.offers)
+// The layer whose citations a side starts from: its national package, or its own thu-tuc.yaml when it has none.
+const nationalCites = ({ national, pkg }) => citedIn(national ?? pkg)
+
+// diffServices sorts by field; here a fee or citation change goes to the layer it came from.
+function changesOf(before, after, override) {
+  const { national, province } = diffServices(before.service, after.service)
+  const fromNational = (c) => {
+    if (c.field === 'offers') return !override.before && !override.after
+    if (c.field === 'legislation') return !isDeepStrictEqual(nationalCites(before), nationalCites(after))
+    return national.includes(c)
+  }
+  const marked = (c) => ({ ...c, override: c.field === 'offers' && override.after })
+  // Each layer keeps its own rows first, so a moved row lands after them.
+  return {
+    national: [...national, ...province].filter(fromNational).map(marked),
+    province: [...province, ...national].filter((c) => !fromNational(c)).map(marked),
+  }
+}
+
+// Only citations whose text differs, null on the side that does not cite them.
+function excerptChanges(before, after) {
+  const [was, now] = [before, after].map((side) => new Map(side.excerpts.map((e) => [e.id, e.trich])))
+  return [...new Set([...was.keys(), ...now.keys()])]
+    .map((id) => ({ id, before: was.get(id) ?? null, after: now.get(id) ?? null }))
+    .filter((e) => e.before !== e.after)
 }
 
 export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log }) {
@@ -457,7 +487,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const svc = await bffToken()
     const [installs, held, published] = await Promise.all([
       gw(svc, '/data/installations?select=*&order=service_code'),
-      gw(svc, '/data/packages?select=code,publisher_id,version,layer,name,effective_from,reviewed&order=code,version'),
+      gw(svc, '/data/packages?select=code,publisher_id,version,layer,name,effective_from,reviewed,based_on&order=code,version'),
       gw(svc, '/data/services?status=eq.xuat-ban&select=code,name&order=code'),
     ])
     const metaOf = new Map(held.map((p) => [`${p.code}/${p.publisher_id}@${p.version}`, p]))
@@ -530,6 +560,17 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     }
   }
 
+  // The province files run on unchanged over the new national layer, under its name, as a rebase signs them.
+  const rebased = (national, province) => composed(national, { manifest: { ...province.manifest, ten: national.manifest.ten }, data: province.data })
+
+  // A province package as it runs: over the national layer it names, fetched and checked like install does.
+  async function onBase(svc, pkg) {
+    const baseRef = pkg.manifest.dua_tren.quoc_gia
+    if (baseRef && parseRef(baseRef).code !== pkg.manifest.ma) throw new HttpError(400, `Lớp nền ${baseRef} không cùng mã thủ tục ${pkg.manifest.ma}`)
+    const national = baseRef ? (await obtainNational(svc, baseRef)).accepted : null
+    return { ...composed(national, pkg), national }
+  }
+
   // What replacing the running package with `manifest` would lose, for the user to confirm; null when nothing is lost.
   function replaces(manifest, installation) {
     const { publisher } = parseRef(installation.package_ref)
@@ -547,7 +588,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const [national, running] = await Promise.all([obtainNational(svc, target), obtainSigned(svc, installation.package_ref)])
     const nat = national.accepted.manifest
     const manifest = ownManifest({ code, name: nat.ten, baseRef: target, installation, held, effectiveFrom: nat.hieu_luc_tu })
-    const result = composed(national.accepted, { manifest, data: running.accepted.data })
+    const result = rebased(national.accepted, { manifest, data: running.accepted.data })
     const request = (from) => {
       const files = new Map([...running.accepted.files].filter(([name]) => name !== 'thu-tuc.jsonld'))
       files.set('thu-tuc.jsonld', Buffer.from(JSON.stringify(result.service, null, 2)))
@@ -561,11 +602,8 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const { accepted: pkg } = await obtainSigned(svc, target, (m) => {
       if (m.lop !== 'tinh') throw new HttpError(400, `${target} không phải gói tỉnh`)
     })
-    const baseRef = pkg.manifest.dua_tren.quoc_gia
-    if (baseRef && parseRef(baseRef).code !== code) throw new HttpError(400, `Lớp nền ${baseRef} không cùng mã thủ tục ${code}`)
-    const national = baseRef ? (await obtainNational(svc, baseRef)).accepted : null
     return {
-      ...composed(national, pkg), manifest: pkg.manifest, confirm: replaces(pkg.manifest, installation),
+      ...(await onBase(svc, pkg)), manifest: pkg.manifest, confirm: replaces(pkg.manifest, installation),
       effectiveFrom: pkg.manifest.hieu_luc_tu, request: () => ({ ref: target }),
     }
   }
@@ -616,6 +654,36 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       placement.push(err.message)
     }
     return { service, excerpts, guards: [...guards, ...placement] }
+  }
+
+  // Two versions of one procedure as each would run, and what tells them apart, read without writing anything.
+  // A national `b` is the rebase an upgrade would install: the province layer of `a` over that national layer.
+  async function compare(a, b) {
+    const [from, to] = [parseRef(a), parseRef(b)]
+    if (from.code !== to.code) throw new HttpError(400, `Gói ${a} và ${b} không cùng một thủ tục`)
+    const svc = await bffToken()
+    const national = to.publisher === NATIONAL.id
+    const province = (ref) => (m) => {
+      if (m.lop !== 'tinh') throw new HttpError(400, `${ref} không phải gói tỉnh. Hãy so sánh từ gói tỉnh đang chạy`)
+    }
+    const [{ accepted: current }, { accepted: target }] = await Promise.all([
+      obtainSigned(svc, a, province(a)),
+      national ? obtainNational(svc, b) : obtainSigned(svc, b, province(b)),
+    ])
+    if (national && !current.manifest.dua_tren.quoc_gia) {
+      throw new HttpError(400, `Thủ tục ${from.code} không ghép lớp quốc gia nên không nâng cấp lớp quốc gia được`)
+    }
+    const before = { ...(await onBase(svc, current)), pkg: current }
+    const after = national ? { ...rebased(target, current), national: target, pkg: current } : { ...(await onBase(svc, target)), pkg: target }
+    const guards = after.guards ?? await guardsOf(svc, after.service, after.excerpts)
+    // A side that does not compose has nothing to diff; for the target its errors are the guards.
+    const both = Boolean(before.service && after.service)
+    const override = both ? { before: overrides(before), after: overrides(after) } : { before: false, after: false }
+    return {
+      before: before.service, after: after.service, guards, override,
+      changes: both ? changesOf(before, after, override) : { national: [], province: [] },
+      excerpts: both ? excerptChanges(before, after) : [],
+    }
   }
 
   async function upgrade(code, target, from, actor, { overwrite = false } = {}) {
@@ -680,5 +748,5 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     return upgraded
   }
 
-  return { install, release, packageInfo, pull, ensureTrust, available, installed, updates, preview, upgrade, applyDue }
+  return { install, release, packageInfo, pull, ensureTrust, available, installed, updates, preview, compare, upgrade, applyDue }
 }

@@ -1282,3 +1282,124 @@ test('the ticker applies due upgrades on each tick, refreshes the sources every 
   await flush()
   assert.equal(seen.length, ticks, 'stop() ends the chain')
 })
+
+// HCM runs a three-step, eight-hour flow on national 1.0.0; the versions it is compared with come from the sources.
+const THREE_STEPS = defaultFlow('P1D')
+const FEE_ARTICLE = { id: 'luat-chung-thuc/dieu-6', text: 'Điều 6. Lệ phí chứng thực do Hội đồng nhân dân tỉnh quy định.' }
+const FEE = { price: 3000, priceCurrency: 'VND', description: 'Ba nghìn đồng một trang' }
+const compareWorld = (over = {}) => world({ ...hold([provincePackage({ flow: THREE_STEPS })], [nationalPackage()]), articles: [ARTICLE, FEE_ARTICLE], ...over })
+const hcmWithFee = () => {
+  const files = provinceFiles({ flow: THREE_STEPS })
+  files.set('ghi-de.yaml', yaml({ offers: FEE, can_cu_them: [{ id: FEE_ARTICLE.id, trich: 'Lệ phí chứng thực' }] }))
+  return buildPackage(manifest({ phien_ban: '1.1.0' }), files, hcmKey)
+}
+const untouched = (w, packages = 2) => {
+  assert.deepEqual(writesTo(w.calls, NOTHING), [])
+  assert.deepEqual(puts(w), [])
+  assert.deepEqual(w.events, [])
+  assert.equal(w.tables.packages.length, packages)
+}
+
+test('comparing against a national version keeps the current province layer', async () => {
+  const w = compareWorld({ sources: sourceOf(NATIONAL_2, nationalV('2.0.0', { thuTuc: { processingTime: 'PT4H' } })) })
+  const c = await w.store.compare(REF, NATIONAL_2)
+  assert.deepEqual(c.changes.national.map((x) => [x.field, x.before, x.after]), [['processingTime', 'P1D', 'PT4H']])
+  assert.deepEqual(c.changes.province, [])
+  assert.equal(c.after['x:flow'].length, 3)
+  assert.deepEqual(c.after['x:flow'], c.before['x:flow'])
+  assert.deepEqual(c.override, { before: false, after: false })
+  assert.deepEqual(c.excerpts, [])
+  assert.deepEqual(c.guards, ['Tổng số giờ của luồng (8) vượt thời hạn giải quyết (4 giờ)'])
+  assert.ok(w.calls.some((call) => call.label === `download http://src/${NATIONAL_2}.tar.gz`), 'the new version is fetched from its source')
+  untouched(w)
+})
+
+test('a national version the province flow fits has no guards', async () => {
+  const w = compareWorld({ sources: sourceOf(NATIONAL_2, nationalV('2.0.0', { thuTuc: { processingTime: 'P2D' } })) })
+  const c = await w.store.compare(REF, NATIONAL_2)
+  assert.deepEqual([c.after.processingTime, c.guards], ['P2D', []])
+})
+
+test('a national fee change is a national change; the province layer has none', async () => {
+  const fee = { price: 5000, priceCurrency: 'VND', description: 'Năm nghìn đồng một trang' }
+  const w = compareWorld({ sources: sourceOf(NATIONAL_2, nationalV('2.0.0', { thuTuc: { offers: fee } })) })
+  const c = await w.store.compare(REF, NATIONAL_2)
+  assert.deepEqual(c.changes.national.map((x) => [x.field, x.after, x.override]), [['offers', fee, false]])
+  assert.deepEqual(c.changes.province, [])
+})
+
+test('comparing two province versions shows a fee override as such', async () => {
+  const w = compareWorld({ sources: sourceOf(HCM_11, hcmWithFee()) })
+  const c = await w.store.compare(REF, HCM_11)
+  assert.deepEqual(c.changes.national, [], 'both build on national 1.0.0, so a province citation is not a national change')
+  assert.deepEqual(c.changes.province.map((x) => [x.field, x.override]), [['offers', true], ['legislation', false]])
+  const fee = c.changes.province[0]
+  assert.deepEqual([fee.before.price, fee.after.price], [2000, 3000])
+  assert.deepEqual(c.override, { before: false, after: true })
+  assert.deepEqual(c.guards, [])
+  untouched(w)
+})
+
+test('a fee the province decides stays marked as an override across a rebase', async () => {
+  const w = compareWorld({ ...hold([hcmWithFee()], [nationalPackage()]), sources: sourceOf(NATIONAL_2, nationalV('2.0.0', { thuTuc: { processingTime: 'P2D' } })) })
+  const c = await w.store.compare(HCM_11, NATIONAL_2)
+  assert.deepEqual(c.changes.province, [])
+  assert.deepEqual(c.override, { before: true, after: true })
+  assert.equal(c.after.offers.price, 3000)
+})
+
+test('a target that does not compose comes back with its errors as guards', async () => {
+  const w = compareWorld({ sources: sourceOf(NATIONAL_2, nationalV('2.0.0', { thuTuc: { offers: 'hai nghìn' } })) })
+  const c = await w.store.compare(REF, NATIONAL_2)
+  assert.deepEqual([c.after, c.changes, c.excerpts], [null, { national: [], province: [] }, []])
+  assert.match(c.guards[0], /offers/)
+  untouched(w)
+})
+
+test('changed citations come with both excerpts', async () => {
+  const legislation = [{ id: ARTICLE.id, trich: 'Điều 5. Thẩm quyền chứng thực bản sao' }, { id: FEE_ARTICLE.id, trich: 'Lệ phí chứng thực' }]
+  const w = compareWorld({ sources: sourceOf(NATIONAL_2, nationalV('2.0.0', { thuTuc: { legislation } })) })
+  const c = await w.store.compare(REF, NATIONAL_2)
+  assert.deepEqual(c.excerpts, [
+    { id: ARTICLE.id, before: 'Thẩm quyền chứng thực', after: 'Điều 5. Thẩm quyền chứng thực bản sao' },
+    { id: FEE_ARTICLE.id, before: null, after: 'Lệ phí chứng thực' },
+  ])
+  assert.deepEqual(c.changes.national.map((x) => x.field), ['legislation'])
+  const dropped = compareWorld({ sources: sourceOf(NATIONAL_2, nationalV('2.0.0', { thuTuc: { legislation: [legislation[1]] } })) })
+  assert.deepEqual((await dropped.store.compare(REF, NATIONAL_2)).excerpts, [
+    { id: ARTICLE.id, before: 'Thẩm quyền chứng thực', after: null },
+    { id: FEE_ARTICLE.id, before: null, after: 'Lệ phí chứng thực' },
+  ])
+})
+
+test('a version not held locally is fetched and verified first', async () => {
+  const forged = nationalPackage({ manifestOver: { phien_ban: '2.0.0' }, key: foreignKey })
+  const w = compareWorld({ sources: sourceOf(NATIONAL_2, forged) })
+  await assert.rejects(w.store.compare(REF, NATIONAL_2), (e) => e.status === 400 && /chữ ký/i.test(e.message))
+  untouched(w)
+})
+
+test('an unknown version answers 404', async () => {
+  const w = compareWorld()
+  await assert.rejects(w.store.compare(REF, `${CODE}/quoc-gia@9.0.0`), (e) => e.status === 404)
+  await assert.rejects(w.store.compare(`${CODE}/hcm@9.0.0`, NATIONAL_2), (e) => e.status === 404)
+  untouched(w)
+})
+
+test('a package of an untrusted publisher is refused as install refuses it, and nothing is logged', async () => {
+  const tayNinh = `${CODE}/tay-ninh@1.0.0`
+  const w = compareWorld({ sources: sourceOf(tayNinh, provincePackage({ key: foreignKey, manifestOver: { nha_phat_hanh: 'tay-ninh' } })) })
+  await assert.rejects(w.store.compare(REF, tayNinh), (e) => e.status === 400 && /"tay-ninh" chưa được tin cậy. Hãy thêm nguồn/.test(e.message))
+  untouched(w)
+})
+
+test('compare refuses two procedures, a national package to compare from and a national target under a package with no national layer', async () => {
+  const own = provincePackage({ manifestOver: { dua_tren: { quoc_gia: null, tinh: null } }, thuTuc: nationalYaml() })
+  const w = compareWorld({ ...hold([own]), sources: sourceOf(NATIONAL_2, nationalV('2.0.0')) })
+  await assert.rejects(w.store.compare(REF, '9.000001/quoc-gia@1.0.0'), (e) => e.status === 400 && /không cùng một thủ tục/.test(e.message))
+  await assert.rejects(w.store.compare(REF, NATIONAL_2), (e) => e.status === 400 && /không ghép lớp quốc gia/.test(e.message))
+  const national = compareWorld({ sources: sourceOf(NATIONAL_2, nationalV('2.0.0')) })
+  await assert.rejects(national.store.compare(NATIONAL_REF, NATIONAL_2), (e) => e.status === 400 && /không phải gói tỉnh/.test(e.message))
+  untouched(w, 1)
+  untouched(national)
+})

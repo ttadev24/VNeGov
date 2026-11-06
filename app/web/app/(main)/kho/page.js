@@ -18,14 +18,17 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
+import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { kc, api, login } from '../../../lib/api.js'
 import { fmtDate, domainOf } from '../../../lib/helpers.js'
 import { useBusy } from '../../../lib/useBusy.js'
+import Compare from './Compare.js'
 import InstallDialog from './InstallDialog.js'
 
 const TABS = [['find', 'Tìm gói'], ['installed', 'Đã cài'], ['updates', 'Cập nhật'], ['sources', 'Nguồn']]
 const LAYERS = { 'quoc-gia': 'quốc gia', tinh: 'tỉnh' }
+const publisherOf = (ref) => ref.slice(ref.indexOf('/') + 1, ref.lastIndexOf('@'))
 const when = (value) => (value ? new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' }) : '')
 
 // Every status is a word and a symbol: colour alone is not enough.
@@ -65,6 +68,8 @@ function Skeleton() {
   )
 }
 
+const Retry = ({ retry }) => <p><button type="button" className="secondary" onClick={retry}>Thử lại</button></p>
+
 function FindTab({ catalog, query, setQuery, search, busy, failed, retry, goSources, onInstall, onPull }) {
   return (
     <>
@@ -75,7 +80,7 @@ function FindTab({ catalog, query, setQuery, search, busy, failed, retry, goSour
           <button type="submit" className="secondary" disabled={busy}>Tìm</button>
         </div>
       </form>
-      {!catalog && failed && <p><button type="button" className="secondary" onClick={retry}>Thử lại</button></p>}
+      {!catalog && failed && <Retry retry={retry} />}
       {!catalog && !failed && <Skeleton />}
       {catalog && catalog.packages.length === 0 && (
         <p className="status kho-empty">Không có gói nào khớp. <button type="button" className="link" onClick={goSources}>Xem các nguồn</button></p>
@@ -89,8 +94,87 @@ function FindTab({ catalog, query, setQuery, search, busy, failed, retry, goSour
   )
 }
 
-function Soon({ text, action, go }) {
+function Empty({ text, action, go }) {
   return <p className="status kho-empty">{text} <button type="button" className="link" onClick={go}>{action}</button></p>
+}
+
+function InstalledRow({ p }) {
+  const basedOn = p.package?.based_on ?? {}
+  const bases = [basedOn.quoc_gia && `lớp quốc gia ${basedOn.quoc_gia}`, basedOn.tinh && `gói tỉnh ${basedOn.tinh}`].filter(Boolean)
+  return (
+    <li className="row" data-domain={domainOf(p.service_code, p.package?.name)}>
+      <div>
+        <h3>{p.package?.name ?? p.service_code}</h3>
+        <p className="doc-meta">{p.service_code} · Đang chạy {p.package_ref}</p>
+        <p className="doc-meta">Dựa trên: {bases.length ? bases.join(', ') : 'không dựa trên gói nào, tỉnh tự soạn'}</p>
+        <p className="doc-meta">Cài ngày {fmtDate(p.installed_at)}{p.installed_by ? ` bởi ${p.installed_by}` : ''}</p>
+        {p.scheduled && (
+          <ul className="chips kho-chips">
+            <Chip tone="info" mark="◷">Hẹn nâng cấp lên {p.scheduled} từ {fmtDate(p.scheduled_from)}</Chip>
+          </ul>
+        )}
+      </div>
+    </li>
+  )
+}
+
+function InstalledTab({ installed, failed, retry, goFind }) {
+  if (!installed) return failed ? <Retry retry={retry} /> : <Skeleton />
+  const { packages, unpackaged, pulled } = installed
+  if (!packages.length && !unpackaged.length && !pulled.length) return <Empty text="Chưa có thủ tục nào chạy từ gói." action="Tìm gói" go={goFind} />
+  return (
+    <>
+      {packages.length > 0 && <ul className="kho-list">{packages.map((p) => <InstalledRow key={p.service_code} p={p} />)}</ul>}
+      {unpackaged.length > 0 && (
+        <>
+          <h3 className="kho-sub">Chưa đóng gói</h3>
+          <p className="lead">Các thủ tục này đang chạy nhưng chưa có gói. Lần xuất bản sau ở Xưởng sẽ đóng gói chúng.</p>
+          <ul className="kho-list">
+            {unpackaged.map((s) => (
+              <li key={s.code} className="row" data-domain={domainOf(s.code, s.name)}><div><h3>{s.name}</h3><p className="doc-meta">{s.code}</p></div></li>
+            ))}
+          </ul>
+        </>
+      )}
+      {pulled.length > 0 && (
+        <>
+          <h3 className="kho-sub">Chưa có lớp tỉnh</h3>
+          <p className="lead">Gói quốc gia đã lấy về nhưng chưa chạy. Tạo lớp tỉnh trong Xưởng rồi xuất bản để người dân nộp được.</p>
+          <ul className="kho-list">
+            {pulled.map((p) => (
+              <li key={p.ref} className="row" data-domain={domainOf(p.code, p.name)}>
+                <div>
+                  <h3>{p.name}</h3>
+                  <p className="doc-meta">{p.code} · Lớp quốc gia · Phiên bản {p.version} · Hiệu lực từ {fmtDate(p.effective_from)}</p>
+                </div>
+                <Link className="secondary" href="/thiet-ke" aria-label={`Tạo lớp tỉnh cho ${p.name} ở Xưởng`}>Tạo lớp tỉnh ở Xưởng</Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  )
+}
+
+function UpdatesTab({ updates, failed, retry, busy, openers, goSources, onCompare }) {
+  if (!updates) return failed ? <Retry retry={retry} /> : <Skeleton />
+  if (!updates.length) return <Empty text="Các gói đang chạy chưa có bản mới." action="Xem các nguồn" go={goSources} />
+  return (
+    <ul className="kho-list">
+      {updates.map((u) => (
+        <li key={`${u.code} ${u.target}`} className="row" data-domain={domainOf(u.code, u.name)}>
+          <div>
+            <h3>{u.name}</h3>
+            <p className="doc-meta">{u.code} · {u.kind === 'national' ? 'Lớp quốc gia' : 'Gói tỉnh'} {u.current} → {u.target}</p>
+            <p className="doc-meta">Hiệu lực từ {fmtDate(u.effectiveFrom)}</p>
+          </div>
+          <button ref={(el) => { if (el) openers.current.set(u.target, el); else openers.current.delete(u.target) }} type="button" className="primary"
+            disabled={busy} aria-label={`So sánh ${u.name} với bản ${u.target}`} onClick={() => onCompare(u)}>So sánh</button>
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 function SourcesTab({ sources, busy, run, reload, setNotice }) {
@@ -175,11 +259,18 @@ export default function Kho() {
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useState('')
   const [installing, setInstalling] = useState(null)
+  const [installed, setInstalled] = useState(null)
+  const [updates, setUpdates] = useState(null)
+  const [comparing, setComparing] = useState(null)
+  const [returnTo, setReturnTo] = useState(null)
+  const openers = useRef(new Map())
   const heading = useRef(null)
   const { busy, error, run } = useBusy()
 
   const loadCatalog = async (q = '') => setCatalog(await api(`/packages${q ? `?q=${encodeURIComponent(q)}` : ''}`))
-  const reload = async () => { await Promise.all([loadCatalog(query.trim()), api('/sources').then(setSources)]) }
+  const reload = async () => {
+    await Promise.all([loadCatalog(query.trim()), api('/sources').then(setSources), api('/packages/installed').then(setInstalled), api('/packages/updates').then(setUpdates)])
+  }
 
   useEffect(() => {
     if (kc.authenticated) run('Đang tải…', reload)
@@ -197,7 +288,29 @@ export default function Kho() {
     // An installed package's button turns into text, so the opener may be gone; keep focus on the page.
     if (document.activeElement === document.body) heading.current?.focus()
   }
-  const go = (id) => () => setTab(id)
+  // The So sánh button that opened the screen, or the heading once an upgrade has taken that update off the list.
+  useEffect(() => {
+    if (returnTo === null) return
+    const opener = openers.current.get(returnTo)
+    ;(opener?.isConnected ? opener : heading.current)?.focus()
+    setReturnTo(null)
+  }, [returnTo])
+  const closeCompare = async (message) => {
+    const { target } = comparing
+    setComparing(null)
+    if (message) {
+      setNotice(message)
+      await run('', reload)
+    }
+    setReturnTo(target)
+  }
+  // A national update names the national layer as current; what runs on it, and so what is compared, is the installed package.
+  const runningRef = (u) => (u.kind === 'national' ? installed?.packages.find((p) => p.service_code === u.code)?.package_ref ?? u.current : u.current)
+  const signerOf = (ref) => {
+    const id = publisherOf(ref)
+    return catalog?.packages.find((p) => p.publisher === id)?.publisherName ?? id
+  }
+  const go = (id) => () => { setComparing(null); setTab(id) }
 
   return (
     <section aria-labelledby="h-kho">
@@ -213,7 +326,9 @@ export default function Kho() {
 
           <div className="tabs" role="group" aria-label="Các thẻ của Kho">
             {TABS.map(([id, label]) => (
-              <button key={id} type="button" aria-current={tab === id ? 'true' : undefined} onClick={go(id)}>{label}</button>
+              <button key={id} type="button" aria-current={tab === id ? 'true' : undefined} onClick={go(id)}>
+                {label}{id === 'updates' && updates?.length ? ` (${updates.length})` : ''}
+              </button>
             ))}
           </div>
 
@@ -226,8 +341,14 @@ export default function Kho() {
               search={() => run('Đang tìm…', () => loadCatalog(query.trim()))} retry={() => run('Đang tải…', reload)}
               onInstall={(p) => { setNotice(''); setInstalling(p) }} onPull={pull} />
           )}
-          {tab === 'installed' && <Soon text="Các gói đã cài sẽ hiện ở đây." action="Tìm gói" go={go('find')} />}
-          {tab === 'updates' && <Soon text="Các bản cập nhật sẽ hiện ở đây." action="Xem các nguồn" go={go('sources')} />}
+          {tab === 'installed' && <InstalledTab installed={installed} failed={!!error} retry={() => run('Đang tải…', reload)} goFind={go('find')} />}
+          {tab === 'updates' && !comparing && (
+            <UpdatesTab updates={updates} failed={!!error} retry={() => run('Đang tải…', reload)} busy={!!busy} openers={openers} goSources={go('sources')} onCompare={(u) => { setNotice(''); setComparing(u) }} />
+          )}
+          {tab === 'updates' && comparing && (
+            <Compare key={comparing.target} item={comparing} from={runningRef(comparing)} signer={signerOf(comparing.target)}
+              onClose={() => closeCompare()} onDone={closeCompare} />
+          )}
           {tab === 'sources' && <SourcesTab sources={sources} busy={busy} run={run} reload={reload} setNotice={setNotice} />}
 
           {installing && <InstallDialog key={installing.ref} pkg={installing} onClose={closeInstall} />}

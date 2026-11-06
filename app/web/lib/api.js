@@ -37,7 +37,8 @@ async function failure(res) {
   const message = res.status === 429 ? RATE_LIMITED : body?.message ?? `Lỗi ${res.status}`
   // The designer's validation answers a list of problems; anything else has none.
   const errors = Array.isArray(body?.errors) ? body.errors.filter((e) => typeof e === 'string') : []
-  return Object.assign(new Error(message), { status: res.status, errors })
+  // A 409 with overwrite is a question the page may ask the user and send again; other 409s are plain refusals.
+  return Object.assign(new Error(message), { status: res.status, errors, overwrite: body?.overwrite === true })
 }
 
 async function request(url, { method = 'GET', body, headers = {} } = {}) {

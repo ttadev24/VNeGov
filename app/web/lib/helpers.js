@@ -163,3 +163,34 @@ const DOMAIN_CODES = { '1.000894': 'hon-nhan', '1.004873': 'hon-nhan', '1.001193
 const DOMAIN_WORDS = [[/hôn nhân|kết hôn/i, 'hon-nhan'], [/khai sinh/i, 'khai-sinh'], [/chứng thực/i, 'chung-thuc']]
 /** Service code and/or name -> 'hon-nhan' | 'khai-sinh' | 'chung-thuc' | 'khac'. */
 export const domainOf = (code, name = '') => DOMAIN_CODES[code] ?? DOMAIN_WORDS.find(([re]) => re.test(name ?? ''))?.[1] ?? 'khac'
+
+// Weeks, days and hours only, as the server's hoursOf reads them; months have no fixed number of working days.
+const DURATION = /^P(?:(\d+)W)?(?:(\d+)D)?(?:T(\d+)H)?$/
+/** ISO 8601 working time in words, e.g. 'P1D' -> '1 ngày làm việc'; anything else is shown as it is. */
+export function durationText(iso) {
+  const m = typeof iso === 'string' ? DURATION.exec(iso) : null
+  if (!m || m.slice(1).every((x) => x === undefined)) return iso ?? ''
+  const parts = [[m[1], 'tuần'], [m[2], 'ngày'], [m[3], 'giờ']].filter(([n]) => n !== undefined).map(([n, unit]) => `${Number(n)} ${unit}`)
+  return `${parts.join(' ')} làm việc`
+}
+
+const JURISDICTION_TEXT = { 'bat-ky': 'Nộp ở phường, xã nào cũng được', 'noi-cu-tru': 'Nộp ở phường, xã nơi cư trú' }
+const list = (v) => (Array.isArray(v) ? v : null)
+const FIELD_TEXT = {
+  processingTime: durationText,
+  offers: (v) => Number.isFinite(v?.price) && `${v.price.toLocaleString('vi-VN')} ${v.priceCurrency === 'VND' ? 'đồng' : v.priceCurrency ?? ''}${v.description ? `: ${v.description}` : ''}`,
+  documentsRequired: (v) => list(v)?.map((d) => d?.name).join('; '),
+  legislation: (v) => list(v)?.join(', '),
+  'x:fields': (v) => list(v) && `${v.length} trường: ${v.map((f) => f?.label).join(', ')}`,
+  'x:flow': (v) => list(v) && `Tổng ${v.reduce((sum, s) => sum + (Number(s?.so_gio) || 0), 0)} giờ qua ${v.length} bước: ${v.map((s) => `${s?.ten} ${s?.so_gio} giờ`).join(', ')}`,
+  'x:issuesCertificate': (v) => (v ? 'Có cấp giấy' : 'Không cấp giấy'),
+  'x:certificateValidityMonths': (v) => `${v} tháng`,
+  'x:jurisdiction': (v) => JURISDICTION_TEXT[v],
+}
+/** A field of a composed service as a clerk reads it on the comparison screen; a value of an unexpected shape is shown raw. */
+export function valueText(field, value) {
+  if (value === undefined || value === null) return 'Không có'
+  const text = FIELD_TEXT[field]?.(value)
+  if (typeof text === 'string') return text
+  return typeof value === 'string' && !FIELD_TEXT[field] ? value : JSON.stringify(value)
+}
