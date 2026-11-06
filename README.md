@@ -24,7 +24,7 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hàn
 | Kỳ OLP | Công nghệ | Ở đâu trong hệ thống |
 |---|---|---|
 | 2023 | LLM + RAG | Trợ lý hỏi đáp (`app/server/assistant.js`, `rag.js`): pgvector, embedding `bge-m3`, LLM `qwen3:4b-instruct` qua Ollama, trích dẫn bắt buộc ([ADR 0009](docs/adr/0009-rag-trich-dan.md)). AI ghi chú hồ sơ cho cán bộ (`notes.js`) |
-| 2024 | Low-code | Trình thiết kế thủ tục (`#/thiet-ke`, `app/server/designer.js`): giấy tờ, lệ phí, thời hạn, trường tờ khai kéo thả, căn cứ chọn từ kho điều luật; sinh luồng Flowable từ một mẫu BPMN ([ADR 0010](docs/adr/0010-thiet-ke-thu-tuc.md)) |
+| 2024 | Low-code | Trình thiết kế thủ tục (`/thiet-ke`, `app/server/designer.js`): giấy tờ, lệ phí, thời hạn, trường tờ khai kéo thả, căn cứ chọn từ kho điều luật; sinh luồng Flowable từ một mẫu BPMN ([ADR 0010](docs/adr/0010-thiet-ke-thu-tuc.md)) |
 | 2025 | Dữ liệu mở liên kết | Địa giới, thủ tục, điều luật có URI ổn định `/id/legacy-area/<mã>` (phường cũ), `/id/area/<mã>`, `/id/service/<mã>`, `/id/law/<số hiệu>/dieu-<n>` (HTML hoặc JSON-LD theo `Accept`), từ vựng schema.org + Dublin Core, tải cả đồ thị tại `/id/graph.jsonld`, trang đồ thị `#/do-thi` ([ADR 0008](docs/adr/0008-json-ld.md)) |
 
 ### Nguồn
@@ -64,7 +64,7 @@ Tầng 1 không biết gì về phường, xã hay thủ tục: mọi nghiệp v
 ## Tầng 2: Trợ lý thủ tục một cửa
 
 ```
-Trình duyệt / điện thoại (Vue 3 + keycloak-js)
+Trình duyệt / điện thoại (Next.js + keycloak-js)
    │  không đăng nhập: hỏi đáp, danh mục, /id/..., /v/<mã>
    │  đăng nhập: nộp hồ sơ, hàng việc cán bộ, trình thiết kế
    ▼
@@ -76,9 +76,9 @@ BFF (Fastify, :8000) ──token người dùng──▶ /data      (RLS theo ng
 
 - **Trợ lý** (`POST /public/ask`, không cần đăng nhập, giới hạn 10 câu/phút/IP, hàng đợi LLM ở BFF): bước địa danh chạy trước LLM; câu trả lời chỉ dùng các đoạn vừa truy xuất (Điều luật chia theo khoản, mô tả thủ tục, địa giới); trích dẫn hiện thành liên kết tới URI của Điều luật hoặc thủ tục. Câu hỏi chuyển cán bộ nằm ở tab "Câu hỏi chuyển đến" của cán bộ.
 - **Nộp hồ sơ:** nút "Tạo hồ sơ" mở biểu mẫu của thủ tục, trợ lý điền sẵn từ lời kể; người dân sửa rồi gửi. Thủ tục `noi-cu-tru` vào hàng việc của phường nơi cư trú, `bat-ky` (chứng thực) người dân tự chọn phường.
-- **Cán bộ một cửa** (`#/can-bo`) chỉ thấy hồ sơ của phường mình: cột "AI lưu ý" kèm căn cứ, quyết định Duyệt / Trả lại bổ sung / Từ chối (hai lựa chọn sau cần lý do).
+- **Cán bộ một cửa** (`/can-bo`) chỉ thấy hồ sơ của phường mình: cột "AI lưu ý" kèm căn cứ, quyết định Duyệt / Trả lại bổ sung / Từ chối (hai lựa chọn sau cần lý do).
 - **Kết quả:** thủ tục xác nhận tình trạng hôn nhân sinh PDF có mã QR, giá trị 6 tháng (NĐ 123/2015 Điều 23); mỗi lần cấp và thu hồi là một sự kiện trong sổ chỉ thêm `api.document_events` (chuỗi băm SHA-256, trigger chặn sửa và xóa). Trang công khai `/v/<mã>` báo Hợp lệ / Hết hạn / Đã thu hồi và chỉ lộ họ tên viết tắt. Ba thủ tục còn lại cho kết quả là trạng thái hồ sơ, không sinh giấy giả lập bản chính hộ tịch.
-- **Trình thiết kế** (`#/thiet-ke`): rào chắn không cho xuất bản thủ tục thiếu giấy tờ bắt buộc hoặc thiếu căn cứ có trong kho điều luật; lưu nháp không gỡ bản đang chạy; xuất bản là có ngay trong danh mục, biểu mẫu, URI và câu trả lời của trợ lý.
+- **Trình thiết kế** (`/thiet-ke`): rào chắn không cho xuất bản thủ tục thiếu giấy tờ bắt buộc hoặc thiếu căn cứ có trong kho điều luật; lưu nháp không gỡ bản đang chạy; xuất bản là có ngay trong danh mục, biểu mẫu, URI và câu trả lời của trợ lý.
 
 Kiến trúc đầy đủ, luồng token và luồng một hồ sơ: [docs/architecture.md](docs/architecture.md).
 
@@ -110,7 +110,7 @@ Chỉ chạy Tầng 1: `docker compose -f docker-compose.yml up -d`.
 | http://localhost:9080 | Cổng API |
 | http://localhost:8080 | Keycloak: trang đăng nhập; trang quản trị dùng user `admin`, mật khẩu `KEYCLOAK_ADMIN_PASSWORD` trong `.env` |
 
-Phát triển giao diện: `cd app && npm install && npm run dev` (http://localhost:5173, gọi API qua BFF đang chạy ở :8000).
+Phát triển giao diện: `cd app && npm install && npm run dev` (http://localhost:5173, gọi API qua BFF đang chạy ở :8000; đổi địa chỉ BFF bằng biến `BFF_URL`).
 
 Dừng: `docker compose down`. Xóa dữ liệu nhưng giữ mô hình AI: `docker compose down && docker volume rm vnegov_pgdata vnegov_jwks vnegov_s3data`. Xóa sạch cả mô hình: `docker compose down -v`.
 Realm Keycloak và dữ liệu khởi tạo chỉ được nạp khi volume còn trống: máy đã chạy bản cũ (giấy xác nhận sinh viên) phải xóa volume như trên.
@@ -189,7 +189,7 @@ Mã nguồn: Apache License 2.0, xem [LICENSE](LICENSE). Danh sách đầy đủ
 
 - Dữ liệu địa giới `app/data/areas-*.csv`: MIT, bản quyền Tran Ngoc Minh Hieu và cộng sự (khai báo trong `REUSE.toml`, văn bản giấy phép `LICENSES/MIT.txt`).
 - Điều luật và thủ tục: nội dung văn bản quy phạm pháp luật và thông tin thủ tục công khai; tệp tuyển chọn theo Apache-2.0.
-- Thư viện JavaScript (`app/package.json`, cài qua npm): Fastify, @fastify/static, @fastify/rate-limit, jose, pdf-lib, @pdf-lib/fontkit, qrcode, Vue, Vite, @vitejs/plugin-vue, SortableJS (MIT); keycloak-js (Apache-2.0). Không dùng bpmn-js/form-js (giấy phép bpmn.io không thuộc OSI).
+- Thư viện JavaScript (`app/package.json`, cài qua npm): Fastify, @fastify/static, @fastify/rate-limit, jose, pdf-lib, @pdf-lib/fontkit, qrcode, Next.js, React, SortableJS (MIT); keycloak-js (Apache-2.0). Không dùng bpmn-js/form-js (giấy phép bpmn.io không thuộc OSI).
 - Font giấy PDF: Noto Serif (SIL OFL-1.1), `app/Dockerfile` tải từ [notofonts/notofonts.github.io](https://github.com/notofonts/notofonts.github.io) theo commit cố định và kiểm tra `sha256sum -c`. Chạy test ngoài Docker: đặt `FONT_PATH` và `FONT_BOLD_PATH` tới font TTF có tiếng Việt (mặc định `/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf`, không có thì test PDF bị bỏ qua).
 - Mô hình: Qwen3-4B-Instruct-2507 (Apache-2.0), bge-m3 (MIT).
 

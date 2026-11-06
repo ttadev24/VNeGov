@@ -30,8 +30,8 @@ test('dates show as dd/mm/yyyy in the ward calendar', () => {
 })
 
 test('citations link to the hash route of an /id/ path only', () => {
-  assert.equal(citationHref('http://localhost:8000/id/law/luat-ho-tich-2014/dieu-16'), '#/id/law/luat-ho-tich-2014/dieu-16')
-  assert.equal(citationHref('https://mc.example/id/area/26740'), '#/id/area/26740')
+  assert.equal(citationHref('http://localhost:8000/id/law/luat-ho-tich-2014/dieu-16'), '/id/law/luat-ho-tich-2014/dieu-16')
+  assert.equal(citationHref('https://mc.example/id/area/26740'), '/id/area/26740')
   assert.equal(citationHref('javascript:alert(1)'), null)
   assert.equal(citationHref('https://evil.example/other'), null)
   assert.equal(citationHref(undefined), null)
@@ -122,7 +122,7 @@ test('a linked-data node becomes labelled rows; only /id/ URIs become links', ()
   assert.deepEqual(rows, [
     { label: 'Mã', values: [{ text: '25747' }] },
     { label: 'Thuộc', values: [{ text: 'Thành phố Thủ Dầu Một, Tỉnh Bình Dương' }] },
-    { label: 'Nay là', values: [{ text: 'Phường Thủ Dầu Một', href: '#/id/area/25747' }, { text: '/id/area/1', href: '#/id/area/1' }] },
+    { label: 'Nay là', values: [{ text: 'Phường Thủ Dầu Một', href: '/id/area/25747' }, { text: '/id/area/1', href: '/id/area/1' }] },
     { label: 'Nguồn', values: [{ text: 'https://vbpl.vn/x' }] },
     { label: 'Lệ phí', values: [{ text: `${(2000).toLocaleString('vi-VN')} VND — Theo trang` }] },
     { label: 'Cấp giấy có mã QR', values: [{ text: 'Có' }] },

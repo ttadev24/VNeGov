@@ -29,6 +29,7 @@ RUN for w in Regular Bold; do wget -q "https://raw.githubusercontent.com/notofon
 
 FROM node:22-alpine AS build
 WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=fonts /fonts /fonts
 ENV FONT_PATH=/fonts/NotoSerif-Regular.ttf FONT_BOLD_PATH=/fonts/NotoSerif-Bold.ttf
 COPY package.json package-lock.json ./
@@ -41,7 +42,7 @@ WORKDIR /app
 ENV NODE_ENV=production FONT_PATH=/fonts/NotoSerif-Regular.ttf FONT_BOLD_PATH=/fonts/NotoSerif-Bold.ttf
 COPY --from=fonts /fonts /fonts
 COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
+COPY --from=build /app/web/out ./web/out
 COPY package.json ./
 COPY server ./server
 COPY processes ./processes

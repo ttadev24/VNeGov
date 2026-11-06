@@ -1,0 +1,76 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { readFileSync } from 'node:fs'
+import { HttpError } from '../forms.js'
+import { ask } from '../assistant.js'
+import { buildAreaIndex } from '../areas.js'
+import { serviceSummary } from '../catalog.js'
+
+const OUTSIDE_NAMES = readFileSync(new URL('../../data/areas-vn-names.csv', import.meta.url), 'utf8').trim().split('\n').slice(1)
+  .map((line) => { const [name, province] = line.split(','); return { name, province } })
+const validTurn = (t) => ['user', 'assistant'].includes(t?.role) && typeof t.content === 'string' && t.content.length <= 500
+
+export default async function publicRoutes(app, { gw, bffToken, chat, retrieve, catalog: { publishedServices } }) {
+  app.get('/public/services', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    return (await publishedServices(await bffToken())).map(serviceSummary)
+  })
+
+  // Ward picker for the filing form. shortcut: cached for the process lifetime; areas change only with a seed at start-up.
+  let areaList = null
+  app.get('/public/areas', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => {
+    if (areaList) return areaList
+    const rows = (await gw(await bffToken(), '/data/areas?select=code,name')).map(({ code, name }) => ({ code, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))
+    if (rows.length) areaList = rows
+    return rows
+  })
+
+  // Public assistant. Ward lookup data and law names are loaded once, after the platform has them.
+  let knowledge = null
+  // shortcut: cached for the process lifetime; areas and laws change only with a seed at start-up. Reload when the designer edits them.
+  async function loadKnowledge(svc) {
+    if (knowledge) return knowledge
+    const [areas, legacy, laws] = await Promise.all([
+      gw(svc, '/data/areas?select=code,name'),
+      gw(svc, '/data/legacy_areas?select=code,name,district,province,new_code,is_default'),
+      gw(svc, '/data/laws?select=slug,number,title'),
+    ])
+    const loaded = { index: buildAreaIndex(legacy, areas, OUTSIDE_NAMES), laws: new Map(laws.map((l) => [l.slug, l])) }
+    if (areas.length && laws.length) knowledge = loaded
+    return loaded
+  }
+
+  app.post('/public/ask', { bodyLimit: 2048, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    const { question, history = [], wardCode } = req.body ?? {}
+    if (typeof question !== 'string' || !question.trim() || question.length > 500) throw new HttpError(400, 'Hãy nhập câu hỏi (tối đa 500 ký tự)')
+    if (!Array.isArray(history) || history.length > 6 || !history.every(validTurn)) throw new HttpError(400, 'Lịch sử hội thoại không hợp lệ')
+    if (wardCode !== undefined && (typeof wardCode !== 'string' || !/^\d{5}$/.test(wardCode))) throw new HttpError(400, 'Mã phường/xã không hợp lệ')
+    const svc = await bffToken()
+    const { index, laws } = await loadKnowledge(svc)
+    return ask({ question: question.trim(), history, wardCode }, {
+      index,
+      laws,
+      chat,
+      retrieve: (query) => retrieve(svc, query, 6, gw),
+      refer: (q) => gw(svc, '/data/referred_questions', { method: 'POST', body: { question: q } }),
+    })
+  })
+}

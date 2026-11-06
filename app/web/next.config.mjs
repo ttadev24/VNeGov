@@ -17,11 +17,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { createApp } from 'vue'
-import App from './App.vue'
-import { kc } from './api.js'
-import './style.css'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { PHASE_DEVELOPMENT_SERVER } from 'next/constants.js'
 
-// check-sso: visitors can ask questions without logging in; a session that already exists is picked up silently.
-await kc.init({ onLoad: 'check-sso', silentCheckSsoRedirectUri: `${location.origin}/silent-check-sso.html`, pkceMethod: 'S256', checkLoginIframe: false })
-createApp(App).mount('#app')
+const here = dirname(fileURLToPath(import.meta.url))
+
+export default function config(phase) {
+  const dev = phase === PHASE_DEVELOPMENT_SERVER
+  return {
+    // The BFF serves the exported pages, so production runs no Next.js server.
+    output: dev ? undefined : 'export',
+    images: { unoptimized: true },
+    devIndicators: false,
+    turbopack: { root: resolve(here, '..') },
+    ...(dev && {
+      rewrites: async () => ['api', 'public', 'id'].map((p) => ({ source: `/${p}/:path*`, destination: `${process.env.BFF_URL ?? 'http://localhost:8000'}/${p}/:path*` })),
+    }),
+  }
+}

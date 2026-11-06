@@ -20,7 +20,7 @@ Read sections 3 and 6 before writing a component, section 10 before building a s
 
 ## 3. Tokens
 
-Declare tokens in `app/web/src/style.css`. UI code uses only these variables, never literal colors or radii.
+Declare tokens in `app/web/app/globals.css`. UI code uses only these variables, never literal colors or radii.
 
 ```css
 :root {
@@ -131,7 +131,7 @@ Phones (390px): the header keeps the menu button, logo and two actions. Heroes s
 
 ## 6. Components
 
-Components live in `app/web/src/components/` and are reused, not restyled per screen.
+Components live in `app/web/components/` and are reused, not restyled per screen.
 
 ### Cards
 
@@ -357,17 +357,17 @@ Visible text uses no technical terms (BPMN, task, workflow) and no em dashes. Bu
 
 ## 12. Libraries
 
-`app/web` is Vue 3 and Vite, so use Vue packages. Platform features come first. Versions and licenses are from npm metadata on 2026-11-06; none of the "to add" packages are installed yet.
+`app/web` is Next.js and React, exported as static pages, so packages must work in the browser without a Next.js server. Platform features come first. Versions and licenses are from npm metadata on 2026-11-06; none of the "to add" packages are installed yet.
 
 | Need | Use | Version | License | Status |
 |---|---|---|---|---|
 | Body font | `@fontsource/be-vietnam-pro` | 5.3.0 | OFL-1.1 | Installed |
 | Heading font | `@fontsource/plus-jakarta-sans` | 5.3.0 | OFL-1.1 | To add |
 | Code font | `@fontsource/jetbrains-mono` | 5.3.0 | OFL-1.1 | To add |
-| Icons | `lucide-vue-next` | 1.0.0 | ISC | To add |
-| Accessible dialogs, menus, tabs, accordions | `reka-ui` (Vue counterpart of Radix) | 2.11.0 | MIT | To add |
-| Exit and layout animation, staggered lists | `motion-v` (Vue counterpart of Motion) | 2.11.1 | MIT | To add only if CSS is not enough |
-| 3D character | `three`, with `@tresjs/core` if a Vue layer helps | 0.187.0, 5.10.1 | MIT | Decided in the M08 ADR |
+| Icons | `lucide-react` | 1.70.0 | ISC | To add |
+| Accessible dialogs, menus, tabs, accordions | `radix-ui` | 1.8.1 | MIT | To add |
+| Exit and layout animation, staggered lists | `motion` | 14.9.1 | MIT | To add only if CSS is not enough |
+| 3D character | `three`, with `@react-three/fiber` if a React layer helps | 0.187.0, 9.8.2 | MIT | Decided in the M08 ADR |
 | View changes | View Transitions API | Platform | | No package |
 
 Excluded: GSAP, because its license is not OSI-approved. Smooth-scroll libraries, because they interfere with keyboard and assistive scrolling.

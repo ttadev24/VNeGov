@@ -1,7 +1,8 @@
 .env
 .omc/
 node_modules/
-app/dist/
+app/web/.next/
+app/web/out/
 .playwright-mcp/
 docs/notes/
 .superpowers/
