@@ -125,6 +125,11 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
   // Like upgrade, the kind is never taken from the client: each route does one thing.
   app.post('/api/packages/rollback', designerOnly, async (req) => store.rollback(codeFrom(req.body?.code), req.user.username))
 
+  app.post('/api/packages/unschedule', designerOnly, async (req) => {
+    await store.unschedule(codeFrom(req.body?.code), req.user.username)
+    return {}
+  })
+
   app.post('/api/packages/remove', designerOnly, async (req) => {
     await store.remove(codeFrom(req.body?.code), req.user.username)
     return {}

@@ -574,6 +574,12 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   const retries = new Map()
 
   const runs = (installation, target) => target === installation.package_ref || target === installation.national_ref
+  // install refuses a national layer below the composed one, so such a schedule could only fail once an hour for ever.
+  const outdated = (installation, target) => {
+    const { publisher, version } = parseRef(target)
+    return publisher === NATIONAL.id && Boolean(installation.national_ref) && compareVersions(version, parseRef(installation.national_ref).version) < 0
+  }
+  const event = (svc, p) => gw(svc, '/data/rpc/append_package_event', { method: 'POST', body: { p } })
   const setSchedule = (svc, code, target, from) =>
     gw(svc, `/data/installations?service_code=eq.${enc(code)}`, { method: 'PATCH', body: { scheduled: target, scheduled_from: from } })
 
@@ -758,22 +764,33 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     for (const row of rows) {
       const code = row.service_code
       const schedule = `${row.scheduled} ${row.scheduled_from}`
-      // A remove or an install of this code is running; the schedule is looked at again on the next tick.
+      // A remove, a cancel or an install of this code is running; the schedule is looked at again on the next tick.
       if (installing.has(code)) continue
       const last = retries.get(code)
       if (last?.schedule === schedule && Date.now() - last.at < RETRY_MS) continue
       const already = runs(row, row.scheduled)
+      let stale = false
       let planned = null
       try {
+        stale = !already && outdated(row, row.scheduled)
         if (already) {
           await setSchedule(svc, code, null, null)
+        } else if (stale) {
+          // The ledger has no kind for a dropped schedule, so it is a tu-choi that says why.
+          const reason = `Bỏ hẹn nâng cấp lên ${row.scheduled} từ ngày ${row.scheduled_from}: lớp quốc gia đang ghép ${row.national_ref} đã cao hơn`
+          await event(svc, { kind: 'tu-choi', package_ref: row.scheduled, reason, actor: SYSTEM_ACTOR })
+          // Only this schedule is dropped: one stored after the rows were read stays.
+          await gw(svc, `/data/installations?service_code=eq.${enc(code)}&scheduled=eq.${enc(row.scheduled)}&scheduled_from=eq.${enc(row.scheduled_from)}`, {
+            method: 'PATCH', body: { scheduled: null, scheduled_from: null },
+          })
         } else {
           const ready = await checked(svc, code, row.scheduled, row)
           // upgrade() never schedules these, but the running package may have changed since the schedule was stored.
           if (ready.confirm) throw new HttpError(409, `${ready.confirm}. Không ai xác nhận được khi đến hẹn, hãy nâng cấp trực tiếp ở thẻ Cập nhật`)
           planned = ready
-          // The rows were read before the checks above, so a removal or a new schedule in between must win.
-          // shortcut: the window between this read and install taking its lock is left open, add a lock held across both when a second BFF runs
+          // The rows were read before the checks above, so a removal, a cancel or a new schedule in between must win.
+          // shortcut: keepingDraft awaits a read of the draft before install takes its lock, so even one BFF can let a removal or a cancel that lands
+          // in that window be overridden; it is unlikely and undone by removing again or rolling back. Hold one lock across the re-read and install if it is seen
           const [live] = await gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=scheduled,scheduled_from`)
           if (live?.scheduled !== row.scheduled || live.scheduled_from !== row.scheduled_from) continue
           await apply(svc, code, planned, row.scheduled_from, SYSTEM_ACTOR)
@@ -783,11 +800,29 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       } catch (err) {
         log.error({ err, code, target: row.scheduled }, 'scheduled upgrade failed, retried in an hour')
         // Install writes tu-choi for its own steps; a refusal before it is written here, and retried at once if that write failed.
-        const written = already || planned ? true : await recordRefusal(row.scheduled, err, SYSTEM_ACTOR)
+        const written = already || stale || planned ? true : await recordRefusal(row.scheduled, err, SYSTEM_ACTOR)
         if (written) retries.set(code, { schedule, at: Date.now() })
       }
     }
     return upgraded
+  }
+
+  // Held under the per-code lock like remove, so a due tick or an install does not run while the schedule is being dropped.
+  // The ledger has no kind for a cancelled schedule, so it is a tu-choi that says so; the event goes first, as in remove.
+  async function unschedule(code, actor) {
+    if (installing.has(code)) throw new HttpError(409, `Thủ tục ${code} đang được cài`)
+    installing.add(code)
+    try {
+      const svc = await bffToken()
+      const [row] = await gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=scheduled,scheduled_from`)
+      if (!row) throw new HttpError(404, `Thủ tục ${code} không có gói nào đang cài`)
+      if (!row.scheduled) throw new HttpError(404, `Thủ tục ${code} không có hẹn nâng cấp nào`)
+      await event(svc, { kind: 'tu-choi', package_ref: row.scheduled, reason: `Huỷ hẹn nâng cấp từ ngày ${row.scheduled_from}`, actor })
+      await setSchedule(svc, code, null, null)
+      retries.delete(code)
+    } finally {
+      installing.delete(code)
+    }
   }
 
   // The previous package comes back through install, so it is fetched, checked against the trusted keys and the guards as any install is.
@@ -827,5 +862,5 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     }
   }
 
-  return { install, release, packageInfo, pull, ensureTrust, available, installed, updates, preview, compare, upgrade, applyDue, rollback, remove }
+  return { install, release, packageInfo, pull, ensureTrust, available, installed, updates, preview, compare, upgrade, applyDue, unschedule, rollback, remove }
 }

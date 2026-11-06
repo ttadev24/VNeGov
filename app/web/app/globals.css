@@ -376,6 +376,7 @@ summary { cursor: pointer; }
 .kho-file { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; margin: 1rem 0 0; }
 .kho-file .doc-meta { margin: 0; }
 .kho-chips { margin-top: 0.5rem; }
+.kho-schedule { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
 .kho-chip[data-tone='ok'] { background: var(--ok-bg); color: var(--ok); }
 .kho-chip[data-tone='warn'] { background: var(--warn-bg); color: var(--warn); }
 .kho-chip[data-tone='bad'] { background: var(--danger-bg); color: var(--danger); }

@@ -1426,6 +1426,42 @@ test('a schedule whose target already runs is cleared without reinstalling', asy
   assert.deepEqual(w.events, [])
 })
 
+test('a scheduled national version below the one already composed is cleared once with a reason, not retried', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-06T03:00:00Z') })
+  const stale = `${CODE}/quoc-gia@1.5.0`
+  const w = dongNaiWorld(t, { installation: { national_ref: NATIONAL_2, ...scheduled(stale, '2026-03-01') } })
+  assert.deepEqual(await w.store.applyDue(new Date()), [])
+  assert.deepEqual([w.tables.installations[0].scheduled, w.tables.installations[0].scheduled_from], [null, null])
+  assert.deepEqual(writesTo(w.calls, ['services', 'deployments', 'packages']), [])
+  assert.deepEqual(w.events.map((e) => [e.kind, e.package_ref, e.actor]), [['tu-choi', stale, 'he-thong']])
+  assert.match(w.events[0].reason, new RegExp(`Bỏ hẹn.*${NATIONAL_2.replace(/[.@/]/g, '\\$&')}`))
+  t.mock.timers.tick(2 * 60 * 60 * 1000)
+  await w.store.applyDue(new Date())
+  assert.equal(w.events.length, 1)
+})
+
+test('unschedule clears a pending schedule and logs it; no schedule or no installation answers 404', async (t) => {
+  const w = dongNaiWorld(t, { installation: scheduled(NATIONAL_2, '2099-01-01') })
+  await w.store.unschedule(CODE, 'quantri')
+  const [row] = w.tables.installations
+  assert.deepEqual([row.package_ref, row.scheduled, row.scheduled_from], [DN_OWN, null, null])
+  assert.deepEqual(w.events.map((e) => [e.kind, e.package_ref, e.actor]), [['tu-choi', NATIONAL_2, 'quantri']])
+  assert.match(w.events[0].reason, /Huỷ hẹn nâng cấp từ ngày 2099-01-01/)
+  assert.deepEqual(await w.store.applyDue(new Date('2099-01-02T03:00:00Z')), [])
+  await assert.rejects(w.store.unschedule(CODE, 'quantri'), (e) => e.status === 404 && /không có hẹn/.test(e.message))
+  await assert.rejects(w.store.unschedule('1.001193', 'quantri'), { status: 404 })
+  assert.equal(w.events.length, 1)
+})
+
+test('unschedule during an install of the same code answers 409 and keeps the schedule', async (t) => {
+  const w = dongNaiWorld(t, { installation: scheduled(NATIONAL_2, '2099-01-01') })
+  const running = w.store.install({ ref: DN_OWN }, 'quantri')
+  await assert.rejects(w.store.unschedule(CODE, 'quantri'), (e) => e.status === 409 && /đang được cài/.test(e.message))
+  await running
+  assert.equal(w.tables.installations[0].scheduled, NATIONAL_2)
+  assert.equal(w.events.some((e) => e.kind === 'tu-choi'), false)
+})
+
 test('the ticker applies due upgrades on each tick, refreshes the sources every 15th and survives failures', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const seen = []

@@ -136,6 +136,12 @@ const CONFIRMS = {
     label: 'Gỡ thủ tục',
     done: `Đã gỡ thủ tục ${p.package?.name ?? p.service_code}.`,
   }),
+  unschedule: (p) => ({
+    title: `Huỷ hẹn nâng cấp ${p.package?.name ?? p.service_code}`,
+    lines: [`Gói ${p.scheduled} sẽ không được cài từ ${fmtDate(p.scheduled_from)}. Thủ tục vẫn chạy gói ${p.package_ref}.`],
+    label: 'Huỷ hẹn',
+    done: `Đã huỷ hẹn nâng cấp lên ${p.scheduled}.`,
+  }),
 }
 
 // Same focus pattern as InstallDialog: focus in, Tab kept inside, Escape closes unless a request is running, focus back to the opener.
@@ -205,9 +211,12 @@ function InstalledRow({ p, busy, onAct }) {
         <p className="doc-meta">Dựa trên: {bases.length ? bases.join(', ') : 'không dựa trên gói nào, tỉnh tự soạn'}</p>
         <p className="doc-meta">Cài ngày {fmtDate(p.installed_at)}{p.installed_by ? ` bởi ${p.installed_by}` : ''}</p>
         {p.scheduled && (
-          <ul className="chips kho-chips">
-            <Chip tone="info" mark="◷">Hẹn nâng cấp lên {p.scheduled} từ {fmtDate(p.scheduled_from)}</Chip>
-          </ul>
+          <div className="kho-schedule">
+            <ul className="chips">
+              <Chip tone="info" mark="◷">Hẹn nâng cấp lên {p.scheduled} từ {fmtDate(p.scheduled_from)}</Chip>
+            </ul>
+            <button type="button" className="secondary" disabled={busy} aria-label={`Huỷ hẹn nâng cấp ${p.package?.name ?? p.service_code}`} onClick={() => onAct('unschedule', p)}>Huỷ hẹn</button>
+          </div>
         )}
       </div>
       <div className="kho-row-actions">

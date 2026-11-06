@@ -96,7 +96,7 @@ test('a citizen gets 403 on every package API', async (t) => {
   const apis = [
     ['GET', '/api/packages'], ['GET', '/api/packages/installed'], ['POST', '/api/packages/install'], ['POST', '/api/packages/upload'],
     ['POST', '/api/packages/pull'], ['GET', '/api/packages/updates'], ['GET', '/api/packages/preview'], ['GET', '/api/packages/compare'], ['POST', '/api/packages/upgrade'],
-    ['POST', '/api/packages/rollback'], ['POST', '/api/packages/remove'],
+    ['POST', '/api/packages/rollback'], ['POST', '/api/packages/remove'], ['POST', '/api/packages/unschedule'],
     ['GET', '/api/sources'], ['POST', '/api/sources'], ['POST', '/api/sources/preview'],
     ['POST', '/api/sources/refresh'], ['PATCH', '/api/sources/1'],
   ]
@@ -254,6 +254,17 @@ test('rollback and remove check the code, pass it with the actor, and never forw
     for (const body of [undefined, {}, { code: 5 }, { code: 'A B' }]) assert.equal((await call('POST', url, body)).statusCode, 400, `${url} ${JSON.stringify(body)}`)
   }
   assert.equal(seen.length, 2)
+})
+
+test('unschedule checks the code, passes it with the actor and answers {}', async (t) => {
+  const seen = []
+  const unschedule = async (...args) => { seen.push(args) }
+  const { call } = await setup(t, { store: { ...installStore(), unschedule } })
+  const res = await call('POST', '/api/packages/unschedule', { code: UPGRADE.code, target: NATIONAL_REF })
+  assert.deepEqual([res.statusCode, res.json()], [200, {}])
+  assert.deepEqual(seen, [[UPGRADE.code, 'quantri']])
+  for (const body of [undefined, {}, { code: 5 }, { code: 'A B' }]) assert.equal((await call('POST', '/api/packages/unschedule', body)).statusCode, 400, JSON.stringify(body))
+  assert.equal(seen.length, 1)
 })
 
 test('rollback with no previous version answers 409 with the sentence', async (t) => {
