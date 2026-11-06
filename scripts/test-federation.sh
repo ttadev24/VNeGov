@@ -202,10 +202,19 @@ task_of() { # user pid key: waits up to 3 minutes, past the 2-minute AI timer, f
 approve() { send "$DONG_NAI" "$(token 8280 canbo.dongnai dong-nai)" "/tasks/$1" '{"decision":"duyet"}'; }
 flow_hours() { sql dong-nai "select string_agg(s->>'so_gio', ' ' order by n) from api.services, jsonb_array_elements(jsonld->'x:flow') with ordinality as f(s, n) where code = '2.000815'"; }
 draft_hours() { sql dong-nai "select string_agg(s->>'so_gio', ' ' order by n) from api.services, jsonb_array_elements(draft->'x:flow') with ordinality as f(s, n) where code = '2.000815'"; }
-worker_vars() { stack dong-nai exec -T postgres psql -U postgres -d flowable -tAc "select string_agg(name_, ' ' order by name_) from act_hi_varinst where proc_inst_id_ = '$1' and name_ in ('aiNotes', 'workerError')"; }
+flowable() { stack dong-nai exec -T postgres psql -U postgres -d flowable -tAc "$1"; }
+# The newest write of the worker variables on a process instance; a run after it must write them again to count.
+worker_at() { flowable "select coalesce(max(last_updated_time_)::text, '-infinity') from act_hi_varinst where proc_inst_id_ = '$1' and name_ in ('aiNotes', 'workerError')"; }
+worker_vars() { flowable "select string_agg(name_, ' ' order by name_) from act_hi_varinst where proc_inst_id_ = '$1' and name_ in ('aiNotes', 'workerError') and last_updated_time_ > '$2'"; }
 installation() { sql dong-nai "select concat_ws(' ', package_ref, national_ref, coalesce(scheduled, '-'), coalesce(scheduled_from::text, '-')) from api.installations where service_code = '2.000815'"; }
 based_on_national() { sql dong-nai "select based_on->>'quoc_gia' from api.packages where code = '2.000815' and publisher_id = 'dong-nai' and version = '$1'"; }
-update_to() { get "$DONG_NAI" "$(designer)" /packages/updates | jq -r '.[] | select(.code == "2.000815" and .kind == "national") | "\(.current) \(.target)"'; }
+# An error reply is not a list, and must not pass for "no update" in the check that expects none.
+update_to() {
+  local reply
+  reply=$(get "$DONG_NAI" "$(designer)" /packages/updates)
+  jq -e 'type == "array"' <<<"$reply" >/dev/null 2>&1 || fail "the updates reply is not a list: $reply"
+  jq -r '.[] | select(.code == "2.000815" and .kind == "national") | "\(.current) \(.target)"' <<<"$reply"
+}
 
 check "Đồng Nai runs the TP.HCM flow of 2 + 4 + 2 hours" "$HCM_REF|2 4 2" "$(running)|$(flow_hours)"
 pid=$(file_request)
@@ -293,11 +302,12 @@ check "canbo.dongnai opens it after the removal" 200 "$(curl -s -o /dev/null -w 
 check "canbo.dongnai returns it for a supplement" 200 "$(send "$DONG_NAI" "$(token 8280 canbo.dongnai dong-nai)" "/tasks/$review" '{"decision":"tra-lai","comment":"Bổ sung bản chụp giấy tờ"}')"
 check "the citizen is asked for a supplement" can-bo-sung "$(request_status "$pid")"
 supplement=$(task_of dan.dongnai "$pid" supplement)
+notes_before=$(worker_at "$pid")
 check "the citizen resubmits after the removal" 200 "$(send "$DONG_NAI" "$(token 8280 dan.dongnai dong-nai)" "/tasks/$supplement" "{\"values\":$values}")"
 # The resubmission runs the AI notes again, so this run surely reads the procedure after its removal.
 review=$(task_of canbo.dongnai "$pid" review)
 check "the resubmitted request comes back to review" true "$([ -n "$review" ] && echo true || echo false)"
-check "the AI notes worker handled it without error" aiNotes "$(worker_vars "$pid")"
+check "the AI notes worker handled it without error" aiNotes "$(worker_vars "$pid" "$notes_before")"
 check "canbo.dongnai approves it after the removal" 200 "$(approve "$review")"
 check "the citizen sees it approved after the removal" da-duyet "$(request_status "$pid")"
 check "the removal keeps the Studio draft" '1 1 1' "$(draft_hours)"
