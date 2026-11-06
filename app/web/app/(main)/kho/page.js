@@ -30,6 +30,8 @@ import InstallDialog from './InstallDialog.js'
 const TABS = [['find', 'Tìm gói'], ['installed', 'Đã cài'], ['updates', 'Cập nhật'], ['sources', 'Nguồn']]
 const LAYERS = { 'quoc-gia': 'quốc gia', tinh: 'tỉnh' }
 const publisherOf = (ref) => ref.slice(ref.indexOf('/') + 1, ref.lastIndexOf('@'))
+// An installed row is named by its package, or by its code when this instance holds no row for that package.
+const nameOf = (p) => p.package?.name ?? p.service_code
 const when = (value) => (value ? new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' }) : '')
 
 // Every status is a word and a symbol: colour alone is not enough.
@@ -100,9 +102,7 @@ function FindTab({ catalog, query, setQuery, search, busy, failed, retry, goSour
       {fileError && <div className="error" role="alert"><p>{fileError}</p></div>}
       {!catalog && failed && <Retry retry={retry} />}
       {!catalog && !failed && <Skeleton />}
-      {catalog && catalog.packages.length === 0 && (
-        <p className="status kho-empty">Không có gói nào khớp. <button type="button" className="link" onClick={goSources}>Xem các nguồn</button></p>
-      )}
+      {catalog && catalog.packages.length === 0 && <Empty text="Không có gói nào khớp." action="Xem các nguồn" go={goSources} />}
       {catalog && (
         <ul className="kho-list">
           {catalog.packages.map((p) => <PackageRow key={p.ref} p={p} busy={busy} onInstall={onInstall} onPull={onPull} />)}
@@ -119,7 +119,7 @@ function Empty({ text, action, go }) {
 // What each action tells the designer before it runs; the version it returns to is named, since a rollback is not a plain undo.
 const CONFIRMS = {
   rollback: (p) => ({
-    title: `Quay lại bản trước của ${p.package?.name ?? p.service_code}`,
+    title: `Quay lại bản trước của ${nameOf(p)}`,
     lines: [
       `Thủ tục sẽ chạy lại gói ${p.previous}, thay cho gói ${p.package_ref}.`,
       'Hồ sơ đã nộp vẫn đi tiếp theo định nghĩa quy trình đang chạy của chúng. Bản nháp ở Xưởng và lịch hẹn nâng cấp (nếu có) được giữ nguyên.',
@@ -128,16 +128,16 @@ const CONFIRMS = {
     done: `Đã quay lại gói ${p.previous}.`,
   }),
   remove: (p) => ({
-    title: `Gỡ ${p.package?.name ?? p.service_code}`,
+    title: `Gỡ ${nameOf(p)}`,
     lines: [
       'Thủ tục sẽ biến khỏi danh mục của người dân và khỏi trợ lý.',
       'Hồ sơ đã nộp vẫn đi tiếp theo định nghĩa đang chạy của chúng. Lịch hẹn nâng cấp (nếu có) bị xoá. Gói vẫn nằm trong kho nên cài lại được.',
     ],
     label: 'Gỡ thủ tục',
-    done: `Đã gỡ thủ tục ${p.package?.name ?? p.service_code}.`,
+    done: `Đã gỡ thủ tục ${nameOf(p)}.`,
   }),
   unschedule: (p) => ({
-    title: `Huỷ hẹn nâng cấp ${p.package?.name ?? p.service_code}`,
+    title: `Huỷ hẹn nâng cấp ${nameOf(p)}`,
     lines: [`Gói ${p.scheduled} sẽ không được cài từ ${fmtDate(p.scheduled_from)}. Thủ tục vẫn chạy gói ${p.package_ref}.`],
     label: 'Huỷ hẹn',
     done: `Đã huỷ hẹn nâng cấp lên ${p.scheduled}.`,
@@ -206,7 +206,7 @@ function InstalledRow({ p, busy, onAct }) {
   return (
     <li className="row" data-domain={domainOf(p.service_code, p.package?.name)}>
       <div>
-        <h3>{p.package?.name ?? p.service_code}</h3>
+        <h3>{nameOf(p)}</h3>
         <p className="doc-meta">{p.service_code} · Đang chạy {p.package_ref}</p>
         <p className="doc-meta">Dựa trên: {bases.length ? bases.join(', ') : 'không dựa trên gói nào, tỉnh tự soạn'}</p>
         <p className="doc-meta">Cài ngày {fmtDate(p.installed_at)}{p.installed_by ? ` bởi ${p.installed_by}` : ''}</p>
@@ -215,7 +215,7 @@ function InstalledRow({ p, busy, onAct }) {
             <ul className="chips">
               <Chip tone="info" mark="◷">Hẹn nâng cấp lên {p.scheduled} từ {fmtDate(p.scheduled_from)}</Chip>
             </ul>
-            <button type="button" className="secondary" disabled={busy} aria-label={`Huỷ hẹn nâng cấp ${p.package?.name ?? p.service_code}`} onClick={() => onAct('unschedule', p)}>Huỷ hẹn</button>
+            <button type="button" className="secondary" disabled={busy} aria-label={`Huỷ hẹn nâng cấp ${nameOf(p)}`} onClick={() => onAct('unschedule', p)}>Huỷ hẹn</button>
           </div>
         )}
       </div>
@@ -224,9 +224,9 @@ function InstalledRow({ p, busy, onAct }) {
           <a className="secondary" href={`/packages/${encodeURIComponent(p.package.file)}`} download aria-label={`Tải về gói ${p.package.name}`}>Tải về</a>
         )}
         {p.previous && (
-          <button type="button" className="secondary" disabled={busy} aria-label={`Quay lại bản trước của ${p.package?.name ?? p.service_code}`} onClick={() => onAct('rollback', p)}>Quay lại</button>
+          <button type="button" className="secondary" disabled={busy} aria-label={`Quay lại bản trước của ${nameOf(p)}`} onClick={() => onAct('rollback', p)}>Quay lại</button>
         )}
-        <button type="button" className="secondary danger" disabled={busy} aria-label={`Gỡ ${p.package?.name ?? p.service_code}`} onClick={() => onAct('remove', p)}>Gỡ</button>
+        <button type="button" className="secondary danger" disabled={busy} aria-label={`Gỡ ${nameOf(p)}`} onClick={() => onAct('remove', p)}>Gỡ</button>
       </div>
     </li>
   )
@@ -317,7 +317,7 @@ function SourcesTab({ sources, busy, run, reload, setNotice }) {
     <>
       <div className="actions kho-toolbar">
         <p className="lead">Gói chỉ được cài từ nguồn đang bật và do nhà phát hành đã tin cậy ký.</p>
-        <button type="button" className="secondary" disabled={!!busy} onClick={refresh}>Làm mới</button>
+        <button type="button" className="secondary" disabled={busy} onClick={refresh}>Làm mới</button>
       </div>
       <ul className="kho-list">
         {sources.map((s) => (
@@ -328,7 +328,7 @@ function SourcesTab({ sources, busy, run, reload, setNotice }) {
               <p className="doc-meta">{s.last_ok_at ? `Đọc lần gần nhất: ${when(s.last_ok_at)}` : 'Chưa đọc được lần nào'}</p>
               {s.last_error && <p className="error">{s.last_error}</p>}
             </div>
-            <button type="button" role="switch" aria-checked={s.enabled} className="kho-switch" aria-label={`Nguồn ${s.name}`} disabled={!!busy} onClick={() => toggle(s)}>
+            <button type="button" role="switch" aria-checked={s.enabled} className="kho-switch" aria-label={`Nguồn ${s.name}`} disabled={busy} onClick={() => toggle(s)}>
               <span className="kho-track" aria-hidden="true"></span>
               {s.enabled ? 'Đang bật' : 'Đã tắt'}
             </button>
@@ -349,8 +349,8 @@ function SourcesTab({ sources, busy, run, reload, setNotice }) {
           </dl>
           <small>Chỉ tin cậy khi dấu vân tay trùng với dấu vân tay nhà phát hành đã báo cho bạn qua một kênh khác. Khoá của nhà phát hành sẽ được ghim từ lúc này.</small>
           <div className="choices">
-            <button type="button" className="secondary" disabled={!!busy} onClick={() => setPreview(null)}>Hủy</button>
-            <button type="button" className="primary" disabled={!!busy} onClick={add}>Tin cậy và thêm nguồn</button>
+            <button type="button" className="secondary" disabled={busy} onClick={() => setPreview(null)}>Hủy</button>
+            <button type="button" className="primary" disabled={busy} onClick={add}>Tin cậy và thêm nguồn</button>
           </div>
         </div>
       ) : (
@@ -358,7 +358,7 @@ function SourcesTab({ sources, busy, run, reload, setNotice }) {
           <label htmlFor="kho-url">Địa chỉ nguồn</label>
           <div className="ask-line">
             <input id="kho-url" type="url" required value={url} maxLength={300} placeholder="https://" onChange={(e) => setUrl(e.target.value)} />
-            <button type="submit" className="secondary" disabled={!!busy}>Xem nguồn</button>
+            <button type="submit" className="secondary" disabled={busy}>Xem nguồn</button>
           </div>
         </form>
       )}
@@ -387,6 +387,7 @@ export default function Kho() {
   const reload = async () => {
     await Promise.all([loadCatalog(query.trim()), api('/sources').then(setSources), api('/packages/installed').then(setInstalled), api('/packages/updates').then(setUpdates)])
   }
+  const retry = () => run('Đang tải…', reload)
 
   useEffect(() => {
     if (kc.authenticated) run('Đang tải…', reload)
@@ -470,21 +471,21 @@ export default function Kho() {
 
           {tab === 'find' && (
             <FindTab catalog={catalog} query={query} setQuery={setQuery} busy={!!busy} failed={!!error} goSources={go('sources')}
-              search={() => run('Đang tìm…', () => loadCatalog(query.trim()))} retry={() => run('Đang tải…', reload)}
+              search={() => run('Đang tìm…', () => loadCatalog(query.trim()))} retry={retry}
               onInstall={(p) => { setNotice(''); setFileError(''); setInstalling(p) }} onPull={pull} onFile={pickFile} fileError={fileError} />
           )}
           {tab === 'installed' && (
-            <InstalledTab installed={installed} failed={!!error} retry={() => run('Đang tải…', reload)} goFind={go('find')} busy={!!busy}
+            <InstalledTab installed={installed} failed={!!error} retry={retry} goFind={go('find')} busy={!!busy}
               onAct={(action, p) => { setNotice(''); setConfirming({ action, p }) }} />
           )}
           {tab === 'updates' && !comparing && (
-            <UpdatesTab updates={updates} failed={!!error} retry={() => run('Đang tải…', reload)} busy={!!busy} openers={openers} goSources={go('sources')} onCompare={(u) => { setNotice(''); setComparing(u) }} />
+            <UpdatesTab updates={updates} failed={!!error} retry={retry} busy={!!busy} openers={openers} goSources={go('sources')} onCompare={(u) => { setNotice(''); setComparing(u) }} />
           )}
           {tab === 'updates' && comparing && (
             <Compare key={comparing.target} item={comparing} from={runningRef(comparing)} signer={signerOf(comparing.target)}
               onClose={() => closeCompare()} onDone={closeCompare} />
           )}
-          {tab === 'sources' && <SourcesTab sources={sources} busy={busy} run={run} reload={reload} setNotice={setNotice} />}
+          {tab === 'sources' && <SourcesTab sources={sources} busy={!!busy} run={run} reload={reload} setNotice={setNotice} />}
 
           {installing && <InstallDialog key={installing.file?.name ?? installing.ref} pkg={installing.file ? undefined : installing} file={installing.file} onClose={closeInstall} />}
           {confirming && <ConfirmDialog key={`${confirming.action} ${confirming.p.service_code}`} action={confirming.action} p={confirming.p} onClose={closeConfirm} />}
