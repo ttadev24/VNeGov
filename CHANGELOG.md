@@ -14,12 +14,15 @@
 - `scripts/test-federation.sh` chạy kịch bản liên thông trên ba stack (Nguồn quốc gia, TP.HCM, Đồng Nai), gồm cả luật quốc gia đổi thời hạn: nâng cấp, hẹn nâng cấp do bộ hẹn giờ chạy, quay lại, gỡ, hồ sơ đã nộp vẫn được duyệt.
 - Chạy nhiều instance trên một máy: `scripts/init-instance.sh` sinh `.env.quoc-gia`, `.env.hcm`, `.env.dong-nai` (cổng, bí mật, địa chỉ Keycloak riêng); `compose.instance.yml` nối các stack qua mạng `vnegov-federation`, `compose.no-llm.yml` cho stack mượn Ollama của stack khác. Cổng, địa chỉ công khai, tệp realm và tệp địa giới đọc từ biến môi trường, mặc định giữ nguyên cài đặt một instance. `smoke.sh`, `test-sql.sh`, `e2e.sh` nhận `ENV_FILE`. Hướng dẫn ở `docs/guides/nhieu-instance.md`.
 - Địa giới Đồng Nai (`app/data/areas-dong-nai.csv`, 95 phường, xã mới) và realm Keycloak `realm-dong-nai.json` với `dan.dongnai`, `canbo.dongnai`, `quantri.dongnai`. `scripts/build-areas.mjs` nhận `--province` và `--out`.
+- Kho thủ tục: bộ đếm 60 giây trong BFF nâng cấp các gói đã đến ngày hẹn (ngày lỡ lúc máy tắt được áp dụng ở lần kiểm tra kế tiếp; lịch lỗi thử lại tối đa mỗi giờ) và làm mới danh mục các nguồn mỗi 15 phút.
+- Tài liệu gói thủ tục: ADR 0013 (định dạng gói mở, ký Ed25519 tối thiểu, nguồn kiểu apt), phần "Gói thủ tục và Kho" trong `docs/architecture.md`, mục Kho thủ tục, biến môi trường mới và hạn chế đã biết trong README.
 - `PACKAGE_SIGNING_SEED` do `init-env.sh` sinh; bắt buộc cho `app`, nên bản cài cũ chạy lại `./scripts/init-env.sh` trước khi `docker compose up`.
 - `COPYRIGHT.md`: mọi thành phần bên thứ ba (dịch vụ Tầng 1, mô hình AI, thư viện npm, font, dữ liệu) kèm phiên bản, giấy phép và kho nguồn.
 - `CODE_OF_CONDUCT.md`, mẫu pull request, `.github/ISSUE_TEMPLATE/config.yml` (chuyển báo lỗ hổng bảo mật sang `SECURITY.md`, tắt issue trống) và `.env.example` liệt kê mọi biến cấu hình.
 
 ### Changed
 - Xuất bản ở Xưởng (`/thiet-ke`) tạo một gói tỉnh ký bằng khoá của instance rồi cài như mọi gói: bản đầu là `1.0.0`, các lần sau tăng số giữa, gói ghi lại gói đã làm gốc. Khi có lớp quốc gia, các ô do lớp quốc gia quyết định bị khoá, ô nào khác giá trị quốc gia thì có nút "Dùng giá trị quốc gia"; lệ phí khác lớp quốc gia phải kèm căn cứ của tỉnh. Thêm phần Luồng xử lý: số giờ từng bước, tổng giờ so với thời hạn giải quyết.
+- `npm test` chạy thêm các kiểm thử route (`server/routes/*.test.js`), nên CI và bước build image kiểm cả API của Kho.
 - Tài liệu thiết kế chuyển sang `docs/design/`; bỏ kế hoạch của ứng dụng "Giấy xác nhận sinh viên" đã gỡ.
 
 ## [1.0.0] - 2026-11-05
