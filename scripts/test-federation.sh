@@ -191,10 +191,10 @@ uri() { jq -rn --arg v "$1" '$v | @uri'; }
 send() { curl -s -o "$work/reply.json" -w '%{http_code}' --max-time 120 -H "Authorization: Bearer $2" -H 'Content-Type: application/json' -d "$4" "$1/api$3"; } # app token path body: prints the status, the body is in reply.json
 file_request() { post "$DONG_NAI" "$(token 8280 dan.dongnai dong-nai)" /requests "{\"serviceCode\":\"2.000815\",\"wardCode\":\"$DONG_NAI_WARD\",\"values\":$values}" | jq -r '.processInstanceId // empty'; }
 request_status() { get "$DONG_NAI" "$(token 8280 dan.dongnai dong-nai)" /requests | jq -r --arg p "$1" '.[] | select(.process_instance_id == $p) | .status'; }
-review_task() { # pid: waits up to 3 minutes, past the 2-minute AI timer, for the review task of this request
+task_of() { # user pid key: waits up to 3 minutes, past the 2-minute AI timer, for this task of the request
   local t
   for _ in $(seq 90); do
-    t=$(get "$DONG_NAI" "$(token 8280 canbo.dongnai dong-nai)" /tasks | jq -r --arg p "$1" '.[]? | select(.processInstanceId == $p and .taskDefinitionKey == "review") | .id')
+    t=$(get "$DONG_NAI" "$(token 8280 "$1" dong-nai)" /tasks | jq -r --arg p "$2" --arg k "$3" '.[]? | select(.processInstanceId == $p and .taskDefinitionKey == $k) | .id')
     [ -n "$t" ] && { echo "$t"; return; }
     sleep 2
   done
@@ -210,7 +210,7 @@ update_to() { get "$DONG_NAI" "$(designer)" /packages/updates | jq -r '.[] | sel
 check "Đồng Nai runs the TP.HCM flow of 2 + 4 + 2 hours" "$HCM_REF|2 4 2" "$(running)|$(flow_hours)"
 pid=$(file_request)
 check "a citizen files a request before the law changes" true "$([ -n "$pid" ] && echo true || echo false)"
-review=$(review_task "$pid")
+review=$(task_of canbo.dongnai "$pid" review)
 check "canbo.dongnai has the request to review" true "$([ -n "$review" ] && echo true || echo false)"
 
 NATIONAL_RELEASES=$NEXT_RELEASES stack quoc-gia up -d --force-recreate
@@ -287,8 +287,16 @@ check "procedure is gone from the public catalogue again" 0 "$(curl -s --max-tim
 check "the ledger records the removal" "$((removals_before + 1))" "$(events go)"
 check "Đồng Nai ledger chain holds" true "$(sql dong-nai "select api.verify_package_ledger() ->> 'ok'")"
 check "TP.HCM ledger chain holds" true "$(sql hcm "select api.verify_package_ledger() ->> 'ok'")"
-review=$(review_task "$pid")
+review=$(task_of canbo.dongnai "$pid" review)
 check "canbo.dongnai gets the request filed before the removal" true "$([ -n "$review" ] && echo true || echo false)"
+check "canbo.dongnai opens it after the removal" 200 "$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -H "Authorization: Bearer $(token 8280 canbo.dongnai dong-nai)" "$DONG_NAI/api/tasks/$review")"
+check "canbo.dongnai returns it for a supplement" 200 "$(send "$DONG_NAI" "$(token 8280 canbo.dongnai dong-nai)" "/tasks/$review" '{"decision":"tra-lai","comment":"Bổ sung bản chụp giấy tờ"}')"
+check "the citizen is asked for a supplement" can-bo-sung "$(request_status "$pid")"
+supplement=$(task_of dan.dongnai "$pid" supplement)
+check "the citizen resubmits after the removal" 200 "$(send "$DONG_NAI" "$(token 8280 dan.dongnai dong-nai)" "/tasks/$supplement" "{\"values\":$values}")"
+# The resubmission runs the AI notes again, so this run surely reads the procedure after its removal.
+review=$(task_of canbo.dongnai "$pid" review)
+check "the resubmitted request comes back to review" true "$([ -n "$review" ] && echo true || echo false)"
 check "the AI notes worker handled it without error" aiNotes "$(worker_vars "$pid")"
 check "canbo.dongnai approves it after the removal" 200 "$(approve "$review")"
 check "the citizen sees it approved after the removal" da-duyet "$(request_status "$pid")"
