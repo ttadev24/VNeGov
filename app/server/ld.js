@@ -19,6 +19,7 @@
 // ============================================================================
 
 import { instance } from './instance.js'
+import { formatRef } from './package.js'
 
 export const CONTEXT = {
   '@vocab': 'https://schema.org/',
@@ -106,7 +107,7 @@ export const catalogLd = ({ publisher, packages }) => ({
     'dcterms:identifier': p.code,
     'dcterms:title': p.name,
     'dcat:version': p.version,
-    'x:ref': `${p.code}/${p.publisher_id}@${p.version}`,
+    'x:ref': formatRef(p.code, p.publisher_id, p.version),
     'x:publisherId': p.publisher_id,
     'x:layer': p.layer,
     'x:effectiveFrom': p.effective_from,

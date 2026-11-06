@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { HttpError } from './forms.js'
+import { HttpError, isCalendarDate } from './forms.js'
 import { enqueue } from './llmQueue.js'
 
 const LLM_URL = process.env.LLM_URL ?? 'http://ollama:11434/v1'
@@ -76,8 +76,7 @@ function boundedText(value, max) {
 export function isoDate(text) {
   const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(text)
   const iso = m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : text
-  const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T00:00:00Z`) : null
-  return d && !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso ? iso : null
+  return isCalendarDate(iso) ? iso : null
 }
 
 // --- Draft: free text -> form values. The user reviews them before anything is sent. ---

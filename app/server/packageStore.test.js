@@ -1554,6 +1554,15 @@ test('comparing two province versions shows a fee override as such', async () =>
   untouched(w)
 })
 
+test('a province change marks its fee row as an override and no other row', async () => {
+  const files = provinceFiles()
+  files.set('ghi-de.yaml', yaml({ offers: FEE, can_cu_them: [{ id: FEE_ARTICLE.id, trich: 'Lệ phí chứng thực' }] }))
+  const w = compareWorld({ sources: sourceOf(HCM_11, buildPackage(manifest({ phien_ban: '1.1.0' }), files, hcmKey)) })
+  const c = await w.store.compare(REF, HCM_11)
+  assert.deepEqual(c.changes.province.map((x) => [x.field, x.override]), [['offers', true], ['x:flow', false], ['legislation', false]])
+  assert.deepEqual(c.changes.national, [])
+})
+
 test('a fee the province decides stays marked as an override across a rebase', async () => {
   const w = compareWorld({ ...hold([hcmWithFee()], [nationalPackage()]), sources: sourceOf(NATIONAL_2, nationalV('2.0.0', { thuTuc: { processingTime: 'P2D' } })) })
   const c = await w.store.compare(HCM_11, NATIONAL_2)

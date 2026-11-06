@@ -19,10 +19,11 @@
 // ============================================================================
 import { isDeepStrictEqual } from 'node:util'
 import { publish, validateService } from './designer.js'
-import { GENERIC_ERROR, HttpError } from './forms.js'
+import { GENERIC_ERROR, HttpError, refuse } from './forms.js'
 import { instance } from './instance.js'
 import { LOCKED_FIELDS, compose, defaultFlow, diffServices, guardErrors, lockedValues, provinceFiles } from './layers.js'
-import { buildPackage, bumpMinor, compareVersions, fileNameOf, fingerprintOf, instanceKey, parseRef, readPackage, refOf, verifySignature } from './package.js'
+import { NATIONAL, buildPackage, bumpMinor, compareVersions, fileNameOf, fingerprintOf, formatRef, instanceKey, parseRef, readPackage, refOf, verifySignature } from './package.js'
+import { cachedPackages } from './sources.js'
 
 export const STEPS = ['fetch', 'verify', 'schema', 'compose', 'guards', 'deploy', 'ledger']
 
@@ -31,7 +32,6 @@ const INSTALL_KINDS = ['cai', 'nang-cap', 'quay-lai']
 // An upgrade asks its own questions before install: it keeps the draft, and replacing another publisher's package needs the overwrite flag.
 const UPGRADE = { kind: 'nang-cap', overwrite: true }
 const RETRY_MS = 60 * 60 * 1000
-const NATIONAL = { id: 'quoc-gia', name: 'Bộ Tư pháp (mô phỏng)' }
 const SYSTEM_ACTOR = 'he-thong'
 const UNKNOWN_REF = 'khong-ro'
 const MAX_REASON = 500
@@ -42,15 +42,13 @@ const enc = encodeURIComponent
 export const todayVN = (now = new Date()) => now.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 
 const citedIn = (pkg) => [pkg.data['thu-tuc.yaml']?.legislation].flat().flatMap((c) => (typeof c?.id === 'string' ? [c.id] : []))
-const highest = (versions) => versions.toSorted(compareVersions).at(-1)
 const highestBy = (items) => items.toSorted((a, b) => compareVersions(a.version, b.version)).at(-1)
-const refuse = (errors) => Object.assign(new HttpError(400, errors.join('; ')), { errors })
 
 // The base a release builds on: the one already composed, else the newest national package held, else none.
 function nationalBase(code, installation, held) {
   if (installation?.national_ref) return installation.national_ref
-  const version = highest(held.filter((p) => p.code === code && p.layer === 'quoc-gia').map((p) => p.version))
-  return version ? `${code}/${NATIONAL.id}@${version}` : null
+  const version = highestBy(held.filter((p) => p.code === code && p.layer === 'quoc-gia'))?.version
+  return version ? formatRef(code, NATIONAL.id, version) : null
 }
 
 // dua_tren.tinh records the package a release was first derived from, so re-releasing one's own keeps that origin.
@@ -64,25 +62,12 @@ function derivedFrom(installation, held, publisher) {
 // The next package of this instance's own publisher for a code, as a release or a rebase signs it.
 function ownManifest({ code, name, baseRef, installation, held, effectiveFrom }) {
   const me = instance()
-  const own = highest(held.filter((p) => p.publisher_id === me.id).map((p) => p.version))
+  const own = highestBy(held.filter((p) => p.publisher_id === me.id))?.version
   return {
     dinh_dang: 1, ma: code, ten: name, phien_ban: own ? bumpMinor(own) : '1.0.0', lop: 'tinh', nha_phat_hanh: me.id,
     hieu_luc_tu: effectiveFrom, tham_dinh: false, dua_tren: { quoc_gia: baseRef, tinh: derivedFrom(installation, held, me.id) },
   }
 }
-
-// A cached catalog may predate a field or hold an entry this code never parsed, so such an entry is not a candidate.
-function catalogCandidate(d) {
-  if (typeof d?.ref !== 'string' || typeof d.name !== 'string' || typeof d.effectiveFrom !== 'string') return null
-  try {
-    return { ...parseRef(d.ref), ref: d.ref, name: d.name, effectiveFrom: d.effectiveFrom }
-  } catch {
-    return null
-  }
-}
-
-// A cached catalog is another instance's data: one whose packages is not a list lists nothing rather than breaking the tab.
-const cachedPackages = (source) => (Array.isArray(source.catalog?.packages) ? source.catalog.packages : [])
 
 // A cached catalog is data from another instance, so a ref that does not parse is skipped, not thrown.
 function readRef(ref) {
@@ -92,6 +77,13 @@ function readRef(ref) {
   } catch {
     return null
   }
+}
+
+// A cached catalog may predate a field or hold an entry this code never parsed, so such an entry is not a candidate.
+function catalogCandidate(d) {
+  if (typeof d?.name !== 'string' || typeof d.effectiveFrom !== 'string') return null
+  const parsed = readRef(d.ref)
+  return parsed && { ...parsed, ref: d.ref, name: d.name, effectiveFrom: d.effectiveFrom }
 }
 
 // Per code, the publishers other than the national one that hold it in the enabled sources' cached catalogs.
@@ -224,7 +216,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const ref = refOf(pkg.manifest)
     const [row] = await gw(svc, `/data/packages?file=eq.${enc(fileNameOf(ref))}&select=code,publisher_id,version,sha256`)
     if (!row) return false
-    const heldRef = `${row.code}/${row.publisher_id}@${row.version}`
+    const heldRef = formatRef(row.code, row.publisher_id, row.version)
     if (heldRef !== ref) throw new HttpError(409, `Gói ${ref} trùng tên tệp với gói ${heldRef} đang giữ`)
     if (row.sha256 !== pkg.sha256) throw new HttpError(409, `Gói ${ref} đã có trong kho với nội dung khác. Gói đã giữ thì không đổi được, hãy phát hành phiên bản mới`)
     return true
@@ -526,13 +518,13 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       gw(svc, '/data/packages?select=code,publisher_id,version,layer,name,effective_from,reviewed,based_on,file&order=code,version'),
       gw(svc, '/data/services?status=eq.xuat-ban&select=code,name&order=code'),
     ])
-    const metaOf = new Map(held.map((p) => [`${p.code}/${p.publisher_id}@${p.version}`, p]))
+    const metaOf = new Map(held.map((p) => [formatRef(p.code, p.publisher_id, p.version), p]))
     const codes = new Set(installs.map((i) => i.service_code))
     return {
       packages: installs.map((i) => ({ ...i, package: metaOf.get(i.package_ref) ?? null })),
       unpackaged: published.filter((s) => !codes.has(s.code)).map(({ code, name }) => ({ code, name })),
       pulled: held.filter((p) => p.publisher_id === NATIONAL.id && !codes.has(p.code))
-        .map((p) => ({ ref: `${p.code}/${p.publisher_id}@${p.version}`, code: p.code, name: p.name, version: p.version, effective_from: p.effective_from })),
+        .map((p) => ({ ref: formatRef(p.code, p.publisher_id, p.version), code: p.code, name: p.name, version: p.version, effective_from: p.effective_from })),
     }
   }
 
@@ -546,10 +538,10 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       sources.list(),
     ])
     const candidates = [
-      ...held.map((p) => ({ code: p.code, publisher: p.publisher_id, version: p.version, ref: `${p.code}/${p.publisher_id}@${p.version}`, name: p.name, effectiveFrom: p.effective_from })),
+      ...held.map((p) => ({ code: p.code, publisher: p.publisher_id, version: p.version, ref: formatRef(p.code, p.publisher_id, p.version), name: p.name, effectiveFrom: p.effective_from })),
       ...rows.filter((r) => r.enabled).flatMap((r) => cachedPackages(r).map(catalogCandidate).filter(Boolean)),
     ]
-    const basedOn = new Map(held.map((p) => [`${p.code}/${p.publisher_id}@${p.version}`, p.based_on]))
+    const basedOn = new Map(held.map((p) => [formatRef(p.code, p.publisher_id, p.version), p.based_on]))
     const newest = (code, publisher, above) => highestBy(candidates.filter((c) => c.code === code && c.publisher === publisher && compareVersions(c.version, above) > 0))
     const found = []
     for (const i of installs) {

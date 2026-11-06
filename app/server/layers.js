@@ -19,7 +19,7 @@
 // ============================================================================
 import { isDeepStrictEqual } from 'node:util'
 import { stringify } from 'yaml'
-import { HttpError } from './forms.js'
+import { refuse } from './forms.js'
 
 export const FLOW_ROLES = ['mot-cua', 'cong-chuc', 'lanh-dao']
 
@@ -48,7 +48,6 @@ const LABEL = Object.fromEntries(FIELDS.map((f) => [f.field, f.label]))
 // A province building on a national layer may not change these; it may add citations, so legislation is checked apart.
 export const LOCKED_FIELDS = FIELDS.filter((f) => f.layer === 'national' && f.field !== 'legislation').map((f) => f.field)
 
-const refuse = (errors) => Object.assign(new HttpError(400, errors.join('; ')), { errors })
 const list = (v) => (Array.isArray(v) ? v : [])
 const defined = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))
 const yamlOf = (o) => Buffer.from(stringify(defined(o), { lineWidth: 0 }))
@@ -212,7 +211,7 @@ function flowErrors(flow, processingTime) {
   let total = 0
   flow.forEach((step, i) => {
     const at = `Bước ${i + 1}`
-    if (step === null || typeof step !== 'object' || Array.isArray(step)) {
+    if (!isRecord(step)) {
       errors.push(`${at}: không phải một bản ghi`)
       return
     }
@@ -247,7 +246,7 @@ export function diffServices(before, after) {
   const diff = { national: [], province: [] }
   for (const { field, label, layer } of FIELDS) {
     const [was, now] = [before?.[field], after?.[field]]
-    if (!isDeepStrictEqual(was, now)) diff[layer].push({ field, label, before: was, after: now, override: field === 'offers' })
+    if (!isDeepStrictEqual(was, now)) diff[layer].push({ field, label, before: was, after: now })
   }
   return diff
 }

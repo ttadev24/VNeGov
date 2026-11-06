@@ -20,27 +20,22 @@
 import { createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto'
 import { parse, stringify } from 'yaml'
 import { CODE } from './designer.js'
-import { HttpError } from './forms.js'
+import { HttpError, isCalendarDate } from './forms.js'
 import { packTar, unpackTar } from './tar.js'
 
 export const LIMITS = { archive: 10485760, unpacked: 31457280 }
+export const NATIONAL = { id: 'quoc-gia', name: 'Bộ Tư pháp (mô phỏng)' }
 
 const PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex')
 const SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex')
 const PUBLISHER = /^[a-z0-9-]{2,30}$/
 const VERSION = /^\d+\.\d+\.\d+$/
-const DATE = /^\d{4}-\d{2}-\d{2}$/
 const REF = /^([^/@]+)\/([^/@]+)@([^/@]+)$/
 const PDF = /^nguon\/[a-z0-9][a-z0-9.-]*\.pdf$/
 const NATIONAL_FILES = new Set(['thu-tuc.yaml'])
 const PROVINCE_FILES = new Set(['thu-tuc.yaml', 'luong.yaml', 'to-khai.yaml', 'giay-ket-qua.yaml', 'ghi-de.yaml', 'thu-tuc.jsonld'])
 const META = new Set(['manifest.yaml', 'manifest.sig'])
 
-// Date parsing rolls 2026-02-30 over to March, so the round trip is what proves the day exists.
-export const isCalendarDate = (text) => {
-  const date = new Date(text)
-  return DATE.test(text) && !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text
-}
 const sha256Hex = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
 export function fingerprintOf(publicKeyB64) {
@@ -78,7 +73,8 @@ export function parseRef(ref) {
   return { code, publisher, version }
 }
 
-export const refOf = (m) => `${m.ma}/${m.nha_phat_hanh}@${m.phien_ban}`
+export const formatRef = (code, publisher, version) => `${code}/${publisher}@${version}`
+export const refOf = (m) => formatRef(m.ma, m.nha_phat_hanh, m.phien_ban)
 
 export function fileNameOf(ref) {
   const { code, publisher, version } = parseRef(ref)

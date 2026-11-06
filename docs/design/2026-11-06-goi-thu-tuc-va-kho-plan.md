@@ -309,7 +309,7 @@ git commit -m "feat: build, sign and read procedure packages"
   - `excerptOf(text) -> string` (300 ký tự đầu)
   - `hoursOf(iso) -> number | null`; `defaultFlow(iso) -> step[]`
   - `guardErrors({ service, excerpts, articles }) -> string[]`
-  - `diffServices(before, after) -> { national: Change[], province: Change[] }`, với `Change = { field, label, before, after, override }`
+  - `diffServices(before, after) -> { national: Change[], province: Change[] }`, với `Change = { field, label, before, after }`; cờ `override` của lệ phí do `changesOf` trong `packageStore.js` gắn
   - `FLOW_ROLES = ['mot-cua', 'cong-chuc', 'lanh-dao']`
 
 - [ ] **Step 1: Viết test hỏng**

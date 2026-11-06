@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { HttpError } from '../forms.js'
+import { HttpError, refuse } from '../forms.js'
 import { designerOnly, CODE, JURISDICTIONS } from '../designer.js'
 import { defaultFlow, hoursOf } from '../layers.js'
 
@@ -59,7 +59,7 @@ export default async function designerRoutes(app, { gw, bffToken, store }) {
     if (!JURISDICTIONS.includes(s?.['x:jurisdiction'])) errors.push('Nơi nộp phải là "noi-cu-tru" hoặc "bat-ky"')
     const exists = !errors.length && (await gw(svc, `/data/services?select=code&code=eq.${enc(code)}`)).length > 0
     if (exists && req.query.new) errors.push(`Mã thủ tục ${code} đã tồn tại`)
-    if (errors.length) throw Object.assign(new HttpError(400, 'Bản nháp chưa hợp lệ'), { errors })
+    if (errors.length) throw refuse(errors, 'Bản nháp chưa hợp lệ')
     const edit = { draft: s, updated_by: req.user.username, updated_at: new Date().toISOString() }
     if (exists) await gw(svc, `/data/services?code=eq.${enc(code)}`, { method: 'PATCH', body: edit })
     // shortcut: two designers creating the same new code at once — the second insert fails (502); fine for one designer.

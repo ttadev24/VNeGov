@@ -248,13 +248,11 @@ test('guards turn malformed package data into messages instead of throwing', () 
 const a = { ...base }
 const changed = [{ ma: 'xu-ly', ten: 'Xử lý', vai: 'cong-chuc', so_gio: 8 }]
 const fee = { ...OFFER, price: 8000 }
-test('diffServices splits layers and marks a fee override', () => {
+test('diffServices splits layers', () => {
   const d = diffServices(a, { ...a, processingTime: 'P2D', 'x:flow': changed, offers: fee })
   assert.deepEqual(d.national.map((c) => c.field), ['processingTime'])
   assert.deepEqual(d.province.map((c) => c.field), ['offers', 'x:flow'])
-  assert.equal(d.province[0].override, true)
-  assert.equal(d.province[1].override, false)
-  assert.deepEqual(d.national[0], { field: 'processingTime', label: 'Thời hạn', before: 'P1D', after: 'P2D', override: false })
+  assert.deepEqual(d.national[0], { field: 'processingTime', label: 'Thời hạn', before: 'P1D', after: 'P2D' })
 })
 test('diffServices lists a legislation change as national with both sides', () => {
   const after = { ...a, legislation: [...a.legislation, 'nq-1/dieu-1'] }

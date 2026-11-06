@@ -23,7 +23,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { catalogLd } from './ld.js'
 import { nationalFiles } from './layers.js'
-import { buildPackage, fileNameOf, keyFromSeed, readPackage, refOf } from './package.js'
+import { NATIONAL, buildPackage, fileNameOf, keyFromSeed, readPackage, refOf } from './package.js'
 import { articleId, readData } from './seed.js'
 
 const APP_DIR = fileURLToPath(new URL('..', import.meta.url))
@@ -86,7 +86,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     releases: loadReleases(process.env.NATIONAL_RELEASES ?? DEFAULT_RELEASES),
     readData,
     key: keyFromSeed(seed),
-    publisher: { id: 'quoc-gia', name: 'Bộ Tư pháp (mô phỏng)' },
+    publisher: NATIONAL,
   })
   const port = Number(process.env.PORT ?? 8000)
   nationalServer(source).listen(port, '0.0.0.0', () => console.log(`Nguồn quốc gia: ${source.archives.size} gói trên cổng ${port}`))

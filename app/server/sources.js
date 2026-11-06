@@ -19,12 +19,11 @@
 // ============================================================================
 import { HttpError } from './forms.js'
 import { instance } from './instance.js'
-import { LIMITS, fingerprintOf, instanceKey, parseRef } from './package.js'
+import { LIMITS, NATIONAL, fingerprintOf, instanceKey, parseRef } from './package.js'
 
 const UNREACHABLE = 'Không kết nối được'
 const INVALID = 'Danh mục không hợp lệ'
 const KEY_CHANGED = 'Khoá công khai đã đổi'
-const NATIONAL_ID = 'quoc-gia'
 const CONNECT_MS = 5000
 const CATALOG_MS = 5000
 const DOWNLOAD_MS = 30000
@@ -71,6 +70,9 @@ function parseDataset(d) {
   const legislation = cited.flatMap((c) => (typeof c === 'string' ? [c] : typeof c?.id === 'string' ? [c.id] : []))
   return { ref, version, layer, file, name, effectiveFrom, reviewed, legislation }
 }
+
+// A cached catalog is another instance's data: one whose packages is not a list lists nothing rather than breaking the tab.
+export const cachedPackages = (source) => (Array.isArray(source.catalog?.packages) ? source.catalog.packages : [])
 
 /** Reads the compact keys of `catalogLd`; one bad dataset makes the whole catalog invalid. */
 function parseCatalog(json) {
@@ -144,7 +146,7 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch }) {
       gw(svc, `/data/trusted_publishers?id=eq.${enc(publisher.id)}&select=public_key`),
     ])
     if (duplicate) throw new HttpError(409, 'Nguồn này đã có trong danh sách')
-    if (publisher.id === NATIONAL_ID && !pinned) throw new HttpError(400, 'Nguồn quốc gia chỉ được ghim qua NATIONAL_PUBLIC_KEY')
+    if (publisher.id === NATIONAL.id && !pinned) throw new HttpError(400, 'Nguồn quốc gia chỉ được ghim qua NATIONAL_PUBLIC_KEY')
     // A key that changes silently is the attack pinning prevents, so a known publisher never gets a second key.
     if (pinned && pinned.public_key !== publisher.publicKey) {
       throw new HttpError(409, `Nhà phát hành "${publisher.id}" đã được tin cậy với một khoá khác. Không thể thay khoá`)
@@ -204,7 +206,7 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch }) {
 
   async function locate(ref) {
     const rows = await gw(await bffToken(), '/data/package_sources?enabled=eq.true&select=url,catalog&order=id')
-    return rows.flatMap((r) => (Array.isArray(r.catalog?.packages) ? r.catalog.packages : []).filter((p) => p?.ref === ref).map((p) => `${trimSlashes(r.url)}/packages/${p.file}`))
+    return rows.flatMap((r) => cachedPackages(r).filter((p) => p?.ref === ref).map((p) => `${trimSlashes(r.url)}/packages/${p.file}`))
   }
 
   const download = (url) => fetchBytes(url, { limit: LIMITS.archive, totalMs: DOWNLOAD_MS, tooBig: `Gói lớn hơn ${LIMITS.archive / 1048576} MB` })
