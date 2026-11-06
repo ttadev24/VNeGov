@@ -20,13 +20,13 @@
 import Keycloak from 'keycloak-js'
 
 export const kc = new Keycloak({
-  url: import.meta.env.VITE_KEYCLOAK_URL ?? 'http://localhost:8080',
+  url: process.env.NEXT_PUBLIC_KEYCLOAK_URL ?? 'http://localhost:8080',
   realm: 'vnegov',
   clientId: 'vnegov-web',
 })
 
-// Back to the given hash route of this page (default: where the citizen is now).
-export const login = (hash = location.hash) => kc.login({ redirectUri: `${location.origin}${location.pathname}${hash}` })
+// Back to the given page (default: where the citizen is now).
+export const login = (path = location.pathname) => kc.login({ redirectUri: `${location.origin}${path}` })
 
 const RATE_LIMITED = 'Bạn hỏi hơi nhanh, vui lòng đợi một phút.'
 

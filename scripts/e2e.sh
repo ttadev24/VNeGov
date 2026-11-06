@@ -146,4 +146,8 @@ v=$(curl -s "$PUB/public/verify/$doc")
 check "verify: da-thu-hoi after revoke" da-thu-hoi "$(jq -r .status <<<"$v")"
 check "verify: revoked time is shown" true "$(jq '.revoked_at != null' <<<"$v")"
 
+for page in / /thu-tuc /ho-so /can-bo /thiet-ke /do-thi /id/area/26740 /v/khong-co; do
+  check "page: $page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB$page")"
+done
+
 exit $fail

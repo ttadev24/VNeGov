@@ -1,0 +1,151 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+'use client'
+import { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { kc, api, publicApi, login } from '../../../lib/api.js'
+import { readIntent, saveIntent, clearIntent } from '../../../lib/intent.js'
+import { mergeDraft, domainOf } from '../../../lib/helpers.js'
+import { useBusy } from '../../../lib/useBusy.js'
+import Fields from '../../../components/Fields.js'
+
+const fee = (s) => (s.price === null ? 'Chưa rõ lệ phí' : s.price === 0 ? 'Miễn phí' : `${s.price.toLocaleString('vi-VN')} đồng`)
+const days = (iso) => /^P(\d+)D$/.exec(iso ?? '')?.[1]
+
+export default function ServicesPage() {
+  const router = useRouter()
+  const [services, setServices] = useState([])
+  const [areas, setAreas] = useState([])
+  const [selected, setSelected] = useState(null)
+  const [values, setValues] = useState({})
+  const typed = useRef(values) // what the form holds now, for code that resumes after a slow request
+  typed.current = values
+  const [wardCode, setWardCode] = useState('')
+  const [story, setStory] = useState('')
+  const [note, setNote] = useState('')
+  const { busy, error, run: track } = useBusy()
+
+  const wardName = areas.find((a) => a.code === wardCode)?.name ?? ''
+  const run = (label, fn) => {
+    setNote('')
+    return track(label, fn)
+  }
+
+  async function draft(service, text) {
+    const { values: filled } = await api('/requests/draft', { method: 'POST', body: { serviceCode: service.code, conversation: text } })
+    const current = typed.current // the citizen can keep typing while the assistant works
+    const merged = mergeDraft(service.form, current, filled, service.fileFields)
+    setNote(Object.keys(merged).length > Object.keys(current).length ? 'Trợ lý đã điền sẵn một số ô. Hãy kiểm tra lại trước khi gửi.' : 'Trợ lý chưa tìm được thông tin để điền sẵn.')
+    setValues(merged)
+  }
+
+  async function open(service, intent = {}) {
+    const text = intent.conversation ?? ''
+    setSelected(service)
+    setValues({})
+    setWardCode(intent.wardCode ?? '')
+    setStory(text)
+    if (!areas.length) setAreas(await publicApi('/areas'))
+    // A failed draft is not a failed filing: the citizen can still type the form.
+    if (text.trim()) await draft(service, text).catch((e) => setNote(`Không điền sẵn được (${e.message}). Bạn có thể tự nhập.`))
+  }
+
+  function choose(service) {
+    if (kc.authenticated) return run('Đang mở biểu mẫu…', () => open(service))
+    saveIntent({ serviceCode: service.code, wardCode: null, conversation: '' })
+    return login('/thu-tuc')
+  }
+
+  const submit = (e) => {
+    e.preventDefault()
+    return run('Đang gửi hồ sơ…', async () => {
+      await api('/requests', { method: 'POST', body: { serviceCode: selected.code, wardCode, values } })
+      clearIntent()
+      router.push('/ho-so')
+    })
+  }
+
+  useEffect(() => {
+    run('Đang tải…', async () => {
+      // The intent is only meant for the visit that follows a login; a visitor who got here without one starts fresh.
+      const intent = kc.authenticated ? readIntent() : null
+      const list = kc.authenticated ? await api('/services') : await publicApi('/services')
+      setServices(list)
+      const wanted = intent && list.find((s) => s.code === intent.serviceCode)
+      clearIntent()
+      if (wanted) await open(wanted, intent)
+    })
+  }, [])
+
+  return (
+    <section aria-labelledby="h-services">
+      <h2 id="h-services">Thủ tục</h2>
+      {error && <p className="error" role="alert">{error}</p>}
+      {busy && <p className="status" role="status">{busy}</p>}
+
+      {!selected ? (
+        <>
+          {!services.length && !busy && <p>Chưa có thủ tục nào được công bố.</p>}
+          {services.length > 0 && !kc.authenticated && <p className="lead">Bạn có thể xem thủ tục không cần đăng nhập; nộp hồ sơ cần đăng nhập.</p>}
+          {services.map((s) => (
+            <article key={s.code} className="row" data-domain={domainOf(s.code, s.name)}>
+              <div>
+                <p className="doc-meta">Mã {s.code} · {fee(s)}{days(s.processingTime) && <> · giải quyết trong {days(s.processingTime)} ngày</>}</p>
+                <h3>{s.name}</h3>
+                {s.documentsRequired.length > 0 && <p className="ai">Giấy tờ: {s.documentsRequired.map((d) => d.name).join('; ')}</p>}
+              </div>
+              <button type="button" className="primary" disabled={!!busy} onClick={() => choose(s)}>{kc.authenticated ? 'Tạo hồ sơ' : 'Đăng nhập để tạo hồ sơ'}</button>
+            </article>
+          ))}
+        </>
+      ) : (
+        <form className="sheet" data-domain={domainOf(selected.code, selected.name)} onSubmit={submit}>
+          <h3>{selected.name}</h3>
+          {note && <p className="status" role="status">{note}</p>}
+
+          <div className="assist">
+            <label htmlFor="story">Kể ngắn gọn việc cần làm, trợ lý sẽ điền sẵn giúp bạn</label>
+            <div className="assist-row">
+              <textarea id="story" value={story} rows={2} maxLength={2000} onChange={(e) => setStory(e.target.value)} />
+              <button type="button" disabled={!!busy || !story.trim()} onClick={() => run('Trợ lý đang điền…', () => draft(selected, story))}>Điền sẵn</button>
+            </div>
+          </div>
+
+          <div className="grid">
+            <div className="field wide">
+              <label htmlFor="ward">Phường/xã nộp hồ sơ<span className="req" aria-label="bắt buộc">*</span></label>
+              <select id="ward" value={wardCode} required onChange={(e) => setWardCode(e.target.value)}>
+                <option value="" disabled>Chọn phường/xã…</option>
+                {areas.map((a) => <option key={a.code} value={a.code}>{a.name}</option>)}
+              </select>
+              {wardName && <small className="hint">Hồ sơ sẽ gửi đến cán bộ của {wardName}.</small>}
+            </div>
+            <Fields values={values} setValues={setValues} fields={selected.form} fileFields={selected.fileFields} />
+          </div>
+
+          <div className="actions">
+            <button type="button" className="link" onClick={() => setSelected(null)}>Quay lại danh sách</button>
+            <button type="submit" className="primary" disabled={!!busy}>Gửi hồ sơ</button>
+          </div>
+        </form>
+      )}
+    </section>
+  )
+}

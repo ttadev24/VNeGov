@@ -13,7 +13,7 @@ The repository must score the full **50 PoF points** of the OLP 2026 rules (the 
 ## 2. OSI-approved license (10 points)
 
 - The project license is **Apache-2.0**. Its full text is in `LICENSE` and `LICENSES/Apache-2.0.txt`. Third-party licenses live in `LICENSES/` and are declared in `REUSE.toml` (for example the MIT-licensed ward data).
-- **Every source file** starts with the header below, written in the file's comment syntax (`//` for js/mjs, `#` for sh/yml/yaml/Dockerfile, `--` for sql, a `<!-- ... -->` block for vue/html/xml, a `/* ... */` block for css). It goes after a shebang, `<!doctype>` or `<?xml ?>` line when the file has one. Code follows the header directly: **no** file-description comment after it.
+- **Every source file** starts with the header below, written in the file's comment syntax (`//` for js/mjs, `#` for sh/yml/yaml/Dockerfile, `--` for sql, a `<!-- ... -->` block for html/xml, a `/* ... */` block for css). It goes after a shebang, `<!doctype>` or `<?xml ?>` line when the file has one. Code follows the header directly: **no** file-description comment after it.
 
   ```
   # ============================================================================
@@ -52,7 +52,7 @@ The repository must score the full **50 PoF points** of the OLP 2026 rules (the 
 
 - The README always holds install-from-source steps that work on a clean machine: `./scripts/init-env.sh && docker compose up -d`, checked with `./scripts/smoke.sh`. A change to the install steps updates the README in the same commit.
 - Configuration comes only from `.env` or environment variables (`scripts/init-env.sh` generates `.env`). Users never edit source files to configure the system; a new setting is read from an environment variable and has a sensible default.
-- Build only with open-source tools: Node/npm, Vite, Docker Compose. No closed or home-grown build tool in their place.
+- Build only with open-source tools: Node/npm, Next.js, Docker Compose. No closed or home-grown build tool in their place.
 - Nothing depends on the checkout location: no absolute paths, scripts `cd` to the repository root themselves, and the app image runs on its own.
 
 ## 5. Libraries and bundling (10 points)

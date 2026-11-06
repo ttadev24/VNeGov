@@ -25,11 +25,11 @@ export function fmtDate(value) {
   return d && !Number.isNaN(d.getTime()) ? new Intl.DateTimeFormat('en-GB', DAY).format(d) : ''
 }
 
-/** A citation uri (absolute, from the server) -> the in-app hash route; null for anything that is not an /id/ path. */
+/** A citation uri (absolute, from the server) -> the in-app path; null for anything that is not an /id/ path. */
 export function citationHref(uri) {
   try {
     const { pathname } = new URL(uri)
-    return pathname.startsWith('/id/') ? `#${pathname}` : null
+    return pathname.startsWith('/id/') ? pathname : null
   } catch {
     return null
   }
@@ -140,7 +140,7 @@ function ldValues(v, names) {
   if (typeof v === 'boolean') return [{ text: v ? 'Có' : 'Không' }]
   if (typeof v !== 'object') {
     const href = citationHref(String(v))
-    return [href ? { text: names.get(v) ?? href.slice(1), href } : { text: String(v) }]
+    return [href ? { text: names.get(v) ?? href, href } : { text: String(v) }]
   }
   if (v['@id']) return ldValues(v['@id'], new Map([...names, ...(v.name ? [[v['@id'], v.name]] : [])]))
   const own = [v.name ?? v.label, v.price != null ? `${v.price.toLocaleString('vi-VN')} ${v.priceCurrency ?? ''}`.trim() : null, v.description,
@@ -151,7 +151,7 @@ function ldValues(v, names) {
 
 /**
  * A linked-data node as rows for a readable card: [{ label, values: [{ text, href? }] }], in the node's key order.
- * Links are built only for /id/ URIs (as hash routes); names maps a URI to a display name.
+ * Links are built only for /id/ URIs (as in-app paths); names maps a URI to a display name.
  */
 export const entityRows = (node, names = new Map()) => Object.entries(node ?? {})
   .filter(([k]) => !LD_SKIP.has(k))

@@ -12,7 +12,7 @@ flowchart TB
     TP["Bên nhận giấy (quét QR, không đăng nhập)"]
   end
   subgraph T2["Tầng 2: trợ lý thủ tục một cửa (app/)"]
-    WEB["Web Vue 3 + keycloak-js"]
+    WEB["Web Next.js (trang tĩnh) + keycloak-js"]
     BFF["BFF Fastify :8000<br/>/public/ask, /api/*, /id/*, /v/:id"]
     WK["Worker ai-notes + issue-document<br/>(Flowable external worker, chạy trong BFF)"]
     LLM["Ollama: qwen3:4b-instruct, bge-m3"]
@@ -59,7 +59,7 @@ Chỉ có hai loại danh tính cầm token: người dùng và dịch vụ nề
 | Không đăng nhập | Không có token | `POST /public/ask` (10 câu/phút/IP), `GET /public/services`, `/public/areas`, `/id/*`, `/id/graph.jsonld`, `GET /v/{mã}` và `/public/verify/{mã}` (30 lần/phút). BFF tự gọi Tầng 1 bằng token `vnegov-bff` | BFF: chỉ trả dữ liệu công khai; trang kiểm chứng chỉ lộ họ tên viết tắt |
 
 PostgREST đăng nhập bằng role `authenticator` rồi chuyển sang role ghi trong claim `role` của token (`anon`, `app_user`, `app_service`). Claim này do mapper `postgrest-role` của từng client Keycloak đặt.
-Flowable chỉ biết một tài khoản quản trị, nên BFF kiểm tra quyền trên từng task (`allowedTask` trong `app/server/index.js`): task `review` chỉ cho cán bộ có `ward_code` bằng biến quy trình `wardCode` (do BFF đặt lúc nộp, không lấy từ cột `api.requests.ward_code` mà người dân ghi được); task `supplement` chỉ cho người nộp.
+Flowable chỉ biết một tài khoản quản trị, nên BFF kiểm tra quyền trên từng task (`allowedTask` trong `app/server/routes/tasks.js`): task `review` chỉ cho cán bộ có `ward_code` bằng biến quy trình `wardCode` (do BFF đặt lúc nộp, không lấy từ cột `api.requests.ward_code` mà người dân ghi được); task `supplement` chỉ cho người nộp.
 
 ## Luồng một câu hỏi
 

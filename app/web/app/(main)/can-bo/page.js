@@ -1,0 +1,188 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+'use client'
+import { useEffect, useState } from 'react'
+import { kc, api, login } from '../../../lib/api.js'
+import { fmtDate, citationHref, domainOf } from '../../../lib/helpers.js'
+import { useBusy } from '../../../lib/useBusy.js'
+import Documents from '../../../components/Documents.js'
+
+const TABS = { queue: 'Hồ sơ chờ duyệt', questions: 'Câu hỏi chuyển đến', documents: 'Giấy đã cấp' }
+const DECISIONS = [
+  { id: 'duyet', label: 'Duyệt', css: 'primary' },
+  { id: 'tra-lai', label: 'Trả lại bổ sung', css: 'secondary' },
+  { id: 'tu-choi', label: 'Từ chối', css: 'secondary danger' },
+]
+const NEEDS_REASON = ['tra-lai', 'tu-choi']
+const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+const reviewTasks = async () => (await api('/tasks')).filter((t) => t.taskDefinitionKey === 'review')
+
+export default function OfficerPage() {
+  const [tab, setTab] = useState('queue')
+  const [tasks, setTasks] = useState([])
+  const [services, setServices] = useState([])
+  const [questions, setQuestions] = useState([])
+  const [task, setTask] = useState(null)
+  const [fileFields, setFileFields] = useState([])
+  const [comment, setComment] = useState('')
+  const { busy, error, run } = useBusy()
+
+  const loadTasks = () => run('Đang tải…', async () => {
+    const [list, all] = await Promise.all([reviewTasks(), api('/services')])
+    setTasks(list)
+    setServices(all)
+  })
+  const serviceName = (code) => services.find((x) => x.code === code)?.name ?? code
+  const loadQuestions = () => run('Đang tải…', async () => setQuestions(await api('/referred-questions')))
+
+  function show(name) {
+    setTab(name)
+    setTask(null)
+    if (name === 'queue') loadTasks()
+    if (name === 'questions') loadQuestions()
+  }
+
+  const open = (id) => run('Đang mở hồ sơ…', async () => {
+    const opened = await api(`/tasks/${encodeURIComponent(id)}`)
+    // shortcut: the file fields come from the whole service list; ask for one service when the catalogue grows.
+    setFileFields(services.find((x) => x.code === opened.serviceCode)?.fileFields ?? [])
+    setComment('')
+    setTask(opened)
+  })
+
+  const openFile = (key) => run('Đang tải tệp…', async () => {
+    const blob = await api(`/files/${key.split('/').map(encodeURIComponent).join('/')}`)
+    window.open(URL.createObjectURL(blob), '_blank', 'noopener')
+  })
+
+  const decide = (decision) => run('Đang ghi quyết định…', async () => {
+    if (NEEDS_REASON.includes(decision) && !comment.trim()) throw new Error('Cần ghi lý do')
+    await api(`/tasks/${encodeURIComponent(task.id)}`, { method: 'POST', body: { decision, comment: comment.trim() } })
+    setTask(null)
+    setTasks(await reviewTasks())
+  })
+
+  const markAnswered = (q) => run('Đang cập nhật…', async () => {
+    await api(`/referred-questions/${q.id}/answered`, { method: 'POST' })
+    setQuestions(await api('/referred-questions'))
+  })
+
+  useEffect(() => { if (kc.authenticated) loadTasks() }, [])
+
+  return (
+    <section aria-labelledby="h-officer">
+      <h2 id="h-officer">Cán bộ một cửa</h2>
+      {!kc.authenticated ? (
+        <p>Đăng nhập bằng tài khoản cán bộ. <button type="button" className="link" onClick={() => login()}>Đăng nhập</button></p>
+      ) : (
+        <>
+          <div className="tabs" role="group" aria-label="Mục">
+            {Object.entries(TABS).map(([name, label]) => (
+              <button key={name} type="button" aria-current={tab === name ? 'true' : undefined} onClick={() => show(name)}>{label}</button>
+            ))}
+          </div>
+          {error && <p className="error" role="alert">{error}</p>}
+          {busy && <p className="status" role="status">{busy}</p>}
+
+          {tab === 'queue' && (task ? (
+            <form className="sheet" data-domain={domainOf(task.serviceCode, task.process)} onSubmit={(e) => e.preventDefault()}>
+              <p className="doc-meta">{task.serviceCode} · người nộp {task.initiator}</p>
+              <h3>{task.process}</h3>
+              {task.lastComment && <p className="comment">Ý kiến trước: {task.lastComment}</p>}
+
+              <dl className="details">
+                {task.details.flatMap((d) => [
+                  <dt key={`t-${d.id}`}>{d.name}</dt>,
+                  <dd key={`d-${d.id}`}>
+                    {fileFields.includes(d.id) && d.value ? (
+                      <button type="button" className="link" disabled={!!busy} onClick={() => openFile(d.value)}>Mở tệp {String(d.value).split('/').pop()}</button>
+                    ) : isDate(d.value) ? fmtDate(d.value) : d.value}
+                  </dd>,
+                ])}
+              </dl>
+
+              <div className="ai-card" data-verdict="can-luu-y">
+                <span className="kicker">AI lưu ý</span>
+                {!task.aiNotes.length ? (
+                  <p><small>Không có lưu ý nào (hoặc AI chưa xem xong). Cán bộ tự kiểm tra hồ sơ.</small></p>
+                ) : (
+                  <ul className="notes">
+                    {task.aiNotes.map((n, i) => (
+                      <li key={i}>
+                        {n.message}{' '}
+                        {citationHref(n.citation?.uri) ? <a className="chip" href={citationHref(n.citation.uri)}>{n.citation.label}</a>
+                          : n.citation?.label ? <span className="chip">{n.citation.label}</span> : null}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <small>AI chỉ nêu lưu ý kèm căn cứ; quyết định thuộc về cán bộ.</small>
+              </div>
+
+              <div className="field">
+                <label htmlFor="decision-comment">Ý kiến của cán bộ <small>(bắt buộc khi trả lại hoặc từ chối)</small></label>
+                <textarea id="decision-comment" value={comment} rows={3} maxLength={2000} onChange={(e) => setComment(e.target.value)} />
+              </div>
+              <div className="actions">
+                <button type="button" className="link" onClick={() => setTask(null)}>Quay lại danh sách</button>
+                <div className="choices">
+                  {DECISIONS.map((d) => (
+                    <button key={d.id} type="button" className={d.css} disabled={!!busy || (NEEDS_REASON.includes(d.id) && !comment.trim())} onClick={() => decide(d.id)}>{d.label}</button>
+                  ))}
+                </div>
+              </div>
+            </form>
+          ) : (
+            <>
+              {!tasks.length && !busy && <p>Không có hồ sơ nào chờ duyệt.</p>}
+              {tasks.map((t) => (
+                <button key={t.id} type="button" className="row as-button" data-domain={domainOf(t.serviceCode, t.title)} disabled={!!busy} onClick={() => open(t.id)}>
+                  <div>
+                    <p className="doc-meta">Nhận ngày {fmtDate(t.createTime)} · {t.serviceCode} · {t.initiator}</p>
+                    <h3>{t.title || serviceName(t.serviceCode)}</h3>
+                  </div>
+                  <span className="pending">Mở hồ sơ</span>
+                </button>
+              ))}
+            </>
+          ))}
+
+          {tab === 'questions' && (
+            <>
+              {!questions.length && !busy && <p>Không có câu hỏi nào được chuyển đến.</p>}
+              {questions.map((q) => (
+                <article key={q.id} className={`row${q.answered ? ' done' : ''}`}>
+                  <div>
+                    <p className="doc-meta">Hỏi ngày {fmtDate(q.asked_at)}</p>
+                    <p className="answer">{q.question}</p>
+                  </div>
+                  {q.answered ? <span className="stamp" data-status="Đã duyệt">Đã trả lời</span>
+                    : <button type="button" className="secondary" disabled={!!busy} onClick={() => markAnswered(q)}>Đánh dấu đã trả lời</button>}
+                </article>
+              ))}
+            </>
+          )}
+
+          {tab === 'documents' && <Documents staff />}
+        </>
+      )}
+    </section>
+  )
+}

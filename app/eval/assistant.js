@@ -30,7 +30,7 @@ const pct = (n, d) => (d ? Math.round((1000 * n) / d) / 10 : null)
 const quantile = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.ceil(q * s.length) - 1)] ?? null }
 const round = (x) => Math.round(x * 100) / 100
 
-// The same lookups as loadKnowledge() in server/index.js.
+// The same lookups as loadKnowledge() in server/routes/public.js.
 const svc = await bffToken()
 const outsideNames = readFileSync(new URL('../data/areas-vn-names.csv', import.meta.url), 'utf8').trim().split('\n').slice(1)
   .map((line) => { const [name, province] = line.split(','); return { name, province } })

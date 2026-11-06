@@ -17,18 +17,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { resolve } from 'node:path'
-import { defineConfig } from 'vite'
-import vue from '@vitejs/plugin-vue'
+import Shell from '../../components/Shell.js'
 
-export default defineConfig({
-  root: 'web',
-  plugins: [vue()],
-  build: {
-    outDir: '../dist',
-    emptyOutDir: true,
-    target: 'es2022',
-    rollupOptions: { input: { main: resolve('web/index.html'), verify: resolve('web/verify.html') } },
-  },
-  server: { port: 5173, proxy: { '/api': 'http://localhost:8000' } },
-})
+export default function MainLayout({ children }) {
+  return (
+    <div id="app">
+      <Shell>{children}</Shell>
+    </div>
+  )
+}

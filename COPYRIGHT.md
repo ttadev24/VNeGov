@@ -49,11 +49,13 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 
 | Name | Version | License | Description | Url |
 |---|---|---|---|---|
-| Vue | 3.5.44 | MIT | User interface framework | https://github.com/vuejs/core |
+| Next.js | 16.4.5 | MIT | Framework and static export of the web client (build time only) | https://github.com/vercel/next.js |
+| React | 19.3.1 | MIT | User interface library | https://github.com/facebook/react |
+| React DOM | 19.3.1 | MIT | React renderer for browsers | https://github.com/facebook/react |
 | keycloak-js | 26.2.4 | Apache-2.0 | Browser login with Keycloak (PKCE) | https://github.com/keycloak/keycloak-js |
 | SortableJS | 1.15.7 | MIT | Drag-and-drop lists in the procedure designer | https://github.com/SortableJS/Sortable |
-| Vite | 7.3.7 | MIT | Build tool of the web client (build time only) | https://github.com/vitejs/vite |
-| @vitejs/plugin-vue | 6.0.10 | MIT | Vue support for Vite (build time only) | https://github.com/vitejs/vite-plugin-vue |
+
+Build-time packages pulled in by Next.js, not stored in this repository and not shipped in the application image: `caniuse-lite` (CC-BY-4.0, browser support data) and `@img/sharp-libvips-*` (LGPL-3.0-or-later, optional).
 
 ## Fonts
 
