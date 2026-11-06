@@ -140,7 +140,7 @@ test('graph route is JSON-LD without the Accept header', async (t) => {
   assert.ok(Array.isArray(res.json()['@graph']))
 })
 
-test('a browser gets the SPA page', { skip: !existsSync(new URL('../dist/index.html', import.meta.url)) && 'app/dist not built' }, async (t) => {
+test('a browser gets the entity page', { skip: !existsSync(new URL('../web/out/id.html', import.meta.url)) && 'app/web/out not built' }, async (t) => {
   const get = await fixture(t)
   const res = await get('/id/area/25750', 'text/html')
   assert.equal(res.statusCode, 200)
