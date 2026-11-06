@@ -31,6 +31,8 @@ const REFUSING_STEPS = STEPS.slice(0, STEPS.indexOf('guards') + 1)
 const INSTALL_KINDS = ['cai', 'nang-cap', 'quay-lai']
 // An upgrade asks its own questions before install: it keeps the draft, and replacing another publisher's package needs the overwrite flag.
 const UPGRADE = { kind: 'nang-cap', overwrite: true }
+// A rollback returns to a package that ran here before, so it may go below the running version and replace another publisher's.
+const ROLLBACK = { kind: 'quay-lai', overwrite: true }
 const RETRY_MS = 60 * 60 * 1000
 const SYSTEM_ACTOR = 'he-thong'
 const UNKNOWN_REF = 'khong-ro'
@@ -157,16 +159,38 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   // shortcut: một tiến trình BFF, đổi sang khoá DB khi chạy nhiều bản
   const installing = new Set()
 
+  const claim = (code) => {
+    if (installing.has(code)) throw new HttpError(409, `Thủ tục ${code} đang được cài`)
+    installing.add(code)
+  }
+  async function withLock(code, work) {
+    claim(code)
+    try {
+      return await work()
+    } finally {
+      installing.delete(code)
+    }
+  }
+
+  const event = (svc, p) => gw(svc, '/data/rpc/append_package_event', { method: 'POST', body: { p } })
+
   // Returns whether the refusal reached the ledger, so a retry can try to write it again.
   async function recordRefusal(ref, err, actor) {
     try {
-      await gw(await bffToken(), '/data/rpc/append_package_event', {
-        method: 'POST', body: { p: { kind: 'tu-choi', package_ref: ref ?? UNKNOWN_REF, reason: err.message.slice(0, MAX_REASON), actor } },
-      })
+      await event(await bffToken(), { kind: 'tu-choi', package_ref: ref ?? UNKNOWN_REF, reason: err.message.slice(0, MAX_REASON), actor })
       return true
     } catch (ledgerErr) {
       log.error({ err: ledgerErr }, 'could not record a refused package')
       return false
+    }
+  }
+
+  async function refusing(ref, actor, work) {
+    try {
+      return await work()
+    } catch (err) {
+      await recordRefusal(ref, err, actor)
+      throw err
     }
   }
 
@@ -271,7 +295,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
           ...(applied ? { scheduled: null, scheduled_from: null } : {}), installed_at: new Date().toISOString(), installed_by: actor,
         }],
       })
-      await gw(svc, '/data/rpc/append_package_event', { method: 'POST', body: { p: { kind, package_ref: ref, reason: null, actor } } })
+      await event(svc, { kind, package_ref: ref, reason: null, actor })
     } catch (err) {
       log.error({ err, ref }, 'package is live but its install record failed')
       throw new HttpError(502, `Thủ tục ${code} đã chạy với gói ${ref} nhưng chưa ghi được sổ cài`)
@@ -287,8 +311,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     let current
 
     const lock = (code) => {
-      if (installing.has(code)) throw new HttpError(409, `Thủ tục ${code} đang được cài`)
-      installing.add(code)
+      claim(code)
       locked = code
     }
     const begin = (name) => {
@@ -390,15 +413,11 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const baseRef = nationalBase(service.identifier, installation, held)
     // shortcut: version chosen outside the per-code lock, a concurrent release gets 409, add a lock when more than one designer releases
     const manifest = ownManifest({ code: service.identifier, name: service.name, baseRef, installation, held, effectiveFrom: todayVN() })
-    let files
-    try {
+    // Install records its own refusals; these come before it, so they are recorded here the same way.
+    const files = await refusing(refOf(manifest), actor, async () => {
       const national = baseRef ? (await obtainNational(svc, baseRef)).accepted : null
-      files = provinceFiles({ ...service, 'x:flow': service['x:flow'] ?? defaultFlow(service.processingTime) }, national, articles)
-    } catch (err) {
-      // Install records its own refusals; these come before it, so they are recorded here the same way.
-      await recordRefusal(refOf(manifest), err, actor)
-      throw err
-    }
+      return provinceFiles({ ...service, 'x:flow': service['x:flow'] ?? defaultFlow(service.processingTime) }, national, articles)
+    })
     const { ref, code: installed, processKey } = await install({ built: buildPackage(manifest, files, instanceKey()) }, actor, { overwrite: true })
     return { code: installed, processKey, ref }
   }
@@ -436,13 +455,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   async function pull(ref, actor) {
     parseRef(ref)
     const svc = await bffToken()
-    let got
-    try {
-      got = await obtainNational(svc, ref)
-    } catch (err) {
-      await recordRefusal(ref, err, actor)
-      throw err
-    }
+    const got = await refusing(ref, actor, () => obtainNational(svc, ref))
     await keep(svc, got, citedIn(got.accepted))
     return { ref }
   }
@@ -571,17 +584,10 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const { publisher, version } = parseRef(target)
     return publisher === NATIONAL.id && Boolean(installation.national_ref) && compareVersions(version, parseRef(installation.national_ref).version) < 0
   }
-  const event = (svc, p) => gw(svc, '/data/rpc/append_package_event', { method: 'POST', body: { p } })
-  const setSchedule = (svc, code, target, from) =>
-    gw(svc, `/data/installations?service_code=eq.${enc(code)}`, { method: 'PATCH', body: { scheduled: target, scheduled_from: from } })
-
-  async function refusing(ref, actor, work) {
-    try {
-      return await work()
-    } catch (err) {
-      await recordRefusal(ref, err, actor)
-      throw err
-    }
+  // A schedule that changes starts with no failed attempt behind it.
+  async function setSchedule(svc, code, target, from) {
+    await gw(svc, `/data/installations?service_code=eq.${enc(code)}`, { method: 'PATCH', body: { scheduled: target, scheduled_from: from } })
+    retries.delete(code)
   }
 
   // A layer that does not compose is what the comparison screen shows in red, so its errors come back as guards.
@@ -632,7 +638,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     return { ...result, manifest, confirm: null, effectiveFrom: nat.hieu_luc_tu, request }
   }
 
-  async function direct(svc, code, target, installation) {
+  async function direct(svc, target, installation) {
     const { accepted: pkg } = await obtainSigned(svc, target, (m) => {
       if (m.lop !== 'tinh') throw new HttpError(400, `${target} không phải gói tỉnh`)
     })
@@ -646,7 +652,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   async function plan(svc, code, target, installation) {
     if (parseRef(target).code !== code) throw new HttpError(400, `Gói ${target} không phải của thủ tục ${code}`)
     const held = await gw(svc, `/data/packages?code=eq.${enc(code)}&select=code,publisher_id,version,layer,based_on`)
-    const built = parseRef(target).publisher === NATIONAL.id ? await rebase(svc, { code, target, installation, held }) : await direct(svc, code, target, installation)
+    const built = parseRef(target).publisher === NATIONAL.id ? await rebase(svc, { code, target, installation, held }) : await direct(svc, target, installation)
     return { ...built, guards: built.guards ?? await guardsOf(svc, built.service, built.excerpts) }
   }
 
@@ -655,7 +661,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   async function checked(svc, code, target, installation) {
     const planned = await plan(svc, code, target, installation)
     if (planned.guards.length) throw refuse(planned.guards)
-    checkPlacement(planned.manifest, installation, null, { kind: 'nang-cap', overwrite: true })
+    checkPlacement(planned.manifest, installation, null, UPGRADE)
     return planned
   }
 
@@ -682,7 +688,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const { service, excerpts, guards, manifest } = await plan(svc, code, target, installation)
     const placement = []
     try {
-      checkPlacement(manifest, installation, null, { kind: 'nang-cap', overwrite: true })
+      checkPlacement(manifest, installation, null, UPGRADE)
     } catch (err) {
       if (!(err instanceof HttpError)) throw err
       placement.push(err.message)
@@ -725,7 +731,6 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const installation = await installationOf(svc, code)
     if (runs(installation, target)) {
       await setSchedule(svc, code, null, null)
-      retries.delete(code)
       return { ref: installation.package_ref }
     }
     const planned = await refusing(target, actor, () => checked(svc, code, target, installation))
@@ -740,8 +745,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     }
     if (now) return { ref: (await apply(svc, code, planned, from, actor)).ref }
     await setSchedule(svc, code, target, from)
-    retries.delete(code)
-    await gw(svc, '/data/rpc/append_package_event', { method: 'POST', body: { p: { kind: 'hen', package_ref: target, reason: `Nâng cấp từ ngày ${from}`, actor } } })
+    await event(svc, { kind: 'hen', package_ref: target, reason: `Nâng cấp từ ngày ${from}`, actor })
     return { scheduled: from }
   }
 
@@ -801,20 +805,15 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
 
   // Held under the per-code lock like remove, so a due tick or an install does not run while the schedule is being dropped.
   // The ledger has no kind for a cancelled schedule, so it is a tu-choi that says so; the event goes first, as in remove.
-  async function unschedule(code, actor) {
-    if (installing.has(code)) throw new HttpError(409, `Thủ tục ${code} đang được cài`)
-    installing.add(code)
-    try {
+  function unschedule(code, actor) {
+    return withLock(code, async () => {
       const svc = await bffToken()
       const [row] = await gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=scheduled,scheduled_from`)
       if (!row) throw new HttpError(404, `Thủ tục ${code} không có gói nào đang cài`)
       if (!row.scheduled) throw new HttpError(404, `Thủ tục ${code} không có hẹn nâng cấp nào`)
       await event(svc, { kind: 'tu-choi', package_ref: row.scheduled, reason: `Huỷ hẹn nâng cấp từ ngày ${row.scheduled_from}`, actor })
       await setSchedule(svc, code, null, null)
-      retries.delete(code)
-    } finally {
-      installing.delete(code)
-    }
+    })
   }
 
   // The previous package comes back through install, so it is fetched, checked against the trusted keys and the guards as any install is.
@@ -823,23 +822,21 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const [installation] = await gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=package_ref,previous`)
     if (!installation) throw new HttpError(404, `Thủ tục ${code} không có gói nào đang cài`)
     if (!installation.previous) throw new HttpError(409, `Thủ tục ${code} chưa có bản trước để quay lại`)
-    const { ref } = await keepingDraft(svc, code, () => install({ ref: installation.previous }, actor, { kind: 'quay-lai', overwrite: true }), 'quay lại')
+    const { ref } = await keepingDraft(svc, code, () => install({ ref: installation.previous }, actor, ROLLBACK), 'quay lại')
     return { ref }
   }
 
   // Unpublishing leaves the archive and the Studio draft alone, and requests already filed run on the process they started with.
   // The per-code lock keeps an install or a due schedule from republishing the code while its row is being deleted.
-  async function remove(code, actor) {
-    if (installing.has(code)) throw new HttpError(409, `Thủ tục ${code} đang được cài`)
-    installing.add(code)
-    try {
+  function remove(code, actor) {
+    return withLock(code, async () => {
       const svc = await bffToken()
       const [installation] = await gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=package_ref`)
       if (!installation) throw new HttpError(404, `Thủ tục ${code} không có gói nào đang cài`)
       try {
         // The event goes first so a failure part-way leaves the installation in place for a retry. A retry after a failed
         // status or delete writes a second `go`: the ledger may hold an event for a removal that did not finish, never the reverse.
-        await gw(svc, '/data/rpc/append_package_event', { method: 'POST', body: { p: { kind: 'go', package_ref: installation.package_ref, reason: null, actor } } })
+        await event(svc, { kind: 'go', package_ref: installation.package_ref, reason: null, actor })
         await gw(svc, `/data/services?code=eq.${enc(code)}`, { method: 'PATCH', body: { status: 'nhap' } })
         await gw(svc, `/data/installations?service_code=eq.${enc(code)}`, { method: 'DELETE' })
       } catch (err) {
@@ -849,9 +846,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
         // Citizens and the assistant stop seeing the procedure once the status changes, so the chunks follow it in the background.
         Promise.resolve().then(() => sync({ gw, svc })).catch((err) => log.error({ err }, 'chunk sync after removal failed'))
       }
-    } finally {
-      installing.delete(code)
-    }
+    })
   }
 
   return { install, release, packageInfo, pull, ensureTrust, available, installed, updates, preview, compare, upgrade, applyDue, unschedule, rollback, remove }
