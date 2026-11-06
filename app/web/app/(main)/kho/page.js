@@ -105,7 +105,7 @@ const CONFIRMS = {
     title: `Quay lại bản trước của ${p.package?.name ?? p.service_code}`,
     lines: [
       `Thủ tục sẽ chạy lại gói ${p.previous}, thay cho gói ${p.package_ref}.`,
-      'Hồ sơ đã nộp vẫn đi tiếp theo định nghĩa quy trình đang chạy của chúng. Bản nháp ở Xưởng được giữ nguyên.',
+      'Hồ sơ đã nộp vẫn đi tiếp theo định nghĩa quy trình đang chạy của chúng. Bản nháp ở Xưởng và lịch hẹn nâng cấp (nếu có) được giữ nguyên.',
     ],
     label: 'Quay lại',
     done: `Đã quay lại gói ${p.previous}.`,
@@ -114,7 +114,7 @@ const CONFIRMS = {
     title: `Gỡ ${p.package?.name ?? p.service_code}`,
     lines: [
       'Thủ tục sẽ biến khỏi danh mục của người dân và khỏi trợ lý.',
-      'Hồ sơ đã nộp vẫn đi tiếp theo định nghĩa đang chạy của chúng. Gói vẫn nằm trong kho nên cài lại được.',
+      'Hồ sơ đã nộp vẫn đi tiếp theo định nghĩa đang chạy của chúng. Lịch hẹn nâng cấp (nếu có) bị xoá. Gói vẫn nằm trong kho nên cài lại được.',
     ],
     label: 'Gỡ thủ tục',
     done: `Đã gỡ thủ tục ${p.package?.name ?? p.service_code}.`,

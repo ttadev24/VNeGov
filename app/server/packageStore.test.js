@@ -75,7 +75,7 @@ function world({ sources = {}, services = [], installations = [], packages = [],
   const errors = []
   const bpmn = []
   const sync = { count: 0, fail: null }
-  const faults = { events: null, put: null, installations: null }
+  const faults = { events: null, put: null, installations: null, onRead: null }
   const keys = { packages: ['code', 'publisher_id', 'version'], services: ['code'], installations: ['service_code'], trusted_publishers: ['id'], package_sources: ['url'] }
   const tables = {
     law_articles: articles ?? [ARTICLE],
@@ -105,7 +105,10 @@ function world({ sources = {}, services = [], installations = [], packages = [],
     const atMost = [...query.matchAll(/(\w+)=lte\.([^&]+)/g)].map((m) => [m[1], decodeURIComponent(m[2])])
     const hits = () => tables[table].filter((row) => filters.every(([k, v]) => String(row[k]) === v) && notNull.every((k) => row[k] != null)
       && atMost.every(([k, v]) => row[k] != null && String(row[k]) <= v))
-    if (method === 'GET') return hits()
+    if (method === 'GET') {
+      faults.onRead?.(table)
+      return hits()
+    }
     if (table === 'installations' && faults.installations) throw faults.installations
     if (method === 'PATCH') {
       for (const row of hits()) Object.assign(row, opts.body)
@@ -1142,15 +1145,55 @@ test('remove drops a pending schedule with the installation, and answers 404 for
   await assert.rejects(w.store.remove(CODE, 'quantri'), { status: 404 })
 })
 
-test('a failed ledger write after remove is reported, and the chunk sync failure is only logged', async (t) => {
+test('a failed ledger write leaves the installation in place, and a retry completes the removal', async (t) => {
+  const w = dongNaiWorld(t)
+  w.faults.events = new Error('ledger down')
+  await assert.rejects(w.store.remove(CODE, 'quantri'), (e) => e.status === 502 && e.message.includes(CODE))
+  assert.deepEqual([w.tables.installations.length, w.tables.services[0].status], [1, 'xuat-ban'])
+  w.faults.events = null
+  await w.store.remove(CODE, 'quantri')
+  assert.deepEqual([w.tables.installations.length, w.tables.services[0].status, w.events.map((e) => e.kind)], [0, 'nhap', ['go']])
+})
+
+test('a chunk sync failure after remove is only logged', async (t) => {
   const w = dongNaiWorld(t)
   w.sync.fail = new Error('embeddings down')
   await w.store.remove(CODE, 'quantri')
   await flush()
   assert.match(String(w.errors.at(-1)[0].err), /embeddings down/)
-  const broken = dongNaiWorld(t)
-  broken.faults.events = new Error('ledger down')
-  await assert.rejects(broken.store.remove(CODE, 'quantri'), (e) => e.status === 502 && e.message.includes(CODE))
+})
+
+test('remove during an install of the same code answers 409 and changes nothing', async (t) => {
+  const w = dongNaiWorld(t)
+  const running = w.store.install({ ref: DN_OWN }, 'quantri')
+  await assert.rejects(w.store.remove(CODE, 'quantri'), (e) => e.status === 409 && /đang được cài/.test(e.message))
+  await running
+  assert.deepEqual([w.tables.installations.length, w.tables.services[0].status, w.events.some((e) => e.kind === 'go')], [1, 'xuat-ban', false])
+  await w.store.remove(CODE, 'quantri')
+  assert.equal(w.tables.installations.length, 0)
+})
+
+test('a second remove answers 404 without saying the code is unpackaged', async (t) => {
+  const w = dongNaiWorld(t)
+  await w.store.remove(CODE, 'quantri')
+  await assert.rejects(w.store.remove(CODE, 'quantri'), (e) => e.status === 404 && /không có gói nào đang cài/.test(e.message))
+})
+
+test('applyDue does not reinstall a code removed after its snapshot, and skips one being removed', async (t) => {
+  const w = dongNaiWorld(t, { installation: scheduled(NATIONAL_2, '2026-03-01') })
+  w.faults.onRead = (table) => {
+    if (table !== 'packages') return
+    w.faults.onRead = null
+    w.tables.installations.length = 0
+  }
+  assert.deepEqual(await w.store.applyDue(new Date()), [])
+  assert.deepEqual([w.tables.installations.length, w.events.map((e) => e.kind)], [0, []])
+  assert.equal(w.calls.some((c) => c.method === 'POST' && c.path === '/data/services'), false)
+  const busy = dongNaiWorld(t, { installation: scheduled(NATIONAL_2, '2026-03-01') })
+  const removing = busy.store.remove(CODE, 'quantri')
+  assert.deepEqual(await busy.store.applyDue(new Date()), [])
+  await removing
+  assert.equal(busy.tables.installations.length, 0)
 })
 
 test('after remove the same version installs again with a plain install', async (t) => {

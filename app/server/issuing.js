@@ -61,7 +61,8 @@ const defaultIo = { gw, bffToken, putFile }
 
 export async function issue(job, vars, io = defaultIo) {
   const svc = await io.bffToken()
-  const service = await one(io, svc, `/data/services?code=eq.${encodeURIComponent(vars.serviceCode)}&status=eq.xuat-ban&select=name,jsonld`, 'service')
+  // Not filtered by status: a request filed before the procedure was removed still gets its certificate from the last published definition.
+  const service = await one(io, svc, `/data/services?code=eq.${encodeURIComponent(vars.serviceCode)}&select=name,jsonld`, 'service')
   const ward = await one(io, svc, `/data/areas?code=eq.${encodeURIComponent(vars.wardCode)}&select=name`, 'ward')
   const template = CERTIFICATES[vars.serviceCode]
   const months = service.jsonld['x:certificateValidityMonths']

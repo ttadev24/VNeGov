@@ -61,7 +61,7 @@ function fakeIo({ service = SERVICE, ward = { name: 'Phường Sài Gòn' } } = 
     calls,
     bffToken: async () => 'svc',
     gw: async (_t, path, opts) => {
-      if (path.startsWith('/data/services?')) return service ? [service] : []
+      if (path.startsWith('/data/services?')) return service && (service.status !== 'nhap' || !path.includes('status=eq.xuat-ban')) ? [service] : []
       if (path.startsWith('/data/areas?')) return ward ? [ward] : []
       if (path === '/data/rpc/issue_document') { calls.rpc = opts.body.p; return opts.body.p.id }
       throw new Error(`unexpected ${path}`)
@@ -81,6 +81,12 @@ test('issue resolves service and ward from the database and seals the holder fac
   assert.equal(io.calls.files[0].key, `documents/${p.id}.pdf`)
   assert.equal(io.calls.files[0].type, 'application/pdf')
   assert.ok(new Date(p.expires_at) > new Date(Date.now() + 170 * 86400e3), 'about six months out')
+})
+
+test('a request filed before the procedure was removed still gets its certificate', async () => {
+  const io = fakeIo({ service: { ...SERVICE, status: 'nhap' } })
+  const [ok] = await issue(job, vars, io)
+  assert.equal(ok.value, true)
 })
 
 test('issue refuses a service without a certificate, a missing ward or a missing approver', async () => {

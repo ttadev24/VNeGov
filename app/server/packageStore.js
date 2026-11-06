@@ -722,6 +722,8 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     for (const row of rows) {
       const code = row.service_code
       const schedule = `${row.scheduled} ${row.scheduled_from}`
+      // A remove or an install of this code is running; the schedule is looked at again on the next tick.
+      if (installing.has(code)) continue
       const last = retries.get(code)
       if (last?.schedule === schedule && Date.now() - last.at < RETRY_MS) continue
       const already = runs(row, row.scheduled)
@@ -734,6 +736,10 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
           // upgrade() never schedules these, but the running package may have changed since the schedule was stored.
           if (ready.confirm) throw new HttpError(409, `${ready.confirm}. Không ai xác nhận được khi đến hẹn, hãy nâng cấp trực tiếp ở thẻ Cập nhật`)
           planned = ready
+          // The rows were read before the checks above, so a removal or a new schedule in between must win.
+          // shortcut: the window between this read and install taking its lock is left open, add a lock held across both when a second BFF runs
+          const [live] = await gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=scheduled,scheduled_from`)
+          if (live?.scheduled !== row.scheduled || live.scheduled_from !== row.scheduled_from) continue
           await apply(svc, code, planned, row.scheduled_from, SYSTEM_ACTOR)
           upgraded.push(code)
         }
@@ -752,28 +758,36 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   async function rollback(code, actor) {
     const svc = await bffToken()
     const [installation] = await gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=package_ref,previous`)
-    if (!installation) throw new HttpError(404, `Thủ tục ${code} chưa đóng gói nên chưa quay lại được`)
+    if (!installation) throw new HttpError(404, `Thủ tục ${code} không có gói nào đang cài`)
     if (!installation.previous) throw new HttpError(409, `Thủ tục ${code} chưa có bản trước để quay lại`)
     const { ref } = await keepingDraft(svc, code, () => install({ ref: installation.previous }, actor, { kind: 'quay-lai', overwrite: true }), 'quay lại')
     return { ref }
   }
 
   // Unpublishing leaves the archive and the Studio draft alone, and requests already filed run on the process they started with.
+  // The per-code lock keeps an install or a due schedule from republishing the code while its row is being deleted.
   async function remove(code, actor) {
     if (installing.has(code)) throw new HttpError(409, `Thủ tục ${code} đang được cài`)
-    const svc = await bffToken()
-    const [installation] = await gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=package_ref`)
-    if (!installation) throw new HttpError(404, `Thủ tục ${code} chưa đóng gói nên chưa gỡ được`)
+    installing.add(code)
     try {
-      await gw(svc, `/data/services?code=eq.${enc(code)}`, { method: 'PATCH', body: { status: 'nhap' } })
-      await gw(svc, `/data/installations?service_code=eq.${enc(code)}`, { method: 'DELETE' })
-      await gw(svc, '/data/rpc/append_package_event', { method: 'POST', body: { p: { kind: 'go', package_ref: installation.package_ref, reason: null, actor } } })
-    } catch (err) {
-      log.error({ err, code }, 'package removal failed')
-      throw new HttpError(502, `Chưa gỡ xong thủ tục ${code}, hãy kiểm tra rồi gỡ lại`)
+      const svc = await bffToken()
+      const [installation] = await gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=package_ref`)
+      if (!installation) throw new HttpError(404, `Thủ tục ${code} không có gói nào đang cài`)
+      try {
+        // The event goes first so a failure part-way leaves the installation in place for a retry. A retry after a failed
+        // status or delete writes a second `go`: the ledger may hold an event for a removal that did not finish, never the reverse.
+        await gw(svc, '/data/rpc/append_package_event', { method: 'POST', body: { p: { kind: 'go', package_ref: installation.package_ref, reason: null, actor } } })
+        await gw(svc, `/data/services?code=eq.${enc(code)}`, { method: 'PATCH', body: { status: 'nhap' } })
+        await gw(svc, `/data/installations?service_code=eq.${enc(code)}`, { method: 'DELETE' })
+      } catch (err) {
+        log.error({ err, code }, 'package removal failed')
+        throw new HttpError(502, `Chưa gỡ xong thủ tục ${code}, hãy kiểm tra rồi gỡ lại`)
+      } finally {
+        // Citizens and the assistant stop seeing the procedure once the status changes, so the chunks follow it in the background.
+        Promise.resolve().then(() => sync({ gw, svc })).catch((err) => log.error({ err }, 'chunk sync after removal failed'))
+      }
     } finally {
-      // Citizens and the assistant stop seeing the procedure once the status changes, so the chunks follow it in the background.
-      Promise.resolve().then(() => sync({ gw, svc })).catch((err) => log.error({ err }, 'chunk sync after removal failed'))
+      installing.delete(code)
     }
   }
 
