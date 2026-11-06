@@ -54,7 +54,7 @@ function packed(lop, files, over = {}) {
   const base = lop === 'tinh' && !files.has('thu-tuc.yaml') ? NATIONAL_REF : null
   return readPackage(buildPackage({ ...MANIFEST, lop, nha_phat_hanh: lop === 'tinh' ? 'hcm' : 'quoc-gia', dua_tren: { quoc_gia: base, tinh: null }, ...over }, files, key))
 }
-const yamls = (o) => new Map(Object.entries(o).map(([name, data]) => [name, yml(data)]))
+const yamls = (o) => new Map(Object.entries(o).filter(([, data]) => data !== undefined).map(([name, data]) => [name, yml(data)]))
 const national = (over = {}) => packed('quoc-gia', yamls({ 'thu-tuc.yaml': { ...NATIONAL, ...over } }))
 const layer = (files = {}) => ({
   'luong.yaml': { buoc: defaultFlow('P1D') },
@@ -99,6 +99,54 @@ test('compose carries the certificate validity when the layer has it', () => {
   const { service } = compose(national(), p)
   assert.equal(service['x:issuesCertificate'], true)
   assert.equal(service['x:certificateValidityMonths'], 12)
+})
+const CITE = { id: 'nq-1/dieu-1', trich: 'a' }
+const HOSTILE_PROVINCE = {
+  'can_cu_them is not a list': { 'ghi-de.yaml': { can_cu_them: 'abc' } },
+  'can_cu_them holds null and a number': { 'ghi-de.yaml': { can_cu_them: [null, 5] } },
+  'can_cu_them entry without trich': { 'ghi-de.yaml': { can_cu_them: [{ id: 'nq-1/dieu-1' }] } },
+  'can_cu_them entry with a numeric id': { 'ghi-de.yaml': { can_cu_them: [{ id: 5, trich: 'a' }] } },
+  'ghi-de fee without any citation': { 'ghi-de.yaml': { offers: OFFER } },
+  'ghi-de fee with an empty citation list': { 'ghi-de.yaml': { offers: OFFER, can_cu_them: [] } },
+  'ghi-de fee that is a string': { 'ghi-de.yaml': { offers: 'abc', can_cu_them: [CITE] } },
+  'ghi-de fee that is null': { 'ghi-de.yaml': { offers: null, can_cu_them: [CITE] } },
+  'ghi-de that is a string': { 'ghi-de.yaml': 'abc' },
+  'ghi-de that is empty': { 'ghi-de.yaml': null },
+  'to-khai missing': { 'to-khai.yaml': undefined },
+  'to-khai without x:fields': { 'to-khai.yaml': {} },
+  'x:fields that is a string': { 'to-khai.yaml': { 'x:fields': 'abc' } },
+  'giay-ket-qua missing': { 'giay-ket-qua.yaml': undefined },
+  'x:issuesCertificate that is a string': { 'giay-ket-qua.yaml': { 'x:issuesCertificate': 'yes' } },
+  'certificate validity of zero': { 'giay-ket-qua.yaml': { 'x:issuesCertificate': true, 'x:certificateValidityMonths': 0 } },
+  'certificate validity that is a string': { 'giay-ket-qua.yaml': { 'x:issuesCertificate': true, 'x:certificateValidityMonths': 'x' } },
+  'luong missing': { 'luong.yaml': undefined },
+  'luong that is a string': { 'luong.yaml': 'abc' },
+}
+for (const [what, files] of Object.entries(HOSTILE_PROVINCE)) {
+  test(`compose refuses a province layer where ${what}`, () => {
+    assert.throws(() => compose(national(), province(files)), (e) => e.status === 400 && e.errors.length > 0)
+  })
+}
+const HOSTILE_NATIONAL = {
+  'legislation is a string': { legislation: 'abc' },
+  'legislation holds null and a number': { legislation: [null, 5] },
+  'legislation entry without trich': { legislation: [{ id: 'nd-23-2015/dieu-5' }] },
+  'legislation entry with a numeric trich': { legislation: [{ id: 'nd-23-2015/dieu-5', trich: 5 }] },
+  'offers is a string': { offers: 'abc' },
+  'documentsRequired is a string': { documentsRequired: 'abc' },
+}
+for (const [what, over] of Object.entries(HOSTILE_NATIONAL)) {
+  test(`compose refuses a national layer where ${what}`, () => {
+    assert.throws(() => compose(national(over), province()), (e) => e.status === 400 && e.errors.length > 0)
+  })
+}
+test('compose refuses a national thu-tuc.yaml that is not a record, and collects every error', () => {
+  const scalar = packed('quoc-gia', yamls({ 'thu-tuc.yaml': 'abc' }))
+  assert.throws(() => compose(scalar, province()), (e) => e.status === 400)
+  assert.throws(
+    () => compose(national(), province({ 'to-khai.yaml': {}, 'giay-ket-qua.yaml': {} })),
+    (e) => e.status === 400 && e.errors.length === 2,
+  )
 })
 test('nationalFiles then provinceFiles then compose gives the bundled 2.000815 back', () => {
   const s = readJson('../data/services/2.000815.jsonld')

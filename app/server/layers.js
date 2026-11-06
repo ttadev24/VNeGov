@@ -74,12 +74,53 @@ export function defaultFlow(iso) {
   ]
 }
 
+const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+const isCitation = (c) => isRecord(c) && typeof c.id === 'string' && typeof c.trich === 'string'
+
+// Gói đã ký vẫn có thể sai dạng, nên mọi khoá có mặt đều được kiểm dạng trước khi ghép.
+function layerErrors(nat, data) {
+  const errors = []
+  const files = { 'thu-tuc.yaml': nat, ...Object.fromEntries(['luong.yaml', 'to-khai.yaml', 'giay-ket-qua.yaml', 'ghi-de.yaml'].map((n) => [n, data[n]])) }
+  for (const [name, file] of Object.entries(files)) {
+    if (file !== undefined && !isRecord(file)) errors.push(`${name}: không phải một bản ghi`)
+  }
+  for (const name of ['luong.yaml', 'to-khai.yaml', 'giay-ket-qua.yaml']) {
+    if (data[name] === undefined) errors.push(`Gói tỉnh thiếu ${name}`)
+  }
+  const citations = (at, v) => {
+    if (v === undefined) return
+    if (!Array.isArray(v)) errors.push(`${at}: phải là danh sách`)
+    else if (!v.every(isCitation)) errors.push(`${at}: mỗi căn cứ cần id và trich dạng chuỗi`)
+  }
+  citations('thu-tuc.yaml legislation', nat?.legislation)
+  if (nat?.offers !== undefined && !isRecord(nat.offers)) errors.push('thu-tuc.yaml offers: không phải một bản ghi')
+  if (nat?.documentsRequired !== undefined && !Array.isArray(nat.documentsRequired)) errors.push('thu-tuc.yaml documentsRequired: phải là danh sách')
+  if (data['to-khai.yaml'] && !Array.isArray(data['to-khai.yaml']['x:fields'])) errors.push('to-khai.yaml: x:fields phải là danh sách')
+  const result = data['giay-ket-qua.yaml']
+  if (isRecord(result)) {
+    if (typeof result['x:issuesCertificate'] !== 'boolean') errors.push('giay-ket-qua.yaml: x:issuesCertificate phải là true hoặc false')
+    const months = result['x:certificateValidityMonths']
+    if (months !== undefined && !(Number.isInteger(months) && months >= 1)) errors.push('giay-ket-qua.yaml: x:certificateValidityMonths phải là số nguyên từ 1')
+  }
+  const ghiDe = data['ghi-de.yaml']
+  if (isRecord(ghiDe)) {
+    citations('ghi-de.yaml can_cu_them', ghiDe.can_cu_them)
+    if (Object.hasOwn(ghiDe, 'offers')) {
+      if (!isRecord(ghiDe.offers)) errors.push('ghi-de.yaml offers: không phải một bản ghi')
+      if (!Array.isArray(ghiDe.can_cu_them) || !ghiDe.can_cu_them.length) errors.push('ghi-de.yaml: lệ phí do tỉnh quyết phải kèm ít nhất một căn cứ trong can_cu_them')
+    }
+  }
+  return errors
+}
+
 export function compose(national, province) {
   const nat = (national ?? province).data['thu-tuc.yaml']
-  if (!nat) throw new HttpError(400, 'Gói không có thu-tuc.yaml để làm lớp quốc gia')
+  if (nat === undefined) throw refuse(['Gói không có thu-tuc.yaml để làm lớp quốc gia'])
   const { data, manifest } = province
+  const errors = layerErrors(nat, data)
+  if (errors.length) throw refuse(errors)
   const seen = new Set()
-  const cites = [...list(nat.legislation), ...list(data['ghi-de.yaml']?.can_cu_them)].filter((c) => !seen.has(c?.id) && seen.add(c?.id))
+  const cites = [...list(nat.legislation), ...list(data['ghi-de.yaml']?.can_cu_them)].filter((c) => !seen.has(c.id) && seen.add(c.id))
   const service = defined({
     '@type': 'GovernmentService',
     identifier: manifest.ma,
@@ -90,7 +131,7 @@ export function compose(national, province) {
     processingTime: nat.processingTime,
     'x:processingTimeNote': nat['x:processingTimeNote'],
     documentsRequired: nat.documentsRequired,
-    legislation: cites.map((c) => c?.id),
+    legislation: cites.map((c) => c.id),
     'x:jurisdiction': nat['x:jurisdiction'],
     'x:fields': data['to-khai.yaml']?.['x:fields'],
     'x:issuesCertificate': data['giay-ket-qua.yaml']?.['x:issuesCertificate'],
@@ -98,7 +139,7 @@ export function compose(national, province) {
     'dcterms:source': nat['dcterms:source'],
     'x:flow': data['luong.yaml']?.buoc,
   })
-  return { service, excerpts: cites.map((c) => ({ id: c?.id, trich: c?.trich })) }
+  return { service, excerpts: cites.map((c) => ({ id: c.id, trich: c.trich })) }
 }
 
 // Mỗi mã căn cứ thành { id, trich } với trích lấy từ kho luật; mã không có trong kho vào errors.
