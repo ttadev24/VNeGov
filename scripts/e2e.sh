@@ -20,14 +20,15 @@
 # ============================================================================
 set -euo pipefail
 cd "$(dirname "$0")/.."
-set -a; . ./.env; set +a
+ENV_FILE=${ENV_FILE:-.env} # e.g. ENV_FILE=.env.hcm to test the stack made by init-instance.sh
+set -a; . "./$ENV_FILE"; set +a
 
-PUB=http://localhost:8000
+PUB=http://localhost:${APP_PORT:-8000}
 APP=$PUB/api
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi; }
 token() {
-  curl -sf http://localhost:8080/realms/vnegov/protocol/openid-connect/token -d grant_type=password \
+  curl -sf http://localhost:${KEYCLOAK_PORT:-8080}/realms/vnegov/protocol/openid-connect/token -d grant_type=password \
     -d client_id=vnegov-web -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token
 }
 call() { curl -s -H "Authorization: Bearer ${tokens[$1]}" "$APP$2"; } # user path

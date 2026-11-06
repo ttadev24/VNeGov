@@ -42,7 +42,7 @@ COMMENT ON TABLE api.legacy_areas IS 'Đơn vị hành chính cũ và phường/
 CREATE TEMP TABLE staging (
   old_code text, old_name text, old_district text, old_province text, new_code text, new_name text,
   new_type text, is_default boolean, new_lat float8, new_lon float8);
-\copy staging FROM '/data/areas-hcm.csv' WITH (FORMAT csv, HEADER true)
+\copy staging FROM '/areas/areas.csv' WITH (FORMAT csv, HEADER true)
 
 INSERT INTO api.areas (code, name, type, lat, lon)
 SELECT DISTINCT ON (new_code) new_code, new_name, new_type, new_lat, new_lon FROM staging ORDER BY new_code

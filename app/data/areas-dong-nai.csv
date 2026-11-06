@@ -1,0 +1,272 @@
+old_code,old_name,old_district,old_province,new_code,new_name,new_type,is_default,new_lat,new_lon
+25216,Phường Thác Mơ,Thị xã Phước Long,Tỉnh Bình Phước,25217,Phường Phước Long,phuong,true,11.819,107.018
+25217,Phường Long Thủy,Thị xã Phước Long,Tỉnh Bình Phước,25217,Phường Phước Long,phuong,true,11.819,107.018
+25219,Phường Phước Bình,Thị xã Phước Long,Tỉnh Bình Phước,25220,Phường Phước Bình,phuong,true,11.834,106.94
+25220,Phường Long Phước,Thị xã Phước Long,Tỉnh Bình Phước,25220,Phường Phước Bình,phuong,true,11.834,106.94
+25237,Phường Sơn Giang,Thị xã Phước Long,Tỉnh Bình Phước,25217,Phường Phước Long,phuong,true,11.819,107.018
+25245,Xã Long Giang,Thị xã Phước Long,Tỉnh Bình Phước,25220,Phường Phước Bình,phuong,true,11.834,106.94
+25249,Xã Phước Tín,Thị xã Phước Long,Tỉnh Bình Phước,25217,Phường Phước Long,phuong,true,11.819,107.018
+25195,Phường Tân Phú,Thành phố Đồng Xoài,Tỉnh Bình Phước,25195,Phường Bình Phước,phuong,true,11.5209,106.899
+25198,Phường Tân Đồng,Thành phố Đồng Xoài,Tỉnh Bình Phước,25195,Phường Bình Phước,phuong,true,11.5209,106.899
+25201,Phường Tân Bình,Thành phố Đồng Xoài,Tỉnh Bình Phước,25195,Phường Bình Phước,phuong,true,11.5209,106.899
+25204,Phường Tân Xuân,Thành phố Đồng Xoài,Tỉnh Bình Phước,25195,Phường Bình Phước,phuong,true,11.5209,106.899
+25205,Phường Tân Thiện,Thành phố Đồng Xoài,Tỉnh Bình Phước,25195,Phường Bình Phước,phuong,true,11.5209,106.899
+25207,Xã Tân Thành,Thành phố Đồng Xoài,Tỉnh Bình Phước,25210,Phường Đồng Xoài,phuong,true,11.53,106.817
+25210,Phường Tiến Thành,Thành phố Đồng Xoài,Tỉnh Bình Phước,25210,Phường Đồng Xoài,phuong,true,11.53,106.817
+25213,Xã Tiến Hưng,Thành phố Đồng Xoài,Tỉnh Bình Phước,25195,Phường Bình Phước,phuong,true,11.5209,106.899
+25320,Phường Hưng Chiến,Thị xã Bình Long,Tỉnh Bình Phước,25326,Phường Bình Long,phuong,true,11.6321,106.598
+25324,Phường An Lộc,Thị xã Bình Long,Tỉnh Bình Phước,25326,Phường Bình Long,phuong,true,11.6321,106.598
+25325,Phường Phú Thịnh,Thị xã Bình Long,Tỉnh Bình Phước,25333,Phường An Lộc,phuong,true,11.7021,106.582
+25326,Phường Phú Đức,Thị xã Bình Long,Tỉnh Bình Phước,25326,Phường Bình Long,phuong,true,11.6321,106.598
+25333,Xã Thanh Lương,Thị xã Bình Long,Tỉnh Bình Phước,25333,Phường An Lộc,phuong,true,11.7021,106.582
+25336,Xã Thanh Phú,Thị xã Bình Long,Tỉnh Bình Phước,25333,Phường An Lộc,phuong,true,11.7021,106.582
+25222,Xã Bù Gia Mập,Huyện Bù Gia Mập,Tỉnh Bình Phước,25222,Xã Bù Gia Mập,xa,true,12.1358,107.168
+25225,Xã Đak Ơ,Huyện Bù Gia Mập,Tỉnh Bình Phước,25225,Xã Đăk Ơ,xa,true,12.067,107.056
+25228,Xã Đức Hạnh,Huyện Bù Gia Mập,Tỉnh Bình Phước,25267,Xã Phú Nghĩa,xa,true,11.9338,107.018
+25229,Xã Phú Văn,Huyện Bù Gia Mập,Tỉnh Bình Phước,25267,Xã Phú Nghĩa,xa,true,11.9338,107.018
+25231,Xã Đa Kia,Huyện Bù Gia Mập,Tỉnh Bình Phước,25231,Xã Đa Kia,xa,true,11.9028,106.863
+25232,Xã Phước Minh,Huyện Bù Gia Mập,Tỉnh Bình Phước,25231,Xã Đa Kia,xa,true,11.9028,106.863
+25234,Xã Bình Thắng,Huyện Bù Gia Mập,Tỉnh Bình Phước,25231,Xã Đa Kia,xa,true,11.9028,106.863
+25267,Xã Phú Nghĩa,Huyện Bù Gia Mập,Tỉnh Bình Phước,25267,Xã Phú Nghĩa,xa,true,11.9338,107.018
+25270,Thị trấn Lộc Ninh,Huyện Lộc Ninh,Tỉnh Bình Phước,25270,Xã Lộc Ninh,xa,true,11.8389,106.635
+25273,Xã Lộc Hòa,Huyện Lộc Ninh,Tỉnh Bình Phước,25280,Xã Lộc Thạnh,xa,true,11.9365,106.576
+25276,Xã Lộc An,Huyện Lộc Ninh,Tỉnh Bình Phước,25318,Xã Tân Tiến,xa,true,11.9268,106.656
+25279,Xã Lộc Tấn,Huyện Lộc Ninh,Tỉnh Bình Phước,25279,Xã Lộc Tấn,xa,true,11.8815,106.519
+25280,Xã Lộc Thạnh,Huyện Lộc Ninh,Tỉnh Bình Phước,25280,Xã Lộc Thạnh,xa,true,11.9365,106.576
+25282,Xã Lộc Hiệp,Huyện Lộc Ninh,Tỉnh Bình Phước,25292,Xã Lộc Quang,xa,true,11.8443,106.716
+25285,Xã Lộc Thiện,Huyện Lộc Ninh,Tỉnh Bình Phước,25279,Xã Lộc Tấn,xa,true,11.8815,106.519
+25288,Xã Lộc Thuận,Huyện Lộc Ninh,Tỉnh Bình Phước,25270,Xã Lộc Ninh,xa,true,11.8389,106.635
+25291,Xã Lộc Quang,Huyện Lộc Ninh,Tỉnh Bình Phước,25292,Xã Lộc Quang,xa,true,11.8443,106.716
+25292,Xã Lộc Phú,Huyện Lộc Ninh,Tỉnh Bình Phước,25292,Xã Lộc Quang,xa,true,11.8443,106.716
+25294,Xã Lộc Thành,Huyện Lộc Ninh,Tỉnh Bình Phước,25294,Xã Lộc Thành,xa,true,11.7661,106.494
+25297,Xã Lộc Thái,Huyện Lộc Ninh,Tỉnh Bình Phước,25270,Xã Lộc Ninh,xa,true,11.8389,106.635
+25300,Xã Lộc Điền,Huyện Lộc Ninh,Tỉnh Bình Phước,25303,Xã Lộc Hưng,xa,true,11.7867,106.664
+25303,Xã Lộc Hưng,Huyện Lộc Ninh,Tỉnh Bình Phước,25303,Xã Lộc Hưng,xa,true,11.7867,106.664
+25305,Xã Lộc Thịnh,Huyện Lộc Ninh,Tỉnh Bình Phước,25294,Xã Lộc Thành,xa,true,11.7661,106.494
+25306,Xã Lộc Khánh,Huyện Lộc Ninh,Tỉnh Bình Phước,25303,Xã Lộc Hưng,xa,true,11.7867,106.664
+25308,Thị trấn Thanh Bình,Huyện Bù Đốp,Tỉnh Bình Phước,25308,Xã Thiện Hưng,xa,true,11.9688,106.798
+25309,Xã Hưng Phước,Huyện Bù Đốp,Tỉnh Bình Phước,25309,Xã Hưng Phước,xa,true,12.0352,106.877
+25310,Xã Phước Thiện,Huyện Bù Đốp,Tỉnh Bình Phước,25309,Xã Hưng Phước,xa,true,12.0352,106.877
+25312,Xã Thiện Hưng,Huyện Bù Đốp,Tỉnh Bình Phước,25308,Xã Thiện Hưng,xa,true,11.9688,106.798
+25315,Xã Thanh Hòa,Huyện Bù Đốp,Tỉnh Bình Phước,25308,Xã Thiện Hưng,xa,true,11.9688,106.798
+25318,Xã Tân Thành,Huyện Bù Đốp,Tỉnh Bình Phước,25318,Xã Tân Tiến,xa,true,11.9268,106.656
+25321,Xã Tân Tiến,Huyện Bù Đốp,Tỉnh Bình Phước,25318,Xã Tân Tiến,xa,true,11.9268,106.656
+25327,Xã Thanh An,Huyện Hớn Quản,Tỉnh Bình Phước,25345,Xã Tân Hưng,xa,true,11.6919,106.715
+25330,Xã An Khương,Huyện Hớn Quản,Tỉnh Bình Phước,25345,Xã Tân Hưng,xa,true,11.6919,106.715
+25339,Xã An Phú,Huyện Hớn Quản,Tỉnh Bình Phước,25349,Xã Minh Đức,xa,true,11.6242,106.522
+25342,Xã Tân Lợi,Huyện Hớn Quản,Tỉnh Bình Phước,25351,Xã Tân Quan,xa,true,11.6046,106.669
+25345,Xã Tân Hưng,Huyện Hớn Quản,Tỉnh Bình Phước,25345,Xã Tân Hưng,xa,true,11.6919,106.715
+25348,Xã Minh Đức,Huyện Hớn Quản,Tỉnh Bình Phước,25349,Xã Minh Đức,xa,true,11.6242,106.522
+25349,Xã Minh Tâm,Huyện Hớn Quản,Tỉnh Bình Phước,25349,Xã Minh Đức,xa,true,11.6242,106.522
+25351,Xã Phước An,Huyện Hớn Quản,Tỉnh Bình Phước,25351,Xã Tân Quan,xa,true,11.6046,106.669
+25354,Xã Thanh Bình,Huyện Hớn Quản,Tỉnh Bình Phước,25326,Phường Bình Long,phuong,true,11.6321,106.598
+25357,Thị trấn Tân Khai,Huyện Hớn Quản,Tỉnh Bình Phước,25357,Xã Tân Khai,xa,true,11.5279,106.542
+25360,Xã Đồng Nơ,Huyện Hớn Quản,Tỉnh Bình Phước,25357,Xã Tân Khai,xa,true,11.5279,106.542
+25361,Xã Tân Hiệp,Huyện Hớn Quản,Tỉnh Bình Phước,25357,Xã Tân Khai,xa,true,11.5279,106.542
+25438,Xã Tân Quan,Huyện Hớn Quản,Tỉnh Bình Phước,25351,Xã Tân Quan,xa,true,11.6046,106.669
+25363,Thị trấn Tân Phú,Huyện Đồng Phú,Tỉnh Bình Phước,25363,Xã Đồng Phú,xa,true,11.4115,106.847
+25366,Xã Thuận Lợi,Huyện Đồng Phú,Tỉnh Bình Phước,25387,Xã Thuận Lợi,xa,true,11.6055,106.867
+25369,Xã Đồng Tâm,Huyện Đồng Phú,Tỉnh Bình Phước,25390,Xã Đồng Tâm,xa,true,11.5709,107.021
+25372,Xã Tân Phước,Huyện Đồng Phú,Tỉnh Bình Phước,25390,Xã Đồng Tâm,xa,true,11.5709,107.021
+25375,Xã Tân Hưng,Huyện Đồng Phú,Tỉnh Bình Phước,25378,Xã Tân Lợi,xa,true,11.4329,106.991
+25378,Xã Tân Lợi,Huyện Đồng Phú,Tỉnh Bình Phước,25378,Xã Tân Lợi,xa,true,11.4329,106.991
+25381,Xã Tân Lập,Huyện Đồng Phú,Tỉnh Bình Phước,25363,Xã Đồng Phú,xa,true,11.4115,106.847
+25384,Xã Tân Hòa,Huyện Đồng Phú,Tỉnh Bình Phước,25378,Xã Tân Lợi,xa,true,11.4329,106.991
+25387,Xã Thuận Phú,Huyện Đồng Phú,Tỉnh Bình Phước,25387,Xã Thuận Lợi,xa,true,11.6055,106.867
+25390,Xã Đồng Tiến,Huyện Đồng Phú,Tỉnh Bình Phước,25390,Xã Đồng Tâm,xa,true,11.5709,107.021
+25393,Xã Tân Tiến,Huyện Đồng Phú,Tỉnh Bình Phước,25363,Xã Đồng Phú,xa,true,11.4115,106.847
+25396,Thị trấn Đức Phong,Huyện Bù Đăng,Tỉnh Bình Phước,25396,Xã Bù Đăng,xa,true,11.8184,107.249
+25398,Xã Đường 10,Huyện Bù Đăng,Tỉnh Bình Phước,25399,Xã Đak Nhau,xa,true,11.9733,107.222
+25399,Xã Đak Nhau,Huyện Bù Đăng,Tỉnh Bình Phước,25399,Xã Đak Nhau,xa,true,11.9733,107.222
+25400,Xã Phú Sơn,Huyện Bù Đăng,Tỉnh Bình Phước,25402,Xã Thọ Sơn,xa,true,11.8627,107.335
+25402,Xã Thọ Sơn,Huyện Bù Đăng,Tỉnh Bình Phước,25402,Xã Thọ Sơn,xa,true,11.8627,107.335
+25404,Xã Bình Minh,Huyện Bù Đăng,Tỉnh Bình Phước,25405,Xã Bom Bo,xa,true,11.8698,107.15
+25405,Xã Bom Bo,Huyện Bù Đăng,Tỉnh Bình Phước,25405,Xã Bom Bo,xa,true,11.8698,107.15
+25408,Xã Minh Hưng,Huyện Bù Đăng,Tỉnh Bình Phước,25396,Xã Bù Đăng,xa,true,11.8184,107.249
+25411,Xã Đoàn Kết,Huyện Bù Đăng,Tỉnh Bình Phước,25396,Xã Bù Đăng,xa,true,11.8184,107.249
+25414,Xã Đồng Nai,Huyện Bù Đăng,Tỉnh Bình Phước,25402,Xã Thọ Sơn,xa,true,11.8627,107.335
+25417,Xã Đức Liễu,Huyện Bù Đăng,Tỉnh Bình Phước,25417,Xã Nghĩa Trung,xa,true,11.6841,107.117
+25420,Xã Thống Nhất,Huyện Bù Đăng,Tỉnh Bình Phước,25420,Xã Phước Sơn,xa,true,11.6254,107.223
+25423,Xã Nghĩa Trung,Huyện Bù Đăng,Tỉnh Bình Phước,25417,Xã Nghĩa Trung,xa,true,11.6841,107.117
+25424,Xã Nghĩa Bình,Huyện Bù Đăng,Tỉnh Bình Phước,25417,Xã Nghĩa Trung,xa,true,11.6841,107.117
+25426,Xã Đăng Hà,Huyện Bù Đăng,Tỉnh Bình Phước,25420,Xã Phước Sơn,xa,true,11.6254,107.223
+25429,Xã Phước Sơn,Huyện Bù Đăng,Tỉnh Bình Phước,25420,Xã Phước Sơn,xa,true,11.6254,107.223
+25432,Phường Hưng Long,Thị xã Chơn Thành,Tỉnh Bình Phước,25432,Phường Chơn Thành,phuong,true,11.4153,106.646
+25433,Phường Thành Tâm,Thị xã Chơn Thành,Tỉnh Bình Phước,25432,Phường Chơn Thành,phuong,true,11.4153,106.646
+25435,Xã Minh Lập,Thị xã Chơn Thành,Tỉnh Bình Phước,25450,Xã Nha Bích,xa,true,11.5064,106.723
+25439,Xã Quang Minh,Thị xã Chơn Thành,Tỉnh Bình Phước,25351,Xã Tân Quan,xa,true,11.6046,106.669
+25441,Phường Minh Hưng,Thị xã Chơn Thành,Tỉnh Bình Phước,25441,Phường Minh Hưng,phuong,true,11.4845,106.634
+25444,Phường Minh Long,Thị xã Chơn Thành,Tỉnh Bình Phước,25441,Phường Minh Hưng,phuong,true,11.4845,106.634
+25447,Phường Minh Thành,Thị xã Chơn Thành,Tỉnh Bình Phước,25432,Phường Chơn Thành,phuong,true,11.4153,106.646
+25450,Xã Nha Bích,Thị xã Chơn Thành,Tỉnh Bình Phước,25450,Xã Nha Bích,xa,true,11.5064,106.723
+25453,Xã Minh Thắng,Thị xã Chơn Thành,Tỉnh Bình Phước,25450,Xã Nha Bích,xa,true,11.5064,106.723
+25240,Xã Long Bình,Huyện Phú Riềng,Tỉnh Bình Phước,25246,Xã Bình Tân,xa,true,11.8155,106.806
+25243,Xã Bình Tân,Huyện Phú Riềng,Tỉnh Bình Phước,25246,Xã Bình Tân,xa,true,11.8155,106.806
+25244,Xã Bình Sơn,Huyện Phú Riềng,Tỉnh Bình Phước,25220,Phường Phước Bình,phuong,true,11.834,106.94
+25246,Xã Long Hưng,Huyện Phú Riềng,Tỉnh Bình Phước,25246,Xã Bình Tân,xa,true,11.8155,106.806
+25250,Xã Phước Tân,Huyện Phú Riềng,Tỉnh Bình Phước,25261,Xã Phú Trung,xa,true,11.7238,107.017
+25252,Xã Bù Nho,Huyện Phú Riềng,Tỉnh Bình Phước,25252,Xã Phú Riềng,xa,true,11.6825,106.922
+25255,Xã Long Hà,Huyện Phú Riềng,Tỉnh Bình Phước,25255,Xã Long Hà,xa,true,11.7,106.815
+25258,Xã Long Tân,Huyện Phú Riềng,Tỉnh Bình Phước,25255,Xã Long Hà,xa,true,11.7,106.815
+25261,Xã Phú Trung,Huyện Phú Riềng,Tỉnh Bình Phước,25261,Xã Phú Trung,xa,true,11.7238,107.017
+25264,Xã Phú Riềng,Huyện Phú Riềng,Tỉnh Bình Phước,25252,Xã Phú Riềng,xa,true,11.6825,106.922
+25993,Phường Trảng Dài,Thành phố Biên Hòa,Tỉnh Đồng Nai,25993,Phường Trảng Dài,phuong,true,11.0028,106.883
+25996,Phường Tân Phong,Thành phố Biên Hòa,Tỉnh Đồng Nai,26188,Phường Tân Triều,phuong,true,11.0064,106.82
+25999,Phường Tân Biên,Thành phố Biên Hòa,Tỉnh Đồng Nai,26020,Phường Long Bình,phuong,true,10.9318,106.903
+26002,Phường Hố Nai,Thành phố Biên Hòa,Tỉnh Đồng Nai,26020,Phường Long Bình,phuong,true,10.9318,106.903
+26005,Phường Tân Hòa,Thành phố Biên Hòa,Tỉnh Đồng Nai,26005,Phường Hố Nai,phuong,true,10.9755,106.927
+26008,Phường Tân Hiệp,Thành phố Biên Hòa,Tỉnh Đồng Nai,26017,Phường Tam Hiệp,phuong,true,10.9538,106.859
+26011,Phường Bửu Long,Thành phố Biên Hòa,Tỉnh Đồng Nai,26041,Phường Trấn Biên,phuong,true,10.938,106.835
+26014,Phường Tân Mai,Thành phố Biên Hòa,Tỉnh Đồng Nai,26017,Phường Tam Hiệp,phuong,true,10.9538,106.859
+26017,Phường Tam Hiệp,Thành phố Biên Hòa,Tỉnh Đồng Nai,26017,Phường Tam Hiệp,phuong,true,10.9538,106.859
+26020,Phường Long Bình,Thành phố Biên Hòa,Tỉnh Đồng Nai,26020,Phường Long Bình,phuong,true,10.9318,106.903
+26023,Phường Quang Vinh,Thành phố Biên Hòa,Tỉnh Đồng Nai,26041,Phường Trấn Biên,phuong,true,10.938,106.835
+26029,Phường Thống Nhất,Thành phố Biên Hòa,Tỉnh Đồng Nai,26041,Phường Trấn Biên,phuong,true,10.938,106.835
+26041,Phường Trung Dũng,Thành phố Biên Hòa,Tỉnh Đồng Nai,26041,Phường Trấn Biên,phuong,true,10.938,106.835
+26047,Phường Bình Đa,Thành phố Biên Hòa,Tỉnh Đồng Nai,26017,Phường Tam Hiệp,phuong,true,10.9538,106.859
+26050,Phường An Bình,Thành phố Biên Hòa,Tỉnh Đồng Nai,26041,Phường Trấn Biên,phuong,true,10.938,106.835
+26053,Phường Bửu Hòa,Thành phố Biên Hòa,Tỉnh Đồng Nai,26068,Phường Biên Hòa,phuong,true,10.9336,106.802
+26056,Phường Long Bình Tân,Thành phố Biên Hòa,Tỉnh Đồng Nai,26380,Phường Long Hưng,phuong,true,10.881,106.867
+26059,Phường Tân Vạn,Thành phố Biên Hòa,Tỉnh Đồng Nai,26068,Phường Biên Hòa,phuong,true,10.9336,106.802
+26062,Phường Tân Hạnh,Thành phố Biên Hòa,Tỉnh Đồng Nai,26068,Phường Biên Hòa,phuong,true,10.9336,106.802
+26065,Phường Hiệp Hòa,Thành phố Biên Hòa,Tỉnh Đồng Nai,26041,Phường Trấn Biên,phuong,true,10.938,106.835
+26068,Phường Hóa An,Thành phố Biên Hòa,Tỉnh Đồng Nai,26068,Phường Biên Hòa,phuong,true,10.9336,106.802
+26371,Phường An Hòa,Thành phố Biên Hòa,Tỉnh Đồng Nai,26380,Phường Long Hưng,phuong,true,10.881,106.867
+26374,Phường Tam Phước,Thành phố Biên Hòa,Tỉnh Đồng Nai,26374,Phường Tam Phước,phuong,true,10.8813,106.958
+26377,Phường Phước Tân,Thành phố Biên Hòa,Tỉnh Đồng Nai,26377,Phường Phước Tân,phuong,true,10.9137,106.946
+26380,Xã Long Hưng,Thành phố Biên Hòa,Tỉnh Đồng Nai,26380,Phường Long Hưng,phuong,true,10.881,106.867
+26077,Phường Xuân Bình,Thành phố Long Khánh,Tỉnh Đồng Nai,26080,Phường Long Khánh,phuong,true,10.9217,107.288
+26080,Phường Xuân An,Thành phố Long Khánh,Tỉnh Đồng Nai,26080,Phường Long Khánh,phuong,true,10.9217,107.288
+26083,Phường Xuân Hòa,Thành phố Long Khánh,Tỉnh Đồng Nai,26080,Phường Long Khánh,phuong,true,10.9217,107.288
+26086,Phường Phú Bình,Thành phố Long Khánh,Tỉnh Đồng Nai,26080,Phường Long Khánh,phuong,true,10.9217,107.288
+26089,Xã Bình Lộc,Thành phố Long Khánh,Tỉnh Đồng Nai,26089,Phường Bình Lộc,phuong,true,10.9901,107.223
+26092,Xã Bảo Quang,Thành phố Long Khánh,Tỉnh Đồng Nai,26098,Phường Bảo Vinh,phuong,true,10.9683,107.278
+26095,Phường Suối Tre,Thành phố Long Khánh,Tỉnh Đồng Nai,26089,Phường Bình Lộc,phuong,true,10.9901,107.223
+26098,Phường Bảo Vinh,Thành phố Long Khánh,Tỉnh Đồng Nai,26098,Phường Bảo Vinh,phuong,true,10.9683,107.278
+26101,Phường Xuân Lập,Thành phố Long Khánh,Tỉnh Đồng Nai,26104,Phường Xuân Lập,phuong,true,10.9139,107.192
+26104,Phường Bàu Sen,Thành phố Long Khánh,Tỉnh Đồng Nai,26104,Phường Xuân Lập,phuong,true,10.9139,107.192
+26107,Xã Bàu Trâm,Thành phố Long Khánh,Tỉnh Đồng Nai,26080,Phường Long Khánh,phuong,true,10.9217,107.288
+26110,Phường Xuân Tân,Thành phố Long Khánh,Tỉnh Đồng Nai,26113,Phường Hàng Gòn,phuong,true,10.8786,107.217
+26113,Xã Hàng Gòn,Thành phố Long Khánh,Tỉnh Đồng Nai,26113,Phường Hàng Gòn,phuong,true,10.8786,107.217
+26116,Thị trấn Tân Phú,Huyện Tân Phú,Tỉnh Đồng Nai,26116,Xã Tân Phú,xa,true,11.275,107.441
+26119,Xã Đắc Lua,Huyện Tân Phú,Tỉnh Đồng Nai,26119,Xã Đak Lua,xa,true,11.4637,107.32
+26122,Xã Nam Cát Tiên,Huyện Tân Phú,Tỉnh Đồng Nai,26122,Xã Nam Cát Tiên,xa,true,11.3837,107.463
+26125,Xã Phú An,Huyện Tân Phú,Tỉnh Đồng Nai,26122,Xã Nam Cát Tiên,xa,true,11.3837,107.463
+26131,Xã Tà Lài,Huyện Tân Phú,Tỉnh Đồng Nai,26134,Xã Tà Lài,xa,true,11.3537,107.391
+26134,Xã Phú Lập,Huyện Tân Phú,Tỉnh Đồng Nai,26134,Xã Tà Lài,xa,true,11.3537,107.391
+26140,Xã Phú Thịnh,Huyện Tân Phú,Tỉnh Đồng Nai,26134,Xã Tà Lài,xa,true,11.3537,107.391
+26143,Xã Thanh Sơn,Huyện Tân Phú,Tỉnh Đồng Nai,26158,Xã Phú Lâm,xa,true,11.3073,107.502
+26146,Xã Phú Sơn,Huyện Tân Phú,Tỉnh Đồng Nai,26158,Xã Phú Lâm,xa,true,11.3073,107.502
+26149,Xã Phú Xuân,Huyện Tân Phú,Tỉnh Đồng Nai,26116,Xã Tân Phú,xa,true,11.275,107.441
+26152,Xã Phú Lộc,Huyện Tân Phú,Tỉnh Đồng Nai,26116,Xã Tân Phú,xa,true,11.275,107.441
+26155,Xã Phú Lâm,Huyện Tân Phú,Tỉnh Đồng Nai,26158,Xã Phú Lâm,xa,true,11.3073,107.502
+26158,Xã Phú Bình,Huyện Tân Phú,Tỉnh Đồng Nai,26158,Xã Phú Lâm,xa,true,11.3073,107.502
+26161,Xã Phú Thanh,Huyện Tân Phú,Tỉnh Đồng Nai,26116,Xã Tân Phú,xa,true,11.275,107.441
+26164,Xã Trà Cổ,Huyện Tân Phú,Tỉnh Đồng Nai,26116,Xã Tân Phú,xa,true,11.275,107.441
+26167,Xã Phú Điền,Huyện Tân Phú,Tỉnh Đồng Nai,26221,Xã Phú Hòa,xa,true,11.2082,107.419
+26170,Thị trấn Vĩnh An,Huyện Vĩnh Cửu,Tỉnh Đồng Nai,26170,Xã Trị An,xa,true,11.2169,107.041
+26173,Xã Phú Lý,Huyện Vĩnh Cửu,Tỉnh Đồng Nai,26173,Xã Phú Lý,xa,true,11.404,107.146
+26176,Xã Trị An,Huyện Vĩnh Cửu,Tỉnh Đồng Nai,26170,Xã Trị An,xa,true,11.2169,107.041
+26179,Xã Tân An,Huyện Vĩnh Cửu,Tỉnh Đồng Nai,26179,Xã Tân An,xa,true,11.0352,106.973
+26182,Xã Vĩnh Tân,Huyện Vĩnh Cửu,Tỉnh Đồng Nai,26179,Xã Tân An,xa,true,11.0352,106.973
+26185,Xã Bình Lợi,Huyện Vĩnh Cửu,Tỉnh Đồng Nai,26188,Phường Tân Triều,phuong,true,11.0064,106.82
+26188,Xã Thạnh Phú,Huyện Vĩnh Cửu,Tỉnh Đồng Nai,26188,Phường Tân Triều,phuong,true,11.0064,106.82
+26191,Xã Thiện Tân,Huyện Vĩnh Cửu,Tỉnh Đồng Nai,25993,Phường Trảng Dài,phuong,true,11.0028,106.883
+26194,Xã Tân Bình,Huyện Vĩnh Cửu,Tỉnh Đồng Nai,26188,Phường Tân Triều,phuong,true,11.0064,106.82
+26200,Xã Mã Đà,Huyện Vĩnh Cửu,Tỉnh Đồng Nai,26170,Xã Trị An,xa,true,11.2169,107.041
+26206,Thị trấn Định Quán,Huyện Định Quán,Tỉnh Đồng Nai,26206,Xã Định Quán,xa,true,11.1398,107.356
+26209,Xã Thanh Sơn,Huyện Định Quán,Tỉnh Đồng Nai,26209,Xã Thanh Sơn,xa,true,11.2977,107.256
+26212,Xã Phú Tân,Huyện Định Quán,Tỉnh Đồng Nai,26215,Xã Phú Vinh,xa,true,11.2595,107.359
+26215,Xã Phú Vinh,Huyện Định Quán,Tỉnh Đồng Nai,26215,Xã Phú Vinh,xa,true,11.2595,107.359
+26218,Xã Phú Lợi,Huyện Định Quán,Tỉnh Đồng Nai,26221,Xã Phú Hòa,xa,true,11.2082,107.419
+26221,Xã Phú Hòa,Huyện Định Quán,Tỉnh Đồng Nai,26221,Xã Phú Hòa,xa,true,11.2082,107.419
+26224,Xã Ngọc Định,Huyện Định Quán,Tỉnh Đồng Nai,26206,Xã Định Quán,xa,true,11.1398,107.356
+26227,Xã La Ngà,Huyện Định Quán,Tỉnh Đồng Nai,26227,Xã La Ngà,xa,true,11.1497,107.216
+26230,Xã Gia Canh,Huyện Định Quán,Tỉnh Đồng Nai,26206,Xã Định Quán,xa,true,11.1398,107.356
+26233,Xã Phú Ngọc,Huyện Định Quán,Tỉnh Đồng Nai,26206,Xã Định Quán,xa,true,11.1398,107.356
+26236,Xã Phú Cường,Huyện Định Quán,Tỉnh Đồng Nai,26299,Xã Thống Nhất,xa,true,11.1119,107.148
+26239,Xã Túc Trưng,Huyện Định Quán,Tỉnh Đồng Nai,26227,Xã La Ngà,xa,true,11.1497,107.216
+26242,Xã Phú Túc,Huyện Định Quán,Tỉnh Đồng Nai,26299,Xã Thống Nhất,xa,true,11.1119,107.148
+26245,Xã Suối Nho,Huyện Định Quán,Tỉnh Đồng Nai,26428,Xã Xuân Bắc,xa,true,11.0404,107.301
+26248,Thị trấn Trảng Bom,Huyện Trảng Bom,Tỉnh Đồng Nai,26248,Xã Trảng Bom,xa,true,10.9721,107.016
+26251,Xã Thanh Bình,Huyện Trảng Bom,Tỉnh Đồng Nai,26254,Xã Bàu Hàm,xa,true,11.0255,107.085
+26254,Xã Cây Gáo,Huyện Trảng Bom,Tỉnh Đồng Nai,26254,Xã Bàu Hàm,xa,true,11.0255,107.085
+26257,Xã Bàu Hàm,Huyện Trảng Bom,Tỉnh Đồng Nai,26254,Xã Bàu Hàm,xa,true,11.0255,107.085
+26260,Xã Sông Thao,Huyện Trảng Bom,Tỉnh Đồng Nai,26254,Xã Bàu Hàm,xa,true,11.0255,107.085
+26263,Xã Sông Trầu,Huyện Trảng Bom,Tỉnh Đồng Nai,26248,Xã Trảng Bom,xa,true,10.9721,107.016
+26266,Xã Đông Hòa,Huyện Trảng Bom,Tỉnh Đồng Nai,26281,Xã Hưng Thịnh,xa,true,10.9246,107.065
+26269,Xã Bắc Sơn,Huyện Trảng Bom,Tỉnh Đồng Nai,26278,Xã Bình Minh,xa,true,10.9689,106.97
+26272,Xã Hố Nai 3,Huyện Trảng Bom,Tỉnh Đồng Nai,26005,Phường Hố Nai,phuong,true,10.9755,106.927
+26275,Xã Tây Hòa,Huyện Trảng Bom,Tỉnh Đồng Nai,26281,Xã Hưng Thịnh,xa,true,10.9246,107.065
+26278,Xã Bình Minh,Huyện Trảng Bom,Tỉnh Đồng Nai,26278,Xã Bình Minh,xa,true,10.9689,106.97
+26281,Xã Trung Hòa,Huyện Trảng Bom,Tỉnh Đồng Nai,26281,Xã Hưng Thịnh,xa,true,10.9246,107.065
+26284,Xã Đồi 61,Huyện Trảng Bom,Tỉnh Đồng Nai,26296,Xã An Viễn,xa,true,10.901,107.015
+26287,Xã Hưng Thịnh,Huyện Trảng Bom,Tỉnh Đồng Nai,26281,Xã Hưng Thịnh,xa,true,10.9246,107.065
+26290,Xã Quảng Tiến,Huyện Trảng Bom,Tỉnh Đồng Nai,26248,Xã Trảng Bom,xa,true,10.9721,107.016
+26293,Xã Giang Điền,Huyện Trảng Bom,Tỉnh Đồng Nai,26248,Xã Trảng Bom,xa,true,10.9721,107.016
+26296,Xã An Viễn,Huyện Trảng Bom,Tỉnh Đồng Nai,26296,Xã An Viễn,xa,true,10.901,107.015
+26299,Xã Gia Tân 1,Huyện Thống Nhất,Tỉnh Đồng Nai,26299,Xã Thống Nhất,xa,true,11.1119,107.148
+26302,Xã Gia Tân 2,Huyện Thống Nhất,Tỉnh Đồng Nai,26299,Xã Thống Nhất,xa,true,11.1119,107.148
+26305,Xã Gia Tân 3,Huyện Thống Nhất,Tỉnh Đồng Nai,26311,Xã Gia Kiệm,xa,true,11.0194,107.159
+26308,Xã Gia Kiệm,Huyện Thống Nhất,Tỉnh Đồng Nai,26311,Xã Gia Kiệm,xa,true,11.0194,107.159
+26311,Xã Quang Trung,Huyện Thống Nhất,Tỉnh Đồng Nai,26311,Xã Gia Kiệm,xa,true,11.0194,107.159
+26314,Xã Bàu Hàm 2,Huyện Thống Nhất,Tỉnh Đồng Nai,26326,Xã Dầu Giây,xa,true,10.9214,107.129
+26317,Xã Hưng Lộc,Huyện Thống Nhất,Tỉnh Đồng Nai,26326,Xã Dầu Giây,xa,true,10.9214,107.129
+26320,Xã Lộ 25,Huyện Thống Nhất,Tỉnh Đồng Nai,26326,Xã Dầu Giây,xa,true,10.9214,107.129
+26323,Xã Xuân Thiện,Huyện Thống Nhất,Tỉnh Đồng Nai,26089,Phường Bình Lộc,phuong,true,10.9901,107.223
+26326,Thị trấn Dầu Giây,Huyện Thống Nhất,Tỉnh Đồng Nai,26326,Xã Dầu Giây,xa,true,10.9214,107.129
+26329,Xã Sông Nhạn,Huyện Cẩm Mỹ,Tỉnh Đồng Nai,26332,Xã Xuân Quế,xa,true,10.8433,107.139
+26332,Xã Xuân Quế,Huyện Cẩm Mỹ,Tỉnh Đồng Nai,26332,Xã Xuân Quế,xa,true,10.8433,107.139
+26335,Xã Nhân Nghĩa,Huyện Cẩm Mỹ,Tỉnh Đồng Nai,26341,Xã Cẩm Mỹ,xa,true,10.8061,107.258
+26338,Xã Xuân Đường,Huyện Cẩm Mỹ,Tỉnh Đồng Nai,26347,Xã Xuân Đường,xa,true,10.776,107.143
+26341,Thị trấn Long Giao,Huyện Cẩm Mỹ,Tỉnh Đồng Nai,26341,Xã Cẩm Mỹ,xa,true,10.8061,107.258
+26344,Xã Xuân Mỹ,Huyện Cẩm Mỹ,Tỉnh Đồng Nai,26341,Xã Cẩm Mỹ,xa,true,10.8061,107.258
+26347,Xã Thừa Đức,Huyện Cẩm Mỹ,Tỉnh Đồng Nai,26347,Xã Xuân Đường,xa,true,10.776,107.143
+26350,Xã Bảo Bình,Huyện Cẩm Mỹ,Tỉnh Đồng Nai,26341,Xã Cẩm Mỹ,xa,true,10.8061,107.258
+26353,Xã Xuân Bảo,Huyện Cẩm Mỹ,Tỉnh Đồng Nai,26461,Xã Xuân Định,xa,true,10.8765,107.286
+26356,Xã Xuân Tây,Huyện Cẩm Mỹ,Tỉnh Đồng Nai,26359,Xã Xuân Đông,xa,true,10.8054,107.358
+26359,Xã Xuân Đông,Huyện Cẩm Mỹ,Tỉnh Đồng Nai,26359,Xã Xuân Đông,xa,true,10.8054,107.358
+26362,Xã Sông Ray,Huyện Cẩm Mỹ,Tỉnh Đồng Nai,26362,Xã Sông Ray,xa,true,10.7248,107.335
+26365,Xã Lâm San,Huyện Cẩm Mỹ,Tỉnh Đồng Nai,26362,Xã Sông Ray,xa,true,10.7248,107.335
+26368,Thị trấn Long Thành,Huyện Long Thành,Tỉnh Đồng Nai,26368,Xã Long Thành,xa,true,10.7824,107.016
+26383,Xã An Phước,Huyện Long Thành,Tỉnh Đồng Nai,26383,Xã An Phước,xa,true,10.8061,106.927
+26386,Xã Bình An,Huyện Long Thành,Tỉnh Đồng Nai,26389,Xã Bình An,xa,true,10.8505,107.014
+26389,Xã Long Đức,Huyện Long Thành,Tỉnh Đồng Nai,26389,Xã Bình An,xa,true,10.8505,107.014
+26392,Xã Lộc An,Huyện Long Thành,Tỉnh Đồng Nai,26368,Xã Long Thành,xa,true,10.7824,107.016
+26395,Xã Bình Sơn,Huyện Long Thành,Tỉnh Đồng Nai,26368,Xã Long Thành,xa,true,10.7824,107.016
+26398,Xã Tam An,Huyện Long Thành,Tỉnh Đồng Nai,26383,Xã An Phước,xa,true,10.8061,106.927
+26401,Xã Cẩm Đường,Huyện Long Thành,Tỉnh Đồng Nai,26347,Xã Xuân Đường,xa,true,10.776,107.143
+26404,Xã Long An,Huyện Long Thành,Tỉnh Đồng Nai,26368,Xã Long Thành,xa,true,10.7824,107.016
+26410,Xã Bàu Cạn,Huyện Long Thành,Tỉnh Đồng Nai,26413,Xã Long Phước,xa,true,10.7331,107.056
+26413,Xã Long Phước,Huyện Long Thành,Tỉnh Đồng Nai,26413,Xã Long Phước,xa,true,10.7331,107.056
+26416,Xã Phước Bình,Huyện Long Thành,Tỉnh Đồng Nai,26422,Xã Phước Thái,xa,true,10.6861,107.068
+26419,Xã Tân Hiệp,Huyện Long Thành,Tỉnh Đồng Nai,26422,Xã Phước Thái,xa,true,10.6861,107.068
+26422,Xã Phước Thái,Huyện Long Thành,Tỉnh Đồng Nai,26422,Xã Phước Thái,xa,true,10.6861,107.068
+26425,Thị trấn Gia Ray,Huyện Xuân Lộc,Tỉnh Đồng Nai,26425,Xã Xuân Lộc,xa,true,10.9379,107.387
+26428,Xã Xuân Bắc,Huyện Xuân Lộc,Tỉnh Đồng Nai,26428,Xã Xuân Bắc,xa,true,11.0404,107.301
+26431,Xã Suối Cao,Huyện Xuân Lộc,Tỉnh Đồng Nai,26434,Xã Xuân Thành,xa,true,11.0097,107.392
+26434,Xã Xuân Thành,Huyện Xuân Lộc,Tỉnh Đồng Nai,26434,Xã Xuân Thành,xa,true,11.0097,107.392
+26437,Xã Xuân Thọ,Huyện Xuân Lộc,Tỉnh Đồng Nai,26425,Xã Xuân Lộc,xa,true,10.9379,107.387
+26440,Xã Xuân Trường,Huyện Xuân Lộc,Tỉnh Đồng Nai,26425,Xã Xuân Lộc,xa,true,10.9379,107.387
+26443,Xã Xuân Hòa,Huyện Xuân Lộc,Tỉnh Đồng Nai,26446,Xã Xuân Hòa,xa,true,10.8661,107.493
+26446,Xã Xuân Hưng,Huyện Xuân Lộc,Tỉnh Đồng Nai,26446,Xã Xuân Hòa,xa,true,10.8661,107.493
+26449,Xã Xuân Tâm,Huyện Xuân Lộc,Tỉnh Đồng Nai,26359,Xã Xuân Đông,xa,false,10.8054,107.358
+26449,Xã Xuân Tâm,Huyện Xuân Lộc,Tỉnh Đồng Nai,26446,Xã Xuân Hòa,xa,true,10.8661,107.493
+26452,Xã Suối Cát,Huyện Xuân Lộc,Tỉnh Đồng Nai,26425,Xã Xuân Lộc,xa,true,10.9379,107.387
+26455,Xã Xuân Hiệp,Huyện Xuân Lộc,Tỉnh Đồng Nai,26425,Xã Xuân Lộc,xa,true,10.9379,107.387
+26458,Xã Xuân Phú,Huyện Xuân Lộc,Tỉnh Đồng Nai,26458,Xã Xuân Phú,xa,true,10.8865,107.345
+26461,Xã Xuân Định,Huyện Xuân Lộc,Tỉnh Đồng Nai,26461,Xã Xuân Định,xa,true,10.8765,107.286
+26464,Xã Bảo Hòa,Huyện Xuân Lộc,Tỉnh Đồng Nai,26461,Xã Xuân Định,xa,true,10.8765,107.286
+26467,Xã Lang Minh,Huyện Xuân Lộc,Tỉnh Đồng Nai,26458,Xã Xuân Phú,xa,true,10.8865,107.345
+26470,Xã Phước Thiền,Huyện Nhơn Trạch,Tỉnh Đồng Nai,26485,Xã Nhơn Trạch,xa,true,10.7372,106.893
+26473,Xã Long Tân,Huyện Nhơn Trạch,Tỉnh Đồng Nai,26485,Xã Nhơn Trạch,xa,true,10.7372,106.893
+26476,Xã Đại Phước,Huyện Nhơn Trạch,Tỉnh Đồng Nai,26491,Xã Đại Phước,xa,true,10.712,106.779
+26479,Thị trấn Hiệp Phước,Huyện Nhơn Trạch,Tỉnh Đồng Nai,26485,Xã Nhơn Trạch,xa,true,10.7372,106.893
+26482,Xã Phú Hữu,Huyện Nhơn Trạch,Tỉnh Đồng Nai,26491,Xã Đại Phước,xa,true,10.712,106.779
+26485,Xã Phú Hội,Huyện Nhơn Trạch,Tỉnh Đồng Nai,26485,Xã Nhơn Trạch,xa,true,10.7372,106.893
+26488,Xã Phú Thạnh,Huyện Nhơn Trạch,Tỉnh Đồng Nai,26485,Xã Nhơn Trạch,xa,true,10.7372,106.893
+26491,Xã Phú Đông,Huyện Nhơn Trạch,Tỉnh Đồng Nai,26491,Xã Đại Phước,xa,true,10.712,106.779
+26494,Xã Long Thọ,Huyện Nhơn Trạch,Tỉnh Đồng Nai,26503,Xã Phước An,xa,true,10.6572,106.932
+26497,Xã Vĩnh Thanh,Huyện Nhơn Trạch,Tỉnh Đồng Nai,26503,Xã Phước An,xa,true,10.6572,106.932
+26500,Xã Phước Khánh,Huyện Nhơn Trạch,Tỉnh Đồng Nai,26491,Xã Đại Phước,xa,true,10.712,106.779
+26503,Xã Phước An,Huyện Nhơn Trạch,Tỉnh Đồng Nai,26503,Xã Phước An,xa,true,10.6572,106.932

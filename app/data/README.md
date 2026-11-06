@@ -21,6 +21,14 @@ node scripts/build-areas.mjs
 
 To move to a newer upstream, change `SHA` in `scripts/build-areas.mjs` and re-run. Existing databases pick up the data on the next `docker compose up` (the load is an upsert).
 
+## areas-dong-nai.csv
+
+Cùng định dạng, nguồn, giấy phép và tập lệnh với `areas-hcm.csv`, cho instance Đồng Nai (`newProvince = 'Tỉnh Đồng Nai'`, mã tỉnh 75): 271 hàng, 95 phường, xã mới. Đơn vị cũ gồm cả Bình Phước. `app/compose.yml` gắn tệp theo biến `AREAS_FILE`.
+
+```sh
+node scripts/build-areas.mjs --province "Tỉnh Đồng Nai" --out app/data/areas-dong-nai.csv
+```
+
 ## areas-vn-names.csv
 
 Every old and new ward name outside HCMC (rows with `newProvince` other than HCMC), one row per distinct (normalised name, 2025 province): 10,501 rows. The assistant reads it at start-up to flag a place outside HCMC instead of routing it. Same source, commit, licence and script as `areas-hcm.csv`.

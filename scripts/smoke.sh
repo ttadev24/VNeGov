@@ -20,10 +20,11 @@
 # ============================================================================
 set -euo pipefail
 cd "$(dirname "$0")/.."
-set -a; . ./.env; set +a
+ENV_FILE=${ENV_FILE:-.env} # e.g. ENV_FILE=.env.hcm to test the stack made by init-instance.sh
+set -a; . "./$ENV_FILE"; set +a
 
-GW=http://localhost:9080
-TOKEN_URL=http://localhost:8080/realms/vnegov/protocol/openid-connect/token
+GW=http://localhost:${GATEWAY_PORT:-9080}
+TOKEN_URL=http://localhost:${KEYCLOAK_PORT:-8080}/realms/vnegov/protocol/openid-connect/token
 fail=0
 check() { # name expected actual
   if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi
@@ -60,8 +61,8 @@ check "identity: ward officer gets a token" true "$(t=$(token_of canbo.saigon); 
 check "workflow: Flowable via gateway (service token)" 200 "$(code -H "Authorization: Bearer $svc" "$GW/workflow/repository/deployments")"
 
 bucket="smoke-$RANDOM"
-code -X PUT "http://localhost:8333/$bucket" >/dev/null
-echo hello | curl -s -o /dev/null -X PUT --data-binary @- "http://localhost:8333/$bucket/hello.txt"
-check "storage: S3 put/get" hello "$(curl -s "http://localhost:8333/$bucket/hello.txt")"
+code -X PUT "http://localhost:${S3_PORT:-8333}/$bucket" >/dev/null
+echo hello | curl -s -o /dev/null -X PUT --data-binary @- "http://localhost:${S3_PORT:-8333}/$bucket/hello.txt"
+check "storage: S3 put/get" hello "$(curl -s "http://localhost:${S3_PORT:-8333}/$bucket/hello.txt")"
 
 exit $fail

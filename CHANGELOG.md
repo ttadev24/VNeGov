@@ -6,6 +6,9 @@
 ## [Unreleased]
 
 ### Added
+- Chạy nhiều instance trên một máy: `scripts/init-instance.sh` sinh `.env.quoc-gia`, `.env.hcm`, `.env.dong-nai` (cổng, bí mật, địa chỉ Keycloak riêng); `compose.instance.yml` nối các stack qua mạng `vnegov-federation`, `compose.no-llm.yml` cho stack mượn Ollama của stack khác. Cổng, địa chỉ công khai, tệp realm và tệp địa giới đọc từ biến môi trường, mặc định giữ nguyên cài đặt một instance. `smoke.sh`, `test-sql.sh`, `e2e.sh` nhận `ENV_FILE`. Hướng dẫn ở `docs/guides/nhieu-instance.md`.
+- Địa giới Đồng Nai (`app/data/areas-dong-nai.csv`, 95 phường, xã mới) và realm Keycloak `realm-dong-nai.json` với `dan.dongnai`, `canbo.dongnai`, `quantri.dongnai`. `scripts/build-areas.mjs` nhận `--province` và `--out`.
+- `PACKAGE_SIGNING_SEED` do `init-env.sh` sinh; bắt buộc cho `app`, nên bản cài cũ chạy lại `./scripts/init-env.sh` trước khi `docker compose up`.
 - `COPYRIGHT.md`: mọi thành phần bên thứ ba (dịch vụ Tầng 1, mô hình AI, thư viện npm, font, dữ liệu) kèm phiên bản, giấy phép và kho nguồn.
 - `CODE_OF_CONDUCT.md`, mẫu pull request, `.github/ISSUE_TEMPLATE/config.yml` (chuyển báo lỗ hổng bảo mật sang `SECURITY.md`, tắt issue trống) và `.env.example` liệt kê mọi biến cấu hình.
 

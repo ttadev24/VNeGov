@@ -20,8 +20,9 @@
 # ============================================================================
 set -euo pipefail
 cd "$(dirname "$0")/.."
+ENV_FILE=${ENV_FILE:-.env} # e.g. ENV_FILE=.env.hcm
 for f in app/sql/tests/*.sql; do
   echo "== $f"
-  docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -q < "$f"
+  docker compose --env-file "$ENV_FILE" exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -q < "$f"
 done
 echo "SQL tests passed"

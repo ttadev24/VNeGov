@@ -1,0 +1,116 @@
+{
+  "realm": "vnegov",
+  "enabled": true,
+  "registrationAllowed": false,
+  "roles": {
+    "realm": [
+      { "name": "citizen", "description": "Người dân" },
+      { "name": "officer", "description": "Cán bộ một cửa của phường/xã" },
+      { "name": "designer", "description": "Quản trị quy trình dịch vụ công" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "vnegov-web",
+      "publicClient": true,
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": true,
+      "redirectUris": ["${APP_PUBLIC_URL}/*", "http://localhost:5173/*"],
+      "webOrigins": ["${APP_PUBLIC_URL}", "http://localhost:5173"],
+      "attributes": { "pkce.code.challenge.method": "S256" },
+      "protocolMappers": [
+        {
+          "name": "postgrest-role",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {
+            "claim.name": "role",
+            "claim.value": "app_user",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "ward-code",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "ward_code",
+            "claim.name": "ward_code",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "vnegov-gateway",
+      "publicClient": false,
+      "secret": "${GATEWAY_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
+    },
+    {
+      "clientId": "vnegov-bff",
+      "description": "Platform service identity: the only caller allowed on /workflow",
+      "publicClient": false,
+      "secret": "${BFF_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "postgrest-role",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {
+            "claim.name": "role",
+            "claim.value": "app_service",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "dan.dongnai",
+      "email": "dan.dongnai@vnegov.local",
+      "firstName": "Văn Đồng",
+      "lastName": "Nguyễn",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-vnegov", "citizen"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "canbo.dongnai",
+      "email": "canbo.dongnai@vnegov.local",
+      "firstName": "Hòa",
+      "lastName": "Phạm",
+      "enabled": true,
+      "emailVerified": true,
+      "attributes": { "ward_code": ["26068"] },
+      "realmRoles": ["default-roles-vnegov", "officer"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "quantri.dongnai",
+      "email": "quantri.dongnai@vnegov.local",
+      "firstName": "Minh",
+      "lastName": "Võ",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-vnegov", "designer"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+# Chạy nhiều instance trên một máy
+
+Mỗi tỉnh là một stack riêng: Keycloak, cơ sở dữ liệu, kho tệp, cổng API và ứng dụng đều riêng; chỉ Ollama dùng chung vì GPU 4 GB không chứa nổi hai bản. README vẫn chỉ hướng dẫn một instance (`./scripts/init-env.sh && docker compose up -d`); hướng dẫn này dành cho demo hai tỉnh trên một laptop.
+
+| Instance | Project Compose | Ứng dụng | Keycloak | Cổng API | S3 | Ghi chú |
+|---|---|---|---|---|---|---|
+| `hcm` | `hcm` | 8100 | 8180 | 9180 | 8433 | TP.HCM, chạy Ollama, nạp 4 thủ tục mẫu |
+| `dong-nai` | `dong-nai` | 8200 | 8280 | 9280 | 8533 | Đồng Nai (mã tỉnh 75), không chạy Ollama, không nạp thủ tục mẫu |
+| `quoc-gia` | `quoc-gia` | 8300 | 8380 | 9380 | 8633 | Nguồn quốc gia (compose riêng bổ sung sau) |
+
+Stack mặc định (`docker compose up -d` với `.env`) giữ nguyên cổng 8000, 8080, 9080, 8333 và không bị ảnh hưởng.
+
+## Khởi động
+
+```bash
+./scripts/init-instance.sh
+docker compose --env-file .env.hcm up -d --build
+docker compose --env-file .env.dong-nai up -d --build
+```
+
+`init-instance.sh` tạo mạng Docker `vnegov-federation` (các stack gọi nhau qua mạng này, không qua cổng máy chủ) và sinh `.env.quoc-gia`, `.env.hcm`, `.env.dong-nai` với bí mật riêng. Tệp đã có thì giữ nguyên. Các tệp `.env.*` không được commit.
+
+Mọi lệnh `docker compose` của một instance phải có `--env-file .env.<id>`; thiếu thì Compose dùng nhầm `.env` của stack mặc định.
+
+Đồng Nai dùng Ollama của `hcm` qua bí danh `ollama-shared`, nên chạy `hcm` trước. Ollama của `hcm` dùng lại volume mô hình `vnegov_ollama` của stack mặc định, không tải lại 3,7 GB.
+
+## Kiểm tra
+
+Số phường của Đồng Nai trong cơ sở dữ liệu (mong đợi lớn hơn 0):
+
+```bash
+docker compose --env-file .env.dong-nai exec -T postgres psql -U postgres -tAc 'select count(*) from api.areas'
+```
+
+Đăng nhập bằng tài khoản `quantri.dongnai` (mong đợi `Bearer`):
+
+```bash
+curl -s -d grant_type=password -d client_id=vnegov-web -d username=quantri.dongnai --data-urlencode "password=$(grep ^DEMO_USER_PASSWORD .env.dong-nai | cut -d= -f2)" localhost:8280/realms/vnegov/protocol/openid-connect/token | jq -r .token_type
+```
+
+Mật khẩu của mọi tài khoản thử nằm ở `DEMO_USER_PASSWORD` trong `.env.<id>`. Đồng Nai có `dan.dongnai` (người dân), `canbo.dongnai` (cán bộ phường Biên Hòa, mã 26068) và `quantri.dongnai` (quản trị).
+
+Chạy bộ kiểm tra có sẵn trên một instance bằng biến `ENV_FILE`:
+
+```bash
+ENV_FILE=.env.hcm ./scripts/smoke.sh
+```
+
+`test-sql.sh` và `e2e.sh` nhận `ENV_FILE` giống vậy. Bộ kiểm tra dùng tài khoản của TP.HCM nên chỉ chạy trên `.env.hcm`.
+
+## Dừng
+
+Dừng mà giữ dữ liệu:
+
+```bash
+docker compose --env-file .env.dong-nai stop
+docker compose --env-file .env.hcm stop
+```
+
+`docker compose --env-file .env.<id> up -d` chạy lại. Lệnh `down` (không kèm `-v`) xoá container nhưng vẫn giữ dữ liệu.
+
+## Xoá dữ liệu
+
+Xoá container rồi xoá volume của đúng instance đó, gọi tên từng volume. Không dùng `down -v`: `compose.instance.yml` khai báo volume mô hình `vnegov_ollama` dùng chung với stack mặc định, và `down -v` có thể đụng tới nó.
+
+```bash
+docker compose --env-file .env.dong-nai down
+docker volume rm dong-nai_pgdata dong-nai_jwks dong-nai_s3data
+rm .env.dong-nai
+```
+
+Với `hcm` thay `dong-nai` bằng `hcm`. Xoá `.env.<id>` thì lần sau `init-instance.sh` sinh bí mật mới, nên xoá cả volume cùng lúc; để lại volume cũ với bí mật mới thì cơ sở dữ liệu từ chối đăng nhập.
+
+## Cách hoạt động
+
+- Cổng, địa chỉ công khai của Keycloak và ứng dụng đọc từ `.env.<id>`; `NEXT_PUBLIC_KEYCLOAK_URL` được đóng vào ứng dụng lúc build nên mỗi instance có image riêng.
+- `compose.instance.yml` đưa `app` và `ollama` vào mạng `vnegov-federation` với bí danh `app-<id>` và `ollama-shared`. `compose.no-llm.yml` tắt `ollama`, `ollama-pull` bằng profile `llm`.
+- Danh sách phường Đồng Nai sinh bằng `node scripts/build-areas.mjs --province "Tỉnh Đồng Nai" --out app/data/areas-dong-nai.csv`, tên tỉnh đúng như cột `newProvince` của dữ liệu gốc. Không truyền tham số thì script sinh lại dữ liệu TP.HCM.
