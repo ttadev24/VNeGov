@@ -39,7 +39,10 @@ const DROPPED = 'Kết nối bị ngắt trước khi có kết quả. Việc c�
 
 const seconds = (ms) => `${(ms / 1000).toFixed(1).replace('.', ',')} giây`
 
-export default function InstallDialog({ pkg, onClose }) {
+const sizeOf = (bytes) => (bytes < 1048576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1048576).toFixed(1).replace('.', ',')} MB`)
+
+// A catalogue install names a package by its ref; a file install carries the bytes the designer picked.
+export default function InstallDialog({ pkg, file, onClose }) {
   const [steps, setSteps] = useState({})
   const [result, setResult] = useState(null)
   const [running, setRunning] = useState(false)
@@ -58,10 +61,12 @@ export default function InstallDialog({ pkg, onClose }) {
     setRunning(true)
     let last = null
     try {
-      await apiStream('/packages/install', { body: { ref: pkg.ref, overwrite } }, (line) => {
+      const onLine = (line) => {
         if (line.step) setSteps((cur) => ({ ...cur, [line.step]: line }))
         else last = line
-      })
+      }
+      if (file) await apiStream(`/packages/upload${overwrite ? '?overwrite=true' : ''}`, { body: file, headers: { 'Content-Type': 'application/gzip' } }, onLine)
+      else await apiStream('/packages/install', { body: { ref: pkg.ref, overwrite } }, onLine)
       setResult(last ?? { done: false, message: DROPPED })
     } catch (e) {
       // A malformed stream line is a SyntaxError whose text is the parser's, not something to show.
@@ -111,8 +116,8 @@ export default function InstallDialog({ pkg, onClose }) {
   return createPortal(
     <div className="kho-overlay">
       <div ref={box} className="kho-dialog" role="dialog" aria-modal="true" aria-labelledby="h-install" tabIndex={-1} onKeyDown={onKeyDown}>
-        <h3 id="h-install">Cài gói {pkg.name}</h3>
-        <p className="doc-meta">{pkg.ref}</p>
+        <h3 id="h-install">{file ? `Cài từ tệp ${file.name}` : `Cài gói ${pkg.name}`}</h3>
+        <p className="doc-meta">{file ? `Tệp từ máy của bạn · ${sizeOf(file.size)}` : pkg.ref}</p>
         <p className="kho-clock" aria-hidden="true">{seconds(doneMs ?? elapsed)}</p>
         <p className="sr-only" role="status">{announce}</p>
 

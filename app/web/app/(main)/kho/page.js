@@ -71,7 +71,11 @@ function Skeleton() {
 
 const Retry = ({ retry }) => <p><button type="button" className="secondary" onClick={retry}>Thử lại</button></p>
 
-function FindTab({ catalog, query, setQuery, search, busy, failed, retry, goSources, onInstall, onPull }) {
+// The same limit as the server's archive cap, checked first so a large file is not sent only to be refused.
+const MAX_PACKAGE_BYTES = 10485760
+
+function FindTab({ catalog, query, setQuery, search, busy, failed, retry, goSources, onInstall, onPull, onFile, fileError }) {
+  const picker = useRef(null)
   return (
     <>
       <form className="ask-form" onSubmit={(e) => { e.preventDefault(); search() }}>
@@ -81,6 +85,18 @@ function FindTab({ catalog, query, setQuery, search, busy, failed, retry, goSour
           <button type="submit" className="secondary" disabled={busy}>Tìm</button>
         </div>
       </form>
+      <div className="kho-file">
+        {/* The input is hidden so the labelled button is the one control; a click on the button opens the same picker. */}
+        <input ref={picker} type="file" hidden accept=".gz,.tgz,application/gzip" aria-label="Chọn tệp gói" onChange={(e) => {
+          const file = e.target.files[0]
+          // Cleared so picking the same file again still fires change.
+          e.target.value = ''
+          if (file) onFile(file)
+        }} />
+        <button type="button" className="secondary" disabled={busy} onClick={() => picker.current.click()}>Cài từ tệp</button>
+        <span className="doc-meta">Gói .tar.gz đã tải về từ một tỉnh khác, tối đa 10 MB.</span>
+      </div>
+      {fileError && <div className="error" role="alert"><p>{fileError}</p></div>}
       {!catalog && failed && <Retry retry={retry} />}
       {!catalog && !failed && <Skeleton />}
       {catalog && catalog.packages.length === 0 && (
@@ -194,6 +210,9 @@ function InstalledRow({ p, busy, onAct }) {
         )}
       </div>
       <div className="kho-row-actions">
+        {p.package?.file && (
+          <a className="secondary" href={`/packages/${encodeURIComponent(p.package.file)}`} download aria-label={`Tải về gói ${p.package.name}`}>Tải về</a>
+        )}
         {p.previous && (
           <button type="button" className="secondary" disabled={busy} aria-label={`Quay lại bản trước của ${p.package?.name ?? p.service_code}`} onClick={() => onAct('rollback', p)}>Quay lại</button>
         )}
@@ -344,6 +363,7 @@ export default function Kho() {
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useState('')
   const [installing, setInstalling] = useState(null)
+  const [fileError, setFileError] = useState('')
   const [confirming, setConfirming] = useState(null)
   const [installed, setInstalled] = useState(null)
   const [updates, setUpdates] = useState(null)
@@ -367,6 +387,12 @@ export default function Kho() {
     setNotice(`Đã lấy về gói ${p.name}.`)
     await reload()
   })
+  const pickFile = (file) => {
+    setNotice('')
+    if (file.size > MAX_PACKAGE_BYTES) return setFileError(`Tệp ${file.name} lớn hơn 10 MB nên không phải gói. Hãy chọn tệp .tar.gz tải về từ Kho.`)
+    setFileError('')
+    setInstalling({ file })
+  }
   const closeInstall = async () => {
     setInstalling(null)
     // No busy label: it would disable the button the dialog is about to give focus back to.
@@ -435,7 +461,7 @@ export default function Kho() {
           {tab === 'find' && (
             <FindTab catalog={catalog} query={query} setQuery={setQuery} busy={!!busy} failed={!!error} goSources={go('sources')}
               search={() => run('Đang tìm…', () => loadCatalog(query.trim()))} retry={() => run('Đang tải…', reload)}
-              onInstall={(p) => { setNotice(''); setInstalling(p) }} onPull={pull} />
+              onInstall={(p) => { setNotice(''); setFileError(''); setInstalling(p) }} onPull={pull} onFile={pickFile} fileError={fileError} />
           )}
           {tab === 'installed' && (
             <InstalledTab installed={installed} failed={!!error} retry={() => run('Đang tải…', reload)} goFind={go('find')} busy={!!busy}
@@ -450,7 +476,7 @@ export default function Kho() {
           )}
           {tab === 'sources' && <SourcesTab sources={sources} busy={busy} run={run} reload={reload} setNotice={setNotice} />}
 
-          {installing && <InstallDialog key={installing.ref} pkg={installing} onClose={closeInstall} />}
+          {installing && <InstallDialog key={installing.file?.name ?? installing.ref} pkg={installing.file ? undefined : installing} file={installing.file} onClose={closeInstall} />}
           {confirming && <ConfirmDialog key={`${confirming.action} ${confirming.p.service_code}`} action={confirming.action} p={confirming.p} onClose={closeConfirm} />}
         </>
       )}

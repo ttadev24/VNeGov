@@ -741,6 +741,18 @@ test('installed joins installations to their package, and lists unpackaged and p
   assert.deepEqual(res.pulled.map((p) => p.ref), ['1.001193/quoc-gia@1.0.0'])
 })
 
+test('installed asks for the file name of each held package, which the page links to for download', async () => {
+  const hcm = provincePackage()
+  const w = world({
+    installations: [{ service_code: CODE, package_ref: REF }],
+    packages: [heldRow(hcm, { name: 'Chứng thực bản sao', layer: 'tinh', effective_from: '2026-01-01', reviewed: false })],
+  })
+  const res = await w.store.installed()
+  const read = w.calls.find((c) => c.path.startsWith('/data/packages?select='))
+  assert.match(read.path, /select=[^&]*\bfile\b/)
+  assert.equal(res.packages[0].package.file, `${CODE}-hcm-1.0.0.tar.gz`)
+})
+
 test('available skips a dataset cached before the catalog carried name, date, review and citations', async () => {
   const stale = { ref: '1.001193/quoc-gia@1.0.0', version: '1.0.0', layer: 'quoc-gia', file: '1.001193-quoc-gia-1.0.0.tar.gz' }
   const w = world({ trusted: trustedNames, catalogs: [source('old', 'quoc-gia', [stale]), source('new', 'quoc-gia', [entry(NATIONAL_REF)])] })

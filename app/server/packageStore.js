@@ -487,7 +487,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const svc = await bffToken()
     const [installs, held, published] = await Promise.all([
       gw(svc, '/data/installations?select=*&order=service_code'),
-      gw(svc, '/data/packages?select=code,publisher_id,version,layer,name,effective_from,reviewed,based_on&order=code,version'),
+      gw(svc, '/data/packages?select=code,publisher_id,version,layer,name,effective_from,reviewed,based_on,file&order=code,version'),
       gw(svc, '/data/services?status=eq.xuat-ban&select=code,name&order=code'),
     ])
     const metaOf = new Map(held.map((p) => [`${p.code}/${p.publisher_id}@${p.version}`, p]))

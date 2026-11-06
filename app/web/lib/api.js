@@ -62,17 +62,18 @@ export async function api(path, options = {}) {
   return request(`/api${path}`, { ...options, headers: { Authorization: `Bearer ${kc.token}`, ...options.headers } })
 }
 
-/** Signed-in POST to /api whose answer is JSON lines; onLine sees each line as it arrives. A non-2xx answer throws like api(). */
-export async function apiStream(path, { body } = {}, onLine) {
+/** Signed-in POST to /api whose answer is JSON lines; onLine sees each line as it arrives. A non-2xx answer throws like api(). A Blob body is sent as it is, with the caller's headers. */
+export async function apiStream(path, { body, headers = {} } = {}, onLine) {
   if (!kc.authenticated) {
     await login()
     throw new Error('Cần đăng nhập')
   }
   await kc.updateToken(30)
+  const raw = body instanceof Blob
   const res = await fetch(`/api${path}`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${kc.token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    headers: { ...(!raw && { 'Content-Type': 'application/json' }), ...headers, Authorization: `Bearer ${kc.token}` },
+    body: raw ? body : JSON.stringify(body),
   })
   if (!res.ok) throw await failure(res)
   const reader = res.body.getReader()
