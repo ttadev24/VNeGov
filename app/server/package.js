@@ -36,6 +36,11 @@ const NATIONAL_FILES = new Set(['thu-tuc.yaml'])
 const PROVINCE_FILES = new Set(['thu-tuc.yaml', 'luong.yaml', 'to-khai.yaml', 'giay-ket-qua.yaml', 'ghi-de.yaml', 'thu-tuc.jsonld'])
 const META = new Set(['manifest.yaml', 'manifest.sig'])
 
+// Date parsing rolls 2026-02-30 over to March, so the round trip is what proves the day exists.
+const isCalendarDate = (text) => {
+  const date = new Date(text)
+  return DATE.test(text) && !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text
+}
 const sha256Hex = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
 export function fingerprintOf(publicKeyB64) {
@@ -104,7 +109,7 @@ function checkManifest(m) {
   if (typeof m.phien_ban !== 'string' || !VERSION.test(m.phien_ban)) bad('phien_ban phải dạng X.Y.Z')
   if (m.lop !== 'quoc-gia' && m.lop !== 'tinh') bad('lop phải là quoc-gia hoặc tinh')
   if (typeof m.nha_phat_hanh !== 'string' || !PUBLISHER.test(m.nha_phat_hanh)) bad('nha_phat_hanh')
-  if (typeof m.hieu_luc_tu !== 'string' || !DATE.test(m.hieu_luc_tu)) bad('hieu_luc_tu phải dạng YYYY-MM-DD')
+  if (typeof m.hieu_luc_tu !== 'string' || !isCalendarDate(m.hieu_luc_tu)) bad('hieu_luc_tu phải là ngày có thật, dạng YYYY-MM-DD')
   if (typeof m.tham_dinh !== 'boolean') bad('tham_dinh phải là true hoặc false')
   const base = m.dua_tren
   if (base === null || typeof base !== 'object') bad('dua_tren')

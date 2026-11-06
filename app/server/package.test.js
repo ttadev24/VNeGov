@@ -60,6 +60,12 @@ test('the key is a raw 32 byte Ed25519 key with a grouped fingerprint', () => {
   assert.match(key.fingerprint, /^[0-9a-f]{4}(:[0-9a-f]{4}){3}$/)
   assert.equal(fingerprintOf(key.publicKey), key.fingerprint)
 })
+test('hieu_luc_tu must be a real calendar date', () => {
+  for (const date of ['2026-13-45', '2026-02-30']) {
+    assert.throws(() => readPackage(pack({ hieu_luc_tu: date })), (e) => e.status === 400 && e.message.includes('hieu_luc_tu'), date)
+  }
+  assert.equal(readPackage(pack({ hieu_luc_tu: '2028-02-29' })).manifest.hieu_luc_tu, '2028-02-29')
+})
 test('a seed that is not 32 bytes is refused', () => {
   assert.throws(() => keyFromSeed(Buffer.alloc(16).toString('base64')), /32/)
 })
