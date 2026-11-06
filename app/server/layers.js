@@ -168,6 +168,14 @@ export function nationalFiles(service, articles) {
   return new Map([['thu-tuc.yaml', file]])
 }
 
+const nationalOf = (national) => ({ identifier: national.manifest.ma, name: national.manifest.ten, ...national.data['thu-tuc.yaml'] })
+
+// What each locked field holds in a national package, so the Studio can offer it back to a draft that differs.
+export function lockedValues(national) {
+  const nat = nationalOf(national)
+  return Object.fromEntries(LOCKED_FIELDS.map((f) => [f, nat[f]]))
+}
+
 export function provinceFiles(service, national, articles) {
   const errors = []
   const files = new Map()
@@ -175,7 +183,7 @@ export function provinceFiles(service, national, articles) {
   if (!national) {
     files.set('thu-tuc.yaml', thuTucYaml(service, articles, errors))
   } else {
-    const nat = { identifier: national.manifest.ma, name: national.manifest.ten, ...national.data['thu-tuc.yaml'] }
+    const nat = nationalOf(national)
     for (const field of LOCKED_FIELDS) {
       if (!isDeepStrictEqual(service[field], nat[field])) errors.push(`${LABEL[field]} do lớp quốc gia quy định, tỉnh không được đổi`)
     }

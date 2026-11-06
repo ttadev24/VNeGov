@@ -859,8 +859,46 @@ test('packageInfo names the national layer a release would use and the fields it
     installations: [{ service_code: '9.000001', package_ref: '9.000001/hcm@1.0.0', national_ref: null, previous: null }],
   })
   const info = await w.store.packageInfo()
-  assert.deepEqual(info.get(CODE), { ref: null, nationalRef: NATIONAL_REF, locked: LOCKED_FIELDS })
-  assert.deepEqual(info.get('9.000001'), { ref: '9.000001/hcm@1.0.0', nationalRef: null, locked: [] })
+  const { national, ...rest } = info.get(CODE)
+  assert.deepEqual(rest, { ref: null, nationalRef: NATIONAL_REF, locked: LOCKED_FIELDS, foreign: false })
+  assert.deepEqual(Object.keys(national), LOCKED_FIELDS)
+  assert.deepEqual([national.identifier, national.name, national.processingTime, national['x:jurisdiction']], [CODE, 'Chứng thực bản sao', 'P1D', 'bat-ky'])
+  assert.deepEqual(national.documentsRequired, nationalYaml().documentsRequired)
+  assert.deepEqual(info.get('9.000001'), { ref: '9.000001/hcm@1.0.0', nationalRef: null, locked: [], national: null, foreign: false })
   assert.equal(info.has('1.001193'), false)
   assert.ok(LOCKED_FIELDS.includes('processingTime') && !LOCKED_FIELDS.includes('legislation') && !LOCKED_FIELDS.includes('offers'))
+})
+
+test('packageInfo marks a running package of another publisher as foreign', async (t) => {
+  asInstance(t, 'dong-nai', 3)
+  const w = world({ ...heldNational(), installations: [{ service_code: CODE, package_ref: REF, national_ref: NATIONAL_REF, previous: null }] })
+  const entry = (await w.store.packageInfo()).get(CODE)
+  assert.deepEqual([entry.ref, entry.foreign, entry.national.processingTime], [REF, true, 'P1D'])
+})
+
+test('packageInfo logs a national layer it cannot read and keeps the fields locked', async () => {
+  const w = world({ packages: heldNational().packages })
+  const entry = (await w.store.packageInfo()).get(CODE)
+  assert.deepEqual([entry.nationalRef, entry.locked, entry.national], [NATIONAL_REF, LOCKED_FIELDS, null])
+  assert.equal(w.errors.some(([, message]) => message === 'national layer unreadable for the Studio'), true)
+})
+
+test('a release refused before install is written to the ledger as tu-choi', async (t) => {
+  asInstance(t, 'hcm', 1)
+  const changed = { ...SEEDED, processingTime: 'P2D' }
+  const w = world({ ...heldNational(), services: [{ code: CODE, status: 'xuat-ban', jsonld: SEEDED, draft: changed }] })
+  await assert.rejects(w.store.release(changed, 'quantri'), { status: 400 })
+  assert.deepEqual(refused(w).map((e) => [e.package_ref, e.actor]), [['2.000815/hcm@1.0.0', 'quantri']])
+  assert.match(refused(w)[0].reason, /Thời hạn/)
+})
+
+test('a release whose national layer cannot be obtained is refused and logged', async (t) => {
+  asInstance(t, 'hcm', 1)
+  const w = world({
+    installations: [{ service_code: CODE, package_ref: '2.000815/hcm@1.0.0', national_ref: NATIONAL_REF, previous: null }],
+    packages: [{ code: CODE, publisher_id: 'hcm', version: '1.0.0', layer: 'tinh', based_on: { quoc_gia: NATIONAL_REF, tinh: null } }],
+  })
+  await assert.rejects(w.store.release(SEEDED, 'quantri'), { status: 404 })
+  assert.deepEqual(refused(w).map((e) => e.package_ref), ['2.000815/hcm@1.1.0'])
+  assert.deepEqual(puts(w), [])
 })

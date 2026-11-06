@@ -22,11 +22,12 @@ import assert from 'node:assert/strict'
 import { validateService, toBpmn, publish, RESERVED } from './designer.js'
 import { buildApp } from './index.js'
 import { HttpError } from './forms.js'
-import { LOCKED_FIELDS, defaultFlow } from './layers.js'
-import { keyFromSeed } from './package.js'
+import { LOCKED_FIELDS, defaultFlow, nationalFiles } from './layers.js'
+import { buildPackage, keyFromSeed, readPackage } from './package.js'
 
 const OWN_SEED = Buffer.alloc(32, 7).toString('base64')
 const OWN_KEY = keyFromSeed(OWN_SEED)
+const NATIONAL_KEY = keyFromSeed(Buffer.alloc(32, 8).toString('base64'))
 const ARTICLES = ['luat-ho-tich-2014/dieu-16']
 const ARTICLE_ROWS = [
   { id: 'luat-ho-tich-2014/dieu-16', law_slug: 'luat-ho-tich-2014', number: 16, title: 'Thủ tục đăng ký khai sinh', replaced_by: null, text: 'Điều 16. Thủ tục đăng ký khai sinh' },
@@ -181,7 +182,7 @@ function fakePlatform(rows = [], { packages = [], installations = [] } = {}) {
   const deployments = []
   const events = []
   const services = new Map(rows.map((r) => [r.code, r]))
-  const tables = { packages, installations, trusted_publishers: [{ id: 'hcm', public_key: OWN_KEY.publicKey }] }
+  const tables = { packages, installations, package_sources: [], trusted_publishers: [{ id: 'hcm', public_key: OWN_KEY.publicKey }, { id: 'quoc-gia', public_key: NATIONAL_KEY.publicKey }] }
   const keys = { packages: ['code', 'publisher_id', 'version'], installations: ['service_code'] }
   const eq = (params) => params.get('code')?.replace(/^eq\./, '')
   const matches = (params) => (row) => [...params].every(([k, v]) => !v.startsWith('eq.') || String(row[k]) === v.slice(3))
@@ -317,6 +318,39 @@ test('publish signs a package with the instance key and installs it', async (t) 
   assert.equal((await call('POST', '/api/designer/services/9.000001/publish')).json().ref, '9.000001/hcm@1.1.0')
 })
 
+// A national package for 9.000001 built from service(), held in the store as a pull would leave it.
+function heldNationalPackage() {
+  const bytes = buildPackage({
+    dinh_dang: 1, ma: '9.000001', ten: service().name, phien_ban: '1.0.0', lop: 'quoc-gia', nha_phat_hanh: 'quoc-gia',
+    hieu_luc_tu: '2026-01-01', tham_dinh: false, dua_tren: { quoc_gia: null, tinh: null },
+  }, nationalFiles(service(), ARTICLE_ROWS), NATIONAL_KEY)
+  const file = '9.000001-quoc-gia-1.0.0.tar.gz'
+  return {
+    packages: [{ code: '9.000001', publisher_id: 'quoc-gia', version: '1.0.0', layer: 'quoc-gia', file, sha256: readPackage(bytes).sha256, storage_key: `packages/${file}` }],
+    files: { [`packages/${file}`]: bytes },
+  }
+}
+
+test('a draft that differs from the national layer is offered the national values, and releases once reset', async (t) => {
+  const draft = service({ name: 'Tên do tỉnh tự đặt', processingTime: 'P3D' })
+  const { call, events, tables } = await app(t, ['designer'], [{ code: '9.000001', name: service().name, jsonld: service(), status: 'xuat-ban', draft }], heldNationalPackage())
+  const [listed] = (await call('GET', '/api/designer/services')).json()
+  assert.deepEqual(listed.package.locked, LOCKED_FIELDS)
+  assert.equal(listed.package.nationalRef, '9.000001/quoc-gia@1.0.0')
+  assert.deepEqual([listed.package.national.name, listed.package.national.processingTime], [service().name, 'P1D'])
+  assert.deepEqual(listed.package.national.documentsRequired, service().documentsRequired)
+  const refusedRes = await call('POST', '/api/designer/services/9.000001/publish')
+  assert.equal(refusedRes.statusCode, 400)
+  assert.deepEqual(refusedRes.json().errors, ['Tên thủ tục do lớp quốc gia quy định, tỉnh không được đổi', 'Thời hạn do lớp quốc gia quy định, tỉnh không được đổi'])
+  assert.deepEqual(events.map((e) => e.kind), ['tu-choi'])
+  const reset = { ...draft, name: listed.package.national.name, processingTime: listed.package.national.processingTime }
+  assert.equal((await call('PUT', '/api/designer/services/9.000001', reset)).statusCode, 200)
+  const res = await call('POST', '/api/designer/services/9.000001/publish')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().ref, '9.000001/hcm@1.0.0')
+  assert.deepEqual(tables.installations.map((i) => i.national_ref), ['9.000001/quoc-gia@1.0.0'])
+})
+
 test('the service list carries the package, the flow and the deadline in hours', async (t) => {
   const own = service({ identifier: '9.000002', processingTime: 'P2D', 'x:flow': undefined })
   const { call } = await app(t, ['designer'], [
@@ -325,7 +359,8 @@ test('the service list carries the package, the flow and the deadline in hours',
   ], { packages: [{ code: '9.000002', publisher_id: 'quoc-gia', version: '1.0.0', layer: 'quoc-gia' }] })
   const [plain, based] = (await call('GET', '/api/designer/services')).json()
   assert.deepEqual([plain.package, plain.flow, plain.deadlineHours], [null, service()['x:flow'], 8])
-  assert.deepEqual(based.package, { ref: null, nationalRef: '9.000002/quoc-gia@1.0.0', locked: LOCKED_FIELDS })
+  // The national package row has no stored file here, so its values cannot be read and are reported as null.
+  assert.deepEqual(based.package, { ref: null, nationalRef: '9.000002/quoc-gia@1.0.0', locked: LOCKED_FIELDS, national: null, foreign: false })
   assert.deepEqual([based.flow, based.deadlineHours], [defaultFlow('P2D'), 16])
 })
 

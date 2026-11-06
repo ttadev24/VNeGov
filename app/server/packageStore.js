@@ -20,8 +20,8 @@
 import { publish, validateService } from './designer.js'
 import { GENERIC_ERROR, HttpError } from './forms.js'
 import { instance } from './instance.js'
-import { LOCKED_FIELDS, compose, defaultFlow, guardErrors, provinceFiles } from './layers.js'
-import { buildPackage, bumpMinor, compareVersions, fileNameOf, fingerprintOf, keyFromSeed, parseRef, readPackage, refOf, verifySignature } from './package.js'
+import { LOCKED_FIELDS, compose, defaultFlow, guardErrors, lockedValues, provinceFiles } from './layers.js'
+import { buildPackage, bumpMinor, compareVersions, fileNameOf, fingerprintOf, instanceKey, parseRef, readPackage, refOf, verifySignature } from './package.js'
 
 export const STEPS = ['fetch', 'verify', 'schema', 'compose', 'guards', 'deploy', 'ledger']
 
@@ -302,32 +302,54 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       gw(svc, '/data/law_articles?select=id,text'),
     ])
     const baseRef = nationalBase(service.identifier, installation, held)
-    const national = baseRef ? (await obtainNational(svc, baseRef)).accepted : null
-    const files = provinceFiles({ ...service, 'x:flow': service['x:flow'] ?? defaultFlow(service.processingTime) }, national, articles)
+    // shortcut: version chosen outside the per-code lock, a concurrent release gets 409, add a lock when more than one designer releases
     const own = highest(held.filter((p) => p.publisher_id === me.id).map((p) => p.version))
+    const version = own ? bumpMinor(own) : '1.0.0'
+    let files
+    try {
+      const national = baseRef ? (await obtainNational(svc, baseRef)).accepted : null
+      files = provinceFiles({ ...service, 'x:flow': service['x:flow'] ?? defaultFlow(service.processingTime) }, national, articles)
+    } catch (err) {
+      // Install records its own refusals; these come before it, so they are recorded here the same way.
+      await recordRefusal(`${service.identifier}/${me.id}@${version}`, err, actor)
+      throw err
+    }
     const manifest = {
-      dinh_dang: 1, ma: service.identifier, ten: service.name, phien_ban: own ? bumpMinor(own) : '1.0.0', lop: 'tinh', nha_phat_hanh: me.id,
+      dinh_dang: 1, ma: service.identifier, ten: service.name, phien_ban: version, lop: 'tinh', nha_phat_hanh: me.id,
       hieu_luc_tu: todayVN(), tham_dinh: false, dua_tren: { quoc_gia: baseRef, tinh: derivedFrom(installation, held, me.id) },
     }
-    const built = buildPackage(manifest, files, keyFromSeed(process.env.PACKAGE_SIGNING_SEED ?? ''))
-    const { ref, code: installed, processKey } = await install({ built }, actor, { overwrite: true })
+    const { ref, code: installed, processKey } = await install({ built: buildPackage(manifest, files, instanceKey()) }, actor, { overwrite: true })
     return { code: installed, processKey, ref }
   }
 
-  // Per code, what a release would build on, so the Studio can lock the fields the national layer decides.
+  async function lockedValuesOf(svc, ref) {
+    try {
+      return lockedValues((await obtainNational(svc, ref)).accepted)
+    } catch (err) {
+      // The fields stay locked; the Studio only loses the offer to copy the national values back.
+      log.error({ err, ref }, 'national layer unreadable for the Studio')
+      return null
+    }
+  }
+
+  // Per code, what a release would build on: the Studio locks the fields the national layer decides and offers its values back.
   async function packageInfo() {
     const svc = await bffToken()
+    const me = instance()
     const [installs, nationals] = await Promise.all([
       gw(svc, '/data/installations?select=service_code,package_ref,national_ref'),
       gw(svc, '/data/packages?layer=eq.quoc-gia&select=code,version,layer'),
     ])
     const byCode = new Map(installs.map((i) => [i.service_code, i]))
-    const info = new Map()
-    for (const code of new Set([...byCode.keys(), ...nationals.map((p) => p.code)])) {
+    const codes = [...new Set([...byCode.keys(), ...nationals.map((p) => p.code)])]
+    return new Map(await Promise.all(codes.map(async (code) => {
+      const ref = byCode.get(code)?.package_ref ?? null
       const nationalRef = nationalBase(code, byCode.get(code), nationals)
-      info.set(code, { ref: byCode.get(code)?.package_ref ?? null, nationalRef, locked: nationalRef ? LOCKED_FIELDS : [] })
-    }
-    return info
+      return [code, {
+        ref, nationalRef, locked: nationalRef ? LOCKED_FIELDS : [], national: nationalRef ? await lockedValuesOf(svc, nationalRef) : null,
+        foreign: ref !== null && parseRef(ref).publisher !== me.id,
+      }]
+    })))
   }
 
   async function pull(ref, actor) {
@@ -347,7 +369,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   async function ensureTrust() {
     const svc = await bffToken()
     const me = instance()
-    const own = keyFromSeed(process.env.PACKAGE_SIGNING_SEED ?? '')
+    const own = instanceKey()
     const nationalKey = process.env.NATIONAL_PUBLIC_KEY
     const nationalUrl = process.env.NATIONAL_SOURCE_URL
     const publishers = [{ id: me.id, name: me.publisherName, public_key: own.publicKey, fingerprint: own.fingerprint, added_by: SYSTEM_ACTOR }]
