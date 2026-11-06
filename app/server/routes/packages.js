@@ -18,13 +18,13 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { PassThrough } from 'node:stream'
-import { HttpError } from '../forms.js'
+import { GENERIC_ERROR, HttpError } from '../forms.js'
+import { designerOnly } from '../designer.js'
 import { instance } from '../instance.js'
 import { catalogLd } from '../ld.js'
 import { keyFromSeed, parseRef } from '../package.js'
 
 const enc = encodeURIComponent
-const GENERIC_ERROR = 'Lỗi hệ thống, vui lòng thử lại'
 const PUBLIC_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute' } }
 const CATALOG_COLUMNS = 'code,publisher_id,version,layer,name,effective_from,reviewed,based_on,legislation,sha256,file'
 
@@ -40,9 +40,6 @@ function refFrom(body) {
 }
 
 export default async function packageRoutes(app, { gw, bffToken, getFile, store, sources }) {
-  // Same rule as the designer routes: rows are read with the service token, so this check is the access rule.
-  const designerOnly = { preHandler: async (req) => { if (!req.user.roles.includes('designer')) throw new HttpError(403, 'Chỉ người thiết kế thủ tục được dùng chức năng này') } }
-
   // The mirror is the point: a package pulled from another source is served on from here under this instance's key.
   app.get('/packages/catalog.jsonld', { config: PUBLIC_LIMIT }, async (_req, reply) => {
     const me = instance()

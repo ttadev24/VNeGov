@@ -22,7 +22,7 @@ import { pathToFileURL } from 'node:url'
 import Fastify from 'fastify'
 import fastifyStatic from '@fastify/static'
 import rateLimit from '@fastify/rate-limit'
-import { HttpError } from './forms.js'
+import { GENERIC_ERROR, HttpError } from './forms.js'
 import * as platform from './platform.js'
 import { createCatalog } from './catalog.js'
 import * as agent from './agent.js'
@@ -63,7 +63,7 @@ export async function buildApp(deps = {}) {
     if (status >= 500) req.log.error({ err, detail: err.detail }, 'request failed')
     // HttpError messages are written for users; anything else may leak internals.
     const ours = err instanceof HttpError || status < 500
-    reply.code(status).send({ message: ours ? err.message : 'Lỗi hệ thống, vui lòng thử lại', ...(ours && err.errors ? { errors: err.errors } : {}) })
+    reply.code(status).send({ message: ours ? err.message : GENERIC_ERROR, ...(ours && err.errors ? { errors: err.errors } : {}) })
   })
 
   // The matched route decides, not the raw URL: '/%61pi/me' is routed to '/api/me'. The raw prefix

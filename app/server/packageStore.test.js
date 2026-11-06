@@ -100,7 +100,8 @@ function world({ sources = {}, services = [], installations = [], packages = [],
     const [, table, query] = /^\/data\/(\w+)\??(.*)$/.exec(path)
     if (method === 'GET') {
       const filters = query.split('&').map((q) => q.split('=eq.')).filter((f) => f.length === 2).map(([k, v]) => [k, decodeURIComponent(v)])
-      return tables[table].filter((row) => filters.every(([k, v]) => String(row[k]) === v))
+      const notNull = [...query.matchAll(/(\w+)=not\.is\.null/g)].map((m) => m[1])
+      return tables[table].filter((row) => filters.every(([k, v]) => String(row[k]) === v) && notNull.every((k) => row[k] != null))
     }
     if (table === 'installations' && faults.installations) throw faults.installations
     for (const row of opts.body) {
@@ -724,4 +725,20 @@ test('installed joins installations to their package, and lists unpackaged and p
   assert.deepEqual(res.packages.map((p) => [p.service_code, p.package_ref, p.package?.name, p.package?.layer]), [[CODE, REF, 'Chứng thực bản sao', 'tinh']])
   assert.deepEqual(res.unpackaged, [{ code: '9.000001', name: 'Thử' }])
   assert.deepEqual(res.pulled.map((p) => p.ref), ['1.001193/quoc-gia@1.0.0'])
+})
+
+test('available skips a dataset cached before the catalog carried name, date, review and citations', async () => {
+  const stale = { ref: '1.001193/quoc-gia@1.0.0', version: '1.0.0', layer: 'quoc-gia', file: '1.001193-quoc-gia-1.0.0.tar.gz' }
+  const w = world({ trusted: trustedNames, catalogs: [source('old', 'quoc-gia', [stale]), source('new', 'quoc-gia', [entry(NATIONAL_REF)])] })
+  assert.deepEqual((await w.store.available('')).map((r) => r.ref), [NATIONAL_REF])
+  assert.deepEqual((await w.store.available('khai')).map((r) => r.ref), [])
+})
+
+test('a step line never carries the text of an unexpected error', async () => {
+  const w = world({ sources: { ...hcmSource(), ...nationalSource() } })
+  w.faults.put = new Error('S3 put: HTTP 500 at http://10.0.0.7:8333')
+  const seen = []
+  await assert.rejects(w.store.install({ ref: REF }, 'quantri', { onStep: (s) => seen.push(s) }), /S3 put/)
+  assert.deepEqual(seen.at(-1), { step: 'deploy', status: 'failed', message: 'Lỗi hệ thống, vui lòng thử lại' })
+  assert.equal(JSON.stringify(seen).includes('10.0.0.7'), false)
 })

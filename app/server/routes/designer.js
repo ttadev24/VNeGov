@@ -18,14 +18,11 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { HttpError } from '../forms.js'
-import { publish, CODE, JURISDICTIONS } from '../designer.js'
+import { publish, designerOnly, CODE, JURISDICTIONS } from '../designer.js'
 
 const enc = encodeURIComponent
 
 export default async function designerRoutes(app, { gw, bffToken, sync }) {
-  // Procedure designer. Rows are read and written with the service token; this role check is the access rule.
-  const designerOnly = { preHandler: async (req) => { if (!req.user.roles.includes('designer')) throw new HttpError(403, 'Chỉ người thiết kế thủ tục được dùng chức năng này') } }
-
   app.get('/api/designer/services', designerOnly, async () =>
     gw(await bffToken(), '/data/services?select=code,name,status,process_key,updated_by,updated_at,jsonld,draft&order=code'))
 

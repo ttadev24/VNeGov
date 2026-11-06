@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { publish, validateService } from './designer.js'
-import { HttpError } from './forms.js'
+import { GENERIC_ERROR, HttpError } from './forms.js'
 import { instance } from './instance.js'
 import { compose, guardErrors } from './layers.js'
 import { compareVersions, fileNameOf, fingerprintOf, keyFromSeed, parseRef, readPackage, refOf, verifySignature } from './package.js'
@@ -266,7 +266,8 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       }
       return { ref, code: published.code, processKey: published.processKey, ms: Date.now() - started }
     } catch (err) {
-      onStep({ step: current, status: 'failed', message: err.message })
+      // The step line reaches the browser, so only messages written for users go out.
+      onStep({ step: current, status: 'failed', message: err instanceof HttpError ? err.message : GENERIC_ERROR })
       if (REFUSING_STEPS.includes(current)) await recordRefusal(ref, err, actor)
       throw err
     } finally {
@@ -316,17 +317,19 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       sources.list(),
       gw(svc, '/data/trusted_publishers?select=id,name'),
       gw(svc, '/data/installations?select=package_ref'),
-      gw(svc, '/data/law_articles?select=id,replaced_by'),
+      gw(svc, '/data/law_articles?select=id&replaced_by=not.is.null'),
     ])
     const names = new Map(trusted.map((t) => [t.id, t.name]))
     const running = new Set(installs.map((i) => i.package_ref))
-    const replaced = new Set(articles.filter((a) => a.replaced_by).map((a) => a.id))
+    const replaced = new Set(articles.map((a) => a.id))
     const needle = String(q).trim().slice(0, MAX_QUERY).toLocaleLowerCase('vi')
     const own = instance().id
     const seen = new Set()
     const found = []
     for (const source of rows.filter((r) => r.enabled)) {
       for (const d of source.catalog?.packages ?? []) {
+        // A catalog cached before the dataset gained these fields stays out of the list until its next refresh.
+        if (typeof d.name !== 'string' || typeof d.effectiveFrom !== 'string' || typeof d.reviewed !== 'boolean' || !Array.isArray(d.legislation)) continue
         const { code, publisher } = parseRef(d.ref)
         if (publisher === own || seen.has(d.ref)) continue
         seen.add(d.ref)

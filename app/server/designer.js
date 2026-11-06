@@ -23,6 +23,9 @@ import { HttpError } from './forms.js'
 import { gw as platformGw } from './platform.js'
 import { syncChunks } from './rag.js'
 
+/** Route options for procedure-designer-only endpoints; rows are read with the service token, so this check is the access rule. */
+export const designerOnly = { preHandler: async (req) => { if (!req.user.roles.includes('designer')) throw new HttpError(403, 'Chỉ người thiết kế thủ tục được dùng chức năng này') } }
+
 const TEMPLATE = readFileSync(new URL('../processes/template/ward-service.bpmn20.xml.tpl', import.meta.url), 'utf8')
 
 /** Process variables the platform writes; a service field may not use these ids. */

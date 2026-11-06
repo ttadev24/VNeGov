@@ -18,6 +18,9 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 
+/** What a client sees in place of an error whose text was not written for users. */
+export const GENERIC_ERROR = 'Lỗi hệ thống, vui lòng thử lại'
+
 export class HttpError extends Error {
   constructor(status, message) {
     super(message)
