@@ -1,46 +1,62 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # DESIGN.md
 
-Quy chuẩn giao diện của VNeGov. Mọi mã giao diện phải theo tệp này. Muốn đổi quy chuẩn thì sửa tệp này trước, rồi mới sửa mã.
+The VNeGov interface standard. All UI code follows this file. To change the standard, update this file first, then the code.
 
-## 1. Nguồn và phạm vi
+## 1. Scope
 
-Phong cách lấy từ [hanbeego.com](https://hanbeego.com/), đọc ngày 06/11/2026 bằng `rea` (kiểm tra trang, chụp màn hình), computed style và CSS công khai của trang. Giá trị trong tệp này là giá trị quan sát được, rồi chỉnh cho phù hợp dịch vụ công.
+This file covers every screen in `app/web`. The Keycloak sign-in theme follows section 10 but lives outside `app/web`.
 
-Chỉ học **phong cách**. Không chép mã CSS, logo, linh vật, hình minh họa, nội dung hoặc tính năng trò chơi của Hanbeego. Mã giao diện VNeGov do đội tự viết.
+Read sections 3 and 6 before writing a component, section 10 before building a screen, and run section 13 before finishing. All UI code and assets are the team's own or open-licensed; never copy CSS, logos, mascots, illustrations or content from other products.
 
-## 2. Nguyên tắc
+## 2. Principles
 
-- **Thân thiện, chắc tay.** Nền trắng, chữ xám than, một màu đỏ làm hành động chính.
-- **Thẻ và nút có khối.** Viền dày, cạnh dưới dày hơn, như vật có thể bấm được.
-- **Một hành động chính trên mỗi khu vực.** Nút đỏ chỉ dùng cho việc quan trọng nhất.
-- **Màu nhạt để phân nhóm, không để trang trí.** Dùng cho ô icon và nhãn nhỏ.
-- **Dễ đọc trước đã.** Người dùng gồm người cao tuổi, khán giả dùng điện thoại và phòng chiếu sáng.
+- **Tactile.** Cards and buttons look like objects you can press: thick borders, a heavier bottom edge, a real press-down.
+- **Bright and warm.** White pages, charcoal text, a confident red, tinted panels that group content.
+- **One red action per area.** Red marks the most important thing to do next. Everything else stays quiet.
+- **Progress is always visible.** A person always sees where a case stands, what is missing and when it is due.
+- **The seal is the signature.** A round stamped seal is the one memorable element: it marks groups, and it lands when a document is signed (sections 6 and 7).
+- **Legibility beats decoration.** Users include older people, audiences on phones and bright projection rooms.
 
-## 3. Token
+## 3. Tokens
 
-Khai báo trong `app/web/src/style.css`. Mã giao diện chỉ dùng biến, không viết màu trực tiếp.
+Declare tokens in `app/web/src/style.css`. UI code uses only these variables, never literal colors or radii.
 
 ```css
 :root {
-  /* Màu chính */
-  --brand-50: #fdf2f2;  --brand-100: #fde8e8;  --brand-200: #fcd2d2;
-  --brand-500: #c81e1e; --brand-600: #b81414;  --brand-700: #9b1111;
+  /* Brand */
+  --brand-50: #fdf2f2;  --brand-100: #fde8e8; --brand-200: #fcd2d2;
+  --brand-300: #fba3a3; --brand-400: #f76e6e; --brand-500: #c81e1e;
+  --brand-600: #b81414; --brand-700: #9b1111; --brand-800: #7f1010;
+  --brand-900: #630e0e;
 
-  /* Chữ và viền */
+  /* Text and borders */
   --ink-50: #f9fafb;  --ink-100: #f3f4f6; --ink-200: #e5e7eb; --ink-300: #d1d5db;
+  --ink-400: #9ca3af; /* borders and icons only, never text */
   --ink-500: #6b7280; --ink-600: #4b5563; --ink-700: #374151;
   --ink-800: #1f2937; --ink-900: #111827;
 
-  /* Nền phụ */
-  --cream-50: #fafaf9; --cream-100: #f5f5f4; --cream-200: #e7e5e4;
+  /* Secondary backgrounds */
+  --cream-50: #fafaf9; --cream-100: #f5f5f4; --cream-200: #e7e5e4; --cream-300: #d6d3d1;
 
-  /* Trạng thái */
-  --success-50: #ecfdf5; --success-600: #059669; --success-700: #047857;
-  --warning-50: #fffaf0; --warning-600: #d97706; --warning-700: #b45309;
-  --info-50: #f5f6ff;    --info-700: #4f46e5;
+  /* Status */
+  --success-50: #ecfdf5;  --success-100: #d1fae5; --success-200: #a7f3d0;
+  --success-300: #6ee7b7; --success-400: #34d399; --success-500: #10b981;
+  --success-600: #059669; --success-700: #047857; --success-800: #065f46;
+  --warning-50: #fffaf0;  --warning-100: #fff2db; --warning-200: #fde68a;
+  --warning-300: #fcd34d; --warning-400: #fbbf24; --warning-500: #f59e0b;
+  --warning-600: #d97706; --warning-700: #b45309; --warning-800: #92400e;
+  --info-50: #f5f6ff;     --info-100: #eaebff;    --info-700: #4f46e5;
 
-  /* Vai trò */
+  /* Gradients */
+  --gradient-hero: linear-gradient(135deg, var(--brand-50), var(--cream-50));
+  --gradient-panel: linear-gradient(135deg, var(--cream-50), #fff 50%);
+  --gradient-brand: linear-gradient(135deg, var(--brand-400), var(--brand-600));
+  --gradient-success: linear-gradient(180deg, var(--success-400), var(--success-500));
+  --gradient-warning: linear-gradient(135deg, var(--warning-300), var(--warning-500));
+  --gradient-top: linear-gradient(180deg, var(--warning-100), #fff);
+
+  /* Roles */
   --background: #fff;
   --foreground: var(--ink-800);
   --card: #fff;
@@ -51,107 +67,195 @@ Khai báo trong `app/web/src/style.css`. Mã giao diện chỉ dùng biến, kh�
   --primary-foreground: #fff;
   --ring: var(--brand-500);
 
-  /* Hình khối */
-  --radius-card: 1.25rem;  /* 20px: thẻ, nút vừa */
-  --radius-hero: 1.5rem;   /* 24px: khối lớn, nút lớn */
-  --radius-pill: 9999px;   /* ô tìm kiếm, nhãn, ô icon tròn */
-  --space: 0.25rem;        /* mọi khoảng cách là bội của 4px */
+  /* Shape */
+  --radius-sm: 0.75rem;    /* 12px: small tiles, thumbnails */
+  --radius-card: 1.25rem;  /* 20px: cards, inputs, medium buttons, nav items */
+  --radius-hero: 1.5rem;   /* 24px: heroes, panels, large buttons */
+  --radius-pill: 9999px;   /* search, chips, tabs on phones */
+  --space: 0.25rem;        /* all spacing is a multiple of 4px */
 
-  /* Font */
+  /* Elevation */
+  --press-brand: 0 4px 0 0 var(--brand-700);
+  --press-success: 0 4px 0 0 var(--success-800);
+  --press-ink: 0 3px 0 0 var(--ink-300);
+  --press-down: 0 1px 0 0;
+  --lift: 0 12px 28px -12px rgb(0 0 0 / 18%);
+  --blur: blur(8px);
+
+  /* Motion */
+  --ease: cubic-bezier(.4, 0, .2, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --fast: 100ms;
+  --base: 150ms;
+  --reveal: 450ms;
+
+  /* Fonts */
   --font-body: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
   --font-heading: "Plus Jakarta Sans", "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 ```
 
-Hanbeego dùng `#f76e6e` khi di chuột lên nút đỏ, nhưng chữ trắng trên màu đó không đủ tương phản. VNeGov dùng `--brand-600`.
+## 4. Typography
 
-## 4. Chữ
-
-| Vai | Font | Cỡ | Đậm | Ghi chú |
+| Role | Font | Size | Weight | Notes |
 |---|---|---|---|---|
-| Tiêu đề trang | Heading | 30–36px | 700 | Khoảng cách chữ -0.004em |
-| Tiêu đề thẻ | Heading | 16px | 700 | |
-| Thân | Body | 16px | 400 | Dòng cao 1.5 |
-| Phụ | Body | 14px | 400 | Màu `--muted-foreground` |
-| Mục điều hướng | Body | 12–13px | 700 | |
-| Nhãn nhóm | Body | 11px | 800 | In hoa, `--brand-600`, tối đa 2 từ |
-| Nút | Body | 13–16px | 800 | In hoa, khoảng cách chữ 0.025em |
-| Mã, số hiệu | Mono | 14px | 400 | Mã thủ tục, mã hồ sơ |
+| Hero title | Heading | 30–36px | 800 | Line height 1.2, spacing -0.004em |
+| Section title | Heading | 24–30px | 700 | |
+| Card title | Heading | 16–18px | 700 | |
+| Body | Body | 16px | 400 | Line height 1.5, at most 70 characters per line |
+| Secondary | Body | 14px | 400 | `--muted-foreground` |
+| Caption | Body | 12px | 500 | At least `--ink-500` |
+| Navigation item | Body | 12–13px | 700 | |
+| Group label | Body | 10–11px | 800 | Uppercase, spacing 0.05em, at most 2 words |
+| Chip | Body | 12px | 800 | Uppercase, spacing 0.025em |
+| Button | Body | 13–16px | 800 | Uppercase, spacing 0.025em |
+| Figure | Heading | `clamp(1.25rem, 8.5cqi, 1.875rem)` | 800 | `tabular-nums`, sized by its container |
+| Codes | Mono | 14px | 400 | Procedure codes, case numbers |
 
-Số liệu lớn dùng font Heading, 30px trở lên, 700. Tiêu đề khối lớn được tô đỏ một dòng cho vế quan trọng.
+A hero title may run over two lines and color the second line `--brand-500`. Only heroes do this.
 
-## 5. Bố cục
+Tabular data uses `font-variant-numeric: tabular-nums` so figures line up.
 
-- **Đầu trang:** cố định, cao 64px (80px từ 640px), nền trắng, viền dưới 2px `--brand-100`. Trái là tên và instance; phải là tìm kiếm, tài khoản.
-- **Thanh bên:** rộng 256px từ 1024px trở lên, viền phải `--ink-100`, nhóm mục có nhãn nhóm. Dưới 1024px chuyển thành menu.
-- **Nội dung:** hai cột. Cột chính co giãn, cột phải 340px cho thẻ phụ. Dưới 1024px xếp một cột.
-- **Khoảng cách:** thẻ cách nhau 24px, đệm trong thẻ 16–20px.
-- **Khối mở đầu:** bo 24px, nền `--brand-50`, tiêu đề, một câu mô tả, một nút chính.
-- Không tràn ngang ở 390px.
+## 5. Layout
 
-## 6. Thành phần
+- **Notice strip:** top of the page, 33px, `--cream-100`, 13px at weight 600, `--ink-700`, 1px `--ink-200` bottom border. It carries the test data notice and the "Xem như ngày" date control.
+- **Header:** sticky, 64px high (80px from 640px), white at 90% opacity with `--blur`, 2px `--brand-100` bottom border. Logo and instance on the left; search pill, account and one red button on the right.
+- **Sidebar:** 256px wide from 1024px, `--ink-100` right border, 16px 12px padding. Items sit under group labels and expand into a tree. Below 1024px it becomes a slide-in menu opened from the header.
+- **Dashboard grid:** a fluid main column and a 340px right rail of widgets, 24px apart. Below 1024px the rail drops under the main column.
+- **Reading width:** long text and FAQs stay within 768px. Detail pages add a 240px contents rail from 1280px.
+- **Spacing:** 24px between cards, 16–20px inside a card, 40–64px between page sections.
+- **Container queries:** cards size their own content with `container-type: inline-size`, so a card behaves the same in the main column and the rail.
 
-### Thẻ
+Phones (390px): the header keeps the menu button, logo and two actions. Heroes stack and lose their image. Tile rows scroll sideways with snap points. Tables become cards. No horizontal page overflow.
+
+## 6. Components
+
+Components live in `app/web/src/components/` and are reused, not restyled per screen.
+
+### Cards
+
+| Name | Border | Radius | Hover | Use |
+|---|---|---|---|---|
+| `.card` | `--ink-200`, 2px sides and top, 5px bottom | `--radius-card` | Links: rise 3px with `--lift` | Main content blocks |
+| `.card-soft` | 2px `--ink-100` | `--radius-hero` | Rise 2px, border `--brand-200` | List rows, cases, lessons, queue items |
+| `.card-choice` | 2px `--ink-200`; selected 2px `--brand-500` on `--brand-50` | `--radius-card` | Border `--brand-300` | Radio-style option with a radio dot |
+| `.card-top` | 2px `--warning-300` on `--gradient-top` | `--radius-hero` | None | Top three in a ranking |
+
+Press on a linked card returns it to rest. Card transitions run 120ms on `transform`, `box-shadow` and `border-color`.
+
+### Stat block
+
+A `--cream-50` panel with a 1px `--cream-200` ring and `--radius-hero`, split into a two-column grid by 1px `--cream-200` rules. Each cell has a Figure and a caption. Use it for counts on dashboards and catalogues.
+
+### Buttons
+
+| Type | Background | Edge | Text |
+|---|---|---|---|
+| Primary | `--brand-500`, hover `--brand-600` | `--press-brand` | White |
+| Secondary | White, hover `--cream-100` | 2px `--ink-200` border, `--press-ink` | `--ink-700` |
+| Success | `--success-700`, hover `--success-800` | `--press-success` | White |
+| Danger | White | 2px `--brand-200` border | `--brand-600` |
+| Ghost | None, hover `--cream-100` | None | `--ink-700` |
+
+Heights are 36, 40, 44 and 48px. Radius is `--radius-card`, or `--radius-hero` from 44px. Padding is 0 28px on 48px buttons. On press: `translateY(3px)`, shadow becomes `--press-down` in the edge color, in `--fast`. Disabled: opacity 0.5. Icons sit before the label at 16–20px.
+
+### Inputs
+
+44px high, 2px `--ink-200` border, `--radius-card`, white on forms. The search box is a `--cream-100` pill. Focus turns the border `--brand-500` and adds a 3px `--brand-100` ring. Labels are 14px at weight 700 in `--ink-700`. Errors sit directly below the field and say how to fix the problem.
+
+### Navigation
+
+- **Nav item:** 32px high, 8px 12px padding, `--radius-card`, 12px at weight 700, `--ink-600`. Hover `--cream-100`. Active: `--brand-50` background, `--brand-600` text, a small dot on child items.
+- **Group label:** see section 4, in `--ink-500`.
+- **Tabs:** full-width row on a 1px `--border` line, weight 800. Active text is `--brand-600` with a 2px `--brand-500` bar that slides between tabs.
+- **Pill tabs:** a scrolling row of `.card-choice` pills for groups and levels. The selected one carries a small check badge at its top right.
+- **Breadcrumb:** 12px, `--muted-foreground`, current page in `--ink-800`.
+
+### Chips and tiles
+
+- **Chip:** pill, 4px 12px padding, tinted background, 2px ring one step darker, matching text. Brand: `--brand-50`, `--brand-200`, `--brand-600`. Success: `--success-50`, `--success-300`, `--success-700`.
+- **Icon tile:** round, 36–40px, tinted background (`--brand-50`, `--success-50`, `--warning-50`, `--info-50`), icon in the same hue.
+- **Icons:** one set only, thin stroke, 16–20px. No emoji.
+
+### Seal
+
+The signature element: a 56px disc with a raised face, an inner ring and a heavy bottom edge, holding one letter, figure or icon. Fill it with `--gradient-brand`, `--gradient-success` or `--gradient-warning`, or `--ink-800`.
+
+- White text on brand, success and ink fills. `--ink-900` text on the warning fill.
+- Use it for procedure groups, process steps and the verified result on the verification page.
+- It is never a copy of a real agency seal. No emblems, no agency names, no wording that passes for an official stamp.
+
+### Progress
+
+- **Ring:** 76px, 6px stroke, `--brand-100` track, `--brand-500` value, percentage in the center, a caption below. Pair it with a list of counts and one red button.
+- **Bar:** 6px, pill, `--ink-100` track, `--brand-500` or status color value.
+- **Checklist:** icon, label and `0/2` count on each row. Use it for missing documents and steps.
+- **Path:** numbered seals joined by a curved line, for the steps of a procedure. On phones it becomes a vertical list.
+- **Deadline clock:** a Figure with a status chip, readable from a distance.
+
+### Other patterns
+
+- **Hero:** `--radius-hero`, `--gradient-hero`, 36px padding, a title, one sentence, one primary button. The right side holds an illustration, map or live preview that fades into the background.
+- **Page banner:** a compact hero with a chip, title and sentence on `--gradient-panel`, next to a progress widget and its red button.
+- **Widget:** a `.card` in the right rail with an icon tile, a title, content and an optional text link in `--brand-600`.
+- **Accordion:** `.card` rows, weight 700 question, a chevron that rotates 180°, one open at a time.
+- **Table:** in a `.card`, 1px `--border` rows, sticky header, right-aligned figures.
+- **Dialog:** centered, `--radius-hero`, on a dark overlay with `--blur`, entering with the reveal in section 7.
+- **Toast:** bottom right, `.card`, icon and one sentence.
+- **Marquee:** a notice longer than the strip may scroll at 40px per second, pausing on hover and focus.
+
+### Status
+
+Every status has **text and an icon**, never color alone, because red is also the brand color. Interface text stays in Vietnamese.
+
+| Status | Color |
+|---|---|
+| Đúng hạn (on time), Hợp lệ (valid), Đã thẩm định (reviewed) | `--success-700` on `--success-50` |
+| Sắp hết hạn (due soon), Chưa thẩm định (not reviewed), Do AI đọc (read by AI) | `--warning-700` on `--warning-50` |
+| Quá hạn (overdue), Không hợp lệ (invalid) | `--brand-600` on `--brand-50` |
+| Dữ liệu thử (test data), Mô phỏng (simulated) | `--info-700` on `--info-50` |
+
+Every screen has loading (skeletons in the final layout), empty (one sentence and one action) and error (what happened and how to fix it) states.
+
+## 7. Motion
+
+Motion answers an action or shows a change. Use CSS and platform features first; reach for a library only where section 12 says so.
+
+| Moment | Spec |
+|---|---|
+| Color and border changes | `--base`, `--ease` |
+| Button press | `translateY(3px)` in `--fast` |
+| Card hover | `translateY(-3px)` in 120ms |
+| Page reveal | `reveal` once per view, staggered 40ms, at most 6 items |
+| Moving between views | `document.startViewTransition()` with a 200ms crossfade; shared elements get a `view-transition-name` |
+| Lists that change | Items slide to their new place in 200ms |
+| Tabs | The active bar slides in `--base` |
+| Figures | Count up once in 600ms when first shown |
+| Progress | Ring and bars fill once in 600ms, `--ease` |
+| Signing | The seal lands with `stamp` once, the only moment allowed to be loud |
+| AI text | Draws in with `settle` as it arrives |
+| 3D character and flow building | May loop while active, with a pause control |
 
 ```css
-.card {
-  background: var(--card);
-  border: solid var(--ink-200);
-  border-width: 2px 2px 5px;
-  border-radius: var(--radius-card);
-  transition: transform .12s, box-shadow .12s, border-color .12s;
+@keyframes reveal { from { opacity: 0; transform: translateY(10px) scale(.96); } }
+@keyframes settle { from { opacity: 0; filter: blur(8px); } }
+@keyframes stamp {
+  0%  { opacity: 0; transform: scale(1.6) rotate(-10deg); }
+  60% { opacity: 1; transform: scale(.94) rotate(-4deg); }
+  to  { transform: scale(1) rotate(-4deg); }
 }
-.card-link:hover { transform: translateY(-3px); box-shadow: 0 12px 28px -12px #0000002e; }
-.card-link:active { transform: translateY(0); }
 ```
 
-Khối thống kê nằm trong thẻ dùng nền `--cream-50`, viền 1px `--cream-200`, bo 24px.
+`reveal` runs for `--reveal` on `--ease-spring`, `settle` for 600ms and `stamp` for 400ms on `--ease-spring`.
 
-### Nút
+Modern CSS to prefer: `@starting-style` for entering elements, container queries, `:has()` for state, and `animation-timeline: view()` as an enhancement that must look complete without it.
 
-| Loại | Nền | Viền, bóng | Chữ |
-|---|---|---|---|
-| Chính | `--brand-500`, di chuột `--brand-600` | `box-shadow: 0 4px 0 0 var(--brand-700)` | Trắng |
-| Phụ | Trắng, di chuột `--cream-100` | Viền 2px `--ink-200` | `--ink-700` |
-| Thành công | `--success-600` | `0 4px 0 0 var(--success-700)` | Trắng |
-| Nguy hiểm | Trắng | Viền 2px `--brand-200` | `--brand-600` |
+Nothing decorative loops. Always honor `prefers-reduced-motion`: replace movement with a plain fade or no animation, and show the final value at once.
 
-Chiều cao 36, 40, 44, 48px; bo 20px, nút cao 44px trở lên bo 24px. Khi bấm: `translateY(3px)` và bóng còn `0 1px 0 0`. Chuyển động 100ms. Vô hiệu hóa: độ mờ 0.5.
+## 8. Dark mode
 
-### Ô nhập
-
-Cao 44px, nền `--cream-100` với ô tìm kiếm và trắng với biểu mẫu, viền 2px `--ink-200`, bo 20px. Lỗi hiện ngay dưới ô, kèm cách sửa.
-
-### Ô icon và nhãn
-
-- **Ô icon:** tròn 36–40px, nền màu nhạt (`--brand-50`, `--success-50`, `--warning-50`, `--info-50`), icon cùng tông.
-- **Nhãn:** dạng viên thuốc, nền nhạt, viền 1px, chữ 11px đậm 800.
-- **Icon:** một bộ duy nhất, nét mảnh, 16–20px. Không dùng emoji.
-
-### Trạng thái
-
-Mọi trạng thái có **chữ và icon**, không chỉ có màu, vì đỏ cũng là màu thương hiệu.
-
-| Trạng thái | Màu |
-|---|---|
-| Đúng hạn, Hợp lệ, Đã thẩm định | `--success-700` trên `--success-50` |
-| Sắp hết hạn, Chưa thẩm định, Do AI đọc | `--warning-700` trên `--warning-50` |
-| Quá hạn, Không hợp lệ | `--brand-600` trên `--brand-50` |
-| Dữ liệu thử, Mô phỏng | `--info-700` trên `--info-50` |
-
-Mỗi màn hình có đủ trạng thái đang tải, trống và lỗi.
-
-## 7. Chuyển động
-
-- Phản hồi thao tác: 100–120ms.
-- Chỉ dùng chuyển động có ý nghĩa: luồng tự dựng, chạy thử, bản đồ phường sáng, đồng hồ hạn, nhân vật 3D.
-- Không dùng chuyển động trang trí chạy liên tục.
-- Bắt buộc tôn trọng `prefers-reduced-motion`.
-
-## 8. Chế độ tối
-
-Không bắt buộc cho bản dự thi. Nếu làm, chỉ đổi biến vai trò:
+Optional for the contest build. If implemented, change only the role variables and keep every contrast rule in section 9:
 
 ```css
 .dark {
@@ -161,64 +265,123 @@ Không bắt buộc cho bản dự thi. Nếu làm, chỉ đổi biến vai trò
 }
 ```
 
-## 9. Khả năng tiếp cận
+## 9. Accessibility
 
-Tương phản đã tính trên nền trắng:
+Target WCAG 2.2 AA. Ratios computed for these pairs:
 
-| Màu chữ | Tỷ lệ | Dùng cho |
-|---|---|---|
-| `--ink-800` | 14,68 | Chữ chính |
-| `--ink-600` | 7,56 | Chữ phụ |
-| `--brand-600` | 6,67 | Chữ đỏ |
-| `--brand-500` | 5,74 | Chữ đỏ cỡ lớn, nền nút |
-| `--success-700` | 5,48 | Chữ xanh |
-| `--ink-500` | 4,83 | Chữ phụ tối thiểu |
-
-- **Không dùng** `#9ca3af` cho chữ: tỷ lệ 2,54, không đạt WCAG AA. Hanbeego có dùng, VNeGov thì không.
-- Vòng lấy nét 2px `--ring`, cách viền 2px.
-- Vùng bấm tối thiểu 44px trên điện thoại.
-- Chế độ người cao tuổi: chữ thân 20px, nút 56px, mỗi màn hình một việc.
-
-## 10. Áp dụng cho VNeGov
-
-| Màn hình | Cách áp dụng |
-|---|---|
-| Trợ lý hỏi đáp | Khối mở đầu, ô hỏi lớn, câu trả lời trong thẻ, trích dẫn là nhãn bấm được |
-| Nhân vật 3D | Nằm trong thẻ bên cạnh câu trả lời, trạng thái là nhãn |
-| Thủ tục | Lưới thẻ, nhãn nhóm phía trên tên thủ tục |
-| Hồ sơ của tôi | Thẻ hồ sơ, tiến độ theo bước, hạn dùng nhãn trạng thái |
-| Hàng việc | Bảng trong thẻ, đồng hồ hạn dùng nhãn trạng thái, đọc được từ xa |
-| Xưởng dịch vụ | Ba cột trong khung ứng dụng, thanh quỹ thời gian dùng màu trạng thái |
-| Kho thủ tục | Lưới thẻ gói, nhãn người ký và thẩm định |
-| Bảng điều hành | Khối thống kê, bản đồ chấm có bảng thay thế |
-| Trang kiểm chứng | Một thẻ giữa trang, trạng thái lớn có icon và chữ |
-
-Mọi màn hình không dùng thuật ngữ kỹ thuật (BPMN, task, workflow) và không dùng dấu gạch ngang dài trong chữ hiển thị.
-
-## 11. Không làm
-
-- Không dùng hình minh họa, linh vật, logo hoặc nội dung của Hanbeego.
-- Không dùng quốc huy, quân hàm, trang phục ngành, biểu trưng cơ quan nhà nước.
-- Không dùng chuỗi ngày học, thử thách, xu hoặc các yếu tố trò chơi: đây là dịch vụ công.
-- Không dùng màu viết trực tiếp, kích thước bo góc ngoài token, hoặc font ngoài danh sách trên.
-- Không thêm thư viện giao diện nếu chưa cập nhật `COPYRIGHT.md` và mục Giấy phép của README.
-
-## 12. Thư viện đề xuất
-
-| Thư viện | Phiên bản khi đọc | Giấy phép theo metadata npm | Ghi chú |
+| Text | On | Ratio | Used for |
 |---|---|---|---|
-| `@fontsource/be-vietnam-pro` | đã có | OFL-1.1 | Chữ thân |
-| `@fontsource/plus-jakarta-sans` | 5.3.0 | OFL-1.1 | Tiêu đề, chưa thêm |
-| `@fontsource/jetbrains-mono` | 5.3.0 | OFL-1.1 | Mã, chưa thêm |
-| `lucide-vue-next` | 1.0.0 | ISC | Icon, chưa thêm |
+| `--ink-800` | White | 14.68 | Main text |
+| `--ink-600` | White | 7.56 | Secondary text |
+| `--ink-500` | White | 4.83 | Captions, minimum for text |
+| `--ink-500` | `--cream-50` | 4.63 | Captions on panels |
+| `--brand-600` | White | 6.67 | Red text |
+| `--brand-600` | `--brand-50` | 6.09 | Chips, overdue status |
+| White | `--brand-500` | 5.74 | Primary button |
+| White | `--success-700` | 5.48 | Success button |
+| `--success-700` | `--success-50` | 5.21 | Status |
+| `--warning-700` | `--warning-50` | 4.83 | Status |
+| `--info-700` | `--info-50` | 5.84 | Status |
+| `--ink-900` | `--warning-400` | 10.63 | Warning seal |
 
-Trước khi thêm phải kiểm tệp LICENSE gốc, ghim phiên bản và cập nhật `COPYRIGHT.md`.
+These fail AA, so never use them for text:
 
-## 13. Kiểm tra trước khi xong
+- `--ink-400` on white: 2.54.
+- White on `--brand-400`: 2.83. Button hover uses `--brand-600`.
+- White on `--success-600`: 3.77. Success buttons use `--success-700`.
+- `--warning-600` on white: 3.19. Warning text uses `--warning-700`.
 
-- [ ] Chỉ dùng biến trong mục 3.
-- [ ] Mỗi khu vực có tối đa một nút chính.
-- [ ] Có đủ trạng thái đang tải, trống, lỗi.
-- [ ] Không tràn ngang ở 390px, dùng được bằng bàn phím.
-- [ ] Tôn trọng `prefers-reduced-motion`.
-- [ ] Trạng thái có chữ và icon, không chỉ có màu.
+Also:
+
+- Focus ring: 2px `--ring`, 2px offset, on every interactive element.
+- Touch targets: at least 44px on phones. The 32px nav item grows to 44px below 1024px.
+- Keyboard: every action works without a mouse; dialogs trap focus and return it on close.
+- Older-user mode: 20px body text, 56px buttons, one task per screen, no sideways scrolling.
+- Charts and maps always have a text or table alternative.
+
+## 10. Applying this to VNeGov
+
+### Page templates
+
+| Template | Structure | VNeGov screens |
+|---|---|---|
+| Home dashboard | Hero, widget grid, 340px right rail, step path, FAQ | Citizen home, officer home |
+| Catalogue | Page banner, progress widget, pill tabs, seal tiles, card list | Procedures, Procedure store |
+| Lesson list | Page banner, side list of topics, `.card-soft` rows | My cases, Work queue |
+| Detail | Breadcrumb, title, action buttons, content, contents rail | Procedure detail, case detail, legal article |
+| Tool | Title, large search box, results, FAQ | Q&A assistant, legal search |
+| Ranking | Tabs, three `.card-top` cards, ranked rows | Ward comparison on the Operations dashboard |
+| Choice | Banner, `.card-choice` list, summary card | Choosing a procedure variant, access plans for MCP clients |
+| Sign-in | Form card on the left, full-height `--gradient-brand` panel on the right with a large faint word | Keycloak theme |
+| Article | Banner, card grid, reading-width body, contents rail | Help, specification, changelog |
+| Info | Large statement, stat block, cards, contact cards | About, contact |
+
+### Screens
+
+| Screen | How it applies |
+|---|---|
+| Q&A assistant | Tool template; the answer sits in a `.card`, citations are clickable chips, AI text uses `settle` |
+| 3D character | In a `.card` beside the answer, with its state as a chip |
+| Procedures | Catalogue template; seals for groups, chip above each name |
+| My cases | `.card-soft` rows, progress ring, path of steps, deadline chip |
+| Work queue | Table in a `.card`, deadline clocks readable from a distance, one red action per row |
+| Service workshop | Three columns in an app frame, seals as flow steps, time budget bar in status colors |
+| Procedure store | Card grid of packages, chips for signer and review |
+| Operations dashboard | Stat blocks, ranking, dot map with an alternative table |
+| Verification page | One centered card, a large seal with `stamp`, status with icon and text |
+| MCP access | Table of clients, `.card-choice` for scopes, status chips |
+
+### Translating engagement patterns
+
+Keep the visible pattern and give it a public-service meaning:
+
+| Pattern | Means in VNeGov |
+|---|---|
+| Level tiles | Procedure groups |
+| Progress ring | Case or deadline progress |
+| Daily checklist | Documents and steps still missing |
+| Streak card | Deadline clock |
+| Top three | Ward and department service results |
+| Step path | Steps of a procedure |
+
+Visible text uses no technical terms (BPMN, task, workflow) and no em dashes. Buttons say what happens; the action keeps its name through the whole flow.
+
+## 11. Do not
+
+- Do not use national emblems, military insignia, sector uniforms or logos of state agencies.
+- Do not reward citizens with points, coins, badges, streaks or rankings: this is a public service. Rankings compare units, never people.
+- Do not use stock mascots. Illustrations are the team's own or open-licensed, and the 3D character is the only character.
+- Do not use literal colors, radius values outside the tokens, or fonts outside section 3.
+- Do not give any screen more than one primary red button per area.
+- Do not add a UI library without updating `COPYRIGHT.md` and the License section of the README.
+
+## 12. Libraries
+
+`app/web` is Vue 3 and Vite, so use Vue packages. Platform features come first. Versions and licenses are from npm metadata on 2026-11-06; none of the "to add" packages are installed yet.
+
+| Need | Use | Version | License | Status |
+|---|---|---|---|---|
+| Body font | `@fontsource/be-vietnam-pro` | 5.3.0 | OFL-1.1 | Installed |
+| Heading font | `@fontsource/plus-jakarta-sans` | 5.3.0 | OFL-1.1 | To add |
+| Code font | `@fontsource/jetbrains-mono` | 5.3.0 | OFL-1.1 | To add |
+| Icons | `lucide-vue-next` | 1.0.0 | ISC | To add |
+| Accessible dialogs, menus, tabs, accordions | `reka-ui` (Vue counterpart of Radix) | 2.11.0 | MIT | To add |
+| Exit and layout animation, staggered lists | `motion-v` (Vue counterpart of Motion) | 2.11.1 | MIT | To add only if CSS is not enough |
+| 3D character | `three`, with `@tresjs/core` if a Vue layer helps | 0.187.0, 5.10.1 | MIT | Decided in the M08 ADR |
+| View changes | View Transitions API | Platform | | No package |
+
+Excluded: GSAP, because its license is not OSI-approved. Smooth-scroll libraries, because they interfere with keyboard and assistive scrolling.
+
+Before adding one, check the upstream LICENSE file, pin the version, update `COPYRIGHT.md` and the README, and write an ADR for a new technology.
+
+## 13. Pre-finish checklist
+
+- [ ] Only the variables from section 3 are used.
+- [ ] The screen matches a template in section 10.
+- [ ] Each area has at most one primary button.
+- [ ] Loading, empty and error states exist.
+- [ ] No horizontal overflow at 390px, and the screen works with a keyboard.
+- [ ] Text pairs appear in section 9 and none is on the failing list.
+- [ ] `prefers-reduced-motion` is respected.
+- [ ] Status uses text and an icon, not color alone.
+- [ ] No citizen-facing points, streaks or emoji.
