@@ -22,12 +22,16 @@ import assert from 'node:assert/strict'
 import { validateService, toBpmn, publish, RESERVED } from './designer.js'
 import { buildApp } from './index.js'
 import { HttpError } from './forms.js'
+import { LOCKED_FIELDS, defaultFlow } from './layers.js'
+import { keyFromSeed } from './package.js'
 
+const OWN_SEED = Buffer.alloc(32, 7).toString('base64')
+const OWN_KEY = keyFromSeed(OWN_SEED)
 const ARTICLES = ['luat-ho-tich-2014/dieu-16']
 const ARTICLE_ROWS = [
-  { id: 'luat-ho-tich-2014/dieu-16', law_slug: 'luat-ho-tich-2014', number: 16, title: 'Thủ tục đăng ký khai sinh', replaced_by: null },
-  { id: 'luat-ho-tich-2014/dieu-3', law_slug: 'luat-ho-tich-2014', number: 3, title: 'Nội dung đăng ký hộ tịch', replaced_by: 'luat-ho-tich-2014/dieu-16' },
-  { id: 'luat-ho-tich-2014/phu-luc', law_slug: 'luat-ho-tich-2014', number: null, title: 'Phụ lục biểu mẫu', replaced_by: null },
+  { id: 'luat-ho-tich-2014/dieu-16', law_slug: 'luat-ho-tich-2014', number: 16, title: 'Thủ tục đăng ký khai sinh', replaced_by: null, text: 'Điều 16. Thủ tục đăng ký khai sinh' },
+  { id: 'luat-ho-tich-2014/dieu-3', law_slug: 'luat-ho-tich-2014', number: 3, title: 'Nội dung đăng ký hộ tịch', replaced_by: 'luat-ho-tich-2014/dieu-16', text: 'Điều 3. Nội dung đăng ký hộ tịch' },
+  { id: 'luat-ho-tich-2014/phu-luc', law_slug: 'luat-ho-tich-2014', number: null, title: 'Phụ lục biểu mẫu', replaced_by: null, text: 'Phụ lục biểu mẫu' },
 ]
 const service = (over = {}) => ({
   '@type': 'GovernmentService',
@@ -46,6 +50,7 @@ const service = (over = {}) => ({
     { id: 'scan', label: 'Bản chụp', type: 'file', required: false },
   ],
   'x:issuesCertificate': false,
+  'x:flow': [{ ma: 'xu-ly', ten: 'Xử lý', vai: 'cong-chuc', so_gio: 8 }],
   ...over,
 })
 
@@ -167,17 +172,35 @@ test('toBpmn maps field types', () => {
   assert.equal(xml.match(/id="full_name"/g).length, 2)
 })
 
-/** Stateful stand-in for PostgREST + Flowable: services rows, deployments, and the latest definition per key. */
-function fakePlatform(rows = []) {
+/**
+ * Stateful stand-in for PostgREST + Flowable: services rows, deployments, the latest definition per key, and the
+ * package tables a release writes through the store.
+ */
+function fakePlatform(rows = [], { packages = [], installations = [] } = {}) {
   const calls = []
   const deployments = []
+  const events = []
   const services = new Map(rows.map((r) => [r.code, r]))
+  const tables = { packages, installations, trusted_publishers: [{ id: 'hcm', public_key: OWN_KEY.publicKey }] }
+  const keys = { packages: ['code', 'publisher_id', 'version'], installations: ['service_code'] }
   const eq = (params) => params.get('code')?.replace(/^eq\./, '')
+  const matches = (params) => (row) => [...params].every(([k, v]) => !v.startsWith('eq.') || String(row[k]) === v.slice(3))
   const gw = async (_token, path, opts = {}) => {
     const method = opts.method ?? 'GET'
     const [base, query = ''] = path.split('?')
     const params = new URLSearchParams(query)
     calls.push(`${method} ${base}`)
+    const table = base.slice('/data/'.length)
+    if (Object.hasOwn(tables, table)) {
+      if (method === 'GET') return tables[table].filter(matches(params))
+      for (const r of opts.body) {
+        const at = tables[table].findIndex((x) => keys[table].every((k) => x[k] === r[k]))
+        if (at < 0) tables[table].push(r)
+        else tables[table][at] = { ...tables[table][at], ...r }
+      }
+      return null
+    }
+    if (base === '/data/rpc/append_package_event') { events.push(opts.body.p); return null }
     if (base === '/data/law_articles') return ARTICLE_ROWS
     if (base === '/data/laws') return [{ slug: 'luat-ho-tich-2014', number: '60/2014/QH13', title: 'Luật Hộ tịch' }]
     if (base === '/data/services' && method === 'GET') return [...services.values()].filter((r) => !eq(params) || r.code === eq(params))
@@ -191,7 +214,7 @@ function fakePlatform(rows = []) {
     if (base === '/workflow/repository/process-definitions') return { data: deployments.length ? [{ deploymentId: deployments.at(-1).id }] : [] }
     throw new Error(`Unexpected gateway request: ${method} ${path}`)
   }
-  return { calls, deployments, services, gw, sync: async () => { calls.push('sync'); return {} } }
+  return { calls, deployments, events, services, tables, gw, sync: async () => { calls.push('sync'); return {} } }
 }
 const writes = (calls) => calls.filter((c) => !c.startsWith('GET'))
 
@@ -216,17 +239,23 @@ test('publish of an invalid service deploys nothing and lists the errors', async
   assert.deepEqual(writes(calls), [])
 })
 
-async function app(t, roles, rows = []) {
-  const fake = fakePlatform(rows)
+async function app(t, roles, rows = [], held) {
+  const env = { ...process.env }
+  t.after(() => { process.env = env })
+  process.env = { ...env, INSTANCE_ID: 'hcm', PACKAGE_SIGNING_SEED: OWN_SEED }
+  const fake = fakePlatform(rows, held)
+  const files = new Map(Object.entries(held?.files ?? {}))
   const instance = await buildApp({ logger: false,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'quantri', roles, token: 'user' } },
     bffToken: async () => 'service',
     gw: fake.gw,
     sync: fake.sync,
+    putFile: async (key, bytes) => { fake.calls.push(`PUT ${key}`); files.set(key, bytes) },
+    getFile: async (key) => new Response(files.get(key)),
   })
   t.after(() => instance.close())
   const call = (method, url, payload) => instance.inject({ method, url, headers: { authorization: 'Bearer x' }, payload })
-  return { call, ...fake }
+  return { call, files, ...fake }
 }
 
 test('non-designer gets 403 on publish', async (t) => {
@@ -272,10 +301,32 @@ test('publish promotes the draft', async (t) => {
   await call('PUT', '/api/designer/services/9.000001', edit)
   const res = await call('POST', '/api/designer/services/9.000001/publish')
   assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), { code: '9.000001', processKey: 'svc-9-000001', ref: '9.000001/hcm@1.0.0' })
   const row = services.get('9.000001')
   assert.deepEqual([row.status, row.name, row.draft, row.updated_by], ['xuat-ban', edit.name, null, 'quantri'])
   assert.deepEqual(row.jsonld, edit)
   assert.equal(deployments.length, 1)
+})
+
+test('publish signs a package with the instance key and installs it', async (t) => {
+  const { call, files, tables, events } = await app(t, ['designer'], [{ code: '9.000001', name: service().name, jsonld: service(), status: 'nhap', draft: null }])
+  assert.equal((await call('POST', '/api/designer/services/9.000001/publish')).statusCode, 200)
+  assert.ok(files.has('packages/9.000001-hcm-1.0.0.tar.gz'))
+  assert.deepEqual(tables.installations.map((i) => [i.service_code, i.package_ref, i.national_ref]), [['9.000001', '9.000001/hcm@1.0.0', null]])
+  assert.deepEqual(events.map((e) => [e.kind, e.package_ref, e.actor]), [['cai', '9.000001/hcm@1.0.0', 'quantri']])
+  assert.equal((await call('POST', '/api/designer/services/9.000001/publish')).json().ref, '9.000001/hcm@1.1.0')
+})
+
+test('the service list carries the package, the flow and the deadline in hours', async (t) => {
+  const own = service({ identifier: '9.000002', processingTime: 'P2D', 'x:flow': undefined })
+  const { call } = await app(t, ['designer'], [
+    { code: '9.000001', name: service().name, jsonld: service(), status: 'xuat-ban', draft: null },
+    { code: '9.000002', name: own.name, jsonld: service(), status: 'xuat-ban', draft: own },
+  ], { packages: [{ code: '9.000002', publisher_id: 'quoc-gia', version: '1.0.0', layer: 'quoc-gia' }] })
+  const [plain, based] = (await call('GET', '/api/designer/services')).json()
+  assert.deepEqual([plain.package, plain.flow, plain.deadlineHours], [null, service()['x:flow'], 8])
+  assert.deepEqual(based.package, { ref: null, nationalRef: '9.000002/quoc-gia@1.0.0', locked: LOCKED_FIELDS })
+  assert.deepEqual([based.flow, based.deadlineHours], [defaultFlow('P2D'), 16])
 })
 
 test('the legislation picker searches articles in force by law number, article and title', async (t) => {

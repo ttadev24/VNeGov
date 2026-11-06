@@ -45,6 +45,8 @@ const FIELDS = [
   { field: 'x:certificateValidityMonths', label: 'Giấy kết quả', layer: 'province' },
 ]
 const LABEL = Object.fromEntries(FIELDS.map((f) => [f.field, f.label]))
+// A province building on a national layer may not change these; it may add citations, so legislation is checked apart.
+export const LOCKED_FIELDS = FIELDS.filter((f) => f.layer === 'national' && f.field !== 'legislation').map((f) => f.field)
 
 const refuse = (errors) => Object.assign(new HttpError(400, errors.join('; ')), { errors })
 const list = (v) => (Array.isArray(v) ? v : [])
@@ -174,10 +176,8 @@ export function provinceFiles(service, national, articles) {
     files.set('thu-tuc.yaml', thuTucYaml(service, articles, errors))
   } else {
     const nat = { identifier: national.manifest.ma, name: national.manifest.ten, ...national.data['thu-tuc.yaml'] }
-    for (const { field, label, layer } of FIELDS) {
-      if (layer === 'national' && field !== 'legislation' && !isDeepStrictEqual(service[field], nat[field])) {
-        errors.push(`${label} do lớp quốc gia quy định, tỉnh không được đổi`)
-      }
+    for (const field of LOCKED_FIELDS) {
+      if (!isDeepStrictEqual(service[field], nat[field])) errors.push(`${LABEL[field]} do lớp quốc gia quy định, tỉnh không được đổi`)
     }
     const natIds = list(nat.legislation).map((c) => c?.id)
     const dropped = natIds.filter((id) => !ids.includes(id))

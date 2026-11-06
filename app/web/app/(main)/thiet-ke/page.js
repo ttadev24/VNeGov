@@ -76,15 +76,21 @@ function Order({ what, i, last, move, remove }) {
   )
 }
 
-function DocumentList({ s, move, remove, patch, add }) {
+const LOCKED_NOTE = 'Do lớp quốc gia quyết định'
+// The sentence a locked input points to with aria-describedby.
+const Locked = ({ id }) => <p id={id} className="comment">{LOCKED_NOTE}</p>
+
+// A disabled fieldset disables every control inside it; the drag handle is left out so the list cannot be reordered either.
+function DocumentList({ s, locked, move, remove, patch, add }) {
   const list = useSortable(move)
   return (
-    <fieldset>
+    <fieldset disabled={locked} aria-describedby={locked ? 'docs-locked' : undefined}>
       <legend>Giấy tờ phải nộp</legend>
+      {locked && <Locked id="docs-locked" />}
       <ol ref={list} className="reorder">
         {s.documentsRequired.map((d, i) => (
           <li key={keyOf(d)}>
-            <span className="drag" aria-hidden="true" title="Kéo để sắp xếp">⠿</span>
+            {!locked && <span className="drag" aria-hidden="true" title="Kéo để sắp xếp">⠿</span>}
             <div className="field grow">
               <label htmlFor={`doc-${keyOf(d)}`}>Giấy tờ {i + 1}</label>
               <input id={`doc-${keyOf(d)}`} value={d.name} maxLength={1000} onChange={(e) => patch(i, { name: e.target.value })} />
@@ -95,6 +101,36 @@ function DocumentList({ s, move, remove, patch, add }) {
         ))}
       </ol>
       <button type="button" className="secondary" onClick={add}>Thêm giấy tờ</button>
+    </fieldset>
+  )
+}
+
+// The deadline in hours comes from the server for the saved version, so an unsaved change of deadline is compared after saving.
+function FlowList({ flow, deadlineHours, deadlineChanged, setHours }) {
+  if (!flow) return (
+    <fieldset>
+      <legend>Luồng xử lý</legend>
+      <p className="comment">Lưu nháp để có các bước xử lý chia theo thời hạn giải quyết.</p>
+    </fieldset>
+  )
+  const total = flow.reduce((sum, step) => sum + (Number.isFinite(step.so_gio) ? step.so_gio : 0), 0)
+  const over = deadlineHours != null && total > deadlineHours
+  return (
+    <fieldset>
+      <legend>Luồng xử lý</legend>
+      <div className="grid">
+        {flow.map((step, i) => (
+          <div key={i} className="field">
+            <label htmlFor={`flow-${i}`}>Bước {i + 1}: {step.ten} (số giờ)</label>
+            <input id={`flow-${i}`} value={step.so_gio ?? ''} type="number" min="0" step="1" inputMode="numeric" required
+              onChange={(e) => setHours(i, numberOf(e.target.value))} />
+          </div>
+        ))}
+      </div>
+      <p className={over ? 'comment warn' : 'comment'} role="status">
+        {over ? 'Vượt thời hạn: ' : ''}Tổng {total} giờ{deadlineHours != null ? ` trên thời hạn ${deadlineHours} giờ` : ', thời hạn chưa quy ra giờ được'}.
+      </p>
+      {deadlineChanged && <p className="comment">Thời hạn vừa đổi: lưu nháp để so lại tổng số giờ với thời hạn mới.</p>}
     </fieldset>
   )
 }
@@ -174,6 +210,10 @@ export default function DesignerPage() {
   const { busy, error, run: track } = useBusy((e) => setErrors(e.errors ?? []))
 
   const dirty = !!s && JSON.stringify(s) !== saved
+  const row = s && !isNew ? rows.find((r) => r.code === s.identifier) : null
+  const locked = new Set(row?.package?.locked ?? [])
+  const lockedBy = (field, id) => (locked.has(field) ? { disabled: true, 'aria-describedby': `${id}-locked` } : {})
+  const national = Boolean(row?.package?.nationalRef)
   const run = (label, fn) => {
     setNotice('')
     return track(label, fn)
@@ -194,6 +234,8 @@ export default function DesignerPage() {
 
   const edit = (row) => run('Đang mở…', async () => {
     const service = row ? JSON.parse(JSON.stringify(row.draft ?? row.jsonld)) : blank() // a deep copy: the list rows stay as loaded
+    // A service without its own flow gets the default one from the server, without counting as an unsaved edit.
+    if (row && !service['x:flow']) service['x:flow'] = row.flow
     setS(service)
     setIsNew(!row)
     setSaved(JSON.stringify(service))
@@ -217,20 +259,28 @@ export default function DesignerPage() {
     setIsNew(false)
     setErrors([])
     setSaved(JSON.stringify(body))
-    return body.identifier
+    return body
   }
 
   const saveDraft = () => run('Đang lưu…', async () => {
-    await save()
+    const body = await save()
     setNotice('Đã lưu bản nháp. Bản đã xuất bản (nếu có) vẫn đang được dùng.')
-    setRows(await api('/designer/services'))
+    const list = await api('/designer/services')
+    setRows(list)
+    // A new service gets its default flow once its deadline is saved.
+    const flow = list.find((r) => r.code === body.identifier)?.flow
+    if (!body['x:flow'] && flow) {
+      const next = { ...body, 'x:flow': flow }
+      setS(next)
+      setSaved(JSON.stringify(next))
+    }
   })
 
   const publishNow = () => run('Đang xuất bản…', async () => {
     setAsking(null)
-    const code = await save()
-    await api(`/designer/services/${encodeURIComponent(code)}/publish`, { method: 'POST' })
-    setNotice(`Đã xuất bản thủ tục ${code}. Người dân có thể hỏi và nộp hồ sơ ngay.`)
+    const { identifier: code } = await save()
+    const { ref } = await api(`/designer/services/${encodeURIComponent(code)}/publish`, { method: 'POST' })
+    setNotice(`Đã xuất bản thủ tục ${code} thành gói ${ref}. Người dân có thể hỏi và nộp hồ sơ ngay.`)
     setRows(await api('/designer/services'))
   })
 
@@ -275,33 +325,39 @@ export default function DesignerPage() {
                   </div>
                   <div className="field">
                     <label htmlFor="d-type">Lĩnh vực</label>
-                    <input id="d-type" value={s.serviceType ?? ''} maxLength={100} placeholder="ví dụ Hộ tịch" onChange={(e) => set('serviceType', e.target.value)} />
+                    <input id="d-type" value={s.serviceType ?? ''} maxLength={100} placeholder="ví dụ Hộ tịch" onChange={(e) => set('serviceType', e.target.value)} {...lockedBy('serviceType', 'd-type')} />
+                    {locked.has('serviceType') && <Locked id="d-type-locked" />}
                   </div>
                   <div className="field wide">
                     <label htmlFor="d-name">Tên thủ tục<span className="req" aria-label="bắt buộc">*</span></label>
-                    <input id="d-name" value={s.name} required minLength={5} maxLength={200} onChange={(e) => set('name', e.target.value)} />
+                    <input id="d-name" value={s.name} required minLength={5} maxLength={200} onChange={(e) => set('name', e.target.value)} {...lockedBy('name', 'd-name')} />
+                    {locked.has('name') && <Locked id="d-name-locked" />}
                   </div>
                   <div className="field">
                     <label htmlFor="d-time">Thời hạn giải quyết (ISO 8601)<span className="req" aria-label="bắt buộc">*</span></label>
-                    <input id="d-time" value={s.processingTime} required placeholder="P3D = 3 ngày" onChange={(e) => set('processingTime', e.target.value)} />
+                    <input id="d-time" value={s.processingTime} required placeholder="P3D = 3 ngày" onChange={(e) => set('processingTime', e.target.value)} {...lockedBy('processingTime', 'd-time')} />
+                    {locked.has('processingTime') && <Locked id="d-time-locked" />}
                   </div>
                   <div className="field">
                     <label htmlFor="d-price">Lệ phí (đồng)<span className="req" aria-label="bắt buộc">*</span></label>
-                    <input id="d-price" value={s.offers.price ?? ''} type="number" min="0" step="1" inputMode="numeric" required onChange={(e) => setOffer('price', numberOf(e.target.value))} />
+                    <input id="d-price" value={s.offers.price ?? ''} type="number" min="0" step="1" inputMode="numeric" required aria-describedby={national ? 'd-fee-rule' : undefined} onChange={(e) => setOffer('price', numberOf(e.target.value))} />
                   </div>
                   <div className="field wide">
                     <label htmlFor="d-fee">Mô tả lệ phí, kèm căn cứ<span className="req" aria-label="bắt buộc">*</span></label>
-                    <textarea id="d-fee" value={s.offers.description} rows={2} maxLength={2000} required onChange={(e) => setOffer('description', e.target.value)} />
+                    <textarea id="d-fee" value={s.offers.description} rows={2} maxLength={2000} required aria-describedby={national ? 'd-fee-rule' : undefined} onChange={(e) => setOffer('description', e.target.value)} />
+                    {national && <p id="d-fee-rule" className="comment">Lệ phí khác lớp quốc gia thì phải thêm ít nhất một căn cứ của tỉnh ở mục Căn cứ pháp lý.</p>}
                   </div>
                   <div className="field wide">
                     <label htmlFor="d-note">Ghi chú thời hạn</label>
-                    <textarea id="d-note" value={s['x:processingTimeNote'] ?? ''} rows={2} maxLength={2000} onChange={(e) => set('x:processingTimeNote', e.target.value)} />
+                    <textarea id="d-note" value={s['x:processingTimeNote'] ?? ''} rows={2} maxLength={2000} onChange={(e) => set('x:processingTimeNote', e.target.value)} {...lockedBy('x:processingTimeNote', 'd-note')} />
+                    {locked.has('x:processingTimeNote') && <Locked id="d-note-locked" />}
                   </div>
                 </div>
               </fieldset>
 
-              <fieldset>
+              <fieldset {...lockedBy('x:jurisdiction', 'd-place')}>
                 <legend>Nơi nộp hồ sơ</legend>
+                {locked.has('x:jurisdiction') && <Locked id="d-place-locked" />}
                 {Object.entries(JURISDICTIONS).map(([id, label]) => (
                   <label key={id} className="radio">
                     <input type="radio" name="jurisdiction" value={id} checked={s['x:jurisdiction'] === id} onChange={() => set('x:jurisdiction', id)} /> {label}
@@ -309,8 +365,10 @@ export default function DesignerPage() {
                 ))}
               </fieldset>
 
-              <DocumentList s={s} {...listActions('documentsRequired')} add={() => changeList('documentsRequired', (list) => [...list, { name: '', required: true }])} />
+              <DocumentList s={s} locked={locked.has('documentsRequired')} {...listActions('documentsRequired')} add={() => changeList('documentsRequired', (list) => [...list, { name: '', required: true }])} />
               <FieldList s={s} setS={setS} {...listActions('x:fields')} add={() => changeList('x:fields', (list) => [...list, { id: '', label: '', type: 'text', required: true }])} />
+              <FlowList flow={s['x:flow']} deadlineHours={row?.deadlineHours ?? null} deadlineChanged={!!saved && s.processingTime !== JSON.parse(saved).processingTime}
+                setHours={(i, hours) => changeList('x:flow', (flow) => flow.map((step, j) => (j === i ? { ...step, so_gio: hours } : step)))} />
 
               <fieldset>
                 <legend>Căn cứ pháp lý</legend>

@@ -23,6 +23,8 @@ cd "$(dirname "$0")/.."
 
 NATIONAL_REF=2.000815/quoc-gia@1.0.0
 HCM_REF=2.000815/hcm@1.0.0
+DONG_NAI_REF=2.000815/dong-nai@1.0.0
+DONG_NAI_WARD=26068 # ward_code of canbo.dongnai in platform/keycloak/realm-dong-nai.json
 HCM=http://localhost:8100
 DONG_NAI=http://localhost:8200
 HCM_ALIAS=http://app-hcm:8000
@@ -43,6 +45,7 @@ token() { # <keycloak port> <user> <id>
 }
 get() { curl -s --max-time 120 -H "Authorization: Bearer $2" "$1/api$3"; } # app token path
 post() { curl -s --max-time 120 -H "Authorization: Bearer $2" -H 'Content-Type: application/json' -d "$4" "$1/api$3"; } # app token path body
+put() { curl -s --max-time 120 -X PUT -H "Authorization: Bearer $2" -H 'Content-Type: application/json' -d "$4" "$1/api$3"; } # app token path body
 upload() { curl -s --max-time 120 -H "Authorization: Bearer $2" -H 'Content-Type: application/gzip' --data-binary "@$3" "$1/api/packages/upload${4:-}"; } # app token file [query]
 # Prints true, or the refused line so a failed check shows why.
 finished() { tail -1 "$1" | jq -c 'if .done then true else . end'; }
@@ -86,25 +89,10 @@ check "Đồng Nai adds the TP.HCM source" hcm "$(post "$DONG_NAI" "$dongnai" /s
 post "$HCM" "$hcm" /sources/refresh '{}' >/dev/null
 check "TP.HCM pulls the national package" "$NATIONAL_REF" "$(post "$HCM" "$hcm" /packages/pull "{\"ref\":\"$NATIONAL_REF\"}" | jq -r .ref)"
 
-# Task 12 replaces this with a Studio publish. The signing seed stays in the container's environment.
-stack hcm exec -T app node --input-type=module -e '
-import { readData } from "./server/seed.js"
-import { defaultFlow, provinceFiles } from "./server/layers.js"
-import { buildPackage, keyFromSeed, readPackage } from "./server/package.js"
-const res = await fetch("http://localhost:8000/packages/2.000815-quoc-gia-1.0.0.tar.gz")
-if (!res.ok) throw new Error(`national package: HTTP ${res.status}`)
-const national = readPackage(Buffer.from(await res.arrayBuffer()))
-const seeded = readData().services.find((s) => s.identifier === national.manifest.ma)
-const service = { ...seeded, "x:flow": defaultFlow(seeded.processingTime) }
-const manifest = {
-  dinh_dang: 1, ma: seeded.identifier, ten: seeded.name, phien_ban: "1.0.0", lop: "tinh", nha_phat_hanh: "hcm",
-  hieu_luc_tu: national.manifest.hieu_luc_tu, tham_dinh: false, dua_tren: { quoc_gia: "2.000815/quoc-gia@1.0.0", tinh: null },
-}
-process.stdout.write(buildPackage(manifest, provinceFiles(service, national, []), keyFromSeed(process.env.PACKAGE_SIGNING_SEED)).toString("base64"))
-' | base64 -d > "$work/hcm.tar.gz"
-# The hcm stack seeds 2.000815 as an unpackaged service, so the first package has to overwrite it.
-upload "$HCM" "$hcm" "$work/hcm.tar.gz" '?overwrite=true' > "$work/hcm.ndjson"
-check "TP.HCM publishes its package" true "$(finished "$work/hcm.ndjson")"
+# The hcm stack seeds 2.000815 unpackaged; publishing it in the Studio builds it on the national package just pulled.
+hcm=$(token 8180 quantri hcm)
+check "TP.HCM locks the national fields in the Studio" true "$(get "$HCM" "$hcm" /designer/services | jq '.[] | select(.code == "2.000815") | .package.locked | index("processingTime") != null')"
+check "TP.HCM publishes its package from the Studio" "$HCM_REF" "$(post "$HCM" "$hcm" /designer/services/2.000815/publish '{}' | jq -r .ref)"
 
 post "$DONG_NAI" "$dongnai" /sources/refresh '{}' > "$work/sources.json"
 check "both sources are healthy" "hcm quoc-gia" "$(jq -r '[.[] | select(.last_error == null and .last_ok_at != null) | .publisher_id] | sort | join(" ")' "$work/sources.json")"
@@ -126,6 +114,29 @@ check "procedure is public on Đồng Nai" 1 "$(curl -s --max-time 30 "$DONG_NAI
 catalog=$(curl -s --max-time 30 "$DONG_NAI/packages/catalog.jsonld")
 check "Đồng Nai keeps the national base" 1 "$(jq --arg ref "$NATIONAL_REF" '[."dcat:dataset"[] | select(."x:ref" == $ref)] | length' <<<"$catalog")"
 check "Đồng Nai keeps the TP.HCM package" 1 "$(jq --arg ref "$HCM_REF" '[."dcat:dataset"[] | select(."x:ref" == $ref)] | length' <<<"$catalog")"
+
+# Đồng Nai shortens one step of the flow by an hour, so the total stays within the deadline, and publishes its own package.
+dongnai=$(token 8280 quantri.dongnai dong-nai)
+row=$(get "$DONG_NAI" "$dongnai" /designer/services | jq -c '.[] | select(.code == "2.000815")')
+edited=$(jq -c '(.draft // .jsonld) + {"x:flow": (.flow | .[0].so_gio -= 1)}' <<<"$row")
+check "Đồng Nai saves the shorter step" true "$(put "$DONG_NAI" "$dongnai" /designer/services/2.000815 "$edited" | jq .saved)"
+check "Đồng Nai publishes its own package" "$DONG_NAI_REF" "$(post "$DONG_NAI" "$dongnai" /designer/services/2.000815/publish '{}' | jq -r .ref)"
+check "the running flow has the new hours" "$(jq '."x:flow"[0].so_gio' <<<"$edited")" "$(sql dong-nai "select jsonld->'x:flow'->0->'so_gio' from api.services where code = '2.000815'")"
+catalog=$(curl -s --max-time 30 "$DONG_NAI/packages/catalog.jsonld")
+check "Đồng Nai lists its own package" 1 "$(jq --arg ref "$DONG_NAI_REF" '[."dcat:dataset"[] | select(."x:ref" == $ref)] | length' <<<"$catalog")"
+check "its manifest names the TP.HCM package it came from" "$HCM_REF" "$(stack dong-nai exec -T app node --input-type=module -e '
+import { readPackage } from "./server/package.js"
+const res = await fetch("http://localhost:8000/packages/2.000815-dong-nai-1.0.0.tar.gz")
+if (!res.ok) throw new Error(`package: HTTP ${res.status}`)
+process.stdout.write(String(readPackage(Buffer.from(await res.arrayBuffer())).manifest.dua_tren.tinh))
+')"
+
+# A citizen of Đồng Nai files a request in the ward of the Đồng Nai officer.
+dan=$(token 8280 dan.dongnai dong-nai)
+form=$(get "$DONG_NAI" "$dan" /services | jq -c '.[] | select(.code == "2.000815") | .form')
+values=$(jq -c '[.[] | select(.writable)] | map({key: .id, value: (if .type == "long" then 1 else "Giấy khai sinh" end)}) | from_entries' <<<"$form")
+filed=$(post "$DONG_NAI" "$dan" /requests "{\"serviceCode\":\"2.000815\",\"wardCode\":\"$DONG_NAI_WARD\",\"values\":$values}")
+check "a citizen files a request in a Đồng Nai ward" true "$(jq 'has("processInstanceId")' <<<"$filed")"
 
 services_before=$(services_hash)
 refusals_before=$(refusals)

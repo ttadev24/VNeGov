@@ -23,6 +23,7 @@ import { stringify } from 'yaml'
 import { buildPackage, keyFromSeed, parseRef, readPackage } from './package.js'
 import { packTar, unpackTar } from './tar.js'
 import { STEPS, createPackageStore, todayVN } from './packageStore.js'
+import { LOCKED_FIELDS, defaultFlow } from './layers.js'
 
 const CODE = '2.000815'
 const hcmKey = keyFromSeed(Buffer.alloc(32, 1).toString('base64'))
@@ -741,4 +742,125 @@ test('a step line never carries the text of an unexpected error', async () => {
   await assert.rejects(w.store.install({ ref: REF }, 'quantri', { onStep: (s) => seen.push(s) }), /S3 put/)
   assert.deepEqual(seen.at(-1), { step: 'deploy', status: 'failed', message: 'Lỗi hệ thống, vui lòng thử lại' })
   assert.equal(JSON.stringify(seen).includes('10.0.0.7'), false)
+})
+
+const SEEDED = {
+  '@type': 'GovernmentService', identifier: CODE, name: 'Chứng thực bản sao', ...nationalYaml(), legislation: [ARTICLE.id],
+  'x:fields': FIELDS, 'x:issuesCertificate': false,
+}
+const asInstance = (t, id, key) => {
+  const env = { ...process.env }
+  t.after(() => { process.env = env })
+  process.env = { ...env, INSTANCE_ID: id, PACKAGE_SIGNING_SEED: Buffer.alloc(32, key).toString('base64') }
+}
+const heldNational = (bytes = nationalPackage()) => {
+  const row = heldRow(bytes, { layer: 'quoc-gia', based_on: { quoc_gia: null, tinh: null } })
+  return { packages: [row], files: { [row.storage_key]: bytes } }
+}
+// The package the last release stored, read back from the archive itself.
+const signed = (w) => readPackage(w.stored.get(puts(w).at(-1)))
+
+test('releasing a seeded service with a stored national package links it', async (t) => {
+  asInstance(t, 'hcm', 1)
+  const w = world({ ...heldNational(), services: [{ code: CODE, status: 'xuat-ban', jsonld: SEEDED, draft: null }] })
+  const res = await w.store.release(SEEDED, 'quantri')
+  assert.deepEqual(res, { code: CODE, processKey: 'svc-2-000815', ref: '2.000815/hcm@1.0.0' })
+  const { manifest: m, data } = signed(w)
+  assert.equal(m.dua_tren.quoc_gia, '2.000815/quoc-gia@1.0.0')
+  assert.deepEqual([m.dua_tren.tinh, m.nha_phat_hanh, m.lop, m.hieu_luc_tu, m.tham_dinh], [null, 'hcm', 'tinh', todayVN(), false])
+  assert.equal(data['thu-tuc.yaml'], undefined)
+  assert.equal(w.tables.installations[0].package_ref, '2.000815/hcm@1.0.0')
+  assert.equal(w.tables.installations[0].national_ref, NATIONAL_REF)
+  assert.equal(w.tables.services[0].status, 'xuat-ban')
+  assert.equal(w.calls.some((c) => c.label.startsWith('download')), false)
+})
+
+test('customising an installed foreign package records where it came from', async (t) => {
+  asInstance(t, 'dong-nai', 3)
+  const national = heldNational()
+  const running = { ...SEEDED, 'x:flow': FLOW }
+  const draft = { ...running, 'x:flow': [{ ...FLOW[0], so_gio: 6 }] }
+  const w = world({
+    trusted: [{ id: 'hcm', public_key: hcmKey.publicKey }, { id: 'quoc-gia', public_key: nationalKey.publicKey }, { id: 'dong-nai', public_key: foreignKey.publicKey }],
+    installations: [{ service_code: CODE, package_ref: REF, national_ref: NATIONAL_REF, previous: null }],
+    packages: [...national.packages, heldRow(provincePackage(), { layer: 'tinh', based_on: { quoc_gia: NATIONAL_REF, tinh: null } })],
+    files: national.files,
+    services: [{ code: CODE, status: 'xuat-ban', jsonld: running, draft }],
+  })
+  assert.equal((await w.store.release(draft, 'quantri.dongnai')).ref, '2.000815/dong-nai@1.0.0')
+  assert.deepEqual(signed(w).manifest.dua_tren, { quoc_gia: NATIONAL_REF, tinh: REF })
+  assert.deepEqual(signed(w).data['luong.yaml'].buoc, draft['x:flow'])
+  assert.equal(w.tables.installations[0].previous, REF)
+  // A later release of its own package keeps naming the package it was first based on.
+  assert.equal((await w.store.release(draft, 'quantri.dongnai')).ref, '2.000815/dong-nai@1.1.0')
+  assert.deepEqual(signed(w).manifest.dua_tren, { quoc_gia: NATIONAL_REF, tinh: REF })
+})
+
+test('a second release bumps the minor version', async (t) => {
+  asInstance(t, 'hcm', 1)
+  const w = world({ ...heldNational(), services: [{ code: CODE, status: 'xuat-ban', jsonld: SEEDED, draft: null }] })
+  assert.equal((await w.store.release(SEEDED, 'quantri')).ref, '2.000815/hcm@1.0.0')
+  assert.equal((await w.store.release(SEEDED, 'quantri')).ref, '2.000815/hcm@1.1.0')
+  assert.deepEqual(signed(w).manifest.dua_tren, { quoc_gia: NATIONAL_REF, tinh: null })
+  assert.equal(w.tables.installations[0].package_ref, '2.000815/hcm@1.1.0')
+  assert.equal(w.tables.installations[0].previous, '2.000815/hcm@1.0.0')
+})
+
+test('the next version follows the highest held one, compared as numbers', async (t) => {
+  asInstance(t, 'hcm', 1)
+  const own = (version) => ({ code: CODE, publisher_id: 'hcm', version, layer: 'tinh', based_on: { quoc_gia: null, tinh: null } })
+  const w = world({ packages: [own('1.9.0'), own('1.10.0'), own('1.2.0')], services: [{ code: CODE, status: 'nhap', jsonld: SEEDED, draft: null }] })
+  assert.equal((await w.store.release(SEEDED, 'quantri')).ref, '2.000815/hcm@1.11.0')
+})
+
+test('without a national layer the package carries thu-tuc.yaml', async (t) => {
+  asInstance(t, 'hcm', 1)
+  const own = { ...SEEDED, processingTime: 'P2D' }
+  const w = world({ services: [{ code: CODE, status: 'nhap', jsonld: own, draft: null }] })
+  assert.equal((await w.store.release(own, 'quantri')).ref, '2.000815/hcm@1.0.0')
+  const { manifest: m, data } = signed(w)
+  assert.deepEqual(m.dua_tren, { quoc_gia: null, tinh: null })
+  assert.equal(data['thu-tuc.yaml'].processingTime, 'P2D')
+  assert.deepEqual(data['thu-tuc.yaml'].legislation, [{ id: ARTICLE.id, trich: ARTICLE.text }])
+  assert.equal(w.tables.installations[0].national_ref, null)
+})
+
+test('a locked change is refused with the list of errors and nothing is built', async (t) => {
+  asInstance(t, 'hcm', 1)
+  const changed = { ...SEEDED, processingTime: 'P2D', documentsRequired: [] }
+  const w = world({ ...heldNational(), services: [{ code: CODE, status: 'xuat-ban', jsonld: SEEDED, draft: changed }] })
+  await assert.rejects(w.store.release(changed, 'quantri'), (e) => e.status === 400 && e.errors.length === 2
+    && e.errors.includes('Thời hạn do lớp quốc gia quy định, tỉnh không được đổi') && e.errors.includes('Giấy tờ do lớp quốc gia quy định, tỉnh không được đổi'))
+  assert.deepEqual(puts(w), [])
+  assert.deepEqual(writesTo(w.calls, NOTHING), [])
+})
+
+test('a service without x:flow gets the default flow', async (t) => {
+  asInstance(t, 'hcm', 1)
+  const w = world({ ...heldNational(), services: [{ code: CODE, status: 'xuat-ban', jsonld: SEEDED, draft: null }] })
+  await w.store.release(SEEDED, 'quantri')
+  const expected = defaultFlow('P1D')
+  assert.equal(expected.length, 3)
+  assert.deepEqual(signed(w).data['luong.yaml'].buoc, expected)
+  assert.deepEqual(w.tables.services[0].jsonld['x:flow'], expected)
+})
+
+test('a release is verified like any package: an untrusted own key is refused', async (t) => {
+  asInstance(t, 'dong-nai', 3)
+  const w = world({ ...heldNational(), services: [{ code: CODE, status: 'xuat-ban', jsonld: SEEDED, draft: null }] })
+  await assert.rejects(w.store.release(SEEDED, 'quantri'), (e) => e.status === 400 && /chưa được tin cậy/.test(e.message))
+  assert.deepEqual(writesTo(w.calls, ['services', 'deployments', 'installations', 'packages']), [])
+  assert.equal(refused(w).at(-1).package_ref, '2.000815/dong-nai@1.0.0')
+})
+
+test('packageInfo names the national layer a release would use and the fields it locks', async () => {
+  const w = world({
+    ...heldNational(),
+    installations: [{ service_code: '9.000001', package_ref: '9.000001/hcm@1.0.0', national_ref: null, previous: null }],
+  })
+  const info = await w.store.packageInfo()
+  assert.deepEqual(info.get(CODE), { ref: null, nationalRef: NATIONAL_REF, locked: LOCKED_FIELDS })
+  assert.deepEqual(info.get('9.000001'), { ref: '9.000001/hcm@1.0.0', nationalRef: null, locked: [] })
+  assert.equal(info.has('1.001193'), false)
+  assert.ok(LOCKED_FIELDS.includes('processingTime') && !LOCKED_FIELDS.includes('legislation') && !LOCKED_FIELDS.includes('offers'))
 })

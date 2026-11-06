@@ -20,8 +20,8 @@
 import { publish, validateService } from './designer.js'
 import { GENERIC_ERROR, HttpError } from './forms.js'
 import { instance } from './instance.js'
-import { compose, guardErrors } from './layers.js'
-import { compareVersions, fileNameOf, fingerprintOf, keyFromSeed, parseRef, readPackage, refOf, verifySignature } from './package.js'
+import { LOCKED_FIELDS, compose, defaultFlow, guardErrors, provinceFiles } from './layers.js'
+import { buildPackage, bumpMinor, compareVersions, fileNameOf, fingerprintOf, keyFromSeed, parseRef, readPackage, refOf, verifySignature } from './package.js'
 
 export const STEPS = ['fetch', 'verify', 'schema', 'compose', 'guards', 'deploy', 'ledger']
 
@@ -38,6 +38,22 @@ const enc = encodeURIComponent
 export const todayVN = (now = new Date()) => now.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 
 const citedIn = (pkg) => [pkg.data['thu-tuc.yaml']?.legislation].flat().flatMap((c) => (typeof c?.id === 'string' ? [c.id] : []))
+const highest = (versions) => versions.toSorted(compareVersions).at(-1)
+
+// The base a release builds on: the one already composed, else the newest national package held, else none.
+function nationalBase(code, installation, held) {
+  if (installation?.national_ref) return installation.national_ref
+  const version = highest(held.filter((p) => p.code === code && p.layer === 'quoc-gia').map((p) => p.version))
+  return version ? `${code}/${NATIONAL.id}@${version}` : null
+}
+
+// dua_tren.tinh records the package a release was first derived from, so re-releasing one's own keeps that origin.
+function derivedFrom(installation, held, publisher) {
+  if (!installation) return null
+  const running = parseRef(installation.package_ref)
+  if (running.publisher !== publisher) return installation.package_ref
+  return held.find((p) => p.publisher_id === publisher && p.version === running.version)?.based_on?.tinh ?? null
+}
 
 function overwriteReason(manifest, running, service) {
   if (service?.draft) return `Thủ tục ${manifest.ma} đang có bản nháp ở Xưởng, cài gói sẽ xoá bản nháp này`
@@ -275,6 +291,45 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     }
   }
 
+  // A release goes through install like any package, so it is checked against the key pinned for this instance.
+  async function release(service, actor) {
+    const svc = await bffToken()
+    const me = instance()
+    const code = enc(service.identifier)
+    const [[installation], held, articles] = await Promise.all([
+      gw(svc, `/data/installations?service_code=eq.${code}&select=package_ref,national_ref`),
+      gw(svc, `/data/packages?code=eq.${code}&select=code,publisher_id,version,layer,based_on`),
+      gw(svc, '/data/law_articles?select=id,text'),
+    ])
+    const baseRef = nationalBase(service.identifier, installation, held)
+    const national = baseRef ? (await obtainNational(svc, baseRef)).accepted : null
+    const files = provinceFiles({ ...service, 'x:flow': service['x:flow'] ?? defaultFlow(service.processingTime) }, national, articles)
+    const own = highest(held.filter((p) => p.publisher_id === me.id).map((p) => p.version))
+    const manifest = {
+      dinh_dang: 1, ma: service.identifier, ten: service.name, phien_ban: own ? bumpMinor(own) : '1.0.0', lop: 'tinh', nha_phat_hanh: me.id,
+      hieu_luc_tu: todayVN(), tham_dinh: false, dua_tren: { quoc_gia: baseRef, tinh: derivedFrom(installation, held, me.id) },
+    }
+    const built = buildPackage(manifest, files, keyFromSeed(process.env.PACKAGE_SIGNING_SEED ?? ''))
+    const { ref, code: installed, processKey } = await install({ built }, actor, { overwrite: true })
+    return { code: installed, processKey, ref }
+  }
+
+  // Per code, what a release would build on, so the Studio can lock the fields the national layer decides.
+  async function packageInfo() {
+    const svc = await bffToken()
+    const [installs, nationals] = await Promise.all([
+      gw(svc, '/data/installations?select=service_code,package_ref,national_ref'),
+      gw(svc, '/data/packages?layer=eq.quoc-gia&select=code,version,layer'),
+    ])
+    const byCode = new Map(installs.map((i) => [i.service_code, i]))
+    const info = new Map()
+    for (const code of new Set([...byCode.keys(), ...nationals.map((p) => p.code)])) {
+      const nationalRef = nationalBase(code, byCode.get(code), nationals)
+      info.set(code, { ref: byCode.get(code)?.package_ref ?? null, nationalRef, locked: nationalRef ? LOCKED_FIELDS : [] })
+    }
+    return info
+  }
+
   async function pull(ref, actor) {
     parseRef(ref)
     const svc = await bffToken()
@@ -361,5 +416,5 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     }
   }
 
-  return { install, pull, ensureTrust, available, installed }
+  return { install, release, packageInfo, pull, ensureTrust, available, installed }
 }
