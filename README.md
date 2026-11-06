@@ -4,7 +4,7 @@
 Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở*.
 
 - **Tầng 1 – Nền tảng dịch vụ lõi (headless, không có UI):** định danh/SSO, cổng API, quản trị dữ liệu có cấu trúc và phi cấu trúc, động cơ quy trình.
-- **Tầng 2 – Ứng dụng "Trợ lý thủ tục một cửa phường, xã" (TP.HCM sau sáp nhập):** người dân hỏi bằng tiếng Việt và nhận câu trả lời có trích dẫn điều luật, nộp hồ sơ điền sẵn; AI ghi chú kèm căn cứ cho cán bộ một cửa, cán bộ quyết định; giấy xác nhận tình trạng hôn nhân có mã QR kiểm chứng được; cán bộ nghiệp vụ thêm thủ tục mới bằng trình thiết kế, không cần lập trình viên.
+- **Tầng 2 – Ứng dụng "Trợ lý thủ tục một cửa phường, xã" (TP.HCM sau sáp nhập):** người dân hỏi bằng tiếng Việt và nhận câu trả lời có trích dẫn điều luật, nộp hồ sơ điền sẵn; AI ghi chú kèm căn cứ cho cán bộ một cửa, cán bộ quyết định; giấy xác nhận tình trạng hôn nhân có mã QR kiểm chứng được; cán bộ nghiệp vụ thêm thủ tục mới bằng trình thiết kế, không cần lập trình viên; thủ tục làm xong ở một tỉnh đóng thành gói ký số để tỉnh khác cài từ Kho thủ tục.
 
 ## Vấn đề giải quyết
 
@@ -82,6 +82,18 @@ BFF (Fastify, :8000) ──token người dùng──▶ /data      (RLS theo ng
 
 Kiến trúc đầy đủ, luồng token và luồng một hồ sơ: [docs/architecture.md](docs/architecture.md).
 
+## Kho thủ tục và gói thủ tục
+
+Một thủ tục làm xong ở một tỉnh cài được ở tỉnh khác như cài một gói phần mềm: tìm, cài, tùy biến, cập nhật khi luật đổi, quay lại, gỡ, tải về. Trang `/kho` (vai `designer`, ví dụ `quantri`) có bốn thẻ: **Tìm gói**, **Đã cài**, **Cập nhật**, **Nguồn**. Quyết định thiết kế: [ADR 0013](docs/adr/0013-goi-thu-tuc-mo.md); chi tiết kỹ thuật: [docs/architecture.md](docs/architecture.md#gói-thủ-tục-và-kho).
+
+- **Gói** là một tệp `.tar.gz` mở, tên `<mã>-<nhà phát hành>-<phiên bản>.tar.gz`, có hai lớp. Lớp quốc gia (`thu-tuc.yaml`: giấy tờ, thời hạn, lệ phí, căn cứ kèm đoạn trích) do cơ quan trung ương phát hành; lớp tỉnh (`luong.yaml`, `to-khai.yaml`, `giay-ket-qua.yaml`, `ghi-de.yaml`) do tỉnh soạn trên lớp quốc gia. `manifest.yaml` ghi mã, phiên bản, nhà phát hành, ngày hiệu lực và băm sha256 từng tệp; `manifest.sig` là chữ ký Ed25519 tách rời. BPMN không nằm trong gói, máy sinh lúc cài. Bản nháp JSON Schema của từng tệp: `docs/spec/goi-thu-tuc/`.
+- **Cài** đi qua một đường duy nhất gồm bảy bước (tải gói, kiểm băm và chữ ký, kiểm cấu trúc, ghép hai lớp, rào chắn, triển khai lên Flowable, ghi sổ), có đồng hồ đếm giây. Gói bị sửa dù một byte, gói của nhà phát hành chưa tin cậy, gói có căn cứ không nguyên văn trong kho luật hoặc tổng số giờ vượt thời hạn đều bị từ chối và ghi vào sổ cài nối chuỗi băm. Gói tải từ máy (USB) bị kiểm y như gói tải qua mạng.
+- **Nguồn kiểu apt:** mỗi instance công bố `/packages/catalog.jsonld` (DCAT trên JSON-LD) và phát lại mọi gói nó đang giữ, nên tỉnh vẫn cài được của nhau khi Nguồn quốc gia tắt. Thêm nguồn phải đối chiếu dấu vân tay khoá công khai.
+- **Cập nhật khi luật đổi:** màn hình so sánh hai phiên bản theo nghiệp vụ (lớp quốc gia thay đổi, lớp tỉnh của bạn giữ nguyên), nâng cấp ngay hoặc hẹn từ ngày hiệu lực. Hồ sơ đang chạy đi tiếp trên phiên bản cũ.
+- **Mô phỏng:** gốc tin cậy và khoá của Bộ là mô phỏng. Nguồn quốc gia (`app/server/nationalSource.js`) là một dịch vụ nhỏ dựng gói mẫu `2.000815` từ dữ liệu có sẵn và ký bằng khoá sinh trong `.env.quoc-gia`.
+
+Instance cài sạch bằng lệnh ở mục "Cài đặt và chạy" không có nguồn nào, nên thẻ Tìm gói trống cho tới khi đặt `NATIONAL_SOURCE_URL` hoặc thêm nguồn; thủ tục xuất bản ở Xưởng vẫn tự đóng thành gói ký bằng khoá của instance. Chạy ba stack (Nguồn quốc gia, TP.HCM, Đồng Nai) để thử cài liên thông: [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md).
+
 ## Yêu cầu
 
 - Docker 24+ và Docker Compose v2.20+, `linux/amd64` (đã kiểm); `linux/arm64` chưa chạy thử, xem ADR 0011
@@ -102,6 +114,8 @@ cd app && npm ci && npm test
 
 Lần chạy đầu cần tải image và hai mô hình (`qwen3:4b-instruct`, `bge-m3`, tổng khoảng 4 GB); Flowable khởi động khoảng 1 phút, lần đầu ứng dụng còn tính embedding cho toàn bộ điều luật và địa giới.
 Chỉ chạy Tầng 1: `docker compose -f docker-compose.yml up -d`.
+Máy đã có `.env` từ trước khi có Kho thủ tục: chạy lại `./scripts/init-env.sh` một lần trước `docker compose up -d`. Lệnh chỉ thêm biến còn thiếu (`PACKAGE_SIGNING_SEED`, hạt khoá ký gói) và giữ nguyên mọi giá trị bạn đã có; thiếu biến này thì Compose dừng với thông báo `required variable PACKAGE_SIGNING_SEED is missing a value`.
+Kiểm thử liên thông nhiều instance (`./scripts/test-federation.sh`) dựng ba stack và **xoá dữ liệu** của `hcm` và `dong-nai`, nên không nằm trong các lệnh trên: xem [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md).
 
 | Địa chỉ | Dùng để |
 |---|---|
@@ -155,6 +169,11 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 |---|---|
 | `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git; danh sách đầy đủ các biến và giá trị mặc định ở `.env.example`. `LLM_MODEL`, `EMBED_MODEL`, `LLM_URL` đổi mô hình hoặc dùng máy chủ tương thích OpenAI khác; `OLLAMA_NUM_PARALLEL` và `LLM_CONCURRENCY` (mặc định 1, luôn đặt bằng nhau) |
 | `.env`: `PUBLIC_URL` | Địa chỉ in vào mã QR và gốc của URI dữ liệu liên kết (`${PUBLIC_URL}/id/...`), mặc định `http://localhost:8000`. Đổi xong chạy `docker compose up -d` |
+| `.env`: `PACKAGE_SIGNING_SEED` | Hạt khoá Ed25519 (base64, 32 byte) ký các gói thủ tục instance này phát hành. `scripts/init-env.sh` sinh; bắt buộc, không có mặc định. Đổi hạt thì khoá công khai đổi, nơi đã ghim khoá cũ không kiểm được gói mới |
+| `.env`: `INSTANCE_ID`, `INSTANCE_NAME`, `INSTANCE_PROVINCE_CODE`, `INSTANCE_PROVINCE_NAME`, `INSTANCE_PLACE` | Tỉnh mà instance phục vụ: mã nhà phát hành của gói, tên hiển thị (phải trùng cột tỉnh của `app/data/areas-vn-names.csv`), mã và tên tỉnh trong dữ liệu liên kết, địa danh in trong câu của giấy xác nhận. Mặc định `hcm`, `TP.HCM`, `79`, `Thành phố Hồ Chí Minh`, `TP. Hồ Chí Minh` |
+| `.env`: `SEED_SERVICES` | `true` (mặc định) nạp 4 thủ tục mẫu lúc khởi động; `false` vẫn nạp kho điều luật nhưng không có sẵn thủ tục (stack Đồng Nai) |
+| `.env`: `NATIONAL_SOURCE_URL`, `NATIONAL_PUBLIC_KEY` | Địa chỉ gốc của Nguồn quốc gia và khoá công khai (base64) của Bộ để ghim sẵn. Mặc định trống: instance không có nguồn nào. Đặt URL mà thiếu khoá thì nguồn không được thêm. `scripts/init-instance.sh` điền cho `.env.hcm`, `.env.dong-nai` |
+| `.env`: `APP_PORT`, `KEYCLOAK_PORT`, `GATEWAY_PORT`, `S3_PORT`, `APP_PUBLIC_URL`, `KEYCLOAK_PUBLIC_URL`, `REALM_FILE`, `AREAS_FILE`, `COMPOSE_PROJECT_NAME` | Cổng, địa chỉ công khai, tệp realm và tệp địa giới, chỉ cần đổi khi chạy nhiều instance trên một máy. Mặc định `8000`, `8080`, `9080`, `8333`, `http://localhost:8000`, `http://localhost:8080`, `./platform/keycloak/realm-vnegov.json`, `areas-hcm.csv`, `vnegov`. Xem [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md) |
 | `platform/keycloak/realm-vnegov.json` | Realm `vnegov`, client, vai trò `citizen`/`officer`/`designer`, user thử |
 | `app/data/` | Địa giới, điều luật, thủ tục (nạp mỗi lần ứng dụng khởi động, upsert; thủ tục do trình thiết kế sửa được giữ nguyên) |
 | `app/processes/template/ward-service.bpmn20.xml.tpl` | Khuôn BPMN; mỗi thủ tục xuất bản sinh một quy trình `svc-<mã>` từ khuôn này |
@@ -170,8 +189,10 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 
 | Tài liệu | Nội dung |
 |---|---|
-| [docs/architecture.md](docs/architecture.md) | Sơ đồ ba lớp, luồng token, luồng một hồ sơ từ câu hỏi đến QR |
-| [docs/adr/](docs/adr/) | Quyết định công nghệ: Keycloak, APISIX, PostgREST, SeaweedFS, Flowable, Ollama, sổ ghi PostgreSQL, JSON-LD, RAG có trích dẫn, trình thiết kế thủ tục, ARM64 và chọn mô hình |
+| [docs/architecture.md](docs/architecture.md) | Sơ đồ ba lớp, luồng token, luồng một hồ sơ từ câu hỏi đến QR, gói thủ tục và Kho |
+| [docs/adr/](docs/adr/) | Quyết định công nghệ: Keycloak, APISIX, PostgREST, SeaweedFS, Flowable, Ollama, sổ ghi PostgreSQL, JSON-LD, RAG có trích dẫn, trình thiết kế thủ tục, ARM64 và chọn mô hình, Next.js, gói thủ tục mở ([0013](docs/adr/0013-goi-thu-tuc-mo.md)) |
+| [docs/design/2026-11-06-goi-thu-tuc-va-kho-design.md](docs/design/2026-11-06-goi-thu-tuc-va-kho-design.md) | Thiết kế gói thủ tục và Kho: định dạng, chữ ký, liên thông, nâng cấp, kịch bản nghiệm thu |
+| [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md) | Chạy nhiều instance (TP.HCM, Đồng Nai, Nguồn quốc gia) trên một máy và kiểm thử liên thông |
 | [docs/guides/them-quy-trinh.md](docs/guides/them-quy-trinh.md) | Thêm một thủ tục mới bằng trình thiết kế |
 | [docs/danh-gia-tro-ly.md](docs/danh-gia-tro-ly.md) | Đánh giá trợ lý: cách đo, kết quả, các ca còn sai |
 | [docs/demo/kich-ban.md](docs/demo/kich-ban.md) | Kịch bản demo 15 phút |
@@ -202,3 +223,6 @@ Mã nguồn: Apache License 2.0, xem [LICENSE](LICENSE). Danh sách đầy đủ
 - Keycloak chạy chế độ `start-dev` (HTTP); chưa đưa lên Internet (HTTPS, tên miền): QR chỉ quét được trong cùng mạng với `PUBLIC_URL`.
 - Giấy chưa có chữ ký số (PAdES); tính xác thực đến từ sổ ghi và trang kiểm chứng. Chuỗi băm phát hiện sửa dữ liệu nhưng không ngăn được quản trị viên CSDL dựng lại cả chuỗi ([ADR 0007](docs/adr/0007-so-ghi-postgresql.md)).
 - Không tích hợp VNeID, Cổng DVC quốc gia hay thanh toán lệ phí.
+- Gói thủ tục: gốc tin cậy và khoá của Bộ là **mô phỏng**; ký mới ở mức tối thiểu (hạt khoá trong `.env`, chưa có OpenBao, cây chứng thư hay thu hồi khoá, việc của M03). Danh mục `/packages/catalog.jsonld` **chưa được ký**, nên kẻ chen giữa trên đường truyền có thể giấu bản mới; máy chỉ từ chối cài bản thấp hơn bản đang chạy.
+- Gói thủ tục: số giờ từng bước trong `luong.yaml` mới chỉ dùng cho rào chắn (quy 1 ngày = 8 giờ, chưa tính giờ làm việc thật) và chưa làm luồng chạy thay đổi, việc của M04. Văn bản luật không đi theo gói mà đi theo `seed()` từ `app/data/laws/`, nên căn cứ mới có mặt ở mọi instance dùng cùng bản mã.
+- Gói thủ tục: khóa cài và thời điểm thử lại nằm trong bộ nhớ của một tiến trình BFF, chưa chạy được nhiều bản BFF. Nâng cấp theo ngày hiệu lực do bộ đếm 60 giây kiểm tra, lịch lỗi thử lại tối đa mỗi giờ. Gói quốc gia không chạy một mình, chỉ Lấy về rồi tạo lớp tỉnh ở Xưởng. Gỡ một thủ tục không xóa tệp gói; hồ sơ đã nộp đi tiếp.
