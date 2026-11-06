@@ -26,6 +26,9 @@
 - `npm test` chạy thêm các kiểm thử route (`server/routes/*.test.js`), nên CI và bước build image kiểm cả API của Kho.
 - Tài liệu thiết kế chuyển sang `docs/design/`; bỏ kế hoạch của ứng dụng "Giấy xác nhận sinh viên" đã gỡ.
 
+### Fixed
+- `scripts/deploy-process.sh` đọc cổng Keycloak và cổng APISIX từ `KEYCLOAK_PORT`, `GATEWAY_PORT` trong `.env` (mặc định 8080, 9080) như `smoke.sh` và `e2e.sh`, thay vì luôn gọi 8080 và 9080.
+
 ### Security
 - Kho thủ tục, thẻ Nguồn: nguồn tự nhận là nhà phát hành `quoc-gia` chỉ thêm được khi khoá quốc gia đã ghim qua `NATIONAL_PUBLIC_KEY`; nguồn tự nhận là chính instance này nhưng ký bằng khoá khác bị từ chối; thêm nguồn hỏng giữa chừng không để lại khoá đã ghim.
 
