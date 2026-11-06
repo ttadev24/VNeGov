@@ -81,6 +81,30 @@ function catalogCandidate(d) {
   }
 }
 
+// A cached catalog is data from another instance, so a ref that does not parse is skipped, not thrown.
+function readRef(ref) {
+  if (typeof ref !== 'string') return null
+  try {
+    return parseRef(ref)
+  } catch {
+    return null
+  }
+}
+
+// Per code, the publishers other than the national one that hold it in the enabled sources' cached catalogs.
+function provincesByCode(rows) {
+  const byCode = new Map()
+  for (const source of rows.filter((r) => r.enabled)) {
+    for (const d of Array.isArray(source.catalog?.packages) ? source.catalog.packages : []) {
+      const parsed = readRef(d?.ref)
+      if (!parsed || parsed.publisher === NATIONAL.id) continue
+      if (!byCode.has(parsed.code)) byCode.set(parsed.code, new Set())
+      byCode.get(parsed.code).add(parsed.publisher)
+    }
+  }
+  return byCode
+}
+
 function overwriteReason(manifest, running, service) {
   if (service?.draft) return `Thủ tục ${manifest.ma} đang có bản nháp ở Xưởng, cài gói sẽ xoá bản nháp này`
   if (running) {
@@ -455,7 +479,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const [rows, trusted, installs, articles] = await Promise.all([
       sources.list(),
       gw(svc, '/data/trusted_publishers?select=id,name'),
-      gw(svc, '/data/installations?select=package_ref'),
+      gw(svc, '/data/installations?select=service_code,package_ref'),
       gw(svc, '/data/law_articles?select=id&replaced_by=not.is.null'),
     ])
     const names = new Map(trusted.map((t) => [t.id, t.name]))
@@ -463,20 +487,29 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const replaced = new Set(articles.map((a) => a.id))
     const needle = String(q).trim().slice(0, MAX_QUERY).toLocaleLowerCase('vi')
     const own = instance().id
+    const holders = provincesByCode(rows)
+    // This instance runs the code as its own package without any source having to list it.
+    for (const i of installs) {
+      if (parseRef(i.package_ref).publisher !== own) continue
+      if (!holders.has(i.service_code)) holders.set(i.service_code, new Set())
+      holders.get(i.service_code).add(own)
+    }
     const seen = new Set()
     const found = []
     for (const source of rows.filter((r) => r.enabled)) {
       for (const d of source.catalog?.packages ?? []) {
         // A catalog cached before the dataset gained these fields stays out of the list until its next refresh.
-        if (typeof d.name !== 'string' || typeof d.effectiveFrom !== 'string' || typeof d.reviewed !== 'boolean' || !Array.isArray(d.legislation)) continue
-        const { code, publisher } = parseRef(d.ref)
+        if (typeof d?.name !== 'string' || typeof d.effectiveFrom !== 'string' || typeof d.reviewed !== 'boolean' || !Array.isArray(d.legislation)) continue
+        const parsed = readRef(d.ref)
+        if (!parsed) continue
+        const { code, publisher } = parsed
         if (publisher === own || seen.has(d.ref)) continue
         seen.add(d.ref)
         if (needle && ![d.name, code].some((v) => v.toLocaleLowerCase('vi').includes(needle))) continue
         found.push({
           ref: d.ref, code, name: d.name, publisher, publisherName: names.get(publisher) ?? publisher, layer: d.layer, version: d.version,
           effectiveFrom: d.effectiveFrom, reviewed: d.reviewed, legalOk: !d.legislation.some((id) => replaced.has(id)), sourceName: source.name,
-          installed: running.has(d.ref), trusted: names.has(publisher),
+          installed: running.has(d.ref), trusted: names.has(publisher), provinces: holders.get(code)?.size ?? 0,
         })
       }
     }

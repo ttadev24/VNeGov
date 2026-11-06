@@ -50,6 +50,7 @@ function PackageRow({ p, busy, onInstall, onPull }) {
       <div>
         <h3>{p.name}</h3>
         <p className="doc-meta">{p.code} · {p.publisherName} · Lớp {LAYERS[p.layer] ?? p.layer} · Phiên bản {p.version} · Hiệu lực từ {fmtDate(p.effectiveFrom)}</p>
+        {p.provinces > 0 && <p className="doc-meta">Có ít nhất {p.provinces} tỉnh trong các nguồn bạn biết</p>}
         <ul className="chips kho-chips">
           {p.trusted ? <Chip tone="ok" mark="✓">Nhà phát hành tin cậy</Chip> : <Chip tone="warn" mark="!">Chưa tin cậy</Chip>}
           {p.reviewed ? <Chip tone="ok" mark="✓">Đã thẩm định</Chip> : <Chip tone="warn" mark="!">Chưa thẩm định</Chip>}

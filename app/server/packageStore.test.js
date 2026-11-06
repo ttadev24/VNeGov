@@ -696,9 +696,36 @@ test('available lists enabled sources once per ref, marks installed and trusted,
   assert.deepEqual(rows.map((r) => r.ref), [NATIONAL_REF, DN_REF])
   assert.deepEqual(rows[0], {
     ref: NATIONAL_REF, code: CODE, name: 'Chứng thực bản sao', publisher: 'quoc-gia', publisherName: 'Bộ Tư pháp', layer: 'quoc-gia', version: '1.0.0',
-    effectiveFrom: '2026-01-01', reviewed: false, legalOk: true, sourceName: 'a', installed: true, trusted: true,
+    effectiveFrom: '2026-01-01', reviewed: false, legalOk: true, sourceName: 'a', installed: true, trusted: true, provinces: 2,
   })
   assert.deepEqual([rows[1].installed, rows[1].trusted, rows[1].publisherName], [false, false, 'dong-nai'])
+})
+
+const provincesOf = async (w, ref = NATIONAL_REF) => (await w.store.available('')).find((r) => r.ref === ref).provinces
+const provinceCatalogs = () => [
+  source('a', 'quoc-gia', [entry(NATIONAL_REF), entry(DN_REF)]),
+  // Two datasets of one publisher are one province; a disabled source and a malformed entry add none.
+  source('b', 'tay-ninh', [entry(`${CODE}/tay-ninh@1.0.0`), entry(`${CODE}/tay-ninh@1.1.0`), entry('1.001193/tay-ninh@1.0.0')]),
+  source('c', 'khac', [entry(`${CODE}/khac@1.0.0`)], { enabled: false }),
+  source('d', 'hue', [{ ref: 42 }, { ...entry(`${CODE}/hue@1.0.0`), ref: 'khong-hop-le' }, { name: 'thiếu mã' }, null]),
+]
+
+test('provinces counts the publishers holding the code in known catalogs, plus this instance when it runs the code itself', async () => {
+  const w = world({ trusted: trustedNames, installations: [{ service_code: CODE, package_ref: REF }], catalogs: provinceCatalogs() })
+  assert.equal(await provincesOf(w), 3)
+  assert.equal(await provincesOf(w, DN_REF), 3)
+  assert.equal(await provincesOf(w, `${CODE}/tay-ninh@1.0.0`), 3)
+})
+
+test('this instance does not count when it runs the code on the national package, or runs another code', async () => {
+  assert.equal(await provincesOf(world({ trusted: trustedNames, installations: [{ service_code: CODE, package_ref: NATIONAL_REF }], catalogs: provinceCatalogs() })), 2)
+  assert.equal(await provincesOf(world({ trusted: trustedNames, installations: [{ service_code: '1.001193', package_ref: '1.001193/hcm@1.0.0' }], catalogs: provinceCatalogs() })), 2)
+})
+
+test('a national source does not count as a province, and a code nobody else holds is zero', async () => {
+  const w = world({ trusted: trustedNames, catalogs: [source('a', 'quoc-gia', [entry(NATIONAL_REF), entry('1.001193/quoc-gia@1.0.0')])] })
+  assert.equal(await provincesOf(w), 0)
+  assert.equal(await provincesOf(w, '1.001193/quoc-gia@1.0.0'), 0)
 })
 
 test('available matches the query on name or code, ignoring case and diacritics case', async () => {
