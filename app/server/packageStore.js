@@ -626,15 +626,15 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   }
 
   // Publishing over the service row clears its draft, so a designer's work in progress is put back afterwards.
-  async function keepingDraft(svc, code, work) {
+  async function keepingDraft(svc, code, work, done = 'nâng cấp') {
     const [row] = await gw(svc, `/data/services?code=eq.${enc(code)}&select=draft`)
     const result = await work()
     if (row?.draft) {
       try {
         await gw(svc, `/data/services?code=eq.${enc(code)}`, { method: 'PATCH', body: { draft: row.draft } })
       } catch (err) {
-        log.error({ err, code }, 'upgraded but the Studio draft was not put back')
-        throw new HttpError(502, `Thủ tục ${code} đã được nâng cấp nhưng chưa giữ lại được bản nháp ở Xưởng`)
+        log.error({ err, code }, 'package changed but the Studio draft was not put back')
+        throw new HttpError(502, `Thủ tục ${code} đã được ${done} nhưng chưa giữ lại được bản nháp ở Xưởng`)
       }
     }
     return result
@@ -748,5 +748,34 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     return upgraded
   }
 
-  return { install, release, packageInfo, pull, ensureTrust, available, installed, updates, preview, compare, upgrade, applyDue }
+  // The previous package comes back through install, so it is fetched, checked against the trusted keys and the guards as any install is.
+  async function rollback(code, actor) {
+    const svc = await bffToken()
+    const [installation] = await gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=package_ref,previous`)
+    if (!installation) throw new HttpError(404, `Thủ tục ${code} chưa đóng gói nên chưa quay lại được`)
+    if (!installation.previous) throw new HttpError(409, `Thủ tục ${code} chưa có bản trước để quay lại`)
+    const { ref } = await keepingDraft(svc, code, () => install({ ref: installation.previous }, actor, { kind: 'quay-lai', overwrite: true }), 'quay lại')
+    return { ref }
+  }
+
+  // Unpublishing leaves the archive and the Studio draft alone, and requests already filed run on the process they started with.
+  async function remove(code, actor) {
+    if (installing.has(code)) throw new HttpError(409, `Thủ tục ${code} đang được cài`)
+    const svc = await bffToken()
+    const [installation] = await gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=package_ref`)
+    if (!installation) throw new HttpError(404, `Thủ tục ${code} chưa đóng gói nên chưa gỡ được`)
+    try {
+      await gw(svc, `/data/services?code=eq.${enc(code)}`, { method: 'PATCH', body: { status: 'nhap' } })
+      await gw(svc, `/data/installations?service_code=eq.${enc(code)}`, { method: 'DELETE' })
+      await gw(svc, '/data/rpc/append_package_event', { method: 'POST', body: { p: { kind: 'go', package_ref: installation.package_ref, reason: null, actor } } })
+    } catch (err) {
+      log.error({ err, code }, 'package removal failed')
+      throw new HttpError(502, `Chưa gỡ xong thủ tục ${code}, hãy kiểm tra rồi gỡ lại`)
+    } finally {
+      // Citizens and the assistant stop seeing the procedure once the status changes, so the chunks follow it in the background.
+      Promise.resolve().then(() => sync({ gw, svc })).catch((err) => log.error({ err }, 'chunk sync after removal failed'))
+    }
+  }
+
+  return { install, release, packageInfo, pull, ensureTrust, available, installed, updates, preview, compare, upgrade, applyDue, rollback, remove }
 }

@@ -111,6 +111,10 @@ function world({ sources = {}, services = [], installations = [], packages = [],
       for (const row of hits()) Object.assign(row, opts.body)
       return null
     }
+    if (method === 'DELETE') {
+      for (const row of hits()) tables[table].splice(tables[table].indexOf(row), 1)
+      return null
+    }
     for (const row of opts.body) {
       const same = (r) => keys[table].every((k) => r[k] === row[k])
       const at = tables[table].findIndex(same)
@@ -1076,6 +1080,92 @@ test('a rollback while an upgrade is scheduled keeps the schedule', async (t) =>
   const w = dongNaiWorld(t, { extraSources: hcmSource(), installation: { package_ref: HCM_11, previous: REF, ...scheduled(NATIONAL_2, '2099-01-01') } })
   await w.store.install({ ref: REF }, 'quantri', { kind: 'quay-lai', overwrite: true })
   assert.deepEqual([w.tables.installations[0].package_ref, w.tables.installations[0].scheduled], [REF, NATIONAL_2])
+})
+
+const rollbackWorld = (t, over = {}) => dongNaiWorld(t, { extraSources: hcmSource(), installation: { package_ref: HCM_11, previous: REF }, ...over })
+const patchesTo = (w, table) => w.calls.filter((c) => c.method === 'PATCH' && c.path.startsWith(`/data/${table}`)).map((c) => c.body)
+
+test('rollback reinstalls the previous version and logs quay-lai', async (t) => {
+  const w = rollbackWorld(t)
+  assert.deepEqual(await w.store.rollback(CODE, 'quantri'), { ref: REF })
+  const [row] = w.tables.installations
+  assert.deepEqual([row.package_ref, row.previous, row.installed_by], [REF, HCM_11, 'quantri'])
+  assert.deepEqual(w.events, [{ kind: 'quay-lai', package_ref: REF, reason: null, actor: 'quantri' }])
+  await flush()
+  assert.equal(w.sync.count, 1)
+})
+
+test('rollback with no previous version answers 409, and a code with no installation 404', async (t) => {
+  const w = rollbackWorld(t, { installation: { previous: null } })
+  await assert.rejects(w.store.rollback(CODE, 'quantri'), (e) => e.status === 409 && /chưa có bản trước/.test(e.message))
+  assert.deepEqual(writesTo(w.calls, NOTHING), [])
+  await assert.rejects(w.store.rollback('9.999999', 'quantri'), { status: 404 })
+})
+
+test('rollback to a package no longer held or trusted fails clearly and changes nothing', async (t) => {
+  const gone = rollbackWorld(t, { extraSources: {} })
+  await assert.rejects(gone.store.rollback(CODE, 'quantri'), (e) => e.status === 404 && e.message.includes(REF))
+  assert.deepEqual([writesTo(gone.calls, NOTHING), gone.tables.installations[0].package_ref], [[], HCM_11])
+  const untrusted = rollbackWorld(t, { trusted: DN_KEYS.filter((k) => k.id !== 'hcm') })
+  await assert.rejects(untrusted.store.rollback(CODE, 'quantri'), (e) => e.status === 400 && /chưa được tin cậy/.test(e.message))
+  assert.equal(untrusted.tables.installations[0].package_ref, HCM_11)
+})
+
+test('a rollback keeps the Studio draft and a schedule of another target', async (t) => {
+  const draft = { name: 'Đang soạn', 'x:fields': FIELDS }
+  const w = rollbackWorld(t, { services: [{ code: CODE, status: 'xuat-ban', draft }], installation: { package_ref: HCM_11, previous: REF, ...scheduled(NATIONAL_2, '2099-01-01') } })
+  await w.store.rollback(CODE, 'quantri')
+  const [row] = w.tables.installations
+  assert.deepEqual([w.tables.services[0].draft, row.scheduled, row.scheduled_from], [draft, NATIONAL_2, '2099-01-01'])
+})
+
+test('remove unpublishes, refreshes chunks, logs go, keeps the archive and the draft', async (t) => {
+  const draft = { name: 'Đang soạn', 'x:fields': FIELDS }
+  const w = rollbackWorld(t, { services: [{ code: CODE, status: 'xuat-ban', draft }] })
+  const held = w.tables.packages.length
+  await w.store.remove(CODE, 'quantri')
+  assert.deepEqual(patchesTo(w, 'services'), [{ status: 'nhap' }])
+  assert.deepEqual([w.tables.services[0].status, w.tables.services[0].draft], ['nhap', draft])
+  assert.deepEqual(w.tables.installations, [])
+  assert.deepEqual(w.events, [{ kind: 'go', package_ref: HCM_11, reason: null, actor: 'quantri' }])
+  assert.equal(w.calls.filter((c) => c.method === 'DELETE').length, 1)
+  assert.deepEqual([w.tables.packages.length, w.calls.some((c) => c.path.includes('/workflow/'))], [held, false])
+  await flush()
+  assert.equal(w.sync.count, 1)
+})
+
+test('remove drops a pending schedule with the installation, and answers 404 for a code with none', async (t) => {
+  const w = dongNaiWorld(t, { installation: scheduled(NATIONAL_2, '2099-01-01') })
+  await w.store.remove(CODE, 'quantri')
+  assert.deepEqual(w.tables.installations, [])
+  assert.deepEqual(await w.store.applyDue(new Date('2099-01-02T03:00:00Z')), [])
+  await assert.rejects(w.store.remove(CODE, 'quantri'), { status: 404 })
+})
+
+test('a failed ledger write after remove is reported, and the chunk sync failure is only logged', async (t) => {
+  const w = dongNaiWorld(t)
+  w.sync.fail = new Error('embeddings down')
+  await w.store.remove(CODE, 'quantri')
+  await flush()
+  assert.match(String(w.errors.at(-1)[0].err), /embeddings down/)
+  const broken = dongNaiWorld(t)
+  broken.faults.events = new Error('ledger down')
+  await assert.rejects(broken.store.remove(CODE, 'quantri'), (e) => e.status === 502 && e.message.includes(CODE))
+})
+
+test('after remove the same version installs again with a plain install', async (t) => {
+  const w = dongNaiWorld(t)
+  await w.store.remove(CODE, 'quantri')
+  assert.deepEqual([(await w.store.install({ ref: DN_OWN }, 'quantri')).ref, w.tables.services[0].status], [DN_OWN, 'xuat-ban'])
+  assert.deepEqual([w.tables.installations[0].package_ref, w.events.map((e) => e.kind)], [DN_OWN, ['go', 'cai']])
+})
+
+test('after remove a Studio draft still asks before a plain install replaces it', async (t) => {
+  const w = dongNaiWorld(t, { services: [{ code: CODE, status: 'xuat-ban', draft: { name: 'Đang soạn' } }] })
+  await w.store.remove(CODE, 'quantri')
+  await assert.rejects(w.store.install({ ref: DN_OWN }, 'quantri'), (e) => e.status === 409 && e.overwrite === true)
+  await w.store.install({ ref: DN_OWN }, 'quantri', { overwrite: true })
+  assert.equal(w.tables.services[0].draft, null)
 })
 
 test('preview reports a layer that does not compose as guards', async (t) => {

@@ -96,6 +96,7 @@ test('a citizen gets 403 on every package API', async (t) => {
   const apis = [
     ['GET', '/api/packages'], ['GET', '/api/packages/installed'], ['POST', '/api/packages/install'], ['POST', '/api/packages/upload'],
     ['POST', '/api/packages/pull'], ['GET', '/api/packages/updates'], ['GET', '/api/packages/preview'], ['GET', '/api/packages/compare'], ['POST', '/api/packages/upgrade'],
+    ['POST', '/api/packages/rollback'], ['POST', '/api/packages/remove'],
     ['GET', '/api/sources'], ['POST', '/api/sources'], ['POST', '/api/sources/preview'],
     ['POST', '/api/sources/refresh'], ['PATCH', '/api/sources/1'],
   ]
@@ -235,6 +236,31 @@ test('upgrade checks code, target and date, passes them with the actor, and neve
   }
   assert.equal((await call('POST', '/api/packages/upgrade')).statusCode, 400)
   assert.equal(seen.length, 2)
+})
+
+test('rollback and remove check the code, pass it with the actor, and never forward a kind', async (t) => {
+  const seen = []
+  const store = {
+    ...installStore(),
+    rollback: async (...args) => { seen.push(['rollback', ...args]); return { ref: REF } },
+    remove: async (...args) => { seen.push(['remove', ...args]) },
+  }
+  const { call } = await setup(t, { store })
+  const rolled = await call('POST', '/api/packages/rollback', { code: UPGRADE.code, kind: 'cai', ref: NATIONAL_REF })
+  assert.deepEqual([rolled.statusCode, rolled.json()], [200, { ref: REF }])
+  assert.equal((await call('POST', '/api/packages/remove', { code: UPGRADE.code })).statusCode, 200)
+  assert.deepEqual(seen, [['rollback', UPGRADE.code, 'quantri'], ['remove', UPGRADE.code, 'quantri']])
+  for (const url of ['/api/packages/rollback', '/api/packages/remove']) {
+    for (const body of [undefined, {}, { code: 5 }, { code: 'A B' }]) assert.equal((await call('POST', url, body)).statusCode, 400, `${url} ${JSON.stringify(body)}`)
+  }
+  assert.equal(seen.length, 2)
+})
+
+test('rollback with no previous version answers 409 with the sentence', async (t) => {
+  const rollback = async () => { throw new HttpError(409, 'Thủ tục chưa có bản trước để quay lại') }
+  const { call } = await setup(t, { store: { ...installStore(), rollback } })
+  const res = await call('POST', '/api/packages/rollback', { code: UPGRADE.code })
+  assert.deepEqual([res.statusCode, res.json().message], [409, 'Thủ tục chưa có bản trước để quay lại'])
 })
 
 test('an upgrade that needs confirmation answers 409 with overwrite so the page can ask', async (t) => {

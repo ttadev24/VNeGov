@@ -20,6 +20,7 @@
 'use client'
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { kc, api, login } from '../../../lib/api.js'
 import { fmtDate, domainOf } from '../../../lib/helpers.js'
 import { useBusy } from '../../../lib/useBusy.js'
@@ -98,7 +99,85 @@ function Empty({ text, action, go }) {
   return <p className="status kho-empty">{text} <button type="button" className="link" onClick={go}>{action}</button></p>
 }
 
-function InstalledRow({ p }) {
+// What each action tells the designer before it runs; the version it returns to is named, since a rollback is not a plain undo.
+const CONFIRMS = {
+  rollback: (p) => ({
+    title: `Quay lại bản trước của ${p.package?.name ?? p.service_code}`,
+    lines: [
+      `Thủ tục sẽ chạy lại gói ${p.previous}, thay cho gói ${p.package_ref}.`,
+      'Hồ sơ đã nộp vẫn đi tiếp theo định nghĩa quy trình đang chạy của chúng. Bản nháp ở Xưởng được giữ nguyên.',
+    ],
+    label: 'Quay lại',
+    done: `Đã quay lại gói ${p.previous}.`,
+  }),
+  remove: (p) => ({
+    title: `Gỡ ${p.package?.name ?? p.service_code}`,
+    lines: [
+      'Thủ tục sẽ biến khỏi danh mục của người dân và khỏi trợ lý.',
+      'Hồ sơ đã nộp vẫn đi tiếp theo định nghĩa đang chạy của chúng. Gói vẫn nằm trong kho nên cài lại được.',
+    ],
+    label: 'Gỡ thủ tục',
+    done: `Đã gỡ thủ tục ${p.package?.name ?? p.service_code}.`,
+  }),
+}
+
+// Same focus pattern as InstallDialog: focus in, Tab kept inside, Escape closes unless a request is running, focus back to the opener.
+function ConfirmDialog({ action, p, onClose }) {
+  const [running, setRunning] = useState(false)
+  const [error, setError] = useState('')
+  const box = useRef(null)
+  const { title, lines, label, done } = CONFIRMS[action](p)
+
+  useEffect(() => {
+    const opener = document.activeElement
+    box.current.focus()
+    return () => opener?.focus?.()
+  }, [])
+
+  async function submit() {
+    setError('')
+    setRunning(true)
+    try {
+      await api(`/packages/${action}`, { method: 'POST', body: { code: p.service_code } })
+      onClose(done)
+    } catch (e) {
+      setError(e.message)
+      setRunning(false)
+    }
+  }
+
+  function onKeyDown(e) {
+    if (e.key === 'Escape' && !running) return onClose()
+    if (e.key !== 'Tab') return
+    const items = [...box.current.querySelectorAll('button:not(:disabled)')]
+    if (!items.length) return e.preventDefault()
+    const first = items[0]
+    const last = items[items.length - 1]
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === box.current)) { e.preventDefault(); last.focus() }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+  }
+
+  return createPortal(
+    <div className="kho-overlay">
+      <div ref={box} className="kho-dialog" role="dialog" aria-modal="true" aria-labelledby="h-confirm" tabIndex={-1} onKeyDown={onKeyDown}>
+        <h3 id="h-confirm">{title}</h3>
+        <p className="doc-meta">{p.service_code}</p>
+        {lines.map((line) => <p key={line}>{line}</p>)}
+        <p className="sr-only" role="status">{running ? 'Đang thực hiện' : ''}</p>
+        {error && <div className="error" role="alert"><p>{error}</p></div>}
+        <div className="actions">
+          <button type="button" className="secondary" disabled={running} onClick={() => onClose()}>Hủy</button>
+          <button type="button" className={action === 'remove' ? 'secondary danger' : 'primary'} disabled={running} onClick={submit}>
+            {running ? 'Đang thực hiện…' : label}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+function InstalledRow({ p, busy, onAct }) {
   const basedOn = p.package?.based_on ?? {}
   const bases = [basedOn.quoc_gia && `lớp quốc gia ${basedOn.quoc_gia}`, basedOn.tinh && `gói tỉnh ${basedOn.tinh}`].filter(Boolean)
   return (
@@ -114,17 +193,23 @@ function InstalledRow({ p }) {
           </ul>
         )}
       </div>
+      <div className="kho-row-actions">
+        {p.previous && (
+          <button type="button" className="secondary" disabled={busy} aria-label={`Quay lại bản trước của ${p.package?.name ?? p.service_code}`} onClick={() => onAct('rollback', p)}>Quay lại</button>
+        )}
+        <button type="button" className="secondary danger" disabled={busy} aria-label={`Gỡ ${p.package?.name ?? p.service_code}`} onClick={() => onAct('remove', p)}>Gỡ</button>
+      </div>
     </li>
   )
 }
 
-function InstalledTab({ installed, failed, retry, goFind }) {
+function InstalledTab({ installed, failed, retry, goFind, busy, onAct }) {
   if (!installed) return failed ? <Retry retry={retry} /> : <Skeleton />
   const { packages, unpackaged, pulled } = installed
   if (!packages.length && !unpackaged.length && !pulled.length) return <Empty text="Chưa có thủ tục nào chạy từ gói." action="Tìm gói" go={goFind} />
   return (
     <>
-      {packages.length > 0 && <ul className="kho-list">{packages.map((p) => <InstalledRow key={p.service_code} p={p} />)}</ul>}
+      {packages.length > 0 && <ul className="kho-list">{packages.map((p) => <InstalledRow key={p.service_code} p={p} busy={busy} onAct={onAct} />)}</ul>}
       {unpackaged.length > 0 && (
         <>
           <h3 className="kho-sub">Chưa đóng gói</h3>
@@ -259,6 +344,7 @@ export default function Kho() {
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useState('')
   const [installing, setInstalling] = useState(null)
+  const [confirming, setConfirming] = useState(null)
   const [installed, setInstalled] = useState(null)
   const [updates, setUpdates] = useState(null)
   const [comparing, setComparing] = useState(null)
@@ -286,6 +372,16 @@ export default function Kho() {
     // No busy label: it would disable the button the dialog is about to give focus back to.
     await run('', reload)
     // An installed package's button turns into text, so the opener may be gone; keep focus on the page.
+    if (document.activeElement === document.body) heading.current?.focus()
+  }
+  const closeConfirm = async (message) => {
+    setConfirming(null)
+    if (message) {
+      setNotice(message)
+      // No busy label, as in closeInstall: the dialog is about to give focus back to a button.
+      await run('', reload)
+    }
+    // A removed package takes its buttons with it, so the opener may be gone; keep focus on the page.
     if (document.activeElement === document.body) heading.current?.focus()
   }
   // The So sánh button that opened the screen, or the heading once an upgrade has taken that update off the list.
@@ -341,7 +437,10 @@ export default function Kho() {
               search={() => run('Đang tìm…', () => loadCatalog(query.trim()))} retry={() => run('Đang tải…', reload)}
               onInstall={(p) => { setNotice(''); setInstalling(p) }} onPull={pull} />
           )}
-          {tab === 'installed' && <InstalledTab installed={installed} failed={!!error} retry={() => run('Đang tải…', reload)} goFind={go('find')} />}
+          {tab === 'installed' && (
+            <InstalledTab installed={installed} failed={!!error} retry={() => run('Đang tải…', reload)} goFind={go('find')} busy={!!busy}
+              onAct={(action, p) => { setNotice(''); setConfirming({ action, p }) }} />
+          )}
           {tab === 'updates' && !comparing && (
             <UpdatesTab updates={updates} failed={!!error} retry={() => run('Đang tải…', reload)} busy={!!busy} openers={openers} goSources={go('sources')} onCompare={(u) => { setNotice(''); setComparing(u) }} />
           )}
@@ -352,6 +451,7 @@ export default function Kho() {
           {tab === 'sources' && <SourcesTab sources={sources} busy={busy} run={run} reload={reload} setNotice={setNotice} />}
 
           {installing && <InstallDialog key={installing.ref} pkg={installing} onClose={closeInstall} />}
+          {confirming && <ConfirmDialog key={`${confirming.action} ${confirming.p.service_code}`} action={confirming.action} p={confirming.p} onClose={closeConfirm} />}
         </>
       )}
     </section>

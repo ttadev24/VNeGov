@@ -158,4 +158,23 @@ check "services did not change" "$services_before" "$(services_hash)"
 check "ledger records the refusal" "$((refusals_before + 1))" "$(refusals)"
 check "ledger chain holds" true "$(sql dong-nai "select api.verify_package_ledger() ->> 'ok'")"
 
+# Đồng Nai goes back to the TP.HCM package it replaced, takes the procedure down, and installs it again; requests already filed go on.
+dongnai=$(token 8280 quantri.dongnai dong-nai)
+running() { sql dong-nai "select package_ref from api.installations where service_code = '2.000815'"; }
+events() { sql dong-nai "select count(*) from api.package_events where kind = '$1'"; }
+check "Đồng Nai rolls back to the TP.HCM package" "$HCM_REF" "$(post "$DONG_NAI" "$dongnai" /packages/rollback '{"code":"2.000815"}' | jq -r .ref)"
+check "the TP.HCM package runs again" "$HCM_REF" "$(running)"
+check "ledger records the rollback" 1 "$(events quay-lai)"
+check "Đồng Nai removes the procedure" '{}' "$(post "$DONG_NAI" "$dongnai" /packages/remove '{"code":"2.000815"}' | jq -c .)"
+check "procedure is gone from the public catalogue" 0 "$(curl -s --max-time 30 "$DONG_NAI/public/services" | jq '[.[] | select(.code == "2.000815")] | length')"
+check "the removal is in the ledger" 1 "$(events go)"
+check "ledger chain holds after removal" true "$(sql dong-nai "select api.verify_package_ledger() ->> 'ok'")"
+check "the package stays in storage" 1 "$(sql dong-nai "select count(*) from api.packages where code = '2.000815' and publisher_id = 'hcm'")"
+check "the citizen still sees the request filed before" true "$(get "$DONG_NAI" "$(token 8280 dan.dongnai dong-nai)" /requests | jq 'length >= 1')"
+post "$DONG_NAI" "$dongnai" /packages/install "{\"ref\":\"$HCM_REF\"}" > "$work/reinstall.ndjson"
+check "the same version installs again after the removal" true "$(finished "$work/reinstall.ndjson")"
+check "procedure is public again" 1 "$(curl -s --max-time 30 "$DONG_NAI/public/services" | jq '[.[] | select(.code == "2.000815")] | length')"
+check "a fresh install has no previous version to go back to" true "$(post "$DONG_NAI" "$dongnai" /packages/rollback '{"code":"2.000815"}' | jq '.message | contains("chưa có bản trước")')"
+check "the refused rollback changed nothing" "$HCM_REF" "$(running)"
+
 echo "PASS: Đồng Nai installed $HCM_REF in $ms ms with the national source stopped"

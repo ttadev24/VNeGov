@@ -122,6 +122,14 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
     return store.upgrade(codeFrom(req.body?.code), refOfText(req.body.target), dateFrom(req.body.from), req.user.username, { overwrite })
   })
 
+  // Like upgrade, the kind is never taken from the client: each route does one thing.
+  app.post('/api/packages/rollback', designerOnly, async (req) => store.rollback(codeFrom(req.body?.code), req.user.username))
+
+  app.post('/api/packages/remove', designerOnly, async (req) => {
+    await store.remove(codeFrom(req.body?.code), req.user.username)
+    return {}
+  })
+
   app.get('/api/sources', designerOnly, async () => (await sources.list()).map(withoutCatalog))
 
   app.post('/api/sources/preview', designerOnly, async (req) => sources.preview(text(req.body?.url, 'địa chỉ nguồn')))
