@@ -17,8 +17,9 @@ flowchart TB
     WK["Worker ai-notes + issue-document<br/>(Flowable external worker, chạy trong BFF)"]
     LLM["Ollama: qwen3:4b-instruct, bge-m3"]
     DATA["app/data: địa giới, điều luật, thủ tục"]
-    SQL["app/sql: areas, laws, services, chunks (pgvector),<br/>requests, documents, document_events"]
+    SQL["app/sql: areas, laws, services, chunks (pgvector),<br/>requests, documents, document_events,<br/>packages, installations, package_events"]
     TPL["Khuôn BPMN ward-service"]
+    PKG["Kho gói: packageStore, sources<br/>/kho, /packages/catalog.jsonld"]
   end
   subgraph T1["Tầng 1: nền tảng lõi (headless)"]
     KC["Keycloak: định danh, SSO"]
@@ -45,6 +46,9 @@ flowchart TB
   KC -. "JWKS" .-> PG
   DATA -->|"seed lúc khởi động"| BFF
   TPL -->|"xuất bản thủ tục = triển khai svc-mã"| FL
+  PKG -->|"cài gói = xuất bản thủ tục"| BFF
+  PKG -->|"tệp gói"| S3
+  PKG -. "danh mục và gói của nguồn khác" .-> OTHER["Instance khác, Nguồn quốc gia"]
   SQL --> PG
 ```
 
@@ -120,6 +124,54 @@ Các điểm cần nhớ:
 - **Một thủ tục là một bản ghi JSON-LD** `GovernmentService` trong `api.services` (bốn thủ tục gốc nạp từ `app/data/services/`). Luồng Flowable `svc-<mã>` sinh từ khuôn `app/processes/template/ward-service.bpmn20.xml.tpl`; chỉ các trường tờ khai thay đổi. Xuất bản từ trình thiết kế: kiểm tra rào chắn → triển khai BPMN qua `/workflow` → ghi `xuat-ban` → cập nhật đoạn RAG. Xem [ADR 0010](adr/0010-thiet-ke-thu-tuc.md) và [hướng dẫn](guides/them-quy-trinh.md).
 - **URI ổn định** dưới `${PUBLIC_URL}/id/`: `legacy-area/<mã>` (phường cũ, `dcterms:isReplacedBy` các phường mới), `area/<mã>`, `service/<mã>` (`legislation` trỏ tới từng Điều, `areaServed`), `law/<số hiệu>/dieu-<n>`. Trình duyệt nhận trang HTML, `Accept: application/ld+json` nhận JSON-LD; `/id/graph.jsonld` là cả đồ thị. Xem [ADR 0008](adr/0008-json-ld.md).
 
+## Gói thủ tục và Kho
+
+Một thủ tục đóng được thành gói `.tar.gz` ký số, cài sang instance khác như cài một gói phần mềm. Quyết định và các phương án đã loại: [ADR 0013](adr/0013-goi-thu-tuc-mo.md); thiết kế đầy đủ: [docs/design/2026-11-06-goi-thu-tuc-va-kho-design.md](design/2026-11-06-goi-thu-tuc-va-kho-design.md).
+
+**Vị trí trong các tầng.** Toàn bộ nằm ở Tầng 2, trong BFF: `package.js` (đóng, đọc, ký, kiểm gói), `tar.js` (bộ đọc ustar tự viết), `layers.js` (`compose`, `diff`, rào chắn), `packageStore.js` (`install`, nâng cấp, gỡ), `sources.js` (nguồn), `routes/packages.js` (API và `/packages/*`), giao diện `/kho` cho vai `designer`. Tầng 1 không đổi: gói chỉ đi qua `/data` (PostgREST), `/workflow` (Flowable) và SeaweedFS như một thủ tục xuất bản thường. Khuôn BPMN không nằm trong gói; `install` gọi `publish()` của trình thiết kế (ADR 0010) nên luồng Flowable sinh lúc cài.
+
+**Bảng dữ liệu** (`app/sql/006_packages.sql`, chỉ vai `app_service` truy cập được, người dùng không thấy qua PostgREST):
+
+| Bảng | Nội dung |
+|---|---|
+| `api.trusted_publishers` | Khoá công khai của nhà phát hành được tin cậy, kèm dấu vân tay. Tắt hay xoá nguồn không xoá khoá |
+| `api.package_sources` | Nguồn: địa chỉ gốc, bật hoặc tắt, bản đệm danh mục của lần đọc tốt gần nhất, lỗi gần nhất |
+| `api.packages` | Gói đang giữ, khoá chính `(code, publisher_id, version)`; manifest, chữ ký, sha256, tên tệp và khoá trong SeaweedFS (`packages/<tên tệp>`) |
+| `api.installations` | Gói đang chạy của từng thủ tục (`package_ref`), lớp quốc gia đang ghép (`national_ref`), gói trước đó (`previous`), gói hẹn và ngày hẹn (`scheduled`, `scheduled_from`). Thủ tục không có dòng ở đây là thủ tục chưa đóng gói |
+| `api.package_events` | Sổ cài gói chỉ thêm, nối chuỗi băm SHA-256 như `document_events`: `cai`, `hen`, `nang-cap`, `go`, `quay-lai`, `tu-choi`. `api.verify_package_ledger()` duyệt cả chuỗi |
+
+`api.services` giữ nguyên vai trò: dòng ở đó là phiên bản đang chạy, nên danh mục, biểu mẫu và trợ lý không phải sửa.
+
+**Cài một gói.** `install` trong `packageStore.js` là đường duy nhất đưa gói vào chạy (cài mới, nâng cấp, quay lại, tải lên từ máy, xuất bản ở Xưởng). Bảy bước, mỗi bước một dòng NDJSON trên phản hồi của `POST /api/packages/install`:
+
+```mermaid
+flowchart LR
+  A["fetch<br/>lấy gói từ kho hoặc nguồn"] --> B["verify<br/>băm từng tệp, chữ ký"]
+  B --> C["schema<br/>cấu trúc, đúng ref, cài đè, hạ phiên bản"]
+  C --> D["compose<br/>lớp quốc gia + lớp tỉnh"]
+  D --> E["guards<br/>validateService, đoạn trích, tổng giờ"]
+  E --> F["deploy<br/>lưu gói rồi publish"]
+  F --> G["ledger<br/>installations, package_events"]
+  B -. "sai: tu-choi" .-> X(["Không ghi gì vào services và Flowable"])
+  C -.-> X
+  D -.-> X
+  E -.-> X
+```
+
+1. **fetch:** lấy từ `api.packages` nếu đã giữ; nếu không thì thử lần lượt các nguồn đang bật, hoặc nhận tệp tải lên.
+2. **verify:** giải nén trong bộ nhớ (tối đa 10 MB nén, 30 MB sau giải nén; chỉ tệp thường có tên nằm trong danh sách cho phép), kiểm băm từng tệp, kiểm chữ ký bằng khoá của `nha_phat_hanh` trong manifest. Nhà phát hành chưa tin cậy thì từ chối.
+3. **schema:** manifest hợp lệ, mã và phiên bản khớp ref yêu cầu, gói `quoc-gia` không cài trực tiếp, không hạ phiên bản của cùng nhà phát hành, kiểm điều kiện cài đè (thủ tục chưa đóng gói, của nhà phát hành khác hoặc đang có bản nháp ở Xưởng thì trả 409 để người dùng xác nhận), gói có ngày hiệu lực tương lai chỉ nhận khi là nâng cấp.
+4. **compose:** nếu `dua_tren.quoc_gia` có giá trị thì lấy và kiểm gói quốc gia đó theo bước 1 và 2, trên mọi nguồn đang bật; ghép thành bản ghi JSON-LD `GovernmentService`.
+5. **guards:** `validateService`, mọi đoạn trích có nguyên văn trong kho luật của instance, tổng số giờ các bước không vượt thời hạn (1 ngày = 8 giờ, M04 sẽ thay).
+6. **deploy:** lưu tệp gói và dòng `api.packages` trước, rồi `publish()` (triển khai Flowable, ghi `services`). Lưu trước để lỗi lưu trữ không để lại thủ tục chạy mà không có gói.
+7. **ledger:** ghi `api.installations` và sự kiện `cai`, `nang-cap` hoặc `quay-lai`. Sau khi báo xong, `syncChunks` chạy nền để cập nhật chỉ mục của trợ lý; lỗi ở đó chỉ ghi log.
+
+Lỗi từ bước 1 đến 5 ghi một sự kiện `tu-choi` kèm lý do. Mỗi mã thủ tục chỉ cài một lần tại một thời điểm (khóa trong bộ nhớ của một tiến trình BFF).
+
+**Nguồn và danh mục.** Nguồn là một địa chỉ HTTP gốc có `/packages/catalog.jsonld` (DCAT trên JSON-LD, `catalogLd` trong `ld.js`) và các tệp `.tar.gz` bên cạnh. Instance nào cũng là một nguồn và phát lại **mọi** gói nó giữ, kể cả gói quốc gia đã lấy về, nên khi Nguồn quốc gia tắt, tỉnh vẫn lấy được lớp nền từ tỉnh bạn và kiểm bằng khoá của Bộ đã ghim. `sources.js` đọc các nguồn song song, mỗi nguồn tối đa 5 giây, chỉ `http` hoặc `https`, không theo chuyển hướng; kết quả tốt lưu vào bản đệm, nguồn lỗi chỉ ghi `last_error` nên một nguồn hỏng không làm trắng thẻ Tìm gói. Thêm nguồn cần đối chiếu dấu vân tay khoá công khai; nguồn quốc gia mặc định được ghim sẵn bằng `NATIONAL_SOURCE_URL` và `NATIONAL_PUBLIC_KEY`. Nguồn quốc gia mô phỏng là dịch vụ riêng dùng lại image `app` (`nationalSource.js`, `compose.source.yml`), các stack nói chuyện với nhau qua mạng Docker `vnegov-federation` ([hướng dẫn](guides/nhieu-instance.md)).
+
+**Nâng cấp theo ngày hiệu lực.** Thẻ Cập nhật liệt kê hai loại bản mới: lớp quốc gia mới của lớp nền đang ghép, và bản mới của nhà phát hành tỉnh đang dùng. Nâng cấp lớp quốc gia là *rebase*: giữ nguyên các tệp lớp tỉnh đang chạy, đổi gói nền sang bản mới và ký thành gói mới của chính instance; rào chắn chạy lại trên tổ hợp mới, fail thì màn hình so sánh báo đỏ và khoá nút Nâng cấp. Ngày nâng cấp không sớm hơn `hieu_luc_tu` của gói; ngày không muộn hơn hôm nay thì chạy ngay, ngày tương lai thì lưu `scheduled`. `applyDue(asOf)` do bộ đếm 60 giây trong BFF gọi (`startPackageTicker`, cùng chỗ với `startWorker`), cùng bộ đếm làm mới danh mục các nguồn mỗi 15 phút; lịch lỗi thử lại tối đa mỗi giờ. Nâng cấp và quay lại giữ bản nháp ở Xưởng. Hồ sơ đang chạy giữ phiên bản quy trình cũ trên Flowable. Quay lại cài lại gói ở `previous`; gỡ đặt `services.status = 'nhap'`, ghi sự kiện `go`, giữ tệp gói và hồ sơ đã nộp.
+
 ## Địa chỉ công khai
 
 URL trong mã QR và gốc URI dữ liệu liên kết lấy từ `PUBLIC_URL` (mặc định `http://localhost:8000`). QR được ghi lúc cấp giấy: đổi `PUBLIC_URL` không đổi QR của các giấy đã cấp. Đưa lên Internet (HTTPS, tên miền, Keycloak production, bật xác thực S3) chưa nằm trong phạm vi hiện tại.
@@ -139,5 +191,6 @@ URL trong mã QR và gốc URI dữ liệu liên kết lấy từ `PUBLIC_URL` (
 | [0009](adr/0009-rag-trich-dan.md) | RAG bắt buộc trích dẫn, embedding bge-m3 trong pgvector |
 | [0010](adr/0010-thiet-ke-thu-tuc.md) | Trình thiết kế thủ tục sinh luồng Flowable từ một mẫu BPMN |
 | [0011](adr/0011-arm64-va-mo-hinh.md) | Chạy trên ARM64 (GX10), chọn mô hình, số lượt gọi LLM đồng thời |
+| [0013](adr/0013-goi-thu-tuc-mo.md) | Gói thủ tục mở `.tar.gz` ký Ed25519, nguồn liên thông kiểu apt, một đường cài |
 
 ADR 0001, 0003, 0005 và 0006 viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; quyết định công nghệ vẫn giữ, ví dụ trong đó là của bài toán cũ.
