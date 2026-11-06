@@ -379,7 +379,8 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       })
 
       const published = await step('deploy', async () => {
-        await Promise.all([base && keep(svc, base, citedIn(base.accepted)), keep(svc, source, service.legislation)])
+        if (base) await keep(svc, base, citedIn(base.accepted))
+        await keep(svc, source, service.legislation)
         return publish(svc, service, actor, { gw, sync: async () => ({}) })
       })
 

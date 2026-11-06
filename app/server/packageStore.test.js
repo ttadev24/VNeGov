@@ -130,7 +130,7 @@ function world({ sources = {}, services = [], installations = [], packages = [],
     gw,
     bffToken: async () => 'svc',
     putFile: async (key, bytes) => {
-      if (faults.put) throw faults.put
+      if (faults.put && (faults.putKey ?? key) === key) throw faults.put
       calls.push({ label: `PUT file ${key}`, method: 'PUT', path: key })
       stored.set(key, bytes)
     },
@@ -564,6 +564,17 @@ test('a failing RAG sync does not fail the install', async () => {
   await flush()
   assert.equal(w.sync.count, 1)
   assert.equal(w.errors.length, 1)
+})
+
+test('a failed store of the base layer stores nothing of the province package', async () => {
+  const w = world({ sources: { ...hcmSource(), ...nationalSource() } })
+  w.faults.put = new Error('S3 put: HTTP 500')
+  w.faults.putKey = 'packages/2.000815-quoc-gia-1.0.0.tar.gz'
+  await assert.rejects(w.store.install({ ref: REF }, 'quantri', {}), /S3 put/)
+  await flush()
+  await flush()
+  assert.deepEqual(puts(w), [])
+  assert.deepEqual(writesTo(w.calls, ['packages']), [])
 })
 
 test('a storage failure leaves no service behind and is not a refusal', async () => {
