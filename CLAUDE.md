@@ -69,7 +69,7 @@ The repository must score the full **50 PoF points** of the OLP 2026 rules (the 
 
 ## User interface
 
-Every UI change follows `DESIGN.md`: use its tokens, typography, layout, components and accessibility rules, and run its checklist before finishing. To change the design, update `DESIGN.md` first, then the code. Never copy Hanbeego's code, logo, mascot, illustrations or content.
+Every UI change follows `DESIGN.md`: use its tokens, typography, layout, components and accessibility rules, and run its checklist before finishing. To change the design, update `DESIGN.md` first, then the code. Never copy code, logos, mascots, illustrations or content from other products.
 
 ## Git
 
