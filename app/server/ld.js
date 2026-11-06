@@ -94,7 +94,32 @@ export const articleLd = (article, law) => ({
   ...(article.replaced_by ? { isReplacedBy: articleUri(article.replaced_by) } : {}),
 })
 
-const withoutContext = ({ '@context': _, ...node }) => node
+/** publisher: { id, name, publicKey }; packages: rows { code, publisher_id, version, layer, name, effective_from, reviewed, based_on, legislation, sha256, file }. */
+export const catalogLd = ({ publisher, packages }) => ({
+  '@context': { dcat: 'http://www.w3.org/ns/dcat#', dcterms: CONTEXT.dcterms, x: CONTEXT.x },
+  '@type': 'dcat:Catalog',
+  'dcterms:publisher': publisher.name,
+  'x:publisherId': publisher.id,
+  'x:publicKey': publisher.publicKey,
+  'dcat:dataset': packages.map((p) => ({
+    '@type': 'dcat:Dataset',
+    'dcterms:identifier': p.code,
+    'dcterms:title': p.name,
+    'dcat:version': p.version,
+    'x:ref': `${p.code}/${p.publisher_id}@${p.version}`,
+    'x:publisherId': p.publisher_id,
+    'x:layer': p.layer,
+    'x:effectiveFrom': p.effective_from,
+    'x:reviewed': p.reviewed,
+    'x:basedOn': p.based_on,
+    'x:legislation': p.legislation,
+    'x:sha256': p.sha256,
+    // Relative on purpose: the catalog is served beside its files, wherever a mirror hosts them.
+    'dcat:distribution': { '@type': 'dcat:Distribution', 'dcat:downloadURL': p.file, 'dcat:mediaType': 'application/gzip' },
+  })),
+})
+
+const withoutContext =({ '@context': _, ...node }) => node
 
 /** all: { areas, legacy, services, articles, laws } as stored rows; every list may be empty. */
 export function graphLd({ areas = [], legacy = [], services = [], articles = [], laws = [] }) {

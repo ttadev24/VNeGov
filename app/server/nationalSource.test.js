@@ -1,0 +1,95 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { keyFromSeed, readPackage, verifySignature } from './package.js'
+import { readData } from './seed.js'
+import { buildNationalSource, loadReleases, nationalServer } from './nationalSource.js'
+
+const key = keyFromSeed(Buffer.alloc(32, 9).toString('base64'))
+const publisher = { id: 'quoc-gia', name: 'Bộ Tư pháp (mô phỏng)' }
+const releases = [{ code: '2.000815', version: '1.0.0', effectiveFrom: '2026-11-01', overrides: {} }]
+const build = (r = releases) => buildNationalSource({ releases: r, readData, key, publisher })
+
+test('national source builds a signed package from a release', () => {
+  const { archives } = build()
+  const pkg = readPackage(archives.get('2.000815-quoc-gia-1.0.0.tar.gz'))
+  verifySignature(pkg, key.publicKey)
+  assert.equal(pkg.manifest.lop, 'quoc-gia')
+  assert.equal(pkg.manifest.nha_phat_hanh, 'quoc-gia')
+  assert.equal(pkg.manifest.tham_dinh, false)
+  assert.equal(pkg.manifest.hieu_luc_tu, '2026-11-01')
+  assert.equal(pkg.data['thu-tuc.yaml'].processingTime, 'P1D')
+  assert.ok(pkg.data['thu-tuc.yaml'].legislation[0].trich.length > 0)
+})
+
+test('catalog describes the built packages', () => {
+  const { catalog, archives } = build()
+  assert.equal(catalog['x:publicKey'], key.publicKey)
+  assert.equal(catalog['x:publisherId'], 'quoc-gia')
+  const d = catalog['dcat:dataset'][0]
+  assert.equal(d['x:ref'], '2.000815/quoc-gia@1.0.0')
+  assert.equal(d['x:layer'], 'quoc-gia')
+  assert.equal(d['x:reviewed'], false)
+  assert.deepEqual(d['x:basedOn'], { quoc_gia: null, tinh: null })
+  const file = d['dcat:distribution']['dcat:downloadURL']
+  assert.ok(archives.has(file))
+  assert.equal(d['x:sha256'], readPackage(archives.get(file)).sha256)
+})
+
+test('overrides change a release', () => {
+  const { archives } = build([{ code: '2.000815', version: '2.0.0', effectiveFrom: '2027-03-01', overrides: { processingTime: 'PT4H' } }])
+  assert.equal(readPackage(archives.get('2.000815-quoc-gia-2.0.0.tar.gz')).data['thu-tuc.yaml'].processingTime, 'PT4H')
+})
+
+test('a release for an unknown code or a repeated version is a startup error', () => {
+  assert.throws(() => build([{ ...releases[0], code: '9.999999' }]), /9\.999999/)
+  assert.throws(() => build([releases[0], releases[0]]), /1\.0\.0/)
+})
+
+test('the shipped releases file builds', () => {
+  const { catalog } = build(loadReleases('data/national/releases.json'))
+  assert.equal(catalog['dcat:dataset'][0]['x:ref'], '2.000815/quoc-gia@1.0.0')
+})
+
+test('the server answers from memory only', async () => {
+  const { catalog, archives } = build()
+  const server = nationalServer({ catalog, archives })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const base = `http://127.0.0.1:${server.address().port}`
+  try {
+    const res = await fetch(`${base}/packages/catalog.jsonld`)
+    assert.equal(res.status, 200)
+    assert.match(res.headers.get('content-type'), /application\/ld\+json/)
+    assert.equal((await res.json())['@type'], 'dcat:Catalog')
+    const file = '2.000815-quoc-gia-1.0.0.tar.gz'
+    const tar = await fetch(`${base}/packages/${file}`)
+    assert.equal(tar.status, 200)
+    assert.deepEqual(Buffer.from(await tar.arrayBuffer()), archives.get(file))
+    for (const path of ['/packages/nope.tar.gz', '/packages/package.json', '/packages/%2e%2e%2fpackage.json', '/', '/etc/passwd']) {
+      assert.equal((await fetch(base + path)).status, 404, path)
+    }
+    assert.equal((await fetch(`${base}/packages/catalog.jsonld`, { method: 'POST' })).status, 405)
+  } finally {
+    server.close()
+  }
+})
