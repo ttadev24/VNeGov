@@ -37,6 +37,10 @@ import taskRoutes from './routes/tasks.js'
 import documentRoutes from './routes/documents.js'
 import idRoutes from './routes/id.js'
 import designerRoutes from './routes/designer.js'
+import packageRoutes from './routes/packages.js'
+import { LIMITS } from './package.js'
+import { createSources } from './sources.js'
+import { createPackageStore } from './packageStore.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const MAX_UPLOAD = 10 * 1024 * 1024
@@ -51,6 +55,8 @@ export async function buildApp(deps = {}) {
   await app.register(rateLimit, { global: false })
 
   app.addContentTypeParser([...UPLOAD_TYPES], { parseAs: 'buffer', bodyLimit: MAX_UPLOAD }, (_req, body, done) => done(null, body))
+
+  app.addContentTypeParser('application/gzip', { parseAs: 'buffer', bodyLimit: LIMITS.archive }, (_req, body, done) => done(null, body))
 
   app.setErrorHandler((err, req, reply) => {
     const status = err.status ?? err.statusCode ?? 500
@@ -68,17 +74,23 @@ export async function buildApp(deps = {}) {
 
   app.get('/api/me', async (req) => ({ username: req.user.username, roles: req.user.roles, wardCode: req.user.wardCode }))
 
-  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, sync: deps.sync ?? syncChunks, catalog: createCatalog(gw) }
+  const sync = deps.sync ?? syncChunks
+  const sources = createSources({ gw, bffToken, fetch: deps.fetch })
+  const store = deps.store ?? createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log: app.log })
+  // waitForPlatform reaches the store through the app, so a start-up check and the routes share one instance.
+  app.decorate('packageStore', store)
+  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, sync, catalog: createCatalog(gw), sources, store }
   app.register(publicRoutes, ctx)
   app.register(requestRoutes, ctx)
   app.register(taskRoutes, ctx)
   app.register(documentRoutes, ctx)
   app.register(idRoutes, ctx)
   app.register(designerRoutes, ctx)
+  app.register(packageRoutes, ctx)
 
   app.register(fastifyStatic, { root: join(ROOT, 'web/out') })
   // Next.js exports a page beside a folder of the same name, so the static handler alone answers these paths with 404.
-  for (const page of ['thu-tuc', 'ho-so', 'can-bo', 'thiet-ke', 'do-thi']) app.get(`/${page}`, (_req, reply) => reply.sendFile(`${page}.html`))
+  for (const page of ['thu-tuc', 'ho-so', 'can-bo', 'thiet-ke', 'do-thi', 'kho']) app.get(`/${page}`, (_req, reply) => reply.sendFile(`${page}.html`))
   return app
 }
 
@@ -87,6 +99,8 @@ async function waitForPlatform(app) {
     try {
       await platform.ensureBucket()
       app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken() }), 'knowledge base seeded')
+      // A missing or malformed PACKAGE_SIGNING_SEED fails here on every attempt, so the log names it and the app never starts the workers.
+      await app.packageStore.ensureTrust()
       return
     } catch (e) {
       if (attempt >= 60) throw e

@@ -54,13 +54,20 @@ function parseDataset(d) {
   const version = d?.['dcat:version']
   const layer = d?.['x:layer']
   const file = d?.['dcat:distribution']?.['dcat:downloadURL']
+  const name = d?.['dcterms:title']
+  const effectiveFrom = d?.['x:effectiveFrom']
+  const reviewed = d?.['x:reviewed']
+  const cited = d?.['x:legislation']
   if (!isText(version) || !isText(layer) || !isText(file) || !FILE.test(file)) throw invalid()
+  if (!isText(name) || !isText(effectiveFrom) || typeof reviewed !== 'boolean' || !Array.isArray(cited)) throw invalid()
   try {
     parseRef(ref)
   } catch {
     throw invalid()
   }
-  return { ref, version, layer, file }
+  // A citation is a bare article id or an object carrying one, depending on who built the package.
+  const legislation = cited.flatMap((c) => (typeof c === 'string' ? [c] : typeof c?.id === 'string' ? [c.id] : []))
+  return { ref, version, layer, file, name, effectiveFrom, reviewed, legislation }
 }
 
 /** Reads the compact keys of `catalogLd`; one bad dataset makes the whole catalog invalid. */

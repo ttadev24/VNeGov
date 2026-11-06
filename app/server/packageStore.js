@@ -31,6 +31,7 @@ const NATIONAL = { id: 'quoc-gia', name: 'Bộ Tư pháp (mô phỏng)' }
 const SYSTEM_ACTOR = 'he-thong'
 const UNKNOWN_REF = 'khong-ro'
 const MAX_REASON = 500
+const MAX_QUERY = 100
 const upsert = { method: 'POST', prefer: 'resolution=merge-duplicates' }
 const enc = encodeURIComponent
 
@@ -308,5 +309,54 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     })
   }
 
-  return { install, pull, ensureTrust }
+  // Datasets come from cached catalogs only, so a dead source never slows or breaks the listing.
+  async function available(q = '') {
+    const svc = await bffToken()
+    const [rows, trusted, installs, articles] = await Promise.all([
+      sources.list(),
+      gw(svc, '/data/trusted_publishers?select=id,name'),
+      gw(svc, '/data/installations?select=package_ref'),
+      gw(svc, '/data/law_articles?select=id,replaced_by'),
+    ])
+    const names = new Map(trusted.map((t) => [t.id, t.name]))
+    const running = new Set(installs.map((i) => i.package_ref))
+    const replaced = new Set(articles.filter((a) => a.replaced_by).map((a) => a.id))
+    const needle = String(q).trim().slice(0, MAX_QUERY).toLocaleLowerCase('vi')
+    const own = instance().id
+    const seen = new Set()
+    const found = []
+    for (const source of rows.filter((r) => r.enabled)) {
+      for (const d of source.catalog?.packages ?? []) {
+        const { code, publisher } = parseRef(d.ref)
+        if (publisher === own || seen.has(d.ref)) continue
+        seen.add(d.ref)
+        if (needle && ![d.name, code].some((v) => v.toLocaleLowerCase('vi').includes(needle))) continue
+        found.push({
+          ref: d.ref, code, name: d.name, publisher, publisherName: names.get(publisher) ?? publisher, layer: d.layer, version: d.version,
+          effectiveFrom: d.effectiveFrom, reviewed: d.reviewed, legalOk: !d.legislation.some((id) => replaced.has(id)), sourceName: source.name,
+          installed: running.has(d.ref), trusted: names.has(publisher),
+        })
+      }
+    }
+    return found
+  }
+
+  async function installed() {
+    const svc = await bffToken()
+    const [installs, held, published] = await Promise.all([
+      gw(svc, '/data/installations?select=*&order=service_code'),
+      gw(svc, '/data/packages?select=code,publisher_id,version,layer,name,effective_from,reviewed&order=code,version'),
+      gw(svc, '/data/services?status=eq.xuat-ban&select=code,name&order=code'),
+    ])
+    const metaOf = new Map(held.map((p) => [`${p.code}/${p.publisher_id}@${p.version}`, p]))
+    const codes = new Set(installs.map((i) => i.service_code))
+    return {
+      packages: installs.map((i) => ({ ...i, package: metaOf.get(i.package_ref) ?? null })),
+      unpackaged: published.filter((s) => !codes.has(s.code)).map(({ code, name }) => ({ code, name })),
+      pulled: held.filter((p) => p.publisher_id === NATIONAL.id && !codes.has(p.code))
+        .map((p) => ({ ref: `${p.code}/${p.publisher_id}@${p.version}`, code: p.code, name: p.name, version: p.version, effective_from: p.effective_from })),
+    }
+  }
+
+  return { install, pull, ensureTrust, available, installed }
 }

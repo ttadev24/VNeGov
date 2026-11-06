@@ -1,0 +1,271 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { buildApp } from '../index.js'
+import { HttpError } from '../forms.js'
+import { STEPS } from '../packageStore.js'
+import { createSources } from '../sources.js'
+import { keyFromSeed } from '../package.js'
+
+const SEED = Buffer.alloc(32, 1).toString('base64')
+const REF = '2.000815/hcm@1.0.0'
+const NATIONAL_REF = '2.000815/quoc-gia@1.0.0'
+const GZ = { 'content-type': 'application/gzip' }
+const packageRow = (publisher, over) => ({
+  code: '2.000815', publisher_id: publisher, version: '1.0.0', layer: publisher === 'quoc-gia' ? 'quoc-gia' : 'tinh', name: 'Chứng thực bản sao',
+  effective_from: '2026-01-01', reviewed: false, based_on: { quoc_gia: null, tinh: null }, legislation: [], sha256: 'ab',
+  file: `2.000815-${publisher}-1.0.0.tar.gz`, storage_key: `packages/2.000815-${publisher}-1.0.0.tar.gz`, ...over,
+})
+const ndjson = (body) => body.trim().split('\n').map((l) => JSON.parse(l))
+const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
+
+/** Rows by table; reads filter on `col=eq.value`, which is all the routes use. */
+function fakeGateway(tables) {
+  const calls = []
+  const gw = async (_token, path, opts = {}) => {
+    const method = opts.method ?? 'GET'
+    calls.push(`${method} ${path}`)
+    const [, table, query] = /^\/data\/(\w+)\??(.*)$/.exec(path)
+    const filters = query.split('&').map((q) => q.split('=eq.')).filter((f) => f.length === 2).map(([k, v]) => [k, decodeURIComponent(v)])
+    const hits = (tables[table] ?? []).filter((row) => filters.every(([k, v]) => String(row[k]) === v))
+    if (method === 'PATCH') {
+      hits.forEach((r) => Object.assign(r, opts.body))
+      return opts.prefer ? hits : null
+    }
+    return hits
+  }
+  return { gw, calls }
+}
+
+async function setup(t, { roles = ['designer'], tables = {}, store, getFile } = {}) {
+  process.env.PACKAGE_SIGNING_SEED = SEED
+  const fake = fakeGateway({ packages: [], package_sources: [], trusted_publishers: [], installations: [], law_articles: [], services: [], ...tables })
+  const app = await buildApp({
+    logger: false,
+    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'quantri', roles, token: 'user' } },
+    bffToken: async () => 'service',
+    gw: fake.gw,
+    getFile,
+    store,
+  })
+  t.after(() => app.close())
+  const call = (method, url, payload, headers = {}) => app.inject({ method, url, headers: { authorization: 'Bearer x', ...headers }, payload })
+  return { app, call, ...fake }
+}
+
+// A store whose install runs `work(request, actor, opts)` so the route's streaming is tested without the real pipeline.
+const installStore = (work) => ({ install: work, pull: async (ref) => ({ ref }), available: async () => [], installed: async () => ({}) })
+const walk = (onStep) => STEPS.forEach((step) => { onStep({ step, status: 'running' }); onStep({ step, status: 'done' }) })
+
+test('catalog and package files are public, the API is not', async (t) => {
+  const { app } = await setup(t)
+  assert.equal((await app.inject({ method: 'GET', url: '/packages/catalog.jsonld' })).statusCode, 200)
+  assert.equal((await app.inject({ method: 'GET', url: '/api/packages' })).statusCode, 401)
+})
+
+test('the catalog lists every held package as this instance, including a national one', async (t) => {
+  const { app } = await setup(t, { tables: { packages: [packageRow('hcm'), packageRow('quoc-gia')] } })
+  const res = await app.inject({ method: 'GET', url: '/packages/catalog.jsonld' })
+  assert.match(res.headers['content-type'], /^application\/ld\+json/)
+  // The consumer's own reader must accept what the mirror serves.
+  const parsed = createSources({ gw: async () => [], bffToken: async () => '' }).parseCatalog(res.json())
+  assert.deepEqual(parsed.publisher, { id: 'hcm', name: 'Sở TP.HCM', publicKey: keyFromSeed(SEED).publicKey })
+  assert.deepEqual(parsed.packages.map((p) => p.ref), [REF, NATIONAL_REF])
+})
+
+test('a citizen gets 403 on every package API', async (t) => {
+  const { call, calls } = await setup(t, { roles: ['citizen'] })
+  const apis = [
+    ['GET', '/api/packages'], ['GET', '/api/packages/installed'], ['POST', '/api/packages/install'], ['POST', '/api/packages/upload'],
+    ['POST', '/api/packages/pull'], ['GET', '/api/sources'], ['POST', '/api/sources'], ['POST', '/api/sources/preview'],
+    ['POST', '/api/sources/refresh'], ['PATCH', '/api/sources/1'],
+  ]
+  for (const [method, url] of apis) assert.equal((await call(method, url, method === 'GET' ? undefined : {})).statusCode, 403, `${method} ${url}`)
+  assert.deepEqual(calls, [])
+})
+
+test('a known file is served as gzip; an unknown name answers 404 and never reaches storage', async (t) => {
+  const reads = []
+  const { app } = await setup(t, {
+    tables: { packages: [packageRow('hcm')] },
+    getFile: async (key) => { reads.push(key); return new Response(Buffer.from('gz-bytes')) },
+  })
+  const ok = await app.inject({ method: 'GET', url: '/packages/2.000815-hcm-1.0.0.tar.gz' })
+  assert.equal(ok.statusCode, 200)
+  assert.equal(ok.headers['content-type'], 'application/gzip')
+  assert.equal(ok.body, 'gz-bytes')
+  assert.deepEqual(reads, ['packages/2.000815-hcm-1.0.0.tar.gz'])
+  reads.length = 0
+  for (const name of ['nope.tar.gz', '..%2F..%2Fetc%2Fpasswd', '%2e%2e%2fsecret', 'a%26select%3D*', 'packages%2F2.000815-hcm-1.0.0.tar.gz']) {
+    assert.equal((await app.inject({ method: 'GET', url: `/packages/${name}` })).statusCode, 404, name)
+  }
+  assert.deepEqual(reads, [])
+})
+
+test('public package routes are limited to 60 a minute', async (t) => {
+  const { app } = await setup(t)
+  const codes = []
+  for (let i = 0; i < 61; i++) codes.push((await app.inject({ method: 'GET', url: '/packages/catalog.jsonld' })).statusCode)
+  assert.deepEqual([codes[59], codes[60]], [200, 429])
+})
+
+test('install streams one line per step and ends with done; a client kind is never forwarded', async (t) => {
+  const seen = []
+  const { call } = await setup(t, {
+    store: installStore(async (request, actor, opts) => {
+      seen.push({ request, actor, keys: Object.keys(opts).sort(), overwrite: opts.overwrite })
+      walk(opts.onStep)
+      return { ref: request.ref, code: '2.000815', processKey: 'svc-2-000815', ms: 12 }
+    }),
+  })
+  const res = await call('POST', '/api/packages/install', { ref: REF, overwrite: true, kind: 'quay-lai' })
+  assert.equal(res.statusCode, 200)
+  assert.match(res.headers['content-type'], /^application\/x-ndjson/)
+  const lines = ndjson(res.body)
+  assert.deepEqual(lines.at(-1), { done: true, ref: REF, ms: 12 })
+  assert.deepEqual(lines.filter((l) => l.status === 'done').map((l) => l.step), STEPS)
+  assert.deepEqual(seen, [{ request: { ref: REF }, actor: 'quantri', keys: ['onStep', 'overwrite'], overwrite: true }])
+})
+
+test('a refused install still answers 200 and the last line carries the reason and the errors', async (t) => {
+  const { call } = await setup(t, {
+    store: installStore(async (_request, _actor, { onStep }) => {
+      onStep({ step: 'guards', status: 'running' })
+      onStep({ step: 'guards', status: 'failed', message: 'Căn cứ sai' })
+      throw Object.assign(new HttpError(400, 'Căn cứ sai'), { errors: ['Căn cứ sai', 'Thiếu tên'] })
+    }),
+  })
+  const res = await call('POST', '/api/packages/install', { ref: REF })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(ndjson(res.body).at(-1), { done: false, status: 400, message: 'Căn cứ sai', errors: ['Căn cứ sai', 'Thiếu tên'], overwrite: false })
+})
+
+test('a 409 overwrite refusal is flagged so the page can ask again', async (t) => {
+  const { call } = await setup(t, {
+    store: installStore(async () => { throw Object.assign(new HttpError(409, 'Đang có bản nháp'), { overwrite: true }) }),
+  })
+  const last = ndjson((await call('POST', '/api/packages/install', { ref: REF })).body).at(-1)
+  assert.deepEqual([last.done, last.status, last.overwrite], [false, 409, true])
+})
+
+test('an unexpected failure shows the generic message, not the internals', async (t) => {
+  const { call } = await setup(t, { store: installStore(async () => { throw new Error('connect ECONNREFUSED 10.0.0.5:5432') }) })
+  const last = ndjson((await call('POST', '/api/packages/install', { ref: REF })).body).at(-1)
+  assert.deepEqual(last, { done: false, status: 500, message: 'Lỗi hệ thống, vui lòng thử lại', overwrite: false })
+})
+
+test('a bad ref is a plain 400 before any streaming', async (t) => {
+  let called = 0
+  const { call } = await setup(t, { store: installStore(async () => { called += 1 }) })
+  for (const body of [{}, { ref: 5 }, { ref: ['a'] }, { ref: 'khong-hop-le' }, { ref: `${REF}/../x` }]) {
+    const res = await call('POST', '/api/packages/install', body)
+    assert.equal(res.statusCode, 400, JSON.stringify(body))
+    assert.match(res.headers['content-type'], /^application\/json/)
+    assert.equal((await call('POST', '/api/packages/pull', body)).statusCode, 400, JSON.stringify(body))
+  }
+  assert.equal((await call('POST', '/api/packages/install')).statusCode, 400)
+  assert.equal(called, 0)
+})
+
+test('upload hands the archive bytes to the store and streams like install', async (t) => {
+  const seen = []
+  const { call } = await setup(t, {
+    store: installStore(async (request, _actor, opts) => {
+      seen.push({ request, overwrite: opts.overwrite, keys: Object.keys(opts).sort() })
+      walk(opts.onStep)
+      return { ref: REF, ms: 3 }
+    }),
+  })
+  const res = await call('POST', '/api/packages/upload?overwrite=true', Buffer.from('archive'), GZ)
+  assert.deepEqual(ndjson(res.body).at(-1), { done: true, ref: REF, ms: 3 })
+  assert.deepEqual(seen, [{ request: { upload: Buffer.from('archive') }, overwrite: true, keys: ['onStep', 'overwrite'] }])
+  await call('POST', '/api/packages/upload', Buffer.from('archive'), GZ)
+  assert.equal(seen[1].overwrite, false)
+  assert.equal((await call('POST', '/api/packages/upload', { not: 'gzip' })).statusCode, 400)
+})
+
+test('upload over 10 MB is refused', async (t) => {
+  let called = 0
+  const { call } = await setup(t, { store: installStore(async () => { called += 1 }) })
+  const res = await call('POST', '/api/packages/upload', Buffer.alloc(10 * 1048576 + 1), GZ)
+  assert.equal(res.statusCode, 413)
+  assert.equal(called, 0)
+})
+
+test('pull passes the ref and the actor to the store', async (t) => {
+  const seen = []
+  const { call } = await setup(t, { store: { ...installStore(), pull: async (ref, actor) => { seen.push([ref, actor]); return { ref } } } })
+  const res = await call('POST', '/api/packages/pull', { ref: NATIONAL_REF, kind: 'quay-lai' })
+  assert.deepEqual([res.statusCode, res.json()], [200, { ref: NATIONAL_REF }])
+  assert.deepEqual(seen, [[NATIONAL_REF, 'quantri']])
+})
+
+test('a client that leaves mid-stream does not stop the install or crash the server', async (t) => {
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  let finished = false
+  const { app } = await setup(t, {
+    store: installStore(async (_request, _actor, { onStep }) => {
+      onStep({ step: 'fetch', status: 'running' })
+      await gate
+      walk(onStep)
+      finished = true
+      return { ref: REF, ms: 1 }
+    }),
+  })
+  await app.listen({ port: 0, host: '127.0.0.1' })
+  const abort = new AbortController()
+  const res = await fetch(`http://127.0.0.1:${app.server.address().port}/api/packages/install`, {
+    method: 'POST', headers: { authorization: 'Bearer x', 'content-type': 'application/json' }, body: JSON.stringify({ ref: REF }), signal: abort.signal,
+  })
+  await res.body.getReader().read()
+  abort.abort()
+  await pause(50)
+  release()
+  await pause(50)
+  assert.equal(finished, true)
+  assert.equal((await app.inject({ method: 'GET', url: '/packages/catalog.jsonld' })).statusCode, 200)
+})
+
+test('the available and installed lists come from the real store', async (t) => {
+  const { call } = await setup(t, {
+    tables: { installations: [{ service_code: '2.000815', package_ref: REF }], services: [{ code: '9.000001', name: 'Thử', status: 'xuat-ban' }] },
+  })
+  const listed = await call('GET', '/api/packages?q=chung')
+  assert.deepEqual(listed.json(), { instance: { id: 'hcm', name: 'Sở TP.HCM' }, packages: [] })
+  const installed = (await call('GET', '/api/packages/installed')).json()
+  assert.deepEqual([installed.packages.length, installed.unpackaged, installed.pulled], [1, [{ code: '9.000001', name: 'Thử' }], []])
+})
+
+test('sources: the list leaves out the cached catalog; add and preview need a string url; PATCH toggles', async (t) => {
+  const sources = [{ id: 1, name: 'Bộ', url: 'http://bo', publisher_id: 'quoc-gia', enabled: true, catalog: { packages: [] }, last_ok_at: null, last_error: null }]
+  const { call } = await setup(t, { tables: { package_sources: sources, trusted_publishers: [{ id: 'quoc-gia', public_key: 'k' }] } })
+  const list = (await call('GET', '/api/sources')).json()
+  assert.deepEqual(list.map((s) => [s.id, s.name, 'catalog' in s]), [[1, 'Bộ', false]])
+  for (const url of [undefined, 5, ['http://x'], { href: 'http://x' }]) {
+    assert.equal((await call('POST', '/api/sources/preview', { url })).statusCode, 400, String(url))
+    assert.equal((await call('POST', '/api/sources', { url, fingerprint: 'aa' })).statusCode, 400, String(url))
+  }
+  assert.equal((await call('PATCH', '/api/sources/1', { enabled: false })).statusCode, 200)
+  assert.equal(sources[0].enabled, false)
+  assert.equal((await call('PATCH', '/api/sources/1', { enabled: 'yes' })).statusCode, 400)
+  assert.equal((await call('PATCH', '/api/sources/99', { enabled: true })).statusCode, 404)
+})

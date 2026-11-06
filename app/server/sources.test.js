@@ -161,8 +161,20 @@ for (const [name, body] of [
 test('parseCatalog reads the compact keys', () => {
   const parsed = world().sources.parseCatalog(hcmCatalog())
   assert.deepEqual(parsed.publisher, { id: 'hcm', name: 'TP.HCM', publicKey: hcmKey.publicKey })
-  assert.deepEqual(parsed.packages, [{ ref: REF, version: '1.0.0', layer: 'tinh', file: '2.000815-hcm-1.0.0.tar.gz' }])
+  assert.deepEqual(parsed.packages, [{
+    ref: REF, version: '1.0.0', layer: 'tinh', file: '2.000815-hcm-1.0.0.tar.gz', name: 'Chứng thực', effectiveFrom: '2026-01-01', reviewed: false, legislation: [],
+  }])
   assert.throws(() => world().sources.parseCatalog(null), { status: 502, message: 'Danh mục không hợp lệ' })
+})
+
+test('parseCatalog refuses a dataset missing what the repository page shows', () => {
+  for (const key of ['dcterms:title', 'x:effectiveFrom', 'x:reviewed', 'x:legislation']) {
+    const catalog = hcmCatalog()
+    delete catalog['dcat:dataset'][0][key]
+    assert.throws(() => world().sources.parseCatalog(catalog), { status: 502 }, key)
+  }
+  const cited = hcmCatalog([pkg({ legislation: [{ id: 'a/dieu-1', trich: 'x' }, 'b/dieu-2', { trich: 'no id' }] })])
+  assert.deepEqual(world().sources.parseCatalog(cited).packages[0].legislation, ['a/dieu-1', 'b/dieu-2'])
 })
 
 test('a catalog over 10 MB is refused while reading', async () => {

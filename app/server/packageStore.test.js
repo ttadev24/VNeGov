@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { stringify } from 'yaml'
-import { buildPackage, keyFromSeed, readPackage } from './package.js'
+import { buildPackage, keyFromSeed, parseRef, readPackage } from './package.js'
 import { packTar, unpackTar } from './tar.js'
 import { STEPS, createPackageStore, todayVN } from './packageStore.js'
 
@@ -66,7 +66,7 @@ const tamper = (gz) => {
 }
 
 // In-memory stand-in for the gateway: reads filter on `col=eq.value`, POSTs upsert on the table's key.
-function world({ sources = {}, services = [], installations = [], packages = [], trusted, files = {} } = {}) {
+function world({ sources = {}, services = [], installations = [], packages = [], trusted, files = {}, catalogs = [], articles } = {}) {
   const calls = []
   const events = []
   const stored = new Map(Object.entries(files))
@@ -76,11 +76,11 @@ function world({ sources = {}, services = [], installations = [], packages = [],
   const faults = { events: null, put: null, installations: null }
   const keys = { packages: ['code', 'publisher_id', 'version'], services: ['code'], installations: ['service_code'], trusted_publishers: ['id'], package_sources: ['url'] }
   const tables = {
-    law_articles: [ARTICLE],
+    law_articles: articles ?? [ARTICLE],
     services,
     installations,
     packages,
-    package_sources: [],
+    package_sources: catalogs,
     trusted_publishers: trusted ?? [{ id: 'hcm', public_key: hcmKey.publicKey }, { id: 'quoc-gia', public_key: nationalKey.publicKey }],
   }
   const gw = async (_token, path, opts = {}) => {
@@ -122,6 +122,7 @@ function world({ sources = {}, services = [], installations = [], packages = [],
     getFile: async (key) => new Response(stored.get(key)),
     sync: async () => { sync.count += 1; if (sync.fail) throw sync.fail },
     sources: {
+      list: async () => tables.package_sources,
       locate: async (ref) => Object.keys(sources).filter((url) => sources[url].ref === ref),
       download: async (url) => {
         calls.push({ label: `download ${url}`, method: 'GET', path: url })
@@ -649,4 +650,78 @@ test('todayVN is the calendar date in Asia/Ho_Chi_Minh', () => {
   assert.equal(todayVN(new Date('2026-11-06T16:59:59Z')), '2026-11-06')
   assert.equal(todayVN(new Date('2026-11-06T17:00:00Z')), '2026-11-07')
   assert.match(todayVN(), /^\d{4}-\d{2}-\d{2}$/)
+})
+
+// Repository listing
+const entry = (ref, over) => {
+  const { code, publisher, version } = parseRef(ref)
+  return {
+    ref, version, layer: publisher === 'quoc-gia' ? 'quoc-gia' : 'tinh', file: `${code}-${publisher}-${version}.tar.gz`,
+    name: 'Chứng thực bản sao', effectiveFrom: '2026-01-01', reviewed: false, legislation: [ARTICLE.id], ...over,
+  }
+}
+const source = (name, publisher, packages, over) => ({
+  id: name, name, url: `http://${name}`, publisher_id: publisher, enabled: true, catalog: { publisher: { id: publisher, name: `Nhà ${publisher}` }, packages }, ...over,
+})
+const DN_REF = `${CODE}/dong-nai@1.0.0`
+const trustedNames = [{ id: 'hcm', name: 'Sở TP.HCM' }, { id: 'quoc-gia', name: 'Bộ Tư pháp' }, { id: 'tay-ninh', name: 'Sở Tây Ninh' }]
+
+test('available lists enabled sources once per ref, marks installed and trusted, hides this instance', async () => {
+  const w = world({
+    trusted: trustedNames,
+    installations: [{ service_code: CODE, package_ref: NATIONAL_REF }],
+    catalogs: [
+      source('a', 'quoc-gia', [entry(NATIONAL_REF), entry(REF), entry(DN_REF)]),
+      source('b', 'quoc-gia', [entry(NATIONAL_REF, { name: 'Tên khác' })]),
+      source('c', 'tay-ninh', [entry('1.001193/tay-ninh@2.1.0', { name: 'Khai sinh', reviewed: true })], { enabled: false }),
+      source('d', 'tay-ninh', [], { catalog: null, last_error: 'Không kết nối được' }),
+    ],
+  })
+  const rows = await w.store.available('')
+  assert.deepEqual(rows.map((r) => r.ref), [NATIONAL_REF, DN_REF])
+  assert.deepEqual(rows[0], {
+    ref: NATIONAL_REF, code: CODE, name: 'Chứng thực bản sao', publisher: 'quoc-gia', publisherName: 'Bộ Tư pháp', layer: 'quoc-gia', version: '1.0.0',
+    effectiveFrom: '2026-01-01', reviewed: false, legalOk: true, sourceName: 'a', installed: true, trusted: true,
+  })
+  assert.deepEqual([rows[1].installed, rows[1].trusted, rows[1].publisherName], [false, false, 'dong-nai'])
+})
+
+test('available matches the query on name or code, ignoring case and diacritics case', async () => {
+  const w = world({ trusted: trustedNames, catalogs: [source('a', 'quoc-gia', [entry(NATIONAL_REF), entry('1.001193/quoc-gia@1.0.0', { name: 'Đăng ký khai sinh' })])] })
+  const refs = async (q) => (await w.store.available(q)).map((r) => r.ref)
+  assert.deepEqual(await refs('CHỨNG THỰC'), [NATIONAL_REF])
+  assert.deepEqual(await refs('đăng ký'), ['1.001193/quoc-gia@1.0.0'])
+  assert.deepEqual(await refs('1.001193'), ['1.001193/quoc-gia@1.0.0'])
+  assert.deepEqual(await refs('zzz'), [])
+  assert.equal((await refs(undefined)).length, 2)
+})
+
+test('legalOk is false when a citation is replaced in this instance', async () => {
+  const replaced = [{ id: ARTICLE.id, replaced_by: 'luat-chung-thuc/dieu-9' }, { id: 'luat-chung-thuc/dieu-9', replaced_by: null }]
+  const w = world({
+    trusted: trustedNames, articles: replaced,
+    catalogs: [source('a', 'quoc-gia', [
+      entry(NATIONAL_REF), entry('1.001193/quoc-gia@1.0.0', { legislation: ['luat-chung-thuc/dieu-9'] }), entry('2.000001/quoc-gia@1.0.0', { legislation: [] }),
+    ])],
+  })
+  assert.deepEqual((await w.store.available('')).map((r) => r.legalOk), [false, true, true])
+})
+
+test('installed joins installations to their package, and lists unpackaged and pulled', async () => {
+  const hcm = provincePackage()
+  const national = nationalPackage()
+  const w = world({
+    installations: [{ service_code: CODE, package_ref: REF, national_ref: NATIONAL_REF, previous: null }],
+    packages: [
+      heldRow(hcm, { name: 'Chứng thực bản sao', layer: 'tinh', effective_from: '2026-01-01', reviewed: false }),
+      heldRow(national, { name: 'Chứng thực bản sao', layer: 'quoc-gia', effective_from: '2026-01-01', reviewed: false }),
+      { code: '1.001193', publisher_id: 'quoc-gia', version: '1.0.0', name: 'Khai sinh', layer: 'quoc-gia', effective_from: '2026-01-01', reviewed: false },
+      { code: '1.001193', publisher_id: 'hcm', version: '1.0.0', name: 'Khai sinh', layer: 'tinh', effective_from: '2026-01-01', reviewed: false },
+    ],
+    services: [{ code: CODE, name: 'Chứng thực', status: 'xuat-ban' }, { code: '9.000001', name: 'Thử', status: 'xuat-ban' }, { code: '9.000002', name: 'Nháp', status: 'nhap' }],
+  })
+  const res = await w.store.installed()
+  assert.deepEqual(res.packages.map((p) => [p.service_code, p.package_ref, p.package?.name, p.package?.layer]), [[CODE, REF, 'Chứng thực bản sao', 'tinh']])
+  assert.deepEqual(res.unpackaged, [{ code: '9.000001', name: 'Thử' }])
+  assert.deepEqual(res.pulled.map((p) => p.ref), ['1.001193/quoc-gia@1.0.0'])
 })
