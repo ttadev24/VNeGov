@@ -81,6 +81,9 @@ function catalogCandidate(d) {
   }
 }
 
+// A cached catalog is another instance's data: one whose packages is not a list lists nothing rather than breaking the tab.
+const cachedPackages = (source) => (Array.isArray(source.catalog?.packages) ? source.catalog.packages : [])
+
 // A cached catalog is data from another instance, so a ref that does not parse is skipped, not thrown.
 function readRef(ref) {
   if (typeof ref !== 'string') return null
@@ -95,7 +98,7 @@ function readRef(ref) {
 function provincesByCode(rows) {
   const byCode = new Map()
   for (const source of rows.filter((r) => r.enabled)) {
-    for (const d of Array.isArray(source.catalog?.packages) ? source.catalog.packages : []) {
+    for (const d of cachedPackages(source)) {
       const parsed = readRef(d?.ref)
       if (!parsed || parsed.publisher === NATIONAL.id) continue
       if (!byCode.has(parsed.code)) byCode.set(parsed.code, new Set())
@@ -497,7 +500,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const seen = new Set()
     const found = []
     for (const source of rows.filter((r) => r.enabled)) {
-      for (const d of source.catalog?.packages ?? []) {
+      for (const d of cachedPackages(source)) {
         // A catalog cached before the dataset gained these fields stays out of the list until its next refresh.
         if (typeof d?.name !== 'string' || typeof d.effectiveFrom !== 'string' || typeof d.reviewed !== 'boolean' || !Array.isArray(d.legislation)) continue
         const parsed = readRef(d.ref)
@@ -544,7 +547,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     ])
     const candidates = [
       ...held.map((p) => ({ code: p.code, publisher: p.publisher_id, version: p.version, ref: `${p.code}/${p.publisher_id}@${p.version}`, name: p.name, effectiveFrom: p.effective_from })),
-      ...rows.filter((r) => r.enabled).flatMap((r) => (Array.isArray(r.catalog?.packages) ? r.catalog.packages : []).map(catalogCandidate).filter(Boolean)),
+      ...rows.filter((r) => r.enabled).flatMap((r) => cachedPackages(r).map(catalogCandidate).filter(Boolean)),
     ]
     const basedOn = new Map(held.map((p) => [`${p.code}/${p.publisher_id}@${p.version}`, p.based_on]))
     const newest = (code, publisher, above) => highestBy(candidates.filter((c) => c.code === code && c.publisher === publisher && compareVersions(c.version, above) > 0))

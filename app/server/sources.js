@@ -204,7 +204,7 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch }) {
 
   async function locate(ref) {
     const rows = await gw(await bffToken(), '/data/package_sources?enabled=eq.true&select=url,catalog&order=id')
-    return rows.flatMap((r) => (r.catalog?.packages ?? []).filter((p) => p.ref === ref).map((p) => `${trimSlashes(r.url)}/packages/${p.file}`))
+    return rows.flatMap((r) => (Array.isArray(r.catalog?.packages) ? r.catalog.packages : []).filter((p) => p?.ref === ref).map((p) => `${trimSlashes(r.url)}/packages/${p.file}`))
   }
 
   const download = (url) => fetchBytes(url, { limit: LIMITS.archive, totalMs: DOWNLOAD_MS, tooBig: `Gói lớn hơn ${LIMITS.archive / 1048576} MB` })

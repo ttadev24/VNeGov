@@ -787,6 +787,12 @@ test('available skips a dataset cached before the catalog carried name, date, re
   assert.deepEqual((await w.store.available('khai')).map((r) => r.ref), [])
 })
 
+test('a cached catalog whose packages is not a list is skipped, not fatal to the listing', async () => {
+  const bad = (name, packages) => source(name, 'tay-ninh', [], { catalog: { publisher: { id: 'tay-ninh' }, packages } })
+  const w = world({ trusted: trustedNames, catalogs: [bad('obj', { ref: REF }), bad('str', 'gói'), source('ok', 'quoc-gia', [entry(NATIONAL_REF)])] })
+  assert.deepEqual((await w.store.available('')).map((r) => r.ref), [NATIONAL_REF])
+})
+
 test('a step line never carries the text of an unexpected error', async () => {
   const w = world({ sources: { ...hcmSource(), ...nationalSource() } })
   w.faults.put = new Error('S3 put: HTTP 500 at http://10.0.0.7:8333')

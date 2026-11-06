@@ -339,6 +339,19 @@ test('locate returns download urls of enabled sources only', async () => {
   assert.deepEqual(await w.sources.locate(NAT_REF), [])
 })
 
+test('locate skips a cached catalog whose packages is not a list', async () => {
+  const good = { publisher: {}, packages: [{ ref: REF, version: '1.0.0', layer: 'tinh', file: '2.000815-hcm-1.0.0.tar.gz' }] }
+  const w = world({
+    trusted: trustedRows,
+    sourceRows: [
+      { name: 'O', url: 'http://o', publisher_id: 'hcm', catalog: { publisher: {}, packages: { ref: REF } } },
+      { name: 'S', url: 'http://s', publisher_id: 'hcm', catalog: { publisher: {}, packages: 'gói' } },
+      { name: 'A', url: 'http://a', publisher_id: 'hcm', catalog: good },
+    ],
+  })
+  assert.deepEqual(await w.sources.locate(REF), ['http://a/packages/2.000815-hcm-1.0.0.tar.gz'])
+})
+
 test('download returns the bytes and refuses what is too large', async () => {
   const bytes = Buffer.from('gói')
   const w = world({
