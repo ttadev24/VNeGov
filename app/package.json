@@ -9,7 +9,7 @@
     "dev": "next dev web -p 5173",
     "build": "next build web",
     "start": "node server/index.js",
-    "test": "node --test server/*.test.js web/lib/*.test.js"
+    "test": "node --test server/*.test.js server/routes/*.test.js web/lib/*.test.js"
   },
   "dependencies": {
     "@fastify/rate-limit": "10.3.0",
