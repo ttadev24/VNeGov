@@ -15,13 +15,14 @@ Stack mặc định (`docker compose up -d` với `.env`) giữ nguyên cổng 8
 
 ```bash
 ./scripts/init-instance.sh
+docker compose --env-file .env.quoc-gia up -d --build
 docker compose --env-file .env.hcm up -d --build
 docker compose --env-file .env.dong-nai up -d --build
 ```
 
 `init-instance.sh` tạo mạng Docker `vnegov-federation` (các stack gọi nhau qua mạng này, không qua cổng máy chủ) và sinh `.env.quoc-gia`, `.env.hcm`, `.env.dong-nai` với bí mật riêng. Tệp đã có thì giữ nguyên. Các tệp `.env.*` không được commit.
 
-Mọi lệnh `docker compose` của một instance phải có `--env-file .env.<id>`; thiếu thì Compose dùng nhầm `.env` của stack mặc định.
+Lệnh đầu dựng Nguồn quốc gia (`compose.source.yml`), hai instance cài gói quốc gia từ đó. Mọi lệnh `docker compose` của một instance phải có `--env-file .env.<id>`; thiếu thì Compose dùng nhầm `.env` của stack mặc định.
 
 Đồng Nai dùng Ollama của `hcm` qua bí danh `ollama-shared`, nên chạy `hcm` trước. Ollama của `hcm` dùng lại volume mô hình `vnegov_ollama` của stack mặc định, không tải lại 3,7 GB.
 

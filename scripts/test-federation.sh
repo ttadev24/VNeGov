@@ -183,9 +183,11 @@ check "the refused rollback changed nothing" "$HCM_REF" "$(running)"
 
 # The national law shortens the deadline: Đồng Nai fits its flow, upgrades, schedules, lets the ticker upgrade, goes back and removes.
 # Requests filed before each of these go on to the officer's decision.
-today=$(TZ=Asia/Ho_Chi_Minh date +%F)
-yesterday=$(TZ=Asia/Ho_Chi_Minh date -d yesterday +%F)
-later=$(TZ=Asia/Ho_Chi_Minh date -d '+30 days' +%F)
+# Dates come from PostgreSQL: `date -d` is GNU-only and stops the script on macOS.
+vn_date() { sql dong-nai "select ((now() at time zone 'Asia/Ho_Chi_Minh')::date + $1)::text"; }
+today=$(vn_date 0)
+yesterday=$(vn_date -1)
+later=$(vn_date 30)
 designer() { token 8280 quantri.dongnai dong-nai; }
 uri() { jq -rn --arg v "$1" '$v | @uri'; }
 send() { curl -s -o "$work/reply.json" -w '%{http_code}' --max-time 120 -H "Authorization: Bearer $2" -H 'Content-Type: application/json' -d "$4" "$1/api$3"; } # app token path body: prints the status, the body is in reply.json
