@@ -37,7 +37,7 @@ Niềm tin nằm ở chữ ký, không ở đường đi: gói đến qua mạng
 
 ## 3. Ràng buộc
 
-- PoF trong `CLAUDE.md`: phần phụ thuộc mới ghi `COPYRIGHT.md` và mục "Giấy phép" của README; mọi cấu hình đi qua `.env`; tệp mới có header; `uvx reuse lint` xanh.
+- Quy tắc PoF của dự án: phần phụ thuộc mới ghi `COPYRIGHT.md` và mục "Giấy phép" của README; mọi cấu hình đi qua `.env`; tệp mới có header; `uvx reuse lint` xanh.
 - Giao diện theo `DESIGN.md`.
 - Mã nhánh `feat/...`, qua PR. Migration mỗi module một tệp; M02 lấy số trống tiếp theo, dự kiến `app/sql/006_packages.sql`.
 - Thời gian: 30.5 người-ngày ước tính, chỉ còn 4 ngày. Thứ tự ưu tiên cắt ở mục 12.
@@ -221,7 +221,7 @@ Hướng dẫn riêng ở `docs/guides/nhieu-instance.md`; README vẫn chỉ n�
 
 ## 11. Giao diện và tiêu chí nghiệm thu
 
-Trang `/kho` cho vai `designer`, theo `DESIGN.md`; thêm `kho` vào danh sách trang xuất tĩnh trong `app/server/index.js`. Mockup đã chọn nằm trong `.superpowers/brainstorm/` (không commit).
+Trang `/kho` cho vai `designer`, theo `DESIGN.md`; thêm `kho` vào danh sách trang xuất tĩnh trong `app/server/index.js`.
 
 - **Bố cục:** banner có nhãn instance, rồi **bốn thẻ: Tìm gói, Đã cài, Cập nhật, Nguồn**. Dưới 640px thẻ thành pill cuộn ngang. Danh sách gói dùng `.card-soft`.
 - **Mỗi gói hiện:** tên, mã, nhà phát hành, lớp, phiên bản, số tỉnh, và trạng thái có chữ kèm biểu tượng: chữ ký, Đã thẩm định hoặc Chưa thẩm định, căn cứ còn hiệu lực.
