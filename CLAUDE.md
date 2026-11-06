@@ -67,6 +67,10 @@ The repository must score the full **50 PoF points** of the OLP 2026 rules (the 
 - Project documentation is written in Vietnamese; identifiers in code are in English. Every command in the docs must run exactly as written.
 - A new technology choice gets an ADR in `docs/adr/`.
 
+## User interface
+
+Every UI change follows `DESIGN.md`: use its tokens, typography, layout, components and accessibility rules, and run its checklist before finishing. To change the design, update `DESIGN.md` first, then the code. Never copy Hanbeego's code, logo, mascot, illustrations or content.
+
 ## Git
 
 - **Code never goes straight to `main`.** Any change that touches code, configuration, CI, data or the build goes through a branch → pull request → merge: create a branch from `main` (`feat/…`, `fix/…`, `chore/…`, `ci/…`), push it, open a PR with `gh pr create`, wait for CI, merge it with a merge commit (`gh pr merge --merge`), then update local `main` with `git pull --ff-only`. Release tags are created on `main` after the release PR is merged.
