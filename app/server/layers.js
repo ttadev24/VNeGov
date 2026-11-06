@@ -1,0 +1,204 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { isDeepStrictEqual } from 'node:util'
+import { stringify } from 'yaml'
+import { HttpError } from './forms.js'
+
+export const FLOW_ROLES = ['mot-cua', 'cong-chuc', 'lanh-dao']
+
+const EXCERPT_LENGTH = 300
+// Tạo thành tệp thu-tuc.yaml, theo thứ tự này
+const THU_TUC_KEYS = ['serviceType', 'provider', 'offers', 'processingTime', 'x:processingTimeNote', 'documentsRequired', 'legislation', 'x:jurisdiction', 'dcterms:source']
+// Thứ tự bảng này là thứ tự các thay đổi trong màn hình so sánh
+const FIELDS = [
+  { field: 'identifier', label: 'Mã thủ tục', layer: 'national' },
+  { field: 'name', label: 'Tên thủ tục', layer: 'national' },
+  { field: 'serviceType', label: 'Loại thủ tục', layer: 'national' },
+  { field: 'provider', label: 'Cơ quan thực hiện', layer: 'national' },
+  { field: 'documentsRequired', label: 'Giấy tờ', layer: 'national' },
+  { field: 'processingTime', label: 'Thời hạn', layer: 'national' },
+  { field: 'x:processingTimeNote', label: 'Ghi chú thời hạn', layer: 'national' },
+  { field: 'offers', label: 'Lệ phí', layer: 'province' },
+  { field: 'legislation', label: 'Căn cứ', layer: 'national' },
+  { field: 'x:jurisdiction', label: 'Nơi nộp', layer: 'national' },
+  { field: 'dcterms:source', label: 'Nguồn', layer: 'national' },
+  { field: 'x:fields', label: 'Tờ khai', layer: 'province' },
+  { field: 'x:flow', label: 'Luồng', layer: 'province' },
+  { field: 'x:issuesCertificate', label: 'Giấy kết quả', layer: 'province' },
+  { field: 'x:certificateValidityMonths', label: 'Giấy kết quả', layer: 'province' },
+]
+const LABEL = Object.fromEntries(FIELDS.map((f) => [f.field, f.label]))
+
+const refuse = (errors) => Object.assign(new HttpError(400, errors.join('; ')), { errors })
+const list = (v) => (Array.isArray(v) ? v : [])
+const defined = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))
+const yamlOf = (o) => Buffer.from(stringify(defined(o), { lineWidth: 0 }))
+
+export const excerptOf = (text) => text.slice(0, EXCERPT_LENGTH)
+
+// shortcut: 1 ngày = 8 giờ, thay bằng giờ làm việc thật ở M04-T08
+const DURATION = /^P(?:(\d+)W)?(?:(\d+)D)?(?:T(\d+)H)?$/
+export function hoursOf(iso) {
+  const m = typeof iso === 'string' ? DURATION.exec(iso) : null
+  if (!m || m.slice(1).every((x) => x === undefined)) return null
+  const [weeks, days, hours] = m.slice(1).map((x) => Number(x ?? 0))
+  return (weeks * 5 + days) * 8 + hours
+}
+
+// Chia 1/4 - 1/2 - 1/4 khi chia đúng ra giờ nguyên; không thì một bước. Thời hạn không quy ra giờ được thì một bước 0 giờ để người soạn tự điền.
+export function defaultFlow(iso) {
+  const total = hoursOf(iso) ?? 0
+  if (!total || total % 4) return [{ ma: 'xu-ly', ten: 'Xử lý', vai: 'cong-chuc', so_gio: total }]
+  const quarter = total / 4
+  return [
+    { ma: 'tiep-nhan', ten: 'Tiếp nhận', vai: 'mot-cua', so_gio: quarter },
+    { ma: 'tham-dinh', ten: 'Thẩm định', vai: 'cong-chuc', so_gio: quarter * 2 },
+    { ma: 'ky', ten: 'Ký duyệt', vai: 'lanh-dao', so_gio: quarter },
+  ]
+}
+
+export function compose(national, province) {
+  const nat = (national ?? province).data['thu-tuc.yaml']
+  if (!nat) throw new HttpError(400, 'Gói không có thu-tuc.yaml để làm lớp quốc gia')
+  const { data, manifest } = province
+  const seen = new Set()
+  const cites = [...list(nat.legislation), ...list(data['ghi-de.yaml']?.can_cu_them)].filter((c) => !seen.has(c?.id) && seen.add(c?.id))
+  const service = defined({
+    '@type': 'GovernmentService',
+    identifier: manifest.ma,
+    name: manifest.ten,
+    serviceType: nat.serviceType,
+    provider: nat.provider,
+    offers: data['ghi-de.yaml']?.offers ?? nat.offers,
+    processingTime: nat.processingTime,
+    'x:processingTimeNote': nat['x:processingTimeNote'],
+    documentsRequired: nat.documentsRequired,
+    legislation: cites.map((c) => c?.id),
+    'x:jurisdiction': nat['x:jurisdiction'],
+    'x:fields': data['to-khai.yaml']?.['x:fields'],
+    'x:issuesCertificate': data['giay-ket-qua.yaml']?.['x:issuesCertificate'],
+    'x:certificateValidityMonths': data['giay-ket-qua.yaml']?.['x:certificateValidityMonths'],
+    'dcterms:source': nat['dcterms:source'],
+    'x:flow': data['luong.yaml']?.buoc,
+  })
+  return { service, excerpts: cites.map((c) => ({ id: c?.id, trich: c?.trich })) }
+}
+
+// Mỗi mã căn cứ thành { id, trich } với trích lấy từ kho luật; mã không có trong kho vào errors.
+function citationsOf(ids, articles, errors) {
+  const text = new Map(articles.map((a) => [a.id, a.text]))
+  const cites = []
+  for (const id of ids) {
+    if (text.has(id)) cites.push({ id, trich: excerptOf(text.get(id)) })
+    else errors.push(`Căn cứ ${id} không có trong kho luật`)
+  }
+  return cites
+}
+
+function thuTucYaml(service, articles, errors) {
+  const body = Object.fromEntries(THU_TUC_KEYS.map((k) => [k, service[k]]))
+  body.legislation = citationsOf(list(service.legislation), articles, errors)
+  return yamlOf(body)
+}
+
+export function nationalFiles(service, articles) {
+  const errors = []
+  const file = thuTucYaml(service, articles, errors)
+  if (errors.length) throw refuse(errors)
+  return new Map([['thu-tuc.yaml', file]])
+}
+
+export function provinceFiles(service, national, articles) {
+  const errors = []
+  const files = new Map()
+  const ids = list(service.legislation)
+  if (!national) {
+    files.set('thu-tuc.yaml', thuTucYaml(service, articles, errors))
+  } else {
+    const nat = { identifier: national.manifest.ma, name: national.manifest.ten, ...national.data['thu-tuc.yaml'] }
+    for (const { field, label, layer } of FIELDS) {
+      if (layer === 'national' && field !== 'legislation' && !isDeepStrictEqual(service[field], nat[field])) {
+        errors.push(`${label} do lớp quốc gia quy định, tỉnh không được đổi`)
+      }
+    }
+    const natIds = list(nat.legislation).map((c) => c?.id)
+    const dropped = natIds.filter((id) => !ids.includes(id))
+    if (dropped.length) errors.push(`${LABEL.legislation} của lớp quốc gia không được bỏ: ${dropped.join(', ')}`)
+    const extra = citationsOf(ids.filter((id) => !natIds.includes(id)), articles, errors)
+    const feeChanged = !isDeepStrictEqual(service.offers, nat.offers)
+    if (feeChanged && !extra.length) errors.push(`${LABEL.offers} khác lớp quốc gia thì phải kèm ít nhất một căn cứ của tỉnh`)
+    if (feeChanged || extra.length) {
+      files.set('ghi-de.yaml', yamlOf({ offers: feeChanged ? service.offers : undefined, can_cu_them: extra.length ? extra : undefined }))
+    }
+  }
+  if (errors.length) throw refuse(errors)
+  files.set('luong.yaml', yamlOf({ buoc: service['x:flow'] }))
+  files.set('to-khai.yaml', yamlOf({ 'x:fields': service['x:fields'] }))
+  files.set('giay-ket-qua.yaml', yamlOf({ 'x:issuesCertificate': service['x:issuesCertificate'], 'x:certificateValidityMonths': service['x:certificateValidityMonths'] }))
+  files.set('thu-tuc.jsonld', Buffer.from(JSON.stringify(service, null, 2)))
+  return files
+}
+
+function flowErrors(flow, processingTime) {
+  if (!Array.isArray(flow) || !flow.length) return ['Luồng xử lý cần ít nhất một bước']
+  const errors = []
+  const codes = new Set()
+  let total = 0
+  flow.forEach((step, i) => {
+    const at = `Bước ${i + 1}`
+    if (step === null || typeof step !== 'object' || Array.isArray(step)) {
+      errors.push(`${at}: không phải một bản ghi`)
+      return
+    }
+    if (typeof step.ma !== 'string' || !step.ma.trim()) errors.push(`${at}: thiếu mã bước`)
+    else if (codes.has(step.ma)) errors.push(`${at}: mã bước "${step.ma}" bị trùng`)
+    else codes.add(step.ma)
+    if (typeof step.ten !== 'string' || !step.ten.trim()) errors.push(`${at}: thiếu tên bước`)
+    if (!FLOW_ROLES.includes(step.vai)) errors.push(`${at}: vai phải là một trong ${FLOW_ROLES.join(', ')}`)
+    if (Number.isFinite(step.so_gio) && step.so_gio >= 0) total += step.so_gio
+    else errors.push(`${at}: số giờ phải là số không âm`)
+  })
+  const limit = hoursOf(processingTime)
+  if (limit !== null && total > limit) errors.push(`Tổng số giờ của luồng (${total}) vượt thời hạn giải quyết (${limit} giờ)`)
+  return errors
+}
+
+function excerptErrors(excerpts, articles) {
+  if (!Array.isArray(excerpts)) return ['Danh sách đoạn trích căn cứ không hợp lệ']
+  const text = new Map(articles.map((a) => [a.id, a.text]))
+  return excerpts.flatMap((e) => {
+    if (typeof e?.id !== 'string' || typeof e.trich !== 'string' || !e.trich) return [`Căn cứ ${e?.id ?? '(không có mã)'}: thiếu đoạn trích`]
+    if (!text.has(e.id)) return [`Căn cứ ${e.id} không có trong kho luật`]
+    return text.get(e.id).includes(e.trich) ? [] : [`Căn cứ ${e.id}: đoạn trích không phải nguyên văn của Điều trong kho luật`]
+  })
+}
+
+export function guardErrors({ service, excerpts, articles }) {
+  return [...excerptErrors(excerpts, articles), ...flowErrors(service['x:flow'], service.processingTime)]
+}
+
+export function diffServices(before, after) {
+  const diff = { national: [], province: [] }
+  for (const { field, label, layer } of FIELDS) {
+    const [was, now] = [before?.[field], after?.[field]]
+    if (!isDeepStrictEqual(was, now)) diff[layer].push({ field, label, before: was, after: now, override: field === 'offers' })
+  }
+  return diff
+}
