@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "thu-tuc.yaml: lớp quốc gia (bản nháp)",
+  "type": "object",
+  "properties": {
+    "serviceType": { "type": "string" },
+    "provider": { "type": "string" },
+    "processingTime": { "type": "string", "description": "Thời hạn ISO 8601, ví dụ P1D" },
+    "x:processingTimeNote": { "type": "string" },
+    "x:jurisdiction": { "type": "string" },
+    "dcterms:source": { "type": "string" },
+    "documentsRequired": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "required"],
+        "properties": { "name": { "type": "string" }, "required": { "type": "boolean" } }
+      }
+    },
+    "offers": { "$ref": "#/$defs/offer" },
+    "legislation": { "type": "array", "items": { "$ref": "#/$defs/citation" } }
+  },
+  "$defs": {
+    "offer": {
+      "type": "object",
+      "required": ["@type", "price", "priceCurrency", "description"],
+      "properties": {
+        "@type": { "const": "Offer" },
+        "price": { "type": "number", "minimum": 0 },
+        "priceCurrency": { "type": "string" },
+        "description": { "type": "string" }
+      }
+    },
+    "citation": {
+      "type": "object",
+      "required": ["id", "trich"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9-]+/dieu-\\d+$" },
+        "trich": { "type": "string", "maxLength": 300 }
+      }
+    }
+  }
+}

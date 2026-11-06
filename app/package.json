@@ -18,7 +18,8 @@
     "fastify": "^5.6.1",
     "jose": "^6.1.0",
     "pdf-lib": "1.17.1",
-    "qrcode": "1.5.4"
+    "qrcode": "1.5.4",
+    "yaml": "2.9.1"
   },
   "devDependencies": {
     "@fontsource-variable/fraunces": "^5.3.0",

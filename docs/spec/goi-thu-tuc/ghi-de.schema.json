@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ghi-de.yaml: lớp tỉnh, lệ phí và căn cứ thêm (bản nháp)",
+  "type": "object",
+  "properties": {
+    "offers": {
+      "type": "object",
+      "required": ["@type", "price", "priceCurrency", "description"],
+      "properties": {
+        "@type": { "const": "Offer" },
+        "price": { "type": "number", "minimum": 0 },
+        "priceCurrency": { "type": "string" },
+        "description": { "type": "string" }
+      }
+    },
+    "can_cu_them": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "trich"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9-]+/dieu-\\d+$" },
+          "trich": { "type": "string", "maxLength": 300 }
+        }
+      }
+    }
+  },
+  "dependentRequired": { "offers": ["can_cu_them"] }
+}

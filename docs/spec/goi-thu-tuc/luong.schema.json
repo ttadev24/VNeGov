@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "luong.yaml: lớp tỉnh, các bước xử lý (bản nháp)",
+  "type": "object",
+  "required": ["buoc"],
+  "properties": {
+    "buoc": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["ma", "ten", "vai", "so_gio"],
+        "properties": {
+          "ma": { "type": "string" },
+          "ten": { "type": "string" },
+          "vai": { "enum": ["mot-cua", "cong-chuc", "lanh-dao"] },
+          "so_gio": { "type": "number", "minimum": 0 }
+        }
+      }
+    }
+  }
+}
