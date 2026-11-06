@@ -23,7 +23,7 @@ import { GENERIC_ERROR, HttpError, refuse } from './forms.js'
 import { instance } from './instance.js'
 import { LOCKED_FIELDS, compose, defaultFlow, diffServices, guardErrors, lockedValues, provinceFiles } from './layers.js'
 import { NATIONAL, buildPackage, bumpMinor, compareVersions, fileNameOf, fingerprintOf, formatRef, instanceKey, parseRef, readPackage, refOf, verifySignature } from './package.js'
-import { cachedPackages } from './sources.js'
+import { cachedPackages, isKey } from './sources.js'
 
 export const STEPS = ['fetch', 'verify', 'schema', 'compose', 'guards', 'deploy', 'ledger']
 
@@ -160,7 +160,8 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   const installing = new Set()
 
   const claim = (code) => {
-    if (installing.has(code)) throw new HttpError(409, `Thủ tục ${code} đang được cài`)
+    // busy: another install of the code is running, which says nothing about the package, so it is not a refusal.
+    if (installing.has(code)) throw Object.assign(new HttpError(409, `Thủ tục ${code} đang được cài`), { busy: true })
     installing.add(code)
   }
   async function withLock(code, work) {
@@ -176,8 +177,11 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
 
   // Returns whether the refusal reached the ledger, so a retry can try to write it again.
   async function recordRefusal(ref, err, actor) {
+    if (err.busy) return true
+    // The ledger is kept for good, so internal error text is not written into it.
+    const reason = err instanceof HttpError ? err.message : GENERIC_ERROR
     try {
-      await event(await bffToken(), { kind: 'tu-choi', package_ref: ref ?? UNKNOWN_REF, reason: err.message.slice(0, MAX_REASON), actor })
+      await event(await bffToken(), { kind: 'tu-choi', package_ref: ref ?? UNKNOWN_REF, reason: reason.slice(0, MAX_REASON), actor })
       return true
     } catch (ledgerErr) {
       log.error({ err: ledgerErr }, 'could not record a refused package')
@@ -232,7 +236,9 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       if (got) return { ...got, repair: Boolean(held) }
     }
     if (!failure) throw new HttpError(404, `Không tìm thấy gói ${ref} trong kho hay trên nguồn nào đang bật`)
-    throw new HttpError(failure.status ?? 502, `${failure.message} (đã thử ${tried} bản)`)
+    // Only messages written for users reach the browser; an S3 or parser error text stays in the log.
+    const [status, message] = failure instanceof HttpError ? [failure.status, failure.message] : [502, GENERIC_ERROR]
+    throw new HttpError(status, `${message} (đã thử ${tried} bản)`)
   }
 
   // A package is immutable once held, and two refs can map to one file name because codes and publishers may hold "-".
@@ -471,6 +477,8 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const own = instanceKey()
     const nationalKey = process.env.NATIONAL_PUBLIC_KEY
     const nationalUrl = process.env.NATIONAL_SOURCE_URL
+    // A wrong key would make every national package fail its signature check, which blames the package, not the setting.
+    if (nationalKey && !isKey(nationalKey)) throw new Error('NATIONAL_PUBLIC_KEY phải là khoá công khai Ed25519 32 byte (mã base64)')
     const publishers = [{ id: me.id, name: me.publisherName, public_key: own.publicKey, fingerprint: own.fingerprint, added_by: SYSTEM_ACTOR }]
     if (nationalKey) publishers.push({ ...NATIONAL, public_key: nationalKey, fingerprint: fingerprintOf(nationalKey), added_by: SYSTEM_ACTOR })
     await gw(svc, '/data/trusted_publishers', { ...upsert, body: publishers })
@@ -489,12 +497,15 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   // Datasets come from cached catalogs only, so a dead source never slows or breaks the listing.
   async function available(q = '') {
     const svc = await bffToken()
-    const [rows, trusted, installs, articles] = await Promise.all([
+    const [rows, trusted, installs, articles, kept] = await Promise.all([
       sources.catalogs(),
       gw(svc, '/data/trusted_publishers?select=id,name'),
       gw(svc, '/data/installations?select=service_code,package_ref'),
       gw(svc, '/data/law_articles?select=id&replaced_by=not.is.null'),
+      gw(svc, '/data/packages?select=code,publisher_id,version'),
     ])
+    // A pulled national package is held but never runs, so it is told apart from one still to fetch.
+    const held = new Set(kept.map((p) => formatRef(p.code, p.publisher_id, p.version)))
     const names = new Map(trusted.map((t) => [t.id, t.name]))
     const running = new Set(installs.map((i) => i.package_ref))
     const replaced = new Set(articles.map((a) => a.id))
@@ -522,7 +533,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
         found.push({
           ref: d.ref, code, name: d.name, publisher, publisherName: names.get(publisher) ?? publisher, layer: d.layer, version: d.version,
           effectiveFrom: d.effectiveFrom, reviewed: d.reviewed, legalOk: !d.legislation.some((id) => replaced.has(id)), sourceName: source.name,
-          installed: running.has(d.ref), trusted: names.has(publisher), provinces: holders.get(code)?.size ?? 0,
+          installed: running.has(d.ref), held: held.has(d.ref), trusted: names.has(publisher), provinces: holders.get(code)?.size ?? 0,
         })
       }
     }
@@ -670,19 +681,26 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     return planned
   }
 
-  // Publishing over the service row clears its draft, so a designer's work in progress is put back afterwards.
+  // Publishing over the service row clears its draft, so a designer's work in progress is put back afterwards,
+  // also when a later step fails: the deploy may already have cleared it.
   async function keepingDraft(svc, code, work, done = 'nâng cấp') {
     const [row] = await gw(svc, `/data/services?code=eq.${enc(code)}&select=draft`)
-    const result = await work()
-    if (row?.draft) {
-      try {
-        await gw(svc, `/data/services?code=eq.${enc(code)}`, { method: 'PATCH', body: { draft: row.draft } })
-      } catch (err) {
-        log.error({ err, code }, 'package changed but the Studio draft was not put back')
-        throw new HttpError(502, `Thủ tục ${code} đã được ${done} nhưng chưa giữ lại được bản nháp ở Xưởng`)
+    let finished = false
+    try {
+      const result = await work()
+      finished = true
+      return result
+    } finally {
+      if (row?.draft) {
+        try {
+          await gw(svc, `/data/services?code=eq.${enc(code)}`, { method: 'PATCH', body: { draft: row.draft } })
+        } catch (err) {
+          log.error({ err, code }, 'the Studio draft was not put back')
+          // A failed work keeps its own error; only a finished one reports the lost draft.
+          if (finished) throw new HttpError(502, `Thủ tục ${code} đã được ${done} nhưng chưa giữ lại được bản nháp ở Xưởng`)
+        }
       }
     }
-    return result
   }
 
   const apply = (svc, code, planned, from, actor) => keepingDraft(svc, code, () => install(planned.request(from), actor, UPGRADE))

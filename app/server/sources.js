@@ -48,7 +48,7 @@ function baseOf(url) {
 }
 
 // The canonical re-encoding keeps two spellings of one key from counting as two keys.
-const isKey = (v) => isText(v) && Buffer.from(v, 'base64').length === KEY_BYTES && Buffer.from(v, 'base64').toString('base64') === v
+export const isKey = (v) => isText(v) && Buffer.from(v, 'base64').length === KEY_BYTES && Buffer.from(v, 'base64').toString('base64') === v
 
 function parseDataset(d) {
   const ref = d?.['x:ref']
@@ -163,7 +163,8 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch }) {
       return row
     } catch (err) {
       // A pin with no source behind it would trust the key without the designer ever seeing the source listed.
-      if (!pinned) await gw(svc, `/data/trusted_publishers?id=eq.${enc(publisher.id)}`, { method: 'DELETE' })
+      // If the clean-up fails too, the original error is still the one the designer sees and acts on.
+      if (!pinned) await gw(svc, `/data/trusted_publishers?id=eq.${enc(publisher.id)}`, { method: 'DELETE' }).catch(() => {})
       throw err
     }
   }
