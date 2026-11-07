@@ -17,16 +17,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { createHash } from 'node:crypto'
 import { PassThrough, Readable } from 'node:stream'
 import { GENERIC_ERROR, HttpError, isCalendarDate } from '../forms.js'
 import { CODE, designerOnly } from '../designer.js'
 import { instance } from '../instance.js'
 import { catalogLd } from '../ld.js'
-import { instanceKey, parseRef } from '../package.js'
+import { parseRef } from '../package.js'
 
 const enc = encodeURIComponent
 const PUBLIC_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute' } }
-const CATALOG_COLUMNS = 'code,publisher_id,version,layer,name,effective_from,reviewed,based_on,legislation,sha256,file'
+const CATALOG_COLUMNS = 'code,publisher_id,version,layer,name,effective_from,reviewed,based_on,legislation,sha256,manifest_sha256,chain,fetched_at,file'
 
 const withoutCatalog = ({ catalog: _, ...row }) => row
 const text = (value, what) => {
@@ -50,14 +51,37 @@ function dateFrom(value) {
   return date
 }
 
-export default async function packageRoutes(app, { gw, bffToken, getFile, store, sources }) {
-  // The mirror is the point: a package pulled from another source is served on from here under this instance's key.
-  app.get('/packages/catalog.jsonld', { config: PUBLIC_LIMIT }, async (_req, reply) => {
+export default async function packageRoutes(app, { gw, bffToken, getFile, store, sources, pki }) {
+  // Built once per request and sent as this exact string, so the bytes that are hashed are the bytes the client gets.
+  async function catalogBytes() {
     const me = instance()
-    const packages = await gw(await bffToken(), `/data/packages?select=${CATALOG_COLUMNS}&order=code,publisher_id,version`)
-    // Derived per request, not at import, so an app without a signing seed still builds; the cost is a key derivation.
-    const { publicKey } = instanceKey()
-    return reply.type('application/ld+json').send(catalogLd({ publisher: { id: me.id, name: me.publisherName, publicKey }, packages }))
+    const token = await bffToken()
+    const [packages, publishers] = await Promise.all([
+      gw(token, `/data/packages?select=${CATALOG_COLUMNS}&order=code,publisher_id,version`),
+      gw(token, '/data/trusted_publishers?select=id,name,public_key'),
+    ])
+    const byId = new Map(publishers.map((p) => [p.id, p]))
+    const newest = packages.reduce((max, p) => Math.max(max, new Date(p.fetched_at).getTime() || 0), 0)
+    const rows = packages.map(({ fetched_at: _, ...p }) => {
+      const outside = byId.get(p.publisher_id)
+      return outside ? { ...p, publisher_key: outside.public_key, publisher_name: outside.name } : p
+    })
+    return JSON.stringify(catalogLd({ publisher: { id: me.id, name: me.publisherName }, modified: new Date(newest).toISOString(), packages: rows }))
+  }
+
+  // The mirror is the point: a package pulled from another source is served on from here under this instance's certificate.
+  app.get('/packages/catalog.jsonld', { config: PUBLIC_LIMIT }, async (_req, reply) =>
+    reply.type('application/ld+json').send(await catalogBytes()))
+
+  // Signing is a call to OpenBao, so only a changed catalog is signed again.
+  let last = { sha256: null, signature: null }
+  app.get('/packages/catalog.jsonld.sig', { config: PUBLIC_LIMIT }, async () => {
+    const ready = pki?.()
+    if (!ready) throw new HttpError(503, 'Kho khoá chưa sẵn sàng, chưa ký được danh mục.')
+    const bytes = Buffer.from(await catalogBytes())
+    const sha256 = createHash('sha256').update(bytes).digest('hex')
+    if (last.sha256 !== sha256) last = { sha256, signature: await ready.signer.sign(bytes) }
+    return { sha256, signature: last.signature, chain: ready.signer.chainPem }
   })
 
   // The name is only ever a lookup value in the packages table; storage is reached by the stored key, never by this string.

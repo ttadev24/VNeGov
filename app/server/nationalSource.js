@@ -17,6 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { resolve } from 'node:path'
@@ -57,15 +58,20 @@ export async function buildNationalSource({ releases, readData: read, signer, pu
     const pkg = readPackage(gz)
     rows.push({
       code: r.code, publisher_id: publisher.id, version: r.version, layer: manifest.lop, name: manifest.ten, effective_from: r.effectiveFrom,
-      reviewed: manifest.tham_dinh, based_on: manifest.dua_tren, legislation: pkg.data['thu-tuc.yaml'].legislation, sha256: pkg.sha256, file,
+      reviewed: manifest.tham_dinh, based_on: manifest.dua_tren, legislation: pkg.data['thu-tuc.yaml'].legislation, sha256: pkg.sha256, manifest_sha256: pkg.manifestSha256, chain: pkg.chainPem, file,
     })
   }
-  // shortcut: the catalog is not signed yet and carries no key; a province trusts each package through its chain.
-  return { catalog: catalogLd({ publisher, packages: rows }), archives }
+  const catalog = catalogLd({ publisher, modified: new Date().toISOString(), packages: rows })
+  // Signed once at startup: the catalog is fixed for the life of the process.
+  const bytes = Buffer.from(JSON.stringify(catalog))
+  const catalogSig = JSON.stringify({
+    sha256: createHash('sha256').update(bytes).digest('hex'), signature: await signer.sign(bytes), chain: signer.chainPem,
+  })
+  return { catalog, catalogSig, archives }
 }
 
 // Lookups go through the in-memory map only, so a client-supplied name never reaches the disk.
-export const nationalServer = ({ catalog, archives, rootPem }) => createServer((req, res) => {
+export const nationalServer = ({ catalog, catalogSig, archives, rootPem }) => createServer((req, res) => {
   if (req.method !== 'GET') return res.writeHead(405, { allow: 'GET' }).end()
   let pathname
   try {
@@ -77,6 +83,7 @@ export const nationalServer = ({ catalog, archives, rootPem }) => createServer((
   if (pathname === '/pki/goc.crt' && rootPem) return res.writeHead(200, { 'content-type': 'application/x-pem-file' }).end(rootPem)
   const name = pathname.startsWith(PREFIX) ? pathname.slice(PREFIX.length) : null
   if (name === 'catalog.jsonld') return res.writeHead(200, { 'content-type': 'application/ld+json' }).end(JSON.stringify(catalog))
+  if (name === 'catalog.jsonld.sig' && catalogSig) return res.writeHead(200, { 'content-type': 'application/json' }).end(catalogSig)
   const gz = name === null ? undefined : archives.get(name)
   if (!gz) return res.writeHead(404).end()
   return res.writeHead(200, { 'content-type': 'application/gzip' }).end(gz)

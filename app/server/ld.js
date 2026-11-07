@@ -95,13 +95,18 @@ export const articleLd = (article, law) => ({
   ...(article.replaced_by ? { isReplacedBy: articleUri(article.replaced_by) } : {}),
 })
 
-/** publisher: { id, name, publicKey }; packages: rows { code, publisher_id, version, layer, name, effective_from, reviewed, based_on, legislation, sha256, file }. */
-export const catalogLd = ({ publisher, packages }) => ({
+/**
+ * publisher: { id, name, publicKey? } (a key only for an ngoai- signer); modified: ISO time of the newest package;
+ * packages: rows { code, publisher_id, version, layer, name, effective_from, reviewed, based_on, legislation, sha256, manifest_sha256, file,
+ * chain?, publisher_key?, publisher_name? }.
+ */
+export const catalogLd = ({ publisher, modified, packages }) => ({
   '@context': { dcat: 'http://www.w3.org/ns/dcat#', dcterms: CONTEXT.dcterms, x: CONTEXT.x },
   '@type': 'dcat:Catalog',
   'dcterms:publisher': publisher.name,
   'x:publisherId': publisher.id,
-  'x:publicKey': publisher.publicKey,
+  'dcterms:modified': modified,
+  ...(publisher.publicKey ? { 'x:publicKey': publisher.publicKey } : {}),
   'dcat:dataset': packages.map((p) => ({
     '@type': 'dcat:Dataset',
     'dcterms:identifier': p.code,
@@ -115,6 +120,9 @@ export const catalogLd = ({ publisher, packages }) => ({
     'x:basedOn': p.based_on,
     'x:legislation': p.legislation,
     'x:sha256': p.sha256,
+    'x:manifestSha256': p.manifest_sha256,
+    ...(p.chain ? { 'x:chain': p.chain } : {}),
+    ...(p.publisher_key ? { 'x:publicKey': p.publisher_key, 'x:publisherName': p.publisher_name } : {}),
     // Relative on purpose: the catalog is served beside its files, wherever a mirror hosts them.
     'dcat:distribution': { '@type': 'dcat:Distribution', 'dcat:downloadURL': p.file, 'dcat:mediaType': 'application/gzip' },
   })),

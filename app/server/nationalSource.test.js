@@ -25,6 +25,8 @@ import { get } from 'node:http'
 import { sign } from 'node:crypto'
 import { readPackage, verifyPackage } from './package.js'
 import { readData } from './seed.js'
+import { createHash } from 'node:crypto'
+import { verifyChainSigned } from './trust.js'
 import { buildNationalSource, loadReleases, nationalServer } from './nationalSource.js'
 
 const fx = (name) => readFileSync(new URL(`./fixtures/pki/${name}.pem`, import.meta.url), 'utf8')
@@ -65,6 +67,26 @@ test('catalog describes the built packages', async () => {
   const file = d['dcat:distribution']['dcat:downloadURL']
   assert.ok(archives.has(file))
   assert.equal(d['x:sha256'], readPackage(archives.get(file)).sha256)
+})
+
+test('national source serves a signed catalog', async () => {
+  const source = await build()
+  const server = nationalServer(source)
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const base = `http://127.0.0.1:${server.address().port}/packages/catalog.jsonld`
+    const bytes = Buffer.from(await (await fetch(base)).arrayBuffer())
+    const sig = await (await fetch(`${base}.sig`)).json()
+    assert.equal(sig.sha256, createHash('sha256').update(bytes).digest('hex'))
+    verifyChainSigned({ bytes, signature: sig.signature, chainPem: sig.chain, publisherId: 'quoc-gia', rootPems: [fx('goc')], what: 'Danh mục' })
+    const catalog = JSON.parse(bytes)
+    assert.match(catalog['dcterms:modified'], /^\d{4}-/)
+    assert.match(catalog['dcat:dataset'][0]['x:manifestSha256'], /^sha256:/)
+    assert.equal(catalog['dcat:dataset'][0]['x:chain'], fx('bo'))
+  } finally {
+    server.close()
+  }
 })
 
 test('overrides change a release', async () => {
