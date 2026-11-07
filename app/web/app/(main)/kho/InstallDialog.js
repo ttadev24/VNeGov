@@ -21,6 +21,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { apiStream } from '../../../lib/api.js'
+import { SignatureBlock } from './SignatureBlock.js'
 
 // The ids are the server's STEPS (packageStore.js); the labels are what the designer reads.
 const STEPS = [
@@ -120,6 +121,7 @@ export default function InstallDialog({ pkg, file, onClose }) {
       <div ref={box} className="kho-dialog" role="dialog" aria-modal="true" aria-labelledby="h-install" tabIndex={-1} onKeyDown={onKeyDown}>
         <h3 id="h-install">{file ? `Cài từ tệp ${file.name}` : `Cài gói ${pkg.name}`}</h3>
         <p className="doc-meta">{file ? `Tệp từ máy của bạn · ${sizeOf(file.size)}` : pkg.ref}</p>
+        {pkg?.signature && (pkg.signature.status === 'chung-thu' || pkg.signature.status === 'dau-van-tay') && <SignatureBlock signature={pkg.signature} />}
         <p className="kho-clock" aria-hidden="true">{seconds(doneMs ?? elapsed)}</p>
         <p className="sr-only" role="status">{announce}</p>
 
