@@ -69,13 +69,21 @@ export default function InstallDialog({ pkg, file, onClose }) {
       else await apiStream('/packages/install', { body: { ref: pkg.ref, overwrite } }, onLine)
       setResult(last ?? { done: false, message: DROPPED })
     } catch (e) {
-      // A malformed stream line is a SyntaxError whose text is the parser's, not something to show.
-      setResult({ done: false, message: e instanceof SyntaxError ? UNREADABLE : e.message, errors: e.errors })
+      // A malformed stream line is a SyntaxError and a connection lost mid-stream a TypeError; neither text is for the designer.
+      const message = e instanceof SyntaxError ? UNREADABLE : e instanceof TypeError ? DROPPED : e.message
+      setResult({ done: false, message, errors: e.errors })
     } finally {
       setElapsed(performance.now() - began.current)
       setRunning(false)
     }
   }
+
+  // Declared before the effect that starts the install, which moves focus into the dialog: the opener is read first.
+  useEffect(() => {
+    const opener = document.activeElement
+    box.current.focus()
+    return () => opener?.focus?.()
+  }, [])
 
   // The guard keeps development's double-invoked effect from installing twice.
   useEffect(() => {
@@ -89,12 +97,6 @@ export default function InstallDialog({ pkg, file, onClose }) {
     const id = setInterval(() => setElapsed(performance.now() - began.current), 100)
     return () => clearInterval(id)
   }, [running])
-
-  useEffect(() => {
-    const opener = document.activeElement
-    box.current.focus()
-    return () => opener?.focus?.()
-  }, [])
 
   function onKeyDown(e) {
     if (e.key === 'Escape' && !running) return onClose()

@@ -1,4 +1,24 @@
-<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!--
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+-->
 # Chạy nhiều instance trên một máy
 
 Mỗi tỉnh là một stack riêng: Keycloak, cơ sở dữ liệu, kho tệp, cổng API và ứng dụng đều riêng; chỉ Ollama dùng chung vì GPU 4 GB không chứa nổi hai bản. README vẫn chỉ hướng dẫn một instance (`./scripts/init-env.sh && docker compose up -d`); hướng dẫn này dành cho demo hai tỉnh trên một laptop.
@@ -34,7 +54,7 @@ Stack quốc gia chạy `PKI_MODE=goc`: tạo gốc `VNeGov Gốc Quốc gia (m�
 
 Hết giờ thì `openbao-init` thoát 1 và chỉ dẫn cách chạy lại; khoá và CSR vẫn giữ. Chạy `docker compose --env-file .env.<id> up -d openbao openbao-init` rồi chạy lễ cấp. Sau khi đã cấp, các lần `up -d` sau không cần lễ cấp nữa, vì CA đã nằm trong volume.
 
-Mọi lệnh `docker compose` của một instance phải có `--env-file .env.<id>`; thiếu thì Compose dùng nhầm `.env` của stack mặc định.
+Lệnh đầu dựng Nguồn quốc gia (`compose.source.yml`), hai instance cài gói quốc gia từ đó. Mọi lệnh `docker compose` của một instance phải có `--env-file .env.<id>`; thiếu thì Compose dùng nhầm `.env` của stack mặc định.
 
 Đồng Nai dùng Ollama của `hcm` qua bí danh `ollama-shared`, nên chạy `hcm` trước. Ollama của `hcm` dùng lại volume mô hình `vnegov_ollama` của stack mặc định, không tải lại 3,7 GB.
 
@@ -64,7 +84,7 @@ ENV_FILE=.env.hcm ./scripts/smoke.sh
 
 ## Kiểm tra liên thông
 
-`test-federation.sh` chạy trọn kịch bản nghiệm thu trên ba stack thật, mất khoảng 4 phút:
+`test-federation.sh` chạy trọn kịch bản nghiệm thu trên ba stack thật, mất khoảng 4 phút. Script cần bash 4 trở lên; macOS chỉ có sẵn bash 3.2, cài thêm bằng `brew install bash`:
 
 1. Dừng Nguồn quốc gia, Đồng Nai cài gói của TP.HCM dưới 30 giây, gói bị sửa một byte thì bị từ chối, quay lại, gỡ rồi cài lại.
 2. Luật quốc gia đổi: script tạo lại Nguồn quốc gia với `NATIONAL_RELEASES=data/national/releases-2.json` (bản quốc gia 2.0.0 rút thời hạn từ `P1D` xuống `PT4H`). Màn so sánh và nút Nâng cấp chặn luồng 8 giờ; Đồng Nai sửa luồng còn 4 giờ ở Xưởng, nâng cấp, quay lại, hẹn nâng cấp, rồi để bộ hẹn giờ tự nâng cấp khi đến ngày (script đặt `scheduled_from` về hôm qua bằng `psql`, chờ tối đa 90 giây). Sau cùng Đồng Nai quay lại, gỡ thủ tục, và TP.HCM thêm Đồng Nai làm nguồn, thấy các gói `2.000815/dong-nai@...`.

@@ -635,6 +635,13 @@ test('pull stores a national package without touching services or installations'
   assert.deepEqual(w.events, [])
 })
 
+test('a pulled national package is listed as held, so the page stops offering to fetch it', async () => {
+  const w = world({ sources: nationalSource(), trusted: [{ id: 'quoc-gia', name: 'Bộ Tư pháp', public_key: null }], catalogs: [source('a', 'quoc-gia', [entry(NATIONAL_REF)])] })
+  assert.equal((await w.store.available('')).find((r) => r.ref === NATIONAL_REF).held, false)
+  await w.store.pull(NATIONAL_REF, 'quantri')
+  assert.equal((await w.store.available('')).find((r) => r.ref === NATIONAL_REF).held, true)
+})
+
 test('pull of a package already held stores nothing', async () => {
   const bytes = nationalPackage()
   const row = heldRow(bytes)
@@ -727,7 +734,7 @@ test('available lists enabled sources once per ref, marks installed and trusted,
   assert.deepEqual(rows.map((r) => r.ref), [NATIONAL_REF, DN_REF])
   assert.deepEqual(rows[0], {
     ref: NATIONAL_REF, code: CODE, name: 'Chứng thực bản sao', publisher: 'quoc-gia', publisherName: 'Bộ Tư pháp', layer: 'quoc-gia', version: '1.0.0',
-    effectiveFrom: '2026-01-01', reviewed: false, legalOk: true, sourceName: 'a', installed: true, trusted: true, provinces: 2,
+    effectiveFrom: '2026-01-01', reviewed: false, legalOk: true, sourceName: 'a', installed: true, held: false, trusted: true, provinces: 2,
   })
   assert.deepEqual([rows[1].installed, rows[1].trusted, rows[1].publisherName], [false, false, 'dong-nai'])
 })
@@ -1162,6 +1169,49 @@ test('a Studio draft survives an upgrade now and a scheduled one', async (t) => 
   assert.deepEqual([later.tables.services[0].draft, later.tables.services[0].jsonld.identifier], [draft, CODE])
 })
 
+test('a Studio draft survives an upgrade that fails after the deploy cleared it', async (t) => {
+  const draft = { name: 'Đang soạn', 'x:fields': FIELDS }
+  const w = dongNaiWorld(t, { services: [{ code: CODE, status: 'xuat-ban', draft }] })
+  w.faults.installations = new Error('PostgREST down')
+  await assert.rejects(w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri'), (e) => e.status === 502 && /sổ cài/.test(e.message))
+  assert.equal(w.tables.services[0].jsonld.identifier, CODE)
+  assert.deepEqual(w.tables.services[0].draft, draft)
+})
+
+test('retrying a national upgrade that failed after the deploy reuses the package it signed, not a new version', async (t) => {
+  const w = dongNaiWorld(t)
+  const own = () => w.tables.packages.filter((p) => p.publisher_id === 'dong-nai').map((p) => p.version).sort()
+  w.faults.installations = new Error('PostgREST down')
+  await assert.rejects(w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri'), { status: 502 })
+  await assert.rejects(w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri'), { status: 502 })
+  w.faults.installations = null
+  const { ref } = await w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri')
+  assert.deepEqual(own(), ['1.0.0', '1.1.0'])
+  assert.deepEqual([ref, w.tables.installations[0].national_ref], [`${CODE}/dong-nai@1.1.0`, NATIONAL_2])
+})
+
+test('an upgrade rolled back and scheduled again signs a package that starts on the due day', async (t) => {
+  const w = dongNaiWorld(t)
+  assert.equal((await w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri')).ref, `${CODE}/dong-nai@1.1.0`)
+  await w.store.rollback(CODE, 'quantri')
+  assert.deepEqual(await w.store.upgrade(CODE, NATIONAL_2, '2099-01-01', 'quantri'), { scheduled: '2099-01-01' })
+  assert.deepEqual(await w.store.applyDue(new Date('2099-01-02T03:00:00Z')), [CODE])
+  const [row] = w.tables.installations
+  assert.equal(row.package_ref, `${CODE}/dong-nai@1.2.0`)
+  assert.equal(w.tables.packages.find((p) => p.publisher_id === 'dong-nai' && p.version === '1.2.0').effective_from, '2099-01-01')
+})
+
+test('a held own package built on another national layer is not reused', async (t) => {
+  const w = dongNaiWorld(t)
+  w.faults.installations = new Error('PostgREST down')
+  await assert.rejects(w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri'), { status: 502 })
+  w.faults.installations = null
+  const [held] = w.tables.packages.filter((p) => p.publisher_id === 'dong-nai' && p.version === '1.1.0')
+  held.based_on = { ...held.based_on, quoc_gia: `${CODE}/quoc-gia@1.0.0` }
+  const { ref } = await w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri')
+  assert.equal(ref, `${CODE}/dong-nai@1.2.0`)
+})
+
 test('a release made while a national upgrade is scheduled keeps the schedule, and the tick applies it to the released package', async (t) => {
   const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { hieuLuc: '2099-01-01' }) })
   assert.deepEqual(await w.store.upgrade(CODE, NATIONAL_2, '2099-01-01', 'quantri'), { scheduled: '2099-01-01' })
@@ -1350,6 +1400,14 @@ test('remove during an install of the same code answers 409 and changes nothing'
   assert.deepEqual([w.tables.installations.length, w.tables.services[0].status, w.events.some((e) => e.kind === 'go')], [1, 'xuat-ban', false])
   await w.store.remove(CODE, 'quantri')
   assert.equal(w.tables.installations.length, 0)
+})
+
+test('a second install of a code already being installed is busy, not a refused package', async (t) => {
+  const w = dongNaiWorld(t)
+  const running = w.store.install({ ref: DN_OWN }, 'quantri')
+  await assert.rejects(w.store.install({ ref: DN_OWN }, 'quantri'), (e) => e.status === 409 && /đang được cài/.test(e.message))
+  await running
+  assert.equal(w.events.some((e) => e.kind === 'tu-choi'), false)
 })
 
 test('a second remove answers 404 without saying the code is unpackaged', async (t) => {

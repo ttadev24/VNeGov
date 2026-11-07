@@ -43,6 +43,7 @@ function PackageRow({ p, busy, onInstall, onPull }) {
   const national = p.layer === 'quoc-gia'
   let action
   if (p.installed) action = <span className="kho-state"><span aria-hidden="true">✓</span> Đã cài</span>
+  else if (national && p.held) action = <span className="kho-state"><span aria-hidden="true">✓</span> Đã lấy về</span>
   else if (!p.trusted) action = <span className="kho-state">Cần tin cậy nhà phát hành ở thẻ Nguồn</span>
   else if (national) action = <button type="button" className="primary" disabled={busy} aria-label={`Lấy về ${p.name}`} onClick={() => onPull(p)}>Lấy về</button>
   else action = <button type="button" className="primary" disabled={busy} aria-label={`Cài gói ${p.name}`} onClick={() => onInstall(p)}>Cài gói</button>
@@ -291,7 +292,7 @@ function UpdatesTab({ updates, failed, retry, busy, openers, goSources, onCompar
   )
 }
 
-function SourcesTab({ sources, busy, run, reload, setNotice }) {
+function SourcesTab({ sources, failed, retry, busy, run, reload, setNotice }) {
   const [url, setUrl] = useState('')
   const [preview, setPreview] = useState(null)
 
@@ -312,7 +313,7 @@ function SourcesTab({ sources, busy, run, reload, setNotice }) {
     await reload()
   })
 
-  if (!sources) return <Skeleton />
+  if (!sources) return failed ? <Retry retry={retry} /> : <Skeleton />
   return (
     <>
       <div className="actions kho-toolbar">
@@ -485,7 +486,7 @@ export default function Kho() {
             <Compare key={comparing.target} item={comparing} from={runningRef(comparing)} signer={signerOf(comparing.target)}
               onClose={() => closeCompare()} onDone={closeCompare} />
           )}
-          {tab === 'sources' && <SourcesTab sources={sources} busy={!!busy} run={run} reload={reload} setNotice={setNotice} />}
+          {tab === 'sources' && <SourcesTab sources={sources} failed={!!error} retry={retry} busy={!!busy} run={run} reload={reload} setNotice={setNotice} />}
 
           {installing && <InstallDialog key={installing.file?.name ?? installing.ref} pkg={installing.file ? undefined : installing} file={installing.file} onClose={closeInstall} />}
           {confirming && <ConfirmDialog key={`${confirming.action} ${confirming.p.service_code}`} action={confirming.action} p={confirming.p} onClose={closeConfirm} />}

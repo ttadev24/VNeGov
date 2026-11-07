@@ -43,6 +43,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
   --serif: 'Fraunces Variable', 'Noto Serif', Georgia, serif;
   --sans: 'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   --r-sm: 10px;
   --r: 16px;
   --r-lg: 24px;
@@ -386,7 +387,7 @@ summary { cursor: pointer; }
 .kho-toolbar { border-top: 0; margin-top: 0; padding-top: 0; }
 .kho-toolbar .lead { margin: 0; }
 .kho-url, .kho-fp { overflow-wrap: anywhere; }
-.kho-fp { font-family: ui-monospace, 'Cascadia Code', Menlo, monospace; font-size: 0.85rem; }
+.kho-fp { font-family: var(--font-mono); font-size: 0.85rem; }
 .kho-skeleton { min-height: 6rem; background: linear-gradient(90deg, var(--surface-2), var(--surface), var(--surface-2)); background-size: 200% 100%; animation: kho-shimmer 1.4s linear infinite; }
 @keyframes kho-shimmer { to { background-position: -200% 0; } }
 .kho-switch { flex-shrink: 0; display: inline-flex; align-items: center; gap: 0.6rem; min-height: 44px; padding: 0 0.5rem; background: none; border: 0; cursor: pointer; font-weight: 600; font-size: 0.9rem; }
@@ -409,7 +410,7 @@ summary { cursor: pointer; }
 .kho-why { grid-column: 2 / -1; }
 .kho-chip[data-tone='info'] { background: var(--info-bg); color: var(--info); }
 .row > a.secondary { flex-shrink: 0; text-decoration: none; }
-.kho-row-actions { flex-shrink: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
+.row > .kho-row-actions { flex: 0 0 auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
 .kho-compare h3 { margin-bottom: 0.25rem; }
 .kho-label { margin: 1.5rem 0 0.5rem; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-soft); }
 .kho-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.92rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
@@ -417,7 +418,7 @@ summary { cursor: pointer; }
 .kho-table thead th { font-size: 0.82rem; font-weight: 600; color: var(--ink-soft); }
 .kho-table tbody th { width: 22%; font-weight: 700; }
 .kho-table tbody tr:last-child > * { border-bottom: 0; }
-.kho-table del, .kho-table ins { padding: 0.05rem 0.3rem; border-radius: 6px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.kho-table del, .kho-table ins { padding: 0.05rem 0.3rem; border-radius: var(--r-sm); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .kho-table del { background: var(--danger-bg); color: var(--danger); }
 .kho-table ins { background: var(--ok-bg); color: var(--ok); text-decoration: none; font-weight: 600; }
 .kho-cite { margin: 0.5rem 0 0.75rem; }
@@ -425,7 +426,7 @@ summary { cursor: pointer; }
 .kho-excerpts > div { padding: 0.65rem 0.85rem; border-radius: var(--r-sm); background: var(--surface-2); font-size: 0.88rem; overflow-wrap: anywhere; }
 .kho-excerpts p { margin: 0.25rem 0 0; }
 .kho-kept { margin-top: 0.5rem; }
-.kho-guards { margin-top: 1.25rem; border: 2px solid #fca5a5; }
+.kho-guards { margin-top: 1.25rem; border: 2px solid var(--danger); }
 .kho-guards a { color: inherit; font-weight: 600; }
 .kho-upgrade { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 0.75rem 1rem; margin-top: 1.25rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }
 .kho-upgrade label { display: block; margin-bottom: 0.3rem; font-size: 0.875rem; font-weight: 700; }
@@ -446,4 +447,6 @@ summary { cursor: pointer; }
   .kho-excerpts { grid-template-columns: 1fr; }
   .kho-upgrade, .kho-upgrade .choices { flex-direction: column; align-items: stretch; }
   .kho-upgrade input { max-width: none; }
+  .row > .kho-row-actions { flex-basis: 100%; justify-content: flex-start; }
+  .row[data-domain] > .kho-row-actions { margin-left: 3.6rem; flex-basis: calc(100% - 3.6rem); }
 }

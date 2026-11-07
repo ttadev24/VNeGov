@@ -161,7 +161,8 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   const installing = new Set()
 
   const claim = (code) => {
-    if (installing.has(code)) throw new HttpError(409, `Thủ tục ${code} đang được cài`)
+    // busy: another install of the code is running, which says nothing about the package, so it is not a refusal.
+    if (installing.has(code)) throw Object.assign(new HttpError(409, `Thủ tục ${code} đang được cài`), { busy: true })
     installing.add(code)
   }
   async function withLock(code, work) {
@@ -177,8 +178,11 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
 
   // Returns whether the refusal reached the ledger, so a retry can try to write it again.
   async function recordRefusal(ref, err, actor) {
+    if (err.busy) return true
+    // The ledger is kept for good, so internal error text is not written into it.
+    const reason = err instanceof HttpError ? err.message : GENERIC_ERROR
     try {
-      await event(await bffToken(), { kind: 'tu-choi', package_ref: ref ?? UNKNOWN_REF, reason: err.message.slice(0, MAX_REASON), actor })
+      await event(await bffToken(), { kind: 'tu-choi', package_ref: ref ?? UNKNOWN_REF, reason: reason.slice(0, MAX_REASON), actor })
       return true
     } catch (ledgerErr) {
       log.error({ err: ledgerErr }, 'could not record a refused package')
@@ -238,7 +242,9 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       if (got) return { ...got, repair: Boolean(held) }
     }
     if (!failure) throw new HttpError(404, `Không tìm thấy gói ${ref} trong kho hay trên nguồn nào đang bật`)
-    throw new HttpError(failure.status ?? 502, `${failure.message} (đã thử ${tried} bản)`)
+    // Only messages written for users reach the browser; an S3 or parser error text stays in the log.
+    const [status, message] = failure instanceof HttpError ? [failure.status, failure.message] : [502, GENERIC_ERROR]
+    throw new HttpError(status, `${message} (đã thử ${tried} bản)`)
   }
 
   // A package is immutable once held, and two refs can map to one file name because codes and publishers may hold "-".
@@ -487,12 +493,15 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   // Datasets come from cached catalogs only, so a dead source never slows or breaks the listing.
   async function available(q = '') {
     const svc = await bffToken()
-    const [rows, trusted, installs, articles] = await Promise.all([
+    const [rows, trusted, installs, articles, kept] = await Promise.all([
       sources.catalogs(),
       gw(svc, '/data/trusted_publishers?select=id,name'),
       gw(svc, '/data/installations?select=service_code,package_ref'),
       gw(svc, '/data/law_articles?select=id&replaced_by=not.is.null'),
+      gw(svc, '/data/packages?select=code,publisher_id,version'),
     ])
+    // A pulled national package is held but never runs, so it is told apart from one still to fetch.
+    const held = new Set(kept.map((p) => formatRef(p.code, p.publisher_id, p.version)))
     const names = new Map(trusted.map((t) => [t.id, t.name]))
     const running = new Set(installs.map((i) => i.package_ref))
     const replaced = new Set(articles.map((a) => a.id))
@@ -520,7 +529,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
         found.push({
           ref: d.ref, code, name: d.name, publisher, publisherName: names.get(publisher) ?? publisher, layer: d.layer, version: d.version,
           effectiveFrom: d.effectiveFrom, reviewed: d.reviewed, legalOk: !d.legislation.some((id) => replaced.has(id)), sourceName: source.name,
-          installed: running.has(d.ref), trusted: names.has(publisher), provinces: holders.get(code)?.size ?? 0,
+          installed: running.has(d.ref), held: held.has(d.ref), trusted: names.has(publisher), provinces: holders.get(code)?.size ?? 0,
         })
       }
     }
@@ -632,13 +641,32 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const nat = national.accepted.manifest
     const manifest = ownManifest({ code, name: nat.ten, baseRef: target, installation, held, effectiveFrom: nat.hieu_luc_tu })
     const result = rebased(national.accepted, { manifest, data: running.accepted.data })
-    const request = (from) => {
-      const files = new Map([...running.accepted.files].filter(([name]) => name !== 'thu-tuc.jsonld'))
-      files.set('thu-tuc.jsonld', Buffer.from(JSON.stringify(result.service, null, 2)))
-      return { built: buildPackage({ ...manifest, hieu_luc_tu: from }, files, packageSigner) }
-    }
+    const files = new Map([...running.accepted.files].filter(([name]) => name !== 'thu-tuc.jsonld'))
+    files.set('thu-tuc.jsonld', Buffer.from(JSON.stringify(result.service, null, 2)))
     // The province files are kept, so replacing the running package loses nothing and needs no confirmation.
+    const reused = result.service && await signedBefore(svc, held, target, files)
+    // The signed date is part of the package: a schedule for another day gets a package that starts on that day.
+    const request = (from) => (reused?.manifest.hieu_luc_tu === from
+      ? { ref: refOf(reused.manifest) }
+      : { built: buildPackage({ ...manifest, hieu_luc_tu: from }, files, packageSigner) })
     return { ...result, manifest, confirm: null, effectiveFrom: nat.hieu_luc_tu, request }
+  }
+
+  // A rebase that failed after its package was kept is retried on the same files and day: reusing that package keeps
+  // one version per rebase instead of signing, and advertising in the catalog, a new one on every retry.
+  async function signedBefore(svc, held, target, files) {
+    const me = instance().id
+    const last = highestBy(held.filter((p) => p.publisher_id === me))
+    if (last?.based_on?.quoc_gia !== target) return null
+    try {
+      const { accepted } = await obtainSigned(svc, formatRef(last.code, me, last.version))
+      const same = accepted.files.size === files.size && [...files].every(([name, bytes]) => accepted.files.get(name)?.equals(bytes))
+      return same ? accepted : null
+    } catch (err) {
+      // An unreadable copy is only a missed reuse: a new version is signed as before.
+      log.error({ err, version: last.version }, 'held own package unreadable for reuse')
+      return null
+    }
   }
 
   async function direct(svc, target, installation) {
@@ -668,19 +696,26 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     return planned
   }
 
-  // Publishing over the service row clears its draft, so a designer's work in progress is put back afterwards.
+  // Publishing over the service row clears its draft, so a designer's work in progress is put back afterwards,
+  // also when a later step fails: the deploy may already have cleared it.
   async function keepingDraft(svc, code, work, done = 'nâng cấp') {
     const [row] = await gw(svc, `/data/services?code=eq.${enc(code)}&select=draft`)
-    const result = await work()
-    if (row?.draft) {
-      try {
-        await gw(svc, `/data/services?code=eq.${enc(code)}`, { method: 'PATCH', body: { draft: row.draft } })
-      } catch (err) {
-        log.error({ err, code }, 'package changed but the Studio draft was not put back')
-        throw new HttpError(502, `Thủ tục ${code} đã được ${done} nhưng chưa giữ lại được bản nháp ở Xưởng`)
+    let finished = false
+    try {
+      const result = await work()
+      finished = true
+      return result
+    } finally {
+      if (row?.draft) {
+        try {
+          await gw(svc, `/data/services?code=eq.${enc(code)}`, { method: 'PATCH', body: { draft: row.draft } })
+        } catch (err) {
+          log.error({ err, code }, 'the Studio draft was not put back')
+          // A failed work keeps its own error; only a finished one reports the lost draft.
+          if (finished) throw new HttpError(502, `Thủ tục ${code} đã được ${done} nhưng chưa giữ lại được bản nháp ở Xưởng`)
+        }
       }
     }
-    return result
   }
 
   const apply = (svc, code, planned, from, actor) => keepingDraft(svc, code, () => install(planned.request(from), actor, UPGRADE))
