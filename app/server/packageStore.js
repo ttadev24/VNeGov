@@ -649,13 +649,15 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     files.set('thu-tuc.jsonld', Buffer.from(JSON.stringify(result.service, null, 2)))
     // The province files are kept, so replacing the running package loses nothing and needs no confirmation.
     const reused = result.service && await signedBefore(svc, held, target, files)
-    if (reused) return { ...result, manifest: reused.manifest, confirm: null, effectiveFrom: nat.hieu_luc_tu, request: () => ({ ref: refOf(reused.manifest) }) }
-    const request = (from) => ({ built: buildPackage({ ...manifest, hieu_luc_tu: from }, files, instanceKey()) })
+    // The signed date is part of the package: a schedule for another day gets a package that starts on that day.
+    const request = (from) => (reused?.manifest.hieu_luc_tu === from
+      ? { ref: refOf(reused.manifest) }
+      : { built: buildPackage({ ...manifest, hieu_luc_tu: from }, files, instanceKey()) })
     return { ...result, manifest, confirm: null, effectiveFrom: nat.hieu_luc_tu, request }
   }
 
-  // A rebase that failed after its package was kept is retried on the same files: reusing that package keeps one
-  // version per rebase instead of signing, and advertising in the catalog, a new one on every retry.
+  // A rebase that failed after its package was kept is retried on the same files and day: reusing that package keeps
+  // one version per rebase instead of signing, and advertising in the catalog, a new one on every retry.
   async function signedBefore(svc, held, target, files) {
     const me = instance().id
     const last = highestBy(held.filter((p) => p.publisher_id === me))

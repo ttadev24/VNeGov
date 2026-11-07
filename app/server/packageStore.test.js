@@ -1163,6 +1163,17 @@ test('retrying a national upgrade that failed after the deploy reuses the packag
   assert.deepEqual([ref, w.tables.installations[0].national_ref], [`${CODE}/dong-nai@1.1.0`, NATIONAL_2])
 })
 
+test('an upgrade rolled back and scheduled again signs a package that starts on the due day', async (t) => {
+  const w = dongNaiWorld(t)
+  assert.equal((await w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri')).ref, `${CODE}/dong-nai@1.1.0`)
+  await w.store.rollback(CODE, 'quantri')
+  assert.deepEqual(await w.store.upgrade(CODE, NATIONAL_2, '2099-01-01', 'quantri'), { scheduled: '2099-01-01' })
+  assert.deepEqual(await w.store.applyDue(new Date('2099-01-02T03:00:00Z')), [CODE])
+  const [row] = w.tables.installations
+  assert.equal(row.package_ref, `${CODE}/dong-nai@1.2.0`)
+  assert.equal(w.tables.packages.find((p) => p.publisher_id === 'dong-nai' && p.version === '1.2.0').effective_from, '2099-01-01')
+})
+
 test('a held own package built on another national layer is not reused', async (t) => {
   const w = dongNaiWorld(t)
   w.faults.installations = new Error('PostgREST down')
