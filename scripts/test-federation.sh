@@ -37,9 +37,15 @@ DONG_NAI_ALIAS=http://app-dong-nai:8000
 MAX_INSTALL_MS=30000
 INSTALL_STEPS='fetch verify schema compose guards deploy ledger'
 UNREACHABLE='Không kết nối được'
+SIGNATURE_BROKEN='Chữ ký không hợp lệ: gói đã bị thay đổi sau khi Sở TP.HCM ký'
+FOREIGN_ROOT='Chứng thư của Sở TP.HCM không thuộc gốc tin cậy (mô phỏng) của instance này'
+ROOT_INVALID='NATIONAL_ROOT_CERT không phải chứng thư gốc hợp lệ'
+NATIONAL=http://localhost:8300
+OPENBAO_IMAGE=openbao/openbao:2.7.2@sha256:5046911075e137e154ce49ab051502f4ec7cf367d484ae4a4dce665d9b90561f
+FOREIGN_BAO=vnegov-goc-thu
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "$work"; docker stop "$FOREIGN_BAO" >/dev/null 2>&1 || true' EXIT
 
 fail() { echo "FAIL $1"; exit 1; }
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else fail "$1 (expected $2, got $3)"; fi; }
@@ -57,6 +63,15 @@ upload() { curl -s --max-time 120 -H "Authorization: Bearer $2" -H 'Content-Type
 finished() { tail -1 "$1" | jq -c 'if .done then true else . end'; }
 services_hash() { sql dong-nai "select md5(string_agg(s::text, '|' order by code)) from api.services s"; }
 refusals() { sql dong-nai "select count(*) from api.package_events where kind = 'tu-choi'"; }
+refuses() { # <label> <file> <message>: the upload is refused with this sentence, changes nothing and is in the ledger
+  local before count reply
+  before=$(services_hash)
+  count=$(refusals)
+  reply=$(upload "$DONG_NAI" "$(token 8280 quantri.dongnai dong-nai)" "$2" | tail -1)
+  check "$1 is refused" "$3" "$(jq -r .message <<<"$reply")"
+  check "$1 changes no service" "$before" "$(services_hash)"
+  check "$1 is in the ledger" "$((count + 1))" "$(refusals)"
+}
 
 # The app listens before it seeds, and the national source row is written by the last startup step.
 wait_ready() { # <id> <app> <keycloak port> <user>
@@ -75,13 +90,19 @@ wait_ready() { # <id> <app> <keycloak port> <user>
 # First, because a fresh clone has no .env.<id> and compose refuses a missing env file; existing files are kept as they are.
 ./scripts/init-instance.sh
 
-echo "This wipes the data of the hcm and dong-nai demo stacks (volumes pgdata, s3data, jwks of each)."
+echo "This wipes the data of the hcm and dong-nai demo stacks (volumes pgdata, s3data, jwks, openbao-data, openbao-init, pki of each)."
 for id in hcm dong-nai; do
   stack "$id" rm -sf
-  docker volume rm -f "${id}_pgdata" "${id}_s3data" "${id}_jwks" >/dev/null
+  docker volume rm -f "${id}_pgdata" "${id}_s3data" "${id}_jwks" "${id}_openbao-data" "${id}_openbao-init" "${id}_pki" >/dev/null
 done
 
-for id in quoc-gia hcm dong-nai; do stack "$id" up -d --build; done
+stack quoc-gia up -d --build
+# A single `up -d` would hang until PKI_WAIT_SECONDS: the app waits for openbao-init, which waits for the ceremony.
+for id in hcm dong-nai; do
+  stack "$id" up -d openbao openbao-init
+  ./scripts/pki-ceremony.sh "$id"
+  stack "$id" up -d --build
+done
 
 wait_ready hcm "$HCM" 8180 quantri
 wait_ready dong-nai "$DONG_NAI" 8280 quantri.dongnai
@@ -89,8 +110,7 @@ hcm=$(token 8180 quantri hcm)
 dongnai=$(token 8280 quantri.dongnai dong-nai)
 check "Đồng Nai starts without the procedure" 0 "$(sql dong-nai "select count(*) from api.services where code = '2.000815'")"
 
-fingerprint=$(post "$DONG_NAI" "$dongnai" /sources/preview "{\"url\":\"$HCM_ALIAS\"}" | jq -r .fingerprint)
-check "Đồng Nai adds the TP.HCM source" hcm "$(post "$DONG_NAI" "$dongnai" /sources "{\"url\":\"$HCM_ALIAS\",\"fingerprint\":\"$fingerprint\"}" | jq -r .publisher_id)"
+check "Đồng Nai adds the TP.HCM source" hcm "$(post "$DONG_NAI" "$dongnai" /sources "{\"url\":\"$HCM_ALIAS\"}" | jq -r .publisher_id)"
 
 post "$HCM" "$hcm" /sources/refresh '{}' >/dev/null
 check "TP.HCM pulls the national package" "$NATIONAL_REF" "$(post "$HCM" "$hcm" /packages/pull "{\"ref\":\"$NATIONAL_REF\"}" | jq -r .ref)"
@@ -108,7 +128,7 @@ stack quoc-gia stop
 post "$DONG_NAI" "$dongnai" /sources/refresh '{}' > "$work/sources.json"
 check "national source reports the outage" "$UNREACHABLE" "$(jq -r '.[] | select(.publisher_id == "quoc-gia") | .last_error' "$work/sources.json")"
 check "TP.HCM source stays healthy" null "$(jq -r '.[] | select(.publisher_id == "hcm") | .last_error' "$work/sources.json")"
-check "the TP.HCM package is listed" 1 "$(get "$DONG_NAI" "$dongnai" /packages | jq --arg ref "$HCM_REF" '[.packages[] | select(.ref == $ref and .trusted)] | length')"
+check "the TP.HCM package is listed" 1 "$(get "$DONG_NAI" "$dongnai" /packages | jq --arg ref "$HCM_REF" '[.packages[] | select(.ref == $ref)] | length')"
 
 dongnai=$(token 8280 quantri.dongnai dong-nai)
 post "$DONG_NAI" "$dongnai" /packages/install "{\"ref\":\"$HCM_REF\"}" > "$work/install.ndjson"
@@ -132,9 +152,10 @@ catalog=$(curl -s --max-time 30 "$DONG_NAI/packages/catalog.jsonld")
 check "Đồng Nai lists its own package" 1 "$(jq --arg ref "$DONG_NAI_REF" '[."dcat:dataset"[] | select(."x:ref" == $ref)] | length' <<<"$catalog")"
 check "its manifest names the TP.HCM package it came from" "$HCM_REF" "$(stack dong-nai exec -T app node --input-type=module -e '
 import { readPackage } from "./server/package.js"
+import { loadRoot } from "./server/trust.js"
 const res = await fetch("http://localhost:8000/packages/2.000815-dong-nai-1.0.0.tar.gz")
 if (!res.ok) throw new Error(`package: HTTP ${res.status}`)
-process.stdout.write(String(readPackage(Buffer.from(await res.arrayBuffer())).manifest.dua_tren.tinh))
+process.stdout.write(String(readPackage(Buffer.from(await res.arrayBuffer()), { root: loadRoot() }).manifest.dua_tren.tinh))
 ')"
 
 # A citizen of Đồng Nai files a request in the ward of the Đồng Nai officer.
@@ -163,6 +184,46 @@ check "refusal names the changed file" true "$(jq '.message | contains("luong.ya
 check "services did not change" "$services_before" "$(services_hash)"
 check "ledger records the refusal" "$((refusals_before + 1))" "$(refusals)"
 check "ledger chain holds" true "$(sql dong-nai "select api.verify_package_ledger() ->> 'ok'")"
+
+# One byte of the manifest changes; the signature and the chain stay as TP.HCM wrote them.
+stack dong-nai exec -T app node --input-type=module -e '
+import { LIMITS } from "./server/package.js"
+import { packTar, unpackTar } from "./server/tar.js"
+const res = await fetch("http://localhost:8000/packages/2.000815-hcm-1.0.0.tar.gz")
+if (!res.ok) throw new Error(`package: HTTP ${res.status}`)
+const files = unpackTar(Buffer.from(await res.arrayBuffer()), { maxBytes: LIMITS.unpacked })
+const manifest = files.get("manifest.yaml")
+const version = manifest.indexOf("phien_ban: 1.0.0")
+if (version < 0) throw new Error("manifest: no phien_ban: 1.0.0")
+manifest[version + "phien_ban: 1.0.".length] ^= 1
+process.stdout.write(packTar([...files]).toString("base64"))
+' | base64 -d > "$work/manifest-changed.tar.gz"
+refuses "a package with a changed manifest" "$work/manifest-changed.tar.gz" "$SIGNATURE_BROKEN"
+
+# A second tree issues the same names to the same publisher, under a root Đồng Nai never received.
+docker run -d --rm --name "$FOREIGN_BAO" --network vnegov-federation -e BAO_DEV_ROOT_TOKEN_ID=thu "$OPENBAO_IMAGE" server -dev >/dev/null
+docker run --rm --user 0 --network vnegov-federation -e "BAO_ADDR=http://$FOREIGN_BAO:8200" -e BAO_TOKEN=thu -e PKI_MODE=don -e INSTANCE_ID=hcm -e INSTANCE_NAME=TP.HCM \
+  -e "PKI_BASE_URL=http://$FOREIGN_BAO:8200" -e PKI_DIR=/tmp/pki -e INIT_DIR=/tmp/init -v "$PWD/platform/openbao:/openbao-scripts:ro" --entrypoint sh "$OPENBAO_IMAGE" /openbao-scripts/init.sh >/dev/null
+stack hcm run --rm --no-deps -T -e "OPENBAO_ADDR=http://$FOREIGN_BAO:8200" -e OPENBAO_TOKEN=thu app node --input-type=module -e '
+import { createBao } from "./server/bao.js"
+import { buildPackage, readPackage } from "./server/package.js"
+import { ensureSigner } from "./server/signer.js"
+import { loadRoot } from "./server/trust.js"
+const res = await fetch("http://app-hcm:8000/packages/2.000815-hcm-1.0.0.tar.gz")
+if (!res.ok) throw new Error(`package: HTTP ${res.status}`)
+const { manifest, files } = readPackage(Buffer.from(await res.arrayBuffer()), { root: loadRoot() })
+const signer = await ensureSigner(createBao(), { role: "goi", kvPath: "signers/goi", commonName: "Sở TP.HCM" })
+process.stdout.write(buildPackage(manifest, files, signer).toString("base64"))
+' | base64 -d > "$work/foreign-root.tar.gz"
+refuses "a package signed under another root" "$work/foreign-root.tar.gz" "$FOREIGN_ROOT"
+docker stop "$FOREIGN_BAO" >/dev/null
+
+# The CA is a certificate but not a root, so the app must stop instead of trusting it.
+ca=$(stack dong-nai exec -T app sed '/-----END CERTIFICATE-----/q' /pki/ca-chain.pem)
+exit_code=0
+started=$(NATIONAL_ROOT_CERT=$ca stack dong-nai run --rm --no-deps -T app node server/index.js 2>&1) || exit_code=$?
+check "a CA set as the root stops the app" true "$([ "$exit_code" -ne 0 ] && echo true || echo false)"
+check "the app says why it stopped" true "$(grep -qF "$ROOT_INVALID" <<<"$started" && echo true || echo false)"
 
 # Đồng Nai goes back to the TP.HCM package it replaced, takes the procedure down, and installs it again; requests already filed go on.
 dongnai=$(token 8280 quantri.dongnai dong-nai)
@@ -234,6 +295,7 @@ for _ in $(seq 30); do
   sleep 2
 done
 check "the national source is back" null "$(jq -r '.[] | select(.publisher_id == "quoc-gia") | .last_error' "$work/sources.json")"
+check "the restarted source serves the bytes TP.HCM pulled" "$(sql hcm "select sha256 from api.packages where code = '2.000815' and publisher_id = 'quoc-gia' and version = '1.0.0'")" "$(curl -s --max-time 30 "$NATIONAL/packages/catalog.jsonld" | jq -r --arg ref "$NATIONAL_REF" '."dcat:dataset"[] | select(."x:ref" == $ref) | ."x:sha256"')"
 check "Đồng Nai sees the national update" "$NATIONAL_REF $NATIONAL_NEXT_REF" "$(update_to)"
 
 dongnai=$(designer)
@@ -317,9 +379,8 @@ check "the citizen sees it approved after the removal" da-duyet "$(request_statu
 check "the removal keeps the Studio draft" '1 1 1' "$(draft_hours)"
 
 hcm=$(token 8180 quantri hcm)
-fingerprint=$(post "$HCM" "$hcm" /sources/preview "{\"url\":\"$DONG_NAI_ALIAS\"}" | jq -r .fingerprint)
-check "TP.HCM adds the Đồng Nai source" dong-nai "$(post "$HCM" "$hcm" /sources "{\"url\":\"$DONG_NAI_ALIAS\",\"fingerprint\":\"$fingerprint\"}" | jq -r .publisher_id)"
-check "TP.HCM sees every Đồng Nai package" "$(printf '2.000815/dong-nai@1.%s.0 ' 0 1 2 3 | xargs)" "$(get "$HCM" "$hcm" '/packages?q=2.000815' | jq -r '[.packages[] | select(.publisher == "dong-nai" and .trusted) | .ref] | sort | join(" ")')"
+check "TP.HCM adds the Đồng Nai source" dong-nai "$(post "$HCM" "$hcm" /sources "{\"url\":\"$DONG_NAI_ALIAS\"}" | jq -r .publisher_id)"
+check "TP.HCM sees every Đồng Nai package" "$(printf '2.000815/dong-nai@1.%s.0 ' 0 1 2 3 | xargs)" "$(get "$HCM" "$hcm" '/packages?q=2.000815' | jq -r '[.packages[] | select(.publisher == "dong-nai") | .ref] | sort | join(" ")')"
 
 stack quoc-gia stop
 echo "PASS: Đồng Nai installed $HCM_REF in $ms ms with the national source stopped, then upgraded, rolled back and removed it"
