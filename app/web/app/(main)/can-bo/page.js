@@ -31,7 +31,7 @@ const TABS = [
   { name: 'questions', label: 'Câu hỏi chuyển đến', role: 'mot-cua' },
   { name: 'documents', label: 'Giấy đã cấp' },
 ]
-// The step's own forward action is its one red button; `xac-minh` replaces `chuyen-ky` when the officer ticks the box.
+// The step's own forward action is its one red button; `xac-minh` replaces `chuyen-ky` when the civil servant ticks the box.
 const PRIMARY = ['tiep-nhan', 'chuyen-ky', 'xac-minh', 'xong', 'duyet', 'da-tra']
 const NEEDS_REASON = ['tra-lai', 'tu-choi', 'tra-ve', 'xong']
 const MAX_REASON = 500
@@ -43,7 +43,7 @@ const staffTasks = async () => (await api('/tasks')).filter((t) => t.taskDefinit
 const decisionsOf = (task) => task.form.find((p) => p.id === 'decision')?.enumValues ?? []
 const cssOf = (id) => (PRIMARY.includes(id) ? 'primary' : id === 'tu-choi' ? 'secondary danger' : 'secondary')
 
-export default function OfficerPage() {
+export default function WardStaffPage() {
   const roles = kc.tokenParsed?.realm_access?.roles ?? []
   const [tab, setTab] = useState('queue')
   const [tasks, setTasks] = useState([])
@@ -105,8 +105,8 @@ export default function OfficerPage() {
   const reasonFor = choices.filter((d) => NEEDS_REASON.includes(d.id)).map((d) => d.name.toLowerCase())
 
   return (
-    <section aria-labelledby="h-officer">
-      <h2 id="h-officer">Cán bộ phường/xã</h2>
+    <section aria-labelledby="h-staff">
+      <h2 id="h-staff">Cán bộ phường/xã</h2>
       {!kc.authenticated ? (
         <p>Đăng nhập bằng tài khoản cán bộ. <button type="button" className="link" onClick={() => login()}>Đăng nhập</button></p>
       ) : (
