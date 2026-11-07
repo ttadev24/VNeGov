@@ -25,6 +25,7 @@ import { fmtDate, moved, withCertificate, domainOf } from '../../../lib/helpers.
 import { useBusy } from '../../../lib/useBusy.js'
 
 const STATUS = { 'xuat-ban': 'Đã xuất bản', nhap: 'Bản nháp' }
+const ROLES = { 'mot-cua': 'Một cửa', 'cong-chuc': 'Công chức', 'lanh-dao': 'Lãnh đạo' }
 const TYPES = { text: 'Văn bản', number: 'Số', date: 'Ngày', choice: 'Lựa chọn', file: 'Tệp đính kèm' }
 const JURISDICTIONS = { 'noi-cu-tru': 'Phường/xã nơi cư trú', 'bat-ky': 'Bất kỳ phường/xã nào' }
 const blank = () => ({
@@ -160,7 +161,7 @@ function FlowList({ flow, deadlineHours, deadlineChanged, setHours }) {
       <div className="grid">
         {flow.map((step, i) => (
           <div key={i} className="field">
-            <label htmlFor={`flow-${i}`}>Bước {i + 1}: {step.ten} (số giờ)</label>
+            <label htmlFor={`flow-${i}`}>Bước {i + 1}: {step.ten} <small>({ROLES[step.vai] ?? step.vai})</small>, số giờ</label>
             <input id={`flow-${i}`} value={step.so_gio ?? ''} type="number" min="0" step="0.5" inputMode="decimal" required
               onChange={(e) => setHours(i, numberOf(e.target.value))} />
           </div>

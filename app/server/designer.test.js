@@ -473,6 +473,23 @@ test('saving a draft keeps the published version live', async (t) => {
   assert.deepEqual(listed[0].jsonld, live)
 })
 
+test('a draft keeps a flow of any length and the verification branch through save and load; one step edit leaves the others', async (t) => {
+  const { call } = await app(t, ['designer'])
+  const branch = { vai: 'cong-chuc', so_gio: 2, buoc: 'tham-dinh' }
+  const draft = service({ 'x:flow': five, 'x:xacMinh': branch })
+  assert.equal((await call('PUT', '/api/designer/services/9.000001', draft)).statusCode, 200)
+  const [row] = (await call('GET', '/api/designer/services')).json()
+  assert.deepEqual(row.flow, five)
+  assert.deepEqual(row.draft['x:xacMinh'], branch)
+  // The page edits a copy of the draft: one step's hours change, the rest goes back as loaded.
+  const edit = { ...row.draft, 'x:flow': row.draft['x:flow'].map((s, i) => (i === 2 ? { ...s, so_gio: 4.5 } : s)) }
+  assert.equal((await call('PUT', '/api/designer/services/9.000001', edit)).statusCode, 200)
+  const [after] = (await call('GET', '/api/designer/services')).json()
+  assert.deepEqual(after.flow.map((s) => s.so_gio), [1, 1, 4.5, 1, 1])
+  assert.deepEqual(after.flow.map((s) => s.ma), five.map((s) => s.ma))
+  assert.deepEqual(after.draft['x:xacMinh'], branch)
+})
+
 test('publish promotes the draft', async (t) => {
   const live = service()
   const { call, services, deployments } = await app(t, ['designer'], [{ code: '9.000001', name: live.name, jsonld: live, status: 'xuat-ban', draft: null }])
