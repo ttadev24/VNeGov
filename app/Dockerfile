@@ -17,7 +17,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
-FROM alpine:3.22 AS fonts
+FROM alpine:3.22.8 AS fonts
 # Noto Serif (OFL-1.1) from the official notofonts repo, pinned to a commit and checked by sha256.
 ARG NOTO_COMMIT=31c61988e76a48706c4a96a872fc3178dbd82121
 WORKDIR /fonts
@@ -27,7 +27,7 @@ RUN for w in Regular Bold; do wget -q "https://raw.githubusercontent.com/notofon
   24ad531e6b05ddad8c3d89572d2c93eb86a6b74e652ce7ee3c3e171de68e84c3 NotoSerif-Bold.ttf \
   | sha256sum -c -
 
-FROM node:22-alpine AS build
+FROM node:22.23.4-alpine AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=fonts /fonts /fonts
@@ -39,7 +39,7 @@ ARG NEXT_PUBLIC_KEYCLOAK_URL=http://localhost:8080
 ENV NEXT_PUBLIC_KEYCLOAK_URL=$NEXT_PUBLIC_KEYCLOAK_URL
 RUN npm test && npm run build && npm prune --omit=dev
 
-FROM node:22-alpine
+FROM node:22.23.4-alpine
 WORKDIR /app
 ENV NODE_ENV=production FONT_PATH=/fonts/NotoSerif-Regular.ttf FONT_BOLD_PATH=/fonts/NotoSerif-Bold.ttf
 COPY --from=fonts /fonts /fonts

@@ -35,10 +35,10 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 
 | Name | Version | License | Description | Url |
 |---|---|---|---|---|
-| Keycloak | 26.0 | Apache-2.0 | Identity and access management, single sign-on | https://github.com/keycloak/keycloak |
+| Keycloak | 26.0.8 | Apache-2.0 | Identity and access management, single sign-on | https://github.com/keycloak/keycloak |
 | Apache APISIX | 3.11.0 | Apache-2.0 | API gateway, checks every access token | https://github.com/apache/apisix |
 | PostgreSQL | 17 | PostgreSQL | Relational database | https://github.com/postgres/postgres |
-| pgvector | pg17 image | PostgreSQL | Vector similarity search for PostgreSQL | https://github.com/pgvector/pgvector |
+| pgvector | 0.8.7 (`0.8.7-pg17`) | PostgreSQL | Vector similarity search for PostgreSQL | https://github.com/pgvector/pgvector |
 | PostgREST | 12.2.3 | MIT | REST API generated from the database schema | https://github.com/PostgREST/postgrest |
 | Flowable REST | 7.1.0 | Apache-2.0 | BPMN workflow engine | https://github.com/flowable/flowable-engine |
 | SeaweedFS | 3.80 | Apache-2.0 | S3-compatible file storage | https://github.com/seaweedfs/seaweedfs |
@@ -56,7 +56,8 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 
 | Name | Version | License | Description | Url |
 |---|---|---|---|---|
-| Node.js | 22 (`node:22-alpine`) | MIT | JavaScript runtime of the BFF | https://github.com/nodejs/node |
+| Node.js | 22.23.4 (`node:22.23.4-alpine`) | MIT | JavaScript runtime of the BFF | https://github.com/nodejs/node |
+| Alpine Linux | 3.22.8 | MIT | Base image of the font download stage in `app/Dockerfile` | https://github.com/alpinelinux/docker-alpine |
 | Fastify | 5.12.7 | MIT | Web framework of the BFF | https://github.com/fastify/fastify |
 | @fastify/static | 10.1.7 | MIT | Serves the web client | https://github.com/fastify/fastify-static |
 | @fastify/rate-limit | 10.3.0 | MIT | Per-IP rate limit of public routes | https://github.com/fastify/fastify-rate-limit |
