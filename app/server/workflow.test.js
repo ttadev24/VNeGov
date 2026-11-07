@@ -392,7 +392,7 @@ test('the step a case was returned to sees the reason, and a citizen never does'
 
 test('a decision of another step, or the branch of a flow without one, is 400', async (t) => {
   const { state, call } = await fixture(t, { user: congchuc })
-  for (const decision of ['duyet', 'chuyen-ky', 'da-tra', 'xac-minh']) {
+  for (const decision of ['duyet', 'khong-co', 'da-tra', 'xac-minh']) {
     const res = await call('/api/tasks/t1', { decision })
     assert.equal(res.statusCode, 400, decision)
     assert.equal(res.json().message, 'Quyết định không hợp lệ', decision)
