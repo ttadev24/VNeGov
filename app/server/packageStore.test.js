@@ -763,6 +763,7 @@ test('ensureTrust adds the national source without writing any key', async (t) =
   assert.deepEqual(writesTo(w.calls, ['trusted_publishers']), [])
   assert.equal(w.tables.package_sources[0].url, 'http://quoc-gia:8000')
   assert.equal(w.tables.package_sources[0].publisher_id, 'quoc-gia')
+  assert.equal(w.tables.package_sources[0].catalog_signed, true)
   Object.assign(w.tables.package_sources[0], { enabled: false, name: 'Bộ, đã đổi tên' })
   await w.store.ensureTrust()
   assert.equal(w.tables.package_sources.length, 1)

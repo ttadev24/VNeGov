@@ -57,7 +57,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - `scripts/deploy-process.sh` đọc cổng Keycloak và cổng APISIX từ `KEYCLOAK_PORT`, `GATEWAY_PORT` trong `.env` (mặc định 8080, 9080) như `smoke.sh` và `e2e.sh`, thay vì luôn gọi 8080 và 9080.
 
 ### Security
-- Kho thủ tục, thẻ Nguồn: danh mục của nguồn được kiểm chữ ký (chuỗi chứng thư đúng phạm vi, hoặc Ed25519 cho mã `ngoai-`); bản cũ hơn bản đã nhận bị bỏ như phát lại, bản ký lúc quá một ngày ở tương lai bị bỏ, nguồn từng ký không được gửi lại danh mục chưa ký; mọi lần bỏ giữ bản đệm. Thêm nguồn hỏng giữa chừng không để lại khoá đã ghim.
+- Kho thủ tục, thẻ Nguồn: danh mục của nguồn được kiểm chữ ký (chuỗi chứng thư đúng phạm vi, hoặc Ed25519 cho mã `ngoai-`); bản cũ hơn bản đã nhận bị bỏ như phát lại, bản ký lúc quá một ngày ở tương lai bị bỏ, nguồn từng ký không được gửi lại danh mục chưa ký; danh mục của Nguồn quốc gia và của chính instance chỉ được nhận khi ký bằng chứng thư; mọi lần bỏ giữ bản đệm. Thêm nguồn hỏng giữa chừng không để lại khoá đã ghim.
 
 ## [1.0.0] - 2026-11-05
 

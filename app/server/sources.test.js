@@ -398,6 +398,25 @@ test('an unsigned catalog is added and marked unsigned', async () => {
   assert.deepEqual(w.tables.trusted_publishers, [])
 })
 
+test('the national source and this instance are never accepted unsigned', async () => {
+  const cached = { publisher: { id: 'quoc-gia' }, packages: [] }
+  const mine = catalogOf({ id: 'dong-nai', name: 'Sở Đồng Nai' }, [pkg({ publisher_id: 'dong-nai', file: 'x.tar.gz' })])
+  const w = world({
+    pages: { ...site('http://bo', natCatalog(), null), ...site('http://me', mine, null), ...site('http://bo2', hcmCatalog(), null) },
+    sourceRows: [{ name: 'Bộ', url: 'http://bo', publisher_id: 'quoc-gia', catalog: cached }, { name: 'Bộ 2', url: 'http://bo2', publisher_id: 'quoc-gia' }],
+  })
+  const rows = await w.sources.refresh()
+  assert.equal(byName(rows, 'Bộ').last_error, 'Danh mục của quoc-gia phải được ký bằng chứng thư')
+  assert.deepEqual(byName(w.tables.package_sources, 'Bộ').catalog, cached)
+  // A row that belongs to the national publisher refuses an unsigned catalog whatever id that catalog names.
+  assert.equal(byName(rows, 'Bộ 2').last_error, 'Danh mục của quoc-gia phải được ký bằng chứng thư')
+  const before = w.tables.package_sources.length
+  await assert.rejects(w.sources.add({ url: 'http://bo' }, 'can-bo'), { status: 400, message: 'Danh mục của quoc-gia phải được ký bằng chứng thư' })
+  await assert.rejects(w.sources.add({ url: 'http://me' }, 'can-bo'), { status: 400, message: 'Danh mục của dong-nai phải được ký bằng chứng thư' })
+  await assert.rejects(w.sources.preview('http://me'), { status: 400 })
+  assert.equal(w.tables.package_sources.length, before)
+})
+
 test('an older signed catalog is refused as a replay and the cache is kept', async () => {
   const held = at(-HOUR)
   const cached = { publisher: { id: 'hcm' }, packages: [] }

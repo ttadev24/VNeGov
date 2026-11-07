@@ -503,7 +503,8 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     // ignore-duplicates: a restart must not re-enable a source the operator turned off.
     await gw(svc, '/data/package_sources?on_conflict=url', {
       method: 'POST', prefer: 'resolution=ignore-duplicates',
-      body: [{ name: 'Nguồn quốc gia', url: nationalUrl, publisher_id: NATIONAL.id }],
+      // catalog_signed: the national catalog is never accepted unsigned, even on its first refresh.
+      body: [{ name: 'Nguồn quốc gia', url: nationalUrl, publisher_id: NATIONAL.id, catalog_signed: true }],
     })
   }
 

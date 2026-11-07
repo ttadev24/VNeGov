@@ -19,6 +19,7 @@
 // ============================================================================
 import { createHash } from 'node:crypto'
 import { HttpError } from './forms.js'
+import { instance } from './instance.js'
 import { LIMITS, PUBLISHER, fingerprintOf, parseRef, verifySignature } from './package.js'
 import { formatDateTimeVN, isOutside, verifyChainSigned } from './trust.js'
 
@@ -41,6 +42,9 @@ const invalid = () => new HttpError(502, INVALID)
 const isText = (v) => typeof v === 'string' && v !== ''
 const trimSlashes = (url) => String(url).trim().replace(/\/+$/, '')
 const outsideOnly = (id) => new HttpError(400, `Mã «${id}» thuộc cây chứng thư; nhà phát hành ngoài gốc phải dùng mã bắt đầu bằng ngoai-.`)
+// The national publisher and this instance are only ever trusted through the certificate tree (spec 6.6).
+const treeOnly = (id) => id === 'quoc-gia' || id === instance().id
+const chainRequired = (id) => `Danh mục của ${id} phải được ký bằng chứng thư`
 const sameFingerprint = (given, publicKey) => String(given).trim().toLowerCase() === fingerprintOf(publicKey)
 
 function baseOf(url) {
@@ -184,7 +188,10 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch, pki = ()
       throw invalid()
     }
     const catalog = parseCatalog(json)
-    if (!sigBytes) return { ...catalog, signed: false, signer: null }
+    if (!sigBytes) {
+      if (treeOnly(catalog.publisher.id)) throw new HttpError(400, chainRequired(catalog.publisher.id))
+      return { ...catalog, signed: false, signer: null }
+    }
     // Replay protection compares this date, so a signed catalog must carry one.
     if (!catalog.modified) throw invalid()
     return { ...catalog, signed: true, signer: verifyCatalog(bytes, parseSig(sigBytes), catalog.publisher) }
@@ -286,6 +293,7 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch, pki = ()
   // Every refusal returns only last_error, so the cached catalog and its date stay as they were.
   function refusal(row, catalog, keys) {
     if (row.catalog_signed && !catalog.signed) return 'Nguồn này từng ký danh mục, bản chưa ký bị bỏ'
+    if (!catalog.signed && treeOnly(row.publisher_id)) return chainRequired(row.publisher_id)
     if (ahead(catalog)) return ahead(catalog)
     if (catalog.signed && row.catalog_modified && Date.parse(catalog.modified) < Date.parse(row.catalog_modified)) {
       return `Danh mục cũ hơn bản đã có (ký lúc ${formatDateTimeVN(row.catalog_modified)}), có thể bị phát lại`
