@@ -17,17 +17,24 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { HttpError } from '../forms.js'
-import { publish, CODE, JURISDICTIONS } from '../designer.js'
+import { HttpError, refuse } from '../forms.js'
+import { designerOnly, CODE, JURISDICTIONS } from '../designer.js'
+import { defaultFlow, hoursOf } from '../layers.js'
 
 const enc = encodeURIComponent
 
-export default async function designerRoutes(app, { gw, bffToken, sync }) {
-  // Procedure designer. Rows are read and written with the service token; this role check is the access rule.
-  const designerOnly = { preHandler: async (req) => { if (!req.user.roles.includes('designer')) throw new HttpError(403, 'Chỉ người thiết kế thủ tục được dùng chức năng này') } }
-
-  app.get('/api/designer/services', designerOnly, async () =>
-    gw(await bffToken(), '/data/services?select=code,name,status,process_key,updated_by,updated_at,jsonld,draft&order=code'))
+export default async function designerRoutes(app, { gw, bffToken, store }) {
+  // The page cannot import server code, so the flow and the deadline in hours come with each row.
+  app.get('/api/designer/services', designerOnly, async () => {
+    const [rows, packages] = await Promise.all([
+      gw(await bffToken(), '/data/services?select=code,name,status,process_key,updated_by,updated_at,jsonld,draft&order=code'),
+      store.packageInfo(),
+    ])
+    return rows.map((r) => {
+      const s = r.draft ?? r.jsonld
+      return { ...r, package: packages.get(r.code) ?? null, flow: s?.['x:flow'] ?? defaultFlow(s?.processingTime), deadlineHours: hoursOf(s?.processingTime) }
+    })
+  })
 
   // Legislation picker: articles in force whose law number, article or title contain every word of q (all of them without q).
   app.get('/api/designer/articles', designerOnly, async (req) => {
@@ -52,7 +59,7 @@ export default async function designerRoutes(app, { gw, bffToken, sync }) {
     if (!JURISDICTIONS.includes(s?.['x:jurisdiction'])) errors.push('Nơi nộp phải là "noi-cu-tru" hoặc "bat-ky"')
     const exists = !errors.length && (await gw(svc, `/data/services?select=code&code=eq.${enc(code)}`)).length > 0
     if (exists && req.query.new) errors.push(`Mã thủ tục ${code} đã tồn tại`)
-    if (errors.length) throw Object.assign(new HttpError(400, 'Bản nháp chưa hợp lệ'), { errors })
+    if (errors.length) throw refuse(errors, 'Bản nháp chưa hợp lệ')
     const edit = { draft: s, updated_by: req.user.username, updated_at: new Date().toISOString() }
     if (exists) await gw(svc, `/data/services?code=eq.${enc(code)}`, { method: 'PATCH', body: edit })
     // shortcut: two designers creating the same new code at once — the second insert fails (502); fine for one designer.
@@ -64,6 +71,6 @@ export default async function designerRoutes(app, { gw, bffToken, sync }) {
     const svc = await bffToken()
     const [row] = CODE.test(req.params.code) ? await gw(svc, `/data/services?code=eq.${enc(req.params.code)}&select=jsonld,draft`) : []
     if (!row) throw new HttpError(404, 'Không tìm thấy thủ tục')
-    return publish(svc, row.draft ?? row.jsonld, req.user.username, { gw, sync })
+    return store.release(row.draft ?? row.jsonld, req.user.username)
   })
 }

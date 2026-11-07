@@ -35,6 +35,9 @@ done
 # Quoted: the value has a space, and the scripts `source` this file.
 add FLOWABLE_BASIC_AUTH "\"Basic $(printf 'rest-admin:%s' "$(get FLOWABLE_ADMIN_PASSWORD)" | base64 -w0)\""
 
+# Seed of the key that signs service packages (base64, 32 bytes).
+add PACKAGE_SIGNING_SEED "$(head -c 32 /dev/urandom | base64)"
+
 # Models and LLM concurrency (ADR 0011). On a large-memory GPU (GX10) raise both parallel values together.
 add LLM_MODEL qwen3:4b-instruct
 add EMBED_MODEL bge-m3

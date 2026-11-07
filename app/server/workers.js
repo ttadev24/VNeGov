@@ -19,6 +19,38 @@
 // ============================================================================
 import { gw, bffToken } from './platform.js'
 
+const REFRESH_EVERY = 15
+
+// Same chain as startWorker: the next tick is armed only after this one ends, so two never overlap.
+export function startPackageTicker(store, sources, log, { intervalMs = 60000 } = {}) {
+  let ticks = 0
+  let timer = null
+  let stopped = false
+  const tick = async () => {
+    ticks += 1
+    try {
+      await store.applyDue(new Date())
+    } catch (e) {
+      log.error({ err: e, detail: e.detail }, 'scheduled package upgrades failed')
+    }
+    if (ticks % REFRESH_EVERY === 0) {
+      try {
+        await sources.refresh()
+      } catch (e) {
+        log.error({ err: e, detail: e.detail }, 'package source refresh failed')
+      }
+    }
+    if (!stopped) timer = setTimeout(tick, intervalMs)
+  }
+  tick()
+  return {
+    stop() {
+      stopped = true
+      clearTimeout(timer)
+    },
+  }
+}
+
 export function startWorker(topic, handler, log) {
   const workerId = `bff-${process.pid}`
   const tick = async () => {

@@ -42,9 +42,9 @@ const job = { id: 'j1', processInstanceId: 'p1' }
 const vars = { serviceCode: '1.001193', child_name: 'Nguyễn Văn An', birth_file: 'abc/chung-sinh.pdf', id_file: '' }
 const notesCall = (notes) => ({ tool_calls: [{ function: { name: 'notes', arguments: JSON.stringify({ notes }) } }] })
 
-function handler(chat) {
+function handler(chat, status = 'xuat-ban') {
   const gw = async (_token, path) => {
-    if (path.startsWith('/data/services?')) return [{ jsonld: SERVICE }]
+    if (path.startsWith('/data/services?')) return status === 'nhap' && path.includes('status=eq.xuat-ban') ? [] : [{ jsonld: SERVICE }]
     if (path.startsWith('/data/laws?')) return laws
     throw new Error(`Unexpected gateway request: ${path}`)
   }
@@ -75,6 +75,11 @@ test('aiNotes keeps cited LLM notes after the missing documents', async () => {
     ['Cần đối chiếu giấy chứng sinh.', 'article:luat-ho-tich-2014/dieu-16'],
   ])
   assert.equal(notes[1].citation.uri, 'http://localhost:8000/id/service/1.001193')
+})
+
+test('a request filed before the procedure was removed still gets its notes', async () => {
+  const notes = aiNotes(await handler(async () => { throw new Error('LLM HTTP 500') }, 'nhap')(job, vars))
+  assert.deepEqual(notes.map((n) => n.message), ['Thiếu: Giấy tờ tùy thân'])
 })
 
 test('aiNotes drops LLM notes with invalid citations', async () => {

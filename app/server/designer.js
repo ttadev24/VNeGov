@@ -19,9 +19,12 @@
 // ============================================================================
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { HttpError } from './forms.js'
+import { HttpError, refuse } from './forms.js'
 import { gw as platformGw } from './platform.js'
 import { syncChunks } from './rag.js'
+
+/** Route options for procedure-designer-only endpoints; rows are read with the service token, so this check is the access rule. */
+export const designerOnly = { preHandler: async (req) => { if (!req.user.roles.includes('designer')) throw new HttpError(403, 'Chỉ người thiết kế thủ tục được dùng chức năng này') } }
 
 const TEMPLATE = readFileSync(new URL('../processes/template/ward-service.bpmn20.xml.tpl', import.meta.url), 'utf8')
 
@@ -124,7 +127,7 @@ export function toBpmn(service) {
 export async function publish(svc, service, actor, { gw = platformGw, sync = syncChunks } = {}) {
   const [codes, articles] = await Promise.all([gw(svc, '/data/services?select=code'), gw(svc, '/data/law_articles?select=id')])
   const errors = validateService(service, codes.map((r) => r.code).filter((c) => c !== service?.identifier), articles.map((a) => a.id))
-  if (errors.length) throw Object.assign(new HttpError(400, 'Thủ tục chưa hợp lệ'), { errors })
+  if (errors.length) throw refuse(errors, 'Thủ tục chưa hợp lệ')
 
   const key = processKey(service.identifier)
   const bpmn = toBpmn(service)

@@ -17,11 +17,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { issueHandler, issue, certificateExpiry, CERTIFICATES } from './issuing.js'
 import { formatDate } from './documents.js'
 
+const fontPath = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
+// These two render the PDF, as in documents.test.js.
+const skip = existsSync(fontPath) ? false : `no Vietnamese font: set FONT_PATH and FONT_BOLD_PATH (tried ${fontPath})`
 const log = { info() {}, error() {} }
 const job = { id: 'j1', processInstanceId: 'pi1' }
 
@@ -61,7 +65,7 @@ function fakeIo({ service = SERVICE, ward = { name: 'Phường Sài Gòn' } } = 
     calls,
     bffToken: async () => 'svc',
     gw: async (_t, path, opts) => {
-      if (path.startsWith('/data/services?')) return service ? [service] : []
+      if (path.startsWith('/data/services?')) return service && (service.status !== 'nhap' || !path.includes('status=eq.xuat-ban')) ? [service] : []
       if (path.startsWith('/data/areas?')) return ward ? [ward] : []
       if (path === '/data/rpc/issue_document') { calls.rpc = opts.body.p; return opts.body.p.id }
       throw new Error(`unexpected ${path}`)
@@ -70,7 +74,7 @@ function fakeIo({ service = SERVICE, ward = { name: 'Phường Sài Gòn' } } = 
   }
 }
 
-test('issue resolves service and ward from the database and seals the holder facts', async () => {
+test('issue resolves service and ward from the database and seals the holder facts', { skip }, async () => {
   const io = fakeIo()
   const [ok, id] = await issue(job, vars, io)
   assert.deepEqual([ok.value, id.name], [true, 'documentId'])
@@ -81,6 +85,12 @@ test('issue resolves service and ward from the database and seals the holder fac
   assert.equal(io.calls.files[0].key, `documents/${p.id}.pdf`)
   assert.equal(io.calls.files[0].type, 'application/pdf')
   assert.ok(new Date(p.expires_at) > new Date(Date.now() + 170 * 86400e3), 'about six months out')
+})
+
+test('a request filed before the procedure was removed still gets its certificate', { skip }, async () => {
+  const io = fakeIo({ service: { ...SERVICE, status: 'nhap' } })
+  const [ok] = await issue(job, vars, io)
+  assert.equal(ok.value, true)
 })
 
 test('issue refuses a service without a certificate, a missing ward or a missing approver', async () => {

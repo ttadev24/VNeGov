@@ -18,7 +18,8 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { HttpError } from '../forms.js'
-import { HCM_CODE, areaLd, legacyAreaLd, serviceLd, articleLd, graphLd, provinceLd } from '../ld.js'
+import { instance } from '../instance.js'
+import { areaLd, legacyAreaLd, serviceLd, articleLd, graphLd, provinceLd } from '../ld.js'
 
 // Linked data: /id/... answers JSON-LD to machines and the SPA page to browsers. Public, read-only.
 const ID_PARAM = { code: /^[0-9A-Za-z.-]{1,20}$/, lawSlug: /^[a-z0-9-]{1,80}$/, article: /^(dieu-\d{1,4}|phu-luc(-[a-z0-9]{1,10})?)$/ }
@@ -33,7 +34,7 @@ export default async function idRoutes(app, { gw, bffToken }) {
 
   const ID_LOADERS = {
     '/id/area/:code': async ({ code }) => {
-      if (code === HCM_CODE) return provinceLd()
+      if (code === instance().provinceCode) return provinceLd()
       const [area] = await rows(`areas?code=eq.${code}`)
       return area && areaLd(area, await rows(`legacy_areas?new_code=eq.${code}`))
     },

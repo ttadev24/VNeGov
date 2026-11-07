@@ -19,13 +19,19 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { parseArgs } from 'node:util'
 import { normalise } from '../app/server/areas.js'
 
 const SHA = '7fac8c45805aad9916b17237c54baf4502303b93'
 const SRC = `https://raw.githubusercontent.com/tranngocminhhieu/vietnamadminunits/${SHA}/data/processed/convert_legacy_2025_with_location_and_default_ward.csv`
-const PROVINCE = 'Thành phố Hồ Chí Minh'
 const TYPES = { 'Phường': 'phuong', 'Xã': 'xa', 'Đặc khu': 'dac-khu' }
-const OUT = new URL('../app/data/areas-hcm.csv', import.meta.url)
+// Usage: node scripts/build-areas.mjs [--province "<name as in the source data>"] [--out <file>]
+const { values } = parseArgs({ options: { province: { type: 'string' }, out: { type: 'string' } } })
+const PROVINCE = values.province ?? 'Thành phố Hồ Chí Minh'
+const OUT = values.out ? resolve(values.out) : new URL('../app/data/areas-hcm.csv', import.meta.url)
+// The ward-name list covers every province outside the default one, so only the default run can write it.
+const isDefaultRun = values.province === undefined && values.out === undefined
 const OUT_VN = new URL('../app/data/areas-vn-names.csv', import.meta.url)
 const HEADER = 'old_code,old_name,old_district,old_province,new_code,new_name,new_type,is_default,new_lat,new_lon'
 
@@ -57,6 +63,9 @@ if (!res.ok) throw new Error(`${SRC}: HTTP ${res.status}`)
 const [head, ...body] = parseCsv(await res.text())
 const col = Object.fromEntries(head.map((h, i) => [h, i]))
 const rows = body.filter((r) => r[col.newProvince] === PROVINCE)
+if (rows.length === 0) throw new Error(`no rows for province "${PROVINCE}"; use a name from the newProvince column`)
+const provinceCodes = new Set(rows.map((r) => code(r[col.newProvinceCode])))
+if (provinceCodes.size !== 1) throw new Error(`"${PROVINCE}" has several province codes: ${[...provinceCodes]}`)
 
 // A legacy unit with one candidate is its own default; for divided units trust the upstream flag.
 const candidates = new Map()
@@ -71,16 +80,19 @@ const out = rows.map((r) => {
     isDefault, r[col.newWardLat], r[col.newWardLon]].map((v) => cell(String(v))).join(',')
 })
 writeFileSync(OUT, [HEADER, ...out].join('\n') + '\n')
-console.log(`${out.length} rows, ${new Set(rows.map((r) => r[col.newWardCode])).size} new wards -> ${OUT.pathname}`)
+console.log(`${out.length} rows, ${new Set(rows.map((r) => r[col.newWardCode])).size} new wards -> ${OUT.pathname ?? OUT}`)
+console.log(`province: ${PROVINCE}, code ${[...provinceCodes][0]}`)
 
-// One row per normalised name and province; the first spelling seen is kept for display.
-const names = new Map()
-for (const r of body.filter((r) => r.length > 1 && r[col.newProvince] !== PROVINCE)) {
-  for (const name of [r[col.ward], r[col.newWard]]) {
-    const key = `${normalise(name)}|${r[col.newProvinceShort]}`
-    if (!names.has(key)) names.set(key, [name, r[col.newProvinceShort]].map(cell).join(','))
+if (isDefaultRun) {
+  // One row per normalised name and province; the first spelling seen is kept for display.
+  const names = new Map()
+  for (const r of body.filter((r) => r.length > 1 && r[col.newProvince] !== PROVINCE)) {
+    for (const name of [r[col.ward], r[col.newWard]]) {
+      const key = `${normalise(name)}|${r[col.newProvinceShort]}`
+      if (!names.has(key)) names.set(key, [name, r[col.newProvinceShort]].map(cell).join(','))
+    }
   }
+  const vn = [...names.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, row]) => row)
+  writeFileSync(OUT_VN, ['name,province', ...vn].join('\n') + '\n')
+  console.log(`${vn.length} ward names outside HCMC -> ${OUT_VN.pathname}`)
 }
-const vn = [...names.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, row]) => row)
-writeFileSync(OUT_VN, ['name,province', ...vn].join('\n') + '\n')
-console.log(`${vn.length} ward names outside HCMC -> ${OUT_VN.pathname}`)

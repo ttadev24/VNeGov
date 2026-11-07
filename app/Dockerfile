@@ -35,6 +35,8 @@ ENV FONT_PATH=/fonts/NotoSerif-Regular.ttf FONT_BOLD_PATH=/fonts/NotoSerif-Bold.
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+ARG NEXT_PUBLIC_KEYCLOAK_URL=http://localhost:8080
+ENV NEXT_PUBLIC_KEYCLOAK_URL=$NEXT_PUBLIC_KEYCLOAK_URL
 RUN npm test && npm run build && npm prune --omit=dev
 
 FROM node:22-alpine

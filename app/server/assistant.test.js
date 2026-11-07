@@ -20,8 +20,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ask, validateCitations, REFERRAL } from './assistant.js'
-import { buildAreaIndex } from './areas.js'
+import { buildAreaIndex, findAreas } from './areas.js'
 import { HttpError } from './forms.js'
+import { outsideRows } from './routes/public.js'
 
 const old = (code, name, district, new_code, is_default = true) =>
   ({ code, name, district, province: 'Thành phố Hồ Chí Minh', new_code, is_default })
@@ -287,4 +288,20 @@ test('a citation with a wrong part suffix counts as the retrieved part of that s
   assert.deepEqual((await say(['article:luat-ho-tich-2014/dieu-16#p1'])).citations.map((c) => c.id), ['article:luat-ho-tich-2014/dieu-16'])
   assert.deepEqual((await say(['article:nq-18-2026-hdnd-hcm/phu-luc'])).citations.map((c) => c.id), ['article:nq-18-2026-hdnd-hcm/phu-luc#p2'])
   assert.equal((await say(['article:luat-ho-tich-2014/dieu-99'])).kind, 'referred')
+})
+
+test('a ward whose province is the instance is not outside, and env changes apply per call', (t) => {
+  assert.ok(outsideRows().some((r) => r.province === 'Đồng Nai'))
+  process.env.INSTANCE_NAME = 'Đồng Nai'
+  t.after(() => { delete process.env.INSTANCE_NAME })
+  assert.ok(outsideRows().length > 0 && outsideRows().every((r) => r.province !== 'Đồng Nai'))
+})
+
+test('on another instance a TP.HCM ward is outside, on the TP.HCM instance it is not', (t) => {
+  assert.ok(!outsideRows().some((r) => r.province === 'TP.HCM'))
+  process.env.INSTANCE_NAME = 'Đồng Nai'
+  t.after(() => { delete process.env.INSTANCE_NAME })
+  assert.ok(outsideRows().some((r) => r.name === 'Phường Bến Thành' && r.province === 'TP.HCM'))
+  const dongNai = buildAreaIndex([], [], outsideRows())
+  assert.deepEqual(findAreas('phường Bến Thành', dongNai), [{ kind: 'outside', name: 'Phường Bến Thành', province: 'TP.HCM' }])
 })

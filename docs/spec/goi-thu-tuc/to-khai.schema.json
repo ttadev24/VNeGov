@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "to-khai.yaml: lớp tỉnh, trường biểu mẫu (bản nháp)",
+  "type": "object",
+  "required": ["x:fields"],
+  "properties": {
+    "x:fields": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "type", "required"],
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "string" },
+          "type": { "type": "string" },
+          "required": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

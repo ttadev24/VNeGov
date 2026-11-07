@@ -20,28 +20,30 @@
 # ============================================================================
 set -euo pipefail
 cd "$(dirname "$0")/.."
-set -a; . ./.env; set +a
+ENV_FILE=${ENV_FILE:-.env} # e.g. ENV_FILE=.env.hcm to test the stack made by init-instance.sh
+set -a; . "./$ENV_FILE"; set +a
 
-PUB=http://localhost:8000
+PUB=http://localhost:${APP_PORT:-8000}
 APP=$PUB/api
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi; }
 token() {
-  curl -sf http://localhost:8080/realms/vnegov/protocol/openid-connect/token -d grant_type=password \
+  curl -sf http://localhost:${KEYCLOAK_PORT:-8080}/realms/vnegov/protocol/openid-connect/token -d grant_type=password \
     -d client_id=vnegov-web -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token
 }
-call() { curl -s -H "Authorization: Bearer ${tokens[$1]}" "$APP$2"; } # user path
+call() { curl -s -H "Authorization: Bearer $(tok "$1")" "$APP$2"; } # user path
 
-declare -A tokens
-tokens[an]=$(token dan.an)
-tokens[saigon]=$(token canbo.saigon)
-tokens[phucuong]=$(token canbo.phucuong)
-tokens[binh]=$(token dan.binh)
-tokens[quantri]=$(token quantri)
+# Plain variables, not an associative array: macOS ships bash 3.2, which has no declare -A.
+tok_an=$(token dan.an)
+tok_saigon=$(token canbo.saigon)
+tok_phucuong=$(token canbo.phucuong)
+tok_binh=$(token dan.binh)
+tok_quantri=$(token quantri)
+tok() { local v="tok_$1"; printf %s "${!v}"; }
 
 # The app answers only after the platform is up.
 for _ in $(seq 60); do
-  [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${tokens[an]}" "$APP/me")" = 200 ] && break
+  [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $tok_an" "$APP/me")" = 200 ] && break
   sleep 3
 done
 
@@ -54,7 +56,7 @@ check "citizen is not an officer" 0 "$(call an /me | jq '[.roles[] | select(. ==
 check "app API needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$APP/me")"
 check "encoded /api path still needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/%61pi/me")"
 check "encoded upload path still needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: text/plain' -d x "$PUB/%61pi/files")"
-check "citizen cannot revoke" 403 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer ${tokens[an]}" \
+check "citizen cannot revoke" 403 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $tok_an" \
   -H 'Content-Type: application/json' -d '{"reason":"x"}' "$APP/documents/$(cat /proc/sys/kernel/random/uuid)/revoke")"
 check "verify: unknown id" khong-ton-tai "$(curl -s "$PUB/public/verify/$(cat /proc/sys/kernel/random/uuid)" | jq -r .status)"
 check "verify: malformed id" khong-ton-tai "$(curl -s "$PUB/public/verify/not-a-uuid" | jq -r .status)"
@@ -74,12 +76,12 @@ codes=$(for _ in $(seq 11); do curl -s -o /dev/null -w '%{http_code}\n' -X POST 
 check "assistant: rate limited within a minute" 429 "$(tail -1 <<<"$codes")"
 
 # Filing: dan.an files a birth registration for ward 26740 and sees it being processed.
-post() { curl -s -X POST -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/json' -d "$3" "$APP$2"; } # user path body
+post() { curl -s -X POST -H "Authorization: Bearer $(tok "$1")" -H 'Content-Type: application/json' -d "$3" "$APP$2"; } # user path body
 check "public services: khai sinh is published" 1 "$(curl -s "$PUB/public/services" | jq '[.[] | select(.code == "1.001193")] | length')"
 svc=$(call an /services | jq -c '.[] | select(.code == "1.001193")')
 check "services: form comes with the service" true "$(jq '.form | length > 0' <<<"$svc")"
 values=$(jq -c '[.form[] | select(.writable)] | map({key: .id, value: (if .type == "date" then "2026-01-15" elif .type == "enum" then .enumValues[0].id elif .type == "long" then 1 else "Nguyễn Văn An" end)}) | from_entries' <<<"$svc")
-check "filing: unknown ward is refused" 400 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer ${tokens[an]}" -H 'Content-Type: application/json' \
+check "filing: unknown ward is refused" 400 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $tok_an" -H 'Content-Type: application/json' \
   -d "{\"serviceCode\":\"1.001193\",\"wardCode\":\"00000\",\"values\":$values}" "$APP/requests")"
 filed=$(post an /requests "{\"serviceCode\":\"1.001193\",\"wardCode\":\"26740\",\"values\":$values}")
 check "filing: request created" true "$(jq 'has("processInstanceId")' <<<"$filed")"
@@ -88,7 +90,7 @@ status_of() { call an /requests | jq -r --arg p "$pid" '.[] | select(.process_in
 check "filing: appears as dang-xu-ly" dang-xu-ly "$(status_of)"
 
 # Officer: the AI-notes worker hands the request to review; only the officer of ward 26740 may handle it.
-code() { curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/json' "${@:3}" "$APP$2"; } # user path curl-args
+code() { curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $(tok "$1")" -H 'Content-Type: application/json' "${@:3}" "$APP$2"; } # user path curl-args
 task_of() { # user taskKey: waits up to 110 s (under the 2-minute AI timer) for the task of this request
   for _ in $(seq 55); do
     t=$(call "$1" /tasks | jq -r --arg p "$pid" --arg k "$2" '.[] | select(.processInstanceId == $p and .taskDefinitionKey == $k) | .id')
@@ -133,13 +135,14 @@ check "certificate: citizen sees the issued document" true "$([ -n "$doc" ] && [
 check "certificate: officer of the ward sees it" 1 "$(call saigon /documents | jq --arg d "$doc" '[.[] | select(.id == $d)] | length')"
 check "certificate: officer of another ward does not" 0 "$(call phucuong /documents | jq --arg d "$doc" '[.[] | select(.id == $d)] | length')"
 check "certificate: another citizen does not" 0 "$(call binh /documents | jq --arg d "$doc" '[.[] | select(.id == $d)] | length')"
-check "certificate: PDF is served to the citizen" application/pdf "$(curl -s -o /dev/null -w '%{content_type}' -H "Authorization: Bearer ${tokens[an]}" "$APP/documents/$doc/pdf")"
+check "certificate: PDF is served to the citizen" application/pdf "$(curl -s -o /dev/null -w '%{content_type}' -H "Authorization: Bearer $tok_an" "$APP/documents/$doc/pdf")"
 v=$(curl -s "$PUB/public/verify/$doc")
 check "verify: hop-le" hop-le "$(jq -r .status <<<"$v")"
 check "verify: holder is abbreviated" "Nguyễn T. Á. T." "$(jq -r .holder <<<"$v")"
 check "verify: ward and service names" "Phường Sài Gòn|Cấp Giấy xác nhận tình trạng hôn nhân" "$(jq -r '[.ward_name, .service_name] | join("|")' <<<"$v")"
 check "verify: no full name or birth date" false "$(jq 'tostring | contains("Tuyết") or contains("1990")' <<<"$v")"
-check "verify: valid about six months" true "$([ "$(date -d "$(jq -r .expires_at <<<"$v")" +%s)" -gt $(( $(date +%s) + 170 * 86400 )) ] && echo true || echo false)"
+# jq reads the date: `date -d` is GNU-only and fails on macOS.
+check "verify: valid about six months" true "$(jq --argjson now "$(date +%s)" '(.expires_at[0:19] + "Z" | fromdateiso8601) > $now + 170 * 86400' <<<"$v")"
 check "revoke: officer of another ward is refused" 404 "$(code phucuong "/documents/$doc/revoke" -X POST -d '{"reason":"thử"}')"
 check "revoke: officer of the ward" 200 "$(code saigon "/documents/$doc/revoke" -X POST -d '{"reason":"Kiểm thử e2e"}')"
 v=$(curl -s "$PUB/public/verify/$doc")

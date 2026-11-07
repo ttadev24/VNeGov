@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # Thiết kế M02: Gói thủ tục và Kho
 
-Trạng thái: nháp, chờ duyệt. Ngày 06/11/2026, hạn module 10/11/2026.
+Trạng thái: đã duyệt và đã làm trên nhánh `feat/goi-thu-tuc` (chờ merge). Những chỗ bản làm ra khác bản thiết kế ban đầu ở mục 16. Ngày 06/11/2026, hạn module 10/11/2026.
 
 ## 1. Ý định
 
@@ -57,7 +57,7 @@ Niềm tin nằm ở chữ ký, không ở đường đi: gói đến qua mạng
 
 ## 3. Ràng buộc
 
-- PoF trong `CLAUDE.md`: phần phụ thuộc mới ghi `COPYRIGHT.md` và mục "Giấy phép" của README; mọi cấu hình đi qua `.env`; tệp mới có header; `uvx reuse lint` xanh.
+- Quy tắc PoF của dự án: phần phụ thuộc mới ghi `COPYRIGHT.md` và mục "Giấy phép" của README; mọi cấu hình đi qua `.env`; tệp mới có header; `uvx reuse lint` xanh.
 - Giao diện theo `DESIGN.md`.
 - Mã nhánh `feat/...`, qua PR. Migration mỗi module một tệp; M02 lấy số trống tiếp theo, dự kiến `app/sql/006_packages.sql`.
 - Thời gian: 30.5 người-ngày ước tính, chỉ còn 4 ngày. Thứ tự ưu tiên cắt ở mục 12.
@@ -241,7 +241,7 @@ Hướng dẫn riêng ở `docs/guides/nhieu-instance.md`; README vẫn chỉ n�
 
 ## 11. Giao diện và tiêu chí nghiệm thu
 
-Trang `/kho` cho vai `designer`, theo `DESIGN.md`; thêm `kho` vào danh sách trang xuất tĩnh trong `app/server/index.js`. Mockup đã chọn nằm trong `.superpowers/brainstorm/` (không commit).
+Trang `/kho` cho vai `designer`, theo `DESIGN.md`; thêm `kho` vào danh sách trang xuất tĩnh trong `app/server/index.js`.
 
 - **Bố cục:** banner có nhãn instance, rồi **bốn thẻ: Tìm gói, Đã cài, Cập nhật, Nguồn**. Dưới 640px thẻ thành pill cuộn ngang. Danh sách gói dùng `.card-soft`.
 - **Mỗi gói hiện:** tên, mã, nhà phát hành, lớp, phiên bản, số tỉnh, và trạng thái có chữ kèm biểu tượng: chữ ký, Đã thẩm định hoặc Chưa thẩm định, căn cứ còn hiệu lực.
@@ -312,6 +312,41 @@ Các lát, mỗi lát chạy được và merge được:
 ## 15. Để người xây quyết
 
 Tên hàm và tệp ngoài những tên đã nêu; cách tách cột cụ thể; ánh xạ `compose.instance.yml`; cách làm mới nguồn định kỳ; tỉ lệ cổng từng stack; chữ hiển thị chi tiết trong giao diện.
+
+## 16. Khác với bản thiết kế ban đầu
+
+Các mục trên là bản thiết kế đã duyệt. Khi làm, những điểm sau được chốt khác hoặc cụ thể hơn; mã và [ADR 0013](../adr/0013-goi-thu-tuc-mo.md) là nguồn đúng.
+
+**Luồng cài**
+
+- Bảy bước của máy là `fetch`, `verify`, `schema`, `compose`, `guards`, `deploy`, `ledger`, không đúng từng dòng ở mục 7: "Kiểm" tách làm `verify` (băm và chữ ký) và `schema` (đúng ref, lớp, cài đè, hạ phiên bản); "Lấy lớp nền" gộp vào `compose`. Sự kiện `tu-choi` ghi cho lỗi từ `fetch` tới `guards` (mục 7 ghi bước 2 đến 5).
+- Tệp gói đã giữ nhưng hỏng chỉ được ghi lại bằng đúng byte có sha256 đã lưu ở `api.packages` (sửa chữa); nếu không, tệp hỏng sẽ bị phát lại cho các tỉnh khác. Tra gói theo tên tệp từ chối (409) cùng ref khác sha256 và khác ref cùng tên tệp, vì tên `<mã>-<nhà phát hành>-<phiên bản>` có thể trùng khi mã hoặc nhà phát hành chứa dấu `-`.
+- `hieu_luc_tu` phải là ngày có thật (`2026-13-45` bị từ chối ngay ở manifest), vì lúc cài và nâng cấp ngày này được so sánh.
+- `compose` ghi `@type: GovernmentService` vào bản ghi, vì `publish` và JSON-LD cần.
+- Khoá ở mức trên cùng của các tệp `.yaml` đặt đúng tên khoá JSON-LD (`x:fields`, `x:issuesCertificate`, `x:certificateValidityMonths`, `offers`, `legislation` là danh sách `{id, trich}`); `luong.yaml` dùng `buoc`. Giữ nguyên cho tới khi M12 đóng băng định dạng.
+- Gói `quoc-gia` chỉ có `thu-tuc.yaml` và tùy chọn `nguon/*.pdf`, không có `thu-tuc.jsonld`; gói `tinh` mang bản đã ghép.
+- Cài mới và tải lên không nhận `kind` từ client: nâng cấp, quay lại, gỡ mỗi việc một route riêng.
+
+**Nâng cấp, quay lại, gỡ**
+
+- Nâng cấp và quay lại giữ bản nháp ở Xưởng (đặt lại sau khi `publish` xoá cột `draft`); chỉ cài mới từ danh mục hoặc từ tệp tải lên mới hỏi trước khi xoá nháp (mục 7).
+- Nâng cấp sang gói của nhà phát hành khác cũng cần xác nhận (409 kèm `overwrite: true`). Xác nhận cần người nên **không hẹn ngày được** (400); nếu đến hẹn mới phát hiện cần xác nhận thì từ chối và ghi lý do.
+- Lịch hẹn nằm đến khi chạy xong, nên ngày bị lỡ lúc máy tắt được áp dụng ở lần kiểm tra kế tiếp. Lịch lỗi thử lại tối đa mỗi giờ, để sổ không đầy sự kiện `tu-choi`. Bộ đếm 60 giây còn làm mới danh mục các nguồn mỗi 15 phút (mục 15 để người xây quyết).
+- Quay lại không xoá lịch hẹn của một đích khác; lịch chỉ hết khi đích của nó là bản vừa chạy.
+- Gỡ xoá luôn dòng `api.installations` và lịch hẹn; tệp gói và bản nháp ở Xưởng được giữ, cài lại cùng phiên bản được.
+
+**Giao diện và API**
+
+- API so sánh trả `excerpts` là một danh sách `[{id, before, after}]` cho các căn cứ đổi chữ (`null` ở phía không trích), cùng `override: {before, after}` ở mức trên cùng báo lệ phí có phải của tỉnh không; lỗi API mang thêm cờ `overwrite` để giao diện hiện hộp xác nhận.
+- So sánh nhận hai gói tỉnh của một thủ tục, hoặc một gói tỉnh với một bản của lớp quốc gia (kết quả là bản nâng cấp lớp quốc gia sẽ chạy). Gói quốc gia ở vị trí thứ nhất bị từ chối (400): so sánh bắt đầu từ gói tỉnh đang chạy.
+
+**Hạ tầng và kiểm thử**
+
+- Nguồn quốc gia chạy bằng `compose.source.yml` với `.env.quoc-gia`, các stack nối qua mạng `vnegov-federation`; `app` của stack Đồng Nai mượn Ollama qua bí danh `ollama-shared`, và `hcm` dùng lại volume mô hình `vnegov_ollama` của stack mặc định để không tải lại 3,7 GB.
+- `smoke.sh`, `test-sql.sh`, `e2e.sh` nhận `ENV_FILE`; cổng đọc từ biến môi trường (mặc định không đổi).
+- `scripts/test-federation.sh` chạy cả kịch bản luật quốc gia đổi (nâng cấp, hẹn nâng cấp, quay lại, gỡ, hồ sơ đã nộp vẫn được duyệt) và bắt đầu từ trạng thái sạch nên xoá dữ liệu của `hcm` và `dong-nai`. Bản phát hành thử `2.0.0` nằm ở `app/data/national/releases-2.json`.
+- `npm test` chạy cả `server/routes/*.test.js`, nên kiểm thử route chạy trong CI và trong bước build image.
+- `PACKAGE_SIGNING_SEED` là biến bắt buộc của `app`: `.env` cũ phải chạy lại `./scripts/init-env.sh` một lần.
 
 ## Phụ lục: 17 việc của M02
 

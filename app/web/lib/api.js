@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import Keycloak from 'keycloak-js'
+import { splitLines } from './ndjson.js'
 
 export const kc = new Keycloak({
   url: process.env.NEXT_PUBLIC_KEYCLOAK_URL ?? 'http://localhost:8080',
@@ -30,31 +31,64 @@ export const login = (path = location.pathname) => kc.login({ redirectUri: `${lo
 
 const RATE_LIMITED = 'Bạn hỏi hơi nhanh, vui lòng đợi một phút.'
 
-async function request(url, { method = 'GET', body, headers = {} } = {}) {
-  const isJson = body !== undefined && !(body instanceof Blob)
-  const res = await fetch(url, {
-    method,
-    headers: { ...(isJson && { 'Content-Type': 'application/json' }), ...headers },
-    body: isJson ? JSON.stringify(body) : body,
-  })
-  if (!res.ok) {
-    const body = await res.json().catch(() => null)
-    const message = res.status === 429 ? RATE_LIMITED : body?.message ?? `Lỗi ${res.status}`
-    // The designer's validation answers a list of problems; anything else has none.
-    const errors = Array.isArray(body?.errors) ? body.errors.filter((e) => typeof e === 'string') : []
-    throw Object.assign(new Error(message), { status: res.status, errors })
-  }
-  return res.headers.get('content-type')?.includes('json') ? res.json() : res.blob()
+// What a non-2xx answer becomes: an Error with the server's message, status and list of problems.
+async function failure(res) {
+  const body = await res.json().catch(() => null)
+  const message = res.status === 429 ? RATE_LIMITED : body?.message ?? `Lỗi ${res.status}`
+  // The designer's validation answers a list of problems; anything else has none.
+  const errors = Array.isArray(body?.errors) ? body.errors.filter((e) => typeof e === 'string') : []
+  // A 409 with overwrite is a question the page may ask the user and send again; other 409s are plain refusals.
+  return Object.assign(new Error(message), { status: res.status, errors, overwrite: body?.overwrite === true })
 }
 
-/** Signed-in call to /api; a visitor who is not signed in is sent to log in first. */
-export async function api(path, options = {}) {
+// A Blob is sent as it is, with the caller's Content-Type; any other body goes as JSON.
+function bodyOf(body) {
+  const isJson = body !== undefined && !(body instanceof Blob)
+  return { type: isJson ? { 'Content-Type': 'application/json' } : {}, body: isJson ? JSON.stringify(body) : body }
+}
+
+// The token of a signed-in user, fresh for at least 30 seconds; a visitor who is not signed in is sent to log in first.
+async function signedIn() {
   if (!kc.authenticated) {
     await login()
     throw new Error('Cần đăng nhập')
   }
   await kc.updateToken(30)
-  return request(`/api${path}`, { ...options, headers: { Authorization: `Bearer ${kc.token}`, ...options.headers } })
+  return kc.token
+}
+
+async function request(url, { method = 'GET', body, headers = {} } = {}) {
+  const sent = bodyOf(body)
+  const res = await fetch(url, { method, headers: { ...sent.type, ...headers }, body: sent.body })
+  if (!res.ok) throw await failure(res)
+  return res.headers.get('content-type')?.includes('json') ? res.json() : res.blob()
+}
+
+/** Signed-in call to /api; a visitor who is not signed in is sent to log in first. */
+export async function api(path, options = {}) {
+  const token = await signedIn()
+  return request(`/api${path}`, { ...options, headers: { Authorization: `Bearer ${token}`, ...options.headers } })
+}
+
+/** Signed-in POST to /api whose answer is JSON lines; onLine sees each line as it arrives. A non-2xx answer throws like api(). A Blob body is sent as it is, with the caller's headers. */
+export async function apiStream(path, { body, headers = {} } = {}, onLine) {
+  const token = await signedIn()
+  const sent = bodyOf(body)
+  const res = await fetch(`/api${path}`, { method: 'POST', headers: { ...sent.type, ...headers, Authorization: `Bearer ${token}` }, body: sent.body })
+  if (!res.ok) throw await failure(res)
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    buffer += decoder.decode(value, { stream: !done })
+    const { lines, rest } = splitLines(buffer)
+    buffer = rest
+    lines.forEach(onLine)
+    if (done) break
+  }
+  // A last line without a newline still counts.
+  if (buffer.trim()) splitLines(`${buffer}\n`).lines.forEach(onLine)
 }
 
 /** Call to /public: no token, works for visitors. */

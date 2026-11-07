@@ -27,6 +27,7 @@ services:
     volumes:
       - ./app/sql:/sql:ro
       - ./app/data:/data:ro
+      - ./app/data/${AREAS_FILE:-areas-hcm.csv}:/areas/areas.csv:ro
     entrypoint: ["sh", "-c", "for f in /sql/*.sql; do psql -v ON_ERROR_STOP=1 -q -f \"$$f\" || exit 1; done"]
     depends_on:
       postgres: { condition: service_healthy }
@@ -51,9 +52,23 @@ services:
     depends_on: [ollama]
 
   app:
-    build: ./app
+    # The static export bakes in the Keycloak address, so each instance builds its own image.
+    build:
+      context: ./app
+      args:
+        NEXT_PUBLIC_KEYCLOAK_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
     environment:
-      TOKEN_ISSUER: http://localhost:8080/realms/vnegov
+      TOKEN_ISSUER: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}/realms/vnegov
+      # No empty defaults: instance() falls back only when a variable is unset (??).
+      INSTANCE_ID: ${INSTANCE_ID:-hcm}
+      INSTANCE_NAME: ${INSTANCE_NAME:-TP.HCM}
+      INSTANCE_PROVINCE_CODE: ${INSTANCE_PROVINCE_CODE:-79}
+      INSTANCE_PROVINCE_NAME: ${INSTANCE_PROVINCE_NAME:-Thành phố Hồ Chí Minh}
+      INSTANCE_PLACE: ${INSTANCE_PLACE:-TP. Hồ Chí Minh}
+      SEED_SERVICES: ${SEED_SERVICES:-true}
+      PACKAGE_SIGNING_SEED: ${PACKAGE_SIGNING_SEED:?run scripts/init-env.sh}
+      NATIONAL_SOURCE_URL: ${NATIONAL_SOURCE_URL:-}
+      NATIONAL_PUBLIC_KEY: ${NATIONAL_PUBLIC_KEY:-}
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
@@ -65,7 +80,7 @@ services:
       # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
     ports:
-      - "8000:8000"
+      - "${APP_PORT:-8000}:8000"
     depends_on:
       app-migrate: { condition: service_completed_successfully }
       ollama-pull: { condition: service_completed_successfully }

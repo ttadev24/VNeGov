@@ -1,0 +1,896 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { isDeepStrictEqual } from 'node:util'
+import { publish, validateService } from './designer.js'
+import { GENERIC_ERROR, HttpError, refuse } from './forms.js'
+import { instance } from './instance.js'
+import { LOCKED_FIELDS, compose, defaultFlow, diffServices, guardErrors, lockedValues, provinceFiles } from './layers.js'
+import { NATIONAL, buildPackage, bumpMinor, compareVersions, fileNameOf, fingerprintOf, formatRef, instanceKey, parseRef, readPackage, refOf, verifySignature } from './package.js'
+import { cachedPackages, isKey } from './sources.js'
+
+export const STEPS = ['fetch', 'verify', 'schema', 'compose', 'guards', 'deploy', 'ledger']
+
+const REFUSING_STEPS = STEPS.slice(0, STEPS.indexOf('guards') + 1)
+const INSTALL_KINDS = ['cai', 'nang-cap', 'quay-lai']
+// An upgrade asks its own questions before install: it keeps the draft, and replacing another publisher's package needs the overwrite flag.
+const UPGRADE = { kind: 'nang-cap', overwrite: true }
+// A rollback returns to a package that ran here before, so it may go below the running version and replace another publisher's.
+const ROLLBACK = { kind: 'quay-lai', overwrite: true }
+const RETRY_MS = 60 * 60 * 1000
+const SYSTEM_ACTOR = 'he-thong'
+const UNKNOWN_REF = 'khong-ro'
+const MAX_REASON = 500
+const MAX_QUERY = 100
+const upsert = { method: 'POST', prefer: 'resolution=merge-duplicates' }
+const enc = encodeURIComponent
+
+export const todayVN = (now = new Date()) => now.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
+
+const citedIn = (pkg) => [pkg.data['thu-tuc.yaml']?.legislation].flat().flatMap((c) => (typeof c?.id === 'string' ? [c.id] : []))
+const highestBy = (items) => items.toSorted((a, b) => compareVersions(a.version, b.version)).at(-1)
+
+// The base a release builds on: the one already composed, else the newest national package held, else none.
+function nationalBase(code, installation, held) {
+  if (installation?.national_ref) return installation.national_ref
+  const version = highestBy(held.filter((p) => p.code === code && p.layer === 'quoc-gia'))?.version
+  return version ? formatRef(code, NATIONAL.id, version) : null
+}
+
+// dua_tren.tinh records the package a release was first derived from, so re-releasing one's own keeps that origin.
+function derivedFrom(installation, held, publisher) {
+  if (!installation) return null
+  const running = parseRef(installation.package_ref)
+  if (running.publisher !== publisher) return installation.package_ref
+  return held.find((p) => p.publisher_id === publisher && p.version === running.version)?.based_on?.tinh ?? null
+}
+
+// The next package of this instance's own publisher for a code, as a release or a rebase signs it.
+function ownManifest({ code, name, baseRef, installation, held, effectiveFrom }) {
+  const me = instance()
+  const own = highestBy(held.filter((p) => p.publisher_id === me.id))?.version
+  return {
+    dinh_dang: 1, ma: code, ten: name, phien_ban: own ? bumpMinor(own) : '1.0.0', lop: 'tinh', nha_phat_hanh: me.id,
+    hieu_luc_tu: effectiveFrom, tham_dinh: false, dua_tren: { quoc_gia: baseRef, tinh: derivedFrom(installation, held, me.id) },
+  }
+}
+
+// A cached catalog is data from another instance, so a ref that does not parse is skipped, not thrown.
+function readRef(ref) {
+  if (typeof ref !== 'string') return null
+  try {
+    return parseRef(ref)
+  } catch {
+    return null
+  }
+}
+
+// A cached catalog may predate a field or hold an entry this code never parsed, so such an entry is not a candidate.
+function catalogCandidate(d) {
+  if (typeof d?.name !== 'string' || typeof d.effectiveFrom !== 'string') return null
+  const parsed = readRef(d.ref)
+  return parsed && { ...parsed, ref: d.ref, name: d.name, effectiveFrom: d.effectiveFrom }
+}
+
+// Per code, the publishers other than the national one that hold it in the enabled sources' cached catalogs.
+function provincesByCode(rows) {
+  const byCode = new Map()
+  for (const source of rows.filter((r) => r.enabled)) {
+    for (const d of cachedPackages(source)) {
+      const parsed = readRef(d?.ref)
+      if (!parsed || parsed.publisher === NATIONAL.id) continue
+      if (!byCode.has(parsed.code)) byCode.set(parsed.code, new Set())
+      byCode.get(parsed.code).add(parsed.publisher)
+    }
+  }
+  return byCode
+}
+
+function overwriteReason(manifest, running, service) {
+  if (service?.draft) return `Thủ tục ${manifest.ma} đang có bản nháp ở Xưởng, cài gói sẽ xoá bản nháp này`
+  if (running) {
+    const { publisher } = parseRef(running.package_ref)
+    return publisher === manifest.nha_phat_hanh ? null : `Thủ tục ${manifest.ma} đang chạy gói của nhà phát hành ${publisher}`
+  }
+  return service?.status === 'xuat-ban' ? `Thủ tục ${manifest.ma} đang chạy nhưng chưa đóng gói` : null
+}
+
+function checkPlacement(manifest, running, service, { kind, overwrite }) {
+  // A future package needs a running version to serve until its date, so only an upgrade may carry one.
+  if (manifest.hieu_luc_tu > todayVN() && (!running || kind === 'cai')) {
+    throw new HttpError(400, `Gói có hiệu lực từ ${manifest.hieu_luc_tu}, chưa cài được. Hẹn ngày chỉ dành cho nâng cấp`)
+  }
+  if (running && kind !== 'quay-lai') {
+    const { publisher, version } = parseRef(running.package_ref)
+    if (publisher === manifest.nha_phat_hanh && compareVersions(manifest.phien_ban, version) < 0) {
+      throw new HttpError(409, `Phiên bản ${manifest.phien_ban} thấp hơn bản đang chạy ${version}`)
+    }
+  }
+  const reason = overwrite ? null : overwriteReason(manifest, running, service)
+  if (reason) throw Object.assign(new HttpError(409, reason), { overwrite: true })
+}
+
+// A fee is the province's own when it differs from the fee of the national layer under it.
+const overrides = ({ service, national }) => national !== null && !isDeepStrictEqual(service.offers, national.data['thu-tuc.yaml']?.offers)
+// The layer whose citations a side starts from: its national package, or its own thu-tuc.yaml when it has none.
+const nationalCites = ({ national, pkg }) => citedIn(national ?? pkg)
+
+// diffServices sorts by field; here a fee or citation change goes to the layer it came from.
+function changesOf(before, after, override) {
+  const { national, province } = diffServices(before.service, after.service)
+  const fromNational = (c) => {
+    if (c.field === 'offers') return !override.before && !override.after
+    if (c.field === 'legislation') return !isDeepStrictEqual(nationalCites(before), nationalCites(after))
+    return national.includes(c)
+  }
+  const marked = (c) => ({ ...c, override: c.field === 'offers' && override.after })
+  // Each layer keeps its own rows first, so a moved row lands after them.
+  return {
+    national: [...national, ...province].filter(fromNational).map(marked),
+    province: [...province, ...national].filter((c) => !fromNational(c)).map(marked),
+  }
+}
+
+// Only citations whose text differs, null on the side that does not cite them.
+function excerptChanges(before, after) {
+  const [was, now] = [before, after].map((side) => new Map(side.excerpts.map((e) => [e.id, e.trich])))
+  return [...new Set([...was.keys(), ...now.keys()])]
+    .map((id) => ({ id, before: was.get(id) ?? null, after: now.get(id) ?? null }))
+    .filter((e) => e.before !== e.after)
+}
+
+export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log }) {
+  // shortcut: một tiến trình BFF, đổi sang khoá DB khi chạy nhiều bản
+  const installing = new Set()
+
+  const claim = (code) => {
+    // busy: another install of the code is running, which says nothing about the package, so it is not a refusal.
+    if (installing.has(code)) throw Object.assign(new HttpError(409, `Thủ tục ${code} đang được cài`), { busy: true })
+    installing.add(code)
+  }
+  async function withLock(code, work) {
+    claim(code)
+    try {
+      return await work()
+    } finally {
+      installing.delete(code)
+    }
+  }
+
+  const event = (svc, p) => gw(svc, '/data/rpc/append_package_event', { method: 'POST', body: { p } })
+
+  // Returns whether the refusal reached the ledger, so a retry can try to write it again.
+  async function recordRefusal(ref, err, actor) {
+    if (err.busy) return true
+    // The ledger is kept for good, so internal error text is not written into it.
+    const reason = err instanceof HttpError ? err.message : GENERIC_ERROR
+    try {
+      await event(await bffToken(), { kind: 'tu-choi', package_ref: ref ?? UNKNOWN_REF, reason: reason.slice(0, MAX_REASON), actor })
+      return true
+    } catch (ledgerErr) {
+      log.error({ err: ledgerErr }, 'could not record a refused package')
+      return false
+    }
+  }
+
+  async function refusing(ref, actor, work) {
+    try {
+      return await work()
+    } catch (err) {
+      await recordRefusal(ref, err, actor)
+      throw err
+    }
+  }
+
+  async function checkSigned(svc, pkg) {
+    const publisher = pkg.manifest.nha_phat_hanh
+    const [trusted] = await gw(svc, `/data/trusted_publishers?id=eq.${enc(publisher)}&select=public_key`)
+    if (!trusted) throw new HttpError(400, `Nhà phát hành "${publisher}" chưa được tin cậy. Hãy thêm nguồn của nhà phát hành này rồi cài lại`)
+    verifySignature(pkg, trusted.public_key)
+  }
+
+  function checkRef(manifest, ref) {
+    if (refOf(manifest) !== ref) throw new HttpError(400, `Gói nhận được là ${refOf(manifest)}, không phải ${ref}`)
+  }
+
+  // Every copy can fail on its own, so a bad one only moves on to the next. A corrupt held copy falls through too;
+  // `repair` marks that case so the good bytes replace it.
+  async function obtain(svc, ref, accept) {
+    const { code, publisher, version } = parseRef(ref)
+    const [held] = await gw(svc, `/data/packages?code=eq.${enc(code)}&publisher_id=eq.${enc(publisher)}&version=eq.${enc(version)}&select=storage_key,origin_url`)
+    let tried = 0
+    let failure = null
+    const attempt = async (read, origin) => {
+      tried += 1
+      try {
+        const bytes = await read()
+        return { bytes, accepted: await accept(bytes), origin }
+      } catch (err) {
+        log.error({ err, ref, origin }, 'package copy refused')
+        failure = err
+        return null
+      }
+    }
+    if (held) {
+      const got = await attempt(async () => Buffer.from(await (await getFile(held.storage_key)).arrayBuffer()), held.origin_url)
+      if (got) return got
+    }
+    for (const url of await sources.locate(ref)) {
+      const got = await attempt(() => sources.download(url), url)
+      if (got) return { ...got, repair: Boolean(held) }
+    }
+    if (!failure) throw new HttpError(404, `Không tìm thấy gói ${ref} trong kho hay trên nguồn nào đang bật`)
+    // Only messages written for users reach the browser; an S3 or parser error text stays in the log.
+    const [status, message] = failure instanceof HttpError ? [failure.status, failure.message] : [502, GENERIC_ERROR]
+    throw new HttpError(status, `${message} (đã thử ${tried} bản)`)
+  }
+
+  // A package is immutable once held, and two refs can map to one file name because codes and publishers may hold "-".
+  async function isHeld(svc, pkg) {
+    const ref = refOf(pkg.manifest)
+    const [row] = await gw(svc, `/data/packages?file=eq.${enc(fileNameOf(ref))}&select=code,publisher_id,version,sha256`)
+    if (!row) return false
+    const heldRef = formatRef(row.code, row.publisher_id, row.version)
+    if (heldRef !== ref) throw new HttpError(409, `Gói ${ref} trùng tên tệp với gói ${heldRef} đang giữ`)
+    if (row.sha256 !== pkg.sha256) throw new HttpError(409, `Gói ${ref} đã có trong kho với nội dung khác. Gói đã giữ thì không đổi được, hãy phát hành phiên bản mới`)
+    return true
+  }
+
+  const obtainSigned = (svc, ref, check = () => {}) => obtain(svc, ref, async (bytes) => {
+    const pkg = readPackage(bytes)
+    await checkSigned(svc, pkg)
+    checkRef(pkg.manifest, ref)
+    check(pkg.manifest)
+    return pkg
+  })
+
+  async function obtainNational(svc, ref) {
+    const got = await obtainSigned(svc, ref, (m) => {
+      if (m.lop !== 'quoc-gia' || m.nha_phat_hanh !== NATIONAL.id) throw new HttpError(400, `${ref} không phải gói quốc gia`)
+    })
+    return { ...got, stored: await isHeld(svc, got.accepted) }
+  }
+
+  async function guardsOf(svc, service, excerpts) {
+    const [codes, articles] = await Promise.all([gw(svc, '/data/services?select=code'), gw(svc, '/data/law_articles?select=id,text')])
+    const others = codes.map((c) => c.code).filter((c) => c !== service.identifier)
+    return [...guardErrors({ service, excerpts, articles }), ...validateService(service, others, articles.map((a) => a.id))]
+  }
+
+  async function keep(svc, { accepted: pkg, bytes, origin, stored, repair }, legislation) {
+    if (stored && !repair) return
+    const { manifest: m } = pkg
+    const file = fileNameOf(refOf(m))
+    const storageKey = `packages/${file}`
+    await putFile(storageKey, bytes, 'application/gzip')
+    await gw(svc, '/data/packages', {
+      ...upsert,
+      body: [{
+        code: m.ma, publisher_id: m.nha_phat_hanh, version: m.phien_ban, layer: m.lop, name: m.ten, effective_from: m.hieu_luc_tu,
+        reviewed: m.tham_dinh, based_on: m.dua_tren, legislation, manifest: m, signature: pkg.signature, sha256: pkg.sha256,
+        file, storage_key: storageKey, origin_url: origin, fetched_at: new Date().toISOString(),
+      }],
+    })
+  }
+
+  async function record(svc, code, { ref, baseRef, running, kind, actor }) {
+    // A schedule ends when its target is what now runs; a release or a rollback in between leaves it to the ticker.
+    const applied = !running?.scheduled || running.scheduled === ref || running.scheduled === baseRef
+    try {
+      await gw(svc, '/data/installations', {
+        ...upsert,
+        body: [{
+          service_code: code, package_ref: ref, national_ref: baseRef,
+          previous: running?.package_ref === ref ? running.previous : running?.package_ref ?? null,
+          ...(applied ? { scheduled: null, scheduled_from: null } : {}), installed_at: new Date().toISOString(), installed_by: actor,
+        }],
+      })
+      await event(svc, { kind, package_ref: ref, reason: null, actor })
+    } catch (err) {
+      log.error({ err, ref }, 'package is live but its install record failed')
+      throw new HttpError(502, `Thủ tục ${code} đã chạy với gói ${ref} nhưng chưa ghi được sổ cài`)
+    }
+  }
+
+  async function install(request, actor, { onStep = () => {}, overwrite = false, kind = 'cai' } = {}) {
+    const started = Date.now()
+    if (!INSTALL_KINDS.includes(kind)) throw new HttpError(400, `Kiểu cài không hợp lệ: ${kind}`)
+    let svc
+    let ref = null
+    let locked = null
+    let current
+
+    const lock = (code) => {
+      claim(code)
+      locked = code
+    }
+    const begin = (name) => {
+      current = name
+      onStep({ step: name, status: 'running' })
+    }
+    const finish = () => onStep({ step: current, status: 'done' })
+    const step = async (name, work) => {
+      begin(name)
+      const result = await work()
+      finish()
+      return result
+    }
+    // Fetch ends when the first bytes arrive; later copies of a { ref } are tried inside the verify row.
+    const verify = async (bytes) => {
+      if (current === 'fetch') {
+        finish()
+        begin('verify')
+      }
+      const read = readPackage(bytes)
+      ref ??= refOf(read.manifest)
+      if (!locked) lock(read.manifest.ma)
+      await checkSigned(svc, read)
+      checkRef(read.manifest, ref)
+      return read
+    }
+
+    try {
+      begin('fetch')
+      if (request.ref !== undefined) {
+        const { code } = parseRef(request.ref)
+        ref = request.ref
+        lock(code)
+      }
+      svc = await bffToken()
+      const source = request.ref === undefined ? { bytes: request.upload ?? request.built, origin: null } : await obtain(svc, ref, verify)
+      source.accepted ??= await verify(source.bytes)
+      finish()
+      const pkg = source.accepted
+      const { manifest } = pkg
+      const baseRef = manifest.dua_tren.quoc_gia ?? null
+
+      const running = await step('schema', async () => {
+        if (manifest.lop === 'quoc-gia') throw new HttpError(400, 'Gói quốc gia không cài trực tiếp được. Hãy dùng Lấy về rồi tạo lớp tỉnh trong Xưởng')
+        if (baseRef && parseRef(baseRef).code !== manifest.ma) throw new HttpError(400, `Lớp nền ${baseRef} không cùng mã thủ tục ${manifest.ma}`)
+        const code = enc(manifest.ma)
+        const [[installed], [service], stored] = await Promise.all([
+          gw(svc, `/data/installations?service_code=eq.${code}&select=package_ref,previous,scheduled`),
+          gw(svc, `/data/services?code=eq.${code}&select=status,draft`),
+          isHeld(svc, pkg),
+        ])
+        source.stored = stored
+        checkPlacement(manifest, installed, service, { kind, overwrite })
+        return installed
+      })
+
+      const { base, service, excerpts } = await step('compose', async () => {
+        const national = baseRef ? await obtainNational(svc, baseRef) : null
+        return { base: national, ...compose(national?.accepted ?? null, pkg) }
+      })
+
+      await step('guards', async () => {
+        const errors = await guardsOf(svc, service, excerpts)
+        if (errors.length) throw refuse(errors)
+      })
+
+      const published = await step('deploy', async () => {
+        if (base) await keep(svc, base, citedIn(base.accepted))
+        await keep(svc, source, service.legislation)
+        return publish(svc, service, actor, { gw, sync: async () => ({}) })
+      })
+
+      try {
+        await step('ledger', () => record(svc, published.code, { ref, baseRef, running, kind, actor }))
+      } finally {
+        // The citizen flow needs only the service row and the deployment, so embeddings never delay the install.
+        Promise.resolve().then(() => sync({ gw, svc })).catch((err) => log.error({ err }, 'chunk sync after install failed'))
+      }
+      return { ref, code: published.code, processKey: published.processKey, ms: Date.now() - started }
+    } catch (err) {
+      // The step line reaches the browser, so only messages written for users go out.
+      onStep({ step: current, status: 'failed', message: err instanceof HttpError ? err.message : GENERIC_ERROR })
+      if (REFUSING_STEPS.includes(current)) await recordRefusal(ref, err, actor)
+      throw err
+    } finally {
+      if (locked) installing.delete(locked)
+    }
+  }
+
+  // A release goes through install like any package, so it is checked against the key pinned for this instance.
+  async function release(service, actor) {
+    const svc = await bffToken()
+    const code = enc(service.identifier)
+    const [[installation], held, articles] = await Promise.all([
+      gw(svc, `/data/installations?service_code=eq.${code}&select=package_ref,national_ref`),
+      gw(svc, `/data/packages?code=eq.${code}&select=code,publisher_id,version,layer,based_on`),
+      gw(svc, '/data/law_articles?select=id,text'),
+    ])
+    const baseRef = nationalBase(service.identifier, installation, held)
+    // shortcut: version chosen outside the per-code lock, a concurrent release gets 409, add a lock when more than one designer releases
+    const manifest = ownManifest({ code: service.identifier, name: service.name, baseRef, installation, held, effectiveFrom: todayVN() })
+    // Install records its own refusals; these come before it, so they are recorded here the same way.
+    const files = await refusing(refOf(manifest), actor, async () => {
+      const national = baseRef ? (await obtainNational(svc, baseRef)).accepted : null
+      return provinceFiles({ ...service, 'x:flow': service['x:flow'] ?? defaultFlow(service.processingTime) }, national, articles)
+    })
+    const { ref, code: installed, processKey } = await install({ built: buildPackage(manifest, files, instanceKey()) }, actor, { overwrite: true })
+    return { code: installed, processKey, ref }
+  }
+
+  // A ref names one signed content, so its values are read once per process; a failure is not kept, so the next load tries again.
+  const lockedByRef = new Map()
+  async function lockedValuesOf(svc, ref) {
+    if (lockedByRef.has(ref)) return lockedByRef.get(ref)
+    try {
+      const values = lockedValues((await obtainNational(svc, ref)).accepted)
+      lockedByRef.set(ref, values)
+      return values
+    } catch (err) {
+      // The fields stay locked; the Studio only loses the offer to copy the national values back.
+      log.error({ err, ref }, 'national layer unreadable for the Studio')
+      return null
+    }
+  }
+
+  // Per code, what a release would build on: the Studio locks the fields the national layer decides and offers its values back.
+  async function packageInfo() {
+    const svc = await bffToken()
+    const me = instance()
+    const [installs, nationals] = await Promise.all([
+      gw(svc, '/data/installations?select=service_code,package_ref,national_ref'),
+      gw(svc, '/data/packages?layer=eq.quoc-gia&select=code,version,layer'),
+    ])
+    const byCode = new Map(installs.map((i) => [i.service_code, i]))
+    const codes = [...new Set([...byCode.keys(), ...nationals.map((p) => p.code)])]
+    return new Map(await Promise.all(codes.map(async (code) => {
+      const ref = byCode.get(code)?.package_ref ?? null
+      const nationalRef = nationalBase(code, byCode.get(code), nationals)
+      return [code, {
+        ref, nationalRef, locked: nationalRef ? LOCKED_FIELDS : [], national: nationalRef ? await lockedValuesOf(svc, nationalRef) : null,
+        foreign: ref !== null && parseRef(ref).publisher !== me.id,
+      }]
+    })))
+  }
+
+  async function pull(ref, actor) {
+    parseRef(ref)
+    const svc = await bffToken()
+    const got = await refusing(ref, actor, () => obtainNational(svc, ref))
+    await keep(svc, got, citedIn(got.accepted))
+    return { ref }
+  }
+
+  async function ensureTrust() {
+    const svc = await bffToken()
+    const me = instance()
+    const own = instanceKey()
+    const nationalKey = process.env.NATIONAL_PUBLIC_KEY
+    const nationalUrl = process.env.NATIONAL_SOURCE_URL
+    // A wrong key would make every national package fail its signature check, which blames the package, not the setting.
+    if (nationalKey && !isKey(nationalKey)) throw new Error('NATIONAL_PUBLIC_KEY phải là khoá công khai Ed25519 32 byte (mã base64)')
+    const publishers = [{ id: me.id, name: me.publisherName, public_key: own.publicKey, fingerprint: own.fingerprint, added_by: SYSTEM_ACTOR }]
+    if (nationalKey) publishers.push({ ...NATIONAL, public_key: nationalKey, fingerprint: fingerprintOf(nationalKey), added_by: SYSTEM_ACTOR })
+    await gw(svc, '/data/trusted_publishers', { ...upsert, body: publishers })
+    if (!nationalUrl) return
+    if (!nationalKey) {
+      log.error('NATIONAL_SOURCE_URL is set without NATIONAL_PUBLIC_KEY; the national source was not added')
+      return
+    }
+    // ignore-duplicates: a restart must not re-enable a source the operator turned off.
+    await gw(svc, '/data/package_sources?on_conflict=url', {
+      method: 'POST', prefer: 'resolution=ignore-duplicates',
+      body: [{ name: 'Nguồn quốc gia', url: nationalUrl, publisher_id: NATIONAL.id }],
+    })
+  }
+
+  // Datasets come from cached catalogs only, so a dead source never slows or breaks the listing.
+  async function available(q = '') {
+    const svc = await bffToken()
+    const [rows, trusted, installs, articles, kept] = await Promise.all([
+      sources.catalogs(),
+      gw(svc, '/data/trusted_publishers?select=id,name'),
+      gw(svc, '/data/installations?select=service_code,package_ref'),
+      gw(svc, '/data/law_articles?select=id&replaced_by=not.is.null'),
+      gw(svc, '/data/packages?select=code,publisher_id,version'),
+    ])
+    // A pulled national package is held but never runs, so it is told apart from one still to fetch.
+    const held = new Set(kept.map((p) => formatRef(p.code, p.publisher_id, p.version)))
+    const names = new Map(trusted.map((t) => [t.id, t.name]))
+    const running = new Set(installs.map((i) => i.package_ref))
+    const replaced = new Set(articles.map((a) => a.id))
+    const needle = String(q).trim().slice(0, MAX_QUERY).toLocaleLowerCase('vi')
+    const own = instance().id
+    const holders = provincesByCode(rows)
+    // This instance runs the code as its own package without any source having to list it.
+    for (const i of installs) {
+      if (parseRef(i.package_ref).publisher !== own) continue
+      if (!holders.has(i.service_code)) holders.set(i.service_code, new Set())
+      holders.get(i.service_code).add(own)
+    }
+    const seen = new Set()
+    const found = []
+    for (const source of rows.filter((r) => r.enabled)) {
+      for (const d of cachedPackages(source)) {
+        // A catalog cached before the dataset gained these fields stays out of the list until its next refresh.
+        if (typeof d?.name !== 'string' || typeof d.effectiveFrom !== 'string' || typeof d.reviewed !== 'boolean' || !Array.isArray(d.legislation)) continue
+        const parsed = readRef(d.ref)
+        if (!parsed) continue
+        const { code, publisher } = parsed
+        if (publisher === own || seen.has(d.ref)) continue
+        seen.add(d.ref)
+        if (needle && ![d.name, code].some((v) => v.toLocaleLowerCase('vi').includes(needle))) continue
+        found.push({
+          ref: d.ref, code, name: d.name, publisher, publisherName: names.get(publisher) ?? publisher, layer: d.layer, version: d.version,
+          effectiveFrom: d.effectiveFrom, reviewed: d.reviewed, legalOk: !d.legislation.some((id) => replaced.has(id)), sourceName: source.name,
+          installed: running.has(d.ref), held: held.has(d.ref), trusted: names.has(publisher), provinces: holders.get(code)?.size ?? 0,
+        })
+      }
+    }
+    return found
+  }
+
+  async function installed() {
+    const svc = await bffToken()
+    const [installs, held, published] = await Promise.all([
+      gw(svc, '/data/installations?select=*&order=service_code'),
+      gw(svc, '/data/packages?select=code,publisher_id,version,layer,name,effective_from,reviewed,based_on,file&order=code,version'),
+      gw(svc, '/data/services?status=eq.xuat-ban&select=code,name&order=code'),
+    ])
+    const metaOf = new Map(held.map((p) => [formatRef(p.code, p.publisher_id, p.version), p]))
+    const codes = new Set(installs.map((i) => i.service_code))
+    return {
+      packages: installs.map((i) => ({ ...i, package: metaOf.get(i.package_ref) ?? null })),
+      unpackaged: published.filter((s) => !codes.has(s.code)).map(({ code, name }) => ({ code, name })),
+      pulled: held.filter((p) => p.publisher_id === NATIONAL.id && !codes.has(p.code))
+        .map((p) => ({ ref: formatRef(p.code, p.publisher_id, p.version), code: p.code, name: p.name, version: p.version, effective_from: p.effective_from })),
+    }
+  }
+
+  // Per code, the newest national version above the composed one and the newest package of the province publisher it follows.
+  async function updates() {
+    const svc = await bffToken()
+    const me = instance().id
+    const [installs, held, rows] = await Promise.all([
+      gw(svc, '/data/installations?select=service_code,package_ref,national_ref&order=service_code'),
+      gw(svc, '/data/packages?select=code,publisher_id,version,name,effective_from,based_on'),
+      sources.catalogs(),
+    ])
+    const candidates = [
+      ...held.map((p) => ({ code: p.code, publisher: p.publisher_id, version: p.version, ref: formatRef(p.code, p.publisher_id, p.version), name: p.name, effectiveFrom: p.effective_from })),
+      ...rows.filter((r) => r.enabled).flatMap((r) => cachedPackages(r).map(catalogCandidate).filter(Boolean)),
+    ]
+    const basedOn = new Map(held.map((p) => [formatRef(p.code, p.publisher_id, p.version), p.based_on]))
+    const newest = (code, publisher, above) => highestBy(candidates.filter((c) => c.code === code && c.publisher === publisher && compareVersions(c.version, above) > 0))
+    const found = []
+    for (const i of installs) {
+      const code = i.service_code
+      const add = (kind, current, c) => c && found.push({ code, name: c.name, kind, current, target: c.ref, effectiveFrom: c.effectiveFrom })
+      if (i.national_ref) add('national', i.national_ref, newest(code, NATIONAL.id, parseRef(i.national_ref).version))
+      // An own package follows the province package it was derived from, compared with that version, not its own.
+      const followed = parseRef(i.package_ref).publisher === me ? basedOn.get(i.package_ref)?.tinh : i.package_ref
+      const lineage = followed ? parseRef(followed) : null
+      if (lineage && lineage.publisher !== me) add('province', i.package_ref, newest(code, lineage.publisher, lineage.version))
+    }
+    return found
+  }
+
+  async function installationOf(svc, code) {
+    const [row] = await gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=service_code,package_ref,national_ref,scheduled,scheduled_from`)
+    if (!row) throw new HttpError(404, `Thủ tục ${code} chưa đóng gói nên chưa nâng cấp được`)
+    return row
+  }
+
+  // shortcut: retry times live in this process, so a restart retries at once; keep them in installations when more than one BFF runs
+  const retries = new Map()
+
+  const runs = (installation, target) => target === installation.package_ref || target === installation.national_ref
+  // install refuses a national layer below the composed one, so such a schedule could only fail once an hour for ever.
+  const outdated = (installation, target) => {
+    const { publisher, version } = parseRef(target)
+    return publisher === NATIONAL.id && Boolean(installation.national_ref) && compareVersions(version, parseRef(installation.national_ref).version) < 0
+  }
+  // A schedule that changes starts with no failed attempt behind it.
+  async function setSchedule(svc, code, target, from) {
+    await gw(svc, `/data/installations?service_code=eq.${enc(code)}`, { method: 'PATCH', body: { scheduled: target, scheduled_from: from } })
+    retries.delete(code)
+  }
+
+  // A layer that does not compose is what the comparison screen shows in red, so its errors come back as guards.
+  function composed(national, province) {
+    try {
+      return compose(national, province)
+    } catch (err) {
+      if (!err.errors) throw err
+      return { service: null, excerpts: [], guards: err.errors }
+    }
+  }
+
+  // The province files run on unchanged over the new national layer, under its name, as a rebase signs them.
+  const rebased = (national, province) => composed(national, { manifest: { ...province.manifest, ten: national.manifest.ten }, data: province.data })
+
+  // A province package as it runs: over the national layer it names, fetched and checked like install does.
+  async function onBase(svc, pkg) {
+    const baseRef = pkg.manifest.dua_tren.quoc_gia
+    if (baseRef && parseRef(baseRef).code !== pkg.manifest.ma) throw new HttpError(400, `Lớp nền ${baseRef} không cùng mã thủ tục ${pkg.manifest.ma}`)
+    const national = baseRef ? (await obtainNational(svc, baseRef)).accepted : null
+    return { ...composed(national, pkg), national }
+  }
+
+  // What replacing the running package with `manifest` would lose, for the user to confirm; null when nothing is lost.
+  function replaces(manifest, installation) {
+    const { publisher } = parseRef(installation.package_ref)
+    if (publisher === manifest.nha_phat_hanh) return null
+    return `Gói ${refOf(manifest)} sẽ thay gói đang chạy ${installation.package_ref} của nhà phát hành ${publisher}, những chỗ gói đó khác sẽ không còn`
+  }
+
+  // The province files run on unchanged and only the national layer under them moves, so this instance signs the result.
+  // provinceFiles is not used: it holds the locked fields to the old national layer, which a new one may change.
+  async function rebase(svc, { code, target, installation, held }) {
+    if (!installation.national_ref) throw new HttpError(400, `Thủ tục ${code} không ghép lớp quốc gia nên không nâng cấp lớp quốc gia được`)
+    if (compareVersions(parseRef(target).version, parseRef(installation.national_ref).version) < 0) {
+      throw new HttpError(409, `Lớp quốc gia ${target} thấp hơn lớp đang ghép ${installation.national_ref}`)
+    }
+    const [national, running] = await Promise.all([obtainNational(svc, target), obtainSigned(svc, installation.package_ref)])
+    const nat = national.accepted.manifest
+    const manifest = ownManifest({ code, name: nat.ten, baseRef: target, installation, held, effectiveFrom: nat.hieu_luc_tu })
+    const result = rebased(national.accepted, { manifest, data: running.accepted.data })
+    const files = new Map([...running.accepted.files].filter(([name]) => name !== 'thu-tuc.jsonld'))
+    files.set('thu-tuc.jsonld', Buffer.from(JSON.stringify(result.service, null, 2)))
+    // The province files are kept, so replacing the running package loses nothing and needs no confirmation.
+    const reused = result.service && await signedBefore(svc, held, target, files)
+    // The signed date is part of the package: a schedule for another day gets a package that starts on that day.
+    const request = (from) => (reused?.manifest.hieu_luc_tu === from
+      ? { ref: refOf(reused.manifest) }
+      : { built: buildPackage({ ...manifest, hieu_luc_tu: from }, files, instanceKey()) })
+    return { ...result, manifest, confirm: null, effectiveFrom: nat.hieu_luc_tu, request }
+  }
+
+  // A rebase that failed after its package was kept is retried on the same files and day: reusing that package keeps
+  // one version per rebase instead of signing, and advertising in the catalog, a new one on every retry.
+  async function signedBefore(svc, held, target, files) {
+    const me = instance().id
+    const last = highestBy(held.filter((p) => p.publisher_id === me))
+    if (last?.based_on?.quoc_gia !== target) return null
+    try {
+      const { accepted } = await obtainSigned(svc, formatRef(last.code, me, last.version))
+      const same = accepted.files.size === files.size && [...files].every(([name, bytes]) => accepted.files.get(name)?.equals(bytes))
+      return same ? accepted : null
+    } catch (err) {
+      // An unreadable copy is only a missed reuse: a new version is signed as before.
+      log.error({ err, version: last.version }, 'held own package unreadable for reuse')
+      return null
+    }
+  }
+
+  async function direct(svc, target, installation) {
+    const { accepted: pkg } = await obtainSigned(svc, target, (m) => {
+      if (m.lop !== 'tinh') throw new HttpError(400, `${target} không phải gói tỉnh`)
+    })
+    return {
+      ...(await onBase(svc, pkg)), manifest: pkg.manifest, confirm: replaces(pkg.manifest, installation),
+      effectiveFrom: pkg.manifest.hieu_luc_tu, request: () => ({ ref: target }),
+    }
+  }
+
+  // What an upgrade would run and what the guards say of it, without writing anything.
+  async function plan(svc, code, target, installation) {
+    if (parseRef(target).code !== code) throw new HttpError(400, `Gói ${target} không phải của thủ tục ${code}`)
+    const held = await gw(svc, `/data/packages?code=eq.${enc(code)}&select=code,publisher_id,version,layer,based_on`)
+    const built = parseRef(target).publisher === NATIONAL.id ? await rebase(svc, { code, target, installation, held }) : await direct(svc, target, installation)
+    return { ...built, guards: built.guards ?? await guardsOf(svc, built.service, built.excerpts) }
+  }
+
+  // Install's checks, run before a schedule is stored: the draft is not one of them, since an upgrade keeps it,
+  // and the confirmation stays in `confirm` for the caller to ask.
+  async function checked(svc, code, target, installation) {
+    const planned = await plan(svc, code, target, installation)
+    if (planned.guards.length) throw refuse(planned.guards)
+    checkPlacement(planned.manifest, installation, null, UPGRADE)
+    return planned
+  }
+
+  // Publishing over the service row clears its draft, so a designer's work in progress is put back afterwards,
+  // also when a later step fails: the deploy may already have cleared it.
+  async function keepingDraft(svc, code, work, done = 'nâng cấp') {
+    const [row] = await gw(svc, `/data/services?code=eq.${enc(code)}&select=draft`)
+    let finished = false
+    try {
+      const result = await work()
+      finished = true
+      return result
+    } finally {
+      if (row?.draft) {
+        try {
+          await gw(svc, `/data/services?code=eq.${enc(code)}`, { method: 'PATCH', body: { draft: row.draft } })
+        } catch (err) {
+          log.error({ err, code }, 'the Studio draft was not put back')
+          // A failed work keeps its own error; only a finished one reports the lost draft.
+          if (finished) throw new HttpError(502, `Thủ tục ${code} đã được ${done} nhưng chưa giữ lại được bản nháp ở Xưởng`)
+        }
+      }
+    }
+  }
+
+  const apply = (svc, code, planned, from, actor) => keepingDraft(svc, code, () => install(planned.request(from), actor, UPGRADE))
+
+  async function preview(code, target) {
+    const svc = await bffToken()
+    const installation = await installationOf(svc, code)
+    const { service, excerpts, guards, manifest } = await plan(svc, code, target, installation)
+    const placement = []
+    try {
+      checkPlacement(manifest, installation, null, UPGRADE)
+    } catch (err) {
+      if (!(err instanceof HttpError)) throw err
+      placement.push(err.message)
+    }
+    return { service, excerpts, guards: [...guards, ...placement] }
+  }
+
+  // Two versions of one procedure as each would run, and what tells them apart, read without writing anything.
+  // A national `b` is the rebase an upgrade would install: the province layer of `a` over that national layer.
+  async function compare(a, b) {
+    const [from, to] = [parseRef(a), parseRef(b)]
+    if (from.code !== to.code) throw new HttpError(400, `Gói ${a} và ${b} không cùng một thủ tục`)
+    const svc = await bffToken()
+    const national = to.publisher === NATIONAL.id
+    const province = (ref) => (m) => {
+      if (m.lop !== 'tinh') throw new HttpError(400, `${ref} không phải gói tỉnh. Hãy so sánh từ gói tỉnh đang chạy`)
+    }
+    const [{ accepted: current }, { accepted: target }] = await Promise.all([
+      obtainSigned(svc, a, province(a)),
+      national ? obtainNational(svc, b) : obtainSigned(svc, b, province(b)),
+    ])
+    if (national && !current.manifest.dua_tren.quoc_gia) {
+      throw new HttpError(400, `Thủ tục ${from.code} không ghép lớp quốc gia nên không nâng cấp lớp quốc gia được`)
+    }
+    const [onCurrent, onTarget] = await Promise.all([onBase(svc, current), national ? null : onBase(svc, target)])
+    const before = { ...onCurrent, pkg: current }
+    const after = national ? { ...rebased(target, current), national: target, pkg: current } : { ...onTarget, pkg: target }
+    const guards = after.guards ?? await guardsOf(svc, after.service, after.excerpts)
+    // A side that does not compose has nothing to diff; for the target its errors are the guards.
+    const both = Boolean(before.service && after.service)
+    const override = both ? { before: overrides(before), after: overrides(after) } : { before: false, after: false }
+    return {
+      before: before.service, after: after.service, guards, override,
+      changes: both ? changesOf(before, after, override) : { national: [], province: [] },
+      excerpts: both ? excerptChanges(before, after) : [],
+    }
+  }
+
+  async function upgrade(code, target, from, actor, { overwrite = false } = {}) {
+    const svc = await bffToken()
+    const installation = await installationOf(svc, code)
+    if (runs(installation, target)) {
+      await setSchedule(svc, code, null, null)
+      return { ref: installation.package_ref }
+    }
+    const planned = await refusing(target, actor, () => checked(svc, code, target, installation))
+    if (from < planned.effectiveFrom) throw new HttpError(400, `Ngày nâng cấp không được sớm hơn ngày hiệu lực ${planned.effectiveFrom} của gói ${target}`)
+    const now = from <= todayVN()
+    // shortcut: installations has no column to keep a confirmation until the due day, so such an upgrade only runs now; add one if it must be scheduled
+    if (planned.confirm && !now) throw new HttpError(400, `${planned.confirm}. Việc này cần xác nhận nên không hẹn ngày được, hãy nâng cấp vào ngày ${from}`)
+    if (planned.confirm && !overwrite) {
+      const ask = Object.assign(new HttpError(409, planned.confirm), { overwrite: true })
+      await recordRefusal(target, ask, actor)
+      throw ask
+    }
+    if (now) return { ref: (await apply(svc, code, planned, from, actor)).ref }
+    await setSchedule(svc, code, target, from)
+    await event(svc, { kind: 'hen', package_ref: target, reason: `Nâng cấp từ ngày ${from}`, actor })
+    return { scheduled: from }
+  }
+
+  // A schedule stays until it runs, so a date missed while the server was down is applied on the next call.
+  // A failing one is retried at most once an hour, which also bounds the tu-choi events install writes for it.
+  async function applyDue(asOf) {
+    const svc = await bffToken()
+    const rows = await gw(svc, `/data/installations?scheduled_from=lte.${todayVN(asOf)}&select=service_code,package_ref,national_ref,scheduled,scheduled_from&order=service_code`)
+    const due = new Set(rows.map((r) => r.service_code))
+    for (const code of retries.keys()) if (!due.has(code)) retries.delete(code)
+    const upgraded = []
+    for (const row of rows) {
+      const code = row.service_code
+      const schedule = `${row.scheduled} ${row.scheduled_from}`
+      // A remove, a cancel or an install of this code is running; the schedule is looked at again on the next tick.
+      if (installing.has(code)) continue
+      const last = retries.get(code)
+      if (last?.schedule === schedule && Date.now() - last.at < RETRY_MS) continue
+      const already = runs(row, row.scheduled)
+      let stale = false
+      let planned = null
+      try {
+        stale = !already && outdated(row, row.scheduled)
+        if (already) {
+          await setSchedule(svc, code, null, null)
+        } else if (stale) {
+          // The ledger has no kind for a dropped schedule, so it is a tu-choi that says why.
+          const reason = `Bỏ hẹn nâng cấp lên ${row.scheduled} từ ngày ${row.scheduled_from}: lớp quốc gia đang ghép ${row.national_ref} đã cao hơn`
+          await event(svc, { kind: 'tu-choi', package_ref: row.scheduled, reason, actor: SYSTEM_ACTOR })
+          // Only this schedule is dropped: one stored after the rows were read stays.
+          await gw(svc, `/data/installations?service_code=eq.${enc(code)}&scheduled=eq.${enc(row.scheduled)}&scheduled_from=eq.${enc(row.scheduled_from)}`, {
+            method: 'PATCH', body: { scheduled: null, scheduled_from: null },
+          })
+        } else {
+          const ready = await checked(svc, code, row.scheduled, row)
+          // upgrade() never schedules these, but the running package may have changed since the schedule was stored.
+          if (ready.confirm) throw new HttpError(409, `${ready.confirm}. Không ai xác nhận được khi đến hẹn, hãy nâng cấp trực tiếp ở thẻ Cập nhật`)
+          planned = ready
+          // The rows were read before the checks above, so a removal, a cancel or a new schedule in between must win.
+          // shortcut: keepingDraft awaits a read of the draft before install takes its lock, so even one BFF can let a removal or a cancel that lands
+          // in that window be overridden; it is unlikely and undone by removing again or rolling back. Hold one lock across the re-read and install if it is seen
+          const [live] = await gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=scheduled,scheduled_from`)
+          if (live?.scheduled !== row.scheduled || live.scheduled_from !== row.scheduled_from) continue
+          await apply(svc, code, planned, row.scheduled_from, SYSTEM_ACTOR)
+          upgraded.push(code)
+        }
+        retries.delete(code)
+      } catch (err) {
+        log.error({ err, code, target: row.scheduled }, 'scheduled upgrade failed, retried in an hour')
+        // Install writes tu-choi for its own steps; a refusal before it is written here, and retried at once if that write failed.
+        const written = already || stale || planned ? true : await recordRefusal(row.scheduled, err, SYSTEM_ACTOR)
+        if (written) retries.set(code, { schedule, at: Date.now() })
+      }
+    }
+    return upgraded
+  }
+
+  // Held under the per-code lock like remove, so a due tick or an install does not run while the schedule is being dropped.
+  // The ledger has no kind for a cancelled schedule, so it is a tu-choi that says so; the event goes first, as in remove.
+  function unschedule(code, actor) {
+    return withLock(code, async () => {
+      const svc = await bffToken()
+      const [row] = await gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=scheduled,scheduled_from`)
+      if (!row) throw new HttpError(404, `Thủ tục ${code} không có gói nào đang cài`)
+      if (!row.scheduled) throw new HttpError(404, `Thủ tục ${code} không có hẹn nâng cấp nào`)
+      await event(svc, { kind: 'tu-choi', package_ref: row.scheduled, reason: `Huỷ hẹn nâng cấp từ ngày ${row.scheduled_from}`, actor })
+      await setSchedule(svc, code, null, null)
+    })
+  }
+
+  // The previous package comes back through install, so it is fetched, checked against the trusted keys and the guards as any install is.
+  async function rollback(code, actor) {
+    const svc = await bffToken()
+    const [installation] = await gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=package_ref,previous`)
+    if (!installation) throw new HttpError(404, `Thủ tục ${code} không có gói nào đang cài`)
+    if (!installation.previous) throw new HttpError(409, `Thủ tục ${code} chưa có bản trước để quay lại`)
+    const { ref } = await keepingDraft(svc, code, () => install({ ref: installation.previous }, actor, ROLLBACK), 'quay lại')
+    return { ref }
+  }
+
+  // Unpublishing leaves the archive and the Studio draft alone, and requests already filed run on the process they started with.
+  // The per-code lock keeps an install or a due schedule from republishing the code while its row is being deleted.
+  function remove(code, actor) {
+    return withLock(code, async () => {
+      const svc = await bffToken()
+      const [installation] = await gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=package_ref`)
+      if (!installation) throw new HttpError(404, `Thủ tục ${code} không có gói nào đang cài`)
+      try {
+        // The event goes first so a failure part-way leaves the installation in place for a retry. A retry after a failed
+        // status or delete writes a second `go`: the ledger may hold an event for a removal that did not finish, never the reverse.
+        await event(svc, { kind: 'go', package_ref: installation.package_ref, reason: null, actor })
+        await gw(svc, `/data/services?code=eq.${enc(code)}`, { method: 'PATCH', body: { status: 'nhap' } })
+        await gw(svc, `/data/installations?service_code=eq.${enc(code)}`, { method: 'DELETE' })
+      } catch (err) {
+        log.error({ err, code }, 'package removal failed')
+        throw new HttpError(502, `Chưa gỡ xong thủ tục ${code}, hãy kiểm tra rồi gỡ lại`)
+      } finally {
+        // Citizens and the assistant stop seeing the procedure once the status changes, so the chunks follow it in the background.
+        Promise.resolve().then(() => sync({ gw, svc })).catch((err) => log.error({ err }, 'chunk sync after removal failed'))
+      }
+    })
+  }
+
+  return { install, release, packageInfo, pull, ensureTrust, available, installed, updates, preview, compare, upgrade, applyDue, unschedule, rollback, remove }
+}

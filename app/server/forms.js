@@ -18,11 +18,23 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 
+/** What a client sees in place of an error whose text was not written for users. */
+export const GENERIC_ERROR = 'Lỗi hệ thống, vui lòng thử lại'
+
 export class HttpError extends Error {
   constructor(status, message) {
     super(message)
     this.status = status
   }
+}
+
+/** A 400 that carries every reason in `errors`, for the page to list them. */
+export const refuse = (errors, message = errors.join('; ')) => Object.assign(new HttpError(400, message), { errors })
+
+// Date parsing rolls 2026-02-30 over to March, so the round trip is what proves the day exists.
+export const isCalendarDate = (text) => {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(text) ? new Date(`${text}T00:00:00Z`) : null
+  return Boolean(d) && !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === text
 }
 
 const MAX_TEXT = 2000
@@ -42,8 +54,7 @@ export function toVariables(props, values = {}) {
     const text = String(raw).trim()
     if (p.type === 'date') {
       // Flowable accepts 2026-02-30 and rolls it over to March, so the calendar check is ours.
-      const d = /^\d{4}-\d{2}-\d{2}$/.test(text) ? new Date(`${text}T00:00:00Z`) : null
-      if (!d || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== text) throw new HttpError(400, `"${p.name}" phải là ngày hợp lệ (yyyy-mm-dd)`)
+      if (!isCalendarDate(text)) throw new HttpError(400, `"${p.name}" phải là ngày hợp lệ (yyyy-mm-dd)`)
       return [{ name: p.id, type: 'date', value: text }]
     }
     if (p.type === 'enum' && !(p.enumValues ?? []).some((e) => e.id === text)) {

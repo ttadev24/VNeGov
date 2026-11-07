@@ -98,11 +98,12 @@ export function aiNotesHandler(log, deps = {}) {
   const { gw, bffToken, chat } = { ...platform, ...agent, ...deps }
   return async (job, vars) => {
     const svc = await bffToken()
+    // Not filtered by status: a request filed before the procedure was removed still gets its notes from the last published definition.
     const [[row], lawRows] = await Promise.all([
-      gw(svc, `/data/services?select=jsonld&code=eq.${enc(String(vars.serviceCode))}&status=eq.xuat-ban`),
+      gw(svc, `/data/services?select=jsonld&code=eq.${enc(String(vars.serviceCode))}`),
       gw(svc, '/data/laws?select=slug,number,title'),
     ])
-    if (!row) throw new Error(`service ${vars.serviceCode} is not published`)
+    if (!row) throw new Error(`service ${vars.serviceCode} not found`)
     const laws = new Map(lawRows.map((l) => [l.slug, l]))
     const missing = missingDocuments(row.jsonld, vars, laws)
     let extra = []

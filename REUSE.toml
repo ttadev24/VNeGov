@@ -31,7 +31,7 @@ SPDX-FileCopyrightText = "2026 HUTECH-FOSS 2026"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
-path = ["app/data/areas-hcm.csv", "app/data/areas-vn-names.csv"]
+path = ["app/data/areas-hcm.csv", "app/data/areas-dong-nai.csv", "app/data/areas-vn-names.csv"]
 precedence = "override"
 SPDX-FileCopyrightText = "tranngocminhhieu/vietnamadminunits contributors"
 SPDX-License-Identifier = "MIT"

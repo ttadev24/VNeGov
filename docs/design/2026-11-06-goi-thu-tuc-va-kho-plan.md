@@ -21,8 +21,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # Plan triển khai M02: Gói thủ tục và Kho
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Thủ tục trở thành gói `.tar.gz` có chữ ký: tìm, cài, tùy biến, cập nhật, gỡ, tải về và liên thông kiểu apt giữa các instance; Đồng Nai cài gói TP.HCM dưới 30 giây khi Nguồn quốc gia đã tắt.
 
 **Architecture:** Lõi thuần (`tar.js`, `package.js`, `layers.js`) đọc, ký, ghép gói mà không chạm mạng. `packageStore.js` là đường cài duy nhất và gọi lại `publish()` hiện có, nên danh mục, biểu mẫu và trợ lý không đổi. `sources.js` đọc danh mục JSON-LD của các nguồn; mỗi instance phát lại mọi gói nó giữ.
@@ -34,7 +32,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## Global Constraints
 
 - JavaScript ESM, 2 khoảng trắng, không dấu chấm phẩy, nháy đơn. Định danh tiếng Anh, chữ hiển thị tiếng Việt.
-- Mọi tệp mã mới mở đầu bằng header đầy đủ trong `CLAUDE.md`, không có chú thích mô tả tệp ngay sau đó. JSON và CSV mới khai báo trong `REUSE.toml`.
+- Mọi tệp mã mới mở đầu bằng header đầy đủ của dự án (xem mục Giấy phép trong `CONTRIBUTING.md`), không có chú thích mô tả tệp ngay sau đó. JSON và CSV mới khai báo trong `REUSE.toml`.
 - `cd app && npm test` và `uvx reuse lint` xanh trước mỗi commit. Đổi `app/sql/`: thêm `./scripts/test-sql.sh`. Đổi Tầng 1: thêm `./scripts/smoke.sh`. Đổi BFF, Xưởng: thêm `./scripts/e2e.sh`.
 - Cài từ sạch không đổi: `./scripts/init-env.sh && docker compose up -d` chạy một instance TP.HCM, mọi biến mới có mặc định giữ hành vi cũ.
 - Cấu hình chỉ qua `.env`. Không ghi đường dẫn tuyệt đối.
@@ -331,7 +329,7 @@ git commit -m "feat: build, sign and read procedure packages"
   - `excerptOf(text) -> string` (300 ký tự đầu)
   - `hoursOf(iso) -> number | null`; `defaultFlow(iso) -> step[]`
   - `guardErrors({ service, excerpts, articles }) -> string[]`
-  - `diffServices(before, after) -> { national: Change[], province: Change[] }`, với `Change = { field, label, before, after, override }`
+  - `diffServices(before, after) -> { national: Change[], province: Change[] }`, với `Change = { field, label, before, after }`; cờ `override` của lệ phí do `changesOf` trong `packageStore.js` gắn
   - `FLOW_ROLES = ['mot-cua', 'cong-chuc', 'lanh-dao']`
 
 - [ ] **Step 1: Viết test hỏng**
@@ -707,7 +705,7 @@ git commit -m "feat: add the procedure repository screen"
 
 - [ ] **Step 1: Viết script.** Header, `set -euo pipefail`, `cd` về gốc, hàm `check` như `e2e.sh`, `token <cổng kc> <user> <mật khẩu>`. Các bước: `init-instance.sh`; `up -d --build` ba stack; chờ `/api/me` ở 8100, 8200; thêm nguồn HCM (`http://app-hcm:8000`) vào Đồng Nai qua preview, add; HCM `pull` quốc gia và phát hành; `docker compose --env-file .env.quoc-gia stop`; refresh Đồng Nai, `check` dòng quốc gia có `last_error`; `POST /api/packages/install`; `check` dòng cuối `done`, `ms < 30000`; danh mục công khai của Đồng Nai có cả gói quốc gia; tải lên gói sửa một byte, `check` từ chối và `services` không đổi. In `PASS` hoặc dừng ở `check` đầu tiên sai.
 
-- [ ] **Step 2: Chạy** `./scripts/test-federation.sh`. Mong đợi: mọi `check` xanh, in ra số giây cài. Nếu vượt 30 giây, dùng `superpowers:systematic-debugging`, không nới ngưỡng.
+- [ ] **Step 2: Chạy** `./scripts/test-federation.sh`. Mong đợi: mọi `check` xanh, in ra số giây cài. Nếu vượt 30 giây, tìm nguyên nhân gốc trước khi sửa, không nới ngưỡng.
 
 - [ ] **Step 3: Thêm dòng vào bảng kiểm thử** của `CONTRIBUTING.md`: `./scripts/test-federation.sh`, chạy khi đổi gói, nguồn, Kho.
 
@@ -999,4 +997,4 @@ git add docs README.md CHANGELOG.md
 git commit -m "docs: describe procedure packages and the repository"
 ```
 
-- [ ] **Step 5: Kết thúc nhánh** bằng `superpowers:finishing-a-development-branch`. Push và PR phải được người dùng đồng ý.
+- [ ] **Step 5: Kết thúc nhánh:** chạy lại toàn bộ kiểm thử rồi chọn cách gộp nhánh. Push và PR phải được người dùng đồng ý.
