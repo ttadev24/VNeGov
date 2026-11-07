@@ -27,7 +27,7 @@ export default async function pkiRoutes(app, { pki, bao, crl }) {
   app.get('/api/pki/signers', designerOnly, () => listSigners(bao))
 
   app.post('/api/pki/revoke', designerOnly, async (req) => {
-    const revoked = await revokeSigner(bao, req.body?.serial)
+    const revoked = await revokeSigner(bao, req.body?.serial, { log: req.log })
     try {
       // Without this the cache keeps answering from the old list until its next refresh.
       await crl.refresh()

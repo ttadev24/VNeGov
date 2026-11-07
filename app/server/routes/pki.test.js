@@ -149,7 +149,7 @@ test('pkiPublic does not keep a failure', async () => {
 const tree = await makeTree()
 
 // Two ward signers and the package signer as a stored chain, with the OpenBao calls the signature API makes.
-function signerBao(revoked = []) {
+function signerBao(revoked = [], { rotateFails = false } = {}) {
   const wards = ['26068', '26069'].map((code) => ({ code, ...issueCert({ issuer: tree.hcm.ca, subject: { cn: `UBND ${code}`, o: 'VNeGov', ou: ['nha-phat-hanh:hcm', 'vai-tro:giay'], serialNumber: `phuong:${code}` } }) }))
   const goi = issueCert({ issuer: tree.hcm.ca, subject: { cn: 'Sở TP.HCM', o: 'VNeGov', ou: ['nha-phat-hanh:hcm', 'vai-tro:goi'] } })
   const chains = new Map([['signers/goi', goi.pem + tree.hcm.ca.pem], ...wards.map((w) => [`signers/giay/${w.code}`, w.pem + tree.hcm.ca.pem])])
@@ -160,7 +160,10 @@ function signerBao(revoked = []) {
     writes,
     list: async () => wards.map((w) => w.code),
     kvGet: async (path) => ({ data: { chain: chains.get(path) }, version: 1 }),
-    read: async (path) => (path.startsWith('pki/cert/') ? { revocation_time: revoked.includes(path) ? 1794014272 : 0 } : { success: true }),
+    read: async (path) => {
+      if (path === 'pki/crl/rotate' && rotateFails) throw new Error('rotate down')
+      return path.startsWith('pki/cert/') ? { revocation_time: revoked.includes(path) ? 1794014272 : 0 } : { success: true }
+    },
     write: async (path, body) => (writes.push({ path, body }), { revocation_time: 1794014272 }),
   }
 }
@@ -199,9 +202,19 @@ test('revoke asks OpenBao, then makes the CRL cache read the new list', async (t
   const order = []
   const call = await signerApp(t, { bao, crl: { refresh: async () => { order.push('refresh'); return [] } } })
   const res = await call('POST', '/api/pki/revoke', { serial: bao.wards[0].cert.serialNumber })
-  assert.deepEqual([res.statusCode, res.json()], [200, { revokedAt: '2026-11-07T01:17:52.000Z' }])
+  assert.deepEqual([res.statusCode, res.json()], [200, { revokedAt: '2026-11-07T01:17:52.000Z', crlRotated: true }])
   assert.equal(bao.writes.length, 1)
   assert.deepEqual(order, ['refresh'])
+})
+
+test('a rotation that fails after the revoke still refreshes the cache and answers 200 with crlRotated false', async (t) => {
+  const bao = signerBao([], { rotateFails: true })
+  const refreshed = []
+  const call = await signerApp(t, { bao, crl: { refresh: async () => { refreshed.push(true); return [] } } })
+  const res = await call('POST', '/api/pki/revoke', { serial: bao.wards[0].cert.serialNumber })
+  assert.deepEqual([res.statusCode, res.json()], [200, { revokedAt: '2026-11-07T01:17:52.000Z', crlRotated: false }])
+  assert.equal(bao.writes.length, 1)
+  assert.equal(refreshed.length, 1)
 })
 
 test('a revoke that went through is not undone by a CRL refresh that fails', async (t) => {

@@ -161,8 +161,8 @@ function ConfirmDialog({ spec: { title, meta, lines, label, done, danger, reques
     setError('')
     setRunning(true)
     try {
-      await request()
-      onClose(done)
+      const result = await request()
+      onClose(typeof done === 'function' ? done(result) : done)
     } catch (e) {
       setError(e.message)
       setRunning(false)
@@ -499,10 +499,7 @@ export default function Kho() {
           {tab === 'signers' && (
             <Signers signers={signers} failed={!!error} retry={retry} busy={!!busy} onRevoke={(s) => {
               setNotice('')
-              setConfirming({
-                key: `revoke ${s.serial}`,
-                spec: { ...revokeSpec(s), danger: true, request: () => api('/pki/revoke', { method: 'POST', body: { serial: s.serial } }) },
-              })
+              setConfirming({ key: `revoke ${s.serial}`, spec: revokeSpec(s) })
             }} />
           )}
           {tab === 'sources' && <SourcesTab sources={sources} failed={!!error} retry={retry} busy={!!busy} run={run} reload={reload} setNotice={setNotice} />}

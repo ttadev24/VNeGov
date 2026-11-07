@@ -121,13 +121,20 @@ export async function listSigners(bao, { now = () => new Date() } = {}) {
 
 const SERIAL = /^[0-9A-F]+$/
 
-export async function revokeSigner(bao, serial) {
+export async function revokeSigner(bao, serial, { log = console } = {}) {
   if (typeof serial !== 'string' || !SERIAL.test(serial)) throw new HttpError(400, 'Số sê-ri không hợp lệ')
   const found = (await listSigners(bao)).find((s) => s.serial === serial)
   if (!found) throw new HttpError(404, 'Instance này không giữ chứng thư có số sê-ri đó')
   if (found.kind === 'goi') throw new HttpError(400, 'Chứng thư ký gói chỉ thu hồi được bằng scripts/pki-revoke.sh')
   const revoked = await bao.write('pki/revoke', { serial_number: baoSerial(serial) })
-  // With auto_rebuild the CRL is not rebuilt on revoke, only when it nears expiry.
-  await bao.read('pki/crl/rotate')
-  return { revokedAt: new Date(revoked.revocation_time * 1000).toISOString() }
+  // With auto_rebuild the CRL is not rebuilt on revoke, only when it nears expiry. The revoke stands
+  // whatever happens here, so a failure is reported to the caller instead of thrown.
+  let crlRotated = true
+  try {
+    await bao.read('pki/crl/rotate')
+  } catch (err) {
+    crlRotated = false
+    log.warn({ err }, 'CRL rotation after a revoke failed')
+  }
+  return { revokedAt: new Date(revoked.revocation_time * 1000).toISOString(), crlRotated }
 }

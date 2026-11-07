@@ -17,6 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { api } from '../../../lib/api.js'
 import { fmtDate } from '../../../lib/helpers.js'
 
 const STATUS = {
@@ -37,7 +38,12 @@ export const revokeSpec = (s) => ({
     'Giấy mới của phường này sẽ được ký bằng một chứng thư mới. Việc thu hồi không hoàn tác được.',
   ],
   label: 'Thu hồi',
-  done: `Đã thu hồi chứng thư của ${s.name}.`,
+  danger: true,
+  request: () => api('/pki/revoke', { method: 'POST', body: { serial: s.serial } }),
+  // The revoke stands when the CRL could not be rebuilt, but the public list is stale until it is.
+  done: ({ crlRotated }) => (crlRotated
+    ? `Đã thu hồi chứng thư của ${s.name}.`
+    : 'Đã thu hồi, nhưng CRL chưa được phát lại. Hãy chạy lại scripts/pki-revoke.sh hoặc thử lại sau'),
 })
 
 export default function Signers({ signers, failed, retry, busy, onRevoke }) {

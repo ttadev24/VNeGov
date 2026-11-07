@@ -38,7 +38,7 @@ function fakeOpenBao() {
   const calls = []
   const kv = new Map()
   const revoked = new Set()
-  const state = { beforePut: null }
+  const state = { beforePut: null, rotateFails: false }
   const mint = (role, body) => {
     const leaf = issueCert({
       issuer: t.hcm.ca,
@@ -55,7 +55,7 @@ function fakeOpenBao() {
       revoked.add(body.serial_number)
       return json(200, { data: { revocation_time: REVOKED_AT } })
     }
-    if (path === 'pki/crl/rotate') return json(200, { data: { success: true } })
+    if (path === 'pki/crl/rotate') return state.rotateFails ? json(500, { errors: ['boom'] }) : json(200, { data: { success: true } })
     if (path === 'kv/metadata/signers/giay') return json(200, { data: { keys: [...kv.keys()].filter((k) => k.startsWith('signers/giay/')).map((k) => k.slice('signers/giay/'.length)).sort() } })
     if (path.startsWith('pki/cert/')) {
       const serial = path.slice('pki/cert/'.length)
@@ -248,12 +248,24 @@ test('listSigners lists no package signer before one is issued', async () => {
 test('revokeSigner revokes a ward signer, rotates the CRL after it, and returns when', async () => {
   const f = fakeOpenBao()
   const a = await wardSigner(f.bao, ward)
-  assert.deepEqual(await revokeSigner(f.bao, a.serial), { revokedAt: new Date(REVOKED_AT * 1000).toISOString() })
+  assert.deepEqual(await revokeSigner(f.bao, a.serial), { revokedAt: new Date(REVOKED_AT * 1000).toISOString(), crlRotated: true })
   const sent = f.calls.filter((c) => c.path === 'pki/revoke' || c.path === 'pki/crl/rotate').map(({ method, path, body }) => ({ method, path, body }))
   assert.deepEqual(sent, [
     { method: 'POST', path: 'pki/revoke', body: { serial_number: baoSerial(a.serial) } },
     { method: 'GET', path: 'pki/crl/rotate', body: undefined },
   ])
+})
+
+test('a rotation that fails after the revoke leaves the revoke standing, says so, and logs it', async () => {
+  const f = fakeOpenBao()
+  const a = await wardSigner(f.bao, ward)
+  f.state.rotateFails = true
+  const warned = []
+  const result = await revokeSigner(f.bao, a.serial, { log: { warn: (...args) => warned.push(args) } })
+  assert.deepEqual(result, { revokedAt: new Date(REVOKED_AT * 1000).toISOString(), crlRotated: false })
+  assert.equal(warned.length, 1)
+  assert.equal(f.calls.filter((c) => c.path === 'pki/revoke').length, 1)
+  assert.equal((await listSigners(f.bao, { now: () => NOW })).find((r) => r.ward === '26068').status, 'da-thu-hoi')
 })
 
 test('revokeSigner refuses the package signer (400), a serial this instance does not hold (404) and a malformed one (400)', async () => {
