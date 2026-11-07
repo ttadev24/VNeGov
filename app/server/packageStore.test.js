@@ -1151,6 +1151,29 @@ test('a Studio draft survives an upgrade that fails after the deploy cleared it'
   assert.deepEqual(w.tables.services[0].draft, draft)
 })
 
+test('retrying a national upgrade that failed after the deploy reuses the package it signed, not a new version', async (t) => {
+  const w = dongNaiWorld(t)
+  const own = () => w.tables.packages.filter((p) => p.publisher_id === 'dong-nai').map((p) => p.version).sort()
+  w.faults.installations = new Error('PostgREST down')
+  await assert.rejects(w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri'), { status: 502 })
+  await assert.rejects(w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri'), { status: 502 })
+  w.faults.installations = null
+  const { ref } = await w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri')
+  assert.deepEqual(own(), ['1.0.0', '1.1.0'])
+  assert.deepEqual([ref, w.tables.installations[0].national_ref], [`${CODE}/dong-nai@1.1.0`, NATIONAL_2])
+})
+
+test('a held own package built on another national layer is not reused', async (t) => {
+  const w = dongNaiWorld(t)
+  w.faults.installations = new Error('PostgREST down')
+  await assert.rejects(w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri'), { status: 502 })
+  w.faults.installations = null
+  const [held] = w.tables.packages.filter((p) => p.publisher_id === 'dong-nai' && p.version === '1.1.0')
+  held.based_on = { ...held.based_on, quoc_gia: `${CODE}/quoc-gia@1.0.0` }
+  const { ref } = await w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri')
+  assert.equal(ref, `${CODE}/dong-nai@1.2.0`)
+})
+
 test('a release made while a national upgrade is scheduled keeps the schedule, and the tick applies it to the released package', async (t) => {
   const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { hieuLuc: '2099-01-01' }) })
   assert.deepEqual(await w.store.upgrade(CODE, NATIONAL_2, '2099-01-01', 'quantri'), { scheduled: '2099-01-01' })

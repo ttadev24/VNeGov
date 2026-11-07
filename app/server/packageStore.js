@@ -645,13 +645,30 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const nat = national.accepted.manifest
     const manifest = ownManifest({ code, name: nat.ten, baseRef: target, installation, held, effectiveFrom: nat.hieu_luc_tu })
     const result = rebased(national.accepted, { manifest, data: running.accepted.data })
-    const request = (from) => {
-      const files = new Map([...running.accepted.files].filter(([name]) => name !== 'thu-tuc.jsonld'))
-      files.set('thu-tuc.jsonld', Buffer.from(JSON.stringify(result.service, null, 2)))
-      return { built: buildPackage({ ...manifest, hieu_luc_tu: from }, files, instanceKey()) }
-    }
+    const files = new Map([...running.accepted.files].filter(([name]) => name !== 'thu-tuc.jsonld'))
+    files.set('thu-tuc.jsonld', Buffer.from(JSON.stringify(result.service, null, 2)))
     // The province files are kept, so replacing the running package loses nothing and needs no confirmation.
+    const reused = result.service && await signedBefore(svc, held, target, files)
+    if (reused) return { ...result, manifest: reused.manifest, confirm: null, effectiveFrom: nat.hieu_luc_tu, request: () => ({ ref: refOf(reused.manifest) }) }
+    const request = (from) => ({ built: buildPackage({ ...manifest, hieu_luc_tu: from }, files, instanceKey()) })
     return { ...result, manifest, confirm: null, effectiveFrom: nat.hieu_luc_tu, request }
+  }
+
+  // A rebase that failed after its package was kept is retried on the same files: reusing that package keeps one
+  // version per rebase instead of signing, and advertising in the catalog, a new one on every retry.
+  async function signedBefore(svc, held, target, files) {
+    const me = instance().id
+    const last = highestBy(held.filter((p) => p.publisher_id === me))
+    if (last?.based_on?.quoc_gia !== target) return null
+    try {
+      const { accepted } = await obtainSigned(svc, formatRef(last.code, me, last.version))
+      const same = accepted.files.size === files.size && [...files].every(([name, bytes]) => accepted.files.get(name)?.equals(bytes))
+      return same ? accepted : null
+    } catch (err) {
+      // An unreadable copy is only a missed reuse: a new version is signed as before.
+      log.error({ err, version: last.version }, 'held own package unreadable for reuse')
+      return null
+    }
   }
 
   async function direct(svc, target, installation) {
