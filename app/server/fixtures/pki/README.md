@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # Chứng thư mẫu cho `pki.test.js`
 
-Bốn chứng thư ECDSA P-256 thật, hạn 20 năm, chỉ dùng trong test (`app/server/pki.test.js`). Khoá riêng **không** được lưu: test chỉ cần kiểm chuỗi, không ký gì.
+Các chứng thư ECDSA P-256 thật, hạn 20 năm, chỉ dùng trong test (`app/server/pki.test.js`). Khoá riêng **không** được lưu: test chỉ cần kiểm chuỗi, không ký gì.
 
 | Tệp | Chủ thể | Do ai cấp |
 | --- | --- | --- |
@@ -29,6 +29,9 @@ Bốn chứng thư ECDSA P-256 thật, hạn 20 năm, chỉ dùng trong test (`a
 | `goc-la.pem` | `Gốc lạ (mô phỏng)` | tự ký, không liên quan đến `goc.pem` |
 | `tinh-hcm.pem` | `CA TP.HCM (mô phỏng)`, URI SAN `urn:vnegov:tinh:hcm` | `goc.pem` |
 | `nha-phat-hanh-hcm.pem` | `Sở Tư pháp TP.HCM`, URI SAN `urn:vnegov:nha-phat-hanh:hcm` | `tinh-hcm.pem` |
+| `goc-2.pem` | `Gốc thử 2 (mô phỏng)` | tự ký |
+| `la-khong-ca.pem` | `Lá không phải CA (mô phỏng)`, `CA:false`, **không** có keyUsage | `goc-2.pem` |
+| `cap-boi-la.pem` | `Cấp bởi lá (mô phỏng)` | khoá của `la-khong-ca.pem`, nên chuỗi này phải bị từ chối |
 
 ## Sinh lại
 
@@ -60,6 +63,25 @@ openssl req -new -utf8 -key nha-phat-hanh-hcm.key -subj "/CN=Sở Tư pháp TP.H
 openssl x509 -req -in nha-phat-hanh-hcm.csr -CA tinh-hcm.pem -CAkey tinh-hcm.key -set_serial 0x2001 -days 7300 -sha256 \
   -extfile ext.cnf -extensions la -out nha-phat-hanh-hcm.pem
 openssl verify -CAfile goc.pem -untrusted tinh-hcm.pem nha-phat-hanh-hcm.pem
+```
+
+Ba chứng thư cuối (kiểm rằng bên cấp phải là CA, kể cả khi thiếu keyUsage) sinh riêng:
+
+```sh
+cat > ext.cnf <<'CNF'
+[khong-ca]
+basicConstraints = critical, CA:false
+authorityKeyIdentifier = keyid
+CNF
+for n in goc-2 la-khong-ca cap-boi-la; do openssl ecparam -name prime256v1 -genkey -noout -out $n.key; done
+openssl req -new -x509 -utf8 -key goc-2.key -subj "/CN=Gốc thử 2 (mô phỏng)" -days 7300 -sha256 \
+  -addext "basicConstraints=critical,CA:true" -addext "keyUsage=critical,keyCertSign,cRLSign" -out goc-2.pem
+openssl req -new -utf8 -key la-khong-ca.key -subj "/CN=Lá không phải CA (mô phỏng)" -out la-khong-ca.csr
+openssl x509 -req -in la-khong-ca.csr -CA goc-2.pem -CAkey goc-2.key -set_serial 0x3001 -days 7300 -sha256 \
+  -extfile ext.cnf -extensions khong-ca -out la-khong-ca.pem
+openssl req -new -utf8 -key cap-boi-la.key -subj "/CN=Cấp bởi lá (mô phỏng)" -out cap-boi-la.csr
+openssl x509 -req -in cap-boi-la.csr -CA la-khong-ca.pem -CAkey la-khong-ca.key -set_serial 0x3002 -days 7300 -sha256 \
+  -extfile ext.cnf -extensions khong-ca -out cap-boi-la.pem
 ```
 
 Sinh lại thì test vẫn chạy, vì test đọc hạn của chứng thư thay vì ghi cứng ngày.

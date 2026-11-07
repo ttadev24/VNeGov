@@ -67,6 +67,16 @@ test('chainsTo rejects a chain to a foreign root', () => {
   assert.equal(chainsTo(['not a pem'], [ROOT]), false)
 })
 
+test('chainsTo rejects an issuer that is not a CA, even without keyUsage', () => {
+  const root2 = fx('goc-2')
+  const notCa = fx('la-khong-ca') // CA:false, no keyUsage, issued by root2
+  const underLeaf = fx('cap-boi-la') // signed with notCa's key
+  assert.equal(chainsTo([notCa], [root2]), true)
+  assert.equal(chainsTo([underLeaf, notCa], [root2]), false)
+  // A non-CA certificate cannot act as a trust root either.
+  assert.equal(chainsTo([underLeaf], [notCa]), false)
+})
+
 test('chainsTo rejects an expired certificate', () => {
   const after = new Date(new X509Certificate(LEAF).validTo).getTime() + DAY
   assert.equal(chainsTo([LEAF, CA], [ROOT], new Date(after)), false)

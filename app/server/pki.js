@@ -55,7 +55,8 @@ export function chainsTo(chainPems, rootPems, now = new Date()) {
     const chain = chainPems.map((p) => new X509Certificate(p))
     const roots = rootPems.map((p) => new X509Certificate(p))
     const live = (c) => new Date(c.validFrom) <= now && now <= new Date(c.validTo)
-    const issued = (c, by) => c.checkIssued(by) && c.verify(by.publicKey)
+    // checkIssued ignores basicConstraints when keyUsage is absent, so require CA:true explicitly.
+    const issued = (c, by) => by.ca === true && c.checkIssued(by) && c.verify(by.publicKey)
     if (!chain.length || !chain.every(live)) return false
     for (let i = 0; i < chain.length - 1; i++) if (!issued(chain[i], chain[i + 1])) return false
     return roots.some((r) => live(r) && issued(chain.at(-1), r))
