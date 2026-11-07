@@ -24,17 +24,17 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở*.
 
 - **Tầng 1 – Nền tảng dịch vụ lõi (headless, không có UI):** định danh/SSO, cổng API, quản trị dữ liệu có cấu trúc và phi cấu trúc, động cơ quy trình.
-- **Tầng 2 – Ứng dụng "Trợ lý thủ tục một cửa phường, xã" (TP.HCM sau sáp nhập):** người dân hỏi bằng tiếng Việt và nhận câu trả lời có trích dẫn điều luật, nộp hồ sơ điền sẵn; AI ghi chú kèm căn cứ cho cán bộ một cửa, cán bộ quyết định; giấy xác nhận tình trạng hôn nhân có mã QR kiểm chứng được; cán bộ nghiệp vụ thêm thủ tục mới bằng trình thiết kế, không cần lập trình viên; thủ tục làm xong ở một tỉnh đóng thành gói ký số để tỉnh khác cài từ Kho thủ tục.
+- **Tầng 2 – Ứng dụng "Trợ lý thủ tục một cửa phường, xã" (TP.HCM sau sáp nhập):** người dân hỏi bằng tiếng Việt và nhận câu trả lời có trích dẫn điều luật, nộp hồ sơ điền sẵn; AI ghi chú kèm căn cứ cho công chức thẩm định, hồ sơ đi qua ba vai ở phường (một cửa, công chức, lãnh đạo) và chỉ người đúng vai quyết định; giấy xác nhận tình trạng hôn nhân có mã QR kiểm chứng được; cán bộ nghiệp vụ thêm thủ tục mới bằng trình thiết kế, không cần lập trình viên; thủ tục làm xong ở một tỉnh đóng thành gói ký số để tỉnh khác cài từ Kho thủ tục.
 
 ## Vấn đề giải quyết
 
 **1. Nỗi đau cụ thể là gì?** Từ 01/7/2025 cả nước còn 34 tỉnh, thành phố và 3.321 đơn vị hành chính cấp xã, không còn cấp huyện (Quyết định 19/2025/QĐ-TTg về danh mục và mã số đơn vị hành chính). TP.HCM mới gộp TP.HCM, Bình Dương và Bà Rịa - Vũng Tàu: theo dữ liệu dùng ở đây, 441 phường, xã cũ nay thuộc 168 đơn vị cấp xã mới, trong đó 47 phường, xã cũ bị chia cho hai đơn vị mới trở lên. Người dân không biết phường cũ của mình nay là phường nào, thủ tục nộp ở đâu, cần giấy tờ gì, lệ phí bao nhiêu, căn cứ văn bản nào; cán bộ một cửa phải trả lời lặp lại những câu đó.
 
-**2. Có gì mới?** Tra cứu địa danh mới thôi là chưa đủ. Hệ thống nối liền một chuỗi: *địa danh cũ → phường mới → thủ tục → giấy tờ, lệ phí, thời hạn kèm điều luật → hồ sơ điền sẵn → cán bộ duyệt → kết quả có QR kiểm chứng*.
+**2. Có gì mới?** Tra cứu địa danh mới thôi là chưa đủ. Hệ thống nối liền một chuỗi: *địa danh cũ → phường mới → thủ tục → giấy tờ, lệ phí, thời hạn kèm điều luật → hồ sơ điền sẵn → ba vai ở phường xử lý và lãnh đạo ký → kết quả có QR kiểm chứng*.
 
 1. **Trả lời bắt buộc có căn cứ:** mỗi khẳng định về giấy tờ, lệ phí, thời hạn gắn với một Điều luật hoặc thủ tục vừa truy xuất; BFF kiểm tra trích dẫn và mọi con số, không đạt thì trả đúng câu "Tôi chưa có căn cứ để trả lời, đã chuyển câu hỏi cho cán bộ." và chuyển câu hỏi cho cán bộ.
 2. **Không đoán phường:** địa danh được tra bằng dữ liệu địa giới trước khi gọi LLM. Phường cũ bị chia thì liệt kê các phường mới (đánh dấu phường mặc định) để người dân tự chọn; tên trùng thì hỏi lại quận, huyện.
-3. **AI không duyệt hồ sơ:** AI chỉ ghi chú và cảnh báo kèm căn cứ; cán bộ một cửa duyệt, trả lại bổ sung hoặc từ chối.
+3. **AI không duyệt hồ sơ:** AI chỉ ghi chú và cảnh báo kèm căn cứ; Một cửa tiếp nhận (hoặc trả lại bổ sung) rồi trả kết quả; công chức thẩm định (chuyển ký, cần xác minh, yêu cầu bổ sung hoặc từ chối); lãnh đạo ký duyệt hoặc trả về kèm lý do.
 4. **Thủ tục mới không cần lập trình:** trình thiết kế sinh biểu mẫu, luồng Flowable, URI dữ liệu liên kết và chỉ mục cho trợ lý ngay khi xuất bản.
 
 **3. Có dễ triển khai không?** Một lệnh cài (`./scripts/init-env.sh && docker compose up -d`), mô hình AI chạy cục bộ (không gửi câu hỏi của người dân ra ngoài), đã cài sạch và chạy thử trên `linux/amd64`; mọi image đều có bản `linux/arm64` nhưng chưa chạy thử trên máy arm64 (xem danh sách kiểm tra trong [ADR 0011](docs/adr/0011-arm64-va-mo-hinh.md)). Dữ liệu địa giới, điều luật và thủ tục nằm trong kho mã dưới dạng tệp có nguồn, nạp lại được.

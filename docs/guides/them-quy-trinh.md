@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # Thêm một thủ tục mới bằng trình thiết kế
 
-Ví dụ: thủ tục **"Chứng thực chữ ký trong giấy tờ, văn bản"**. Người quản trị nghiệp vụ nhập giấy tờ, lệ phí, thời hạn, các trường tờ khai và chọn căn cứ pháp lý từ kho điều luật; bấm **Xuất bản** là thủ tục có ngay trong danh mục, có biểu mẫu nộp, có URI dữ liệu liên kết và được trợ lý trích dẫn. Không vẽ BPMN, không sửa mã: luồng Flowable sinh từ khuôn chung (tiếp nhận → AI ghi chú → cán bộ duyệt, trả lại bổ sung hoặc từ chối).
+Ví dụ: thủ tục **"Chứng thực chữ ký trong giấy tờ, văn bản"**. Người quản trị nghiệp vụ nhập giấy tờ, lệ phí, thời hạn, các trường tờ khai và chọn căn cứ pháp lý từ kho điều luật; bấm **Xuất bản** là thủ tục có ngay trong danh mục, có biểu mẫu nộp, có URI dữ liệu liên kết và được trợ lý trích dẫn. Không vẽ BPMN, không sửa mã: luồng Flowable sinh từ luồng của thủ tục (Một cửa tiếp nhận → AI ghi chú → Công chức thẩm định, có thể qua nhánh xác minh → Lãnh đạo ký duyệt hoặc trả về → Một cửa trả kết quả; trả lại bổ sung hoặc từ chối ở các bước tương ứng).
 
 Cần có: hệ thống đang chạy (`docker compose up -d`, xem [README](../../README.md)) và tài khoản có vai trò `designer` (tài khoản thử `quantri`, mật khẩu `DEMO_USER_PASSWORD` trong `.env`).
 
