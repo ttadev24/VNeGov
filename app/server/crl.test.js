@@ -22,6 +22,7 @@ import assert from 'node:assert/strict'
 import { PDFDocument } from 'pdf-lib'
 import { createCrlCache, crlUrlsOf, parseCrl } from './crl.js'
 import { addSignaturePlaceholder, signPdf, verifyPdf } from './pades.js'
+import { pkiPublic } from './pkiPublic.js'
 import { issueCert, makeCrl, makeTree, signerOf } from './testPki.js'
 
 const NOW = new Date('2026-11-07T00:00:00Z')
@@ -374,10 +375,81 @@ test('a row that no longer verifies is replaced by the next fetch', async () => 
   assert.equal(db.rows.get(CA_URL).der_base64, row.der_base64)
 })
 
+test('after a restart the first PDF check fetches, rather than trust a row this process never renewed', async () => {
+  const db = fakeDb()
+  await setup({ db, served: servedCrls() }).cache.revocationOf(path, ONLINE)
+  const restarted = setup({ db, served: servedCrls({ ca: [{ serial: leaf.cert.serialNumber, at: NOW }] }) })
+  const by = Object.fromEntries((await restarted.cache.refresh()).map((r) => [r.url, r]))
+  assert.equal(by[CA_URL].ok, false, 'the issuer of this row is not known yet')
+  assert.deepEqual(await restarted.cache.revocationOf(path, ONLINE), { status: 'thu-hoi', revokedAt: NOW })
+  restarted.calls.length = 0
+  await restarted.cache.revocationOf(path, ONLINE)
+  assert.equal(restarted.calls.length, 0, 'one fetch, then the row counts again')
+})
+
+test('a row a refresh could not renew is fetched again once the wait is over', async () => {
+  const served = servedCrls()
+  const { cache, clock } = setup({ served, ownPaths: [path] })
+  await cache.revocationOf(path, ONLINE)
+  delete served[CA_URL]
+  await cache.refresh()
+  assert.deepEqual(await cache.revocationOf(path, ONLINE), { status: 'ok' }, 'the copy still inside nextUpdate answers meanwhile')
+  served[CA_URL] = crlOf(ca, [{ serial: leaf.cert.serialNumber, at: NOW }])
+  clock.now = new Date(NOW.getTime() + 5 * 60000)
+  assert.deepEqual(await cache.revocationOf(path, ONLINE), { status: 'thu-hoi', revokedAt: NOW })
+})
+
+test('a fetched CRL older than the cached one is refused and the cached copy stays', async () => {
+  const revoked = [{ serial: leaf.cert.serialNumber, at: NOW }]
+  const served = servedCrls({ ca: revoked })
+  const { cache, db, clock } = setup({ served, ownPaths: [path] })
+  await cache.revocationOf(path, ONLINE)
+  const stored = db.rows.get(CA_URL)
+
+  served[CA_URL] = crlOf(ca, [], { thisUpdate: new Date(NOW.getTime() - 24 * HOUR), nextUpdate: LATER })
+  const by = Object.fromEntries((await cache.refresh()).map((r) => [r.url, r]))
+  assert.equal(by[CA_URL].ok, false)
+  assert.match(by[CA_URL].error, /cũ hơn/)
+  assert.deepEqual(db.rows.get(CA_URL), stored)
+
+  clock.now = new Date(NOW.getTime() + 25 * HOUR)
+  assert.deepEqual(await cache.revocationOf(path, ONLINE), { status: 'thu-hoi', revokedAt: NOW }, 'an aged row is not replaced by it either')
+  assert.deepEqual(db.rows.get(CA_URL), stored)
+})
+
+test('a CRL of the same age replaces the row, and a row of another issuer does not block a fetch', async () => {
+  const { cache, db, clock } = setup({ served: servedCrls(), ownPaths: [path] })
+  await cache.revocationOf(path, ONLINE)
+  clock.now = new Date(NOW.getTime() + HOUR)
+  await cache.refresh()
+  assert.equal(db.rows.get(CA_URL).fetched_at, clock.now.toISOString())
+  db.rows.set(CA_URL, { ...db.rows.get(CA_URL), issuer_sha256: 'other', this_update: LATER.toISOString() })
+  assert.ok((await cache.refresh()).every((r) => r.ok))
+})
+
 const ownReader = (byName) => {
   const names = []
-  return { names, pki: async (name) => (names.push(name), byName[name] ? { type: 'application/pkix-crl', body: byName[name] } : null) }
+  const options = []
+  return { names, options, pki: async (name, opts) => (names.push(name), options.push(opts), byName[name] ? { type: 'application/pkix-crl', body: byName[name] } : null) }
 }
+
+test('revoke, refresh the issuer, refresh a peer, verify: the 30-second copy does not hide the revoke', async () => {
+  const base = 'http://app-dong-nai:8000'
+  const ownUrl = `${base}/pki/dong-nai/crl`
+  const signer = wardUnder(ca, ownUrl)
+  const own = [signer.cert, ca.cert]
+  let current = crlOf(ca)
+  const pki = pkiPublic({ raw: async () => current }, { id: 'dong-nai', mode: 'tinh' })
+  const publicRoute = async (url) => new Response(url === ownUrl ? (await pki('dong-nai/crl')).body : crlOf(t.root))
+  const dongNai = setup({ served: { [ROOT_URL]: crlOf(t.root) }, pki, ownBase: base, ownPaths: [own] })
+  const hcm = setup({ fetch: publicRoute, ownPaths: [own] })
+  assert.deepEqual(await hcm.cache.revocationOf(own, ONLINE), { status: 'ok' }, 'this fills the public copy')
+
+  current = crlOf(ca, [{ serial: signer.cert.serialNumber, at: NOW }])
+  await dongNai.cache.refresh()
+  await hcm.cache.refresh()
+  assert.deepEqual(await hcm.cache.revocationOf(own, ONLINE), { status: 'thu-hoi', revokedAt: NOW })
+})
 
 test('a CRL under this instance\'s PKI_BASE_URL is read through OpenBao, and never fetched', async () => {
   const base = 'http://localhost:8000'
@@ -397,6 +469,7 @@ test('a CRL under this instance\'s PKI_BASE_URL is read through OpenBao, and nev
   calls.length = 0
   await cache.refresh()
   assert.deepEqual(reader.names, ['hcm/crl', 'hcm/crl'])
+  assert.deepEqual(reader.options, [{ fresh: true }, { fresh: true }], 'this copy lasts hours, so it must not start 30 seconds old')
   assert.deepEqual(fetched(calls), [ROOT_URL])
 })
 

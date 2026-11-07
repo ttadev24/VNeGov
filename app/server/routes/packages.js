@@ -143,7 +143,11 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
   app.post('/api/sources', designerOnly, async (req) =>
     withoutCatalog(await sources.add({ url: text(req.body?.url, 'địa chỉ nguồn') })))
 
-  app.post('/api/sources/refresh', designerOnly, async (req) => ((await refreshAll({ sources, crl, bao }, req.log)) ?? await sources.list()).map(withoutCatalog))
+  app.post('/api/sources/refresh', designerOnly, async (req) => {
+    const { rows, ok } = await refreshAll({ sources, crl, bao }, req.log)
+    if (!ok) throw new HttpError(502, GENERIC_ERROR)
+    return rows.map(withoutCatalog)
+  })
 
   app.patch('/api/sources/:id', designerOnly, async (req) => {
     await sources.setEnabled(req.params.id, req.body?.enabled)

@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../index.js'
-import { HttpError } from '../forms.js'
+import { GENERIC_ERROR, HttpError } from '../forms.js'
 import { STEPS } from '../packageStore.js'
 import { createSources } from '../sources.js'
 import { refreshAll } from '../workers.js'
@@ -54,20 +54,20 @@ function fakeGateway(tables) {
   return { gw, calls }
 }
 
-async function setup(t, { roles = ['designer'], tables = {}, store, getFile, crl, bao } = {}) {
+async function setup(t, { roles = ['designer'], tables = {}, store, getFile, crl, bao, gw } = {}) {
   const fake = fakeGateway({ packages: [], package_sources: [], trusted_publishers: [], installations: [], law_articles: [], services: [], ...tables })
   const app = await buildApp({
     logger: false,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'quantri', roles, token: 'user' } },
     bffToken: async () => 'service',
-    gw: fake.gw,
+    gw: gw ?? fake.gw,
     getFile,
     store,
     crl,
     bao,
   })
   t.after(() => app.close())
-  const call =(method, url, payload, headers = {}) => app.inject({ method, url, headers: { authorization: 'Bearer x', ...headers }, payload })
+  const call = (method, url, payload, headers = {}) => app.inject({ method, url, headers: { authorization: 'Bearer x', ...headers }, payload })
   return { app, call, ...fake }
 }
 
@@ -122,19 +122,43 @@ test('the sources refresh route also refreshes the CRL cache and renews the app 
   assert.deepEqual(res.json(), [{ id: 1, name: 'Nguồn' }])
 })
 
+test('the sources refresh route finishes every step, then answers 502 if one failed', async (t) => {
+  const down = async () => { throw new Error('nội bộ hỏng') }
+  for (const broken of ['sources', 'crl', 'bao']) {
+    const ran = []
+    const step = (name, answer) => async () => {
+      ran.push(name)
+      return broken === name ? down() : answer
+    }
+    const { call } = await setup(t, { crl: { refresh: step('crl', []) }, bao: { renewSelf: step('bao') }, gw: broken === 'sources' ? down : undefined })
+    const res = await call('POST', '/api/sources/refresh', {})
+    assert.equal(res.statusCode, 502, broken)
+    assert.deepEqual(res.json(), { message: GENERIC_ERROR }, broken)
+    assert.deepEqual(ran, ['crl', 'bao'], broken)
+  }
+})
+
+test('one CRL address that could not be read does not fail the route, as one dead source does not', async (t) => {
+  const crl = { refresh: async () => [{ url: 'http://x/crl', ok: false, error: 'Không tải được' }] }
+  const { call } = await setup(t, { crl, bao: { renewSelf: async () => {} } })
+  assert.equal((await call('POST', '/api/sources/refresh', {})).statusCode, 200)
+})
+
 test('refreshAll runs every step whatever the one before it did, and logs each failure on its own', async () => {
   const errors = []
   const warnings = []
   const log = { error: (_data, message) => errors.push(message), warn: (data, message) => warnings.push([data, message]) }
   const failed = { url: 'http://x/crl', ok: false, error: 'Không tải được' }
-  const rows = await refreshAll({
+  const result = await refreshAll({
     sources: { refresh: async () => { throw new Error('nguồn hỏng') } },
     crl: { refresh: async () => [{ url: 'http://y/crl', ok: true, error: null }, failed] },
     bao: { renewSelf: async () => { throw new Error('bao hỏng') } },
   }, log)
-  assert.equal(rows, undefined)
+  assert.deepEqual(result, { rows: undefined, ok: false })
   assert.deepEqual(errors, ['package source refresh failed', 'app token renewal failed'])
   assert.deepEqual(warnings, [[{ failed: [failed] }, 'some CRLs were not refreshed']])
+  const healthy = { sources: { refresh: async () => [{ id: 1 }] }, crl: { refresh: async () => [] }, bao: { renewSelf: async () => {} } }
+  assert.deepEqual(await refreshAll(healthy, log), { rows: [{ id: 1 }], ok: true })
 })
 
 test('a known file is served as gzip; an unknown name answers 404 and never reaches storage', async (t) => {

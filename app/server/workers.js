@@ -22,12 +22,14 @@ import { gw, bffToken } from './platform.js'
 const REFRESH_EVERY = 15
 
 // Each step logs its own failure: a dead source must not stop the CRLs or the token renewal.
-// Answers the sources' list, or undefined when that step failed.
+// `ok` is false when a step threw; one CRL address that failed is, like one dead source, not that.
 export async function refreshAll({ sources, crl, bao }, log) {
+  let ok = true
   const attempt = async (failure, work) => {
     try {
       return await work()
     } catch (e) {
+      ok = false
       log.error({ err: e, detail: e.detail }, failure)
       return undefined
     }
@@ -36,7 +38,7 @@ export async function refreshAll({ sources, crl, bao }, log) {
   const failed = (await attempt('CRL refresh failed', () => crl.refresh()))?.filter((r) => !r.ok) ?? []
   if (failed.length) log.warn({ failed }, 'some CRLs were not refreshed')
   await attempt('app token renewal failed', () => bao.renewSelf())
-  return rows
+  return { rows, ok }
 }
 
 // Same chain as startWorker: the next tick is armed only after this one ends, so two never overlap.

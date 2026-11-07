@@ -77,14 +77,18 @@ export function createCrlCache({
   // The table holds only an issuer's hash, and refresh needs the certificate to verify with.
   const issuers = new Map([[sha256Of(root), root]])
   const failedAt = new Map()
-  const pairsOf = ([leaf, ca]) => [[leaf, ca], [ca, root]]
+  // A row this process did not store can predate a revoke that a refresh, not yet knowing its
+  // issuer, skipped; its first online check fetches instead of trusting fetched_at.
+  const renewed = new Set()
+  const pairsOf =([leaf, ca]) => [[leaf, ca], [ca, root]]
   const isDead = (crl, fetchedAt) => now() > (crl.nextUpdate ?? new Date(fetchedAt.getTime() + maxAgeMs))
   const failedLately = (url) => failedAt.has(url) && now() - failedAt.get(url) < RETRY_AFTER_MS
 
   async function download(url) {
     const own = ownBase ? `${ownBase}${PKI_PATH}` : null
     if (own && url.startsWith(own)) {
-      const found = await pki(url.slice(own.length))
+      // Fresh, because what is read here is kept for hours, and peers read the refilled copy.
+      const found = await pki(url.slice(own.length), { fresh: true })
       if (!found) throw new Error('OpenBao không có CRL này')
       return found.body
     }
@@ -98,12 +102,20 @@ export function createCrlCache({
     return readCapped(res)
   }
 
+  async function rowOf(url) {
+    const [row] = await gw(await bffToken(), `/data/crl_cache?url=eq.${encodeURIComponent(url)}&select=issuer_sha256,der_base64,this_update,fetched_at`)
+    return row
+  }
+
   async function fetchAndStore(url, issuer) {
     try {
       const der = await download(url)
       const crl = parseCrl(der, issuer)
       const fetchedAt = now()
       if (isDead(crl, fetchedAt)) throw new Error('CRL đã quá nextUpdate')
+      const held = await rowOf(url)
+      // An older copy is still validly signed, and would take a revoked serial off the list again.
+      if (held?.issuer_sha256 === sha256Of(issuer) && crl.thisUpdate < new Date(held.this_update)) throw new Error('CRL cũ hơn bản đã đệm')
       await gw(await bffToken(), '/data/crl_cache?on_conflict=url', {
         method: 'POST',
         prefer: 'resolution=merge-duplicates',
@@ -113,16 +125,18 @@ export function createCrlCache({
         }],
       })
       failedAt.delete(url)
+      renewed.add(url)
       return crl
     } catch (err) {
       failedAt.set(url, now())
+      renewed.delete(url)
       throw err
     }
   }
 
   // The stored bytes are parsed again, so a changed row reads as no row.
   async function readCached(url, issuer) {
-    const [row] = await gw(await bffToken(), `/data/crl_cache?url=eq.${encodeURIComponent(url)}&select=issuer_sha256,der_base64,fetched_at`)
+    const row = await rowOf(url)
     if (row?.issuer_sha256 !== sha256Of(issuer)) return null
     const crl = parseCrl(Buffer.from(row.der_base64, 'base64'), issuer)
     const fetchedAt = new Date(row.fetched_at)
@@ -134,7 +148,8 @@ export function createCrlCache({
       log.warn({ url, err: err.message }, 'cached CRL could not be used')
       return null
     })
-    if (!mayFetch || (cached && !cached.aged) || failedLately(url)) return cached?.crl ?? null
+    const current = cached && !cached.aged && renewed.has(url)
+    if (!mayFetch || current || failedLately(url)) return cached?.crl ?? null
     try {
       return await fetchAndStore(url, issuer)
     } catch (err) {

@@ -106,6 +106,36 @@ test('pkiPublic keeps an answer for 30 seconds, so a revoked certificate is not 
   assert.equal(bao.reads.length, 2)
 })
 
+test('fresh skips the kept copy and refills it, and a public request cannot ask for that', async (t) => {
+  let body = Buffer.from('cu')
+  const reads = []
+  const bao = { raw: async (path) => (reads.push(path), body) }
+  const read = pkiPublic(bao, { id: 'hcm', mode: 'tinh' })
+  const app = await setup(t, bao, { id: 'hcm' })
+  await read('hcm/crl')
+  await app.inject({ url: '/pki/hcm/crl' })
+  assert.equal(reads.length, 2, 'the app and this reader keep separate copies')
+
+  body = Buffer.from('moi')
+  assert.deepEqual((await app.inject({ url: '/pki/hcm/crl?fresh=true' })).rawPayload, Buffer.from('cu'))
+  assert.equal(reads.length, 2)
+
+  assert.deepEqual((await read('hcm/crl', { fresh: true })).body, body)
+  assert.equal(reads.length, 3)
+  assert.deepEqual((await read('hcm/crl')).body, body)
+  assert.equal(reads.length, 3, 'the next public reader gets the new copy')
+})
+
+test('a fresh read that fails leaves the kept copy', async () => {
+  let down = false
+  const bao = { raw: async () => { if (down) throw new BaoError(503, []); return DER } }
+  const read = pkiPublic(bao, { id: 'hcm', mode: 'tinh' })
+  await read('hcm/crl')
+  down = true
+  await assert.rejects(read('hcm/crl', { fresh: true }), BaoError)
+  assert.deepEqual((await read('hcm/crl')).body, DER)
+})
+
 test('pkiPublic does not keep a failure', async () => {
   let calls = 0
   const bao = { raw: async () => { calls += 1; if (calls === 1) throw new BaoError(503, []); return DER } }

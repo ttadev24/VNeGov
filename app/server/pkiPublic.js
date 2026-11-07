@@ -22,18 +22,18 @@ const filesOf = (name, mount) => [
   [`${name}/ca.pem`, { path: `${mount}/ca/pem`, type: 'application/x-pem-file' }],
 ]
 
-// pki-revoke.sh runs outside the app and cannot clear this, so the wait is what a revoked
-// certificate can stay green for.
+// A load limit for public requests, not a bound on how long a revoked certificate stays green:
+// a reader keeps what it gets for hours. A CRL refresh asks with fresh, and so renews this copy.
 const KEEP_MS = 30000
 
 export function pkiPublic(bao, { id, mode }) {
   const files = new Map([...filesOf(id, 'pki'), ...(mode === 'goc' || mode === 'don' ? filesOf('root', 'pki-root') : [])])
   const kept = new Map()
-  return async (name) => {
+  return async (name, { fresh = false } = {}) => {
     const file = files.get(name)
     if (!file) return null
     const hit = kept.get(name)
-    if (hit && Date.now() - hit.at < KEEP_MS) return hit.found
+    if (!fresh && hit && Date.now() - hit.at < KEEP_MS) return hit.found
     const body = await bao.raw(file.path)
     const found = body && { type: file.type, body }
     kept.set(name, { found, at: Date.now() })

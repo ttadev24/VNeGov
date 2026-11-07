@@ -110,3 +110,4 @@ Giới hạn đã biết:
 - Vì so từng byte, mọi thay đổi ở CMS mà `signPdf` viết (thuộc tính, thứ tự chứng thư, tham số thuật toán) phải đi kèm việc `verifyPdf` vẫn nhận dạng cũ. Nếu không, giấy hợp lệ do instance chạy bản cũ ký sẽ bị instance chạy bản mới báo "Tài liệu đã bị sửa sau khi ký".
 - Không có dấu thời gian đáng tin nên `signingTime` chỉ là lời khai của bên ký, và không phân biệt được ký trước hay sau thu hồi.
 - `CadesSigner` phụ thuộc vào việc `pkijs` mã hoá lại CMS không đổi byte. Bảng kiểm thử bắt được ngay nếu một bản nâng cấp làm khác đi.
+- Mọi CA trong cây đều có thể trỏ đường dẫn CRL của chứng thư nó cấp vào một địa chỉ nội bộ, và instance kiểm giấy sẽ gửi một yêu cầu GET mù tới đó: không theo chuyển hướng và không trả nội dung nhận được cho ai. Chấp nhận giới hạn này vì mục 10 của đặc tả đặt ranh giới ở chuỗi đã được xác nhận tới gốc.
