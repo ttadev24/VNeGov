@@ -9,7 +9,7 @@ Mỗi tỉnh là một stack riêng: Keycloak, cơ sở dữ liệu, kho tệp, 
 | `dong-nai` | `dong-nai` | 8200 | 8280 | 9280 | 8533 | Đồng Nai (mã tỉnh 75), không chạy Ollama, không nạp thủ tục mẫu |
 | `quoc-gia` | `quoc-gia` | 8300 | 8380 | 9380 | 8633 | Nguồn quốc gia mô phỏng: dịch vụ `source` trên cổng 8300 và OpenBao giữ gốc tin cậy, từ `compose.source.yml` (`.env.quoc-gia` đặt `COMPOSE_FILE`), chạy bằng `docker compose --env-file .env.quoc-gia up -d --build`; ba cổng còn lại được cấp nhưng không dùng |
 
-Stack mặc định (`docker compose up -d` với `.env`) giữ nguyên cổng 8000, 8080, 9080, 8333 và không bị các instance này đụng tới. Riêng `.env` tạo trước khi có Kho thủ tục thiếu `PACKAGE_SIGNING_SEED`: chạy lại `./scripts/init-env.sh` một lần, lệnh chỉ thêm biến còn thiếu.
+Stack mặc định (`docker compose up -d` với `.env`) giữ nguyên cổng 8000, 8080, 9080, 8333 và không bị các instance này đụng tới. Riêng `.env` tạo từ trước: chạy lại `./scripts/init-env.sh` một lần, lệnh chỉ thêm biến còn thiếu.
 
 ## Khởi động
 

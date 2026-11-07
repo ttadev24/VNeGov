@@ -135,7 +135,7 @@ cd app && npm ci && npm test
 
 Lần chạy đầu cần tải image và hai mô hình (`qwen3:4b-instruct`, `bge-m3`, tổng khoảng 4 GB); Flowable khởi động khoảng 1 phút, lần đầu ứng dụng còn tính embedding cho toàn bộ điều luật và địa giới.
 Chỉ chạy Tầng 1: `docker compose -f docker-compose.yml up -d`.
-Máy đã có `.env` từ trước khi có Kho thủ tục: chạy lại `./scripts/init-env.sh` một lần trước `docker compose up -d`. Lệnh chỉ thêm biến còn thiếu (`PACKAGE_SIGNING_SEED`, hạt khoá ký gói) và giữ nguyên mọi giá trị bạn đã có; thiếu biến này thì Compose dừng với thông báo `required variable PACKAGE_SIGNING_SEED is missing a value`.
+Máy đã có `.env` từ trước: chạy lại `./scripts/init-env.sh` một lần trước `docker compose up -d`. Lệnh chỉ thêm biến còn thiếu (như `OPENBAO_SEAL_KEY`, `BAO_APP_ROLE_ID`) và giữ nguyên mọi giá trị bạn đã có. Hạt khoá ký gói và khoá công khai của Bộ còn sót trong `.env` cũ thì vô hại, không ai đọc nữa: gói nay ký bằng khoá trong OpenBao.
 Kiểm thử liên thông nhiều instance (`./scripts/test-federation.sh`) dựng ba stack và **xoá dữ liệu** của `hcm` và `dong-nai`, nên không nằm trong các lệnh trên: xem [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md).
 
 | Địa chỉ | Dùng để |
@@ -190,7 +190,6 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 |---|---|
 | `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git; danh sách đầy đủ các biến và giá trị mặc định ở `.env.example`. `LLM_MODEL`, `EMBED_MODEL`, `LLM_URL` đổi mô hình hoặc dùng máy chủ tương thích OpenAI khác; `OLLAMA_NUM_PARALLEL` và `LLM_CONCURRENCY` (mặc định 1, luôn đặt bằng nhau) |
 | `.env`: `PUBLIC_URL` | Địa chỉ in vào mã QR và gốc của URI dữ liệu liên kết (`${PUBLIC_URL}/id/...`), mặc định `http://localhost:8000`. Đổi xong chạy `docker compose up -d` |
-| `.env`: `PACKAGE_SIGNING_SEED` | Hạt khoá Ed25519 (base64, 32 byte) ký các gói thủ tục instance này phát hành. `scripts/init-env.sh` sinh; bắt buộc, không có mặc định. Đổi hạt thì khoá công khai đổi: nơi đã ghim khoá cũ không kiểm được gói mới, và chính các gói instance này đã ký trước đó cũng không kiểm được nữa (khi Quay lại, khi phát lại cho tỉnh khác). Đổi hạt trước khi phát hành gói nào, hoặc dựng lại dữ liệu demo từ đầu |
 | `.env`: `OPENBAO_SEAL_KEY` | Khoá mở két OpenBao (base64, 32 byte). `scripts/init-env.sh` sinh; bắt buộc. Mất khoá thì két không mở lại được ([ADR 0014](docs/adr/0014-openbao.md)) |
 | `.env`: `BAO_APP_ROLE_ID`, `BAO_APP_SECRET_ID` | AppRole để ứng dụng đăng nhập OpenBao. `scripts/init-env.sh` sinh; bắt buộc |
 | `.env`: `OPENBAO_OWNS_ROOT` | `true` (mặc định) nếu instance này giữ gốc CA mô phỏng; `false` ở tỉnh. Chỉ có tác dụng lúc OpenBao khởi tạo lần đầu |
@@ -199,7 +198,7 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 | `.env`: `BAO_FEDERATION_URL`, `BAO_FEDERATION_ROLE_ID`, `BAO_FEDERATION_SECRET_ID` | Chỉ ở tỉnh: OpenBao của Nguồn quốc gia và AppRole để xin ký CA tỉnh. Mặc định trống; `scripts/init-instance.sh` điền. Tỉnh có `OPENBAO_OWNS_ROOT=false` mà thiếu chúng thì không dựng được CA tỉnh |
 | `.env`: `INSTANCE_ID`, `INSTANCE_NAME`, `INSTANCE_PROVINCE_CODE`, `INSTANCE_PROVINCE_NAME`, `INSTANCE_PLACE` | Tỉnh mà instance phục vụ: mã nhà phát hành của gói, tên hiển thị (phải trùng cột tỉnh của `app/data/areas-vn-names.csv`, hoặc là `TP.HCM`), mã và tên tỉnh trong dữ liệu liên kết, địa danh in trong câu của giấy xác nhận. Mặc định `hcm`, `TP.HCM`, `79`, `Thành phố Hồ Chí Minh`, `TP. Hồ Chí Minh` |
 | `.env`: `SEED_SERVICES` | `true` (mặc định) nạp 4 thủ tục mẫu lúc khởi động; `false` vẫn nạp kho điều luật nhưng không có sẵn thủ tục (stack Đồng Nai) |
-| `.env`: `NATIONAL_SOURCE_URL`, `NATIONAL_PUBLIC_KEY` | Địa chỉ gốc của Nguồn quốc gia và khoá công khai (base64) của Bộ để ghim sẵn. Mặc định trống: instance không có nguồn nào. Đặt URL mà thiếu khoá thì nguồn không được thêm. `scripts/init-instance.sh` điền cho `.env.hcm`, `.env.dong-nai` |
+| `.env`: `NATIONAL_SOURCE_URL` | Địa chỉ gốc của Nguồn quốc gia, thêm làm nguồn lúc khởi động. Mặc định trống: instance không có nguồn nào. Danh mục của nguồn này chỉ được nhận khi ký bằng chứng thư Bộ do gốc tin cậy cấp. `scripts/init-instance.sh` điền cho `.env.hcm`, `.env.dong-nai` |
 | `.env`: `APP_PORT`, `KEYCLOAK_PORT`, `GATEWAY_PORT`, `S3_PORT`, `APP_PUBLIC_URL`, `KEYCLOAK_PUBLIC_URL`, `REALM_FILE`, `AREAS_FILE`, `COMPOSE_PROJECT_NAME` | Cổng, địa chỉ công khai, tệp realm và tệp địa giới, chỉ cần đổi khi chạy nhiều instance trên một máy. Mặc định `8000`, `8080`, `9080`, `8333`, `http://localhost:8000`, `http://localhost:8080`, `./platform/keycloak/realm-vnegov.json`, `areas-hcm.csv`, `vnegov`. Xem [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md) |
 | `platform/keycloak/realm-vnegov.json` | Realm `vnegov`, client, vai trò `citizen`/`officer`/`designer`, user thử |
 | `app/data/` | Địa giới, điều luật, thủ tục (nạp mỗi lần ứng dụng khởi động, upsert; thủ tục do trình thiết kế sửa được giữ nguyên) |

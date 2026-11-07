@@ -22,7 +22,6 @@ services:
     build: ./app
     command: ["node", "server/nationalSource.js"]
     environment:
-      PACKAGE_SIGNING_SEED: ${PACKAGE_SIGNING_SEED:?run scripts/init-instance.sh}
       NATIONAL_RELEASES: ${NATIONAL_RELEASES:-data/national/releases.json}
       OPENBAO_URL: http://openbao-quoc-gia:8200
       BAO_APP_ROLE_ID: ${BAO_APP_ROLE_ID:?run scripts/init-instance.sh}
