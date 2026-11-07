@@ -24,6 +24,7 @@ import { CODE, designerOnly } from '../designer.js'
 import { instance } from '../instance.js'
 import { catalogLd } from '../ld.js'
 import { parseRef } from '../package.js'
+import { chainStatus } from '../trust.js'
 
 const enc = encodeURIComponent
 const PUBLIC_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute' } }
@@ -97,6 +98,13 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
   app.get('/api/packages', designerOnly, async (req) => {
     const me = instance()
     return { instance: { id: me.id, name: me.publisherName }, packages: await store.available(req.query.q) }
+  })
+
+  app.get('/api/packages/signer', designerOnly, () => {
+    const ready = pki?.()
+    if (!ready) throw new HttpError(503, 'Kho khoá chưa sẵn sàng, thử lại sau ít phút')
+    const st = chainStatus({ chainPem: ready.signer.chainPem, publisherId: instance().id, rootPems: ready.rootPems })
+    return st.ok ? { cn: st.cn, notAfter: st.notAfter, chain: st.chain } : { cn: ready.signer.cn, notAfter: ready.signer.notAfter, chain: [] }
   })
 
   app.get('/api/packages/installed', designerOnly, () => store.installed())

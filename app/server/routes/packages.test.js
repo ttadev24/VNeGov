@@ -467,3 +467,15 @@ test('sources: the list leaves out the cached catalog; add and preview need a st
   assert.equal((await call('PATCH', '/api/sources/1', { enabled: 'yes' })).statusCode, 400)
   assert.equal((await call('PATCH', '/api/sources/99', { enabled: true })).statusCode, 404)
 })
+
+test('GET /api/packages/signer names the instance signer chain, 503 while the key store is not ready', async (t) => {
+  const ok = await setup(t, { pki: () => ({ rootPems: [fx('goc')], signer: fakeSigner() }) })
+  const res = await ok.call('GET', '/api/packages/signer')
+  assert.equal(res.statusCode, 200)
+  const body = res.json()
+  assert.ok(body.cn && body.notAfter && body.chain.length >= 2)
+  const down = await setup(t, { pki: () => null })
+  assert.equal((await down.call('GET', '/api/packages/signer')).statusCode, 503)
+  const citizen = await setup(t, { roles: [], pki: () => null })
+  assert.equal((await citizen.call('GET', '/api/packages/signer')).statusCode, 403)
+})

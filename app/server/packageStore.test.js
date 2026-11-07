@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import { X509Certificate, sign } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { stringify } from 'yaml'
-import { buildPackage, keyFromSeed, parseRef, readPackage, resignPackage, verifyPackage } from './package.js'
+import { buildPackage, fingerprintOf, keyFromSeed, parseRef, readPackage, resignPackage, verifyPackage } from './package.js'
 import { packTar, unpackTar } from './tar.js'
 import { STEPS, createPackageStore, todayVN } from './packageStore.js'
 import { startPackageTicker } from './workers.js'
@@ -824,10 +824,11 @@ test('available lists enabled sources once per ref, marks installed and trusted,
   const rows = await w.store.available('')
   assert.deepEqual(rows.map((r) => r.ref), [NATIONAL_REF, DN_REF])
   assert.deepEqual(rows[0], {
-    ref: NATIONAL_REF, code: CODE, name: 'Chứng thực bản sao', publisher: 'quoc-gia', publisherName: 'Bộ Tư pháp', layer: 'quoc-gia', version: '1.0.0',
-    effectiveFrom: '2026-01-01', reviewed: false, legalOk: true, sourceName: 'a', installed: true, held: false, trusted: true, provinces: 2,
+    ref: NATIONAL_REF, code: CODE, name: 'Chứng thực bản sao', publisher: 'quoc-gia', publisherName: 'quoc-gia', layer: 'quoc-gia', version: '1.0.0',
+    effectiveFrom: '2026-01-01', reviewed: false, legalOk: true, sourceName: 'a', installed: true, held: false, provinces: 2,
+    signature: { status: 'loi', reason: 'Gói không có chuỗi chứng thư' },
   })
-  assert.deepEqual([rows[1].installed, rows[1].trusted, rows[1].publisherName], [false, false, 'dong-nai'])
+  assert.deepEqual([rows[1].installed, rows[1].trusted, rows[1].publisherName], [false, undefined, 'dong-nai'])
 })
 
 const provincesOf = async (w, ref = NATIONAL_REF) => (await w.store.available('')).find((r) => r.ref === ref).provinces
@@ -876,6 +877,49 @@ test('legalOk is false when a citation is replaced in this instance', async () =
     ])],
   })
   assert.deepEqual((await w.store.available('')).map((r) => r.legalOk), [false, true, true])
+})
+
+const sigOf = async (w, ref) => (await w.store.available('')).find((r) => r.ref === ref)
+const OUT_REF = `${CODE}/ngoai-abc@1.0.0`
+const outKey = foreignKey.publicKey
+const outSource = (over) => source('o', 'ngoai-abc', [entry(OUT_REF, { publicKey: outKey, publisherName: 'Nhà ngoài', ...over })])
+
+test('available signature: a valid chain is chung-thu named by its CN', async () => {
+  const w = world({ catalogs: [source('a', 'dong-nai', [entry(DN_REF, { chain: dongNaiKey.chainPem })])] })
+  const r = await sigOf(w, DN_REF)
+  assert.equal(r.signature.status, 'chung-thu')
+  assert.equal(r.signature.cn, r.publisherName)
+  assert.ok(r.signature.chain.length >= 2 && r.signature.notAfter)
+})
+
+test('available signature: loi for a broken chain, a missing chain and a key store not ready', async () => {
+  const bad = await sigOf(world({ catalogs: [source('a', 'dong-nai', [entry(DN_REF, { chain: hcmKey.chainPem })])] }), DN_REF)
+  assert.equal(bad.signature.status, 'loi')
+  assert.ok(bad.signature.reason)
+  const none = await sigOf(world({ catalogs: [source('a', 'dong-nai', [entry(DN_REF)])] }), DN_REF)
+  assert.deepEqual(none.signature, { status: 'loi', reason: 'Gói không có chuỗi chứng thư' })
+  const down = await sigOf(world({ pki: () => null, catalogs: [source('a', 'dong-nai', [entry(DN_REF, { chain: dongNaiKey.chainPem })])] }), DN_REF)
+  assert.deepEqual(down.signature, { status: 'loi', reason: 'Kho khoá chưa sẵn sàng' })
+})
+
+test('available signature: an outside publisher is chua-tin, dau-van-tay once pinned, loi on another key', async () => {
+  const fresh = await sigOf(world({ catalogs: [outSource()] }), OUT_REF)
+  assert.deepEqual(fresh.signature, { status: 'chua-tin', publisherName: 'Nhà ngoài', publicKey: outKey, fingerprint: fingerprintOf(outKey) })
+  const pinned = await sigOf(world({ trusted: [{ id: 'ngoai-abc', name: 'Đã ghim', public_key: outKey }], catalogs: [outSource()] }), OUT_REF)
+  assert.deepEqual([pinned.signature, pinned.publisherName], [{ status: 'dau-van-tay', fingerprint: fingerprintOf(outKey) }, 'Đã ghim'])
+  const other = await sigOf(world({ trusted: [{ id: 'ngoai-abc', name: 'Đã ghim', public_key: 'khac' }], catalogs: [outSource()] }), OUT_REF)
+  assert.deepEqual(other.signature, { status: 'loi', reason: 'Khoá khác với khoá đã tin cậy' })
+  const keyless = await sigOf(world({ catalogs: [outSource({ publicKey: undefined })] }), OUT_REF)
+  assert.deepEqual(keyless.signature, { status: 'loi', reason: 'Danh mục không mang khoá của nhà phát hành' })
+})
+
+test('installed marks a package whose signer certificate ran out as expired', async () => {
+  const row = (version, notAfter) => ({ code: CODE, publisher_id: 'hcm', version, name: 'x', layer: 'tinh', signer: notAfter ? { path: 'chung-thu', notAfter } : { path: 'dau-van-tay', fingerprint: 'a' } })
+  const w = world({
+    installations: [{ service_code: CODE, package_ref: `${CODE}/hcm@1.0.0` }, { service_code: '9.1', package_ref: `${CODE}/hcm@1.1.0` }, { service_code: '9.2', package_ref: `${CODE}/hcm@1.2.0` }],
+    packages: [row('1.0.0', '2020-01-01T00:00:00.000Z'), row('1.1.0', '2999-01-01T00:00:00.000Z'), row('1.2.0')],
+  })
+  assert.deepEqual((await w.store.installed()).packages.map((p) => p.package.expired), [true, false, false])
 })
 
 test('installed joins installations to their package, and lists unpackaged and pulled', async () => {

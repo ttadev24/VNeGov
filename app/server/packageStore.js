@@ -22,9 +22,9 @@ import { publish, validateService } from './designer.js'
 import { GENERIC_ERROR, HttpError, refuse } from './forms.js'
 import { instance } from './instance.js'
 import { LOCKED_FIELDS, compose, defaultFlow, diffServices, guardErrors, lockedValues, provinceFiles } from './layers.js'
-import { NATIONAL, buildPackage, bumpMinor, compareVersions, fileNameOf, formatRef, parseRef, readPackage, refOf, resignPackage, verifyPackage } from './package.js'
+import { NATIONAL, buildPackage, bumpMinor, compareVersions, fileNameOf, fingerprintOf, formatRef, parseRef, readPackage, refOf, resignPackage, verifyPackage } from './package.js'
 import { cachedPackages } from './sources.js'
-import { chainStatus } from './trust.js'
+import { chainStatus, isOutside } from './trust.js'
 
 export const STEPS = ['fetch', 'verify', 'schema', 'compose', 'guards', 'deploy', 'ledger']
 
@@ -161,6 +161,22 @@ function excerptChanges(before, after) {
 const signerRow = (s) => (s.path === 'chung-thu' ? { path: s.path, cn: s.cn, chain: s.chain, notAfter: s.notAfter } : { path: s.path, fingerprint: s.fingerprint })
 // A copy of a held manifest replaces it only when its certificate runs longer, so a sync never trades a re-signed copy for an older one.
 const outlasts = (incoming, held) => Boolean(incoming?.notAfter && held?.notAfter) && new Date(incoming.notAfter) > new Date(held.notAfter)
+
+// The Kho badge of one listed package: where its trust comes from, or why there is none.
+function signatureOf(d, source, publisher, pin, ready) {
+  const bad = (reason, publisherName = publisher) => ({ signature: { status: 'loi', reason }, publisherName })
+  if (isOutside(publisher)) {
+    const publicKey = d.publicKey ?? source.catalog?.publicKey
+    const name = d.publisherName ?? pin?.name ?? publisher
+    if (pin) return publicKey === pin.public_key ? { signature: { status: 'dau-van-tay', fingerprint: fingerprintOf(pin.public_key) }, publisherName: pin.name } : bad('Khoá khác với khoá đã tin cậy', pin.name)
+    if (typeof publicKey !== 'string') return bad('Danh mục không mang khoá của nhà phát hành', name)
+    return { signature: { status: 'chua-tin', publisherName: name, publicKey, fingerprint: fingerprintOf(publicKey) }, publisherName: name }
+  }
+  if (!d.chain) return bad('Gói không có chuỗi chứng thư')
+  if (!ready) return bad('Kho khoá chưa sẵn sàng')
+  const st = chainStatus({ chainPem: d.chain, publisherId: publisher, rootPems: ready.rootPems })
+  return st.ok ? { signature: { status: 'chung-thu', cn: st.cn, chain: st.chain, notAfter: st.notAfter }, publisherName: st.cn } : bad(st.reason)
+}
 
 export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log, pki }) {
   // shortcut: một tiến trình BFF, đổi sang khoá DB khi chạy nhiều bản
@@ -514,14 +530,15 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const svc = await bffToken()
     const [rows, trusted, installs, articles, kept] = await Promise.all([
       sources.catalogs(),
-      gw(svc, '/data/trusted_publishers?select=id,name'),
+      gw(svc, '/data/trusted_publishers?select=id,name,public_key'),
       gw(svc, '/data/installations?select=service_code,package_ref'),
       gw(svc, '/data/law_articles?select=id&replaced_by=not.is.null'),
       gw(svc, '/data/packages?select=code,publisher_id,version'),
     ])
     // A pulled national package is held but never runs, so it is told apart from one still to fetch.
     const held = new Set(kept.map((p) => formatRef(p.code, p.publisher_id, p.version)))
-    const names = new Map(trusted.map((t) => [t.id, t.name]))
+    const pinned = new Map(trusted.map((t) => [t.id, t]))
+    const ready = pki()
     const running = new Set(installs.map((i) => i.package_ref))
     const replaced = new Set(articles.map((a) => a.id))
     const needle = String(q).trim().slice(0, MAX_QUERY).toLocaleLowerCase('vi')
@@ -545,10 +562,11 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
         if (publisher === own || seen.has(d.ref)) continue
         seen.add(d.ref)
         if (needle && ![d.name, code].some((v) => v.toLocaleLowerCase('vi').includes(needle))) continue
+        const { signature, publisherName } = signatureOf(d, source, publisher, pinned.get(publisher), ready)
         found.push({
-          ref: d.ref, code, name: d.name, publisher, publisherName: names.get(publisher) ?? publisher, layer: d.layer, version: d.version,
+          ref: d.ref, code, name: d.name, publisher, publisherName, signature, layer: d.layer, version: d.version,
           effectiveFrom: d.effectiveFrom, reviewed: d.reviewed, legalOk: !d.legislation.some((id) => replaced.has(id)), sourceName: source.name,
-          installed: running.has(d.ref), held: held.has(d.ref), trusted: names.has(publisher), provinces: holders.get(code)?.size ?? 0,
+          installed: running.has(d.ref), held: held.has(d.ref), provinces: holders.get(code)?.size ?? 0,
         })
       }
     }
@@ -559,13 +577,17 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const svc = await bffToken()
     const [installs, held, published] = await Promise.all([
       gw(svc, '/data/installations?select=*&order=service_code'),
-      gw(svc, '/data/packages?select=code,publisher_id,version,layer,name,effective_from,reviewed,based_on,file&order=code,version'),
+      gw(svc, '/data/packages?select=code,publisher_id,version,layer,name,effective_from,reviewed,based_on,file,signer&order=code,version'),
       gw(svc, '/data/services?status=eq.xuat-ban&select=code,name&order=code'),
     ])
+    const now = new Date()
     const metaOf = new Map(held.map((p) => [formatRef(p.code, p.publisher_id, p.version), p]))
     const codes = new Set(installs.map((i) => i.service_code))
     return {
-      packages: installs.map((i) => ({ ...i, package: metaOf.get(i.package_ref) ?? null })),
+      packages: installs.map((i) => {
+        const meta = metaOf.get(i.package_ref)
+        return { ...i, package: meta ? { ...meta, expired: Boolean(meta.signer?.notAfter) && new Date(meta.signer.notAfter) < now } : null }
+      }),
       unpackaged: published.filter((s) => !codes.has(s.code)).map(({ code, name }) => ({ code, name })),
       pulled: held.filter((p) => p.publisher_id === NATIONAL.id && !codes.has(p.code))
         .map((p) => ({ ref: formatRef(p.code, p.publisher_id, p.version), code: p.code, name: p.name, version: p.version, effective_from: p.effective_from })),
