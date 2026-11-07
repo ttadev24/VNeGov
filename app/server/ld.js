@@ -95,8 +95,15 @@ export const articleLd = (article, law) => ({
   ...(article.replaced_by ? { isReplacedBy: articleUri(article.replaced_by) } : {}),
 })
 
+// A catalog is re-dated at the start of each Vietnam day even with no new package, so a quiet publisher never reads as stale;
+// the bytes stay the same within a day and the date only moves forward.
+export const catalogModified = (newestMs, now = new Date()) => {
+  const dayStart = Date.parse(`${now.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })}T00:00:00+07:00`)
+  return new Date(Math.max(newestMs, dayStart)).toISOString()
+}
+
 /**
- * publisher: { id, name, publicKey? } (a key only for an ngoai- signer); modified: ISO time of the newest package;
+ * publisher: { id, name, publicKey? } (a key only for an ngoai- signer); modified: catalogModified of the newest package;
  * packages: rows { code, publisher_id, version, layer, name, effective_from, reviewed, based_on, legislation, sha256, manifest_sha256, file,
  * chain?, publisher_key?, publisher_name? }.
  */

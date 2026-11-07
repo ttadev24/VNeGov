@@ -22,7 +22,7 @@ import { PassThrough, Readable } from 'node:stream'
 import { GENERIC_ERROR, HttpError, isCalendarDate } from '../forms.js'
 import { CODE, designerOnly } from '../designer.js'
 import { instance } from '../instance.js'
-import { catalogLd } from '../ld.js'
+import { catalogLd, catalogModified } from '../ld.js'
 import { parseRef } from '../package.js'
 import { chainStatus } from '../trust.js'
 
@@ -67,7 +67,7 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
       const outside = byId.get(p.publisher_id)
       return outside ? { ...p, publisher_key: outside.public_key, publisher_name: outside.name } : p
     })
-    return JSON.stringify(catalogLd({ publisher: { id: me.id, name: me.publisherName }, modified: new Date(newest).toISOString(), packages: rows }))
+    return JSON.stringify(catalogLd({ publisher: { id: me.id, name: me.publisherName }, modified: catalogModified(newest), packages: rows }))
   }
 
   // The mirror is the point: a package pulled from another source is served on from here under this instance's certificate.

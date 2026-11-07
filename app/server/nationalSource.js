@@ -22,7 +22,7 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { catalogLd } from './ld.js'
+import { catalogLd, catalogModified } from './ld.js'
 import { nationalFiles } from './layers.js'
 import { NATIONAL, buildPackage, fileNameOf, readPackage, refOf } from './package.js'
 import { createSigner, ensureConfig, ensureLeaf, trustRoots } from './pki.js'
@@ -36,8 +36,8 @@ const KEY = 'nha-phat-hanh-quoc-gia'
 
 export const loadReleases = (path) => JSON.parse(readFileSync(resolve(APP_DIR, path), 'utf8'))
 
-/** releases: [{ code, version, effectiveFrom, overrides }]; signer: { sign, chainPem }; publisher: { id, name }. */
-export async function buildNationalSource({ releases, readData: read, signer, publisher }) {
+/** releases: [{ code, version, effectiveFrom, overrides }]; signer: { sign, chainPem }; publisher: { id, name }; now: clock for tests. */
+export async function buildNationalSource({ releases, readData: read, signer, publisher, now = () => new Date() }) {
   const { laws, services } = read()
   const articles = laws.flatMap((l) => l.articles.map((a) => ({ id: articleId(l.slug, a), text: a.text })))
   const archives = new Map()
@@ -61,17 +61,30 @@ export async function buildNationalSource({ releases, readData: read, signer, pu
       reviewed: manifest.tham_dinh, based_on: manifest.dua_tren, legislation: pkg.data['thu-tuc.yaml'].legislation, sha256: pkg.sha256, manifest_sha256: pkg.manifestSha256, chain: pkg.chainPem, file,
     })
   }
-  const catalog = catalogLd({ publisher, modified: new Date().toISOString(), packages: rows })
-  // Signed once at startup: the catalog is fixed for the life of the process.
-  const bytes = Buffer.from(JSON.stringify(catalog))
-  const catalogSig = JSON.stringify({
-    sha256: createHash('sha256').update(bytes).digest('hex'), signature: await signer.sign(bytes), chain: signer.chainPem,
-  })
-  return { catalog, catalogSig, archives }
+  // The packages are fixed for the life of the process; only the modified date moves, so the catalog is signed once per Vietnam
+  // day and its bytes and signature always change together.
+  let day = null
+  let current = null
+  function signedCatalog() {
+    const modified = catalogModified(0, now())
+    if (modified !== day) {
+      day = modified
+      const catalog = catalogLd({ publisher, modified, packages: rows })
+      const bytes = Buffer.from(JSON.stringify(catalog))
+      current = Promise.resolve(signer.sign(bytes)).then((signature) => ({
+        catalog, bytes, sig: JSON.stringify({ sha256: createHash('sha256').update(bytes).digest('hex'), signature, chain: signer.chainPem }),
+      }))
+      // A failed signature is tried again on the next request.
+      current.catch(() => { day = null })
+    }
+    return current
+  }
+  await signedCatalog()
+  return { signedCatalog, archives }
 }
 
 // Lookups go through the in-memory map only, so a client-supplied name never reaches the disk.
-export const nationalServer = ({ catalog, catalogSig, archives, rootPem }) => createServer((req, res) => {
+export const nationalServer = ({ signedCatalog, archives, rootPem }) => createServer((req, res) => {
   if (req.method !== 'GET') return res.writeHead(405, { allow: 'GET' }).end()
   let pathname
   try {
@@ -82,8 +95,16 @@ export const nationalServer = ({ catalog, catalogSig, archives, rootPem }) => cr
   }
   if (pathname === '/pki/goc.crt' && rootPem) return res.writeHead(200, { 'content-type': 'application/x-pem-file' }).end(rootPem)
   const name = pathname.startsWith(PREFIX) ? pathname.slice(PREFIX.length) : null
-  if (name === 'catalog.jsonld') return res.writeHead(200, { 'content-type': 'application/ld+json' }).end(JSON.stringify(catalog))
-  if (name === 'catalog.jsonld.sig' && catalogSig) return res.writeHead(200, { 'content-type': 'application/json' }).end(catalogSig)
+  if (name === 'catalog.jsonld' || name === 'catalog.jsonld.sig') {
+    return signedCatalog().then(
+      ({ bytes, sig }) => (name === 'catalog.jsonld'
+        ? res.writeHead(200, { 'content-type': 'application/ld+json' }).end(bytes)
+        : res.writeHead(200, { 'content-type': 'application/json' }).end(sig)),
+      (err) => {
+        console.error(`Chưa ký được danh mục: ${err.message}`)
+        res.writeHead(503).end()
+      })
+  }
   const gz = name === null ? undefined : archives.get(name)
   if (!gz) return res.writeHead(404).end()
   return res.writeHead(200, { 'content-type': 'application/gzip' }).end(gz)

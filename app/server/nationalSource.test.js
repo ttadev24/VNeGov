@@ -56,7 +56,8 @@ test('national source builds a signed package from a release', async () => {
 })
 
 test('catalog describes the built packages', async () => {
-  const { catalog, archives } = await build()
+  const { signedCatalog, archives } = await build()
+  const { catalog } = await signedCatalog()
   assert.equal(catalog['x:publicKey'], undefined, 'the national publisher is trusted through its certificate, not a key')
   assert.equal(catalog['x:publisherId'], 'quoc-gia')
   const d = catalog['dcat:dataset'][0]
@@ -89,6 +90,24 @@ test('national source serves a signed catalog', async () => {
   }
 })
 
+test('the national catalog is signed again, with a new modified date, once the Vietnam day changes', async () => {
+  let now = new Date('2026-11-07T10:00:00Z')
+  let signs = 0
+  const counting = { ...signer, sign: (bytes) => { signs += 1; return signer.sign(bytes) } }
+  const source = await buildNationalSource({ releases, readData, signer: counting, publisher, now: () => now })
+  const first = await source.signedCatalog()
+  assert.equal(first.catalog['dcterms:modified'], '2026-11-06T17:00:00.000Z')
+  now = new Date('2026-11-07T16:59:00Z')
+  assert.equal(await source.signedCatalog(), first)
+  now = new Date('2026-11-14T18:00:00Z')
+  const next = await source.signedCatalog()
+  assert.equal(next.catalog['dcterms:modified'], '2026-11-14T17:00:00.000Z')
+  const sig = JSON.parse(next.sig)
+  assert.equal(sig.sha256, createHash('sha256').update(next.bytes).digest('hex'))
+  verifyChainSigned({ bytes: next.bytes, signature: sig.signature, chainPem: sig.chain, publisherId: 'quoc-gia', rootPems: [fx('goc')], what: 'Danh mục' })
+  assert.equal(signs - releases.length, 2, 'one catalog signature per day')
+})
+
 test('overrides change a release', async () => {
   const { archives } = await build([{ code: '2.000815', version: '2.0.0', effectiveFrom: '2027-03-01', overrides: { processingTime: 'PT4H' } }])
   assert.equal(readPackage(archives.get('2.000815-quoc-gia-2.0.0.tar.gz')).data['thu-tuc.yaml'].processingTime, 'PT4H')
@@ -100,13 +119,14 @@ test('a release for an unknown code or a repeated version is a startup error', a
 })
 
 test('the shipped releases file builds', async () => {
-  const { catalog } = await build(loadReleases('data/national/releases.json'))
+  const { catalog } = await (await build(loadReleases('data/national/releases.json'))).signedCatalog()
   assert.equal(catalog['dcat:dataset'][0]['x:ref'], '2.000815/quoc-gia@1.0.0')
 })
 
 test('the server answers from memory only', async () => {
-  const { catalog, archives } = await build()
-  const server = nationalServer({ catalog, archives })
+  const source = await build()
+  const { archives } = source
+  const server = nationalServer(source)
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const base = `http://127.0.0.1:${server.address().port}`

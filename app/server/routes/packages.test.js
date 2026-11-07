@@ -98,6 +98,7 @@ const catalogTables = () => ({
 })
 
 test('the catalog lists every held package as this instance, carries no key of its own and the newest fetch time', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-02T05:00:00Z') })
   const { app } = await setup(t, { tables: catalogTables() })
   const res = await app.inject({ method: 'GET', url: '/packages/catalog.jsonld' })
   assert.match(res.headers['content-type'], /^application\/ld\+json/)
@@ -115,9 +116,21 @@ test('datasets carry x:manifestSha256 and x:chain; ngoai- datasets carry their k
   assert.deepEqual([outside['x:publicKey'], outside['x:publisherName']], ['a2V5', 'Ngoài'])
 })
 
-test('an empty catalog is modified at the epoch', async (t) => {
+test('an empty catalog is modified at the start of the current Vietnam day', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-07T20:00:00Z') })
   const { app } = await setup(t)
-  assert.equal((await app.inject({ method: 'GET', url: '/packages/catalog.jsonld' })).json()['dcterms:modified'], '1970-01-01T00:00:00.000Z')
+  assert.equal((await app.inject({ method: 'GET', url: '/packages/catalog.jsonld' })).json()['dcterms:modified'], '2026-11-07T17:00:00.000Z')
+})
+
+test('a quiet catalog moves its modified date to each new Vietnam day, and keeps its bytes within a day', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-20T01:00:00Z') })
+  const { app } = await setup(t, { tables: catalogTables() })
+  const modified = async () => (await app.inject({ method: 'GET', url: '/packages/catalog.jsonld' })).json()['dcterms:modified']
+  assert.equal(await modified(), '2026-11-19T17:00:00.000Z')
+  t.mock.timers.setTime(Date.parse('2026-11-20T16:59:59Z'))
+  assert.equal(await modified(), '2026-11-19T17:00:00.000Z')
+  t.mock.timers.setTime(Date.parse('2026-11-20T17:00:00Z'))
+  assert.equal(await modified(), '2026-11-20T17:00:00.000Z')
 })
 
 test('catalog bytes are stable between two requests with no new package', async (t) => {
