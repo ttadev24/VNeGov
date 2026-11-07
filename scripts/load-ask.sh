@@ -23,7 +23,9 @@ cd "$(dirname "$0")/.."
 n=${1:-30}
 [[ $n =~ ^[1-9][0-9]*$ ]] || { echo "Invalid N: $n" >&2; exit 1; }
 net=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(docker compose ps -q app)" | awk '{print $1}')
-mapfile -t bodies < <(jq -c --argjson n "$n" '[.[] | select(.group == "legacy" or .group == "procedure") | {question}]
+# One JSON body per line; a read loop, not mapfile, so bash 3.2 runs it too.
+bodies=()
+while IFS= read -r body; do bodies+=("$body"); done < <(jq -c --argjson n "$n" '[.[] | select(.group == "legacy" or .group == "procedure") | {question}]
   | . as $q | range($n) | $q[. % ($q | length)]' app/eval/assistant-cases.json)
 
 # Runs inside each container ($0 = request body); prints "<status> <seconds> <reply kind>".
@@ -32,7 +34,7 @@ kind=$(printf "%s" "$b" | sed "\$d" | sed -n "s/.*\"kind\":\"\([a-z-]*\)\".*/\1/
 echo "$(printf "%s" "$b" | tail -n 1) ${kind:-none}"'
 
 started=$(date +%s)
-results=$(printf '%s\n' "${bodies[@]}" | xargs -d '\n' -P "$n" -I{} \
+results=$(printf '%s\0' "${bodies[@]}" | xargs -0 -P "$n" -I{} \
   docker run --rm --network "$net" --entrypoint sh curlimages/curl:8.11.1 -c "$probe" {})
 echo "$n requests in $(( $(date +%s) - started )) s (wall clock, includes container start)"
 echo "status, reply kind:"; awk '{print "  " $1, $3}' <<<"$results" | sort | uniq -c
