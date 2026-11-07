@@ -27,7 +27,7 @@ Hệ thống chia thành ba lớp. Mọi nghiệp vụ phường, xã nằm ở 
 flowchart TB
   subgraph Client["Lớp người dùng"]
     ND["Người dân (trình duyệt, điện thoại)"]
-    CB["Cán bộ một cửa"]
+    CB["Cán bộ phường (Một cửa, Công chức, Lãnh đạo)"]
     QT["Quản trị nghiệp vụ"]
     TP["Bên nhận giấy (quét QR, không đăng nhập)"]
   end
