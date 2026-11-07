@@ -1802,6 +1802,18 @@ test('a re-signed package keeps its manifest hash and verifies with the new chai
   assert.equal(forged.errors.length, 1)
 })
 
+test('resignOwn leaves storage bytes alone when they are not the manifest it published', async (t) => {
+  asInstance(t, 'hcm')
+  const swapped = await provincePackage({ key: expiredHcmKey, manifestOver: { ten: 'Thủ tục đã bị đổi' } })
+  for (const bytes of [swapped, tamper(OLD_HCM)]) {
+    const w = ownWorld()
+    w.stored.set(`packages/${CODE}-hcm-1.0.0.tar.gz`, bytes)
+    assert.deepEqual([await w.store.resignOwn(), puts(w)], [[], []])
+    assert.deepEqual(writesTo(w.calls, ['packages']), [])
+    assert.equal(w.errors.length, 1)
+  }
+})
+
 test('resignOwn skips a code being installed', async (t) => {
   asInstance(t, 'hcm')
   const w = ownWorld()

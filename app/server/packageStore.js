@@ -934,13 +934,16 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   async function resignOwn() {
     const { signer } = keys()
     const svc = await bffToken()
-    const rows = await gw(svc, `/data/packages?publisher_id=eq.${enc(instance().id)}&select=code,publisher_id,version,storage_key,signer&order=code,version`)
+    const rows = await gw(svc, `/data/packages?publisher_id=eq.${enc(instance().id)}&select=code,publisher_id,version,storage_key,manifest_sha256,signer&order=code,version`)
     const done = []
     for (const row of rows.filter((r) => r.signer?.path === 'chung-thu' && outlasts(signer, r.signer))) {
       const ref = formatRef(row.code, row.publisher_id, row.version)
       try {
         await withLock(row.code, async () => {
           const held = Buffer.from(await (await getFile(row.storage_key)).arrayBuffer())
+          // Storage is re-signed only when it still holds the manifest this instance published, signed by a key it trusts.
+          const before = await checkSigned(svc, readPackage(held), { checkExpiry: false })
+          if (before.manifestSha256 !== row.manifest_sha256) throw new Error(`stored package is not the published manifest ${row.manifest_sha256}`)
           const bytes = await resignPackage(held, signer)
           const pkg = await checkSigned(svc, readPackage(bytes), { checkExpiry: true })
           checkRef(pkg.manifest, ref)
