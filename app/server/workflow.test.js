@@ -642,7 +642,8 @@ test('a case with an unusable flow is left out of the list, logged, and refused,
   const list = await call('/api/tasks', undefined, 'GET')
   assert.equal(list.statusCode, 200, list.body)
   assert.deepEqual(list.json().map((x) => x.id), ['good'])
-  assert.deepEqual(lines.map((l) => l.task), bad.map((_, i) => `bad${i}`))
+  // Other warnings land here too: the image runs these tests before web/out is built, and @fastify/static warns about that.
+  assert.deepEqual(lines.filter((l) => l.task).map((l) => l.task), bad.map((_, i) => `bad${i}`))
   for (const { key = 'tham-dinh', ...vars } of bad) {
     atStep(state, key, congchuc, { deadlineAt, ...vars })
     assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 403, JSON.stringify(vars))
