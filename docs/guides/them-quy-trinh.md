@@ -76,7 +76,7 @@ Bấm **Thêm trường** cho từng ô của tờ khai, kéo để đổi thứ
 1. Tab **Thủ tục** (không cần đăng nhập): thủ tục mới có trong danh mục.
 2. Mở `http://localhost:8000/id/service/<mã>`: trang dữ liệu liên kết của thủ tục, `legislation` trỏ tới từng Điều đã chọn. JSON-LD: `curl -H 'Accept: application/ld+json' http://localhost:8000/id/service/<mã>`.
 3. Tab **Hỏi đáp**: hỏi "Chứng thực chữ ký mất phí bao nhiêu?". Câu trả lời trích thủ tục mới hoặc TT 226/2016 Điều 4, và có nút **Tạo hồ sơ** khi thủ tục được trích.
-4. Đăng nhập `dan.an`, **Tạo hồ sơ**, chọn phường nộp (thủ tục `bat-ky`), gửi; đăng nhập cán bộ của phường đó (`canbo.saigon` cho Phường Sài Gòn) để thấy hồ sơ trong **Hồ sơ chờ duyệt** cùng ghi chú AI.
+4. Đăng nhập `dan.an`, **Tạo hồ sơ**, chọn phường nộp (thủ tục `bat-ky`), gửi; đăng nhập ba vai của phường đó (`motcua.saigon`, `congchuc.saigon`, `lanhdao.saigon` cho Phường Sài Gòn) để đi hết luồng: hồ sơ hiện ở hàng việc của từng vai theo thứ tự tiếp nhận, thẩm định (cùng ghi chú AI), ký, kèm đồng hồ hạn.
 
 ## Giới hạn
 

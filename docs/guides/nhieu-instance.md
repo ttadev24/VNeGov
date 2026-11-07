@@ -68,7 +68,7 @@ docker compose --env-file .env.dong-nai exec -T postgres psql -U postgres -tAc '
 curl -s -d grant_type=password -d client_id=vnegov-web -d username=quantri.dongnai --data-urlencode "password=$(grep ^DEMO_USER_PASSWORD .env.dong-nai | cut -d= -f2)" localhost:8280/realms/vnegov/protocol/openid-connect/token | jq -r .token_type
 ```
 
-Mật khẩu của mọi tài khoản thử nằm ở `DEMO_USER_PASSWORD` trong `.env.<id>`. Đồng Nai có `dan.dongnai` (người dân), `canbo.dongnai` (cán bộ phường Biên Hòa, mã 26068) và `quantri.dongnai` (quản trị).
+Mật khẩu của mọi tài khoản thử nằm ở `DEMO_USER_PASSWORD` trong `.env.<id>`. Đồng Nai có `dan.dongnai` (người dân), `motcua.dongnai`, `congchuc.dongnai`, `lanhdao.dongnai` (ba vai của phường Biên Hòa, mã 26068) và `quantri.dongnai` (quản trị).
 
 Chạy bộ kiểm tra có sẵn trên một instance bằng biến `ENV_FILE`:
 
@@ -84,7 +84,7 @@ ENV_FILE=.env.hcm ./scripts/smoke.sh
 
 1. Dừng Nguồn quốc gia, Đồng Nai cài gói của TP.HCM dưới 30 giây, gói bị sửa một byte thì bị từ chối, quay lại, gỡ rồi cài lại.
 2. Luật quốc gia đổi: script tạo lại Nguồn quốc gia với `NATIONAL_RELEASES=data/national/releases-2.json` (bản quốc gia 2.0.0 rút thời hạn từ `P1D` xuống `PT4H`). Màn so sánh và nút Nâng cấp chặn luồng 8 giờ; Đồng Nai sửa luồng còn 4 giờ ở Xưởng, nâng cấp, quay lại, hẹn nâng cấp, rồi để bộ hẹn giờ tự nâng cấp khi đến ngày (script đặt `scheduled_from` về hôm qua bằng `psql`, chờ tối đa 90 giây). Sau cùng Đồng Nai quay lại, gỡ thủ tục, và TP.HCM thêm Đồng Nai làm nguồn, thấy các gói `2.000815/dong-nai@...`.
-3. Hồ sơ nộp trước khi nâng cấp và trước khi gỡ vẫn tới tay `canbo.dongnai` và được duyệt; bản nháp ở Xưởng còn nguyên sau mỗi lần đổi gói; sổ cài của cả hai instance vẫn nối chuỗi đúng.
+3. Hồ sơ nộp trước khi nâng cấp và trước khi gỡ vẫn tới tay ba vai của phường Biên Hòa (`motcua.dongnai`, `congchuc.dongnai`, `lanhdao.dongnai`) và được duyệt; bản nháp ở Xưởng còn nguyên sau mỗi lần đổi gói; sổ cài của cả hai instance vẫn nối chuỗi đúng.
 
 ```bash
 ./scripts/test-federation.sh

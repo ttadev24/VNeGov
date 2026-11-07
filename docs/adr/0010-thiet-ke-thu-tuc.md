@@ -30,6 +30,7 @@ Cán bộ nghiệp vụ (vai trò `designer`) cần tạo hoặc sửa một th�
 ## Quyết định
 
 - Thủ tục là một bản ghi JSON-LD `GovernmentService` (`api.services.jsonld`). Luồng Flowable được sinh từ **một** mẫu BPMN có tham số (`app/processes/template/ward-service.bpmn20.xml.tpl`): chỉ phần `formProperty` của bước nộp (các trường tờ khai) và tên, mã thủ tục thay đổi; các bước duyệt giữ nguyên. Không có trình vẽ BPMN.
+  - Ghi chú 2026-11-07: mẫu BPMN này đã được thay bằng BPMN sinh từ luồng `luong.yaml` của từng thủ tục (`toBpmn` trong `app/server/designer.js`), xem [thiết kế M04](../design/2026-11-07-ba-vai-design.md).
 - Xuất bản (`publish` trong `app/server/designer.js`): kiểm tra hợp lệ → triển khai BPMN qua API Flowable của Tầng 1 (`/workflow`), bỏ qua nếu bản đang chạy sinh từ đúng XML này (tên deployment mang mã băm của XML) → ghi bản ghi `xuat-ban` → cập nhật đoạn văn RAG. Lưu nháp nằm ở cột `draft` riêng, nên sửa nháp không gỡ bản đang chạy.
 - Rào chắn (poka-yoke), kiểm ở BFF (giao diện hiển thị danh sách lỗi BFF trả về): không xuất bản nếu thiếu giấy tờ bắt buộc, thiếu căn cứ pháp lý hoặc căn cứ không có trong kho điều luật; mã trường không trùng biến hệ thống (`RESERVED`); thời hạn theo ISO 8601; lệ phí là số nguyên không âm. Giá trị đưa vào XML được lọc ký tự và thoát (escape).
 - Kéo thả các trường tờ khai và giấy tờ tự viết với SortableJS. Giao diện đã chuyển từ Vue sang Next.js, xem ADR 0012.

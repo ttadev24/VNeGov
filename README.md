@@ -97,7 +97,7 @@ BFF (Fastify, :8000) ──token người dùng──▶ /data      (RLS theo ng
 
 - **Trợ lý** (`POST /public/ask`, không cần đăng nhập, giới hạn 10 câu/phút/IP, hàng đợi LLM ở BFF): bước địa danh chạy trước LLM; câu trả lời chỉ dùng các đoạn vừa truy xuất (Điều luật chia theo khoản, mô tả thủ tục, địa giới); trích dẫn hiện thành liên kết tới URI của Điều luật hoặc thủ tục. Câu hỏi chuyển cán bộ nằm ở tab "Câu hỏi chuyển đến" của cán bộ.
 - **Nộp hồ sơ:** nút "Tạo hồ sơ" mở biểu mẫu của thủ tục, trợ lý điền sẵn từ lời kể; người dân sửa rồi gửi. Thủ tục `noi-cu-tru` vào hàng việc của phường nơi cư trú, `bat-ky` (chứng thực) người dân tự chọn phường.
-- **Cán bộ một cửa** (`/can-bo`) chỉ thấy hồ sơ của phường mình: cột "AI lưu ý" kèm căn cứ, quyết định Duyệt / Trả lại bổ sung / Từ chối (hai lựa chọn sau cần lý do).
+- **Ba vai ở phường** (`/can-bo`): hồ sơ đi qua `mot-cua` (tiếp nhận, trả kết quả), `cong-chuc` (thẩm định kèm cột "AI lưu ý" và căn cứ; yêu cầu bổ sung, từ chối, chuyển xác minh) và `lanh-dao` (ký duyệt, hoặc trả về công chức kèm lý do); chỉ `lanh-dao` thu hồi giấy, chỉ `mot-cua` nhận câu hỏi chuyển đến. Mỗi người chỉ thấy việc của vai mình ở phường mình. Mỗi việc có đồng hồ hạn tính theo giờ làm việc: "Còn 5 giờ", đổi sang màu cảnh báo khi còn không quá 1 giờ làm việc, "Quá hạn 1 giờ" màu đỏ. Hạn đọc từ luồng khai báo trong `luong.yaml` của thủ tục (xem [docs/architecture.md](docs/architecture.md)).
 - **Kết quả:** thủ tục xác nhận tình trạng hôn nhân sinh PDF có mã QR, giá trị 6 tháng (NĐ 123/2015 Điều 23); mỗi lần cấp và thu hồi là một sự kiện trong sổ chỉ thêm `api.document_events` (chuỗi băm SHA-256, trigger chặn sửa và xóa). Trang công khai `/v/<mã>` báo Hợp lệ / Hết hạn / Đã thu hồi và chỉ lộ họ tên viết tắt. Ba thủ tục còn lại cho kết quả là trạng thái hồ sơ, không sinh giấy giả lập bản chính hộ tịch.
 - **Trình thiết kế** (`/thiet-ke`): rào chắn không cho xuất bản thủ tục thiếu giấy tờ bắt buộc hoặc thiếu căn cứ có trong kho điều luật; lưu nháp không gỡ bản đang chạy; xuất bản là có ngay trong danh mục, biểu mẫu, URI và câu trả lời của trợ lý.
 
@@ -148,7 +148,7 @@ Kiểm thử liên thông nhiều instance (`./scripts/test-federation.sh`) dự
 Phát triển giao diện: `cd app && npm install && npm run dev` (http://localhost:5173, gọi API qua BFF đang chạy ở :8000; đổi địa chỉ BFF bằng biến `BFF_URL`).
 
 Dừng: `docker compose down`. Xóa dữ liệu nhưng giữ mô hình AI: `docker compose down && docker volume rm vnegov_pgdata vnegov_jwks vnegov_s3data`. Xóa sạch cả mô hình: `docker compose down -v`.
-Realm Keycloak và dữ liệu khởi tạo chỉ được nạp khi volume còn trống: máy đã chạy bản cũ (giấy xác nhận sinh viên) phải xóa volume như trên. Cũng vậy với bản có vai `officer` và tài khoản `canbo.*`: ba vai `mot-cua`, `cong-chuc`, `lanh-dao` và tài khoản `motcua.*`, `congchuc.*`, `lanhdao.*` chỉ có sau khi dựng lại volume.
+Realm Keycloak và dữ liệu khởi tạo chỉ được nạp khi volume còn trống: máy đã chạy bản cũ (giấy xác nhận sinh viên) phải xóa volume như trên. Cũng vậy với bản có vai `officer` và tài khoản `canbo.*`: ba vai `mot-cua`, `cong-chuc`, `lanh-dao` và tài khoản `motcua.*`, `congchuc.*`, `lanhdao.*` chỉ có sau khi dựng lại volume. Hồ sơ nộp trước bản ba vai (việc dành cho `officer`) không được hỗ trợ và mất theo volume.
 
 ### Tài khoản thử
 
@@ -158,8 +158,11 @@ Mật khẩu của mọi tài khoản thử là giá trị `DEMO_USER_PASSWORD` 
 |---|---|
 | `dan.an` (Nguyễn Văn An), `dan.binh` (Trần Thị Bình) | Người dân (`citizen`) |
 | `motcua.saigon`, `congchuc.saigon`, `lanhdao.saigon` | Ba vai của Phường Sài Gòn (`mot-cua`, `cong-chuc`, `lanh-dao`; `ward_code` 26740) |
-| `motcua.phucuong`, `congchuc.phucuong`, `lanhdao.phucuong` | Ba vai của Phường Thủ Dầu Một (`ward_code` 25747) |
+| `motcua.phucuong`, `congchuc.phucuong`, `lanhdao.phucuong` | Ba vai của Phường Thủ Dầu Một (`ward_code` 25747; tên tài khoản giữ tên phường cũ Phú Cường) |
+| `motcua.dongnai`, `congchuc.dongnai`, `lanhdao.dongnai` | Ba vai của Phường Biên Hòa (`ward_code` 26068), chỉ có ở instance Đồng Nai: xem [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md) |
 | `quantri` | Quản trị nghiệp vụ, dùng trình thiết kế (`designer`) |
+
+Muốn thấy một hồ sơ đi hết luồng: nộp bằng `dan.an`, rồi lần lượt đăng nhập `motcua.saigon`, `congchuc.saigon`, `lanhdao.saigon` (và `motcua.saigon` lần nữa để trả kết quả).
 
 Hỏi đáp, danh mục, trang dữ liệu liên kết và trang kiểm chứng không cần đăng nhập.
 
@@ -198,6 +201,7 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 | `.env`: `TRUST_ROOTS` | Gốc tin cậy (base64 của DER, ngăn bằng dấu phẩy). Mặc định trống: dùng gốc trong OpenBao của chính instance. `scripts/init-instance.sh` điền gốc của quoc-gia cho `.env.hcm`, `.env.dong-nai` |
 | `.env`: `BAO_FEDERATION_URL`, `BAO_FEDERATION_ROLE_ID`, `BAO_FEDERATION_SECRET_ID` | Chỉ ở tỉnh: OpenBao của Nguồn quốc gia và AppRole để xin ký CA tỉnh. Mặc định trống; `scripts/init-instance.sh` điền. Tỉnh có `OPENBAO_OWNS_ROOT=false` mà thiếu chúng thì không dựng được CA tỉnh |
 | `.env`: `INSTANCE_ID`, `INSTANCE_NAME`, `INSTANCE_PROVINCE_CODE`, `INSTANCE_PROVINCE_NAME`, `INSTANCE_PLACE` | Tỉnh mà instance phục vụ: mã nhà phát hành của gói, tên hiển thị (phải trùng cột tỉnh của `app/data/areas-vn-names.csv`, hoặc là `TP.HCM`), mã và tên tỉnh trong dữ liệu liên kết, địa danh in trong câu của giấy xác nhận. Mặc định `hcm`, `TP.HCM`, `79`, `Thành phố Hồ Chí Minh`, `TP. Hồ Chí Minh` |
+| `.env`: `WORK_HOURS`, `WORK_DAYS`, `WORK_TZ` | Lịch giờ làm việc để tính hạn xử lý hồ sơ. Mặc định `07:30-11:30,13:30-17:00`, `1-5` (thứ Hai là 1, thứ Sáu là 5) và `Asia/Ho_Chi_Minh`. Một ngày làm việc là tổng các khoảng trong ngày (mặc định 7,5 giờ), nên thời hạn `P1D` của thủ tục là 7,5 giờ. Đổi xong chạy `docker compose up -d` |
 | `.env`: `SEED_SERVICES` | `true` (mặc định) nạp 4 thủ tục mẫu lúc khởi động; `false` vẫn nạp kho điều luật nhưng không có sẵn thủ tục (stack Đồng Nai) |
 | `.env`: `NATIONAL_SOURCE_URL`, `NATIONAL_PUBLIC_KEY` | Địa chỉ gốc của Nguồn quốc gia và khoá công khai (base64) của Bộ để ghim sẵn. Mặc định trống: instance không có nguồn nào. Đặt URL mà thiếu khoá thì nguồn không được thêm. `scripts/init-instance.sh` điền cho `.env.hcm`, `.env.dong-nai` |
 | `.env`: `APP_PORT`, `KEYCLOAK_PORT`, `GATEWAY_PORT`, `S3_PORT`, `APP_PUBLIC_URL`, `KEYCLOAK_PUBLIC_URL`, `REALM_FILE`, `AREAS_FILE`, `COMPOSE_PROJECT_NAME` | Cổng, địa chỉ công khai, tệp realm và tệp địa giới, chỉ cần đổi khi chạy nhiều instance trên một máy. Mặc định `8000`, `8080`, `9080`, `8333`, `http://localhost:8000`, `http://localhost:8080`, `./platform/keycloak/realm-vnegov.json`, `areas-hcm.csv`, `vnegov`. Xem [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md) |
@@ -253,5 +257,6 @@ Mã nguồn: Apache License 2.0, xem [LICENSE](LICENSE). Danh sách đầy đủ
 - Giấy chưa có chữ ký số (PAdES); tính xác thực đến từ sổ ghi và trang kiểm chứng. Chuỗi băm phát hiện sửa dữ liệu nhưng không ngăn được quản trị viên CSDL dựng lại cả chuỗi ([ADR 0007](docs/adr/0007-so-ghi-postgresql.md)).
 - Không tích hợp VNeID, Cổng DVC quốc gia hay thanh toán lệ phí.
 - Gói thủ tục: gốc tin cậy và khoá của Bộ là **mô phỏng**; cây chứng thư (gốc, CA tỉnh, Sở/Bộ) đã có trong OpenBao nhưng gói vẫn ký bằng hạt khoá Ed25519 trong `.env` (`PACKAGE_SIGNING_SEED`), giấy tờ chưa được ký số và chưa có thu hồi khoá (các PR sau của M03). Danh mục `/packages/catalog.jsonld` **chưa được ký**, nên kẻ chen giữa trên đường truyền có thể giấu bản mới; máy chỉ từ chối cài bản thấp hơn bản đang chạy của cùng nhà phát hành. Địa chỉ nội bộ và mạng LAN được cố ý nhận làm nguồn (các stack demo gọi nhau qua mạng Docker); thứ kiểm soát việc thêm nguồn là vai `designer`.
-- Gói thủ tục: số giờ từng bước trong `luong.yaml` mới chỉ dùng cho rào chắn (quy 1 ngày = 8 giờ, chưa tính giờ làm việc thật) và chưa làm luồng chạy thay đổi, việc của M04. Văn bản luật không đi theo gói mà đi theo `seed()` từ `app/data/laws/`, nên căn cứ mới có mặt ở mọi instance dùng cùng bản mã.
+- Gói thủ tục: văn bản luật không đi theo gói mà đi theo `seed()` từ `app/data/laws/`, nên căn cứ mới có mặt ở mọi instance dùng cùng bản mã.
+- Đồng hồ hạn: chạy theo giờ thật của máy chủ, không tua nhanh được (muốn thấy "Quá hạn" phải lập hồ sơ sẵn từ trước); chưa trừ ngày lễ (chỉ nghỉ cuối tuần theo `WORK_DAYS`); một ngày làm việc là 7,5 giờ và số giờ mỗi bước là bội của 0,5. Luồng có đúng ba bước cố định `tiep-nhan`, `tham-dinh`, `ky`, thêm `tra-ket-qua` tuỳ chọn, và chỉ một nhánh xác minh (`xac_minh`); bước tuỳ ý và nhiều nhánh chưa có. Tổng giờ của nhánh xác minh chưa được đối chiếu với thời hạn luật. Hồ sơ nộp trước bản ba vai không được hỗ trợ.
 - Gói thủ tục: khóa cài và thời điểm thử lại nằm trong bộ nhớ của một tiến trình BFF, chưa chạy được nhiều bản BFF. Nâng cấp theo ngày hiệu lực do bộ đếm 60 giây kiểm tra, lịch lỗi thử lại tối đa mỗi giờ. Gói quốc gia không chạy một mình, chỉ Lấy về rồi tạo lớp tỉnh ở Xưởng. Gỡ một thủ tục không xóa tệp gói; hồ sơ đã nộp đi tiếp.

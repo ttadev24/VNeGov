@@ -46,7 +46,7 @@ Những phần **mô phỏng** nói rõ trên giao diện và trong tài liệu,
 Giới hạn đã biết:
 
 - **Danh mục không được ký**, nên kẻ chen giữa có thể giấu bản mới. Máy từ chối cài bản thấp hơn bản đang chạy của cùng nhà phát hành, trừ thao tác Quay lại. `shortcut: thay bằng danh mục ký ở M03`.
-- **Số giờ chưa làm luồng chạy thay đổi:** rào chắn quy 1 ngày = 8 giờ (`shortcut` trong `layers.js`), thay bằng giờ làm việc thật ở M04. `luong.yaml` chỉ mang số giờ cho M04 đọc tiếp.
+- **Số giờ chưa làm luồng chạy thay đổi:** rào chắn quy 1 ngày = 8 giờ (`shortcut` trong `layers.js`), thay bằng giờ làm việc thật ở M04. `luong.yaml` chỉ mang số giờ cho M04 đọc tiếp. Ghi chú 2026-11-07: đã làm ở M04, một ngày là 7,5 giờ theo `WORK_HOURS` và luồng chạy theo `luong.yaml` (xem [thiết kế M04](../design/2026-11-07-ba-vai-design.md)).
 - **Văn bản luật không đi theo gói** mà đi theo `seed()` từ `app/data/laws/`. Căn cứ mới có mặt ở mọi instance dùng cùng bản mã; gói chở luật là việc sau, khi có nguồn luật ký được.
 - **Khóa và hẹn giờ nằm trong một tiến trình BFF:** khóa cài theo mã thủ tục, thời điểm thử lại của lịch nâng cấp bị lỗi đều ở bộ nhớ. Chạy nhiều bản BFF phải đưa chúng sang cơ sở dữ liệu (đã ghi `shortcut` trong mã).
 - **Nâng cấp theo ngày hiệu lực do bộ đếm 60 giây kiểm tra** (`startPackageTicker`); lịch lỗi thử lại tối đa mỗi giờ, và cùng bộ đếm làm mới danh mục các nguồn mỗi 15 phút. Máy tắt qua ngày hẹn thì nâng cấp ngay khi bật lại.

@@ -41,7 +41,7 @@ Niềm tin nằm ở chữ ký, không ở đường đi: gói đến qua mạng
 - Gói chở văn bản luật: kho luật vẫn nạp qua `seed()` từ `app/data/laws/` ở mọi instance. M07 thêm luật mới vào đó, nên căn cứ mới có mặt ở mọi instance dùng cùng bản mã. `shortcut: gói có thể mang văn bản luật sau này, khi có nguồn luật ký được`.
 
 - OpenBao, cây chứng thư, thu hồi khoá: M03. M02 chỉ ký Ed25519 tối thiểu.
-- Ba vai, BPMN nhiều bước, giờ làm việc thật: M04. Số giờ trong `luong.yaml` chưa làm luồng chạy thay đổi.
+- Ba vai, BPMN nhiều bước, giờ làm việc thật: M04. Số giờ trong `luong.yaml` chưa làm luồng chạy thay đổi. Đã làm ở M04 (2026-11-07): xem [2026-11-07-ba-vai-design.md](2026-11-07-ba-vai-design.md).
 - Nạp hàng loạt thủ tục từ Cổng DVC quốc gia: chưa có điều khoản dữ liệu, không thuộc 17 việc.
 - Bộ chọn "Xem như ngày", AI soạn cập nhật, bảng tác động luật: M07. M02 chỉ để lộ hàm `applyDue(asOf)`.
 - Đặc tả v1.0 hoàn chỉnh và công cụ kiểm gói độc lập: M12. M02 chỉ có bản nháp JSON Schema.
@@ -203,7 +203,7 @@ Xuất bản ở Xưởng đổi thành: dựng tệp gói → ký → `install(
 
 **Ngày hiệu lực:** ô "Nâng cấp từ ngày" mặc định là `hieu_luc_tu` và không nhận ngày sớm hơn. Ngày không muộn hơn hôm nay thì chạy ngay; ngày tương lai thì lưu `scheduled`. `applyDue(asOf)` chạy mỗi phút theo bộ đếm trong BFF, cùng chỗ với `startWorker`. M07 gọi lại hàm này với ngày "Xem như".
 
-**Rào chắn số giờ:** `shortcut: 1 ngày = 8 giờ, thay bằng giờ làm việc thật ở M04-T08`.
+**Rào chắn số giờ:** `shortcut: 1 ngày = 8 giờ, thay bằng giờ làm việc thật ở M04-T08`. (Đã thay ở M04: một ngày là số giờ của lịch `WORK_HOURS`, mặc định 7,5 giờ.)
 
 **Hồ sơ đang chạy:** giữ nguyên phiên bản định nghĩa quy trình cũ trên Flowable. Đây là hành vi sẵn có của `publish()`.
 
