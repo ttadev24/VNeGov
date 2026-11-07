@@ -147,4 +147,10 @@ initialize "root" {
       ttl          = "87600h"
     }
   }
+  # Before any province CA is signed, so each one gets the CRL address; the app writes it again on boot.
+  request "urls" {
+    operation = "update"
+    path      = "pki-root/config/urls"
+    data      = { crl_distribution_points = ["http://quoc-gia:8000/pki/crl/goc.crl"] }
+  }
 }
