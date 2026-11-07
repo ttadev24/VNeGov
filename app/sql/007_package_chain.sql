@@ -24,7 +24,7 @@ COMMENT ON TABLE api.trusted_publishers IS 'Khoá công khai của nhà phát h�
 ALTER TABLE api.packages ADD COLUMN IF NOT EXISTS manifest_sha256 text;
 ALTER TABLE api.packages ADD COLUMN IF NOT EXISTS chain text;
 ALTER TABLE api.packages ADD COLUMN IF NOT EXISTS signer jsonb;
-COMMENT ON COLUMN api.packages.manifest_sha256 IS 'SHA-256 (hex) của manifest.yaml, danh tính manifest của gói';
+COMMENT ON COLUMN api.packages.manifest_sha256 IS 'SHA-256 của manifest.yaml dạng sha256:<hex>, danh tính manifest của gói';
 COMMENT ON COLUMN api.packages.chain IS 'Chuỗi chứng thư PEM (lá rồi CA trung gian, không kèm gốc); null với đường ngoai-';
 COMMENT ON COLUMN api.packages.signer IS 'Người ký: {path, cn, chain, notAfter} với đường chứng thư hoặc {path, fingerprint} với đường ngoai-';
 
