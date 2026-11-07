@@ -108,6 +108,7 @@ const manifest = { dinh_dang: 1, ma: service.identifier, ten: service.name, phie
 writeFileSync("/out/manifest.yaml", stringify(manifest))
 '
 check "ky-goi-ngoai refuses a publisher id of the certificate tree" 1 "$(VNEGOV_APP_IMAGE=hcm-app ./scripts/ky-goi-ngoai.sh "$work/thu-tuc" hcm "$NGOAI_NAME" "$work/sai" "$work/khoa-sai.key" >/dev/null 2>&1; echo $?)"
+check "ky-goi-ngoai leaves no folder behind for a refused id" false "$([ -e "$work/sai" ] && echo true || echo false)"
 signed=$(VNEGOV_APP_IMAGE=hcm-app ./scripts/ky-goi-ngoai.sh "$work/thu-tuc" "$NGOAI" "$NGOAI_NAME" "$work/web/ngoai" "$work/khoa-$NGOAI.key")
 ngoai_fp=$(sed -n "s/^Dấu vân tay của $NGOAI: //p" <<<"$signed")
 check "ky-goi-ngoai writes the package and the signed catalog" "1.000894-$NGOAI-1.0.0.tar.gz catalog.jsonld catalog.jsonld.sig" "$(ls "$work/web/ngoai/packages" | xargs)"
