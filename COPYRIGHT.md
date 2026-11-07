@@ -46,7 +46,13 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 | @pdf-lib/fontkit | 1.1.1 | MIT | Embeds Vietnamese fonts in the PDF | https://github.com/Hopding/fontkit |
 | qrcode | 1.5.4 | MIT | QR code on the certificate | https://github.com/soldair/node-qrcode |
 | yaml | 2.9.1 | ISC | Reads and writes the YAML files of procedure packages | https://github.com/eemeli/yaml |
-| node-forge | 1.4.3 | BSD-3-Clause (dual-licensed `(BSD-3-Clause OR GPL-2.0)`; the project takes BSD-3-Clause) | Builds the in-memory certificate tree of the unit tests | https://github.com/digitalbazaar/forge |
+| node-forge | 1.4.3 | BSD-3-Clause (dual-licensed `(BSD-3-Clause OR GPL-2.0)`; the project takes BSD-3-Clause) | Writes the CMS and the in-memory PKCS#12 when signing a PDF; builds the in-memory certificate tree of the unit tests | https://github.com/digitalbazaar/forge |
+| @signpdf/signpdf | 4.0.0 | MIT | Places the signature in the PDF | https://github.com/vbuch/node-signpdf |
+| @signpdf/placeholder-pdf-lib | 4.0.0 | MIT | Adds the signature placeholder to a pdf-lib document | https://github.com/vbuch/node-signpdf |
+| @signpdf/signer-p12 | 4.0.0 | MIT | Signs from a PKCS#12 bundle | https://github.com/vbuch/node-signpdf |
+| @signpdf/utils | 4.0.0 | MIT | Constants shared by the @signpdf packages | https://github.com/vbuch/node-signpdf |
+| pkijs | 4.0.1 | BSD-3-Clause | Reads CMS signatures, CRLs and certificate extensions | https://github.com/PeculiarVentures/PKI.js |
+| asn1js | 4.0.0 | BSD-3-Clause | Decodes ASN.1 for the signature checks | https://github.com/PeculiarVentures/ASN1.js |
 
 ## Web client (compiled into the browser bundle)
 
@@ -78,6 +84,6 @@ Build-time packages pulled in by Next.js, not stored in this repository and not 
 
 ## Transitive npm packages
 
-`app/package-lock.json` locks 107 runtime packages and 89 build-time packages, each with its `license` field. All of them are under licenses compatible with Apache-2.0: MIT, ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0 and OFL-1.1 (fonts).
+`app/package-lock.json` locks 118 runtime packages and 58 build-time packages, each with its `license` field. The signing libraries bring in `@noble/hashes` (MIT), `@peculiar/utils` (MIT) and `bytestreamjs` (BSD-3-Clause). All of them are under licenses compatible with Apache-2.0: MIT, ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0 and OFL-1.1 (fonts).
 
 ... see copyright information at the header of each source file, and `REUSE.toml` for files that cannot carry a header.

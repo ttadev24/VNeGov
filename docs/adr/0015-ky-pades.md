@@ -1,0 +1,92 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+# ADR 0015: Ký và kiểm chữ ký trong PDF
+
+Trạng thái: chấp nhận
+
+## Bối cảnh
+
+M03 ký giấy kết quả bằng chứng thư UBND phường, và một instance phải kiểm được giấy của tỉnh khác chỉ nhờ cùng gốc tin cậy. Ứng dụng giữ khoá ký, nên việc ký chạy trong tiến trình Node. Unit test chạy cả trong `docker build`: không mạng, không OpenBao, không `openssl`.
+
+Trước khi spike, các điều sau đã đọc được từ mã nguồn của thư viện:
+
+- `node-forge` 1.4.3 không kiểm được PKCS#7 (`lib/pkcs7.js` ném `not yet implemented`) và không có CRL.
+- `@signpdf` 4.0.0 là CommonJS, cần Node 22 trở lên, và không có hàm kiểm chữ ký.
+- `P12Signer` chỉ đọc `pkcs8ShroudedKeyBag`, ký SHA-256 với ba thuộc tính `contentType`, `signingTime`, `messageDigest`.
+- `extractSignature` của `@signpdf/utils` chỉ lấy `/ByteRange` đầu tiên và không kiểm phạm vi ký.
+
+Câu hỏi của spike: `pkijs` có chạy được trên Node 22 ESM cho ba việc không: kiểm CMS, đọc và kiểm chữ ký CRL, tạo CRL trong test. Đường dự phòng là forge đọc ASN.1 và `node:crypto` kiểm chữ ký.
+
+Thiết kế đầy đủ: mục 10, 11 của `docs/design/2026-11-07-chu-ky-so-design.md`.
+
+## Quyết định
+
+- **Ký:** `@signpdf/signpdf` với `pdflibAddPlaceholder` và `P12Signer`, `SubFilter ETSI.CAdES.detached`. PKCS#12 dựng trong bộ nhớ cho mỗi lần ký, bằng `forge.pkcs12.toPkcs12Asn1` với thuật toán `3des` và mật khẩu ngẫu nhiên, vì `P12Signer` không đọc khoá không bọc mã.
+- **Sửa tên nơi cấp trong CMS:** `CadesSigner` kế thừa `P12Signer`, ký xong thì đặt lại `SignerInfo.sid.issuer` bằng đúng tên nơi cấp của chứng thư, dùng `pkijs` để mã hoá lại. Lý do ở mục kết quả spike.
+- **Kiểm:** `pkijs` chỉ đọc cấu trúc, `node:crypto` kiểm chữ ký và băm, cho cả CMS lẫn CRL. `SignedData.verify` và `CertificateRevocationList.verify` chạy được (bảng dưới) nhưng là hàm bất đồng bộ qua WebCrypto, trong khi `parseCrl` là hàm đồng bộ; và tự kiểm thì khoá cứng được SHA-256 với RSA.
+- **`verifyPdf` chỉ nhận đúng CMS mà `signPdf` viết:** dựng lại CMS từ các phần đã kiểm rồi so từng byte với tệp. Vùng đệm sau CMS phải toàn số 0, chữ số hex phải viết thường, chuỗi đúng hai chứng thư.
+- **`signPdf` chỉ nhúng người ký và CA**, không nhúng gốc: bên kiểm có gốc riêng, và vùng chữ ký có hạn.
+
+### Dạng import ESM
+
+Lệnh `import * as` trên Node 22 và 24 cho các tên: `SignPdf`, `SignPdfError`, `Signer` (`@signpdf/signpdf`), `pdflibAddPlaceholder` (`@signpdf/placeholder-pdf-lib`), `P12Signer` (`@signpdf/signer-p12`), `SUBFILTER_ETSI_CADES_DETACHED`, `DEFAULT_SIGNATURE_LENGTH` (`@signpdf/utils`), `SignedData`, `ContentInfo`, `CertificateRevocationList`, `Certificate` (`pkijs`). `pades.js` dùng đúng các tên này dưới dạng import có tên.
+
+### Kết quả spike
+
+Cùng một kịch bản chạy trên Node 22.23.4 và Node 24.22.2, cho kết quả giống nhau.
+
+| Ô | Kết quả |
+|---|---|
+| `pkijs` đọc CMS của forge | đạt: một `SignerInfo`, hai chứng thư, băm SHA-256 |
+| `messageDigest` khớp SHA-256 vùng ký | đạt |
+| RSA trên `SET` thuộc tính đã ký, bằng `node:crypto` | đạt |
+| `SignedData.verify` trên CMS của `P12Signer` | **không đạt**: `Unable to find signer certificate` |
+| `SignedData.verify` sau khi sửa tên nơi cấp | đạt; sửa một byte vùng ký thì báo `Message digest doesn't match` |
+| `pkijs` mã hoá lại CMS | đạt: chứng thư và thuộc tính đã ký giữ nguyên từng byte |
+| Tạo CRL bằng `pkijs`, ký bằng `node:crypto` | đạt (`sign()` của `pkijs` bất đồng bộ nên không dùng) |
+| Kiểm chữ ký CRL | đạt bằng cả `pkijs` lẫn `node:crypto`; từ chối CA khác cùng tên |
+| Đọc điểm phân phối CRL (2.5.29.31) | đạt qua `extensions[].parsedValue` |
+| `pdfDoc.save()` mặc định | đạt, không cần `useObjectStreams: false`: từ điển chữ ký không nằm trong luồng đối tượng; tệp mẫu 9.550 byte, so với 10.023 byte khi tắt |
+| Chữ ký chuỗi hai chứng thư trong vùng mặc định | đạt: 3.255 byte với CA RSA-4096 và đường dẫn CRL, giới hạn 4.096 byte |
+
+**Lỗi của `P12Signer`:** `pkcs7.toAsn1` của forge mã hoá UTF-8 lần nữa trên tên đã ở dạng UTF-8, nên `VNeGov (mô phỏng)` trong `SignerInfo` thành `VNeGov (mÃ´ phá»ng)`. Mọi CA của cây chứng thư đều có tên tiếng Việt, nên lỗi xảy ra với mọi chữ ký. Đối chiếu bằng công cụ độc lập trên cùng một mẫu:
+
+| Công cụ | Chưa sửa | Đã sửa |
+|---|---|---|
+| OpenSSL 3.0.13 `cms -verify` | `signer certificate not found` | `CMS Verification successful`; sửa một byte vùng ký: `content verify error` |
+| Poppler `pdfsig` | `Unknown Validation Failure`, không đọc được tên người ký | `Signature is Valid`, `Certificate issuer is unknown`, `Total document signed` |
+
+Khớp theo số sê-ri mà bỏ qua tên sẽ làm toàn bộ bảng kiểm thử xanh trong khi tệp phát ra vẫn sai với mọi trình đọc khác, nên không chọn cách đó.
+
+**Vì sao so từng byte:** bảng kiểm thử có một ca đổi lần lượt từng byte của CMS. Chữ ký chỉ phủ thuộc tính đã ký và chứng thư, nên khi chỉ kiểm chữ ký và băm, 114 phép đổi một bit (mỗi byte thử hai bit) vẫn báo hợp lệ: phiên bản, mã thuật toán, độ dài, chữ hoa thường trong tên. Điều đó trái với ràng buộc "sửa một byte không được báo hợp lệ" của thiết kế. Ca này cũng phát hiện hai lỗi: `fromBER` của `asn1js` ném lỗi khi gặp thời gian hỏng, và `X509Certificate.publicKey` chỉ giải mã ở lần đọc đầu; cả hai đều được đưa vào cùng một chỗ bắt lỗi, để tệp hỏng cho kết quả `bi-sua` thay vì lỗi máy chủ.
+
+### Giấy phép đã đọc
+
+| Gói | Phiên bản | Giấy phép | Nguồn đã đọc |
+|---|---|---|---|
+| `@signpdf/signpdf`, `@signpdf/placeholder-pdf-lib`, `@signpdf/signer-p12`, `@signpdf/utils` | 4.0.0 | MIT | `package.json`, `npm view`, `LICENSE` ở kho gốc `vbuch/node-signpdf` (gói npm không kèm tệp này) |
+| `pkijs` | 4.0.1 | BSD-3-Clause | `node_modules/pkijs/LICENSE`, `npm view` |
+| `asn1js` | 4.0.0 | BSD-3-Clause | `node_modules/asn1js/LICENSE`, `npm view` |
+
+`@signpdf/utils` được khai trực tiếp vì `pades.js` import hằng số từ gói này. Phụ thuộc bắc cầu thêm: `@noble/hashes` (MIT), `@peculiar/utils` (MIT), `bytestreamjs` (BSD-3-Clause).
+
+## Phương án đã cân nhắc
+
+- **`node-forge` để kiểm:** không làm được, nó không kiểm PKCS#7 và không có CRL.
+- **Tự viết `Signer` hoàn toàn:** bỏ được PKCS#12 trung gian, nhưng phải tự giữ phần dựng CMS mà `P12Signer` đang làm đúng, trừ một trường. Sửa đúng trường đó sau khi ký là thay đổi nhỏ hơn. Nếu forge sửa lỗi ở bản sau, `CadesSigner` vẫn đúng và có thể bỏ.
+- **Khớp người ký theo số sê-ri:** bị loại như đã nói ở trên.
+- **OpenBao Transit:** người dùng đã chọn để ứng dụng giữ khoá ký (mục 3 của thiết kế).
+- **Đường dự phòng forge cộng `node:crypto`:** không cần, vì `pkijs` đạt.
+
+## Hệ quả
+
+- `node-forge` chuyển từ công cụ kiểm thử thành phụ thuộc chạy thật, cùng `@signpdf/*`, `pkijs`, `asn1js`.
+- `verifyPdf` không gọi mạng; danh sách thu hồi đến từ `revocationOf` do bên gọi truyền vào, và hàm này chỉ được gọi sau khi chuỗi đã lên tới gốc.
+
+Giới hạn đã biết:
+
+- Chữ ký là **chữ ký CAdES tách rời trong PDF** với `SubFilter ETSI.CAdES.detached`, nhưng không có ESS signing-certificate-v2 và không có dấu thời gian, nên chưa phải PAdES B-B đầy đủ.
+- Gốc mô phỏng không nằm trong danh sách tin cậy của trình đọc PDF. Adobe Reader sẽ báo chưa xác minh được danh tính người ký; điều này chưa kiểm trên Adobe Reader, `pdfsig` cho kết quả tương ứng (`Certificate issuer is unknown`).
+- `verifyPdf` coi CMS do phần mềm khác tạo là đã bị sửa, kể cả khi chữ ký đúng. Muốn kiểm tệp ký bằng phần mềm khác thì phải nới phép so từng byte.
+- Vì so từng byte, mọi thay đổi ở CMS mà `signPdf` viết (thuộc tính, thứ tự chứng thư, tham số thuật toán) phải đi kèm việc `verifyPdf` vẫn nhận dạng cũ. Nếu không, giấy hợp lệ do instance chạy bản cũ ký sẽ bị instance chạy bản mới báo "Tài liệu đã bị sửa sau khi ký".
+- Không có dấu thời gian đáng tin nên `signingTime` chỉ là lời khai của bên ký, và không phân biệt được ký trước hay sau thu hồi.
+- `CadesSigner` phụ thuộc vào việc `pkijs` mã hoá lại CMS không đổi byte. Bảng kiểm thử bắt được ngay nếu một bản nâng cấp làm khác đi.

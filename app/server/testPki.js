@@ -18,7 +18,9 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { X509Certificate, createPrivateKey, generateKeyPairSync, randomBytes, sign } from 'node:crypto'
+import { BitString, Integer, Null } from 'asn1js'
 import forge from 'node-forge'
+import { AlgorithmIdentifier, Certificate, CertificateRevocationList, RevokedCertificate, Time } from 'pkijs'
 
 const { asn1, pki } = forge
 const DAY = 86400000
@@ -56,11 +58,11 @@ const crlExtension = (url) => ({
 })
 
 // Without an issuer the certificate signs itself. Dates default to the issuer's own window.
-export function issueCert({ issuer = null, subject, ca = false, notBefore, notAfter, crlUrl = null }) {
-  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+export function issueCert({ issuer = null, subject, ca = false, notBefore, notAfter, crlUrl = null, bits = 2048, serial = `01${randomBytes(15).toString('hex')}` }) {
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: bits })
   const cert = pki.createCertificate()
   cert.publicKey = pki.publicKeyFromPem(publicKey.export({ type: 'spki', format: 'pem' }))
-  cert.serialNumber = `01${randomBytes(15).toString('hex')}`
+  cert.serialNumber = serial
   cert.validity.notBefore = notBefore ?? new Date(issuer.cert.validFrom)
   cert.validity.notAfter = notAfter ?? new Date(issuer.cert.validTo)
   cert.setSubject(attrsOf(subject))
@@ -95,6 +97,30 @@ export function signerOf(leaf, ca) {
     notAfter: new Date(leaf.cert.validTo),
     sign: (bytes) => sign('sha256', bytes, leaf.key).toString('base64'),
   }
+}
+
+const utcTime = (value) => new Time({ type: 0, value })
+
+// A DER INTEGER is signed, so a serial with its high bit set needs a leading zero byte.
+const serialInteger = (serial) => new Integer({ valueHex: Buffer.from(`${/^[89a-f]/i.test(serial) ? '00' : ''}${serial}`, 'hex') })
+
+// Node signs here too: pkijs's own sign() is async and takes a WebCrypto key.
+export function makeCrl({ issuer, revoked, thisUpdate, nextUpdate = null }) {
+  const algorithm = new AlgorithmIdentifier({ algorithmId: '1.2.840.113549.1.1.11', algorithmParams: new Null() })
+  const crl = new CertificateRevocationList({
+    version: 1,
+    signature: algorithm,
+    signatureAlgorithm: algorithm,
+    issuer: Certificate.fromBER(issuer.cert.raw).subject,
+    thisUpdate: utcTime(thisUpdate),
+    ...(nextUpdate && { nextUpdate: utcTime(nextUpdate) }),
+    ...(revoked.length > 0 && {
+      revokedCertificates: revoked.map(({ serial, at }) => new RevokedCertificate({ userCertificate: serialInteger(serial), revocationDate: utcTime(at) })),
+    }),
+  })
+  crl.tbsView = new Uint8Array(crl.encodeTBS().toBER())
+  crl.signatureValue = new BitString({ valueHex: sign('sha256', crl.tbsView, issuer.key) })
+  return Buffer.from(crl.toSchema().toBER())
 }
 
 export async function makeTree({ now = new Date('2026-11-07T00:00:00Z') } = {}) {
