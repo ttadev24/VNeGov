@@ -427,11 +427,15 @@ export default function Kho() {
     if (kc.authenticated) run('Đang tải…', reload)
   }, [])
 
-  const pull = (p) => run(`Đang lấy về ${p.name}…`, async () => {
-    await api('/packages/pull', { method: 'POST', body: { ref: p.ref } })
-    setNotice(`Đã lấy về gói ${p.name}.`)
-    await reload()
-  })
+  const pull = async (p) => {
+    await run(`Đang lấy về ${p.name}…`, async () => {
+      await api('/packages/pull', { method: 'POST', body: { ref: p.ref } })
+      setNotice(`Đã lấy về gói ${p.name}.`)
+      await reload()
+    })
+    // The busy label disables the opener while pulling, and a pulled package's button turns into text; keep focus on the page.
+    if (document.activeElement === document.body) heading.current?.focus()
+  }
   const pickFile = (file) => {
     setNotice('')
     if (file.size > MAX_PACKAGE_BYTES) return setFileError(`Tệp ${file.name} lớn hơn 10 MB nên không phải gói. Hãy chọn tệp .tar.gz tải về từ Kho.`)
