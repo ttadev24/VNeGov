@@ -184,6 +184,16 @@ Theo Nghị định 30/2020/NĐ-CP: Điều 5 khoản 1 (văn bản điện tử
 - **QR và sổ ghi giữ nguyên.** `pdf_sha256` trong sổ là băm của **tệp cuối cùng đã ký hai lần**.
 - Tên và chức vụ người ký lấy từ Keycloak (người duyệt `review_by`). Chưa có chức vụ trong realm thì thêm thuộc tính người dùng `chuc_vu` vào realm mẫu.
 
+### 7.1 Quyết định khi gộp với PR #11 (07/11/2026)
+
+PR #11 (`feat/chu-ky-so`, ttadev24) làm đủ M03 theo hướng khác: khoá RSA do `pki/issue` cấp và nằm trong bộ nhớ app. Bản soát đầy đủ: so với thiết kế này, #11 phạm điều "khoá riêng rời khỏi OpenBao" và cho app quyền `pki/revoke` trên mọi serial. Người dùng chốt:
+
+1. **Giữ nền của ta** (khoá trong `transit`, AppRole theo tỉnh, định dạng gói và danh mục của PR 2). PR #11 không merge; phần đáng giữ được chuyển sang PR 3 và PR 4, ký qua `transit`, ghi công ttadev24 trong mô tả PR và nội dung commit. ttadev24 đồng ý; toilact làm cả PR 3 và PR 4. Đóng #11 khi PR 4 vào `main`.
+2. **Kiểm CMS theo chuẩn**, không đòi CMS giống hệt bản VNeGov tự dựng (bỏ `isOwnCms` của #11): chữ ký đạt khi có `signing-certificate-v2` khớp chứng thư người ký, `message-digest` khớp vùng ByteRange, chữ ký ECDSA hoặc RSA đúng, chuỗi lên `TRUST_ROOTS` và đúng quy tắc mục 8. Giấy ký bằng phần mềm khác dưới cùng gốc vẫn kiểm được.
+3. **Thu hồi chỉ bằng script** `scripts/thu-hoi.sh <instance> <khoá|serial>` (thay tên `revoke-cert.sh` ở mục 9), dùng một AppRole riêng chỉ có quyền `revoke` trên mount của instance đó; app **không** có quyền thu hồi. Thẻ Chữ ký trên Kho chỉ hiện trạng thái và ngày thu hồi.
+4. **"Kiểm tệp PDF" nhận tối đa 5 MB**, đọc từ `.env` `VERIFY_PDF_MAX_MB` (mặc định 5).
+5. Thư viện: `@signpdf/*` (MIT) với một `Signer` tự viết dựng CMS bằng `pkijs` (BSD-3) và gọi `createSigner` qua `transit`; không dùng `node-forge` (có nhánh GPL-2.0). Chọn cách thêm chữ ký thứ hai (placeholder của `@signpdf` hay tự viết cập nhật gia tăng) bằng một bản thử kiểm với `pdfsig`.
+
 ## 8. Kiểm chứng giữa tỉnh
 
 - Trang `/v/:id` (QR) giữ như cũ: tra sổ của chính instance.
