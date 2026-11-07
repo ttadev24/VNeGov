@@ -172,6 +172,17 @@ check "the hand-over ends the case, still approved" "da-duyet true" "$(status_of
 check "referred questions: the desk only" "403 403" "$(code dan.an /referred-questions) $(code congchuc.saigon /referred-questions)"
 check "referred questions: the desk reads them" array "$(call motcua.saigon /referred-questions | jq -r type)"
 
+# Certified copy (2.000815): the fourth sample runs the same three steps and the hand-over, and issues no document.
+values=$(values_of 2.000815 "Giấy khai sinh")
+documents=$(call dan.an /documents | jq length)
+pid=$(post dan.an /requests "{\"serviceCode\":\"2.000815\",\"wardCode\":\"26740\",\"values\":$values}" | jq -r .processInstanceId)
+check "copy: desk receives it" 200 "$(decide motcua.saigon "$(task_of motcua.saigon tiep-nhan)" '{"decision":"tiep-nhan"}')"
+check "copy: the appraiser sends it to the leader" 200 "$(decide congchuc.saigon "$(task_of congchuc.saigon tham-dinh)" '{"decision":"chuyen-ky"}')"
+check "copy: the leader signs" 200 "$(decide lanhdao.saigon "$(task_of lanhdao.saigon ky)" '{"decision":"duyet"}')"
+check "copy: the desk hands it over" 200 "$(decide motcua.saigon "$(task_of motcua.saigon tra-ket-qua)" '{"decision":"da-tra"}')"
+check "copy: the case ends approved without a document" "da-duyet true $documents" \
+  "$(status_of) $(wf "/history/historic-process-instances/$pid" | jq '.endTime != null') $(call dan.an /documents | jq length)"
+
 # Verification branch: marriage registration (1.000894) declares one; its hours are added to the deadline once.
 values=$(values_of 1.000894 "Nguyễn Văn An")
 pid=$(post dan.an /requests "{\"serviceCode\":\"1.000894\",\"wardCode\":\"26740\",\"values\":$values}" | jq -r .processInstanceId)
