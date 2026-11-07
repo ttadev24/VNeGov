@@ -1,0 +1,177 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { X509Certificate } from 'node:crypto'
+
+const TIMEOUT_MS = 10_000
+const RENEW_BEFORE_MS = 30 * 24 * 3600 * 1000
+const PEM_RE = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g
+
+const LEAF_ROLE = {
+  allow_any_name: true,
+  enforce_hostnames: false,
+  allowed_uri_sans: ['urn:vnegov:*'],
+  key_type: 'any',
+  key_usage: ['DigitalSignature'],
+  ext_key_usage: [],
+  // Both default to true and would add serverAuth/clientAuth: a signing certificate needs neither.
+  server_flag: false,
+  client_flag: false,
+  use_csr_common_name: false,
+  use_csr_sans: false,
+  max_ttl: '17520h',
+}
+
+export function pemToDerB64(pem) {
+  return pem.replace(/-----(BEGIN|END) CERTIFICATE-----/g, '').replace(/\s+/g, '')
+}
+
+export function derB64ToPem(b64) {
+  return `-----BEGIN CERTIFICATE-----\n${b64.match(/.{1,64}/g).join('\n')}\n-----END CERTIFICATE-----\n`
+}
+
+const splitPems = (bundle) => bundle?.match(PEM_RE) ?? []
+const samePem = (a, b) => pemToDerB64(a) === pemToDerB64(b)
+
+// Each certificate is issued by the next one, the last one by a trusted root, all valid at `now`.
+export function chainsTo(chainPems, rootPems, now = new Date()) {
+  try {
+    const chain = chainPems.map((p) => new X509Certificate(p))
+    const roots = rootPems.map((p) => new X509Certificate(p))
+    const live = (c) => new Date(c.validFrom) <= now && now <= new Date(c.validTo)
+    const issued = (c, by) => c.checkIssued(by) && c.verify(by.publicKey)
+    if (!chain.length || !chain.every(live)) return false
+    for (let i = 0; i < chain.length - 1; i++) if (!issued(chain[i], chain[i + 1])) return false
+    return roots.some((r) => live(r) && issued(chain.at(-1), r))
+  } catch {
+    return false
+  }
+}
+
+export async function trustRoots(env, vault) {
+  const listed = (env.TRUST_ROOTS ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+  if (listed.length) {
+    return listed.map((b64) => {
+      const pem = derB64ToPem(b64)
+      try {
+        new X509Certificate(pem)
+      } catch {
+        throw new Error('TRUST_ROOTS có giá trị không phải chứng thư (base64 của DER, ngăn bằng dấu phẩy)')
+      }
+      return pem
+    })
+  }
+  // A province without its own root has no pki-root mount: OpenBao answers 4xx, not 404.
+  const res = await vault.read('pki-root/cert/ca').catch((e) => {
+    if (e.status >= 400 && e.status < 500) return null
+    throw e
+  })
+  const pem = res?.data?.certificate
+  if (!pem) throw new Error('Không có gốc tin cậy: đặt TRUST_ROOTS trong .env hoặc để OpenBao tự giữ gốc (OPENBAO_OWNS_ROOT=true)')
+  return [pem]
+}
+
+// Written on every boot so a changed role or URL takes effect without wiping OpenBao.
+export async function ensureConfig(vault, { instanceId, ownsRoot }) {
+  await vault.write('pki-tinh/roles/vnegov-la', LEAF_ROLE)
+  await vault.write('pki-tinh/config/urls', {
+    crl_distribution_points: [`http://app-${instanceId}:8000/pki/crl/tinh.crl`],
+  })
+  if (!ownsRoot) return
+  await vault.write('pki-root/roles/vnegov-la', LEAF_ROLE)
+  await vault.write('pki-root/config/urls', { crl_distribution_points: ['http://quoc-gia:8000/pki/crl/goc.crl'] })
+}
+
+async function federationSign({ url, token }, body, doFetch) {
+  let res
+  try {
+    res = await doFetch(`${url}/v1/pki-root/root/sign-intermediate`, {
+      method: 'POST',
+      headers: { 'X-Vault-Token': token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+  } catch (e) {
+    throw new Error(`Không gọi được Nguồn quốc gia để ký CA tỉnh (BAO_FEDERATION_URL=${url}): ${e?.name ?? 'Error'}`)
+  }
+  if (!res.ok) throw new Error(`Nguồn quốc gia từ chối ký CA tỉnh: HTTP ${res.status} (BAO_FEDERATION_URL=${url})`)
+  return (await res.json()).data
+}
+
+export async function ensureProvinceCa(vault, { instanceId, instanceName, roots, federation, fetch: doFetch = fetch }) {
+  // cert/ca answers 400 on an empty mount; the issuer list answers 404, which read() maps to null.
+  if (await vault.read('pki-tinh/issuers?list=true')) {
+    const { certificate, ca_chain: chain = [] } = (await vault.read('pki-tinh/issuer/default')).data
+    return { certPem: certificate, chainPems: chain.filter((p) => !samePem(p, certificate)) }
+  }
+  const common_name = `CA ${instanceName} (mô phỏng)`
+  const uri_sans = `urn:vnegov:tinh:${instanceId}`
+  const { csr } = (await vault.write('pki-tinh/intermediate/generate/internal', {
+    common_name, uri_sans, key_type: 'ec', key_bits: 256,
+  })).data
+  const body = { csr, common_name, uri_sans, ttl: '43800h', format: 'pem', use_csr_values: false }
+  const signed = federation
+    ? await federationSign(federation, body, doFetch)
+    : (await vault.write('pki-root/root/sign-intermediate', body)).data
+  const chainPems = (signed.ca_chain ?? []).filter((p) => !samePem(p, signed.certificate))
+  if (!chainsTo([signed.certificate, ...chainPems], roots)) {
+    throw new Error('Chứng thư CA tỉnh do Nguồn quốc gia trả về không lên được gốc tin cậy trong TRUST_ROOTS')
+  }
+  await vault.write('pki-tinh/intermediate/set-signed', { certificate: [signed.certificate, ...chainPems].join('\n') })
+  return { certPem: signed.certificate, chainPems }
+}
+
+export async function ensureLeaf(vault, { key, mount, cn, uri, ttl, now = new Date() }) {
+  const path = `transit/keys/${key}`
+  let info = (await vault.read(path))?.data
+  if (!info) {
+    await vault.write(path, { type: 'ecdsa-p256' })
+    info = (await vault.read(path)).data
+  }
+  const current = splitPems(info.keys?.[info.latest_version]?.certificate_chain)
+  if (current.length && new Date(new X509Certificate(current[0]).validTo) - now >= RENEW_BEFORE_MS) {
+    return { certPem: current[0], chainPems: current.slice(1) }
+  }
+  // A new certificate gets a new key version; versions without a certificate are reused (crash after rotate).
+  if (current.length) await vault.write(`${path}/rotate`)
+  const { csr } = (await vault.write(`${path}/csr`)).data
+  const signed = (await vault.write(`${mount}/sign/vnegov-la`, { csr, common_name: cn, uri_sans: uri, ttl })).data
+  const chainPems = signed.ca_chain ?? [signed.issuing_ca]
+  await vault.write(`${path}/set-certificate`, { certificate_chain: [signed.certificate, ...chainPems].join('\n') })
+  return { certPem: signed.certificate, chainPems }
+}
+
+export async function ensurePki(vault, env = process.env, { fetch: doFetch = fetch } = {}) {
+  const instanceId = env.INSTANCE_ID ?? 'hcm'
+  const instanceName = env.INSTANCE_NAME ?? 'TP.HCM'
+  await ensureConfig(vault, { instanceId, ownsRoot: env.OPENBAO_OWNS_ROOT !== 'false' })
+  const rootPems = await trustRoots(env, vault)
+  const federation = env.BAO_FEDERATION_URL && env.BAO_FEDERATION_TOKEN
+    ? { url: env.BAO_FEDERATION_URL, token: env.BAO_FEDERATION_TOKEN }
+    : undefined
+  const provinceCa = await ensureProvinceCa(vault, { instanceId, instanceName, roots: rootPems, federation, fetch: doFetch })
+  const publisher = await ensureLeaf(vault, {
+    key: `nha-phat-hanh-${instanceId}`,
+    mount: 'pki-tinh',
+    cn: `Sở Tư pháp ${instanceName}`,
+    uri: `urn:vnegov:nha-phat-hanh:${instanceId}`,
+    ttl: '17520h',
+  })
+  return { rootPems, provinceCa, publisher }
+}

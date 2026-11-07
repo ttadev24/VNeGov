@@ -1,0 +1,247 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { X509Certificate } from 'node:crypto'
+import {
+  pemToDerB64, derB64ToPem, chainsTo, trustRoots, ensureConfig, ensureProvinceCa, ensureLeaf,
+} from './pki.js'
+
+const fx = (name) => readFileSync(new URL(`./fixtures/pki/${name}.pem`, import.meta.url), 'utf8')
+const ROOT = fx('goc')
+const FOREIGN = fx('goc-la')
+const CA = fx('tinh-hcm')
+const LEAF = fx('nha-phat-hanh-hcm')
+const DAY = 24 * 3600 * 1000
+
+// Fake OpenBao: `reads` answers GETs (missing path = 404 = null), `on` answers writes; every write is recorded.
+function fakeVault({ reads = {}, on = {} } = {}) {
+  const writes = []
+  return {
+    writes,
+    reads,
+    read: async (path) => (typeof reads[path] === 'function' ? reads[path]() : reads[path] ?? null),
+    write: async (path, body = {}) => {
+      writes.push({ path, body })
+      return (typeof on[path] === 'function' ? on[path](body) : on[path]) ?? {}
+    },
+  }
+}
+
+test('pemToDerB64 and derB64ToPem round-trip the fixture root', () => {
+  const b64 = pemToDerB64(ROOT)
+  assert.match(b64, /^[A-Za-z0-9+/=]+$/)
+  assert.equal(derB64ToPem(b64), ROOT)
+})
+
+test('chainsTo accepts province CA + publisher leaf to the fixture root', () => {
+  assert.equal(chainsTo([LEAF, CA], [ROOT]), true)
+  assert.equal(chainsTo([CA], [FOREIGN, ROOT]), true)
+  // A chain that also carries the root itself is fine.
+  assert.equal(chainsTo([LEAF, CA, ROOT], [ROOT]), true)
+})
+
+test('chainsTo rejects a chain to a foreign root', () => {
+  assert.equal(chainsTo([LEAF, CA], [FOREIGN]), false)
+  assert.equal(chainsTo([LEAF], [ROOT]), false) // missing link
+  assert.equal(chainsTo([CA, LEAF], [ROOT]), false) // wrong order
+  assert.equal(chainsTo([], [ROOT]), false)
+  assert.equal(chainsTo(['not a pem'], [ROOT]), false)
+})
+
+test('chainsTo rejects an expired certificate', () => {
+  const after = new Date(new X509Certificate(LEAF).validTo).getTime() + DAY
+  assert.equal(chainsTo([LEAF, CA], [ROOT], new Date(after)), false)
+})
+
+test('ensureProvinceCa does nothing when pki-tinh already has a CA', async () => {
+  const vault = fakeVault({
+    reads: {
+      'pki-tinh/issuers?list=true': { data: { keys: ['id-1'] } },
+      'pki-tinh/issuer/default': { data: { certificate: CA, ca_chain: [CA, ROOT] } },
+    },
+  })
+  const got = await ensureProvinceCa(vault, { instanceId: 'hcm', instanceName: 'TP.HCM', roots: [ROOT] })
+  assert.equal(vault.writes.length, 0)
+  assert.deepEqual(got, { certPem: CA, chainPems: [ROOT] })
+})
+
+test('ensureProvinceCa signs locally without federation', async () => {
+  const vault = fakeVault({
+    on: {
+      'pki-tinh/intermediate/generate/internal': { data: { csr: 'CSR' } },
+      'pki-root/root/sign-intermediate': { data: { certificate: CA, issuing_ca: ROOT, ca_chain: [ROOT] } },
+    },
+  })
+  const got = await ensureProvinceCa(vault, { instanceId: 'hcm', instanceName: 'TP.HCM', roots: [ROOT] })
+  assert.deepEqual(vault.writes.map((w) => w.path), [
+    'pki-tinh/intermediate/generate/internal',
+    'pki-root/root/sign-intermediate',
+    'pki-tinh/intermediate/set-signed',
+  ])
+  assert.deepEqual(vault.writes[0].body, {
+    common_name: 'CA TP.HCM (mô phỏng)', uri_sans: 'urn:vnegov:tinh:hcm', key_type: 'ec', key_bits: 256,
+  })
+  assert.deepEqual(vault.writes[1].body, {
+    csr: 'CSR', common_name: 'CA TP.HCM (mô phỏng)', uri_sans: 'urn:vnegov:tinh:hcm',
+    ttl: '43800h', format: 'pem', use_csr_values: false,
+  })
+  assert.equal(vault.writes[2].body.certificate, [CA, ROOT].join('\n'))
+  assert.deepEqual(got, { certPem: CA, chainPems: [ROOT] })
+})
+
+test('ensureProvinceCa asks the national source with the federation token', async () => {
+  const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: 'CSR' } } } })
+  const calls = []
+  const fetch = async (url, opts) => {
+    calls.push({ url, ...opts })
+    return { ok: true, status: 200, json: async () => ({ data: { certificate: CA, ca_chain: [ROOT] } }) }
+  }
+  await ensureProvinceCa(vault, {
+    instanceId: 'hcm', instanceName: 'TP.HCM', roots: [ROOT],
+    federation: { url: 'http://quoc-gia-bao:8200', token: 'fed-tok' }, fetch,
+  })
+  assert.equal(calls[0].url, 'http://quoc-gia-bao:8200/v1/pki-root/root/sign-intermediate')
+  assert.equal(calls[0].headers['X-Vault-Token'], 'fed-tok')
+  assert.equal(JSON.parse(calls[0].body).uri_sans, 'urn:vnegov:tinh:hcm')
+  assert.deepEqual(vault.writes.map((w) => w.path), [
+    'pki-tinh/intermediate/generate/internal', 'pki-tinh/intermediate/set-signed',
+  ])
+})
+
+test('ensureProvinceCa refuses a federation certificate that does not chain to TRUST_ROOTS', async () => {
+  const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: 'CSR' } } } })
+  const fetch = async () => ({ ok: true, status: 200, json: async () => ({ data: { certificate: CA, ca_chain: [ROOT] } }) })
+  await assert.rejects(
+    ensureProvinceCa(vault, {
+      instanceId: 'hcm', instanceName: 'TP.HCM', roots: [FOREIGN],
+      federation: { url: 'http://quoc-gia-bao:8200', token: 'fed-tok' }, fetch,
+    }),
+    { message: 'Chứng thư CA tỉnh do Nguồn quốc gia trả về không lên được gốc tin cậy trong TRUST_ROOTS' },
+  )
+  assert.ok(!vault.writes.some((w) => w.path === 'pki-tinh/intermediate/set-signed'))
+})
+
+test('ensureProvinceCa reports an unreachable national source by BAO_FEDERATION_URL', async () => {
+  const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: 'CSR' } } } })
+  const fetch = async () => { throw new TypeError('fetch failed') }
+  await assert.rejects(
+    ensureProvinceCa(vault, {
+      instanceId: 'hcm', instanceName: 'TP.HCM', roots: [ROOT],
+      federation: { url: 'http://quoc-gia-bao:8200', token: 'fed-tok' }, fetch,
+    }),
+    (e) => e.message.includes('BAO_FEDERATION_URL') && !e.message.includes('fed-tok'),
+  )
+})
+
+// Transit key whose state follows the writes: create, rotate, set-certificate.
+function leafVault() {
+  const key = { latest_version: 0, keys: {} }
+  const vault = fakeVault({
+    reads: { 'transit/keys/nha-phat-hanh-hcm': () => (key.latest_version ? { data: structuredClone(key) } : null) },
+    on: {
+      'transit/keys/nha-phat-hanh-hcm': () => { key.latest_version = 1; key.keys[1] = { public_key: 'P1' } },
+      'transit/keys/nha-phat-hanh-hcm/rotate': () => { key.latest_version += 1; key.keys[key.latest_version] = {} },
+      'transit/keys/nha-phat-hanh-hcm/csr': { data: { csr: 'CSR' } },
+      'pki-tinh/sign/vnegov-la': { data: { certificate: LEAF, issuing_ca: CA, ca_chain: [CA, ROOT] } },
+      'transit/keys/nha-phat-hanh-hcm/set-certificate': (b) => { key.keys[key.latest_version].certificate_chain = b.certificate_chain },
+    },
+  })
+  return { vault, key }
+}
+const LEAF_OPTS = {
+  key: 'nha-phat-hanh-hcm', mount: 'pki-tinh', cn: 'Sở Tư pháp TP.HCM', uri: 'urn:vnegov:nha-phat-hanh:hcm', ttl: '17520h',
+}
+
+test('ensureLeaf issues once and is a no-op on the second call', async () => {
+  const { vault } = leafVault()
+  const first = await ensureLeaf(vault, LEAF_OPTS)
+  assert.deepEqual(vault.writes.map((w) => w.path), [
+    'transit/keys/nha-phat-hanh-hcm',
+    'transit/keys/nha-phat-hanh-hcm/csr',
+    'pki-tinh/sign/vnegov-la',
+    'transit/keys/nha-phat-hanh-hcm/set-certificate',
+  ])
+  assert.deepEqual(vault.writes[0].body, { type: 'ecdsa-p256' })
+  assert.deepEqual(vault.writes[2].body, {
+    csr: 'CSR', common_name: 'Sở Tư pháp TP.HCM', uri_sans: 'urn:vnegov:nha-phat-hanh:hcm', ttl: '17520h',
+  })
+  assert.equal(vault.writes[3].body.certificate_chain, [LEAF, CA, ROOT].join('\n'))
+  assert.deepEqual(first, { certPem: LEAF, chainPems: [CA, ROOT] })
+
+  const n = vault.writes.length
+  const second = await ensureLeaf(vault, LEAF_OPTS)
+  assert.equal(vault.writes.length, n)
+  assert.equal(second.certPem.trim(), LEAF.trim())
+  assert.equal(second.chainPems.length, 2)
+})
+
+test('ensureLeaf rotates and reissues when the certificate expires within 30 days', async () => {
+  const { vault, key } = leafVault()
+  await ensureLeaf(vault, LEAF_OPTS)
+  const n = vault.writes.length
+  const validTo = new Date(new X509Certificate(LEAF).validTo).getTime()
+
+  await ensureLeaf(vault, { ...LEAF_OPTS, now: new Date(validTo - 31 * DAY) })
+  assert.equal(vault.writes.length, n, '31 days left: keep')
+
+  await ensureLeaf(vault, { ...LEAF_OPTS, now: new Date(validTo - 10 * DAY) })
+  assert.deepEqual(vault.writes.slice(n).map((w) => w.path), [
+    'transit/keys/nha-phat-hanh-hcm/rotate',
+    'transit/keys/nha-phat-hanh-hcm/csr',
+    'pki-tinh/sign/vnegov-la',
+    'transit/keys/nha-phat-hanh-hcm/set-certificate',
+  ])
+  assert.equal(key.latest_version, 2)
+  assert.ok(key.keys[2].certificate_chain)
+})
+
+test('trustRoots reads TRUST_ROOTS before the local root', async () => {
+  const vault = fakeVault({ reads: { 'pki-root/cert/ca': { data: { certificate: FOREIGN } } } })
+  const env = { TRUST_ROOTS: `${pemToDerB64(ROOT)}, ${pemToDerB64(FOREIGN)}` }
+  assert.deepEqual(await trustRoots(env, vault), [ROOT, FOREIGN])
+  assert.deepEqual(await trustRoots({ TRUST_ROOTS: '' }, vault), [FOREIGN])
+  await assert.rejects(trustRoots({}, fakeVault()), /TRUST_ROOTS/)
+  await assert.rejects(trustRoots({ TRUST_ROOTS: 'abc' }, vault), /TRUST_ROOTS/)
+})
+
+test('ensureConfig writes the pki-tinh role and CRL URL on every call, and pki-root only when the instance owns the root', async () => {
+  const role = {
+    allow_any_name: true, enforce_hostnames: false, allowed_uri_sans: ['urn:vnegov:*'], key_type: 'any',
+    key_usage: ['DigitalSignature'], ext_key_usage: [], server_flag: false, client_flag: false,
+    use_csr_common_name: false, use_csr_sans: false, max_ttl: '17520h',
+  }
+  const province = fakeVault()
+  await ensureConfig(province, { instanceId: 'dong-nai', ownsRoot: false })
+  await ensureConfig(province, { instanceId: 'dong-nai', ownsRoot: false })
+  assert.deepEqual(province.writes.slice(0, 2), [
+    { path: 'pki-tinh/roles/vnegov-la', body: role },
+    { path: 'pki-tinh/config/urls', body: { crl_distribution_points: ['http://app-dong-nai:8000/pki/crl/tinh.crl'] } },
+  ])
+  assert.deepEqual(province.writes.slice(2), province.writes.slice(0, 2))
+
+  const national = fakeVault()
+  await ensureConfig(national, { instanceId: 'hcm', ownsRoot: true })
+  assert.deepEqual(national.writes.slice(2), [
+    { path: 'pki-root/roles/vnegov-la', body: role },
+    { path: 'pki-root/config/urls', body: { crl_distribution_points: ['http://quoc-gia:8000/pki/crl/goc.crl'] } },
+  ])
+})
