@@ -57,12 +57,14 @@ read_status() {
 }
 status_field() { printf '%s\n' "$status" | sed -n "s/.*\"$1\": *\([a-z]*\).*/\1/p"; }
 
-# bao list exits 2 on an empty list; anything else is a failure, not "no issuer yet".
+# bao list exits 2 both on an empty list and on a failed call; only the empty list prints {}.
+# Reading a failure as "no issuer" would generate a second root.
 has_issuer() {
   rc=0
-  bao list "$1/issuers" >/dev/null 2>&1 || rc=$?
-  [ "$rc" -eq 2 ] && return 1
-  [ "$rc" -eq 0 ] || fail "Không đọc được danh sách issuer của $1"
+  issuers=$(bao list -format=json "$1/issuers") || rc=$?
+  [ "$rc" -ne 0 ] || return 0
+  [ "$issuers" != '{}' ] || return 1
+  fail "Không đọc được danh sách issuer của $1"
 }
 
 has_mount() { bao secrets list -format=json | grep -q "\"$1/\":"; }
