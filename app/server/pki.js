@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { X509Certificate } from 'node:crypto'
+import { X509Certificate, createHash } from 'node:crypto'
 import { createVault } from './vault.js'
 
 const TIMEOUT_MS = 10_000
@@ -49,6 +49,22 @@ export function derB64ToPem(b64) {
 
 const splitPems = (bundle) => bundle?.match(PEM_RE) ?? []
 const samePem = (a, b) => pemToDerB64(a) === pemToDerB64(b)
+
+// X509Certificate.subject is "CN=...\nO=..." lines; Node already decodes UTF-8.
+export const cnOf = (pem) => new X509Certificate(pem).subject.match(/^CN=(.*)$/m)?.[1] ?? ''
+
+// What OpenBao hands back for a CA that a province asked a root to sign must be that province's CA, for that CSR.
+function checkProvinceCa(pem, csrPem, instanceId) {
+  const cert = new X509Certificate(pem)
+  const uris = (cert.subjectAltName ?? '').split(',').map((s) => s.trim()).filter((s) => s.startsWith('URI:'))
+  const want = `urn:vnegov:tinh:${instanceId}`
+  const csrDer = Buffer.from(csrPem.replace(/-----(BEGIN|END) CERTIFICATE REQUEST-----/g, '').replace(/\s+/g, ''), 'base64')
+  const spki = cert.publicKey.export({ type: 'spki', format: 'der' })
+  if (cert.ca !== true) return 'không phải CA'
+  if (uris.length !== 1 || uris[0] !== `URI:${want}`) return `URI SAN phải đúng là ${want}`
+  if (!csrDer.length || csrDer.indexOf(spki) < 0) return 'khoá công khai khác khoá trong yêu cầu ký (CSR) của tỉnh'
+  return null
+}
 
 // Each certificate is issued by the next one, the last one by a trusted root, all valid at `now`.
 export function chainsTo(chainPems, rootPems, now = new Date()) {
@@ -138,6 +154,13 @@ export async function ensureProvinceCa(vault, { instanceId, instanceName, roots,
     ? await federationSign(federation, body, doFetch)
     : (await vault.write('pki-root/root/sign-intermediate', body)).data
   const chainPems = (signed.ca_chain ?? []).filter((p) => !samePem(p, signed.certificate))
+  let wrong
+  try {
+    wrong = checkProvinceCa(signed.certificate, csr, instanceId)
+  } catch {
+    wrong = 'không đọc được chứng thư hoặc CSR'
+  }
+  if (wrong) throw new Error(`Chứng thư CA tỉnh do Nguồn quốc gia trả về sai: ${wrong}`)
   if (!chainsTo([signed.certificate, ...chainPems], roots)) {
     throw new Error('Chứng thư CA tỉnh do Nguồn quốc gia trả về không lên được gốc tin cậy trong TRUST_ROOTS')
   }
@@ -165,6 +188,27 @@ export async function ensureLeaf(vault, { key, mount, cn, uri, ttl, now = new Da
   return { certPem: signed.certificate, chainPems }
 }
 
+// Signs through the transit key, which never leaves OpenBao. Every sign re-reads the key, so a rotation
+// or a missing certificate shows at once instead of producing a signature nobody can verify.
+export function createSigner(vault, { key, leaf, rootPems }) {
+  const roots = new Set(rootPems.map(pemToDerB64))
+  const chain = [leaf.certPem, ...leaf.chainPems].filter((p, i) => i === 0 || !roots.has(pemToDerB64(p)))
+  const cert = new X509Certificate(leaf.certPem)
+  return {
+    chainPem: chain.map((p) => p.trim()).join('\n') + '\n',
+    cn: cnOf(leaf.certPem),
+    notAfter: new Date(cert.validTo).toISOString(),
+    async sign(bytes) {
+      const info = (await vault.read(`transit/keys/${key}`))?.data
+      const [head] = splitPems(info?.keys?.[info.latest_version]?.certificate_chain)
+      if (!head || !samePem(head, leaf.certPem)) throw new Error('Khoá ký chưa có chứng thư')
+      const input = createHash('sha256').update(bytes).digest('base64')
+      const res = await vault.write(`transit/sign/${key}/sha2-256`, { input, prehashed: true, marshaling_algorithm: 'asn1' })
+      return res.data.signature.replace(/^vault:v\d+:/, '')
+    },
+  }
+}
+
 // The same values OpenBao's self-init takes as false for this variable (strconv.ParseBool).
 export const ownsRoot = (env) => !['false', 'f', '0'].includes(String(env.OPENBAO_OWNS_ROOT ?? '').toLowerCase())
 
@@ -185,5 +229,6 @@ export async function ensurePki(vault, env = process.env, { fetch: doFetch = fet
     uri: `urn:vnegov:nha-phat-hanh:${instanceId}`,
     ttl: '17520h',
   })
-  return { rootPems, provinceCa, publisher }
+  const signer = createSigner(vault, { key: `nha-phat-hanh-${instanceId}`, leaf: publisher, rootPems })
+  return { rootPems, provinceCa, publisher, signer }
 }

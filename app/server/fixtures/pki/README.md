@@ -29,13 +29,15 @@ Các chứng thư ECDSA P-256 thật, hạn 20 năm, chỉ dùng trong test (`ap
 | `goc-la.pem` | `Gốc lạ (mô phỏng)` | tự ký, không liên quan đến `goc.pem` |
 | `tinh-hcm.pem` | `CA TP.HCM (mô phỏng)`, URI SAN `urn:vnegov:tinh:hcm` | `goc.pem` |
 | `nha-phat-hanh-hcm.pem` | `Sở Tư pháp TP.HCM`, URI SAN `urn:vnegov:nha-phat-hanh:hcm` | `tinh-hcm.pem` |
+| `tinh-hcm-csr.pem` | yêu cầu ký (CSR) của `tinh-hcm.pem`, cùng khoá | tự ký bằng khoá của `tinh-hcm.pem` |
+| `csr-khac-khoa.pem` | CSR `CA khoá khác (mô phỏng)` của một khoá không liên quan đến chứng thư nào | tự ký; dùng để kiểm kết quả liên thông sai khoá |
 | `goc-2.pem` | `Gốc thử 2 (mô phỏng)` | tự ký |
 | `la-khong-ca.pem` | `Lá không phải CA (mô phỏng)`, `CA:false`, **không** có keyUsage | `goc-2.pem` |
 | `cap-boi-la.pem` | `Cấp bởi lá (mô phỏng)` | khoá của `la-khong-ca.pem`, nên chuỗi này phải bị từ chối |
 
 ## Sinh lại
 
-Chạy trong một thư mục tạm (OpenSSL 3), rồi chép bốn tệp `.pem` vào đây và xoá thư mục tạm cùng các khoá:
+Chạy trong một thư mục tạm (OpenSSL 3), rồi chép bốn tệp `.pem` vào đây, cùng `tinh-hcm.csr` thành `tinh-hcm-csr.pem` và xoá thư mục tạm cùng các khoá:
 
 ```sh
 cat > ext.cnf <<'CNF'
@@ -83,5 +85,7 @@ openssl req -new -utf8 -key cap-boi-la.key -subj "/CN=Cấp bởi lá (mô phỏ
 openssl x509 -req -in cap-boi-la.csr -CA la-khong-ca.pem -CAkey la-khong-ca.key -set_serial 0x3002 -days 7300 -sha256 \
   -extfile ext.cnf -extensions khong-ca -out cap-boi-la.pem
 ```
+
+Muốn có `csr-khac-khoa.pem` mới, sinh một khoá P-256 khác và chạy `openssl req -new -utf8 -key k.key -subj "/CN=CA khoá khác (mô phỏng)" -out csr-khac-khoa.pem`, rồi xoá khoá.
 
 Sinh lại thì test vẫn chạy, vì test đọc hạn của chứng thư thay vì ghi cứng ngày.

@@ -42,7 +42,7 @@ export function createVault({ url, roleId, secretId, fetch: doFetch = fetch }) {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       })
     } catch (e) {
-      throw new VaultError(`OpenBao ${method} ${path}: request failed (${e?.name ?? 'Error'})`)
+      throw new VaultError(`OpenBao ${method} ${path}: request failed (${e?.name ?? 'Error'}${e?.cause?.code ? ` ${e.cause.code}` : ''})`)
     }
   }
 

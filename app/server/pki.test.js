@@ -20,15 +20,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { X509Certificate } from 'node:crypto'
+import { X509Certificate, createHash } from 'node:crypto'
 import {
-  pemToDerB64, derB64ToPem, chainsTo, trustRoots, ensureConfig, ensureProvinceCa, ensureLeaf, ownsRoot,
+  pemToDerB64, derB64ToPem, chainsTo, createSigner, cnOf, trustRoots, ensureConfig, ensureProvinceCa, ensureLeaf, ownsRoot,
 } from './pki.js'
 
 const fx = (name) => readFileSync(new URL(`./fixtures/pki/${name}.pem`, import.meta.url), 'utf8')
 const ROOT = fx('goc')
 const FOREIGN = fx('goc-la')
 const CA = fx('tinh-hcm')
+const CSR = fx('tinh-hcm-csr')
 const LEAF = fx('nha-phat-hanh-hcm')
 const DAY = 24 * 3600 * 1000
 
@@ -97,7 +98,7 @@ test('ensureProvinceCa does nothing when pki-tinh already has a CA', async () =>
 test('ensureProvinceCa signs locally without federation', async () => {
   const vault = fakeVault({
     on: {
-      'pki-tinh/intermediate/generate/internal': { data: { csr: 'CSR' } },
+      'pki-tinh/intermediate/generate/internal': { data: { csr: CSR } },
       'pki-root/root/sign-intermediate': { data: { certificate: CA, issuing_ca: ROOT, ca_chain: [ROOT] } },
     },
   })
@@ -111,7 +112,7 @@ test('ensureProvinceCa signs locally without federation', async () => {
     common_name: 'CA TP.HCM (mô phỏng)', uri_sans: 'urn:vnegov:tinh:hcm', key_type: 'ec', key_bits: 256,
   })
   assert.deepEqual(vault.writes[1].body, {
-    csr: 'CSR', common_name: 'CA TP.HCM (mô phỏng)', uri_sans: 'urn:vnegov:tinh:hcm',
+    csr: CSR, common_name: 'CA TP.HCM (mô phỏng)', uri_sans: 'urn:vnegov:tinh:hcm',
     ttl: '43800h', format: 'pem', use_csr_values: false, max_path_length: '0',
   })
   assert.equal(vault.writes[2].body.certificate, [CA, ROOT].join('\n'))
@@ -134,7 +135,7 @@ function nationalFetch(sign = { ok: true, status: 200, json: async () => ({ data
 }
 
 test('ensureProvinceCa logs in to the national source with its AppRole, then asks it to sign', async () => {
-  const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: 'CSR' } } } })
+  const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: CSR } } } })
   const { calls, fetch } = nationalFetch()
   await ensureProvinceCa(vault, { instanceId: 'hcm', instanceName: 'TP.HCM', roots: [ROOT], federation: FEDERATION, fetch })
   assert.deepEqual(calls.map((c) => c.url), [
@@ -145,7 +146,7 @@ test('ensureProvinceCa logs in to the national source with its AppRole, then ask
   assert.equal(calls[1].headers['X-Vault-Token'], 'fed-tok')
   // Exactly the parameters the policy of federation.hcl allows and requires; any other one gets 403.
   assert.deepEqual(JSON.parse(calls[1].body), {
-    csr: 'CSR', common_name: 'CA TP.HCM (mô phỏng)', uri_sans: 'urn:vnegov:tinh:hcm',
+    csr: CSR, common_name: 'CA TP.HCM (mô phỏng)', uri_sans: 'urn:vnegov:tinh:hcm',
     ttl: '43800h', format: 'pem', use_csr_values: false, max_path_length: '0',
   })
   assert.deepEqual(vault.writes.map((w) => w.path), [
@@ -154,7 +155,7 @@ test('ensureProvinceCa logs in to the national source with its AppRole, then ask
 })
 
 test('ensureProvinceCa refuses a federation certificate that does not chain to TRUST_ROOTS', async () => {
-  const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: 'CSR' } } } })
+  const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: CSR } } } })
   const { fetch } = nationalFetch()
   await assert.rejects(
     ensureProvinceCa(vault, { instanceId: 'hcm', instanceName: 'TP.HCM', roots: [FOREIGN], federation: FEDERATION, fetch }),
@@ -166,7 +167,7 @@ test('ensureProvinceCa refuses a federation certificate that does not chain to T
 const noSecret = (e) => e.message.includes('BAO_FEDERATION_URL') && !/fed-secret|fed-role|fed-tok/.test(e.message)
 
 test('ensureProvinceCa reports an unreachable national source by BAO_FEDERATION_URL, without the secret', async () => {
-  const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: 'CSR' } } } })
+  const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: CSR } } } })
   const fetch = async () => { throw new TypeError('fetch failed') }
   await assert.rejects(
     ensureProvinceCa(vault, { instanceId: 'hcm', instanceName: 'TP.HCM', roots: [ROOT], federation: FEDERATION, fetch }),
@@ -175,7 +176,7 @@ test('ensureProvinceCa reports an unreachable national source by BAO_FEDERATION_
 })
 
 test('ensureProvinceCa reports a refused AppRole login without the secret', async () => {
-  const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: 'CSR' } } } })
+  const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: CSR } } } })
   const fetch = async () => ({ ok: false, status: 400, json: async () => ({ errors: ['invalid role or secret ID'] }) })
   await assert.rejects(
     ensureProvinceCa(vault, { instanceId: 'hcm', instanceName: 'TP.HCM', roots: [ROOT], federation: FEDERATION, fetch }),
@@ -184,7 +185,7 @@ test('ensureProvinceCa reports a refused AppRole login without the secret', asyn
 })
 
 test('ensureProvinceCa reports a refused signing without the secret', async () => {
-  const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: 'CSR' } } } })
+  const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: CSR } } } })
   const { fetch } = nationalFetch({ ok: false, status: 403, json: async () => ({ errors: ['permission denied'] }) })
   await assert.rejects(
     ensureProvinceCa(vault, { instanceId: 'hcm', instanceName: 'TP.HCM', roots: [ROOT], federation: FEDERATION, fetch }),
@@ -312,4 +313,85 @@ test('ensureProvinceCa names the federation settings when a province has no way 
       .every((k) => e.message.includes(k)),
   )
   assert.equal(vault.writes.length, 0)
+})
+
+// Federation result checks: each wrong certificate is refused before set-signed.
+async function refused(certificate, message) {
+  const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: CSR } } } })
+  const { fetch } = nationalFetch({ ok: true, status: 200, json: async () => ({ data: { certificate, ca_chain: [ROOT] } }) })
+  await assert.rejects(
+    ensureProvinceCa(vault, { instanceId: 'hcm', instanceName: 'TP.HCM', roots: [ROOT], federation: FEDERATION, fetch }),
+    message,
+  )
+  assert.ok(!vault.writes.some((w) => w.path === 'pki-tinh/intermediate/set-signed'))
+}
+
+test('federation result that is not a CA is refused before set-signed', async () => {
+  await refused(LEAF, /không phải CA/)
+})
+
+test('federation result with another URI SAN is refused', async () => {
+  await refused(ROOT, /urn:vnegov:tinh:hcm/) // a CA, but with no tinh SAN
+})
+
+test('federation result whose key differs from the CSR is refused', async () => {
+  const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: fx('csr-khac-khoa') } } } })
+  const { fetch } = nationalFetch() // answers CA, whose key is not the one in the CSR
+  await assert.rejects(
+    ensureProvinceCa(vault, { instanceId: 'hcm', instanceName: 'TP.HCM', roots: [ROOT], federation: FEDERATION, fetch }),
+    /khoá công khai khác khoá/,
+  )
+  assert.ok(!vault.writes.some((w) => w.path === 'pki-tinh/intermediate/set-signed'))
+})
+
+test('federation network error keeps e.cause.code in the message', async () => {
+  const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: CSR } } } })
+  const fetch = async () => { throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } }) }
+  await assert.rejects(
+    ensureProvinceCa(vault, { instanceId: 'hcm', instanceName: 'TP.HCM', roots: [ROOT], federation: FEDERATION, fetch }),
+    /ECONNREFUSED/,
+  )
+})
+
+test('chainsTo refuses a not-yet-valid certificate and an expired root', () => {
+  assert.equal(chainsTo([LEAF, CA], [ROOT], new Date('2000-01-01')), false)
+  assert.equal(chainsTo([LEAF, CA], [ROOT], new Date('2100-01-01')), false)
+})
+
+test('cnOf returns the UTF-8 common name', () => {
+  assert.equal(cnOf(LEAF), 'Sở Tư pháp TP.HCM')
+})
+
+const SIG = 'MEUCIQDfake'
+function signerVault(chain = [LEAF, CA, ROOT].join('\n')) {
+  return fakeVault({
+    reads: { 'transit/keys/k': { data: { latest_version: 2, keys: { 2: { certificate_chain: chain } } } } },
+    on: { 'transit/sign/k/sha2-256': { data: { signature: `vault:v2:${SIG}` } } },
+  })
+}
+const signerOpts = { key: 'k', leaf: { certPem: LEAF, chainPems: [CA, ROOT] }, rootPems: [ROOT] }
+
+test('signer strips the vault prefix and sends a prehashed sha2-256 digest', async () => {
+  const vault = signerVault()
+  const bytes = Buffer.from('manifest')
+  assert.equal(await createSigner(vault, signerOpts).sign(bytes), SIG)
+  assert.deepEqual(vault.writes, [{
+    path: 'transit/sign/k/sha2-256',
+    body: { input: createHash('sha256').update(bytes).digest('base64'), prehashed: true, marshaling_algorithm: 'asn1' },
+  }])
+})
+
+test('signer refuses when the latest key version has no certificate', async () => {
+  for (const chain of ['', [CA, LEAF].join('\n')]) {
+    const vault = signerVault(chain)
+    await assert.rejects(createSigner(vault, signerOpts).sign(Buffer.from('x')), /Khoá ký chưa có chứng thư/)
+    assert.equal(vault.writes.length, 0)
+  }
+})
+
+test('signer chainPem leaves out the root', () => {
+  const s = createSigner(signerVault(), signerOpts)
+  assert.equal(s.chainPem, `${LEAF.trim()}\n${CA.trim()}\n`)
+  assert.equal(s.cn, 'Sở Tư pháp TP.HCM')
+  assert.equal(s.notAfter, new Date(new X509Certificate(LEAF).validTo).toISOString())
 })
