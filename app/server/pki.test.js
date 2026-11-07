@@ -112,7 +112,7 @@ test('ensureProvinceCa signs locally without federation', async () => {
   })
   assert.deepEqual(vault.writes[1].body, {
     csr: 'CSR', common_name: 'CA TP.HCM (mô phỏng)', uri_sans: 'urn:vnegov:tinh:hcm',
-    ttl: '43800h', format: 'pem', use_csr_values: false,
+    ttl: '43800h', format: 'pem', use_csr_values: false, max_path_length: '0',
   })
   assert.equal(vault.writes[2].body.certificate, [CA, ROOT].join('\n'))
   assert.deepEqual(got, { certPem: CA, chainPems: [ROOT] })
@@ -131,7 +131,11 @@ test('ensureProvinceCa asks the national source with the federation token', asyn
   })
   assert.equal(calls[0].url, 'http://quoc-gia-bao:8200/v1/pki-root/root/sign-intermediate')
   assert.equal(calls[0].headers['X-Vault-Token'], 'fed-tok')
-  assert.equal(JSON.parse(calls[0].body).uri_sans, 'urn:vnegov:tinh:hcm')
+  // Exactly the parameters the policy of federation.hcl allows; any other one gets 403.
+  assert.deepEqual(JSON.parse(calls[0].body), {
+    csr: 'CSR', common_name: 'CA TP.HCM (mô phỏng)', uri_sans: 'urn:vnegov:tinh:hcm',
+    ttl: '43800h', format: 'pem', use_csr_values: false, max_path_length: '0',
+  })
   assert.deepEqual(vault.writes.map((w) => w.path), [
     'pki-tinh/intermediate/generate/internal', 'pki-tinh/intermediate/set-signed',
   ])
@@ -240,24 +244,30 @@ test('the local root comes back in the same bytes as one from TRUST_ROOTS', asyn
 })
 
 test('ensureConfig writes the pki-tinh role and CRL URL on every call, and pki-root only when the instance owns the root', async () => {
-  const role = {
-    allow_any_name: true, enforce_hostnames: false, allowed_uri_sans: ['urn:vnegov:*'], key_type: 'any',
+  const role = (uris) => ({
+    allow_any_name: true, enforce_hostnames: false, allowed_uri_sans: uris, key_type: 'any',
     key_usage: ['DigitalSignature'], ext_key_usage: [], server_flag: false, client_flag: false,
     use_csr_common_name: false, use_csr_sans: false, max_ttl: '17520h',
-  }
+  })
+  // A province CA issues only its own names; the root issues only the national publisher.
+  const dongNai = ['urn:vnegov:nha-phat-hanh:dong-nai', 'urn:vnegov:co-quan:dong-nai:*', 'urn:vnegov:nguoi-ky:dong-nai:*']
   const province = fakeVault()
   await ensureConfig(province, { instanceId: 'dong-nai', ownsRoot: false })
   await ensureConfig(province, { instanceId: 'dong-nai', ownsRoot: false })
   assert.deepEqual(province.writes.slice(0, 2), [
-    { path: 'pki-tinh/roles/vnegov-la', body: role },
+    { path: 'pki-tinh/roles/vnegov-la', body: role(dongNai) },
     { path: 'pki-tinh/config/urls', body: { crl_distribution_points: ['http://app-dong-nai:8000/pki/crl/tinh.crl'] } },
   ])
   assert.deepEqual(province.writes.slice(2), province.writes.slice(0, 2))
 
   const national = fakeVault()
   await ensureConfig(national, { instanceId: 'hcm', ownsRoot: true })
+  assert.deepEqual(national.writes[0], {
+    path: 'pki-tinh/roles/vnegov-la',
+    body: role(['urn:vnegov:nha-phat-hanh:hcm', 'urn:vnegov:co-quan:hcm:*', 'urn:vnegov:nguoi-ky:hcm:*']),
+  })
   assert.deepEqual(national.writes.slice(2), [
-    { path: 'pki-root/roles/vnegov-la', body: role },
+    { path: 'pki-root/roles/vnegov-la', body: role(['urn:vnegov:nha-phat-hanh:quoc-gia']) },
     { path: 'pki-root/config/urls', body: { crl_distribution_points: ['http://quoc-gia:8000/pki/crl/goc.crl'] } },
   ])
 })

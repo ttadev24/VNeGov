@@ -17,10 +17,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
-# Loaded only by the national instance. Each province gets one token that can ask the root to sign
-# a CA for its own URI and nothing else; adding a province is adding one block.
-# Runs once, on empty storage, like init.hcl.
-
 initialize "federation-hcm" {
   request "policy" {
     operation = "update"
@@ -36,6 +32,8 @@ initialize "federation-hcm" {
             "ttl"            = []
             "format"         = []
             "use_csr_values" = [false]
+            # A string: the app sends "0", since a JSON number never matches here.
+            "max_path_length" = ["0"]
           }
         }
       POLICY
@@ -73,6 +71,8 @@ initialize "federation-dong-nai" {
             "ttl"            = []
             "format"         = []
             "use_csr_values" = [false]
+            # A string: the app sends "0", since a JSON number never matches here.
+            "max_path_length" = ["0"]
           }
         }
       POLICY

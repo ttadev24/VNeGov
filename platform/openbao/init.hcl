@@ -17,8 +17,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
-# Runs once, on empty storage. PKI roles and URLs are written by the app on every boot.
-
 initialize "mounts" {
   request "transit" {
     operation = "update"

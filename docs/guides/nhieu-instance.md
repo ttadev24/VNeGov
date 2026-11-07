@@ -88,7 +88,7 @@ ENV_FILE=.env.hcm ./scripts/smoke.sh
 ./scripts/test-federation.sh
 ```
 
-Trước kịch bản trên, script kiểm cây chứng thư: ba instance trả cùng một `goc.crt`, CA của TP.HCM và Đồng Nai lên được gốc (`openssl verify`) với đúng tên và URI, token của TP.HCM xin URI của Đồng Nai bị 403, và TP.HCM khởi động lại khi quoc-gia đang dừng vẫn giữ CA cũ (cùng serial).
+Trước kịch bản trên, script kiểm cây chứng thư: ba instance trả cùng một `goc.crt`, CA của TP.HCM và Đồng Nai lên được gốc (`openssl verify`) với đúng tên và URI, token của TP.HCM xin URI của Đồng Nai, đổi `use_csr_values` hay `max_path_length` đều bị 403, CA tỉnh có `pathlen:0` và không cấp được tên nhà phát hành của Đồng Nai, và TP.HCM khởi động lại khi quoc-gia đang dừng vẫn giữ CA cũ (cùng serial).
 
 Script bắt đầu từ trạng thái sạch nên **xoá toàn bộ dữ liệu của `hcm` và `dong-nai`**: gỡ container rồi xoá đúng các volume `pgdata`, `s3data`, `jwks`, `openbao` của hai stack đó. OpenBao của quoc-gia được giữ vì gốc của nó đã ghi vào `TRUST_ROOTS`. Volume mô hình `vnegov_ollama` và stack mặc định không bị đụng tới. Khi xong, `hcm` và `dong-nai` vẫn chạy, Nguồn quốc gia đang dừng. Lần chạy sau, `up -d --build` dựng lại Nguồn quốc gia với danh sách bản phát hành mặc định `data/national/releases.json`; `.env.quoc-gia` không bị sửa.
 

@@ -23,10 +23,10 @@ const TIMEOUT_MS = 10_000
 const RENEW_BEFORE_MS = 30 * 24 * 3600 * 1000
 const PEM_RE = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g
 
-const LEAF_ROLE = {
+const leafRole = (uris) => ({
   allow_any_name: true,
   enforce_hostnames: false,
-  allowed_uri_sans: ['urn:vnegov:*'],
+  allowed_uri_sans: uris,
   key_type: 'any',
   key_usage: ['DigitalSignature'],
   ext_key_usage: [],
@@ -36,7 +36,7 @@ const LEAF_ROLE = {
   use_csr_common_name: false,
   use_csr_sans: false,
   max_ttl: '17520h',
-}
+})
 
 export function pemToDerB64(pem) {
   return pem.replace(/-----(BEGIN|END) CERTIFICATE-----/g, '').replace(/\s+/g, '')
@@ -91,12 +91,16 @@ export async function trustRoots(env, vault) {
 
 // Written on every boot so a changed role or URL takes effect without wiping OpenBao.
 export async function ensureConfig(vault, { instanceId, ownsRoot }) {
-  await vault.write('pki-tinh/roles/vnegov-la', LEAF_ROLE)
+  // A province CA chains to the national root, so it must not issue names of another instance.
+  await vault.write('pki-tinh/roles/vnegov-la', leafRole([
+    `urn:vnegov:nha-phat-hanh:${instanceId}`, `urn:vnegov:co-quan:${instanceId}:*`, `urn:vnegov:nguoi-ky:${instanceId}:*`,
+  ]))
   await vault.write('pki-tinh/config/urls', {
     crl_distribution_points: [`http://app-${instanceId}:8000/pki/crl/tinh.crl`],
   })
   if (!ownsRoot) return
-  await vault.write('pki-root/roles/vnegov-la', LEAF_ROLE)
+  // The root signs the province CAs and, directly, only the national publisher.
+  await vault.write('pki-root/roles/vnegov-la', leafRole(['urn:vnegov:nha-phat-hanh:quoc-gia']))
   await vault.write('pki-root/config/urls', { crl_distribution_points: ['http://quoc-gia:8000/pki/crl/goc.crl'] })
 }
 
@@ -127,7 +131,9 @@ export async function ensureProvinceCa(vault, { instanceId, instanceName, roots,
   const { csr } = (await vault.write('pki-tinh/intermediate/generate/internal', {
     common_name, uri_sans, key_type: 'ec', key_bits: 256,
   })).data
-  const body = { csr, common_name, uri_sans, ttl: '43800h', format: 'pem', use_csr_values: false }
+  // pathlen:0: the province CA signs leaves, never another CA. A string, because the federation policy
+  // compares JSON numbers as json.Number and never matches them; OpenBao still reads "0" as the integer.
+  const body = { csr, common_name, uri_sans, ttl: '43800h', format: 'pem', use_csr_values: false, max_path_length: '0' }
   const signed = federation
     ? await federationSign(federation, body, doFetch)
     : (await vault.write('pki-root/root/sign-intermediate', body)).data

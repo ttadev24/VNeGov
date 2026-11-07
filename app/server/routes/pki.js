@@ -15,6 +15,8 @@
 // limitations under the License.
 //
 // SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 const NOT_READY = { error: 'Hạ tầng chữ ký chưa sẵn sàng' }
 
 // app.pki is filled once the certificate tree is built at start-up, so it is read per request.

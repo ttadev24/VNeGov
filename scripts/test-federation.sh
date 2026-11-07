@@ -110,17 +110,37 @@ check "pki: the Đồng Nai CA is named for it" true "$(subject "$work/tinh-dong
 check "pki: the TP.HCM CA carries its URI" URI:urn:vnegov:tinh:hcm "$(openssl x509 -in "$work/tinh-hcm.pem" -noout -ext subjectAltName | tail -1 | xargs)"
 check "pki: the Đồng Nai CA carries its URI" URI:urn:vnegov:tinh:dong-nai "$(openssl x509 -in "$work/tinh-dong-nai.pem" -noout -ext subjectAltName | tail -1 | xargs)"
 # The TP.HCM token passes the policy for its own URI (the dummy CSR then fails with 400, so nothing is issued) and not for Đồng Nai's.
-sign_as_hcm() { # <uri>: prints the status quoc-gia's OpenBao gives
-  stack hcm exec -T -e URI="$1" app node -e '
+sign_as_hcm() { # <uri> [JSON merged into the body]: prints the status quoc-gia's OpenBao gives
+  local extra='{}'
+  [ -z "${2:-}" ] || extra=$2
+  stack hcm exec -T -e URI="$1" -e EXTRA="$extra" app node -e '
+const body = { csr: "not a csr", common_name: "CA (mô phỏng)", uri_sans: process.env.URI, ttl: "43800h", format: "pem", use_csr_values: false, max_path_length: "0" }
 fetch(`${process.env.BAO_FEDERATION_URL}/v1/pki-root/root/sign-intermediate`, {
   method: "POST",
   headers: { "X-Vault-Token": process.env.BAO_FEDERATION_TOKEN, "Content-Type": "application/json" },
-  body: JSON.stringify({ csr: "not a csr", common_name: "CA (mô phỏng)", uri_sans: process.env.URI, ttl: "43800h", format: "pem", use_csr_values: false }),
+  body: JSON.stringify({ ...body, ...JSON.parse(process.env.EXTRA) }),
 }).then((r) => process.stdout.write(String(r.status)))
 '
 }
 check "pki: the TP.HCM token may ask for its own URI" 400 "$(sign_as_hcm urn:vnegov:tinh:hcm)"
 check "pki: the TP.HCM token cannot ask for the Đồng Nai URI" 403 "$(sign_as_hcm urn:vnegov:tinh:dong-nai)"
+check "pki: the TP.HCM token cannot take the CSR values" 403 "$(sign_as_hcm urn:vnegov:tinh:hcm '{"use_csr_values":true}')"
+check "pki: the TP.HCM token cannot lift the path length" 403 "$(sign_as_hcm urn:vnegov:tinh:hcm '{"max_path_length":"1"}')"
+check "pki: the TP.HCM CA cannot sign another CA" true "$(openssl x509 -in "$work/tinh-hcm.pem" -noout -ext basicConstraints | grep -q 'CA:TRUE, pathlen:0' && echo true || echo false)"
+# The CSR of the publisher key is only generated, not stored; the refused signing issues nothing.
+check "pki: the TP.HCM CA refuses a Đồng Nai publisher name" "400 not valid for this role" "$(stack hcm exec -T app node -e '
+const bao = (path, body, token) => fetch(`${process.env.OPENBAO_URL}/v1/${path}`, {
+  method: "POST", headers: { "Content-Type": "application/json", ...(token ? { "X-Vault-Token": token } : {}) }, body: JSON.stringify(body),
+})
+const main = async () => {
+  const token = (await (await bao("auth/approle/login", { role_id: process.env.BAO_APP_ROLE_ID, secret_id: process.env.BAO_APP_SECRET_ID })).json()).auth.client_token
+  const { csr } = (await (await bao("transit/keys/nha-phat-hanh-hcm/csr", {}, token)).json()).data
+  const res = await bao("pki-tinh/sign/vnegov-la", { csr, common_name: "Sở Tư pháp Đồng Nai", uri_sans: "urn:vnegov:nha-phat-hanh:dong-nai", ttl: "1h" }, token)
+  const errors = (await res.json()).errors ?? []
+  process.stdout.write(`${res.status} ${errors.some((e) => e.includes("not valid for this role")) ? "not valid for this role" : errors.join("; ")}`)
+}
+main()
+')"
 
 hcm=$(token 8180 quantri hcm)
 dongnai=$(token 8280 quantri.dongnai dong-nai)

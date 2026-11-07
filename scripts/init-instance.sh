@@ -108,7 +108,7 @@ for id in hcm dong-nai; do
   pinned=$(grep '^TRUST_ROOTS=' ".env.$id" 2>/dev/null | cut -d= -f2-) || pinned=
   if [ -n "$pinned" ] && [ "$pinned" != "$root" ]; then
     echo "Cảnh báo: TRUST_ROOTS trong .env.$id khác gốc hiện tại của quoc-gia (OpenBao quoc-gia đã được tạo lại?)." >&2
-    echo "  CA của tỉnh sẽ không lên được gốc mới. Xem docs/guides/nhieu-instance.md, mục "Cây chứng thư liên thông"." >&2
+    echo "  CA của tỉnh sẽ không lên được gốc mới. Xem docs/guides/nhieu-instance.md, mục «Cây chứng thư liên thông»." >&2
   fi
 done
 federation() { # <token key in .env.quoc-gia>: the lines a province needs to have its CA signed
