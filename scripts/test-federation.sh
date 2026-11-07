@@ -67,6 +67,7 @@ refuses() { # <label> <file> <message>: the upload is refused with this sentence
   local before count reply
   before=$(services_hash)
   count=$(refusals)
+  [ -n "$before" ] && [ -n "$count" ] || fail "$1: no baseline to compare with"
   reply=$(upload "$DONG_NAI" "$(token 8280 quantri.dongnai dong-nai)" "$2" | tail -1)
   check "$1 is refused" "$3" "$(jq -r .message <<<"$reply")"
   check "$1 changes no service" "$before" "$(services_hash)"
@@ -221,8 +222,9 @@ docker stop "$FOREIGN_BAO" >/dev/null
 # The CA is a certificate but not a root, so the app must stop instead of trusting it.
 ca=$(stack dong-nai exec -T app sed '/-----END CERTIFICATE-----/q' /pki/ca-chain.pem)
 exit_code=0
-started=$(NATIONAL_ROOT_CERT=$ca stack dong-nai run --rm --no-deps -T app node server/index.js 2>&1) || exit_code=$?
-check "a CA set as the root stops the app" true "$([ "$exit_code" -ne 0 ] && echo true || echo false)"
+# timeout runs in the container because macOS has none; the shell stays PID 1 because node as PID 1 ignores its SIGTERM. A start that succeeds ends with 143.
+started=$(NATIONAL_ROOT_CERT=$ca stack dong-nai run --rm --no-deps -T app sh -c 'timeout 60 node server/index.js; exit $?' 2>&1) || exit_code=$?
+check "a CA set as the root stops the app" 1 "$exit_code"
 check "the app says why it stopped" true "$(grep -qF "$ROOT_INVALID" <<<"$started" && echo true || echo false)"
 
 # Đồng Nai goes back to the TP.HCM package it replaced, takes the procedure down, and installs it again; requests already filed go on.
@@ -295,7 +297,9 @@ for _ in $(seq 30); do
   sleep 2
 done
 check "the national source is back" null "$(jq -r '.[] | select(.publisher_id == "quoc-gia") | .last_error' "$work/sources.json")"
-check "the restarted source serves the bytes TP.HCM pulled" "$(sql hcm "select sha256 from api.packages where code = '2.000815' and publisher_id = 'quoc-gia' and version = '1.0.0'")" "$(curl -s --max-time 30 "$NATIONAL/packages/catalog.jsonld" | jq -r --arg ref "$NATIONAL_REF" '."dcat:dataset"[] | select(."x:ref" == $ref) | ."x:sha256"')"
+pulled_sha=$(sql hcm "select sha256 from api.packages where code = '2.000815' and publisher_id = 'quoc-gia' and version = '1.0.0'")
+[ -n "$pulled_sha" ] || fail "TP.HCM has no sha256 for $NATIONAL_REF"
+check "the restarted source serves the bytes TP.HCM pulled" "$pulled_sha" "$(curl -s --max-time 30 "$NATIONAL/packages/catalog.jsonld" | jq -r --arg ref "$NATIONAL_REF" '."dcat:dataset"[] | select(."x:ref" == $ref) | ."x:sha256"')"
 check "Đồng Nai sees the national update" "$NATIONAL_REF $NATIONAL_NEXT_REF" "$(update_to)"
 
 dongnai=$(designer)
