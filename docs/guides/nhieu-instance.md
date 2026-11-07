@@ -26,12 +26,12 @@ Script cũng bật OpenBao của quoc-gia (`docker compose --env-file .env.quoc-
 
 ## Cây chứng thư liên thông
 
-Chỉ quoc-gia giữ gốc `Gốc VNeGov (mô phỏng)`. Mỗi tỉnh có OpenBao riêng với `OPENBAO_OWNS_ROOT=false`; lần đầu khởi động, ứng dụng tỉnh sinh khoá CA trong OpenBao của mình, gửi CSR tới `BAO_FEDERATION_URL=http://openbao-quoc-gia:8200` bằng `BAO_FEDERATION_TOKEN`, kiểm chứng thư trả về có lên được gốc trong `TRUST_ROOTS` rồi mới nhận. Khoá riêng không rời OpenBao của tỉnh.
+Chỉ quoc-gia giữ gốc `Gốc VNeGov (mô phỏng)`. Mỗi tỉnh có OpenBao riêng với `OPENBAO_OWNS_ROOT=false`; lần đầu khởi động, ứng dụng tỉnh sinh khoá CA trong OpenBao của mình, đăng nhập `BAO_FEDERATION_URL=http://openbao-quoc-gia:8200` bằng AppRole của mình (`BAO_FEDERATION_ROLE_ID`, `BAO_FEDERATION_SECRET_ID`), gửi CSR, kiểm chứng thư trả về có lên được gốc trong `TRUST_ROOTS` rồi mới nhận. Khoá riêng không rời OpenBao của tỉnh.
 
 | Biến | Ở đâu | Ý nghĩa |
 |---|---|---|
-| `BAO_FEDERATION_TOKEN_HCM`, `BAO_FEDERATION_TOKEN_DONG_NAI` | `.env.quoc-gia` | Token mỗi tỉnh, OpenBao quoc-gia tạo lúc khởi động lần đầu (`platform/openbao/quoc-gia/federation.hcl`) |
-| `BAO_FEDERATION_TOKEN` | `.env.<tỉnh>` | Token của chính tỉnh đó, chỉ xin ký được CA mang `urn:vnegov:tinh:<id>` |
+| `BAO_FEDERATION_ROLE_ID_HCM`, `BAO_FEDERATION_SECRET_ID_HCM`, `BAO_FEDERATION_ROLE_ID_DONG_NAI`, `BAO_FEDERATION_SECRET_ID_DONG_NAI` | `.env.quoc-gia` | AppRole `lien-thong-<id>` của mỗi tỉnh, OpenBao quoc-gia tạo lúc khởi động lần đầu (`platform/openbao/quoc-gia/federation.hcl`); `secret_id` không hết hạn, mỗi lần đăng nhập được token 5 phút |
+| `BAO_FEDERATION_ROLE_ID`, `BAO_FEDERATION_SECRET_ID` | `.env.<tỉnh>` | AppRole của chính tỉnh đó, chỉ xin ký được CA tên `CA <tên tỉnh> (mô phỏng)` mang `urn:vnegov:tinh:<id>`, `pathlen:0`; bỏ tham số nào trong số đó cũng bị 403 |
 | `TRUST_ROOTS` | `.env.<tỉnh>` | Gốc quoc-gia, base64 của DER |
 
 Kiểm tra (mong đợi `OK`):
@@ -44,9 +44,11 @@ openssl verify -CAfile goc.pem tinh-hcm.pem
 
 Tỉnh đã có CA thì khởi động lại được cả khi quoc-gia đang dừng: CA nằm trong OpenBao của tỉnh, gốc nằm trong `.env`.
 
-**Thêm một tỉnh:** thêm một khối `initialize "federation-<id>"` vào `platform/openbao/quoc-gia/federation.hcl` (chép khối `hcm`, đổi `<id>` và tên biến), thêm `BAO_FEDERATION_TOKEN_<ID>` vào môi trường `openbao` trong `compose.source.yml` và một dòng `make_env` trong `init-instance.sh`. Self-init chỉ chạy khi kho trống, xem ADR 0014.
+**Thêm một tỉnh:** thêm một khối `initialize "federation-<id>"` vào `platform/openbao/quoc-gia/federation.hcl` (chép khối `hcm`, đổi `<id>`, tên `CA <tên tỉnh> (mô phỏng)` và tên biến), thêm `BAO_FEDERATION_ROLE_ID_<ID>`, `BAO_FEDERATION_SECRET_ID_<ID>` vào môi trường `openbao` trong `compose.source.yml` và một dòng `make_env` trong `init-instance.sh`. Self-init chỉ chạy khi kho trống, xem ADR 0014.
 
 **Gốc tin cậy đổi:** xoá volume `quoc-gia_openbao` thì quoc-gia sinh gốc mới, `init-instance.sh` in cảnh báo vì `TRUST_ROOTS` trong `.env.<tỉnh>` khác gốc hiện tại (script không tự sửa). Khi đó xoá dòng `TRUST_ROOTS` trong `.env.<tỉnh>`, chạy lại `init-instance.sh`, xoá volume `<tỉnh>_openbao` để tỉnh xin ký CA mới.
+
+**Đổi cấu hình tự khởi tạo** (`platform/openbao/init.hcl`, `platform/openbao/quoc-gia/federation.hcl`): OpenBao đã khởi tạo giữ cấu hình cũ, vì khối `initialize` chỉ chạy khi kho trống. Làm như «Gốc tin cậy đổi»: xoá volume `quoc-gia_openbao` và dòng `TRUST_ROOTS` của hai tỉnh, chạy lại `init-instance.sh` rồi `test-federation.sh` (script xoá `<tỉnh>_openbao`).
 
 Lệnh đầu dựng Nguồn quốc gia (`compose.source.yml`), hai instance cài gói quốc gia từ đó. Mọi lệnh `docker compose` của một instance phải có `--env-file .env.<id>`; thiếu thì Compose dùng nhầm `.env` của stack mặc định.
 
@@ -88,7 +90,7 @@ ENV_FILE=.env.hcm ./scripts/smoke.sh
 ./scripts/test-federation.sh
 ```
 
-Trước kịch bản trên, script kiểm cây chứng thư: ba instance trả cùng một `goc.crt`, CA của TP.HCM và Đồng Nai lên được gốc (`openssl verify`) với đúng tên và URI, token của TP.HCM xin URI của Đồng Nai, đổi `use_csr_values` hay `max_path_length` đều bị 403, CA tỉnh có `pathlen:0` và không cấp được tên nhà phát hành của Đồng Nai, và TP.HCM khởi động lại khi quoc-gia đang dừng vẫn giữ CA cũ (cùng serial).
+Trước kịch bản trên, script kiểm cây chứng thư: ba instance trả cùng một `goc.crt`, CA của TP.HCM và Đồng Nai lên được gốc (`openssl verify`) với đúng tên và URI, AppRole của TP.HCM xin URI hay tên của Đồng Nai, đổi `use_csr_values` hay `max_path_length`, bỏ `max_path_length` đều bị 403, CA tỉnh có `pathlen:0` và không cấp được tên nhà phát hành của Đồng Nai, và TP.HCM khởi động lại khi quoc-gia đang dừng vẫn giữ CA cũ (cùng serial).
 
 Script bắt đầu từ trạng thái sạch nên **xoá toàn bộ dữ liệu của `hcm` và `dong-nai`**: gỡ container rồi xoá đúng các volume `pgdata`, `s3data`, `jwks`, `openbao` của hai stack đó. OpenBao của quoc-gia được giữ vì gốc của nó đã ghi vào `TRUST_ROOTS`. Volume mô hình `vnegov_ollama` và stack mặc định không bị đụng tới. Khi xong, `hcm` và `dong-nai` vẫn chạy, Nguồn quốc gia đang dừng. Lần chạy sau, `up -d --build` dựng lại Nguồn quốc gia với danh sách bản phát hành mặc định `data/national/releases.json`; `.env.quoc-gia` không bị sửa.
 

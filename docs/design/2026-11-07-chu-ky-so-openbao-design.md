@@ -93,8 +93,8 @@ Gốc VNeGov (mô phỏng)                 OpenBao của quoc-gia, mount pki-roo
 - Dịch vụ `openbao` trong `docker-compose.yml` (và `compose.source.yml` cho quoc-gia), lưu dữ liệu bền trên volume, **không chạy chế độ dev**. Chỉ nghe trong mạng Docker; không mở cổng host trừ khi đặt biến cổng.
 - **Khởi tạo và mở khoá:** một dịch vụ một lần `openbao-init` (dùng image OpenBao, như `app-migrate` dùng image pgvector) chạy idempotent: `init` nếu chưa, mở khoá bằng khoá lấy từ `.env`, bật `transit`, `pki-tinh` (hoặc `pki-root` ở quoc-gia), `kv`, AppRole, chính sách cho app. Unseal key và root token nằm trong `.env` do `init-env.sh` / `init-instance.sh` sinh. ADR ghi rõ: **đây là mô phỏng**, triển khai thật dùng auto-unseal bằng HSM/KMS và không giữ root token.
 - **Một instance (README):** khi không có gốc ngoài, `openbao-init` tự dựng **cả gốc mô phỏng lẫn CA tỉnh** trong cùng OpenBao. Máy sạch chạy hai lệnh như cũ là có chữ ký PAdES hoạt động.
-- **Nhiều instance, thứ tự khởi tạo:** `init-instance.sh quoc-gia` tự bật riêng `openbao` + `openbao-init` của quoc-gia (`up -d --wait`), đợi gốc dựng xong, đọc chứng thư gốc và tạo token cho từng tỉnh rồi ghi vào `.env.<tỉnh>`. Vì vậy `TRUST_ROOTS` vẫn chỉ đến từ `.env`, và không có bước tay nào mới; `test-federation.sh` giữ thứ tự hiện tại.
-- **Nhiều instance:** quoc-gia dựng `pki-root` và chứng thư Bộ. CA tỉnh: `openbao-init` của tỉnh sinh CSR trung gian, gửi tới OpenBao của quoc-gia qua mạng `vnegov-federation` bằng một token chỉ được gọi `pki-root/root/sign-intermediate` cho đúng URI SAN của tỉnh đó (token do `init-instance.sh` cấp, nằm trong `.env.<id>`), rồi nhập chứng thư về. Ẩn dụ: tỉnh nộp hồ sơ xin chứng thư cho Ban Cơ yếu. Hướng dẫn nhiều instance vẫn dựng quoc-gia trước.
+- **Nhiều instance, thứ tự khởi tạo:** `init-instance.sh quoc-gia` tự bật riêng `openbao` + `openbao-init` của quoc-gia (`up -d --wait`), đợi gốc dựng xong, đọc chứng thư gốc và tạo AppRole liên thông cho từng tỉnh rồi ghi vào `.env.<tỉnh>`. Vì vậy `TRUST_ROOTS` vẫn chỉ đến từ `.env`, và không có bước tay nào mới; `test-federation.sh` giữ thứ tự hiện tại.
+- **Nhiều instance:** quoc-gia dựng `pki-root` và chứng thư Bộ. CA tỉnh: `openbao-init` của tỉnh sinh CSR trung gian, gửi tới OpenBao của quoc-gia qua mạng `vnegov-federation` bằng AppRole riêng của tỉnh, chỉ được gọi `pki-root/root/sign-intermediate` cho đúng tên và URI SAN của tỉnh đó (`role_id`/`secret_id` do `init-instance.sh` sinh, nằm trong `.env.<id>`), rồi nhập chứng thư về. Ẩn dụ: tỉnh nộp hồ sơ xin chứng thư cho Ban Cơ yếu. Hướng dẫn nhiều instance vẫn dựng quoc-gia trước.
 - **Gốc tin cậy để kiểm** nằm trong `.env` (`TRUST_ROOTS`: danh sách chứng thư gốc, base64 DER, ngăn bằng dấu phẩy). `init-instance.sh` điền chứng thư gốc của quoc-gia vào `.env` của mọi tỉnh; một instance tự điền gốc của nó. Kiểm chỉ cần các chứng thư này, không cần gọi OpenBao.
 - App nói chuyện với OpenBao qua một mô-đun mỏng `app/server/vault.js` (HTTP `fetch`, AppRole login, gia hạn token), không thêm thư viện client.
 
@@ -235,7 +235,7 @@ Mỗi PR: `npm test`, `reuse lint`, `smoke.sh`, `test-sql.sh`, `e2e.sh`, và t�
 ## 16. Quyết định của người viết, cần xem khi duyệt
 
 - Gói có chuỗi hợp lệ cài được không cần thêm nguồn; bỏ `NATIONAL_PUBLIC_KEY` (mục 6.2).
-- `init-instance.sh quoc-gia` tự bật OpenBao của quoc-gia để lấy gốc và cấp token cho tỉnh (mục 5).
+- `init-instance.sh quoc-gia` tự bật OpenBao của quoc-gia để lấy gốc và cấp AppRole liên thông cho tỉnh (mục 5).
 - Giấy hợp lệ khi đủ hai chữ ký cùng một CA tỉnh, đúng phạm vi, phủ toàn tệp (mục 8).
 - Tỉnh nhân bản CRL của gốc, `nextUpdate` 30 ngày (mục 9).
 
@@ -243,7 +243,7 @@ Mỗi PR: `npm test`, `reuse lint`, `smoke.sh`, `test-sql.sh`, `e2e.sh`, và t�
 - Định danh và phạm vi bằng URI SAN `urn:vnegov:…` (mục 4, 6.3).
 - PAdES B-B, không TSA, không LTV, không OCSP.
 - OpenBao không dev mode, mở khoá bằng khoá trong `.env` (mô phỏng, ghi trong ADR).
-- CA tỉnh xin ký qua mạng liên thông bằng token giới hạn; chế độ `--goc-ngoai` cho gốc thật.
+- CA tỉnh xin ký qua mạng liên thông bằng AppRole giới hạn; chế độ `--goc-ngoai` cho gốc thật.
 - Một instance tự dựng cả gốc mô phỏng lẫn CA tỉnh.
 - Chứng thư lá cấp lười, tự cấp lại khi còn dưới 30 ngày.
 - Danh mục được ký (đóng giới hạn M02).
