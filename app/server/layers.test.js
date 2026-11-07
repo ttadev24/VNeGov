@@ -264,16 +264,17 @@ const CC = 'cong-chuc'
 const LD = 'lanh-dao'
 const flowErrs = (steps, extra) => guardErrors(g({ steps, ...extra })).join('\n')
 test('guards name the structural problems of a flow in Vietnamese', () => {
-  assert.match(flowErrs(STEPS.slice(0, 2)), /Lãnh đạo/)
+  assert.match(flowErrs(flowOf(['a', MC], ['b', CC], ['c', CC])), /Lãnh đạo/)
   assert.match(flowErrs([STEPS[1], STEPS[0], STEPS[2]]), /Bước đầu/)
-  assert.match(flowErrs(flowOf(['a', MC], ['b', LD])), /cong-chuc.*trước bước ký/)
+  assert.match(flowErrs(flowOf(['a', MC], ['b', MC], ['c', LD])), /cong-chuc.*trước bước ký/)
   assert.match(flowErrs(flowOf(['a', MC], ['b', CC], ['c', LD], ['d', CC])), /Bước 4/)
   assert.match(flowErrs([...STEPS, RESULT, RESULT]), /Bước 5/)
 })
-test('guards count the steps: 2 to 12', () => {
-  assert.match(flowErrs(flowOf(['a', MC])), /từ 2 đến 12/)
+test('guards count the steps: 3 to 12', () => {
+  assert.match(flowErrs(flowOf(['a', MC])), /từ 3 đến 12/)
+  assert.match(flowErrs(flowOf(['a', MC], ['b', LD])), /từ 3 đến 12/)
   const many = (n) => flowOf(['s0', MC], ...Array.from({ length: n - 3 }, (_, i) => [`s${i + 1}`, CC]), ['sl', LD], ['sm', MC])
-  assert.match(flowErrs(many(13)), /từ 2 đến 12/)
+  assert.match(flowErrs(many(13)), /từ 3 đến 12/)
   assert.deepEqual(guardErrors(g({ steps: many(12) })), [])
   assert.deepEqual(guardErrors(g({ steps: flowOf(['a', MC], ['b', CC], ['c', CC], ['d', LD], ['e', MC]) })), [])
 })

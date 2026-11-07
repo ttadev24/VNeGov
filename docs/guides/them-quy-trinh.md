@@ -80,6 +80,6 @@ Bấm **Thêm trường** cho từng ô của tờ khai, kéo để đổi thứ
 
 ## Giới hạn
 
-- Thủ tục mới nhận luồng mặc định ba bước (tiếp nhận, thẩm định, ký). Trình thiết kế hiện đủ các bước của luồng và chỉ sửa số giờ; khi lưu, luồng và nhánh xác minh được giữ nguyên. Luồng từ 2 đến 12 bước khai báo trong `x:flow` của tệp thủ tục hoặc `buoc` của `luong.yaml`, chưa thêm, xoá hay đổi thứ tự bước được trên giao diện; luật hợp lệ của luồng ở README, mục Luồng từ 2 đến 12 bước. Bước song song hay nhiều nhánh phải sửa `toBpmn` trong `app/server/designer.js`, tức sửa mã ([ADR 0010](../adr/0010-thiet-ke-thu-tuc.md)).
+- Thủ tục mới nhận luồng mặc định ba bước (tiếp nhận, thẩm định, ký). Trình thiết kế hiện đủ các bước của luồng và chỉ sửa số giờ; khi lưu, luồng và nhánh xác minh được giữ nguyên. Luồng từ 3 đến 12 bước khai báo trong `x:flow` của tệp thủ tục hoặc `buoc` của `luong.yaml`, chưa thêm, xoá hay đổi thứ tự bước được trên giao diện; luật hợp lệ của luồng ở README, mục Luồng từ 3 đến 12 bước. Bước song song hay nhiều nhánh phải sửa `toBpmn` trong `app/server/designer.js`, tức sửa mã ([ADR 0010](../adr/0010-thiet-ke-thu-tuc.md)).
 - Thêm một văn bản hoặc Điều mới vào kho là thêm vào `app/data/laws/` (chép nguyên văn từ nguồn chính thức, ghi `sourceUrl` và `checkedAt`) rồi khởi động lại ứng dụng; trình thiết kế không nhập điều luật.
 - Mỗi lần xuất bản nội dung khác tạo một phiên bản quy trình mới trong Flowable; hồ sơ đang chạy giữ phiên bản cũ.

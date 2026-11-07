@@ -222,7 +222,7 @@ function hoursError(at, hours, limit) {
   return null
 }
 
-const MIN_STEPS = 2
+const MIN_STEPS = 3
 const MAX_STEPS = 12
 const MAX_NAME = 80
 

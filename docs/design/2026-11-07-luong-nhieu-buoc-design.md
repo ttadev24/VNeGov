@@ -49,7 +49,7 @@ Quy trình nội bộ thật có số dòng khác nhau theo tỉnh. M04 giả đ
 
 **Luồng hợp lệ** (`flowErrors`, thông báo tiếng Việt):
 
-1. Từ 2 đến 12 bước.
+1. Từ 3 đến 12 bước (Một cửa, Công chức, Lãnh đạo là tối thiểu theo luật 2, 3 và 4).
 2. Bước đầu có vai `mot-cua`.
 3. Có ít nhất một bước `lanh-dao`. **Bước `lanh-dao` cuối cùng là bước ký duyệt.** Các bước `lanh-dao` trước nó là bước thường.
 4. Có ít nhất một bước `cong-chuc` trước bước ký duyệt, vì `ai-notes`, từ chối và nhánh xác minh gắn vào bước loại này.
@@ -104,7 +104,7 @@ Quyền giữ như M04: vai thuộc `candidateGroups` của tác vụ và đúng
 
 ## 7. Lựa chọn của tôi (bạn rà lại)
 
-1. Tối đa 12 bước, tối thiểu 2.
+1. Tối đa 12 bước, tối thiểu 3. Ghi chú 2026-11-07: bản đầu ghi tối thiểu 2, nhưng lựa chọn 9 cùng luật 2 và 3 ở mục 3 khiến hai bước không thể hợp lệ, nên mức sàn đổi thành 3 trong mã và tài liệu.
 2. Bước đầu bắt buộc là Một cửa; bước Lãnh đạo cuối cùng là ký duyệt; Lãnh đạo chỉ chuyển tiếp hoặc trả về, không yêu cầu bổ sung, không từ chối (như M04).
 3. Yêu cầu bổ sung được ở bước Một cửa và Công chức trước bước ký; từ chối chỉ ở bước Công chức.
 4. Sau bước ký không có trả về.
