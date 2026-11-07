@@ -85,7 +85,8 @@ export async function trustRoots(env, vault) {
   })
   const pem = res?.data?.certificate
   if (!pem) throw new Error('Không có gốc tin cậy: đặt TRUST_ROOTS trong .env hoặc để OpenBao tự giữ gốc (OPENBAO_OWNS_ROOT=true)')
-  return [pem]
+  // Same bytes as a root from TRUST_ROOTS, so every instance serves an identical goc.crt.
+  return [derB64ToPem(pemToDerB64(pem))]
 }
 
 // Written on every boot so a changed role or URL takes effect without wiping OpenBao.

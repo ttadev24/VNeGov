@@ -24,7 +24,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { catalogLd } from './ld.js'
 import { nationalFiles } from './layers.js'
 import { NATIONAL, buildPackage, fileNameOf, keyFromSeed, readPackage, refOf } from './package.js'
+import { ensureConfig, ensureLeaf, trustRoots } from './pki.js'
 import { articleId, readData } from './seed.js'
+import { vaultFromEnv } from './vault.js'
 
 const APP_DIR = fileURLToPath(new URL('..', import.meta.url))
 const DEFAULT_RELEASES = 'data/national/releases.json'
@@ -60,7 +62,7 @@ export function buildNationalSource({ releases, readData: read, key, publisher }
 }
 
 // Lookups go through the in-memory map only, so a client-supplied name never reaches the disk.
-export const nationalServer = ({ catalog, archives }) => createServer((req, res) => {
+export const nationalServer = ({ catalog, archives, rootPem }) => createServer((req, res) => {
   if (req.method !== 'GET') return res.writeHead(405, { allow: 'GET' }).end()
   let pathname
   try {
@@ -69,12 +71,32 @@ export const nationalServer = ({ catalog, archives }) => createServer((req, res)
     // A request line such as `GET //` is not a valid URL; a client must not be able to take the source down with it.
     return res.writeHead(400).end()
   }
+  if (pathname === '/pki/goc.crt' && rootPem) return res.writeHead(200, { 'content-type': 'application/x-pem-file' }).end(rootPem)
   const name = pathname.startsWith(PREFIX) ? pathname.slice(PREFIX.length) : null
   if (name === 'catalog.jsonld') return res.writeHead(200, { 'content-type': 'application/ld+json' }).end(JSON.stringify(catalog))
   const gz = name === null ? undefined : archives.get(name)
   if (!gz) return res.writeHead(404).end()
   return res.writeHead(200, { 'content-type': 'application/gzip' }).end(gz)
 })
+
+// The national publisher certificate comes from the root this instance holds; OpenBao may still be starting.
+async function ensureNationalPki(env) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const vault = vaultFromEnv(env)
+      await ensureConfig(vault, { instanceId: 'quoc-gia', ownsRoot: true })
+      const [rootPem] = await trustRoots(env, vault)
+      const publisher = await ensureLeaf(vault, {
+        key: 'nha-phat-hanh-quoc-gia', mount: 'pki-root', cn: 'Bộ Tư pháp (mô phỏng)', uri: 'urn:vnegov:nha-phat-hanh:quoc-gia', ttl: '17520h',
+      })
+      return { rootPem, publisher }
+    } catch (e) {
+      if (attempt >= 60) throw e
+      console.warn(`OpenBao chưa sẵn sàng (lần ${attempt}): ${e.message}`)
+      await new Promise((r) => setTimeout(r, 5000))
+    }
+  }
+}
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const seed = process.env.PACKAGE_SIGNING_SEED
@@ -88,6 +110,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     key: keyFromSeed(seed),
     publisher: NATIONAL,
   })
+  const { rootPem } = await ensureNationalPki(process.env)
   const port = Number(process.env.PORT ?? 8000)
-  nationalServer(source).listen(port, '0.0.0.0', () => console.log(`Nguồn quốc gia: ${source.archives.size} gói trên cổng ${port}`))
+  nationalServer({ ...source, rootPem }).listen(port, '0.0.0.0', () => console.log(`Nguồn quốc gia: ${source.archives.size} gói trên cổng ${port}`))
 }

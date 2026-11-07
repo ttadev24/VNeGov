@@ -80,6 +80,7 @@ services:
       # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
       OPENBAO_URL: ${OPENBAO_URL:-http://openbao:8200}
+      OPENBAO_OWNS_ROOT: ${OPENBAO_OWNS_ROOT:-true}
       BAO_APP_ROLE_ID: ${BAO_APP_ROLE_ID:?run scripts/init-env.sh}
       BAO_APP_SECRET_ID: ${BAO_APP_SECRET_ID:?run scripts/init-env.sh}
       TRUST_ROOTS: ${TRUST_ROOTS:-}

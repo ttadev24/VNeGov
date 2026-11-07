@@ -233,6 +233,12 @@ test('trustRoots reads TRUST_ROOTS before the local root', async () => {
   await assert.rejects(trustRoots({ TRUST_ROOTS: 'abc' }, vault), /TRUST_ROOTS/)
 })
 
+test('the local root comes back in the same bytes as one from TRUST_ROOTS', async () => {
+  // OpenBao returns the PEM without a trailing newline.
+  const vault = fakeVault({ reads: { 'pki-root/cert/ca': { data: { certificate: ROOT.trimEnd() } } } })
+  assert.deepEqual(await trustRoots({}, vault), await trustRoots({ TRUST_ROOTS: pemToDerB64(ROOT) }, vault))
+})
+
 test('ensureConfig writes the pki-tinh role and CRL URL on every call, and pki-root only when the instance owns the root', async () => {
   const role = {
     allow_any_name: true, enforce_hostnames: false, allowed_uri_sans: ['urn:vnegov:*'], key_type: 'any',

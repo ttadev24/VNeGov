@@ -75,16 +75,53 @@ wait_ready() { # <id> <app> <keycloak port> <user>
 # First, because a fresh clone has no .env.<id> and compose refuses a missing env file; existing files are kept as they are.
 ./scripts/init-instance.sh
 
-echo "This wipes the data of the hcm and dong-nai demo stacks (volumes pgdata, s3data, jwks of each)."
+# quoc-gia's OpenBao is kept: it holds the root pinned in TRUST_ROOTS of .env.hcm and .env.dong-nai.
+echo "This wipes the data of the hcm and dong-nai demo stacks (volumes pgdata, s3data, jwks, openbao of each)."
 for id in hcm dong-nai; do
   stack "$id" rm -sf
-  docker volume rm -f "${id}_pgdata" "${id}_s3data" "${id}_jwks" >/dev/null
+  docker volume rm -f "${id}_pgdata" "${id}_s3data" "${id}_jwks" "${id}_openbao" >/dev/null
 done
 
 for id in quoc-gia hcm dong-nai; do stack "$id" up -d --build; done
 
 wait_ready hcm "$HCM" 8180 quantri
 wait_ready dong-nai "$DONG_NAI" 8280 quantri.dongnai
+# The certificate tree is built after the national source row is written, so it may answer 503 for a moment.
+pki_get() { # <base url> <file> <out>
+  for _ in $(seq 60); do
+    [ "$(curl -s -o "$3" -w '%{http_code}' --max-time 10 "$1/pki/$2")" = 200 ] && return
+    sleep 2
+  done
+  fail "$1/pki/$2 does not answer 200"
+}
+subject() { openssl x509 -in "$1" -noout -subject -nameopt utf8,sep_comma_plus; }
+serial() { openssl x509 -in "$1" -noout -serial; }
+pki_get http://localhost:8300 goc.crt "$work/goc-quoc-gia.pem"
+for id in hcm dong-nai; do
+  port=$([ "$id" = hcm ] && echo 8100 || echo 8200)
+  pki_get "http://localhost:$port" goc.crt "$work/goc-$id.pem"
+  pki_get "http://localhost:$port" tinh.crt "$work/tinh-$id.pem"
+done
+check "pki: the three instances serve the same root" 1 "$(sha256sum "$work"/goc-*.pem | awk '{print $1}' | sort -u | wc -l | xargs)"
+check "pki: the TP.HCM CA chains to the national root" OK "$(openssl verify -CAfile "$work/goc-quoc-gia.pem" "$work/tinh-hcm.pem" | awk '{print $2}')"
+check "pki: the Đồng Nai CA chains to the national root" OK "$(openssl verify -CAfile "$work/goc-quoc-gia.pem" "$work/tinh-dong-nai.pem" | awk '{print $2}')"
+check "pki: the TP.HCM CA is named for it" true "$(subject "$work/tinh-hcm.pem" | grep -qF 'CA TP.HCM (mô phỏng)' && echo true || echo false)"
+check "pki: the Đồng Nai CA is named for it" true "$(subject "$work/tinh-dong-nai.pem" | grep -qF 'CA Đồng Nai (mô phỏng)' && echo true || echo false)"
+check "pki: the TP.HCM CA carries its URI" URI:urn:vnegov:tinh:hcm "$(openssl x509 -in "$work/tinh-hcm.pem" -noout -ext subjectAltName | tail -1 | xargs)"
+check "pki: the Đồng Nai CA carries its URI" URI:urn:vnegov:tinh:dong-nai "$(openssl x509 -in "$work/tinh-dong-nai.pem" -noout -ext subjectAltName | tail -1 | xargs)"
+# The TP.HCM token passes the policy for its own URI (the dummy CSR then fails with 400, so nothing is issued) and not for Đồng Nai's.
+sign_as_hcm() { # <uri>: prints the status quoc-gia's OpenBao gives
+  stack hcm exec -T -e URI="$1" app node -e '
+fetch(`${process.env.BAO_FEDERATION_URL}/v1/pki-root/root/sign-intermediate`, {
+  method: "POST",
+  headers: { "X-Vault-Token": process.env.BAO_FEDERATION_TOKEN, "Content-Type": "application/json" },
+  body: JSON.stringify({ csr: "not a csr", common_name: "CA (mô phỏng)", uri_sans: process.env.URI, ttl: "43800h", format: "pem", use_csr_values: false }),
+}).then((r) => process.stdout.write(String(r.status)))
+'
+}
+check "pki: the TP.HCM token may ask for its own URI" 400 "$(sign_as_hcm urn:vnegov:tinh:hcm)"
+check "pki: the TP.HCM token cannot ask for the Đồng Nai URI" 403 "$(sign_as_hcm urn:vnegov:tinh:dong-nai)"
+
 hcm=$(token 8180 quantri hcm)
 dongnai=$(token 8280 quantri.dongnai dong-nai)
 check "Đồng Nai starts without the procedure" 0 "$(sql dong-nai "select count(*) from api.services where code = '2.000815'")"
@@ -104,6 +141,12 @@ post "$DONG_NAI" "$dongnai" /sources/refresh '{}' > "$work/sources.json"
 check "both sources are healthy" "hcm quoc-gia" "$(jq -r '[.[] | select(.last_error == null and .last_ok_at != null) | .publisher_id] | sort | join(" ")' "$work/sources.json")"
 
 stack quoc-gia stop
+
+# A province restarts on its own: its CA is already in its OpenBao, and the root it trusts is in .env.
+stack hcm restart app >/dev/null 2>&1
+pki_get "$HCM" tinh.crt "$work/tinh-hcm-2.pem"
+check "pki: TP.HCM restarts without the national instance" running "$(docker inspect -f '{{.State.Status}}' "$(stack hcm ps -q app)")"
+check "pki: TP.HCM keeps its CA across the restart" "$(serial "$work/tinh-hcm.pem")" "$(serial "$work/tinh-hcm-2.pem")"
 
 post "$DONG_NAI" "$dongnai" /sources/refresh '{}' > "$work/sources.json"
 check "national source reports the outage" "$UNREACHABLE" "$(jq -r '.[] | select(.publisher_id == "quoc-gia") | .last_error' "$work/sources.json")"
