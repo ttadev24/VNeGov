@@ -156,7 +156,7 @@ Người dùng chốt:
    - Dòng gói ở thẻ Tìm thay chip "Nhà phát hành tin cậy" bằng một trong bốn: `✓ Ký bởi «CN»`; `✓ Ngoài gốc, tin bằng dấu vân tay`; `! Ngoài gốc, chưa tin cậy` (dẫn sang thẻ Nguồn); `✕ Chứng thư không hợp lệ` kèm lý do ngắn.
    - Hộp xác nhận cài/lấy về có khối "Chữ ký": ký bởi, chuỗi rút gọn "«lá» ← «CA» ← Gốc VNeGov (mô phỏng)", hạn chứng thư, nhãn "Gốc mô phỏng" luôn hiện.
    - Thẻ Đã cài: gói có chứng thư hết hạn hiện chip vàng "Chứng thư nhà phát hành đã hết hạn, gói vẫn chạy".
-   - Thẻ Nguồn: mỗi nguồn ghi "Danh mục ký bởi «CN», lúc …" hoặc chip "Danh mục chưa ký", cảnh báo 7 ngày. Thêm nguồn có chuỗi hợp lệ: xem trước hiện tên cơ quan và chuỗi, nút Thêm không cần dấu vân tay; nguồn `ngoai-` giữ ô dấu vân tay của M02.
+   - Thẻ Nguồn: mỗi nguồn ghi "Danh mục ký bởi «CN», lúc …", "Danh mục ký bằng khoá đã ghim, lúc …" (nguồn `ngoai-`, ký Ed25519) hoặc chip "Danh mục chưa ký", cảnh báo 7 ngày. Thêm nguồn có chuỗi hợp lệ: xem trước hiện tên cơ quan và chuỗi, nút Thêm không cần dấu vân tay; nguồn `ngoai-` giữ ô dấu vân tay của M02.
    - Xưởng, hộp xuất bản: dòng "Sẽ ký bằng: «CN», chứng thư đến …".
 6. **Gói `ngoai-` đến qua mirror.** Mục gói `ngoai-` trong danh mục mang tên và khoá công khai Ed25519 của nhà phát hành đó. Chip `! Ngoài gốc, chưa tin cậy` có nút "Tin cậy nhà phát hành" mở đúng ô đối chiếu dấu vân tay của M02; khoá đã ghim thì không đổi được. Niềm tin vẫn đến từ dấu vân tay báo qua kênh khác, không từ mirror.
 
