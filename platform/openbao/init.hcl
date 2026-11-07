@@ -59,6 +59,28 @@ initialize "approle" {
         path "pki-root/*"        { capabilities = ["create", "read", "update", "list"] }
         path "kv/data/app"       { capabilities = ["create", "read", "update"] }
         path "kv/metadata/app"   { capabilities = ["create", "read", "update"] }
+        # The grants above would also issue past a role's names (sign-verbatim), hand out private
+        # keys (issue, exported) or make a second root; deny wins over them.
+        path "pki-tinh/sign-verbatim*"               { capabilities = ["deny"] }
+        path "pki-tinh/issuer/+/sign-verbatim*"      { capabilities = ["deny"] }
+        path "pki-tinh/issue/*"                      { capabilities = ["deny"] }
+        path "pki-tinh/issuer/+/issue/*"             { capabilities = ["deny"] }
+        path "pki-tinh/+/generate/exported"          { capabilities = ["deny"] }
+        path "pki-tinh/issuers/generate/+/exported"  { capabilities = ["deny"] }
+        path "pki-tinh/keys/generate/exported"       { capabilities = ["deny"] }
+        path "pki-tinh/root/sign-self-issued"        { capabilities = ["deny"] }
+        path "pki-tinh/issuer/+/sign-self-issued"    { capabilities = ["deny"] }
+        path "pki-root/sign-verbatim*"               { capabilities = ["deny"] }
+        path "pki-root/issuer/+/sign-verbatim*"      { capabilities = ["deny"] }
+        path "pki-root/issue/*"                      { capabilities = ["deny"] }
+        path "pki-root/issuer/+/issue/*"             { capabilities = ["deny"] }
+        path "pki-root/+/generate/exported"          { capabilities = ["deny"] }
+        path "pki-root/issuers/generate/+/exported"  { capabilities = ["deny"] }
+        path "pki-root/keys/generate/exported"       { capabilities = ["deny"] }
+        path "pki-root/root/sign-self-issued"        { capabilities = ["deny"] }
+        path "pki-root/issuer/+/sign-self-issued"    { capabilities = ["deny"] }
+        path "pki-root/root/generate/*"              { capabilities = ["deny"] }
+        path "pki-root/issuers/generate/root/*"      { capabilities = ["deny"] }
       POLICY
     }
   }

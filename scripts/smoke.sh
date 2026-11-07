@@ -70,6 +70,15 @@ else
   echo "ok   vault: root CA skipped, the national instance holds it"
 fi
 
+# The app's own AppRole: the secret goes through stdin and the token through the environment, never argv.
+app_token=$(printf '{"role_id":"%s","secret_id":"%s"}' "$BAO_APP_ROLE_ID" "$BAO_APP_SECRET_ID" |
+  docker compose --env-file "$ENV_FILE" exec -T -e BAO_ADDR=http://127.0.0.1:8200 openbao bao write -field=token auth/approle/login -)
+app_bao() { BAO_TOKEN=$app_token docker compose --env-file "$ENV_FILE" exec -T -e BAO_TOKEN -e BAO_ADDR=http://127.0.0.1:8200 openbao bao "$@" 2>&1; }
+check "vault: the app logs in with its AppRole" true "$(app_bao token lookup -format=json | jq '.data.policies | index("vnegov-app") != null')"
+denied() { local out; out=$(app_bao write "$1" common_name=x) || true; grep -q 'Code: 403' <<<"$out" && echo 403 || echo allowed; }
+check "vault: the app cannot have a key issued out of OpenBao" 403 "$(denied pki-tinh/issue/vnegov-la)"
+check "vault: the app cannot sign past the role's names" 403 "$(denied pki-tinh/sign-verbatim)"
+
 bucket="smoke-$RANDOM"
 code -X PUT "http://localhost:${S3_PORT:-8333}/$bucket" >/dev/null
 echo hello | curl -s -o /dev/null -X PUT --data-binary @- "http://localhost:${S3_PORT:-8333}/$bucket/hello.txt"
