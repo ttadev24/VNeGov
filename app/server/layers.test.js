@@ -166,6 +166,11 @@ test('the verification branch survives provinceFiles, the package and compose', 
   assert.equal('xac_minh' in parse(plain.get('luong.yaml').toString()), false)
   assert.equal(compose(NATIONAL_PKG, await packed('tinh', plain)).service['x:xacMinh'], undefined)
 })
+test('xac_minh.buoc survives provinceFiles, the package and compose', async () => {
+  const xacMinh = { buoc: 'tham-dinh', vai: 'cong-chuc', so_gio: 4 }
+  const files = provinceFiles({ ...base, 'x:xacMinh': xacMinh }, NATIONAL_PKG, [{ id: 'nd-23-2015/dieu-5', text: 'Điều 5... nội dung dài hơn đoạn trích' }])
+  assert.deepEqual(compose(NATIONAL_PKG, await packed('tinh', files)).service['x:xacMinh'], xacMinh)
+})
 test('nationalFiles then provinceFiles then compose gives the bundled 2.000815 back', async () => {
   const s = readJson('../data/services/2.000815.jsonld')
   const articles = s.legislation.map((id) => ({ id, text: `văn bản ${id}` }))
@@ -250,19 +255,50 @@ test('guards reject a flow longer than the deadline', () => {
   assert.match(guardErrors(g({ flow: [4, 4, 4] }))[0], /vượt/)
 })
 test('guards reject an excerpt that is not verbatim', () => { assert.match(guardErrors(g({ trich: 'bịa' }))[0], /nguyên văn/) })
-for (const step of [{ so_gio: 'x' }, { so_gio: -1 }, { so_gio: 1.3 }, { so_gio: 8 }, { so_gio: 1e9 }, { vai: 'la' }, { vai: 'lanh-dao' }, { ma: 'xu-ly' }]) {
+for (const step of [{ so_gio: 'x' }, { so_gio: -1 }, { so_gio: 1.3 }, { so_gio: 8 }, { so_gio: 1e9 }, { vai: 'la' }, { vai: 'lanh-dao' }, { ma: 'Xu-ly' }]) {
   test(`guards reject the flow step ${JSON.stringify(step)}`, () => { assert.equal(guardErrors(g({ step })).length, 1) })
 }
-test('guards name the missing, misordered and unknown steps in Vietnamese', () => {
-  assert.match(guardErrors(g({ steps: STEPS.slice(0, 2) })).join(), /ky/)
-  assert.ok(guardErrors(g({ steps: [STEPS[1], STEPS[0], STEPS[2]] })).length >= 1)
-  assert.match(guardErrors(g({ steps: [{ ma: 'xu-ly', ten: 'Xử lý', vai: 'cong-chuc', so_gio: 7 }] })).join(), /xu-ly/)
-  assert.match(guardErrors(g({ steps: [...STEPS, RESULT, RESULT] })).join(), /Bước 5/)
-  assert.match(guardErrors(g({ steps: [...STEPS, { ...RESULT, ma: 'la' }] })).join(), /"la"/)
+const flowOf = (...pairs) => pairs.map(([ma, vai], i) => ({ ma, ten: `Bước ${i + 1}`, vai, so_gio: 0.5 }))
+const MC = 'mot-cua'
+const CC = 'cong-chuc'
+const LD = 'lanh-dao'
+const flowErrs = (steps, extra) => guardErrors(g({ steps, ...extra })).join('\n')
+test('guards name the structural problems of a flow in Vietnamese', () => {
+  assert.match(flowErrs(STEPS.slice(0, 2)), /Lãnh đạo/)
+  assert.match(flowErrs([STEPS[1], STEPS[0], STEPS[2]]), /Bước đầu/)
+  assert.match(flowErrs(flowOf(['a', MC], ['b', LD])), /cong-chuc.*trước bước ký/)
+  assert.match(flowErrs(flowOf(['a', MC], ['b', CC], ['c', LD], ['d', CC])), /Bước 4/)
+  assert.match(flowErrs([...STEPS, RESULT, RESULT]), /Bước 5/)
+})
+test('guards count the steps: 2 to 12', () => {
+  assert.match(flowErrs(flowOf(['a', MC])), /từ 2 đến 12/)
+  const many = (n) => flowOf(['s0', MC], ...Array.from({ length: n - 3 }, (_, i) => [`s${i + 1}`, CC]), ['sl', LD], ['sm', MC])
+  assert.match(flowErrs(many(13)), /từ 2 đến 12/)
+  assert.deepEqual(guardErrors(g({ steps: many(12) })), [])
+  assert.deepEqual(guardErrors(g({ steps: flowOf(['a', MC], ['b', CC], ['c', CC], ['d', LD], ['e', MC]) })), [])
+})
+test('guards reject bad step codes and names', () => {
+  const withStep = (over) => [STEPS[0], { ...STEPS[1], ...over }, STEPS[2]]
+  for (const ma of ['1a', 'start', 'xac-minh', 'issue', 'ai-notes', 'supplement', 'end-approved', 'end-rejected', 'tiếp', 'a_b', '', 'a'.repeat(41)]) {
+    assert.match(flowErrs(withStep({ ma })), /Bước 2/, ma)
+  }
+  assert.match(flowErrs(withStep({ ma: 'tiep-nhan' })), /trùng/)
+  assert.match(flowErrs(withStep({ ten: '' })), /tên/)
+  assert.match(flowErrs(withStep({ ten: '   ' })), /tên/)
+  assert.match(flowErrs(withStep({ ten: 'x'.repeat(81) })), /tên/)
+  assert.deepEqual(guardErrors(g({ steps: withStep({ ma: 'a'.repeat(40), ten: 'x'.repeat(80) }) })), [])
+})
+test('guards accept any flow shape: the last lanh-dao signs and earlier ones are ordinary', () => {
+  assert.deepEqual(guardErrors(g({ steps: flowOf(['a', MC], ['b', CC], ['c', LD], ['d', LD]) })), [])
+  assert.deepEqual(guardErrors(g({ steps: flowOf(['a', MC], ['b', MC], ['c', CC], ['d', CC], ['e', LD], ['f', LD], ['g', MC], ['h', MC]) })), [])
+  assert.deepEqual(guardErrors(g({ steps: flowOf(['a', MC], ['b', CC], ['c', LD], ['xu-ly', MC]) })), [])
 })
 test('guards accept the result step at the end with or without it', () => {
   assert.deepEqual(guardErrors(g({ steps: [...STEPS, RESULT] })), [])
   assert.deepEqual(guardErrors(g({ steps: [...STEPS, { ...RESULT, vai: 'cong-chuc' }] })).length, 1)
+})
+test('guards reject an own step named tra-ket-qua when the result step would be added', () => {
+  assert.match(flowErrs(flowOf(['tra-ket-qua', MC], ['b', CC], ['c', LD])), /tra-ket-qua/)
 })
 test('guards check the verification branch on its own, outside the total', () => {
   assert.deepEqual(guardErrors(g({ xacMinh: { vai: 'cong-chuc', so_gio: 4 } })), [])
@@ -271,6 +307,16 @@ test('guards check the verification branch on its own, outside the total', () =>
   for (const xacMinh of [{ vai: 'lanh-dao', so_gio: 4 }, { vai: 'cong-chuc', so_gio: 1.3 }, { vai: 'cong-chuc', so_gio: -1 }, { vai: 'cong-chuc', so_gio: 1e9 }, { vai: 'cong-chuc' }, 'abc', []]) {
     assert.equal(guardErrors(g({ xacMinh })).length, 1, JSON.stringify(xacMinh))
   }
+})
+test('guards check xac_minh.buoc: a clerk step before the sign step, or absent', () => {
+  const steps = flowOf(['nhan', MC], ['kiem-tra', CC], ['tham-dinh', CC], ['trinh-ky', LD], ['ky', LD], ['tra', MC])
+  const xm = (buoc) => ({ vai: 'cong-chuc', so_gio: 1, buoc })
+  assert.deepEqual(guardErrors(g({ steps, xacMinh: xm('tham-dinh') })), [])
+  assert.deepEqual(guardErrors(g({ steps, xacMinh: xm(undefined) })), [])
+  for (const bad of ['trinh-ky', 'ky', 'tra', 'nhan', 'khong-co', 7]) {
+    assert.equal(guardErrors(g({ steps, xacMinh: xm(bad) })).length, 1, String(bad))
+  }
+  assert.match(guardErrors(g({ steps, xacMinh: xm('khong-co') })).join(), /khong-co/)
 })
 test('guards still bound hours by an absurd limit when the deadline has no hour value', () => {
   assert.deepEqual(guardErrors(g({ processingTime: 'P1M', flow: [1, 1, 1], xacMinh: { vai: 'cong-chuc', so_gio: 20 } })), [])

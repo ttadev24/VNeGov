@@ -1,26 +1,21 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "luong.yaml: lớp tỉnh, các bước xử lý (bản nháp)",
-  "description": "Một ngày làm việc là số giờ của lịch làm việc (mặc định 7,5 giờ). Ba bước đầu cố định theo thứ tự; tra-ket-qua (mot-cua) là bước cuối tuỳ chọn. xac_minh là nhánh tuỳ chọn của công chức thẩm định, không tính vào tổng đường chính.",
+  "description": "Một ngày làm việc là số giờ của lịch làm việc (mặc định 7,5 giờ). Luồng có từ 2 đến 12 bước, mã bước không trùng nhau và không là mã dành riêng (supplement, ai-notes, issue, xac-minh, start, end-approved, end-rejected). Bước đầu thuộc vai mot-cua; bước lanh-dao cuối cùng là bước ký duyệt; có ít nhất một bước cong-chuc trước bước ký; sau bước ký chỉ có bước mot-cua (nếu không có, hệ thống tự thêm bước tra-ket-qua). Schema này không biểu diễn được các ràng buộc về thứ tự vai và mã trùng; máy chủ kiểm chúng lúc xuất bản. xac_minh là nhánh tuỳ chọn của một bước cong-chuc trước bước ký (mặc định bước cong-chuc đầu tiên), không tính vào tổng đường chính.",
   "type": "object",
   "required": ["buoc"],
   "properties": {
     "buoc": {
       "type": "array",
-      "minItems": 3,
-      "maxItems": 4,
-      "prefixItems": [
-        { "$ref": "#/$defs/buoc", "properties": { "ma": { "const": "tiep-nhan" }, "vai": { "const": "mot-cua" } } },
-        { "$ref": "#/$defs/buoc", "properties": { "ma": { "const": "tham-dinh" }, "vai": { "const": "cong-chuc" } } },
-        { "$ref": "#/$defs/buoc", "properties": { "ma": { "const": "ky" }, "vai": { "const": "lanh-dao" } } },
-        { "$ref": "#/$defs/buoc", "properties": { "ma": { "const": "tra-ket-qua" }, "vai": { "const": "mot-cua" } } }
-      ],
-      "items": false
+      "minItems": 2,
+      "maxItems": 12,
+      "items": { "$ref": "#/$defs/buoc" }
     },
     "xac_minh": {
       "type": "object",
       "required": ["vai", "so_gio"],
       "properties": {
+        "buoc": { "$ref": "#/$defs/ma" },
         "vai": { "const": "cong-chuc" },
         "so_gio": { "$ref": "#/$defs/so_gio" }
       }
@@ -28,12 +23,16 @@
   },
   "$defs": {
     "so_gio": { "type": "number", "minimum": 0, "multipleOf": 0.5 },
+    "ma": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,39}$" },
     "buoc": {
       "type": "object",
       "required": ["ma", "ten", "vai", "so_gio"],
       "properties": {
-        "ma": { "type": "string" },
-        "ten": { "type": "string" },
+        "ma": {
+          "$ref": "#/$defs/ma",
+          "not": { "enum": ["supplement", "ai-notes", "issue", "xac-minh", "start", "end-approved", "end-rejected"] }
+        },
+        "ten": { "type": "string", "minLength": 1, "maxLength": 80 },
         "vai": { "enum": ["mot-cua", "cong-chuc", "lanh-dao"] },
         "so_gio": { "$ref": "#/$defs/so_gio" }
       }

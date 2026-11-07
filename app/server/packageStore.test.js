@@ -335,7 +335,7 @@ test('an unreadable upload logs khong-ro; a signature failure logs the ref', asy
 
 test('a tu-choi reason is cut to 500 characters', async () => {
   const w = world({ sources: nationalSource() })
-  const flow = Array.from({ length: 40 }, (_, i) => ({ ma: 'x', ten: `Bước ${i}`, vai: 'sai-vai', so_gio: 1 }))
+  const flow = Array.from({ length: 12 }, (_, i) => ({ ma: 'x', ten: `Bước ${i}`, vai: 'sai-vai', so_gio: 1 }))
   await assert.rejects(w.store.install({ upload: await provincePackage({ flow }) }, 'quantri', {}))
   assert.equal(w.events.at(-1).reason.length, 500)
 })

@@ -27,7 +27,7 @@ import { syncChunks } from './rag.js'
 export const designerOnly = { preHandler: async (req) => { if (!req.user.roles.includes('designer')) throw new HttpError(403, 'Chỉ người thiết kế thủ tục được dùng chức năng này') } }
 
 /** Process variables the platform writes; a service field may not use these ids. */
-export const RESERVED = ['initiator', 'wardCode', 'serviceCode', 'holderName', 'holderBirthDate', 'decision', 'comment', 'issued', 'documentId', 'workerError', 'aiNotes', 'ky_by', 'issueError', 'flow', 'deadlineAt', 'xac_minh_da_cong', 'supplementFrom', 'result']
+export const RESERVED = ['initiator', 'wardCode', 'serviceCode', 'holderName', 'holderBirthDate', 'decision', 'comment', 'issued', 'documentId', 'workerError', 'aiNotes', 'ky_by', 'signed_by', 'issueError', 'flow', 'deadlineAt', 'xac_minh_da_cong', 'supplementFrom', 'result']
 const HOLDER = { holderName: 'text', holderBirthDate: 'date' }
 const FLOWABLE_TYPE = { text: 'string', number: 'long', date: 'date', choice: 'enum', file: 'string' }
 export const JURISDICTIONS = ['noi-cu-tru', 'bat-ky']
@@ -40,7 +40,7 @@ const text = (v, min, max) => typeof v === 'string' && v.trim().length >= min &&
 const validOptions = (o) => Array.isArray(o) && o.length >= 2 && o.length <= 20 && new Set(o).size === o.length
   && o.every((x) => text(x, 1, 200) && x === x.trim())
 
-function fieldErrors(fields, issuesCertificate) {
+function fieldErrors(fields, issuesCertificate, stepCodes) {
   if (!Array.isArray(fields)) return ['Danh sách trường thông tin không hợp lệ']
   const errors = []
   const seen = new Set()
@@ -49,7 +49,9 @@ function fieldErrors(fields, issuesCertificate) {
     if (!FIELD_ID.test(f?.id ?? '')) { errors.push(`${at}: mã trường phải bắt đầu bằng chữ cái, 2–31 ký tự chữ, số hoặc "_"`); continue }
     if (seen.has(f.id)) errors.push(`${at}: mã trường bị trùng`)
     seen.add(f.id)
-    if (RESERVED.includes(f.id) && !(issuesCertificate && Object.hasOwn(HOLDER, f.id))) errors.push(`${at}: mã "${f.id}" do hệ thống dùng, hãy đặt mã khác`)
+    // A field named <step>_by would let the applicant forge who handled that step.
+    const forgesHandler = f.id.endsWith('_by') && stepCodes.includes(f.id.slice(0, -3))
+    if (forgesHandler || (RESERVED.includes(f.id) && !(issuesCertificate && Object.hasOwn(HOLDER, f.id)))) errors.push(`${at}: mã "${f.id}" do hệ thống dùng, hãy đặt mã khác`)
     if (!text(f.label, 1, 200)) errors.push(`${at}: thiếu nhãn (tối đa 200 ký tự)`)
     if (!Object.hasOwn(FLOWABLE_TYPE, f.type)) errors.push(`${at}: kiểu phải là một trong ${Object.keys(FLOWABLE_TYPE).join(', ')}`)
     else if (f.type === 'choice' && !validOptions(f.options)) {
@@ -78,7 +80,8 @@ export function validateService(draft, existingCodes, articleIds) {
   if (!legislation.length) errors.push('Cần ít nhất một căn cứ pháp lý')
   const unknown = legislation.filter((id) => !articleIds.includes(id))
   if (unknown.length) errors.push(`Căn cứ pháp lý không có trong cơ sở dữ liệu: ${unknown.join(', ')}`)
-  errors.push(...fieldErrors(s['x:fields'], s['x:issuesCertificate'] === true))
+  const flow = Array.isArray(s['x:flow']) ? s['x:flow'] : defaultFlow(s.processingTime)
+  errors.push(...fieldErrors(s['x:fields'], s['x:issuesCertificate'] === true, flow.map((st) => st?.ma)))
   if (!JURISDICTIONS.includes(s['x:jurisdiction'])) errors.push('Nơi nộp phải là "noi-cu-tru" hoặc "bat-ky"')
   if (!DURATION.test(s.processingTime ?? '')) errors.push('Thời hạn giải quyết phải theo ISO 8601, ví dụ P3D')
   if (!Number.isSafeInteger(s.offers?.price) || s.offers.price < 0) errors.push('Lệ phí phải là số nguyên không âm')

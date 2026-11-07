@@ -72,6 +72,19 @@ test('rejects reserved field id', () => {
   assert.match(validateService(service({ 'x:fields': fields }), [], ARTICLES).join('\n'), /decision/)
 })
 
+test('rejects a field id that would forge who handled a step, or the signer', () => {
+  const flow = [{ ma: 'nhan', ten: 'Nhận', vai: 'mot-cua', so_gio: 1 }, { ma: 'kiemtra', ten: 'Kiểm tra', vai: 'cong-chuc', so_gio: 1 }, { ma: 'trinh-ky', ten: 'Trình ký', vai: 'lanh-dao', so_gio: 1 }, { ma: 'ky', ten: 'Ký', vai: 'lanh-dao', so_gio: 1 }]
+  const withId = (id, over = {}) => service({ 'x:flow': flow, 'x:fields': [...service()['x:fields'], { id, label: 'Giả mạo', type: 'text' }], ...over })
+  for (const id of ['kiemtra_by', 'nhan_by', 'ky_by', 'signed_by']) {
+    assert.match(validateService(withId(id), [], ARTICLES).join('\n'), new RegExp(id), id)
+  }
+  // The code "trinh-ky" has a hyphen, which a field id cannot have, so "trinh-ky_by" fails the id format itself.
+  assert.equal(validateService(withId('trinh-ky_by'), [], ARTICLES).length, 1)
+  assert.deepEqual(validateService(withId('other_by'), [], ARTICLES), [])
+  // Without an own flow the default one (tiep-nhan, tham-dinh, ky) applies.
+  assert.match(validateService(service({ 'x:flow': undefined, 'x:fields': [{ id: 'ky_by', label: 'Giả mạo', type: 'text' }] }), [], ARTICLES).join('\n'), /ky_by/)
+})
+
 test('rejects missing legislation / unknown article', () => {
   assert.equal(validateService(service({ legislation: [] }), [], ARTICLES).length, 1)
   assert.match(validateService(service({ legislation: ['khong-co/dieu-1'] }), [], ARTICLES).join('\n'), /khong-co\/dieu-1/)

@@ -19,6 +19,7 @@
 // ============================================================================
 import { isDeepStrictEqual } from 'node:util'
 import { stringify } from 'yaml'
+import { STEP_CODE, RESERVED_STEPS } from './flow.js'
 import { refuse } from './forms.js'
 import { loadWorkCalendar } from './workHours.js'
 
@@ -65,13 +66,12 @@ export function hoursOf(iso, cal = loadWorkCalendar()) {
   return (weeks * 5 + days) * cal.dayHours + hours
 }
 
-// Ba bước cố định theo vai; tra-ket-qua (mot-cua) là bước cuối tuỳ chọn.
-const SPINE = [
+// Luồng mặc định của thủ tục chưa có luồng riêng.
+const DEFAULT_STEPS = [
   { ma: 'tiep-nhan', ten: 'Tiếp nhận', vai: 'mot-cua' },
   { ma: 'tham-dinh', ten: 'Thẩm định', vai: 'cong-chuc' },
   { ma: 'ky', ten: 'Ký duyệt', vai: 'lanh-dao' },
 ]
-const RESULT_STEP = { ma: 'tra-ket-qua', vai: 'mot-cua' }
 // Số giờ vô lý (kể cả khi thời hạn không quy ra giờ được) bị từ chối để không có số vô hạn đi tiếp vào đồng hồ hạn.
 const MAX_HOURS = 10000
 
@@ -80,7 +80,7 @@ export function defaultFlow(iso) {
   const total = hoursOf(iso) ?? 0
   const edge = Math.round(total / 2) / 2
   const hours = [edge, total - 2 * edge, edge]
-  return SPINE.map((step, i) => ({ ...step, so_gio: hours[i] }))
+  return DEFAULT_STEPS.map((step, i) => ({ ...step, so_gio: hours[i] }))
 }
 
 const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -222,43 +222,72 @@ function hoursError(at, hours, limit) {
   return null
 }
 
-function flowErrors(flow, processingTime, xacMinh) {
-  if (!Array.isArray(flow) || !flow.length) return ['Luồng xử lý cần ít nhất một bước']
-  const limit = hoursOf(processingTime)
+const MIN_STEPS = 2
+const MAX_STEPS = 12
+const MAX_NAME = 80
+
+// Lỗi của từng bước, độc lập với các bước khác.
+function stepErrors(step, at, limit, seen) {
   const errors = []
-  let total = 0
-  let hoursOk = true
-  flow.forEach((step, i) => {
-    const at = `Bước ${i + 1}`
-    if (!isRecord(step)) {
-      errors.push(`${at}: không phải một bản ghi`)
-      return
-    }
-    const expected = SPINE[i] ?? (i === SPINE.length ? RESULT_STEP : null)
-    if (!expected) {
-      errors.push(`${at}: luồng chỉ có ba bước ${SPINE.map((x) => x.ma).join(', ')} và tuỳ chọn ${RESULT_STEP.ma} ở cuối`)
-      return
-    }
-    if (step.ma !== expected.ma) errors.push(`${at}: phải là bước "${expected.ma}", không phải "${step.ma}"`)
-    else if (step.vai !== expected.vai) errors.push(`${at}: bước "${expected.ma}" thuộc vai ${expected.vai}`)
-    if (typeof step.ten !== 'string' || !step.ten.trim()) errors.push(`${at}: thiếu tên bước`)
-    const bad = hoursError(at, step.so_gio, limit)
-    if (bad) {
-      errors.push(bad)
-      hoursOk = false
-    } else total += step.so_gio
-  })
-  for (const step of SPINE.slice(flow.length)) errors.push(`Luồng thiếu bước "${step.ma}"`)
-  if (hoursOk && limit !== null && total > limit) errors.push(`Tổng số giờ của luồng (${total}) vượt thời hạn giải quyết (${limit} giờ)`)
-  if (xacMinh !== undefined && xacMinh !== null) {
-    // shortcut: giờ nhánh xác minh không kiểm với thời hạn luật vì chưa có dữ liệu luật riêng, thêm khi nhập dữ liệu thật
-    if (!isRecord(xacMinh)) errors.push('Nhánh xác minh: không phải một bản ghi')
-    else {
-      if (xacMinh.vai !== 'cong-chuc') errors.push('Nhánh xác minh: vai phải là cong-chuc')
-      const bad = hoursError('Nhánh xác minh', xacMinh.so_gio, null)
-      if (bad) errors.push(bad)
-    }
+  if (!isRecord(step)) return { errors: [`${at}: không phải một bản ghi`], hours: null }
+  if (typeof step.ma !== 'string' || !STEP_CODE.test(step.ma)) errors.push(`${at}: mã bước phải bắt đầu bằng chữ thường, chỉ gồm chữ thường, số hoặc "-", tối đa 40 ký tự`)
+  else if (RESERVED_STEPS.includes(step.ma)) errors.push(`${at}: mã "${step.ma}" do hệ thống dùng, hãy đặt mã khác`)
+  else if (seen.has(step.ma)) errors.push(`${at}: mã "${step.ma}" bị trùng`)
+  else seen.add(step.ma)
+  if (typeof step.ten !== 'string' || !step.ten.trim() || step.ten.length > MAX_NAME) errors.push(`${at}: tên bước phải có từ 1 đến ${MAX_NAME} ký tự`)
+  if (!FLOW_ROLES.includes(step.vai)) errors.push(`${at}: vai phải là một trong ${FLOW_ROLES.join(', ')}`)
+  const bad = hoursError(at, step.so_gio, limit)
+  if (bad) errors.push(bad)
+  return { errors, hours: bad ? null : step.so_gio }
+}
+
+// Hình dạng luồng: bước đầu, bước ký (Lãnh đạo cuối), Công chức trước bước ký, chỉ Một cửa sau bước ký.
+function structureErrors(flow) {
+  const roles = flow.map((s) => (isRecord(s) ? s.vai : null))
+  const errors = []
+  if (FLOW_ROLES.includes(roles[0]) && roles[0] !== 'mot-cua') errors.push('Bước đầu tiên phải thuộc vai mot-cua (Một cửa)')
+  const sign = roles.lastIndexOf('lanh-dao')
+  if (sign < 0) {
+    errors.push('Luồng cần ít nhất một bước vai lanh-dao (Lãnh đạo) để ký duyệt')
+    return errors
   }
+  if (!roles.slice(0, sign).includes('cong-chuc')) errors.push('Luồng cần ít nhất một bước vai cong-chuc (Công chức) trước bước ký duyệt')
+  roles.forEach((vai, i) => {
+    if (i > sign && vai !== 'mot-cua') errors.push(`Bước ${i + 1}: sau bước ký duyệt chỉ có bước thuộc vai mot-cua (Một cửa)`)
+  })
+  // Bước trả kết quả tự thêm dùng mã này, nên một bước khác không được mang nó khi chưa có bước nào sau bước ký.
+  if (sign === flow.length - 1 && flow.some((s) => s?.ma === 'tra-ket-qua')) errors.push('Mã "tra-ket-qua" dành cho bước trả kết quả sau bước ký duyệt, hãy đặt mã khác')
+  return errors
+}
+
+function branchErrors(xacMinh, flow) {
+  // shortcut: giờ nhánh xác minh không kiểm với thời hạn luật vì chưa có dữ liệu luật riêng, thêm khi nhập dữ liệu thật
+  if (!isRecord(xacMinh)) return ['Nhánh xác minh: không phải một bản ghi']
+  const errors = []
+  if (xacMinh.vai !== 'cong-chuc') errors.push('Nhánh xác minh: vai phải là cong-chuc')
+  const bad = hoursError('Nhánh xác minh', xacMinh.so_gio, null)
+  if (bad) errors.push(bad)
+  if (xacMinh.buoc !== undefined && xacMinh.buoc !== null) {
+    const sign = flow.findLastIndex((s) => s?.vai === 'lanh-dao')
+    const at = flow.findIndex((s) => s?.ma === xacMinh.buoc)
+    if (at < 0) errors.push(`Nhánh xác minh: bước "${xacMinh.buoc}" không có trong luồng`)
+    else if (flow[at].vai !== 'cong-chuc' || (sign >= 0 && at > sign)) errors.push(`Nhánh xác minh: bước "${xacMinh.buoc}" phải là bước cong-chuc trước bước ký duyệt`)
+  }
+  return errors
+}
+
+function flowErrors(flow, processingTime, xacMinh) {
+  if (!Array.isArray(flow) || flow.length < MIN_STEPS || flow.length > MAX_STEPS) return [`Luồng xử lý cần từ ${MIN_STEPS} đến ${MAX_STEPS} bước`]
+  const limit = hoursOf(processingTime)
+  const seen = new Set()
+  const results = flow.map((step, i) => stepErrors(step, `Bước ${i + 1}`, limit, seen))
+  const errors = results.flatMap((r) => r.errors)
+  errors.push(...structureErrors(flow))
+  if (results.every((r) => r.hours !== null)) {
+    const total = results.reduce((n, r) => n + r.hours, 0)
+    if (limit !== null && total > limit) errors.push(`Tổng số giờ của luồng (${total}) vượt thời hạn giải quyết (${limit} giờ)`)
+  }
+  if (xacMinh !== undefined && xacMinh !== null) errors.push(...branchErrors(xacMinh, flow))
   return errors
 }
 
