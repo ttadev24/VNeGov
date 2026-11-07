@@ -204,7 +204,9 @@ export function createSigner(vault, { key, leaf, rootPems }) {
       if (!head || !samePem(head, leaf.certPem)) throw new Error('Khoá ký chưa có chứng thư')
       const input = createHash('sha256').update(bytes).digest('base64')
       const res = await vault.write(`transit/sign/${key}/sha2-256`, { input, prehashed: true, marshaling_algorithm: 'asn1' })
-      return res.data.signature.replace(/^vault:v\d+:/, '')
+      const sig = res?.data?.signature
+      if (typeof sig !== 'string' || !/^vault:v\d+:./.test(sig)) throw new Error('OpenBao trả chữ ký sai định dạng')
+      return sig.replace(/^vault:v\d+:/, '')
     },
   }
 }

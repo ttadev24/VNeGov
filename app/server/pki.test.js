@@ -395,3 +395,11 @@ test('signer chainPem leaves out the root', () => {
   assert.equal(s.cn, 'Sở Tư pháp TP.HCM')
   assert.equal(s.notAfter, new Date(new X509Certificate(LEAF).validTo).toISOString())
 })
+
+test('signer rejects a malformed transit reply with a clear error', async () => {
+  for (const data of [{}, { signature: 'abc' }, { signature: 5 }]) {
+    const vault = signerVault()
+    vault.write = async () => ({ data })
+    await assert.rejects(createSigner(vault, signerOpts).sign(Buffer.from('x')), /chữ ký sai định dạng/)
+  }
+})
