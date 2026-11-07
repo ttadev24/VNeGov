@@ -38,6 +38,11 @@ add FLOWABLE_BASIC_AUTH "\"Basic $(printf 'rest-admin:%s' "$(get FLOWABLE_ADMIN_
 # Seed of the key that signs service packages (base64, 32 bytes).
 add PACKAGE_SIGNING_SEED "$(head -c 32 /dev/urandom | base64)"
 
+# Key vault (ADR 0014): static unseal key (base64, 32 bytes) and the AppRole the app logs in with.
+add OPENBAO_SEAL_KEY "$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
+add BAO_APP_ROLE_ID "$(rand)"
+add BAO_APP_SECRET_ID "$(rand)"
+
 # Models and LLM concurrency (ADR 0011). On a large-memory GPU (GX10) raise both parallel values together.
 add LLM_MODEL qwen3:4b-instruct
 add EMBED_MODEL bge-m3
