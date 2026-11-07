@@ -20,8 +20,8 @@
 BEGIN;
 SET LOCAL ROLE app_service;
 DO $$ DECLARE a uuid; b uuid; v jsonb; BEGIN
-  a := api.issue_document('{"process_instance_id":"t1","service_code":"xac-nhan-hon-nhan","holder_name":"Nguyễn Văn An","holder_birth_date":"1990-05-01","ward_code":"26740","expires_at":"2099-01-01T00:00:00Z","pdf_sha256":"ab","approved_by":"canbo.saigon","owner":"dan.an"}');
-  b := api.issue_document('{"process_instance_id":"t1","service_code":"xac-nhan-hon-nhan","holder_name":"Nguyễn Văn An","holder_birth_date":"1990-05-01","ward_code":"26740","expires_at":"2099-01-01T00:00:00Z","pdf_sha256":"ab","approved_by":"canbo.saigon","owner":"dan.an"}');
+  a := api.issue_document('{"process_instance_id":"t1","service_code":"xac-nhan-hon-nhan","holder_name":"Nguyễn Văn An","holder_birth_date":"1990-05-01","ward_code":"26740","expires_at":"2099-01-01T00:00:00Z","pdf_sha256":"ab","approved_by":"lanhdao.saigon","owner":"dan.an"}');
+  b := api.issue_document('{"process_instance_id":"t1","service_code":"xac-nhan-hon-nhan","holder_name":"Nguyễn Văn An","holder_birth_date":"1990-05-01","ward_code":"26740","expires_at":"2099-01-01T00:00:00Z","pdf_sha256":"ab","approved_by":"lanhdao.saigon","owner":"dan.an"}');
   ASSERT a = b, 'idempotent per process';
   v := api.verify_document(jsonb_build_object('id', a));
   ASSERT v->>'status' = 'hop-le', v::text;
@@ -44,7 +44,7 @@ DO $$ DECLARE a uuid; b uuid; v jsonb; BEGIN
   BEGIN PERFORM api.revoke_document(jsonb_build_object('id', gen_random_uuid(), 'reason', 'r', 'actor', 'x')); ASSERT false, 'unknown';
   EXCEPTION WHEN raise_exception THEN NULL; END;
   -- A BFF-supplied id is kept.
-  ASSERT api.issue_document('{"id":"b6a1c0de-0000-4000-8000-000000000001","process_instance_id":"t2","service_code":"khai-sinh","holder_name":"Trần Thị Bình","ward_code":"26740","expires_at":"2099-01-01T00:00:00Z","pdf_sha256":"cd","approved_by":"canbo.saigon"}')
+  ASSERT api.issue_document('{"id":"b6a1c0de-0000-4000-8000-000000000001","process_instance_id":"t2","service_code":"khai-sinh","holder_name":"Trần Thị Bình","ward_code":"26740","expires_at":"2099-01-01T00:00:00Z","pdf_sha256":"cd","approved_by":"lanhdao.saigon"}')
     = 'b6a1c0de-0000-4000-8000-000000000001';
   -- Required fields are enforced.
   BEGIN PERFORM api.issue_document('{"process_instance_id":"t3","service_code":"khai-sinh","ward_code":"26740","expires_at":"2099-01-01T00:00:00Z","pdf_sha256":"cd","approved_by":"x"}');
