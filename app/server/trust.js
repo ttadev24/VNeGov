@@ -64,6 +64,9 @@ export function parseChain(pem) {
   }
 }
 
+// PEM text can change while the certificates stay the same, so a signed archive holds this one spelling.
+export const canonicalChain = (pem) => parseChain(pem).map(String).join('')
+
 // Walks the printed subject once: a backslash takes the next character literally, and an
 // unescaped newline or " + " (the multi-valued RDN OpenBao issues) ends an attribute.
 function attributesOf(printed) {

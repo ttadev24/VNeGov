@@ -19,8 +19,10 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { packTar, unpackTar } from './tar.js'
 import { issueCert, makeTree, signerOf } from './testPki.js'
+import { canonicalChain } from './trust.js'
 import {
   LIMITS, buildPackage, readPackage, verifySignature,
   refOf, parseRef, fileNameOf, compareVersions, bumpMinor,
@@ -59,6 +61,70 @@ function resigned(gz, edit) {
   files.set('manifest.sig', Buffer.from(`${hcm.sign(bytes)}\n`))
   return packTar(files)
 }
+const BLOCK = 512
+const GZIP_HEADER = 10
+function patched(gz, at, value) {
+  const bytes = Buffer.from(gz)
+  bytes[at] = value ?? bytes[at] ^ 1
+  return bytes
+}
+// The same bytes gzipped again under the original header, so only the tar differs.
+function withTar(gz, edit) {
+  const tar = Buffer.from(gunzipSync(gz))
+  const next = edit(tar) ?? tar
+  const out = gzipSync(next, { level: 9 })
+  gz.copy(out, 0, 0, GZIP_HEADER)
+  return out
+}
+function withChecksum(header) {
+  header.fill(' ', 148, 156)
+  const sum = header.subarray(0, BLOCK).reduce((a, b) => a + b, 0)
+  header.write(`${sum.toString(8).padStart(6, '0')}\0 `, 148)
+}
+const tarField = (at, text) => (tar) => {
+  tar.write(text, at, 'latin1')
+  withChecksum(tar)
+}
+function mutations() {
+  const gz = pack()
+  const files = unpack(gz)
+  const sig = files.get('manifest.sig').toString().trim()
+  const chain = files.get('manifest.chain.pem').toString()
+  const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+  const last = sig.length - sig.match(/=*$/)[0].length - 1
+  const flipped = ALPHABET[ALPHABET.indexOf(sig[last]) ^ 1]
+  const sigFile = (text) => withFile(gz, 'manifest.sig', Buffer.from(text))
+  const chainFile = (text) => withFile(gz, 'manifest.chain.pem', Buffer.from(text))
+  const blocks = chain.match(/-----BEGIN[\s\S]*?-----END CERTIFICATE-----\n/g)
+  return {
+    'sig: an unused bit of the last base64 character': sigFile(`${sig.slice(0, last)}${flipped}${sig.slice(last + 1)}\n`),
+    'sig: "!" inserted': sigFile(`${sig.slice(0, 10)}!${sig.slice(10)}\n`),
+    'sig: a space inserted': sigFile(`${sig.slice(0, 10)} ${sig.slice(10)}\n`),
+    'sig: no trailing newline': sigFile(sig),
+    'sig: a second trailing newline': sigFile(`${sig}\n\n`),
+    'sig: padding removed': sigFile(`${sig.replace(/=+$/, '')}\n`),
+    'chain: one byte before BEGIN': chainFile(`x${chain}`),
+    'chain: one byte appended': chainFile(`${chain}x`),
+    'chain: a blank line between the blocks': chainFile(`${blocks[0]}\n${blocks[1]}`),
+    'chain: CRLF line ends': chainFile(chain.replaceAll('\n', '\r\n')),
+    'chain: the base64 wrapped at another width': chainFile(chain.replace(/^(.{32})(.{32})$/m, '$1\n$2')),
+    'gzip: MTIME': patched(gz, 4),
+    'gzip: XFL': patched(gz, 8),
+    'gzip: OS': patched(gz, 9),
+    'gzip: FLG asks for nothing but differs': patched(gz, 3, 0x01),
+    'gzip: one byte after the member': Buffer.concat([gz, Buffer.from([0x78])]),
+    'gzip: the trailer repeated after the member': Buffer.concat([gz, gz.subarray(-8)]),
+    'gzip: a second member': Buffer.concat([gz, gzipSync(Buffer.alloc(0))]),
+    'gzip: the package repeated': Buffer.concat([gz, gz]),
+    'tar: the mode field': withTar(gz, tarField(100, '0000755\0')),
+    'tar: the mtime field': withTar(gz, tarField(136, '00000000001\0')),
+    'tar: the type flag': withTar(gz, (tar) => { tar[156] = 0; withChecksum(tar) }),
+    'tar: a byte in the padding after a file': withTar(gz, (tar) => { tar[BLOCK + files.get('manifest.yaml').length] = 1 }),
+    'tar: one more block after the end': withTar(gz, (tar) => Buffer.concat([tar, Buffer.alloc(BLOCK)])),
+    'tar: entries in another order': packTar([...files].reverse()),
+  }
+}
+
 const twoFiles = (name) => new Map([['thu-tuc.yaml', Buffer.from('a: 1\n')], [name, Buffer.from('b: 1\n')]])
 const signedWith = (name) => pack({}, hcm, twoFiles(name))
 // A package as M02 built it: an Ed25519 signature and no certificate chain.
@@ -82,15 +148,36 @@ test('a format 2 package reads back with its signer and keeps the chain out of f
   assert.equal(pkg.data['thu-tuc.yaml'].processingTime, 'P1D')
   assert.deepEqual([...pkg.files.keys()], ['thu-tuc.yaml'])
   assert.match(pkg.sha256, /^sha256:[0-9a-f]{64}$/)
-  assert.equal(pkg.chainPem, hcm.chainPem)
+  assert.equal(pkg.chainPem, canonicalChain(hcm.chainPem))
   assert.deepEqual(pkg.path.map((c) => c.serialNumber), [t.hcm.goi.cert.serialNumber, t.hcm.ca.cert.serialNumber])
+})
+for (const [name, gz] of Object.entries(mutations())) {
+  test(`a package is refused for a change the signature does not cover, ${name}`, () => {
+    assert.throws(() => readPackage(gz, trust), { status: 400, message: SIG })
+  })
+}
+test('what buildPackage writes reads back whatever order its files came in and however the chain was spelled', () => {
+  const files = new Map([['thu-tuc.jsonld', Buffer.from('{}')], ['luong.yaml', Buffer.from('buoc: []\n')], ['nguon/a.pdf', Buffer.from('%PDF')]])
+  const crlf = { ...hcm, chainPem: canonicalChain(hcm.chainPem).replaceAll('\n', '\r\n') }
+  const pkg = readPackage(pack({}, crlf, files), trust)
+  assert.deepEqual([...pkg.files.keys()], ['luong.yaml', 'nguon/a.pdf', 'thu-tuc.jsonld'])
+  assert.equal(pkg.chainPem, canonicalChain(hcm.chainPem))
+  assert.ok(pack({}, crlf, files).equals(pack({}, hcm, new Map([...files].reverse()))), 'one content, one archive')
+})
+test('a format 1 package with bytes after its gzip member still gets the old-format message', () => {
+  assert.throws(() => readPackage(Buffer.concat([formatOne(), Buffer.from([0x78])]), trust), { status: 400, message: 'Gói theo định dạng cũ, hãy ký lại bằng chứng thư mới' })
+})
+test('a signature from another key fails', () => {
+  const gz = pack()
+  const forged = signerOf(t.dongNai.goi, t.dongNai.ca).sign(unpack(gz).get('manifest.yaml'))
+  assert.throws(() => readPackage(withFile(gz, 'manifest.sig', Buffer.from(`${forged}\n`)), trust), { status: 400, message: SIG })
 })
 test('the signer carries the serial, the fingerprint, the end date as text and the chain', () => {
   const { signer } = readPackage(pack(), trust)
   assert.equal(signer.serial, t.hcm.goi.cert.serialNumber)
   assert.match(signer.fingerprint, /^[0-9a-f]{4}(:[0-9a-f]{4}){3}$/)
   assert.equal(signer.notAfter, new Date(t.hcm.goi.cert.validTo).toISOString())
-  assert.equal(signer.chainPem, hcm.chainPem)
+  assert.equal(signer.chainPem, canonicalChain(hcm.chainPem))
 })
 test('verifySignature answers with the signer and the path it checked', () => {
   const pkg = readPackage(pack(), trust)
@@ -156,7 +243,7 @@ test('a chain file that is not PEM or holds three certificates is refused', () =
   }
 })
 test('the chain may end in a copy of the root, as OpenBao issues it', () => {
-  assert.equal(readPackage(withFile(pack(), 'manifest.chain.pem', Buffer.from(hcm.chainPem + t.root.pem)), trust).signer.publisher, 'hcm')
+  assert.equal(readPackage(pack({}, { ...hcm, chainPem: hcm.chainPem + t.root.pem }), trust).signer.publisher, 'hcm')
 })
 test('hieu_luc_tu must be a real calendar date', () => {
   for (const date of ['2026-13-45', '2026-02-30']) {

@@ -21,8 +21,8 @@ import { createHash, verify } from 'node:crypto'
 import { parse, stringify } from 'yaml'
 import { CODE } from './designer.js'
 import { HttpError, isCalendarDate } from './forms.js'
-import { packTar, unpackTar } from './tar.js'
-import { TrustError, fingerprintOf, parseChain, subjectOf, verifyChain } from './trust.js'
+import { isCanonical, packTar, unpackTar } from './tar.js'
+import { TrustError, canonicalChain, fingerprintOf, parseChain, subjectOf, verifyChain } from './trust.js'
 
 export const FORMAT = 2
 export const LIMITS = { archive: 10485760, unpacked: 31457280 }
@@ -40,16 +40,19 @@ const VALIDITY = { 'het-han': 'đã hết hạn', 'chua-hieu-luc': 'chưa có hi
 
 const sha256Hex = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
+// Shared with readPackage, which rebuilds this list to compare it with what arrived.
+const entriesOf = ({ manifestBytes, signature, chainPem, files }) => [
+  ['manifest.yaml', manifestBytes],
+  ['manifest.sig', Buffer.from(`${signature}\n`)],
+  [CHAIN, Buffer.from(chainPem)],
+  ...[...files.keys()].sort().map((name) => [name, files.get(name)]),
+]
+
 export function buildPackage(manifest, files, signer) {
   const tep = {}
   for (const name of [...files.keys()].sort()) tep[name] = `sha256:${sha256Hex(files.get(name))}`
   const manifestBytes = Buffer.from(stringify({ ...manifest, tep }, { lineWidth: 0 }))
-  return packTar([
-    ['manifest.yaml', manifestBytes],
-    ['manifest.sig', Buffer.from(signer.sign(manifestBytes) + '\n')],
-    [CHAIN, Buffer.from(signer.chainPem)],
-    ...files,
-  ])
+  return packTar(entriesOf({ manifestBytes, signature: signer.sign(manifestBytes), chainPem: canonicalChain(signer.chainPem), files }))
 }
 
 export function parseRef(ref) {
@@ -133,6 +136,8 @@ function checkHashes(tep, files) {
   }
 }
 
+const tampered = (name) => new HttpError(400, `Chữ ký không hợp lệ: gói đã bị thay đổi sau khi ${name} ký`)
+
 function trustedChain(chainPem, root, at) {
   try {
     return verifyChain(parseChain(chainPem), root, { role: 'goi', at })
@@ -144,9 +149,7 @@ function trustedChain(chainPem, root, at) {
 
 export function verifySignature({ manifestBytes, signature, chainPem }, { root, at = null }) {
   const { signer, subject, publisher, path, validity } = trustedChain(chainPem, root, at)
-  if (!verify('sha256', manifestBytes, signer.publicKey, Buffer.from(signature, 'base64'))) {
-    throw new HttpError(400, `Chữ ký không hợp lệ: gói đã bị thay đổi sau khi ${subject.cn} ký`)
-  }
+  if (!verify('sha256', manifestBytes, signer.publicKey, Buffer.from(signature, 'base64'))) throw tampered(subject.cn)
   if (validity) throw new HttpError(400, `Chứng thư của ${subjectOf(validity.cert).cn} ${VALIDITY[validity.reason]}`)
   return {
     signer: { name: subject.cn, publisher, serial: signer.serialNumber, fingerprint: fingerprintOf(signer), notAfter: new Date(signer.validTo).toISOString(), chainPem },
@@ -166,9 +169,12 @@ export function readPackage(gz, { root, at = null }) {
   const signature = all.get('manifest.sig').toString('latin1').trim()
   const chainPem = all.get(CHAIN).toString('utf8')
   const { signer, path } = verifySignature({ manifestBytes, signature, chainPem }, { root, at })
+  const files = new Map([...all].filter(([name]) => !META.has(name)))
+  // The signature covers the manifest alone, and a sha256 that differs on a harmless byte turns the genuine copy away at isHeld.
+  const written = entriesOf({ manifestBytes, signature: Buffer.from(signature, 'base64').toString('base64'), chainPem: canonicalChain(chainPem), files })
+  if (!isCanonical(gz, written, { maxBytes: LIMITS.unpacked })) throw tampered(signer.name)
   const manifest = parseYaml('manifest.yaml', manifestBytes)
   checkManifest(manifest)
-  const files = new Map([...all].filter(([name]) => !META.has(name)))
   checkLayout(manifest, files.keys())
   checkHashes(manifest.tep, files)
   if (manifest.nha_phat_hanh !== signer.publisher) throw new HttpError(400, `Gói tự nhận là ${manifest.nha_phat_hanh} nhưng được ký bởi ${signer.publisher}`)

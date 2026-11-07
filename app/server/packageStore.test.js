@@ -26,7 +26,7 @@ import { STEPS, createPackageStore, todayVN } from './packageStore.js'
 import { startPackageTicker } from './workers.js'
 import { LOCKED_FIELDS, defaultFlow } from './layers.js'
 import { instance } from './instance.js'
-import { fingerprintOf } from './trust.js'
+import { canonicalChain, fingerprintOf } from './trust.js'
 import { issueCert, makeTree, signerOf } from './testPki.js'
 
 const CODE = '2.000815'
@@ -939,7 +939,7 @@ test('release builds a format 2 package with the instance signer chain', async (
   await w.store.release(SEEDED, 'quantri')
   const pkg = signed(w)
   assert.equal(pkg.manifest.dinh_dang, 2)
-  assert.equal(pkg.chainPem, hcmSigner.chainPem)
+  assert.equal(pkg.chainPem, canonicalChain(hcmSigner.chainPem))
   assert.equal(pkg.signer.publisher, 'hcm')
 })
 
@@ -1248,7 +1248,7 @@ test('accepting a package records its publisher with the signer name and certifi
   assert.ok(row.last_seen_at)
   assert.deepEqual(w.tables.trusted_publishers.find((p) => p.id === 'quoc-gia').name, 'Bộ Tư pháp (mô phỏng)')
   const stored = w.tables.packages.find((p) => p.publisher_id === 'hcm')
-  assert.deepEqual([stored.signer.name, stored.signer.publisher, stored.signer.chainPem], ['Sở TP.HCM', 'hcm', hcmSigner.chainPem])
+  assert.deepEqual([stored.signer.name, stored.signer.publisher, stored.signer.chainPem], ['Sở TP.HCM', 'hcm', canonicalChain(hcmSigner.chainPem)])
 })
 
 test('a publisher never seen before installs without any source or list naming it', async () => {

@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fingerprintOf, loadRoot, noRevocationData, parseChain, subjectOf, TrustError, verifyChain } from './trust.js'
+import { canonicalChain, fingerprintOf, loadRoot, noRevocationData, parseChain, subjectOf, TrustError, verifyChain } from './trust.js'
 import { issueCert, makeTree, signerOf } from './testPki.js'
 
 const NOW = new Date('2026-11-07T00:00:00Z')
@@ -125,6 +125,18 @@ test('parseChain reads up to three PEM blocks and refuses anything else', () => 
   for (const pem of ['', 'not a certificate', broken, t.hcm.goi.pem + broken, t.hcm.goi.pem + t.hcm.ca.pem + t.root.pem + t.root.pem]) {
     assert.throws(() => parseChain(pem), { code: 'ngoai-goc' })
   }
+})
+
+test('canonicalChain gives one spelling of a chain, whatever surrounded its blocks', () => {
+  const plain = canonicalChain(t.hcm.goi.pem + t.hcm.ca.pem)
+  assert.equal(plain.match(/-----BEGIN CERTIFICATE-----/g).length, 2)
+  assert.equal(plain.includes('\r'), false)
+  assert.ok(plain.endsWith('-----END CERTIFICATE-----\n'))
+  for (const pem of [`x${plain}y`, plain.replaceAll('\n', '\r\n'), plain.replace('-----END CERTIFICATE-----\n', '-----END CERTIFICATE-----\n\n')]) {
+    assert.equal(canonicalChain(pem), plain)
+  }
+  assert.equal(canonicalChain(plain), plain)
+  assert.deepEqual(parseChain(plain).map((c) => c.raw), [t.hcm.goi.cert.raw, t.hcm.ca.cert.raw])
 })
 
 test('loadRoot prefers the content, then the file, then /pki/root.pem, and refuses a leaf', () => {

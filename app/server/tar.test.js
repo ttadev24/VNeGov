@@ -19,8 +19,8 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { gzipSync } from 'node:zlib'
-import { packTar, unpackTar } from './tar.js'
+import { gunzipSync, gzipSync } from 'node:zlib'
+import { isCanonical, packTar, unpackTar } from './tar.js'
 
 // Builds a gzip'd tar by hand so tests can produce what packTar refuses to.
 // `size` overrides the size field, `end: false` drops the end-of-archive blocks.
@@ -47,6 +47,22 @@ test('round trip keeps names and bytes', () => {
 })
 test('packing the same files twice gives the same bytes', () => {
   assert.ok(packTar(files()).equals(packTar(files())))
+})
+test('the gzip header is fixed and the archive is still plain gzip', () => {
+  const gz = packTar(files())
+  assert.equal(gz.subarray(0, 10).toString('hex'), '1f8b0800000000000203')
+  assert.equal(gunzipSync(gz).length, 512 + 512 + 512 + 1024 + 1024)
+})
+test('isCanonical accepts what packTar wrote and nothing else', () => {
+  const gz = packTar(files())
+  const limits = { maxBytes: 1e6 }
+  assert.equal(isCanonical(gz, files(), limits), true)
+  assert.equal(isCanonical(gz, files().reverse(), limits), false)
+  assert.equal(isCanonical(Buffer.concat([gz, Buffer.alloc(1)]), files(), limits), false)
+})
+test('only the first gzip member is read', () => {
+  const gz = packTar(files())
+  assert.deepEqual([...read(Buffer.concat([gz, Buffer.from('x')])).keys()], ['manifest.yaml', 'nguon/a.pdf'])
 })
 test('reads a hand-built regular entry', () => {
   assert.equal(read(rawTar({ name: 'a', data: Buffer.from('hi') })).get('a').toString(), 'hi')
