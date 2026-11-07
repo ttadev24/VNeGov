@@ -435,7 +435,7 @@ test('a forged base on one source does not stop a good copy on the next', async 
 })
 
 test('a base that is not a national package of the same procedure is refused', async () => {
-  const provinceAsBase = buildPackage(manifest({ dua_tren: { quoc_gia: null, tinh: null } }), new Map([['thu-tuc.yaml', yaml(nationalYaml())], ...provinceFiles()]), hcmKey)
+  const provinceAsBase = await buildPackage(manifest({ dua_tren: { quoc_gia: null, tinh: null } }), new Map([['thu-tuc.yaml', yaml(nationalYaml())], ...provinceFiles()]), hcmKey)
   const w = world({ sources: { 'http://b/x.tar.gz': { ref: REF, bytes: provinceAsBase } } })
   const basedOnProvince = await provincePackage({ manifestOver: { phien_ban: '2.0.0', dua_tren: { quoc_gia: REF, tinh: null } } })
   await assert.rejects(w.store.install({ upload: basedOnProvince }, 'quantri', {}), (e) => e.status === 400 && /quốc gia/.test(e.message))
@@ -1644,7 +1644,7 @@ test('comparing two province versions shows a fee override as such', async () =>
 test('a province change marks its fee row as an override and no other row', async () => {
   const files = provinceFiles()
   files.set('ghi-de.yaml', yaml({ offers: FEE, can_cu_them: [{ id: FEE_ARTICLE.id, trich: 'Lệ phí chứng thực' }] }))
-  const w = compareWorld({ sources: sourceOf(HCM_11, buildPackage(manifest({ phien_ban: '1.1.0' }), files, hcmKey)) })
+  const w = compareWorld({ sources: sourceOf(HCM_11, await buildPackage(manifest({ phien_ban: '1.1.0' }), files, hcmKey)) })
   const c = await w.store.compare(REF, HCM_11)
   assert.deepEqual(c.changes.province.map((x) => [x.field, x.override]), [['offers', true], ['x:flow', false], ['legislation', false]])
   assert.deepEqual(c.changes.national, [])
