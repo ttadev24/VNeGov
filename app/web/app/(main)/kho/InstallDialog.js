@@ -37,6 +37,9 @@ const MARK = { wait: ['○', 'Chờ'], running: ['●', 'Đang chạy'], done: [
 const UNREADABLE = 'Máy chủ trả về dữ liệu không đọc được. Việc cài có thể vẫn đang chạy trên máy chủ.'
 const DROPPED = 'Kết nối bị ngắt trước khi có kết quả. Việc cài có thể vẫn đang chạy trên máy chủ.'
 
+// The verdict carries the simulated-root label, and says so when the CRL cache could not vouch for the signer.
+const verified = (line) => `Chữ ký hợp lệ · Gốc tin cậy mô phỏng${line.revocation === 'chua-kiem' ? ' · Chưa kiểm được thu hồi' : ''}`
+
 const seconds = (ms) => `${(ms / 1000).toFixed(1).replace('.', ',')} giây`
 
 const sizeOf = (bytes) => (bytes < 1048576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1048576).toFixed(1).replace('.', ',')} MB`)
@@ -132,7 +135,7 @@ export default function InstallDialog({ pkg, file, onClose }) {
                 <span className="kho-mark" aria-hidden="true">{mark}</span>
                 <span>{label}</span>
                 <span className="kho-word">
-                  {id === 'verify' && s === 'done' ? 'Chữ ký hợp lệ' : word}
+                  {id === 'verify' && s === 'done' ? verified(steps.verify) : word}
                 </span>
                 {s === 'failed' && steps[id].message && <small className="kho-why">{steps[id].message}</small>}
               </li>

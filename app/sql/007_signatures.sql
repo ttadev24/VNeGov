@@ -33,6 +33,10 @@ COMMENT ON TABLE api.trusted_publishers IS 'Sổ nhà phát hành đã từng th
 ALTER TABLE api.packages ADD COLUMN IF NOT EXISTS signer jsonb;
 ALTER TABLE api.packages ADD COLUMN IF NOT EXISTS revocation text CHECK (revocation IN ('ok', 'chua-kiem'));
 
+-- lay-ve records a pull whose revocation could not be checked (spec section 10).
+ALTER TABLE api.package_events DROP CONSTRAINT IF EXISTS package_events_kind_check;
+ALTER TABLE api.package_events ADD CONSTRAINT package_events_kind_check CHECK (kind IN ('cai','hen','nang-cap','go','quay-lai','tu-choi','lay-ve'));
+
 -- /public/verify-pdf looks a file up by its hash.
 CREATE INDEX IF NOT EXISTS documents_pdf_sha256_idx ON api.documents (pdf_sha256);
 

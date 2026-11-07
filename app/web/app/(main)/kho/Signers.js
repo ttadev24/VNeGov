@@ -27,12 +27,11 @@ const STATUS = {
   'da-thu-hoi': ['bad', '✕', 'Đã thu hồi'],
 }
 const PACKAGE_ONLY = 'Chứng thư ký gói chỉ thu hồi được bằng scripts/pki-revoke.sh'
-const short = (serial) => (serial.length > 12 ? `${serial.slice(0, 6)}…${serial.slice(-4)}` : serial)
 
 // What the designer reads before a ward's certificate is revoked; a revoke cannot tell a paper signed before it from one signed after.
 export const revokeSpec = (s) => ({
   title: `Thu hồi chứng thư của ${s.name}`,
-  meta: `Số sê-ri ${short(s.serial)}`,
+  meta: `Số sê-ri ${s.serial}`,
   lines: [
     `Mọi giấy mà ${s.name} đã ký sẽ hiện "chứng thư đã bị thu hồi", không phân biệt giấy ký trước hay sau lúc thu hồi.`,
     'Giấy mới của phường này sẽ được ký bằng một chứng thư mới. Việc thu hồi không hoàn tác được.',
@@ -65,7 +64,9 @@ export default function Signers({ signers, failed, retry, busy, onRevoke }) {
             <li key={s.serial} className="row">
               <div>
                 <h3>{s.name}</h3>
-                <p className="doc-meta">{s.kind === 'goi' ? 'Ký gói thủ tục' : `Ký giấy · phường ${s.ward}`} · Số sê-ri {short(s.serial)}</p>
+                <p className="doc-meta">{s.kind === 'goi' ? 'Ký gói thủ tục' : `Ký giấy · phường ${s.ward}`}</p>
+                {/* In full: scripts/pki-revoke.sh takes the serial from here. */}
+                <p className="doc-meta kho-url">Số sê-ri {s.serial}</p>
                 <p className="doc-meta">Hết hạn ngày {fmtDate(s.notAfter)}{s.revokedAt ? ` · Thu hồi ngày ${fmtDate(s.revokedAt)}` : ''}</p>
                 <ul className="chips kho-chips">
                   <li className="chip kho-chip" data-tone={tone}><span aria-hidden="true">{mark}</span>{text}</li>

@@ -32,6 +32,8 @@ DO $$ BEGIN
   BEGIN UPDATE api.packages SET revocation = 'x' WHERE code = 't.ky'; ASSERT false, 'unknown revocation state';
   EXCEPTION WHEN check_violation THEN NULL; END;
 
+  PERFORM api.append_package_event('{"kind":"lay-ve","package_ref":"t.ky/quoc-gia@1.0.0","reason":"Chưa kiểm được thu hồi","actor":"quantri"}');
+
   ASSERT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'api' AND indexname = 'documents_pdf_sha256_idx'), 'documents.pdf_sha256 has no index';
 
   INSERT INTO api.crl_cache (url, issuer_sha256, der_base64, this_update, next_update, fetched_at)

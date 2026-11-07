@@ -171,7 +171,7 @@ function world({ sources = {}, services = [], installations = [], packages = [],
       root: trustRoot,
       revocationOf: async (path, options) => {
         revocationAsks.push({ path, options })
-        return { status: revocation }
+        return { status: typeof revocation === 'function' ? revocation(path) : revocation }
       },
     },
     packageSigner,
@@ -1317,6 +1317,60 @@ test('a held copy is read again without the time check, so rolling back to a pac
   assert.deepEqual(await w.store.rollback(CODE, 'quantri'), { ref: REF })
   assert.deepEqual(w.revocationAsks, [], 'a held copy is not checked for revocation again')
   assert.deepEqual(w.events, [{ kind: 'quay-lai', package_ref: REF, reason: null, actor: 'quantri' }])
+})
+
+test('installing a held package again, after a remove, checks its signer against now', async () => {
+  const revoked = world({ ...hold([provincePackage()], [nationalPackage()]), revocation: 'thu-hoi' })
+  await assert.rejects(revoked.store.install({ ref: REF }, 'quantri', {}), (e) => e.status === 400 && /^Chứng thư của Sở TP.HCM đã bị thu hồi/.test(e.message))
+  assert.deepEqual(writesTo(revoked.calls, NOTHING), [])
+  assert.equal(refused(revoked).at(-1).package_ref, REF)
+  // The held national base is a re-read: only the province package was asked about.
+  assert.deepEqual(revoked.revocationAsks.map((a) => a.path[0].serialNumber), [hcmSigner.path[0].serialNumber])
+
+  const expired = world(hold([provincePackage({ key: expiredSigner })], [nationalPackage()]))
+  await assert.rejects(expired.store.install({ ref: REF }, 'quantri', {}), (e) => e.status === 400 && /Chứng thư của Sở TP.HCM đã hết hạn/.test(e.message))
+})
+
+test('a held package is installed with the revocation state checked now, so the ledger reason says when it was not', async () => {
+  const w = world({ ...hold([provincePackage()], [nationalPackage()]), revocation: 'chua-kiem' })
+  await w.store.install({ ref: REF }, 'quantri', {})
+  assert.deepEqual(w.events, [{ kind: 'cai', package_ref: REF, reason: 'Chưa kiểm được thu hồi', actor: 'quantri' }])
+})
+
+test('an unchecked revocation on the national base alone reaches the ledger reason', async () => {
+  const w = world({ sources: nationalSource(), revocation: (path) => (path[0].serialNumber === nationalSigner.path[0].serialNumber ? 'chua-kiem' : 'ok') })
+  await w.store.install({ upload: provincePackage() }, 'quantri', {})
+  assert.deepEqual(w.tables.packages.map((p) => [p.publisher_id, p.revocation]), [['quoc-gia', 'chua-kiem'], ['hcm', 'ok']])
+  assert.equal(w.events.at(-1).reason, 'Chưa kiểm được thu hồi')
+})
+
+test('a pull whose revocation was not checked writes lay-ve with the reason', async () => {
+  const w = world({ sources: nationalSource(), revocation: 'chua-kiem' })
+  await w.store.pull(NATIONAL_REF, 'quantri')
+  assert.deepEqual(w.events, [{ kind: 'lay-ve', package_ref: NATIONAL_REF, reason: 'Chưa kiểm được thu hồi', actor: 'quantri' }])
+})
+
+test('installed shows the revocation state of the national base and of a pulled package', async () => {
+  const national = nationalPackage()
+  const w = world({
+    installations: [{ service_code: CODE, package_ref: REF, national_ref: NATIONAL_REF }],
+    packages: [
+      heldRow(provincePackage(), { name: 'Chứng thực bản sao', layer: 'tinh', signer: SIGNER, revocation: 'ok' }),
+      heldRow(national, { name: 'Chứng thực bản sao', layer: 'quoc-gia', signer: { ...SIGNER, name: 'Bộ Tư pháp (mô phỏng)' }, revocation: 'chua-kiem' }),
+      { code: '1.001193', publisher_id: 'quoc-gia', version: '1.0.0', name: 'Khai sinh', layer: 'quoc-gia', effective_from: '2026-01-01', signer: SIGNER, revocation: 'chua-kiem' },
+    ],
+  })
+  const { packages, pulled } = await w.store.installed()
+  assert.deepEqual([packages[0].package.signer.revocation, packages[0].national.signer.revocation], ['ok', 'chua-kiem'])
+  assert.equal(packages[0].national.signer.name, 'Bộ Tư pháp (mô phỏng)')
+  assert.deepEqual(pulled.map((p) => p.revocation), ['chua-kiem'])
+})
+
+test('install tells the verify step what it found about revocation', async () => {
+  const w = world({ sources: nationalSource(), revocation: 'chua-kiem' })
+  const lines = []
+  await w.store.install({ upload: provincePackage() }, 'quantri', { onStep: (l) => lines.push(l) })
+  assert.deepEqual(lines.find((l) => l.step === 'verify' && l.status === 'done'), { step: 'verify', status: 'done', revocation: 'chua-kiem' })
 })
 
 test('a revoked signer on receipt is refused with the message and logs tu-choi', async () => {

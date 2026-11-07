@@ -204,6 +204,9 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   // the signature and the chain are still read again.
   const read = (bytes, { held }) => readPackage(bytes, { root: trust.root, at: held ? null : new Date() })
 
+  // Only what this operation checked counts: a held base read again has no revocation of its own.
+  const uncheckedIn = (...pkgs) => (pkgs.some((p) => p?.revocation === 'chua-kiem') ? UNCHECKED_REVOCATION : null)
+
   // An install never reaches for a CRL over the network: a source being down must not stop it.
   async function checkRevocation(pkg, { held }) {
     if (held) return pkg
@@ -342,17 +345,20 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       finish()
       return result
     }
+    // A rollback returns to a package that ran here; any other install is a choice made now, so where the bytes
+    // were found does not matter: a held copy of a removed package is checked against now like a download.
+    const accepting = { held: kind === 'quay-lai' }
     // Fetch ends when the first bytes arrive; later copies of a { ref } are tried inside the verify row.
-    const verify = async (bytes, how) => {
+    const verify = async (bytes) => {
       if (current === 'fetch') {
         finish()
         begin('verify')
       }
-      const pkg = read(bytes, how)
+      const pkg = read(bytes, accepting)
       ref ??= refOf(pkg.manifest)
       if (!locked) lock(pkg.manifest.ma)
       checkRef(pkg.manifest, ref)
-      return checkRevocation(pkg, how)
+      return checkRevocation(pkg, accepting)
     }
 
     try {
@@ -364,9 +370,9 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       }
       svc = await bffToken()
       const source = request.ref === undefined ? { bytes: request.upload ?? request.built, origin: null } : await obtain(svc, ref, verify)
-      source.accepted ??= await verify(source.bytes, { held: false })
-      finish()
+      source.accepted ??= await verify(source.bytes)
       const pkg = source.accepted
+      onStep({ step: current, status: 'done', ...(pkg.revocation && { revocation: pkg.revocation }) })
       const { manifest } = pkg
       const baseRef = manifest.dua_tren.quoc_gia ?? null
 
@@ -401,7 +407,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       })
 
       try {
-        await step('ledger', () => record(svc, published.code, { ref, baseRef, running, kind, actor, reason: pkg.revocation === 'chua-kiem' ? UNCHECKED_REVOCATION : null }))
+        await step('ledger', () => record(svc, published.code, { ref, baseRef, running, kind, actor, reason: uncheckedIn(pkg, base?.accepted) }))
       } finally {
         // The citizen flow needs only the service row and the deployment, so embeddings never delay the install.
         Promise.resolve().then(() => sync({ gw, svc })).catch((err) => log.error({ err }, 'chunk sync after install failed'))
@@ -478,6 +484,9 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const svc = await bffToken()
     const got = await refusing(ref, actor, () => obtainNational(svc, ref))
     await keep(svc, got, citedIn(got.accepted), actor)
+    // Spec section 10: a package taken in without its revocation checked is recorded, a pull as much as an install.
+    const reason = uncheckedIn(got.accepted)
+    if (reason) await event(svc, { kind: 'lay-ve', package_ref: ref, reason, actor })
     return { ref }
   }
 
@@ -567,10 +576,10 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const metaOf = new Map(held.map((p) => [formatRef(p.code, p.publisher_id, p.version), shown(p)]))
     const codes = new Set(installs.map((i) => i.service_code))
     return {
-      packages: installs.map((i) => ({ ...i, package: metaOf.get(i.package_ref) ?? null })),
+      packages: installs.map((i) => ({ ...i, package: metaOf.get(i.package_ref) ?? null, national: metaOf.get(i.national_ref) ?? null })),
       unpackaged: published.filter((s) => !codes.has(s.code)).map(({ code, name }) => ({ code, name })),
       pulled: held.filter((p) => p.publisher_id === NATIONAL.id && !codes.has(p.code))
-        .map((p) => ({ ref: formatRef(p.code, p.publisher_id, p.version), code: p.code, name: p.name, version: p.version, effective_from: p.effective_from })),
+        .map((p) => ({ ref: formatRef(p.code, p.publisher_id, p.version), code: p.code, name: p.name, version: p.version, effective_from: p.effective_from, revocation: p.revocation })),
     }
   }
 

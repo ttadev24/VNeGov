@@ -149,12 +149,12 @@ export function createCrlCache({
       return null
     })
     const current = cached && !cached.aged && renewed.has(url)
-    if (!mayFetch || current || failedLately(url)) return cached?.crl ?? null
+    if (!mayFetch || current || failedLately(url)) return cached
     try {
-      return await fetchAndStore(url, issuer)
+      return { crl: await fetchAndStore(url, issuer), aged: false }
     } catch (err) {
       log.warn({ url, err: err.message }, 'CRL fetch failed')
-      return cached?.crl ?? null
+      return cached
     }
   }
 
@@ -162,11 +162,11 @@ export function createCrlCache({
     issuers.set(sha256Of(issuer), issuer)
     try {
       for (const url of crlUrlsOf(cert)) {
-        const crl = await crlFor(url, issuer, mayFetch)
-        if (crl) {
-          const revokedAt = crl.revoked.get(cert.serialNumber)
-          return revokedAt ? { status: 'thu-hoi', revokedAt } : { status: 'ok' }
-        }
+        const found = await crlFor(url, issuer, mayFetch)
+        const revokedAt = found?.crl.revoked.get(cert.serialNumber)
+        if (revokedAt) return { status: 'thu-hoi', revokedAt }
+        // Past CRL_CACHE_HOURS a list only proves a revoke: whatever was revoked since is not on it.
+        if (found && !found.aged) return { status: 'ok' }
       }
     } catch (err) {
       log.warn({ err: err.message }, 'distribution points could not be read')

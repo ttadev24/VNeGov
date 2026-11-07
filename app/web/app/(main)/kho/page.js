@@ -184,7 +184,7 @@ function ConfirmDialog({ spec: { title, meta, lines, label, done, danger, reques
     <div className="kho-overlay">
       <div ref={box} className="kho-dialog" role="dialog" aria-modal="true" aria-labelledby="h-confirm" tabIndex={-1} onKeyDown={onKeyDown}>
         <h3 id="h-confirm">{title}</h3>
-        <p className="doc-meta">{meta}</p>
+        <p className="doc-meta kho-url">{meta}</p>
         {lines.map((line) => <p key={line}>{line}</p>)}
         <p className="sr-only" role="status">{running ? 'Đang thực hiện' : ''}</p>
         {error && <div className="error" role="alert"><p>{error}</p></div>}
@@ -228,6 +228,7 @@ function InstalledRow({ p, busy, onAct }) {
               <Chip tone="info" mark="◇">Gốc tin cậy mô phỏng</Chip>
               {signer.revocation === 'chua-kiem' && <Chip tone="warn" mark="!">Chưa kiểm được thu hồi</Chip>}
               {signer.notes.map((note) => <Chip key={note} tone="bad" mark="✕">{note}</Chip>)}
+              {p.national?.signer?.revocation === 'chua-kiem' && <Chip tone="warn" mark="!">Lớp quốc gia: Chưa kiểm được thu hồi</Chip>}
             </ul>
           </>
         ) : signer === null && (
@@ -284,6 +285,12 @@ function InstalledTab({ installed, failed, retry, goFind, busy, onAct }) {
                 <div>
                   <h3>{p.name}</h3>
                   <p className="doc-meta">{p.code} · Lớp quốc gia · Phiên bản {p.version} · Hiệu lực từ {fmtDate(p.effective_from)}</p>
+                  {p.revocation === 'chua-kiem' && (
+                    <ul className="chips kho-chips">
+                      <Chip tone="info" mark="◇">Gốc tin cậy mô phỏng</Chip>
+                      <Chip tone="warn" mark="!">Chưa kiểm được thu hồi</Chip>
+                    </ul>
+                  )}
                 </div>
                 <Link className="secondary" href="/thiet-ke" aria-label={`Tạo lớp tỉnh cho ${p.name} ở Xưởng`}>Tạo lớp tỉnh ở Xưởng</Link>
               </li>

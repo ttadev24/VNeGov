@@ -264,6 +264,17 @@ test('an old copy still inside nextUpdate is used when the fetch fails', async (
   assert.equal(sourceDown.calls.length, 2)
 })
 
+test('an old copy that does not list the serial is chua-kiem, not ok, when no fresh copy can be had', async () => {
+  const db = fakeDb()
+  await setup({ db, served: servedCrls() }).cache.revocationOf(path, ONLINE)
+  const sourceDown = setup({ db, clock: { now: new Date(NOW.getTime() + 25 * HOUR) } })
+  assert.deepEqual(await sourceDown.cache.revocationOf(path, ONLINE), { status: 'chua-kiem' }, 'the fetch fails')
+  assert.deepEqual(await sourceDown.cache.revocationOf(path, ONLINE), { status: 'chua-kiem' }, 'within the 5-minute wait')
+  assert.deepEqual(await sourceDown.cache.revocationOf(path, OFFLINE), { status: 'chua-kiem' }, 'an install reads the same old copy')
+  const young = setup({ db, clock: { now: new Date(NOW.getTime() + 23 * HOUR) } })
+  assert.deepEqual(await young.cache.revocationOf(path, OFFLINE), { status: 'ok' })
+})
+
 test('refresh fetches cached URLs, those of held packages and those of this instance', async () => {
   const pdfOnlyUrl = 'http://app-dong-nai:8000/pki/dong-nai/crl'
   const heldUrl = 'http://app-held:8000/pki/held/crl'

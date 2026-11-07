@@ -128,7 +128,8 @@ write_role() {
 
 rotate_app_token() {
   [ ! -s "$INIT_DIR/app-accessor" ] || bao token revoke -accessor "$(cat "$INIT_DIR/app-accessor")" >/dev/null
-  created=$(bao token create -orphan -policy=app -period=768h -format=json)
+  # Without the default policy: the app has exactly what app-policy.hcl lists, nothing on sys/* (ADR 0014).
+  created=$(bao token create -orphan -no-default-policy -policy=app -period=768h -format=json)
   printf '%s' "$created" | sed -n 's/.*"client_token": *"\([^"]*\)".*/\1/p' | tr -d '\n' > "$PKI_DIR/app-token.tmp"
   chmod 600 "$PKI_DIR/app-token.tmp"
   # A dev-server run is not root and its reader is the same user.
