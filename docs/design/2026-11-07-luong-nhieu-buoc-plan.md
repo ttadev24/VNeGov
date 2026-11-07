@@ -21,8 +21,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # M05 Đợt 0 Luồng nhiều bước tuỳ ý: kế hoạch thực hiện
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Luồng xử lý hồ sơ nhận số bước tuỳ ý (2 đến 12), chạy thật trên Flowable với trả về bước trước, bổ sung, nhánh xác minh, từ chối và đồng hồ hạn.
 
 **Architecture:** Một mô-đun thuần `app/server/flow.js` suy ra hình dạng luồng (bước ký, bước Công chức đầu tiên, bước gắn nhánh, bước tự thêm) và bộ quyết định của từng bước. `layers.js` (kiểm hợp lệ), `designer.js` (sinh BPMN) và `routes/tasks.js` (quyền, quyết định) đều đọc từ đó, thay các bảng ba bước cố định.
@@ -34,8 +32,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## Global Constraints
 
 - JavaScript ESM, 2 dấu cách, không dấu chấm phẩy, nháy đơn. Định danh tiếng Anh, chữ hiển thị tiếng Việt.
-- Mỗi tệp mã mới mở đầu bằng khối header đầy đủ của `CLAUDE.md`, không có chú thích mô tả tệp sau đó. `main` có kiểm header: chạy nó.
-- `cd app && npm test`, `npm run lint` và `uvx reuse lint` đạt trước mỗi commit. Commit `<type>: <description>`, không `Co-authored-by`, không dấu vết công cụ AI, không push.
+- Mỗi tệp mã mới mở đầu bằng khối header đầy đủ của `CONTRIBUTING.md`, không có chú thích mô tả tệp sau đó. `main` có kiểm header: chạy nó.
+- `cd app && npm test`, `npm run lint` và `uvx reuse lint` đạt trước mỗi commit. Commit `<type>: <description>`, không `Co-authored-by`, không push.
 - Không thêm phụ thuộc, không đổi Docker, không đổi Keycloak, không thêm migration.
 - Giao diện theo `DESIGN.md`.
 - Mã bước: `/^[a-z][a-z0-9-]{0,39}$/`, không dùng `supplement`, `ai-notes`, `issue`, `xac-minh`, `start`, `end-approved`, `end-rejected`.
@@ -134,7 +132,7 @@ Các đầu vào spec ngụ ý nhưng dễ sót; mỗi dòng có test ở tác v
 
 **Interfaces:**
 - Consumes: `/api/tasks/:id` (`notesStep`, `returnReason`, form `decision`).
-- Produces: `PRIMARY = ['chuyen-tiep', 'xac-minh', 'xong', 'duyet', 'da-tra']`; ô "Cần xác minh" đổi `xac-minh` với `chuyen-tiep`; bảng "AI lưu ý" theo `notesStep`, không theo mã `tham-dinh`. `FlowList` hiện tên, vai (chữ tiếng Việt) và số giờ từng bước; không có thao tác cấu trúc. `GET /api/designer/services` trả thêm `xacMinh`; lưu nháp gửi lại nguyên `x:flow` và `x:xacMinh`.
+- Produces: `PRIMARY = ['chuyen-tiep', 'xac-minh', 'xong', 'duyet', 'da-tra']`; ô "Cần xác minh" đổi `xac-minh` với `chuyen-tiep`; bảng "AI lưu ý" theo `notesStep`, không theo mã `tham-dinh`. `FlowList` hiện tên, vai (chữ tiếng Việt) và số giờ từng bước; không có thao tác cấu trúc. Lưu nháp gửi lại nguyên `x:flow` và `x:xacMinh`.
 
 - [ ] **Step 1: Viết test hỏng**: `PUT` rồi `GET` giữ nguyên luồng 5 bước và `x:xacMinh`; sửa số giờ một bước không đổi bước khác.
 - [ ] **Step 2: Chạy** test đó. Kỳ vọng FAIL nếu đường lưu đang mất dữ liệu; nếu PASS ngay, ghi vào báo cáo.
