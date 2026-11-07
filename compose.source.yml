@@ -47,7 +47,6 @@ services:
       BAO_APP_ROLE_ID: ${BAO_APP_ROLE_ID:?run scripts/init-instance.sh}
       BAO_APP_SECRET_ID: ${BAO_APP_SECRET_ID:?run scripts/init-instance.sh}
       OPENBAO_OWNS_ROOT: "true"
-      INSTANCE_ID: quoc-gia
       BAO_FEDERATION_ROLE_ID_HCM: ${BAO_FEDERATION_ROLE_ID_HCM:?run scripts/init-instance.sh}
       BAO_FEDERATION_SECRET_ID_HCM: ${BAO_FEDERATION_SECRET_ID_HCM:?run scripts/init-instance.sh}
       BAO_FEDERATION_ROLE_ID_DONG_NAI: ${BAO_FEDERATION_ROLE_ID_DONG_NAI:?run scripts/init-instance.sh}

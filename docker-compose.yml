@@ -122,7 +122,6 @@ services:
       BAO_APP_ROLE_ID: ${BAO_APP_ROLE_ID:?run scripts/init-env.sh}
       BAO_APP_SECRET_ID: ${BAO_APP_SECRET_ID:?run scripts/init-env.sh}
       OPENBAO_OWNS_ROOT: ${OPENBAO_OWNS_ROOT:-true}
-      INSTANCE_ID: ${INSTANCE_ID:-hcm}
     volumes:
       - ./platform/openbao:/openbao/config:ro
       - openbao:/openbao/file
