@@ -22,6 +22,7 @@ import assert from 'node:assert/strict'
 import { buildApp } from './index.js'
 import { HttpError } from './forms.js'
 
+const NOW = new Date('2026-11-06T09:00:00Z') // Friday 16:00 in Asia/Ho_Chi_Minh
 const DEF = { id: 'dich-vu:1:1', key: 'dich-vu', name: 'Dịch vụ thử' }
 const SERVICE = { code: '1.001193', name: 'Đăng ký khai sinh', jurisdiction: 'noi-cu-tru', process_key: 'svc-1-001193',
   jsonld: { 'x:fields': [{ id: 'title', type: 'text' }, { id: 'proof', type: 'file' }, { id: 'proof2', type: 'file' }], documentsRequired: [{ name: 'Tờ khai', required: true }], offers: { price: 0 }, processingTime: 'P1D' } }
@@ -38,7 +39,7 @@ async function fixture(t, options = {}) {
     vars: { initiator: 'dan.an', kind: 'a', title: 'Hồ sơ thử', wardCode: '26740' },
     ...options,
   }
-  const app = await buildApp({ logger: false,
+  const app = await buildApp({ logger: false, now: () => NOW,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
     bffToken: async () => 'service',
     draftForm: async () => ({ kind: 'a', title: 'Hồ sơ thử' }),
@@ -137,6 +138,19 @@ test('start variables include wardCode and serviceCode, and the initiator cannot
   assert.equal((await call('/api/requests', { ...filing, values: { kind: 'khac', title: 'x' } })).statusCode, 400)
 })
 
+test('filing records the flow, the case deadline and the verification flag, and the citizen cannot forge them', async (t) => {
+  const { state, call } = await fixture(t)
+  const forged = { flow: '[]', deadlineAt: '2000-01-01T00:00:00.000Z', xac_minh_da_cong: 'true', result: 'duyet' }
+  assert.equal((await call('/api/requests', { ...filing, values: { ...filing.values, ...forged } })).statusCode, 200)
+  const vars = state.writes.find((w) => w.path === '/workflow/runtime/process-instances').body.variables
+  const byName = Object.fromEntries(vars.map((v) => [v.name, v]))
+  assert.deepEqual(vars.filter((v) => ['flow', 'deadlineAt', 'xac_minh_da_cong', 'result'].includes(v.name)).map((v) => v.name).sort(), ['deadlineAt', 'flow', 'xac_minh_da_cong'])
+  assert.equal(byName.flow.type, 'string')
+  assert.deepEqual(JSON.parse(byName.flow.value).map((s) => [s.ma, s.so_gio]), [['tiep-nhan', 2], ['tham-dinh', 3.5], ['ky', 2]])
+  assert.deepEqual(byName.deadlineAt, { name: 'deadlineAt', type: 'string', value: '2026-11-09T09:00:00.000Z' }) // Monday 16:00
+  assert.deepEqual(byName.xac_minh_da_cong, { name: 'xac_minh_da_cong', type: 'boolean', value: false })
+})
+
 test('draft returns values but writes nothing', async (t) => {
   const { state, call } = await fixture(t)
   const draft = await call('/api/requests/draft', { serviceCode: SERVICE.code, conversation: 'Em cần làm khai sinh' })
@@ -162,9 +176,20 @@ test('citizen sees only own requests, with status and officer comment', async (t
   assert.deepEqual((await call('/api/requests', undefined, 'GET')).json().map((r) => [r.status, r.comment]), [['can-bo-sung', 'Thiếu tờ khai']])
 
   state.hist = { endTime: '2026-11-04T00:00:00Z' }
-  state.variablesByProcess.p1 = { initiator: 'dan.an', decision: 'duyet' }
+  state.variablesByProcess.p1 = { initiator: 'dan.an', result: 'duyet' }
   assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'da-duyet')
-  state.variablesByProcess.p1 = { initiator: 'dan.an', decision: 'tu-choi' }
+  state.variablesByProcess.p1 = { initiator: 'dan.an', result: 'tu-choi' }
+  assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'tu-choi')
+  state.hist = {}
+  // Approved by the leader but not yet handed over: the process is still open.
+  state.variablesByProcess.p1 = { initiator: 'dan.an', result: 'duyet' }
+  assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'da-duyet')
+  state.variablesByProcess.p1 = { initiator: 'dan.an', result: 'tu-choi' }
+  assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'tu-choi')
+  state.variablesByProcess.p1 = { initiator: 'dan.an' }
+  assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'can-bo-sung')
+  state.hist = { endTime: '2026-11-04T00:00:00Z' }
+  state.variablesByProcess.p1 = { initiator: 'dan.an' }
   assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'tu-choi')
 })
 

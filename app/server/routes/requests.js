@@ -19,11 +19,13 @@
 // ============================================================================
 import { HttpError, toVariables } from '../forms.js'
 import { serviceSummary } from '../catalog.js'
+import { loadWorkCalendar } from '../workHours.js'
+import { flowOf, initialDeadline } from '../deadlines.js'
 
 const enc = encodeURIComponent
 const aiLimit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }
 
-export default async function requestRoutes(app, { gw, bffToken, draftForm, catalog }) {
+export default async function requestRoutes(app, { gw, bffToken, draftForm, catalog, calendar = loadWorkCalendar(), now = () => new Date() }) {
   const { startForm, publishedServices, latestDefinition, publishedService, startableDefinition } = catalog
 
   app.get('/api/services', async (req) => {
@@ -51,11 +53,15 @@ export default async function requestRoutes(app, { gw, bffToken, draftForm, cata
     const known = typeof wardCode === 'string' && /^\d{5}$/.test(wardCode) ? await gw(svc, `/data/areas?select=code&code=eq.${wardCode}`) : []
     if (!known.length) throw new HttpError(400, 'Phường/xã không hợp lệ')
     const def = await startableDefinition(svc, req.user, (await latestDefinition(svc, service.process_key)).id)
+    const { buoc } = flowOf(service.jsonld)
     const variables = [
       ...toVariables(await startForm(svc, def.id), values),
       { name: 'wardCode', type: 'string', value: wardCode },
       { name: 'serviceCode', type: 'string', value: service.code },
       { name: 'initiator', type: 'string', value: req.user.username },
+      { name: 'flow', type: 'string', value: JSON.stringify(buoc) },
+      { name: 'deadlineAt', type: 'string', value: initialDeadline(buoc, now(), calendar).toISOString() },
+      { name: 'xac_minh_da_cong', type: 'boolean', value: false },
     ]
     const pi = await gw(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: def.id, variables } })
     try {
@@ -84,9 +90,9 @@ export default async function requestRoutes(app, { gw, bffToken, draftForm, cata
       const v = Object.fromEntries(vars.data.map((x) => [x.variable.name, x.variable.value]))
       // Users can write process_instance_id through /data, so the row only counts for the process's initiator.
       if (v.initiator !== req.user.username) return null
-      let status
-      if (hist.endTime) status = v.decision === 'duyet' ? 'da-duyet' : 'tu-choi'
-      else {
+      // The leader's approval counts before the hand-over ends the process. shortcut: requests filed before `result` existed (ended with `decision`) show as rejected, no compatibility code.
+      let status = v.result === 'duyet' ? 'da-duyet' : v.result === 'tu-choi' || hist.endTime ? 'tu-choi' : null
+      if (!status) {
         const open = (await gw(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data
         status = open.some((t) => t.taskDefinitionKey === 'supplement') ? 'can-bo-sung' : 'dang-xu-ly'
       }
