@@ -130,10 +130,12 @@ export function verifyChain(chain, root, { role, at = null }) {
   // The identity comes from the CA, whose subject was fixed at the ceremony.
   if (publisher === null || subject.publisher !== publisher) throw new TrustError('sai-nha-phat-hanh', nameOf(signer))
   if (subject.role !== role) throw new TrustError('sai-vai-tro', nameOf(signer), role)
-  return { signer, ca, path: [signer, ca], subject, publisher, validity: at ? validityAt(at, [signer, ca, root]) : null }
+  return { signer, ca, path: [signer, ca], subject, publisher, validity: at === null ? null : validityAt(at, [signer, ca, root]) }
 }
 
 function validityAt(at, certs) {
+  // A string or an Invalid Date compares false both ways, which would pass every certificate.
+  if (!(at instanceof Date) || Number.isNaN(at.getTime())) throw new TypeError(`Thời điểm kiểm hạn không hợp lệ: ${at}`)
   for (const cert of certs) {
     if (at < new Date(cert.validFrom)) return { cert, reason: 'chua-hieu-luc' }
     if (at > new Date(cert.validTo)) return { cert, reason: 'het-han' }

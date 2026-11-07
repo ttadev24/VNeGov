@@ -394,6 +394,7 @@ export default function Kho() {
   const [confirming, setConfirming] = useState(null)
   const [installed, setInstalled] = useState(null)
   const [signers, setSigners] = useState(null)
+  const [signersError, setSignersError] = useState('')
   const [updates, setUpdates] = useState(null)
   const [comparing, setComparing] = useState(null)
   const [returnTo, setReturnTo] = useState(null)
@@ -402,8 +403,10 @@ export default function Kho() {
   const { busy, error, run } = useBusy()
 
   const loadCatalog = async (q = '') => setCatalog(await api(`/packages${q ? `?q=${encodeURIComponent(q)}` : ''}`))
+  // OpenBao answers only the Chữ ký tab, so its outage is shown there and leaves the other tabs loaded.
+  const loadSigners = () => api('/pki/signers').then((list) => { setSigners(list); setSignersError('') }, (e) => { setSigners(null); setSignersError(e.message) })
   const reload = async () => {
-    await Promise.all([loadCatalog(query.trim()), api('/sources').then(setSources), api('/packages/installed').then(setInstalled), api('/packages/updates').then(setUpdates), api('/pki/signers').then(setSigners)])
+    await Promise.all([loadCatalog(query.trim()), api('/sources').then(setSources), api('/packages/installed').then(setInstalled), api('/packages/updates').then(setUpdates), loadSigners()])
   }
   const retry = () => run('Đang tải…', reload)
 
@@ -504,7 +507,7 @@ export default function Kho() {
               onClose={() => closeCompare()} onDone={closeCompare} />
           )}
           {tab === 'signers' && (
-            <Signers signers={signers} failed={!!error} retry={retry} busy={!!busy} onRevoke={(s) => {
+            <Signers signers={signers} failed={!!error || !!signersError} error={signersError} retry={retry} busy={!!busy} onRevoke={(s) => {
               setNotice('')
               setConfirming({ key: `revoke ${s.serial}`, spec: revokeSpec(s) })
             }} />

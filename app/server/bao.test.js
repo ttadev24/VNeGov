@@ -23,6 +23,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BaoError, baoSerial, createBao, isCasConflict, waitForBao } from './bao.js'
+import { issueCert } from './testPki.js'
 
 const CAS_TEXT = 'check-and-set parameter did not match the current version'
 const reply = (status, body) => new Response(body === undefined ? null : JSON.stringify(body), { status })
@@ -156,4 +157,13 @@ test('waitForBao waits through a down, uninitialized or sealed OpenBao and retur
 test('baoSerial turns a Node serial into the lowercase pairs OpenBao accepts', () => {
   assert.equal(baoSerial('469BEC756243688A45167FDF13AFEF21573FD1BD'), '46-9b-ec-75-62-43-68-8a-45-16-7f-df-13-af-ef-21-57-3f-d1-bd')
   assert.equal(baoSerial('01'), '01')
+})
+
+// OpenBao prints serial_number from Go's big.Int.Bytes(): the magnitude, so no sign byte and no leading zero byte.
+test('baoSerial of a certificate whose DER serial starts with 00 matches the magnitude OpenBao prints', () => {
+  const dates = { notBefore: new Date(), notAfter: new Date(Date.now() + 86400000), bits: 1024 }
+  const high = issueCert({ subject: { cn: 'x' }, serial: '008f1e2d3c4b5a69', ...dates })
+  assert.equal(baoSerial(high.cert.serialNumber), '8f-1e-2d-3c-4b-5a-69')
+  const short = issueCert({ subject: { cn: 'x' }, serial: '0a1e2d3c4b5a69', ...dates })
+  assert.equal(baoSerial(short.cert.serialNumber), '0a-1e-2d-3c-4b-5a-69')
 })

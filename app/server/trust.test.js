@@ -85,6 +85,12 @@ test('validity is checked at the instant given, notAfter included, and skipped w
   assert.equal(verifyChain(chainOf(t.hcm.goi, t.hcm.ca), t.root.cert, { role: 'goi', at: null }).validity, null)
 })
 
+test('a time that is not a valid Date throws instead of passing the validity check', () => {
+  for (const at of [new Date('x'), '2026-11-07', Date.now(), '']) {
+    assert.throws(() => verifyChain(chainOf(t.hcm.goi, t.hcm.ca), t.root.cert, { role: 'goi', at }), TypeError, String(at))
+  }
+})
+
 test('a certificate seen before its notBefore is not yet valid, not expired', () => {
   const early = new Date(Date.parse(t.hcm.goi.cert.validFrom) - 60000)
   assert.equal(verifyChain(chainOf(t.hcm.goi, t.hcm.ca), t.root.cert, { role: 'goi', at: early }).validity.reason, 'chua-hieu-luc')

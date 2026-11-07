@@ -42,7 +42,7 @@ import pkiRoutes from './routes/pki.js'
 import { LIMITS } from './package.js'
 import { createSources } from './sources.js'
 import { createPackageStore } from './packageStore.js'
-import { createBao, waitForBao } from './bao.js'
+import { BaoError, createBao, waitForBao } from './bao.js'
 import { loadAppSecrets } from './secrets.js'
 import { instance } from './instance.js'
 import { ensureSigner, wardSigner } from './signer.js'
@@ -67,7 +67,8 @@ export async function buildApp(deps = {}) {
   app.addContentTypeParser('application/gzip', { parseAs: 'buffer', bodyLimit: LIMITS.archive }, (_req, body, done) => done(null, body))
 
   app.setErrorHandler((err, req, reply) => {
-    const status = err.status ?? err.statusCode ?? 500
+    // A BaoError keeps OpenBao's status, but its text is OpenBao's: a 400 or 403 there is a failure upstream, not a user message.
+    const status = err instanceof BaoError ? 502 : err.status ?? err.statusCode ?? 500
     if (status >= 500) req.log.error({ err, detail: err.detail }, 'request failed')
     // HttpError messages are written for users; anything else may leak internals.
     const ours = err instanceof HttpError || status < 500

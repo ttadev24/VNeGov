@@ -19,8 +19,8 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BaoError } from '../bao.js'
-import { HttpError } from '../forms.js'
+import { BaoError, baoSerial } from '../bao.js'
+import { GENERIC_ERROR, HttpError } from '../forms.js'
 import { buildApp } from '../index.js'
 import { pkiPublic } from '../pkiPublic.js'
 import { issueCert, makeTree } from '../testPki.js'
@@ -95,7 +95,7 @@ test('the route allows 60 requests a minute', async (t) => {
   assert.equal((await app.inject({ url: '/pki/dong-nai/crl' })).statusCode, 429)
 })
 
-test('pkiPublic keeps an answer for 30 seconds, so a revoked certificate is not green for longer', async (t) => {
+test('pkiPublic keeps an answer for 30 seconds and reads OpenBao again after that', async (t) => {
   t.mock.timers.enable({ apis: ['Date'] })
   const bao = fakeBao()
   const read = pkiPublic(bao, { id: 'hcm', mode: 'tinh' })
@@ -231,4 +231,27 @@ test('revoke refuses a serial this instance does not hold (404) and the package 
   assert.deepEqual([refused.statusCode, refused.json().message], [400, 'Chứng thư ký gói chỉ thu hồi được bằng scripts/pki-revoke.sh'])
   assert.equal((await call('POST', '/api/pki/revoke', {})).statusCode, 400)
   assert.deepEqual(bao.writes, [])
+})
+
+test('an OpenBao error on the signature API answers 502 with the generic message, whatever status OpenBao gave', async (t) => {
+  for (const status of [400, 403]) {
+    const bao = { ...signerBao(), list: async () => { throw new BaoError(status, ['permission denied on kv/metadata']) } }
+    const call = await signerApp(t, { bao })
+    const res = await call('GET', '/api/pki/signers')
+    assert.deepEqual([res.statusCode, res.json().message], [502, GENERIC_ERROR], String(status))
+  }
+  const bao = { ...signerBao(), write: async () => { throw new BaoError(400, ['serial not found']) } }
+  const call = await signerApp(t, { bao, crl: { refresh: async () => [] } })
+  const res = await call('POST', '/api/pki/revoke', { serial: bao.wards[0].cert.serialNumber })
+  assert.equal(res.statusCode, 502)
+  assert.doesNotMatch(res.body, /serial not found|OpenBao/)
+})
+
+// Checked on the hcm stack: OpenBao answers a second pki/revoke of a serial with the first revocation time, so a repeat is not an error.
+test('a ward signer already revoked can be revoked again, which rotates the CRL once more', async (t) => {
+  const first = signerBao()
+  const bao = signerBao([`pki/cert/${baoSerial(first.wards[0].cert.serialNumber)}`])
+  const call = await signerApp(t, { bao: { ...bao, wards: first.wards, kvGet: first.kvGet }, crl: { refresh: async () => [] } })
+  const res = await call('POST', '/api/pki/revoke', { serial: first.wards[0].cert.serialNumber })
+  assert.deepEqual([res.statusCode, res.json()], [200, { revokedAt: '2026-11-07T01:17:52.000Z', crlRotated: true }])
 })

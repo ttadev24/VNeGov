@@ -39,16 +39,22 @@ export const revokeSpec = (s) => ({
   label: 'Thu hồi',
   danger: true,
   request: () => api('/pki/revoke', { method: 'POST', body: { serial: s.serial } }),
-  // The revoke stands when the CRL could not be rebuilt, but the public list is stale until it is.
+  // The revoke stands when the CRL could not be rebuilt, but the public list is stale until it is. The script needs a
+  // .env.<id>, so it is named only for the multi-instance case; OpenBao accepts the repeated revoke it starts with.
   done: ({ crlRotated }) => (crlRotated
     ? `Đã thu hồi chứng thư của ${s.name}.`
-    : 'Đã thu hồi, nhưng CRL chưa được phát lại. Hãy chạy lại scripts/pki-revoke.sh hoặc thử lại sau'),
+    : 'Đã thu hồi, nhưng CRL chưa được phát lại nên nơi khác chưa thấy việc thu hồi. OpenBao tự phát lại CRL trước khi bản cũ hết hạn, hãy thử lại sau. Khi chạy nhiều instance, chạy scripts/pki-revoke.sh <id> với số sê-ri này để phát lại ngay.'),
 })
 
-export default function Signers({ signers, failed, retry, busy, onRevoke }) {
+export default function Signers({ signers, failed, error, retry, busy, onRevoke }) {
   if (!signers) {
     if (!failed) return <div aria-busy="true" aria-label="Đang tải">{[0, 1, 2].map((i) => <div key={i} className="row kho-skeleton" />)}</div>
-    return <p><button type="button" className="secondary" onClick={retry}>Thử lại</button></p>
+    return (
+      <>
+        {error && <div className="error" role="alert"><p>{error}</p></div>}
+        <p><button type="button" className="secondary" onClick={retry}>Thử lại</button></p>
+      </>
+    )
   }
   return (
     <>

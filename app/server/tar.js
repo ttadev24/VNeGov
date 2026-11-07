@@ -76,7 +76,7 @@ const inflate = (gz, maxBytes) => inflateRawSync(gz.subarray(GZIP_HEADER.length)
 const memberEnd = (engine) => GZIP_HEADER.length + engine.bytesWritten + GZIP_TRAILER
 
 // Whether gz is what packTar writes for these entries, for an archive unpackTar already read.
-// shortcut: the deflate stream is not compared, because zlib's output differs between versions, so another encoding of the same tar passes and only its sha256 differs; compare held packages by the hash of the tar if a mirror ever rewrites archives.
+// shortcut: the deflate stream is not compared, because zlib's output differs between versions, so another encoding of the same tar passes and only its sha256 differs; so do changed padding bits and bytes near the end of the stream that inflate to the same tar. Compare held packages by the hash of the tar if a mirror ever rewrites archives.
 export function isCanonical(gz, entries, { maxBytes }) {
   const { buffer: tar, engine } = inflate(gz, maxBytes)
   return gz.subarray(0, GZIP_HEADER.length).equals(GZIP_HEADER) && memberEnd(engine) === gz.length && tar.equals(tarBytes(entries))

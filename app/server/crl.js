@@ -80,7 +80,7 @@ export function createCrlCache({
   // A row this process did not store can predate a revoke that a refresh, not yet knowing its
   // issuer, skipped; its first online check fetches instead of trusting fetched_at.
   const renewed = new Set()
-  const pairsOf =([leaf, ca]) => [[leaf, ca], [ca, root]]
+  const pairsOf = ([leaf, ca]) => [[leaf, ca], [ca, root]]
   const isDead = (crl, fetchedAt) => now() > (crl.nextUpdate ?? new Date(fetchedAt.getTime() + maxAgeMs))
   const failedLately = (url) => failedAt.has(url) && now() - failedAt.get(url) < RETRY_AFTER_MS
 
