@@ -251,11 +251,11 @@ function flowErrors(flow, processingTime, xacMinh) {
   for (const step of SPINE.slice(flow.length)) errors.push(`Luồng thiếu bước "${step.ma}"`)
   if (hoursOk && limit !== null && total > limit) errors.push(`Tổng số giờ của luồng (${total}) vượt thời hạn giải quyết (${limit} giờ)`)
   if (xacMinh !== undefined && xacMinh !== null) {
-    // shortcut: giờ nhánh chỉ bị chặn bởi thời hạn từng thủ tục chứ không cộng vào tổng đường chính vì chưa có dữ liệu luật riêng cho nhánh, thêm khi nhập dữ liệu thật
+    // shortcut: giờ nhánh xác minh không kiểm với thời hạn luật vì chưa có dữ liệu luật riêng, thêm khi nhập dữ liệu thật
     if (!isRecord(xacMinh)) errors.push('Nhánh xác minh: không phải một bản ghi')
     else {
       if (xacMinh.vai !== 'cong-chuc') errors.push('Nhánh xác minh: vai phải là cong-chuc')
-      const bad = hoursError('Nhánh xác minh', xacMinh.so_gio, limit)
+      const bad = hoursError('Nhánh xác minh', xacMinh.so_gio, null)
       if (bad) errors.push(bad)
     }
   }

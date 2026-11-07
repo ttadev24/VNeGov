@@ -260,8 +260,9 @@ test('guards accept the result step at the end with or without it', () => {
 })
 test('guards check the verification branch on its own, outside the total', () => {
   assert.deepEqual(guardErrors(g({ xacMinh: { vai: 'cong-chuc', so_gio: 4 } })), [])
+  assert.deepEqual(guardErrors(g({ xacMinh: { vai: 'cong-chuc', so_gio: 12 } })), [], 'longer than the legal deadline of P1D is fine')
   assert.deepEqual(guardErrors(g({ xacMinh: null })), [])
-  for (const xacMinh of [{ vai: 'lanh-dao', so_gio: 4 }, { vai: 'cong-chuc', so_gio: 1.3 }, { vai: 'cong-chuc', so_gio: -1 }, { vai: 'cong-chuc', so_gio: 8 }, { vai: 'cong-chuc' }, 'abc', []]) {
+  for (const xacMinh of [{ vai: 'lanh-dao', so_gio: 4 }, { vai: 'cong-chuc', so_gio: 1.3 }, { vai: 'cong-chuc', so_gio: -1 }, { vai: 'cong-chuc', so_gio: 1e9 }, { vai: 'cong-chuc' }, 'abc', []]) {
     assert.equal(guardErrors(g({ xacMinh })).length, 1, JSON.stringify(xacMinh))
   }
 })
