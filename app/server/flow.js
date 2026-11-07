@@ -21,6 +21,8 @@
 // A step code becomes a BPMN id, so it starts with a letter; the reserved ones are ids the generated process already uses.
 export const STEP_CODE = /^[a-z][a-z0-9-]{0,39}$/
 export const RESERVED_STEPS = ['supplement', 'ai-notes', 'issue', 'xac-minh', 'start', 'end-approved', 'end-rejected']
+// The process id is svc-<service code>, so a step code with this prefix could equal it.
+export const RESERVED_PREFIX = 'svc-'
 
 const RESULT_STEP = { ma: 'tra-ket-qua', ten: 'Trả kết quả', vai: 'mot-cua', so_gio: 0, added: true }
 

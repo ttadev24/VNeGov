@@ -19,7 +19,7 @@
 // ============================================================================
 import { isDeepStrictEqual } from 'node:util'
 import { stringify } from 'yaml'
-import { STEP_CODE, RESERVED_STEPS } from './flow.js'
+import { STEP_CODE, RESERVED_STEPS, RESERVED_PREFIX } from './flow.js'
 import { refuse } from './forms.js'
 import { loadWorkCalendar } from './workHours.js'
 
@@ -231,7 +231,7 @@ function stepErrors(step, at, limit, seen) {
   const errors = []
   if (!isRecord(step)) return { errors: [`${at}: không phải một bản ghi`], hours: null }
   if (typeof step.ma !== 'string' || !STEP_CODE.test(step.ma)) errors.push(`${at}: mã bước phải bắt đầu bằng chữ thường, chỉ gồm chữ thường, số hoặc "-", tối đa 40 ký tự`)
-  else if (RESERVED_STEPS.includes(step.ma)) errors.push(`${at}: mã "${step.ma}" do hệ thống dùng, hãy đặt mã khác`)
+  else if (RESERVED_STEPS.includes(step.ma) || step.ma.startsWith(RESERVED_PREFIX)) errors.push(`${at}: mã "${step.ma}" do hệ thống dùng, hãy đặt mã khác`)
   else if (seen.has(step.ma)) errors.push(`${at}: mã "${step.ma}" bị trùng`)
   else seen.add(step.ma)
   if (typeof step.ten !== 'string' || !step.ten.trim() || step.ten.length > MAX_NAME) errors.push(`${at}: tên bước phải có từ 1 đến ${MAX_NAME} ký tự`)

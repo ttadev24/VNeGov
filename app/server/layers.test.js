@@ -282,6 +282,8 @@ test('guards reject bad step codes and names', () => {
   for (const ma of ['1a', 'start', 'xac-minh', 'issue', 'ai-notes', 'supplement', 'end-approved', 'end-rejected', 'tiếp', 'a_b', '', 'a'.repeat(41)]) {
     assert.match(flowErrs(withStep({ ma })), /Bước 2/, ma)
   }
+  assert.match(flowErrs(withStep({ ma: 'svc-9-000001' })), /Bước 2.*svc-9-000001.*do hệ thống dùng/)
+  assert.deepEqual(guardErrors(g({ steps: withStep({ ma: 'kiem-svc' }) })), [])
   assert.match(flowErrs(withStep({ ma: 'tiep-nhan' })), /trùng/)
   assert.match(flowErrs(withStep({ ten: '' })), /tên/)
   assert.match(flowErrs(withStep({ ten: '   ' })), /tên/)
