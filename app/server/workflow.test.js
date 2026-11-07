@@ -203,6 +203,10 @@ test('citizen sees only own requests, with status and staff comment', async (t) 
   assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'tu-choi')
   state.variablesByProcess.p1 = { initiator: 'dan.an' }
   assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'can-bo-sung')
+  // A failed issue takes the approval back (issuing.js notIssued) and the case waits at ky again.
+  state.task = { ...state.task, taskDefinitionKey: 'ky' }
+  state.variablesByProcess.p1 = { initiator: 'dan.an', result: '', issueError: 'Lỗi hệ thống khi cấp giấy, vui lòng duyệt lại' }
+  assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'dang-xu-ly')
   state.hist = { endTime: '2026-11-04T00:00:00Z' }
   state.variablesByProcess.p1 = { initiator: 'dan.an' }
   assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'tu-choi')

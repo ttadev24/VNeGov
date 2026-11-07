@@ -28,6 +28,8 @@ const issued = (id) => [{ name: 'issued', type: 'boolean', value: true }, { name
 const notIssued = (message) => [
   { name: 'issued', type: 'boolean', value: false },
   { name: 'issueError', type: 'string', value: message },
+  // BPMN notIssued returns the case to ky, so the leader's approval no longer stands for the citizen.
+  { name: 'result', type: 'string', value: '' },
 ]
 
 // shortcut: only 1.004873 has certificate wording; another service that issues a certificate fails here until

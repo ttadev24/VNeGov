@@ -29,11 +29,13 @@ const skip = existsSync(fontPath) ? false : `no Vietnamese font: set FONT_PATH a
 const log = { info() {}, error() {} }
 const job = { id: 'j1', processInstanceId: 'pi1' }
 
-test('a failing issue still answers issued=false with a message', async () => {
+test('a failing issue answers issued=false with a message and takes the approval back', async () => {
   const handler = issueHandler(log, { findIssued: async () => null, issue: async () => { throw new Error('S3 put: HTTP 500') } })
   assert.deepEqual(await handler(job, {}), [
     { name: 'issued', type: 'boolean', value: false },
     { name: 'issueError', type: 'string', value: 'Lỗi hệ thống khi cấp giấy, vui lòng duyệt lại' },
+    // The case goes back to ky, so the citizen must not read it as approved.
+    { name: 'result', type: 'string', value: '' },
   ])
 })
 
