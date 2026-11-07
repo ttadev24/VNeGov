@@ -21,7 +21,10 @@ import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { issueHandler, issue, certificateExpiry, CERTIFICATES } from './issuing.js'
-import { formatDate } from './documents.js'
+import { formatDate, sha256Hex } from './documents.js'
+import { BaoError } from './bao.js'
+import { verifyPdf } from './pades.js'
+import { makeTree, signerOf } from './testPki.js'
 
 const fontPath = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 // These two render the PDF, as in documents.test.js.
@@ -59,10 +62,14 @@ test('expiry uses certificateValidityMonths', () => {
   assert.equal(certificateExpiry(new Date('2026-05-04T03:00:00Z'), 6).toISOString(), '2026-11-04T16:59:59.999Z')
 })
 
-function fakeIo({ service = SERVICE, ward = { name: 'Phường Sài Gòn' } } = {}) {
-  const calls = { rpc: null, files: [] }
+const tree = await makeTree({ now: new Date() })
+const wardCert = tree.ward('hcm', '26740', 'Phường Sài Gòn')
+
+function fakeIo({ service = SERVICE, ward = { name: 'Phường Sài Gòn' }, signerFor = async () => signerOf(wardCert, tree.hcm.ca) } = {}) {
+  const calls = { rpc: null, files: [], signedFor: [] }
   return {
     calls,
+    signerFor: async (w) => (calls.signedFor.push(w), signerFor(w)),
     bffToken: async () => 'svc',
     gw: async (_t, path, opts) => {
       if (path.startsWith('/data/services?')) return service && (service.status !== 'nhap' || !path.includes('status=eq.xuat-ban')) ? [service] : []
@@ -70,7 +77,7 @@ function fakeIo({ service = SERVICE, ward = { name: 'Phường Sài Gòn' } } = 
       if (path === '/data/rpc/issue_document') { calls.rpc = opts.body.p; return opts.body.p.id }
       throw new Error(`unexpected ${path}`)
     },
-    putFile: async (key, bytes, type) => { calls.files.push({ key, size: bytes.length, type }) },
+    putFile: async (key, bytes, type) => { calls.files.push({ key, bytes, type }) },
   }
 }
 
@@ -106,4 +113,33 @@ test('the marital status wording confirms the holder at the ward', () => {
   assert.equal(
     CERTIFICATES['1.004873'].body({ holderName: 'Nguyễn Thị Ánh Tuyết', birth: '01/05/1990', wardName: 'Phường Sài Gòn' }),
     'Xác nhận Nguyễn Thị Ánh Tuyết, sinh ngày 01/05/1990, hiện chưa đăng ký kết hôn với ai tại Phường Sài Gòn, TP. Hồ Chí Minh.')
+})
+
+test('issue signs with the ward certificate and stores only the signed PDF', { skip }, async () => {
+  const io = fakeIo()
+  await issue(job, vars, io)
+  assert.deepEqual(io.calls.signedFor, [{ code: '26740', name: 'Phường Sài Gòn' }])
+  assert.equal(io.calls.files.length, 1)
+  const [{ key, bytes }] = io.calls.files
+  assert.equal(key, `documents/${io.calls.rpc.id}.pdf`)
+  const v = await verifyPdf(bytes, { root: tree.root.cert, revocationOf: async () => ({ status: 'ok' }), at: new Date() })
+  assert.deepEqual([v.integrity, v.signer.ward, v.signer.name], ['nguyen-ven', '26740', 'UBND Phường Sài Gòn'])
+  assert.equal(io.calls.rpc.pdf_sha256, sha256Hex(bytes))
+})
+
+test('OpenBao down: nothing is stored, no ledger row, the job gets the system error', { skip }, async () => {
+  const io = fakeIo({ signerFor: async () => { throw new BaoError(503, ['sealed']) } })
+  const handler = issueHandler(log, { findIssued: async () => null, issue: (j, v) => issue(j, v, io) })
+  assert.deepEqual(await handler(job, vars), [
+    { name: 'issued', type: 'boolean', value: false },
+    { name: 'issueError', type: 'string', value: 'Lỗi hệ thống khi cấp giấy, vui lòng duyệt lại' },
+  ])
+  assert.deepEqual([io.calls.files.length, io.calls.rpc], [0, null])
+})
+
+test('a retry after a committed issue signs nothing again', async () => {
+  const io = fakeIo({ signerFor: async () => assert.fail('must not sign again') })
+  const handler = issueHandler(log, { findIssued: async () => 'doc-1', issue: (j, v) => issue(j, v, io) })
+  assert.equal((await handler(job, vars))[1].value, 'doc-1')
+  assert.deepEqual([io.calls.signedFor.length, io.calls.files.length], [0, 0])
 })

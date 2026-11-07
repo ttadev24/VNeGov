@@ -22,6 +22,9 @@ import { readFile } from 'node:fs/promises'
 import { PDFDocument, rgb } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import QRCode from 'qrcode'
+import { addSignaturePlaceholder } from './pades.js'
+import { instance } from './instance.js'
+import { SIMULATED_LABEL } from './trust.js'
 
 const FONT_PATH = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 const FONT_BOLD_PATH = process.env.FONT_BOLD_PATH ?? FONT_PATH.replace(/Regular\.ttf$/, 'Bold.ttf')
@@ -57,13 +60,21 @@ function wrap(text, font, size, maxWidth) {
   return [...lines, line]
 }
 
+const dateTime = (value) => new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  .format(value).replace(',', '')
+
+export const signatureLines = ({ signerName, signedAt }) =>
+  [`Ký số bởi: ${signerName}`, SIMULATED_LABEL, `Thời điểm ký: ${dateTime(signedAt)}`]
+
 export const DEMO_FOOTER = 'BẢN DEMO – KHÔNG CÓ GIÁ TRỊ PHÁP LÝ'
 const QR_SIZE = 110
 // The body may not run into the dates, the approver and the QR block below it.
 const BODY_FLOOR = 310
 const LINE = 17
+// Left of the approver and between the dates above and the QR image below, for any body length (the dates end at y 256 at worst).
+const SIGNATURE_RECT = [MARGIN, 184, MARGIN + 290, 244]
 
-export async function renderConfirmation({ id, wardName, holder, title, body, issuedAt, expiresAt, approvedBy }) {
+export async function renderConfirmation({ id, wardName, holder, title, body, issuedAt, expiresAt, approvedBy, signature }) {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
   const [regular, bold] = await Promise.all([
@@ -122,5 +133,12 @@ export async function renderConfirmation({ id, wardName, holder, title, body, is
 
   center(DEMO_FOOTER, 36, 9, bold)
 
-  return pdf.save()
+  const [x1, y1, x2, y2] = SIGNATURE_RECT
+  page.drawRectangle({ x: x1, y: y1, width: x2 - x1, height: y2 - y1, borderColor: rgb(0.1, 0.2, 0.6), borderWidth: 0.8 })
+  // shortcut: a signer name wrapping past four lines leaves the rectangle; ward names are far shorter, split the block if that changes.
+  signatureLines(signature).flatMap((l) => wrap(l, regular, 9, x2 - x1 - 16))
+    .forEach((l, i) => page.drawText(l, { x: x1 + 8, y: y2 - 16 - i * 11, size: 9, font: i === 0 ? bold : regular }))
+  addSignaturePlaceholder(pdf, { signerName: signature.signerName, location: instance().place, signedAt: signature.signedAt, rect: SIGNATURE_RECT })
+
+  return { bytes: Buffer.from(await pdf.save()), signatureRect: SIGNATURE_RECT }
 }

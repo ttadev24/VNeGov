@@ -23,23 +23,26 @@ import { existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { renderConfirmation, verifyUrl, sha256Hex, formatDate } from './documents.js'
+import { renderConfirmation, signatureLines, verifyUrl, sha256Hex, formatDate } from './documents.js'
+import { signPdf, verifyPdf } from './pades.js'
+import { makeTree, signerOf } from './testPki.js'
 
 const fontPath = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 const skip = existsSync(fontPath) ? false : `no Vietnamese font: set FONT_PATH and FONT_BOLD_PATH (tried ${fontPath})`
 const id = '1b4e28ba-2fa1-11d2-883f-0016d3cca427'
+const signature = { signerName: 'UBND Phường Sài Gòn', signedAt: new Date('2026-11-07T07:05:00Z') }
 
 test('confirmation renders Vietnamese text and embeds the verify URL', { skip }, async () => {
-  const bytes = await renderConfirmation({ id, wardName: 'PHƯỜNG SÀI GÒN',
+  const { bytes } = await renderConfirmation({ id, wardName: 'PHƯỜNG SÀI GÒN',
     holder: { fullName: 'Nguyễn Thị Ánh Tuyết', birthDate: '1990-05-01' },
     title: 'GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN', body: 'Hiện chưa đăng ký kết hôn.\nCấp để làm thủ tục đăng ký kết hôn.',
-    issuedAt: new Date(), expiresAt: new Date(), approvedBy: 'canbo.saigon' })
+    issuedAt: new Date(), expiresAt: new Date(), approvedBy: 'canbo.saigon', signature })
   assert.equal(Buffer.from(bytes.slice(0, 4)).toString(), '%PDF')
 })
 
 test('confirmation renders when the birth date is missing', { skip }, async () => {
-  const bytes = await renderConfirmation({ id, wardName: 'PHƯỜNG SÀI GÒN', holder: { fullName: 'Trần Văn B', birthDate: null },
-    title: 'GIẤY XÁC NHẬN', body: '', issuedAt: new Date(), expiresAt: new Date(), approvedBy: 'canbo.saigon' })
+  const { bytes } = await renderConfirmation({ id, wardName: 'PHƯỜNG SÀI GÒN', holder: { fullName: 'Trần Văn B', birthDate: null },
+    title: 'GIẤY XÁC NHẬN', body: '', issuedAt: new Date(), expiresAt: new Date(), approvedBy: 'canbo.saigon', signature })
   assert.equal(Buffer.from(bytes.slice(0, 4)).toString(), '%PDF')
 })
 
@@ -57,22 +60,22 @@ const pdfWords = (bytes) => {
   try {
     writeFileSync(join(dir, 'a.pdf'), bytes)
     const xml = spawnSync('pdftotext', ['-bbox', join(dir, 'a.pdf'), '-'], { encoding: 'utf8' }).stdout
-    return [...xml.matchAll(/<word xMin="[\d.]+" yMin="([\d.]+)" xMax="[\d.]+" yMax="([\d.]+)">([^<]*)<\/word>/g)]
-      .map(([, yMin, yMax, text]) => ({ yMin: +yMin, yMax: +yMax, text }))
+    return [...xml.matchAll(/<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)<\/word>/g)]
+      .map(([, xMin, yMin, xMax, yMax, text]) => ({ xMin: +xMin, yMin: +yMin, xMax: +xMax, yMax: +yMax, text }))
   } finally { rmSync(dir, { recursive: true }) }
 }
 const sample = { id, wardName: 'PHƯỜNG SÀI GÒN', holder: { fullName: 'Nguyễn Thị Ánh Tuyết', birthDate: '1990-05-01' },
-  title: 'GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN', body: 'Xác nhận.', issuedAt: new Date(), expiresAt: new Date(), approvedBy: 'canbo.saigon' }
+  title: 'GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN', body: 'Xác nhận.', issuedAt: new Date(), expiresAt: new Date(), approvedBy: 'canbo.saigon', signature }
 const skipPdf = skip || (hasPdftotext ? false : 'pdftotext is not installed')
 
 test('footer contains BẢN DEMO', { skip: skipPdf }, async () => {
-  const text = pdfWords(await renderConfirmation(sample)).map((w) => w.text).join(' ')
+  const text = pdfWords((await renderConfirmation(sample)).bytes).map((w) => w.text).join(' ')
   assert.ok(text.includes('BẢN DEMO – KHÔNG CÓ GIÁ TRỊ PHÁP LÝ'), text)
 })
 
 test('a long body is cut above the dates and the QR block, never over them', { skip: skipPdf }, async () => {
   const body = Array.from({ length: 40 }, (_, i) => `Dòng ${i} ${'từ '.repeat(30)}`).join('\n') + `\n${'x'.repeat(300)}`
-  const words = pdfWords(await renderConfirmation({ ...sample, body, title: 'GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN '.repeat(3) }))
+  const words = pdfWords((await renderConfirmation({ ...sample, body, title: 'GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN '.repeat(3) })).bytes)
   const text = words.map((w) => w.text)
   assert.ok(text.includes('…'), 'cut text is marked')
   const approver = words.find((w) => w.text === 'Người')
@@ -81,4 +84,42 @@ test('a long body is cut above the dates and the QR block, never over them', { s
   const bodyWords = words.filter((w) => /^(từ|Dòng|x{3,})/.test(w.text))
   assert.ok(bodyWords.length > 0 && bodyWords.every((w) => w.yMax < approver.yMin), 'body text stays above the approver')
   assert.ok(Math.max(...words.map((w) => w.yMax)) <= 841.89, 'nothing is drawn off the page')
+})
+
+test('the visible block reads the signer, the simulated root and the time', () => {
+  assert.deepEqual(signatureLines({ signerName: 'UBND Phường Sài Gòn', signedAt: new Date('2026-11-07T07:05:00Z') }),
+    ['Ký số bởi: UBND Phường Sài Gòn', 'Gốc tin cậy mô phỏng', 'Thời điểm ký: 07/11/2026 14:05'])
+})
+
+// The tallest page: a body cut at the floor, a three-line title and a long holder name.
+const crowded = () => ({ ...sample, holder: { ...sample.holder, fullName: 'Nguyễn Thị Ánh Tuyết Hoàng Phương Bảo Ngọc' },
+  title: 'GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN '.repeat(3),
+  body: Array.from({ length: 40 }, (_, i) => `Dòng ${i} ${'từ '.repeat(30)}`).join('\n') })
+
+test('the signature block sits inside the page and clear of the QR block and the body', { skip: skipPdf }, async () => {
+  const { bytes, signatureRect: [x1, y1, x2, y2] } = await renderConfirmation(crowded())
+  assert.ok(x1 >= 0 && y1 >= 0 && x2 <= 595.28 && y2 <= 841.89 && x1 < x2 && y1 < y2, 'inside the page')
+  const words = pdfWords(bytes)
+  const top = 841.89 - y2
+  const bottom = 841.89 - y1
+  const inside = words.filter((w) => ['Ký', 'Gốc', 'Thời'].includes(w.text))
+  assert.equal(inside.length, 3)
+  assert.ok(inside.every((w) => w.yMin >= top && w.yMax <= bottom), 'the three lines are drawn in the rectangle')
+  const others = words.filter((w) => !inside.includes(w) && w.yMin < bottom && w.yMax > top && w.xMin < x2 && w.xMax > x1)
+  assert.deepEqual(others.map((w) => w.text).filter((t) => !['số', 'bởi:', 'UBND', 'Phường', 'Sài', 'Gòn', 'tin', 'cậy', 'mô', 'phỏng', 'ký:', 'điểm', '07/11/2026', '14:05'].includes(t)), [], 'nothing else crosses the rectangle')
+  assert.ok(y1 > 64 + 110, 'above the QR image')
+  assert.ok(Math.max(...words.filter((w) => /^(từ|Dòng|Có|Ngày)/.test(w.text)).map((w) => w.yMax)) < top, 'below the body and the dates')
+})
+
+test('a long Vietnamese holder and ward name still render, fit and verify', { skip: skipPdf }, async () => {
+  const now = new Date()
+  const t = await makeTree({ now })
+  const ward = t.ward('hcm', '26740', 'Phường Bình Hưng Hòa A')
+  const signedAt = new Date(now.getTime())
+  const { bytes, signatureRect: [, y1, , y2] } = await renderConfirmation({ ...crowded(), wardName: 'PHƯỜNG BÌNH HƯNG HÒA A', signature: { signerName: 'UBND Phường Bình Hưng Hòa A', signedAt } })
+  const signed = await signPdf(Buffer.from(bytes), signerOf(ward, t.hcm.ca), { signedAt })
+  const v = await verifyPdf(signed, { root: t.root.cert, revocationOf: async () => ({ status: 'ok' }), at: now })
+  assert.deepEqual([v.integrity, v.signer.name], ['nguyen-ven', 'UBND Phường Bình Hưng Hòa A'])
+  const words = pdfWords(signed).filter((w) => ['Ký', 'Gốc', 'Thời'].includes(w.text))
+  assert.ok(words.length === 3 && words.every((w) => w.yMin >= 841.89 - y2 && w.yMax <= 841.89 - y1), 'wrapped text stays in the rectangle')
 })

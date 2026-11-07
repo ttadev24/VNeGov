@@ -18,9 +18,10 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { randomUUID } from 'node:crypto'
-import { gw, bffToken, putFile } from './platform.js'
+import { gw, bffToken } from './platform.js'
 import { renderConfirmation, sha256Hex, formatDate } from './documents.js'
 import { instance } from './instance.js'
+import { signPdf } from './pades.js'
 
 const SYSTEM_ERROR = 'Lỗi hệ thống khi cấp giấy, vui lòng duyệt lại'
 
@@ -57,9 +58,7 @@ async function one(io, token, path, what) {
   return row
 }
 
-const defaultIo = { gw, bffToken, putFile }
-
-export async function issue(job, vars, io = defaultIo) {
+export async function issue(job, vars, io) {
   const svc = await io.bffToken()
   // Not filtered by status: a request filed before the procedure was removed still gets its certificate from the last published definition.
   const service = await one(io, svc, `/data/services?code=eq.${encodeURIComponent(vars.serviceCode)}&select=name,jsonld`, 'service')
@@ -77,14 +76,18 @@ export async function issue(job, vars, io = defaultIo) {
   if (!vars.review_by) throw new Error('approver (review_by) is missing')
   if (!vars.initiator) throw new Error('initiator is missing') // the filer could not see the document
 
+  // Before anything is rendered or stored: if OpenBao is down, the job fails with nothing to clean up.
+  const signer = await io.signerFor({ code: vars.wardCode, name: ward.name })
   const issuedAt = new Date()
   const expiresAt = certificateExpiry(issuedAt, months)
   const generated = randomUUID()
-  const pdf = await renderConfirmation({
+  const { bytes } = await renderConfirmation({
     id: generated, wardName: ward.name.toUpperCase(), holder: { fullName: holderName, birthDate },
     title: template.title, body: template.body({ holderName, birth: formatDate(birthDate), wardName: ward.name }),
     issuedAt, expiresAt, approvedBy: String(vars.review_by),
+    signature: { signerName: `UBND ${ward.name}`, signedAt: issuedAt },
   })
+  const pdf = await signPdf(bytes, signer, { signedAt: issuedAt })
   // Stored before the ledger row so a listed document always has its file. On a retry the ledger returns the
   // first id and that PDF stays; this one is left unused under its own key.
   await io.putFile(`documents/${generated}.pdf`, pdf, 'application/pdf')
@@ -102,12 +105,12 @@ export async function issue(job, vars, io = defaultIo) {
 }
 
 // A retry after a committed issue must return the existing document instead of issuing again.
-async function findIssued(job) {
+export async function findIssued(job) {
   const [doc] = await gw(await bffToken(), `/data/documents?process_instance_id=eq.${encodeURIComponent(job.processInstanceId)}&select=id`)
   return doc?.id ?? null
 }
 
-export function issueHandler(log, steps = { findIssued, issue }) {
+export function issueHandler(log, steps) {
   return async (job, vars) => {
     try {
       const existing = await steps.findIssued(job)

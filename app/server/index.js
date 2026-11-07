@@ -27,7 +27,7 @@ import * as platform from './platform.js'
 import { createCatalog } from './catalog.js'
 import * as agent from './agent.js'
 import { startPackageTicker, startWorker } from './workers.js'
-import { issueHandler } from './issuing.js'
+import { issueHandler, issue, findIssued } from './issuing.js'
 import { aiNotesHandler } from './notes.js'
 import { seed } from './seed.js'
 import { retrieve, syncChunks } from './rag.js'
@@ -44,7 +44,7 @@ import { createPackageStore } from './packageStore.js'
 import { createBao, waitForBao } from './bao.js'
 import { loadAppSecrets } from './secrets.js'
 import { instance } from './instance.js'
-import { ensureSigner } from './signer.js'
+import { ensureSigner, wardSigner } from './signer.js'
 import { loadRoot, noRevocationData } from './trust.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
@@ -127,7 +127,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const app = await buildApp({ trust, packageSigner })
   await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
   await waitForPlatform(app)
-  startWorker('issue-document', issueHandler(app.log), app.log)
+  const io = { gw: platform.gw, bffToken: platform.bffToken, putFile: platform.putFile, signerFor: (ward) => wardSigner(bao, ward) }
+  startWorker('issue-document', issueHandler(app.log, { findIssued, issue: (job, vars) => issue(job, vars, io) }), app.log)
   startWorker('ai-notes', aiNotesHandler(app.log), app.log)
   startPackageTicker(app.packageStore, app.packageSources, app.log)
 }
