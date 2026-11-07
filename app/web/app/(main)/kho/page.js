@@ -341,7 +341,8 @@ function SourcesTab({ sources, failed, retry, busy, run, reload, setNotice }) {
               <p className="doc-meta">{s.last_ok_at ? `Đọc lần gần nhất: ${when(s.last_ok_at)}` : 'Chưa đọc được lần nào'}</p>
               <ul className="chips kho-chips">
                 {s.catalog_signer?.cn ? <Chip tone="ok" mark="✓">Danh mục ký bởi {s.catalog_signer.cn}, lúc {when(s.catalog_modified)}</Chip>
-                  : s.catalog_signed ? <Chip tone="ok" mark="✓">Danh mục ký bằng khoá đã ghim, lúc {when(s.catalog_modified)}</Chip>
+                  : s.catalog_signer?.path === 'dau-van-tay' ? <Chip tone="ok" mark="✓">Danh mục ký bằng khoá đã ghim, lúc {when(s.catalog_modified)}</Chip>
+                  : s.catalog_signed ? <Chip tone="info" mark="◷">Chưa đọc được danh mục</Chip>
                   : <Chip tone="warn" mark="!">Danh mục chưa ký</Chip>}
                 {s.stale && <Chip tone="warn" mark="!">Danh mục chưa được làm mới</Chip>}
               </ul>
