@@ -47,7 +47,6 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/web/out ./web/out
 COPY package.json ./
 COPY server ./server
-COPY processes ./processes
 COPY data ./data
 USER node
 EXPOSE 8000

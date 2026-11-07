@@ -203,7 +203,7 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 | `.env`: `APP_PORT`, `KEYCLOAK_PORT`, `GATEWAY_PORT`, `S3_PORT`, `APP_PUBLIC_URL`, `KEYCLOAK_PUBLIC_URL`, `REALM_FILE`, `AREAS_FILE`, `COMPOSE_PROJECT_NAME` | Cổng, địa chỉ công khai, tệp realm và tệp địa giới, chỉ cần đổi khi chạy nhiều instance trên một máy. Mặc định `8000`, `8080`, `9080`, `8333`, `http://localhost:8000`, `http://localhost:8080`, `./platform/keycloak/realm-vnegov.json`, `areas-hcm.csv`, `vnegov`. Xem [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md) |
 | `platform/keycloak/realm-vnegov.json` | Realm `vnegov`, client, vai trò `citizen`/`officer`/`designer`, user thử |
 | `app/data/` | Địa giới, điều luật, thủ tục (nạp mỗi lần ứng dụng khởi động, upsert; thủ tục do trình thiết kế sửa được giữ nguyên) |
-| `app/processes/template/ward-service.bpmn20.xml.tpl` | Khuôn BPMN; mỗi thủ tục xuất bản sinh một quy trình `svc-<mã>` từ khuôn này |
+| `app/server/designer.js` | Sinh BPMN (`toBpmn`): mỗi thủ tục xuất bản sinh một quy trình `svc-<mã>` từ luồng của thủ tục |
 | `app/sql/*.sql` | Bảng của Tầng 2, chạy mỗi lần `up` (an toàn khi chạy lại) |
 | `platform/apisix/apisix.yaml` | Tuyến đường và plugin của cổng |
 | `platform/postgres/init.sh` | Cơ sở dữ liệu và role, chạy một lần khi volume còn trống |

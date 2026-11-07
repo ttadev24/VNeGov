@@ -38,7 +38,7 @@ flowchart TB
     LLM["Ollama: qwen3:4b-instruct, bge-m3"]
     DATA["app/data: địa giới, điều luật, thủ tục"]
     SQL["app/sql: areas, laws, services, chunks (pgvector),<br/>requests, documents, document_events,<br/>packages, installations, package_events"]
-    TPL["Khuôn BPMN ward-service"]
+    TPL["toBpmn: sinh BPMN từ luồng thủ tục"]
     PKG["Kho gói: packageStore, sources<br/>/kho, /packages/catalog.jsonld"]
   end
   subgraph T1["Tầng 1: nền tảng lõi (headless)"]
@@ -141,7 +141,7 @@ Các điểm cần nhớ:
 
 ## Thủ tục và dữ liệu liên kết
 
-- **Một thủ tục là một bản ghi JSON-LD** `GovernmentService` trong `api.services` (bốn thủ tục gốc nạp từ `app/data/services/`). Luồng Flowable `svc-<mã>` sinh từ khuôn `app/processes/template/ward-service.bpmn20.xml.tpl`; chỉ các trường tờ khai thay đổi. Xuất bản từ trình thiết kế: kiểm tra rào chắn → triển khai BPMN qua `/workflow` → ghi `xuat-ban` → cập nhật đoạn RAG. Xem [ADR 0010](adr/0010-thiet-ke-thu-tuc.md) và [hướng dẫn](guides/them-quy-trinh.md).
+- **Một thủ tục là một bản ghi JSON-LD** `GovernmentService` trong `api.services` (bốn thủ tục gốc nạp từ `app/data/services/`). Luồng Flowable `svc-<mã>` do `toBpmn` (`app/server/designer.js`) sinh từ luồng của thủ tục (`x:flow`, nhánh `x:xacMinh`) và các trường tờ khai. Xuất bản từ trình thiết kế: kiểm tra rào chắn → triển khai BPMN qua `/workflow` → ghi `xuat-ban` → cập nhật đoạn RAG. Xem [ADR 0010](adr/0010-thiet-ke-thu-tuc.md) và [hướng dẫn](guides/them-quy-trinh.md).
 - **URI ổn định** dưới `${PUBLIC_URL}/id/`: `legacy-area/<mã>` (phường cũ, `dcterms:isReplacedBy` các phường mới), `area/<mã>`, `service/<mã>` (`legislation` trỏ tới từng Điều, `areaServed`), `law/<số hiệu>/dieu-<n>`. Trình duyệt nhận trang HTML, `Accept: application/ld+json` nhận JSON-LD; `/id/graph.jsonld` là cả đồ thị. Xem [ADR 0008](adr/0008-json-ld.md).
 
 ## Gói thủ tục và Kho

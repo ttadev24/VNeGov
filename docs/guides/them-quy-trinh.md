@@ -80,6 +80,6 @@ Bấm **Thêm trường** cho từng ô của tờ khai, kéo để đổi thứ
 
 ## Giới hạn
 
-- Mọi thủ tục dùng cùng một luồng; luồng khác (thêm bước lãnh đạo ký, liên thông nhiều cơ quan) phải sửa khuôn `app/processes/template/ward-service.bpmn20.xml.tpl`, tức sửa mã ([ADR 0010](../adr/0010-thiet-ke-thu-tuc.md)).
+- Luồng là ba bước cố định theo vai (tiếp nhận, thẩm định, ký) cùng nhánh xác minh tuỳ chọn và bước trả kết quả; luồng khác (liên thông nhiều cơ quan) phải sửa `toBpmn` trong `app/server/designer.js`, tức sửa mã ([ADR 0010](../adr/0010-thiet-ke-thu-tuc.md)).
 - Thêm một văn bản hoặc Điều mới vào kho là thêm vào `app/data/laws/` (chép nguyên văn từ nguồn chính thức, ghi `sourceUrl` và `checkedAt`) rồi khởi động lại ứng dụng; trình thiết kế không nhập điều luật.
 - Mỗi lần xuất bản nội dung khác tạo một phiên bản quy trình mới trong Flowable; hồ sơ đang chạy giữ phiên bản cũ.
