@@ -116,11 +116,15 @@ async function federationSign({ url, roleId, secretId }, body, doFetch) {
   }
 }
 
-export async function ensureProvinceCa(vault, { instanceId, instanceName, roots, federation, fetch: doFetch = fetch }) {
+export async function ensureProvinceCa(vault, { instanceId, instanceName, roots, federation, ownsRoot = true, fetch: doFetch = fetch }) {
   // cert/ca answers 400 on an empty mount; the issuer list answers 404, which read() maps to null.
   if (await vault.read('pki-tinh/issuers?list=true')) {
     const { certificate, ca_chain: chain = [] } = (await vault.read('pki-tinh/issuer/default')).data
     return { certPem: certificate, chainPems: chain.filter((p) => !samePem(p, certificate)) }
+  }
+  // Without them a province would ask its own OpenBao, which has no root, and get a bare 4xx.
+  if (!federation && !ownsRoot) {
+    throw new Error('Tỉnh không giữ gốc (OPENBAO_OWNS_ROOT=false) cần BAO_FEDERATION_URL, BAO_FEDERATION_ROLE_ID và BAO_FEDERATION_SECRET_ID trong .env để xin Nguồn quốc gia ký CA tỉnh: chạy scripts/init-instance.sh')
   }
   const common_name = `CA ${instanceName} (mô phỏng)`
   const uri_sans = `urn:vnegov:tinh:${instanceId}`
@@ -167,12 +171,13 @@ export const ownsRoot = (env) => !['false', 'f', '0'].includes(String(env.OPENBA
 export async function ensurePki(vault, env = process.env, { fetch: doFetch = fetch } = {}) {
   const instanceId = env.INSTANCE_ID ?? 'hcm'
   const instanceName = env.INSTANCE_NAME ?? 'TP.HCM'
-  await ensureConfig(vault, { instanceId, ownsRoot: ownsRoot(env) })
+  const owns = ownsRoot(env)
+  await ensureConfig(vault, { instanceId, ownsRoot: owns })
   const rootPems = await trustRoots(env, vault)
   const federation = env.BAO_FEDERATION_URL && env.BAO_FEDERATION_ROLE_ID && env.BAO_FEDERATION_SECRET_ID
     ? { url: env.BAO_FEDERATION_URL, roleId: env.BAO_FEDERATION_ROLE_ID, secretId: env.BAO_FEDERATION_SECRET_ID }
     : undefined
-  const provinceCa = await ensureProvinceCa(vault, { instanceId, instanceName, roots: rootPems, federation, fetch: doFetch })
+  const provinceCa = await ensureProvinceCa(vault, { instanceId, instanceName, roots: rootPems, federation, ownsRoot: owns, fetch: doFetch })
   const publisher = await ensureLeaf(vault, {
     key: `nha-phat-hanh-${instanceId}`,
     mount: 'pki-tinh',

@@ -303,3 +303,13 @@ test('ownsRoot reads OPENBAO_OWNS_ROOT as OpenBao does', () => {
   for (const v of [undefined, '', 'true', 'TRUE', '1']) assert.equal(ownsRoot({ OPENBAO_OWNS_ROOT: v }), true, String(v))
   for (const v of ['false', 'False', 'FALSE', '0']) assert.equal(ownsRoot({ OPENBAO_OWNS_ROOT: v }), false, v)
 })
+
+test('ensureProvinceCa names the federation settings when a province has no way to be signed', async () => {
+  const vault = fakeVault()
+  await assert.rejects(
+    ensureProvinceCa(vault, { instanceId: 'dong-nai', instanceName: 'Đồng Nai', roots: [ROOT], ownsRoot: false }),
+    (e) => ['OPENBAO_OWNS_ROOT=false', 'BAO_FEDERATION_URL', 'BAO_FEDERATION_ROLE_ID', 'BAO_FEDERATION_SECRET_ID']
+      .every((k) => e.message.includes(k)),
+  )
+  assert.equal(vault.writes.length, 0)
+})
