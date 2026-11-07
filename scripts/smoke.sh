@@ -81,6 +81,20 @@ denied() { local out; out=$(app_bao write "$1" common_name=x) || true; grep -q '
 check "vault: the app cannot have a key issued out of OpenBao" 403 "$(denied pki-tinh/issue/vnegov-la)"
 check "vault: the app cannot sign past the role's names" 403 "$(denied pki-tinh/sign-verbatim)"
 
+# Tier 1 alone (CI) runs no app; with Tier 2 the catalog is signed once the app has built its certificate tree, which answers 503 until then.
+if docker compose --env-file "$ENV_FILE" ps --status running --services | grep -qx app; then
+  APP=http://localhost:${APP_PORT:-8000}
+  catalog_dir=$(mktemp -d)
+  for _ in $(seq 60); do
+    [ "$(curl -s -o "$catalog_dir/sig" -w '%{http_code}' "$APP/packages/catalog.jsonld.sig")" = 200 ] && break
+    sleep 3
+  done
+  check "packages: the catalog signature answers 200" 200 "$(curl -s -o "$catalog_dir/sig" -w '%{http_code}' "$APP/packages/catalog.jsonld.sig")"
+  curl -s -o "$catalog_dir/catalog" "$APP/packages/catalog.jsonld"
+  check "packages: the signature covers the exact catalog bytes" "$(sha256sum "$catalog_dir/catalog" | awk '{print $1}')" "$(jq -r .sha256 "$catalog_dir/sig")"
+  rm -rf "$catalog_dir"
+fi
+
 bucket="smoke-$RANDOM"
 code -X PUT "http://localhost:${S3_PORT:-8333}/$bucket" >/dev/null
 echo hello | curl -s -o /dev/null -X PUT --data-binary @- "http://localhost:${S3_PORT:-8333}/$bucket/hello.txt"

@@ -41,7 +41,7 @@ import designerRoutes from './routes/designer.js'
 import packageRoutes from './routes/packages.js'
 import pkiRoutes from './routes/pki.js'
 import { vaultFromEnv } from './vault.js'
-import { ensurePki } from './pki.js'
+import { ensurePki, renewPublisher } from './pki.js'
 import { LIMITS } from './package.js'
 import { createSources } from './sources.js'
 import { createPackageStore } from './packageStore.js'
@@ -80,13 +80,13 @@ export async function buildApp(deps = {}) {
   app.get('/api/me', async (req) => ({ username: req.user.username, roles: req.user.roles, wardCode: req.user.wardCode }))
 
   const sync = deps.sync ?? syncChunks
-  const sources = createSources({ gw, bffToken, fetch: deps.fetch })
-  const store = deps.store ?? createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log: app.log })
+  const sources = createSources({ gw, bffToken, fetch: deps.fetch, pki: deps.pki ?? (() => app.pki) })
+  const store = deps.store ?? createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log: app.log, pki: () => app.pki })
   // Start-up and the package ticker reach these through the app, so they and the routes share one instance.
   app.decorate('packageStore', store)
   app.decorate('packageSources', sources)
   app.decorate('pki', null) // set by waitForPlatform once the certificate tree exists
-  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, sync, catalog: createCatalog(gw), sources, store }
+  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, sync, catalog: createCatalog(gw), sources, store, pki: deps.pki ?? (() => app.pki) }
   app.register(publicRoutes, ctx)
   app.register(requestRoutes, ctx)
   app.register(taskRoutes, ctx)
@@ -107,12 +107,11 @@ async function waitForPlatform(app) {
     try {
       await platform.ensureBucket()
       app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken() }), 'knowledge base seeded')
-      // A missing or malformed PACKAGE_SIGNING_SEED fails here on every attempt, so the log names it and the app never starts the workers.
-      await app.packageStore.ensureTrust()
       // An OpenBao that is still starting fails here and is retried like the rest of the platform.
       app.pki = await ensurePki(vaultFromEnv(), process.env)
       const ca = new X509Certificate(app.pki.provinceCa.certPem)
       app.log.info({ subject: ca.subject.replaceAll('\n', ', '), serial: ca.serialNumber }, 'certificate tree ready')
+      await app.packageStore.ensureTrust()
       return
     } catch (e) {
       if (attempt >= 60) throw e
@@ -128,5 +127,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   await waitForPlatform(app)
   startWorker('issue-document', issueHandler(app.log), app.log)
   startWorker('ai-notes', aiNotesHandler(app.log), app.log)
-  startPackageTicker(app.packageStore, app.packageSources, app.log)
+  // The ticker checks the publisher certificate daily; a renewed one signs from then on.
+  const renew = async () => {
+    const { signer, publisher, renewed } = await renewPublisher(vaultFromEnv(), process.env, app.pki)
+    if (renewed) {
+      app.pki = { ...app.pki, signer, publisher }
+      app.log.info({ notAfter: signer.notAfter }, 'publisher certificate renewed')
+    }
+  }
+  startPackageTicker(app.packageStore, app.packageSources, app.log, { renew })
 }

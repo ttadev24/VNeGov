@@ -25,6 +25,13 @@ export function fmtDate(value) {
   return d && !Number.isNaN(d.getTime()) ? new Intl.DateTimeFormat('en-GB', DAY).format(d) : ''
 }
 
+const TIME = { ...DAY, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+/** ISO datetime -> dd/mm/yyyy HH:mm in the ward's time zone; '' when missing or invalid. */
+export function fmtDateTime(value) {
+  const d = value ? new Date(value) : null
+  return d && !Number.isNaN(d.getTime()) ? new Intl.DateTimeFormat('en-GB', TIME).format(d).replace(',', '') : ''
+}
+
 /** A citation uri (absolute, from the server) -> the in-app path; null for anything that is not an /id/ path. */
 export function citationHref(uri) {
   try {

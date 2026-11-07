@@ -17,29 +17,32 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { catalogLd } from './ld.js'
+import { catalogLd, catalogModified } from './ld.js'
 import { nationalFiles } from './layers.js'
-import { NATIONAL, buildPackage, fileNameOf, keyFromSeed, readPackage, refOf } from './package.js'
-import { ensureConfig, ensureLeaf, trustRoots } from './pki.js'
+import { NATIONAL, buildPackage, fileNameOf, readPackage, refOf } from './package.js'
+import { createSigner, ensureConfig, ensureLeaf, trustRoots } from './pki.js'
 import { articleId, readData } from './seed.js'
 import { vaultFromEnv } from './vault.js'
 
 const APP_DIR = fileURLToPath(new URL('..', import.meta.url))
 const DEFAULT_RELEASES = 'data/national/releases.json'
 const PREFIX = '/packages/'
+const KEY = 'nha-phat-hanh-quoc-gia'
 
 export const loadReleases = (path) => JSON.parse(readFileSync(resolve(APP_DIR, path), 'utf8'))
 
-/** releases: [{ code, version, effectiveFrom, overrides }]; publisher: { id, name }. */
-export function buildNationalSource({ releases, readData: read, key, publisher }) {
+/** releases: [{ code, version, effectiveFrom, overrides }]; signer: { sign, chainPem }; publisher: { id, name }; now: clock for tests. */
+export async function buildNationalSource({ releases, readData: read, signer, publisher, now = () => new Date() }) {
   const { laws, services } = read()
   const articles = laws.flatMap((l) => l.articles.map((a) => ({ id: articleId(l.slug, a), text: a.text })))
   const archives = new Map()
-  const rows = releases.map((r) => {
+  const rows = []
+  for (const r of releases) {
     const base = services.find((s) => s.identifier === r.code)
     if (!base) throw new Error(`Bản phát hành ${r.code} không có trong dữ liệu thủ tục`)
     const service = { ...base, ...r.overrides }
@@ -49,20 +52,39 @@ export function buildNationalSource({ releases, readData: read, key, publisher }
     }
     const file = fileNameOf(refOf(manifest))
     if (archives.has(file)) throw new Error(`Bản phát hành ${r.code} ${r.version} bị khai báo hai lần`)
-    const gz = buildPackage(manifest, nationalFiles(service, articles), key)
+    const gz = await buildPackage(manifest, nationalFiles(service, articles), signer)
     archives.set(file, gz)
     // Reading it back makes a malformed release fail at startup, not at the first province that installs it.
     const pkg = readPackage(gz)
-    return {
+    rows.push({
       code: r.code, publisher_id: publisher.id, version: r.version, layer: manifest.lop, name: manifest.ten, effective_from: r.effectiveFrom,
-      reviewed: manifest.tham_dinh, based_on: manifest.dua_tren, legislation: pkg.data['thu-tuc.yaml'].legislation, sha256: pkg.sha256, file,
+      reviewed: manifest.tham_dinh, based_on: manifest.dua_tren, legislation: pkg.data['thu-tuc.yaml'].legislation, sha256: pkg.sha256, manifest_sha256: pkg.manifestSha256, chain: pkg.chainPem, file,
+    })
+  }
+  // The packages are fixed for the life of the process; only the modified date moves, so the catalog is signed once per Vietnam
+  // day and its bytes and signature always change together.
+  let day = null
+  let current = null
+  function signedCatalog() {
+    const modified = catalogModified(0, now())
+    if (modified !== day) {
+      day = modified
+      const catalog = catalogLd({ publisher, modified, packages: rows })
+      const bytes = Buffer.from(JSON.stringify(catalog))
+      current = Promise.resolve(signer.sign(bytes)).then((signature) => ({
+        catalog, bytes, sig: JSON.stringify({ sha256: createHash('sha256').update(bytes).digest('hex'), signature, chain: signer.chainPem }),
+      }))
+      // A failed signature is tried again on the next request.
+      current.catch(() => { day = null })
     }
-  })
-  return { catalog: catalogLd({ publisher: { ...publisher, publicKey: key.publicKey }, packages: rows }), archives }
+    return current
+  }
+  await signedCatalog()
+  return { signedCatalog, archives }
 }
 
 // Lookups go through the in-memory map only, so a client-supplied name never reaches the disk.
-export const nationalServer = ({ catalog, archives, rootPem }) => createServer((req, res) => {
+export const nationalServer = ({ signedCatalog, archives, rootPem }) => createServer((req, res) => {
   if (req.method !== 'GET') return res.writeHead(405, { allow: 'GET' }).end()
   let pathname
   try {
@@ -73,7 +95,16 @@ export const nationalServer = ({ catalog, archives, rootPem }) => createServer((
   }
   if (pathname === '/pki/goc.crt' && rootPem) return res.writeHead(200, { 'content-type': 'application/x-pem-file' }).end(rootPem)
   const name = pathname.startsWith(PREFIX) ? pathname.slice(PREFIX.length) : null
-  if (name === 'catalog.jsonld') return res.writeHead(200, { 'content-type': 'application/ld+json' }).end(JSON.stringify(catalog))
+  if (name === 'catalog.jsonld' || name === 'catalog.jsonld.sig') {
+    return signedCatalog().then(
+      ({ bytes, sig }) => (name === 'catalog.jsonld'
+        ? res.writeHead(200, { 'content-type': 'application/ld+json' }).end(bytes)
+        : res.writeHead(200, { 'content-type': 'application/json' }).end(sig)),
+      (err) => {
+        console.error(`Chưa ký được danh mục: ${err.message}`)
+        res.writeHead(503).end()
+      })
+  }
   const gz = name === null ? undefined : archives.get(name)
   if (!gz) return res.writeHead(404).end()
   return res.writeHead(200, { 'content-type': 'application/gzip' }).end(gz)
@@ -85,11 +116,11 @@ async function ensureNationalPki(env) {
     try {
       const vault = vaultFromEnv(env)
       await ensureConfig(vault, { instanceId: 'quoc-gia', ownsRoot: true })
-      const [rootPem] = await trustRoots(env, vault)
-      const publisher = await ensureLeaf(vault, {
-        key: 'nha-phat-hanh-quoc-gia', mount: 'pki-root', cn: 'Bộ Tư pháp (mô phỏng)', uri: 'urn:vnegov:nha-phat-hanh:quoc-gia', ttl: '17520h',
+      const rootPems = await trustRoots(env, vault)
+      const leaf = await ensureLeaf(vault, {
+        key: KEY, mount: 'pki-root', cn: NATIONAL.name, uri: `urn:vnegov:nha-phat-hanh:${NATIONAL.id}`, ttl: '17520h',
       })
-      return { rootPem, publisher }
+      return { rootPem: rootPems[0], signer: createSigner(vault, { key: KEY, leaf, rootPems }) }
     } catch (e) {
       if (attempt >= 60) throw e
       console.warn(`OpenBao chưa sẵn sàng (lần ${attempt}): ${e.message}`)
@@ -99,18 +130,13 @@ async function ensureNationalPki(env) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const seed = process.env.PACKAGE_SIGNING_SEED
-  if (!seed) {
-    console.error('Thiếu PACKAGE_SIGNING_SEED: chạy scripts/init-instance.sh để sinh .env.quoc-gia')
-    process.exit(1)
-  }
-  const source = buildNationalSource({
+  const { rootPem, signer } = await ensureNationalPki(process.env)
+  const source = await buildNationalSource({
     releases: loadReleases(process.env.NATIONAL_RELEASES ?? DEFAULT_RELEASES),
     readData,
-    key: keyFromSeed(seed),
+    signer,
     publisher: NATIONAL,
   })
-  const { rootPem } = await ensureNationalPki(process.env)
   const port = Number(process.env.PORT ?? 8000)
   nationalServer({ ...source, rootPem }).listen(port, '0.0.0.0', () => console.log(`Nguồn quốc gia: ${source.archives.size} gói trên cổng ${port}`))
 }

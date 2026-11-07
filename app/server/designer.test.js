@@ -23,11 +23,14 @@ import { validateService, toBpmn, publish, RESERVED } from './designer.js'
 import { buildApp } from './index.js'
 import { HttpError } from './forms.js'
 import { LOCKED_FIELDS, defaultFlow, nationalFiles } from './layers.js'
-import { buildPackage, keyFromSeed, readPackage } from './package.js'
+import { sign } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { buildPackage, readPackage } from './package.js'
 
-const OWN_SEED = Buffer.alloc(32, 7).toString('base64')
-const OWN_KEY = keyFromSeed(OWN_SEED)
-const NATIONAL_KEY = keyFromSeed(Buffer.alloc(32, 8).toString('base64'))
+const fx = (name) => readFileSync(new URL(`./fixtures/pki/${name}.pem`, import.meta.url), 'utf8')
+const signerOf = (key, chainPem) => ({ sign: (bytes) => sign('sha256', bytes, key).toString('base64'), chainPem })
+const OWN_KEY = signerOf(fx('nha-phat-hanh-hcm.key'), fx('nha-phat-hanh-hcm') + fx('tinh-hcm'))
+const NATIONAL_KEY = signerOf(fx('bo.key'), fx('bo'))
 const ARTICLES = ['luat-ho-tich-2014/dieu-16']
 const ARTICLE_ROWS = [
   { id: 'luat-ho-tich-2014/dieu-16', law_slug: 'luat-ho-tich-2014', number: 16, title: 'Thủ tục đăng ký khai sinh', replaced_by: null, text: 'Điều 16. Thủ tục đăng ký khai sinh' },
@@ -182,7 +185,7 @@ function fakePlatform(rows = [], { packages = [], installations = [] } = {}) {
   const deployments = []
   const events = []
   const services = new Map(rows.map((r) => [r.code, r]))
-  const tables = { packages, installations, package_sources: [], trusted_publishers: [{ id: 'hcm', public_key: OWN_KEY.publicKey }, { id: 'quoc-gia', public_key: NATIONAL_KEY.publicKey }] }
+  const tables = { packages, installations, package_sources: [], trusted_publishers: [] }
   const keys = { packages: ['code', 'publisher_id', 'version'], installations: ['service_code'] }
   const eq = (params) => params.get('code')?.replace(/^eq\./, '')
   const matches = (params) => (row) => [...params].every(([k, v]) => !v.startsWith('eq.') || String(row[k]) === v.slice(3))
@@ -243,7 +246,7 @@ test('publish of an invalid service deploys nothing and lists the errors', async
 async function app(t, roles, rows = [], held) {
   const env = { ...process.env }
   t.after(() => { process.env = env })
-  process.env = { ...env, INSTANCE_ID: 'hcm', PACKAGE_SIGNING_SEED: OWN_SEED }
+  process.env = { ...env, INSTANCE_ID: 'hcm' }
   const fake = fakePlatform(rows, held)
   const files = new Map(Object.entries(held?.files ?? {}))
   const instance = await buildApp({ logger: false,
@@ -255,6 +258,8 @@ async function app(t, roles, rows = [], held) {
     getFile: async (key) => new Response(files.get(key)),
   })
   t.after(() => instance.close())
+  // waitForPlatform sets this once OpenBao answers; the fixtures stand in for the tree it builds.
+  instance.pki = { rootPems: [fx('goc')], signer: OWN_KEY }
   const call = (method, url, payload) => instance.inject({ method, url, headers: { authorization: 'Bearer x' }, payload })
   return { call, files, ...fake }
 }
@@ -319,21 +324,21 @@ test('publish signs a package with the instance key and installs it', async (t) 
 })
 
 // A national package for 9.000001 built from service(), held in the store as a pull would leave it.
-function heldNationalPackage() {
-  const bytes = buildPackage({
+async function heldNationalPackage() {
+  const bytes = await buildPackage({
     dinh_dang: 1, ma: '9.000001', ten: service().name, phien_ban: '1.0.0', lop: 'quoc-gia', nha_phat_hanh: 'quoc-gia',
     hieu_luc_tu: '2026-01-01', tham_dinh: false, dua_tren: { quoc_gia: null, tinh: null },
   }, nationalFiles(service(), ARTICLE_ROWS), NATIONAL_KEY)
   const file = '9.000001-quoc-gia-1.0.0.tar.gz'
   return {
-    packages: [{ code: '9.000001', publisher_id: 'quoc-gia', version: '1.0.0', layer: 'quoc-gia', file, sha256: readPackage(bytes).sha256, storage_key: `packages/${file}` }],
+    packages: [{ code: '9.000001', publisher_id: 'quoc-gia', version: '1.0.0', layer: 'quoc-gia', file, sha256: readPackage(bytes).sha256, manifest_sha256: readPackage(bytes).manifestSha256, storage_key: `packages/${file}` }],
     files: { [`packages/${file}`]: bytes },
   }
 }
 
 test('a draft that differs from the national layer is offered the national values, and releases once reset', async (t) => {
   const draft = service({ name: 'Tên do tỉnh tự đặt', processingTime: 'P3D' })
-  const { call, events, tables } = await app(t, ['designer'], [{ code: '9.000001', name: service().name, jsonld: service(), status: 'xuat-ban', draft }], heldNationalPackage())
+  const { call, events, tables } = await app(t, ['designer'], [{ code: '9.000001', name: service().name, jsonld: service(), status: 'xuat-ban', draft }], await heldNationalPackage())
   const [listed] = (await call('GET', '/api/designer/services')).json()
   assert.deepEqual(listed.package.locked, LOCKED_FIELDS)
   assert.equal(listed.package.nationalRef, '9.000001/quoc-gia@1.0.0')

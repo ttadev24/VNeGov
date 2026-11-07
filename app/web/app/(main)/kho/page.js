@@ -22,32 +22,39 @@ import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { kc, api, login } from '../../../lib/api.js'
-import { fmtDate, domainOf } from '../../../lib/helpers.js'
+import { fmtDate, fmtDateTime, domainOf } from '../../../lib/helpers.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import Compare from './Compare.js'
 import InstallDialog from './InstallDialog.js'
+import { Chip, SignerConfirm } from './SignatureBlock.js'
+import { FingerprintCheck, TrustDialog } from './TrustDialog.js'
 
 const TABS = [['find', 'Tìm gói'], ['installed', 'Đã cài'], ['updates', 'Cập nhật'], ['sources', 'Nguồn']]
 const LAYERS = { 'quoc-gia': 'quốc gia', tinh: 'tỉnh' }
 const publisherOf = (ref) => ref.slice(ref.indexOf('/') + 1, ref.lastIndexOf('@'))
 // An installed row is named by its package, or by its code when this instance holds no row for that package.
 const nameOf = (p) => p.package?.name ?? p.service_code
-const when = (value) => (value ? new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' }) : '')
+const when = fmtDateTime
 
-// Every status is a word and a symbol: colour alone is not enough.
-function Chip({ tone, mark, children }) {
-  return <li className="chip kho-chip" data-tone={tone}><span aria-hidden="true">{mark}</span>{children}</li>
+// What each signature status says in a chip; installing is offered only where the signature holds.
+const SIGNATURE_CHIP = {
+  'chung-thu': (sg) => ['ok', '✓', `Ký bởi ${sg.cn}`],
+  'dau-van-tay': () => ['ok', '✓', 'Ngoài gốc, tin bằng dấu vân tay'],
+  'chua-tin': () => ['warn', '!', 'Ngoài gốc, chưa tin cậy'],
+  loi: () => ['bad', '✕', 'Chứng thư không hợp lệ'],
 }
 
-function PackageRow({ p, busy, onInstall, onPull }) {
+function PackageRow({ p, busy, onInstall, onPull, onTrust }) {
   const national = p.layer === 'quoc-gia'
   let action
   if (p.installed) action = <span className="kho-state"><span aria-hidden="true">✓</span> Đã cài</span>
   else if (national && p.held) action = <span className="kho-state"><span aria-hidden="true">✓</span> Đã lấy về</span>
-  else if (!p.trusted) action = <span className="kho-state">Cần tin cậy nhà phát hành ở thẻ Nguồn</span>
+  else if (p.signature.status === 'chua-tin') action = <button type="button" className="secondary" disabled={busy} aria-label={`Tin cậy nhà phát hành của ${p.name}`} onClick={() => onTrust(p)}>Tin cậy nhà phát hành</button>
+  else if (p.signature.status === 'loi') action = <span className="kho-state">Không cài được gói này</span>
   else if (national) action = <button type="button" className="primary" disabled={busy} aria-label={`Lấy về ${p.name}`} onClick={() => onPull(p)}>Lấy về</button>
   else action = <button type="button" className="primary" disabled={busy} aria-label={`Cài gói ${p.name}`} onClick={() => onInstall(p)}>Cài gói</button>
 
+  const [sigTone, sigMark, sigText] = SIGNATURE_CHIP[p.signature.status](p.signature)
   return (
     <li className="row" data-domain={domainOf(p.code, p.name)}>
       <div>
@@ -55,10 +62,11 @@ function PackageRow({ p, busy, onInstall, onPull }) {
         <p className="doc-meta">{p.code} · {p.publisherName} · Lớp {LAYERS[p.layer] ?? p.layer} · Phiên bản {p.version} · Hiệu lực từ {fmtDate(p.effectiveFrom)}</p>
         {p.provinces > 0 && <p className="doc-meta">Có ít nhất {p.provinces} tỉnh trong các nguồn bạn biết</p>}
         <ul className="chips kho-chips">
-          {p.trusted ? <Chip tone="ok" mark="✓">Nhà phát hành tin cậy</Chip> : <Chip tone="warn" mark="!">Chưa tin cậy</Chip>}
+          <Chip tone={sigTone} mark={sigMark}>{sigText}</Chip>
           {p.reviewed ? <Chip tone="ok" mark="✓">Đã thẩm định</Chip> : <Chip tone="warn" mark="!">Chưa thẩm định</Chip>}
           {p.legalOk ? <Chip tone="ok" mark="✓">Căn cứ còn hiệu lực</Chip> : <Chip tone="bad" mark="✕">Có căn cứ đã thay thế</Chip>}
         </ul>
+        {p.signature.status === 'loi' && <p className="error">{p.signature.reason}</p>}
       </div>
       {action}
     </li>
@@ -78,7 +86,7 @@ const Retry = ({ retry }) => <p><button type="button" className="secondary" onCl
 // The same limit as the server's archive cap, checked first so a large file is not sent only to be refused.
 const MAX_PACKAGE_BYTES = 10485760
 
-function FindTab({ catalog, query, setQuery, search, busy, failed, retry, goSources, onInstall, onPull, onFile, fileError }) {
+function FindTab({ catalog, query, setQuery, search, busy, failed, retry, goSources, onInstall, onPull, onTrust, onFile, fileError }) {
   const picker = useRef(null)
   return (
     <>
@@ -106,7 +114,7 @@ function FindTab({ catalog, query, setQuery, search, busy, failed, retry, goSour
       {catalog && catalog.packages.length === 0 && <Empty text="Không có gói nào khớp." action="Xem các nguồn" go={goSources} />}
       {catalog && (
         <ul className="kho-list">
-          {catalog.packages.map((p) => <PackageRow key={p.ref} p={p} busy={busy} onInstall={onInstall} onPull={onPull} />)}
+          {catalog.packages.map((p) => <PackageRow key={p.ref} p={p} busy={busy} onInstall={onInstall} onPull={onPull} onTrust={onTrust} />)}
         </ul>
       )}
     </>
@@ -211,6 +219,9 @@ function InstalledRow({ p, busy, onAct }) {
         <p className="doc-meta">{p.service_code} · Đang chạy {p.package_ref}</p>
         <p className="doc-meta">Dựa trên: {bases.length ? bases.join(', ') : 'không dựa trên gói nào, tỉnh tự soạn'}</p>
         <p className="doc-meta">Cài ngày {fmtDate(p.installed_at)}{p.installed_by ? ` bởi ${p.installed_by}` : ''}</p>
+        {p.package?.expired && (
+          <ul className="chips kho-chips"><Chip tone="warn" mark="!">Chứng thư nhà phát hành đã hết hạn, gói vẫn chạy</Chip></ul>
+        )}
         {p.scheduled && (
           <div className="kho-schedule">
             <ul className="chips">
@@ -298,7 +309,8 @@ function SourcesTab({ sources, failed, retry, busy, run, reload, setNotice }) {
 
   const look = () => run('Đang đọc nguồn…', async () => setPreview({ ...(await api('/sources/preview', { method: 'POST', body: { url: url.trim() } })), url: url.trim() }))
   const add = () => run('Đang thêm nguồn…', async () => {
-    await api('/sources', { method: 'POST', body: { url: preview.url, fingerprint: preview.fingerprint } })
+    // Only the fingerprint path asks the designer to vouch for a key; a chain or an unsigned catalogue is added by its URL.
+    await api('/sources', { method: 'POST', body: { url: preview.url, ...(preview.path === 'dau-van-tay' ? { fingerprint: preview.fingerprint } : {}) } })
     setNotice(`Đã thêm nguồn ${preview.publisher.name}.`)
     setPreview(null)
     setUrl('')
@@ -327,6 +339,13 @@ function SourcesTab({ sources, failed, retry, busy, run, reload, setNotice }) {
               <h3>{s.name}</h3>
               <p className="doc-meta kho-url">{s.url}</p>
               <p className="doc-meta">{s.last_ok_at ? `Đọc lần gần nhất: ${when(s.last_ok_at)}` : 'Chưa đọc được lần nào'}</p>
+              <ul className="chips kho-chips">
+                {s.catalog_signer?.cn ? <Chip tone="ok" mark="✓">Danh mục ký bởi {s.catalog_signer.cn}, lúc {when(s.catalog_modified)}</Chip>
+                  : s.catalog_signer?.path === 'dau-van-tay' ? <Chip tone="ok" mark="✓">Danh mục ký bằng khoá đã ghim, lúc {when(s.catalog_modified)}</Chip>
+                  : s.catalog_signed ? <Chip tone="info" mark="◷">Chưa đọc được danh mục</Chip>
+                  : <Chip tone="warn" mark="!">Danh mục chưa ký</Chip>}
+                {s.stale && <Chip tone="warn" mark="!">Danh mục chưa được làm mới</Chip>}
+              </ul>
               {s.last_error && <p className="error">{s.last_error}</p>}
             </div>
             <button type="button" role="switch" aria-checked={s.enabled} className="kho-switch" aria-label={`Nguồn ${s.name}`} disabled={busy} onClick={() => toggle(s)}>
@@ -340,20 +359,32 @@ function SourcesTab({ sources, failed, retry, busy, run, reload, setNotice }) {
 
       <h3 className="kho-sub">Thêm nguồn</h3>
       {preview ? (
-        <div className="confirm" role="group" aria-labelledby="h-fp">
-          <p id="h-fp">Đối chiếu dấu vân tay trước khi tin cậy</p>
-          <dl className="details">
-            <dt>Nhà phát hành</dt><dd>{preview.publisher.name}</dd>
-            <dt>Mã nhà phát hành</dt><dd>{preview.publisher.id}</dd>
-            <dt>Số gói</dt><dd>{preview.packages}</dd>
-            <dt>Dấu vân tay</dt><dd className="kho-fp">{preview.fingerprint}</dd>
-          </dl>
-          <small>Chỉ tin cậy khi dấu vân tay trùng với dấu vân tay nhà phát hành đã báo cho bạn qua một kênh khác. Khoá của nhà phát hành sẽ được ghim từ lúc này.</small>
-          <div className="choices">
-            <button type="button" className="secondary" disabled={busy} onClick={() => setPreview(null)}>Hủy</button>
-            <button type="button" className="primary" disabled={busy} onClick={add}>Tin cậy và thêm nguồn</button>
+        preview.path === 'dau-van-tay' ? (
+          <FingerprintCheck id="h-fp" title="Đối chiếu dấu vân tay trước khi tin cậy" fingerprint={preview.fingerprint}
+            rows={[['Nhà phát hành', preview.publisher.name], ['Mã nhà phát hành', preview.publisher.id], ['Số gói', preview.packages]]}>
+            <div className="choices">
+              <button type="button" className="secondary" disabled={busy} onClick={() => setPreview(null)}>Hủy</button>
+              <button type="button" className="primary" disabled={busy} onClick={add}>Tin cậy và thêm nguồn</button>
+            </div>
+          </FingerprintCheck>
+        ) : (
+          <div className="confirm" role="group" aria-labelledby="h-fp">
+            <p id="h-fp">{preview.path === 'chung-thu' ? 'Nguồn có chứng thư ký' : 'Danh mục chưa ký'}</p>
+            <dl className="details">
+              <dt>Nhà phát hành</dt><dd>{preview.publisher.name}</dd>
+              <dt>Mã nhà phát hành</dt><dd>{preview.publisher.id}</dd>
+              <dt>Số gói</dt><dd>{preview.packages}</dd>
+              {preview.path === 'chung-thu' && <><dt>Ký bởi</dt><dd>{preview.signer.cn}</dd><dt>Chuỗi chứng thư</dt><dd>{preview.signer.chain.join(' ← ')}</dd></>}
+            </dl>
+            {preview.path === 'chung-thu'
+              ? <small>Chứng thư do gốc tin cậy của instance này cấp, nên không cần đối chiếu dấu vân tay. Mỗi gói vẫn được kiểm chữ ký khi cài.</small>
+              : <small>Danh mục chưa ký nên không biết ai đứng sau nó. Mỗi gói vẫn phải có chữ ký hợp lệ mới cài được.</small>}
+            <div className="choices">
+              <button type="button" className="secondary" disabled={busy} onClick={() => setPreview(null)}>Hủy</button>
+              <button type="button" className="primary" disabled={busy} onClick={add}>Thêm nguồn</button>
+            </div>
           </div>
-        </div>
+        )
       ) : (
         <form className="ask-form" onSubmit={(e) => { e.preventDefault(); look() }}>
           <label htmlFor="kho-url">Địa chỉ nguồn</label>
@@ -376,6 +407,8 @@ export default function Kho() {
   const [installing, setInstalling] = useState(null)
   const [fileError, setFileError] = useState('')
   const [confirming, setConfirming] = useState(null)
+  const [trusting, setTrusting] = useState(null)
+  const [signing, setSigning] = useState(null)
   const [installed, setInstalled] = useState(null)
   const [updates, setUpdates] = useState(null)
   const [comparing, setComparing] = useState(null)
@@ -394,11 +427,15 @@ export default function Kho() {
     if (kc.authenticated) run('Đang tải…', reload)
   }, [])
 
-  const pull = (p) => run(`Đang lấy về ${p.name}…`, async () => {
-    await api('/packages/pull', { method: 'POST', body: { ref: p.ref } })
-    setNotice(`Đã lấy về gói ${p.name}.`)
-    await reload()
-  })
+  const pull = async (p) => {
+    await run(`Đang lấy về ${p.name}…`, async () => {
+      await api('/packages/pull', { method: 'POST', body: { ref: p.ref } })
+      setNotice(`Đã lấy về gói ${p.name}.`)
+      await reload()
+    })
+    // The busy label disables the opener while pulling, and a pulled package's button turns into text; keep focus on the page.
+    if (document.activeElement === document.body) heading.current?.focus()
+  }
   const pickFile = (file) => {
     setNotice('')
     if (file.size > MAX_PACKAGE_BYTES) return setFileError(`Tệp ${file.name} lớn hơn 10 MB nên không phải gói. Hãy chọn tệp .tar.gz tải về từ Kho.`)
@@ -410,6 +447,15 @@ export default function Kho() {
     // No busy label: it would disable the button the dialog is about to give focus back to.
     await run('', reload)
     // An installed package's button turns into text, so the opener may be gone; keep focus on the page.
+    if (document.activeElement === document.body) heading.current?.focus()
+  }
+  const closeTrust = async (message) => {
+    setTrusting(null)
+    if (message) {
+      setNotice(message)
+      await run('', reload)
+    }
+    // Once trusted, the trust button turns into an install button; keep focus on the page if the opener is gone.
     if (document.activeElement === document.body) heading.current?.focus()
   }
   const closeConfirm = async (message) => {
@@ -473,7 +519,7 @@ export default function Kho() {
           {tab === 'find' && (
             <FindTab catalog={catalog} query={query} setQuery={setQuery} busy={!!busy} failed={!!error} goSources={go('sources')}
               search={() => run('Đang tìm…', () => loadCatalog(query.trim()))} retry={retry}
-              onInstall={(p) => { setNotice(''); setFileError(''); setInstalling(p) }} onPull={pull} onFile={pickFile} fileError={fileError} />
+              onInstall={(p) => { setNotice(''); setFileError(''); setSigning({ p, verb: 'Cài gói' }) }} onPull={(p) => { setNotice(''); setSigning({ p, verb: 'Lấy về' }) }} onTrust={(p) => { setNotice(''); setTrusting({ p }) }} onFile={pickFile} fileError={fileError} />
           )}
           {tab === 'installed' && (
             <InstalledTab installed={installed} failed={!!error} retry={retry} goFind={go('find')} busy={!!busy}
@@ -489,6 +535,9 @@ export default function Kho() {
           {tab === 'sources' && <SourcesTab sources={sources} failed={!!error} retry={retry} busy={!!busy} run={run} reload={reload} setNotice={setNotice} />}
 
           {installing && <InstallDialog key={installing.file?.name ?? installing.ref} pkg={installing.file ? undefined : installing} file={installing.file} onClose={closeInstall} />}
+          {signing && <SignerConfirm p={signing.p} verb={signing.verb} onClose={() => setSigning(null)}
+            onConfirm={() => { const { p, verb } = signing; setSigning(null); if (verb === 'Lấy về') pull(p); else setInstalling(p) }} />}
+          {trusting && <TrustDialog key={trusting.p.ref} p={trusting.p} onClose={closeTrust} />}
           {confirming && <ConfirmDialog key={`${confirming.action} ${confirming.p.service_code}`} action={confirming.action} p={confirming.p} onClose={closeConfirm} />}
         </>
       )}

@@ -42,7 +42,7 @@ export function createVault({ url, roleId, secretId, fetch: doFetch = fetch }) {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       })
     } catch (e) {
-      throw new VaultError(`OpenBao ${method} ${path}: request failed (${e?.name ?? 'Error'})`)
+      throw new VaultError(`OpenBao ${method} ${path}: request failed (${e?.name ?? 'Error'}${e?.cause?.code ? ` ${e.cause.code}` : ''})`)
     }
   }
 
@@ -51,17 +51,25 @@ export function createVault({ url, roleId, secretId, fetch: doFetch = fetch }) {
     loginPromise ??= (async () => {
       const res = await send('POST', 'auth/approle/login', { role_id: roleId, secret_id: secretId })
       if (!res.ok) throw new VaultError(`OpenBao AppRole login: HTTP ${res.status}`, res.status)
-      token = (await res.json()).auth?.client_token
-      if (!token) throw new VaultError('OpenBao AppRole login: no client token in the response')
+      let fresh
+      try {
+        fresh = (await res.json()).auth?.client_token
+      } catch {
+        throw new VaultError('OpenBao AppRole login: invalid JSON in the response', res.status)
+      }
+      if (!fresh) throw new VaultError('OpenBao AppRole login: no client token in the response')
+      token = fresh
+      return fresh
     })().finally(() => { loginPromise = null })
     return loginPromise
   }
 
   async function call(method, path, body, relogged = false) {
-    if (!token) await login()
-    const res = await send(method, path, body, { 'X-Vault-Token': token })
+    const used = token ?? await login()
+    const res = await send(method, path, body, { 'X-Vault-Token': used })
     if (res.status === 403 && !relogged) {
-      token = null
+      // A concurrent call may already have replaced the rejected token: keep the fresh one.
+      if (token === used) token = null
       return call(method, path, body, true)
     }
     if (method === 'GET' && res.status === 404) return null

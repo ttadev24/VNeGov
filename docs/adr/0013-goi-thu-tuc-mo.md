@@ -54,3 +54,7 @@ Giới hạn đã biết:
 - **Cài đè cần xác nhận:** thủ tục đang chạy mà chưa đóng gói, đang chạy gói của nhà phát hành khác, hoặc đang có bản nháp ở Xưởng thì cài trả 409 và hỏi lại. Nâng cấp sang gói của nhà phát hành khác cũng phải xác nhận, nên không hẹn ngày được. Gói có `hieu_luc_tu` ở tương lai chỉ nhận như một nâng cấp (cần bản đang chạy để giữ tới ngày đó).
 - **Gỡ không xóa gì khỏi kho:** thủ tục chuyển về nháp (biến khỏi danh mục và trợ lý), tệp gói và bản nháp ở Xưởng được giữ, hồ sơ đã nộp đi tiếp trên quy trình đã khởi chạy.
 - **Mỗi lần cài đổi nội dung tạo một phiên bản định nghĩa quy trình mới** trong Flowable; hồ sơ đang chạy giữ phiên bản cũ (như ADR 0010).
+
+## Cập nhật ở M03
+
+Phần "Ký tối thiểu" và "Ghim khoá" được thay: gói và danh mục ký bằng khoá trong OpenBao kèm chuỗi chứng thư ([ADR 0014](0014-openbao.md), [thiết kế M03 mục 6](../design/2026-11-07-chu-ky-so-openbao-design.md)). Ed25519 và dấu vân tay chỉ còn cho nhà phát hành ngoài gốc (mã `ngoai-`, `scripts/ky-goi-ngoai.sh`).

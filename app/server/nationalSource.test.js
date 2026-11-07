@@ -22,19 +22,31 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { get } from 'node:http'
-import { keyFromSeed, readPackage, verifySignature } from './package.js'
+import { sign } from 'node:crypto'
+import { readPackage, verifyPackage } from './package.js'
 import { readData } from './seed.js'
+import { createHash } from 'node:crypto'
+import { verifyChainSigned } from './trust.js'
 import { buildNationalSource, loadReleases, nationalServer } from './nationalSource.js'
 
-const key = keyFromSeed(Buffer.alloc(32, 9).toString('base64'))
+const fx = (name) => readFileSync(new URL(`./fixtures/pki/${name}.pem`, import.meta.url), 'utf8')
+const boKey = fx('bo.key')
+const signer = { sign: (bytes) => sign('sha256', bytes, boKey).toString('base64'), chainPem: fx('bo') }
 const publisher = { id: 'quoc-gia', name: 'Bộ Tư pháp (mô phỏng)' }
 const releases = [{ code: '2.000815', version: '1.0.0', effectiveFrom: '2026-11-01', overrides: {} }]
-const build = (r = releases) => buildNationalSource({ releases: r, readData, key, publisher })
+const build = (r = releases) => buildNationalSource({ releases: r, readData, signer, publisher })
 
-test('national source builds a signed package from a release', () => {
-  const { archives } = build()
+test('national source packages verify against the root with the Bộ certificate', async () => {
+  const pkg = readPackage((await build()).archives.get('2.000815-quoc-gia-1.0.0.tar.gz'))
+  const noKey = () => { throw new Error('a chain-signed package needs no pinned key') }
+  const signed = await verifyPackage(pkg, { rootPems: [fx('goc')], trustedKey: noKey })
+  assert.deepEqual([signed.path, signed.cn, signed.chain], ['chung-thu', 'Bộ Tư pháp (mô phỏng)', ['Bộ Tư pháp (mô phỏng)', 'Gốc VNeGov (mô phỏng)']])
+  assert.equal(pkg.chainPem, fx('bo'))
+})
+
+test('national source builds a signed package from a release', async () => {
+  const { archives } = await build()
   const pkg = readPackage(archives.get('2.000815-quoc-gia-1.0.0.tar.gz'))
-  verifySignature(pkg, key.publicKey)
   assert.equal(pkg.manifest.lop, 'quoc-gia')
   assert.equal(pkg.manifest.nha_phat_hanh, 'quoc-gia')
   assert.equal(pkg.manifest.tham_dinh, false)
@@ -43,9 +55,10 @@ test('national source builds a signed package from a release', () => {
   assert.ok(pkg.data['thu-tuc.yaml'].legislation[0].trich.length > 0)
 })
 
-test('catalog describes the built packages', () => {
-  const { catalog, archives } = build()
-  assert.equal(catalog['x:publicKey'], key.publicKey)
+test('catalog describes the built packages', async () => {
+  const { signedCatalog, archives } = await build()
+  const { catalog } = await signedCatalog()
+  assert.equal(catalog['x:publicKey'], undefined, 'the national publisher is trusted through its certificate, not a key')
   assert.equal(catalog['x:publisherId'], 'quoc-gia')
   const d = catalog['dcat:dataset'][0]
   assert.equal(d['x:ref'], '2.000815/quoc-gia@1.0.0')
@@ -57,24 +70,63 @@ test('catalog describes the built packages', () => {
   assert.equal(d['x:sha256'], readPackage(archives.get(file)).sha256)
 })
 
-test('overrides change a release', () => {
-  const { archives } = build([{ code: '2.000815', version: '2.0.0', effectiveFrom: '2027-03-01', overrides: { processingTime: 'PT4H' } }])
+test('national source serves a signed catalog', async () => {
+  const source = await build()
+  const server = nationalServer(source)
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const base = `http://127.0.0.1:${server.address().port}/packages/catalog.jsonld`
+    const bytes = Buffer.from(await (await fetch(base)).arrayBuffer())
+    const sig = await (await fetch(`${base}.sig`)).json()
+    assert.equal(sig.sha256, createHash('sha256').update(bytes).digest('hex'))
+    verifyChainSigned({ bytes, signature: sig.signature, chainPem: sig.chain, publisherId: 'quoc-gia', rootPems: [fx('goc')], what: 'Danh mục' })
+    const catalog = JSON.parse(bytes)
+    assert.match(catalog['dcterms:modified'], /^\d{4}-/)
+    assert.match(catalog['dcat:dataset'][0]['x:manifestSha256'], /^sha256:/)
+    assert.equal(catalog['dcat:dataset'][0]['x:chain'], fx('bo'))
+  } finally {
+    server.close()
+  }
+})
+
+test('the national catalog is signed again, with a new modified date, once the Vietnam day changes', async () => {
+  let now = new Date('2026-11-07T10:00:00Z')
+  let signs = 0
+  const counting = { ...signer, sign: (bytes) => { signs += 1; return signer.sign(bytes) } }
+  const source = await buildNationalSource({ releases, readData, signer: counting, publisher, now: () => now })
+  const first = await source.signedCatalog()
+  assert.equal(first.catalog['dcterms:modified'], '2026-11-06T17:00:00.000Z')
+  now = new Date('2026-11-07T16:59:00Z')
+  assert.equal(await source.signedCatalog(), first)
+  now = new Date('2026-11-14T18:00:00Z')
+  const next = await source.signedCatalog()
+  assert.equal(next.catalog['dcterms:modified'], '2026-11-14T17:00:00.000Z')
+  const sig = JSON.parse(next.sig)
+  assert.equal(sig.sha256, createHash('sha256').update(next.bytes).digest('hex'))
+  verifyChainSigned({ bytes: next.bytes, signature: sig.signature, chainPem: sig.chain, publisherId: 'quoc-gia', rootPems: [fx('goc')], what: 'Danh mục' })
+  assert.equal(signs - releases.length, 2, 'one catalog signature per day')
+})
+
+test('overrides change a release', async () => {
+  const { archives } = await build([{ code: '2.000815', version: '2.0.0', effectiveFrom: '2027-03-01', overrides: { processingTime: 'PT4H' } }])
   assert.equal(readPackage(archives.get('2.000815-quoc-gia-2.0.0.tar.gz')).data['thu-tuc.yaml'].processingTime, 'PT4H')
 })
 
-test('a release for an unknown code or a repeated version is a startup error', () => {
-  assert.throws(() => build([{ ...releases[0], code: '9.999999' }]), /9\.999999/)
-  assert.throws(() => build([releases[0], releases[0]]), /1\.0\.0/)
+test('a release for an unknown code or a repeated version is a startup error', async () => {
+  await assert.rejects(build([{ ...releases[0], code: '9.999999' }]), /9\.999999/)
+  await assert.rejects(build([releases[0], releases[0]]), /1\.0\.0/)
 })
 
-test('the shipped releases file builds', () => {
-  const { catalog } = build(loadReleases('data/national/releases.json'))
+test('the shipped releases file builds', async () => {
+  const { catalog } = await (await build(loadReleases('data/national/releases.json'))).signedCatalog()
   assert.equal(catalog['dcat:dataset'][0]['x:ref'], '2.000815/quoc-gia@1.0.0')
 })
 
 test('the server answers from memory only', async () => {
-  const { catalog, archives } = build()
-  const server = nationalServer({ catalog, archives })
+  const source = await build()
+  const { archives } = source
+  const server = nationalServer(source)
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const base = `http://127.0.0.1:${server.address().port}`
@@ -106,7 +158,7 @@ test('the server answers from memory only', async () => {
 
 test('the server hands out the root certificate it was given', async () => {
   const rootPem = readFileSync(new URL('./fixtures/pki/goc.pem', import.meta.url), 'utf8')
-  const server = nationalServer({ ...build(), rootPem })
+  const server = nationalServer({ ...(await build()), rootPem })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   try {
