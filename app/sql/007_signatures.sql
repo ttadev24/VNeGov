@@ -47,6 +47,8 @@ CREATE TABLE IF NOT EXISTS api.crl_cache (
 ALTER TABLE api.crl_cache ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS service_all ON api.crl_cache;
 CREATE POLICY service_all ON api.crl_cache TO app_service USING (true) WITH CHECK (true);
+-- Default privileges give app_user CRUD on new api tables; the cache is the app's own.
+REVOKE ALL ON api.crl_cache FROM app_user;
 GRANT SELECT, INSERT, UPDATE ON api.crl_cache TO app_service;
 
 NOTIFY pgrst, 'reload schema';
