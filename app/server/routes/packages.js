@@ -168,6 +168,8 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
   app.post('/api/sources', designerOnly, async (req) =>
     withoutCatalog(await sources.add({ url: text(req.body?.url, 'địa chỉ nguồn'), fingerprint: req.body.fingerprint }, req.user.username)))
 
+  app.post('/api/publishers/trust', designerOnly, async (req) => sources.trustPublisher(req.body ?? {}, req.user.username))
+
   app.post('/api/sources/refresh', designerOnly, async () => (await sources.refresh()).map(withoutCatalog))
 
   app.patch('/api/sources/:id', designerOnly, async (req) => {

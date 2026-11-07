@@ -29,7 +29,7 @@ export const NATIONAL = { id: 'quoc-gia', name: 'Bộ Tư pháp (mô phỏng)' }
 
 const PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex')
 const SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex')
-const PUBLISHER = /^[a-z0-9-]{2,30}$/
+export const PUBLISHER = /^[a-z0-9-]{2,30}$/
 const VERSION = /^\d+\.\d+\.\d+$/
 const REF = /^([^/@]+)\/([^/@]+)@([^/@]+)$/
 const PDF = /^nguon\/[a-z0-9][a-z0-9.-]*\.pdf$/

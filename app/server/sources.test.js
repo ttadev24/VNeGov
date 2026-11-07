@@ -459,6 +459,34 @@ test('a changed catalog byte is reported as Danh mục đã bị thay đổi sau
   await assert.rejects(outside.sources.preview('http://out'), { status: 400, message: 'Danh mục đã bị thay đổi sau khi Trường X ký.' })
 })
 
+test('trustPublisher pins a ngoai- key once and refuses a second key', async () => {
+  const w = world()
+  const fingerprint = fingerprintOf(outsideKey.publicKey)
+  const asked = { id: OUT, name: 'Trường X', publicKey: outsideKey.publicKey, fingerprint }
+  await assert.rejects(w.sources.trustPublisher({ ...asked, fingerprint: fingerprintOf(otherKey.publicKey) }, 'can-bo'), { status: 400 })
+  await assert.rejects(w.sources.trustPublisher({ ...asked, publicKey: 'YWJj' }, 'can-bo'), { status: 400 })
+  assert.deepEqual(nonGetCalls(w), [])
+  assert.deepEqual(await w.sources.trustPublisher(asked, 'can-bo'), { id: OUT, name: 'Trường X', fingerprint })
+  await w.sources.trustPublisher(asked, 'khac')
+  assert.deepEqual(w.tables.trusted_publishers.map((t) => [t.id, t.public_key, t.fingerprint, t.added_by]), [[OUT, outsideKey.publicKey, fingerprint, 'can-bo']])
+  await assert.rejects(
+    w.sources.trustPublisher({ ...asked, publicKey: otherKey.publicKey, fingerprint: fingerprintOf(otherKey.publicKey) }, 'can-bo'),
+    { status: 409, message: `Nhà phát hành "${OUT}" đã được tin cậy với một khoá khác. Không thể thay khoá` },
+  )
+})
+
+test('trustPublisher refuses a province id', async () => {
+  const w = world()
+  for (const id of ['hcm', 'quoc-gia', 'dong-nai']) {
+    await assert.rejects(
+      w.sources.trustPublisher({ id, name: 'X', publicKey: outsideKey.publicKey, fingerprint: fingerprintOf(outsideKey.publicKey) }, 'can-bo'),
+      { status: 400, message: `Mã «${id}» thuộc cây chứng thư; nhà phát hành ngoài gốc phải dùng mã bắt đầu bằng ngoai-.` },
+    )
+  }
+  await assert.rejects(w.sources.trustPublisher({ id: '../x' }, 'can-bo'), { status: 400 })
+  assert.deepEqual(nonGetCalls(w), [])
+})
+
 test('sources list marks a catalog older than 7 days as stale', async () => {
   const w = world({
     sourceRows: [hcmRow({ name: 'Cũ', catalog_modified: at(-8 * 24 * HOUR) }), hcmRow({ name: 'Mới', catalog_modified: at(-6 * 24 * HOUR) }), hcmRow({ name: 'Chưa ký' })],

@@ -43,6 +43,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - `PACKAGE_SIGNING_SEED` do `init-env.sh` sinh; bắt buộc cho `app`, nên bản cài cũ chạy lại `./scripts/init-env.sh` trước khi `docker compose up`.
 - `COPYRIGHT.md`: mọi thành phần bên thứ ba (dịch vụ Tầng 1, mô hình AI, thư viện npm, font, dữ liệu) kèm phiên bản, giấy phép và kho nguồn.
 - `CODE_OF_CONDUCT.md`, mẫu pull request, `.github/ISSUE_TEMPLATE/config.yml` (chuyển báo lỗ hổng bảo mật sang `SECURITY.md`, tắt issue trống) và `.env.example` liệt kê mọi biến cấu hình.
+- Tin cậy một nhà phát hành `ngoai-` thấy trong danh mục mirror của tỉnh khác: `POST /api/publishers/trust` (vai `designer`) ghim khoá sau khi dấu vân tay khớp; chỉ nhận mã `ngoai-`, khoá đã ghim không thay được.
 
 ### Changed
 - `.env` có thêm khoá OpenBao: chạy lại `scripts/init-env.sh` hoặc `scripts/init-instance.sh`; `init-instance.sh` giờ cần Docker đang chạy.

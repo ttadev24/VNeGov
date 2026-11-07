@@ -19,7 +19,7 @@
 // ============================================================================
 import { createHash } from 'node:crypto'
 import { HttpError } from './forms.js'
-import { LIMITS, fingerprintOf, parseRef, verifySignature } from './package.js'
+import { LIMITS, PUBLISHER, fingerprintOf, parseRef, verifySignature } from './package.js'
 import { formatDateTimeVN, isOutside, verifyChainSigned } from './trust.js'
 
 const UNREACHABLE = 'Không kết nối được'
@@ -255,6 +255,16 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch, pki = ()
     }
   }
 
+  // An outside publisher seen in a mirrored catalog: the mirror carries the key, the fingerprint the designer checked elsewhere vouches for it.
+  async function trustPublisher({ id, name, publicKey, fingerprint } = {}, actor) {
+    if (!isText(id) || !PUBLISHER.test(id)) throw new HttpError(400, 'Mã nhà phát hành không hợp lệ')
+    if (!isOutside(id)) throw outsideOnly(id)
+    if (!isText(name) || !isKey(publicKey)) throw new HttpError(400, 'Yêu cầu không hợp lệ')
+    if (!sameFingerprint(fingerprint, publicKey)) throw new HttpError(400, 'Dấu vân tay không khớp với khoá công khai của nhà phát hành')
+    await pin(await bffToken(), { id, name, publicKey }, actor)
+    return { id, name, fingerprint: fingerprintOf(publicKey) }
+  }
+
   // The cached catalogs can be large and no page shows them, so only `catalogs` reads them.
   async function list() {
     const rows = await gw(await bffToken(), '/data/package_sources?select=id,name,url,publisher_id,enabled,last_ok_at,last_error,catalog_modified,catalog_signed,catalog_signer&order=id')
@@ -319,5 +329,5 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch, pki = ()
 
   const download = (url) => fetchBytes(url, { limit: LIMITS.archive, totalMs: DOWNLOAD_MS, tooBig: `Gói lớn hơn ${LIMITS.archive / 1048576} MB` })
 
-  return { parseCatalog, preview, add, list, catalogs, setEnabled, refresh, locate, download }
+  return { parseCatalog, preview, add, trustPublisher, list, catalogs, setEnabled, refresh, locate, download }
 }

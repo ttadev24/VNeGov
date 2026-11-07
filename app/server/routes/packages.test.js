@@ -26,7 +26,7 @@ import { createHash, sign } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { verifyChainSigned } from '../trust.js'
 import { createSources } from '../sources.js'
-import { keyFromSeed } from '../package.js'
+import { fingerprintOf, keyFromSeed } from '../package.js'
 
 const REF = '2.000815/hcm@1.0.0'
 const NATIONAL_REF = '2.000815/quoc-gia@1.0.0'
@@ -153,6 +153,17 @@ test('the catalog this route serves reads and verifies through sources', async (
   ])
 })
 
+test('trusting an outside publisher goes through the designer route', async (t) => {
+  const outside = keyFromSeed(Buffer.alloc(32, 9).toString('base64'))
+  const tables = { trusted_publishers: [] }
+  const { call, calls } = await setup(t, { tables })
+  const body = { id: 'ngoai-abc', name: 'Ngoài', publicKey: outside.publicKey, fingerprint: fingerprintOf(outside.publicKey) }
+  assert.equal((await call('POST', '/api/publishers/trust', { ...body, id: 'hcm' })).statusCode, 400)
+  const res = await call('POST', '/api/publishers/trust', body)
+  assert.deepEqual([res.statusCode, res.json()], [200, { id: 'ngoai-abc', name: 'Ngoài', fingerprint: body.fingerprint }])
+  assert.deepEqual(calls.filter((c) => c.startsWith('POST')), ['POST /data/trusted_publishers'])
+})
+
 test('the signature is computed once per catalog content', async (t) => {
   const signer = fakeSigner()
   const { app } = await setup(t, { tables: catalogTables(), ...withSigner(signer) })
@@ -174,7 +185,7 @@ test('a citizen gets 403 on every package API', async (t) => {
     ['POST', '/api/packages/pull'], ['GET', '/api/packages/updates'], ['GET', '/api/packages/preview'], ['GET', '/api/packages/compare'], ['POST', '/api/packages/upgrade'],
     ['POST', '/api/packages/rollback'], ['POST', '/api/packages/remove'], ['POST', '/api/packages/unschedule'],
     ['GET', '/api/sources'], ['POST', '/api/sources'], ['POST', '/api/sources/preview'],
-    ['POST', '/api/sources/refresh'], ['PATCH', '/api/sources/1'],
+    ['POST', '/api/sources/refresh'], ['PATCH', '/api/sources/1'], ['POST', '/api/publishers/trust'],
   ]
   for (const [method, url] of apis) assert.equal((await call(method, url, method === 'GET' ? undefined : {})).statusCode, 403, `${method} ${url}`)
   assert.deepEqual(calls, [])
