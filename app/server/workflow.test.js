@@ -629,17 +629,24 @@ test('a case with an unusable flow is left out of the list, logged, and refused,
   const lines = []
   const logger = { level: 'warn', stream: { write: (line) => lines.push(JSON.parse(line)) } }
   const leaderless = JSON.stringify({ buoc: [{ ma: 'tham-dinh', vai: 'cong-chuc', so_gio: 1 }, { ma: 'b', vai: 'mot-cua', so_gio: 1 }], xacMinh: null })
-  const bad = [undefined, 'không phải JSON', 'null', '[]', '{"buoc":"tham-dinh"}', '{"buoc":[]}', '{"buoc":[null]}', leaderless]
+  const hoursOfStep = (so_gio) => JSON.stringify({ buoc: [{ ma: 'tiep-nhan', vai: 'mot-cua', so_gio: 1 }, { ma: 'tham-dinh', vai: 'cong-chuc', so_gio }, { ma: 'ky', vai: 'lanh-dao', so_gio: 1 }], xacMinh: null })
+  const bad = [
+    ...[undefined, 'không phải JSON', 'null', '[]', '{"buoc":"tham-dinh"}', '{"buoc":[]}', '{"buoc":[null]}', leaderless, hoursOfStep(undefined), hoursOfStep('2'), hoursOfStep(-1)].map((flow) => ({ flow })),
+    { flow: flowVar(), deadlineAt: undefined },
+    { flow: flowVar(), deadlineAt: 'không phải ngày' },
+    { flow: flowVar({ vai: 'cong-chuc' }), key: 'xac-minh' },
+  ]
+  const deadlineAt = '2026-11-09T02:00:00.000Z'
   const { state, call } = await fixture(t, { logger, user: congchuc,
-    queryTasks: [...bad.map((flow, i) => taskRow(`bad${i}`, 'tham-dinh', flow)), taskRow('good', 'tham-dinh', flowVar())] })
+    queryTasks: [...bad.map(({ key = 'tham-dinh', flow, ...vars }, i) => taskRow(`bad${i}`, key, flow, vars)), taskRow('good', 'tham-dinh', flowVar())] })
   const list = await call('/api/tasks', undefined, 'GET')
   assert.equal(list.statusCode, 200, list.body)
   assert.deepEqual(list.json().map((x) => x.id), ['good'])
   assert.deepEqual(lines.map((l) => l.task), bad.map((_, i) => `bad${i}`))
-  for (const flow of bad) {
-    state.vars = { ...state.vars, flow }
-    assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 403, flow)
-    assert.equal((await call('/api/tasks/t1', { decision: 'chuyen-tiep' })).statusCode, 403, flow)
+  for (const { key = 'tham-dinh', ...vars } of bad) {
+    atStep(state, key, congchuc, { deadlineAt, ...vars })
+    assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 403, JSON.stringify(vars))
+    assert.equal((await call('/api/tasks/t1', { decision: 'chuyen-tiep' })).statusCode, 403, JSON.stringify(vars))
   }
   assert.equal(state.writes.filter((w) => w.path === '/workflow/runtime/tasks/t1').length, 0)
 })

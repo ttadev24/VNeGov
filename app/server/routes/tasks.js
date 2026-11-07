@@ -38,14 +38,17 @@ export default async function taskRoutes(app, { gw, bffToken, catalog: { startFo
   const inWard = (user, wardCode) => !!user.wardCode && wardCode === user.wardCode
 
   // The case's own flow, or null for a task it does not explain: a definition from before the flow variable, a malformed
-  // case, a key outside the flow. One such case must not take a ward's list down, so this logs and never throws.
+  // case, a key outside the flow, hours or a deadline no clock can use. One such case must not take a ward's list down,
+  // so this logs and never throws.
   function shapeOfTask(task, v) {
     const key = task.taskDefinitionKey
     try {
       const { buoc, xacMinh } = JSON.parse(v.flow)
       const shape = flowShape(buoc, xacMinh)
-      if (shape.signStep && stepRole(shape, key) && (key !== 'xac-minh' || xacMinh)) return { ...shape, xacMinh }
-      app.log.warn({ task: task.id, key }, 'task is outside the flow of its case')
+      const hours = key === 'xac-minh' ? xacMinh?.so_gio : shape.steps.find((s) => s.ma === key)?.so_gio
+      const hasClock = Number.isFinite(hours) && hours >= 0 && !Number.isNaN(Date.parse(v.deadlineAt))
+      if (shape.signStep && stepRole(shape, key) && hasClock) return { ...shape, xacMinh, hours }
+      app.log.warn({ task: task.id, key }, 'task does not fit the flow or the deadline of its case')
     } catch (err) {
       app.log.warn({ err, task: task.id, key }, 'task has no usable flow')
     }
@@ -68,9 +71,7 @@ export default async function taskRoutes(app, { gw, bffToken, catalog: { startFo
 
   // The step's own hours come from `flow` (the branch has its own), and it is never due after the case.
   function clockOfTask(task, shape, v) {
-    const key = task.taskDefinitionKey
-    const hours = key === 'xac-minh' ? shape.xacMinh.so_gio : shape.steps.find((s) => s.ma === key).so_gio
-    const due = stepDue({ createdAt: new Date(task.createTime), hours, deadlineAt: new Date(v.deadlineAt) }, calendar)
+    const due = stepDue({ createdAt: new Date(task.createTime), hours: shape.hours, deadlineAt: new Date(v.deadlineAt) }, calendar)
     return clockOf({ now: now(), due }, calendar)
   }
 
