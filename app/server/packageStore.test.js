@@ -824,7 +824,7 @@ test('installed asks for the file name of each held package, which the page link
   assert.equal(res.packages[0].package.file, `${CODE}-hcm-1.0.0.tar.gz`)
 })
 
-const SIGNER = { name: 'Sở TP.HCM', publisher: 'nha-phat-hanh:hcm', serial: '0a1b', fingerprint: 'AB:CD', notAfter: '2027-11-07T00:00:00.000Z', chainPem: '-----BEGIN CERTIFICATE-----' }
+const SIGNER = { name: 'Sở TP.HCM', publisher: 'nha-phat-hanh:hcm', serial: '0a1b', fingerprint: 'AB:CD', notAfter: '2099-11-07T00:00:00.000Z', chainPem: '-----BEGIN CERTIFICATE-----' }
 
 test('installed carries the signer, its fingerprint, its expiry and the revocation state at receipt', async () => {
   const w = world({
@@ -835,7 +835,45 @@ test('installed carries the signer, its fingerprint, its expiry and the revocati
   const read = w.calls.find((c) => c.path.startsWith('/data/packages?select='))
   assert.match(read.path, /select=[^&]*\bsigner\b[^&]*\brevocation\b/)
   // The chain is for verification only and the serial is not shown, so neither reaches the page.
-  assert.deepEqual(res.packages[0].package.signer, { name: 'Sở TP.HCM', publisher: 'nha-phat-hanh:hcm', fingerprint: 'AB:CD', notAfter: '2027-11-07T00:00:00.000Z', revocation: 'chua-kiem' })
+  assert.deepEqual(res.packages[0].package.signer, { name: 'Sở TP.HCM', publisher: 'nha-phat-hanh:hcm', fingerprint: 'AB:CD', notAfter: '2099-11-07T00:00:00.000Z', revocation: 'chua-kiem', notes: [] })
+})
+
+const heldBy = (signer) => ({
+  installations: [{ service_code: CODE, package_ref: REF }],
+  packages: [heldRow(provincePackage(), { name: 'Chứng thực bản sao', layer: 'tinh', signer })],
+})
+const realSigner = (over = {}) => ({ ...SIGNER, chainPem: hcmSigner.chainPem, notAfter: hcmSigner.notAfter.toISOString(), ...over })
+
+test('installed notes a signer that expired or was revoked after receipt', async () => {
+  const revoked = world({ ...heldBy(realSigner()), revocation: 'thu-hoi' })
+  const [{ package: row }] = (await revoked.store.installed()).packages
+  assert.deepEqual(row.signer.notes, ['Chứng thư người ký đã bị thu hồi sau khi nhận'])
+  // The list never goes to the network: a source being down must not slow the Kho page.
+  assert.deepEqual(revoked.revocationAsks.map((a) => [a.path.map((c) => c.serialNumber), a.options]), [[hcmSigner.path.map((c) => c.serialNumber), { fetch: false }]])
+
+  const expired = world(heldBy(realSigner({ chainPem: expiredSigner.chainPem })))
+  assert.deepEqual((await expired.store.installed()).packages[0].package.signer.notes, ['Chứng thư người ký đã hết hạn sau khi nhận'])
+
+  const both = world({ ...heldBy(realSigner({ chainPem: expiredSigner.chainPem })), revocation: 'thu-hoi' })
+  assert.deepEqual((await both.store.installed()).packages[0].package.signer.notes, [
+    'Chứng thư người ký đã hết hạn sau khi nhận', 'Chứng thư người ký đã bị thu hồi sau khi nhận',
+  ])
+})
+
+test('installed has no note for a signer that is still good, and asks about each chain once', async () => {
+  const w = world({
+    installations: [{ service_code: CODE, package_ref: REF }, { service_code: '2.000816', package_ref: '2.000816/hcm@1.0.0' }],
+    packages: [heldBy(realSigner()).packages[0], { ...heldBy(realSigner()).packages[0], code: '2.000816' }],
+  })
+  const { packages } = await w.store.installed()
+  assert.deepEqual(packages.map((p) => p.package?.signer.notes), [[], []])
+  assert.equal(w.revocationAsks.length, 1)
+})
+
+test('installed leaves the revocation note out for a chain the root no longer vouches for', async () => {
+  const w = world({ ...heldBy(realSigner({ chainPem: forgedSigner.chainPem })), revocation: 'thu-hoi' })
+  assert.deepEqual((await w.store.installed()).packages[0].package.signer.notes, [])
+  assert.equal(w.revocationAsks.length, 0)
 })
 
 test('a package held before 007 has signer null, which the page shows as the old format', async () => {

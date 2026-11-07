@@ -26,8 +26,9 @@ import { fmtDate, domainOf } from '../../../lib/helpers.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import Compare from './Compare.js'
 import InstallDialog from './InstallDialog.js'
+import Signers, { revokeSpec } from './Signers.js'
 
-const TABS = [['find', 'Tìm gói'], ['installed', 'Đã cài'], ['updates', 'Cập nhật'], ['sources', 'Nguồn']]
+const TABS = [['find', 'Tìm gói'], ['installed', 'Đã cài'], ['updates', 'Cập nhật'], ['sources', 'Nguồn'], ['signers', 'Chữ ký']]
 const LAYERS = { 'quoc-gia': 'quốc gia', tinh: 'tỉnh' }
 const publisherOf = (ref) => ref.slice(ref.indexOf('/') + 1, ref.lastIndexOf('@'))
 // An installed row is named by its package, or by its code when this instance holds no row for that package.
@@ -145,11 +146,10 @@ const CONFIRMS = {
 }
 
 // Same focus pattern as InstallDialog: focus in, Tab kept inside, Escape closes unless a request is running, focus back to the opener.
-function ConfirmDialog({ action, p, onClose }) {
+function ConfirmDialog({ spec: { title, meta, lines, label, done, danger, request }, onClose }) {
   const [running, setRunning] = useState(false)
   const [error, setError] = useState('')
   const box = useRef(null)
-  const { title, lines, label, done } = CONFIRMS[action](p)
 
   useEffect(() => {
     const opener = document.activeElement
@@ -161,7 +161,7 @@ function ConfirmDialog({ action, p, onClose }) {
     setError('')
     setRunning(true)
     try {
-      await api(`/packages/${action}`, { method: 'POST', body: { code: p.service_code } })
+      await request()
       onClose(done)
     } catch (e) {
       setError(e.message)
@@ -184,13 +184,13 @@ function ConfirmDialog({ action, p, onClose }) {
     <div className="kho-overlay">
       <div ref={box} className="kho-dialog" role="dialog" aria-modal="true" aria-labelledby="h-confirm" tabIndex={-1} onKeyDown={onKeyDown}>
         <h3 id="h-confirm">{title}</h3>
-        <p className="doc-meta">{p.service_code}</p>
+        <p className="doc-meta">{meta}</p>
         {lines.map((line) => <p key={line}>{line}</p>)}
         <p className="sr-only" role="status">{running ? 'Đang thực hiện' : ''}</p>
         {error && <div className="error" role="alert"><p>{error}</p></div>}
         <div className="actions">
           <button type="button" className="secondary" disabled={running} onClick={() => onClose()}>Hủy</button>
-          <button type="button" className={action === 'remove' ? 'secondary danger' : 'primary'} disabled={running} onClick={submit}>
+          <button type="button" className={danger ? 'secondary danger' : 'primary'} disabled={running} onClick={submit}>
             {running ? 'Đang thực hiện…' : label}
           </button>
         </div>
@@ -199,6 +199,14 @@ function ConfirmDialog({ action, p, onClose }) {
     document.body,
   )
 }
+
+// A package action asks the server by the service code; the dialog itself only knows its spec.
+const packageSpec = (action, p) => ({
+  ...CONFIRMS[action](p),
+  meta: p.service_code,
+  danger: action === 'remove',
+  request: () => api(`/packages/${action}`, { method: 'POST', body: { code: p.service_code } }),
+})
 
 function InstalledRow({ p, busy, onAct }) {
   const signer = p.package?.signer
@@ -219,6 +227,7 @@ function InstalledRow({ p, busy, onAct }) {
             <ul className="chips kho-chips">
               <Chip tone="info" mark="◇">Gốc tin cậy mô phỏng</Chip>
               {signer.revocation === 'chua-kiem' && <Chip tone="warn" mark="!">Chưa kiểm được thu hồi</Chip>}
+              {signer.notes.map((note) => <Chip key={note} tone="bad" mark="✕">{note}</Chip>)}
             </ul>
           </>
         ) : signer === null && (
@@ -377,6 +386,7 @@ export default function Kho() {
   const [fileError, setFileError] = useState('')
   const [confirming, setConfirming] = useState(null)
   const [installed, setInstalled] = useState(null)
+  const [signers, setSigners] = useState(null)
   const [updates, setUpdates] = useState(null)
   const [comparing, setComparing] = useState(null)
   const [returnTo, setReturnTo] = useState(null)
@@ -386,7 +396,7 @@ export default function Kho() {
 
   const loadCatalog = async (q = '') => setCatalog(await api(`/packages${q ? `?q=${encodeURIComponent(q)}` : ''}`))
   const reload = async () => {
-    await Promise.all([loadCatalog(query.trim()), api('/sources').then(setSources), api('/packages/installed').then(setInstalled), api('/packages/updates').then(setUpdates)])
+    await Promise.all([loadCatalog(query.trim()), api('/sources').then(setSources), api('/packages/installed').then(setInstalled), api('/packages/updates').then(setUpdates), api('/pki/signers').then(setSigners)])
   }
   const retry = () => run('Đang tải…', reload)
 
@@ -477,7 +487,7 @@ export default function Kho() {
           )}
           {tab === 'installed' && (
             <InstalledTab installed={installed} failed={!!error} retry={retry} goFind={go('find')} busy={!!busy}
-              onAct={(action, p) => { setNotice(''); setConfirming({ action, p }) }} />
+              onAct={(action, p) => { setNotice(''); setConfirming({ key: `${action} ${p.service_code}`, spec: packageSpec(action, p) }) }} />
           )}
           {tab === 'updates' && !comparing && (
             <UpdatesTab updates={updates} failed={!!error} retry={retry} busy={!!busy} openers={openers} goSources={go('sources')} onCompare={(u) => { setNotice(''); setComparing(u) }} />
@@ -486,10 +496,19 @@ export default function Kho() {
             <Compare key={comparing.target} item={comparing} from={runningRef(comparing)} signer={signerOf(comparing.target)}
               onClose={() => closeCompare()} onDone={closeCompare} />
           )}
+          {tab === 'signers' && (
+            <Signers signers={signers} failed={!!error} retry={retry} busy={!!busy} onRevoke={(s) => {
+              setNotice('')
+              setConfirming({
+                key: `revoke ${s.serial}`,
+                spec: { ...revokeSpec(s), danger: true, request: () => api('/pki/revoke', { method: 'POST', body: { serial: s.serial } }) },
+              })
+            }} />
+          )}
           {tab === 'sources' && <SourcesTab sources={sources} failed={!!error} retry={retry} busy={!!busy} run={run} reload={reload} setNotice={setNotice} />}
 
           {installing && <InstallDialog key={installing.file?.name ?? installing.ref} pkg={installing.file ? undefined : installing} file={installing.file} onClose={closeInstall} />}
-          {confirming && <ConfirmDialog key={`${confirming.action} ${confirming.p.service_code}`} action={confirming.action} p={confirming.p} onClose={closeConfirm} />}
+          {confirming && <ConfirmDialog key={confirming.key} spec={confirming.spec} onClose={closeConfirm} />}
         </>
       )}
     </section>

@@ -19,7 +19,8 @@
 // ============================================================================
 import { createPrivateKey, sign } from 'node:crypto'
 import { baoSerial, isCasConflict } from './bao.js'
-import { parseChain } from './trust.js'
+import { HttpError } from './forms.js'
+import { parseChain, subjectOf } from './trust.js'
 
 export const RENEW_DAYS = 30
 const DAY = 86400000
@@ -90,4 +91,43 @@ export const signManifest = (bytes, signer) => signer.sign(bytes)
 export async function wardSigner(bao, { code, name }) {
   if (!/^\d{5}$/.test(code)) throw new Error(`Mã phường không hợp lệ: ${code}`)
   return ensureSigner(bao, { role: 'giay', kvPath: `signers/giay/${code}`, commonName: `UBND ${name}`, serialNumber: `phuong:${code}` })
+}
+
+async function statusOf(bao, kind, kvPath, at) {
+  const stored = await bao.kvGet(kvPath)
+  if (!stored) return null
+  const leaf = parseChain(stored.data.chain)[0]
+  const subject = subjectOf(leaf)
+  const notAfter = new Date(leaf.validTo)
+  const found = await bao.read(`pki/cert/${baoSerial(leaf.serialNumber)}`)
+  const revokedAt = found?.revocation_time > 0 ? new Date(found.revocation_time * 1000) : null
+  let status = 'hieu-luc'
+  if (revokedAt) status = 'da-thu-hoi'
+  else if (notAfter < at) status = 'het-han'
+  else if (notAfter.getTime() - at.getTime() < RENEW_DAYS * DAY) status = 'sap-het-han'
+  return { kind, name: subject.cn, ward: subject.ward, serial: leaf.serialNumber, notAfter: notAfter.toISOString(), status, revokedAt: revokedAt?.toISOString() ?? null }
+}
+
+// Reads what is stored and issues nothing: a page listing signers must not mint one.
+export async function listSigners(bao, { now = () => new Date() } = {}) {
+  const at = now()
+  const codes = await bao.list('kv/metadata/signers/giay')
+  const rows = await Promise.all([
+    statusOf(bao, 'goi', 'signers/goi', at),
+    ...codes.map((code) => statusOf(bao, 'giay', `signers/giay/${code}`, at)),
+  ])
+  return rows.filter(Boolean)
+}
+
+const SERIAL = /^[0-9A-F]+$/
+
+export async function revokeSigner(bao, serial) {
+  if (typeof serial !== 'string' || !SERIAL.test(serial)) throw new HttpError(400, 'Số sê-ri không hợp lệ')
+  const found = (await listSigners(bao)).find((s) => s.serial === serial)
+  if (!found) throw new HttpError(404, 'Instance này không giữ chứng thư có số sê-ri đó')
+  if (found.kind === 'goi') throw new HttpError(400, 'Chứng thư ký gói chỉ thu hồi được bằng scripts/pki-revoke.sh')
+  const revoked = await bao.write('pki/revoke', { serial_number: baoSerial(serial) })
+  // With auto_rebuild the CRL is not rebuilt on revoke, only when it nears expiry.
+  await bao.read('pki/crl/rotate')
+  return { revokedAt: new Date(revoked.revocation_time * 1000).toISOString() }
 }

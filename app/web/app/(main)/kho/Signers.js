@@ -1,0 +1,80 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { fmtDate } from '../../../lib/helpers.js'
+
+const STATUS = {
+  'hieu-luc': ['ok', '✓', 'Còn hiệu lực'],
+  'sap-het-han': ['warn', '!', 'Sắp hết hạn'],
+  'het-han': ['bad', '✕', 'Đã hết hạn'],
+  'da-thu-hoi': ['bad', '✕', 'Đã thu hồi'],
+}
+const PACKAGE_ONLY = 'Chứng thư ký gói chỉ thu hồi được bằng scripts/pki-revoke.sh'
+const short = (serial) => (serial.length > 12 ? `${serial.slice(0, 6)}…${serial.slice(-4)}` : serial)
+
+// What the designer reads before a ward's certificate is revoked; a revoke cannot tell a paper signed before it from one signed after.
+export const revokeSpec = (s) => ({
+  title: `Thu hồi chứng thư của ${s.name}`,
+  meta: `Số sê-ri ${short(s.serial)}`,
+  lines: [
+    `Mọi giấy mà ${s.name} đã ký sẽ hiện "chứng thư đã bị thu hồi", không phân biệt giấy ký trước hay sau lúc thu hồi.`,
+    'Giấy mới của phường này sẽ được ký bằng một chứng thư mới. Việc thu hồi không hoàn tác được.',
+  ],
+  label: 'Thu hồi',
+  done: `Đã thu hồi chứng thư của ${s.name}.`,
+})
+
+export default function Signers({ signers, failed, retry, busy, onRevoke }) {
+  if (!signers) {
+    if (!failed) return <div aria-busy="true" aria-label="Đang tải">{[0, 1, 2].map((i) => <div key={i} className="row kho-skeleton" />)}</div>
+    return <p><button type="button" className="secondary" onClick={retry}>Thử lại</button></p>
+  }
+  return (
+    <>
+      <ul className="chips kho-chips">
+        <li className="chip kho-chip" data-tone="info"><span aria-hidden="true">◇</span>Gốc tin cậy mô phỏng</li>
+      </ul>
+      <p className="lead">Người ký đang giữ trong OpenBao của instance này. Người ký phường được cấp lại khi hết hạn hoặc bị thu hồi.</p>
+      {signers.length === 0 && <p className="status kho-empty">Chưa có người ký nào: chứng thư được cấp lần đầu khi cần.</p>}
+      <ul className="kho-list">
+        {signers.map((s) => {
+          const [tone, mark, text] = STATUS[s.status]
+          return (
+            <li key={s.serial} className="row">
+              <div>
+                <h3>{s.name}</h3>
+                <p className="doc-meta">{s.kind === 'goi' ? 'Ký gói thủ tục' : `Ký giấy · phường ${s.ward}`} · Số sê-ri {short(s.serial)}</p>
+                <p className="doc-meta">Hết hạn ngày {fmtDate(s.notAfter)}{s.revokedAt ? ` · Thu hồi ngày ${fmtDate(s.revokedAt)}` : ''}</p>
+                <ul className="chips kho-chips">
+                  <li className="chip kho-chip" data-tone={tone}><span aria-hidden="true">{mark}</span>{text}</li>
+                </ul>
+                {s.kind === 'goi' && <p className="doc-meta">{PACKAGE_ONLY}</p>}
+              </div>
+              {s.kind === 'giay' && s.status !== 'da-thu-hoi' && (
+                <div className="kho-row-actions">
+                  <button type="button" className="secondary danger" disabled={busy} aria-label={`Thu hồi chứng thư của ${s.name}`} onClick={() => onRevoke(s)}>Thu hồi</button>
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </>
+  )
+}

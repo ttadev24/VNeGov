@@ -17,11 +17,26 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { designerOnly } from '../designer.js'
 import { HttpError } from '../forms.js'
+import { listSigners, revokeSigner } from '../signer.js'
 
 const PUBLIC_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute' } }
 
-export default async function pkiRoutes(app, { pki }) {
+export default async function pkiRoutes(app, { pki, bao, crl }) {
+  app.get('/api/pki/signers', designerOnly, () => listSigners(bao))
+
+  app.post('/api/pki/revoke', designerOnly, async (req) => {
+    const revoked = await revokeSigner(bao, req.body?.serial)
+    try {
+      // Without this the cache keeps answering from the old list until its next refresh.
+      await crl.refresh()
+    } catch (err) {
+      req.log.warn({ err }, 'CRL refresh after a revoke failed')
+    }
+    return revoked
+  })
+
   app.get('/pki/:ca/:file', { config: PUBLIC_LIMIT }, async (req, reply) => {
     let found
     try {

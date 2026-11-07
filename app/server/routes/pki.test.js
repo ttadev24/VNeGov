@@ -20,8 +20,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BaoError } from '../bao.js'
+import { HttpError } from '../forms.js'
 import { buildApp } from '../index.js'
 import { pkiPublic } from '../pkiPublic.js'
+import { issueCert, makeTree } from '../testPki.js'
 
 const DER = Buffer.from([0x30, 0x82, 0x01, 0x02])
 const PEM = Buffer.from('-----BEGIN CERTIFICATE-----\n')
@@ -142,4 +144,78 @@ test('pkiPublic does not keep a failure', async () => {
   const read = pkiPublic(bao, { id: 'hcm', mode: 'tinh' })
   await assert.rejects(read('hcm/crl'), BaoError)
   assert.deepEqual((await read('hcm/crl')).body, DER)
+})
+
+const tree = await makeTree()
+
+// Two ward signers and the package signer as a stored chain, with the OpenBao calls the signature API makes.
+function signerBao(revoked = []) {
+  const wards = ['26068', '26069'].map((code) => ({ code, ...issueCert({ issuer: tree.hcm.ca, subject: { cn: `UBND ${code}`, o: 'VNeGov', ou: ['nha-phat-hanh:hcm', 'vai-tro:giay'], serialNumber: `phuong:${code}` } }) }))
+  const goi = issueCert({ issuer: tree.hcm.ca, subject: { cn: 'Sở TP.HCM', o: 'VNeGov', ou: ['nha-phat-hanh:hcm', 'vai-tro:goi'] } })
+  const chains = new Map([['signers/goi', goi.pem + tree.hcm.ca.pem], ...wards.map((w) => [`signers/giay/${w.code}`, w.pem + tree.hcm.ca.pem])])
+  const writes = []
+  return {
+    wards,
+    goi,
+    writes,
+    list: async () => wards.map((w) => w.code),
+    kvGet: async (path) => ({ data: { chain: chains.get(path) }, version: 1 }),
+    read: async (path) => (path.startsWith('pki/cert/') ? { revocation_time: revoked.includes(path) ? 1794014272 : 0 } : { success: true }),
+    write: async (path, body) => (writes.push({ path, body }), { revocation_time: 1794014272 }),
+  }
+}
+
+async function signerApp(t, { roles = ['designer'], bao, crl } = {}) {
+  const app = await buildApp({
+    logger: false,
+    verifyUser: async () => ({ username: 'quantri', roles, token: 'user' }),
+    bffToken: async () => 'service',
+    gw: async () => [],
+    bao,
+    crl,
+  })
+  t.after(() => app.close())
+  return (method, url, payload) => app.inject({ method, url, headers: { authorization: 'Bearer x' }, payload })
+}
+
+test('a citizen gets 403 on the signature API', async (t) => {
+  const bao = signerBao()
+  const call = await signerApp(t, { roles: ['citizen'], bao })
+  for (const [method, url] of [['GET', '/api/pki/signers'], ['POST', '/api/pki/revoke']]) assert.equal((await call(method, url, method === 'POST' ? {} : undefined)).statusCode, 403, url)
+  assert.deepEqual(bao.writes, [])
+})
+
+test('signers lists the package signer and every ward signer with its status', async (t) => {
+  const call = await signerApp(t, { bao: signerBao() })
+  const res = await call('GET', '/api/pki/signers')
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.json().map((s) => [s.kind, s.name, s.ward, s.status]), [
+    ['goi', 'Sở TP.HCM', null, 'hieu-luc'], ['giay', 'UBND 26068', '26068', 'hieu-luc'], ['giay', 'UBND 26069', '26069', 'hieu-luc'],
+  ])
+})
+
+test('revoke asks OpenBao, then makes the CRL cache read the new list', async (t) => {
+  const bao = signerBao()
+  const order = []
+  const call = await signerApp(t, { bao, crl: { refresh: async () => { order.push('refresh'); return [] } } })
+  const res = await call('POST', '/api/pki/revoke', { serial: bao.wards[0].cert.serialNumber })
+  assert.deepEqual([res.statusCode, res.json()], [200, { revokedAt: '2026-11-07T01:17:52.000Z' }])
+  assert.equal(bao.writes.length, 1)
+  assert.deepEqual(order, ['refresh'])
+})
+
+test('a revoke that went through is not undone by a CRL refresh that fails', async (t) => {
+  const bao = signerBao()
+  const call = await signerApp(t, { bao, crl: { refresh: async () => { throw new HttpError(502, 'gateway') } } })
+  assert.equal((await call('POST', '/api/pki/revoke', { serial: bao.wards[0].cert.serialNumber })).statusCode, 200)
+})
+
+test('revoke refuses a serial this instance does not hold (404) and the package signer (400)', async (t) => {
+  const bao = signerBao()
+  const call = await signerApp(t, { bao })
+  assert.equal((await call('POST', '/api/pki/revoke', { serial: 'ABCDEF' })).statusCode, 404)
+  const refused = await call('POST', '/api/pki/revoke', { serial: bao.goi.cert.serialNumber })
+  assert.deepEqual([refused.statusCode, refused.json().message], [400, 'Chứng thư ký gói chỉ thu hồi được bằng scripts/pki-revoke.sh'])
+  assert.equal((await call('POST', '/api/pki/revoke', {})).statusCode, 400)
+  assert.deepEqual(bao.writes, [])
 })

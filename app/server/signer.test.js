@@ -21,7 +21,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { verify } from 'node:crypto'
 import { baoSerial, createBao } from './bao.js'
-import { RENEW_DAYS, ensureSigner, signManifest, wardSigner } from './signer.js'
+import { RENEW_DAYS, ensureSigner, listSigners, revokeSigner, signManifest, wardSigner } from './signer.js'
 import { issueCert, makeTree } from './testPki.js'
 import { parseChain, subjectOf } from './trust.js'
 
@@ -30,6 +30,7 @@ const NOW = new Date('2026-11-07T00:00:00Z')
 const t = await makeTree({ now: NOW })
 const CAS_TEXT = 'check-and-set parameter did not match the current version'
 const json = (status, body) => new Response(JSON.stringify(body), { status })
+const REVOKED_AT = 1794014272
 const colon = (serial) => serial.toLowerCase().match(/../g).join(':')
 
 // An OpenBao that issues from the hcm CA of the test tree, keeps KV with cas, and records every call.
@@ -50,11 +51,17 @@ function fakeOpenBao() {
     const body = init.body ? JSON.parse(init.body) : undefined
     calls.push({ method: init.method, path, body })
     if (path.startsWith('pki/issue/')) return json(200, { data: mint(path.slice('pki/issue/'.length), body) })
+    if (path === 'pki/revoke') {
+      revoked.add(body.serial_number)
+      return json(200, { data: { revocation_time: REVOKED_AT } })
+    }
+    if (path === 'pki/crl/rotate') return json(200, { data: { success: true } })
+    if (path === 'kv/metadata/signers/giay') return json(200, { data: { keys: [...kv.keys()].filter((k) => k.startsWith('signers/giay/')).map((k) => k.slice('signers/giay/'.length)).sort() } })
     if (path.startsWith('pki/cert/')) {
       const serial = path.slice('pki/cert/'.length)
       // Like the real server: only colon or hyphen pairs are known, plain hex is a 404.
       if (!/^([0-9a-f]{2}[:-])+[0-9a-f]{2}$/.test(serial)) return json(404, { errors: [] })
-      return json(200, { data: { revocation_time: revoked.has(serial.replaceAll(':', '-')) ? 1794014272 : 0 } })
+      return json(200, { data: { revocation_time: revoked.has(serial.replaceAll(':', '-')) ? REVOKED_AT : 0 } })
     }
     const key = path.replace('kv/data/', '')
     if (init.method === 'GET') {
@@ -211,4 +218,59 @@ test('a stored key that does not belong to its certificate is refused', async ()
   const f = fakeOpenBao()
   f.kv.set('signers/goi', { data: { ...f.stored('goi', 'Sở TP.HCM'), key: f.stored('goi', 'Khác').key }, version: 1 })
   await assert.rejects(ensureSigner(f.bao, goi), /không khớp/)
+})
+
+const ward = { code: '26068', name: 'Phường Thử' }
+
+test('listSigners lists the package signer and every ward signer with its status', async () => {
+  const f = fakeOpenBao()
+  const package_ = await ensureSigner(f.bao, goi)
+  const a = await wardSigner(f.bao, ward)
+  const b = await wardSigner(f.bao, { code: '26069', name: 'Phường Khác' })
+  f.revoke(b.serial)
+  const at = (days) => () => new Date(package_.notAfter.getTime() + days * DAY)
+  const rows = (now) => listSigners(f.bao, { now })
+  assert.deepEqual(await rows(() => NOW), [
+    { kind: 'goi', name: 'Sở TP.HCM', ward: null, serial: package_.serial, notAfter: package_.notAfter.toISOString(), status: 'hieu-luc', revokedAt: null },
+    { kind: 'giay', name: 'UBND Phường Thử', ward: '26068', serial: a.serial, notAfter: a.notAfter.toISOString(), status: 'hieu-luc', revokedAt: null },
+    { kind: 'giay', name: 'UBND Phường Khác', ward: '26069', serial: b.serial, notAfter: b.notAfter.toISOString(), status: 'da-thu-hoi', revokedAt: new Date(REVOKED_AT * 1000).toISOString() },
+  ])
+  // 30 days left is still fine, 29 is the renewal window, and a revoked signer stays revoked after it expires.
+  assert.deepEqual((await rows(at(-30))).map((r) => r.status), ['hieu-luc', 'hieu-luc', 'da-thu-hoi'])
+  assert.deepEqual((await rows(at(-29))).map((r) => r.status), ['sap-het-han', 'sap-het-han', 'da-thu-hoi'])
+  assert.deepEqual((await rows(at(1))).map((r) => r.status), ['het-han', 'het-han', 'da-thu-hoi'])
+})
+
+test('listSigners lists no package signer before one is issued', async () => {
+  assert.deepEqual(await listSigners(fakeOpenBao().bao, { now: () => NOW }), [])
+})
+
+test('revokeSigner revokes a ward signer, rotates the CRL after it, and returns when', async () => {
+  const f = fakeOpenBao()
+  const a = await wardSigner(f.bao, ward)
+  assert.deepEqual(await revokeSigner(f.bao, a.serial), { revokedAt: new Date(REVOKED_AT * 1000).toISOString() })
+  const sent = f.calls.filter((c) => c.path === 'pki/revoke' || c.path === 'pki/crl/rotate').map(({ method, path, body }) => ({ method, path, body }))
+  assert.deepEqual(sent, [
+    { method: 'POST', path: 'pki/revoke', body: { serial_number: baoSerial(a.serial) } },
+    { method: 'GET', path: 'pki/crl/rotate', body: undefined },
+  ])
+})
+
+test('revokeSigner refuses the package signer (400), a serial this instance does not hold (404) and a malformed one (400)', async () => {
+  const f = fakeOpenBao()
+  const package_ = await ensureSigner(f.bao, goi)
+  await wardSigner(f.bao, ward)
+  await assert.rejects(revokeSigner(f.bao, package_.serial), { status: 400, message: 'Chứng thư ký gói chỉ thu hồi được bằng scripts/pki-revoke.sh' })
+  await assert.rejects(revokeSigner(f.bao, 'ABCDEF'), { status: 404 })
+  for (const bad of ['', 'ab-cd', 'xyz', undefined, 12]) await assert.rejects(revokeSigner(f.bao, bad), { status: 400 })
+  assert.equal(f.calls.some((c) => c.path === 'pki/revoke'), false)
+})
+
+test('after revocation the next certificate of that ward comes from a new signer', async () => {
+  const f = fakeOpenBao()
+  const first = await wardSigner(f.bao, ward)
+  await revokeSigner(f.bao, first.serial)
+  const second = await wardSigner(f.bao, ward)
+  assert.notEqual(second.serial, first.serial)
+  assert.equal(f.issued().length, 2)
 })

@@ -24,6 +24,7 @@ import { instance } from './instance.js'
 import { LOCKED_FIELDS, compose, defaultFlow, diffServices, guardErrors, lockedValues, provinceFiles } from './layers.js'
 import { FORMAT, NATIONAL, buildPackage, bumpMinor, compareVersions, fileNameOf, formatRef, parseRef, readPackage, refOf } from './package.js'
 import { cachedPackages } from './sources.js'
+import { TrustError, parseChain, verifyChain } from './trust.js'
 
 export const STEPS = ['fetch', 'verify', 'schema', 'compose', 'guards', 'deploy', 'ledger']
 
@@ -536,6 +537,22 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     return found
   }
 
+  // What happened to a signer after its package was received. The list never goes to the network.
+  async function notesOf(chainPem) {
+    const notes = []
+    let path
+    try {
+      path = verifyChain(parseChain(chainPem), trust.root, { role: 'goi' }).path
+    } catch (err) {
+      // Held from before the root was replaced: nothing vouches for this chain, so nothing can be said about it.
+      if (err instanceof TrustError) return notes
+      throw err
+    }
+    if (new Date() > new Date(path[0].validTo)) notes.push('Chứng thư người ký đã hết hạn sau khi nhận')
+    if ((await trust.revocationOf(path, { fetch: false })).status === 'thu-hoi') notes.push('Chứng thư người ký đã bị thu hồi sau khi nhận')
+    return notes
+  }
+
   async function installed() {
     const svc = await bffToken()
     const [installs, held, published] = await Promise.all([
@@ -543,8 +560,10 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       gw(svc, '/data/packages?select=code,publisher_id,version,layer,name,effective_from,reviewed,based_on,file,signer,revocation&order=code,version'),
       gw(svc, '/data/services?status=eq.xuat-ban&select=code,name&order=code'),
     ])
-    // The chain is for verification only; the page gets who signed, with which certificate and what was known at receipt.
-    const shown = ({ signer, revocation, ...p }) => ({ ...p, signer: signer ? { name: signer.name, publisher: signer.publisher, fingerprint: signer.fingerprint, notAfter: signer.notAfter, revocation } : null })
+    // Signers repeat across packages, so each chain is asked about once.
+    const notes = new Map(await Promise.all([...new Set(held.flatMap((p) => p.signer ? [p.signer.chainPem] : []))].map(async (pem) => [pem, await notesOf(pem)])))
+    // The chain is for verification only; the page gets who signed, with which certificate, what was known at receipt and what has changed since.
+    const shown = ({ signer, revocation, ...p }) => ({ ...p, signer: signer ? { name: signer.name, publisher: signer.publisher, fingerprint: signer.fingerprint, notAfter: signer.notAfter, revocation, notes: notes.get(signer.chainPem) } : null })
     const metaOf = new Map(held.map((p) => [formatRef(p.code, p.publisher_id, p.version), shown(p)]))
     const codes = new Set(installs.map((i) => i.service_code))
     return {
