@@ -19,6 +19,8 @@
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
 set -euo pipefail
+# bash 3.2 (the one macOS ships) splits a JSON body such as {"a":1,"b":2} inside "$(...)" at its comma; stop before any volume is wiped.
+if [ "${BASH_VERSINFO[0]}" -lt 4 ]; then echo "Cần bash 4 trở lên (bash hiện tại: $BASH_VERSION). Trên macOS: brew install bash" >&2; exit 2; fi
 cd "$(dirname "$0")/.."
 
 NATIONAL_REF=2.000815/quoc-gia@1.0.0
