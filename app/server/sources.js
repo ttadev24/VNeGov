@@ -18,16 +18,13 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { HttpError } from './forms.js'
-import { instance } from './instance.js'
-import { LIMITS, NATIONAL, fingerprintOf, instanceKey, parseRef } from './package.js'
+import { LIMITS, parseRef } from './package.js'
 
 const UNREACHABLE = 'Không kết nối được'
 const INVALID = 'Danh mục không hợp lệ'
-const KEY_CHANGED = 'Khoá công khai đã đổi'
 const CONNECT_MS = 5000
 const CATALOG_MS = 5000
 const DOWNLOAD_MS = 30000
-const KEY_BYTES = 32
 // A bare file name: no separator, no scheme, and no "." or ".." that a URL would resolve to a parent.
 const FILE = /^\w[\w.-]*$/
 const enc = encodeURIComponent
@@ -46,9 +43,6 @@ function baseOf(url) {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new HttpError(400, 'Nguồn chỉ nhận địa chỉ http hoặc https')
   return trimSlashes(url)
 }
-
-// The canonical re-encoding keeps two spellings of one key from counting as two keys.
-const isKey = (v) => isText(v) && Buffer.from(v, 'base64').length === KEY_BYTES && Buffer.from(v, 'base64').toString('base64') === v
 
 function parseDataset(d) {
   const ref = d?.['x:ref']
@@ -78,10 +72,9 @@ export const cachedPackages = (source) => (Array.isArray(source.catalog?.package
 function parseCatalog(json) {
   const id = json?.['x:publisherId']
   const name = json?.['dcterms:publisher']
-  const publicKey = json?.['x:publicKey']
   const datasets = json?.['dcat:dataset']
-  if (!isText(id) || !isText(name) || !isKey(publicKey) || !Array.isArray(datasets)) throw invalid()
-  return { publisher: { id, name, publicKey }, packages: datasets.map(parseDataset) }
+  if (!isText(id) || !isText(name) || !Array.isArray(datasets)) throw invalid()
+  return { publisher: { id, name }, packages: datasets.map(parseDataset) }
 }
 
 export function createSources({ gw, bffToken, fetch = globalThis.fetch }) {
@@ -127,45 +120,21 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch }) {
 
   async function preview(url) {
     const { publisher, packages } = await readCatalog(baseOf(url))
-    return { publisher: { id: publisher.id, name: publisher.name }, fingerprint: fingerprintOf(publisher.publicKey), packages: packages.length }
+    return { publisher, packages: packages.length }
   }
 
-  async function add({ url, fingerprint }, actor) {
+  // A source only carries packages: what it calls itself decides nothing, since every package answers for its own chain.
+  async function add({ url }) {
     const base = baseOf(url)
     const catalog = await readCatalog(base)
     const { publisher } = catalog
-    const wanted = fingerprintOf(publisher.publicKey)
-    if (String(fingerprint).trim().toLowerCase() !== wanted) throw new HttpError(400, 'Dấu vân tay không khớp với khoá công khai của nguồn')
-    // The fingerprint the designer confirms comes from the same catalog, so it cannot vouch for a name only configuration may give a key.
-    if (publisher.id === instance().id && publisher.publicKey !== instanceKey().publicKey) {
-      throw new HttpError(400, `Nguồn tự nhận là instance này ("${publisher.id}") nhưng ký bằng một khoá khác`)
-    }
     const svc = await bffToken()
-    const [[duplicate], [pinned]] = await Promise.all([
-      gw(svc, `/data/package_sources?url=eq.${enc(base)}&select=id`),
-      gw(svc, `/data/trusted_publishers?id=eq.${enc(publisher.id)}&select=public_key`),
-    ])
+    const [duplicate] = await gw(svc, `/data/package_sources?url=eq.${enc(base)}&select=id`)
     if (duplicate) throw new HttpError(409, 'Nguồn này đã có trong danh sách')
-    if (publisher.id === NATIONAL.id && !pinned) throw new HttpError(400, 'Nguồn quốc gia chỉ được ghim qua NATIONAL_PUBLIC_KEY')
-    // A key that changes silently is the attack pinning prevents, so a known publisher never gets a second key.
-    if (pinned && pinned.public_key !== publisher.publicKey) {
-      throw new HttpError(409, `Nhà phát hành "${publisher.id}" đã được tin cậy với một khoá khác. Không thể thay khoá`)
-    }
-    if (!pinned) {
-      await gw(svc, '/data/trusted_publishers', {
-        method: 'POST', body: [{ id: publisher.id, name: publisher.name, public_key: publisher.publicKey, fingerprint: wanted, added_by: actor }],
-      })
-    }
-    try {
-      const [row] = await gw(svc, '/data/package_sources', {
-        method: 'POST', body: [{ name: publisher.name, url: base, publisher_id: publisher.id, catalog, last_ok_at: new Date().toISOString() }],
-      })
-      return row
-    } catch (err) {
-      // A pin with no source behind it would trust the key without the designer ever seeing the source listed.
-      if (!pinned) await gw(svc, `/data/trusted_publishers?id=eq.${enc(publisher.id)}`, { method: 'DELETE' })
-      throw err
-    }
+    const [row] = await gw(svc, '/data/package_sources', {
+      method: 'POST', body: [{ name: publisher.name, url: base, publisher_id: publisher.id, catalog, last_ok_at: new Date().toISOString() }],
+    })
+    return row
   }
 
   // The cached catalogs can be large and no page shows them, so only `catalogs` reads them.
@@ -184,10 +153,9 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch }) {
     if (!rows.length) throw new HttpError(404, 'Không tìm thấy nguồn')
   }
 
-  async function readInto(row, keys) {
+  async function readInto(row) {
     try {
       const catalog = await readCatalog(trimSlashes(row.url))
-      if (catalog.publisher.id !== row.publisher_id || catalog.publisher.publicKey !== keys.get(row.publisher_id)) return { last_error: KEY_CHANGED }
       return { catalog, last_ok_at: new Date().toISOString(), last_error: null }
     } catch (err) {
       if (!(err instanceof HttpError)) throw err
@@ -197,13 +165,9 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch }) {
 
   async function refresh() {
     const svc = await bffToken()
-    const [rows, trusted] = await Promise.all([
-      gw(svc, '/data/package_sources?enabled=eq.true&select=id,url,publisher_id&order=id'),
-      gw(svc, '/data/trusted_publishers?select=id,public_key'),
-    ])
-    const keys = new Map(trusted.map((t) => [t.id, t.public_key]))
+    const rows = await gw(svc, '/data/package_sources?enabled=eq.true&select=id,url&order=id')
     await Promise.all(rows.map(async (row) => {
-      const patch = await readInto(row, keys)
+      const patch = await readInto(row)
       await gw(svc, `/data/package_sources?id=eq.${row.id}`, { method: 'PATCH', body: patch })
     }))
     return list()

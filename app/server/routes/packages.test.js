@@ -23,9 +23,7 @@ import { buildApp } from '../index.js'
 import { HttpError } from '../forms.js'
 import { STEPS } from '../packageStore.js'
 import { createSources } from '../sources.js'
-import { keyFromSeed } from '../package.js'
 
-const SEED = Buffer.alloc(32, 1).toString('base64')
 const REF = '2.000815/hcm@1.0.0'
 const NATIONAL_REF = '2.000815/quoc-gia@1.0.0'
 const GZ = { 'content-type': 'application/gzip' }
@@ -56,7 +54,6 @@ function fakeGateway(tables) {
 }
 
 async function setup(t, { roles = ['designer'], tables = {}, store, getFile } = {}) {
-  process.env.PACKAGE_SIGNING_SEED = SEED
   const fake = fakeGateway({ packages: [], package_sources: [], trusted_publishers: [], installations: [], law_articles: [], services: [], ...tables })
   const app = await buildApp({
     logger: false,
@@ -87,8 +84,15 @@ test('the catalog lists every held package as this instance, including a nationa
   assert.match(res.headers['content-type'], /^application\/ld\+json/)
   // The consumer's own reader must accept what the mirror serves.
   const parsed = createSources({ gw: async () => [], bffToken: async () => '' }).parseCatalog(res.json())
-  assert.deepEqual(parsed.publisher, { id: 'hcm', name: 'Sở TP.HCM', publicKey: keyFromSeed(SEED).publicKey })
+  assert.deepEqual(parsed.publisher, { id: 'hcm', name: 'Sở TP.HCM' })
   assert.deepEqual(parsed.packages.map((p) => p.ref), [REF, NATIONAL_REF])
+})
+
+test('the public catalog carries no key', async (t) => {
+  const { app } = await setup(t, { tables: { packages: [packageRow('hcm')] } })
+  const catalog = (await app.inject({ method: 'GET', url: '/packages/catalog.jsonld' })).json()
+  assert.equal('x:publicKey' in catalog, false)
+  assert.doesNotMatch(JSON.stringify(catalog), /fingerprint/)
 })
 
 test('a citizen gets 403 on every package API', async (t) => {
@@ -359,12 +363,12 @@ test('the available and installed lists come from the real store', async (t) => 
 
 test('sources: the list leaves out the cached catalog; add and preview need a string url; PATCH toggles', async (t) => {
   const sources = [{ id: 1, name: 'Bộ', url: 'http://bo', publisher_id: 'quoc-gia', enabled: true, catalog: { packages: [] }, last_ok_at: null, last_error: null }]
-  const { call } = await setup(t, { tables: { package_sources: sources, trusted_publishers: [{ id: 'quoc-gia', public_key: 'k' }] } })
+  const { call } = await setup(t, { tables: { package_sources: sources } })
   const list = (await call('GET', '/api/sources')).json()
   assert.deepEqual(list.map((s) => [s.id, s.name, 'catalog' in s]), [[1, 'Bộ', false]])
   for (const url of [undefined, 5, ['http://x'], { href: 'http://x' }]) {
     assert.equal((await call('POST', '/api/sources/preview', { url })).statusCode, 400, String(url))
-    assert.equal((await call('POST', '/api/sources', { url, fingerprint: 'aa' })).statusCode, 400, String(url))
+    assert.equal((await call('POST', '/api/sources', { url })).statusCode, 400, String(url))
   }
   assert.equal((await call('PATCH', '/api/sources/1', { enabled: false })).statusCode, 200)
   assert.equal(sources[0].enabled, false)

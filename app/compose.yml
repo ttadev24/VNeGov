@@ -80,6 +80,9 @@ services:
       # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
       PKI_MODE: ${PKI_MODE:-don}
+      NATIONAL_ROOT_CERT_FILE: ${NATIONAL_ROOT_CERT_FILE:-}
+      NATIONAL_ROOT_CERT: ${NATIONAL_ROOT_CERT:-}
+      OPENBAO_WAIT_SECONDS: ${OPENBAO_WAIT_SECONDS:-120}
     volumes:
       - pki:/pki:ro
     ports:

@@ -95,13 +95,12 @@ export const articleLd = (article, law) => ({
   ...(article.replaced_by ? { isReplacedBy: articleUri(article.replaced_by) } : {}),
 })
 
-/** publisher: { id, name, publicKey }; packages: rows { code, publisher_id, version, layer, name, effective_from, reviewed, based_on, legislation, sha256, file }. */
+/** publisher: { id, name }; packages: rows { code, publisher_id, version, layer, name, effective_from, reviewed, based_on, legislation, sha256, file }. */
 export const catalogLd = ({ publisher, packages }) => ({
   '@context': { dcat: 'http://www.w3.org/ns/dcat#', dcterms: CONTEXT.dcterms, x: CONTEXT.x },
   '@type': 'dcat:Catalog',
   'dcterms:publisher': publisher.name,
   'x:publisherId': publisher.id,
-  'x:publicKey': publisher.publicKey,
   'dcat:dataset': packages.map((p) => ({
     '@type': 'dcat:Dataset',
     'dcterms:identifier': p.code,

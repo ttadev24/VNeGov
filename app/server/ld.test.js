@@ -156,7 +156,7 @@ test('service and province follow the instance', (t) => {
 })
 
 test('catalog uses DCAT with a relative download URL', () => {
-  const publisher = { id: 'hcm', name: 'Sở TP.HCM', publicKey: 'a2V5' }
+  const publisher = { id: 'hcm', name: 'Sở TP.HCM' }
   const row = {
     code: '2.000815', publisher_id: 'hcm', version: '1.0.0', layer: 'tinh', name: 'Chứng thực bản sao', effective_from: '2026-11-01', reviewed: true,
     based_on: { quoc_gia: '2.000815/quoc-gia@1.0.0', tinh: null }, legislation: [{ id: 'nd-23-2015/dieu-5', trich: 'Điều 5' }],
@@ -164,7 +164,7 @@ test('catalog uses DCAT with a relative download URL', () => {
   }
   const c = catalogLd({ publisher, packages: [row] })
   assert.equal(c['@type'], 'dcat:Catalog')
-  assert.equal(c['x:publicKey'], publisher.publicKey)
+  assert.equal('x:publicKey' in c, false)
   assert.equal(c['x:publisherId'], 'hcm')
   assert.equal(c['dcterms:publisher'], publisher.name)
   assert.equal(c['@context'].dcat, 'http://www.w3.org/ns/dcat#')

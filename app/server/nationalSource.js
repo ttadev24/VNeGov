@@ -21,10 +21,13 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { createBao, waitForBao } from './bao.js'
 import { catalogLd } from './ld.js'
 import { nationalFiles } from './layers.js'
-import { NATIONAL, buildPackage, fileNameOf, keyFromSeed, readPackage, refOf } from './package.js'
+import { FORMAT, NATIONAL, buildPackage, fileNameOf, readPackage, refOf } from './package.js'
 import { articleId, readData } from './seed.js'
+import { ensureSigner } from './signer.js'
+import { loadRoot } from './trust.js'
 
 const APP_DIR = fileURLToPath(new URL('..', import.meta.url))
 const DEFAULT_RELEASES = 'data/national/releases.json'
@@ -32,31 +35,44 @@ const PREFIX = '/packages/'
 
 export const loadReleases = (path) => JSON.parse(readFileSync(resolve(APP_DIR, path), 'utf8'))
 
-/** releases: [{ code, version, effectiveFrom, overrides }]; publisher: { id, name }. */
-export function buildNationalSource({ releases, readData: read, key, publisher }) {
+/** releases: [{ code, version, effectiveFrom, overrides }]; publisher: { id, name }; held: archives already built, by file name. */
+export function buildNationalSource({ releases, readData: read, signer, publisher, root, held }) {
   const { laws, services } = read()
   const articles = laws.flatMap((l) => l.articles.map((a) => ({ id: articleId(l.slug, a), text: a.text })))
   const archives = new Map()
+  const built = []
   const rows = releases.map((r) => {
     const base = services.find((s) => s.identifier === r.code)
     if (!base) throw new Error(`Bản phát hành ${r.code} không có trong dữ liệu thủ tục`)
     const service = { ...base, ...r.overrides }
     const manifest = {
-      dinh_dang: 1, ma: r.code, ten: service.name, phien_ban: r.version, lop: 'quoc-gia', nha_phat_hanh: publisher.id,
+      dinh_dang: FORMAT, ma: r.code, ten: service.name, phien_ban: r.version, lop: 'quoc-gia', nha_phat_hanh: publisher.id,
       hieu_luc_tu: r.effectiveFrom, tham_dinh: false, dua_tren: { quoc_gia: null, tinh: null },
     }
     const file = fileNameOf(refOf(manifest))
     if (archives.has(file)) throw new Error(`Bản phát hành ${r.code} ${r.version} bị khai báo hai lần`)
-    const gz = buildPackage(manifest, nationalFiles(service, articles), key)
+    // A rebuilt package has other bytes once the signer renews, and a province that holds it would refuse them.
+    const gz = held.get(file) ?? buildPackage(manifest, nationalFiles(service, articles), signer)
+    if (!held.has(file)) built.push(file)
     archives.set(file, gz)
     // Reading it back makes a malformed release fail at startup, not at the first province that installs it.
-    const pkg = readPackage(gz)
+    const pkg = readPackage(gz, { root })
+    const m = pkg.manifest
     return {
-      code: r.code, publisher_id: publisher.id, version: r.version, layer: manifest.lop, name: manifest.ten, effective_from: r.effectiveFrom,
-      reviewed: manifest.tham_dinh, based_on: manifest.dua_tren, legislation: pkg.data['thu-tuc.yaml'].legislation, sha256: pkg.sha256, file,
+      code: r.code, publisher_id: publisher.id, version: r.version, layer: m.lop, name: m.ten, effective_from: m.hieu_luc_tu,
+      reviewed: m.tham_dinh, based_on: m.dua_tren, legislation: pkg.data['thu-tuc.yaml'].legislation, sha256: pkg.sha256, file,
     }
   })
-  return { catalog: catalogLd({ publisher: { ...publisher, publicKey: key.publicKey }, packages: rows }), archives }
+  return { catalog: catalogLd({ publisher, packages: rows }), archives, built }
+}
+
+async function heldArchives(bao) {
+  const held = new Map()
+  for (const file of await bao.list('kv/metadata/packages')) {
+    const { data } = await bao.kvGet(`packages/${file}`)
+    held.set(file, Buffer.from(data.gz, 'base64'))
+  }
+  return held
 }
 
 // Lookups go through the in-memory map only, so a client-supplied name never reaches the disk.
@@ -77,17 +93,19 @@ export const nationalServer = ({ catalog, archives }) => createServer((req, res)
 })
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const seed = process.env.PACKAGE_SIGNING_SEED
-  if (!seed) {
-    console.error('Thiếu PACKAGE_SIGNING_SEED: chạy scripts/init-instance.sh để sinh .env.quoc-gia')
-    process.exit(1)
-  }
+  const root = loadRoot()
+  const bao = createBao()
+  await waitForBao(bao)
+  const signer = await ensureSigner(bao, { role: 'goi', kvPath: 'signers/goi', commonName: NATIONAL.name })
   const source = buildNationalSource({
     releases: loadReleases(process.env.NATIONAL_RELEASES ?? DEFAULT_RELEASES),
     readData,
-    key: keyFromSeed(seed),
+    signer,
     publisher: NATIONAL,
+    root,
+    held: await heldArchives(bao),
   })
+  for (const file of source.built) await bao.kvPut(`packages/${file}`, { gz: source.archives.get(file).toString('base64') }, { cas: 0 })
   const port = Number(process.env.PORT ?? 8000)
   nationalServer(source).listen(port, '0.0.0.0', () => console.log(`Nguồn quốc gia: ${source.archives.size} gói trên cổng ${port}`))
 }

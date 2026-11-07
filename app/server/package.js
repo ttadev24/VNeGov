@@ -17,49 +17,37 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto'
+import { createHash, verify } from 'node:crypto'
 import { parse, stringify } from 'yaml'
 import { CODE } from './designer.js'
 import { HttpError, isCalendarDate } from './forms.js'
 import { packTar, unpackTar } from './tar.js'
+import { TrustError, fingerprintOf, parseChain, subjectOf, verifyChain } from './trust.js'
 
+export const FORMAT = 2
 export const LIMITS = { archive: 10485760, unpacked: 31457280 }
 export const NATIONAL = { id: 'quoc-gia', name: 'Bộ Tư pháp (mô phỏng)' }
 
-const PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex')
-const SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex')
 const PUBLISHER = /^[a-z0-9-]{2,30}$/
 const VERSION = /^\d+\.\d+\.\d+$/
 const REF = /^([^/@]+)\/([^/@]+)@([^/@]+)$/
 const PDF = /^nguon\/[a-z0-9][a-z0-9.-]*\.pdf$/
 const NATIONAL_FILES = new Set(['thu-tuc.yaml'])
 const PROVINCE_FILES = new Set(['thu-tuc.yaml', 'luong.yaml', 'to-khai.yaml', 'giay-ket-qua.yaml', 'ghi-de.yaml', 'thu-tuc.jsonld'])
-const META = new Set(['manifest.yaml', 'manifest.sig'])
+const CHAIN = 'manifest.chain.pem'
+const META = new Set(['manifest.yaml', 'manifest.sig', CHAIN])
+const VALIDITY = { 'het-han': 'đã hết hạn', 'chua-hieu-luc': 'chưa có hiệu lực' }
 
 const sha256Hex = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
-export function fingerprintOf(publicKeyB64) {
-  return sha256Hex(Buffer.from(publicKeyB64, 'base64')).slice(0, 16).match(/.{4}/g).join(':')
-}
-
-export function keyFromSeed(seedB64) {
-  const seed = Buffer.from(seedB64, 'base64')
-  if (seed.length !== 32) throw new Error('Hạt khoá ký gói phải dài đúng 32 byte (mã base64)')
-  const privateKey = createPrivateKey({ key: Buffer.concat([PKCS8_PREFIX, seed]), format: 'der', type: 'pkcs8' })
-  const publicKey = createPublicKey(privateKey).export({ format: 'der', type: 'spki' }).subarray(SPKI_PREFIX.length).toString('base64')
-  return { sign: (bytes) => sign(null, bytes, privateKey).toString('base64'), publicKey, fingerprint: fingerprintOf(publicKey) }
-}
-
-// Read per call, so an app without a signing seed still starts and tests can change the environment.
-export const instanceKey = () => keyFromSeed(process.env.PACKAGE_SIGNING_SEED ?? '')
-
-export function buildPackage(manifest, files, key) {
+export function buildPackage(manifest, files, signer) {
   const tep = {}
   for (const name of [...files.keys()].sort()) tep[name] = `sha256:${sha256Hex(files.get(name))}`
   const manifestBytes = Buffer.from(stringify({ ...manifest, tep }, { lineWidth: 0 }))
   return packTar([
     ['manifest.yaml', manifestBytes],
-    ['manifest.sig', Buffer.from(key.sign(manifestBytes) + '\n')],
+    ['manifest.sig', Buffer.from(signer.sign(manifestBytes) + '\n')],
+    [CHAIN, Buffer.from(signer.chainPem)],
     ...files,
   ])
 }
@@ -102,12 +90,14 @@ function parseYaml(name, bytes) {
 function checkManifest(m) {
   const bad = (what) => { throw new HttpError(400, `manifest.yaml không hợp lệ: ${what}`) }
   if (m === null || typeof m !== 'object' || Array.isArray(m)) bad('không phải một bản ghi')
-  if (m.dinh_dang !== 1) bad('dinh_dang phải là 1')
+  if (m.dinh_dang !== FORMAT) bad(`dinh_dang phải là ${FORMAT}`)
   if (typeof m.ma !== 'string' || !CODE.test(m.ma)) bad('ma')
   if (typeof m.ten !== 'string' || !m.ten.trim()) bad('ten')
   if (typeof m.phien_ban !== 'string' || !VERSION.test(m.phien_ban)) bad('phien_ban phải dạng X.Y.Z')
   if (m.lop !== 'quoc-gia' && m.lop !== 'tinh') bad('lop phải là quoc-gia hoặc tinh')
   if (typeof m.nha_phat_hanh !== 'string' || !PUBLISHER.test(m.nha_phat_hanh)) bad('nha_phat_hanh')
+  if (m.lop === 'quoc-gia' && m.nha_phat_hanh !== NATIONAL.id) bad('lop quoc-gia chỉ dành cho nhà phát hành quoc-gia')
+  if (m.lop !== 'quoc-gia' && m.nha_phat_hanh === NATIONAL.id) bad('nhà phát hành quoc-gia chỉ phát hành lop quoc-gia')
   if (typeof m.hieu_luc_tu !== 'string' || !isCalendarDate(m.hieu_luc_tu)) bad('hieu_luc_tu phải là ngày có thật, dạng YYYY-MM-DD')
   if (typeof m.tham_dinh !== 'boolean') bad('tham_dinh phải là true hoặc false')
   const base = m.dua_tren
@@ -143,37 +133,48 @@ function checkHashes(tep, files) {
   }
 }
 
-export function readPackage(gz) {
+function trustedChain(chainPem, root, at) {
+  try {
+    return verifyChain(parseChain(chainPem), root, { role: 'goi', at })
+  } catch (err) {
+    if (err instanceof TrustError) throw new HttpError(400, err.message)
+    throw err
+  }
+}
+
+export function verifySignature({ manifestBytes, signature, chainPem }, { root, at = null }) {
+  const { signer, subject, publisher, path, validity } = trustedChain(chainPem, root, at)
+  if (!verify('sha256', manifestBytes, signer.publicKey, Buffer.from(signature, 'base64'))) {
+    throw new HttpError(400, `Chữ ký không hợp lệ: gói đã bị thay đổi sau khi ${subject.cn} ký`)
+  }
+  if (validity) throw new HttpError(400, `Chứng thư của ${subjectOf(validity.cert).cn} ${VALIDITY[validity.reason]}`)
+  return {
+    signer: { name: subject.cn, publisher, serial: signer.serialNumber, fingerprint: fingerprintOf(signer), notAfter: new Date(signer.validTo).toISOString(), chainPem },
+    path,
+  }
+}
+
+// The order decides the message: nothing in the manifest is read before its signature holds.
+export function readPackage(gz, { root, at = null }) {
   if (gz.length > LIMITS.archive) throw new HttpError(400, `Gói lớn hơn ${LIMITS.archive / 1048576} MB`)
   const all = unpackTar(gz, { maxBytes: LIMITS.unpacked })
+  if (!all.has(CHAIN)) throw new HttpError(400, 'Gói theo định dạng cũ, hãy ký lại bằng chứng thư mới')
   for (const name of META) {
     if (!all.has(name)) throw new HttpError(400, `Gói thiếu ${name}`)
   }
   const manifestBytes = all.get('manifest.yaml')
+  const signature = all.get('manifest.sig').toString('latin1').trim()
+  const chainPem = all.get(CHAIN).toString('utf8')
+  const { signer, path } = verifySignature({ manifestBytes, signature, chainPem }, { root, at })
   const manifest = parseYaml('manifest.yaml', manifestBytes)
   checkManifest(manifest)
   const files = new Map([...all].filter(([name]) => !META.has(name)))
   checkLayout(manifest, files.keys())
   checkHashes(manifest.tep, files)
+  if (manifest.nha_phat_hanh !== signer.publisher) throw new HttpError(400, `Gói tự nhận là ${manifest.nha_phat_hanh} nhưng được ký bởi ${signer.publisher}`)
   const data = {}
   for (const [name, bytes] of files) {
     if (name.endsWith('.yaml')) data[name] = parseYaml(name, bytes)
   }
-  return {
-    manifest,
-    files,
-    data,
-    manifestBytes,
-    signature: all.get('manifest.sig').toString('latin1').trim(),
-    sha256: `sha256:${sha256Hex(gz)}`,
-  }
-}
-
-export function verifySignature(pkg, publicKeyB64) {
-  const raw = Buffer.from(publicKeyB64, 'base64')
-  const signature = Buffer.from(pkg.signature, 'base64')
-  const fail = () => { throw new HttpError(400, 'Chữ ký của gói không khớp với khoá của nhà phát hành') }
-  if (raw.length !== 32 || signature.length !== 64) fail()
-  const publicKey = createPublicKey({ key: Buffer.concat([SPKI_PREFIX, raw]), format: 'der', type: 'spki' })
-  if (!verify(null, pkg.manifestBytes, publicKey, signature)) fail()
+  return { manifest, files, data, manifestBytes, signature, chainPem, sha256: `sha256:${sha256Hex(gz)}`, signer, path }
 }

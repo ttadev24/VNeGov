@@ -21,19 +21,26 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { get } from 'node:http'
-import { keyFromSeed, readPackage, verifySignature } from './package.js'
+import { readPackage } from './package.js'
 import { readData } from './seed.js'
 import { buildNationalSource, loadReleases, nationalServer } from './nationalSource.js'
+import { issueCert, makeTree, signerOf } from './testPki.js'
 
-const key = keyFromSeed(Buffer.alloc(32, 9).toString('base64'))
+const t = await makeTree({ now: new Date() })
+const root = t.root.cert
+const signer = signerOf(t.national.goi, t.national.ca)
 const publisher = { id: 'quoc-gia', name: 'Bộ Tư pháp (mô phỏng)' }
+const issueNationalSigner = () => issueCert({
+  issuer: t.national.ca, subject: { cn: 'Bộ Tư pháp (mô phỏng)', o: 'VNeGov (mô phỏng)', ou: ['nha-phat-hanh:quoc-gia', 'vai-tro:goi'] },
+})
 const releases = [{ code: '2.000815', version: '1.0.0', effectiveFrom: '2026-11-01', overrides: {} }]
-const build = (r = releases) => buildNationalSource({ releases: r, readData, key, publisher })
+const build = (r = releases, held = new Map()) => buildNationalSource({ releases: r, readData, signer, publisher, root, held })
 
 test('national source builds a signed package from a release', () => {
   const { archives } = build()
-  const pkg = readPackage(archives.get('2.000815-quoc-gia-1.0.0.tar.gz'))
-  verifySignature(pkg, key.publicKey)
+  const pkg = readPackage(archives.get('2.000815-quoc-gia-1.0.0.tar.gz'), { root, at: new Date() })
+  assert.equal(pkg.signer.name, publisher.name)
+  assert.equal(pkg.manifest.dinh_dang, 2)
   assert.equal(pkg.manifest.lop, 'quoc-gia')
   assert.equal(pkg.manifest.nha_phat_hanh, 'quoc-gia')
   assert.equal(pkg.manifest.tham_dinh, false)
@@ -44,7 +51,7 @@ test('national source builds a signed package from a release', () => {
 
 test('catalog describes the built packages', () => {
   const { catalog, archives } = build()
-  assert.equal(catalog['x:publicKey'], key.publicKey)
+  assert.equal('x:publicKey' in catalog, false)
   assert.equal(catalog['x:publisherId'], 'quoc-gia')
   const d = catalog['dcat:dataset'][0]
   assert.equal(d['x:ref'], '2.000815/quoc-gia@1.0.0')
@@ -53,12 +60,38 @@ test('catalog describes the built packages', () => {
   assert.deepEqual(d['x:basedOn'], { quoc_gia: null, tinh: null })
   const file = d['dcat:distribution']['dcat:downloadURL']
   assert.ok(archives.has(file))
-  assert.equal(d['x:sha256'], readPackage(archives.get(file)).sha256)
+  assert.equal(d['x:sha256'], readPackage(archives.get(file), { root }).sha256)
+})
+
+test('a release already held is served byte for byte and not rebuilt', () => {
+  const file = '2.000815-quoc-gia-1.0.0.tar.gz'
+  const first = build().archives.get(file)
+  // Signed by someone else, so a rebuild could not give these bytes back.
+  const other = buildNationalSource({ releases, readData, signer: signerOf(issueNationalSigner(), t.national.ca), publisher, root, held: new Map() }).archives.get(file)
+  assert.notDeepEqual(other, first)
+  const { archives, built, catalog } = build(releases, new Map([[file, other]]))
+  assert.deepEqual(archives.get(file), other)
+  assert.deepEqual(built, [])
+  assert.equal(catalog['dcat:dataset'][0]['x:sha256'], readPackage(other, { root }).sha256)
+})
+
+test('only missing releases are built and reported for storing', () => {
+  const later = { code: '2.000815', version: '1.1.0', effectiveFrom: '2027-01-01', overrides: {} }
+  const held = new Map([['2.000815-quoc-gia-1.0.0.tar.gz', build().archives.get('2.000815-quoc-gia-1.0.0.tar.gz')]])
+  const { archives, built } = build([...releases, later], held)
+  assert.deepEqual(built, ['2.000815-quoc-gia-1.1.0.tar.gz'])
+  assert.equal(archives.size, 2)
+  assert.deepEqual(build().built, ['2.000815-quoc-gia-1.0.0.tar.gz'])
+})
+
+test('a held release that no longer verifies stops the start', () => {
+  const held = new Map([['2.000815-quoc-gia-1.0.0.tar.gz', Buffer.from('hỏng')]])
+  assert.throws(() => build(releases, held), { status: 400 })
 })
 
 test('overrides change a release', () => {
   const { archives } = build([{ code: '2.000815', version: '2.0.0', effectiveFrom: '2027-03-01', overrides: { processingTime: 'PT4H' } }])
-  assert.equal(readPackage(archives.get('2.000815-quoc-gia-2.0.0.tar.gz')).data['thu-tuc.yaml'].processingTime, 'PT4H')
+  assert.equal(readPackage(archives.get('2.000815-quoc-gia-2.0.0.tar.gz'), { root }).data['thu-tuc.yaml'].processingTime, 'PT4H')
 })
 
 test('a release for an unknown code or a repeated version is a startup error', () => {

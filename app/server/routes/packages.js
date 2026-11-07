@@ -22,7 +22,7 @@ import { GENERIC_ERROR, HttpError, isCalendarDate } from '../forms.js'
 import { CODE, designerOnly } from '../designer.js'
 import { instance } from '../instance.js'
 import { catalogLd } from '../ld.js'
-import { instanceKey, parseRef } from '../package.js'
+import { parseRef } from '../package.js'
 
 const enc = encodeURIComponent
 const PUBLIC_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute' } }
@@ -51,13 +51,11 @@ function dateFrom(value) {
 }
 
 export default async function packageRoutes(app, { gw, bffToken, getFile, store, sources }) {
-  // The mirror is the point: a package pulled from another source is served on from here under this instance's key.
+  // The mirror is the point: a package pulled from another source is served on from here, under its own signer's chain.
   app.get('/packages/catalog.jsonld', { config: PUBLIC_LIMIT }, async (_req, reply) => {
     const me = instance()
     const packages = await gw(await bffToken(), `/data/packages?select=${CATALOG_COLUMNS}&order=code,publisher_id,version`)
-    // Derived per request, not at import, so an app without a signing seed still builds; the cost is a key derivation.
-    const { publicKey } = instanceKey()
-    return reply.type('application/ld+json').send(catalogLd({ publisher: { id: me.id, name: me.publisherName, publicKey }, packages }))
+    return reply.type('application/ld+json').send(catalogLd({ publisher: { id: me.id, name: me.publisherName }, packages }))
   })
 
   // The name is only ever a lookup value in the packages table; storage is reached by the stored key, never by this string.
@@ -142,7 +140,7 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
   app.post('/api/sources/preview', designerOnly, async (req) => sources.preview(text(req.body?.url, 'địa chỉ nguồn')))
 
   app.post('/api/sources', designerOnly, async (req) =>
-    withoutCatalog(await sources.add({ url: text(req.body?.url, 'địa chỉ nguồn'), fingerprint: req.body.fingerprint }, req.user.username)))
+    withoutCatalog(await sources.add({ url: text(req.body?.url, 'địa chỉ nguồn') })))
 
   app.post('/api/sources/refresh', designerOnly, async () => (await sources.refresh()).map(withoutCatalog))
 

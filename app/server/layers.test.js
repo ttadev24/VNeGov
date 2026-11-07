@@ -21,12 +21,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { stringify } from 'yaml'
-import { buildPackage, readPackage, keyFromSeed } from './package.js'
+import { buildPackage, readPackage } from './package.js'
+import { makeTree, signerOf } from './testPki.js'
 import {
   FLOW_ROLES, compose, nationalFiles, provinceFiles, excerptOf, hoursOf, defaultFlow, guardErrors, diffServices,
 } from './layers.js'
 
-const key = keyFromSeed(Buffer.alloc(32, 7).toString('base64'))
+const t = await makeTree()
+const signers = { tinh: signerOf(t.hcm.goi, t.hcm.ca), 'quoc-gia': signerOf(t.national.goi, t.national.ca) }
 const readJson = (rel) => JSON.parse(readFileSync(new URL(rel, import.meta.url), 'utf8'))
 const yml = (o) => Buffer.from(stringify(o))
 
@@ -47,12 +49,12 @@ const NATIONAL = {
   'x:jurisdiction': 'bat-ky',
   'dcterms:source': 'https://example.org/2630',
 }
-const MANIFEST = { dinh_dang: 1, ma: '2.000815', ten: 'Chứng thực bản sao', phien_ban: '1.0.0', hieu_luc_tu: '2026-11-06', tham_dinh: false }
+const MANIFEST = { dinh_dang: 2, ma: '2.000815', ten: 'Chứng thực bản sao', phien_ban: '1.0.0', hieu_luc_tu: '2026-11-06', tham_dinh: false }
 const NATIONAL_REF = '2.000815/quoc-gia@1.0.0'
 
 function packed(lop, files, over = {}) {
   const base = lop === 'tinh' && !files.has('thu-tuc.yaml') ? NATIONAL_REF : null
-  return readPackage(buildPackage({ ...MANIFEST, lop, nha_phat_hanh: lop === 'tinh' ? 'hcm' : 'quoc-gia', dua_tren: { quoc_gia: base, tinh: null }, ...over }, files, key))
+  return readPackage(buildPackage({ ...MANIFEST, lop, nha_phat_hanh: lop === 'tinh' ? 'hcm' : 'quoc-gia', dua_tren: { quoc_gia: base, tinh: null }, ...over }, files, signers[lop]), { root: t.root.cert })
 }
 const yamls = (o) => new Map(Object.entries(o).filter(([, data]) => data !== undefined).map(([name, data]) => [name, yml(data)]))
 const national = (over = {}) => packed('quoc-gia', yamls({ 'thu-tuc.yaml': { ...NATIONAL, ...over } }))

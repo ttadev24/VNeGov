@@ -41,6 +41,10 @@ import packageRoutes from './routes/packages.js'
 import { LIMITS } from './package.js'
 import { createSources } from './sources.js'
 import { createPackageStore } from './packageStore.js'
+import { createBao, waitForBao } from './bao.js'
+import { instance } from './instance.js'
+import { ensureSigner } from './signer.js'
+import { loadRoot, noRevocationData } from './trust.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const MAX_UPLOAD = 10 * 1024 * 1024
@@ -77,7 +81,7 @@ export async function buildApp(deps = {}) {
 
   const sync = deps.sync ?? syncChunks
   const sources = createSources({ gw, bffToken, fetch: deps.fetch })
-  const store = deps.store ?? createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log: app.log })
+  const store = deps.store ?? createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log: app.log, trust: deps.trust, packageSigner: deps.packageSigner })
   // Start-up and the package ticker reach these through the app, so they and the routes share one instance.
   app.decorate('packageStore', store)
   app.decorate('packageSources', sources)
@@ -101,8 +105,7 @@ async function waitForPlatform(app) {
     try {
       await platform.ensureBucket()
       app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken() }), 'knowledge base seeded')
-      // A missing or malformed PACKAGE_SIGNING_SEED fails here on every attempt, so the log names it and the app never starts the workers.
-      await app.packageStore.ensureTrust()
+      await app.packageStore.ensureSources()
       return
     } catch (e) {
       if (attempt >= 60) throw e
@@ -113,7 +116,13 @@ async function waitForPlatform(app) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const app = await buildApp()
+  // The root first: a wrong one stops the app here, before it waits for OpenBao.
+  const root = loadRoot()
+  const bao = createBao()
+  await waitForBao(bao)
+  const trust = { root, revocationOf: noRevocationData }
+  const packageSigner = await ensureSigner(bao, { role: 'goi', kvPath: 'signers/goi', commonName: instance().publisherName })
+  const app = await buildApp({ trust, packageSigner })
   await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
   await waitForPlatform(app)
   startWorker('issue-document', issueHandler(app.log), app.log)

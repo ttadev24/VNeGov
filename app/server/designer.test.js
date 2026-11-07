@@ -23,11 +23,12 @@ import { validateService, toBpmn, publish, RESERVED } from './designer.js'
 import { buildApp } from './index.js'
 import { HttpError } from './forms.js'
 import { LOCKED_FIELDS, defaultFlow, nationalFiles } from './layers.js'
-import { buildPackage, keyFromSeed, readPackage } from './package.js'
+import { buildPackage, readPackage } from './package.js'
+import { makeTree, signerOf } from './testPki.js'
 
-const OWN_SEED = Buffer.alloc(32, 7).toString('base64')
-const OWN_KEY = keyFromSeed(OWN_SEED)
-const NATIONAL_KEY = keyFromSeed(Buffer.alloc(32, 8).toString('base64'))
+const pki = await makeTree({ now: new Date() })
+const trust = { root: pki.root.cert, revocationOf: async () => ({ status: 'ok' }) }
+const packageSigner = signerOf(pki.hcm.goi, pki.hcm.ca)
 const ARTICLES = ['luat-ho-tich-2014/dieu-16']
 const ARTICLE_ROWS = [
   { id: 'luat-ho-tich-2014/dieu-16', law_slug: 'luat-ho-tich-2014', number: 16, title: 'Thủ tục đăng ký khai sinh', replaced_by: null, text: 'Điều 16. Thủ tục đăng ký khai sinh' },
@@ -182,8 +183,8 @@ function fakePlatform(rows = [], { packages = [], installations = [] } = {}) {
   const deployments = []
   const events = []
   const services = new Map(rows.map((r) => [r.code, r]))
-  const tables = { packages, installations, package_sources: [], trusted_publishers: [{ id: 'hcm', public_key: OWN_KEY.publicKey }, { id: 'quoc-gia', public_key: NATIONAL_KEY.publicKey }] }
-  const keys = { packages: ['code', 'publisher_id', 'version'], installations: ['service_code'] }
+  const tables = { packages, installations, package_sources: [], trusted_publishers: [] }
+  const keys = { packages: ['code', 'publisher_id', 'version'], installations: ['service_code'], trusted_publishers: ['id'] }
   const eq = (params) => params.get('code')?.replace(/^eq\./, '')
   const matches = (params) => (row) => [...params].every(([k, v]) => !v.startsWith('eq.') || String(row[k]) === v.slice(3))
   const gw = async (_token, path, opts = {}) => {
@@ -243,10 +244,12 @@ test('publish of an invalid service deploys nothing and lists the errors', async
 async function app(t, roles, rows = [], held) {
   const env = { ...process.env }
   t.after(() => { process.env = env })
-  process.env = { ...env, INSTANCE_ID: 'hcm', PACKAGE_SIGNING_SEED: OWN_SEED }
+  process.env = { ...env, INSTANCE_ID: 'hcm' }
   const fake = fakePlatform(rows, held)
   const files = new Map(Object.entries(held?.files ?? {}))
   const instance = await buildApp({ logger: false,
+    trust,
+    packageSigner,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'quantri', roles, token: 'user' } },
     bffToken: async () => 'service',
     gw: fake.gw,
@@ -309,7 +312,7 @@ test('publish promotes the draft', async (t) => {
   assert.equal(deployments.length, 1)
 })
 
-test('publish signs a package with the instance key and installs it', async (t) => {
+test('publish signs a package with the instance signer and installs it', async (t) => {
   const { call, files, tables, events } = await app(t, ['designer'], [{ code: '9.000001', name: service().name, jsonld: service(), status: 'nhap', draft: null }])
   assert.equal((await call('POST', '/api/designer/services/9.000001/publish')).statusCode, 200)
   assert.ok(files.has('packages/9.000001-hcm-1.0.0.tar.gz'))
@@ -321,12 +324,12 @@ test('publish signs a package with the instance key and installs it', async (t) 
 // A national package for 9.000001 built from service(), held in the store as a pull would leave it.
 function heldNationalPackage() {
   const bytes = buildPackage({
-    dinh_dang: 1, ma: '9.000001', ten: service().name, phien_ban: '1.0.0', lop: 'quoc-gia', nha_phat_hanh: 'quoc-gia',
+    dinh_dang: 2, ma: '9.000001', ten: service().name, phien_ban: '1.0.0', lop: 'quoc-gia', nha_phat_hanh: 'quoc-gia',
     hieu_luc_tu: '2026-01-01', tham_dinh: false, dua_tren: { quoc_gia: null, tinh: null },
-  }, nationalFiles(service(), ARTICLE_ROWS), NATIONAL_KEY)
+  }, nationalFiles(service(), ARTICLE_ROWS), signerOf(pki.national.goi, pki.national.ca))
   const file = '9.000001-quoc-gia-1.0.0.tar.gz'
   return {
-    packages: [{ code: '9.000001', publisher_id: 'quoc-gia', version: '1.0.0', layer: 'quoc-gia', file, sha256: readPackage(bytes).sha256, storage_key: `packages/${file}` }],
+    packages: [{ code: '9.000001', publisher_id: 'quoc-gia', version: '1.0.0', layer: 'quoc-gia', file, sha256: readPackage(bytes, trust).sha256, storage_key: `packages/${file}` }],
     files: { [`packages/${file}`]: bytes },
   }
 }

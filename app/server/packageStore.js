@@ -22,7 +22,7 @@ import { publish, validateService } from './designer.js'
 import { GENERIC_ERROR, HttpError, refuse } from './forms.js'
 import { instance } from './instance.js'
 import { LOCKED_FIELDS, compose, defaultFlow, diffServices, guardErrors, lockedValues, provinceFiles } from './layers.js'
-import { NATIONAL, buildPackage, bumpMinor, compareVersions, fileNameOf, fingerprintOf, formatRef, instanceKey, parseRef, readPackage, refOf, verifySignature } from './package.js'
+import { FORMAT, NATIONAL, buildPackage, bumpMinor, compareVersions, fileNameOf, formatRef, parseRef, readPackage, refOf } from './package.js'
 import { cachedPackages } from './sources.js'
 
 export const STEPS = ['fetch', 'verify', 'schema', 'compose', 'guards', 'deploy', 'ledger']
@@ -38,6 +38,7 @@ const SYSTEM_ACTOR = 'he-thong'
 const UNKNOWN_REF = 'khong-ro'
 const MAX_REASON = 500
 const MAX_QUERY = 100
+const UNCHECKED_REVOCATION = 'Chưa kiểm được thu hồi'
 const upsert = { method: 'POST', prefer: 'resolution=merge-duplicates' }
 const enc = encodeURIComponent
 
@@ -66,7 +67,7 @@ function ownManifest({ code, name, baseRef, installation, held, effectiveFrom })
   const me = instance()
   const own = highestBy(held.filter((p) => p.publisher_id === me.id))?.version
   return {
-    dinh_dang: 1, ma: code, ten: name, phien_ban: own ? bumpMinor(own) : '1.0.0', lop: 'tinh', nha_phat_hanh: me.id,
+    dinh_dang: FORMAT, ma: code, ten: name, phien_ban: own ? bumpMinor(own) : '1.0.0', lop: 'tinh', nha_phat_hanh: me.id,
     hieu_luc_tu: effectiveFrom, tham_dinh: false, dua_tren: { quoc_gia: baseRef, tinh: derivedFrom(installation, held, me.id) },
   }
 }
@@ -155,7 +156,7 @@ function excerptChanges(before, after) {
     .filter((e) => e.before !== e.after)
 }
 
-export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log }) {
+export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log, trust, packageSigner }) {
   // shortcut: một tiến trình BFF, đổi sang khoá DB khi chạy nhiều bản
   const installing = new Set()
 
@@ -194,11 +195,16 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     }
   }
 
-  async function checkSigned(svc, pkg) {
-    const publisher = pkg.manifest.nha_phat_hanh
-    const [trusted] = await gw(svc, `/data/trusted_publishers?id=eq.${enc(publisher)}&select=public_key`)
-    if (!trusted) throw new HttpError(400, `Nhà phát hành "${publisher}" chưa được tin cậy. Hãy thêm nguồn của nhà phát hành này rồi cài lại`)
-    verifySignature(pkg, trusted.public_key)
+  // A held copy was accepted when it arrived, so a signer that expired since then does not make it unusable;
+  // the signature and the chain are still read again.
+  const read = (bytes, { held }) => readPackage(bytes, { root: trust.root, at: held ? null : new Date() })
+
+  // An install never reaches for a CRL over the network: a source being down must not stop it.
+  async function checkRevocation(pkg, { held }) {
+    if (held) return pkg
+    const { status } = await trust.revocationOf(pkg.path, { fetch: false })
+    if (status === 'thu-hoi') throw new HttpError(400, `Chứng thư của ${pkg.signer.name} đã bị thu hồi`)
+    return { ...pkg, revocation: status }
   }
 
   function checkRef(manifest, ref) {
@@ -212,11 +218,11 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const [held] = await gw(svc, `/data/packages?code=eq.${enc(code)}&publisher_id=eq.${enc(publisher)}&version=eq.${enc(version)}&select=storage_key,origin_url`)
     let tried = 0
     let failure = null
-    const attempt = async (read, origin) => {
+    const attempt = async (fetchBytes, origin, how) => {
       tried += 1
       try {
-        const bytes = await read()
-        return { bytes, accepted: await accept(bytes), origin }
+        const bytes = await fetchBytes()
+        return { bytes, accepted: await accept(bytes, how), origin, ...how }
       } catch (err) {
         log.error({ err, ref, origin }, 'package copy refused')
         failure = err
@@ -224,11 +230,11 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       }
     }
     if (held) {
-      const got = await attempt(async () => Buffer.from(await (await getFile(held.storage_key)).arrayBuffer()), held.origin_url)
+      const got = await attempt(async () => Buffer.from(await (await getFile(held.storage_key)).arrayBuffer()), held.origin_url, { held: true })
       if (got) return got
     }
     for (const url of await sources.locate(ref)) {
-      const got = await attempt(() => sources.download(url), url)
+      const got = await attempt(() => sources.download(url), url, { held: false })
       if (got) return { ...got, repair: Boolean(held) }
     }
     if (!failure) throw new HttpError(404, `Không tìm thấy gói ${ref} trong kho hay trên nguồn nào đang bật`)
@@ -246,9 +252,8 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     return true
   }
 
-  const obtainSigned = (svc, ref, check = () => {}) => obtain(svc, ref, async (bytes) => {
-    const pkg = readPackage(bytes)
-    await checkSigned(svc, pkg)
+  const obtainSigned = (svc, ref, check = () => {}) => obtain(svc, ref, async (bytes, how) => {
+    const pkg = await checkRevocation(read(bytes, how), how)
     checkRef(pkg.manifest, ref)
     check(pkg.manifest)
     return pkg
@@ -267,23 +272,28 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     return [...guardErrors({ service, excerpts, articles }), ...validateService(service, others, articles.map((a) => a.id))]
   }
 
-  async function keep(svc, { accepted: pkg, bytes, origin, stored, repair }, legislation) {
+  async function keep(svc, { accepted: pkg, bytes, origin, stored, repair }, legislation, actor) {
     if (stored && !repair) return
-    const { manifest: m } = pkg
+    const { manifest: m, signer } = pkg
     const file = fileNameOf(refOf(m))
     const storageKey = `packages/${file}`
     await putFile(storageKey, bytes, 'application/gzip')
+    // Before the package row: a retry finds the package held and stops at the check above.
+    await gw(svc, '/data/trusted_publishers', {
+      ...upsert,
+      body: [{ id: signer.publisher, name: signer.name, fingerprint: signer.fingerprint, public_key: null, added_by: actor, last_seen_at: new Date().toISOString() }],
+    })
     await gw(svc, '/data/packages', {
       ...upsert,
       body: [{
         code: m.ma, publisher_id: m.nha_phat_hanh, version: m.phien_ban, layer: m.lop, name: m.ten, effective_from: m.hieu_luc_tu,
-        reviewed: m.tham_dinh, based_on: m.dua_tren, legislation, manifest: m, signature: pkg.signature, sha256: pkg.sha256,
+        reviewed: m.tham_dinh, based_on: m.dua_tren, legislation, manifest: m, signature: pkg.signature, sha256: pkg.sha256, signer, revocation: pkg.revocation,
         file, storage_key: storageKey, origin_url: origin, fetched_at: new Date().toISOString(),
       }],
     })
   }
 
-  async function record(svc, code, { ref, baseRef, running, kind, actor }) {
+  async function record(svc, code, { ref, baseRef, running, kind, actor, reason }) {
     // A schedule ends when its target is what now runs; a release or a rollback in between leaves it to the ticker.
     const applied = !running?.scheduled || running.scheduled === ref || running.scheduled === baseRef
     try {
@@ -295,7 +305,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
           ...(applied ? { scheduled: null, scheduled_from: null } : {}), installed_at: new Date().toISOString(), installed_by: actor,
         }],
       })
-      await event(svc, { kind, package_ref: ref, reason: null, actor })
+      await event(svc, { kind, package_ref: ref, reason, actor })
     } catch (err) {
       log.error({ err, ref }, 'package is live but its install record failed')
       throw new HttpError(502, `Thủ tục ${code} đã chạy với gói ${ref} nhưng chưa ghi được sổ cài`)
@@ -326,17 +336,16 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       return result
     }
     // Fetch ends when the first bytes arrive; later copies of a { ref } are tried inside the verify row.
-    const verify = async (bytes) => {
+    const verify = async (bytes, how) => {
       if (current === 'fetch') {
         finish()
         begin('verify')
       }
-      const read = readPackage(bytes)
-      ref ??= refOf(read.manifest)
-      if (!locked) lock(read.manifest.ma)
-      await checkSigned(svc, read)
-      checkRef(read.manifest, ref)
-      return read
+      const pkg = read(bytes, how)
+      ref ??= refOf(pkg.manifest)
+      if (!locked) lock(pkg.manifest.ma)
+      checkRef(pkg.manifest, ref)
+      return checkRevocation(pkg, how)
     }
 
     try {
@@ -348,7 +357,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       }
       svc = await bffToken()
       const source = request.ref === undefined ? { bytes: request.upload ?? request.built, origin: null } : await obtain(svc, ref, verify)
-      source.accepted ??= await verify(source.bytes)
+      source.accepted ??= await verify(source.bytes, { held: false })
       finish()
       const pkg = source.accepted
       const { manifest } = pkg
@@ -379,13 +388,13 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       })
 
       const published = await step('deploy', async () => {
-        if (base) await keep(svc, base, citedIn(base.accepted))
-        await keep(svc, source, service.legislation)
+        if (base) await keep(svc, base, citedIn(base.accepted), actor)
+        await keep(svc, source, service.legislation, actor)
         return publish(svc, service, actor, { gw, sync: async () => ({}) })
       })
 
       try {
-        await step('ledger', () => record(svc, published.code, { ref, baseRef, running, kind, actor }))
+        await step('ledger', () => record(svc, published.code, { ref, baseRef, running, kind, actor, reason: pkg.revocation === 'chua-kiem' ? UNCHECKED_REVOCATION : null }))
       } finally {
         // The citizen flow needs only the service row and the deployment, so embeddings never delay the install.
         Promise.resolve().then(() => sync({ gw, svc })).catch((err) => log.error({ err }, 'chunk sync after install failed'))
@@ -401,7 +410,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     }
   }
 
-  // A release goes through install like any package, so it is checked against the key pinned for this instance.
+  // A release goes through install like any package, so its own chain is checked against the root.
   async function release(service, actor) {
     const svc = await bffToken()
     const code = enc(service.identifier)
@@ -418,7 +427,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       const national = baseRef ? (await obtainNational(svc, baseRef)).accepted : null
       return provinceFiles({ ...service, 'x:flow': service['x:flow'] ?? defaultFlow(service.processingTime) }, national, articles)
     })
-    const { ref, code: installed, processKey } = await install({ built: buildPackage(manifest, files, instanceKey()) }, actor, { overwrite: true })
+    const { ref, code: installed, processKey } = await install({ built: buildPackage(manifest, files, packageSigner) }, actor, { overwrite: true })
     return { code: installed, processKey, ref }
   }
 
@@ -461,26 +470,15 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     parseRef(ref)
     const svc = await bffToken()
     const got = await refusing(ref, actor, () => obtainNational(svc, ref))
-    await keep(svc, got, citedIn(got.accepted))
+    await keep(svc, got, citedIn(got.accepted), actor)
     return { ref }
   }
 
-  async function ensureTrust() {
-    const svc = await bffToken()
-    const me = instance()
-    const own = instanceKey()
-    const nationalKey = process.env.NATIONAL_PUBLIC_KEY
+  async function ensureSources() {
     const nationalUrl = process.env.NATIONAL_SOURCE_URL
-    const publishers = [{ id: me.id, name: me.publisherName, public_key: own.publicKey, fingerprint: own.fingerprint, added_by: SYSTEM_ACTOR }]
-    if (nationalKey) publishers.push({ ...NATIONAL, public_key: nationalKey, fingerprint: fingerprintOf(nationalKey), added_by: SYSTEM_ACTOR })
-    await gw(svc, '/data/trusted_publishers', { ...upsert, body: publishers })
     if (!nationalUrl) return
-    if (!nationalKey) {
-      log.error('NATIONAL_SOURCE_URL is set without NATIONAL_PUBLIC_KEY; the national source was not added')
-      return
-    }
     // ignore-duplicates: a restart must not re-enable a source the operator turned off.
-    await gw(svc, '/data/package_sources?on_conflict=url', {
+    await gw(await bffToken(), '/data/package_sources?on_conflict=url', {
       method: 'POST', prefer: 'resolution=ignore-duplicates',
       body: [{ name: 'Nguồn quốc gia', url: nationalUrl, publisher_id: NATIONAL.id }],
     })
@@ -637,7 +635,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const request = (from) => {
       const files = new Map([...running.accepted.files].filter(([name]) => name !== 'thu-tuc.jsonld'))
       files.set('thu-tuc.jsonld', Buffer.from(JSON.stringify(result.service, null, 2)))
-      return { built: buildPackage({ ...manifest, hieu_luc_tu: from }, files, instanceKey()) }
+      return { built: buildPackage({ ...manifest, hieu_luc_tu: from }, files, packageSigner) }
     }
     // The province files are kept, so replacing the running package loses nothing and needs no confirmation.
     return { ...result, manifest, confirm: null, effectiveFrom: nat.hieu_luc_tu, request }
@@ -822,7 +820,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     })
   }
 
-  // The previous package comes back through install, so it is fetched, checked against the trusted keys and the guards as any install is.
+  // The previous package comes back through install, so it is fetched, checked against the root and the guards as any install is.
   async function rollback(code, actor) {
     const svc = await bffToken()
     const [installation] = await gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=package_ref,previous`)
@@ -855,5 +853,5 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     })
   }
 
-  return { install, release, packageInfo, pull, ensureTrust, available, installed, updates, preview, compare, upgrade, applyDue, unschedule, rollback, remove }
+  return { install, release, packageInfo, pull, ensureSources, available, installed, updates, preview, compare, upgrade, applyDue, unschedule, rollback, remove }
 }
