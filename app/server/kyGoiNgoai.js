@@ -19,7 +19,7 @@
 // ============================================================================
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parse } from 'yaml'
 import { catalogLd } from './ld.js'
@@ -63,9 +63,11 @@ export function outsideCatalog({ archives, id, name, key, now = new Date() }) {
   return { catalog, sig }
 }
 
-function readFolder(dir) {
+export function readFolder(dir) {
   const files = new Map()
   for (const name of readdirSync(dir, { recursive: true }).map(String).sort()) {
+    // Dotfiles (.DS_Store, .git/…) are what an editor or a checkout leaves behind, never part of a procedure.
+    if (name.split(sep).some((part) => part.startsWith('.'))) continue
     if (!META.has(name) && statSync(join(dir, name)).isFile()) files.set(name, readFileSync(join(dir, name)))
   }
   if (!existsSync(join(dir, 'manifest.yaml'))) throw new Error(`Thư mục ${dir} thiếu manifest.yaml`)

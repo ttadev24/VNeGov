@@ -19,7 +19,10 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { outsideCatalog, signOutsidePackage } from './kyGoiNgoai.js'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { outsideCatalog, readFolder, signOutsidePackage } from './kyGoiNgoai.js'
 import { keyFromSeed, readPackage, verifyPackage } from './package.js'
 import { createSources } from './sources.js'
 
@@ -72,4 +75,13 @@ test('the catalog reads back as a key-signed source with the fingerprint to comp
 test('a package of another publisher does not go into the catalog', async () => {
   const { gz } = await signOutsidePackage({ manifest, files, id: 'ngoai-khac', name: NAME, key })
   assert.throws(() => outsideCatalog({ archives: [gz], id: ID, name: NAME, key }), /không phải của ngoai-thu-nghiem/)
+})
+
+test('the folder is read without dotfiles or the files a signature adds', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ky-goi-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  mkdirSync(join(dir, '.git'))
+  mkdirSync(join(dir, 'mau'))
+  for (const name of ['manifest.yaml', 'manifest.sig', 'luong.yaml', '.DS_Store', '.git/HEAD', 'mau/.an', 'mau/to-khai.yaml']) writeFileSync(join(dir, name), 'ma: x\n')
+  assert.deepEqual([...readFolder(dir).files.keys()], ['luong.yaml', 'mau/to-khai.yaml'])
 })
