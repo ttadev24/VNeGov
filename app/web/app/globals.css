@@ -190,7 +190,9 @@ form .assist label::before { content: '✨ ' / ''; }
 .stamp[data-status='Quá hạn'] { background: var(--danger-bg); color: var(--danger); }
 .deadline { flex-shrink: 0; display: grid; justify-items: start; gap: 0.3rem; }
 .row > .deadline { justify-items: end; text-align: right; }
-.deadline-figure { font-family: var(--serif); font-size: clamp(1.25rem, 1rem + 1.2vw, 1.875rem); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+/* DESIGN.md Figure: sized by the card that holds it, not by the viewport. */
+.row:has(> .deadline), .sheet:has(> .deadline) { container-type: inline-size; }
+.deadline-figure { font-family: var(--serif); font-size: clamp(1.25rem, 8.5cqi, 1.875rem); font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .deadline[data-tone='warn'] .deadline-figure { color: var(--warn); }
 .deadline[data-tone='danger'] .deadline-figure { color: var(--danger); }
 .deadline small { font-size: 0.8rem; color: var(--ink-soft); }
