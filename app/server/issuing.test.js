@@ -48,7 +48,7 @@ test('a retry after a committed issue returns the existing document without issu
 })
 
 const SERVICE = { name: 'Cấp Giấy xác nhận tình trạng hôn nhân', jsonld: { identifier: '1.004873', 'x:issuesCertificate': true, 'x:certificateValidityMonths': 6 } }
-const vars = { serviceCode: '1.004873', wardCode: '26740', holderName: 'Nguyễn Thị Ánh Tuyết', holderBirthDate: '1990-05-01T00:00:00Z', ky_by: 'lanhdao.saigon', initiator: 'dan.an' }
+const vars = { serviceCode: '1.004873', wardCode: '26740', holderName: 'Nguyễn Thị Ánh Tuyết', holderBirthDate: '1990-05-01T00:00:00Z', signed_by: 'lanhdao.saigon', initiator: 'dan.an' }
 
 test('expiry uses certificateValidityMonths', () => {
   const at = (iso, months) => formatDate(certificateExpiry(new Date(iso), months))
@@ -99,7 +99,8 @@ test('issue refuses a service without a certificate, a missing ward or a missing
   await assert.rejects(issue(job, vars, fakeIo({ service: null })), /service/)
   await assert.rejects(issue(job, vars, fakeIo({ service: { name: 'x', jsonld: { identifier: '9.9', 'x:certificateValidityMonths': 6 } } })), /certificate/)
   await assert.rejects(issue(job, vars, fakeIo({ ward: null })), /ward/)
-  await assert.rejects(issue(job, { ...vars, ky_by: undefined }, fakeIo()), /approver/)
+  // The signing step can have any code, so a step's own <code>_by never stands in for the signer.
+  await assert.rejects(issue(job, { ...vars, signed_by: undefined, ky_by: 'lanhdao.saigon' }, fakeIo()), /approver \(signed_by\) is missing/)
   await assert.rejects(issue(job, { ...vars, initiator: undefined }, fakeIo()), /initiator/)
   await assert.rejects(issue(job, { ...vars, holderBirthDate: '' }, fakeIo()), /birth/)
 })

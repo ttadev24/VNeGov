@@ -28,7 +28,7 @@ const issued = (id) => [{ name: 'issued', type: 'boolean', value: true }, { name
 const notIssued = (message) => [
   { name: 'issued', type: 'boolean', value: false },
   { name: 'issueError', type: 'string', value: message },
-  // BPMN notIssued returns the case to ky, so the leader's approval no longer stands for the citizen.
+  // BPMN notIssued returns the case to the signing step, so the leader's approval no longer stands for the citizen.
   { name: 'result', type: 'string', value: '' },
 ]
 
@@ -76,7 +76,7 @@ export async function issue(job, vars, io = defaultIo) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) throw new Error('holder birth date is missing or invalid')
   const holderName = String(vars.holderName ?? '').trim()
   if (!holderName) throw new Error('holder name is missing')
-  if (!vars.ky_by) throw new Error('approver (ky_by) is missing')
+  if (!vars.signed_by) throw new Error('approver (signed_by) is missing')
   if (!vars.initiator) throw new Error('initiator is missing') // the filer could not see the document
 
   const issuedAt = new Date()
@@ -85,7 +85,7 @@ export async function issue(job, vars, io = defaultIo) {
   const pdf = await renderConfirmation({
     id: generated, wardName: ward.name.toUpperCase(), holder: { fullName: holderName, birthDate },
     title: template.title, body: template.body({ holderName, birth: formatDate(birthDate), wardName: ward.name }),
-    issuedAt, expiresAt, approvedBy: String(vars.ky_by),
+    issuedAt, expiresAt, approvedBy: String(vars.signed_by),
   })
   // Stored before the ledger row so a listed document always has its file. On a retry the ledger returns the
   // first id and that PDF stays; this one is left unused under its own key.
@@ -96,7 +96,7 @@ export async function issue(job, vars, io = defaultIo) {
       p: {
         id: generated, process_instance_id: job.processInstanceId, service_code: vars.serviceCode,
         holder_name: holderName, holder_birth_date: birthDate, ward_code: vars.wardCode,
-        expires_at: expiresAt.toISOString(), pdf_sha256: sha256Hex(pdf), approved_by: vars.ky_by, owner: vars.initiator,
+        expires_at: expiresAt.toISOString(), pdf_sha256: sha256Hex(pdf), approved_by: vars.signed_by, owner: vars.initiator,
       },
     },
   })

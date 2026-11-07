@@ -38,11 +38,14 @@ const motcua = { username: 'motcua.saigon', roles: ['mot-cua'], ...ward }
 const congchuc = { username: 'congchuc.saigon', roles: ['cong-chuc'], ...ward }
 const lanhdao = { username: 'lanhdao.saigon', roles: ['lanh-dao'], ...ward }
 // The candidate group of each generated step; anything else is a pre-M04 task with the retired officer group.
-const ROLE_OF = { 'tiep-nhan': 'mot-cua', 'tham-dinh': 'cong-chuc', 'xac-minh': 'cong-chuc', ky: 'lanh-dao', 'tra-ket-qua': 'mot-cua' }
+const ROLE_OF = { 'tiep-nhan': 'mot-cua', 'tham-dinh': 'cong-chuc', 'tham-tra': 'cong-chuc', 'xac-minh': 'cong-chuc', 'xem-xet': 'lanh-dao', 'ky-duyet': 'lanh-dao', ky: 'lanh-dao', 'tra-ket-qua': 'mot-cua' }
 // Every decision of every step, so that only the BFF can reject a decision of another step.
-const ALL_DECISIONS = ['tiep-nhan', 'tra-lai', 'chuyen-ky', 'xac-minh', 'tu-choi', 'xong', 'duyet', 'tra-ve', 'da-tra']
+const ALL_DECISIONS = ['chuyen-tiep', 'tra-lai', 'xac-minh', 'tu-choi', 'xong', 'duyet', 'tra-ve', 'da-tra']
 const flowVar = (xacMinh = null) => JSON.stringify({ buoc: [{ ma: 'tiep-nhan', vai: 'mot-cua', so_gio: 2 }, { ma: 'tham-dinh', vai: 'cong-chuc', so_gio: 3.5 },
   { ma: 'ky', vai: 'lanh-dao', so_gio: 2 }], xacMinh })
+// Two clerks and two leaders, so the rules cannot lean on the step names of the default flow; the hand-over step is added.
+const fiveSteps = (xacMinh = null) => JSON.stringify({ buoc: [{ ma: 'tiep-nhan', vai: 'mot-cua', so_gio: 1 }, { ma: 'tham-dinh', vai: 'cong-chuc', so_gio: 2 },
+  { ma: 'tham-tra', vai: 'cong-chuc', so_gio: 1.5 }, { ma: 'xem-xet', vai: 'lanh-dao', so_gio: 1 }, { ma: 'ky-duyet', vai: 'lanh-dao', so_gio: 2 }], xacMinh })
 
 async function fixture(t, options = {}) {
   const state = {
@@ -52,7 +55,7 @@ async function fixture(t, options = {}) {
     vars: { initiator: 'dan.an', kind: 'a', title: 'Hồ sơ thử', wardCode: '26740', flow: flowVar(), deadlineAt: '2026-11-09T02:00:00.000Z', xac_minh_da_cong: false },
     ...options,
   }
-  const app = await buildApp({ logger: false, now: () => NOW,
+  const app = await buildApp({ logger: options.logger ?? false, now: () => NOW,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
     bffToken: async () => 'service',
     draftForm: async () => ({ kind: 'a', title: 'Hồ sơ thử' }),
@@ -214,13 +217,13 @@ test('citizen sees only own requests, with status and staff comment', async (t) 
 
 test('only the candidate role completes a task, and the completion records who did it', async (t) => {
   const { state, call } = await fixture(t)
-  assert.equal((await call('/api/tasks/t1', { values: { decision: 'chuyen-ky' } })).statusCode, 403)
+  assert.equal((await call('/api/tasks/t1', { values: { decision: 'chuyen-tiep' } })).statusCode, 403)
   state.user = congchuc
   assert.equal((await call('/api/tasks/t1', { values: { decision: 'ok' } })).statusCode, 400)
-  assert.equal((await call('/api/tasks/t1', { values: { decision: 'chuyen-ky' } })).statusCode, 200)
+  assert.equal((await call('/api/tasks/t1', { values: { decision: 'chuyen-tiep' } })).statusCode, 200)
   const done = state.writes.find((w) => w.path === '/workflow/runtime/tasks/t1').body.variables
   // Moving on clears the comment of an earlier return, so the citizen does not see it on the approved request.
-  assert.deepEqual(done.map((v) => [v.name, v.value]), [['decision', 'chuyen-ky'], ['comment', ''], ['tham-dinh_by', 'congchuc.saigon']])
+  assert.deepEqual(done.map((v) => [v.name, v.value]), [['decision', 'chuyen-tiep'], ['comment', ''], ['tham-dinh_by', 'congchuc.saigon']])
 })
 
 test('task lists return distinct tasks with the filer', async (t) => {
@@ -264,14 +267,14 @@ test('only the leader of the ward revokes a document; the verify route is public
   assert.equal((await app.inject({ method: 'GET', url: '/public/verify/not-a-uuid' })).json().status, 'khong-ton-tai')
 })
 
-const decisionOf = { 'tiep-nhan': 'tiep-nhan', 'tham-dinh': 'chuyen-ky', 'xac-minh': 'xong', ky: 'duyet', 'tra-ket-qua': 'da-tra' }
+const decisionOf = { 'tiep-nhan': 'chuyen-tiep', 'tham-dinh': 'chuyen-tiep', 'tham-tra': 'chuyen-tiep', 'xac-minh': 'xong', 'xem-xet': 'chuyen-tiep', 'ky-duyet': 'duyet', ky: 'duyet', 'tra-ket-qua': 'da-tra' }
 const wrongRole = { 'tiep-nhan': congchuc, 'tham-dinh': motcua, 'xac-minh': lanhdao, ky: congchuc, 'tra-ket-qua': lanhdao }
 const userOf = { 'mot-cua': motcua, 'cong-chuc': congchuc, 'lanh-dao': lanhdao }
 
 test('each step is handled only by its role in its ward', async (t) => {
   const { state, call } = await fixture(t)
   state.vars = { ...state.vars, flow: flowVar({ vai: 'cong-chuc', so_gio: 4 }) }
-  for (const key of Object.keys(ROLE_OF)) {
+  for (const key of Object.keys(wrongRole)) {
     state.task = { ...state.task, taskDefinitionKey: key }
     const own = userOf[ROLE_OF[key]]
     const body = { decision: decisionOf[key], comment: 'Đã xem' }
@@ -374,29 +377,29 @@ test('task detail carries the AI notes and plain dates at the appraisal only', a
   assert.deepEqual([signing.aiNotes, signing.issueError], [[], 'lỗi cấp giấy'])
 })
 
-test('the appraiser sees the reason the leader returned the case', async (t) => {
+test('the step a case was returned to sees the reason, and a citizen never does', async (t) => {
   const { state, call } = await fixture(t, { user: congchuc })
   state.vars = { ...state.vars, decision: 'tra-ve', comment: 'Thiếu chữ ký' }
   assert.equal((await call('/api/tasks/t1', undefined, 'GET')).json().returnReason, 'Thiếu chữ ký')
-  // A reason from another step (here the return for supplement) is not a return by the leader.
+  // A reason from another step (here the return for supplement) is not a return.
   state.vars = { ...state.vars, decision: 'tra-lai', comment: 'Thiếu tờ khai' }
   assert.equal((await call('/api/tasks/t1', undefined, 'GET')).json().returnReason, null)
-  state.user = lanhdao
-  state.task = { ...state.task, taskDefinitionKey: 'ky' }
+  state.user = { username: 'dan.an', roles: ['citizen'], wardCode: null, token: 'user' }
+  state.task = { ...state.task, taskDefinitionKey: 'supplement', assignee: 'dan.an' }
   state.vars = { ...state.vars, decision: 'tra-ve', comment: 'Thiếu chữ ký' }
   assert.equal((await call('/api/tasks/t1', undefined, 'GET')).json().returnReason, null)
 })
 
 test('a decision of another step, or the branch of a flow without one, is 400', async (t) => {
   const { state, call } = await fixture(t, { user: congchuc })
-  for (const decision of ['duyet', 'tiep-nhan', 'da-tra', 'xac-minh']) {
+  for (const decision of ['duyet', 'chuyen-ky', 'da-tra', 'xac-minh']) {
     const res = await call('/api/tasks/t1', { decision })
     assert.equal(res.statusCode, 400, decision)
     assert.equal(res.json().message, 'Quyết định không hợp lệ', decision)
   }
   state.user = lanhdao
   state.task = { ...state.task, taskDefinitionKey: 'ky' }
-  assert.equal((await call('/api/tasks/t1', { decision: 'chuyen-ky' })).json().message, 'Quyết định không hợp lệ')
+  assert.equal((await call('/api/tasks/t1', { decision: 'chuyen-tiep' })).json().message, 'Quyết định không hợp lệ')
   assert.equal(state.writes.length, 0)
 })
 
@@ -434,7 +437,7 @@ test('a return for supplement records the step it came from, and the outcome is 
   assert.equal((await call('/api/tasks/t1', { decision: 'tu-choi', comment: 'Không đủ điều kiện' })).statusCode, 200)
   assert.deepEqual(state.writes.pop().body.variables.map((v) => [v.name, v.value]),
     [['decision', 'tu-choi'], ['comment', 'Không đủ điều kiện'], ['tham-dinh_by', 'congchuc.saigon'], ['result', 'tu-choi']])
-  assert.equal((await call('/api/tasks/t1', { decision: 'chuyen-ky' })).statusCode, 200)
+  assert.equal((await call('/api/tasks/t1', { decision: 'chuyen-tiep' })).statusCode, 200)
   assert.equal(sent().result, undefined)
   state.task = { ...state.task, taskDefinitionKey: 'ky' }
   state.user = lanhdao
@@ -442,7 +445,7 @@ test('a return for supplement records the step it came from, and the outcome is 
   assert.equal(sent().result, '')
   assert.equal((await call('/api/tasks/t1', { decision: 'duyet' })).statusCode, 200)
   assert.deepEqual(state.writes.pop().body.variables.map((v) => [v.name, v.value]),
-    [['decision', 'duyet'], ['comment', ''], ['ky_by', 'lanhdao.saigon'], ['result', 'duyet']])
+    [['decision', 'duyet'], ['comment', ''], ['ky_by', 'lanhdao.saigon'], ['result', 'duyet'], ['signed_by', 'lanhdao.saigon']])
 })
 
 test('a send-back after a failed issue clears the earlier approval, so the citizen sees the case as open again', async (t) => {
@@ -495,10 +498,159 @@ test('the leader cannot sign a case they appraised', async (t) => {
   state.vars = { ...state.vars, 'tham-dinh_by': 'kiemnhiem.saigon' }
   const res = await call('/api/tasks/t1', { decision: 'duyet' })
   assert.equal(res.statusCode, 403)
-  assert.equal(res.json().message, 'Không được ký hồ sơ do chính mình thẩm định')
+  assert.equal(res.json().message, 'Không được ký hồ sơ do chính mình xử lý ở bước trước')
   assert.equal(state.writes.length, 0)
   state.vars = { ...state.vars, 'tham-dinh_by': 'congchuc.saigon' }
   assert.equal((await call('/api/tasks/t1', { decision: 'duyet' })).statusCode, 200)
+})
+
+const taskRow = (id, key, flow, vars = {}, task = {}) => ({ id, taskDefinitionKey: key, assignee: null, name: key, createTime: '2026-11-06T02:00:00.000Z',
+  variables: Object.entries({ wardCode: '26740', initiator: 'dan.an', flow, deadlineAt: '2026-11-09T02:00:00.000Z', ...vars }).map(([name, value]) => ({ name, value })), ...task })
+const atStep = (state, key, user, vars = {}) => {
+  state.task = { ...state.task, taskDefinitionKey: key }
+  state.user = user
+  state.vars = { ...state.vars, ...vars }
+}
+const lastSent = (state) => Object.fromEntries(state.writes.pop().body.variables.map((v) => [v.name, v.value]))
+
+test('in a five-step flow each step is listed for and completed by its own role in its ward only', async (t) => {
+  const flow = fiveSteps({ vai: 'cong-chuc', so_gio: 4 })
+  const keys = ['tiep-nhan', 'tham-dinh', 'tham-tra', 'xac-minh', 'xem-xet', 'ky-duyet', 'tra-ket-qua']
+  const { state, call } = await fixture(t, { queryTasks: keys.map((key) => taskRow(key, key, flow)) })
+  state.vars = { ...state.vars, flow }
+  const listed = async (user) => { state.user = user; return (await call('/api/tasks', undefined, 'GET')).json().map((x) => x.id) }
+  assert.deepEqual(await listed(motcua), ['tiep-nhan', 'tra-ket-qua'])
+  assert.deepEqual(await listed(congchuc), ['tham-dinh', 'tham-tra', 'xac-minh'])
+  assert.deepEqual(await listed(lanhdao), ['xem-xet', 'ky-duyet'])
+  assert.deepEqual(await listed({ ...lanhdao, wardCode: '25747' }), [])
+  for (const key of keys) {
+    const own = userOf[ROLE_OF[key]]
+    const body = { decision: decisionOf[key], comment: 'Đã xem' }
+    for (const user of [own === congchuc ? motcua : congchuc, { ...own, username: `${own.username}.pc`, wardCode: '25747' }]) {
+      atStep(state, key, user)
+      assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 403, `${key} ${user.username}`)
+      assert.equal((await call('/api/tasks/t1', body)).statusCode, 403, `${key} ${user.username}`)
+    }
+    atStep(state, key, own)
+    assert.equal((await call('/api/tasks/t1', body)).statusCode, 200, key)
+    assert.equal(lastSent(state)[`${key}_by`], own.username)
+  }
+})
+
+test('a decision outside the set of the step is 400, before anything reaches the process', async (t) => {
+  const { state, call } = await fixture(t)
+  state.vars = { ...state.vars, flow: fiveSteps({ vai: 'cong-chuc', so_gio: 4 }) }
+  const cases = [['xem-xet', lanhdao, 'tu-choi'], ['xem-xet', lanhdao, 'tra-lai'], ['xem-xet', lanhdao, 'duyet'], ['tiep-nhan', motcua, 'tra-ve'], ['tiep-nhan', motcua, 'tu-choi'],
+    ['tra-ket-qua', motcua, 'tra-ve'], ['tham-tra', congchuc, 'xac-minh'], ['xac-minh', congchuc, 'chuyen-tiep'], ['ky-duyet', lanhdao, 'chuyen-tiep'], ['ky-duyet', lanhdao, 'tu-choi']]
+  for (const [key, user, decision] of cases) {
+    atStep(state, key, user)
+    const res = await call('/api/tasks/t1', { decision, comment: 'Lý do' })
+    assert.equal(res.statusCode, 400, `${key} ${decision}`)
+    assert.equal(res.json().message, 'Quyết định không hợp lệ', `${key} ${decision}`)
+  }
+  assert.equal(state.writes.length, 0)
+})
+
+test('the verification branch opens only at the step the flow names', async (t) => {
+  const { state, call } = await fixture(t)
+  atStep(state, 'tham-dinh', congchuc, { flow: fiveSteps({ vai: 'cong-chuc', so_gio: 4, buoc: 'tham-tra' }) })
+  assert.equal((await call('/api/tasks/t1', { decision: 'xac-minh' })).statusCode, 400)
+  atStep(state, 'tham-tra', congchuc)
+  assert.equal((await call('/api/tasks/t1', { decision: 'xac-minh' })).statusCode, 200)
+})
+
+test('a return for supplement from a middle step names that step', async (t) => {
+  const { state, call } = await fixture(t)
+  atStep(state, 'tham-tra', congchuc, { flow: fiveSteps() })
+  assert.equal((await call('/api/tasks/t1', { decision: 'tra-lai', comment: 'Thiếu tờ khai' })).statusCode, 200)
+  const v = lastSent(state)
+  assert.deepEqual([v.supplementFrom, 'result' in v, 'signed_by' in v], ['tham-tra', false, false])
+})
+
+test('only the person who finished the step before the signing step is barred, and only from approving', async (t) => {
+  const { state, call } = await fixture(t)
+  atStep(state, 'ky-duyet', lanhdao, { flow: fiveSteps(), 'xem-xet_by': 'lanhdao.saigon', 'tham-tra_by': 'congchuc.saigon' })
+  const res = await call('/api/tasks/t1', { decision: 'duyet' })
+  assert.equal(res.statusCode, 403)
+  assert.equal(res.json().message, 'Không được ký hồ sơ do chính mình xử lý ở bước trước')
+  assert.equal(state.writes.length, 0)
+  assert.equal((await call('/api/tasks/t1', { decision: 'tra-ve', comment: 'Xem lại' })).statusCode, 200)
+  // An earlier step does not bar the signer.
+  atStep(state, 'ky-duyet', lanhdao, { 'xem-xet_by': 'lanhdao2.saigon', 'tham-tra_by': 'lanhdao.saigon' })
+  assert.equal((await call('/api/tasks/t1', { decision: 'duyet' })).statusCode, 200)
+})
+
+test('only signing writes signed_by, and only the signing step and a refusal touch the result', async (t) => {
+  const { state, call } = await fixture(t)
+  const done = async (key, user, decision) => {
+    atStep(state, key, user)
+    assert.equal((await call('/api/tasks/t1', { decision, comment: 'Lý do' })).statusCode, 200, `${key} ${decision}`)
+    const v = lastSent(state)
+    return [v.result, v.signed_by]
+  }
+  state.vars = { ...state.vars, flow: fiveSteps() }
+  assert.deepEqual(await done('ky-duyet', lanhdao, 'duyet'), ['duyet', 'lanhdao.saigon'])
+  assert.deepEqual(await done('ky-duyet', lanhdao, 'tra-ve'), ['', undefined])
+  assert.deepEqual(await done('tham-tra', congchuc, 'tu-choi'), ['tu-choi', undefined])
+  for (const [key, user, decision] of [['xem-xet', lanhdao, 'chuyen-tiep'], ['xem-xet', lanhdao, 'tra-ve'], ['tham-tra', congchuc, 'tra-ve'], ['tra-ket-qua', motcua, 'da-tra']]) {
+    assert.deepEqual(await done(key, user, decision), [undefined, undefined], `${key} ${decision}`)
+  }
+})
+
+test('a task detail places the notes at the first clerk step, the issue error at the signing step and a return reason at any staff step', async (t) => {
+  const notes = [{ message: 'Thiếu: Giấy chứng sinh' }]
+  const { state, call } = await fixture(t)
+  const detail = async (key, user) => { atStep(state, key, user); return (await call('/api/tasks/t1', undefined, 'GET')).json() }
+  state.vars = { ...state.vars, flow: fiveSteps(), aiNotes: JSON.stringify(notes), issueError: 'lỗi cấp giấy' }
+  const first = await detail('tham-dinh', congchuc)
+  assert.deepEqual([first.notesStep, first.aiNotes, first.issueError], [true, notes, null])
+  const second = await detail('tham-tra', congchuc)
+  assert.deepEqual([second.notesStep, second.aiNotes, second.issueError], [false, [], null])
+  const signing = await detail('ky-duyet', lanhdao)
+  assert.deepEqual([signing.notesStep, signing.aiNotes, signing.issueError], [false, [], 'lỗi cấp giấy'])
+  state.vars = { ...state.vars, decision: 'tra-ve', comment: 'Thiếu chữ ký' }
+  assert.equal((await detail('xem-xet', lanhdao)).returnReason, 'Thiếu chữ ký')
+  assert.equal((await detail('tham-tra', congchuc)).returnReason, 'Thiếu chữ ký')
+  state.vars = { ...state.vars, decision: 'tra-lai' }
+  assert.equal((await detail('xem-xet', lanhdao)).returnReason, null)
+})
+
+test('step clocks read the case\'s own flow, and the added hand-over step is due with the case', async (t) => {
+  const flow = fiveSteps({ vai: 'cong-chuc', so_gio: 4 })
+  const { state, call } = await fixture(t, { user: congchuc, queryTasks: [taskRow('t1', 'tham-tra', flow), taskRow('t2', 'xac-minh', flow, { deadlineAt: '2026-11-10T02:00:00.000Z' }, { createTime: '2026-11-06T08:00:00.000Z' })] })
+  // 1.5 hours from Friday 09:00 is 10:30; 4 hours from Friday 15:00 is Monday 09:30.
+  assert.deepEqual((await call('/api/tasks', undefined, 'GET')).json().map((x) => [x.id, x.due]), [['t1', '2026-11-06T03:30:00.000Z'], ['t2', '2026-11-09T02:30:00.000Z']])
+  state.user = motcua
+  state.queryTasks = [taskRow('t3', 'tra-ket-qua', flow)]
+  assert.deepEqual((await call('/api/tasks', undefined, 'GET')).json().map((x) => [x.id, x.due]), [['t3', '2026-11-09T02:00:00.000Z']])
+})
+
+test('a case with an unusable flow is left out of the list, logged, and refused, and the rest of the list stands', async (t) => {
+  const lines = []
+  const logger = { level: 'warn', stream: { write: (line) => lines.push(JSON.parse(line)) } }
+  const leaderless = JSON.stringify({ buoc: [{ ma: 'tham-dinh', vai: 'cong-chuc', so_gio: 1 }, { ma: 'b', vai: 'mot-cua', so_gio: 1 }], xacMinh: null })
+  const bad = [undefined, 'không phải JSON', 'null', '[]', '{"buoc":"tham-dinh"}', '{"buoc":[]}', '{"buoc":[null]}', leaderless]
+  const { state, call } = await fixture(t, { logger, user: congchuc,
+    queryTasks: [...bad.map((flow, i) => taskRow(`bad${i}`, 'tham-dinh', flow)), taskRow('good', 'tham-dinh', flowVar())] })
+  const list = await call('/api/tasks', undefined, 'GET')
+  assert.equal(list.statusCode, 200, list.body)
+  assert.deepEqual(list.json().map((x) => x.id), ['good'])
+  assert.deepEqual(lines.map((l) => l.task), bad.map((_, i) => `bad${i}`))
+  for (const flow of bad) {
+    state.vars = { ...state.vars, flow }
+    assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 403, flow)
+    assert.equal((await call('/api/tasks/t1', { decision: 'chuyen-tiep' })).statusCode, 403, flow)
+  }
+  assert.equal(state.writes.filter((w) => w.path === '/workflow/runtime/tasks/t1').length, 0)
+})
+
+test('a step the flow does not hold is not a task we know', async (t) => {
+  const { state, call } = await fixture(t, { user: congchuc, queryTasks: [taskRow('t1', 'tham-tra', flowVar()), taskRow('t2', 'xac-minh', flowVar())] })
+  assert.deepEqual((await call('/api/tasks', undefined, 'GET')).json(), [])
+  for (const key of ['tham-tra', 'xac-minh']) {
+    atStep(state, key, congchuc)
+    assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 403, key)
+  }
 })
 
 test('only the one-stop desk reads referred questions and marks them answered', async (t) => {
