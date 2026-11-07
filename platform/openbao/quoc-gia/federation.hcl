@@ -25,9 +25,11 @@ initialize "federation-hcm" {
       policy = <<-POLICY
         path "pki-root/root/sign-intermediate" {
           capabilities = ["update"]
+          # allowed_parameters only checks the parameters sent; these may not be left out either.
+          required_parameters = ["csr", "common_name", "uri_sans", "use_csr_values", "max_path_length"]
           allowed_parameters = {
             "uri_sans"       = ["urn:vnegov:tinh:hcm"]
-            "common_name"    = []
+            "common_name"    = ["CA TP.HCM (mô phỏng)"]
             "csr"            = []
             "ttl"            = []
             "format"         = []
@@ -64,9 +66,11 @@ initialize "federation-dong-nai" {
       policy = <<-POLICY
         path "pki-root/root/sign-intermediate" {
           capabilities = ["update"]
+          # allowed_parameters only checks the parameters sent; these may not be left out either.
+          required_parameters = ["csr", "common_name", "uri_sans", "use_csr_values", "max_path_length"]
           allowed_parameters = {
             "uri_sans"       = ["urn:vnegov:tinh:dong-nai"]
-            "common_name"    = []
+            "common_name"    = ["CA Đồng Nai (mô phỏng)"]
             "csr"            = []
             "ttl"            = []
             "format"         = []
