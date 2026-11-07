@@ -25,6 +25,7 @@ cd "$(dirname "$0")/.."
 # nên token không qua dòng lệnh của máy. Chứng thư ký gói chỉ thu hồi được bằng cách này (ADR 0014).
 ID=${1:?usage: ./scripts/pki-revoke.sh <id> <serial>}
 SERIAL=${2:?usage: ./scripts/pki-revoke.sh <id> <serial>}
+GIVEN=$SERIAL
 
 die() { echo "$1" >&2; exit 1; }
 
@@ -39,4 +40,4 @@ docker compose --env-file ".env.$ID" run --rm --no-deps -T -e SERIAL --entrypoin
   'BAO_TOKEN=$(cat /openbao-init/root-token); export BAO_TOKEN
    bao write -format=json pki/revoke serial_number="$SERIAL" >/dev/null && bao read -format=json pki/crl/rotate >/dev/null'
 
-echo "Đã thu hồi chứng thư $SERIAL của $ID (mô phỏng)"
+echo "Đã thu hồi chứng thư $GIVEN của $ID (mô phỏng)"
