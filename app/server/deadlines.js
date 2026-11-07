@@ -15,6 +15,8 @@
 // limitations under the License.
 //
 // SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { addWorkingHours, workingHoursBetween, remainingWorkingHours } from './workHours.js'
 import { defaultFlow } from './layers.js'
 
