@@ -17,14 +17,30 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { HttpError } from '../forms.js'
+import { verifyPdf } from '../pades.js'
 
 const enc = encodeURIComponent
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const FILE_NAME = /^[\p{L}\p{N}_-][\p{L}\p{N}._-]{0,99}$/u
 
-export default async function documentRoutes(app, { gw, bffToken, putFile, getFile }) {
+export default async function documentRoutes(app, { gw, bffToken, putFile, getFile, trust }) {
+  // A revocation source that fails reads as "not checked", the same warning as having no data.
+  const checkSignature = (pdf, log) => verifyPdf(pdf, {
+    root: trust.root,
+    revocationOf: async (...args) => {
+      try {
+        return await trust.revocationOf(...args)
+      } catch (err) {
+        log.warn({ err }, 'revocation source failed')
+        return { status: 'chua-kiem' }
+      }
+    },
+  })
+
+  const verifyDocument = async (id) => gw(await bffToken(), '/data/rpc/verify_document', { method: 'POST', body: { p: { id } } })
+
   // Issued documents. Users read the list through the document_list view (filer: own, officer: own ward);
   // writes go through the ledger RPCs.
   app.get('/api/documents', async (req) => gw(req.user.token, '/data/document_list?order=issued_at.desc'))
@@ -33,9 +49,29 @@ export default async function documentRoutes(app, { gw, bffToken, putFile, getFi
   app.get('/public/verify/:id', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
     reply.header('Cache-Control', 'no-store')
     if (!UUID.test(req.params.id)) return { status: 'khong-ton-tai' }
-    return gw(await bffToken(), '/data/rpc/verify_document', { method: 'POST', body: { p: { id: req.params.id } } })
+    const id = req.params.id.toLowerCase()
+    const doc = await verifyDocument(id)
+    if (doc.status === 'khong-ton-tai') return doc
+    // The ledger answer stands even when the stored file cannot be read or checked: the signature block is then absent.
+    try {
+      return { ...doc, signature: await checkSignature(Buffer.from(await (await getFile(`documents/${id}.pdf`)).arrayBuffer()), req.log) }
+    } catch (err) {
+      req.log.warn({ err, id }, 'stored PDF could not be checked')
+      return { ...doc, signature: null }
+    }
   })
 
+  // The file is checked and dropped: nothing in it is stored or logged. Anyone may ask, so it is rate limited.
+  app.post('/public/verify-pdf', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Hãy gửi một tệp PDF, tối đa 10 MB')
+    const signature = await checkSignature(req.body, req.log)
+    const sha256 = createHash('sha256').update(req.body).digest('hex')
+    const [hit] = await gw(await bffToken(), `/data/documents?pdf_sha256=eq.${sha256}&select=id`)
+    return { signature, inLedger: Boolean(hit), ledger: hit ? await verifyDocument(hit.id) : null }
+  })
+
+  for (const path of ['/v', '/v/']) app.get(path, (_req, reply) => reply.sendFile('v.html'))
   app.get('/v/:id', (_req, reply) => reply.sendFile('v.html'))
 
   async function visibleDocument(user, id) {

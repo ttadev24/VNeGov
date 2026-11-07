@@ -143,6 +143,11 @@ check "verify: ward and service names" "Phường Sài Gòn|Cấp Giấy xác nh
 check "verify: no full name or birth date" false "$(jq 'tostring | contains("Tuyết") or contains("1990")' <<<"$v")"
 # jq reads the date: `date -d` is GNU-only and fails on macOS.
 check "verify: valid about six months" true "$(jq --argjson now "$(date +%s)" '(.expires_at[0:19] + "Z" | fromdateiso8601) > $now + 170 * 86400' <<<"$v")"
+check "verify: stored PDF is signed and intact" nguyen-ven "$(jq -r .signature.integrity <<<"$v")"
+# The citizen's own download goes back to the public check as a file: it is found in this ledger by its hash.
+vp=$(curl -s -H "Authorization: Bearer $tok_an" "$APP/documents/$doc/pdf" | curl -s -X POST -H 'Content-Type: application/pdf' --data-binary @- "$PUB/public/verify-pdf")
+check "verify-pdf: downloaded PDF is intact" nguyen-ven "$(jq -r .signature.integrity <<<"$vp")"
+check "verify-pdf: downloaded PDF is in this ledger" true "$(jq -r .inLedger <<<"$vp")"
 check "revoke: officer of another ward is refused" 404 "$(code phucuong "/documents/$doc/revoke" -X POST -d '{"reason":"thử"}')"
 check "revoke: officer of the ward" 200 "$(code saigon "/documents/$doc/revoke" -X POST -d '{"reason":"Kiểm thử e2e"}')"
 v=$(curl -s "$PUB/public/verify/$doc")

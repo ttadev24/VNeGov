@@ -283,6 +283,8 @@ h2.after { margin-top: 2.5rem; }
 .verify .details dt { padding-top: 0.7rem; font-size: 0.82rem; }
 .verify .details dd { padding-bottom: 0.7rem; border-bottom: 1px solid var(--line); }
 .verify .details dd:last-child { border-bottom: 0; }
+.verify h2 { font-size: 1.1rem; margin: 1.25rem 0 0.35rem; }
+.verify .notes { margin: 0 0 0.75rem; padding-left: 1.2rem; }
 .verify-foot { margin: 1.25rem 0 0; text-align: center; font-size: 0.8rem; color: var(--ink-soft); }
 .drop { align-content: center; transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease); }
 .drop.over { border-style: solid; border-color: var(--focus); background: #eff6ff; }

@@ -86,7 +86,7 @@ export async function buildApp(deps = {}) {
   // Start-up and the package ticker reach these through the app, so they and the routes share one instance.
   app.decorate('packageStore', store)
   app.decorate('packageSources', sources)
-  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, sync, catalog: createCatalog(gw), sources, store }
+  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, sync, catalog: createCatalog(gw), sources, store, trust: deps.trust }
   app.register(publicRoutes, ctx)
   app.register(requestRoutes, ctx)
   app.register(taskRoutes, ctx)

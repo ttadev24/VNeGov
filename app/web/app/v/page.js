@@ -35,7 +35,7 @@ export default function VerifyPage() {
         <Verification />
         <noscript><p className="error">Trang này cần bật JavaScript để kiểm tra giấy.</p></noscript>
       </div>
-      <p className="verify-foot">Trang tra cứu công khai, không cần đăng nhập. Thông tin đối chiếu với sổ ghi giấy tờ của phường/xã.</p>
+      <p className="verify-foot">Trang tra cứu công khai, không cần đăng nhập. Thông tin đối chiếu với sổ ghi giấy tờ của phường/xã và chữ ký số theo gốc tin cậy mô phỏng của hệ thống.</p>
     </main>
   )
 }

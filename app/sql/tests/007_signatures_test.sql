@@ -31,5 +31,7 @@ DO $$ BEGIN
   UPDATE api.packages SET revocation = 'chua-kiem', signer = '{"name":"Sở Thử"}' WHERE code = 't.ky';
   BEGIN UPDATE api.packages SET revocation = 'x' WHERE code = 't.ky'; ASSERT false, 'unknown revocation state';
   EXCEPTION WHEN check_violation THEN NULL; END;
+
+  ASSERT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'api' AND indexname = 'documents_pdf_sha256_idx'), 'documents.pdf_sha256 has no index';
 END $$;
 ROLLBACK;

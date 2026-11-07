@@ -33,4 +33,7 @@ COMMENT ON TABLE api.trusted_publishers IS 'Sổ nhà phát hành đã từng th
 ALTER TABLE api.packages ADD COLUMN IF NOT EXISTS signer jsonb;
 ALTER TABLE api.packages ADD COLUMN IF NOT EXISTS revocation text CHECK (revocation IN ('ok', 'chua-kiem'));
 
+-- /public/verify-pdf looks a file up by its hash.
+CREATE INDEX IF NOT EXISTS documents_pdf_sha256_idx ON api.documents (pdf_sha256);
+
 NOTIFY pgrst, 'reload schema';

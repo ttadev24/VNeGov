@@ -211,7 +211,8 @@ export async function verifyPdf(pdf, { root, revocationOf, at = new Date() }) {
     revocation: { status, revokedAt },
     verdict: worstOf({ validity, revoked, unchecked }),
     messages: [
-      ...(revoked ? [`Chứng thư đã bị thu hồi lúc ${dateTime(new Date(revokedAt))}`] : []),
+      // A source may know a certificate is revoked without knowing when: no date is better than the epoch.
+      ...(revoked ? [revokedAt ? `Chứng thư đã bị thu hồi lúc ${dateTime(new Date(revokedAt))}` : 'Chứng thư đã bị thu hồi'] : []),
       ...message,
       ...(unchecked ? ['Chưa kiểm được thu hồi'] : []),
     ],
