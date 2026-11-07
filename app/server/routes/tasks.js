@@ -18,64 +18,95 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { HttpError, toVariables, describe } from '../forms.js'
+import { FLOW_ROLES } from '../layers.js'
+import { loadWorkCalendar } from '../workHours.js'
+import { stepDue, clockOf, shiftedDeadline, addBranchHours } from '../deadlines.js'
 
 const enc = encodeURIComponent
-const NEEDS_REASON = ['tra-lai', 'tu-choi']
+// The fixed spine (layers.js flowErrors): each step's task key, its role and its decisions.
+const STEPS = {
+  'tiep-nhan': { role: 'mot-cua', decisions: ['tiep-nhan', 'tra-lai'] },
+  'tham-dinh': { role: 'cong-chuc', decisions: ['chuyen-ky', 'xac-minh', 'tra-lai', 'tu-choi'] },
+  'xac-minh': { role: 'cong-chuc', decisions: ['xong'] },
+  ky: { role: 'lanh-dao', decisions: ['duyet', 'tra-ve'] },
+  'tra-ket-qua': { role: 'mot-cua', decisions: ['da-tra'] },
+}
+export const STAFF_STEPS = Object.keys(STEPS)
+const NEEDS_REASON = ['tra-lai', 'tu-choi', 'tra-ve', 'xong']
+const MAX_REASON = 500
+const RESULT = { ky: { duyet: 'duyet' }, 'tham-dinh': { 'tu-choi': 'tu-choi' } }
 const parseNotes = (json) => { try { return JSON.parse(json) } catch { return [] } }
+const byName = (vars) => Object.fromEntries(vars.map((x) => [x.name, x.value]))
 
-export default async function taskRoutes(app, { gw, bffToken, catalog: { startForm } }) {
+export default async function taskRoutes(app, { gw, bffToken, catalog: { startForm }, calendar = loadWorkCalendar(), now = () => new Date() }) {
   const taskForm = async (svc, taskId) => (await gw(svc, `/workflow/form/form-data?taskId=${enc(taskId)}`)).formProperties
 
-  // A citizen handles only the supplement task assigned to them; an officer only review tasks of a request filed to
-  // their own ward. The ward is the process variable set by the BFF at filing, never api.requests.ward_code (user-writable).
-  const isOfficerOf = (user, wardCode) => user.roles.includes('officer') && !!user.wardCode && wardCode === user.wardCode
-  const processVars = async (svc, pid) =>
-    Object.fromEntries((await gw(svc, `/workflow/runtime/process-instances/${enc(pid)}/variables`)).map((x) => [x.name, x.value]))
+  // A citizen handles only the supplement task assigned to them; staff only a step of a request filed to their own ward,
+  // with one of their roles among the task's candidate groups. The ward is the process variable set by the BFF at filing,
+  // never api.requests.ward_code (user-writable).
+  const inWard = (user, wardCode) => !!user.wardCode && wardCode === user.wardCode
 
   async function allowedTask(svc, user, taskId) {
     const task = await gw(svc, `/workflow/runtime/tasks/${enc(taskId)}`)
-    if (task.taskDefinitionKey === 'supplement' && task.assignee === user.username) return task
-    if (task.taskDefinitionKey === 'review' && isOfficerOf(user, (await processVars(svc, task.processInstanceId)).wardCode)) {
+    const vars = await gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)
+    if (task.taskDefinitionKey === 'supplement' && task.assignee === user.username) return { task, vars }
+    if (STEPS[task.taskDefinitionKey] && inWard(user, byName(vars).wardCode)) {
       const links = await gw(svc, `/workflow/runtime/tasks/${enc(taskId)}/identitylinks`)
-      if (links.some((l) => l.type === 'candidate' && user.roles.includes(l.group))) return task
+      if (links.some((l) => l.type === 'candidate' && FLOW_ROLES.includes(l.group) && user.roles.includes(l.group))) return { task, vars }
     }
     throw new HttpError(403, 'Bạn không có quyền xử lý việc này')
+  }
+
+  // The step's own hours come from `flow` (the branch has its own), and it is never due after the case.
+  function clockOfTask(task, v) {
+    const flow = JSON.parse(v.flow)
+    const key = task.taskDefinitionKey
+    const hours = key === 'xac-minh' ? flow.xacMinh?.so_gio : flow.buoc.find((s) => s.ma === key)?.so_gio
+    // The hand-over step that the BPMN adds when the flow has none carries no hours: it is due with the case.
+    const due = stepDue({ createdAt: new Date(task.createTime), hours: hours ?? 0, deadlineAt: new Date(v.deadlineAt) }, calendar)
+    return clockOf({ now: now(), due }, calendar)
   }
 
   app.get('/api/tasks', async (req) => {
     const svc = await bffToken()
     const query = (body) => gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, size: 100 } })
     const { username, wardCode } = req.user
-    const officer = isOfficerOf(req.user, wardCode)
+    const roles = req.user.roles.filter((r) => FLOW_ROLES.includes(r))
     const [mine, ward] = await Promise.all([
       query({ assignee: username, taskDefinitionKey: 'supplement' }),
-      officer ? query({ candidateGroup: 'officer', taskDefinitionKey: 'review',
+      // Flowable 7.1 ignores unknown body fields (`candidateGroups` returns every task), so the name must be candidateGroupIn.
+      roles.length && wardCode ? query({ candidateGroupIn: roles,
         processInstanceVariables: [{ name: 'wardCode', value: wardCode, operation: 'equals', type: 'string' }] }) : { data: [] },
     ])
-    // The same rule as allowedTask, applied again to what Flowable returned.
+    // The same rule as allowedTask, applied again to what Flowable returned; the spine fixes each step's candidate group.
+    // Tasks of definitions from before the three roles (key `review`, group `officer`) match no step and are left out.
     return [...new Map([...mine.data, ...ward.data].map((t) => [t.id, t])).values()].flatMap((t) => {
-      const v = Object.fromEntries((t.variables ?? []).map((x) => [x.name, x.value]))
-      const visible = t.taskDefinitionKey === 'supplement' ? t.assignee === username : t.taskDefinitionKey === 'review' && isOfficerOf(req.user, v.wardCode)
-      return visible ? [{ id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, createTime: t.createTime, title: v.title,
-        processInstanceId: t.processInstanceId, initiator: v.initiator, wardCode: v.wardCode, serviceCode: v.serviceCode }] : []
+      const v = byName(t.variables ?? [])
+      const step = STEPS[t.taskDefinitionKey]
+      const visible = t.taskDefinitionKey === 'supplement' ? t.assignee === username : !!step && roles.includes(step.role) && inWard(req.user, v.wardCode)
+      if (!visible) return []
+      // The citizen's own time does not count against the office, so a supplement carries no clock.
+      const clock = step ? clockOfTask(t, v) : { due: null, remainingHours: null, state: null }
+      return [{ id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, createTime: t.createTime, title: v.title,
+        processInstanceId: t.processInstanceId, initiator: v.initiator, wardCode: v.wardCode, serviceCode: v.serviceCode,
+        due: clock.due, remainingHours: clock.remainingHours, clock: clock.state }]
     })
   })
 
   app.get('/api/tasks/:id', async (req) => {
     const svc = await bffToken()
-    const task = await allowedTask(svc, req.user, req.params.id)
-    const [form, vars, pi] = await Promise.all([
+    const { task, vars } = await allowedTask(svc, req.user, req.params.id)
+    const [form, pi] = await Promise.all([
       taskForm(svc, task.id),
-      gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`),
       gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}`),
     ])
     // Flowable returns date variables as ISO datetimes; people and forms want the day.
     const plain = vars.map((x) => (x.type === 'date' && x.value ? { ...x, value: String(x.value).slice(0, 10) } : x))
-    const v = Object.fromEntries(plain.map((x) => [x.name, x.value]))
-    const review = task.taskDefinitionKey === 'review'
+    const v = byName(plain)
+    const key = task.taskDefinitionKey
     return {
       id: task.id,
-      taskDefinitionKey: task.taskDefinitionKey,
+      taskDefinitionKey: key,
       name: task.name,
       process: pi.processDefinitionName,
       initiator: v.initiator,
@@ -83,37 +114,64 @@ export default async function taskRoutes(app, { gw, bffToken, catalog: { startFo
       serviceCode: v.serviceCode,
       form: form.map((p) => ({ ...p, value: p.value ?? v[p.id] ?? '' })),
       details: describe(await startForm(svc, pi.processDefinitionId), plain),
-      // Officer-only: the citizen's supplement task gets neither.
-      issueError: (review && v.issueError) || null,
+      // Each goes only to the step that acts on it; the citizen's supplement task gets none.
+      issueError: (key === 'ky' && v.issueError) || null,
       lastComment: v.comment || null,
-      aiNotes: review && v.aiNotes ? parseNotes(v.aiNotes) : [],
+      returnReason: (key === 'tham-dinh' && v.decision === 'tra-ve' && v.comment) || null,
+      aiNotes: key === 'tham-dinh' && v.aiNotes ? parseNotes(v.aiNotes) : [],
     }
   })
 
-  async function completeTask(svc, user, task, values = {}) {
-    const review = task.taskDefinitionKey === 'review'
-    if (review && NEEDS_REASON.includes(values.decision) && (typeof values.comment !== 'string' || !values.comment.trim())) throw new HttpError(400, 'Cần ghi lý do')
-    const props = await taskForm(svc, task.id)
-    const given = toVariables(props, values)
-    // An approval without a comment clears the reason of an earlier return.
-    const comment = review && !given.some((x) => x.name === 'comment') ? [{ name: 'comment', type: 'string', value: '' }] : []
-    const variables = [...given, ...comment, { name: `${task.taskDefinitionKey}_by`, type: 'string', value: user.username }]
+  // Checks a staff decision against its step and the case; returns the process variables the decision adds.
+  function decisionVariables(user, key, v, values) {
+    const { decision } = values
+    const flow = JSON.parse(v.flow)
+    if (!STEPS[key].decisions.includes(decision) || (decision === 'xac-minh' && !flow.xacMinh)) throw new HttpError(400, 'Quyết định không hợp lệ')
+    const reason = typeof values.comment === 'string' ? values.comment.trim() : ''
+    if (NEEDS_REASON.includes(decision) && !reason) throw new HttpError(400, 'Cần ghi lý do')
+    if (NEEDS_REASON.includes(decision) && reason.length > MAX_REASON) throw new HttpError(400, `Lý do tối đa ${MAX_REASON} ký tự`)
+    if (key === 'ky' && v['tham-dinh_by'] === user.username) throw new HttpError(403, 'Không được ký hồ sơ do chính mình thẩm định')
+    const result = RESULT[key]?.[decision]
+    return [
+      // The gateway after `supplement` sends the case back to the step that asked for it.
+      ...(decision === 'tra-lai' ? [{ name: 'supplementFrom', type: 'string', value: key }] : []),
+      ...(result ? [{ name: 'result', type: 'string', value: result }] : []),
+      // The branch adds its hours once; a later round of appraisal does not add them again.
+      ...(decision === 'xac-minh' && !v.xac_minh_da_cong ? [
+        { name: 'deadlineAt', type: 'string', value: addBranchHours(new Date(v.deadlineAt), flow.xacMinh.so_gio, calendar).toISOString() },
+        { name: 'xac_minh_da_cong', type: 'boolean', value: true },
+      ] : []),
+    ]
+  }
+
+  async function completeTask(svc, user, task, v, values = {}) {
+    const key = task.taskDefinitionKey
+    const extra = STEPS[key] ? decisionVariables(user, key, v, values) : []
+    const given = toVariables(await taskForm(svc, task.id), values)
+    // Moving on without a comment clears the reason of an earlier return.
+    const comment = STEPS[key] && !given.some((x) => x.name === 'comment') ? [{ name: 'comment', type: 'string', value: '' }] : []
+    // The citizen's time on a supplement does not count; a process started before M04 has no deadline to move.
+    const shifted = key === 'supplement' && v.deadlineAt
+      ? [{ name: 'deadlineAt', type: 'string', value: shiftedDeadline(new Date(v.deadlineAt), new Date(task.createTime), now(), calendar).toISOString() }]
+      : []
+    const variables = [...given, ...comment, { name: `${key}_by`, type: 'string', value: user.username }, ...extra, ...shifted]
     await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } })
   }
 
   app.post('/api/tasks/:id', async (req) => {
     const svc = await bffToken()
-    // Body: { values } (any task) or { decision, comment } (review).
+    // Body: { values } (any task) or { decision, comment } (a staff step).
     const body = req.body ?? {}
-    await completeTask(svc, req.user, await allowedTask(svc, req.user, req.params.id), body.values ?? body)
+    const { task, vars } = await allowedTask(svc, req.user, req.params.id)
+    await completeTask(svc, req.user, task, byName(vars), body.values ?? body)
     return { ok: true }
   })
 
-  // Questions the assistant could not answer. Not ward-scoped: any officer may take them.
-  const officerOnly = { preHandler: async (req) => { if (!req.user.roles.includes('officer')) throw new HttpError(403, 'Chỉ cán bộ được xem câu hỏi chuyển đến') } }
-  app.get('/api/referred-questions', officerOnly, async () =>
+  // Questions the assistant could not answer. Not ward-scoped: any one-stop desk may take them.
+  const deskOnly = { preHandler: async (req) => { if (!req.user.roles.includes('mot-cua')) throw new HttpError(403, 'Chỉ cán bộ một cửa được xem câu hỏi chuyển đến') } }
+  app.get('/api/referred-questions', deskOnly, async () =>
     gw(await bffToken(), '/data/referred_questions?select=id,question,asked_at,answered&order=answered.asc,asked_at.desc&limit=100'))
-  app.post('/api/referred-questions/:id/answered', officerOnly, async (req) => {
+  app.post('/api/referred-questions/:id/answered', deskOnly, async (req) => {
     const found = /^\d{1,15}$/.test(req.params.id) ? await gw(await bffToken(), `/data/referred_questions?id=eq.${req.params.id}&select=id`,
       { method: 'PATCH', body: { answered: true }, prefer: 'return=representation' }) : []
     if (!found?.length) throw new HttpError(404, 'Không tìm thấy câu hỏi')
