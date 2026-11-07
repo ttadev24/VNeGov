@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { X509Certificate } from 'node:crypto'
+import { createVault } from './vault.js'
 
 const TIMEOUT_MS = 10_000
 const RENEW_BEFORE_MS = 30 * 24 * 3600 * 1000
@@ -104,20 +105,15 @@ export async function ensureConfig(vault, { instanceId, ownsRoot }) {
   await vault.write('pki-root/config/urls', { crl_distribution_points: ['http://quoc-gia:8000/pki/crl/goc.crl'] })
 }
 
-async function federationSign({ url, token }, body, doFetch) {
-  let res
+// Logs in with the province's own AppRole on every signing: a fresh token, so none can expire unused.
+async function federationSign({ url, roleId, secretId }, body, doFetch) {
+  const national = createVault({ url, roleId, secretId, fetch: doFetch })
   try {
-    res = await doFetch(`${url}/v1/pki-root/root/sign-intermediate`, {
-      method: 'POST',
-      headers: { 'X-Vault-Token': token, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    })
+    return (await national.write('pki-root/root/sign-intermediate', body)).data
   } catch (e) {
-    throw new Error(`Không gọi được Nguồn quốc gia để ký CA tỉnh (BAO_FEDERATION_URL=${url}): ${e?.name ?? 'Error'}`)
+    // VaultError messages hold only method, path and status, never the secret id or a token.
+    throw new Error(`Nguồn quốc gia không ký CA tỉnh (BAO_FEDERATION_URL=${url}): ${e.message}`)
   }
-  if (!res.ok) throw new Error(`Nguồn quốc gia từ chối ký CA tỉnh: HTTP ${res.status} (BAO_FEDERATION_URL=${url})`)
-  return (await res.json()).data
 }
 
 export async function ensureProvinceCa(vault, { instanceId, instanceName, roots, federation, fetch: doFetch = fetch }) {
@@ -170,8 +166,8 @@ export async function ensurePki(vault, env = process.env, { fetch: doFetch = fet
   const instanceName = env.INSTANCE_NAME ?? 'TP.HCM'
   await ensureConfig(vault, { instanceId, ownsRoot: env.OPENBAO_OWNS_ROOT !== 'false' })
   const rootPems = await trustRoots(env, vault)
-  const federation = env.BAO_FEDERATION_URL && env.BAO_FEDERATION_TOKEN
-    ? { url: env.BAO_FEDERATION_URL, token: env.BAO_FEDERATION_TOKEN }
+  const federation = env.BAO_FEDERATION_URL && env.BAO_FEDERATION_ROLE_ID && env.BAO_FEDERATION_SECRET_ID
+    ? { url: env.BAO_FEDERATION_URL, roleId: env.BAO_FEDERATION_ROLE_ID, secretId: env.BAO_FEDERATION_SECRET_ID }
     : undefined
   const provinceCa = await ensureProvinceCa(vault, { instanceId, instanceName, roots: rootPems, federation, fetch: doFetch })
   const publisher = await ensureLeaf(vault, {

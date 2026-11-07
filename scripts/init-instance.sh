@@ -89,11 +89,13 @@ make_env() {
   done <<< "$extra"
 }
 
-# One token per province, created by quoc-gia's OpenBao on its first start (platform/openbao/quoc-gia/federation.hcl).
+# One AppRole per province, created by quoc-gia's OpenBao on its first start (platform/openbao/quoc-gia/federation.hcl).
 make_env quoc-gia 8300 8380 9380 8633 "COMPOSE_FILE=compose.source.yml
 SOURCE_PORT=8300
-BAO_FEDERATION_TOKEN_HCM=$(rand)
-BAO_FEDERATION_TOKEN_DONG_NAI=$(rand)"
+BAO_FEDERATION_ROLE_ID_HCM=$(rand)
+BAO_FEDERATION_SECRET_ID_HCM=$(rand)
+BAO_FEDERATION_ROLE_ID_DONG_NAI=$(rand)
+BAO_FEDERATION_SECRET_ID_DONG_NAI=$(rand)"
 
 # The provinces pin the national root; it exists once quoc-gia's OpenBao has configured itself.
 docker compose --env-file .env.quoc-gia up -d --wait openbao
@@ -111,9 +113,10 @@ for id in hcm dong-nai; do
     echo "  CA của tỉnh sẽ không lên được gốc mới. Xem docs/guides/nhieu-instance.md, mục «Cây chứng thư liên thông»." >&2
   fi
 done
-federation() { # <token key in .env.quoc-gia>: the lines a province needs to have its CA signed
-  printf 'OPENBAO_OWNS_ROOT=false\nBAO_FEDERATION_URL=http://openbao-quoc-gia:8200\nBAO_FEDERATION_TOKEN=%s\nTRUST_ROOTS=%s' \
-    "$(grep "^$1=" .env.quoc-gia | cut -d= -f2-)" "$root"
+federation() { # <HCM|DONG_NAI, the key suffix in .env.quoc-gia>: the lines a province needs to have its CA signed
+  printf 'OPENBAO_OWNS_ROOT=false\nBAO_FEDERATION_URL=http://openbao-quoc-gia:8200\nBAO_FEDERATION_ROLE_ID=%s\nBAO_FEDERATION_SECRET_ID=%s\nTRUST_ROOTS=%s' \
+    "$(grep "^BAO_FEDERATION_ROLE_ID_$1=" .env.quoc-gia | cut -d= -f2-)" \
+    "$(grep "^BAO_FEDERATION_SECRET_ID_$1=" .env.quoc-gia | cut -d= -f2-)" "$root"
 }
 
 # The provinces pin the national source's public key. The seed reaches the container through
@@ -130,7 +133,7 @@ NATIONAL_PUBLIC_KEY=$national_key"
 
 make_env hcm 8100 8180 9180 8433 "COMPOSE_FILE=docker-compose.yml:app/compose.yml$gpu:compose.instance.yml
 $national
-$(federation BAO_FEDERATION_TOKEN_HCM)"
+$(federation HCM)"
 
 make_env dong-nai 8200 8280 9280 8533 'COMPOSE_FILE=docker-compose.yml:app/compose.yml:compose.instance.yml:compose.no-llm.yml
 REALM_FILE=./platform/keycloak/realm-dong-nai.json
@@ -142,4 +145,4 @@ INSTANCE_PROVINCE_CODE=75
 INSTANCE_PROVINCE_NAME="Tỉnh Đồng Nai"
 INSTANCE_PLACE="Tỉnh Đồng Nai"
 '"$national
-$(federation BAO_FEDERATION_TOKEN_DONG_NAI)"
+$(federation DONG_NAI)"

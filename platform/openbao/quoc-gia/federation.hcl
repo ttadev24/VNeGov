@@ -41,19 +41,40 @@ initialize "federation-hcm" {
       POLICY
     }
   }
-  request "token" {
+  # An AppRole, not a token: each login gets a fresh token, so nothing expires while the province waits.
+  request "role" {
     operation = "update"
-    path      = "auth/token/create"
+    path      = "auth/approle/role/lien-thong-hcm"
     data = {
-      id = {
+      token_policies          = ["ky-ca-hcm"]
+      token_no_default_policy = true
+      token_ttl               = "5m"
+      token_max_ttl           = "5m"
+      secret_id_ttl           = "0"
+    }
+  }
+  request "role-id" {
+    operation = "update"
+    path      = "auth/approle/role/lien-thong-hcm/role-id"
+    data = {
+      role_id = {
         eval_source     = "env"
         eval_type       = "string"
-        env_var         = "BAO_FEDERATION_TOKEN_HCM"
+        env_var         = "BAO_FEDERATION_ROLE_ID_HCM"
         require_present = true
       }
-      policies  = ["ky-ca-hcm"]
-      no_parent = true
-      period    = "768h"
+    }
+  }
+  request "secret-id" {
+    operation = "update"
+    path      = "auth/approle/role/lien-thong-hcm/custom-secret-id"
+    data = {
+      secret_id = {
+        eval_source     = "env"
+        eval_type       = "string"
+        env_var         = "BAO_FEDERATION_SECRET_ID_HCM"
+        require_present = true
+      }
     }
   }
 }
@@ -82,19 +103,40 @@ initialize "federation-dong-nai" {
       POLICY
     }
   }
-  request "token" {
+  # An AppRole, not a token: each login gets a fresh token, so nothing expires while the province waits.
+  request "role" {
     operation = "update"
-    path      = "auth/token/create"
+    path      = "auth/approle/role/lien-thong-dong-nai"
     data = {
-      id = {
+      token_policies          = ["ky-ca-dong-nai"]
+      token_no_default_policy = true
+      token_ttl               = "5m"
+      token_max_ttl           = "5m"
+      secret_id_ttl           = "0"
+    }
+  }
+  request "role-id" {
+    operation = "update"
+    path      = "auth/approle/role/lien-thong-dong-nai/role-id"
+    data = {
+      role_id = {
         eval_source     = "env"
         eval_type       = "string"
-        env_var         = "BAO_FEDERATION_TOKEN_DONG_NAI"
+        env_var         = "BAO_FEDERATION_ROLE_ID_DONG_NAI"
         require_present = true
       }
-      policies  = ["ky-ca-dong-nai"]
-      no_parent = true
-      period    = "768h"
+    }
+  }
+  request "secret-id" {
+    operation = "update"
+    path      = "auth/approle/role/lien-thong-dong-nai/custom-secret-id"
+    data = {
+      secret_id = {
+        eval_source     = "env"
+        eval_type       = "string"
+        env_var         = "BAO_FEDERATION_SECRET_ID_DONG_NAI"
+        require_present = true
+      }
     }
   }
 }

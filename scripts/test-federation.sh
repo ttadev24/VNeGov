@@ -109,26 +109,29 @@ check "pki: the TP.HCM CA is named for it" true "$(subject "$work/tinh-hcm.pem" 
 check "pki: the Đồng Nai CA is named for it" true "$(subject "$work/tinh-dong-nai.pem" | grep -qF 'CA Đồng Nai (mô phỏng)' && echo true || echo false)"
 check "pki: the TP.HCM CA carries its URI" URI:urn:vnegov:tinh:hcm "$(openssl x509 -in "$work/tinh-hcm.pem" -noout -ext subjectAltName | tail -1 | xargs)"
 check "pki: the Đồng Nai CA carries its URI" URI:urn:vnegov:tinh:dong-nai "$(openssl x509 -in "$work/tinh-dong-nai.pem" -noout -ext subjectAltName | tail -1 | xargs)"
-# The TP.HCM token passes the policy for its own URI (the dummy CSR then fails with 400, so nothing is issued) and not for Đồng Nai's.
+# The TP.HCM AppRole passes the policy for its own URI (the dummy CSR then fails with 400, so nothing is issued) and not for Đồng Nai's.
 sign_as_hcm() { # <uri> [JSON merged into the body, null drops a key]: prints the status quoc-gia's OpenBao gives
   local extra='{}'
   [ -z "${2:-}" ] || extra=$2
   stack hcm exec -T -e URI="$1" -e EXTRA="$extra" app node -e '
 const body = { csr: "not a csr", common_name: "CA TP.HCM (mô phỏng)", uri_sans: process.env.URI, ttl: "43800h", format: "pem", use_csr_values: false, max_path_length: "0" }
 const merged = Object.fromEntries(Object.entries({ ...body, ...JSON.parse(process.env.EXTRA) }).filter(([, v]) => v !== null))
-fetch(`${process.env.BAO_FEDERATION_URL}/v1/pki-root/root/sign-intermediate`, {
-  method: "POST",
-  headers: { "X-Vault-Token": process.env.BAO_FEDERATION_TOKEN, "Content-Type": "application/json" },
-  body: JSON.stringify(merged),
-}).then((r) => process.stdout.write(String(r.status)))
+const bao = (path, body, token) => fetch(`${process.env.BAO_FEDERATION_URL}/v1/${path}`, {
+  method: "POST", headers: { "Content-Type": "application/json", ...(token ? { "X-Vault-Token": token } : {}) }, body: JSON.stringify(body),
+})
+const main = async () => {
+  const login = await (await bao("auth/approle/login", { role_id: process.env.BAO_FEDERATION_ROLE_ID, secret_id: process.env.BAO_FEDERATION_SECRET_ID })).json()
+  process.stdout.write(String((await bao("pki-root/root/sign-intermediate", merged, login.auth.client_token)).status))
+}
+main()
 '
 }
-check "pki: the TP.HCM token may ask for its own URI" 400 "$(sign_as_hcm urn:vnegov:tinh:hcm)"
-check "pki: the TP.HCM token cannot ask for the Đồng Nai URI" 403 "$(sign_as_hcm urn:vnegov:tinh:dong-nai)"
-check "pki: the TP.HCM token cannot take the CSR values" 403 "$(sign_as_hcm urn:vnegov:tinh:hcm '{"use_csr_values":true}')"
-check "pki: the TP.HCM token cannot lift the path length" 403 "$(sign_as_hcm urn:vnegov:tinh:hcm '{"max_path_length":"1"}')"
-check "pki: the TP.HCM token cannot leave the path length out" 403 "$(sign_as_hcm urn:vnegov:tinh:hcm '{"max_path_length":null}')"
-check "pki: the TP.HCM token cannot ask for another name" 403 "$(sign_as_hcm urn:vnegov:tinh:hcm '{"common_name":"CA Đồng Nai (mô phỏng)"}')"
+check "pki: the TP.HCM AppRole may ask for its own URI" 400 "$(sign_as_hcm urn:vnegov:tinh:hcm)"
+check "pki: the TP.HCM AppRole cannot ask for the Đồng Nai URI" 403 "$(sign_as_hcm urn:vnegov:tinh:dong-nai)"
+check "pki: the TP.HCM AppRole cannot take the CSR values" 403 "$(sign_as_hcm urn:vnegov:tinh:hcm '{"use_csr_values":true}')"
+check "pki: the TP.HCM AppRole cannot lift the path length" 403 "$(sign_as_hcm urn:vnegov:tinh:hcm '{"max_path_length":"1"}')"
+check "pki: the TP.HCM AppRole cannot leave the path length out" 403 "$(sign_as_hcm urn:vnegov:tinh:hcm '{"max_path_length":null}')"
+check "pki: the TP.HCM AppRole cannot ask for another name" 403 "$(sign_as_hcm urn:vnegov:tinh:hcm '{"common_name":"CA Đồng Nai (mô phỏng)"}')"
 check "pki: the TP.HCM CA cannot sign another CA" true "$(openssl x509 -in "$work/tinh-hcm.pem" -noout -ext basicConstraints | grep -q 'CA:TRUE, pathlen:0' && echo true || echo false)"
 # The CSR of the publisher key is only generated, not stored; the refused signing issues nothing.
 check "pki: the TP.HCM CA refuses a Đồng Nai publisher name" "400 not valid for this role" "$(stack hcm exec -T app node -e '

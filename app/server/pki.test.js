@@ -118,21 +118,33 @@ test('ensureProvinceCa signs locally without federation', async () => {
   assert.deepEqual(got, { certPem: CA, chainPems: [ROOT] })
 })
 
-test('ensureProvinceCa asks the national source with the federation token', async () => {
-  const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: 'CSR' } } } })
+const FEDERATION = { url: 'http://quoc-gia-bao:8200', roleId: 'fed-role', secretId: 'fed-secret' }
+
+// Fake national OpenBao: the AppRole login answers a token, sign-intermediate answers `sign`.
+function nationalFetch(sign = { ok: true, status: 200, json: async () => ({ data: { certificate: CA, ca_chain: [ROOT] } }) }) {
   const calls = []
   const fetch = async (url, opts) => {
     calls.push({ url, ...opts })
-    return { ok: true, status: 200, json: async () => ({ data: { certificate: CA, ca_chain: [ROOT] } }) }
+    if (url.endsWith('/auth/approle/login')) {
+      return { ok: true, status: 200, json: async () => ({ auth: { client_token: 'fed-tok' } }) }
+    }
+    return typeof sign === 'function' ? sign() : sign
   }
-  await ensureProvinceCa(vault, {
-    instanceId: 'hcm', instanceName: 'TP.HCM', roots: [ROOT],
-    federation: { url: 'http://quoc-gia-bao:8200', token: 'fed-tok' }, fetch,
-  })
-  assert.equal(calls[0].url, 'http://quoc-gia-bao:8200/v1/pki-root/root/sign-intermediate')
-  assert.equal(calls[0].headers['X-Vault-Token'], 'fed-tok')
-  // Exactly the parameters the policy of federation.hcl allows; any other one gets 403.
-  assert.deepEqual(JSON.parse(calls[0].body), {
+  return { calls, fetch }
+}
+
+test('ensureProvinceCa logs in to the national source with its AppRole, then asks it to sign', async () => {
+  const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: 'CSR' } } } })
+  const { calls, fetch } = nationalFetch()
+  await ensureProvinceCa(vault, { instanceId: 'hcm', instanceName: 'TP.HCM', roots: [ROOT], federation: FEDERATION, fetch })
+  assert.deepEqual(calls.map((c) => c.url), [
+    'http://quoc-gia-bao:8200/v1/auth/approle/login',
+    'http://quoc-gia-bao:8200/v1/pki-root/root/sign-intermediate',
+  ])
+  assert.deepEqual(JSON.parse(calls[0].body), { role_id: 'fed-role', secret_id: 'fed-secret' })
+  assert.equal(calls[1].headers['X-Vault-Token'], 'fed-tok')
+  // Exactly the parameters the policy of federation.hcl allows and requires; any other one gets 403.
+  assert.deepEqual(JSON.parse(calls[1].body), {
     csr: 'CSR', common_name: 'CA TP.HCM (mô phỏng)', uri_sans: 'urn:vnegov:tinh:hcm',
     ttl: '43800h', format: 'pem', use_csr_values: false, max_path_length: '0',
   })
@@ -143,27 +155,42 @@ test('ensureProvinceCa asks the national source with the federation token', asyn
 
 test('ensureProvinceCa refuses a federation certificate that does not chain to TRUST_ROOTS', async () => {
   const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: 'CSR' } } } })
-  const fetch = async () => ({ ok: true, status: 200, json: async () => ({ data: { certificate: CA, ca_chain: [ROOT] } }) })
+  const { fetch } = nationalFetch()
   await assert.rejects(
-    ensureProvinceCa(vault, {
-      instanceId: 'hcm', instanceName: 'TP.HCM', roots: [FOREIGN],
-      federation: { url: 'http://quoc-gia-bao:8200', token: 'fed-tok' }, fetch,
-    }),
+    ensureProvinceCa(vault, { instanceId: 'hcm', instanceName: 'TP.HCM', roots: [FOREIGN], federation: FEDERATION, fetch }),
     { message: 'Chứng thư CA tỉnh do Nguồn quốc gia trả về không lên được gốc tin cậy trong TRUST_ROOTS' },
   )
   assert.ok(!vault.writes.some((w) => w.path === 'pki-tinh/intermediate/set-signed'))
 })
 
-test('ensureProvinceCa reports an unreachable national source by BAO_FEDERATION_URL', async () => {
+const noSecret = (e) => e.message.includes('BAO_FEDERATION_URL') && !/fed-secret|fed-role|fed-tok/.test(e.message)
+
+test('ensureProvinceCa reports an unreachable national source by BAO_FEDERATION_URL, without the secret', async () => {
   const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: 'CSR' } } } })
   const fetch = async () => { throw new TypeError('fetch failed') }
   await assert.rejects(
-    ensureProvinceCa(vault, {
-      instanceId: 'hcm', instanceName: 'TP.HCM', roots: [ROOT],
-      federation: { url: 'http://quoc-gia-bao:8200', token: 'fed-tok' }, fetch,
-    }),
-    (e) => e.message.includes('BAO_FEDERATION_URL') && !e.message.includes('fed-tok'),
+    ensureProvinceCa(vault, { instanceId: 'hcm', instanceName: 'TP.HCM', roots: [ROOT], federation: FEDERATION, fetch }),
+    noSecret,
   )
+})
+
+test('ensureProvinceCa reports a refused AppRole login without the secret', async () => {
+  const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: 'CSR' } } } })
+  const fetch = async () => ({ ok: false, status: 400, json: async () => ({ errors: ['invalid role or secret ID'] }) })
+  await assert.rejects(
+    ensureProvinceCa(vault, { instanceId: 'hcm', instanceName: 'TP.HCM', roots: [ROOT], federation: FEDERATION, fetch }),
+    (e) => noSecret(e) && e.message.includes('400'),
+  )
+})
+
+test('ensureProvinceCa reports a refused signing without the secret', async () => {
+  const vault = fakeVault({ on: { 'pki-tinh/intermediate/generate/internal': { data: { csr: 'CSR' } } } })
+  const { fetch } = nationalFetch({ ok: false, status: 403, json: async () => ({ errors: ['permission denied'] }) })
+  await assert.rejects(
+    ensureProvinceCa(vault, { instanceId: 'hcm', instanceName: 'TP.HCM', roots: [ROOT], federation: FEDERATION, fetch }),
+    (e) => noSecret(e) && e.message.includes('403'),
+  )
+  assert.ok(!vault.writes.some((w) => w.path === 'pki-tinh/intermediate/set-signed'))
 })
 
 // Transit key whose state follows the writes: create, rotate, set-certificate.
