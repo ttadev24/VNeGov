@@ -161,10 +161,13 @@ export async function ensureLeaf(vault, { key, mount, cn, uri, ttl, now = new Da
   return { certPem: signed.certificate, chainPems }
 }
 
+// The same values OpenBao's self-init takes as false for this variable (strconv.ParseBool).
+export const ownsRoot = (env) => !['false', 'f', '0'].includes(String(env.OPENBAO_OWNS_ROOT ?? '').toLowerCase())
+
 export async function ensurePki(vault, env = process.env, { fetch: doFetch = fetch } = {}) {
   const instanceId = env.INSTANCE_ID ?? 'hcm'
   const instanceName = env.INSTANCE_NAME ?? 'TP.HCM'
-  await ensureConfig(vault, { instanceId, ownsRoot: env.OPENBAO_OWNS_ROOT !== 'false' })
+  await ensureConfig(vault, { instanceId, ownsRoot: ownsRoot(env) })
   const rootPems = await trustRoots(env, vault)
   const federation = env.BAO_FEDERATION_URL && env.BAO_FEDERATION_ROLE_ID && env.BAO_FEDERATION_SECRET_ID
     ? { url: env.BAO_FEDERATION_URL, roleId: env.BAO_FEDERATION_ROLE_ID, secretId: env.BAO_FEDERATION_SECRET_ID }

@@ -63,7 +63,9 @@ check "workflow: Flowable via gateway (service token)" 200 "$(code -H "Authoriza
 bao() { docker compose --env-file "$ENV_FILE" exec -T openbao wget -qO- "http://127.0.0.1:8200/v1/$1"; }
 check "vault: OpenBao is initialized and unsealed" "true false" "$(bao sys/health | jq -r '"\(.initialized) \(.sealed)"')"
 # A province has no root of its own: its CA is signed by the national instance.
-if [ "${OPENBAO_OWNS_ROOT:-true}" != false ]; then
+# Read as app/server/pki.js and OpenBao do: false, f, 0 in any case.
+case $(printf '%s' "${OPENBAO_OWNS_ROOT:-true}" | tr '[:upper:]' '[:lower:]') in false|f|0) owns_root=false ;; *) owns_root=true ;; esac
+if [ "$owns_root" = true ]; then
   check "vault: root CA is the simulated VNeGov root" true \
     "$(bao pki-root/ca/pem | openssl x509 -noout -subject -nameopt utf8,sep_comma_plus | grep -q 'Gốc VNeGov (mô phỏng)' && echo true)"
 else

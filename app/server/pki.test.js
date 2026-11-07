@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { X509Certificate } from 'node:crypto'
 import {
-  pemToDerB64, derB64ToPem, chainsTo, trustRoots, ensureConfig, ensureProvinceCa, ensureLeaf,
+  pemToDerB64, derB64ToPem, chainsTo, trustRoots, ensureConfig, ensureProvinceCa, ensureLeaf, ownsRoot,
 } from './pki.js'
 
 const fx = (name) => readFileSync(new URL(`./fixtures/pki/${name}.pem`, import.meta.url), 'utf8')
@@ -297,4 +297,9 @@ test('ensureConfig writes the pki-tinh role and CRL URL on every call, and pki-r
     { path: 'pki-root/roles/vnegov-la', body: role(['urn:vnegov:nha-phat-hanh:quoc-gia']) },
     { path: 'pki-root/config/urls', body: { crl_distribution_points: ['http://quoc-gia:8000/pki/crl/goc.crl'] } },
   ])
+})
+
+test('ownsRoot reads OPENBAO_OWNS_ROOT as OpenBao does', () => {
+  for (const v of [undefined, '', 'true', 'TRUE', '1']) assert.equal(ownsRoot({ OPENBAO_OWNS_ROOT: v }), true, String(v))
+  for (const v of ['false', 'False', 'FALSE', '0']) assert.equal(ownsRoot({ OPENBAO_OWNS_ROOT: v }), false, v)
 })
