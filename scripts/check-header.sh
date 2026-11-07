@@ -39,7 +39,8 @@ case "$(realpath "$file")" in "$PWD"/*) ;; *) exit 0 ;; esac
 if git check-ignore -q "$file"; then exit 0; fi
 
 head=$(head -n 30 "$file")
-for needle in 'Copyright (C) 2026  HUTECH-FOSS 2026' 'SPDX-License-Identifier: Apache-2.0' 'https://github.com/ttadev24/VNeGov'; do
+# The SPDX tag is split on purpose: reuse reads a literal tag in this line as a license expression and drops the file.
+for needle in 'Copyright (C) 2026  HUTECH-FOSS 2026' 'SPDX-''License-Identifier: Apache-2.0' 'https://github.com/ttadev24/VNeGov'; do
   if ! grep -qF "$needle" <<<"$head"; then
     echo "$file: license header missing or wrong (no '$needle' in the first 30 lines). Use the exact header from CLAUDE.md section 2, in this file's comment syntax." >&2
     exit 2
