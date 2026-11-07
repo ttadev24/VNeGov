@@ -53,7 +53,9 @@ Việc phù hợp cho người mới có nhãn `good first issue` ở mục Issu
 | `./scripts/smoke.sh` | Có đổi Tầng 1 |
 | `./scripts/e2e.sh` | Có đổi BFF, khuôn BPMN, trình thiết kế hoặc luồng cấp giấy (cần mô hình AI, mất vài phút) |
 | `./scripts/test-federation.sh` | Có đổi gói, nguồn, Kho, chữ ký số, OpenBao hoặc CRL (dựng ba stack, **xoá dữ liệu** của `hcm` và `dong-nai`, kể cả volume OpenBao, mất vài phút) |
-| `./scripts/eval-assistant.sh` | Có đổi prompt, truy xuất, kiểm tra trích dẫn, dữ liệu địa giới hoặc điều luật; ghi kết quả vào `docs/danh-gia-tro-ly.md` |
+| `./scripts/eval-assistant.sh` | Có đổi prompt, truy xuất, kiểm tra trích dẫn, dữ liệu địa giới hoặc điều luật; ghi kết quả vào `docs/danh-gia-tro-ly.md`. Script luôn chạy trên stack mặc định (`.env`) và không đọc `ENV_FILE`; với instance khác, dùng lệnh `--env-file` ở mục "Đánh giá trợ lý" của README |
+
+Chạy `test-sql.sh` trước `e2e.sh`, trên cơ sở dữ liệu mới cài: ca sổ ghi của `test-sql.sh` hỏng khi `e2e.sh` đã cấp giấy cho `dan.an`.
 
 CI trên GitHub chạy unit test, `reuse lint`, và smoke Tầng 1 cùng kiểm thử SQL; CI không có GPU nên không chạy e2e và bộ đánh giá.
 

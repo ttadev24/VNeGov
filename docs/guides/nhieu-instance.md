@@ -80,21 +80,23 @@ Chạy bộ kiểm tra có sẵn trên một instance bằng biến `ENV_FILE`:
 ENV_FILE=.env.hcm ./scripts/smoke.sh
 ```
 
-`test-sql.sh` và `e2e.sh` nhận `ENV_FILE` giống vậy. Bộ kiểm tra dùng tài khoản của TP.HCM nên chỉ chạy trên `.env.hcm`.
+`test-sql.sh` và `e2e.sh` nhận `ENV_FILE` giống vậy; trên cơ sở dữ liệu mới, chạy `test-sql.sh` trước `e2e.sh` vì ca sổ ghi hỏng khi đã có giấy của `dan.an`. Bộ kiểm tra dùng tài khoản của TP.HCM nên chỉ chạy trên `.env.hcm`. `eval-assistant.sh` không nhận `ENV_FILE` và luôn chạy trên stack mặc định; lệnh chạy nó trên `hcm` ở mục "Đánh giá trợ lý" của README.
 
 ## Kiểm tra liên thông
 
-`test-federation.sh` chạy trọn kịch bản nghiệm thu trên ba stack thật, mất khoảng 4 phút. Script cần bash 4 trở lên; macOS chỉ có sẵn bash 3.2, cài thêm bằng `brew install bash`:
+`test-federation.sh` chạy trọn kịch bản nghiệm thu trên ba stack thật, mất vài phút. Script cần bash 4 trở lên; macOS chỉ có sẵn bash 3.2, cài thêm bằng `brew install bash`:
 
-1. Dừng Nguồn quốc gia, Đồng Nai cài gói của TP.HCM dưới 30 giây, gói bị sửa một byte thì bị từ chối, quay lại, gỡ rồi cài lại.
-2. Luật quốc gia đổi: script tạo lại Nguồn quốc gia với `NATIONAL_RELEASES=data/national/releases-2.json` (bản quốc gia 2.0.0 rút thời hạn từ `P1D` xuống `PT4H`). Màn so sánh và nút Nâng cấp chặn luồng 8 giờ; Đồng Nai sửa luồng còn 4 giờ ở Xưởng, nâng cấp, quay lại, hẹn nâng cấp, rồi để bộ hẹn giờ tự nâng cấp khi đến ngày (script đặt `scheduled_from` về hôm qua bằng `psql`, chờ tối đa 90 giây). Sau cùng Đồng Nai quay lại, gỡ thủ tục, và TP.HCM thêm Đồng Nai làm nguồn, thấy các gói `2.000815/dong-nai@...`.
-3. Hồ sơ nộp trước khi nâng cấp và trước khi gỡ vẫn tới tay `canbo.dongnai` và được duyệt; bản nháp ở Xưởng còn nguyên sau mỗi lần đổi gói; sổ cài của cả hai instance vẫn nối chuỗi đúng.
+1. Dựng lại từ đầu: Nguồn quốc gia, rồi với mỗi tỉnh bật OpenBao, chạy lễ cấp và dựng phần còn lại. Đồng Nai thêm nguồn TP.HCM chỉ bằng địa chỉ; TP.HCM lấy gói quốc gia và xuất bản gói của mình ở Xưởng.
+2. Giấy ký số giữa hai tỉnh: TP.HCM xuất bản thủ tục cấp giấy `1.004873`, Đồng Nai cài, một người dân Đồng Nai nộp hồ sơ và `canbo.dongnai` duyệt. Giấy tải về được kiểm ở Đồng Nai rồi ở TP.HCM (`POST /public/verify-pdf`): hợp lệ, do đúng phường Đồng Nai ký, chuỗi tới `VNeGov Gốc Quốc gia (mô phỏng)`, có nhãn `Gốc tin cậy mô phỏng`, không có trong sổ của TP.HCM. Đổi một byte trong vùng ký thì TP.HCM báo `Tài liệu đã bị sửa sau khi ký`. `pki-revoke.sh dong-nai` thu hồi chứng thư của phường, script bấm Làm mới ở Đồng Nai rồi ở TP.HCM, và TP.HCM báo chứng thư đã bị thu hồi kèm thời điểm.
+3. Dừng Nguồn quốc gia. Đồng Nai cài gói của TP.HCM dưới 30 giây; gói bị sửa một byte (một tệp trong gói, hoặc manifest) bị từ chối; gói ký dưới một gốc khác (một OpenBao tạm tên `vnegov-goc-thu`, xoá khi script kết thúc) bị từ chối với câu `… không thuộc gốc tin cậy (mô phỏng) của instance này`; đặt một CA làm gốc thì `app` dừng với câu `NATIONAL_ROOT_CERT không phải chứng thư gốc hợp lệ`. Rồi quay lại, gỡ và cài lại.
+4. Luật quốc gia đổi: script tạo lại Nguồn quốc gia với `NATIONAL_RELEASES=data/national/releases-2.json` (bản quốc gia 2.0.0 rút thời hạn từ `P1D` xuống `PT4H`). Màn so sánh và nút Nâng cấp chặn luồng 8 giờ; Đồng Nai sửa luồng còn 4 giờ ở Xưởng, nâng cấp, quay lại, hẹn nâng cấp, rồi để bộ hẹn giờ tự nâng cấp khi đến ngày (script đặt `scheduled_from` về hôm qua bằng `psql`, chờ tối đa 90 giây). Sau cùng Đồng Nai quay lại, gỡ thủ tục, và TP.HCM thêm Đồng Nai làm nguồn, thấy các gói `2.000815/dong-nai@...`.
+5. Hồ sơ nộp trước khi nâng cấp và trước khi gỡ vẫn tới tay `canbo.dongnai` và được duyệt; bản nháp ở Xưởng còn nguyên sau mỗi lần đổi gói; sổ cài của cả hai instance vẫn nối chuỗi đúng.
 
 ```bash
 ./scripts/test-federation.sh
 ```
 
-Script bắt đầu từ trạng thái sạch nên **xoá toàn bộ dữ liệu của `hcm` và `dong-nai`**: gỡ container rồi xoá đúng các volume `pgdata`, `s3data`, `jwks` của hai stack đó. Volume mô hình `vnegov_ollama` và stack mặc định không bị đụng tới. Khi xong, `hcm` và `dong-nai` vẫn chạy, Nguồn quốc gia đang dừng. Lần chạy sau, `up -d --build` dựng lại Nguồn quốc gia với danh sách bản phát hành mặc định `data/national/releases.json`; `.env.quoc-gia` không bị sửa.
+Script bắt đầu từ trạng thái sạch nên **xoá toàn bộ dữ liệu của `hcm` và `dong-nai`**: gỡ container rồi xoá đúng các volume `pgdata`, `s3data`, `jwks`, `openbao-data`, `openbao-init`, `pki` của hai stack đó, nên lễ cấp chạy lại từ đầu. Volume mô hình `vnegov_ollama` và stack mặc định không bị đụng tới. Khi xong, `hcm` và `dong-nai` vẫn chạy, Nguồn quốc gia đang dừng. Lần chạy sau, `up -d --build` dựng lại Nguồn quốc gia với danh sách bản phát hành mặc định `data/national/releases.json`; `.env.quoc-gia` không bị sửa.
 
 ## Dừng
 

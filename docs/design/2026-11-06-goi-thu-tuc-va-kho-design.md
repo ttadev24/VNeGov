@@ -23,6 +23,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 Trạng thái: đã duyệt và đã làm trên nhánh `feat/goi-thu-tuc` (chờ merge). Những chỗ bản làm ra khác bản thiết kế ban đầu ở mục 16. Ngày 06/11/2026, hạn module 10/11/2026.
 
+Ghi chú sau M03 (07/11/2026): phần ký và tin cậy mô tả ở đây (khoá Ed25519 sinh từ `PACKAGE_SIGNING_SEED`, ghim khoá theo dấu vân tay, `NATIONAL_PUBLIC_KEY`, gói định dạng 1) đã được thay bằng chuỗi chứng thư mô phỏng trong OpenBao và gói định dạng 2. Tài liệu này giữ nguyên như lúc duyệt; thiết kế hiện hành của phần đó: [2026-11-07-chu-ky-so-design.md](2026-11-07-chu-ky-so-design.md).
+
 ## 1. Ý định
 
 Một thủ tục làm xong ở một tỉnh phải cài được ở tỉnh khác như cài một gói phần mềm: tìm, cài, tùy biến, cập nhật, gỡ, tải về. Đây là cốt của câu chuyện "Một tỉnh làm, cả nước cài", và là nền của Hồi 5 (lan tỏa) và Hồi 6 (luật đổi).

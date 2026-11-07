@@ -5,7 +5,7 @@
   "required": ["dinh_dang", "ma", "ten", "phien_ban", "lop", "nha_phat_hanh", "hieu_luc_tu", "tham_dinh", "dua_tren", "tep"],
   "additionalProperties": false,
   "properties": {
-    "dinh_dang": { "const": 1 },
+    "dinh_dang": { "const": 2 },
     "ma": { "type": "string", "pattern": "^[a-z0-9.-]{3,40}$" },
     "ten": { "type": "string", "minLength": 1 },
     "phien_ban": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
@@ -23,7 +23,7 @@
       }
     },
     "tep": {
-      "description": "Băm của mọi tệp trong gói, trừ manifest.yaml và manifest.sig",
+      "description": "Băm của mọi tệp trong gói, trừ manifest.yaml, manifest.sig và manifest.chain.pem",
       "type": "object",
       "propertyNames": { "pattern": "^[a-z0-9][a-z0-9./-]*$" },
       "additionalProperties": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }

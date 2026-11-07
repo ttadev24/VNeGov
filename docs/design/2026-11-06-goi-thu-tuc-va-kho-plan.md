@@ -21,6 +21,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # Plan triển khai M02: Gói thủ tục và Kho
 
+> **Ghi chú sau M03 (07/11/2026):** plan này đã thực hiện xong. Phần ký và tin cậy trong đó (khoá Ed25519 sinh từ `PACKAGE_SIGNING_SEED`, ghim khoá theo dấu vân tay, `NATIONAL_PUBLIC_KEY`, gói định dạng 1) đã được thay bằng chuỗi chứng thư mô phỏng trong OpenBao và gói định dạng 2; xem [2026-11-07-chu-ky-so-design.md](2026-11-07-chu-ky-so-design.md). Nội dung dưới đây giữ nguyên như lúc viết.
+
 **Goal:** Thủ tục trở thành gói `.tar.gz` có chữ ký: tìm, cài, tùy biến, cập nhật, gỡ, tải về và liên thông kiểu apt giữa các instance; Đồng Nai cài gói TP.HCM dưới 30 giây khi Nguồn quốc gia đã tắt.
 
 **Architecture:** Lõi thuần (`tar.js`, `package.js`, `layers.js`) đọc, ký, ghép gói mà không chạm mạng. `packageStore.js` là đường cài duy nhất và gọi lại `publish()` hiện có, nên danh mục, biểu mẫu và trợ lý không đổi. `sources.js` đọc danh mục JSON-LD của các nguồn; mỗi instance phát lại mọi gói nó giữ.
