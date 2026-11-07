@@ -73,7 +73,7 @@ const issued = (cert, by) => by.ca === true && cert.checkIssued(by) && cert.veri
 function checkChain({ chainPem, publisherId, rootPems, now = new Date(), checkExpiry = true }) {
   const pems = (typeof chainPem === 'string' && chainPem.match(PEM_RE)) || []
   if (!pems.length) throw refuse('Không có chứng thư nào trong chuỗi chứng thư của gói.')
-  if (pems.length > MAX_CERTS) throw refuse(`Chuỗi chứng thư có ${pems.length} chứng thư, tối đa ${MAX_CERTS}.`)
+  if (pems.length > MAX_CERTS) throw refuse(`Chuỗi chứng thư quá dài: ${pems.length} chứng thư, tối đa ${MAX_CERTS}.`)
   const rootDers = new Set(rootPems.map(pemToDerB64))
   const certs = []
   for (const pem of pems) {

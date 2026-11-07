@@ -150,7 +150,7 @@ test('more than four certificates and broken PEM are refused with HttpError', ()
   const base = { bytes: BYTES, signature: sig('nha-phat-hanh-hcm'), publisherId: 'hcm', rootPems: [ROOT] }
   const leaf = fx('nha-phat-hanh-hcm')
   const isRefusal = (e) => e instanceof HttpError && e.status === 400
-  assert.throws(() => verifyChainSigned({ ...base, chainPem: leaf + CA + CA + CA + CA }), isRefusal)
+  refused(() => verifyChainSigned({ ...base, chainPem: leaf + CA + CA + CA + CA }), 'Chuỗi chứng thư quá dài: 5 chứng thư, tối đa 4.')
   assert.throws(() => verifyChainSigned({ ...base, chainPem: '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n' }), isRefusal)
   assert.throws(() => verifyChainSigned({ ...base, chainPem: 'không có chứng thư' }), isRefusal)
   assert.throws(() => verifyChainSigned({ ...base, chainPem: ROOT }), isRefusal)
