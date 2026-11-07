@@ -114,7 +114,7 @@ function setup({ served = {}, clock = { now: NOW }, db = fakeDb(), ...options } 
     calls.push({ url, init })
     return url in served ? new Response(served[url]) : new Response(null, { status: 404 })
   }
-  const cache = createCrlCache({ gw: db.gw, bffToken: async () => 'service', root: t.root.cert, fetch, now: () => clock.now, maxAgeHours: 24, log: silent, ...options })
+  const cache = createCrlCache({ gw: db.gw, bffToken: async () => 'service', root: t.root.cert, fetch, now: () => clock.now, maxAgeHours: 24, ownBase: null, log: silent, ...options })
   return { cache, db, calls, clock }
 }
 
