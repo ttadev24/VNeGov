@@ -66,9 +66,7 @@ services:
       INSTANCE_PROVINCE_NAME: ${INSTANCE_PROVINCE_NAME:-Thành phố Hồ Chí Minh}
       INSTANCE_PLACE: ${INSTANCE_PLACE:-TP. Hồ Chí Minh}
       SEED_SERVICES: ${SEED_SERVICES:-true}
-      PACKAGE_SIGNING_SEED: ${PACKAGE_SIGNING_SEED:?run scripts/init-env.sh}
       NATIONAL_SOURCE_URL: ${NATIONAL_SOURCE_URL:-}
-      NATIONAL_PUBLIC_KEY: ${NATIONAL_PUBLIC_KEY:-}
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}

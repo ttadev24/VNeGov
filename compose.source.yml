@@ -22,7 +22,6 @@ services:
     build: ./app
     command: ["node", "server/nationalSource.js"]
     environment:
-      PACKAGE_SIGNING_SEED: ${PACKAGE_SIGNING_SEED:?run scripts/init-instance.sh}
       NATIONAL_RELEASES: ${NATIONAL_RELEASES:-data/national/releases.json}
       PKI_MODE: ${PKI_MODE:-don}
       NATIONAL_ROOT_CERT_FILE: ${NATIONAL_ROOT_CERT_FILE:-}

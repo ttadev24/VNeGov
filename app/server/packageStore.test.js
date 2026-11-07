@@ -719,7 +719,7 @@ const source = (name, publisher, packages, over) => ({
 const DN_REF = `${CODE}/dong-nai@1.0.0`
 const trustedNames = [{ id: 'hcm', name: 'Sở TP.HCM' }, { id: 'quoc-gia', name: 'Bộ Tư pháp' }, { id: 'tay-ninh', name: 'Sở Tây Ninh' }]
 
-test('available lists enabled sources once per ref, marks installed and trusted, hides this instance', async () => {
+test('available lists enabled sources once per ref, marks installed and seen, hides this instance', async () => {
   const w = world({
     trusted: trustedNames,
     installations: [{ service_code: CODE, package_ref: NATIONAL_REF }],
@@ -734,9 +734,15 @@ test('available lists enabled sources once per ref, marks installed and trusted,
   assert.deepEqual(rows.map((r) => r.ref), [NATIONAL_REF, DN_REF])
   assert.deepEqual(rows[0], {
     ref: NATIONAL_REF, code: CODE, name: 'Chứng thực bản sao', publisher: 'quoc-gia', publisherName: 'Bộ Tư pháp', layer: 'quoc-gia', version: '1.0.0',
-    effectiveFrom: '2026-01-01', reviewed: false, legalOk: true, sourceName: 'a', installed: true, held: false, trusted: true, provinces: 2,
+    effectiveFrom: '2026-01-01', reviewed: false, legalOk: true, sourceName: 'a', installed: true, held: false, seen: true, provinces: 2,
   })
-  assert.deepEqual([rows[1].installed, rows[1].trusted, rows[1].publisherName], [false, false, 'dong-nai'])
+  assert.deepEqual([rows[1].installed, rows[1].seen, rows[1].publisherName], [false, false, 'dong-nai'])
+})
+
+test('available lists packages of publishers never seen, marked seen false, and nothing asks to trust them first', async () => {
+  const w = world({ catalogs: [source('a', 'dong-nai', [entry(DN_REF)])] })
+  const [row] = await w.store.available('')
+  assert.deepEqual([row.ref, row.seen, row.publisherName, 'trusted' in row], [DN_REF, false, 'dong-nai', false])
 })
 
 const provincesOf = async (w, ref = NATIONAL_REF) => (await w.store.available('')).find((r) => r.ref === ref).provinces

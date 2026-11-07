@@ -44,7 +44,6 @@ function PackageRow({ p, busy, onInstall, onPull }) {
   let action
   if (p.installed) action = <span className="kho-state"><span aria-hidden="true">✓</span> Đã cài</span>
   else if (national && p.held) action = <span className="kho-state"><span aria-hidden="true">✓</span> Đã lấy về</span>
-  else if (!p.trusted) action = <span className="kho-state">Cần tin cậy nhà phát hành ở thẻ Nguồn</span>
   else if (national) action = <button type="button" className="primary" disabled={busy} aria-label={`Lấy về ${p.name}`} onClick={() => onPull(p)}>Lấy về</button>
   else action = <button type="button" className="primary" disabled={busy} aria-label={`Cài gói ${p.name}`} onClick={() => onInstall(p)}>Cài gói</button>
 
@@ -55,7 +54,7 @@ function PackageRow({ p, busy, onInstall, onPull }) {
         <p className="doc-meta">{p.code} · {p.publisherName} · Lớp {LAYERS[p.layer] ?? p.layer} · Phiên bản {p.version} · Hiệu lực từ {fmtDate(p.effectiveFrom)}</p>
         {p.provinces > 0 && <p className="doc-meta">Có ít nhất {p.provinces} tỉnh trong các nguồn bạn biết</p>}
         <ul className="chips kho-chips">
-          {p.trusted ? <Chip tone="ok" mark="✓">Nhà phát hành tin cậy</Chip> : <Chip tone="warn" mark="!">Chưa tin cậy</Chip>}
+          <Chip tone="info" mark="i">Chữ ký kiểm khi cài</Chip>
           {p.reviewed ? <Chip tone="ok" mark="✓">Đã thẩm định</Chip> : <Chip tone="warn" mark="!">Chưa thẩm định</Chip>}
           {p.legalOk ? <Chip tone="ok" mark="✓">Căn cứ còn hiệu lực</Chip> : <Chip tone="bad" mark="✕">Có căn cứ đã thay thế</Chip>}
         </ul>
@@ -296,10 +295,10 @@ function SourcesTab({ sources, failed, retry, busy, run, reload, setNotice }) {
   const [url, setUrl] = useState('')
   const [preview, setPreview] = useState(null)
 
-  const look = () => run('Đang đọc nguồn…', async () => setPreview({ ...(await api('/sources/preview', { method: 'POST', body: { url: url.trim() } })), url: url.trim() }))
+  const look = () => run('Đang đọc nguồn…', async () => setPreview(await api('/sources/preview', { method: 'POST', body: { url: url.trim() } })))
   const add = () => run('Đang thêm nguồn…', async () => {
-    await api('/sources', { method: 'POST', body: { url: preview.url, fingerprint: preview.fingerprint } })
-    setNotice(`Đã thêm nguồn ${preview.publisher.name}.`)
+    const added = await api('/sources', { method: 'POST', body: { url: url.trim() } })
+    setNotice(`Đã thêm nguồn ${added.name}.`)
     setPreview(null)
     setUrl('')
     await reload()
@@ -317,7 +316,7 @@ function SourcesTab({ sources, failed, retry, busy, run, reload, setNotice }) {
   return (
     <>
       <div className="actions kho-toolbar">
-        <p className="lead">Gói chỉ được cài từ nguồn đang bật và do nhà phát hành đã tin cậy ký.</p>
+        <p className="lead">Gói chỉ được cài từ nguồn đang bật.</p>
         <button type="button" className="secondary" disabled={busy} onClick={refresh}>Làm mới</button>
       </div>
       <ul className="kho-list">
@@ -339,30 +338,16 @@ function SourcesTab({ sources, failed, retry, busy, run, reload, setNotice }) {
       {sources.length === 0 && <p className="status kho-empty">Chưa có nguồn nào. Thêm nguồn bên dưới.</p>}
 
       <h3 className="kho-sub">Thêm nguồn</h3>
-      {preview ? (
-        <div className="confirm" role="group" aria-labelledby="h-fp">
-          <p id="h-fp">Đối chiếu dấu vân tay trước khi tin cậy</p>
-          <dl className="details">
-            <dt>Nhà phát hành</dt><dd>{preview.publisher.name}</dd>
-            <dt>Mã nhà phát hành</dt><dd>{preview.publisher.id}</dd>
-            <dt>Số gói</dt><dd>{preview.packages}</dd>
-            <dt>Dấu vân tay</dt><dd className="kho-fp">{preview.fingerprint}</dd>
-          </dl>
-          <small>Chỉ tin cậy khi dấu vân tay trùng với dấu vân tay nhà phát hành đã báo cho bạn qua một kênh khác. Khoá của nhà phát hành sẽ được ghim từ lúc này.</small>
-          <div className="choices">
-            <button type="button" className="secondary" disabled={busy} onClick={() => setPreview(null)}>Hủy</button>
-            <button type="button" className="primary" disabled={busy} onClick={add}>Tin cậy và thêm nguồn</button>
-          </div>
+      <form className="ask-form" onSubmit={(e) => { e.preventDefault(); add() }}>
+        <label htmlFor="kho-url">Địa chỉ nguồn</label>
+        <input id="kho-url" type="url" required value={url} maxLength={300} placeholder="https://" onChange={(e) => { setUrl(e.target.value); setPreview(null) }} />
+        <div className="choices">
+          <button type="button" className="secondary" disabled={busy || !url.trim()} onClick={look}>Xem trước</button>
+          <button type="submit" className="primary" disabled={busy}>Thêm nguồn</button>
         </div>
-      ) : (
-        <form className="ask-form" onSubmit={(e) => { e.preventDefault(); look() }}>
-          <label htmlFor="kho-url">Địa chỉ nguồn</label>
-          <div className="ask-line">
-            <input id="kho-url" type="url" required value={url} maxLength={300} placeholder="https://" onChange={(e) => setUrl(e.target.value)} />
-            <button type="submit" className="secondary" disabled={busy}>Xem nguồn</button>
-          </div>
-        </form>
-      )}
+      </form>
+      {preview && <p className="doc-meta" role="status">Nguồn tự khai mã {preview.publisher.id}, có {preview.packages} gói.</p>}
+      <small>Nguồn chỉ là đường vận chuyển: mỗi gói được kiểm chuỗi chứng thư tới gốc tin cậy mô phỏng khi cài.</small>
     </>
   )
 }

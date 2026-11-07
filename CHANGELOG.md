@@ -26,7 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Added
-- Kho thủ tục (`/kho`, vai `designer`): thủ tục đóng thành gói `.tar.gz` ký số Ed25519, gồm lớp quốc gia và lớp tỉnh. Bốn thẻ Tìm gói, Đã cài, Cập nhật, Nguồn: tìm gói trên các nguồn đang bật, cài với bảy bước có đồng hồ đếm giây, lấy về gói quốc gia, tải gói từ máy (USB), thêm nguồn sau khi đối chiếu dấu vân tay khoá. Gói của nhà phát hành chưa tin cậy, gói bị sửa hay sai rào chắn (căn cứ không nguyên văn, tổng số giờ vượt thời hạn) bị từ chối và ghi vào sổ cài nối chuỗi băm. Mỗi instance phát lại danh mục `/packages/catalog.jsonld` và mọi gói nó giữ, nên vẫn cài được khi Nguồn quốc gia tắt.
+- Kho thủ tục (`/kho`, vai `designer`): thủ tục đóng thành gói `.tar.gz` ký số, gồm lớp quốc gia và lớp tỉnh. Bốn thẻ Tìm gói, Đã cài, Cập nhật, Nguồn: tìm gói trên các nguồn đang bật, cài với bảy bước có đồng hồ đếm giây, lấy về gói quốc gia, tải gói từ máy (USB), thêm nguồn chỉ bằng địa chỉ. Gói bị sửa hay sai rào chắn (căn cứ không nguyên văn, tổng số giờ vượt thời hạn) bị từ chối và ghi vào sổ cài nối chuỗi băm. Mỗi instance phát lại danh mục `/packages/catalog.jsonld` và mọi gói nó giữ, nên vẫn cài được khi Nguồn quốc gia tắt.
 - Kho thủ tục, thẻ Đã cài: gói đang chạy, gói nó dựa trên, ngày cài, lịch hẹn nâng cấp; nhóm "Chưa đóng gói" và "Chưa có lớp tỉnh". Thẻ Cập nhật đếm các bản mới, nút So sánh mở màn hình so sánh hai phiên bản theo nghiệp vụ (`GET /api/packages/compare`): lớp quốc gia thay đổi, lớp tỉnh giữ nguyên kèm nhãn "Tỉnh ghi đè", hai đoạn trích của căn cứ đổi, rào chắn báo đỏ khoá nút Nâng cấp. Nâng cấp ngay hoặc hẹn từ một ngày không sớm hơn ngày hiệu lực.
 - Kho thủ tục, thẻ Đã cài: nút **Quay lại** (chỉ hiện khi có bản trước, cài lại gói trước đó, ghi sự kiện `quay-lai`) và nút **Gỡ** (`POST /api/packages/rollback`, `POST /api/packages/remove`), đều qua hộp xác nhận. Gỡ đặt thủ tục về nháp nên biến khỏi danh mục của người dân và khỏi trợ lý, xoá lịch hẹn, ghi sự kiện `go`; hồ sơ đã nộp đi tiếp, tệp gói và bản nháp ở Xưởng được giữ, cài lại cùng phiên bản được.
 - Kho thủ tục, thẻ Đã cài: nút **Huỷ hẹn** cạnh lịch hẹn nâng cấp (`POST /api/packages/unschedule`, qua hộp xác nhận) xoá lịch hẹn và ghi sự kiện `tu-choi` có lý do. Bộ đếm bỏ lịch hẹn lớp quốc gia thấp hơn lớp đang ghép, ghi một sự kiện `tu-choi`, thay vì thử lại mỗi giờ mãi mãi.
@@ -36,12 +36,16 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Chạy nhiều instance trên một máy: `scripts/init-instance.sh` sinh `.env.quoc-gia`, `.env.hcm`, `.env.dong-nai` (cổng, bí mật, địa chỉ Keycloak riêng); `compose.instance.yml` nối các stack qua mạng `vnegov-federation`, `compose.no-llm.yml` cho stack mượn Ollama của stack khác. Cổng, địa chỉ công khai, tệp realm và tệp địa giới đọc từ biến môi trường, mặc định giữ nguyên cài đặt một instance. `smoke.sh`, `test-sql.sh`, `e2e.sh` nhận `ENV_FILE`. Hướng dẫn ở `docs/guides/nhieu-instance.md`.
 - Địa giới Đồng Nai (`app/data/areas-dong-nai.csv`, 95 phường, xã mới) và realm Keycloak `realm-dong-nai.json` với `dan.dongnai`, `canbo.dongnai`, `quantri.dongnai`. `scripts/build-areas.mjs` nhận `--province` và `--out`.
 - Kho thủ tục: bộ đếm 60 giây trong BFF nâng cấp các gói đã đến ngày hẹn (ngày lỡ lúc máy tắt được áp dụng ở lần kiểm tra kế tiếp; lịch lỗi thử lại tối đa mỗi giờ) và làm mới danh mục các nguồn mỗi 15 phút.
-- Tài liệu gói thủ tục: ADR 0013 (định dạng gói mở, ký Ed25519 tối thiểu, nguồn kiểu apt), phần "Gói thủ tục và Kho" trong `docs/architecture.md`, mục Kho thủ tục, biến môi trường mới và hạn chế đã biết trong README.
-- `PACKAGE_SIGNING_SEED` do `init-env.sh` sinh; bắt buộc cho `app`, nên bản cài cũ chạy lại `./scripts/init-env.sh` trước khi `docker compose up`.
+- Tài liệu gói thủ tục: ADR 0013 (định dạng gói mở, nguồn kiểu apt), phần "Gói thủ tục và Kho" trong `docs/architecture.md`, mục Kho thủ tục, biến môi trường mới và hạn chế đã biết trong README.
 - `COPYRIGHT.md`: mọi thành phần bên thứ ba (dịch vụ Tầng 1, mô hình AI, thư viện npm, font, dữ liệu) kèm phiên bản, giấy phép và kho nguồn.
 - `CODE_OF_CONDUCT.md`, mẫu pull request, `.github/ISSUE_TEMPLATE/config.yml` (chuyển báo lỗ hổng bảo mật sang `SECURITY.md`, tắt issue trống) và `.env.example` liệt kê mọi biến cấu hình.
 
+- OpenBao 2.7.2 (MPL-2.0) giữ cây chứng thư **mô phỏng** (gốc, CA từng instance, chứng thư người ký gói và người ký giấy) và khoá riêng của người ký; `openbao-init` khởi tạo, mở khoá bằng `OPENBAO_SEAL_KEY`, cấp token cho `app`; `scripts/pki-ceremony.sh <id>` là lễ cấp CA cho instance tỉnh (cần `jq`). Biến mới `PKI_MODE`, `PKI_BASE_URL`, `PKI_WAIT_SECONDS`, `NATIONAL_ROOT_CERT_FILE`, `NATIONAL_ROOT_CERT`, `OPENBAO_WAIT_SECONDS`, đều có mặc định. ADR 0014 và 0015.
+- Kho thủ tục, thẻ Tìm gói: mỗi gói có nhãn "Chữ ký kiểm khi cài"; `GET /api/packages` trả thêm `seen` (nhà phát hành đã có trong sổ của instance).
+
 ### Changed
+- `app` cần `OPENBAO_SEAL_KEY` trong `.env` (qua `openbao`): máy đã có `.env` chạy lại `./scripts/init-env.sh` một lần trước `docker compose up -d`.
+- Kho thủ tục: tin cậy neo vào gốc, không còn neo vào khoá ghim từng nhà phát hành. Thêm nguồn chỉ cần địa chỉ (`POST /api/sources` không còn nhận `fingerprint`); bản xem trước chỉ cho biết mã nguồn tự khai và số gói. Gói của nhà phát hành chưa từng thấy cài được ngay vì chuỗi chứng thư được kiểm khi cài. Bước `verify` của hộp cài đọc "Kiểm chuỗi chứng thư và chữ ký".
 - Xuất bản ở Xưởng (`/thiet-ke`) tạo một gói tỉnh ký bằng khoá của instance rồi cài như mọi gói: bản đầu là `1.0.0`, các lần sau tăng số giữa, gói ghi lại gói đã làm gốc. Khi có lớp quốc gia, các ô do lớp quốc gia quyết định bị khoá, ô nào khác giá trị quốc gia thì có nút "Dùng giá trị quốc gia"; lệ phí khác lớp quốc gia phải kèm căn cứ của tỉnh. Thêm phần Luồng xử lý: số giờ từng bước, tổng giờ so với thời hạn giải quyết.
 - `npm test` chạy thêm các kiểm thử route (`server/routes/*.test.js`), nên CI và bước build image kiểm cả API của Kho.
 - Tài liệu thiết kế chuyển sang `docs/design/`; bỏ kế hoạch của ứng dụng "Giấy xác nhận sinh viên" đã gỡ.
@@ -49,8 +53,11 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ### Fixed
 - `scripts/deploy-process.sh` đọc cổng Keycloak và cổng APISIX từ `KEYCLOAK_PORT`, `GATEWAY_PORT` trong `.env` (mặc định 8080, 9080) như `smoke.sh` và `e2e.sh`, thay vì luôn gọi 8080 và 9080.
 
+### Removed
+- `PACKAGE_SIGNING_SEED` và `NATIONAL_PUBLIC_KEY`: hạt khoá Ed25519 và khoá quốc gia ghim sẵn không còn ai đọc. `init-env.sh` không sinh hạt nữa, `init-instance.sh` không còn dựng `node:22-alpine` để tính khoá công khai. Dòng thừa trong `.env` cũ vô hại.
+
 ### Security
-- Kho thủ tục, thẻ Nguồn: nguồn tự nhận là nhà phát hành `quoc-gia` chỉ thêm được khi khoá quốc gia đã ghim qua `NATIONAL_PUBLIC_KEY`; nguồn tự nhận là chính instance này nhưng ký bằng khoá khác bị từ chối; thêm nguồn hỏng giữa chừng không để lại khoá đã ghim.
+- Gói định dạng 1 (ký Ed25519) bị từ chối với câu `Gói theo định dạng cũ, hãy ký lại bằng chứng thư mới`; nguồn nói dối về nhà phát hành không còn tác dụng vì mỗi gói được kiểm chuỗi chứng thư tới gốc tin cậy mô phỏng.
 
 ## [1.0.0] - 2026-11-05
 

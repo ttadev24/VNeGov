@@ -35,9 +35,6 @@ done
 # Quoted: the value has a space, and the scripts `source` this file.
 add FLOWABLE_BASIC_AUTH "\"Basic $(printf 'rest-admin:%s' "$(get FLOWABLE_ADMIN_PASSWORD)" | base64 -w0)\""
 
-# Seed of the key that signs service packages (base64, 32 bytes).
-add PACKAGE_SIGNING_SEED "$(head -c 32 /dev/urandom | base64)"
-
 # Key of OpenBao's static seal (hex, 32 bytes). Changing it locks the data already stored.
 add OPENBAO_SEAL_KEY "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 

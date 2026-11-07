@@ -493,7 +493,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   // Datasets come from cached catalogs only, so a dead source never slows or breaks the listing.
   async function available(q = '') {
     const svc = await bffToken()
-    const [rows, trusted, installs, articles, kept] = await Promise.all([
+    const [rows, seenPublishers, installs, articles, kept] = await Promise.all([
       sources.catalogs(),
       gw(svc, '/data/trusted_publishers?select=id,name'),
       gw(svc, '/data/installations?select=service_code,package_ref'),
@@ -502,7 +502,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     ])
     // A pulled national package is held but never runs, so it is told apart from one still to fetch.
     const held = new Set(kept.map((p) => formatRef(p.code, p.publisher_id, p.version)))
-    const names = new Map(trusted.map((t) => [t.id, t.name]))
+    const names = new Map(seenPublishers.map((t) => [t.id, t.name]))
     const running = new Set(installs.map((i) => i.package_ref))
     const replaced = new Set(articles.map((a) => a.id))
     const needle = String(q).trim().slice(0, MAX_QUERY).toLocaleLowerCase('vi')
@@ -529,7 +529,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
         found.push({
           ref: d.ref, code, name: d.name, publisher, publisherName: names.get(publisher) ?? publisher, layer: d.layer, version: d.version,
           effectiveFrom: d.effectiveFrom, reviewed: d.reviewed, legalOk: !d.legislation.some((id) => replaced.has(id)), sourceName: source.name,
-          installed: running.has(d.ref), held: held.has(d.ref), trusted: names.has(publisher), provinces: holders.get(code)?.size ?? 0,
+          installed: running.has(d.ref), held: held.has(d.ref), seen: names.has(publisher), provinces: holders.get(code)?.size ?? 0,
         })
       }
     }

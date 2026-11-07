@@ -25,7 +25,7 @@ import { apiStream } from '../../../lib/api.js'
 // The ids are the server's STEPS (packageStore.js); the labels are what the designer reads.
 const STEPS = [
   ['fetch', 'Tải gói'],
-  ['verify', 'Kiểm băm và chữ ký'],
+  ['verify', 'Kiểm chuỗi chứng thư và chữ ký'],
   ['schema', 'Kiểm cấu trúc gói'],
   ['compose', 'Ghép lớp quốc gia và lớp tỉnh'],
   ['guards', 'Chạy rào chắn'],
