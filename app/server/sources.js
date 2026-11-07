@@ -31,6 +31,7 @@ const CATALOG_MS = 5000
 const DOWNLOAD_MS = 30000
 const SIG_LIMIT = 65536
 const KEY_BYTES = 32
+const NAME_MAX = 200
 const DAY_MS = 86400000
 const STALE_MS = 7 * DAY_MS
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
@@ -171,7 +172,8 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch, pki = ()
     try {
       verifySignature({ manifestBytes: bytes, signature: sig.signature }, publisher.publicKey)
     } catch {
-      throw new HttpError(400, `Danh mục đã bị thay đổi sau khi ${publisher.name} ký.`)
+      // The name is unverified bytes until the signature checks out, so the id names the signer.
+      throw new HttpError(400, `Danh mục đã bị thay đổi sau khi «${publisher.id}» ký.`)
     }
     return { path: 'dau-van-tay', fingerprint: fingerprintOf(publisher.publicKey) }
   }
@@ -266,10 +268,11 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch, pki = ()
   async function trustPublisher({ id, name, publicKey, fingerprint } = {}, actor) {
     if (!isText(id) || !PUBLISHER.test(id)) throw new HttpError(400, 'Mã nhà phát hành không hợp lệ')
     if (!isOutside(id)) throw outsideOnly(id)
-    if (!isText(name) || !isKey(publicKey)) throw new HttpError(400, 'Yêu cầu không hợp lệ')
+    const label = typeof name === 'string' ? name.trim() : ''
+    if (!label || label.length > NAME_MAX || !isKey(publicKey)) throw new HttpError(400, 'Yêu cầu không hợp lệ')
     if (!sameFingerprint(fingerprint, publicKey)) throw new HttpError(400, 'Dấu vân tay không khớp với khoá công khai của nhà phát hành')
-    await pin(await bffToken(), { id, name, publicKey }, actor)
-    return { id, name, fingerprint: fingerprintOf(publicKey) }
+    await pin(await bffToken(), { id, name: label, publicKey }, actor)
+    return { id, name: label, fingerprint: fingerprintOf(publicKey) }
   }
 
   // The cached catalogs can be large and no page shows them, so only `catalogs` reads them.

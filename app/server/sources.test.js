@@ -475,7 +475,7 @@ test('a changed catalog byte is reported as Danh mục đã bị thay đổi sau
   const [row] = await w.sources.refresh()
   assert.equal(row.last_error, 'Danh mục đã bị thay đổi sau khi Sở Tư pháp TP.HCM ký.')
   const outside = world({ pages: site('http://out', outsideCatalog(), (bytes) => ({ sha256: hex(bytes), signature: outsideKey.sign(Buffer.from('khác')) })) })
-  await assert.rejects(outside.sources.preview('http://out'), { status: 400, message: 'Danh mục đã bị thay đổi sau khi Trường X ký.' })
+  await assert.rejects(outside.sources.preview('http://out'), { status: 400, message: `Danh mục đã bị thay đổi sau khi «${OUT}» ký.` })
 })
 
 test('trustPublisher pins a ngoai- key once and refuses a second key', async () => {
@@ -492,6 +492,14 @@ test('trustPublisher pins a ngoai- key once and refuses a second key', async () 
     w.sources.trustPublisher({ ...asked, publicKey: otherKey.publicKey, fingerprint: fingerprintOf(otherKey.publicKey) }, 'can-bo'),
     { status: 409, message: `Nhà phát hành "${OUT}" đã được tin cậy với một khoá khác. Không thể thay khoá` },
   )
+})
+
+test('trustPublisher trims the name and refuses an empty or overlong one', async () => {
+  const w = world()
+  const asked = { id: OUT, publicKey: outsideKey.publicKey, fingerprint: fingerprintOf(outsideKey.publicKey) }
+  for (const name of ['   ', 'x'.repeat(201), 5]) await assert.rejects(w.sources.trustPublisher({ ...asked, name }, 'can-bo'), { status: 400 })
+  assert.equal((await w.sources.trustPublisher({ ...asked, name: '  Trường X  ' }, 'can-bo')).name, 'Trường X')
+  assert.equal(w.tables.trusted_publishers[0].name, 'Trường X')
 })
 
 test('trustPublisher refuses a province id', async () => {
