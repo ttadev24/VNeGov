@@ -87,6 +87,7 @@ function parseDataset(d) {
   const legislation = cited.flatMap((c) => (typeof c === 'string' ? [c] : typeof c?.id === 'string' ? [c.id] : []))
   return {
     ref, version, layer, file, name, effectiveFrom, reviewed, legislation,
+    sha256: optional(d['x:sha256'], isText),
     manifestSha256: optional(d['x:manifestSha256'], isText),
     chain: optional(d['x:chain'], isText),
     publicKey: optional(d['x:publicKey'], isKey),
@@ -333,12 +334,15 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch, pki = ()
     return list()
   }
 
-  async function locate(ref) {
+  // Every package listed by an enabled cached catalog, with the URL to download it from.
+  async function copies() {
     const rows = await gw(await bffToken(), '/data/package_sources?enabled=eq.true&select=url,catalog&order=id')
-    return rows.flatMap((r) => cachedPackages(r).filter((p) => p?.ref === ref).map((p) => `${trimSlashes(r.url)}/packages/${p.file}`))
+    return rows.flatMap((r) => cachedPackages(r).filter((p) => p?.ref).map((p) => ({ ...p, url: `${trimSlashes(r.url)}/packages/${p.file}` })))
   }
+
+  const locate = async (ref) => (await copies()).filter((c) => c.ref === ref).map((c) => c.url)
 
   const download = (url) => fetchBytes(url, { limit: LIMITS.archive, totalMs: DOWNLOAD_MS, tooBig: `Gói lớn hơn ${LIMITS.archive / 1048576} MB` })
 
-  return { parseCatalog, preview, add, trustPublisher, list, catalogs, setEnabled, refresh, locate, download }
+  return { parseCatalog, preview, add, trustPublisher, list, catalogs, setEnabled, refresh, copies, locate, download }
 }

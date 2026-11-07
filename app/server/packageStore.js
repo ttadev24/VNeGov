@@ -24,6 +24,7 @@ import { instance } from './instance.js'
 import { LOCKED_FIELDS, compose, defaultFlow, diffServices, guardErrors, lockedValues, provinceFiles } from './layers.js'
 import { NATIONAL, buildPackage, bumpMinor, compareVersions, fileNameOf, formatRef, parseRef, readPackage, refOf, resignPackage, verifyPackage } from './package.js'
 import { cachedPackages } from './sources.js'
+import { chainStatus } from './trust.js'
 
 export const STEPS = ['fetch', 'verify', 'schema', 'compose', 'guards', 'deploy', 'ledger']
 
@@ -936,5 +937,45 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     return done
   }
 
-  return { install, release, packageInfo, pull, ensureTrust, available, installed, updates, preview, compare, upgrade, applyDue, unschedule, rollback, remove, resignOwn }
+  // Another publisher's renewal reaches this instance as a catalog copy of a held manifest whose chain runs longer. It is checked
+  // as a new install would check it and stored through keep, as an install's replacement is.
+  async function adoptResigned() {
+    const { rootPems } = keys()
+    const svc = await bffToken()
+    const [rows, copies] = await Promise.all([
+      gw(svc, '/data/packages?select=code,publisher_id,version,sha256,manifest_sha256,signer,legislation&order=code,publisher_id,version'),
+      sources.copies(),
+    ])
+    const now = new Date()
+    const adopted = []
+    for (const row of rows) {
+      const ref = formatRef(row.code, row.publisher_id, row.version)
+      const longer = copies.filter((c) => c.ref === ref && c.manifestSha256 === row.manifest_sha256 && c.sha256 && c.sha256 !== row.sha256 && c.chain
+        && outlasts(chainStatus({ chainPem: c.chain, publisherId: row.publisher_id, rootPems, now }), row.signer))
+      for (const copy of longer) {
+        try {
+          const kept = await withLock(row.code, async () => {
+            const bytes = await sources.download(copy.url)
+            const pkg = await checkSigned(svc, readPackage(bytes), { checkExpiry: true })
+            checkRef(pkg.manifest, ref)
+            const stored = await isHeld(svc, pkg)
+            if (!stored?.replace) return false
+            await keep(svc, { accepted: pkg, bytes, origin: copy.url, stored }, row.legislation)
+            return true
+          })
+          if (kept) {
+            adopted.push(ref)
+            break
+          }
+        } catch (err) {
+          // A code being installed is looked at again on the next refresh.
+          if (err.busy) break
+          log.error({ err, ref, origin: copy.url }, 'could not adopt a re-signed package copy')
+        }
+      }
+    }
+    return adopted
+  }
+
+  return { install, release, packageInfo, pull, ensureTrust, available, installed, updates, preview, compare, upgrade, applyDue, unschedule, rollback, remove, resignOwn, adoptResigned }
 }

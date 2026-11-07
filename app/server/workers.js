@@ -45,6 +45,7 @@ export function startPackageTicker(store, sources, log, { intervalMs = 60000, re
     await step(() => store.applyDue(new Date()), 'scheduled package upgrades failed')
     if (ticks % REFRESH_EVERY === 0) {
       await step(() => sources.refresh(), 'package source refresh failed')
+      await step(() => store.adoptResigned(), 'adopting re-signed packages failed')
     }
     if (!stopped) timer = setTimeout(tick, intervalMs)
   }

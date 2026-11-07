@@ -156,6 +156,8 @@ function world({ sources = {}, services = [], installations = [], packages = [],
     sources: {
       catalogs: async () => tables.package_sources,
       locate: async (ref) => Object.keys(sources).filter((url) => sources[url].ref === ref),
+      // A catalog lists the hashes and chain of the copy it serves; `item` overrides what the bytes say.
+      copies: async () => Object.entries(sources).map(([url, s]) => ({ url, ref: s.ref, ...listed(s.bytes), ...s.item })),
       download: async (url) => {
         calls.push({ label: `download ${url}`, method: 'GET', path: url })
         if (sources[url].error) throw sources[url].error
@@ -168,6 +170,14 @@ function world({ sources = {}, services = [], installations = [], packages = [],
   return { calls, events, stored, errors, bpmn, sync, faults, tables, store }
 }
 
+const listed = (bytes) => {
+  try {
+    const { sha256, manifestSha256, chainPem } = readPackage(bytes)
+    return { sha256, manifestSha256, chain: chainPem }
+  } catch {
+    return {}
+  }
+}
 const heldRow = (bytes, over) => {
   const { manifest: m, sha256, manifestSha256 } = readPackage(bytes)
   const file = `${m.ma}-${m.nha_phat_hanh}-${m.phien_ban}.tar.gz`
@@ -1671,6 +1681,7 @@ test('the ticker applies due upgrades on each tick, refreshes the sources every 
       return []
     },
     resignOwn: async () => [],
+    adoptResigned: async () => [],
   }
   const sources = {
     refresh: async () => {
@@ -1698,7 +1709,9 @@ test('the ticker applies due upgrades on each tick, refreshes the sources every 
 const HCM_NOT_AFTER = new Date(new X509Certificate(fx('nha-phat-hanh-hcm')).validTo).toISOString()
 const OLD_SIGNER = { path: 'chung-thu', cn: HCM_CN, chain: [], notAfter: '2021-01-01T00:00:00.000Z' }
 const renewedPki = (signer = hcmKey) => () => ({ rootPems: ROOTS, signer: { ...signer, notAfter: HCM_NOT_AFTER } })
+const REF_11 = `${CODE}/hcm@1.1.0`
 const OLD_HCM = await provincePackage({ key: expiredHcmKey })
+const OLD_HCM_11 = await provincePackage({ key: expiredHcmKey, manifestOver: { phien_ban: '1.1.0' } })
 const CURRENT_HCM_12 = await provincePackage({ manifestOver: { phien_ban: '1.2.0' } })
 const OLD_DN = await buildPackage(manifest({ nha_phat_hanh: 'dong-nai' }), provinceFiles(), dongNaiKey)
 const ownWorld = (signer) => world({
@@ -1748,6 +1761,51 @@ test('resignOwn skips a code being installed', async (t) => {
   assert.deepEqual(await w.store.resignOwn(), [REF], 'the next run re-signs it')
 })
 
+const resignedWorld = (sources, over = {}) => world({
+  ...hold([OLD_HCM, { signer: OLD_SIGNER, legislation: [ARTICLE.id] }], [OLD_HCM_11, { signer: OLD_SIGNER, legislation: [ARTICLE.id] }]),
+  sources, ...over,
+})
+
+test('adoptResigned replaces a held copy with the longer-valid one from a catalog', async () => {
+  const renewed = await resignPackage(OLD_HCM, hcmKey)
+  const w = resignedWorld({ 'http://a/hcm.tar.gz': { ref: REF, bytes: renewed }, 'http://same/hcm.tar.gz': { ref: REF_11, bytes: OLD_HCM_11 } })
+  assert.deepEqual(await w.store.adoptResigned(), [REF])
+  const row = w.tables.packages.find((p) => p.version === '1.0.0')
+  assert.deepEqual([row.sha256, row.origin_url, row.legislation, row.signer.notAfter], [readPackage(renewed).sha256, 'http://a/hcm.tar.gz', [ARTICLE.id], HCM_NOT_AFTER])
+  assert.equal(w.stored.get(row.storage_key), renewed)
+  assert.deepEqual(w.calls.filter((c) => c.label.startsWith('download')).map((c) => c.path), ['http://a/hcm.tar.gz'], 'a copy of the held bytes is not fetched')
+  // Once adopted, the same copy is no longer longer-valid: nothing is fetched again.
+  const n = w.calls.length
+  assert.deepEqual(await w.store.adoptResigned(), [])
+  assert.equal(w.calls.slice(n).some((c) => c.label.startsWith('download')), false)
+})
+
+test('adoptResigned ignores a catalog copy with a different manifest', async () => {
+  const other = await provincePackage({ manifestOver: { ten: 'Chứng thực khác' } })
+  const w = resignedWorld({ 'http://a/hcm.tar.gz': { ref: REF, bytes: other } })
+  assert.deepEqual(await w.store.adoptResigned(), [])
+  assert.deepEqual([puts(w), w.calls.filter((c) => c.label.startsWith('download')), w.errors], [[], [], []])
+})
+
+test('a failing download in adoptResigned leaves the others to run', async () => {
+  const renewed = await resignPackage(OLD_HCM, hcmKey)
+  const renewed11 = await resignPackage(OLD_HCM_11, hcmKey)
+  const w = resignedWorld({
+    'http://down/hcm.tar.gz': { ref: REF, bytes: renewed, error: new Error('Không kết nối được') },
+    'http://a/hcm-11.tar.gz': { ref: REF_11, bytes: renewed11 },
+  })
+  assert.deepEqual(await w.store.adoptResigned(), [REF_11])
+  assert.equal(w.tables.packages.find((p) => p.version === '1.0.0').sha256, readPackage(OLD_HCM).sha256)
+  assert.equal(w.errors.length, 1)
+})
+
+test('adoptResigned refuses a listed copy whose bytes do not verify', async () => {
+  const renewed = await resignPackage(OLD_HCM, forgedHcm)
+  const w = resignedWorld({ 'http://a/hcm.tar.gz': { ref: REF, bytes: renewed } })
+  assert.deepEqual(await w.store.adoptResigned(), [])
+  assert.deepEqual([puts(w), w.errors.length], [[], 1])
+})
+
 test('the ticker renews the publisher once a day and re-signs when renewed', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const log = []
@@ -1755,6 +1813,7 @@ test('the ticker renews the publisher once a day and re-signs when renewed', asy
   const store = {
     applyDue: async () => { log.push('due') },
     resignOwn: async () => { log.push('resign') },
+    adoptResigned: async () => { log.push('adopt') },
   }
   const sources = { refresh: async () => { log.push('refresh') } }
   const renew = async () => {
@@ -1775,6 +1834,9 @@ test('the ticker renews the publisher once a day and re-signs when renewed', asy
   assert.deepEqual(log.slice(0, 3), ['renew', 'resign', 'due'], 'start-up re-signs whatever the renewal says')
   assert.equal(log.filter((s) => s === 'resign').length, 2)
   assert.deepEqual(log.slice(log.lastIndexOf('renew'), log.lastIndexOf('renew') + 2), ['renew', 'resign'])
+  const refreshAt = log.indexOf('refresh')
+  assert.equal(log[refreshAt + 1], 'adopt', 'adopt runs after each refresh')
+  assert.equal(log.filter((s) => s === 'adopt').length, log.filter((s) => s === 'refresh').length)
 })
 
 // HCM runs a three-step, eight-hour flow on national 1.0.0; the versions it is compared with come from the sources.

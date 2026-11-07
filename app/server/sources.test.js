@@ -230,7 +230,7 @@ test('parseCatalog reads the compact keys', () => {
   assert.equal(parsed.modified, modified)
   assert.deepEqual(parsed.packages, [{
     ref: REF, version: '1.0.0', layer: 'tinh', file: '2.000815-hcm-1.0.0.tar.gz', name: 'Chứng thực', effectiveFrom: '2026-01-01', reviewed: false, legislation: [],
-    manifestSha256: 'sha256:m', chain: 'PEM', publicKey: null, publisherName: null,
+    sha256: 'ab', manifestSha256: 'sha256:m', chain: 'PEM', publicKey: null, publisherName: null,
   }])
   assert.deepEqual(world().sources.parseCatalog(outsideCatalog()).publisher, { id: OUT, name: 'Trường X', publicKey: outsideKey.publicKey })
   const mirrored = hcmCatalog([pkg({ publisher_id: OUT, file: 'x.tar.gz', publisher_key: outsideKey.publicKey, publisher_name: 'Trường X' })])
@@ -557,6 +557,7 @@ test('locate returns download urls of enabled sources only', async () => {
   })
   assert.deepEqual(await w.sources.locate(REF), ['http://a/packages/2.000815-hcm-1.0.0.tar.gz'])
   assert.deepEqual(await w.sources.locate(NAT_REF), [])
+  assert.deepEqual(await w.sources.copies(), [{ ...catalog.packages[0], url: 'http://a/packages/2.000815-hcm-1.0.0.tar.gz' }])
 })
 
 test('locate skips a cached catalog whose packages is not a list', async () => {
