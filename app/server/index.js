@@ -81,7 +81,7 @@ export async function buildApp(deps = {}) {
 
   const sync = deps.sync ?? syncChunks
   const sources = createSources({ gw, bffToken, fetch: deps.fetch })
-  const store = deps.store ?? createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log: app.log })
+  const store = deps.store ?? createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log: app.log, pki: () => app.pki })
   // Start-up and the package ticker reach these through the app, so they and the routes share one instance.
   app.decorate('packageStore', store)
   app.decorate('packageSources', sources)
@@ -107,12 +107,11 @@ async function waitForPlatform(app) {
     try {
       await platform.ensureBucket()
       app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken() }), 'knowledge base seeded')
-      // A missing or malformed PACKAGE_SIGNING_SEED fails here on every attempt, so the log names it and the app never starts the workers.
-      await app.packageStore.ensureTrust()
       // An OpenBao that is still starting fails here and is retried like the rest of the platform.
       app.pki = await ensurePki(vaultFromEnv(), process.env)
       const ca = new X509Certificate(app.pki.provinceCa.certPem)
       app.log.info({ subject: ca.subject.replaceAll('\n', ', '), serial: ca.serialNumber }, 'certificate tree ready')
+      await app.packageStore.ensureTrust()
       return
     } catch (e) {
       if (attempt >= 60) throw e

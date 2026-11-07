@@ -19,9 +19,9 @@ SPDX-License-Identifier: Apache-2.0
 For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
 -->
-# Chứng thư mẫu cho `pki.test.js` và `trust.test.js`
+# Chứng thư mẫu cho `pki.test.js`, `trust.test.js` và `packageStore.test.js`
 
-Các chứng thư ECDSA P-256 thật, hạn 20 năm, chỉ dùng trong test. Khoá riêng của các CA và gốc **không** được lưu. Chỉ bảy chứng thư lá có khoá riêng đi kèm (`<tên>.key.pem`) để `trust.test.js` ký gói mẫu: đó là **khoá giả chỉ cho test**, không chứng thư nào ở đây được tin ngoài test.
+Các chứng thư ECDSA P-256 thật, hạn 20 năm (trừ `nha-phat-hanh-hcm-het-han.pem` đã hết hạn), chỉ dùng trong test. Khoá riêng của các CA và gốc **không** được lưu. Chỉ tám chứng thư lá có khoá riêng đi kèm (`<tên>.key.pem`) để `trust.test.js` và `packageStore.test.js` ký gói mẫu: đó là **khoá giả chỉ cho test**, không chứng thư nào ở đây được tin ngoài test.
 
 | Tệp | Chủ thể, URI SAN | Do ai cấp |
 | --- | --- | --- |
@@ -31,6 +31,9 @@ Các chứng thư ECDSA P-256 thật, hạn 20 năm, chỉ dùng trong test. Kho
 | `tinh-hcm-csr.pem` | yêu cầu ký (CSR) của `tinh-hcm.pem`, cùng khoá | tự ký bằng khoá của `tinh-hcm.pem` |
 | `csr-khac-khoa.pem` | CSR `CA khoá khác (mô phỏng)` của một khoá không liên quan đến chứng thư nào | tự ký; dùng để kiểm kết quả liên thông sai khoá |
 | `nha-phat-hanh-hcm.pem` + `.key.pem` | `Sở Tư pháp TP.HCM`, `urn:vnegov:nha-phat-hanh:hcm` | `tinh-hcm.pem` |
+| `nha-phat-hanh-hcm-het-han.pem` | như `nha-phat-hanh-hcm.pem`, cùng khoá, hạn 01/01/2020 đến 01/01/2021 (đã hết hạn) | `tinh-hcm.pem` |
+| `tinh-dong-nai.pem` | `CA Đồng Nai (mô phỏng)`, `urn:vnegov:tinh:dong-nai` | `goc.pem` |
+| `nha-phat-hanh-dong-nai.pem` + `.key.pem` | `Sở Tư pháp Đồng Nai`, `urn:vnegov:nha-phat-hanh:dong-nai` | `tinh-dong-nai.pem` |
 | `bo.pem` + `.key.pem` | `Bộ Tư pháp (mô phỏng)`, `urn:vnegov:nha-phat-hanh:quoc-gia` | `goc.pem` |
 | `hcm-gia-dong-nai.pem` + `.key.pem` | `Sở giả Đồng Nai`, `urn:vnegov:nha-phat-hanh:dong-nai` | `tinh-hcm.pem` (sai phạm vi) |
 | `hcm-gia-bo.pem` + `.key.pem` | `Bộ giả`, `urn:vnegov:nha-phat-hanh:quoc-gia` | `tinh-hcm.pem` (sai phạm vi) |
@@ -43,7 +46,7 @@ Các chứng thư ECDSA P-256 thật, hạn 20 năm, chỉ dùng trong test. Kho
 
 ## Sinh lại
 
-Chạy trong thư mục này (`app/server/fixtures/pki`) bằng OpenSSL 3. Đoạn lệnh làm việc trong một thư mục tạm, kiểm từng chuỗi bằng `openssl verify`, chép 15 tệp `.pem` cùng 7 khoá lá vào đây rồi xoá thư mục tạm cùng mọi khoá CA:
+Chạy trong thư mục này (`app/server/fixtures/pki`) bằng OpenSSL 3. Đoạn lệnh làm việc trong một thư mục tạm, kiểm từng chuỗi bằng `openssl verify`, chép 18 tệp `.pem` cùng 8 khoá lá vào đây rồi xoá thư mục tạm cùng mọi khoá CA:
 
 ```sh
 set -e
@@ -72,8 +75,13 @@ root goc-la "/CN=Gốc lạ (mô phỏng)"
 root goc-2 "/CN=Gốc thử 2 (mô phỏng)"
 issue tinh-hcm "CA TP.HCM (mô phỏng)" goc 0x1001 'basicConstraints = critical, CA:true' \
   'keyUsage = critical, keyCertSign, cRLSign' 'subjectKeyIdentifier = hash' 'subjectAltName = URI:urn:vnegov:tinh:hcm'
+issue tinh-dong-nai "CA Đồng Nai (mô phỏng)" goc 0x1003 'basicConstraints = critical, CA:true' \
+  'keyUsage = critical, keyCertSign, cRLSign' 'subjectKeyIdentifier = hash' 'subjectAltName = URI:urn:vnegov:tinh:dong-nai'
 issue bo "Bộ Tư pháp (mô phỏng)" goc 0x1002 "$LA" "$KY" 'subjectAltName = URI:urn:vnegov:nha-phat-hanh:quoc-gia'
 issue nha-phat-hanh-hcm "Sở Tư pháp TP.HCM" tinh-hcm 0x2001 "$LA" "$KY" 'subjectAltName = URI:urn:vnegov:nha-phat-hanh:hcm'
+openssl x509 -req -in nha-phat-hanh-hcm.csr -CA tinh-hcm.pem -CAkey tinh-hcm.key -set_serial 0x2006 \
+  -not_before 20200101000000Z -not_after 20210101000000Z -sha256 -extfile ext.cnf -extensions x -out nha-phat-hanh-hcm-het-han.pem
+issue nha-phat-hanh-dong-nai "Sở Tư pháp Đồng Nai" tinh-dong-nai 0x5001 "$LA" "$KY" 'subjectAltName = URI:urn:vnegov:nha-phat-hanh:dong-nai'
 issue hcm-gia-dong-nai "Sở giả Đồng Nai" tinh-hcm 0x2002 "$LA" "$KY" 'subjectAltName = URI:urn:vnegov:nha-phat-hanh:dong-nai'
 issue hcm-gia-bo "Bộ giả" tinh-hcm 0x2003 "$LA" "$KY" 'subjectAltName = URI:urn:vnegov:nha-phat-hanh:quoc-gia'
 issue hcm-ngoai "Ngoài gốc giả" tinh-hcm 0x2004 "$LA" "$KY" 'subjectAltName = URI:urn:vnegov:nha-phat-hanh:ngoai-x'
@@ -87,12 +95,14 @@ openssl req -new -utf8 -key khac.key -subj "/CN=CA khoá khác (mô phỏng)" -o
 for n in nha-phat-hanh-hcm bo hcm-gia-dong-nai hcm-gia-bo hcm-ngoai hcm-khong-ky; do
   openssl verify -CAfile goc.pem -untrusted tinh-hcm.pem "$n.pem"
 done
+openssl verify -CAfile goc.pem -untrusted tinh-dong-nai.pem nha-phat-hanh-dong-nai.pem
+openssl verify -no_check_time -CAfile goc.pem -untrusted tinh-hcm.pem nha-phat-hanh-hcm-het-han.pem
 openssl verify -CAfile goc-la.pem la-ngoai-cay.pem
 openssl verify -CAfile goc-2.pem la-khong-ca.pem
-for n in goc goc-la goc-2 tinh-hcm bo nha-phat-hanh-hcm hcm-gia-dong-nai hcm-gia-bo hcm-ngoai hcm-khong-ky \
+for n in goc goc-la goc-2 tinh-hcm tinh-dong-nai bo nha-phat-hanh-hcm nha-phat-hanh-hcm-het-han nha-phat-hanh-dong-nai hcm-gia-dong-nai hcm-gia-bo hcm-ngoai hcm-khong-ky \
   la-ngoai-cay la-khong-ca cap-boi-la csr-khac-khoa; do cp "$n.pem" "$OUT/"; done
 cp tinh-hcm.csr "$OUT/tinh-hcm-csr.pem"
-for n in nha-phat-hanh-hcm bo hcm-gia-dong-nai hcm-gia-bo hcm-ngoai hcm-khong-ky la-ngoai-cay; do
+for n in nha-phat-hanh-hcm nha-phat-hanh-dong-nai bo hcm-gia-dong-nai hcm-gia-bo hcm-ngoai hcm-khong-ky la-ngoai-cay; do
   openssl pkey -in "$n.key" -out "$OUT/$n.key.pem"
 done
 cd "$OUT"
