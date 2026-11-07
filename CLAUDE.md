@@ -25,6 +25,8 @@ VNeGov – Chính Quyền Số: team HUTECH-FOSS 2026's entry to the OLP Open So
 
 The repository must score the full **50 PoF points** of the OLP 2026 rules (the jury reviews the repository on 7–9 Dec 2026, before the final). Each rule below maps to a deduction in the PoF table; breaking one costs points, so there are no exceptions.
 
+This file is context for the agent, not enforcement. Rules a tool can check are enforced by tools: the header hook (section 2), ESLint import boundaries (`cd app && npm run lint`), `reuse lint` and CI.
+
 ## 1. Public source control (5 points)
 
 - The GitHub repository stays **Public**, with the web viewer and Issues enabled. A project whose source cannot be freely accessed on the Internet is not graded at all.
@@ -60,6 +62,9 @@ The repository must score the full **50 PoF points** of the OLP 2026 rules (the 
 - Files that cannot hold a comment (JSON, JSON-LD, CSV) are declared in `REUSE.toml`.
 - Only add libraries, images or models under an OSI-approved license that is compatible with Apache-2.0. No GPL-2.0-only code, no non-OSI licenses (for example bpmn.io). Never copy another project's source into the repository.
 - `uvx reuse lint` (or `pipx run reuse lint`) must pass before every commit.
+- A `PostToolUse` hook (`.claude/settings.json` runs `scripts/check-header.sh` after every Edit or Write) sends exit 2 back to the agent when the header is missing or wrong. Only the full header above counts; a one-line `SPDX-License-Identifier` comment is not enough. The hook is a safety net, `reuse lint` stays the authority.
+- Never write the literal SPDX tag outside the header (for example as a string a script searches for): `reuse` reads it as a license expression and drops the file, which turned CI red once. Build such a string from two parts, as `scripts/check-header.sh` does.
+- A newer local `reuse` can pass what CI rejects. When CI fails on `reuse` alone, reproduce it with `uvx --from reuse==5.1.1 reuse lint`.
 
 ## 3. Release (5 points)
 
@@ -102,4 +107,4 @@ Every UI change follows `DESIGN.md`: use its tokens, typography, layout, compone
 
 ## Before committing
 
-`cd app && npm test` and `uvx reuse lint` must always pass. Also run `smoke.sh`, `test-sql.sh`, `e2e.sh` or `eval-assistant.sh` as the table in `CONTRIBUTING.md` requires.
+`cd app && npm test`, `cd app && npm run lint` (`web/` and `server/` must not import each other) and `uvx reuse lint` must always pass. Also run `smoke.sh`, `test-sql.sh`, `e2e.sh` or `eval-assistant.sh` as the table in `CONTRIBUTING.md` requires.
