@@ -47,6 +47,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ### Changed
 - `.env` có thêm khoá OpenBao: chạy lại `scripts/init-env.sh` hoặc `scripts/init-instance.sh`; `init-instance.sh` giờ cần Docker đang chạy.
 - Xuất bản ở Xưởng (`/thiet-ke`) tạo một gói tỉnh ký bằng khoá của instance rồi cài như mọi gói: bản đầu là `1.0.0`, các lần sau tăng số giữa, gói ghi lại gói đã làm gốc. Khi có lớp quốc gia, các ô do lớp quốc gia quyết định bị khoá, ô nào khác giá trị quốc gia thì có nút "Dùng giá trị quốc gia"; lệ phí khác lớp quốc gia phải kèm căn cứ của tỉnh. Thêm phần Luồng xử lý: số giờ từng bước, tổng giờ so với thời hạn giải quyết.
+- Kho thủ tục, thẻ Nguồn: nguồn có danh mục ký bằng chuỗi chứng thư (kể cả Nguồn quốc gia) hoặc chưa ký được thêm chỉ bằng URL; chỉ nguồn `ngoai-` còn cần đối chiếu dấu vân tay. `GET /api/sources` trả thêm ngày ký, người ký và cờ `stale` khi danh mục cũ hơn 7 ngày.
 - `npm test` chạy thêm các kiểm thử route (`server/routes/*.test.js`), nên CI và bước build image kiểm cả API của Kho.
 - Tài liệu thiết kế chuyển sang `docs/design/`; bỏ kế hoạch của ứng dụng "Giấy xác nhận sinh viên" đã gỡ.
 - Image Docker ghim về tag bản vá: `pgvector/pgvector:0.8.7-pg17`, `quay.io/keycloak/keycloak:26.0.8`, `node:22.23.4-alpine`, `alpine:3.22.8`. Trước đây các tag `pg17`, `26.0`, `22-alpine`, `3.22` tự trôi sang bản mới mỗi lần pull.
@@ -55,7 +56,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - `scripts/deploy-process.sh` đọc cổng Keycloak và cổng APISIX từ `KEYCLOAK_PORT`, `GATEWAY_PORT` trong `.env` (mặc định 8080, 9080) như `smoke.sh` và `e2e.sh`, thay vì luôn gọi 8080 và 9080.
 
 ### Security
-- Kho thủ tục, thẻ Nguồn: nguồn tự nhận là nhà phát hành `quoc-gia` chỉ thêm được khi khoá quốc gia đã ghim qua `NATIONAL_PUBLIC_KEY`; nguồn tự nhận là chính instance này nhưng ký bằng khoá khác bị từ chối; thêm nguồn hỏng giữa chừng không để lại khoá đã ghim.
+- Kho thủ tục, thẻ Nguồn: danh mục của nguồn được kiểm chữ ký (chuỗi chứng thư đúng phạm vi, hoặc Ed25519 cho mã `ngoai-`); bản cũ hơn bản đã nhận bị bỏ như phát lại, bản ký lúc quá một ngày ở tương lai bị bỏ, nguồn từng ký không được gửi lại danh mục chưa ký; mọi lần bỏ giữ bản đệm. Thêm nguồn hỏng giữa chừng không để lại khoá đã ghim.
 
 ## [1.0.0] - 2026-11-05
 

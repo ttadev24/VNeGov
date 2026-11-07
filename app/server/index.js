@@ -80,7 +80,7 @@ export async function buildApp(deps = {}) {
   app.get('/api/me', async (req) => ({ username: req.user.username, roles: req.user.roles, wardCode: req.user.wardCode }))
 
   const sync = deps.sync ?? syncChunks
-  const sources = createSources({ gw, bffToken, fetch: deps.fetch })
+  const sources = createSources({ gw, bffToken, fetch: deps.fetch, pki: deps.pki ?? (() => app.pki) })
   const store = deps.store ?? createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log: app.log, pki: () => app.pki })
   // Start-up and the package ticker reach these through the app, so they and the routes share one instance.
   app.decorate('packageStore', store)

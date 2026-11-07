@@ -52,9 +52,6 @@ export function keyFromSeed(seedB64) {
   return { sign: (bytes) => sign(null, bytes, privateKey).toString('base64'), publicKey, fingerprint: fingerprintOf(publicKey) }
 }
 
-// Read per call, so an app without a signing seed still starts and tests can change the environment.
-export const instanceKey = () => keyFromSeed(process.env.PACKAGE_SIGNING_SEED ?? '')
-
 export async function buildPackage(manifest, files, signer) {
   const tep = {}
   for (const name of [...files.keys()].sort()) tep[name] = `sha256:${sha256Hex(files.get(name))}`

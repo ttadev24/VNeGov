@@ -25,8 +25,9 @@ import { STEPS } from '../packageStore.js'
 import { createHash, sign } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { verifyChainSigned } from '../trust.js'
+import { createSources } from '../sources.js'
+import { keyFromSeed } from '../package.js'
 
-const SEED = Buffer.alloc(32, 1).toString('base64')
 const REF = '2.000815/hcm@1.0.0'
 const NATIONAL_REF = '2.000815/quoc-gia@1.0.0'
 const GZ = { 'content-type': 'application/gzip' }
@@ -57,7 +58,6 @@ function fakeGateway(tables) {
 }
 
 async function setup(t, { roles = ['designer'], tables = {}, store, getFile, pki } = {}) {
-  process.env.PACKAGE_SIGNING_SEED = SEED
   const fake = fakeGateway({ packages: [], package_sources: [], trusted_publishers: [], installations: [], law_articles: [], services: [], ...tables })
   const app = await buildApp({
     logger: false,
@@ -134,6 +134,23 @@ test('catalog.jsonld.sig hashes the exact catalog bytes and verifies with the ch
   assert.equal(sig.sha256, createHash('sha256').update(bytes).digest('hex'))
   const verified = verifyChainSigned({ bytes, signature: sig.signature, chainPem: sig.chain, publisherId: 'hcm', rootPems: [fx('goc')], what: 'Danh mục' })
   assert.equal(verified.path, 'chung-thu')
+})
+
+test('the catalog this route serves reads and verifies through sources', async (t) => {
+  const outside = keyFromSeed(Buffer.alloc(32, 9).toString('base64'))
+  const tables = { ...catalogTables(), trusted_publishers: [{ id: 'ngoai-abc', name: 'Ngoài', public_key: outside.publicKey }] }
+  const { app } = await setup(t, { tables, pki: () => ({ signer: fakeSigner() }) })
+  const fetch = async (url) => {
+    const res = await app.inject({ method: 'GET', url: new URL(url).pathname })
+    return new Response(res.rawPayload, { status: res.statusCode })
+  }
+  const sources = createSources({ gw: async () => [], bffToken: async () => 'svc', fetch, pki: () => ({ rootPems: [fx('goc')] }) })
+  const seen = await sources.preview('http://hcm.test')
+  assert.deepEqual([seen.publisher.id, seen.path, seen.signer.cn, seen.packages], ['hcm', 'chung-thu', 'Sở Tư pháp TP.HCM', 3])
+  const parsed = sources.parseCatalog((await app.inject({ method: 'GET', url: '/packages/catalog.jsonld' })).json())
+  assert.deepEqual(parsed.packages.map((p) => [p.manifestSha256, p.chain, p.publicKey, p.publisherName]), [
+    ['sha256:m1', CHAIN, null, null], ['sha256:m2', null, null, null], ['sha256:m3', null, outside.publicKey, 'Ngoài'],
+  ])
 })
 
 test('the signature is computed once per catalog content', async (t) => {

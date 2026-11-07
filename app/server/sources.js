@@ -17,9 +17,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { createHash } from 'node:crypto'
 import { HttpError } from './forms.js'
-import { instance } from './instance.js'
-import { LIMITS, NATIONAL, fingerprintOf, instanceKey, parseRef } from './package.js'
+import { LIMITS, fingerprintOf, parseRef, verifySignature } from './package.js'
+import { formatDateTimeVN, isOutside, verifyChainSigned } from './trust.js'
 
 const UNREACHABLE = 'Không kết nối được'
 const INVALID = 'Danh mục không hợp lệ'
@@ -27,7 +28,11 @@ const KEY_CHANGED = 'Khoá công khai đã đổi'
 const CONNECT_MS = 5000
 const CATALOG_MS = 5000
 const DOWNLOAD_MS = 30000
+const SIG_LIMIT = 65536
 const KEY_BYTES = 32
+const DAY_MS = 86400000
+const STALE_MS = 7 * DAY_MS
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
 // A bare file name: no separator, no scheme, and no "." or ".." that a URL would resolve to a parent.
 const FILE = /^\w[\w.-]*$/
 const enc = encodeURIComponent
@@ -35,6 +40,8 @@ const enc = encodeURIComponent
 const invalid = () => new HttpError(502, INVALID)
 const isText = (v) => typeof v === 'string' && v !== ''
 const trimSlashes = (url) => String(url).trim().replace(/\/+$/, '')
+const outsideOnly = (id) => new HttpError(400, `Mã «${id}» thuộc cây chứng thư; nhà phát hành ngoài gốc phải dùng mã bắt đầu bằng ngoai-.`)
+const sameFingerprint = (given, publicKey) => String(given).trim().toLowerCase() === fingerprintOf(publicKey)
 
 function baseOf(url) {
   let parsed
@@ -49,6 +56,11 @@ function baseOf(url) {
 
 // The canonical re-encoding keeps two spellings of one key from counting as two keys.
 export const isKey = (v) => isText(v) && Buffer.from(v, 'base64').length === KEY_BYTES && Buffer.from(v, 'base64').toString('base64') === v
+
+const optional = (v, ok) => {
+  if (v !== undefined && !ok(v)) throw invalid()
+  return v ?? null
+}
 
 function parseDataset(d) {
   const ref = d?.['x:ref']
@@ -68,7 +80,13 @@ function parseDataset(d) {
   }
   // A citation is a bare article id or an object carrying one, depending on who built the package.
   const legislation = cited.flatMap((c) => (typeof c === 'string' ? [c] : typeof c?.id === 'string' ? [c.id] : []))
-  return { ref, version, layer, file, name, effectiveFrom, reviewed, legislation }
+  return {
+    ref, version, layer, file, name, effectiveFrom, reviewed, legislation,
+    manifestSha256: optional(d['x:manifestSha256'], isText),
+    chain: optional(d['x:chain'], isText),
+    publicKey: optional(d['x:publicKey'], isKey),
+    publisherName: optional(d['x:publisherName'], isText),
+  }
 }
 
 // A cached catalog is another instance's data: one whose packages is not a list lists nothing rather than breaking the tab.
@@ -79,14 +97,34 @@ function parseCatalog(json) {
   const id = json?.['x:publisherId']
   const name = json?.['dcterms:publisher']
   const publicKey = json?.['x:publicKey']
+  const modified = json?.['dcterms:modified']
   const datasets = json?.['dcat:dataset']
-  if (!isText(id) || !isText(name) || !isKey(publicKey) || !Array.isArray(datasets)) throw invalid()
-  return { publisher: { id, name, publicKey }, packages: datasets.map(parseDataset) }
+  if (!isText(id) || !isText(name) || !Array.isArray(datasets)) throw invalid()
+  // Only an outside publisher is known by its key; the certificate tree names everyone else.
+  if (isOutside(id) && !isKey(publicKey)) throw invalid()
+  if (modified !== undefined && !(isText(modified) && ISO.test(modified) && Number.isFinite(Date.parse(modified)))) throw invalid()
+  return {
+    publisher: { id, name, ...(isOutside(id) ? { publicKey } : {}) },
+    modified: modified ?? null,
+    packages: datasets.map(parseDataset),
+  }
 }
 
-export function createSources({ gw, bffToken, fetch = globalThis.fetch }) {
+function parseSig(bytes) {
+  let sig
+  try {
+    sig = JSON.parse(bytes.toString('utf8'))
+  } catch {
+    throw invalid()
+  }
+  if (!isText(sig?.sha256) || !isText(sig.signature) || (sig.chain !== undefined && sig.chain !== null && !isText(sig.chain))) throw invalid()
+  return sig
+}
+
+export function createSources({ gw, bffToken, fetch = globalThis.fetch, pki = () => null }) {
   // Everything that comes back is untrusted: the body is cut off at `limit` while streaming and no exception text leaves this function.
-  async function fetchBytes(url, { limit, totalMs, tooBig }) {
+  // `missing` answers a 404 instead of failing; any other refusal is still a source that cannot be reached.
+  async function fetchBytes(url, { limit, totalMs, tooBig, missing }) {
     const target = baseOf(url)
     const abort = new AbortController()
     const connect = setTimeout(() => abort.abort(), CONNECT_MS)
@@ -96,6 +134,7 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch }) {
       clearTimeout(connect)
       if (!res.ok) {
         await res.body?.cancel()
+        if (missing !== undefined && res.status === 404) return missing
         throw new HttpError(502, UNREACHABLE)
       }
       const chunks = []
@@ -114,64 +153,113 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch }) {
     }
   }
 
+  function verifyCatalog(bytes, sig, publisher) {
+    if (sig.sha256 !== createHash('sha256').update(bytes).digest('hex')) throw new HttpError(502, 'Danh mục và chữ ký không khớp')
+    if (sig.chain) {
+      const ready = pki()
+      if (!ready) throw new HttpError(503, 'Kho khoá chưa sẵn sàng, thử lại sau ít phút')
+      const { path, cn, chain, notAfter } = verifyChainSigned({
+        bytes, signature: sig.signature, chainPem: sig.chain, publisherId: publisher.id, rootPems: ready.rootPems, what: 'Danh mục',
+      })
+      return { path, cn, chain, notAfter }
+    }
+    if (!isOutside(publisher.id)) throw outsideOnly(publisher.id)
+    try {
+      verifySignature({ manifestBytes: bytes, signature: sig.signature }, publisher.publicKey)
+    } catch {
+      throw new HttpError(400, `Danh mục đã bị thay đổi sau khi ${publisher.name} ký.`)
+    }
+    return { path: 'dau-van-tay', fingerprint: fingerprintOf(publisher.publicKey) }
+  }
+
+  /** → { publisher, packages, modified, signed, signer }; `signer` is null for an unsigned catalog. */
   async function readCatalog(base) {
-    const bytes = await fetchBytes(`${base}/packages/catalog.jsonld`, { limit: LIMITS.archive, totalMs: CATALOG_MS, tooBig: INVALID })
+    const url = `${base}/packages/catalog.jsonld`
+    const bytes = await fetchBytes(url, { limit: LIMITS.archive, totalMs: CATALOG_MS, tooBig: INVALID })
+    const sigBytes = await fetchBytes(`${url}.sig`, { limit: SIG_LIMIT, totalMs: CATALOG_MS, tooBig: INVALID, missing: null })
     let json
     try {
       json = JSON.parse(bytes.toString('utf8'))
     } catch {
       throw invalid()
     }
-    return parseCatalog(json)
+    const catalog = parseCatalog(json)
+    if (!sigBytes) return { ...catalog, signed: false, signer: null }
+    // Replay protection compares this date, so a signed catalog must carry one.
+    if (!catalog.modified) throw invalid()
+    return { ...catalog, signed: true, signer: verifyCatalog(bytes, parseSig(sigBytes), catalog.publisher) }
   }
+
+  const pathOf = (catalog) => catalog.signer?.path ?? 'chua-ky'
+  // A date held as the newest would make every honest catalog after it look like a replay.
+  const ahead = (catalog) => (catalog.signed && Date.parse(catalog.modified) > Date.now() + DAY_MS
+    ? `Danh mục ký lúc ${formatDateTimeVN(catalog.modified)} ở tương lai` : null)
 
   async function preview(url) {
-    const { publisher, packages } = await readCatalog(baseOf(url))
-    return { publisher: { id: publisher.id, name: publisher.name }, fingerprint: fingerprintOf(publisher.publicKey), packages: packages.length }
+    const catalog = await readCatalog(baseOf(url))
+    const { publisher, signer } = catalog
+    const path = pathOf(catalog)
+    return {
+      publisher: { id: publisher.id, name: publisher.name },
+      path,
+      ...(path === 'chung-thu' ? { signer: { cn: signer.cn, chain: signer.chain, notAfter: signer.notAfter } } : {}),
+      ...(path === 'dau-van-tay' ? { fingerprint: signer.fingerprint } : {}),
+      packages: catalog.packages.length,
+    }
   }
 
+  // A key that changes silently is the attack pinning prevents, so a known publisher never gets a second key.
+  // → true when this call wrote the pin, so a caller whose next step fails can take it back.
+  async function pin(svc, { id, name, publicKey }, actor) {
+    const [pinned] = await gw(svc, `/data/trusted_publishers?id=eq.${enc(id)}&select=public_key`)
+    if (pinned && pinned.public_key !== publicKey) {
+      throw new HttpError(409, `Nhà phát hành "${id}" đã được tin cậy với một khoá khác. Không thể thay khoá`)
+    }
+    if (pinned) return false
+    await gw(svc, '/data/trusted_publishers', {
+      method: 'POST', body: [{ id, name, public_key: publicKey, fingerprint: fingerprintOf(publicKey), added_by: actor }],
+    })
+    return true
+  }
+
+  const accepted = (catalog) => ({
+    catalog,
+    catalog_modified: catalog.signed ? catalog.modified : null,
+    catalog_signed: catalog.signed,
+    catalog_signer: catalog.signer,
+    last_ok_at: new Date().toISOString(),
+  })
+
+  // A chain-signed or unsigned catalog is added by its URL alone: trust is checked on each package, and the tree names the signer.
   async function add({ url, fingerprint }, actor) {
     const base = baseOf(url)
     const catalog = await readCatalog(base)
     const { publisher } = catalog
-    const wanted = fingerprintOf(publisher.publicKey)
-    if (String(fingerprint).trim().toLowerCase() !== wanted) throw new HttpError(400, 'Dấu vân tay không khớp với khoá công khai của nguồn')
-    // The fingerprint the designer confirms comes from the same catalog, so it cannot vouch for a name only configuration may give a key.
-    if (publisher.id === instance().id && publisher.publicKey !== instanceKey().publicKey) {
-      throw new HttpError(400, `Nguồn tự nhận là instance này ("${publisher.id}") nhưng ký bằng một khoá khác`)
-    }
+    if (ahead(catalog)) throw new HttpError(400, ahead(catalog))
+    const byKey = pathOf(catalog) === 'dau-van-tay'
+    if (byKey && !sameFingerprint(fingerprint, publisher.publicKey)) throw new HttpError(400, 'Dấu vân tay không khớp với khoá công khai của nguồn')
     const svc = await bffToken()
-    const [[duplicate], [pinned]] = await Promise.all([
-      gw(svc, `/data/package_sources?url=eq.${enc(base)}&select=id`),
-      gw(svc, `/data/trusted_publishers?id=eq.${enc(publisher.id)}&select=public_key`),
-    ])
+    const [duplicate] = await gw(svc, `/data/package_sources?url=eq.${enc(base)}&select=id`)
     if (duplicate) throw new HttpError(409, 'Nguồn này đã có trong danh sách')
-    if (publisher.id === NATIONAL.id && !pinned) throw new HttpError(400, 'Nguồn quốc gia chỉ được ghim qua NATIONAL_PUBLIC_KEY')
-    // A key that changes silently is the attack pinning prevents, so a known publisher never gets a second key.
-    if (pinned && pinned.public_key !== publisher.publicKey) {
-      throw new HttpError(409, `Nhà phát hành "${publisher.id}" đã được tin cậy với một khoá khác. Không thể thay khoá`)
-    }
-    if (!pinned) {
-      await gw(svc, '/data/trusted_publishers', {
-        method: 'POST', body: [{ id: publisher.id, name: publisher.name, public_key: publisher.publicKey, fingerprint: wanted, added_by: actor }],
-      })
-    }
+    const pinned = byKey && await pin(svc, publisher, actor)
     try {
       const [row] = await gw(svc, '/data/package_sources', {
-        method: 'POST', body: [{ name: publisher.name, url: base, publisher_id: publisher.id, catalog, last_ok_at: new Date().toISOString() }],
+        method: 'POST', body: [{ name: publisher.name, url: base, publisher_id: publisher.id, ...accepted(catalog) }],
       })
       return row
     } catch (err) {
       // A pin with no source behind it would trust the key without the designer ever seeing the source listed.
       // If the clean-up fails too, the original error is still the one the designer sees and acts on.
-      if (!pinned) await gw(svc, `/data/trusted_publishers?id=eq.${enc(publisher.id)}`, { method: 'DELETE' }).catch(() => {})
+      if (pinned) await gw(svc, `/data/trusted_publishers?id=eq.${enc(publisher.id)}`, { method: 'DELETE' }).catch(() => {})
       throw err
     }
   }
 
   // The cached catalogs can be large and no page shows them, so only `catalogs` reads them.
   async function list() {
-    return gw(await bffToken(), '/data/package_sources?select=id,name,url,publisher_id,enabled,last_ok_at,last_error&order=id')
+    const rows = await gw(await bffToken(), '/data/package_sources?select=id,name,url,publisher_id,enabled,last_ok_at,last_error,catalog_modified,catalog_signed,catalog_signer&order=id')
+    const cutoff = Date.now() - STALE_MS
+    return rows.map((r) => ({ ...r, stale: r.catalog_modified != null && Date.parse(r.catalog_modified) < cutoff }))
   }
 
   async function catalogs() {
@@ -185,11 +273,25 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch }) {
     if (!rows.length) throw new HttpError(404, 'Không tìm thấy nguồn')
   }
 
+  // Every refusal returns only last_error, so the cached catalog and its date stay as they were.
+  function refusal(row, catalog, keys) {
+    if (row.catalog_signed && !catalog.signed) return 'Nguồn này từng ký danh mục, bản chưa ký bị bỏ'
+    if (ahead(catalog)) return ahead(catalog)
+    if (catalog.signed && row.catalog_modified && Date.parse(catalog.modified) < Date.parse(row.catalog_modified)) {
+      return `Danh mục cũ hơn bản đã có (ký lúc ${formatDateTimeVN(row.catalog_modified)}), có thể bị phát lại`
+    }
+    const { id, publicKey } = catalog.publisher
+    if (id !== row.publisher_id) return 'Nguồn đã đổi nhà phát hành'
+    // An unsigned catalog vouches for no key, so only a signed one is held to the pin.
+    if (catalog.signed && isOutside(id) && publicKey !== keys.get(id)) return KEY_CHANGED
+    return null
+  }
+
   async function readInto(row, keys) {
     try {
       const catalog = await readCatalog(trimSlashes(row.url))
-      if (catalog.publisher.id !== row.publisher_id || catalog.publisher.publicKey !== keys.get(row.publisher_id)) return { last_error: KEY_CHANGED }
-      return { catalog, last_ok_at: new Date().toISOString(), last_error: null }
+      const error = refusal(row, catalog, keys)
+      return error ? { last_error: error } : { ...accepted(catalog), last_error: null }
     } catch (err) {
       if (!(err instanceof HttpError)) throw err
       return { last_error: err.message }
@@ -199,7 +301,7 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch }) {
   async function refresh() {
     const svc = await bffToken()
     const [rows, trusted] = await Promise.all([
-      gw(svc, '/data/package_sources?enabled=eq.true&select=id,url,publisher_id&order=id'),
+      gw(svc, '/data/package_sources?enabled=eq.true&select=id,url,publisher_id,catalog_modified,catalog_signed&order=id'),
       gw(svc, '/data/trusted_publishers?select=id,public_key'),
     ])
     const keys = new Map(trusted.map((t) => [t.id, t.public_key]))
