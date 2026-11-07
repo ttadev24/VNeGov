@@ -170,11 +170,13 @@ home=$(verify_pdf "$DONG_NAI" "$work/giay.pdf")
 check "at home: signed by the ward" "$DONG_NAI_WARD" "$(jq -r .signature.signer.ward <<<"$home")"
 check "at home: the signer is the ward's People's Committee" true "$(jq '.signature.signer.name | startswith("UBND ")' <<<"$home")"
 check "at home: the certificate is in the ledger" true "$(jq .inLedger <<<"$home")"
+check "at home: the certificate is valid" hop-le "$(jq -r .signature.verdict <<<"$home")"
 
 # A refresh clears a failed fetch of the root CRL that TP.HCM may have made while quoc-gia was still starting.
 post "$HCM" "$(token 8180 quantri hcm)" /sources/refresh '{}' >/dev/null
 abroad=$(verify_pdf "$HCM" "$work/giay.pdf")
 check "at TP.HCM: the certificate is valid" hop-le "$(jq -r .signature.verdict <<<"$abroad")"
+check "at TP.HCM: signed by the Đồng Nai ward" "$DONG_NAI_WARD" "$(jq -r .signature.signer.ward <<<"$abroad")"
 check "at TP.HCM: the chain reaches the trusted root" true "$(jq .signature.trusted <<<"$abroad")"
 check "at TP.HCM: the answer carries the simulation label" "$SIMULATED_LABEL" "$(jq -r .signature.label <<<"$abroad")"
 check "at TP.HCM: not in this ledger" false "$(jq .inLedger <<<"$abroad")"
@@ -197,6 +199,8 @@ check "Đồng Nai holds the root CRL before the national source stops" 1 "$(sql
 
 stack quoc-gia stop
 
+# The certificate scenarios above can outlast the token's five minutes.
+dongnai=$(token 8280 quantri.dongnai dong-nai)
 post "$DONG_NAI" "$dongnai" /sources/refresh '{}' > "$work/sources.json"
 check "national source reports the outage" "$UNREACHABLE" "$(jq -r '.[] | select(.publisher_id == "quoc-gia") | .last_error' "$work/sources.json")"
 check "TP.HCM source stays healthy" null "$(jq -r '.[] | select(.publisher_id == "hcm") | .last_error' "$work/sources.json")"
