@@ -128,8 +128,8 @@ Instance cài sạch bằng lệnh ở mục "Cài đặt và chạy" không có
 ./scripts/init-env.sh      # sinh/bổ sung .env (mật khẩu ngẫu nhiên, tự bật GPU nếu Docker dùng được)
 docker compose up -d       # dựng Tầng 1 + Tầng 2
 ./scripts/smoke.sh         # kiểm tra 4 dịch vụ lõi và các quy tắc chặn của cổng
+./scripts/test-sql.sh      # kiểm thử SQL (sổ ghi cần cơ sở dữ liệu trống: chạy ngay sau lần cài đầu, trước e2e.sh)
 ./scripts/e2e.sh           # chạy trọn luồng qua API của ứng dụng (cần mô hình AI)
-./scripts/test-sql.sh      # kiểm thử SQL (sổ ghi cần cơ sở dữ liệu trống: chạy ngay sau lần cài đầu)
 cd app && npm ci && npm test
 ```
 
