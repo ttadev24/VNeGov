@@ -15,6 +15,8 @@
 -- limitations under the License.
 --
 -- SPDX-License-Identifier: Apache-2.0
+-- For more information, visit: https://github.com/ttadev24/VNeGov
+-- ============================================================================
 ALTER TABLE api.package_sources DROP CONSTRAINT IF EXISTS package_sources_publisher_id_fkey;
 ALTER TABLE api.packages DROP CONSTRAINT IF EXISTS packages_publisher_id_fkey;
 COMMENT ON TABLE api.trusted_publishers IS 'Khoá công khai của nhà phát hành ngoài gốc (mã ngoai-); nhà phát hành thuộc cây chứng thư không nằm ở đây; tắt hoặc xoá nguồn không xoá khoá';
