@@ -22,6 +22,7 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 | PostgREST | 12.2.3 | MIT | REST API generated from the database schema | https://github.com/PostgREST/postgrest |
 | Flowable REST | 7.1.0 | Apache-2.0 | BPMN workflow engine | https://github.com/flowable/flowable-engine |
 | SeaweedFS | 3.80 | Apache-2.0 | S3-compatible file storage | https://github.com/seaweedfs/seaweedfs |
+| OpenBao | 2.7.2 | MPL-2.0 | Secrets store and simulated certificate authority, one per instance | https://github.com/openbao/openbao |
 | curl | 8.11.1 | curl | Copies Keycloak's public keys for PostgREST at start | https://github.com/curl/curl |
 
 ## AI runtime and models (Tier 2)

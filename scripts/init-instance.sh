@@ -86,8 +86,16 @@ make_env() {
   done <<< "$extra"
 }
 
-make_env quoc-gia 8300 8380 9380 8633 'COMPOSE_FILE=compose.source.yml
-SOURCE_PORT=8300'
+# pki_keys <mode> <base url>: lines for make_env; add_key keeps an existing seal key, so reruns change nothing.
+pki_keys() {
+  echo "OPENBAO_SEAL_KEY=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+PKI_MODE=$1
+PKI_BASE_URL=$2"
+}
+
+make_env quoc-gia 8300 8380 9380 8633 "COMPOSE_FILE=compose.source.yml
+SOURCE_PORT=8300
+$(pki_keys goc http://quoc-gia:8000)"
 
 # The provinces pin the national source's public key. The seed reaches the container through
 # the environment, not the command line, so it never shows in a process list.
@@ -102,7 +110,8 @@ national="NATIONAL_SOURCE_URL=http://quoc-gia:8000
 NATIONAL_PUBLIC_KEY=$national_key"
 
 make_env hcm 8100 8180 9180 8433 "COMPOSE_FILE=docker-compose.yml:app/compose.yml$gpu:compose.instance.yml
-$national"
+$national
+$(pki_keys tinh http://app-hcm:8000)"
 
 make_env dong-nai 8200 8280 9280 8533 'COMPOSE_FILE=docker-compose.yml:app/compose.yml:compose.instance.yml:compose.no-llm.yml
 REALM_FILE=./platform/keycloak/realm-dong-nai.json
@@ -113,4 +122,5 @@ INSTANCE_NAME="Đồng Nai"
 INSTANCE_PROVINCE_CODE=75
 INSTANCE_PROVINCE_NAME="Tỉnh Đồng Nai"
 INSTANCE_PLACE="Tỉnh Đồng Nai"
-'"$national"
+'"$national
+$(pki_keys tinh http://app-dong-nai:8000)"

@@ -50,6 +50,7 @@ Phạm vi và quyết định thiết kế: [docs/design/2026-11-04-mot-cua-phuo
 | Dữ liệu có cấu trúc + API tự sinh | PostgreSQL 17 + pgvector, PostgREST 12 | PostgreSQL, MIT |
 | Dữ liệu phi cấu trúc (S3) | SeaweedFS 3.80 | Apache-2.0 |
 | Quy trình (BPMN) | Flowable REST 7.1 | Apache-2.0 |
+| Bí mật, chứng thư số (mô phỏng) | OpenBao 2.7 | MPL-2.0 |
 
 Mọi lời gọi từ bên ngoài đi qua cổng `:9080` và phải có access token của Keycloak:
 
@@ -106,7 +107,7 @@ Instance cài sạch bằng lệnh ở mục "Cài đặt và chạy" không có
 ```bash
 ./scripts/init-env.sh      # sinh/bổ sung .env (mật khẩu ngẫu nhiên, tự bật GPU nếu Docker dùng được)
 docker compose up -d       # dựng Tầng 1 + Tầng 2
-./scripts/smoke.sh         # kiểm tra 4 dịch vụ lõi và các quy tắc chặn của cổng
+./scripts/smoke.sh         # kiểm tra 5 dịch vụ lõi và các quy tắc chặn của cổng
 ./scripts/e2e.sh           # chạy trọn luồng qua API của ứng dụng (cần mô hình AI)
 ./scripts/test-sql.sh      # kiểm thử SQL (sổ ghi cần cơ sở dữ liệu trống: chạy ngay sau lần cài đầu)
 cd app && npm ci && npm test
@@ -114,7 +115,7 @@ cd app && npm ci && npm test
 
 Lần chạy đầu cần tải image và hai mô hình (`qwen3:4b-instruct`, `bge-m3`, tổng khoảng 4 GB); Flowable khởi động khoảng 1 phút, lần đầu ứng dụng còn tính embedding cho toàn bộ điều luật và địa giới.
 Chỉ chạy Tầng 1: `docker compose -f docker-compose.yml up -d`.
-Máy đã có `.env` từ trước khi có Kho thủ tục: chạy lại `./scripts/init-env.sh` một lần trước `docker compose up -d`. Lệnh chỉ thêm biến còn thiếu (`PACKAGE_SIGNING_SEED`, hạt khoá ký gói) và giữ nguyên mọi giá trị bạn đã có; thiếu biến này thì Compose dừng với thông báo `required variable PACKAGE_SIGNING_SEED is missing a value`.
+Máy đã có `.env` từ trước khi có Kho thủ tục hoặc OpenBao: chạy lại `./scripts/init-env.sh` một lần trước `docker compose up -d`. Lệnh chỉ thêm biến còn thiếu (`PACKAGE_SIGNING_SEED` là hạt khoá ký gói, `OPENBAO_SEAL_KEY` là khoá mở OpenBao) và giữ nguyên mọi giá trị bạn đã có; thiếu biến thì Compose dừng với thông báo `required variable ... is missing a value`.
 Kiểm thử liên thông nhiều instance (`./scripts/test-federation.sh`) dựng ba stack và **xoá dữ liệu** của `hcm` và `dong-nai`, nên không nằm trong các lệnh trên: xem [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md).
 
 | Địa chỉ | Dùng để |
@@ -126,7 +127,7 @@ Kiểm thử liên thông nhiều instance (`./scripts/test-federation.sh`) dự
 
 Phát triển giao diện: `cd app && npm install && npm run dev` (http://localhost:5173, gọi API qua BFF đang chạy ở :8000; đổi địa chỉ BFF bằng biến `BFF_URL`).
 
-Dừng: `docker compose down`. Xóa dữ liệu nhưng giữ mô hình AI: `docker compose down && docker volume rm vnegov_pgdata vnegov_jwks vnegov_s3data`. Xóa sạch cả mô hình: `docker compose down -v`.
+Dừng: `docker compose down`. Xóa dữ liệu nhưng giữ mô hình AI: `docker compose down && docker volume rm vnegov_pgdata vnegov_jwks vnegov_s3data vnegov_openbao-data vnegov_openbao-init vnegov_pki`. Xóa sạch cả mô hình: `docker compose down -v`.
 Realm Keycloak và dữ liệu khởi tạo chỉ được nạp khi volume còn trống: máy đã chạy bản cũ (giấy xác nhận sinh viên) phải xóa volume như trên.
 
 ### Tài khoản thử
@@ -170,6 +171,8 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 | `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git; danh sách đầy đủ các biến và giá trị mặc định ở `.env.example`. `LLM_MODEL`, `EMBED_MODEL`, `LLM_URL` đổi mô hình hoặc dùng máy chủ tương thích OpenAI khác; `OLLAMA_NUM_PARALLEL` và `LLM_CONCURRENCY` (mặc định 1, luôn đặt bằng nhau) |
 | `.env`: `PUBLIC_URL` | Địa chỉ in vào mã QR và gốc của URI dữ liệu liên kết (`${PUBLIC_URL}/id/...`), mặc định `http://localhost:8000`. Đổi xong chạy `docker compose up -d` |
 | `.env`: `PACKAGE_SIGNING_SEED` | Hạt khoá Ed25519 (base64, 32 byte) ký các gói thủ tục instance này phát hành. `scripts/init-env.sh` sinh; bắt buộc, không có mặc định. Đổi hạt thì khoá công khai đổi: nơi đã ghim khoá cũ không kiểm được gói mới, và chính các gói instance này đã ký trước đó cũng không kiểm được nữa (khi Quay lại, khi phát lại cho tỉnh khác). Đổi hạt trước khi phát hành gói nào, hoặc dựng lại dữ liệu demo từ đầu |
+| `.env`: `OPENBAO_SEAL_KEY` | Khoá mở OpenBao (64 ký tự hex, 32 byte). `scripts/init-env.sh` sinh; bắt buộc, không có mặc định. Đổi khoá thì dữ liệu đã lưu không mở được: `openbao` vẫn chạy nhưng khoá, `openbao-init` thoát 1 với câu `OpenBao vẫn khoá: OPENBAO_SEAL_KEY không khớp khoá đã dùng lúc khởi tạo` và ứng dụng không khởi động. Đặt lại đúng khoá rồi chạy `docker compose up -d` |
+| `.env`: `PKI_MODE`, `PKI_BASE_URL`, `PKI_WAIT_SECONDS` | Cây chứng thư mô phỏng. `PKI_MODE`: `don` (mặc định, tự cấp gốc), `goc` (stack quốc gia), `tinh` (chờ lễ cấp, [hướng dẫn](docs/guides/nhieu-instance.md)). `PKI_BASE_URL` là địa chỉ CRL và CA ghi vào chứng thư, mặc định `PUBLIC_URL`; đổi sau khi đã cấp CA thì chứng thư cũ vẫn mang địa chỉ cũ. `PKI_WAIT_SECONDS` mặc định `300` |
 | `.env`: `INSTANCE_ID`, `INSTANCE_NAME`, `INSTANCE_PROVINCE_CODE`, `INSTANCE_PROVINCE_NAME`, `INSTANCE_PLACE` | Tỉnh mà instance phục vụ: mã nhà phát hành của gói, tên hiển thị (phải trùng cột tỉnh của `app/data/areas-vn-names.csv`), mã và tên tỉnh trong dữ liệu liên kết, địa danh in trong câu của giấy xác nhận. Mặc định `hcm`, `TP.HCM`, `79`, `Thành phố Hồ Chí Minh`, `TP. Hồ Chí Minh` |
 | `.env`: `SEED_SERVICES` | `true` (mặc định) nạp 4 thủ tục mẫu lúc khởi động; `false` vẫn nạp kho điều luật nhưng không có sẵn thủ tục (stack Đồng Nai) |
 | `.env`: `NATIONAL_SOURCE_URL`, `NATIONAL_PUBLIC_KEY` | Địa chỉ gốc của Nguồn quốc gia và khoá công khai (base64) của Bộ để ghim sẵn. Mặc định trống: instance không có nguồn nào. Đặt URL mà thiếu khoá thì nguồn không được thêm. `scripts/init-instance.sh` điền cho `.env.hcm`, `.env.dong-nai` |
@@ -190,7 +193,7 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 | Tài liệu | Nội dung |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Sơ đồ ba lớp, luồng token, luồng một hồ sơ từ câu hỏi đến QR, gói thủ tục và Kho |
-| [docs/adr/](docs/adr/) | Quyết định công nghệ: Keycloak, APISIX, PostgREST, SeaweedFS, Flowable, Ollama, sổ ghi PostgreSQL, JSON-LD, RAG có trích dẫn, trình thiết kế thủ tục, ARM64 và chọn mô hình, Next.js, gói thủ tục mở ([0013](docs/adr/0013-goi-thu-tuc-mo.md)) |
+| [docs/adr/](docs/adr/) | Quyết định công nghệ: Keycloak, APISIX, PostgREST, SeaweedFS, Flowable, Ollama, sổ ghi PostgreSQL, JSON-LD, RAG có trích dẫn, trình thiết kế thủ tục, ARM64 và chọn mô hình, Next.js, gói thủ tục mở ([0013](docs/adr/0013-goi-thu-tuc-mo.md)), OpenBao ([0014](docs/adr/0014-openbao.md)) |
 | [docs/design/2026-11-06-goi-thu-tuc-va-kho-design.md](docs/design/2026-11-06-goi-thu-tuc-va-kho-design.md) | Thiết kế gói thủ tục và Kho: định dạng, chữ ký, liên thông, nâng cấp, kịch bản nghiệm thu |
 | [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md) | Chạy nhiều instance (TP.HCM, Đồng Nai, Nguồn quốc gia) trên một máy và kiểm thử liên thông |
 | [docs/guides/them-quy-trinh.md](docs/guides/them-quy-trinh.md) | Thêm một thủ tục mới bằng trình thiết kế |
@@ -208,6 +211,7 @@ Dùng mục Issues của kho mã nguồn (có mẫu báo lỗi và đề xuất 
 
 Mã nguồn: Apache License 2.0, xem [LICENSE](LICENSE). Danh sách đầy đủ các thành phần bên thứ ba (dịch vụ, thư viện, mô hình, font, dữ liệu) kèm phiên bản và giấy phép: [COPYRIGHT.md](COPYRIGHT.md). Kiểm tra bằng `pipx run reuse lint`. Các thành phần của Tầng 1 và Ollama được dùng qua image Docker chính thức của từng dự án, không đóng gói kèm mã nguồn.
 
+- OpenBao (MPL-2.0): dùng như một dịch vụ từ image chính thức `openbao/openbao:2.7.2`, không chép mã vào kho ([ADR 0014](docs/adr/0014-openbao.md)).
 - Dữ liệu địa giới `app/data/areas-*.csv`: MIT, bản quyền Tran Ngoc Minh Hieu và cộng sự (khai báo trong `REUSE.toml`, văn bản giấy phép `LICENSES/MIT.txt`).
 - Điều luật và thủ tục: nội dung văn bản quy phạm pháp luật và thông tin thủ tục công khai; tệp tuyển chọn theo Apache-2.0.
 - Thư viện JavaScript (`app/package.json`, cài qua npm): Fastify, @fastify/static, @fastify/rate-limit, jose, pdf-lib, @pdf-lib/fontkit, qrcode, Next.js, React, SortableJS (MIT); yaml (ISC); keycloak-js (Apache-2.0). Không dùng bpmn-js/form-js (giấy phép bpmn.io không thuộc OSI).
@@ -223,6 +227,7 @@ Mã nguồn: Apache License 2.0, xem [LICENSE](LICENSE). Danh sách đầy đủ
 - Keycloak chạy chế độ `start-dev` (HTTP); chưa đưa lên Internet (HTTPS, tên miền): QR chỉ quét được trong cùng mạng với `PUBLIC_URL`.
 - Giấy chưa có chữ ký số (PAdES); tính xác thực đến từ sổ ghi và trang kiểm chứng. Chuỗi băm phát hiện sửa dữ liệu nhưng không ngăn được quản trị viên CSDL dựng lại cả chuỗi ([ADR 0007](docs/adr/0007-so-ghi-postgresql.md)).
 - Không tích hợp VNeID, Cổng DVC quốc gia hay thanh toán lệ phí.
+- OpenBao: cây chứng thư và lễ cấp là **mô phỏng**, không có giá trị pháp lý. Khoá mở nằm trong `.env`, token gốc nằm trong volume `openbao-init`, chạy HTTP trong mạng Docker của stack ([ADR 0014](docs/adr/0014-openbao.md)).
 - Gói thủ tục: gốc tin cậy và khoá của Bộ là **mô phỏng**; ký mới ở mức tối thiểu (hạt khoá trong `.env`, chưa có OpenBao, cây chứng thư hay thu hồi khoá, việc của M03). Danh mục `/packages/catalog.jsonld` **chưa được ký**, nên kẻ chen giữa trên đường truyền có thể giấu bản mới; máy chỉ từ chối cài bản thấp hơn bản đang chạy của cùng nhà phát hành. Địa chỉ nội bộ và mạng LAN được cố ý nhận làm nguồn (các stack demo gọi nhau qua mạng Docker); thứ kiểm soát việc thêm nguồn là vai `designer`.
 - Gói thủ tục: số giờ từng bước trong `luong.yaml` mới chỉ dùng cho rào chắn (quy 1 ngày = 8 giờ, chưa tính giờ làm việc thật) và chưa làm luồng chạy thay đổi, việc của M04. Văn bản luật không đi theo gói mà đi theo `seed()` từ `app/data/laws/`, nên căn cứ mới có mặt ở mọi instance dùng cùng bản mã.
 - Gói thủ tục: khóa cài và thời điểm thử lại nằm trong bộ nhớ của một tiến trình BFF, chưa chạy được nhiều bản BFF. Nâng cấp theo ngày hiệu lực do bộ đếm 60 giây kiểm tra, lịch lỗi thử lại tối đa mỗi giờ. Gói quốc gia không chạy một mình, chỉ Lấy về rồi tạo lớp tỉnh ở Xưởng. Gỡ một thủ tục không xóa tệp gói; hồ sơ đã nộp đi tiếp.

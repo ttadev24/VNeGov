@@ -64,5 +64,6 @@ bucket="smoke-$RANDOM"
 code -X PUT "http://localhost:${S3_PORT:-8333}/$bucket" >/dev/null
 echo hello | curl -s -o /dev/null -X PUT --data-binary @- "http://localhost:${S3_PORT:-8333}/$bucket/hello.txt"
 check "storage: S3 put/get" hello "$(curl -s "http://localhost:${S3_PORT:-8333}/$bucket/hello.txt")"
+check "secrets: OpenBao initialised and unsealed" 'true false' "$(docker compose --env-file "$ENV_FILE" exec -T openbao wget -qO- 'http://127.0.0.1:8200/v1/sys/health?sealedcode=200&uninitcode=200' | sed -n 's/.*"initialized": *\([a-z]*\).*"sealed": *\([a-z]*\).*/\1 \2/p')"
 
 exit $fail

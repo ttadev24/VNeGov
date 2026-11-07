@@ -26,13 +26,33 @@ services:
     environment:
       PACKAGE_SIGNING_SEED: ${PACKAGE_SIGNING_SEED:?run scripts/init-instance.sh}
       NATIONAL_RELEASES: ${NATIONAL_RELEASES:-data/national/releases.json}
+      PKI_MODE: ${PKI_MODE:-don}
+    volumes:
+      - pki:/pki:ro
     ports:
       - "${SOURCE_PORT:-8300}:8000"
     networks:
+      # default reaches OpenBao, which stays off the federation network as in every stack.
+      default: {}
       federation:
         aliases: [quoc-gia]
+    depends_on:
+      openbao-init: { condition: service_completed_successfully }
+
+  openbao:
+    extends: { file: docker-compose.yml, service: openbao }
+
+  openbao-init:
+    extends: { file: docker-compose.yml, service: openbao-init }
+    depends_on:
+      openbao: { condition: service_healthy }
 
 networks:
   federation:
     name: vnegov-federation
     external: true
+
+volumes:
+  openbao-data:
+  openbao-init:
+  pki:

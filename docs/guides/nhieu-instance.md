@@ -7,19 +7,32 @@ Mỗi tỉnh là một stack riêng: Keycloak, cơ sở dữ liệu, kho tệp, 
 |---|---|---|---|---|---|---|
 | `hcm` | `hcm` | 8100 | 8180 | 9180 | 8433 | TP.HCM, chạy Ollama, nạp 4 thủ tục mẫu |
 | `dong-nai` | `dong-nai` | 8200 | 8280 | 9280 | 8533 | Đồng Nai (mã tỉnh 75), không chạy Ollama, không nạp thủ tục mẫu |
-| `quoc-gia` | `quoc-gia` | 8300 | 8380 | 9380 | 8633 | Nguồn quốc gia mô phỏng: chỉ một dịch vụ trên cổng 8300 từ `compose.source.yml` (`.env.quoc-gia` đặt `COMPOSE_FILE`), chạy bằng `docker compose --env-file .env.quoc-gia up -d --build`; ba cổng còn lại được cấp nhưng không dùng |
+| `quoc-gia` | `quoc-gia` | 8300 | 8380 | 9380 | 8633 | Nguồn quốc gia mô phỏng: một dịch vụ trên cổng 8300 cùng OpenBao giữ gốc tin cậy, từ `compose.source.yml` (`.env.quoc-gia` đặt `COMPOSE_FILE`); ba cổng còn lại được cấp nhưng không dùng |
 
-Stack mặc định (`docker compose up -d` với `.env`) giữ nguyên cổng 8000, 8080, 9080, 8333 và không bị các instance này đụng tới. Riêng `.env` tạo trước khi có Kho thủ tục thiếu `PACKAGE_SIGNING_SEED`: chạy lại `./scripts/init-env.sh` một lần, lệnh chỉ thêm biến còn thiếu.
+Stack mặc định (`docker compose up -d` với `.env`) giữ nguyên cổng 8000, 8080, 9080, 8333 và không bị các instance này đụng tới. Riêng `.env` tạo trước khi có Kho thủ tục hoặc OpenBao thiếu `PACKAGE_SIGNING_SEED`, `OPENBAO_SEAL_KEY`: chạy lại `./scripts/init-env.sh` một lần, lệnh chỉ thêm biến còn thiếu.
 
 ## Khởi động
 
+Các tỉnh tin cùng một gốc mô phỏng, nên phải dựng theo ba bước: dựng stack quốc gia, bật OpenBao của tỉnh, chạy lễ cấp rồi dựng phần còn lại của tỉnh.
+
 ```bash
 ./scripts/init-instance.sh
+docker compose --env-file .env.quoc-gia up -d --build
+
+docker compose --env-file .env.hcm up -d openbao openbao-init
+./scripts/pki-ceremony.sh hcm
 docker compose --env-file .env.hcm up -d --build
+
+docker compose --env-file .env.dong-nai up -d openbao openbao-init
+./scripts/pki-ceremony.sh dong-nai
 docker compose --env-file .env.dong-nai up -d --build
 ```
 
-`init-instance.sh` tạo mạng Docker `vnegov-federation` (các stack gọi nhau qua mạng này, không qua cổng máy chủ) và sinh `.env.quoc-gia`, `.env.hcm`, `.env.dong-nai` với bí mật riêng. Tệp đã có thì giữ nguyên. Các tệp `.env.*` không được commit.
+`init-instance.sh` tạo mạng Docker `vnegov-federation` (các stack gọi nhau qua mạng này, không qua cổng máy chủ) và sinh `.env.quoc-gia`, `.env.hcm`, `.env.dong-nai` với bí mật riêng. Tệp đã có thì giữ nguyên, chỉ thêm khoá còn thiếu. Các tệp `.env.*` không được commit.
+
+Stack quốc gia chạy `PKI_MODE=goc`: tạo gốc `VNeGov Gốc Quốc gia (mô phỏng)` và CA của Bộ Tư pháp. Hai tỉnh chạy `PKI_MODE=tinh`: `openbao-init` sinh khoá CA và CSR rồi chờ lễ cấp, tối đa `PKI_WAIT_SECONDS` giây (mặc định 300), `app` chưa khởi động. `pki-ceremony.sh <id>` ký CSR bằng gốc của stack quốc gia và ghi `ca-chain.pem`; `openbao-init` nạp chuỗi rồi thoát 0. Đây là **mô phỏng** nghi thức cấp, chỉ dùng cho môi trường thử ([ADR 0014](../adr/0014-openbao.md)).
+
+Hết giờ thì `openbao-init` thoát 1 và chỉ dẫn cách chạy lại; khoá và CSR vẫn giữ. Chạy `docker compose --env-file .env.<id> up -d openbao openbao-init` rồi chạy lễ cấp. Sau khi đã cấp, các lần `up -d` sau không cần lễ cấp nữa, vì CA đã nằm trong volume.
 
 Mọi lệnh `docker compose` của một instance phải có `--env-file .env.<id>`; thiếu thì Compose dùng nhầm `.env` của stack mặc định.
 
@@ -80,14 +93,15 @@ Xoá container rồi xoá volume của đúng instance đó, gọi tên từng v
 
 ```bash
 docker compose --env-file .env.dong-nai down
-docker volume rm dong-nai_pgdata dong-nai_jwks dong-nai_s3data
+docker volume rm dong-nai_pgdata dong-nai_jwks dong-nai_s3data dong-nai_openbao-data dong-nai_openbao-init dong-nai_pki
 rm .env.dong-nai
 ```
 
-Với `hcm` thay `dong-nai` bằng `hcm`. Xoá `.env.<id>` thì lần sau `init-instance.sh` sinh bí mật mới, nên xoá cả volume cùng lúc; để lại volume cũ với bí mật mới thì cơ sở dữ liệu từ chối đăng nhập.
+Với `hcm` thay `dong-nai` bằng `hcm`. Xoá `.env.<id>` thì lần sau `init-instance.sh` sinh bí mật mới, nên xoá cả volume cùng lúc; để lại volume cũ với bí mật mới thì cơ sở dữ liệu từ chối đăng nhập và OpenBao không mở được. Ba volume OpenBao chỉ có nghĩa khi đi cùng nhau, và xoá chúng thì phải chạy lại lễ cấp.
 
 ## Cách hoạt động
 
 - Cổng, địa chỉ công khai của Keycloak và ứng dụng đọc từ `.env.<id>`; `NEXT_PUBLIC_KEYCLOAK_URL` được đóng vào ứng dụng lúc build nên mỗi instance có image riêng.
 - `compose.instance.yml` đưa `app` và `ollama` vào mạng `vnegov-federation` với bí danh `app-<id>` và `ollama-shared`. `compose.no-llm.yml` tắt `ollama`, `ollama-pull` bằng profile `llm`.
+- Mỗi stack có một OpenBao riêng, nằm ngoài mạng `vnegov-federation` và không mở cổng ra máy. Địa chỉ CRL và CA ghi trong chứng thư lấy từ `PKI_BASE_URL`, là tên trong mạng liên thông (`http://app-<id>:8000`, `http://quoc-gia:8000`).
 - Danh sách phường Đồng Nai sinh bằng `node scripts/build-areas.mjs --province "Tỉnh Đồng Nai" --out app/data/areas-dong-nai.csv`, tên tỉnh đúng như cột `newProvince` của dữ liệu gốc. Không truyền tham số thì script sinh lại dữ liệu TP.HCM.

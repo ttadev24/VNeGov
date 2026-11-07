@@ -25,5 +25,6 @@ services:
   app:
     depends_on: !override
       app-migrate: { condition: service_completed_successfully }
+      openbao-init: { condition: service_completed_successfully }
       gateway: { condition: service_started }
       storage: { condition: service_started }

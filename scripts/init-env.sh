@@ -38,6 +38,9 @@ add FLOWABLE_BASIC_AUTH "\"Basic $(printf 'rest-admin:%s' "$(get FLOWABLE_ADMIN_
 # Seed of the key that signs service packages (base64, 32 bytes).
 add PACKAGE_SIGNING_SEED "$(head -c 32 /dev/urandom | base64)"
 
+# Key of OpenBao's static seal (hex, 32 bytes). Changing it locks the data already stored.
+add OPENBAO_SEAL_KEY "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+
 # Models and LLM concurrency (ADR 0011). On a large-memory GPU (GX10) raise both parallel values together.
 add LLM_MODEL qwen3:4b-instruct
 add EMBED_MODEL bge-m3

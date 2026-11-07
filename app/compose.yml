@@ -79,10 +79,14 @@ services:
       LLM_MAX_WAIT_SECONDS: ${LLM_MAX_WAIT_SECONDS:-30}
       # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
+      PKI_MODE: ${PKI_MODE:-don}
+    volumes:
+      - pki:/pki:ro
     ports:
       - "${APP_PORT:-8000}:8000"
     depends_on:
       app-migrate: { condition: service_completed_successfully }
+      openbao-init: { condition: service_completed_successfully }
       ollama-pull: { condition: service_completed_successfully }
       gateway: { condition: service_started }
       storage: { condition: service_started }
