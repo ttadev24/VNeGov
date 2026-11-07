@@ -22,19 +22,29 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { get } from 'node:http'
-import { keyFromSeed, readPackage, verifySignature } from './package.js'
+import { sign } from 'node:crypto'
+import { readPackage, verifyPackage } from './package.js'
 import { readData } from './seed.js'
 import { buildNationalSource, loadReleases, nationalServer } from './nationalSource.js'
 
-const key = keyFromSeed(Buffer.alloc(32, 9).toString('base64'))
+const fx = (name) => readFileSync(new URL(`./fixtures/pki/${name}.pem`, import.meta.url), 'utf8')
+const boKey = fx('bo.key')
+const signer = { sign: (bytes) => sign('sha256', bytes, boKey).toString('base64'), chainPem: fx('bo') }
 const publisher = { id: 'quoc-gia', name: 'Bộ Tư pháp (mô phỏng)' }
 const releases = [{ code: '2.000815', version: '1.0.0', effectiveFrom: '2026-11-01', overrides: {} }]
-const build = (r = releases) => buildNationalSource({ releases: r, readData, key, publisher })
+const build = (r = releases) => buildNationalSource({ releases: r, readData, signer, publisher })
+
+test('national source packages verify against the root with the Bộ certificate', async () => {
+  const pkg = readPackage((await build()).archives.get('2.000815-quoc-gia-1.0.0.tar.gz'))
+  const noKey = () => { throw new Error('a chain-signed package needs no pinned key') }
+  const signed = await verifyPackage(pkg, { rootPems: [fx('goc')], trustedKey: noKey })
+  assert.deepEqual([signed.path, signed.cn, signed.chain], ['chung-thu', 'Bộ Tư pháp (mô phỏng)', ['Bộ Tư pháp (mô phỏng)', 'Gốc VNeGov (mô phỏng)']])
+  assert.equal(pkg.chainPem, fx('bo'))
+})
 
 test('national source builds a signed package from a release', async () => {
   const { archives } = await build()
   const pkg = readPackage(archives.get('2.000815-quoc-gia-1.0.0.tar.gz'))
-  verifySignature(pkg, key.publicKey)
   assert.equal(pkg.manifest.lop, 'quoc-gia')
   assert.equal(pkg.manifest.nha_phat_hanh, 'quoc-gia')
   assert.equal(pkg.manifest.tham_dinh, false)
@@ -45,7 +55,7 @@ test('national source builds a signed package from a release', async () => {
 
 test('catalog describes the built packages', async () => {
   const { catalog, archives } = await build()
-  assert.equal(catalog['x:publicKey'], key.publicKey)
+  assert.equal(catalog['x:publicKey'], undefined, 'the national publisher is trusted through its certificate, not a key')
   assert.equal(catalog['x:publisherId'], 'quoc-gia')
   const d = catalog['dcat:dataset'][0]
   assert.equal(d['x:ref'], '2.000815/quoc-gia@1.0.0')
