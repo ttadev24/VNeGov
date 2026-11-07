@@ -17,6 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -135,6 +136,21 @@ test('OpenBao down: nothing is stored, no ledger row, the job gets the system er
     { name: 'issueError', type: 'string', value: 'Lỗi hệ thống khi cấp giấy, vui lòng duyệt lại' },
   ])
   assert.deepEqual([io.calls.files.length, io.calls.rpc], [0, null])
+})
+
+test('the page and /Name show the signer named in the certificate, not the ward name now in areas', { skip: skip || (spawnSync('pdftotext', ['-v']).error ? 'pdftotext is not installed' : false) }, async () => {
+  const io = fakeIo({ ward: { name: 'Phường Tên Mới' } })
+  await issue(job, vars, io)
+  const [{ bytes }] = io.calls.files
+  const v = await verifyPdf(bytes, { root: tree.root.cert, revocationOf: async () => ({ status: 'ok' }), at: new Date() })
+  assert.equal(v.signer.name, 'UBND Phường Sài Gòn')
+  const text = spawnSync('pdftotext', ['-', '-'], { input: bytes, encoding: 'utf8' }).stdout
+  assert.match(text, /Ký số bởi: UBND Phường Sài Gòn/)
+  assert.doesNotMatch(text, /Ký số bởi: UBND Phường Tên Mới/)
+  const hex = (name) => Buffer.from(`﻿${name}`, 'utf16le').swap16().toString('hex')
+  const file = bytes.toString('latin1').toLowerCase()
+  assert.ok(file.includes(hex('UBND Phường Sài Gòn')), '/Name holds the certificate name')
+  assert.ok(!file.includes(hex('UBND Phường Tên Mới')), '/Name does not hold the new ward name')
 })
 
 test('a retry after a committed issue signs nothing again', async () => {

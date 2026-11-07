@@ -22,6 +22,7 @@ import { gw, bffToken } from './platform.js'
 import { renderConfirmation, sha256Hex, formatDate } from './documents.js'
 import { instance } from './instance.js'
 import { signPdf } from './pades.js'
+import { subjectOf } from './trust.js'
 
 const SYSTEM_ERROR = 'Lỗi hệ thống khi cấp giấy, vui lòng duyệt lại'
 
@@ -85,7 +86,8 @@ export async function issue(job, vars, io) {
     id: generated, wardName: ward.name.toUpperCase(), holder: { fullName: holderName, birthDate },
     title: template.title, body: template.body({ holderName, birth: formatDate(birthDate), wardName: ward.name }),
     issuedAt, expiresAt, approvedBy: String(vars.review_by),
-    signature: { signerName: `UBND ${ward.name}`, signedAt: issuedAt },
+    // A stored certificate outlives a ward rename, so the page names the certificate's signer, as verifyPdf reports it.
+    signature: { signerName: subjectOf(signer.cert).cn, signedAt: issuedAt },
   })
   const pdf = await signPdf(bytes, signer, { signedAt: issuedAt })
   // Stored before the ledger row so a listed document always has its file. On a retry the ledger returns the
