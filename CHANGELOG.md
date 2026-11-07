@@ -69,6 +69,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Mẫu BPMN một bước dùng chung cho mọi thủ tục (`app/processes/template`); BPMN nay sinh từ luồng của từng thủ tục.
 
 ### Fixed
+- `luong.schema.json` từ chối mã bước bắt đầu bằng `svc-` như máy chủ, nên tác giả gói không còn thấy lỗi này lần đầu lúc cài.
 - Lãnh đạo trả về hồ sơ từ bước ký thì lỗi cấp giấy cũ được xoá, không hiện lại ở lần hồ sơ về bước ký sau đó.
 - Màn so sánh bản nâng cấp hiện vai của từng bước và một dòng riêng cho nhánh xác minh, nên đổi vai hay đổi bước ký không còn cho hai ô giống hệt nhau.
 - `scripts/deploy-process.sh` đọc cổng Keycloak và cổng APISIX từ `KEYCLOAK_PORT`, `GATEWAY_PORT` trong `.env` (mặc định 8080, 9080) như `smoke.sh` và `e2e.sh`, thay vì luôn gọi 8080 và 9080.
