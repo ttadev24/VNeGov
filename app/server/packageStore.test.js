@@ -915,6 +915,7 @@ test('available signature: an outside publisher is chua-tin, dau-van-tay once pi
 
 test('available signature: an outside dataset never borrows the key of the catalog it is mirrored in', async () => {
   const mirror = source('m', 'ngoai-xyz', [entry(OUT_REF, { publisherName: 'Nhà ngoài' })])
+  mirror.catalog.publicKey = outKey
   mirror.catalog.publisher.publicKey = outKey
   assert.deepEqual((await sigOf(world({ catalogs: [mirror] }), OUT_REF)).signature, { status: 'loi', reason: 'Danh mục không mang khoá của nhà phát hành' })
 })
