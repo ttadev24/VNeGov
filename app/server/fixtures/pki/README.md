@@ -19,73 +19,84 @@ SPDX-License-Identifier: Apache-2.0
 For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
 -->
-# Chứng thư mẫu cho `pki.test.js`
+# Chứng thư mẫu cho `pki.test.js` và `trust.test.js`
 
-Các chứng thư ECDSA P-256 thật, hạn 20 năm, chỉ dùng trong test (`app/server/pki.test.js`). Khoá riêng **không** được lưu: test chỉ cần kiểm chuỗi, không ký gì.
+Các chứng thư ECDSA P-256 thật, hạn 20 năm, chỉ dùng trong test. Khoá riêng của các CA và gốc **không** được lưu. Chỉ bảy chứng thư lá có khoá riêng đi kèm (`<tên>.key.pem`) để `trust.test.js` ký gói mẫu: đó là **khoá giả chỉ cho test**, không chứng thư nào ở đây được tin ngoài test.
 
-| Tệp | Chủ thể | Do ai cấp |
+| Tệp | Chủ thể, URI SAN | Do ai cấp |
 | --- | --- | --- |
 | `goc.pem` | `Gốc VNeGov (mô phỏng)` | tự ký |
 | `goc-la.pem` | `Gốc lạ (mô phỏng)` | tự ký, không liên quan đến `goc.pem` |
-| `tinh-hcm.pem` | `CA TP.HCM (mô phỏng)`, URI SAN `urn:vnegov:tinh:hcm` | `goc.pem` |
-| `nha-phat-hanh-hcm.pem` | `Sở Tư pháp TP.HCM`, URI SAN `urn:vnegov:nha-phat-hanh:hcm` | `tinh-hcm.pem` |
+| `tinh-hcm.pem` | `CA TP.HCM (mô phỏng)`, `urn:vnegov:tinh:hcm` | `goc.pem` |
 | `tinh-hcm-csr.pem` | yêu cầu ký (CSR) của `tinh-hcm.pem`, cùng khoá | tự ký bằng khoá của `tinh-hcm.pem` |
 | `csr-khac-khoa.pem` | CSR `CA khoá khác (mô phỏng)` của một khoá không liên quan đến chứng thư nào | tự ký; dùng để kiểm kết quả liên thông sai khoá |
+| `nha-phat-hanh-hcm.pem` + `.key.pem` | `Sở Tư pháp TP.HCM`, `urn:vnegov:nha-phat-hanh:hcm` | `tinh-hcm.pem` |
+| `bo.pem` + `.key.pem` | `Bộ Tư pháp (mô phỏng)`, `urn:vnegov:nha-phat-hanh:quoc-gia` | `goc.pem` |
+| `hcm-gia-dong-nai.pem` + `.key.pem` | `Sở giả Đồng Nai`, `urn:vnegov:nha-phat-hanh:dong-nai` | `tinh-hcm.pem` (sai phạm vi) |
+| `hcm-gia-bo.pem` + `.key.pem` | `Bộ giả`, `urn:vnegov:nha-phat-hanh:quoc-gia` | `tinh-hcm.pem` (sai phạm vi) |
+| `hcm-ngoai.pem` + `.key.pem` | `Ngoài gốc giả`, `urn:vnegov:nha-phat-hanh:ngoai-x` | `tinh-hcm.pem` |
+| `hcm-khong-ky.pem` + `.key.pem` | `Không có digitalSignature`, `urn:vnegov:nha-phat-hanh:hcm`, keyUsage chỉ `keyAgreement` | `tinh-hcm.pem` |
+| `la-ngoai-cay.pem` + `.key.pem` | `Sở lạ`, `urn:vnegov:nha-phat-hanh:hcm` | `goc-la.pem` |
 | `goc-2.pem` | `Gốc thử 2 (mô phỏng)` | tự ký |
 | `la-khong-ca.pem` | `Lá không phải CA (mô phỏng)`, `CA:false`, **không** có keyUsage | `goc-2.pem` |
 | `cap-boi-la.pem` | `Cấp bởi lá (mô phỏng)` | khoá của `la-khong-ca.pem`, nên chuỗi này phải bị từ chối |
 
 ## Sinh lại
 
-Chạy trong một thư mục tạm (OpenSSL 3), rồi chép bốn tệp `.pem` vào đây, cùng `tinh-hcm.csr` thành `tinh-hcm-csr.pem` và xoá thư mục tạm cùng các khoá:
+Chạy trong thư mục này (`app/server/fixtures/pki`) bằng OpenSSL 3. Đoạn lệnh làm việc trong một thư mục tạm, kiểm từng chuỗi bằng `openssl verify`, chép 15 tệp `.pem` cùng 7 khoá lá vào đây rồi xoá thư mục tạm cùng mọi khoá CA:
 
 ```sh
-cat > ext.cnf <<'CNF'
-[tinh]
-basicConstraints = critical, CA:true
-keyUsage = critical, keyCertSign, cRLSign
-subjectKeyIdentifier = hash
-authorityKeyIdentifier = keyid
-subjectAltName = URI:urn:vnegov:tinh:hcm
-[la]
-basicConstraints = critical, CA:false
-keyUsage = critical, digitalSignature
-authorityKeyIdentifier = keyid
-subjectAltName = URI:urn:vnegov:nha-phat-hanh:hcm
-CNF
-for n in goc goc-la tinh-hcm nha-phat-hanh-hcm; do openssl ecparam -name prime256v1 -genkey -noout -out $n.key; done
-openssl req -new -x509 -utf8 -key goc.key -subj "/O=VNeGov (mô phỏng)/CN=Gốc VNeGov (mô phỏng)" -days 7300 -sha256 \
-  -addext "basicConstraints=critical,CA:true" -addext "keyUsage=critical,keyCertSign,cRLSign" -out goc.pem
-openssl req -new -x509 -utf8 -key goc-la.key -subj "/CN=Gốc lạ (mô phỏng)" -days 7300 -sha256 \
-  -addext "basicConstraints=critical,CA:true" -addext "keyUsage=critical,keyCertSign,cRLSign" -out goc-la.pem
-openssl req -new -utf8 -key tinh-hcm.key -subj "/CN=CA TP.HCM (mô phỏng)" -out tinh-hcm.csr
-openssl x509 -req -in tinh-hcm.csr -CA goc.pem -CAkey goc.key -set_serial 0x1001 -days 7300 -sha256 \
-  -extfile ext.cnf -extensions tinh -out tinh-hcm.pem
-openssl req -new -utf8 -key nha-phat-hanh-hcm.key -subj "/CN=Sở Tư pháp TP.HCM" -out nha-phat-hanh-hcm.csr
-openssl x509 -req -in nha-phat-hanh-hcm.csr -CA tinh-hcm.pem -CAkey tinh-hcm.key -set_serial 0x2001 -days 7300 -sha256 \
-  -extfile ext.cnf -extensions la -out nha-phat-hanh-hcm.pem
-openssl verify -CAfile goc.pem -untrusted tinh-hcm.pem nha-phat-hanh-hcm.pem
+set -e
+OUT=$PWD
+T=$(mktemp -d)
+cd "$T"
+key() { openssl ecparam -name prime256v1 -genkey -noout -out "$1.key"; }
+root() { # tên, chủ thể
+  key "$1"
+  openssl req -new -x509 -utf8 -key "$1.key" -subj "$2" -days 7300 -sha256 \
+    -addext "basicConstraints=critical,CA:true" -addext "keyUsage=critical,keyCertSign,cRLSign" -out "$1.pem"
+}
+issue() { # tên, CN, bên cấp, serial, rồi các dòng extension
+  n=$1 cn=$2 by=$3 serial=$4
+  shift 4
+  key "$n"
+  openssl req -new -utf8 -key "$n.key" -subj "/CN=$cn" -out "$n.csr"
+  printf '%s\n' '[x]' 'authorityKeyIdentifier = keyid' "$@" > ext.cnf
+  openssl x509 -req -in "$n.csr" -CA "$by.pem" -CAkey "$by.key" -set_serial "$serial" -days 7300 -sha256 \
+    -extfile ext.cnf -extensions x -out "$n.pem"
+}
+LA='basicConstraints = critical, CA:false'
+KY='keyUsage = critical, digitalSignature'
+root goc "/O=VNeGov (mô phỏng)/CN=Gốc VNeGov (mô phỏng)"
+root goc-la "/CN=Gốc lạ (mô phỏng)"
+root goc-2 "/CN=Gốc thử 2 (mô phỏng)"
+issue tinh-hcm "CA TP.HCM (mô phỏng)" goc 0x1001 'basicConstraints = critical, CA:true' \
+  'keyUsage = critical, keyCertSign, cRLSign' 'subjectKeyIdentifier = hash' 'subjectAltName = URI:urn:vnegov:tinh:hcm'
+issue bo "Bộ Tư pháp (mô phỏng)" goc 0x1002 "$LA" "$KY" 'subjectAltName = URI:urn:vnegov:nha-phat-hanh:quoc-gia'
+issue nha-phat-hanh-hcm "Sở Tư pháp TP.HCM" tinh-hcm 0x2001 "$LA" "$KY" 'subjectAltName = URI:urn:vnegov:nha-phat-hanh:hcm'
+issue hcm-gia-dong-nai "Sở giả Đồng Nai" tinh-hcm 0x2002 "$LA" "$KY" 'subjectAltName = URI:urn:vnegov:nha-phat-hanh:dong-nai'
+issue hcm-gia-bo "Bộ giả" tinh-hcm 0x2003 "$LA" "$KY" 'subjectAltName = URI:urn:vnegov:nha-phat-hanh:quoc-gia'
+issue hcm-ngoai "Ngoài gốc giả" tinh-hcm 0x2004 "$LA" "$KY" 'subjectAltName = URI:urn:vnegov:nha-phat-hanh:ngoai-x'
+issue hcm-khong-ky "Không có digitalSignature" tinh-hcm 0x2005 "$LA" 'keyUsage = critical, keyAgreement' \
+  'subjectAltName = URI:urn:vnegov:nha-phat-hanh:hcm'
+issue la-ngoai-cay "Sở lạ" goc-la 0x4001 "$LA" "$KY" 'subjectAltName = URI:urn:vnegov:nha-phat-hanh:hcm'
+issue la-khong-ca "Lá không phải CA (mô phỏng)" goc-2 0x3001 "$LA"
+issue cap-boi-la "Cấp bởi lá (mô phỏng)" la-khong-ca 0x3002 "$LA"
+key khac
+openssl req -new -utf8 -key khac.key -subj "/CN=CA khoá khác (mô phỏng)" -out csr-khac-khoa.pem
+for n in nha-phat-hanh-hcm bo hcm-gia-dong-nai hcm-gia-bo hcm-ngoai hcm-khong-ky; do
+  openssl verify -CAfile goc.pem -untrusted tinh-hcm.pem "$n.pem"
+done
+openssl verify -CAfile goc-la.pem la-ngoai-cay.pem
+openssl verify -CAfile goc-2.pem la-khong-ca.pem
+for n in goc goc-la goc-2 tinh-hcm bo nha-phat-hanh-hcm hcm-gia-dong-nai hcm-gia-bo hcm-ngoai hcm-khong-ky \
+  la-ngoai-cay la-khong-ca cap-boi-la csr-khac-khoa; do cp "$n.pem" "$OUT/"; done
+cp tinh-hcm.csr "$OUT/tinh-hcm-csr.pem"
+for n in nha-phat-hanh-hcm bo hcm-gia-dong-nai hcm-gia-bo hcm-ngoai hcm-khong-ky la-ngoai-cay; do
+  openssl pkey -in "$n.key" -out "$OUT/$n.key.pem"
+done
+cd "$OUT"
+rm -rf "$T"
 ```
 
-Ba chứng thư cuối (kiểm rằng bên cấp phải là CA, kể cả khi thiếu keyUsage) sinh riêng:
-
-```sh
-cat > ext.cnf <<'CNF'
-[khong-ca]
-basicConstraints = critical, CA:false
-authorityKeyIdentifier = keyid
-CNF
-for n in goc-2 la-khong-ca cap-boi-la; do openssl ecparam -name prime256v1 -genkey -noout -out $n.key; done
-openssl req -new -x509 -utf8 -key goc-2.key -subj "/CN=Gốc thử 2 (mô phỏng)" -days 7300 -sha256 \
-  -addext "basicConstraints=critical,CA:true" -addext "keyUsage=critical,keyCertSign,cRLSign" -out goc-2.pem
-openssl req -new -utf8 -key la-khong-ca.key -subj "/CN=Lá không phải CA (mô phỏng)" -out la-khong-ca.csr
-openssl x509 -req -in la-khong-ca.csr -CA goc-2.pem -CAkey goc-2.key -set_serial 0x3001 -days 7300 -sha256 \
-  -extfile ext.cnf -extensions khong-ca -out la-khong-ca.pem
-openssl req -new -utf8 -key cap-boi-la.key -subj "/CN=Cấp bởi lá (mô phỏng)" -out cap-boi-la.csr
-openssl x509 -req -in cap-boi-la.csr -CA la-khong-ca.pem -CAkey la-khong-ca.key -set_serial 0x3002 -days 7300 -sha256 \
-  -extfile ext.cnf -extensions khong-ca -out cap-boi-la.pem
-```
-
-Muốn có `csr-khac-khoa.pem` mới, sinh một khoá P-256 khác và chạy `openssl req -new -utf8 -key k.key -subj "/CN=CA khoá khác (mô phỏng)" -out csr-khac-khoa.pem`, rồi xoá khoá.
-
-Sinh lại thì test vẫn chạy, vì test đọc hạn của chứng thư thay vì ghi cứng ngày.
+Sinh lại thì test vẫn chạy, vì test đọc hạn và chủ thể từ chứng thư thay vì ghi cứng.
