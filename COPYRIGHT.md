@@ -104,6 +104,9 @@ Build-time packages pulled in by Next.js, not stored in this repository and not 
 
 ## Transitive npm packages
 
-`app/package-lock.json` locks 118 runtime packages and 58 build-time packages, each with its `license` field. The signing libraries bring in `@noble/hashes` (MIT), `@peculiar/utils` (MIT) and `bytestreamjs` (BSD-3-Clause). All of them are under licenses compatible with Apache-2.0: MIT, ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0 and OFL-1.1 (fonts).
+`app/package-lock.json` locks 118 runtime packages and 58 build-time packages (19 always installed, 39 optional), each with its `license` field. The signing libraries bring in `@noble/hashes` (MIT), `@peculiar/utils` (MIT) and `bytestreamjs` (BSD-3-Clause).
+
+- Runtime packages, shipped in the `app` image: MIT, ISC, Apache-2.0, BSD-3-Clause, BlueOak-1.0.0, 0BSD, `pako` (MIT AND Zlib) and `node-forge` (`(BSD-3-Clause OR GPL-2.0)`, used under BSD-3-Clause). All are compatible with Apache-2.0.
+- Build-time packages, used by `next build`, which bundles what the web client needs (React, the fonts) into `web/out`: the same licenses plus OFL-1.1 (the two fonts), CC-BY-4.0 (`caniuse-lite`, browser support data read during the build) and LGPL-3.0-or-later. The LGPL packages are the optional image-processing binaries of `sharp`, an optional dependency of `next`: `@img/sharp-libvips-*` (LGPL-3.0-or-later), `@img/sharp-win32-*` (Apache-2.0 AND LGPL-3.0-or-later) and `@img/sharp-wasm32` (Apache-2.0 AND LGPL-3.0-or-later AND MIT). npm installs only the one for the build machine. The web client is a static export with `images: { unoptimized: true }`, so `sharp` processes nothing, and `app/Dockerfile` runs `npm prune --omit=dev` before copying `node_modules` into the runtime image, so none of these packages, nor `caniuse-lite`, is in it.
 
 ... see copyright information at the header of each source file, and `REUSE.toml` for files that cannot carry a header.

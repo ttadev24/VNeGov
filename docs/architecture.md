@@ -167,7 +167,7 @@ Một thủ tục đóng được thành gói `.tar.gz` ký số (định dạng
 | `api.package_sources` | Nguồn: địa chỉ gốc, bật hoặc tắt, bản đệm danh mục của lần đọc tốt gần nhất, lỗi gần nhất |
 | `api.packages` | Gói đang giữ, khoá chính `(code, publisher_id, version)`; manifest, chữ ký, sha256, tên tệp và khoá trong SeaweedFS (`packages/<tên tệp>`). `signer` (tên, nhà phát hành, số sê-ri, dấu vân tay, hạn, chuỗi PEM) và `revocation` (`ok` hoặc `chua-kiem` lúc nhận; gói bị thu hồi thì không được nhận) |
 | `api.installations` | Gói đang chạy của từng thủ tục (`package_ref`), lớp quốc gia đang ghép (`national_ref`), gói trước đó (`previous`), gói hẹn và ngày hẹn (`scheduled`, `scheduled_from`). Thủ tục không có dòng ở đây là thủ tục chưa đóng gói |
-| `api.package_events` | Sổ cài gói chỉ thêm, nối chuỗi băm SHA-256 như `document_events`: `cai`, `hen`, `nang-cap`, `go`, `quay-lai`, `tu-choi`. `api.verify_package_ledger()` duyệt cả chuỗi |
+| `api.package_events` | Sổ cài gói chỉ thêm, nối chuỗi băm SHA-256 như `document_events`: `cai`, `hen`, `nang-cap`, `go`, `quay-lai`, `tu-choi`, `lay-ve` (lấy về gói quốc gia chưa kiểm được thu hồi, thêm ở migration `007`). `api.verify_package_ledger()` duyệt cả chuỗi |
 
 `api.services` giữ nguyên vai trò: dòng ở đó là phiên bản đang chạy, nên danh mục, biểu mẫu và trợ lý không phải sửa.
 
@@ -228,11 +228,11 @@ Người ký mang hai `OU`: `vai-tro:goi` hoặc `vai-tro:giay`, và `nha-phat-h
 1. Thiếu `manifest.chain.pem`: `Gói theo định dạng cũ, hãy ký lại bằng chứng thư mới`.
 2. Chuỗi tới gốc của instance, vai `goi`, nhà phát hành của CA trùng của người ký: sai thì `Chứng thư của <tên> không thuộc gốc tin cậy (mô phỏng) của instance này`, `… không dùng để ký gói` hoặc `… không do nhà phát hành của nó cấp`.
 3. Chữ ký trên `manifest.yaml`: sai thì `Chữ ký không hợp lệ: gói đã bị thay đổi sau khi <tên> ký`.
-4. Hạn của người ký, CA và gốc tại lúc nhận (bản đã giữ thì không xét hạn nữa).
+4. Hạn của người ký, CA và gốc tại lúc nhận. Chỉ hai lần đọc lại không xét hạn, và cũng không hỏi thu hồi: Quay lại, và một bản đã giữ đọc lại để ghép lớp nền, so sánh hay xem trước. Cài lại một gói đã giữ (ví dụ sau khi gỡ) là một lần nhận mới, xét hạn và thu hồi như gói tải về.
 5. Dựng lại tar từ các phần đã đọc và so từng byte với tệp nhận được (chữ ký base64 chuẩn, chuỗi đúng cách viết, phần đầu gzip cố định, không có byte thừa); khác thì cùng câu chữ ký không hợp lệ. Luồng nén deflate không được so (`shortcut` trong `tar.js`).
 6. Manifest, danh sách tệp, băm từng tệp, và `nha_phat_hanh` phải trùng nhà phát hành của chuỗi: sai thì `Gói tự nhận là <a> nhưng được ký bởi <b>`.
 
-Sau đó `install` hỏi thu hồi trong bản đệm CRL, không gọi mạng: `thu-hoi` thì từ chối (`Chứng thư của <tên> đã bị thu hồi`), `chua-kiem` thì vẫn nhận, ghi `revocation = 'chua-kiem'` và lý do `Chưa kiểm được thu hồi` vào sổ cài. Hạn và thu hồi chỉ xét lúc nhận; thẻ Đã cài ghi chú khi người ký của gói đang chạy hết hạn hoặc bị thu hồi sau đó.
+Sau đó `install` hỏi thu hồi trong bản đệm CRL, không gọi mạng: `thu-hoi` thì từ chối (`Chứng thư của <tên> đã bị thu hồi`), `chua-kiem` thì vẫn nhận, ghi `revocation = 'chua-kiem'` và lý do `Chưa kiểm được thu hồi` vào sổ cài, cả khi chỉ lớp quốc gia vừa nhận chưa kiểm được; lấy về một gói quốc gia chưa kiểm được thu hồi ghi sự kiện `lay-ve` với cùng lý do. Bản đệm CRL cũ hơn `CRL_CACHE_HOURS` mà không tải lại được chỉ còn chứng minh được việc đã thu hồi: số sê-ri có trong đó thì `thu-hoi`, không có thì `chua-kiem`. Hạn và thu hồi xét lúc nhận; thẻ Đã cài ghi chú khi người ký của gói đang chạy hết hạn hoặc bị thu hồi sau đó, và hiện `Chưa kiểm được thu hồi` của gói, của lớp quốc gia bên dưới và của gói quốc gia đã lấy về.
 
 **Ký và kiểm giấy.** Worker `issue-document` nạp người ký của phường trước khi dựng PDF, nên OpenBao tắt thì việc thất bại mà chưa lưu gì. `renderConfirmation` vẽ khối chữ ký nhìn thấy được ("Ký số bởi: UBND …", `Gốc tin cậy mô phỏng`, thời điểm ký) và chỗ giữ chữ ký `SubFilter ETSI.CAdES.detached`; `signPdf` (`pades.js`) ký bằng `@signpdf` qua một PKCS#12 dựng trong bộ nhớ, nhúng chứng thư người ký và CA (không nhúng gốc). Băm SHA-256 ghi vào sổ là băm của tệp đã ký. `verifyPdf` không gọi mạng trừ khi tra thu hồi:
 

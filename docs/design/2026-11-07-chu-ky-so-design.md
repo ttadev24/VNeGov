@@ -39,7 +39,7 @@ M03 thay bằng **một chuỗi tin cậy chung** cho hai việc: ký gói thủ
 
 - CA thật: gốc tin cậy là **mô phỏng**. Triển khai thật thay bằng chứng thư của Ban Cơ yếu Chính phủ qua cấu hình (mục 9), không sửa mã. Nhập chứng thư người ký thật vào OpenBao: ngoài phạm vi, chỉ ghi cách làm tay.
 - Dấu thời gian đáng tin (TSA), PAdES-LT/LTA, OCSP, HSM, xoay khoá có giao diện.
-- OpenBao Transit (khoá không rời OpenBao): bạn đã chọn để ứng dụng giữ khoá. **Không được nói** "khoá không rời OpenBao" trên sân khấu hay trong tài liệu.
+- OpenBao Transit (OpenBao giữ khoá và ký qua API): bạn đã chọn để ứng dụng giữ khoá. **Không được nói** rằng khoá ký không rời nơi lưu của nó, trên sân khấu hay trong tài liệu.
 - Chuyển mọi bí mật hệ thống: chỉ bí mật của chính `app` (mục 8). Mật khẩu PostgreSQL, Keycloak, Flowable, APISIX phải có trước khi OpenBao chạy nên vẫn ở `.env`.
 - Hiện chữ ký là "hợp lệ" trong Adobe Reader: gốc mô phỏng không nằm trong danh sách tin cậy của trình đọc, nên trình đọc sẽ báo chưa xác minh được danh tính người ký. Đây là hành vi đúng và phải được nêu trong tài liệu.
 

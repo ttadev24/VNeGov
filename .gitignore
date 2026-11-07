@@ -10,3 +10,6 @@ docs/notes/
 .superpowers/
 .connect-deploy
 idea/
+# Private keys written by docs/guides/thay-goc-tin-cay.md in the repository root
+nguoi-ky.json
+nguoi-ky.key

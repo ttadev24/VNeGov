@@ -77,7 +77,7 @@ function DropBox({ label, note, status, onFile, className = '', children }) {
   )
 }
 
-// The file never leaves the browser: only its SHA-256 is compared with the ledger.
+// This box keeps the file in the browser and compares only its SHA-256 with the ledger; the signature check below uploads it to /public/verify-pdf.
 function Checker({ expected }) {
   const [result, setResult] = useState(null)
 
