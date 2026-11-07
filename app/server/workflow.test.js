@@ -422,10 +422,26 @@ test('a return for supplement records the step it came from, and the outcome is 
   state.task = { ...state.task, taskDefinitionKey: 'ky' }
   state.user = lanhdao
   assert.equal((await call('/api/tasks/t1', { decision: 'tra-ve', comment: 'Thiếu chữ ký' })).statusCode, 200)
-  assert.equal(sent().result, undefined)
+  assert.equal(sent().result, '')
   assert.equal((await call('/api/tasks/t1', { decision: 'duyet' })).statusCode, 200)
   assert.deepEqual(state.writes.pop().body.variables.map((v) => [v.name, v.value]),
     [['decision', 'duyet'], ['comment', ''], ['ky_by', 'lanhdao.saigon'], ['result', 'duyet']])
+})
+
+test('a send-back after a failed issue clears the earlier approval, so the citizen sees the case as open again', async (t) => {
+  const { state, call } = await fixture(t, { user: lanhdao, requests: [{ id: 1, process_instance_id: 'p1', title: 'Đăng ký khai sinh' }] })
+  // ky approved, the issue step failed and BPMN returned the case to ky with result still 'duyet'.
+  state.task = { ...state.task, taskDefinitionKey: 'ky' }
+  state.vars = { ...state.vars, result: 'duyet' }
+  assert.equal((await call('/api/tasks/t1', { decision: 'tra-ve', comment: 'Cấp giấy lỗi, xem lại' })).statusCode, 200)
+  const result = state.writes.pop().body.variables.find((v) => v.name === 'result')
+  assert.deepEqual(result, { name: 'result', type: 'string', value: '' })
+  state.user = { username: 'dan.an', roles: ['citizen'], wardCode: null, token: 'user' }
+  state.variablesByProcess = { p1: { initiator: 'dan.an', result: '' } }
+  state.task = { ...state.task, taskDefinitionKey: 'tham-dinh' }
+  assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'dang-xu-ly')
+  state.task = { ...state.task, taskDefinitionKey: 'supplement', assignee: 'dan.an' }
+  assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'can-bo-sung')
 })
 
 test('choosing verification adds the branch hours to the case deadline once', async (t) => {

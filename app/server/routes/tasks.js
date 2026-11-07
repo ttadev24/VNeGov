@@ -34,7 +34,8 @@ const STEPS = {
 export const STAFF_STEPS = Object.keys(STEPS)
 const NEEDS_REASON = ['tra-lai', 'tu-choi', 'tra-ve', 'xong']
 const MAX_REASON = 500
-const RESULT = { ky: { duyet: 'duyet' }, 'tham-dinh': { 'tu-choi': 'tu-choi' } }
+// A send-back clears an approval left by a failed issue (BPMN notIssued returns to ky), so the case reads as undecided again.
+const RESULT = { ky: { duyet: 'duyet', 'tra-ve': '' }, 'tham-dinh': { 'tu-choi': 'tu-choi' } }
 const parseNotes = (json) => { try { return JSON.parse(json) } catch { return [] } }
 const byName = (vars) => Object.fromEntries(vars.map((x) => [x.name, x.value]))
 
@@ -135,7 +136,7 @@ export default async function taskRoutes(app, { gw, bffToken, catalog: { startFo
     return [
       // The gateway after `supplement` sends the case back to the step that asked for it.
       ...(decision === 'tra-lai' ? [{ name: 'supplementFrom', type: 'string', value: key }] : []),
-      ...(result ? [{ name: 'result', type: 'string', value: result }] : []),
+      ...(result !== undefined ? [{ name: 'result', type: 'string', value: result }] : []),
       // The branch adds its hours once; a later round of appraisal does not add them again.
       ...(decision === 'xac-minh' && !v.xac_minh_da_cong ? [
         { name: 'deadlineAt', type: 'string', value: addBranchHours(new Date(v.deadlineAt), flow.xacMinh.so_gio, calendar).toISOString() },
