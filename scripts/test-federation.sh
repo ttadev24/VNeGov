@@ -37,9 +37,18 @@ DONG_NAI_ALIAS=http://app-dong-nai:8000
 MAX_INSTALL_MS=30000
 INSTALL_STEPS='fetch verify schema compose guards deploy ledger'
 UNREACHABLE='Không kết nối được'
+HCM_CN='Sở Tư pháp TP.HCM'
+HCM_NEXT_REF=1.001193/hcm@1.0.0 # published while the national instance is stopped
+NGOAI=ngoai-thu-nghiem
+NGOAI_NAME='Trường thử nghiệm (ngoài gốc)'
+NGOAI_REF=1.000894/$NGOAI@1.0.0
+NGOAI_ALIAS=http://ngoai-thu-nghiem/ngoai # compose.ngoai.yml serves $work/web on the federation network
+REPLAY_ALIAS=http://ngoai-thu-nghiem/phat-lai
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/thu-tuc" "$work/web/ngoai" "$work/web/phat-lai/packages" "$work/old"
+ngoai() { NGOAI_DIR="$work/web" docker compose -p vnegov-ngoai -f compose.ngoai.yml "$@"; }
+trap 'ngoai down >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 
 fail() { echo "FAIL $1"; exit 1; }
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else fail "$1 (expected $2, got $3)"; fi; }
@@ -52,6 +61,7 @@ token() { # <keycloak port> <user> <id>
 get() { curl -s --max-time 120 -H "Authorization: Bearer $2" "$1/api$3"; } # app token path
 post() { curl -s --max-time 120 -H "Authorization: Bearer $2" -H 'Content-Type: application/json' -d "$4" "$1/api$3"; } # app token path body
 put() { curl -s --max-time 120 -X PUT -H "Authorization: Bearer $2" -H 'Content-Type: application/json' -d "$4" "$1/api$3"; } # app token path body
+send() { curl -s -o "$work/reply.json" -w '%{http_code}' --max-time 120 -H "Authorization: Bearer $2" -H 'Content-Type: application/json' -d "$4" "$1/api$3"; } # app token path body: prints the status, the body is in reply.json
 upload() { curl -s --max-time 120 -H "Authorization: Bearer $2" -H 'Content-Type: application/gzip' --data-binary "@$3" "$1/api/packages/upload${4:-}"; } # app token file [query]
 # Prints true, or the refused line so a failed check shows why.
 finished() { tail -1 "$1" | jq -c 'if .done then true else . end'; }
@@ -83,6 +93,26 @@ for id in hcm dong-nai; do
 done
 
 for id in quoc-gia hcm dong-nai; do stack "$id" up -d --build; done
+
+# An outside publisher signs a procedure folder with its own Ed25519 key and serves it from a static web server.
+docker run --rm --user "$(id -u):$(id -g)" -v "$work/thu-tuc:/out" --entrypoint node hcm-app --input-type=module -e '
+import { writeFileSync } from "node:fs"
+import { stringify } from "yaml"
+import { defaultFlow, provinceFiles } from "./server/layers.js"
+import { articleId, readData } from "./server/seed.js"
+const { laws, services } = readData()
+const articles = laws.flatMap((l) => l.articles.map((a) => ({ id: articleId(l.slug, a), text: a.text })))
+const service = services.find((s) => s.identifier === "1.000894")
+for (const [name, bytes] of provinceFiles({ ...service, "x:flow": defaultFlow(service.processingTime) }, null, articles)) writeFileSync(`/out/${name}`, bytes)
+const manifest = { dinh_dang: 1, ma: service.identifier, ten: service.name, phien_ban: "1.0.0", lop: "tinh", hieu_luc_tu: "2026-11-01", tham_dinh: false, dua_tren: { quoc_gia: null, tinh: null } }
+writeFileSync("/out/manifest.yaml", stringify(manifest))
+'
+check "ky-goi-ngoai refuses a publisher id of the certificate tree" 1 "$(VNEGOV_APP_IMAGE=hcm-app ./scripts/ky-goi-ngoai.sh "$work/thu-tuc" hcm "$NGOAI_NAME" "$work/sai" "$work/khoa-sai.key" >/dev/null 2>&1; echo $?)"
+signed=$(VNEGOV_APP_IMAGE=hcm-app ./scripts/ky-goi-ngoai.sh "$work/thu-tuc" "$NGOAI" "$NGOAI_NAME" "$work/web/ngoai" "$work/khoa-$NGOAI.key")
+ngoai_fp=$(sed -n "s/^Dấu vân tay của $NGOAI: //p" <<<"$signed")
+check "ky-goi-ngoai writes the package and the signed catalog" "1.000894-$NGOAI-1.0.0.tar.gz catalog.jsonld catalog.jsonld.sig" "$(ls "$work/web/ngoai/packages" | xargs)"
+check "ky-goi-ngoai keeps the key outside the served folder, owner-only" "-rw-------|0" "$(ls -l "$work/khoa-$NGOAI.key" | cut -c1-10)|$(find "$work/web" -name '*.key' | wc -l | xargs)"
+ngoai up -d --wait
 
 wait_ready hcm "$HCM" 8180 quantri
 wait_ready dong-nai "$DONG_NAI" 8280 quantri.dongnai
@@ -152,8 +182,26 @@ hcm=$(token 8180 quantri hcm)
 dongnai=$(token 8280 quantri.dongnai dong-nai)
 check "Đồng Nai starts without the procedure" 0 "$(sql dong-nai "select count(*) from api.services where code = '2.000815'")"
 
-fingerprint=$(post "$DONG_NAI" "$dongnai" /sources/preview "{\"url\":\"$HCM_ALIAS\"}" | jq -r .fingerprint)
-check "Đồng Nai adds the TP.HCM source" hcm "$(post "$DONG_NAI" "$dongnai" /sources "{\"url\":\"$HCM_ALIAS\",\"fingerprint\":\"$fingerprint\"}" | jq -r .publisher_id)"
+# A catalog signed through the certificate tree is added by its URL alone (spec 13.6, first part).
+check "the TP.HCM catalog is signed by its certificate" "chung-thu|$HCM_CN" "$(post "$DONG_NAI" "$dongnai" /sources/preview "{\"url\":\"$HCM_ALIAS\"}" | jq -r '"\(.path)|\(.signer.cn)"')"
+check "Đồng Nai adds the TP.HCM source by its URL alone" "hcm true" "$(post "$DONG_NAI" "$dongnai" /sources "{\"url\":\"$HCM_ALIAS\"}" | jq -r '"\(.publisher_id) \(.catalog_signed)"')"
+
+# A second URL serves a copy of the TP.HCM catalog; it is kept now to be served again once TP.HCM has signed a newer one.
+curl -sf --max-time 30 "$HCM/packages/catalog.jsonld" -o "$work/old/catalog.jsonld"
+curl -sf --max-time 30 "$HCM/packages/catalog.jsonld.sig" -o "$work/old/catalog.jsonld.sig"
+check "the saved .sig covers the saved catalog" "$(sha256sum "$work/old/catalog.jsonld" | awk '{print $1}')" "$(jq -r .sha256 "$work/old/catalog.jsonld.sig")"
+cp "$work/old/"* "$work/web/phat-lai/packages/"
+replay=$(post "$DONG_NAI" "$dongnai" /sources "{\"url\":\"$REPLAY_ALIAS\"}")
+check "Đồng Nai adds the copy of the TP.HCM catalog" hcm "$(jq -r .publisher_id <<<"$replay")"
+replay_id=$(jq -r .id <<<"$replay")
+
+# The outside publisher is trusted by the fingerprint its owner passed on (spec 13.6, second part).
+check "the outside catalog is signed by its key" "dau-van-tay $ngoai_fp" "$(post "$DONG_NAI" "$dongnai" /sources/preview "{\"url\":\"$NGOAI_ALIAS\"}" | jq -r '"\(.path) \(.fingerprint)"')"
+check "Đồng Nai refuses the outside source without its fingerprint" 400 "$(send "$DONG_NAI" "$dongnai" /sources "{\"url\":\"$NGOAI_ALIAS\"}")"
+check "Đồng Nai adds the outside source with its fingerprint" "$NGOAI" "$(post "$DONG_NAI" "$dongnai" /sources "{\"url\":\"$NGOAI_ALIAS\",\"fingerprint\":\"$ngoai_fp\"}" | jq -r .publisher_id)"
+check "the Kho lists the outside package as trusted by fingerprint" "dau-van-tay $ngoai_fp" "$(get "$DONG_NAI" "$dongnai" '/packages?q=1.000894' | jq -r --arg ref "$NGOAI_REF" '.packages[] | select(.ref == $ref) | "\(.signature.status) \(.signature.fingerprint)"')"
+post "$DONG_NAI" "$dongnai" /packages/install "{\"ref\":\"$NGOAI_REF\"}" > "$work/install-ngoai.ndjson"
+check "Đồng Nai installs the outside package" true "$(finished "$work/install-ngoai.ndjson")"
 
 post "$HCM" "$hcm" /sources/refresh '{}' >/dev/null
 check "TP.HCM pulls the national package" "$NATIONAL_REF" "$(post "$HCM" "$hcm" /packages/pull "{\"ref\":\"$NATIONAL_REF\"}" | jq -r .ref)"
@@ -163,8 +211,21 @@ hcm=$(token 8180 quantri hcm)
 check "TP.HCM locks the national fields in the Studio" true "$(get "$HCM" "$hcm" /designer/services | jq '.[] | select(.code == "2.000815") | .package.locked | index("processingTime") != null')"
 check "TP.HCM publishes its package from the Studio" "$HCM_REF" "$(post "$HCM" "$hcm" /designer/services/2.000815/publish '{}' | jq -r .ref)"
 
+# Replay: the copy first serves the newer TP.HCM pair, then the one saved before; the older is refused and the cache kept.
+replay_row() { jq -c --argjson id "$replay_id" '.[] | select(.id == $id) | {last_error, catalog_modified}' "$work/sources.json"; }
+curl -sf --max-time 30 "$HCM/packages/catalog.jsonld" -o "$work/web/phat-lai/packages/catalog.jsonld"
+curl -sf --max-time 30 "$HCM/packages/catalog.jsonld.sig" -o "$work/web/phat-lai/packages/catalog.jsonld.sig"
 post "$DONG_NAI" "$dongnai" /sources/refresh '{}' > "$work/sources.json"
-check "both sources are healthy" "hcm quoc-gia" "$(jq -r '[.[] | select(.last_error == null and .last_ok_at != null) | .publisher_id] | sort | join(" ")' "$work/sources.json")"
+newer=$(replay_row)
+check "the copy takes the newer TP.HCM catalog" null "$(jq -r .last_error <<<"$newer")"
+cp "$work/old/"* "$work/web/phat-lai/packages/"
+post "$DONG_NAI" "$dongnai" /sources/refresh '{}' > "$work/sources.json"
+check "the older catalog is refused as a replay" true "$(replay_row | jq '.last_error | contains("có thể bị phát lại")')"
+check "the refused replay keeps the newer catalog" "$(jq -r .catalog_modified <<<"$newer")" "$(replay_row | jq -r .catalog_modified)"
+check "Đồng Nai turns the copy off" false "$(curl -s --max-time 30 -X PATCH -H "Authorization: Bearer $dongnai" -H 'Content-Type: application/json' -d '{"enabled":false}' "$DONG_NAI/api/sources/$replay_id" | jq .enabled)"
+
+post "$DONG_NAI" "$dongnai" /sources/refresh '{}' > "$work/sources.json"
+check "every enabled source is healthy" "hcm $NGOAI quoc-gia" "$(jq -r '[.[] | select(.enabled and .last_error == null and .last_ok_at != null) | .publisher_id] | sort | join(" ")' "$work/sources.json")"
 
 stack quoc-gia stop
 
@@ -173,11 +234,16 @@ stack hcm restart app >/dev/null 2>&1
 pki_get "$HCM" tinh.crt "$work/tinh-hcm-2.pem"
 check "pki: TP.HCM restarts without the national instance" running "$(docker inspect -f '{{.State.Status}}' "$(stack hcm ps -q app)")"
 check "pki: TP.HCM keeps its CA across the restart" "$(serial "$work/tinh-hcm.pem")" "$(serial "$work/tinh-hcm-2.pem")"
+# Signing needs only the province's own OpenBao (spec 13.7, package part).
+hcm=$(token 8180 quantri hcm)
+check "TP.HCM publishes a new package with the national instance stopped" "$HCM_NEXT_REF" "$(post "$HCM" "$hcm" /designer/services/1.001193/publish '{}' | jq -r .ref)"
 
 post "$DONG_NAI" "$dongnai" /sources/refresh '{}' > "$work/sources.json"
 check "national source reports the outage" "$UNREACHABLE" "$(jq -r '.[] | select(.publisher_id == "quoc-gia") | .last_error' "$work/sources.json")"
-check "TP.HCM source stays healthy" null "$(jq -r '.[] | select(.publisher_id == "hcm") | .last_error' "$work/sources.json")"
-check "the TP.HCM package is listed" 1 "$(get "$DONG_NAI" "$dongnai" /packages | jq --arg ref "$HCM_REF" '[.packages[] | select(.ref == $ref and .trusted)] | length')"
+check "TP.HCM source stays healthy" null "$(jq -r --arg url "$HCM_ALIAS" '.[] | select(.url == $url) | .last_error' "$work/sources.json")"
+listed() { get "$DONG_NAI" "$dongnai" /packages | jq -r --arg ref "$1" '.packages[] | select(.ref == $ref) | "\(.signature.status) \(.signature.cn)"'; }
+check "the TP.HCM package is listed as signed by its certificate" "chung-thu $HCM_CN" "$(listed "$HCM_REF")"
+check "the package TP.HCM signed with the national instance stopped is listed" "chung-thu $HCM_CN" "$(listed "$HCM_NEXT_REF")"
 
 dongnai=$(token 8280 quantri.dongnai dong-nai)
 post "$DONG_NAI" "$dongnai" /packages/install "{\"ref\":\"$HCM_REF\"}" > "$work/install.ndjson"
@@ -233,6 +299,50 @@ check "services did not change" "$services_before" "$(services_hash)"
 check "ledger records the refusal" "$((refusals_before + 1))" "$(refusals)"
 check "ledger chain holds" true "$(sql dong-nai "select api.verify_package_ledger() ->> 'ok'")"
 
+# One byte of manifest.yaml changes: every file still matches the manifest, so the signature is what catches it (spec 13.4).
+last_refusal() { sql dong-nai "select reason from api.package_events where kind = 'tu-choi' order by seq desc limit 1"; }
+stack hcm exec -T app node --input-type=module -e '
+import { readPackage } from "./server/package.js"
+import { packTar } from "./server/tar.js"
+const res = await fetch("http://localhost:8000/packages/2.000815-hcm-1.0.0.tar.gz")
+if (!res.ok) throw new Error(`package: HTTP ${res.status}`)
+const pkg = readPackage(Buffer.from(await res.arrayBuffer()))
+const manifest = Buffer.from(pkg.manifestBytes)
+// The first ASCII letter of the name changes case, so the YAML still reads and only the signed bytes differ.
+let i = manifest.indexOf("ten: ") + 5
+while (manifest[i] < 0x61 || manifest[i] > 0x7a) i++
+manifest[i] ^= 0x20
+const meta = [["manifest.yaml", manifest], ["manifest.sig", Buffer.from(pkg.signature + "\n")], ["manifest.chain.pem", Buffer.from(pkg.chainPem)]]
+process.stdout.write(packTar([...meta, ...pkg.files]).toString("base64"))
+' | base64 -d > "$work/manifest-changed.tar.gz"
+services_before=$(services_hash)
+refusals_before=$(refusals)
+dongnai=$(token 8280 quantri.dongnai dong-nai)
+refused=$(upload "$DONG_NAI" "$dongnai" "$work/manifest-changed.tar.gz" | tail -1)
+check "a changed manifest is refused with the signer's name" "400 Gói đã bị thay đổi sau khi $HCM_CN ký." "$(jq -r '"\(.status) \(.message)"' <<<"$refused")"
+check "the ledger records the changed manifest" "$((refusals_before + 1))|Gói đã bị thay đổi sau khi $HCM_CN ký." "$(refusals)|$(last_refusal)"
+
+# TP.HCM's own key signs a package that claims to be Đồng Nai's: the chain is valid, its scope is not (spec 13.5).
+stack hcm exec -T app node --input-type=module -e '
+import { buildPackage, readPackage } from "./server/package.js"
+import { createSigner, ensureLeaf, trustRoots } from "./server/pki.js"
+import { vaultFromEnv } from "./server/vault.js"
+const vault = vaultFromEnv()
+const rootPems = await trustRoots(process.env, vault)
+const key = "nha-phat-hanh-hcm"
+const leaf = await ensureLeaf(vault, { key, mount: "pki-tinh", cn: "Sở Tư pháp TP.HCM", uri: "urn:vnegov:nha-phat-hanh:hcm", ttl: "17520h" })
+const res = await fetch("http://localhost:8000/packages/2.000815-hcm-1.0.0.tar.gz")
+if (!res.ok) throw new Error(`package: HTTP ${res.status}`)
+const { manifest: { tep: _, ...manifest }, files } = readPackage(Buffer.from(await res.arrayBuffer()))
+const gz = await buildPackage({ ...manifest, nha_phat_hanh: "dong-nai", phien_ban: "9.0.0" }, files, createSigner(vault, { key, leaf, rootPems }))
+process.stdout.write(gz.toString("base64"))
+' | base64 -d > "$work/wrong-scope.tar.gz"
+refused=$(upload "$DONG_NAI" "$dongnai" "$work/wrong-scope.tar.gz" | tail -1)
+check "a package outside its signer's scope is refused" "400 $HCM_CN không có quyền phát hành gói của dong-nai." "$(jq -r '"\(.status) \(.message)"' <<<"$refused")"
+check "the ledger records the scope refusal" "$((refusals_before + 2))|$HCM_CN không có quyền phát hành gói của dong-nai." "$(refusals)|$(last_refusal)"
+check "the refused packages changed no service" "$services_before" "$(services_hash)"
+check "ledger chain holds after the signature refusals" true "$(sql dong-nai "select api.verify_package_ledger() ->> 'ok'")"
+
 # Đồng Nai goes back to the TP.HCM package it replaced, takes the procedure down, and installs it again; requests already filed go on.
 dongnai=$(token 8280 quantri.dongnai dong-nai)
 running() { sql dong-nai "select package_ref from api.installations where service_code = '2.000815'"; }
@@ -261,7 +371,6 @@ yesterday=$(vn_date -1)
 later=$(vn_date 30)
 designer() { token 8280 quantri.dongnai dong-nai; }
 uri() { jq -rn --arg v "$1" '$v | @uri'; }
-send() { curl -s -o "$work/reply.json" -w '%{http_code}' --max-time 120 -H "Authorization: Bearer $2" -H 'Content-Type: application/json' -d "$4" "$1/api$3"; } # app token path body: prints the status, the body is in reply.json
 file_request() { post "$DONG_NAI" "$(token 8280 dan.dongnai dong-nai)" /requests "{\"serviceCode\":\"2.000815\",\"wardCode\":\"$DONG_NAI_WARD\",\"values\":$values}" | jq -r '.processInstanceId // empty'; }
 request_status() { get "$DONG_NAI" "$(token 8280 dan.dongnai dong-nai)" /requests | jq -r --arg p "$1" '.[] | select(.process_instance_id == $p) | .status'; }
 task_of() { # user pid key: waits up to 3 minutes, past the 2-minute AI timer, for this task of the request
@@ -386,9 +495,19 @@ check "the citizen sees it approved after the removal" da-duyet "$(request_statu
 check "the removal keeps the Studio draft" '1 1 1' "$(draft_hours)"
 
 hcm=$(token 8180 quantri hcm)
-fingerprint=$(post "$HCM" "$hcm" /sources/preview "{\"url\":\"$DONG_NAI_ALIAS\"}" | jq -r .fingerprint)
-check "TP.HCM adds the Đồng Nai source" dong-nai "$(post "$HCM" "$hcm" /sources "{\"url\":\"$DONG_NAI_ALIAS\",\"fingerprint\":\"$fingerprint\"}" | jq -r .publisher_id)"
-check "TP.HCM sees every Đồng Nai package" "$(printf '2.000815/dong-nai@1.%s.0 ' 0 1 2 3 | xargs)" "$(get "$HCM" "$hcm" '/packages?q=2.000815' | jq -r '[.packages[] | select(.publisher == "dong-nai" and .trusted) | .ref] | sort | join(" ")')"
+check "TP.HCM adds the Đồng Nai source by its URL alone" dong-nai "$(post "$HCM" "$hcm" /sources "{\"url\":\"$DONG_NAI_ALIAS\"}" | jq -r .publisher_id)"
+check "TP.HCM sees every Đồng Nai package" "$(printf '2.000815/dong-nai@1.%s.0 ' 0 1 2 3 | xargs)" "$(get "$HCM" "$hcm" '/packages?q=2.000815' | jq -r '[.packages[] | select(.publisher == "dong-nai" and .signature.status == "chung-thu") | .ref] | sort | join(" ")')"
+
+# The outside package reaches TP.HCM through the Đồng Nai mirror; the mirror carries the key, the fingerprint vouches for it.
+outside() { get "$HCM" "$hcm" '/packages?q=1.000894' | jq -c --arg ref "$NGOAI_REF" '.packages[] | select(.ref == $ref) | .signature'; }
+check "the mirrored outside package is not trusted yet" "chua-tin $ngoai_fp" "$(outside | jq -r '"\(.status) \(.fingerprint)"')"
+post "$HCM" "$hcm" /packages/install "{\"ref\":\"$NGOAI_REF\",\"overwrite\":true}" > "$work/install-ngoai-hcm.ndjson"
+check "TP.HCM cannot install it before trusting its publisher" true "$(tail -1 "$work/install-ngoai-hcm.ndjson" | jq '.done == false and (.message | contains("chưa được tin cậy"))')"
+trust=$(outside | jq -c --arg id "$NGOAI" --arg fp "$ngoai_fp" '{id: $id, name: .publisherName, publicKey, fingerprint: $fp}')
+check "TP.HCM trusts the outside publisher by its fingerprint" "$NGOAI $ngoai_fp" "$(post "$HCM" "$hcm" /publishers/trust "$trust" | jq -r '"\(.id) \(.fingerprint)"')"
+check "the mirrored outside package is now trusted by fingerprint" dau-van-tay "$(outside | jq -r .status)"
+post "$HCM" "$hcm" /packages/install "{\"ref\":\"$NGOAI_REF\",\"overwrite\":true}" > "$work/install-ngoai-hcm.ndjson"
+check "TP.HCM installs the outside package from the mirror" true "$(finished "$work/install-ngoai-hcm.ndjson")"
 
 stack quoc-gia stop
 echo "PASS: Đồng Nai installed $HCM_REF in $ms ms with the national source stopped, then upgraded, rolled back and removed it"
