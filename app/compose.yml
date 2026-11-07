@@ -66,6 +66,10 @@ services:
       INSTANCE_PROVINCE_NAME: ${INSTANCE_PROVINCE_NAME:-Thành phố Hồ Chí Minh}
       INSTANCE_PLACE: ${INSTANCE_PLACE:-TP. Hồ Chí Minh}
       SEED_SERVICES: ${SEED_SERVICES:-true}
+      # Working calendar for deadline clocks; same defaults as loadWorkCalendar (app/server/workHours.js).
+      WORK_HOURS: ${WORK_HOURS:-07:30-11:30,13:30-17:00}
+      WORK_DAYS: ${WORK_DAYS:-1-5}
+      WORK_TZ: ${WORK_TZ:-Asia/Ho_Chi_Minh}
       PACKAGE_SIGNING_SEED: ${PACKAGE_SIGNING_SEED:?run scripts/init-env.sh}
       NATIONAL_SOURCE_URL: ${NATIONAL_SOURCE_URL:-}
       NATIONAL_PUBLIC_KEY: ${NATIONAL_PUBLIC_KEY:-}
