@@ -79,6 +79,12 @@ services:
       LLM_MAX_WAIT_SECONDS: ${LLM_MAX_WAIT_SECONDS:-30}
       # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
+      OPENBAO_URL: ${OPENBAO_URL:-http://openbao:8200}
+      BAO_APP_ROLE_ID: ${BAO_APP_ROLE_ID:?run scripts/init-env.sh}
+      BAO_APP_SECRET_ID: ${BAO_APP_SECRET_ID:?run scripts/init-env.sh}
+      TRUST_ROOTS: ${TRUST_ROOTS:-}
+      BAO_FEDERATION_URL: ${BAO_FEDERATION_URL:-}
+      BAO_FEDERATION_TOKEN: ${BAO_FEDERATION_TOKEN:-}
     ports:
       - "${APP_PORT:-8000}:8000"
     depends_on:
@@ -86,6 +92,7 @@ services:
       ollama-pull: { condition: service_completed_successfully }
       gateway: { condition: service_started }
       storage: { condition: service_started }
+      openbao: { condition: service_healthy }
 
 volumes:
   ollama:

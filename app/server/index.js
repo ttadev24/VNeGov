@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { join } from 'node:path'
+import { X509Certificate } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import Fastify from 'fastify'
 import fastifyStatic from '@fastify/static'
@@ -38,6 +39,9 @@ import documentRoutes from './routes/documents.js'
 import idRoutes from './routes/id.js'
 import designerRoutes from './routes/designer.js'
 import packageRoutes from './routes/packages.js'
+import pkiRoutes from './routes/pki.js'
+import { vaultFromEnv } from './vault.js'
+import { ensurePki } from './pki.js'
 import { LIMITS } from './package.js'
 import { createSources } from './sources.js'
 import { createPackageStore } from './packageStore.js'
@@ -81,6 +85,7 @@ export async function buildApp(deps = {}) {
   // Start-up and the package ticker reach these through the app, so they and the routes share one instance.
   app.decorate('packageStore', store)
   app.decorate('packageSources', sources)
+  app.decorate('pki', null) // set by waitForPlatform once the certificate tree exists
   const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, sync, catalog: createCatalog(gw), sources, store }
   app.register(publicRoutes, ctx)
   app.register(requestRoutes, ctx)
@@ -89,6 +94,7 @@ export async function buildApp(deps = {}) {
   app.register(idRoutes, ctx)
   app.register(designerRoutes, ctx)
   app.register(packageRoutes, ctx)
+  app.register(pkiRoutes)
 
   app.register(fastifyStatic, { root: join(ROOT, 'web/out') })
   // Next.js exports a page beside a folder of the same name, so the static handler alone answers these paths with 404.
@@ -103,6 +109,10 @@ async function waitForPlatform(app) {
       app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken() }), 'knowledge base seeded')
       // A missing or malformed PACKAGE_SIGNING_SEED fails here on every attempt, so the log names it and the app never starts the workers.
       await app.packageStore.ensureTrust()
+      // An OpenBao that is still starting fails here and is retried like the rest of the platform.
+      app.pki = await ensurePki(vaultFromEnv(), process.env)
+      const ca = new X509Certificate(app.pki.provinceCa.certPem)
+      app.log.info({ subject: ca.subject.replaceAll('\n', ', '), serial: ca.serialNumber }, 'certificate tree ready')
       return
     } catch (e) {
       if (attempt >= 60) throw e
