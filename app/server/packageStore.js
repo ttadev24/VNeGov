@@ -163,10 +163,10 @@ const signerRow = (s) => (s.path === 'chung-thu' ? { path: s.path, cn: s.cn, cha
 const outlasts = (incoming, held) => Boolean(incoming?.notAfter && held?.notAfter) && new Date(incoming.notAfter) > new Date(held.notAfter)
 
 // The Kho badge of one listed package: where its trust comes from, or why there is none.
-function signatureOf(d, source, publisher, pin, ready) {
+function signatureOf(d, publisher, pin, ready) {
   const bad = (reason, publisherName = publisher) => ({ signature: { status: 'loi', reason }, publisherName })
   if (isOutside(publisher)) {
-    const publicKey = d.publicKey ?? source.catalog?.publicKey
+    const publicKey = d.publicKey
     const name = d.publisherName ?? pin?.name ?? publisher
     if (pin) return publicKey === pin.public_key ? { signature: { status: 'dau-van-tay', fingerprint: fingerprintOf(pin.public_key) }, publisherName: pin.name } : bad('Khoá khác với khoá đã tin cậy', pin.name)
     if (typeof publicKey !== 'string') return bad('Danh mục không mang khoá của nhà phát hành', name)
@@ -562,7 +562,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
         if (publisher === own || seen.has(d.ref)) continue
         seen.add(d.ref)
         if (needle && ![d.name, code].some((v) => v.toLocaleLowerCase('vi').includes(needle))) continue
-        const { signature, publisherName } = signatureOf(d, source, publisher, pinned.get(publisher), ready)
+        const { signature, publisherName } = signatureOf(d, publisher, pinned.get(publisher), ready)
         found.push({
           ref: d.ref, code, name: d.name, publisher, publisherName, signature, layer: d.layer, version: d.version,
           effectiveFrom: d.effectiveFrom, reviewed: d.reviewed, legalOk: !d.legislation.some((id) => replaced.has(id)), sourceName: source.name,

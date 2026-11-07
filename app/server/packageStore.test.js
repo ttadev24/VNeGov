@@ -810,7 +810,7 @@ const source = (name, publisher, packages, over) => ({
 const DN_REF = `${CODE}/dong-nai@1.0.0`
 const trustedNames = [{ id: 'hcm', name: 'Sở TP.HCM' }, { id: 'quoc-gia', name: 'Bộ Tư pháp' }, { id: 'tay-ninh', name: 'Sở Tây Ninh' }]
 
-test('available lists enabled sources once per ref, marks installed and trusted, hides this instance', async () => {
+test('available lists enabled sources once per ref, marks installed, hides this instance', async () => {
   const w = world({
     trusted: trustedNames,
     installations: [{ service_code: CODE, package_ref: NATIONAL_REF }],
@@ -828,7 +828,7 @@ test('available lists enabled sources once per ref, marks installed and trusted,
     effectiveFrom: '2026-01-01', reviewed: false, legalOk: true, sourceName: 'a', installed: true, held: false, provinces: 2,
     signature: { status: 'loi', reason: 'Gói không có chuỗi chứng thư' },
   })
-  assert.deepEqual([rows[1].installed, rows[1].trusted, rows[1].publisherName], [false, undefined, 'dong-nai'])
+  assert.deepEqual([rows[1].installed, 'trusted' in rows[1], rows[1].publisherName], [false, false, 'dong-nai'])
 })
 
 const provincesOf = async (w, ref = NATIONAL_REF) => (await w.store.available('')).find((r) => r.ref === ref).provinces
@@ -911,6 +911,12 @@ test('available signature: an outside publisher is chua-tin, dau-van-tay once pi
   assert.deepEqual(other.signature, { status: 'loi', reason: 'Khoá khác với khoá đã tin cậy' })
   const keyless = await sigOf(world({ catalogs: [outSource({ publicKey: undefined })] }), OUT_REF)
   assert.deepEqual(keyless.signature, { status: 'loi', reason: 'Danh mục không mang khoá của nhà phát hành' })
+})
+
+test('available signature: an outside dataset never borrows the key of the catalog it is mirrored in', async () => {
+  const mirror = source('m', 'ngoai-xyz', [entry(OUT_REF, { publisherName: 'Nhà ngoài' })])
+  mirror.catalog.publisher.publicKey = outKey
+  assert.deepEqual((await sigOf(world({ catalogs: [mirror] }), OUT_REF)).signature, { status: 'loi', reason: 'Danh mục không mang khoá của nhà phát hành' })
 })
 
 test('installed marks a package whose signer certificate ran out as expired', async () => {

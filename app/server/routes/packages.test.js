@@ -479,3 +479,10 @@ test('GET /api/packages/signer names the instance signer chain, 503 while the ke
   const citizen = await setup(t, { roles: [], pki: () => null })
   assert.equal((await citizen.call('GET', '/api/packages/signer')).statusCode, 403)
 })
+
+test('GET /api/packages/signer says why the chain cannot be read', async (t) => {
+  const { call } = await setup(t, { pki: () => ({ rootPems: [fx('goc-2')], signer: { ...fakeSigner(), cn: 'Ký', notAfter: '2030-01-01T00:00:00.000Z' } }) })
+  const body = (await call('GET', '/api/packages/signer')).json()
+  assert.deepEqual([body.cn, body.chain], ['Ký', []])
+  assert.ok(body.reason)
+})

@@ -104,7 +104,7 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
     const ready = pki?.()
     if (!ready) throw new HttpError(503, 'Kho khoá chưa sẵn sàng, thử lại sau ít phút')
     const st = chainStatus({ chainPem: ready.signer.chainPem, publisherId: instance().id, rootPems: ready.rootPems })
-    return st.ok ? { cn: st.cn, notAfter: st.notAfter, chain: st.chain } : { cn: ready.signer.cn, notAfter: ready.signer.notAfter, chain: [] }
+    return st.ok ? { cn: st.cn, notAfter: st.notAfter, chain: st.chain } : { cn: ready.signer.cn, notAfter: ready.signer.notAfter, chain: [], reason: st.reason }
   })
 
   app.get('/api/packages/installed', designerOnly, () => store.installed())
