@@ -20,6 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { readFileSync } from 'node:fs'
 import { get } from 'node:http'
 import { keyFromSeed, readPackage, verifySignature } from './package.js'
 import { readData } from './seed.js'
@@ -98,6 +99,21 @@ test('the server answers from memory only', async () => {
       assert.equal(status, 400, path)
     }
     assert.equal((await fetch(`${base}/packages/catalog.jsonld`)).status, 200)
+  } finally {
+    server.close()
+  }
+})
+
+test('the server hands out the root certificate it was given', async () => {
+  const rootPem = readFileSync(new URL('./fixtures/pki/goc.pem', import.meta.url), 'utf8')
+  const server = nationalServer({ ...build(), rootPem })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/pki/goc.crt`)
+    assert.equal(res.status, 200)
+    assert.equal(res.headers.get('content-type'), 'application/x-pem-file')
+    assert.equal(await res.text(), rootPem)
   } finally {
     server.close()
   }

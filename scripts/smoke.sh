@@ -60,6 +60,27 @@ check "data: platform service token is accepted by PostgREST (role app_service)"
 check "identity: ward officer gets a token" true "$(t=$(token_of canbo.saigon); [ -n "$t" ] && [ "$t" != null ] && echo true)"
 check "workflow: Flowable via gateway (service token)" 200 "$(code -H "Authorization: Bearer $svc" "$GW/workflow/repository/deployments")"
 
+bao() { docker compose --env-file "$ENV_FILE" exec -T openbao wget -qO- "http://127.0.0.1:8200/v1/$1"; }
+check "vault: OpenBao is initialized and unsealed" "true false" "$(bao sys/health | jq -r '"\(.initialized) \(.sealed)"')"
+# A province has no root of its own: its CA is signed by the national instance.
+# Read as app/server/pki.js and OpenBao do: false, f, 0 in any case.
+case $(printf '%s' "${OPENBAO_OWNS_ROOT:-true}" | tr '[:upper:]' '[:lower:]') in false|f|0) owns_root=false ;; *) owns_root=true ;; esac
+if [ "$owns_root" = true ]; then
+  check "vault: root CA is the simulated VNeGov root" true \
+    "$(bao pki-root/ca/pem | openssl x509 -noout -subject -nameopt utf8,sep_comma_plus | grep -q 'Gốc VNeGov (mô phỏng)' && echo true)"
+else
+  echo "ok   vault: root CA skipped, the national instance holds it"
+fi
+
+# The app's own AppRole: the secret goes through stdin and the token through the environment, never argv.
+app_token=$(printf '{"role_id":"%s","secret_id":"%s"}' "$BAO_APP_ROLE_ID" "$BAO_APP_SECRET_ID" |
+  docker compose --env-file "$ENV_FILE" exec -T -e BAO_ADDR=http://127.0.0.1:8200 openbao bao write -field=token auth/approle/login -)
+app_bao() { BAO_TOKEN=$app_token docker compose --env-file "$ENV_FILE" exec -T -e BAO_TOKEN -e BAO_ADDR=http://127.0.0.1:8200 openbao bao "$@" 2>&1; }
+check "vault: the app logs in with its AppRole" true "$(app_bao token lookup -format=json | jq '.data.policies | index("vnegov-app") != null')"
+denied() { local out; out=$(app_bao write "$1" common_name=x) || true; grep -q 'Code: 403' <<<"$out" && echo 403 || echo allowed; }
+check "vault: the app cannot have a key issued out of OpenBao" 403 "$(denied pki-tinh/issue/vnegov-la)"
+check "vault: the app cannot sign past the role's names" 403 "$(denied pki-tinh/sign-verbatim)"
+
 bucket="smoke-$RANDOM"
 code -X PUT "http://localhost:${S3_PORT:-8333}/$bucket" >/dev/null
 echo hello | curl -s -o /dev/null -X PUT --data-binary @- "http://localhost:${S3_PORT:-8333}/$bucket/hello.txt"

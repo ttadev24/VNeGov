@@ -149,6 +149,21 @@ v=$(curl -s "$PUB/public/verify/$doc")
 check "verify: da-thu-hoi after revoke" da-thu-hoi "$(jq -r .status <<<"$v")"
 check "verify: revoked time is shown" true "$(jq '.revoked_at != null' <<<"$v")"
 
+# Certificate tree: the province CA chains to the simulated root, and a restart keeps the same CA.
+pki_dir=$(mktemp -d)
+trap 'rm -rf "$pki_dir"' EXIT
+curl -sf "$PUB/pki/goc.crt" -o "$pki_dir/goc.pem"
+curl -sf "$PUB/pki/tinh.crt" -o "$pki_dir/tinh.pem"
+check "pki: province CA chains to the root" OK "$(openssl verify -CAfile "$pki_dir/goc.pem" "$pki_dir/tinh.pem" | awk '{print $2}')"
+check "pki: root is the simulated one" true "$(openssl x509 -in "$pki_dir/goc.pem" -noout -subject -nameopt utf8,sep_comma_plus | grep -q 'Gốc VNeGov (mô phỏng)' && echo true || echo false)"
+serial_before=$(openssl x509 -in "$pki_dir/tinh.pem" -noout -serial)
+docker compose restart app >/dev/null 2>&1
+for _ in $(seq 60); do
+  [ "$(curl -s -o "$pki_dir/tinh2.pem" -w '%{http_code}' "$PUB/pki/tinh.crt")" = 200 ] && break
+  sleep 2
+done
+check "pki: province CA is kept across a restart" "$serial_before" "$(openssl x509 -in "$pki_dir/tinh2.pem" -noout -serial)"
+
 for page in / /thu-tuc /ho-so /can-bo /thiet-ke /do-thi /id/area/26740 /v/khong-co; do
   check "page: $page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB$page")"
 done

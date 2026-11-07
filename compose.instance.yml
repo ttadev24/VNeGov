@@ -19,10 +19,18 @@
 # ============================================================================
 services:
   app:
+    environment:
+      # On the federation network "openbao" also names the national OpenBao.
+      OPENBAO_URL: http://openbao-${INSTANCE_ID:-hcm}:8200
     networks:
       default: {}
       federation:
         aliases: ["app-${INSTANCE_ID:-hcm}"]
+
+  openbao:
+    networks:
+      default:
+        aliases: ["openbao-${INSTANCE_ID:-hcm}"]
 
   ollama:
     networks:

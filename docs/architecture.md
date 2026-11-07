@@ -213,5 +213,6 @@ URL trong mã QR và gốc URI dữ liệu liên kết lấy từ `PUBLIC_URL` (
 | [0010](adr/0010-thiet-ke-thu-tuc.md) | Trình thiết kế thủ tục sinh luồng Flowable từ một mẫu BPMN |
 | [0011](adr/0011-arm64-va-mo-hinh.md) | Chạy trên ARM64 (GX10), chọn mô hình, số lượt gọi LLM đồng thời |
 | [0013](adr/0013-goi-thu-tuc-mo.md) | Gói thủ tục mở `.tar.gz` ký Ed25519, nguồn liên thông kiểu apt, một đường cài |
+| [0014](adr/0014-openbao.md) | OpenBao giữ khoá ký, CA mô phỏng và bí mật; tự mở khoá, tự cấu hình |
 
 ADR 0001, 0003, 0005 và 0006 viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; quyết định công nghệ vẫn giữ, ví dụ trong đó là của bài toán cũ.

@@ -7,7 +7,7 @@ Mỗi tỉnh là một stack riêng: Keycloak, cơ sở dữ liệu, kho tệp, 
 |---|---|---|---|---|---|---|
 | `hcm` | `hcm` | 8100 | 8180 | 9180 | 8433 | TP.HCM, chạy Ollama, nạp 4 thủ tục mẫu |
 | `dong-nai` | `dong-nai` | 8200 | 8280 | 9280 | 8533 | Đồng Nai (mã tỉnh 75), không chạy Ollama, không nạp thủ tục mẫu |
-| `quoc-gia` | `quoc-gia` | 8300 | 8380 | 9380 | 8633 | Nguồn quốc gia mô phỏng: chỉ một dịch vụ trên cổng 8300 từ `compose.source.yml` (`.env.quoc-gia` đặt `COMPOSE_FILE`), chạy bằng `docker compose --env-file .env.quoc-gia up -d --build`; ba cổng còn lại được cấp nhưng không dùng |
+| `quoc-gia` | `quoc-gia` | 8300 | 8380 | 9380 | 8633 | Nguồn quốc gia mô phỏng: dịch vụ `source` trên cổng 8300 và OpenBao giữ gốc tin cậy, từ `compose.source.yml` (`.env.quoc-gia` đặt `COMPOSE_FILE`), chạy bằng `docker compose --env-file .env.quoc-gia up -d --build`; ba cổng còn lại được cấp nhưng không dùng |
 
 Stack mặc định (`docker compose up -d` với `.env`) giữ nguyên cổng 8000, 8080, 9080, 8333 và không bị các instance này đụng tới. Riêng `.env` tạo trước khi có Kho thủ tục thiếu `PACKAGE_SIGNING_SEED`: chạy lại `./scripts/init-env.sh` một lần, lệnh chỉ thêm biến còn thiếu.
 
@@ -20,7 +20,35 @@ docker compose --env-file .env.hcm up -d --build
 docker compose --env-file .env.dong-nai up -d --build
 ```
 
-`init-instance.sh` tạo mạng Docker `vnegov-federation` (các stack gọi nhau qua mạng này, không qua cổng máy chủ) và sinh `.env.quoc-gia`, `.env.hcm`, `.env.dong-nai` với bí mật riêng. Tệp đã có thì giữ nguyên. Các tệp `.env.*` không được commit.
+`init-instance.sh` tạo mạng Docker `vnegov-federation` (các stack gọi nhau qua mạng này, không qua cổng máy chủ) và sinh `.env.quoc-gia`, `.env.hcm`, `.env.dong-nai` với bí mật riêng. Tệp đã có thì giữ nguyên, chỉ thêm khoá còn thiếu. Các tệp `.env.*` không được commit.
+
+Script cũng bật OpenBao của quoc-gia (`docker compose --env-file .env.quoc-gia up -d --wait openbao`), đọc chứng thư gốc và ghi nó vào `TRUST_ROOTS` của hai tỉnh, nên Docker phải đang chạy.
+
+## Cây chứng thư liên thông
+
+Chỉ quoc-gia giữ gốc `Gốc VNeGov (mô phỏng)`. Mỗi tỉnh có OpenBao riêng với `OPENBAO_OWNS_ROOT=false`; lần đầu khởi động, ứng dụng tỉnh sinh khoá CA trong OpenBao của mình, đăng nhập `BAO_FEDERATION_URL=http://openbao-quoc-gia:8200` bằng AppRole của mình (`BAO_FEDERATION_ROLE_ID`, `BAO_FEDERATION_SECRET_ID`), gửi CSR, kiểm chứng thư trả về có lên được gốc trong `TRUST_ROOTS` rồi mới nhận. Khoá riêng không rời OpenBao của tỉnh.
+
+| Biến | Ở đâu | Ý nghĩa |
+|---|---|---|
+| `BAO_FEDERATION_ROLE_ID_HCM`, `BAO_FEDERATION_SECRET_ID_HCM`, `BAO_FEDERATION_ROLE_ID_DONG_NAI`, `BAO_FEDERATION_SECRET_ID_DONG_NAI` | `.env.quoc-gia` | AppRole `lien-thong-<id>` của mỗi tỉnh, OpenBao quoc-gia tạo lúc khởi động lần đầu (`platform/openbao/quoc-gia/federation.hcl`); `secret_id` không hết hạn, mỗi lần đăng nhập được token 5 phút |
+| `BAO_FEDERATION_ROLE_ID`, `BAO_FEDERATION_SECRET_ID` | `.env.<tỉnh>` | AppRole của chính tỉnh đó, chỉ xin ký được CA tên `CA <tên tỉnh> (mô phỏng)` mang `urn:vnegov:tinh:<id>`, `pathlen:0`; bỏ tham số nào trong số đó cũng bị 403 |
+| `TRUST_ROOTS` | `.env.<tỉnh>` | Gốc quoc-gia, base64 của DER |
+
+Kiểm tra (mong đợi `OK`):
+
+```bash
+curl -s localhost:8300/pki/goc.crt > goc.pem
+curl -s localhost:8100/pki/tinh.crt > tinh-hcm.pem
+openssl verify -CAfile goc.pem tinh-hcm.pem
+```
+
+Tỉnh đã có CA thì khởi động lại được cả khi quoc-gia đang dừng: CA nằm trong OpenBao của tỉnh, gốc nằm trong `.env`.
+
+**Thêm một tỉnh:** thêm một khối `initialize "federation-<id>"` vào `platform/openbao/quoc-gia/federation.hcl` (chép khối `hcm`, đổi `<id>`, tên `CA <tên tỉnh> (mô phỏng)` và tên biến), thêm `BAO_FEDERATION_ROLE_ID_<ID>`, `BAO_FEDERATION_SECRET_ID_<ID>` vào môi trường `openbao` trong `compose.source.yml` và một dòng `make_env` trong `init-instance.sh`. Self-init chỉ chạy khi kho trống, xem ADR 0014.
+
+**Gốc tin cậy đổi:** xoá volume `quoc-gia_openbao` thì quoc-gia sinh gốc mới, `init-instance.sh` in cảnh báo vì `TRUST_ROOTS` trong `.env.<tỉnh>` khác gốc hiện tại (script không tự sửa). Khi đó xoá dòng `TRUST_ROOTS` trong `.env.<tỉnh>`, chạy lại `init-instance.sh`, xoá volume `<tỉnh>_openbao` để tỉnh xin ký CA mới.
+
+**Đổi cấu hình tự khởi tạo** (`platform/openbao/init.hcl`, `platform/openbao/quoc-gia/federation.hcl`): OpenBao đã khởi tạo giữ cấu hình cũ, vì khối `initialize` chỉ chạy khi kho trống. Làm như «Gốc tin cậy đổi»: xoá volume `quoc-gia_openbao` và dòng `TRUST_ROOTS` của hai tỉnh, chạy lại `init-instance.sh` rồi `test-federation.sh` (script xoá `<tỉnh>_openbao`).
 
 Lệnh đầu dựng Nguồn quốc gia (`compose.source.yml`), hai instance cài gói quốc gia từ đó. Mọi lệnh `docker compose` của một instance phải có `--env-file .env.<id>`; thiếu thì Compose dùng nhầm `.env` của stack mặc định.
 
@@ -62,7 +90,9 @@ ENV_FILE=.env.hcm ./scripts/smoke.sh
 ./scripts/test-federation.sh
 ```
 
-Script bắt đầu từ trạng thái sạch nên **xoá toàn bộ dữ liệu của `hcm` và `dong-nai`**: gỡ container rồi xoá đúng các volume `pgdata`, `s3data`, `jwks` của hai stack đó. Volume mô hình `vnegov_ollama` và stack mặc định không bị đụng tới. Khi xong, `hcm` và `dong-nai` vẫn chạy, Nguồn quốc gia đang dừng. Lần chạy sau, `up -d --build` dựng lại Nguồn quốc gia với danh sách bản phát hành mặc định `data/national/releases.json`; `.env.quoc-gia` không bị sửa.
+Trước kịch bản trên, script kiểm cây chứng thư: ba instance trả cùng một `goc.crt`, CA của TP.HCM và Đồng Nai lên được gốc (`openssl verify`) với đúng tên và URI, AppRole của TP.HCM xin URI hay tên của Đồng Nai, đổi `use_csr_values` hay `max_path_length`, bỏ `max_path_length` đều bị 403, CA tỉnh có `pathlen:0` và không cấp được tên nhà phát hành của Đồng Nai, và TP.HCM khởi động lại khi quoc-gia đang dừng vẫn giữ CA cũ (cùng serial).
+
+Script bắt đầu từ trạng thái sạch nên **xoá toàn bộ dữ liệu của `hcm` và `dong-nai`**: gỡ container rồi xoá đúng các volume `pgdata`, `s3data`, `jwks`, `openbao` của hai stack đó. OpenBao của quoc-gia được giữ vì gốc của nó đã ghi vào `TRUST_ROOTS`. Volume mô hình `vnegov_ollama` và stack mặc định không bị đụng tới. Khi xong, `hcm` và `dong-nai` vẫn chạy, Nguồn quốc gia đang dừng. Lần chạy sau, `up -d --build` dựng lại Nguồn quốc gia với danh sách bản phát hành mặc định `data/national/releases.json`; `.env.quoc-gia` không bị sửa.
 
 ## Dừng
 
@@ -81,7 +111,7 @@ Xoá container rồi xoá volume của đúng instance đó, gọi tên từng v
 
 ```bash
 docker compose --env-file .env.dong-nai down
-docker volume rm dong-nai_pgdata dong-nai_jwks dong-nai_s3data
+docker volume rm dong-nai_pgdata dong-nai_jwks dong-nai_s3data dong-nai_openbao
 rm .env.dong-nai
 ```
 
@@ -90,5 +120,5 @@ Với `hcm` thay `dong-nai` bằng `hcm`. Xoá `.env.<id>` thì lần sau `init-
 ## Cách hoạt động
 
 - Cổng, địa chỉ công khai của Keycloak và ứng dụng đọc từ `.env.<id>`; `NEXT_PUBLIC_KEYCLOAK_URL` được đóng vào ứng dụng lúc build nên mỗi instance có image riêng.
-- `compose.instance.yml` đưa `app` và `ollama` vào mạng `vnegov-federation` với bí danh `app-<id>` và `ollama-shared`. `compose.no-llm.yml` tắt `ollama`, `ollama-pull` bằng profile `llm`.
+- `compose.instance.yml` đưa `app` và `ollama` vào mạng `vnegov-federation` với bí danh `app-<id>` và `ollama-shared`. Ứng dụng tỉnh gọi OpenBao của mình qua bí danh `openbao-<id>`, vì trên mạng liên thông tên `openbao` cũng trỏ tới OpenBao của quoc-gia. `compose.no-llm.yml` tắt `ollama`, `ollama-pull` bằng profile `llm`.
 - Danh sách phường Đồng Nai sinh bằng `node scripts/build-areas.mjs --province "Tỉnh Đồng Nai" --out app/data/areas-dong-nai.csv`, tên tỉnh đúng như cột `newProvince` của dữ liệu gốc. Không truyền tham số thì script sinh lại dữ liệu TP.HCM.

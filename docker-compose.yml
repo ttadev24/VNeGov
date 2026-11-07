@@ -112,6 +112,25 @@ services:
     ports:
       - "127.0.0.1:${S3_PORT:-8333}:8333"
 
+  # Key vault (ADR 0014): signing keys, simulated certificate authority, secrets.
+  # Unseals itself with the static key from .env and configures itself on first start.
+  openbao:
+    image: openbao/openbao:2.7.2
+    command: server # the image entrypoint adds -config=/openbao/config
+    environment:
+      OPENBAO_SEAL_KEY: ${OPENBAO_SEAL_KEY:?run scripts/init-env.sh}
+      BAO_APP_ROLE_ID: ${BAO_APP_ROLE_ID:?run scripts/init-env.sh}
+      BAO_APP_SECRET_ID: ${BAO_APP_SECRET_ID:?run scripts/init-env.sh}
+      OPENBAO_OWNS_ROOT: ${OPENBAO_OWNS_ROOT:-true}
+    volumes:
+      - ./platform/openbao:/openbao/config:ro
+      - openbao:/openbao/file
+    # 200 only when initialized and unsealed
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8200/v1/sys/health"]
+      interval: 5s
+      retries: 20
+
   gateway:
     image: apache/apisix:3.11.0-debian
     environment:
@@ -131,3 +150,4 @@ volumes:
   pgdata:
   jwks:
   s3data:
+  openbao:
