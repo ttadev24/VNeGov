@@ -239,6 +239,7 @@ Mã nguồn: Apache License 2.0, xem [LICENSE](LICENSE). Danh sách đầy đủ
 - Thư viện JavaScript (`app/package.json`, cài qua npm): Fastify, @fastify/static, @fastify/rate-limit, jose, pdf-lib, @pdf-lib/fontkit, qrcode, Next.js, React, SortableJS (MIT); yaml (ISC); keycloak-js (Apache-2.0). Không dùng bpmn-js/form-js (giấy phép bpmn.io không thuộc OSI).
 - Font giấy PDF: Noto Serif (SIL OFL-1.1), `app/Dockerfile` tải từ [notofonts/notofonts.github.io](https://github.com/notofonts/notofonts.github.io) theo commit cố định và kiểm tra `sha256sum -c`. Chạy test ngoài Docker: đặt `FONT_PATH` và `FONT_BOLD_PATH` tới font TTF có tiếng Việt (mặc định `/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf`, không có thì test PDF bị bỏ qua).
 - Két khoá: OpenBao 2.7.2 (MPL-2.0), dùng qua image `openbao/openbao:2.7.2`, [ADR 0014](docs/adr/0014-openbao.md).
+- Máy chủ web tĩnh cho nhà phát hành ngoài gốc trong kiểm thử liên thông: nginx 1.30.6 (BSD-2-Clause), dùng qua image `nginx:1.30.6-alpine` trong `compose.ngoai.yml`.
 - Mô hình: Qwen3-4B-Instruct-2507 (Apache-2.0), bge-m3 (MIT).
 
 ## Hạn chế đã biết
