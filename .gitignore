@@ -2,6 +2,8 @@
 .env.*
 !.env.example
 .omc/
+.claude/worktrees/
+.claude/scheduled_tasks.lock
 node_modules/
 app/web/.next/
 app/web/out/
