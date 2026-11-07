@@ -319,8 +319,8 @@ test('publish signs a package with the instance key and installs it', async (t) 
 })
 
 // A national package for 9.000001 built from service(), held in the store as a pull would leave it.
-function heldNationalPackage() {
-  const bytes = buildPackage({
+async function heldNationalPackage() {
+  const bytes = await buildPackage({
     dinh_dang: 1, ma: '9.000001', ten: service().name, phien_ban: '1.0.0', lop: 'quoc-gia', nha_phat_hanh: 'quoc-gia',
     hieu_luc_tu: '2026-01-01', tham_dinh: false, dua_tren: { quoc_gia: null, tinh: null },
   }, nationalFiles(service(), ARTICLE_ROWS), NATIONAL_KEY)
@@ -333,7 +333,7 @@ function heldNationalPackage() {
 
 test('a draft that differs from the national layer is offered the national values, and releases once reset', async (t) => {
   const draft = service({ name: 'Tên do tỉnh tự đặt', processingTime: 'P3D' })
-  const { call, events, tables } = await app(t, ['designer'], [{ code: '9.000001', name: service().name, jsonld: service(), status: 'xuat-ban', draft }], heldNationalPackage())
+  const { call, events, tables } = await app(t, ['designer'], [{ code: '9.000001', name: service().name, jsonld: service(), status: 'xuat-ban', draft }], await heldNationalPackage())
   const [listed] = (await call('GET', '/api/designer/services')).json()
   assert.deepEqual(listed.package.locked, LOCKED_FIELDS)
   assert.equal(listed.package.nationalRef, '9.000001/quoc-gia@1.0.0')

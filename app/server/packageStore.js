@@ -424,7 +424,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       const national = baseRef ? (await obtainNational(svc, baseRef)).accepted : null
       return provinceFiles({ ...service, 'x:flow': service['x:flow'] ?? defaultFlow(service.processingTime) }, national, articles)
     })
-    const { ref, code: installed, processKey } = await install({ built: buildPackage(manifest, files, instanceKey()) }, actor, { overwrite: true })
+    const { ref, code: installed, processKey } = await install({ built: await buildPackage(manifest, files, instanceKey()) }, actor, { overwrite: true })
     return { code: installed, processKey, ref }
   }
 
@@ -652,7 +652,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     // The signed date is part of the package: a schedule for another day gets a package that starts on that day.
     const request = (from) => (reused?.manifest.hieu_luc_tu === from
       ? { ref: refOf(reused.manifest) }
-      : { built: buildPackage({ ...manifest, hieu_luc_tu: from }, files, instanceKey()) })
+      : buildPackage({ ...manifest, hieu_luc_tu: from }, files, instanceKey()).then((built) => ({ built })))
     return { ...result, manifest, confirm: null, effectiveFrom: nat.hieu_luc_tu, request }
   }
 
@@ -722,7 +722,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     }
   }
 
-  const apply = (svc, code, planned, from, actor) => keepingDraft(svc, code, () => install(planned.request(from), actor, UPGRADE))
+  const apply = (svc, code, planned, from, actor) => keepingDraft(svc, code, async () => install(await planned.request(from), actor, UPGRADE))
 
   async function preview(code, target) {
     const svc = await bffToken()

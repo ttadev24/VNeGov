@@ -35,11 +35,12 @@ const PREFIX = '/packages/'
 export const loadReleases = (path) => JSON.parse(readFileSync(resolve(APP_DIR, path), 'utf8'))
 
 /** releases: [{ code, version, effectiveFrom, overrides }]; publisher: { id, name }. */
-export function buildNationalSource({ releases, readData: read, key, publisher }) {
+export async function buildNationalSource({ releases, readData: read, key, publisher }) {
   const { laws, services } = read()
   const articles = laws.flatMap((l) => l.articles.map((a) => ({ id: articleId(l.slug, a), text: a.text })))
   const archives = new Map()
-  const rows = releases.map((r) => {
+  const rows = []
+  for (const r of releases) {
     const base = services.find((s) => s.identifier === r.code)
     if (!base) throw new Error(`Bản phát hành ${r.code} không có trong dữ liệu thủ tục`)
     const service = { ...base, ...r.overrides }
@@ -49,15 +50,15 @@ export function buildNationalSource({ releases, readData: read, key, publisher }
     }
     const file = fileNameOf(refOf(manifest))
     if (archives.has(file)) throw new Error(`Bản phát hành ${r.code} ${r.version} bị khai báo hai lần`)
-    const gz = buildPackage(manifest, nationalFiles(service, articles), key)
+    const gz = await buildPackage(manifest, nationalFiles(service, articles), key)
     archives.set(file, gz)
     // Reading it back makes a malformed release fail at startup, not at the first province that installs it.
     const pkg = readPackage(gz)
-    return {
+    rows.push({
       code: r.code, publisher_id: publisher.id, version: r.version, layer: manifest.lop, name: manifest.ten, effective_from: r.effectiveFrom,
       reviewed: manifest.tham_dinh, based_on: manifest.dua_tren, legislation: pkg.data['thu-tuc.yaml'].legislation, sha256: pkg.sha256, file,
-    }
-  })
+    })
+  }
   return { catalog: catalogLd({ publisher: { ...publisher, publicKey: key.publicKey }, packages: rows }), archives }
 }
 
@@ -104,7 +105,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error('Thiếu PACKAGE_SIGNING_SEED: chạy scripts/init-instance.sh để sinh .env.quoc-gia')
     process.exit(1)
   }
-  const source = buildNationalSource({
+  const source = await buildNationalSource({
     releases: loadReleases(process.env.NATIONAL_RELEASES ?? DEFAULT_RELEASES),
     readData,
     key: keyFromSeed(seed),

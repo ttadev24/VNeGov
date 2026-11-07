@@ -31,8 +31,8 @@ const publisher = { id: 'quoc-gia', name: 'Bộ Tư pháp (mô phỏng)' }
 const releases = [{ code: '2.000815', version: '1.0.0', effectiveFrom: '2026-11-01', overrides: {} }]
 const build = (r = releases) => buildNationalSource({ releases: r, readData, key, publisher })
 
-test('national source builds a signed package from a release', () => {
-  const { archives } = build()
+test('national source builds a signed package from a release', async () => {
+  const { archives } = await build()
   const pkg = readPackage(archives.get('2.000815-quoc-gia-1.0.0.tar.gz'))
   verifySignature(pkg, key.publicKey)
   assert.equal(pkg.manifest.lop, 'quoc-gia')
@@ -43,8 +43,8 @@ test('national source builds a signed package from a release', () => {
   assert.ok(pkg.data['thu-tuc.yaml'].legislation[0].trich.length > 0)
 })
 
-test('catalog describes the built packages', () => {
-  const { catalog, archives } = build()
+test('catalog describes the built packages', async () => {
+  const { catalog, archives } = await build()
   assert.equal(catalog['x:publicKey'], key.publicKey)
   assert.equal(catalog['x:publisherId'], 'quoc-gia')
   const d = catalog['dcat:dataset'][0]
@@ -57,23 +57,23 @@ test('catalog describes the built packages', () => {
   assert.equal(d['x:sha256'], readPackage(archives.get(file)).sha256)
 })
 
-test('overrides change a release', () => {
-  const { archives } = build([{ code: '2.000815', version: '2.0.0', effectiveFrom: '2027-03-01', overrides: { processingTime: 'PT4H' } }])
+test('overrides change a release', async () => {
+  const { archives } = await build([{ code: '2.000815', version: '2.0.0', effectiveFrom: '2027-03-01', overrides: { processingTime: 'PT4H' } }])
   assert.equal(readPackage(archives.get('2.000815-quoc-gia-2.0.0.tar.gz')).data['thu-tuc.yaml'].processingTime, 'PT4H')
 })
 
-test('a release for an unknown code or a repeated version is a startup error', () => {
-  assert.throws(() => build([{ ...releases[0], code: '9.999999' }]), /9\.999999/)
-  assert.throws(() => build([releases[0], releases[0]]), /1\.0\.0/)
+test('a release for an unknown code or a repeated version is a startup error', async () => {
+  await assert.rejects(build([{ ...releases[0], code: '9.999999' }]), /9\.999999/)
+  await assert.rejects(build([releases[0], releases[0]]), /1\.0\.0/)
 })
 
-test('the shipped releases file builds', () => {
-  const { catalog } = build(loadReleases('data/national/releases.json'))
+test('the shipped releases file builds', async () => {
+  const { catalog } = await build(loadReleases('data/national/releases.json'))
   assert.equal(catalog['dcat:dataset'][0]['x:ref'], '2.000815/quoc-gia@1.0.0')
 })
 
 test('the server answers from memory only', async () => {
-  const { catalog, archives } = build()
+  const { catalog, archives } = await build()
   const server = nationalServer({ catalog, archives })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -106,7 +106,7 @@ test('the server answers from memory only', async () => {
 
 test('the server hands out the root certificate it was given', async () => {
   const rootPem = readFileSync(new URL('./fixtures/pki/goc.pem', import.meta.url), 'utf8')
-  const server = nationalServer({ ...build(), rootPem })
+  const server = nationalServer({ ...(await build()), rootPem })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   try {

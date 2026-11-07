@@ -50,27 +50,28 @@ const NATIONAL = {
 const MANIFEST = { dinh_dang: 1, ma: '2.000815', ten: 'Chứng thực bản sao', phien_ban: '1.0.0', hieu_luc_tu: '2026-11-06', tham_dinh: false }
 const NATIONAL_REF = '2.000815/quoc-gia@1.0.0'
 
-function packed(lop, files, over = {}) {
+async function packed(lop, files, over = {}) {
   const base = lop === 'tinh' && !files.has('thu-tuc.yaml') ? NATIONAL_REF : null
-  return readPackage(buildPackage({ ...MANIFEST, lop, nha_phat_hanh: lop === 'tinh' ? 'hcm' : 'quoc-gia', dua_tren: { quoc_gia: base, tinh: null }, ...over }, files, key))
+  return readPackage(await buildPackage({ ...MANIFEST, lop, nha_phat_hanh: lop === 'tinh' ? 'hcm' : 'quoc-gia', dua_tren: { quoc_gia: base, tinh: null }, ...over }, files, key))
 }
 const yamls = (o) => new Map(Object.entries(o).filter(([, data]) => data !== undefined).map(([name, data]) => [name, yml(data)]))
-const national = (over = {}) => packed('quoc-gia', yamls({ 'thu-tuc.yaml': { ...NATIONAL, ...over } }))
+const national = async (over = {}) => packed('quoc-gia', yamls({ 'thu-tuc.yaml': { ...NATIONAL, ...over } }))
 const layer = (files = {}) => ({
   'luong.yaml': { buoc: defaultFlow('P1D') },
   'to-khai.yaml': { 'x:fields': FIELDS },
   'giay-ket-qua.yaml': { 'x:issuesCertificate': false },
   ...files,
 })
-const province = (files = {}) => packed('tinh', yamls(layer(files)))
-const standalone = () => packed('tinh', yamls(layer({ 'thu-tuc.yaml': NATIONAL })))
-const ghiDeOf = (files) => packed('tinh', new Map([['ghi-de.yaml', files.get('ghi-de.yaml')]])).data['ghi-de.yaml']
+const province = async (files = {}) => packed('tinh', yamls(layer(files)))
+const standalone = async () => packed('tinh', yamls(layer({ 'thu-tuc.yaml': NATIONAL })))
+const ghiDeOf = async (files) => (await packed('tinh', new Map([['ghi-de.yaml', files.get('ghi-de.yaml')]]))).data['ghi-de.yaml']
 
-const base = compose(national(), province()).service
+const NATIONAL_PKG = await national()
+const base = compose(NATIONAL_PKG, await province()).service
 const refuses = (fn, label) => assert.throws(fn, (e) => e.status === 400 && Array.isArray(e.errors) && e.errors[0].includes(label))
 
-test('compose merges national and province and keeps plain ids in legislation', () => {
-  const { service, excerpts } = compose(national(), province())
+test('compose merges national and province and keeps plain ids in legislation', async () => {
+  const { service, excerpts } = compose(NATIONAL_PKG, await province())
   assert.equal(service['@type'], 'GovernmentService')
   assert.equal(service.processingTime, 'P1D')
   assert.deepEqual(service['x:fields'], FIELDS)
@@ -81,22 +82,23 @@ test('compose merges national and province and keeps plain ids in legislation', 
   assert.equal(service.name, 'Chứng thực bản sao')
   assert.equal('x:certificateValidityMonths' in service, false)
 })
-test('ghi-de replaces the fee and appends province citations', () => {
+test('ghi-de replaces the fee and appends province citations', async () => {
   const ghiDe = { offers: { ...OFFER, price: 8000 }, can_cu_them: [{ id: 'nq-1/dieu-1', trich: 'a' }, { id: 'nd-23-2015/dieu-5', trich: 'Điều 5...' }] }
-  const { service, excerpts } = compose(national(), province({ 'ghi-de.yaml': ghiDe }))
+  const { service, excerpts } = compose(NATIONAL_PKG, await province({ 'ghi-de.yaml': ghiDe }))
   assert.equal(service.offers.price, 8000)
   assert.deepEqual(service.legislation, ['nd-23-2015/dieu-5', 'nq-1/dieu-1'])
   assert.equal(excerpts.length, 2)
 })
-test('compose without a national layer reads thu-tuc.yaml from the province package', () => {
-  assert.equal(compose(null, standalone()).service.processingTime, 'P1D')
+test('compose without a national layer reads thu-tuc.yaml from the province package', async () => {
+  assert.equal(compose(null, await standalone()).service.processingTime, 'P1D')
 })
-test('compose refuses a self-authored package without thu-tuc.yaml', () => {
-  assert.throws(() => compose(null, province()), { status: 400 })
+test('compose refuses a self-authored package without thu-tuc.yaml', async () => {
+  const p = await province()
+  assert.throws(() => compose(null, p), { status: 400 })
 })
-test('compose carries the certificate validity when the layer has it', () => {
-  const p = province({ 'giay-ket-qua.yaml': { 'x:issuesCertificate': true, 'x:certificateValidityMonths': 12 } })
-  const { service } = compose(national(), p)
+test('compose carries the certificate validity when the layer has it', async () => {
+  const p = await province({ 'giay-ket-qua.yaml': { 'x:issuesCertificate': true, 'x:certificateValidityMonths': 12 } })
+  const { service } = compose(NATIONAL_PKG, p)
   assert.equal(service['x:issuesCertificate'], true)
   assert.equal(service['x:certificateValidityMonths'], 12)
 })
@@ -123,8 +125,9 @@ const HOSTILE_PROVINCE = {
   'luong that is a string': { 'luong.yaml': 'abc' },
 }
 for (const [what, files] of Object.entries(HOSTILE_PROVINCE)) {
-  test(`compose refuses a province layer where ${what}`, () => {
-    assert.throws(() => compose(national(), province(files)), (e) => e.status === 400 && e.errors.length > 0)
+  test(`compose refuses a province layer where ${what}`, async () => {
+    const [n, p] = [NATIONAL_PKG, await province(files)]
+    assert.throws(() => compose(n, p), (e) => e.status === 400 && e.errors.length > 0)
   })
 }
 const HOSTILE_NATIONAL = {
@@ -136,75 +139,78 @@ const HOSTILE_NATIONAL = {
   'documentsRequired is a string': { documentsRequired: 'abc' },
 }
 for (const [what, over] of Object.entries(HOSTILE_NATIONAL)) {
-  test(`compose refuses a national layer where ${what}`, () => {
-    assert.throws(() => compose(national(over), province()), (e) => e.status === 400 && e.errors.length > 0)
+  test(`compose refuses a national layer where ${what}`, async () => {
+    const [n, p] = [await national(over), await province()]
+    assert.throws(() => compose(n, p), (e) => e.status === 400 && e.errors.length > 0)
   })
 }
-test('compose refuses a national thu-tuc.yaml that is not a record, and collects every error', () => {
-  const scalar = packed('quoc-gia', yamls({ 'thu-tuc.yaml': 'abc' }))
-  assert.throws(() => compose(scalar, province()), (e) => e.status === 400)
+test('compose refuses a national thu-tuc.yaml that is not a record, and collects every error', async () => {
+  const scalar = await packed('quoc-gia', yamls({ 'thu-tuc.yaml': 'abc' }))
+  const p0 = await province()
+  assert.throws(() => compose(scalar, p0), (e) => e.status === 400)
+  const [n, p] = [NATIONAL_PKG, await province({ 'to-khai.yaml': {}, 'giay-ket-qua.yaml': {} })]
   assert.throws(
-    () => compose(national(), province({ 'to-khai.yaml': {}, 'giay-ket-qua.yaml': {} })),
+    () => compose(n, p),
     (e) => e.status === 400 && e.errors.length === 2,
   )
 })
-test('nationalFiles then provinceFiles then compose gives the bundled 2.000815 back', () => {
+test('nationalFiles then provinceFiles then compose gives the bundled 2.000815 back', async () => {
   const s = readJson('../data/services/2.000815.jsonld')
   const articles = s.legislation.map((id) => ({ id, text: `văn bản ${id}` }))
-  const n = packed('quoc-gia', nationalFiles(s, articles), { ma: s.identifier, ten: s.name })
+  const n = await packed('quoc-gia', nationalFiles(s, articles), { ma: s.identifier, ten: s.name })
   const withFlow = { ...s, 'x:flow': defaultFlow('P1D') }
   const files = provinceFiles(withFlow, n, articles)
-  const p = packed('tinh', files, { ma: s.identifier, ten: s.name })
+  const p = await packed('tinh', files, { ma: s.identifier, ten: s.name })
   assert.deepEqual(compose(n, p).service, withFlow)
   assert.deepEqual([...files.keys()].sort(), ['giay-ket-qua.yaml', 'luong.yaml', 'thu-tuc.jsonld', 'to-khai.yaml'])
 })
-test('thu-tuc.jsonld is the composed service without a context', () => {
-  const files = provinceFiles(base, national(), ARTICLES)
+test('thu-tuc.jsonld is the composed service without a context', async () => {
+  const files = provinceFiles(base, NATIONAL_PKG, ARTICLES)
   assert.deepEqual(JSON.parse(files.get('thu-tuc.jsonld')), base)
 })
-test('a self-authored service keeps thu-tuc.yaml and accepts any change', () => {
+test('a self-authored service keeps thu-tuc.yaml and accepts any change', async () => {
   const s = { ...base, processingTime: 'P9D', provider: 'Sở' }
   const files = provinceFiles(s, null, ARTICLES)
   assert.ok(files.has('thu-tuc.yaml'))
   assert.equal(files.has('ghi-de.yaml'), false)
-  assert.deepEqual(compose(null, packed('tinh', files)).service, s)
+  assert.deepEqual(compose(null, await packed('tinh', files)).service, s)
 })
-test('a fee with citations round trips through ghi-de', () => {
+test('a fee with citations round trips through ghi-de', async () => {
   const s = { ...base, offers: { ...OFFER, price: 8000 }, legislation: [...base.legislation, 'nq-1/dieu-1'] }
-  const files = provinceFiles(s, national(), ARTICLES)
-  const ghiDe = ghiDeOf(files)
+  const files = provinceFiles(s, NATIONAL_PKG, ARTICLES)
+  const ghiDe = await ghiDeOf(files)
   assert.deepEqual(ghiDe.can_cu_them, [{ id: 'nq-1/dieu-1', trich: 'Điều 1 của nghị quyết' }])
   assert.equal(ghiDe.offers.price, 8000)
-  assert.deepEqual(compose(national(), packed('tinh', files)).service, s)
+  assert.deepEqual(compose(NATIONAL_PKG, await packed('tinh', files)).service, s)
 })
-test('extra citations alone write ghi-de without a fee', () => {
-  const files = provinceFiles({ ...base, legislation: [...base.legislation, 'nq-1/dieu-1'] }, national(), ARTICLES)
-  assert.equal('offers' in ghiDeOf(files), false)
+test('extra citations alone write ghi-de without a fee', async () => {
+  const files = provinceFiles({ ...base, legislation: [...base.legislation, 'nq-1/dieu-1'] }, NATIONAL_PKG, ARTICLES)
+  assert.equal('offers' in await ghiDeOf(files), false)
 })
-test('provinceFiles refuses a locked change', () => {
-  refuses(() => provinceFiles({ ...base, processingTime: 'P9D' }, national(), ARTICLES), 'Thời hạn')
-  refuses(() => provinceFiles({ ...base, documentsRequired: [] }, national(), ARTICLES), 'Giấy tờ')
-  refuses(() => provinceFiles({ ...base, identifier: 'x' }, national(), ARTICLES), 'Mã')
-  refuses(() => provinceFiles({ ...base, legislation: [] }, national(), ARTICLES), 'Căn cứ')
+test('provinceFiles refuses a locked change', async () => {
+  refuses(() => provinceFiles({ ...base, processingTime: 'P9D' }, NATIONAL_PKG, ARTICLES), 'Thời hạn')
+  refuses(() => provinceFiles({ ...base, documentsRequired: [] }, NATIONAL_PKG, ARTICLES), 'Giấy tờ')
+  refuses(() => provinceFiles({ ...base, identifier: 'x' }, NATIONAL_PKG, ARTICLES), 'Mã')
+  refuses(() => provinceFiles({ ...base, legislation: [] }, NATIONAL_PKG, ARTICLES), 'Căn cứ')
 })
-test('provinceFiles requires a citation for a changed fee', () => {
-  refuses(() => provinceFiles({ ...base, offers: { ...base.offers, price: 9000 } }, national(), ARTICLES), 'Lệ phí')
+test('provinceFiles requires a citation for a changed fee', async () => {
+  refuses(() => provinceFiles({ ...base, offers: { ...base.offers, price: 9000 } }, NATIONAL_PKG, ARTICLES), 'Lệ phí')
 })
-test('a citation that is not in the law store is an error, not a crash', () => {
+test('a citation that is not in the law store is an error, not a crash', async () => {
   const s = { ...base, legislation: [...base.legislation, 'nq-9/dieu-9'] }
-  assert.throws(() => provinceFiles(s, national(), ARTICLES), (e) => e.status === 400 && e.errors[0].includes('nq-9/dieu-9'))
+  assert.throws(() => provinceFiles(s, NATIONAL_PKG, ARTICLES), (e) => e.status === 400 && e.errors[0].includes('nq-9/dieu-9'))
   assert.throws(() => nationalFiles(s, [ARTICLES[0]]), (e) => e.status === 400 && e.errors.length === 1)
   assert.throws(() => provinceFiles(s, null, ARTICLES), (e) => e.status === 400 && e.errors.length === 1)
 })
-test('excerptOf keeps the first 300 characters', () => {
+test('excerptOf keeps the first 300 characters', async () => {
   assert.equal(excerptOf('a'.repeat(400)).length, 300)
   assert.equal(excerptOf('ngắn'), 'ngắn')
 })
-test('hoursOf counts a day as 8 hours and gives up on months', () => {
+test('hoursOf counts a day as 8 hours and gives up on months', async () => {
   assert.equal(hoursOf('P3D'), 24); assert.equal(hoursOf('P1W'), 40); assert.equal(hoursOf('PT4H'), 4); assert.equal(hoursOf('P1M'), null)
   assert.equal(hoursOf('P'), null); assert.equal(hoursOf(undefined), null); assert.equal(hoursOf('mai'), null)
 })
-test('defaultFlow splits the deadline', () => {
+test('defaultFlow splits the deadline', async () => {
   assert.deepEqual(defaultFlow('P1D').map((s) => s.so_gio), [2, 4, 2])
   assert.equal(defaultFlow('P3D').reduce((n, s) => n + s.so_gio, 0), 24)
   assert.equal(defaultFlow('PT1H').length, 1)
@@ -219,17 +225,17 @@ function g({ flow, trich = 'Điều 5...', step, repeatCode, processingTime = 'P
   if (repeatCode) steps = steps.map((s, i) => (i === 1 ? { ...s, ma: steps[0].ma } : s))
   return { service: { processingTime, 'x:flow': steps }, excerpts: [{ id: 'nd-23-2015/dieu-5', trich }], articles: ARTICLES }
 }
-test('a valid flow and excerpt pass the guards', () => { assert.deepEqual(guardErrors(g()), []) })
-test('guards reject a flow longer than the deadline', () => {
+test('a valid flow and excerpt pass the guards', async () => { assert.deepEqual(guardErrors(g()), []) })
+test('guards reject a flow longer than the deadline', async () => {
   assert.match(guardErrors(g({ flow: [24] }))[0], /vượt/)
 })
-test('guards reject an excerpt that is not verbatim', () => { assert.match(guardErrors(g({ trich: 'bịa' }))[0], /nguyên văn/) })
+test('guards reject an excerpt that is not verbatim', async () => { assert.match(guardErrors(g({ trich: 'bịa' }))[0], /nguyên văn/) })
 for (const step of [{ so_gio: 'x' }, { so_gio: -1 }, { vai: 'la' }]) {
-  test(`guards reject the flow step ${JSON.stringify(step)}`, () => { assert.equal(guardErrors(g({ step })).length, 1) })
+  test(`guards reject the flow step ${JSON.stringify(step)}`, async () => { assert.equal(guardErrors(g({ step })).length, 1) })
 }
-test('guards reject a repeated step code', () => { assert.equal(guardErrors(g({ repeatCode: true })).length, 1) })
-test('guards skip the hour check when the deadline has no hour value', () => { assert.deepEqual(guardErrors(g({ processingTime: 'P1M', flow: [999] })), []) })
-test('guards turn malformed package data into messages instead of throwing', () => {
+test('guards reject a repeated step code', async () => { assert.equal(guardErrors(g({ repeatCode: true })).length, 1) })
+test('guards skip the hour check when the deadline has no hour value', async () => { assert.deepEqual(guardErrors(g({ processingTime: 'P1M', flow: [999] })), []) })
+test('guards turn malformed package data into messages instead of throwing', async () => {
   const ok = g()
   for (const bad of [
     { ...ok, service: { ...ok.service, 'x:flow': 'abc' } },
@@ -248,19 +254,19 @@ test('guards turn malformed package data into messages instead of throwing', () 
 const a = { ...base }
 const changed = [{ ma: 'xu-ly', ten: 'Xử lý', vai: 'cong-chuc', so_gio: 8 }]
 const fee = { ...OFFER, price: 8000 }
-test('diffServices splits layers', () => {
+test('diffServices splits layers', async () => {
   const d = diffServices(a, { ...a, processingTime: 'P2D', 'x:flow': changed, offers: fee })
   assert.deepEqual(d.national.map((c) => c.field), ['processingTime'])
   assert.deepEqual(d.province.map((c) => c.field), ['offers', 'x:flow'])
   assert.deepEqual(d.national[0], { field: 'processingTime', label: 'Thời hạn', before: 'P1D', after: 'P2D' })
 })
-test('diffServices lists a legislation change as national with both sides', () => {
+test('diffServices lists a legislation change as national with both sides', async () => {
   const after = { ...a, legislation: [...a.legislation, 'nq-1/dieu-1'] }
   const d = diffServices(a, after)
   assert.deepEqual(d.national.map((c) => [c.field, c.label, c.before, c.after]), [['legislation', 'Căn cứ', a.legislation, after.legislation]])
   assert.deepEqual(d.province, [])
 })
-test('diffServices finds nothing between equal services and copes with a missing before', () => {
+test('diffServices finds nothing between equal services and copes with a missing before', async () => {
   assert.deepEqual(diffServices(a, structuredClone(a)), { national: [], province: [] })
   assert.ok(diffServices(null, a).national.length > 0)
 })
