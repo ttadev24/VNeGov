@@ -71,6 +71,16 @@ const withGapByte = (pdf, at, value) => {
 
 const cmsOf = (pdf) => new SignedData({ schema: new ContentInfo({ schema: fromBER(gapBytes(pdf)).result }).content })
 
+const rewriteCms = (pdf, change) => {
+  const cms = cmsOf(pdf)
+  change(cms)
+  const der = Buffer.from(new ContentInfo({ contentType: '1.2.840.113549.1.7.2', content: cms.toSchema(true) }).toSchema().toBER())
+  const { from, to } = gapOf(pdf)
+  const copy = Buffer.from(pdf)
+  copy.write(der.toString('hex').padEnd(to - from, '0'), from, 'latin1')
+  return copy
+}
+
 const t = await makeTree({ now: NOW })
 const ward = t.ward('hcm', '26740', 'Phường Sài Gòn')
 const signed = await signPdf(await samplePdf(), signerOf(ward, t.hcm.ca), { signedAt: NOW })
@@ -144,15 +154,7 @@ test('no single changed byte of the signature DER stays valid', async () => {
 })
 
 test('a CMS rearranged without touching what is signed', async () => {
-  const rewrite = (change) => {
-    const cms = cmsOf(signed)
-    change(cms)
-    const der = Buffer.from(new ContentInfo({ contentType: '1.2.840.113549.1.7.2', content: cms.toSchema(true) }).toSchema().toBER())
-    const { from, to } = gapOf(signed)
-    const copy = Buffer.from(signed)
-    copy.write(der.toString('hex').padEnd(to - from, '0'), from, 'latin1')
-    return copy
-  }
+  const rewrite = (change) => rewriteCms(signed, change)
   assert.equal((await verifyPdf(rewrite(() => {}), opts)).verdict, 'hop-le')
   assert.deepEqual(outcome(await verifyPdf(rewrite((cms) => cms.certificates.reverse()), opts)), tampered)
   assert.deepEqual(outcome(await verifyPdf(rewrite((cms) => cms.certificates.push(Certificate.fromBER(t.root.cert.raw))), opts)), tampered)
@@ -280,6 +282,22 @@ test('a PDF without a signature', async () => {
 test('a package certificate cannot sign a document', async () => {
   const v = await verifyPdf(await signPdf(await samplePdf(), signerOf(t.hcm.goi, t.hcm.ca), { signedAt: NOW }), opts)
   assert.deepEqual([v.trusted, v.verdict, v.messages], [false, 'khong-hop-le', ['Chứng thư của Sở TP.HCM không dùng để ký giấy']])
+})
+
+test('an altered envelope under our root is tampered even when the role is refused', async () => {
+  const package_ = await signPdf(await samplePdf(), signerOf(t.hcm.goi, t.hcm.ca), { signedAt: NOW })
+  const refused = await verifyPdf(package_, opts)
+  assert.deepEqual([refused.integrity, refused.messages], ['nguyen-ven', ['Chứng thư của Sở TP.HCM không dùng để ký giấy']])
+  assert.deepEqual(outcome(await verifyPdf(rewriteCms(package_, (cms) => { cms.signerInfos[0].version = 3 }), opts)), tampered)
+  assert.deepEqual(outcome(await verifyPdf(rewriteCms(package_, (cms) => cms.certificates.reverse()), opts)), tampered)
+})
+
+test('an altered envelope under our root is tampered when the publisher is wrong', async () => {
+  const wrongCa = { ...t.dongNai.ca }
+  const mismatched = issueCert({ issuer: t.dongNai.ca, subject: { cn: 'UBND Phường Sài Gòn', o: ORG, ou: ['nha-phat-hanh:hcm', 'vai-tro:giay'], serialNumber: 'phuong:26740' } })
+  const pdf = await signPdf(await samplePdf(), signerOf(mismatched, wrongCa), { signedAt: NOW })
+  assert.match((await verifyPdf(pdf, opts)).messages[0], /^Chứng thư của .* không do nhà phát hành/)
+  assert.deepEqual(outcome(await verifyPdf(rewriteCms(pdf, (cms) => { cms.signerInfos[0].version = 3 }), opts)), tampered)
 })
 
 test('revocationOf is not called when the chain does not reach the root', async () => {

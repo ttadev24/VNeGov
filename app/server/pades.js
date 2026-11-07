@@ -87,8 +87,10 @@ const algorithm = (algorithmId) => new AlgorithmIdentifier({ algorithmId, algori
 
 // Signatures cover only the signed attributes and the certificates, so everything else in the
 // CMS could change unnoticed. It is rebuilt here as signPdf writes it, and must match byte for byte.
-// It runs once the chain reaches our root: any other chain is foreign, whatever its layout.
-// shortcut: a CMS from other signing software under our root reads as tampered, upgrade when one has to verify here.
+// It runs for every chain that reaches our root, even one refused for its role or publisher.
+// shortcut: a chain off our root is called foreign only when the CMS is RSA with SHA-256 and signed
+// attributes, in lowercase hex; anything else reads as tampered. A CMS from other signing software
+// under our root reads as tampered too. Upgrade when such files have to verify here.
 function isOwnCms({ der, info, certificates }) {
   const [leaf] = certificates
   if (certificates.length !== 2) return false
@@ -184,6 +186,7 @@ export async function verifyPdf(pdf, { root, revocationOf, at = new Date() }) {
     chain = verifyChain(signature.path, root, { role: 'giay', at })
   } catch (err) {
     if (!(err instanceof TrustError)) throw err
+    if (err.code !== 'ngoai-goc' && !isOwnCms(signature)) return tampered()
     return result({ integrity: 'nguyen-ven', messages: [err.message] })
   }
   if (!isOwnCms(signature)) return tampered()
