@@ -37,6 +37,13 @@ test('initialDeadline adds all step hours as working hours', () => {
   assert.equal(iso(initialDeadline(steps, at('06T16:00'), cal)), iso(at('09T16:00')))
 })
 
+test('initialDeadline of the 7.5-hour default flow near the end of the week', () => {
+  const due = (submitted) => iso(initialDeadline(steps, new Date(submitted), cal))
+  assert.equal(due('2026-11-06T16:59:00+07:00'), iso(at('09T16:59')))
+  assert.equal(due('2026-11-06T17:00:00+07:00'), iso(at('09T17:00')))
+  assert.equal(due('2026-11-07T10:00:00+07:00'), iso(at('09T17:00'))) // Saturday
+})
+
 test('stepDue is the step hours after it opens, capped by the case deadline; a 0-hour step is due with the case', () => {
   const deadlineAt = at('09T16:00')
   assert.equal(iso(stepDue({ createdAt: at('06T16:00'), hours: 2, deadlineAt }, cal)), iso(at('09T08:30')))
