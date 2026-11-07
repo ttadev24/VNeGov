@@ -262,8 +262,9 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     return true
   }
 
-  const obtainSigned = (svc, ref, check = () => {}) => obtain(svc, ref, async (bytes, how) => {
-    const pkg = await checkRevocation(read(bytes, how), how)
+  // `accepting` overrides where the bytes were found, for a read whose package install will receive.
+  const obtainSigned = (svc, ref, check = () => {}, accepting = null) => obtain(svc, ref, async (bytes, how) => {
+    const pkg = await checkRevocation(read(bytes, accepting ?? how), accepting ?? how)
     checkRef(pkg.manifest, ref)
     check(pkg.manifest)
     return pkg
@@ -483,10 +484,11 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     parseRef(ref)
     const svc = await bffToken()
     const got = await refusing(ref, actor, () => obtainNational(svc, ref))
-    await keep(svc, got, citedIn(got.accepted), actor)
     // Spec section 10: a package taken in without its revocation checked is recorded, a pull as much as an install.
+    // Before keep, as in remove: a retry reads the held copy, which is not checked again, so it could not write the event.
     const reason = uncheckedIn(got.accepted)
     if (reason) await event(svc, { kind: 'lay-ve', package_ref: ref, reason, actor })
+    await keep(svc, got, citedIn(got.accepted), actor)
     return { ref }
   }
 
@@ -689,7 +691,8 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const last = highestBy(held.filter((p) => p.publisher_id === me))
     if (last?.based_on?.quoc_gia !== target) return null
     try {
-      const { accepted } = await obtainSigned(svc, formatRef(last.code, me, last.version))
+      // Install checks the reused package against now, so a signer revoked or expired since must make it a missed reuse here.
+      const { accepted } = await obtainSigned(svc, formatRef(last.code, me, last.version), undefined, { held: false })
       const same = accepted.files.size === files.size && [...files].every(([name, bytes]) => accepted.files.get(name)?.equals(bytes))
       return same ? accepted : null
     } catch (err) {

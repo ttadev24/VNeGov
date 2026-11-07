@@ -1257,6 +1257,21 @@ test('retrying a national upgrade that failed after the deploy reuses the packag
   assert.deepEqual([ref, w.tables.installations[0].national_ref], [`${CODE}/dong-nai@1.1.0`, NATIONAL_2])
 })
 
+test('a held own package whose signer was revoked since is not reused: the retry signs a new version with the new signer', async (t) => {
+  let revokedSerial = null
+  const signer = { ...dongNaiSigner }
+  const w = dongNaiWorld(t, { packageSigner: signer, revocation: (path) => (path[0].serialNumber === revokedSerial ? 'thu-hoi' : 'ok') })
+  w.faults.installations = new Error('PostgREST down')
+  await assert.rejects(w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri'), { status: 502 })
+  w.faults.installations = null
+  // pki-revoke.sh, then the restart that loads a new package signer.
+  revokedSerial = dongNaiSigner.cert.serialNumber
+  Object.assign(signer, signerOf(issueCert({ issuer: pki.dongNai.ca, subject: { cn: 'Sở Đồng Nai', o: ORG, ou: ['nha-phat-hanh:dong-nai', 'vai-tro:goi'] } }), pki.dongNai.ca))
+  const { ref } = await w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri')
+  assert.equal(ref, `${CODE}/dong-nai@1.2.0`)
+  assert.deepEqual(w.tables.packages.filter((p) => p.publisher_id === 'dong-nai').map((p) => p.version).sort(), ['1.0.0', '1.1.0', '1.2.0'])
+})
+
 test('an upgrade rolled back and scheduled again signs a package that starts on the due day', async (t) => {
   const w = dongNaiWorld(t)
   assert.equal((await w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri')).ref, `${CODE}/dong-nai@1.1.0`)
@@ -1320,14 +1335,21 @@ test('a held copy is read again without the time check, so rolling back to a pac
 })
 
 test('installing a held package again, after a remove, checks its signer against now', async () => {
-  const revoked = world({ ...hold([provincePackage()], [nationalPackage()]), revocation: 'thu-hoi' })
+  const removed = (bytes, over) => world({
+    ...hold([bytes], [nationalPackage()]), services: [{ code: CODE, status: 'xuat-ban', draft: null }],
+    installations: [{ service_code: CODE, package_ref: REF, national_ref: NATIONAL_REF, previous: null }], ...over,
+  })
+  const revoked = removed(provincePackage(), { revocation: 'thu-hoi' })
+  await revoked.store.remove(CODE, 'quantri')
+  const afterRemove = revoked.calls.length
   await assert.rejects(revoked.store.install({ ref: REF }, 'quantri', {}), (e) => e.status === 400 && /^Chứng thư của Sở TP.HCM đã bị thu hồi/.test(e.message))
-  assert.deepEqual(writesTo(revoked.calls, NOTHING), [])
+  assert.deepEqual(writesTo(revoked.calls.slice(afterRemove), NOTHING), [])
   assert.equal(refused(revoked).at(-1).package_ref, REF)
   // The held national base is a re-read: only the province package was asked about.
   assert.deepEqual(revoked.revocationAsks.map((a) => a.path[0].serialNumber), [hcmSigner.path[0].serialNumber])
 
-  const expired = world(hold([provincePackage({ key: expiredSigner })], [nationalPackage()]))
+  const expired = removed(provincePackage({ key: expiredSigner }))
+  await expired.store.remove(CODE, 'quantri')
   await assert.rejects(expired.store.install({ ref: REF }, 'quantri', {}), (e) => e.status === 400 && /Chứng thư của Sở TP.HCM đã hết hạn/.test(e.message))
 })
 
