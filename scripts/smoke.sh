@@ -81,8 +81,8 @@ denied() { local out; out=$(app_bao write "$1" common_name=x) || true; grep -q '
 check "vault: the app cannot have a key issued out of OpenBao" 403 "$(denied pki-tinh/issue/vnegov-la)"
 check "vault: the app cannot sign past the role's names" 403 "$(denied pki-tinh/sign-verbatim)"
 
-# Tier 1 alone (CI) has no app; with Tier 2 the catalog is signed once the app has built its certificate tree, which answers 503 until then.
-if docker compose --env-file "$ENV_FILE" config --services | grep -qx app; then
+# Tier 1 alone (CI) runs no app; with Tier 2 the catalog is signed once the app has built its certificate tree, which answers 503 until then.
+if docker compose --env-file "$ENV_FILE" ps --status running --services | grep -qx app; then
   APP=http://localhost:${APP_PORT:-8000}
   catalog_dir=$(mktemp -d)
   for _ in $(seq 60); do
