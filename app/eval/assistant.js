@@ -19,6 +19,8 @@
 // ============================================================================
 import { readFileSync } from 'node:fs'
 import { gw, bffToken } from '../server/platform.js'
+import { createBao, waitForBao } from '../server/bao.js'
+import { loadAppSecrets } from '../server/secrets.js'
 import { chat } from '../server/agent.js'
 import { retrieve } from '../server/rag.js'
 import { buildAreaIndex } from '../server/areas.js'
@@ -29,6 +31,11 @@ const say = (s = '') => console.error(s)
 const pct = (n, d) => (d ? Math.round((1000 * n) / d) / 10 : null)
 const quantile = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.ceil(q * s.length) - 1)] ?? null }
 const round = (x) => Math.round(x * 100) / 100
+
+// This entry point never runs index.js, and the app container no longer holds the BFF secret in its environment.
+const bao = createBao()
+await waitForBao(bao)
+await loadAppSecrets(bao)
 
 // The same lookups as loadKnowledge() in server/routes/public.js.
 const svc = await bffToken()
