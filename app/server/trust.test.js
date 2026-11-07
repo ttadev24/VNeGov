@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { X509Certificate, sign } from 'node:crypto'
 import { HttpError } from './forms.js'
-import { verifyChainSigned, chainStatus, isOutside, formatDateVN, formatDateTimeVN } from './trust.js'
+import { verifyChainSigned, chainStatus, isOutside, formatDateVN, formatDateTimeVN, keyUsageSigns } from './trust.js'
 
 const fx = (name) => readFileSync(new URL(`./fixtures/pki/${name}.pem`, import.meta.url), 'utf8')
 const ROOT = fx('goc')
@@ -107,6 +107,21 @@ test('checkExpiry=false accepts an expired chain but still checks the signature'
 
 test('a leaf without digitalSignature is refused', () => {
   assert.throws(() => run('hcm-khong-ky', 'hcm'), (e) => e instanceof HttpError && e.status === 400 && e.message === 'Chứng thư của Không có digitalSignature không được dùng để ký (thiếu keyUsage digitalSignature).')
+})
+
+test('keyUsage is read from an extension after the public key, never from bytes that only look like it', () => {
+  const OID = [0x06, 0x03, 0x55, 0x1d, 0x0f]
+  const signs = [0x04, 0x04, 0x03, 0x02, 0x07, 0x80]
+  const agrees = [0x04, 0x04, 0x03, 0x02, 0x03, 0x08]
+  const ext = (usage) => [0x30, 0x0c, ...OID, ...usage]
+  // A subject that holds an extension-shaped run before the key does not count.
+  const fake = Buffer.from([0x30, 0x0c, ...OID, ...signs, 0xee, ...ext(agrees)])
+  assert.equal(keyUsageSigns(fake, 14), false)
+  assert.equal(keyUsageSigns(Buffer.from([...ext(signs)]), 0), true)
+  // The OID bytes alone, not opening an extension SEQUENCE, are skipped.
+  assert.equal(keyUsageSigns(Buffer.from([0x13, 0x0c, ...OID, ...signs]), 0), false)
+  assert.equal(keyUsageSigns(Buffer.from([0x13, 0x0c, ...OID, ...signs, ...ext(agrees)]), 0), false)
+  assert.equal(keyUsageSigns(Buffer.from([0x13, 0x0c, ...OID, ...agrees, ...ext(signs)]), 0), true)
 })
 
 test('a URI SAN that differs from the manifest publisher is refused', () => {

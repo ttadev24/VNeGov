@@ -42,16 +42,23 @@ export function formatDateTimeVN(iso) {
   return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`
 }
 
-// X509Certificate has no keyUsage: read it from the DER. Extension = OID, optional critical BOOLEAN,
-// OCTET STRING holding a BIT STRING whose first content byte after "unused bits" has digitalSignature at 0x80.
+// X509Certificate has no keyUsage: read it from the DER. Extension = SEQUENCE { OID, optional critical BOOLEAN,
+// OCTET STRING holding a BIT STRING whose first content byte after "unused bits" has digitalSignature at 0x80 }.
+// `from` skips what comes before the extensions, so a subject holding the same bytes cannot stand in for one.
+export function keyUsageSigns(der, from = 0) {
+  for (let i = der.indexOf(KEY_USAGE_OID, from); i >= 0; i = der.indexOf(KEY_USAGE_OID, i + 1)) {
+    if (i < from + 2 || der[i - 2] !== 0x30) continue
+    let j = i + KEY_USAGE_OID.length
+    if (der[j] === 0x01) j += 2 + der[j + 1]
+    if (der[j] !== 0x04 || der[j + 2] !== 0x03 || der[j + 3] < 2) return false
+    return (der[j + 5] & 0x80) !== 0
+  }
+  return false
+}
 function hasDigitalSignature(cert) {
-  const der = cert.raw
-  let i = der.indexOf(KEY_USAGE_OID)
-  if (i < 0) return false
-  i += KEY_USAGE_OID.length
-  if (der[i] === 0x01) i += 2 + der[i + 1]
-  if (der[i] !== 0x04 || der[i + 2] !== 0x03 || der[i + 3] < 2) return false
-  return (der[i + 5] & 0x80) !== 0
+  const spki = cert.publicKey.export({ type: 'spki', format: 'der' })
+  const at = cert.raw.indexOf(spki)
+  return at >= 0 && keyUsageSigns(cert.raw, at + spki.length)
 }
 
 const urisOf = (cert) => (cert.subjectAltName ?? '').split(',').map((s) => s.trim()).filter((s) => s.startsWith('URI:'))
