@@ -46,7 +46,7 @@ test('a retry after a committed issue returns the existing document without issu
 })
 
 const SERVICE = { name: 'Cấp Giấy xác nhận tình trạng hôn nhân', jsonld: { identifier: '1.004873', 'x:issuesCertificate': true, 'x:certificateValidityMonths': 6 } }
-const vars = { serviceCode: '1.004873', wardCode: '26740', holderName: 'Nguyễn Thị Ánh Tuyết', holderBirthDate: '1990-05-01T00:00:00Z', review_by: 'canbo.saigon', initiator: 'dan.an' }
+const vars = { serviceCode: '1.004873', wardCode: '26740', holderName: 'Nguyễn Thị Ánh Tuyết', holderBirthDate: '1990-05-01T00:00:00Z', ky_by: 'lanhdao.saigon', initiator: 'dan.an' }
 
 test('expiry uses certificateValidityMonths', () => {
   const at = (iso, months) => formatDate(certificateExpiry(new Date(iso), months))
@@ -81,7 +81,7 @@ test('issue resolves service and ward from the database and seals the holder fac
   const p = io.calls.rpc
   assert.deepEqual(
     [p.service_code, p.ward_code, p.holder_name, p.holder_birth_date, p.approved_by, p.owner],
-    ['1.004873', '26740', 'Nguyễn Thị Ánh Tuyết', '1990-05-01', 'canbo.saigon', 'dan.an'])
+    ['1.004873', '26740', 'Nguyễn Thị Ánh Tuyết', '1990-05-01', 'lanhdao.saigon', 'dan.an'])
   assert.equal(io.calls.files[0].key, `documents/${p.id}.pdf`)
   assert.equal(io.calls.files[0].type, 'application/pdf')
   assert.ok(new Date(p.expires_at) > new Date(Date.now() + 170 * 86400e3), 'about six months out')
@@ -97,7 +97,7 @@ test('issue refuses a service without a certificate, a missing ward or a missing
   await assert.rejects(issue(job, vars, fakeIo({ service: null })), /service/)
   await assert.rejects(issue(job, vars, fakeIo({ service: { name: 'x', jsonld: { identifier: '9.9', 'x:certificateValidityMonths': 6 } } })), /certificate/)
   await assert.rejects(issue(job, vars, fakeIo({ ward: null })), /ward/)
-  await assert.rejects(issue(job, { ...vars, review_by: undefined }, fakeIo()), /approver/)
+  await assert.rejects(issue(job, { ...vars, ky_by: undefined }, fakeIo()), /approver/)
   await assert.rejects(issue(job, { ...vars, initiator: undefined }, fakeIo()), /initiator/)
   await assert.rejects(issue(job, { ...vars, holderBirthDate: '' }, fakeIo()), /birth/)
 })

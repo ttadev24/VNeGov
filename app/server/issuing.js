@@ -31,7 +31,7 @@ const notIssued = (message) => [
 ]
 
 // shortcut: only 1.004873 has certificate wording; another service that issues a certificate fails here until
-// its title and body are added, because the officer's approval must confirm a fact we actually know.
+// its title and body are added, because the leader's signature must confirm a fact we actually know.
 export const CERTIFICATES = {
   '1.004873': {
     title: 'GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN',
@@ -74,7 +74,7 @@ export async function issue(job, vars, io = defaultIo) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) throw new Error('holder birth date is missing or invalid')
   const holderName = String(vars.holderName ?? '').trim()
   if (!holderName) throw new Error('holder name is missing')
-  if (!vars.review_by) throw new Error('approver (review_by) is missing')
+  if (!vars.ky_by) throw new Error('approver (ky_by) is missing')
   if (!vars.initiator) throw new Error('initiator is missing') // the filer could not see the document
 
   const issuedAt = new Date()
@@ -83,7 +83,7 @@ export async function issue(job, vars, io = defaultIo) {
   const pdf = await renderConfirmation({
     id: generated, wardName: ward.name.toUpperCase(), holder: { fullName: holderName, birthDate },
     title: template.title, body: template.body({ holderName, birth: formatDate(birthDate), wardName: ward.name }),
-    issuedAt, expiresAt, approvedBy: String(vars.review_by),
+    issuedAt, expiresAt, approvedBy: String(vars.ky_by),
   })
   // Stored before the ledger row so a listed document always has its file. On a retry the ledger returns the
   // first id and that PDF stays; this one is left unused under its own key.
@@ -94,7 +94,7 @@ export async function issue(job, vars, io = defaultIo) {
       p: {
         id: generated, process_instance_id: job.processInstanceId, service_code: vars.serviceCode,
         holder_name: holderName, holder_birth_date: birthDate, ward_code: vars.wardCode,
-        expires_at: expiresAt.toISOString(), pdf_sha256: sha256Hex(pdf), approved_by: vars.review_by, owner: vars.initiator,
+        expires_at: expiresAt.toISOString(), pdf_sha256: sha256Hex(pdf), approved_by: vars.ky_by, owner: vars.initiator,
       },
     },
   })

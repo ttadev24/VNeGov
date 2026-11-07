@@ -126,8 +126,8 @@ test('choice options must be distinct and trimmed', () => {
   assert.equal(validateService(field(['A', ' B']), [], ARTICLES).length, 1)
 })
 
-test('review_by and issueError are reserved', () => {
-  assert.ok(RESERVED.includes('review_by') && RESERVED.includes('issueError'))
+test('ky_by and issueError are reserved', () => {
+  assert.ok(RESERVED.includes('ky_by') && RESERVED.includes('issueError'))
   for (const id of ['flow', 'deadlineAt', 'xac_minh_da_cong', 'supplementFrom', 'result']) assert.ok(RESERVED.includes(id), id)
 })
 
@@ -343,7 +343,7 @@ async function app(t, roles, rows = [], held) {
 }
 
 test('non-designer gets 403 on publish', async (t) => {
-  const { call, calls } = await app(t, ['officer'], [{ code: '9.000001', jsonld: service(), status: 'nhap' }])
+  const { call, calls } = await app(t, ['cong-chuc'], [{ code: '9.000001', jsonld: service(), status: 'nhap' }])
   assert.equal((await call('POST', '/api/designer/services/9.000001/publish')).statusCode, 403)
   assert.equal((await call('GET', '/api/designer/services')).statusCode, 403)
   assert.equal((await call('PUT', '/api/designer/services/9.000001', service())).statusCode, 403)
@@ -459,6 +459,6 @@ test('the legislation picker searches articles in force by law number, article a
 })
 
 test('the legislation picker is for designers only', async (t) => {
-  const { call } = await app(t, ['officer'])
+  const { call } = await app(t, ['cong-chuc'])
   assert.equal((await call('GET', '/api/designer/articles?q=a')).statusCode, 403)
 })

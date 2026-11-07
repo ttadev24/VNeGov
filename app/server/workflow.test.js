@@ -235,14 +235,27 @@ test('task lists return distinct tasks with the filer', async (t) => {
   assert.equal(detail.json().initiator, 'dan.an')
 })
 
-test('only officers revoke a document; the verify route is public and rejects malformed ids', async (t) => {
+test('only the leader of the ward revokes a document; the verify route is public and rejects malformed ids', async (t) => {
   const { app, state, call } = await fixture(t, { documents: [{ id: 'b6a1c0de-0000-4000-8000-000000000001', status: 'hop-le' }] })
   const id = 'b6a1c0de-0000-4000-8000-000000000001'
   assert.equal((await call(`/api/documents/${id}/revoke`, { reason: 'x' })).statusCode, 403)
-  state.user = { username: 'canbo.saigon', roles: ['officer'], wardCode: '26740', token: 'user' }
+  for (const user of [motcua, congchuc, { ...lanhdao, roles: ['officer'] }]) {
+    state.user = user
+    const res = await call(`/api/documents/${id}/revoke`, { reason: 'Nhập sai' })
+    assert.equal(res.statusCode, 403, user.username)
+    assert.match(res.body, /Chỉ lãnh đạo được thu hồi giấy/)
+  }
+  assert.equal(state.writes.length, 0)
+  // The view hides another ward's documents, so the leader of that ward finds nothing to revoke.
+  state.user = { ...lanhdao, wardCode: '25747' }
+  state.documents = []
+  assert.equal((await call(`/api/documents/${id}/revoke`, { reason: 'Nhập sai' })).statusCode, 404)
+  assert.equal(state.writes.length, 0)
+  state.user = lanhdao
+  state.documents = [{ id, status: 'hop-le' }]
   assert.equal((await call(`/api/documents/${id}/revoke`, {})).statusCode, 400)
   assert.equal((await call(`/api/documents/${id}/revoke`, { reason: 'Nhập sai' })).statusCode, 200)
-  assert.deepEqual(state.writes.at(-1).body.p, { id, reason: 'Nhập sai', actor: 'canbo.saigon' })
+  assert.deepEqual(state.writes.at(-1).body.p, { id, reason: 'Nhập sai', actor: 'lanhdao.saigon' })
   assert.equal((await app.inject({ method: 'GET', url: `/public/verify/${id}` })).json().status, 'khong-ton-tai')
   assert.equal((await app.inject({ method: 'GET', url: '/public/verify/not-a-uuid' })).json().status, 'khong-ton-tai')
 })
