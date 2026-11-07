@@ -24,8 +24,13 @@ if [ $# -lt 4 ] || [ $# -gt 5 ]; then
   echo "Dùng: $0 <thư-mục-thủ-tục> <mã-ngoai-…> <tên> <thư-mục-ra> [tệp-khoá]" >&2
   exit 2
 fi
-src=$(cd "$1" && pwd)
 publisher=$2
+# Checked before any folder is made, so a wrong id leaves nothing behind (same rule as server/kyGoiNgoai.js).
+if ! [[ $publisher =~ ^ngoai-[a-z0-9-]+$ ]] || [ ${#publisher} -gt 30 ]; then
+  echo "Mã «$publisher» không dùng được: nhà phát hành ngoài gốc phải dùng mã bắt đầu bằng ngoai-, chỉ gồm a-z, 0-9 và dấu gạch, dài 2 đến 30 ký tự." >&2
+  exit 2
+fi
+src=$(cd "$1" && pwd)
 name=$3
 mkdir -p "$4"
 out=$(cd "$4" && pwd)
