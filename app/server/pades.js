@@ -81,7 +81,14 @@ const result = (fields) => ({
 })
 
 const unsigned = () => result({ integrity: 'khong-co-chu-ky', messages: ['Tệp không có chữ ký số'] })
-const tampered = () => result({ integrity: 'bi-sua', messages: [TAMPERED] })
+export const tampered = () => result({ integrity: 'bi-sua', messages: [TAMPERED] })
+
+// The two answers below belong to a route that knows the ledger; verifyPdf itself never gives them.
+export const issuedBeforeSigning = () => result({ integrity: 'khong-co-chu-ky', verdict: 'canh-bao', messages: ['Giấy cấp trước khi có chữ ký số'] })
+export const notChecked = () => result({ integrity: null, verdict: 'canh-bao', messages: ['Chưa kiểm được chữ ký số'] })
+
+// A real chain has three or four; the limit keeps an upload from making the server parse thousands.
+const MAX_CERTIFICATES = 8
 
 const algorithm = (algorithmId) => new AlgorithmIdentifier({ algorithmId, algorithmParams: new Null() })
 
@@ -124,6 +131,9 @@ function readSignature(gap) {
     if (offset === -1 || bytes.subarray(offset).some(Boolean)) return null
     const content = new ContentInfo({ schema: result })
     if (content.contentType !== id_ContentType_SignedData) return null
+    // Counted in the raw ASN.1: pkijs decodes every certificate in the SignedData constructor, at about 0.4 ms each.
+    const certificateSet = content.content.valueBlock.value.find((part) => part.idBlock.tagClass === 3 && part.idBlock.tagNumber === 0)
+    if (certificateSet && certificateSet.valueBlock.value.length > MAX_CERTIFICATES) return null
     const cms = new SignedData({ schema: content.content })
     if (cms.signerInfos.length !== 1 || !cms.certificates) return null
     const [info] = cms.signerInfos

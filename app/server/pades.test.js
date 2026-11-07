@@ -20,7 +20,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { SignPdf, Signer } from '@signpdf/signpdf'
-import { DEFAULT_SIGNATURE_LENGTH } from '@signpdf/utils'
+import { pdflibAddPlaceholder } from '@signpdf/placeholder-pdf-lib'
+import { DEFAULT_SIGNATURE_LENGTH, SUBFILTER_ETSI_CADES_DETACHED } from '@signpdf/utils'
 import { Null, ObjectIdentifier, OctetString, Set as Asn1Set, fromBER } from 'asn1js'
 import { PDFDocument } from 'pdf-lib'
 import { createHash, createSign } from 'node:crypto'
@@ -217,6 +218,20 @@ test('a CMS from other software under another root is foreign, not tampered', as
     assert.deepEqual([v.integrity, v.trusted, v.verdict], ['nguyen-ven', false, 'khong-hop-le'], `${certs.length} certificates`)
     assert.match(v.messages[0], /không thuộc gốc tin cậy \(mô phỏng\) của instance này$/)
   }
+})
+
+test('more than eight embedded certificates are refused before any is read', async () => {
+  const { foreign } = t
+  // A roomy placeholder, so that nine certificates still fit the signature.
+  const roomy = async () => {
+    const doc = await blankDoc()
+    pdflibAddPlaceholder({ pdfDoc: doc, reason: 'x', contactInfo: '', name: 'x', location: 'x', signingTime: NOW, subFilter: SUBFILTER_ETSI_CADES_DETACHED, widgetRect: [40, 40, 240, 100], signatureLength: 3 * DEFAULT_SIGNATURE_LENGTH })
+    return Buffer.from(await doc.save())
+  }
+  const chain = (n) => [foreign.goi.cert, foreign.ca.cert, ...Array(n - 2).fill(foreign.root.cert)]
+  const signedWith = async (n) => new SignPdf().sign(await roomy(), new ElsewhereSigner(foreign.goi, chain(n)), NOW)
+  assert.equal((await verifyPdf(await signedWith(8), opts)).integrity, 'nguyen-ven')
+  assert.deepEqual(outcome(await verifyPdf(await signedWith(9), opts)), tampered)
 })
 
 test('a CMS from other software under our root stays tampered', async () => {

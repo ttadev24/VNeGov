@@ -17,27 +17,39 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { HttpError } from '../forms.js'
-import { verifyPdf } from '../pades.js'
+import { sha256Hex } from '../documents.js'
+import { issuedBeforeSigning, notChecked, tampered, verifyPdf } from '../pades.js'
 
 const enc = encodeURIComponent
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const FILE_NAME = /^[\p{L}\p{N}_-][\p{L}\p{N}._-]{0,99}$/u
 
 export default async function documentRoutes(app, { gw, bffToken, putFile, getFile, trust }) {
-  // A revocation source that fails reads as "not checked", the same warning as having no data.
-  const checkSignature = (pdf, log) => verifyPdf(pdf, {
-    root: trust.root,
-    revocationOf: async (...args) => {
-      try {
-        return await trust.revocationOf(...args)
-      } catch (err) {
-        log.warn({ err }, 'revocation source failed')
-        return { status: 'chua-kiem' }
-      }
-    },
-  })
+  // Whatever goes wrong while checking is "not checked", a warning that is never shown as valid.
+  // A revocation source that fails gets the same treatment inside verifyPdf: no data, not a failed check.
+  async function checkSignature(pdf, log) {
+    try {
+      return await verifyPdf(pdf, {
+        root: trust.root,
+        revocationOf: async (...args) => {
+          try {
+            return await trust.revocationOf(...args)
+          } catch (err) {
+            log.warn({ err }, 'revocation source failed')
+            return { status: 'chua-kiem' }
+          }
+        },
+      })
+    } catch (err) {
+      log.warn({ err }, 'signature could not be checked')
+      return notChecked()
+    }
+  }
+
+  // A file with no signature whose hash is the ledger's was issued before signing existed: a warning, not a forgery.
+  const olderThanSigning = (signature) => (signature.integrity === 'khong-co-chu-ky' ? issuedBeforeSigning() : signature)
 
   const verifyDocument = async (id) => gw(await bffToken(), '/data/rpc/verify_document', { method: 'POST', body: { p: { id } } })
 
@@ -52,13 +64,17 @@ export default async function documentRoutes(app, { gw, bffToken, putFile, getFi
     const id = req.params.id.toLowerCase()
     const doc = await verifyDocument(id)
     if (doc.status === 'khong-ton-tai') return doc
-    // The ledger answer stands even when the stored file cannot be read or checked: the signature block is then absent.
+    // The ledger answer stands even when the stored file cannot be read.
+    let pdf
     try {
-      return { ...doc, signature: await checkSignature(Buffer.from(await (await getFile(`documents/${id}.pdf`)).arrayBuffer()), req.log) }
+      pdf = Buffer.from(await (await getFile(`documents/${id}.pdf`)).arrayBuffer())
     } catch (err) {
-      req.log.warn({ err, id }, 'stored PDF could not be checked')
-      return { ...doc, signature: null }
+      req.log.warn({ err, id }, 'stored PDF could not be read')
+      return { ...doc, signature: notChecked() }
     }
+    // Bytes other than the ledger's are not the issued document, whoever signed them.
+    if (sha256Hex(pdf) !== doc.pdf_sha256) return { ...doc, signature: tampered() }
+    return { ...doc, signature: olderThanSigning(await checkSignature(pdf, req.log)) }
   })
 
   // The file is checked and dropped: nothing in it is stored or logged. Anyone may ask, so it is rate limited.
@@ -66,9 +82,15 @@ export default async function documentRoutes(app, { gw, bffToken, putFile, getFi
     reply.header('Cache-Control', 'no-store')
     if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Hãy gửi một tệp PDF, tối đa 10 MB')
     const signature = await checkSignature(req.body, req.log)
-    const sha256 = createHash('sha256').update(req.body).digest('hex')
-    const [hit] = await gw(await bffToken(), `/data/documents?pdf_sha256=eq.${sha256}&select=id`)
-    return { signature, inLedger: Boolean(hit), ledger: hit ? await verifyDocument(hit.id) : null }
+    // The finished check stands even when the ledger cannot be asked: the answer then says "not in the ledger".
+    try {
+      const [hit] = await gw(await bffToken(), `/data/documents?pdf_sha256=eq.${sha256Hex(req.body)}&select=id`)
+      if (!hit) return { signature, inLedger: false, ledger: null }
+      return { signature: olderThanSigning(signature), inLedger: true, ledger: await verifyDocument(hit.id) }
+    } catch (err) {
+      req.log.warn({ err }, 'ledger lookup failed')
+      return { signature, inLedger: false, ledger: null }
+    }
   })
 
   for (const path of ['/v', '/v/']) app.get(path, (_req, reply) => reply.sendFile('v.html'))

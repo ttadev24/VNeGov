@@ -28,10 +28,16 @@ test('overall takes the worse of ledger and signature', () => {
   assert.deepEqual(overall('hop-le', 'khong-hop-le'), { level: 2, label: 'KHÔNG HỢP LỆ' })
   assert.deepEqual(overall('hop-le', 'hop-le'), { level: 0, label: 'HỢP LỆ' })
   assert.deepEqual(overall(null, 'hop-le'), { level: 0, label: 'HỢP LỆ' })
-  assert.deepEqual(overall('hop-le', null), { level: 0, label: 'HỢP LỆ' })
+  assert.deepEqual(overall('hop-le', null), { level: 1, label: 'CẦN LƯU Ý' })
 })
 
 test('a value this page does not know never reads as valid', () => {
   assert.equal(overall('khong-ton-tai', 'hop-le').level, 2)
   assert.equal(overall(null, 'la').level, 2)
+})
+
+test('a signature that was not checked is never green', () => {
+  assert.equal(overall(null, null).level, 1)
+  assert.equal(overall('hop-le', undefined).level, 1)
+  assert.equal(overall('da-thu-hoi', null).level, 2)
 })

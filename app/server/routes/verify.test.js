@@ -40,11 +40,15 @@ async function signedBy(ca, ward, name) {
 
 const dongNaiPdf = await signedBy(tree.dongNai.ca, tree.ward('dong-nai', '75000', 'Phường Trấn Biên'), 'Phường Trấn Biên')
 const hcmPdf = await signedBy(tree.hcm.ca, tree.ward('hcm', '26740', 'Phường Sài Gòn'), 'Phường Sài Gòn')
+const blank = await PDFDocument.create()
+blank.addPage([595, 842])
+const unsignedPdf = Buffer.from(await blank.save())
 const LEDGER = { status: 'hop-le', holder: 'Nguyễn T. Á. T.', ward_name: 'Phường Sài Gòn', service_name: 'Giấy xác nhận' }
 const ID = '0b1c2d3e-0000-4000-8000-000000000001'
 const asFile = (pdf) => ({ arrayBuffer: async () => pdf.buffer.slice(pdf.byteOffset, pdf.byteOffset + pdf.length) })
 
-async function setup(t, { revocationOf = noRevocationData, getFile } = {}) {
+// ledgerPdf is the file the ledger holds the hash of; lookupFails makes the ledger unreachable.
+async function setup(t, { revocationOf = noRevocationData, getFile, ledgerPdf = hcmPdf, lookupFails = false, root = tree.root.cert } = {}) {
   const calls = []
   const stored = []
   const app = await buildApp({
@@ -53,13 +57,14 @@ async function setup(t, { revocationOf = noRevocationData, getFile } = {}) {
     bffToken: async () => 'service',
     gw: async (_token, path, opts = {}) => {
       calls.push(path)
-      if (path.startsWith('/data/documents?')) return path.includes(sha(hcmPdf)) ? [{ id: ID }] : []
-      if (path === '/data/rpc/verify_document') return opts.body.p.id === ID ? LEDGER : { status: 'khong-ton-tai' }
+      if (lookupFails) throw new Error('PostgREST down')
+      if (path.startsWith('/data/documents?')) return path.includes(sha(ledgerPdf)) ? [{ id: ID }] : []
+      if (path === '/data/rpc/verify_document') return opts.body.p.id === ID ? { ...LEDGER, pdf_sha256: sha(ledgerPdf) } : { status: 'khong-ton-tai' }
       throw new Error(`unexpected ${path}`)
     },
     putFile: async (...args) => { stored.push(args) },
     getFile,
-    trust: { root: tree.root.cert, revocationOf },
+    trust: { root, revocationOf },
   })
   t.after(() => app.close())
   const post = (payload) => app.inject({ method: 'POST', url: '/public/verify-pdf', headers: { 'content-type': 'application/pdf' }, payload })
@@ -84,7 +89,7 @@ test('one byte changed answers bi-sua with the message', async (t) => {
 test('a PDF of this ledger brings its status and only the abbreviated holder', async (t) => {
   const { post, calls } = await setup(t)
   const res = (await post(hcmPdf)).json()
-  assert.deepEqual([res.inLedger, res.ledger], [true, LEDGER])
+  assert.deepEqual([res.inLedger, res.ledger], [true, { ...LEDGER, pdf_sha256: sha(hcmPdf) }])
   assert.deepEqual(calls, [`/data/documents?pdf_sha256=eq.${sha(hcmPdf)}&select=id`, '/data/rpc/verify_document'])
 })
 
@@ -132,13 +137,65 @@ test('verify/:id carries the signature of the stored PDF', async (t) => {
   assert.deepEqual([res.status, res.signature.integrity, res.signature.trusted, asked], ['hop-le', 'nguyen-ven', true, [`documents/${ID}.pdf`]])
 })
 
-test('verify/:id answers a missing stored PDF with no signature, and an unknown id without reading one', async (t) => {
+test('verify/:id with a stored PDF that cannot be read answers a labelled warning, not green', async (t) => {
   const asked = []
   const { app } = await setup(t, { getFile: async (key) => { asked.push(key); throw new Error('NoSuchKey') } })
-  const missing = await app.inject({ method: 'GET', url: `/public/verify/${ID}` })
-  assert.deepEqual([missing.statusCode, missing.json().status, missing.json().signature], [200, 'hop-le', null])
+  const missing = (await app.inject({ method: 'GET', url: `/public/verify/${ID}` })).json()
+  assert.deepEqual([missing.status, missing.signature.verdict, missing.signature.integrity, missing.signature.trusted, missing.signature.messages, missing.signature.label],
+    ['hop-le', 'canh-bao', null, false, ['Chưa kiểm được chữ ký số'], 'Gốc tin cậy mô phỏng'])
   const unknown = (await app.inject({ method: 'GET', url: '/public/verify/ffffffff-0000-4000-8000-000000000001' })).json()
   assert.deepEqual([unknown, asked.length], [{ status: 'khong-ton-tai' }, 1])
+})
+
+test('verify/:id with verifyPdf throwing answers the same warning and leaks nothing', async (t) => {
+  const { app } = await setup(t, { getFile: async () => asFile(hcmPdf), root: null })
+  const res = await app.inject({ method: 'GET', url: `/public/verify/${ID}` })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual([res.json().signature.verdict, res.json().signature.integrity, res.json().signature.messages], ['canh-bao', null, ['Chưa kiểm được chữ ký số']])
+})
+
+test('a stored PDF swapped for another validly signed file is bi-sua and is never verified', async (t) => {
+  let revocationCalls = 0
+  const { app } = await setup(t, { getFile: async () => asFile(dongNaiPdf), revocationOf: async () => (revocationCalls++, { status: 'ok' }) })
+  const { signature } = (await app.inject({ method: 'GET', url: `/public/verify/${ID}` })).json()
+  assert.deepEqual([signature.integrity, signature.trusted, signature.verdict, signature.messages, signature.label], ['bi-sua', false, 'khong-hop-le', ['Tài liệu đã bị sửa sau khi ký'], 'Gốc tin cậy mô phỏng'])
+  assert.equal(revocationCalls, 0)
+})
+
+test('a stored unsigned PDF with the ledger hash is a certificate from before signing', async (t) => {
+  const { app } = await setup(t, { getFile: async () => asFile(unsignedPdf), ledgerPdf: unsignedPdf })
+  const { signature } = (await app.inject({ method: 'GET', url: `/public/verify/${ID}` })).json()
+  assert.deepEqual([signature.integrity, signature.trusted, signature.verdict, signature.messages, signature.label], ['khong-co-chu-ky', false, 'canh-bao', ['Giấy cấp trước khi có chữ ký số'], 'Gốc tin cậy mô phỏng'])
+})
+
+test('a stored unsigned PDF with another hash than the ledger is bi-sua', async (t) => {
+  const { app } = await setup(t, { getFile: async () => asFile(unsignedPdf) })
+  const { signature } = (await app.inject({ method: 'GET', url: `/public/verify/${ID}` })).json()
+  assert.deepEqual([signature.integrity, signature.verdict], ['bi-sua', 'khong-hop-le'])
+})
+
+test('an unsigned file of this ledger is a certificate from before signing; one outside it is not signed', async (t) => {
+  const { post } = await setup(t, { ledgerPdf: unsignedPdf })
+  const old = (await post(unsignedPdf)).json()
+  assert.deepEqual([old.inLedger, old.signature.integrity, old.signature.verdict, old.signature.messages], [true, 'khong-co-chu-ky', 'canh-bao', ['Giấy cấp trước khi có chữ ký số']])
+  const other = await PDFDocument.create()
+  other.addPage([300, 300])
+  const foreign = (await post(Buffer.from(await other.save()))).json()
+  assert.deepEqual([foreign.inLedger, foreign.signature.integrity, foreign.signature.verdict, foreign.signature.messages], [false, 'khong-co-chu-ky', 'khong-hop-le', ['Tệp không có chữ ký số']])
+})
+
+test('verify-pdf keeps the finished signature check when the ledger cannot be asked', async (t) => {
+  const { post } = await setup(t, { lookupFails: true })
+  const res = await post(hcmPdf)
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual([res.json().signature.integrity, res.json().inLedger, res.json().ledger], ['nguyen-ven', false, null])
+})
+
+test('verify-pdf with verifyPdf throwing answers the labelled warning', async (t) => {
+  const { post } = await setup(t, { root: null })
+  const res = await post(hcmPdf)
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual([res.json().signature.verdict, res.json().signature.integrity, res.json().signature.label], ['canh-bao', null, 'Gốc tin cậy mô phỏng'])
 })
 
 test('GET /v answers the page without login', { skip: !existsSync(new URL('../../web/out/v.html', import.meta.url)) && 'app/web/out not built' }, async (t) => {

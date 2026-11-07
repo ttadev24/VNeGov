@@ -21,10 +21,11 @@ const LEDGER = { 'hop-le': 0, 'het-han': 2, 'da-thu-hoi': 2 }
 const SIGNATURE = { 'hop-le': 0, 'canh-bao': 1, 'khong-hop-le': 2 }
 const LABELS = ['HỢP LỆ', 'CẦN LƯU Ý', 'KHÔNG HỢP LỆ']
 
-// A missing part (null) adds nothing; a value this page does not know counts as the worst.
-const rank = (levels, value) => (value == null ? 0 : levels[value] ?? 2)
+// No ledger part (a file that is not in this ledger) adds nothing. A signature that was not checked is a warning, never
+// green. A value this page does not know counts as the worst.
+const rank = (levels, value, absent) => (value == null ? absent : levels[value] ?? 2)
 
 export function overall(ledgerStatus, signatureVerdict) {
-  const level = Math.max(rank(LEDGER, ledgerStatus), rank(SIGNATURE, signatureVerdict))
+  const level = Math.max(rank(LEDGER, ledgerStatus, 0), rank(SIGNATURE, signatureVerdict, 1))
   return { level, label: LABELS[level] }
 }

@@ -131,7 +131,7 @@ function SignatureBlock({ signature, inLedger }) {
             ['Thu hồi', REVOCATION[signature.revocation.status](signature.revocation)],
           ])}
         </>
-      ) : <p className="status">Không đọc được tệp PDF đã lưu để kiểm chữ ký số</p>}
+      ) : <p className="status"><strong>Chưa kiểm được chữ ký số</strong></p>}
       <p className="status">{inLedger ? 'Có trong sổ của instance này' : 'Không có trong sổ của instance này'}</p>
     </section>
   )
