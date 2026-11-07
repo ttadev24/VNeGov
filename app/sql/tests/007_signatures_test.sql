@@ -33,5 +33,19 @@ DO $$ BEGIN
   EXCEPTION WHEN check_violation THEN NULL; END;
 
   ASSERT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'api' AND indexname = 'documents_pdf_sha256_idx'), 'documents.pdf_sha256 has no index';
+
+  INSERT INTO api.crl_cache (url, issuer_sha256, der_base64, this_update, next_update, fetched_at)
+  VALUES ('http://t-ky.test/crl', 'i', 'a', now(), NULL, now());
+  ASSERT (SELECT next_update FROM api.crl_cache WHERE url = 'http://t-ky.test/crl') IS NULL;
+  INSERT INTO api.crl_cache (url, issuer_sha256, der_base64, this_update, fetched_at)
+  VALUES ('http://t-ky.test/crl', 'i', 'b', now(), now())
+  ON CONFLICT (url) DO UPDATE SET der_base64 = EXCLUDED.der_base64;
+  ASSERT (SELECT der_base64 FROM api.crl_cache WHERE url = 'http://t-ky.test/crl') = 'b';
+END $$;
+
+SET LOCAL ROLE app_user;
+DO $$ BEGIN
+  BEGIN PERFORM 1 FROM api.crl_cache; ASSERT false, 'app_user reads crl_cache';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 ROLLBACK;

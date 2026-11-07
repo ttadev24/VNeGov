@@ -38,6 +38,7 @@ import documentRoutes from './routes/documents.js'
 import idRoutes from './routes/id.js'
 import designerRoutes from './routes/designer.js'
 import packageRoutes from './routes/packages.js'
+import pkiRoutes from './routes/pki.js'
 import { LIMITS } from './package.js'
 import { createSources } from './sources.js'
 import { createPackageStore } from './packageStore.js'
@@ -45,7 +46,9 @@ import { createBao, waitForBao } from './bao.js'
 import { loadAppSecrets } from './secrets.js'
 import { instance } from './instance.js'
 import { ensureSigner, wardSigner } from './signer.js'
-import { loadRoot, noRevocationData } from './trust.js'
+import { loadRoot } from './trust.js'
+import { createCrlCache } from './crl.js'
+import { pkiPublic } from './pkiPublic.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const MAX_UPLOAD = 10 * 1024 * 1024
@@ -86,7 +89,7 @@ export async function buildApp(deps = {}) {
   // Start-up and the package ticker reach these through the app, so they and the routes share one instance.
   app.decorate('packageStore', store)
   app.decorate('packageSources', sources)
-  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, sync, catalog: createCatalog(gw), sources, store, trust: deps.trust }
+  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, sync, catalog: createCatalog(gw), sources, store, trust: deps.trust, crl: deps.crl, bao: deps.bao, pki: deps.pki }
   app.register(publicRoutes, ctx)
   app.register(requestRoutes, ctx)
   app.register(taskRoutes, ctx)
@@ -94,6 +97,7 @@ export async function buildApp(deps = {}) {
   app.register(idRoutes, ctx)
   app.register(designerRoutes, ctx)
   app.register(packageRoutes, ctx)
+  app.register(pkiRoutes, ctx)
 
   app.register(fastifyStatic, { root: join(ROOT, 'web/out') })
   // Next.js exports a page beside a folder of the same name, so the static handler alone answers these paths with 404.
@@ -122,13 +126,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const bao = createBao()
   await waitForBao(bao)
   await loadAppSecrets(bao)
-  const trust = { root, revocationOf: noRevocationData }
   const packageSigner = await ensureSigner(bao, { role: 'goi', kvPath: 'signers/goi', commonName: instance().publisherName })
-  const app = await buildApp({ trust, packageSigner })
+  const pki = pkiPublic(bao, { id: instance().id, mode: process.env.PKI_MODE ?? 'don' })
+  const crl = createCrlCache({ gw: platform.gw, bffToken: platform.bffToken, root, pki, ownPaths: [packageSigner.path] })
+  const trust = { root, revocationOf: crl.revocationOf }
+  const app = await buildApp({ trust, packageSigner, crl, bao, pki })
   await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
   await waitForPlatform(app)
   const io = { gw: platform.gw, bffToken: platform.bffToken, putFile: platform.putFile, signerFor: (ward) => wardSigner(bao, ward) }
   startWorker('issue-document', issueHandler(app.log, { findIssued, issue: (job, vars) => issue(job, vars, io) }), app.log)
   startWorker('ai-notes', aiNotesHandler(app.log), app.log)
-  startPackageTicker(app.packageStore, app.packageSources, app.log)
+  startPackageTicker(app.packageStore, { sources: app.packageSources, crl, bao }, app.log)
 }

@@ -23,6 +23,7 @@ import { buildApp } from '../index.js'
 import { HttpError } from '../forms.js'
 import { STEPS } from '../packageStore.js'
 import { createSources } from '../sources.js'
+import { refreshAll } from '../workers.js'
 
 const REF = '2.000815/hcm@1.0.0'
 const NATIONAL_REF = '2.000815/quoc-gia@1.0.0'
@@ -53,7 +54,7 @@ function fakeGateway(tables) {
   return { gw, calls }
 }
 
-async function setup(t, { roles = ['designer'], tables = {}, store, getFile } = {}) {
+async function setup(t, { roles = ['designer'], tables = {}, store, getFile, crl, bao } = {}) {
   const fake = fakeGateway({ packages: [], package_sources: [], trusted_publishers: [], installations: [], law_articles: [], services: [], ...tables })
   const app = await buildApp({
     logger: false,
@@ -62,9 +63,11 @@ async function setup(t, { roles = ['designer'], tables = {}, store, getFile } = 
     gw: fake.gw,
     getFile,
     store,
+    crl,
+    bao,
   })
   t.after(() => app.close())
-  const call = (method, url, payload, headers = {}) => app.inject({ method, url, headers: { authorization: 'Bearer x', ...headers }, payload })
+  const call =(method, url, payload, headers = {}) => app.inject({ method, url, headers: { authorization: 'Bearer x', ...headers }, payload })
   return { app, call, ...fake }
 }
 
@@ -106,6 +109,32 @@ test('a citizen gets 403 on every package API', async (t) => {
   ]
   for (const [method, url] of apis) assert.equal((await call(method, url, method === 'GET' ? undefined : {})).statusCode, 403, `${method} ${url}`)
   assert.deepEqual(calls, [])
+})
+
+test('the sources refresh route also refreshes the CRL cache and renews the app token', async (t) => {
+  const steps = []
+  const crl = { refresh: async () => { steps.push(['crl', calls.some((c) => c.includes('enabled=eq.true'))]); return [] } }
+  const bao = { renewSelf: async () => { steps.push(['bao']) } }
+  const { call, calls } = await setup(t, { crl, bao, tables: { package_sources: [{ id: 1, name: 'Nguồn', catalog: {} }] } })
+  const res = await call('POST', '/api/sources/refresh', {})
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(steps, [['crl', true], ['bao']])
+  assert.deepEqual(res.json(), [{ id: 1, name: 'Nguồn' }])
+})
+
+test('refreshAll runs every step whatever the one before it did, and logs each failure on its own', async () => {
+  const errors = []
+  const warnings = []
+  const log = { error: (_data, message) => errors.push(message), warn: (data, message) => warnings.push([data, message]) }
+  const failed = { url: 'http://x/crl', ok: false, error: 'Không tải được' }
+  const rows = await refreshAll({
+    sources: { refresh: async () => { throw new Error('nguồn hỏng') } },
+    crl: { refresh: async () => [{ url: 'http://y/crl', ok: true, error: null }, failed] },
+    bao: { renewSelf: async () => { throw new Error('bao hỏng') } },
+  }, log)
+  assert.equal(rows, undefined)
+  assert.deepEqual(errors, ['package source refresh failed', 'app token renewal failed'])
+  assert.deepEqual(warnings, [[{ failed: [failed] }, 'some CRLs were not refreshed']])
 })
 
 test('a known file is served as gzip; an unknown name answers 404 and never reaches storage', async (t) => {

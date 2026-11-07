@@ -21,8 +21,26 @@ import { gw, bffToken } from './platform.js'
 
 const REFRESH_EVERY = 15
 
+// Each step logs its own failure: a dead source must not stop the CRLs or the token renewal.
+// Answers the sources' list, or undefined when that step failed.
+export async function refreshAll({ sources, crl, bao }, log) {
+  const attempt = async (failure, work) => {
+    try {
+      return await work()
+    } catch (e) {
+      log.error({ err: e, detail: e.detail }, failure)
+      return undefined
+    }
+  }
+  const rows = await attempt('package source refresh failed', () => sources.refresh())
+  const failed = (await attempt('CRL refresh failed', () => crl.refresh()))?.filter((r) => !r.ok) ?? []
+  if (failed.length) log.warn({ failed }, 'some CRLs were not refreshed')
+  await attempt('app token renewal failed', () => bao.renewSelf())
+  return rows
+}
+
 // Same chain as startWorker: the next tick is armed only after this one ends, so two never overlap.
-export function startPackageTicker(store, sources, log, { intervalMs = 60000 } = {}) {
+export function startPackageTicker(store, refreshing, log, { intervalMs = 60000 } = {}) {
   let ticks = 0
   let timer = null
   let stopped = false
@@ -33,13 +51,7 @@ export function startPackageTicker(store, sources, log, { intervalMs = 60000 } =
     } catch (e) {
       log.error({ err: e, detail: e.detail }, 'scheduled package upgrades failed')
     }
-    if (ticks % REFRESH_EVERY === 0) {
-      try {
-        await sources.refresh()
-      } catch (e) {
-        log.error({ err: e, detail: e.detail }, 'package source refresh failed')
-      }
-    }
+    if (ticks % REFRESH_EVERY === 0) await refreshAll(refreshing, log)
     if (!stopped) timer = setTimeout(tick, intervalMs)
   }
   tick()

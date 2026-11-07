@@ -25,6 +25,7 @@ import { createBao, waitForBao } from './bao.js'
 import { catalogLd } from './ld.js'
 import { nationalFiles } from './layers.js'
 import { FORMAT, NATIONAL, buildPackage, fileNameOf, readPackage, refOf } from './package.js'
+import { pkiPublic } from './pkiPublic.js'
 import { articleId, readData } from './seed.js'
 import { ensureSigner } from './signer.js'
 import { loadRoot } from './trust.js'
@@ -32,6 +33,7 @@ import { loadRoot } from './trust.js'
 const APP_DIR = fileURLToPath(new URL('..', import.meta.url))
 const DEFAULT_RELEASES = 'data/national/releases.json'
 const PREFIX = '/packages/'
+const PKI_PREFIX = '/pki/'
 
 export const loadReleases = (path) => JSON.parse(readFileSync(resolve(APP_DIR, path), 'utf8'))
 
@@ -75,8 +77,17 @@ async function heldArchives(bao) {
   return held
 }
 
+// An unhandled rejection here would take the whole source down.
+const servePki = (pki, name, res) => pki(name).then(
+  (found) => (found ? res.writeHead(200, { 'content-type': found.type }).end(found.body) : res.writeHead(404).end()),
+  (err) => {
+    console.error(`Không đọc được ${name} từ OpenBao: ${err.message}`)
+    res.writeHead(502).end()
+  },
+)
+
 // Lookups go through the in-memory map only, so a client-supplied name never reaches the disk.
-export const nationalServer = ({ catalog, archives }) => createServer((req, res) => {
+export const nationalServer = ({ catalog, archives, pki }) => createServer((req, res) => {
   if (req.method !== 'GET') return res.writeHead(405, { allow: 'GET' }).end()
   let pathname
   try {
@@ -85,6 +96,7 @@ export const nationalServer = ({ catalog, archives }) => createServer((req, res)
     // A request line such as `GET //` is not a valid URL; a client must not be able to take the source down with it.
     return res.writeHead(400).end()
   }
+  if (pathname.startsWith(PKI_PREFIX)) return servePki(pki, pathname.slice(PKI_PREFIX.length), res)
   const name = pathname.startsWith(PREFIX) ? pathname.slice(PREFIX.length) : null
   if (name === 'catalog.jsonld') return res.writeHead(200, { 'content-type': 'application/ld+json' }).end(JSON.stringify(catalog))
   const gz = name === null ? undefined : archives.get(name)
@@ -107,5 +119,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   })
   for (const file of source.built) await bao.kvPut(`packages/${file}`, { gz: source.archives.get(file).toString('base64') }, { cas: 0 })
   const port = Number(process.env.PORT ?? 8000)
-  nationalServer(source).listen(port, '0.0.0.0', () => console.log(`Nguồn quốc gia: ${source.archives.size} gói trên cổng ${port}`))
+  const pki = pkiPublic(bao, { id: NATIONAL.id, mode: process.env.PKI_MODE ?? 'don' })
+  nationalServer({ ...source, pki }).listen(port, '0.0.0.0', () => console.log(`Nguồn quốc gia: ${source.archives.size} gói trên cổng ${port}`))
 }

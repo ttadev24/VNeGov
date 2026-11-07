@@ -36,4 +36,17 @@ ALTER TABLE api.packages ADD COLUMN IF NOT EXISTS revocation text CHECK (revocat
 -- /public/verify-pdf looks a file up by its hash.
 CREATE INDEX IF NOT EXISTS documents_pdf_sha256_idx ON api.documents (pdf_sha256);
 
+CREATE TABLE IF NOT EXISTS api.crl_cache (
+  url text PRIMARY KEY,
+  issuer_sha256 text NOT NULL,
+  der_base64 text NOT NULL,
+  this_update timestamptz NOT NULL,
+  next_update timestamptz,
+  fetched_at timestamptz NOT NULL
+);
+ALTER TABLE api.crl_cache ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS service_all ON api.crl_cache;
+CREATE POLICY service_all ON api.crl_cache TO app_service USING (true) WITH CHECK (true);
+GRANT SELECT, INSERT, UPDATE ON api.crl_cache TO app_service;
+
 NOTIFY pgrst, 'reload schema';

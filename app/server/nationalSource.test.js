@@ -22,6 +22,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { get } from 'node:http'
 import { readPackage } from './package.js'
+import { pkiPublic } from './pkiPublic.js'
 import { readData } from './seed.js'
 import { buildNationalSource, loadReleases, nationalServer } from './nationalSource.js'
 import { issueCert, makeTree, signerOf } from './testPki.js'
@@ -130,6 +131,46 @@ test('the server answers from memory only', async () => {
       })
       assert.equal(status, 400, path)
     }
+    assert.equal((await fetch(`${base}/packages/catalog.jsonld`)).status, 200)
+  } finally {
+    server.close()
+  }
+})
+
+test('the national source serves /pki/root/crl and /pki/quoc-gia/crl', async () => {
+  const der = Buffer.from([0x30, 0x03])
+  const bao = { raw: async (path) => (path.endsWith('/crl') ? der : Buffer.from(`pem of ${path}`)) }
+  const { catalog, archives } = build()
+  const server = nationalServer({ catalog, archives, pki: pkiPublic(bao, { id: 'quoc-gia', mode: 'goc' }) })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const base = `http://127.0.0.1:${server.address().port}`
+  try {
+    for (const name of ['root', 'quoc-gia']) {
+      const res = await fetch(`${base}/pki/${name}/crl`)
+      assert.equal(res.status, 200, name)
+      assert.equal(res.headers.get('content-type'), 'application/pkix-crl')
+      assert.deepEqual(Buffer.from(await res.arrayBuffer()), der)
+    }
+    const pem = await fetch(`${base}/pki/root/ca.pem`)
+    assert.equal(pem.headers.get('content-type'), 'application/x-pem-file')
+    assert.equal(await pem.text(), 'pem of pki-root/ca/pem')
+    for (const path of ['/pki/hcm/crl', '/pki/root/khac', '/pki/']) assert.equal((await fetch(base + path)).status, 404, path)
+  } finally {
+    server.close()
+  }
+})
+
+test('an OpenBao failure answers 502 and leaves the source running', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const bao = { raw: async () => { throw new Error('openbao down') } }
+  const { catalog, archives } = build()
+  const server = nationalServer({ catalog, archives, pki: pkiPublic(bao, { id: 'quoc-gia', mode: 'goc' }) })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const base = `http://127.0.0.1:${server.address().port}`
+  try {
+    assert.equal((await fetch(`${base}/pki/root/crl`)).status, 502)
     assert.equal((await fetch(`${base}/packages/catalog.jsonld`)).status, 200)
   } finally {
     server.close()

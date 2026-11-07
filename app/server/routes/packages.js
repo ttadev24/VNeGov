@@ -23,6 +23,7 @@ import { CODE, designerOnly } from '../designer.js'
 import { instance } from '../instance.js'
 import { catalogLd } from '../ld.js'
 import { parseRef } from '../package.js'
+import { refreshAll } from '../workers.js'
 
 const enc = encodeURIComponent
 const PUBLIC_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute' } }
@@ -50,7 +51,7 @@ function dateFrom(value) {
   return date
 }
 
-export default async function packageRoutes(app, { gw, bffToken, getFile, store, sources }) {
+export default async function packageRoutes(app, { gw, bffToken, getFile, store, sources, crl, bao }) {
   // The mirror is the point: a package pulled from another source is served on from here, under its own signer's chain.
   app.get('/packages/catalog.jsonld', { config: PUBLIC_LIMIT }, async (_req, reply) => {
     const me = instance()
@@ -142,7 +143,7 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
   app.post('/api/sources', designerOnly, async (req) =>
     withoutCatalog(await sources.add({ url: text(req.body?.url, 'địa chỉ nguồn') })))
 
-  app.post('/api/sources/refresh', designerOnly, async () => (await sources.refresh()).map(withoutCatalog))
+  app.post('/api/sources/refresh', designerOnly, async (req) => ((await refreshAll({ sources, crl, bao }, req.log)) ?? await sources.list()).map(withoutCatalog))
 
   app.patch('/api/sources/:id', designerOnly, async (req) => {
     await sources.setEnabled(req.params.id, req.body?.enabled)

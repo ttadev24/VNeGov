@@ -77,9 +77,12 @@ services:
       # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
       PKI_MODE: ${PKI_MODE:-don}
+      # The same default as openbao-init: a CRL address under it is read from OpenBao, not over HTTP.
+      PKI_BASE_URL: ${PKI_BASE_URL:-${PUBLIC_URL:-http://localhost:8000}}
       NATIONAL_ROOT_CERT_FILE: ${NATIONAL_ROOT_CERT_FILE:-}
       NATIONAL_ROOT_CERT: ${NATIONAL_ROOT_CERT:-}
       OPENBAO_WAIT_SECONDS: ${OPENBAO_WAIT_SECONDS:-120}
+      CRL_CACHE_HOURS: ${CRL_CACHE_HOURS:-24}
     volumes:
       - pki:/pki:ro
     ports:

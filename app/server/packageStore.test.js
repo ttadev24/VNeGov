@@ -1695,13 +1695,19 @@ test('the ticker applies due upgrades on each tick, refreshes the sources every 
       return []
     },
   }
+  const steps = []
+  const failing = (name) => async () => {
+    steps.push(name)
+    throw new Error(`${name} down`)
+  }
   const sources = {
     refresh: async () => {
       refreshes += 1
-      throw new Error('source down')
+      return failing('sources')()
     },
   }
-  const ticker = startPackageTicker(store, sources, { error: (...args) => errors.push(args) }, { intervalMs: 10 })
+  const refreshing = { sources, crl: { refresh: failing('crl') }, bao: { renewSelf: failing('bao') } }
+  const ticker = startPackageTicker(store, refreshing, { error: (...args) => errors.push(args) }, { intervalMs: 10 })
   for (let i = 0; i < 30; i++) {
     await flush()
     t.mock.timers.tick(10)
@@ -1712,7 +1718,8 @@ test('the ticker applies due upgrades on each tick, refreshes the sources every 
   assert.ok(ticks >= 30, `ticked ${ticks} times`)
   assert.ok(seen.every((d) => d instanceof Date))
   assert.equal(refreshes, Math.floor(ticks / 15))
-  assert.equal(errors.length, 1 + refreshes)
+  assert.equal(errors.length, 1 + 3 * refreshes)
+  assert.deepEqual(steps.slice(0, 3), ['sources', 'crl', 'bao'])
   t.mock.timers.tick(100)
   await flush()
   assert.equal(seen.length, ticks, 'stop() ends the chain')
