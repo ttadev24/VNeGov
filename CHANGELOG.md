@@ -44,6 +44,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - `CODE_OF_CONDUCT.md`, mẫu pull request, `.github/ISSUE_TEMPLATE/config.yml` (chuyển báo lỗ hổng bảo mật sang `SECURITY.md`, tắt issue trống) và `.env.example` liệt kê mọi biến cấu hình.
 
 ### Changed
+- Luồng xử lý của thủ tục có ba bước cố định theo vai (`tiep-nhan` của `mot-cua`, `tham-dinh` của `cong-chuc`, `ky` của `lanh-dao`), thêm `tra-ket-qua` ở cuối tuỳ chọn, và nhánh xác minh tuỳ chọn `xac_minh` (công chức, số giờ riêng) trong `luong.yaml`; bước lạ bị rào chắn từ chối. Một ngày làm việc là số giờ của lịch làm việc (mặc định 7,5 giờ, không còn 8), số giờ là bội của 0,5 và không vượt thời hạn; luồng mặc định chia 1/4 - 1/2 - 1/4 làm tròn 0,5 giờ.
 - `.env` có thêm khoá OpenBao: chạy lại `scripts/init-env.sh` hoặc `scripts/init-instance.sh`; `init-instance.sh` giờ cần Docker đang chạy.
 - Xuất bản ở Xưởng (`/thiet-ke`) tạo một gói tỉnh ký bằng khoá của instance rồi cài như mọi gói: bản đầu là `1.0.0`, các lần sau tăng số giữa, gói ghi lại gói đã làm gốc. Khi có lớp quốc gia, các ô do lớp quốc gia quyết định bị khoá, ô nào khác giá trị quốc gia thì có nút "Dùng giá trị quốc gia"; lệ phí khác lớp quốc gia phải kèm căn cứ của tỉnh. Thêm phần Luồng xử lý: số giờ từng bước, tổng giờ so với thời hạn giải quyết.
 - `npm test` chạy thêm các kiểm thử route (`server/routes/*.test.js`), nên CI và bước build image kiểm cả API của Kho.

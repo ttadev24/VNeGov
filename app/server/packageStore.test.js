@@ -33,7 +33,8 @@ const foreignKey = keyFromSeed(Buffer.alloc(32, 3).toString('base64'))
 const ARTICLE = { id: 'luat-chung-thuc/dieu-5', text: 'Điều 5. Thẩm quyền chứng thực bản sao từ bản chính.' }
 const NATIONAL_REF = `${CODE}/quoc-gia@1.0.0`
 const REF = `${CODE}/hcm@1.0.0`
-const FLOW = [{ ma: 'xu-ly', ten: 'Xử lý', vai: 'cong-chuc', so_gio: 8 }]
+const FLOW = defaultFlow('P1D')
+const SHORTER_FLOW = FLOW.map((step, i) => ({ ...step, so_gio: [1.5, 3, 1.5][i] }))
 const FIELDS = [{ id: 'full_name', label: 'Họ tên', type: 'text', required: true }]
 
 const yaml = (o) => Buffer.from(stringify(o))
@@ -445,7 +446,7 @@ test('a base that is not a national package of the same procedure is refused', a
 
 test('a guard failure deploys nothing', async () => {
   const w = world({ sources: nationalSource() })
-  const flow = [{ ma: 'xu-ly', ten: 'Xử lý', vai: 'cong-chuc', so_gio: 100 }]
+  const flow = FLOW.map((step, i) => (i ? step : { ...step, so_gio: 100 }))
   await assert.rejects(w.store.install({ upload: provincePackage({ flow }) }, 'quantri', {}), (e) => e.status === 400 && e.errors.some((m) => /vượt/.test(m)))
   assert.deepEqual(writesTo(w.calls, NOTHING), [])
   assert.equal(w.events.at(-1).kind, 'tu-choi')
@@ -855,7 +856,7 @@ test('customising an installed foreign package records where it came from', asyn
   asInstance(t, 'dong-nai', 3)
   const national = heldNational()
   const running = { ...SEEDED, 'x:flow': FLOW }
-  const draft = { ...running, 'x:flow': [{ ...FLOW[0], so_gio: 6 }] }
+  const draft = { ...running, 'x:flow': SHORTER_FLOW }
   const w = world({
     trusted: [{ id: 'hcm', public_key: hcmKey.publicKey }, { id: 'quoc-gia', public_key: nationalKey.publicKey }, { id: 'dong-nai', public_key: foreignKey.publicKey }],
     installations: [{ service_code: CODE, package_ref: REF, national_ref: NATIONAL_REF, previous: null }],
@@ -1102,14 +1103,14 @@ test('a new national layer may change what a province may not: the rebase keeps 
 })
 
 const HCM_11 = `${CODE}/hcm@1.1.0`
-const hcmNext = (over) => provincePackage({ manifestOver: { phien_ban: '1.1.0', hieu_luc_tu: '2026-03-01', ...over }, flow: [{ ...FLOW[0], so_gio: 6 }] })
+const hcmNext = (over) => provincePackage({ manifestOver: { phien_ban: '1.1.0', hieu_luc_tu: '2026-03-01', ...over }, flow: SHORTER_FLOW })
 const hcmNextSources = (bytes = hcmNext()) => ({ ...sourceOf(HCM_11, bytes), ...nationalSource() })
 const installs = (w) => w.calls.filter((c) => c.label.includes('select=package_ref,previous,scheduled')).length
 
 test('upgrading to a newer package of the followed province installs it as nang-cap', async (t) => {
   const w = dongNaiWorld(t, { extraSources: hcmNextSources(), installation: { package_ref: REF } })
   assert.deepEqual(await w.store.upgrade(CODE, HCM_11, TODAY, 'quantri'), { ref: HCM_11 })
-  assert.deepEqual(installedFlow(w.calls), [{ ...FLOW[0], so_gio: 6 }])
+  assert.deepEqual(installedFlow(w.calls), SHORTER_FLOW)
   const [row] = w.tables.installations
   assert.deepEqual([row.package_ref, row.previous, w.events.at(-1).kind], [HCM_11, REF, 'nang-cap'])
 })
@@ -1188,7 +1189,7 @@ test('a held own package built on another national layer is not reused', async (
 test('a release made while a national upgrade is scheduled keeps the schedule, and the tick applies it to the released package', async (t) => {
   const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { hieuLuc: '2099-01-01' }) })
   assert.deepEqual(await w.store.upgrade(CODE, NATIONAL_2, '2099-01-01', 'quantri'), { scheduled: '2099-01-01' })
-  const released = { ...SEEDED, 'x:flow': [{ ...FLOW[0], so_gio: 6 }] }
+  const released = { ...SEEDED, 'x:flow': SHORTER_FLOW }
   assert.equal((await w.store.release(released, 'quantri')).ref, `${CODE}/dong-nai@1.1.0`)
   let [row] = w.tables.installations
   assert.deepEqual([row.package_ref, row.national_ref, row.scheduled, row.scheduled_from], [`${CODE}/dong-nai@1.1.0`, NATIONAL_REF, NATIONAL_2, '2099-01-01'])
@@ -1579,7 +1580,7 @@ test('the ticker applies due upgrades on each tick, refreshes the sources every 
   assert.equal(seen.length, ticks, 'stop() ends the chain')
 })
 
-// HCM runs a three-step, eight-hour flow on national 1.0.0; the versions it is compared with come from the sources.
+// HCM runs a three-step, seven-and-a-half-hour flow on national 1.0.0; the versions it is compared with come from the sources.
 const THREE_STEPS = defaultFlow('P1D')
 const FEE_ARTICLE = { id: 'luat-chung-thuc/dieu-6', text: 'Điều 6. Lệ phí chứng thực do Hội đồng nhân dân tỉnh quy định.' }
 const FEE = { price: 3000, priceCurrency: 'VND', description: 'Ba nghìn đồng một trang' }
@@ -1605,7 +1606,7 @@ test('comparing against a national version keeps the current province layer', as
   assert.deepEqual(c.after['x:flow'], c.before['x:flow'])
   assert.deepEqual(c.override, { before: false, after: false })
   assert.deepEqual(c.excerpts, [])
-  assert.deepEqual(c.guards, ['Tổng số giờ của luồng (8) vượt thời hạn giải quyết (4 giờ)'])
+  assert.deepEqual(c.guards, ['Tổng số giờ của luồng (7.5) vượt thời hạn giải quyết (4 giờ)'])
   assert.ok(w.calls.some((call) => call.label === `download http://src/${NATIONAL_2}.tar.gz`), 'the new version is fetched from its source')
   untouched(w)
 })
@@ -1637,7 +1638,7 @@ test('comparing two province versions shows a fee override as such', async () =>
 })
 
 test('a province change marks its fee row as an override and no other row', async () => {
-  const files = provinceFiles()
+  const files = provinceFiles({ flow: SHORTER_FLOW })
   files.set('ghi-de.yaml', yaml({ offers: FEE, can_cu_them: [{ id: FEE_ARTICLE.id, trich: 'Lệ phí chứng thực' }] }))
   const w = compareWorld({ sources: sourceOf(HCM_11, buildPackage(manifest({ phien_ban: '1.1.0' }), files, hcmKey)) })
   const c = await w.store.compare(REF, HCM_11)

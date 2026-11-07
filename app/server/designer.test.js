@@ -51,7 +51,7 @@ const service = (over = {}) => ({
     { id: 'scan', label: 'Bản chụp', type: 'file', required: false },
   ],
   'x:issuesCertificate': false,
-  'x:flow': [{ ma: 'xu-ly', ten: 'Xử lý', vai: 'cong-chuc', so_gio: 8 }],
+  'x:flow': defaultFlow('P1D'),
   ...over,
 })
 
@@ -358,10 +358,10 @@ test('the service list carries the package, the flow and the deadline in hours',
     { code: '9.000002', name: own.name, jsonld: service(), status: 'xuat-ban', draft: own },
   ], { packages: [{ code: '9.000002', publisher_id: 'quoc-gia', version: '1.0.0', layer: 'quoc-gia' }] })
   const [plain, based] = (await call('GET', '/api/designer/services')).json()
-  assert.deepEqual([plain.package, plain.flow, plain.deadlineHours], [null, service()['x:flow'], 8])
+  assert.deepEqual([plain.package, plain.flow, plain.deadlineHours], [null, service()['x:flow'], 7.5])
   // The national package row has no stored file here, so its values cannot be read and are reported as null.
   assert.deepEqual(based.package, { ref: null, nationalRef: '9.000002/quoc-gia@1.0.0', locked: LOCKED_FIELDS, national: null, foreign: false })
-  assert.deepEqual([based.flow, based.deadlineHours], [defaultFlow('P2D'), 16])
+  assert.deepEqual([based.flow, based.deadlineHours], [defaultFlow('P2D'), 15])
 })
 
 test('the legislation picker searches articles in force by law number, article and title', async (t) => {

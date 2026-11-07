@@ -20,6 +20,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { stringify } from 'yaml'
 import { refuse } from './forms.js'
+import { loadWorkCalendar } from './workHours.js'
 
 export const FLOW_ROLES = ['mot-cua', 'cong-chuc', 'lanh-dao']
 
@@ -41,6 +42,7 @@ const FIELDS = [
   { field: 'dcterms:source', label: 'Nguồn', layer: 'national' },
   { field: 'x:fields', label: 'Tờ khai', layer: 'province' },
   { field: 'x:flow', label: 'Luồng', layer: 'province' },
+  { field: 'x:xacMinh', label: 'Nhánh xác minh', layer: 'province' },
   { field: 'x:issuesCertificate', label: 'Giấy kết quả', layer: 'province' },
   { field: 'x:certificateValidityMonths', label: 'Giấy kết quả', layer: 'province' },
 ]
@@ -54,25 +56,31 @@ const yamlOf = (o) => Buffer.from(stringify(defined(o), { lineWidth: 0 }))
 
 export const excerptOf = (text) => text.slice(0, EXCERPT_LENGTH)
 
-// shortcut: 1 ngày = 8 giờ, thay bằng giờ làm việc thật ở M04-T08
 const DURATION = /^P(?:(\d+)W)?(?:(\d+)D)?(?:T(\d+)H)?$/
-export function hoursOf(iso) {
+// Tuần là 5 ngày làm việc; tháng không có số ngày cố định nên không quy ra giờ.
+export function hoursOf(iso, cal = loadWorkCalendar()) {
   const m = typeof iso === 'string' ? DURATION.exec(iso) : null
   if (!m || m.slice(1).every((x) => x === undefined)) return null
   const [weeks, days, hours] = m.slice(1).map((x) => Number(x ?? 0))
-  return (weeks * 5 + days) * 8 + hours
+  return (weeks * 5 + days) * cal.dayHours + hours
 }
 
-// Chia 1/4 - 1/2 - 1/4 khi chia đúng ra giờ nguyên; không thì một bước. Thời hạn không quy ra giờ được thì một bước 0 giờ để người soạn tự điền.
+// Ba bước cố định theo vai; tra-ket-qua (mot-cua) là bước cuối tuỳ chọn.
+const SPINE = [
+  { ma: 'tiep-nhan', ten: 'Tiếp nhận', vai: 'mot-cua' },
+  { ma: 'tham-dinh', ten: 'Thẩm định', vai: 'cong-chuc' },
+  { ma: 'ky', ten: 'Ký duyệt', vai: 'lanh-dao' },
+]
+const RESULT_STEP = { ma: 'tra-ket-qua', vai: 'mot-cua' }
+// Số giờ vô lý (kể cả khi thời hạn không quy ra giờ được) bị từ chối để không có số vô hạn đi tiếp vào đồng hồ hạn.
+const MAX_HOURS = 10000
+
+// Đầu và cuối mỗi bước 1/4 tổng làm tròn 0,5 giờ (hoà làm tròn lên), bước giữa lấy phần dư. Thời hạn không quy ra giờ được thì mỗi bước 0 giờ để người soạn tự điền.
 export function defaultFlow(iso) {
   const total = hoursOf(iso) ?? 0
-  if (!total || total % 4) return [{ ma: 'xu-ly', ten: 'Xử lý', vai: 'cong-chuc', so_gio: total }]
-  const quarter = total / 4
-  return [
-    { ma: 'tiep-nhan', ten: 'Tiếp nhận', vai: 'mot-cua', so_gio: quarter },
-    { ma: 'tham-dinh', ten: 'Thẩm định', vai: 'cong-chuc', so_gio: quarter * 2 },
-    { ma: 'ky', ten: 'Ký duyệt', vai: 'lanh-dao', so_gio: quarter },
-  ]
+  const edge = Math.round(total / 2) / 2
+  const hours = [edge, total - 2 * edge, edge]
+  return SPINE.map((step, i) => ({ ...step, so_gio: hours[i] }))
 }
 
 const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -139,6 +147,7 @@ export function compose(national, province) {
     'x:certificateValidityMonths': data['giay-ket-qua.yaml']?.['x:certificateValidityMonths'],
     'dcterms:source': nat['dcterms:source'],
     'x:flow': data['luong.yaml']?.buoc,
+    'x:xacMinh': data['luong.yaml']?.xac_minh,
   })
   return { service, excerpts: cites.map((c) => ({ id: c.id, trich: c.trich })) }
 }
@@ -197,34 +206,59 @@ export function provinceFiles(service, national, articles) {
     }
   }
   if (errors.length) throw refuse(errors)
-  files.set('luong.yaml', yamlOf({ buoc: service['x:flow'] }))
+  files.set('luong.yaml', yamlOf({ buoc: service['x:flow'], xac_minh: service['x:xacMinh'] ?? undefined }))
   files.set('to-khai.yaml', yamlOf({ 'x:fields': service['x:fields'] }))
   files.set('giay-ket-qua.yaml', yamlOf({ 'x:issuesCertificate': service['x:issuesCertificate'], 'x:certificateValidityMonths': service['x:certificateValidityMonths'] }))
   files.set('thu-tuc.jsonld', Buffer.from(JSON.stringify(service, null, 2)))
   return files
 }
 
-function flowErrors(flow, processingTime) {
+const isHalfHours = (n) => Number.isFinite(n) && n >= 0 && Number.isInteger(n * 2)
+
+// Trả lời lỗi số giờ của một bước hoặc nhánh, hoặc null khi đạt.
+function hoursError(at, hours, limit) {
+  if (!isHalfHours(hours)) return `${at}: số giờ phải là số không âm, bội của 0,5`
+  if (hours > (limit ?? MAX_HOURS)) return `${at}: số giờ (${hours}) vượt ${limit === null ? 'mức tối đa' : `thời hạn giải quyết (${limit} giờ)`}`
+  return null
+}
+
+function flowErrors(flow, processingTime, xacMinh) {
   if (!Array.isArray(flow) || !flow.length) return ['Luồng xử lý cần ít nhất một bước']
+  const limit = hoursOf(processingTime)
   const errors = []
-  const codes = new Set()
   let total = 0
+  let hoursOk = true
   flow.forEach((step, i) => {
     const at = `Bước ${i + 1}`
     if (!isRecord(step)) {
       errors.push(`${at}: không phải một bản ghi`)
       return
     }
-    if (typeof step.ma !== 'string' || !step.ma.trim()) errors.push(`${at}: thiếu mã bước`)
-    else if (codes.has(step.ma)) errors.push(`${at}: mã bước "${step.ma}" bị trùng`)
-    else codes.add(step.ma)
+    const expected = SPINE[i] ?? (i === SPINE.length ? RESULT_STEP : null)
+    if (!expected) {
+      errors.push(`${at}: luồng chỉ có ba bước ${SPINE.map((x) => x.ma).join(', ')} và tuỳ chọn ${RESULT_STEP.ma} ở cuối`)
+      return
+    }
+    if (step.ma !== expected.ma) errors.push(`${at}: phải là bước "${expected.ma}", không phải "${step.ma}"`)
+    else if (step.vai !== expected.vai) errors.push(`${at}: bước "${expected.ma}" thuộc vai ${expected.vai}`)
     if (typeof step.ten !== 'string' || !step.ten.trim()) errors.push(`${at}: thiếu tên bước`)
-    if (!FLOW_ROLES.includes(step.vai)) errors.push(`${at}: vai phải là một trong ${FLOW_ROLES.join(', ')}`)
-    if (Number.isFinite(step.so_gio) && step.so_gio >= 0) total += step.so_gio
-    else errors.push(`${at}: số giờ phải là số không âm`)
+    const bad = hoursError(at, step.so_gio, limit)
+    if (bad) {
+      errors.push(bad)
+      hoursOk = false
+    } else total += step.so_gio
   })
-  const limit = hoursOf(processingTime)
-  if (limit !== null && total > limit) errors.push(`Tổng số giờ của luồng (${total}) vượt thời hạn giải quyết (${limit} giờ)`)
+  for (const step of SPINE.slice(flow.length)) errors.push(`Luồng thiếu bước "${step.ma}"`)
+  if (hoursOk && limit !== null && total > limit) errors.push(`Tổng số giờ của luồng (${total}) vượt thời hạn giải quyết (${limit} giờ)`)
+  if (xacMinh !== undefined && xacMinh !== null) {
+    // shortcut: giờ nhánh chỉ bị chặn bởi thời hạn từng thủ tục chứ không cộng vào tổng đường chính vì chưa có dữ liệu luật riêng cho nhánh, thêm khi nhập dữ liệu thật
+    if (!isRecord(xacMinh)) errors.push('Nhánh xác minh: không phải một bản ghi')
+    else {
+      if (xacMinh.vai !== 'cong-chuc') errors.push('Nhánh xác minh: vai phải là cong-chuc')
+      const bad = hoursError('Nhánh xác minh', xacMinh.so_gio, limit)
+      if (bad) errors.push(bad)
+    }
+  }
   return errors
 }
 
@@ -239,7 +273,7 @@ function excerptErrors(excerpts, articles) {
 }
 
 export function guardErrors({ service, excerpts, articles }) {
-  return [...excerptErrors(excerpts, articles), ...flowErrors(service['x:flow'], service.processingTime)]
+  return [...excerptErrors(excerpts, articles), ...flowErrors(service['x:flow'], service.processingTime, service['x:xacMinh'])]
 }
 
 export function diffServices(before, after) {
