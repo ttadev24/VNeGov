@@ -382,11 +382,11 @@ task_of() { # user pid key: waits up to 3 minutes, past the 2-minute AI timer, f
     sleep 2
   done
 }
-receive() { send "$DONG_NAI" "$(token 8280 motcua.dongnai dong-nai)" "/tasks/$(task_of motcua.dongnai "$1" tiep-nhan)" '{"decision":"tiep-nhan"}'; } # pid
+receive() { send "$DONG_NAI" "$(token 8280 motcua.dongnai dong-nai)" "/tasks/$(task_of motcua.dongnai "$1" tiep-nhan)" '{"decision":"chuyen-tiep"}'; } # pid
 # The appraiser sends the request on and the leader signs it: prints both statuses.
 approve() { # pid appraisal-task
   local appraised
-  appraised=$(send "$DONG_NAI" "$(token 8280 congchuc.dongnai dong-nai)" "/tasks/$2" '{"decision":"chuyen-ky"}')
+  appraised=$(send "$DONG_NAI" "$(token 8280 congchuc.dongnai dong-nai)" "/tasks/$2" '{"decision":"chuyen-tiep"}')
   echo "$appraised $(send "$DONG_NAI" "$(token 8280 lanhdao.dongnai dong-nai)" "/tasks/$(task_of lanhdao.dongnai "$1" ky)" '{"decision":"duyet"}')"
 }
 flow_hours() { sql dong-nai "select string_agg(s->>'so_gio', ' ' order by n) from api.services, jsonb_array_elements(jsonld->'x:flow') with ordinality as f(s, n) where code = '2.000815'"; }

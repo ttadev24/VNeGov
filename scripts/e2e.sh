@@ -122,7 +122,7 @@ check "wrong role: the appraiser cannot open tiep-nhan" 403 "$(code congchuc.sai
 check "wrong role: the citizen cannot open a staff step" 403 "$(code dan.an "/tasks/$desk")"
 check "other ward: the desk of 25747 does not see it" 0 "$(in_queue motcua.phucuong)"
 check "other ward: the desk of 25747 cannot open it" 403 "$(code motcua.phucuong "/tasks/$desk")"
-check "other ward: the desk of 25747 cannot decide it" 403 "$(decide motcua.phucuong "$desk" '{"decision":"tiep-nhan"}')"
+check "other ward: the desk of 25747 cannot decide it" 403 "$(decide motcua.phucuong "$desk" '{"decision":"chuyen-tiep"}')"
 # Clocks: the deadline is moved inside Flowable only to show the other states, then put back.
 deadline=$(var deadlineAt)
 check "clock: a fresh step is ok" ok "$(clock_of motcua.saigon)"
@@ -135,7 +135,7 @@ check "citizen: request needs supplement" can-bo-sung "$(status_of)"
 check "citizen: resubmits the supplement" 200 "$(supplement)"
 desk=$(task_of motcua.saigon tiep-nhan)
 check "supplement asked at tiep-nhan comes back to tiep-nhan" true "$(found "$desk")"
-check "desk: receives it" 200 "$(decide motcua.saigon "$desk" '{"decision":"tiep-nhan"}')"
+check "desk: receives it" 200 "$(decide motcua.saigon "$desk" '{"decision":"chuyen-tiep"}')"
 
 # Thẩm định (Công chức): the AI notes come first; the leader and other wards cannot act on it.
 review=$(task_of congchuc.saigon tham-dinh)
@@ -147,8 +147,8 @@ check "flowable: the query of another ward does not" 0 "$(flowable_queue cong-ch
 check "flowable: the query of another role does not" 0 "$(flowable_queue lanh-dao 26740)"
 check "other ward: the appraiser of 25747 does not see it" 0 "$(in_queue congchuc.phucuong)"
 check "other ward: the appraiser of 25747 cannot open it" 403 "$(code congchuc.phucuong "/tasks/$review")"
-check "other ward: the appraiser of 25747 cannot decide it" 403 "$(decide congchuc.phucuong "$review" '{"decision":"chuyen-ky"}')"
-check "wrong role: the leader cannot appraise" 403 "$(decide lanhdao.saigon "$review" '{"decision":"chuyen-ky"}')"
+check "other ward: the appraiser of 25747 cannot decide it" 403 "$(decide congchuc.phucuong "$review" '{"decision":"chuyen-tiep"}')"
+check "wrong role: the leader cannot appraise" 403 "$(decide lanhdao.saigon "$review" '{"decision":"chuyen-tiep"}')"
 check "appraiser: no verification without the branch" 400 "$(decide congchuc.saigon "$review" '{"decision":"xac-minh"}')"
 check "appraiser: a blank reason is refused" 400 "$(decide congchuc.saigon "$review" '{"decision":"tra-lai","comment":"   "}')"
 check "appraiser: a 501-character reason is refused" 400 "$(decide congchuc.saigon "$review" "{\"decision\":\"tra-lai\",\"comment\":\"$(printf 'x%.0s' $(seq 501))\"}")"
@@ -156,7 +156,7 @@ check "appraiser: return with a reason" 200 "$(decide congchuc.saigon "$review" 
 check "citizen: resubmits again" 200 "$(supplement)"
 review=$(task_of congchuc.saigon tham-dinh)
 check "supplement asked at tham-dinh comes back through the AI notes" "true 0" "$(found "$review") $(in_queue motcua.saigon)"
-check "appraiser: sends it to the leader" 200 "$(decide congchuc.saigon "$review" '{"decision":"chuyen-ky"}')"
+check "appraiser: sends it to the leader" 200 "$(decide congchuc.saigon "$review" '{"decision":"chuyen-tiep"}')"
 check "citizen: not approved before the leader signs" dang-xu-ly "$(status_of)"
 
 # Ký (Lãnh đạo), then Trả kết quả (Một cửa).
@@ -172,12 +172,12 @@ check "the hand-over ends the case, still approved" "da-duyet true" "$(status_of
 check "referred questions: the desk only" "403 403" "$(code dan.an /referred-questions) $(code congchuc.saigon /referred-questions)"
 check "referred questions: the desk reads them" array "$(call motcua.saigon /referred-questions | jq -r type)"
 
-# Certified copy (2.000815): the fourth sample runs the same three steps and the hand-over, and issues no document.
+# Certified copy (2.000815): this sample runs the default three steps and the hand-over, and issues no document.
 values=$(values_of 2.000815 "Giấy khai sinh")
 documents=$(call dan.an /documents | jq length)
 pid=$(post dan.an /requests "{\"serviceCode\":\"2.000815\",\"wardCode\":\"26740\",\"values\":$values}" | jq -r .processInstanceId)
-check "copy: desk receives it" 200 "$(decide motcua.saigon "$(task_of motcua.saigon tiep-nhan)" '{"decision":"tiep-nhan"}')"
-check "copy: the appraiser sends it to the leader" 200 "$(decide congchuc.saigon "$(task_of congchuc.saigon tham-dinh)" '{"decision":"chuyen-ky"}')"
+check "copy: desk receives it" 200 "$(decide motcua.saigon "$(task_of motcua.saigon tiep-nhan)" '{"decision":"chuyen-tiep"}')"
+check "copy: the appraiser sends it to the leader" 200 "$(decide congchuc.saigon "$(task_of congchuc.saigon tham-dinh)" '{"decision":"chuyen-tiep"}')"
 check "copy: the leader signs" 200 "$(decide lanhdao.saigon "$(task_of lanhdao.saigon ky)" '{"decision":"duyet"}')"
 check "copy: the desk hands it over" 200 "$(decide motcua.saigon "$(task_of motcua.saigon tra-ket-qua)" '{"decision":"da-tra"}')"
 check "copy: the case ends approved without a document" "da-duyet true $documents" \
@@ -188,7 +188,7 @@ values=$(values_of 1.000894 "Nguyễn Văn An")
 pid=$(post dan.an /requests "{\"serviceCode\":\"1.000894\",\"wardCode\":\"26740\",\"values\":$values}" | jq -r .processInstanceId)
 check "branch: the flow variable carries the branch" "tiep-nhan tham-dinh ky|30" "$(var flow | jq -r '(.buoc | map(.ma) | join(" ")) + "|" + (.xacMinh.so_gio | tostring)')"
 check "branch: not added yet" "boolean false" "$(var xac_minh_da_cong '"\(.type) \(.value)"')"
-check "branch: desk receives it" 200 "$(decide motcua.saigon "$(task_of motcua.saigon tiep-nhan)" '{"decision":"tiep-nhan"}')"
+check "branch: desk receives it" 200 "$(decide motcua.saigon "$(task_of motcua.saigon tiep-nhan)" '{"decision":"chuyen-tiep"}')"
 review=$(task_of congchuc.saigon tham-dinh)
 filed_deadline=$(var deadlineAt)
 check "branch: the appraiser asks for verification" 200 "$(decide congchuc.saigon "$review" '{"decision":"xac-minh"}')"
@@ -210,23 +210,64 @@ check "branch: verified again" 200 "$(decide congchuc.saigon "$(task_of congchuc
 check "branch: the leader signs" 200 "$(decide lanhdao.saigon "$(task_of lanhdao.saigon ky)" '{"decision":"duyet"}')"
 check "branch: approved and handed over" "da-duyet 200" "$(status_of) $(decide motcua.saigon "$(task_of motcua.saigon tra-ket-qua)" '{"decision":"da-tra"}')"
 
-# Certificate: the marital status confirmation is issued only after the leader signs, then verified by its QR link.
+# Certificate: the marital status confirmation runs five steps of its own, with one send-back and one supplement on the way;
+# the certificate is issued only after the leader signs, then verified by its QR link.
+step_view() { call "$1" "/tasks/$2" | jq -r '.name + "|" + ([.form[] | select(.id == "decision") | .enumValues[].id] | join(" "))'; } # user task
 values=$(values_of 1.004873 "Nguyễn Thị Ánh Tuyết")
 before=$(call dan.an /documents | jq -r '.[0].id // ""')
 pid=$(post dan.an /requests "{\"serviceCode\":\"1.004873\",\"wardCode\":\"26740\",\"values\":$values}" | jq -r .processInstanceId)
-check "certificate: desk receives it" 200 "$(decide motcua.saigon "$(task_of motcua.saigon tiep-nhan)" '{"decision":"tiep-nhan"}')"
-check "certificate: the appraiser sends it to the leader" 200 "$(decide congchuc.saigon "$(task_of congchuc.saigon tham-dinh)" '{"decision":"chuyen-ky"}')"
+check "five steps: the flow variable carries the steps and the branch" "nhan-ho-so kiem-tra tham-dinh trinh-ky ky|tham-dinh|22.5" \
+  "$(var flow | jq -r '(.buoc | map(.ma) | join(" ")) + "|" + .xacMinh.buoc + "|" + (.xacMinh.so_gio | tostring)')"
+step=$(task_of motcua.saigon nhan-ho-so)
+check "five steps: step 1 has its name and decisions" "Nhận hồ sơ|chuyen-tiep tra-lai" "$(step_view motcua.saigon "$step")"
+check "five steps: step 1 has no step to go back to" 400 "$(decide motcua.saigon "$step" '{"decision":"tra-ve","comment":"Không có bước trước"}')"
+check "five steps: step 1 moves on" 200 "$(decide motcua.saigon "$step" '{"decision":"chuyen-tiep"}')"
+
+step=$(task_of congchuc.saigon kiem-tra)
+check "five steps: step 2 has its name and decisions" "Kiểm tra|chuyen-tiep tra-ve tra-lai tu-choi" "$(step_view congchuc.saigon "$step")"
+check "five steps: the AI notes belong to the first clerk step" "true array" "$(call congchuc.saigon "/tasks/$step" | jq -r '"\(.notesStep) \(.aiNotes | type)"')"
+check "five steps: step 2 has no branch" 400 "$(decide congchuc.saigon "$step" '{"decision":"xac-minh"}')"
+check "wrong role: the desk cannot open step 2" 403 "$(code motcua.saigon "/tasks/$step")"
+check "wrong role: the leader cannot decide step 2" 403 "$(decide lanhdao.saigon "$step" '{"decision":"chuyen-tiep"}')"
+check "other ward: the appraiser of 25747 cannot decide step 2" 403 "$(decide congchuc.phucuong "$step" '{"decision":"chuyen-tiep"}')"
+check "five steps: step 2 moves on" 200 "$(decide congchuc.saigon "$step" '{"decision":"chuyen-tiep"}')"
+
+step=$(task_of congchuc.saigon tham-dinh)
+check "five steps: step 3 has its name and the branch" "Thẩm định|chuyen-tiep tra-ve tra-lai tu-choi xac-minh" "$(step_view congchuc.saigon "$step")"
+check "five steps: no AI notes at step 3" "false 0" "$(call congchuc.saigon "/tasks/$step" | jq -r '"\(.notesStep) \(.aiNotes | length)"')"
+check "five steps: a middle step sends back with a reason" 200 "$(decide congchuc.saigon "$step" '{"decision":"tra-ve","comment":"Kiểm lại số định danh"}')"
+step=$(task_of congchuc.saigon kiem-tra)
+check "five steps: the step before sees the reason" "Kiểm lại số định danh" "$(call congchuc.saigon "/tasks/$step" | jq -r .returnReason)"
+check "five steps: step 2 moves on again" 200 "$(decide congchuc.saigon "$step" '{"decision":"chuyen-tiep"}')"
+step=$(task_of congchuc.saigon tham-dinh)
+check "supplement: a middle step asks for it" 200 "$(decide congchuc.saigon "$step" '{"decision":"tra-lai","comment":"Bổ sung giấy tờ cư trú"}')"
+check "supplement: the citizen is asked, the step is remembered" "can-bo-sung tham-dinh" "$(status_of) $(var supplementFrom)"
+check "supplement: the citizen resubmits" 200 "$(supplement)"
+step=$(task_of congchuc.saigon tham-dinh)
+check "supplement: it comes back to the middle step that asked" "true 1 0" "$(found "$step") $(in_queue congchuc.saigon) $(in_queue motcua.saigon)"
+check "five steps: step 3 moves on" 200 "$(decide congchuc.saigon "$step" '{"decision":"chuyen-tiep"}')"
+
+step=$(task_of congchuc.saigon trinh-ky)
+check "five steps: step 4 has its name and decisions" "Trình ký|chuyen-tiep tra-ve tra-lai tu-choi" "$(step_view congchuc.saigon "$step")"
+check "five steps: step 4 has no branch" 400 "$(decide congchuc.saigon "$step" '{"decision":"xac-minh"}')"
+check "five steps: step 4 sends it to the leader" 200 "$(decide congchuc.saigon "$step" '{"decision":"chuyen-tiep"}')"
 check "certificate: nothing is issued before ky" "$before" "$(call dan.an /documents | jq -r '.[0].id // ""')"
+
 sign=$(task_of lanhdao.saigon ky)
+check "five steps: the sign step has its name and decisions" "Ký|duyet tra-ve" "$(step_view lanhdao.saigon "$sign")"
+check "wrong role: the appraiser cannot sign" 403 "$(decide congchuc.saigon "$sign" '{"decision":"duyet"}')"
+check "other ward: the leader of 25747 cannot sign" 403 "$(decide lanhdao.phucuong "$sign" '{"decision":"duyet"}')"
 deadline=$(var deadlineAt)
 check "certificate: sending back needs a reason" 400 "$(decide lanhdao.saigon "$sign" '{"decision":"tra-ve"}')"
 check "certificate: the leader sends it back with a reason" 200 "$(decide lanhdao.saigon "$sign" '{"decision":"tra-ve","comment":"Kiểm lại ngày sinh"}')"
-review=$(task_of congchuc.saigon tham-dinh)
-check "certificate: the appraiser sees the reason" "Kiểm lại ngày sinh" "$(call congchuc.saigon "/tasks/$review" | jq -r .returnReason)"
+step=$(task_of congchuc.saigon trinh-ky)
+check "certificate: sending back reaches the step just before" true "$(found "$step")"
+check "certificate: that step sees the reason" "Kiểm lại ngày sinh" "$(call congchuc.saigon "/tasks/$step" | jq -r .returnReason)"
 check "certificate: sending back keeps the deadline" "$deadline" "$(var deadlineAt)"
 check "certificate: not issued, not approved after sending back" "$before dang-xu-ly" "$(call dan.an /documents | jq -r '.[0].id // ""') $(status_of)"
-check "certificate: the appraiser sends it again" 200 "$(decide congchuc.saigon "$review" '{"decision":"chuyen-ky"}')"
+check "certificate: step 4 sends it again" 200 "$(decide congchuc.saigon "$step" '{"decision":"chuyen-tiep"}')"
 check "certificate: the leader signs" 200 "$(decide lanhdao.saigon "$(task_of lanhdao.saigon ky)" '{"decision":"duyet"}')"
+check "certificate: the signer is recorded" lanhdao.saigon "$(var signed_by)"
 doc=""
 for _ in $(seq 30); do
   doc=$(call dan.an /documents | jq -r '.[0].id // ""')
@@ -235,6 +276,7 @@ for _ in $(seq 30); do
 done
 check "certificate: citizen sees the issued document" true "$([ -n "$doc" ] && [ "$doc" != "$before" ] && echo true || echo false)"
 check "certificate: the hand-over follows the issue" "200 da-duyet" "$(decide motcua.saigon "$(task_of motcua.saigon tra-ket-qua)" '{"decision":"da-tra"}') $(status_of)"
+check "five steps: the case has ended" true "$(wf "/history/historic-process-instances/$pid" | jq '.endTime != null')"
 seen_by() { for u in "$@"; do call "$u" /documents | jq --arg d "$doc" '[.[] | select(.id == $d)] | length'; done | xargs; }
 check "certificate: the three roles of the ward see it" "1 1 1" "$(seen_by motcua.saigon congchuc.saigon lanhdao.saigon)"
 check "certificate: staff of another ward do not" "0 0 0" "$(seen_by motcua.phucuong congchuc.phucuong lanhdao.phucuong)"
@@ -253,6 +295,32 @@ check "revoke: the leader of the ward" 200 "$(code lanhdao.saigon "/documents/$d
 v=$(curl -s "$PUB/public/verify/$doc")
 check "verify: da-thu-hoi after revoke" da-thu-hoi "$(jq -r .status <<<"$v")"
 check "verify: revoked time is shown" true "$(jq '.revoked_at != null' <<<"$v")"
+
+# Five steps, second clerk step: the branch goes on to the step after it, and a send-back from there skips the branch; then the case is rejected.
+documents=$(call dan.an /documents | jq length)
+pid=$(post dan.an /requests "{\"serviceCode\":\"1.004873\",\"wardCode\":\"26740\",\"values\":$values}" | jq -r .processInstanceId)
+check "long branch: step 1 moves on" 200 "$(decide motcua.saigon "$(task_of motcua.saigon nhan-ho-so)" '{"decision":"chuyen-tiep"}')"
+check "long branch: step 2 moves on" 200 "$(decide congchuc.saigon "$(task_of congchuc.saigon kiem-tra)" '{"decision":"chuyen-tiep"}')"
+review=$(task_of congchuc.saigon tham-dinh)
+filed_deadline=$(var deadlineAt)
+check "long branch: the second clerk step asks for verification" 200 "$(decide congchuc.saigon "$review" '{"decision":"xac-minh"}')"
+# 22.5 working hours are three working days: at least three calendar days later, at most a weekend more.
+check "long branch: 22.5 working hours added once" "boolean true|true" "$(var xac_minh_da_cong '"\(.type) \(.value)"')|$(jq -n --arg a "$filed_deadline" --arg b "$(var deadlineAt)" \
+  '((($b[0:19] + "Z") | fromdateiso8601) - (($a[0:19] + "Z") | fromdateiso8601)) as $d | $d >= 3 * 86400 and $d <= 6 * 86400')"
+verify=$(task_of congchuc.saigon xac-minh)
+check "long branch: the appraiser gets xac-minh with a clock" "true ok" "$(found "$verify") $(clock_of congchuc.saigon)"
+check "long branch: verified with a result" 200 "$(decide congchuc.saigon "$verify" '{"decision":"xong","comment":"Đã xác minh tại UBND nơi thường trú trước đây"}')"
+step=$(task_of congchuc.saigon trinh-ky)
+check "long branch: verification goes to the step after the branch step" true "$(found "$step")"
+check "long branch: that step sends back" 200 "$(decide congchuc.saigon "$step" '{"decision":"tra-ve","comment":"Ghi rõ nơi xác minh"}')"
+review=$(task_of congchuc.saigon tham-dinh)
+check "long branch: the send-back reaches the branch step, not the branch" "true Ghi rõ nơi xác minh" "$(found "$review") $(call congchuc.saigon "/tasks/$review" | jq -r .returnReason)"
+check "rejection: needs a reason" 400 "$(decide congchuc.saigon "$review" '{"decision":"tu-choi"}')"
+check "rejection: the leader cannot reject" 403 "$(decide lanhdao.saigon "$review" '{"decision":"tu-choi","comment":"Không thuộc vai này"}')"
+check "rejection: the clerk rejects with a reason" 200 "$(decide congchuc.saigon "$review" '{"decision":"tu-choi","comment":"Không đủ điều kiện cấp giấy"}')"
+check "rejection: the citizen sees it, the case ends, nothing is issued" "tu-choi true $documents" \
+  "$(status_of) $(wf "/history/historic-process-instances/$pid" | jq '.endTime != null') $(call dan.an /documents | jq length)"
+check "rejection: the citizen sees the reason" "Không đủ điều kiện cấp giấy" "$(call dan.an /requests | jq -r --arg p "$pid" '.[] | select(.process_instance_id == $p) | .comment')"
 
 # Certificate tree: the province CA chains to the simulated root, and a restart keeps the same CA.
 pki_dir=$(mktemp -d)

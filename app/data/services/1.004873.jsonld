@@ -12,6 +12,14 @@
   },
   "processingTime": "P3D",
   "x:processingTimeNote": "03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ (Nghị định 123/2015/NĐ-CP Điều 22 khoản 3); trường hợp phải xác minh thì thời gian gửi văn bản yêu cầu và trả lời kết quả không tính vào thời hạn (Nghị định 123/2015/NĐ-CP Điều 3 khoản 4).",
+  "x:flow": [
+    { "ma": "nhan-ho-so", "ten": "Nhận hồ sơ", "vai": "mot-cua", "so_gio": 2 },
+    { "ma": "kiem-tra", "ten": "Kiểm tra", "vai": "cong-chuc", "so_gio": 6 },
+    { "ma": "tham-dinh", "ten": "Thẩm định", "vai": "cong-chuc", "so_gio": 8 },
+    { "ma": "trinh-ky", "ten": "Trình ký", "vai": "cong-chuc", "so_gio": 3 },
+    { "ma": "ky", "ten": "Ký", "vai": "lanh-dao", "so_gio": 3.5 }
+  ],
+  "x:xacMinh": { "buoc": "tham-dinh", "vai": "cong-chuc", "so_gio": 22.5 },
   "documentsRequired": [
     {
       "name": "Tờ khai cấp Giấy xác nhận tình trạng hôn nhân theo mẫu",
