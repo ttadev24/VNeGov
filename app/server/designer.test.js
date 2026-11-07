@@ -278,6 +278,11 @@ test('generated ids are unique and every reference resolves, for several flow sh
   for (const over of shapes) assertReferencesResolve(toBpmn(service(over)))
 })
 
+test('a step coded like a former static flow id does not collide', () => {
+  const flow = five.map((s) => (s.ma === 'trinh-ky' ? { ...s, ma: 'resubmitted' } : s))
+  assertReferencesResolve(toBpmn(service({ 'x:flow': flow })))
+})
+
 test('a five-step flow gets one task per step with its role and decisions', () => {
   const xml = toBpmn(service({ 'x:flow': five }))
   assert.deepEqual(userTasks(xml), [['nhan', 'mot-cua'], ['kiem-tra', 'cong-chuc'], ['tham-dinh', 'cong-chuc'], ['trinh-ky', 'mot-cua'], ['ky', 'lanh-dao'], ['tra-ket-qua', 'mot-cua'], ['supplement', undefined]])

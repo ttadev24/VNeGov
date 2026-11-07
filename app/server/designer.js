@@ -197,7 +197,7 @@ ${afterTask('xac-minh', [['xong', targets.xong()]])}
 ${startFields}
       </extensionElements>
     </userTask>
-${flowTo('resubmitted', 'supplement', 'gwResubmit')}
+${flowTo('f_supplement', 'supplement', 'gwResubmit')}
     <exclusiveGateway id="gwResubmit" default="resubmitToNotes"/>
 ${resubmitting.map((s) => flowTo(`resubmitTo_${s.ma}`, 'gwResubmit', s.ma, `\${supplementFrom == '${s.ma}'}`)).join('\n')}
 ${flowTo('resubmitToNotes', 'gwResubmit', 'ai-notes')}
