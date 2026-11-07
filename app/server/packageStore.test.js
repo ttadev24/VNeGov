@@ -824,6 +824,29 @@ test('installed asks for the file name of each held package, which the page link
   assert.equal(res.packages[0].package.file, `${CODE}-hcm-1.0.0.tar.gz`)
 })
 
+const SIGNER = { name: 'Sở TP.HCM', publisher: 'nha-phat-hanh:hcm', serial: '0a1b', fingerprint: 'AB:CD', notAfter: '2027-11-07T00:00:00.000Z', chainPem: '-----BEGIN CERTIFICATE-----' }
+
+test('installed carries the signer, its fingerprint, its expiry and the revocation state at receipt', async () => {
+  const w = world({
+    installations: [{ service_code: CODE, package_ref: REF }],
+    packages: [heldRow(provincePackage(), { name: 'Chứng thực bản sao', layer: 'tinh', signer: SIGNER, revocation: 'chua-kiem' })],
+  })
+  const res = await w.store.installed()
+  const read = w.calls.find((c) => c.path.startsWith('/data/packages?select='))
+  assert.match(read.path, /select=[^&]*\bsigner\b[^&]*\brevocation\b/)
+  // The chain is for verification only and the serial is not shown, so neither reaches the page.
+  assert.deepEqual(res.packages[0].package.signer, { name: 'Sở TP.HCM', publisher: 'nha-phat-hanh:hcm', fingerprint: 'AB:CD', notAfter: '2027-11-07T00:00:00.000Z', revocation: 'chua-kiem' })
+})
+
+test('a package held before 007 has signer null, which the page shows as the old format', async () => {
+  const w = world({
+    installations: [{ service_code: CODE, package_ref: REF }],
+    packages: [heldRow(provincePackage(), { name: 'Chứng thực bản sao', layer: 'tinh', signer: null })],
+  })
+  const res = await w.store.installed()
+  assert.equal(res.packages[0].package.signer, null)
+})
+
 test('available skips a dataset cached before the catalog carried name, date, review and citations', async () => {
   const stale = { ref: '1.001193/quoc-gia@1.0.0', version: '1.0.0', layer: 'quoc-gia', file: '1.001193-quoc-gia-1.0.0.tar.gz' }
   const w = world({ trusted: trustedNames, catalogs: [source('old', 'quoc-gia', [stale]), source('new', 'quoc-gia', [entry(NATIONAL_REF)])] })

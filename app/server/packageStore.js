@@ -540,10 +540,12 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const svc = await bffToken()
     const [installs, held, published] = await Promise.all([
       gw(svc, '/data/installations?select=*&order=service_code'),
-      gw(svc, '/data/packages?select=code,publisher_id,version,layer,name,effective_from,reviewed,based_on,file&order=code,version'),
+      gw(svc, '/data/packages?select=code,publisher_id,version,layer,name,effective_from,reviewed,based_on,file,signer,revocation&order=code,version'),
       gw(svc, '/data/services?status=eq.xuat-ban&select=code,name&order=code'),
     ])
-    const metaOf = new Map(held.map((p) => [formatRef(p.code, p.publisher_id, p.version), p]))
+    // The chain is for verification only; the page gets who signed, with which certificate and what was known at receipt.
+    const shown = ({ signer, revocation, ...p }) => ({ ...p, signer: signer ? { name: signer.name, publisher: signer.publisher, fingerprint: signer.fingerprint, notAfter: signer.notAfter, revocation } : null })
+    const metaOf = new Map(held.map((p) => [formatRef(p.code, p.publisher_id, p.version), shown(p)]))
     const codes = new Set(installs.map((i) => i.service_code))
     return {
       packages: installs.map((i) => ({ ...i, package: metaOf.get(i.package_ref) ?? null })),

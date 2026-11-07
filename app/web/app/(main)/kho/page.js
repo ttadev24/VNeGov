@@ -201,6 +201,7 @@ function ConfirmDialog({ action, p, onClose }) {
 }
 
 function InstalledRow({ p, busy, onAct }) {
+  const signer = p.package?.signer
   const basedOn = p.package?.based_on ?? {}
   const bases = [basedOn.quoc_gia && `lớp quốc gia ${basedOn.quoc_gia}`, basedOn.tinh && `gói tỉnh ${basedOn.tinh}`].filter(Boolean)
   return (
@@ -210,6 +211,20 @@ function InstalledRow({ p, busy, onAct }) {
         <p className="doc-meta">{p.service_code} · Đang chạy {p.package_ref}</p>
         <p className="doc-meta">Dựa trên: {bases.length ? bases.join(', ') : 'không dựa trên gói nào, tỉnh tự soạn'}</p>
         <p className="doc-meta">Cài ngày {fmtDate(p.installed_at)}{p.installed_by ? ` bởi ${p.installed_by}` : ''}</p>
+        {signer ? (
+          <>
+            <p className="doc-meta">Ký bởi {signer.name} ({signer.publisher})</p>
+            <p className="doc-meta kho-url">Dấu vân tay {signer.fingerprint}</p>
+            <p className="doc-meta">Hết hạn ngày {fmtDate(signer.notAfter)}</p>
+            <ul className="chips kho-chips">
+              <Chip tone="info" mark="◇">Gốc tin cậy mô phỏng</Chip>
+              {signer.revocation === 'chua-kiem' && <Chip tone="warn" mark="!">Chưa kiểm được thu hồi</Chip>}
+            </ul>
+          </>
+        ) : signer === null && (
+          // No held row at all leaves signer undefined; only a held package without a signature is the old format.
+          <p className="doc-meta">Gói theo định dạng cũ, hãy ký lại bằng chứng thư mới</p>
+        )}
         {p.scheduled && (
           <div className="kho-schedule">
             <ul className="chips">
