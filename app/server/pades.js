@@ -87,9 +87,11 @@ const algorithm = (algorithmId) => new AlgorithmIdentifier({ algorithmId, algori
 
 // Signatures cover only the signed attributes and the certificates, so everything else in the
 // CMS could change unnoticed. It is rebuilt here as signPdf writes it, and must match byte for byte.
-// shortcut: a CMS from other signing software reads as tampered, upgrade when one has to verify here.
-function isOwnCms(der, info, certificates) {
+// It runs once the chain reaches our root: any other chain is foreign, whatever its layout.
+// shortcut: a CMS from other signing software under our root reads as tampered, upgrade when one has to verify here.
+function isOwnCms({ der, info, certificates }) {
   const [leaf] = certificates
+  if (certificates.length !== 2) return false
   const expected = new ContentInfo({
     contentType: id_ContentType_SignedData,
     content: new SignedData({
@@ -121,16 +123,15 @@ function readSignature(gap) {
     const content = new ContentInfo({ schema: result })
     if (content.contentType !== id_ContentType_SignedData) return null
     const cms = new SignedData({ schema: content.content })
-    if (cms.signerInfos.length !== 1 || cms.certificates?.length !== 2) return null
+    if (cms.signerInfos.length !== 1 || !cms.certificates) return null
     const [info] = cms.signerInfos
     const leaf = cms.certificates.find((cert) => cert.issuer.isEqual(info.sid.issuer) && cert.serialNumber.isEqual(info.sid.serialNumber))
     if (!leaf) return null
     const certificates = [leaf, ...cms.certificates.filter((cert) => cert !== leaf)]
-    if (!isOwnCms(bytes.subarray(0, offset), info, certificates)) return null
     const path = certificates.map((cert) => new X509Certificate(Buffer.from(cert.toSchema().toBER())))
     // publicKey decodes on first read: read it here, or a damaged key throws later, past this guard.
     path.forEach((cert) => cert.publicKey)
-    return { info, path }
+    return { info, path, certificates, der: bytes.subarray(0, offset) }
   } catch (err) {
     // The bytes come from whoever uploaded the file; not parsing is the answer, not a fault.
     return null
@@ -185,6 +186,7 @@ export async function verifyPdf(pdf, { root, revocationOf, at = new Date() }) {
     if (!(err instanceof TrustError)) throw err
     return result({ integrity: 'nguyen-ven', messages: [err.message] })
   }
+  if (!isOwnCms(signature)) return tampered()
 
   const { status, revokedAt = null } = await revocationOf(chain.path, { fetch: true })
   const { validity, message } = validityOf(chain.validity)

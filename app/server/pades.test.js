@@ -19,10 +19,12 @@
 // ============================================================================
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { SignPdf, Signer } from '@signpdf/signpdf'
 import { DEFAULT_SIGNATURE_LENGTH } from '@signpdf/utils'
-import { fromBER } from 'asn1js'
+import { Null, ObjectIdentifier, OctetString, Set as Asn1Set, fromBER } from 'asn1js'
 import { PDFDocument } from 'pdf-lib'
-import { Certificate, ContentInfo, SignedData } from 'pkijs'
+import { createHash, createSign } from 'node:crypto'
+import { Attribute, AttributeTypeAndValue, Certificate, ContentInfo, EncapsulatedContentInfo, IssuerAndSerialNumber, SignedAndUnsignedAttributes, SignedData, SignerInfo, AlgorithmIdentifier } from 'pkijs'
 import { parseCrl } from './crl.js'
 import { addSignaturePlaceholder, signPdf, verifyPdf } from './pades.js'
 import { issueCert, makeCrl, makeTree, signerOf } from './testPki.js'
@@ -162,6 +164,61 @@ test('a signature under another root', async () => {
   assert.deepEqual([v.trusted, v.verdict], [false, 'khong-hop-le'])
   assert.match(v.messages[0], /không thuộc gốc tin cậy \(mô phỏng\) của instance này$/)
   assert.deepEqual([v.integrity, v.signer, v.chain], ['nguyen-ven', null, []])
+})
+
+// A CMS built here, not by signPdf, as other signing software would: the digest and RSA signature
+// are right, the layout is not ours (an unsigned attribute, extra certificates).
+class ElsewhereSigner extends Signer {
+  constructor(leaf, certs) {
+    super()
+    this.leaf = leaf
+    this.certs = certs
+  }
+
+  async sign(signedBytes) {
+    const { leaf, certs } = this
+    const attributes = new SignedAndUnsignedAttributes({
+      type: 0,
+      attributes: [
+        new Attribute({ type: '1.2.840.113549.1.9.4', values: [new OctetString({ valueHex: createHash('sha256').update(signedBytes).digest() })] }),
+        new Attribute({ type: '1.2.840.113549.1.9.3', values: [new ObjectIdentifier({ value: '1.2.840.113549.1.7.1' })] }),
+      ],
+    })
+    const asSet = Buffer.from(new Asn1Set({ value: attributes.toSchema().valueBlock.value }).toBER())
+    const sha256 = () => new AlgorithmIdentifier({ algorithmId: '2.16.840.1.101.3.4.2.1', algorithmParams: new Null() })
+    const cert = Certificate.fromBER(leaf.cert.raw)
+    const cms = new SignedData({
+      version: 1,
+      digestAlgorithms: [sha256()],
+      encapContentInfo: new EncapsulatedContentInfo({ eContentType: '1.2.840.113549.1.7.1' }),
+      certificates: certs.map((c) => Certificate.fromBER(c.raw)),
+      signerInfos: [new SignerInfo({
+        version: 1,
+        sid: new IssuerAndSerialNumber({ issuer: cert.issuer, serialNumber: cert.serialNumber }),
+        digestAlgorithm: sha256(),
+        signedAttrs: attributes,
+        unsignedAttrs: new SignedAndUnsignedAttributes({ type: 1, attributes: [new Attribute({ type: '1.2.840.113549.1.9.16.2.14', values: [new OctetString({ valueHex: Buffer.from('x') })] })] }),
+        signatureAlgorithm: new AlgorithmIdentifier({ algorithmId: '1.2.840.113549.1.1.1', algorithmParams: new Null() }),
+        signature: new OctetString({ valueHex: createSign('sha256').update(asSet).sign(leaf.key) }),
+      })],
+    })
+    return Buffer.from(new ContentInfo({ contentType: '1.2.840.113549.1.7.2', content: cms.toSchema(true) }).toSchema().toBER())
+  }
+}
+
+const signedElsewhere = async (leaf, certs) => new SignPdf().sign(await samplePdf(), new ElsewhereSigner(leaf, certs), NOW)
+
+test('a CMS from other software under another root is foreign, not tampered', async () => {
+  const { foreign } = t
+  for (const certs of [[foreign.goi.cert, foreign.ca.cert], [foreign.ca.cert, foreign.goi.cert, foreign.root.cert], [foreign.goi.cert], [foreign.goi.cert, foreign.ca.cert, foreign.ca.cert, foreign.root.cert]]) {
+    const v = await verifyPdf(await signedElsewhere(foreign.goi, certs), opts)
+    assert.deepEqual([v.integrity, v.trusted, v.verdict], ['nguyen-ven', false, 'khong-hop-le'], `${certs.length} certificates`)
+    assert.match(v.messages[0], /không thuộc gốc tin cậy \(mô phỏng\) của instance này$/)
+  }
+})
+
+test('a CMS from other software under our root stays tampered', async () => {
+  assert.deepEqual(outcome(await verifyPdf(await signedElsewhere(ward, [t.hcm.ca.cert, ward.cert]), opts)), tampered)
 })
 
 test('an expired certificate is a warning, with its date', async () => {
