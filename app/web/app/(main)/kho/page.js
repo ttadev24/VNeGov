@@ -26,7 +26,7 @@ import { fmtDate, fmtDateTime, domainOf } from '../../../lib/helpers.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import Compare from './Compare.js'
 import InstallDialog from './InstallDialog.js'
-import { SignatureBlock } from './SignatureBlock.js'
+import { Chip, SignerConfirm } from './SignatureBlock.js'
 import { FingerprintCheck, TrustDialog } from './TrustDialog.js'
 
 const TABS = [['find', 'Tìm gói'], ['installed', 'Đã cài'], ['updates', 'Cập nhật'], ['sources', 'Nguồn']]
@@ -35,11 +35,6 @@ const publisherOf = (ref) => ref.slice(ref.indexOf('/') + 1, ref.lastIndexOf('@'
 // An installed row is named by its package, or by its code when this instance holds no row for that package.
 const nameOf = (p) => p.package?.name ?? p.service_code
 const when = fmtDateTime
-
-// Every status is a word and a symbol: colour alone is not enough.
-function Chip({ tone, mark, children }) {
-  return <li className="chip kho-chip" data-tone={tone}><span aria-hidden="true">{mark}</span>{children}</li>
-}
 
 // What each signature status says in a chip; installing is offered only where the signature holds.
 const SIGNATURE_CHIP = {
@@ -54,7 +49,7 @@ function PackageRow({ p, busy, onInstall, onPull, onTrust }) {
   let action
   if (p.installed) action = <span className="kho-state"><span aria-hidden="true">✓</span> Đã cài</span>
   else if (national && p.held) action = <span className="kho-state"><span aria-hidden="true">✓</span> Đã lấy về</span>
-  else if (p.signature.status === 'chua-tin') action = <button type="button" className="secondary" disabled={busy} aria-label={`Tin cậy nhà phát hành của ${p.name}`} onClick={(e) => onTrust(p, e.currentTarget)}>Tin cậy nhà phát hành</button>
+  else if (p.signature.status === 'chua-tin') action = <button type="button" className="secondary" disabled={busy} aria-label={`Tin cậy nhà phát hành của ${p.name}`} onClick={() => onTrust(p)}>Tin cậy nhà phát hành</button>
   else if (p.signature.status === 'loi') action = <span className="kho-state">Không cài được gói này</span>
   else if (national) action = <button type="button" className="primary" disabled={busy} aria-label={`Lấy về ${p.name}`} onClick={() => onPull(p)}>Lấy về</button>
   else action = <button type="button" className="primary" disabled={busy} aria-label={`Cài gói ${p.name}`} onClick={() => onInstall(p)}>Cài gói</button>
@@ -412,6 +407,7 @@ export default function Kho() {
   const [fileError, setFileError] = useState('')
   const [confirming, setConfirming] = useState(null)
   const [trusting, setTrusting] = useState(null)
+  const [signing, setSigning] = useState(null)
   const [installed, setInstalled] = useState(null)
   const [updates, setUpdates] = useState(null)
   const [comparing, setComparing] = useState(null)
@@ -518,7 +514,7 @@ export default function Kho() {
           {tab === 'find' && (
             <FindTab catalog={catalog} query={query} setQuery={setQuery} busy={!!busy} failed={!!error} goSources={go('sources')}
               search={() => run('Đang tìm…', () => loadCatalog(query.trim()))} retry={retry}
-              onInstall={(p) => { setNotice(''); setFileError(''); setInstalling(p) }} onPull={pull} onTrust={(p, opener) => { setNotice(''); setTrusting({ p, opener }) }} onFile={pickFile} fileError={fileError} />
+              onInstall={(p) => { setNotice(''); setFileError(''); setSigning({ p, verb: 'Cài gói' }) }} onPull={(p) => { setNotice(''); setSigning({ p, verb: 'Lấy về' }) }} onTrust={(p) => { setNotice(''); setTrusting({ p }) }} onFile={pickFile} fileError={fileError} />
           )}
           {tab === 'installed' && (
             <InstalledTab installed={installed} failed={!!error} retry={retry} goFind={go('find')} busy={!!busy}
@@ -534,6 +530,8 @@ export default function Kho() {
           {tab === 'sources' && <SourcesTab sources={sources} failed={!!error} retry={retry} busy={!!busy} run={run} reload={reload} setNotice={setNotice} />}
 
           {installing && <InstallDialog key={installing.file?.name ?? installing.ref} pkg={installing.file ? undefined : installing} file={installing.file} onClose={closeInstall} />}
+          {signing && <SignerConfirm p={signing.p} verb={signing.verb} onClose={() => setSigning(null)}
+            onConfirm={() => { const { p, verb } = signing; setSigning(null); if (verb === 'Lấy về') pull(p); else setInstalling(p) }} />}
           {trusting && <TrustDialog key={trusting.p.ref} p={trusting.p} onClose={closeTrust} />}
           {confirming && <ConfirmDialog key={`${confirming.action} ${confirming.p.service_code}`} action={confirming.action} p={confirming.p} onClose={closeConfirm} />}
         </>

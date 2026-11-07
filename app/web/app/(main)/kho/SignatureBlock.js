@@ -17,7 +17,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { fmtDate } from '../../../lib/helpers.js'
+
+// Every status is a word and a symbol: colour alone is not enough.
+export function Chip({ tone, mark, children }) {
+  return <li className="chip kho-chip" data-tone={tone}><span aria-hidden="true">{mark}</span>{children}</li>
+}
 
 // The signature block of an install: who signed, the chain up to the root, how long the certificate lasts.
 // `signature` is the package's signature from GET /api/packages.
@@ -39,7 +46,43 @@ export function SignatureBlock({ signature }) {
         <dt>Hiệu lực</dt><dd>Chứng thư còn hạn đến {fmtDate(signature.notAfter)}</dd>
       </dl>
       {/* The root of this instance is a simulation, so the chip is always shown on this path. */}
-      <ul className="chips"><li className="chip kho-chip" data-tone="info"><span aria-hidden="true">◷</span>Gốc mô phỏng</li></ul>
+      <ul className="chips"><Chip tone="info" mark="◷">Gốc mô phỏng</Chip></ul>
     </div>
+  )
+}
+
+// Asked before an install or a pull, so the designer sees who signed before anything runs.
+// Same focus pattern as ConfirmDialog: focus in, Tab kept inside, Escape closes, focus back to the opener.
+export function SignerConfirm({ p, verb, onConfirm, onClose }) {
+  const box = useRef(null)
+  useEffect(() => {
+    const opener = document.activeElement
+    box.current.focus()
+    return () => opener?.focus?.()
+  }, [])
+
+  function onKeyDown(e) {
+    if (e.key === 'Escape') return onClose()
+    if (e.key !== 'Tab') return
+    const items = [...box.current.querySelectorAll('button:not(:disabled)')]
+    const first = items[0]
+    const last = items[items.length - 1]
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === box.current)) { e.preventDefault(); last.focus() }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+  }
+
+  return createPortal(
+    <div className="kho-overlay">
+      <div ref={box} className="kho-dialog" role="dialog" aria-modal="true" aria-labelledby="h-signer" tabIndex={-1} onKeyDown={onKeyDown}>
+        <h3 id="h-signer">{verb} {p.name}</h3>
+        <p className="doc-meta">{p.ref}</p>
+        <SignatureBlock signature={p.signature} />
+        <div className="actions">
+          <button type="button" className="secondary" onClick={onClose}>Hủy</button>
+          <button type="button" className="primary" onClick={onConfirm}>{verb}</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   )
 }
