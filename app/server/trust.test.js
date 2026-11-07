@@ -124,6 +124,11 @@ test('keyUsage is read from an extension after the public key, never from bytes 
   assert.equal(keyUsageSigns(Buffer.from([0x13, 0x0c, ...OID, ...agrees, ...ext(signs)]), 0), true)
 })
 
+test('a CA certificate cannot sign as a publisher', () => {
+  const status = chainStatus({ chainPem: fx('la-la-ca'), publisherId: 'quoc-gia', rootPems: [fx('goc-3')] })
+  assert.deepEqual([status.ok, status.reason], [false, 'Lá là CA (mô phỏng) không có quyền phát hành gói của quoc-gia.'])
+})
+
 test('a URI SAN that differs from the manifest publisher is refused', () => {
   refused(() => run('nha-phat-hanh-hcm', 'dong-nai'), 'Sở Tư pháp TP.HCM không có quyền phát hành gói của dong-nai.')
 })

@@ -112,7 +112,8 @@ function checkChain({ chainPem, publisherId, rootPems, now = new Date(), checkEx
   if (!hasDigitalSignature(leaf.cert)) throw refuse(`Chứng thư của ${leafCn} không được dùng để ký (thiếu keyUsage digitalSignature).`)
 
   const noRight = refuse(`${leafCn} không có quyền phát hành gói của ${publisherId}.`)
-  if (!onlyUri(leaf.cert, `urn:vnegov:nha-phat-hanh:${publisherId}`)) throw noRight
+  // A CA certificate issues certificates; it never signs packages itself.
+  if (leaf.cert.ca || !onlyUri(leaf.cert, `urn:vnegov:nha-phat-hanh:${publisherId}`)) throw noRight
   // Rule 6.3.3: the national publisher hangs off the root itself, any other one off its own province CA.
   const middle = path.slice(1, -1)
   const inScope = publisherId === 'quoc-gia'

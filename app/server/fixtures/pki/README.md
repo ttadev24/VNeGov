@@ -43,10 +43,12 @@ Các chứng thư ECDSA P-256 thật, hạn 20 năm (trừ `nha-phat-hanh-hcm-he
 | `goc-2.pem` | `Gốc thử 2 (mô phỏng)` | tự ký |
 | `la-khong-ca.pem` | `Lá không phải CA (mô phỏng)`, `CA:false`, **không** có keyUsage | `goc-2.pem` |
 | `cap-boi-la.pem` | `Cấp bởi lá (mô phỏng)` | khoá của `la-khong-ca.pem`, nên chuỗi này phải bị từ chối |
+| `goc-3.pem` | `Gốc thử 3 (mô phỏng)` | tự ký |
+| `la-la-ca.pem` | `Lá là CA (mô phỏng)`, `urn:vnegov:nha-phat-hanh:quoc-gia`, `CA:true`, keyUsage `digitalSignature, keyCertSign` | `goc-3.pem`; chứng thư CA nên không được ký gói |
 
 ## Sinh lại
 
-Chạy trong thư mục này (`app/server/fixtures/pki`) bằng OpenSSL 3. Đoạn lệnh làm việc trong một thư mục tạm, kiểm từng chuỗi bằng `openssl verify`, chép 18 tệp `.pem` cùng 8 khoá lá vào đây rồi xoá thư mục tạm cùng mọi khoá CA:
+Chạy trong thư mục này (`app/server/fixtures/pki`) bằng OpenSSL 3. Đoạn lệnh làm việc trong một thư mục tạm, kiểm từng chuỗi bằng `openssl verify`, chép 20 tệp `.pem` cùng 8 khoá lá vào đây rồi xoá thư mục tạm cùng mọi khoá CA:
 
 ```sh
 set -e
@@ -73,6 +75,7 @@ KY='keyUsage = critical, digitalSignature'
 root goc "/O=VNeGov (mô phỏng)/CN=Gốc VNeGov (mô phỏng)"
 root goc-la "/CN=Gốc lạ (mô phỏng)"
 root goc-2 "/CN=Gốc thử 2 (mô phỏng)"
+root goc-3 "/CN=Gốc thử 3 (mô phỏng)"
 issue tinh-hcm "CA TP.HCM (mô phỏng)" goc 0x1001 'basicConstraints = critical, CA:true' \
   'keyUsage = critical, keyCertSign, cRLSign' 'subjectKeyIdentifier = hash' 'subjectAltName = URI:urn:vnegov:tinh:hcm'
 issue tinh-dong-nai "CA Đồng Nai (mô phỏng)" goc 0x1003 'basicConstraints = critical, CA:true' \
@@ -90,6 +93,8 @@ issue hcm-khong-ky "Không có digitalSignature" tinh-hcm 0x2005 "$LA" 'keyUsage
 issue la-ngoai-cay "Sở lạ" goc-la 0x4001 "$LA" "$KY" 'subjectAltName = URI:urn:vnegov:nha-phat-hanh:hcm'
 issue la-khong-ca "Lá không phải CA (mô phỏng)" goc-2 0x3001 "$LA"
 issue cap-boi-la "Cấp bởi lá (mô phỏng)" la-khong-ca 0x3002 "$LA"
+issue la-la-ca "Lá là CA (mô phỏng)" goc-3 0x6001 'basicConstraints = critical, CA:true' \
+  'keyUsage = critical, digitalSignature, keyCertSign' 'subjectAltName = URI:urn:vnegov:nha-phat-hanh:quoc-gia'
 key khac
 openssl req -new -utf8 -key khac.key -subj "/CN=CA khoá khác (mô phỏng)" -out csr-khac-khoa.pem
 for n in nha-phat-hanh-hcm bo hcm-gia-dong-nai hcm-gia-bo hcm-ngoai hcm-khong-ky; do
@@ -99,8 +104,9 @@ openssl verify -CAfile goc.pem -untrusted tinh-dong-nai.pem nha-phat-hanh-dong-n
 openssl verify -no_check_time -CAfile goc.pem -untrusted tinh-hcm.pem nha-phat-hanh-hcm-het-han.pem
 openssl verify -CAfile goc-la.pem la-ngoai-cay.pem
 openssl verify -CAfile goc-2.pem la-khong-ca.pem
-for n in goc goc-la goc-2 tinh-hcm tinh-dong-nai bo nha-phat-hanh-hcm nha-phat-hanh-hcm-het-han nha-phat-hanh-dong-nai hcm-gia-dong-nai hcm-gia-bo hcm-ngoai hcm-khong-ky \
-  la-ngoai-cay la-khong-ca cap-boi-la csr-khac-khoa; do cp "$n.pem" "$OUT/"; done
+openssl verify -CAfile goc-3.pem la-la-ca.pem
+for n in goc goc-la goc-2 goc-3 tinh-hcm tinh-dong-nai bo nha-phat-hanh-hcm nha-phat-hanh-hcm-het-han nha-phat-hanh-dong-nai hcm-gia-dong-nai hcm-gia-bo hcm-ngoai hcm-khong-ky \
+  la-ngoai-cay la-khong-ca cap-boi-la la-la-ca csr-khac-khoa; do cp "$n.pem" "$OUT/"; done
 cp tinh-hcm.csr "$OUT/tinh-hcm-csr.pem"
 for n in nha-phat-hanh-hcm nha-phat-hanh-dong-nai bo hcm-gia-dong-nai hcm-gia-bo hcm-ngoai hcm-khong-ky la-ngoai-cay; do
   openssl pkey -in "$n.key" -out "$OUT/$n.key.pem"
