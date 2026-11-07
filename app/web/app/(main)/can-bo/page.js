@@ -124,7 +124,7 @@ export default function WardStaffPage() {
               <DeadlineClock {...task.row} />
               <p className="doc-meta">{task.name} · {task.serviceCode} · người nộp {task.initiator}</p>
               <h3>{task.process}</h3>
-              {task.returnReason ? <p className="comment warn">Lãnh đạo trả về: {task.returnReason}</p>
+              {task.returnReason ? <p className="comment warn">Bước sau trả về: {task.returnReason}</p>
                 : task.lastComment && <p className="comment">Ý kiến trước: {task.lastComment}</p>}
               {task.issueError && <p className="comment warn">Chưa cấp được giấy: {task.issueError}</p>}
 
@@ -160,7 +160,7 @@ export default function WardStaffPage() {
               )}
 
               {canVerify && (
-                <label className="check"><input type="checkbox" checked={verify} onChange={(e) => setVerify(e.target.checked)} /> Cần xác minh trước khi chuyển lãnh đạo ký</label>
+                <label className="check"><input type="checkbox" checked={verify} onChange={(e) => setVerify(e.target.checked)} /> Cần xác minh trước khi chuyển bước tiếp theo</label>
               )}
               <div className="field">
                 <label htmlFor="decision-comment">Ý kiến của cán bộ {reasonFor.length > 0 && <small>(bắt buộc khi chọn {reasonFor.join(', ')})</small>}</label>
