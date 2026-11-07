@@ -42,6 +42,7 @@ import { LIMITS } from './package.js'
 import { createSources } from './sources.js'
 import { createPackageStore } from './packageStore.js'
 import { createBao, waitForBao } from './bao.js'
+import { loadAppSecrets } from './secrets.js'
 import { instance } from './instance.js'
 import { ensureSigner } from './signer.js'
 import { loadRoot, noRevocationData } from './trust.js'
@@ -120,6 +121,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const root = loadRoot()
   const bao = createBao()
   await waitForBao(bao)
+  await loadAppSecrets(bao)
   const trust = { root, revocationOf: noRevocationData }
   const packageSigner = await ensureSigner(bao, { role: 'goi', kvPath: 'signers/goi', commonName: instance().publisherName })
   const app = await buildApp({ trust, packageSigner })
