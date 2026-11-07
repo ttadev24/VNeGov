@@ -400,6 +400,9 @@ summary { cursor: pointer; }
 .kho-toolbar { border-top: 0; margin-top: 0; padding-top: 0; }
 .kho-toolbar .lead { margin: 0; }
 .kho-url, .kho-fp { overflow-wrap: anywhere; }
+.kho-sig { margin: 0.75rem 0; }
+.kho-sig .kho-label { margin: 0 0 0.5rem; }
+.kho-pair { display: contents; }
 .kho-fp { font-family: var(--font-mono); font-size: 0.85rem; }
 .kho-skeleton { min-height: 6rem; background: linear-gradient(90deg, var(--surface-2), var(--surface), var(--surface-2)); background-size: 200% 100%; animation: kho-shimmer 1.4s linear infinite; }
 @keyframes kho-shimmer { to { background-position: -200% 0; } }

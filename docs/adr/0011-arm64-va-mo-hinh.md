@@ -41,9 +41,10 @@ Lệnh: `docker buildx imagetools inspect <image> | grep -c 'linux/arm64'` (số
 | `chrislusf/seaweedfs:3.80` | `docker-compose.yml` | có (1) |
 | `apache/apisix:3.11.0-debian` | `docker-compose.yml` | có (1) |
 | `openbao/openbao:2.7.2` | `docker-compose.yml` | có (1) |
+| `nginx:1.30.6-alpine` | `compose.ngoai.yml` (chỉ `scripts/test-federation.sh`) | có (1) |
 | `ollama/ollama:0.12.6` | `app/compose.yml` | có (1) |
 | `alpine:3.22.8` | `app/Dockerfile` (tầng font) | có (1) |
-| `node:22.23.4-alpine` | `app/Dockerfile`, `scripts/init-instance.sh` | có (1) |
+| `node:22.23.4-alpine` | `app/Dockerfile` | có (1) |
 
 **Quyết định:** mọi image đều có bản `linux/arm64`, nên không thay image nào và không thêm bước `build:`. Image `app` được build tại chỗ từ `node:22.23.4-alpine`, nên trên GX10 nó tự build cho arm64.
 

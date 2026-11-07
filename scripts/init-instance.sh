@@ -62,7 +62,6 @@ BFF_CLIENT_SECRET=$(rand)
 DEMO_USER_PASSWORD=$(rand)
 FLOWABLE_DB_PASSWORD=$(rand)
 FLOWABLE_ADMIN_PASSWORD=$(rand)
-PACKAGE_SIGNING_SEED=$(head -c 32 /dev/urandom | base64)
 
 LLM_MODEL=qwen3:4b-instruct
 EMBED_MODEL=bge-m3
@@ -119,17 +118,7 @@ federation() { # <HCM|DONG_NAI, the key suffix in .env.quoc-gia>: the lines a pr
     "$(grep "^BAO_FEDERATION_SECRET_ID_$1=" .env.quoc-gia | cut -d= -f2-)" "$root"
 }
 
-# The provinces pin the national source's public key. The seed reaches the container through
-# the environment, not the command line, so it never shows in a process list.
-seed=$(grep '^PACKAGE_SIGNING_SEED=' .env.quoc-gia | cut -d= -f2-)
-national_key=$(SEED=$seed docker run --rm -e SEED node:22.23.4-alpine node -e "
-const c = require('crypto')
-const pkcs8 = Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.from(process.env.SEED, 'base64')])
-const key = c.createPrivateKey({ key: pkcs8, format: 'der', type: 'pkcs8' })
-console.log(c.createPublicKey(key).export({ format: 'der', type: 'spki' }).subarray(12).toString('base64'))
-")
-national="NATIONAL_SOURCE_URL=http://quoc-gia:8000
-NATIONAL_PUBLIC_KEY=$national_key"
+national="NATIONAL_SOURCE_URL=http://quoc-gia:8000"
 
 make_env hcm 8100 8180 9180 8433 "COMPOSE_FILE=docker-compose.yml:app/compose.yml$gpu:compose.instance.yml
 $national

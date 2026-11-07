@@ -156,15 +156,17 @@ test('service and province follow the instance', (t) => {
 })
 
 test('catalog uses DCAT with a relative download URL', () => {
-  const publisher = { id: 'hcm', name: 'Sở TP.HCM', publicKey: 'a2V5' }
+  const publisher = { id: 'hcm', name: 'Sở TP.HCM' }
   const row = {
     code: '2.000815', publisher_id: 'hcm', version: '1.0.0', layer: 'tinh', name: 'Chứng thực bản sao', effective_from: '2026-11-01', reviewed: true,
     based_on: { quoc_gia: '2.000815/quoc-gia@1.0.0', tinh: null }, legislation: [{ id: 'nd-23-2015/dieu-5', trich: 'Điều 5' }],
     sha256: 'sha256:abc', file: '2.000815-hcm-1.0.0.tar.gz',
   }
-  const c = catalogLd({ publisher, packages: [row] })
+  const c = catalogLd({ publisher, modified: '2026-11-01T00:00:00.000Z', packages: [{ ...row, manifest_sha256: 'sha256:m', chain: 'PEM' }] })
+  assert.equal(c['dcterms:modified'], '2026-11-01T00:00:00.000Z')
   assert.equal(c['@type'], 'dcat:Catalog')
-  assert.equal(c['x:publicKey'], publisher.publicKey)
+  assert.equal(c['x:publicKey'], undefined)
+  assert.equal(catalogLd({ publisher: { ...publisher, publicKey: 'k' }, modified: 'm', packages: [] })['x:publicKey'], 'k')
   assert.equal(c['x:publisherId'], 'hcm')
   assert.equal(c['dcterms:publisher'], publisher.name)
   assert.equal(c['@context'].dcat, 'http://www.w3.org/ns/dcat#')
@@ -178,5 +180,6 @@ test('catalog uses DCAT with a relative download URL', () => {
   assert.deepEqual(d['x:basedOn'], row.based_on)
   assert.deepEqual(d['x:legislation'], row.legislation)
   assert.equal(d['x:sha256'], 'sha256:abc')
+  assert.deepEqual([d['x:manifestSha256'], d['x:chain']], ['sha256:m', 'PEM'])
   assert.equal(d['dcat:distribution']['dcat:downloadURL'], '2.000815-hcm-1.0.0.tar.gz')
 })

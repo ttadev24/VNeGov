@@ -144,6 +144,36 @@ Mọi lần từ chối vẫn ghi vào sổ `api.package_events` như M02.
 - `nationalSource.js` ký gói quốc gia bằng khoá Bộ trong OpenBao của quoc-gia.
 - `PACKAGE_SIGNING_SEED` bị bỏ. Không giữ tương thích với gói Ed25519 tự ký của M02 trong dữ liệu cũ: demo dựng từ volume trống; gói M02 của nhà phát hành ngoài gốc vẫn kiểm được qua đường phụ.
 
+### 6.6 Quyết định thêm khi lên kế hoạch PR 2 (07/11/2026)
+
+Người dùng chốt:
+
+1. **Nhà phát hành ngoài gốc để demo và kiểm thử.** Sau khi bỏ `PACKAGE_SIGNING_SEED`, hệ thống không còn ai ký Ed25519. Lệnh `scripts/ky-goi-ngoai.sh` sinh khoá Ed25519 cục bộ (nằm ngoài repo, ngoài OpenBao, vì không phải khoá của ta), đóng gói và ký một thư mục thủ tục, rồi viết `catalog.jsonld` đã ký vào một thư mục tĩnh. Một container `nginx` (image chính thức, ghim tag) phục vụ thư mục đó trong `test-federation.sh`. `keyFromSeed` và `verifySignature` ở lại `package.js` để kiểm và để lệnh này dùng, không còn đọc biến môi trường.
+2. **Tách không gian tên hai đường.** Mã nhà phát hành của đường phụ **bắt buộc** bắt đầu bằng `ngoai-`. Gói Ed25519 có mã khác bị từ chối: *"Mã «hcm» thuộc cây chứng thư; nhà phát hành ngoài gốc phải dùng mã bắt đầu bằng ngoai-."* Ngược lại, chứng thư mang `urn:vnegov:nha-phat-hanh:ngoai-…` bị từ chối ở đường chính. Nguồn quốc gia và mã của instance cũng chỉ đi đường chính.
+3. **Chống phát lại danh mục.** Danh mục có `modified` (ISO 8601) nằm trong phần được ký. Người ký là instance phát danh mục (khoá Sở của nó; nguồn `ngoai-` ký bằng khoá Ed25519 của mình). Mỗi nguồn lưu `modified` của bản đã nhận; bản về sau cũ hơn bị bỏ, giữ bản đệm, `last_error` = *"Danh mục cũ hơn bản đã có (ký lúc …), có thể bị phát lại"*. Danh mục đã nhận cũ hơn **7 ngày** hiện cảnh báo vàng "Danh mục chưa được làm mới", không chặn cài (Hồi 5 vẫn chạy). Danh mục chưa ký vẫn đọc được, nhãn "danh mục chưa ký", không được chống phát lại.
+4. **Danh tính gói theo manifest, Sở tự ký lại.** Gói được nhận diện bằng băm `manifest.yaml` (manifest đã khoá băm từng tệp), không còn bằng băm cả tệp `.tar.gz`. Cùng manifest khác chữ ký là cùng một gói: bản có chữ ký kiểm đạt và chứng thư lá còn hạn lâu hơn thay bản đang giữ. Khác manifest cùng mã và phiên bản vẫn là 409 như M02. Khi instance nhận chứng thư Sở mới (cấp lại lúc còn dưới 30 ngày, mục 4), nó ký lại mọi gói do chính nó phát hành, chỉ đổi `manifest.sig` và `manifest.chain.pem`; danh mục mang cả băm manifest lẫn băm tệp nên tỉnh khác lấy bản ký lại ở lần đồng bộ kế tiếp. Chứng thư hết hạn chỉ chặn lần cài mới; thủ tục đã cài vẫn chạy.
+5. **Giao diện Kho** (chi tiết hoá mục 12):
+   - Dòng gói ở thẻ Tìm thay chip "Nhà phát hành tin cậy" bằng một trong bốn: `✓ Ký bởi «CN»`; `✓ Ngoài gốc, tin bằng dấu vân tay`; `! Ngoài gốc, chưa tin cậy` (dẫn sang thẻ Nguồn); `✕ Chứng thư không hợp lệ` kèm lý do ngắn.
+   - Hộp xác nhận cài/lấy về có khối "Chữ ký": ký bởi, chuỗi rút gọn "«lá» ← «CA» ← Gốc VNeGov (mô phỏng)", hạn chứng thư, nhãn "Gốc mô phỏng" luôn hiện.
+   - Thẻ Đã cài: gói có chứng thư hết hạn hiện chip vàng "Chứng thư nhà phát hành đã hết hạn, gói vẫn chạy".
+   - Thẻ Nguồn: mỗi nguồn ghi "Danh mục ký bởi «CN», lúc …", "Danh mục ký bằng khoá đã ghim, lúc …" (nguồn `ngoai-`, ký Ed25519) hoặc chip "Danh mục chưa ký", cảnh báo 7 ngày. Thêm nguồn có chuỗi hợp lệ: xem trước hiện tên cơ quan và chuỗi, nút Thêm không cần dấu vân tay; nguồn `ngoai-` giữ ô dấu vân tay của M02.
+   - Xưởng, hộp xuất bản: dòng "Sẽ ký bằng: «CN», chứng thư đến …".
+6. **Gói `ngoai-` đến qua mirror.** Mục gói `ngoai-` trong danh mục mang tên và khoá công khai Ed25519 của nhà phát hành đó. Chip `! Ngoài gốc, chưa tin cậy` có nút "Tin cậy nhà phát hành" mở đúng ô đối chiếu dấu vân tay của M02; khoá đã ghim thì không đổi được. Niềm tin vẫn đến từ dấu vân tay báo qua kênh khác, không từ mirror.
+
+Người viết chọn (xem khi duyệt):
+
+- Bỏ khoá ngoại `packages.publisher_id` và `package_sources.publisher_id` → `trusted_publishers`: nhà phát hành đường chính không có dòng ở bảng đó. `trusted_publishers` chỉ còn cho mã `ngoai-`.
+- `packages` lưu thêm chuỗi chứng thư (PEM) và tóm tắt người ký (CN, chuỗi rút gọn, hạn) để giao diện đọc, không dựng lại chuỗi mỗi lần hiện.
+- Danh mục mang sẵn chuỗi của từng gói để Kho hiện trạng thái trước khi tải; lúc cài vẫn kiểm lại từ đầu trên byte của gói.
+- `NATIONAL_SOURCE_URL` vẫn được tự thêm lúc khởi động, chỉ nhận khi danh mục có chuỗi hợp lệ tới mã `quoc-gia` do gốc cấp trực tiếp.
+- Ký đi qua `vault.js` nên `buildPackage` thành bất đồng bộ, nhận một "người ký" `{ sign(bytes) → Promise<sigB64>, chainPem }`; unit test dùng người ký giả bằng khoá `node:crypto`.
+- Việc để lại từ PR 1 vào PR 2: lỗi `SyntaxError` khi login `vault.js`; race 403 đồng thời (chỉ xoá token nếu `token === used`); test login thiếu token / JSON hỏng; kiểm kết quả liên thông (`ca===true`, URI SAN `urn:vnegov:tinh:<id>`, khoá khớp CSR) trước `set-signed`; lỗi liên thông giữ `e.cause.code`; test chứng thư chưa hiệu lực và gốc hết hạn.
+- **Hết hạn chặn gì:** kiểm hạn chứng thư chỉ khi một mã@phiên bản được tin lần đầu ở instance này (cài mới, lấy về, nâng cấp sang phiên bản mới, tải lên, thêm qua đồng bộ). Đọc lại gói đã giữ (quay về bản trước, `applyDue`, `rebase`, `lockedValuesOf`, `repair`) vẫn kiểm chữ ký, chuỗi và phạm vi nhưng bỏ qua hạn, để "thủ tục đã cài vẫn chạy" đúng nghĩa. `verify` nhận chế độ `{ checkExpiry }`.
+- **Ký lại lan thế nào:** ticker hằng ngày (cùng chỗ `applyDue`) và lúc khởi động kiểm chứng thư Sở; còn dưới 30 ngày thì cấp lại rồi ký lại **mọi phiên bản** gói do instance phát hành. Khi `sources.refresh()` đọc danh mục, gói đang giữ có cùng băm manifest nhưng khác băm tệp và chứng thư lá còn hạn lâu hơn thì được tải về và thay, sau khi kiểm đạt.
+- **Danh mục chưa ký:** thêm được chỉ bằng URL (nguồn chỉ là chỗ tìm gói; niềm tin nằm ở gói). Nguồn đã từng gửi danh mục ký thì về sau gửi danh mục chưa ký bị từ chối như phát lại (*"Nguồn này từng ký danh mục, bản chưa ký bị bỏ"*); cột `catalog_signed` trên `package_sources`.
+- **Móc cho PR 4 (CRL):** PR 2 không ghi gì về thu hồi vào sổ; PR 4 thêm bước kiểm và định dạng `reason` của nó.
+- Kiểm thử: unit dựng cây giả bằng `node:crypto` (cả CA tỉnh cấp sai phạm vi, trung gian không phải CA, hết hạn, không lên gốc, ký sai); `test-federation.sh` thêm kịch bản 13.4, 13.5 (khoá Sở hcm ký gói ghi `nha_phat_hanh: dong-nai`), 13.6 (qua `ky-goi-ngoai.sh` + nginx), phần gói của 13.7, cảnh ký lại và cảnh danh mục bị phát lại.
+
 ## 7. Giấy kết quả PAdES hai chữ ký
 
 Theo Nghị định 30/2020/NĐ-CP: Điều 5 khoản 1 (văn bản điện tử ký số bởi người có thẩm quyền **và** ký số của cơ quan, tổ chức), Điều 14 khoản 3 (văn thư ký số của cơ quan), Phụ lục I (hình ảnh, vị trí).
@@ -153,6 +183,16 @@ Theo Nghị định 30/2020/NĐ-CP: Điều 5 khoản 1 (văn bản điện tử
 - **Hình ảnh (Phụ lục I):** chữ ký người: họ tên in nghiêng màu xanh, đặt giữa chức vụ và họ tên người ký. Chữ ký cơ quan: hình dấu mô phỏng màu đỏ (tròn, tên UBND phường, chữ "Mô phỏng", không quốc huy) đè khoảng 1/3 bên trái chữ ký người. Vẽ bằng `pdf-lib`, không dùng ảnh ngoài.
 - **QR và sổ ghi giữ nguyên.** `pdf_sha256` trong sổ là băm của **tệp cuối cùng đã ký hai lần**.
 - Tên và chức vụ người ký lấy từ Keycloak (người duyệt `review_by`). Chưa có chức vụ trong realm thì thêm thuộc tính người dùng `chuc_vu` vào realm mẫu.
+
+### 7.1 Quyết định khi gộp với PR #11 (07/11/2026)
+
+PR #11 (`feat/chu-ky-so`, ttadev24) làm đủ M03 theo hướng khác: khoá RSA do `pki/issue` cấp và nằm trong bộ nhớ app. Bản soát đầy đủ: so với thiết kế này, #11 phạm điều "khoá riêng rời khỏi OpenBao" và cho app quyền `pki/revoke` trên mọi serial. Người dùng chốt:
+
+1. **Giữ nền của ta** (khoá trong `transit`, AppRole theo tỉnh, định dạng gói và danh mục của PR 2). PR #11 không merge; phần đáng giữ được chuyển sang PR 3 và PR 4, ký qua `transit`, ghi công ttadev24 trong mô tả PR và nội dung commit. ttadev24 đồng ý; toilact làm cả PR 3 và PR 4. Đóng #11 khi PR 4 vào `main`.
+2. **Kiểm CMS theo chuẩn**, không đòi CMS giống hệt bản VNeGov tự dựng (bỏ `isOwnCms` của #11): chữ ký đạt khi có `signing-certificate-v2` khớp chứng thư người ký, `message-digest` khớp vùng ByteRange, chữ ký ECDSA hoặc RSA đúng, chuỗi lên `TRUST_ROOTS` và đúng quy tắc mục 8. Giấy ký bằng phần mềm khác dưới cùng gốc vẫn kiểm được.
+3. **Thu hồi chỉ bằng script** `scripts/thu-hoi.sh <instance> <khoá|serial>` (thay tên `revoke-cert.sh` ở mục 9), dùng một AppRole riêng chỉ có quyền `revoke` trên mount của instance đó; app **không** có quyền thu hồi. Thẻ Chữ ký trên Kho chỉ hiện trạng thái và ngày thu hồi.
+4. **"Kiểm tệp PDF" nhận tối đa 5 MB**, đọc từ `.env` `VERIFY_PDF_MAX_MB` (mặc định 5).
+5. Thư viện: `@signpdf/*` (MIT) với một `Signer` tự viết dựng CMS bằng `pkijs` (BSD-3) và gọi `createSigner` qua `transit`; không dùng `node-forge` (có nhánh GPL-2.0). Chọn cách thêm chữ ký thứ hai (placeholder của `@signpdf` hay tự viết cập nhật gia tăng) bằng một bản thử kiểm với `pdfsig`.
 
 ## 8. Kiểm chứng giữa tỉnh
 

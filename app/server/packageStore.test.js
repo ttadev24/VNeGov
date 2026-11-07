@@ -19,17 +19,34 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { X509Certificate, sign } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { stringify } from 'yaml'
-import { buildPackage, keyFromSeed, parseRef, readPackage } from './package.js'
+import { buildPackage, fingerprintOf, keyFromSeed, parseRef, readPackage, resignPackage, verifyPackage } from './package.js'
 import { packTar, unpackTar } from './tar.js'
 import { STEPS, createPackageStore, todayVN } from './packageStore.js'
 import { startPackageTicker } from './workers.js'
 import { LOCKED_FIELDS, defaultFlow } from './layers.js'
 
 const CODE = '2.000815'
-const hcmKey = keyFromSeed(Buffer.alloc(32, 1).toString('base64'))
-const nationalKey = keyFromSeed(Buffer.alloc(32, 2).toString('base64'))
+const fx = (name) => readFileSync(new URL(`./fixtures/pki/${name}.pem`, import.meta.url), 'utf8')
+const ROOTS = [fx('goc')]
+// A stand-in for the OpenBao signer: the fixture leaf key signs, the chain is the leaf then its CA.
+const chainSigner = (leaf, key, ca) => {
+  const pem = fx(`${key}.key`)
+  return { sign: (bytes) => sign('sha256', bytes, pem).toString('base64'), chainPem: fx(leaf) + (ca ? fx(ca) : '') }
+}
+const hcmKey = chainSigner('nha-phat-hanh-hcm', 'nha-phat-hanh-hcm', 'tinh-hcm')
+const expiredHcmKey = chainSigner('nha-phat-hanh-hcm-het-han', 'nha-phat-hanh-hcm', 'tinh-hcm')
+const nationalKey = chainSigner('bo', 'bo')
+const dongNaiKey = chainSigner('nha-phat-hanh-dong-nai', 'nha-phat-hanh-dong-nai', 'tinh-dong-nai')
+// A valid chain over a signature made with another key: a forgery.
+const forgedHcm = { ...hcmKey, sign: nationalKey.sign }
+const forgedNational = { ...nationalKey, sign: hcmKey.sign }
+// An Ed25519 publisher outside the tree, trusted only through trusted_publishers.
 const foreignKey = keyFromSeed(Buffer.alloc(32, 3).toString('base64'))
+const SIGNERS = { hcm: hcmKey, 'dong-nai': dongNaiKey }
+const HCM_CN = 'Sở Tư pháp TP.HCM'
 const ARTICLE = { id: 'luat-chung-thuc/dieu-5', text: 'Điều 5. Thẩm quyền chứng thực bản sao từ bản chính.' }
 const NATIONAL_REF = `${CODE}/quoc-gia@1.0.0`
 const REF = `${CODE}/hcm@1.0.0`
@@ -69,7 +86,7 @@ const tamper = (gz) => {
 }
 
 // In-memory stand-in for the gateway: reads filter on `col=eq.value`, POSTs upsert on the table's key.
-function world({ sources = {}, services = [], installations = [], packages = [], trusted, files = {}, catalogs = [], articles } = {}) {
+function world({ sources = {}, services = [], installations = [], packages = [], trusted = [], files = {}, catalogs = [], articles, pki } = {}) {
   const calls = []
   const events = []
   const stored = new Map(Object.entries(files))
@@ -84,7 +101,7 @@ function world({ sources = {}, services = [], installations = [], packages = [],
     installations,
     packages,
     package_sources: catalogs,
-    trusted_publishers: trusted ?? [{ id: 'hcm', public_key: hcmKey.publicKey }, { id: 'quoc-gia', public_key: nationalKey.publicKey }],
+    trusted_publishers: trusted,
   }
   const gw = async (_token, path, opts = {}) => {
     const method = opts.method ?? 'GET'
@@ -140,6 +157,8 @@ function world({ sources = {}, services = [], installations = [], packages = [],
     sources: {
       catalogs: async () => tables.package_sources,
       locate: async (ref) => Object.keys(sources).filter((url) => sources[url].ref === ref),
+      // A catalog lists the hashes and chain of the copy it serves; `item` overrides what the bytes say.
+      copies: async () => Object.entries(sources).map(([url, s]) => ({ url, ref: s.ref, ...listed(s.bytes), ...s.item })),
       download: async (url) => {
         calls.push({ label: `download ${url}`, method: 'GET', path: url })
         if (sources[url].error) throw sources[url].error
@@ -147,18 +166,29 @@ function world({ sources = {}, services = [], installations = [], packages = [],
       },
     },
     log: { error: (...args) => errors.push(args) },
+    pki: pki ?? (() => ({ rootPems: ROOTS, signer: SIGNERS[process.env.INSTANCE_ID ?? 'hcm'] })),
   })
   return { calls, events, stored, errors, bpmn, sync, faults, tables, store }
 }
 
+const listed = (bytes) => {
+  try {
+    const { sha256, manifestSha256, chainPem } = readPackage(bytes)
+    return { sha256, manifestSha256, chain: chainPem }
+  } catch {
+    return {}
+  }
+}
 const heldRow = (bytes, over) => {
-  const { manifest: m, sha256 } = readPackage(bytes)
+  const { manifest: m, sha256, manifestSha256 } = readPackage(bytes)
   const file = `${m.ma}-${m.nha_phat_hanh}-${m.phien_ban}.tar.gz`
-  return { code: m.ma, publisher_id: m.nha_phat_hanh, version: m.phien_ban, file, sha256, storage_key: `packages/${file}`, origin_url: 'http://held', ...over }
+  return { code: m.ma, publisher_id: m.nha_phat_hanh, version: m.phien_ban, file, sha256, manifest_sha256: manifestSha256, storage_key: `packages/${file}`, origin_url: 'http://held', ...over }
 }
 const puts = (w) => w.calls.filter((c) => c.method === 'PUT').map((c) => c.path)
-const nationalSource = (bytes = nationalPackage()) => ({ 'http://b/nat.tar.gz': { ref: NATIONAL_REF, bytes } })
-const hcmSource = (bytes = provincePackage()) => ({ 'http://a/hcm.tar.gz': { ref: REF, bytes } })
+const DEFAULT_NATIONAL = await nationalPackage()
+const DEFAULT_PROVINCE = await provincePackage()
+const nationalSource = (bytes = DEFAULT_NATIONAL) => ({ 'http://b/nat.tar.gz': { ref: NATIONAL_REF, bytes } })
+const hcmSource = (bytes = DEFAULT_PROVINCE) => ({ 'http://a/hcm.tar.gz': { ref: REF, bytes } })
 const order = (calls, ...labels) => {
   let at = -1
   return labels.every((label) => {
@@ -195,17 +225,100 @@ test('install verifies, stores, deploys, records, in that order and reports seve
   assert.ok(w.stored.has('packages/2.000815-hcm-1.0.0.tar.gz'))
 })
 
+// The manifest bytes change, the file hashes still match: only the signature can tell.
+const tamperManifest = (gz) => {
+  const files = unpackTar(gz, { maxBytes: 1e6 })
+  files.set('manifest.yaml', Buffer.from(files.get('manifest.yaml').toString().replace('Chứng thực bản sao', 'Chứng thực bản sao giả')))
+  return packTar(files)
+}
+const EXPIRED = `Chứng thư của ${HCM_CN} đã hết hạn ngày 01/01/2021.`
+
+test('installs a chain-signed package from a publisher with no trusted_publishers row', async () => {
+  const w = world({ sources: { ...hcmSource(), ...nationalSource() } })
+  assert.equal((await w.store.install({ ref: REF }, 'quantri', {})).ref, REF)
+  assert.equal(w.calls.some((c) => c.path.includes('trusted_publishers')), false)
+  const row = w.tables.packages.find((p) => p.publisher_id === 'hcm')
+  const pkg = readPackage(DEFAULT_PROVINCE)
+  assert.deepEqual([row.manifest_sha256, row.chain], [pkg.manifestSha256, hcmKey.chainPem])
+  assert.deepEqual(row.signer, {
+    path: 'chung-thu', cn: HCM_CN, chain: [HCM_CN, 'CA TP.HCM (mô phỏng)', 'Gốc VNeGov (mô phỏng)'], notAfter: new Date(new X509Certificate(fx('nha-phat-hanh-hcm')).validTo).toISOString(),
+  })
+  assert.equal(w.tables.packages.find((p) => p.publisher_id === 'quoc-gia').signer.cn, 'Bộ Tư pháp (mô phỏng)')
+})
+
+test('a changed byte is refused and written to the ledger with the CN message', async () => {
+  const w = world({ sources: nationalSource() })
+  await assert.rejects(w.store.install({ upload: tamperManifest(DEFAULT_PROVINCE) }, 'quantri', {}), { status: 400 })
+  assert.deepEqual(writesTo(w.calls, NOTHING), [])
+  assert.deepEqual(refused(w).map((e) => [e.package_ref, e.reason]), [[REF, `Gói đã bị thay đổi sau khi ${HCM_CN} ký.`]])
+})
+
+test('an expired certificate blocks a first install but not a rollback to a held package', async (t) => {
+  const old = await provincePackage({ key: expiredHcmKey })
+  const fresh = world({ sources: nationalSource() })
+  await assert.rejects(fresh.store.install({ upload: old }, 'quantri', {}), (e) => e.status === 400 && e.message === EXPIRED)
+  assert.deepEqual([writesTo(fresh.calls, NOTHING), refused(fresh).map((e) => e.reason)], [[], [EXPIRED]])
+
+  asInstance(t, 'hcm')
+  const w = world({
+    ...hold([old], [DEFAULT_NATIONAL]),
+    services: [{ code: CODE, status: 'xuat-ban', draft: null }],
+    installations: [{ service_code: CODE, package_ref: `${CODE}/hcm@1.1.0`, national_ref: NATIONAL_REF, previous: REF }],
+  })
+  assert.deepEqual(await w.store.rollback(CODE, 'quantri'), { ref: REF })
+  assert.deepEqual([w.tables.installations[0].package_ref, w.events.map((e) => e.kind)], [REF, ['quay-lai']])
+})
+
+test('obtain moves past a mirror copy whose certificate expired', async () => {
+  const old = await provincePackage({ key: expiredHcmKey })
+  const sources = { 'http://mirror/hcm.tar.gz': { ref: REF, bytes: old }, 'http://a/hcm.tar.gz': { ref: REF, bytes: await resignPackage(old, hcmKey) }, ...nationalSource() }
+  const w = world({ sources })
+  assert.equal((await w.store.install({ ref: REF }, 'quantri', {})).ref, REF)
+  const row = w.tables.packages.find((p) => p.publisher_id === 'hcm')
+  assert.deepEqual([row.origin_url, row.chain], ['http://a/hcm.tar.gz', hcmKey.chainPem])
+  assert.equal(w.errors.filter(([, message]) => message === 'package copy refused').length, 1)
+  assert.equal(refused(w).length, 0)
+})
+
+test('the same manifest with a later certificate replaces the held copy', async () => {
+  const old = await provincePackage({ key: expiredHcmKey })
+  const renewed = await resignPackage(old, hcmKey)
+  const oldSigner = { path: 'chung-thu', cn: HCM_CN, chain: [], notAfter: '2021-01-01T00:00:00.000Z' }
+  const held = hold([old, { signer: oldSigner }], [DEFAULT_NATIONAL])
+  const w = world({ ...held })
+  await w.store.install({ upload: renewed }, 'quantri', {})
+  const row = w.tables.packages.find((p) => p.publisher_id === 'hcm')
+  assert.deepEqual([row.sha256, row.manifest_sha256, w.stored.get(row.storage_key)], [readPackage(renewed).sha256, readPackage(old).manifestSha256, renewed])
+  assert.ok(new Date(row.signer.notAfter) > new Date(oldSigner.notAfter))
+  // The other way round the held copy stays: an older certificate never takes the place of a newer one.
+  const back = world({ ...hold([renewed, { signer: row.signer }], [DEFAULT_NATIONAL]) })
+  await back.store.install({ upload: old }, 'quantri', {})
+  const kept = back.tables.packages.find((p) => p.publisher_id === 'hcm')
+  assert.deepEqual([kept.sha256, back.stored.get(kept.storage_key), puts(back)], [readPackage(renewed).sha256, renewed, []])
+})
+
+test('install answers 503 while the certificate tree is not ready', async (t) => {
+  asInstance(t, 'hcm')
+  const w = world({ ...heldNational(), sources: { ...hcmSource(), ...nationalSource() }, pki: () => null, services: [{ code: CODE, status: 'xuat-ban', jsonld: SEEDED, draft: null }] })
+  const notReady = (e) => e.status === 503 && e.message === 'Kho khoá chưa sẵn sàng, thử lại sau ít phút'
+  await assert.rejects(w.store.install({ ref: REF }, 'quantri', {}), notReady)
+  await assert.rejects(w.store.install({ upload: DEFAULT_PROVINCE }, 'quantri', {}), notReady)
+  await assert.rejects(w.store.release(SEEDED, 'quantri'), notReady)
+  await assert.rejects(w.store.pull(NATIONAL_REF, 'quantri'), notReady)
+  assert.deepEqual([writesTo(w.calls, NOTHING), w.events], [[], []], 'a tree still being built is not a refused package')
+})
+
 test('each step reports running, then done; a failing step reports failed with the reason', async () => {
   const w = world()
   const seen = []
-  await assert.rejects(w.store.install({ upload: tamper(provincePackage()) }, 'quantri', { onStep: (s) => seen.push(s) }))
+  await assert.rejects(w.store.install({ upload: tamper(await provincePackage()) }, 'quantri', { onStep: (s) => seen.push(s) }))
   assert.deepEqual(seen.map((s) => `${s.step}:${s.status}`), ['fetch:running', 'fetch:done', 'verify:running', 'verify:failed'])
   assert.match(seen.at(-1).message, /to-khai\.yaml/)
 })
 
 test('a tampered package changes nothing and logs tu-choi', async () => {
   const w = world()
-  await assert.rejects(w.store.install({ upload: tamper(provincePackage()) }, 'quantri', {}), { status: 400 })
+  await assert.rejects(w.store.install({ upload: tamper(await provincePackage()) }, 'quantri', {}), { status: 400 })
   assert.deepEqual(writesTo(w.calls, NOTHING), [])
   assert.equal(w.events.at(-1).kind, 'tu-choi')
   assert.equal(w.events.at(-1).actor, 'quantri')
@@ -214,29 +327,30 @@ test('a tampered package changes nothing and logs tu-choi', async () => {
 
 test('an unreadable upload logs khong-ro; a signature failure logs the ref', async () => {
   const w = world()
-  await assert.rejects(w.store.install({ upload: tamper(provincePackage()) }, 'quantri', {}))
+  await assert.rejects(w.store.install({ upload: tamper(await provincePackage()) }, 'quantri', {}))
   assert.equal(w.events.at(-1).package_ref, 'khong-ro')
-  await assert.rejects(w.store.install({ upload: provincePackage({ key: foreignKey }) }, 'quantri', {}), { status: 400 })
+  await assert.rejects(w.store.install({ upload: await provincePackage({ key: forgedHcm }) }, 'quantri', {}), { status: 400 })
   assert.equal(w.events.at(-1).package_ref, REF)
 })
 
 test('a tu-choi reason is cut to 500 characters', async () => {
   const w = world({ sources: nationalSource() })
   const flow = Array.from({ length: 40 }, (_, i) => ({ ma: 'x', ten: `Bước ${i}`, vai: 'sai-vai', so_gio: 1 }))
-  await assert.rejects(w.store.install({ upload: provincePackage({ flow }) }, 'quantri', {}))
+  await assert.rejects(w.store.install({ upload: await provincePackage({ flow }) }, 'quantri', {}))
   assert.equal(w.events.at(-1).reason.length, 500)
 })
 
 test('a failure to record tu-choi is logged and the original error survives', async () => {
   const w = world()
   w.faults.events = new Error('ledger down')
-  await assert.rejects(w.store.install({ upload: tamper(provincePackage()) }, 'quantri', {}), (e) => e.status === 400 && /to-khai/.test(e.message))
+  await assert.rejects(w.store.install({ upload: tamper(await provincePackage()) }, 'quantri', {}), (e) => e.status === 400 && /to-khai/.test(e.message))
   assert.equal(w.errors.length, 1)
 })
 
-test('an unknown publisher is refused and the message says to add the source', async () => {
-  const w = world({ trusted: [{ id: 'quoc-gia', public_key: nationalKey.publicKey }] })
-  await assert.rejects(w.store.install({ upload: provincePackage() }, 'quantri', {}), (e) => e.status === 400 && /nguồn/.test(e.message))
+test('an unknown publisher outside the tree is refused and the message says to check its fingerprint', async () => {
+  const w = world({ sources: nationalSource() })
+  const upload = await provincePackage({ key: foreignKey, manifestOver: { nha_phat_hanh: 'ngoai-x' } })
+  await assert.rejects(w.store.install({ upload }, 'quantri', {}), (e) => e.status === 400 && /"ngoai-x" chưa được tin cậy.*dấu vân tay/.test(e.message))
   assert.deepEqual(writesTo(w.calls, NOTHING), [])
 })
 
@@ -253,7 +367,7 @@ test('a malformed ref answers 400 and logs khong-ro', async () => {
 })
 
 test('a source that answers with another package is refused', async () => {
-  const w = world({ sources: { 'http://a/x.tar.gz': { ref: `${CODE}/hcm@2.0.0`, bytes: provincePackage() }, ...nationalSource() } })
+  const w = world({ sources: { 'http://a/x.tar.gz': { ref: `${CODE}/hcm@2.0.0`, bytes: await provincePackage() }, ...nationalSource() } })
   await assert.rejects(w.store.install({ ref: `${CODE}/hcm@2.0.0` }, 'quantri', {}), { status: 400 })
   assert.deepEqual(writesTo(w.calls, NOTHING), [])
 })
@@ -266,7 +380,7 @@ test('a source that cannot be reached is skipped for the next one', async () => 
 })
 
 test('a package already in the store is read from there and not stored again', async () => {
-  const bytes = provincePackage()
+  const bytes = await provincePackage()
   const row = heldRow(bytes)
   const w = world({ sources: nationalSource(), packages: [row], files: { [row.storage_key]: bytes } })
   await w.store.install({ ref: REF }, 'quantri', {})
@@ -275,7 +389,7 @@ test('a package already in the store is read from there and not stored again', a
 })
 
 test('the same bytes uploaded again count as held and are not rewritten', async () => {
-  const bytes = provincePackage()
+  const bytes = await provincePackage()
   const row = heldRow(bytes)
   const w = world({ sources: nationalSource(), packages: [row], files: { [row.storage_key]: bytes } })
   await w.store.install({ upload: bytes }, 'quantri', {})
@@ -283,13 +397,13 @@ test('the same bytes uploaded again count as held and are not rewritten', async 
   assert.equal(w.tables.packages.find((p) => p.publisher_id === 'hcm').origin_url, 'http://held')
 })
 
-test('a held package cannot change: other bytes under its ref answer 409 and write nothing', async () => {
-  const bytes = provincePackage()
+test('a different manifest under the same ref is still 409', async () => {
+  const bytes = await provincePackage()
   const row = heldRow(bytes)
   const installations = [{ service_code: CODE, package_ref: REF, previous: null }]
   const services = [{ code: CODE, status: 'xuat-ban', draft: null }]
   const w = world({ sources: nationalSource(), packages: [row], files: { [row.storage_key]: bytes }, installations, services })
-  const other = provincePackage({ fields: [{ id: 'other_name', label: 'Tên khác', type: 'text', required: true }] })
+  const other = await provincePackage({ fields: [{ id: 'other_name', label: 'Tên khác', type: 'text', required: true }] })
   await assert.rejects(w.store.install({ built: other }, 'quantri', { overwrite: true }), (e) => e.status === 409 && !e.overwrite && /không đổi/.test(e.message))
   assert.deepEqual(writesTo(w.calls, NOTHING), [])
   assert.deepEqual(puts(w), [])
@@ -298,19 +412,18 @@ test('a held package cannot change: other bytes under its ref answer 409 and wri
 })
 
 test('a package whose file name is taken by another ref answers 409 and leaves that archive alone', async () => {
-  const victimBytes = provincePackage({ manifestOver: { nha_phat_hanh: 'dong-nai', dua_tren: { quoc_gia: null, tinh: null } }, thuTuc: nationalYaml() })
+  const victimBytes = await provincePackage({ key: foreignKey, manifestOver: { ma: '2.000815-dong', nha_phat_hanh: 'nai', dua_tren: { quoc_gia: null, tinh: null } }, thuTuc: nationalYaml() })
   const victim = heldRow(victimBytes)
-  const trusted = [{ id: 'nai', public_key: foreignKey.publicKey }, { id: 'dong-nai', public_key: hcmKey.publicKey }]
-  const w = world({ trusted, packages: [victim], files: { [victim.storage_key]: victimBytes } })
-  const collider = provincePackage({ key: foreignKey, manifestOver: { ma: '2.000815-dong', nha_phat_hanh: 'nai', dua_tren: { quoc_gia: null, tinh: null } }, thuTuc: nationalYaml() })
-  await assert.rejects(w.store.install({ upload: collider }, 'quantri', {}), (e) => e.status === 409 && e.message.includes(`${CODE}/dong-nai@1.0.0`))
+  const w = world({ packages: [victim], files: { [victim.storage_key]: victimBytes } })
+  const collider = await provincePackage({ key: dongNaiKey, manifestOver: { nha_phat_hanh: 'dong-nai', dua_tren: { quoc_gia: null, tinh: null } }, thuTuc: nationalYaml() })
+  await assert.rejects(w.store.install({ upload: collider }, 'quantri', {}), (e) => e.status === 409 && e.message.includes('2.000815-dong/nai@1.0.0'))
   assert.deepEqual(writesTo(w.calls, NOTHING), [])
   assert.deepEqual(puts(w), [])
   assert.equal(w.stored.get(victim.storage_key), victimBytes)
 })
 
 test('a forged copy on the first source does not stop a good copy on the next', async () => {
-  const sources = { 'http://evil/hcm.tar.gz': { ref: REF, bytes: provincePackage({ key: foreignKey }) }, ...hcmSource(), ...nationalSource() }
+  const sources = { 'http://evil/hcm.tar.gz': { ref: REF, bytes: await provincePackage({ key: forgedHcm }) }, ...hcmSource(), ...nationalSource() }
   const w = world({ sources })
   const seen = []
   assert.equal((await w.store.install({ ref: REF }, 'quantri', { onStep: (s) => seen.push(`${s.step}:${s.status}`) })).ref, REF)
@@ -320,7 +433,7 @@ test('a forged copy on the first source does not stop a good copy on the next', 
 })
 
 test('a copy of another package on the first source does not stop a good copy on the next', async () => {
-  const wrong = provincePackage({ manifestOver: { phien_ban: '9.0.0' } })
+  const wrong = await provincePackage({ manifestOver: { phien_ban: '9.0.0' } })
   const w = world({ sources: { 'http://wrong/hcm.tar.gz': { ref: REF, bytes: wrong }, ...hcmSource(), ...nationalSource() } })
   assert.equal((await w.store.install({ ref: REF }, 'quantri', {})).ref, REF)
 })
@@ -328,11 +441,11 @@ test('a copy of another package on the first source does not stop a good copy on
 test('when every copy fails the last error is reported with how many were tried', async () => {
   const sources = {
     'http://down/hcm.tar.gz': { ref: REF, error: new Error('Không kết nối được') },
-    'http://evil/hcm.tar.gz': { ref: REF, bytes: provincePackage({ key: foreignKey }) },
+    'http://evil/hcm.tar.gz': { ref: REF, bytes: await provincePackage({ key: forgedHcm }) },
   }
   const w = world({ sources })
   const seen = []
-  await assert.rejects(w.store.install({ ref: REF }, 'quantri', { onStep: (s) => seen.push(s) }), (e) => e.status === 400 && /Chữ ký/.test(e.message) && /đã thử 2 bản/.test(e.message))
+  await assert.rejects(w.store.install({ ref: REF }, 'quantri', { onStep: (s) => seen.push(s) }), (e) => e.status === 400 && e.message === `Gói đã bị thay đổi sau khi ${HCM_CN} ký. (đã thử 2 bản)`)
   assert.deepEqual(seen.at(-1).step, 'verify')
   assert.equal(seen.at(-1).status, 'failed')
   assert.deepEqual(writesTo(w.calls, NOTHING), [])
@@ -348,7 +461,7 @@ test('when no copy can be reached the fetch step fails', async () => {
 })
 
 test('a corrupt held copy falls through to a source and is repaired', async () => {
-  const bytes = provincePackage()
+  const bytes = await provincePackage()
   const row = heldRow(bytes)
   const w = world({ sources: { ...hcmSource(bytes), ...nationalSource() }, packages: [row], files: { [row.storage_key]: Buffer.from('hỏng') } })
   assert.equal((await w.store.install({ ref: REF }, 'quantri', {})).ref, REF)
@@ -356,14 +469,14 @@ test('a corrupt held copy falls through to a source and is repaired', async () =
 })
 
 test('a corrupt held copy with no source left refuses, naming one try', async () => {
-  const row = heldRow(provincePackage())
+  const row = heldRow(await provincePackage())
   const w = world({ packages: [row], files: { [row.storage_key]: Buffer.from('hỏng') } })
   await assert.rejects(w.store.install({ ref: REF }, 'quantri', {}), (e) => e.status === 400 && /đã thử 1 bản/.test(e.message))
 })
 
 test('a corrupt held copy is not replaced by different bytes from a source', async () => {
-  const row = heldRow(provincePackage())
-  const other = provincePackage({ fields: [{ id: 'other_name', label: 'Tên khác', type: 'text', required: true }] })
+  const row = heldRow(await provincePackage())
+  const other = await provincePackage({ fields: [{ id: 'other_name', label: 'Tên khác', type: 'text', required: true }] })
   const w = world({ sources: { ...hcmSource(other), ...nationalSource() }, packages: [row], files: { [row.storage_key]: Buffer.from('hỏng') } })
   await assert.rejects(w.store.install({ ref: REF }, 'quantri', {}), { status: 409 })
   assert.deepEqual(puts(w), [])
@@ -371,7 +484,7 @@ test('a corrupt held copy is not replaced by different bytes from a source', asy
 
 test('a package with no national base installs from its own thu-tuc.yaml', async () => {
   const w = world()
-  const upload = provincePackage({ manifestOver: { dua_tren: { quoc_gia: null, tinh: null } }, thuTuc: nationalYaml({ processingTime: 'P2D' }) })
+  const upload = await provincePackage({ manifestOver: { dua_tren: { quoc_gia: null, tinh: null } }, thuTuc: nationalYaml({ processingTime: 'P2D' }) })
   assert.equal((await w.store.install({ upload }, 'quantri', {})).ref, REF)
   assert.equal(w.tables.installations[0].national_ref, null)
   assert.equal(w.tables.services[0].jsonld.processingTime, 'P2D')
@@ -391,32 +504,32 @@ test('the national base is fetched from another enabled source and checked with 
 })
 
 test('a national base already held is not fetched or stored again', async () => {
-  const bytes = nationalPackage()
+  const bytes = await nationalPackage()
   const row = heldRow(bytes)
   const w = world({ packages: [row], files: { [row.storage_key]: bytes } })
-  await w.store.install({ upload: provincePackage() }, 'quantri', {})
+  await w.store.install({ upload: await provincePackage() }, 'quantri', {})
   assert.equal(w.calls.some((c) => c.label.startsWith('download')), false)
   assert.deepEqual(puts(w), ['packages/2.000815-hcm-1.0.0.tar.gz'])
 })
 
 test('a national base with bytes other than the held ones stops the install', async () => {
-  const row = heldRow(nationalPackage())
-  const other = nationalPackage({ thuTuc: { processingTime: 'P2D' } })
+  const row = heldRow(await nationalPackage())
+  const other = await nationalPackage({ thuTuc: { processingTime: 'P2D' } })
   const w = world({ sources: nationalSource(other), packages: [row], files: { [row.storage_key]: Buffer.from('hỏng') } })
-  await assert.rejects(w.store.install({ upload: provincePackage() }, 'quantri', {}), (e) => e.status === 409 && /không đổi/.test(e.message))
+  await assert.rejects(w.store.install({ upload: await provincePackage() }, 'quantri', {}), (e) => e.status === 409 && /không đổi/.test(e.message))
   assert.deepEqual(writesTo(w.calls, NOTHING), [])
   assert.deepEqual(puts(w), [])
 })
 
 test('a national base whose file name is taken by another ref stops the install', async () => {
-  const held = { ...heldRow(nationalPackage()), code: '2.000815-quoc', publisher_id: 'gia' }
+  const held = { ...heldRow(await nationalPackage()), code: '2.000815-quoc', publisher_id: 'gia' }
   const w = world({ sources: nationalSource(), packages: [held] })
-  await assert.rejects(w.store.install({ upload: provincePackage() }, 'quantri', {}), { status: 409 })
+  await assert.rejects(w.store.install({ upload: await provincePackage() }, 'quantri', {}), { status: 409 })
   assert.deepEqual(puts(w), [])
 })
 
 test('a tampered national base stops the install', async () => {
-  const forged = nationalPackage({ key: foreignKey })
+  const forged = await nationalPackage({ key: forgedNational })
   const w = world({ sources: { ...hcmSource(), ...nationalSource(forged) } })
   await assert.rejects(w.store.install({ ref: REF }, 'quantri', {}), { status: 400 })
   assert.deepEqual(writesTo(w.calls, NOTHING), [])
@@ -425,21 +538,21 @@ test('a tampered national base stops the install', async () => {
 
 test('a forged base on one source does not stop a good copy on the next', async () => {
   const sources = {
-    'http://evil/nat.tar.gz': { ref: NATIONAL_REF, bytes: nationalPackage({ key: foreignKey }) },
+    'http://evil/nat.tar.gz': { ref: NATIONAL_REF, bytes: await nationalPackage({ key: forgedNational }) },
     ...nationalSource(),
   }
   const w = world({ sources })
-  await w.store.install({ upload: provincePackage() }, 'quantri', {})
+  await w.store.install({ upload: await provincePackage() }, 'quantri', {})
   assert.equal(w.tables.packages.find((p) => p.publisher_id === 'quoc-gia').origin_url, 'http://b/nat.tar.gz')
 })
 
 test('a base that is not a national package of the same procedure is refused', async () => {
-  const provinceAsBase = buildPackage(manifest({ dua_tren: { quoc_gia: null, tinh: null } }), new Map([['thu-tuc.yaml', yaml(nationalYaml())], ...provinceFiles()]), hcmKey)
+  const provinceAsBase = await buildPackage(manifest({ dua_tren: { quoc_gia: null, tinh: null } }), new Map([['thu-tuc.yaml', yaml(nationalYaml())], ...provinceFiles()]), hcmKey)
   const w = world({ sources: { 'http://b/x.tar.gz': { ref: REF, bytes: provinceAsBase } } })
-  const basedOnProvince = provincePackage({ manifestOver: { phien_ban: '2.0.0', dua_tren: { quoc_gia: REF, tinh: null } } })
+  const basedOnProvince = await provincePackage({ manifestOver: { phien_ban: '2.0.0', dua_tren: { quoc_gia: REF, tinh: null } } })
   await assert.rejects(w.store.install({ upload: basedOnProvince }, 'quantri', {}), (e) => e.status === 400 && /quốc gia/.test(e.message))
 
-  const otherProcedure = provincePackage({ manifestOver: { dua_tren: { quoc_gia: '9.000001/quoc-gia@1.0.0', tinh: null } } })
+  const otherProcedure = await provincePackage({ manifestOver: { dua_tren: { quoc_gia: '9.000001/quoc-gia@1.0.0', tinh: null } } })
   await assert.rejects(w.store.install({ upload: otherProcedure }, 'quantri', {}), { status: 400 })
   assert.deepEqual(writesTo(w.calls, NOTHING), [])
 })
@@ -447,27 +560,27 @@ test('a base that is not a national package of the same procedure is refused', a
 test('a guard failure deploys nothing', async () => {
   const w = world({ sources: nationalSource() })
   const flow = FLOW.map((step, i) => (i ? step : { ...step, so_gio: 100 }))
-  await assert.rejects(w.store.install({ upload: provincePackage({ flow }) }, 'quantri', {}), (e) => e.status === 400 && e.errors.some((m) => /vượt/.test(m)))
+  await assert.rejects(w.store.install({ upload: await provincePackage({ flow }) }, 'quantri', {}), (e) => e.status === 400 && e.errors.some((m) => /vượt/.test(m)))
   assert.deepEqual(writesTo(w.calls, NOTHING), [])
   assert.equal(w.events.at(-1).kind, 'tu-choi')
 })
 
 test('an excerpt that is not verbatim in this instance\'s law text is refused', async () => {
-  const w = world({ sources: nationalSource(nationalPackage({ thuTuc: { legislation: [{ id: ARTICLE.id, trich: 'Câu không có trong luật' }] } })) })
-  await assert.rejects(w.store.install({ upload: provincePackage() }, 'quantri', {}), (e) => e.status === 400 && e.errors.some((m) => /nguyên văn/.test(m)))
+  const w = world({ sources: nationalSource(await nationalPackage({ thuTuc: { legislation: [{ id: ARTICLE.id, trich: 'Câu không có trong luật' }] } })) })
+  await assert.rejects(w.store.install({ upload: await provincePackage() }, 'quantri', {}), (e) => e.status === 400 && e.errors.some((m) => /nguyên văn/.test(m)))
   assert.deepEqual(writesTo(w.calls, NOTHING), [])
 })
 
 test('a reserved field id in a signed package is refused', async () => {
   const w = world({ sources: nationalSource() })
   const fields = [{ id: 'initiator', label: 'Người nộp', type: 'text', required: true }]
-  await assert.rejects(w.store.install({ upload: provincePackage({ fields }) }, 'quantri', {}), (e) => e.status === 400 && e.errors.some((m) => /initiator/.test(m)))
+  await assert.rejects(w.store.install({ upload: await provincePackage({ fields }) }, 'quantri', {}), (e) => e.status === 400 && e.errors.some((m) => /initiator/.test(m)))
   assert.deepEqual(writesTo(w.calls, NOTHING), [])
 })
 
 test('a label with markup is escaped in the BPMN', async () => {
   const w = world({ sources: nationalSource() })
-  await w.store.install({ upload: provincePackage({ fields: [{ id: 'note', label: 'a<b', type: 'text', required: true }] }) }, 'quantri', {})
+  await w.store.install({ upload: await provincePackage({ fields: [{ id: 'note', label: 'a<b', type: 'text', required: true }] }) }, 'quantri', {})
   assert.match(w.bpmn[0], /name="a&lt;b"/)
 })
 
@@ -475,10 +588,10 @@ test('installing a lower version is refused unless kind is quay-lai', async () =
   const installations = [{ service_code: CODE, package_ref: `${CODE}/hcm@2.0.0`, previous: REF }]
   const services = [{ code: CODE, status: 'xuat-ban', draft: null }]
   const w = world({ sources: nationalSource(), installations, services })
-  await assert.rejects(w.store.install({ upload: provincePackage() }, 'quantri', {}), (e) => e.status === 409 && !e.overwrite)
-  await assert.rejects(w.store.install({ upload: provincePackage() }, 'quantri', { overwrite: true }), { status: 409 })
+  await assert.rejects(w.store.install({ upload: await provincePackage() }, 'quantri', {}), (e) => e.status === 409 && !e.overwrite)
+  await assert.rejects(w.store.install({ upload: await provincePackage() }, 'quantri', { overwrite: true }), { status: 409 })
   assert.deepEqual(writesTo(w.calls, NOTHING), [])
-  await w.store.install({ upload: provincePackage() }, 'quantri', { kind: 'quay-lai' })
+  await w.store.install({ upload: await provincePackage() }, 'quantri', { kind: 'quay-lai' })
   assert.equal(w.events.at(-1).kind, 'quay-lai')
   assert.equal(w.tables.installations[0].package_ref, REF)
   assert.equal(w.tables.installations[0].previous, `${CODE}/hcm@2.0.0`)
@@ -488,7 +601,7 @@ test('an upgrade keeps the running package as previous; reinstalling the same ve
   const installations = [{ service_code: CODE, package_ref: REF, previous: null }]
   const services = [{ code: CODE, status: 'xuat-ban', draft: null }]
   const w = world({ sources: nationalSource(), installations, services })
-  const next = provincePackage({ manifestOver: { phien_ban: '1.1.0' } })
+  const next = await provincePackage({ manifestOver: { phien_ban: '1.1.0' } })
   await w.store.install({ upload: next }, 'quantri', { kind: 'nang-cap' })
   assert.equal(w.tables.installations[0].previous, REF)
   assert.equal(w.events.at(-1).kind, 'nang-cap')
@@ -497,7 +610,7 @@ test('an upgrade keeps the running package as previous; reinstalling the same ve
 })
 
 test('an unknown kind is refused', async () => {
-  await assert.rejects(world().store.install({ upload: provincePackage() }, 'quantri', { kind: 'go' }), { status: 400 })
+  await assert.rejects(world().store.install({ upload: await provincePackage() }, 'quantri', { kind: 'go' }), { status: 400 })
 })
 
 for (const [name, setup] of [
@@ -508,7 +621,7 @@ for (const [name, setup] of [
 ]) {
   test(`overwrite: ${name} answers 409, overwrite true proceeds`, async () => {
     const w = world({ sources: nationalSource(), ...setup })
-    const upload = provincePackage()
+    const upload = await provincePackage()
     await assert.rejects(w.store.install({ upload }, 'quantri', {}), (e) => e.status === 409 && e.overwrite === true)
     assert.deepEqual(writesTo(w.calls, NOTHING), [])
     assert.equal((await w.store.install({ upload }, 'quantri', { overwrite: true })).ref, REF)
@@ -517,10 +630,10 @@ for (const [name, setup] of [
 
 test('a removed service installs again without asking', async () => {
   const w = world({ sources: nationalSource(), services: [{ code: CODE, status: 'nhap', draft: null }] })
-  assert.equal((await w.store.install({ upload: provincePackage() }, 'quantri', {})).ref, REF)
+  assert.equal((await w.store.install({ upload: await provincePackage() }, 'quantri', {})).ref, REF)
 })
 
-for (const [name, request] of [['ref', { ref: REF }], ['upload', { upload: provincePackage() }], ['built', { built: provincePackage() }]]) {
+for (const [name, request] of [['ref', { ref: REF }], ['upload', { upload: await provincePackage() }], ['built', { built: await provincePackage() }]]) {
   test(`two installs of one code at once by ${name}: the second answers 409`, async () => {
     const w = world({ sources: { ...hcmSource(), ...nationalSource() } })
     const [a, b] = await Promise.allSettled([w.store.install(request, 'q', {}), w.store.install(request, 'q', {})])
@@ -533,14 +646,14 @@ for (const [name, request] of [['ref', { ref: REF }], ['upload', { upload: provi
 
 test('a failed install releases the lock', async () => {
   const w = world({ sources: nationalSource() })
-  await assert.rejects(w.store.install({ upload: provincePackage({ key: foreignKey }) }, 'q', {}))
-  await w.store.install({ upload: provincePackage() }, 'q', {})
+  await assert.rejects(w.store.install({ upload: await provincePackage({ key: forgedHcm }) }, 'q', {}))
+  await w.store.install({ upload: await provincePackage() }, 'q', {})
   assert.equal(w.tables.installations.length, 1)
 })
 
 test('a package effective in the future is refused on a fresh install', async () => {
   const w = world({ sources: nationalSource() })
-  await assert.rejects(w.store.install({ upload: provincePackage({ manifestOver: { hieu_luc_tu: '2099-01-01' } }) }, 'quantri', {}), (e) => e.status === 400 && /2099-01-01/.test(e.message))
+  await assert.rejects(w.store.install({ upload: await provincePackage({ manifestOver: { hieu_luc_tu: '2099-01-01' } }) }, 'quantri', {}), (e) => e.status === 400 && /2099-01-01/.test(e.message))
   assert.deepEqual(writesTo(w.calls, NOTHING), [])
 })
 
@@ -548,20 +661,20 @@ test('a future package may only replace a running one as an upgrade', async () =
   const installations = [{ service_code: CODE, package_ref: REF, previous: null }]
   const services = [{ code: CODE, status: 'xuat-ban', draft: null }]
   const w = world({ sources: nationalSource(), installations, services })
-  const upload = provincePackage({ manifestOver: { phien_ban: '1.1.0', hieu_luc_tu: '2099-01-01' } })
+  const upload = await provincePackage({ manifestOver: { phien_ban: '1.1.0', hieu_luc_tu: '2099-01-01' } })
   await assert.rejects(w.store.install({ upload }, 'quantri', {}), { status: 400 })
   assert.equal((await w.store.install({ upload }, 'quantri', { kind: 'nang-cap' })).ref, `${CODE}/hcm@1.1.0`)
 })
 
 test('a package effective today is installed', async () => {
   const w = world({ sources: nationalSource() })
-  assert.equal((await w.store.install({ upload: provincePackage({ manifestOver: { hieu_luc_tu: todayVN() } }) }, 'quantri', {})).ref, REF)
+  assert.equal((await w.store.install({ upload: await provincePackage({ manifestOver: { hieu_luc_tu: todayVN() } }) }, 'quantri', {})).ref, REF)
 })
 
 test('a failing RAG sync does not fail the install', async () => {
   const w = world({ sources: nationalSource() })
   w.sync.fail = new Error('embedding down')
-  assert.equal((await w.store.install({ upload: provincePackage() }, 'quantri', {})).ref, REF)
+  assert.equal((await w.store.install({ upload: await provincePackage() }, 'quantri', {})).ref, REF)
   await flush()
   assert.equal(w.sync.count, 1)
   assert.equal(w.errors.length, 1)
@@ -581,7 +694,7 @@ test('a failed store of the base layer stores nothing of the province package', 
 test('a storage failure leaves no service behind and is not a refusal', async () => {
   const w = world({ sources: nationalSource() })
   w.faults.put = new Error('S3 put: HTTP 500')
-  await assert.rejects(w.store.install({ upload: provincePackage() }, 'quantri', {}), /S3 put/)
+  await assert.rejects(w.store.install({ upload: await provincePackage() }, 'quantri', {}), /S3 put/)
   assert.deepEqual(writesTo(w.calls, NOTHING), [])
   assert.deepEqual(w.events, [])
 })
@@ -591,7 +704,7 @@ for (const [name, fault] of [['event', 'events'], ['installation', 'installation
     const w = world({ sources: nationalSource() })
     w.faults[fault] = new Error('ghi không được')
     const seen = []
-    await assert.rejects(w.store.install({ upload: provincePackage() }, 'quantri', { onStep: (s) => seen.push(s) }), (e) => /đã chạy/.test(e.message) && e.message.includes(REF))
+    await assert.rejects(w.store.install({ upload: await provincePackage() }, 'quantri', { onStep: (s) => seen.push(s) }), (e) => /đã chạy/.test(e.message) && e.message.includes(REF))
     assert.equal(seen.at(-1).step, 'ledger')
     assert.equal(seen.at(-1).status, 'failed')
     assert.equal(w.tables.services.length, 1)
@@ -613,14 +726,14 @@ test('pull stores a national package without touching services or installations'
 })
 
 test('a pulled national package is listed as held, so the page stops offering to fetch it', async () => {
-  const w = world({ sources: nationalSource(), trusted: [{ id: 'quoc-gia', name: 'Bộ Tư pháp', public_key: nationalKey.publicKey }], catalogs: [source('a', 'quoc-gia', [entry(NATIONAL_REF)])] })
+  const w = world({ sources: nationalSource(), catalogs: [source('a', 'quoc-gia', [entry(NATIONAL_REF)])] })
   assert.equal((await w.store.available('')).find((r) => r.ref === NATIONAL_REF).held, false)
   await w.store.pull(NATIONAL_REF, 'quantri')
   assert.equal((await w.store.available('')).find((r) => r.ref === NATIONAL_REF).held, true)
 })
 
 test('pull of a package already held stores nothing', async () => {
-  const bytes = nationalPackage()
+  const bytes = await nationalPackage()
   const row = heldRow(bytes)
   const w = world({ packages: [row], files: { [row.storage_key]: bytes } })
   assert.deepEqual(await w.store.pull(NATIONAL_REF, 'quantri'), { ref: NATIONAL_REF })
@@ -628,15 +741,15 @@ test('pull of a package already held stores nothing', async () => {
 })
 
 test('pull refuses other bytes under a held ref', async () => {
-  const row = heldRow(nationalPackage())
-  const other = nationalPackage({ thuTuc: { processingTime: 'P2D' } })
+  const row = heldRow(await nationalPackage())
+  const other = await nationalPackage({ thuTuc: { processingTime: 'P2D' } })
   const w = world({ sources: nationalSource(other), packages: [row], files: { [row.storage_key]: Buffer.from('hỏng') } })
   await assert.rejects(w.store.pull(NATIONAL_REF, 'quantri'), { status: 409 })
   assert.deepEqual(puts(w), [])
 })
 
 test('pull refuses a forged or non-national package and logs it', async () => {
-  const w = world({ sources: nationalSource(nationalPackage({ key: foreignKey })) })
+  const w = world({ sources: nationalSource(await nationalPackage({ key: forgedNational })) })
   await assert.rejects(w.store.pull(NATIONAL_REF, 'quantri'), { status: 400 })
   assert.deepEqual(writesTo(w.calls, ['packages']), [])
   assert.equal(refused(w)[0].package_ref, NATIONAL_REF)
@@ -646,23 +759,22 @@ test('pull refuses a forged or non-national package and logs it', async () => {
 
 test('installing a quoc-gia package directly is refused and says to pull it', async () => {
   const w = world()
-  await assert.rejects(w.store.install({ upload: nationalPackage() }, 'quantri', {}), (e) => e.status === 400 && /Lấy về/.test(e.message))
+  await assert.rejects(w.store.install({ upload: await nationalPackage() }, 'quantri', {}), (e) => e.status === 400 && /Lấy về/.test(e.message))
   assert.deepEqual(writesTo(w.calls, NOTHING), [])
   assert.equal(w.events.at(-1).kind, 'tu-choi')
 })
 
-test('ensureTrust pins the own key, the national key and the default source', async (t) => {
+test('ensureTrust adds the national source without writing any key', async (t) => {
   const env = { ...process.env }
   t.after(() => { process.env = env })
-  process.env = { ...env, PACKAGE_SIGNING_SEED: Buffer.alloc(32, 1).toString('base64'), INSTANCE_ID: 'dong-nai', INSTANCE_NAME: 'Đồng Nai', NATIONAL_PUBLIC_KEY: nationalKey.publicKey, NATIONAL_SOURCE_URL: 'http://quoc-gia:8000' }
-  const w = world({ trusted: [] })
+  process.env = { ...env, INSTANCE_ID: 'dong-nai', INSTANCE_NAME: 'Đồng Nai', NATIONAL_SOURCE_URL: 'http://quoc-gia:8000' }
+  const w = world()
   await w.store.ensureTrust()
-  assert.deepEqual(w.tables.trusted_publishers.map((r) => [r.id, r.name, r.public_key, r.fingerprint]), [
-    ['dong-nai', 'Sở Đồng Nai', hcmKey.publicKey, hcmKey.fingerprint],
-    ['quoc-gia', 'Bộ Tư pháp (mô phỏng)', nationalKey.publicKey, nationalKey.fingerprint],
-  ])
+  assert.deepEqual(w.tables.trusted_publishers, [])
+  assert.deepEqual(writesTo(w.calls, ['trusted_publishers']), [])
   assert.equal(w.tables.package_sources[0].url, 'http://quoc-gia:8000')
   assert.equal(w.tables.package_sources[0].publisher_id, 'quoc-gia')
+  assert.equal(w.tables.package_sources[0].catalog_signed, true)
   Object.assign(w.tables.package_sources[0], { enabled: false, name: 'Bộ, đã đổi tên' })
   await w.store.ensureTrust()
   assert.equal(w.tables.package_sources.length, 1)
@@ -673,11 +785,10 @@ test('ensureTrust pins the own key, the national key and the default source', as
 test('ensureTrust works with no national source configured', async (t) => {
   const env = { ...process.env }
   t.after(() => { process.env = env })
-  process.env = { ...env, PACKAGE_SIGNING_SEED: Buffer.alloc(32, 1).toString('base64'), NATIONAL_PUBLIC_KEY: '', NATIONAL_SOURCE_URL: '' }
-  const w = world({ trusted: [] })
+  process.env = { ...env, NATIONAL_SOURCE_URL: '' }
+  const w = world()
   await w.store.ensureTrust()
-  assert.deepEqual(w.tables.trusted_publishers.map((r) => r.public_key), [hcmKey.publicKey])
-  assert.deepEqual(w.tables.package_sources, [])
+  assert.deepEqual([w.calls, w.tables.package_sources], [[], []])
 })
 
 test('todayVN is the calendar date in Asia/Ho_Chi_Minh', () => {
@@ -700,7 +811,7 @@ const source = (name, publisher, packages, over) => ({
 const DN_REF = `${CODE}/dong-nai@1.0.0`
 const trustedNames = [{ id: 'hcm', name: 'Sở TP.HCM' }, { id: 'quoc-gia', name: 'Bộ Tư pháp' }, { id: 'tay-ninh', name: 'Sở Tây Ninh' }]
 
-test('available lists enabled sources once per ref, marks installed and trusted, hides this instance', async () => {
+test('available lists enabled sources once per ref, marks installed, hides this instance', async () => {
   const w = world({
     trusted: trustedNames,
     installations: [{ service_code: CODE, package_ref: NATIONAL_REF }],
@@ -714,10 +825,11 @@ test('available lists enabled sources once per ref, marks installed and trusted,
   const rows = await w.store.available('')
   assert.deepEqual(rows.map((r) => r.ref), [NATIONAL_REF, DN_REF])
   assert.deepEqual(rows[0], {
-    ref: NATIONAL_REF, code: CODE, name: 'Chứng thực bản sao', publisher: 'quoc-gia', publisherName: 'Bộ Tư pháp', layer: 'quoc-gia', version: '1.0.0',
-    effectiveFrom: '2026-01-01', reviewed: false, legalOk: true, sourceName: 'a', installed: true, held: false, trusted: true, provinces: 2,
+    ref: NATIONAL_REF, code: CODE, name: 'Chứng thực bản sao', publisher: 'quoc-gia', publisherName: 'quoc-gia', layer: 'quoc-gia', version: '1.0.0',
+    effectiveFrom: '2026-01-01', reviewed: false, legalOk: true, sourceName: 'a', installed: true, held: false, provinces: 2,
+    signature: { status: 'loi', reason: 'Gói không có chuỗi chứng thư' },
   })
-  assert.deepEqual([rows[1].installed, rows[1].trusted, rows[1].publisherName], [false, false, 'dong-nai'])
+  assert.deepEqual([rows[1].installed, 'trusted' in rows[1], rows[1].publisherName], [false, false, 'dong-nai'])
 })
 
 const provincesOf = async (w, ref = NATIONAL_REF) => (await w.store.available('')).find((r) => r.ref === ref).provinces
@@ -768,9 +880,59 @@ test('legalOk is false when a citation is replaced in this instance', async () =
   assert.deepEqual((await w.store.available('')).map((r) => r.legalOk), [false, true, true])
 })
 
+const sigOf = async (w, ref) => (await w.store.available('')).find((r) => r.ref === ref)
+const OUT_REF = `${CODE}/ngoai-abc@1.0.0`
+const outKey = foreignKey.publicKey
+const outSource = (over) => source('o', 'ngoai-abc', [entry(OUT_REF, { publicKey: outKey, publisherName: 'Nhà ngoài', ...over })])
+
+test('available signature: a valid chain is chung-thu named by its CN', async () => {
+  const w = world({ catalogs: [source('a', 'dong-nai', [entry(DN_REF, { chain: dongNaiKey.chainPem })])] })
+  const r = await sigOf(w, DN_REF)
+  assert.equal(r.signature.status, 'chung-thu')
+  assert.equal(r.signature.cn, r.publisherName)
+  assert.ok(r.signature.chain.length >= 2 && r.signature.notAfter)
+})
+
+test('available signature: loi for a broken chain, a missing chain and a key store not ready', async () => {
+  const bad = await sigOf(world({ catalogs: [source('a', 'dong-nai', [entry(DN_REF, { chain: hcmKey.chainPem })])] }), DN_REF)
+  assert.equal(bad.signature.status, 'loi')
+  assert.ok(bad.signature.reason)
+  const none = await sigOf(world({ catalogs: [source('a', 'dong-nai', [entry(DN_REF)])] }), DN_REF)
+  assert.deepEqual(none.signature, { status: 'loi', reason: 'Gói không có chuỗi chứng thư' })
+  const down = await sigOf(world({ pki: () => null, catalogs: [source('a', 'dong-nai', [entry(DN_REF, { chain: dongNaiKey.chainPem })])] }), DN_REF)
+  assert.deepEqual(down.signature, { status: 'loi', reason: 'Kho khoá chưa sẵn sàng' })
+})
+
+test('available signature: an outside publisher is chua-tin, dau-van-tay once pinned, loi on another key', async () => {
+  const fresh = await sigOf(world({ catalogs: [outSource()] }), OUT_REF)
+  assert.deepEqual(fresh.signature, { status: 'chua-tin', publisherName: 'Nhà ngoài', publicKey: outKey, fingerprint: fingerprintOf(outKey) })
+  const pinned = await sigOf(world({ trusted: [{ id: 'ngoai-abc', name: 'Đã ghim', public_key: outKey }], catalogs: [outSource()] }), OUT_REF)
+  assert.deepEqual([pinned.signature, pinned.publisherName], [{ status: 'dau-van-tay', fingerprint: fingerprintOf(outKey) }, 'Đã ghim'])
+  const other = await sigOf(world({ trusted: [{ id: 'ngoai-abc', name: 'Đã ghim', public_key: 'khac' }], catalogs: [outSource()] }), OUT_REF)
+  assert.deepEqual(other.signature, { status: 'loi', reason: 'Khoá khác với khoá đã tin cậy' })
+  const keyless = await sigOf(world({ catalogs: [outSource({ publicKey: undefined })] }), OUT_REF)
+  assert.deepEqual(keyless.signature, { status: 'loi', reason: 'Danh mục không mang khoá của nhà phát hành' })
+})
+
+test('available signature: an outside dataset never borrows the key of the catalog it is mirrored in', async () => {
+  const mirror = source('m', 'ngoai-xyz', [entry(OUT_REF, { publisherName: 'Nhà ngoài' })])
+  mirror.catalog.publicKey = outKey
+  mirror.catalog.publisher.publicKey = outKey
+  assert.deepEqual((await sigOf(world({ catalogs: [mirror] }), OUT_REF)).signature, { status: 'loi', reason: 'Danh mục không mang khoá của nhà phát hành' })
+})
+
+test('installed marks a package whose signer certificate ran out as expired', async () => {
+  const row = (version, notAfter) => ({ code: CODE, publisher_id: 'hcm', version, name: 'x', layer: 'tinh', signer: notAfter ? { path: 'chung-thu', notAfter } : { path: 'dau-van-tay', fingerprint: 'a' } })
+  const w = world({
+    installations: [{ service_code: CODE, package_ref: `${CODE}/hcm@1.0.0` }, { service_code: '9.1', package_ref: `${CODE}/hcm@1.1.0` }, { service_code: '9.2', package_ref: `${CODE}/hcm@1.2.0` }],
+    packages: [row('1.0.0', '2020-01-01T00:00:00.000Z'), row('1.1.0', '2999-01-01T00:00:00.000Z'), row('1.2.0')],
+  })
+  assert.deepEqual((await w.store.installed()).packages.map((p) => p.package.expired), [true, false, false])
+})
+
 test('installed joins installations to their package, and lists unpackaged and pulled', async () => {
-  const hcm = provincePackage()
-  const national = nationalPackage()
+  const hcm = await provincePackage()
+  const national = await nationalPackage()
   const w = world({
     installations: [{ service_code: CODE, package_ref: REF, national_ref: NATIONAL_REF, previous: null }],
     packages: [
@@ -788,7 +950,7 @@ test('installed joins installations to their package, and lists unpackaged and p
 })
 
 test('installed asks for the file name of each held package, which the page links to for download', async () => {
-  const hcm = provincePackage()
+  const hcm = await provincePackage()
   const w = world({
     installations: [{ service_code: CODE, package_ref: REF }],
     packages: [heldRow(hcm, { name: 'Chứng thực bản sao', layer: 'tinh', effective_from: '2026-01-01', reviewed: false })],
@@ -825,12 +987,12 @@ const SEEDED = {
   '@type': 'GovernmentService', identifier: CODE, name: 'Chứng thực bản sao', ...nationalYaml(), legislation: [ARTICLE.id],
   'x:fields': FIELDS, 'x:issuesCertificate': false,
 }
-const asInstance = (t, id, key) => {
+const asInstance = (t, id) => {
   const env = { ...process.env }
   t.after(() => { process.env = env })
-  process.env = { ...env, INSTANCE_ID: id, PACKAGE_SIGNING_SEED: Buffer.alloc(32, key).toString('base64') }
+  process.env = { ...env, INSTANCE_ID: id }
 }
-const heldNational = (bytes = nationalPackage()) => {
+const heldNational = (bytes = DEFAULT_NATIONAL) => {
   const row = heldRow(bytes, { layer: 'quoc-gia', based_on: { quoc_gia: null, tinh: null } })
   return { packages: [row], files: { [row.storage_key]: bytes } }
 }
@@ -838,7 +1000,7 @@ const heldNational = (bytes = nationalPackage()) => {
 const signed = (w) => readPackage(w.stored.get(puts(w).at(-1)))
 
 test('releasing a seeded service with a stored national package links it', async (t) => {
-  asInstance(t, 'hcm', 1)
+  asInstance(t, 'hcm')
   const w = world({ ...heldNational(), services: [{ code: CODE, status: 'xuat-ban', jsonld: SEEDED, draft: null }] })
   const res = await w.store.release(SEEDED, 'quantri')
   assert.deepEqual(res, { code: CODE, processKey: 'svc-2-000815', ref: '2.000815/hcm@1.0.0' })
@@ -852,15 +1014,25 @@ test('releasing a seeded service with a stored national package links it', async
   assert.equal(w.calls.some((c) => c.label.startsWith('download')), false)
 })
 
+test('release signs with the instance signer and installs', async (t) => {
+  asInstance(t, 'hcm')
+  const w = world({ ...heldNational(), services: [{ code: CODE, status: 'xuat-ban', jsonld: SEEDED, draft: null }] })
+  assert.equal((await w.store.release(SEEDED, 'quantri')).ref, REF)
+  const pkg = signed(w)
+  assert.equal(pkg.chainPem, hcmKey.chainPem)
+  const noKey = () => { throw new Error('a chain-signed release needs no pinned key') }
+  assert.equal((await verifyPackage(pkg, { rootPems: ROOTS, trustedKey: noKey })).cn, HCM_CN)
+  assert.deepEqual([w.tables.installations[0].package_ref, w.tables.packages.find((p) => p.publisher_id === 'hcm').signer.cn], [REF, HCM_CN])
+})
+
 test('customising an installed foreign package records where it came from', async (t) => {
-  asInstance(t, 'dong-nai', 3)
+  asInstance(t, 'dong-nai')
   const national = heldNational()
   const running = { ...SEEDED, 'x:flow': FLOW }
   const draft = { ...running, 'x:flow': SHORTER_FLOW }
   const w = world({
-    trusted: [{ id: 'hcm', public_key: hcmKey.publicKey }, { id: 'quoc-gia', public_key: nationalKey.publicKey }, { id: 'dong-nai', public_key: foreignKey.publicKey }],
     installations: [{ service_code: CODE, package_ref: REF, national_ref: NATIONAL_REF, previous: null }],
-    packages: [...national.packages, heldRow(provincePackage(), { layer: 'tinh', based_on: { quoc_gia: NATIONAL_REF, tinh: null } })],
+    packages: [...national.packages, heldRow(await provincePackage(), { layer: 'tinh', based_on: { quoc_gia: NATIONAL_REF, tinh: null } })],
     files: national.files,
     services: [{ code: CODE, status: 'xuat-ban', jsonld: running, draft }],
   })
@@ -874,7 +1046,7 @@ test('customising an installed foreign package records where it came from', asyn
 })
 
 test('a second release bumps the minor version', async (t) => {
-  asInstance(t, 'hcm', 1)
+  asInstance(t, 'hcm')
   const w = world({ ...heldNational(), services: [{ code: CODE, status: 'xuat-ban', jsonld: SEEDED, draft: null }] })
   assert.equal((await w.store.release(SEEDED, 'quantri')).ref, '2.000815/hcm@1.0.0')
   assert.equal((await w.store.release(SEEDED, 'quantri')).ref, '2.000815/hcm@1.1.0')
@@ -884,14 +1056,14 @@ test('a second release bumps the minor version', async (t) => {
 })
 
 test('the next version follows the highest held one, compared as numbers', async (t) => {
-  asInstance(t, 'hcm', 1)
+  asInstance(t, 'hcm')
   const own = (version) => ({ code: CODE, publisher_id: 'hcm', version, layer: 'tinh', based_on: { quoc_gia: null, tinh: null } })
   const w = world({ packages: [own('1.9.0'), own('1.10.0'), own('1.2.0')], services: [{ code: CODE, status: 'nhap', jsonld: SEEDED, draft: null }] })
   assert.equal((await w.store.release(SEEDED, 'quantri')).ref, '2.000815/hcm@1.11.0')
 })
 
 test('without a national layer the package carries thu-tuc.yaml', async (t) => {
-  asInstance(t, 'hcm', 1)
+  asInstance(t, 'hcm')
   const own = { ...SEEDED, processingTime: 'P2D' }
   const w = world({ services: [{ code: CODE, status: 'nhap', jsonld: own, draft: null }] })
   assert.equal((await w.store.release(own, 'quantri')).ref, '2.000815/hcm@1.0.0')
@@ -903,7 +1075,7 @@ test('without a national layer the package carries thu-tuc.yaml', async (t) => {
 })
 
 test('a locked change is refused with the list of errors and nothing is built', async (t) => {
-  asInstance(t, 'hcm', 1)
+  asInstance(t, 'hcm')
   const changed = { ...SEEDED, processingTime: 'P2D', documentsRequired: [] }
   const w = world({ ...heldNational(), services: [{ code: CODE, status: 'xuat-ban', jsonld: SEEDED, draft: changed }] })
   await assert.rejects(w.store.release(changed, 'quantri'), (e) => e.status === 400 && e.errors.length === 2
@@ -913,7 +1085,7 @@ test('a locked change is refused with the list of errors and nothing is built', 
 })
 
 test('a service without x:flow gets the default flow', async (t) => {
-  asInstance(t, 'hcm', 1)
+  asInstance(t, 'hcm')
   const w = world({ ...heldNational(), services: [{ code: CODE, status: 'xuat-ban', jsonld: SEEDED, draft: null }] })
   await w.store.release(SEEDED, 'quantri')
   const expected = defaultFlow('P1D')
@@ -922,12 +1094,14 @@ test('a service without x:flow gets the default flow', async (t) => {
   assert.deepEqual(w.tables.services[0].jsonld['x:flow'], expected)
 })
 
-test('a release is verified like any package: an untrusted own key is refused', async (t) => {
-  asInstance(t, 'dong-nai', 3)
-  const w = world({ ...heldNational(), services: [{ code: CODE, status: 'xuat-ban', jsonld: SEEDED, draft: null }] })
-  await assert.rejects(w.store.release(SEEDED, 'quantri'), (e) => e.status === 400 && /chưa được tin cậy/.test(e.message))
+test('a release is verified like any package: an own certificate off the trusted roots is refused', async (t) => {
+  asInstance(t, 'hcm')
+  const pki = () => ({ rootPems: ROOTS, signer: chainSigner('la-ngoai-cay', 'la-ngoai-cay') })
+  const w = world({ ...heldNational(), pki, services: [{ code: CODE, status: 'xuat-ban', jsonld: SEEDED, draft: null }] })
+  const message = 'Chứng thư của Sở lạ không do gốc tin cậy nào của instance này cấp.'
+  await assert.rejects(w.store.release(SEEDED, 'quantri'), (e) => e.status === 400 && e.message === message)
   assert.deepEqual(writesTo(w.calls, ['services', 'deployments', 'installations', 'packages']), [])
-  assert.equal(refused(w).at(-1).package_ref, '2.000815/dong-nai@1.0.0')
+  assert.deepEqual([refused(w).at(-1).package_ref, refused(w).at(-1).reason], ['2.000815/hcm@1.0.0', message])
 })
 
 test('packageInfo names the national layer a release would use and the fields it locks', async () => {
@@ -947,7 +1121,7 @@ test('packageInfo names the national layer a release would use and the fields it
 })
 
 test('packageInfo marks a running package of another publisher as foreign', async (t) => {
-  asInstance(t, 'dong-nai', 3)
+  asInstance(t, 'dong-nai')
   const w = world({ ...heldNational(), installations: [{ service_code: CODE, package_ref: REF, national_ref: NATIONAL_REF, previous: null }] })
   const entry = (await w.store.packageInfo()).get(CODE)
   assert.deepEqual([entry.ref, entry.foreign, entry.national.processingTime], [REF, true, 'P1D'])
@@ -974,7 +1148,7 @@ test('packageInfo reads a national layer once across list loads, and again after
 })
 
 test('a release refused before install is written to the ledger as tu-choi', async (t) => {
-  asInstance(t, 'hcm', 1)
+  asInstance(t, 'hcm')
   const changed = { ...SEEDED, processingTime: 'P2D' }
   const w = world({ ...heldNational(), services: [{ code: CODE, status: 'xuat-ban', jsonld: SEEDED, draft: changed }] })
   await assert.rejects(w.store.release(changed, 'quantri'), { status: 400 })
@@ -983,7 +1157,7 @@ test('a release refused before install is written to the ledger as tu-choi', asy
 })
 
 test('a release whose national layer cannot be obtained is refused and logged', async (t) => {
-  asInstance(t, 'hcm', 1)
+  asInstance(t, 'hcm')
   const w = world({
     installations: [{ service_code: CODE, package_ref: '2.000815/hcm@1.0.0', national_ref: NATIONAL_REF, previous: null }],
     packages: [{ code: CODE, publisher_id: 'hcm', version: '1.0.0', layer: 'tinh', based_on: { quoc_gia: NATIONAL_REF, tinh: null } }],
@@ -996,7 +1170,6 @@ test('a release whose national layer cannot be obtained is refused and logged', 
 // Updates, upgrades and schedules
 const TODAY = todayVN()
 const NATIONAL_2 = `${CODE}/quoc-gia@2.0.0`
-const DN_KEYS = [{ id: 'hcm', public_key: hcmKey.publicKey }, { id: 'quoc-gia', public_key: nationalKey.publicKey }, { id: 'dong-nai', public_key: foreignKey.publicKey }]
 const nationalV = (version, { hieuLuc = '2026-01-01', thuTuc } = {}) => nationalPackage({ manifestOver: { phien_ban: version, hieu_luc_tu: hieuLuc }, thuTuc })
 const sourceOf = (ref, bytes) => ({ [`http://src/${ref}.tar.gz`]: { ref, bytes } })
 const hold = (...packages) => {
@@ -1008,12 +1181,12 @@ const hold = (...packages) => {
 }
 // Đồng Nai runs its own package, derived from the HCM one, on national 1.0.0.
 const DN_OWN = `${CODE}/dong-nai@1.0.0`
-const dongNaiWorld = (t, { national2 = nationalV('2.0.0'), installation, extraSources = {}, ...over } = {}) => {
-  asInstance(t, 'dong-nai', 3)
-  const own = provincePackage({ key: foreignKey, manifestOver: { nha_phat_hanh: 'dong-nai', dua_tren: { quoc_gia: NATIONAL_REF, tinh: REF } } })
+const DN_OWN_PACKAGE = await provincePackage({ key: dongNaiKey, manifestOver: { nha_phat_hanh: 'dong-nai', dua_tren: { quoc_gia: NATIONAL_REF, tinh: REF } } })
+const NATIONAL_V2 = await nationalV('2.0.0')
+const dongNaiWorld = (t, { national2 = NATIONAL_V2, installation, extraSources = {}, ...over } = {}) => {
+  asInstance(t, 'dong-nai')
   return world({
-    trusted: DN_KEYS,
-    ...hold([own], [nationalPackage()]),
+    ...hold([DN_OWN_PACKAGE], [DEFAULT_NATIONAL]),
     sources: { ...sourceOf(NATIONAL_2, national2), ...extraSources },
     services: [{ code: CODE, status: 'xuat-ban', draft: null }],
     installations: [{ service_code: CODE, package_ref: DN_OWN, national_ref: NATIONAL_REF, previous: null, scheduled: null, scheduled_from: null, ...installation }],
@@ -1037,7 +1210,7 @@ test('a newer national version shows as an update, an older one does not', async
 
 test('a national version held but in no catalog still shows as an update', async (t) => {
   const w = dongNaiWorld(t)
-  w.tables.packages.push(heldRow(nationalV('1.2.0'), { layer: 'quoc-gia', name: 'Chứng thực bản sao', effective_from: '2026-02-01' }))
+  w.tables.packages.push(heldRow(await nationalV('1.2.0'), { layer: 'quoc-gia', name: 'Chứng thực bản sao', effective_from: '2026-02-01' }))
   assert.deepEqual((await w.store.updates()).map((u) => [u.kind, u.target, u.effectiveFrom]), [['national', `${CODE}/quoc-gia@1.2.0`, '2026-02-01']])
 })
 
@@ -1056,9 +1229,9 @@ test('a newer version of the followed province publisher shows as an update', as
 })
 
 test('a package of this instance with no lineage shows no province update', async (t) => {
-  asInstance(t, 'hcm', 1)
+  asInstance(t, 'hcm')
   const w = world({
-    ...hold([provincePackage()]),
+    ...hold([await provincePackage()]),
     installations: [{ service_code: CODE, package_ref: REF, national_ref: NATIONAL_REF, previous: null }],
     catalogs: [source('h', 'hcm', [entry(`${CODE}/hcm@1.1.0`)]), source('d', 'dong-nai', [entry(`${CODE}/dong-nai@4.0.0`)])],
   })
@@ -1096,7 +1269,7 @@ test('upgrading the national layer builds an own package and keeps the province 
 
 test('a new national layer may change what a province may not: the rebase keeps only the province files', async (t) => {
   const documents = [{ name: 'Bản chính và bản sao', required: true }]
-  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { thuTuc: { documentsRequired: documents, processingTime: 'P2D' } }) })
+  const w = dongNaiWorld(t, { national2: await nationalV('2.0.0', { thuTuc: { documentsRequired: documents, processingTime: 'P2D' } }) })
   await w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri')
   const service = w.tables.services.at(-1).jsonld
   assert.deepEqual([service.processingTime, service.documentsRequired, service['x:fields']], ['P2D', documents, FIELDS])
@@ -1104,7 +1277,8 @@ test('a new national layer may change what a province may not: the rebase keeps 
 
 const HCM_11 = `${CODE}/hcm@1.1.0`
 const hcmNext = (over) => provincePackage({ manifestOver: { phien_ban: '1.1.0', hieu_luc_tu: '2026-03-01', ...over }, flow: SHORTER_FLOW })
-const hcmNextSources = (bytes = hcmNext()) => ({ ...sourceOf(HCM_11, bytes), ...nationalSource() })
+const HCM_NEXT = await hcmNext()
+const hcmNextSources = (bytes = HCM_NEXT) => ({ ...sourceOf(HCM_11, bytes), ...nationalSource() })
 const installs = (w) => w.calls.filter((c) => c.label.includes('select=package_ref,previous,scheduled')).length
 
 test('upgrading to a newer package of the followed province installs it as nang-cap', async (t) => {
@@ -1187,7 +1361,7 @@ test('a held own package built on another national layer is not reused', async (
 })
 
 test('a release made while a national upgrade is scheduled keeps the schedule, and the tick applies it to the released package', async (t) => {
-  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { hieuLuc: '2099-01-01' }) })
+  const w = dongNaiWorld(t, { national2: await nationalV('2.0.0', { hieuLuc: '2099-01-01' }) })
   assert.deepEqual(await w.store.upgrade(CODE, NATIONAL_2, '2099-01-01', 'quantri'), { scheduled: '2099-01-01' })
   const released = { ...SEEDED, 'x:flow': SHORTER_FLOW }
   assert.equal((await w.store.release(released, 'quantri')).ref, `${CODE}/dong-nai@1.1.0`)
@@ -1229,8 +1403,8 @@ test('rollback to a package no longer held or trusted fails clearly and changes 
   const gone = rollbackWorld(t, { extraSources: {} })
   await assert.rejects(gone.store.rollback(CODE, 'quantri'), (e) => e.status === 404 && e.message.includes(REF))
   assert.deepEqual([writesTo(gone.calls, NOTHING), gone.tables.installations[0].package_ref], [[], HCM_11])
-  const untrusted = rollbackWorld(t, { trusted: DN_KEYS.filter((k) => k.id !== 'hcm') })
-  await assert.rejects(untrusted.store.rollback(CODE, 'quantri'), (e) => e.status === 400 && /chưa được tin cậy/.test(e.message))
+  const untrusted = rollbackWorld(t, { pki: () => ({ rootPems: [fx('goc-2')], signer: dongNaiKey }) })
+  await assert.rejects(untrusted.store.rollback(CODE, 'quantri'), (e) => e.status === 400 && e.message.includes(`Chứng thư của ${HCM_CN} không do gốc tin cậy nào`))
   assert.equal(untrusted.tables.installations[0].package_ref, HCM_11)
 })
 
@@ -1340,7 +1514,7 @@ test('after remove a Studio draft still asks before a plain install replaces it'
 })
 
 test('preview reports a layer that does not compose as guards', async (t) => {
-  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { thuTuc: { offers: 'hai nghìn' } }) })
+  const w = dongNaiWorld(t, { national2: await nationalV('2.0.0', { thuTuc: { offers: 'hai nghìn' } }) })
   const res = await w.store.preview(CODE, NATIONAL_2)
   assert.deepEqual([res.service, res.excerpts], [null, []])
   assert.match(res.guards[0], /offers/)
@@ -1348,14 +1522,14 @@ test('preview reports a layer that does not compose as guards', async (t) => {
 })
 
 test('a date before hieu_luc_tu is refused', async (t) => {
-  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { hieuLuc: '2099-01-01' }) })
+  const w = dongNaiWorld(t, { national2: await nationalV('2.0.0', { hieuLuc: '2099-01-01' }) })
   await assert.rejects(w.store.upgrade(CODE, NATIONAL_2, '2098-12-31', 'quantri'), (e) => e.status === 400 && /2099-01-01/.test(e.message))
   assert.deepEqual(writesTo(w.calls, NOTHING), [])
   assert.deepEqual(hen(w), [])
 })
 
 test('a future date is stored as scheduled and logs hen', async (t) => {
-  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { hieuLuc: '2099-01-01' }) })
+  const w = dongNaiWorld(t, { national2: await nationalV('2.0.0', { hieuLuc: '2099-01-01' }) })
   assert.deepEqual(await w.store.upgrade(CODE, NATIONAL_2, '2099-01-01', 'quantri'), { scheduled: '2099-01-01' })
   const [row] = w.tables.installations
   assert.deepEqual([row.package_ref, row.scheduled, row.scheduled_from], [DN_OWN, NATIONAL_2, '2099-01-01'])
@@ -1367,8 +1541,8 @@ test('a future date is stored as scheduled and logs hen', async (t) => {
 
 test('a new schedule replaces the older one', async (t) => {
   const w = dongNaiWorld(t, {
-    national2: nationalV('2.0.0', { hieuLuc: '2099-01-01' }),
-    extraSources: sourceOf(`${CODE}/quoc-gia@2.1.0`, nationalV('2.1.0', { hieuLuc: '2099-06-01' })),
+    national2: await nationalV('2.0.0', { hieuLuc: '2099-01-01' }),
+    extraSources: sourceOf(`${CODE}/quoc-gia@2.1.0`, await nationalV('2.1.0', { hieuLuc: '2099-06-01' })),
   })
   await w.store.upgrade(CODE, NATIONAL_2, '2099-01-01', 'quantri')
   await w.store.upgrade(CODE, `${CODE}/quoc-gia@2.1.0`, '2099-07-01', 'quantri')
@@ -1378,7 +1552,7 @@ test('a new schedule replaces the older one', async (t) => {
 })
 
 test('upgrade refuses when guards fail', async (t) => {
-  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { thuTuc: { processingTime: 'PT4H' } }) })
+  const w = dongNaiWorld(t, { national2: await nationalV('2.0.0', { thuTuc: { processingTime: 'PT4H' } }) })
   await assert.rejects(w.store.upgrade(CODE, NATIONAL_2, TODAY, 'quantri'), (e) => e.status === 400 && e.errors.some((m) => /vượt/.test(m)))
   await assert.rejects(w.store.upgrade(CODE, NATIONAL_2, '2099-01-01', 'quantri'), (e) => e.status === 400 && e.errors.length > 0)
   assert.deepEqual(writesTo(w.calls, NOTHING), [])
@@ -1387,7 +1561,7 @@ test('upgrade refuses when guards fail', async (t) => {
 })
 
 test('upgrade refuses another code, a lower national version, an unpackaged code and a national target with no national layer', async (t) => {
-  const w = dongNaiWorld(t, { extraSources: sourceOf(`${CODE}/quoc-gia@0.9.0`, nationalV('0.9.0')) })
+  const w = dongNaiWorld(t, { extraSources: sourceOf(`${CODE}/quoc-gia@0.9.0`, await nationalV('0.9.0')) })
   await assert.rejects(w.store.upgrade(CODE, '1.001193/quoc-gia@2.0.0', TODAY, 'quantri'), { status: 400 })
   await assert.rejects(w.store.upgrade(CODE, `${CODE}/quoc-gia@0.9.0`, TODAY, 'quantri'), { status: 409 })
   await assert.rejects(w.store.upgrade('1.001193', '1.001193/quoc-gia@2.0.0', TODAY, 'quantri'), { status: 404 })
@@ -1399,14 +1573,14 @@ test('upgrade refuses another code, a lower national version, an unpackaged code
 test('preview reports a guard failure for a shorter national deadline', async (t) => {
   const code = CODE
   const shorter = NATIONAL_2
-  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { thuTuc: { processingTime: 'PT4H' } }) })
+  const w = dongNaiWorld(t, { national2: await nationalV('2.0.0', { thuTuc: { processingTime: 'PT4H' } }) })
   assert.match((await w.store.preview(code, shorter)).guards[0], /vượt/)
   assert.deepEqual(writesTo(w.calls, NOTHING), [])
   assert.deepEqual(w.events, [])
 })
 
 test('preview returns the composed service and its excerpts, with no guard error when it passes', async (t) => {
-  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { thuTuc: { processingTime: 'P2D' } }) })
+  const w = dongNaiWorld(t, { national2: await nationalV('2.0.0', { thuTuc: { processingTime: 'P2D' } }) })
   const res = await w.store.preview(CODE, NATIONAL_2)
   assert.deepEqual([res.service.processingTime, res.service['x:flow'], res.guards], ['P2D', FLOW, []])
   assert.deepEqual(res.excerpts, [{ id: ARTICLE.id, trich: 'Thẩm quyền chứng thực' }])
@@ -1434,7 +1608,7 @@ test('applyDue leaves what is not due', async (t) => {
 })
 
 test('a scheduled upgrade that fails its guards stays scheduled and logs the reason', async (t) => {
-  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { thuTuc: { processingTime: 'PT4H' } }), installation: scheduled(NATIONAL_2, '2026-03-01') })
+  const w = dongNaiWorld(t, { national2: await nationalV('2.0.0', { thuTuc: { processingTime: 'PT4H' } }), installation: scheduled(NATIONAL_2, '2026-03-01') })
   assert.deepEqual(await w.store.applyDue(new Date()), [])
   const [row] = w.tables.installations
   assert.deepEqual([row.package_ref, row.scheduled, row.scheduled_from], [DN_OWN, NATIONAL_2, '2026-03-01'])
@@ -1445,7 +1619,8 @@ test('a scheduled upgrade that fails its guards stays scheduled and logs the rea
 })
 
 test('a failing schedule is retried once an hour, so install runs and refuses at most once an hour', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-06T03:00:00Z') })
+  // After the fixture certificates start, so the install reaches the store and fails there.
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-11-06T03:00:00Z') })
   const w = dongNaiWorld(t, { installation: scheduled(NATIONAL_2, '2026-03-01') })
   w.faults.put = new Error('S3 down')
   for (let i = 0; i < 3; i++) {
@@ -1463,19 +1638,20 @@ test('a failing schedule is retried once an hour, so install runs and refuses at
 })
 
 test('a changed schedule is tried at once even inside the hour', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-06T03:00:00Z') })
-  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { thuTuc: { processingTime: 'PT4H' } }), installation: scheduled(NATIONAL_2, '2026-03-01') })
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-11-06T03:00:00Z') })
+  const w = dongNaiWorld(t, { national2: await nationalV('2.0.0', { thuTuc: { processingTime: 'PT4H' } }), installation: scheduled(NATIONAL_2, '2026-03-01') })
   await w.store.applyDue(new Date())
   await w.store.applyDue(new Date())
   assert.equal(refused(w).length, 1)
+  assert.match(refused(w)[0].reason, /vượt/)
   w.tables.installations[0].scheduled_from = '2026-04-01'
   await w.store.applyDue(new Date())
   assert.equal(refused(w).length, 2)
 })
 
 test('a refusal the ledger did not take is written on the next tick', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-06T03:00:00Z') })
-  const w = dongNaiWorld(t, { national2: nationalV('2.0.0', { thuTuc: { processingTime: 'PT4H' } }), installation: scheduled(NATIONAL_2, '2026-03-01') })
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-11-06T03:00:00Z') })
+  const w = dongNaiWorld(t, { national2: await nationalV('2.0.0', { thuTuc: { processingTime: 'PT4H' } }), installation: scheduled(NATIONAL_2, '2026-03-01') })
   w.faults.events = new Error('ledger down')
   await w.store.applyDue(new Date())
   w.faults.events = null
@@ -1487,7 +1663,7 @@ test('a refusal the ledger did not take is written on the next tick', async (t) 
 
 test('applyDue upgrades one code and keeps the schedule of another that fails', async (t) => {
   const other = '1.001193'
-  const next = provincePackage({ manifestOver: { phien_ban: '1.1.0' } })
+  const next = await provincePackage({ manifestOver: { phien_ban: '1.1.0' } })
   const w = dongNaiWorld(t, {
     installation: { package_ref: REF, ...scheduled(`${CODE}/hcm@1.1.0`, '2026-03-01') },
     extraSources: { ...sourceOf(`${CODE}/hcm@1.1.0`, next), ...nationalSource() },
@@ -1510,7 +1686,7 @@ test('a schedule whose target already runs is cleared without reinstalling', asy
 })
 
 test('a scheduled national version below the one already composed is cleared once with a reason, not retried', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-06T03:00:00Z') })
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-11-06T03:00:00Z') })
   const stale = `${CODE}/quoc-gia@1.5.0`
   const w = dongNaiWorld(t, { installation: { national_ref: NATIONAL_2, ...scheduled(stale, '2026-03-01') } })
   assert.deepEqual(await w.store.applyDue(new Date()), [])
@@ -1556,6 +1732,8 @@ test('the ticker applies due upgrades on each tick, refreshes the sources every 
       if (seen.length === 1) throw new Error('gateway down')
       return []
     },
+    resignOwn: async () => [],
+    adoptResigned: async () => [],
   }
   const sources = {
     refresh: async () => {
@@ -1580,12 +1758,158 @@ test('the ticker applies due upgrades on each tick, refreshes the sources every 
   assert.equal(seen.length, ticks, 'stop() ends the chain')
 })
 
+const HCM_NOT_AFTER = new Date(new X509Certificate(fx('nha-phat-hanh-hcm')).validTo).toISOString()
+const OLD_SIGNER = { path: 'chung-thu', cn: HCM_CN, chain: [], notAfter: '2021-01-01T00:00:00.000Z' }
+const renewedPki = (signer = hcmKey) => () => ({ rootPems: ROOTS, signer: { ...signer, notAfter: HCM_NOT_AFTER } })
+const REF_11 = `${CODE}/hcm@1.1.0`
+const OLD_HCM = await provincePackage({ key: expiredHcmKey })
+const OLD_HCM_11 = await provincePackage({ key: expiredHcmKey, manifestOver: { phien_ban: '1.1.0' } })
+const CURRENT_HCM_12 = await provincePackage({ manifestOver: { phien_ban: '1.2.0' } })
+const OLD_DN = await buildPackage(manifest({ nha_phat_hanh: 'dong-nai' }), provinceFiles(), dongNaiKey)
+const ownWorld = (signer) => world({
+  ...hold(
+    [OLD_HCM, { signer: OLD_SIGNER, fetched_at: '2026-01-01T00:00:00.000Z' }],
+    [CURRENT_HCM_12, { signer: { ...OLD_SIGNER, notAfter: HCM_NOT_AFTER } }],
+    [OLD_DN, { signer: { ...OLD_SIGNER, cn: 'Sở Tư pháp Đồng Nai' } }],
+  ),
+  pki: renewedPki(signer),
+})
+
+test('resignOwn re-signs only this instance packages whose certificate is older', async (t) => {
+  asInstance(t, 'hcm')
+  const w = ownWorld()
+  assert.deepEqual(await w.store.resignOwn(), [REF])
+  assert.deepEqual(puts(w), [`packages/${CODE}-hcm-1.0.0.tar.gz`])
+  const row = w.tables.packages.find((p) => p.version === '1.0.0' && p.publisher_id === 'hcm')
+  const now = readPackage(w.stored.get(row.storage_key))
+  assert.deepEqual([row.sha256, row.signature, row.chain, row.signer.notAfter], [now.sha256, now.signature, hcmKey.chainPem, HCM_NOT_AFTER])
+  assert.ok(new Date(row.fetched_at) > new Date('2026-01-01'), 'the catalog modified date moves on')
+  assert.equal(w.tables.packages.find((p) => p.publisher_id === 'dong-nai').sha256, readPackage(OLD_DN).sha256)
+  assert.equal(w.tables.packages.find((p) => p.version === '1.2.0').sha256, readPackage(CURRENT_HCM_12).sha256)
+  assert.deepEqual(await w.store.resignOwn(), [], 'a second run has nothing left to re-sign')
+})
+
+test('a re-signed package keeps its manifest hash and verifies with the new chain', async (t) => {
+  asInstance(t, 'hcm')
+  const w = ownWorld()
+  await w.store.resignOwn()
+  const pkg = readPackage(w.stored.get(`packages/${CODE}-hcm-1.0.0.tar.gz`))
+  assert.equal(pkg.manifestSha256, readPackage(OLD_HCM).manifestSha256)
+  const signer = await verifyPackage(pkg, { rootPems: ROOTS, checkExpiry: true })
+  assert.deepEqual([signer.path, signer.notAfter], ['chung-thu', HCM_NOT_AFTER])
+  // A signature that does not verify is never written over the held copy.
+  const forged = ownWorld(forgedHcm)
+  assert.deepEqual([await forged.store.resignOwn(), puts(forged)], [[], []])
+  assert.equal(forged.errors.length, 1)
+})
+
+test('resignOwn leaves storage bytes alone when they are not the manifest it published', async (t) => {
+  asInstance(t, 'hcm')
+  const swapped = await provincePackage({ key: expiredHcmKey, manifestOver: { ten: 'Thủ tục đã bị đổi' } })
+  for (const bytes of [swapped, tamper(OLD_HCM)]) {
+    const w = ownWorld()
+    w.stored.set(`packages/${CODE}-hcm-1.0.0.tar.gz`, bytes)
+    assert.deepEqual([await w.store.resignOwn(), puts(w)], [[], []])
+    assert.deepEqual(writesTo(w.calls, ['packages']), [])
+    assert.equal(w.errors.length, 1)
+  }
+})
+
+test('resignOwn skips a code being installed', async (t) => {
+  asInstance(t, 'hcm')
+  const w = ownWorld()
+  const running = w.store.install({ upload: CURRENT_HCM_12 }, 'quantri', {}).catch(() => {})
+  assert.deepEqual(await w.store.resignOwn(), [])
+  await running
+  assert.deepEqual(w.errors.filter(([, message]) => message === 'could not re-sign an own package'), [])
+  assert.deepEqual(await w.store.resignOwn(), [REF], 'the next run re-signs it')
+})
+
+const resignedWorld = (sources, over = {}) => world({
+  ...hold([OLD_HCM, { signer: OLD_SIGNER, legislation: [ARTICLE.id] }], [OLD_HCM_11, { signer: OLD_SIGNER, legislation: [ARTICLE.id] }]),
+  sources, ...over,
+})
+
+test('adoptResigned replaces a held copy with the longer-valid one from a catalog', async () => {
+  const renewed = await resignPackage(OLD_HCM, hcmKey)
+  const w = resignedWorld({ 'http://a/hcm.tar.gz': { ref: REF, bytes: renewed }, 'http://same/hcm.tar.gz': { ref: REF_11, bytes: OLD_HCM_11 } })
+  assert.deepEqual(await w.store.adoptResigned(), [REF])
+  const row = w.tables.packages.find((p) => p.version === '1.0.0')
+  assert.deepEqual([row.sha256, row.origin_url, row.legislation, row.signer.notAfter], [readPackage(renewed).sha256, 'http://a/hcm.tar.gz', [ARTICLE.id], HCM_NOT_AFTER])
+  assert.equal(w.stored.get(row.storage_key), renewed)
+  assert.deepEqual(w.calls.filter((c) => c.label.startsWith('download')).map((c) => c.path), ['http://a/hcm.tar.gz'], 'a copy of the held bytes is not fetched')
+  // Once adopted, the same copy is no longer longer-valid: nothing is fetched again.
+  const n = w.calls.length
+  assert.deepEqual(await w.store.adoptResigned(), [])
+  assert.equal(w.calls.slice(n).some((c) => c.label.startsWith('download')), false)
+})
+
+test('adoptResigned ignores a catalog copy with a different manifest', async () => {
+  const other = await provincePackage({ manifestOver: { ten: 'Chứng thực khác' } })
+  const w = resignedWorld({ 'http://a/hcm.tar.gz': { ref: REF, bytes: other } })
+  assert.deepEqual(await w.store.adoptResigned(), [])
+  assert.deepEqual([puts(w), w.calls.filter((c) => c.label.startsWith('download')), w.errors], [[], [], []])
+})
+
+test('a failing download in adoptResigned leaves the others to run', async () => {
+  const renewed = await resignPackage(OLD_HCM, hcmKey)
+  const renewed11 = await resignPackage(OLD_HCM_11, hcmKey)
+  const w = resignedWorld({
+    'http://down/hcm.tar.gz': { ref: REF, bytes: renewed, error: new Error('Không kết nối được') },
+    'http://a/hcm-11.tar.gz': { ref: REF_11, bytes: renewed11 },
+  })
+  assert.deepEqual(await w.store.adoptResigned(), [REF_11])
+  assert.equal(w.tables.packages.find((p) => p.version === '1.0.0').sha256, readPackage(OLD_HCM).sha256)
+  assert.equal(w.errors.length, 1)
+})
+
+test('adoptResigned refuses a listed copy whose bytes do not verify', async () => {
+  const renewed = await resignPackage(OLD_HCM, forgedHcm)
+  const w = resignedWorld({ 'http://a/hcm.tar.gz': { ref: REF, bytes: renewed } })
+  assert.deepEqual(await w.store.adoptResigned(), [])
+  assert.deepEqual([puts(w), w.errors.length], [[], 1])
+})
+
+test('the ticker renews the publisher once a day and re-signs when renewed', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const log = []
+  let renewals = 0
+  const store = {
+    applyDue: async () => { log.push('due') },
+    resignOwn: async () => { log.push('resign') },
+    adoptResigned: async () => { log.push('adopt') },
+  }
+  const sources = { refresh: async () => { log.push('refresh') } }
+  const renew = async () => {
+    renewals += 1
+    log.push('renew')
+    return renewals === 2
+  }
+  const ticker = startPackageTicker(store, sources, { error: () => {} }, { intervalMs: 10, renew })
+  for (let i = 0; i < 1441; i++) {
+    await flush()
+    t.mock.timers.tick(10)
+  }
+  await flush()
+  ticker.stop()
+  const ticks = log.filter((s) => s === 'due').length
+  assert.ok(ticks > 1440, `ticked ${ticks} times`)
+  assert.equal(renewals, 2, 'once at start and once a day after')
+  assert.deepEqual(log.slice(0, 3), ['renew', 'resign', 'due'], 'start-up re-signs whatever the renewal says')
+  assert.equal(log.filter((s) => s === 'resign').length, 2)
+  assert.deepEqual(log.slice(log.lastIndexOf('renew'), log.lastIndexOf('renew') + 2), ['renew', 'resign'])
+  const refreshAt = log.indexOf('refresh')
+  assert.equal(log[refreshAt + 1], 'adopt', 'adopt runs after each refresh')
+  assert.equal(log.filter((s) => s === 'adopt').length, log.filter((s) => s === 'refresh').length)
+})
+
 // HCM runs a three-step, seven-and-a-half-hour flow on national 1.0.0; the versions it is compared with come from the sources.
 const THREE_STEPS = defaultFlow('P1D')
 const FEE_ARTICLE = { id: 'luat-chung-thuc/dieu-6', text: 'Điều 6. Lệ phí chứng thực do Hội đồng nhân dân tỉnh quy định.' }
 const FEE = { price: 3000, priceCurrency: 'VND', description: 'Ba nghìn đồng một trang' }
-const compareWorld = (over = {}) => world({ ...hold([provincePackage({ flow: THREE_STEPS })], [nationalPackage()]), articles: [ARTICLE, FEE_ARTICLE], ...over })
-const hcmWithFee = () => {
+const COMPARE_HELD = hold([await provincePackage({ flow: THREE_STEPS })], [DEFAULT_NATIONAL])
+const compareWorld = (over = {}) => world({ ...COMPARE_HELD, articles: [ARTICLE, FEE_ARTICLE], ...over })
+const hcmWithFee = async () => {
   const files = provinceFiles({ flow: THREE_STEPS })
   files.set('ghi-de.yaml', yaml({ offers: FEE, can_cu_them: [{ id: FEE_ARTICLE.id, trich: 'Lệ phí chứng thực' }] }))
   return buildPackage(manifest({ phien_ban: '1.1.0' }), files, hcmKey)
@@ -1598,7 +1922,7 @@ const untouched = (w, packages = 2) => {
 }
 
 test('comparing against a national version keeps the current province layer', async () => {
-  const w = compareWorld({ sources: sourceOf(NATIONAL_2, nationalV('2.0.0', { thuTuc: { processingTime: 'PT4H' } })) })
+  const w = compareWorld({ sources: sourceOf(NATIONAL_2, await nationalV('2.0.0', { thuTuc: { processingTime: 'PT4H' } })) })
   const c = await w.store.compare(REF, NATIONAL_2)
   assert.deepEqual(c.changes.national.map((x) => [x.field, x.before, x.after]), [['processingTime', 'P1D', 'PT4H']])
   assert.deepEqual(c.changes.province, [])
@@ -1612,21 +1936,21 @@ test('comparing against a national version keeps the current province layer', as
 })
 
 test('a national version the province flow fits has no guards', async () => {
-  const w = compareWorld({ sources: sourceOf(NATIONAL_2, nationalV('2.0.0', { thuTuc: { processingTime: 'P2D' } })) })
+  const w = compareWorld({ sources: sourceOf(NATIONAL_2, await nationalV('2.0.0', { thuTuc: { processingTime: 'P2D' } })) })
   const c = await w.store.compare(REF, NATIONAL_2)
   assert.deepEqual([c.after.processingTime, c.guards], ['P2D', []])
 })
 
 test('a national fee change is a national change; the province layer has none', async () => {
   const fee = { price: 5000, priceCurrency: 'VND', description: 'Năm nghìn đồng một trang' }
-  const w = compareWorld({ sources: sourceOf(NATIONAL_2, nationalV('2.0.0', { thuTuc: { offers: fee } })) })
+  const w = compareWorld({ sources: sourceOf(NATIONAL_2, await nationalV('2.0.0', { thuTuc: { offers: fee } })) })
   const c = await w.store.compare(REF, NATIONAL_2)
   assert.deepEqual(c.changes.national.map((x) => [x.field, x.after, x.override]), [['offers', fee, false]])
   assert.deepEqual(c.changes.province, [])
 })
 
 test('comparing two province versions shows a fee override as such', async () => {
-  const w = compareWorld({ sources: sourceOf(HCM_11, hcmWithFee()) })
+  const w = compareWorld({ sources: sourceOf(HCM_11, await hcmWithFee()) })
   const c = await w.store.compare(REF, HCM_11)
   assert.deepEqual(c.changes.national, [], 'both build on national 1.0.0, so a province citation is not a national change')
   assert.deepEqual(c.changes.province.map((x) => [x.field, x.override]), [['offers', true], ['legislation', false]])
@@ -1640,14 +1964,14 @@ test('comparing two province versions shows a fee override as such', async () =>
 test('a province change marks its fee row as an override and no other row', async () => {
   const files = provinceFiles({ flow: SHORTER_FLOW })
   files.set('ghi-de.yaml', yaml({ offers: FEE, can_cu_them: [{ id: FEE_ARTICLE.id, trich: 'Lệ phí chứng thực' }] }))
-  const w = compareWorld({ sources: sourceOf(HCM_11, buildPackage(manifest({ phien_ban: '1.1.0' }), files, hcmKey)) })
+  const w = compareWorld({ sources: sourceOf(HCM_11, await buildPackage(manifest({ phien_ban: '1.1.0' }), files, hcmKey)) })
   const c = await w.store.compare(REF, HCM_11)
   assert.deepEqual(c.changes.province.map((x) => [x.field, x.override]), [['offers', true], ['x:flow', false], ['legislation', false]])
   assert.deepEqual(c.changes.national, [])
 })
 
 test('a fee the province decides stays marked as an override across a rebase', async () => {
-  const w = compareWorld({ ...hold([hcmWithFee()], [nationalPackage()]), sources: sourceOf(NATIONAL_2, nationalV('2.0.0', { thuTuc: { processingTime: 'P2D' } })) })
+  const w = compareWorld({ ...hold([await hcmWithFee()], [await nationalPackage()]), sources: sourceOf(NATIONAL_2, await nationalV('2.0.0', { thuTuc: { processingTime: 'P2D' } })) })
   const c = await w.store.compare(HCM_11, NATIONAL_2)
   assert.deepEqual(c.changes.province, [])
   assert.deepEqual(c.override, { before: true, after: true })
@@ -1655,7 +1979,7 @@ test('a fee the province decides stays marked as an override across a rebase', a
 })
 
 test('a target that does not compose comes back with its errors as guards', async () => {
-  const w = compareWorld({ sources: sourceOf(NATIONAL_2, nationalV('2.0.0', { thuTuc: { offers: 'hai nghìn' } })) })
+  const w = compareWorld({ sources: sourceOf(NATIONAL_2, await nationalV('2.0.0', { thuTuc: { offers: 'hai nghìn' } })) })
   const c = await w.store.compare(REF, NATIONAL_2)
   assert.deepEqual([c.after, c.changes, c.excerpts], [null, { national: [], province: [] }, []])
   assert.match(c.guards[0], /offers/)
@@ -1664,14 +1988,14 @@ test('a target that does not compose comes back with its errors as guards', asyn
 
 test('changed citations come with both excerpts', async () => {
   const legislation = [{ id: ARTICLE.id, trich: 'Điều 5. Thẩm quyền chứng thực bản sao' }, { id: FEE_ARTICLE.id, trich: 'Lệ phí chứng thực' }]
-  const w = compareWorld({ sources: sourceOf(NATIONAL_2, nationalV('2.0.0', { thuTuc: { legislation } })) })
+  const w = compareWorld({ sources: sourceOf(NATIONAL_2, await nationalV('2.0.0', { thuTuc: { legislation } })) })
   const c = await w.store.compare(REF, NATIONAL_2)
   assert.deepEqual(c.excerpts, [
     { id: ARTICLE.id, before: 'Thẩm quyền chứng thực', after: 'Điều 5. Thẩm quyền chứng thực bản sao' },
     { id: FEE_ARTICLE.id, before: null, after: 'Lệ phí chứng thực' },
   ])
   assert.deepEqual(c.changes.national.map((x) => x.field), ['legislation'])
-  const dropped = compareWorld({ sources: sourceOf(NATIONAL_2, nationalV('2.0.0', { thuTuc: { legislation: [legislation[1]] } })) })
+  const dropped = compareWorld({ sources: sourceOf(NATIONAL_2, await nationalV('2.0.0', { thuTuc: { legislation: [legislation[1]] } })) })
   assert.deepEqual((await dropped.store.compare(REF, NATIONAL_2)).excerpts, [
     { id: ARTICLE.id, before: 'Thẩm quyền chứng thực', after: null },
     { id: FEE_ARTICLE.id, before: null, after: 'Lệ phí chứng thực' },
@@ -1679,9 +2003,9 @@ test('changed citations come with both excerpts', async () => {
 })
 
 test('a version not held locally is fetched and verified first', async () => {
-  const forged = nationalPackage({ manifestOver: { phien_ban: '2.0.0' }, key: foreignKey })
+  const forged = await nationalPackage({ manifestOver: { phien_ban: '2.0.0' }, key: forgedNational })
   const w = compareWorld({ sources: sourceOf(NATIONAL_2, forged) })
-  await assert.rejects(w.store.compare(REF, NATIONAL_2), (e) => e.status === 400 && /chữ ký/i.test(e.message))
+  await assert.rejects(w.store.compare(REF, NATIONAL_2), (e) => e.status === 400 && e.message.startsWith('Gói đã bị thay đổi sau khi Bộ Tư pháp (mô phỏng) ký.'))
   untouched(w)
 })
 
@@ -1693,18 +2017,18 @@ test('an unknown version answers 404', async () => {
 })
 
 test('a package of an untrusted publisher is refused as install refuses it, and nothing is logged', async () => {
-  const tayNinh = `${CODE}/tay-ninh@1.0.0`
-  const w = compareWorld({ sources: sourceOf(tayNinh, provincePackage({ key: foreignKey, manifestOver: { nha_phat_hanh: 'tay-ninh' } })) })
-  await assert.rejects(w.store.compare(REF, tayNinh), (e) => e.status === 400 && /"tay-ninh" chưa được tin cậy. Hãy thêm nguồn/.test(e.message))
+  const outside = `${CODE}/ngoai-tn@1.0.0`
+  const w = compareWorld({ sources: sourceOf(outside, await provincePackage({ key: foreignKey, manifestOver: { nha_phat_hanh: 'ngoai-tn' } })) })
+  await assert.rejects(w.store.compare(REF, outside), (e) => e.status === 400 && /"ngoai-tn" chưa được tin cậy/.test(e.message))
   untouched(w)
 })
 
 test('compare refuses two procedures, a national package to compare from and a national target under a package with no national layer', async () => {
-  const own = provincePackage({ manifestOver: { dua_tren: { quoc_gia: null, tinh: null } }, thuTuc: nationalYaml() })
-  const w = compareWorld({ ...hold([own]), sources: sourceOf(NATIONAL_2, nationalV('2.0.0')) })
+  const own = await provincePackage({ manifestOver: { dua_tren: { quoc_gia: null, tinh: null } }, thuTuc: nationalYaml() })
+  const w = compareWorld({ ...hold([own]), sources: sourceOf(NATIONAL_2, await nationalV('2.0.0')) })
   await assert.rejects(w.store.compare(REF, '9.000001/quoc-gia@1.0.0'), (e) => e.status === 400 && /không cùng một thủ tục/.test(e.message))
   await assert.rejects(w.store.compare(REF, NATIONAL_2), (e) => e.status === 400 && /không ghép lớp quốc gia/.test(e.message))
-  const national = compareWorld({ sources: sourceOf(NATIONAL_2, nationalV('2.0.0')) })
+  const national = compareWorld({ sources: sourceOf(NATIONAL_2, await nationalV('2.0.0')) })
   await assert.rejects(national.store.compare(NATIONAL_REF, NATIONAL_2), (e) => e.status === 400 && /không phải gói tỉnh/.test(e.message))
   untouched(w, 1)
   untouched(national)

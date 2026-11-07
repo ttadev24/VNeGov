@@ -22,8 +22,9 @@ import { publish, validateService } from './designer.js'
 import { GENERIC_ERROR, HttpError, refuse } from './forms.js'
 import { instance } from './instance.js'
 import { LOCKED_FIELDS, compose, defaultFlow, diffServices, guardErrors, lockedValues, provinceFiles } from './layers.js'
-import { NATIONAL, buildPackage, bumpMinor, compareVersions, fileNameOf, fingerprintOf, formatRef, instanceKey, parseRef, readPackage, refOf, verifySignature } from './package.js'
-import { cachedPackages, isKey } from './sources.js'
+import { NATIONAL, buildPackage, bumpMinor, compareVersions, fileNameOf, fingerprintOf, formatRef, parseRef, readPackage, refOf, resignPackage, verifyPackage } from './package.js'
+import { cachedPackages } from './sources.js'
+import { chainStatus, isOutside } from './trust.js'
 
 export const STEPS = ['fetch', 'verify', 'schema', 'compose', 'guards', 'deploy', 'ledger']
 
@@ -40,6 +41,7 @@ const MAX_REASON = 500
 const MAX_QUERY = 100
 const upsert = { method: 'POST', prefer: 'resolution=merge-duplicates' }
 const enc = encodeURIComponent
+const NOT_READY = 'Kho khoá chưa sẵn sàng, thử lại sau ít phút'
 
 export const todayVN = (now = new Date()) => now.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 
@@ -155,7 +157,28 @@ function excerptChanges(before, after) {
     .filter((e) => e.before !== e.after)
 }
 
-export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log }) {
+// What api.packages keeps of a signer: the public key is in trusted_publishers already.
+const signerRow = (s) => (s.path === 'chung-thu' ? { path: s.path, cn: s.cn, chain: s.chain, notAfter: s.notAfter } : { path: s.path, fingerprint: s.fingerprint })
+// A copy of a held manifest replaces it only when its certificate runs longer, so a sync never trades a re-signed copy for an older one.
+const outlasts = (incoming, held) => Boolean(incoming?.notAfter && held?.notAfter) && new Date(incoming.notAfter) > new Date(held.notAfter)
+
+// The Kho badge of one listed package: where its trust comes from, or why there is none.
+function signatureOf(d, publisher, pin, ready) {
+  const bad = (reason, publisherName = publisher) => ({ signature: { status: 'loi', reason }, publisherName })
+  if (isOutside(publisher)) {
+    const publicKey = d.publicKey
+    const name = d.publisherName ?? pin?.name ?? publisher
+    if (pin) return publicKey === pin.public_key ? { signature: { status: 'dau-van-tay', fingerprint: fingerprintOf(pin.public_key) }, publisherName: pin.name } : bad('Khoá khác với khoá đã tin cậy', pin.name)
+    if (typeof publicKey !== 'string') return bad('Danh mục không mang khoá của nhà phát hành', name)
+    return { signature: { status: 'chua-tin', publisherName: name, publicKey, fingerprint: fingerprintOf(publicKey) }, publisherName: name }
+  }
+  if (!d.chain) return bad('Gói không có chuỗi chứng thư')
+  if (!ready) return bad('Kho khoá chưa sẵn sàng')
+  const st = chainStatus({ chainPem: d.chain, publisherId: publisher, rootPems: ready.rootPems })
+  return st.ok ? { signature: { status: 'chung-thu', cn: st.cn, chain: st.chain, notAfter: st.notAfter }, publisherName: st.cn } : bad(st.reason)
+}
+
+export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log, pki }) {
   // shortcut: một tiến trình BFF, đổi sang khoá DB khi chạy nhiều bản
   const installing = new Set()
 
@@ -198,11 +221,24 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     }
   }
 
-  async function checkSigned(svc, pkg) {
-    const publisher = pkg.manifest.nha_phat_hanh
-    const [trusted] = await gw(svc, `/data/trusted_publishers?id=eq.${enc(publisher)}&select=public_key`)
-    if (!trusted) throw new HttpError(400, `Nhà phát hành "${publisher}" chưa được tin cậy. Hãy thêm nguồn của nhà phát hành này rồi cài lại`)
-    verifySignature(pkg, trusted.public_key)
+  // busy: a tree still being built says nothing about the package, so it is not a refusal.
+  function keys() {
+    const ready = pki()
+    if (!ready) throw Object.assign(new HttpError(503, NOT_READY), { busy: true })
+    return ready
+  }
+
+  // checkExpiry is false only for a ref already held: an expired certificate blocks new trust, not what already runs.
+  async function checkSigned(svc, pkg, { checkExpiry }) {
+    const trustedKey = async (id) => (await gw(svc, `/data/trusted_publishers?id=eq.${enc(id)}&select=public_key`))[0]?.public_key ?? null
+    pkg.signer = await verifyPackage(pkg, { rootPems: keys().rootPems, trustedKey, checkExpiry })
+    return pkg
+  }
+
+  const heldCopy = async (svc, ref) => {
+    const { code, publisher, version } = parseRef(ref)
+    const [row] = await gw(svc, `/data/packages?code=eq.${enc(code)}&publisher_id=eq.${enc(publisher)}&version=eq.${enc(version)}&select=storage_key,origin_url`)
+    return row ?? null
   }
 
   function checkRef(manifest, ref) {
@@ -211,16 +247,17 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
 
   // Every copy can fail on its own, so a bad one only moves on to the next. A corrupt held copy falls through too;
   // `repair` marks that case so the good bytes replace it.
+  // accept gets whether the ref is held, for every copy alike: a source copy of a held ref is a repair, not new trust.
   async function obtain(svc, ref, accept) {
-    const { code, publisher, version } = parseRef(ref)
-    const [held] = await gw(svc, `/data/packages?code=eq.${enc(code)}&publisher_id=eq.${enc(publisher)}&version=eq.${enc(version)}&select=storage_key,origin_url`)
+    keys()
+    const held = await heldCopy(svc, ref)
     let tried = 0
     let failure = null
     const attempt = async (read, origin) => {
       tried += 1
       try {
         const bytes = await read()
-        return { bytes, accepted: await accept(bytes), origin }
+        return { bytes, accepted: await accept(bytes, Boolean(held)), origin }
       } catch (err) {
         log.error({ err, ref, origin }, 'package copy refused')
         failure = err
@@ -241,20 +278,21 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     throw new HttpError(status, `${message} (đã thử ${tried} bản)`)
   }
 
-  // A package is immutable once held, and two refs can map to one file name because codes and publishers may hold "-".
+  // A package is its manifest once held: only its signature may change. Two refs can map to one file name because codes
+  // and publishers may hold "-". Returns false, or { held, replace } with replace when this copy should take the held one's place.
   async function isHeld(svc, pkg) {
     const ref = refOf(pkg.manifest)
-    const [row] = await gw(svc, `/data/packages?file=eq.${enc(fileNameOf(ref))}&select=code,publisher_id,version,sha256`)
+    const [row] = await gw(svc, `/data/packages?file=eq.${enc(fileNameOf(ref))}&select=code,publisher_id,version,sha256,manifest_sha256,signer`)
     if (!row) return false
     const heldRef = formatRef(row.code, row.publisher_id, row.version)
     if (heldRef !== ref) throw new HttpError(409, `Gói ${ref} trùng tên tệp với gói ${heldRef} đang giữ`)
-    if (row.sha256 !== pkg.sha256) throw new HttpError(409, `Gói ${ref} đã có trong kho với nội dung khác. Gói đã giữ thì không đổi được, hãy phát hành phiên bản mới`)
-    return true
+    if (row.manifest_sha256 !== pkg.manifestSha256) throw new HttpError(409, `Gói ${ref} đã có trong kho với nội dung khác. Gói đã giữ thì không đổi được, hãy phát hành phiên bản mới`)
+    return { held: true, replace: row.sha256 !== pkg.sha256 && outlasts(pkg.signer, row.signer) }
   }
 
-  const obtainSigned = (svc, ref, check = () => {}) => obtain(svc, ref, async (bytes) => {
+  const obtainSigned = (svc, ref, check = () => {}) => obtain(svc, ref, async (bytes, held) => {
     const pkg = readPackage(bytes)
-    await checkSigned(svc, pkg)
+    await checkSigned(svc, pkg, { checkExpiry: !held })
     checkRef(pkg.manifest, ref)
     check(pkg.manifest)
     return pkg
@@ -274,7 +312,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   }
 
   async function keep(svc, { accepted: pkg, bytes, origin, stored, repair }, legislation) {
-    if (stored && !repair) return
+    if (stored && !stored.replace && !repair) return
     const { manifest: m } = pkg
     const file = fileNameOf(refOf(m))
     const storageKey = `packages/${file}`
@@ -284,6 +322,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       body: [{
         code: m.ma, publisher_id: m.nha_phat_hanh, version: m.phien_ban, layer: m.lop, name: m.ten, effective_from: m.hieu_luc_tu,
         reviewed: m.tham_dinh, based_on: m.dua_tren, legislation, manifest: m, signature: pkg.signature, sha256: pkg.sha256,
+        manifest_sha256: pkg.manifestSha256, chain: pkg.chainPem, signer: signerRow(pkg.signer),
         file, storage_key: storageKey, origin_url: origin, fetched_at: new Date().toISOString(),
       }],
     })
@@ -332,7 +371,8 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       return result
     }
     // Fetch ends when the first bytes arrive; later copies of a { ref } are tried inside the verify row.
-    const verify = async (bytes) => {
+    // An upload or a built package does not come through obtain, so whether its ref is held is looked up here.
+    const verify = async (bytes, held) => {
       if (current === 'fetch') {
         finish()
         begin('verify')
@@ -340,7 +380,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       const read = readPackage(bytes)
       ref ??= refOf(read.manifest)
       if (!locked) lock(read.manifest.ma)
-      await checkSigned(svc, read)
+      await checkSigned(svc, read, { checkExpiry: !(held ?? await heldCopy(svc, ref)) })
       checkRef(read.manifest, ref)
       return read
     }
@@ -407,8 +447,9 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     }
   }
 
-  // A release goes through install like any package, so it is checked against the key pinned for this instance.
+  // A release goes through install like any package, so its chain is checked like any other.
   async function release(service, actor) {
+    const { signer } = keys()
     const svc = await bffToken()
     const code = enc(service.identifier)
     const [[installation], held, articles] = await Promise.all([
@@ -424,7 +465,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       const national = baseRef ? (await obtainNational(svc, baseRef)).accepted : null
       return provinceFiles({ ...service, 'x:flow': service['x:flow'] ?? defaultFlow(service.processingTime) }, national, articles)
     })
-    const { ref, code: installed, processKey } = await install({ built: buildPackage(manifest, files, instanceKey()) }, actor, { overwrite: true })
+    const { ref, code: installed, processKey } = await install({ built: await buildPackage(manifest, files, signer) }, actor, { overwrite: true })
     return { code: installed, processKey, ref }
   }
 
@@ -471,26 +512,16 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     return { ref }
   }
 
+  // The instance and the national publisher are trusted through the certificate tree, so no key is written here.
   async function ensureTrust() {
-    const svc = await bffToken()
-    const me = instance()
-    const own = instanceKey()
-    const nationalKey = process.env.NATIONAL_PUBLIC_KEY
     const nationalUrl = process.env.NATIONAL_SOURCE_URL
-    // A wrong key would make every national package fail its signature check, which blames the package, not the setting.
-    if (nationalKey && !isKey(nationalKey)) throw new Error('NATIONAL_PUBLIC_KEY phải là khoá công khai Ed25519 32 byte (mã base64)')
-    const publishers = [{ id: me.id, name: me.publisherName, public_key: own.publicKey, fingerprint: own.fingerprint, added_by: SYSTEM_ACTOR }]
-    if (nationalKey) publishers.push({ ...NATIONAL, public_key: nationalKey, fingerprint: fingerprintOf(nationalKey), added_by: SYSTEM_ACTOR })
-    await gw(svc, '/data/trusted_publishers', { ...upsert, body: publishers })
     if (!nationalUrl) return
-    if (!nationalKey) {
-      log.error('NATIONAL_SOURCE_URL is set without NATIONAL_PUBLIC_KEY; the national source was not added')
-      return
-    }
+    const svc = await bffToken()
     // ignore-duplicates: a restart must not re-enable a source the operator turned off.
     await gw(svc, '/data/package_sources?on_conflict=url', {
       method: 'POST', prefer: 'resolution=ignore-duplicates',
-      body: [{ name: 'Nguồn quốc gia', url: nationalUrl, publisher_id: NATIONAL.id }],
+      // catalog_signed: the national catalog is never accepted unsigned, even on its first refresh.
+      body: [{ name: 'Nguồn quốc gia', url: nationalUrl, publisher_id: NATIONAL.id, catalog_signed: true }],
     })
   }
 
@@ -499,14 +530,15 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const svc = await bffToken()
     const [rows, trusted, installs, articles, kept] = await Promise.all([
       sources.catalogs(),
-      gw(svc, '/data/trusted_publishers?select=id,name'),
+      gw(svc, '/data/trusted_publishers?select=id,name,public_key'),
       gw(svc, '/data/installations?select=service_code,package_ref'),
       gw(svc, '/data/law_articles?select=id&replaced_by=not.is.null'),
       gw(svc, '/data/packages?select=code,publisher_id,version'),
     ])
     // A pulled national package is held but never runs, so it is told apart from one still to fetch.
     const held = new Set(kept.map((p) => formatRef(p.code, p.publisher_id, p.version)))
-    const names = new Map(trusted.map((t) => [t.id, t.name]))
+    const pinned = new Map(trusted.map((t) => [t.id, t]))
+    const ready = pki()
     const running = new Set(installs.map((i) => i.package_ref))
     const replaced = new Set(articles.map((a) => a.id))
     const needle = String(q).trim().slice(0, MAX_QUERY).toLocaleLowerCase('vi')
@@ -530,10 +562,11 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
         if (publisher === own || seen.has(d.ref)) continue
         seen.add(d.ref)
         if (needle && ![d.name, code].some((v) => v.toLocaleLowerCase('vi').includes(needle))) continue
+        const { signature, publisherName } = signatureOf(d, publisher, pinned.get(publisher), ready)
         found.push({
-          ref: d.ref, code, name: d.name, publisher, publisherName: names.get(publisher) ?? publisher, layer: d.layer, version: d.version,
+          ref: d.ref, code, name: d.name, publisher, publisherName, signature, layer: d.layer, version: d.version,
           effectiveFrom: d.effectiveFrom, reviewed: d.reviewed, legalOk: !d.legislation.some((id) => replaced.has(id)), sourceName: source.name,
-          installed: running.has(d.ref), held: held.has(d.ref), trusted: names.has(publisher), provinces: holders.get(code)?.size ?? 0,
+          installed: running.has(d.ref), held: held.has(d.ref), provinces: holders.get(code)?.size ?? 0,
         })
       }
     }
@@ -544,13 +577,17 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const svc = await bffToken()
     const [installs, held, published] = await Promise.all([
       gw(svc, '/data/installations?select=*&order=service_code'),
-      gw(svc, '/data/packages?select=code,publisher_id,version,layer,name,effective_from,reviewed,based_on,file&order=code,version'),
+      gw(svc, '/data/packages?select=code,publisher_id,version,layer,name,effective_from,reviewed,based_on,file,signer&order=code,version'),
       gw(svc, '/data/services?status=eq.xuat-ban&select=code,name&order=code'),
     ])
+    const now = new Date()
     const metaOf = new Map(held.map((p) => [formatRef(p.code, p.publisher_id, p.version), p]))
     const codes = new Set(installs.map((i) => i.service_code))
     return {
-      packages: installs.map((i) => ({ ...i, package: metaOf.get(i.package_ref) ?? null })),
+      packages: installs.map((i) => {
+        const meta = metaOf.get(i.package_ref)
+        return { ...i, package: meta ? { ...meta, expired: Boolean(meta.signer?.notAfter) && new Date(meta.signer.notAfter) < now } : null }
+      }),
       unpackaged: published.filter((s) => !codes.has(s.code)).map(({ code, name }) => ({ code, name })),
       pulled: held.filter((p) => p.publisher_id === NATIONAL.id && !codes.has(p.code))
         .map((p) => ({ ref: formatRef(p.code, p.publisher_id, p.version), code: p.code, name: p.name, version: p.version, effective_from: p.effective_from })),
@@ -652,7 +689,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     // The signed date is part of the package: a schedule for another day gets a package that starts on that day.
     const request = (from) => (reused?.manifest.hieu_luc_tu === from
       ? { ref: refOf(reused.manifest) }
-      : { built: buildPackage({ ...manifest, hieu_luc_tu: from }, files, instanceKey()) })
+      : buildPackage({ ...manifest, hieu_luc_tu: from }, files, keys().signer).then((built) => ({ built })))
     return { ...result, manifest, confirm: null, effectiveFrom: nat.hieu_luc_tu, request }
   }
 
@@ -722,7 +759,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     }
   }
 
-  const apply = (svc, code, planned, from, actor) => keepingDraft(svc, code, () => install(planned.request(from), actor, UPGRADE))
+  const apply = (svc, code, planned, from, actor) => keepingDraft(svc, code, async () => install(await planned.request(from), actor, UPGRADE))
 
   async function preview(code, target) {
     const svc = await bffToken()
@@ -859,7 +896,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     })
   }
 
-  // The previous package comes back through install, so it is fetched, checked against the trusted keys and the guards as any install is.
+  // The previous package comes back through install, so it is fetched, checked and guarded as any install is; it is held, so an expired certificate does not block it.
   async function rollback(code, actor) {
     const svc = await bffToken()
     const [installation] = await gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=package_ref,previous`)
@@ -892,5 +929,78 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     })
   }
 
-  return { install, release, packageInfo, pull, ensureTrust, available, installed, updates, preview, compare, upgrade, applyDue, unschedule, rollback, remove }
+  // A renewed publisher certificate re-signs what this instance published, so installs elsewhere keep a valid chain. Only the
+  // signature and chain change; the newer fetched_at moves the catalog's modified date, so other instances refresh and adopt it.
+  async function resignOwn() {
+    const { signer } = keys()
+    const svc = await bffToken()
+    const rows = await gw(svc, `/data/packages?publisher_id=eq.${enc(instance().id)}&select=code,publisher_id,version,storage_key,manifest_sha256,signer&order=code,version`)
+    const done = []
+    for (const row of rows.filter((r) => r.signer?.path === 'chung-thu' && outlasts(signer, r.signer))) {
+      const ref = formatRef(row.code, row.publisher_id, row.version)
+      try {
+        await withLock(row.code, async () => {
+          const held = Buffer.from(await (await getFile(row.storage_key)).arrayBuffer())
+          // Storage is re-signed only when it still holds the manifest this instance published, signed by a key it trusts.
+          const before = await checkSigned(svc, readPackage(held), { checkExpiry: false })
+          if (before.manifestSha256 !== row.manifest_sha256) throw new Error(`stored package is not the published manifest ${row.manifest_sha256}`)
+          const bytes = await resignPackage(held, signer)
+          const pkg = await checkSigned(svc, readPackage(bytes), { checkExpiry: true })
+          checkRef(pkg.manifest, ref)
+          await putFile(row.storage_key, bytes, 'application/gzip')
+          await gw(svc, `/data/packages?code=eq.${enc(row.code)}&publisher_id=eq.${enc(row.publisher_id)}&version=eq.${enc(row.version)}`, {
+            method: 'PATCH',
+            body: { signature: pkg.signature, sha256: pkg.sha256, chain: pkg.chainPem, signer: signerRow(pkg.signer), fetched_at: new Date().toISOString() },
+          })
+        })
+        done.push(ref)
+      } catch (err) {
+        // A code being installed is re-signed on the next daily run.
+        if (!err.busy) log.error({ err, ref }, 'could not re-sign an own package')
+      }
+    }
+    return done
+  }
+
+  // Another publisher's renewal reaches this instance as a catalog copy of a held manifest whose chain runs longer. It is checked
+  // as a new install would check it and stored through keep, as an install's replacement is.
+  async function adoptResigned() {
+    const { rootPems } = keys()
+    const svc = await bffToken()
+    const [rows, copies] = await Promise.all([
+      gw(svc, '/data/packages?select=code,publisher_id,version,sha256,manifest_sha256,signer,legislation&order=code,publisher_id,version'),
+      sources.copies(),
+    ])
+    const now = new Date()
+    const adopted = []
+    for (const row of rows) {
+      const ref = formatRef(row.code, row.publisher_id, row.version)
+      const longer = copies.filter((c) => c.ref === ref && c.manifestSha256 === row.manifest_sha256 && c.sha256 && c.sha256 !== row.sha256 && c.chain
+        && outlasts(chainStatus({ chainPem: c.chain, publisherId: row.publisher_id, rootPems, now }), row.signer))
+      for (const copy of longer) {
+        try {
+          const kept = await withLock(row.code, async () => {
+            const bytes = await sources.download(copy.url)
+            const pkg = await checkSigned(svc, readPackage(bytes), { checkExpiry: true })
+            checkRef(pkg.manifest, ref)
+            const stored = await isHeld(svc, pkg)
+            if (!stored?.replace) return false
+            await keep(svc, { accepted: pkg, bytes, origin: copy.url, stored }, row.legislation)
+            return true
+          })
+          if (kept) {
+            adopted.push(ref)
+            break
+          }
+        } catch (err) {
+          // A code being installed is looked at again on the next refresh.
+          if (err.busy) break
+          log.error({ err, ref, origin: copy.url }, 'could not adopt a re-signed package copy')
+        }
+      }
+    }
+    return adopted
+  }
+
+  return { install, release, packageInfo, pull, ensureTrust, available, installed, updates, preview, compare, upgrade, applyDue, unschedule, rollback, remove, resignOwn, adoptResigned }
 }

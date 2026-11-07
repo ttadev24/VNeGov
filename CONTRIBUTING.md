@@ -48,6 +48,7 @@ Việc phù hợp cho người mới có nhãn `good first issue` ở mục Issu
 | Lệnh | Khi nào |
 |---|---|
 | `cd app && npm test` | Luôn luôn |
+| `cd app && npm run lint` | Luôn luôn (chặn `web/` import `server/` và ngược lại) |
 | `pipx run reuse lint` | Luôn luôn |
 | `./scripts/test-sql.sh` | Có đổi `app/sql/` (cần hệ thống đang chạy) |
 | `./scripts/smoke.sh` | Có đổi Tầng 1 |
@@ -55,7 +56,7 @@ Việc phù hợp cho người mới có nhãn `good first issue` ở mục Issu
 | `./scripts/test-federation.sh` | Có đổi gói, nguồn hoặc Kho (dựng ba stack, **xoá dữ liệu** của `hcm` và `dong-nai`, mất vài phút) |
 | `./scripts/eval-assistant.sh` | Có đổi prompt, truy xuất, kiểm tra trích dẫn, dữ liệu địa giới hoặc điều luật; ghi kết quả vào `docs/danh-gia-tro-ly.md` |
 
-CI trên GitHub chạy unit test, `reuse lint`, và smoke Tầng 1 cùng kiểm thử SQL; CI không có GPU nên không chạy e2e và bộ đánh giá.
+CI trên GitHub chạy unit test, `npm run lint`, `reuse lint`, và smoke Tầng 1 cùng kiểm thử SQL; CI không có GPU nên không chạy e2e và bộ đánh giá.
 
 ## Gửi thay đổi
 

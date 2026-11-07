@@ -242,6 +242,7 @@ export default function DesignerPage() {
   const [errors, setErrors] = useState([])
   const [notice, setNotice] = useState('')
   const [asking, setAsking] = useState(null) // 'publish' | 'discard': the in-page confirmation being shown
+  const [signer, setSigner] = useState(null) // the certificate a release is signed with: null while loading, false when unreadable
   const [saved, setSaved] = useState('') // the service as last opened or saved, to tell unsaved edits
   const [query, setQuery] = useState('')
   const [found, setFound] = useState([])
@@ -322,6 +323,15 @@ export default function DesignerPage() {
       setSaved(JSON.stringify(next))
     }
   })
+
+  // Read each time the publish question opens, so a renewed certificate shows up without reloading the page.
+  useEffect(() => {
+    if (asking !== 'publish') return
+    let live = true
+    setSigner(null)
+    api('/packages/signer').then((r) => live && setSigner(r), () => live && setSigner(false))
+    return () => { live = false }
+  }, [asking])
 
   const publishNow = () => run('Đang xuất bản…', async () => {
     setAsking(null)
@@ -468,6 +478,13 @@ export default function DesignerPage() {
                         ? `Thủ tục đang chạy gói ${row.package.ref} của nhà phát hành khác. Xuất bản sẽ thay gói đó bằng gói của chính đơn vị bạn; `
                         : 'Bản này thay bản đang dùng; '}
                       người dân hỏi và nộp hồ sơ theo bản mới ngay.
+                    </small>
+                  )}
+                  {asking === 'publish' && signer !== null && (
+                    <small role="status">
+                      {signer && !signer.reason
+                        ? `Sẽ ký bằng: ${signer.cn}, chứng thư đến ${fmtDate(signer.notAfter)}`
+                        : `Chưa đọc được chứng thư ký${signer?.reason ? `: ${signer.reason}` : ''}`}
                     </small>
                   )}
                   <div className="choices">

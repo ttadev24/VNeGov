@@ -20,25 +20,32 @@
 import { gw, bffToken } from './platform.js'
 
 const REFRESH_EVERY = 15
+const RENEW_EVERY = 1440
 
 // Same chain as startWorker: the next tick is armed only after this one ends, so two never overlap.
-export function startPackageTicker(store, sources, log, { intervalMs = 60000 } = {}) {
+// Re-signing follows every renewal check, not only a renewal: it touches only packages signed by an older certificate, so a failed
+// or skipped one is retried the next day, and start-up catches a renewal ensurePki made at boot.
+export function startPackageTicker(store, sources, log, { intervalMs = 60000, renew = async () => {} } = {}) {
   let ticks = 0
   let timer = null
   let stopped = false
+  const step = async (work, message) => {
+    try {
+      return await work()
+    } catch (e) {
+      log.error({ err: e, detail: e.detail }, message)
+    }
+  }
   const tick = async () => {
     ticks += 1
-    try {
-      await store.applyDue(new Date())
-    } catch (e) {
-      log.error({ err: e, detail: e.detail }, 'scheduled package upgrades failed')
+    if ((ticks - 1) % RENEW_EVERY === 0) {
+      await step(renew, 'publisher certificate renewal failed')
+      await step(() => store.resignOwn(), 're-signing own packages failed')
     }
+    await step(() => store.applyDue(new Date()), 'scheduled package upgrades failed')
     if (ticks % REFRESH_EVERY === 0) {
-      try {
-        await sources.refresh()
-      } catch (e) {
-        log.error({ err: e, detail: e.detail }, 'package source refresh failed')
-      }
+      await step(() => sources.refresh(), 'package source refresh failed')
+      await step(() => store.adoptResigned(), 'adopting re-signed packages failed')
     }
     if (!stopped) timer = setTimeout(tick, intervalMs)
   }

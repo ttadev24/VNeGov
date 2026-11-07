@@ -22,19 +22,21 @@ import { parse, stringify } from 'yaml'
 import { CODE } from './designer.js'
 import { HttpError, isCalendarDate } from './forms.js'
 import { packTar, unpackTar } from './tar.js'
+import { isOutside, verifyChainSigned } from './trust.js'
 
 export const LIMITS = { archive: 10485760, unpacked: 31457280 }
 export const NATIONAL = { id: 'quoc-gia', name: 'Bộ Tư pháp (mô phỏng)' }
 
 const PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex')
 const SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex')
-const PUBLISHER = /^[a-z0-9-]{2,30}$/
+export const PUBLISHER = /^[a-z0-9-]{2,30}$/
 const VERSION = /^\d+\.\d+\.\d+$/
 const REF = /^([^/@]+)\/([^/@]+)@([^/@]+)$/
 const PDF = /^nguon\/[a-z0-9][a-z0-9.-]*\.pdf$/
 const NATIONAL_FILES = new Set(['thu-tuc.yaml'])
 const PROVINCE_FILES = new Set(['thu-tuc.yaml', 'luong.yaml', 'to-khai.yaml', 'giay-ket-qua.yaml', 'ghi-de.yaml', 'thu-tuc.jsonld'])
-const META = new Set(['manifest.yaml', 'manifest.sig'])
+const REQUIRED_META = ['manifest.yaml', 'manifest.sig']
+const META = new Set([...REQUIRED_META, 'manifest.chain.pem'])
 
 const sha256Hex = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
@@ -50,18 +52,27 @@ export function keyFromSeed(seedB64) {
   return { sign: (bytes) => sign(null, bytes, privateKey).toString('base64'), publicKey, fingerprint: fingerprintOf(publicKey) }
 }
 
-// Read per call, so an app without a signing seed still starts and tests can change the environment.
-export const instanceKey = () => keyFromSeed(process.env.PACKAGE_SIGNING_SEED ?? '')
-
-export function buildPackage(manifest, files, key) {
+export async function buildPackage(manifest, files, signer) {
   const tep = {}
   for (const name of [...files.keys()].sort()) tep[name] = `sha256:${sha256Hex(files.get(name))}`
   const manifestBytes = Buffer.from(stringify({ ...manifest, tep }, { lineWidth: 0 }))
-  return packTar([
+  return packTar([...(await signedMeta(manifestBytes, signer)), ...files])
+}
+
+async function signedMeta(manifestBytes, signer) {
+  const signature = await signer.sign(manifestBytes)
+  return [
     ['manifest.yaml', manifestBytes],
-    ['manifest.sig', Buffer.from(key.sign(manifestBytes) + '\n')],
-    ...files,
-  ])
+    ['manifest.sig', Buffer.from(signature + '\n')],
+    ...(signer.chainPem ? [['manifest.chain.pem', Buffer.from(signer.chainPem)]] : []),
+  ]
+}
+
+// Keeps the manifest bytes and every file; only the signature and chain change, so the identity hash holds.
+export async function resignPackage(gz, signer) {
+  const all = unpackTar(gz, { maxBytes: LIMITS.unpacked })
+  const rest = [...all].filter(([name]) => !META.has(name))
+  return packTar([...(await signedMeta(all.get('manifest.yaml'), signer)), ...rest])
 }
 
 export function parseRef(ref) {
@@ -146,7 +157,7 @@ function checkHashes(tep, files) {
 export function readPackage(gz) {
   if (gz.length > LIMITS.archive) throw new HttpError(400, `Gói lớn hơn ${LIMITS.archive / 1048576} MB`)
   const all = unpackTar(gz, { maxBytes: LIMITS.unpacked })
-  for (const name of META) {
+  for (const name of REQUIRED_META) {
     if (!all.has(name)) throw new HttpError(400, `Gói thiếu ${name}`)
   }
   const manifestBytes = all.get('manifest.yaml')
@@ -164,6 +175,8 @@ export function readPackage(gz) {
     files,
     data,
     manifestBytes,
+    manifestSha256: `sha256:${sha256Hex(manifestBytes)}`,
+    chainPem: all.has('manifest.chain.pem') ? all.get('manifest.chain.pem').toString('utf8') : null,
     signature: all.get('manifest.sig').toString('latin1').trim(),
     sha256: `sha256:${sha256Hex(gz)}`,
   }
@@ -176,4 +189,22 @@ export function verifySignature(pkg, publicKeyB64) {
   if (raw.length !== 32 || signature.length !== 64) fail()
   const publicKey = createPublicKey({ key: Buffer.concat([SPKI_PREFIX, raw]), format: 'der', type: 'spki' })
   if (!verify(null, pkg.manifestBytes, publicKey, signature)) fail()
+}
+
+export async function verifyPackage(pkg, { rootPems, trustedKey, now, checkExpiry }) {
+  const id = pkg.manifest.nha_phat_hanh
+  if (pkg.chainPem) {
+    return verifyChainSigned({
+      bytes: pkg.manifestBytes, signature: pkg.signature, chainPem: pkg.chainPem, publisherId: id, rootPems, now, checkExpiry,
+    })
+  }
+  if (!isOutside(id)) {
+    throw new HttpError(400, `Mã «${id}» thuộc cây chứng thư; nhà phát hành ngoài gốc phải dùng mã bắt đầu bằng ngoai-.`)
+  }
+  const publicKey = await trustedKey(id)
+  if (!publicKey) {
+    throw new HttpError(400, `Nhà phát hành "${id}" chưa được tin cậy. Hãy đối chiếu dấu vân tay của nhà phát hành này rồi cài lại`)
+  }
+  verifySignature(pkg, publicKey)
+  return { path: 'dau-van-tay', publicKey, fingerprint: fingerprintOf(publicKey) }
 }

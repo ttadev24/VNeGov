@@ -119,3 +119,40 @@ test('vaultFromEnv names the missing variables', () => {
   assert.throws(() => vaultFromEnv({}), /BAO_APP_ROLE_ID và BAO_APP_SECRET_ID phải có trong \.env: chạy scripts\/init-env\.sh/)
   assert.ok(vaultFromEnv({ BAO_APP_ROLE_ID: 'a', BAO_APP_SECRET_ID: 'b' }).read)
 })
+
+test('login answering non-JSON throws VaultError, not SyntaxError', async () => {
+  const bad = { status: 200, ok: true, json: async () => { throw new SyntaxError('Unexpected token <') } }
+  const { f } = fake(bad)
+  await assert.rejects(make(f).read('x'), (e) => e instanceof VaultError && !(e instanceof SyntaxError))
+})
+
+test('login without auth.client_token throws VaultError', async () => {
+  const { f } = fake(json(200, {}))
+  await assert.rejects(make(f).read('x'), (e) => e instanceof VaultError && /client token/.test(e.message))
+})
+
+test('two concurrent 403s log in once and keep the fresh token', async () => {
+  const calls = []
+  let logins = 0
+  let release
+  const held = new Promise((r) => { release = r })
+  const f = async (url, opts) => {
+    calls.push({ url, ...opts })
+    if (url.endsWith('/login')) return json(200, { auth: { client_token: `tok-${++logins}` } })
+    const stale = opts.headers['X-Vault-Token'] === 'tok-1' // the token the server has since revoked
+    if (url.endsWith('/slow') && stale) { await held; return json(403) } // answers late
+    if (url.endsWith('/fast') && stale) return json(403)
+    return json(200, { data: {} })
+  }
+  const v = make(f)
+  await v.read('warm')
+  const slow = v.read('slow') // sent with tok-1, its 403 is held back
+  await v.read('fast') // 403 at once, logs in again, token is now tok-2
+  assert.equal(logins, 2)
+  release()
+  await slow
+  assert.equal(logins, 2, 'the late 403 must not trigger another login')
+  await v.read('after')
+  assert.equal(logins, 2)
+  assert.equal(calls.at(-1).headers['X-Vault-Token'], 'tok-2')
+})
