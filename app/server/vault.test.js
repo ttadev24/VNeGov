@@ -119,3 +119,32 @@ test('vaultFromEnv names the missing variables', () => {
   assert.throws(() => vaultFromEnv({}), /BAO_APP_ROLE_ID và BAO_APP_SECRET_ID phải có trong \.env: chạy scripts\/init-env\.sh/)
   assert.ok(vaultFromEnv({ BAO_APP_ROLE_ID: 'a', BAO_APP_SECRET_ID: 'b' }).read)
 })
+
+test('login answering non-JSON throws VaultError, not SyntaxError', async () => {
+  const bad = { status: 200, ok: true, json: async () => { throw new SyntaxError('Unexpected token <') } }
+  const { f } = fake(bad)
+  await assert.rejects(make(f).read('x'), (e) => e instanceof VaultError && !(e instanceof SyntaxError))
+})
+
+test('login without auth.client_token throws VaultError', async () => {
+  const { f } = fake(json(200, {}))
+  await assert.rejects(make(f).read('x'), (e) => e instanceof VaultError && /client token/.test(e.message))
+})
+
+test('two concurrent 403s log in once and keep the fresh token', async () => {
+  const calls = []
+  let logins = 0
+  const f = async (url, opts) => {
+    calls.push({ url, ...opts })
+    if (url.endsWith('/login')) return json(200, { auth: { client_token: `tok-${++logins}` } })
+    return opts.headers['X-Vault-Token'] === 'tok-1' ? json(403) : json(200, { data: {} })
+  }
+  const v = make(f)
+  await v.read('warm')
+  await Promise.all([v.read('a'), v.read('b')])
+  assert.equal(logins, 2)
+  assert.ok(calls.every((c) => c.headers?.['X-Vault-Token'] !== null))
+  await v.read('c')
+  assert.equal(calls.at(-1).headers['X-Vault-Token'], 'tok-2')
+  assert.equal(logins, 2)
+})
