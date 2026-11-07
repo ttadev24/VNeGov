@@ -17,8 +17,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
-# Noto Serif (OFL-1.1) from the official notofonts repo, pinned to a commit and checked by sha256.
 FROM alpine:3.22 AS fonts
+# Noto Serif (OFL-1.1) from the official notofonts repo, pinned to a commit and checked by sha256.
 ARG NOTO_COMMIT=31c61988e76a48706c4a96a872fc3178dbd82121
 WORKDIR /fonts
 RUN for w in Regular Bold; do wget -q "https://raw.githubusercontent.com/notofonts/notofonts.github.io/${NOTO_COMMIT}/fonts/NotoSerif/unhinted/ttf/NotoSerif-$w.ttf"; done \
