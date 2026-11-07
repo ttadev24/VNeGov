@@ -41,7 +41,7 @@ import designerRoutes from './routes/designer.js'
 import packageRoutes from './routes/packages.js'
 import pkiRoutes from './routes/pki.js'
 import { vaultFromEnv } from './vault.js'
-import { ensurePki } from './pki.js'
+import { ensurePki, renewPublisher } from './pki.js'
 import { LIMITS } from './package.js'
 import { createSources } from './sources.js'
 import { createPackageStore } from './packageStore.js'
@@ -127,5 +127,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   await waitForPlatform(app)
   startWorker('issue-document', issueHandler(app.log), app.log)
   startWorker('ai-notes', aiNotesHandler(app.log), app.log)
-  startPackageTicker(app.packageStore, app.packageSources, app.log)
+  // The ticker checks the publisher certificate daily; a renewed one signs from then on.
+  const renew = async () => {
+    const { signer, publisher, renewed } = await renewPublisher(vaultFromEnv(), process.env, app.pki)
+    if (renewed) {
+      app.pki = { ...app.pki, signer, publisher }
+      app.log.info({ notAfter: signer.notAfter }, 'publisher certificate renewed')
+    }
+  }
+  startPackageTicker(app.packageStore, app.packageSources, app.log, { renew })
 }

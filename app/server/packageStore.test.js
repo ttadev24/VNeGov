@@ -1670,6 +1670,7 @@ test('the ticker applies due upgrades on each tick, refreshes the sources every 
       if (seen.length === 1) throw new Error('gateway down')
       return []
     },
+    resignOwn: async () => [],
   }
   const sources = {
     refresh: async () => {
@@ -1692,6 +1693,88 @@ test('the ticker applies due upgrades on each tick, refreshes the sources every 
   t.mock.timers.tick(100)
   await flush()
   assert.equal(seen.length, ticks, 'stop() ends the chain')
+})
+
+const HCM_NOT_AFTER = new Date(new X509Certificate(fx('nha-phat-hanh-hcm')).validTo).toISOString()
+const OLD_SIGNER = { path: 'chung-thu', cn: HCM_CN, chain: [], notAfter: '2021-01-01T00:00:00.000Z' }
+const renewedPki = (signer = hcmKey) => () => ({ rootPems: ROOTS, signer: { ...signer, notAfter: HCM_NOT_AFTER } })
+const OLD_HCM = await provincePackage({ key: expiredHcmKey })
+const CURRENT_HCM_12 = await provincePackage({ manifestOver: { phien_ban: '1.2.0' } })
+const OLD_DN = await buildPackage(manifest({ nha_phat_hanh: 'dong-nai' }), provinceFiles(), dongNaiKey)
+const ownWorld = (signer) => world({
+  ...hold(
+    [OLD_HCM, { signer: OLD_SIGNER, fetched_at: '2026-01-01T00:00:00.000Z' }],
+    [CURRENT_HCM_12, { signer: { ...OLD_SIGNER, notAfter: HCM_NOT_AFTER } }],
+    [OLD_DN, { signer: { ...OLD_SIGNER, cn: 'Sở Tư pháp Đồng Nai' } }],
+  ),
+  pki: renewedPki(signer),
+})
+
+test('resignOwn re-signs only this instance packages whose certificate is older', async (t) => {
+  asInstance(t, 'hcm')
+  const w = ownWorld()
+  assert.deepEqual(await w.store.resignOwn(), [REF])
+  assert.deepEqual(puts(w), [`packages/${CODE}-hcm-1.0.0.tar.gz`])
+  const row = w.tables.packages.find((p) => p.version === '1.0.0' && p.publisher_id === 'hcm')
+  const now = readPackage(w.stored.get(row.storage_key))
+  assert.deepEqual([row.sha256, row.signature, row.chain, row.signer.notAfter], [now.sha256, now.signature, hcmKey.chainPem, HCM_NOT_AFTER])
+  assert.ok(new Date(row.fetched_at) > new Date('2026-01-01'), 'the catalog modified date moves on')
+  assert.equal(w.tables.packages.find((p) => p.publisher_id === 'dong-nai').sha256, readPackage(OLD_DN).sha256)
+  assert.equal(w.tables.packages.find((p) => p.version === '1.2.0').sha256, readPackage(CURRENT_HCM_12).sha256)
+  assert.deepEqual(await w.store.resignOwn(), [], 'a second run has nothing left to re-sign')
+})
+
+test('a re-signed package keeps its manifest hash and verifies with the new chain', async (t) => {
+  asInstance(t, 'hcm')
+  const w = ownWorld()
+  await w.store.resignOwn()
+  const pkg = readPackage(w.stored.get(`packages/${CODE}-hcm-1.0.0.tar.gz`))
+  assert.equal(pkg.manifestSha256, readPackage(OLD_HCM).manifestSha256)
+  const signer = await verifyPackage(pkg, { rootPems: ROOTS, checkExpiry: true })
+  assert.deepEqual([signer.path, signer.notAfter], ['chung-thu', HCM_NOT_AFTER])
+  // A signature that does not verify is never written over the held copy.
+  const forged = ownWorld(forgedHcm)
+  assert.deepEqual([await forged.store.resignOwn(), puts(forged)], [[], []])
+  assert.equal(forged.errors.length, 1)
+})
+
+test('resignOwn skips a code being installed', async (t) => {
+  asInstance(t, 'hcm')
+  const w = ownWorld()
+  const running = w.store.install({ upload: CURRENT_HCM_12 }, 'quantri', {}).catch(() => {})
+  assert.deepEqual(await w.store.resignOwn(), [])
+  await running
+  assert.deepEqual(w.errors.filter(([, message]) => message === 'could not re-sign an own package'), [])
+  assert.deepEqual(await w.store.resignOwn(), [REF], 'the next run re-signs it')
+})
+
+test('the ticker renews the publisher once a day and re-signs when renewed', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const log = []
+  let renewals = 0
+  const store = {
+    applyDue: async () => { log.push('due') },
+    resignOwn: async () => { log.push('resign') },
+  }
+  const sources = { refresh: async () => { log.push('refresh') } }
+  const renew = async () => {
+    renewals += 1
+    log.push('renew')
+    return renewals === 2
+  }
+  const ticker = startPackageTicker(store, sources, { error: () => {} }, { intervalMs: 10, renew })
+  for (let i = 0; i < 1441; i++) {
+    await flush()
+    t.mock.timers.tick(10)
+  }
+  await flush()
+  ticker.stop()
+  const ticks = log.filter((s) => s === 'due').length
+  assert.ok(ticks > 1440, `ticked ${ticks} times`)
+  assert.equal(renewals, 2, 'once at start and once a day after')
+  assert.deepEqual(log.slice(0, 3), ['renew', 'resign', 'due'], 'start-up re-signs whatever the renewal says')
+  assert.equal(log.filter((s) => s === 'resign').length, 2)
+  assert.deepEqual(log.slice(log.lastIndexOf('renew'), log.lastIndexOf('renew') + 2), ['renew', 'resign'])
 })
 
 // HCM runs a three-step, eight-hour flow on national 1.0.0; the versions it is compared with come from the sources.

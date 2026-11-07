@@ -172,6 +172,15 @@ test('the signature is computed once per catalog content', async (t) => {
   assert.equal(signer.calls, 1)
 })
 
+test('a renewed signer signs the same catalog again', async (t) => {
+  let signer = fakeSigner()
+  const { app } = await setup(t, { tables: catalogTables(), pki: () => ({ signer }) })
+  await app.inject({ method: 'GET', url: '/packages/catalog.jsonld.sig' })
+  signer = Object.assign(fakeSigner(), { chainPem: fx('nha-phat-hanh-hcm') })
+  await app.inject({ method: 'GET', url: '/packages/catalog.jsonld.sig' })
+  assert.equal(signer.calls, 1, 'a signature of the old key never goes out with the new chain')
+})
+
 test('catalog.jsonld.sig answers 503 while the signer is not ready, the catalog still answers', async (t) => {
   const { app } = await setup(t, { tables: catalogTables(), ...withSigner(null) })
   assert.equal((await app.inject({ method: 'GET', url: '/packages/catalog.jsonld.sig' })).statusCode, 503)

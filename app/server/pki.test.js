@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { X509Certificate, createHash } from 'node:crypto'
 import {
-  pemToDerB64, derB64ToPem, chainsTo, createSigner, cnOf, trustRoots, ensureConfig, ensureProvinceCa, ensureLeaf, ownsRoot,
+  pemToDerB64, derB64ToPem, chainsTo, createSigner, cnOf, trustRoots, ensureConfig, ensureProvinceCa, ensureLeaf, ownsRoot, renewPublisher,
 } from './pki.js'
 
 const fx = (name) => readFileSync(new URL(`./fixtures/pki/${name}.pem`, import.meta.url), 'utf8')
@@ -254,6 +254,26 @@ test('ensureLeaf rotates and reissues when the certificate expires within 30 day
   ])
   assert.equal(key.latest_version, 2)
   assert.ok(key.keys[2].certificate_chain)
+})
+
+test('renewPublisher keeps the signer while the certificate lasts and builds a new one once renewed', async () => {
+  const { vault, key } = leafVault()
+  const env = { INSTANCE_ID: 'hcm', INSTANCE_NAME: 'TP.HCM' }
+  const publisher = await ensureLeaf(vault, LEAF_OPTS)
+  const signer = createSigner(vault, { key: 'nha-phat-hanh-hcm', leaf: publisher, rootPems: [ROOT] })
+  const pki = { rootPems: [ROOT], publisher, signer }
+  const kept = await renewPublisher(vault, env, pki)
+  assert.deepEqual([kept.renewed, kept.signer], [false, signer])
+
+  // The stored certificate ends within 30 days: OpenBao issues a new one on a new key version.
+  key.keys[1].certificate_chain = [fx('nha-phat-hanh-hcm-het-han'), CA, ROOT].join('\n')
+  const old = { ...pki, publisher: { certPem: fx('nha-phat-hanh-hcm-het-han'), chainPems: [CA, ROOT] } }
+  const renewed = await renewPublisher(vault, env, old)
+  assert.equal(renewed.renewed, true)
+  assert.equal(key.latest_version, 2)
+  assert.equal(renewed.publisher.certPem, LEAF)
+  assert.equal(renewed.signer.notAfter, new Date(new X509Certificate(LEAF).validTo).toISOString())
+  assert.equal(renewed.signer.chainPem, `${LEAF.trim()}\n${CA.trim()}\n`)
 })
 
 test('trustRoots reads TRUST_ROOTS before the local root', async () => {

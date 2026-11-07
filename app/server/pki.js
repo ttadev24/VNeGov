@@ -214,6 +214,19 @@ export function createSigner(vault, { key, leaf, rootPems }) {
 // The same values OpenBao's self-init takes as false for this variable (strconv.ParseBool).
 export const ownsRoot = (env) => !['false', 'f', '0'].includes(String(env.OPENBAO_OWNS_ROOT ?? '').toLowerCase())
 
+const publisherLeaf = (env) => {
+  const id = env.INSTANCE_ID ?? 'hcm'
+  return { key: `nha-phat-hanh-${id}`, mount: 'pki-tinh', cn: `Sở Tư pháp ${env.INSTANCE_NAME ?? 'TP.HCM'}`, uri: `urn:vnegov:nha-phat-hanh:${id}`, ttl: '17520h' }
+}
+
+// ensureLeaf issues a new certificate once fewer than 30 days are left; only then does the signer change.
+export async function renewPublisher(vault, env, pki, { now } = {}) {
+  const leaf = publisherLeaf(env)
+  const publisher = await ensureLeaf(vault, { ...leaf, now })
+  if (samePem(publisher.certPem, pki.publisher.certPem)) return { signer: pki.signer, publisher: pki.publisher, renewed: false }
+  return { signer: createSigner(vault, { key: leaf.key, leaf: publisher, rootPems: pki.rootPems }), publisher, renewed: true }
+}
+
 export async function ensurePki(vault, env = process.env, { fetch: doFetch = fetch } = {}) {
   const instanceId = env.INSTANCE_ID ?? 'hcm'
   const instanceName = env.INSTANCE_NAME ?? 'TP.HCM'
@@ -224,13 +237,8 @@ export async function ensurePki(vault, env = process.env, { fetch: doFetch = fet
     ? { url: env.BAO_FEDERATION_URL, roleId: env.BAO_FEDERATION_ROLE_ID, secretId: env.BAO_FEDERATION_SECRET_ID }
     : undefined
   const provinceCa = await ensureProvinceCa(vault, { instanceId, instanceName, roots: rootPems, federation, ownsRoot: owns, fetch: doFetch })
-  const publisher = await ensureLeaf(vault, {
-    key: `nha-phat-hanh-${instanceId}`,
-    mount: 'pki-tinh',
-    cn: `Sở Tư pháp ${instanceName}`,
-    uri: `urn:vnegov:nha-phat-hanh:${instanceId}`,
-    ttl: '17520h',
-  })
-  const signer = createSigner(vault, { key: `nha-phat-hanh-${instanceId}`, leaf: publisher, rootPems })
+  const leaf = publisherLeaf(env)
+  const publisher = await ensureLeaf(vault, leaf)
+  const signer = createSigner(vault, { key: leaf.key, leaf: publisher, rootPems })
   return { rootPems, provinceCa, publisher, signer }
 }

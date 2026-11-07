@@ -22,7 +22,7 @@ import { publish, validateService } from './designer.js'
 import { GENERIC_ERROR, HttpError, refuse } from './forms.js'
 import { instance } from './instance.js'
 import { LOCKED_FIELDS, compose, defaultFlow, diffServices, guardErrors, lockedValues, provinceFiles } from './layers.js'
-import { NATIONAL, buildPackage, bumpMinor, compareVersions, fileNameOf, formatRef, parseRef, readPackage, refOf, verifyPackage } from './package.js'
+import { NATIONAL, buildPackage, bumpMinor, compareVersions, fileNameOf, formatRef, parseRef, readPackage, refOf, resignPackage, verifyPackage } from './package.js'
 import { cachedPackages } from './sources.js'
 
 export const STEPS = ['fetch', 'verify', 'schema', 'compose', 'guards', 'deploy', 'ledger']
@@ -906,5 +906,35 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     })
   }
 
-  return { install, release, packageInfo, pull, ensureTrust, available, installed, updates, preview, compare, upgrade, applyDue, unschedule, rollback, remove }
+  // A renewed publisher certificate re-signs what this instance published, so installs elsewhere keep a valid chain. Only the
+  // signature and chain change; the newer fetched_at moves the catalog's modified date, so other instances refresh and adopt it.
+  async function resignOwn() {
+    const { signer } = keys()
+    const svc = await bffToken()
+    const rows = await gw(svc, `/data/packages?publisher_id=eq.${enc(instance().id)}&select=code,publisher_id,version,storage_key,signer&order=code,version`)
+    const done = []
+    for (const row of rows.filter((r) => r.signer?.path === 'chung-thu' && outlasts(signer, r.signer))) {
+      const ref = formatRef(row.code, row.publisher_id, row.version)
+      try {
+        await withLock(row.code, async () => {
+          const held = Buffer.from(await (await getFile(row.storage_key)).arrayBuffer())
+          const bytes = await resignPackage(held, signer)
+          const pkg = await checkSigned(svc, readPackage(bytes), { checkExpiry: true })
+          checkRef(pkg.manifest, ref)
+          await putFile(row.storage_key, bytes, 'application/gzip')
+          await gw(svc, `/data/packages?code=eq.${enc(row.code)}&publisher_id=eq.${enc(row.publisher_id)}&version=eq.${enc(row.version)}`, {
+            method: 'PATCH',
+            body: { signature: pkg.signature, sha256: pkg.sha256, chain: pkg.chainPem, signer: signerRow(pkg.signer), fetched_at: new Date().toISOString() },
+          })
+        })
+        done.push(ref)
+      } catch (err) {
+        // A code being installed is re-signed on the next daily run.
+        if (!err.busy) log.error({ err, ref }, 'could not re-sign an own package')
+      }
+    }
+    return done
+  }
+
+  return { install, release, packageInfo, pull, ensureTrust, available, installed, updates, preview, compare, upgrade, applyDue, unschedule, rollback, remove, resignOwn }
 }

@@ -73,14 +73,14 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
   app.get('/packages/catalog.jsonld', { config: PUBLIC_LIMIT }, async (_req, reply) =>
     reply.type('application/ld+json').send(await catalogBytes()))
 
-  // Signing is a call to OpenBao, so only a changed catalog is signed again.
-  let last = { sha256: null, signature: null }
+  // Signing is a call to OpenBao, so only a changed catalog or a renewed signer signs again.
+  let last = { sha256: null, signer: null, signature: null }
   app.get('/packages/catalog.jsonld.sig', { config: PUBLIC_LIMIT }, async () => {
     const ready = pki?.()
     if (!ready) throw new HttpError(503, 'Kho khoá chưa sẵn sàng, chưa ký được danh mục.')
     const bytes = Buffer.from(await catalogBytes())
     const sha256 = createHash('sha256').update(bytes).digest('hex')
-    if (last.sha256 !== sha256) last = { sha256, signature: await ready.signer.sign(bytes) }
+    if (last.sha256 !== sha256 || last.signer !== ready.signer) last = { sha256, signer: ready.signer, signature: await ready.signer.sign(bytes) }
     return { sha256, signature: last.signature, chain: ready.signer.chainPem }
   })
 
