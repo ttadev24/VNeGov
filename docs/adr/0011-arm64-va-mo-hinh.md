@@ -33,18 +33,18 @@ Lệnh: `docker buildx imagetools inspect <image> | grep -c 'linux/arm64'` (số
 
 | Image | Dùng ở | arm64 |
 |---|---|---|
-| `pgvector/pgvector:pg17` | `docker-compose.yml`, `app/compose.yml` | có (1) |
-| `quay.io/keycloak/keycloak:26.0` | `docker-compose.yml` | có (1) |
+| `pgvector/pgvector:0.8.7-pg17` | `docker-compose.yml`, `app/compose.yml` | có (1) |
+| `quay.io/keycloak/keycloak:26.0.8` | `docker-compose.yml` | có (1) |
 | `curlimages/curl:8.11.1` | `docker-compose.yml`, `scripts/load-ask.sh` | có (1) |
 | `postgrest/postgrest:v12.2.3` | `docker-compose.yml` | có (1) |
 | `flowable/flowable-rest:7.1.0` | `docker-compose.yml` | có (1) |
 | `chrislusf/seaweedfs:3.80` | `docker-compose.yml` | có (1) |
 | `apache/apisix:3.11.0-debian` | `docker-compose.yml` | có (1) |
 | `ollama/ollama:0.12.6` | `app/compose.yml` | có (1) |
-| `alpine:3.22` | `app/Dockerfile` (tầng font) | có (1) |
-| `node:22-alpine` | `app/Dockerfile` | có (1) |
+| `alpine:3.22.8` | `app/Dockerfile` (tầng font) | có (1) |
+| `node:22.23.4-alpine` | `app/Dockerfile`, `scripts/init-instance.sh` | có (1) |
 
-**Quyết định:** mọi image đều có bản `linux/arm64`, nên không thay image nào và không thêm bước `build:`. Image `app` được build tại chỗ từ `node:22-alpine`, nên trên GX10 nó tự build cho arm64.
+**Quyết định:** mọi image đều có bản `linux/arm64`, nên không thay image nào và không thêm bước `build:`. Image `app` được build tại chỗ từ `node:22.23.4-alpine`, nên trên GX10 nó tự build cho arm64.
 
 Giới hạn của lần kiểm tra này: manifest chỉ cho biết có bản arm64, không chứng minh bản đó chạy đúng. Máy phát triển không có qemu/binfmt (`docker run --platform linux/arm64 ... ollama --version` báo `exec format error`), và không image nào phải thay, nên không chạy thử image arm64 nào. Việc chạy thật do danh sách kiểm tra trên GX10 đảm nhận.
 

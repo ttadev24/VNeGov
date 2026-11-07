@@ -92,7 +92,7 @@ SOURCE_PORT=8300'
 # The provinces pin the national source's public key. The seed reaches the container through
 # the environment, not the command line, so it never shows in a process list.
 seed=$(grep '^PACKAGE_SIGNING_SEED=' .env.quoc-gia | cut -d= -f2-)
-national_key=$(SEED=$seed docker run --rm -e SEED node:22-alpine node -e "
+national_key=$(SEED=$seed docker run --rm -e SEED node:22.23.4-alpine node -e "
 const c = require('crypto')
 const pkcs8 = Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.from(process.env.SEED, 'base64')])
 const key = c.createPrivateKey({ key: pkcs8, format: 'der', type: 'pkcs8' })
