@@ -43,7 +43,7 @@ Quy trình nội bộ thật có số dòng khác nhau theo tỉnh. M04 giả đ
 `service['x:flow']` (trong gói là `buoc` của `luong.yaml`) là danh sách bước `{ ma, ten, vai, so_gio }`:
 
 - `ma`: bắt đầu bằng chữ thường, sau đó chữ thường, số và `-` (nó là `id` trong BPMN nên không được bắt đầu bằng số), dài tối đa 40, không trùng trong luồng, không dùng mã dành riêng `supplement`, `ai-notes`, `issue`, `xac-minh`, `start`, `end-approved`, `end-rejected`, không bắt đầu bằng `svc-` (tiền tố của mã quy trình trong BPMN). Luồng không có bước nào sau bước ký thì không được tự đặt mã `tra-ket-qua`, vì bước tự thêm dùng mã đó.
-- `ten`: 1 đến 80 ký tự, hiện trên màn hình cán bộ.
+- `ten`: 1 đến 80 ký tự, hiện trên màn hình cán bộ. Không được chứa `${` hoặc `#{`: Flowable tính tên user task như một biểu thức, nên tên có hai chuỗi này chạy được mã trong quy trình. Đây là chữ hiển thị nên bị từ chối, không thoát.
 - `vai`: `mot-cua`, `cong-chuc` hoặc `lanh-dao`.
 - `so_gio`: bội của 0,5, không âm.
 

@@ -290,6 +290,13 @@ test('guards reject bad step codes and names', () => {
   assert.match(flowErrs(withStep({ ten: 'x'.repeat(81) })), /tên/)
   assert.deepEqual(guardErrors(g({ steps: withStep({ ma: 'a'.repeat(40), ten: 'x'.repeat(80) }) })), [])
 })
+test('guards refuse a step name Flowable would evaluate, and leave ordinary text alone', () => {
+  const named = (ten) => [STEPS[0], { ...STEPS[1], ten }, STEPS[2]]
+  for (const ten of ['Ký${execution.setVariable(\'trinh_by\',\'x\')}', 'Ký#{1+1}', 'Ký$\u0001{1+1}', 'Ký#\uFFFF{1+1}']) {
+    assert.match(flowErrs(named(ten)), /Bước 2: tên bước không được chứa/, ten)
+  }
+  for (const ten of ['Thu 50$ lệ phí', 'Mục {1}', 'Hồ sơ #1', '$ {x}', '# {x}']) assert.deepEqual(guardErrors(g({ steps: named(ten) })), [], ten)
+})
 test('guards accept any flow shape: the last lanh-dao signs and earlier ones are ordinary', () => {
   assert.deepEqual(guardErrors(g({ steps: flowOf(['a', MC], ['b', CC], ['c', LD], ['d', LD]) })), [])
   assert.deepEqual(guardErrors(g({ steps: flowOf(['a', MC], ['b', MC], ['c', CC], ['d', CC], ['e', LD], ['f', LD], ['g', MC], ['h', MC]) })), [])

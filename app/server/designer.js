@@ -19,7 +19,7 @@
 // ============================================================================
 import { createHash } from 'node:crypto'
 import { HttpError, refuse } from './forms.js'
-import { decisionsOf, flowShape, previousStep } from './flow.js'
+import { decisionsOf, flowShape, previousStep, xmlChars } from './flow.js'
 import { defaultFlow } from './layers.js'
 import { gw as platformGw } from './platform.js'
 import { syncChunks } from './rag.js'
@@ -94,9 +94,9 @@ export function validateService(draft, existingCodes, articleIds) {
   return errors
 }
 
-// Characters outside XML 1.0's Char production are dropped; the rest is escaped. Expressions such as ${...} stay text:
-// they only ever land in name/id attributes, which Flowable does not evaluate.
-const xml = (v) => String(v).replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c])
+// Escaping does not stop an expression: Flowable evaluates a user task's name and candidateGroups, so stepErrors refuses
+// expressions in `ten` and only allows known roles in `vai`. Form property names and the process name stay text.
+const xml = (v) => xmlChars(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c])
 
 export const processKey = (code) => `svc-${code.replace(/\./g, '-')}`
 

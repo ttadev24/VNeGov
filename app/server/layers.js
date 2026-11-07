@@ -19,7 +19,7 @@
 // ============================================================================
 import { isDeepStrictEqual } from 'node:util'
 import { stringify } from 'yaml'
-import { STEP_CODE, RESERVED_STEPS, RESERVED_PREFIX } from './flow.js'
+import { STEP_CODE, RESERVED_STEPS, RESERVED_PREFIX, xmlChars } from './flow.js'
 import { refuse } from './forms.js'
 import { loadWorkCalendar } from './workHours.js'
 
@@ -235,6 +235,8 @@ function stepErrors(step, at, limit, seen) {
   else if (seen.has(step.ma)) errors.push(`${at}: mã "${step.ma}" bị trùng`)
   else seen.add(step.ma)
   if (typeof step.ten !== 'string' || !step.ten.trim() || step.ten.length > MAX_NAME) errors.push(`${at}: tên bước phải có từ 1 đến ${MAX_NAME} ký tự`)
+  // Flowable evaluates a user task's name, and dropping illegal characters could join "$" and "{", so the check reads the text as the BPMN will hold it.
+  else if (/[$#]\{/.test(xmlChars(step.ten))) errors.push(`${at}: tên bước không được chứa "\${" hoặc "#{"`)
   if (!FLOW_ROLES.includes(step.vai)) errors.push(`${at}: vai phải là một trong ${FLOW_ROLES.join(', ')}`)
   const bad = hoursError(at, step.so_gio, limit)
   if (bad) errors.push(bad)

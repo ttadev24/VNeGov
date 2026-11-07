@@ -24,6 +24,9 @@ export const RESERVED_STEPS = ['supplement', 'ai-notes', 'issue', 'xac-minh', 's
 // The process id is svc-<service code>, so a step code with this prefix could equal it.
 export const RESERVED_PREFIX = 'svc-'
 
+/** Drops characters outside XML 1.0's Char production, as the generated BPMN must. */
+export const xmlChars = (v) => String(v).replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
+
 const RESULT_STEP = { ma: 'tra-ket-qua', ten: 'Trả kết quả', vai: 'mot-cua', so_gio: 0, added: true }
 
 /** The main line of a flow plus the steps the rules single out. Expects a flow that passed flowErrors. */
