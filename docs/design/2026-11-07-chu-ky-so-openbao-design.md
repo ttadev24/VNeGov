@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # Thiết kế M03: Chữ ký số và OpenBao
 
-Trạng thái: đã duyệt. Ngày 07/11/2026. Người làm: toilact (một mình), triển khai bằng subagent theo 4 PR nối tiếp (mục 14).
+Trạng thái: đã duyệt. Ngày 07/11/2026. Người làm: toilact (một mình), triển khai theo 4 PR nối tiếp (mục 14).
 
 ## 1. Ý định
 
@@ -58,7 +58,7 @@ Chạy được nhưng không lên sân khấu: gói bị sửa bị từ chối
 
 ## 3. Ràng buộc
 
-- Mọi quy tắc trong `CLAUDE.md` (header, `reuse lint`, image ghim tag bản vá, `COPYRIGHT.md` + README "Giấy phép" cùng thay đổi, ADR cho công nghệ mới, cấu hình chỉ từ `.env`).
+- Mọi quy tắc của dự án trong `CONTRIBUTING.md` (header, `reuse lint`, image ghim tag bản vá, `COPYRIGHT.md` + README "Giấy phép" cùng thay đổi, ADR cho công nghệ mới, cấu hình chỉ từ `.env`).
 - **Giấy phép OpenBao và thư viện PAdES phải kiểm từ tệp LICENSE gốc trước khi thêm** (ghi nhớ: OpenBao là MPL-2.0, OSI; dùng như một dịch vụ image riêng, không chép mã).
 - Không sửa image bên thứ ba. OpenBao chạy bằng image chính thức, cấu hình qua tệp HCL trong repo và lệnh `bao` của chính image.
 - Linux (amd64 và arm64/GX10) là mục tiêu; image OpenBao phải có `linux/arm64` (cập nhật bảng ADR 0011).

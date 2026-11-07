@@ -21,8 +21,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # Kế hoạch M03 – PR 1: OpenBao và cây chứng thư
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Mỗi instance có một OpenBao tự mở khoá, tự cấu hình; cây chứng thư Gốc VNeGov (mô phỏng) → CA tỉnh → Sở Tư pháp (và Bộ Tư pháp ở quoc-gia) được dựng tự động cho cả một instance lẫn ba instance, khoá không rời OpenBao.
 
 **Architecture:** OpenBao 2.7.2 chạy với `seal "static"` (khoá trong `.env`) và `initialize` (self-init: mount, chính sách, AppRole với `role_id`/`secret_id` lấy từ biến môi trường, sinh gốc khi instance giữ gốc). Phần cần nối giữa các instance (ký CA tỉnh, cấp chứng thư lá) do Node làm lúc khởi động, qua `vault.js` (HTTP mỏng) và `pki.js` (idempotent). Không có dịch vụ `openbao-init`: self-init thay nó (thay đổi so với mục 5 của thiết kế, cho phép ở mục 17). **Self-init chỉ chạy một lần trên volume trống**, nên nó chỉ giữ phần không bao giờ đổi (mount, AppRole, chính sách, sinh gốc); mọi cấu hình có thể đổi ở PR sau (vai trò PKI, URL CRL) do `pki.js` ghi lại mỗi lần khởi động, để máy đã chạy PR 1 tự nhận thay đổi mà không phải xoá volume.
