@@ -43,6 +43,12 @@ ROOT_INVALID='NATIONAL_ROOT_CERT không phải chứng thư gốc hợp lệ'
 NATIONAL=http://localhost:8300
 OPENBAO_IMAGE=openbao/openbao:2.7.2@sha256:5046911075e137e154ce49ab051502f4ec7cf367d484ae4a4dce665d9b90561f
 FOREIGN_BAO=vnegov-goc-thu
+CERT_CODE=1.004873
+CERT_REF=1.004873/hcm@1.0.0
+ROOT_NAME='VNeGov Gốc Quốc gia (mô phỏng)'
+ROOT_CRL=http://quoc-gia:8000/pki/root/crl # PKI_BASE_URL of quoc-gia in init-instance.sh
+SIMULATED_LABEL='Gốc tin cậy mô phỏng'
+PDF_TAMPERED='Tài liệu đã bị sửa sau khi ký'
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"; docker stop "$FOREIGN_BAO" >/dev/null 2>&1 || true' EXIT
@@ -73,6 +79,17 @@ refuses() { # <label> <file> <message>: the upload is refused with this sentence
   check "$1 changes no service" "$before" "$(services_hash)"
   check "$1 is in the ledger" "$((count + 1))" "$(refusals)"
 }
+send() { curl -s -o "$work/reply.json" -w '%{http_code}' --max-time 120 -H "Authorization: Bearer $2" -H 'Content-Type: application/json' -d "$4" "$1/api$3"; } # app token path body: prints the status, the body is in reply.json
+task_of() { # user pid key: waits up to 3 minutes, past the 2-minute AI timer, for this task of the request
+  local t
+  for _ in $(seq 90); do
+    t=$(get "$DONG_NAI" "$(token 8280 "$1" dong-nai)" /tasks | jq -r --arg p "$2" --arg k "$3" '.[]? | select(.processInstanceId == $p and .taskDefinitionKey == $k) | .id')
+    [ -n "$t" ] && { echo "$t"; return; }
+    sleep 2
+  done
+}
+approve() { send "$DONG_NAI" "$(token 8280 canbo.dongnai dong-nai)" "/tasks/$1" '{"decision":"duyet"}'; }
+verify_pdf() { curl -s --max-time 60 -H 'Content-Type: application/pdf' --data-binary "@$2" "$1/public/verify-pdf"; } # app file
 
 # The app listens before it seeds, and the national source row is written by the last startup step.
 wait_ready() { # <id> <app> <keycloak port> <user>
@@ -123,6 +140,60 @@ check "TP.HCM publishes its package from the Studio" "$HCM_REF" "$(post "$HCM" "
 
 post "$DONG_NAI" "$dongnai" /sources/refresh '{}' > "$work/sources.json"
 check "both sources are healthy" "hcm quoc-gia" "$(jq -r '[.[] | select(.last_error == null and .last_ok_at != null) | .publisher_id] | sort | join(" ")' "$work/sources.json")"
+
+# A certificate signed by a Đồng Nai ward verifies at TP.HCM. This runs while the national source is up: TP.HCM fetches its root CRL.
+hcm=$(token 8180 quantri hcm)
+check "TP.HCM publishes the certificate procedure from the Studio" "$CERT_REF" "$(post "$HCM" "$hcm" "/designer/services/$CERT_CODE/publish" '{}' | jq -r .ref)"
+dongnai=$(token 8280 quantri.dongnai dong-nai)
+post "$DONG_NAI" "$dongnai" /sources/refresh '{}' >/dev/null
+post "$DONG_NAI" "$dongnai" /packages/install "{\"ref\":\"$CERT_REF\"}" > "$work/install-giay.ndjson"
+check "Đồng Nai installs the certificate procedure" true "$(finished "$work/install-giay.ndjson")"
+
+dan=$(token 8280 dan.dongnai dong-nai)
+form=$(get "$DONG_NAI" "$dan" /services | jq -c --arg c "$CERT_CODE" '.[] | select(.code == $c) | .form')
+cert_values=$(jq -c '[.[] | select(.writable)] | map({key: .id, value: (if .type == "date" then "1990-05-01" elif .type == "enum" then .enumValues[0].id else "Nguyễn Thị Ánh Tuyết" end)}) | from_entries' <<<"$form")
+pid=$(post "$DONG_NAI" "$dan" /requests "{\"serviceCode\":\"$CERT_CODE\",\"wardCode\":\"$DONG_NAI_WARD\",\"values\":$cert_values}" | jq -r '.processInstanceId // empty')
+check "a citizen applies for the certificate in a Đồng Nai ward" true "$([ -n "$pid" ] && echo true || echo false)"
+review=$(task_of canbo.dongnai "$pid" review)
+check "canbo.dongnai has the application to review" true "$([ -n "$review" ] && echo true || echo false)"
+check "canbo.dongnai approves the application" 200 "$(approve "$review")"
+doc=""
+for _ in $(seq 30); do
+  doc=$(get "$DONG_NAI" "$(token 8280 dan.dongnai dong-nai)" /documents | jq -r '.[0].id // ""')
+  [ -n "$doc" ] && break
+  sleep 2
+done
+check "the citizen sees the issued certificate" true "$([ -n "$doc" ] && echo true || echo false)"
+check "the certificate downloads as a PDF" application/pdf "$(curl -s --max-time 30 -o "$work/giay.pdf" -w '%{content_type}' -H "Authorization: Bearer $(token 8280 dan.dongnai dong-nai)" "$DONG_NAI/api/documents/$doc/pdf")"
+
+home=$(verify_pdf "$DONG_NAI" "$work/giay.pdf")
+check "at home: signed by the ward" "$DONG_NAI_WARD" "$(jq -r .signature.signer.ward <<<"$home")"
+check "at home: the signer is the ward's People's Committee" true "$(jq '.signature.signer.name | startswith("UBND ")' <<<"$home")"
+check "at home: the certificate is in the ledger" true "$(jq .inLedger <<<"$home")"
+
+# A refresh clears a failed fetch of the root CRL that TP.HCM may have made while quoc-gia was still starting.
+post "$HCM" "$(token 8180 quantri hcm)" /sources/refresh '{}' >/dev/null
+abroad=$(verify_pdf "$HCM" "$work/giay.pdf")
+check "at TP.HCM: the certificate is valid" hop-le "$(jq -r .signature.verdict <<<"$abroad")"
+check "at TP.HCM: the chain reaches the trusted root" true "$(jq .signature.trusted <<<"$abroad")"
+check "at TP.HCM: the answer carries the simulation label" "$SIMULATED_LABEL" "$(jq -r .signature.label <<<"$abroad")"
+check "at TP.HCM: not in this ledger" false "$(jq .inLedger <<<"$abroad")"
+check "at TP.HCM: the root is the national one" "$ROOT_NAME" "$(jq -r '.signature.chain[-1].name' <<<"$abroad")"
+
+cp "$work/giay.pdf" "$work/giay-sua.pdf"
+# Byte 5 is the "1" of the %PDF-1.x header: always inside the signed [0, b) range, wherever pdf-lib puts the /Contents gap.
+printf 9 | dd of="$work/giay-sua.pdf" bs=1 seek=5 conv=notrunc 2>/dev/null
+check "at TP.HCM: a changed byte is caught" true "$(verify_pdf "$HCM" "$work/giay-sua.pdf" | jq --arg m "$PDF_TAMPERED" '.signature.messages | index($m) != null')"
+
+# Đồng Nai's refresh reads the new CRL past its 30-second public copy; TP.HCM's refresh then fetches it.
+# The Đồng Nai refresh also stores the root CRL, which the install below needs once the national source stops.
+./scripts/pki-revoke.sh dong-nai "$(jq -r .signature.signer.serial <<<"$abroad")"
+post "$DONG_NAI" "$(token 8280 quantri.dongnai dong-nai)" /sources/refresh '{}' >/dev/null
+post "$HCM" "$(token 8180 quantri hcm)" /sources/refresh '{}' >/dev/null
+revoked=$(verify_pdf "$HCM" "$work/giay.pdf")
+check "at TP.HCM: the revoked signer is seen" thu-hoi "$(jq -r .signature.revocation.status <<<"$revoked")"
+check "at TP.HCM: the revocation time is shown" true "$(jq '.signature.messages | any(startswith("Chứng thư đã bị thu hồi lúc"))' <<<"$revoked")"
+check "Đồng Nai holds the root CRL before the national source stops" 1 "$(sql dong-nai "select count(*) from api.crl_cache where url = '$ROOT_CRL'")"
 
 stack quoc-gia stop
 
@@ -255,18 +326,8 @@ yesterday=$(vn_date -1)
 later=$(vn_date 30)
 designer() { token 8280 quantri.dongnai dong-nai; }
 uri() { jq -rn --arg v "$1" '$v | @uri'; }
-send() { curl -s -o "$work/reply.json" -w '%{http_code}' --max-time 120 -H "Authorization: Bearer $2" -H 'Content-Type: application/json' -d "$4" "$1/api$3"; } # app token path body: prints the status, the body is in reply.json
 file_request() { post "$DONG_NAI" "$(token 8280 dan.dongnai dong-nai)" /requests "{\"serviceCode\":\"2.000815\",\"wardCode\":\"$DONG_NAI_WARD\",\"values\":$values}" | jq -r '.processInstanceId // empty'; }
 request_status() { get "$DONG_NAI" "$(token 8280 dan.dongnai dong-nai)" /requests | jq -r --arg p "$1" '.[] | select(.process_instance_id == $p) | .status'; }
-task_of() { # user pid key: waits up to 3 minutes, past the 2-minute AI timer, for this task of the request
-  local t
-  for _ in $(seq 90); do
-    t=$(get "$DONG_NAI" "$(token 8280 "$1" dong-nai)" /tasks | jq -r --arg p "$2" --arg k "$3" '.[]? | select(.processInstanceId == $p and .taskDefinitionKey == $k) | .id')
-    [ -n "$t" ] && { echo "$t"; return; }
-    sleep 2
-  done
-}
-approve() { send "$DONG_NAI" "$(token 8280 canbo.dongnai dong-nai)" "/tasks/$1" '{"decision":"duyet"}'; }
 flow_hours() { sql dong-nai "select string_agg(s->>'so_gio', ' ' order by n) from api.services, jsonb_array_elements(jsonld->'x:flow') with ordinality as f(s, n) where code = '2.000815'"; }
 draft_hours() { sql dong-nai "select string_agg(s->>'so_gio', ' ' order by n) from api.services, jsonb_array_elements(draft->'x:flow') with ordinality as f(s, n) where code = '2.000815'"; }
 flowable() { stack dong-nai exec -T postgres psql -U postgres -d flowable -tAc "$1"; }
