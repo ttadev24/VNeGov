@@ -24,7 +24,7 @@ import { useBusy } from '../lib/useBusy.js'
 
 const STATUS = { 'hop-le': 'Hợp lệ', 'het-han': 'Hết hạn', 'da-thu-hoi': 'Đã thu hồi' }
 
-export default function Documents({ staff = false }) {
+export default function Documents({ staff = false, canRevoke = false }) {
   const [docs, setDocs] = useState([])
   const [revoking, setRevoking] = useState(null)
   const [reason, setReason] = useState('')
@@ -68,7 +68,7 @@ export default function Documents({ staff = false }) {
             <h3>{d.service_code}</h3>
             <div className="doc-actions">
               <button type="button" className="link" disabled={!!busy} onClick={() => download(d)}>Tải PDF</button>
-              {staff && d.status !== 'da-thu-hoi' && revoking !== d.id && (
+              {canRevoke && d.status !== 'da-thu-hoi' && revoking !== d.id && (
                 <button type="button" className="link danger" disabled={!!busy} onClick={() => startRevoke(d)}>Thu hồi</button>
               )}
             </div>

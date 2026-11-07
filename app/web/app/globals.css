@@ -185,6 +185,16 @@ form .assist label::before { content: '✨ ' / ''; }
 .pending { flex-shrink: 0; font-size: 0.85rem; font-weight: 600; color: var(--link); padding: 0.4rem 0.9rem; border-radius: var(--pill); background: #fff7ed; }
 .pending::after { content: ' →' / ''; display: inline-block; transition: transform var(--fast) var(--ease); }
 .as-button:hover .pending::after { transform: translateX(3px); }
+.stamp[data-status='Đúng hạn'] { background: var(--ok-bg); color: var(--ok); }
+.stamp[data-status='Sắp hết hạn'] { background: var(--warn-bg); color: var(--warn); }
+.stamp[data-status='Quá hạn'] { background: var(--danger-bg); color: var(--danger); }
+.deadline { flex-shrink: 0; display: grid; justify-items: start; gap: 0.3rem; }
+.row > .deadline { justify-items: end; text-align: right; }
+.deadline-figure { font-family: var(--serif); font-size: clamp(1.25rem, 1rem + 1.2vw, 1.875rem); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.deadline[data-tone='warn'] .deadline-figure { color: var(--warn); }
+.deadline[data-tone='danger'] .deadline-figure { color: var(--danger); }
+.deadline small { font-size: 0.8rem; color: var(--ink-soft); }
+.sheet > .deadline { margin-bottom: 0.75rem; }
 
 .doc-actions { display: flex; gap: 1.25rem; margin-top: 0.5rem; }
 .revoke { display: grid; gap: 0.5rem; margin-top: 0.75rem; max-width: 32rem; }
@@ -354,6 +364,7 @@ summary { cursor: pointer; }
   .row[data-domain] > :last-child:not(div) { margin-left: 3.6rem; }
   .row > .primary { width: 100%; }
   .row[data-domain] > .primary { width: calc(100% - 3.6rem); }
+  .row > .deadline { justify-items: start; text-align: left; }
   .kicker { letter-spacing: 0.06em; }
   .bubble { max-width: 100%; }
   .reorder > li { flex-wrap: wrap; }

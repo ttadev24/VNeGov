@@ -23,18 +23,28 @@ import { kc, api, login } from '../../../lib/api.js'
 import { fmtDate, citationHref, domainOf } from '../../../lib/helpers.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import Documents from '../../../components/Documents.js'
+import DeadlineClock from '../../../components/DeadlineClock.js'
 
-const TABS = { queue: 'Hồ sơ chờ duyệt', questions: 'Câu hỏi chuyển đến', documents: 'Giấy đã cấp' }
-const DECISIONS = [
-  { id: 'duyet', label: 'Duyệt', css: 'primary' },
-  { id: 'tra-lai', label: 'Trả lại bổ sung', css: 'secondary' },
-  { id: 'tu-choi', label: 'Từ chối', css: 'secondary danger' },
+// Questions go to the one-stop desk only; the queue and the documents to all three roles.
+const TABS = [
+  { name: 'queue', label: 'Hồ sơ chờ xử lý' },
+  { name: 'questions', label: 'Câu hỏi chuyển đến', role: 'mot-cua' },
+  { name: 'documents', label: 'Giấy đã cấp' },
 ]
-const NEEDS_REASON = ['tra-lai', 'tu-choi']
+// The step's own forward action is its one red button; `xac-minh` replaces `chuyen-ky` when the officer ticks the box.
+const PRIMARY = ['tiep-nhan', 'chuyen-ky', 'xac-minh', 'xong', 'duyet', 'da-tra']
+const NEEDS_REASON = ['tra-lai', 'tu-choi', 'tra-ve', 'xong']
+const MAX_REASON = 500
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
-const reviewTasks = async () => (await api('/tasks')).filter((t) => t.taskDefinitionKey === 'review')
+// The citizen's own supplement task is answered on "Hồ sơ của tôi"; the most urgent step comes first.
+const staffTasks = async () => (await api('/tasks')).filter((t) => t.taskDefinitionKey !== 'supplement')
+  .sort((a, b) => (a.remainingHours ?? Infinity) - (b.remainingHours ?? Infinity))
+// The step's decisions come from its form, which carries `xac-minh` only when the flow has the verification branch.
+const decisionsOf = (task) => task.form.find((p) => p.id === 'decision')?.enumValues ?? []
+const cssOf = (id) => (PRIMARY.includes(id) ? 'primary' : id === 'tu-choi' ? 'secondary danger' : 'secondary')
 
 export default function OfficerPage() {
+  const roles = kc.tokenParsed?.realm_access?.roles ?? []
   const [tab, setTab] = useState('queue')
   const [tasks, setTasks] = useState([])
   const [services, setServices] = useState([])
@@ -42,10 +52,11 @@ export default function OfficerPage() {
   const [task, setTask] = useState(null)
   const [fileFields, setFileFields] = useState([])
   const [comment, setComment] = useState('')
+  const [verify, setVerify] = useState(false)
   const { busy, error, run } = useBusy()
 
   const loadTasks = () => run('Đang tải…', async () => {
-    const [list, all] = await Promise.all([reviewTasks(), api('/services')])
+    const [list, all] = await Promise.all([staffTasks(), api('/services')])
     setTasks(list)
     setServices(all)
   })
@@ -59,12 +70,14 @@ export default function OfficerPage() {
     if (name === 'questions') loadQuestions()
   }
 
-  const open = (id) => run('Đang mở hồ sơ…', async () => {
-    const opened = await api(`/tasks/${encodeURIComponent(id)}`)
+  // The queue row carries the clock: the detail answer has none of its own.
+  const open = (row) => run('Đang mở hồ sơ…', async () => {
+    const opened = await api(`/tasks/${encodeURIComponent(row.id)}`)
     // shortcut: the file fields come from the whole service list; ask for one service when the catalogue grows.
     setFileFields(services.find((x) => x.code === opened.serviceCode)?.fileFields ?? [])
     setComment('')
-    setTask(opened)
+    setVerify(false)
+    setTask({ ...opened, row })
   })
 
   const openFile = (key) => run('Đang tải tệp…', async () => {
@@ -76,7 +89,7 @@ export default function OfficerPage() {
     if (NEEDS_REASON.includes(decision) && !comment.trim()) throw new Error('Cần ghi lý do')
     await api(`/tasks/${encodeURIComponent(task.id)}`, { method: 'POST', body: { decision, comment: comment.trim() } })
     setTask(null)
-    setTasks(await reviewTasks())
+    setTasks(await staffTasks())
   })
 
   const markAnswered = (q) => run('Đang cập nhật…', async () => {
@@ -86,15 +99,20 @@ export default function OfficerPage() {
 
   useEffect(() => { if (kc.authenticated) loadTasks() }, [])
 
+  const options = task ? decisionsOf(task) : []
+  const canVerify = options.some((d) => d.id === 'xac-minh')
+  const choices = options.filter((d) => d.id !== (verify ? 'chuyen-ky' : 'xac-minh'))
+  const reasonFor = choices.filter((d) => NEEDS_REASON.includes(d.id)).map((d) => d.name.toLowerCase())
+
   return (
     <section aria-labelledby="h-officer">
-      <h2 id="h-officer">Cán bộ một cửa</h2>
+      <h2 id="h-officer">Cán bộ phường/xã</h2>
       {!kc.authenticated ? (
         <p>Đăng nhập bằng tài khoản cán bộ. <button type="button" className="link" onClick={() => login()}>Đăng nhập</button></p>
       ) : (
         <>
           <div className="tabs" role="group" aria-label="Mục">
-            {Object.entries(TABS).map(([name, label]) => (
+            {TABS.filter((t) => !t.role || roles.includes(t.role)).map(({ name, label }) => (
               <button key={name} type="button" aria-current={tab === name ? 'true' : undefined} onClick={() => show(name)}>{label}</button>
             ))}
           </div>
@@ -103,9 +121,12 @@ export default function OfficerPage() {
 
           {tab === 'queue' && (task ? (
             <form className="sheet" data-domain={domainOf(task.serviceCode, task.process)} onSubmit={(e) => e.preventDefault()}>
-              <p className="doc-meta">{task.serviceCode} · người nộp {task.initiator}</p>
+              <DeadlineClock {...task.row} />
+              <p className="doc-meta">{task.name} · {task.serviceCode} · người nộp {task.initiator}</p>
               <h3>{task.process}</h3>
-              {task.lastComment && <p className="comment">Ý kiến trước: {task.lastComment}</p>}
+              {task.returnReason ? <p className="comment warn">Lãnh đạo trả về: {task.returnReason}</p>
+                : task.lastComment && <p className="comment">Ý kiến trước: {task.lastComment}</p>}
+              {task.issueError && <p className="comment warn">Chưa cấp được giấy: {task.issueError}</p>}
 
               <dl className="details">
                 {task.details.flatMap((d) => [
@@ -118,47 +139,52 @@ export default function OfficerPage() {
                 ])}
               </dl>
 
-              <div className="ai-card" data-verdict="can-luu-y">
-                <span className="kicker">AI lưu ý</span>
-                {!task.aiNotes.length ? (
-                  <p><small>Không có lưu ý nào (hoặc AI chưa xem xong). Cán bộ tự kiểm tra hồ sơ.</small></p>
-                ) : (
-                  <ul className="notes">
-                    {task.aiNotes.map((n, i) => (
-                      <li key={i}>
-                        {n.message}{' '}
-                        {citationHref(n.citation?.uri) ? <a className="chip" href={citationHref(n.citation.uri)}>{n.citation.label}</a>
-                          : n.citation?.label ? <span className="chip">{n.citation.label}</span> : null}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <small>AI chỉ nêu lưu ý kèm căn cứ; quyết định thuộc về cán bộ.</small>
-              </div>
+              {task.taskDefinitionKey === 'tham-dinh' && (
+                <div className="ai-card" data-verdict="can-luu-y">
+                  <span className="kicker">AI lưu ý</span>
+                  {!task.aiNotes.length ? (
+                    <p><small>Không có lưu ý nào (hoặc AI chưa xem xong). Cán bộ tự kiểm tra hồ sơ.</small></p>
+                  ) : (
+                    <ul className="notes">
+                      {task.aiNotes.map((n, i) => (
+                        <li key={i}>
+                          {n.message}{' '}
+                          {citationHref(n.citation?.uri) ? <a className="chip" href={citationHref(n.citation.uri)}>{n.citation.label}</a>
+                            : n.citation?.label ? <span className="chip">{n.citation.label}</span> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <small>AI chỉ nêu lưu ý kèm căn cứ; quyết định thuộc về cán bộ.</small>
+                </div>
+              )}
 
+              {canVerify && (
+                <label className="check"><input type="checkbox" checked={verify} onChange={(e) => setVerify(e.target.checked)} /> Cần xác minh trước khi chuyển lãnh đạo ký</label>
+              )}
               <div className="field">
-                <label htmlFor="decision-comment">Ý kiến của cán bộ <small>(bắt buộc khi trả lại hoặc từ chối)</small></label>
-                <textarea id="decision-comment" value={comment} rows={3} maxLength={2000} onChange={(e) => setComment(e.target.value)} />
+                <label htmlFor="decision-comment">Ý kiến của cán bộ {reasonFor.length > 0 && <small>(bắt buộc khi chọn {reasonFor.join(', ')})</small>}</label>
+                <textarea id="decision-comment" value={comment} rows={3} maxLength={MAX_REASON} onChange={(e) => setComment(e.target.value)} />
               </div>
               <div className="actions">
                 <button type="button" className="link" onClick={() => setTask(null)}>Quay lại danh sách</button>
                 <div className="choices">
-                  {DECISIONS.map((d) => (
-                    <button key={d.id} type="button" className={d.css} disabled={!!busy || (NEEDS_REASON.includes(d.id) && !comment.trim())} onClick={() => decide(d.id)}>{d.label}</button>
+                  {choices.map((d) => (
+                    <button key={d.id} type="button" className={cssOf(d.id)} disabled={!!busy || (NEEDS_REASON.includes(d.id) && !comment.trim())} onClick={() => decide(d.id)}>{d.name}</button>
                   ))}
                 </div>
               </div>
             </form>
           ) : (
             <>
-              {!tasks.length && !busy && <p>Không có hồ sơ nào chờ duyệt.</p>}
+              {!tasks.length && !busy && <p>Không có hồ sơ nào chờ xử lý. <button type="button" className="link" onClick={loadTasks}>Tải lại</button></p>}
               {tasks.map((t) => (
-                <button key={t.id} type="button" className="row as-button" data-domain={domainOf(t.serviceCode, t.title)} disabled={!!busy} onClick={() => open(t.id)}>
+                <button key={t.id} type="button" className="row as-button" data-domain={domainOf(t.serviceCode, t.title)} disabled={!!busy} onClick={() => open(t)}>
                   <div>
-                    <p className="doc-meta">Nhận ngày {fmtDate(t.createTime)} · {t.serviceCode} · {t.initiator}</p>
+                    <p className="doc-meta">{t.name} · người nộp {t.initiator} · nhận ngày {fmtDate(t.createTime)}</p>
                     <h3>{t.title || serviceName(t.serviceCode)}</h3>
                   </div>
-                  <span className="pending">Mở hồ sơ</span>
+                  <DeadlineClock {...t} />
                 </button>
               ))}
             </>
@@ -180,7 +206,7 @@ export default function OfficerPage() {
             </>
           )}
 
-          {tab === 'documents' && <Documents staff />}
+          {tab === 'documents' && <Documents staff canRevoke={roles.includes('lanh-dao')} />}
         </>
       )}
     </section>
