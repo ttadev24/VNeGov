@@ -57,7 +57,7 @@ check "gateway: user token with forged azp cannot call /workflow" 401 "$(code -H
 check "data: auto API (OpenAPI) via gateway" 200 "$(code -H "Authorization: Bearer $user" "$GW/data/")"
 check "data: platform service token is accepted by PostgREST (role app_service)" 200 \
   "$(code -H "Authorization: Bearer $svc" "$GW/data/")"
-check "identity: ward officer gets a token" true "$(t=$(token_of canbo.saigon); [ -n "$t" ] && [ "$t" != null ] && echo true)"
+check "identity: ward counter officer gets a token" true "$(t=$(token_of motcua.saigon); [ -n "$t" ] && [ "$t" != null ] && echo true)"
 check "workflow: Flowable via gateway (service token)" 200 "$(code -H "Authorization: Bearer $svc" "$GW/workflow/repository/deployments")"
 
 bao() { docker compose --env-file "$ENV_FILE" exec -T openbao wget -qO- "http://127.0.0.1:8200/v1/$1"; }

@@ -5,7 +5,9 @@
   "roles": {
     "realm": [
       { "name": "citizen", "description": "Người dân" },
-      { "name": "officer", "description": "Cán bộ một cửa của phường/xã" },
+      { "name": "mot-cua", "description": "Cán bộ một cửa: tiếp nhận hồ sơ của phường/xã" },
+      { "name": "cong-chuc", "description": "Công chức chuyên môn: thẩm định hồ sơ của phường/xã" },
+      { "name": "lanh-dao", "description": "Lãnh đạo phường/xã: phê duyệt hồ sơ" },
       { "name": "designer", "description": "Quản trị quy trình dịch vụ công" }
     ]
   },
@@ -102,25 +104,69 @@
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
-      "username": "canbo.saigon",
-      "email": "canbo.saigon@vnegov.local",
+      "username": "motcua.saigon",
+      "email": "motcua.saigon@vnegov.local",
       "firstName": "Hoa",
       "lastName": "Phạm",
       "enabled": true,
       "emailVerified": true,
       "attributes": { "ward_code": ["26740"] },
-      "realmRoles": ["default-roles-vnegov", "officer"],
+      "realmRoles": ["default-roles-vnegov", "mot-cua"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
-      "username": "canbo.phucuong",
-      "email": "canbo.phucuong@vnegov.local",
+      "username": "congchuc.saigon",
+      "email": "congchuc.saigon@vnegov.local",
+      "firstName": "Hà",
+      "lastName": "Trần",
+      "enabled": true,
+      "emailVerified": true,
+      "attributes": { "ward_code": ["26740"] },
+      "realmRoles": ["default-roles-vnegov", "cong-chuc"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "lanhdao.saigon",
+      "email": "lanhdao.saigon@vnegov.local",
+      "firstName": "Hùng",
+      "lastName": "Nguyễn",
+      "enabled": true,
+      "emailVerified": true,
+      "attributes": { "ward_code": ["26740"] },
+      "realmRoles": ["default-roles-vnegov", "lanh-dao"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "motcua.phucuong",
+      "email": "motcua.phucuong@vnegov.local",
       "firstName": "Lan",
       "lastName": "Lê",
       "enabled": true,
       "emailVerified": true,
       "attributes": { "ward_code": ["25747"] },
-      "realmRoles": ["default-roles-vnegov", "officer"],
+      "realmRoles": ["default-roles-vnegov", "mot-cua"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "congchuc.phucuong",
+      "email": "congchuc.phucuong@vnegov.local",
+      "firstName": "Mai",
+      "lastName": "Đỗ",
+      "enabled": true,
+      "emailVerified": true,
+      "attributes": { "ward_code": ["25747"] },
+      "realmRoles": ["default-roles-vnegov", "cong-chuc"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "lanhdao.phucuong",
+      "email": "lanhdao.phucuong@vnegov.local",
+      "firstName": "Dũng",
+      "lastName": "Vũ",
+      "enabled": true,
+      "emailVerified": true,
+      "attributes": { "ward_code": ["25747"] },
+      "realmRoles": ["default-roles-vnegov", "lanh-dao"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {

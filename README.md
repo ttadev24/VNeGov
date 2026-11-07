@@ -148,7 +148,7 @@ Kiểm thử liên thông nhiều instance (`./scripts/test-federation.sh`) dự
 Phát triển giao diện: `cd app && npm install && npm run dev` (http://localhost:5173, gọi API qua BFF đang chạy ở :8000; đổi địa chỉ BFF bằng biến `BFF_URL`).
 
 Dừng: `docker compose down`. Xóa dữ liệu nhưng giữ mô hình AI: `docker compose down && docker volume rm vnegov_pgdata vnegov_jwks vnegov_s3data`. Xóa sạch cả mô hình: `docker compose down -v`.
-Realm Keycloak và dữ liệu khởi tạo chỉ được nạp khi volume còn trống: máy đã chạy bản cũ (giấy xác nhận sinh viên) phải xóa volume như trên.
+Realm Keycloak và dữ liệu khởi tạo chỉ được nạp khi volume còn trống: máy đã chạy bản cũ (giấy xác nhận sinh viên) phải xóa volume như trên. Cũng vậy với bản có vai `officer` và tài khoản `canbo.*`: ba vai `mot-cua`, `cong-chuc`, `lanh-dao` và tài khoản `motcua.*`, `congchuc.*`, `lanhdao.*` chỉ có sau khi dựng lại volume.
 
 ### Tài khoản thử
 
@@ -157,8 +157,8 @@ Mật khẩu của mọi tài khoản thử là giá trị `DEMO_USER_PASSWORD` 
 | User | Vai trò |
 |---|---|
 | `dan.an` (Nguyễn Văn An), `dan.binh` (Trần Thị Bình) | Người dân (`citizen`) |
-| `canbo.saigon` | Cán bộ một cửa Phường Sài Gòn (`officer`, `ward_code` 26740) |
-| `canbo.phucuong` | Cán bộ một cửa Phường Thủ Dầu Một (`officer`, `ward_code` 25747) |
+| `motcua.saigon`, `congchuc.saigon`, `lanhdao.saigon` | Ba vai của Phường Sài Gòn (`mot-cua`, `cong-chuc`, `lanh-dao`; `ward_code` 26740) |
+| `motcua.phucuong`, `congchuc.phucuong`, `lanhdao.phucuong` | Ba vai của Phường Thủ Dầu Một (`ward_code` 25747) |
 | `quantri` | Quản trị nghiệp vụ, dùng trình thiết kế (`designer`) |
 
 Hỏi đáp, danh mục, trang dữ liệu liên kết và trang kiểm chứng không cần đăng nhập.
@@ -201,7 +201,7 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 | `.env`: `SEED_SERVICES` | `true` (mặc định) nạp 4 thủ tục mẫu lúc khởi động; `false` vẫn nạp kho điều luật nhưng không có sẵn thủ tục (stack Đồng Nai) |
 | `.env`: `NATIONAL_SOURCE_URL`, `NATIONAL_PUBLIC_KEY` | Địa chỉ gốc của Nguồn quốc gia và khoá công khai (base64) của Bộ để ghim sẵn. Mặc định trống: instance không có nguồn nào. Đặt URL mà thiếu khoá thì nguồn không được thêm. `scripts/init-instance.sh` điền cho `.env.hcm`, `.env.dong-nai` |
 | `.env`: `APP_PORT`, `KEYCLOAK_PORT`, `GATEWAY_PORT`, `S3_PORT`, `APP_PUBLIC_URL`, `KEYCLOAK_PUBLIC_URL`, `REALM_FILE`, `AREAS_FILE`, `COMPOSE_PROJECT_NAME` | Cổng, địa chỉ công khai, tệp realm và tệp địa giới, chỉ cần đổi khi chạy nhiều instance trên một máy. Mặc định `8000`, `8080`, `9080`, `8333`, `http://localhost:8000`, `http://localhost:8080`, `./platform/keycloak/realm-vnegov.json`, `areas-hcm.csv`, `vnegov`. Xem [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md) |
-| `platform/keycloak/realm-vnegov.json` | Realm `vnegov`, client, vai trò `citizen`/`officer`/`designer`, user thử |
+| `platform/keycloak/realm-vnegov.json` | Realm `vnegov`, client, vai trò `citizen`/`mot-cua`/`cong-chuc`/`lanh-dao`/`designer`, user thử |
 | `app/data/` | Địa giới, điều luật, thủ tục (nạp mỗi lần ứng dụng khởi động, upsert; thủ tục do trình thiết kế sửa được giữ nguyên) |
 | `app/server/designer.js` | Sinh BPMN (`toBpmn`): mỗi thủ tục xuất bản sinh một quy trình `svc-<mã>` từ luồng của thủ tục |
 | `app/sql/*.sql` | Bảng của Tầng 2, chạy mỗi lần `up` (an toàn khi chạy lại) |

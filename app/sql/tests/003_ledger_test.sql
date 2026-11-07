@@ -33,7 +33,7 @@ DO $$ DECLARE a uuid; b uuid; v jsonb; BEGIN
   ASSERT api.verify_document(jsonb_build_object('id', a))->>'service_name' = 'Cấp Giấy xác nhận thử', 'service name comes from api.services';
   ASSERT position('Nguyễn Văn An' IN v::text) = 0 AND position('1990' IN v::text) = 0, 'full name and birth date must not leak';
   ASSERT api.verify_document(jsonb_build_object('id', a, 'at', '2100-01-01T00:00:00Z'::timestamptz))->>'status' = 'het-han';
-  PERFORM api.revoke_document(jsonb_build_object('id', a, 'reason', 'test', 'actor', 'canbo.saigon'));
+  PERFORM api.revoke_document(jsonb_build_object('id', a, 'reason', 'test', 'actor', 'lanhdao.saigon'));
   v := api.verify_document(jsonb_build_object('id', a));
   ASSERT v->>'status' = 'da-thu-hoi' AND (v->>'revoked_at')::timestamptz <= clock_timestamp(), v::text;
   ASSERT api.verify_document(jsonb_build_object('id', gen_random_uuid()))->>'status' = 'khong-ton-tai';
@@ -53,7 +53,7 @@ DO $$ DECLARE a uuid; b uuid; v jsonb; BEGIN
   PERFORM set_config('test.ward_docs', (SELECT count(*) FROM api.documents WHERE ward_code = '26740')::text, true);
 END $$;
 
--- app_user reads through the view: the filer sees own documents, an officer sees own ward; nobody writes.
+-- app_user reads through the view: the filer sees own documents, a ward role sees own ward; nobody writes.
 SET LOCAL ROLE app_user;
 SELECT set_config('request.jwt.claims', '{"preferred_username":"dan.an"}', true);
 DO $$ BEGIN
@@ -72,10 +72,20 @@ DO $$ BEGIN ASSERT (SELECT count(*) FROM api.document_list) = 0; END $$;
 -- Citizens write api.requests: a forged row for someone else's process must not open the document.
 INSERT INTO api.requests (process_instance_id, process_key, service_code, ward_code, title) VALUES ('t1', 'xac-nhan-hon-nhan', '1.001193', '26740', 'Giả');
 DO $$ BEGIN ASSERT (SELECT count(*) FROM api.document_list) = 0, 'forged request row must not grant access'; END $$;
-SELECT set_config('request.jwt.claims', '{"preferred_username":"canbo.saigon","realm_access":{"roles":["officer"]},"ward_code":"26740"}', true);
-DO $$ BEGIN ASSERT (SELECT count(*) FROM api.document_list) = current_setting('test.ward_docs')::int, 'officer sees exactly the ward''s documents'; END $$;
-SELECT set_config('request.jwt.claims', '{"preferred_username":"canbo.phucuong","realm_access":{"roles":["officer"]},"ward_code":"25747"}', true);
-DO $$ BEGIN ASSERT (SELECT count(*) FROM api.document_list) = 0, 'officer of another ward sees nothing'; END $$;
+DO $$ DECLARE r text; BEGIN
+  -- the three ward roles see the documents of their own ward and no other ward's
+  FOREACH r IN ARRAY ARRAY['mot-cua', 'cong-chuc', 'lanh-dao'] LOOP
+    PERFORM set_config('request.jwt.claims', jsonb_build_object('preferred_username', r || '.saigon', 'realm_access', jsonb_build_object('roles', jsonb_build_array(r)), 'ward_code', '26740')::text, true);
+    ASSERT (SELECT count(*) FROM api.document_list) = current_setting('test.ward_docs')::int, r || ' sees exactly the ward''s documents';
+    PERFORM set_config('request.jwt.claims', jsonb_build_object('preferred_username', r || '.phucuong', 'realm_access', jsonb_build_object('roles', jsonb_build_array(r)), 'ward_code', '25747')::text, true);
+    ASSERT (SELECT count(*) FROM api.document_list) = 0, r || ' of another ward sees nothing';
+  END LOOP;
+  -- a role outside the three sees no ward documents, even with the ward's code
+  FOREACH r IN ARRAY ARRAY['citizen', 'designer', 'officer'] LOOP
+    PERFORM set_config('request.jwt.claims', jsonb_build_object('preferred_username', 'x.' || r, 'realm_access', jsonb_build_object('roles', jsonb_build_array(r)), 'ward_code', '26740')::text, true);
+    ASSERT (SELECT count(*) FROM api.document_list) = 0, r || ' sees no ward documents';
+  END LOOP;
+END $$;
 
 -- Owner level: triggers block UPDATE/DELETE/TRUNCATE; tampering breaks the chain.
 RESET ROLE;

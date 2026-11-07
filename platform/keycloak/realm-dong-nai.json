@@ -5,7 +5,9 @@
   "roles": {
     "realm": [
       { "name": "citizen", "description": "Người dân" },
-      { "name": "officer", "description": "Cán bộ một cửa của phường/xã" },
+      { "name": "mot-cua", "description": "Cán bộ một cửa: tiếp nhận hồ sơ của phường/xã" },
+      { "name": "cong-chuc", "description": "Công chức chuyên môn: thẩm định hồ sơ của phường/xã" },
+      { "name": "lanh-dao", "description": "Lãnh đạo phường/xã: phê duyệt hồ sơ" },
       { "name": "designer", "description": "Quản trị quy trình dịch vụ công" }
     ]
   },
@@ -92,14 +94,36 @@
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
-      "username": "canbo.dongnai",
-      "email": "canbo.dongnai@vnegov.local",
+      "username": "motcua.dongnai",
+      "email": "motcua.dongnai@vnegov.local",
       "firstName": "Hòa",
       "lastName": "Phạm",
       "enabled": true,
       "emailVerified": true,
       "attributes": { "ward_code": ["26068"] },
-      "realmRoles": ["default-roles-vnegov", "officer"],
+      "realmRoles": ["default-roles-vnegov", "mot-cua"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "congchuc.dongnai",
+      "email": "congchuc.dongnai@vnegov.local",
+      "firstName": "Hải",
+      "lastName": "Trần",
+      "enabled": true,
+      "emailVerified": true,
+      "attributes": { "ward_code": ["26068"] },
+      "realmRoles": ["default-roles-vnegov", "cong-chuc"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "lanhdao.dongnai",
+      "email": "lanhdao.dongnai@vnegov.local",
+      "firstName": "Hưng",
+      "lastName": "Nguyễn",
+      "enabled": true,
+      "emailVerified": true,
+      "attributes": { "ward_code": ["26068"] },
+      "realmRoles": ["default-roles-vnegov", "lanh-dao"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
