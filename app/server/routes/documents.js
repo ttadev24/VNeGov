@@ -82,15 +82,11 @@ export default async function documentRoutes(app, { gw, bffToken, putFile, getFi
     reply.header('Cache-Control', 'no-store')
     if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Hãy gửi một tệp PDF, tối đa 10 MB')
     const signature = await checkSignature(req.body, req.log)
-    // The finished check stands even when the ledger cannot be asked: the answer then says "not in the ledger".
-    try {
-      const [hit] = await gw(await bffToken(), `/data/documents?pdf_sha256=eq.${sha256Hex(req.body)}&select=id`)
-      if (!hit) return { signature, inLedger: false, ledger: null }
-      return { signature: olderThanSigning(signature), inLedger: true, ledger: await verifyDocument(hit.id) }
-    } catch (err) {
-      req.log.warn({ err }, 'ledger lookup failed')
-      return { signature, inLedger: false, ledger: null }
-    }
+    // No try/catch: when the ledger cannot answer, the whole check fails. "Not in the ledger" would be a claim, and a
+    // revoked document must not read as valid because its row could not be looked up.
+    const [hit] = await gw(await bffToken(), `/data/documents?pdf_sha256=eq.${sha256Hex(req.body)}&select=id`)
+    if (!hit) return { signature, inLedger: false, ledger: null }
+    return { signature: olderThanSigning(signature), inLedger: true, ledger: await verifyDocument(hit.id) }
   })
 
   for (const path of ['/v', '/v/']) app.get(path, (_req, reply) => reply.sendFile('v.html'))

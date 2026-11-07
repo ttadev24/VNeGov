@@ -47,7 +47,7 @@ const LEDGER = { status: 'hop-le', holder: 'Nguyễn T. Á. T.', ward_name: 'Ph�
 const ID = '0b1c2d3e-0000-4000-8000-000000000001'
 const asFile = (pdf) => ({ arrayBuffer: async () => pdf.buffer.slice(pdf.byteOffset, pdf.byteOffset + pdf.length) })
 
-// ledgerPdf is the file the ledger holds the hash of; lookupFails makes the ledger unreachable.
+// ledgerPdf is the file the ledger holds the hash of; lookupFails makes the ledger unreachable, or (as 'verify_document') only that call fail.
 async function setup(t, { revocationOf = noRevocationData, getFile, ledgerPdf = hcmPdf, lookupFails = false, root = tree.root.cert } = {}) {
   const calls = []
   const stored = []
@@ -57,7 +57,7 @@ async function setup(t, { revocationOf = noRevocationData, getFile, ledgerPdf = 
     bffToken: async () => 'service',
     gw: async (_token, path, opts = {}) => {
       calls.push(path)
-      if (lookupFails) throw new Error('PostgREST down')
+      if (lookupFails === true || (lookupFails === 'verify_document' && path === '/data/rpc/verify_document')) throw new Error('PostgREST down')
       if (path.startsWith('/data/documents?')) return path.includes(sha(ledgerPdf)) ? [{ id: ID }] : []
       if (path === '/data/rpc/verify_document') return opts.body.p.id === ID ? { ...LEDGER, pdf_sha256: sha(ledgerPdf) } : { status: 'khong-ton-tai' }
       throw new Error(`unexpected ${path}`)
@@ -184,11 +184,14 @@ test('an unsigned file of this ledger is a certificate from before signing; one 
   assert.deepEqual([foreign.inLedger, foreign.signature.integrity, foreign.signature.verdict, foreign.signature.messages], [false, 'khong-co-chu-ky', 'khong-hop-le', ['Tệp không có chữ ký số']])
 })
 
-test('verify-pdf keeps the finished signature check when the ledger cannot be asked', async (t) => {
-  const { post } = await setup(t, { lookupFails: true })
-  const res = await post(hcmPdf)
-  assert.equal(res.statusCode, 200)
-  assert.deepEqual([res.json().signature.integrity, res.json().inLedger, res.json().ledger], ['nguyen-ven', false, null])
+test('verify-pdf fails when the ledger cannot answer, and claims nothing about the ledger', async (t) => {
+  for (const lookupFails of [true, 'verify_document']) {
+    const { post } = await setup(t, { lookupFails })
+    const res = await post(hcmPdf)
+    assert.equal(res.statusCode, 500, `${lookupFails}`)
+    assert.deepEqual(Object.keys(res.json()), ['message'])
+    assert.doesNotMatch(res.body, /inLedger|ledger|PostgREST|signature/)
+  }
 })
 
 test('verify-pdf with verifyPdf throwing answers the labelled warning', async (t) => {
