@@ -81,6 +81,12 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 
 Build-time packages pulled in by Next.js, not stored in this repository and not shipped in the application image: `caniuse-lite` (CC-BY-4.0, browser support data) and `@img/sharp-libvips-*` (LGPL-3.0-or-later, optional).
 
+## Development tools (not shipped in the image)
+
+| Name | Version | License | Description | Url |
+|---|---|---|---|---|
+| ESLint | 10.14.0 | MIT | Enforces the `web/` ↔ `server/` import boundary with `no-restricted-imports` (`app/eslint.config.js`, `npm run lint`) | https://github.com/eslint/eslint |
+
 ## Fonts
 
 | Name | Version | License | Description | Url |
@@ -99,6 +105,6 @@ Build-time packages pulled in by Next.js, not stored in this repository and not 
 
 ## Transitive npm packages
 
-`app/package-lock.json` locks 107 runtime packages and 89 build-time packages, each with its `license` field. All of them are under licenses compatible with Apache-2.0: MIT, ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0 and OFL-1.1 (fonts).
+`app/package-lock.json` locks 108 runtime packages and 130 build-time packages, each with its `license` field. All of them are under licenses compatible with Apache-2.0: MIT, ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0 and OFL-1.1 (fonts).
 
 ... see copyright information at the header of each source file, and `REUSE.toml` for files that cannot carry a header.
