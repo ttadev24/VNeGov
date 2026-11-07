@@ -448,6 +448,23 @@ test('a return for supplement records the step it came from, and the outcome is 
     [['decision', 'duyet'], ['comment', ''], ['ky_by', 'lanhdao.saigon'], ['result', 'duyet'], ['signed_by', 'lanhdao.saigon']])
 })
 
+test('a send-back from the signing step clears the issue error, so a later visit does not show it', async (t) => {
+  const { state, call } = await fixture(t, { user: lanhdao })
+  state.task = { ...state.task, taskDefinitionKey: 'ky' }
+  state.vars = { ...state.vars, issueError: 'lỗi cấp giấy' }
+  assert.equal((await call('/api/tasks/t1', { decision: 'tra-ve', comment: 'Cấp giấy lỗi, xem lại' })).statusCode, 200)
+  assert.deepEqual(state.writes.pop().body.variables.find((v) => v.name === 'issueError'), { name: 'issueError', type: 'string', value: '' })
+  state.vars = { ...state.vars, issueError: '' }
+  assert.equal((await call('/api/tasks/t1', undefined, 'GET')).json().issueError, null)
+  state.vars = { ...state.vars, issueError: 'lỗi cấp giấy' }
+  assert.equal((await call('/api/tasks/t1', { decision: 'duyet' })).statusCode, 200)
+  assert.equal(lastSent(state).issueError, undefined)
+  state.task = { ...state.task, taskDefinitionKey: 'tham-dinh' }
+  state.user = congchuc
+  assert.equal((await call('/api/tasks/t1', { decision: 'tra-ve', comment: 'Xem lại' })).statusCode, 200)
+  assert.equal(lastSent(state).issueError, undefined)
+})
+
 test('a send-back after a failed issue clears the earlier approval, so the citizen sees the case as open again', async (t) => {
   const { state, call } = await fixture(t, { user: lanhdao, requests: [{ id: 1, process_instance_id: 'p1', title: 'Đăng ký khai sinh' }] })
   // ky approved, the issue step failed and BPMN returned the case to ky with result still 'duyet'.

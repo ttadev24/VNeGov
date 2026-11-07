@@ -151,6 +151,8 @@ export default async function taskRoutes(app, { gw, bffToken, catalog: { startFo
       ...(decision === 'tra-lai' ? [{ name: 'supplementFrom', type: 'string', value: key }] : []),
       ...(result !== undefined ? [{ name: 'result', type: 'string', value: result }] : []),
       ...(signs ? [{ name: 'signed_by', type: 'string', value: user.username }] : []),
+      // The next visit to this step is a new decision, so the failure of the earlier issue no longer applies.
+      ...(atSign && decision === 'tra-ve' ? [{ name: 'issueError', type: 'string', value: '' }] : []),
       // The branch adds its hours once; a later round of appraisal does not add them again.
       ...(decision === 'xac-minh' && !v.xac_minh_da_cong ? [
         { name: 'deadlineAt', type: 'string', value: addBranchHours(new Date(v.deadlineAt), shape.xacMinh.so_gio, calendar).toISOString() },
