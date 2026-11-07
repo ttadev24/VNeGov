@@ -146,7 +146,9 @@ test('filing records the flow, the case deadline and the verification flag, and 
   const byName = Object.fromEntries(vars.map((v) => [v.name, v]))
   assert.deepEqual(vars.filter((v) => ['flow', 'deadlineAt', 'xac_minh_da_cong', 'result'].includes(v.name)).map((v) => v.name).sort(), ['deadlineAt', 'flow', 'xac_minh_da_cong'])
   assert.equal(byName.flow.type, 'string')
-  assert.deepEqual(JSON.parse(byName.flow.value).map((s) => [s.ma, s.so_gio]), [['tiep-nhan', 2], ['tham-dinh', 3.5], ['ky', 2]])
+  const flow = JSON.parse(byName.flow.value)
+  assert.deepEqual(flow.buoc.map((s) => [s.ma, s.so_gio]), [['tiep-nhan', 2], ['tham-dinh', 3.5], ['ky', 2]])
+  assert.equal(flow.xacMinh, null)
   assert.deepEqual(byName.deadlineAt, { name: 'deadlineAt', type: 'string', value: '2026-11-09T09:00:00.000Z' }) // Monday 16:00
   assert.deepEqual(byName.xac_minh_da_cong, { name: 'xac_minh_da_cong', type: 'boolean', value: false })
 })

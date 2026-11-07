@@ -53,14 +53,14 @@ export default async function requestRoutes(app, { gw, bffToken, draftForm, cata
     const known = typeof wardCode === 'string' && /^\d{5}$/.test(wardCode) ? await gw(svc, `/data/areas?select=code&code=eq.${wardCode}`) : []
     if (!known.length) throw new HttpError(400, 'Phường/xã không hợp lệ')
     const def = await startableDefinition(svc, req.user, (await latestDefinition(svc, service.process_key)).id)
-    const { buoc } = flowOf(service.jsonld)
+    const flow = flowOf(service.jsonld)
     const variables = [
       ...toVariables(await startForm(svc, def.id), values),
       { name: 'wardCode', type: 'string', value: wardCode },
       { name: 'serviceCode', type: 'string', value: service.code },
       { name: 'initiator', type: 'string', value: req.user.username },
-      { name: 'flow', type: 'string', value: JSON.stringify(buoc) },
-      { name: 'deadlineAt', type: 'string', value: initialDeadline(buoc, now(), calendar).toISOString() },
+      { name: 'flow', type: 'string', value: JSON.stringify(flow) },
+      { name: 'deadlineAt', type: 'string', value: initialDeadline(flow.buoc, now(), calendar).toISOString() },
       { name: 'xac_minh_da_cong', type: 'boolean', value: false },
     ]
     const pi = await gw(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: def.id, variables } })
