@@ -93,9 +93,9 @@ ENV_FILE=.env.hcm ./scripts/smoke.sh
 
 Trước kịch bản trên, script kiểm cây chứng thư: ba instance trả cùng một `goc.crt`, CA của TP.HCM và Đồng Nai lên được gốc (`openssl verify`) với đúng tên và URI, AppRole của TP.HCM xin URI hay tên của Đồng Nai, đổi `use_csr_values` hay `max_path_length`, bỏ `max_path_length` đều bị 403, CA tỉnh có `pathlen:0` và không cấp được tên nhà phát hành của Đồng Nai, và TP.HCM khởi động lại khi quoc-gia đang dừng vẫn giữ CA cũ (cùng serial).
 
-Script bắt đầu từ trạng thái sạch nên **xoá toàn bộ dữ liệu của `hcm` và `dong-nai`**: gỡ container rồi xoá đúng các volume `pgdata`, `s3data`, `jwks`, `openbao` của hai stack đó. OpenBao của quoc-gia được giữ vì gốc của nó đã ghi vào `TRUST_ROOTS`. Volume mô hình `vnegov_ollama` và stack mặc định không bị đụng tới. nginx (project `vnegov-ngoai`) và thư mục tạm của nó bị gỡ khi script kết thúc.
+Script bắt đầu từ trạng thái sạch nên **xoá toàn bộ dữ liệu của `hcm` và `dong-nai`**: gỡ container rồi xoá đúng các volume `pgdata`, `s3data`, `jwks`, `openbao` của hai stack đó. OpenBao của quoc-gia được giữ vì gốc của nó đã ghi vào `TRUST_ROOTS`. Volume mô hình `vnegov_ollama` và stack mặc định không bị đụng tới. nginx (project `vnegov-ngoai`) và thư mục tạm của nó bị gỡ khi script kết thúc. Khi xong, `hcm` và `dong-nai` vẫn chạy, Nguồn quốc gia đang dừng. Lần chạy sau, `up -d --build` dựng lại Nguồn quốc gia với danh sách bản phát hành mặc định `data/national/releases.json`; `.env.quoc-gia` không bị sửa.
 
-Ký lại gói khi chứng thư Sở còn dưới 30 ngày không giả lập được trên stack thật mà không thêm cơ chế thử nghiệm vào mã, nên chỉ có ở unit test (`app/server/packageStore.test.js`, `app/server/pki.test.js`). Khi xong, `hcm` và `dong-nai` vẫn chạy, Nguồn quốc gia đang dừng. Lần chạy sau, `up -d --build` dựng lại Nguồn quốc gia với danh sách bản phát hành mặc định `data/national/releases.json`; `.env.quoc-gia` không bị sửa.
+Ký lại gói khi chứng thư Sở còn dưới 30 ngày không giả lập được trên stack thật mà không thêm cơ chế thử nghiệm vào mã, nên chỉ có ở unit test (`app/server/packageStore.test.js`, `app/server/pki.test.js`).
 
 ## Nguồn và nhà phát hành ngoài gốc
 
@@ -116,10 +116,10 @@ docker compose build app
 Thử trên mạng liên thông bằng nginx của `compose.ngoai.yml` (bí danh `ngoai-thu-nghiem`, chỉ đọc):
 
 ```bash
-NGOAI_DIR=$PWD/xuat-ban/web docker compose -p vnegov-ngoai -f compose.ngoai.yml up -d
+NGOAI_DIR="$PWD/xuat-ban/web" docker compose -p vnegov-ngoai -f compose.ngoai.yml up -d
 ```
 
-Ở thẻ Nguồn của hai tỉnh, thêm `http://ngoai-thu-nghiem` kèm dấu vân tay vừa in. Gói `ngoai-` mà tỉnh khác phát lại (mirror) mang khoá và tên của nhà phát hành; Kho hiện "Ngoài gốc, chưa tin cậy" với nút "Tin cậy nhà phát hành" để đối chiếu cùng dấu vân tay đó. Gỡ nginx: `NGOAI_DIR=$PWD/xuat-ban/web docker compose -p vnegov-ngoai -f compose.ngoai.yml down`.
+Ở thẻ Nguồn của hai tỉnh, thêm `http://ngoai-thu-nghiem` kèm dấu vân tay vừa in. Gói `ngoai-` mà tỉnh khác phát lại (mirror) mang khoá và tên của nhà phát hành; Kho hiện "Ngoài gốc, chưa tin cậy" với nút "Tin cậy nhà phát hành" để đối chiếu cùng dấu vân tay đó. Gỡ nginx: `NGOAI_DIR="$PWD/xuat-ban/web" docker compose -p vnegov-ngoai -f compose.ngoai.yml down`.
 
 ## Dừng
 
