@@ -41,7 +41,7 @@ export function formatDate(value) {
 }
 
 // Greedy word wrap; a single word wider than the line is split by character.
-function wrap(text, font, size, maxWidth) {
+export function wrap(text, font, size, maxWidth) {
   const fits = (t) => font.widthOfTextAtSize(t, size) <= maxWidth
   const lines = []
   let line = ''

@@ -121,7 +121,7 @@ sequenceDiagram
   ND->>BFF: Sửa, gửi hồ sơ (phường nộp, tệp đính kèm)
   BFF->>FL: Khởi tạo svc-<mã> (initiator, wardCode, flow, deadlineAt)
   CB->>BFF: Hàng việc của phường mình theo vai, kèm đồng hồ hạn
-  CB->>BFF: Một cửa tiếp nhận (hoặc trả lại bổ sung)
+  CB->>BFF: Một cửa tiếp nhận
   BFF->>FL: Hoàn thành tiep-nhan (decision)
   FL-->>BFF: Việc ai-notes (external worker)
   BFF->>AI: So hồ sơ với giấy tờ yêu cầu và điều luật
@@ -143,8 +143,8 @@ sequenceDiagram
 Các điểm cần nhớ:
 
 - **AI không quyết định.** Bước `ai-notes` (chạy trước `tham-dinh`) chỉ ghi chú và cảnh báo kèm căn cứ; quyết định là biến `decision` của từng task, chỉ người đúng vai và đúng phường hoàn thành được. Nếu worker không chạy, hẹn giờ 2 phút trong BPMN đẩy hồ sơ sang công chức không kèm ghi chú.
-- **Luồng sinh từ `luong.yaml`.** `toBpmn` dựng mỗi bước thành một user task có `candidateGroups` là vai của bước, nối theo thứ tự: `tiep-nhan` (Một cửa: tiếp nhận hoặc trả lại bổ sung), `tham-dinh` (Công chức: chuyển ký, cần xác minh nếu luồng có `xac_minh`, yêu cầu bổ sung, từ chối), `xac-minh` (Công chức, chỉ khi có nhánh), `ky` (Lãnh đạo: ký duyệt hoặc trả về), rồi `tra-ket-qua` (Một cửa; tự thêm với 0 giờ nếu luồng không khai báo). Task `issue` (chỉ thủ tục cấp giấy) chạy ngay sau khi Lãnh đạo ký. Xương sống ba bước cố định và mã bước chính là khoá task, nên `flowErrors` (`app/server/layers.js`) từ chối bước lạ hoặc sai vai.
-- **Bổ sung.** Trả lại bổ sung (từ `tiep-nhan` hay `tham-dinh`, bắt buộc ghi lý do) đưa hồ sơ về task `supplement` của người nộp; nộp lại thì quay về đúng bước đã yêu cầu, và nếu là `tham-dinh` thì AI ghi chú lại trước. Thời gian người dân chờ không tính vào hạn: khi nộp bổ sung, BFF dời `deadlineAt` đúng bằng số giờ làm việc đã chờ.
+- **Luồng sinh từ `luong.yaml`.** `toBpmn` dựng mỗi bước thành một user task có `candidateGroups` là vai của bước, nối theo thứ tự: `tiep-nhan` (Một cửa: tiếp nhận), `tham-dinh` (Công chức: chuyển ký, cần xác minh nếu luồng có `xac_minh`, yêu cầu bổ sung, từ chối), `xac-minh` (Công chức, chỉ khi có nhánh), `ky` (Lãnh đạo: ký duyệt hoặc trả về), rồi `tra-ket-qua` (Một cửa; tự thêm với 0 giờ nếu luồng không khai báo). Task `issue` (chỉ thủ tục cấp giấy) chạy ngay sau khi Lãnh đạo ký. Xương sống ba bước cố định và mã bước chính là khoá task, nên `flowErrors` (`app/server/layers.js`) từ chối bước lạ hoặc sai vai.
+- **Bổ sung.** Trả lại bổ sung chỉ phát ra từ `tham-dinh` (bắt buộc ghi lý do) và đưa hồ sơ về task `supplement` của người nộp; nộp lại thì AI ghi chú lại rồi hồ sơ về `tham-dinh`. Thời gian người dân chờ không tính vào hạn: khi nộp bổ sung, BFF dời `deadlineAt` đúng bằng số giờ làm việc đã chờ.
 - **Trả về.** Lãnh đạo trả về (bắt buộc ghi lý do, 1 đến 500 ký tự) đưa hồ sơ về `tham-dinh`; công chức thấy lý do ở việc kế tiếp và hạn hồ sơ không được đặt lại. Lãnh đạo không ký hồ sơ do chính tài khoản mình thẩm định (`ky_by` khác `tham-dinh_by`, nếu trùng là 403). Cấp giấy lỗi cũng quay về `ky`.
 - **Đồng hồ hạn.** Hạn không lưu vào `dueDate` của Flowable. Lúc nộp BFF ghi hai biến quy trình: `flow` (các bước, vai, số giờ, nhánh) và `deadlineAt` (lúc nộp cộng tổng giờ các bước trên đường chính, tính theo lịch `WORK_HOURS`, `WORK_DAYS`, `WORK_TZ`). `/api/tasks` tính hạn bước (lúc tạo task cộng số giờ của bước, không quá `deadlineAt`) và số giờ còn lại tại thời điểm đọc, rồi trả thêm `due`, `remainingHours` và trạng thái đồng hồ; hồ sơ đang chạy vì thế giữ hạn cũ khi gói được nâng cấp. Khi công chức chọn xác minh, BFF cộng số giờ của nhánh vào `deadlineAt` đúng một lần (`xac_minh_da_cong`). Các hàm tính giờ (`app/server/workHours.js`, `deadlines.js`) là hàm thuần nhận giờ hiện tại làm tham số.
 - **Sổ ghi chỉ thêm.** `api.documents` và `api.document_events` có trigger chặn `UPDATE`, `DELETE`, `TRUNCATE`. Mỗi sự kiện chứa SHA-256 của sự kiện trước; sự kiện `cap` còn niêm phong dòng giấy. `api.verify_ledger()` duyệt cả chuỗi. Xem [ADR 0007](adr/0007-so-ghi-postgresql.md).
