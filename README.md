@@ -34,7 +34,7 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hàn
 
 1. **Trả lời bắt buộc có căn cứ:** mỗi khẳng định về giấy tờ, lệ phí, thời hạn gắn với một Điều luật hoặc thủ tục vừa truy xuất; BFF kiểm tra trích dẫn và mọi con số, không đạt thì trả đúng câu "Tôi chưa có căn cứ để trả lời, đã chuyển câu hỏi cho cán bộ." và chuyển câu hỏi cho cán bộ.
 2. **Không đoán phường:** địa danh được tra bằng dữ liệu địa giới trước khi gọi LLM. Phường cũ bị chia thì liệt kê các phường mới (đánh dấu phường mặc định) để người dân tự chọn; tên trùng thì hỏi lại quận, huyện.
-3. **AI không duyệt hồ sơ:** AI chỉ ghi chú và cảnh báo kèm căn cứ; Một cửa tiếp nhận (hoặc trả lại bổ sung) rồi trả kết quả; công chức thẩm định (chuyển ký, cần xác minh, yêu cầu bổ sung hoặc từ chối); lãnh đạo ký duyệt hoặc trả về kèm lý do.
+3. **AI không duyệt hồ sơ:** AI chỉ ghi chú và cảnh báo kèm căn cứ; Một cửa tiếp nhận rồi trả kết quả; công chức thẩm định (chuyển ký, cần xác minh, yêu cầu bổ sung hoặc từ chối); lãnh đạo ký duyệt hoặc trả về kèm lý do.
 4. **Thủ tục mới không cần lập trình:** trình thiết kế sinh biểu mẫu, luồng Flowable, URI dữ liệu liên kết và chỉ mục cho trợ lý ngay khi xuất bản.
 
 **3. Có dễ triển khai không?** Một lệnh cài (`./scripts/init-env.sh && docker compose up -d`), mô hình AI chạy cục bộ (không gửi câu hỏi của người dân ra ngoài), đã cài sạch và chạy thử trên `linux/amd64`; mọi image đều có bản `linux/arm64` nhưng chưa chạy thử trên máy arm64 (xem danh sách kiểm tra trong [ADR 0011](docs/adr/0011-arm64-va-mo-hinh.md)). Dữ liệu địa giới, điều luật và thủ tục nằm trong kho mã dưới dạng tệp có nguồn, nạp lại được.
@@ -154,6 +154,8 @@ Realm Keycloak và dữ liệu khởi tạo chỉ được nạp khi volume còn
 ### Tài khoản thử
 
 Mật khẩu của mọi tài khoản thử là giá trị `DEMO_USER_PASSWORD` trong `.env` (do `scripts/init-env.sh` sinh ngẫu nhiên); tài khoản khai báo trong `platform/keycloak/realm-vnegov.json`. Trang đăng nhập của Keycloak liệt kê các tài khoản đó theo vai (theme ở `platform/keycloak/theme/`): bấm vào một tài khoản để điền sẵn tên đăng nhập, mật khẩu tự nhập. Trang không in mật khẩu.
+
+Để có sẵn một tháng làm việc mô phỏng (4 thủ tục đã đóng gói, 28 hồ sơ ở mọi bước của luồng ba vai với đồng hồ đúng hạn, sắp hết hạn và quá hạn, giấy đã cấp và đã thu hồi, câu hỏi chuyển đến), chạy `./scripts/seed-demo.py` sau khi stack đã lên (cần `python3`; `ENV_FILE=.env.hcm` cho stack khác, `SEED_FORCE=1` để thêm vào stack đã có hồ sơ). Người và số giấy tờ trong đó là bịa, không có dữ liệu công dân thật.
 
 | User | Vai trò |
 |---|---|

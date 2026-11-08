@@ -25,7 +25,7 @@ import { stepDue, clockOf, shiftedDeadline, addBranchHours } from '../deadlines.
 const enc = encodeURIComponent
 // The fixed spine (layers.js flowErrors): each step's task key, its role and its decisions.
 const STEPS = {
-  'tiep-nhan': { role: 'mot-cua', decisions: ['tiep-nhan', 'tra-lai'] },
+  'tiep-nhan': { role: 'mot-cua', decisions: ['tiep-nhan'] },
   'tham-dinh': { role: 'cong-chuc', decisions: ['chuyen-ky', 'xac-minh', 'tra-lai', 'tu-choi'] },
   'xac-minh': { role: 'cong-chuc', decisions: ['xong'] },
   ky: { role: 'lanh-dao', decisions: ['duyet', 'tra-ve'] },
@@ -134,8 +134,6 @@ export default async function taskRoutes(app, { gw, bffToken, catalog: { startFo
     if (key === 'ky' && v['tham-dinh_by'] === user.username) throw new HttpError(403, 'Không được ký hồ sơ do chính mình thẩm định')
     const result = RESULT[key]?.[decision]
     return [
-      // The gateway after `supplement` sends the case back to the step that asked for it.
-      ...(decision === 'tra-lai' ? [{ name: 'supplementFrom', type: 'string', value: key }] : []),
       ...(result !== undefined ? [{ name: 'result', type: 'string', value: result }] : []),
       // The branch adds its hours once; a later round of appraisal does not add them again.
       ...(decision === 'xac-minh' && !v.xac_minh_da_cong ? [

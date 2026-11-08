@@ -149,12 +149,7 @@ check "clock: a fresh step is ok" ok "$(clock_of motcua.saigon)"
 check "clock: sap-het within the last working hour" "200 sap-het" "$(set_deadline "$(jq -rn 'now + 600 | todate')") $(clock_of motcua.saigon)"
 check "clock: qua-han once overdue" "200 qua-han true" "$(set_deadline "$(jq -rn 'now - 7 * 86400 | todate')") $(clock_of motcua.saigon) $(call motcua.saigon /tasks | jq --arg p "$pid" '.[] | select(.processInstanceId == $p) | .remainingHours < 0')"
 check "clock: ok again with the real deadline" "200 ok" "$(set_deadline "$deadline") $(clock_of motcua.saigon)"
-check "desk: return needs a reason" 400 "$(decide motcua.saigon "$desk" '{"decision":"tra-lai"}')"
-check "desk: return with a reason" 200 "$(decide motcua.saigon "$desk" '{"decision":"tra-lai","comment":"Thiếu bản chụp giấy chứng sinh"}')"
-check "citizen: request needs supplement" can-bo-sung "$(status_of)"
-check "citizen: resubmits the supplement" 200 "$(supplement)"
-desk=$(task_of motcua.saigon tiep-nhan)
-check "supplement asked at tiep-nhan comes back to tiep-nhan" true "$(found "$desk")"
+check "desk: cannot send it back for supplement (only the appraisal can)" 400 "$(decide motcua.saigon "$desk" '{"decision":"tra-lai","comment":"Thiếu bản chụp giấy chứng sinh"}')"
 check "desk: receives it" 200 "$(decide motcua.saigon "$desk" '{"decision":"tiep-nhan"}')"
 
 # Thẩm định (Công chức): the AI notes come first; the leader and other wards cannot act on it.

@@ -105,7 +105,7 @@ function formProperty(f) {
 }
 
 const DECISION_NAMES = {
-  'tiep-nhan': { 'tiep-nhan': 'Tiếp nhận', 'tra-lai': 'Trả lại để bổ sung' },
+  'tiep-nhan': { 'tiep-nhan': 'Tiếp nhận' },
   'tham-dinh': { 'chuyen-ky': 'Chuyển lãnh đạo ký', 'xac-minh': 'Chuyển xác minh', 'tra-lai': 'Trả lại để bổ sung', 'tu-choi': 'Từ chối' },
   'xac-minh': { xong: 'Đã xác minh' },
   ky: { duyet: 'Duyệt', 'tra-ve': 'Trả về thẩm định' },
@@ -160,8 +160,7 @@ ${startFields}
 ${flowTo('toTiepNhan', 'start', 'tiep-nhan')}
 
 ${userTask(steps['tiep-nhan'])}
-${flowTo('afterTiepNhan', 'tiep-nhan', 'gwTiepNhan')}
-${gateway('gwTiepNhan', 'tiep-nhan', [['tra-lai', 'supplement'], ['tiep-nhan', 'ai-notes']])}
+${flowTo('afterTiepNhan', 'tiep-nhan', 'ai-notes')}
 
     <!-- AI notes for the reviewer; if no worker answers within 2 minutes the reviewer gets the file anyway. -->
     <serviceTask id="ai-notes" name="Rà soát hồ sơ (AI)" flowable:type="external-worker" flowable:topic="ai-notes"/>
@@ -183,10 +182,7 @@ ${flowTo('afterXacMinh', 'xac-minh', 'ky')}
 ${startFields}
       </extensionElements>
     </userTask>
-${flowTo('resubmitted', 'supplement', 'gwResubmit')}
-    <exclusiveGateway id="gwResubmit" default="resubmitToNotes"/>
-${flowTo('resubmitToTiepNhan', 'gwResubmit', 'tiep-nhan', "${supplementFrom == 'tiep-nhan'}")}
-${flowTo('resubmitToNotes', 'gwResubmit', 'ai-notes')}
+${flowTo('resubmitted', 'supplement', 'ai-notes')}
 
 ${userTask(steps.ky)}
 ${flowTo('afterKy', 'ky', 'gwKy')}

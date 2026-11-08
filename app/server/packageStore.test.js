@@ -97,6 +97,7 @@ function world({ sources = {}, services = [], installations = [], packages = [],
   const keys = { packages: ['code', 'publisher_id', 'version'], services: ['code'], installations: ['service_code'], trusted_publishers: ['id'], package_sources: ['url'] }
   const tables = {
     law_articles: articles ?? [ARTICLE],
+    laws: [],
     services,
     installations,
     packages,
@@ -1056,6 +1057,19 @@ test('releasing a seeded service with a stored national package links it', async
   assert.equal(w.tables.installations[0].national_ref, NATIONAL_REF)
   assert.equal(w.tables.services[0].status, 'xuat-ban')
   assert.equal(w.calls.some((c) => c.label.startsWith('download')), false)
+})
+
+test('a release carries the cited laws as nguon/*.pdf and the package still reads back', async (t) => {
+  asInstance(t, 'hcm')
+  const article = { id: 'luat-chung-thuc/dieu-5', law_slug: 'luat-chung-thuc', number: 5, title: 'Thẩm quyền', text: 'Điều 5. Thẩm quyền chứng thực bản sao từ bản chính.' }
+  const law = { slug: 'luat-chung-thuc', number: '23/2015/NĐ-CP', title: 'Về chứng thực', issuer: 'Chính phủ', effective_from: '2015-03-01', source_url: 'https://example.invalid/nd-23' }
+  const w = world({ ...heldNational(), articles: [article], services: [{ code: CODE, status: 'xuat-ban', jsonld: SEEDED, draft: null }] })
+  w.tables.laws.push(law)
+  await w.store.release({ ...SEEDED, legislation: [article.id] }, 'quantri')
+  const { files } = signed(w)
+  const pdf = files.get('nguon/luat-chung-thuc.pdf')
+  assert.equal(pdf.subarray(0, 5).toString(), '%PDF-')
+  assert.deepEqual([...files.keys()].filter((n) => n.startsWith('nguon/')), ['nguon/luat-chung-thuc.pdf'])
 })
 
 test('release signs with the instance signer and installs', async (t) => {

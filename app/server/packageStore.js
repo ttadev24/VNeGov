@@ -26,6 +26,7 @@ import { NATIONAL, buildPackage, bumpMinor, compareVersions, fileNameOf, fingerp
 import { cachedPackages } from './sources.js'
 import { chainStatus, formatDateVN, isOutside } from './trust.js'
 import { pemChain, rootOf } from './crl.js'
+import { sourcePdfs } from './legalPdf.js'
 
 export const STEPS = ['fetch', 'verify', 'schema', 'compose', 'guards', 'deploy', 'ledger']
 
@@ -470,10 +471,11 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const { signer } = keys()
     const svc = await bffToken()
     const code = enc(service.identifier)
-    const [[installation], held, articles] = await Promise.all([
+    const [[installation], held, articles, laws] = await Promise.all([
       gw(svc, `/data/installations?service_code=eq.${code}&select=package_ref,national_ref`),
       gw(svc, `/data/packages?code=eq.${code}&select=code,publisher_id,version,layer,based_on`),
-      gw(svc, '/data/law_articles?select=id,text'),
+      gw(svc, '/data/law_articles?select=id,text,title,number,law_slug'),
+      gw(svc, '/data/laws?select=slug,number,title,issuer,effective_from,source_url'),
     ])
     const baseRef = nationalBase(service.identifier, installation, held)
     // shortcut: version chosen outside the per-code lock, a concurrent release gets 409, add a lock when more than one designer releases
@@ -481,7 +483,11 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     // Install records its own refusals; these come before it, so they are recorded here the same way.
     const files = await refusing(refOf(manifest), actor, async () => {
       const national = baseRef ? (await obtainNational(svc, baseRef)).accepted : null
-      return provinceFiles({ ...service, 'x:flow': service['x:flow'] ?? defaultFlow(service.processingTime) }, national, articles)
+      const own = { ...service, 'x:flow': service['x:flow'] ?? defaultFlow(service.processingTime) }
+      const files = provinceFiles(own, national, articles)
+      // nguon/: the cited laws as PDF, so the package carries its own sources (docs/idea/02).
+      for (const [name, bytes] of await sourcePdfs(Array.isArray(own.legislation) ? own.legislation : [], articles, laws)) files.set(name, bytes)
+      return files
     })
     const { ref, code: installed, processKey } = await install({ built: await buildPackage(manifest, files, signer) }, actor, { overwrite: true })
     return { code: installed, processKey, ref }
