@@ -124,11 +124,11 @@ federation() { # <HCM|DONG_NAI, the key suffix in .env.quoc-gia>: the lines a pr
 
 national="NATIONAL_SOURCE_URL=http://quoc-gia:8000"
 
-make_env hcm 8100 8180 9180 8433 "COMPOSE_FILE=docker-compose.yml:app/compose.yml$gpu:compose.instance.yml
+make_env hcm 8100 8180 9180 8433 "COMPOSE_FILE=docker-compose.yml:app/compose.yml$gpu:compose.instance.yml:compose.no-voice.yml
 $national
 $(federation HCM)"
 
-make_env dong-nai 8200 8280 9280 8533 'COMPOSE_FILE=docker-compose.yml:app/compose.yml:compose.instance.yml:compose.no-llm.yml
+make_env dong-nai 8200 8280 9280 8533 'COMPOSE_FILE=docker-compose.yml:app/compose.yml:compose.instance.yml:compose.no-llm.yml:compose.no-voice.yml
 REALM_FILE=./platform/keycloak/realm-dong-nai.json
 AREAS_FILE=areas-dong-nai.csv
 SEED_SERVICES=false
