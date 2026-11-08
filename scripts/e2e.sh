@@ -96,6 +96,40 @@ else
   echo "ok   voice: skipped, speech recognition is off"
 fi
 
+# Reading aloud needs both asr and tts (compose.no-voice.yml turns both off).
+if [ "$(jq -r .speak <<<"$voice")" = true ]; then
+  tok=$(jq -r '.speech[0].token // empty' <<<"$ask")
+  check "speech: the answer comes with sentences to read" true "$([ -n "$tok" ] && echo true)"
+  pcm=$(mktemp)
+  read -r status secs type < <(curl -s -o "$pcm" -w '%{http_code} %{time_total} %{content_type}\n' "$PUB/public/speech/$tok")
+  rm -f "$pcm"
+  check "speech: the first sentence is read" 200 "$status"
+  check "speech: it comes as 48 kHz PCM" 'audio/L16;rate=48000;channels=1' "$type"
+  echo "ok   speech: first sentence in $secs s" # only measured: the aim is 1 to 1.5 s once the voice is warm
+  check "speech: an altered token is refused" 404 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/public/speech/X${tok:1}")"
+  check "speech: no route turns posted text into speech" 404 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"text":"x"}' "$PUB/public/speech")"
+  tts_c=$(docker compose ps tts --format '{{.Name}}')
+  asr_c=$(docker compose ps asr --format '{{.Name}}')
+  heard_back=$(./scripts/voice-roundtrip.sh "$tts_c" "$asr_c" >/dev/null && echo ok || echo failed)
+  check "speech: asr hears what tts reads" ok "$heard_back"
+  # Without a recorded sample, the synthetic voice stands in for it. It proves the chain, not how real people sound.
+  [ -f app/eval/audio/khai-sinh.wav ] || check "voice: sample recognised (synthetic voice, not a real recording)" ok "$heard_back"
+  # The golden phrases (app/eval/speech-cases.json) after our rewriting must leave sea-g2p with no slash and, for document numbers, no date.
+  read -r -d '' golden_py <<'PY' || true
+import json, re, sys, urllib.request as u
+bad = 0
+for c in json.load(sys.stdin):
+    r = json.loads(u.urlopen(u.Request("http://localhost:8080/normalize", json.dumps({"text": c["spoken"]}).encode(), {"Content-Type": "application/json"})).read())["text"]
+    if "/" in r or (re.search(r"\d+/(\d{4}/)?[A-ZĐ]", c["text"]) and "tháng" in r):
+        bad += 1
+        print(f'{c["spoken"]!r} -> {r!r}', file=sys.stderr)
+print(bad)
+PY
+  check "speech: golden phrases leave sea-g2p without a slash or a date" 0 "$(docker compose exec -T tts python -I -c "$golden_py" < app/eval/speech-cases.json | tail -1)"
+else
+  echo "ok   speech: skipped, reading aloud is off"
+fi
+
 # Filing: dan.an files a birth registration for ward 26740 and sees it being processed.
 check "public services: khai sinh is published" 1 "$(curl -s "$PUB/public/services" | jq '[.[] | select(.code == "1.001193")] | length')"
 # Any writable field gets a value of its type; $1 is the text for the text fields.
