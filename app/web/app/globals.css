@@ -38,6 +38,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   --warn-bg: #fef3c7;
   --danger: #b91c1c;
   --danger-bg: #fee2e2;
+  --info-50: #f5f6ff; /* DESIGN.md: the sentence being read aloud */
+  --info-700: #4f46e5;
   --info: #075985;
   --info-bg: #e0f2fe;
 
@@ -481,3 +483,14 @@ summary { cursor: pointer; }
   .row > .kho-row-actions { flex-basis: 100%; justify-content: flex-start; }
   .row[data-domain] > .kho-row-actions { margin-left: 3.6rem; flex-basis: calc(100% - 3.6rem); }
 }
+
+/* Reading aloud: controls under an answer, the lit sentence, the setting next to the question box. */
+.contents { display: contents; }
+.read-aloud { display: grid; gap: 0.7rem; justify-items: start; }
+.read-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.read-bar .secondary svg { flex-shrink: 0; }
+.read-state { font-size: 0.875rem; color: var(--ink-soft); }
+.read-note { color: var(--ink-soft); font-size: 0.85em; }
+mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px solid var(--info-700); border-radius: 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.read-mode { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; font-size: 0.9rem; color: var(--ink-soft); font-weight: 600; }
+.read-mode select { width: auto; min-width: 12rem; }
