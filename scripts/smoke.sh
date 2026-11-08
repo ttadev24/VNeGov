@@ -115,4 +115,13 @@ if docker compose --env-file "$ENV_FILE" ps --status running --services | grep -
   done
 fi
 
+# Speech recognition is optional (compose.no-voice.yml); when it runs it must be healthy.
+if docker compose --env-file "$ENV_FILE" ps --status running --services | grep -qx asr; then
+  health() { docker compose --env-file "$ENV_FILE" ps asr --format '{{.Health}}'; }
+  for _ in $(seq 20); do [ "$(health)" != starting ] && break; sleep 3; done # a fresh asr container needs up to a minute
+  check "voice: speech recognition is healthy" healthy "$(health)"
+else
+  echo "ok   voice: skipped, asr is not running"
+fi
+
 exit $fail

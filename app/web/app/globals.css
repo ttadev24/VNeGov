@@ -239,6 +239,11 @@ a.chip:hover { background: #e0e7ff; transform: translateY(-1px); }
 .ask-form label { font-size: 0.875rem; font-weight: 600; }
 .ask-line { display: flex; gap: 0.5rem; margin-top: 0.35rem; }
 .ask-line input { flex: 1; min-width: 0; }
+/* Tap-to-talk: a round button the size of a phone touch target, red while it listens. */
+.mic { flex-shrink: 0; width: 3rem; height: 3rem; border-radius: 50%; display: grid; place-items: center; padding: 0; background: var(--surface); color: var(--brand); border: 1.5px solid var(--line-strong); }
+.mic:hover:not(:disabled) { border-color: var(--brand); }
+.mic.on { background: var(--brand); color: #fff; border-color: var(--brand); animation: blink 1s ease-in-out infinite alternate; }
+.mic-note { margin: 0.4rem 0 0; font-size: 0.875rem; color: var(--ink-soft); }
 /* The home ask box is one rounded bar with the send button inside it. */
 .hero-ask { background: var(--surface); border-radius: var(--r-lg); padding: 0.9rem 0.9rem 0.9rem 1.1rem; box-shadow: var(--shadow-2); border: 1px solid var(--line); }
 .hero-ask .ask-line input { border: 0; box-shadow: none; font-size: 1.05rem; background: var(--surface-2); border-radius: var(--pill); padding: 0.65rem 1.1rem; }
