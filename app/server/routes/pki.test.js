@@ -58,3 +58,27 @@ test('is rate limited to 60 a minute', async (t) => {
   for (let i = 0; i < 61; i++) last = await app.inject('/pki/goc.crt')
   assert.equal(last.statusCode, 429)
 })
+
+test('serves the province list from OpenBao and refuses the root list on an instance that does not own the root', async (t) => {
+  const seen = []
+  const app = await buildApp({ logger: false, bffToken: async () => 'service', fetch: async (url) => { seen.push(url); return new Response(Buffer.from([1, 2, 3])) } })
+  t.after(() => app.close())
+  const own = await app.inject('/pki/crl/tinh.crl')
+  assert.equal(own.statusCode, 200)
+  assert.match(own.headers['content-type'], /^application\/pkix-crl/)
+  assert.deepEqual([...own.rawPayload], [1, 2, 3])
+  assert.deepEqual(seen, ['http://openbao:8200/v1/pki-tinh/crl'])
+  const was = process.env.OPENBAO_OWNS_ROOT
+  t.after(() => { if (was === undefined) delete process.env.OPENBAO_OWNS_ROOT; else process.env.OPENBAO_OWNS_ROOT = was })
+  process.env.OPENBAO_OWNS_ROOT = 'false'
+  assert.equal((await app.inject('/pki/crl/goc.crl')).statusCode, 404)
+  process.env.OPENBAO_OWNS_ROOT = 'true'
+  assert.equal((await app.inject('/pki/crl/goc.crl')).statusCode, 200)
+  assert.equal(seen.at(-1), 'http://openbao:8200/v1/pki-root/crl')
+})
+
+test('answers 503 when OpenBao cannot give the list', async (t) => {
+  const app = await buildApp({ logger: false, bffToken: async () => 'service', fetch: async () => new Response('x', { status: 500 }) })
+  t.after(() => app.close())
+  assert.equal((await app.inject('/pki/crl/tinh.crl')).statusCode, 503)
+})

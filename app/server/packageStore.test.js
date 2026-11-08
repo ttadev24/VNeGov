@@ -85,7 +85,7 @@ const tamper = (gz) => {
 }
 
 // In-memory stand-in for the gateway: reads filter on `col=eq.value`, POSTs upsert on the table's key.
-function world({ sources = {}, services = [], installations = [], packages = [], trusted = [], files = {}, catalogs = [], articles, pki } = {}) {
+function world({ sources = {}, services = [], installations = [], packages = [], trusted = [], files = {}, catalogs = [], articles, pki, crl } = {}) {
   const calls = []
   const events = []
   const stored = new Map(Object.entries(files))
@@ -166,6 +166,7 @@ function world({ sources = {}, services = [], installations = [], packages = [],
     },
     log: { error: (...args) => errors.push(args) },
     pki: pki ?? (() => ({ rootPems: ROOTS, signer: SIGNERS[process.env.INSTANCE_ID ?? 'hcm'] })),
+    crl,
   })
   return { calls, events, stored, errors, bpmn, sync, faults, tables, store }
 }
@@ -266,6 +267,23 @@ test('an expired certificate blocks a first install but not a rollback to a held
   })
   assert.deepEqual(await w.store.rollback(CODE, 'quantri'), { ref: REF })
   assert.deepEqual([w.tables.installations[0].package_ref, w.events.map((e) => e.kind)], [REF, ['quay-lai']])
+})
+
+test('a revoked certificate blocks a first install and the refusal reaches the ledger', async () => {
+  const revokedAt = new Date('2026-11-02T03:00:00Z')
+  const asked = []
+  const crl = { check: async (chain) => { asked.push(Object.keys(chain)); return { state: 'revoked', name: HCM_CN, revokedAt } } }
+  const w = world({ sources: nationalSource(), crl })
+  const message = `Chứng thư của ${HCM_CN} đã bị thu hồi ngày 02/11/2026.`
+  await assert.rejects(w.store.install({ upload: DEFAULT_PROVINCE }, 'quantri', {}), (e) => e.status === 400 && e.message === message)
+  assert.deepEqual([writesTo(w.calls, NOTHING), refused(w).map((e) => e.reason)], [[], [message]])
+  assert.deepEqual(asked[0], ['leaf', 'ca', 'root'])
+})
+
+test('a list nobody can read lets the install go on and marks the signer as not checked', async () => {
+  const w = world({ sources: { ...hcmSource(), ...nationalSource() }, crl: { check: async () => ({ state: 'unknown' }) } })
+  assert.equal((await w.store.install({ ref: REF }, 'quantri', {})).ref, REF)
+  assert.equal(w.tables.packages.find((p) => p.publisher_id === 'hcm').signer.cn, HCM_CN)
 })
 
 test('obtain moves past a mirror copy whose certificate expired', async () => {

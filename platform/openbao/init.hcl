@@ -42,7 +42,14 @@ initialize "mounts" {
 }
 
 # The system secrets the app reads at start-up instead of getting them in its container environment (ADR 0014).
+# The national source runs no app, so its OpenBao (compose.source.yml) turns this off.
 initialize "secrets" {
+  when = {
+    eval_source = "env"
+    eval_type   = "bool"
+    env_var     = "OPENBAO_APP_SECRETS"
+  }
+
   request "app" {
     operation = "update"
     path      = "kv/data/app"
@@ -109,6 +116,10 @@ initialize "approle" {
         path "pki-root/keys/generate/exported"       { capabilities = ["deny"] }
         path "pki-root/root/sign-self-issued"        { capabilities = ["deny"] }
         path "pki-root/issuer/+/sign-self-issued"    { capabilities = ["deny"] }
+        path "pki-tinh/revoke*"                      { capabilities = ["deny"] }
+        path "pki-tinh/crl/rotate*"                  { capabilities = ["deny"] }
+        path "pki-root/revoke*"                      { capabilities = ["deny"] }
+        path "pki-root/crl/rotate*"                  { capabilities = ["deny"] }
         path "pki-root/root/generate/*"              { capabilities = ["deny"] }
         path "pki-root/issuers/generate/root/*"      { capabilities = ["deny"] }
       POLICY
@@ -144,6 +155,58 @@ initialize "approle" {
         eval_source     = "env"
         eval_type       = "string"
         env_var         = "BAO_APP_SECRET_ID"
+        require_present = true
+      }
+    }
+  }
+}
+
+# Revocation is an operator action (scripts/thu-hoi.sh), not something the app can do: this AppRole has no other power,
+# and the app's own policy denies revoke on every mount (see below).
+initialize "revoke" {
+  request "policy" {
+    operation = "update"
+    path      = "sys/policies/acl/vnegov-revoke"
+    data = {
+      policy = <<-POLICY
+        path "pki-tinh/revoke"      { capabilities = ["update"] }
+        path "pki-tinh/crl/rotate"  { capabilities = ["read"] }
+        path "pki-root/revoke"      { capabilities = ["update"] }
+        path "pki-root/crl/rotate"  { capabilities = ["read"] }
+        path "transit/keys/+"       { capabilities = ["read"] }
+      POLICY
+    }
+  }
+  request "role" {
+    operation = "update"
+    path      = "auth/approle/role/revoke"
+    data = {
+      token_policies = ["vnegov-revoke"]
+      token_ttl      = "5m"
+      token_max_ttl  = "15m"
+      secret_id_ttl  = "0"
+    }
+  }
+  request "role-id" {
+    operation = "update"
+    path      = "auth/approle/role/revoke/role-id"
+    data = {
+      role_id = {
+        eval_source     = "env"
+        eval_type       = "string"
+        env_var         = "BAO_REVOKE_ROLE_ID"
+        require_present = true
+      }
+    }
+  }
+  request "secret-id" {
+    operation = "update"
+    path      = "auth/approle/role/revoke/custom-secret-id"
+    data = {
+      secret_id = {
+        eval_source     = "env"
+        eval_type       = "string"
+        env_var         = "BAO_REVOKE_SECRET_ID"
         require_present = true
       }
     }

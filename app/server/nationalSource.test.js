@@ -170,3 +170,22 @@ test('the server hands out the root certificate it was given', async () => {
     server.close()
   }
 })
+
+test('the server hands out the root list it is given and answers 503 when OpenBao cannot', async () => {
+  const lists = [async () => Buffer.from([7, 8, 9]), async () => { throw new Error('OpenBao is down') }]
+  for (const [i, rootCrl] of lists.entries()) {
+    const server = nationalServer({ ...(await build()), rootCrl })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    try {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/pki/crl/goc.crl`)
+      assert.equal(res.status, i === 0 ? 200 : 503)
+      if (i === 0) {
+        assert.equal(res.headers.get('content-type'), 'application/pkix-crl')
+        assert.deepEqual([...Buffer.from(await res.arrayBuffer())], [7, 8, 9])
+      }
+    } finally {
+      server.close()
+    }
+  }
+})

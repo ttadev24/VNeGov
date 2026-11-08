@@ -79,12 +79,18 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
       OPENBAO_URL: ${OPENBAO_URL:-http://openbao:8200}
       OPENBAO_OWNS_ROOT: ${OPENBAO_OWNS_ROOT:-true}
+      # Where verifiers read this instance's revocation lists; the defaults suit a single instance (http://app:8000/...).
+      PKI_CRL_URL: ${PKI_CRL_URL:-}
+      PKI_ROOT_CRL_URL: ${PKI_ROOT_CRL_URL:-}
       BAO_APP_ROLE_ID: ${BAO_APP_ROLE_ID:?run scripts/init-env.sh}
       BAO_APP_SECRET_ID: ${BAO_APP_SECRET_ID:?run scripts/init-env.sh}
       TRUST_ROOTS: ${TRUST_ROOTS:-}
       BAO_FEDERATION_URL: ${BAO_FEDERATION_URL:-}
       BAO_FEDERATION_ROLE_ID: ${BAO_FEDERATION_ROLE_ID:-}
       BAO_FEDERATION_SECRET_ID: ${BAO_FEDERATION_SECRET_ID:-}
+    volumes:
+      # Certificate of this province's CA signed by a root outside VNeGov (docs/guides/thay-goc-tin-cay.md); empty when unused.
+      - ${PROVINCE_CA_CERT_FILE:-/dev/null}:/run/province-ca.pem:ro
     ports:
       - "${APP_PORT:-8000}:8000"
     depends_on:

@@ -25,7 +25,7 @@ const enc = encodeURIComponent
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const FILE_NAME = /^[\p{L}\p{N}_-][\p{L}\p{N}._-]{0,99}$/u
 
-export default async function documentRoutes(app, { gw, bffToken, putFile, getFile }) {
+export default async function documentRoutes(app, { gw, bffToken, putFile, getFile, crl }) {
   // Issued documents. Users read the list through the document_list view (filer: own, officer: own ward);
   // writes go through the ledger RPCs.
   app.get('/api/documents', async (req) => gw(req.user.token, '/data/document_list?order=issued_at.desc'))
@@ -45,7 +45,7 @@ export default async function documentRoutes(app, { gw, bffToken, putFile, getFi
     if (!Buffer.isBuffer(pdf) || pdf.subarray(0, 5).toString('latin1') !== '%PDF-') throw new HttpError(400, `Hãy gửi một tệp PDF (tối đa ${maxMb} MB)`)
     if (pdf.length > maxMb * 1024 * 1024) throw new HttpError(413, `Tệp quá lớn, tối đa ${maxMb} MB`)
     if (!app.pki) throw new HttpError(503, 'Hạ tầng chữ ký chưa sẵn sàng')
-    return verifyPdf(pdf, { rootPems: app.pki.rootPems })
+    return verifyPdf(pdf, { rootPems: app.pki.rootPems, revocationOf: crl?.check })
   })
 
   app.get('/v/:id', (_req, reply) => reply.sendFile('v.html'))

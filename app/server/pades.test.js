@@ -98,10 +98,15 @@ test('another province signing for itself is valid and keeps its own instance id
 
 test('revocation: a revoked certificate makes the file invalid, an unanswered one a warning', async () => {
   const pdf = await signed()
-  const revoked = await check(pdf, { revocationOf: async () => 'revoked' })
+  const gone = new Date('2026-11-01T03:00:00Z')
+  const revoked = await check(pdf, { revocationOf: async () => ({ state: 'revoked', name: 'CA hcm (mô phỏng)', revokedAt: gone }) })
   assert.equal(revoked.verdict, 'khong-hop-le')
-  assert.match(revoked.messages[0], /đã bị thu hồi/)
-  assert.equal((await check(pdf, { revocationOf: async () => 'unknown' })).verdict, 'canh-bao')
+  assert.equal(revoked.messages[0], 'Chứng thư của CA hcm (mô phỏng) đã bị thu hồi ngày 01/11/2026')
+  assert.equal((await check(pdf, { revocationOf: async () => ({ state: 'unknown' }) })).verdict, 'canh-bao')
+  // The checker gets the whole chain.
+  let seen
+  await check(pdf, { revocationOf: async (chain) => { seen = Object.keys(chain); return { state: 'ok' } } })
+  assert.deepEqual(seen, ['leaf', 'ca', 'root'])
 })
 
 test('a certificate past its date gives a warning, not a failure', async () => {

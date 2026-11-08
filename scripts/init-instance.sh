@@ -85,6 +85,8 @@ make_env() {
   add_key "$id" "BAO_APP_SECRET_ID=$(rand)"
   add_key "$id" "S3_ACCESS_KEY=$(rand)"
   add_key "$id" "S3_SECRET_KEY=$(rand)"
+  add_key "$id" "BAO_REVOKE_ROLE_ID=$(rand)"
+  add_key "$id" "BAO_REVOKE_SECRET_ID=$(rand)"
   while IFS= read -r line; do
     [ -z "$line" ] || add_key "$id" "$line"
   done <<< "$extra"

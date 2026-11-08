@@ -543,4 +543,37 @@ check "Đồng Nai: the simulated root is named" "Gốc tin cậy mô phỏng" "
 cp "$work/giay-hcm.pdf" "$work/giay-hcm-sua.pdf"; printf '\377' | dd of="$work/giay-hcm-sua.pdf" bs=1 seek=100 conv=notrunc 2>/dev/null
 check "Đồng Nai: one changed byte is not valid" khong-hop-le "$(jq -r .verdict <<<"$(verify_at "$DONG_NAI" "$work/giay-hcm-sua.pdf")")"
 
+# M03 (spec 13.8): revoking TP.HCM's certificates. Only what Đồng Nai has not trusted yet is refused; a list nobody can read only warns.
+hcm_file=$(curl -s --max-time 30 "$HCM/packages/catalog.jsonld" | jq -r --arg ref "$HCM_NEXT_REF" '."dcat:dataset"[] | select(."x:ref" == $ref) | ."dcat:distribution"."dcat:downloadURL"')
+curl -sf --max-time 60 "$HCM/packages/$hcm_file" -o "$work/hcm-next.tar.gz"
+check "Đồng Nai still verifies the TP.HCM certificate before any revocation" hop-le "$(jq -r .verdict <<<"$(verify_at "$DONG_NAI" "$work/giay-hcm.pdf")")"
+
+./scripts/thu-hoi.sh hcm co-quan-hcm-26740 >/dev/null
+for _ in $(seq 20); do # the list is read again at most 30 seconds after it was cached
+  verdict=$(jq -r .verdict <<<"$(verify_at "$DONG_NAI" "$work/giay-hcm.pdf")")
+  [ "$verdict" = khong-hop-le ] && break
+  sleep 3
+done
+check "Đồng Nai no longer accepts a certificate signed by the revoked ward agency" khong-hop-le "$verdict"
+check "it says which certificate was revoked" true "$(verify_at "$DONG_NAI" "$work/giay-hcm.pdf" | jq '.messages[0] | test("^Chứng thư của UBND .* đã bị thu hồi ngày [0-9]{2}/[0-9]{2}/[0-9]{4}$")')"
+
+./scripts/thu-hoi.sh hcm nha-phat-hanh-hcm >/dev/null
+sleep 31 # past the cache, so the next install reads the new list
+refused_before=$(refusals)
+post "$DONG_NAI" "$dongnai" /packages/install "{\"ref\":\"$HCM_NEXT_REF\"}" > "$work/revoked.ndjson"
+revoked_reply=$(tail -1 "$work/revoked.ndjson" | jq -r '.message // ""')
+check "Đồng Nai refuses a new TP.HCM package once the publisher certificate is revoked" true "$([[ $revoked_reply == "Chứng thư của $HCM_CN đã bị thu hồi ngày "* ]] && echo true || echo false)"
+check "the ledger records the revocation refusal" "$((refused_before + 1))|$revoked_reply" "$(refusals)|$(last_refusal)"
+check "the refused package was not installed" 0 "$(sql dong-nai "select count(*) from api.installations where package_ref = '$HCM_NEXT_REF'")"
+check "ledger chain holds after the revocation refusal" true "$(sql dong-nai "select api.verify_package_ledger() ->> 'ok'")"
+
+# TP.HCM's app serves the list; with it stopped and Đồng Nai's copy gone (restart), the list cannot be read: a warning, not a refusal.
+stack hcm stop app >/dev/null 2>&1
+stack dong-nai restart app >/dev/null 2>&1
+wait_ready dong-nai "$DONG_NAI" 8280 quantri.dongnai
+dongnai=$(token 8280 quantri.dongnai dong-nai)
+upload "$DONG_NAI" "$dongnai" "$work/hcm-next.tar.gz" > "$work/unread.ndjson"
+check "with the list unreadable the install goes on (a warning, not a block)" true "$(finished "$work/unread.ndjson")"
+check "the package is installed" 1 "$(sql dong-nai "select count(*) from api.installations where package_ref = '$HCM_NEXT_REF'")"
+
 echo "PASS: Đồng Nai installed $HCM_REF in $ms ms with the national source stopped, then upgraded, rolled back and removed it"

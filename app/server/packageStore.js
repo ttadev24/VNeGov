@@ -24,7 +24,8 @@ import { instance } from './instance.js'
 import { LOCKED_FIELDS, compose, defaultFlow, diffServices, guardErrors, lockedValues, provinceFiles } from './layers.js'
 import { NATIONAL, buildPackage, bumpMinor, compareVersions, fileNameOf, fingerprintOf, formatRef, parseRef, readPackage, refOf, resignPackage, verifyPackage } from './package.js'
 import { cachedPackages } from './sources.js'
-import { chainStatus, isOutside } from './trust.js'
+import { chainStatus, formatDateVN, isOutside } from './trust.js'
+import { pemChain, rootOf } from './crl.js'
 
 export const STEPS = ['fetch', 'verify', 'schema', 'compose', 'guards', 'deploy', 'ledger']
 
@@ -178,7 +179,7 @@ function signatureOf(d, publisher, pin, ready) {
   return st.ok ? { signature: { status: 'chung-thu', cn: st.cn, chain: st.chain, notAfter: st.notAfter }, publisherName: st.cn } : bad(st.reason)
 }
 
-export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log, pki }) {
+export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log, pki, crl }) {
   // shortcut: một tiến trình BFF, đổi sang khoá DB khi chạy nhiều bản
   const installing = new Set()
 
@@ -232,6 +233,17 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   async function checkSigned(svc, pkg, { checkExpiry }) {
     const trustedKey = async (id) => (await gw(svc, `/data/trusted_publishers?id=eq.${enc(id)}&select=public_key`))[0]?.public_key ?? null
     pkg.signer = await verifyPackage(pkg, { rootPems: keys().rootPems, trustedKey, checkExpiry })
+    // A revoked certificate blocks new trust like an expired one (design mục 9). A list that cannot be read only warns:
+    // the install goes on and the signer carries revocation: 'unknown'.
+    if (crl && checkExpiry && pkg.chainPem) {
+      const [leaf, ca] = pemChain(pkg.chainPem)
+      const root = ca && rootOf(ca, keys().rootPems)
+      if (root) {
+        const found = await crl.check({ leaf, ca, root })
+        if (found.state === 'revoked') throw new HttpError(400, `Chứng thư của ${found.name} đã bị thu hồi ngày ${formatDateVN(found.revokedAt.toISOString())}.`)
+        pkg.signer = { ...pkg.signer, revocation: found.state }
+      }
+    }
     return pkg
   }
 

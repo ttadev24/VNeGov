@@ -43,6 +43,7 @@ import packageRoutes from './routes/packages.js'
 import pkiRoutes from './routes/pki.js'
 import { vaultFromEnv } from './vault.js'
 import { loadSecrets } from './secrets.js'
+import { createCrlChecker, rootOf } from './crl.js'
 import { ensurePki, renewPublisher } from './pki.js'
 import { LIMITS } from './package.js'
 import { createSources } from './sources.js'
@@ -84,12 +85,14 @@ export async function buildApp(deps = {}) {
 
   const sync = deps.sync ?? syncChunks
   const sources = createSources({ gw, bffToken, fetch: deps.fetch, pki: deps.pki ?? (() => app.pki) })
-  const store = deps.store ?? createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log: app.log, pki: () => app.pki })
+  const crl = deps.crl ?? createCrlChecker()
+  app.decorate('crl', crl)
+  const store = deps.store ?? createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log: app.log, pki: () => app.pki, crl })
   // Start-up and the package ticker reach these through the app, so they and the routes share one instance.
   app.decorate('packageStore', store)
   app.decorate('packageSources', sources)
   app.decorate('pki', null) // set by waitForPlatform once the certificate tree exists
-  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, sync, catalog: createCatalog(gw), sources, store, pki: deps.pki ?? (() => app.pki) }
+  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki) }
   app.register(publicRoutes, ctx)
   app.register(requestRoutes, ctx)
   app.register(taskRoutes, ctx)
@@ -97,7 +100,7 @@ export async function buildApp(deps = {}) {
   app.register(idRoutes, ctx)
   app.register(designerRoutes, ctx)
   app.register(packageRoutes, ctx)
-  app.register(pkiRoutes)
+  app.register(pkiRoutes, { fetch: deps.fetch })
 
   app.register(fastifyStatic, { root: join(ROOT, 'web/out') })
   // Next.js exports a page beside a folder of the same name, so the static handler alone answers these paths with 404.
@@ -117,6 +120,9 @@ async function waitForPlatform(app) {
       const ca = new X509Certificate(app.pki.provinceCa.certPem)
       app.log.info({ subject: ca.subject.replaceAll('\n', ', '), serial: ca.serialNumber }, 'certificate tree ready')
       await app.packageStore.ensureTrust()
+      // Warm the cache with the root's list, so the national source going down later changes nothing (design mục 9).
+      const root = rootOf(ca, app.pki.rootPems)
+      if (root) await app.crl.prefetch({ ca, root }).catch((e) => app.log.warn({ err: e.message }, 'could not read the root CRL yet'))
       return
     } catch (e) {
       if (attempt >= 60) throw e

@@ -13,3 +13,6 @@ docs/notes/
 .connect-deploy
 idea/
 .DS_Store
+# Certificate requests and signed certificates of a province CA (docs/guides/thay-goc-tin-cay.md)
+tinh-*.csr
+tinh-*.pem

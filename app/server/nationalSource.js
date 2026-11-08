@@ -26,6 +26,7 @@ import { catalogLd, catalogModified } from './ld.js'
 import { nationalFiles } from './layers.js'
 import { NATIONAL, buildPackage, fileNameOf, readPackage, refOf } from './package.js'
 import { createSigner, ensureConfig, ensureLeaf, trustRoots } from './pki.js'
+import { openBaoCrl } from './crl.js'
 import { articleId, readData } from './seed.js'
 import { vaultFromEnv } from './vault.js'
 
@@ -84,7 +85,7 @@ export async function buildNationalSource({ releases, readData: read, signer, pu
 }
 
 // Lookups go through the in-memory map only, so a client-supplied name never reaches the disk.
-export const nationalServer = ({ signedCatalog, archives, rootPem }) => createServer((req, res) => {
+export const nationalServer = ({ signedCatalog, archives, rootPem, rootCrl }) => createServer((req, res) => {
   if (req.method !== 'GET') return res.writeHead(405, { allow: 'GET' }).end()
   let pathname
   try {
@@ -94,6 +95,12 @@ export const nationalServer = ({ signedCatalog, archives, rootPem }) => createSe
     return res.writeHead(400).end()
   }
   if (pathname === '/pki/goc.crt' && rootPem) return res.writeHead(200, { 'content-type': 'application/x-pem-file' }).end(rootPem)
+  // The provinces keep a copy of this list, so it can be long-lived (pki-root/config/crl).
+  if (pathname === '/pki/crl/goc.crl' && rootCrl) {
+    return rootCrl().then(
+      (der) => res.writeHead(200, { 'content-type': 'application/pkix-crl' }).end(der),
+      (err) => { console.error(`Chưa đọc được CRL của gốc: ${err.message}`); res.writeHead(503).end() })
+  }
   const name = pathname.startsWith(PREFIX) ? pathname.slice(PREFIX.length) : null
   if (name === 'catalog.jsonld' || name === 'catalog.jsonld.sig') {
     return signedCatalog().then(
@@ -115,7 +122,7 @@ async function ensureNationalPki(env) {
   for (let attempt = 1; ; attempt++) {
     try {
       const vault = vaultFromEnv(env)
-      await ensureConfig(vault, { instanceId: 'quoc-gia', ownsRoot: true })
+      await ensureConfig(vault, { instanceId: 'quoc-gia', ownsRoot: true, crlUrl: process.env.PKI_CRL_URL || undefined, rootCrlUrl: process.env.PKI_ROOT_CRL_URL || undefined })
       const rootPems = await trustRoots(env, vault)
       const leaf = await ensureLeaf(vault, {
         key: KEY, mount: 'pki-root', cn: NATIONAL.name, uri: `urn:vnegov:nha-phat-hanh:${NATIONAL.id}`, ttl: '17520h',
@@ -138,5 +145,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     publisher: NATIONAL,
   })
   const port = Number(process.env.PORT ?? 8000)
-  nationalServer({ ...source, rootPem }).listen(port, '0.0.0.0', () => console.log(`Nguồn quốc gia: ${source.archives.size} gói trên cổng ${port}`))
+  nationalServer({ ...source, rootPem, rootCrl: () => openBaoCrl('pki-root') }).listen(port, '0.0.0.0', () => console.log(`Nguồn quốc gia: ${source.archives.size} gói trên cổng ${port}`))
 }
