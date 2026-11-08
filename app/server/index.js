@@ -54,7 +54,8 @@ const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'tex
 export async function buildApp(deps = {}) {
   const { verifyUser, bffToken, gw, putFile, getFile } = { ...platform, ...deps }
   const { draftForm, chat } = { ...agent, ...deps }
-  const app = Fastify({ logger: deps.logger ?? true })
+  // Behind a reverse proxy set TRUST_PROXY to its address range, else every citizen shares the proxy's IP in the rate limits.
+  const app = Fastify({ logger: deps.logger ?? true, trustProxy: process.env.TRUST_PROXY || false })
 
   // global: false, so only routes that opt in with config.rateLimit are limited.
   await app.register(rateLimit, { global: false })

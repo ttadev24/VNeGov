@@ -82,3 +82,18 @@ test('draft turns dd/mm/yyyy dates into yyyy-mm-dd and leaves unreadable ones bl
     t.mock.restoreAll()
   }
 })
+
+test('LLM_REASONING_EFFORT is sent when set and left out otherwise', async (t) => {
+  const bodies = []
+  t.mock.method(globalThis, 'fetch', async (_url, opts) => {
+    bodies.push(JSON.parse(opts.body))
+    return new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }))
+  })
+  const was = process.env.LLM_REASONING_EFFORT
+  t.after(() => { if (was === undefined) delete process.env.LLM_REASONING_EFFORT; else process.env.LLM_REASONING_EFFORT = was })
+  delete process.env.LLM_REASONING_EFFORT
+  await agent.chat([{ role: 'user', content: 'x' }])
+  process.env.LLM_REASONING_EFFORT = 'none'
+  await agent.chat([{ role: 'user', content: 'x' }])
+  assert.deepEqual(bodies.map((b) => b.reasoning_effort), [undefined, 'none'])
+})
