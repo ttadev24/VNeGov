@@ -34,6 +34,8 @@ import { aiNotesHandler } from './notes.js'
 import { seed } from './seed.js'
 import { retrieve, syncChunks } from './rag.js'
 import publicRoutes from './routes/public.js'
+import voiceRoutes from './routes/voice.js'
+import { asr } from './voice.js'
 import requestRoutes from './routes/requests.js'
 import taskRoutes from './routes/tasks.js'
 import documentRoutes from './routes/documents.js'
@@ -64,6 +66,8 @@ export async function buildApp(deps = {}) {
 
   app.addContentTypeParser([...UPLOAD_TYPES], { parseAs: 'buffer', bodyLimit: MAX_UPLOAD }, (_req, body, done) => done(null, body))
 
+  app.addContentTypeParser('audio/wav', { parseAs: 'buffer', bodyLimit: 1_000_000 }, (_req, body, done) => done(null, body))
+
   app.addContentTypeParser('application/gzip', { parseAs: 'buffer', bodyLimit: LIMITS.archive }, (_req, body, done) => done(null, body))
 
   app.setErrorHandler((err, req, reply) => {
@@ -92,8 +96,9 @@ export async function buildApp(deps = {}) {
   app.decorate('packageStore', store)
   app.decorate('packageSources', sources)
   app.decorate('pki', null) // set by waitForPlatform once the certificate tree exists
-  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki) }
+  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, asr: deps.asr ?? asr, sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki) }
   app.register(publicRoutes, ctx)
+  app.register(voiceRoutes, ctx)
   app.register(requestRoutes, ctx)
   app.register(taskRoutes, ctx)
   app.register(documentRoutes, ctx)
