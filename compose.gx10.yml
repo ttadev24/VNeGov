@@ -1,0 +1,76 @@
+# ============================================================================
+# VNeGov — Chính Quyền Số
+# Copyright (C) 2026  HUTECH-FOSS 2026
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# SPDX-License-Identifier: Apache-2.0
+# For more information, visit: https://github.com/ttadev24/VNeGov
+# ============================================================================
+# GX10 (aidt_asus) behind the host's Traefik. Loaded last through COMPOSE_FILE in .env; see docs/guides/trien-khai-gx10.md.
+# Every port binds to 127.0.0.1: only Traefik faces the Internet. The host's Ollama replaces the bundled one.
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  postgres: *restart
+  postgrest: *restart
+  flowable: *restart
+  storage: *restart
+  openbao: *restart
+
+  keycloak:
+    <<: *restart
+    environment:
+      # Browsers reach Keycloak at /auth (KEYCLOAK_PUBLIC_URL in .env carries it); Traefik strips the prefix.
+      KC_PROXY_HEADERS: xforwarded
+      # The admin console only through an SSH tunnel to port 8180; Traefik blocks /auth/admin.
+      KC_HOSTNAME_ADMIN: http://localhost:8180
+    ports: !override
+      - "127.0.0.1:8180:8080"
+
+  gateway:
+    <<: *restart
+    ports: !override
+      - "127.0.0.1:9080:9080"
+
+  # The host Ollama listens on 127.0.0.1 only; this forwards the Docker bridge address to it (nginx stream, BSD-2-Clause).
+  ollama-bridge:
+    image: nginx:1.30.6-alpine
+    <<: *restart
+    network_mode: host
+    volumes:
+      - ./platform/gx10/ollama-bridge.conf:/etc/nginx/nginx.conf:ro
+
+  ollama:
+    profiles: [bundled-ollama]
+  ollama-pull:
+    profiles: [bundled-ollama]
+
+  app:
+    <<: *restart
+    environment:
+      LLM_URL: http://host.docker.internal:11436/v1
+      LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-}
+      # Traefik reaches the published port through the Docker bridge (172.16/12); it overwrites the client X-Forwarded-For.
+      TRUST_PROXY: 172.16.0.0/12
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports: !override
+      - "127.0.0.1:8000:8000"
+    depends_on: !override
+      app-migrate: { condition: service_completed_successfully }
+      gateway: { condition: service_started }
+      storage: { condition: service_started }
+      openbao: { condition: service_healthy }
+      ollama-bridge: { condition: service_started }

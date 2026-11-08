@@ -44,7 +44,7 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 | SeaweedFS | 3.80 | Apache-2.0 | S3-compatible file storage | https://github.com/seaweedfs/seaweedfs |
 | OpenBao | 2.7.2 | MPL-2.0 | Key vault: signing keys, certificate authority, secrets | https://github.com/openbao/openbao |
 | curl | 8.11.1 | curl | Copies Keycloak's public keys for PostgREST at start | https://github.com/curl/curl |
-| nginx | 1.30.6 (`1.30.6-alpine`) | BSD-2-Clause | Static web server for an outside publisher's signed packages, only in `compose.ngoai.yml` for `scripts/test-federation.sh` | https://github.com/nginx/nginx |
+| nginx | 1.30.6 (`1.30.6-alpine`) | BSD-2-Clause | Static web server for an outside publisher's signed packages (`compose.ngoai.yml`, `scripts/test-federation.sh`) and TCP forward to the host's Ollama (`compose.gx10.yml`) | https://github.com/nginx/nginx |
 
 ## AI runtime and models (Tier 2)
 
