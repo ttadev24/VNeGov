@@ -23,6 +23,7 @@ import { ask } from '../assistant.js'
 import { buildAreaIndex } from '../areas.js'
 import { serviceSummary } from '../catalog.js'
 import { instance } from '../instance.js'
+import { speechFor } from '../speech.js'
 
 const csvRows = (file) => readFileSync(new URL(`../../data/${file}`, import.meta.url), 'utf8').trim().split('\n').slice(1).map((line) => line.split(','))
 // areas-vn-names.csv leaves TP.HCM out, so another instance takes the TP.HCM names from areas-hcm.csv, under the default instance name.
@@ -32,7 +33,7 @@ const OUTSIDE_NAMES = [...csvRows('areas-vn-names.csv').map(([name, province]) =
 export const outsideRows = () => OUTSIDE_NAMES.filter((r) => r.province !== instance().name)
 const validTurn = (t) => ['user', 'assistant'].includes(t?.role) && typeof t.content === 'string' && t.content.length <= 500
 
-export default async function publicRoutes(app, { gw, bffToken, chat, retrieve, catalog: { publishedServices } }) {
+export default async function publicRoutes(app, { gw, bffToken, chat, retrieve, signer, catalog: { publishedServices } }) {
   app.get('/public/services', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
     reply.header('Cache-Control', 'no-store')
     return (await publishedServices(await bffToken())).map(serviceSummary)
@@ -70,12 +71,19 @@ export default async function publicRoutes(app, { gw, bffToken, chat, retrieve, 
     if (wardCode !== undefined && (typeof wardCode !== 'string' || !/^\d{5}$/.test(wardCode))) throw new HttpError(400, 'Mã phường/xã không hợp lệ')
     const svc = await bffToken()
     const { index, laws } = await loadKnowledge(svc)
-    return ask({ question: question.trim(), history, wardCode }, {
-      index,
-      laws,
-      chat,
-      retrieve: (query) => retrieve(svc, query, 6, gw),
-      refer: (q) => gw(svc, '/data/referred_questions', { method: 'POST', body: { question: q } }),
-    })
+    try {
+      const result = await ask({ question: question.trim(), history, wardCode }, {
+        index,
+        laws,
+        chat,
+        retrieve: (query) => retrieve(svc, query, 6, gw),
+        refer: (q) => gw(svc, '/data/referred_questions', { method: 'POST', body: { question: q } }),
+      })
+      // Signed sentences of the text the person sees: the server decides what may be spoken, the browser only asks for it.
+      return result.text ? { ...result, speech: speechFor(result.text, signer) } : result
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 503) err.speech = speechFor(err.message, signer) // the busy notice is read aloud too
+      throw err
+    }
   })
 }

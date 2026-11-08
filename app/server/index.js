@@ -37,6 +37,11 @@ import { retrieve, syncChunks } from './rag.js'
 import publicRoutes from './routes/public.js'
 import voiceRoutes from './routes/voice.js'
 import { asr } from './voice.js'
+import { tts } from './tts.js'
+import { spokenSentences } from './speech.js'
+import { REFERRAL } from './assistant.js'
+import { BUSY_MESSAGE } from './llmQueue.js'
+import { createSigner } from './speechToken.js'
 import requestRoutes from './routes/requests.js'
 import taskRoutes from './routes/tasks.js'
 import documentRoutes from './routes/documents.js'
@@ -56,11 +61,20 @@ const ROOT = new URL('..', import.meta.url).pathname
 const MAX_UPLOAD = 10 * 1024 * 1024
 const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'text/plain'])
 
+// A speech token holds the words of a sentence, so its URL stays out of the access log.
+export const logRequest = (req) => ({
+  method: req.method,
+  url: req.url.replace(/^(\/public\/speech\/).*/, '$1…'),
+  host: req.host,
+  remoteAddress: req.ip,
+  remotePort: req.socket?.remotePort,
+})
+
 export async function buildApp(deps = {}) {
   const { verifyUser, bffToken, gw, putFile, getFile } = { ...platform, ...deps }
   const { draftForm, chat } = { ...agent, ...deps }
   // Behind a reverse proxy set TRUST_PROXY to its address range, else every citizen shares the proxy's IP in the rate limits.
-  const app = Fastify({ logger: deps.logger ?? true, trustProxy: process.env.TRUST_PROXY || false })
+  const app = Fastify({ logger: deps.logger ?? { serializers: { req: logRequest } }, trustProxy: process.env.TRUST_PROXY || false, routerOptions: { maxParamLength: 2100 } }) // a speech token is a path segment of up to 2000 characters
 
   // global: false, so only routes that opt in with config.rateLimit are limited.
   await app.register(rateLimit, { global: false })
@@ -79,7 +93,7 @@ export async function buildApp(deps = {}) {
     // HttpError messages are written for users; anything else may leak internals.
     const ours = err instanceof HttpError || status < 500
     // overwrite marks a refusal the page may ask about and send again, as the install stream does.
-    reply.code(status).send({ message: ours ? err.message : GENERIC_ERROR, ...(ours && err.errors ? { errors: err.errors } : {}), ...(ours && err.overwrite ? { overwrite: true } : {}) })
+    reply.code(status).send({ message: ours ? err.message : GENERIC_ERROR, ...(ours && err.errors ? { errors: err.errors } : {}), ...(ours && err.overwrite ? { overwrite: true } : {}), ...(ours && err.speech ? { speech: err.speech } : {}) })
   })
 
   // The matched route decides, not the raw URL: '/%61pi/me' is routed to '/api/me'. The raw prefix
@@ -99,7 +113,7 @@ export async function buildApp(deps = {}) {
   app.decorate('packageStore', store)
   app.decorate('packageSources', sources)
   app.decorate('pki', null) // set by waitForPlatform once the certificate tree exists
-  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, asr: deps.asr ?? asr, sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now }
+  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer: deps.signer ?? createSigner(), sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now }
   app.register(publicRoutes, ctx)
   app.register(voiceRoutes, ctx)
   app.register(requestRoutes, ctx)
@@ -140,12 +154,31 @@ async function waitForPlatform(app) {
   }
 }
 
+// The two sentences most often heard (no basis to answer, system busy) are made once and kept, so they cost nothing at the counter.
+// Tried again every 30 seconds until both services are up and have said them.
+async function warmSpeech(app) {
+  const fixed = [REFERRAL, BUSY_MESSAGE].flatMap((text) => spokenSentences(text).map(({ spoken }) => spoken))
+  for (;;) {
+    try {
+      if ((await tts.available()) && (await asr.available())) {
+        await tts.warm(fixed)
+        app.log.info('fixed sentences ready to read aloud')
+        return
+      }
+    } catch (e) {
+      app.log.warn({ err: e.message }, 'could not prepare the fixed spoken sentences yet')
+    }
+    await new Promise((r) => setTimeout(r, 30_000).unref())
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const app = await buildApp()
   await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
   await waitForPlatform(app)
   startWorker('issue-document', issueHandler(app.log, issueSteps(createDocumentSigner({ vault: vaultFromEnv(), instanceId: process.env.INSTANCE_ID ?? 'hcm', pki: () => app.pki }))), app.log)
   startWorker('ai-notes', aiNotesHandler(app.log), app.log)
+  warmSpeech(app)
   // The ticker checks the publisher certificate daily; a renewed one signs from then on.
   const renew = async () => {
     const { signer, publisher, renewed } = await renewPublisher(vaultFromEnv(), process.env, app.pki)

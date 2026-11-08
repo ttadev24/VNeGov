@@ -70,6 +70,7 @@ test('divided legacy ward asks to choose', async () => {
   const r = await ask({ question: 'Tôi ở phường Hiệp Thành, làm khai sinh cần gì?' }, d)
   assert.equal(r.kind, 'choose-ward')
   assert.equal(r.old.name, 'Phường Hiệp Thành')
+  assert.equal(r.text, 'Phường Hiệp Thành (Thành phố Thủ Dầu Một) nay thuộc nhiều phường/xã mới: Phường Phú Lợi, Phường Thủ Dầu Một. Bạn hỏi về nơi nào?')
   assert.deepEqual(r.candidates.map((c) => [c.code, c.isDefault]), [['25750', true], ['25747', false]])
   assert.equal(d.calls.chat.length, 0)
 
@@ -92,16 +93,17 @@ test('a name that is a new ward and a divided old ward elsewhere offers all thre
   assert.equal(r.kind, 'choose-ward')
   assert.deepEqual(r.candidates.map((c) => c.code), ['30001', '30002', '30003'])
   assert.deepEqual(r.candidates.filter((c) => c.isDefault).map((c) => c.code), ['30002'])
+  assert.match(r.text, /nhiều phường\/xã mới: .*Bạn hỏi về nơi nào\?$/)
 })
 
 test('ambiguous name asks for district', async () => {
   const r = await ask({ question: 'phường 7 làm khai sinh' }, deps())
-  assert.deepEqual(r, { kind: 'ask-district', name: 'Phường 7', districts: ['Quận 3', 'Quận 5'], newCandidates: [] })
+  assert.deepEqual(r, { kind: 'ask-district', name: 'Phường 7', districts: ['Quận 3', 'Quận 5'], newCandidates: [], text: 'Có nhiều “Phường 7”. Bạn hỏi về quận/huyện nào: Quận 3, Quận 5?' })
 })
 
 test('a name that is a new ward and an ambiguous old ward asks the district and offers the new ward', async () => {
   const r = await ask({ question: 'phường Tân Mỹ làm khai sinh' }, deps())
-  assert.deepEqual(r, { kind: 'ask-district', name: 'Phường Tân Mỹ', districts: ['Quận 7', 'Quận 8'], newCandidates: [{ code: '30003', name: 'Phường Tân Mỹ' }] })
+  assert.deepEqual(r, { kind: 'ask-district', name: 'Phường Tân Mỹ', districts: ['Quận 7', 'Quận 8'], newCandidates: [{ code: '30003', name: 'Phường Tân Mỹ' }], text: 'Có nhiều “Phường Tân Mỹ”. Bạn hỏi về quận/huyện nào: Quận 7, Quận 8? Phường mới cùng tên: Phường Tân Mỹ.' })
 })
 
 test('valid citations produce answer with URIs', async () => {
@@ -222,7 +224,9 @@ test('POST /public/ask validates input, writes referrals with the service token 
   }
   assert.equal((await post({ question: 'x'.repeat(400), history: Array(6).fill({ role: 'user', content: 'y'.repeat(300) }) })).statusCode, 413)
   const r = await post({ question: 'khai sinh cần gì?' })
-  assert.deepEqual(r.json(), { kind: 'referred', text: REFERRAL })
+  const { speech, ...answer } = r.json()
+  assert.deepEqual(answer, { kind: 'referred', text: REFERRAL })
+  assert.equal(speech.length, 1)
   assert.deepEqual(writes, [{ token: 'service', method: 'POST', body: { question: 'khai sinh cần gì?' } }])
   assert.equal((await post({})).statusCode, 400, '9th call')
   assert.equal((await post({})).statusCode, 400, '10th call')

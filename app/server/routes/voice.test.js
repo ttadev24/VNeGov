@@ -20,9 +20,16 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { HttpError } from '../forms.js'
 
-async function appWith(asr) {
+test('the request log does not keep the words of a speech token', async () => {
+  const { logRequest } = await import('../index.js')
+  const req = (url) => logRequest({ method: 'GET', url, host: 'h', ip: '1.2.3.4', socket: { remotePort: 1 } })
+  assert.equal(req('/public/speech/eyJ0IjoiVMOqbiJ9.abc').url, '/public/speech/…')
+  assert.equal(req('/public/ask').url, '/public/ask')
+})
+
+async function appWith(asr, extra = {}) {
   const { buildApp } = await import('../index.js')
-  return buildApp({ logger: false, asr, bffToken: async () => 'service', gw: async () => [] })
+  return buildApp({ logger: false, asr, bffToken: async () => 'service', gw: async () => [], ...extra })
 }
 const wav = Buffer.from('RIFF....WAVE')
 const post = (app, payload = wav, type = 'audio/wav') => app.inject({ method: 'POST', url: '/public/transcribe', headers: { 'content-type': type }, payload })
@@ -57,12 +64,115 @@ test('POST /public/transcribe is limited to 10 calls a minute', async () => {
   await app.close()
 })
 
-test('GET /public/voice says whether speech recognition is up', async () => {
-  for (const up of [true, false]) {
-    const app = await appWith({ transcribe: async () => 'x', available: async () => up })
-    assert.deepEqual((await app.inject({ method: 'GET', url: '/public/voice' })).json(), { asr: up })
+test('GET /public/voice says what is up, and speaks only when both asr and tts are', async () => {
+  for (const [a, t] of [[true, true], [true, false], [false, true], [false, false]]) {
+    const app = await appWith({ transcribe: async () => 'x', available: async () => a }, { tts: { available: async () => t } })
+    assert.deepEqual((await app.inject({ method: 'GET', url: '/public/voice' })).json(), { asr: a, tts: t, speak: a && t })
     await app.close()
   }
+})
+
+const sentence = 'Lệ phí là năm mươi nghìn đồng.'
+async function speechApp(tts) {
+  const { createSigner } = await import('../speechToken.js')
+  const signer = createSigner()
+  const app = await appWith({ available: async () => true }, { tts: { available: async () => true, ...tts }, signer })
+  return { app, signer }
+}
+const get = (app, token) => app.inject({ method: 'GET', url: `/public/speech/${token}` })
+
+test('GET /public/speech/:token says the signed sentence as 48 kHz PCM that is not cached', async () => {
+  const seen = []
+  const pcm = Buffer.from([1, 2, 3, 4])
+  const { app, signer } = await speechApp({ say: async (spoken, opts) => { seen.push([spoken, opts.signal]); return pcm } })
+  const r = await get(app, signer.sign(sentence))
+  assert.equal(r.statusCode, 200)
+  assert.equal(r.headers['content-type'], 'audio/L16;rate=48000;channels=1')
+  assert.equal(r.headers['cache-control'], 'no-store')
+  assert.deepEqual(r.rawPayload, pcm)
+  assert.equal(seen[0][0], sentence)
+  assert.ok(seen[0][1] instanceof AbortSignal, 'the sentence is dropped from the line when the listener leaves')
+  await app.close()
+})
+
+test('GET /public/speech refuses an altered or foreign token with 404 and never calls tts', async () => {
+  let called = false
+  const { app, signer } = await speechApp({ say: async () => { called = true; return Buffer.alloc(2) } })
+  const [body, mac] = signer.sign(sentence).split('.')
+  const altered = `${Buffer.from(Buffer.from(body, 'base64url').toString().replace('năm', 'sáu')).toString('base64url')}.${mac}`
+  for (const token of [altered, 'abc', `${body}.AAAA`]) {
+    const r = await get(app, token)
+    assert.equal(r.statusCode, 404, token.slice(0, 20))
+    assert.equal(r.json().message, 'Câu này đã hết hạn nghe lại, bạn hỏi lại nhé')
+  }
+  assert.equal(called, false)
+  await app.close()
+})
+
+test('there is no route that turns text from the browser into speech', async () => {
+  const { app } = await speechApp({ say: async () => Buffer.alloc(2) })
+  for (const [method, url] of [['POST', '/public/speech'], ['POST', '/public/speech/abc'], ['PUT', '/public/speech/abc'], ['GET', '/public/speech']]) {
+    const r = await app.inject({ method, url, payload: { text: 'x' } })
+    assert.equal(r.statusCode, 404, `${method} ${url}`)
+  }
+  await app.close()
+})
+
+test('GET /public/speech passes a refusal of tts through and answers 503 when tts is down', async () => {
+  const refused = await speechApp({ say: async () => { throw new HttpError(422, 'Câu này mời bạn đọc trên màn hình') } })
+  const r = await get(refused.app, refused.signer.sign(sentence))
+  assert.equal(r.statusCode, 422)
+  assert.equal(r.json().message, 'Câu này mời bạn đọc trên màn hình')
+  await refused.app.close()
+  const down = await speechApp({ available: async () => false, say: async () => { throw new Error('must not be called') } })
+  const d = await get(down.app, down.signer.sign(sentence))
+  assert.equal(d.statusCode, 503)
+  assert.equal(d.json().message, 'Máy đọc đang bận, mời bạn đọc trên màn hình')
+  await down.app.close()
+})
+
+const SAIGON = [{ code: '26740', name: 'Phường Sài Gòn' }]
+const legacy = [
+  { code: '25741', name: 'Phường Hiệp Thành', district: 'Thành phố Thủ Dầu Một', province: 'Thành phố Hồ Chí Minh', new_code: '25750', is_default: true },
+  { code: '25741', name: 'Phường Hiệp Thành', district: 'Thành phố Thủ Dầu Một', province: 'Thành phố Hồ Chí Minh', new_code: '25747', is_default: false },
+]
+const knowledge = (extra = {}) => ({
+  gw: async (_t, path) => (path.startsWith('/data/areas') ? [...SAIGON, { code: '25747', name: 'Phường Thủ Dầu Một' }, { code: '25750', name: 'Phường Phú Lợi' }]
+    : path.startsWith('/data/legacy_areas') ? legacy : path.startsWith('/data/laws') ? [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }] : [{}]),
+  retrieve: async () => [],
+  chat: async () => ({}),
+  ...extra,
+})
+const ask = (app, question) => app.inject({ method: 'POST', url: '/public/ask', payload: { question } })
+
+test('POST /public/ask gives every answer sentences to read, placed in its text', async () => {
+  const { createSigner } = await import('../speechToken.js')
+  const signer = createSigner()
+  const app = await appWith({ available: async () => true }, { ...knowledge(), signer, tts: { available: async () => true } })
+  for (const question of ['Phường Phúc Xá làm khai sinh', 'Phường Hiệp Thành làm khai sinh', 'khai sinh cần gì?']) {
+    const r = (await ask(app, question)).json()
+    assert.ok(r.text && r.speech.length > 0, question)
+    for (const { start, end, token } of r.speech) {
+      assert.ok(r.text.slice(start, end).trim().length > 0)
+      assert.equal(typeof signer.verify(token), 'string')
+    }
+  }
+  const referred = (await ask(app, 'khai sinh cần gì?')).json()
+  assert.deepEqual(referred.speech.map((s) => signer.verify(s.token)), ['Tôi chưa có căn cứ để trả lời, đã chuyển câu hỏi cho cán bộ.'])
+  await app.close()
+})
+
+test('POST /public/ask carries speech for the busy sentence when the line is full', async () => {
+  const { createSigner } = await import('../speechToken.js')
+  const { BUSY_MESSAGE } = await import('../llmQueue.js')
+  const signer = createSigner()
+  const retrieve = async () => { throw new HttpError(503, BUSY_MESSAGE) }
+  const app = await appWith({ available: async () => true }, { ...knowledge({ retrieve }), signer, tts: { available: async () => true } })
+  const r = await ask(app, 'khai sinh cần gì?')
+  assert.equal(r.statusCode, 503)
+  assert.equal(r.json().message, BUSY_MESSAGE)
+  assert.deepEqual(r.json().speech.map((s) => signer.verify(s.token)), [BUSY_MESSAGE])
+  await app.close()
 })
 
 // A 16 kHz mono 16-bit tone, as the browser streams it.

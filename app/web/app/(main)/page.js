@@ -97,7 +97,7 @@ export default function AskPage() {
     if (r.kind === 'choose-ward') {
       return (
         <>
-          <p>{r.old ? `${r.old.name}${r.old.district ? ` (${r.old.district})` : ''} nay thuộc nhiều phường/xã mới.` : 'Tên này trùng nhiều phường/xã.'} Bạn hỏi về nơi nào?</p>
+          <p>{r.text}</p>
           <div className="choices">
             {r.candidates.map((c) => (
               <button key={c.code} type="button" className="secondary" disabled={!isLatest(m)} onClick={() => chooseWard(m, c.code)}>
@@ -111,17 +111,14 @@ export default function AskPage() {
     if (r.kind === 'ask-district') {
       return (
         <>
-          <p>Có nhiều “{r.name}”. Bạn hỏi về quận/huyện nào?</p>
+          <p>{r.text}</p>
           <div className="choices">
             {r.districts.map((d) => <button key={d} type="button" className="secondary" disabled={!isLatest(m)} onClick={() => chooseDistrict(m, d)}>{d}</button>)}
           </div>
           {r.newCandidates?.length > 0 && (
-            <>
-              <p className="doc-meta">Phường mới cùng tên:</p>
-              <div className="choices">
-                {r.newCandidates.map((c) => <button key={c.code} type="button" className="secondary" disabled={!isLatest(m)} onClick={() => chooseWard(m, c.code)}>{c.name}</button>)}
-              </div>
-            </>
+            <div className="choices">
+              {r.newCandidates.map((c) => <button key={c.code} type="button" className="secondary" disabled={!isLatest(m)} onClick={() => chooseWard(m, c.code)}>{c.name}</button>)}
+            </div>
           )}
         </>
       )
