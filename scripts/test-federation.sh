@@ -511,4 +511,36 @@ post "$HCM" "$hcm" /packages/install "{\"ref\":\"$NGOAI_REF\",\"overwrite\":true
 check "TP.HCM installs the outside package from the mirror" true "$(finished "$work/install-ngoai-hcm.ndjson")"
 
 stack quoc-gia stop
+
+# M03 (spec 13.3, 13.7): a certificate TP.HCM signed is checked in Đồng Nai by its signatures alone, with the national source stopped.
+hcm_an=$(token 8180 dan.an hcm)
+hcm_officer=$(token 8180 canbo.saigon hcm)
+cform=$(get "$HCM" "$hcm_an" /services | jq -c '.[] | select(.code == "1.004873")')
+cvalues=$(jq -c '[.form[] | select(.writable)] | map({key: .id, value: (if .type == "date" then "1990-05-01" elif .type == "enum" then .enumValues[0].id else "Nguyễn Thị Ánh Tuyết" end)}) | from_entries' <<<"$cform")
+doc_before=$(get "$HCM" "$hcm_an" /documents | jq -r '.[0].id // ""')
+cpid=$(post "$HCM" "$hcm_an" /requests "{\"serviceCode\":\"1.004873\",\"wardCode\":\"26740\",\"values\":$cvalues}" | jq -r .processInstanceId)
+creview=""
+for _ in $(seq 90); do
+  creview=$(get "$HCM" "$hcm_officer" /tasks | jq -r --arg p "$cpid" '.[]? | select(.processInstanceId == $p and .taskDefinitionKey == "review") | .id')
+  [ -n "$creview" ] && break
+  sleep 2
+done
+check "TP.HCM: the certificate request reaches review" true "$([ -n "$creview" ] && echo true || echo false)"
+check "TP.HCM: the officer approves it" 200 "$(send "$HCM" "$hcm_officer" "/tasks/$creview" '{"decision":"duyet"}')"
+cdoc=""
+for _ in $(seq 30); do
+  cdoc=$(get "$HCM" "$hcm_an" /documents | jq -r '.[0].id // ""')
+  [ -n "$cdoc" ] && [ "$cdoc" != "$doc_before" ] && break
+  sleep 2
+done
+check "TP.HCM: the certificate is issued" true "$([ -n "$cdoc" ] && [ "$cdoc" != "$doc_before" ] && echo true || echo false)"
+curl -s -H "Authorization: Bearer $hcm_an" "$HCM/api/documents/$cdoc/pdf" -o "$work/giay-hcm.pdf"
+verify_at() { curl -s -X POST -H 'Content-Type: application/pdf' --data-binary "@$2" "$1/public/verify-pdf"; }
+dn=$(verify_at "$DONG_NAI" "$work/giay-hcm.pdf")
+check "Đồng Nai: the TP.HCM certificate is valid by its signatures alone" hop-le "$(jq -r .verdict <<<"$dn")"
+check "Đồng Nai: it names the TP.HCM approver and ward" "nguoi-ky:hcm|co-quan:hcm" "$(jq -r '[.signatures[] | "\(.role):\(.instanceId)"] | join("|")' <<<"$dn")"
+check "Đồng Nai: the simulated root is named" "Gốc tin cậy mô phỏng" "$(jq -r .label <<<"$dn")"
+cp "$work/giay-hcm.pdf" "$work/giay-hcm-sua.pdf"; printf '\377' | dd of="$work/giay-hcm-sua.pdf" bs=1 seek=100 conv=notrunc 2>/dev/null
+check "Đồng Nai: one changed byte is not valid" khong-hop-le "$(jq -r .verdict <<<"$(verify_at "$DONG_NAI" "$work/giay-hcm-sua.pdf")")"
+
 echo "PASS: Đồng Nai installed $HCM_REF in $ms ms with the national source stopped, then upgraded, rolled back and removed it"
