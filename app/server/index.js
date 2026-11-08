@@ -42,6 +42,7 @@ import designerRoutes from './routes/designer.js'
 import packageRoutes from './routes/packages.js'
 import pkiRoutes from './routes/pki.js'
 import { vaultFromEnv } from './vault.js'
+import { loadSecrets } from './secrets.js'
 import { ensurePki, renewPublisher } from './pki.js'
 import { LIMITS } from './package.js'
 import { createSources } from './sources.js'
@@ -107,6 +108,8 @@ export async function buildApp(deps = {}) {
 async function waitForPlatform(app) {
   for (let attempt = 1; ; attempt++) {
     try {
+      // The system secrets come first: nothing below can call the platform without them.
+      platform.setCredentials(await loadSecrets(vaultFromEnv()))
       await platform.ensureBucket()
       app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken() }), 'knowledge base seeded')
       // An OpenBao that is still starting fails here and is retried like the rest of the platform.
