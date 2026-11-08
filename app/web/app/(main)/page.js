@@ -24,6 +24,7 @@ import { useRouter } from 'next/navigation'
 import { kc, publicApi, login } from '../../lib/api.js'
 import { saveIntent, readChat, saveChat } from '../../lib/intent.js'
 import { askHistory, citationHref } from '../../lib/helpers.js'
+import MicButton from '../../components/MicButton.js'
 
 const EXAMPLES = ['Đăng ký khai sinh ở phường Bến Nghé cần giấy tờ gì?', 'Xin giấy xác nhận tình trạng hôn nhân ở phường Phú Cường mất bao lâu?']
 const MAX_QUESTION = 500
@@ -40,6 +41,8 @@ export default function AskPage() {
   const [messages, setMessages] = useState(readChat) // { id, role: 'user', text } | { id, role: 'bot', question, history, result?, error? }
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [micNote, setMicNote] = useState('')
+  const inputRef = useRef(null)
   const nextId = useRef(Math.max(-1, ...messages.map((m) => m.id)) + 1)
   const scrollTo = useRef(null)
 
@@ -161,9 +164,11 @@ export default function AskPage() {
       <form className="ask-form hero-ask" onSubmit={(e) => { e.preventDefault(); ask(input) }}>
         <label htmlFor="question">Câu hỏi của bạn</label>
         <div className="ask-line">
-          <input id="question" value={input} maxLength={MAX_QUESTION} autoComplete="off" placeholder="Ví dụ: Phường Phú Cường cũ giờ thuộc đâu?" required onChange={(e) => setInput(e.target.value)} />
+          <input id="question" ref={inputRef} value={input} maxLength={MAX_QUESTION} autoComplete="off" placeholder="Ví dụ: Phường Phú Cường cũ giờ thuộc đâu?" required onChange={(e) => setInput(e.target.value)} />
+          <MicButton disabled={busy} onStatus={setMicNote} onText={(text) => { setInput(text); inputRef.current?.focus() }} />
           <button type="submit" className="primary" disabled={busy || !input.trim()}>Gửi</button>
         </div>
+        {micNote && <p className="mic-note" role="status">{micNote}</p>}
       </form>
 
       {!messages.length && (
