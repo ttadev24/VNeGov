@@ -44,6 +44,19 @@
             "id.token.claim": "false",
             "userinfo.token.claim": "false"
           }
+        },
+        {
+          "name": "chuc-vu",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "chuc_vu",
+            "claim.name": "chuc_vu",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
         }
       ]
     },
@@ -98,7 +111,7 @@
       "lastName": "Phạm",
       "enabled": true,
       "emailVerified": true,
-      "attributes": { "ward_code": ["26068"] },
+      "attributes": { "ward_code": ["26068"], "chuc_vu": ["Chủ tịch Ủy ban nhân dân"] },
       "realmRoles": ["default-roles-vnegov", "officer"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },

@@ -19,9 +19,10 @@
 // ============================================================================
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { PDFDocument, rgb } from 'pdf-lib'
+import { PDFDocument, degrees, rgb } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import QRCode from 'qrcode'
+import { addSignatureFields } from './pades.js'
 
 const FONT_PATH = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 const FONT_BOLD_PATH = process.env.FONT_BOLD_PATH ?? FONT_PATH.replace(/Regular\.ttf$/, 'Bold.ttf')
@@ -63,7 +64,26 @@ const QR_SIZE = 110
 const BODY_FLOOR = 310
 const LINE = 17
 
-export async function renderConfirmation({ id, wardName, holder, title, body, issuedAt, expiresAt, approvedBy }) {
+// Phụ lục I, Nghị định 30/2020/NĐ-CP: the person's name in blue italics between the position and the printed name,
+// the agency's stamp (a simulation, no national emblem) over the left third of it.
+const SIGNATURE = { width: 160, stampRadius: 40 }
+const BLUE = rgb(0.1, 0.2, 0.6)
+const RED = rgb(0.8, 0.1, 0.1)
+
+function drawStamp(page, { x, y }, wardName, font) {
+  const r = SIGNATURE.stampRadius
+  page.drawCircle({ x, y, size: r, borderColor: RED, borderWidth: 1.6 })
+  page.drawCircle({ x, y, size: r - 4, borderColor: RED, borderWidth: 0.6 })
+  const lines = ['UBND', ...wrap(wardName, font, 8, 2 * r - 18).slice(0, 2), 'MÔ PHỎNG']
+  lines.forEach((text, i) => {
+    const size = i === 0 || i === lines.length - 1 ? 7 : 8
+    page.drawText(text, { x: x - font.widthOfTextAtSize(text, size) / 2, y: y + (lines.length / 2 - i - 0.8) * 10, size, font, color: RED })
+  })
+}
+
+// `signing` ({ approver: { name, title }, signedAt }) adds the two signature fields and their pictures; the
+// caller signs the returned bytes with pades.signPdf.
+export async function renderConfirmation({ id, wardName, holder, title, body, issuedAt, expiresAt, approvedBy, signing }) {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
   const [regular, bold] = await Promise.all([
@@ -107,8 +127,24 @@ export async function renderConfirmation({ id, wardName, holder, title, body, is
   row('Ngày cấp:', formatDate(issuedAt))
   row('Có giá trị đến hết ngày:', formatDate(expiresAt))
   y -= 10
-  page.drawText('Người duyệt:', { x: PAGE.width - MARGIN - 160, y, size: 12, font: regular })
-  page.drawText(approvedBy, { x: PAGE.width - MARGIN - 160, y: y - 20, size: 12, font: bold })
+  const signX = PAGE.width - MARGIN - SIGNATURE.width
+  page.drawText('Người duyệt:', { x: signX, y, size: 12, font: regular })
+  if (signing) {
+    const { approver } = signing
+    if (approver.title) page.drawText(approver.title, { x: signX, y: y - 18, size: 11, font: regular })
+    page.drawText(approver.name, { x: signX + 6, y: y - 44, size: 15, font: regular, color: BLUE, xSkew: degrees(12) })
+    page.drawText(approver.name, { x: signX, y: y - 66, size: 12, font: bold })
+    const stamp = { x: signX - 2, y: y - 40 }
+    drawStamp(page, stamp, wardName, bold)
+    const r = SIGNATURE.stampRadius
+    addSignatureFields(pdf, page, {
+      person: { name: approver.name, rect: [signX, y - 72, signX + SIGNATURE.width, y - 30] },
+      agency: { name: `UBND ${wardName}`, rect: [stamp.x - r, stamp.y - r, stamp.x + r, stamp.y + r] },
+      signedAt: signing.signedAt,
+    })
+  } else {
+    page.drawText(approvedBy, { x: signX, y: y - 20, size: 12, font: bold })
+  }
 
   const url = verifyUrl(id)
   const qr = await pdf.embedPng(await QRCode.toBuffer(url, { margin: 1, width: 320, errorCorrectionLevel: 'M' }))
@@ -122,5 +158,6 @@ export async function renderConfirmation({ id, wardName, holder, title, body, is
 
   center(DEMO_FOOTER, 36, 9, bold)
 
-  return pdf.save()
+  // Signatures are added as incremental updates, which need a plain cross-reference table.
+  return pdf.save({ useObjectStreams: false })
 }

@@ -29,7 +29,7 @@ export const designerOnly = { preHandler: async (req) => { if (!req.user.roles.i
 const TEMPLATE = readFileSync(new URL('../processes/template/ward-service.bpmn20.xml.tpl', import.meta.url), 'utf8')
 
 /** Process variables the platform writes; a service field may not use these ids. */
-export const RESERVED = ['initiator', 'wardCode', 'serviceCode', 'holderName', 'holderBirthDate', 'decision', 'comment', 'issued', 'documentId', 'workerError', 'aiNotes', 'review_by', 'issueError']
+export const RESERVED = ['initiator', 'wardCode', 'serviceCode', 'holderName', 'holderBirthDate', 'decision', 'comment', 'issued', 'documentId', 'workerError', 'aiNotes', 'review_by', 'review_by_name', 'review_by_title', 'issueError']
 const HOLDER = { holderName: 'text', holderBirthDate: 'date' }
 const FLOWABLE_TYPE = { text: 'string', number: 'long', date: 'date', choice: 'enum', file: 'string' }
 export const JURISDICTIONS = ['noi-cu-tru', 'bat-ky']

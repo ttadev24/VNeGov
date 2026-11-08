@@ -97,7 +97,13 @@ export default async function taskRoutes(app, { gw, bffToken, catalog: { startFo
     const given = toVariables(props, values)
     // An approval without a comment clears the reason of an earlier return.
     const comment = review && !given.some((x) => x.name === 'comment') ? [{ name: 'comment', type: 'string', value: '' }] : []
-    const variables = [...given, ...comment, { name: `${task.taskDefinitionKey}_by`, type: 'string', value: user.username }]
+    const by = `${task.taskDefinitionKey}_by`
+    const who = [
+      { name: by, type: 'string', value: user.username },
+      ...(user.name ? [{ name: `${by}_name`, type: 'string', value: user.name }] : []),
+      ...(user.title ? [{ name: `${by}_title`, type: 'string', value: user.title }] : []),
+    ]
+    const variables = [...given, ...comment, ...who]
     await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } })
   }
 
