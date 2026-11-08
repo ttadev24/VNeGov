@@ -37,6 +37,7 @@ flowchart TB
     WK["Worker ai-notes + issue-document<br/>(Flowable external worker, chạy trong BFF)"]
     LLM["Ollama: qwen3:4b-instruct, bge-m3"]
     ASR["asr: Gipformer + sherpa-onnx (CPU)"]
+    TTS["tts: VieNeu-TTS v3 Turbo + onnxruntime (CPU)"]
     DATA["app/data: địa giới, điều luật, thủ tục"]
     SQL["app/sql: areas, laws, services, chunks (pgvector),<br/>requests, documents, document_events,<br/>packages, installations, package_events"]
     TPL["toBpmn: sinh BPMN từ luồng thủ tục"]
@@ -61,6 +62,7 @@ flowchart TB
   BFF --> S3
   BFF --> LLM
   BFF --> ASR
+  BFF --> TTS
   WK --> LLM
   GW --> PG
   GW --> FL
@@ -98,6 +100,8 @@ Flowable chỉ biết một tài khoản quản trị, nên BFF kiểm tra quy�
 Mỗi lượt gọi LLM xếp hàng trong BFF (`llmQueue.js`, `LLM_CONCURRENCY`, tối đa 50 lượt chờ, mỗi lượt chờ tối đa `LLM_MAX_WAIT_SECONDS` = 30 s, quá một trong hai thì 503 "Hệ thống đang bận"). Xem [ADR 0009](adr/0009-rag-trich-dan.md), [ADR 0011](adr/0011-arm64-va-mo-hinh.md).
 
 **Nhận giọng nói** ([ADR 0016](adr/0016-giong-noi-tai-cho.md)): trình duyệt mở WebSocket `/public/transcribe/live` và gửi âm thanh 16 kHz mono (khung khoảng 85 ms, `web/components/MicButton.js`, `web/public/pcm-worklet.js`, `web/lib/pcm.js`). Cứ 0,5 giây BFF (`liveSession.js`) cho dịch vụ `asr` nhận lại toàn bộ âm thanh đã nghe và gửi chữ tạm về, nên chữ hiện dần lúc người dùng nói; khi người dùng dừng, chữ cuối cùng thay chữ tạm. `asr` (`voice/asr/server.py`: Gipformer chạy bằng sherpa-onnx, chỉ nghe trong mạng Docker) giải mã 2 giây âm thanh trong chưa đầy 0,1 giây, nên giải mã lại từ đầu mỗi nửa giây vẫn nhẹ. Hàng đợi riêng (`ASR_CONCURRENCY`, `VOICE_MAX_WAIT_SECONDS`), tối đa 30 giây mỗi lượt nói. Chữ trả về hiện trong ô hỏi để người dùng sửa, rồi mới đi qua `/public/ask` như câu gõ. `app` không phụ thuộc `asr`: vắng `asr` thì `GET /public/voice` trả `{"asr":false}` và trang ẩn nút micro.
+
+**Đọc to** ([ADR 0016](adr/0016-giong-noi-tai-cho.md)): dịch vụ `tts` (`voice/tts/server.py`, chỉ nghe trong mạng Docker, chạy người dùng không phải root) nhận `POST /speak` một câu (tối đa 300 ký tự) và trả PCM 16-bit mono 48 kHz (`audio/L16;rate=48000;channels=1`, byte little-endian), `POST /normalize` trả chữ mà `sea-g2p` đọc ra, `GET /` báo mô hình đã nạp. Mô hình và codec nằm sẵn trong ảnh, ghim theo commit và kiểm `sha256`; `HF_HUB_OFFLINE=1` nên không tải gì lúc chạy. Một khoá sinh, mỗi lần một câu. BFF chưa gọi dịch vụ này: đường đọc to đầy đủ (chuyển chữ đọc, ký từng câu, `asr` nghe lại, trình phát) được thêm ở hai PR kế tiếp của M08 lát 3.
 
 ## Luồng một hồ sơ, từ câu hỏi đến quét QR
 

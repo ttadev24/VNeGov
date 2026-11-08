@@ -17,8 +17,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
-# Turns speech recognition off: add this file to COMPOSE_FILE (docker-compose.yml:app/compose.yml:compose.no-voice.yml).
-# The app keeps running; the question box has no microphone button. Start asr again with: docker compose --profile voice up -d asr
+# Turns speech recognition and reading aloud off: add this file to COMPOSE_FILE (docker-compose.yml:app/compose.yml:compose.no-voice.yml).
+# The app keeps running; the question box has no microphone button and answers are not read aloud.
+# Start them again with: docker compose --profile voice up -d asr tts
 services:
   asr:
+    profiles: [voice]
+  tts:
     profiles: [voice]

@@ -118,7 +118,7 @@ Instance cài sạch bằng lệnh ở mục "Cài đặt và chạy" không có
 ## Yêu cầu
 
 - Docker 24+ và Docker Compose v2.24.4+, `linux/amd64` (đã kiểm); `linux/arm64` chưa chạy thử, xem ADR 0011
-- Khoảng 10 GB RAM trống (dịch vụ nhận giọng nói `asr` dùng khoảng 200 MB, giới hạn 1 GB, đổi bằng `ASR_MEM_LIMIT`)
+- Khoảng 12 GB RAM trống (dịch vụ nhận giọng nói `asr` dùng khoảng 200 MB, giới hạn 1 GB, đổi bằng `ASR_MEM_LIMIT`; dịch vụ đọc to `tts` dùng khoảng 1,9 GiB, giới hạn 3 GB, đổi bằng `TTS_MEM_LIMIT`)
 - GPU NVIDIA (khuyến nghị, từ 4 GB VRAM) và NVIDIA Container Toolkit. Không có GPU thì mô hình chạy bằng CPU, chậm hơn nhiều.
 - `curl`, `jq` (chỉ cần cho các script kiểm tra)
 
@@ -133,9 +133,9 @@ docker compose up -d       # dựng Tầng 1 + Tầng 2
 cd app && npm ci && npm test
 ```
 
-Lần chạy đầu cần tải image và hai mô hình (`qwen3:4b-instruct`, `bge-m3`, tổng khoảng 4 GB); build ảnh `asr` tải thêm mô hình Gipformer (khoảng 73 MB) và các gói Python (kiểm hash); Flowable khởi động khoảng 1 phút, lần đầu ứng dụng còn tính embedding cho toàn bộ điều luật và địa giới.
+Lần chạy đầu cần tải image và hai mô hình (`qwen3:4b-instruct`, `bge-m3`, tổng khoảng 4 GB); build ảnh `asr` tải thêm mô hình Gipformer (khoảng 73 MB) và build ảnh `tts` tải ba bộ mô hình VieNeu-TTS và codec (khoảng 0,8 GB), cùng các gói Python của hai ảnh (đều kiểm hash); Flowable khởi động khoảng 1 phút, lần đầu ứng dụng còn tính embedding cho toàn bộ điều luật và địa giới.
 Chỉ chạy Tầng 1: `docker compose -f docker-compose.yml up -d`.
-Tắt nhận giọng nói (máy yếu, hoặc không cần micro): thêm `:compose.no-voice.yml` vào cuối `COMPOSE_FILE` trong `.env`. Ứng dụng vẫn chạy, ô hỏi chỉ không có nút micro.
+Tắt nhận giọng nói và đọc to (máy yếu, hoặc không cần micro và loa): thêm `:compose.no-voice.yml` vào cuối `COMPOSE_FILE` trong `.env`. Ứng dụng vẫn chạy, ô hỏi chỉ không có nút micro, câu trả lời không được đọc to.
 Máy đã có `.env` từ trước: chạy lại `./scripts/init-env.sh` một lần trước `docker compose up -d`. Lệnh chỉ thêm biến còn thiếu (như `OPENBAO_SEAL_KEY`, `BAO_APP_ROLE_ID`) và giữ nguyên mọi giá trị bạn đã có. Hạt khoá ký gói và khoá công khai của Bộ còn sót trong `.env` cũ thì vô hại, không ai đọc nữa: gói nay ký bằng khoá trong OpenBao.
 Kiểm thử liên thông nhiều instance (`./scripts/test-federation.sh`) dựng ba stack và **xoá dữ liệu** của `hcm` và `dong-nai`, nên không nằm trong các lệnh trên: xem [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md).
 
@@ -197,6 +197,8 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 | `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git; danh sách đầy đủ các biến và giá trị mặc định ở `.env.example`. `LLM_MODEL`, `EMBED_MODEL`, `LLM_URL` đổi mô hình hoặc dùng máy chủ tương thích OpenAI khác; `OLLAMA_NUM_PARALLEL` và `LLM_CONCURRENCY` (mặc định 1, luôn đặt bằng nhau) |
 | `.env`: `ASR_THREADS`, `ASR_MEM_LIMIT` | Nhận giọng nói (Gipformer chạy bằng sherpa-onnx, [ADR 0016](docs/adr/0016-giong-noi-tai-cho.md)): số luồng CPU (`4`) và giới hạn bộ nhớ của container (`1g`) |
 | `.env`: `ASR_URL`, `ASR_CONCURRENCY`, `VOICE_MAX_WAIT_SECONDS` | Địa chỉ dịch vụ nhận giọng nói (mặc định `http://asr:8080`, cùng API với `voice/asr/server.py`), số lượt nhận giọng chạy cùng lúc (`1`), và số giây một lượt được chờ tới lượt trước khi người dùng nhận "Hệ thống đang bận" (`30`). Hàng đợi này tách khỏi hàng LLM |
+| `.env`: `TTS_MODEL`, `TTS_VOICE`, `TTS_THREADS`, `TTS_MEM_LIMIT` | Đọc to (VieNeu-TTS v3 chạy bằng onnxruntime, [ADR 0016](docs/adr/0016-giong-noi-tai-cho.md)): mô hình `turbo` (mặc định, 48 kHz) hoặc `nano` (nhẹ hơn, kém hơn), tên giọng (để trống thì dùng giọng mặc định của mô hình: "Adam bựa" cho `turbo`, "Adam" cho `nano`; tên không có trong mô hình thì dịch vụ không khởi động), số luồng CPU (`4`) và giới hạn bộ nhớ của container (`3g`) |
+| `.env`: `TTS_URL`, `TTS_CONCURRENCY`, `TTS_VERIFY_MAX_WER`, `TTS_RETRIES` | Địa chỉ dịch vụ đọc to (mặc định `http://tts:8080`, cùng API với `voice/tts/server.py`), số câu đọc cùng lúc (`1`), tỉ lệ từ sai tối đa khi `asr` nghe lại câu vừa đọc (`0.15`) và số lần đọc lại một câu nghe không khớp (`2`). Hàng đợi này tách khỏi hàng LLM và hàng `asr` |
 | `.env`: `PUBLIC_URL` | Địa chỉ in vào mã QR và gốc của URI dữ liệu liên kết (`${PUBLIC_URL}/id/...`), mặc định `http://localhost:8000`. Đổi xong chạy `docker compose up -d` |
 | `.env`: `VERIFY_PDF_MAX_MB` | Dung lượng tối đa của tệp PDF thả vào "Kiểm tệp PDF" ở trang kiểm chứng, mặc định `5` (MB) |
 | `.env`: `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Danh tính của ứng dụng trên S3 (SeaweedFS), chỉ chạm được bucket `attachments`. `scripts/init-env.sh` sinh; bắt buộc. OpenBao chép chúng cùng `BFF_CLIENT_SECRET` vào `kv/app` ở lần khởi tạo đầu, và ứng dụng đọc từ đó. **Nâng cấp từ bản trước:** KV chỉ được ghi ở lần khởi tạo đầu, nên cần tạo lại stack (`docker compose down -v`; mất dữ liệu demo và cây chứng thư cũ) |
@@ -223,7 +225,7 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 
 ## Mô hình AI
 
-`qwen3:4b-instruct` (Apache-2.0) và embedding `bge-m3` (MIT) chạy qua Ollama (MIT) trong Docker. Nhận giọng nói tiếng Việt: Gipformer 1.5 (MIT) chạy bằng sherpa-onnx (Apache-2.0) ngay trên máy, giọng của người dân không rời hệ thống. Chỉ dùng mô hình có giấy phép OSI; lý do chọn và so sánh: [ADR 0006](docs/adr/0006-ollama-qwen3.md), [ADR 0011](docs/adr/0011-arm64-va-mo-hinh.md).
+`qwen3:4b-instruct` (Apache-2.0) và embedding `bge-m3` (MIT) chạy qua Ollama (MIT) trong Docker. Nhận giọng nói tiếng Việt: Gipformer 1.5 (MIT) chạy bằng sherpa-onnx (Apache-2.0) ngay trên máy, giọng của người dân không rời hệ thống. Đọc to tiếng Việt: VieNeu-TTS v3 Turbo và Nano (Apache-2.0) cùng codec MOSS-Audio-Tokenizer-Nano (Apache-2.0), chạy bằng onnxruntime (MIT) ngay trên máy; thư viện `soxr` (LGPL-2.1-or-later) nâng mẫu cho Nano. Chỉ dùng mô hình có giấy phép OSI; lý do chọn và so sánh: [ADR 0006](docs/adr/0006-ollama-qwen3.md), [ADR 0011](docs/adr/0011-arm64-va-mo-hinh.md).
 
 ## Tài liệu
 
@@ -263,6 +265,7 @@ Mã nguồn: Apache License 2.0, xem [LICENSE](LICENSE). Danh sách đầy đủ
 - Micro trên điện thoại chỉ chạy khi trang mở qua HTTPS (hoặc `localhost`); mở bằng `http://<IP máy>:8000` thì trang ẩn nút micro và báo lý do, người dùng vẫn gõ câu hỏi. HTTPS và tên miền thuộc việc hạ tầng riêng, chưa có trong bản này.
 - Chạy giao diện bằng `npm run dev` (cổng 5173) thì nút micro không hoạt động, vì máy chủ phát triển của Next.js không chuyển tiếp WebSocket; thử micro ở http://localhost:8000.
 - Nhận giọng nói chạy bằng CPU, giải mã vài giây âm thanh trong chưa đầy 0,1 giây trên máy thử (Mac arm64); chưa đo trên GX10 và chưa kiểm với nhiều người nói cùng lúc. Mô hình nghe tiếng Việt, không thêm dấu câu; tên riêng và từ chuyên môn có thể sai nên người dùng được sửa chữ trước khi gửi.
+- Đọc to chạy bằng CPU, tuần tự từng câu: mô hình `turbo` chiếm khoảng 1,9 GiB RAM và sinh một câu ngắn trong chưa đầy 1 giây trên máy thử (Mac arm64, 4 luồng); chưa đo trên GX10 và chưa kiểm với nhiều người nghe cùng lúc. Giọng tổng hợp có thể đọc sai số hiệu văn bản, mã thủ tục và tên riêng, nên câu trả lời đọc to sẽ qua bước chuyển chữ đọc và `asr` nghe lại từng câu trước khi phát (các bước này thuộc PR kế tiếp của M08 lát 3; ở bản này mới có dịch vụ `tts`).
 - Trên GPU 4 GB, 30 người hỏi cùng lúc thì chỉ vài người đầu được trả lời; ai chờ quá 30 s (`LLM_MAX_WAIT_SECONDS`) hoặc xếp sau 50 người nhận "Hệ thống đang bận". Chưa đo trên GX10.
 - Mô hình 4B thường chỉ trích một nguồn; khi không trích thủ tục thì không có nút "Tạo hồ sơ" cho câu trả lời đó.
 - SeaweedFS chưa bật xác thực S3, chỉ truy cập được trong mạng Docker và từ máy chủ. Ai đăng nhập mà biết khóa ngẫu nhiên của tệp đính kèm thì tải được tệp đó.

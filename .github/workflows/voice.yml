@@ -1,0 +1,67 @@
+# ============================================================================
+# VNeGov — Chính Quyền Số
+# Copyright (C) 2026  HUTECH-FOSS 2026
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# SPDX-License-Identifier: Apache-2.0
+# For more information, visit: https://github.com/ttadev24/VNeGov
+# ============================================================================
+name: voice
+# The platform job in ci.yml builds only Tier 1; this one builds the speech images on amd64 (a Mac only proves arm64)
+# and checks that what tts reads aloud is what asr hears.
+on:
+  pull_request:
+    paths:
+      - voice/**
+      - app/server/voice*.js
+      - app/server/speech*.js
+      - app/server/tts*.js
+      - scripts/voice-roundtrip.sh
+      - .github/workflows/voice.yml
+  push:
+    branches: [main]
+    paths:
+      - voice/**
+      - app/server/voice*.js
+      - app/server/speech*.js
+      - app/server/tts*.js
+      - scripts/voice-roundtrip.sh
+      - .github/workflows/voice.yml
+permissions:
+  contents: read
+
+jobs:
+  roundtrip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker network create voice
+      - run: docker build -t vnegov-asr voice/asr
+      - run: docker build -t vnegov-tts voice/tts
+      - run: |
+          docker run -d --network voice --name voice-asr vnegov-asr
+          docker run -d --network voice --name voice-tts vnegov-tts
+      - name: Wait until both are healthy
+        run: |
+          for c in voice-asr voice-tts; do
+            for _ in $(seq 60); do
+              [ "$(docker inspect -f '{{.State.Health.Status}}' "$c")" = healthy ] && continue 2
+              sleep 3
+            done
+            echo "$c did not become healthy"; exit 1
+          done
+      - run: ./scripts/voice-roundtrip.sh voice-tts voice-asr
+      - if: failure()
+        run: docker logs voice-asr; docker logs voice-tts

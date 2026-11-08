@@ -26,6 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Added
+- Dịch vụ đọc to `tts` (M08 lát 3, PR 1): VieNeu-TTS v3 Turbo chạy bằng onnxruntime trên CPU, giọng mặc định "Adam bựa" (`TTS_VOICE`), chỉ nghe trong mạng Docker; `TTS_MODEL=nano` là bản nhẹ hơn. Mô hình, codec và từng gói Python được ghim và kiểm hash. `compose.no-voice.yml` tắt luôn dịch vụ này, `smoke.sh` kiểm nó khỏe, job CI `voice` build hai ảnh giọng nói trên amd64 và cho `asr` nghe lại một câu do `tts` đọc. Câu trả lời của trợ lý chưa được đọc to: phần đó đến ở hai PR kế tiếp
 - `scripts/seed-demo.py`: seed dữ liệu demo qua chính API của hệ thống (đóng gói 4 thủ tục, 28 hồ sơ ở mọi trạng thái của luồng ba vai, giấy đã cấp và thu hồi, câu hỏi chuyển đến); dữ liệu bịa.
 - Gói xuất bản kèm thư mục `nguon/`: mỗi văn bản luật mà thủ tục dẫn là một tệp PDF trích các điều được dẫn, ghi rõ nguồn gốc (`app/server/legalPdf.js`).
 - Trang đăng nhập Keycloak liệt kê các tài khoản thử theo vai (người dân, Một cửa, công chức, lãnh đạo, quản trị), có ô tìm; bấm một tài khoản để điền sẵn tên đăng nhập. Theme ở `platform/keycloak/theme/`, danh sách được test giữ khớp với realm. Mật khẩu không nằm trong trang hay repo.

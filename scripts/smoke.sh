@@ -124,4 +124,13 @@ else
   echo "ok   voice: skipped, asr is not running"
 fi
 
+# Reading aloud is optional too (compose.no-voice.yml); when tts runs it must be healthy.
+if docker compose --env-file "$ENV_FILE" ps --status running --services | grep -qx tts; then
+  health() { docker compose --env-file "$ENV_FILE" ps tts --format '{{.Health}}'; }
+  for _ in $(seq 30); do [ "$(health)" != starting ] && break; sleep 3; done # a fresh tts container loads about 1 GB of model first
+  check "voice: text-to-speech is healthy" healthy "$(health)"
+else
+  echo "ok   voice: skipped, tts is not running"
+fi
+
 exit $fail
