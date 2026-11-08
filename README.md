@@ -190,6 +190,7 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 |---|---|
 | `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git; danh sách đầy đủ các biến và giá trị mặc định ở `.env.example`. `LLM_MODEL`, `EMBED_MODEL`, `LLM_URL` đổi mô hình hoặc dùng máy chủ tương thích OpenAI khác; `OLLAMA_NUM_PARALLEL` và `LLM_CONCURRENCY` (mặc định 1, luôn đặt bằng nhau) |
 | `.env`: `PUBLIC_URL` | Địa chỉ in vào mã QR và gốc của URI dữ liệu liên kết (`${PUBLIC_URL}/id/...`), mặc định `http://localhost:8000`. Đổi xong chạy `docker compose up -d` |
+| `.env`: `VERIFY_PDF_MAX_MB` | Dung lượng tối đa của tệp PDF thả vào "Kiểm tệp PDF" ở trang kiểm chứng, mặc định `5` (MB) |
 | `.env`: `OPENBAO_SEAL_KEY` | Khoá mở két OpenBao (base64, 32 byte). `scripts/init-env.sh` sinh; bắt buộc. Mất khoá thì két không mở lại được ([ADR 0014](docs/adr/0014-openbao.md)) |
 | `.env`: `BAO_APP_ROLE_ID`, `BAO_APP_SECRET_ID` | AppRole để ứng dụng đăng nhập OpenBao. `scripts/init-env.sh` sinh; bắt buộc |
 | `.env`: `OPENBAO_OWNS_ROOT` | `true` (mặc định) nếu instance này giữ gốc CA mô phỏng; `false` ở tỉnh. Chỉ có tác dụng lúc OpenBao khởi tạo lần đầu |
@@ -236,7 +237,7 @@ Mã nguồn: Apache License 2.0, xem [LICENSE](LICENSE). Danh sách đầy đủ
 
 - Dữ liệu địa giới `app/data/areas-*.csv`: MIT, bản quyền Tran Ngoc Minh Hieu và cộng sự (khai báo trong `REUSE.toml`, văn bản giấy phép `LICENSES/MIT.txt`).
 - Điều luật và thủ tục: nội dung văn bản quy phạm pháp luật và thông tin thủ tục công khai; tệp tuyển chọn theo Apache-2.0.
-- Thư viện JavaScript (`app/package.json`, cài qua npm): Fastify, @fastify/static, @fastify/rate-limit, jose, pdf-lib, @pdf-lib/fontkit, qrcode, Next.js, React, SortableJS, ESLint (chỉ dùng khi phát triển) (MIT); yaml (ISC); keycloak-js (Apache-2.0). Không dùng bpmn-js/form-js (giấy phép bpmn.io không thuộc OSI).
+- Thư viện JavaScript (`app/package.json`, cài qua npm): Fastify, @fastify/static, @fastify/rate-limit, jose, pdf-lib, @pdf-lib/fontkit, qrcode, Next.js, React, SortableJS, ESLint (chỉ dùng khi phát triển) (MIT); yaml (ISC); pkijs, asn1js (BSD-3-Clause, cùng các thư viện pkijs kéo theo: bytestreamjs BSD-3-Clause, @noble/hashes và @peculiar/utils MIT); keycloak-js (Apache-2.0). Không dùng bpmn-js/form-js (giấy phép bpmn.io không thuộc OSI).
 - Font giấy PDF: Noto Serif (SIL OFL-1.1), `app/Dockerfile` tải từ [notofonts/notofonts.github.io](https://github.com/notofonts/notofonts.github.io) theo commit cố định và kiểm tra `sha256sum -c`. Chạy test ngoài Docker: đặt `FONT_PATH` và `FONT_BOLD_PATH` tới font TTF có tiếng Việt (mặc định `/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf`, không có thì test PDF bị bỏ qua).
 - Két khoá: OpenBao 2.7.2 (MPL-2.0), dùng qua image `openbao/openbao:2.7.2`, [ADR 0014](docs/adr/0014-openbao.md).
 - Máy chủ web tĩnh cho nhà phát hành ngoài gốc trong kiểm thử liên thông: nginx 1.30.6 (BSD-2-Clause), dùng qua image `nginx:1.30.6-alpine` trong `compose.ngoai.yml`.
