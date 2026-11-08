@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { spokenText, splitSentences } from './speech.js'
+import { spokenText, splitSentences, spokenSentences } from './speech.js'
 
 const cases = JSON.parse(readFileSync(new URL('../eval/speech-cases.json', import.meta.url), 'utf8'))
 
@@ -86,4 +86,16 @@ test('does not split after TP. and drops pieces without words', () => {
 
 test('splits at line breaks', () => {
   assert.deepEqual(pieces('Một\nHai'), ['Một', 'Hai'])
+})
+
+test('a piece whose spelled-out words are long is cut again, so the speech service can take every piece', () => {
+  const text = `${Array.from({ length: 17 }, () => '1/2020/NQ-HĐND').join(' ')}.` // 255 characters, 800 once spelled out
+  const got = spokenSentences(text)
+  assert.ok(got.length > 1)
+  let at = 0
+  for (const { start, end, spoken } of got) {
+    assert.ok(spoken.length <= 380, spoken.length)
+    assert.ok(start >= at && end > start && end <= text.length)
+    at = end
+  }
 })

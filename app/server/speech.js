@@ -23,6 +23,7 @@ const ORGS = {
   'HĐND': 'Hội đồng nhân dân', UBND: 'Uỷ ban nhân dân',
 }
 const SEE_SCREEN = '(xem trên màn hình)'
+const DATE_WORDS = ['ngày', 'từ', 'đến', 'tới', 'trước', 'sau', 'hết', 'vào', 'hạn']
 const COUNTED = 'ngày|bản|bộ|tháng|giờ|phút|người|lần|trang|tờ' // nouns a leading zero in front of them is dropped for
 
 const orgName = (org) => ORGS[org] ?? org.replace(/^QH(\d+)$/, 'Quốc hội khoá $1')
@@ -37,10 +38,10 @@ function documentNumber(match, prefix, number, year, code, offset, text) {
   const org = type ? rest.join('-') : code
   const known = /^QH\d+$/.test(org) || Object.hasOwn(ORGS, org)
   const numbered = `số ${number}${year ? ` năm ${year}` : ''}`
-  if (!type && !known) return `${prefix ?? ''}${numbered} ${code}` // an unknown code is left for sea-g2p to spell
   const before = prefix ? '' : text.slice(0, offset) // what is already said in front: "Nghị định", "số"
-  const head = type === TYPES.VBHN ? `${type} ` : (prefix ?? '') + (type && !typeBefore(before, type) ? `${type} ` : '')
   const said = /số\s*$/iu.test(before) ? numbered.slice(3) : numbered
+  if (!type && !known) return `${prefix ?? ''}${said} ${code}` // an unknown code is left for sea-g2p to spell
+  const head = type === TYPES.VBHN ? `${type} ` : (prefix ?? '') + (type && !typeBefore(before, type) ? `${type} ` : '')
   return `${head}${said} ${known ? `của ${orgName(org)}` : org}`
 }
 
@@ -57,8 +58,12 @@ export function spokenText(text) {
     .replace(DOC_NUMBER, documentNumber)
     .replace(/(?<![\p{L}\p{N}])TP\.\s*/gu, 'Thành phố ')
     .replace(/(?<![\p{L}\p{N}])\p{Lu}{2,}(?:[/.-][\p{Lu}\d]+){2,}(?![\p{L}\p{N}])/gu, SEE_SCREEN) // form codes such as TP/HT-2020-KS.1
-    .replace(/(?<![\d/.,-])(\d{1,2})\/(\d{1,2})(?![\d/.,])/g, (m, d, mo, off, all) =>
-      Number(d) <= 31 && Number(mo) <= 12 ? `${/ngày\s*$/iu.test(all.slice(0, off)) ? '' : 'ngày '}${d} tháng ${mo}` : m)
+    .replace(/(?<![\d/.,-])(\d{1,2})\/(\d{1,2})(?![\d/-]|[.,]\d)/g, (m, d, mo, off, all) => {
+      // Only after a word that introduces a date: "giảm 1/2 lệ phí" and "phòng 3/12" are not dates.
+      const word = all.slice(0, off).match(/(\p{L}+)\s*$/u)?.[1].toLocaleLowerCase('vi')
+      if (!DATE_WORDS.includes(word) || Number(d) > 31 || Number(mo) > 12) return m
+      return `${word === 'ngày' ? '' : 'ngày '}${d} tháng ${mo}`
+    })
     .replace(new RegExp(`(?<![\\d/.,-])0(\\d)(?![\\d/.,])(\\s+(?:${COUNTED})(?![\\p{L}]))`, 'gu'), '$1$2')
     .replace(/\s+/g, ' ')
     .replace(/ ([.,;:?!])/g, '$1')
@@ -125,11 +130,26 @@ export function splitSentences(text) {
   return [...out.slice(0, MAX_SENTENCES - 1), { start: tenth.start, end }]
 }
 
+const MAX_SPOKEN = 380 // the speech service takes 400; numbers and document codes grow when spelled out (255 characters can become 800)
+
 /** The pieces of an answer to read, each with its place in the text and the words to say: [{ start, end, spoken }]. */
 export function spokenSentences(text) {
-  return splitSentences(text)
-    .map(({ start, end }) => ({ start, end, spoken: spokenText(text.slice(start, end)) }))
-    .filter(({ spoken }) => /[\p{L}\p{N}]/u.test(spoken)) // nothing left to say once citations are gone
+  const out = []
+  const add = (start, end) => {
+    const spoken = spokenText(text.slice(start, end))
+    if (spoken.length > MAX_SPOKEN && end - start > 20) {
+      const cut = cutBack(text, start, start + Math.floor((end - start) / 2))
+      if (cut > start && cut < end) {
+        add(start, cut)
+        let next = cut
+        while (/\s/.test(text[next])) next++
+        return add(next, end)
+      }
+    }
+    if (/[\p{L}\p{N}]/u.test(spoken)) out.push({ start, end, spoken }) // nothing left to say once citations are gone
+  }
+  for (const { start, end } of splitSentences(text)) add(start, end)
+  return out.slice(0, MAX_SENTENCES)
 }
 
 /** The same pieces with a signed token for their words instead of the words: [{ start, end, token }]. */
