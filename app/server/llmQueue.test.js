@@ -67,3 +67,44 @@ test('a job that waited past the deadline gets 503 and never runs; the running j
   assert.equal(await enqueue(() => 'next'), 'next')
   assert.equal(ran, false)
 })
+
+test('a job marked first runs before the jobs that came earlier', async () => {
+  const enqueue = createQueue(1, 50)
+  const g = gate()
+  const order = []
+  const running = enqueue(() => g.opened)
+  const a = enqueue(() => { order.push('a') })
+  const urgent = enqueue(() => { order.push('first') }, { first: true })
+  g.open()
+  await Promise.all([running, a, urgent])
+  assert.deepEqual(order, ['first', 'a'])
+})
+
+test('cancelling a waiting job removes it from the line and it never runs', async () => {
+  const enqueue = createQueue(1, 50)
+  const g = gate()
+  const ctl = new AbortController()
+  let ran = false
+  const running = enqueue(() => g.opened)
+  const waiting = enqueue(() => { ran = true }, { signal: ctl.signal })
+  ctl.abort()
+  await assert.rejects(waiting, (e) => e.name === 'AbortError')
+  g.open()
+  await running
+  await enqueue(() => 'next')
+  assert.equal(ran, false)
+})
+
+test('a job already cancelled is refused at once, and a started job is not cut by a later cancel', async () => {
+  const enqueue = createQueue(1, 50)
+  const done = new AbortController()
+  done.abort()
+  await assert.rejects(enqueue(() => 'x', { signal: done.signal }), (e) => e.name === 'AbortError')
+  const g = gate()
+  const ctl = new AbortController()
+  const started = enqueue(() => g.opened.then(() => 'finished'), { signal: ctl.signal })
+  await new Promise((r) => setImmediate(r))
+  ctl.abort()
+  g.open()
+  assert.equal(await started, 'finished')
+})
