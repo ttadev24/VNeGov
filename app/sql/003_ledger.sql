@@ -186,7 +186,7 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'events', n, 'first_broken_seq', NULL);
 END $$;
 
--- Owner-rights view: the filer (documents.owner, set by the BFF from the process initiator) sees their documents, an officer sees their own ward's.
+-- Owner-rights view: the filer (documents.owner, set by the BFF from the process initiator) sees their documents, a ward role (mot-cua, cong-chuc, lanh-dao) sees their own ward's.
 -- app_user needs no grant on the tables; that keeps event hashes and actors away from users.
 DROP VIEW IF EXISTS api.document_list;
 CREATE VIEW api.document_list WITH (security_barrier = true) AS
@@ -195,9 +195,9 @@ SELECT d.id, d.service_code, d.holder_name, d.ward_code, d.issued_at, d.expires_
 FROM api.documents d
 LEFT JOIN api.document_events r ON r.document_id = d.id AND r.kind = 'thu-hoi'
 WHERE d.owner = current_setting('request.jwt.claims', true)::jsonb ->> 'preferred_username'
-   OR ((current_setting('request.jwt.claims', true)::jsonb -> 'realm_access' -> 'roles') ? 'officer'
+   OR ((current_setting('request.jwt.claims', true)::jsonb -> 'realm_access' -> 'roles') ?| array['mot-cua', 'cong-chuc', 'lanh-dao']
        AND d.ward_code = current_setting('request.jwt.claims', true)::jsonb ->> 'ward_code');
-COMMENT ON VIEW api.document_list IS 'Giấy xác nhận đã cấp; người nộp hồ sơ thấy giấy của mình, cán bộ thấy giấy của phường mình';
+COMMENT ON VIEW api.document_list IS 'Giấy xác nhận đã cấp; người nộp hồ sơ thấy giấy của mình, ba vai của phường (một cửa, công chức, lãnh đạo) thấy giấy của phường mình';
 
 -- Default privileges give app_user CRUD on new api tables: app_user only reads the view.
 REVOKE ALL ON api.documents, api.document_events, api.document_list FROM app_user;

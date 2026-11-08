@@ -20,8 +20,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { stringify } from 'yaml'
+import { parse, stringify } from 'yaml'
 import { buildPackage, readPackage, keyFromSeed } from './package.js'
+import { loadWorkCalendar } from './workHours.js'
 import {
   FLOW_ROLES, compose, nationalFiles, provinceFiles, excerptOf, hoursOf, defaultFlow, guardErrors, diffServices,
 } from './layers.js'
@@ -154,6 +155,17 @@ test('compose refuses a national thu-tuc.yaml that is not a record, and collects
     (e) => e.status === 400 && e.errors.length === 2,
   )
 })
+test('the verification branch survives provinceFiles, the package and compose', async () => {
+  const xacMinh = { vai: 'cong-chuc', so_gio: 4 }
+  const withBranch = { ...base, 'x:xacMinh': xacMinh }
+  const articles = [{ id: 'nd-23-2015/dieu-5', text: 'Điều 5... nội dung dài hơn đoạn trích' }]
+  const files = provinceFiles(withBranch, NATIONAL_PKG, articles)
+  assert.deepEqual(parse(files.get('luong.yaml').toString()), { buoc: base['x:flow'], xac_minh: xacMinh })
+  assert.deepEqual(compose(NATIONAL_PKG, await packed('tinh', files)).service['x:xacMinh'], xacMinh)
+  const plain = provinceFiles(base, NATIONAL_PKG, articles)
+  assert.equal('xac_minh' in parse(plain.get('luong.yaml').toString()), false)
+  assert.equal(compose(NATIONAL_PKG, await packed('tinh', plain)).service['x:xacMinh'], undefined)
+})
 test('nationalFiles then provinceFiles then compose gives the bundled 2.000815 back', async () => {
   const s = readJson('../data/services/2.000815.jsonld')
   const articles = s.legislation.map((id) => ({ id, text: `văn bản ${id}` }))
@@ -206,36 +218,66 @@ test('excerptOf keeps the first 300 characters', async () => {
   assert.equal(excerptOf('a'.repeat(400)).length, 300)
   assert.equal(excerptOf('ngắn'), 'ngắn')
 })
-test('hoursOf counts a day as 8 hours and gives up on months', async () => {
-  assert.equal(hoursOf('P3D'), 24); assert.equal(hoursOf('P1W'), 40); assert.equal(hoursOf('PT4H'), 4); assert.equal(hoursOf('P1M'), null)
+test('hoursOf counts a day as the calendar day and gives up on months', () => {
+  assert.equal(hoursOf('P1D'), 7.5); assert.equal(hoursOf('P3D'), 22.5); assert.equal(hoursOf('P1W'), 37.5); assert.equal(hoursOf('PT4H'), 4); assert.equal(hoursOf('P1M'), null)
   assert.equal(hoursOf('P'), null); assert.equal(hoursOf(undefined), null); assert.equal(hoursOf('mai'), null)
 })
-test('defaultFlow splits the deadline', async () => {
-  assert.deepEqual(defaultFlow('P1D').map((s) => s.so_gio), [2, 4, 2])
-  assert.equal(defaultFlow('P3D').reduce((n, s) => n + s.so_gio, 0), 24)
-  assert.equal(defaultFlow('PT1H').length, 1)
-  assert.deepEqual(defaultFlow('P1M').map((s) => s.so_gio), [0])
+test('hoursOf follows the working calendar it is given', () => {
+  assert.equal(hoursOf('P2D', loadWorkCalendar({ WORK_HOURS: '08:00-12:00,13:00-17:00' })), 16)
+})
+test('defaultFlow is always the three-step spine and its hours add up to the deadline', () => {
+  assert.deepEqual(defaultFlow('P1D').map((s) => [s.ma, s.vai, s.so_gio]), [['tiep-nhan', 'mot-cua', 2], ['tham-dinh', 'cong-chuc', 3.5], ['ky', 'lanh-dao', 2]])
+  assert.deepEqual(defaultFlow('P3D').map((s) => s.so_gio), [5.5, 11.5, 5.5])
+  assert.deepEqual(defaultFlow('PT1H').map((s) => s.so_gio), [0.5, 0, 0.5])
+  assert.deepEqual(defaultFlow('P1M').map((s) => [s.ma, s.so_gio]), [['tiep-nhan', 0], ['tham-dinh', 0], ['ky', 0]])
+  assert.deepEqual(defaultFlow('invalid').map((s) => s.so_gio), [0, 0, 0])
+  for (const iso of ['P1D', 'P3D', 'P1W', 'PT1H', 'PT5H']) {
+    assert.equal(defaultFlow(iso).reduce((n, s) => n + s.so_gio, 0), hoursOf(iso), iso)
+    assert.deepEqual(guardErrors({ service: { processingTime: iso, 'x:flow': defaultFlow(iso) }, excerpts: [], articles: [] }), [], iso)
+  }
   for (const s of defaultFlow('P1D')) assert.ok(FLOW_ROLES.includes(s.vai))
 })
 
 const STEPS = defaultFlow('P1D')
-function g({ flow, trich = 'Điều 5...', step, repeatCode, processingTime = 'P1D' } = {}) {
-  let steps = flow ? flow.map((so_gio, i) => ({ ...STEPS[0], ma: `b${i}`, so_gio })) : STEPS
+const RESULT = { ma: 'tra-ket-qua', ten: 'Trả kết quả', vai: 'mot-cua', so_gio: 0 }
+function g({ flow, trich = 'Điều 5...', step, steps: given, xacMinh, processingTime = 'P1D' } = {}) {
+  let steps = given ?? (flow ? flow.map((so_gio, i) => ({ ...STEPS[i], so_gio })) : STEPS)
   if (step) steps = [{ ...steps[0], ...step }, ...steps.slice(1)]
-  if (repeatCode) steps = steps.map((s, i) => (i === 1 ? { ...s, ma: steps[0].ma } : s))
-  return { service: { processingTime, 'x:flow': steps }, excerpts: [{ id: 'nd-23-2015/dieu-5', trich }], articles: ARTICLES }
+  return { service: { processingTime, 'x:flow': steps, 'x:xacMinh': xacMinh }, excerpts: [{ id: 'nd-23-2015/dieu-5', trich }], articles: ARTICLES }
 }
-test('a valid flow and excerpt pass the guards', async () => { assert.deepEqual(guardErrors(g()), []) })
-test('guards reject a flow longer than the deadline', async () => {
-  assert.match(guardErrors(g({ flow: [24] }))[0], /vượt/)
+test('a valid flow and excerpt pass the guards', () => { assert.deepEqual(guardErrors(g()), []) })
+test('guards reject a flow longer than the deadline', () => {
+  assert.match(guardErrors(g({ flow: [4, 4, 4] }))[0], /vượt/)
 })
-test('guards reject an excerpt that is not verbatim', async () => { assert.match(guardErrors(g({ trich: 'bịa' }))[0], /nguyên văn/) })
-for (const step of [{ so_gio: 'x' }, { so_gio: -1 }, { vai: 'la' }]) {
-  test(`guards reject the flow step ${JSON.stringify(step)}`, async () => { assert.equal(guardErrors(g({ step })).length, 1) })
+test('guards reject an excerpt that is not verbatim', () => { assert.match(guardErrors(g({ trich: 'bịa' }))[0], /nguyên văn/) })
+for (const step of [{ so_gio: 'x' }, { so_gio: -1 }, { so_gio: 1.3 }, { so_gio: 8 }, { so_gio: 1e9 }, { vai: 'la' }, { vai: 'lanh-dao' }, { ma: 'xu-ly' }]) {
+  test(`guards reject the flow step ${JSON.stringify(step)}`, () => { assert.equal(guardErrors(g({ step })).length, 1) })
 }
-test('guards reject a repeated step code', async () => { assert.equal(guardErrors(g({ repeatCode: true })).length, 1) })
-test('guards skip the hour check when the deadline has no hour value', async () => { assert.deepEqual(guardErrors(g({ processingTime: 'P1M', flow: [999] })), []) })
-test('guards turn malformed package data into messages instead of throwing', async () => {
+test('guards name the missing, misordered and unknown steps in Vietnamese', () => {
+  assert.match(guardErrors(g({ steps: STEPS.slice(0, 2) })).join(), /ky/)
+  assert.ok(guardErrors(g({ steps: [STEPS[1], STEPS[0], STEPS[2]] })).length >= 1)
+  assert.match(guardErrors(g({ steps: [{ ma: 'xu-ly', ten: 'Xử lý', vai: 'cong-chuc', so_gio: 7 }] })).join(), /xu-ly/)
+  assert.match(guardErrors(g({ steps: [...STEPS, RESULT, RESULT] })).join(), /Bước 5/)
+  assert.match(guardErrors(g({ steps: [...STEPS, { ...RESULT, ma: 'la' }] })).join(), /"la"/)
+})
+test('guards accept the result step at the end with or without it', () => {
+  assert.deepEqual(guardErrors(g({ steps: [...STEPS, RESULT] })), [])
+  assert.deepEqual(guardErrors(g({ steps: [...STEPS, { ...RESULT, vai: 'cong-chuc' }] })).length, 1)
+})
+test('guards check the verification branch on its own, outside the total', () => {
+  assert.deepEqual(guardErrors(g({ xacMinh: { vai: 'cong-chuc', so_gio: 4 } })), [])
+  assert.deepEqual(guardErrors(g({ xacMinh: { vai: 'cong-chuc', so_gio: 12 } })), [], 'longer than the legal deadline of P1D is fine')
+  assert.deepEqual(guardErrors(g({ xacMinh: null })), [])
+  for (const xacMinh of [{ vai: 'lanh-dao', so_gio: 4 }, { vai: 'cong-chuc', so_gio: 1.3 }, { vai: 'cong-chuc', so_gio: -1 }, { vai: 'cong-chuc', so_gio: 1e9 }, { vai: 'cong-chuc' }, 'abc', []]) {
+    assert.equal(guardErrors(g({ xacMinh })).length, 1, JSON.stringify(xacMinh))
+  }
+})
+test('guards still bound hours by an absurd limit when the deadline has no hour value', () => {
+  assert.deepEqual(guardErrors(g({ processingTime: 'P1M', flow: [1, 1, 1], xacMinh: { vai: 'cong-chuc', so_gio: 20 } })), [])
+  assert.equal(guardErrors(g({ processingTime: 'P1M', step: { so_gio: 1e9 } })).length, 1)
+  assert.equal(guardErrors(g({ processingTime: 'P1M', xacMinh: { vai: 'cong-chuc', so_gio: 1e9 } })).length, 1)
+})
+test('guards turn malformed package data into messages instead of throwing', () => {
   const ok = g()
   for (const bad of [
     { ...ok, service: { ...ok.service, 'x:flow': 'abc' } },
@@ -252,7 +294,7 @@ test('guards turn malformed package data into messages instead of throwing', asy
 })
 
 const a = { ...base }
-const changed = [{ ma: 'xu-ly', ten: 'Xử lý', vai: 'cong-chuc', so_gio: 8 }]
+const changed = defaultFlow('P2D')
 const fee = { ...OFFER, price: 8000 }
 test('diffServices splits layers', async () => {
   const d = diffServices(a, { ...a, processingTime: 'P2D', 'x:flow': changed, offers: fee })

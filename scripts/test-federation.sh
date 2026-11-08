@@ -27,9 +27,9 @@ NATIONAL_REF=2.000815/quoc-gia@1.0.0
 HCM_REF=2.000815/hcm@1.0.0
 DONG_NAI_REF=2.000815/dong-nai@1.0.0
 NATIONAL_NEXT_REF=2.000815/quoc-gia@2.0.0
-NEXT_RELEASES=data/national/releases-2.json # national 1.0.0 as before, plus 2.0.0 with the deadline cut from P1D (8 hours) to PT4H
-FLOW_GUARD='Tổng số giờ của luồng (8) vượt thời hạn giải quyết (4 giờ)'
-DONG_NAI_WARD=26068 # ward_code of canbo.dongnai in platform/keycloak/realm-dong-nai.json
+NEXT_RELEASES=data/national/releases-2.json # national 1.0.0 as before, plus 2.0.0 with the deadline cut from P1D (7.5 hours) to PT4H
+FLOW_GUARD='Tổng số giờ của luồng (7.5) vượt thời hạn giải quyết (4 giờ)'
+DONG_NAI_WARD=26068 # ward_code of the Đồng Nai staff accounts in platform/keycloak/realm-dong-nai.json
 HCM=http://localhost:8100
 DONG_NAI=http://localhost:8200
 HCM_ALIAS=http://app-hcm:8000
@@ -273,7 +273,7 @@ if (!res.ok) throw new Error(`package: HTTP ${res.status}`)
 process.stdout.write(String(readPackage(Buffer.from(await res.arrayBuffer())).manifest.dua_tren.tinh))
 ')"
 
-# A citizen of Đồng Nai files a request in the ward of the Đồng Nai officer.
+# A citizen of Đồng Nai files a request in the ward of the Đồng Nai staff.
 dan=$(token 8280 dan.dongnai dong-nai)
 form=$(get "$DONG_NAI" "$dan" /services | jq -c '.[] | select(.code == "2.000815") | .form')
 values=$(jq -c '[.[] | select(.writable)] | map({key: .id, value: (if .type == "long" then 1 else "Giấy khai sinh" end)}) | from_entries' <<<"$form")
@@ -364,7 +364,7 @@ check "a fresh install has no previous version to go back to" true "$(post "$DON
 check "the refused rollback changed nothing" "$HCM_REF" "$(running)"
 
 # The national law shortens the deadline: Đồng Nai fits its flow, upgrades, schedules, lets the ticker upgrade, goes back and removes.
-# Requests filed before each of these go on to the officer's decision.
+# Requests filed before each of these go on to the leader's signature.
 # Dates come from PostgreSQL: `date -d` is GNU-only and stops the script on macOS.
 vn_date() { sql dong-nai "select ((now() at time zone 'Asia/Ho_Chi_Minh')::date + $1)::text"; }
 today=$(vn_date 0)
@@ -382,7 +382,13 @@ task_of() { # user pid key: waits up to 3 minutes, past the 2-minute AI timer, f
     sleep 2
   done
 }
-approve() { send "$DONG_NAI" "$(token 8280 canbo.dongnai dong-nai)" "/tasks/$1" '{"decision":"duyet"}'; }
+receive() { send "$DONG_NAI" "$(token 8280 motcua.dongnai dong-nai)" "/tasks/$(task_of motcua.dongnai "$1" tiep-nhan)" '{"decision":"tiep-nhan"}'; } # pid
+# The appraiser sends the request on and the leader signs it: prints both statuses.
+approve() { # pid appraisal-task
+  local appraised
+  appraised=$(send "$DONG_NAI" "$(token 8280 congchuc.dongnai dong-nai)" "/tasks/$2" '{"decision":"chuyen-ky"}')
+  echo "$appraised $(send "$DONG_NAI" "$(token 8280 lanhdao.dongnai dong-nai)" "/tasks/$(task_of lanhdao.dongnai "$1" ky)" '{"decision":"duyet"}')"
+}
 flow_hours() { sql dong-nai "select string_agg(s->>'so_gio', ' ' order by n) from api.services, jsonb_array_elements(jsonld->'x:flow') with ordinality as f(s, n) where code = '2.000815'"; }
 draft_hours() { sql dong-nai "select string_agg(s->>'so_gio', ' ' order by n) from api.services, jsonb_array_elements(draft->'x:flow') with ordinality as f(s, n) where code = '2.000815'"; }
 flowable() { stack dong-nai exec -T postgres psql -U postgres -d flowable -tAc "$1"; }
@@ -399,11 +405,12 @@ update_to() {
   jq -r '.[] | select(.code == "2.000815" and .kind == "national") | "\(.current) \(.target)"' <<<"$reply"
 }
 
-check "Đồng Nai runs the TP.HCM flow of 2 + 4 + 2 hours" "$HCM_REF|2 4 2" "$(running)|$(flow_hours)"
+check "Đồng Nai runs the TP.HCM flow of 2 + 3.5 + 2 hours" "$HCM_REF|2 3.5 2" "$(running)|$(flow_hours)"
 pid=$(file_request)
 check "a citizen files a request before the law changes" true "$([ -n "$pid" ] && echo true || echo false)"
-review=$(task_of canbo.dongnai "$pid" review)
-check "canbo.dongnai has the request to review" true "$([ -n "$review" ] && echo true || echo false)"
+check "motcua.dongnai receives it" 200 "$(receive "$pid")"
+review=$(task_of congchuc.dongnai "$pid" tham-dinh)
+check "congchuc.dongnai has the request to appraise" true "$([ -n "$review" ] && echo true || echo false)"
 
 NATIONAL_RELEASES=$NEXT_RELEASES stack quoc-gia up -d --force-recreate
 # The source listens a moment after its container starts.
@@ -441,7 +448,7 @@ check "the ledger records the upgrade" "$((upgrades_before + 1))" "$(events nang
 check "no update is left" '' "$(update_to)"
 
 check "the request filed before the upgrade is still open" dang-xu-ly "$(request_status "$pid")"
-check "canbo.dongnai approves it after the upgrade" 200 "$(approve "$review")"
+check "congchuc.dongnai and lanhdao.dongnai approve it after the upgrade" "200 200" "$(approve "$pid" "$review")"
 check "the citizen sees it approved" da-duyet "$(request_status "$pid")"
 
 # Going back to 1.1.0 brings back the national 1.0.0, so the upgrade can be scheduled; nothing is built until the day.
@@ -479,19 +486,20 @@ check "procedure is gone from the public catalogue again" 0 "$(curl -s --max-tim
 check "the ledger records the removal" "$((removals_before + 1))" "$(events go)"
 check "Đồng Nai ledger chain holds" true "$(sql dong-nai "select api.verify_package_ledger() ->> 'ok'")"
 check "TP.HCM ledger chain holds" true "$(sql hcm "select api.verify_package_ledger() ->> 'ok'")"
-review=$(task_of canbo.dongnai "$pid" review)
-check "canbo.dongnai gets the request filed before the removal" true "$([ -n "$review" ] && echo true || echo false)"
-check "canbo.dongnai opens it after the removal" 200 "$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -H "Authorization: Bearer $(token 8280 canbo.dongnai dong-nai)" "$DONG_NAI/api/tasks/$review")"
-check "canbo.dongnai returns it for a supplement" 200 "$(send "$DONG_NAI" "$(token 8280 canbo.dongnai dong-nai)" "/tasks/$review" '{"decision":"tra-lai","comment":"Bổ sung bản chụp giấy tờ"}')"
+check "motcua.dongnai receives the request filed before the removal" 200 "$(receive "$pid")"
+review=$(task_of congchuc.dongnai "$pid" tham-dinh)
+check "congchuc.dongnai gets it to appraise" true "$([ -n "$review" ] && echo true || echo false)"
+check "congchuc.dongnai opens it after the removal" 200 "$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -H "Authorization: Bearer $(token 8280 congchuc.dongnai dong-nai)" "$DONG_NAI/api/tasks/$review")"
+check "congchuc.dongnai returns it for a supplement" 200 "$(send "$DONG_NAI" "$(token 8280 congchuc.dongnai dong-nai)" "/tasks/$review" '{"decision":"tra-lai","comment":"Bổ sung bản chụp giấy tờ"}')"
 check "the citizen is asked for a supplement" can-bo-sung "$(request_status "$pid")"
 supplement=$(task_of dan.dongnai "$pid" supplement)
 notes_before=$(worker_at "$pid")
 check "the citizen resubmits after the removal" 200 "$(send "$DONG_NAI" "$(token 8280 dan.dongnai dong-nai)" "/tasks/$supplement" "{\"values\":$values}")"
 # The resubmission runs the AI notes again, so this run surely reads the procedure after its removal.
-review=$(task_of canbo.dongnai "$pid" review)
-check "the resubmitted request comes back to review" true "$([ -n "$review" ] && echo true || echo false)"
+review=$(task_of congchuc.dongnai "$pid" tham-dinh)
+check "the resubmitted request comes back to appraisal" true "$([ -n "$review" ] && echo true || echo false)"
 check "the AI notes worker handled it without error" aiNotes "$(worker_vars "$pid" "$notes_before")"
-check "canbo.dongnai approves it after the removal" 200 "$(approve "$review")"
+check "congchuc.dongnai and lanhdao.dongnai approve it after the removal" "200 200" "$(approve "$pid" "$review")"
 check "the citizen sees it approved after the removal" da-duyet "$(request_status "$pid")"
 check "the removal keeps the Studio draft" '1 1 1' "$(draft_hours)"
 
@@ -514,19 +522,21 @@ stack quoc-gia stop
 
 # M03 (spec 13.3, 13.7): a certificate TP.HCM signed is checked in Đồng Nai by its signatures alone, with the national source stopped.
 hcm_an=$(token 8180 dan.an hcm)
-hcm_officer=$(token 8180 canbo.saigon hcm)
 cform=$(get "$HCM" "$hcm_an" /services | jq -c '.[] | select(.code == "1.004873")')
 cvalues=$(jq -c '[.form[] | select(.writable)] | map({key: .id, value: (if .type == "date" then "1990-05-01" elif .type == "enum" then .enumValues[0].id else "Nguyễn Thị Ánh Tuyết" end)}) | from_entries' <<<"$cform")
 doc_before=$(get "$HCM" "$hcm_an" /documents | jq -r '.[0].id // ""')
 cpid=$(post "$HCM" "$hcm_an" /requests "{\"serviceCode\":\"1.004873\",\"wardCode\":\"26740\",\"values\":$cvalues}" | jq -r .processInstanceId)
-creview=""
-for _ in $(seq 90); do
-  creview=$(get "$HCM" "$hcm_officer" /tasks | jq -r --arg p "$cpid" '.[]? | select(.processInstanceId == $p and .taskDefinitionKey == "review") | .id')
-  [ -n "$creview" ] && break
-  sleep 2
-done
-check "TP.HCM: the certificate request reaches review" true "$([ -n "$creview" ] && echo true || echo false)"
-check "TP.HCM: the officer approves it" 200 "$(send "$HCM" "$hcm_officer" "/tasks/$creview" '{"decision":"duyet"}')"
+hcm_task() { # user pid key: waits up to 3 minutes for this task of the request
+  local t
+  for _ in $(seq 90); do
+    t=$(get "$HCM" "$(token 8180 "$1" hcm)" /tasks | jq -r --arg p "$2" --arg k "$3" '.[]? | select(.processInstanceId == $p and .taskDefinitionKey == $k) | .id')
+    [ -n "$t" ] && { echo "$t"; return; }
+    sleep 2
+  done
+}
+check "TP.HCM: the front desk receives the request" 200 "$(send "$HCM" "$(token 8180 motcua.saigon hcm)" "/tasks/$(hcm_task motcua.saigon "$cpid" tiep-nhan)" '{"decision":"tiep-nhan"}')"
+check "TP.HCM: the appraiser sends it to be signed" 200 "$(send "$HCM" "$(token 8180 congchuc.saigon hcm)" "/tasks/$(hcm_task congchuc.saigon "$cpid" tham-dinh)" '{"decision":"chuyen-ky"}')"
+check "TP.HCM: the leader signs it" 200 "$(send "$HCM" "$(token 8180 lanhdao.saigon hcm)" "/tasks/$(hcm_task lanhdao.saigon "$cpid" ky)" '{"decision":"duyet"}')"
 cdoc=""
 for _ in $(seq 30); do
   cdoc=$(get "$HCM" "$hcm_an" /documents | jq -r '.[0].id // ""')

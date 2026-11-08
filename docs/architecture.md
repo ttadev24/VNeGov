@@ -27,7 +27,7 @@ Hệ thống chia thành ba lớp. Mọi nghiệp vụ phường, xã nằm ở 
 flowchart TB
   subgraph Client["Lớp người dùng"]
     ND["Người dân (trình duyệt, điện thoại)"]
-    CB["Cán bộ một cửa"]
+    CB["Cán bộ phường (Một cửa, Công chức, Lãnh đạo)"]
     QT["Quản trị nghiệp vụ"]
     TP["Bên nhận giấy (quét QR, không đăng nhập)"]
   end
@@ -39,7 +39,7 @@ flowchart TB
     ASR["asr: Gipformer + sherpa-onnx (CPU)"]
     DATA["app/data: địa giới, điều luật, thủ tục"]
     SQL["app/sql: areas, laws, services, chunks (pgvector),<br/>requests, documents, document_events,<br/>packages, installations, package_events"]
-    TPL["Khuôn BPMN ward-service"]
+    TPL["toBpmn: sinh BPMN từ luồng thủ tục"]
     PKG["Kho gói: packageStore, sources<br/>/kho, /packages/catalog.jsonld"]
   end
   subgraph T1["Tầng 1: nền tảng lõi (headless)"]
@@ -80,12 +80,12 @@ Chỉ có hai loại danh tính cầm token: người dùng và dịch vụ nề
 
 | Danh tính | Lấy token thế nào | Gọi được gì | Ai chặn |
 |---|---|---|---|
-| Người dùng (`citizen`, `officer`, `designer`) | Đăng nhập Keycloak, client `vnegov-web` (PKCE). Token có claim `role = app_user`; cán bộ có thêm claim `ward_code` | `/data/*` (PostgREST) với row-level security: người dân chỉ thấy hồ sơ của mình (`api.requests.owner`), chỉ đọc được thủ tục `xuat-ban`. Không gọi được `/workflow*` | APISIX: `/workflow*` từ chối token có `azp` khác `vnegov-bff` (403) |
+| Người dùng (`citizen`, `mot-cua`, `cong-chuc`, `lanh-dao`, `designer`) | Đăng nhập Keycloak, client `vnegov-web` (PKCE). Token có claim `role = app_user`; ba vai của phường có thêm claim `ward_code` | `/data/*` (PostgREST) với row-level security: người dân chỉ thấy hồ sơ của mình (`api.requests.owner`), chỉ đọc được thủ tục `xuat-ban`. Không gọi được `/workflow*` | APISIX: `/workflow*` từ chối token có `azp` khác `vnegov-bff` (403) |
 | `vnegov-bff` | Client credentials, client `vnegov-bff`. Token có claim `role = app_service` | `/workflow/*`, `/workflow-jobs/*`, và `/data/*` với vai trò `app_service` (seed dữ liệu, embedding, ghi sổ, trình thiết kế) | Chỉ BFF và các script `scripts/*.sh` giữ `BFF_CLIENT_SECRET` |
 | Không đăng nhập | Không có token | `POST /public/ask` (10 câu/phút/IP), `GET /public/transcribe/live` (WebSocket, nhận giọng nói trực tiếp, 10 kết nối/phút/IP), `POST /public/transcribe` (nhận một tệp WAV, 10 lần/phút/IP), `GET /public/voice`, `GET /public/services`, `/public/areas`, `/id/*`, `/id/graph.jsonld`, `GET /v/{mã}` và `/public/verify/{mã}` (30 lần/phút). BFF tự gọi Tầng 1 bằng token `vnegov-bff` | BFF: chỉ trả dữ liệu công khai; trang kiểm chứng chỉ lộ họ tên viết tắt |
 
 PostgREST đăng nhập bằng role `authenticator` rồi chuyển sang role ghi trong claim `role` của token (`anon`, `app_user`, `app_service`). Claim này do mapper `postgrest-role` của từng client Keycloak đặt.
-Flowable chỉ biết một tài khoản quản trị, nên BFF kiểm tra quyền trên từng task (`allowedTask` trong `app/server/routes/tasks.js`): task `review` chỉ cho cán bộ có `ward_code` bằng biến quy trình `wardCode` (do BFF đặt lúc nộp, không lấy từ cột `api.requests.ward_code` mà người dân ghi được); task `supplement` chỉ cho người nộp.
+Flowable chỉ biết một tài khoản quản trị, nên BFF kiểm tra quyền trên từng task (`allowedTask` trong `app/server/routes/tasks.js`): một task của bước `tiep-nhan`, `tham-dinh`, `xac-minh`, `ky` hay `tra-ket-qua` chỉ cho người có đúng vai của bước (nhóm ứng viên `candidateGroups` của task) và có `ward_code` bằng biến quy trình `wardCode` (do BFF đặt lúc nộp, không lấy từ cột `api.requests.ward_code` mà người dân ghi được); task `supplement` chỉ cho người nộp.
 
 ## Luồng một câu hỏi
 
@@ -109,7 +109,7 @@ sequenceDiagram
   participant FL as Flowable
   participant DB as PostgreSQL (api)
   participant AI as Ollama
-  actor CB as Cán bộ một cửa
+  actor CB as Một cửa, Công chức, Lãnh đạo
   actor TP as Bên nhận
   ND->>BFF: Hỏi "Phú Cường, Thủ Dầu Một, xin xác nhận tình trạng hôn nhân?"
   BFF->>DB: Tra địa giới, truy xuất đoạn (pgvector)
@@ -119,17 +119,21 @@ sequenceDiagram
   ND->>BFF: Lời kể → POST /api/requests/draft
   BFF->>AI: Điền sẵn các trường của tờ khai
   ND->>BFF: Sửa, gửi hồ sơ (phường nộp, tệp đính kèm)
-  BFF->>FL: Khởi tạo svc-<mã> (initiator, wardCode)
+  BFF->>FL: Khởi tạo svc-<mã> (initiator, wardCode, flow, deadlineAt)
+  CB->>BFF: Hàng việc của phường mình theo vai, kèm đồng hồ hạn
+  CB->>BFF: Một cửa tiếp nhận (hoặc trả lại bổ sung)
+  BFF->>FL: Hoàn thành tiep-nhan (decision)
   FL-->>BFF: Việc ai-notes (external worker)
   BFF->>AI: So hồ sơ với giấy tờ yêu cầu và điều luật
   AI-->>BFF: Ghi chú kèm trích dẫn (không có quyết định)
   BFF->>FL: Hoàn thành ai-notes (aiNotes)
-  CB->>BFF: Hàng việc của phường mình, xem "AI lưu ý"
-  CB->>BFF: Duyệt / Trả lại bổ sung / Từ chối (có lý do)
-  BFF->>FL: Hoàn thành review (decision)
-  FL-->>BFF: Việc issue-document (chỉ thủ tục cấp giấy)
+  CB->>BFF: Công chức thẩm định (xem "AI lưu ý"), có thể chuyển xác minh
+  CB->>BFF: Lãnh đạo ký duyệt hoặc trả về (có lý do)
+  BFF->>FL: Hoàn thành tham-dinh, ky (decision)
+  FL-->>BFF: Việc issue-document (chỉ thủ tục cấp giấy), sau khi Lãnh đạo ký
   BFF->>BFF: Sinh PDF A4 có QR, tính SHA-256, lưu SeaweedFS
   BFF->>DB: issue_document → dòng documents + sự kiện cap (chuỗi băm)
+  CB->>BFF: Một cửa trả kết quả (tra-ket-qua)
   ND->>BFF: Tải PDF ở "Hồ sơ của tôi"
   TP->>BFF: Quét QR → /v/{mã}
   BFF->>DB: verify_document
@@ -138,14 +142,17 @@ sequenceDiagram
 
 Các điểm cần nhớ:
 
-- **AI không quyết định.** Bước `ai-notes` chỉ ghi chú và cảnh báo kèm căn cứ; quyết định là biến `decision` của task `review`, chỉ cán bộ đúng phường hoàn thành được. Nếu worker không chạy, hẹn giờ 2 phút trong BPMN đẩy hồ sơ sang cán bộ không kèm ghi chú.
-- **Trả lại bổ sung** đưa hồ sơ về task `supplement` của người nộp; nộp lại thì AI ghi chú lại rồi về cán bộ.
+- **AI không quyết định.** Bước `ai-notes` (chạy trước `tham-dinh`) chỉ ghi chú và cảnh báo kèm căn cứ; quyết định là biến `decision` của từng task, chỉ người đúng vai và đúng phường hoàn thành được. Nếu worker không chạy, hẹn giờ 2 phút trong BPMN đẩy hồ sơ sang công chức không kèm ghi chú.
+- **Luồng sinh từ `luong.yaml`.** `toBpmn` dựng mỗi bước thành một user task có `candidateGroups` là vai của bước, nối theo thứ tự: `tiep-nhan` (Một cửa: tiếp nhận hoặc trả lại bổ sung), `tham-dinh` (Công chức: chuyển ký, cần xác minh nếu luồng có `xac_minh`, yêu cầu bổ sung, từ chối), `xac-minh` (Công chức, chỉ khi có nhánh), `ky` (Lãnh đạo: ký duyệt hoặc trả về), rồi `tra-ket-qua` (Một cửa; tự thêm với 0 giờ nếu luồng không khai báo). Task `issue` (chỉ thủ tục cấp giấy) chạy ngay sau khi Lãnh đạo ký. Xương sống ba bước cố định và mã bước chính là khoá task, nên `flowErrors` (`app/server/layers.js`) từ chối bước lạ hoặc sai vai.
+- **Bổ sung.** Trả lại bổ sung (từ `tiep-nhan` hay `tham-dinh`, bắt buộc ghi lý do) đưa hồ sơ về task `supplement` của người nộp; nộp lại thì quay về đúng bước đã yêu cầu, và nếu là `tham-dinh` thì AI ghi chú lại trước. Thời gian người dân chờ không tính vào hạn: khi nộp bổ sung, BFF dời `deadlineAt` đúng bằng số giờ làm việc đã chờ.
+- **Trả về.** Lãnh đạo trả về (bắt buộc ghi lý do, 1 đến 500 ký tự) đưa hồ sơ về `tham-dinh`; công chức thấy lý do ở việc kế tiếp và hạn hồ sơ không được đặt lại. Lãnh đạo không ký hồ sơ do chính tài khoản mình thẩm định (`ky_by` khác `tham-dinh_by`, nếu trùng là 403). Cấp giấy lỗi cũng quay về `ky`.
+- **Đồng hồ hạn.** Hạn không lưu vào `dueDate` của Flowable. Lúc nộp BFF ghi hai biến quy trình: `flow` (các bước, vai, số giờ, nhánh) và `deadlineAt` (lúc nộp cộng tổng giờ các bước trên đường chính, tính theo lịch `WORK_HOURS`, `WORK_DAYS`, `WORK_TZ`). `/api/tasks` tính hạn bước (lúc tạo task cộng số giờ của bước, không quá `deadlineAt`) và số giờ còn lại tại thời điểm đọc, rồi trả thêm `due`, `remainingHours` và trạng thái đồng hồ; hồ sơ đang chạy vì thế giữ hạn cũ khi gói được nâng cấp. Khi công chức chọn xác minh, BFF cộng số giờ của nhánh vào `deadlineAt` đúng một lần (`xac_minh_da_cong`). Các hàm tính giờ (`app/server/workHours.js`, `deadlines.js`) là hàm thuần nhận giờ hiện tại làm tham số.
 - **Sổ ghi chỉ thêm.** `api.documents` và `api.document_events` có trigger chặn `UPDATE`, `DELETE`, `TRUNCATE`. Mỗi sự kiện chứa SHA-256 của sự kiện trước; sự kiện `cap` còn niêm phong dòng giấy. `api.verify_ledger()` duyệt cả chuỗi. Xem [ADR 0007](adr/0007-so-ghi-postgresql.md).
 - **Trạng thái giấy suy ra, không lưu.** `hop-le`, `het-han`, `da-thu-hoi` tính từ sự kiện mới nhất và hạn dùng (6 tháng, NĐ 123/2015 Điều 23).
 
 ## Thủ tục và dữ liệu liên kết
 
-- **Một thủ tục là một bản ghi JSON-LD** `GovernmentService` trong `api.services` (bốn thủ tục gốc nạp từ `app/data/services/`). Luồng Flowable `svc-<mã>` sinh từ khuôn `app/processes/template/ward-service.bpmn20.xml.tpl`; chỉ các trường tờ khai thay đổi. Xuất bản từ trình thiết kế: kiểm tra rào chắn → triển khai BPMN qua `/workflow` → ghi `xuat-ban` → cập nhật đoạn RAG. Xem [ADR 0010](adr/0010-thiet-ke-thu-tuc.md) và [hướng dẫn](guides/them-quy-trinh.md).
+- **Một thủ tục là một bản ghi JSON-LD** `GovernmentService` trong `api.services` (bốn thủ tục gốc nạp từ `app/data/services/`). Luồng Flowable `svc-<mã>` do `toBpmn` (`app/server/designer.js`) sinh từ luồng của thủ tục (`x:flow`, nhánh `x:xacMinh`) và các trường tờ khai. Xuất bản từ trình thiết kế: kiểm tra rào chắn → triển khai BPMN qua `/workflow` → ghi `xuat-ban` → cập nhật đoạn RAG. Xem [ADR 0010](adr/0010-thiet-ke-thu-tuc.md) và [hướng dẫn](guides/them-quy-trinh.md).
 - **URI ổn định** dưới `${PUBLIC_URL}/id/`: `legacy-area/<mã>` (phường cũ, `dcterms:isReplacedBy` các phường mới), `area/<mã>`, `service/<mã>` (`legislation` trỏ tới từng Điều, `areaServed`), `law/<số hiệu>/dieu-<n>`. Trình duyệt nhận trang HTML, `Accept: application/ld+json` nhận JSON-LD; `/id/graph.jsonld` là cả đồ thị. Xem [ADR 0008](adr/0008-json-ld.md).
 
 ## Gói thủ tục và Kho
@@ -187,7 +194,7 @@ flowchart LR
 2. **verify:** giải nén trong bộ nhớ (tối đa 10 MB nén, 30 MB sau giải nén; chỉ tệp thường có tên nằm trong danh sách cho phép), kiểm băm từng tệp, kiểm chữ ký bằng khoá của `nha_phat_hanh` trong manifest. Nhà phát hành chưa tin cậy thì từ chối.
 3. **schema:** manifest hợp lệ, mã và phiên bản khớp ref yêu cầu, gói `quoc-gia` không cài trực tiếp, không hạ phiên bản của cùng nhà phát hành, kiểm điều kiện cài đè (thủ tục chưa đóng gói, của nhà phát hành khác hoặc đang có bản nháp ở Xưởng thì trả 409 để người dùng xác nhận), gói có ngày hiệu lực tương lai chỉ nhận khi là nâng cấp.
 4. **compose:** nếu `dua_tren.quoc_gia` có giá trị thì lấy và kiểm gói quốc gia đó theo bước 1 và 2, trên mọi nguồn đang bật; ghép thành bản ghi JSON-LD `GovernmentService`.
-5. **guards:** `validateService`, mọi đoạn trích có nguyên văn trong kho luật của instance, tổng số giờ các bước không vượt thời hạn (1 ngày = 8 giờ, M04 sẽ thay).
+5. **guards:** `validateService`, mọi đoạn trích có nguyên văn trong kho luật của instance, tổng số giờ các bước không vượt thời hạn (một ngày là số giờ của lịch làm việc, mặc định 7,5 giờ; nhánh xác minh không cộng vào tổng).
 6. **deploy:** lưu tệp gói và dòng `api.packages` trước, rồi `publish()` (triển khai Flowable, ghi `services`). Lưu trước để lỗi lưu trữ không để lại thủ tục chạy mà không có gói.
 7. **ledger:** ghi `api.installations` và sự kiện `cai`, `nang-cap` hoặc `quay-lai`. Sau khi báo xong, `syncChunks` chạy nền để cập nhật chỉ mục của trợ lý; lỗi ở đó chỉ ghi log.
 

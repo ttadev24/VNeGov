@@ -22,6 +22,7 @@ import assert from 'node:assert/strict'
 import { buildApp } from './index.js'
 import { HttpError } from './forms.js'
 
+const NOW = new Date('2026-11-06T09:00:00Z') // Friday 16:00 in Asia/Ho_Chi_Minh
 const DEF = { id: 'dich-vu:1:1', key: 'dich-vu', name: 'Dịch vụ thử' }
 const SERVICE = { code: '1.001193', name: 'Đăng ký khai sinh', jurisdiction: 'noi-cu-tru', process_key: 'svc-1-001193',
   jsonld: { 'x:fields': [{ id: 'title', type: 'text' }, { id: 'proof', type: 'file' }, { id: 'proof2', type: 'file' }], documentsRequired: [{ name: 'Tờ khai', required: true }], offers: { price: 0 }, processingTime: 'P1D' } }
@@ -31,14 +32,27 @@ const fields = [
   { id: 'note', name: 'Ghi chú', writable: true, type: 'string' },
 ]
 
+// Staff users of ward 26740, one per role.
+const ward = { wardCode: '26740', token: 'user' }
+const motcua = { username: 'motcua.saigon', roles: ['mot-cua'], ...ward }
+const congchuc = { username: 'congchuc.saigon', roles: ['cong-chuc'], ...ward }
+const lanhdao = { username: 'lanhdao.saigon', roles: ['lanh-dao'], ...ward }
+// The candidate group of each generated step; anything else is a pre-M04 task with the retired officer group.
+const ROLE_OF = { 'tiep-nhan': 'mot-cua', 'tham-dinh': 'cong-chuc', 'xac-minh': 'cong-chuc', ky: 'lanh-dao', 'tra-ket-qua': 'mot-cua' }
+// Every decision of every step, so that only the BFF can reject a decision of another step.
+const ALL_DECISIONS = ['tiep-nhan', 'tra-lai', 'chuyen-ky', 'xac-minh', 'tu-choi', 'xong', 'duyet', 'tra-ve', 'da-tra']
+const flowVar = (xacMinh = null) => JSON.stringify({ buoc: [{ ma: 'tiep-nhan', vai: 'mot-cua', so_gio: 2 }, { ma: 'tham-dinh', vai: 'cong-chuc', so_gio: 3.5 },
+  { ma: 'ky', vai: 'lanh-dao', so_gio: 2 }], xacMinh })
+
 async function fixture(t, options = {}) {
   const state = {
     writes: [], fileKeys: [], putKeys: [], user: { username: 'dan.an', roles: ['citizen'], wardCode: null, token: 'user' },
-    task: { id: 't1', taskDefinitionKey: 'review', processInstanceId: 'p1', assignee: null, name: 'Cán bộ duyệt' },
-    vars: { initiator: 'dan.an', kind: 'a', title: 'Hồ sơ thử', wardCode: '26740' },
+    // Opened Friday 09:00 local time; the case is due Monday 09:00.
+    task: { id: 't1', taskDefinitionKey: 'tham-dinh', processInstanceId: 'p1', assignee: null, name: 'Thẩm định', createTime: '2026-11-06T02:00:00.000Z' },
+    vars: { initiator: 'dan.an', kind: 'a', title: 'Hồ sơ thử', wardCode: '26740', flow: flowVar(), deadlineAt: '2026-11-09T02:00:00.000Z', xac_minh_da_cong: false },
     ...options,
   }
-  const app = await buildApp({ logger: false,
+  const app = await buildApp({ logger: false, now: () => NOW,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
     bffToken: async () => 'service',
     draftForm: async () => ({ kind: 'a', title: 'Hồ sơ thử' }),
@@ -46,12 +60,12 @@ async function fixture(t, options = {}) {
     getFile: async (key) => { state.fileKeys.push(key); return new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf' } }) },
     gw: async (_token, path, opts = {}) => {
       if (opts.method && opts.method !== 'GET') state.writes.push({ path, ...opts })
-      if (path.includes('/identitylinks')) return [{ type: 'candidate', group: path.includes('process-definitions') ? 'citizen' : 'officer' }]
+      if (path.includes('/identitylinks')) return [{ type: 'candidate', group: path.includes('process-definitions') ? 'citizen' : ROLE_OF[state.task.taskDefinitionKey] ?? 'officer' }]
       if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 1, data: [DEF] }
       if (path.startsWith('/workflow/repository/process-definitions/')) return DEF
       if (path.startsWith('/workflow/form/form-data?processDefinitionId')) return { formProperties: fields }
-      if (path.startsWith('/workflow/form/form-data?taskId')) return { formProperties: [
-        { id: 'decision', name: 'Quyết định', type: 'enum', writable: true, required: true, enumValues: [{ id: 'duyet' }, { id: 'tu-choi' }] },
+      if (path.startsWith('/workflow/form/form-data?taskId')) return { formProperties: state.task.taskDefinitionKey === 'supplement' ? fields : [
+        { id: 'decision', name: 'Quyết định', type: 'enum', writable: true, required: true, enumValues: ALL_DECISIONS.map((id) => ({ id })) },
         { id: 'comment', name: 'Ý kiến', type: 'string', writable: true },
       ] }
       if (path.endsWith('/variables')) return Object.entries(state.vars).map(([name, value]) => (value?.type ? { name, ...value } : { name, value }))
@@ -83,11 +97,11 @@ async function fixture(t, options = {}) {
   return { app, state, call }
 }
 
-test('/api/me returns the roles and the ward of the officer, and needs a login', async (t) => {
+test('/api/me returns the roles and the ward of the staff member, and needs a login', async (t) => {
   const { app, state, call } = await fixture(t)
   assert.equal((await app.inject({ method: 'GET', url: '/api/me' })).statusCode, 401)
-  state.user = { username: 'canbo.saigon', roles: ['officer'], wardCode: '26740', token: 'user' }
-  assert.deepEqual((await call('/api/me', undefined, 'GET')).json(), { username: 'canbo.saigon', roles: ['officer'], wardCode: '26740' })
+  state.user = congchuc
+  assert.deepEqual((await call('/api/me', undefined, 'GET')).json(), { username: 'congchuc.saigon', roles: ['cong-chuc'], wardCode: '26740' })
 })
 
 const filing = { serviceCode: SERVICE.code, wardCode: '26740', values: { kind: 'a', title: 'Hồ sơ thử' } }
@@ -137,17 +151,32 @@ test('start variables include wardCode and serviceCode, and the initiator cannot
   assert.equal((await call('/api/requests', { ...filing, values: { kind: 'khac', title: 'x' } })).statusCode, 400)
 })
 
+test('filing records the flow, the case deadline and the verification flag, and the citizen cannot forge them', async (t) => {
+  const { state, call } = await fixture(t)
+  const forged = { flow: '[]', deadlineAt: '2000-01-01T00:00:00.000Z', xac_minh_da_cong: 'true', result: 'duyet' }
+  assert.equal((await call('/api/requests', { ...filing, values: { ...filing.values, ...forged } })).statusCode, 200)
+  const vars = state.writes.find((w) => w.path === '/workflow/runtime/process-instances').body.variables
+  const byName = Object.fromEntries(vars.map((v) => [v.name, v]))
+  assert.deepEqual(vars.filter((v) => ['flow', 'deadlineAt', 'xac_minh_da_cong', 'result'].includes(v.name)).map((v) => v.name).sort(), ['deadlineAt', 'flow', 'xac_minh_da_cong'])
+  assert.equal(byName.flow.type, 'string')
+  const flow = JSON.parse(byName.flow.value)
+  assert.deepEqual(flow.buoc.map((s) => [s.ma, s.so_gio]), [['tiep-nhan', 2], ['tham-dinh', 3.5], ['ky', 2]])
+  assert.equal(flow.xacMinh, null)
+  assert.deepEqual(byName.deadlineAt, { name: 'deadlineAt', type: 'string', value: '2026-11-09T09:00:00.000Z' }) // Monday 16:00
+  assert.deepEqual(byName.xac_minh_da_cong, { name: 'xac_minh_da_cong', type: 'boolean', value: false })
+})
+
 test('draft returns values but writes nothing', async (t) => {
   const { state, call } = await fixture(t)
   const draft = await call('/api/requests/draft', { serviceCode: SERVICE.code, conversation: 'Em cần làm khai sinh' })
   assert.deepEqual(draft.json(), { values: { kind: 'a', title: 'Hồ sơ thử' } })
   assert.equal((await call('/api/requests/draft', { serviceCode: SERVICE.code, conversation: '' })).statusCode, 400)
   assert.equal(state.writes.length, 0)
-  state.user = { username: 'canbo.saigon', roles: ['officer'], wardCode: '26740', token: 'user' }
+  state.user = motcua
   assert.equal((await call('/api/requests/draft', { serviceCode: SERVICE.code, conversation: 'x' })).statusCode, 403)
 })
 
-test('citizen sees only own requests, with status and officer comment', async (t) => {
+test('citizen sees only own requests, with status and staff comment', async (t) => {
   const { state, call } = await fixture(t, {
     requests: [{ id: 1, process_instance_id: 'p1', title: 'Đăng ký khai sinh' }, { id: 2, process_instance_id: 'p2', title: 'Giả mạo' }],
     variablesByProcess: { p1: { initiator: 'dan.an' }, p2: { initiator: 'dan.binh', comment: 'Bí mật' } },
@@ -162,27 +191,44 @@ test('citizen sees only own requests, with status and officer comment', async (t
   assert.deepEqual((await call('/api/requests', undefined, 'GET')).json().map((r) => [r.status, r.comment]), [['can-bo-sung', 'Thiếu tờ khai']])
 
   state.hist = { endTime: '2026-11-04T00:00:00Z' }
-  state.variablesByProcess.p1 = { initiator: 'dan.an', decision: 'duyet' }
+  state.variablesByProcess.p1 = { initiator: 'dan.an', result: 'duyet' }
   assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'da-duyet')
-  state.variablesByProcess.p1 = { initiator: 'dan.an', decision: 'tu-choi' }
+  state.variablesByProcess.p1 = { initiator: 'dan.an', result: 'tu-choi' }
+  assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'tu-choi')
+  state.hist = {}
+  // Approved by the leader but not yet handed over: the process is still open.
+  state.variablesByProcess.p1 = { initiator: 'dan.an', result: 'duyet' }
+  assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'da-duyet')
+  state.variablesByProcess.p1 = { initiator: 'dan.an', result: 'tu-choi' }
+  assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'tu-choi')
+  state.variablesByProcess.p1 = { initiator: 'dan.an' }
+  assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'can-bo-sung')
+  // A failed issue takes the approval back (issuing.js notIssued) and the case waits at ky again.
+  state.task = { ...state.task, taskDefinitionKey: 'ky' }
+  state.variablesByProcess.p1 = { initiator: 'dan.an', result: '', issueError: 'Lỗi hệ thống khi cấp giấy, vui lòng duyệt lại' }
+  assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'dang-xu-ly')
+  state.hist = { endTime: '2026-11-04T00:00:00Z' }
+  state.variablesByProcess.p1 = { initiator: 'dan.an' }
   assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'tu-choi')
 })
 
-test('only candidate officers complete a task, and the completion records who did it', async (t) => {
+test('only the candidate role completes a task, and the completion records who did it', async (t) => {
   const { state, call } = await fixture(t)
-  assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 403)
-  state.user = { username: 'canbo.saigon', roles: ['officer'], wardCode: '26740', token: 'user' }
+  assert.equal((await call('/api/tasks/t1', { values: { decision: 'chuyen-ky' } })).statusCode, 403)
+  state.user = congchuc
   assert.equal((await call('/api/tasks/t1', { values: { decision: 'ok' } })).statusCode, 400)
-  assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 200)
+  assert.equal((await call('/api/tasks/t1', { values: { decision: 'chuyen-ky' } })).statusCode, 200)
   const done = state.writes.find((w) => w.path === '/workflow/runtime/tasks/t1').body.variables
-  // An approval clears the comment of an earlier return, so the citizen does not see it on the approved request.
-  assert.deepEqual(done.map((v) => [v.name, v.value]), [['decision', 'duyet'], ['comment', ''], ['review_by', 'canbo.saigon']])
+  // Moving on clears the comment of an earlier return, so the citizen does not see it on the approved request.
+  assert.deepEqual(done.map((v) => [v.name, v.value]), [['decision', 'chuyen-ky'], ['comment', ''], ['tham-dinh_by', 'congchuc.saigon']])
 })
 
 test('task lists return distinct tasks with the filer', async (t) => {
+  const vars = [{ name: 'title', value: 'Hồ sơ thử' }, { name: 'initiator', value: 'dan.an' }, { name: 'wardCode', value: '26740' },
+    { name: 'flow', value: flowVar() }, { name: 'deadlineAt', value: '2026-11-09T02:00:00.000Z' }]
   const { call } = await fixture(t, {
-    user: { username: 'canbo.saigon', roles: ['officer'], wardCode: '26740', token: 'user' },
-    queryTasks: [{ id: 't1', taskDefinitionKey: 'review', name: 'Duyệt', variables: [{ name: 'title', value: 'Hồ sơ thử' }, { name: 'initiator', value: 'dan.an' }, { name: 'wardCode', value: '26740' }] }],
+    user: congchuc,
+    queryTasks: [{ id: 't1', taskDefinitionKey: 'tham-dinh', name: 'Thẩm định', createTime: '2026-11-06T02:00:00.000Z', variables: vars }],
   })
   const tasks = await call('/api/tasks', undefined, 'GET')
   assert.equal(tasks.statusCode, 200, tasks.body)
@@ -193,31 +239,65 @@ test('task lists return distinct tasks with the filer', async (t) => {
   assert.equal(detail.json().initiator, 'dan.an')
 })
 
-test('only officers revoke a document; the verify route is public and rejects malformed ids', async (t) => {
+test('only the leader of the ward revokes a document; the verify route is public and rejects malformed ids', async (t) => {
   const { app, state, call } = await fixture(t, { documents: [{ id: 'b6a1c0de-0000-4000-8000-000000000001', status: 'hop-le' }] })
   const id = 'b6a1c0de-0000-4000-8000-000000000001'
   assert.equal((await call(`/api/documents/${id}/revoke`, { reason: 'x' })).statusCode, 403)
-  state.user = { username: 'canbo.saigon', roles: ['officer'], wardCode: '26740', token: 'user' }
+  for (const user of [motcua, congchuc, { ...lanhdao, roles: ['officer'] }]) {
+    state.user = user
+    const res = await call(`/api/documents/${id}/revoke`, { reason: 'Nhập sai' })
+    assert.equal(res.statusCode, 403, user.username)
+    assert.match(res.body, /Chỉ lãnh đạo được thu hồi giấy/)
+  }
+  assert.equal(state.writes.length, 0)
+  // The view hides another ward's documents, so the leader of that ward finds nothing to revoke.
+  state.user = { ...lanhdao, wardCode: '25747' }
+  state.documents = []
+  assert.equal((await call(`/api/documents/${id}/revoke`, { reason: 'Nhập sai' })).statusCode, 404)
+  assert.equal(state.writes.length, 0)
+  state.user = lanhdao
+  state.documents = [{ id, status: 'hop-le' }]
   assert.equal((await call(`/api/documents/${id}/revoke`, {})).statusCode, 400)
   assert.equal((await call(`/api/documents/${id}/revoke`, { reason: 'Nhập sai' })).statusCode, 200)
-  assert.deepEqual(state.writes.at(-1).body.p, { id, reason: 'Nhập sai', actor: 'canbo.saigon' })
+  assert.deepEqual(state.writes.at(-1).body.p, { id, reason: 'Nhập sai', actor: 'lanhdao.saigon' })
   assert.equal((await app.inject({ method: 'GET', url: `/public/verify/${id}` })).json().status, 'khong-ton-tai')
   assert.equal((await app.inject({ method: 'GET', url: '/public/verify/not-a-uuid' })).json().status, 'khong-ton-tai')
 })
 
-const saigon = { username: 'canbo.saigon', roles: ['officer'], wardCode: '26740', token: 'user' }
+const decisionOf = { 'tiep-nhan': 'tiep-nhan', 'tham-dinh': 'chuyen-ky', 'xac-minh': 'xong', ky: 'duyet', 'tra-ket-qua': 'da-tra' }
+const wrongRole = { 'tiep-nhan': congchuc, 'tham-dinh': motcua, 'xac-minh': lanhdao, ky: congchuc, 'tra-ket-qua': lanhdao }
+const userOf = { 'mot-cua': motcua, 'cong-chuc': congchuc, 'lanh-dao': lanhdao }
 
-test('officer of another ward gets 403', async (t) => {
+test('each step is handled only by its role in its ward', async (t) => {
   const { state, call } = await fixture(t)
-  for (const user of [{ ...saigon, username: 'canbo.phucuong', wardCode: '25747' }, { ...saigon, wardCode: null }]) {
+  state.vars = { ...state.vars, flow: flowVar({ vai: 'cong-chuc', so_gio: 4 }) }
+  for (const key of Object.keys(ROLE_OF)) {
+    state.task = { ...state.task, taskDefinitionKey: key }
+    const own = userOf[ROLE_OF[key]]
+    const body = { decision: decisionOf[key], comment: 'Đã xem' }
+    for (const user of [wrongRole[key], { ...own, username: `${own.username}.pc`, wardCode: '25747' }, { ...own, wardCode: null }]) {
+      state.user = user
+      assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 403, `${key} ${user.username}`)
+      assert.equal((await call('/api/tasks/t1', body)).statusCode, 403, `${key} ${user.username}`)
+    }
+    assert.equal(state.writes.length, 0)
+    state.user = own
+    assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 200, key)
+  }
+  // The citizen's request row is not trusted: only the process variable counts.
+  state.task = { ...state.task, taskDefinitionKey: 'tham-dinh' }
+  state.user = congchuc
+  state.vars = { ...state.vars, wardCode: '25747' }
+  assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 403)
+})
+
+test('a pre-M04 review task is handled by nobody', async (t) => {
+  const { state, call } = await fixture(t, { task: { id: 't1', taskDefinitionKey: 'review', processInstanceId: 'p1', assignee: null, name: 'Cán bộ duyệt' } })
+  for (const user of [motcua, congchuc, lanhdao, { ...congchuc, roles: ['officer'] }]) {
     state.user = user
     assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 403)
     assert.equal((await call('/api/tasks/t1', { decision: 'duyet' })).statusCode, 403)
   }
-  // The citizen's request row is not trusted: only the process variable counts.
-  state.user = saigon
-  state.vars = { ...state.vars, wardCode: '25747' }
-  assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 403)
   assert.equal(state.writes.length, 0)
 })
 
@@ -229,51 +309,206 @@ test('citizen handles only the supplement task assigned to them', async (t) => {
   assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 200)
   state.user = { ...state.user, username: 'dan.binh' }
   assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 403)
-  state.user = saigon
-  assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 403)
-})
-
-test('officer sees only own ward in /api/tasks', async (t) => {
-  const task = (id, key, wardCode, assignee = null) =>
-    ({ id, taskDefinitionKey: key, assignee, name: key, variables: [{ name: 'wardCode', value: wardCode }, { name: 'initiator', value: 'dan.an' }] })
-  const { state, call } = await fixture(t, {
-    user: saigon,
-    queryTasks: [task('t1', 'review', '26740'), task('t2', 'review', '25747'), task('t3', 'supplement', '26740', 'dan.an')],
-  })
-  assert.deepEqual((await call('/api/tasks', undefined, 'GET')).json().map((x) => [x.id, x.wardCode]), [['t1', '26740']])
-  state.user = { ...saigon, wardCode: null }
-  assert.deepEqual((await call('/api/tasks', undefined, 'GET')).json(), [])
-  state.user = { username: 'dan.an', roles: ['citizen'], wardCode: null, token: 'user' }
-  assert.deepEqual((await call('/api/tasks', undefined, 'GET')).json().map((x) => x.id), ['t3'])
-})
-
-test('task detail carries the AI notes and plain dates', async (t) => {
-  const notes = [{ message: 'Thiếu: Giấy chứng sinh', citation: { id: 'article:a/dieu-1', uri: 'u', label: 'l' } }]
-  const { call } = await fixture(t, { user: saigon, vars: { initiator: 'dan.an', wardCode: '26740', kind: 'a', aiNotes: JSON.stringify(notes),
-    title: { type: 'date', value: '2026-01-15T00:00:00.000+0000' } } })
-  const detail = (await call('/api/tasks/t1', undefined, 'GET')).json()
-  assert.deepEqual(detail.aiNotes, notes)
-  assert.equal(detail.details.find((d) => d.id === 'title').value, '2026-01-15')
-})
-
-test('return without comment is 400', async (t) => {
-  const { state, call } = await fixture(t, { user: saigon })
-  for (const decision of ['tra-lai', 'tu-choi']) {
-    const res = await call('/api/tasks/t1', { decision, comment: '  ' })
-    assert.equal(res.statusCode, 400)
-    assert.equal(res.json().message, 'Cần ghi lý do')
+  for (const user of [motcua, congchuc, lanhdao]) {
+    state.user = user
+    assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 403)
   }
-  assert.equal(state.writes.length, 0)
-  assert.equal((await call('/api/tasks/t1', { decision: 'tu-choi', comment: 'Không đủ điều kiện' })).statusCode, 200)
-  assert.deepEqual(state.writes[0].body.variables.map((v) => [v.name, v.value]),
-    [['decision', 'tu-choi'], ['comment', 'Không đủ điều kiện'], ['review_by', 'canbo.saigon']])
 })
 
-test('officers read referred questions and mark them answered', async (t) => {
+test('/api/tasks lists the tasks of the user\'s roles in their ward, with clocks, and skips pre-M04 tasks', async (t) => {
+  const row = (id, key, wardCode, vars = {}, task = {}) => ({ id, taskDefinitionKey: key, assignee: null, name: key, createTime: '2026-11-06T02:00:00.000Z',
+    variables: Object.entries({ wardCode, initiator: 'dan.an', flow: flowVar({ vai: 'cong-chuc', so_gio: 4 }), deadlineAt: '2026-11-09T02:00:00.000Z', ...vars })
+      .map(([name, value]) => ({ name, value })), ...task })
+  const { state, call } = await fixture(t, {
+    user: congchuc,
+    queryTasks: [
+      row('t1', 'tham-dinh', '26740'),
+      row('t2', 'tham-dinh', '25747'),
+      row('t3', 'tiep-nhan', '26740'),
+      // Opened Friday 15:00 with a later case deadline: due after the 4 hours of the branch.
+      row('t4', 'xac-minh', '26740', { deadlineAt: '2026-11-10T02:00:00.000Z' }, { createTime: '2026-11-06T08:00:00.000Z' }),
+      // A process started from the one-step definition before M04: no flow, no deadline, the officer group.
+      { id: 't5', taskDefinitionKey: 'review', assignee: null, name: 'Duyệt', variables: [{ name: 'wardCode', value: '26740' }] },
+      { ...row('t6', 'supplement', '26740'), assignee: 'dan.an' },
+    ],
+  })
+  const list = await call('/api/tasks', undefined, 'GET')
+  assert.equal(list.statusCode, 200, list.body)
+  assert.deepEqual(list.json().map((x) => [x.id, x.due, x.remainingHours, x.clock]), [
+    // 3.5 hours from Friday 09:00 is Friday 14:30; at Friday 16:00 it is 1.5 working hours late.
+    ['t1', '2026-11-06T07:30:00.000Z', -1.5, 'qua-han'],
+    // 4 hours from Friday 15:00 is Monday 09:30.
+    ['t4', '2026-11-09T02:30:00.000Z', 3, 'ok'],
+  ])
+  const sent = state.writes.find((w) => w.path === '/workflow/query/tasks' && !w.body.assignee).body
+  assert.deepEqual(sent.candidateGroupIn, ['cong-chuc'])
+  assert.deepEqual(sent.processInstanceVariables, [{ name: 'wardCode', value: '26740', operation: 'equals', type: 'string' }])
+
+  state.user = motcua
+  assert.deepEqual((await call('/api/tasks', undefined, 'GET')).json().map((x) => x.id), ['t3'])
+  state.queryTasks = [row('t7', 'tra-ket-qua', '26740')]
+  // The added hand-over step has no hours of its own: it is due with the case.
+  assert.deepEqual((await call('/api/tasks', undefined, 'GET')).json().map((x) => [x.id, x.due]), [['t7', '2026-11-09T02:00:00.000Z']])
+  state.queryTasks = [row('t1', 'tham-dinh', '26740'), { id: 't5', taskDefinitionKey: 'review', assignee: null, name: 'Duyệt', variables: [{ name: 'wardCode', value: '26740' }] },
+    { ...row('t6', 'supplement', '26740'), assignee: 'dan.an' }]
+  for (const user of [{ ...congchuc, wardCode: null }, { ...congchuc, roles: ['officer'] }]) {
+    state.user = user
+    const res = await call('/api/tasks', undefined, 'GET')
+    assert.equal(res.statusCode, 200, res.body)
+    assert.deepEqual(res.json(), [])
+  }
+  state.user = { username: 'dan.an', roles: ['citizen'], wardCode: null, token: 'user' }
+  assert.deepEqual((await call('/api/tasks', undefined, 'GET')).json().map((x) => [x.id, x.clock]), [['t6', null]])
+})
+
+test('task detail carries the AI notes and plain dates at the appraisal only', async (t) => {
+  const notes = [{ message: 'Thiếu: Giấy chứng sinh', citation: { id: 'article:a/dieu-1', uri: 'u', label: 'l' } }]
+  const { state, call } = await fixture(t, { user: congchuc })
+  state.vars = { ...state.vars, aiNotes: JSON.stringify(notes), issueError: 'lỗi cấp giấy', title: { type: 'date', value: '2026-01-15T00:00:00.000+0000' } }
+  const detail = (await call('/api/tasks/t1', undefined, 'GET')).json()
+  assert.deepEqual([detail.aiNotes, detail.issueError], [notes, null])
+  assert.equal(detail.details.find((d) => d.id === 'title').value, '2026-01-15')
+  state.user = lanhdao
+  state.task = { ...state.task, taskDefinitionKey: 'ky' }
+  const signing = (await call('/api/tasks/t1', undefined, 'GET')).json()
+  assert.deepEqual([signing.aiNotes, signing.issueError], [[], 'lỗi cấp giấy'])
+})
+
+test('the appraiser sees the reason the leader returned the case', async (t) => {
+  const { state, call } = await fixture(t, { user: congchuc })
+  state.vars = { ...state.vars, decision: 'tra-ve', comment: 'Thiếu chữ ký' }
+  assert.equal((await call('/api/tasks/t1', undefined, 'GET')).json().returnReason, 'Thiếu chữ ký')
+  // A reason from another step (here the return for supplement) is not a return by the leader.
+  state.vars = { ...state.vars, decision: 'tra-lai', comment: 'Thiếu tờ khai' }
+  assert.equal((await call('/api/tasks/t1', undefined, 'GET')).json().returnReason, null)
+  state.user = lanhdao
+  state.task = { ...state.task, taskDefinitionKey: 'ky' }
+  state.vars = { ...state.vars, decision: 'tra-ve', comment: 'Thiếu chữ ký' }
+  assert.equal((await call('/api/tasks/t1', undefined, 'GET')).json().returnReason, null)
+})
+
+test('a decision of another step, or the branch of a flow without one, is 400', async (t) => {
+  const { state, call } = await fixture(t, { user: congchuc })
+  for (const decision of ['duyet', 'tiep-nhan', 'da-tra', 'xac-minh']) {
+    const res = await call('/api/tasks/t1', { decision })
+    assert.equal(res.statusCode, 400, decision)
+    assert.equal(res.json().message, 'Quyết định không hợp lệ', decision)
+  }
+  state.user = lanhdao
+  state.task = { ...state.task, taskDefinitionKey: 'ky' }
+  assert.equal((await call('/api/tasks/t1', { decision: 'chuyen-ky' })).json().message, 'Quyết định không hợp lệ')
+  assert.equal(state.writes.length, 0)
+})
+
+test('a return, a refusal, a send-back and a verification need a reason of 1 to 500 characters', async (t) => {
+  const { state, call } = await fixture(t)
+  const cases = [['tiep-nhan', motcua, 'tra-lai'], ['tham-dinh', congchuc, 'tra-lai'], ['tham-dinh', congchuc, 'tu-choi'],
+    ['xac-minh', congchuc, 'xong'], ['ky', lanhdao, 'tra-ve']]
+  state.vars = { ...state.vars, flow: flowVar({ vai: 'cong-chuc', so_gio: 4 }) }
+  for (const [key, user, decision] of cases) {
+    state.task = { ...state.task, taskDefinitionKey: key }
+    state.user = user
+    for (const comment of [undefined, '', '   ', 'x'.repeat(501), ` ${'x'.repeat(501)} `]) {
+      const res = await call('/api/tasks/t1', { decision, comment })
+      assert.equal(res.statusCode, 400, `${key} ${decision} ${comment?.length}`)
+    }
+    assert.equal(state.writes.length, 0)
+    assert.equal((await call('/api/tasks/t1', { decision, comment: ` ${'x'.repeat(500)} ` })).statusCode, 200, `${key} ${decision}`)
+    assert.equal(state.writes.pop().body.variables.find((v) => v.name === 'comment').value, 'x'.repeat(500))
+  }
+  state.task = { ...state.task, taskDefinitionKey: 'tham-dinh' }
+  state.user = congchuc
+  assert.equal((await call('/api/tasks/t1', { decision: 'tu-choi', comment: '  ' })).json().message, 'Cần ghi lý do')
+})
+
+test('a return for supplement records the step it came from, and the outcome is recorded', async (t) => {
+  const { state, call } = await fixture(t)
+  const sent = () => Object.fromEntries(state.writes.pop().body.variables.map((v) => [v.name, v.value]))
+  for (const [key, user] of [['tiep-nhan', motcua], ['tham-dinh', congchuc]]) {
+    state.task = { ...state.task, taskDefinitionKey: key }
+    state.user = user
+    assert.equal((await call('/api/tasks/t1', { decision: 'tra-lai', comment: 'Thiếu tờ khai' })).statusCode, 200)
+    const v = sent()
+    assert.deepEqual([v.supplementFrom, v.result, v[`${key}_by`]], [key, undefined, user.username])
+  }
+  assert.equal((await call('/api/tasks/t1', { decision: 'tu-choi', comment: 'Không đủ điều kiện' })).statusCode, 200)
+  assert.deepEqual(state.writes.pop().body.variables.map((v) => [v.name, v.value]),
+    [['decision', 'tu-choi'], ['comment', 'Không đủ điều kiện'], ['tham-dinh_by', 'congchuc.saigon'], ['result', 'tu-choi']])
+  assert.equal((await call('/api/tasks/t1', { decision: 'chuyen-ky' })).statusCode, 200)
+  assert.equal(sent().result, undefined)
+  state.task = { ...state.task, taskDefinitionKey: 'ky' }
+  state.user = lanhdao
+  assert.equal((await call('/api/tasks/t1', { decision: 'tra-ve', comment: 'Thiếu chữ ký' })).statusCode, 200)
+  assert.equal(sent().result, '')
+  assert.equal((await call('/api/tasks/t1', { decision: 'duyet' })).statusCode, 200)
+  assert.deepEqual(state.writes.pop().body.variables.map((v) => [v.name, v.value]),
+    [['decision', 'duyet'], ['comment', ''], ['ky_by', 'lanhdao.saigon'], ['result', 'duyet']])
+})
+
+test('a send-back after a failed issue clears the earlier approval, so the citizen sees the case as open again', async (t) => {
+  const { state, call } = await fixture(t, { user: lanhdao, requests: [{ id: 1, process_instance_id: 'p1', title: 'Đăng ký khai sinh' }] })
+  // ky approved, the issue step failed and BPMN returned the case to ky with result still 'duyet'.
+  state.task = { ...state.task, taskDefinitionKey: 'ky' }
+  state.vars = { ...state.vars, result: 'duyet' }
+  assert.equal((await call('/api/tasks/t1', { decision: 'tra-ve', comment: 'Cấp giấy lỗi, xem lại' })).statusCode, 200)
+  const result = state.writes.pop().body.variables.find((v) => v.name === 'result')
+  assert.deepEqual(result, { name: 'result', type: 'string', value: '' })
+  state.user = { username: 'dan.an', roles: ['citizen'], wardCode: null, token: 'user' }
+  state.variablesByProcess = { p1: { initiator: 'dan.an', result: '' } }
+  state.task = { ...state.task, taskDefinitionKey: 'tham-dinh' }
+  assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'dang-xu-ly')
+  state.task = { ...state.task, taskDefinitionKey: 'supplement', assignee: 'dan.an' }
+  assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'can-bo-sung')
+})
+
+test('choosing verification adds the branch hours to the case deadline once', async (t) => {
+  const { state, call } = await fixture(t, { user: congchuc })
+  state.vars = { ...state.vars, flow: flowVar({ vai: 'cong-chuc', so_gio: 4 }) }
+  assert.equal((await call('/api/tasks/t1', { decision: 'xac-minh' })).statusCode, 200)
+  const first = Object.fromEntries(state.writes.pop().body.variables.map((v) => [v.name, v]))
+  // Monday 09:00 plus 4 working hours is Monday 15:00.
+  assert.deepEqual(first.deadlineAt, { name: 'deadlineAt', type: 'string', value: '2026-11-09T08:00:00.000Z' })
+  assert.deepEqual(first.xac_minh_da_cong, { name: 'xac_minh_da_cong', type: 'boolean', value: true })
+  state.vars = { ...state.vars, deadlineAt: first.deadlineAt.value, xac_minh_da_cong: true }
+  assert.equal((await call('/api/tasks/t1', { decision: 'xac-minh' })).statusCode, 200)
+  const names = state.writes.pop().body.variables.map((v) => v.name)
+  assert.equal(names.includes('deadlineAt') || names.includes('xac_minh_da_cong'), false)
+})
+
+test('the citizen\'s supplement moves the case deadline by the working hours waited', async (t) => {
+  const { state, call } = await fixture(t)
+  // Opened Friday 15:00, resubmitted Friday 16:00: one working hour.
+  state.task = { ...state.task, taskDefinitionKey: 'supplement', assignee: 'dan.an', name: 'Bổ sung hồ sơ', createTime: '2026-11-06T08:00:00.000Z' }
+  assert.equal((await call('/api/tasks/t1', { values: { kind: 'a', title: 'Hồ sơ thử' } })).statusCode, 200)
+  const v = Object.fromEntries(state.writes.pop().body.variables.map((x) => [x.name, x.value]))
+  assert.deepEqual([v.deadlineAt, v.supplement_by, 'comment' in v], ['2026-11-09T03:00:00.000Z', 'dan.an', false])
+  // A supplement of a process started before M04 has no deadline to move.
+  state.vars = { initiator: 'dan.an', kind: 'a', title: 'Hồ sơ thử', wardCode: '26740' }
+  assert.equal((await call('/api/tasks/t1', { values: { kind: 'a', title: 'Hồ sơ thử' } })).statusCode, 200)
+  assert.equal(state.writes.pop().body.variables.some((x) => x.name === 'deadlineAt'), false)
+})
+
+test('the leader cannot sign a case they appraised', async (t) => {
+  const both = { username: 'kiemnhiem.saigon', roles: ['cong-chuc', 'lanh-dao'], ...ward }
+  const { state, call } = await fixture(t, { user: both })
+  state.task = { ...state.task, taskDefinitionKey: 'ky' }
+  state.vars = { ...state.vars, 'tham-dinh_by': 'kiemnhiem.saigon' }
+  const res = await call('/api/tasks/t1', { decision: 'duyet' })
+  assert.equal(res.statusCode, 403)
+  assert.equal(res.json().message, 'Không được ký hồ sơ do chính mình thẩm định')
+  assert.equal(state.writes.length, 0)
+  state.vars = { ...state.vars, 'tham-dinh_by': 'congchuc.saigon' }
+  assert.equal((await call('/api/tasks/t1', { decision: 'duyet' })).statusCode, 200)
+})
+
+test('only the one-stop desk reads referred questions and marks them answered', async (t) => {
   const { state, call } = await fixture(t, { referred: [{ id: 7, question: 'Lệ phí?', asked_at: '2026-11-04T00:00:00Z', answered: false }] })
-  assert.equal((await call('/api/referred-questions', undefined, 'GET')).statusCode, 403)
-  assert.equal((await call('/api/referred-questions/7/answered')).statusCode, 403)
-  state.user = saigon
+  for (const user of [state.user, congchuc, lanhdao, { ...motcua, roles: ['officer'] }]) {
+    state.user = user
+    assert.equal((await call('/api/referred-questions', undefined, 'GET')).statusCode, 403)
+    assert.equal((await call('/api/referred-questions/7/answered')).statusCode, 403)
+  }
+  state.user = motcua
   assert.deepEqual((await call('/api/referred-questions', undefined, 'GET')).json().map((q) => q.question), ['Lệ phí?'])
   assert.equal((await call('/api/referred-questions/7/answered')).statusCode, 200)
   assert.deepEqual(state.writes.at(-1).body, { answered: true })
@@ -307,7 +542,7 @@ test('uploaded file names never start with a dot', async (t) => {
   }
 })
 
-test('citizen supplement detail carries no officer-only notes', async (t) => {
+test('citizen supplement detail carries no staff-only notes', async (t) => {
   const { state, call } = await fixture(t, { vars: { initiator: 'dan.an', wardCode: '26740', kind: 'a', title: 'x',
     aiNotes: JSON.stringify([{ message: 'Thiếu giấy' }]), issueError: 'lỗi cấp giấy' } })
   state.task = { ...state.task, taskDefinitionKey: 'supplement', assignee: 'dan.an', name: 'Bổ sung hồ sơ' }

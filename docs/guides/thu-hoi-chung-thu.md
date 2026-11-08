@@ -32,7 +32,7 @@ Chỉ làm được bằng script, trên máy chạy instance đó. Ứng dụng
 ```
 
 - `<instance>`: mã instance (đọc `.env.<instance>`), hoặc `.` cho stack mặc định (`.env`).
-- `<khoá>`: tên khoá trong `transit`, ví dụ `nha-phat-hanh-hcm` (Sở Tư pháp), `co-quan-hcm-26740` (UBND phường), `nguoi-ky-hcm-canbo.saigon` (người duyệt). Hoặc số seri của chứng thư.
+- `<khoá>`: tên khoá trong `transit`, ví dụ `nha-phat-hanh-hcm` (Sở Tư pháp), `co-quan-hcm-26740` (UBND phường), `nguoi-ky-hcm-lanhdao.saigon` (người duyệt). Hoặc số seri của chứng thư.
 
 Ví dụ: thu hồi chứng thư UBND phường Sài Gòn của stack mặc định:
 

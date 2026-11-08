@@ -99,7 +99,7 @@ export async function buildApp(deps = {}) {
   app.decorate('packageStore', store)
   app.decorate('packageSources', sources)
   app.decorate('pki', null) // set by waitForPlatform once the certificate tree exists
-  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, asr: deps.asr ?? asr, sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki) }
+  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, asr: deps.asr ?? asr, sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now }
   app.register(publicRoutes, ctx)
   app.register(voiceRoutes, ctx)
   app.register(requestRoutes, ctx)

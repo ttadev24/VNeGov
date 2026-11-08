@@ -26,7 +26,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const FILE_NAME = /^[\p{L}\p{N}_-][\p{L}\p{N}._-]{0,99}$/u
 
 export default async function documentRoutes(app, { gw, bffToken, putFile, getFile, crl }) {
-  // Issued documents. Users read the list through the document_list view (filer: own, officer: own ward);
+  // Issued documents. Users read the list through the document_list view (filer: own, staff: own ward);
   // writes go through the ledger RPCs.
   app.get('/api/documents', async (req) => gw(req.user.token, '/data/document_list?order=issued_at.desc'))
 
@@ -64,7 +64,7 @@ export default async function documentRoutes(app, { gw, bffToken, putFile, getFi
   })
 
   app.post('/api/documents/:id/revoke', async (req) => {
-    if (!req.user.roles.includes('officer')) throw new HttpError(403, 'Chỉ cán bộ được thu hồi giấy')
+    if (!req.user.roles.includes('lanh-dao')) throw new HttpError(403, 'Chỉ lãnh đạo được thu hồi giấy')
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : ''
     if (!reason || reason.length > 500) throw new HttpError(400, 'Hãy nhập lý do thu hồi (tối đa 500 ký tự)')
     const doc = await visibleDocument(req.user, req.params.id)
@@ -72,7 +72,7 @@ export default async function documentRoutes(app, { gw, bffToken, putFile, getFi
     try {
       await gw(await bffToken(), '/data/rpc/revoke_document', { method: 'POST', body: { p: { id: doc.id, reason, actor: req.user.username } } })
     } catch (e) {
-      // Another officer revoked it between the check above and the call.
+      // Another leader revoked it between the check above and the call.
       if (String(e.detail ?? '').includes('đã bị thu hồi')) throw new HttpError(409, 'Giấy này đã bị thu hồi')
       throw e
     }

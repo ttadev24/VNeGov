@@ -27,7 +27,7 @@ cd "$(dirname "$0")/.."
 usage() {
   echo "Cách dùng: scripts/thu-hoi.sh <instance> <khoá|số seri>" >&2
   echo "  <instance>  mã instance (đọc .env.<instance>), hoặc . cho stack mặc định (.env)" >&2
-  echo "  <khoá>      tên khoá trong transit, ví dụ nha-phat-hanh-hcm, co-quan-hcm-26740, nguoi-ky-hcm-canbo.saigon" >&2
+  echo "  <khoá>      tên khoá trong transit, ví dụ nha-phat-hanh-hcm, co-quan-hcm-26740, nguoi-ky-hcm-lanhdao.saigon" >&2
   echo "  <số seri>   số seri của chứng thư (hex, có hoặc không có dấu hai chấm)" >&2
   exit 2
 }

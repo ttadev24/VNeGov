@@ -161,7 +161,7 @@ function FlowList({ flow, deadlineHours, deadlineChanged, setHours }) {
         {flow.map((step, i) => (
           <div key={i} className="field">
             <label htmlFor={`flow-${i}`}>Bước {i + 1}: {step.ten} (số giờ)</label>
-            <input id={`flow-${i}`} value={step.so_gio ?? ''} type="number" min="0" step="1" inputMode="numeric" required
+            <input id={`flow-${i}`} value={step.so_gio ?? ''} type="number" min="0" step="0.5" inputMode="decimal" required
               onChange={(e) => setHours(i, numberOf(e.target.value))} />
           </div>
         ))}

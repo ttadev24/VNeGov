@@ -23,6 +23,6 @@ import { canStart } from './catalog.js'
 
 test('canStart: open process, matching group, no matching group', () => {
   assert.equal(canStart([], ['citizen']), true)
-  assert.equal(canStart([{ type: 'candidate', group: 'officer' }], ['officer']), true)
-  assert.equal(canStart([{ type: 'candidate', group: 'officer' }], ['citizen']), false)
+  assert.equal(canStart([{ type: 'candidate', group: 'mot-cua' }], ['mot-cua']), true)
+  assert.equal(canStart([{ type: 'candidate', group: 'mot-cua' }], ['citizen']), false)
 })

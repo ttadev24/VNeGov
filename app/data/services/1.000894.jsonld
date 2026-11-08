@@ -12,6 +12,7 @@
   },
   "processingTime": "P1D",
   "x:processingTimeNote": "Giải quyết ngay sau khi nhận đủ giấy tờ (Luật Hộ tịch Điều 18 khoản 2); trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo (Luật Hộ tịch Điều 5 khoản 3). Trường hợp cần xác minh điều kiện kết hôn của hai bên nam, nữ thì thời hạn giải quyết không quá 05 ngày làm việc (Luật Hộ tịch Điều 18 khoản 2).",
+  "x:xacMinh": { "vai": "cong-chuc", "so_gio": 30 },
   "documentsRequired": [
     {
       "name": "Tờ khai đăng ký kết hôn theo mẫu, có đủ thông tin của hai bên nam, nữ (hai bên có thể khai chung một Tờ khai)",

@@ -29,11 +29,13 @@ const skip = existsSync(fontPath) ? false : `no Vietnamese font: set FONT_PATH a
 const log = { info() {}, error() {} }
 const job = { id: 'j1', processInstanceId: 'pi1' }
 
-test('a failing issue still answers issued=false with a message', async () => {
+test('a failing issue answers issued=false with a message and takes the approval back', async () => {
   const handler = issueHandler(log, { findIssued: async () => null, issue: async () => { throw new Error('S3 put: HTTP 500') } })
   assert.deepEqual(await handler(job, {}), [
     { name: 'issued', type: 'boolean', value: false },
     { name: 'issueError', type: 'string', value: 'Lỗi hệ thống khi cấp giấy, vui lòng duyệt lại' },
+    // The case goes back to ky, so the citizen must not read it as approved.
+    { name: 'result', type: 'string', value: '' },
   ])
 })
 
@@ -46,7 +48,7 @@ test('a retry after a committed issue returns the existing document without issu
 })
 
 const SERVICE = { name: 'Cấp Giấy xác nhận tình trạng hôn nhân', jsonld: { identifier: '1.004873', 'x:issuesCertificate': true, 'x:certificateValidityMonths': 6 } }
-const vars = { serviceCode: '1.004873', wardCode: '26740', holderName: 'Nguyễn Thị Ánh Tuyết', holderBirthDate: '1990-05-01T00:00:00Z', review_by: 'canbo.saigon', initiator: 'dan.an' }
+const vars = { serviceCode: '1.004873', wardCode: '26740', holderName: 'Nguyễn Thị Ánh Tuyết', holderBirthDate: '1990-05-01T00:00:00Z', ky_by: 'lanhdao.saigon', initiator: 'dan.an' }
 
 test('expiry uses certificateValidityMonths', () => {
   const at = (iso, months) => formatDate(certificateExpiry(new Date(iso), months))
@@ -82,7 +84,7 @@ test('issue resolves service and ward from the database and seals the holder fac
   const p = io.calls.rpc
   assert.deepEqual(
     [p.service_code, p.ward_code, p.holder_name, p.holder_birth_date, p.approved_by, p.owner],
-    ['1.004873', '26740', 'Nguyễn Thị Ánh Tuyết', '1990-05-01', 'canbo.saigon', 'dan.an'])
+    ['1.004873', '26740', 'Nguyễn Thị Ánh Tuyết', '1990-05-01', 'lanhdao.saigon', 'dan.an'])
   assert.equal(io.calls.files[0].key, `documents/${p.id}.pdf`)
   assert.equal(io.calls.files[0].type, 'application/pdf')
   assert.ok(new Date(p.expires_at) > new Date(Date.now() + 170 * 86400e3), 'about six months out')
@@ -90,8 +92,8 @@ test('issue resolves service and ward from the database and seals the holder fac
 
 test('issue signs the rendered file and seals the hash of the signed bytes', { skip }, async () => {
   const io = fakeIo()
-  await issue(job, { ...vars, review_by_name: 'Phạm Hoa', review_by_title: 'Chủ tịch' }, io)
-  assert.deepEqual(io.calls.signed.approver, { username: 'canbo.saigon', name: 'Phạm Hoa', title: 'Chủ tịch' })
+  await issue(job, { ...vars, ky_by_name: 'Phạm Hoa', ky_by_title: 'Chủ tịch' }, io)
+  assert.deepEqual(io.calls.signed.approver, { username: 'lanhdao.saigon', name: 'Phạm Hoa', title: 'Chủ tịch' })
   assert.deepEqual(io.calls.signed.ward, { code: '26740', name: 'Phường Sài Gòn' })
   assert.equal(io.calls.rpc.pdf_sha256.length, 64)
 })
@@ -111,7 +113,7 @@ test('issue refuses a service without a certificate, a missing ward or a missing
   await assert.rejects(issue(job, vars, fakeIo({ service: null })), /service/)
   await assert.rejects(issue(job, vars, fakeIo({ service: { name: 'x', jsonld: { identifier: '9.9', 'x:certificateValidityMonths': 6 } } })), /certificate/)
   await assert.rejects(issue(job, vars, fakeIo({ ward: null })), /ward/)
-  await assert.rejects(issue(job, { ...vars, review_by: undefined }, fakeIo()), /approver/)
+  await assert.rejects(issue(job, { ...vars, ky_by: undefined }, fakeIo()), /approver/)
   await assert.rejects(issue(job, { ...vars, initiator: undefined }, fakeIo()), /initiator/)
   await assert.rejects(issue(job, { ...vars, holderBirthDate: '' }, fakeIo()), /birth/)
 })

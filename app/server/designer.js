@@ -18,18 +18,16 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { HttpError, refuse } from './forms.js'
+import { defaultFlow } from './layers.js'
 import { gw as platformGw } from './platform.js'
 import { syncChunks } from './rag.js'
 
 /** Route options for procedure-designer-only endpoints; rows are read with the service token, so this check is the access rule. */
 export const designerOnly = { preHandler: async (req) => { if (!req.user.roles.includes('designer')) throw new HttpError(403, 'Chỉ người thiết kế thủ tục được dùng chức năng này') } }
 
-const TEMPLATE = readFileSync(new URL('../processes/template/ward-service.bpmn20.xml.tpl', import.meta.url), 'utf8')
-
 /** Process variables the platform writes; a service field may not use these ids. */
-export const RESERVED = ['initiator', 'wardCode', 'serviceCode', 'holderName', 'holderBirthDate', 'decision', 'comment', 'issued', 'documentId', 'workerError', 'aiNotes', 'review_by', 'review_by_name', 'review_by_title', 'issueError']
+export const RESERVED = ['initiator', 'wardCode', 'serviceCode', 'holderName', 'holderBirthDate', 'decision', 'comment', 'issued', 'documentId', 'workerError', 'aiNotes', 'ky_by', 'ky_by_name', 'ky_by_title', 'issueError', 'flow', 'deadlineAt', 'xac_minh_da_cong', 'supplementFrom', 'result']
 const HOLDER = { holderName: 'text', holderBirthDate: 'date' }
 const FLOWABLE_TYPE = { text: 'string', number: 'long', date: 'date', choice: 'enum', file: 'string' }
 export const JURISDICTIONS = ['noi-cu-tru', 'bat-ky']
@@ -106,18 +104,108 @@ function formProperty(f) {
   return `        <flowable:formProperty ${attrs}>\n${values}\n        </flowable:formProperty>`
 }
 
-/** BPMN 2.0 XML for a valid service (see the template for the flow). */
+const DECISION_NAMES = {
+  'tiep-nhan': { 'tiep-nhan': 'Tiếp nhận', 'tra-lai': 'Trả lại để bổ sung' },
+  'tham-dinh': { 'chuyen-ky': 'Chuyển lãnh đạo ký', 'xac-minh': 'Chuyển xác minh', 'tra-lai': 'Trả lại để bổ sung', 'tu-choi': 'Từ chối' },
+  'xac-minh': { xong: 'Đã xác minh' },
+  ky: { duyet: 'Duyệt', 'tra-ve': 'Trả về thẩm định' },
+  'tra-ket-qua': { 'da-tra': 'Đã trả kết quả' },
+}
+
+const flowTo = (id, from, to, condition) => (condition
+  ? `    <sequenceFlow id="${id}" sourceRef="${from}" targetRef="${to}">\n      <conditionExpression xsi:type="tFormalExpression">${condition}</conditionExpression>\n    </sequenceFlow>`
+  : `    <sequenceFlow id="${id}" sourceRef="${from}" targetRef="${to}"/>`)
+
+function userTask({ ma, ten, vai }, withBranch = false) {
+  const decisions = Object.entries(DECISION_NAMES[ma]).filter(([id]) => id !== 'xac-minh' || withBranch)
+    .map(([id, name]) => `          <flowable:value id="${id}" name="${name}"/>`).join('\n')
+  return `    <userTask id="${ma}" name="${xml(ten)}" flowable:candidateGroups="${xml(vai)}">
+      <extensionElements>
+        <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
+${decisions}
+        </flowable:formProperty>
+        <flowable:formProperty id="comment" name="Ý kiến" type="string"/>
+      </extensionElements>
+    </userTask>`
+}
+
+// A gateway after a step, one conditional flow per decision; routes are [decision, target].
+function gateway(id, step, routes) {
+  return [`    <exclusiveGateway id="${id}"/>`, ...routes.map(([decision, to]) => flowTo(`${step}-${decision}`, id, to, `\${decision == '${decision}'}`))].join('\n')
+}
+
+/**
+ * BPMN 2.0 XML for a valid service: start, tiep-nhan, ai-notes, tham-dinh, [xac-minh], ky, [issue], tra-ket-qua, end.
+ * Each step is a user task for its role; the BFF writes the process variables the gateways read (decision, supplementFrom).
+ */
 export function toBpmn(service) {
-  const drop = service['x:issuesCertificate'] === true ? 'direct' : 'issue'
-  const values = {
-    processId: processKey(service.identifier),
-    processName: xml(service.name),
-    startFields: service['x:fields'].map(formProperty).join('\n'),
-  }
-  return TEMPLATE
-    .replace(new RegExp(`<!-- ${drop}:begin -->[\\s\\S]*?<!-- ${drop}:end -->\\n`), '')
-    .replace(/<!-- (issue|direct):(begin|end) -->\n/g, '')
-    .replace(/\{\{(\w+)\}\}/g, (_, name) => values[name])
+  const issues = service['x:issuesCertificate'] === true
+  const steps = Object.fromEntries((service['x:flow'] ?? defaultFlow(service.processingTime)).map((s) => [s.ma, s]))
+  steps['tra-ket-qua'] ??= { ma: 'tra-ket-qua', ten: 'Trả kết quả', vai: 'mot-cua' }
+  const xacMinh = service['x:xacMinh'] ? { ma: 'xac-minh', ten: 'Xác minh', vai: service['x:xacMinh'].vai } : null
+  const startFields = service['x:fields'].map(formProperty).join('\n')
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="https://vnegov.local/processes">
+  <process id="${processKey(service.identifier)}" name="${xml(service.name)}" isExecutable="true" flowable:candidateStarterGroups="citizen">
+
+    <startEvent id="start">
+      <extensionElements>
+${startFields}
+        <flowable:formProperty id="wardCode" name="Phường/xã" type="string" writable="false"/>
+      </extensionElements>
+    </startEvent>
+${flowTo('toTiepNhan', 'start', 'tiep-nhan')}
+
+${userTask(steps['tiep-nhan'])}
+${flowTo('afterTiepNhan', 'tiep-nhan', 'gwTiepNhan')}
+${gateway('gwTiepNhan', 'tiep-nhan', [['tra-lai', 'supplement'], ['tiep-nhan', 'ai-notes']])}
+
+    <!-- AI notes for the reviewer; if no worker answers within 2 minutes the reviewer gets the file anyway. -->
+    <serviceTask id="ai-notes" name="Rà soát hồ sơ (AI)" flowable:type="external-worker" flowable:topic="ai-notes"/>
+    <boundaryEvent id="aiNotesTimeout" attachedToRef="ai-notes" cancelActivity="true">
+      <timerEventDefinition><timeDuration>PT2M</timeDuration></timerEventDefinition>
+    </boundaryEvent>
+${flowTo('notesDone', 'ai-notes', 'tham-dinh')}
+${flowTo('notesTimedOut', 'aiNotesTimeout', 'tham-dinh')}
+
+${userTask(steps['tham-dinh'], !!xacMinh)}
+${flowTo('afterThamDinh', 'tham-dinh', 'gwThamDinh')}
+${gateway('gwThamDinh', 'tham-dinh', [['chuyen-ky', 'ky'], ...(xacMinh ? [['xac-minh', 'xac-minh']] : []), ['tra-lai', 'supplement'], ['tu-choi', 'end-rejected']])}
+${xacMinh ? `
+${userTask(xacMinh)}
+${flowTo('afterXacMinh', 'xac-minh', 'ky')}
+` : ''}
+    <userTask id="supplement" name="Bổ sung hồ sơ" flowable:assignee="\${initiator}">
+      <extensionElements>
+${startFields}
+      </extensionElements>
+    </userTask>
+${flowTo('resubmitted', 'supplement', 'gwResubmit')}
+    <exclusiveGateway id="gwResubmit" default="resubmitToNotes"/>
+${flowTo('resubmitToTiepNhan', 'gwResubmit', 'tiep-nhan', "${supplementFrom == 'tiep-nhan'}")}
+${flowTo('resubmitToNotes', 'gwResubmit', 'ai-notes')}
+
+${userTask(steps.ky)}
+${flowTo('afterKy', 'ky', 'gwKy')}
+${gateway('gwKy', 'ky', [['duyet', issues ? 'issue' : 'tra-ket-qua'], ['tra-ve', 'tham-dinh']])}
+${issues ? `
+    <serviceTask id="issue" name="Cấp giấy" flowable:type="external-worker" flowable:topic="issue-document"/>
+${flowTo('toIssued', 'issue', 'gwIssued')}
+    <!-- The worker always answers with \`issued\`; a failed issue goes back to the signer. -->
+    <exclusiveGateway id="gwIssued" default="notIssued"/>
+${flowTo('wasIssued', 'gwIssued', 'tra-ket-qua', '${issued == true}')}
+${flowTo('notIssued', 'gwIssued', 'ky')}
+` : ''}
+${userTask(steps['tra-ket-qua'])}
+${flowTo('afterTraKetQua', 'tra-ket-qua', 'end-approved')}
+    <endEvent id="end-approved" name="${issues ? 'Đã cấp giấy' : 'Đã duyệt'}"/>
+    <endEvent id="end-rejected" name="Từ chối"/>
+  </process>
+</definitions>
+`
 }
 
 /**

@@ -74,6 +74,10 @@ services:
       INSTANCE_PROVINCE_NAME: ${INSTANCE_PROVINCE_NAME:-Thành phố Hồ Chí Minh}
       INSTANCE_PLACE: ${INSTANCE_PLACE:-TP. Hồ Chí Minh}
       SEED_SERVICES: ${SEED_SERVICES:-true}
+      # Working calendar for deadline clocks; same defaults as loadWorkCalendar (app/server/workHours.js).
+      WORK_HOURS: ${WORK_HOURS:-07:30-11:30,13:30-17:00}
+      WORK_DAYS: ${WORK_DAYS:-1-5}
+      WORK_TZ: ${WORK_TZ:-Asia/Ho_Chi_Minh}
       NATIONAL_SOURCE_URL: ${NATIONAL_SOURCE_URL:-}
       VERIFY_PDF_MAX_MB: ${VERIFY_PDF_MAX_MB:-5}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}

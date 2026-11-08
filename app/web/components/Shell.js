@@ -24,12 +24,12 @@ import { usePathname } from 'next/navigation'
 import { kc, login } from '../lib/api.js'
 import { clearChat } from '../lib/intent.js'
 
-const ROLE_LABEL = { citizen: 'Người dân', officer: 'Cán bộ', designer: 'Quản trị quy trình' }
+const ROLE_LABEL = { citizen: 'Người dân', 'mot-cua': 'Một cửa', 'cong-chuc': 'Công chức', 'lanh-dao': 'Lãnh đạo', designer: 'Quản trị quy trình' }
 const ROUTES = [
   { path: '/', label: 'Hỏi đáp' },
   { path: '/thu-tuc', label: 'Thủ tục' },
   { path: '/ho-so', label: 'Hồ sơ của tôi' },
-  { path: '/can-bo', label: 'Cán bộ', role: 'officer' },
+  { path: '/can-bo', label: 'Cán bộ', role: ['mot-cua', 'cong-chuc', 'lanh-dao'] },
   { path: '/thiet-ke', label: 'Thiết kế thủ tục', role: 'designer' },
   { path: '/kho', label: 'Kho thủ tục', role: 'designer' },
   { path: '/do-thi', label: 'Đồ thị' },
@@ -57,7 +57,7 @@ export default function Shell({ children }) {
 
   const me = kc.tokenParsed
   const roles = me?.realm_access?.roles ?? []
-  const allowed = (r) => !r.role || roles.includes(r.role)
+  const allowed = (r) => !r.role || [r.role].flat().some((x) => roles.includes(x))
   // A role-gated view does not exist for anyone else: the page says "not found" rather than showing that it exists.
   const hidden = ROUTES.some((r) => r.path === path && !allowed(r))
 
