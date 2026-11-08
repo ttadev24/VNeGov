@@ -136,6 +136,19 @@ check "certificate: officer of the ward sees it" 1 "$(call saigon /documents | j
 check "certificate: officer of another ward does not" 0 "$(call phucuong /documents | jq --arg d "$doc" '[.[] | select(.id == $d)] | length')"
 check "certificate: another citizen does not" 0 "$(call binh /documents | jq --arg d "$doc" '[.[] | select(.id == $d)] | length')"
 check "certificate: PDF is served to the citizen" application/pdf "$(curl -s -o /dev/null -w '%{content_type}' -H "Authorization: Bearer $tok_an" "$APP/documents/$doc/pdf")"
+# M03: the PDF carries the approver's and then the ward's signature and checks out by its signatures alone.
+pdf=$(mktemp); bad=$(mktemp); trap 'rm -f "$pdf" "$bad"' EXIT
+curl -s -H "Authorization: Bearer $tok_an" "$APP/documents/$doc/pdf" -o "$pdf"
+verify_pdf() { curl -s -X POST -H 'Content-Type: application/pdf' --data-binary "@$1" "$PUB/public/verify-pdf"; }
+sig=$(verify_pdf "$pdf")
+check "signature: both signatures are valid" hop-le "$(jq -r .verdict <<<"$sig")"
+check "signature: the person signs first, then the ward" "nguoi-ky|co-quan" "$(jq -r '[.signatures[].role] | join("|")' <<<"$sig")"
+check "signature: the agency is the ward" "UBND Phường Sài Gòn" "$(jq -r '.signatures[1].name' <<<"$sig")"
+check "signature: both come from the province CA" "CA TP.HCM (mô phỏng)" "$(jq -r '[.signatures[].caName] | unique | join("|")' <<<"$sig")"
+check "signature: the simulated root is named" "Gốc tin cậy mô phỏng" "$(jq -r .label <<<"$sig")"
+cp "$pdf" "$bad"; printf '\377' | dd of="$bad" bs=1 seek=100 conv=notrunc 2>/dev/null # one byte, inside the first signed range
+check "signature: one changed byte is not valid" khong-hop-le "$(jq -r .verdict <<<"$(verify_pdf "$bad")")"
+check "signature: a file that is not a PDF is refused" 400 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/pdf' --data-binary 'not a pdf' "$PUB/public/verify-pdf")"
 v=$(curl -s "$PUB/public/verify/$doc")
 check "verify: hop-le" hop-le "$(jq -r .status <<<"$v")"
 check "verify: holder is abbreviated" "Nguyễn T. Á. T." "$(jq -r .holder <<<"$v")"
