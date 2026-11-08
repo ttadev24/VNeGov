@@ -300,8 +300,9 @@ test('ensureConfig writes the pki-tinh role and CRL URL on every call, and pki-r
   // A province CA issues only its own names; the root issues only the national publisher.
   const dongNai = ['urn:vnegov:nha-phat-hanh:dong-nai', 'urn:vnegov:co-quan:dong-nai:*', 'urn:vnegov:nguoi-ky:dong-nai:*']
   const province = fakeVault()
-  await ensureConfig(province, { instanceId: 'dong-nai', ownsRoot: false })
-  await ensureConfig(province, { instanceId: 'dong-nai', ownsRoot: false })
+  const own = 'http://app-dong-nai:8000/pki/crl/tinh.crl' // what compose.instance.yml sets as PKI_CRL_URL
+  await ensureConfig(province, { instanceId: 'dong-nai', ownsRoot: false, crlUrl: own })
+  await ensureConfig(province, { instanceId: 'dong-nai', ownsRoot: false, crlUrl: own })
   assert.deepEqual(province.writes.slice(0, 2), [
     { path: 'pki-tinh/roles/vnegov-la', body: role(dongNai) },
     { path: 'pki-tinh/config/urls', body: { crl_distribution_points: ['http://app-dong-nai:8000/pki/crl/tinh.crl'] } },
@@ -309,7 +310,7 @@ test('ensureConfig writes the pki-tinh role and CRL URL on every call, and pki-r
   assert.deepEqual(province.writes.slice(2), province.writes.slice(0, 2))
 
   const national = fakeVault()
-  await ensureConfig(national, { instanceId: 'hcm', ownsRoot: true })
+  await ensureConfig(national, { instanceId: 'hcm', ownsRoot: true, rootCrlUrl: 'http://quoc-gia:8000/pki/crl/goc.crl' })
   assert.deepEqual(national.writes[0], {
     path: 'pki-tinh/roles/vnegov-la',
     body: role(['urn:vnegov:nha-phat-hanh:hcm', 'urn:vnegov:co-quan:hcm:*', 'urn:vnegov:nguoi-ky:hcm:*']),
@@ -317,7 +318,13 @@ test('ensureConfig writes the pki-tinh role and CRL URL on every call, and pki-r
   assert.deepEqual(national.writes.slice(2), [
     { path: 'pki-root/roles/vnegov-la', body: role(['urn:vnegov:nha-phat-hanh:quoc-gia']) },
     { path: 'pki-root/config/urls', body: { crl_distribution_points: ['http://quoc-gia:8000/pki/crl/goc.crl'] } },
+    { path: 'pki-root/config/crl', body: { expiry: '720h' } },
   ])
+  // Without the addresses a single instance points at its own app, which serves both lists.
+  const single = fakeVault()
+  await ensureConfig(single, { instanceId: 'hcm', ownsRoot: true })
+  assert.deepEqual(single.writes.filter((w) => w.path.endsWith('config/urls')).map((w) => w.body.crl_distribution_points[0]),
+    ['http://app:8000/pki/crl/tinh.crl', 'http://app:8000/pki/crl/goc.crl'])
 })
 
 test('ownsRoot reads OPENBAO_OWNS_ROOT as OpenBao does', () => {
@@ -422,4 +429,24 @@ test('signer rejects a malformed transit reply with a clear error', async () => 
     vault.write = async () => ({ data })
     await assert.rejects(createSigner(vault, signerOpts).sign(Buffer.from('x')), /chữ ký sai định dạng/)
   }
+})
+
+test('ensureProvinceCa imports a CA signed by an outside root when the province has no federation', async () => {
+  const vault = fakeVault()
+  const got = await ensureProvinceCa(vault, { instanceId: 'hcm', instanceName: 'TP.HCM', roots: [ROOT], externalCa: fx('tinh-hcm'), ownsRoot: false })
+  assert.deepEqual(vault.writes, [{ path: 'pki-tinh/intermediate/set-signed', body: { certificate: fx('tinh-hcm').trim() } }])
+  assert.equal(got.certPem.trim(), fx('tinh-hcm').trim())
+})
+
+test('ensureProvinceCa refuses an outside CA for another province, a leaf, or a root it does not trust', async () => {
+  const attempt = (externalCa, roots = [ROOT]) => ensureProvinceCa(fakeVault(), { instanceId: 'hcm', instanceName: 'TP.HCM', roots, externalCa, ownsRoot: false })
+  await assert.rejects(attempt(fx('tinh-dong-nai')), /URI SAN phải đúng là urn:vnegov:tinh:hcm/)
+  await assert.rejects(attempt(fx('nha-phat-hanh-hcm')), /không phải CA/)
+  await assert.rejects(attempt(fx('tinh-hcm'), [FOREIGN]), /không lên được gốc tin cậy/)
+  await assert.rejects(attempt('not a certificate'), /không đọc được chứng thư/)
+})
+
+test('a province with neither federation nor an outside CA is told both ways out', async () => {
+  await assert.rejects(ensureProvinceCa(fakeVault(), { instanceId: 'hcm', instanceName: 'TP.HCM', roots: [ROOT], ownsRoot: false }),
+    /BAO_FEDERATION_URL.*PROVINCE_CA_CERT_FILE/)
 })

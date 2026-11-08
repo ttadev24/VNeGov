@@ -17,6 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { readFileSync } from 'node:fs'
 import { X509Certificate, createHash } from 'node:crypto'
 import { createVault } from './vault.js'
 
@@ -107,18 +108,25 @@ export async function trustRoots(env, vault) {
 }
 
 // Written on every boot so a changed role or URL takes effect without wiping OpenBao.
-export async function ensureConfig(vault, { instanceId, ownsRoot }) {
+// The CRL addresses go into every certificate issued from now on, so they must be reachable from the verifiers:
+// `crlUrl` is this instance's own list, `rootCrlUrl` the root's (only the instance that owns the root writes it).
+export const DEFAULT_CRL_URL = 'http://app:8000/pki/crl/tinh.crl'
+export const DEFAULT_ROOT_CRL_URL = 'http://app:8000/pki/crl/goc.crl'
+
+export async function ensureConfig(vault, { instanceId, ownsRoot, crlUrl = DEFAULT_CRL_URL, rootCrlUrl = DEFAULT_ROOT_CRL_URL }) {
   // A province CA chains to the national root, so it must not issue names of another instance.
   await vault.write('pki-tinh/roles/vnegov-la', leafRole([
     `urn:vnegov:nha-phat-hanh:${instanceId}`, `urn:vnegov:co-quan:${instanceId}:*`, `urn:vnegov:nguoi-ky:${instanceId}:*`,
   ]))
   await vault.write('pki-tinh/config/urls', {
-    crl_distribution_points: [`http://app-${instanceId}:8000/pki/crl/tinh.crl`],
+    crl_distribution_points: [crlUrl],
   })
   if (!ownsRoot) return
   // The root signs the province CAs and, directly, only the national publisher.
   await vault.write('pki-root/roles/vnegov-la', leafRole(['urn:vnegov:nha-phat-hanh:quoc-gia']))
-  await vault.write('pki-root/config/urls', { crl_distribution_points: ['http://quoc-gia:8000/pki/crl/goc.crl'] })
+  await vault.write('pki-root/config/urls', { crl_distribution_points: [rootCrlUrl] })
+  // The root list is long-lived: provinces keep a copy, so a stopped national source does not stop them (design mục 9).
+  await vault.write('pki-root/config/crl', { expiry: '720h' })
 }
 
 // Logs in with the province's own AppRole on every signing: a fresh token, so none can expire unused.
@@ -132,7 +140,28 @@ async function federationSign({ url, roleId, secretId }, body, doFetch) {
   }
 }
 
-export async function ensureProvinceCa(vault, { instanceId, instanceName, roots, federation, ownsRoot = true, fetch: doFetch = fetch }) {
+// A CA signed outside (a real root): `pem` is the certificate of this province, then any intermediates. The key is the one
+// OpenBao generated for the CSR that scripts/init-instance.sh --goc-ngoai wrote out; set-signed refuses any other key.
+async function importProvinceCa(vault, pem, { instanceId, roots }) {
+  const [certificate, ...chainPems] = splitPems(pem)
+  let wrong
+  try {
+    const cert = new X509Certificate(certificate)
+    const uris = (cert.subjectAltName ?? '').split(',').map((s) => s.trim()).filter((s) => s.startsWith('URI:'))
+    if (cert.ca !== true) wrong = 'không phải CA'
+    else if (uris.length !== 1 || uris[0] !== `URI:urn:vnegov:tinh:${instanceId}`) wrong = `URI SAN phải đúng là urn:vnegov:tinh:${instanceId}`
+  } catch {
+    wrong = 'không đọc được chứng thư'
+  }
+  if (wrong) throw new Error(`Chứng thư CA tỉnh trong PROVINCE_CA_CERT_FILE sai: ${wrong}`)
+  if (!chainsTo([certificate, ...chainPems], roots)) {
+    throw new Error('Chứng thư CA tỉnh trong PROVINCE_CA_CERT_FILE không lên được gốc tin cậy trong TRUST_ROOTS')
+  }
+  await vault.write('pki-tinh/intermediate/set-signed', { certificate: [certificate, ...chainPems].join('\n') })
+  return { certPem: certificate, chainPems }
+}
+
+export async function ensureProvinceCa(vault, { instanceId, instanceName, roots, federation, externalCa, ownsRoot = true, fetch: doFetch = fetch }) {
   // cert/ca answers 400 on an empty mount; the issuer list answers 404, which read() maps to null.
   if (await vault.read('pki-tinh/issuers?list=true')) {
     const { certificate, ca_chain: chain = [] } = (await vault.read('pki-tinh/issuer/default')).data
@@ -140,7 +169,8 @@ export async function ensureProvinceCa(vault, { instanceId, instanceName, roots,
   }
   // Without them a province would ask its own OpenBao, which has no root, and get a bare 4xx.
   if (!federation && !ownsRoot) {
-    throw new Error('Tỉnh không giữ gốc (OPENBAO_OWNS_ROOT=false) cần BAO_FEDERATION_URL, BAO_FEDERATION_ROLE_ID và BAO_FEDERATION_SECRET_ID trong .env để xin Nguồn quốc gia ký CA tỉnh: chạy scripts/init-instance.sh')
+    if (externalCa) return importProvinceCa(vault, externalCa, { instanceId, roots })
+    throw new Error('Tỉnh không giữ gốc (OPENBAO_OWNS_ROOT=false) cần BAO_FEDERATION_URL, BAO_FEDERATION_ROLE_ID và BAO_FEDERATION_SECRET_ID trong .env để xin Nguồn quốc gia ký CA tỉnh (scripts/init-instance.sh), hoặc PROVINCE_CA_CERT_FILE khi dùng gốc ngoài (scripts/init-instance.sh <mã> --goc-ngoai)')
   }
   const common_name = `CA ${instanceName} (mô phỏng)`
   const uri_sans = `urn:vnegov:tinh:${instanceId}`
@@ -227,16 +257,25 @@ export async function renewPublisher(vault, env, pki, { now } = {}) {
   return { signer: createSigner(vault, { key: leaf.key, leaf: publisher, rootPems: pki.rootPems }), publisher, renewed: true }
 }
 
+// The file compose mounts at /run/province-ca.pem from PROVINCE_CA_CERT_FILE (empty when there is none).
+const externalCaFrom = (env) => {
+  try {
+    return readFileSync(env.PROVINCE_CA_CERT_PATH ?? '/run/province-ca.pem', 'utf8').trim() || undefined
+  } catch {
+    return undefined
+  }
+}
+
 export async function ensurePki(vault, env = process.env, { fetch: doFetch = fetch } = {}) {
   const instanceId = env.INSTANCE_ID ?? 'hcm'
   const instanceName = env.INSTANCE_NAME ?? 'TP.HCM'
   const owns = ownsRoot(env)
-  await ensureConfig(vault, { instanceId, ownsRoot: owns })
+  await ensureConfig(vault, { instanceId, ownsRoot: owns, crlUrl: env.PKI_CRL_URL || undefined, rootCrlUrl: env.PKI_ROOT_CRL_URL || undefined })
   const rootPems = await trustRoots(env, vault)
   const federation = env.BAO_FEDERATION_URL && env.BAO_FEDERATION_ROLE_ID && env.BAO_FEDERATION_SECRET_ID
     ? { url: env.BAO_FEDERATION_URL, roleId: env.BAO_FEDERATION_ROLE_ID, secretId: env.BAO_FEDERATION_SECRET_ID }
     : undefined
-  const provinceCa = await ensureProvinceCa(vault, { instanceId, instanceName, roots: rootPems, federation, ownsRoot: owns, fetch: doFetch })
+  const provinceCa = await ensureProvinceCa(vault, { instanceId, instanceName, roots: rootPems, federation, externalCa: externalCaFrom(env), ownsRoot: owns, fetch: doFetch })
   const leaf = publisherLeaf(env)
   const publisher = await ensureLeaf(vault, leaf)
   const signer = createSigner(vault, { key: leaf.key, leaf: publisher, rootPems })

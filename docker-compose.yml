@@ -130,6 +130,9 @@ services:
       BAO_APP_ROLE_ID: ${BAO_APP_ROLE_ID:?run scripts/init-env.sh}
       BAO_APP_SECRET_ID: ${BAO_APP_SECRET_ID:?run scripts/init-env.sh}
       OPENBAO_OWNS_ROOT: ${OPENBAO_OWNS_ROOT:-true}
+      OPENBAO_APP_SECRETS: "true"
+      BAO_REVOKE_ROLE_ID: ${BAO_REVOKE_ROLE_ID:?run scripts/init-env.sh}
+      BAO_REVOKE_SECRET_ID: ${BAO_REVOKE_SECRET_ID:?run scripts/init-env.sh}
       # Written to kv/app on the first start only (platform/openbao/init.hcl); the app reads them from there.
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?run scripts/init-env.sh}

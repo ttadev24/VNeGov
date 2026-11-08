@@ -38,6 +38,8 @@ Thiết kế đầy đủ: [docs/design/2026-11-07-chu-ky-so-openbao-design.md](
 - Dữ liệu raft nằm ở `/openbao/file` (thư mục image đã chuyển sang người dùng `openbao`; `/openbao/data` không có sẵn nên volume mới thuộc root và OpenBao không ghi được).
 - **Bí mật hệ thống nằm trong KV `kv/app`** (`bff_client_secret`, `s3_access_key`, `s3_secret_key`). Khối `initialize "secrets"` ghi chúng từ `.env` ở lần khởi tạo đầu; ứng dụng đăng nhập AppRole rồi đọc lúc khởi động (`app/server/secrets.js`) và giữ trong bộ nhớ, nên container `app` không còn `BFF_CLIENT_SECRET` hay khoá S3 trong môi trường. SeaweedFS có danh tính S3 riêng cho ứng dụng, chỉ chạm được bucket `attachments`; mọi lệnh S3 của ứng dụng ký bằng AWS Signature V4 tự viết bằng `node:crypto` (`app/server/sigv4.js`).
 - **Bí mật số 0:** `BAO_APP_SECRET_ID` vẫn nằm trong `.env`, và các khoá S3 vẫn nằm trong `.env` cùng môi trường container `storage` (image SeaweedFS không đọc OpenBao). Triển khai thật dùng response wrapping hoặc danh tính do nền tảng cấp. Mật khẩu của Postgres, Keycloak, Flowable ở lại `.env` vì image bên thứ ba không đọc OpenBao.
+- **Thu hồi chỉ bằng script, ứng dụng không có quyền đó.** AppRole `revoke` (chính sách `vnegov-revoke`) chỉ gọi được `revoke` và `crl/rotate` trên hai mount PKI và đọc khoá `transit`; chính sách của ứng dụng từ chối các đường đó. `scripts/thu-hoi.sh` dùng AppRole này, nên một lỗi trong ứng dụng không thu hồi được chứng thư của ai ([hướng dẫn](../guides/thu-hoi-chung-thu.md)).
+- **Gốc ngoài:** CA tỉnh có thể do gốc ngoài ký (`scripts/goc-ngoai.sh`, `PROVINCE_CA_CERT_FILE`, `TRUST_ROOTS`), không sửa mã ([hướng dẫn](../guides/thay-goc-tin-cay.md)).
 
 ## Phương án đã cân nhắc
 

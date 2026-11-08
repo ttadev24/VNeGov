@@ -27,11 +27,13 @@ const tree = await testTree()
 const signed = Buffer.from(await signedSample(tree))
 const PDF = { 'content-type': 'application/pdf' }
 
-async function setup(t, { pki = { rootPems: [tree.rootPem] }, maxMb } = {}) {
+const OK = { check: async () => ({ state: 'ok' }) }
+
+async function setup(t, { pki = { rootPems: [tree.rootPem] }, maxMb, crl = OK } = {}) {
   const was = process.env.VERIFY_PDF_MAX_MB
   if (maxMb === undefined) delete process.env.VERIFY_PDF_MAX_MB
   else process.env.VERIFY_PDF_MAX_MB = String(maxMb)
-  const app = await buildApp({ logger: false, bffToken: async () => 'service' })
+  const app = await buildApp({ logger: false, bffToken: async () => 'service', crl })
   t.after(async () => {
     await app.close()
     if (was === undefined) delete process.env.VERIFY_PDF_MAX_MB
@@ -82,4 +84,14 @@ test('is rate limited to 10 a minute', async (t) => {
   let last
   for (let i = 0; i < 11; i++) last = await app.inject({ method: 'POST', url: '/public/verify-pdf', headers: PDF, payload: signed })
   assert.equal(last.statusCode, 429)
+})
+
+test('a revoked signer makes the file not valid, and a list nobody can read is only a warning', async (t) => {
+  const revoked = await setup(t, { crl: { check: async () => ({ state: 'revoked', name: 'Nguyễn Văn A', revokedAt: new Date('2026-11-01T03:00:00Z') }) } })
+  const a = (await revoked.inject({ method: 'POST', url: '/public/verify-pdf', headers: PDF, payload: signed })).json()
+  assert.equal(a.verdict, 'khong-hop-le')
+  assert.equal(a.messages[0], 'Chứng thư của Nguyễn Văn A đã bị thu hồi ngày 01/11/2026')
+  const unknown = await setup(t, { crl: { check: async () => ({ state: 'unknown' }) } })
+  const b = (await unknown.inject({ method: 'POST', url: '/public/verify-pdf', headers: PDF, payload: signed })).json()
+  assert.deepEqual([b.verdict, b.messages], ['canh-bao', ['Chưa kiểm được thu hồi']])
 })

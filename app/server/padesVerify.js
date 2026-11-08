@@ -126,8 +126,8 @@ const validity = (leaf, at) => (new Date(leaf.validTo) < at ? { expired: true, n
 
 const outcome = (fields) => ({ verdict: 'khong-hop-le', label: SIMULATED_LABEL, signatures: [], messages: [], ...fields })
 
-// rootPems: the trusted roots of this instance. `revocationOf(cert)`, when given, answers 'ok' | 'revoked' | 'unknown';
-// without it revocation is not checked (the CRL work comes with the revocation PR).
+// rootPems: the trusted roots of this instance. `revocationOf({ leaf, ca, root })`, when given, answers
+// { state: 'ok' | 'revoked' | 'unknown', name, revokedAt } (crl.js); without it revocation is not checked.
 export async function verifyPdf(pdf, { rootPems, now = new Date(), revocationOf } = {}) {
   const file = Buffer.from(pdf)
   try {
@@ -138,12 +138,12 @@ export async function verifyPdf(pdf, { rootPems, now = new Date(), revocationOf 
     const read = []
     for (const sig of sigs) {
       const { leaf, certs } = readSigner(parseCms(sig.hex), file, sig)
-      const { ca } = chainOf(leaf, certs, rootPems)
+      const { ca, root } = chainOf(leaf, certs, rootPems)
       const { role, instanceId } = roleOf(leaf, ca)
-      const state = revocationOf ? await revocationOf(leaf) : 'ok'
+      const found = revocationOf ? await revocationOf({ leaf, ca, root }) : { state: 'ok' }
       read.push({
         role, roleName: ROLES[role], instanceId, name: cnOf(leaf), caName: cnOf(ca), ca,
-        revocation: state, ...validity(leaf, now),
+        revocation: found.state, revokedName: found.name, revokedAt: found.revokedAt?.toISOString() ?? null, ...validity(leaf, now),
       })
     }
     const roles = read.map((r) => r.role)
@@ -155,7 +155,7 @@ export async function verifyPdf(pdf, { rootPems, now = new Date(), revocationOf 
     const messages = []
     let verdict = 'hop-le'
     for (const r of read) {
-      if (r.revocation === 'revoked') { verdict = 'khong-hop-le'; messages.push(`Chứng thư của ${r.name} đã bị thu hồi`) }
+      if (r.revocation === 'revoked') { verdict = 'khong-hop-le'; messages.push(`Chứng thư của ${r.revokedName ?? r.name} đã bị thu hồi ngày ${formatDateTimeVN(r.revokedAt).slice(0, 10)}`) }
       else if (r.revocation === 'unknown' && verdict === 'hop-le') { verdict = 'canh-bao'; messages.push('Chưa kiểm được thu hồi') }
       if (r.expired && verdict === 'hop-le') {
         verdict = 'canh-bao'
