@@ -18,20 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { encodeWav, rms, createSilenceTracker } from './wav.js'
-
-test('encodeWav writes a 16 kHz mono 16-bit PCM header and clamps samples', () => {
-  const buf = Buffer.from(encodeWav(new Float32Array([0, 1, -1, 2]), 16000))
-  assert.equal(buf.length, 44 + 8)
-  assert.equal(buf.toString('latin1', 0, 4), 'RIFF')
-  assert.equal(buf.toString('latin1', 8, 12), 'WAVE')
-  assert.equal(buf.readUInt16LE(20), 1)
-  assert.equal(buf.readUInt16LE(22), 1)
-  assert.equal(buf.readUInt32LE(24), 16000)
-  assert.equal(buf.readUInt16LE(34), 16)
-  assert.equal(buf.readUInt32LE(40), 8)
-  assert.deepEqual([0, 1, 2, 3].map((i) => buf.readInt16LE(44 + i * 2)), [0, 32767, -32768, 32767])
-})
+import { rms, createSilenceTracker } from './speech.js'
 
 test('rms is the root mean square of the samples', () => {
   assert.equal(rms(new Float32Array([0, 0, 0])), 0)

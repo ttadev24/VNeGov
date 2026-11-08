@@ -19,59 +19,54 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { publicApi } from '../lib/api.js'
-import { encodeWav, rms, createSilenceTracker } from '../lib/wav.js'
+import { createDownsampler } from '../lib/pcm.js'
+import { rms, createSilenceTracker } from '../lib/speech.js'
 
-const RATE = 16000
-const MAX_SAMPLES = 30 * RATE
-const LABEL = { idle: 'Bấm để nói', starting: 'Đang mở micro…', listening: 'Đang nghe… bấm để dừng', sending: 'Đang nhận giọng…' }
-
-/** Whatever the browser recorded (webm, mp4, ogg) becomes the 16 kHz mono samples the server accepts. */
-async function toSamples(blob) {
-  const ctx = new AudioContext()
-  try {
-    const decoded = await ctx.decodeAudioData(await blob.arrayBuffer())
-    const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * RATE)), RATE)
-    const source = offline.createBufferSource()
-    source.buffer = decoded
-    source.connect(offline.destination)
-    source.start()
-    return (await offline.startRendering()).getChannelData(0).slice(0, MAX_SAMPLES)
-  } finally {
-    ctx.close()
-  }
-}
+const LABEL = { idle: 'Bấm để nói', starting: 'Đang mở micro…', listening: 'Đang nghe… bấm để dừng', sending: 'Đang chốt câu…' }
+const FINAL_WAIT_MS = 15000
+const FAILED = 'Chưa nhận được giọng nói, bạn hãy gõ câu hỏi'
 
 /**
- * Tap-to-talk button. Hidden unless the speech service is up; without a secure context (HTTPS or localhost) it
- * shows why the microphone is missing. The recognised text goes to onText for the person to edit; nothing is sent on its own.
+ * Tap-to-talk button. The microphone streams to the server while the person speaks, and the words heard so far come back every
+ * half second, so onText(text, false) fills the question box live; onText(text, true) is the final text. Nothing is sent as a question.
+ * Hidden unless the speech service is up; without a secure context (HTTPS or localhost) it shows why the microphone is missing.
  * onStatus gets the line to show under the question box: the state while listening, or why something failed.
  */
 export default function MicButton({ onText, onStatus, disabled }) {
   const [mode, setMode] = useState('hidden') // hidden | ready
-  const [phase, setPhase] = useState('idle') // idle | listening | sending
-  const live = useRef(null) // { recorder, stream, ctx, frame, tracker }
+  const [phase, setPhase] = useState('idle') // idle | starting | listening | sending
+  const live = useRef(null) // { ctx, stream, node, ws, tracker, timer }
   const opening = useRef(false) // a tap is waiting for the microphone; a second tap must not open another
-  const gone = useRef(false) // the page was left; nothing may record or send any more
+  const gone = useRef(false) // the page was left; nothing may record, send or write any more
 
   useEffect(() => {
     gone.current = false
     publicApi('/voice').then((v) => {
       if (gone.current || !v.asr) return
-      if (window.isSecureContext && navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') setMode('ready')
+      if (window.isSecureContext && navigator.mediaDevices?.getUserMedia && window.AudioWorkletNode) setMode('ready')
       else onStatus('Micro cần kết nối an toàn (HTTPS). Bạn vẫn gõ câu hỏi được.')
     }, () => {})
     return () => { gone.current = true; release() }
   }, [])
 
+  /** Stops the microphone and the audio graph; the socket is left to the caller. */
+  function hush(s) {
+    if (s.hushed) return
+    s.hushed = true
+    s.node.port.onmessage = null
+    s.node.disconnect()
+    s.stream.getTracks().forEach((t) => t.stop())
+    s.ctx.close()
+  }
+
   function release() {
     const s = live.current
     live.current = null
     if (!s) return
-    cancelAnimationFrame(s.frame)
-    s.recorder.onstop = null // a recording that is dropped must not be decoded and sent
-    if (s.recorder.state !== 'inactive') s.recorder.stop()
-    s.stream.getTracks().forEach((t) => t.stop())
-    s.ctx.close()
+    clearTimeout(s.timer)
+    hush(s)
+    s.ws.onmessage = s.ws.onclose = s.ws.onerror = null
+    s.ws.close()
   }
 
   async function start() {
@@ -81,33 +76,40 @@ export default function MicButton({ onText, onStatus, disabled }) {
     onStatus('')
     let ctx = null
     let stream = null
+    let ws = null
     try {
       ctx = new AudioContext() // made inside the tap: iOS Safari starts a context made later suspended, and it would hear nothing
       ctx.resume()
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+      await ctx.audioWorklet.addModule('/pcm-worklet.js')
       if (gone.current) throw new Error('left')
-      const analyser = ctx.createAnalyser()
-      ctx.createMediaStreamSource(stream).connect(analyser)
-      const level = new Float32Array(analyser.fftSize)
-      const recorder = new MediaRecorder(stream)
-      const chunks = []
+      ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/public/transcribe/live`)
+      ws.binaryType = 'arraybuffer'
+      const node = new AudioWorkletNode(ctx, 'pcm-tap')
+      const silent = ctx.createGain() // the node must reach the speakers' graph to be pulled; this gain keeps it inaudible
+      silent.gain.value = 0
+      ctx.createMediaStreamSource(stream).connect(node)
+      node.connect(silent).connect(ctx.destination)
+      const down = createDownsampler(ctx.sampleRate)
       const tracker = createSilenceTracker()
-      const state = { recorder, stream, ctx, frame: 0, tracker }
-      recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data)
-      recorder.onstop = () => finish(new Blob(chunks, { type: recorder.mimeType }), tracker.heardSpeech())
-      const tick = (now) => {
-        analyser.getFloatTimeDomainData(level)
-        if (tracker.update(rms(level), now) === 'stop') stop()
-        else state.frame = requestAnimationFrame(tick)
+      const waiting = [] // frames made before the socket opened
+      const state = { ctx, stream, node, ws, tracker, timer: 0, hushed: false }
+      ws.onopen = () => waiting.splice(0).forEach((f) => ws.send(f))
+      ws.onmessage = (e) => reply(JSON.parse(e.data))
+      ws.onclose = ws.onerror = () => { if (live.current === state) fail(FAILED) }
+      node.port.onmessage = (e) => {
+        const frame = down.push(e.data).buffer
+        if (ws.readyState === WebSocket.OPEN) ws.send(frame)
+        else waiting.push(frame)
+        if (tracker.update(rms(e.data), performance.now()) === 'stop') stop()
       }
       live.current = state
-      recorder.start()
       setPhase('listening')
       onStatus(LABEL.listening)
-      state.frame = requestAnimationFrame(tick)
     } catch (e) {
       stream?.getTracks().forEach((t) => t.stop())
       ctx?.close()
+      ws?.close()
       setPhase('idle')
       if (!gone.current) onStatus(e?.name === 'NotAllowedError' ? 'Bạn chưa cho phép dùng micro.' : 'Không bật được micro, bạn hãy gõ câu hỏi.')
     } finally {
@@ -115,33 +117,41 @@ export default function MicButton({ onText, onStatus, disabled }) {
     }
   }
 
+  /** The person stopped, or the silence tracker did: close the microphone and ask for the final text. */
   function stop() {
     const s = live.current
-    if (!s) return
-    cancelAnimationFrame(s.frame)
-    if (s.recorder.state !== 'inactive') s.recorder.stop() // onstop continues in finish()
-  }
-
-  async function finish(blob, heard) {
-    release()
-    if (gone.current) return
+    if (!s || s.hushed || gone.current) return
+    const heard = s.tracker.heardSpeech()
+    hush(s)
     if (!heard) {
+      release()
       setPhase('idle')
       onStatus('Chưa nghe thấy tiếng, bạn thử lại nhé.')
       return
     }
     setPhase('sending')
     onStatus(LABEL.sending)
-    try {
-      const wav = encodeWav(await toSamples(blob), RATE)
-      const { text } = await publicApi('/transcribe', { method: 'POST', body: new Blob([wav], { type: 'audio/wav' }), headers: { 'Content-Type': 'audio/wav' } })
-      onStatus('')
-      onText(text)
-    } catch (e) {
-      // Messages with a status come from our server in Vietnamese; anything else (network, decoding) is a browser message.
-      onStatus(e.status ? e.message : 'Chưa nhận được giọng nói, bạn hãy gõ câu hỏi')
-    }
+    if (s.ws.readyState === WebSocket.OPEN) s.ws.send('end')
+    else s.ws.addEventListener('open', () => s.ws.send('end'), { once: true })
+    s.timer = setTimeout(() => fail(FAILED), FINAL_WAIT_MS)
+  }
+
+  function reply(m) {
+    if (gone.current || !live.current) return
+    if (m.type === 'partial') return onText(m.text, false)
+    release()
     setPhase('idle')
+    if (m.type === 'final') {
+      onStatus('')
+      onText(m.text, true)
+    } else onStatus(m.message || FAILED)
+  }
+
+  function fail(message) {
+    release()
+    if (gone.current) return
+    setPhase('idle')
+    onStatus(message)
   }
 
   if (mode !== 'ready') return null

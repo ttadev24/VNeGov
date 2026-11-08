@@ -165,7 +165,7 @@ export default function AskPage() {
         <label htmlFor="question">Câu hỏi của bạn</label>
         <div className="ask-line">
           <input id="question" ref={inputRef} value={input} maxLength={MAX_QUESTION} autoComplete="off" placeholder="Ví dụ: Phường Phú Cường cũ giờ thuộc đâu?" required onChange={(e) => setInput(e.target.value)} />
-          <MicButton disabled={busy} onStatus={setMicNote} onText={(text) => { setInput(text); inputRef.current?.focus() }} />
+          <MicButton disabled={busy} onStatus={setMicNote} onText={(text, final) => { setInput(text); if (final) inputRef.current?.focus() }} />
           <button type="submit" className="primary" disabled={busy || !input.trim()}>Gửi</button>
         </div>
         {micNote && <p className="mic-note" role="status">{micNote}</p>}
