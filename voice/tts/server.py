@@ -35,7 +35,7 @@ onnxruntime.disable_telemetry_events()  # no usage events from the runtime
 
 MODELS = "/models"
 RATE = 48000
-MAX_CHARS = 300  # the BFF sends one sentence of at most 256 characters
+MAX_CHARS = 400  # a sentence of at most 256 characters can grow when numbers and document codes are spelled out
 MAX_BODY = 4096
 MODEL = os.environ.get("TTS_MODEL", "turbo")
 THREADS = int(os.environ.get("TTS_THREADS", "4"))
