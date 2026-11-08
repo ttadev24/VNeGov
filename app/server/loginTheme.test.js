@@ -19,16 +19,18 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import vm from 'node:vm'
 
 const KC = new URL('../../platform/keycloak/', import.meta.url)
 const read = (path) => readFileSync(new URL(path, KC), 'utf8')
+// The app image holds only app/, so this repo-level check runs from a checkout (CI, `npm test` in app/) and not inside the image build.
+const inCheckout = existsSync(new URL('realm-vnegov.json', KC))
 const ROLES = ['citizen', 'mot-cua', 'cong-chuc', 'lanh-dao', 'designer']
 
 // The sign-in page lists the accounts from a script; this keeps that list equal to the users the realm file imports.
 for (const [realm, theme] of [['realm-vnegov.json', 'vnegov'], ['realm-dong-nai.json', 'vnegov-dong-nai']]) {
-  test(`${realm}: the sign-in theme ${theme} lists exactly the realm's demo accounts`, () => {
+  test(`${realm}: the sign-in theme ${theme} lists exactly the realm's demo accounts`, { skip: !inCheckout }, () => {
     const file = JSON.parse(read(realm).replaceAll('${DEMO_USER_PASSWORD}', 'x'))
     assert.equal(file.loginTheme, theme)
     const sandbox = { window: {} }
@@ -39,7 +41,7 @@ for (const [realm, theme] of [['realm-vnegov.json', 'vnegov'], ['realm-dong-nai.
   })
 }
 
-test('the Đồng Nai theme builds on the main one and the main one loads the list before the script', () => {
+test('the Đồng Nai theme builds on the main one and the main one loads the list before the script', { skip: !inCheckout }, () => {
   assert.match(read('theme/vnegov-dong-nai/login/theme.properties'), /^parent=vnegov$/m)
   assert.match(read('theme/vnegov/login/theme.properties'), /^scripts=js\/tai-khoan-du-lieu\.js js\/tai-khoan\.js$/m)
 })

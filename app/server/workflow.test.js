@@ -402,7 +402,7 @@ test('a decision of another step, or the branch of a flow without one, is 400', 
 
 test('a return, a refusal, a send-back and a verification need a reason of 1 to 500 characters', async (t) => {
   const { state, call } = await fixture(t)
-  const cases = [['tiep-nhan', motcua, 'tra-lai'], ['tham-dinh', congchuc, 'tra-lai'], ['tham-dinh', congchuc, 'tu-choi'],
+  const cases = [['tham-dinh', congchuc, 'tra-lai'], ['tham-dinh', congchuc, 'tu-choi'],
     ['xac-minh', congchuc, 'xong'], ['ky', lanhdao, 'tra-ve']]
   state.vars = { ...state.vars, flow: flowVar({ vai: 'cong-chuc', so_gio: 4 }) }
   for (const [key, user, decision] of cases) {
@@ -421,16 +421,17 @@ test('a return, a refusal, a send-back and a verification need a reason of 1 to 
   assert.equal((await call('/api/tasks/t1', { decision: 'tu-choi', comment: '  ' })).json().message, 'Cần ghi lý do')
 })
 
-test('a return for supplement records the step it came from, and the outcome is recorded', async (t) => {
+test('a return for supplement comes only from the appraisal, and the outcome is recorded', async (t) => {
   const { state, call } = await fixture(t)
   const sent = () => Object.fromEntries(state.writes.pop().body.variables.map((v) => [v.name, v.value]))
-  for (const [key, user] of [['tiep-nhan', motcua], ['tham-dinh', congchuc]]) {
-    state.task = { ...state.task, taskDefinitionKey: key }
-    state.user = user
-    assert.equal((await call('/api/tasks/t1', { decision: 'tra-lai', comment: 'Thiếu tờ khai' })).statusCode, 200)
-    const v = sent()
-    assert.deepEqual([v.supplementFrom, v.result, v[`${key}_by`]], [key, undefined, user.username])
-  }
+  state.task = { ...state.task, taskDefinitionKey: 'tiep-nhan' }
+  state.user = motcua
+  assert.equal((await call('/api/tasks/t1', { decision: 'tra-lai', comment: 'Thiếu tờ khai' })).statusCode, 400)
+  state.task = { ...state.task, taskDefinitionKey: 'tham-dinh' }
+  state.user = congchuc
+  assert.equal((await call('/api/tasks/t1', { decision: 'tra-lai', comment: 'Thiếu tờ khai' })).statusCode, 200)
+  const v = sent()
+  assert.deepEqual([v.supplementFrom, v.result, v['tham-dinh_by']], [undefined, undefined, congchuc.username])
   assert.equal((await call('/api/tasks/t1', { decision: 'tu-choi', comment: 'Không đủ điều kiện' })).statusCode, 200)
   assert.deepEqual(state.writes.pop().body.variables.map((v) => [v.name, v.value]),
     [['decision', 'tu-choi'], ['comment', 'Không đủ điều kiện'], ['tham-dinh_by', 'congchuc.saigon'], ['result', 'tu-choi']])
