@@ -20,9 +20,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseWav, cleanTranscript, createAsr } from './voice.js'
 
-// A PCM WAV of silence; the header fields are what parseWav checks.
-function wav({ rate = 16000, channels = 1, bits = 16, seconds = 1 } = {}) {
+// A PCM WAV; the header fields are what parseWav checks. `level` is the amplitude of a square wave (0 is silence).
+function wav({ rate = 16000, channels = 1, bits = 16, seconds = 1, level = 0.2 } = {}) {
   const data = Buffer.alloc(Math.round(rate * channels * (bits / 8) * seconds))
+  if (bits === 16) for (let i = 0; i + 1 < data.length; i += 2) data.writeInt16LE(Math.round((i % 4 ? -1 : 1) * level * 32767), i)
   const head = Buffer.alloc(44)
   head.write('RIFF', 0)
   head.writeUInt32LE(36 + data.length, 4)
@@ -43,6 +44,11 @@ const passThrough = (fn) => fn()
 
 test('parseWav accepts 16 kHz mono 16-bit PCM and reports its length', () => {
   assert.ok(Math.abs(parseWav(wav({ seconds: 1 })).seconds - 1) < 0.01)
+})
+
+test('parseWav reports how loud the audio is', () => {
+  assert.ok(Math.abs(parseWav(wav({ level: 0.2 })).rms - 0.2) < 0.01)
+  assert.equal(parseWav(wav({ level: 0 })).rms, 0)
 })
 
 test('parseWav rejects anything else with a 400', () => {
@@ -68,6 +74,13 @@ test('transcribe refuses a bad WAV without calling the service', async () => {
   let called = false
   const asr = createAsr({ url: 'http://asr:8080', enqueue: passThrough, fetch: async () => { called = true; return json({ text: 'x' }) } })
   await assert.rejects(asr.transcribe(Buffer.from('not a wav')), (e) => e.status === 400)
+  assert.equal(called, false)
+})
+
+test('transcribe answers 422 for silent audio without calling the service, which would invent words', async () => {
+  let called = false
+  const asr = createAsr({ url: 'http://asr:8080', enqueue: passThrough, fetch: async () => { called = true; return json({ text: 'tuy nhiên không phải ai cũng có thể' }) } })
+  await assert.rejects(asr.transcribe(wav({ level: 0 })), (e) => e.status === 422 && e.message.includes('nói lại'))
   assert.equal(called, false)
 })
 

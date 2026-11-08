@@ -22,11 +22,13 @@ import { createQueue } from './llmQueue.js'
 const MIN_SECONDS = 0.3
 const MAX_SECONDS = 30
 const MAX_TEXT = 500
+// Below this root-mean-square level (about -50 dBFS) the audio is silence; Whisper invents sentences for it.
+const MIN_RMS = 0.003
 const CALL_TIMEOUT_MS = 60_000
 const HEALTH_TTL_MS = 30_000
 const badAudio = () => new HttpError(400, 'Âm thanh không hợp lệ')
 
-/** Accepts only 16 kHz mono 16-bit PCM WAV of 0.3 to 30 seconds, the format the browser sends; anything else is a 400. */
+/** Accepts only 16 kHz mono 16-bit PCM WAV of 0.3 to 30 seconds, the format the browser sends; anything else is a 400. Returns its length and loudness (rms, 0 to 1). */
 export function parseWav(buf) {
   if (buf.length < 12 || buf.toString('latin1', 0, 4) !== 'RIFF' || buf.toString('latin1', 8, 12) !== 'WAVE') throw badAudio()
   let fmt = null
@@ -38,9 +40,12 @@ export function parseWav(buf) {
       fmt = { format: buf.readUInt16LE(body), channels: buf.readUInt16LE(body + 2), rate: buf.readUInt32LE(body + 4), bits: buf.readUInt16LE(body + 14) }
     } else if (id === 'data') {
       if (!fmt || fmt.format !== 1 || fmt.channels !== 1 || fmt.rate !== 16000 || fmt.bits !== 16) throw badAudio()
-      const seconds = Math.min(size, buf.length - body) / (fmt.rate * 2)
+      const bytes = Math.min(size, buf.length - body) & ~1
+      const seconds = bytes / (fmt.rate * 2)
       if (seconds < MIN_SECONDS || seconds > MAX_SECONDS) throw badAudio()
-      return { seconds }
+      let sum = 0
+      for (let i = 0; i < bytes; i += 2) sum += (buf.readInt16LE(body + i) / 32768) ** 2
+      return { seconds, rms: Math.sqrt(sum / (bytes / 2)) }
     }
     at = body + size + (size % 2)
   }
@@ -61,7 +66,7 @@ export function createAsr({ url, fetch: fetchFn = fetch, enqueue }) {
       return ok
     },
     async transcribe(wav) {
-      parseWav(wav)
+      if (parseWav(wav).rms < MIN_RMS) throw new HttpError(422, 'Chưa nghe rõ, bạn nói lại hoặc gõ câu hỏi nhé')
       const form = new FormData()
       form.set('file', new Blob([wav], { type: 'audio/wav' }), 'speech.wav')
       form.set('response_format', 'json')
