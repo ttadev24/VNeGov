@@ -26,6 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Added
+- `scripts/seed-demo.py`: seed dữ liệu demo qua chính API của hệ thống (đóng gói 4 thủ tục, 28 hồ sơ ở mọi trạng thái của luồng ba vai, giấy đã cấp và thu hồi, câu hỏi chuyển đến); dữ liệu bịa.
 - Gói xuất bản kèm thư mục `nguon/`: mỗi văn bản luật mà thủ tục dẫn là một tệp PDF trích các điều được dẫn, ghi rõ nguồn gốc (`app/server/legalPdf.js`).
 - Trang đăng nhập Keycloak liệt kê các tài khoản thử theo vai (người dân, Một cửa, công chức, lãnh đạo, quản trị), có ô tìm; bấm một tài khoản để điền sẵn tên đăng nhập. Theme ở `platform/keycloak/theme/`, danh sách được test giữ khớp với realm. Mật khẩu không nằm trong trang hay repo.
 - Kho thủ tục hiện trạng thái thu hồi của chứng thư người ký (chưa thu hồi, đã thu hồi, chưa kiểm được) ở danh sách và hộp xác nhận cài; gói có chứng thư đã thu hồi không còn nút cài. Gói cài khi chưa đọc được danh sách thu hồi để lại dòng ghi chú trong sổ cài.

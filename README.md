@@ -155,6 +155,8 @@ Realm Keycloak và dữ liệu khởi tạo chỉ được nạp khi volume còn
 
 Mật khẩu của mọi tài khoản thử là giá trị `DEMO_USER_PASSWORD` trong `.env` (do `scripts/init-env.sh` sinh ngẫu nhiên); tài khoản khai báo trong `platform/keycloak/realm-vnegov.json`. Trang đăng nhập của Keycloak liệt kê các tài khoản đó theo vai (theme ở `platform/keycloak/theme/`): bấm vào một tài khoản để điền sẵn tên đăng nhập, mật khẩu tự nhập. Trang không in mật khẩu.
 
+Để có sẵn một tháng làm việc mô phỏng (4 thủ tục đã đóng gói, 28 hồ sơ ở mọi bước của luồng ba vai với đồng hồ đúng hạn, sắp hết hạn và quá hạn, giấy đã cấp và đã thu hồi, câu hỏi chuyển đến), chạy `./scripts/seed-demo.py` sau khi stack đã lên (cần `python3`; `ENV_FILE=.env.hcm` cho stack khác, `SEED_FORCE=1` để thêm vào stack đã có hồ sơ). Người và số giấy tờ trong đó là bịa, không có dữ liệu công dân thật.
+
 | User | Vai trò |
 |---|---|
 | `dan.an` (Nguyễn Văn An), `dan.binh` (Trần Thị Bình) | Người dân (`citizen`) |

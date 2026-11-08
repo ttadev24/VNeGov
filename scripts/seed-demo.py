@@ -95,7 +95,8 @@ def token(user):
 
 
 def api(user, method, path, body=None, expect=(200,)):
-    status, res = http(method, f'{APP}/api{path}', body, {'Authorization': f'Bearer {token(user)}', 'Content-Type': 'application/json'})
+    headers = {'Authorization': f'Bearer {token(user)}', **({'Content-Type': 'application/json'} if body is not None else {})}
+    status, res = http(method, f'{APP}/api{path}', body, headers)
     if expect and status not in expect:
         raise SeedError(f'{user} {method} {path}: HTTP {status} {str(res)[:200]}')
     return res
@@ -268,7 +269,7 @@ def apply_clock(pid, clock):
 
 
 def publish_packages():
-    listing = api('quantri', 'GET', '/packages')
+    listing = api('quantri', 'GET', '/packages')['packages']
     for p in (p for p in listing if p['layer'] == 'quoc-gia' and not p['held']):
         api('quantri', 'POST', '/packages/pull', {'ref': p['ref']})
         print(f"ok   lấy gói quốc gia {p['ref']}", flush=True)
