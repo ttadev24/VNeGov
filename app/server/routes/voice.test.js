@@ -20,6 +20,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { HttpError } from '../forms.js'
 
+test('the request log does not keep the words of a speech token', async () => {
+  const { logRequest } = await import('../index.js')
+  const req = (url) => logRequest({ method: 'GET', url, host: 'h', ip: '1.2.3.4', socket: { remotePort: 1 } })
+  assert.equal(req('/public/speech/eyJ0IjoiVMOqbiJ9.abc').url, '/public/speech/…')
+  assert.equal(req('/public/ask').url, '/public/ask')
+})
+
 async function appWith(asr, extra = {}) {
   const { buildApp } = await import('../index.js')
   return buildApp({ logger: false, asr, bffToken: async () => 'service', gw: async () => [], ...extra })

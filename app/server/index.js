@@ -61,11 +61,20 @@ const ROOT = new URL('..', import.meta.url).pathname
 const MAX_UPLOAD = 10 * 1024 * 1024
 const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'text/plain'])
 
+// A speech token holds the words of a sentence, so its URL stays out of the access log.
+export const logRequest = (req) => ({
+  method: req.method,
+  url: req.url.replace(/^(\/public\/speech\/).*/, '$1…'),
+  host: req.host,
+  remoteAddress: req.ip,
+  remotePort: req.socket?.remotePort,
+})
+
 export async function buildApp(deps = {}) {
   const { verifyUser, bffToken, gw, putFile, getFile } = { ...platform, ...deps }
   const { draftForm, chat } = { ...agent, ...deps }
   // Behind a reverse proxy set TRUST_PROXY to its address range, else every citizen shares the proxy's IP in the rate limits.
-  const app = Fastify({ logger: deps.logger ?? true, trustProxy: process.env.TRUST_PROXY || false, routerOptions: { maxParamLength: 2100 } }) // a speech token is a path segment of up to 2000 characters
+  const app = Fastify({ logger: deps.logger ?? { serializers: { req: logRequest } }, trustProxy: process.env.TRUST_PROXY || false, routerOptions: { maxParamLength: 2100 } }) // a speech token is a path segment of up to 2000 characters
 
   // global: false, so only routes that opt in with config.rateLimit are limited.
   await app.register(rateLimit, { global: false })
