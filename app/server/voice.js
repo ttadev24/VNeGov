@@ -87,7 +87,7 @@ export function createAsr({ url, fetch: fetchFn = fetch, enqueue }) {
       health = { at: Date.now(), ok }
       return ok
     },
-    async transcribe(wav) {
+    async transcribe(wav, { first = false } = {}) {
       if (parseWav(wav).rms < MIN_RMS) throw new HttpError(422, 'Chưa nghe rõ, bạn nói lại hoặc gõ câu hỏi nhé')
       const heard = await enqueue(async () => {
         try {
@@ -97,7 +97,7 @@ export function createAsr({ url, fetch: fetchFn = fetch, enqueue }) {
         } catch {
           throw new HttpError(503, 'Chưa nhận được giọng nói, bạn hãy gõ câu hỏi')
         }
-      })
+      }, { first }) // first: a sentence waiting to be played jumps ahead of people still speaking
       const text = cleanTranscript(heard)
       if (!text) throw new HttpError(422, 'Chưa nghe rõ, bạn nói lại hoặc gõ câu hỏi nhé')
       return text
