@@ -212,7 +212,11 @@ URL trong mã QR và gốc URI dữ liệu liên kết lấy từ `PUBLIC_URL` (
 | [0009](adr/0009-rag-trich-dan.md) | RAG bắt buộc trích dẫn, embedding bge-m3 trong pgvector |
 | [0010](adr/0010-thiet-ke-thu-tuc.md) | Trình thiết kế thủ tục sinh luồng Flowable từ một mẫu BPMN |
 | [0011](adr/0011-arm64-va-mo-hinh.md) | Chạy trên ARM64 (GX10), chọn mô hình, số lượt gọi LLM đồng thời |
+| [0012](adr/0012-nextjs.md) | Next.js xuất tĩnh cho giao diện, BFF giữ Fastify |
 | [0013](adr/0013-goi-thu-tuc-mo.md) | Gói thủ tục mở `.tar.gz` ký số (nay kèm chuỗi chứng thư, M03), nguồn liên thông kiểu apt, một đường cài |
 | [0014](adr/0014-openbao.md) | OpenBao giữ khoá ký, CA mô phỏng và bí mật; tự mở khoá, tự cấu hình |
+| [0015](adr/0015-ky-pades.md) | Giấy kết quả ký PAdES hai chữ ký |
+| [0016](adr/0016-giong-noi-tai-cho.md) | Nhận và đọc giọng nói tiếng Việt chạy tại chỗ: PhoWhisper, VieNeu-TTS |
+| [0017](adr/0017-nhan-vat-3d.md) | Nhân vật 3D dựng bằng code với three.js |
 
 ADR 0001, 0003, 0005 và 0006 viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; quyết định công nghệ vẫn giữ, ví dụ trong đó là của bài toán cũ.
