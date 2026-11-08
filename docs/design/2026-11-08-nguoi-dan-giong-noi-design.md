@@ -80,18 +80,17 @@ chạm micro ─► AudioWorklet ─► WebSocket /public/transcribe/live ─►
 - **Chữ hiện dần lúc đang nói**: cứ 0,5 giây BFF gửi về chữ của toàn bộ phần đã nghe (chữ cũ có thể được sửa khi có thêm ngữ cảnh), và khi người dùng dừng thì chữ cuối thay vào. Chữ hiện trong ô nhập để người hỏi **sửa trước khi gửi**; ô gõ phím luôn có. Bản chữ chịu giới hạn 500 ký tự như `/public/ask`.
 - **Không phải secure context** (HTTP qua IP, không phải `localhost`) hoặc dịch vụ giọng nói vắng: ẩn micro và nút đọc to, hiện một dòng giải thích; gõ phím vẫn chạy.
 - *(người viết)* `/public/transcribe` nhận `audio/*`, giới hạn kích thước và độ dài, rate limit theo IP (sau proxy dùng `TRUST_PROXY`).
-- *(người viết)* **TTS chỉ đọc văn bản server đã giữ**: `/public/ask` lưu văn bản được phép đọc kèm `speechId` ngẫu nhiên, sống ngắn, trong bộ nhớ có hạn; `/public/speech/:speechId` chỉ nhận id đó. Văn bản được phép đọc là:
-  - câu trả lời do mô hình viết **sau khi** qua `validateCitations` và `grounded`;
-  - câu server dựng từ dữ liệu phường (`choose-ward`, `ask-district`, câu ngoài tỉnh) và các câu cố định (chuyển cán bộ, hệ thống bận): không qua mô hình nên an toàn.
-- *(người viết)* Chữ đọc bỏ ký hiệu trích dẫn; số, tiền, ngày, đơn vị được chuyển thành lời **sau** kiểm tra (không để mô hình viết số bằng chữ, vì `grounded` từ chối số viết bằng chữ). Trích dẫn chỉ hiện trên màn hình.
-- *(người viết)* Hai hàng đợi riêng, tách khỏi hàng LLM, dùng lại `createQueue` của `app/server/llmQueue.js`: `ASR_CONCURRENCY`, `TTS_CONCURRENCY` (mặc định 1), `VOICE_MAX_WAIT_SECONDS`. Hết chỗ: 503 "Hệ thống đang bận", giao diện mời gõ phím.
+- **TTS chỉ đọc văn bản server đã kiểm**: chi tiết ở [thiết kế lát 3](2026-11-08-doc-to-design.md). Tóm tắt: `/public/ask` trả `speech: [{ start, end, token }]`, mỗi mã là một câu đọc ký HMAC (không lưu ở server, hạn 24 giờ); `GET /public/speech/:token` trả một câu đã kiểm. Được đọc: câu trả lời đã qua `validateCitations` và `grounded`, câu server dựng từ dữ liệu phường (`choose-ward`, `ask-district`, ngoài tỉnh) và câu cố định (chuyển cán bộ, hệ thống bận).
+- Chữ đọc bỏ ngoặc vuông; số hiệu văn bản, số 0 đứng đầu, "TP.", mã mẫu và URL được lớp chuyển chữ của BFF xử lý **sau** kiểm tra, phần còn lại để `sea-g2p`. Trích dẫn chỉ hiện trên màn hình.
+- **Mỗi câu được ASR nghe lại trước khi phát**: dãy từ chỉ số phải khớp đúng, sai thì sinh lại, vẫn sai thì không phát câu đó. Vắng `asr` thì tắt đọc to.
+- *(người viết)* Hai hàng đợi riêng, tách khỏi hàng LLM, dùng lại `createQueue` của `app/server/llmQueue.js`: `ASR_CONCURRENCY`, `TTS_CONCURRENCY` (mặc định 1, xếp hàng theo từng câu), `VOICE_MAX_WAIT_SECONDS`. Hết chỗ: 503 "Hệ thống đang bận", giao diện mời gõ phím hoặc đọc chữ.
 
 ## 5. Dịch vụ giọng nói
 
 Chi tiết và giấy phép: [ADR 0016](../adr/0016-giong-noi-tai-cho.md).
 
 - **ASR: Gipformer 1.5** (g-group-ai-lab, MIT) chạy bằng **sherpa-onnx** (Apache-2.0) trong dịch vụ `voice/asr/server.py` *(người viết; thay PhoWhisper sau lần thử đầu, xem ADR 0016)*.
-- **TTS: VieNeu-TTS v3** (Apache-2.0). Mặc định bản **Nano** (ONNX, CPU) *(người viết)*; Turbo bật qua overlay GPU. Chỉ dùng giọng có sẵn; không mở tính năng nhân bản giọng.
+- **TTS: VieNeu-TTS v3 Turbo fp32** (Apache-2.0) chạy ONNX trên CPU, trong dịch vụ `voice/tts/server.py` của dự án; **Nano** là dự phòng cho máy yếu qua `TTS_MODEL` *(đổi sau spike 08/11: Turbo chạy CPU arm64 với RTF 0,38, xem ADR 0016)*. Giọng mặc định "Adam bựa", đổi qua `TTS_VOICE`. Chỉ dùng giọng có sẵn; không mở tính năng nhân bản giọng.
 - **Bật sẵn** trong lệnh cài README: hai dịch vụ `asr`, `tts` chạy CPU trên amd64 và arm64; GPU là overlay như `app/compose.gpu.yml`; `compose.no-voice.yml` (theo mẫu `compose.no-llm.yml`) để tắt. `smoke.sh` kiểm cả hai.
 - Chỉ nghe trong mạng Docker, không mở cổng ra máy chủ. Ảnh build từ Dockerfile trong repo, phiên bản ghim. Mô hình chọn qua `ASR_MODEL`, `TTS_MODEL`; `mem_limit` qua `.env` *(người viết)*.
 - **GX10 chưa biết khi nào có máy**: mặc định cỡ CPU, thận trọng (Nano, concurrency 1). Lát đo (mục 12, lát 8) cập nhật cấu hình và ADR 0011 khi có số.
@@ -148,12 +147,13 @@ Chi tiết: [ADR 0017](../adr/0017-nhan-vat-3d.md).
 
 1. **Spec và ADR** (tài liệu này, ADR 0016, 0017): docs-only, thẳng `main`. `COPYRIGHT.md` và README "Giấy phép" được cập nhật ở lát thêm phụ thuộc tương ứng, khi phiên bản đã ghim.
 2. **`feat/nhan-giong-noi`**: dịch vụ `asr`, `/public/transcribe`, hàng đợi giọng nói, nút chạm để nói, chữ đã nghe sửa được, ẩn khi không secure context hoặc vắng dịch vụ, `compose.no-voice.yml`.
-3. **`feat/doc-to`**: dịch vụ `tts`, `speechId` sau kiểm tra, `/public/speech/:id`, chuyển số thành lời, nút đọc to, chữ sáng theo lời.
-4. **`feat/nhan-vat-3d`**: nhân vật dựng bằng code, bốn trạng thái, khẩu hình, tải trễ, nút tắt, tự tắt theo điều kiện.
-5. **`feat/tai-khoan-khach`**: client `vnegov-guest`, `/public/guest`, nhãn DỮ LIỆU THỬ, giới hạn, worker dọn và thu hồi giấy.
-6. **`feat/nguoi-cao-tuoi`**: chế độ và luồng từng bước cho Hỏi đáp, Tạo hồ sơ.
+3. **Đọc to** ([thiết kế lát 3](2026-11-08-doc-to-design.md)), ba PR: `feat/dich-vu-doc` (dịch vụ `tts`, job CI `voice` trên amd64), `feat/loi-doc` (chuyển chữ đọc, mã lời đọc, `/public/speech/:token`, ASR nghe lại), `feat/nut-doc-to` (giao diện, chữ sáng theo câu, tự đọc khi hỏi bằng giọng).
+3b. **`feat/tu-khoa-giong-noi`**: bộ thử ASR (giọng tổng hợp và giọng thu thật), `scripts/eval-asr.sh`, từ khoá ưu tiên từ tên phường và thủ tục nếu số đo tốt hơn.
+4. **`feat/tai-khoan-khach`**: client `vnegov-guest`, `/public/guest`, nhãn DỮ LIỆU THỬ, giới hạn, worker dọn và thu hồi giấy. *(Đưa lên trước nhân vật 3D ngày 08/11: thuộc tiêu chí xong và rủi ro cao hơn.)*
+5. **`feat/nhan-vat-3d`**: nhân vật dựng bằng code, bốn trạng thái, khẩu hình từ `GainNode` của trình phát lát 3, tải trễ, nút tắt, tự tắt theo điều kiện.
+6. **`feat/nguoi-cao-tuoi`**: chế độ và luồng từng bước cho Hỏi đáp, Tạo hồ sơ; tự đọc "Luôn luôn".
 7. **`feat/chi-muc-toan-kho`**: chỉ mục toàn kho và eval.
-8. **Đo trên GX10**: độ trễ ASR và TTS, RAM toàn cụm, tải giọng nói; chốt Turbo hay Nano, `mem_limit`, concurrency.
+8. **Đo trên GX10**: độ trễ ASR và TTS, RAM toàn cụm, tải giọng nói; chốt GPU, `mem_limit`, concurrency.
 
 Song song: giải xung đột PR #20 trên nhánh `feat/ba-vai` bằng merge `main` (không force-push), để người dùng merge.
 
@@ -179,6 +179,8 @@ Mỗi lát đi nhánh, PR, CI, merge commit. Mỗi lát chạy `npm test`, `npm 
 | Repo phải Public trước 07/12, chưa có người chịu trách nhiệm | Cao | Đội chốt người và ngày (C2, M14-T08) |
 | GX10 chưa chạy lần nào; ASR + TTS + LLM + ba instance có thể quá tải | Vừa | Hàng đợi riêng, `mem_limit`, mặc định CPU; lát 8 đo |
 | Nguồn gốc dữ liệu huấn luyện của TTS và ASR | Vừa | Ghi rõ ở ADR 0016 |
+| TTS đọc sai một con số | Cao | ASR nghe lại từng câu trước khi phát; không qua thì không phát ([thiết kế lát 3](2026-11-08-doc-to-design.md) mục 8) |
+| Turbo cần 1,9 GiB RAM trên CPU | Vừa | `TTS_MEM_LIMIT`, Nano dự phòng, lát 8 đo |
 | Token khách lưu trên máy bị lấy qua XSS | Thấp | Khách chỉ có quyền `citizen`, sống 24 giờ |
 | Lịch: khoảng 25 người-ngày, hạn bảng việc 06–10/11 đã qua | Cao | Xếp lại theo mục 12, không cắt phạm vi; hạn thật là 17:00 06/12 |
 
