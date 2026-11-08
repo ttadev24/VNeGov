@@ -64,3 +64,72 @@ test('GET /public/voice says whether speech recognition is up', async () => {
     await app.close()
   }
 })
+
+// A 16 kHz mono 16-bit tone, as the browser streams it.
+const tone = (seconds) => {
+  const b = Buffer.alloc(Math.round(seconds * 16000) * 2)
+  for (let i = 0; i < b.length; i += 2) b.writeInt16LE((i % 4 ? -1 : 1) * 6000, i)
+  return b
+}
+const until = async (check, ms = 3000) => {
+  const t0 = Date.now()
+  while (!check()) {
+    if (Date.now() - t0 > ms) assert.fail('timed out waiting')
+    await new Promise((r) => setTimeout(r, 25))
+  }
+}
+async function live(asr) {
+  const app = await appWith(asr)
+  await app.ready()
+  const ws = await app.injectWS('/public/transcribe/live')
+  const got = []
+  ws.on('message', (d) => got.push(JSON.parse(d.toString())))
+  const closed = new Promise((r) => ws.on('close', r))
+  return { app, ws, got, closed }
+}
+
+test('the live socket sends the text while the person speaks, then the final text on "end"', async () => {
+  const heard = []
+  const { app, ws, got, closed } = await live({ transcribe: async (wav) => { heard.push(wav.length); return 'đăng ký' }, available: async () => true })
+  ws.send(tone(1))
+  await until(() => got.some((m) => m.type === 'partial'))
+  assert.deepEqual(got[0], { type: 'partial', text: 'đăng ký' })
+  ws.send('end')
+  await until(() => got.some((m) => m.type === 'final'))
+  assert.deepEqual(got.at(-1), { type: 'final', text: 'đăng ký' })
+  await closed
+  assert.ok(heard.every((n) => n === 44 + 32000), 'each recognition got a WAV of the whole second')
+  await app.close()
+})
+
+test('the live socket reports a refusal as an error message and closes', async () => {
+  const { app, ws, got, closed } = await live({ transcribe: async () => { throw new HttpError(422, 'Chưa nghe rõ, bạn nói lại hoặc gõ câu hỏi nhé') }, available: async () => true })
+  ws.send(tone(1))
+  ws.send('end')
+  await closed
+  assert.deepEqual(got.at(-1), { type: 'error', message: 'Chưa nghe rõ, bạn nói lại hoặc gõ câu hỏi nhé' })
+  await app.close()
+})
+
+test('the live socket answers with what it has and closes once 30 seconds are full', async () => {
+  const { app, ws, got, closed } = await live({ transcribe: async () => 'đủ rồi', available: async () => true })
+  for (let i = 0; i < 310; i++) ws.send(tone(0.1)) // 31 seconds in the 100 ms frames the browser sends
+  await closed
+  assert.deepEqual(got.at(-1), { type: 'final', text: 'đủ rồi' })
+  await app.close()
+})
+
+test('the live socket closes a frame larger than 64 KB', async () => {
+  const { app, ws, closed } = await live({ transcribe: async () => 'x', available: async () => true })
+  ws.send(Buffer.alloc(70_000))
+  assert.equal(await closed, 1009)
+  await app.close()
+})
+
+test('the live socket takes 10 connections a minute and refuses the 11th', async () => {
+  const app = await appWith({ transcribe: async () => 'x', available: async () => true })
+  await app.ready()
+  for (let i = 0; i < 10; i++) (await app.injectWS('/public/transcribe/live')).close()
+  await assert.rejects(app.injectWS('/public/transcribe/live'), /429/)
+  await app.close()
+})

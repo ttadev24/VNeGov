@@ -23,6 +23,7 @@ import { pathToFileURL } from 'node:url'
 import Fastify from 'fastify'
 import fastifyStatic from '@fastify/static'
 import rateLimit from '@fastify/rate-limit'
+import websocket from '@fastify/websocket'
 import { GENERIC_ERROR, HttpError } from './forms.js'
 import * as platform from './platform.js'
 import { createCatalog } from './catalog.js'
@@ -63,6 +64,8 @@ export async function buildApp(deps = {}) {
 
   // global: false, so only routes that opt in with config.rateLimit are limited.
   await app.register(rateLimit, { global: false })
+  // Live speech frames are tiny (about 100 ms of audio), so a socket may send at most 64 KB at once.
+  await app.register(websocket, { options: { maxPayload: 65_536 } })
 
   app.addContentTypeParser([...UPLOAD_TYPES], { parseAs: 'buffer', bodyLimit: MAX_UPLOAD }, (_req, body, done) => done(null, body))
 

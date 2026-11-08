@@ -52,6 +52,24 @@ export function parseWav(buf) {
   throw badAudio()
 }
 
+/** A 16 kHz mono 16-bit WAV around raw PCM, the form the recognition service takes. */
+export function wavFromPcm(pcm) {
+  const head = Buffer.alloc(44)
+  head.write('RIFF', 0)
+  head.writeUInt32LE(36 + pcm.length, 4)
+  head.write('WAVEfmt ', 8)
+  head.writeUInt32LE(16, 16)
+  head.writeUInt16LE(1, 20)
+  head.writeUInt16LE(1, 22)
+  head.writeUInt32LE(16000, 24)
+  head.writeUInt32LE(32000, 28)
+  head.writeUInt16LE(2, 32)
+  head.writeUInt16LE(16, 34)
+  head.write('data', 36)
+  head.writeUInt32LE(pcm.length, 40)
+  return Buffer.concat([head, pcm])
+}
+
 /** Drops bracketed labels such as [âm nhạc], tidies spaces, caps the length, and turns the model's ALL CAPS into a sentence. */
 export function cleanTranscript(text) {
   const t = String(text ?? '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT)
