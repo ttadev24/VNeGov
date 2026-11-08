@@ -67,6 +67,8 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 | pdf-lib | 1.17.1 | MIT | Builds the certificate PDF | https://github.com/Hopding/pdf-lib |
 | @pdf-lib/fontkit | 1.1.1 | MIT | Embeds Vietnamese fonts in the PDF | https://github.com/Hopding/fontkit |
 | qrcode | 1.5.4 | MIT | QR code on the certificate | https://github.com/soldair/node-qrcode |
+| pkijs | 4.0.1 | BSD-3-Clause | Builds the CMS (CAdES) of the PDF signatures and reads the ones in an uploaded PDF | https://github.com/PeculiarVentures/PKI.js |
+| asn1js | 4.0.0 | BSD-3-Clause | ASN.1 encoding for pkijs and the signed attributes | https://github.com/PeculiarVentures/ASN1.js |
 | yaml | 2.9.1 | ISC | Reads and writes the YAML files of procedure packages | https://github.com/eemeli/yaml |
 
 ## Web client (compiled into the browser bundle)
