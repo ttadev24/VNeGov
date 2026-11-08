@@ -26,8 +26,10 @@ function pieces(text, speech) {
   const out = []
   let at = 0
   speech.forEach(({ start, end }, i) => {
-    if (start > at) out.push({ text: text.slice(at, start) })
-    out.push({ text: text.slice(start, end), i })
+    const from = Math.max(start, at) // ranges that overlap or come out of order must not print text twice
+    if (end <= from) return
+    if (from > at) out.push({ text: text.slice(at, from) })
+    out.push({ text: text.slice(from, end), i })
     at = end
   })
   if (at < text.length) out.push({ text: text.slice(at) })
@@ -53,11 +55,12 @@ export default function ReadAloud({ text, speech, reading, className = 'answer',
   const total = speech?.length ?? 0
   return (
     <>
-      <p className={className} aria-live="off">
+      <div className="read-aloud" aria-live="off">
+      <p className={className}>
         {total === 0 ? text : pieces(text, speech).map((p, k) => (
           <span key={k}>
             {p.i !== undefined && p.i === reading?.index ? <mark className="reading">{p.text}</mark> : p.text}
-            {p.i !== undefined && notes[p.i] && <small className="read-note"> ({notes[p.i] || NOTE_DEFAULT})</small>}
+            {p.i !== undefined && p.i in notes && <small className="read-note"> ({notes[p.i] || NOTE_DEFAULT})</small>}
           </span>
         ))}
       </p>
@@ -72,6 +75,7 @@ export default function ReadAloud({ text, speech, reading, className = 'answer',
           {state === 'blocked' && <span className="read-state">Bấm Đọc to để nghe</span>}
         </div>
       )}
+      </div>
     </>
   )
 }

@@ -486,6 +486,7 @@ summary { cursor: pointer; }
 
 /* Reading aloud: controls under an answer, the lit sentence, the setting next to the question box. */
 .contents { display: contents; }
+.read-aloud { display: grid; gap: 0.7rem; justify-items: start; }
 .read-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .read-bar .secondary svg { flex-shrink: 0; }
 .read-state { font-size: 0.875rem; color: var(--ink-soft); }

@@ -48,6 +48,7 @@ function world({ status = {}, contextState = 'running' } = {}) {
     }
     resume() { return Promise.resolve() }
     suspend() { this.state = 'suspended'; return Promise.resolve() }
+    close() { this.state = 'closed'; w.closed = true; return Promise.resolve() }
   }
   return w
 }
@@ -169,4 +170,55 @@ test('without Web Audio, unlock and play do nothing and report blocked', () => {
   p.unlock()
   p.play([{ token: 'a' }], { sentence() {}, skip() {}, state: (s) => states.push(s) })
   assert.equal(states.at(-1), 'blocked')
+})
+
+test('a context the browser interrupted (a phone call, Siri) is blocked too, not "playing" forever', async () => {
+  const w = world({ contextState: 'interrupted' })
+  const p = createPlayer({ fetch: w.fetch, AudioContext: w.AudioContext })
+  const { log, on } = handlers(w)
+  p.unlock()
+  p.play([{ token: 'a' }], on)
+  await until(() => log.states.includes('blocked'))
+  assert.equal(w.sources.length, 0)
+})
+
+test('a blocked reading leaves nothing to pause or resume', async () => {
+  const w = world({ contextState: 'suspended' })
+  const p = createPlayer({ fetch: w.fetch, AudioContext: w.AudioContext })
+  const { log, on } = handlers(w)
+  p.unlock()
+  p.play([{ token: 'a' }], on)
+  await until(() => log.states.includes('blocked'))
+  p.pause()
+  assert.equal(log.states.at(-1), 'blocked')
+})
+
+test('close silences the player for good and frees its context; later play and unlock do nothing', async () => {
+  const w = world()
+  const p = createPlayer({ fetch: w.fetch, AudioContext: w.AudioContext })
+  const { log, on } = handlers(w)
+  p.unlock()
+  p.play([{ token: 'a' }, { token: 'b' }], on)
+  await until(() => w.sources.length === 1)
+  p.close()
+  assert.equal(w.sources[0].stopped, true)
+  assert.equal(w.closed, true)
+  const urls = w.urls.length
+  p.unlock()
+  p.play([{ token: 'z' }], on)
+  await tick(); await tick()
+  assert.equal(w.urls.length, urls, 'nothing is asked for after close')
+  assert.equal(w.sources.length, 1)
+  assert.equal(log.states.at(-1), 'idle')
+})
+
+test('the request for the sentence after the last one played is cancelled when reading ends', async () => {
+  const w = world({ status: { 2: 404 } })
+  const p = createPlayer({ fetch: w.fetch, AudioContext: w.AudioContext })
+  const { log, on } = handlers(w)
+  p.unlock()
+  p.play([{ token: 'a' }, { token: 'b' }], on)
+  await finish(w, 1)
+  await until(() => log.states.at(-1) === 'idle')
+  assert.ok(w.signals.every((s) => s.aborted))
 })

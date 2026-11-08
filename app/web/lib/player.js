@@ -43,15 +43,16 @@ export function createPlayer({ fetch = globalThis.fetch?.bind(globalThis), Audio
   let gain = null
   let current = null
   let paused = false
+  let closed = false
 
   function unlock() {
-    if (!AudioContext) return
+    if (!AudioContext || closed) return
     if (!ctx) {
       ctx = new AudioContext()
       gain = ctx.createGain()
       gain.connect(ctx.destination)
     }
-    if (ctx.state === 'suspended' && !paused) ctx.resume().catch(() => {})
+    if (ctx.state !== 'running' && !paused) ctx.resume().catch(() => {})
   }
 
   function stop() {
@@ -69,6 +70,7 @@ export function createPlayer({ fetch = globalThis.fetch?.bind(globalThis), Audio
 
   function play(items, on) {
     stop()
+    if (closed) return
     unlock()
     if (!ctx) return on.state('blocked')
     const r = { stopped: false, ctl: new AbortController(), source: null, cancel: null, loaded: [], on }
@@ -105,9 +107,9 @@ export function createPlayer({ fetch = globalThis.fetch?.bind(globalThis), Audio
           continue
         }
         if (r.stopped) return
-        if (ctx.state === 'suspended' && !paused) await Promise.race([ctx.resume().catch(() => {}), new Promise((done) => setTimeout(done, RESUME_WAIT_MS))])
+        if (ctx.state !== 'running' && !paused) await Promise.race([ctx.resume().catch(() => {}), new Promise((done) => setTimeout(done, RESUME_WAIT_MS))])
         if (r.stopped) return
-        if (ctx.state === 'suspended' && !paused) return emit('state', 'blocked')
+        if (ctx.state !== 'running' && !paused) { current = null; return emit('state', 'blocked') } // suspended, or interrupted by a call
         emit('sentence', i)
         emit('state', paused ? 'paused' : 'playing')
         load(i + 1)
@@ -122,6 +124,7 @@ export function createPlayer({ fetch = globalThis.fetch?.bind(globalThis), Audio
         })
       }
       if (r.stopped) return
+      r.ctl.abort() // the request for a sentence after the last one, if any
       current = null
       emit('sentence', null)
       emit('state', 'idle')
@@ -132,6 +135,14 @@ export function createPlayer({ fetch = globalThis.fetch?.bind(globalThis), Audio
     unlock,
     play,
     stop,
+    /** Leaving the page: silence, cancel, and give the context back (older iOS allows only a few per page). */
+    close() {
+      stop()
+      closed = true
+      ctx?.close().catch(() => {})
+      ctx = null
+      gain = null
+    },
     pause() {
       if (!current || paused) return
       paused = true

@@ -50,6 +50,9 @@ export default function AskPage() {
   const [reading, setReading] = useState(null) // { id, state, index, notes } of the one answer being read
   const player = useRef(null)
   const heard = useRef(false) // the question box holds text that came from the microphone
+  const mounted = useRef(false)
+  const live = useRef({}) // speak and readMode as they are now: an answer can arrive after the person changed them
+  live.current = { speak, readMode }
   const inputRef = useRef(null)
   const nextId = useRef(Math.max(-1, ...messages.map((m) => m.id)) + 1)
   const scrollTo = useRef(null)
@@ -57,11 +60,17 @@ export default function AskPage() {
   const getPlayer = () => (player.current ??= createPlayer())
 
   useEffect(() => {
+    mounted.current = true
     setReadMode(loadReadMode())
     publicApi('/voice').then((v) => setSpeak(Boolean(v.speak)), () => setSpeak(false))
     const onKey = (e) => e.key === 'Escape' && player.current?.stop()
     document.addEventListener('keydown', onKey)
-    return () => { document.removeEventListener('keydown', onKey); player.current?.stop() } // leaving the page silences it and cancels its requests
+    return () => {
+      mounted.current = false
+      document.removeEventListener('keydown', onKey)
+      player.current?.close() // leaving the page silences it, cancels its requests and frees the audio context
+      player.current = null
+    }
   }, [])
 
   useEffect(() => {
@@ -99,7 +108,8 @@ export default function AskPage() {
     setBusy(false)
     scrollTo.current = bot.id
     setMessages((list) => [...list, bot])
-    if (speak && bot.result?.speech?.length && shouldAutoRead(readMode, askedByVoice)) startReading(bot)
+    // An answer that arrives after the person left the page is not read.
+    if (mounted.current && live.current.speak && bot.result?.speech?.length && shouldAutoRead(live.current.readMode, askedByVoice)) startReading(bot)
   }
 
   // Typed questions count as typed; a question the microphone filled in counts as asked by voice even if it was corrected, and so do
