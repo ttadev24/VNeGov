@@ -48,4 +48,4 @@ Chứng thư của CA tỉnh thu hồi bằng số seri, chạy trên instance g
 - Bên kiểm đọc lại danh sách sau tối đa 30 giây, nên thu hồi có hiệu lực ở instance khác trong chừng đó.
 - **Gói:** cài mới, lấy về, nâng cấp, tải lên đều bị từ chối với *"Chứng thư của «CN» đã bị thu hồi ngày …"* và có dòng `tu-choi` trong sổ. Gói đã cài vẫn chạy.
 - **Giấy PDF:** "Kiểm tệp PDF" báo không hợp lệ, nêu chứng thư bị thu hồi và ngày.
-- **Không đọc được danh sách** (máy chủ của nó tắt, mạng đứt): chỉ cảnh báo "Chưa kiểm được thu hồi", không chặn. Danh sách đã giữ vẫn dùng được cho tới `nextUpdate` (72 giờ với CA tỉnh, 30 ngày với gốc), nên tắt Nguồn quốc gia không làm giấy hợp lệ thành cảnh báo.
+- **Không đọc được danh sách** (máy chủ của nó tắt, mạng đứt): chỉ cảnh báo "Chưa kiểm được danh sách thu hồi" (ở Kho và trong hộp xác nhận cài), không chặn; lần cài đó có thêm ghi chú trong sổ cài. Danh sách đã giữ vẫn dùng được cho tới `nextUpdate` (72 giờ với CA tỉnh, 30 ngày với gốc), nên tắt Nguồn quốc gia không làm giấy hợp lệ thành cảnh báo.

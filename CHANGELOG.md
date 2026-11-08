@@ -26,6 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Added
+- Kho thủ tục hiện trạng thái thu hồi của chứng thư người ký (chưa thu hồi, đã thu hồi, chưa kiểm được) ở danh sách và hộp xác nhận cài; gói có chứng thư đã thu hồi không còn nút cài. Gói cài khi chưa đọc được danh sách thu hồi để lại dòng ghi chú trong sổ cài.
 - Thay gốc tin cậy mô phỏng bằng gốc ngoài (M03 việc 12): `scripts/goc-ngoai.sh` sinh CSR cho CA của tỉnh (khoá ở lại trong OpenBao), chứng thư nhận về đặt bằng `PROVINCE_CA_CERT_FILE` cùng `TRUST_ROOTS`, không sửa mã. Hướng dẫn: `docs/guides/thay-goc-tin-cay.md`.
 - Thu hồi chứng thư và danh sách thu hồi (CRL, M03 việc 10): mỗi CA phát danh sách ở `/pki/crl/tinh.crl` (gốc ở `/pki/crl/goc.crl`), địa chỉ nằm trong chứng thư. Chứng thư bị thu hồi làm mọi chữ ký của nó không hợp lệ: gói cài mới bị từ chối với *"Chứng thư của «CN» đã bị thu hồi ngày …"* và có dòng `tu-choi` trong sổ, "Kiểm tệp PDF" báo không hợp lệ. Danh sách chỉ đọc lại sau tối đa 30 giây, tải không theo chuyển hướng, tối đa 1 MB và 5 giây; không đọc được thì chỉ cảnh báo, không chặn. `scripts/thu-hoi.sh <instance> <khoá|số seri>` thu hồi bằng AppRole `revoke` chỉ có quyền thu hồi; ứng dụng không có quyền đó. Hướng dẫn: [docs/guides/thu-hoi-chung-thu.md](docs/guides/thu-hoi-chung-thu.md). Biến mới `BAO_REVOKE_ROLE_ID`, `BAO_REVOKE_SECRET_ID` (sinh bởi `init-env.sh`), `PKI_CRL_URL`, `PKI_ROOT_CRL_URL`. **Nâng cấp:** tạo lại stack (AppRole và chính sách chỉ được tạo ở lần khởi tạo đầu của OpenBao).
 
