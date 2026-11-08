@@ -51,16 +51,13 @@ services:
     restart: on-failure
     depends_on: [ollama]
 
-  # Speech recognition (ADR 0016): PhoWhisper on whisper.cpp, CPU. Only the Docker network reaches it. The app does not wait
+  # Speech recognition (ADR 0016): Gipformer on sherpa-onnx, CPU. Only the Docker network reaches it. The app does not wait
   # for it: without asr the question box simply has no microphone. compose.no-voice.yml turns it off.
   asr:
-    build:
-      context: ./voice/asr
-      args:
-        ASR_MODEL: ${ASR_MODEL:-small}
+    build: ./voice/asr
     environment:
       ASR_THREADS: ${ASR_THREADS:-4}
-    mem_limit: ${ASR_MEM_LIMIT:-3g}
+    mem_limit: ${ASR_MEM_LIMIT:-1g}
 
   app:
     # The static export bakes in the Keycloak address, so each instance builds its own image.

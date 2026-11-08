@@ -17,50 +17,26 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
-# Speech recognition service: whisper.cpp serving PhoWhisper (ADR 0016). Every download is pinned and checked.
-# Pins for a model size live in pins/<size>.commit (model commit) and pins/<size>.sha256; add both to use another size.
+# Speech recognition service (ADR 0016): Gipformer 1.5, a Vietnamese Zipformer transducer, run with sherpa-onnx on CPU.
+# The model files and every Python wheel are pinned and checked by sha256 (pins/gipformer.sha256, requirements.txt).
 
-FROM debian:12.15-slim AS src
-ARG WHISPER_CPP_TAG=v1.9.5
-ARG WHISPER_CPP_COMMIT=d1be6fde11ac6e0407606b4e42fe72d34add8037
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git && rm -rf /var/lib/apt/lists/*
-RUN git clone --depth 1 --branch "$WHISPER_CPP_TAG" https://github.com/ggml-org/whisper.cpp /whisper.cpp \
- && [ "$(git -C /whisper.cpp rev-parse HEAD)" = "$WHISPER_CPP_COMMIT" ]
-
-# PhoWhisper (Hugging Face weights) to the ggml file whisper.cpp reads.
-FROM python:3.12.14-slim-bookworm AS convert
-ARG ASR_MODEL=small
-ARG WHISPER_COMMIT=86098128c0b4f24f0e2aa2994de830614b474227
-ARG MEL_FILTERS_SHA256=7450ae70723a5ef9d341e3cee628c7cb0177f36ce42c44b7ed2bf3325f0f6d4c
+FROM python:3.12.14-slim-bookworm AS model
+ARG MODEL_COMMIT=dd9227dcd8705c13f33bdbe59728d546ab94480f
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
-RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.9.1 \
- && pip install --no-cache-dir transformers==4.57.6 numpy==2.3.5
-COPY pins/${ASR_MODEL}.commit pins/${ASR_MODEL}.sha256 /pins/
-WORKDIR /model
-RUN commit="$(cat /pins/${ASR_MODEL}.commit)" \
- && for f in config.json vocab.json added_tokens.json pytorch_model.bin; do \
-      curl -fsSL -o "$f" "https://huggingface.co/vinai/PhoWhisper-${ASR_MODEL}/resolve/$commit/$f"; done \
- && sha256sum -c /pins/${ASR_MODEL}.sha256
-RUN mkdir -p /whisper/whisper/assets \
- && curl -fsSL -o /whisper/whisper/assets/mel_filters.npz "https://raw.githubusercontent.com/openai/whisper/$WHISPER_COMMIT/whisper/assets/mel_filters.npz" \
- && echo "$MEL_FILTERS_SHA256  /whisper/whisper/assets/mel_filters.npz" | sha256sum -c -
-COPY --from=src /whisper.cpp/models/convert-h5-to-ggml.py /convert.py
-RUN mkdir /out && python /convert.py /model /whisper /out
+COPY pins/gipformer.sha256 /pins/
+WORKDIR /models
+RUN for f in encoder.int8.onnx decoder.int8.onnx joiner.int8.onnx tokens.txt; do \
+      curl -fsSL -o "$f" "https://huggingface.co/g-group-ai-lab/gipformer1.5-68M-rnnt/resolve/$MODEL_COMMIT/$f"; done \
+ && sha256sum -c /pins/gipformer.sha256
 
-FROM debian:12.15-slim AS build
-RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake && rm -rf /var/lib/apt/lists/*
-COPY --from=src /whisper.cpp /whisper.cpp
-WORKDIR /whisper.cpp
-RUN cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DWHISPER_BUILD_TESTS=OFF \
- && cmake --build build --target whisper-server -j"$(nproc)"
-
-FROM debian:12.15-slim
-RUN apt-get update && apt-get install -y --no-install-recommends curl libgomp1 && rm -rf /var/lib/apt/lists/* \
+FROM python:3.12.14-slim-bookworm
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt && rm /tmp/requirements.txt \
  && useradd --system --uid 10001 asr
-COPY --from=build /whisper.cpp/build/bin/whisper-server /usr/local/bin/whisper-server
-COPY --from=convert /out/ggml-model.bin /models/ggml-model.bin
+COPY --from=model /models /models
+COPY server.py /app/server.py
 USER asr
 ENV ASR_THREADS=4
 EXPOSE 8080
-HEALTHCHECK --interval=15s --timeout=3s --start-period=30s --retries=3 CMD curl -fs http://localhost:8080/ >/dev/null || exit 1
-CMD ["sh", "-c", "exec whisper-server --host 0.0.0.0 --port 8080 -m /models/ggml-model.bin -l vi -t $ASR_THREADS -nt -sns"]
+HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 CMD ["python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8080/', timeout=2)"]
+CMD ["python", "-I", "/app/server.py"]

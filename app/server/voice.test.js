@@ -62,12 +62,19 @@ test('cleanTranscript drops bracketed noise labels, squeezes spaces and caps at 
   assert.equal(cleanTranscript('a'.repeat(600)).length, 500)
 })
 
-test('transcribe posts the WAV to /inference and returns the cleaned text', async () => {
+test('transcribe posts the WAV body to /transcribe and returns the cleaned text', async () => {
   const calls = []
   const asr = createAsr({ url: 'http://asr:8080', enqueue: passThrough, fetch: async (url, opts) => { calls.push({ url, opts }); return json({ text: ' Đăng ký khai sinh ' }) } })
   assert.equal(await asr.transcribe(wav()), 'Đăng ký khai sinh')
   assert.equal(calls.length, 1)
-  assert.equal(calls[0].url, 'http://asr:8080/inference')
+  assert.equal(calls[0].url, 'http://asr:8080/transcribe')
+  assert.equal(calls[0].opts.headers['Content-Type'], 'audio/wav')
+  assert.ok(Buffer.isBuffer(calls[0].opts.body))
+})
+
+test('cleanTranscript turns the model\'s ALL CAPS into a sentence', () => {
+  assert.equal(cleanTranscript('ĐĂNG KÝ KHAI SINH CẦN GIẤY TỜ GÌ'), 'Đăng ký khai sinh cần giấy tờ gì')
+  assert.equal(cleanTranscript('Đăng ký KHAI SINH'), 'Đăng ký KHAI SINH')
 })
 
 test('transcribe refuses a bad WAV without calling the service', async () => {

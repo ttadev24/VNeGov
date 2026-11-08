@@ -52,10 +52,14 @@ export function parseWav(buf) {
   throw badAudio()
 }
 
-/** Whisper writes labels such as [âm nhạc] for non-speech; drop them, tidy spaces, cap the length. */
-export const cleanTranscript = (text) => String(text ?? '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT)
+/** Drops bracketed labels such as [âm nhạc], tidies spaces, caps the length, and turns the model's ALL CAPS into a sentence. */
+export function cleanTranscript(text) {
+  const t = String(text ?? '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT)
+  if (t === t.toLocaleLowerCase('vi') || t !== t.toLocaleUpperCase('vi')) return t // only text that is entirely capitals is rewritten
+  return t.toLocaleLowerCase('vi').replace(/^./u, (c) => c.toLocaleUpperCase('vi'))
+}
 
-/** Client of the local whisper.cpp server; `enqueue` limits how many recognitions run at once. */
+/** Client of the local speech recognition service (voice/asr/server.py); `enqueue` limits how many recognitions run at once. */
 export function createAsr({ url, fetch: fetchFn = fetch, enqueue }) {
   let health = { at: 0, ok: false }
   return {
@@ -67,12 +71,9 @@ export function createAsr({ url, fetch: fetchFn = fetch, enqueue }) {
     },
     async transcribe(wav) {
       if (parseWav(wav).rms < MIN_RMS) throw new HttpError(422, 'Chưa nghe rõ, bạn nói lại hoặc gõ câu hỏi nhé')
-      const form = new FormData()
-      form.set('file', new Blob([wav], { type: 'audio/wav' }), 'speech.wav')
-      form.set('response_format', 'json')
       const heard = await enqueue(async () => {
         try {
-          const res = await fetchFn(`${url}/inference`, { method: 'POST', body: form, signal: AbortSignal.timeout(CALL_TIMEOUT_MS) })
+          const res = await fetchFn(`${url}/transcribe`, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav, signal: AbortSignal.timeout(CALL_TIMEOUT_MS) })
           if (!res.ok) throw new Error(`asr ${res.status}`)
           return (await res.json()).text
         } catch {
