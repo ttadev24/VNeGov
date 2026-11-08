@@ -33,9 +33,10 @@ flowchart TB
   end
   subgraph T2["Tầng 2: trợ lý thủ tục một cửa (app/)"]
     WEB["Web Next.js (trang tĩnh) + keycloak-js"]
-    BFF["BFF Fastify :8000<br/>/public/ask, /api/*, /id/*, /v/:id"]
+    BFF["BFF Fastify :8000<br/>/public/ask, /public/transcribe, /api/*, /id/*, /v/:id"]
     WK["Worker ai-notes + issue-document<br/>(Flowable external worker, chạy trong BFF)"]
     LLM["Ollama: qwen3:4b-instruct, bge-m3"]
+    ASR["asr: whisper.cpp + PhoWhisper (CPU)"]
     DATA["app/data: địa giới, điều luật, thủ tục"]
     SQL["app/sql: areas, laws, services, chunks (pgvector),<br/>requests, documents, document_events,<br/>packages, installations, package_events"]
     TPL["Khuôn BPMN ward-service"]
@@ -59,6 +60,7 @@ flowchart TB
   WK -->|"/workflow-jobs (token vnegov-bff)"| GW
   BFF --> S3
   BFF --> LLM
+  BFF --> ASR
   WK --> LLM
   GW --> PG
   GW --> FL
@@ -80,7 +82,7 @@ Chỉ có hai loại danh tính cầm token: người dùng và dịch vụ nề
 |---|---|---|---|
 | Người dùng (`citizen`, `officer`, `designer`) | Đăng nhập Keycloak, client `vnegov-web` (PKCE). Token có claim `role = app_user`; cán bộ có thêm claim `ward_code` | `/data/*` (PostgREST) với row-level security: người dân chỉ thấy hồ sơ của mình (`api.requests.owner`), chỉ đọc được thủ tục `xuat-ban`. Không gọi được `/workflow*` | APISIX: `/workflow*` từ chối token có `azp` khác `vnegov-bff` (403) |
 | `vnegov-bff` | Client credentials, client `vnegov-bff`. Token có claim `role = app_service` | `/workflow/*`, `/workflow-jobs/*`, và `/data/*` với vai trò `app_service` (seed dữ liệu, embedding, ghi sổ, trình thiết kế) | Chỉ BFF và các script `scripts/*.sh` giữ `BFF_CLIENT_SECRET` |
-| Không đăng nhập | Không có token | `POST /public/ask` (10 câu/phút/IP), `GET /public/services`, `/public/areas`, `/id/*`, `/id/graph.jsonld`, `GET /v/{mã}` và `/public/verify/{mã}` (30 lần/phút). BFF tự gọi Tầng 1 bằng token `vnegov-bff` | BFF: chỉ trả dữ liệu công khai; trang kiểm chứng chỉ lộ họ tên viết tắt |
+| Không đăng nhập | Không có token | `POST /public/ask` (10 câu/phút/IP), `POST /public/transcribe` (nhận giọng nói, 10 lần/phút/IP), `GET /public/voice`, `GET /public/services`, `/public/areas`, `/id/*`, `/id/graph.jsonld`, `GET /v/{mã}` và `/public/verify/{mã}` (30 lần/phút). BFF tự gọi Tầng 1 bằng token `vnegov-bff` | BFF: chỉ trả dữ liệu công khai; trang kiểm chứng chỉ lộ họ tên viết tắt |
 
 PostgREST đăng nhập bằng role `authenticator` rồi chuyển sang role ghi trong claim `role` của token (`anon`, `app_user`, `app_service`). Claim này do mapper `postgrest-role` của từng client Keycloak đặt.
 Flowable chỉ biết một tài khoản quản trị, nên BFF kiểm tra quyền trên từng task (`allowedTask` trong `app/server/routes/tasks.js`): task `review` chỉ cho cán bộ có `ward_code` bằng biến quy trình `wardCode` (do BFF đặt lúc nộp, không lấy từ cột `api.requests.ward_code` mà người dân ghi được); task `supplement` chỉ cho người nộp.
@@ -94,6 +96,8 @@ Flowable chỉ biết một tài khoản quản trị, nên BFF kiểm tra quy�
 5. **Mã thủ tục** cho nút "Tạo hồ sơ" do máy chủ suy ra từ thủ tục được trích, không lấy từ LLM.
 
 Mỗi lượt gọi LLM xếp hàng trong BFF (`llmQueue.js`, `LLM_CONCURRENCY`, tối đa 50 lượt chờ, mỗi lượt chờ tối đa `LLM_MAX_WAIT_SECONDS` = 30 s, quá một trong hai thì 503 "Hệ thống đang bận"). Xem [ADR 0009](adr/0009-rag-trich-dan.md), [ADR 0011](adr/0011-arm64-va-mo-hinh.md).
+
+**Nhận giọng nói** ([ADR 0016](adr/0016-giong-noi-tai-cho.md)): trình duyệt thu âm, đổi sang WAV 16 kHz mono rồi gửi `POST /public/transcribe`; BFF kiểm WAV (`voice.js`), xếp hàng riêng (`ASR_CONCURRENCY`, `VOICE_MAX_WAIT_SECONDS`) và gọi dịch vụ `asr` (whisper.cpp + PhoWhisper, chỉ nghe trong mạng Docker). Chữ trả về hiện trong ô hỏi để người dùng sửa, rồi mới đi qua `/public/ask` như câu gõ. `app` không phụ thuộc `asr`: vắng `asr` thì `GET /public/voice` trả `{"asr":false}` và trang ẩn nút micro.
 
 ## Luồng một hồ sơ, từ câu hỏi đến quét QR
 

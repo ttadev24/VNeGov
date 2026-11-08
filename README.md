@@ -118,7 +118,7 @@ Instance cài sạch bằng lệnh ở mục "Cài đặt và chạy" không có
 ## Yêu cầu
 
 - Docker 24+ và Docker Compose v2.24.4+, `linux/amd64` (đã kiểm); `linux/arm64` chưa chạy thử, xem ADR 0011
-- Khoảng 10 GB RAM trống
+- Khoảng 10 GB RAM trống (dịch vụ nhận giọng nói `asr` giới hạn 3 GB, đổi bằng `ASR_MEM_LIMIT`)
 - GPU NVIDIA (khuyến nghị, từ 4 GB VRAM) và NVIDIA Container Toolkit. Không có GPU thì mô hình chạy bằng CPU, chậm hơn nhiều.
 - `curl`, `jq` (chỉ cần cho các script kiểm tra)
 
@@ -133,8 +133,9 @@ docker compose up -d       # dựng Tầng 1 + Tầng 2
 cd app && npm ci && npm test
 ```
 
-Lần chạy đầu cần tải image và hai mô hình (`qwen3:4b-instruct`, `bge-m3`, tổng khoảng 4 GB); Flowable khởi động khoảng 1 phút, lần đầu ứng dụng còn tính embedding cho toàn bộ điều luật và địa giới.
+Lần chạy đầu cần tải image và hai mô hình (`qwen3:4b-instruct`, `bge-m3`, tổng khoảng 4 GB); build ảnh `asr` tải thêm PhoWhisper (khoảng 1 GB) và chuyển sang định dạng của whisper.cpp nên lâu thêm vài phút; Flowable khởi động khoảng 1 phút, lần đầu ứng dụng còn tính embedding cho toàn bộ điều luật và địa giới.
 Chỉ chạy Tầng 1: `docker compose -f docker-compose.yml up -d`.
+Tắt nhận giọng nói (máy yếu, hoặc không cần micro): thêm `:compose.no-voice.yml` vào cuối `COMPOSE_FILE` trong `.env`. Ứng dụng vẫn chạy, ô hỏi chỉ không có nút micro.
 Máy đã có `.env` từ trước: chạy lại `./scripts/init-env.sh` một lần trước `docker compose up -d`. Lệnh chỉ thêm biến còn thiếu (như `OPENBAO_SEAL_KEY`, `BAO_APP_ROLE_ID`) và giữ nguyên mọi giá trị bạn đã có. Hạt khoá ký gói và khoá công khai của Bộ còn sót trong `.env` cũ thì vô hại, không ai đọc nữa: gói nay ký bằng khoá trong OpenBao.
 Kiểm thử liên thông nhiều instance (`./scripts/test-federation.sh`) dựng ba stack và **xoá dữ liệu** của `hcm` và `dong-nai`, nên không nằm trong các lệnh trên: xem [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md).
 
@@ -189,6 +190,8 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 | Tệp | Nội dung |
 |---|---|
 | `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git; danh sách đầy đủ các biến và giá trị mặc định ở `.env.example`. `LLM_MODEL`, `EMBED_MODEL`, `LLM_URL` đổi mô hình hoặc dùng máy chủ tương thích OpenAI khác; `OLLAMA_NUM_PARALLEL` và `LLM_CONCURRENCY` (mặc định 1, luôn đặt bằng nhau) |
+| `.env`: `ASR_MODEL`, `ASR_THREADS`, `ASR_MEM_LIMIT` | Nhận giọng nói (PhoWhisper chạy bằng whisper.cpp, [ADR 0016](docs/adr/0016-giong-noi-tai-cho.md)): cỡ mô hình đưa vào ảnh khi build (mặc định `small`; cỡ khác cần thêm `voice/asr/pins/<cỡ>.commit` và `.sha256`), số luồng CPU (`4`), giới hạn bộ nhớ của container (`3g`) |
+| `.env`: `ASR_URL`, `ASR_CONCURRENCY`, `VOICE_MAX_WAIT_SECONDS` | Địa chỉ máy chủ whisper.cpp (mặc định `http://asr:8080`), số lượt nhận giọng chạy cùng lúc (`1`), và số giây một lượt được chờ tới lượt trước khi người dùng nhận "Hệ thống đang bận" (`30`). Hàng đợi này tách khỏi hàng LLM |
 | `.env`: `PUBLIC_URL` | Địa chỉ in vào mã QR và gốc của URI dữ liệu liên kết (`${PUBLIC_URL}/id/...`), mặc định `http://localhost:8000`. Đổi xong chạy `docker compose up -d` |
 | `.env`: `VERIFY_PDF_MAX_MB` | Dung lượng tối đa của tệp PDF thả vào "Kiểm tệp PDF" ở trang kiểm chứng, mặc định `5` (MB) |
 | `.env`: `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Danh tính của ứng dụng trên S3 (SeaweedFS), chỉ chạm được bucket `attachments`. `scripts/init-env.sh` sinh; bắt buộc. OpenBao chép chúng cùng `BFF_CLIENT_SECRET` vào `kv/app` ở lần khởi tạo đầu, và ứng dụng đọc từ đó. **Nâng cấp từ bản trước:** KV chỉ được ghi ở lần khởi tạo đầu, nên cần tạo lại stack (`docker compose down -v`; mất dữ liệu demo và cây chứng thư cũ) |
@@ -214,7 +217,7 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 
 ## Mô hình AI
 
-`qwen3:4b-instruct` (Apache-2.0) và embedding `bge-m3` (MIT) chạy qua Ollama (MIT) trong Docker. Chỉ dùng mô hình có giấy phép OSI; lý do chọn và so sánh: [ADR 0006](docs/adr/0006-ollama-qwen3.md), [ADR 0011](docs/adr/0011-arm64-va-mo-hinh.md).
+`qwen3:4b-instruct` (Apache-2.0) và embedding `bge-m3` (MIT) chạy qua Ollama (MIT) trong Docker. Nhận giọng nói tiếng Việt: PhoWhisper (BSD-3-Clause) chạy bằng whisper.cpp (MIT) ngay trên máy, giọng của người dân không rời hệ thống. Chỉ dùng mô hình có giấy phép OSI; lý do chọn và so sánh: [ADR 0006](docs/adr/0006-ollama-qwen3.md), [ADR 0011](docs/adr/0011-arm64-va-mo-hinh.md).
 
 ## Tài liệu
 
@@ -245,12 +248,14 @@ Mã nguồn: Apache License 2.0, xem [LICENSE](LICENSE). Danh sách đầy đủ
 - Font giấy PDF: Noto Serif (SIL OFL-1.1), `app/Dockerfile` tải từ [notofonts/notofonts.github.io](https://github.com/notofonts/notofonts.github.io) theo commit cố định và kiểm tra `sha256sum -c`. Chạy test ngoài Docker: đặt `FONT_PATH` và `FONT_BOLD_PATH` tới font TTF có tiếng Việt (mặc định `/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf`, không có thì test PDF bị bỏ qua).
 - Két khoá: OpenBao 2.7.2 (MPL-2.0), dùng qua image `openbao/openbao:2.7.2`, [ADR 0014](docs/adr/0014-openbao.md).
 - Máy chủ web tĩnh cho nhà phát hành ngoài gốc trong kiểm thử liên thông: nginx 1.30.6 (BSD-2-Clause), dùng qua image `nginx:1.30.6-alpine` trong `compose.ngoai.yml`.
-- Mô hình: Qwen3-4B-Instruct-2507 (Apache-2.0), bge-m3 (MIT).
+- Mô hình: Qwen3-4B-Instruct-2507 (Apache-2.0), bge-m3 (MIT), PhoWhisper-small (BSD-3-Clause; dữ liệu huấn luyện gồm cả VIVOS CC BY-NC-SA, xem [ADR 0016](docs/adr/0016-giong-noi-tai-cho.md)). Chạy bằng whisper.cpp (MIT), dựng từ mã nguồn trong `voice/asr/Dockerfile`; bước chuyển mô hình dùng PyTorch, Transformers, NumPy chỉ lúc build, không nằm trong ảnh chạy.
 
 ## Hạn chế đã biết
 
 - Két khoá OpenBao: gốc tin cậy là **mô phỏng**; khoá mở két (`OPENBAO_SEAL_KEY`) và AppRole secret nằm trong `.env`, ai đọc được `.env` mở được két ([ADR 0014](docs/adr/0014-openbao.md)).
 - Dữ liệu pháp lý cần người có chuyên môn rà lại trước khi dùng thật (mục "Nguồn" ở trên); chỉ có 4 thủ tục mẫu và chỉ TP.HCM.
+- Micro trên điện thoại chỉ chạy khi trang mở qua HTTPS (hoặc `localhost`); mở bằng `http://<IP máy>:8000` thì trang ẩn nút micro và báo lý do, người dùng vẫn gõ câu hỏi. HTTPS và tên miền thuộc việc hạ tầng riêng, chưa có trong bản này.
+- Nhận giọng nói chạy bằng CPU: câu nói vài giây mất vài giây đến hơn chục giây tùy máy, chưa đo trên GX10; GPU cho `asr` chưa có.
 - Trên GPU 4 GB, 30 người hỏi cùng lúc thì chỉ vài người đầu được trả lời; ai chờ quá 30 s (`LLM_MAX_WAIT_SECONDS`) hoặc xếp sau 50 người nhận "Hệ thống đang bận". Chưa đo trên GX10.
 - Mô hình 4B thường chỉ trích một nguồn; khi không trích thủ tục thì không có nút "Tạo hồ sơ" cho câu trả lời đó.
 - SeaweedFS chưa bật xác thực S3, chỉ truy cập được trong mạng Docker và từ máy chủ. Ai đăng nhập mà biết khóa ngẫu nhiên của tệp đính kèm thì tải được tệp đó.

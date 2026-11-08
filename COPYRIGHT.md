@@ -53,6 +53,10 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 | Ollama | 0.12.6 | MIT | Runs the language and embedding models locally | https://github.com/ollama/ollama |
 | Qwen3-4B-Instruct-2507 | `qwen3:4b-instruct` | Apache-2.0 | Language model of the assistant | https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507 |
 | BGE-M3 | `bge-m3` | MIT | Embedding model for retrieval | https://huggingface.co/BAAI/bge-m3 |
+| whisper.cpp | v1.9.5 (commit `d1be6fd`) | MIT | Runs the speech recognition model on CPU; built from source in `voice/asr/Dockerfile` | https://github.com/ggml-org/whisper.cpp |
+| PhoWhisper-small | commit `a86b604` | BSD-3-Clause | Vietnamese speech recognition model (ADR 0016), converted to ggml at build time | https://huggingface.co/vinai/PhoWhisper-small |
+| Whisper mel filter bank | commit `8609812` (`mel_filters.npz`) | MIT | Audio filter table the ggml conversion needs, from openai/whisper | https://github.com/openai/whisper |
+| Debian GNU/Linux | 12.15 (`debian:12.15-slim`) | DFSG-free licenses of its packages | Base image of the build and run stages of the `asr` service | https://hub.docker.com/_/debian |
 
 ## Application server (Tier 2, runtime npm packages)
 
@@ -88,6 +92,10 @@ Build-time packages pulled in by Next.js, not stored in this repository and not 
 | Name | Version | License | Description | Url |
 |---|---|---|---|---|
 | ESLint | 10.14.0 | MIT | Enforces the `web/` ↔ `server/` import boundary with `no-restricted-imports` (`app/eslint.config.js`, `npm run lint`) | https://github.com/eslint/eslint |
+| PyTorch | 2.9.1 (CPU wheel) | BSD-3-Clause | Reads PhoWhisper weights during the ggml conversion in `voice/asr/Dockerfile` only; not in the final image | https://github.com/pytorch/pytorch |
+| Transformers | 4.57.6 | Apache-2.0 | Loads PhoWhisper during the same conversion, build stage only | https://github.com/huggingface/transformers |
+| NumPy | 2.3.5 | BSD-3-Clause | Array library of the same conversion, build stage only | https://github.com/numpy/numpy |
+| Python | 3.12.14 (`python:3.12.14-slim-bookworm`) | PSF-2.0 | Runs the same conversion, build stage only | https://github.com/python/cpython |
 
 ## Fonts
 

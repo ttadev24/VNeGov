@@ -57,7 +57,7 @@ Thiết kế đầy đủ: [docs/design/2026-11-08-nguoi-dan-giong-noi-design.md
 - **Nguồn gốc dữ liệu, ghi rõ:**
   - PhoWhisper được tinh chỉnh trên 844 giờ từ bốn nguồn: phần tiếng Việt của Common Voice 14 (CC0), VIVOS (CC BY-NC-SA), VLSP 2020 và dữ liệu riêng của VinAI (bài báo arXiv 2406.02555). Trọng số được phát hành dưới BSD-3-Clause; dự án dùng trọng số, không phân phối dữ liệu.
   - VieNeu-TTS v3 được huấn luyện từ đầu trên khoảng 10.000 giờ tiếng Việt và tiếng Anh. Quy trình thu thập không công khai, bộ dữ liệu `VieNeu-TTS-10k-ENVI` bị khoá truy cập. Tác giả phát hành trọng số dưới Apache-2.0.
-- Phiên bản, tệp mô hình và tổng `sha256` được ghi vào `COPYRIGHT.md` và mục "Giấy phép" của README ở PR thêm từng dịch vụ.
+- Đã ghim ở lát nhận giọng nói (`voice/asr/Dockerfile`, `voice/asr/pins/small.*`): whisper.cpp v1.9.5 (commit `d1be6fd`, Dockerfile kiểm `git rev-parse`), PhoWhisper-small commit `a86b604` cùng `sha256` của bốn tệp tải về, bảng bộ lọc mel của openai/whisper commit `8609812` kèm `sha256`. Bước chuyển sang ggml dùng PyTorch 2.9.1 (CPU), Transformers 4.57.6, NumPy 2.3.5 chỉ ở tầng build, không nằm trong ảnh chạy. Gói Python ghim theo phiên bản, chưa ghim `sha256` từng bánh xe. Ghi ở `COPYRIGHT.md` và mục "Giấy phép" của README. VieNeu-TTS được ghim ở lát đọc to.
 
 ## Hệ quả
 
