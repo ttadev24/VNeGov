@@ -19,7 +19,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { spokenText } from './speech.js'
+import { spokenText, splitSentences } from './speech.js'
 
 const cases = JSON.parse(readFileSync(new URL('../eval/speech-cases.json', import.meta.url), 'utf8'))
 
@@ -34,4 +34,55 @@ test('spokenText is idempotent', () => {
 test('spokenText reads decomposed Vietnamese the same as composed', () => {
   const text = 'Căn cứ Nghị định 123/2015/NĐ-CP.'
   assert.equal(spokenText(text.normalize('NFD')), spokenText(text))
+})
+
+const pieces = (text) => splitSentences(text).map(({ start, end }) => text.slice(start, end))
+
+test('splits at full stops and keeps offsets', () => {
+  const text = 'Bạn đang hỏi về Phường Sài Gòn. Lệ phí là 50.000 đồng.'
+  assert.deepEqual(pieces(text), ['Bạn đang hỏi về Phường Sài Gòn.', 'Lệ phí là 50.000 đồng.'])
+})
+
+test('keeps offsets for decomposed Vietnamese', () => {
+  const text = 'Bạn đang hỏi về Phường Sài Gòn. Lệ phí là 50.000 đồng.'.normalize('NFD')
+  assert.deepEqual(pieces(text), ['Bạn đang hỏi về Phường Sài Gòn.'.normalize('NFD'), 'Lệ phí là 50.000 đồng.'.normalize('NFD')])
+})
+
+test('splits a long first sentence at a comma', () => {
+  const text = `${'a'.repeat(57)}, ${'b'.repeat(60)}.`
+  assert.deepEqual(pieces(text), [`${'a'.repeat(57)},`, `${'b'.repeat(60)}.`])
+  assert.equal(splitSentences(text)[0].end, 58)
+})
+
+test('leaves a short first sentence whole, and does not split at a comma inside a number', () => {
+  assert.deepEqual(pieces('Lệ phí là 1,5 triệu, miễn cho hộ nghèo.'), ['Lệ phí là 1,5 triệu, miễn cho hộ nghèo.'])
+})
+
+test('caps a sentence at 256 characters', () => {
+  const text = `${Array.from({ length: 40 }, (_, i) => `mục số ${i}`).join(', ')}.`
+  const got = pieces(text)
+  assert.ok(got.length > 1)
+  for (const p of got) assert.ok(p.length <= 256, p.length)
+  assert.equal(got.join(' ').replace(/\s+/g, ' '), text)
+})
+
+test('caps at 10 sentences and never reads past the tenth', () => {
+  const text = Array.from({ length: 15 }, (_, i) => `Câu thứ ${i + 1} có nội dung dài khoảng sáu mươi ký tự cho đủ.`).join(' ')
+  const got = pieces(text)
+  assert.equal(got.length, 10)
+  assert.ok(got.every((p) => p.length <= 256))
+  assert.ok(!got.join(' ').includes('Câu thứ 15'))
+})
+
+test('ignores bracketed markers when splitting', () => {
+  assert.deepEqual(pieces('Cần tờ khai [1]. Nộp tại phường [2].'), ['Cần tờ khai [1].', 'Nộp tại phường [2].'])
+})
+
+test('does not split after TP. and drops pieces without words', () => {
+  assert.deepEqual(pieces('Nộp tại TP. Hồ Chí Minh. ... !'), ['Nộp tại TP. Hồ Chí Minh.'])
+  assert.deepEqual(splitSentences('  \n '), [])
+})
+
+test('splits at line breaks', () => {
+  assert.deepEqual(pieces('Một\nHai'), ['Một', 'Hai'])
 })

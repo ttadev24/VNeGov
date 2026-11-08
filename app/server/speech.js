@@ -64,3 +64,63 @@ export function spokenText(text) {
     .replace(/ ([.,;:?!])/g, '$1')
     .trim()
 }
+
+const MAX_SENTENCE = 256 // what one call to the speech service takes
+const FIRST_SENTENCE = 80 // the first sound comes sooner when the first piece is short
+const MAX_SENTENCES = 10
+const COMMA = /,(?=\s)/g // a comma between numbers such as 1,5 is not a pause
+
+// Index just after the last comma inside text[from, to), else after the last space, else `to`.
+function cutBack(text, from, to) {
+  const window = text.slice(from, to)
+  const comma = [...window.matchAll(COMMA)].at(-1)
+  if (comma) return from + comma.index + 1
+  const space = window.lastIndexOf(' ')
+  return space > 0 ? from + space : to
+}
+
+/**
+ * Where to cut the text on screen into pieces to read: [{ start, end }] as string indexes into `text`, so that
+ * text.slice(start, end) is what is being read. Sentence ends are . ? ! and line breaks; a piece over 256 characters is cut
+ * at a comma; a first piece over about 80 is cut at a comma; at most 10 pieces and the tenth is cut short, never read past.
+ */
+export function splitSentences(text) {
+  const bounds = []
+  let from = 0
+  for (const m of text.matchAll(/\n|[.?!]+(?=\s|$)/g)) {
+    if (m[0] === '.' && /(?<![\p{L}])TP$/u.test(text.slice(0, m.index))) continue // "TP. Hồ Chí Minh" goes on
+    bounds.push([from, m[0] === '\n' ? m.index : m.index + m[0].length])
+    from = m.index + m[0].length
+  }
+  bounds.push([from, text.length])
+
+  const out = []
+  for (let [start, end] of bounds) {
+    while (/\s/.test(text[start] ?? '')) start++
+    while (end > start && /\s/.test(text[end - 1])) end--
+    if (!/[\p{L}\p{N}]/u.test(text.slice(start, end))) continue
+    if (!out.length && end - start > FIRST_SENTENCE) {
+      const limit = start + FIRST_SENTENCE + 1
+      const early = cutBack(text, start, limit)
+      const later = text.slice(limit, end).search(COMMA) // no comma in the first 80: take the first one after
+      const cut = text[early - 1] === ',' ? early : later < 0 ? end : limit + later + 1
+      if (cut < end) {
+        out.push({ start, end: cut })
+        start = cut
+        while (/\s/.test(text[start])) start++
+      }
+    }
+    while (end - start > MAX_SENTENCE) {
+      const cut = cutBack(text, start, start + MAX_SENTENCE)
+      out.push({ start, end: cut })
+      start = cut
+      while (/\s/.test(text[start])) start++
+    }
+    if (end > start) out.push({ start, end })
+  }
+  if (out.length <= MAX_SENTENCES) return out
+  const tenth = out[MAX_SENTENCES - 1]
+  const last = out.at(-1)
+  const end = last.end - tenth.start > MAX_SENTENCE ? cutBack(text, tenth.start, tenth.start + MAX_SENTENCE) : last.end
+  return [...out.slice(0, MAX_SENTENCES - 1), { start: tenth.start, end }]
+}
