@@ -56,6 +56,7 @@ services:
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8000}
     volumes:
       - ${REALM_FILE:-./platform/keycloak/realm-vnegov.json}:/opt/keycloak/data/import/realm-vnegov.json:ro
+      - ./platform/keycloak/theme:/opt/keycloak/themes:ro
     ports:
       - "${KEYCLOAK_PORT:-8080}:8080"
     depends_on:
