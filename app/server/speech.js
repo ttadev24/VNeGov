@@ -1,0 +1,66 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+
+// The text a person hears is not the text on screen: sea-g2p misreads document numbers ("04/2020/TT-BTP" becomes a date),
+// leading zeros, "TP." and bare dates, and it cannot say a form code or a URL. These are rewritten here; everything else
+// (money, full dates, times, UBND, CCCD, "Điều 16, khoản 1") is left to sea-g2p. design/2026-11-08-doc-to-design.md section 7.
+
+const TYPES = { 'NĐ': 'Nghị định', TT: 'Thông tư', NQ: 'Nghị quyết', 'QĐ': 'Quyết định', VBHN: 'văn bản hợp nhất' }
+const ORGS = {
+  CP: 'Chính phủ', TTg: 'Thủ tướng Chính phủ', BTP: 'Bộ Tư pháp', BTC: 'Bộ Tài chính', BCA: 'Bộ Công an', BNV: 'Bộ Nội vụ',
+  'HĐND': 'Hội đồng nhân dân', UBND: 'Uỷ ban nhân dân',
+}
+const SEE_SCREEN = '(xem trên màn hình)'
+const COUNTED = 'ngày|bản|bộ|tháng|giờ|phút|người|lần|trang|tờ' // nouns a leading zero in front of them is dropped for
+
+const orgName = (org) => ORGS[org] ?? org.replace(/^QH(\d+)$/, 'Quốc hội khoá $1')
+const typeBefore = (before, type) => new RegExp(`${type}(\\s+số)?\\s*$`, 'iu').test(before)
+
+// "Nghị định 123/2015/NĐ-CP" and friends: N/YYYY/TYPE-ORG, N/YYYY/QHn, N/TYPE-ORG (merged documents have no year).
+const DOC_NUMBER = /(?<![\p{L}\p{N}/])([Vv]ăn bản\s+)?(\d{1,4})\/(?:(\d{4})\/)?(\p{Lu}[\p{L}\d]*(?:-\p{Lu}[\p{L}\d]*)*)(?![\p{L}\p{N}-])/gu
+
+function documentNumber(match, prefix, number, year, code, offset, text) {
+  const [first, ...rest] = code.split('-')
+  const type = rest.length ? TYPES[first] : undefined
+  const org = type ? rest.join('-') : code
+  const known = /^QH\d+$/.test(org) || Object.hasOwn(ORGS, org)
+  const numbered = `số ${number}${year ? ` năm ${year}` : ''}`
+  if (!type && !known) return `${prefix ?? ''}${numbered} ${code}` // an unknown code is left for sea-g2p to spell
+  const before = prefix ? '' : text.slice(0, offset) // what is already said in front: "Nghị định", "số"
+  const head = type === TYPES.VBHN ? `${type} ` : (prefix ?? '') + (type && !typeBefore(before, type) ? `${type} ` : '')
+  const said = /số\s*$/iu.test(before) ? numbered.slice(3) : numbered
+  return `${head}${said} ${known ? `của ${orgName(org)}` : org}`
+}
+
+/** What to read aloud for a checked answer sentence: the text on screen with the parts sea-g2p cannot say rewritten. */
+export function spokenText(text) {
+  return String(text)
+    .normalize('NFC')
+    .replace(/\[[^\]]*\]/g, ' ') // citations such as [1], and cues such as [cười] that the model would act out
+    .replace(/(?:https?:\/\/|www\.)\S*[^\s.,;:!?)]/gu, SEE_SCREEN)
+    .replace(DOC_NUMBER, documentNumber)
+    .replace(/(?<![\p{L}\p{N}])TP\.\s*/gu, 'Thành phố ')
+    .replace(/(?<![\p{L}\p{N}])\p{Lu}{2,}(?:[/.-][\p{Lu}\d]+){2,}(?![\p{L}\p{N}])/gu, SEE_SCREEN) // form codes such as TP/HT-2020-KS.1
+    .replace(/(?<![\d/.,-])(\d{1,2})\/(\d{1,2})(?![\d/.,])/g, (m, d, mo, off, all) =>
+      Number(d) <= 31 && Number(mo) <= 12 ? `${/ngày\s*$/iu.test(all.slice(0, off)) ? '' : 'ngày '}${d} tháng ${mo}` : m)
+    .replace(new RegExp(`(?<![\\d/.,-])0(\\d)(?![\\d/.,])(\\s+(?:${COUNTED})(?![\\p{L}]))`, 'gu'), '$1$2')
+    .replace(/\s+/g, ' ')
+    .replace(/ ([.,;:?!])/g, '$1')
+    .trim()
+}
