@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 
 const DAY_MS = 86_400_000

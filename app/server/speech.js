@@ -16,11 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
-
-// The text a person hears is not the text on screen: sea-g2p misreads document numbers ("04/2020/TT-BTP" becomes a date),
-// leading zeros, "TP." and bare dates, and it cannot say a form code or a URL. These are rewritten here; everything else
-// (money, full dates, times, UBND, CCCD, "Điều 16, khoản 1") is left to sea-g2p. design/2026-11-08-doc-to-design.md section 7.
-
+// ============================================================================
 const TYPES = { 'NĐ': 'Nghị định', TT: 'Thông tư', NQ: 'Nghị quyết', 'QĐ': 'Quyết định', VBHN: 'văn bản hợp nhất' }
 const ORGS = {
   CP: 'Chính phủ', TTg: 'Thủ tướng Chính phủ', BTP: 'Bộ Tư pháp', BTC: 'Bộ Tài chính', BCA: 'Bộ Công an', BNV: 'Bộ Nội vụ',
@@ -48,7 +44,11 @@ function documentNumber(match, prefix, number, year, code, offset, text) {
   return `${head}${said} ${known ? `của ${orgName(org)}` : org}`
 }
 
-/** What to read aloud for a checked answer sentence: the text on screen with the parts sea-g2p cannot say rewritten. */
+/**
+ * What to read aloud for a checked answer sentence: the text on screen with the parts sea-g2p misreads rewritten.
+ * sea-g2p turns document numbers ("04/2020/TT-BTP") into dates and cannot say form codes or URLs; money, full dates, times,
+ * UBND, CCCD and "Điều 16, khoản 1" it reads well and are left alone. design/2026-11-08-doc-to-design.md section 7.
+ */
 export function spokenText(text) {
   return String(text)
     .normalize('NFC')
