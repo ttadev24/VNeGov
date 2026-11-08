@@ -31,7 +31,8 @@ Thiết kế đầy đủ: [docs/design/2026-11-08-nguoi-dan-giong-noi-design.md
 
 ## Quyết định
 
-- **ASR: PhoWhisper** của VinAI (BSD-3-Clause), tinh chỉnh từ Whisper cho tiếng Việt (WER trên VIVOS: 4,97% bản medium, 6,33% bản small, theo trang dự án). Chạy bằng **whisper.cpp** (MIT), build từ tag ghim; PhoWhisper được chuyển sang ggml khi build ảnh, tệp kiểm `sha256sum`. Kích cỡ mô hình chọn qua `ASR_MODEL`.
+- **ASR: Gipformer 1.5** (g-group-ai-lab, MIT), một mô hình Zipformer transducer 68 triệu tham số cho tiếng Việt, bản int8 (73 MB). Chạy bằng **sherpa-onnx** (Apache-2.0) trong một dịch vụ Python nhỏ (`voice/asr/server.py`, `POST /transcribe` nhận WAV 16 kHz mono). Mô hình đứng đầu bảng so sánh của chính tác giả trên bộ thử hành chính công (lỗi từ 14,8% so với 41,5% của PhoWhisper-small và 34,8% của PhoWhisper-medium) và trên ba bộ thử tổng đài. Giải mã 2,4 giây âm thanh mất 19 ms trên CPU Mac arm64 (PhoWhisper-small qua whisper.cpp mất 2.800 ms cho cùng tệp), nên BFF giải mã lại toàn bộ âm thanh đã nghe mỗi nửa giây và người dùng thấy chữ hiện dần lúc nói.
+- **Nhận trực tiếp qua WebSocket** (`GET /public/transcribe/live`, thư viện `@fastify/websocket`, MIT): trình duyệt gửi khung PCM 16 kHz; BFF gom lại và cứ 0,5 giây gửi về chữ của toàn bộ phần đã nghe (`partial`), rồi chữ cuối (`final`) khi người dùng dừng. Không dùng mô hình streaming thật vì mô hình streaming tiếng Việt tốt nhất (Zipformer-30M-RNNT-Streaming-6000h của hynt) mang giấy phép CC-BY-NC-ND, không thuộc OSI.
 - **TTS: VieNeu-TTS v3** (Apache-2.0 cho cả mã và trọng số). Mặc định bản **Nano** (ONNX, chạy CPU); bản **Turbo** bật qua overlay GPU. Chọn qua `TTS_MODEL`. Chỉ dùng giọng có sẵn; không mở tính năng nhân bản giọng ra người dùng.
 - Hai dịch vụ `asr`, `tts` **bật sẵn**, chỉ nghe trong mạng Docker, không mở cổng ra máy chủ. GPU là overlay; `compose.no-voice.yml` tắt cả hai. Ảnh build từ Dockerfile trong repo, phiên bản ghim.
 - BFF gọi hai dịch vụ qua hai hàng đợi riêng (`createQueue` của `app/server/llmQueue.js`), tách khỏi hàng LLM. TTS chỉ đọc văn bản server đã giữ sau kiểm tra trích dẫn và con số (spec mục 4); không có endpoint đọc chữ tùy ý.
@@ -40,8 +41,11 @@ Thiết kế đầy đủ: [docs/design/2026-11-08-nguoi-dan-giong-noi-design.md
 
 | Ứng viên | Giấy phép (kiểm upstream 08/11/2026) | Kết luận |
 |---|---|---|
-| Whisper large-v3 / large-v3-turbo (OpenAI) | MIT | Dùng được; tiếng Việt kém PhoWhisper, nhất là giọng địa phương. Giữ làm phương án đổi qua `ASR_MODEL` |
-| faster-whisper / CTranslate2 | MIT | Không có bánh xe CUDA cho aarch64; whisper.cpp chạy CPU cả hai kiến trúc |
+| PhoWhisper small / medium / large (VinAI) | BSD-3-Clause | **Bỏ sau khi thử**: bản đầu của lát này dùng PhoWhisper-small qua whisper.cpp, người dùng thấy chưa chính xác và chậm (đợi hết câu mới ra chữ). Bảng so sánh của Gipformer cho thấy cả bản medium và large cũng kém xa trên hành chính công |
+| Whisper large-v3 / large-v3-turbo (OpenAI), faster-whisper | MIT | Không dùng: tiếng Việt kém PhoWhisper, và Whisper không hợp để giải mã lặp lại mỗi nửa giây |
+| hynt Zipformer-30M-RNNT (streaming và không streaming) | CC-BY-NC-ND-4.0 | **Loại**: không thuộc OSI |
+| zzasdf `viet_iter3_pseudo_label` (Zipformer) | Apache-2.0 | Chưa so sánh được: không có số đo trong cùng bảng; giữ làm phương án dự phòng |
+| NVIDIA parakeet-ctc-0.6b-Vietnamese, Qwen3-ASR | Giấy phép NVIDIA / Apache-2.0 | Nặng hơn nhiều (600 triệu đến 1,7 tỷ tham số) mà kém Gipformer trên hành chính công |
 | Piper `vi_VN-vais1000-medium` | Kho giọng MIT; dữ liệu VAIS-1000 CC-BY-4.0 | **Loại**: thẻ mô hình ghi tinh chỉnh từ giọng `lessac`, mà dữ liệu Blizzard 2013 của `lessac` chỉ cho mục đích nghiên cứu (rhasspy/piper discussion #271) |
 | Piper `vi_VN-vivos-x_low` | Dữ liệu VIVOS CC BY-NC-SA | **Loại**: không cho thương mại |
 | Piper bản mới (`OHF-Voice/piper1-gpl`) | GPL-3.0 (do espeak-ng) | Không cần, vì giọng tiếng Việt đã loại ở trên |
@@ -52,16 +56,18 @@ Thiết kế đầy đủ: [docs/design/2026-11-08-nguoi-dan-giong-noi-design.md
 
 ## Giấy phép
 
-- PhoWhisper: BSD-3-Clause (kho `VinAIResearch/PhoWhisper` và trang mô hình `vinai/PhoWhisper-*`). Whisper gốc: MIT. whisper.cpp: MIT.
+- Gipformer 1.5: MIT (thẻ mô hình `g-group-ai-lab/gipformer1.5-68M-rnnt` và kho `ggroup-ai-lab/gipformer`). sherpa-onnx và sherpa-onnx-core 2.0.1: Apache-2.0 (siêu dữ liệu PyPI và tệp LICENSE của dự án). NumPy 2.3.5: BSD-3-Clause.
 - VieNeu-TTS: Apache-2.0 (kho `pnnbao97/VieNeu-TTS` và trang mô hình `pnnbao-ump/VieNeu-TTS-v3-*`). Bộ chuyển chữ sang âm vị `sea-g2p`: Apache-2.0. Bộ mã hoá âm thanh MOSS-Audio-Tokenizer-Nano: Apache-2.0. VieNeu không dùng espeak-ng nên không kéo theo GPL.
 - **Nguồn gốc dữ liệu, ghi rõ:**
-  - PhoWhisper được tinh chỉnh trên 844 giờ từ bốn nguồn: phần tiếng Việt của Common Voice 14 (CC0), VIVOS (CC BY-NC-SA), VLSP 2020 và dữ liệu riêng của VinAI (bài báo arXiv 2406.02555). Trọng số được phát hành dưới BSD-3-Clause; dự án dùng trọng số, không phân phối dữ liệu.
+  - Gipformer: tác giả phát hành trọng số dưới MIT nhưng **không công bố bộ dữ liệu huấn luyện** (thẻ mô hình và README không nêu). Đây là điểm chưa kiểm được từ nguồn gốc; ghi lại để đội biết, và tác giả mô hình chịu trách nhiệm về giấy phép dữ liệu của mình. Nếu sau này phát hiện dữ liệu huấn luyện vi phạm thì đổi sang mô hình dự phòng qua `voice/asr/pins/`.
   - VieNeu-TTS v3 được huấn luyện từ đầu trên khoảng 10.000 giờ tiếng Việt và tiếng Anh. Quy trình thu thập không công khai, bộ dữ liệu `VieNeu-TTS-10k-ENVI` bị khoá truy cập. Tác giả phát hành trọng số dưới Apache-2.0.
-- Đã ghim ở lát nhận giọng nói (`voice/asr/Dockerfile`, `voice/asr/pins/small.*`): whisper.cpp v1.9.5 (commit `d1be6fd`, Dockerfile kiểm `git rev-parse`), PhoWhisper-small commit `a86b604` cùng `sha256` của bốn tệp tải về, bảng bộ lọc mel của openai/whisper commit `8609812` kèm `sha256`. Bước chuyển sang ggml dùng PyTorch 2.9.1 (CPU), Transformers 4.57.6, NumPy 2.3.5 chỉ ở tầng build, không nằm trong ảnh chạy. Gói Python ghim theo phiên bản, chưa ghim `sha256` từng bánh xe. Ghi ở `COPYRIGHT.md` và mục "Giấy phép" của README. VieNeu-TTS được ghim ở lát đọc to.
+- Đã ghim (`voice/asr/`): commit mô hình `dd9227d` cùng `sha256` của bốn tệp tải về (`pins/gipformer.sha256`); mọi gói Python (sherpa-onnx, sherpa-onnx-core, numpy) cài bằng `pip --require-hashes` với hash của từng bánh xe linux amd64 và arm64 (`requirements.txt`); ảnh nền `python:3.12.14-slim-bookworm`. Ghi ở `COPYRIGHT.md` và mục "Giấy phép" của README. VieNeu-TTS được ghim ở lát đọc to.
 
 ## Hệ quả
 
-- Nhận và đọc đều chạy CPU khi không có GPU: chậm hơn nhưng lệnh cài README vẫn chạy. Độ trễ và RAM trên GX10 chưa đo; mặc định thận trọng (Nano, concurrency 1). Khi đo xong thì cập nhật ADR này và [ADR 0011](0011-arm64-va-mo-hinh.md).
+- Nhận giọng nói chạy CPU, nhẹ (khoảng 200 MB RAM, giải mã vài giây âm thanh trong chưa đầy 0,1 giây trên Mac arm64), nên lệnh cài README chạy được cả khi không có GPU. Chưa đo trên GX10 và chưa đo khi nhiều người nói cùng lúc; mỗi người nói tạo một lượt giải mã mỗi 0,5 giây qua hàng đợi `ASR_CONCURRENCY` (mặc định 1). Khi đo xong thì cập nhật ADR này và [ADR 0011](0011-arm64-va-mo-hinh.md).
+- Mô hình ra chữ HOA không dấu câu; BFF đổi thành chữ thường, viết hoa chữ đầu. Tên riêng và từ chuyên môn có thể sai, nên người dùng luôn được sửa chữ trước khi gửi.
+- Dịch vụ `asr` là mã Python của dự án (`voice/asr/server.py`, khoảng 70 dòng), không phải image có sẵn của bên thứ ba.
 - Ảnh `asr` và `tts` làm lần tải và build đầu dài hơn. Máy yếu tắt được bằng `compose.no-voice.yml`; giao diện tự ẩn micro và nút đọc to khi vắng dịch vụ.
 - Micro trên điện thoại chỉ chạy qua HTTPS. Không có HTTPS thì người dân vẫn gõ phím và vẫn nghe đọc to.
 - Đổi mô hình là đổi biến môi trường và tệp ghim, không sửa mã. Mô hình mới phải qua lại bảng giấy phép ở trên.

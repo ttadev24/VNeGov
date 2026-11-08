@@ -62,10 +62,10 @@ Ngoài phạm vi M08:
 ## 4. Luồng giọng nói
 
 ```text
-chạm micro ─► MediaRecorder ─► POST /public/transcribe ─► chữ đã nghe (sửa được)
-                                    │ asr (hàng đợi riêng)          │ gửi
-                                    ▼                               ▼
-                               PhoWhisper              POST /public/ask (không đổi lõi)
+chạm micro ─► AudioWorklet ─► WebSocket /public/transcribe/live ─► chữ hiện dần (sửa được)
+   (âm thanh 16 kHz liên tục)     │ mỗi 0,5 giây: asr (hàng đợi riêng)   │ gửi
+                                  ▼                                       ▼
+                          Gipformer / sherpa-onnx           POST /public/ask (không đổi lõi)
                                                                     │ kiểm trích dẫn + số
                                                                     ▼
                                             { kind, text, citations, speechId }
@@ -77,7 +77,7 @@ chạm micro ─► MediaRecorder ─► POST /public/transcribe ─► chữ đ
 ```
 
 - **Chạm để nói**: chạm bắt đầu, chạm lần nữa để dừng; tự dừng khi im lặng khoảng 2 giây hoặc sau 30 giây. Nút dùng được bằng bàn phím (Enter/Space), có nhãn trạng thái bằng chữ.
-- Chữ đã nghe hiện trong ô nhập để người hỏi **sửa trước khi gửi**; ô gõ phím luôn có. Bản chữ chịu giới hạn 500 ký tự như `/public/ask`.
+- **Chữ hiện dần lúc đang nói**: cứ 0,5 giây BFF gửi về chữ của toàn bộ phần đã nghe (chữ cũ có thể được sửa khi có thêm ngữ cảnh), và khi người dùng dừng thì chữ cuối thay vào. Chữ hiện trong ô nhập để người hỏi **sửa trước khi gửi**; ô gõ phím luôn có. Bản chữ chịu giới hạn 500 ký tự như `/public/ask`.
 - **Không phải secure context** (HTTP qua IP, không phải `localhost`) hoặc dịch vụ giọng nói vắng: ẩn micro và nút đọc to, hiện một dòng giải thích; gõ phím vẫn chạy.
 - *(người viết)* `/public/transcribe` nhận `audio/*`, giới hạn kích thước và độ dài, rate limit theo IP (sau proxy dùng `TRUST_PROXY`).
 - *(người viết)* **TTS chỉ đọc văn bản server đã giữ**: `/public/ask` lưu văn bản được phép đọc kèm `speechId` ngẫu nhiên, sống ngắn, trong bộ nhớ có hạn; `/public/speech/:speechId` chỉ nhận id đó. Văn bản được phép đọc là:
@@ -90,7 +90,7 @@ chạm micro ─► MediaRecorder ─► POST /public/transcribe ─► chữ đ
 
 Chi tiết và giấy phép: [ADR 0016](../adr/0016-giong-noi-tai-cho.md).
 
-- **ASR: PhoWhisper** (VinAI, BSD-3-Clause), chạy bằng **whisper.cpp** (MIT) *(người viết)*; PhoWhisper được chuyển sang định dạng ggml khi build ảnh, tệp kiểm `sha256sum`.
+- **ASR: Gipformer 1.5** (g-group-ai-lab, MIT) chạy bằng **sherpa-onnx** (Apache-2.0) trong dịch vụ `voice/asr/server.py` *(người viết; thay PhoWhisper sau lần thử đầu, xem ADR 0016)*.
 - **TTS: VieNeu-TTS v3** (Apache-2.0). Mặc định bản **Nano** (ONNX, CPU) *(người viết)*; Turbo bật qua overlay GPU. Chỉ dùng giọng có sẵn; không mở tính năng nhân bản giọng.
 - **Bật sẵn** trong lệnh cài README: hai dịch vụ `asr`, `tts` chạy CPU trên amd64 và arm64; GPU là overlay như `app/compose.gpu.yml`; `compose.no-voice.yml` (theo mẫu `compose.no-llm.yml`) để tắt. `smoke.sh` kiểm cả hai.
 - Chỉ nghe trong mạng Docker, không mở cổng ra máy chủ. Ảnh build từ Dockerfile trong repo, phiên bản ghim. Mô hình chọn qua `ASR_MODEL`, `TTS_MODEL`; `mem_limit` qua `.env` *(người viết)*.
