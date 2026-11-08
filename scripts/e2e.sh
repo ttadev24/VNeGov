@@ -75,6 +75,26 @@ check "assistant: question too long" 400 "$(curl -s -o /dev/null -w '%{http_code
 codes=$(for _ in $(seq 11); do curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' -d '{}' "$PUB/public/ask"; done)
 check "assistant: rate limited within a minute" 429 "$(tail -1 <<<"$codes")"
 
+# Speech recognition runs only when the asr service is up (compose.no-voice.yml turns it off).
+voice=$(curl -s "$PUB/public/voice")
+if [ "$(jq -r .asr <<<"$voice")" = true ]; then
+  transcribe() { curl -s -o "${2:-/dev/null}" -w '%{http_code}' -X POST -H "Content-Type: $1" --data-binary @- "$PUB/public/transcribe"; }
+  silence() { printf 'RIFF\x24\x7d\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x80\x3e\x00\x00\x00\x7d\x00\x00\x02\x00\x10\x00data\x00\x7d\x00\x00'; head -c 32000 /dev/zero; }
+  check "voice: a body of another type is refused" 415 "$(echo hello | transcribe application/octet-stream)"
+  check "voice: audio in the wrong format is refused" 400 "$(echo hello | transcribe audio/wav)"
+  check "voice: silence gives no text" 422 "$(silence | transcribe audio/wav)"
+  if [ -f app/eval/audio/khai-sinh.wav ]; then
+    heard=$(mktemp)
+    check "voice: the sample question is recognised" 200 "$(transcribe audio/wav "$heard" < app/eval/audio/khai-sinh.wav)"
+    check "voice: the recognised text mentions khai sinh" true "$(jq -r '.text | ascii_downcase | contains("khai sinh")' "$heard")"
+    rm -f "$heard"
+  else
+    echo "ok   voice: sample recognition skipped, app/eval/audio/khai-sinh.wav is missing"
+  fi
+else
+  echo "ok   voice: skipped, speech recognition is off"
+fi
+
 # Filing: dan.an files a birth registration for ward 26740 and sees it being processed.
 post() { curl -s -X POST -H "Authorization: Bearer $(tok "$1")" -H 'Content-Type: application/json' -d "$3" "$APP$2"; } # user path body
 check "public services: khai sinh is published" 1 "$(curl -s "$PUB/public/services" | jq '[.[] | select(.code == "1.001193")] | length')"
