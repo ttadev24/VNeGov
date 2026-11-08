@@ -124,3 +124,11 @@ export function splitSentences(text) {
   const end = last.end - tenth.start > MAX_SENTENCE ? cutBack(text, tenth.start, tenth.start + MAX_SENTENCE) : last.end
   return [...out.slice(0, MAX_SENTENCES - 1), { start: tenth.start, end }]
 }
+
+/** The pieces of an answer to read, each with its place in the text and a signed token for its words: [{ start, end, token }]. */
+export function speechFor(text, signer) {
+  return splitSentences(text)
+    .map(({ start, end }) => ({ start, end, spoken: spokenText(text.slice(start, end)) }))
+    .filter(({ spoken }) => /[\p{L}\p{N}]/u.test(spoken))
+    .map(({ start, end, spoken }) => ({ start, end, token: signer.sign(spoken) }))
+}
