@@ -195,7 +195,7 @@ Lỗi từ bước 1 đến 5 ghi một sự kiện `tu-choi` kèm lý do. Mỗi
 
 ## Địa chỉ công khai
 
-URL trong mã QR và gốc URI dữ liệu liên kết lấy từ `PUBLIC_URL` (mặc định `http://localhost:8000`). QR được ghi lúc cấp giấy: đổi `PUBLIC_URL` không đổi QR của các giấy đã cấp. Đưa lên Internet (HTTPS, tên miền, Keycloak production, bật xác thực S3) chưa nằm trong phạm vi hiện tại.
+URL trong mã QR và gốc URI dữ liệu liên kết lấy từ `PUBLIC_URL` (mặc định `http://localhost:8000`). QR được ghi lúc cấp giấy: đổi `PUBLIC_URL` không đổi QR của các giấy đã cấp. Đưa lên Internet (HTTPS, tên miền, Keycloak production) chưa nằm trong phạm vi hiện tại.
 
 ## Quyết định công nghệ
 
