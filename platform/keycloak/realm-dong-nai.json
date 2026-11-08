@@ -1,5 +1,6 @@
 {
   "realm": "vnegov",
+  "loginTheme": "vnegov-dong-nai",
   "enabled": true,
   "registrationAllowed": false,
   "roles": {

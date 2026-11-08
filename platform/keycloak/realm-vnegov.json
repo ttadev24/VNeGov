@@ -1,5 +1,6 @@
 {
   "realm": "vnegov",
+  "loginTheme": "vnegov",
   "enabled": true,
   "registrationAllowed": false,
   "roles": {
