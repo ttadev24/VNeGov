@@ -41,6 +41,36 @@ initialize "mounts" {
   }
 }
 
+# The system secrets the app reads at start-up instead of getting them in its container environment (ADR 0014).
+initialize "secrets" {
+  request "app" {
+    operation = "update"
+    path      = "kv/data/app"
+    data = {
+      data = {
+        bff_client_secret = {
+          eval_source     = "env"
+          eval_type       = "string"
+          env_var         = "BFF_CLIENT_SECRET"
+          require_present = true
+        }
+        s3_access_key = {
+          eval_source     = "env"
+          eval_type       = "string"
+          env_var         = "S3_ACCESS_KEY"
+          require_present = true
+        }
+        s3_secret_key = {
+          eval_source     = "env"
+          eval_type       = "string"
+          env_var         = "S3_SECRET_KEY"
+          require_present = true
+        }
+      }
+    }
+  }
+}
+
 initialize "approle" {
   request "enable" {
     operation = "update"

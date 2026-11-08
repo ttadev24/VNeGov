@@ -29,7 +29,7 @@ add() { [ -n "$(get "$1")" ] || echo "$1=$2" >> .env; }
 
 for name in POSTGRES_PASSWORD AUTHENTICATOR_PASSWORD KEYCLOAK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD \
   GATEWAY_CLIENT_SECRET BFF_CLIENT_SECRET DEMO_USER_PASSWORD \
-  FLOWABLE_DB_PASSWORD FLOWABLE_ADMIN_PASSWORD; do
+  FLOWABLE_DB_PASSWORD FLOWABLE_ADMIN_PASSWORD S3_ACCESS_KEY S3_SECRET_KEY; do
   add "$name" "$(rand)"
 done
 # Quoted: the value has a space, and the scripts `source` this file.
