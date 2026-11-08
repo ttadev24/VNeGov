@@ -103,12 +103,20 @@ services:
 
   storage:
     image: chrislusf/seaweedfs:3.80
-    # each bucket grows 7 volumes; the 30GB default limit reserves ~1GB of disk per volume
-    command: server -dir=/data -s3 -s3.port=8333 -master.volumeSizeLimitMB=64
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?run scripts/init-env.sh}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?run scripts/init-env.sh}
+    # S3 needs a signature from the app's identity, which can reach the attachments bucket only. The identity file is
+    # written at start from .env, so no key sits in the repository. Each bucket grows 7 volumes; the 30GB default limit
+    # reserves ~1GB of disk per volume.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        printf '{"identities":[{"name":"app","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin:attachments","Read:attachments","Write:attachments","List:attachments"]}]}' "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" > /tmp/s3.json
+        exec weed server -dir=/data -s3 -s3.port=8333 -s3.config=/tmp/s3.json -master.volumeSizeLimitMB=64
     volumes:
       - s3data:/data
-    # shortcut: S3 runs without its own auth and is reachable only from inside the network
-    # and from this machine; add an S3 identity config before exposing it anywhere.
     ports:
       - "127.0.0.1:${S3_PORT:-8333}:8333"
 
@@ -122,6 +130,10 @@ services:
       BAO_APP_ROLE_ID: ${BAO_APP_ROLE_ID:?run scripts/init-env.sh}
       BAO_APP_SECRET_ID: ${BAO_APP_SECRET_ID:?run scripts/init-env.sh}
       OPENBAO_OWNS_ROOT: ${OPENBAO_OWNS_ROOT:-true}
+      # Written to kv/app on the first start only (platform/openbao/init.hcl); the app reads them from there.
+      BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?run scripts/init-env.sh}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?run scripts/init-env.sh}
     volumes:
       - ./platform/openbao:/openbao/config:ro
       - openbao:/openbao/file

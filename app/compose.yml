@@ -68,7 +68,6 @@ services:
       SEED_SERVICES: ${SEED_SERVICES:-true}
       NATIONAL_SOURCE_URL: ${NATIONAL_SOURCE_URL:-}
       VERIFY_PDF_MAX_MB: ${VERIFY_PDF_MAX_MB:-5}
-      BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
       EMBED_MODEL: ${EMBED_MODEL:-bge-m3}

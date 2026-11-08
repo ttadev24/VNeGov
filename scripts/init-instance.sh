@@ -83,6 +83,8 @@ make_env() {
   add_key "$id" "OPENBAO_SEAL_KEY=$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
   add_key "$id" "BAO_APP_ROLE_ID=$(rand)"
   add_key "$id" "BAO_APP_SECRET_ID=$(rand)"
+  add_key "$id" "S3_ACCESS_KEY=$(rand)"
+  add_key "$id" "S3_SECRET_KEY=$(rand)"
   while IFS= read -r line; do
     [ -z "$line" ] || add_key "$id" "$line"
   done <<< "$extra"

@@ -80,6 +80,7 @@ check "vault: the app logs in with its AppRole" true "$(app_bao token lookup -fo
 denied() { local out; out=$(app_bao write "$1" common_name=x) || true; grep -q 'Code: 403' <<<"$out" && echo 403 || echo allowed; }
 check "vault: the app cannot have a key issued out of OpenBao" 403 "$(denied pki-tinh/issue/vnegov-la)"
 check "vault: the app cannot sign past the role's names" 403 "$(denied pki-tinh/sign-verbatim)"
+check "vault: the app reads its three system secrets from kv/app" "bff_client_secret s3_access_key s3_secret_key" "$(app_bao read -format=json kv/data/app | jq -r '.data.data | keys | join(" ")')"
 
 # Tier 1 alone (CI) runs no app; with Tier 2 the catalog is signed once the app has built its certificate tree, which answers 503 until then.
 if docker compose --env-file "$ENV_FILE" ps --status running --services | grep -qx app; then
@@ -95,9 +96,23 @@ if docker compose --env-file "$ENV_FILE" ps --status running --services | grep -
   rm -rf "$catalog_dir"
 fi
 
-bucket="smoke-$RANDOM"
-code -X PUT "http://localhost:${S3_PORT:-8333}/$bucket" >/dev/null
-echo hello | curl -s -o /dev/null -X PUT --data-binary @- "http://localhost:${S3_PORT:-8333}/$bucket/hello.txt"
-check "storage: S3 put/get" hello "$(curl -s "http://localhost:${S3_PORT:-8333}/$bucket/hello.txt")"
+# S3 needs the app's signed identity, which reaches the attachments bucket only (docker-compose.yml, storage).
+S3="http://localhost:${S3_PORT:-8333}"
+s3() { curl -s --aws-sigv4 'aws:amz:us-east-1:s3' --user "$S3_ACCESS_KEY:$S3_SECRET_KEY" "$@"; }
+object="smoke/hello-$RANDOM.txt"
+echo hello | s3 -o /dev/null -X PUT --data-binary @- "$S3/attachments/$object"
+check "storage: S3 put/get with the app identity" hello "$(s3 "$S3/attachments/$object")"
+check "storage: S3 refuses an unsigned request" 403 "$(code "$S3/attachments/$object")"
+check "storage: S3 refuses a wrong secret" 403 "$(code --aws-sigv4 'aws:amz:us-east-1:s3' --user "$S3_ACCESS_KEY:not-the-secret" "$S3/attachments/$object")"
+check "storage: the app identity cannot create another bucket" 403 "$(s3 -o /dev/null -w '%{http_code}' -X PUT "$S3/smoke-$RANDOM")"
+s3 -o /dev/null -X DELETE "$S3/attachments/$object"
+
+# The app gets its secrets from OpenBao, so none of them sits in its container environment.
+if docker compose --env-file "$ENV_FILE" ps --status running --services | grep -qx app; then
+  app_env=$(docker compose --env-file "$ENV_FILE" exec -T app printenv)
+  for name in BFF_CLIENT_SECRET S3_ACCESS_KEY S3_SECRET_KEY; do
+    check "secrets: $name is not in the app container" 0 "$(grep -c "^$name=" <<<"$app_env" || true)"
+  done
+fi
 
 exit $fail
