@@ -30,7 +30,8 @@ async function post(messages, tools) {
   const res = await fetch(`${LLM_URL}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: MODEL, messages, tools, temperature: 0.2 }),
+    // Optional, e.g. LLM_REASONING_EFFORT=none turns thinking off for reasoning models such as qwen3:8b; read per call.
+    body: JSON.stringify({ model: MODEL, messages, tools, temperature: 0.2, reasoning_effort: process.env.LLM_REASONING_EFFORT || undefined }),
     signal: AbortSignal.timeout(60_000),
   })
   if (!res.ok) throw new Error(`LLM HTTP ${res.status}`)
