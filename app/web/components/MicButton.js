@@ -23,7 +23,7 @@ import { encodeWav, rms, createSilenceTracker } from '../lib/wav.js'
 
 const RATE = 16000
 const MAX_SAMPLES = 30 * RATE
-const LABEL = { idle: 'Bấm để nói', listening: 'Đang nghe… bấm để dừng', sending: 'Đang nhận giọng…' }
+const LABEL = { idle: 'Bấm để nói', starting: 'Đang mở micro…', listening: 'Đang nghe… bấm để dừng', sending: 'Đang nhận giọng…' }
 
 /** Whatever the browser recorded (webm, mp4, ogg) becomes the 16 kHz mono samples the server accepts. */
 async function toSamples(blob) {
@@ -50,15 +50,17 @@ export default function MicButton({ onText, onStatus, disabled }) {
   const [mode, setMode] = useState('hidden') // hidden | ready
   const [phase, setPhase] = useState('idle') // idle | listening | sending
   const live = useRef(null) // { recorder, stream, ctx, frame, tracker }
+  const opening = useRef(false) // a tap is waiting for the microphone; a second tap must not open another
+  const gone = useRef(false) // the page was left; nothing may record or send any more
 
   useEffect(() => {
-    let gone = false
+    gone.current = false
     publicApi('/voice').then((v) => {
-      if (gone || !v.asr) return
+      if (gone.current || !v.asr) return
       if (window.isSecureContext && navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') setMode('ready')
       else onStatus('Micro cần kết nối an toàn (HTTPS). Bạn vẫn gõ câu hỏi được.')
     }, () => {})
-    return () => { gone = true; release() }
+    return () => { gone.current = true; release() }
   }, [])
 
   function release() {
@@ -66,40 +68,51 @@ export default function MicButton({ onText, onStatus, disabled }) {
     live.current = null
     if (!s) return
     cancelAnimationFrame(s.frame)
+    s.recorder.onstop = null // a recording that is dropped must not be decoded and sent
     if (s.recorder.state !== 'inactive') s.recorder.stop()
     s.stream.getTracks().forEach((t) => t.stop())
     s.ctx.close()
   }
 
   async function start() {
+    if (opening.current || live.current) return
+    opening.current = true
+    setPhase('starting')
     onStatus('')
-    let stream
+    let ctx = null
+    let stream = null
     try {
+      ctx = new AudioContext() // made inside the tap: iOS Safari starts a context made later suspended, and it would hear nothing
+      ctx.resume()
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-    } catch {
-      onStatus('Bạn chưa cho phép dùng micro.')
-      return
+      if (gone.current) throw new Error('left')
+      const analyser = ctx.createAnalyser()
+      ctx.createMediaStreamSource(stream).connect(analyser)
+      const level = new Float32Array(analyser.fftSize)
+      const recorder = new MediaRecorder(stream)
+      const chunks = []
+      const tracker = createSilenceTracker()
+      const state = { recorder, stream, ctx, frame: 0, tracker }
+      recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data)
+      recorder.onstop = () => finish(new Blob(chunks, { type: recorder.mimeType }), tracker.heardSpeech())
+      const tick = (now) => {
+        analyser.getFloatTimeDomainData(level)
+        if (tracker.update(rms(level), now) === 'stop') stop()
+        else state.frame = requestAnimationFrame(tick)
+      }
+      live.current = state
+      recorder.start()
+      setPhase('listening')
+      onStatus(LABEL.listening)
+      state.frame = requestAnimationFrame(tick)
+    } catch (e) {
+      stream?.getTracks().forEach((t) => t.stop())
+      ctx?.close()
+      setPhase('idle')
+      if (!gone.current) onStatus(e?.name === 'NotAllowedError' ? 'Bạn chưa cho phép dùng micro.' : 'Không bật được micro, bạn hãy gõ câu hỏi.')
+    } finally {
+      opening.current = false
     }
-    const ctx = new AudioContext()
-    const analyser = ctx.createAnalyser()
-    ctx.createMediaStreamSource(stream).connect(analyser)
-    const level = new Float32Array(analyser.fftSize)
-    const recorder = new MediaRecorder(stream)
-    const chunks = []
-    const tracker = createSilenceTracker()
-    const state = { recorder, stream, ctx, frame: 0, tracker }
-    recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data)
-    recorder.onstop = () => finish(new Blob(chunks, { type: recorder.mimeType }), tracker.heardSpeech())
-    const tick = (now) => {
-      analyser.getFloatTimeDomainData(level)
-      if (tracker.update(rms(level), now) === 'stop') stop()
-      else state.frame = requestAnimationFrame(tick)
-    }
-    live.current = state
-    recorder.start()
-    setPhase('listening')
-    onStatus(LABEL.listening)
-    state.frame = requestAnimationFrame(tick)
   }
 
   function stop() {
@@ -111,6 +124,7 @@ export default function MicButton({ onText, onStatus, disabled }) {
 
   async function finish(blob, heard) {
     release()
+    if (gone.current) return
     if (!heard) {
       setPhase('idle')
       onStatus('Chưa nghe thấy tiếng, bạn thử lại nhé.')
@@ -124,7 +138,8 @@ export default function MicButton({ onText, onStatus, disabled }) {
       onStatus('')
       onText(text)
     } catch (e) {
-      onStatus(e.message)
+      // Messages with a status come from our server in Vietnamese; anything else (network, decoding) is a browser message.
+      onStatus(e.status ? e.message : 'Chưa nhận được giọng nói, bạn hãy gõ câu hỏi')
     }
     setPhase('idle')
   }
@@ -132,7 +147,7 @@ export default function MicButton({ onText, onStatus, disabled }) {
   if (mode !== 'ready') return null
   const listening = phase === 'listening'
   return (
-    <button type="button" className={`mic${listening ? ' on' : ''}`} aria-pressed={listening} aria-label={LABEL[phase]} disabled={disabled || phase === 'sending'} onClick={listening ? stop : start}>
+    <button type="button" className={`mic${listening ? ' on' : ''}`} aria-pressed={listening} aria-label={LABEL[phase]} disabled={disabled || phase === 'sending' || phase === 'starting'} onClick={listening ? stop : start}>
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
       </svg>
