@@ -24,6 +24,7 @@ import { asr as speechRecognition, wavFromPcm } from './voice.js'
 
 const HEALTH_TTL_MS = 30_000
 const CALL_TIMEOUT_MS = 60_000
+const REJECT_TTL_MS = 60_000
 const BUSY = 'Máy đọc đang bận, mời bạn đọc trên màn hình'
 const NOT_CHECKED = 'Câu này mời bạn đọc trên màn hình'
 
@@ -73,6 +74,7 @@ export function pcm48to16(pcm) {
 export function createTts({ url, fetch: fetchFn = fetch, enqueue, asr, maxWer, retries, cacheBytes = 20_000_000, log = (l) => console.warn(JSON.stringify(l)) }) {
   let health = { at: 0, ok: false }
   const cache = new Map() // sha256(spoken) -> { pcm, pinned }, oldest first
+  const rejected = new Map() // sha256(spoken) -> when it may be tried again: replaying a failing token must not cost a full round of tts and asr each time
   let held = 0
 
   const remember = (key, pcm, pinned = false) => {
@@ -88,10 +90,11 @@ export function createTts({ url, fetch: fetchFn = fetch, enqueue, asr, maxWer, r
   const post = async (path, text, signal) => {
     try {
       const res = await fetchFn(`${url}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), signal: AbortSignal.any([AbortSignal.timeout(CALL_TIMEOUT_MS), ...(signal ? [signal] : [])]) })
+      if (res.status >= 400 && res.status < 500) throw new HttpError(422, NOT_CHECKED) // the service refused this very sentence (too long)
       if (!res.ok) throw new Error(`tts ${res.status}`)
       return res
     } catch (err) {
-      if (signal?.aborted) throw err
+      if (signal?.aborted || err instanceof HttpError) throw err
       throw new HttpError(503, BUSY)
     }
   }
@@ -100,10 +103,15 @@ export function createTts({ url, fetch: fetchFn = fetch, enqueue, asr, maxWer, r
     const key = createHash('sha256').update(spoken).digest('hex')
     const hit = cache.get(key)
     if (hit) { remember(key, hit.pcm, hit.pinned); return hit.pcm }
+    if (rejected.get(key) > Date.now()) throw new HttpError(422, NOT_CHECKED)
     let expected
     for (let attempt = 0; attempt <= retries; attempt++) {
       const pcm = await enqueue(async () => {
-        expected ??= (await (await post('/normalize', spoken, signal)).json()).text
+        if (expected === undefined) {
+          const { text } = await (await post('/normalize', spoken, signal)).json().catch(() => ({}))
+          if (typeof text !== 'string' || !text) throw new HttpError(503, BUSY)
+          expected = text
+        }
         return Buffer.from(await (await post('/speak', spoken, signal)).arrayBuffer())
       }, { signal })
       let heard
@@ -117,6 +125,8 @@ export function createTts({ url, fetch: fetchFn = fetch, enqueue, asr, maxWer, r
       if (sameNumbers && wer <= maxWer) { remember(key, pcm); return pcm }
       log({ kind: 'speech-rejected', words: n, wer: Math.round(wer * 100) / 100, sameNumbers }) // never the words: they may name a person
     }
+    if (rejected.size >= 500) rejected.clear()
+    rejected.set(key, Date.now() + REJECT_TTL_MS)
     throw new HttpError(422, NOT_CHECKED)
   }
 
@@ -138,11 +148,13 @@ export function createTts({ url, fetch: fetchFn = fetch, enqueue, asr, maxWer, r
   }
 }
 
+// A setting that is not a number falls back to its default: NaN would fail every sentence.
+const number = (name, fallback) => (process.env[name]?.trim() && Number.isFinite(Number(process.env[name])) && Number(process.env[name]) >= 0 ? Number(process.env[name]) : fallback)
 const env = (name, fallback) => Math.max(1, Number(process.env[name]) || fallback)
 export const tts = createTts({
   url: process.env.TTS_URL ?? 'http://tts:8080',
   enqueue: createQueue(env('TTS_CONCURRENCY', 1), 50, env('VOICE_MAX_WAIT_SECONDS', 30) * 1000),
   asr: speechRecognition,
-  maxWer: Number(process.env.TTS_VERIFY_MAX_WER ?? 0.15),
-  retries: Number(process.env.TTS_RETRIES ?? 2),
+  maxWer: number('TTS_VERIFY_MAX_WER', 0.15),
+  retries: number('TTS_RETRIES', 2),
 })

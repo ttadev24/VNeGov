@@ -134,3 +134,21 @@ test('available asks the service once per 30 seconds', async () => {
   const down = createTts({ url: 'x', fetch: async () => { throw new Error('ECONNREFUSED') }, enqueue: (fn) => fn(), asr: {}, maxWer: 0.15, retries: 0 })
   assert.equal(await down.available(), false)
 })
+
+test('say answers 422, not "busy", when the speech service refuses the sentence itself', async () => {
+  await assert.rejects(setup({ speakStatus: 400 }).tts.say('a'), (e) => e.status === 422 && e.message === 'Câu này mời bạn đọc trên màn hình')
+})
+
+test('a sentence that failed the check is refused at once on the next ask, without asking tts or asr again', async () => {
+  const { tts, calls } = setup({ heard: ['sai hoàn toàn rồi'] })
+  await assert.rejects(tts.say('a'), (e) => e.status === 422)
+  const spoken = calls.speak
+  await assert.rejects(tts.say('a'), (e) => e.status === 422)
+  assert.equal(calls.speak, spoken)
+})
+
+test('say answers 503 when /normalize returns no text', async () => {
+  const fetch = async () => Response.json({})
+  const tts = createTts({ url: 'x', fetch, enqueue: (fn) => fn(), asr: { transcribe: async () => 'a' }, maxWer: 0.15, retries: 0 })
+  await assert.rejects(tts.say('a'), (e) => e.status === 503)
+})
