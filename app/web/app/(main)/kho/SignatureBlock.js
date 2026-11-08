@@ -26,6 +26,14 @@ export function Chip({ tone, mark, children }) {
   return <li className="chip kho-chip" data-tone={tone}><span aria-hidden="true">{mark}</span>{children}</li>
 }
 
+// What the revocation list says about the signer's certificate; nothing is shown when no list applies.
+export function RevocationChip({ signature }) {
+  const state = signature.revocation?.state
+  if (state === 'revoked') return <Chip tone="bad" mark="✕">Chứng thư đã thu hồi ngày {fmtDate(signature.revocation.revokedAt)}</Chip>
+  if (state === 'unknown') return <Chip tone="warn" mark="!">Chưa kiểm được danh sách thu hồi</Chip>
+  return state === 'ok' ? <Chip tone="ok" mark="✓">Chứng thư chưa bị thu hồi</Chip> : null
+}
+
 // The signature block of an install: who signed, the chain up to the root, how long the certificate lasts.
 // `signature` is the package's signature from GET /api/packages.
 export function SignatureBlock({ signature }) {
@@ -46,7 +54,7 @@ export function SignatureBlock({ signature }) {
         <dt>Hiệu lực</dt><dd>Chứng thư còn hạn đến {fmtDate(signature.notAfter)}</dd>
       </dl>
       {/* The root of this instance is a simulation, so the chip is always shown on this path. */}
-      <ul className="chips"><Chip tone="info" mark="◷">Gốc mô phỏng</Chip></ul>
+      <ul className="chips"><Chip tone="info" mark="◷">Gốc mô phỏng</Chip><RevocationChip signature={signature} /></ul>
     </div>
   )
 }

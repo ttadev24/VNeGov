@@ -286,6 +286,32 @@ test('a list nobody can read lets the install go on and marks the signer as not 
   assert.equal(w.tables.packages.find((p) => p.publisher_id === 'hcm').signer.cn, HCM_CN)
 })
 
+test('available signature: carries the revocation state of the signer, asked once per chain', async () => {
+  const revokedAt = new Date('2026-11-02T03:00:00Z')
+  let asked = 0
+  const crl = { check: async () => { asked += 1; return { state: 'revoked', name: HCM_CN, revokedAt } } }
+  const w = world({ crl, catalogs: [source('a', 'dong-nai', [entry(DN_REF, { chain: dongNaiKey.chainPem }), entry(`${CODE}/dong-nai@1.1.0`, { chain: dongNaiKey.chainPem })])] })
+  const rows = await w.store.available('')
+  assert.deepEqual(rows.map((r) => r.signature.revocation), Array(2).fill({ state: 'revoked', revokedAt: revokedAt.toISOString() }))
+  assert.equal(asked, 1)
+})
+
+test('available signature: a list that fails to load is shown as unknown, and no list as nothing', async () => {
+  const catalogs = [source('a', 'dong-nai', [entry(DN_REF, { chain: dongNaiKey.chainPem })])]
+  const failing = world({ catalogs, crl: { check: async () => { throw new Error('boom') } } })
+  assert.deepEqual((await sigOf(failing, DN_REF)).signature.revocation, { state: 'unknown' })
+  assert.equal('revocation' in (await sigOf(world({ catalogs }), DN_REF)).signature, false)
+})
+
+test('an install whose list could not be read says so in the ledger; a checked one adds no note', async () => {
+  const unknown = world({ sources: { ...hcmSource(), ...nationalSource() }, crl: { check: async () => ({ state: 'unknown' }) } })
+  await unknown.store.install({ ref: REF }, 'quantri', {})
+  assert.match(unknown.events.find((e) => e.kind === 'cai').reason, /Không đọc được danh sách thu hồi/)
+  const ok = world({ sources: { ...hcmSource(), ...nationalSource() }, crl: { check: async () => ({ state: 'ok' }) } })
+  await ok.store.install({ ref: REF }, 'quantri', {})
+  assert.equal(ok.events.find((e) => e.kind === 'cai').reason, null)
+})
+
 test('obtain moves past a mirror copy whose certificate expired', async () => {
   const old = await provincePackage({ key: expiredHcmKey })
   const sources = { 'http://mirror/hcm.tar.gz': { ref: REF, bytes: old }, 'http://a/hcm.tar.gz': { ref: REF, bytes: await resignPackage(old, hcmKey) }, ...nationalSource() }
