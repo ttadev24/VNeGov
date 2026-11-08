@@ -125,10 +125,14 @@ export function splitSentences(text) {
   return [...out.slice(0, MAX_SENTENCES - 1), { start: tenth.start, end }]
 }
 
-/** The pieces of an answer to read, each with its place in the text and a signed token for its words: [{ start, end, token }]. */
-export function speechFor(text, signer) {
+/** The pieces of an answer to read, each with its place in the text and the words to say: [{ start, end, spoken }]. */
+export function spokenSentences(text) {
   return splitSentences(text)
     .map(({ start, end }) => ({ start, end, spoken: spokenText(text.slice(start, end)) }))
-    .filter(({ spoken }) => /[\p{L}\p{N}]/u.test(spoken))
-    .map(({ start, end, spoken }) => ({ start, end, token: signer.sign(spoken) }))
+    .filter(({ spoken }) => /[\p{L}\p{N}]/u.test(spoken)) // nothing left to say once citations are gone
+}
+
+/** The same pieces with a signed token for their words instead of the words: [{ start, end, token }]. */
+export function speechFor(text, signer) {
+  return spokenSentences(text).map(({ start, end, spoken }) => ({ start, end, token: signer.sign(spoken) }))
 }

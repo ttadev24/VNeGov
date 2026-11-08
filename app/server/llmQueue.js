@@ -23,7 +23,8 @@ const MAX_WAITING = 50
 // How long a call may wait for its turn. ai-notes uses the same queue: 30 s wait + the 60 s call timeout (agent.js)
 // stays inside the BPMN 2-minute timer, so a busy hall drops only the LLM notes, not the rule notes.
 const MAX_WAIT_MS = 30_000
-const busy = () => new HttpError(503, 'Hệ thống đang bận, vui lòng thử lại sau ít phút')
+export const BUSY_MESSAGE = 'Hệ thống đang bận, vui lòng thử lại sau ít phút'
+const busy = () => new HttpError(503, BUSY_MESSAGE)
 
 /**
  * Returns enqueue(fn, { first, signal }): runs fn when fewer than `limit` jobs run. Rejects with 503 when `maxWaiting` already wait,
