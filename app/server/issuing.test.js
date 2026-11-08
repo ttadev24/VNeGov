@@ -71,6 +71,7 @@ function fakeIo({ service = SERVICE, ward = { name: 'Phường Sài Gòn' } } = 
       throw new Error(`unexpected ${path}`)
     },
     putFile: async (key, bytes, type) => { calls.files.push({ key, size: bytes.length, type }) },
+    sign: async ({ pdf, ...rest }) => { calls.signed = rest; return Buffer.concat([pdf, Buffer.from('%signed')]) },
   }
 }
 
@@ -85,6 +86,19 @@ test('issue resolves service and ward from the database and seals the holder fac
   assert.equal(io.calls.files[0].key, `documents/${p.id}.pdf`)
   assert.equal(io.calls.files[0].type, 'application/pdf')
   assert.ok(new Date(p.expires_at) > new Date(Date.now() + 170 * 86400e3), 'about six months out')
+})
+
+test('issue signs the rendered file and seals the hash of the signed bytes', { skip }, async () => {
+  const io = fakeIo()
+  await issue(job, { ...vars, review_by_name: 'Phạm Hoa', review_by_title: 'Chủ tịch' }, io)
+  assert.deepEqual(io.calls.signed.approver, { username: 'canbo.saigon', name: 'Phạm Hoa', title: 'Chủ tịch' })
+  assert.deepEqual(io.calls.signed.ward, { code: '26740', name: 'Phường Sài Gòn' })
+  assert.equal(io.calls.rpc.pdf_sha256.length, 64)
+})
+
+test('issue refuses to produce an unsigned certificate', { skip }, async () => {
+  const { sign, ...io } = fakeIo()
+  await assert.rejects(issue(job, vars, io), /signer/)
 })
 
 test('a request filed before the procedure was removed still gets its certificate', { skip }, async () => {

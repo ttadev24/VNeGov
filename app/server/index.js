@@ -28,7 +28,8 @@ import * as platform from './platform.js'
 import { createCatalog } from './catalog.js'
 import * as agent from './agent.js'
 import { startPackageTicker, startWorker } from './workers.js'
-import { issueHandler } from './issuing.js'
+import { issueHandler, issueSteps } from './issuing.js'
+import { createDocumentSigner } from './docSigning.js'
 import { aiNotesHandler } from './notes.js'
 import { seed } from './seed.js'
 import { retrieve, syncChunks } from './rag.js'
@@ -125,7 +126,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const app = await buildApp()
   await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
   await waitForPlatform(app)
-  startWorker('issue-document', issueHandler(app.log), app.log)
+  startWorker('issue-document', issueHandler(app.log, issueSteps(createDocumentSigner({ vault: vaultFromEnv(), instanceId: process.env.INSTANCE_ID ?? 'hcm', pki: () => app.pki }))), app.log)
   startWorker('ai-notes', aiNotesHandler(app.log), app.log)
   // The ticker checks the publisher certificate daily; a renewed one signs from then on.
   const renew = async () => {

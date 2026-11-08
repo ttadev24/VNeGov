@@ -19,6 +19,7 @@
 // ============================================================================
 import { randomUUID } from 'node:crypto'
 import { HttpError } from '../forms.js'
+import { verifyPdf } from '../padesVerify.js'
 
 const enc = encodeURIComponent
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -34,6 +35,17 @@ export default async function documentRoutes(app, { gw, bffToken, putFile, getFi
     reply.header('Cache-Control', 'no-store')
     if (!UUID.test(req.params.id)) return { status: 'khong-ton-tai' }
     return gw(await bffToken(), '/data/rpc/verify_document', { method: 'POST', body: { p: { id: req.params.id } } })
+  })
+
+  // Public "Kiểm tệp PDF": the signatures alone decide, nothing is stored or looked up. The upload is untrusted data.
+  app.post('/public/verify-pdf', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    const maxMb = Number(process.env.VERIFY_PDF_MAX_MB) > 0 ? Number(process.env.VERIFY_PDF_MAX_MB) : 5
+    const pdf = req.body
+    if (!Buffer.isBuffer(pdf) || pdf.subarray(0, 5).toString('latin1') !== '%PDF-') throw new HttpError(400, `Hãy gửi một tệp PDF (tối đa ${maxMb} MB)`)
+    if (pdf.length > maxMb * 1024 * 1024) throw new HttpError(413, `Tệp quá lớn, tối đa ${maxMb} MB`)
+    if (!app.pki) throw new HttpError(503, 'Hạ tầng chữ ký chưa sẵn sàng')
+    return verifyPdf(pdf, { rootPems: app.pki.rootPems })
   })
 
   app.get('/v/:id', (_req, reply) => reply.sendFile('v.html'))

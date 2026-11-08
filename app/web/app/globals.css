@@ -277,6 +277,10 @@ h2.after { margin-top: 2.5rem; }
 [data-status='hop-le'] .verdict::before { content: '✓' / ''; }
 [data-status='het-han'] .verdict { background: #b45309; }
 [data-status='het-han'] .verdict::before { content: '!' / ''; }
+[data-status='canh-bao'] .verdict { background: #b45309; }
+[data-status='canh-bao'] .verdict::before { content: '!' / ''; }
+[data-status='khong-hop-le'] .verdict { background: var(--danger); }
+[data-status='khong-hop-le'] .verdict::before { content: '✕' / ''; }
 [data-status='da-thu-hoi'] .verdict { background: var(--danger); }
 [data-status='da-thu-hoi'] .verdict::before { content: '✕' / ''; }
 .verify .details { font-size: 1.05rem; grid-template-columns: 1fr; gap: 0; margin: 0 0 1.25rem; }
@@ -284,6 +288,12 @@ h2.after { margin-top: 2.5rem; }
 .verify .details dd { padding-bottom: 0.7rem; border-bottom: 1px solid var(--line); }
 .verify .details dd:last-child { border-bottom: 0; }
 .verify-foot { margin: 1.25rem 0 0; text-align: center; font-size: 0.8rem; color: var(--ink-soft); }
+.sigcheck { margin-top: 1.75rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.sigcheck h2 { font-size: 1.1rem; margin: 0 0 0.75rem; }
+.signers { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.6rem; }
+.signers li { display: grid; gap: 0.15rem; padding: 0.7rem 0.85rem; border: 1px solid var(--line); border-radius: var(--r-sm); font-size: 0.95rem; }
+.signers li span { color: var(--ink-soft); font-size: 0.85rem; }
+.sim { margin: 0.75rem 0 0; padding: 0.5rem 0.85rem; border-radius: var(--r-sm); color: var(--warn); background: var(--warn-bg); font-size: 0.85rem; font-weight: 600; }
 .drop { align-content: center; transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease); }
 .drop.over { border-style: solid; border-color: var(--focus); background: #eff6ff; }
 .match { font-weight: 700; margin: 0; padding: 0.5rem 0.85rem; border-radius: var(--r-sm); }
