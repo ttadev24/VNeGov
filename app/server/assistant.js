@@ -115,11 +115,15 @@ function resolveWard(matches, wardCode, index) {
   const ambiguous = same.find((m) => m.kind === 'ambiguous')
   if (ambiguous) {
     const newCandidates = same.filter((m) => m.kind === 'new').map((m) => ({ code: m.area.code, name: m.area.name }))
-    return { reply: { kind: 'ask-district', name: ambiguous.name, districts: ambiguous.districts, newCandidates } }
+    const names = newCandidates.map((c) => c.name).join(', ')
+    const text = `Có nhiều “${ambiguous.name}”. Bạn hỏi về quận/huyện nào: ${ambiguous.districts.join(', ')}?${names ? ` Phường mới cùng tên: ${names}.` : ''}`
+    return { reply: { kind: 'ask-district', name: ambiguous.name, districts: ambiguous.districts, newCandidates, text } }
   }
   if (options.length === 1) return settled(options[0].c.code, options[0].c.name, options[0].fact)
   const old = same.find((m) => m.kind === 'legacy')?.old ?? null
-  return { reply: { kind: 'choose-ward', old, candidates: options.map((o) => o.c) } }
+  const names = options.map((o) => o.c.name).join(', ')
+  const where = old ? `${old.name}${old.district ? ` (${old.district})` : ''} nay thuộc nhiều phường/xã mới` : 'Tên này trùng nhiều phường/xã'
+  return { reply: { kind: 'choose-ward', old, candidates: options.map((o) => o.c), text: `${where}: ${names}. Bạn hỏi về nơi nào?` } }
 }
 
 function outsideReply(matches) {
