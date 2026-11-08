@@ -155,7 +155,14 @@ export default async function taskRoutes(app, { gw, bffToken, catalog: { startFo
     const shifted = key === 'supplement' && v.deadlineAt
       ? [{ name: 'deadlineAt', type: 'string', value: shiftedDeadline(new Date(v.deadlineAt), new Date(task.createTime), now(), calendar).toISOString() }]
       : []
-    const variables = [...given, ...comment, { name: `${key}_by`, type: 'string', value: user.username }, ...extra, ...shifted]
+    const by = `${key}_by`
+    // The name and position print on the certificate this officer approves.
+    const who = [
+      { name: by, type: 'string', value: user.username },
+      ...(user.name ? [{ name: `${by}_name`, type: 'string', value: user.name }] : []),
+      ...(user.title ? [{ name: `${by}_title`, type: 'string', value: user.title }] : []),
+    ]
+    const variables = [...given, ...comment, ...who, ...extra, ...shifted]
     await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } })
   }
 

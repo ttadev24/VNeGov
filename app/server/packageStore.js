@@ -24,7 +24,8 @@ import { instance } from './instance.js'
 import { LOCKED_FIELDS, compose, defaultFlow, diffServices, guardErrors, lockedValues, provinceFiles } from './layers.js'
 import { NATIONAL, buildPackage, bumpMinor, compareVersions, fileNameOf, fingerprintOf, formatRef, parseRef, readPackage, refOf, resignPackage, verifyPackage } from './package.js'
 import { cachedPackages } from './sources.js'
-import { chainStatus, isOutside } from './trust.js'
+import { chainStatus, formatDateVN, isOutside } from './trust.js'
+import { pemChain, rootOf } from './crl.js'
 
 export const STEPS = ['fetch', 'verify', 'schema', 'compose', 'guards', 'deploy', 'ledger']
 
@@ -38,6 +39,8 @@ const RETRY_MS = 60 * 60 * 1000
 const SYSTEM_ACTOR = 'he-thong'
 const UNKNOWN_REF = 'khong-ro'
 const MAX_REASON = 500
+// Written next to an install whose certificate could not be checked against the revocation list (design mục 9).
+const NO_CRL_NOTE = 'Không đọc được danh sách thu hồi chứng thư lúc cài; gói được cài mà chưa kiểm thu hồi.'
 const MAX_QUERY = 100
 const upsert = { method: 'POST', prefer: 'resolution=merge-duplicates' }
 const enc = encodeURIComponent
@@ -178,7 +181,7 @@ function signatureOf(d, publisher, pin, ready) {
   return st.ok ? { signature: { status: 'chung-thu', cn: st.cn, chain: st.chain, notAfter: st.notAfter }, publisherName: st.cn } : bad(st.reason)
 }
 
-export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log, pki }) {
+export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log, pki, crl }) {
   // shortcut: một tiến trình BFF, đổi sang khoá DB khi chạy nhiều bản
   const installing = new Set()
 
@@ -228,10 +231,25 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     return ready
   }
 
+  // The state of a chain's certificate in its CA's list: 'ok', 'revoked' or 'unknown'. null when no list applies.
+  async function revocationOf(chainPem) {
+    if (!crl || !chainPem) return null
+    const [leaf, ca] = pemChain(chainPem)
+    const root = ca && rootOf(ca, keys().rootPems)
+    return root ? crl.check({ leaf, ca, root }) : null
+  }
+
   // checkExpiry is false only for a ref already held: an expired certificate blocks new trust, not what already runs.
   async function checkSigned(svc, pkg, { checkExpiry }) {
     const trustedKey = async (id) => (await gw(svc, `/data/trusted_publishers?id=eq.${enc(id)}&select=public_key`))[0]?.public_key ?? null
     pkg.signer = await verifyPackage(pkg, { rootPems: keys().rootPems, trustedKey, checkExpiry })
+    // A revoked certificate blocks new trust like an expired one (design mục 9). A list that cannot be read only warns:
+    // the install goes on and the signer carries revocation: 'unknown'.
+    if (checkExpiry) {
+      const found = await revocationOf(pkg.chainPem)
+      if (found?.state === 'revoked') throw new HttpError(400, `Chứng thư của ${found.name} đã bị thu hồi ngày ${formatDateVN(found.revokedAt.toISOString())}.`)
+      if (found) pkg.signer = { ...pkg.signer, revocation: found.state }
+    }
     return pkg
   }
 
@@ -328,7 +346,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     })
   }
 
-  async function record(svc, code, { ref, baseRef, running, kind, actor }) {
+  async function record(svc, code, { ref, baseRef, running, kind, actor, note = null }) {
     // A schedule ends when its target is what now runs; a release or a rollback in between leaves it to the ticker.
     const applied = !running?.scheduled || running.scheduled === ref || running.scheduled === baseRef
     try {
@@ -340,7 +358,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
           ...(applied ? { scheduled: null, scheduled_from: null } : {}), installed_at: new Date().toISOString(), installed_by: actor,
         }],
       })
-      await event(svc, { kind, package_ref: ref, reason: null, actor })
+      await event(svc, { kind, package_ref: ref, reason: note, actor })
     } catch (err) {
       log.error({ err, ref }, 'package is live but its install record failed')
       throw new HttpError(502, `Thủ tục ${code} đã chạy với gói ${ref} nhưng chưa ghi được sổ cài`)
@@ -431,7 +449,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       })
 
       try {
-        await step('ledger', () => record(svc, published.code, { ref, baseRef, running, kind, actor }))
+        await step('ledger', () => record(svc, published.code, { ref, baseRef, running, kind, actor, note: pkg.signer?.revocation === 'unknown' ? NO_CRL_NOTE : null }))
       } finally {
         // The citizen flow needs only the service row and the deployment, so embeddings never delay the install.
         Promise.resolve().then(() => sync({ gw, svc })).catch((err) => log.error({ err }, 'chunk sync after install failed'))
@@ -544,6 +562,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const needle = String(q).trim().slice(0, MAX_QUERY).toLocaleLowerCase('vi')
     const own = instance().id
     const holders = provincesByCode(rows)
+    const checked = new Map() // chain -> pending revocation check, so packages of one publisher ask once
     // This instance runs the code as its own package without any source having to list it.
     for (const i of installs) {
       if (parseRef(i.package_ref).publisher !== own) continue
@@ -563,6 +582,11 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
         seen.add(d.ref)
         if (needle && ![d.name, code].some((v) => v.toLocaleLowerCase('vi').includes(needle))) continue
         const { signature, publisherName } = signatureOf(d, publisher, pinned.get(publisher), ready)
+        if (signature.status === 'chung-thu') {
+          if (!checked.has(d.chain)) checked.set(d.chain, revocationOf(d.chain).catch((err) => { log.error({ err }, 'revocation check failed'); return { state: 'unknown' } }))
+          const found = await checked.get(d.chain)
+          if (found) signature.revocation = { state: found.state, ...(found.revokedAt ? { revokedAt: found.revokedAt.toISOString() } : {}) }
+        }
         found.push({
           ref: d.ref, code, name: d.name, publisher, publisherName, signature, layer: d.layer, version: d.version,
           effectiveFrom: d.effectiveFrom, reviewed: d.reviewed, legalOk: !d.legislation.some((id) => replaced.has(id)), sourceName: source.name,

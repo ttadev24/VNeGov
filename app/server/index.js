@@ -23,16 +23,20 @@ import { pathToFileURL } from 'node:url'
 import Fastify from 'fastify'
 import fastifyStatic from '@fastify/static'
 import rateLimit from '@fastify/rate-limit'
+import websocket from '@fastify/websocket'
 import { GENERIC_ERROR, HttpError } from './forms.js'
 import * as platform from './platform.js'
 import { createCatalog } from './catalog.js'
 import * as agent from './agent.js'
 import { startPackageTicker, startWorker } from './workers.js'
-import { issueHandler } from './issuing.js'
+import { issueHandler, issueSteps } from './issuing.js'
+import { createDocumentSigner } from './docSigning.js'
 import { aiNotesHandler } from './notes.js'
 import { seed } from './seed.js'
 import { retrieve, syncChunks } from './rag.js'
 import publicRoutes from './routes/public.js'
+import voiceRoutes from './routes/voice.js'
+import { asr } from './voice.js'
 import requestRoutes from './routes/requests.js'
 import taskRoutes from './routes/tasks.js'
 import documentRoutes from './routes/documents.js'
@@ -41,6 +45,8 @@ import designerRoutes from './routes/designer.js'
 import packageRoutes from './routes/packages.js'
 import pkiRoutes from './routes/pki.js'
 import { vaultFromEnv } from './vault.js'
+import { loadSecrets } from './secrets.js'
+import { createCrlChecker, rootOf } from './crl.js'
 import { ensurePki, renewPublisher } from './pki.js'
 import { LIMITS } from './package.js'
 import { createSources } from './sources.js'
@@ -53,12 +59,17 @@ const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'tex
 export async function buildApp(deps = {}) {
   const { verifyUser, bffToken, gw, putFile, getFile } = { ...platform, ...deps }
   const { draftForm, chat } = { ...agent, ...deps }
-  const app = Fastify({ logger: deps.logger ?? true })
+  // Behind a reverse proxy set TRUST_PROXY to its address range, else every citizen shares the proxy's IP in the rate limits.
+  const app = Fastify({ logger: deps.logger ?? true, trustProxy: process.env.TRUST_PROXY || false })
 
   // global: false, so only routes that opt in with config.rateLimit are limited.
   await app.register(rateLimit, { global: false })
+  // Live speech frames are tiny (about 100 ms of audio), so a socket may send at most 64 KB at once.
+  await app.register(websocket, { options: { maxPayload: 65_536 } })
 
   app.addContentTypeParser([...UPLOAD_TYPES], { parseAs: 'buffer', bodyLimit: MAX_UPLOAD }, (_req, body, done) => done(null, body))
+
+  app.addContentTypeParser('audio/wav', { parseAs: 'buffer', bodyLimit: 1_000_000 }, (_req, body, done) => done(null, body))
 
   app.addContentTypeParser('application/gzip', { parseAs: 'buffer', bodyLimit: LIMITS.archive }, (_req, body, done) => done(null, body))
 
@@ -81,20 +92,23 @@ export async function buildApp(deps = {}) {
 
   const sync = deps.sync ?? syncChunks
   const sources = createSources({ gw, bffToken, fetch: deps.fetch, pki: deps.pki ?? (() => app.pki) })
-  const store = deps.store ?? createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log: app.log, pki: () => app.pki })
+  const crl = deps.crl ?? createCrlChecker()
+  app.decorate('crl', crl)
+  const store = deps.store ?? createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log: app.log, pki: () => app.pki, crl })
   // Start-up and the package ticker reach these through the app, so they and the routes share one instance.
   app.decorate('packageStore', store)
   app.decorate('packageSources', sources)
   app.decorate('pki', null) // set by waitForPlatform once the certificate tree exists
-  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, sync, catalog: createCatalog(gw), sources, store, pki: deps.pki ?? (() => app.pki), now: deps.now }
+  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, asr: deps.asr ?? asr, sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now }
   app.register(publicRoutes, ctx)
+  app.register(voiceRoutes, ctx)
   app.register(requestRoutes, ctx)
   app.register(taskRoutes, ctx)
   app.register(documentRoutes, ctx)
   app.register(idRoutes, ctx)
   app.register(designerRoutes, ctx)
   app.register(packageRoutes, ctx)
-  app.register(pkiRoutes)
+  app.register(pkiRoutes, { fetch: deps.fetch })
 
   app.register(fastifyStatic, { root: join(ROOT, 'web/out') })
   // Next.js exports a page beside a folder of the same name, so the static handler alone answers these paths with 404.
@@ -105,6 +119,8 @@ export async function buildApp(deps = {}) {
 async function waitForPlatform(app) {
   for (let attempt = 1; ; attempt++) {
     try {
+      // The system secrets come first: nothing below can call the platform without them.
+      platform.setCredentials(await loadSecrets(vaultFromEnv()))
       await platform.ensureBucket()
       app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken() }), 'knowledge base seeded')
       // An OpenBao that is still starting fails here and is retried like the rest of the platform.
@@ -112,6 +128,9 @@ async function waitForPlatform(app) {
       const ca = new X509Certificate(app.pki.provinceCa.certPem)
       app.log.info({ subject: ca.subject.replaceAll('\n', ', '), serial: ca.serialNumber }, 'certificate tree ready')
       await app.packageStore.ensureTrust()
+      // Warm the cache with the root's list, so the national source going down later changes nothing (design mục 9).
+      const root = rootOf(ca, app.pki.rootPems)
+      if (root) await app.crl.prefetch({ ca, root }).catch((e) => app.log.warn({ err: e.message }, 'could not read the root CRL yet'))
       return
     } catch (e) {
       if (attempt >= 60) throw e
@@ -125,7 +144,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const app = await buildApp()
   await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
   await waitForPlatform(app)
-  startWorker('issue-document', issueHandler(app.log), app.log)
+  startWorker('issue-document', issueHandler(app.log, issueSteps(createDocumentSigner({ vault: vaultFromEnv(), instanceId: process.env.INSTANCE_ID ?? 'hcm', pki: () => app.pki }))), app.log)
   startWorker('ai-notes', aiNotesHandler(app.log), app.log)
   // The ticker checks the publisher certificate daily; a renewed one signs from then on.
   const renew = async () => {

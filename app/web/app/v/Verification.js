@@ -30,6 +30,7 @@ const MISSING = 'Mã giấy không có trong sổ ghi của phường/xã. Hãy 
 const DAY = { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }
 const date = (v) => new Intl.DateTimeFormat('en-GB', DAY).format(new Date(v))
 const dateTime = (v) => new Intl.DateTimeFormat('en-GB', { ...DAY, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(v))
+const SIGNATURE_VERDICT = { 'hop-le': 'HỢP LỆ', 'canh-bao': 'CẦN LƯU Ý', 'khong-hop-le': 'KHÔNG HỢP LỆ' }
 const NO_HASH = 'Đối chiếu file cần HTTPS hoặc mở trên chính máy chủ (localhost)'
 
 // The file never leaves the browser: only its SHA-256 is compared with the ledger.
@@ -69,6 +70,54 @@ function Checker({ expected }) {
         {result === null ? '' : result ? 'Khớp với bản gốc' : 'File đã bị thay đổi'}
       </p>
     </div>
+  )
+}
+
+// The file is sent to this instance only to read its signatures: nothing is stored and the ledger is not consulted.
+function SignatureCheck() {
+  const [state, setState] = useState({})
+
+  async function check(file) {
+    if (!file) return
+    setState({ busy: true })
+    try {
+      const res = await fetch('/public/verify-pdf', { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: file })
+      const body = await res.json().catch(() => ({}))
+      if (res.status === 429) throw new Error('Bạn kiểm tra quá nhanh, hãy thử lại sau một phút.')
+      if (!res.ok) throw new Error(body.message ?? 'Không kiểm tra được lúc này, hãy thử lại sau.')
+      setState({ result: body })
+    } catch (e) {
+      setState({ error: e.message })
+    }
+  }
+
+  const { busy, error, result } = state
+  return (
+    <section className="sigcheck" aria-labelledby="sig-title">
+      <h2 id="sig-title">Kiểm chữ ký số của tệp PDF</h2>
+      <div className="assist drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); check(e.dataTransfer?.files[0]) }}>
+        <label htmlFor="sigfile">Thả tệp PDF vào đây hoặc chọn tệp để kiểm chữ ký</label>
+        <input type="file" id="sigfile" accept="application/pdf" onChange={(e) => check(e.target.files[0])} />
+        <p className="status" role="status">{busy ? 'Đang kiểm chữ ký…' : ''}</p>
+        {error && <p className="error" role="alert">{error}</p>}
+      </div>
+      {result && (
+        <div data-status={result.verdict}>
+          <div className="verdict">{SIGNATURE_VERDICT[result.verdict] ?? result.verdict}</div>
+          <ul className="signers">
+            {result.signatures.map((sig) => (
+              <li key={`${sig.role}-${sig.name}`}>
+                <strong>{sig.name}</strong>
+                <span>{sig.roleName} · {sig.caName}</span>
+                <span>Chứng thư đến {date(sig.notAfter)}</span>
+              </li>
+            ))}
+          </ul>
+          {result.messages.map((m) => <p className="status" key={m}>{m}</p>)}
+          <p className="sim">{result.label}: gốc tin cậy của bản demo này do VNeGov tự dựng, không phải chứng thư của cơ quan nhà nước.</p>
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -130,6 +179,7 @@ export default function Verification() {
   return (
     <div id="result" aria-live="polite">
       {error ? <p className="error">{error}</p> : doc ? <Result doc={doc} /> : <p className="status">Đang kiểm tra…</p>}
+      <SignatureCheck />
     </div>
   )
 }

@@ -26,7 +26,7 @@ import { fmtDate, fmtDateTime, domainOf } from '../../../lib/helpers.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import Compare from './Compare.js'
 import InstallDialog from './InstallDialog.js'
-import { Chip, SignerConfirm } from './SignatureBlock.js'
+import { Chip, RevocationChip, SignerConfirm } from './SignatureBlock.js'
 import { FingerprintCheck, TrustDialog } from './TrustDialog.js'
 
 const TABS = [['find', 'Tìm gói'], ['installed', 'Đã cài'], ['updates', 'Cập nhật'], ['sources', 'Nguồn']]
@@ -50,7 +50,7 @@ function PackageRow({ p, busy, onInstall, onPull, onTrust }) {
   if (p.installed) action = <span className="kho-state"><span aria-hidden="true">✓</span> Đã cài</span>
   else if (national && p.held) action = <span className="kho-state"><span aria-hidden="true">✓</span> Đã lấy về</span>
   else if (p.signature.status === 'chua-tin') action = <button type="button" className="secondary" disabled={busy} aria-label={`Tin cậy nhà phát hành của ${p.name}`} onClick={() => onTrust(p)}>Tin cậy nhà phát hành</button>
-  else if (p.signature.status === 'loi') action = <span className="kho-state">Không cài được gói này</span>
+  else if (p.signature.status === 'loi' || p.signature.revocation?.state === 'revoked') action = <span className="kho-state">Không cài được gói này</span>
   else if (national) action = <button type="button" className="primary" disabled={busy} aria-label={`Lấy về ${p.name}`} onClick={() => onPull(p)}>Lấy về</button>
   else action = <button type="button" className="primary" disabled={busy} aria-label={`Cài gói ${p.name}`} onClick={() => onInstall(p)}>Cài gói</button>
 
@@ -63,6 +63,7 @@ function PackageRow({ p, busy, onInstall, onPull, onTrust }) {
         {p.provinces > 0 && <p className="doc-meta">Có ít nhất {p.provinces} tỉnh trong các nguồn bạn biết</p>}
         <ul className="chips kho-chips">
           <Chip tone={sigTone} mark={sigMark}>{sigText}</Chip>
+          <RevocationChip signature={p.signature} />
           {p.reviewed ? <Chip tone="ok" mark="✓">Đã thẩm định</Chip> : <Chip tone="warn" mark="!">Chưa thẩm định</Chip>}
           {p.legalOk ? <Chip tone="ok" mark="✓">Căn cứ còn hiệu lực</Chip> : <Chip tone="bad" mark="✕">Có căn cứ đã thay thế</Chip>}
         </ul>

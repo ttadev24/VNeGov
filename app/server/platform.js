@@ -19,6 +19,7 @@
 // ============================================================================
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { HttpError } from './forms.js'
+import { encodePath, signS3 } from './sigv4.js'
 
 const GATEWAY = process.env.GATEWAY_URL ?? 'http://gateway:9080'
 const REALM = `${process.env.KEYCLOAK_URL ?? 'http://keycloak:8080'}/realms/vnegov`
@@ -32,7 +33,8 @@ export async function verifyUser(header) {
   if (!token) throw new HttpError(401, 'Chưa đăng nhập')
   try {
     const { payload } = await jwtVerify(token, jwks, { issuer: process.env.TOKEN_ISSUER })
-    return { token, username: payload.preferred_username, roles: payload.realm_access?.roles ?? [], wardCode: payload.ward_code ?? null }
+    // name and chuc_vu (position) are printed on the certificates this officer approves.
+    return { token, username: payload.preferred_username, name: payload.name ?? null, title: payload.chuc_vu ?? null, roles: payload.realm_access?.roles ?? [], wardCode: payload.ward_code ?? null }
   } catch {
     throw new HttpError(401, 'Phiên đăng nhập không hợp lệ')
   }
@@ -52,7 +54,14 @@ export async function serviceToken(clientId, secret) {
   cache.set(clientId, { token: t.access_token, exp: Date.now() + (t.expires_in - 30) * 1000 })
   return t.access_token
 }
-export const bffToken = () => serviceToken('vnegov-bff', process.env.BFF_CLIENT_SECRET)
+// The system secrets come from OpenBao KV (secrets.js) at start-up, not from the container environment.
+const credentials = {}
+export function setCredentials({ bffClientSecret, s3AccessKey, s3SecretKey }) {
+  if (![bffClientSecret, s3AccessKey, s3SecretKey].every((v) => typeof v === 'string' && v)) throw new Error('Bí mật hệ thống chưa đủ')
+  Object.assign(credentials, { bffClientSecret, s3AccessKey, s3SecretKey })
+}
+const need = (name) => credentials[name] ?? (() => { throw new Error('Bí mật hệ thống chưa được nạp từ OpenBao') })()
+export const bffToken = async () => serviceToken('vnegov-bff', need('bffClientSecret'))
 
 export async function gw(token, path, { method = 'GET', body, form, prefer } = {}) {
   const headers = { Authorization: `Bearer ${token}` }
@@ -73,10 +82,16 @@ export async function gw(token, path, { method = 'GET', body, form, prefer } = {
   return text ? JSON.parse(text) : null
 }
 
-// shortcut: S3 is reached inside the Docker network without signing (Tier 1 storage has no auth yet);
-// switch to signed S3 requests when storage gets an identity config.
+// Every S3 call is signed with the app's own identity (SeaweedFS -s3.config), limited to this bucket.
+// shortcut: the content type is not part of the signature; sign it too if S3 ever serves content from untrusted callers.
+function s3Fetch(method, path, { body, type } = {}) {
+  const url = `${S3}${encodePath(path)}`
+  const signed = signS3({ method, url, body, accessKey: need('s3AccessKey'), secretKey: need('s3SecretKey') })
+  return fetch(url, { method, body, headers: { ...signed, ...(type ? { 'Content-Type': type } : {}) } })
+}
+
 export async function ensureBucket() {
-  const res = await fetch(`${S3}/${BUCKET}`, { method: 'PUT' })
+  const res = await s3Fetch('PUT', `/${BUCKET}`)
   if (!res.ok && res.status !== 409) throw new Error(`create bucket: HTTP ${res.status}`)
 }
 
@@ -90,13 +105,13 @@ function checkKey(key) {
 
 export async function putFile(key, body, type) {
   checkKey(key)
-  const res = await fetch(`${S3}/${BUCKET}/${key}`, { method: 'PUT', body, headers: { 'Content-Type': type } })
+  const res = await s3Fetch('PUT', `/${BUCKET}/${key}`, { body, type })
   if (!res.ok) throw new Error(`S3 put: HTTP ${res.status}`)
 }
 
 export async function getFile(key) {
   checkKey(key)
-  const res = await fetch(`${S3}/${BUCKET}/${key}`)
+  const res = await s3Fetch('GET', `/${BUCKET}/${key}`)
   if (res.status === 404) throw new HttpError(404, 'Không tìm thấy tệp')
   if (!res.ok) throw new Error(`S3 get: HTTP ${res.status}`)
   return res
