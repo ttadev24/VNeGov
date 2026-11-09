@@ -17,15 +17,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { existsSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { issueHandler, issue, certificateExpiry, CERTIFICATES } from './issuing.js'
+import { issueHandler, issue, certificateExpiry, CERTIFICATES, GENERIC_TITLE, genericCertificate, certificateFor } from './issuing.js'
 import { formatDate } from './documents.js'
 
 const fontPath = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 // These two render the PDF, as in documents.test.js.
 const skip = existsSync(fontPath) ? false : `no Vietnamese font: set FONT_PATH and FONT_BOLD_PATH (tried ${fontPath})`
+const skipPdf = skip || (spawnSync('pdftotext', ['-v']).error === undefined ? false : 'pdftotext is not installed')
 const log = { info() {}, error() {} }
 const job = { id: 'j1', processInstanceId: 'pi1' }
 
@@ -129,4 +133,44 @@ test('the marital status wording confirms the holder at the ward', () => {
   assert.equal(
     CERTIFICATES['1.004873'].body({ holderName: 'Nguyễn Thị Ánh Tuyết', birth: '01/05/1990', wardName: 'Phường Sài Gòn' }),
     'Xác nhận Nguyễn Thị Ánh Tuyết, sinh ngày 01/05/1990, hiện chưa đăng ký kết hôn với ai tại Phường Sài Gòn, TP. Hồ Chí Minh.')
+})
+
+const GENERIC = { code: '2.000815', name: 'Chứng thực bản sao từ bản chính' }
+const GENERIC_SERVICE = { name: GENERIC.name, jsonld: { identifier: GENERIC.code, 'x:issuesCertificate': true, 'x:certificateValidityMonths': 6 } }
+
+test('the generic certificate states only what the system knows', () => {
+  const cert = genericCertificate(GENERIC)
+  assert.equal(cert.title, GENERIC_TITLE)
+  assert.equal(GENERIC_TITLE, 'GIẤY KẾT QUẢ GIẢI QUYẾT THỦ TỤC HÀNH CHÍNH')
+  assert.equal(
+    cert.body({ holderName: 'Nguyễn Văn A', birth: '01/01/1990', wardName: 'Phường Sài Gòn' }),
+    'Ủy ban nhân dân Phường Sài Gòn xác nhận đã giải quyết thủ tục “Chứng thực bản sao từ bản chính” (mã 2.000815) cho Nguyễn Văn A, sinh ngày 01/01/1990, theo quyết định của người có thẩm quyền.')
+})
+
+test('a service with its own wording keeps it, any other gets the generic one', () => {
+  assert.equal(certificateFor('1.004873', 'x'), CERTIFICATES['1.004873'])
+  assert.equal(certificateFor('2.000815', 'Tên').title, GENERIC_TITLE)
+})
+
+test('a service without its own wording is issued with the generic certificate', { skip }, async () => {
+  const io = fakeIo({ service: GENERIC_SERVICE })
+  const [ok] = await issue(job, { ...vars, serviceCode: GENERIC.code }, io)
+  assert.equal(ok.value, true)
+  assert.equal(io.calls.rpc.service_code, GENERIC.code)
+})
+
+test('a 200 character procedure name does not push the decision line off the certificate', { skip: skipPdf }, async () => {
+  const io = fakeIo({ service: { ...GENERIC_SERVICE, name: 'Chứng thực '.repeat(19).slice(0, 200) } })
+  let rendered
+  const sign = io.sign
+  io.sign = async (args) => { rendered = args.pdf; return sign(args) }
+  await issue(job, { ...vars, serviceCode: GENERIC.code }, io)
+  const dir = mkdtempSync(join(tmpdir(), 'pdf-'))
+  try {
+    writeFileSync(join(dir, 'a.pdf'), rendered)
+    const text = spawnSync('pdftotext', [join(dir, 'a.pdf'), '-'], { encoding: 'utf8' }).stdout.replace(/\s+/g, ' ')
+    const decision = text.indexOf('theo quyết định của người có thẩm quyền')
+    assert.ok(decision >= 0, text)
+    assert.ok(decision < text.indexOf('Ngày cấp:'), 'the decision line comes before the dates')
+  } finally { rmSync(dir, { recursive: true }) }
 })

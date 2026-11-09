@@ -33,8 +33,8 @@ const notIssued = (message) => [
   { name: 'result', type: 'string', value: '' },
 ]
 
-// shortcut: only 1.004873 has certificate wording; another service that issues a certificate fails here until
-// its title and body are added, because the leader's signature must confirm a fact we actually know.
+// shortcut: only 1.004873 has its own wording; every other service uses the generic one, which states only what the
+// system knows for certain. Wording per procedure comes in a later round.
 export const CERTIFICATES = {
   '1.004873': {
     title: 'GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN',
@@ -42,6 +42,16 @@ export const CERTIFICATES = {
       `Xác nhận ${holderName}, sinh ngày ${birth}, hiện chưa đăng ký kết hôn với ai tại ${wardName}, ${instance().place}.`,
   },
 }
+
+export const GENERIC_TITLE = 'GIẤY KẾT QUẢ GIẢI QUYẾT THỦ TỤC HÀNH CHÍNH'
+
+export const genericCertificate = ({ code, name }) => ({
+  title: GENERIC_TITLE,
+  body: ({ holderName, birth, wardName }) =>
+    `Ủy ban nhân dân ${wardName} xác nhận đã giải quyết thủ tục “${name}” (mã ${code}) cho ${holderName}, sinh ngày ${birth}, theo quyết định của người có thẩm quyền.`,
+})
+
+export const certificateFor = (code, name) => CERTIFICATES[code] ?? genericCertificate({ code, name })
 
 const VN_OFFSET_MS = 7 * 3600e3 // Vietnam has no daylight saving time
 
@@ -67,11 +77,11 @@ export async function issue(job, vars, io = defaultIo) {
   // Not filtered by status: a request filed before the procedure was removed still gets its certificate from the last published definition.
   const service = await one(io, svc, `/data/services?code=eq.${encodeURIComponent(vars.serviceCode)}&select=name,jsonld`, 'service')
   const ward = await one(io, svc, `/data/areas?code=eq.${encodeURIComponent(vars.wardCode)}&select=name`, 'ward')
-  const template = CERTIFICATES[vars.serviceCode]
   const months = service.jsonld['x:certificateValidityMonths']
-  if (!template || service.jsonld['x:issuesCertificate'] !== true || !Number.isInteger(months) || months < 1) {
+  if (service.jsonld['x:issuesCertificate'] !== true || !Number.isInteger(months) || months < 1) {
     throw new Error(`service ${vars.serviceCode} has no certificate definition`)
   }
+  const template = certificateFor(vars.serviceCode, service.name)
   // Flowable returns dates as '1990-05-01T00:00:00Z'.
   const birthDate = String(vars.holderBirthDate ?? '').slice(0, 10)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) throw new Error('holder birth date is missing or invalid')
