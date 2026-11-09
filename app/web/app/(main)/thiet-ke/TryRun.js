@@ -23,7 +23,7 @@ import Fields from '../../../components/Fields.js'
 import { DECISION_TEXT, current, hoursFrom, options, runHours, outcomeLine, runKey, sampleValues, start, step, summary, whoText } from '../../../lib/flowSim.js'
 import { vnNumber } from '../../../lib/reader.js'
 import { fieldsAsForm } from '../../../lib/workshop.js'
-import { hoursUnchecked, tryStrip } from '../../../lib/workshopFlow.js'
+import { hoursUnchecked, shownFlowErrors, tryStrip } from '../../../lib/workshopFlow.js'
 import { CertificateSample } from './CertificateSample.js'
 
 // The Preview column renders the same form, with ids f-<id>, and stays mounted while hidden: a label here must not
@@ -98,6 +98,7 @@ export function TryRun({ s, check, gate, onClose }) {
   }
 
   const refused = state.status === 'refused'
+  const refusedErrors = refused ? shownFlowErrors(check?.errors) : []
   const here = current(state)
   const strip = tryStrip({ check, gate })
   const { form, fileFields } = fieldsAsForm(s['x:fields'])
@@ -114,7 +115,10 @@ export function TryRun({ s, check, gate, onClose }) {
       </div>
       <p className="doc-meta">Chạy thử trong trình duyệt. Không tạo hồ sơ thật và không lưu gì; chỉ nút Xem giấy mẫu gửi tên thủ tục và số tháng tới máy chủ để dựng PDF.</p>
       {refused ? (
-        <p className="flow-errors">{state.problem}</p>
+        <div className="flow-errors try-refused">
+          <p>{state.problem}</p>
+          {refusedErrors.length > 0 && <ul>{refusedErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
+        </div>
       ) : (
         <>
           {strip && (

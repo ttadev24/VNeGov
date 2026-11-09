@@ -533,6 +533,7 @@ div.flow-errors p { margin: 0 0 0.5rem; }
 .try-strip { margin: 0 0 1rem; padding: 0.75rem 1rem; border: 1px solid var(--brand-600); border-radius: var(--radius-card); }
 .try-strip[data-tone='info'] { color: var(--info-700); border-color: var(--info-700); }
 .try-strip p { margin: 0 0 0.5rem; }
+.try-refused ul { margin: 0; padding-left: 1.25rem; }
 .try-strip ul { margin: 0; padding-left: 1.25rem; }
 .try-form { margin: 0 0 1rem; min-width: 0; }
 .try-form .grid { margin-top: 0.5rem; }
