@@ -361,7 +361,7 @@ const BRANCH_STEP_CASES = [
   { name: 'two clerks, two leaders', flow: [['nhan', MC], ['kiem-tra', CC], ['tham-dinh', CC], ['trinh-ky', LD], ['ky', LD], ['tra', MC]], ok: ['kiem-tra', 'tham-dinh'], bad: ['nhan', 'trinh-ky', 'ky', 'tra', 'khong-co'] },
   { name: 'a clerk after signing', flow: [['nhan', MC], ['xet', CC], ['ky', LD], ['sau', CC]], ok: ['xet'], bad: ['ky', 'sau'] },
   { name: 'no sign step', flow: [['nhan', MC], ['a', CC], ['b', CC]], ok: ['a', 'b'], bad: ['nhan'] },
-  { name: 'step not named', flow: [['nhan', MC], ['xet', CC], ['ky', LD]], ok: [undefined, null], bad: [] },
+  { name: 'step not named', flow: [['nhan', MC], ['xet', CC], ['ky', LD]], ok: ['xet', undefined, null], bad: [] },
 ]
 const stepsOf = (flow) => flow.map(([ma, vai]) => STEP(ma, vai))
 test('branchSteps offers exactly the steps the server accepts for the branch, on the shared cases', () => {
@@ -369,7 +369,7 @@ test('branchSteps offers exactly the steps the server accepts for the branch, on
     const offered = branchSteps(stepsOf(flow)).map((s) => s.ma)
     for (const code of ok.filter((c) => typeof c === 'string')) assert.ok(offered.includes(code), `${name}: ${code}`)
     for (const code of bad) assert.ok(!offered.includes(code), `${name}: ${code}`)
-    if (ok.every((c) => typeof c === 'string')) assert.deepEqual(offered, ok, name)
+    assert.deepEqual(offered, ok.filter((c) => typeof c === 'string'), name)
   }
 })
 
