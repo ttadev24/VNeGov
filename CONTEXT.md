@@ -48,6 +48,10 @@ Câu trợ lý chưa có căn cứ trả lời, hệ thống tự chuyển cho c
 **Mã theo dõi**:
 Chuỗi ngẫu nhiên không đoán được, server cấp khi gửi **Yêu cầu hỗ trợ**; người chưa đăng nhập dùng nó để xem trạng thái.
 
+**Tiến độ hồ sơ**:
+Các bước của thủ tục mà một hồ sơ đã qua, đang ở và sắp tới, kèm hạn bằng lời; người dân xem ở Hồ sơ của tôi. Chỉ hạn của cả hồ sơ, không có hạn từng bước.
+_Tránh_: trạng thái chi tiết
+
 **Chế độ người cao tuổi**:
 Cách hiển thị riêng cho ba luồng của người dân (Hỏi đáp, Tạo hồ sơ, Hồ sơ của tôi): chữ lớn, mỗi màn hình một việc; bật theo từng máy.
 _Tránh_: giao diện người già

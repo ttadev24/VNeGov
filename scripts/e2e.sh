@@ -135,6 +135,8 @@ check "public services: khai sinh is published" 1 "$(curl -s "$PUB/public/servic
 # Any writable field gets a value of its type; $1 is the text for the text fields.
 values_of() { call dan.an /services | jq -c --arg code "$1" --arg text "$2" '.[] | select(.code == $code) | [.form[] | select(.writable)]
   | map({key: .id, value: (if .type == "date" then "1990-05-01" elif .type == "enum" then .enumValues[0].id elif .type == "long" then 1 else $text end)}) | from_entries'; }
+check "older-user mode: every field label carries signed speech" true "$(call dan.an /services | jq '.[] | select(.code == "1.001193") | .form | length > 0 and all(.speech | type == "array")')"
+check "older-user mode: text of one's own is never spoken" 404 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/public/speech/Xin%20chao")"
 check "services: form comes with the service" true "$(call dan.an /services | jq '.[] | select(.code == "1.001193") | .form | length > 0')"
 values=$(values_of 1.001193 "Nguyễn Văn An")
 check "filing: unknown ward is refused" 400 "$(code dan.an /requests -X POST -d "{\"serviceCode\":\"1.001193\",\"wardCode\":\"00000\",\"values\":$values}")"
@@ -171,6 +173,9 @@ supplement() { # resubmits the citizen's supplement task
 # Tiếp nhận (Một cửa): the desk of ward 26740 receives it with a clock; nobody else sees it.
 desk=$(task_of motcua.saigon tiep-nhan)
 check "desk: request reaches tiep-nhan" true "$(found "$desk")"
+progress_of() { call dan.an /requests | jq -c --arg p "$pid" '.[] | select(.process_instance_id == $p) | .progress'; }
+check "progress: the first step is where the request stands" 'tiep-nhan:now' "$(progress_of | jq -r '.steps[0] | "\(.ma):\(.state)"')"
+check "progress: a deadline in words, no clock for an officer's name" true "$(progress_of | jq '(.text | startswith("Dự kiến xong trước")) and (tostring | test("motcua|congchuc|lanhdao|mot-cua|cong-chuc|lanh-dao|ai-notes") | not)')"
 check "wrong role: the appraiser does not see tiep-nhan" 0 "$(in_queue congchuc.saigon)"
 check "wrong role: the appraiser cannot open tiep-nhan" 403 "$(code congchuc.saigon "/tasks/$desk")"
 check "wrong role: the citizen cannot open a staff step" 403 "$(code dan.an "/tasks/$desk")"
@@ -185,9 +190,11 @@ check "clock: qua-han once overdue" "200 qua-han true" "$(set_deadline "$(jq -rn
 check "clock: ok again with the real deadline" "200 ok" "$(set_deadline "$deadline") $(clock_of motcua.saigon)"
 check "desk: cannot send it back for supplement (only a clerk step can)" 400 "$(decide motcua.saigon "$desk" '{"decision":"tra-lai","comment":"Thiếu bản chụp giấy chứng sinh"}')"
 check "desk: receives it" 200 "$(decide motcua.saigon "$desk" '{"decision":"chuyen-tiep"}')"
+check "progress: the desk's step is done once it passes the request on" 'tiep-nhan:done' "$(progress_of | jq -r '.steps[0] | "\(.ma):\(.state)"')"
 
 # Thẩm định (Công chức): the AI notes come first; the leader and other wards cannot act on it.
 review=$(task_of congchuc.saigon tham-dinh)
+check "progress: the next step is now, and the AI notes step never shows" 'tham-dinh:now true' "$(progress_of | jq -r '(.steps | map(select(.state == "now")) | .[0] | "\(.ma):\(.state)") + " " + ((.steps | map(.ma) | index("ai-notes")) == null | tostring)')"
 check "appraiser: request reaches tham-dinh" true "$(found "$review")"
 check "appraiser: AI notes are written by the worker" true "$(call congchuc.saigon "/tasks/$review" | jq '.aiNotes | type == "array"')"
 check "appraiser: AI notes all carry a citation" true "$(call congchuc.saigon "/tasks/$review" | jq '.aiNotes | all(.citation.uri | type == "string")')"
@@ -385,6 +392,7 @@ check "rejection: the clerk rejects with a reason" 200 "$(decide congchuc.saigon
 check "rejection: the citizen sees it, the case ends, nothing is issued" "tu-choi true $documents" \
   "$(status_of) $(wf "/history/historic-process-instances/$pid" | jq '.endTime != null') $(call dan.an /documents | jq length)"
 check "rejection: the citizen sees the reason" "Không đủ điều kiện cấp giấy" "$(call dan.an /requests | jq -r --arg p "$pid" '.[] | select(.process_instance_id == $p) | .comment')"
+check "older-user mode: the reason carries signed speech" true "$(call dan.an /requests | jq --arg p "$pid" '.[] | select(.process_instance_id == $p) | (.commentSpeech | length > 0 and all(.token | type == "string"))')"
 
 # Certificate tree: the province CA chains to the simulated root, and a restart keeps the same CA.
 pki_dir=$(mktemp -d)
@@ -545,6 +553,7 @@ check "support: the desk closes it" 200 "$(code motcua.saigon "/support-requests
 check "support: the phone number is gone once done" null "$(call motcua.saigon /support-requests | jq -r --argjson id "$sid" '.[] | select(.id == $id) | .phone')"
 check "support: the sender sees it done" xong "$(curl -s "$PUB/public/support/$scode" | jq -r .status)"
 
+check "older-user mode: the page opens with the flag in the address" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/?cao-tuoi=1")"
 for page in / /thu-tuc /ho-so /can-bo /thiet-ke /do-thi /id/area/26740 /v/khong-co; do
   check "page: $page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB$page")"
 done

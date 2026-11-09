@@ -31,9 +31,9 @@ const FAILED = 'Chưa nhận được giọng nói, bạn hãy gõ câu hỏi'
  * half second, so onText(text, false) fills the question box live; onText(text, true) is the final text. Nothing is sent as a question.
  * Hidden unless the speech service is up; without a secure context (HTTPS or localhost) it shows why the microphone is missing.
  * onStatus gets the line to show under the question box: the state while listening, or why something failed.
- * onPhase, when given, gets the phase each time it changes (idle | starting | listening | sending), for the 3D character.
+ * large is the 96px version of the older-user mode, with its state written under it. onPhase, when given, gets the phase each time it changes (idle | starting | listening | sending), for the 3D character.
  */
-export default function MicButton({ onText, onStatus, onPhase, disabled }) {
+export default function MicButton({ onText, onStatus, onPhase, disabled, large = false }) {
   const [mode, setMode] = useState('hidden') // hidden | ready
   const [phase, setPhase] = useState('idle') // idle | starting | listening | sending
   const phaseTo = useRef(onPhase)
@@ -160,11 +160,12 @@ export default function MicButton({ onText, onStatus, onPhase, disabled }) {
 
   if (mode !== 'ready') return null
   const listening = phase === 'listening'
-  return (
-    <button type="button" className={`mic${listening ? ' on' : ''}`} aria-pressed={listening} aria-label={LABEL[phase]} disabled={disabled || phase === 'sending' || phase === 'starting'} onClick={listening ? stop : start}>
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  const button = (
+    <button type="button" className={`mic${large ? ' mic-large' : ''}${listening ? ' on' : ''}`} aria-pressed={listening} aria-label={LABEL[phase]} disabled={disabled || phase === 'sending' || phase === 'starting'} onClick={listening ? stop : start}>
+      <svg viewBox="0 0 24 24" width={large ? 44 : 22} height={large ? 44 : 22} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
       </svg>
     </button>
   )
+  return large ? <span className="mic-wrap">{button}<span className="mic-label" aria-hidden="true">{LABEL[phase]}</span></span> : button
 }

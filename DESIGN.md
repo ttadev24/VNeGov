@@ -215,6 +215,8 @@ The signature element: a 56px disc with a raised face, an inner ring and a heavy
 - **Bar:** 6px, pill, `--ink-100` track, `--brand-500` or status color value.
 - **Checklist:** icon, label and `0/2` count on each row. Use it for missing documents and steps.
 - **Path:** numbered seals joined by a curved line, for the steps of a procedure. On phones it becomes a vertical list.
+  - **Case path** (`.step-path`, an ordered list inside "My cases"): one item per step, `.step-path__item[data-state]` with a 36px numbered seal (`.step-path__seal`) and a state in words (`.step-path__state`) next to an icon, so colour is never the only signal. `done`: "Đã xong", ✓, `--ink-500`. `now`: "Đang ở đây", ●, seal filled `--brand-500` with white number, `aria-current="step"`. `todo`: "Chưa tới", ○, `--ink-500`. `stop`: "Không được duyệt", ✕, `--warning-800` on `--warning-50`. A vertical list on phones and in older-user mode (rows at least 56px high, 20px text there); a row joined by the curved line from 768px in the normal layout.
+  - **Deadline line** (`.deadline-line[data-state]`): one sentence above the path, such as "Dự kiến xong trước 15:00 ngày 12/11. Còn 5 giờ làm việc". `sap-het` uses `--warning-800` and adds "Sắp tới hạn"; `qua-han` uses `--brand-500` and says "Đã quá hạn, cán bộ đang xử lý"; each has its words. A case that waits for the citizen shows no deadline, only that the waiting time does not count.
 - **Deadline clock:** a Figure with a status chip, readable from a distance.
 
 ### Other patterns
@@ -236,6 +238,18 @@ The way to a person. Citizen pages (asking, procedures, my cases) carry it; staf
 - **Open request:** while a request is unfinished the label becomes "Xem yêu cầu hỗ trợ của bạn".
 - **Dialog:** the pattern in Other patterns, focus trapped and returned on close. One sentence saying what is sent ("Cán bộ sẽ xem đoạn trò chuyện gần đây của bạn."), a phone field marked optional, a ward select, one **Primary** "Gửi" that stays disabled while sending.
 - **Progress:** three steps in a row, "Đã gửi", "Cán bộ đã nhận", "Đã xong". Each has text and an icon (a check when reached, a ring for the current one), never color alone. Reached steps use `--success-700` on `--success-50`; the rest `--ink-600`. The tracking code sits under it in the Codes style.
+
+### Older-user mode
+
+A per-device layout for the three citizen pages (asking, procedures, my cases), switched on by the "Chữ lớn, dễ dùng" button or `?cao-tuoi=1` and off by "Về giao diện thường". Staff and designer pages never use it. It adds no tokens and no contrast pairs: only those of section 9.
+
+- **Type and targets:** body 20px, step title 30px at weight 700, buttons 56px high with 16px between them, every touch target at least 44px. Nothing scrolls sideways at 390px; long ward names wrap.
+- **One task per screen:** a step has a large title, the task, and one row of buttons: "Quay lại" on the left (Secondary), the forward action on the right (Primary, the screen's one red button). A filing shows "Bước x trên y".
+- **Microphone:** the large microphone is a 96px round button centred on the asking and story steps; the typing box sits below it, smaller.
+- **Support bar:** full width, 56px high, the Secondary style with a heavier 2px `--brand-500` border so it stands out without taking the red button.
+- **Case card:** a `.card-soft` with the procedure name, the status as a sentence with its icon, and the date. A case that needs the citizen's action sits first with a 2px `--warning-300` border.
+- **Reading aloud:** a field label or an officer's comment carries a Secondary "Đọc to" button; it is absent when the voice service is.
+- **Navigation:** the tab strip becomes three large buttons (Hỏi đáp, Tạo hồ sơ, Hồ sơ của tôi). Motion is off under `prefers-reduced-motion`; otherwise a step change is a 120ms fade.
 
 ### Status
 
@@ -531,7 +545,7 @@ Also:
 | Q&A assistant | Tool template; the answer sits in a `.card`, citations are clickable chips, AI text uses `settle` |
 | 3D character | One `.card` for the whole Q&A page: a sticky right column from 1024px, a strip above the question box below it; state as a chip ([design](docs/design/2026-11-09-nhan-vat-3d-design.md)) |
 | Procedures | Catalogue template; seals for groups, chip above each name. Signed out: a guest box above the list (one primary button "Dùng thử với tư cách khách", a sign-in link, one test-data sentence) ([design](docs/design/2026-11-09-tai-khoan-khach-design.md)) |
-| My cases | `.card-soft` rows, progress ring, path of steps, deadline chip; a guest's rows carry the "Dữ liệu thử" status |
+| My cases | `.card-soft` rows, progress ring, path of steps, deadline chip; a guest's rows carry the "Dữ liệu thử" status. A "Xem tiến độ" button (`aria-expanded`) opens the case path in place; several cases can be open together ([design](docs/design/2026-11-09-tien-do-ho-so-design.md)) |
 | Work queue | Table in a `.card`, deadline clocks readable from a distance, one red action per row |
 | Service workshop | Three columns Nguyên liệu / Thủ tục / Xem trước in one frame, three tabs below 1024px, a sticky footer with the barrier line and the publish button, step chips and hours budget bars in status colors |
 | Procedure store | Card grid of packages, chips for signer and review |

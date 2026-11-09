@@ -20,13 +20,13 @@
 const KEY = 'vnegov.readMode'
 const MODES = ['voice', 'always', 'off'] // when the question was asked by voice, always, never
 
-/** How answers are read on their own. Remembered in this browser only; storage that is blocked just means the default. */
-export function readMode() {
+/** How answers are read on their own. Remembered in this browser only; until the person chooses (or when storage is blocked) it is `fallback`. */
+export function readMode(fallback = 'voice') {
   try {
     const saved = globalThis.localStorage?.getItem(KEY)
-    return MODES.includes(saved) ? saved : 'voice'
+    return MODES.includes(saved) ? saved : fallback
   } catch {
-    return 'voice'
+    return fallback
   }
 }
 

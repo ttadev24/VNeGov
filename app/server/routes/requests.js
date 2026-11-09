@@ -22,18 +22,22 @@ import { serviceSummary } from '../catalog.js'
 import { loadWorkCalendar } from '../workHours.js'
 import { flowOf, initialDeadline } from '../deadlines.js'
 import { isGuest } from '../guests.js'
+import { speechFor } from '../speech.js'
+import { currentStepOf, workerStep, progressOf, progressSentence } from '../progress.js'
 
 const enc = encodeURIComponent
 const aiLimit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }
 
-export default async function requestRoutes(app, { gw, bffToken, draftForm, catalog, guestLimits, calendar = loadWorkCalendar(), now = () => new Date() }) {
+export default async function requestRoutes(app, { gw, bffToken, draftForm, catalog, guestLimits, signer, calendar = loadWorkCalendar(), now = () => new Date() }) {
   const { startForm, publishedServices, latestDefinition, publishedService, startableDefinition } = catalog
 
   app.get('/api/services', async (req) => {
     const svc = await bffToken()
     // shortcut: two workflow calls per service for its start form; fine for a handful of services, cache by definition id when the catalogue grows.
     return Promise.all((await publishedServices(req.user.token)).map(async (r) =>
-      ({ ...serviceSummary(r), form: await startForm(svc, (await latestDefinition(svc, r.process_key)).id),
+      ({ ...serviceSummary(r),
+        // Each label comes with its signed sentences, so the older-user mode can read it aloud; the browser never sends text to be spoken.
+        form: (await startForm(svc, (await latestDefinition(svc, r.process_key)).id)).map((f) => ({ ...f, speech: speechFor(f.name ?? '', signer) })),
         // Flowable has no file type (a file field is a string), so the page learns which fields take an upload from the service.
         fileFields: (r.jsonld['x:fields'] ?? []).filter((f) => f.type === 'file').map((f) => f.id) })))
   })
@@ -82,10 +86,33 @@ export default async function requestRoutes(app, { gw, bffToken, draftForm, cata
     }
   })
 
+  // The path of one case, or null when its flow or place cannot be trusted: one such case must not take the whole list down.
+  async function progressOfCase({ svc, pid, v, status, openKey }) {
+    try {
+      const flow = JSON.parse(v.flow)
+      let current = null
+      if (status === 'dang-xu-ly' && !openKey) {
+        // No open task while the case runs: the AI notes worker has it, and it stands at the first clerk step.
+        current = workerStep({ flow })
+      } else if (status !== 'da-duyet') {
+        current = currentStepOf({ flow, openKey, finishedKeys: [] })
+        if (!current) {
+          // Waiting for the citizen or already closed: the latest finished step of the flow.
+          const done = await gw(svc, `/workflow/history/historic-task-instances?processInstanceId=${pid}&finished=true&sort=endTime&order=desc&size=10`)
+          current = currentStepOf({ flow, openKey: null, finishedKeys: done.data.map((t) => t.taskDefinitionKey) })
+        }
+      }
+      return progressOf({ flow, status, current, passedBranch: v.xac_minh_da_cong === true, deadlineAt: v.deadlineAt, now: now(), cal: calendar })
+    } catch (err) {
+      if (v.flow) app.log.warn({ err, process: pid }, 'no progress path for a case') // a case filed before `flow` existed has none, quietly
+      return null
+    }
+  }
+
   app.get('/api/requests', async (req) => {
     const rows = await gw(req.user.token, '/data/requests?order=created_at.desc&limit=50')
     const svc = await bffToken()
-    // shortcut: 2-3 workflow calls per row; fine for a citizen's few requests, use one Flowable query when lists grow.
+    // shortcut: 2-4 workflow calls per row; fine for a citizen's few requests, use one Flowable query when lists grow.
     return Promise.all(rows.map(async (r) => {
       const pid = enc(r.process_instance_id)
       const [hist, vars] = await Promise.all([
@@ -97,11 +124,16 @@ export default async function requestRoutes(app, { gw, bffToken, draftForm, cata
       if (v.initiator !== req.user.username) return null
       // The leader's approval counts before the hand-over ends the process. shortcut: requests filed before `result` existed (ended with `decision`) show as rejected, no compatibility code.
       let status = v.result === 'duyet' ? 'da-duyet' : v.result === 'tu-choi' || hist.endTime ? 'tu-choi' : null
+      let open = []
       if (!status) {
-        const open = (await gw(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data
+        open = (await gw(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data
         status = open.some((t) => t.taskDefinitionKey === 'supplement') ? 'can-bo-sung' : 'dang-xu-ly'
       }
-      return { ...r, status, comment: v.comment || null }
+      const progress = await progressOfCase({ svc, pid, v, status, openKey: open[0]?.taskDefinitionKey ?? null })
+      return {
+        ...r, status, comment: v.comment || null, commentSpeech: v.comment ? speechFor(v.comment, signer) : [],
+        progress, progressSpeech: progress ? speechFor(progressSentence(progress), signer) : [],
+      }
     })).then((list) => list.filter(Boolean))
   })
 }
