@@ -58,9 +58,6 @@ export default function DesignerPage() {
     setErrors(e.errors ?? [])
     setFailures((n) => n + 1)
   })
-  // The box sits above the tabs, but the person may be on another tab or far down the page: focus takes it to them.
-  // Counted, not keyed on the message, so the same error twice in a row still moves focus.
-  useEffect(() => { if (failures) errorBox.current?.focus() }, [failures])
 
   const dirty = !!s && JSON.stringify(s) !== saved
   const row = s && !isNew ? rows.find((r) => r.code === s.identifier) : null
@@ -214,6 +211,10 @@ export default function DesignerPage() {
   })
   // Runs after ReadButton's own effect has put focus back on its button, so the result of the apply is what gets focus.
   useEffect(() => { if (applied) appliedBox.current?.focus() }, [applied])
+  // The error box sits above the tabs, but the person may be on another tab or far down the page: focus takes it to them.
+  // Counted, not keyed on the message, so the same error twice in a row still moves focus. Declared after the effect
+  // above, so when an apply is followed by a failed save in the same commit, the error is what gets focus.
+  useEffect(() => { if (failures) errorBox.current?.focus() }, [failures])
   const openReader = (kind) => {
     setApplied(null)
     setReading(kind)
