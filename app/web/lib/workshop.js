@@ -119,6 +119,9 @@ export function draftCheckBody(s) {
   return body
 }
 
+/** The body of POST /api/designer/certificate-preview: the three keys the server reads, as typed, since the server rules on them. */
+export const certificatePreviewBody = (s) => ({ name: s?.name, identifier: s?.identifier, 'x:certificateValidityMonths': s?.['x:certificateValidityMonths'] })
+
 const usable = (n) => typeof n === 'number' && Number.isFinite(n)
 const line = (id, text, tone, share = null) => ({ id, text, tone, share })
 const percent = (used, limit) => Math.max(0, Math.min(100, (used / limit) * 100))
@@ -198,6 +201,9 @@ export function tabAfter(tabs, tab, key) {
   if (!step) return null
   return tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length]
 }
+
+/** The tab to show: the one picked while it is still in the row, else `fallback` (a closed trial run gives way to Thủ tục). */
+export const shownTab = (tabs, tab, fallback = 'thu-tuc') => (tabs.includes(tab) ? tab : fallback)
 
 // An open reading holds confirmed and corrected cards that exist nowhere else until they are applied.
 const READING_LOST = 'Các mục đã xác nhận hoặc đã sửa trong khung đọc tài liệu chưa áp dụng vào bản nháp và sẽ mất.'

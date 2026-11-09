@@ -33,14 +33,43 @@ const notIssued = (message) => [
   { name: 'result', type: 'string', value: '' },
 ]
 
-// shortcut: only 1.004873 has certificate wording; another service that issues a certificate fails here until
-// its title and body are added, because the leader's signature must confirm a fact we actually know.
+// shortcut: only 1.004873 has its own wording; every other service uses the generic one, which states only what the
+// system knows for certain. Wording per procedure comes in a later round.
 export const CERTIFICATES = {
   '1.004873': {
     title: 'GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN',
     body: ({ holderName, birth, wardName }) =>
       `Xác nhận ${holderName}, sinh ngày ${birth}, hiện chưa đăng ký kết hôn với ai tại ${wardName}, ${instance().place}.`,
   },
+}
+
+export const GENERIC_TITLE = 'GIẤY KẾT QUẢ GIẢI QUYẾT THỦ TỤC HÀNH CHÍNH'
+
+// A designer can publish any name; a line break in it would split the sentence inside the quotes on the page.
+const oneLine = (text) => String(text).replace(/[\p{Cc}\u2028\u2029]+/gu, ' ')
+
+export const genericCertificate = ({ code, name }) => ({
+  title: GENERIC_TITLE,
+  body: ({ holderName, birth, wardName }) =>
+    `Ủy ban nhân dân ${wardName} xác nhận đã giải quyết thủ tục “${oneLine(name)}” (mã ${code}) cho ${holderName}, sinh ngày ${birth}, theo quyết định của người có thẩm quyền.`,
+})
+
+export const certificateFor = (code, name) => CERTIFICATES[code] ?? genericCertificate({ code, name })
+
+export const PREVIEW_ID = '00000000-0000-0000-0000-000000000000'
+
+// The designer's sample: the same renderer and wording selector as issue(), with a made-up holder and ward and no
+// signature, ledger row, stored file or OpenBao call. The instance has no ward, so the ward is a placeholder.
+export function previewCertificate({ name, identifier, months }, now = new Date()) {
+  const wardName = 'Phường mẫu'
+  const holderName = 'Nguyễn Văn A'
+  const birthDate = '1990-01-01'
+  const template = certificateFor(identifier, name)
+  return renderConfirmation({
+    id: PREVIEW_ID, wardName: wardName.toUpperCase(), holder: { fullName: holderName, birthDate },
+    title: template.title, body: template.body({ holderName, birth: formatDate(birthDate), wardName }),
+    issuedAt: now, expiresAt: certificateExpiry(now, months), approvedBy: 'Người có thẩm quyền (mẫu)', preview: true,
+  })
 }
 
 const VN_OFFSET_MS = 7 * 3600e3 // Vietnam has no daylight saving time
@@ -67,11 +96,11 @@ export async function issue(job, vars, io = defaultIo) {
   // Not filtered by status: a request filed before the procedure was removed still gets its certificate from the last published definition.
   const service = await one(io, svc, `/data/services?code=eq.${encodeURIComponent(vars.serviceCode)}&select=name,jsonld`, 'service')
   const ward = await one(io, svc, `/data/areas?code=eq.${encodeURIComponent(vars.wardCode)}&select=name`, 'ward')
-  const template = CERTIFICATES[vars.serviceCode]
   const months = service.jsonld['x:certificateValidityMonths']
-  if (!template || service.jsonld['x:issuesCertificate'] !== true || !Number.isInteger(months) || months < 1) {
+  if (service.jsonld['x:issuesCertificate'] !== true || !Number.isInteger(months) || months < 1) {
     throw new Error(`service ${vars.serviceCode} has no certificate definition`)
   }
+  const template = certificateFor(vars.serviceCode, service.name)
   // Flowable returns dates as '1990-05-01T00:00:00Z'.
   const birthDate = String(vars.holderBirthDate ?? '').slice(0, 10)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) throw new Error('holder birth date is missing or invalid')

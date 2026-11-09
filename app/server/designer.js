@@ -19,7 +19,7 @@
 // ============================================================================
 import { createHash } from 'node:crypto'
 import { HttpError, refuse } from './forms.js'
-import { decisionsOf, flowShape, previousStep, xmlChars } from './flow.js'
+import { decisionTargets, decisionsOf, flowShape, forwardTo, stepAfter, xmlChars } from './flow.js'
 import { defaultFlow, hoursOf } from './layers.js'
 import { gw as platformGw } from './platform.js'
 import { syncChunks } from './rag.js'
@@ -67,13 +67,23 @@ export function fieldErrors(fields, issuesCertificate, stepCodes) {
   return errors
 }
 
+/** The rules for the code, the name and the validity months, shared with the certificate preview so they cannot drift apart. Each is a Vietnamese message or null. */
+export function basicProblems({ identifier, name, months }) {
+  return {
+    identifier: typeof identifier === 'string' && CODE.test(identifier) ? null : 'Mã thủ tục chỉ gồm chữ thường, số, dấu chấm, gạch ngang (3–40 ký tự)',
+    name: text(name, 5, 200) ? null : 'Tên thủ tục cần từ 5 đến 200 ký tự',
+    months: Number.isInteger(months) && months >= 1 && months <= 120 ? null : 'Thời hạn của giấy phải từ 1 đến 120 tháng',
+  }
+}
+
 /** Vietnamese messages, one per problem; empty when the service can be published. existingCodes excludes the service itself when it is being edited. */
 export function validateService(draft, existingCodes, articleIds) {
   const s = draft ?? {}
   const errors = []
-  if (!CODE.test(s.identifier ?? '')) errors.push('Mã thủ tục chỉ gồm chữ thường, số, dấu chấm, gạch ngang (3–40 ký tự)')
+  const basics = basicProblems({ identifier: s.identifier, name: s.name, months: s['x:certificateValidityMonths'] })
+  if (basics.identifier) errors.push(basics.identifier)
   else if (existingCodes.includes(s.identifier)) errors.push(`Mã thủ tục ${s.identifier} đã tồn tại`)
-  if (!text(s.name, 5, 200)) errors.push('Tên thủ tục cần từ 5 đến 200 ký tự')
+  if (basics.name) errors.push(basics.name)
   if (!Array.isArray(s.documentsRequired) || !s.documentsRequired.some((d) => d?.required && text(d.name, 1, 1000))) {
     errors.push('Cần ít nhất một giấy tờ bắt buộc')
   }
@@ -88,10 +98,7 @@ export function validateService(draft, existingCodes, articleIds) {
   if (s['x:verificationTime'] !== undefined && hoursOf(s['x:verificationTime']) === null) errors.push('Thời hạn khi xác minh phải theo ISO 8601 quy ra giờ được, ví dụ P5D')
   if (!Number.isSafeInteger(s.offers?.price) || s.offers.price < 0) errors.push('Lệ phí phải là số nguyên không âm')
   if (!text(s.offers?.description, 1, 2000)) errors.push('Thiếu mô tả lệ phí (tối đa 2000 ký tự)')
-  if (s['x:issuesCertificate'] === true) {
-    const months = s['x:certificateValidityMonths']
-    if (!Number.isInteger(months) || months < 1 || months > 120) errors.push('Thời hạn của giấy phải từ 1 đến 120 tháng')
-  }
+  if (s['x:issuesCertificate'] === true && basics.months) errors.push(basics.months)
   return errors
 }
 
@@ -147,19 +154,7 @@ export function toBpmn(service) {
   const issues = service['x:issuesCertificate'] === true
   const shape = flowShape(service['x:flow'] ?? defaultFlow(service.processingTime), service['x:xacMinh'])
   const { steps, signStep, firstClerkStep, branchStep } = shape
-  const after = (ma) => steps[steps.findIndex((s) => s.ma === ma) + 1]?.ma
-  // Going forward into the first clerk step always passes the AI notes; a return does not.
-  const forward = (ma) => (ma === firstClerkStep ? 'ai-notes' : ma)
-  const targets = {
-    'chuyen-tiep': (ma) => forward(after(ma)),
-    'tra-ve': (ma) => previousStep(shape, ma),
-    'tra-lai': () => 'supplement',
-    'tu-choi': () => 'end-rejected',
-    'xac-minh': () => 'xac-minh',
-    duyet: () => (issues ? 'issue' : after(signStep)),
-    'da-tra': (ma) => after(ma) ?? 'end-approved',
-    xong: () => after(branchStep),
-  }
+  const targets = decisionTargets(shape, issues)
   const stepXml = (step) => {
     const codes = decisionsOf(shape, step.ma)
     return `${userTask(step, codes)}\n${afterTask(step.ma, codes.map((d) => [d, targets[d](step.ma)]))}\n`
@@ -179,7 +174,7 @@ ${startFields}
         <flowable:formProperty id="wardCode" name="Phường/xã" type="string" writable="false"/>
       </extensionElements>
     </startEvent>
-${flowTo('toFirstStep', 'start', forward(steps[0].ma))}
+${flowTo('toFirstStep', 'start', forwardTo(shape, steps[0].ma))}
 
     <!-- AI notes for the reviewer; if no worker answers within 2 minutes the reviewer gets the file anyway. -->
     <serviceTask id="ai-notes" name="Rà soát hồ sơ (AI)" flowable:type="external-worker" flowable:topic="ai-notes"/>
@@ -207,7 +202,7 @@ ${issues ? `
 ${flowTo('toIssued', 'issue', 'gwIssued')}
     <!-- The worker always answers with \`issued\`; a failed issue goes back to the signer. -->
     <exclusiveGateway id="gwIssued" default="notIssued"/>
-${flowTo('wasIssued', 'gwIssued', after(signStep), '${issued == true}')}
+${flowTo('wasIssued', 'gwIssued', stepAfter(shape, signStep), '${issued == true}')}
 ${flowTo('notIssued', 'gwIssued', signStep)}
 ` : ''}
     <endEvent id="end-approved" name="${issues ? 'Đã cấp giấy' : 'Đã duyệt'}"/>

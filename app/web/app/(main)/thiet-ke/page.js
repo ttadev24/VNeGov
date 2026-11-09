@@ -25,6 +25,7 @@ import { mergeApplied, provenanceOf, readerHttpMessage } from '../../../lib/read
 import { useBusy } from '../../../lib/useBusy.js'
 import { blank, budgetLines, draftCheckBody, fillFromLookup, focusIsFree, gateState, hasFlow, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, publishRows, withCleanCode, withDefaultFlow, withoutLookupQuestion } from '../../../lib/workshop.js'
 import { checkMessage, currentCheck, shownFlowErrors, withBranchStep, withOptional } from '../../../lib/workshopFlow.js'
+import { editSaid, undoFor, undone, withFlow } from '../../../lib/flowOps.js'
 import { useFlowCheck } from '../../../lib/useFlowCheck.js'
 import { JURISDICTIONS, ON_FORM, DocumentList, FieldList, Locked, edited, labelOf, numberOf, same, shown } from './FormParts.js'
 import { FlowList } from './FlowList.js'
@@ -33,6 +34,7 @@ import { BuildColumn, IngredientsColumn, Workshop } from './Workshop.js'
 import { PreviewColumn } from './Preview.js'
 import { WorkshopFooter } from './WorkshopFooter.js'
 import { PublishResult } from './PublishResult.js'
+import { TryRun } from './TryRun.js'
 
 const STATUS = { 'xuat-ban': 'Đã xuất bản', nhap: 'Bản nháp' }
 const LOOKUP_MS = 20000
@@ -50,6 +52,8 @@ export default function DesignerPage() {
   const [found, setFound] = useState([])
   const [articleLabels, setArticleLabels] = useState(new Map())
   const [reading, setReading] = useState(null) // 'flow' | 'form': which list the document reader is open in
+  // Kept apart from `reading`: readerFor, the discard question and the workshop all read that one as «a reader is open».
+  const [trying, setTrying] = useState(false) // the trial run is open
   const [applied, setApplied] = useState(null) // { kind, said, notes }: what the last apply of a reading did
   const [readings, setReadings] = useState({ rows: [], error: '' })
   const [flowCheck, setFlowCheck] = useState(null) // { key, code, check } | { key, code, error }: the last flow-check answer
@@ -60,6 +64,8 @@ export default function DesignerPage() {
   const [reveal, setReveal] = useState(null) // { tab, focus }: a tab to show below 1024px, and what to focus there
   const [areas, setAreas] = useState(undefined) // the instance's wards from /public/areas: undefined while loading, null when unreadable
   const [result, setResult] = useState(null) // the last publish answer that carried a file and a sha256, for the procedure on screen
+  const [flowUndo, setFlowUndo] = useState(null) // { code, before: { flow, xacMinh }, after }: the last structural flow edit
+  const [flowSaid, setFlowSaid] = useState('') // what that edit did, for the flow editor's status line
   const lookupCall = useRef(null) // the AbortController of the lookup in flight
   const [openings, setOpenings] = useState(0) // counts procedures opened, so each opening moves focus to its heading
   const [lookingUp, setLookingUp] = useState(null) // { code, call }: the lookup in flight, for the slot's «Đang tra mã…» line
@@ -106,6 +112,34 @@ export default function DesignerPage() {
   })
   const addArticle = (id) => changeList('legislation', (list) => (list.includes(id) ? list : [...list, id]))
 
+  /**
+   * An edit from the flow editor, from the draft of this render: the undo and the sentence are worked out here, not in
+   * a setS updater, which React may call twice. A rename records no undo and says nothing, so typing is not announced.
+   */
+  function editFlow(kind, change, at) {
+    const before = s['x:flow']
+    const after = change(before)
+    if (after === before) {
+      const said = editSaid(kind, before, after, at)
+      if (said) setFlowSaid(said)
+      return
+    }
+    const { s: next, note } = withFlow(s, after)
+    setS(next)
+    if (kind === 'name') return
+    setFlowUndo({ code: s.identifier, before: { flow: before, xacMinh: s['x:xacMinh'] }, after: JSON.stringify([next['x:flow'], next['x:xacMinh']]) })
+    setFlowSaid([editSaid(kind, before, after, at), note].filter(Boolean).join(' '))
+  }
+  // undoFor compares the draft with what the edit left, so any later change to the flow or the branch, another
+  // procedure, an apply or a lookup fill takes the undo away without each of them having to clear it.
+  const flowUndoNow = undoFor(flowUndo, s)
+  function undoFlow() {
+    if (!flowUndoNow) return
+    setS(undone(s, flowUndoNow))
+    setFlowUndo(null)
+    setFlowSaid('Đã hoàn tác.')
+  }
+
   // The flow is checked live as it is edited. The key leaves out the code, so a code typed into a new procedure asks
   // again too; an answer counts only for the body and the code it was asked about, so it never vouches for another draft.
   const checkKey = s && hasFlow(s) ? JSON.stringify(draftCheckBody(s)) : null
@@ -139,6 +173,9 @@ export default function DesignerPage() {
     setLooked(null)
     setAsked(null)
     setLookupError(null)
+    // Reopening a saved procedure after a removal gives the same flow as `after` again: the undo must not come back.
+    setFlowUndo(null)
+    setFlowSaid('')
     const service = row ? JSON.parse(JSON.stringify(row.draft ?? row.jsonld)) : blank() // a deep copy: the list rows stay as loaded
     // A service without its own flow gets the default one from the server, without counting as an unsaved edit.
     if (row && !service['x:flow']) service['x:flow'] = row.flow
@@ -150,6 +187,7 @@ export default function DesignerPage() {
     setQuery('')
     setFound([])
     setReading(null)
+    setTrying(false)
     setApplied(null)
     setFlowCheck(null)
     loadReadings(row?.code ?? null)
@@ -249,6 +287,7 @@ export default function DesignerPage() {
     const notes = result.notes ?? []
     const done = `${kind === 'flow' ? result.flow.length : count} ${UNIT[kind]}`
     setS(next)
+    setFlowSaid('') // the edit line described the flow that was just replaced
     setReading(null)
     loadReadings(next.identifier)
     if (unsaved) return setApplied({ kind, said: 'Đã áp dụng. Bấm Lưu nháp để lưu thủ tục.', notes })
@@ -275,9 +314,22 @@ export default function DesignerPage() {
       closeLookupQuestion()
       // The reader files its reading under the code and keeps it read-only, so it gets the code as the server takes it.
       setS(withCleanCode)
+      setTrying(false)
     }
     setApplied(null)
     setReading(kind)
+  }
+  // Pressed again while open, it shows the run's tab without starting the run again.
+  const openTry = () => {
+    if (reading !== null) return
+    setTrying(true)
+    setReveal({ tab: 'chay-thu', focus: 'h-try' })
+  }
+  // Only the run's own close button gives focus back to «Chạy thử»: a close caused by a reader, an opened procedure or
+  // leaving has its own place for focus. The footer button is gone while a confirmation is open.
+  const closeTry = () => {
+    setTrying(false)
+    ;(document.getElementById('d-try') ?? document.getElementById('h-procedure'))?.focus()
   }
 
   // Leaving unmounts the whole workshop, the pressed button with it: focus goes to the row just left, or the heading.
@@ -291,11 +343,14 @@ export default function DesignerPage() {
     setLooked(null)
     setAsked(null)
     setLookupError(null)
+    setFlowUndo(null)
+    setFlowSaid('')
     listFocus.current = s?.identifier ?? ''
     setS(null)
     setErrors([])
     setAsking(null)
     setReading(null)
+    setTrying(false)
     setApplied(null)
     setFlowCheck(null)
     loadReadings(null)
@@ -344,6 +399,7 @@ export default function DesignerPage() {
     const undo = latest.current.s
     const next = fillFromLookup(undo, lookup)
     setS(next)
+    setFlowSaid('')
     setLooked({ code, lookup, undo, filled: JSON.stringify(next) })
     setNotice(`Đã điền thủ tục mới từ mã ${code}${lookupLine(lookup).state === 'done' ? '.' : '; có điều cần xem ở ô Mã thủ tục.'}`)
   }
@@ -415,6 +471,7 @@ export default function DesignerPage() {
 
   function undoFill() {
     setS(looked.undo)
+    setFlowSaid('')
     setLooked(null)
     setNotice(`Đã bỏ các giá trị vừa điền từ mã ${looked.code}.`)
     setReveal({ tab: 'nguyen-lieu', focus: 'd-lookup' })
@@ -491,7 +548,8 @@ export default function DesignerPage() {
             <form className="sheet designer" onSubmit={(e) => e.preventDefault()}>
               <h3 id="h-procedure" tabIndex={-1}>{isNew ? 'Thủ tục mới' : s.name}</h3>
               {result && <PublishResult rows={publishRows(result, areas)} signer={result.signer} heading={resultHeading} onClose={closeResult} />}
-              <Workshop isNew={isNew} reading={reading} reveal={reveal} marked={codeSlot.error ? 'nguyen-lieu' : null} reader={reading && readerFor(reading, s, () => openReader(null), applyReading(reading))}
+              <Workshop isNew={isNew} reading={reading} reveal={reveal} trying={trying}
+                tryRun={trying && <TryRun s={s} check={checked} gate={gate} onClose={closeTry} />} marked={codeSlot.error ? 'nguyen-lieu' : null} reader={reading && readerFor(reading, s, () => openReader(null), applyReading(reading))}
                 ingredients={
                   <IngredientsColumn
                     codeLabel={<label htmlFor="d-code">Mã thủ tục<span className="req" aria-label="bắt buộc">*</span></label>}
@@ -632,7 +690,8 @@ export default function DesignerPage() {
                         lines={withBranchStep(budgetLines(checked, s), s['x:flow'], s['x:xacMinh'])} errors={shownFlowErrors(checked?.errors)} checkError={checkError}
                         checkAgain={() => { setFlowCheck(null); setRecheck((n) => n + 1) }}
                         setHours={(i, hours) => changeList('x:flow', (flow) => flow.map((step, j) => (j === i ? { ...step, so_gio: hours } : step)))}
-                        setBranch={(branch) => setS((cur) => withOptional(cur, 'x:xacMinh', branch))} />
+                        setBranch={(branch) => setS((cur) => withOptional(cur, 'x:xacMinh', branch))}
+                        edit={editFlow} undo={flowUndoNow} onUndo={undoFlow} said={flowSaid} />
                     }
                     legislation={
                       <fieldset>
@@ -669,7 +728,7 @@ export default function DesignerPage() {
                   />
                 }
                 preview={<PreviewColumn s={s} />}
-                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} checkKey={checkKey} areas={areas}
+                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} checkKey={checkKey} areas={areas} trying={trying} openTry={openTry}
                   lookup={{ question: lookupQuestion(asking, asked), go: lookupGo }} />}
               />
             </form>

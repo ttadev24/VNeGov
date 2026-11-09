@@ -680,3 +680,20 @@ const CLEAN_CASES = [
 test('cleaned text matches the web', () => {
   for (const [input, want] of CLEAN_CASES) assert.equal(cleanText(input, 1000).text, want, JSON.stringify(input))
 })
+
+// The same cases as the web's stepCode test in app/web/lib/flowOps.test.js ("stepCode matches the server stepCodes"):
+// web code may not import the server, so each side holds this table; change both together.
+const X40 = 'x'.repeat(40)
+const STEP_CODE_CASES = [
+  [['Tiếp nhận hồ sơ', 'Tiếp nhận hồ sơ'], ['tiep-nhan-ho-so', 'tiep-nhan-ho-so-2']],
+  [['Xác minh'], ['xac-minh-2']],
+  [['123'], ['buoc']],
+  [['SVC thử'], ['thu']],
+  [Array(3).fill('x'.repeat(60)), [X40, `${'x'.repeat(38)}-2`, `${'x'.repeat(38)}-3`]],
+  [['Bước mới', 'Bước mới', 'Bước mới'], ['buoc-moi', 'buoc-moi-2', 'buoc-moi-3']],
+  [['Đăng ký'], ['dang-ky']],
+]
+
+test('step codes match the web', () => {
+  for (const [names, want] of STEP_CODE_CASES) assert.deepEqual(stepCodes(names), want, JSON.stringify(names))
+})

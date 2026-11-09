@@ -88,6 +88,18 @@ test('a guest certificate starts with the trial line, a citizen one does not', (
   assert.ok(!topLines({ trial: false }).includes('DỮ LIỆU THỬ – KHÔNG CÓ GIÁ TRỊ PHÁP LÝ'))
 })
 
+test('a preview certificate starts with the sample warning, a real one never does', () => {
+  assert.equal(topLines({ preview: true })[0], 'BẢN XEM TRƯỚC – KHÔNG PHẢI GIẤY THẬT')
+  assert.deepEqual(topLines({ trial: false }), [])
+  assert.deepEqual(topLines({}), [])
+})
+
+test('the preview line is printed only when asked for', { skip: skipPdf }, async () => {
+  const words = (pdf) => pdfWords(pdf).map((w) => w.text).join(' ')
+  assert.ok(words(await renderConfirmation({ ...sample, preview: true })).includes('BẢN XEM TRƯỚC'))
+  assert.ok(!words(await renderConfirmation(sample)).includes('BẢN XEM TRƯỚC'))
+})
+
 test('the trial line is printed on a guest certificate', { skip: skipPdf }, async () => {
   const words = (pdf) => pdfWords(pdf).map((w) => w.text).join(' ')
   assert.ok(words(await renderConfirmation({ ...sample, trial: true })).includes('DỮ LIỆU THỬ'))
