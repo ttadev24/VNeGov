@@ -79,3 +79,61 @@ test('an unparsable complete item throws SyntaxError', () => {
   const s = createItemScanner('buoc')
   assert.throws(() => s.push('{"buoc":[{"ten":}'), SyntaxError)
 })
+
+test('multi-byte text split at every position', () => {
+  const text = '{"buoc":[{"ten":"Nộp hồ sơ – Đà Nẵng ✓"},{"ten":"Nhận kết quả"}]}'
+  for (let i = 0; i <= text.length; i++) {
+    const s = createItemScanner('buoc')
+    const items = [...s.push(text.slice(0, i)), ...s.push(text.slice(i))]
+    assert.deepEqual(items, [{ ten: 'Nộp hồ sơ – Đà Nẵng ✓' }, { ten: 'Nhận kết quả' }], `split ${i}`)
+  }
+})
+
+test('an escaped key matches arrayKey', () => {
+  const s = createItemScanner('buoc')
+  assert.deepEqual(s.push('{"bu\\u006fc":[{"ten":"a"}]}'), [{ ten: 'a' }])
+  assert.equal(s.complete(), true)
+})
+
+test('only arrayKey emits when two arrays are present', () => {
+  const s = createItemScanner('buoc')
+  const items = s.push('{"buoc":[{"ten":"a"}],"sau":[{"ten":"z"}]}')
+  assert.deepEqual(items, [{ ten: 'a' }])
+})
+
+test('scalar and nested-array items are skipped', () => {
+  const s = createItemScanner('buoc')
+  const items = s.push('{"buoc":[1,"x",[{"n":1}],{"ten":"a"}]}')
+  assert.deepEqual(items, [{ ten: 'a' }])
+  assert.equal(s.complete(), true)
+})
+
+test('an item that never closes hits maxItemChars', () => {
+  const s = createItemScanner('buoc', { maxItemChars: 50 })
+  s.push('{"buoc":[{"ten":"')
+  assert.throws(() => s.push('x'.repeat(100)), RangeError)
+})
+
+test('the default item cap is 100000 characters', () => {
+  const s = createItemScanner('buoc')
+  s.push('{"buoc":[{"ten":"')
+  assert.throws(() => s.push('x'.repeat(100001)), RangeError)
+})
+
+test('a stream that never closes a brace hits maxTotalChars', () => {
+  const s = createItemScanner('buoc', { maxTotalChars: 100 })
+  s.push('{"buoc":[')
+  assert.throws(() => s.push('{'.repeat(200)), RangeError)
+})
+
+test('the scanner is dead after a throw', () => {
+  const s = createItemScanner('buoc')
+  assert.throws(() => s.push('{"buoc":[{"ten":}'), SyntaxError)
+  assert.throws(() => s.push('{"ten":"a"}'), SyntaxError)
+  assert.equal(s.complete(), false)
+})
+
+test('push rejects non-strings', () => {
+  const s = createItemScanner('buoc')
+  assert.throws(() => s.push(Buffer.from('{}')), TypeError)
+})

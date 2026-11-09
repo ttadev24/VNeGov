@@ -16,7 +16,17 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
-export function createItemScanner(arrayKey) {
+/**
+ * Emits each complete object of the top-level array `arrayKey` while JSON streams in.
+ * Throws SyntaxError (unparsable item), RangeError (size caps) or TypeError (non-string
+ * chunk). After the first throw the scanner is dead: every later push() rethrows the
+ * same error and complete() is false, so the caller must abort on the first throw.
+ *
+ * Known limits, shortcut: duplicate keys, content after the root closes and mismatched
+ * brackets after close are not validated; upgrade to a real streaming parser if the
+ * model output needs strict validation.
+ */
+export function createItemScanner(arrayKey, { maxItemChars = 100000, maxTotalChars = 400000 } = {}) {
   let depth = 0
   let inString = false
   let escape = false
@@ -26,11 +36,37 @@ export function createItemScanner(arrayKey) {
   let arrayDone = false
   let closed = false
   let buf = null
+  let total = 0
+  let failure = null
+
+  function keyText() {
+    try {
+      return JSON.parse(`"${str}"`)
+    } catch {
+      return null
+    }
+  }
 
   function push(text) {
+    if (failure) throw failure
+    try {
+      return scan(text)
+    } catch (err) {
+      failure = err
+      throw err
+    }
+  }
+
+  function scan(text) {
+    if (typeof text !== 'string') throw new TypeError('push() expects a string')
+    total += text.length
+    if (total > maxTotalChars) throw new RangeError(`JSON stream exceeds ${maxTotalChars} characters`)
     const items = []
     for (const c of text) {
-      if (buf !== null) buf += c
+      if (buf !== null) {
+        buf += c
+        if (buf.length > maxItemChars) throw new RangeError(`JSON item exceeds ${maxItemChars} characters`)
+      }
       if (inString) {
         if (escape) {
           escape = false
@@ -40,7 +76,7 @@ export function createItemScanner(arrayKey) {
           str += c
         } else if (c === '"') {
           inString = false
-          if (depth === 1) lastKey = str
+          if (depth === 1) lastKey = keyText()
         } else {
           str += c
         }
@@ -72,5 +108,5 @@ export function createItemScanner(arrayKey) {
     return items
   }
 
-  return { push, complete: () => closed && arrayDone }
+  return { push, complete: () => !failure && closed && arrayDone }
 }
