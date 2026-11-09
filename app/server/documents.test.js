@@ -23,7 +23,7 @@ import { existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { renderConfirmation, verifyUrl, sha256Hex, formatDate } from './documents.js'
+import { renderConfirmation, verifyUrl, sha256Hex, formatDate, topLines } from './documents.js'
 
 const fontPath = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 const skip = existsSync(fontPath) ? false : `no Vietnamese font: set FONT_PATH and FONT_BOLD_PATH (tried ${fontPath})`
@@ -81,4 +81,15 @@ test('a long body is cut above the dates and the QR block, never over them', { s
   const bodyWords = words.filter((w) => /^(từ|Dòng|x{3,})/.test(w.text))
   assert.ok(bodyWords.length > 0 && bodyWords.every((w) => w.yMax < approver.yMin), 'body text stays above the approver')
   assert.ok(Math.max(...words.map((w) => w.yMax)) <= 841.89, 'nothing is drawn off the page')
+})
+
+test('a guest certificate starts with the trial line, a citizen one does not', () => {
+  assert.equal(topLines({ trial: true })[0], 'DỮ LIỆU THỬ – KHÔNG CÓ GIÁ TRỊ PHÁP LÝ')
+  assert.ok(!topLines({ trial: false }).includes('DỮ LIỆU THỬ – KHÔNG CÓ GIÁ TRỊ PHÁP LÝ'))
+})
+
+test('the trial line is printed on a guest certificate', { skip: skipPdf }, async () => {
+  const words = (pdf) => pdfWords(pdf).map((w) => w.text).join(' ')
+  assert.ok(words(await renderConfirmation({ ...sample, trial: true })).includes('DỮ LIỆU THỬ'))
+  assert.ok(!words(await renderConfirmation(sample)).includes('DỮ LIỆU THỬ'))
 })

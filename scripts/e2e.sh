@@ -401,6 +401,106 @@ for _ in $(seq 60); do
 done
 check "pki: province CA is kept across a restart" "$serial_before" "$(openssl x509 -in "$pki_dir/tinh2.pem" -noout -serial)"
 
+# M05: a designer reads a procedure document into a copy of the birth registration, applies it and publishes the copy.
+# What the model reads is only checked loosely (eval-reader.sh measures it); the applied steps are set here, not by the model.
+for _ in $(seq 60); do
+  [ "$(code quantri /designer/services)" = 200 ] && break
+  sleep 2
+done
+doc_code=e2e.doc-doc
+read_doc() { # file kind out-file: prints the HTTP status, the NDJSON goes to out-file
+  curl -s -o "$3" -w '%{http_code}' -X POST -H "Authorization: Bearer $(token quantri)" -H 'Content-Type: application/pdf' \
+    -H "X-File-Name: $1" --data-binary "@app/eval/docs/$1" "$APP/designer/services/$doc_code/readings?kind=$2"
+}
+source_draft=$(call quantri /designer/services | jq -c '.[] | select(.code == "1.001193") | .draft // .jsonld')
+copy=$(jq -c --arg code "$doc_code" '.identifier = $code | .name = "Thủ tục thử đọc tài liệu (e2e)"' <<<"$source_draft")
+new_or_put=$([ "$(call quantri /designer/services | jq --arg code "$doc_code" 'any(.code == $code)')" = true ] && echo "" || echo "?new=1")
+check "reading: the test service is saved" true "$(curl -s -X PUT -H "Authorization: Bearer $(token quantri)" -H 'Content-Type: application/json' \
+  -d "$copy" "$APP/designer/services/$doc_code$new_or_put" | jq .saved)"
+stream=$(mktemp)
+# Two readings per run, under the 6 a minute a designer may start: neither may be rate limited.
+check "reading: a scanned PDF is read without a 429" 200 "$(read_doc edge-scan.pdf flow "$stream")"
+check "reading: a scanned PDF ends with no-text" "error no-text" "$(jq -rs 'last | "\(.t) \(.code)"' "$stream")"
+check "reading: a procedure PDF is read without a 429" 200 "$(read_doc qt1-khai-sinh-ha-noi.pdf flow "$stream")"
+check "reading: the stream opens with the text" text "$(jq -rs 'first.t' "$stream")"
+check "reading: the stream ends with done" done "$(jq -rs 'last.t' "$stream")"
+# Items after the last reset, the last version of each key, in the order the keys first came.
+items=$(jq -cs '(map(.t) | rindex("reset")) as $r | (if $r == null then . else .[$r + 1:] end) | map(select(.t == "item"))
+  | reduce .[] as $it ({order: [], by: {}}; (if .by[$it.key] then . else .order += [$it.key] end) | .by[$it.key] = $it) | [.by[.order[]]]' "$stream")
+check "reading: at least three items arrive" true "$(jq 'map(select(.kind == "step")) | length >= 3' <<<"$items")"
+reading_id=$(jq -rs 'first.id' "$stream")
+rm -f "$stream"
+# The first three steps become a fixed flow; everything else is rejected.
+decisions() { # role of the first step
+  jq -c --arg first "$1" '[map(select(.kind == "step"))[0:3] | to_entries[] | {key: .value.key, i: .key}] as $keep
+    | ([{ten: "Tiếp nhận", vai: $first, so_gio: 1}, {ten: "Thẩm định", vai: "cong-chuc", so_gio: 2}, {ten: "Ký duyệt", vai: "lanh-dao", so_gio: 1}]) as $vals
+    | map(.key as $k | ($keep | map(select(.key == $k)) | first) as $hit
+      | if $hit then {key: $k, action: "edit", value: $vals[$hit.i]} else {key: $k, action: "reject"} end)' <<<"$items"
+}
+context=$(jq -c '{processingTime, xacMinh: (.["x:xacMinh"] // null)}' <<<"$copy")
+apply_url="/designer/services/$doc_code/readings/$reading_id/apply"
+check "reading: a leader as the first step is refused" 422 "$(code quantri "$apply_url" -X POST -d "{\"items\":$(decisions lanh-dao),\"context\":$context}")"
+applied=$(post quantri "$apply_url" "{\"items\":$(decisions mot-cua),\"context\":$context}")
+check "reading: the confirmed steps make the flow" "Tiếp nhận|mot-cua|1 Thẩm định|cong-chuc|2 Ký duyệt|lanh-dao|1" \
+  "$(jq -r '.flow | map("\(.ten)|\(.vai)|\(.so_gio)") | join(" ")' <<<"$applied")"
+check "reading: the history names who applied it" quantri \
+  "$(call quantri "/designer/services/$doc_code/readings" | jq -r --arg id "$reading_id" '.[] | select(.id == $id) | .applied_by')"
+echo "ok   reading: history of another designer skipped, the realm has one designer account"
+published=$(jq -c --argjson a "$applied" '.["x:flow"] = $a.flow | if $a.xacMinh == null then del(.["x:xacMinh"]) else .["x:xacMinh"] = $a.xacMinh end' <<<"$copy")
+check "reading: the draft with the read flow is saved" true "$(curl -s -X PUT -H "Authorization: Bearer $(token quantri)" -H 'Content-Type: application/json' \
+  -d "$published" "$APP/designer/services/$doc_code" | jq .saved)"
+# A refusal shows its message in place of the ref.
+check "reading: the copy is published" ref "$(post quantri "/designer/services/$doc_code/publish" '{}' | jq -r 'if (.ref // "") != "" then "ref" else .message // "no ref" end')"
+# Guest accounts: a session from one click, three cases at most, then the sweep removes everything once it expires.
+claims() { local p; p=$(cut -d. -f2 <<<"$1" | tr '_-' '/+'); while [ $((${#p} % 4)) -ne 0 ]; do p="$p="; done; base64 -d <<<"$p"; } # JWT payload
+guest=$(curl -s -X POST "$PUB/public/guest")
+gtoken=$(jq -r .token <<<"$guest")
+gname=$(claims "$gtoken" | jq -r .preferred_username)
+check "guest: a session is handed out" true "$([[ $gname =~ ^khach-[a-z0-9]{8}$ ]] && echo true || echo false)"
+check "guest: the refresh token is an offline one" Offline "$(claims "$(jq -r .refreshToken <<<"$guest")" | jq -r .typ)"
+check "guest: holds the citizen role" true "$(curl -s -H "Authorization: Bearer $gtoken" "$APP/me" | jq '.roles | index("citizen") != null')"
+gfile() { curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $gtoken" -H 'Content-Type: application/json' \
+  -d "{\"serviceCode\":\"1.004873\",\"wardCode\":\"26740\",\"values\":$(values_of 1.004873 "Khách Thử")}" "$APP/requests"; }
+check "guest: files three cases, the fourth is refused" "200 200 200 409" "$(gfile) $(gfile) $(gfile) $(gfile)"
+gpid=$(curl -s -H "Authorization: Bearer $gtoken" "$APP/requests" | jq -r '.[0].process_instance_id')
+check "guest: the officer queue sees the guest as filer" true "$(call motcua.saigon /tasks | jq --arg g "$gname" 'any(.[]; .initiator == $g)')"
+kcadm() { docker compose exec -T -e KC_PW="$KEYCLOAK_ADMIN_PASSWORD" keycloak sh -c "/opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 --realm master --user admin --password \"\$KC_PW\" >/dev/null && /opt/keycloak/bin/kcadm.sh $1"; }
+gid=$(kcadm "get users -r vnegov -q username=$gname --fields id --format csv --noquotes")
+check "guest: Keycloak kept expires_at" true "$(kcadm "get users/$gid -r vnegov" | jq '.attributes.expires_at[0] | length > 0')"
+kcadm "update users/$gid -r vnegov -s 'attributes.expires_at=[\"2000-01-01T00:00:00Z\"]'"
+swept=$(docker compose exec -T app node --input-type=module -e "
+import * as p from './server/platform.js'
+import { loadSecrets } from './server/secrets.js'
+import { vaultFromEnv } from './server/vault.js'
+import { createGuestAdmin, sweepGuests } from './server/guests.js'
+const s = await loadSecrets(vaultFromEnv())
+p.setCredentials(s)
+const log = { info() {}, error: (o, m) => console.error(m, o.detail ?? o.err?.message) }
+console.log(JSON.stringify(await sweepGuests({ admin: createGuestAdmin({ secret: s.guestClientSecret }), gw: p.gw, bffToken: p.bffToken, deleteFile: p.deleteFile, log })))")
+check "guest: the sweep removes the expired guest" true "$(jq '.removed >= 1 and .failed == 0' <<<"$swept")"
+check "guest: the user is gone" "" "$(kcadm "get users -r vnegov -q username=$gname --fields id --format csv --noquotes")"
+check "guest: the process history is gone" 404 "$(wf "/history/historic-process-instances/$gpid" -o /dev/null -w '%{http_code}')"
+check "guest: the officer queue no longer has the case" false "$(call motcua.saigon /tasks | jq --arg g "$gname" 'any(.[]; .initiator == $g)')"
+
+# Support requests: a citizen calls an officer; only the officers of that ward see it, and the number goes once it is done.
+sup=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/support" -d '{"conversation":"Tôi cần người giúp làm giấy khai sinh","phone":"0912 345 678","wardCode":"26740"}')
+scode=$(jq -r .trackCode <<<"$sup")
+check "support: a track code is handed out" true "$([[ $scode =~ ^[a-z0-9]{16}$ ]] && echo true || echo false)"
+check "support: the sender sees the status and ward, nothing private" "moi Phường Sài Gòn false false" \
+  "$(curl -s "$PUB/public/support/$scode" | jq -r '[.status, .wardName, has("conversation"), has("phone")] | join(" ")')"
+check "support: a malformed code is 404" 404 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/public/support/not-a-code")"
+check "support: a bad phone number is refused" 400 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' "$PUB/public/support" -d '{"phone":"123"}')"
+sid=$(call motcua.saigon /support-requests | jq -r '[.[] | select(.conversation | startswith("Tôi cần người giúp"))][0].id')
+check "support: the desk of the ward sees it" true "$([[ $sid =~ ^[0-9]+$ ]] && echo true || echo false)"
+check "support: the desk of another ward does not" 404 "$(code motcua.phucuong "/support-requests/$sid/accept" -X POST -d '{}')"
+check "support: a citizen cannot take it" 403 "$(code dan.an "/support-requests/$sid/accept" -X POST -d '{}')"
+check "support: the desk takes it" 200 "$(code motcua.saigon "/support-requests/$sid/accept" -X POST -d '{}')"
+check "support: a second desk is too late" 409 "$(code motcua.saigon "/support-requests/$sid/accept" -X POST -d '{}')"
+check "support: the sender sees it taken" da-nhan "$(curl -s "$PUB/public/support/$scode" | jq -r .status)"
+check "support: the desk closes it" 200 "$(code motcua.saigon "/support-requests/$sid/done" -X POST -d '{}')"
+check "support: the phone number is gone once done" null "$(call motcua.saigon /support-requests | jq -r --argjson id "$sid" '.[] | select(.id == $id) | .phone')"
+check "support: the sender sees it done" xong "$(curl -s "$PUB/public/support/$scode" | jq -r .status)"
+
 for page in / /thu-tuc /ho-so /can-bo /thiet-ke /do-thi /id/area/26740 /v/khong-co; do
   check "page: $page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB$page")"
 done

@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fmtDate, citationHref, askHistory, mergeDraft, dateInputValue, moved, withCertificate, wardChain, entityRows, domainOf, durationText, valueText } from './helpers.js'
+import { fmtDate, citationHref, askHistory, mergeDraft, dateInputValue, moved, withCertificate, wardChain, entityRows, domainOf, durationText, valueText, guestPrefill } from './helpers.js'
 
 test('dates show as dd/mm/yyyy in the ward calendar', () => {
   assert.equal(fmtDate('2026-11-04T10:15:00.000+07:00'), '04/11/2026')
@@ -167,4 +167,11 @@ test('valueText shows each compared field the way a clerk reads it', () => {
   assert.equal(valueText('offers', undefined), 'Không có')
   assert.equal(valueText('x:flow', 'hỏng'), '"hỏng"')
   assert.equal(valueText('offers', { price: 'hai nghìn' }), '{"price":"hai nghìn"}')
+})
+
+test('guestPrefill fills a made-up name and birth date for a guest only', () => {
+  const both = [{ id: 'holderName' }, { id: 'holderBirthDate' }, { id: 'reason' }]
+  assert.deepEqual(guestPrefill(both, 'khach-ab12cd34'), { holderName: 'Khách CD34', holderBirthDate: '1990-01-01' })
+  assert.deepEqual(guestPrefill([{ id: 'holderName' }], 'khach-ab12cd34'), { holderName: 'Khách CD34' })
+  assert.deepEqual(guestPrefill(both, 'dan.an'), {})
 })

@@ -62,6 +62,23 @@ Bấm **Thêm trường** cho từng ô của tờ khai, kéo để đổi thứ
 
 Ô **"Cấp giấy có mã QR"** thêm hai trường bắt buộc họ tên và ngày sinh người được cấp, và nhập số tháng giấy có giá trị (1–120). Chỉ bật khi kết quả của thủ tục là một giấy cấp ra (như xác nhận tình trạng hôn nhân); không bật cho chứng thực.
 
+## Đọc từ tài liệu
+
+Bước này không bắt buộc. Nếu đã có sẵn văn bản quy trình xử lý hoặc mẫu tờ khai (PDF có lớp chữ, hoặc Word `.docx`, tối đa 10 MB và 50 trang), có thể để AI đọc ra các bước của luồng xử lý hoặc các trường của tờ khai thay vì nhập tay ở Bước 4 và mục **Luồng xử lý**. AI chỉ đề xuất: không mục nào vào bản nháp cho tới khi bạn đối chiếu với chữ gốc và xác nhận.
+
+1. **Chọn tệp.** Ở mục **Luồng xử lý** (cho quy trình) hoặc **Thông tin người dân khai** (cho tờ khai) bấm **Đọc từ tài liệu**. Kéo tệp vào khung hoặc bấm **Chọn tệp**. Chưa có tài liệu thì dùng liên kết **Tải tài liệu mẫu** (quy trình hoặc tờ khai khai sinh) để thử.
+2. **Kiểm loại tài liệu.** Ô **Tài liệu là** (Quy trình hoặc Tờ khai) được đoán theo tên tệp; đổi lại cho đúng nếu cần. Quy trình đọc ở đây chỉ áp dụng được vào luồng xử lý, tờ khai chỉ vào tờ khai. Bấm **Đọc quy trình** (hoặc **Đọc tờ khai**).
+3. **Chờ đọc.** Chữ của tài liệu hiện ngay bên trái theo trang; các thẻ AI đọc hiện bên phải từng cái một khi mô hình sinh ra, thường sau khoảng một giây ở thẻ đầu và vài giây cho cả văn bản trên máy có GPU. Khi trợ lý đang trả lời người dân, thẻ đầu có thể chậm thêm vài giây. Trên điện thoại, hai bên là hai tab **Văn bản** và **Kết quả**.
+4. **Đối chiếu từng thẻ.** Chọn một thẻ thì đoạn gốc của nó sáng lên bên trái. Mỗi thẻ cho biết đoạn trích có khớp nguyên văn, được ghép từ nhiều dòng hay không thấy trong văn bản, và các cờ cần xem (ví dụ văn bản ghi 3,75 giờ mà bước chỉ nhận bội của 0,5, hay hai trường trùng nhãn trong tờ khai hai cột). Cờ có nút **Dùng giá trị đề xuất** thì bấm để nhận giá trị gợi ý.
+5. **Xác nhận, sửa hoặc bỏ.** **Xác nhận** nếu thẻ đúng; **Sửa** để chỉnh tên, vai, số giờ, kiểu hay lựa chọn rồi **Lưu** (hoặc **Huỷ**); **Bỏ** nếu thẻ không thuộc thủ tục (**Hoàn tác** để lấy lại). Thẻ có cờ chỉ xác nhận được bằng nút của chính nó; nút **Xác nhận các mục khớp và không có cờ** chỉ xác nhận hàng loạt những thẻ chưa quyết định, không có cờ và có đoạn trích trong văn bản. Với tờ khai ghi hai người (như đăng ký kết hôn) hãy sửa nhãn các trường trùng để ghi rõ của ai, ví dụ "Dân tộc (Bên nữ)" và "Dân tộc (Bên nam)". Với thủ tục cấp giấy, ô **Trường này là** trên thẻ chọn trường nào là họ tên hoặc ngày sinh người được cấp giấy.
+6. **Xem luật.** Dưới các thẻ luồng, danh sách luật báo bước đầu phải là Một cửa, có bước Công chức trước bước ký, bước ký là Lãnh đạo, sau bước ký chỉ còn Một cửa, từ 3 đến 12 bước và tổng giờ so với thời hạn của Bước 2. Luật chưa đạt thì nút **Áp dụng** chưa bật.
+7. **Áp dụng.** Khi mọi mục đã xác nhận, bấm **Áp dụng N bước vào bản nháp** (hoặc **Áp dụng N trường vào bản nháp**). Luồng đọc được **thay** luồng hiện có (màn hình ghi "Thay luồng hiện có (N bước)"); trường tờ khai được **gộp** vào tờ khai hiện có, không xoá trường đã nhập tay. Máy chủ kiểm lại các luật một lần nữa trước khi nhận.
+8. **Lưu.** Thủ tục đã có thì bản nháp được lưu ngay; thủ tục mới thì bấm **Lưu nháp** (màn hình nhắc "Bấm Lưu nháp để lưu thủ tục"). Dưới luồng hoặc tờ khai hiện dòng "Luồng do AI đọc từ «tệp», đã xác nhận bởi … lúc …", và mục **Lịch sử đọc tài liệu** liệt kê các lần đọc và người áp dụng. Sau đó tiếp tục Bước 5 trở đi như thường.
+
+Bằng bàn phím: mũi tên lên, xuống chuyển thẻ; Tab vào các nút của thẻ; Enter xác nhận; E (hoặc F2) sửa; Esc huỷ sửa; Delete bỏ thẻ.
+
+Nếu AI báo lỗi, màn hình ghi lý do và cách xử lý: PDF là ảnh chụp hoặc bản quét thì dùng bản có thể chọn chữ hoặc tệp Word (hệ thống không có OCR); PDF có mật khẩu thì gỡ mật khẩu rồi tải lại; tài liệu quá dài hoặc quá nhiều trang thì tách phần quy trình hoặc tờ khai ra tệp riêng; máy AI không chạy thì thử lại sau, chữ gốc vẫn còn ở bên trái. Mô hình có thể bỏ sót một trường mà không để lại thẻ nào để gắn cờ, nên đọc lướt lại văn bản gốc sau khi xác nhận hết.
+
 ## Bước 5. Căn cứ pháp lý
 
 Ở ô **Tìm Điều luật** gõ số văn bản, số Điều hoặc tiêu đề (ví dụ `23/2015`, `226/2016`), bấm **Tìm**, chọn các Điều cần. Ví dụ: NĐ 23/2015 Điều 5 (thẩm quyền, không phụ thuộc nơi cư trú), Điều 7 (thời hạn), TT 226/2016 Điều 4 (mức phí). Chỉ chọn được Điều đã có trong kho; mọi lệ phí, thời hạn ghi ở bước 2 phải có nguyên văn trong một Điều đã chọn, nếu không trợ lý sẽ chuyển câu hỏi cho cán bộ thay vì trả lời.
@@ -80,6 +97,6 @@ Bấm **Thêm trường** cho từng ô của tờ khai, kéo để đổi thứ
 
 ## Giới hạn
 
-- Thủ tục mới nhận luồng mặc định ba bước (tiếp nhận, thẩm định, ký). Trình thiết kế hiện đủ các bước của luồng và chỉ sửa số giờ; khi lưu, luồng và nhánh xác minh được giữ nguyên. Luồng từ 3 đến 12 bước khai báo trong `x:flow` của tệp thủ tục hoặc `buoc` của `luong.yaml`, chưa thêm, xoá hay đổi thứ tự bước được trên giao diện; luật hợp lệ của luồng ở README, mục Luồng từ 3 đến 12 bước. Bước song song hay nhiều nhánh phải sửa `toBpmn` trong `app/server/designer.js`, tức sửa mã ([ADR 0010](../adr/0010-thiet-ke-thu-tuc.md)).
+- Thủ tục mới nhận luồng mặc định ba bước (tiếp nhận, thẩm định, ký). Trình thiết kế hiện đủ các bước của luồng và chỉ sửa số giờ; khi lưu, luồng và nhánh xác minh được giữ nguyên. Luồng từ 3 đến 12 bước khai báo trong `x:flow` của tệp thủ tục, `buoc` của `luong.yaml` hoặc đọc từ một tài liệu (mục "Đọc từ tài liệu" ở trên); chưa thêm, xoá hay đổi thứ tự bước bằng tay được trên giao diện; luật hợp lệ của luồng ở README, mục Luồng từ 3 đến 12 bước. Bước song song hay nhiều nhánh phải sửa `toBpmn` trong `app/server/designer.js`, tức sửa mã ([ADR 0010](../adr/0010-thiet-ke-thu-tuc.md)).
 - Thêm một văn bản hoặc Điều mới vào kho là thêm vào `app/data/laws/` (chép nguyên văn từ nguồn chính thức, ghi `sourceUrl` và `checkedAt`) rồi khởi động lại ứng dụng; trình thiết kế không nhập điều luật.
 - Mỗi lần xuất bản nội dung khác tạo một phiên bản quy trình mới trong Flowable; hồ sơ đang chạy giữ phiên bản cũ.

@@ -19,21 +19,28 @@
 // ============================================================================
 import { useState } from 'react'
 
+// Actions may overlap (Lưu nháp pressed while an apply runs), so each is kept until it ends, and the page stays busy
+// until the last one has: one shared label would be cleared by whichever ended first.
+export const started = (tasks, task) => [...tasks, task]
+export const ended = (tasks, task) => tasks.filter((t) => t !== task)
+export const busyLabel = (tasks) => tasks.at(-1)?.label ?? ''
+
 /** A label while an action runs and the message of the error it ended with; onError also sees the error itself. */
 export function useBusy(onError) {
-  const [busy, setBusy] = useState('')
+  const [tasks, setTasks] = useState([])
   const [error, setError] = useState('')
   async function run(label, fn) {
+    const task = { label }
     setError('')
-    setBusy(label)
+    setTasks((t) => started(t, task))
     try {
       await fn()
     } catch (e) {
       setError(e.message)
       onError?.(e)
     } finally {
-      setBusy('')
+      setTasks((t) => ended(t, task))
     }
   }
-  return { busy, error, run }
+  return { busy: busyLabel(tasks), error, run }
 }

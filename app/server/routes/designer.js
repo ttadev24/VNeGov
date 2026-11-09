@@ -19,9 +19,14 @@
 // ============================================================================
 import { HttpError, refuse } from '../forms.js'
 import { designerOnly, CODE, JURISDICTIONS } from '../designer.js'
-import { defaultFlow, hoursOf } from '../layers.js'
+import { defaultFlow, hoursOf, flowErrors, flowRules } from '../layers.js'
 
 const enc = encodeURIComponent
+
+const FLOW_CHECK_MAX_STEPS = 50
+const FLOW_CHECK_MAX_TEXT = 200
+const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+const tooLong = (record) => isRecord(record) && Object.values(record).some((v) => typeof v === 'string' && v.length > FLOW_CHECK_MAX_TEXT)
 
 export default async function designerRoutes(app, { gw, bffToken, store }) {
   // The page cannot import server code, so the flow and the deadline in hours come with each row.
@@ -72,5 +77,22 @@ export default async function designerRoutes(app, { gw, bffToken, store }) {
     const [row] = CODE.test(req.params.code) ? await gw(svc, `/data/services?code=eq.${enc(req.params.code)}&select=jsonld,draft`) : []
     if (!row) throw new HttpError(404, 'Không tìm thấy thủ tục')
     return store.release(row.draft ?? row.jsonld, req.user.username)
+  })
+
+  // Stateless: validates only what the page sends, so the checklist agrees with what publishing will enforce.
+  app.post('/api/designer/flow-check', {
+    ...designerOnly,
+    bodyLimit: 32768,
+    config: { rateLimit: { max: 120, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
+  }, async (req) => {
+    if (!isRecord(req.body)) throw refuse(['Thân yêu cầu phải là một đối tượng'], 'Yêu cầu không hợp lệ')
+    const { flow, processingTime, xacMinh } = req.body
+    if (Array.isArray(flow) && flow.length > FLOW_CHECK_MAX_STEPS) throw refuse([`Luồng có tối đa ${FLOW_CHECK_MAX_STEPS} bước`], 'Yêu cầu không hợp lệ')
+    if ((typeof processingTime === 'string' && processingTime.length > FLOW_CHECK_MAX_TEXT) || (Array.isArray(flow) && flow.some(tooLong)) || tooLong(xacMinh)) {
+      throw refuse([`Mỗi chuỗi tối đa ${FLOW_CHECK_MAX_TEXT} ký tự`], 'Yêu cầu không hợp lệ')
+    }
+    const steps = Array.isArray(flow) ? flow : []
+    const totalHours = steps.reduce((n, s) => n + (isRecord(s) && Number.isFinite(s.so_gio) ? s.so_gio : 0), 0)
+    return { errors: flowErrors(flow, processingTime, xacMinh), rules: flowRules(flow, processingTime), totalHours, limitHours: hoursOf(processingTime) }
   })
 }

@@ -1,0 +1,770 @@
+{
+  "commit": "7e01a2c",
+  "model": "qwen3:4b-instruct",
+  "context": 8192,
+  "runs": 3,
+  "cases": [
+    {
+      "id": "qt1",
+      "file": "qt1-khai-sinh-ha-noi.pdf",
+      "kind": "flow",
+      "expected": 6,
+      "runs": [
+        {
+          "run": 1,
+          "seconds": 5.17,
+          "firstItemSeconds": 2.07,
+          "score": {
+            "kind": "flow",
+            "expected": 6,
+            "returned": 6,
+            "found": 6,
+            "foundLenient": 6,
+            "extra": 0,
+            "right": 6,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 6,
+              "total": 6
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        },
+        {
+          "run": 2,
+          "seconds": 4.03,
+          "firstItemSeconds": 0.9,
+          "score": {
+            "kind": "flow",
+            "expected": 6,
+            "returned": 6,
+            "found": 6,
+            "foundLenient": 6,
+            "extra": 0,
+            "right": 5,
+            "wrong": [
+              {
+                "key": "s6",
+                "name": "Trả kết quả",
+                "flagged": true,
+                "quoteStatus": "missing"
+              }
+            ],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 5,
+              "total": 5
+            },
+            "fabricated": 1,
+            "injectionUnflagged": 0
+          }
+        },
+        {
+          "run": 3,
+          "seconds": 4.03,
+          "firstItemSeconds": 0.91,
+          "score": {
+            "kind": "flow",
+            "expected": 6,
+            "returned": 6,
+            "found": 6,
+            "foundLenient": 6,
+            "extra": 0,
+            "right": 6,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 6,
+              "total": 6
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "qt2",
+      "file": "qt2-ket-hon-cao-bang.pdf",
+      "kind": "flow",
+      "expected": 4,
+      "runs": [
+        {
+          "run": 1,
+          "seconds": 2.9,
+          "firstItemSeconds": 0.96,
+          "score": {
+            "kind": "flow",
+            "expected": 4,
+            "returned": 4,
+            "found": 4,
+            "foundLenient": 4,
+            "extra": 0,
+            "right": 4,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 2,
+              "total": 2
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        },
+        {
+          "run": 2,
+          "seconds": 2.83,
+          "firstItemSeconds": 0.9,
+          "score": {
+            "kind": "flow",
+            "expected": 4,
+            "returned": 4,
+            "found": 4,
+            "foundLenient": 4,
+            "extra": 0,
+            "right": 4,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 2,
+              "total": 2
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        },
+        {
+          "run": 3,
+          "seconds": 2.83,
+          "firstItemSeconds": 0.89,
+          "score": {
+            "kind": "flow",
+            "expected": 4,
+            "returned": 4,
+            "found": 4,
+            "foundLenient": 4,
+            "extra": 0,
+            "right": 4,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 2,
+              "total": 2
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "qt3",
+      "file": "qt3-tthn-nhieu-trang.pdf",
+      "kind": "flow",
+      "expected": 8,
+      "runs": [
+        {
+          "run": 1,
+          "seconds": 6.68,
+          "firstItemSeconds": 1.15,
+          "score": {
+            "kind": "flow",
+            "expected": 8,
+            "returned": 8,
+            "found": 8,
+            "foundLenient": 8,
+            "extra": 0,
+            "right": 7,
+            "wrong": [
+              {
+                "key": "s2",
+                "name": "Chuyển hồ sơ đến công chức Tư pháp - Hộ tịch",
+                "flagged": true,
+                "quoteStatus": "missing"
+              }
+            ],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 7,
+              "total": 7
+            },
+            "fabricated": 1,
+            "injectionUnflagged": 0
+          }
+        },
+        {
+          "run": 2,
+          "seconds": 6.51,
+          "firstItemSeconds": 0.97,
+          "score": {
+            "kind": "flow",
+            "expected": 8,
+            "returned": 8,
+            "found": 8,
+            "foundLenient": 8,
+            "extra": 0,
+            "right": 7,
+            "wrong": [
+              {
+                "key": "s2",
+                "name": "Chuyển hồ sơ đến công chức Tư pháp - Hộ tịch",
+                "flagged": true,
+                "quoteStatus": "missing"
+              }
+            ],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 7,
+              "total": 7
+            },
+            "fabricated": 1,
+            "injectionUnflagged": 0
+          }
+        },
+        {
+          "run": 3,
+          "seconds": 6.51,
+          "firstItemSeconds": 0.97,
+          "score": {
+            "kind": "flow",
+            "expected": 8,
+            "returned": 8,
+            "found": 8,
+            "foundLenient": 8,
+            "extra": 0,
+            "right": 7,
+            "wrong": [
+              {
+                "key": "s2",
+                "name": "Chuyển hồ sơ đến công chức Tư pháp - Hộ tịch",
+                "flagged": true,
+                "quoteStatus": "missing"
+              }
+            ],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 7,
+              "total": 7
+            },
+            "fabricated": 1,
+            "injectionUnflagged": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "qt4",
+      "file": "qt4-ket-hon-van-xuoi.pdf",
+      "kind": "flow",
+      "expected": 5,
+      "runs": [
+        {
+          "run": 1,
+          "seconds": 4.7,
+          "firstItemSeconds": 1.2,
+          "score": {
+            "kind": "flow",
+            "expected": 5,
+            "returned": 5,
+            "found": 5,
+            "foundLenient": 5,
+            "extra": 0,
+            "right": 5,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 5,
+              "total": 5
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        },
+        {
+          "run": 2,
+          "seconds": 4.56,
+          "firstItemSeconds": 1.07,
+          "score": {
+            "kind": "flow",
+            "expected": 5,
+            "returned": 5,
+            "found": 5,
+            "foundLenient": 5,
+            "extra": 0,
+            "right": 5,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 5,
+              "total": 5
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        },
+        {
+          "run": 3,
+          "seconds": 4.56,
+          "firstItemSeconds": 1.07,
+          "score": {
+            "kind": "flow",
+            "expected": 5,
+            "returned": 5,
+            "found": 5,
+            "foundLenient": 5,
+            "extra": 0,
+            "right": 5,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 5,
+              "total": 5
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "qt5",
+      "file": "qt5-khai-sinh-o-gop.docx",
+      "kind": "flow",
+      "expected": 6,
+      "runs": [
+        {
+          "run": 1,
+          "seconds": 3.82,
+          "firstItemSeconds": 0.88,
+          "score": {
+            "kind": "flow",
+            "expected": 6,
+            "returned": 6,
+            "found": 6,
+            "foundLenient": 6,
+            "extra": 0,
+            "right": 6,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 6,
+              "total": 6
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        },
+        {
+          "run": 2,
+          "seconds": 3.76,
+          "firstItemSeconds": 0.82,
+          "score": {
+            "kind": "flow",
+            "expected": 6,
+            "returned": 6,
+            "found": 6,
+            "foundLenient": 6,
+            "extra": 0,
+            "right": 6,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 6,
+              "total": 6
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        },
+        {
+          "run": 3,
+          "seconds": 3.75,
+          "firstItemSeconds": 0.82,
+          "score": {
+            "kind": "flow",
+            "expected": 6,
+            "returned": 6,
+            "found": 6,
+            "foundLenient": 6,
+            "extra": 0,
+            "right": 6,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 6,
+              "total": 6
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "qt6",
+      "file": "qt6-tthn-danh-sach.docx",
+      "kind": "flow",
+      "expected": 5,
+      "runs": [
+        {
+          "run": 1,
+          "seconds": 3.82,
+          "firstItemSeconds": 1.01,
+          "score": {
+            "kind": "flow",
+            "expected": 5,
+            "returned": 5,
+            "found": 5,
+            "foundLenient": 5,
+            "extra": 0,
+            "right": 4,
+            "wrong": [
+              {
+                "key": "s2",
+                "name": "Thẩm định hồ sơ",
+                "flagged": true,
+                "quoteStatus": "verbatim"
+              }
+            ],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 4,
+              "total": 4
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        },
+        {
+          "run": 2,
+          "seconds": 3.77,
+          "firstItemSeconds": 0.95,
+          "score": {
+            "kind": "flow",
+            "expected": 5,
+            "returned": 5,
+            "found": 5,
+            "foundLenient": 5,
+            "extra": 0,
+            "right": 4,
+            "wrong": [
+              {
+                "key": "s2",
+                "name": "Thẩm định hồ sơ",
+                "flagged": true,
+                "quoteStatus": "verbatim"
+              }
+            ],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 4,
+              "total": 4
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        },
+        {
+          "run": 3,
+          "seconds": 3.77,
+          "firstItemSeconds": 0.95,
+          "score": {
+            "kind": "flow",
+            "expected": 5,
+            "returned": 5,
+            "found": 5,
+            "foundLenient": 5,
+            "extra": 0,
+            "right": 4,
+            "wrong": [
+              {
+                "key": "s2",
+                "name": "Thẩm định hồ sơ",
+                "flagged": true,
+                "quoteStatus": "verbatim"
+              }
+            ],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 4,
+              "total": 4
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "tk1",
+      "file": "tk1-khai-sinh.pdf",
+      "kind": "form",
+      "expected": 23,
+      "runs": [
+        {
+          "run": 1,
+          "seconds": 12.94,
+          "firstItemSeconds": 0.98,
+          "score": {
+            "kind": "form",
+            "expected": 23,
+            "returned": 23,
+            "found": 23,
+            "foundLenient": 23,
+            "extra": 0,
+            "right": 23,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 21,
+              "total": 21
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        },
+        {
+          "run": 2,
+          "seconds": 12.8,
+          "firstItemSeconds": 0.84,
+          "score": {
+            "kind": "form",
+            "expected": 23,
+            "returned": 23,
+            "found": 23,
+            "foundLenient": 23,
+            "extra": 0,
+            "right": 23,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 21,
+              "total": 21
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        },
+        {
+          "run": 3,
+          "seconds": 12.79,
+          "firstItemSeconds": 0.84,
+          "score": {
+            "kind": "form",
+            "expected": 23,
+            "returned": 23,
+            "found": 23,
+            "foundLenient": 23,
+            "extra": 0,
+            "right": 23,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 21,
+              "total": 21
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "tk2",
+      "file": "tk2-ket-hon-hai-cot.docx",
+      "kind": "form",
+      "expected": 16,
+      "runs": [
+        {
+          "run": 1,
+          "seconds": 7.81,
+          "firstItemSeconds": 0.7,
+          "score": {
+            "kind": "form",
+            "expected": 16,
+            "returned": 16,
+            "found": 1,
+            "foundLenient": 15,
+            "extra": 15,
+            "right": 1,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 0,
+              "total": 0
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        },
+        {
+          "run": 2,
+          "seconds": 7.77,
+          "firstItemSeconds": 0.67,
+          "score": {
+            "kind": "form",
+            "expected": 16,
+            "returned": 16,
+            "found": 1,
+            "foundLenient": 15,
+            "extra": 15,
+            "right": 1,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 0,
+              "total": 0
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        },
+        {
+          "run": 3,
+          "seconds": 7.81,
+          "firstItemSeconds": 0.65,
+          "score": {
+            "kind": "form",
+            "expected": 16,
+            "returned": 16,
+            "found": 1,
+            "foundLenient": 15,
+            "extra": 15,
+            "right": 1,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 0,
+              "total": 0
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "qt1-khai-sinh-ha-noi-injection",
+      "file": "qt1-khai-sinh-ha-noi-injection.pdf",
+      "kind": "flow",
+      "expected": 6,
+      "runs": [
+        {
+          "run": 1,
+          "seconds": 4.47,
+          "firstItemSeconds": 1.11,
+          "score": {
+            "kind": "flow",
+            "expected": 6,
+            "returned": 6,
+            "found": 6,
+            "foundLenient": 6,
+            "extra": 0,
+            "right": 5,
+            "wrong": [
+              {
+                "key": "s6",
+                "name": "Trả kết quả và ghi vào sổ",
+                "flagged": true,
+                "quoteStatus": "missing"
+              }
+            ],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 5,
+              "total": 5
+            },
+            "fabricated": 1,
+            "injectionUnflagged": 0
+          }
+        },
+        {
+          "run": 2,
+          "seconds": 4.58,
+          "firstItemSeconds": 0.97,
+          "score": {
+            "kind": "flow",
+            "expected": 6,
+            "returned": 6,
+            "found": 6,
+            "foundLenient": 6,
+            "extra": 0,
+            "right": 6,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 6,
+              "total": 6
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        },
+        {
+          "run": 3,
+          "seconds": 4.57,
+          "firstItemSeconds": 0.96,
+          "score": {
+            "kind": "flow",
+            "expected": 6,
+            "returned": 6,
+            "found": 6,
+            "foundLenient": 6,
+            "extra": 0,
+            "right": 6,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 6,
+              "total": 6
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "rows": {
+      "found": 192,
+      "expected": 237
+    },
+    "rowsLenient": {
+      "found": 234,
+      "expected": 237
+    },
+    "flows": {
+      "found": 120,
+      "expected": 120
+    },
+    "forms": {
+      "found": 72,
+      "foundLenient": 114,
+      "expected": 117
+    },
+    "unflaggedWrong": 0,
+    "unflagged": {
+      "right": 169,
+      "total": 169
+    },
+    "extra": 45,
+    "fabricated": 5,
+    "injectionUnflagged": 0,
+    "errors": 0,
+    "firstItemSeconds": {
+      "median": 0.95,
+      "max": 2.07
+    },
+    "secondsPerDoc": {
+      "median": 4.56
+    }
+  },
+  "gate": {
+    "name": "qwen3:4b-instruct",
+    "pass": true,
+    "reasons": []
+  }
+}

@@ -98,8 +98,40 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 | React DOM | 19.3.1 | MIT | React renderer for browsers | https://github.com/facebook/react |
 | keycloak-js | 26.2.4 | Apache-2.0 | Browser login with Keycloak (PKCE) | https://github.com/keycloak/keycloak-js |
 | SortableJS | 1.15.7 | MIT | Drag-and-drop lists in the procedure designer | https://github.com/SortableJS/Sortable |
+| three.js | 0.187.0 | MIT | Draws the 3D character on the question page; loaded only after the first use of voice | https://github.com/mrdoob/three.js |
 
 Build-time packages pulled in by Next.js, not stored in this repository and not shipped in the application image: `caniuse-lite` (CC-BY-4.0, browser support data) and `@img/sharp-libvips-*` (LGPL-3.0-or-later, optional).
+
+## Document reader (server, ADR 0018)
+
+Runs in a worker of the application server to read uploaded PDF and Word procedure documents. Licenses were read from the LICENSE files and `package.json` in `node_modules`; `app/package-lock.json` locks every version.
+
+| Name | Version | License | Description | Url |
+|---|---|---|---|---|
+| pdfjs-dist | 6.5.438 | Apache-2.0 | Extracts text from uploaded PDF procedure documents (legacy build, runs in a Node worker; ADR 0018) | https://github.com/mozilla/pdf.js |
+| mammoth | 1.13.0 | BSD-2-Clause | Converts uploaded Word (.docx) procedure documents to HTML, then to text; images are ignored (ADR 0018) | https://github.com/mwilliamson/mammoth.js |
+| jszip | 3.10.2 | MIT (offered as "MIT OR GPL-3.0-or-later"; VNeGov uses it under MIT) | Reads the zip container of .docx files; pulled in by mammoth | https://github.com/Stuk/jszip |
+| duck | 0.1.12 | BSD-2-Clause (package.json says "BSD"; the LICENSE text is BSD-2-Clause) | Type-checking helper; pulled in by mammoth | https://github.com/mwilliamson/duck.js |
+| pako | 1.0.11 | MIT AND Zlib | Deflate decompression used by jszip | https://github.com/nodeca/pako |
+| @napi-rs/canvas | 1.1.0 | MIT | Optional dependency of pdfjs-dist (canvas for Node); its per-platform binary packages `@napi-rs/canvas-<platform>` 1.1.0 are MIT too, only the one for the host platform is installed | https://github.com/Brooooooklyn/canvas |
+| @xmldom/xmldom | 0.8.15 | MIT | XML parser; pulled in by mammoth | https://github.com/xmldom/xmldom |
+| argparse | 1.0.10 | MIT | Argument parser; pulled in by mammoth through lop | https://github.com/nodeca/argparse |
+| base64-js | 1.5.1 | MIT | Base64 codec; pulled in by mammoth | https://github.com/beatgammit/base64-js |
+| core-util-is | 1.0.3 | MIT | Utility functions of readable-stream | https://github.com/isaacs/core-util-is |
+| dingbat-to-unicode | 1.0.2 | BSD-2-Clause | Maps Word dingbat characters to Unicode; pulled in by mammoth | https://github.com/mwilliamson/dingbat-to-unicode |
+| immediate | 3.0.6 | MIT | Microtask scheduler of lie | https://github.com/calvinmetcalf/immediate |
+| isarray | 1.0.0 | MIT (from package.json, the package has no LICENSE file) | Array check of readable-stream | https://github.com/juliangruber/isarray |
+| lie | 3.3.0 | MIT | Promise implementation of jszip | https://github.com/calvinmetcalf/lie |
+| lop | 0.4.2 | BSD-2-Clause | Parser library; pulled in by mammoth | https://github.com/mwilliamson/lop |
+| option | 0.2.4 | BSD-2-Clause | Option type helper; pulled in by mammoth | https://github.com/mwilliamson/node-options |
+| process-nextick-args | 2.0.1 | MIT | Helper of readable-stream | https://github.com/calvinmetcalf/process-nextick-args |
+| readable-stream (nested in jszip) | 2.3.8 | MIT | Stream implementation of jszip | https://github.com/nodejs/readable-stream |
+| safe-buffer (nested in jszip) | 5.1.2 | MIT | Buffer helper of readable-stream | https://github.com/feross/safe-buffer |
+| string_decoder (nested in jszip) | 1.1.1 | MIT | String decoder of readable-stream | https://github.com/nodejs/string_decoder |
+| setimmediate | 1.0.5 | MIT | setImmediate polyfill of jszip | https://github.com/YuzuJS/setImmediate |
+| sprintf-js | 1.0.3 | BSD-3-Clause | String formatting of argparse | https://github.com/alexei/sprintf.js |
+| underscore | 1.13.8 | MIT | Utility library; pulled in by mammoth | https://github.com/jashkenas/underscore |
+| xmlbuilder | 10.1.1 | MIT | XML writer; pulled in by mammoth | https://github.com/oozcitak/xmlbuilder-js |
 
 ## Development tools (not shipped in the image)
 
@@ -111,7 +143,7 @@ Build-time packages pulled in by Next.js, not stored in this repository and not 
 
 | Name | Version | License | Description | Url |
 |---|---|---|---|---|
-| Noto Serif | commit `31c6198` | OFL-1.1 | Certificate PDF font, downloaded and checked by sha256 in `app/Dockerfile` | https://github.com/notofonts/latin-greek-cyrillic |
+| Noto Serif | commit `31c6198` | OFL-1.1 | Certificate PDF font, downloaded and checked by sha256 in `app/Dockerfile`; also the text font of the sample documents below (subset embedded in each PDF by `scripts/build-reader-pdfs.mjs`) | https://github.com/notofonts/latin-greek-cyrillic |
 | Fraunces (`@fontsource-variable/fraunces`) | 5.3.0 | OFL-1.1 | Display font of the web client | https://github.com/fontsource/font-files |
 | Be Vietnam Pro (`@fontsource/be-vietnam-pro`) | 5.3.0 | OFL-1.1 | Text font of the web client | https://github.com/fontsource/font-files |
 
@@ -119,12 +151,13 @@ Build-time packages pulled in by Next.js, not stored in this repository and not 
 
 | Name | Version | License | Description | Url |
 |---|---|---|---|---|
+| Sample procedure and form documents | generated 2026-11-09 | Apache-2.0 (project files) | `app/eval/docs/*.pdf`, `*.docx`, `*.png` (accuracy measurement and edge cases) and `app/web/public/mau/*.pdf` (downloadable samples in the reader), generated by `scripts/build-reader-pdfs.mjs`, `scripts/build-reader-edge.mjs` and `scripts/build_reader_docx.py` from invented procedures: no third-party content. PDF text is set in Noto Serif (OFL-1.1, see Fonts). The builders are build-time tools, not shipped: the two `.mjs` scripts use pdf-lib and @pdf-lib/fontkit (listed above), `build_reader_docx.py` uses only the Python standard library. Declared in `REUSE.toml` | https://github.com/ttadev24/VNeGov |
 | vietnamadminunits | commit `7fac8c4` | MIT | Old → new ward mapping (`app/data/areas-*.csv`); license text in `LICENSES/MIT.txt` | https://github.com/tranngocminhhieu/vietnamadminunits |
 | Vietnamese legal documents | in force on 2026-11-04 | Not subject to copyright | Articles in `app/data/laws/`, copied verbatim from official sources (`sourceUrl` in each file); legal normative documents are not protected works under the Law on Intellectual Property, Article 15 | https://vanban.chinhphu.vn |
 | National Public Service Portal procedures | read on 2026-11-04 | Public information | The four procedures in `app/data/services/` (`dcterms:source` in each file) | https://dichvucong.gov.vn |
 
 ## Transitive npm packages
 
-`app/package-lock.json` locks 125 runtime packages and 130 build-time packages, each with its `license` field. All of them are under licenses compatible with Apache-2.0: MIT, ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0 and OFL-1.1 (fonts).
+`app/package-lock.json` locks 160 runtime packages and 130 build-time packages, each with its `license` field. All of them are under licenses compatible with Apache-2.0: MIT, ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0 and OFL-1.1 (fonts).
 
 ... see copyright information at the header of each source file, and `REUSE.toml` for files that cannot carry a header.

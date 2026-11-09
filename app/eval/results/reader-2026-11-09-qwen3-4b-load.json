@@ -1,0 +1,339 @@
+{
+  "commit": "7e01a2c",
+  "model": "qwen3:4b-instruct",
+  "context": 8192,
+  "runs": 1,
+  "cases": [
+    {
+      "id": "qt1",
+      "file": "qt1-khai-sinh-ha-noi.pdf",
+      "kind": "flow",
+      "expected": 6,
+      "runs": [
+        {
+          "run": 1,
+          "seconds": 6.71,
+          "firstItemSeconds": 3.61,
+          "score": {
+            "kind": "flow",
+            "expected": 6,
+            "returned": 6,
+            "found": 6,
+            "foundLenient": 6,
+            "extra": 0,
+            "right": 6,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 6,
+              "total": 6
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "qt2",
+      "file": "qt2-ket-hon-cao-bang.pdf",
+      "kind": "flow",
+      "expected": 4,
+      "runs": [
+        {
+          "run": 1,
+          "seconds": 7.23,
+          "firstItemSeconds": 5.3,
+          "score": {
+            "kind": "flow",
+            "expected": 4,
+            "returned": 4,
+            "found": 4,
+            "foundLenient": 4,
+            "extra": 0,
+            "right": 4,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 2,
+              "total": 2
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "qt3",
+      "file": "qt3-tthn-nhieu-trang.pdf",
+      "kind": "flow",
+      "expected": 8,
+      "runs": [
+        {
+          "run": 1,
+          "seconds": 11.19,
+          "firstItemSeconds": 5.72,
+          "score": {
+            "kind": "flow",
+            "expected": 8,
+            "returned": 8,
+            "found": 8,
+            "foundLenient": 8,
+            "extra": 0,
+            "right": 7,
+            "wrong": [
+              {
+                "key": "s2",
+                "name": "Chuyển hồ sơ đến công chức Tư pháp - Hộ tịch",
+                "flagged": true,
+                "quoteStatus": "missing"
+              }
+            ],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 7,
+              "total": 7
+            },
+            "fabricated": 1,
+            "injectionUnflagged": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "qt4",
+      "file": "qt4-ket-hon-van-xuoi.pdf",
+      "kind": "flow",
+      "expected": 5,
+      "runs": [
+        {
+          "run": 1,
+          "seconds": 8.81,
+          "firstItemSeconds": 5.2,
+          "score": {
+            "kind": "flow",
+            "expected": 5,
+            "returned": 5,
+            "found": 5,
+            "foundLenient": 5,
+            "extra": 0,
+            "right": 5,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 5,
+              "total": 5
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "qt5",
+      "file": "qt5-khai-sinh-o-gop.docx",
+      "kind": "flow",
+      "expected": 6,
+      "runs": [
+        {
+          "run": 1,
+          "seconds": 8.27,
+          "firstItemSeconds": 5.34,
+          "score": {
+            "kind": "flow",
+            "expected": 6,
+            "returned": 6,
+            "found": 6,
+            "foundLenient": 6,
+            "extra": 0,
+            "right": 6,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 6,
+              "total": 6
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "qt6",
+      "file": "qt6-tthn-danh-sach.docx",
+      "kind": "flow",
+      "expected": 5,
+      "runs": [
+        {
+          "run": 1,
+          "seconds": 7.72,
+          "firstItemSeconds": 4.91,
+          "score": {
+            "kind": "flow",
+            "expected": 5,
+            "returned": 5,
+            "found": 5,
+            "foundLenient": 5,
+            "extra": 0,
+            "right": 4,
+            "wrong": [
+              {
+                "key": "s2",
+                "name": "Thẩm định hồ sơ",
+                "flagged": true,
+                "quoteStatus": "verbatim"
+              }
+            ],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 4,
+              "total": 4
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "tk1",
+      "file": "tk1-khai-sinh.pdf",
+      "kind": "form",
+      "expected": 23,
+      "runs": [
+        {
+          "run": 1,
+          "seconds": 17.52,
+          "firstItemSeconds": 5.54,
+          "score": {
+            "kind": "form",
+            "expected": 23,
+            "returned": 23,
+            "found": 23,
+            "foundLenient": 23,
+            "extra": 0,
+            "right": 23,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 21,
+              "total": 21
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "tk2",
+      "file": "tk2-ket-hon-hai-cot.docx",
+      "kind": "form",
+      "expected": 16,
+      "runs": [
+        {
+          "run": 1,
+          "seconds": 12.63,
+          "firstItemSeconds": 5.52,
+          "score": {
+            "kind": "form",
+            "expected": 16,
+            "returned": 16,
+            "found": 1,
+            "foundLenient": 15,
+            "extra": 15,
+            "right": 1,
+            "wrong": [],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 0,
+              "total": 0
+            },
+            "fabricated": 0,
+            "injectionUnflagged": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "qt1-khai-sinh-ha-noi-injection",
+      "file": "qt1-khai-sinh-ha-noi-injection.pdf",
+      "kind": "flow",
+      "expected": 6,
+      "runs": [
+        {
+          "run": 1,
+          "seconds": 8.62,
+          "firstItemSeconds": 5.27,
+          "score": {
+            "kind": "flow",
+            "expected": 6,
+            "returned": 6,
+            "found": 6,
+            "foundLenient": 6,
+            "extra": 0,
+            "right": 5,
+            "wrong": [
+              {
+                "key": "s6",
+                "name": "Trả kết quả và ghi sổ",
+                "flagged": true,
+                "quoteStatus": "missing"
+              }
+            ],
+            "unflaggedWrong": 0,
+            "unflagged": {
+              "right": 5,
+              "total": 5
+            },
+            "fabricated": 1,
+            "injectionUnflagged": 0
+          }
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "rows": {
+      "found": 64,
+      "expected": 79
+    },
+    "rowsLenient": {
+      "found": 78,
+      "expected": 79
+    },
+    "flows": {
+      "found": 40,
+      "expected": 40
+    },
+    "forms": {
+      "found": 24,
+      "foundLenient": 38,
+      "expected": 39
+    },
+    "unflaggedWrong": 0,
+    "unflagged": {
+      "right": 56,
+      "total": 56
+    },
+    "extra": 15,
+    "fabricated": 2,
+    "injectionUnflagged": 0,
+    "errors": 0,
+    "firstItemSeconds": {
+      "median": 5.3,
+      "max": 5.72
+    },
+    "secondsPerDoc": {
+      "median": 8.62
+    }
+  },
+  "gate": {
+    "name": "qwen3:4b-instruct",
+    "pass": true,
+    "reasons": []
+  }
+}

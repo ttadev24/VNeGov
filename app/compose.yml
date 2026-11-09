@@ -47,7 +47,9 @@ services:
       OLLAMA_HOST: ollama:11434
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
       EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
-    entrypoint: ["sh", "-c", "ollama pull $$LLM_MODEL && ollama pull $$EMBED_MODEL"]
+      # Same default as the app; when it equals LLM_MODEL the third pull returns at once.
+      READER_MODEL: ${READER_MODEL:-${LLM_MODEL:-qwen3:4b-instruct}}
+    entrypoint: ["sh", "-c", "ollama pull $$LLM_MODEL && ollama pull $$EMBED_MODEL && ollama pull $$READER_MODEL"]
     restart: on-failure
     depends_on: [ollama]
 
@@ -91,6 +93,13 @@ services:
       WORK_TZ: ${WORK_TZ:-Asia/Ho_Chi_Minh}
       NATIONAL_SOURCE_URL: ${NATIONAL_SOURCE_URL:-}
       VERIFY_PDF_MAX_MB: ${VERIFY_PDF_MAX_MB:-5}
+      # Behind a reverse proxy: its address range, so rate limits see each visitor's IP (empty: no proxy trusted).
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      # Guest accounts (README "Tài khoản khách").
+      GUEST_PER_IP_HOUR: ${GUEST_PER_IP_HOUR:-60}
+      GUEST_MAX_ACTIVE: ${GUEST_MAX_ACTIVE:-500}
+      GUEST_MAX_CASES: ${GUEST_MAX_CASES:-3}
+      SUPPORT_PER_IP_HOUR: ${SUPPORT_PER_IP_HOUR:-60}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
       EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
@@ -98,6 +107,19 @@ services:
       LLM_CONCURRENCY: ${LLM_CONCURRENCY:-1}
       # Seconds a call may wait for its turn before the user gets "Hệ thống đang bận" (ai-notes: within the 2-minute BPMN timer).
       LLM_MAX_WAIT_SECONDS: ${LLM_MAX_WAIT_SECONDS:-30}
+      # Document reader (ADR 0018) model, context window and per-read time limit; a larger window or model costs memory, so the defaults match the chat model.
+      READER_MODEL: ${READER_MODEL:-${LLM_MODEL:-qwen3:4b-instruct}}
+      READER_CONTEXT: ${READER_CONTEXT:-8192}
+      READER_TIMEOUT_SECONDS: ${READER_TIMEOUT_SECONDS:-120}
+      # Reads running at once and the text sent to the model: one read at a time keeps a small machine responsive.
+      READER_CONCURRENCY: ${READER_CONCURRENCY:-1}
+      READER_MAX_CHARS: ${READER_MAX_CHARS:-18000}
+      # Limits on untrusted uploads: page count, extraction time and heap growth while extracting.
+      MAX_DOC_PAGES: ${MAX_DOC_PAGES:-50}
+      EXTRACT_TIMEOUT_SECONDS: ${EXTRACT_TIMEOUT_SECONDS:-10}
+      READER_MAX_MEMORY_MB: ${READER_MAX_MEMORY_MB:-768}
+      # The reader needs Ollama's native API (not /v1); empty means derive it from LLM_URL.
+      OLLAMA_URL: ${OLLAMA_URL:-}
       ASR_URL: ${ASR_URL:-http://asr:8080}
       # Recognitions at once, and how long one may wait for its turn before the user is asked to type instead.
       ASR_CONCURRENCY: ${ASR_CONCURRENCY:-1}

@@ -208,6 +208,32 @@ Lỗi từ bước 1 đến 5 ghi một sự kiện `tu-choi` kèm lý do. Mỗi
 
 **Nâng cấp theo ngày hiệu lực.** Thẻ Cập nhật liệt kê hai loại bản mới: lớp quốc gia mới của lớp nền đang ghép, và bản mới của nhà phát hành tỉnh đang dùng. Nâng cấp lớp quốc gia là *rebase*: giữ nguyên các tệp lớp tỉnh đang chạy, đổi gói nền sang bản mới và ký thành gói mới của chính instance; rào chắn chạy lại trên tổ hợp mới, fail thì màn hình so sánh báo đỏ và khoá nút Nâng cấp. Ngày nâng cấp không sớm hơn `hieu_luc_tu` của gói; ngày không muộn hơn hôm nay thì chạy ngay, ngày tương lai thì lưu `scheduled`. `applyDue(asOf)` do bộ đếm 60 giây trong BFF gọi (`startPackageTicker`, cùng chỗ với `startWorker`), cùng bộ đếm làm mới danh mục các nguồn mỗi 15 phút; lịch lỗi thử lại tối đa mỗi giờ. Lịch hẹn lớp quốc gia thấp hơn lớp đang ghép (đã nâng cấp thẳng lên bản cao hơn) không bao giờ cài được, nên lần kiểm tra kế tiếp bỏ lịch đó và ghi một sự kiện `tu-choi` nêu lý do thay vì thử lại mãi. Người thiết kế huỷ lịch hẹn bằng nút Huỷ hẹn ở thẻ Đã cài (`POST /api/packages/unschedule`); sổ không có loại sự kiện riêng cho việc huỷ, nên việc huỷ cũng là một `tu-choi` có lý do "Huỷ hẹn nâng cấp từ ngày …". Nâng cấp và quay lại giữ bản nháp ở Xưởng. Hồ sơ đang chạy giữ phiên bản quy trình cũ trên Flowable. Quay lại cài lại gói ở `previous`; gỡ đặt `services.status = 'nhap'`, ghi sự kiện `go`, giữ tệp gói và hồ sơ đã nộp.
 
+## Đọc tài liệu
+
+Trình thiết kế cho cán bộ tải lên một văn bản thủ tục (PDF hoặc Word) để AI đề xuất các bước của luồng xử lý, các trường của tờ khai và nhánh xác minh. Quyết định công nghệ và số đo: [ADR 0018](adr/0018-doc-tai-lieu.md); thiết kế đầy đủ: [docs/design/2026-11-09-ai-doc-pdf-design.md](design/2026-11-09-ai-doc-pdf-design.md).
+
+```text
+Trình duyệt                         BFF (Fastify)                          Ollama
+ thả tệp  ──POST raw body────────▶ docText.js  (worker thread, 10 giây)
+                                    pdfjs-dist / mammoth ──▶ dòng chữ + trang
+ ◀── NDJSON: text ──────────────── (gửi ngay, trước khi AI trả lời)
+                                    docReader.js ── prompt A hoặc C ───────▶ /api/chat (stream, format=schema)
+ ◀── NDJSON: item … item ───────── readerChecks.js ◀── từng mục hoàn chỉnh ──┘
+ ◀── NDJSON: done ──────────────── lưu api.service_readings
+ xác nhận / sửa / bỏ
+ ──POST /apply──────────────────▶ kiểm lại bằng flowErrors / fieldErrors, trả kết quả, ghi vết
+ ◀── luồng / trường đã dựng ───────── (trang gộp vào bản nháp rồi lưu bằng PUT)
+```
+
+- **Rút chữ** (`docText.js`, `docTextWorker.js`): `pdfjs-dist` (PDF) và `mammoth` (Word, bỏ ảnh) chạy trong một `worker_threads` có hạn giờ (`EXTRACT_TIMEOUT_SECONDS`, 10 giây), tối đa `MAX_DOC_PAGES` trang và trần bộ nhớ `READER_MAX_MEMORY_MB` do tiến trình chính theo dõi. Tệp không có lớp chữ, có mật khẩu, quá trang, quá giờ hoặc hỏng bị từ chối với thông báo tiếng Việt kèm cách xử lý (`readErrors.js`). Chữ rút được quá `READER_MAX_CHARS` thì báo `too-long`, không cắt thầm lặng.
+- **Gọi AI** (`readerLlm.js`, `docReader.js`): API gốc của Ollama (`/api/chat`, `OLLAMA_URL` hoặc `LLM_URL` bỏ `/v1`) vì cần `format` là JSON schema, `num_ctx` theo từng lần gọi (`READER_CONTEXT`, 8192) và dòng chảy từng đoạn. Một bộ phân tích tăng dần phát từng mục ngay khi đóng, nên thẻ đầu tiên hiện sau khoảng 1 giây. `think: false`, `temperature: 0.2`. Hàng đợi riêng (`READER_CONCURRENCY`, 1), tách khỏi hàng LLM của trợ lý, nhưng hai bên dùng chung một Ollama nên khi trợ lý đang trả lời thì lần đọc chờ sau nó.
+- **Kiểm từng mục** (`readerChecks.js`, hàm thuần): đoạn trích có thật trong văn bản không (nguyên văn, ghép từ nhiều dòng, không thấy), số giờ và vai khớp với văn bản không, tên hoặc nhãn có biểu thức không, nhãn tờ khai có trùng nhau không. Kết quả là các cờ đi kèm mục; mục sai không bao giờ được áp dụng im lặng.
+- **Đường dẫn** (`routes/readings.js`, chỉ vai `designer`): `POST /api/designer/services/:code/readings?kind=flow|form` nhận thân tệp thô (`application/pdf` hoặc `.docx`, tối đa 10 MiB) và trả NDJSON gồm `text`, các `item`, rồi `done` hoặc `error`; lỗi trước byte đầu tiên trả mã HTTP thường (401, 403, 400, 409 khi người này đang đọc một tài liệu khác, 413), từ đó trở đi là sự kiện `error`. `POST …/readings/:id/apply` dựng lại luồng hoặc trường từ lần đọc đã lưu và các chỗ cán bộ sửa, chạy `flowErrors` (`layers.js`) hoặc `fieldErrors` (`designer.js`), từ chối tên có biểu thức, rồi trả kết quả và ghi vết ai xác nhận lúc nào; **bản nháp do trang ghi** bằng `PUT` như mọi thao tác khác, máy chủ không tự ghi. `POST /api/designer/flow-check` trả danh sách luật tức thời để giao diện không phải chép luật. `GET …/readings` liệt kê các lần đọc.
+- **Lưu vết**: `api.service_readings` (`app/sql/008_service_readings.sql`) giữ tên và băm SHA-256 của tệp, các dòng chữ đã rút, các mục AI đề xuất và những gì cán bộ đã áp dụng. Bản thân tệp không được lưu.
+- **Giao diện** (`app/web/app/(main)/thiet-ke/DocReader.js`, `ReaderCards.js`, `SourceText.js`): ba pha (thả tệp, đang đọc, đối chiếu), chữ gốc bên trái và thẻ bên phải; quy tắc trình bày ở mục "Source comparison" của `DESIGN.md`.
+
+Chữ trong tài liệu là dữ liệu không đáng tin: prompt bảo mô hình không làm theo yêu cầu nằm trong văn bản, tên và nhãn được kiểm biểu thức trước khi vào BPMN, và mọi giá trị đi vào bản nháp đều qua luật của máy chủ, không lấy thẳng từ yêu cầu.
+
 ## Địa chỉ công khai
 
 URL trong mã QR và gốc URI dữ liệu liên kết lấy từ `PUBLIC_URL` (mặc định `http://localhost:8000`). QR được ghi lúc cấp giấy: đổi `PUBLIC_URL` không đổi QR của các giấy đã cấp. Đưa lên Internet (HTTPS, tên miền, Keycloak production) chưa nằm trong phạm vi hiện tại.
@@ -233,5 +259,6 @@ URL trong mã QR và gốc URI dữ liệu liên kết lấy từ `PUBLIC_URL` (
 | [0015](adr/0015-ky-pades.md) | Giấy kết quả ký PAdES hai chữ ký |
 | [0016](adr/0016-giong-noi-tai-cho.md) | Nhận và đọc giọng nói tiếng Việt chạy tại chỗ: Gipformer, VieNeu-TTS |
 | [0017](adr/0017-nhan-vat-3d.md) | Nhân vật 3D dựng bằng code với three.js |
+| [0018](adr/0018-doc-tai-lieu.md) | Đọc tài liệu thủ tục (PDF, Word) bằng pdfjs-dist, mammoth và API gốc của Ollama |
 
 ADR 0001, 0003, 0005 và 0006 viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; quyết định công nghệ vẫn giữ, ví dụ trong đó là của bài toán cũ.

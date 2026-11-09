@@ -76,6 +76,9 @@ Declare tokens in `app/web/app/globals.css`. UI code uses only these variables, 
   --gradient-warning: linear-gradient(135deg, var(--warning-300), var(--warning-500));
   --gradient-top: linear-gradient(180deg, var(--warning-100), #fff);
 
+  /* 3D character */
+  --character-skin: #eec3a1; /* warm neutral skin of the 3D character only */
+
   /* Roles */
   --background: #fff;
   --foreground: var(--ink-800);
@@ -225,6 +228,15 @@ The signature element: a 56px disc with a raised face, an inner ring and a heavy
 - **Toast:** bottom right, `.card`, icon and one sentence.
 - **Marquee:** a notice longer than the strip may scroll at 40px per second, pausing on hover and focus.
 
+### Support bar
+
+The way to a person. Citizen pages (asking, procedures, my cases) carry it; staff and designer pages do not.
+
+- **Bar:** fixed to the bottom edge, white, 2px `--ink-200` top border, 12px 16px padding. It holds one **Secondary** button, 44px high, a phone icon before the label "Gọi cán bộ hỗ trợ". It is never red: the page's own action keeps the one red button. The page reserves the bar's height at its bottom so nothing hides behind it.
+- **Open request:** while a request is unfinished the label becomes "Xem yêu cầu hỗ trợ của bạn".
+- **Dialog:** the pattern in Other patterns, focus trapped and returned on close. One sentence saying what is sent ("Cán bộ sẽ xem đoạn trò chuyện gần đây của bạn."), a phone field marked optional, a ward select, one **Primary** "Gửi" that stays disabled while sending.
+- **Progress:** three steps in a row, "Đã gửi", "Cán bộ đã nhận", "Đã xong". Each has text and an icon (a check when reached, a ring for the current one), never color alone. Reached steps use `--success-700` on `--success-50`; the rest `--ink-600`. The tracking code sits under it in the Codes style.
+
 ### Status
 
 Every status has **text and an icon**, never color alone, because red is also the brand color. Interface text stays in Vietnamese.
@@ -237,6 +249,116 @@ Every status has **text and an icon**, never color alone, because red is also th
 | Dữ liệu thử (test data), Mô phỏng (simulated) | `--info-700` on `--info-50` |
 
 Every screen has loading (skeletons in the final layout), empty (one sentence and one action) and error (what happened and how to fix it) states.
+
+### Source comparison
+
+The "Đọc từ tài liệu" screen: a designer drops a PDF or Word file, an AI reads it into steps or form fields, and the designer checks each item against the original text before applying it. Nothing the AI read counts until a person confirms it, so the screen exists to make mistakes visible. It has three phases (drop, reading, comparing) and uses only the tokens in section 3.
+
+**Class names.** Web code uses these names; do not invent variants.
+
+| Class | Role |
+|---|---|
+| `.reader-drop` | File drop area (phase 1) |
+| `.reader-split` | Two-pane frame: source left, results right (phases 2 and 3) |
+| `.reader-source` | Original text, line by line, grouped by page |
+| `.reader-card` | One item read by the AI (a step or a form field) |
+| `.reader-rules` | Live rule list and total-hours bar under the cards |
+
+**`.reader-drop`.** A `--radius-hero` area with a 2px dashed `--ink-200` border on white, 40px padding, centered content: a sentence, one secondary file button ("Chọn tệp") and the limit line "PDF có lớp chữ hoặc Word .docx, tối đa 10 MB, 50 trang" in the Secondary size. While a file is dragged over it the border becomes `--brand-500` and the background `--brand-50`, and the sentence changes to "Thả tệp để đọc". A "Quy trình / Tờ khai" choice (two `.card-choice` options, guessed from the file name) sits above it. The area is focusable (`role="group"` named by its sentence, not a button, because it holds the file button), and Enter or Space opens the file picker, so it works without a mouse. Errors appear below it in the error style of Inputs, in Vietnamese, with the fix ("PDF này là ảnh chụp, hãy dùng bản có thể chọn chữ"). The area keeps the one secondary button; the phase has no red button until a file is chosen.
+
+**`.reader-split`.**
+
+| Width | Layout |
+|---|---|
+| 1024px and up | Two equal columns, 24px apart. Selecting a card centres its lit lines, first to last, in the part of the text pane that is on screen; the window itself moves only when too little of the split is on screen to show them, never while the split is in view. Each column scrolls on its own, with height `calc(100dvh - var(--reader-offset))`, where `--reader-offset` is the space taken by the sticky header and navigation (set once on `.reader-split`). The frame sits inside the designer form, so the page keeps scrolling: only the two panes have their own scroll, and a pane scrolled to its end hands the scroll back to the page (no `overscroll-behavior: contain`) |
+| Below 1024px (including 390px) | One column with two tabs, "Văn bản" and "Kết quả", using the Tabs pattern with `role="tablist"`, `role="tab"` and `aria-selected`; Left and Right arrows move between the tabs. The screen switches to "Kết quả" by itself once, when the first card or an empty result arrives, and always on an error, because an error left in the hidden "Văn bản" view would be neither seen nor heard (if focus was in the text, it moves to the screen heading); otherwise it never switches by itself, so focus does not jump. A ghost button "Xem trong văn bản" under each card's excerpt switches to "Văn bản" with the card's lines highlighted and scrolled to the middle of the screen; a sticky ghost button "Về thẻ" at the top of the text returns to "Kết quả" and focuses that card. Both buttons exist below 1024px only. Every control, tab and highlighted line is at least 44px high |
+
+No horizontal overflow at 390px: source lines wrap, never scroll sideways. Each pane is a labelled region (`role="region"`, `aria-label` "Văn bản gốc" and "Kết quả AI đọc").
+
+**`.reader-source`.** Each line is a row: a line number, then the text. The line number is mono (`--font-mono`) 14px in `--ink-500`, right-aligned in a fixed 40px column, and is decoration: `aria-hidden="true"` and `user-select: none`. Text is Body size. Pages are separated by a sticky label "Trang N" (Caption size, `--ink-600`, on `--cream-100`). A highlighted line carries `data-tone`:
+
+| `data-tone` | Background | Left border (3px) | Meaning |
+|---|---|---|---|
+| `ok` | `--success-50` | `--success-700` | Excerpt found word for word |
+| `warn` | `--warning-50` | `--warning-700` | Excerpt rebuilt from several lines |
+| `bad` | `--brand-50` | `--brand-600` | Excerpt not found in the text |
+
+`bad` has no lines to light up, so it shows on the card only. Inside highlighted rows the line number uses `--ink-600`. A highlighted row is also a button (`.reader-line`, `aria-label` "Chọn thẻ N") that selects its card; it is reachable with Tab, and the highlight never relies on color alone because the card beside it shows the matching text label (see below). Lines are plain text only, never HTML from the file.
+
+**`.reader-card`.** A `.card` with this content, top to bottom:
+
+1. A round order number (Icon tile size, 32px below 1024px so the body keeps its width, `--ink-100`, `--ink-800`) and the item title as an editable field (Inputs).
+2. A chip row: the origin chip, then the excerpt chip, then flag count if any.
+   - Origin: "Do AI đọc" (warning pair from Status, with the glyph !) until the person confirms; then "Đã xác nhận" (`--success-700` on `--success-50`, glyph ✓). Confirming swaps the chip in place and does not move the layout.
+   - Excerpt level, always glyph plus words: "✓ Khớp nguyên văn" (success pair), "≈ Ghép từ nhiều dòng" (warning pair), "✕ Không thấy trong văn bản" (`--brand-600` on `--brand-50`).
+3. The editable values: for a step a role select and an hours number field; for a form field a type, a required switch and its options. Labels follow Inputs.
+4. Flags, one per row: "!" (or "✕" for a blocking flag) then one sentence, for example "Văn bản ghi 3,75 giờ" or "Vai cần xem: bước ký phải là Lãnh đạo". Flag text is `--warning-700`, or `--brand-600` for a blocking flag. When a rounded or suggested value exists, a secondary small button "Dùng giá trị đề xuất" sits in the flag row.
+5. The excerpt, quoted in Secondary size with a line reference ("Dòng 12–14, trang 2").
+6. Actions: **Xác nhận** and "Sửa" are secondary buttons and "Bỏ" is ghost. Until the app's shared buttons adopt this section's Buttons table, the reader uses the app's `.secondary` (no `--press-ink` edge yet) and its own `.ghost`. A card never shows a red button except "Lưu" while it is being edited, so the screen keeps one red button per area. 36px buttons on desktop, 44px below 1024px.
+
+Card states:
+
+| State | Look |
+|---|---|
+| Rest | `.card` |
+| Selected (hovered for at least 100ms, focused or clicked, and the matching source lines are lit; the delay stops the highlight flickering while the pointer passes over cards) | 2px `--brand-500` border on all sides |
+| Confirmed | Origin chip becomes "Đã xác nhận"; "Xác nhận" becomes a disabled secondary label "Đã xác nhận ✓" in `--success-700` at full opacity (it is a status, not an unavailable control) |
+| Editing | Fields are enabled, "Xác nhận" and "Sửa" are replaced by "Lưu" (the only primary on the card) and "Hủy" (ghost, spelled as in the designer's publish dialog); Esc cancels |
+| Dropped | Only the title and the fields are dimmed (`--ink-600`, title struck through); the chip "Đã bỏ" (`--ink-700` on `--ink-100`, glyph ✕) and the ghost button "Hoàn tác" stay at full contrast, so no active text drops below AA. It no longer counts in the rules |
+
+A card with flags cannot be confirmed in bulk; it must be confirmed by its own button. The form-field kind uses the same card with type, required and options in place of role and hours, and a "Trường này là…" select.
+
+**`.reader-rules`.** Sits under the cards, in a `.card`. A list of rules, each row a glyph and a sentence: "✓ Bước đầu là Một cửa" in `--success-700`, "✕ Thiếu bước Công chức trước bước ký" in `--brand-600`. Under it a bar (Progress bar, 6px) of the total hours against the legal limit, with the sentence "Tổng 21 giờ trên 22,5 giờ cho phép" and a status chip ("Đúng hạn" success, "Quá hạn" brand; there is no "Sắp hết hạn" here, since no "due soon" threshold is defined). The bar's color is the same as the chip, and the figures are always in the sentence beside it: the bar has no value of its own for assistive technology (`aria-hidden="true"`), the sentence carries them. The hours rule is said by the bar, its sentence and chip only, not as a row as well, and a server error that restates a row or the bar (total hours, number of steps) is not listed again. Figures use the Vietnamese decimal comma ("7,5 giờ"), server sentences included. The block is `role="status"` with `aria-live="polite"`, so a changed rule is announced once.
+
+Under the rules, two buttons. **"Xác nhận các mục khớp và không có cờ"** is secondary. **"Áp dụng N bước vào bản nháp"** is the single red button of the screen. It is disabled (opacity 0.5, `aria-disabled`, and a sentence beside it saying what is missing, for example "Còn 2 mục chưa xác nhận") until every kept item is confirmed, no card is being edited or holds an unsaved draft ("Còn N thẻ đang sửa hoặc có thay đổi chưa lưu": /apply would get the saved value and lose the correction unseen), and every rule passes. When the draft already has a flow, the line "Thay luồng hiện có (N bước)" shows above the button.
+
+**Phase states.**
+
+| Phase | Left | Right |
+|---|---|---|
+| Drop | The whole phase is the single `.reader-drop`, without a split | |
+| Reading | Source appears at once, page by page | A strip "AI đang đọc…" with a progress pulse (static text under reduced motion), then cards arriving one by one; the hours bar grows with each new step |
+| Comparing | Source with highlights | Cards, rules, buttons |
+| Empty result | Source | No reading strip; one sentence "AI không tìm thấy bước nào trong tài liệu này" (or, when only the verification branch was read, "AI chỉ tìm thấy nhánh xác minh, không tìm thấy bước nào trong tài liệu này") and one action "Thử tệp khác" |
+| Error | Source if it was read | What happened and the fix, with "Thử lại" |
+
+Skeleton cards (`.reader-card[data-state="loading"]`, same height as a real card) show before the first card arrives.
+
+**More classes and states.** Added so the build tasks do not guess:
+
+| Name | Spec |
+|---|---|
+| `.reader-strip` | The reading strip at the top of the right pane: `--info-50` panel, `--radius-card`, text `--ink-800`, "AI đang đọc…" with a pulsing dot in `--info-700` (static dot under reduced motion) and the count "Đã đọc N bước". Not live itself: the screen's one polite line, outside the panes so it is heard while a pane is hidden, says the start, each card and the end. Replaced by a success line "Đã đọc xong N bước" when done |
+| `.reader-card[data-state]` | Values `loading`, `rest`, `confirmed`, `editing`, `dropped`; the table above maps to them. `aria-current="true"` marks the selected card |
+| `.reader-flag` | One flag row: a glyph and a sentence. `data-level="warn"` uses "!" in `--warning-700`, `data-level="block"` uses "✕" in `--brand-600`, so the level is not told by color alone; the card's "N cờ cần xem" chip takes the same glyph. A flag is blocking only while what it points at stops "Xác nhận" on the card's current value (hours not a multiple of 0,5, a choice without 2 to 20 distinct options, an expression in a name, label or option); every other flag, a missing excerpt included, is a warning. A duplicate-label flag is worked out again from the kept fields as they are now, so renaming or dropping one clears it on both |
+| `.reader-over` | Shown on each card from the 13th kept step: chip "Vượt quá 12 bước" (`--brand-600` on `--brand-50`, glyph !). Above the list the sentence "! Còn N bước vượt quá 12; hãy bỏ bớt trước khi áp dụng"; it is not live itself: the polite line says it when the reading ends, and the step-count rule in `.reader-rules` says later changes. All cards stay visible and nothing is dropped automatically. "Áp dụng" is enabled only when at most 12 steps are kept |
+| `.reader-branch` | A step card of a decision (branch): the same card plus one extra row with hours and a "Công chức" step select for the alternative path, labelled "Nhánh" |
+| `.reader-excerpt` | The quoted excerpt plus its reference "Dòng 12–14, trang 2", built from the line numbers and page labels of the source lines it matched |
+| `.reader-line` | A highlighted source row that selects its card (see `.reader-source`) |
+| `.reader-keys` | The key hint directly above the card list while it holds more than one card: "Phím tắt: mũi tên lên, xuống để chuyển thẻ; Tab để vào các nút của thẻ; Enter xác nhận, E sửa, Esc huỷ sửa, Delete bỏ." Secondary size, `--ink-600` on white, no glyph, not live. Hidden below 1024px and on touch screens (coarse pointer), but still the last part of each card's `aria-describedby` (after the chips and the excerpt), so it is heard at every width |
+| `.reader-samples` | Under `.reader-drop`: two text links to the sample files in `/mau/` ("Tải tài liệu mẫu: quy trình", "Tải tài liệu mẫu: tờ khai"), `--brand-600`, underlined |
+| `.reader-kind` | For a certificate form, the question "Ai nhận giấy chứng nhận?" above the cards: a fieldset with a `.card-choice` pair. The per-card "Trường này là…" select is a plain labelled field (Inputs, `.field`), not this class |
+| `.reader-kinds` | The "Quy trình / Tờ khai" choice above `.reader-drop`: a fieldset with a `.card-choice` pair. Inside the designer form it keeps its own spacing, no divider and the body font, not the form's section legend |
+
+**Sub-element classes.** The parts of the blocks above, one line per group; web code uses these names too:
+
+| Group | Classes |
+|---|---|
+| Frame and phases | `.reader-head` (title and "Đóng"), `.reader-start` (drop phase), `.reader-say` and `.reader-limit` (drop sentence and limit line), `.reader-error` (error under the drop), `.reader-pane` (one column of the split), `.reader-wait` (before the text arrives) |
+| Phones | `.reader-back` (sticky "Về thẻ"), `.reader-seek` ("Xem trong văn bản"), both below 1024px only |
+| Source | `.reader-page` (sticky "Trang N"), `.reader-row` (one line), `.reader-n` (its number) |
+| Strip and list | `.reader-dot` (pulsing dot), `.reader-count` ("Đã đọc N bước"), `.reader-list` (the cards), `.reader-empty` (empty result), `.reader-over-say` (over-limit sentence) |
+| Card | `.reader-num` (order tile), `.reader-card-body`, `.reader-name` (editable title), `.reader-title` (fixed title of the branch), `.reader-chips` and `.reader-chip` (chip row and chip, `data-tone`), `.reader-fields` (values), `.reader-field-error` (error under a field), `.reader-flags` (flag rows), `.reader-ref` ("Dòng 12–14, trang 2"), `.reader-actions` (buttons), `.reader-confirmed` (the "Đã xác nhận ✓" status), `.reader-pending` (unsaved draft line), `.reader-why` (reason beside a disabled control) |
+| Rules and apply | `.reader-bar` and `.reader-total` (hours bar and its sentence), `.reader-rule-list`, `.reader-rule-errors`, `.reader-apply` (buttons under the rules), `.reader-replace` (what applying replaces or merges) |
+| Designer page | `.read-from` ("Đọc từ tài liệu" button row), `.reader-applied` (result of an apply, focused), `.reader-provenance` (provenance line and history) |
+
+**Keyboard and screen reader.**
+
+- The card list is one tab stop: Up and Down arrows move between cards (roving focus), Enter confirms the focused card unless it has flags (then Enter does nothing and the first flag is announced), "E" or F2 starts editing, Esc cancels editing, Delete drops the card. Only the card focused last (the first card before that) and its controls are in the Tab order; the other cards and their controls are reached with the arrows. Enter does what the card's "Xác nhận" does: on a card holding an unsaved draft it reopens the draft, before any flag or block is considered, and where "Xác nhận" is blocked it says the reason. Card keys are ignored during an IME composition, so its Esc closes the composition and not the edit. A one-line key hint sits above the card list from 1024px and is each card's description at every width. Enter and Delete leave focus on the card, so the polite line says what they did ("Đã xác nhận bước 3", "Đã bỏ bước 3"). Controls inside a card are reached with Tab from the card. Single-letter keys, Delete and the arrows act only when the card itself has focus; inside an input, select or textarea they keep their native behaviour.
+- Moving focus to a card selects it and lights the source lines; the lit lines are not announced, but the card's excerpt text and level are.
+- New cards and errors are announced through a polite live region (one short sentence per card, "Đã đọc bước 3: tên bước"); the list itself is not live, to avoid repeating every card.
+- Every glyph (✓ ≈ ✕ !) is paired with words and is `aria-hidden`; the words carry the meaning.
+- Focus ring, touch targets and contrast follow section 9. Glyphs are plain text characters, not emoji and not an icon library.
 
 ## 7. Motion
 
@@ -255,6 +377,7 @@ Motion answers an action or shows a change. Use CSS and platform features first;
 | Progress | Ring and bars fill once in 600ms, `--ease` |
 | Signing | The seal lands with `stamp` once, the only moment allowed to be loud |
 | AI text | Draws in with `settle` as it arrives |
+| Cards read by AI | Each new `.reader-card` enters with `settle` as it arrives; with reduced motion it appears at once |
 | 3D character and flow building | May loop while active, with a pause control |
 
 ```css
@@ -314,6 +437,7 @@ These fail AA, so never use them for text:
 Also:
 
 - Focus ring: 2px `--ring`, 2px offset, on every interactive element.
+- Focus not obscured (2.4.11): the page scrolls with `scroll-padding-top: 4.5rem` (on `html`), the height of the sticky navigation plus a gap, so a focused element or an anchor never lands under it, on every page.
 - Touch targets: at least 44px on phones. The 32px nav item grows to 44px below 1024px.
 - Keyboard: every action works without a mouse; dialogs trap focus and return it on close.
 - Older-user mode: 20px body text, 56px buttons, one task per screen, no sideways scrolling.
@@ -341,14 +465,15 @@ Also:
 | Screen | How it applies |
 |---|---|
 | Q&A assistant | Tool template; the answer sits in a `.card`, citations are clickable chips, AI text uses `settle` |
-| 3D character | In a `.card` beside the answer, with its state as a chip |
-| Procedures | Catalogue template; seals for groups, chip above each name |
-| My cases | `.card-soft` rows, progress ring, path of steps, deadline chip |
+| 3D character | One `.card` for the whole Q&A page: a sticky right column from 1024px, a strip above the question box below it; state as a chip ([design](docs/design/2026-11-09-nhan-vat-3d-design.md)) |
+| Procedures | Catalogue template; seals for groups, chip above each name. Signed out: a guest box above the list (one primary button "Dùng thử với tư cách khách", a sign-in link, one test-data sentence) ([design](docs/design/2026-11-09-tai-khoan-khach-design.md)) |
+| My cases | `.card-soft` rows, progress ring, path of steps, deadline chip; a guest's rows carry the "Dữ liệu thử" status |
 | Work queue | Table in a `.card`, deadline clocks readable from a distance, one red action per row |
 | Service workshop | Three columns in an app frame, seals as flow steps, time budget bar in status colors |
 | Procedure store | Card grid of packages, chips for signer and review |
 | Operations dashboard | Stat blocks, ranking, dot map with an alternative table |
 | Verification page | One centered card, a large seal with `stamp`, status with icon and text |
+| Đọc từ tài liệu | Source comparison in section 6: `.reader-drop`, then `.reader-split` with the original text left and `.reader-card` items right, `.reader-rules` below, one red apply button |
 | MCP access | Table of clients, `.card-choice` for scopes, status chips |
 
 ### Translating engagement patterns
@@ -387,7 +512,7 @@ Visible text uses no technical terms (BPMN, task, workflow) and no em dashes. Bu
 | Icons | `lucide-react` | 1.70.0 | ISC | To add |
 | Accessible dialogs, menus, tabs, accordions | `radix-ui` | 1.8.1 | MIT | To add |
 | Exit and layout animation, staggered lists | `motion` | 14.9.1 | MIT | To add only if CSS is not enough |
-| 3D character | `three`, with `@react-three/fiber` if a React layer helps | 0.187.0, 9.8.2 | MIT | Decided in the M08 ADR |
+| 3D character | `three`, used directly | 0.187.0 | MIT | [ADR 0017](docs/adr/0017-nhan-vat-3d.md) |
 | View changes | View Transitions API | Platform | | No package |
 
 Excluded: GSAP, because its license is not OSI-approved. Smooth-scroll libraries, because they interfere with keyboard and assistive scrolling.

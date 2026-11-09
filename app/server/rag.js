@@ -19,7 +19,7 @@
 // ============================================================================
 import { gw as platformGw } from './platform.js'
 
-const OLLAMA = process.env.OLLAMA_URL ?? (process.env.LLM_URL ?? 'http://ollama:11434/v1').replace(/\/v1$/, '')
+const OLLAMA = process.env.OLLAMA_URL || (process.env.LLM_URL ?? 'http://ollama:11434/v1').replace(/\/v1$/, '')
 const EMBED_MODEL = process.env.EMBED_MODEL ?? 'bge-m3'
 const BATCH = 32
 const TIMEOUT_MS = 60_000
