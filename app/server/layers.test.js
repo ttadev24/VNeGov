@@ -523,7 +523,7 @@ const BRANCH_STEP_CASES = [
   { name: 'two clerks, two leaders', flow: [['nhan', MC], ['kiem-tra', CC], ['tham-dinh', CC], ['trinh-ky', LD], ['ky', LD], ['tra', MC]], ok: ['kiem-tra', 'tham-dinh'], bad: ['nhan', 'trinh-ky', 'ky', 'tra', 'khong-co'] },
   { name: 'a clerk after signing', flow: [['nhan', MC], ['xet', CC], ['ky', LD], ['sau', CC]], ok: ['xet'], bad: ['ky', 'sau'] },
   { name: 'no sign step', flow: [['nhan', MC], ['a', CC], ['b', CC]], ok: ['a', 'b'], bad: ['nhan'] },
-  { name: 'step not named', flow: [['nhan', MC], ['xet', CC], ['ky', LD]], ok: [undefined, null], bad: [] },
+  { name: 'step not named', flow: [['nhan', MC], ['xet', CC], ['ky', LD]], ok: ['xet', undefined, null], bad: [] },
 ]
 test('the branch hangs only off a clerk step before the sign step, on the shared cases', () => {
   for (const { name, flow, ok, bad } of BRANCH_STEP_CASES) {
@@ -531,5 +531,22 @@ test('the branch hangs only off a clerk step before the sign step, on the shared
     const stepSentence = (buoc) => flowErrors(steps, 'P1D', { vai: 'cong-chuc', so_gio: 1, ...(buoc === undefined ? {} : { buoc }) }).some((e) => e.startsWith('Nhánh xác minh: bước'))
     for (const buoc of ok) assert.equal(stepSentence(buoc), false, `${name}: ${buoc}`)
     for (const buoc of bad) assert.equal(stepSentence(buoc), true, `${name}: ${buoc}`)
+  }
+})
+test('a step over the processing time still counts toward the cap, so the branch row is not ticked', () => {
+  const flow = defaultFlow('P1D').map((s, i) => (i === 1 ? { ...s, so_gio: 40 } : s))
+  assert.equal(flowRules(flow, 'P1D', branchOf(30), 'P5D').at(-1).ok, false)
+  assert.equal(flowRules(flow, 'P1D', branchOf(30), 'P5D').find((r) => r.id === 'hours').ok, false)
+  assert.ok(flowErrors(flow, 'P1D', branchOf(30), 'P5D').includes('Nhánh xác minh 30 giờ, tối đa 0 giờ (thời hạn khi xác minh 37.5 giờ, đường chính đã dùng 44 giờ)'))
+})
+test('the cap sentence rounds hours to two decimals when the working day is not whole half-hours', () => {
+  const before = process.env.WORK_HOURS
+  process.env.WORK_HOURS = '07:30-11:30,13:30-17:20'
+  try {
+    const flow = flowOf(['a', MC], ['b', CC], ['c', LD]).map((s) => ({ ...s, so_gio: 2.5 }))
+    assert.deepEqual(flowErrors(flow, 'P1D', branchOf(32), 'P5D'), ['Nhánh xác minh 32 giờ, tối đa 31.67 giờ (thời hạn khi xác minh 39.17 giờ, đường chính đã dùng 7.5 giờ)'])
+  } finally {
+    if (before === undefined) delete process.env.WORK_HOURS
+    else process.env.WORK_HOURS = before
   }
 })

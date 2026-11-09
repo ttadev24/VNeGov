@@ -294,11 +294,11 @@ function branchErrors(xacMinh, flow) {
 
 const hoursFit = (hours, limit) => isHalfHours(hours) && hours <= (limit ?? MAX_HOURS)
 
-// Thời hạn khi xác minh là thời hạn của cả hồ sơ có xác minh, nên đường chính cộng nhánh không vượt nó. Trả các số của câu lỗi, hoặc null khi đạt hay khi chưa xét được: không có trần, hoặc giờ của nhánh hay của một bước sai (chúng đã có câu lỗi riêng).
-function overCap(flow, limit, xacMinh, verificationTime) {
+// Thời hạn khi xác minh là thời hạn của cả hồ sơ có xác minh, nên đường chính cộng nhánh không vượt nó. Trả các số của câu lỗi, hoặc null khi đạt hay khi chưa xét được: không có trần, hoặc giờ của nhánh hay của một bước sai dạng (chúng đã có câu lỗi riêng). Một bước vượt thời hạn giải quyết vẫn được cộng, như luật tổng giờ, để dòng của nhánh không hiện đạt khi đường chính đã vượt.
+function overCap(flow, xacMinh, verificationTime) {
   const cap = hoursOf(verificationTime)
   if (cap === null || !isRecord(xacMinh) || !hoursFit(xacMinh.so_gio, null) || !Array.isArray(flow)) return null
-  const hours = flow.map((s) => (isRecord(s) && hoursFit(s.so_gio, limit) ? s.so_gio : null))
+  const hours = flow.map((s) => (isRecord(s) && hoursFit(s.so_gio, null) ? s.so_gio : null))
   if (hours.includes(null)) return null
   const main = hours.reduce((n, h) => n + h, 0)
   return main + xacMinh.so_gio > cap ? { branch: xacMinh.so_gio, cap, main } : null
@@ -316,8 +316,10 @@ export function flowErrors(flow, processingTime, xacMinh, verificationTime) {
     if (limit !== null && total > limit) errors.push(`Tổng số giờ của luồng (${total}) vượt thời hạn giải quyết (${limit} giờ)`)
   }
   if (xacMinh !== undefined && xacMinh !== null) errors.push(...branchErrors(xacMinh, flow))
-  const over = overCap(flow, limit, xacMinh, verificationTime)
-  if (over) errors.push(`Nhánh xác minh ${over.branch} giờ, tối đa ${Math.max(0, over.cap - over.main)} giờ (thời hạn khi xác minh ${over.cap} giờ, đường chính đã dùng ${over.main} giờ)`)
+  const over = overCap(flow, xacMinh, verificationTime)
+  // A working day of odd minutes gives hours such as 39.1666…, too long to read in a sentence.
+  const shown = (h) => Math.round(h * 100) / 100
+  if (over) errors.push(`Nhánh xác minh ${over.branch} giờ, tối đa ${shown(Math.max(0, over.cap - over.main))} giờ (thời hạn khi xác minh ${shown(over.cap)} giờ, đường chính đã dùng ${over.main} giờ)`)
   return errors
 }
 
@@ -338,7 +340,7 @@ export function flowRules(flow, processingTime, xacMinh, verificationTime) {
     { id: 'after-sign-mot-cua', ok: lateSteps.length === 0 },
     { id: 'hours', ok: limit === null || !allValid || total <= limit },
   ]
-  if (hoursOf(verificationTime) !== null) rules.push({ id: 'branch-hours', ok: overCap(flow, limit, xacMinh, verificationTime) === null })
+  if (hoursOf(verificationTime) !== null) rules.push({ id: 'branch-hours', ok: overCap(flow, xacMinh, verificationTime) === null })
   return rules
 }
 
