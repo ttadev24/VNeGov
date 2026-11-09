@@ -41,7 +41,7 @@ function Chip({ tone, glyph, children }) {
 
 /**
  * The editing draft, plus where focus goes once a pressed button has been replaced: the replacement is only in the
- * page after the next render, so the target is remembered and focused then. A draft is dropped only by Lưu or Huỷ:
+ * page after the next render, so the target is remembered and focused then. A draft is dropped only by Lưu or Hủy:
  * when another card starts editing it is kept, so a correction never silently gives way to the AI value.
  */
 function useCard({ item, decision, editing, stop, onEditing, onPending, onSelect, onStop, prepare = (v) => v }) {
@@ -191,7 +191,7 @@ function ConfirmButton({ card, who, blocked, onConfirm }) {
   return <button type="button" className="secondary" tabIndex={card.tab} onClick={() => { card.focusLater('edit'); onConfirm() }}>{label}</button>
 }
 
-/** Xác nhận, Sửa and Bỏ at rest; Lưu (the card's only primary) and Huỷ while editing; Hoàn tác once dropped. */
+/** Xác nhận, Sửa and Bỏ at rest; Lưu (the card's only primary) and Hủy while editing; Hoàn tác once dropped. */
 function Actions({ card, who, canSave, confirmBlocked, onConfirm, onSave, onReject, onUndo }) {
   const { refs, state } = card
   const of = <span className="sr-only"> {who}</span>
@@ -202,7 +202,7 @@ function Actions({ card, who, canSave, confirmBlocked, onConfirm, onSave, onReje
     return (
       <p className="reader-actions">
         <button type="button" className="primary" tabIndex={card.tab} disabled={!canSave} onClick={() => { onSave(); card.end() }}>Lưu{of}</button>
-        <button type="button" className="ghost" tabIndex={card.tab} onClick={card.end}>Huỷ{of}</button>
+        <button type="button" className="ghost" tabIndex={card.tab} onClick={card.end}>Hủy{of}</button>
       </p>
     )
   }

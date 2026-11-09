@@ -552,7 +552,8 @@ export default function DesignerPage() {
                 <div className="grid">
                   <div className="field">
                     <label htmlFor="d-code">Mã thủ tục<span className="req" aria-label="bắt buộc">*</span></label>
-                    <input id="d-code" value={s.identifier} readOnly={!isNew} required maxLength={40} pattern="[a-z0-9.\-]{3,40}" placeholder="ví dụ 2.000635" onChange={(e) => set('identifier', e.target.value)} />
+                    {/* The open reader filed its reading under this code, so the code waits until the reader is closed. */}
+                    <input id="d-code" value={s.identifier} readOnly={!isNew || reading !== null} required maxLength={40} pattern="[a-z0-9.\-]{3,40}" placeholder="ví dụ 2.000635" onChange={(e) => set('identifier', e.target.value)} />
                   </div>
                   <div className="field">
                     <label htmlFor="d-type">Lĩnh vực</label>
