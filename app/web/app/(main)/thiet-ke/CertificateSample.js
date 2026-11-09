@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { api } from '../../../lib/api.js'
 import { certificatePreviewBody } from '../../../lib/workshop.js'
 import { checkMessage } from '../../../lib/workshopFlow.js'
@@ -34,8 +34,21 @@ export function CertificateSample({ s, hint, onStatus }) {
   return <Sample key={typeof s.identifier === 'string' ? s.identifier : ''} s={s} hint={hint} onStatus={onStatus} />
 }
 
+// The sample pressed last is the only one that speaks, so two buttons on one screen never hold two polite regions.
+let speaker = null
+const listeners = new Set()
+function watchSpeaker(change) {
+  listeners.add(change)
+  return () => listeners.delete(change)
+}
+function speak(id) {
+  speaker = id
+  listeners.forEach((change) => change())
+}
+
 function Sample({ s, hint, onStatus }) {
   const hintId = useId()
+  const speaking = useSyncExternalStore(watchSpeaker, () => speaker === hintId, () => false)
   const [state, setState] = useState({ status: 'idle' }) // idle | busy | done { url } | failed { message }
   const call = useRef(null) // the AbortController of the request in flight
   const url = useRef(null) // the blob URL on screen, to revoke
@@ -48,6 +61,7 @@ function Sample({ s, hint, onStatus }) {
     if (state.status === 'busy') return
     const controller = new AbortController()
     call.current = controller
+    speak(hintId)
     if (url.current) URL.revokeObjectURL(url.current)
     url.current = null
     setState({ status: 'busy' })
@@ -74,7 +88,7 @@ function Sample({ s, hint, onStatus }) {
       <button type="button" className="secondary" aria-disabled={busy || undefined} aria-describedby={hintId} onClick={build}>
         {busy ? 'Đang dựng giấy mẫu…' : 'Xem giấy mẫu'}
       </button>
-      {!onStatus && <span className="sr-only" role="status">{words}</span>}
+      {!onStatus && <span className="sr-only" role={speaking ? 'status' : undefined}>{words}</span>}
       {state.status === 'done' && <a href={state.url} target="_blank" rel="noopener">Mở giấy mẫu</a>}
       {state.status === 'failed' && <p className="flow-errors" role="alert">Chưa dựng được giấy mẫu: {state.message}</p>}
     </div>
