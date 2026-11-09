@@ -128,11 +128,19 @@ async function sweepOne(user, { gw, bffToken, deleteFile }) {
   await gw(svc, '/data/rpc/purge_guest_requests', { method: 'POST', body: owner })
 }
 
+// A guest that filed nothing in its first hour goes early: a few addresses could otherwise hold every place for a day.
+export const GUEST_IDLE_MS = 3600e3
+async function filedNothing(user, { gw, bffToken }) {
+  return (await gw(await bffToken(), '/data/rpc/guest_requests', { method: 'POST', body: { p: { owner: user.username } } })).length === 0
+}
+
 export async function sweepGuests({ admin, gw, bffToken, deleteFile, now = new Date(), log }) {
   let removed = 0
   let failed = 0
-  for (const user of (await admin.list()).filter((u) => expired(u, now))) {
+  for (const user of await admin.list()) {
     try {
+      const idle = now.getTime() - user.createdTimestamp > GUEST_IDLE_MS
+      if (!expired(user, now) && !(idle && (await filedNothing(user, { gw, bffToken })))) continue
       await sweepOne(user, { gw, bffToken, deleteFile })
       await admin.remove(user.id)
       removed += 1

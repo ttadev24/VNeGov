@@ -162,7 +162,7 @@ function sweepWorld({ users, fail = {}, pids }) {
   return { calls, removed, deleted, run, NOW }
 }
 const OLD = { id: 'u-old', username: 'khach-old11111', expiresAt: '2026-11-10T11:00:00Z', createdTimestamp: 0 }
-const FRESH = { id: 'u-new', username: 'khach-new22222', expiresAt: '2026-11-11T11:00:00Z', createdTimestamp: 0 }
+const FRESH = { id: 'u-new', username: 'khach-new22222', expiresAt: '2026-11-11T11:30:00Z', createdTimestamp: Date.parse('2026-11-10T11:30:00Z') }
 
 test('the sweep leaves guests that are still valid alone', async () => {
   const w = sweepWorld({ users: [FRESH] })
@@ -222,4 +222,14 @@ test('the sweep leaves a process alone when the guest did not start it', async (
   assert.deepEqual(await w.run(), { removed: 1, failed: 0 })
   assert.deepEqual(w.deleted, [])
   assert.ok(!w.calls.some((c) => c.startsWith('DELETE /workflow')), w.calls.join('\n'))
+})
+
+test('a guest that filed nothing within an hour is removed early, so idle guests do not hold the cap', async () => {
+  const NOW = Date.parse('2026-11-10T12:00:00Z')
+  const idle = { id: 'u-idle', username: 'khach-idle1111', expiresAt: '2026-11-11T09:00:00Z', createdTimestamp: NOW - 2 * 3600e3 }
+  const busy = { id: 'u-busy', username: 'khach-old11111', expiresAt: '2026-11-11T09:00:00Z', createdTimestamp: NOW - 2 * 3600e3 }
+  const young = { id: 'u-young', username: 'khach-young111', expiresAt: '2026-11-11T11:50:00Z', createdTimestamp: NOW - 10 * 60e3 }
+  const w = sweepWorld({ users: [idle, busy, young] })
+  assert.deepEqual(await w.run(), { removed: 1, failed: 0 })
+  assert.deepEqual(w.removed, ['u-idle'])
 })
