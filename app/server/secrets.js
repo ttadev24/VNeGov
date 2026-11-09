@@ -29,5 +29,7 @@ export async function loadSecrets(vault) {
     if (typeof data?.[field] !== 'string' || !data[field]) throw new Error(`OpenBao chưa có bí mật "${field}" ở kv/app`)
     secrets[name] = data[field]
   }
+  // Optional: without it the BFF runs and guest sessions are off (machines set up before guest accounts).
+  secrets.guestClientSecret = typeof data.guest_client_secret === 'string' && data.guest_client_secret ? data.guest_client_secret : null
   return secrets
 }
