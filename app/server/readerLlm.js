@@ -21,7 +21,8 @@ import { HttpError } from './forms.js'
 import { createQueue } from './llmQueue.js'
 import { ReadError } from './readErrors.js'
 
-// Ollama cuts a prompt longer than num_ctx without any error, so a prompt that nearly fills the window was probably cut.
+// Prompt plus answer that nearly fill the window means the window was full: with shift and truncate off Ollama then ends with
+// done_reason "length", and a server that ignores those fields would have dropped part of the document without an error.
 const OVERFLOW_SHARE = 0.98
 
 // Compose passes unset variables as empty strings, so anything that is not a whole number of at least 1 takes the default.
@@ -99,7 +100,8 @@ export function createReaderChat({ fetch = globalThis.fetch, config = readerConf
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            model: config.model, messages, stream: true, format: schema, think: false,
+            // Ollama defaults both to true: a full window would drop the start of the document and the system prompt, and keep going.
+            model: config.model, messages, stream: true, format: schema, think: false, shift: false, truncate: false,
             options: { temperature: 0.2, num_ctx: config.context },
           }),
           signal: AbortSignal.any([signal, timeout, stop.signal].filter(Boolean)),
@@ -123,7 +125,8 @@ export function createReaderChat({ fetch = globalThis.fetch, config = readerConf
         if (line.done) final = line
       }
       if (!final) throw unavailable(new Error('Ollama stream ended without a done line'))
-      if (final.prompt_eval_count >= OVERFLOW_SHARE * config.context || final.done_reason === 'length') throw new ReadError('too-long')
+      const used = (final.prompt_eval_count ?? 0) + (final.eval_count ?? 0)
+      if (used >= OVERFLOW_SHARE * config.context || final.done_reason === 'length') throw new ReadError('too-long')
       return {
         content, promptTokens: final.prompt_eval_count ?? null, evalTokens: final.eval_count ?? null, doneReason: final.done_reason,
         model: config.model, seconds: Math.round((performance.now() - started) / 100) / 10,

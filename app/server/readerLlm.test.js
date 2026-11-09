@@ -87,6 +87,9 @@ test('sends a streaming native chat request with the schema, think off and the r
   assert.equal(body.think, false)
   assert.deepEqual(body.format, schema)
   assert.deepEqual(body.options, { temperature: 0.2, num_ctx: 8192 })
+  // Ollama's defaults would drop the start of a full window and keep generating, so the request turns both off.
+  assert.equal(body.shift, false)
+  assert.equal(body.truncate, false)
   assert.deepEqual(body.messages, messages)
 })
 
@@ -149,8 +152,15 @@ test('a prompt that filled 98% of the context or a cut answer is too-long withou
       return true
     })
   }
-  const ollama = fakeOllama(okReply([piece('{"buoc":[]}'), done({ prompt_eval_count: 8028 })]))
+  const ollama = fakeOllama(okReply([piece('{"buoc":[]}'), done({ prompt_eval_count: 8028, eval_count: 0 })]))
   assert.equal((await createReaderChat({ fetch: ollama.fetch, config: config() })(messages, { schema })).promptTokens, 8028)
+})
+
+test('a prompt and answer that together filled 98% of the context are too-long, even when Ollama says stop', async () => {
+  const ollama = fakeOllama(okReply([piece('{"buoc":['), done({ prompt_eval_count: 6000, eval_count: 2200 })]))
+  await assert.rejects(createReaderChat({ fetch: ollama.fetch, config: config() })(messages, { schema }), readError('too-long'))
+  const under = fakeOllama(okReply([piece('{"buoc":[]}'), done({ prompt_eval_count: 6000, eval_count: 2000 })]))
+  assert.equal((await createReaderChat({ fetch: under.fetch, config: config() })(messages, { schema })).evalTokens, 2000)
 })
 
 test('HTTP errors, network errors, error lines and a stream cut before done are ai-unavailable', async () => {
