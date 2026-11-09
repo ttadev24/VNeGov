@@ -38,6 +38,11 @@ export function memoryCeilingMb(raw) {
   return Number.isFinite(mb) && mb > 0 && mb <= LARGEST_MAX_MEMORY_MB ? mb : DEFAULT_MAX_MEMORY_MB
 }
 
+/** A worker that ran out of heap needed more memory than a read may use, like the RSS ceiling; any other crash is an unreadable file. */
+export function workerErrorCode(err) {
+  return err?.code === 'ERR_WORKER_OUT_OF_MEMORY' ? 'too-heavy' : 'bad-file'
+}
+
 /** pdfjs text items of one page -> text lines, top to bottom, left to right. */
 export function itemsToLines(items) {
   const its = items.filter((i) => typeof i.str === 'string' && i.str.length).map((i) => ({ s: i.str, x: i.transform[4], y: i.transform[5], w: i.width }))
@@ -157,8 +162,7 @@ export async function extractText(buffer, kind, { timeoutMs, maxPages }) {
       } else if (WORKER_CODES.has(msg?.code)) settle(() => reject(new ReadError(msg.code, msg.params)))
       else badFile(new Error(`Unexpected worker reply: ${JSON.stringify(msg)}`))
     })
-    // Out of heap (ERR_WORKER_OUT_OF_MEMORY) or any crash inside the parser means the file could not be read.
-    worker.once('error', badFile)
+    worker.once('error', (e) => settle(() => reject(Object.assign(new ReadError(workerErrorCode(e)), { cause: e }))))
     worker.once('messageerror', badFile)
     worker.once('exit', (code) => badFile(new Error(`Text worker exited with code ${code} before replying`)))
     worker.postMessage({ data, kind, maxPages }, [data.buffer])

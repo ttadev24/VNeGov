@@ -25,7 +25,7 @@ import { once } from 'node:events'
 import { Worker } from 'node:worker_threads'
 import { createDeflate } from 'node:zlib'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
-import { extractText, itemsToLines, htmlToLines, memoryCeilingMb } from './docText.js'
+import { extractText, itemsToLines, htmlToLines, memoryCeilingMb, workerErrorCode } from './docText.js'
 import { docxHtml } from './docTextWorker.js'
 import { ReadError, readMessage } from './readErrors.js'
 import { BUSY_MESSAGE } from './llmQueue.js'
@@ -172,6 +172,12 @@ test('a decompression bomb is stopped at the memory ceiling and its worker exits
     if (previous === undefined) delete process.env.READER_MAX_MEMORY_MB
     else process.env.READER_MAX_MEMORY_MB = previous
   }
+})
+
+test('a worker out of heap is too heavy, any other worker crash is a bad file', () => {
+  assert.equal(workerErrorCode(Object.assign(new Error('heap'), { code: 'ERR_WORKER_OUT_OF_MEMORY' })), 'too-heavy')
+  assert.equal(workerErrorCode(new TypeError('boom')), 'bad-file')
+  assert.equal(workerErrorCode(undefined), 'bad-file')
 })
 
 test('memoryCeilingMb takes a number from 1 to 8192 and falls back to 768 for anything else', () => {
