@@ -727,6 +727,7 @@ test('publishRows says so when there is no national base or no ward list', () =>
   assert.equal(rows.find((r) => r.label === 'Dựa trên').value, 'Không có lớp quốc gia')
   assert.equal(rows.find((r) => r.label === 'Số phường nhận').value, 'Chưa đọc được danh sách phường')
   assert.equal(publishRows(published(), []).find((r) => r.label === 'Số phường nhận').value, 'Chưa đọc được danh sách phường')
+  assert.equal(publishRows(published(), undefined).find((r) => r.label === 'Số phường nhận').value, 'Đang đọc danh sách phường…')
   assert.equal(publishRows(published({ ref: undefined }), []).find((r) => r.label === 'Gói').value, '—')
 })
 

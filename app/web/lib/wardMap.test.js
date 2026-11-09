@@ -198,5 +198,10 @@ test('wardMapLines: before publishing', () => {
 
 test('wardMapLines: an unreadable list says so and draws nothing else', () => {
   const unreadable = { count: 'Chưa đọc được danh sách phường.', scope: null, missing: null, table: null }
-  for (const input of [null, undefined, [], {}, 'x', 3]) assert.deepEqual(wardMapLines(input, 'da-nhan'), unreadable)
+  for (const input of [null, [], {}, 'x', 3]) assert.deepEqual(wardMapLines(input, 'da-nhan'), unreadable)
+})
+
+test('wardMapLines: a list still being read (undefined) is not reported as failed', () => {
+  const loading = { count: 'Đang đọc danh sách phường…', scope: null, missing: null, table: null }
+  for (const phase of ['da-nhan', 'sap-nhan']) assert.deepEqual(wardMapLines(undefined, phase), loading)
 })

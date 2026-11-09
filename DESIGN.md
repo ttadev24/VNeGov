@@ -497,7 +497,7 @@ The page's notice and busy lines above the workshop are outside it and not count
 4. When some wards have no coordinates, a sentence saying how many are missing from the picture and that they are in the table.
 5. A `<details>` "Danh sách N phường" holding a table with two columns, "Mã" and "Tên".
 
-Nothing rests on color: every dot is a receiving ward, and the words give the number. The table stands in for 168 labels on the dots. When the ward list could not be read, only the sentence "Chưa đọc được danh sách phường." is shown. The map is not a live region and adds none to the workshop's list.
+Nothing rests on color: every dot is a receiving ward, and the words give the number. The table stands in for 168 labels on the dots. When the ward list could not be read, only the sentence "Chưa đọc được danh sách phường." is shown; while it is still being read, only "Đang đọc danh sách phường…", so a list on its way is never reported as failed. The "number of wards" row of `.publish-result` follows the same two cases. The map is not a live region and adds none to the workshop's list.
 
 Where it sits: after publishing, inside `.publish-result`, under the `dl`. Before publishing, in a region `#ws-ward-map` placed where `.publish-result` goes (above the tab area, shown on every tab), headed "Các phường sẽ nhận gói"; the button in the publish confirmation opens it (see `.workshop-foot`). The static map before publishing has no animation.
 

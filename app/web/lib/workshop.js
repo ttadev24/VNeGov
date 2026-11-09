@@ -328,7 +328,7 @@ export function publishRows(result, areas) {
   const file = text(result?.file)
   const sha256 = text(result?.sha256)
   if (!file || !sha256) return null
-  const wards = Array.isArray(areas) && areas.length > 0 ? `${areas.length} phường` : 'Chưa đọc được danh sách phường'
+  const wards = areas === undefined ? 'Đang đọc danh sách phường…' : Array.isArray(areas) && areas.length > 0 ? `${areas.length} phường` : 'Chưa đọc được danh sách phường'
   return [
     { label: 'Gói', value: text(result.ref) ?? '—' },
     { label: 'Tệp', value: file, ...(SAFE_PACKAGE_FILE.test(file) ? { href: `/packages/${file}` } : {}) },

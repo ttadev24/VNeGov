@@ -33,6 +33,8 @@ const INSET_W = 96
 const INSET_H = 40
 const INSET_PAD = 8
 const UNREADABLE = 'Chưa đọc được danh sách phường.'
+// The page holds undefined until /public/areas answers and null when it failed: a list on its way is no failure.
+const LOADING = 'Đang đọc danh sách phường…'
 
 const round1 = (n) => Math.round(n * 10) / 10
 
@@ -119,6 +121,7 @@ export function wardDots(areas, { width = 320, pad = 8 } = {}) {
 /** The words around the map. Every value is a string or null; an empty or unreadable list gets one sentence and nothing else. */
 export function wardMapLines(areas, phase) {
   const list = listOf(areas)
+  if (areas === undefined) return { count: LOADING, scope: null, missing: null, table: null }
   if (list.length === 0) return { count: UNREADABLE, scope: null, missing: null, table: null }
   const lacking = list.filter((a) => !isUsable(a)).length
   const table = `Danh sách ${list.length} phường`
