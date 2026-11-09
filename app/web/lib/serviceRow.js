@@ -22,8 +22,11 @@
 export const fee = (s) => (s.price === null ? 'Chưa rõ lệ phí' : s.price === 0 ? 'Miễn phí' : `${s.price.toLocaleString('vi-VN')} đồng`)
 export const days = (iso) => /^P(\d+)D$/.exec(iso ?? '')?.[1]
 
+/** The fee and, when the deadline is whole days, the days: "Miễn phí · giải quyết trong 5 ngày". */
+export const serviceTail = (s) => `${fee(s)}${days(s.processingTime) ? ` · giải quyết trong ${days(s.processingTime)} ngày` : ''}`
+
 /** "Mã 1.001193 · Miễn phí · giải quyết trong 5 ngày": the line above a procedure's name. */
-export const serviceLine = (s) => `Mã ${s.code} · ${fee(s)}${days(s.processingTime) ? ` · giải quyết trong ${days(s.processingTime)} ngày` : ''}`
+export const serviceLine = (s) => `Mã ${s.code} · ${serviceTail(s)}`
 
 /** "Giấy tờ: a; b", or null when the procedure asks for no documents. */
 export const documentsLine = (s) => (s.documentsRequired.length > 0 ? `Giấy tờ: ${s.documentsRequired.map((d) => d.name).join('; ')}` : null)
