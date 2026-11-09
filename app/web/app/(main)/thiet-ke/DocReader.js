@@ -99,7 +99,7 @@ function Drop({ kind, setKind, file, choose, error, onRead, zone }) {
         ))}
       </fieldset>
       <div
-        ref={zone} className="reader-drop" data-over={over || undefined} role="button" tabIndex={0} aria-labelledby="reader-drop-say" aria-describedby="reader-drop-limit reader-drop-error"
+        ref={zone} className="reader-drop" data-over={over || undefined} role="group" tabIndex={0} aria-labelledby="reader-drop-say" aria-describedby="reader-drop-limit reader-drop-error"
         onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open() } }}
         onDragOver={(e) => { e.preventDefault(); setOver(true) }}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false) }}
@@ -165,7 +165,8 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
 
   // A file dropped beside the area would open in the tab and lose the unsaved draft.
   useEffect(() => {
-    const keep = (e) => e.preventDefault()
+    // Only file drags: text dragged into a field elsewhere on the page must still drop.
+    const keep = (e) => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault() }
     window.addEventListener('dragover', keep)
     window.addEventListener('drop', keep)
     return () => {
@@ -174,13 +175,13 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
     }
   }, [])
 
-  // The narrow layout moves to the results once, when the first card arrives, and never again by itself.
+  // The narrow layout moves to the results once, when the first card or an error arrives, and never again by itself.
   useEffect(() => {
-    if (state.items.length && !shownResult.current) {
+    if ((state.items.length || state.status === 'error') && !shownResult.current) {
       shownResult.current = true
       setTab('result')
     }
-  }, [state.items.length])
+  }, [state.items.length, state.status])
 
   function choose(next) {
     if (!docType(next)) return setPickError('Chỉ nhận tệp PDF hoặc Word (.docx)')
@@ -251,6 +252,8 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
         <Drop kind={kind} setKind={setKind} file={file} choose={choose} error={pickError || state.error?.message || ''} onRead={read} zone={zone} />
       ) : (
         <div className="reader-split" data-tab={tab}>
+          {/* Outside the panes, so a card is still announced while its pane is hidden on a narrow screen. */}
+          <span className="sr-only" aria-live="polite">{state.status === 'reading' ? latest : ''}</span>
           <Tabs tab={tab} setTab={setTab} />
           <div id="reader-pane-text" className="reader-pane" data-pane="text" role="region" aria-label="Văn bản gốc">
             {state.lines.length
@@ -266,7 +269,6 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
                 {state.status !== 'done' && count > 0 && <span className="reader-count">Đã đọc {count} {unit}</span>}
               </p>
             )}
-            <span className="sr-only" aria-live="polite">{state.status === 'reading' ? latest : ''}</span>
             {state.status === 'error' && (
               <div className="error" role="alert">
                 <p>{state.error.message}</p>

@@ -151,9 +151,10 @@ const CODE = /^[a-z0-9.-]{3,40}$/
 function ReadFrom({ kind, s, open, setOpen }) {
   const opener = useRef(null)
   const wasOpen = useRef(false)
-  // Closing the reader removes the focused "Đóng", so focus goes back to the button that opened it.
+  // Closing the reader removes the focused "Đóng", so focus goes back to the button that opened it, or to the code
+  // field when the code was made invalid meanwhile and the button comes back disabled.
   useEffect(() => {
-    if (wasOpen.current && open !== kind) opener.current?.focus()
+    if (wasOpen.current && open !== kind) (opener.current?.disabled ? document.getElementById('d-code') : opener.current)?.focus()
     wasOpen.current = open === kind
   }, [open, kind])
   if (open === kind) {
