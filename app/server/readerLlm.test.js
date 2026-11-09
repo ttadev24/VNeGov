@@ -33,16 +33,22 @@ const PIECES = ['{"buoc":[', '{"ten":"Tiếp nhận hồ sơ"}', ']}']
 const ndjson = (lines) => lines.map((l) => JSON.stringify(l) + '\n').join('')
 
 // Like undici's fetch, the body errors with the signal's reason once the request signal aborts. The text goes out in
-// 7-byte chunks, so lines and multibyte Vietnamese characters are split across reads.
+// 7-byte chunks, so lines and multibyte Vietnamese characters are split across reads. An open stream holds a timer as a
+// real socket holds the event loop: AbortSignal.timeout does not, so on Node 22 the test would end before the timeout fires.
 function streamReply(text, { open = false } = {}) {
   return (signal) => {
     const bytes = encoder.encode(text)
+    const hold = open ? setInterval(() => {}, 1000) : null
     const body = new ReadableStream({
       start(controller) {
-        signal.addEventListener('abort', () => controller.error(signal.reason), { once: true })
+        signal.addEventListener('abort', () => {
+          clearInterval(hold)
+          controller.error(signal.reason)
+        }, { once: true })
         for (let i = 0; i < bytes.length; i += 7) controller.enqueue(bytes.slice(i, i + 7))
         if (!open) controller.close()
       },
+      cancel() { clearInterval(hold) },
     })
     return new Response(body, { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } })
   }
@@ -234,7 +240,13 @@ test('aborting a call that waits in the queue frees its place and never reaches 
 })
 
 test('a server that never sends headers is cut by the timeout and the next call runs', async () => {
-  const silent = (signal) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
+  const silent = (signal) => new Promise((_resolve, reject) => {
+    const hold = setInterval(() => {}, 1000) // a real socket would keep the event loop alive, see streamReply
+    signal.addEventListener('abort', () => {
+      clearInterval(hold)
+      reject(signal.reason)
+    }, { once: true })
+  })
   const ollama = fakeOllama(silent, okReply())
   const chat = createReaderChat({ fetch: ollama.fetch, config: config({ timeoutMs: 50, concurrency: 1 }) })
   await assert.rejects(chat(messages, { schema }), readError('ai-timeout', { seconds: 0.05 }))
