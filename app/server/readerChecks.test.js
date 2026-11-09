@@ -609,6 +609,34 @@ test('finishItems: step codes over the whole list, field ids over the whole form
   assert.deepEqual(finishItems(fields, lines, [], 'form').map((it) => it.value.id), ['ghiChu', 'ghiChu2'])
 })
 
+test('finishItems: fields of a two-column form with the same label are flagged, never blocked (tk2)', () => {
+  const lines = mk('Thông tin | Bên nữ | Bên nam', 'Họ, chữ đệm, tên (*) | .... | ....', 'Dân tộc | .... | ....', 'Nơi cư trú (*) | .... | ....')
+  const ctx = (index) => ({ lines, rows: [], index, fromLine: 1, nextFrom: Infinity })
+  const raws = [
+    { label: 'Họ, chữ đệm, tên (*)', type: 'text', required: true, quote: 'Họ, chữ đệm, tên (*)' },
+    { label: 'Dân tộc', type: 'text', required: false, quote: 'Dân tộc' },
+    { label: 'Nơi cư trú (*)', type: 'text', required: true, quote: 'Nơi cư trú (*)' },
+    { label: 'họ,  chữ đệm, tên (*)', type: 'text', required: true, quote: 'Họ, chữ đệm, tên (*)' },
+    { label: 'Dân tộc', type: 'text', required: false, quote: 'Dân tộc' },
+    { label: 'Nơi cư trú (bên nam)', type: 'text', required: true, quote: 'Nơi cư trú (*)' },
+  ]
+  const items = raws.map((raw, index) => checkField(raw, ctx(index)))
+  const done = finishItems(items, lines, [], 'form')
+  const dup = ['label-duplicate']
+  assert.deepEqual(done.map(codesOf), [dup, dup, [], dup, dup, []])
+  assert.equal(flag(done[0], 'label-duplicate').message, 'Trường này trùng nhãn với trường khác: hãy ghi rõ của ai')
+  assert.equal(flag(done[0], 'label-duplicate').suggest, undefined)
+  // Calling it again does not stack the flag, and the input items are left as they were.
+  assert.deepEqual(finishItems(done, lines, [], 'form').map(codesOf), [dup, dup, [], dup, dup, []])
+  assert.deepEqual(items.map(codesOf), [[], [], [], [], [], []])
+  // Once the person names the side, the flag goes on the next pass.
+  done[4].value.label = 'Dân tộc (bên nam)'
+  assert.deepEqual(finishItems(done, lines, [], 'form').map(codesOf), [dup, [], [], dup, [], []])
+  // Steps with the same name are not fields: their codes already differ and they get no such flag.
+  const steps = [0, 1].map((index) => checkStep({ ten: 'Nhận hồ sơ', vai: 'mot-cua', so_gio: 1, quote: 'Nhận hồ sơ' }, { lines: mk('Bộ phận Một cửa nhận hồ sơ: 01 giờ'), rows: [], index, fromLine: 1, nextFrom: Infinity }))
+  assert.ok(finishItems(steps, mk('Bộ phận Một cửa nhận hồ sơ: 01 giờ'), [], 'flow').every((it) => !codesOf(it).includes('label-duplicate')))
+})
+
 test('finishItems: the verification clause of qt4 becomes branch b1 on the step whose row holds it', () => {
   const s = sample('qt4-ket-hon-van-xuoi')
   const items = readFlow(s.lines, answerRaws(s))

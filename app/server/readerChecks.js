@@ -435,10 +435,17 @@ function verificationBranch(lines, steps, regions) {
  */
 export function finishItems(items, lines, rows, kind) {
   const list = items.filter((it) => it && it.kind !== 'branch')
-    .map((it) => ({ ...it, value: { ...it.value }, flags: it.flags.filter((f) => f.code !== 'sign-suspect') }))
+    .map((it) => ({ ...it, value: { ...it.value }, flags: it.flags.filter((f) => f.code !== 'sign-suspect' && f.code !== 'label-duplicate') }))
   if (kind !== 'flow') {
     const ids = fieldIds(list.map((it) => it.value.label))
     list.forEach((it, i) => { it.value.id = ids[i] })
+    // A two-column form (bride | groom) comes back as each label twice with no side: nothing else tells the person whose it is.
+    const sameLabel = (it) => normText(it.value.label).toLowerCase()
+    const count = new Map()
+    for (const it of list) count.set(sameLabel(it), (count.get(sameLabel(it)) ?? 0) + 1)
+    for (const it of list) {
+      if (count.get(sameLabel(it)) > 1) it.flags.push(flagOf('label-duplicate', 'Trường này trùng nhãn với trường khác: hãy ghi rõ của ai'))
+    }
     return list
   }
   const codes = stepCodes(list.map((it) => it.value.ten))
