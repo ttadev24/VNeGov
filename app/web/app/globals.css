@@ -635,3 +635,9 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .review dt { grid-column: 1; font-size: 0.95rem; color: var(--ink-soft); font-weight: 600; }
 .review dd { grid-column: 1; margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .review button { grid-column: 2; grid-row: 1 / span 2; }
+.case-card { display: grid; gap: 0.5rem; justify-items: start; text-align: left; padding: 1rem 1.25rem; background: var(--surface); border: 2px solid var(--ink-100); border-radius: var(--radius-card); cursor: pointer; font: inherit; color: inherit; min-height: 56px; }
+.case-card:hover { border-color: var(--brand); }
+.case-card.needs-you { border: 2px solid var(--warn); }
+.case-title { font-weight: 700; font-size: 1.25rem; }
+.status-sentence { font-size: 1.25rem; font-weight: 600; margin: 0; }
+.officer-comment { display: grid; gap: 0.75rem; }
