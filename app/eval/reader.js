@@ -91,7 +91,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       }
     }
     const out = report(cases, { commit: process.env.EVAL_COMMIT ?? null, config })
-    say(`\n${out.model}: rows ${out.summary.rows.found}/${out.summary.rows.expected}, unflagged wrong ${out.summary.unflaggedWrong}, gate ${out.gate.name} ${out.gate.pass ? 'PASS' : `FAIL (${out.gate.reasons.join('; ')})`}`)
+    const { flows, forms } = out.summary
+    say(`\n${out.model}: procedure rows ${flows.found}/${flows.expected}, form fields ${forms.found}/${forms.expected} strict, ${forms.foundLenient}/${forms.expected} lenient, unflagged wrong ${out.summary.unflaggedWrong}, gate ${out.gate.name} ${out.gate.pass ? 'PASS' : `FAIL (${out.gate.reasons.join('; ')})`}`)
     process.stdout.write(JSON.stringify(out, null, 2) + '\n')
     // 3 is a failed gate; any other non-zero code is a crash, so the script can tell them apart.
     if (!out.gate.pass) process.exitCode = 3

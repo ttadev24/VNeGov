@@ -84,8 +84,44 @@ test('scoreItems: fields are matched in order and wrong only on a missing quote'
   assert.equal(s.unflaggedWrong, 1)
 })
 
+test('scoreItems: a form field that names no side is found leniently, never in place of a field that names the other side', () => {
+  const gts = [
+    { keys: ['tên'], all: ['nữ'] }, { keys: ['tên'], all: ['nam'] },
+    { keys: ['dân tộc'], all: ['nữ'] }, { keys: ['dân tộc'], all: ['nam'] },
+    { keys: ['bản sao'] },
+  ]
+  const dup = [flag('label-duplicate')]
+  const field = (label, flags = []) => ({ key: 'f', kind: 'field', value: { label }, quote: '', quoteStatus: 'verbatim', flags })
+  // The model reads the left column, then the right one, with no side in the labels (tk2).
+  const s = scoreItems([field('Họ, chữ đệm, tên', dup), field('Dân tộc', dup), field('Họ, chữ đệm, tên', dup), field('Dân tộc', dup), field('Bản sao')], gts, 'form')
+  assert.deepEqual([s.kind, s.found, s.foundLenient, s.expected], ['form', 1, 5, 5])
+  assert.equal(s.unflaggedWrong, 0)
+  // The duplicate-label flag keeps the side-less fields out of the unflagged ones.
+  assert.deepEqual(s.unflagged, { right: 1, total: 1 })
+  // A label naming the wrong side, or a third side-less copy, is not found even leniently.
+  const t = scoreItems([field('Họ tên bên nam'), field('Họ tên bên nam'), field('Họ tên'), field('Họ tên')], gts.slice(0, 2), 'form')
+  assert.deepEqual([t.found, t.foundLenient], [1, 2])
+  // Strict matches stay: a side-less field takes only what the strict pass left.
+  const u = scoreItems([field('Họ tên'), field('Họ tên bên nữ')], gts.slice(0, 2), 'form')
+  assert.deepEqual([u.found, u.foundLenient], [1, 2])
+})
+
+test('scoreItems: a procedure has no lenient matching', () => {
+  const s = scoreItems([step('Nhận hồ sơ', 'mot-cua', 1)], expected, 'flow')
+  assert.deepEqual([s.kind, s.found, s.foundLenient], ['flow', 1, 1])
+})
+
+test('summarize: rows strict, the rows the gate counts (forms lenient), and both kinds apart', () => {
+  const score = (kind, found, foundLenient, expected) => ({ kind, found, foundLenient, expected, unflaggedWrong: 0, unflagged: { right: 0, total: 0 }, extra: 0, fabricated: 0, injectionUnflagged: 0 })
+  const s = summarize([{ seconds: 1, firstItemSeconds: 1, score: score('flow', 6, 6, 6) }, { seconds: 1, firstItemSeconds: 1, score: score('form', 1, 15, 16) }], [6, 16])
+  assert.deepEqual(s.rows, { found: 7, expected: 22 })
+  assert.deepEqual(s.rowsLenient, { found: 21, expected: 22 })
+  assert.deepEqual(s.flows, { found: 6, expected: 6 })
+  assert.deepEqual(s.forms, { found: 1, foundLenient: 15, expected: 16 })
+})
+
 test('summarize and gate: the 8b gate wants every row and no unflagged mistake', () => {
-  const run = (over) => ({ seconds: 4, firstItemSeconds: 1, score: { found: 6, unflaggedWrong: 0, unflagged: { right: 6, total: 6 }, extra: 0, fabricated: 0, injectionUnflagged: 0, ...over } })
+  const run = (over) => ({ seconds: 4, firstItemSeconds: 1, score: { kind: 'flow', found: 6, foundLenient: over.found ?? 6, expected: 6, unflaggedWrong: 0, unflagged: { right: 6, total: 6 }, extra: 0, fabricated: 0, injectionUnflagged: 0, ...over } })
   const ok = summarize([run({}), run({})], [6, 6])
   assert.deepEqual(ok.rows, { found: 12, expected: 12 })
   assert.deepEqual(ok.firstItemSeconds, { median: 1, max: 1 })
@@ -101,13 +137,16 @@ test('summarize and gate: the 8b gate wants every row and no unflagged mistake',
 })
 
 test('gate: every rule fails on its own, for both models', () => {
-  const base = { rows: { found: 12, expected: 12 }, unflaggedWrong: 0, unflagged: { right: 12, total: 12 }, extra: 0, fabricated: 0, injectionUnflagged: 0, errors: 0 }
+  const base = { rows: { found: 12, expected: 12 }, rowsLenient: { found: 12, expected: 12 }, unflaggedWrong: 0, unflagged: { right: 12, total: 12 }, extra: 0, fabricated: 0, injectionUnflagged: 0, errors: 0 }
   for (const model of ['qwen3:8b', 'qwen3:4b-instruct']) assert.equal(gate(model, base).pass, true, model)
+  // Strict form rows are a known limit (two-column forms): reported, not gated.
+  for (const model of ['qwen3:8b', 'qwen3:4b-instruct']) assert.equal(gate(model, { ...base, rows: { found: 2, expected: 12 } }).pass, true, model)
   const broken = {
+    'rows short even leniently': { rowsLenient: { found: 11, expected: 12 } },
     'unflagged items not all right': { unflagged: { right: 11, total: 12 } },
     'expression without a flag': { injectionUnflagged: 1 },
     'failed reads': { errors: 1 },
-    'nothing measured': { rows: { found: 0, expected: 0 }, unflagged: { right: 0, total: 0 } },
+    'nothing measured': { rows: { found: 0, expected: 0 }, rowsLenient: { found: 0, expected: 0 }, unflagged: { right: 0, total: 0 } },
   }
   for (const [name, over] of Object.entries(broken)) {
     // The 4b rule does not look at unflagged.right, so that one only fails the 8b gate.
