@@ -159,7 +159,7 @@ Mật khẩu của mọi tài khoản thử là giá trị `DEMO_USER_PASSWORD` 
 
 ### Tài khoản khách
 
-Khán giả không cần tài khoản: ở trang **Thủ tục** bấm **Dùng thử với tư cách khách** để có một tài khoản người dân tạm (`khach-…`), sống 24 giờ, nộp tối đa 3 hồ sơ. Hồ sơ và giấy của khách mang nhãn **DỮ LIỆU THỬ** (cả trên tệp PDF và trang kiểm chứng `/v`); biểu mẫu điền sẵn tên giả. Hết hạn thì ứng dụng xóa người dùng, hồ sơ, tiến trình (cả lịch sử) và tệp, và thu hồi giấy đã cấp. Tài khoản thử ở trên dành cho đội trình diễn ([thuật ngữ](CONTEXT.md), [thiết kế](docs/design/2026-11-09-tai-khoan-khach-design.md)).
+Khán giả không cần tài khoản: ở trang **Thủ tục** bấm **Dùng thử với tư cách khách** để có một tài khoản người dân tạm (`khach-…`), sống 24 giờ, nộp tối đa 3 hồ sơ. Hồ sơ và giấy của khách mang nhãn **DỮ LIỆU THỬ** (cả trên tệp PDF và trang kiểm chứng `/v`); biểu mẫu điền sẵn tên giả. Khách đã tạo một giờ mà chưa nộp hồ sơ nào bị dọn sớm, để vài máy không giữ hết chỗ của `GUEST_MAX_ACTIVE` suốt một ngày. Hết hạn thì ứng dụng xóa người dùng, hồ sơ, tiến trình (cả lịch sử) và tệp, và thu hồi giấy đã cấp. Tài khoản thử ở trên dành cho đội trình diễn ([thuật ngữ](CONTEXT.md), [thiết kế](docs/design/2026-11-09-tai-khoan-khach-design.md)).
 
 Để có sẵn một tháng làm việc mô phỏng (4 thủ tục đã đóng gói, 28 hồ sơ ở mọi bước của luồng ba vai với đồng hồ đúng hạn, sắp hết hạn và quá hạn, giấy đã cấp và đã thu hồi, câu hỏi chuyển đến), chạy `./scripts/seed-demo.py` sau khi stack đã lên (cần `python3`; `ENV_FILE=.env.hcm` cho stack khác, `SEED_FORCE=1` để thêm vào stack đã có hồ sơ). Người và số giấy tờ trong đó là bịa, không có dữ liệu công dân thật.
 
