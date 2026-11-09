@@ -150,6 +150,9 @@ export default async function designerRoutes(app, { gw, bffToken, store }) {
     if (!Number.isInteger(months) || months < 1 || months > 120) errors.push('Thời hạn của giấy phải từ 1 đến 120 tháng')
     if (errors.length) throw refuse(errors, 'Chưa dựng được giấy mẫu')
     const bytes = await previewCertificate({ name, identifier, months })
-    return reply.header('Content-Type', 'application/pdf').header('Cache-Control', 'no-store').send(Buffer.from(bytes))
+    // nosniff like /api/files in routes/documents.js; inline (not attachment) because the page opens the sample in a tab.
+    return reply.header('Content-Type', 'application/pdf').header('Cache-Control', 'no-store')
+      .header('X-Content-Type-Options', 'nosniff').header('Content-Disposition', 'inline; filename="giay-mau.pdf"')
+      .send(Buffer.from(bytes))
   })
 }

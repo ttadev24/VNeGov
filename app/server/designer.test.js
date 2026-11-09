@@ -986,6 +986,8 @@ test('certificate-preview renders an unsigned sample PDF and writes nothing', { 
   assert.equal(res.statusCode, 200, res.body)
   assert.equal(res.headers['content-type'], 'application/pdf')
   assert.equal(res.headers['cache-control'], 'no-store')
+  assert.equal(res.headers['x-content-type-options'], 'nosniff')
+  assert.equal(res.headers['content-disposition'], 'inline; filename="giay-mau.pdf"')
   const bytes = res.rawPayload
   assert.equal(bytes.subarray(0, 5).toString(), '%PDF-')
   assert.equal(calls.length, 0, 'no platform call, no ledger row, no stored file')
