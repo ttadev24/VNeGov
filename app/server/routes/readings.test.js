@@ -20,6 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { request } from 'node:http'
 import { Writable } from 'node:stream'
 import { buildApp } from '../index.js'
 import { HttpError } from '../forms.js'
@@ -285,4 +286,64 @@ test('leaving the page aborts the model call, records nothing and frees the desi
   assert.equal(again.statusCode, 200)
   assert.equal(ndjson(again.body).at(-1).t, 'done')
   assert.equal(rows.length, 1)
+})
+
+test('a file name loses format characters such as bidi overrides and zero-width spaces', async (t) => {
+  const { read } = await setup(t)
+  const res = await read({ headers: { 'x-file-name': encodeURIComponent('hoa-don‮xcod​.docx') } })
+  assert.equal(ndjson(res.body)[0].name, 'hoa-donxcod.docx')
+})
+
+test('a reset from the reader is passed to the page before the second attempt', async (t) => {
+  const { read } = await setup(t, { chat: fakeChat([{ answer: 'không phải JSON' }, { answer: GOOD }]).chat })
+  const events = ndjson((await read()).body)
+  const at = events.findIndex((e) => e.t === 'reset')
+  assert.ok(at > 0, JSON.stringify(events.map((e) => e.t)))
+  assert.equal(events[0].t, 'text')
+  assert.ok(events.slice(at + 1).some((e) => e.t === 'item'))
+  assert.equal(events.at(-1).t, 'done')
+})
+
+/** Starts a reading on a listening app and leaves as soon as its first line arrives. */
+async function leaveAfterFirstLine(base) {
+  const leave = new AbortController()
+  const res = await fetch(base + URL_FLOW, { method: 'POST', headers: { authorization: 'Bearer quantri', 'content-type': DOCX }, body: QT5, signal: leave.signal })
+  assert.equal(res.status, 200)
+  leave.abort()
+}
+
+test('leaving during extraction calls no model, records nothing and frees the designer', async (t) => {
+  const { chat, calls } = fakeChat()
+  const { app, read, rows } = await setup(t, { chat })
+  const base = new URL(await app.listen({ port: 0, host: '127.0.0.1' }))
+  // Headers wait for the first line, so the socket is closed once the body is sent, while the text is still being extracted.
+  await new Promise((resolve) => {
+    const req = request({ host: base.hostname, port: base.port, path: URL_FLOW, method: 'POST', headers: { authorization: 'Bearer quantri', 'content-type': DOCX } })
+    req.on('error', resolve)
+    req.end(QT5, () => setTimeout(() => { req.destroy(); resolve() }, 20))
+  })
+  await pause(1000)
+  assert.deepEqual([calls.length, rows.length], [0, 0])
+  const again = await read()
+  assert.equal(ndjson(again.body).at(-1).t, 'done')
+})
+
+test('a failure after the designer left is still logged by kind, an abort is not', async (t) => {
+  const logged = []
+  const stream = new Writable({ write(chunk, _enc, cb) { logged.push(chunk.toString()); cb() } })
+  let calls = 0
+  // Each call waits for its own page to leave, then fails: first with a plain error, then with an abort.
+  const chat = async (_messages, { signal }) => {
+    await new Promise((resolve) => { signal.addEventListener('abort', resolve, { once: true }) })
+    throw calls++ === 0 ? new Error('Tiếp nhận, kiểm tra hồ sơ') : abortError()
+  }
+  const { app } = await setup(t, { chat, logger: { level: 'error', stream } })
+  const base = await app.listen({ port: 0, host: '127.0.0.1' })
+  await leaveAfterFirstLine(base)
+  await pause(100)
+  assert.equal(logged.filter((l) => l.includes('document reading failed')).length, 1)
+  assert.ok(!logged.join('').includes('Tiếp nhận'))
+  await leaveAfterFirstLine(base)
+  await pause(100)
+  assert.equal(logged.filter((l) => l.includes('document reading failed')).length, 1)
 })

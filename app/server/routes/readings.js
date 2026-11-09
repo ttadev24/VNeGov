@@ -36,8 +36,9 @@ const NAME_MAX = 120
 function fileName(header) {
   let name = String(header ?? '')
   try { name = decodeURIComponent(name) } catch { /* a malformed escape keeps the raw header, which is cleaned below */ }
+  // Format characters go too: a bidi override or zero-width space would spoof the name shown in the audit label.
   // Counted in code points so a cut never leaves half of a surrogate pair.
-  name = [...name.replace(/\p{Cc}/gu, '')].slice(0, NAME_MAX).join('')
+  name = [...name.replace(/[\p{Cc}\p{Cf}]/gu, '')].slice(0, NAME_MAX).join('')
   return name || 'tai-lieu'
 }
 
@@ -102,7 +103,8 @@ export default async function readingRoutes(app, { gw, bffToken, readerChat, rea
     reply.header('Cache-Control', 'no-store').header('X-Accel-Buffering', 'no').type('application/x-ndjson').send(out)
     work()
       .catch((err) => {
-        if (gone.signal.aborted) return
+        // Once the page has left, an abort or a reading failure is the expected end; anything else is still a fault to log.
+        if (gone.signal.aborted && (err instanceof ReadError || err?.name === 'AbortError')) return
         if (err instanceof ReadError) return fail(err.code, err.params)
         // The message and cause of an unknown error can quote the document or the model's answer, so only its kind is logged.
         req.log.error({ code: err?.code, name: err?.name }, 'document reading failed')
