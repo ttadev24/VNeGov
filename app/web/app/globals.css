@@ -60,6 +60,61 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   --d-fg: var(--ink-soft);
   --d-accent: var(--line-strong);
   --d-icon: '📄';
+
+  /* DESIGN.md section 3, Brand to Shape (names the old variables already use are left to M11) */
+
+  /* Brand */
+  --brand-50: #fdf2f2;  --brand-100: #fde8e8;  --brand-200: #fcd2d2;
+  --brand-300: #fba3a3;  --brand-400: #f76e6e;  --brand-500: #c81e1e;
+  --brand-600: #b81414;  --brand-700: #9b1111;  --brand-800: #7f1010;
+  --brand-900: #630e0e;
+
+  /* Text and borders */
+  --ink-50: #f9fafb;  --ink-100: #f3f4f6;  --ink-200: #e5e7eb;  --ink-300: #d1d5db;
+  --ink-400: #9ca3af; /* borders and icons only, never text */
+  --ink-500: #6b7280;  --ink-600: #4b5563;  --ink-700: #374151;
+  --ink-800: #1f2937;  --ink-900: #111827;
+
+  /* Secondary backgrounds */
+  --cream-50: #fafaf9;  --cream-100: #f5f5f4;  --cream-200: #e7e5e4;  --cream-300: #d6d3d1;
+
+  /* Status */
+  --success-50: #ecfdf5;  --success-100: #d1fae5;  --success-200: #a7f3d0;
+  --success-300: #6ee7b7;  --success-400: #34d399;  --success-500: #10b981;
+  --success-600: #059669;  --success-700: #047857;  --success-800: #065f46;
+  --warning-50: #fffaf0;  --warning-100: #fff2db;  --warning-200: #fde68a;
+  --warning-300: #fcd34d;  --warning-400: #fbbf24;  --warning-500: #f59e0b;
+  --warning-600: #d97706;  --warning-700: #b45309;  --warning-800: #92400e;
+  --info-100: #eaebff;
+
+  /* Gradients */
+  --gradient-hero: linear-gradient(135deg, var(--brand-50), var(--cream-50));
+  --gradient-panel: linear-gradient(135deg, var(--cream-50), #fff 50%);
+  --gradient-brand: linear-gradient(135deg, var(--brand-400), var(--brand-600));
+  --gradient-success: linear-gradient(180deg, var(--success-400), var(--success-500));
+  --gradient-warning: linear-gradient(135deg, var(--warning-300), var(--warning-500));
+  --gradient-top: linear-gradient(180deg, var(--warning-100), #fff);
+
+  /* 3D character */
+  --character-skin: #eec3a1; /* warm neutral skin of the 3D character only */
+
+  /* Roles */
+  --background: #fff;
+  --foreground: var(--ink-800);
+  --card: #fff;
+  --muted: var(--cream-50);
+  --muted-foreground: var(--ink-600);
+  --border: var(--ink-200);
+  --primary: var(--brand-500);
+  --primary-foreground: #fff;
+  --ring: var(--brand-500);
+
+  /* Shape */
+  --radius-sm: 0.75rem;    /* 12px: small tiles, thumbnails */
+  --radius-card: 1.25rem;  /* 20px: cards, inputs, medium buttons, nav items */
+  --radius-hero: 1.5rem;   /* 24px: heroes, panels, large buttons */
+  --radius-pill: 9999px;   /* search, chips, tabs on phones */
+  --space: 0.25rem;        /* all spacing is a multiple of 4px */
 }
 
 /* Procedure families: pastel tile, dark text on it (AA), an accent and an icon. */

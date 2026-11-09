@@ -18,6 +18,9 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { test } from 'node:test'
+import { readdir, readFile } from 'node:fs/promises'
+import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { characterColors, characterState, characterView, chipText, loadCharacterPrefs, markVoiceUsed, mouthOpen, rms, saveCharacterChoice } from './character.js'
 
@@ -85,4 +88,33 @@ test('choices are remembered in this browser', () => {
   saveCharacterChoice('off')
   markVoiceUsed()
   assert.deepEqual(loadCharacterPrefs(), { choice: 'off', voiceUsed: true, elderly: true })
+})
+
+const WEB = fileURLToPath(new URL('..', import.meta.url))
+
+async function sources(dir) {
+  const out = []
+  for (const e of await readdir(dir, { withFileTypes: true })) {
+    if (['.next', 'out', 'node_modules'].includes(e.name)) continue
+    const p = join(dir, e.name)
+    if (e.isDirectory()) out.push(...await sources(p))
+    else if (e.name.endsWith('.js')) out.push(p)
+  }
+  return out
+}
+
+test('three is imported only by the scene, and the scene is never imported statically', async () => {
+  const files = await sources(WEB)
+  const users = []
+  for (const f of files) {
+    const text = await readFile(f, 'utf8')
+    if (/from\s+['"]three['"]/.test(text)) users.push(relative(WEB, f))
+    assert.doesNotMatch(text, /(?:^|\n)\s*import\s[^;(]*['"][^'"]*characterScene(?:\.js)?['"]/, relative(WEB, f))
+  }
+  assert.deepEqual(users, ['lib/characterScene.js'])
+})
+
+test('the character card loads the scene with import()', { todo: 'Việc 4 adds Character.js' }, async () => {
+  const text = await readFile(join(WEB, 'components/Character.js'), 'utf8')
+  assert.match(text, /import\(\s*['"]\.\.\/lib\/characterScene\.js['"]\s*\)/)
 })

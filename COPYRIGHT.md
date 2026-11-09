@@ -98,6 +98,7 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 | React DOM | 19.3.1 | MIT | React renderer for browsers | https://github.com/facebook/react |
 | keycloak-js | 26.2.4 | Apache-2.0 | Browser login with Keycloak (PKCE) | https://github.com/keycloak/keycloak-js |
 | SortableJS | 1.15.7 | MIT | Drag-and-drop lists in the procedure designer | https://github.com/SortableJS/Sortable |
+| three.js | 0.187.0 | MIT | Draws the 3D character on the question page; loaded only after the first use of voice | https://github.com/mrdoob/three.js |
 
 Build-time packages pulled in by Next.js, not stored in this repository and not shipped in the application image: `caniuse-lite` (CC-BY-4.0, browser support data) and `@img/sharp-libvips-*` (LGPL-3.0-or-later, optional).
 
