@@ -89,6 +89,15 @@ const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
 /** The server fills a draft that has no x:flow with the default flow when it releases, so flow-check has nothing to say yet. */
 export const hasFlow = (s) => Array.isArray(s?.['x:flow'])
 
+/**
+ * The draft as it is now with the default flow the first save created, for that same procedure only and only while it
+ * still has no flow of its own: what was typed while the save was out stays.
+ */
+export function withDefaultFlow(cur, code, flow) {
+  if (!cur || cur.identifier !== code || hasFlow(cur) || !Array.isArray(flow)) return cur
+  return { ...cur, 'x:flow': structuredClone(flow) }
+}
+
 /** The body of POST /api/designer/flow-check for a draft: the same keys flowCheckBody builds for a reading. */
 export function draftCheckBody(s) {
   const body = { flow: s?.['x:flow'] ?? [], processingTime: s?.processingTime, xacMinh: s?.['x:xacMinh'] ?? null }

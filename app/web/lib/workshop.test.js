@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, offerFeeText, withoutLookupQuestion, publishRows, signatureShown, tabAfter, wardsText } from './workshop.js'
+import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, offerFeeText, withDefaultFlow, withoutLookupQuestion, publishRows, signatureShown, tabAfter, wardsText } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -810,4 +810,19 @@ test('withoutLookupQuestion closes a lookup question and leaves the other questi
   assert.equal(withoutLookupQuestion('publish'), 'publish')
   assert.equal(withoutLookupQuestion('discard'), 'discard')
   assert.equal(withoutLookupQuestion(null), null)
+})
+
+test('withDefaultFlow adds the saved default flow to the draft as it is now, keeping what was typed during the save', () => {
+  const flow = [{ ma: 'tiep-nhan', ten: 'Tiếp nhận', vai: 'mot-cua', so_gio: 8 }]
+  const typed = { ...blank(), identifier: '1.000894', name: 'Gõ trong lúc lưu' }
+  const out = withDefaultFlow(typed, '1.000894', flow)
+  assert.deepEqual(out, { ...typed, 'x:flow': flow })
+  assert.notEqual(out['x:flow'], flow, 'a copy: the list row stays as loaded')
+  // A draft that has its own flow by now, another procedure, or no draft: left exactly as it is.
+  const own = { ...typed, 'x:flow': [] }
+  assert.equal(withDefaultFlow(own, '1.000894', flow), own)
+  const other = { ...blank(), identifier: '2.000815' }
+  assert.equal(withDefaultFlow(other, '1.000894', flow), other)
+  assert.equal(withDefaultFlow(null, '1.000894', flow), null)
+  assert.equal(withDefaultFlow(typed, '1.000894', undefined), typed)
 })
