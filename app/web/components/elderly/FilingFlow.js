@@ -127,7 +127,7 @@ export default function FilingFlow({ f }) {
         </div>
         <div className="field">
           <label htmlFor="story-input">Hoặc gõ ở đây, trợ lý sẽ điền sẵn giúp bạn</label>
-          <textarea id="story-input" rows={3} maxLength={2000} value={f.story} onChange={(e) => f.setStory(e.target.value)} />
+          <textarea id="story-input" className="step-input" rows={3} maxLength={2000} value={f.story} onChange={(e) => f.setStory(e.target.value)} />
         </div>
         {micNote && <p className="mic-note" role="status">{micNote}</p>}
         <button type="button" className="link" onClick={next}>Bỏ qua, tôi tự điền</button>

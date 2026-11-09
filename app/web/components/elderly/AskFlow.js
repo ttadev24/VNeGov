@@ -59,7 +59,7 @@ export default function AskFlow({ a }) {
         </div>
         <div className="field">
           <label htmlFor="ask-input">Hoặc gõ câu hỏi của bạn</label>
-          <input id="ask-input" ref={a.inputRef} value={a.input} maxLength={a.maxQuestion} autoComplete="off" onChange={(e) => a.onInput(e.target.value)} />
+          <input id="ask-input" className="step-input" ref={a.inputRef} value={a.input} maxLength={a.maxQuestion} autoComplete="off" onChange={(e) => a.onInput(e.target.value)} />
         </div>
         {a.micNote && <p className="mic-note" role="status">{a.micNote}</p>}
       </Step>

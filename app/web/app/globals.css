@@ -609,7 +609,7 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .elderly .support-bar { padding: 0.75rem 1rem; }
 .elderly .support-bar button { width: 100%; max-width: 40rem; border: 2px solid var(--brand); }
 .elderly .support-spacer { height: 5.25rem; }
-@media (max-width: 30rem) { .elderly .big-nav { grid-template-columns: 1fr; } }
+@media (max-width: 30rem) { .elderly .big-nav { gap: 0.5rem; } .elderly .big-nav a { font-size: 1rem; padding: 0.4rem 0.35rem; } }
 @media (prefers-reduced-motion: reduce) { .elderly *, .elderly *::before, .elderly *::after { animation: none !important; transition: none !important; } }
 .step h2 { margin: 0 0 1rem; font-size: 1.875rem; line-height: 1.2; font-weight: 700; outline: none; }
 .step-position { margin: 0 0 0.35rem; color: var(--ink-soft); font-weight: 600; }
@@ -641,3 +641,7 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .case-title { font-weight: 700; font-size: 1.25rem; }
 .status-sentence { font-size: 1.25rem; font-weight: 600; margin: 0; }
 .officer-comment { display: grid; gap: 0.75rem; }
+.elderly .field label { font-size: 1.25rem; }
+.elderly .note, .elderly .mic-note, .elderly .hint, .elderly .doc-meta, .elderly .read-note { font-size: 1rem; }
+.step-choices button small { display: block; margin-top: 0.15rem; }
+.elderly h3.after { font-size: 1.5rem; margin: 1.5rem 0 0.5rem; }

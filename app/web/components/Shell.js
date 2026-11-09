@@ -83,7 +83,7 @@ export default function Shell({ children }) {
     else {
       setElderly(asked)
       setElderlyOn(asked) // held in memory too: with blocked storage it lasts for this visit
-      history.replaceState(null, '', withoutElderlyParam(location.href))
+      history.replaceState(history.state, '', withoutElderlyParam(location.href)) // keep the state: Next.js reloads the page when it pops an entry without its own
     }
     setEnded(takeEndedNotice())
     startAuth().then(() => setState('ready'), () => setState('failed'))
