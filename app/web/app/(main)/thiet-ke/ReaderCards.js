@@ -1,0 +1,253 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+'use client'
+import { useEffect, useId, useRef, useState } from 'react'
+import { ROLES } from '../../../lib/helpers.js'
+import { QUOTE, isHalfHours, suggestedValue } from '../../../lib/reader.js'
+
+// DESIGN: a card is selected after the pointer rests on it this long, so passing over cards does not flicker the text.
+const HOVER_MS = 100
+// The server sends no level: a missing excerpt proves nothing and an expression is refused at apply, so both read as blocking.
+const BLOCK = new Set(['quote-missing', 'name-expression'])
+const HALF = 'Số giờ là bội của 0,5, ví dụ 1 hoặc 1,5'
+const hoursOf = (raw) => (raw === '' ? Number.NaN : Number(raw))
+
+function stateOf(decision, editing) {
+  if (editing) return 'editing'
+  if (!decision) return 'rest'
+  return decision.action === 'reject' ? 'dropped' : 'confirmed'
+}
+
+function Chip({ tone, glyph, children }) {
+  return <span className="reader-chip" data-tone={tone}><span aria-hidden="true">{glyph}</span> {children}</span>
+}
+
+/**
+ * The editing draft, plus where focus goes once a pressed button has been replaced: the replacement is only in the
+ * page after the next render, so the target is remembered and focused then.
+ */
+function useCard({ item, decision, editing, onEditing, onSelect, prepare = (v) => v }) {
+  const [draft, setDraft] = useState(null)
+  const [hoursRaw, setHoursRaw] = useState('')
+  const refs = { first: useRef(null), hours: useRef(null), role: useRef(null), edit: useRef(null), reject: useRef(null), undo: useRef(null) }
+  const later = useRef(null)
+  const timer = useRef(null)
+  useEffect(() => {
+    if (!later.current) return
+    refs[later.current].current?.focus()
+    later.current = null
+  })
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  const current = decision?.value ?? item.value
+  const shown = editing && draft ? draft : current
+  const begin = (start, focus = 'first') => {
+    const value = prepare(start)
+    setDraft(value)
+    setHoursRaw(Number.isFinite(value.so_gio) ? String(value.so_gio) : '')
+    onEditing(true)
+    later.current = focus
+  }
+  const end = () => { onEditing(false); later.current = 'edit' }
+  return {
+    refs, current, shown, state: stateOf(decision, editing),
+    focusLater: (name) => { later.current = name },
+    begin,
+    end,
+    // A suggestion lands in the draft beside any earlier edit, and only "Lưu" decides it.
+    suggest: (flag) => begin(suggestedValue({ ...item, value: editing && draft ? draft : current }, flag),
+      'so_gio' in flag.suggest ? 'hours' : 'vai' in flag.suggest ? 'role' : 'first'),
+    setField: (key, value) => setDraft((d) => ({ ...d, [key]: value })),
+    hoursRaw,
+    setHours: (raw) => { setHoursRaw(raw); setDraft((d) => ({ ...d, so_gio: hoursOf(raw) })) },
+    frame: {
+      onFocus: onSelect,
+      onClick: onSelect,
+      onMouseEnter: () => { clearTimeout(timer.current); timer.current = setTimeout(onSelect, HOVER_MS) },
+      onMouseLeave: () => clearTimeout(timer.current),
+      onKeyDown: (e) => { if (editing && e.key === 'Escape') { e.preventDefault(); end() } },
+    },
+  }
+}
+
+function Flags({ item, card, ready, dropped }) {
+  if (!item.flags.length) return null
+  return (
+    <ul className="reader-flags">
+      {item.flags.map((flag, i) => (
+        <li key={`${flag.code}-${i}`} className="reader-flag" data-level={BLOCK.has(flag.code) ? 'block' : 'warn'}>
+          <span aria-hidden="true">!</span>
+          <span id={`${card.id}-flag-${i}`}>{flag.message}</span>
+          {ready && !dropped && flag.suggest && (
+            <button type="button" className="secondary" aria-describedby={`${card.id}-flag-${i}`} onClick={() => card.suggest(flag)}>
+              Dùng giá trị đề xuất
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Chips({ id, item, state, over }) {
+  const level = QUOTE[item.quoteStatus]
+  const blocking = item.flags.some((f) => BLOCK.has(f.code))
+  return (
+    <p id={id} className="reader-chips">
+      {state === 'dropped' && <Chip tone="off" glyph="✕">Đã bỏ</Chip>}
+      {state === 'confirmed' && <Chip tone="ok" glyph="✓">Đã xác nhận</Chip>}
+      {(state === 'rest' || state === 'editing') && <Chip tone="warn" glyph="!">Do AI đọc</Chip>}
+      {level && <Chip tone={level.tone} glyph={level.icon}>{level.label}</Chip>}
+      {item.flags.length > 0 && <Chip tone={blocking ? 'bad' : 'warn'} glyph="!">{item.flags.length} cờ cần xem</Chip>}
+      {over && <span className="reader-chip reader-over" data-tone="bad"><span aria-hidden="true">!</span> Vượt quá 12 bước</span>}
+    </p>
+  )
+}
+
+function Excerpt({ id, item, where }) {
+  return (
+    <p id={id} className="reader-excerpt">
+      {item.quote ? <q>{item.quote}</q> : 'AI không trích đoạn nào.'}
+      {where && <span className="reader-ref"> {where}</span>}
+    </p>
+  )
+}
+
+/** Xác nhận, Sửa and Bỏ at rest; Lưu (the card's only primary) and Huỷ while editing; Hoàn tác once dropped. */
+function Actions({ card, canSave, confirmBlocked, onConfirm, onSave, onReject, onUndo }) {
+  const { refs, state } = card
+  if (state === 'dropped') {
+    return <p className="reader-actions"><button ref={refs.undo} type="button" className="ghost" onClick={() => { card.focusLater('reject'); onUndo() }}>Hoàn tác</button></p>
+  }
+  if (state === 'editing') {
+    return (
+      <p className="reader-actions">
+        <button type="button" className="primary" disabled={!canSave} onClick={() => { onSave(); card.end() }}>Lưu</button>
+        <button type="button" className="ghost" onClick={card.end}>Huỷ</button>
+      </p>
+    )
+  }
+  return (
+    <p className="reader-actions">
+      {state === 'confirmed'
+        // A status, not an unavailable control: it keeps full opacity and is not a button.
+        ? <span className="reader-confirmed">Đã xác nhận <span aria-hidden="true">✓</span></span>
+        : <button type="button" className="secondary" disabled={Boolean(confirmBlocked)} aria-describedby={confirmBlocked ? `${card.id}-why` : undefined}
+            onClick={() => { card.focusLater('edit'); onConfirm() }}>Xác nhận</button>}
+      <button ref={refs.edit} type="button" className="secondary" onClick={() => card.begin(card.current)}>Sửa</button>
+      <button ref={refs.reject} type="button" className="ghost" onClick={() => { card.focusLater('undo'); onReject() }}>Bỏ</button>
+      {confirmBlocked && <span id={`${card.id}-why`} className="reader-why">{confirmBlocked}</span>}
+    </p>
+  )
+}
+
+function Frame({ card, item, label, number, selected, children }) {
+  return (
+    <article
+      id={`reader-card-${item.key}`} className={`reader-card${item.kind === 'branch' ? ' reader-branch' : ''}`} data-state={card.state}
+      tabIndex={-1} aria-label={label} aria-describedby={`${card.id}-chips ${card.id}-excerpt`} aria-current={selected || undefined} {...card.frame}
+    >
+      <span className="reader-num" aria-hidden="true">{number ?? '+'}</span>
+      <div className="reader-card-body">{children}</div>
+    </article>
+  )
+}
+
+function HoursField({ id, card, label, disabled }) {
+  const bad = card.state === 'editing' && !isHalfHours(card.shown.so_gio)
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input ref={card.refs.hours} id={id} type="number" min="0" step="0.5" inputMode="decimal" disabled={disabled}
+        value={card.state === 'editing' ? card.hoursRaw : card.shown.so_gio} aria-invalid={bad || undefined} aria-describedby={bad ? `${id}-error` : undefined}
+        onChange={(e) => card.setHours(e.target.value)} />
+      {bad && <p id={`${id}-error`} className="reader-field-error">{HALF}</p>}
+    </div>
+  )
+}
+
+/** One step the AI read: name, role and hours, checked against its excerpt and flags before anything counts. */
+export function StepCard({ item, decision, selected, overLimit, number, where, ready, editing, onEditing, onConfirm, onReject, onEdit, onUndo, onSelect }) {
+  const card = useCard({ item, decision, editing, onEditing, onSelect })
+  card.id = useId()
+  const { shown, refs } = card
+  const locked = card.state !== 'editing'
+  const noName = !locked && !String(shown.ten ?? '').trim()
+  return (
+    <Frame card={card} item={item} label={`Bước ${number}: ${card.current.ten}`} number={number} selected={selected}>
+      <label htmlFor={`${card.id}-ten`} className="sr-only">Tên bước {number}</label>
+      <input ref={refs.first} id={`${card.id}-ten`} className="reader-name" type="text" maxLength={80} disabled={locked} value={shown.ten}
+        aria-invalid={noName || undefined} aria-describedby={noName ? `${card.id}-ten-error` : undefined}
+        onChange={(e) => card.setField('ten', e.target.value)} />
+      {noName && <p id={`${card.id}-ten-error`} className="reader-field-error">Nhập tên bước</p>}
+      <Chips id={`${card.id}-chips`} item={item} state={card.state} over={overLimit} />
+      <div className="reader-fields">
+        <div className="field">
+          <label htmlFor={`${card.id}-vai`}>Vai</label>
+          <select ref={refs.role} id={`${card.id}-vai`} disabled={locked} value={shown.vai} onChange={(e) => card.setField('vai', e.target.value)}>
+            {Object.entries(ROLES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </div>
+        <HoursField id={`${card.id}-gio`} card={card} label="Số giờ" disabled={locked} />
+      </div>
+      <Flags item={item} card={card} ready={ready} dropped={card.state === 'dropped'} />
+      <Excerpt id={`${card.id}-excerpt`} item={item} where={where} />
+      {ready && (
+        <Actions card={card} canSave={!noName && isHalfHours(shown.so_gio)}
+          onConfirm={() => onConfirm()} onSave={() => onEdit(shown)} onReject={onReject} onUndo={onUndo} />
+      )}
+    </Frame>
+  )
+}
+
+/** The verification branch: its hours and the Công chức step it hangs off, picked by item key. */
+export function BranchCard({ item, decision, steps, suggested, selected, where, ready, editing, onEditing, onConfirm, onReject, onEdit, onUndo, onSelect }) {
+  // Editing starts from the step the branch would be confirmed with, so the select never opens empty for no reason.
+  const card = useCard({ item, decision, editing, onEditing, onSelect, prepare: (v) => ({ ...v, buoc: v.buoc ?? suggested }) })
+  card.id = useId()
+  const locked = card.state !== 'editing'
+  const picked = card.shown.buoc ?? (locked ? suggested : null)
+  let why = null
+  if (!steps.length) why = 'Chưa có bước Công chức nào để gắn nhánh'
+  else if (!picked) why = 'Bấm Sửa để chọn bước Công chức gắn nhánh'
+  return (
+    <Frame card={card} item={item} label="Nhánh xác minh" number={null} selected={selected}>
+      <p className="reader-title">Nhánh xác minh</p>
+      <Chips id={`${card.id}-chips`} item={item} state={card.state} over={false} />
+      <fieldset className="reader-fields">
+        <legend>Nhánh</legend>
+        <HoursField id={`${card.id}-gio`} card={card} label="Số giờ xác minh" disabled={locked} />
+        <div className="field">
+          <label htmlFor={`${card.id}-buoc`}>Gắn vào bước Công chức</label>
+          <select ref={card.refs.first} id={`${card.id}-buoc`} disabled={locked} value={picked ?? ''} onChange={(e) => card.setField('buoc', e.target.value || null)}>
+            <option value="">Chọn bước</option>
+            {steps.map((s) => <option key={s.key} value={s.key}>Bước {s.number}: {s.ten}</option>)}
+          </select>
+        </div>
+      </fieldset>
+      <Flags item={item} card={card} ready={ready} dropped={card.state === 'dropped'} />
+      <Excerpt id={`${card.id}-excerpt`} item={item} where={where} />
+      {ready && (
+        <Actions card={card} canSave={Boolean(card.shown.buoc) && isHalfHours(card.shown.so_gio)} confirmBlocked={why}
+          onConfirm={() => onConfirm({ ...item.value, buoc: picked })} onSave={() => onEdit(card.shown)} onReject={onReject} onUndo={onUndo} />
+      )}
+    </Frame>
+  )
+}

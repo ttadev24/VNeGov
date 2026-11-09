@@ -49,6 +49,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   --ink-200: #e5e7eb;
   --ink-500: #6b7280;
   --ink-600: #4b5563;
+  --ink-700: #374151;
   --ink-800: #1f2937;
   --cream-100: #f5f5f4;
   --success-50: #ecfdf5;
@@ -556,11 +557,13 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
   .reader-split[data-tab='text'] [data-pane='result'], .reader-split[data-tab='result'] [data-pane='text'] { display: none; }
   /* Here the page scrolls, not the pane, so the page label stops under the sticky nav instead of behind it. */
   .reader-page { top: 3.75rem; }
+  .reader-line { scroll-margin-top: 6.25rem; }
 }
 @media (min-width: 1024px) {
   .reader-split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .reader-split [role='tablist'] { display: none; }
   .reader-pane { height: calc(100dvh - var(--reader-offset)); overflow-y: auto; }
+  .reader-card :is(.primary, .secondary, .ghost, .reader-confirmed) { min-height: 36px; }
 }
 
 .reader-source { background: #fff; border: 1px solid var(--ink-200); border-radius: var(--radius-card); overflow: clip; }
@@ -572,6 +575,8 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .reader-line[data-tone='warn'] { background: var(--warning-50); border-left-color: var(--warning-700); }
 .reader-line[data-tone='bad'] { background: var(--brand-50); border-left-color: var(--brand-600); }
 .reader-line .reader-n { color: var(--ink-600); }
+/* Clears the sticky "Trang N" label when a lit line is scrolled into view. */
+.reader-line { scroll-margin-top: 2.25rem; }
 .reader-wait { margin: 0; padding: 1rem; color: var(--ink-600); background: var(--cream-100); border-radius: var(--radius-card); }
 
 .reader-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 1rem; padding: 0.75rem 1rem; background: var(--info-50); color: var(--ink-800); border-radius: var(--radius-card); font-weight: 600; }
@@ -598,3 +603,33 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .reader-bar[data-tone='ok'] span { background: var(--success-700); }
 .reader-bar[data-tone='bad'] span { background: var(--brand-600); }
 .reader-total { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin: 0.6rem 0 0; font-size: 0.9rem; }
+
+/* Comparing: each card beside its source lines (DESIGN.md section 6, Source comparison). */
+.ghost { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 1rem; background: none; border: 0; border-radius: var(--radius-card);
+  color: var(--ink-700); font-weight: 700; cursor: pointer; transition: background-color var(--base) var(--ease); }
+.ghost:hover:not(:disabled) { background: var(--cream-100); }
+.reader-over-say { margin: 0 0 0.75rem; color: var(--brand-600); font-weight: 600; }
+.reader-over-say:empty { display: none; }
+article.reader-card { border-bottom-width: 5px; transition: border-color var(--base) var(--ease); }
+article.reader-card[aria-current='true'] { border-color: var(--brand-500); }
+article.reader-card:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; }
+article.reader-card .reader-card-body { flex: 1; justify-items: stretch; gap: 0.6rem; }
+.reader-name { font-weight: 700; }
+.reader-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; }
+.reader-chip[data-tone='off'] { background: var(--ink-100); color: var(--ink-700); box-shadow: inset 0 0 0 2px var(--ink-200); }
+.reader-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.5rem 0.75rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.reader-fields legend { padding: 0; margin-bottom: 0.35rem; font-size: 0.875rem; font-weight: 700; }
+/* Fields are read-only until "Sửa"; the browser's grey disabled text would fall below AA. */
+.reader-card :is(input, select):disabled { opacity: 1; color: var(--ink-800); -webkit-text-fill-color: var(--ink-800); background: var(--cream-100); border-color: var(--ink-200); cursor: default; }
+.reader-card[data-state='dropped'] :is(.reader-name, .reader-title, .reader-fields input, .reader-fields select) { color: var(--ink-600); -webkit-text-fill-color: var(--ink-600); }
+.reader-card[data-state='dropped'] :is(.reader-name, .reader-title) { text-decoration: line-through; }
+.reader-field-error { margin: 0; color: var(--brand-600); font-size: 0.875rem; font-weight: 600; }
+.reader-flags { display: grid; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+.reader-flag { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; font-size: 0.875rem; font-weight: 600; overflow-wrap: anywhere; }
+.reader-flag[data-level='warn'] { color: var(--warning-700); }
+.reader-flag[data-level='block'] { color: var(--brand-600); }
+.reader-excerpt { margin: 0; font-size: 0.875rem; color: var(--ink-600); overflow-wrap: anywhere; }
+.reader-ref { white-space: nowrap; font-weight: 600; }
+.reader-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.25rem 0 0; }
+.reader-confirmed { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 44px; padding: 0 1.1rem; border: 1.5px solid var(--ink-200); border-radius: var(--radius-pill); color: var(--success-700); font-weight: 700; }
+.reader-why { font-size: 0.875rem; color: var(--ink-600); }

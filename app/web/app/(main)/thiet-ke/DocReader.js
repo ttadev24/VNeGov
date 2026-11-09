@@ -20,7 +20,11 @@
 'use client'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { api, apiStream } from '../../../lib/api.js'
-import { READER_IDLE, docType, guessKind, keptFlow, readerHttpMessage, readerReducer, totalHours } from '../../../lib/reader.js'
+import {
+  QUOTE, READER_IDLE, branchDefault, branchSteps, confirm, docType, dropStaleBranch, excerptRef, guessKind, itemAtLine, keptFlow,
+  litLines, overLimit, readerHttpMessage, readerReducer, reject, totalHours,
+} from '../../../lib/reader.js'
+import { BranchCard, StepCard } from './ReaderCards.js'
 import SourceText from './SourceText.js'
 
 const MAX_BYTES = 10 * 1024 * 1024
@@ -49,8 +53,8 @@ function announcement(item, number, unit) {
   return item.kind === 'branch' ? 'Đã đọc nhánh xác minh' : `Đã đọc ${unit} ${number}: ${titleOf(item)}`
 }
 
-function HoursBar({ items, limit, done }) {
-  const total = totalHours(keptFlow(items, {}))
+function HoursBar({ items, decisions, limit, done }) {
+  const total = totalHours(keptFlow(items, decisions))
   const over = limit.hours != null && total > limit.hours
   const share = limit.hours ? Math.min(100, (total / limit.hours) * 100) : 0
   const tone = over ? 'bad' : 'ok'
@@ -153,6 +157,12 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
   const [pickError, setPickError] = useState('')
   const [tab, setTab] = useState('text')
   const shownResult = useRef(false)
+  const [decisions, setDecisions] = useState({})
+  const [selected, setSelected] = useState(null)
+  const [editing, setEditing] = useState(null)
+  // A card picked from a lit source line is focused once the result pane is shown. State, not a ref: picking the card
+  // that is already selected changes nothing else, and the focus must still happen.
+  const [focusKey, setFocusKey] = useState(null)
   // Each reading gets a number; lines of a reading that was replaced or stopped are dropped.
   const run = useRef({ id: 0, controller: null })
 
@@ -183,11 +193,24 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
     }
   }, [state.items.length, state.status])
 
+  useEffect(() => {
+    if (!focusKey) return
+    document.getElementById(`reader-card-${focusKey}`)?.focus()
+    setFocusKey(null)
+  }, [focusKey])
+
+  const clearCards = () => {
+    setDecisions({})
+    setSelected(null)
+    setEditing(null)
+  }
+
   function choose(next) {
     if (!docType(next)) return setPickError('Chỉ nhận tệp PDF hoặc Word (.docx)')
     if (next.size > MAX_BYTES) return setPickError(readerHttpMessage({ status: 413 }))
     setPickError('')
     dispatch({ t: 'idle' })
+    clearCards()
     setFile(next)
     setKind(guessKind(next.name))
   }
@@ -202,6 +225,7 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
     shownResult.current = false
     setTab('text')
     setReadKind(kind)
+    clearCards()
     send({ t: 'start', name: file.name })
     // The button that started this reading disappears with its phase, so focus moves to the screen heading.
     heading.current?.focus()
@@ -228,6 +252,7 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
   function again() {
     stop()
     dispatch({ t: 'idle' })
+    clearCards()
     setFile(null)
     setPickError('')
   }
@@ -241,6 +266,44 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
   let shown = 0
   const numbers = state.items.map((item) => (counted(item) ? ++shown : null))
   const latest = state.items.length ? announcement(state.items.at(-1), numbers.at(-1), unit) : ''
+  const done = state.status === 'done'
+  const over = readKind === 'flow' ? overLimit(state.items, decisions) : NOTHING
+  const picked = state.items.find((i) => i.key === selected)
+  const pickedAt = state.items.indexOf(picked)
+  const lit = picked ? litLines(picked) : NOTHING
+
+  // Cards are decided only once the reading is done; until then an item can still be replaced. A kept branch whose
+  // step went away is undone in the same change, so it never reaches /apply.
+  const decide = (change) => setDecisions((d) => dropStaleBranch(state.items, change(d)))
+  const handlersOf = (item) => {
+    const settle = (value) => decide((d) => confirm(item, d, value))
+    return {
+      onSelect: () => setSelected(item.key),
+      onEditing: (on) => setEditing((key) => (on ? item.key : key === item.key ? null : key)),
+      onConfirm: settle,
+      onEdit: settle,
+      onReject: () => decide((d) => reject(item.key, d)),
+      onUndo: () => decide(({ [item.key]: _, ...rest }) => rest),
+    }
+  }
+  function pick(n) {
+    const key = picked && lit.has(n) ? picked.key : itemAtLine(state.items, n)
+    if (!key) return
+    setSelected(key)
+    setTab('result')
+    setFocusKey(key)
+  }
+  function cardOf(item, i) {
+    const common = {
+      item, decision: decisions[item.key], selected: selected === item.key, ready: done, editing: editing === item.key,
+      where: excerptRef(item.span, state.lines), ...handlersOf(item),
+    }
+    if (item.kind === 'step') return <li key={item.key}><StepCard {...common} number={numbers[i]} overLimit={over.has(item.key)} /></li>
+    if (item.kind === 'branch') {
+      return <li key={item.key}><BranchCard {...common} steps={branchSteps(state.items, decisions)} suggested={branchDefault(item, state.items, decisions)} /></li>
+    }
+    return <Card key={item.key} item={item} number={numbers[i]} />
+  }
 
   return (
     <section className="reader" aria-labelledby="reader-title">
@@ -257,7 +320,8 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
           <Tabs tab={tab} setTab={setTab} />
           <div id="reader-pane-text" className="reader-pane" data-pane="text" role="region" aria-label="Văn bản gốc">
             {state.lines.length
-              ? <SourceText lines={state.lines} lit={NOTHING} tone={null} selectedLine={null} onPick={() => {}} />
+              ? <SourceText lines={state.lines} lit={lit} tone={picked ? QUOTE[picked.quoteStatus]?.tone ?? null : null}
+                  card={picked ? numbers[pickedAt] ?? 'nhánh xác minh' : ''} selectedLine={picked?.span?.from ?? null} onPick={pick} />
               : <p className="reader-wait">Đang lấy chữ từ {state.name}…</p>}
           </div>
           <div id="reader-pane-result" className="reader-pane" data-pane="result" role="region" aria-label="Kết quả AI đọc">
@@ -283,18 +347,17 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
                 {SKELETONS.map((n) => <li key={n} className="reader-card" data-state="loading" />)}
               </ol>
             )}
-            {state.items.length > 0 && (
-              <ol className="reader-list">
-                {state.items.map((item, i) => <Card key={item.key} item={item} number={numbers[i]} />)}
-              </ol>
+            {state.items.length > 0 && readKind === 'flow' && (
+              <p className="reader-over-say" role="status">{done && over.size ? `Còn ${over.size} bước vượt quá 12; hãy bỏ bớt trước khi áp dụng` : ''}</p>
             )}
+            {state.items.length > 0 && <ol className="reader-list">{state.items.map(cardOf)}</ol>}
             {state.status === 'done' && !count && (
               <div className="reader-empty">
                 <p>AI không tìm thấy {unit} nào trong tài liệu này.</p>
                 <button type="button" className="secondary" onClick={again}>Thử tệp khác</button>
               </div>
             )}
-            {readKind === 'flow' && count > 0 && <HoursBar items={state.items} limit={limit} done={state.status === 'done'} />}
+            {readKind === 'flow' && count > 0 && <HoursBar items={state.items} decisions={decisions} limit={limit} done={done} />}
           </div>
         </div>
       )}

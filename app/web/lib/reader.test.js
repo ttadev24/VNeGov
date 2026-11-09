@@ -20,8 +20,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  DOCX, QUOTE, READER_IDLE, applyBody, bulkConfirmable, canApply, confirm, confirmClean, docType, guessKind, itemAtLine,
-  keptFlow, litLines, nextKey, overLimit, readerHttpMessage, readerReducer, reject, suggestedValue, totalHours,
+  DOCX, QUOTE, READER_IDLE, applyBody, branchDefault, branchSteps, bulkConfirmable, canApply, confirm, confirmClean, docType,
+  dropStaleBranch, excerptRef, guessKind, isHalfHours, itemAtLine, keptFlow, litLines, nextKey, overLimit, readerHttpMessage,
+  readerReducer, reject, suggestedValue, totalHours,
 } from './reader.js'
 
 const step = (n, extra = {}) => ({
@@ -217,4 +218,55 @@ test('start clears the previous reading so an early error shows nothing old', ()
 
 test('canApply refuses an empty reading of either kind', () => {
   for (const kind of ['flow', 'form']) assert.equal(canApply({ state: { status: 'done', items: [] }, decisions: {}, rules: [], kind }).ok, false)
+})
+
+test('excerptRef names the lines and pages an excerpt matched', () => {
+  const lines = [{ n: 11, p: 1 }, { n: 12, p: 2 }, { n: 13, p: 2 }, { n: 14, p: 2 }, { n: 15, p: 3 }]
+  assert.equal(excerptRef({ from: 12, to: 14 }, lines), 'Dòng 12–14, trang 2')
+  assert.equal(excerptRef({ from: 13, to: 13 }, lines), 'Dòng 13, trang 2')
+  assert.equal(excerptRef({ from: 11, to: 15 }, lines), 'Dòng 11–15, trang 1–3')
+  assert.equal(excerptRef(null, lines), null)
+})
+
+const branch = (extra = {}) => ({
+  key: 'b1', kind: 'branch', value: { so_gio: 2, buoc: null, suggest: { buoc: 'tham-dinh' } },
+  quote: 'cần xác minh', span: null, quoteStatus: 'missing', flags: [], ...extra,
+})
+const withCodes = () => [
+  step(1, { value: { ma: 'tiep-nhan', ten: 'Tiếp nhận', vai: 'mot-cua', so_gio: 1 } }),
+  step(2, { value: { ma: 'tham-dinh', ten: 'Thẩm định', vai: 'cong-chuc', so_gio: 4 } }),
+  step(3, { value: { ma: 'xem-xet', ten: 'Xem xét', vai: 'cong-chuc', so_gio: 2 } }),
+  branch(),
+]
+
+test('branchSteps offers kept steps whose current role is Công chức, numbered by position', () => {
+  const items = withCodes()
+  assert.deepEqual(branchSteps(items, {}), [{ key: 's2', number: 2, ten: 'Thẩm định' }, { key: 's3', number: 3, ten: 'Xem xét' }])
+  const d = reject('s3', confirm(items[1], {}, { ...items[1].value, ten: 'Thẩm tra' }))
+  assert.deepEqual(branchSteps(items, d), [{ key: 's2', number: 2, ten: 'Thẩm tra' }])
+  assert.deepEqual(branchSteps(items, confirm(items[0], {}, { ...items[0].value, vai: 'cong-chuc' })).map((s) => s.key), ['s1', 's2', 's3'])
+})
+
+test('branchDefault turns the suggested step code into that step item key', () => {
+  const items = withCodes()
+  assert.equal(branchDefault(items.at(-1), items, {}), 's2')
+  assert.equal(branchDefault(branch({ value: { so_gio: 2, buoc: null } }), items, {}), null)
+  assert.equal(branchDefault(items.at(-1), items, reject('s2', {})), null, 'a dropped step is not offered')
+})
+
+test('dropStaleBranch clears a branch decision whose step is gone or no longer Công chức', () => {
+  const items = withCodes()
+  const b = items.at(-1)
+  const picked = confirm(b, {}, { ...b.value, buoc: 's2' })
+  assert.deepEqual(dropStaleBranch(items, picked), picked)
+  assert.equal(dropStaleBranch(items, reject('s2', picked)).b1, undefined)
+  const moved = confirm(items[1], picked, { ...items[1].value, vai: 'lanh-dao' })
+  assert.equal(dropStaleBranch(items, moved).b1, undefined)
+  const dropped = reject('b1', {})
+  assert.deepEqual(dropStaleBranch(items, reject('s2', dropped)), reject('s2', dropped), 'a rejected branch needs no step')
+})
+
+test('isHalfHours accepts zero and multiples of 0.5 only', () => {
+  for (const ok of [0, 0.5, 1, 7.5]) assert.equal(isHalfHours(ok), true)
+  for (const bad of [-0.5, 3.75, Number.NaN, Infinity]) assert.equal(isHalfHours(bad), false)
 })

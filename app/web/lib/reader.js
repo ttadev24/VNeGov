@@ -144,6 +144,39 @@ export function litLines(item) {
 
 export const itemAtLine = (items, n) => items.find((i) => i.span && n >= i.span.from && n <= i.span.to)?.key ?? null
 
+const range = (a, b) => (a === b ? `${a}` : `${a}–${b}`)
+
+export function excerptRef(span, lines) {
+  if (!span) return null
+  const pageOf = (n) => lines.find((l) => l.n === n)?.p
+  return `Dòng ${range(span.from, span.to)}, trang ${range(pageOf(span.from), pageOf(span.to))}`
+}
+
+export const isHalfHours = (n) => Number.isFinite(n) && n >= 0 && Number.isInteger(n * 2)
+
+// The branch hangs off a Công chức step; the role that counts is the one the person left, not the one the AI read.
+export const branchSteps = (items, decisions) => items
+  .filter((i) => i.kind === 'step')
+  .map((i, at) => ({ item: i, number: at + 1, value: decisions[i.key]?.value ?? i.value }))
+  .filter(({ item, value }) => decisions[item.key]?.action !== 'reject' && value.vai === 'cong-chuc')
+  .map(({ item, number, value }) => ({ key: item.key, number, ten: value.ten }))
+
+// The server suggests the step by its code, but /apply names the step by its item key.
+export function branchDefault(branch, items, decisions) {
+  const code = branch.value.suggest?.buoc
+  const step = items.find((i) => i.kind === 'step' && i.value.ma === code)
+  return step && branchSteps(items, decisions).some((s) => s.key === step.key) ? step.key : null
+}
+
+/** A kept branch whose step was dropped or moved off Công chức would only fail at /apply, so it goes back to undecided. */
+export function dropStaleBranch(items, decisions) {
+  const branch = items.find((i) => i.kind === 'branch')
+  const d = branch && decisions[branch.key]
+  if (!d || d.action === 'reject' || branchSteps(items, decisions).some((s) => s.key === d.value.buoc)) return decisions
+  const { [branch.key]: _, ...rest } = decisions
+  return rest
+}
+
 export function nextKey(keys, current, direction) {
   if (!keys.length) return null
   const at = keys.indexOf(current)

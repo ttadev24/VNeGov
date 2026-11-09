@@ -29,23 +29,35 @@ const byPage = (lines) => lines.reduce((pages, line) => {
   return pages
 }, [])
 
-function Row({ line, tone, onPick }) {
+// At 1024px and up the pane scrolls by itself; moving only the pane keeps the page still while the pointer rests on a card.
+function reveal(row) {
+  const behavior = matchMedia(QUIET).matches ? 'auto' : 'smooth'
+  const pane = row.closest('.reader-pane')
+  if (!pane || getComputedStyle(pane).overflowY === 'visible') return row.scrollIntoView({ block: 'nearest', behavior })
+  const r = row.getBoundingClientRect()
+  const p = pane.getBoundingClientRect()
+  const top = r.top - (parseFloat(getComputedStyle(row).scrollMarginTop) || 0)
+  const by = top < p.top ? top - p.top : r.bottom > p.bottom ? r.bottom - p.bottom : 0
+  if (by) pane.scrollBy({ top: by, behavior })
+}
+
+function Row({ line, tone, card, onPick }) {
   const n = <span className="reader-n" aria-hidden="true">{line.n}</span>
   if (!tone) return <div className="reader-row">{n}<span>{line.text}</span></div>
   return (
-    <button type="button" className="reader-row reader-line" data-n={line.n} data-tone={tone} aria-label={`Chọn thẻ của dòng ${line.n}`} onClick={() => onPick(line.n)}>
+    <button type="button" className="reader-row reader-line" data-n={line.n} data-tone={tone} aria-label={`Chọn thẻ ${card}`} onClick={() => onPick(line.n)}>
       {n}<span>{line.text}</span>
     </button>
   )
 }
 
-/** The extracted text, line by line under a sticky label per page. Lit lines are buttons that pick their card. */
-export default function SourceText({ lines, lit, tone, selectedLine, onPick }) {
+/** The extracted text, line by line under a sticky label per page. Lit lines are buttons that pick their card, named by `card`. */
+export default function SourceText({ lines, lit, tone, card, selectedLine, onPick }) {
   const box = useRef(null)
   useEffect(() => {
     if (selectedLine == null) return
     const row = box.current?.querySelector(`[data-n="${selectedLine}"]`)
-    row?.scrollIntoView({ block: 'center', behavior: matchMedia(QUIET).matches ? 'auto' : 'smooth' })
+    if (row) reveal(row)
   }, [selectedLine])
 
   return (
@@ -54,7 +66,7 @@ export default function SourceText({ lines, lit, tone, selectedLine, onPick }) {
         <div key={page.p}>
           <p className="reader-page">Trang {page.p}</p>
           {page.lines.map((line) => (
-            <Row key={line.n} line={line} tone={lit.has(line.n) ? tone : null} onPick={onPick} />
+            <Row key={line.n} line={line} tone={lit.has(line.n) ? tone : null} card={card} onPick={onPick} />
           ))}
         </div>
       ))}
