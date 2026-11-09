@@ -190,13 +190,13 @@ test('a model overflow after two items ends with an error, no done and no row', 
   assert.equal(rows.length, 0)
 })
 
-test('an unknown failure is reader-failed, and the log has neither its message nor the document', async (t) => {
+test('an unknown failure gets the neutral reading-failed, and the log has neither its message nor the document', async (t) => {
   const logged = []
   const stream = new Writable({ write(chunk, _enc, cb) { logged.push(chunk.toString()); cb() } })
   const { chat } = fakeChat([{ answer: GOOD.slice(0, 40), throwAfter: new Error('Tiếp nhận, kiểm tra hồ sơ') }])
   const { read, rows } = await setup(t, { chat, logger: { level: 'error', stream } })
   const events = ndjson((await read()).body)
-  assert.deepEqual(events.at(-1), { t: 'error', code: 'reader-failed', message: new ReadError('reader-failed').message })
+  assert.deepEqual(events.at(-1), { t: 'error', code: 'reading-failed', message: new ReadError('reading-failed').message })
   assert.equal(rows.length, 0)
   assert.ok(logged.length > 0)
   assert.ok(!logged.join('').includes('Tiếp nhận'))
@@ -215,10 +215,11 @@ test('an AI that is down or lacks the model is logged by code and HTTP status on
   assert.ok(!logged.join('').includes('Tiếp nhận'))
 })
 
-test('a failed audit insert sends reader-failed instead of done', async (t) => {
+test('a failed audit insert sends reading-failed, which does not blame the model, instead of done', async (t) => {
   const { read, rows } = await setup(t, { failPost: true })
   const events = ndjson((await read()).body)
-  assert.equal(events.at(-1).code, 'reader-failed')
+  assert.equal(events.at(-1).code, 'reading-failed')
+  assert.equal(events.at(-1).message, 'Chưa đọc xong tài liệu vì lỗi của hệ thống. Thử lại sau ít phút; nếu vẫn lỗi, hãy báo quản trị viên.')
   assert.ok(!events.some((e) => e.t === 'done'))
   assert.equal(rows.length, 0)
 })

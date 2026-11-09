@@ -285,7 +285,7 @@ export default async function readingRoutes(app, { gw, bffToken, readerChat, rea
         if (err instanceof ReadError) return fail(err.code, err.params)
         // The message and cause of an unknown error can quote the document or the model's answer, so only its kind is logged.
         req.log.error({ code: err?.code, name: err?.name }, 'document reading failed')
-        fail('reader-failed')
+        fail('reading-failed')
       })
       .finally(() => {
         reading.delete(user)

@@ -37,6 +37,8 @@ const MESSAGES = {
   'ai-no-model': () => 'Máy AI chưa có mô hình đọc tài liệu. Hãy báo quản trị viên.',
   'ai-unavailable': () => 'Máy AI đang không chạy hoặc không trả lời. Chữ của tài liệu vẫn ở bên trái; thử lại sau ít phút.',
   'ai-timeout': ({ seconds }) => `AI đọc quá ${seconds} giây nên đã dừng. Thử lại, hoặc dùng tài liệu ngắn hơn.`,
+  // Any other failure (the audit insert, a bug): the model did nothing wrong, so the sentence does not say it did.
+  'reading-failed': () => 'Chưa đọc xong tài liệu vì lỗi của hệ thống. Thử lại sau ít phút; nếu vẫn lỗi, hãy báo quản trị viên.',
   'reader-failed': () => 'AI chưa đọc được tài liệu này (trả lời sai dạng hai lần). Thử lại, hoặc nhập bằng tay.',
 }
 
