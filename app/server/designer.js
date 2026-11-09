@@ -33,7 +33,7 @@ const HOLDER = { holderName: 'text', holderBirthDate: 'date' }
 const FLOWABLE_TYPE = { text: 'string', number: 'long', date: 'date', choice: 'enum', file: 'string' }
 export const JURISDICTIONS = ['noi-cu-tru', 'bat-ky']
 export const CODE = /^[a-z0-9.-]{3,40}$/
-const FIELD_ID = /^[a-zA-Z][a-zA-Z0-9_]{1,30}$/
+export const FIELD_ID = /^[a-zA-Z][a-zA-Z0-9_]{1,30}$/
 const DURATION = /^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/
 
 const text = (v, min, max) => typeof v === 'string' && v.trim().length >= min && v.length <= max

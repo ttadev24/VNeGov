@@ -19,7 +19,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { STEP_CODE, RESERVED_STEPS, RESERVED_PREFIX } from './flow.js'
-import { RESERVED } from './designer.js'
+import { FIELD_ID, RESERVED } from './designer.js'
 import { cleanText, fieldIds, hasExpression, noBars, normText, quoteSpan, stepCodes } from './readerChecks.js'
 
 const mk = (...texts) => texts.map((text, i) => ({ n: i + 1, p: 1, text }))
@@ -131,4 +131,43 @@ test('cleanText and hasExpression', () => {
   assert.equal(hasExpression('Đặt #{x}'), true)
   assert.equal(hasExpression('$\u0001{x}'), true)
   assert.equal(hasExpression('$ {'), false)
+})
+
+const weird = ['', ' ', '123', 'đ', '\u0301\u0302', '😀😀', 'x'.repeat(200), 'svc', 'SVC thử', 'svc-svc-svc', 'issue', 'start', 'xac-minh', 'Xác minh', 'supplement', 'end-approved',
+  'Ghi chú', 'Ghi chú', 'Ghi chú (' + 'b'.repeat(40) + ')', 'Ghi chú (' + 'b'.repeat(40) + ')', `${'a'.repeat(60)} (Bên nữ)`, '(Bên nữ)', '()', 'a', '9', 'holder name', 'result', 'Quá trình (2)', '$%^&*', 'a_b']
+
+test('svc names never come back as svc- codes', () => {
+  for (const names of [['svc', 'svc'], ['svc-svc-svc', 'svc'], ['svc', 'svc', 'svc']]) {
+    const codes = stepCodes(names)
+    assert.equal(new Set(codes).size, codes.length)
+    for (const c of codes) assert.ok(STEP_CODE.test(c) && !c.startsWith(RESERVED_PREFIX), c)
+  }
+})
+
+test('stepCodes and fieldIds: every output is valid, free, unique for odd input', () => {
+  for (const names of [weird, [...weird].reverse(), [...weird, ...weird]]) {
+    const codes = stepCodes(names)
+    assert.equal(codes.length, names.length)
+    assert.equal(new Set(codes).size, codes.length)
+    for (const c of codes) assert.ok(STEP_CODE.test(c) && !RESERVED_STEPS.includes(c) && !c.startsWith(RESERVED_PREFIX), c)
+    const ids = fieldIds(names)
+    assert.equal(ids.length, names.length)
+    assert.equal(new Set(ids).size, ids.length)
+    for (const id of ids) assert.ok(FIELD_ID.test(id) && !RESERVED.includes(id), id)
+  }
+  assert.ok(fieldIds(['Ghi chú (' + 'b'.repeat(40) + ')'])[0].length <= 31)
+})
+
+test('cleanText removes invisible and invalid characters', () => {
+  for (const [name, bad] of [['format', 'a\u200Bb\u202Ec\u00ADd\u2066e'], ['noncharacter', 'a\uFFFEb\uFFFFc'], ['lone surrogate', 'a\uD800b\uDC00c'], ['control', 'a\u0000b\u007Fc\u0085d']]) {
+    const t = cleanText(bad, 80).text
+    assert.match(t, /^[a-e]+$/, name)
+  }
+  assert.equal(cleanText('Nguyễn 😀 Văn', 80).text, 'Nguyễn 😀 Văn')
+})
+
+test('hasExpression sees through hidden characters', () => {
+  assert.equal(hasExpression('$\u200B{x}'), true)
+  assert.equal(hasExpression('#\u202E{x}'), true)
+  assert.equal(hasExpression('$\uFFFF{x}'), true)
 })

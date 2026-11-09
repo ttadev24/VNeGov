@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 import { RESERVED_PREFIX, RESERVED_STEPS, xmlChars } from './flow.js'
-import { RESERVED } from './designer.js'
+import { FIELD_ID, RESERVED } from './designer.js'
 
 export const normText = (s) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim()
 export const noBars = (s) => normText(String(s ?? '').replace(/\s\|\s/g, ' '))
@@ -27,6 +27,7 @@ const words = (s) => noBars(s).toLowerCase().split(/[\s,.;:()]+/).filter(Boolean
 /**
  * Where a quote sits in the extracted lines. `rebuilt` means every word is there in order within a short window,
  * which is what an honest quote looks like after a table cell was wrapped across lines; reordered or scattered words are `missing`.
+ * `rebuilt` proves little for a short quote (a few common words appear in order almost anywhere): the caller applies the minimum-length rule.
  */
 export function quoteSpan(quote, lines, fromLine = 1) {
   const missing = { status: 'missing', span: null }
@@ -77,15 +78,19 @@ export function stepCodes(names) {
     let root = plain(name).toLowerCase().replace(/[^a-z0-9]+/g, '-')
     // A code starting with the process-id prefix cannot be fixed by a number suffix, so the prefix is dropped.
     while (root.replace(/^[^a-z]+/, '').startsWith(RESERVED_PREFIX)) root = root.replace(/^[^a-z]+/, '').slice(RESERVED_PREFIX.length)
-    root = root.replace(/^[^a-z]+/, '').slice(0, 40).replace(/-+$/, '') || 'buoc'
+    root = root.replace(/^[^a-z]+/, '').slice(0, 40).replace(/-+$/, '')
+    if (!root || root === RESERVED_PREFIX.slice(0, -1)) root = 'buoc'
+    const taken = (c) => used.has(c) || RESERVED_STEPS.includes(c) || c.startsWith(RESERVED_PREFIX)
     let code = root
-    for (let n = 2; used.has(code) || RESERVED_STEPS.includes(code); n++) code = `${root.slice(0, 40 - String(n).length - 1).replace(/-+$/, '')}-${n}`
+    // The final code is tested, not the root: a suffix can build a reserved name back ('svc' + '-2').
+    for (let n = 2; taken(code); n++) code = `${root.slice(0, 40 - String(n).length - 1).replace(/-+$/, '')}-${n}`
     used.add(code)
     return code
   })
 }
 
 const ID_MAX = 31
+const TAIL_MAX = 12
 const camel = (text, upperFirst) => plain(text).split(/[^a-zA-Z0-9]+/).filter(Boolean)
   .map((w, i) => (i === 0 && !upperFirst ? w.toLowerCase() : w[0].toUpperCase() + w.slice(1).toLowerCase())).join('')
 
@@ -95,22 +100,26 @@ export function fieldIds(labels, taken = []) {
   return labels.map((label) => {
     const m = /^(.*)\(([^()]*)\)\s*$/.exec(String(label ?? ''))
     let base = camel(m ? m[1] : label, false)
-    let tail = m ? camel(m[2], true) : ''
+    let tail = m ? camel(m[2], true).slice(0, TAIL_MAX) : ''
     if (!base) { base = tail.replace(/^./, (c) => c.toLowerCase()); tail = '' }
     if (/^[0-9]/.test(base)) base = `truong${base[0].toUpperCase()}${base.slice(1)}`
     base = base.slice(0, ID_MAX - tail.length)
-    if (base.length + tail.length < 2) { base = 'truong'; tail = '' }
+    if (base.length + tail.length < 2 || !/^[a-zA-Z]/.test(base)) { base = 'truong'; tail = '' }
     let id = base + tail
-    for (let n = 2; used.has(id); n++) id = `${base.slice(0, ID_MAX - tail.length - String(n).length)}${tail}${n}`
+    for (let n = 2; used.has(id) || !FIELD_ID.test(id); n++) id = `${base.slice(0, ID_MAX - tail.length - String(n).length)}${tail}${n}`
     used.add(id)
     return id
   })
 }
 
-/** Text from a document goes into BPMN names: no control characters, one line, bounded. */
+// Everything that can hide or spoof text in a BPMN attribute or on a screen: control and format characters
+// (zero-width, bidi overrides, soft hyphen), lone surrogates, U+FFFE/FFFF, then whatever XML 1.0 still refuses.
+const strip = (s) => xmlChars(String(s ?? '').replace(/[\p{Cc}\p{Cf}\p{Cs}\uFFFE\uFFFF]/gu, ''))
+
+/** Text from a document goes into BPMN names: no control or invisible characters, one line, bounded. */
 export function cleanText(s, max) {
-  const text = normText(String(s ?? '').replace(/\p{Cc}/gu, ''))
+  const text = normText(strip(s))
   return text.length > max ? { text: text.slice(0, max).trimEnd(), cut: true } : { text, cut: false }
 }
 
-export const hasExpression = (s) => /[$#]\{/.test(xmlChars(s))
+export const hasExpression = (s) => /[$#]\{/.test(normText(strip(s)))
