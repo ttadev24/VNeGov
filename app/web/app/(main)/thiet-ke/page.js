@@ -325,7 +325,7 @@ export default function DesignerPage() {
     const r = list.find((x) => x.code === code)
     if (!r) {
       setLookupError({ code, message: `Mã ${code} đã có nhưng chưa thấy trong danh sách; hãy tải lại trang.` })
-      setReveal({ tab: 'nguyen-lieu', focus: 'd-lookup-error' })
+      setReveal({ tab: 'nguyen-lieu', focus: 'd-lookup' })
       return
     }
     await edit(r)
@@ -372,9 +372,10 @@ export default function DesignerPage() {
         if (lookupCall.current !== call) return
         if (!lookupFor(latest.current, code)) return
         setLookupError({ code, message: lookupFailure(e) })
-        // Below 1024px the person may have moved to another tab; focus stays in the code slot if it is there.
+        // Below 1024px the person may have moved to another tab. The error is an alert, so it is read once; focus only
+        // comes back to «Tra mã», beside it, when it is not in the code slot already (focusing the alert reads it twice).
         const here = ['d-code', 'd-lookup'].includes(document.activeElement?.id)
-        setReveal({ tab: 'nguyen-lieu', focus: here ? null : 'd-lookup-error' })
+        setReveal({ tab: 'nguyen-lieu', focus: here ? null : 'd-lookup' })
       } finally {
         if (lookupCall.current === call) lookupCall.current = null
       }
@@ -502,7 +503,7 @@ export default function DesignerPage() {
                         </div>
                         {isNew && !codeNow && <small id="d-code-hint" className="comment">Nhập mã dạng 1.000894</small>}
                         {codeSlot.error && (
-                          <p id="d-lookup-error" className="slot-line" data-tone="error" role="alert" tabIndex={-1}><span aria-hidden="true">✕ </span>{codeSlot.error}</p>
+                          <p id="d-lookup-error" className="slot-line" data-tone="error" role="alert"><span aria-hidden="true">✕ </span>{codeSlot.error}</p>
                         )}
                         {codeSlot.line && (
                           <>
