@@ -75,3 +75,24 @@ export function decisionsOf(shape, ma) {
     default: return ['chuyen-tiep', 'tra-ve']
   }
 }
+
+/** The main line step just after `ma`. */
+export const stepAfter = (shape, ma) => shape.steps[indexOf(shape, ma) + 1]?.ma
+
+// Going forward into the first clerk step always passes the AI notes; a return does not.
+export const forwardTo = (shape, ma) => (ma === shape.firstClerkStep ? 'ai-notes' : ma)
+
+/** Where each decision leads from step `ma`: a step code, or one of the reserved ids the generated process adds. */
+export function decisionTargets(shape, issues) {
+  const after = (ma) => stepAfter(shape, ma)
+  return {
+    'chuyen-tiep': (ma) => forwardTo(shape, after(ma)),
+    'tra-ve': (ma) => previousStep(shape, ma),
+    'tra-lai': () => 'supplement',
+    'tu-choi': () => 'end-rejected',
+    'xac-minh': () => 'xac-minh',
+    duyet: () => (issues ? 'issue' : after(shape.signStep)),
+    'da-tra': (ma) => after(ma) ?? 'end-approved',
+    xong: () => after(shape.branchStep),
+  }
+}

@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { branchChoice, checkMessage, currentCheck, heldGate, spokenGate, shownFlowErrors, withBranchStep, withOptional } from './workshopFlow.js'
+import { branchChoice, checkMessage, currentCheck, heldGate, spokenGate, shownFlowErrors, hoursUnchecked, tryStrip, withBranchStep, withOptional } from './workshopFlow.js'
 
 const KEY = JSON.stringify({ flow: [], processingTime: 'P1D', xacMinh: null })
 const RESULT = { errors: [], rules: [], totalHours: 7.5, limitHours: 7.5 }
@@ -132,4 +132,29 @@ test('spokenGate speaks a verdict at once and «Đang kiểm» only once the che
   assert.equal(spokenGate({ spoken: 'Rào chắn đã qua', line: 'Đang kiểm luồng…', pending: true, waited: true }), 'Đang kiểm luồng…')
   // A red verdict held by heldGate while pending stays as it is.
   assert.equal(spokenGate({ spoken: 'Rào chắn chưa qua: 1 lỗi luồng', line: 'Rào chắn chưa qua: 1 lỗi luồng', pending: true, waited: true }), 'Rào chắn chưa qua: 1 lỗi luồng')
+})
+
+test('tryStrip is gone only when the barrier has passed, and always says why otherwise', () => {
+  const ok = { tone: 'ok', text: 'Rào chắn đã qua' }
+  assert.equal(tryStrip({ check: RESULT, gate: ok }), null)
+  assert.deepEqual(tryStrip({ check: null, gate: { tone: 'info', text: 'Đang kiểm luồng…' } }),
+    { tone: 'bad', title: 'Chưa có kết quả kiểm luồng', reason: 'Đang kiểm luồng…', items: [] })
+  const red = { ...RESULT, errors: ['Bước 2: tên trống', 'Tổng số giờ của luồng 9 vượt 7.5 giờ', 'Thiếu 1.5 giờ'] }
+  assert.deepEqual(tryStrip({ check: red, gate: { tone: 'bad', text: 'Rào chắn chưa qua: 3 lỗi luồng' } }),
+    { tone: 'bad', title: 'Luồng này chưa qua rào chắn', reason: 'Rào chắn chưa qua: 3 lỗi luồng', items: ['Bước 2: tên trống', 'Thiếu 1,5 giờ'] })
+  // A check with no errors can still fail the barrier (national layer, deadline): the gate's words say how.
+  assert.deepEqual(tryStrip({ check: RESULT, gate: { tone: 'bad', text: 'Khác lớp quốc gia: 1 mục' } }),
+    { tone: 'bad', title: 'Luồng này chưa qua rào chắn', reason: 'Khác lớp quốc gia: 1 mục', items: [] })
+  // A valid deadline in months publishes: the strip says the hours cannot be compared, never that the barrier failed.
+  assert.deepEqual(tryStrip({ check: RESULT, gate: { tone: 'info', text: 'Thời hạn giải quyết không quy ra giờ làm việc được, chưa kiểm được số giờ' } }),
+    { tone: 'info', title: 'Thời hạn giải quyết không quy ra giờ làm việc được', reason: 'Vẫn xuất bản được; chạy thử chưa so được số giờ với thời hạn.', items: [] })
+})
+
+test('hoursUnchecked is only an info gate over a complete check: the deadline that publishes but has no hours', () => {
+  const info = { tone: 'info', text: 'Thời hạn giải quyết không quy ra giờ làm việc được, chưa kiểm được số giờ' }
+  assert.equal(hoursUnchecked({ check: RESULT, gate: info }), true)
+  assert.equal(hoursUnchecked({ check: null, gate: { tone: 'info', text: 'Đang kiểm luồng…' } }), false)
+  assert.equal(hoursUnchecked({ check: { errors: [] }, gate: info }), false, 'an incomplete check is still being checked')
+  assert.equal(hoursUnchecked({ check: RESULT, gate: { tone: 'ok', text: 'Rào chắn đã qua' } }), false)
+  assert.equal(hoursUnchecked({ check: RESULT, gate: { tone: 'bad', text: 'Khác lớp quốc gia: 1 mục' } }), false)
 })

@@ -19,14 +19,15 @@
 // ============================================================================
 'use client'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { tabAfter } from '../../../lib/workshop.js'
+import { shownTab, tabAfter } from '../../../lib/workshop.js'
 
 const COLUMNS = [
   { part: 'ingredients', id: 'nguyen-lieu', label: 'Nguyên liệu', title: 'Nguyên liệu' },
   { part: 'build', id: 'thu-tuc', label: 'Thủ tục', title: 'Thủ tục' },
   { part: 'preview', id: 'xem-truoc', label: 'Xem trước', title: 'Người dân sẽ thấy' },
 ]
-const TAB_IDS = COLUMNS.map((c) => c.id)
+// The trial run's tab exists only while the run is open.
+const TRY_TAB = { id: 'chay-thu', label: 'Chạy thử' }
 
 const WIDE = '(min-width: 1024px)'
 function watchWide(change) {
@@ -44,11 +45,17 @@ export function useWide() {
  * The three columns stay mounted while a document is read and while another tab is shown: they are only hidden, so the
  * lists keep their drag and drop, the half-typed options box and the open history, and the reader's opener is still
  * there to take focus back. A new procedure starts from its raw material, an existing one from the procedure itself.
+ * The trial run takes the place of the columns from 1024px and is a fourth tab below it; it is mounted in one place
+ * only, so crossing 1024px keeps the run.
  */
-export function Workshop({ isNew, reading, reader, reveal, marked, ingredients, build, preview, footer }) {
+export function Workshop({ isNew, reading, reader, reveal, marked, ingredients, build, preview, footer, trying, tryRun }) {
   const parts = { ingredients, build, preview }
   const wide = useWide()
-  const [tab, setTab] = useState(() => (isNew ? 'nguyen-lieu' : 'thu-tuc'))
+  const tabs = trying ? [...COLUMNS, TRY_TAB] : COLUMNS
+  const tabIds = tabs.map((c) => c.id)
+  const [picked, setTab] = useState(() => (isNew ? 'nguyen-lieu' : 'thu-tuc'))
+  // Worked out rather than reset by an effect, so closing the run never fights a tab another change has just picked.
+  const tab = shownTab(tabIds, picked)
   // The readers open from the Nguyên liệu column, so closing one on a phone must find its opener shown.
   useEffect(() => { if (reading) setTab('nguyen-lieu') }, [reading])
   // `reveal` ({ tab, focus }, a new object each time) shows a tab that holds something the person must see, such as a
@@ -67,12 +74,12 @@ export function Workshop({ isNew, reading, reader, reveal, marked, ingredients, 
   // Narrowing the window hides two columns: the one holding focus stays shown, so focus is not dropped to the page.
   useEffect(() => {
     if (wide) return
-    const holder = TAB_IDS.find((id) => document.getElementById(`ws-panel-${id}`)?.contains(document.activeElement))
+    const holder = tabIds.find((id) => document.getElementById(`ws-panel-${id}`)?.contains(document.activeElement))
     if (holder) setTab(holder)
   }, [wide])
 
   const move = (e) => {
-    const next = tabAfter(TAB_IDS, tab, e.key)
+    const next = tabAfter(tabIds, tab, e.key)
     if (!next) return
     e.preventDefault()
     setTab(next)
@@ -82,7 +89,7 @@ export function Workshop({ isNew, reading, reader, reveal, marked, ingredients, 
     <>
       {!wide && (
         <div className="workshop-tabs" role="tablist" aria-label="Các phần của thủ tục" hidden={reading !== null} onKeyDown={move}>
-          {COLUMNS.map(({ id, label }) => (
+          {tabs.map(({ id, label }) => (
             <button key={id} id={`ws-tab-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls={`ws-panel-${id}`}
               tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>
               {label}
@@ -92,15 +99,21 @@ export function Workshop({ isNew, reading, reader, reveal, marked, ingredients, 
           ))}
         </div>
       )}
-      <div className="workshop" data-reading={reading ?? undefined}>
+      <div className="workshop" data-reading={reading ?? undefined} data-trying={trying || undefined}>
         {COLUMNS.map(({ part, id, title }) => (
           <section key={id} id={`ws-panel-${id}`} className="workshop-col" {...(wide ? { 'aria-labelledby': `ws-${id}` } : { role: 'tabpanel', 'aria-labelledby': `ws-tab-${id}` })}
-            hidden={reading !== null || (!wide && tab !== id)}>
+            hidden={reading !== null || (wide && trying) || (!wide && tab !== id)}>
             <h3 id={`ws-${id}`}>{title}</h3>
             {parts[part]}
           </section>
         ))}
         {reading !== null && <div className="workshop-reader">{reader}</div>}
+        {trying && (
+          <section id="ws-panel-chay-thu" className="workshop-try" {...(wide ? { 'aria-labelledby': 'h-try' } : { role: 'tabpanel', 'aria-labelledby': 'ws-tab-chay-thu' })}
+            hidden={!wide && tab !== 'chay-thu'}>
+            {tryRun}
+          </section>
+        )}
       </div>
       {footer}
     </>

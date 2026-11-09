@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import Fields from '../../../components/Fields.js'
+import { CertificateSample } from './CertificateSample.js'
 import { domainOf } from '../../../lib/helpers.js'
 import { deadlineText, fieldsAsForm, offerFeeText } from '../../../lib/workshop.js'
 
@@ -59,6 +60,7 @@ export function PreviewColumn({ s }) {
         </div>
       </div>
       <p className="doc-meta">Bản xem trước tĩnh; nhập ở phần Thủ tục.</p>
+      {s['x:issuesCertificate'] === true && <CertificateSample s={s} hint="Giấy người dân nhận khi thủ tục xong, ghi rõ BẢN XEM TRƯỚC." />}
     </>
   )
 }
