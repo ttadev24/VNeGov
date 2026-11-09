@@ -228,6 +228,15 @@ The signature element: a 56px disc with a raised face, an inner ring and a heavy
 - **Toast:** bottom right, `.card`, icon and one sentence.
 - **Marquee:** a notice longer than the strip may scroll at 40px per second, pausing on hover and focus.
 
+### Support bar
+
+The way to a person. Citizen pages (asking, procedures, my cases) carry it; staff and designer pages do not.
+
+- **Bar:** fixed to the bottom edge, white, 2px `--ink-200` top border, 12px 16px padding. It holds one **Secondary** button, 44px high, a phone icon before the label "Gọi cán bộ hỗ trợ". It is never red: the page's own action keeps the one red button. The page reserves the bar's height at its bottom so nothing hides behind it.
+- **Open request:** while a request is unfinished the label becomes "Xem yêu cầu hỗ trợ của bạn".
+- **Dialog:** the pattern in Other patterns, focus trapped and returned on close. One sentence saying what is sent ("Cán bộ sẽ xem đoạn trò chuyện gần đây của bạn."), a phone field marked optional, a ward select, one **Primary** "Gửi" that stays disabled while sending.
+- **Progress:** three steps in a row, "Đã gửi", "Cán bộ đã nhận", "Đã xong". Each has text and an icon (a check when reached, a ring for the current one), never color alone. Reached steps use `--success-700` on `--success-50`; the rest `--ink-600`. The tracking code sits under it in the Codes style.
+
 ### Status
 
 Every status has **text and an icon**, never color alone, because red is also the brand color. Interface text stays in Vietnamese.

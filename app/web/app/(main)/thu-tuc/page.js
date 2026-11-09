@@ -24,6 +24,7 @@ import { kc, api, publicApi, login } from '../../../lib/api.js'
 import { readIntent, saveIntent, clearIntent } from '../../../lib/intent.js'
 import { mergeDraft, domainOf, guestPrefill } from '../../../lib/helpers.js'
 import { becomeGuest, isGuest } from '../../../lib/guest.js'
+import { setSupportContext } from '../../../lib/support.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import Fields from '../../../components/Fields.js'
 
@@ -47,6 +48,7 @@ export default function ServicesPage() {
   const guest = kc.authenticated && isGuest(kc.tokenParsed?.preferred_username)
 
   const wardName = areas.find((a) => a.code === wardCode)?.name ?? ''
+  useEffect(() => { if (wardCode) setSupportContext({ wardCode }) }, [wardCode]) // the support dialog starts from the ward chosen here
   const run = (label, fn) => {
     setNote('')
     return track(label, fn)

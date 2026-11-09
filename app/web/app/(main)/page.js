@@ -23,6 +23,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { kc, publicApi, login } from '../../lib/api.js'
 import { saveIntent, readChat, saveChat } from '../../lib/intent.js'
+import { setSupportContext } from '../../lib/support.js'
 import { askHistory, citationHref } from '../../lib/helpers.js'
 import MicButton from '../../components/MicButton.js'
 import Character from '../../components/Character.js'
@@ -82,6 +83,12 @@ export default function AskPage() {
     if (scrollTo.current === null) return
     document.getElementById(`m-${scrollTo.current}`)?.scrollIntoView({ block: 'nearest' })
     scrollTo.current = null
+  }, [messages])
+
+  // The support dialog quotes what the person asked and the ward the assistant settled on.
+  useEffect(() => {
+    const ward = [...messages].reverse().find((m) => m.result?.ward?.code)?.result.ward.code
+    setSupportContext({ conversation: messages.filter((m) => m.role === 'user').map((m) => m.text).join('\n'), ...(ward && { wardCode: ward }) })
   }, [messages])
 
   // Vietnamese is addressed by the last word of the given name ("Văn An" -> "An").
