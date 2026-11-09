@@ -472,10 +472,12 @@ if [ "$(jq -r '.ref // ""' <<<"$released")" != "" ]; then
   check "reading: a province's own service is based on no national package" null "$(jq -c .basedOn <<<"$released")"
 fi
 
-# Ward map: every ward of the area table comes with its centre, one row per new ward of the CSV the instance seeds.
+# Ward map: one row per new ward of the CSV the instance seeds. A CSV may lack some centres, which the map lists apart,
+# so only a list with no centre at all fails, and a missing centre must come as null, never as an absent key.
 areas=$(curl -s "$PUB/public/areas")
 check "areas: a row holds the code, the name and the centre" '["code","lat","lon","name"]' "$(jq -c '.[0] | keys' <<<"$areas")"
-check "areas: every ward has a numeric centre" true "$(jq 'length > 0 and all(.[]; (.lat | type) == "number" and (.lon | type) == "number")' <<<"$areas")"
+check "areas: at least one ward has a numeric centre" true "$(jq 'any(.[]; (.lat | type) == "number" and (.lon | type) == "number")' <<<"$areas")"
+check "areas: a ward without a centre has lat and lon null" true "$(jq 'all(.[]; has("lat") and has("lon") and all(.lat, .lon; type == "number" or . == null))' <<<"$areas")"
 # tr: BSD wc pads the count with spaces.
 check "areas: one row per ward of the seeded CSV" "$(tail -n +2 "app/data/${AREAS_FILE:-areas-hcm.csv}" | cut -d, -f5 | sort -u | wc -l | tr -d ' ')" "$(jq length <<<"$areas")"
 
