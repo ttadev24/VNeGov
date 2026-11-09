@@ -518,6 +518,15 @@ div.flow-errors p { margin: 0 0 0.5rem; }
   .workshop :is(.radio, .check) { min-height: 44px; }
   .workshop .chips .chip button, .workshop .order :is(.secondary, .link) {
     display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+  /* Two rows instead of four: the link beside the barrier line, then the two buttons side by side. */
+  .workshop-foot { gap: 0.5rem 0.75rem; }
+  .workshop-foot > .link { flex: 0 0 auto; }
+  .barrier { flex: 1 1 8rem; font-size: 0.875rem; }
+  .workshop-foot .choices { flex: 1 1 100%; flex-wrap: nowrap; margin-left: 0; }
+  .workshop-foot .choices > :last-child { flex: 1 1 auto; }
+  .workshop-foot .choices > button { white-space: nowrap; padding-inline: 0.8rem; font-size: 0.9375rem; }
+  /* The footer covers the bottom of the same screen, so the frame fits above it. */
+  .phone-frame { max-height: calc(100dvh - var(--reader-offset) - var(--foot-h) - 4rem); }
 }
 
 /* Linked-data graph and entity card. */
