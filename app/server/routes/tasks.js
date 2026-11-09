@@ -21,21 +21,11 @@ import { HttpError, toVariables, describe } from '../forms.js'
 import { FLOW_ROLES } from '../layers.js'
 import { loadWorkCalendar } from '../workHours.js'
 import { stepDue, clockOf, shiftedDeadline, addBranchHours } from '../deadlines.js'
+import { flowShape, decisionsOf, previousStep, stepRole } from '../flow.js'
 
 const enc = encodeURIComponent
-// The fixed spine (layers.js flowErrors): each step's task key, its role and its decisions.
-const STEPS = {
-  'tiep-nhan': { role: 'mot-cua', decisions: ['tiep-nhan'] },
-  'tham-dinh': { role: 'cong-chuc', decisions: ['chuyen-ky', 'xac-minh', 'tra-lai', 'tu-choi'] },
-  'xac-minh': { role: 'cong-chuc', decisions: ['xong'] },
-  ky: { role: 'lanh-dao', decisions: ['duyet', 'tra-ve'] },
-  'tra-ket-qua': { role: 'mot-cua', decisions: ['da-tra'] },
-}
-export const STAFF_STEPS = Object.keys(STEPS)
 const NEEDS_REASON = ['tra-lai', 'tu-choi', 'tra-ve', 'xong']
 const MAX_REASON = 500
-// A send-back clears an approval left by a failed issue (BPMN notIssued returns to ky), so the case reads as undecided again.
-const RESULT = { ky: { duyet: 'duyet', 'tra-ve': '' }, 'tham-dinh': { 'tu-choi': 'tu-choi' } }
 const parseNotes = (json) => { try { return JSON.parse(json) } catch { return [] } }
 const byName = (vars) => Object.fromEntries(vars.map((x) => [x.name, x.value]))
 
@@ -47,24 +37,41 @@ export default async function taskRoutes(app, { gw, bffToken, catalog: { startFo
   // never api.requests.ward_code (user-writable).
   const inWard = (user, wardCode) => !!user.wardCode && wardCode === user.wardCode
 
+  // The case's own flow, or null for a task it does not explain: a definition from before the flow variable, a malformed
+  // case, a key outside the flow, hours or a deadline no clock can use. One such case must not take a ward's list down,
+  // so this logs and never throws.
+  function shapeOfTask(task, v) {
+    const key = task.taskDefinitionKey
+    try {
+      const { buoc, xacMinh } = JSON.parse(v.flow)
+      const shape = flowShape(buoc, xacMinh)
+      const hours = key === 'xac-minh' ? xacMinh?.so_gio : shape.steps.find((s) => s.ma === key)?.so_gio
+      const hasClock = Number.isFinite(hours) && hours >= 0 && !Number.isNaN(Date.parse(v.deadlineAt))
+      if (shape.signStep && stepRole(shape, key) && hasClock) return { ...shape, xacMinh, hours }
+      app.log.warn({ task: task.id, key }, 'task does not fit the flow or the deadline of its case')
+    } catch (err) {
+      app.log.warn({ err, task: task.id, key }, 'task has no usable flow')
+    }
+    return null
+  }
+
   async function allowedTask(svc, user, taskId) {
     const task = await gw(svc, `/workflow/runtime/tasks/${enc(taskId)}`)
     const vars = await gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)
-    if (task.taskDefinitionKey === 'supplement' && task.assignee === user.username) return { task, vars }
-    if (STEPS[task.taskDefinitionKey] && inWard(user, byName(vars).wardCode)) {
+    const v = byName(vars)
+    const key = task.taskDefinitionKey
+    if (key === 'supplement' && task.assignee === user.username) return { task, vars }
+    const shape = key !== 'supplement' && inWard(user, v.wardCode) && shapeOfTask(task, v)
+    if (shape) {
       const links = await gw(svc, `/workflow/runtime/tasks/${enc(taskId)}/identitylinks`)
-      if (links.some((l) => l.type === 'candidate' && FLOW_ROLES.includes(l.group) && user.roles.includes(l.group))) return { task, vars }
+      if (links.some((l) => l.type === 'candidate' && FLOW_ROLES.includes(l.group) && user.roles.includes(l.group))) return { task, vars, shape }
     }
     throw new HttpError(403, 'Bạn không có quyền xử lý việc này')
   }
 
   // The step's own hours come from `flow` (the branch has its own), and it is never due after the case.
-  function clockOfTask(task, v) {
-    const flow = JSON.parse(v.flow)
-    const key = task.taskDefinitionKey
-    const hours = key === 'xac-minh' ? flow.xacMinh?.so_gio : flow.buoc.find((s) => s.ma === key)?.so_gio
-    // The hand-over step that the BPMN adds when the flow has none carries no hours: it is due with the case.
-    const due = stepDue({ createdAt: new Date(task.createTime), hours: hours ?? 0, deadlineAt: new Date(v.deadlineAt) }, calendar)
+  function clockOfTask(task, shape, v) {
+    const due = stepDue({ createdAt: new Date(task.createTime), hours: shape.hours, deadlineAt: new Date(v.deadlineAt) }, calendar)
     return clockOf({ now: now(), due }, calendar)
   }
 
@@ -79,15 +86,16 @@ export default async function taskRoutes(app, { gw, bffToken, catalog: { startFo
       roles.length && wardCode ? query({ candidateGroupIn: roles,
         processInstanceVariables: [{ name: 'wardCode', value: wardCode, operation: 'equals', type: 'string' }] }) : { data: [] },
     ])
-    // The same rule as allowedTask, applied again to what Flowable returned; the spine fixes each step's candidate group.
-    // Tasks of definitions from before the three roles (key `review`, group `officer`) match no step and are left out.
+    // The same rule as allowedTask, applied again to what Flowable returned; the flow fixes each step's candidate group.
+    // Tasks of definitions from before the three roles (key `review`, group `officer`) have no flow and are left out.
     return [...new Map([...mine.data, ...ward.data].map((t) => [t.id, t])).values()].flatMap((t) => {
       const v = byName(t.variables ?? [])
-      const step = STEPS[t.taskDefinitionKey]
-      const visible = t.taskDefinitionKey === 'supplement' ? t.assignee === username : !!step && roles.includes(step.role) && inWard(req.user, v.wardCode)
+      const key = t.taskDefinitionKey
+      const shape = key !== 'supplement' && inWard(req.user, v.wardCode) && shapeOfTask(t, v)
+      const visible = key === 'supplement' ? t.assignee === username : !!shape && roles.includes(stepRole(shape, key))
       if (!visible) return []
       // The citizen's own time does not count against the office, so a supplement carries no clock.
-      const clock = step ? clockOfTask(t, v) : { due: null, remainingHours: null, state: null }
+      const clock = shape ? clockOfTask(t, shape, v) : { due: null, remainingHours: null, state: null }
       return [{ id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, createTime: t.createTime, title: v.title,
         processInstanceId: t.processInstanceId, initiator: v.initiator, wardCode: v.wardCode, serviceCode: v.serviceCode,
         due: clock.due, remainingHours: clock.remainingHours, clock: clock.state }]
@@ -96,7 +104,7 @@ export default async function taskRoutes(app, { gw, bffToken, catalog: { startFo
 
   app.get('/api/tasks/:id', async (req) => {
     const svc = await bffToken()
-    const { task, vars } = await allowedTask(svc, req.user, req.params.id)
+    const { task, vars, shape } = await allowedTask(svc, req.user, req.params.id)
     const [form, pi] = await Promise.all([
       taskForm(svc, task.id),
       gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}`),
@@ -116,51 +124,59 @@ export default async function taskRoutes(app, { gw, bffToken, catalog: { startFo
       form: form.map((p) => ({ ...p, value: p.value ?? v[p.id] ?? '' })),
       details: describe(await startForm(svc, pi.processDefinitionId), plain),
       // Each goes only to the step that acts on it; the citizen's supplement task gets none.
-      issueError: (key === 'ky' && v.issueError) || null,
+      issueError: (key === shape?.signStep && v.issueError) || null,
       lastComment: v.comment || null,
-      returnReason: (key === 'tham-dinh' && v.decision === 'tra-ve' && v.comment) || null,
-      aiNotes: key === 'tham-dinh' && v.aiNotes ? parseNotes(v.aiNotes) : [],
+      returnReason: (shape && v.decision === 'tra-ve' && v.comment) || null,
+      notesStep: key === shape?.firstClerkStep,
+      aiNotes: key === shape?.firstClerkStep && v.aiNotes ? parseNotes(v.aiNotes) : [],
     }
   })
 
   // Checks a staff decision against its step and the case; returns the process variables the decision adds.
-  function decisionVariables(user, key, v, values) {
+  function decisionVariables(user, key, shape, v, values) {
     const { decision } = values
-    const flow = JSON.parse(v.flow)
-    if (!STEPS[key].decisions.includes(decision) || (decision === 'xac-minh' && !flow.xacMinh)) throw new HttpError(400, 'Quyết định không hợp lệ')
+    // The generated gateways have no default, so a decision they do not name would throw inside Flowable.
+    if (!decisionsOf(shape, key).includes(decision)) throw new HttpError(400, 'Quyết định không hợp lệ')
     const reason = typeof values.comment === 'string' ? values.comment.trim() : ''
     if (NEEDS_REASON.includes(decision) && !reason) throw new HttpError(400, 'Cần ghi lý do')
     if (NEEDS_REASON.includes(decision) && reason.length > MAX_REASON) throw new HttpError(400, `Lý do tối đa ${MAX_REASON} ký tự`)
-    if (key === 'ky' && v['tham-dinh_by'] === user.username) throw new HttpError(403, 'Không được ký hồ sơ do chính mình thẩm định')
-    const result = RESULT[key]?.[decision]
+    const atSign = key === shape.signStep
+    const signs = atSign && decision === 'duyet'
+    // Only approving is barred: the same person may still send the case back.
+    if (signs && v[`${previousStep(shape, key)}_by`] === user.username) throw new HttpError(403, 'Không được ký hồ sơ do chính mình xử lý ở bước trước')
+    // A send-back clears an approval left by a failed issue (BPMN notIssued returns to the signing step), so the case reads as undecided again.
+    const result = signs ? 'duyet' : decision === 'tu-choi' ? 'tu-choi' : atSign ? '' : undefined
     return [
+      // The gateway after `supplement` sends the case back to the step that asked for it.
+      ...(decision === 'tra-lai' ? [{ name: 'supplementFrom', type: 'string', value: key }] : []),
       ...(result !== undefined ? [{ name: 'result', type: 'string', value: result }] : []),
+      // The name and position print on the certificate; always written, so no earlier value can stand for the approver.
+      ...(signs ? [
+        { name: 'signed_by', type: 'string', value: user.username },
+        { name: 'signed_by_name', type: 'string', value: user.name || user.username },
+        { name: 'signed_by_title', type: 'string', value: user.title || '' },
+      ] : []),
+      // The next visit to this step is a new decision, so the failure of the earlier issue no longer applies.
+      ...(atSign && decision === 'tra-ve' ? [{ name: 'issueError', type: 'string', value: '' }] : []),
       // The branch adds its hours once; a later round of appraisal does not add them again.
       ...(decision === 'xac-minh' && !v.xac_minh_da_cong ? [
-        { name: 'deadlineAt', type: 'string', value: addBranchHours(new Date(v.deadlineAt), flow.xacMinh.so_gio, calendar).toISOString() },
+        { name: 'deadlineAt', type: 'string', value: addBranchHours(new Date(v.deadlineAt), shape.xacMinh.so_gio, calendar).toISOString() },
         { name: 'xac_minh_da_cong', type: 'boolean', value: true },
       ] : []),
     ]
   }
 
-  async function completeTask(svc, user, task, v, values = {}) {
+  async function completeTask(svc, user, task, shape, v, values = {}) {
     const key = task.taskDefinitionKey
-    const extra = STEPS[key] ? decisionVariables(user, key, v, values) : []
+    const extra = shape ? decisionVariables(user, key, shape, v, values) : []
     const given = toVariables(await taskForm(svc, task.id), values)
     // Moving on without a comment clears the reason of an earlier return.
-    const comment = STEPS[key] && !given.some((x) => x.name === 'comment') ? [{ name: 'comment', type: 'string', value: '' }] : []
+    const comment = shape && !given.some((x) => x.name === 'comment') ? [{ name: 'comment', type: 'string', value: '' }] : []
     // The citizen's time on a supplement does not count; a process started before M04 has no deadline to move.
     const shifted = key === 'supplement' && v.deadlineAt
       ? [{ name: 'deadlineAt', type: 'string', value: shiftedDeadline(new Date(v.deadlineAt), new Date(task.createTime), now(), calendar).toISOString() }]
       : []
-    const by = `${key}_by`
-    // The name and position print on the certificate this officer approves.
-    const who = [
-      { name: by, type: 'string', value: user.username },
-      ...(user.name ? [{ name: `${by}_name`, type: 'string', value: user.name }] : []),
-      ...(user.title ? [{ name: `${by}_title`, type: 'string', value: user.title }] : []),
-    ]
-    const variables = [...given, ...comment, ...who, ...extra, ...shifted]
+    const variables = [...given, ...comment, { name: `${key}_by`, type: 'string', value: user.username }, ...extra, ...shifted]
     await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } })
   }
 
@@ -168,8 +184,8 @@ export default async function taskRoutes(app, { gw, bffToken, catalog: { startFo
     const svc = await bffToken()
     // Body: { values } (any task) or { decision, comment } (a staff step).
     const body = req.body ?? {}
-    const { task, vars } = await allowedTask(svc, req.user, req.params.id)
-    await completeTask(svc, req.user, task, byName(vars), body.values ?? body)
+    const { task, vars, shape } = await allowedTask(svc, req.user, req.params.id)
+    await completeTask(svc, req.user, task, shape, byName(vars), body.values ?? body)
     return { ok: true }
   })
 

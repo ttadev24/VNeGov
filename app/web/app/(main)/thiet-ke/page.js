@@ -21,7 +21,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Sortable from 'sortablejs'
 import { kc, api, login } from '../../../lib/api.js'
-import { fmtDate, moved, withCertificate, domainOf } from '../../../lib/helpers.js'
+import { ROLES, fmtDate, moved, withCertificate, domainOf } from '../../../lib/helpers.js'
 import { useBusy } from '../../../lib/useBusy.js'
 
 const STATUS = { 'xuat-ban': 'Đã xuất bản', nhap: 'Bản nháp' }
@@ -160,7 +160,7 @@ function FlowList({ flow, deadlineHours, deadlineChanged, setHours }) {
       <div className="grid">
         {flow.map((step, i) => (
           <div key={i} className="field">
-            <label htmlFor={`flow-${i}`}>Bước {i + 1}: {step.ten} (số giờ)</label>
+            <label htmlFor={`flow-${i}`}>Bước {i + 1}: {step.ten} <small>({ROLES[step.vai] ?? step.vai})</small>, số giờ</label>
             <input id={`flow-${i}`} value={step.so_gio ?? ''} type="number" min="0" step="0.5" inputMode="decimal" required
               onChange={(e) => setHours(i, numberOf(e.target.value))} />
           </div>

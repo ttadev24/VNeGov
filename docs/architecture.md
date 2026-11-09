@@ -87,7 +87,7 @@ Chỉ có hai loại danh tính cầm token: người dùng và dịch vụ nề
 | Không đăng nhập | Không có token | `POST /public/ask` (10 câu/phút/IP), `GET /public/transcribe/live` (WebSocket, nhận giọng nói trực tiếp, 10 kết nối/phút/IP), `POST /public/transcribe` (nhận một tệp WAV, 10 lần/phút/IP), `GET /public/voice`, `GET /public/services`, `/public/areas`, `/id/*`, `/id/graph.jsonld`, `GET /v/{mã}` và `/public/verify/{mã}` (30 lần/phút). BFF tự gọi Tầng 1 bằng token `vnegov-bff` | BFF: chỉ trả dữ liệu công khai; trang kiểm chứng chỉ lộ họ tên viết tắt |
 
 PostgREST đăng nhập bằng role `authenticator` rồi chuyển sang role ghi trong claim `role` của token (`anon`, `app_user`, `app_service`). Claim này do mapper `postgrest-role` của từng client Keycloak đặt.
-Flowable chỉ biết một tài khoản quản trị, nên BFF kiểm tra quyền trên từng task (`allowedTask` trong `app/server/routes/tasks.js`): một task của bước `tiep-nhan`, `tham-dinh`, `xac-minh`, `ky` hay `tra-ket-qua` chỉ cho người có đúng vai của bước (nhóm ứng viên `candidateGroups` của task) và có `ward_code` bằng biến quy trình `wardCode` (do BFF đặt lúc nộp, không lấy từ cột `api.requests.ward_code` mà người dân ghi được); task `supplement` chỉ cho người nộp.
+Flowable chỉ biết một tài khoản quản trị, nên BFF kiểm tra quyền trên từng task (`allowedTask` trong `app/server/routes/tasks.js`): một task của bước nào trong luồng của hồ sơ (mã bước là khoá task), kể cả `xac-minh`, chỉ cho người có đúng vai của bước (nhóm ứng viên `candidateGroups` của task) và có `ward_code` bằng biến quy trình `wardCode` (do BFF đặt lúc nộp, không lấy từ cột `api.requests.ward_code` mà người dân ghi được); task `supplement` chỉ cho người nộp.
 
 ## Luồng một câu hỏi
 
@@ -126,18 +126,18 @@ sequenceDiagram
   BFF->>FL: Khởi tạo svc-<mã> (initiator, wardCode, flow, deadlineAt)
   CB->>BFF: Hàng việc của phường mình theo vai, kèm đồng hồ hạn
   CB->>BFF: Một cửa tiếp nhận
-  BFF->>FL: Hoàn thành tiep-nhan (decision)
+  BFF->>FL: Hoàn thành bước đầu (decision)
   FL-->>BFF: Việc ai-notes (external worker)
   BFF->>AI: So hồ sơ với giấy tờ yêu cầu và điều luật
   AI-->>BFF: Ghi chú kèm trích dẫn (không có quyết định)
   BFF->>FL: Hoàn thành ai-notes (aiNotes)
-  CB->>BFF: Công chức thẩm định (xem "AI lưu ý"), có thể chuyển xác minh
+  CB->>BFF: Công chức xử lý các bước của mình (bước đầu tiên xem "AI lưu ý"), có thể chuyển xác minh
   CB->>BFF: Lãnh đạo ký duyệt hoặc trả về (có lý do)
-  BFF->>FL: Hoàn thành tham-dinh, ky (decision)
+  BFF->>FL: Hoàn thành từng bước tới bước ký (decision)
   FL-->>BFF: Việc issue-document (chỉ thủ tục cấp giấy), sau khi Lãnh đạo ký
   BFF->>BFF: Sinh PDF A4 có QR, tính SHA-256, lưu SeaweedFS
   BFF->>DB: issue_document → dòng documents + sự kiện cap (chuỗi băm)
-  CB->>BFF: Một cửa trả kết quả (tra-ket-qua)
+  CB->>BFF: Một cửa trả kết quả (bước sau ký)
   ND->>BFF: Tải PDF ở "Hồ sơ của tôi"
   TP->>BFF: Quét QR → /v/{mã}
   BFF->>DB: verify_document
@@ -146,10 +146,10 @@ sequenceDiagram
 
 Các điểm cần nhớ:
 
-- **AI không quyết định.** Bước `ai-notes` (chạy trước `tham-dinh`) chỉ ghi chú và cảnh báo kèm căn cứ; quyết định là biến `decision` của từng task, chỉ người đúng vai và đúng phường hoàn thành được. Nếu worker không chạy, hẹn giờ 2 phút trong BPMN đẩy hồ sơ sang công chức không kèm ghi chú.
-- **Luồng sinh từ `luong.yaml`.** `toBpmn` dựng mỗi bước thành một user task có `candidateGroups` là vai của bước, nối theo thứ tự: `tiep-nhan` (Một cửa: tiếp nhận), `tham-dinh` (Công chức: chuyển ký, cần xác minh nếu luồng có `xac_minh`, yêu cầu bổ sung, từ chối), `xac-minh` (Công chức, chỉ khi có nhánh), `ky` (Lãnh đạo: ký duyệt hoặc trả về), rồi `tra-ket-qua` (Một cửa; tự thêm với 0 giờ nếu luồng không khai báo). Task `issue` (chỉ thủ tục cấp giấy) chạy ngay sau khi Lãnh đạo ký. Xương sống ba bước cố định và mã bước chính là khoá task, nên `flowErrors` (`app/server/layers.js`) từ chối bước lạ hoặc sai vai.
-- **Bổ sung.** Trả lại bổ sung chỉ phát ra từ `tham-dinh` (bắt buộc ghi lý do) và đưa hồ sơ về task `supplement` của người nộp; nộp lại thì AI ghi chú lại rồi hồ sơ về `tham-dinh`. Thời gian người dân chờ không tính vào hạn: khi nộp bổ sung, BFF dời `deadlineAt` đúng bằng số giờ làm việc đã chờ.
-- **Trả về.** Lãnh đạo trả về (bắt buộc ghi lý do, 1 đến 500 ký tự) đưa hồ sơ về `tham-dinh`; công chức thấy lý do ở việc kế tiếp và hạn hồ sơ không được đặt lại. Lãnh đạo không ký hồ sơ do chính tài khoản mình thẩm định (`ky_by` khác `tham-dinh_by`, nếu trùng là 403). Cấp giấy lỗi cũng quay về `ky`.
+- **AI không quyết định.** Bước `ai-notes` (chạy trên đường đi tới bước Công chức đầu tiên) chỉ ghi chú và cảnh báo kèm căn cứ; quyết định là biến `decision` của từng task, chỉ người đúng vai và đúng phường hoàn thành được. Nếu worker không chạy, hẹn giờ 2 phút trong BPMN đẩy hồ sơ sang công chức không kèm ghi chú.
+- **Luồng sinh từ `luong.yaml`.** `toBpmn` dựng mỗi bước (3 đến 12 bước) thành một user task có khoá là mã bước và `candidateGroups` là vai của bước, nối theo thứ tự khai báo; `defaultFlow` giữ ba bước `tiep-nhan`, `tham-dinh`, `ky`. Bước Lãnh đạo cuối cùng là bước ký duyệt; nếu sau nó không có bước Một cửa thì `toBpmn` tự thêm `tra-ket-qua` với 0 giờ. Quyết định theo loại bước (`decisionsOf` trong `app/server/flow.js`): bước đầu `chuyen-tiep`; Một cửa trước bước ký `chuyen-tiep`, `tra-ve`; Công chức trước bước ký `chuyen-tiep`, `tra-ve`, `tra-lai`, `tu-choi`, thêm `xac-minh` ở bước gắn nhánh (`xac_minh.buoc`, vắng thì bước Công chức đầu tiên); Lãnh đạo thường `chuyen-tiep`, `tra-ve`; bước ký `duyet`, `tra-ve`; `xac-minh` chỉ có `xong` và đi tiếp tới bước ngay sau bước gắn nhánh; sau bước ký `da-tra`. Lý do bắt buộc với `tra-lai`, `tu-choi`, `tra-ve`, `xong`. Task `issue` (chỉ thủ tục cấp giấy) chạy ngay sau `duyet`. `flowErrors` (`app/server/layers.js`) kiểm luật luồng lúc xuất bản, cài gói và nâng cấp; mã bước theo `STEP_CODE`, không dùng mã dành riêng của quy trình.
+- **Bổ sung.** Chỉ bước Công chức trước bước ký mới trả lại bổ sung (bắt buộc ghi lý do); Một cửa chỉ tiếp nhận và chuyển tiếp (`docs/idea/v1/06`), nên gửi `tra-lai` ở bước Một cửa bị 400. Hồ sơ về task `supplement` của người nộp; nộp lại thì quay về đúng bước đã yêu cầu (`supplementFrom`, cổng `gwResubmit`), và nếu là bước Công chức đầu tiên thì AI ghi chú lại trước. Thời gian người dân chờ không tính vào hạn: khi nộp bổ sung, BFF dời `deadlineAt` đúng bằng số giờ làm việc đã chờ.
+- **Trả về.** `tra-ve` (bắt buộc ghi lý do, 1 đến 500 ký tự) đưa hồ sơ về bước đường chính ngay trước, không phải bước xác minh; người xử lý thấy lý do ở việc kế tiếp và hạn hồ sơ không được đặt lại. `duyet` ghi `result`, `signed_by` và họ tên, chức vụ in lên giấy (`signed_by_name` lấy claim `name`, thiếu thì tên đăng nhập; `signed_by_title` lấy claim `chuc_vu`, thiếu thì rỗng; luôn ghi đè giá trị cũ); người ký không được là người hoàn tất gần nhất của bước ngay trước (`<mã bước trước>_by`, nếu trùng là 403), nên phường một tài khoản Lãnh đạo không dùng hai bước Lãnh đạo liền nhau. Cấp giấy lỗi quay về bước ký và xoá `result`.
 - **Đồng hồ hạn.** Hạn không lưu vào `dueDate` của Flowable. Lúc nộp BFF ghi hai biến quy trình: `flow` (các bước, vai, số giờ, nhánh) và `deadlineAt` (lúc nộp cộng tổng giờ các bước trên đường chính, tính theo lịch `WORK_HOURS`, `WORK_DAYS`, `WORK_TZ`). `/api/tasks` tính hạn bước (lúc tạo task cộng số giờ của bước, không quá `deadlineAt`) và số giờ còn lại tại thời điểm đọc, rồi trả thêm `due`, `remainingHours` và trạng thái đồng hồ; hồ sơ đang chạy vì thế giữ hạn cũ khi gói được nâng cấp. Khi công chức chọn xác minh, BFF cộng số giờ của nhánh vào `deadlineAt` đúng một lần (`xac_minh_da_cong`). Các hàm tính giờ (`app/server/workHours.js`, `deadlines.js`) là hàm thuần nhận giờ hiện tại làm tham số.
 - **Sổ ghi chỉ thêm.** `api.documents` và `api.document_events` có trigger chặn `UPDATE`, `DELETE`, `TRUNCATE`. Mỗi sự kiện chứa SHA-256 của sự kiện trước; sự kiện `cap` còn niêm phong dòng giấy. `api.verify_ledger()` duyệt cả chuỗi. Xem [ADR 0007](adr/0007-so-ghi-postgresql.md).
 - **Trạng thái giấy suy ra, không lưu.** `hop-le`, `het-han`, `da-thu-hoi` tính từ sự kiện mới nhất và hạn dùng (6 tháng, NĐ 123/2015 Điều 23).

@@ -31,8 +31,8 @@ const TABS = [
   { name: 'questions', label: 'Câu hỏi chuyển đến', role: 'mot-cua' },
   { name: 'documents', label: 'Giấy đã cấp' },
 ]
-// The step's own forward action is its one red button; `xac-minh` replaces `chuyen-ky` when the civil servant ticks the box.
-const PRIMARY = ['tiep-nhan', 'chuyen-ky', 'xac-minh', 'xong', 'duyet', 'da-tra']
+// The step's own forward action is its one red button; `xac-minh` replaces `chuyen-tiep` when the civil servant ticks the box.
+const PRIMARY = ['chuyen-tiep', 'xac-minh', 'xong', 'duyet', 'da-tra']
 const NEEDS_REASON = ['tra-lai', 'tu-choi', 'tra-ve', 'xong']
 const MAX_REASON = 500
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
@@ -101,7 +101,7 @@ export default function WardStaffPage() {
 
   const options = task ? decisionsOf(task) : []
   const canVerify = options.some((d) => d.id === 'xac-minh')
-  const choices = options.filter((d) => d.id !== (verify ? 'chuyen-ky' : 'xac-minh'))
+  const choices = options.filter((d) => d.id !== (verify ? 'chuyen-tiep' : 'xac-minh'))
   const reasonFor = choices.filter((d) => NEEDS_REASON.includes(d.id)).map((d) => d.name.toLowerCase())
 
   return (
@@ -124,7 +124,7 @@ export default function WardStaffPage() {
               <DeadlineClock {...task.row} />
               <p className="doc-meta">{task.name} · {task.serviceCode} · người nộp {task.initiator}</p>
               <h3>{task.process}</h3>
-              {task.returnReason ? <p className="comment warn">Lãnh đạo trả về: {task.returnReason}</p>
+              {task.returnReason ? <p className="comment warn">Bước sau trả về: {task.returnReason}</p>
                 : task.lastComment && <p className="comment">Ý kiến trước: {task.lastComment}</p>}
               {task.issueError && <p className="comment warn">Chưa cấp được giấy: {task.issueError}</p>}
 
@@ -139,7 +139,7 @@ export default function WardStaffPage() {
                 ])}
               </dl>
 
-              {task.taskDefinitionKey === 'tham-dinh' && (
+              {task.notesStep && (
                 <div className="ai-card" data-verdict="can-luu-y">
                   <span className="kicker">AI lưu ý</span>
                   {!task.aiNotes.length ? (
@@ -160,7 +160,7 @@ export default function WardStaffPage() {
               )}
 
               {canVerify && (
-                <label className="check"><input type="checkbox" checked={verify} onChange={(e) => setVerify(e.target.checked)} /> Cần xác minh trước khi chuyển lãnh đạo ký</label>
+                <label className="check"><input type="checkbox" checked={verify} onChange={(e) => setVerify(e.target.checked)} /> Cần xác minh trước khi chuyển bước tiếp theo</label>
               )}
               <div className="field">
                 <label htmlFor="decision-comment">Ý kiến của cán bộ {reasonFor.length > 0 && <small>(bắt buộc khi chọn {reasonFor.join(', ')})</small>}</label>

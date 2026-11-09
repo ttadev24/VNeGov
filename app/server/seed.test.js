@@ -20,6 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readData, seed, articleId } from './seed.js'
+import { guardErrors } from './layers.js'
 import { validateService } from './designer.js'
 
 const data = readData()
@@ -50,6 +51,13 @@ test('every service has ≥1 required document and a sourceUrl', () => {
     assert.ok(s.documentsRequired.some((d) => d.required), s.identifier)
     assert.match(s['dcterms:source'], /^https:\/\/([a-z]+\.)?dichvucong\.gov\.vn\//, s.identifier)
   }
+})
+
+test('the five-step sample passes the publish guards, with its branch at the second clerk step', () => {
+  const s = data.services.find((x) => x.identifier === '1.004873')
+  assert.deepEqual(guardErrors({ service: s, excerpts: [], articles: [] }), [])
+  assert.deepEqual(s['x:flow'].map((step) => step.ma), ['nhan-ho-so', 'kiem-tra', 'tham-dinh', 'trinh-ky', 'ky'])
+  assert.equal(s['x:xacMinh'].buoc, s['x:flow'].filter((step) => step.vai === 'cong-chuc')[1].ma)
 })
 
 test('every amount and deadline a service states is in an article it cites', () => {

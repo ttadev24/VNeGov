@@ -398,8 +398,8 @@ const ORDER = Object.keys(LANES)
 const G = { laneH: 84, colW: 150, nodeW: 132, nodeH: 62, label: 132, pad: 12 }
 
 const OPTS = {
-  'tiep-nhan': ['tiep-nhan'],
-  'tham-dinh': ['chuyen-ky', 'xac-minh', 'tra-lai', 'tu-choi'],
+  'tiep-nhan': ['chuyen-tiep'],
+  'tham-dinh': ['chuyen-tiep', 'tra-ve', 'tra-lai', 'tu-choi', 'xac-minh'],
   'xac-minh': ['xong'],
   ky: ['duyet', 'tra-ve'],
   'tra-ket-qua': ['da-tra'],
@@ -419,10 +419,10 @@ const T = {
     system: 'BFF khởi tạo luồng svc-<mã> trên Flowable với initiator, wardCode, flow (các bước, vai, số giờ) và deadlineAt = lúc nộp + tổng giờ các bước trên đường chính, tính theo lịch làm việc.',
     result: 'Hồ sơ nằm trong hàng việc của đúng phường. Đồng hồ hạn bắt đầu chạy.',
     status: 'Đã nộp', holder: 'Hàng việc Một cửa', clock: ['Bắt đầu chạy', 'run'] },
-  tiep: { lane: 'mc', title: 'Tiếp nhận', key: 'tiep-nhan', chosen: 'tiep-nhan',
+  tiep: { lane: 'mc', title: 'Tiếp nhận', key: 'tiep-nhan', chosen: 'chuyen-tiep',
     who: 'Cán bộ Một cửa của phường nhận hồ sơ.',
-    does: 'Mở hồ sơ trong hàng việc, đối chiếu giấy tờ đã nộp với danh sách bắt buộc, bấm “Tiếp nhận”.',
-    system: 'BFF kiểm task thuộc nhóm ứng viên mot-cua và ward_code khớp wardCode của hồ sơ, rồi hoàn thành task với decision = tiep-nhan.',
+    does: 'Mở hồ sơ trong hàng việc, đối chiếu giấy tờ đã nộp với danh sách bắt buộc, bấm “Chuyển bước tiếp theo”. Một cửa không trả lại bổ sung; việc đó thuộc bước Công chức.',
+    system: 'BFF kiểm task thuộc nhóm ứng viên mot-cua và ward_code khớp wardCode của hồ sơ, rồi hoàn thành task với decision = chuyen-tiep.',
     result: 'Hồ sơ được tiếp nhận và chuyển ngay cho bước AI ghi chú.',
     status: 'Đã tiếp nhận', holder: 'AI (worker)', clock: ['Đang chạy', 'run'] },
   ai: { lane: 'ai', title: 'AI ghi chú', key: 'ai-notes', mode: 'ai',
@@ -451,7 +451,7 @@ const T = {
   ky: { lane: 'ld', title: 'Ký duyệt', key: 'ky',
     who: 'Lãnh đạo của phường.',
     does: 'Xem hồ sơ đã thẩm định, duyệt hoặc trả về thẩm định (bắt buộc ghi lý do).',
-    system: 'Lãnh đạo không ký hồ sơ do chính tài khoản mình thẩm định: ky_by trùng tham-dinh_by thì BFF trả 403. Hệ thống lưu ky_by, ky_by_name, ky_by_title.',
+    system: 'Người ký không được là người hoàn tất bước ngay trước (ở luồng mặc định: tham-dinh_by trùng người ký thì BFF trả 403). Khi duyệt, hệ thống lưu signed_by, signed_by_name, signed_by_title để in lên giấy.',
     status: 'Chờ lãnh đạo ký', holder: 'Lãnh đạo', clock: ['Đang chạy', 'run'] },
   issue: { lane: 'ht', title: 'Cấp giấy', key: 'issue-document', seal: true, ev: 'cap',
     who: 'Worker cấp giấy (chạy trong BFF), dùng khoá ký trong OpenBao.',
@@ -489,23 +489,23 @@ const kyS = (chosen, result, over = {}) => S('ky', { chosen, result, ...over })
 
 const tailAfterSign = () => [S('issue'), S('tra'), S('tai'), S('qr')]
 const approve = () => kyS('duyet', 'Hồ sơ được duyệt và chuyển ngay sang bước cấp giấy.', { does: 'Xem hồ sơ đã thẩm định rồi bấm “Duyệt”.' })
-const toSign = () => td('chuyen-ky', 'Hồ sơ chuyển sang Lãnh đạo ký.', { does: 'Đọc hồ sơ và ghi chú AI lưu ý, thấy đủ và đúng thì chọn “Chuyển lãnh đạo ký”.' })
+const toSign = () => td('chuyen-tiep', 'Hồ sơ chuyển sang Lãnh đạo ký.', { does: 'Đọc hồ sơ và ghi chú AI lưu ý, thấy đủ và đúng thì chọn “Chuyển bước tiếp theo”.' })
 const head = () => [S('hoi'), S('nop'), S('tiep'), S('ai')]
 
 const SCENARIOS = {
   thang: [...head(), toSign(), approve(), ...tailAfterSign()],
   bosung: [...head(),
-    td('tra-lai', 'Hồ sơ rời hàng việc công chức và sang task supplement của người nộp.', { does: 'Thấy thiếu giấy tờ, chọn “Trả lại để bổ sung” và ghi lý do (bắt buộc). Chỉ bước thẩm định mới được trả lại bổ sung.' }),
+    td('tra-lai', 'Hồ sơ rời hàng việc công chức và sang task supplement của người nộp.', { does: 'Thấy thiếu giấy tờ, chọn “Trả lại để bổ sung” và ghi lý do (bắt buộc). Chỉ bước Công chức mới được trả lại bổ sung; Một cửa chỉ tiếp nhận.' }),
     S('bs'),
     S('ai', { title: 'AI ghi chú lại', result: 'Ghi chú mới gắn vào hồ sơ đã bổ sung, rồi hồ sơ về Công chức thẩm định lại.', clock: ['Hạn đã dời bằng thời gian chờ', 'run'] }),
-    td('chuyen-ky', 'Hồ sơ chuyển sang Lãnh đạo ký.', { title: 'Thẩm định lại', does: 'Đọc phần bổ sung và ghi chú mới, thấy đủ thì chuyển ký.' }),
+    td('chuyen-tiep', 'Hồ sơ chuyển sang Lãnh đạo ký.', { title: 'Thẩm định lại', does: 'Đọc phần bổ sung và ghi chú mới, thấy đủ thì chuyển ký.' }),
     approve(), ...tailAfterSign()],
   xacminh: [...head(),
-    td('xac-minh', 'Hồ sơ sang bước Xác minh. Lựa chọn này chỉ có khi luồng thủ tục khai báo nhánh xác minh.', { does: 'Cần kiểm tra thêm ngoài hồ sơ nên chọn “Chuyển xác minh”.' }),
+    td('xac-minh', 'Hồ sơ sang bước Xác minh. Lựa chọn này chỉ có khi luồng thủ tục khai báo nhánh xác minh.', { does: 'Cần kiểm tra thêm ngoài hồ sơ nên chọn “Cần xác minh”.' }),
     S('xm'), approve(), ...tailAfterSign()],
   trave: [...head(), toSign(),
-    kyS('tra-ve', 'Hồ sơ về lại bước thẩm định. Hạn không được đặt lại.', { does: 'Chưa đồng ý nên bấm “Trả về thẩm định” và ghi lý do, 1 đến 500 ký tự (bắt buộc).', clock: ['Đang chạy, không đặt lại', 'run'] }),
-    td('chuyen-ky', 'Hồ sơ chuyển sang Lãnh đạo ký lần nữa.', { title: 'Thẩm định lại', does: 'Thấy lý do ở việc kế tiếp, sửa theo ý Lãnh đạo rồi chuyển ký lại.', clock: ['Hạn cũ, không đặt lại', 'run'] }),
+    kyS('tra-ve', 'Hồ sơ về lại bước thẩm định. Hạn không được đặt lại.', { does: 'Chưa đồng ý nên bấm “Trả về bước trước” và ghi lý do, 1 đến 500 ký tự (bắt buộc).', clock: ['Đang chạy, không đặt lại', 'run'] }),
+    td('chuyen-tiep', 'Hồ sơ chuyển sang Lãnh đạo ký lần nữa.', { title: 'Thẩm định lại', does: 'Thấy lý do ở việc kế tiếp, sửa theo ý Lãnh đạo rồi chuyển ký lại.', clock: ['Hạn cũ, không đặt lại', 'run'] }),
     kyS('duyet', 'Hồ sơ được duyệt và chuyển sang bước cấp giấy.', { title: 'Ký duyệt lại', does: 'Xem phần đã sửa rồi bấm “Duyệt”.' }),
     ...tailAfterSign()],
   tuchoi: [...head(),

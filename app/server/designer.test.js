@@ -72,6 +72,19 @@ test('rejects reserved field id', () => {
   assert.match(validateService(service({ 'x:fields': fields }), [], ARTICLES).join('\n'), /decision/)
 })
 
+test('rejects a field id that would forge who handled a step, or the signer', () => {
+  const flow = [{ ma: 'nhan', ten: 'Nhận', vai: 'mot-cua', so_gio: 1 }, { ma: 'kiemtra', ten: 'Kiểm tra', vai: 'cong-chuc', so_gio: 1 }, { ma: 'trinh-ky', ten: 'Trình ký', vai: 'lanh-dao', so_gio: 1 }, { ma: 'ky', ten: 'Ký', vai: 'lanh-dao', so_gio: 1 }]
+  const withId = (id, over = {}) => service({ 'x:flow': flow, 'x:fields': [...service()['x:fields'], { id, label: 'Giả mạo', type: 'text' }], ...over })
+  for (const id of ['kiemtra_by', 'nhan_by', 'ky_by', 'signed_by']) {
+    assert.match(validateService(withId(id), [], ARTICLES).join('\n'), new RegExp(id), id)
+  }
+  // The code "trinh-ky" has a hyphen, which a field id cannot have, so "trinh-ky_by" fails the id format itself.
+  assert.equal(validateService(withId('trinh-ky_by'), [], ARTICLES).length, 1)
+  assert.deepEqual(validateService(withId('other_by'), [], ARTICLES), [])
+  // Without an own flow the default one (tiep-nhan, tham-dinh, ky) applies.
+  assert.match(validateService(service({ 'x:flow': undefined, 'x:fields': [{ id: 'ky_by', label: 'Giả mạo', type: 'text' }] }), [], ARTICLES).join('\n'), /ky_by/)
+})
+
 test('rejects missing legislation / unknown article', () => {
   assert.equal(validateService(service({ legislation: [] }), [], ARTICLES).length, 1)
   assert.match(validateService(service({ legislation: ['khong-co/dieu-1'] }), [], ARTICLES).join('\n'), /khong-co\/dieu-1/)
@@ -129,9 +142,17 @@ test('choice options must be distinct and trimmed', () => {
   assert.equal(validateService(field(['A', ' B']), [], ARTICLES).length, 1)
 })
 
-test('ky_by and issueError are reserved', () => {
-  assert.ok(RESERVED.includes('ky_by') && RESERVED.includes('issueError'))
-  for (const id of ['flow', 'deadlineAt', 'xac_minh_da_cong', 'supplementFrom', 'result']) assert.ok(RESERVED.includes(id), id)
+test('signed_by and issueError are reserved, ky_by is not', () => {
+  assert.ok(RESERVED.includes('signed_by') && RESERVED.includes('issueError') && !RESERVED.includes('ky_by'))
+  for (const id of ['flow', 'deadlineAt', 'xac_minh_da_cong', 'supplementFrom', 'result', 'signed_by_name', 'signed_by_title']) assert.ok(RESERVED.includes(id), id)
+  for (const id of ['ky_by_name', 'ky_by_title']) assert.equal(RESERVED.includes(id), false, id)
+})
+
+test('a field cannot take the name or title printed as the approver', () => {
+  for (const id of ['signed_by', 'signed_by_name', 'signed_by_title']) {
+    const errors = validateService(service({ 'x:fields': [{ id, label: 'Người ký', type: 'text' }] }), [], ARTICLES)
+    assert.deepEqual(errors, [`Trường thứ 1 (${id}): mã "${id}" do hệ thống dùng, hãy đặt mã khác`])
+  }
 })
 
 test('toBpmn drops characters that are illegal in XML 1.0', () => {
@@ -175,8 +196,8 @@ const decisions = (xml, id) => [...taskXml(xml, id).matchAll(/<flowable:value id
 test('toBpmn builds the default flow as role-bound user tasks', () => {
   const xml = toBpmn(service())
   assert.deepEqual(userTasks(xml), [['tiep-nhan', 'mot-cua'], ['tham-dinh', 'cong-chuc'], ['ky', 'lanh-dao'], ['tra-ket-qua', 'mot-cua'], ['supplement', undefined]])
-  assert.deepEqual(decisions(xml, 'tiep-nhan'), ['tiep-nhan'])
-  assert.deepEqual(decisions(xml, 'tham-dinh'), ['chuyen-ky', 'tra-lai', 'tu-choi'])
+  assert.deepEqual(decisions(xml, 'tiep-nhan'), ['chuyen-tiep'])
+  assert.deepEqual(decisions(xml, 'tham-dinh'), ['chuyen-tiep', 'tra-ve', 'tra-lai', 'tu-choi'])
   assert.deepEqual(decisions(xml, 'ky'), ['duyet', 'tra-ve'])
   assert.deepEqual(decisions(xml, 'tra-ket-qua'), ['da-tra'])
   for (const id of ['tiep-nhan', 'tham-dinh', 'ky', 'tra-ket-qua']) assert.match(taskXml(xml, id), /<flowable:formProperty id="comment"/)
@@ -189,10 +210,10 @@ test('toBpmn builds the default flow as role-bound user tasks', () => {
 
 test('toBpmn routes the decision gateways', () => {
   const xml = toBpmn(service())
-  assert.equal(xml.includes('gwTiepNhan'), false) // reception has one outcome: a request for supplement comes only from the appraisal
-  assert.deepEqual(flowsOf(xml, 'gwThamDinh'), [
-    ['ky', "${decision == 'chuyen-ky'}"], ['supplement', "${decision == 'tra-lai'}"], ['end-rejected', "${decision == 'tu-choi'}"]])
-  assert.deepEqual(flowsOf(xml, 'gwKy'), [['tra-ket-qua', "${decision == 'duyet'}"], ['tham-dinh', "${decision == 'tra-ve'}"]])
+  assert.equal(xml.includes('gw_tiep-nhan'), false) // reception has one outcome: a request for supplement comes only from a clerk step
+  assert.deepEqual(flowsOf(xml, 'gw_tham-dinh'), [
+    ['ky', "${decision == 'chuyen-tiep'}"], ['tiep-nhan', "${decision == 'tra-ve'}"], ['supplement', "${decision == 'tra-lai'}"], ['end-rejected', "${decision == 'tu-choi'}"]])
+  assert.deepEqual(flowsOf(xml, 'gw_ky'), [['tra-ket-qua', "${decision == 'duyet'}"], ['tham-dinh', "${decision == 'tra-ve'}"]])
   assert.deepEqual(flowsOf(xml, 'tra-ket-qua'), [['end-approved', undefined]])
   assert.match(xml, /<endEvent id="end-approved" name="Đã duyệt"\/>/)
 })
@@ -200,8 +221,10 @@ test('toBpmn routes the decision gateways', () => {
 test('the supplement task goes back to the AI review, then to the appraisal', () => {
   const xml = toBpmn(service())
   assert.match(taskXml(xml, 'supplement'), /flowable:assignee="\$\{initiator\}"/)
-  assert.deepEqual(flowsOf(xml, 'supplement'), [['ai-notes', undefined]])
-  assert.equal(xml.includes('gwResubmit'), false)
+  // The only step that can ask is the first clerk step, so gwResubmit holds nothing but its default to the AI review.
+  assert.deepEqual(flowsOf(xml, 'supplement'), [['gwResubmit', undefined]])
+  assert.deepEqual(flowsOf(xml, 'gwResubmit'), [['ai-notes', undefined]])
+  assert.equal(xml.includes('resubmitTo_tiep-nhan'), false)
 })
 
 test('the verification branch exists only when the flow has one', () => {
@@ -209,15 +232,15 @@ test('the verification branch exists only when the flow has one', () => {
   assert.equal(without.includes('xac-minh'), false)
   const xml = toBpmn(service({ 'x:xacMinh': { vai: 'cong-chuc', so_gio: 7.5 } }))
   assert.deepEqual(userTasks(xml).slice(0, 4), [['tiep-nhan', 'mot-cua'], ['tham-dinh', 'cong-chuc'], ['xac-minh', 'cong-chuc'], ['ky', 'lanh-dao']])
-  assert.deepEqual(decisions(xml, 'tham-dinh'), ['chuyen-ky', 'xac-minh', 'tra-lai', 'tu-choi'])
+  assert.deepEqual(decisions(xml, 'tham-dinh'), ['chuyen-tiep', 'tra-ve', 'tra-lai', 'tu-choi', 'xac-minh'])
   assert.deepEqual(decisions(xml, 'xac-minh'), ['xong'])
-  assert.deepEqual(flowsOf(xml, 'gwThamDinh').map((f) => f[0]), ['ky', 'xac-minh', 'supplement', 'end-rejected'])
+  assert.deepEqual(flowsOf(xml, 'gw_tham-dinh').map((f) => f[0]), ['ky', 'tiep-nhan', 'supplement', 'end-rejected', 'xac-minh'])
   assert.deepEqual(flowsOf(xml, 'xac-minh'), [['ky', undefined]])
 })
 
 test('a procedure that issues a certificate issues it between ky and tra-ket-qua', () => {
   const xml = toBpmn(service({ 'x:issuesCertificate': true }))
-  assert.deepEqual(flowsOf(xml, 'gwKy'), [['issue', "${decision == 'duyet'}"], ['tham-dinh', "${decision == 'tra-ve'}"]])
+  assert.deepEqual(flowsOf(xml, 'gw_ky'), [['issue', "${decision == 'duyet'}"], ['tham-dinh', "${decision == 'tra-ve'}"]])
   assert.deepEqual(flowsOf(xml, 'issue'), [['gwIssued', undefined]])
   assert.deepEqual(flowsOf(xml, 'gwIssued'), [['tra-ket-qua', '${issued == true}'], ['ky', undefined]])
   assert.match(xml, /<exclusiveGateway id="gwIssued" default="notIssued"\/>/)
@@ -237,6 +260,82 @@ test('toBpmn adds the result step when the flow lacks it', () => {
 test('toBpmn falls back to the default flow when x:flow is absent', () => {
   const xml = toBpmn(service({ 'x:flow': undefined }))
   assert.deepEqual(userTasks(xml).map((t) => t[0]), ['tiep-nhan', 'tham-dinh', 'ky', 'tra-ket-qua', 'supplement'])
+})
+
+// Every id is unique and every reference points at an element of the process; formProperty ids are not BPMN ids.
+function assertReferencesResolve(xml) {
+  const ids = [...xml.matchAll(/<(?:process|startEvent|endEvent|userTask|serviceTask|boundaryEvent|exclusiveGateway|sequenceFlow) [^>]*?\bid="([^"]+)"/g)].map((m) => m[1])
+  assert.equal(new Set(ids).size, ids.length, `duplicate ids: ${ids.filter((id, i) => ids.indexOf(id) !== i)}`)
+  const refs = [...xml.matchAll(/\b(?:sourceRef|targetRef|attachedToRef|default)="([^"]+)"/g)].map((m) => m[1])
+  assert.ok(refs.length > 0)
+  for (const ref of refs) assert.ok(ids.includes(ref), `dangling reference ${ref}`)
+}
+
+const five = [
+  { ma: 'nhan', ten: 'Nhận', vai: 'mot-cua', so_gio: 1 }, { ma: 'kiem-tra', ten: 'Kiểm tra', vai: 'cong-chuc', so_gio: 1 },
+  { ma: 'tham-dinh', ten: 'Thẩm định', vai: 'cong-chuc', so_gio: 1 }, { ma: 'trinh-ky', ten: 'Trình ký', vai: 'mot-cua', so_gio: 1 },
+  { ma: 'ky', ten: 'Ký', vai: 'lanh-dao', so_gio: 1 },
+]
+const withTwoAfterSign = [...five, { ma: 'in-giay', ten: 'In giấy', vai: 'mot-cua', so_gio: 1 }, { ma: 'tra-ket-qua', ten: 'Trả kết quả', vai: 'mot-cua', so_gio: 1 }]
+
+test('generated ids are unique and every reference resolves, for several flow shapes', () => {
+  const shapes = [
+    {}, { 'x:issuesCertificate': true }, { 'x:flow': five }, { 'x:flow': five, 'x:issuesCertificate': true },
+    { 'x:flow': five, 'x:xacMinh': { vai: 'cong-chuc', so_gio: 2, buoc: 'tham-dinh' } },
+    { 'x:flow': withTwoAfterSign }, { 'x:flow': withTwoAfterSign, 'x:issuesCertificate': true, 'x:xacMinh': { vai: 'cong-chuc', so_gio: 2 } },
+  ]
+  for (const over of shapes) assertReferencesResolve(toBpmn(service(over)))
+})
+
+test('a step coded like a former static flow id does not collide', () => {
+  const flow = five.map((s) => (s.ma === 'trinh-ky' ? { ...s, ma: 'resubmitted' } : s))
+  assertReferencesResolve(toBpmn(service({ 'x:flow': flow })))
+})
+
+test('a five-step flow gets one task per step with its role and decisions', () => {
+  const xml = toBpmn(service({ 'x:flow': five }))
+  assert.deepEqual(userTasks(xml), [['nhan', 'mot-cua'], ['kiem-tra', 'cong-chuc'], ['tham-dinh', 'cong-chuc'], ['trinh-ky', 'mot-cua'], ['ky', 'lanh-dao'], ['tra-ket-qua', 'mot-cua'], ['supplement', undefined]])
+  assert.deepEqual(decisions(xml, 'nhan'), ['chuyen-tiep'])
+  assert.deepEqual(decisions(xml, 'kiem-tra'), ['chuyen-tiep', 'tra-ve', 'tra-lai', 'tu-choi'])
+  assert.deepEqual(decisions(xml, 'trinh-ky'), ['chuyen-tiep', 'tra-ve'])
+  assert.deepEqual(decisions(xml, 'ky'), ['duyet', 'tra-ve'])
+})
+
+test('forward entry into the first clerk step goes through ai-notes, a return does not', () => {
+  const xml = toBpmn(service({ 'x:flow': five }))
+  assert.deepEqual(flowsOf(xml, 'nhan'), [['ai-notes', undefined]])
+  assert.deepEqual(flowsOf(xml, 'ai-notes'), [['kiem-tra', undefined]])
+  assert.deepEqual(flowsOf(xml, 'aiNotesTimeout'), [['kiem-tra', undefined]])
+  assert.deepEqual(flowsOf(xml, 'gw_kiem-tra').slice(0, 2), [['tham-dinh', "${decision == 'chuyen-tiep'}"], ['nhan', "${decision == 'tra-ve'}"]])
+  assert.deepEqual(flowsOf(xml, 'gw_ky'), [['tra-ket-qua', "${decision == 'duyet'}"], ['trinh-ky', "${decision == 'tra-ve'}"]])
+})
+
+test('gwResubmit returns to the requesting clerk step and defaults to ai-notes; mot-cua steps cannot ask', () => {
+  const xml = toBpmn(service({ 'x:flow': five }))
+  assert.deepEqual(flowsOf(xml, 'gwResubmit'), [['tham-dinh', "${supplementFrom == 'tham-dinh'}"], ['ai-notes', undefined]])
+  assert.match(xml, /<exclusiveGateway id="gwResubmit" default="resubmitToNotes"\/>/)
+})
+
+test('a branch at the second clerk step returns to the step after it', () => {
+  const xml = toBpmn(service({ 'x:flow': five, 'x:xacMinh': { vai: 'cong-chuc', so_gio: 2, buoc: 'tham-dinh' } }))
+  assert.deepEqual(flowsOf(xml, 'xac-minh'), [['trinh-ky', undefined]])
+  assert.ok(decisions(xml, 'tham-dinh').includes('xac-minh') && !decisions(xml, 'kiem-tra').includes('xac-minh'))
+  assert.deepEqual(flowsOf(xml, 'gw_tham-dinh').at(-1), ['xac-minh', "${decision == 'xac-minh'}"])
+})
+
+test('a certificate is issued after the last signature and a failed issue returns to the signer', () => {
+  const xml = toBpmn(service({ 'x:flow': five, 'x:issuesCertificate': true }))
+  assert.deepEqual(flowsOf(xml, 'gw_ky')[0], ['issue', "${decision == 'duyet'}"])
+  assert.deepEqual(flowsOf(xml, 'gwIssued'), [['tra-ket-qua', '${issued == true}'], ['ky', undefined]])
+})
+
+test('steps after signing are chained by da-tra up to the end event', () => {
+  const xml = toBpmn(service({ 'x:flow': withTwoAfterSign }))
+  assert.deepEqual(flowsOf(xml, 'gw_ky')[0], ['in-giay', "${decision == 'duyet'}"])
+  assert.deepEqual(flowsOf(xml, 'in-giay'), [['tra-ket-qua', undefined]])
+  assert.deepEqual(flowsOf(xml, 'tra-ket-qua'), [['end-approved', undefined]])
+  const certified = toBpmn(service({ 'x:flow': withTwoAfterSign, 'x:issuesCertificate': true }))
+  assert.deepEqual(flowsOf(certified, 'gwIssued'), [['in-giay', '${issued == true}'], ['ky', undefined]])
 })
 
 test('step names are escaped in the BPMN', () => {
@@ -380,6 +479,23 @@ test('saving a draft keeps the published version live', async (t) => {
   const listed = (await call('GET', '/api/designer/services')).json()
   assert.deepEqual(listed[0].draft, edit)
   assert.deepEqual(listed[0].jsonld, live)
+})
+
+test('a draft keeps a flow of any length and the verification branch through save and load; one step edit leaves the others', async (t) => {
+  const { call } = await app(t, ['designer'])
+  const branch = { vai: 'cong-chuc', so_gio: 2, buoc: 'tham-dinh' }
+  const draft = service({ 'x:flow': five, 'x:xacMinh': branch })
+  assert.equal((await call('PUT', '/api/designer/services/9.000001', draft)).statusCode, 200)
+  const [row] = (await call('GET', '/api/designer/services')).json()
+  assert.deepEqual(row.flow, five)
+  assert.deepEqual(row.draft['x:xacMinh'], branch)
+  // The page edits a copy of the draft: one step's hours change, the rest goes back as loaded.
+  const edit = { ...row.draft, 'x:flow': row.draft['x:flow'].map((s, i) => (i === 2 ? { ...s, so_gio: 4.5 } : s)) }
+  assert.equal((await call('PUT', '/api/designer/services/9.000001', edit)).statusCode, 200)
+  const [after] = (await call('GET', '/api/designer/services')).json()
+  assert.deepEqual(after.flow.map((s) => s.so_gio), [1, 1, 4.5, 1, 1])
+  assert.deepEqual(after.flow.map((s) => s.ma), five.map((s) => s.ma))
+  assert.deepEqual(after.draft['x:xacMinh'], branch)
 })
 
 test('publish promotes the draft', async (t) => {

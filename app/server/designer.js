@@ -19,6 +19,7 @@
 // ============================================================================
 import { createHash } from 'node:crypto'
 import { HttpError, refuse } from './forms.js'
+import { decisionsOf, flowShape, previousStep, xmlChars } from './flow.js'
 import { defaultFlow } from './layers.js'
 import { gw as platformGw } from './platform.js'
 import { syncChunks } from './rag.js'
@@ -27,7 +28,7 @@ import { syncChunks } from './rag.js'
 export const designerOnly = { preHandler: async (req) => { if (!req.user.roles.includes('designer')) throw new HttpError(403, 'Chỉ người thiết kế thủ tục được dùng chức năng này') } }
 
 /** Process variables the platform writes; a service field may not use these ids. */
-export const RESERVED = ['initiator', 'wardCode', 'serviceCode', 'holderName', 'holderBirthDate', 'decision', 'comment', 'issued', 'documentId', 'workerError', 'aiNotes', 'ky_by', 'ky_by_name', 'ky_by_title', 'issueError', 'flow', 'deadlineAt', 'xac_minh_da_cong', 'supplementFrom', 'result']
+export const RESERVED = ['initiator', 'wardCode', 'serviceCode', 'holderName', 'holderBirthDate', 'decision', 'comment', 'issued', 'documentId', 'workerError', 'aiNotes', 'signed_by', 'signed_by_name', 'signed_by_title', 'issueError', 'flow', 'deadlineAt', 'xac_minh_da_cong', 'supplementFrom', 'result']
 const HOLDER = { holderName: 'text', holderBirthDate: 'date' }
 const FLOWABLE_TYPE = { text: 'string', number: 'long', date: 'date', choice: 'enum', file: 'string' }
 export const JURISDICTIONS = ['noi-cu-tru', 'bat-ky']
@@ -40,7 +41,7 @@ const text = (v, min, max) => typeof v === 'string' && v.trim().length >= min &&
 const validOptions = (o) => Array.isArray(o) && o.length >= 2 && o.length <= 20 && new Set(o).size === o.length
   && o.every((x) => text(x, 1, 200) && x === x.trim())
 
-function fieldErrors(fields, issuesCertificate) {
+function fieldErrors(fields, issuesCertificate, stepCodes) {
   if (!Array.isArray(fields)) return ['Danh sách trường thông tin không hợp lệ']
   const errors = []
   const seen = new Set()
@@ -49,7 +50,9 @@ function fieldErrors(fields, issuesCertificate) {
     if (!FIELD_ID.test(f?.id ?? '')) { errors.push(`${at}: mã trường phải bắt đầu bằng chữ cái, 2–31 ký tự chữ, số hoặc "_"`); continue }
     if (seen.has(f.id)) errors.push(`${at}: mã trường bị trùng`)
     seen.add(f.id)
-    if (RESERVED.includes(f.id) && !(issuesCertificate && Object.hasOwn(HOLDER, f.id))) errors.push(`${at}: mã "${f.id}" do hệ thống dùng, hãy đặt mã khác`)
+    // A field named <step>_by would let the applicant forge who handled that step.
+    const forgesHandler = f.id.endsWith('_by') && stepCodes.includes(f.id.slice(0, -3))
+    if (forgesHandler || (RESERVED.includes(f.id) && !(issuesCertificate && Object.hasOwn(HOLDER, f.id)))) errors.push(`${at}: mã "${f.id}" do hệ thống dùng, hãy đặt mã khác`)
     if (!text(f.label, 1, 200)) errors.push(`${at}: thiếu nhãn (tối đa 200 ký tự)`)
     if (!Object.hasOwn(FLOWABLE_TYPE, f.type)) errors.push(`${at}: kiểu phải là một trong ${Object.keys(FLOWABLE_TYPE).join(', ')}`)
     else if (f.type === 'choice' && !validOptions(f.options)) {
@@ -78,7 +81,8 @@ export function validateService(draft, existingCodes, articleIds) {
   if (!legislation.length) errors.push('Cần ít nhất một căn cứ pháp lý')
   const unknown = legislation.filter((id) => !articleIds.includes(id))
   if (unknown.length) errors.push(`Căn cứ pháp lý không có trong cơ sở dữ liệu: ${unknown.join(', ')}`)
-  errors.push(...fieldErrors(s['x:fields'], s['x:issuesCertificate'] === true))
+  const flow = Array.isArray(s['x:flow']) ? s['x:flow'] : defaultFlow(s.processingTime)
+  errors.push(...fieldErrors(s['x:fields'], s['x:issuesCertificate'] === true, flow.map((st) => st?.ma)))
   if (!JURISDICTIONS.includes(s['x:jurisdiction'])) errors.push('Nơi nộp phải là "noi-cu-tru" hoặc "bat-ky"')
   if (!DURATION.test(s.processingTime ?? '')) errors.push('Thời hạn giải quyết phải theo ISO 8601, ví dụ P3D')
   if (!Number.isSafeInteger(s.offers?.price) || s.offers.price < 0) errors.push('Lệ phí phải là số nguyên không âm')
@@ -90,9 +94,9 @@ export function validateService(draft, existingCodes, articleIds) {
   return errors
 }
 
-// Characters outside XML 1.0's Char production are dropped; the rest is escaped. Expressions such as ${...} stay text:
-// they only ever land in name/id attributes, which Flowable does not evaluate.
-const xml = (v) => String(v).replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c])
+// Escaping does not stop an expression: Flowable evaluates a user task's name and candidateGroups, so stepErrors refuses
+// expressions in `ten` and only allows known roles in `vai`. Form property names and the process name stay text.
+const xml = (v) => xmlChars(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c])
 
 export const processKey = (code) => `svc-${code.replace(/\./g, '-')}`
 
@@ -105,20 +109,16 @@ function formProperty(f) {
 }
 
 const DECISION_NAMES = {
-  'tiep-nhan': { 'tiep-nhan': 'Tiếp nhận' },
-  'tham-dinh': { 'chuyen-ky': 'Chuyển lãnh đạo ký', 'xac-minh': 'Chuyển xác minh', 'tra-lai': 'Trả lại để bổ sung', 'tu-choi': 'Từ chối' },
-  'xac-minh': { xong: 'Đã xác minh' },
-  ky: { duyet: 'Duyệt', 'tra-ve': 'Trả về thẩm định' },
-  'tra-ket-qua': { 'da-tra': 'Đã trả kết quả' },
+  'chuyen-tiep': 'Chuyển bước tiếp theo', 'tra-ve': 'Trả về bước trước', 'tra-lai': 'Trả lại để bổ sung', 'tu-choi': 'Từ chối',
+  'xac-minh': 'Cần xác minh', xong: 'Đã xác minh', duyet: 'Duyệt', 'da-tra': 'Đã trả kết quả',
 }
 
 const flowTo = (id, from, to, condition) => (condition
   ? `    <sequenceFlow id="${id}" sourceRef="${from}" targetRef="${to}">\n      <conditionExpression xsi:type="tFormalExpression">${condition}</conditionExpression>\n    </sequenceFlow>`
   : `    <sequenceFlow id="${id}" sourceRef="${from}" targetRef="${to}"/>`)
 
-function userTask({ ma, ten, vai }, withBranch = false) {
-  const decisions = Object.entries(DECISION_NAMES[ma]).filter(([id]) => id !== 'xac-minh' || withBranch)
-    .map(([id, name]) => `          <flowable:value id="${id}" name="${name}"/>`).join('\n')
+function userTask({ ma, ten, vai }, decisionCodes) {
+  const decisions = decisionCodes.map((id) => `          <flowable:value id="${id}" name="${DECISION_NAMES[id]}"/>`).join('\n')
   return `    <userTask id="${ma}" name="${xml(ten)}" flowable:candidateGroups="${xml(vai)}">
       <extensionElements>
         <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
@@ -129,21 +129,42 @@ ${decisions}
     </userTask>`
 }
 
-// A gateway after a step, one conditional flow per decision; routes are [decision, target].
-function gateway(id, step, routes) {
-  return [`    <exclusiveGateway id="${id}"/>`, ...routes.map(([decision, to]) => flowTo(`${step}-${decision}`, id, to, `\${decision == '${decision}'}`))].join('\n')
+// A task with one decision connects straight on; otherwise a gateway has one conditional flow per decision.
+// Ids hold a character a step code cannot ("_"), so they never collide with a step.
+function afterTask(ma, routes) {
+  if (routes.length === 1) return flowTo(`f_${ma}_${routes[0][0]}`, ma, routes[0][1])
+  return [flowTo(`after_${ma}`, ma, `gw_${ma}`), `    <exclusiveGateway id="gw_${ma}"/>`,
+    ...routes.map(([decision, to]) => flowTo(`f_${ma}_${decision}`, `gw_${ma}`, to, `\${decision == '${decision}'}`))].join('\n')
 }
 
 /**
- * BPMN 2.0 XML for a valid service: start, tiep-nhan, ai-notes, tham-dinh, [xac-minh], ky, [issue], tra-ket-qua, end.
- * Each step is a user task for its role; the BFF writes the process variables the gateways read (decision, supplementFrom).
+ * BPMN 2.0 XML for a valid service: one user task per step of its flow, plus ai-notes before the first clerk step,
+ * [xac-minh], [issue] and the end events. Each step is a user task for its role; the BFF writes the process variables
+ * the gateways read (decision, supplementFrom).
  */
 export function toBpmn(service) {
   const issues = service['x:issuesCertificate'] === true
-  const steps = Object.fromEntries((service['x:flow'] ?? defaultFlow(service.processingTime)).map((s) => [s.ma, s]))
-  steps['tra-ket-qua'] ??= { ma: 'tra-ket-qua', ten: 'Trả kết quả', vai: 'mot-cua' }
-  const xacMinh = service['x:xacMinh'] ? { ma: 'xac-minh', ten: 'Xác minh', vai: service['x:xacMinh'].vai } : null
+  const shape = flowShape(service['x:flow'] ?? defaultFlow(service.processingTime), service['x:xacMinh'])
+  const { steps, signStep, firstClerkStep, branchStep } = shape
+  const after = (ma) => steps[steps.findIndex((s) => s.ma === ma) + 1]?.ma
+  // Going forward into the first clerk step always passes the AI notes; a return does not.
+  const forward = (ma) => (ma === firstClerkStep ? 'ai-notes' : ma)
+  const targets = {
+    'chuyen-tiep': (ma) => forward(after(ma)),
+    'tra-ve': (ma) => previousStep(shape, ma),
+    'tra-lai': () => 'supplement',
+    'tu-choi': () => 'end-rejected',
+    'xac-minh': () => 'xac-minh',
+    duyet: () => (issues ? 'issue' : after(signStep)),
+    'da-tra': (ma) => after(ma) ?? 'end-approved',
+    xong: () => after(branchStep),
+  }
+  const stepXml = (step) => {
+    const codes = decisionsOf(shape, step.ma)
+    return `${userTask(step, codes)}\n${afterTask(step.ma, codes.map((d) => [d, targets[d](step.ma)]))}\n`
+  }
   const startFields = service['x:fields'].map(formProperty).join('\n')
+  const resubmitting = steps.filter((s) => s.ma !== firstClerkStep && decisionsOf(shape, s.ma).includes('tra-lai'))
   return `<?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -157,46 +178,37 @@ ${startFields}
         <flowable:formProperty id="wardCode" name="Phường/xã" type="string" writable="false"/>
       </extensionElements>
     </startEvent>
-${flowTo('toTiepNhan', 'start', 'tiep-nhan')}
-
-${userTask(steps['tiep-nhan'])}
-${flowTo('afterTiepNhan', 'tiep-nhan', 'ai-notes')}
+${flowTo('toFirstStep', 'start', forward(steps[0].ma))}
 
     <!-- AI notes for the reviewer; if no worker answers within 2 minutes the reviewer gets the file anyway. -->
     <serviceTask id="ai-notes" name="Rà soát hồ sơ (AI)" flowable:type="external-worker" flowable:topic="ai-notes"/>
     <boundaryEvent id="aiNotesTimeout" attachedToRef="ai-notes" cancelActivity="true">
       <timerEventDefinition><timeDuration>PT2M</timeDuration></timerEventDefinition>
     </boundaryEvent>
-${flowTo('notesDone', 'ai-notes', 'tham-dinh')}
-${flowTo('notesTimedOut', 'aiNotesTimeout', 'tham-dinh')}
+${flowTo('notesDone', 'ai-notes', firstClerkStep)}
+${flowTo('notesTimedOut', 'aiNotesTimeout', firstClerkStep)}
 
-${userTask(steps['tham-dinh'], !!xacMinh)}
-${flowTo('afterThamDinh', 'tham-dinh', 'gwThamDinh')}
-${gateway('gwThamDinh', 'tham-dinh', [['chuyen-ky', 'ky'], ...(xacMinh ? [['xac-minh', 'xac-minh']] : []), ['tra-lai', 'supplement'], ['tu-choi', 'end-rejected']])}
-${xacMinh ? `
-${userTask(xacMinh)}
-${flowTo('afterXacMinh', 'xac-minh', 'ky')}
-` : ''}
+${steps.map((step) => (step.ma === branchStep ? `${stepXml(step)}
+${userTask({ ma: 'xac-minh', ten: 'Xác minh', vai: service['x:xacMinh'].vai }, decisionsOf(shape, 'xac-minh'))}
+${afterTask('xac-minh', [['xong', targets.xong()]])}
+` : stepXml(step))).join('\n')}
     <userTask id="supplement" name="Bổ sung hồ sơ" flowable:assignee="\${initiator}">
       <extensionElements>
 ${startFields}
       </extensionElements>
     </userTask>
-${flowTo('resubmitted', 'supplement', 'ai-notes')}
-
-${userTask(steps.ky)}
-${flowTo('afterKy', 'ky', 'gwKy')}
-${gateway('gwKy', 'ky', [['duyet', issues ? 'issue' : 'tra-ket-qua'], ['tra-ve', 'tham-dinh']])}
+${flowTo('f_supplement', 'supplement', 'gwResubmit')}
+    <exclusiveGateway id="gwResubmit" default="resubmitToNotes"/>
+${resubmitting.map((s) => flowTo(`resubmitTo_${s.ma}`, 'gwResubmit', s.ma, `\${supplementFrom == '${s.ma}'}`)).join('\n')}
+${flowTo('resubmitToNotes', 'gwResubmit', 'ai-notes')}
 ${issues ? `
     <serviceTask id="issue" name="Cấp giấy" flowable:type="external-worker" flowable:topic="issue-document"/>
 ${flowTo('toIssued', 'issue', 'gwIssued')}
     <!-- The worker always answers with \`issued\`; a failed issue goes back to the signer. -->
     <exclusiveGateway id="gwIssued" default="notIssued"/>
-${flowTo('wasIssued', 'gwIssued', 'tra-ket-qua', '${issued == true}')}
-${flowTo('notIssued', 'gwIssued', 'ky')}
+${flowTo('wasIssued', 'gwIssued', after(signStep), '${issued == true}')}
+${flowTo('notIssued', 'gwIssued', signStep)}
 ` : ''}
-${userTask(steps['tra-ket-qua'])}
-${flowTo('afterTraKetQua', 'tra-ket-qua', 'end-approved')}
     <endEvent id="end-approved" name="${issues ? 'Đã cấp giấy' : 'Đã duyệt'}"/>
     <endEvent id="end-rejected" name="Từ chối"/>
   </process>

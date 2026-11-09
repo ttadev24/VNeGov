@@ -21,8 +21,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # M04 Ba vai và đồng hồ hạn: kế hoạch thực hiện
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Hồ sơ ở phường đi qua ba vai (Một cửa, Công chức, Lãnh đạo) trên luồng sinh từ `luong.yaml`, có nhánh xác minh, vòng trả về và đồng hồ hạn theo giờ làm việc.
 
 **Architecture:** Mô-đun thuần `workHours.js` tính giờ làm việc. `designer.js` sinh BPMN nhiều bước từ `x:flow` thay mẫu một bước. BFF ghi biến `flow`, `deadlineAt` khi nộp hồ sơ và tính hạn lúc đọc `/api/tasks`; vai Keycloak, view SQL, trang `/can-bo` đổi từ `officer` sang ba vai.
@@ -34,8 +32,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## Global Constraints
 
 - JavaScript ESM, 2 dấu cách, không dấu chấm phẩy, nháy đơn. Định danh tiếng Anh, chữ hiển thị tiếng Việt.
-- Mỗi tệp mã mới mở đầu bằng khối header của `CLAUDE.md` (đúng cú pháp chú thích của tệp), không có chú thích mô tả tệp sau đó; `.md` mới có khối `<!-- -->` đầy đủ (mẫu: `docs/adr/0012-nextjs.md` dòng 1–21).
-- `cd app && npm test` và `uvx reuse lint` đạt trước mỗi commit. Commit `<type>: <description>`, không `Co-authored-by`, không dấu vết công cụ AI, không push.
+- Mỗi tệp mã mới mở đầu bằng khối header của `CONTRIBUTING.md` (đúng cú pháp chú thích của tệp), không có chú thích mô tả tệp sau đó; `.md` mới có khối `<!-- -->` đầy đủ (mẫu: `docs/adr/0012-nextjs.md` dòng 1–21).
+- `cd app && npm test` và `uvx reuse lint` đạt trước mỗi commit. Commit `<type>: <description>`, không `Co-authored-by`, không push.
 - Cấu hình chỉ qua `.env`/biến môi trường, có mặc định giữ bản cài sạch chạy được; không đường dẫn tuyệt đối; không thêm phụ thuộc npm hay ảnh Docker.
 - Giao diện theo `DESIGN.md` (token, thành phần *Deadline clock*, trợ năng, 390px).
 - Ba role đúng chữ: `mot-cua`, `cong-chuc`, `lanh-dao`. Khoá tác vụ Flowable là mã bước: `tiep-nhan`, `tham-dinh`, `xac-minh`, `ky`, `tra-ket-qua`, cộng `supplement`, `ai-notes`, `issue` như cũ.
