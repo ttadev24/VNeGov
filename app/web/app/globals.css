@@ -598,3 +598,16 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .support-steps li[data-state='reached'], .support-steps li[data-state='current'] { color: var(--ok); background: var(--ok-bg); }
 @media (prefers-reduced-motion: no-preference) { .support-dialog[open] { animation: support-in var(--fast) var(--ease); } }
 @keyframes support-in { from { opacity: 0; transform: translateY(8px); } }
+
+/* DESIGN.md "Older-user mode": the three citizen pages, one task per screen. Only variables and pairs already in use. */
+.elderly-switch { display: flex; justify-content: flex-end; margin: 0 0 0.75rem; }
+.elderly { font-size: 1.25rem; line-height: 1.55; }
+.elderly .primary, .elderly .secondary, .elderly button.link { min-height: 56px; font-size: 1.125rem; }
+.elderly .big-nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin: 0.5rem 0 1.5rem; }
+.elderly .big-nav a { display: flex; align-items: center; justify-content: center; min-height: 56px; padding: 0.6rem 0.8rem; text-align: center; font-weight: 700; font-size: 1.125rem; text-decoration: none; color: var(--ink); background: var(--surface); border: 2px solid var(--ink-200); border-bottom-width: 5px; border-radius: var(--radius-card); }
+.elderly .big-nav a[aria-current='page'] { background: var(--ink); color: #fffaf3; border-color: var(--ink); }
+.elderly .support-bar { padding: 0.75rem 1rem; }
+.elderly .support-bar button { width: 100%; max-width: 40rem; border: 2px solid var(--brand); }
+.elderly .support-spacer { height: 5.25rem; }
+@media (max-width: 30rem) { .elderly .big-nav { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .elderly *, .elderly *::before, .elderly *::after { animation: none !important; transition: none !important; } }

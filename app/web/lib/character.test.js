@@ -22,6 +22,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
+import { setElderly } from './elderly.js'
 import { characterColors, characterState, characterView, chipText, loadCharacterPrefs, markVoiceUsed, mouthOpen, rms, saveCharacterChoice, speakingMouth } from './character.js'
 
 const storage = (init = {}) => {
@@ -133,4 +134,14 @@ test('every custom property the character styles use is declared', async () => {
   const used = [...css.slice(start).matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1])
   assert.ok(used.length > 0)
   assert.deepEqual(used.filter((n) => !declared.has(n)), [])
+})
+
+test('turning the older-user mode on with setElderly is what hides the 3D character', () => {
+  const data = {}
+  globalThis.localStorage = { getItem: (k) => data[k] ?? null, setItem: (k, v) => { data[k] = String(v) }, removeItem: (k) => { delete data[k] } }
+  setElderly(true)
+  assert.equal(loadCharacterPrefs().elderly, true)
+  assert.equal(characterView({ speak: true, webgl: null, reducedMotion: false, choice: 'on', voiceUsed: true, elderly: loadCharacterPrefs().elderly }), 'hidden')
+  setElderly(false)
+  assert.equal(loadCharacterPrefs().elderly, false)
 })
