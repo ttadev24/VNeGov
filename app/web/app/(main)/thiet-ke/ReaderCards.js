@@ -20,7 +20,7 @@
 'use client'
 import { useEffect, useId, useRef, useState } from 'react'
 import { FIELD_TYPES, ROLES } from '../../../lib/helpers.js'
-import { HOLDER_NAMES, HOLDER_TYPES, QUOTE, asHolder, cardKey, confirmBlock, fieldProblem, flagBlocks, isHalfHours, nameProblem, suggestedValue } from '../../../lib/reader.js'
+import { HOLDER_NAMES, HOLDER_TYPES, QUOTE, asHolder, cardKey, confirmBlock, fieldProblem, flagBlocks, isHalfHours, toSave, nameProblem, suggestedValue } from '../../../lib/reader.js'
 
 // DESIGN: a card is selected after the pointer rests on it this long, so passing over cards does not flicker the text.
 const HOVER_MS = 100
@@ -333,13 +333,6 @@ export function BranchCard({
 }
 
 const optionsOf = (text) => text.split('\n').map((o) => o.trim()).filter(Boolean)
-// Only a choice keeps its options when saved: options typed before a switch to another type stay in the draft until
-// Lưu, so switching back finds them again.
-function toSave(value) {
-  if (value.type === 'choice') return value
-  const { options: _, ...rest } = value
-  return rest
-}
 
 /**
  * One form field the AI read: label, type, required and options, and for a certificate the holder slot it fills. The

@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import {
   DOCX, QUOTE, READER_IDLE, applyBody, branchDefault, branchSteps, bulkConfirmable, canApply, confirm, confirmBlock, confirmClean,
   docType, dropStaleBranch, excerptRef, fieldProblem, flowCheckBody, guessKind, holderBody, isHalfHours, itemAtLine, keptFields, keptFlow,
-  answerHolder, cardKey, centreShift, doneSentence, emptySentence, fileLooksLike, flagBlocks, liveFlags, restatedErrors, showResultNow, vnNumber, litLines, mergeApplied, nameProblem, nextKey, sayAgain, tabStop, overLimit, peopleOf, proposeHolder, provenanceOf, renumberErrors,
+  answerHolder, cardKey, centreShift, cleaned, toSave, doneSentence, emptySentence, fileLooksLike, flagBlocks, liveFlags, restatedErrors, showResultNow, vnNumber, litLines, mergeApplied, nameProblem, nextKey, sayAgain, tabStop, overLimit, peopleOf, proposeHolder, provenanceOf, renumberErrors,
   restoreHolder, setHolder, shownRules,
   readerHttpMessage, readerReducer, reject, ruleText, suggestedValue, totalHours, undo,
 } from './reader.js'
@@ -767,4 +767,35 @@ test('fileLooksLike checks the first bytes the server checks', () => {
   assert.equal(fileLooksLike(bytes('PK\x03\x04xx'), DOCX), true)
   assert.equal(fileLooksLike(bytes('%PDF-'), DOCX), false)
   assert.equal(fileLooksLike(bytes('%PD'), 'application/pdf'), false, 'too short')
+})
+
+test('toSave clears the options of a field that is no longer a choice, so /apply drops the stored ones', () => {
+  assert.deepEqual(toSave({ label: 'Ghi chú', type: 'text', options: ['${x}'] }), { label: 'Ghi chú', type: 'text', options: [] })
+  assert.deepEqual(toSave({ label: 'Ghi chú', type: 'text' }), { label: 'Ghi chú', type: 'text', options: [] })
+  const choice = { label: 'Giới tính', type: 'choice', options: ['Nam', 'Nữ'] }
+  assert.equal(toSave(choice), choice)
+})
+
+test('nameProblem judges the name as /apply stores it', () => {
+  assert.equal(nameProblem('\u200b'), 'Nhập tên bước', 'a zero-width-only name is empty once cleaned')
+  assert.equal(nameProblem(' \u200d\u00a0'), 'Nhập tên bước')
+  assert.equal(nameProblem('Thẩm định'), null)
+})
+
+// The same cases as the server's cleanText test in app/server/readerChecks.test.js ("cleaned text matches the web"):
+// web code may not import the server, so each side holds this table; change both together.
+const CLEAN_CASES = [
+  ['a\u0007b', 'ab'],
+  ['  Họ   tên  ', 'Họ tên'],
+  ['Nữ'.normalize('NFD'), 'Nữ'.normalize('NFC')],
+  ['Nam\u200b', 'Nam'],
+  ['\u200b\u200d', ''],
+  ['Họ\u00a0tên', 'Họ tên'],
+  ['a\ufffeb\uffff', 'ab'],
+  ['x\ud800y', 'xy'],
+  ['dòng\nhai\tba', 'dònghaiba'],
+]
+
+test('cleaned matches the server cleanText on the shared cases', () => {
+  for (const [input, want] of CLEAN_CASES) assert.equal(cleaned(input), want, JSON.stringify(input))
 })

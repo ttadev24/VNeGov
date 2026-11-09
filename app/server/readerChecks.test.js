@@ -662,3 +662,21 @@ test('finishItems: the qt3 note about verification has no "không quá N" and gi
   assert.ok(s.lines.some((l) => l.text.includes('Trường hợp hồ sơ phải xác minh')))
   assert.deepEqual(readFlow(s.lines, answerRaws(s)).filter((it) => it.kind === 'branch'), [])
 })
+
+// The same cases as the web's cleaned() test in app/web/lib/reader.test.js ("cleaned matches the server cleanText"):
+// web code may not import the server, so each side holds this table; change both together.
+const CLEAN_CASES = [
+  ['a\u0007b', 'ab'],
+  ['  Họ   tên  ', 'Họ tên'],
+  ['Nữ'.normalize('NFD'), 'Nữ'.normalize('NFC')],
+  ['Nam\u200b', 'Nam'],
+  ['\u200b\u200d', ''],
+  ['Họ\u00a0tên', 'Họ tên'],
+  ['a\ufffeb\uffff', 'ab'],
+  ['x\ud800y', 'xy'],
+  ['dòng\nhai\tba', 'dònghaiba'],
+]
+
+test('cleaned text matches the web', () => {
+  for (const [input, want] of CLEAN_CASES) assert.equal(cleanText(input, 1000).text, want, JSON.stringify(input))
+})

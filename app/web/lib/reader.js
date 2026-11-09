@@ -277,9 +277,10 @@ export const isHalfHours = (n) => Number.isFinite(n) && n >= 0 && Number.isInteg
 /**
  * Text as /apply keeps it: the server's cleanText (app/server/readerChecks.js) drops control, format and lone surrogate
  * characters and what XML 1.0 refuses, then normalises to NFC, collapses whitespace and trims. Mirrored here because web
- * code may not import the server; the tests hold the same cases, so a change there must be made here too.
+ * code may not import the server; both test files hold the same table of cases (CLEAN_CASES), so a change there must be
+ * made here too.
  */
-const cleaned = (s) => String(s ?? '')
+export const cleaned = (s) => String(s ?? '')
   .replace(/[\p{Cc}\p{Cf}\p{Cs}\uFFFE\uFFFF]/gu, '')
   .replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
   .normalize('NFC').replace(/\s+/g, ' ').trim()
@@ -362,9 +363,16 @@ export const fileLooksLike = (bytes, type) => Boolean(MAGIC[type]) && MAGIC[type
 export const centreShift = ({ top, bottom, lo, hi }) => (bottom - top > hi - lo ? top - lo : (top + bottom) / 2 - (lo + hi) / 2)
 
 export function nameProblem(name) {
-  if (!String(name ?? '').trim()) return 'Nhập tên bước'
+  // Judged as /apply stores it, so a name of invisible characters only is empty.
+  if (!cleaned(name)) return 'Nhập tên bước'
   return hasExpression(name) ? 'Tên bước không được chứa "${" hoặc "#{"' : null
 }
+
+/**
+ * A form field as Lưu saves it. A field that is no longer a choice saves empty options: /apply merges an edit into the
+ * stored value, so leaving the key out would keep options the person can no longer see, and /apply would refuse them.
+ */
+export const toSave = (value) => (value.type === 'choice' ? value : { ...value, options: [] })
 
 /** The holder slots /apply fills in place, with the type it gives each, whatever the field was read as. */
 export const HOLDER_TYPES = { holderName: 'text', holderBirthDate: 'date' }
