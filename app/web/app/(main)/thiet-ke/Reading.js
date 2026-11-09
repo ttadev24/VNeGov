@@ -50,7 +50,7 @@ export function ReadButton({ kind, s, open, setOpen }) {
 export function readerFor(kind, s, onClose, onApply) {
   const flow = s['x:flow'] ?? []
   const context = {
-    processingTime: s.processingTime, xacMinh: s['x:xacMinh'] ?? null, fields: s['x:fields'],
+    processingTime: s.processingTime, verificationTime: s['x:verificationTime'], xacMinh: s['x:xacMinh'] ?? null, fields: s['x:fields'],
     issuesCertificate: s['x:issuesCertificate'] === true, stepCodes: flow.map((step) => step.ma), steps: flow,
   }
   return <DocReader key={kind} kind={kind} code={s.identifier} context={context} onClose={onClose} onApply={onApply} />

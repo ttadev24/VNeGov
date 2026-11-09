@@ -253,6 +253,7 @@ export function applyBody({ items, decisions, holder, context }) {
       stepCodes: context.stepCodes,
     },
   }
+  if (context.verificationTime !== undefined) body.context.verificationTime = context.verificationTime
   const picked = Object.fromEntries(Object.entries(holder ?? {}).filter(([, key]) => key))
   if (Object.keys(picked).length) body.holder = picked
   return body

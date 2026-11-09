@@ -465,7 +465,7 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
   const formApply = formRead && here
   const applies = checked || formApply
   const checkKey = checked
-    ? JSON.stringify(flowCheckBody({ items: state.items, decisions, processingTime: context.processingTime, xacMinh: context.xacMinh }))
+    ? JSON.stringify(flowCheckBody({ items: state.items, decisions, processingTime: context.processingTime, verificationTime: context.verificationTime, xacMinh: context.xacMinh }))
     : null
   useEffect(() => {
     if (!checkKey) return undefined

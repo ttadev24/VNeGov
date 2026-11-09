@@ -186,6 +186,14 @@ test('applyBody gives every item an action and sends a value only for edits', ()
   assert.throws(() => applyBody({ items, decisions: {}, holder: {}, context }), /s1/)
 })
 
+// /apply answers 400 to a verificationTime that is present but not a string, so a draft without one sends no key.
+test('applyBody carries the national cap of the branch only when the draft has one', () => {
+  const context = { processingTime: 'P1D', xacMinh: null, fields: [], issuesCertificate: false, stepCodes: [] }
+  assert.equal(applyBody({ items: [], decisions: {}, holder: {}, context: { ...context, verificationTime: 'P5D' } }).context.verificationTime, 'P5D')
+  assert.equal('verificationTime' in applyBody({ items: [], decisions: {}, holder: {}, context }).context, false)
+  assert.equal('verificationTime' in applyBody({ items: [], decisions: {}, holder: {}, context: { ...context, verificationTime: undefined } }).context, false)
+})
+
 test('QUOTE has a tone, label and icon per level', () => {
   assert.deepEqual(Object.keys(QUOTE), ['verbatim', 'rebuilt', 'missing'])
   assert.equal(QUOTE.missing.tone, 'bad')
