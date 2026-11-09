@@ -530,14 +530,14 @@ test('publish signs a package with the instance key and installs it', async (t) 
 })
 
 // A national package for 9.000001 built from service(), held in the store as a pull would leave it.
-async function heldNationalPackage() {
+async function heldNationalPackage({ version = '1.0.0', reviewed = false, over = {} } = {}) {
   const bytes = await buildPackage({
-    dinh_dang: 1, ma: '9.000001', ten: service().name, phien_ban: '1.0.0', lop: 'quoc-gia', nha_phat_hanh: 'quoc-gia',
-    hieu_luc_tu: '2026-01-01', tham_dinh: false, dua_tren: { quoc_gia: null, tinh: null },
-  }, nationalFiles(service(), ARTICLE_ROWS), NATIONAL_KEY)
-  const file = '9.000001-quoc-gia-1.0.0.tar.gz'
+    dinh_dang: 1, ma: '9.000001', ten: service().name, phien_ban: version, lop: 'quoc-gia', nha_phat_hanh: 'quoc-gia',
+    hieu_luc_tu: '2026-01-01', tham_dinh: reviewed, dua_tren: { quoc_gia: null, tinh: null },
+  }, nationalFiles(service(over), ARTICLE_ROWS), NATIONAL_KEY)
+  const file = `9.000001-quoc-gia-${version}.tar.gz`
   return {
-    packages: [{ code: '9.000001', publisher_id: 'quoc-gia', version: '1.0.0', layer: 'quoc-gia', file, sha256: readPackage(bytes).sha256, manifest_sha256: readPackage(bytes).manifestSha256, storage_key: `packages/${file}` }],
+    packages: [{ code: '9.000001', publisher_id: 'quoc-gia', version, layer: 'quoc-gia', file, sha256: readPackage(bytes).sha256, manifest_sha256: readPackage(bytes).manifestSha256, storage_key: `packages/${file}` }],
     files: { [`packages/${file}`]: bytes },
   }
 }
@@ -735,6 +735,21 @@ test('lookup falls back to the bundled snapshot, unreviewed and unlocked, withou
   assert.deepEqual([body.source, body.locked, body.ref, body.reviewed, body.existing], ['snapshot', false, null, false, false])
   assert.deepEqual(body.service, SNAPSHOT_SERVICE)
   assert.deepEqual(body.citations.map((c) => [c.id, c.status]), [['luat-ho-tich-2014/dieu-16', 'ok']])
+})
+
+test('lookup reads the highest held national version and reports its review', async (t) => {
+  // 1.2.0 comes first and sorts last as text, so neither the first row nor a text sort gives the highest version.
+  const low = await heldNationalPackage({ version: '1.2.0', reviewed: true, over: { processingTime: 'P2D' } })
+  const high = await heldNationalPackage({ version: '1.10.0' })
+  const held = { packages: [...low.packages, ...high.packages], files: { ...low.files, ...high.files } }
+  const { call } = await app(t, ['designer'], [], held)
+  const body = (await lookupOf(call, '9.000001')).json()
+  assert.deepEqual([body.ref, body.reviewed, body.service.processingTime], ['9.000001/quoc-gia@1.10.0', false, 'P1D'])
+})
+
+test('lookup carries the review of the national package', async (t) => {
+  const { call } = await app(t, ['designer'], [], await heldNationalPackage({ reviewed: true }))
+  assert.equal((await lookupOf(call, '9.000001')).json().reviewed, true)
 })
 
 test('a held package wins over a snapshot of the same code', async (t) => {
