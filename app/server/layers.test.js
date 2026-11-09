@@ -598,3 +598,26 @@ for (const code of ['1.000894', '2.000815']) {
     assert.doesNotThrow(() => provinceFiles(draftFrom(looked), n, articles))
   })
 }
+
+// The same cases as the web's stepNameProblem test in app/web/lib/flowOps.test.js ("stepNameProblem matches flowErrors"):
+// web code may not import the server, so each side holds this table; change both together.
+const STEP_NAME_CASES = [
+  ['Thẩm định', false],
+  ['  ', true],
+  ['a'.repeat(80), false],
+  ['a'.repeat(81), true],
+  ['Bước ${x}', true],
+  ['Bước #{x}', true],
+  // xmlChars drops the NUL, which joins "$" and "{".
+  ['Bước $\u0000{x}', true],
+  // A zero-width space is a legal XML character and stays, so the server accepts it (the reader's nameProblem cleans first and would not).
+  ['Bước $​{x}', false],
+]
+
+test('flowErrors refuses a step name exactly as the cases say', () => {
+  const base = defaultFlow('P3D')
+  for (const [ten, refused] of STEP_NAME_CASES) {
+    const flow = base.map((s, i) => (i === 1 ? { ...s, ten } : s))
+    assert.equal(flowErrors(flow, 'P3D').some((e) => e.startsWith('Bước 2: tên bước')), refused, JSON.stringify(ten))
+  }
+})
