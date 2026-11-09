@@ -54,13 +54,23 @@ export const shownFlowErrors = (errors) => (Array.isArray(errors) ? errors : [])
   .map((e) => e.replace(/(\d)\.(\d)/g, '$1,$2'))
 
 /**
+ * True for the one barrier state that publishes without a green line: a complete check whose deadline is a valid
+ * duration that cannot be converted to working hours (gateState's info verdict).
+ */
+export const hoursUnchecked = ({ check, gate }) => gate?.tone === 'info' && isRecord(check) && Array.isArray(check.errors) && Array.isArray(check.rules)
+
+/**
  * The strip at the top of the trial run: null only when the barrier has passed, so a run of a red, unchecked or
  * stale-checked flow is always marked. `reason` is the footer's own words, since a check with no errors can still fail.
+ * A deadline that only lacks hours publishes, so its strip says that instead of a failed barrier.
  */
 export function tryStrip({ check, gate }) {
   if (gate?.tone === 'ok') return null
-  if (!check) return { title: 'Chưa có kết quả kiểm luồng', reason: gate?.text ?? '', items: [] }
-  return { title: 'Luồng này chưa qua rào chắn', reason: gate?.text ?? '', items: shownFlowErrors(check.errors) }
+  if (hoursUnchecked({ check, gate })) {
+    return { tone: 'info', title: 'Thời hạn giải quyết không quy ra giờ làm việc được', reason: 'Vẫn xuất bản được; chạy thử chưa so được số giờ với thời hạn.', items: [] }
+  }
+  if (!check) return { tone: 'bad', title: 'Chưa có kết quả kiểm luồng', reason: gate?.text ?? '', items: [] }
+  return { tone: 'bad', title: 'Luồng này chưa qua rào chắn', reason: gate?.text ?? '', items: shownFlowErrors(check.errors) }
 }
 
 /**

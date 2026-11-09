@@ -221,9 +221,13 @@ export function summary(state, { limitHours = null } = {}) {
   }
 }
 
-/** The outcome line, or null while the run goes on. Only an approved case of a flow that passed the barrier is a success. */
-export function outcomeLine(sum, passed) {
+/**
+ * The outcome line, or null while the run goes on. Only an approved case of a flow that passed the barrier is a success;
+ * `hoursUnchecked` is a flow that publishes but whose deadline has no hours to compare with.
+ */
+export function outcomeLine(sum, passed, { hoursUnchecked = false } = {}) {
   if (!sum?.outcome) return null
+  if (passed !== true && hoursUnchecked === true) return { tone: 'info', text: `${sum.text} (xuất bản được; thời hạn chưa quy ra giờ nên chưa so được số giờ)` }
   if (passed !== true) return { tone: 'warn', text: `${sum.text} (chỉ để xem, luồng chưa xuất bản được)` }
   return { tone: sum.outcome === 'approved' ? 'ok' : 'warn', text: sum.text }
 }
@@ -247,19 +251,23 @@ const late = (used, limit) => (used > limit ? `, quá hạn ${vnNumber(used - li
 /**
  * The hours of a run, counted as the workshop's budget counts them: the main line against the legal deadline, and the
  * verification branch on a line of its own, against the national cap when there is one. Branch hours never join the
- * main line. `check` is flow-check's answer for this very draft, or null.
+ * main line. `check` is flow-check's answer for this very draft, or null while it is out or when it `failed`.
  */
-export function runHours(state, check) {
+export function runHours(state, check, { failed = false } = {}) {
   const spent = (branch) => state.log.reduce((n, e) => n + ((e.ma === 'xac-minh') === branch && typeof e.hours === 'number' ? e.hours : 0), 0)
   const main = spent(false)
   const declared = `các bước khai ${vnNumber(state.shape ? state.shape.steps.reduce((n, s) => n + s.so_gio, 0) : 0)} giờ`
   const limit = check?.limitHours
-  const lines = [positive(limit)
+  // Without an answer the deadline is not known yet, which is not the same as a deadline that has no hours.
+  const unknown = check ? null : failed ? 'chưa kiểm được luồng nên chưa so được' : 'đang kiểm luồng nên chưa so được'
+  const lines = [unknown ? { id: 'main', tone: 'info', text: `Đường chính: đã dùng ${vnNumber(main)} giờ; ${declared}; ${unknown} với thời hạn` }
+    : positive(limit)
     ? { id: 'main', tone: main > limit ? 'warn' : 'info', text: `Đường chính: đã dùng ${vnNumber(main)} / ${vnNumber(limit)} giờ${late(main, limit)}; ${declared}` }
     : { id: 'main', tone: 'info', text: `Đường chính: đã dùng ${vnNumber(main)} giờ; ${declared}; thời hạn chưa quy ra giờ được` }]
   if (!state.branch) return lines
   if (!state.branchTaken) return [...lines, { id: 'branch', tone: 'info', text: 'Khi xác minh: hồ sơ này chưa đi nhánh xác minh' }]
   const extra = spent(true)
+  if (unknown) return [...lines, { id: 'branch', tone: 'info', text: `Khi xác minh: thêm ${vnNumber(extra)} giờ; ${unknown} với giới hạn` }]
   const cap = check?.branchLimitHours
   if (!positive(cap)) return [...lines, { id: 'branch', tone: 'info', text: `Khi xác minh: thêm ${vnNumber(extra)} giờ, không tính vào thời hạn đường chính` }]
   const both = main + extra

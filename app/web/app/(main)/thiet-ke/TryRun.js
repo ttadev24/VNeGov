@@ -23,7 +23,7 @@ import Fields from '../../../components/Fields.js'
 import { DECISION_TEXT, current, hoursFrom, options, runHours, outcomeLine, runKey, sampleValues, start, step, summary, whoText } from '../../../lib/flowSim.js'
 import { vnNumber } from '../../../lib/reader.js'
 import { fieldsAsForm } from '../../../lib/workshop.js'
-import { tryStrip } from '../../../lib/workshopFlow.js'
+import { hoursUnchecked, tryStrip } from '../../../lib/workshopFlow.js'
 import { CertificateSample } from './CertificateSample.js'
 
 // The Preview column renders the same form, with ids f-<id>, and stays mounted while hidden: a label here must not
@@ -38,11 +38,11 @@ function fresh(s) {
 }
 const stepName = (here) => here.ten || here.ma
 
-function movedText(next, decision, passed) {
+function movedText(next, decision, barrier) {
   const chose = `Đã chọn «${DECISION_TEXT[decision]}».`
   const here = current(next)
   if (here) return `${chose} Bước hiện tại: ${stepName(here)}, ${whoText(here)}.`
-  const end = outcomeLine(summary(next), passed)
+  const end = outcomeLine(summary(next), barrier.passed, barrier)
   return [chose, end && `Kết cục: ${end.text}.`, next.problem].filter(Boolean).join(' ')
 }
 
@@ -66,7 +66,8 @@ export function TryRun({ s, check, gate, onClose }) {
     setSaid(RESTARTED)
   }
   const { state } = run
-  const passed = gate?.tone === 'ok'
+  // The footer's own verdict: green only for a fresh check with nothing left to fix.
+  const barrier = { passed: gate?.tone === 'ok', hoursUnchecked: hoursUnchecked({ check, gate }) }
 
   // The decision pressed usually goes with its step, and focus with it: it moves to the new step, or to the outcome
   // once the run has stopped. A decision the next step offers too keeps focus, so «Chuyển bước tiếp theo» can be pressed again.
@@ -87,7 +88,7 @@ export function TryRun({ s, check, gate, onClose }) {
       return
     }
     setRun((r) => ({ ...r, state: next, hours: hoursOf(next) }))
-    setSaid(movedText(next, decision, passed))
+    setSaid(movedText(next, decision, barrier))
     setMoves((n) => n + 1)
   }
   function restart() {
@@ -104,7 +105,7 @@ export function TryRun({ s, check, gate, onClose }) {
   // A field added while the run is open gets its sample too; a value typed over a sample stays.
   const values = { ...Object.fromEntries(Object.entries(sampleValues(form, fileFields)).map(([id, v]) => [ID + id, v])), ...typed }
   const sum = summary(state)
-  const end = outcomeLine(sum, passed)
+  const end = outcomeLine(sum, barrier.passed, barrier)
   return (
     <div ref={area} className="try-run">
       <div className="try-head">
@@ -117,7 +118,7 @@ export function TryRun({ s, check, gate, onClose }) {
       ) : (
         <>
           {strip && (
-            <div className="flow-errors try-strip">
+            <div className={`try-strip${strip.tone === 'bad' ? ' flow-errors' : ''}`} data-tone={strip.tone}>
               <p><strong>{strip.title}</strong></p>
               {strip.reason && <p>{strip.reason}</p>}
               {strip.items.length > 0 && <ul>{strip.items.map((e, i) => <li key={i}>{e}</li>)}</ul>}
@@ -173,7 +174,7 @@ export function TryRun({ s, check, gate, onClose }) {
               ))}
             </ol>
           )}
-          {runHours(state, check).map((l) => <p key={l.id} className="try-hours" data-tone={l.tone}>{l.text}</p>)}
+          {runHours(state, check, { failed: !check && gate?.tone === 'bad' }).map((l) => <p key={l.id} className="try-hours" data-tone={l.tone}>{l.text}</p>)}
           {end && (
             <p ref={outcomeBox} className="try-outcome" data-tone={end.tone} tabIndex={-1}>
               <span aria-hidden="true">{end.tone === 'ok' ? '✓' : '!'} </span>Kết cục: {end.text}
