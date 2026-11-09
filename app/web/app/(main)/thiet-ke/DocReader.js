@@ -34,7 +34,10 @@ const TABS = [['text', 'Văn bản'], ['result', 'Kết quả']]
 // Back to the drop phase; the shared reducer has no such event because only this screen needs it.
 const reduce = (state, event) => (event.t === 'idle' ? READER_IDLE : readerReducer(state, event))
 const hours = (n) => n.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
-const titleOf = (item) => (item.kind === 'step' ? item.value.ten : item.value.label)
+const TITLES = { step: (v) => v.ten, field: (v) => v.label, branch: () => 'Nhánh xác minh' }
+const titleOf = (item) => TITLES[item.kind]?.(item.value) ?? ''
+// The verification branch is extra to the steps, so it is neither numbered nor counted as one.
+const counted = (item) => item.kind !== 'branch'
 
 // The legal limit in hours comes from the server, which owns the working-day calendar.
 function useLimitHours(processingTime) {
@@ -73,9 +76,9 @@ function HoursBar({ items, limit }) {
 function Card({ item, number }) {
   return (
     <li className="reader-card" data-state="rest">
-      <span className="reader-num" aria-hidden="true">{number}</span>
+      <span className="reader-num" aria-hidden="true">{number ?? '+'}</span>
       <div className="reader-card-body">
-        <p className="reader-title"><span className="sr-only">{number}. </span>{titleOf(item)}</p>
+        <p className="reader-title">{number != null && <span className="sr-only">{number}. </span>}{titleOf(item)}</p>
         <span className="reader-chip" data-tone="warn"><span aria-hidden="true">!</span> Do AI đọc</span>
       </div>
     </li>
@@ -216,7 +219,9 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
 
   const dropping = state.status === 'idle' || (state.status === 'error' && !state.id)
   const unit = UNIT[readKind]
-  const count = state.items.length
+  const count = state.items.filter(counted).length
+  let shown = 0
+  const numbers = state.items.map((item) => (counted(item) ? ++shown : null))
 
   return (
     <section className="reader" aria-labelledby="reader-title">
@@ -251,14 +256,14 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
                 </p>
               </div>
             )}
-            {state.status === 'reading' && !count && (
+            {state.status === 'reading' && !state.items.length && (
               <ol className="reader-list" aria-hidden="true">
                 {SKELETONS.map((n) => <li key={n} className="reader-card" data-state="loading" />)}
               </ol>
             )}
-            {count > 0 && (
+            {state.items.length > 0 && (
               <ol className="reader-list">
-                {state.items.map((item, i) => <Card key={item.key} item={item} number={i + 1} />)}
+                {state.items.map((item, i) => <Card key={item.key} item={item} number={numbers[i]} />)}
               </ol>
             )}
             {state.status === 'done' && !count && (
