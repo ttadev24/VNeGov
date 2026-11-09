@@ -24,7 +24,10 @@ import { buildApp } from './index.js'
 import { HttpError } from './forms.js'
 import { LOCKED_FIELDS, defaultFlow, nationalFiles } from './layers.js'
 import { sign } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { buildPackage, readPackage, verifyPackage } from './package.js'
 import { signatureOf } from './packageStore.js'
 
@@ -926,4 +929,78 @@ test('the field type table matches the page table, and a prototype member name i
       assert.match(toBpmn(service({ 'x:fields': [field] })), new RegExp(`id="pick" name="Chọn" type="${flowable}"`), type)
     }
   }
+})
+
+const previewFont = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
+const skipPreview = !existsSync(previewFont)
+  ? `no Vietnamese font: set FONT_PATH and FONT_BOLD_PATH (tried ${previewFont})`
+  : spawnSync('pdftotext', ['-v']).error === undefined ? false : 'pdftotext is not installed'
+
+const PREVIEW = '/api/designer/certificate-preview'
+const previewBody = (over = {}) => ({ name: 'Chứng thực bản sao từ bản chính', identifier: '2.000815', 'x:certificateValidityMonths': 6, ...over })
+const pdfText = (bytes) => {
+  const dir = mkdtempSync(join(tmpdir(), 'preview-'))
+  try {
+    writeFileSync(join(dir, 'a.pdf'), bytes)
+    return spawnSync('pdftotext', [join(dir, 'a.pdf'), '-'], { encoding: 'utf8' }).stdout.replace(/\s+/g, ' ')
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
+}
+
+test('certificate-preview is for designers only and answers 401 without a token', async (t) => {
+  const { call, calls } = await app(t, ['cong-chuc'])
+  assert.equal((await call('POST', PREVIEW, previewBody())).statusCode, 403)
+  assert.equal(calls.length, 0)
+  const anon = await buildApp({ logger: false, verifyUser: async (h) => { if (!h) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'a', roles: ['designer'], token: 'x' } }, bffToken: async () => 's', gw: async () => [] })
+  t.after(() => anon.close())
+  assert.equal((await anon.inject({ method: 'POST', url: PREVIEW, payload: previewBody() })).statusCode, 401)
+})
+
+test('certificate-preview refuses a body the draft rules refuse, with the exact messages', async (t) => {
+  const { call, calls } = await app(t, ['designer'])
+  const empty = await call('POST', PREVIEW, {})
+  assert.equal(empty.statusCode, 400)
+  assert.deepEqual(empty.json().errors, [
+    'Mã thủ tục chỉ gồm chữ thường, số, dấu chấm, gạch ngang (3–40 ký tự)',
+    'Tên thủ tục cần từ 5 đến 200 ký tự',
+    'Thời hạn của giấy phải từ 1 đến 120 tháng',
+  ])
+  const list = await call('POST', PREVIEW, [])
+  assert.equal(list.statusCode, 400)
+  assert.deepEqual(list.json().errors, ['Thân yêu cầu phải là một đối tượng'])
+  for (const months of [0, 121, 1.5, '6', null]) {
+    const res = await call('POST', PREVIEW, previewBody({ 'x:certificateValidityMonths': months }))
+    assert.equal(res.statusCode, 400, String(months))
+    assert.deepEqual(res.json().errors, ['Thời hạn của giấy phải từ 1 đến 120 tháng'], String(months))
+  }
+  assert.equal((await call('POST', PREVIEW, previewBody({ name: 'x'.repeat(201) }))).statusCode, 400)
+  assert.equal((await call('POST', PREVIEW, previewBody({ name: '    ab ' }))).statusCode, 400)
+  assert.equal((await call('POST', PREVIEW, previewBody({ identifier: 'Hoa' }))).statusCode, 400)
+  assert.equal(calls.length, 0)
+})
+
+test('certificate-preview renders an unsigned sample PDF and writes nothing', { skip: skipPreview }, async (t) => {
+  const { call, calls, files } = await app(t, ['designer'])
+  const res = await call('POST', PREVIEW, previewBody())
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.headers['content-type'], 'application/pdf')
+  assert.equal(res.headers['cache-control'], 'no-store')
+  const bytes = res.rawPayload
+  assert.equal(bytes.subarray(0, 5).toString(), '%PDF-')
+  assert.equal(calls.length, 0, 'no platform call, no ledger row, no stored file')
+  assert.equal(files.size, 0)
+  const text = pdfText(bytes)
+  for (const part of ['BẢN XEM TRƯỚC – KHÔNG PHẢI GIẤY THẬT', 'GIẤY KẾT QUẢ GIẢI QUYẾT THỦ TỤC HÀNH CHÍNH', 'Nguyễn Văn A', 'PHƯỜNG MẪU',
+    'Người có thẩm quyền (mẫu)', '00000000-0000-0000-0000-000000000000', 'Chứng thực bản sao từ bản chính']) {
+    assert.ok(text.includes(part), `${part} in: ${text}`)
+  }
+  assert.ok(!bytes.includes(Buffer.from('/ByteRange')), 'the sample carries no signature field')
+})
+
+test('certificate-preview picks the wording through the selector issue() uses', { skip: skipPreview }, async (t) => {
+  const { call } = await app(t, ['designer'])
+  const res = await call('POST', PREVIEW, previewBody({ identifier: '1.004873', name: 'Xác nhận tình trạng hôn nhân' }))
+  assert.equal(res.statusCode, 200, res.body)
+  assert.ok(pdfText(res.rawPayload).includes('GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN'))
 })

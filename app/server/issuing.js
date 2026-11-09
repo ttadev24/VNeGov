@@ -53,6 +53,22 @@ export const genericCertificate = ({ code, name }) => ({
 
 export const certificateFor = (code, name) => CERTIFICATES[code] ?? genericCertificate({ code, name })
 
+export const PREVIEW_ID = '00000000-0000-0000-0000-000000000000'
+
+// The designer's sample: the same renderer and wording selector as issue(), with a made-up holder and ward and no
+// signature, ledger row, stored file or OpenBao call. The instance has no ward, so the ward is a placeholder.
+export function previewCertificate({ name, identifier, months }, now = new Date()) {
+  const wardName = 'Phường mẫu'
+  const holderName = 'Nguyễn Văn A'
+  const birthDate = '1990-01-01'
+  const template = certificateFor(identifier, name)
+  return renderConfirmation({
+    id: PREVIEW_ID, wardName: wardName.toUpperCase(), holder: { fullName: holderName, birthDate },
+    title: template.title, body: template.body({ holderName, birth: formatDate(birthDate), wardName }),
+    issuedAt: now, expiresAt: certificateExpiry(now, months), approvedBy: 'Người có thẩm quyền (mẫu)', preview: true,
+  })
+}
+
 const VN_OFFSET_MS = 7 * 3600e3 // Vietnam has no daylight saving time
 
 // issuedAt + N calendar months, clamped to the month's last day (31 Jan + 1 month = 28/29 Feb), valid through the end of that day in Vietnam.

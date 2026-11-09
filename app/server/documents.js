@@ -83,10 +83,15 @@ function drawStamp(page, { x, y }, wardName, font) {
 
 // `signing` ({ approver: { name, title }, signedAt }) adds the two signature fields and their pictures; the
 // caller signs the returned bytes with pades.signPdf.
-// Lines printed above the national motto. A guest's certificate says it is trial data, before it is signed.
-export const topLines = ({ trial }) => (trial ? ['DỮ LIỆU THỬ – KHÔNG CÓ GIÁ TRỊ PHÁP LÝ'] : [])
+// Lines printed above the national motto. A guest's certificate says it is trial data, before it is signed; the
+// designer's sample says it is not a certificate at all.
+export const PREVIEW_LINE = 'BẢN XEM TRƯỚC – KHÔNG PHẢI GIẤY THẬT'
+export const topLines = ({ trial, preview }) => [
+  ...(preview ? [PREVIEW_LINE] : []),
+  ...(trial ? ['DỮ LIỆU THỬ – KHÔNG CÓ GIÁ TRỊ PHÁP LÝ'] : []),
+]
 
-export async function renderConfirmation({ id, wardName, holder, title, body, issuedAt, expiresAt, approvedBy, signing, trial = false }) {
+export async function renderConfirmation({ id, wardName, holder, title, body, issuedAt, expiresAt, approvedBy, signing, trial = false, preview = false }) {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
   const [regular, bold] = await Promise.all([
@@ -98,7 +103,7 @@ export async function renderConfirmation({ id, wardName, holder, title, body, is
     page.drawText(text, { x: (PAGE.width - font.widthOfTextAtSize(text, size)) / 2, y, size, font })
   const contentWidth = PAGE.width - 2 * MARGIN
 
-  topLines({ trial }).forEach((text, i) =>
+  topLines({ trial, preview }).forEach((text, i) =>
     page.drawText(text, { x: (PAGE.width - bold.widthOfTextAtSize(text, 12)) / 2, y: 808 - i * 15, size: 12, font: bold, color: rgb(0.7, 0, 0) }))
   center('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', 780, 12, bold)
   center('Độc lập - Tự do - Hạnh phúc', 763, 12, bold)
