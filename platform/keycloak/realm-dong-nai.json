@@ -1,5 +1,6 @@
 {
   "realm": "vnegov",
+  "loginTheme": "vnegov-dong-nai",
   "enabled": true,
   "registrationAllowed": false,
   "roles": {
@@ -41,6 +42,19 @@
           "config": {
             "user.attribute": "ward_code",
             "claim.name": "ward_code",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "chuc-vu",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "chuc_vu",
+            "claim.name": "chuc_vu",
             "jsonType.label": "String",
             "access.token.claim": "true",
             "id.token.claim": "false",
@@ -122,7 +136,7 @@
       "lastName": "Nguyễn",
       "enabled": true,
       "emailVerified": true,
-      "attributes": { "ward_code": ["26068"] },
+      "attributes": { "ward_code": ["26068"], "chuc_vu": ["Chủ tịch Ủy ban nhân dân"] },
       "realmRoles": ["default-roles-vnegov", "lanh-dao"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },

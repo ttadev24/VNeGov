@@ -67,9 +67,10 @@ export function decisionsOf(shape, ma) {
   if (i < 0) return []
   if (isAfterSign(shape, ma)) return ['da-tra']
   if (ma === shape.signStep) return ['duyet', 'tra-ve']
-  if (i === 0) return ['chuyen-tiep', 'tra-lai']
+  // Một cửa only receives and passes on; a request for supplement comes from a Công chức step (idea/v1/06).
+  if (i === 0) return ['chuyen-tiep']
   switch (shape.steps[i].vai) {
-    case 'mot-cua': return ['chuyen-tiep', 'tra-ve', 'tra-lai']
+    case 'mot-cua': return ['chuyen-tiep', 'tra-ve']
     case 'cong-chuc': return ['chuyen-tiep', 'tra-ve', 'tra-lai', 'tu-choi', ...(ma === shape.branchStep ? ['xac-minh'] : [])]
     default: return ['chuyen-tiep', 'tra-ve']
   }

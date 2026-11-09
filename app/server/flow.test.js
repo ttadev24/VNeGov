@@ -62,7 +62,7 @@ test('branchStep is xacMinh.buoc, else the first clerk step', () => {
 
 test('decisionsOf gives the decision set of each kind of step', () => {
   const shape = flowShape(SIX, { vai: 'cong-chuc', so_gio: 2, buoc: 'tham-dinh' })
-  assert.deepEqual(decisionsOf(shape, 'nhan'), ['chuyen-tiep', 'tra-lai'])
+  assert.deepEqual(decisionsOf(shape, 'nhan'), ['chuyen-tiep'])
   assert.deepEqual(decisionsOf(shape, 'kiem-tra'), ['chuyen-tiep', 'tra-ve', 'tra-lai', 'tu-choi'])
   assert.deepEqual(decisionsOf(shape, 'tham-dinh'), ['chuyen-tiep', 'tra-ve', 'tra-lai', 'tu-choi', 'xac-minh'])
   assert.deepEqual(decisionsOf(shape, 'trinh-ky'), ['chuyen-tiep', 'tra-ve'])
@@ -72,16 +72,16 @@ test('decisionsOf gives the decision set of each kind of step', () => {
   assert.deepEqual(decisionsOf(shape, 'khong-co'), [])
 })
 
-test('decisionsOf for a mot-cua step between the first and the sign step allows tra-ve', () => {
+test('decisionsOf for a mot-cua step between the first and the sign step allows tra-ve but not tra-lai', () => {
   const shape = flowShape([step('nhan', 'mot-cua'), step('ra-soat', 'mot-cua'), step('tham-dinh', 'cong-chuc'), step('ky', 'lanh-dao')], null)
-  assert.deepEqual(decisionsOf(shape, 'ra-soat'), ['chuyen-tiep', 'tra-ve', 'tra-lai'])
+  assert.deepEqual(decisionsOf(shape, 'ra-soat'), ['chuyen-tiep', 'tra-ve'])
   assert.deepEqual(decisionsOf(shape, 'tham-dinh'), ['chuyen-tiep', 'tra-ve', 'tra-lai', 'tu-choi'])
 })
 
 test('the default three-step flow with a branch offers xac-minh at tham-dinh only', () => {
   const shape = flowShape(DEFAULT, { vai: 'cong-chuc', so_gio: 1 })
   assert.deepEqual(decisionsOf(shape, 'tham-dinh'), ['chuyen-tiep', 'tra-ve', 'tra-lai', 'tu-choi', 'xac-minh'])
-  assert.deepEqual(decisionsOf(shape, 'tiep-nhan'), ['chuyen-tiep', 'tra-lai'])
+  assert.deepEqual(decisionsOf(shape, 'tiep-nhan'), ['chuyen-tiep'])
   assert.deepEqual(decisionsOf(shape, 'tra-ket-qua'), ['da-tra'])
 })
 

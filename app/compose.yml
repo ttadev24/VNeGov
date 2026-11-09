@@ -51,6 +51,25 @@ services:
     restart: on-failure
     depends_on: [ollama]
 
+  # Speech recognition (ADR 0016): Gipformer on sherpa-onnx, CPU. Only the Docker network reaches it. The app does not wait
+  # for it: without asr the question box simply has no microphone. compose.no-voice.yml turns it off.
+  asr:
+    build: ./voice/asr
+    environment:
+      ASR_THREADS: ${ASR_THREADS:-4}
+    mem_limit: ${ASR_MEM_LIMIT:-1g}
+
+  # Text to speech (ADR 0016): VieNeu-TTS v3 Turbo on onnxruntime, CPU (about 1.9 GiB resident). Only the Docker network
+  # reaches it, and the app does not wait for it: without tts (or asr, which hears each sentence back) answers are not read
+  # aloud. compose.no-voice.yml turns it off. TTS_MODEL=nano is the lighter fallback; TTS_VOICE empty picks the model's default.
+  tts:
+    build: ./voice/tts
+    environment:
+      TTS_MODEL: ${TTS_MODEL:-turbo}
+      TTS_VOICE: ${TTS_VOICE:-}
+      TTS_THREADS: ${TTS_THREADS:-4}
+    mem_limit: ${TTS_MEM_LIMIT:-3g}
+
   app:
     # The static export bakes in the Keycloak address, so each instance builds its own image.
     build:
@@ -71,7 +90,7 @@ services:
       WORK_DAYS: ${WORK_DAYS:-1-5}
       WORK_TZ: ${WORK_TZ:-Asia/Ho_Chi_Minh}
       NATIONAL_SOURCE_URL: ${NATIONAL_SOURCE_URL:-}
-      BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
+      VERIFY_PDF_MAX_MB: ${VERIFY_PDF_MAX_MB:-5}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
       EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
@@ -79,16 +98,31 @@ services:
       LLM_CONCURRENCY: ${LLM_CONCURRENCY:-1}
       # Seconds a call may wait for its turn before the user gets "Hệ thống đang bận" (ai-notes: within the 2-minute BPMN timer).
       LLM_MAX_WAIT_SECONDS: ${LLM_MAX_WAIT_SECONDS:-30}
+      ASR_URL: ${ASR_URL:-http://asr:8080}
+      # Recognitions at once, and how long one may wait for its turn before the user is asked to type instead.
+      ASR_CONCURRENCY: ${ASR_CONCURRENCY:-1}
+      VOICE_MAX_WAIT_SECONDS: ${VOICE_MAX_WAIT_SECONDS:-30}
+      TTS_URL: ${TTS_URL:-http://tts:8080}
+      TTS_CONCURRENCY: ${TTS_CONCURRENCY:-1}
+      # A sentence is read aloud only if speech recognition hears it back within this word error rate, after up to TTS_RETRIES new tries.
+      TTS_VERIFY_MAX_WER: ${TTS_VERIFY_MAX_WER:-0.15}
+      TTS_RETRIES: ${TTS_RETRIES:-2}
       # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
       OPENBAO_URL: ${OPENBAO_URL:-http://openbao:8200}
       OPENBAO_OWNS_ROOT: ${OPENBAO_OWNS_ROOT:-true}
+      # Where verifiers read this instance's revocation lists; the defaults suit a single instance (http://app:8000/...).
+      PKI_CRL_URL: ${PKI_CRL_URL:-}
+      PKI_ROOT_CRL_URL: ${PKI_ROOT_CRL_URL:-}
       BAO_APP_ROLE_ID: ${BAO_APP_ROLE_ID:?run scripts/init-env.sh}
       BAO_APP_SECRET_ID: ${BAO_APP_SECRET_ID:?run scripts/init-env.sh}
       TRUST_ROOTS: ${TRUST_ROOTS:-}
       BAO_FEDERATION_URL: ${BAO_FEDERATION_URL:-}
       BAO_FEDERATION_ROLE_ID: ${BAO_FEDERATION_ROLE_ID:-}
       BAO_FEDERATION_SECRET_ID: ${BAO_FEDERATION_SECRET_ID:-}
+    volumes:
+      # Certificate of this province's CA signed by a root outside VNeGov (docs/guides/thay-goc-tin-cay.md); empty when unused.
+      - ${PROVINCE_CA_CERT_FILE:-/dev/null}:/run/province-ca.pem:ro
     ports:
       - "${APP_PORT:-8000}:8000"
     depends_on:

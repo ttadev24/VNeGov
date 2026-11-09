@@ -82,11 +82,16 @@ export async function issue(job, vars, io = defaultIo) {
   const issuedAt = new Date()
   const expiresAt = certificateExpiry(issuedAt, months)
   const generated = randomUUID()
-  const pdf = await renderConfirmation({
+  // The name and position come from the officer's token when the sign step was approved; the username is the fallback.
+  const approver = { username: String(vars.signed_by), name: String(vars.signed_by_name || vars.signed_by), title: vars.signed_by_title ? String(vars.signed_by_title) : null }
+  const rendered = await renderConfirmation({
     id: generated, wardName: ward.name.toUpperCase(), holder: { fullName: holderName, birthDate },
     title: template.title, body: template.body({ holderName, birth: formatDate(birthDate), wardName: ward.name }),
-    issuedAt, expiresAt, approvedBy: String(vars.signed_by),
+    issuedAt, expiresAt, approvedBy: approver.name, signing: { approver, signedAt: issuedAt },
   })
+  // A certificate is never issued unsigned. The ledger hash below is that of the file after both signatures.
+  if (!io.sign) throw new Error('no document signer is configured')
+  const pdf = await io.sign({ pdf: rendered, approver, ward: { code: String(vars.wardCode), name: ward.name }, signedAt: issuedAt })
   // Stored before the ledger row so a listed document always has its file. On a retry the ledger returns the
   // first id and that PDF stays; this one is left unused under its own key.
   await io.putFile(`documents/${generated}.pdf`, pdf, 'application/pdf')
@@ -108,6 +113,9 @@ async function findIssued(job) {
   const [doc] = await gw(await bffToken(), `/data/documents?process_instance_id=eq.${encodeURIComponent(job.processInstanceId)}&select=id`)
   return doc?.id ?? null
 }
+
+// `sign` is the document signer (docSigning.js); it exists only once the certificate tree is ready.
+export const issueSteps = (sign) => ({ findIssued, issue: (job, vars) => issue(job, vars, { ...defaultIo, sign }) })
 
 export function issueHandler(log, steps = { findIssued, issue }) {
   return async (job, vars) => {

@@ -86,7 +86,7 @@ const tamper = (gz) => {
 }
 
 // In-memory stand-in for the gateway: reads filter on `col=eq.value`, POSTs upsert on the table's key.
-function world({ sources = {}, services = [], installations = [], packages = [], trusted = [], files = {}, catalogs = [], articles, pki } = {}) {
+function world({ sources = {}, services = [], installations = [], packages = [], trusted = [], files = {}, catalogs = [], articles, pki, crl } = {}) {
   const calls = []
   const events = []
   const stored = new Map(Object.entries(files))
@@ -97,6 +97,7 @@ function world({ sources = {}, services = [], installations = [], packages = [],
   const keys = { packages: ['code', 'publisher_id', 'version'], services: ['code'], installations: ['service_code'], trusted_publishers: ['id'], package_sources: ['url'] }
   const tables = {
     law_articles: articles ?? [ARTICLE],
+    laws: [],
     services,
     installations,
     packages,
@@ -167,6 +168,7 @@ function world({ sources = {}, services = [], installations = [], packages = [],
     },
     log: { error: (...args) => errors.push(args) },
     pki: pki ?? (() => ({ rootPems: ROOTS, signer: SIGNERS[process.env.INSTANCE_ID ?? 'hcm'] })),
+    crl,
   })
   return { calls, events, stored, errors, bpmn, sync, faults, tables, store }
 }
@@ -267,6 +269,49 @@ test('an expired certificate blocks a first install but not a rollback to a held
   })
   assert.deepEqual(await w.store.rollback(CODE, 'quantri'), { ref: REF })
   assert.deepEqual([w.tables.installations[0].package_ref, w.events.map((e) => e.kind)], [REF, ['quay-lai']])
+})
+
+test('a revoked certificate blocks a first install and the refusal reaches the ledger', async () => {
+  const revokedAt = new Date('2026-11-02T03:00:00Z')
+  const asked = []
+  const crl = { check: async (chain) => { asked.push(Object.keys(chain)); return { state: 'revoked', name: HCM_CN, revokedAt } } }
+  const w = world({ sources: nationalSource(), crl })
+  const message = `Chứng thư của ${HCM_CN} đã bị thu hồi ngày 02/11/2026.`
+  await assert.rejects(w.store.install({ upload: DEFAULT_PROVINCE }, 'quantri', {}), (e) => e.status === 400 && e.message === message)
+  assert.deepEqual([writesTo(w.calls, NOTHING), refused(w).map((e) => e.reason)], [[], [message]])
+  assert.deepEqual(asked[0], ['leaf', 'ca', 'root'])
+})
+
+test('a list nobody can read lets the install go on and marks the signer as not checked', async () => {
+  const w = world({ sources: { ...hcmSource(), ...nationalSource() }, crl: { check: async () => ({ state: 'unknown' }) } })
+  assert.equal((await w.store.install({ ref: REF }, 'quantri', {})).ref, REF)
+  assert.equal(w.tables.packages.find((p) => p.publisher_id === 'hcm').signer.cn, HCM_CN)
+})
+
+test('available signature: carries the revocation state of the signer, asked once per chain', async () => {
+  const revokedAt = new Date('2026-11-02T03:00:00Z')
+  let asked = 0
+  const crl = { check: async () => { asked += 1; return { state: 'revoked', name: HCM_CN, revokedAt } } }
+  const w = world({ crl, catalogs: [source('a', 'dong-nai', [entry(DN_REF, { chain: dongNaiKey.chainPem }), entry(`${CODE}/dong-nai@1.1.0`, { chain: dongNaiKey.chainPem })])] })
+  const rows = await w.store.available('')
+  assert.deepEqual(rows.map((r) => r.signature.revocation), Array(2).fill({ state: 'revoked', revokedAt: revokedAt.toISOString() }))
+  assert.equal(asked, 1)
+})
+
+test('available signature: a list that fails to load is shown as unknown, and no list as nothing', async () => {
+  const catalogs = [source('a', 'dong-nai', [entry(DN_REF, { chain: dongNaiKey.chainPem })])]
+  const failing = world({ catalogs, crl: { check: async () => { throw new Error('boom') } } })
+  assert.deepEqual((await sigOf(failing, DN_REF)).signature.revocation, { state: 'unknown' })
+  assert.equal('revocation' in (await sigOf(world({ catalogs }), DN_REF)).signature, false)
+})
+
+test('an install whose list could not be read says so in the ledger; a checked one adds no note', async () => {
+  const unknown = world({ sources: { ...hcmSource(), ...nationalSource() }, crl: { check: async () => ({ state: 'unknown' }) } })
+  await unknown.store.install({ ref: REF }, 'quantri', {})
+  assert.match(unknown.events.find((e) => e.kind === 'cai').reason, /Không đọc được danh sách thu hồi/)
+  const ok = world({ sources: { ...hcmSource(), ...nationalSource() }, crl: { check: async () => ({ state: 'ok' }) } })
+  await ok.store.install({ ref: REF }, 'quantri', {})
+  assert.equal(ok.events.find((e) => e.kind === 'cai').reason, null)
 })
 
 test('obtain moves past a mirror copy whose certificate expired', async () => {
@@ -1012,6 +1057,19 @@ test('releasing a seeded service with a stored national package links it', async
   assert.equal(w.tables.installations[0].national_ref, NATIONAL_REF)
   assert.equal(w.tables.services[0].status, 'xuat-ban')
   assert.equal(w.calls.some((c) => c.label.startsWith('download')), false)
+})
+
+test('a release carries the cited laws as nguon/*.pdf and the package still reads back', async (t) => {
+  asInstance(t, 'hcm')
+  const article = { id: 'luat-chung-thuc/dieu-5', law_slug: 'luat-chung-thuc', number: 5, title: 'Thẩm quyền', text: 'Điều 5. Thẩm quyền chứng thực bản sao từ bản chính.' }
+  const law = { slug: 'luat-chung-thuc', number: '23/2015/NĐ-CP', title: 'Về chứng thực', issuer: 'Chính phủ', effective_from: '2015-03-01', source_url: 'https://example.invalid/nd-23' }
+  const w = world({ ...heldNational(), articles: [article], services: [{ code: CODE, status: 'xuat-ban', jsonld: SEEDED, draft: null }] })
+  w.tables.laws.push(law)
+  await w.store.release({ ...SEEDED, legislation: [article.id] }, 'quantri')
+  const { files } = signed(w)
+  const pdf = files.get('nguon/luat-chung-thuc.pdf')
+  assert.equal(pdf.subarray(0, 5).toString(), '%PDF-')
+  assert.deepEqual([...files.keys()].filter((n) => n.startsWith('nguon/')), ['nguon/luat-chung-thuc.pdf'])
 })
 
 test('release signs with the instance signer and installs', async (t) => {

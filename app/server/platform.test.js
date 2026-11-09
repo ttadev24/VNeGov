@@ -19,11 +19,38 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { getFile, putFile } from './platform.js'
+import { bffToken, ensureBucket, getFile, putFile, setCredentials } from './platform.js'
 
 test('storage refuses keys with dot, empty or encoded-separator segments before any request', async () => {
   for (const key of ['x/..', './documents%2Fa.pdf', '%2E/documents%2Fa.pdf', 'x/..%2Fdocuments%2Fa.pdf', 'a//b', '', 'a/%E0']) {
     await assert.rejects(getFile(key), (e) => e.status === 404, key)
     await assert.rejects(putFile(key, Buffer.from('x'), 'text/plain'), (e) => e.status === 404, key)
   }
+})
+
+test('without the secrets from OpenBao nothing calls storage or asks for a service token', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => assert.fail('no request before the secrets are loaded'))
+  await assert.rejects(putFile('documents/a.pdf', Buffer.from('x'), 'application/pdf'), /OpenBao/)
+  await assert.rejects(ensureBucket(), /OpenBao/)
+  await assert.rejects(bffToken(), /OpenBao/)
+})
+
+test('incomplete secrets are refused', () => {
+  assert.throws(() => setCredentials({ bffClientSecret: 'a', s3AccessKey: 'b', s3SecretKey: '' }), /chưa đủ/)
+})
+
+test('storage calls are signed with the S3 identity and the key is escaped in the path', async (t) => {
+  setCredentials({ bffClientSecret: 'bff', s3AccessKey: 'AK', s3SecretKey: 'SK' })
+  const sent = []
+  t.mock.method(globalThis, 'fetch', async (url, opts) => { sent.push({ url, ...opts }); return new Response('ok', { status: 200 }) })
+  await putFile('abc/Giấy tờ.pdf', Buffer.from('x'), 'application/pdf')
+  await getFile('documents/a.pdf')
+  await ensureBucket()
+  assert.equal(sent[0].url, 'http://storage:8333/attachments/abc/Gi%E1%BA%A5y%20t%E1%BB%9D.pdf')
+  assert.deepEqual(sent.map((s) => s.method), ['PUT', 'GET', 'PUT'])
+  for (const s of sent) {
+    assert.match(s.headers.Authorization, /^AWS4-HMAC-SHA256 Credential=AK\/\d{8}\/us-east-1\/s3\/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/)
+    assert.ok(!JSON.stringify(s.headers).includes('SK'))
+  }
+  assert.equal(sent[0].headers['Content-Type'], 'application/pdf')
 })

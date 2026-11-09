@@ -519,4 +519,73 @@ post "$HCM" "$hcm" /packages/install "{\"ref\":\"$NGOAI_REF\",\"overwrite\":true
 check "TP.HCM installs the outside package from the mirror" true "$(finished "$work/install-ngoai-hcm.ndjson")"
 
 stack quoc-gia stop
+
+# M03 (spec 13.3, 13.7): a certificate TP.HCM signed is checked in Đồng Nai by its signatures alone, with the national source stopped.
+hcm_an=$(token 8180 dan.an hcm)
+cform=$(get "$HCM" "$hcm_an" /services | jq -c '.[] | select(.code == "1.004873")')
+cvalues=$(jq -c '[.form[] | select(.writable)] | map({key: .id, value: (if .type == "date" then "1990-05-01" elif .type == "enum" then .enumValues[0].id else "Nguyễn Thị Ánh Tuyết" end)}) | from_entries' <<<"$cform")
+doc_before=$(get "$HCM" "$hcm_an" /documents | jq -r '.[0].id // ""')
+cpid=$(post "$HCM" "$hcm_an" /requests "{\"serviceCode\":\"1.004873\",\"wardCode\":\"26740\",\"values\":$cvalues}" | jq -r .processInstanceId)
+hcm_task() { # user pid key: waits up to 3 minutes for this task of the request
+  local t
+  for _ in $(seq 90); do
+    t=$(get "$HCM" "$(token 8180 "$1" hcm)" /tasks | jq -r --arg p "$2" --arg k "$3" '.[]? | select(.processInstanceId == $p and .taskDefinitionKey == $k) | .id')
+    [ -n "$t" ] && { echo "$t"; return; }
+    sleep 2
+  done
+}
+hcm_forward() { send "$HCM" "$(token 8180 "$1" hcm)" "/tasks/$(hcm_task "$1" "$cpid" "$2")" '{"decision":"chuyen-tiep"}'; } # user step
+# The seeded 1.004873 runs five steps (app/data/services/1.004873.jsonld).
+check "TP.HCM: the front desk receives the request" 200 "$(hcm_forward motcua.saigon nhan-ho-so)"
+check "TP.HCM: the clerks pass it to be signed" "200 200 200" "$(hcm_forward congchuc.saigon kiem-tra) $(hcm_forward congchuc.saigon tham-dinh) $(hcm_forward congchuc.saigon trinh-ky)"
+check "TP.HCM: the leader signs it" 200 "$(send "$HCM" "$(token 8180 lanhdao.saigon hcm)" "/tasks/$(hcm_task lanhdao.saigon "$cpid" ky)" '{"decision":"duyet"}')"
+cdoc=""
+for _ in $(seq 30); do
+  cdoc=$(get "$HCM" "$hcm_an" /documents | jq -r '.[0].id // ""')
+  [ -n "$cdoc" ] && [ "$cdoc" != "$doc_before" ] && break
+  sleep 2
+done
+check "TP.HCM: the certificate is issued" true "$([ -n "$cdoc" ] && [ "$cdoc" != "$doc_before" ] && echo true || echo false)"
+curl -s -H "Authorization: Bearer $hcm_an" "$HCM/api/documents/$cdoc/pdf" -o "$work/giay-hcm.pdf"
+verify_at() { curl -s -X POST -H 'Content-Type: application/pdf' --data-binary "@$2" "$1/public/verify-pdf"; }
+dn=$(verify_at "$DONG_NAI" "$work/giay-hcm.pdf")
+check "Đồng Nai: the TP.HCM certificate is valid by its signatures alone" hop-le "$(jq -r .verdict <<<"$dn")"
+check "Đồng Nai: it names the TP.HCM approver and ward" "nguoi-ky:hcm|co-quan:hcm" "$(jq -r '[.signatures[] | "\(.role):\(.instanceId)"] | join("|")' <<<"$dn")"
+check "Đồng Nai: the simulated root is named" "Gốc tin cậy mô phỏng" "$(jq -r .label <<<"$dn")"
+cp "$work/giay-hcm.pdf" "$work/giay-hcm-sua.pdf"; printf '\377' | dd of="$work/giay-hcm-sua.pdf" bs=1 seek=100 conv=notrunc 2>/dev/null
+check "Đồng Nai: one changed byte is not valid" khong-hop-le "$(jq -r .verdict <<<"$(verify_at "$DONG_NAI" "$work/giay-hcm-sua.pdf")")"
+
+# M03 (spec 13.8): revoking TP.HCM's certificates. Only what Đồng Nai has not trusted yet is refused; a list nobody can read only warns.
+hcm_file=$(curl -s --max-time 30 "$HCM/packages/catalog.jsonld" | jq -r --arg ref "$HCM_NEXT_REF" '."dcat:dataset"[] | select(."x:ref" == $ref) | ."dcat:distribution"."dcat:downloadURL"')
+curl -sf --max-time 60 "$HCM/packages/$hcm_file" -o "$work/hcm-next.tar.gz"
+check "Đồng Nai still verifies the TP.HCM certificate before any revocation" hop-le "$(jq -r .verdict <<<"$(verify_at "$DONG_NAI" "$work/giay-hcm.pdf")")"
+
+./scripts/thu-hoi.sh hcm co-quan-hcm-26740 >/dev/null
+for _ in $(seq 20); do # the list is read again at most 30 seconds after it was cached
+  verdict=$(jq -r .verdict <<<"$(verify_at "$DONG_NAI" "$work/giay-hcm.pdf")")
+  [ "$verdict" = khong-hop-le ] && break
+  sleep 3
+done
+check "Đồng Nai no longer accepts a certificate signed by the revoked ward agency" khong-hop-le "$verdict"
+check "it says which certificate was revoked" true "$(verify_at "$DONG_NAI" "$work/giay-hcm.pdf" | jq '.messages[0] | test("^Chứng thư của UBND .* đã bị thu hồi ngày [0-9]{2}/[0-9]{2}/[0-9]{4}$")')"
+
+./scripts/thu-hoi.sh hcm nha-phat-hanh-hcm >/dev/null
+sleep 31 # past the cache, so the next install reads the new list
+refused_before=$(refusals)
+post "$DONG_NAI" "$dongnai" /packages/install "{\"ref\":\"$HCM_NEXT_REF\"}" > "$work/revoked.ndjson"
+revoked_reply=$(tail -1 "$work/revoked.ndjson" | jq -r '.message // ""')
+check "Đồng Nai refuses a new TP.HCM package once the publisher certificate is revoked" true "$([[ $revoked_reply == "Chứng thư của $HCM_CN đã bị thu hồi ngày "* ]] && echo true || echo false)"
+check "the ledger records the revocation refusal" "$((refused_before + 1))|$revoked_reply" "$(refusals)|$(last_refusal)"
+check "the refused package was not installed" 0 "$(sql dong-nai "select count(*) from api.installations where package_ref = '$HCM_NEXT_REF'")"
+check "ledger chain holds after the revocation refusal" true "$(sql dong-nai "select api.verify_package_ledger() ->> 'ok'")"
+
+# TP.HCM's app serves the list; with it stopped and Đồng Nai's copy gone (restart), the list cannot be read: a warning, not a refusal.
+stack hcm stop app >/dev/null 2>&1
+stack dong-nai restart app >/dev/null 2>&1
+wait_ready dong-nai "$DONG_NAI" 8280 quantri.dongnai
+dongnai=$(token 8280 quantri.dongnai dong-nai)
+upload "$DONG_NAI" "$dongnai" "$work/hcm-next.tar.gz" > "$work/unread.ndjson"
+check "with the list unreadable the install goes on (a warning, not a block)" true "$(finished "$work/unread.ndjson")"
+check "the package is installed" 1 "$(sql dong-nai "select count(*) from api.installations where package_ref = '$HCM_NEXT_REF'")"
+
 echo "PASS: Đồng Nai installed $HCM_REF in $ms ms with the national source stopped, then upgraded, rolled back and removed it"

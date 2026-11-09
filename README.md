@@ -34,7 +34,7 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hàn
 
 1. **Trả lời bắt buộc có căn cứ:** mỗi khẳng định về giấy tờ, lệ phí, thời hạn gắn với một Điều luật hoặc thủ tục vừa truy xuất; BFF kiểm tra trích dẫn và mọi con số, không đạt thì trả đúng câu "Tôi chưa có căn cứ để trả lời, đã chuyển câu hỏi cho cán bộ." và chuyển câu hỏi cho cán bộ.
 2. **Không đoán phường:** địa danh được tra bằng dữ liệu địa giới trước khi gọi LLM. Phường cũ bị chia thì liệt kê các phường mới (đánh dấu phường mặc định) để người dân tự chọn; tên trùng thì hỏi lại quận, huyện.
-3. **AI không duyệt hồ sơ:** AI chỉ ghi chú và cảnh báo kèm căn cứ; Một cửa tiếp nhận (hoặc trả lại bổ sung) rồi trả kết quả; công chức thẩm định (chuyển bước tiếp theo, cần xác minh, yêu cầu bổ sung hoặc từ chối); lãnh đạo ký duyệt hoặc trả về kèm lý do.
+3. **AI không duyệt hồ sơ:** AI chỉ ghi chú và cảnh báo kèm căn cứ; Một cửa tiếp nhận rồi trả kết quả; công chức thẩm định (chuyển bước tiếp theo, cần xác minh, yêu cầu bổ sung hoặc từ chối); lãnh đạo ký duyệt hoặc trả về kèm lý do.
 4. **Thủ tục mới không cần lập trình:** trình thiết kế sinh biểu mẫu, luồng Flowable, URI dữ liệu liên kết và chỉ mục cho trợ lý ngay khi xuất bản.
 
 **3. Có dễ triển khai không?** Một lệnh cài (`./scripts/init-env.sh && docker compose up -d`), mô hình AI chạy cục bộ (không gửi câu hỏi của người dân ra ngoài), đã cài sạch và chạy thử trên `linux/amd64`; mọi image đều có bản `linux/arm64` nhưng chưa chạy thử trên máy arm64 (xem danh sách kiểm tra trong [ADR 0011](docs/adr/0011-arm64-va-mo-hinh.md)). Dữ liệu địa giới, điều luật và thủ tục nằm trong kho mã dưới dạng tệp có nguồn, nạp lại được.
@@ -98,7 +98,7 @@ BFF (Fastify, :8000) ──token người dùng──▶ /data      (RLS theo ng
 - **Trợ lý** (`POST /public/ask`, không cần đăng nhập, giới hạn 10 câu/phút/IP, hàng đợi LLM ở BFF): bước địa danh chạy trước LLM; câu trả lời chỉ dùng các đoạn vừa truy xuất (Điều luật chia theo khoản, mô tả thủ tục, địa giới); trích dẫn hiện thành liên kết tới URI của Điều luật hoặc thủ tục. Câu hỏi chuyển cán bộ nằm ở tab "Câu hỏi chuyển đến" của cán bộ.
 - **Nộp hồ sơ:** nút "Tạo hồ sơ" mở biểu mẫu của thủ tục, trợ lý điền sẵn từ lời kể; người dân sửa rồi gửi. Thủ tục `noi-cu-tru` vào hàng việc của phường nơi cư trú, `bat-ky` (chứng thực) người dân tự chọn phường.
 - **Ba vai ở phường** (`/can-bo`): hồ sơ đi qua `mot-cua` (tiếp nhận, trả kết quả), `cong-chuc` (thẩm định kèm cột "AI lưu ý" và căn cứ ở bước Công chức đầu tiên; yêu cầu bổ sung, từ chối, chuyển xác minh) và `lanh-dao` (ký duyệt, hoặc trả về bước trước kèm lý do); chỉ `lanh-dao` thu hồi giấy, chỉ `mot-cua` nhận câu hỏi chuyển đến. Mỗi người chỉ thấy việc của vai mình ở phường mình. Mỗi việc có đồng hồ hạn tính theo giờ làm việc: "Còn 5 giờ", đổi sang màu cảnh báo khi còn không quá 1 giờ làm việc, "Quá hạn 1 giờ" màu đỏ. Hạn đọc từ luồng khai báo trong `luong.yaml` của thủ tục (xem [docs/architecture.md](docs/architecture.md)).
-- **Luồng từ 3 đến 12 bước:** mỗi bước có mã, tên, vai và số giờ. Bước đầu là Một cửa; phải có ít nhất một bước Lãnh đạo, bước Lãnh đạo cuối cùng là bước ký duyệt; trước bước ký có ít nhất một bước Công chức; sau bước ký chỉ có bước Một cửa (thiếu thì hệ thống tự thêm bước trả kết quả 0 giờ); tổng giờ đường chính không vượt thời hạn luật. Mỗi vai có nút theo loại bước: chuyển bước tiếp theo, trả về bước ngay trước, trả lại để bổ sung (hồ sơ quay về đúng bước đã yêu cầu), từ chối (chỉ bước Công chức), cần xác minh (ở bước Công chức gắn nhánh `xac_minh`). Người ký duyệt không được là người vừa xử lý bước ngay trước, nên phường chỉ có một tài khoản Lãnh đạo thì không dùng hai bước Lãnh đạo liền nhau. Thủ tục mẫu 1.004873 chạy năm bước (Nhận hồ sơ, Kiểm tra, Thẩm định, Trình ký, Ký) với nhánh xác minh ở bước Thẩm định; ba thủ tục mẫu còn lại giữ ba bước mặc định.
+- **Luồng từ 3 đến 12 bước:** mỗi bước có mã, tên, vai và số giờ. Bước đầu là Một cửa; phải có ít nhất một bước Lãnh đạo, bước Lãnh đạo cuối cùng là bước ký duyệt; trước bước ký có ít nhất một bước Công chức; sau bước ký chỉ có bước Một cửa (thiếu thì hệ thống tự thêm bước trả kết quả 0 giờ); tổng giờ đường chính không vượt thời hạn luật. Mỗi vai có nút theo loại bước: chuyển bước tiếp theo, trả về bước ngay trước, trả lại để bổ sung (mọi bước Công chức trước bước ký; Một cửa không trả lại bổ sung; hồ sơ quay về đúng bước đã yêu cầu), từ chối (chỉ bước Công chức), cần xác minh (ở bước Công chức gắn nhánh `xac_minh`). Người ký duyệt không được là người vừa xử lý bước ngay trước, nên phường chỉ có một tài khoản Lãnh đạo thì không dùng hai bước Lãnh đạo liền nhau. Thủ tục mẫu 1.004873 chạy năm bước (Nhận hồ sơ, Kiểm tra, Thẩm định, Trình ký, Ký) với nhánh xác minh ở bước Thẩm định; ba thủ tục mẫu còn lại giữ ba bước mặc định.
 - **Kết quả:** thủ tục xác nhận tình trạng hôn nhân sinh PDF có mã QR, giá trị 6 tháng (NĐ 123/2015 Điều 23); mỗi lần cấp và thu hồi là một sự kiện trong sổ chỉ thêm `api.document_events` (chuỗi băm SHA-256, trigger chặn sửa và xóa). Trang công khai `/v/<mã>` báo Hợp lệ / Hết hạn / Đã thu hồi và chỉ lộ họ tên viết tắt. Ba thủ tục còn lại cho kết quả là trạng thái hồ sơ, không sinh giấy giả lập bản chính hộ tịch.
 - **Trình thiết kế** (`/thiet-ke`): rào chắn không cho xuất bản thủ tục thiếu giấy tờ bắt buộc hoặc thiếu căn cứ có trong kho điều luật; lưu nháp không gỡ bản đang chạy; xuất bản là có ngay trong danh mục, biểu mẫu, URI và câu trả lời của trợ lý.
 
@@ -119,7 +119,7 @@ Instance cài sạch bằng lệnh ở mục "Cài đặt và chạy" không có
 ## Yêu cầu
 
 - Docker 24+ và Docker Compose v2.24.4+, `linux/amd64` (đã kiểm); `linux/arm64` chưa chạy thử, xem ADR 0011
-- Khoảng 10 GB RAM trống
+- Khoảng 12 GB RAM trống (dịch vụ nhận giọng nói `asr` dùng khoảng 200 MB, giới hạn 1 GB, đổi bằng `ASR_MEM_LIMIT`; dịch vụ đọc to `tts` dùng khoảng 1,9 GiB, giới hạn 3 GB, đổi bằng `TTS_MEM_LIMIT`)
 - GPU NVIDIA (khuyến nghị, từ 4 GB VRAM) và NVIDIA Container Toolkit. Không có GPU thì mô hình chạy bằng CPU, chậm hơn nhiều.
 - `curl`, `jq` (chỉ cần cho các script kiểm tra)
 
@@ -134,8 +134,9 @@ docker compose up -d       # dựng Tầng 1 + Tầng 2
 cd app && npm ci && npm test
 ```
 
-Lần chạy đầu cần tải image và hai mô hình (`qwen3:4b-instruct`, `bge-m3`, tổng khoảng 4 GB); Flowable khởi động khoảng 1 phút, lần đầu ứng dụng còn tính embedding cho toàn bộ điều luật và địa giới.
+Lần chạy đầu cần tải image và hai mô hình (`qwen3:4b-instruct`, `bge-m3`, tổng khoảng 4 GB); build ảnh `asr` tải thêm mô hình Gipformer (khoảng 73 MB) và build ảnh `tts` tải ba bộ mô hình VieNeu-TTS và codec (khoảng 0,8 GB), cùng các gói Python của hai ảnh (đều kiểm hash); Flowable khởi động khoảng 1 phút, lần đầu ứng dụng còn tính embedding cho toàn bộ điều luật và địa giới.
 Chỉ chạy Tầng 1: `docker compose -f docker-compose.yml up -d`.
+Tắt nhận giọng nói và đọc to (máy yếu, hoặc không cần micro và loa): thêm `:compose.no-voice.yml` vào cuối `COMPOSE_FILE` trong `.env`. Ứng dụng vẫn chạy, ô hỏi chỉ không có nút micro, câu trả lời không được đọc to.
 Máy đã có `.env` từ trước: chạy lại `./scripts/init-env.sh` một lần trước `docker compose up -d`. Lệnh chỉ thêm biến còn thiếu (như `OPENBAO_SEAL_KEY`, `BAO_APP_ROLE_ID`) và giữ nguyên mọi giá trị bạn đã có. Hạt khoá ký gói và khoá công khai của Bộ còn sót trong `.env` cũ thì vô hại, không ai đọc nữa: gói nay ký bằng khoá trong OpenBao.
 Kiểm thử liên thông nhiều instance (`./scripts/test-federation.sh`) dựng ba stack và **xoá dữ liệu** của `hcm` và `dong-nai`, nên không nằm trong các lệnh trên: xem [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md).
 
@@ -153,7 +154,9 @@ Realm Keycloak và dữ liệu khởi tạo chỉ được nạp khi volume còn
 
 ### Tài khoản thử
 
-Mật khẩu của mọi tài khoản thử là giá trị `DEMO_USER_PASSWORD` trong `.env` (do `scripts/init-env.sh` sinh ngẫu nhiên); tài khoản khai báo trong `platform/keycloak/realm-vnegov.json`.
+Mật khẩu của mọi tài khoản thử là giá trị `DEMO_USER_PASSWORD` trong `.env` (do `scripts/init-env.sh` sinh ngẫu nhiên); tài khoản khai báo trong `platform/keycloak/realm-vnegov.json`. Trang đăng nhập của Keycloak liệt kê các tài khoản đó theo vai (theme ở `platform/keycloak/theme/`): bấm vào một tài khoản để điền sẵn tên đăng nhập, mật khẩu tự nhập. Trang không in mật khẩu.
+
+Để có sẵn một tháng làm việc mô phỏng (4 thủ tục đã đóng gói, 28 hồ sơ ở mọi bước của luồng ba vai với đồng hồ đúng hạn, sắp hết hạn và quá hạn, giấy đã cấp và đã thu hồi, câu hỏi chuyển đến), chạy `./scripts/seed-demo.py` sau khi stack đã lên (cần `python3`; `ENV_FILE=.env.hcm` cho stack khác, `SEED_FORCE=1` để thêm vào stack đã có hồ sơ). Người và số giấy tờ trong đó là bịa, không có dữ liệu công dân thật.
 
 | User | Vai trò |
 |---|---|
@@ -193,12 +196,21 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 | Tệp | Nội dung |
 |---|---|
 | `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git; danh sách đầy đủ các biến và giá trị mặc định ở `.env.example`. `LLM_MODEL`, `EMBED_MODEL`, `LLM_URL` đổi mô hình hoặc dùng máy chủ tương thích OpenAI khác; `OLLAMA_NUM_PARALLEL` và `LLM_CONCURRENCY` (mặc định 1, luôn đặt bằng nhau) |
+| `.env`: `ASR_THREADS`, `ASR_MEM_LIMIT` | Nhận giọng nói (Gipformer chạy bằng sherpa-onnx, [ADR 0016](docs/adr/0016-giong-noi-tai-cho.md)): số luồng CPU (`4`) và giới hạn bộ nhớ của container (`1g`) |
+| `.env`: `ASR_URL`, `ASR_CONCURRENCY`, `VOICE_MAX_WAIT_SECONDS` | Địa chỉ dịch vụ nhận giọng nói (mặc định `http://asr:8080`, cùng API với `voice/asr/server.py`), số lượt nhận giọng chạy cùng lúc (`1`), và số giây một lượt được chờ tới lượt trước khi người dùng nhận "Hệ thống đang bận" (`30`). Hàng đợi này tách khỏi hàng LLM |
+| `.env`: `TTS_MODEL`, `TTS_VOICE`, `TTS_THREADS`, `TTS_MEM_LIMIT` | Đọc to (VieNeu-TTS v3 chạy bằng onnxruntime, [ADR 0016](docs/adr/0016-giong-noi-tai-cho.md)): mô hình `turbo` (mặc định, 48 kHz) hoặc `nano` (nhẹ hơn, kém hơn), tên giọng (để trống thì dùng giọng mặc định của mô hình: "Adam bựa" cho `turbo`, "Adam" cho `nano`; tên không có trong mô hình thì dịch vụ không khởi động), số luồng CPU (`4`) và giới hạn bộ nhớ của container (`3g`) |
+| `.env`: `TTS_URL`, `TTS_CONCURRENCY`, `TTS_VERIFY_MAX_WER`, `TTS_RETRIES` | Địa chỉ dịch vụ đọc to (mặc định `http://tts:8080`, cùng API với `voice/tts/server.py`), số câu đọc cùng lúc (`1`), tỉ lệ từ sai tối đa khi `asr` nghe lại câu vừa đọc (`0.15`) và số lần đọc lại một câu nghe không khớp (`2`). Hàng đợi này tách khỏi hàng LLM và hàng `asr` |
 | `.env`: `PUBLIC_URL` | Địa chỉ in vào mã QR và gốc của URI dữ liệu liên kết (`${PUBLIC_URL}/id/...`), mặc định `http://localhost:8000`. Đổi xong chạy `docker compose up -d` |
+| `.env`: `VERIFY_PDF_MAX_MB` | Dung lượng tối đa của tệp PDF thả vào "Kiểm tệp PDF" ở trang kiểm chứng, mặc định `5` (MB) |
+| `.env`: `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Danh tính của ứng dụng trên S3 (SeaweedFS), chỉ chạm được bucket `attachments`. `scripts/init-env.sh` sinh; bắt buộc. OpenBao chép chúng cùng `BFF_CLIENT_SECRET` vào `kv/app` ở lần khởi tạo đầu, và ứng dụng đọc từ đó. **Nâng cấp từ bản trước:** KV chỉ được ghi ở lần khởi tạo đầu, nên cần tạo lại stack (`docker compose down -v`; mất dữ liệu demo và cây chứng thư cũ) |
+| `.env`: `BAO_REVOKE_ROLE_ID`, `BAO_REVOKE_SECRET_ID` | AppRole chỉ để thu hồi chứng thư, dùng bởi `scripts/thu-hoi.sh` ([hướng dẫn](docs/guides/thu-hoi-chung-thu.md)). `scripts/init-env.sh` sinh; ứng dụng không nhận chúng |
+| `.env`: `PKI_CRL_URL`, `PKI_ROOT_CRL_URL` | Địa chỉ ghi vào chứng thư để bên kiểm đọc danh sách thu hồi. Mặc định `http://app:8000/pki/crl/tinh.crl` và `.../goc.crl` (một instance); `compose.instance.yml` và `compose.source.yml` đặt địa chỉ trên mạng liên thông |
 | `.env`: `OPENBAO_SEAL_KEY` | Khoá mở két OpenBao (base64, 32 byte). `scripts/init-env.sh` sinh; bắt buộc. Mất khoá thì két không mở lại được ([ADR 0014](docs/adr/0014-openbao.md)) |
 | `.env`: `BAO_APP_ROLE_ID`, `BAO_APP_SECRET_ID` | AppRole để ứng dụng đăng nhập OpenBao. `scripts/init-env.sh` sinh; bắt buộc |
 | `.env`: `OPENBAO_OWNS_ROOT` | `true` (mặc định) nếu instance này giữ gốc CA mô phỏng; `false` ở tỉnh. Chỉ có tác dụng lúc OpenBao khởi tạo lần đầu |
 | `.env`: `OPENBAO_URL` | Địa chỉ OpenBao của chính instance, mặc định `http://openbao:8200`; `compose.instance.yml` đặt `http://openbao-<INSTANCE_ID>:8200` |
 | `.env`: `TRUST_ROOTS` | Gốc tin cậy (base64 của DER, ngăn bằng dấu phẩy). Mặc định trống: dùng gốc trong OpenBao của chính instance. `scripts/init-instance.sh` điền gốc của quoc-gia cho `.env.hcm`, `.env.dong-nai` |
+| `.env`: `PROVINCE_CA_CERT_FILE` | Đường dẫn tệp PEM chứng thư CA của tỉnh do một gốc ngoài VNeGov ký (mặc định trống: CA do Nguồn quốc gia mô phỏng ký). Dùng cùng `OPENBAO_OWNS_ROOT=false`, `TRUST_ROOTS` và `scripts/goc-ngoai.sh`; xem [thay gốc tin cậy](docs/guides/thay-goc-tin-cay.md) |
 | `.env`: `BAO_FEDERATION_URL`, `BAO_FEDERATION_ROLE_ID`, `BAO_FEDERATION_SECRET_ID` | Chỉ ở tỉnh: OpenBao của Nguồn quốc gia và AppRole để xin ký CA tỉnh. Mặc định trống; `scripts/init-instance.sh` điền. Tỉnh có `OPENBAO_OWNS_ROOT=false` mà thiếu chúng thì không dựng được CA tỉnh |
 | `.env`: `INSTANCE_ID`, `INSTANCE_NAME`, `INSTANCE_PROVINCE_CODE`, `INSTANCE_PROVINCE_NAME`, `INSTANCE_PLACE` | Tỉnh mà instance phục vụ: mã nhà phát hành của gói, tên hiển thị (phải trùng cột tỉnh của `app/data/areas-vn-names.csv`, hoặc là `TP.HCM`), mã và tên tỉnh trong dữ liệu liên kết, địa danh in trong câu của giấy xác nhận. Mặc định `hcm`, `TP.HCM`, `79`, `Thành phố Hồ Chí Minh`, `TP. Hồ Chí Minh` |
 | `.env`: `WORK_HOURS`, `WORK_DAYS`, `WORK_TZ` | Lịch giờ làm việc để tính hạn xử lý hồ sơ. Mặc định `07:30-11:30,13:30-17:00`, `1-5` (thứ Hai là 1, thứ Sáu là 5) và `Asia/Ho_Chi_Minh`. Một ngày làm việc là tổng các khoảng trong ngày (mặc định 7,5 giờ), nên thời hạn `P1D` của thủ tục là 7,5 giờ. Đổi xong chạy `docker compose up -d` |
@@ -214,14 +226,14 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 
 ## Mô hình AI
 
-`qwen3:4b-instruct` (Apache-2.0) và embedding `bge-m3` (MIT) chạy qua Ollama (MIT) trong Docker. Chỉ dùng mô hình có giấy phép OSI; lý do chọn và so sánh: [ADR 0006](docs/adr/0006-ollama-qwen3.md), [ADR 0011](docs/adr/0011-arm64-va-mo-hinh.md).
+`qwen3:4b-instruct` (Apache-2.0) và embedding `bge-m3` (MIT) chạy qua Ollama (MIT) trong Docker. Nhận giọng nói tiếng Việt: Gipformer 1.5 (MIT) chạy bằng sherpa-onnx (Apache-2.0) ngay trên máy, giọng của người dân không rời hệ thống. Đọc to tiếng Việt: VieNeu-TTS v3 Turbo và Nano (Apache-2.0) cùng codec MOSS-Audio-Tokenizer-Nano (Apache-2.0), chạy bằng onnxruntime (MIT) ngay trên máy; thư viện `soxr` (LGPL-2.1-or-later) nâng mẫu cho Nano. Chỉ dùng mô hình có giấy phép OSI; lý do chọn và so sánh: [ADR 0006](docs/adr/0006-ollama-qwen3.md), [ADR 0011](docs/adr/0011-arm64-va-mo-hinh.md).
 
 ## Tài liệu
 
 | Tài liệu | Nội dung |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Sơ đồ ba lớp, luồng token, luồng một hồ sơ từ câu hỏi đến QR, gói thủ tục và Kho |
-| [docs/adr/](docs/adr/) | Quyết định công nghệ: Keycloak, APISIX, PostgREST, SeaweedFS, Flowable, Ollama, sổ ghi PostgreSQL, JSON-LD, RAG có trích dẫn, trình thiết kế thủ tục, ARM64 và chọn mô hình, Next.js, gói thủ tục mở ([0013](docs/adr/0013-goi-thu-tuc-mo.md)), OpenBao ([0014](docs/adr/0014-openbao.md)) |
+| [docs/adr/](docs/adr/) | Quyết định công nghệ: Keycloak, APISIX, PostgREST, SeaweedFS, Flowable, Ollama, sổ ghi PostgreSQL, JSON-LD, RAG có trích dẫn, trình thiết kế thủ tục, ARM64 và chọn mô hình, Next.js, gói thủ tục mở ([0013](docs/adr/0013-goi-thu-tuc-mo.md)), OpenBao ([0014](docs/adr/0014-openbao.md)), ký PAdES ([0015](docs/adr/0015-ky-pades.md)), giọng nói tại chỗ ([0016](docs/adr/0016-giong-noi-tai-cho.md)), nhân vật 3D ([0017](docs/adr/0017-nhan-vat-3d.md)) |
 | [docs/design/2026-11-06-goi-thu-tuc-va-kho-design.md](docs/design/2026-11-06-goi-thu-tuc-va-kho-design.md) | Thiết kế gói thủ tục và Kho: định dạng, chữ ký, liên thông, nâng cấp, kịch bản nghiệm thu |
 | [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md) | Chạy nhiều instance (TP.HCM, Đồng Nai, Nguồn quốc gia) trên một máy và kiểm thử liên thông |
 | [docs/guides/them-quy-trinh.md](docs/guides/them-quy-trinh.md) | Thêm một thủ tục mới bằng trình thiết kế |
@@ -241,16 +253,20 @@ Mã nguồn: Apache License 2.0, xem [LICENSE](LICENSE). Danh sách đầy đủ
 
 - Dữ liệu địa giới `app/data/areas-*.csv`: MIT, bản quyền Tran Ngoc Minh Hieu và cộng sự (khai báo trong `REUSE.toml`, văn bản giấy phép `LICENSES/MIT.txt`).
 - Điều luật và thủ tục: nội dung văn bản quy phạm pháp luật và thông tin thủ tục công khai; tệp tuyển chọn theo Apache-2.0.
-- Thư viện JavaScript (`app/package.json`, cài qua npm): Fastify, @fastify/static, @fastify/rate-limit, jose, pdf-lib, @pdf-lib/fontkit, qrcode, Next.js, React, SortableJS, ESLint (chỉ dùng khi phát triển) (MIT); yaml (ISC); keycloak-js (Apache-2.0). Không dùng bpmn-js/form-js (giấy phép bpmn.io không thuộc OSI).
+- Thư viện JavaScript (`app/package.json`, cài qua npm): Fastify, @fastify/static, @fastify/rate-limit, jose, pdf-lib, @pdf-lib/fontkit, qrcode, Next.js, React, SortableJS, ESLint (chỉ dùng khi phát triển) (MIT); yaml (ISC); pkijs, asn1js (BSD-3-Clause, cùng các thư viện pkijs kéo theo: bytestreamjs BSD-3-Clause, @noble/hashes và @peculiar/utils MIT); keycloak-js (Apache-2.0). Không dùng bpmn-js/form-js (giấy phép bpmn.io không thuộc OSI).
 - Font giấy PDF: Noto Serif (SIL OFL-1.1), `app/Dockerfile` tải từ [notofonts/notofonts.github.io](https://github.com/notofonts/notofonts.github.io) theo commit cố định và kiểm tra `sha256sum -c`. Chạy test ngoài Docker: đặt `FONT_PATH` và `FONT_BOLD_PATH` tới font TTF có tiếng Việt (mặc định `/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf`, không có thì test PDF bị bỏ qua).
 - Két khoá: OpenBao 2.7.2 (MPL-2.0), dùng qua image `openbao/openbao:2.7.2`, [ADR 0014](docs/adr/0014-openbao.md).
 - Máy chủ web tĩnh cho nhà phát hành ngoài gốc trong kiểm thử liên thông: nginx 1.30.6 (BSD-2-Clause), dùng qua image `nginx:1.30.6-alpine` trong `compose.ngoai.yml`.
-- Mô hình: Qwen3-4B-Instruct-2507 (Apache-2.0), bge-m3 (MIT).
+- Mô hình: Qwen3-4B-Instruct-2507 (Apache-2.0), bge-m3 (MIT), Gipformer 1.5 (MIT; trọng số MIT, bộ dữ liệu huấn luyện không được công bố, xem [ADR 0016](docs/adr/0016-giong-noi-tai-cho.md)). Chạy bằng sherpa-onnx (Apache-2.0); mô hình và từng gói Python của `asr` được ghim bằng `sha256` trong `voice/asr/`.
 
 ## Hạn chế đã biết
 
 - Két khoá OpenBao: gốc tin cậy là **mô phỏng**; khoá mở két (`OPENBAO_SEAL_KEY`) và AppRole secret nằm trong `.env`, ai đọc được `.env` mở được két ([ADR 0014](docs/adr/0014-openbao.md)).
 - Dữ liệu pháp lý cần người có chuyên môn rà lại trước khi dùng thật (mục "Nguồn" ở trên); chỉ có 4 thủ tục mẫu và chỉ TP.HCM.
+- Micro trên điện thoại chỉ chạy khi trang mở qua HTTPS (hoặc `localhost`); mở bằng `http://<IP máy>:8000` thì trang ẩn nút micro và báo lý do, người dùng vẫn gõ câu hỏi. HTTPS và tên miền thuộc việc hạ tầng riêng, chưa có trong bản này.
+- Chạy giao diện bằng `npm run dev` (cổng 5173) thì nút micro không hoạt động, vì máy chủ phát triển của Next.js không chuyển tiếp WebSocket; thử micro ở http://localhost:8000.
+- Nhận giọng nói chạy bằng CPU, giải mã vài giây âm thanh trong chưa đầy 0,1 giây trên máy thử (Mac arm64); chưa đo trên GX10 và chưa kiểm với nhiều người nói cùng lúc. Mô hình nghe tiếng Việt, không thêm dấu câu; tên riêng và từ chuyên môn có thể sai nên người dùng được sửa chữ trước khi gửi.
+- Đọc to chạy bằng CPU, tuần tự từng câu: mô hình `turbo` chiếm khoảng 1,9 GiB RAM và sinh một câu ngắn trong chưa đầy 1 giây trên máy thử (Mac arm64, 4 luồng); chưa đo trên GX10 và chưa kiểm với nhiều người nghe cùng lúc. Giọng tổng hợp có thể đọc sai số hiệu văn bản, mã thủ tục và tên riêng, nên câu trả lời đọc to qua bước chuyển chữ đọc và `asr` nghe lại từng câu trước khi phát; câu nghe lại không khớp thì không đọc mà mời bạn đọc trên màn hình. Danh sách viết lại này mới phủ số hiệu văn bản, số 0 đứng đầu, "TP.", ngày thiếu năm, mã mẫu và đường dẫn (`app/eval/speech-cases.json`); phần còn lại do `sea-g2p` đọc. Trên trang Hỏi đáp, nút Đọc to và ô Tự đọc chỉ hiện khi cả `tts` và `asr` chạy. Chưa thử trên iPhone thật (Safari có thể chặn phát tự động và khi đó trang hiện "Bấm Đọc to để nghe"); micro trên điện thoại vẫn cần HTTPS.
 - Trên GPU 4 GB, 30 người hỏi cùng lúc thì chỉ vài người đầu được trả lời; ai chờ quá 30 s (`LLM_MAX_WAIT_SECONDS`) hoặc xếp sau 50 người nhận "Hệ thống đang bận". Chưa đo trên GX10.
 - Mô hình 4B thường chỉ trích một nguồn; khi không trích thủ tục thì không có nút "Tạo hồ sơ" cho câu trả lời đó.
 - SeaweedFS chưa bật xác thực S3, chỉ truy cập được trong mạng Docker và từ máy chủ. Ai đăng nhập mà biết khóa ngẫu nhiên của tệp đính kèm thì tải được tệp đó.

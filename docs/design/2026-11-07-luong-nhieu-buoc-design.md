@@ -66,8 +66,8 @@ Khoá tác vụ Flowable là `ma` của bước. Bước xác minh có khoá `xa
 
 | Loại bước | Quyết định |
 |---|---|
-| Bước đầu (`mot-cua`) | `chuyen-tiep`, `tra-lai` |
-| `mot-cua` trước bước ký, không phải bước đầu | `chuyen-tiep`, `tra-ve`, `tra-lai` |
+| Bước đầu (`mot-cua`) | `chuyen-tiep` |
+| `mot-cua` trước bước ký, không phải bước đầu | `chuyen-tiep`, `tra-ve` |
 | `cong-chuc` trước bước ký | `chuyen-tiep`, `tra-ve`, `tra-lai`, `tu-choi`; thêm `xac-minh` ở bước gắn nhánh |
 | `lanh-dao` thường | `chuyen-tiep`, `tra-ve` |
 | Bước ký duyệt | `duyet`, `tra-ve` |
@@ -76,11 +76,13 @@ Khoá tác vụ Flowable là `ma` của bước. Bước xác minh có khoá `xa
 
 Bộ mã này thay `tiep-nhan`, `chuyen-ky` của M04. Lý do (`comment`, 1 đến 500 ký tự) bắt buộc với `tra-lai`, `tu-choi`, `tra-ve`, `xong`.
 
+Ghi chú 2026-11-09 (gộp `main`): bảng trên đã bỏ `tra-lai` ở mọi bước `mot-cua`. Điều này đảo lại lựa chọn 3 đã duyệt (Một cửa được trả lại để bổ sung), theo quy tắc của `main` (commit 832fc34, `docs/idea/v1/06`): Một cửa chỉ tiếp nhận và chuyển tiếp, yêu cầu bổ sung chỉ phát ra từ bước Công chức. Đợt 0 tổng quát hoá quy tắc đó cho N bước: mọi bước `cong-chuc` trước bước ký vẫn có `tra-lai`.
+
 - **Trả về** luôn đến bước đường chính ngay trước (bạn chọn). Nếu hồ sơ vừa qua nhánh xác minh, bước trước là bước gắn nhánh, không phải bước xác minh.
-- **Bổ sung:** quay về đúng bước đã yêu cầu (`supplementFrom` là mã bước). Chờ người dân không tính vào hạn.
+- **Bổ sung:** chỉ bước `cong-chuc` trước bước ký yêu cầu được (ghi chú 2026-11-09 ở trên); hồ sơ quay về đúng bước đã yêu cầu (`supplementFrom` là mã bước; cổng `gwResubmit` chỉ có nhánh cho các bước Công chức sau bước Công chức đầu tiên, mặc định về `ai-notes`). Chờ người dân không tính vào hạn.
 - **`ai-notes`** nằm trên đường đi tới bước `cong-chuc` đầu tiên: mỗi lần hồ sơ đi tiến vào bước đó (từ bước trước hoặc từ bổ sung) thì `ai-notes` chạy lại, không cần cờ. Trả về thẳng vào chính bước đó thì không chạy. "AI lưu ý" chỉ hiện ở bước đó.
 - **Xác minh:** `xong` đi tiếp tới bước ngay sau bước gắn nhánh. Giờ nhánh cộng vào `deadlineAt` một lần.
-- **Ký duyệt:** `duyet` đặt `result='duyet'` và biến cố định `signed_by` (mã bước ký nay tuỳ ý nên `issuing.js` không đọc `ky_by` được nữa), rồi `issue` nếu thủ tục cấp giấy, rồi các bước sau ký. `issue` lỗi quay về bước ký duyệt và xoá `result`. `tra-ve` ở bước ký duyệt cũng xoá `result`.
+- **Ký duyệt:** `duyet` đặt `result='duyet'` và biến cố định `signed_by` (mã bước ký nay tuỳ ý nên `issuing.js` không đọc `ky_by` được nữa), rồi `issue` nếu thủ tục cấp giấy, rồi các bước sau ký. `issue` lỗi quay về bước ký duyệt và xoá `result`. `tra-ve` ở bước ký duyệt cũng xoá `result`. Ghi chú 2026-11-09 (gộp `main`): `main` in họ tên và chức vụ người duyệt lên giấy ký PAdES từ `ky_by_name`, `ky_by_title`; ở đây đổi thành `signed_by_name` (claim `name`, thiếu thì tên đăng nhập) và `signed_by_title` (claim `chuc_vu`, thiếu thì rỗng), luôn ghi cùng `signed_by` khi `duyet`, nên giá trị cũ hay giá trị người dân gửi không bao giờ in thành người duyệt. Ba biến này nằm trong `RESERVED`.
 - **Từ chối:** đặt `result='tu-choi'` và kết thúc.
 - **Tự ký:** người ký duyệt không được là người hoàn tất gần nhất của bước đường chính ngay trước (`<mã bước trước>_by`, 403), kể cả bước đó là `lanh-dao`. Đây là cách tổng quát hoá quy tắc `tham-dinh_by` của M04. Hệ quả: phường chỉ có một tài khoản Lãnh đạo thì không ký được luồng có hai bước `lanh-dao` liền nhau. `flowErrors` không cấm vì phường thật có nhiều lãnh đạo; luồng mẫu phải tránh dạng này.
 
@@ -106,7 +108,7 @@ Quyền giữ như M04: vai thuộc `candidateGroups` của tác vụ và đúng
 
 1. Tối đa 12 bước, tối thiểu 3. Ghi chú 2026-11-07: bản đầu ghi tối thiểu 2, nhưng lựa chọn 9 cùng luật 2 và 3 ở mục 3 khiến hai bước không thể hợp lệ, nên mức sàn đổi thành 3 trong mã và tài liệu.
 2. Bước đầu bắt buộc là Một cửa; bước Lãnh đạo cuối cùng là ký duyệt; Lãnh đạo chỉ chuyển tiếp hoặc trả về, không yêu cầu bổ sung, không từ chối (như M04).
-3. Yêu cầu bổ sung được ở bước Một cửa và Công chức trước bước ký; từ chối chỉ ở bước Công chức.
+3. Yêu cầu bổ sung được ở bước Một cửa và Công chức trước bước ký; từ chối chỉ ở bước Công chức. Ghi chú 2026-11-09: đảo lại khi gộp `main`; nay chỉ bước Công chức trước bước ký yêu cầu bổ sung, Một cửa chỉ tiếp nhận (xem mục 4).
 4. Sau bước ký không có trả về.
 5. `xac_minh.buoc` vắng thì gắn vào bước Công chức đầu tiên.
 6. Mã quyết định chung `chuyen-tiep` thay `tiep-nhan` và `chuyen-ky`; `e2e.sh` và test đổi theo.

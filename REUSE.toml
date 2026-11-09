@@ -26,7 +26,7 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 HUTECH-FOSS 2026"
 
 [[annotations]]
-path = ["**/*.json", "**/*.jsonld", "**/*.csv", ".gitignore", "**/.dockerignore", "**/.gitkeep", "app/server/fixtures/pki/*.pem"]
+path = ["**/*.json", "**/*.jsonld", "**/*.csv", ".gitignore", "**/.dockerignore", "**/.gitkeep", "app/server/fixtures/pki/*.pem", "voice/asr/pins/*", "voice/tts/pins/*"]
 SPDX-FileCopyrightText = "2026 HUTECH-FOSS 2026"
 SPDX-License-Identifier = "Apache-2.0"
 

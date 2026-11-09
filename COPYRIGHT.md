@@ -53,6 +53,23 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 | Ollama | 0.12.6 | MIT | Runs the language and embedding models locally | https://github.com/ollama/ollama |
 | Qwen3-4B-Instruct-2507 | `qwen3:4b-instruct` | Apache-2.0 | Language model of the assistant | https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507 |
 | BGE-M3 | `bge-m3` | MIT | Embedding model for retrieval | https://huggingface.co/BAAI/bge-m3 |
+| Gipformer 1.5 (68M, int8) | commit `dd9227d` | MIT | Vietnamese speech recognition model (ADR 0016); the four files are checked by `sha256` in `voice/asr/pins/gipformer.sha256` | https://huggingface.co/g-group-ai-lab/gipformer1.5-68M-rnnt |
+| NumPy | 2.3.5 (`asr`), 2.5.4 (`tts`) | BSD-3-Clause | Array library the `asr` service passes audio to sherpa-onnx with, and the `tts` service builds speech with; wheels pinned by hash | https://github.com/numpy/numpy |
+| sherpa-onnx | 2.0.1 (with sherpa-onnx-core 2.0.1) | Apache-2.0 | Runs the Zipformer transducer on CPU inside the `asr` service; wheels pinned by hash in `voice/asr/requirements.txt` | https://github.com/k2-fsa/sherpa-onnx |
+| Python | 3.12.14 (`python:3.12.14-slim-bookworm`) | PSF-2.0 | Base image of the `asr` and `tts` services (a Debian 12 slim image, whose packages carry DFSG-free licenses) | https://hub.docker.com/_/python |
+| VieNeu-TTS v3 Turbo | commit `61b85e3` | Apache-2.0 | Vietnamese text-to-speech model (48 kHz, ONNX fp32, `onnx_update/`); seven files checked by `sha256` in `voice/tts/pins/models.sha256` | https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo |
+| VieNeu-TTS v3 Nano | commit `aba295e` | Apache-2.0 | Lighter fallback voice model (24 kHz, `TTS_MODEL=nano`); six files checked by `sha256` | https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Nano |
+| MOSS-Audio-Tokenizer-Nano-ONNX | commit `ceff0d0` | Apache-2.0 | Audio codec decoder the Turbo model needs (decode files only); four files checked by `sha256`. The license is the one in the model card metadata, the repository has no LICENSE file | https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX |
+| vieneu | 3.8.3 | Apache-2.0 | Loads the VieNeu-TTS models and speaks with them inside the `tts` service; no `gradio`, no `resemble-perth` (so no watermark library) | https://github.com/pnnbao97/VieNeu-TTS |
+| sea-g2p | 0.10.0 | Apache-2.0 (PyPI classifier) | Text normalizer of the `tts` service that turns numbers and abbreviations into spoken Vietnamese | https://pypi.org/project/sea-g2p/ |
+| onnxruntime | 1.31.1 | MIT | Runs the text-to-speech graphs on CPU | https://github.com/microsoft/onnxruntime |
+| soxr (python-soxr) | 1.1.0 | LGPL-2.1-or-later | Resamples Nano's 24 kHz speech to 48 kHz; used as an unmodified wheel | https://github.com/dofuuz/python-soxr |
+| tokenizers | 0.23.3 | Apache-2.0 | Text tokenizer of the Turbo model | https://github.com/huggingface/tokenizers |
+| huggingface_hub | 2.4.0 | Apache-2.0 | Imported by `vieneu` and `tokenizers`; offline (`HF_HUB_OFFLINE=1`), nothing is downloaded at run time | https://github.com/huggingface/huggingface_hub |
+| httpx2, httpcore2 | 2.16.0 | BSD-3-Clause | HTTP client that `huggingface_hub` 2.4.0 imports (unused offline) | https://pypi.org/project/httpx2/ |
+| h11, truststore, idna | 0.16.0, 0.10.5, 3.20 | MIT, MIT, BSD-3-Clause | Imported by `httpcore2`/`httpx2`; unused offline | https://pypi.org/project/h11/ |
+| filelock, tqdm, typing_extensions | 4.2.9, 4.70.1, 4.16.0 | MIT, MPL-2.0 AND MIT, PSF-2.0 | Imported by `huggingface_hub` | https://pypi.org/project/filelock/ |
+| PyYAML | 6.0.3 | MIT | Imported by `huggingface_hub` and `vieneu` | https://github.com/yaml/pyyaml |
 
 ## Application server (Tier 2, runtime npm packages)
 
@@ -63,10 +80,13 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 | Fastify | 5.12.7 | MIT | Web framework of the BFF | https://github.com/fastify/fastify |
 | @fastify/static | 10.1.7 | MIT | Serves the web client | https://github.com/fastify/fastify-static |
 | @fastify/rate-limit | 10.3.0 | MIT | Per-IP rate limit of public routes | https://github.com/fastify/fastify-rate-limit |
+| @fastify/websocket | 11.3.7 | MIT | WebSocket route for live speech, `/public/transcribe/live`; brings ws 8.22.1 (MIT) | https://github.com/fastify/fastify-websocket |
 | jose | 6.2.13 | MIT | Verifies Keycloak tokens (JWT) | https://github.com/panva/jose |
 | pdf-lib | 1.17.1 | MIT | Builds the certificate PDF | https://github.com/Hopding/pdf-lib |
 | @pdf-lib/fontkit | 1.1.1 | MIT | Embeds Vietnamese fonts in the PDF | https://github.com/Hopding/fontkit |
 | qrcode | 1.5.4 | MIT | QR code on the certificate | https://github.com/soldair/node-qrcode |
+| pkijs | 4.0.1 | BSD-3-Clause | Builds the CMS (CAdES) of the PDF signatures and reads the ones in an uploaded PDF | https://github.com/PeculiarVentures/PKI.js |
+| asn1js | 4.0.0 | BSD-3-Clause | ASN.1 encoding for pkijs and the signed attributes | https://github.com/PeculiarVentures/ASN1.js |
 | yaml | 2.9.1 | ISC | Reads and writes the YAML files of procedure packages | https://github.com/eemeli/yaml |
 
 ## Web client (compiled into the browser bundle)
@@ -105,6 +125,6 @@ Build-time packages pulled in by Next.js, not stored in this repository and not 
 
 ## Transitive npm packages
 
-`app/package-lock.json` locks 108 runtime packages and 130 build-time packages, each with its `license` field. All of them are under licenses compatible with Apache-2.0: MIT, ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0 and OFL-1.1 (fonts).
+`app/package-lock.json` locks 125 runtime packages and 130 build-time packages, each with its `license` field. All of them are under licenses compatible with Apache-2.0: MIT, ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0 and OFL-1.1 (fonts).
 
 ... see copyright information at the header of each source file, and `REUSE.toml` for files that cannot carry a header.

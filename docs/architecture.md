@@ -33,9 +33,11 @@ flowchart TB
   end
   subgraph T2["Tầng 2: trợ lý thủ tục một cửa (app/)"]
     WEB["Web Next.js (trang tĩnh) + keycloak-js"]
-    BFF["BFF Fastify :8000<br/>/public/ask, /api/*, /id/*, /v/:id"]
+    BFF["BFF Fastify :8000<br/>/public/ask, /public/transcribe, /api/*, /id/*, /v/:id"]
     WK["Worker ai-notes + issue-document<br/>(Flowable external worker, chạy trong BFF)"]
     LLM["Ollama: qwen3:4b-instruct, bge-m3"]
+    ASR["asr: Gipformer + sherpa-onnx (CPU)"]
+    TTS["tts: VieNeu-TTS v3 Turbo + onnxruntime (CPU)"]
     DATA["app/data: địa giới, điều luật, thủ tục"]
     SQL["app/sql: areas, laws, services, chunks (pgvector),<br/>requests, documents, document_events,<br/>packages, installations, package_events"]
     TPL["toBpmn: sinh BPMN từ luồng thủ tục"]
@@ -59,6 +61,8 @@ flowchart TB
   WK -->|"/workflow-jobs (token vnegov-bff)"| GW
   BFF --> S3
   BFF --> LLM
+  BFF --> ASR
+  BFF --> TTS
   WK --> LLM
   GW --> PG
   GW --> FL
@@ -80,7 +84,7 @@ Chỉ có hai loại danh tính cầm token: người dùng và dịch vụ nề
 |---|---|---|---|
 | Người dùng (`citizen`, `mot-cua`, `cong-chuc`, `lanh-dao`, `designer`) | Đăng nhập Keycloak, client `vnegov-web` (PKCE). Token có claim `role = app_user`; ba vai của phường có thêm claim `ward_code` | `/data/*` (PostgREST) với row-level security: người dân chỉ thấy hồ sơ của mình (`api.requests.owner`), chỉ đọc được thủ tục `xuat-ban`. Không gọi được `/workflow*` | APISIX: `/workflow*` từ chối token có `azp` khác `vnegov-bff` (403) |
 | `vnegov-bff` | Client credentials, client `vnegov-bff`. Token có claim `role = app_service` | `/workflow/*`, `/workflow-jobs/*`, và `/data/*` với vai trò `app_service` (seed dữ liệu, embedding, ghi sổ, trình thiết kế) | Chỉ BFF và các script `scripts/*.sh` giữ `BFF_CLIENT_SECRET` |
-| Không đăng nhập | Không có token | `POST /public/ask` (10 câu/phút/IP), `GET /public/services`, `/public/areas`, `/id/*`, `/id/graph.jsonld`, `GET /v/{mã}` và `/public/verify/{mã}` (30 lần/phút). BFF tự gọi Tầng 1 bằng token `vnegov-bff` | BFF: chỉ trả dữ liệu công khai; trang kiểm chứng chỉ lộ họ tên viết tắt |
+| Không đăng nhập | Không có token | `POST /public/ask` (10 câu/phút/IP), `GET /public/transcribe/live` (WebSocket, nhận giọng nói trực tiếp, 10 kết nối/phút/IP), `POST /public/transcribe` (nhận một tệp WAV, 10 lần/phút/IP), `GET /public/voice`, `GET /public/services`, `/public/areas`, `/id/*`, `/id/graph.jsonld`, `GET /v/{mã}` và `/public/verify/{mã}` (30 lần/phút). BFF tự gọi Tầng 1 bằng token `vnegov-bff` | BFF: chỉ trả dữ liệu công khai; trang kiểm chứng chỉ lộ họ tên viết tắt |
 
 PostgREST đăng nhập bằng role `authenticator` rồi chuyển sang role ghi trong claim `role` của token (`anon`, `app_user`, `app_service`). Claim này do mapper `postgrest-role` của từng client Keycloak đặt.
 Flowable chỉ biết một tài khoản quản trị, nên BFF kiểm tra quyền trên từng task (`allowedTask` trong `app/server/routes/tasks.js`): một task của bước nào trong luồng của hồ sơ (mã bước là khoá task), kể cả `xac-minh`, chỉ cho người có đúng vai của bước (nhóm ứng viên `candidateGroups` của task) và có `ward_code` bằng biến quy trình `wardCode` (do BFF đặt lúc nộp, không lấy từ cột `api.requests.ward_code` mà người dân ghi được); task `supplement` chỉ cho người nộp.
@@ -94,6 +98,10 @@ Flowable chỉ biết một tài khoản quản trị, nên BFF kiểm tra quy�
 5. **Mã thủ tục** cho nút "Tạo hồ sơ" do máy chủ suy ra từ thủ tục được trích, không lấy từ LLM.
 
 Mỗi lượt gọi LLM xếp hàng trong BFF (`llmQueue.js`, `LLM_CONCURRENCY`, tối đa 50 lượt chờ, mỗi lượt chờ tối đa `LLM_MAX_WAIT_SECONDS` = 30 s, quá một trong hai thì 503 "Hệ thống đang bận"). Xem [ADR 0009](adr/0009-rag-trich-dan.md), [ADR 0011](adr/0011-arm64-va-mo-hinh.md).
+
+**Nhận giọng nói** ([ADR 0016](adr/0016-giong-noi-tai-cho.md)): trình duyệt mở WebSocket `/public/transcribe/live` và gửi âm thanh 16 kHz mono (khung khoảng 85 ms, `web/components/MicButton.js`, `web/public/pcm-worklet.js`, `web/lib/pcm.js`). Cứ 0,5 giây BFF (`liveSession.js`) cho dịch vụ `asr` nhận lại toàn bộ âm thanh đã nghe và gửi chữ tạm về, nên chữ hiện dần lúc người dùng nói; khi người dùng dừng, chữ cuối cùng thay chữ tạm. `asr` (`voice/asr/server.py`: Gipformer chạy bằng sherpa-onnx, chỉ nghe trong mạng Docker) giải mã 2 giây âm thanh trong chưa đầy 0,1 giây, nên giải mã lại từ đầu mỗi nửa giây vẫn nhẹ. Hàng đợi riêng (`ASR_CONCURRENCY`, `VOICE_MAX_WAIT_SECONDS`), tối đa 30 giây mỗi lượt nói. Chữ trả về hiện trong ô hỏi để người dùng sửa, rồi mới đi qua `/public/ask` như câu gõ. `app` không phụ thuộc `asr`: vắng `asr` thì `GET /public/voice` trả `{"asr":false}` và trang ẩn nút micro.
+
+**Đọc to** ([ADR 0016](adr/0016-giong-noi-tai-cho.md)): dịch vụ `tts` (`voice/tts/server.py`, chỉ nghe trong mạng Docker, chạy người dùng không phải root) nhận `POST /speak` một câu (tối đa 400 ký tự) và trả PCM 16-bit mono 48 kHz (`audio/L16;rate=48000;channels=1`, byte little-endian), `POST /normalize` trả chữ mà `sea-g2p` đọc ra, `GET /` báo mô hình đã nạp. Mô hình và codec nằm sẵn trong ảnh, ghim theo commit và kiểm `sha256`; `HF_HUB_OFFLINE=1` nên không tải gì lúc chạy. Một khoá sinh, mỗi lần một câu. Đường đi trong BFF: `POST /public/ask` chuyển chữ trả lời thành lời đọc (`speech.js`: số hiệu văn bản, số 0 đứng đầu, "TP.", ngày thiếu năm, mã mẫu và đường dẫn được viết lại; phần còn lại để `sea-g2p`), tách câu (≤ 256 ký tự, câu đầu ngắn, tối đa 10) rồi ký lời đọc của từng câu bằng HMAC (`speechToken.js`, khoá ngẫu nhiên mỗi lần khởi động, hạn 24 giờ) và trả `speech: [{ start, end, token }]` cùng vị trí trong chữ hiện trên màn hình. `GET /public/speech/:token` chỉ nhận mã do máy chủ ký (không có đường nào nhận chữ từ trình duyệt), xếp câu vào hàng `tts` riêng (`TTS_CONCURRENCY`), cho `asr` nghe lại câu đã sinh và chỉ trả PCM khi cùng các từ chỉ số và sai không quá `TTS_VERIFY_MAX_WER` số từ (thử lại `TTS_RETRIES` lần); câu không qua kiểm trả 422, `tts` hoặc `asr` vắng thì 503 và `GET /public/voice` báo `speak: false` để trang ẩn nút đọc to. Câu đã đọc được giữ trong bộ nhớ (LRU 20 MB); hai câu cố định ("chưa có căn cứ", "hệ thống đang bận") được đọc sẵn lúc khởi động. Trình phát trên trang (`web/lib/player.js`): một `AudioContext` riêng (tách khỏi micro vì trên iPhone context đã ghi âm có thể phát nhỏ qua loa thoại), mở khoá trong cú chạm Gửi, micro, Đọc to hoặc chọn phường; tải câu kế tiếp trong lúc câu hiện tại đang phát, phát nối từng câu, và báo `sentence(i)` để `ReadAloud` tô sáng đúng đoạn `text.slice(start, end)`. Câu trả lời 422 hoặc 503 bị bỏ qua kèm ghi chú, mã hết hạn (404) dừng lượt đọc, context bị chặn thì báo `blocked`. Chạm micro, gửi câu mới, Esc hoặc rời trang gọi `stop()`: tắt tiếng và huỷ mọi request. Đầu ra đi qua một `GainNode` (`player.output`) để lát 4 cắm bộ phân tích cho nhân vật 3D.
 
 ## Luồng một hồ sơ, từ câu hỏi đến quét QR
 
@@ -117,7 +125,7 @@ sequenceDiagram
   ND->>BFF: Sửa, gửi hồ sơ (phường nộp, tệp đính kèm)
   BFF->>FL: Khởi tạo svc-<mã> (initiator, wardCode, flow, deadlineAt)
   CB->>BFF: Hàng việc của phường mình theo vai, kèm đồng hồ hạn
-  CB->>BFF: Một cửa tiếp nhận (hoặc trả lại bổ sung)
+  CB->>BFF: Một cửa tiếp nhận
   BFF->>FL: Hoàn thành bước đầu (decision)
   FL-->>BFF: Việc ai-notes (external worker)
   BFF->>AI: So hồ sơ với giấy tờ yêu cầu và điều luật
@@ -139,9 +147,9 @@ sequenceDiagram
 Các điểm cần nhớ:
 
 - **AI không quyết định.** Bước `ai-notes` (chạy trên đường đi tới bước Công chức đầu tiên) chỉ ghi chú và cảnh báo kèm căn cứ; quyết định là biến `decision` của từng task, chỉ người đúng vai và đúng phường hoàn thành được. Nếu worker không chạy, hẹn giờ 2 phút trong BPMN đẩy hồ sơ sang công chức không kèm ghi chú.
-- **Luồng sinh từ `luong.yaml`.** `toBpmn` dựng mỗi bước (3 đến 12 bước) thành một user task có khoá là mã bước và `candidateGroups` là vai của bước, nối theo thứ tự khai báo; `defaultFlow` giữ ba bước `tiep-nhan`, `tham-dinh`, `ky`. Bước Lãnh đạo cuối cùng là bước ký duyệt; nếu sau nó không có bước Một cửa thì `toBpmn` tự thêm `tra-ket-qua` với 0 giờ. Quyết định theo loại bước (`decisionsOf` trong `app/server/flow.js`): bước đầu `chuyen-tiep`, `tra-lai`; Một cửa trước bước ký `chuyen-tiep`, `tra-ve`, `tra-lai`; Công chức trước bước ký `chuyen-tiep`, `tra-ve`, `tra-lai`, `tu-choi`, thêm `xac-minh` ở bước gắn nhánh (`xac_minh.buoc`, vắng thì bước Công chức đầu tiên); Lãnh đạo thường `chuyen-tiep`, `tra-ve`; bước ký `duyet`, `tra-ve`; `xac-minh` chỉ có `xong` và đi tiếp tới bước ngay sau bước gắn nhánh; sau bước ký `da-tra`. Lý do bắt buộc với `tra-lai`, `tu-choi`, `tra-ve`, `xong`. Task `issue` (chỉ thủ tục cấp giấy) chạy ngay sau `duyet`. `flowErrors` (`app/server/layers.js`) kiểm luật luồng lúc xuất bản, cài gói và nâng cấp; mã bước theo `STEP_CODE`, không dùng mã dành riêng của quy trình.
-- **Bổ sung.** Trả lại bổ sung (từ bước Một cửa hay Công chức trước bước ký, bắt buộc ghi lý do) đưa hồ sơ về task `supplement` của người nộp; nộp lại thì quay về đúng bước đã yêu cầu (`supplementFrom`), và nếu là bước Công chức đầu tiên thì AI ghi chú lại trước. Thời gian người dân chờ không tính vào hạn: khi nộp bổ sung, BFF dời `deadlineAt` đúng bằng số giờ làm việc đã chờ.
-- **Trả về.** `tra-ve` (bắt buộc ghi lý do, 1 đến 500 ký tự) đưa hồ sơ về bước đường chính ngay trước, không phải bước xác minh; người xử lý thấy lý do ở việc kế tiếp và hạn hồ sơ không được đặt lại. `duyet` ghi `result` và `signed_by`; người ký không được là người hoàn tất gần nhất của bước ngay trước (`<mã bước trước>_by`, nếu trùng là 403), nên phường một tài khoản Lãnh đạo không dùng hai bước Lãnh đạo liền nhau. Cấp giấy lỗi quay về bước ký và xoá `result`.
+- **Luồng sinh từ `luong.yaml`.** `toBpmn` dựng mỗi bước (3 đến 12 bước) thành một user task có khoá là mã bước và `candidateGroups` là vai của bước, nối theo thứ tự khai báo; `defaultFlow` giữ ba bước `tiep-nhan`, `tham-dinh`, `ky`. Bước Lãnh đạo cuối cùng là bước ký duyệt; nếu sau nó không có bước Một cửa thì `toBpmn` tự thêm `tra-ket-qua` với 0 giờ. Quyết định theo loại bước (`decisionsOf` trong `app/server/flow.js`): bước đầu `chuyen-tiep`; Một cửa trước bước ký `chuyen-tiep`, `tra-ve`; Công chức trước bước ký `chuyen-tiep`, `tra-ve`, `tra-lai`, `tu-choi`, thêm `xac-minh` ở bước gắn nhánh (`xac_minh.buoc`, vắng thì bước Công chức đầu tiên); Lãnh đạo thường `chuyen-tiep`, `tra-ve`; bước ký `duyet`, `tra-ve`; `xac-minh` chỉ có `xong` và đi tiếp tới bước ngay sau bước gắn nhánh; sau bước ký `da-tra`. Lý do bắt buộc với `tra-lai`, `tu-choi`, `tra-ve`, `xong`. Task `issue` (chỉ thủ tục cấp giấy) chạy ngay sau `duyet`. `flowErrors` (`app/server/layers.js`) kiểm luật luồng lúc xuất bản, cài gói và nâng cấp; mã bước theo `STEP_CODE`, không dùng mã dành riêng của quy trình.
+- **Bổ sung.** Chỉ bước Công chức trước bước ký mới trả lại bổ sung (bắt buộc ghi lý do); Một cửa chỉ tiếp nhận và chuyển tiếp (`docs/idea/v1/06`), nên gửi `tra-lai` ở bước Một cửa bị 400. Hồ sơ về task `supplement` của người nộp; nộp lại thì quay về đúng bước đã yêu cầu (`supplementFrom`, cổng `gwResubmit`), và nếu là bước Công chức đầu tiên thì AI ghi chú lại trước. Thời gian người dân chờ không tính vào hạn: khi nộp bổ sung, BFF dời `deadlineAt` đúng bằng số giờ làm việc đã chờ.
+- **Trả về.** `tra-ve` (bắt buộc ghi lý do, 1 đến 500 ký tự) đưa hồ sơ về bước đường chính ngay trước, không phải bước xác minh; người xử lý thấy lý do ở việc kế tiếp và hạn hồ sơ không được đặt lại. `duyet` ghi `result`, `signed_by` và họ tên, chức vụ in lên giấy (`signed_by_name` lấy claim `name`, thiếu thì tên đăng nhập; `signed_by_title` lấy claim `chuc_vu`, thiếu thì rỗng; luôn ghi đè giá trị cũ); người ký không được là người hoàn tất gần nhất của bước ngay trước (`<mã bước trước>_by`, nếu trùng là 403), nên phường một tài khoản Lãnh đạo không dùng hai bước Lãnh đạo liền nhau. Cấp giấy lỗi quay về bước ký và xoá `result`.
 - **Đồng hồ hạn.** Hạn không lưu vào `dueDate` của Flowable. Lúc nộp BFF ghi hai biến quy trình: `flow` (các bước, vai, số giờ, nhánh) và `deadlineAt` (lúc nộp cộng tổng giờ các bước trên đường chính, tính theo lịch `WORK_HOURS`, `WORK_DAYS`, `WORK_TZ`). `/api/tasks` tính hạn bước (lúc tạo task cộng số giờ của bước, không quá `deadlineAt`) và số giờ còn lại tại thời điểm đọc, rồi trả thêm `due`, `remainingHours` và trạng thái đồng hồ; hồ sơ đang chạy vì thế giữ hạn cũ khi gói được nâng cấp. Khi công chức chọn xác minh, BFF cộng số giờ của nhánh vào `deadlineAt` đúng một lần (`xac_minh_da_cong`). Các hàm tính giờ (`app/server/workHours.js`, `deadlines.js`) là hàm thuần nhận giờ hiện tại làm tham số.
 - **Sổ ghi chỉ thêm.** `api.documents` và `api.document_events` có trigger chặn `UPDATE`, `DELETE`, `TRUNCATE`. Mỗi sự kiện chứa SHA-256 của sự kiện trước; sự kiện `cap` còn niêm phong dòng giấy. `api.verify_ledger()` duyệt cả chuỗi. Xem [ADR 0007](adr/0007-so-ghi-postgresql.md).
 - **Trạng thái giấy suy ra, không lưu.** `hop-le`, `het-han`, `da-thu-hoi` tính từ sự kiện mới nhất và hạn dùng (6 tháng, NĐ 123/2015 Điều 23).
@@ -202,7 +210,7 @@ Lỗi từ bước 1 đến 5 ghi một sự kiện `tu-choi` kèm lý do. Mỗi
 
 ## Địa chỉ công khai
 
-URL trong mã QR và gốc URI dữ liệu liên kết lấy từ `PUBLIC_URL` (mặc định `http://localhost:8000`). QR được ghi lúc cấp giấy: đổi `PUBLIC_URL` không đổi QR của các giấy đã cấp. Đưa lên Internet (HTTPS, tên miền, Keycloak production, bật xác thực S3) chưa nằm trong phạm vi hiện tại.
+URL trong mã QR và gốc URI dữ liệu liên kết lấy từ `PUBLIC_URL` (mặc định `http://localhost:8000`). QR được ghi lúc cấp giấy: đổi `PUBLIC_URL` không đổi QR của các giấy đã cấp. Đưa lên Internet (HTTPS, tên miền, Keycloak production) chưa nằm trong phạm vi hiện tại.
 
 ## Quyết định công nghệ
 
@@ -219,7 +227,11 @@ URL trong mã QR và gốc URI dữ liệu liên kết lấy từ `PUBLIC_URL` (
 | [0009](adr/0009-rag-trich-dan.md) | RAG bắt buộc trích dẫn, embedding bge-m3 trong pgvector |
 | [0010](adr/0010-thiet-ke-thu-tuc.md) | Trình thiết kế thủ tục sinh luồng Flowable từ một mẫu BPMN |
 | [0011](adr/0011-arm64-va-mo-hinh.md) | Chạy trên ARM64 (GX10), chọn mô hình, số lượt gọi LLM đồng thời |
+| [0012](adr/0012-nextjs.md) | Next.js xuất tĩnh cho giao diện, BFF giữ Fastify |
 | [0013](adr/0013-goi-thu-tuc-mo.md) | Gói thủ tục mở `.tar.gz` ký số (nay kèm chuỗi chứng thư, M03), nguồn liên thông kiểu apt, một đường cài |
 | [0014](adr/0014-openbao.md) | OpenBao giữ khoá ký, CA mô phỏng và bí mật; tự mở khoá, tự cấu hình |
+| [0015](adr/0015-ky-pades.md) | Giấy kết quả ký PAdES hai chữ ký |
+| [0016](adr/0016-giong-noi-tai-cho.md) | Nhận và đọc giọng nói tiếng Việt chạy tại chỗ: Gipformer, VieNeu-TTS |
+| [0017](adr/0017-nhan-vat-3d.md) | Nhân vật 3D dựng bằng code với three.js |
 
 ADR 0001, 0003, 0005 và 0006 viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; quyết định công nghệ vẫn giữ, ví dụ trong đó là của bài toán cũ.

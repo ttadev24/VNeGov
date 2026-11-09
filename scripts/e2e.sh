@@ -76,6 +76,60 @@ check "assistant: question too long" 400 "$(curl -s -o /dev/null -w '%{http_code
 codes=$(for _ in $(seq 11); do curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' -d '{}' "$PUB/public/ask"; done)
 check "assistant: rate limited within a minute" 429 "$(tail -1 <<<"$codes")"
 
+# Speech recognition runs only when the asr service is up (compose.no-voice.yml turns it off).
+voice=$(curl -s "$PUB/public/voice")
+if [ "$(jq -r .asr <<<"$voice")" = true ]; then
+  transcribe() { curl -s -o "${2:-/dev/null}" -w '%{http_code}' -X POST -H "Content-Type: $1" --data-binary @- "$PUB/public/transcribe"; }
+  silence() { printf 'RIFF\x24\x7d\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x80\x3e\x00\x00\x00\x7d\x00\x00\x02\x00\x10\x00data\x00\x7d\x00\x00'; head -c 32000 /dev/zero; }
+  check "voice: a body of another type is refused" 415 "$(echo hello | transcribe application/octet-stream)"
+  check "voice: audio in the wrong format is refused" 400 "$(echo hello | transcribe audio/wav)"
+  check "voice: silence gives no text" 422 "$(silence | transcribe audio/wav)"
+  if [ -f app/eval/audio/khai-sinh.wav ]; then
+    heard=$(mktemp)
+    check "voice: the sample question is recognised" 200 "$(transcribe audio/wav "$heard" < app/eval/audio/khai-sinh.wav)"
+    check "voice: the recognised text mentions khai sinh" true "$(jq -r '.text | ascii_downcase | contains("khai sinh")' "$heard")"
+    rm -f "$heard"
+  else
+    echo "ok   voice: sample recognition skipped, app/eval/audio/khai-sinh.wav is missing"
+  fi
+else
+  echo "ok   voice: skipped, speech recognition is off"
+fi
+
+# Reading aloud needs both asr and tts (compose.no-voice.yml turns both off).
+if [ "$(jq -r .speak <<<"$voice")" = true ]; then
+  tok=$(jq -r '.speech[0].token // empty' <<<"$ask")
+  check "speech: the answer comes with sentences to read" true "$([ -n "$tok" ] && echo true)"
+  pcm=$(mktemp)
+  read -r status secs type < <(curl -s -o "$pcm" -w '%{http_code} %{time_total} %{content_type}\n' "$PUB/public/speech/$tok")
+  rm -f "$pcm"
+  check "speech: the first sentence is read" 200 "$status"
+  check "speech: it comes as 48 kHz PCM" 'audio/L16;rate=48000;channels=1' "$type"
+  echo "ok   speech: first sentence in $secs s" # only measured: the aim is 1 to 1.5 s once the voice is warm
+  check "speech: an altered token is refused" 404 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/public/speech/X${tok:1}")"
+  check "speech: no route turns posted text into speech" 404 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"text":"x"}' "$PUB/public/speech")"
+  tts_c=$(docker compose ps tts --format '{{.Name}}')
+  asr_c=$(docker compose ps asr --format '{{.Name}}')
+  heard_back=$(./scripts/voice-roundtrip.sh "$tts_c" "$asr_c" >/dev/null && echo ok || echo failed)
+  check "speech: asr hears what tts reads" ok "$heard_back"
+  # Without a recorded sample, the synthetic voice stands in for it. It proves the chain, not how real people sound.
+  [ -f app/eval/audio/khai-sinh.wav ] || check "voice: sample recognised (synthetic voice, not a real recording)" ok "$heard_back"
+  # The golden phrases (app/eval/speech-cases.json) after our rewriting must leave sea-g2p with no slash and, for document numbers, no date.
+  read -r -d '' golden_py <<'PY' || true
+import json, re, sys, urllib.request as u
+bad = 0
+for c in json.load(sys.stdin):
+    r = json.loads(u.urlopen(u.Request("http://localhost:8080/normalize", json.dumps({"text": c["spoken"]}).encode(), {"Content-Type": "application/json"})).read())["text"]
+    if "/" in r or (re.search(r"\d+/(\d{4}/)?[A-ZĐ]", c["text"]) and "tháng" in r):
+        bad += 1
+        print(f'{c["spoken"]!r} -> {r!r}', file=sys.stderr)
+print(bad)
+PY
+  check "speech: golden phrases leave sea-g2p without a slash or a date" 0 "$(docker compose exec -T tts python -I -c "$golden_py" < app/eval/speech-cases.json | tail -1)"
+else
+  echo "ok   speech: skipped, reading aloud is off"
+fi
+
 # Filing: dan.an files a birth registration for ward 26740 and sees it being processed.
 check "public services: khai sinh is published" 1 "$(curl -s "$PUB/public/services" | jq '[.[] | select(.code == "1.001193")] | length')"
 # Any writable field gets a value of its type; $1 is the text for the text fields.
@@ -129,12 +183,7 @@ check "clock: a fresh step is ok" ok "$(clock_of motcua.saigon)"
 check "clock: sap-het within the last working hour" "200 sap-het" "$(set_deadline "$(jq -rn 'now + 600 | todate')") $(clock_of motcua.saigon)"
 check "clock: qua-han once overdue" "200 qua-han true" "$(set_deadline "$(jq -rn 'now - 7 * 86400 | todate')") $(clock_of motcua.saigon) $(call motcua.saigon /tasks | jq --arg p "$pid" '.[] | select(.processInstanceId == $p) | .remainingHours < 0')"
 check "clock: ok again with the real deadline" "200 ok" "$(set_deadline "$deadline") $(clock_of motcua.saigon)"
-check "desk: return needs a reason" 400 "$(decide motcua.saigon "$desk" '{"decision":"tra-lai"}')"
-check "desk: return with a reason" 200 "$(decide motcua.saigon "$desk" '{"decision":"tra-lai","comment":"Thiếu bản chụp giấy chứng sinh"}')"
-check "citizen: request needs supplement" can-bo-sung "$(status_of)"
-check "citizen: resubmits the supplement" 200 "$(supplement)"
-desk=$(task_of motcua.saigon tiep-nhan)
-check "supplement asked at tiep-nhan comes back to tiep-nhan" true "$(found "$desk")"
+check "desk: cannot send it back for supplement (only a clerk step can)" 400 "$(decide motcua.saigon "$desk" '{"decision":"tra-lai","comment":"Thiếu bản chụp giấy chứng sinh"}')"
 check "desk: receives it" 200 "$(decide motcua.saigon "$desk" '{"decision":"chuyen-tiep"}')"
 
 # Thẩm định (Công chức): the AI notes come first; the leader and other wards cannot act on it.
@@ -219,7 +268,7 @@ pid=$(post dan.an /requests "{\"serviceCode\":\"1.004873\",\"wardCode\":\"26740\
 check "five steps: the flow variable carries the steps and the branch" "nhan-ho-so kiem-tra tham-dinh trinh-ky ky|tham-dinh|22.5" \
   "$(var flow | jq -r '(.buoc | map(.ma) | join(" ")) + "|" + .xacMinh.buoc + "|" + (.xacMinh.so_gio | tostring)')"
 step=$(task_of motcua.saigon nhan-ho-so)
-check "five steps: step 1 has its name and decisions" "Nhận hồ sơ|chuyen-tiep tra-lai" "$(step_view motcua.saigon "$step")"
+check "five steps: step 1 has its name and decisions" "Nhận hồ sơ|chuyen-tiep" "$(step_view motcua.saigon "$step")"
 check "five steps: step 1 has no step to go back to" 400 "$(decide motcua.saigon "$step" '{"decision":"tra-ve","comment":"Không có bước trước"}')"
 check "five steps: step 1 moves on" 200 "$(decide motcua.saigon "$step" '{"decision":"chuyen-tiep"}')"
 
@@ -268,6 +317,7 @@ check "certificate: not issued, not approved after sending back" "$before dang-x
 check "certificate: step 4 sends it again" 200 "$(decide congchuc.saigon "$step" '{"decision":"chuyen-tiep"}')"
 check "certificate: the leader signs" 200 "$(decide lanhdao.saigon "$(task_of lanhdao.saigon ky)" '{"decision":"duyet"}')"
 check "certificate: the signer is recorded" lanhdao.saigon "$(var signed_by)"
+check "certificate: the signer's name and title come from the token" "Hùng Nguyễn|Chủ tịch Ủy ban nhân dân" "$(var signed_by_name)|$(var signed_by_title)"
 doc=""
 for _ in $(seq 30); do
   doc=$(call dan.an /documents | jq -r '.[0].id // ""')
@@ -282,6 +332,20 @@ check "certificate: the three roles of the ward see it" "1 1 1" "$(seen_by motcu
 check "certificate: staff of another ward do not" "0 0 0" "$(seen_by motcua.phucuong congchuc.phucuong lanhdao.phucuong)"
 check "certificate: another citizen does not" 0 "$(seen_by dan.binh)"
 check "certificate: PDF is served to the citizen" application/pdf "$(curl -s -o /dev/null -w '%{content_type}' -H "Authorization: Bearer $(token dan.an)" "$APP/documents/$doc/pdf")"
+# M03: the PDF carries the approver's and then the ward's signature and checks out by its signatures alone.
+pdf=$(mktemp); bad=$(mktemp); trap 'rm -f "$pdf" "$bad"' EXIT
+curl -s -H "Authorization: Bearer $(token dan.an)" "$APP/documents/$doc/pdf" -o "$pdf"
+verify_pdf() { curl -s -X POST -H 'Content-Type: application/pdf' --data-binary "@$1" "$PUB/public/verify-pdf"; }
+sig=$(verify_pdf "$pdf")
+check "signature: both signatures are valid" hop-le "$(jq -r .verdict <<<"$sig")"
+check "signature: the person signs first, then the ward" "nguoi-ky|co-quan" "$(jq -r '[.signatures[].role] | join("|")' <<<"$sig")"
+check "signature: the person is the leader by name" "Hùng Nguyễn" "$(jq -r '.signatures[0].name' <<<"$sig")"
+check "signature: the agency is the ward" "UBND Phường Sài Gòn" "$(jq -r '.signatures[1].name' <<<"$sig")"
+check "signature: both come from the province CA" "CA TP.HCM (mô phỏng)" "$(jq -r '[.signatures[].caName] | unique | join("|")' <<<"$sig")"
+check "signature: the simulated root is named" "Gốc tin cậy mô phỏng" "$(jq -r .label <<<"$sig")"
+cp "$pdf" "$bad"; printf '\377' | dd of="$bad" bs=1 seek=100 conv=notrunc 2>/dev/null # one byte, inside the first signed range
+check "signature: one changed byte is not valid" khong-hop-le "$(jq -r .verdict <<<"$(verify_pdf "$bad")")"
+check "signature: a file that is not a PDF is refused" 400 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/pdf' --data-binary 'not a pdf' "$PUB/public/verify-pdf")"
 v=$(curl -s "$PUB/public/verify/$doc")
 check "verify: hop-le" hop-le "$(jq -r .status <<<"$v")"
 check "verify: holder is abbreviated" "Nguyễn T. Á. T." "$(jq -r .holder <<<"$v")"

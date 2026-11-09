@@ -144,7 +144,15 @@ test('choice options must be distinct and trimmed', () => {
 
 test('signed_by and issueError are reserved, ky_by is not', () => {
   assert.ok(RESERVED.includes('signed_by') && RESERVED.includes('issueError') && !RESERVED.includes('ky_by'))
-  for (const id of ['flow', 'deadlineAt', 'xac_minh_da_cong', 'supplementFrom', 'result']) assert.ok(RESERVED.includes(id), id)
+  for (const id of ['flow', 'deadlineAt', 'xac_minh_da_cong', 'supplementFrom', 'result', 'signed_by_name', 'signed_by_title']) assert.ok(RESERVED.includes(id), id)
+  for (const id of ['ky_by_name', 'ky_by_title']) assert.equal(RESERVED.includes(id), false, id)
+})
+
+test('a field cannot take the name or title printed as the approver', () => {
+  for (const id of ['signed_by', 'signed_by_name', 'signed_by_title']) {
+    const errors = validateService(service({ 'x:fields': [{ id, label: 'Người ký', type: 'text' }] }), [], ARTICLES)
+    assert.deepEqual(errors, [`Trường thứ 1 (${id}): mã "${id}" do hệ thống dùng, hãy đặt mã khác`])
+  }
 })
 
 test('toBpmn drops characters that are illegal in XML 1.0', () => {
@@ -188,21 +196,21 @@ const decisions = (xml, id) => [...taskXml(xml, id).matchAll(/<flowable:value id
 test('toBpmn builds the default flow as role-bound user tasks', () => {
   const xml = toBpmn(service())
   assert.deepEqual(userTasks(xml), [['tiep-nhan', 'mot-cua'], ['tham-dinh', 'cong-chuc'], ['ky', 'lanh-dao'], ['tra-ket-qua', 'mot-cua'], ['supplement', undefined]])
-  assert.deepEqual(decisions(xml, 'tiep-nhan'), ['chuyen-tiep', 'tra-lai'])
+  assert.deepEqual(decisions(xml, 'tiep-nhan'), ['chuyen-tiep'])
   assert.deepEqual(decisions(xml, 'tham-dinh'), ['chuyen-tiep', 'tra-ve', 'tra-lai', 'tu-choi'])
   assert.deepEqual(decisions(xml, 'ky'), ['duyet', 'tra-ve'])
   assert.deepEqual(decisions(xml, 'tra-ket-qua'), ['da-tra'])
   for (const id of ['tiep-nhan', 'tham-dinh', 'ky', 'tra-ket-qua']) assert.match(taskXml(xml, id), /<flowable:formProperty id="comment"/)
   assert.equal(/officer|"review"|id="review"/.test(xml), false)
   assert.deepEqual(flowsOf(xml, 'start'), [['tiep-nhan', undefined]])
-  assert.deepEqual(flowsOf(xml, 'tiep-nhan').map((f) => f[0]), ['gw_tiep-nhan'])
+  assert.deepEqual(flowsOf(xml, 'tiep-nhan'), [['ai-notes', undefined]])
   assert.deepEqual(flowsOf(xml, 'ai-notes'), [['tham-dinh', undefined]])
   assert.deepEqual(flowsOf(xml, 'aiNotesTimeout'), [['tham-dinh', undefined]])
 })
 
 test('toBpmn routes the decision gateways', () => {
   const xml = toBpmn(service())
-  assert.deepEqual(flowsOf(xml, 'gw_tiep-nhan'), [['ai-notes', "${decision == 'chuyen-tiep'}"], ['supplement', "${decision == 'tra-lai'}"]])
+  assert.equal(xml.includes('gw_tiep-nhan'), false) // reception has one outcome: a request for supplement comes only from a clerk step
   assert.deepEqual(flowsOf(xml, 'gw_tham-dinh'), [
     ['ky', "${decision == 'chuyen-tiep'}"], ['tiep-nhan', "${decision == 'tra-ve'}"], ['supplement', "${decision == 'tra-lai'}"], ['end-rejected', "${decision == 'tu-choi'}"]])
   assert.deepEqual(flowsOf(xml, 'gw_ky'), [['tra-ket-qua', "${decision == 'duyet'}"], ['tham-dinh', "${decision == 'tra-ve'}"]])
@@ -210,12 +218,13 @@ test('toBpmn routes the decision gateways', () => {
   assert.match(xml, /<endEvent id="end-approved" name="Đã duyệt"\/>/)
 })
 
-test('the supplement task returns to the step it came from', () => {
+test('the supplement task goes back to the AI review, then to the appraisal', () => {
   const xml = toBpmn(service())
   assert.match(taskXml(xml, 'supplement'), /flowable:assignee="\$\{initiator\}"/)
-  assert.deepEqual(flowsOf(xml, 'supplement').map((f) => f[0]), ['gwResubmit'])
-  assert.deepEqual(flowsOf(xml, 'gwResubmit'), [['tiep-nhan', "${supplementFrom == 'tiep-nhan'}"], ['ai-notes', undefined]])
-  assert.match(xml, /<exclusiveGateway id="gwResubmit" default="[^"]+"/)
+  // The only step that can ask is the first clerk step, so gwResubmit holds nothing but its default to the AI review.
+  assert.deepEqual(flowsOf(xml, 'supplement'), [['gwResubmit', undefined]])
+  assert.deepEqual(flowsOf(xml, 'gwResubmit'), [['ai-notes', undefined]])
+  assert.equal(xml.includes('resubmitTo_tiep-nhan'), false)
 })
 
 test('the verification branch exists only when the flow has one', () => {
@@ -286,25 +295,24 @@ test('a step coded like a former static flow id does not collide', () => {
 test('a five-step flow gets one task per step with its role and decisions', () => {
   const xml = toBpmn(service({ 'x:flow': five }))
   assert.deepEqual(userTasks(xml), [['nhan', 'mot-cua'], ['kiem-tra', 'cong-chuc'], ['tham-dinh', 'cong-chuc'], ['trinh-ky', 'mot-cua'], ['ky', 'lanh-dao'], ['tra-ket-qua', 'mot-cua'], ['supplement', undefined]])
-  assert.deepEqual(decisions(xml, 'nhan'), ['chuyen-tiep', 'tra-lai'])
+  assert.deepEqual(decisions(xml, 'nhan'), ['chuyen-tiep'])
   assert.deepEqual(decisions(xml, 'kiem-tra'), ['chuyen-tiep', 'tra-ve', 'tra-lai', 'tu-choi'])
-  assert.deepEqual(decisions(xml, 'trinh-ky'), ['chuyen-tiep', 'tra-ve', 'tra-lai'])
+  assert.deepEqual(decisions(xml, 'trinh-ky'), ['chuyen-tiep', 'tra-ve'])
   assert.deepEqual(decisions(xml, 'ky'), ['duyet', 'tra-ve'])
 })
 
 test('forward entry into the first clerk step goes through ai-notes, a return does not', () => {
   const xml = toBpmn(service({ 'x:flow': five }))
-  assert.deepEqual(flowsOf(xml, 'gw_nhan'), [['ai-notes', "${decision == 'chuyen-tiep'}"], ['supplement', "${decision == 'tra-lai'}"]])
+  assert.deepEqual(flowsOf(xml, 'nhan'), [['ai-notes', undefined]])
   assert.deepEqual(flowsOf(xml, 'ai-notes'), [['kiem-tra', undefined]])
   assert.deepEqual(flowsOf(xml, 'aiNotesTimeout'), [['kiem-tra', undefined]])
   assert.deepEqual(flowsOf(xml, 'gw_kiem-tra').slice(0, 2), [['tham-dinh', "${decision == 'chuyen-tiep'}"], ['nhan', "${decision == 'tra-ve'}"]])
   assert.deepEqual(flowsOf(xml, 'gw_ky'), [['tra-ket-qua', "${decision == 'duyet'}"], ['trinh-ky', "${decision == 'tra-ve'}"]])
 })
 
-test('gwResubmit returns to the requesting step and defaults to ai-notes', () => {
+test('gwResubmit returns to the requesting clerk step and defaults to ai-notes; mot-cua steps cannot ask', () => {
   const xml = toBpmn(service({ 'x:flow': five }))
-  assert.deepEqual(flowsOf(xml, 'gwResubmit'), [
-    ['nhan', "${supplementFrom == 'nhan'}"], ['tham-dinh', "${supplementFrom == 'tham-dinh'}"], ['trinh-ky', "${supplementFrom == 'trinh-ky'}"], ['ai-notes', undefined]])
+  assert.deepEqual(flowsOf(xml, 'gwResubmit'), [['tham-dinh', "${supplementFrom == 'tham-dinh'}"], ['ai-notes', undefined]])
   assert.match(xml, /<exclusiveGateway id="gwResubmit" default="resubmitToNotes"\/>/)
 })
 

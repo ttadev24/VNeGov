@@ -24,6 +24,10 @@ import { useRouter } from 'next/navigation'
 import { kc, publicApi, login } from '../../lib/api.js'
 import { saveIntent, readChat, saveChat } from '../../lib/intent.js'
 import { askHistory, citationHref } from '../../lib/helpers.js'
+import MicButton from '../../components/MicButton.js'
+import ReadAloud from '../../components/ReadAloud.js'
+import { createPlayer } from '../../lib/player.js'
+import { readMode as loadReadMode, saveReadMode, shouldAutoRead } from '../../lib/autoRead.js'
 
 const EXAMPLES = ['Đăng ký khai sinh ở phường Bến Nghé cần giấy tờ gì?', 'Xin giấy xác nhận tình trạng hôn nhân ở phường Phú Cường mất bao lâu?']
 const MAX_QUESTION = 500
@@ -40,8 +44,34 @@ export default function AskPage() {
   const [messages, setMessages] = useState(readChat) // { id, role: 'user', text } | { id, role: 'bot', question, history, result?, error? }
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [micNote, setMicNote] = useState('')
+  const [speak, setSpeak] = useState(false) // the server can read answers aloud: both tts and asr are up
+  const [readMode, setReadMode] = useState('voice')
+  const [reading, setReading] = useState(null) // { id, state, index, notes } of the one answer being read
+  const player = useRef(null)
+  const heard = useRef(false) // the question box holds text that came from the microphone
+  const mounted = useRef(false)
+  const live = useRef({}) // speak and readMode as they are now: an answer can arrive after the person changed them
+  live.current = { speak, readMode }
+  const inputRef = useRef(null)
   const nextId = useRef(Math.max(-1, ...messages.map((m) => m.id)) + 1)
   const scrollTo = useRef(null)
+
+  const getPlayer = () => (player.current ??= createPlayer())
+
+  useEffect(() => {
+    mounted.current = true
+    setReadMode(loadReadMode())
+    publicApi('/voice').then((v) => setSpeak(Boolean(v.speak)), () => setSpeak(false))
+    const onKey = (e) => e.key === 'Escape' && player.current?.stop()
+    document.addEventListener('keydown', onKey)
+    return () => {
+      mounted.current = false
+      document.removeEventListener('keydown', onKey)
+      player.current?.close() // leaving the page silences it, cancels its requests and frees the audio context
+      player.current = null
+    }
+  }, [])
 
   useEffect(() => {
     saveChat(messages)
@@ -54,9 +84,22 @@ export default function AskPage() {
   const firstName = kc.tokenParsed?.given_name?.trim().split(/\s+/).pop() || 'bạn'
   const userQuestions = () => messages.filter((m) => m.role === 'user').map((m) => m.text)
 
-  async function send(question, history, wardCode) {
+  const patchReading = (id, patch) => setReading((r) => (r?.id === id ? { ...r, ...patch } : r))
+
+  function startReading(m) {
+    const p = getPlayer()
+    p.unlock()
+    setReading({ id: m.id, state: 'preparing', index: null, notes: {} })
+    p.play(m.result.speech, {
+      sentence: (i) => patchReading(m.id, { index: i }),
+      skip: (i, note) => setReading((r) => (r?.id === m.id ? { ...r, notes: { ...r.notes, [i]: note } } : r)),
+      state: (s) => patchReading(m.id, { state: s }),
+    })
+  }
+
+  async function send(question, history, wardCode, askedByVoice = false) {
     setBusy(true)
-    const bot = { id: nextId.current++, role: 'bot', question, history }
+    const bot = { id: nextId.current++, role: 'bot', question, history, askedByVoice }
     try {
       bot.result = await publicApi('/ask', { method: 'POST', body: { question, history, ...(wardCode && { wardCode }) } })
     } catch (e) {
@@ -65,20 +108,32 @@ export default function AskPage() {
     setBusy(false)
     scrollTo.current = bot.id
     setMessages((list) => [...list, bot])
+    // An answer that arrives after the person left the page is not read.
+    if (mounted.current && live.current.speak && bot.result?.speech?.length && shouldAutoRead(live.current.readMode, askedByVoice)) startReading(bot)
   }
 
-  function ask(text, history = askHistory(userQuestions())) {
+  // Typed questions count as typed; a question the microphone filled in counts as asked by voice even if it was corrected, and so do
+  // the follow-ups of that same question (a chosen ward or district).
+  function ask(text, history = askHistory(userQuestions()), byVoice = heard.current) {
     const question = text.trim()
     if (!question || busy) return
+    getPlayer().unlock() // inside the tap: Safari plays only after a gesture
+    getPlayer().stop()
+    heard.current = false
     const id = nextId.current++
     setMessages((list) => [...list, { id, role: 'user', text: question }])
     setInput('')
-    return send(question, history)
+    return send(question, history, undefined, byVoice)
   }
 
   // The server re-reads the place from the question, so a ward choice resends the same text with the chosen code.
-  const chooseWard = (m, code) => !busy && send(m.question, m.history, code)
-  const chooseDistrict = (m, district) => ask(`${m.question} ${district}`, m.history)
+  const chooseWard = (m, code) => {
+    if (busy) return
+    getPlayer().unlock()
+    getPlayer().stop()
+    return send(m.question, m.history, code, m.askedByVoice)
+  }
+  const chooseDistrict = (m, district) => ask(`${m.question} ${district}`, m.history, m.askedByVoice)
 
   function startFiling(m) {
     saveIntent({ serviceCode: m.result.serviceCode, wardCode: m.result.ward?.code ?? null, conversation: userQuestions().join('\n').slice(-2000) })
@@ -88,13 +143,32 @@ export default function AskPage() {
 
   const isLatest = (m) => m.id === messages.at(-1)?.id && !busy
 
+  // The text of a reply, with the controls to hear it when the server can read it aloud.
+  function body(m, className) {
+    const r = m.result
+    if (!speak || !r.speech?.length) return <p className={className}>{r.text}</p>
+    const here = reading?.id === m.id ? reading : null
+    return (
+      <ReadAloud
+        text={r.text}
+        speech={r.speech}
+        reading={here}
+        className={className}
+        onRead={() => startReading(m)}
+        onPause={() => getPlayer().pause()}
+        onResume={() => getPlayer().resume()}
+        onStop={() => getPlayer().stop()}
+      />
+    )
+  }
+
   function reply(m) {
     if (m.error) return <p className="error" role="alert">{m.error}</p>
     const r = m.result
     if (r.kind === 'choose-ward') {
       return (
         <>
-          <p>{r.old ? `${r.old.name}${r.old.district ? ` (${r.old.district})` : ''} nay thuộc nhiều phường/xã mới.` : 'Tên này trùng nhiều phường/xã.'} Bạn hỏi về nơi nào?</p>
+          {body(m, '')}
           <div className="choices">
             {r.candidates.map((c) => (
               <button key={c.code} type="button" className="secondary" disabled={!isLatest(m)} onClick={() => chooseWard(m, c.code)}>
@@ -108,17 +182,14 @@ export default function AskPage() {
     if (r.kind === 'ask-district') {
       return (
         <>
-          <p>Có nhiều “{r.name}”. Bạn hỏi về quận/huyện nào?</p>
+          {body(m, '')}
           <div className="choices">
             {r.districts.map((d) => <button key={d} type="button" className="secondary" disabled={!isLatest(m)} onClick={() => chooseDistrict(m, d)}>{d}</button>)}
           </div>
           {r.newCandidates?.length > 0 && (
-            <>
-              <p className="doc-meta">Phường mới cùng tên:</p>
-              <div className="choices">
-                {r.newCandidates.map((c) => <button key={c.code} type="button" className="secondary" disabled={!isLatest(m)} onClick={() => chooseWard(m, c.code)}>{c.name}</button>)}
-              </div>
-            </>
+            <div className="choices">
+              {r.newCandidates.map((c) => <button key={c.code} type="button" className="secondary" disabled={!isLatest(m)} onClick={() => chooseWard(m, c.code)}>{c.name}</button>)}
+            </div>
           )}
         </>
       )
@@ -126,7 +197,7 @@ export default function AskPage() {
     if (r.kind === 'answer') {
       return (
         <>
-          <p className="answer">{r.text}</p>
+          {body(m, 'answer')}
           {r.citations?.length > 0 && (
             <ul className="chips" aria-label="Căn cứ">
               {r.citations.map((c) => (
@@ -140,7 +211,7 @@ export default function AskPage() {
         </>
       )
     }
-    return r.kind === 'referred' ? <p className="answer">{r.text}</p> : null
+    return r.kind === 'referred' ? body(m, 'answer') : null
   }
 
   return (
@@ -161,9 +232,24 @@ export default function AskPage() {
       <form className="ask-form hero-ask" onSubmit={(e) => { e.preventDefault(); ask(input) }}>
         <label htmlFor="question">Câu hỏi của bạn</label>
         <div className="ask-line">
-          <input id="question" value={input} maxLength={MAX_QUESTION} autoComplete="off" placeholder="Ví dụ: Phường Phú Cường cũ giờ thuộc đâu?" required onChange={(e) => setInput(e.target.value)} />
+          <input id="question" ref={inputRef} value={input} maxLength={MAX_QUESTION} autoComplete="off" placeholder="Ví dụ: Phường Phú Cường cũ giờ thuộc đâu?" required onChange={(e) => { setInput(e.target.value); if (!e.target.value) heard.current = false }} />
+          {/* A tap on the microphone stops the reading and unlocks sound for the answer (MicButton itself is not touched). */}
+          <span className="contents" onClickCapture={() => { getPlayer().stop(); getPlayer().unlock() }}>
+            <MicButton disabled={busy} onStatus={setMicNote} onText={(text, final) => { setInput(text); if (final) { heard.current = true; inputRef.current?.focus() } }} />
+          </span>
           <button type="submit" className="primary" disabled={busy || !input.trim()}>Gửi</button>
         </div>
+        {micNote && <p className="mic-note" role="status">{micNote}</p>}
+        {speak && (
+          <label className="read-mode">
+            Tự đọc:
+            <select value={readMode} onChange={(e) => { setReadMode(e.target.value); saveReadMode(e.target.value) }}>
+              <option value="voice">Khi hỏi bằng giọng</option>
+              <option value="always">Luôn luôn</option>
+              <option value="off">Không</option>
+            </select>
+          </label>
+        )}
       </form>
 
       {!messages.length && (
@@ -171,7 +257,7 @@ export default function AskPage() {
           <p className="bento-label">Thử hỏi:</p>
           <div className="examples">
             {EXAMPLES.map((e, i) => (
-              <button key={e} type="button" className="tile" data-domain={EXAMPLE_TILES[i].domain} onClick={() => ask(e)}>
+              <button key={e} type="button" className="tile" data-domain={EXAMPLE_TILES[i].domain} onClick={() => ask(e, undefined, false)}>
                 <span className="tile-icon" aria-hidden="true">{EXAMPLE_TILES[i].icon}</span>
                 <b>{EXAMPLE_TILES[i].title}</b>
                 <span className="tile-text">{e}</span>

@@ -405,7 +405,7 @@ test('a decision of another step, or the branch of a flow without one, is 400', 
 
 test('a return, a refusal, a send-back and a verification need a reason of 1 to 500 characters', async (t) => {
   const { state, call } = await fixture(t)
-  const cases = [['tiep-nhan', motcua, 'tra-lai'], ['tham-dinh', congchuc, 'tra-lai'], ['tham-dinh', congchuc, 'tu-choi'],
+  const cases = [['tham-dinh', congchuc, 'tra-lai'], ['tham-dinh', congchuc, 'tu-choi'],
     ['xac-minh', congchuc, 'xong'], ['ky', lanhdao, 'tra-ve']]
   state.vars = { ...state.vars, flow: flowVar({ vai: 'cong-chuc', so_gio: 4 }) }
   for (const [key, user, decision] of cases) {
@@ -424,16 +424,17 @@ test('a return, a refusal, a send-back and a verification need a reason of 1 to 
   assert.equal((await call('/api/tasks/t1', { decision: 'tu-choi', comment: '  ' })).json().message, 'Cần ghi lý do')
 })
 
-test('a return for supplement records the step it came from, and the outcome is recorded', async (t) => {
+test('a return for supplement comes only from a clerk step, names that step, and the outcome is recorded', async (t) => {
   const { state, call } = await fixture(t)
   const sent = () => Object.fromEntries(state.writes.pop().body.variables.map((v) => [v.name, v.value]))
-  for (const [key, user] of [['tiep-nhan', motcua], ['tham-dinh', congchuc]]) {
-    state.task = { ...state.task, taskDefinitionKey: key }
-    state.user = user
-    assert.equal((await call('/api/tasks/t1', { decision: 'tra-lai', comment: 'Thiếu tờ khai' })).statusCode, 200)
-    const v = sent()
-    assert.deepEqual([v.supplementFrom, v.result, v[`${key}_by`]], [key, undefined, user.username])
-  }
+  state.task = { ...state.task, taskDefinitionKey: 'tiep-nhan' }
+  state.user = motcua
+  assert.equal((await call('/api/tasks/t1', { decision: 'tra-lai', comment: 'Thiếu tờ khai' })).statusCode, 400)
+  state.task = { ...state.task, taskDefinitionKey: 'tham-dinh' }
+  state.user = congchuc
+  assert.equal((await call('/api/tasks/t1', { decision: 'tra-lai', comment: 'Thiếu tờ khai' })).statusCode, 200)
+  const v = sent()
+  assert.deepEqual([v.supplementFrom, v.result, v['tham-dinh_by']], ['tham-dinh', undefined, congchuc.username])
   assert.equal((await call('/api/tasks/t1', { decision: 'tu-choi', comment: 'Không đủ điều kiện' })).statusCode, 200)
   assert.deepEqual(state.writes.pop().body.variables.map((v) => [v.name, v.value]),
     [['decision', 'tu-choi'], ['comment', 'Không đủ điều kiện'], ['tham-dinh_by', 'congchuc.saigon'], ['result', 'tu-choi']])
@@ -445,7 +446,8 @@ test('a return for supplement records the step it came from, and the outcome is 
   assert.equal(sent().result, '')
   assert.equal((await call('/api/tasks/t1', { decision: 'duyet' })).statusCode, 200)
   assert.deepEqual(state.writes.pop().body.variables.map((v) => [v.name, v.value]),
-    [['decision', 'duyet'], ['comment', ''], ['ky_by', 'lanhdao.saigon'], ['result', 'duyet'], ['signed_by', 'lanhdao.saigon']])
+    [['decision', 'duyet'], ['comment', ''], ['ky_by', 'lanhdao.saigon'], ['result', 'duyet'], ['signed_by', 'lanhdao.saigon'],
+      ['signed_by_name', 'lanhdao.saigon'], ['signed_by_title', '']])
 })
 
 test('a send-back from the signing step clears the issue error, so a later visit does not show it', async (t) => {
@@ -612,6 +614,23 @@ test('only signing writes signed_by, and only the signing step and a refusal tou
   for (const [key, user, decision] of [['xem-xet', lanhdao, 'chuyen-tiep'], ['xem-xet', lanhdao, 'tra-ve'], ['tham-tra', congchuc, 'tra-ve'], ['tra-ket-qua', motcua, 'da-tra']]) {
     assert.deepEqual(await done(key, user, decision), [undefined, undefined], `${key} ${decision}`)
   }
+})
+
+test('approving writes the signer name and title from the token, the username when the token has no name, over any earlier value', async (t) => {
+  const { state, call } = await fixture(t)
+  const leftover = { signed_by_name: 'Người khác', signed_by_title: 'Chức vụ cũ' }
+  atStep(state, 'ky-duyet', { ...lanhdao, name: 'Phạm Hoa', title: 'Chủ tịch' }, { flow: fiveSteps(), ...leftover })
+  assert.equal((await call('/api/tasks/t1', { decision: 'duyet' })).statusCode, 200)
+  let v = lastSent(state)
+  assert.deepEqual([v.signed_by, v.signed_by_name, v.signed_by_title], ['lanhdao.saigon', 'Phạm Hoa', 'Chủ tịch'])
+  atStep(state, 'ky-duyet', lanhdao, leftover)
+  assert.equal((await call('/api/tasks/t1', { decision: 'duyet' })).statusCode, 200)
+  v = lastSent(state)
+  assert.deepEqual([v.signed_by, v.signed_by_name, v.signed_by_title], ['lanhdao.saigon', 'lanhdao.saigon', ''])
+  // Only approving names the signer; no other step writes a name or a title.
+  atStep(state, 'tham-tra', congchuc)
+  assert.equal((await call('/api/tasks/t1', { decision: 'chuyen-tiep' })).statusCode, 200)
+  assert.equal(Object.keys(lastSent(state)).some((k) => k.endsWith('_name') || k.endsWith('_title')), false)
 })
 
 test('a task detail places the notes at the first clerk step, the issue error at the signing step and a return reason at any staff step', async (t) => {

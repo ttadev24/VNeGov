@@ -150,7 +150,12 @@ export default async function taskRoutes(app, { gw, bffToken, catalog: { startFo
       // The gateway after `supplement` sends the case back to the step that asked for it.
       ...(decision === 'tra-lai' ? [{ name: 'supplementFrom', type: 'string', value: key }] : []),
       ...(result !== undefined ? [{ name: 'result', type: 'string', value: result }] : []),
-      ...(signs ? [{ name: 'signed_by', type: 'string', value: user.username }] : []),
+      // The name and position print on the certificate; always written, so no earlier value can stand for the approver.
+      ...(signs ? [
+        { name: 'signed_by', type: 'string', value: user.username },
+        { name: 'signed_by_name', type: 'string', value: user.name || user.username },
+        { name: 'signed_by_title', type: 'string', value: user.title || '' },
+      ] : []),
       // The next visit to this step is a new decision, so the failure of the earlier issue no longer applies.
       ...(atSign && decision === 'tra-ve' ? [{ name: 'issueError', type: 'string', value: '' }] : []),
       // The branch adds its hours once; a later round of appraisal does not add them again.
