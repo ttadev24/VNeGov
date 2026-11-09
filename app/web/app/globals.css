@@ -599,6 +599,8 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .reader-count { margin-left: auto; font-weight: 400; color: var(--ink-600); }
 
 .reader-keys { margin: 0 0 0.5rem; font-size: 0.875rem; color: var(--ink-600); }
+/* A touch screen of any width rarely has the keys; hidden, the hint still describes each card for a screen reader. */
+@media (pointer: coarse) { .reader-keys { display: none; } }
 .reader-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
 .reader-card { display: flex; align-items: flex-start; gap: 0.75rem; padding: 1rem 1.25rem; background: var(--card); border: 2px solid var(--ink-200); border-radius: var(--radius-card); animation: settle 600ms var(--ease) both; }
 .reader-card[data-state='loading'] { min-height: 5.5rem; background: linear-gradient(90deg, var(--ink-100), var(--card), var(--ink-100)); background-size: 200% 100%; animation: kho-shimmer 1.4s linear infinite; }
