@@ -39,7 +39,6 @@ function requiredEnv(name) {
 }
 const FONT_R = requiredEnv('FONT_PATH')
 const FONT_B = requiredEnv('FONT_BOLD_PATH')
-const FONT_SYM = requiredEnv('SYMBOL_FONT_PATH')
 const A4 = [595.28, 841.89]
 const M = 50
 
@@ -49,7 +48,6 @@ class Doc {
     this.pdf.registerFontkit(fontkit)
     this.r = await this.pdf.embedFont(fs.readFileSync(FONT_R), { subset: true })
     this.b = await this.pdf.embedFont(fs.readFileSync(FONT_B), { subset: true })
-    this.sym = await this.pdf.embedFont(fs.readFileSync(FONT_SYM), { subset: true })
     this.onNewPage = null
     this.newPage()
     return this
@@ -273,7 +271,7 @@ async function form1() {
     d.y -= 15
     let x = M
     for (const p of parts) {
-      const font = p.sym ? d.sym : p.bold ? d.b : d.r
+      const font = p.bold ? d.b : d.r
       d.text(p.t, x, d.y, { font, size: 10.5 })
       x += font.widthOfTextAtSize(p.t, 10.5) + 2
     }
@@ -292,7 +290,7 @@ async function form1() {
   line([{ t: 'Đề nghị cơ quan đăng ký khai sinh cho người dưới đây:', bold: true }])
   line([{ t: 'Họ, chữ đệm, tên (*):' }, { t: dots(90) }])
   line([{ t: 'Ngày, tháng, năm sinh (*):' }, { t: '......../......../................' }, { t: 'ghi bằng chữ:' }, { t: dots(40) }])
-  line([{ t: 'Giới tính (*):' }, { t: '☐', sym: true }, { t: 'Nam' }, { t: '   ' }, { t: '☐', sym: true }, { t: 'Nữ' }])
+  line([{ t: 'Giới tính (*):' }, { t: '[  ]' }, { t: 'Nam' }, { t: '   ' }, { t: '[  ]' }, { t: 'Nữ' }])
   line([{ t: 'Dân tộc:' }, { t: dots(40) }, { t: 'Quốc tịch:' }, { t: dots(40) }])
   line([{ t: 'Nơi sinh (*):' }, { t: dots(100) }])
   line([{ t: 'Quê quán:' }, { t: dots(100) }])
@@ -302,7 +300,7 @@ async function form1() {
   line([{ t: 'Họ, chữ đệm, tên người cha:' }, { t: dots(45) }, { t: 'Năm sinh:' }, { t: dots(20) }])
   line([{ t: 'Dân tộc:' }, { t: dots(30) }, { t: 'Quốc tịch:' }, { t: dots(30) }])
   line([{ t: 'Nơi cư trú:' }, { t: dots(100) }])
-  line([{ t: 'Đề nghị cấp bản sao:' }, { t: '☐', sym: true }, { t: 'Có' }, { t: '   ' }, { t: '☐', sym: true }, { t: 'Không' }, { t: '   Số lượng:' }, { t: dots(10) }, { t: 'bản' }])
+  line([{ t: 'Đề nghị cấp bản sao:' }, { t: '[  ]' }, { t: 'Có' }, { t: '   ' }, { t: '[  ]' }, { t: 'Không' }, { t: '   Số lượng:' }, { t: dots(10) }, { t: 'bản' }])
   d.space(8)
   d.para('Tôi cam đoan nội dung đề nghị đăng ký khai sinh trên đây là đúng sự thật, được sự thỏa thuận nhất trí của các bên liên quan theo quy định pháp luật và chịu trách nhiệm trước pháp luật về cam đoan của mình.', { size: 10 })
   d.space(6)
