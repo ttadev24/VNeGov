@@ -31,6 +31,7 @@ const HCM_NAMES = [...new Set(csvRows('areas-hcm.csv').flatMap((r) => [r[1], r[5
 const OUTSIDE_NAMES = [...csvRows('areas-vn-names.csv').map(([name, province]) => ({ name, province })), ...HCM_NAMES]
 // The instance's own wards are in the area table, so they are not "outside"; filtered per call because the instance reads the environment.
 export const outsideRows = () => OUTSIDE_NAMES.filter((r) => r.province !== instance().name)
+const finite = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const validTurn = (t) => ['user', 'assistant'].includes(t?.role) && typeof t.content === 'string' && t.content.length <= 500
 
 export default async function publicRoutes(app, { gw, bffToken, chat, retrieve, signer, catalog: { publishedServices } }) {
@@ -43,7 +44,8 @@ export default async function publicRoutes(app, { gw, bffToken, chat, retrieve, 
   let areaList = null
   app.get('/public/areas', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => {
     if (areaList) return areaList
-    const rows = (await gw(await bffToken(), '/data/areas?select=code,name')).map(({ code, name }) => ({ code, name }))
+    // Centre coordinates feed the ward map of the Studio; they are already public at /id/area.
+    const rows = (await gw(await bffToken(), '/data/areas?select=code,name,lat,lon')).map(({ code, name, lat, lon }) => ({ code, name, lat: finite(lat), lon: finite(lon) }))
       .sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))
     if (rows.length) areaList = rows
     return rows
