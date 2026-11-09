@@ -1,0 +1,78 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+'use client'
+import { useEffect, useId, useRef, useState } from 'react'
+import { api } from '../../../lib/api.js'
+import { certificatePreviewBody } from '../../../lib/workshop.js'
+import { checkMessage } from '../../../lib/workshopFlow.js'
+
+/**
+ * The button that opens the server-built sample of the certificate this draft would issue (unsigned, marked as a
+ * preview). It is keyed by the procedure's code: opening another procedure, or retyping the code, drops the answer in
+ * flight and the link built for the old one, so a late PDF never sits beside a different service. The blob URL is
+ * revoked when the next sample is built and when the component leaves.
+ */
+export function CertificateSample({ s, hint }) {
+  return <Sample key={typeof s.identifier === 'string' ? s.identifier : ''} s={s} hint={hint} />
+}
+
+function Sample({ s, hint }) {
+  const hintId = useId()
+  const [state, setState] = useState({ status: 'idle' }) // idle | busy | done { url } | failed { message }
+  const call = useRef(null) // the AbortController of the request in flight
+  const url = useRef(null) // the blob URL on screen, to revoke
+  useEffect(() => () => {
+    call.current?.abort()
+    if (url.current) URL.revokeObjectURL(url.current)
+  }, [])
+
+  async function build() {
+    if (state.status === 'busy') return
+    const controller = new AbortController()
+    call.current = controller
+    if (url.current) URL.revokeObjectURL(url.current)
+    url.current = null
+    setState({ status: 'busy' })
+    try {
+      const blob = await api('/designer/certificate-preview', { method: 'POST', body: certificatePreviewBody(s), signal: controller.signal })
+      if (controller.signal.aborted) return
+      url.current = URL.createObjectURL(blob)
+      // The tab may be blocked once the answer has taken a while, so the link below stays as the way in.
+      window.open(url.current, '_blank', 'noopener')
+      setState({ status: 'done', url: url.current })
+    } catch (e) {
+      if (controller.signal.aborted) return
+      setState({ status: 'failed', message: checkMessage(e) })
+    }
+  }
+
+  const busy = state.status === 'busy'
+  return (
+    <div className="certificate-sample">
+      <p className="doc-meta" id={hintId}>{hint}</p>
+      <button type="button" className="secondary" aria-disabled={busy || undefined} aria-describedby={hintId} onClick={build}>
+        {busy ? 'Đang dựng giấy mẫu…' : 'Xem giấy mẫu'}
+      </button>
+      <span className="sr-only" role="status">{busy ? 'Đang dựng giấy mẫu…' : state.status === 'done' ? 'Đã dựng giấy mẫu' : ''}</span>
+      {state.status === 'done' && <a href={state.url} target="_blank" rel="noopener">Mở giấy mẫu</a>}
+      {state.status === 'failed' && <p className="flow-errors" role="alert">Chưa dựng được giấy mẫu: {state.message}</p>}
+    </div>
+  )
+}

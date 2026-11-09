@@ -119,6 +119,9 @@ export function draftCheckBody(s) {
   return body
 }
 
+/** The body of POST /api/designer/certificate-preview: the three keys the server reads, as typed, since the server rules on them. */
+export const certificatePreviewBody = (s) => ({ name: s?.name, identifier: s?.identifier, 'x:certificateValidityMonths': s?.['x:certificateValidityMonths'] })
+
 const usable = (n) => typeof n === 'number' && Number.isFinite(n)
 const line = (id, text, tone, share = null) => ({ id, text, tone, share })
 const percent = (used, limit) => Math.max(0, Math.min(100, (used / limit) * 100))

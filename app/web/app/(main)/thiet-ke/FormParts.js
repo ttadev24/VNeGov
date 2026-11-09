@@ -21,6 +21,7 @@
 import { useEffect, useRef } from 'react'
 import Sortable from 'sortablejs'
 import { FIELD_TYPES, withCertificate } from '../../../lib/helpers.js'
+import { CertificateSample } from './CertificateSample.js'
 
 export const JURISDICTIONS = { 'noi-cu-tru': 'Phường/xã nơi cư trú', 'bat-ky': 'Bất kỳ phường/xã nào' }
 // What a number box hands back: a number when it can, the raw text while it cannot.
@@ -153,11 +154,14 @@ export function FieldList({ s, setS, move, remove, patch, add }) {
       <legend>Thông tin người dân khai</legend>
       <label className="check"><input type="checkbox" checked={certificate} onChange={(e) => { const on = e.target.checked; setS((cur) => withCertificate(cur, on)) }} /> Cấp giấy có mã QR (thêm trường họ tên và ngày sinh người được cấp)</label>
       {certificate && (
-        <div className="field narrow">
-          <label htmlFor="d-months">Giấy có giá trị (tháng)<span className="req" aria-label="bắt buộc">*</span></label>
-          <input id="d-months" value={s['x:certificateValidityMonths'] ?? ''} type="number" min="1" max="120" step="1" required
-            onChange={(e) => { const months = numberOf(e.target.value); setS((cur) => ({ ...cur, 'x:certificateValidityMonths': months })) }} />
-        </div>
+        <>
+          <div className="field narrow">
+            <label htmlFor="d-months">Giấy có giá trị (tháng)<span className="req" aria-label="bắt buộc">*</span></label>
+            <input id="d-months" value={s['x:certificateValidityMonths'] ?? ''} type="number" min="1" max="120" step="1" required
+              onChange={(e) => { const months = numberOf(e.target.value); setS((cur) => ({ ...cur, 'x:certificateValidityMonths': months })) }} />
+          </div>
+          <CertificateSample s={s} hint="Mở bản PDF mẫu chưa ký, dựng từ tên, mã và số tháng đang nhập." />
+        </>
       )}
       <ol ref={list} className="reorder">
         {s['x:fields'].map((f, i) => (

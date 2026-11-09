@@ -518,6 +518,10 @@ summary { cursor: pointer; }
 .flow-errors { margin: 0.75rem 0 0; }
 ul.flow-errors { padding-left: 1.25rem; }
 div.flow-errors p { margin: 0 0 0.5rem; }
+.certificate-sample { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; margin-top: 0.75rem; }
+.certificate-sample .doc-meta, .certificate-sample .flow-errors { margin: 0; }
+.workshop-col > .certificate-sample { align-items: center; text-align: center; }
+.certificate-sample button[aria-disabled='true'], .certificate-sample button[aria-disabled='true']:hover { opacity: 0.5; box-shadow: none; transform: none; cursor: not-allowed; }
 @media (max-width: 1023px) {
   :root:has(.workshop-foot) { --foot-h: 9rem; }
   .workshop-foot .link { display: inline-flex; align-items: center; min-height: 44px; }
@@ -526,6 +530,7 @@ div.flow-errors p { margin: 0 0 0.5rem; }
   .workshop .chips .chip button, .workshop .order :is(.secondary, .link) {
     display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
   .workshop .flow-actions .link { display: inline-flex; align-items: center; min-height: 44px; }
+  .workshop .certificate-sample a { display: inline-flex; align-items: center; min-height: 44px; }
   .workshop .flow-step .drag { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; line-height: 1; }
   .workshop .flow-step-body { flex-basis: calc(100% - 44px - 1rem); }
   /* Two rows instead of four: the link beside the barrier line, then the two buttons side by side. */

@@ -26,6 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Added
+- Mọi thủ tục bật "Cấp giấy" đều cấp được giấy: thủ tục chưa có lời văn riêng dùng giấy kết quả tổng quát ("GIẤY KẾT QUẢ GIẢI QUYẾT THỦ TỤC HÀNH CHÍNH"), chỉ khẳng định đã giải quyết thủ tục theo quyết định của người có thẩm quyền; 1.004873 giữ lời văn cũ. Xưởng có nút "Xem giấy mẫu" mở PDF mẫu chưa ký, ghi rõ "BẢN XEM TRƯỚC", do máy chủ dựng bằng cùng mã của giấy thật (M05 Đợt 3)
 - Xưởng: sửa luồng xử lý bằng tay: thêm, xoá, kéo thả hoặc ↑ ↓ đổi chỗ, đổi tên và vai từng bước, hoàn tác một bước; lỗi của từng bước hiện ngay dưới bước đó; bước gắn nhánh xác minh bị xoá hay không còn hợp lệ thì nhánh về mặc định và nói rõ (M05 Đợt 3)
 - Xưởng, cột "Người dân sẽ thấy" (M05 Đợt 2): khung điện thoại xem trước tên, mã, lệ phí, thời hạn, giấy tờ và các ô của tờ khai, chỉ từ bản nháp đang sửa (không gọi mạng, không nhận thao tác); bản nháp trống hiện chữ gợi ý thay vì khung rỗng; lệ phí chưa nhập hiện "Chưa nhập phí", không bao giờ "Miễn phí". Đây là bản xem trước tĩnh; bản đầy đủ thuộc Đợt 4
 - Khoá quốc gia tùy chọn `x:verificationTime` (M05 Đợt 2, `thu-tuc.schema.json`): thời hạn của cả hồ sơ khi có xác minh, ISO 8601, được khoá với tỉnh như các khoá quốc gia khác; vắng thì nhánh xác minh không có trần như trước. 1.000894 nhận P5D theo Luật Hộ tịch Điều 18 khoản 2 (37,5 giờ), các thủ tục khác không đổi
@@ -110,6 +111,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Mẫu BPMN một bước dùng chung cho mọi thủ tục (`app/processes/template`); BPMN nay sinh từ luồng của từng thủ tục.
 
 ### Fixed
+- Thủ tục bật cấp giấy ngoài 1.004873 không còn kẹt ở bước ký vì thiếu lời văn
 - `luong.schema.json` từ chối mã bước bắt đầu bằng `svc-` như máy chủ, nên tác giả gói không còn thấy lỗi này lần đầu lúc cài.
 - Lãnh đạo trả về hồ sơ từ bước ký thì lỗi cấp giấy cũ được xoá, không hiện lại ở lần hồ sơ về bước ký sau đó.
 - Màn so sánh bản nâng cấp hiện vai của từng bước và một dòng riêng cho nhánh xác minh, nên đổi vai hay đổi bước ký không còn cho hai ô giống hệt nhau.
