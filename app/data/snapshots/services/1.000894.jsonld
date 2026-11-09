@@ -1,0 +1,49 @@
+{
+  "@type": "GovernmentService",
+  "identifier": "1.000894",
+  "name": "Đăng ký kết hôn",
+  "serviceType": "Hộ tịch",
+  "provider": "UBND cấp xã",
+  "offers": {
+    "@type": "Offer",
+    "price": 0,
+    "priceCurrency": "VND",
+    "description": "Miễn lệ phí đăng ký kết hôn của công dân Việt Nam cư trú ở trong nước (Luật Hộ tịch Điều 11 khoản 1 điểm b; Nghị quyết 18/2026/NQ-HĐND Điều 3 khoản 2 điểm b)."
+  },
+  "processingTime": "P1D",
+  "x:processingTimeNote": "Giải quyết ngay sau khi nhận đủ giấy tờ (Luật Hộ tịch Điều 18 khoản 2); trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo (Luật Hộ tịch Điều 5 khoản 3). Trường hợp cần xác minh điều kiện kết hôn của hai bên nam, nữ thì thời hạn giải quyết không quá 05 ngày làm việc (Luật Hộ tịch Điều 18 khoản 2).",
+  "x:verificationTime": "P5D",
+  "documentsRequired": [
+    {
+      "name": "Tờ khai đăng ký kết hôn theo mẫu, có đủ thông tin của hai bên nam, nữ (hai bên có thể khai chung một Tờ khai)",
+      "required": true
+    },
+    {
+      "name": "Giấy tờ tùy thân (xuất trình bản chính hoặc cung cấp số định danh cá nhân): Hộ chiếu, Thẻ căn cước công dân, Thẻ căn cước, Giấy chứng nhận căn cước hoặc giấy tờ khác có dán ảnh và thông tin cá nhân do cơ quan có thẩm quyền cấp, còn giá trị sử dụng (của hai bên)",
+      "required": true
+    },
+    {
+      "name": "Giấy tờ có giá trị chứng minh thông tin về cư trú (Thẻ Căn cước công dân, Giấy xác nhận thông tin về cư trú, Giấy thông báo số định danh cá nhân và thông tin công dân trong Cơ sở dữ liệu quốc gia về dân cư), chỉ khi không khai thác được thông tin cư trú trong Cơ sở dữ liệu quốc gia về dân cư (Nghị định 104/2022/NĐ-CP Điều 14 khoản 3, 4)",
+      "required": false
+    },
+    {
+      "name": "Không được ủy quyền; một bên có thể trực tiếp nộp hồ sơ, không phải có văn bản ủy quyền của bên còn lại (Thông tư 04/2020/TT-BTP Điều 2 khoản 1). Hai bên cùng có mặt khi đăng ký kết hôn (Luật Hộ tịch Điều 18 khoản 1)",
+      "required": false
+    }
+  ],
+  "legislation": [
+    "luat-ho-tich-2014/dieu-17",
+    "luat-ho-tich-2014/dieu-18",
+    "luat-ho-tich-2014/dieu-5",
+    "luat-ho-tich-2014/dieu-11",
+    "luat-hon-nhan-gia-dinh-2014/dieu-8",
+    "nd-123-2015/dieu-2",
+    "nd-120-2025/dieu-4",
+    "nd-120-2025/dieu-5",
+    "nq-18-2026-hdnd-hcm/dieu-3",
+    "nd-104-2022/dieu-14",
+    "tt-04-2020-btp/dieu-2"
+  ],
+  "x:jurisdiction": "noi-cu-tru",
+  "dcterms:source": "https://vpcp.dichvucong.gov.vn/p/home/dvc-tthc-thu-tuc-hanh-chinh-chi-tiet.html?ma_thu_tuc=1325"
+}

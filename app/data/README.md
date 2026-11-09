@@ -94,3 +94,18 @@ Service file (`<DVC code>.jsonld`, schema.org `GovernmentService`): code, docume
 - NĐ 104/2022 Điều 14 khoản 4 còn liệt kê "Chứng minh nhân dân"; giấy này đã hết giá trị sử dụng theo pháp luật về căn cước, nên thủ tục không nêu nó.
 - Luật Hộ tịch Điều 5 khoản 3 (quy tắc "sau 15 giờ") áp dụng cho việc hộ tịch mà Luật không quy định thời hạn; Điều 16 khoản 2 và Điều 18 khoản 2 chỉ nói "ngay sau khi nhận đủ giấy tờ". Thủ tục khai sinh và kết hôn áp dụng quy tắc 15 giờ như trang Cổng DVC quốc gia; cần xác nhận đây là cách hiểu đúng.
 - NĐ 123/2015 Điều 9 khoản 1 vẫn nhắc "Ủy ban nhân dân cấp huyện" (nguyên văn bản hợp nhất); thẩm quyền sau 01/7/2025 theo NĐ 120/2025 Điều 4.
+
+## Ảnh chụp thủ tục quốc gia (`snapshots/services/*.jsonld`)
+
+Bản chép giá trị quốc gia của ba thủ tục (1.000894, 1.004873, 2.000815), **chưa thẩm định và không có chữ ký**. Máy chủ đọc chúng một lần lúc khởi động (`server/snapshots.js`) và chỉ dùng khi instance không có gói quốc gia đã giữ: tra mã trả `source: 'snapshot'`, `locked: false`, và trang gắn nhãn «chưa thẩm định». `seed` không xuất bản chúng.
+
+Mỗi tệp chỉ giữ `@type`, `identifier`, `name` và các khoá quốc gia của thủ tục (loại, cơ quan, lệ phí, thời hạn, thời hạn khi xác minh, giấy tờ, căn cứ, nơi nộp, nguồn); tên tệp phải là mã thủ tục. Mọi căn cứ phải có trong `laws/` và chưa bị thay thế. Một thủ tục chỉ có ở cấp quốc gia (như 2.000635 của M06) được đặt ở đây chứ không đặt trong `services/`, kèm Điều luật và văn bản lệ phí trong `laws/`.
+
+Các tệp này được chép từ `services/` bằng `jq` (cài `jq` trên máy chạy lệnh), không gõ tay. Khi `services/` đổi một khoá quốc gia, test chống lệch trong `server/snapshots.test.js` báo lỗi cho đến khi chép lại:
+
+```sh
+cd app/data
+for c in 1.000894 1.004873 2.000815; do
+  jq '{"@type", identifier, name, serviceType, provider, offers, processingTime, "x:processingTimeNote", "x:verificationTime", documentsRequired, legislation, "x:jurisdiction", "dcterms:source"} | with_entries(select(.value != null))' services/$c.jsonld > snapshots/services/$c.jsonld
+done
+```

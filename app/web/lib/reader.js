@@ -157,8 +157,9 @@ export function canApply({ state, decisions, rules, errors = [], kind, holder = 
  * left as it was is checked without its step: that code belongs to the old flow, which /apply rebuilds, keeping the
  * step only if a rebuilt step has the same code (then /apply checks it) and otherwise moving it with a note.
  */
-export function flowCheckBody({ items, decisions, processingTime, xacMinh }) {
+export function flowCheckBody({ items, decisions, processingTime, xacMinh, verificationTime }) {
   const body = { flow: keptFlow(items, decisions), processingTime }
+  if (verificationTime !== undefined) body.verificationTime = verificationTime
   const branch = items.find((i) => i.kind === 'branch')
   const d = branch && decisions[branch.key]
   if (d && d.action !== 'reject') body.xacMinh = { vai: 'cong-chuc', so_gio: d.value.so_gio, buoc: d.value.buoc }
@@ -215,6 +216,7 @@ const RULES = {
   'after-sign-mot-cua': () => ['Sau bước ký chỉ có Một cửa', 'Sau bước ký còn bước không phải Một cửa'],
   'step-count': (n) => [`Có ${n} bước, trong khoảng ${MIN_STEPS} đến ${MAX_STEPS}`, `Có ${n} bước, cần từ ${MIN_STEPS} đến ${MAX_STEPS}`],
   hours: () => ['Tổng giờ trong thời hạn', 'Tổng giờ vượt thời hạn'],
+  'branch-hours': () => ['Khi xác minh vẫn trong thời hạn luật', 'Khi xác minh vượt thời hạn luật'],
 }
 
 /** The sentence for one flow-check rule; the server names rules by id only, so a rule added there shows its id. */
@@ -251,6 +253,7 @@ export function applyBody({ items, decisions, holder, context }) {
       stepCodes: context.stepCodes,
     },
   }
+  if (context.verificationTime !== undefined) body.context.verificationTime = context.verificationTime
   const picked = Object.fromEntries(Object.entries(holder ?? {}).filter(([, key]) => key))
   if (Object.keys(picked).length) body.holder = picked
   return body
@@ -439,12 +442,18 @@ export function proposeHolder(items, decisions, holder, person) {
   return next
 }
 
-// The branch hangs off a Công chức step; the role that counts is the one the person left, not the one the AI read.
-export const branchSteps = (items, decisions) => items
-  .filter((i) => i.kind === 'step')
-  .map((i, at) => ({ item: i, number: at + 1, value: decisions[i.key]?.value ?? i.value }))
-  .filter(({ item, value }) => decisions[item.key]?.action !== 'reject' && value.vai === 'cong-chuc')
-  .map(({ item, number, value }) => ({ key: item.key, number, ten: value.ten }))
+// The branch hangs off a Công chức step before the sign step (the last Lãnh đạo kept), as flowErrors requires; the role
+// that counts is the one the person left, not the one the AI read.
+export function branchSteps(items, decisions) {
+  const kept = items
+    .filter((i) => i.kind === 'step')
+    .map((i, at) => ({ item: i, number: at + 1, value: decisions[i.key]?.value ?? i.value }))
+    .filter(({ item }) => decisions[item.key]?.action !== 'reject')
+  const sign = kept.findLastIndex(({ value }) => value.vai === 'lanh-dao')
+  return kept
+    .filter(({ value }, at) => value.vai === 'cong-chuc' && (sign < 0 || at < sign))
+    .map(({ item, number, value }) => ({ key: item.key, number, ten: value.ten }))
+}
 
 // The server suggests the step by its code, but /apply names the step by its item key.
 export function branchDefault(branch, items, decisions) {
@@ -453,7 +462,7 @@ export function branchDefault(branch, items, decisions) {
   return step && branchSteps(items, decisions).some((s) => s.key === step.key) ? step.key : null
 }
 
-/** A kept branch whose step was dropped or moved off Công chức would only fail at /apply, so it goes back to undecided. */
+/** A kept branch whose step was dropped, moved off Công chức or left after the sign step would only fail at /apply, so it goes back to undecided. */
 export function dropStaleBranch(items, decisions) {
   const branch = items.find((i) => i.kind === 'branch')
   const d = branch && decisions[branch.key]

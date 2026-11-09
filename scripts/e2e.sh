@@ -458,7 +458,51 @@ published=$(jq -c --argjson a "$applied" '.["x:flow"] = $a.flow | if $a.xacMinh 
 check "reading: the draft with the read flow is saved" true "$(curl -s -X PUT -H "Authorization: Bearer $(token quantri)" -H 'Content-Type: application/json' \
   -d "$published" "$APP/designer/services/$doc_code" | jq .saved)"
 # A refusal shows its message in place of the ref.
-check "reading: the copy is published" ref "$(post quantri "/designer/services/$doc_code/publish" '{}' | jq -r 'if (.ref // "") != "" then "ref" else .message // "no ref" end')"
+released=$(post quantri "/designer/services/$doc_code/publish" '{}')
+check "reading: the copy is published" ref "$(jq -r 'if (.ref // "") != "" then "ref" else .message // "no ref" end' <<<"$released")"
+# The result describes the package it built; without a ref the line above has already failed.
+if [ "$(jq -r '.ref // ""' <<<"$released")" != "" ]; then
+  pkg_file=$(jq -r .file <<<"$released")
+  check "reading: the result names the package file" true "$([[ $pkg_file =~ ^e2e\.doc-doc-${INSTANCE_ID:-hcm}- ]] && echo true || echo false)"
+  check "reading: the result gives the package hash" true "$(jq '.sha256 | test("^sha256:[0-9a-f]{64}$")' <<<"$released")"
+  check "reading: the hash is that of the served package" "$(jq -r .sha256 <<<"$released")" "sha256:$(curl -sf "$PUB/packages/$pkg_file" | sha256sum | cut -d' ' -f1)"
+  check "reading: the result names the signer" true "$(jq '(.signer.cn // "") != ""' <<<"$released")"
+  check "reading: a province's own service is based on no national package" null "$(jq -c .basedOn <<<"$released")"
+fi
+
+# Lookup by code: the national values a new draft starts from, from a held national package or the bundled snapshot.
+lookup=$(call quantri /designer/lookup/1.000894)
+check "lookup: names the service" "Đăng ký kết hôn" "$(jq -r .service.name <<<"$lookup")"
+check "lookup: comes from the national layer" true "$(jq '.source == "national" or .source == "snapshot"' <<<"$lookup")"
+check "lookup: reports that the province has the code" true "$(jq .existing <<<"$lookup")"
+check "lookup: carries the deadline with verification" P5D "$(jq -r '.service["x:verificationTime"]' <<<"$lookup")"
+check "lookup: every citation is in force" true "$(jq '.citations | length > 0 and all(.status == "ok")' <<<"$lookup")"
+check "lookup: an unknown code is not found" 404 "$(code quantri /designer/lookup/9.999999)"
+check "lookup: a malformed code is refused" 400 "$(code quantri /designer/lookup/ABC)"
+check "lookup: a citizen may not look up" 403 "$(code dan.an /designer/lookup/1.000894)"
+
+# The verification branch gets only what the deadline with verification (P5D, 37.5 hours) leaves after the main flow (P1D, 7.5 hours).
+base=$(call quantri /designer/services | jq -c '.[] | select(.code == "1.000894")')
+branch_check() { # branch-hours
+  post quantri /designer/flow-check "$(jq -c --argjson h "$1" '{flow, processingTime: "P1D", xacMinh: {vai: "cong-chuc", so_gio: $h}, verificationTime: "P5D"}' <<<"$base")"
+}
+over=$(branch_check 31)
+check "branch: 31 hours is over the cap" true "$(jq 'any(.errors[]?; test("^Nhánh xác minh 31 giờ, tối đa 30 giờ"))' <<<"$over")"
+check "branch: the cap is the deadline with verification" 37.5 "$(jq .branchLimitHours <<<"$over")"
+check "branch: 30 hours fits" "[]" "$(branch_check 30 | jq -c .errors)"
+# A draft over the cap is saved, so no work is lost; only publishing refuses it.
+branch_code=e2e.nhanh
+branch_copy=$(jq -c --arg code "$branch_code" '(.draft // .jsonld) | .identifier = $code | .name = "Thủ tục thử trần nhánh xác minh (e2e)" | .["x:verificationTime"] = "P5D" | .["x:xacMinh"].so_gio = 31' <<<"$base")
+branch_new=$([ "$(call quantri /designer/services | jq --arg code "$branch_code" 'any(.code == $code)')" = true ] && echo "" || echo "?new=1")
+check "branch: a draft over the cap is saved" true "$(curl -s -X PUT -H "Authorization: Bearer $(token quantri)" -H 'Content-Type: application/json' \
+  -d "$branch_copy" "$APP/designer/services/$branch_code$branch_new" | jq .saved)"
+# One publish per run: each refusal is written to the ledger.
+refusal=$(mktemp)
+check "branch: publishing it is refused" 400 "$(curl -s -o "$refusal" -w '%{http_code}' -X POST -H "Authorization: Bearer $(token quantri)" \
+  -H 'Content-Type: application/json' -d '{}' "$APP/designer/services/$branch_code/publish")"
+# Another refusal shows its message in place of the cap.
+check "branch: the refusal names the cap" cap "$(jq -r 'if any(.errors[]?; test("^Nhánh xác minh 31 giờ, tối đa 30 giờ")) then "cap" else .message // "no message" end' "$refusal")"
+rm -f "$refusal"
 # Guest accounts: a session from one click, three cases at most, then the sweep removes everything once it expires.
 claims() { local p; p=$(cut -d. -f2 <<<"$1" | tr '_-' '/+'); while [ $((${#p} % 4)) -ne 0 ]; do p="$p="; done; base64 -d <<<"$p"; } # JWT payload
 guest=$(curl -s -X POST "$PUB/public/guest")

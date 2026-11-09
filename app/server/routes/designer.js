@@ -19,7 +19,7 @@
 // ============================================================================
 import { HttpError, refuse } from '../forms.js'
 import { designerOnly, CODE, JURISDICTIONS } from '../designer.js'
-import { defaultFlow, hoursOf, flowErrors, flowRules } from '../layers.js'
+import { LOCKED_FIELDS, citationStatus, defaultFlow, hoursOf, flowErrors, flowRules } from '../layers.js'
 
 const enc = encodeURIComponent
 
@@ -50,6 +50,34 @@ export default async function designerRoutes(app, { gw, bffToken, store }) {
     return articles.filter((a) => !a.replaced_by && lawNumber.has(a.law_slug)).map((a) => ({
       id: a.id, law: lawNumber.get(a.law_slug), article: a.number == null ? 'Phụ lục' : `Điều ${a.number}`, title: a.title,
     })).filter((a) => words.every((w) => `${a.law} ${a.article} ${a.title}`.toLocaleLowerCase('vi').includes(w))).slice(0, 30)
+  })
+
+  // Fills a new draft from a procedure code: the held national package, else the bundled snapshot; needs no network.
+  // A code the province already has is reported with its row, which the page opens instead (Q12).
+  app.get('/api/designer/lookup/:code', {
+    ...designerOnly,
+    config: { rateLimit: { max: 30, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
+  }, async (req) => {
+    const { code } = req.params
+    if (!CODE.test(code)) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
+    const svc = await bffToken()
+    const [national, articles, laws, [row]] = await Promise.all([
+      store.lookup(code),
+      gw(svc, '/data/law_articles?select=id,law_slug,number,title,replaced_by'),
+      gw(svc, '/data/laws?select=slug,number'),
+      gw(svc, `/data/services?code=eq.${enc(code)}&select=status,draft,jsonld`),
+    ])
+    const current = row && (row.draft ?? row.jsonld)
+    if (!national && !row) throw new HttpError(404, `Mã ${code} không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay, hoặc lấy gói quốc gia về ở Kho.`)
+    const found = national ?? { source: 'row', locked: false, ref: null, reviewed: false, service: current }
+    // A row is validated only at publish, so its legislation may hold anything; only string ids can be matched.
+    const legislation = found.service?.legislation
+    const ids = Array.isArray(legislation) ? legislation.filter((id) => typeof id === 'string') : []
+    return {
+      code, ...found, nationalFields: LOCKED_FIELDS,
+      citations: citationStatus(ids, articles, laws),
+      existing: Boolean(row), status: row?.status ?? null, ...(row ? { current } : {}),
+    }
   })
 
   // Saves a draft into `draft`; a published version stays live in `jsonld` until the draft is published.
@@ -86,13 +114,21 @@ export default async function designerRoutes(app, { gw, bffToken, store }) {
     config: { rateLimit: { max: 120, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
   }, async (req) => {
     if (!isRecord(req.body)) throw refuse(['Thân yêu cầu phải là một đối tượng'], 'Yêu cầu không hợp lệ')
-    const { flow, processingTime, xacMinh } = req.body
+    const { flow, processingTime, xacMinh, verificationTime } = req.body
     if (Array.isArray(flow) && flow.length > FLOW_CHECK_MAX_STEPS) throw refuse([`Luồng có tối đa ${FLOW_CHECK_MAX_STEPS} bước`], 'Yêu cầu không hợp lệ')
-    if ((typeof processingTime === 'string' && processingTime.length > FLOW_CHECK_MAX_TEXT) || (Array.isArray(flow) && flow.some(tooLong)) || tooLong(xacMinh)) {
+    const longText = (v) => typeof v === 'string' && v.length > FLOW_CHECK_MAX_TEXT
+    if (longText(processingTime) || longText(verificationTime) || (Array.isArray(flow) && flow.some(tooLong)) || tooLong(xacMinh)) {
       throw refuse([`Mỗi chuỗi tối đa ${FLOW_CHECK_MAX_TEXT} ký tự`], 'Yêu cầu không hợp lệ')
     }
     const steps = Array.isArray(flow) ? flow : []
     const totalHours = steps.reduce((n, s) => n + (isRecord(s) && Number.isFinite(s.so_gio) ? s.so_gio : 0), 0)
-    return { errors: flowErrors(flow, processingTime, xacMinh), rules: flowRules(flow, processingTime), totalHours, limitHours: hoursOf(processingTime) }
+    return {
+      errors: flowErrors(flow, processingTime, xacMinh, verificationTime),
+      rules: flowRules(flow, processingTime, xacMinh, verificationTime),
+      totalHours,
+      limitHours: hoursOf(processingTime),
+      branchHours: isRecord(xacMinh) && Number.isFinite(xacMinh.so_gio) ? xacMinh.so_gio : null,
+      branchLimitHours: hoursOf(verificationTime),
+    }
   })
 }

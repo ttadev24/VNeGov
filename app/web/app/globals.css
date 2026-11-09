@@ -413,6 +413,132 @@ h2.after { margin-top: 2.5rem; }
 .change-before { color: var(--ink-soft); }
 summary { cursor: pointer; }
 
+/* Service workshop (DESIGN.md section 6). The columns are only hidden while a document is read, never unmounted.
+   --reader-offset: the sticky nav.tabs ends 58px from the top when stuck (8px top + 50px, measured at 500px wide), plus a 14px gap. */
+.workshop { --reader-offset: 4.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.workshop-col { min-width: 0; container-type: inline-size; }
+.workshop-col > h3 { margin-bottom: 1rem; }
+.workshop[data-reading] > .workshop-col { display: none; }
+/* The reading panes stop above the sticky footer; the fallback keeps the calc valid before the footer is measured. */
+.workshop[data-reading] { --reader-offset: calc(4.5rem + var(--foot-h, 0px)); }
+.workshop[data-reading] .workshop-reader { grid-column: 1 / -1; }
+.workshop-reader { min-width: 0; }
+.workshop-slot { margin: 0 0 1.5rem; padding: 1rem 1.25rem; background: var(--card); border: 2px solid var(--ink-200); border-bottom-width: 5px; border-radius: var(--radius-card); }
+.workshop-slot h4 { margin: 0 0 0.5rem; font-size: 1rem; }
+.workshop-slot h4 label { font: inherit; }
+.workshop-slot .read-from { margin: 0; }
+/* The code slot's result: the glyph and the words carry the state, the color only repeats them. Each line has its own
+   tone, because a failed lookup's error sits above the summary of the fill it left in place. */
+.workshop-slot .slot-line { margin: 0.5rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.slot-line[data-tone='done'] { color: var(--success-700); }
+.slot-line[data-tone='warn'] { color: var(--warning-700); }
+.slot-line[data-tone='error'] { color: var(--brand-600); }
+.slot-line[data-tone='info'] { color: var(--info-700); }
+.workshop-slot .slot-list { margin: 0.25rem 0 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
+.workshop-slot .slot-undo { margin: 0.5rem 0 0; }
+.phone-frame { width: min(100%, 360px); max-height: calc(100dvh - var(--reader-offset) - 6rem); overflow-y: auto; margin-inline: auto; padding: 1.25rem 1rem; background: var(--card); border: 8px solid var(--ink-800); border-radius: var(--radius-hero); overflow-wrap: anywhere; }
+.phone-frame[data-domain] { background-image: linear-gradient(var(--d-accent), var(--d-accent)); background-repeat: no-repeat; background-size: 100% 6px; }
+.phone-frame h4 { margin: 0.25rem 0 0.35rem; }
+.phone-frame p { margin: 0; }
+.phone-frame .is-empty { color: var(--ink-soft); }
+.phone-frame .phone-label { margin: 1rem 0 0.4rem; font-size: 0.875rem; font-weight: 700; }
+.phone-frame .phone-docs { margin: 0; padding-left: 1.25rem; }
+.phone-frame fieldset.phone-fields { margin: 0; padding: 0; border: 0; gap: 0.75rem; }
+.workshop-col > .phone-frame + .doc-meta { margin-top: 0.75rem; text-align: center; }
+/* A column is narrower than a phone screen: an item's fields take the first line and its controls the second. */
+@container (max-width: 40rem) {
+  .workshop-col .reorder > li { flex-wrap: wrap; }
+  .workshop-col .reorder .grow { flex-basis: calc(100% - 2rem); }
+  .workshop-col .order { flex: 1; width: auto; justify-content: end; }
+}
+@media (min-width: 1024px) {
+  .workshop { grid-template-columns: minmax(16rem, 1fr) minmax(24rem, 1.6fr) minmax(16rem, 1fr); }
+  /* The hidden columns would still hold their tracks' minimum widths. */
+  .workshop[data-reading] { grid-template-columns: minmax(0, 1fr); }
+}
+/* The three minimums take 944px; the sheet's 3vw padding beside a scrollbar leaves less than that until about 1060px. */
+@media (min-width: 1024px) and (max-width: 1099px) {
+  .sheet.designer { padding-inline: 0.75rem; }
+}
+.workshop-tabs { display: flex; margin-bottom: 1.5rem; border-bottom: 1px solid var(--ink-200); }
+.workshop-tabs[hidden] { display: none; }
+/* Labels stay on one line, so a marked tab does not grow the row: the tabs share the width by their content. */
+.workshop-tabs[role='tablist'] [role='tab'] { flex: 1 1 auto; white-space: nowrap; padding-inline: 0.5rem; }
+.workshop-tabs .tab-mark { color: var(--brand-600); font-weight: 700; }
+/* --foot-h is the footer's measured height, set on :root by the footer; these values only hold until it is measured. */
+:root:has(.workshop-foot) { --foot-h: 5rem; scroll-padding-bottom: calc(var(--foot-h) + 1rem); }
+/* Above the reader's sticky page labels and "Về thẻ", below the sticky nav. */
+.workshop-foot { position: sticky; bottom: 0; z-index: 5; min-height: 56px; margin-top: 1.75rem; padding: 0.5rem 0; display: flex; align-items: center;
+  flex-wrap: wrap; gap: 0.5rem 1rem; background: var(--card); border-top: 1px solid var(--ink-200); }
+.workshop-foot > * { min-width: 0; }
+.workshop-foot .confirm { flex: 1 1 100%; margin: 0.25rem 0; }
+.workshop-foot .choices { margin-left: auto; justify-content: end; }
+/* The barrier line: words and a glyph, the color only repeats them. */
+.barrier { flex: 1 1 16rem; margin: 0; font-weight: 600; }
+.barrier[data-tone='ok'] { color: var(--success-700); }
+.barrier[data-tone='bad'] { color: var(--brand-600); }
+.barrier[data-tone='info'] { color: var(--info-700); }
+/* aria-disabled, not disabled, so focus can stay on a footer button while an action runs; no hover lift either. */
+.workshop-foot button[aria-disabled='true'] { opacity: 0.5; box-shadow: none; pointer-events: none; }
+/* The result of a publish, above the tab area. The ✓ in the heading repeats the word «Đã xuất bản»; the green is only a hint. */
+.publish-result { margin: 0 0 1.5rem; padding: 1rem 1.25rem; background: var(--card); border: 2px solid var(--ink-200); border-left: 6px solid var(--success-600); border-radius: var(--radius-card); }
+.publish-result h3 { margin: 0; color: var(--success-700); }
+.publish-result .details { min-width: 0; }
+.publish-result .details a { display: inline-flex; align-items: center; min-height: 44px; }
+.publish-result .mono { font-family: var(--font-mono); font-size: 0.85rem; font-weight: 400; user-select: all; }
+/* The flow as chips. Each arrow sits in the right margin of the chip before it, so the two always wrap together and an
+   arrow never starts a line or pokes past the column. */
+.flow-chips { list-style: none; margin: 1rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.75rem 0.25rem; }
+.flow-chip { position: relative; flex: 0 1 10.5rem; min-width: 0; display: grid; gap: 0.35rem; align-content: start; padding: 0.6rem 0.75rem;
+  background: var(--card); border: 1px solid var(--ink-200); border-radius: var(--radius-card); }
+.flow-chip:not(:last-child) { margin-right: 1.5rem; }
+.flow-chip label { font-size: 0.875rem; font-weight: 600; }
+.flow-chip label small { font-weight: 400; color: var(--ink-soft); }
+.flow-arrow { position: absolute; top: 50%; right: -1.25rem; transform: translateY(-50%); color: var(--ink-600); }
+.branch-row { margin-top: 1rem; padding: 0.75rem 1rem; border: 1px dashed var(--ink-200); border-radius: var(--radius-card); }
+.branch-row .grid { margin-top: 0.75rem; }
+/* One chip per line in a narrow column: it takes the line, its arrow still beside it. */
+@container (max-width: 26rem) {
+  .flow-chip { flex-grow: 1; }
+  .branch-row .grid { grid-template-columns: minmax(0, 1fr); }
+}
+/* Too narrow for two 10.5rem chips and the arrow between them: the chips stack, so the arrow goes below and points down. */
+@container (max-width: 22.75rem) {
+  .flow-chip { flex-basis: 100%; }
+  .flow-chip:not(:last-child) { margin-right: 0; margin-bottom: 1.25rem; }
+  .flow-arrow { top: calc(100% + 0.2rem); right: auto; left: 50%; transform: translateX(-50%) rotate(90deg); }
+}
+.budget { margin-top: 1rem; display: grid; gap: 0.6rem; }
+.budget-line p { margin: 0 0 0.25rem; font-weight: 600; }
+.budget-bar { display: block; height: 6px; border-radius: var(--radius-pill); background: var(--ink-100); overflow: hidden; }
+.budget-bar > span { display: block; height: 100%; }
+.budget-line[data-tone='ok'] p { color: var(--success-700); }
+.budget-line[data-tone='ok'] .budget-bar > span { background: var(--success-600); }
+.budget-line[data-tone='bad'] p, .flow-errors { color: var(--brand-600); }
+.budget-line[data-tone='bad'] .budget-bar > span { background: var(--brand-600); }
+.budget-line[data-tone='info'] p { color: var(--info-700); }
+.budget-line[data-tone='info'] .budget-bar > span { background: var(--info-700); }
+.flow-errors { margin: 0.75rem 0 0; }
+ul.flow-errors { padding-left: 1.25rem; }
+div.flow-errors p { margin: 0 0 0.5rem; }
+@media (max-width: 1023px) {
+  :root:has(.workshop-foot) { --foot-h: 9rem; }
+  .workshop-foot .link { display: inline-flex; align-items: center; min-height: 44px; }
+  /* Every control in the workshop is a 44px touch target here (DESIGN section 9); from 1024px they keep their compact look. */
+  .workshop :is(.radio, .check) { min-height: 44px; }
+  .workshop .chips .chip button, .workshop .order :is(.secondary, .link) {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+  /* Two rows instead of four: the link beside the barrier line, then the two buttons side by side. */
+  .workshop-foot { gap: 0.5rem 0.75rem; }
+  .workshop-foot > .link { flex: 0 0 auto; }
+  .barrier { flex: 1 1 8rem; font-size: 0.875rem; }
+  .workshop-foot .choices { flex: 1 1 100%; flex-wrap: nowrap; margin-left: 0; }
+  .workshop-foot .choices > :last-child { flex: 1 1 auto; }
+  .workshop-foot .choices > button { white-space: nowrap; padding-inline: 0.8rem; font-size: 0.9375rem; }
+  /* The footer covers the bottom of the same screen, so the frame fits above it. */
+  .phone-frame { max-height: calc(100dvh - var(--reader-offset) - var(--foot-h) - 4rem); }
+}
+
 /* Linked-data graph and entity card. */
 .graph-scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 1.25rem; box-shadow: var(--shadow-1); }
 .graph { display: block; width: 100%; min-width: 760px; height: auto; }
@@ -596,13 +722,13 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .reader-samples { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 1rem 0 0; font-size: 0.875rem; }
 .reader-samples a { color: var(--brand-600); text-decoration: underline; }
 
-/* The sticky nav.tabs ends 58px from the top when stuck (8px top + 50px, measured at 500px wide), plus a 14px gap. */
-.reader-split { --reader-offset: 4.5rem; display: grid; gap: 24px; }
+/* --reader-offset comes from .workshop, which holds this frame. */
+.reader-split { display: grid; gap: 24px; }
 .reader-pane { min-width: 0; }
 .reader-split [role='tablist'] { display: flex; border-bottom: 1px solid var(--ink-200); }
-.reader-split [role='tab'] { flex: 1; min-height: 44px; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; font-weight: 800; color: var(--ink-600); cursor: pointer;
+.reader-split [role='tab'], .workshop-tabs [role='tab'] { flex: 1; min-height: 44px; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; font-weight: 800; color: var(--ink-600); cursor: pointer;
   transition: color var(--base) var(--ease), border-color var(--base) var(--ease); }
-.reader-split [role='tab'][aria-selected='true'] { color: var(--brand-600); border-bottom-color: var(--brand-500); }
+.reader-split [role='tab'][aria-selected='true'], .workshop-tabs [role='tab'][aria-selected='true'] { color: var(--brand-600); border-bottom-color: var(--brand-500); }
 /* Clears the sticky "Trang N" label when a lit line is scrolled into view; before the narrow rule, which adds the nav. */
 .reader-line { scroll-margin-top: 2.25rem; }
 /* "Về thẻ" and "Xem trong văn bản" exist for the tabbed layout only. */

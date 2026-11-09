@@ -20,7 +20,7 @@
 import { createHash } from 'node:crypto'
 import { HttpError, refuse } from './forms.js'
 import { decisionsOf, flowShape, previousStep, xmlChars } from './flow.js'
-import { defaultFlow } from './layers.js'
+import { defaultFlow, hoursOf } from './layers.js'
 import { gw as platformGw } from './platform.js'
 import { syncChunks } from './rag.js'
 
@@ -85,6 +85,7 @@ export function validateService(draft, existingCodes, articleIds) {
   errors.push(...fieldErrors(s['x:fields'], s['x:issuesCertificate'] === true, flow.map((st) => st?.ma)))
   if (!JURISDICTIONS.includes(s['x:jurisdiction'])) errors.push('Nơi nộp phải là "noi-cu-tru" hoặc "bat-ky"')
   if (!DURATION.test(s.processingTime ?? '')) errors.push('Thời hạn giải quyết phải theo ISO 8601, ví dụ P3D')
+  if (s['x:verificationTime'] !== undefined && hoursOf(s['x:verificationTime']) === null) errors.push('Thời hạn khi xác minh phải theo ISO 8601 quy ra giờ được, ví dụ P5D')
   if (!Number.isSafeInteger(s.offers?.price) || s.offers.price < 0) errors.push('Lệ phí phải là số nguyên không âm')
   if (!text(s.offers?.description, 1, 2000)) errors.push('Thiếu mô tả lệ phí (tối đa 2000 ký tự)')
   if (s['x:issuesCertificate'] === true) {
