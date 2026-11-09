@@ -503,6 +503,31 @@ check "branch: publishing it is refused" 400 "$(curl -s -o "$refusal" -w '%{http
 # Another refusal shows its message in place of the cap.
 check "branch: the refusal names the cap" cap "$(jq -r 'if any(.errors[]?; test("^Nhánh xác minh 31 giờ, tối đa 30 giờ")) then "cap" else .message // "no message" end' "$refusal")"
 rm -f "$refusal"
+
+# Sample certificate: the designer's unsigned preview needs no OpenBao and writes nothing.
+sample=$(mktemp)
+sample_of() { # body
+  curl -s -o "$sample" -w '%{http_code} %{content_type}' -X POST -H "Authorization: Bearer $(token quantri)" \
+    -H 'Content-Type: application/json' -d "$1" "$APP/designer/certificate-preview"
+}
+sample_says() { [[ $(pdftotext "$sample" - | tr -s '[:space:]' ' ') == *"$1"* ]] && echo true || echo false; } # text
+check "certificate preview: the designer gets a PDF" "200 application/pdf" \
+  "$(sample_of '{"name":"Chứng thực bản sao từ bản chính","identifier":"2.000815","x:certificateValidityMonths":6}')"
+check "certificate preview: the file is a PDF" %PDF- "$(head -c 5 "$sample")"
+if command -v pdftotext >/dev/null; then
+  check "certificate preview: it says it is not a real certificate" true "$(sample_says 'BẢN XEM TRƯỚC – KHÔNG PHẢI GIẤY THẬT')"
+  check "certificate preview: a service without its own wording gets the generic title" true "$(sample_says 'GIẤY KẾT QUẢ GIẢI QUYẾT THỦ TỤC HÀNH CHÍNH')"
+  check "certificate preview: 1.004873 keeps its own title" "200 application/pdf true" \
+    "$(sample_of '{"name":"Cấp Giấy xác nhận tình trạng hôn nhân","identifier":"1.004873","x:certificateValidityMonths":6}') $(sample_says 'GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN')"
+else
+  echo "ok   certificate preview: text check skipped, pdftotext is not installed"
+fi
+rm -f "$sample"
+check "certificate preview: zero months is refused" 400 "$(code quantri /designer/certificate-preview -X POST \
+  -d '{"name":"Chứng thực bản sao từ bản chính","identifier":"2.000815","x:certificateValidityMonths":0}')"
+check "certificate preview: a citizen may not use it" 403 "$(code dan.an /designer/certificate-preview -X POST \
+  -d '{"name":"Chứng thực bản sao từ bản chính","identifier":"2.000815","x:certificateValidityMonths":6}')"
+
 # Guest accounts: a session from one click, three cases at most, then the sweep removes everything once it expires.
 claims() { local p; p=$(cut -d. -f2 <<<"$1" | tr '_-' '/+'); while [ $((${#p} % 4)) -ne 0 ]; do p="$p="; done; base64 -d <<<"$p"; } # JWT payload
 guest=$(curl -s -X POST "$PUB/public/guest")
