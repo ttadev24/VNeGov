@@ -50,7 +50,7 @@ export default function FieldStep({ field, value, onChange, isFile, drafted }) {
         <>
           <label className="primary file-pick">
             Chụp hoặc chọn ảnh giấy tờ
-            <input type="file" accept=".pdf,.png,.jpg,.jpeg,.txt" capture="environment" className="visually-hidden" onChange={upload} />
+            <input type="file" accept=".pdf,.png,.jpg,.jpeg,.txt" className="visually-hidden" onChange={upload} />
           </label>
           {value && <p className="hint">Đã tải lên: {String(value).split('/').pop()}</p>}
           {problem && <p className="error" role="alert">{problem}</p>}

@@ -27,29 +27,70 @@ function fakeWindow() {
   const log = []
   return {
     log,
-    history: { pushState: (state) => log.push(['push', state]), back: () => log.push(['back']) },
+    history: { pushState: (state) => log.push(['push', state]), back: () => log.push(['back']), go: (n) => log.push(['go', n]) },
     addEventListener: (type, fn) => { if (type === 'popstate') listeners.add(fn) },
     removeEventListener: (type, fn) => { if (type === 'popstate') listeners.delete(fn) },
     pop: () => [...listeners].forEach((fn) => fn({})),
     count: () => listeners.size,
   }
 }
+const calls = (win, kind) => win.log.filter(([k]) => k === kind)
 
-test('push adds one history entry; back asks the browser to go back', () => {
+test('sync adds one history entry for every level of depth the flow has gone down', () => {
   const win = fakeWindow()
   const h = bindStepHistory(win, () => {})
-  h.push()
-  h.back()
-  assert.deepEqual(win.log, [['push', { vnegovStep: true }], ['back']])
+  h.sync(3)
+  assert.equal(calls(win, 'push').length, 3)
+  assert.deepEqual(calls(win, 'push')[0], ['push', { vnegovStep: true }])
+  h.sync(3)
+  assert.equal(calls(win, 'push').length, 3, 'the same depth adds nothing')
 })
 
-test('each popstate steps back once, however many entries were pushed', () => {
+test('when the flow jumps back by itself, sync takes the extra entries away in one go and that pop is not a step back', () => {
   const win = fakeWindow()
   let steps = 0
   const h = bindStepHistory(win, () => { steps += 1 })
-  h.push()
-  h.push()
+  h.sync(5)
+  h.sync(2)
+  assert.deepEqual(calls(win, 'go'), [['go', -3]])
+  win.pop() // the browser reports the jump
+  assert.equal(steps, 0, 'a jump the flow made is not the person pressing Back')
+  h.sync(2)
+  assert.equal(calls(win, 'go').length, 1, 'the count is already right')
+})
+
+test('a popstate is one step back, and the flow sees depth fall by one without another sync doing anything', () => {
+  const win = fakeWindow()
+  let steps = 0
+  const h = bindStepHistory(win, () => { steps += 1 })
+  h.sync(2)
   win.pop()
+  assert.equal(steps, 1)
+  h.sync(1)
+  assert.equal(calls(win, 'go').length, 0)
+  assert.equal(calls(win, 'push').length, 2)
+})
+
+test('a popstate when this flow has no entries is not its business', () => {
+  const win = fakeWindow()
+  let steps = 0
+  const h = bindStepHistory(win, () => { steps += 1 })
+  win.pop()
+  h.sync(0)
+  assert.equal(steps, 0)
+})
+
+test('the on-screen back goes through history when there is an entry, and steps back directly when there is none', () => {
+  const win = fakeWindow()
+  let steps = 0
+  const h = bindStepHistory(win, () => { steps += 1 })
+  h.back()
+  assert.equal(steps, 1, 'nothing was pushed: the step changes at once')
+  assert.equal(calls(win, 'back').length, 0)
+  h.sync(1)
+  h.back()
+  assert.equal(calls(win, 'back').length, 1)
+  assert.equal(steps, 1, 'the step changes when the browser answers with popstate')
   win.pop()
   assert.equal(steps, 2)
 })
@@ -58,19 +99,9 @@ test('after unbind a popstate does nothing and no listener is left', () => {
   const win = fakeWindow()
   let steps = 0
   const h = bindStepHistory(win, () => { steps += 1 })
+  h.sync(1)
   h.unbind()
   win.pop()
   assert.equal(steps, 0)
   assert.equal(win.count(), 0)
-})
-
-test('the on-screen back button goes through history, so the browser and the screen agree on one path', () => {
-  const win = fakeWindow()
-  let steps = 0
-  const h = bindStepHistory(win, () => { steps += 1 })
-  h.push()
-  h.back() // the button: only asks the browser
-  assert.equal(steps, 0, 'the step changes when the browser answers with popstate, not before')
-  win.pop()
-  assert.equal(steps, 1)
 })

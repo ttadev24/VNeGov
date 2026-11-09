@@ -66,15 +66,21 @@ export default function ServicesPage() {
     setValues(merged)
   }
 
+  // The older-user flow can step back to the list; choosing the same procedure again must not wipe what was filled in.
+  const lastOpened = useRef(null)
   async function open(service, intent = {}) {
+    const resume = elderly && !intent.serviceCode && lastOpened.current === service.code
+    lastOpened.current = service.code
     const text = intent.conversation ?? ''
     setSelected(service)
-    setValues(guest ? guestPrefill(service.form, kc.tokenParsed.preferred_username) : {})
-    setWardCode(intent.wardCode ?? '')
-    setStory(text)
+    if (!resume) {
+      setValues(guest ? guestPrefill(service.form, kc.tokenParsed.preferred_username) : {})
+      setWardCode(intent.wardCode ?? '')
+      setStory(text)
+    }
     if (!areas.length) setAreas(await publicApi('/areas'))
     // A failed draft is not a failed filing: the citizen can still type the form.
-    if (text.trim()) await draft(service, text).catch((e) => setNote(`Không điền sẵn được (${e.message}). Bạn có thể tự nhập.`))
+    if (!resume && text.trim()) await draft(service, text).catch((e) => setNote(`Không điền sẵn được (${e.message}). Bạn có thể tự nhập.`))
   }
 
   const intentFor = (service) => ({ serviceCode: service.code, wardCode: null, conversation: '' })
@@ -98,6 +104,7 @@ export default function ServicesPage() {
     return run('Đang gửi hồ sơ…', async () => {
       await api('/requests', { method: 'POST', body: { serviceCode: selected.code, wardCode, values } })
       clearIntent()
+      lastOpened.current = null // the next filing starts empty
       if (elderly) setSent(true)
       else router.push('/ho-so')
     })

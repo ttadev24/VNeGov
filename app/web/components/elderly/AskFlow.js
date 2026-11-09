@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { citationHref } from '../../lib/helpers.js'
 import { askScreen } from '../../lib/askScreen.js'
 import { useStepHistory } from '../../lib/useStepHistory.js'
@@ -35,17 +35,9 @@ export default function AskFlow({ a }) {
   const [composing, setComposing] = useState(false)
   const screen = askScreen({ messages: a.messages, busy: a.busy, composing })
   const m = a.messages.at(-1)
-  const pushed = useRef(0) // history entries this flow added and the browser has not yet taken back
-  const previous = useRef('ask')
-
-  const history = useStepHistory(() => { pushed.current = Math.max(0, pushed.current - 1); setComposing(true) })
-  useEffect(() => {
-    if (previous.current === 'ask' && screen !== 'ask') { history.push(); pushed.current += 1 }
-    previous.current = screen
-  }, [screen])
-
-  // To the asking screen: through history when this flow pushed an entry (so Back and this button agree), directly otherwise.
-  const askAgain = () => (pushed.current > 0 ? history.back() : setComposing(true))
+  // Every screen but the first is one level deep. Back while the question is on its way does nothing: the reply must not be hidden.
+  const history = useStepHistory(() => { if (screen !== 'searching') setComposing(true) }, screen === 'ask' ? 0 : 1)
+  const askAgain = () => history.back()
   const submit = () => { setComposing(false); a.ask(a.input) }
 
   if (screen === 'ask') {

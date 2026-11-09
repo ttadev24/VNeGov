@@ -17,18 +17,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { bindStepHistory } from './stepHistory.js'
 
-/** { push, back } for a flow; onBack may change on every render, the latest one always runs. */
-export function useStepHistory(onBack) {
+/**
+ * The browser's Back button for a flow: `depth` is how many screens deep the flow is (0 at its first), onBack steps it back one
+ * screen. Returns { back } for the screen's own "Quay lại". onBack may change on every render; the latest one always runs.
+ */
+export function useStepHistory(onBack, depth) {
   const latest = useRef(onBack)
   latest.current = onBack
-  const [bound, setBound] = useState(null)
+  const bound = useRef(null)
   useEffect(() => {
-    const h = bindStepHistory(window, () => latest.current())
-    setBound(h)
-    return h.unbind
+    bound.current = bindStepHistory(window, () => latest.current())
+    return () => bound.current.unbind()
   }, [])
-  return { push: () => bound?.push(), back: () => bound?.back() }
+  useEffect(() => { bound.current?.sync(depth) }, [depth]) // runs after the binding above, in the same commit
+  return { back: () => bound.current?.back() }
 }

@@ -44,8 +44,8 @@ export default function FilingFlow({ f }) {
   const [editing, setEditing] = useState(false) // "Sửa" from the review: Tiếp returns there instead of walking the steps again
   const [micNote, setMicNote] = useState('')
   const [drafted, setDrafted] = useState(false)
+  const [draftNote, setDraftNote] = useState('') // the assistant could not fill the form in
   const typedByPerson = useRef(new Set())
-  const pushed = useRef(0)
 
   // Whether the ward was already known when this procedure was chosen decides, for the whole filing, if there is a ward step.
   const presetWard = useRef(false)
@@ -62,18 +62,18 @@ export default function FilingFlow({ f }) {
     setKey('story')
     setEditing(false)
     setDrafted(false)
+    setDraftNote('')
     typedByPerson.current = new Set()
   }, [f.selected?.code])
 
-  const history = useStepHistory(() => { pushed.current = Math.max(0, pushed.current - 1); stepBack() })
+  // The history follows the screen: one entry per level (choosing the procedure is the first), none once the filing is sent.
   const stepBack = () => (index > 0 ? setKey(stepKey(steps[index - 1])) : f.setSelected(null))
-  const goBack = () => (pushed.current > 0 ? history.back() : stepBack())
-  const advance = (to) => { setKey(to); history.push(); pushed.current += 1 }
+  const history = useStepHistory(stepBack, f.selected && !f.sent ? index + 1 : 0)
+  const goBack = () => history.back()
   const next = () => {
     if (editing) { setEditing(false); return setKey('review') }
-    advance(stepKey(steps[index + 1]))
+    setKey(stepKey(steps[index + 1]))
   }
-  useEffect(() => { if (f.selected) { history.push(); pushed.current += 1 } }, [f.selected?.code]) // choosing the procedure is a step too
 
   const problem = f.error && <p className="error" role="alert">{f.error}</p>
 
@@ -112,11 +112,16 @@ export default function FilingFlow({ f }) {
   }
 
   const position = index + 1
-  const base = { position, total, onBack: goBack, notice: f.busy }
+  const firstField = steps.findIndex((s) => s.kind === 'field')
+  // What the assistant did with the story is said once, on the first field screen.
+  const base = { position, total, onBack: goBack, notice: f.busy || (index === firstField ? draftNote || (drafted && f.note) : '') }
 
   if (step.kind === 'story') {
+    // A draft that fails is not a failed filing: the person is told on the next screen and fills the fields themselves.
     const tell = async () => {
-      if (f.story.trim()) await f.run('Trợ lý đang điền…', async () => { await f.draft(f.selected, f.story); setDrafted(true) })
+      if (f.story.trim()) {
+        await f.run('Trợ lý đang điền…', () => f.draft(f.selected, f.story).then(() => { setDrafted(true); setDraftNote('') }, () => setDraftNote('Chưa điền sẵn được, bạn hãy tự điền nhé.')))
+      }
       next()
     }
     return (
@@ -155,8 +160,9 @@ export default function FilingFlow({ f }) {
     const skippable = !field.required && (value === undefined || value === '')
     return (
       <Step {...base} title={field.name} onNext={next} nextLabel={skippable ? 'Bỏ qua' : 'Tiếp'} nextDisabled={!stepReady(step, { values: f.values, wardCode: f.wardCode })}>
-        <Listen speech={field.speech} speak={speak} />
+        <Listen key={field.id} speech={field.speech} speak={speak} />
         <FieldStep
+          key={field.id}
           field={field}
           value={value}
           isFile={f.selected.fileFields?.includes(field.id)}

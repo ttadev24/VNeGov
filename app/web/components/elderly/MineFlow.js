@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { fmtDate } from '../../lib/helpers.js'
 import { STATUS_LABEL, STATUS_SENTENCE, orderRequests } from '../../lib/mineSteps.js'
@@ -41,8 +41,6 @@ export default function MineFlow({ m }) {
   const speak = useSpeak()
   const [openId, setOpenId] = useState(null) // the case shown in detail
   const [key, setKey] = useState('') // the step of a supplement
-  const pushed = useRef(0)
-  const depthBefore = useRef(0)
 
   const request = m.requests.find((r) => r.id === openId)
   const supSteps = m.task ? [...m.task.form.filter((f) => f.writable).map((field) => ({ kind: 'field', field })), { kind: 'review' }] : []
@@ -60,14 +58,9 @@ export default function MineFlow({ m }) {
     if (view === 'supplement') return index > 0 ? setKey(stepKey(supSteps[index - 1])) : m.setTask(null)
     if (view === 'detail') setOpenId(null)
   }
-  const history = useStepHistory(() => { pushed.current = Math.max(0, pushed.current - 1); stepBack() })
-  const goBack = () => (pushed.current > 0 ? history.back() : stepBack())
-  // Every step forward (a case, its supplement, each field) is one history entry.
-  const depth = (request ? 1 : 0) + (m.task ? 1 : 0) + (m.task ? index : 0)
-  useEffect(() => {
-    if (depth > depthBefore.current) { history.push(); pushed.current += 1 }
-    depthBefore.current = depth
-  }, [depth])
+  // One history entry per level: a case, its supplement, each field after the first.
+  const history = useStepHistory(stepBack, (request ? 1 : 0) + (m.task ? 1 + index : 0))
+  const goBack = () => history.back()
 
   const problem = m.error && <p className="error" role="alert">{m.error}</p>
 
@@ -95,8 +88,8 @@ export default function MineFlow({ m }) {
               <Listen speech={m.task.lastCommentSpeech} speak={speak} />
             </div>
           )}
-          <Listen speech={field.speech} speak={speak} />
-          <FieldStep field={field} value={value} isFile={m.fileFields.includes(field.id)} onChange={(v) => m.setValues((cur) => ({ ...cur, [field.id]: v }))} />
+          <Listen key={field.id} speech={field.speech} speak={speak} />
+          <FieldStep key={field.id} field={field} value={value} isFile={m.fileFields.includes(field.id)} onChange={(v) => m.setValues((cur) => ({ ...cur, [field.id]: v }))} />
         </Step>
       )
     }
