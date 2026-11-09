@@ -283,6 +283,7 @@ export default function DesignerPage() {
     const notes = result.notes ?? []
     const done = `${kind === 'flow' ? result.flow.length : count} ${UNIT[kind]}`
     setS(next)
+    setFlowSaid('') // the edit line described the flow that was just replaced
     setReading(null)
     loadReadings(next.identifier)
     if (unsaved) return setApplied({ kind, said: 'Đã áp dụng. Bấm Lưu nháp để lưu thủ tục.', notes })
@@ -380,6 +381,7 @@ export default function DesignerPage() {
     const undo = latest.current.s
     const next = fillFromLookup(undo, lookup)
     setS(next)
+    setFlowSaid('')
     setLooked({ code, lookup, undo, filled: JSON.stringify(next) })
     setNotice(`Đã điền thủ tục mới từ mã ${code}${lookupLine(lookup).state === 'done' ? '.' : '; có điều cần xem ở ô Mã thủ tục.'}`)
   }
@@ -451,6 +453,7 @@ export default function DesignerPage() {
 
   function undoFill() {
     setS(looked.undo)
+    setFlowSaid('')
     setLooked(null)
     setNotice(`Đã bỏ các giá trị vừa điền từ mã ${looked.code}.`)
     setReveal({ tab: 'nguyen-lieu', focus: 'd-lookup' })

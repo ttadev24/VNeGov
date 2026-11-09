@@ -117,7 +117,7 @@ export function withFlow(s, flow) {
   if (!wasAnchor || branchSteps(flow).some((o) => o.ma === ma)) return { s: { ...s, 'x:flow': flow }, note: '' }
   const { buoc: _, ...rest } = branch
   const kept = flow.some((o) => o?.ma === ma)
-  const why = kept ? 'không còn là bước Công chức trước bước ký' : 'đã bị xoá'
+  const why = kept ? 'không còn là bước Công chức trước bước ký' : 'đã bị xóa'
   return {
     s: { ...s, 'x:flow': flow, 'x:xacMinh': rest },
     note: `Nhánh xác minh quay về mặc định (bước Công chức đầu tiên) vì bước «${labelOf(kept ? flow : before, ma)}» ${why}.`,

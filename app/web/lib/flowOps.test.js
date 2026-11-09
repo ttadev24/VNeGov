@@ -153,7 +153,7 @@ test('stepKeys survives rows that are not records and a flow that is not a list'
 const BRANCH = deepFreeze({ vai: 'cong-chuc', so_gio: 2, buoc: 'tham-dinh' })
 const NO_STEP = { vai: 'cong-chuc', so_gio: 2 }
 const draft = (flow, xacMinh) => deepFreeze({ identifier: '1.000894', name: 'Một thủ tục', 'x:flow': flow, ...(xacMinh === undefined ? {} : { 'x:xacMinh': xacMinh }) })
-const GONE = 'Nhánh xác minh quay về mặc định (bước Công chức đầu tiên) vì bước «tham-dinh» đã bị xoá.'
+const GONE = 'Nhánh xác minh quay về mặc định (bước Công chức đầu tiên) vì bước «tham-dinh» đã bị xóa.'
 const NOT_CLERK = 'Nhánh xác minh quay về mặc định (bước Công chức đầu tiên) vì bước «tham-dinh» không còn là bước Công chức trước bước ký.'
 
 test('withFlow: deleting the step the branch hangs off sends the branch back to the default, and says so', () => {
@@ -176,9 +176,9 @@ test('withFlow: a step that stops being Công chức before the sign step loses 
 
 test('withFlow names the step by its name, and by its code when the name is empty', () => {
   const named = deepFreeze(SIX.map((x) => (x.ma === 'tham-dinh' ? { ...x, ten: 'Thẩm định hồ sơ' } : x)))
-  assert.match(withFlow(draft(named, BRANCH), named.filter((x) => x.ma !== 'tham-dinh')).note, /bước «Thẩm định hồ sơ» đã bị xoá/)
+  assert.match(withFlow(draft(named, BRANCH), named.filter((x) => x.ma !== 'tham-dinh')).note, /bước «Thẩm định hồ sơ» đã bị xóa/)
   const blank = deepFreeze(SIX.map((x) => (x.ma === 'tham-dinh' ? { ...x, ten: '' } : x)))
-  assert.match(withFlow(draft(blank, BRANCH), blank.filter((x) => x.ma !== 'tham-dinh')).note, /bước «tham-dinh» đã bị xoá/)
+  assert.match(withFlow(draft(blank, BRANCH), blank.filter((x) => x.ma !== 'tham-dinh')).note, /bước «tham-dinh» đã bị xóa/)
 })
 
 test('withFlow leaves a branch that still fits, and one that was stale before the edit', () => {
