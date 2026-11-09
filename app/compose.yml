@@ -97,6 +97,7 @@ services:
       GUEST_PER_IP_HOUR: ${GUEST_PER_IP_HOUR:-60}
       GUEST_MAX_ACTIVE: ${GUEST_MAX_ACTIVE:-500}
       GUEST_MAX_CASES: ${GUEST_MAX_CASES:-3}
+      SUPPORT_PER_IP_HOUR: ${SUPPORT_PER_IP_HOUR:-60}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
       EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
