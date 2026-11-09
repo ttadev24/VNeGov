@@ -25,7 +25,7 @@ import { useEffect, useRef } from 'react'
  * The title takes focus whenever it changes, so a screen reader starts at the new task. Without onNext the screen draws its own
  * forward button, so a screen never has two red buttons.
  */
-export default function Step({ title, position, total, onBack, onNext, nextLabel = 'Tiếp', nextDisabled = false, notice, children }) {
+export default function Step({ title, position, total, onBack, backLabel = 'Quay lại', onNext, nextLabel = 'Tiếp', nextDisabled = false, notice, children }) {
   const heading = useRef(null)
   useEffect(() => { heading.current?.focus() }, [title])
   return (
@@ -36,7 +36,7 @@ export default function Step({ title, position, total, onBack, onNext, nextLabel
       <div className="step-body">{children}</div>
       {(onBack || onNext) && (
         <div className="step-actions">
-          {onBack ? <button type="button" className="secondary" onClick={onBack}>Quay lại</button> : <span />}
+          {onBack ? <button type="button" className="secondary" onClick={onBack}>{backLabel}</button> : <span />}
           {onNext && <button type="button" className="primary" disabled={nextDisabled} onClick={onNext}>{nextLabel}</button>}
         </div>
       )}

@@ -620,3 +620,7 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .mic-large { width: 6rem; height: 6rem; }
 .mic-label { font-weight: 600; color: var(--ink-soft); }
 @media (prefers-reduced-motion: no-preference) { .step { animation: rise 120ms var(--ease) both; } }
+.step-mic { display: grid; justify-items: center; padding: 0.5rem 0; }
+.step-choices { display: grid; gap: 1rem; }
+.step-choices button { justify-content: flex-start; text-align: left; padding: 0.8rem 1.25rem; }
+.basis summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
