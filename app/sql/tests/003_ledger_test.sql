@@ -31,6 +31,11 @@ DO $$ DECLARE a uuid; b uuid; v jsonb; BEGIN
   ASSERT v->>'service_name' = 'xac-nhan-hon-nhan', 'an unknown service falls back to its code';
   INSERT INTO api.services (code, name, jsonld, jurisdiction, status, updated_by) VALUES ('xac-nhan-hon-nhan', 'Cấp Giấy xác nhận thử', '{}', 'noi-cu-tru', 'xuat-ban', 'test');
   ASSERT api.verify_document(jsonb_build_object('id', a))->>'service_name' = 'Cấp Giấy xác nhận thử', 'service name comes from api.services';
+  ASSERT v->'trial' = 'false'::jsonb, 'a citizen document is not trial data';
+  b := api.issue_document('{"process_instance_id":"t-guest","service_code":"xac-nhan-hon-nhan","holder_name":"Khách CD34","holder_birth_date":"1990-01-01","ward_code":"26740","expires_at":"2099-01-01T00:00:00Z","pdf_sha256":"cd","approved_by":"lanhdao.saigon","owner":"khach-ab12cd34"}');
+  ASSERT api.verify_document(jsonb_build_object('id', b)) -> 'trial' = 'true'::jsonb, 'a guest document is trial data';
+  ASSERT position('khach-' IN api.verify_document(jsonb_build_object('id', b))::text) = 0, 'the guest name must not leak';
+  ASSERT position('dan.an' IN v::text) = 0, 'the owner must not leak';
   ASSERT position('Nguyễn Văn An' IN v::text) = 0 AND position('1990' IN v::text) = 0, 'full name and birth date must not leak';
   ASSERT api.verify_document(jsonb_build_object('id', a, 'at', '2100-01-01T00:00:00Z'::timestamptz))->>'status' = 'het-han';
   PERFORM api.revoke_document(jsonb_build_object('id', a, 'reason', 'test', 'actor', 'lanhdao.saigon'));

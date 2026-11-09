@@ -21,6 +21,7 @@ import { randomUUID } from 'node:crypto'
 import { gw, bffToken, putFile } from './platform.js'
 import { renderConfirmation, sha256Hex, formatDate } from './documents.js'
 import { instance } from './instance.js'
+import { isGuest } from './guests.js'
 
 const SYSTEM_ERROR = 'Lỗi hệ thống khi cấp giấy, vui lòng duyệt lại'
 
@@ -87,7 +88,7 @@ export async function issue(job, vars, io = defaultIo) {
   const rendered = await renderConfirmation({
     id: generated, wardName: ward.name.toUpperCase(), holder: { fullName: holderName, birthDate },
     title: template.title, body: template.body({ holderName, birth: formatDate(birthDate), wardName: ward.name }),
-    issuedAt, expiresAt, approvedBy: approver.name, signing: { approver, signedAt: issuedAt },
+    issuedAt, expiresAt, approvedBy: approver.name, signing: { approver, signedAt: issuedAt }, trial: isGuest(vars.initiator),
   })
   // A certificate is never issued unsigned. The ledger hash below is that of the file after both signatures.
   if (!io.sign) throw new Error('no document signer is configured')
