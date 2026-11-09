@@ -23,8 +23,8 @@ import { api, apiStream } from '../../../lib/api.js'
 import {
   HOLDER_NAMES, QUOTE, READER_IDLE, answerHolder, applyBody, branchDefault, branchSteps, canApply, confirm, confirmClean, docType, doneSentence,
   dropStaleBranch, emptySentence, liveFlags, excerptRef, flowCheckBody, guessKind, holderBody, itemAtLine, keptFields, keptFlow, litLines, nextKey, overLimit, peopleOf,
-  readerHttpMessage, readerReducer, reject, renumberErrors, restoreHolder, ruleText, sayAgain, setHolder, showResultNow, shownRules, tabStop,
-  totalHours, undo,
+  readerHttpMessage, readerReducer, reject, renumberErrors, restoreHolder, restatedErrors, ruleText, sayAgain, setHolder, showResultNow, shownRules, tabStop,
+  totalHours, undo, vnNumber,
 } from '../../../lib/reader.js'
 import { BranchCard, FieldCard, StepCard } from './ReaderCards.js'
 import SourceText from './SourceText.js'
@@ -49,7 +49,6 @@ const both = (...said) => said.filter(Boolean).join('. ')
 
 // Back to the drop phase; the shared reducer has no such event because only this screen needs it.
 const reduce = (state, event) => (event.t === 'idle' ? READER_IDLE : readerReducer(state, event))
-const hours = (n) => n.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
 const TITLES = { step: (v) => v.ten, field: (v) => v.label, branch: () => 'Nhánh xác minh' }
 const titleOf = (item) => TITLES[item.kind]?.(item.value) ?? ''
 // The verification branch is extra to the steps, so it is neither numbered nor counted as one.
@@ -70,28 +69,30 @@ function Rules({ items, decisions, limit: readLimit, done, check }) {
   // The live check answers the limit for the deadline as it is now; until it has, the one read with the document.
   const limit = check.rules ? { hours: check.limitHours, error: null, ready: true } : readLimit
   const total = totalHours(keptFlow(items, decisions))
+  // A sentence that restates a row or the bar is said there only.
+  const errors = restatedErrors(check.errors)
   const over = limit.hours != null && total > limit.hours
   const share = limit.hours ? Math.min(100, (total / limit.hours) * 100) : 0
   const tone = over ? 'bad' : 'ok'
-  let sentence = `Tổng ${hours(total)} giờ`
-  if (limit.hours != null) sentence += ` trên ${hours(limit.hours)} giờ cho phép`
+  let sentence = `Tổng ${vnNumber(total)} giờ`
+  if (limit.hours != null) sentence += ` trên ${vnNumber(limit.hours)} giờ cho phép`
   else if (limit.ready) sentence += limit.error ? `; chưa lấy được thời hạn: ${limit.error}` : '; thời hạn chưa quy ra giờ được'
   return (
     // Live only once the reading is done, not at every streamed step; not atomic, so a changed rule is said alone.
     <div className="reader-rules" role={done ? 'status' : undefined} aria-live={done ? 'polite' : 'off'} aria-atomic="false">
       {done && check.rules && (
         <ul className="reader-rule-list">
-          {/* With no limit in hours the server passes the hours rule; the sentence under the bar says why instead. */}
-          {shownRules(check.rules).filter((rule) => rule.id !== 'hours' || limit.hours != null).map((rule) => (
+          {/* The bar, its sentence and chip say the hours rule (DESIGN 6), so it is not a row as well. */}
+          {shownRules(check.rules).filter((rule) => rule.id !== 'hours').map((rule) => (
             // The count is the one this answer was about, so a result still on its way never borrows the new count.
             <li key={rule.id} data-ok={rule.ok}><span aria-hidden="true">{rule.ok ? '✓' : '✕'}</span> {ruleText(rule, check.steps)}</li>
           ))}
         </ul>
       )}
-      {done && check.errors.length > 0 && (
+      {done && errors.length > 0 && (
         <div className="reader-rule-errors">
           <p>Lỗi cần sửa trước khi áp dụng:</p>
-          <ul>{renumberErrors(check.errors, items, decisions).map((e, i) => <li key={i}>{e}</li>)}</ul>
+          <ul>{renumberErrors(errors, items, decisions).map((e, i) => <li key={i}>{e}</li>)}</ul>
         </div>
       )}
       {done && check.error && <p className="reader-rule-errors">Chưa kiểm được luật: {check.error}</p>}
