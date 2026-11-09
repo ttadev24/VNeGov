@@ -368,7 +368,7 @@ test('toBpmn maps field types', () => {
  * Stateful stand-in for PostgREST + Flowable: services rows, deployments, the latest definition per key, and the
  * package tables a release writes through the store.
  */
-function fakePlatform(rows = [], { packages = [], installations = [] } = {}) {
+function fakePlatform(rows = [], { packages = [], installations = [], articles = ARTICLE_ROWS } = {}) {
   const calls = []
   const deployments = []
   const events = []
@@ -393,7 +393,7 @@ function fakePlatform(rows = [], { packages = [], installations = [] } = {}) {
       return null
     }
     if (base === '/data/rpc/append_package_event') { events.push(opts.body.p); return null }
-    if (base === '/data/law_articles') return ARTICLE_ROWS
+    if (base === '/data/law_articles') return articles
     if (base === '/data/laws') return [{ slug: 'luat-ho-tich-2014', number: '60/2014/QH13', title: 'Luật Hộ tịch' }]
     if (base === '/data/services' && method === 'GET') return [...services.values()].filter((r) => !eq(params) || r.code === eq(params))
     if (base === '/data/services' && method === 'POST') { for (const r of opts.body) services.set(r.code, { ...services.get(r.code), ...r }); return [] }
@@ -431,11 +431,11 @@ test('publish of an invalid service deploys nothing and lists the errors', async
   assert.deepEqual(writes(calls), [])
 })
 
-async function app(t, roles, rows = [], held) {
+async function app(t, roles, rows = [], held, { snapshots, pki = { rootPems: [fx('goc')], signer: OWN_KEY }, articles } = {}) {
   const env = { ...process.env }
   t.after(() => { process.env = env })
   process.env = { ...env, INSTANCE_ID: 'hcm' }
-  const fake = fakePlatform(rows, held)
+  const fake = fakePlatform(rows, { ...held, articles })
   const files = new Map(Object.entries(held?.files ?? {}))
   const instance = await buildApp({ logger: false,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'quantri', roles, token: 'user' } },
@@ -444,10 +444,11 @@ async function app(t, roles, rows = [], held) {
     sync: fake.sync,
     putFile: async (key, bytes) => { fake.calls.push(`PUT ${key}`); files.set(key, bytes) },
     getFile: async (key) => new Response(files.get(key)),
+    snapshots,
   })
   t.after(() => instance.close())
   // waitForPlatform sets this once OpenBao answers; the fixtures stand in for the tree it builds.
-  instance.pki = { rootPems: [fx('goc')], signer: OWN_KEY }
+  instance.pki = pki
   const call = (method, url, payload) => instance.inject({ method, url, headers: { authorization: 'Bearer x' }, payload })
   return { call, files, ...fake }
 }
@@ -685,4 +686,175 @@ test('flow-check limits each user to 120 requests a minute', async (t) => {
   for (let i = 0; i < 120; i++) assert.equal((await as('user-a')).statusCode, 200, `request ${i + 1}`)
   assert.equal((await as('user-a')).statusCode, 429)
   assert.equal((await as('user-b')).statusCode, 200)
+})
+
+// A snapshot file holds only the national keys; readSnapshots adds flags the store must not pass on as service keys.
+const SNAPSHOT_SERVICE = {
+  '@type': 'GovernmentService', identifier: '9.000002', name: 'Thủ tục chỉ có ảnh chụp', offers: service().offers, processingTime: 'P1D',
+  documentsRequired: service().documentsRequired, legislation: ['luat-ho-tich-2014/dieu-16'], 'x:jurisdiction': 'noi-cu-tru',
+}
+const SNAPSHOT_9_000002 = { ...SNAPSHOT_SERVICE, source: 'snapshot', locked: false, reviewed: false }
+const lookupOf = (call, code) => call('GET', `/api/designer/lookup/${encodeURIComponent(code)}`)
+
+test('lookup of a held national package gives its values verbatim, fee and citations included', async (t) => {
+  const { call, events } = await app(t, ['designer'], [], await heldNationalPackage())
+  const res = await lookupOf(call, '9.000001')
+  assert.equal(res.statusCode, 200, res.body)
+  const body = res.json()
+  assert.deepEqual([body.code, body.source, body.ref, body.locked, body.reviewed, body.existing, body.status], ['9.000001', 'national', '9.000001/quoc-gia@1.0.0', true, false, false, null])
+  assert.deepEqual(body.nationalFields, LOCKED_FIELDS)
+  assert.deepEqual(body.service.offers, service().offers)
+  assert.deepEqual(body.service.legislation, ['luat-ho-tich-2014/dieu-16'])
+  for (const f of LOCKED_FIELDS) assert.deepEqual(body.service[f], service()[f], f)
+  assert.deepEqual(body.citations, [{ id: 'luat-ho-tich-2014/dieu-16', status: 'ok', label: '60/2014/QH13 – Điều 16. Thủ tục đăng ký khai sinh', replacedBy: null }])
+  assert.deepEqual(events, [], 'a lookup writes nothing to the ledger')
+})
+
+// Tiêu chí 3 + 5: the page copies the national fields as they came, adds its own form and flow, and the release builds on the package.
+test('a draft filled from a national lookup saves, publishes without a lock error and builds on that package', async (t) => {
+  const { call, tables } = await app(t, ['designer'], [], await heldNationalPackage())
+  const looked = (await lookupOf(call, '9.000001')).json()
+  const draft = { 'x:jurisdiction': 'bat-ky', 'x:fields': service()['x:fields'], 'x:issuesCertificate': false }
+  for (const f of looked.nationalFields) {
+    if (Object.hasOwn(looked.service, f)) draft[f] = looked.service[f]
+    else delete draft[f]
+  }
+  Object.assign(draft, { offers: looked.service.offers, legislation: looked.service.legislation, 'x:flow': defaultFlow(looked.service.processingTime) })
+  const saved = await call('PUT', '/api/designer/services/9.000001?new=1', draft)
+  assert.equal(saved.statusCode, 200, saved.body)
+  const res = await call('POST', '/api/designer/services/9.000001/publish')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(tables.installations.map((i) => [i.service_code, i.national_ref]), [['9.000001', '9.000001/quoc-gia@1.0.0']])
+})
+
+test('lookup falls back to the bundled snapshot, unreviewed and unlocked, without the snapshot flags in the service', async (t) => {
+  const { call } = await app(t, ['designer'], [], undefined, { snapshots: new Map([['9.000002', SNAPSHOT_9_000002]]) })
+  const res = await lookupOf(call, '9.000002')
+  assert.equal(res.statusCode, 200, res.body)
+  const body = res.json()
+  assert.deepEqual([body.source, body.locked, body.ref, body.reviewed, body.existing], ['snapshot', false, null, false, false])
+  assert.deepEqual(body.service, SNAPSHOT_SERVICE)
+  assert.deepEqual(body.citations.map((c) => [c.id, c.status]), [['luat-ho-tich-2014/dieu-16', 'ok']])
+})
+
+test('a held package wins over a snapshot of the same code', async (t) => {
+  const snapshots = new Map([['9.000001', { ...SNAPSHOT_9_000002, identifier: '9.000001', name: 'Tên trong ảnh chụp' }]])
+  const { call } = await app(t, ['designer'], [], await heldNationalPackage(), { snapshots })
+  const body = (await lookupOf(call, '9.000001')).json()
+  assert.deepEqual([body.source, body.service.name], ['national', service().name])
+})
+
+test('without the key store a held package answers 503, while a snapshot still answers', async (t) => {
+  const snapshots = new Map([['9.000002', SNAPSHOT_9_000002]])
+  const { call, events } = await app(t, ['designer'], [], await heldNationalPackage(), { snapshots, pki: null })
+  const res = await lookupOf(call, '9.000001')
+  assert.equal(res.statusCode, 503)
+  assert.equal(res.json().message, 'Kho khoá chưa sẵn sàng nên chưa kiểm được chữ ký của gói quốc gia đã giữ; thử lại sau ít phút')
+  const snap = await lookupOf(call, '9.000002')
+  assert.equal(snap.statusCode, 200, snap.body)
+  assert.equal(snap.json().source, 'snapshot')
+  assert.deepEqual(events, [])
+})
+
+test('a citation the law store lacks is reported missing and the lookup still answers', async (t) => {
+  const { call } = await app(t, ['designer'], [], await heldNationalPackage(), { articles: ARTICLE_ROWS.filter((a) => a.id !== 'luat-ho-tich-2014/dieu-16') })
+  const res = await lookupOf(call, '9.000001')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().citations, [{ id: 'luat-ho-tich-2014/dieu-16', status: 'missing', label: null, replacedBy: null }])
+  assert.deepEqual(res.json().service.legislation, ['luat-ho-tich-2014/dieu-16'])
+})
+
+test('lookup of a code that already has a row says so, and still gives the values and citations', async (t) => {
+  const { call } = await app(t, ['designer'], [{ code: '9.000001', name: 'Bản đang soạn', jsonld: service(), status: 'nhap', draft: null }], await heldNationalPackage())
+  const body = (await lookupOf(call, '9.000001')).json()
+  assert.deepEqual([body.existing, body.status, body.source], [true, 'nhap', 'national'])
+  assert.equal(body.service.name, service().name)
+  assert.equal(body.citations.length, 1)
+})
+
+test('lookup of a code found nowhere answers 404, a malformed code 400', async (t) => {
+  const { call, events } = await app(t, ['designer'], [{ code: '9.000008', name: 'Thủ tục tự soạn', jsonld: service(), status: 'nhap', draft: null }], undefined, { snapshots: new Map() })
+  const missing = await lookupOf(call, '9.000009')
+  assert.equal(missing.statusCode, 404)
+  assert.equal(missing.json().message, 'Mã 9.000009 không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay, hoặc lấy gói quốc gia về ở Kho.')
+  // A row of its own gives no national values to fill from, so it is not found either.
+  assert.equal((await lookupOf(call, '9.000008')).statusCode, 404)
+  const bad = await lookupOf(call, 'ABC')
+  assert.equal(bad.statusCode, 400)
+  assert.equal(bad.json().message, 'Mã thủ tục không hợp lệ')
+  assert.deepEqual(events, [])
+})
+
+test('lookup answers 401 without a token and 403 for a non-designer', async (t) => {
+  const { call, calls } = await app(t, ['citizen'], [], await heldNationalPackage())
+  assert.equal((await lookupOf(call, '9.000001')).statusCode, 403)
+  assert.equal(calls.length, 0)
+  const anon = await buildApp({ logger: false, verifyUser: async (h) => { if (!h) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'a', roles: ['designer'], token: 'x' } }, bffToken: async () => 's', gw: async () => [] })
+  t.after(() => anon.close())
+  assert.equal((await anon.inject({ method: 'GET', url: '/api/designer/lookup/1.000894' })).statusCode, 401)
+})
+
+test('lookup limits each user to 30 requests a minute', async (t) => {
+  const instance = await buildApp({ logger: false,
+    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: header.slice(7), roles: ['designer'], token: 'user' } },
+    bffToken: async () => 'service',
+    gw: async () => [],
+  })
+  t.after(() => instance.close())
+  // The bundled snapshot answers with no package and an empty law store, so every request is a 200.
+  const as = (user) => instance.inject({ method: 'GET', url: '/api/designer/lookup/1.000894', headers: { authorization: `Bearer ${user}` } })
+  for (let i = 0; i < 30; i++) assert.equal((await as('user-a')).statusCode, 200, `request ${i + 1}`)
+  assert.equal((await as('user-a')).statusCode, 429)
+  assert.equal((await as('user-b')).statusCode, 200)
+})
+
+// Same table as CODE_CASES in app/web/lib/workshop.test.js: change both together. [what was typed, what the page sends or null].
+// The server only sees what the page sends, so it reads the second column; a null row sends what was typed as it is.
+const CODE_CASES = [
+  [' 1.000894 ', '1.000894'],
+  ['1.000894\u200b', '1.000894'],
+  ['\ufeff2.000815', '2.000815'],
+  ['ABC', null],
+  ['ab', null],
+  ['a'.repeat(41), null],
+  ['1.000894/x', null],
+]
+test('lookup accepts every code the page sends and refuses what the page would not send', async (t) => {
+  const { call } = await app(t, ['designer'])
+  for (const [raw, cleaned] of CODE_CASES) {
+    const res = await lookupOf(call, cleaned ?? raw)
+    if (cleaned === null) {
+      assert.equal(res.statusCode, 400, JSON.stringify(raw))
+      assert.equal(res.json().message, 'Mã thủ tục không hợp lệ', JSON.stringify(raw))
+    } else {
+      assert.ok([200, 404].includes(res.statusCode), `${JSON.stringify(raw)}: ${res.statusCode}`)
+    }
+  }
+})
+
+// Same table as FLOWABLE_TYPE in app/web/lib/workshop.js, checked in app/web/lib/workshop.test.js (web/ and server/ may not
+// import each other): change both together. A type that is not an own key falls back to string in the page preview; the server
+// refuses it before anything reaches Flowable, so the preview never shows a form publishing would build.
+const TYPE_CASES = [
+  ['text', 'string'],
+  ['number', 'long'],
+  ['date', 'date'],
+  ['choice', 'enum'],
+  ['file', 'string'],
+  ['toString', null],
+  ['constructor', null],
+  ['hasOwnProperty', null],
+  ['__proto__', null],
+]
+test('the field type table matches the page table, and a prototype member name is refused', () => {
+  for (const [type, flowable] of TYPE_CASES) {
+    const field = { id: 'pick', label: 'Chọn', type, required: true, options: ['A', 'B'] }
+    const errors = validateService(service({ 'x:fields': [field] }), [], ARTICLES)
+    if (flowable === null) {
+      assert.deepEqual(errors, ['Trường thứ 1 (pick): kiểu phải là một trong text, number, date, choice, file'], type)
+    } else {
+      assert.deepEqual(errors, [], type)
+      assert.match(toBpmn(service({ 'x:fields': [field] })), new RegExp(`id="pick" name="Chọn" type="${flowable}"`), type)
+    }
+  }
 })

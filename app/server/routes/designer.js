@@ -19,7 +19,7 @@
 // ============================================================================
 import { HttpError, refuse } from '../forms.js'
 import { designerOnly, CODE, JURISDICTIONS } from '../designer.js'
-import { defaultFlow, hoursOf, flowErrors, flowRules } from '../layers.js'
+import { LOCKED_FIELDS, citationStatus, defaultFlow, hoursOf, flowErrors, flowRules } from '../layers.js'
 
 const enc = encodeURIComponent
 
@@ -50,6 +50,27 @@ export default async function designerRoutes(app, { gw, bffToken, store }) {
     return articles.filter((a) => !a.replaced_by && lawNumber.has(a.law_slug)).map((a) => ({
       id: a.id, law: lawNumber.get(a.law_slug), article: a.number == null ? 'Phụ lục' : `Điều ${a.number}`, title: a.title,
     })).filter((a) => words.every((w) => `${a.law} ${a.article} ${a.title}`.toLocaleLowerCase('vi').includes(w))).slice(0, 30)
+  })
+
+  // Fills a new draft from a procedure code: the held national package, else the bundled snapshot; needs no network.
+  app.get('/api/designer/lookup/:code', {
+    ...designerOnly,
+    config: { rateLimit: { max: 30, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
+  }, async (req) => {
+    const { code } = req.params
+    if (!CODE.test(code)) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
+    const svc = await bffToken()
+    const [found, articles, laws, [row]] = await Promise.all([
+      store.lookup(code),
+      gw(svc, '/data/law_articles?select=id,law_slug,number,title,replaced_by'),
+      gw(svc, '/data/laws?select=slug,number'),
+      gw(svc, `/data/services?code=eq.${enc(code)}&select=code,status`),
+    ])
+    return {
+      code, ...found, nationalFields: LOCKED_FIELDS,
+      citations: citationStatus(found.service.legislation, articles, laws),
+      existing: Boolean(row), status: row?.status ?? null,
+    }
   })
 
   // Saves a draft into `draft`; a published version stays live in `jsonld` until the draft is published.

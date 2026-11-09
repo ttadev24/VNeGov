@@ -25,6 +25,7 @@ import { buildPackage, readPackage, keyFromSeed } from './package.js'
 import { loadWorkCalendar } from './workHours.js'
 import {
   FLOW_ROLES, LOCKED_FIELDS, compose, nationalFiles, provinceFiles, excerptOf, hoursOf, defaultFlow, guardErrors, diffServices, flowErrors, flowRules,
+  nationalService, citationStatus,
 } from './layers.js'
 
 const key = keyFromSeed(Buffer.alloc(32, 7).toString('base64'))
@@ -550,3 +551,50 @@ test('the cap sentence rounds hours to two decimals when the working day is not 
     else process.env.WORK_HOURS = before
   }
 })
+
+const LAW_ROWS = [{ slug: 'luat-ho-tich-2014', number: '60/2014/QH13' }]
+const ARTICLE_ROWS = [
+  { id: 'luat-ho-tich-2014/dieu-16', law_slug: 'luat-ho-tich-2014', number: 16, title: 'Thủ tục đăng ký khai sinh', replaced_by: null },
+  { id: 'luat-ho-tich-2014/dieu-3', law_slug: 'luat-ho-tich-2014', number: 3, title: 'Nội dung đăng ký hộ tịch', replaced_by: 'luat-ho-tich-2014/dieu-16' },
+  { id: 'luat-ho-tich-2014/phu-luc', law_slug: 'luat-ho-tich-2014', number: null, title: 'Phụ lục biểu mẫu', replaced_by: null },
+  { id: 'luat-khac/dieu-1', law_slug: 'luat-khac', number: 1, title: 'Điều của một luật không có trong kho', replaced_by: null },
+]
+test('citationStatus reports each citation as ok, replaced or missing, with the label the picker shows', () => {
+  const ids = ['luat-ho-tich-2014/dieu-16', 'luat-ho-tich-2014/dieu-3', 'khong-co/dieu-9', 'luat-ho-tich-2014/phu-luc']
+  assert.deepEqual(citationStatus(ids, ARTICLE_ROWS, LAW_ROWS), [
+    { id: 'luat-ho-tich-2014/dieu-16', status: 'ok', label: '60/2014/QH13 – Điều 16. Thủ tục đăng ký khai sinh', replacedBy: null },
+    { id: 'luat-ho-tich-2014/dieu-3', status: 'replaced', label: '60/2014/QH13 – Điều 3. Nội dung đăng ký hộ tịch', replacedBy: 'luat-ho-tich-2014/dieu-16' },
+    { id: 'khong-co/dieu-9', status: 'missing', label: null, replacedBy: null },
+    { id: 'luat-ho-tich-2014/phu-luc', status: 'ok', label: '60/2014/QH13 – Phụ lục. Phụ lục biểu mẫu', replacedBy: null },
+  ])
+})
+test('citationStatus counts an article whose law is not in the store as missing, and copes with no citations', () => {
+  assert.deepEqual(citationStatus(['luat-khac/dieu-1'], ARTICLE_ROWS, LAW_ROWS), [{ id: 'luat-khac/dieu-1', status: 'missing', label: null, replacedBy: null }])
+  assert.deepEqual(citationStatus([], ARTICLE_ROWS, LAW_ROWS), [])
+})
+test('nationalService gives the national values with plain citation ids and drops absent keys', async () => {
+  const s = nationalService(NATIONAL_PKG)
+  assert.deepEqual(s, { '@type': 'GovernmentService', identifier: '2.000815', name: 'Chứng thực bản sao', ...NATIONAL, legislation: ['nd-23-2015/dieu-5'] })
+  assert.equal('x:verificationTime' in s, false)
+  assert.equal(nationalService(await national({ 'x:verificationTime': 'P5D' }))['x:verificationTime'], 'P5D')
+})
+
+// Tiêu chí 3: a draft filled from the lookup answer, after the JSON trip to the page, releases without a lock error.
+const overTheWire = (o) => JSON.parse(JSON.stringify(o))
+const draftFrom = (service) => ({ ...service, 'x:fields': FIELDS, 'x:flow': defaultFlow(service.processingTime), 'x:issuesCertificate': false })
+test('a draft built from nationalService passes provinceFiles', async () => {
+  for (const n of [NATIONAL_PKG, await national({ 'x:verificationTime': 'P5D' })]) {
+    assert.doesNotThrow(() => provinceFiles(draftFrom(overTheWire(nationalService(n))), n, ARTICLES))
+  }
+})
+for (const code of ['1.000894', '2.000815']) {
+  test(`a draft built from nationalService of the bundled ${code} passes provinceFiles`, async () => {
+    const s = readJson(`../data/services/${code}.jsonld`)
+    const articles = s.legislation.map((id) => ({ id, text: `văn bản ${id}` }))
+    const n = await packed('quoc-gia', nationalFiles(s, articles), { ma: s.identifier, ten: s.name })
+    const looked = overTheWire(nationalService(n))
+    assert.deepEqual(looked.legislation, s.legislation)
+    assert.deepEqual(looked.offers, s.offers)
+    assert.doesNotThrow(() => provinceFiles(draftFrom(looked), n, articles))
+  })
+}

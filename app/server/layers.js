@@ -182,6 +182,24 @@ export function nationalFiles(service, articles) {
 
 const nationalOf = (national) => ({ identifier: national.manifest.ma, name: national.manifest.ten, ...national.data['thu-tuc.yaml'] })
 
+// The national values as a draft holds them, unchanged, so a draft copied from them passes provinceFiles.
+export function nationalService(national) {
+  const nat = nationalOf(national)
+  return defined({ '@type': 'GovernmentService', ...nat, legislation: list(nat.legislation).map((c) => c?.id) })
+}
+
+// An article whose law is not in the store cannot be named, so it counts as missing like an absent one.
+export function citationStatus(ids, articles, laws) {
+  const lawNumber = new Map(laws.map((l) => [l.slug, l.number]))
+  const byId = new Map(articles.filter((a) => lawNumber.has(a.law_slug)).map((a) => [a.id, a]))
+  return ids.map((id) => {
+    const a = byId.get(id)
+    if (!a) return { id, status: 'missing', label: null, replacedBy: null }
+    const label = `${lawNumber.get(a.law_slug)} – ${a.number == null ? 'Phụ lục' : `Điều ${a.number}`}. ${a.title}`
+    return a.replaced_by ? { id, status: 'replaced', label, replacedBy: a.replaced_by } : { id, status: 'ok', label, replacedBy: null }
+  })
+}
+
 // What each locked field holds in a national package, so the Studio can offer it back to a draft that differs.
 export function lockedValues(national) {
   const nat = nationalOf(national)

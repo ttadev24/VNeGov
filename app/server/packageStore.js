@@ -21,7 +21,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { publish, validateService } from './designer.js'
 import { GENERIC_ERROR, HttpError, refuse } from './forms.js'
 import { instance } from './instance.js'
-import { LOCKED_FIELDS, compose, defaultFlow, diffServices, guardErrors, lockedValues, provinceFiles } from './layers.js'
+import { LOCKED_FIELDS, THU_TUC_KEYS, compose, defaultFlow, diffServices, guardErrors, lockedValues, nationalService, provinceFiles } from './layers.js'
 import { NATIONAL, buildPackage, bumpMinor, compareVersions, fileNameOf, fingerprintOf, formatRef, parseRef, readPackage, refOf, resignPackage, verifyPackage } from './package.js'
 import { cachedPackages } from './sources.js'
 import { chainStatus, formatDateVN, isOutside } from './trust.js'
@@ -46,6 +46,8 @@ const MAX_QUERY = 100
 const upsert = { method: 'POST', prefer: 'resolution=merge-duplicates' }
 const enc = encodeURIComponent
 const NOT_READY = 'Kho khoá chưa sẵn sàng, thử lại sau ít phút'
+const LOOKUP_NOT_READY = 'Kho khoá chưa sẵn sàng nên chưa kiểm được chữ ký của gói quốc gia đã giữ; thử lại sau ít phút'
+const SNAPSHOT_KEYS = ['@type', 'identifier', 'name', ...THU_TUC_KEYS]
 
 export const todayVN = (now = new Date()) => now.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 
@@ -182,7 +184,7 @@ function signatureOf(d, publisher, pin, ready) {
   return st.ok ? { signature: { status: 'chung-thu', cn: st.cn, chain: st.chain, notAfter: st.notAfter }, publisherName: st.cn } : bad(st.reason)
 }
 
-export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log, pki, crl }) {
+export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log, pki, crl, snapshots = new Map() }) {
   // shortcut: một tiến trình BFF, đổi sang khoá DB khi chạy nhiều bản
   const installing = new Set()
 
@@ -526,6 +528,28 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
         foreign: ref !== null && parseRef(ref).publisher !== me.id,
       }]
     })))
+  }
+
+  // The values a new draft starts from. Read only: a failed lookup is not a refusal, so the ledger is not written.
+  // A snapshot needs no key store, so it still answers while the PKI is being built.
+  async function lookup(code) {
+    const svc = await bffToken()
+    const held = await gw(svc, `/data/packages?code=eq.${enc(code)}&layer=eq.quoc-gia&select=version`)
+    if (held.length) {
+      const ref = formatRef(code, NATIONAL.id, highestBy(held).version)
+      let got
+      try {
+        got = await obtainNational(svc, ref)
+      } catch (err) {
+        if (err.status === 503) throw new HttpError(503, LOOKUP_NOT_READY)
+        throw err
+      }
+      return { source: 'national', locked: true, ref, reviewed: got.accepted.manifest.tham_dinh === true, service: nationalService(got.accepted) }
+    }
+    const snapshot = snapshots.get(code)
+    if (!snapshot) throw new HttpError(404, `Mã ${code} không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay, hoặc lấy gói quốc gia về ở Kho.`)
+    const service = Object.fromEntries(SNAPSHOT_KEYS.filter((k) => Object.hasOwn(snapshot, k)).map((k) => [k, structuredClone(snapshot[k])]))
+    return { source: 'snapshot', locked: false, ref: null, reviewed: false, service }
   }
 
   async function pull(ref, actor) {
@@ -1032,5 +1056,5 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     return adopted
   }
 
-  return { install, release, packageInfo, pull, ensureTrust, available, installed, updates, preview, compare, upgrade, applyDue, unschedule, rollback, remove, resignOwn, adoptResigned }
+  return { install, release, packageInfo, lookup, pull, ensureTrust, available, installed, updates, preview, compare, upgrade, applyDue, unschedule, rollback, remove, resignOwn, adoptResigned }
 }
