@@ -290,7 +290,7 @@ Card states:
 |---|---|
 | Rest | `.card` |
 | Selected (hovered for at least 100ms, focused or clicked, and the matching source lines are lit; the delay stops the highlight flickering while the pointer passes over cards) | 2px `--brand-500` border on all sides |
-| Confirmed | Origin chip becomes "Đã xác nhận"; "Xác nhận" becomes a disabled secondary label "Đã xác nhận ✓" in `--success-700` |
+| Confirmed | Origin chip becomes "Đã xác nhận"; "Xác nhận" becomes a disabled secondary label "Đã xác nhận ✓" in `--success-700` at full opacity (it is a status, not an unavailable control) |
 | Editing | Fields are enabled, "Xác nhận" and "Sửa" are replaced by "Lưu" (the only primary on the card) and "Huỷ" (ghost); Esc cancels |
 | Dropped | Only the title and the fields are dimmed (`--ink-600`, title struck through); the chip "Đã bỏ" (`--ink-700` on `--ink-100`, glyph ✕) and the ghost button "Hoàn tác" stay at full contrast, so no active text drops below AA. It no longer counts in the rules |
 
@@ -316,10 +316,10 @@ Skeleton cards (`.reader-card[data-state="loading"]`, same height as a real card
 
 | Name | Spec |
 |---|---|
-| `.reader-strip` | The reading strip at the top of the right pane: `--info-50` panel, `--radius-card`, "AI đang đọc…" with a pulsing dot (static dot under reduced motion) and the count "Đã đọc N bước". `role="status"`. Replaced by a success line "Đã đọc xong N bước" when done |
+| `.reader-strip` | The reading strip at the top of the right pane: `--info-50` panel, `--radius-card`, text `--ink-800`, "AI đang đọc…" with a pulsing dot in `--info-700` (static dot under reduced motion) and the count "Đã đọc N bước". `role="status"`. Replaced by a success line "Đã đọc xong N bước" when done |
 | `.reader-card[data-state]` | Values `loading`, `rest`, `confirmed`, `editing`, `dropped`; the table above maps to them. `aria-current="true"` marks the selected card |
 | `.reader-flag` | One flag row: "!" glyph and a sentence. `data-level="warn"` uses `--warning-700`, `data-level="block"` uses `--brand-600` |
-| `.reader-over` | Label shown when the document has more steps than the limit: chip "Vượt quá 12 bước" (brand pair, glyph !) above the card list, with the sentence "Chỉ 12 bước đầu được giữ lại" and the extra cards omitted |
+| `.reader-over` | Shown on each card from the 13th kept step: chip "Vượt quá 12 bước" (`--brand-600` on `--brand-50`, glyph !). Above the list the sentence "Còn N bước vượt quá 12; hãy bỏ bớt trước khi áp dụng" (`role="status"`). All cards stay visible and nothing is dropped automatically. "Áp dụng" is enabled only when at most 12 steps are kept |
 | `.reader-branch` | A step card of a decision (branch): the same card plus one extra row with hours and a "Công chức" step select for the alternative path, labelled "Nhánh" |
 | `.reader-excerpt` | The quoted excerpt plus its reference "Dòng 12–14, trang 2", built from the line numbers and page labels of the source lines it matched |
 | `.reader-line` | A highlighted source row that selects its card (see `.reader-source`) |
