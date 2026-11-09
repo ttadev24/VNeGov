@@ -19,6 +19,7 @@
 // ============================================================================
 'use client'
 import { useEffect, useRef } from 'react'
+import { centreShift } from '../../../lib/reader.js'
 
 const QUIET = '(prefers-reduced-motion: reduce)'
 
@@ -29,16 +30,35 @@ const byPage = (lines) => lines.reduce((pages, line) => {
   return pages
 }, [])
 
-// At 1024px and up the pane scrolls by itself; moving only the pane keeps the page still while the pointer rests on a card.
-// Below that the page scrolls, and the text is only shown when a card's lines were asked for, so they go to the middle.
-function reveal(row) {
+/**
+ * Brings the lit rows, first to last, to the middle of the part of the screen where they can be read.
+ * - 1024px and up: the pane scrolls by itself, and only the pane moves (the page stays still while the pointer rests on a
+ *   card). The band is the pane clipped to the window below the sticky nav; the window moves only when too little of the
+ *   pane is on screen to show the rows.
+ * - Below: the page scrolls and the text is only shown when a card's lines were asked for. The band starts under the
+ *   sticky nav, "Về thẻ" and page label, which the rows' scroll-margin-top clears.
+ */
+function reveal(rows) {
   const behavior = matchMedia(QUIET).matches ? 'auto' : 'smooth'
-  const pane = row.closest('.reader-pane')
-  if (!pane || getComputedStyle(pane).overflowY === 'visible') return row.scrollIntoView({ block: 'center', behavior })
-  const r = row.getBoundingClientRect()
+  const pane = rows[0].closest('.reader-pane')
+  if (!pane) return
+  const margin = parseFloat(getComputedStyle(rows[0]).scrollMarginTop) || 0
+  const top = rows[0].getBoundingClientRect().top
+  const bottom = rows.at(-1).getBoundingClientRect().bottom
+  if (getComputedStyle(pane).overflowY === 'visible') {
+    window.scrollBy({ top: centreShift({ top, bottom, lo: margin, hi: innerHeight }), behavior })
+    return
+  }
   const p = pane.getBoundingClientRect()
-  const top = r.top - (parseFloat(getComputedStyle(row).scrollMarginTop) || 0)
-  const by = top < p.top ? top - p.top : r.bottom > p.bottom ? r.bottom - p.bottom : 0
+  // The pane is the window's height less the band kept for the sticky nav (--reader-offset).
+  const offset = innerHeight - p.height
+  const shown = Math.min(p.bottom, innerHeight) - Math.max(p.top, offset)
+  const page = shown < Math.min(bottom - top, p.height / 2) ? p.top - offset : 0
+  if (page) window.scrollBy({ top: page, behavior })
+  // The sticky "Trang N" label covers the pane's top, which the margin clears.
+  const lo = Math.max(p.top - page, offset)
+  const hi = Math.min(p.bottom - page, innerHeight)
+  const by = centreShift({ top: top - page - margin, bottom: bottom - page, lo, hi })
   if (by) pane.scrollBy({ top: by, behavior })
 }
 
@@ -60,8 +80,8 @@ export default function SourceText({ lines, lit, tone, card, selectedLine, seek,
   const box = useRef(null)
   useEffect(() => {
     if (selectedLine == null) return
-    const row = box.current?.querySelector(`[data-n="${selectedLine}"]`)
-    if (row) reveal(row)
+    const rows = [...(box.current?.querySelectorAll('.reader-line') ?? [])]
+    if (rows.length) reveal(rows)
   }, [selectedLine, seek])
 
   return (

@@ -95,7 +95,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 [data-domain='khac'] { --d-bg: #ccfbf1; --d-fg: #115e59; --d-accent: #14b8a6; --d-icon: '📋'; }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+/* The sticky nav.tabs covers the top 58px (see .reader-split): focus and anchors scroll in below it (WCAG 2.4.11). */
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 4.5rem; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
 #app { max-width: 72rem; margin: 0 auto; padding: 0 1rem 5rem; }
 h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; line-height: 1.2; letter-spacing: -0.01em; }
@@ -567,6 +568,7 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
   /* "Về thẻ" sticks under the nav (52px with its padding), and the page label stops under it. */
   .reader-back { display: block; position: sticky; top: 3.75rem; z-index: 2; padding: 0.25rem 0; background: var(--card); }
   .reader-pane:has(.reader-back) .reader-page { top: 7rem; }
+  .reader-pane:has(.reader-back) .reader-line { scroll-margin-top: 9.5rem; }
   .reader-seek { display: block; }
   /* A keyboard is rare here and the line costs space; hidden, it still describes each card for a screen reader. */
   .reader-keys { display: none; }
