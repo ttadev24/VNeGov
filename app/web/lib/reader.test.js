@@ -631,6 +631,7 @@ test('cardKey: Enter does what Xác nhận does, and says why when it cannot', (
   assert.equal(enter({ flagged: true, pending: true }), 'say-flag')
   assert.equal(enter({ blocked: true }), 'say-block', 'non-half hours or a branch with no step are never confirmed')
   assert.equal(enter({ pending: true }), 'resume', 'an unsaved draft is reopened, never replaced by the AI value')
+  assert.equal(enter({ blocked: true, pending: true }), 'resume', 'as Xác nhận does, a kept draft is reopened before any block is said')
   assert.equal(enter({ state: 'confirmed' }), null)
   assert.equal(enter({ state: 'dropped' }), null)
   assert.equal(enter({ state: 'editing' }), null)

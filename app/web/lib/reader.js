@@ -423,8 +423,9 @@ export function cardKey({ key, onCard, modified, ready, state, pending, blocked,
   if (key === 'Delete') return 'drop'
   if (key !== 'Enter' || state !== 'rest') return null
   if (flagged) return 'say-flag'
-  if (blocked) return 'say-block'
-  return pending ? 'resume' : 'confirm'
+  // Xác nhận reopens a kept draft before anything else, since the draft may be what lifts the block.
+  if (pending) return 'resume'
+  return blocked ? 'say-block' : 'confirm'
 }
 
 // The card list is one Tab stop: the card focused last, or the first one.

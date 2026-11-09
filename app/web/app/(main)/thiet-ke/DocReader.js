@@ -559,12 +559,13 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
         <h4 id="reader-title" ref={heading} tabIndex={-1}>Đọc từ tài liệu</h4>
         <button type="button" className="link" onClick={close}>Đóng</button>
       </div>
+      {/* Outside the panes, so a card or a notice is still heard while its pane is hidden on a narrow screen; and in the
+          page before the reading starts, because a live region inserted with its text already in it is often not read. */}
+      <span className="sr-only" aria-live="polite">{state.status === 'reading' ? latest || 'AI đang đọc…' : notice}</span>
       {dropping ? (
         <Drop kind={kind} setKind={setKind} file={file} choose={choose} error={pickError || state.error?.message || ''} onRead={read} zone={zone} />
       ) : (
         <div className="reader-split" data-tab={tab}>
-          {/* Outside the panes, so a card or a notice is still announced while its pane is hidden on a narrow screen. */}
-          <span className="sr-only" aria-live="polite">{state.status === 'reading' ? latest || 'AI đang đọc…' : notice}</span>
           <Tabs tab={tab} setTab={setTab} />
           <div id="reader-pane-text" className="reader-pane" data-pane="text" role="region" aria-label="Văn bản gốc">
             {picked && (
