@@ -20,12 +20,10 @@
 'use client'
 import { useEffect, useId, useRef, useState } from 'react'
 import { FIELD_TYPES, ROLES } from '../../../lib/helpers.js'
-import { HOLDER_NAMES, HOLDER_TYPES, QUOTE, asHolder, cardKey, confirmBlock, fieldProblem, isHalfHours, nameProblem, suggestedValue } from '../../../lib/reader.js'
+import { HOLDER_NAMES, HOLDER_TYPES, QUOTE, asHolder, cardKey, confirmBlock, fieldProblem, flagBlocks, isHalfHours, nameProblem, suggestedValue } from '../../../lib/reader.js'
 
 // DESIGN: a card is selected after the pointer rests on it this long, so passing over cards does not flicker the text.
 const HOVER_MS = 100
-// The server sends no level: a missing excerpt proves nothing and an expression is refused at apply, so both read as blocking.
-const BLOCK = new Set(['quote-missing', 'name-expression'])
 const HALF = 'Số giờ là bội của 0,5, ví dụ 1 hoặc 1,5'
 const PENDING = 'Còn thay đổi chưa lưu. Bấm Sửa để tiếp tục.'
 const hoursOf = (raw) => (raw === '' ? Number.NaN : Number(raw))
@@ -130,13 +128,14 @@ function keysOf({ card, item, who, ready, blocked, onConfirm, onReject, onMove, 
   }
 }
 
-function Flags({ item, card, ready, dropped }) {
+// The level follows the flag's effect on the value shown (DESIGN 6): ✕ while it stops Xác nhận, ! otherwise.
+function Flags({ item, value, card, ready, dropped }) {
   if (!item.flags.length) return null
   return (
     <ul className="reader-flags">
       {item.flags.map((flag, i) => (
-        <li key={`${flag.code}-${i}`} className="reader-flag" data-level={BLOCK.has(flag.code) ? 'block' : 'warn'}>
-          <span aria-hidden="true">{BLOCK.has(flag.code) ? '✕' : '!'}</span>
+        <li key={`${flag.code}-${i}`} className="reader-flag" data-level={flagBlocks(flag, item, value) ? 'block' : 'warn'}>
+          <span aria-hidden="true">{flagBlocks(flag, item, value) ? '✕' : '!'}</span>
           <span id={`${card.id}-flag-${i}`}>{flag.message}</span>
           {ready && !dropped && flag.suggest && (
             <button type="button" className="secondary" tabIndex={card.tab} aria-describedby={`${card.id}-flag-${i}`} onClick={() => card.suggest(flag)}>
@@ -149,9 +148,9 @@ function Flags({ item, card, ready, dropped }) {
   )
 }
 
-function Chips({ id, item, state, over }) {
+function Chips({ id, item, value, state, over }) {
   const level = QUOTE[item.quoteStatus]
-  const blocking = item.flags.some((f) => BLOCK.has(f.code))
+  const blocking = item.flags.some((f) => flagBlocks(f, item, value))
   return (
     <p id={id} className="reader-chips">
       {state === 'dropped' && <Chip tone="off" glyph="✕">Đã bỏ</Chip>}
@@ -269,7 +268,7 @@ export function StepCard({
         aria-invalid={Boolean(nameError) || undefined} aria-describedby={nameError ? `${card.id}-ten-error` : undefined}
         onChange={(e) => card.setField('ten', e.target.value)} />
       {nameError && <p id={`${card.id}-ten-error`} className="reader-field-error">{nameError}</p>}
-      <Chips id={`${card.id}-chips`} item={item} state={card.state} over={overLimit} />
+      <Chips id={`${card.id}-chips`} item={item} value={card.current} state={card.state} over={overLimit} />
       <div className="reader-fields">
         <div className="field">
           <label htmlFor={`${card.id}-vai`}>Vai</label>
@@ -279,7 +278,7 @@ export function StepCard({
         </div>
         <HoursField id={`${card.id}-gio`} card={card} label="Số giờ" disabled={locked} />
       </div>
-      <Flags item={item} card={card} ready={ready} dropped={card.state === 'dropped'} />
+      <Flags item={item} value={card.current} card={card} ready={ready} dropped={card.state === 'dropped'} />
       <Excerpt id={`${card.id}-excerpt`} item={item} where={where} card={card} who={who} onSeek={onSeek} />
       {ready && (
         <Actions card={card} who={who} canSave={!nameError && isHalfHours(shown.so_gio)} confirmBlocked={blocked}
@@ -311,7 +310,7 @@ export function BranchCard({
   return (
     <Frame card={card} item={item} label="Nhánh xác minh" number={null} selected={selected} hint={hint} onKeyDown={keys}>
       <p className="reader-title">Nhánh xác minh</p>
-      <Chips id={`${card.id}-chips`} item={item} state={card.state} over={false} />
+      <Chips id={`${card.id}-chips`} item={item} value={card.current} state={card.state} over={false} />
       <fieldset className="reader-fields">
         <legend>Nhánh</legend>
         <HoursField id={`${card.id}-gio`} card={card} label="Số giờ xác minh" disabled={locked} />
@@ -323,7 +322,7 @@ export function BranchCard({
           </select>
         </div>
       </fieldset>
-      <Flags item={item} card={card} ready={ready} dropped={card.state === 'dropped'} />
+      <Flags item={item} value={card.current} card={card} ready={ready} dropped={card.state === 'dropped'} />
       <Excerpt id={`${card.id}-excerpt`} item={item} where={where} card={card} who={who} onSeek={onSeek} />
       {ready && (
         <Actions card={card} who={who} canSave={Boolean(picked) && isHalfHours(card.shown.so_gio)} confirmBlocked={why}
@@ -375,7 +374,7 @@ export function FieldCard({
         aria-invalid={Boolean(errorOn('label')) || undefined} aria-describedby={errorOn('label')}
         onChange={(e) => card.setField('label', e.target.value)} />
       {errorOn('label') && <p id={errorOn('label')} className="reader-field-error">{problem.message}</p>}
-      <Chips id={`${card.id}-chips`} item={item} state={card.state} over={false} />
+      <Chips id={`${card.id}-chips`} item={item} value={effective(card.current)} state={card.state} over={false} />
       <div className="reader-fields">
         <div className="field">
           <label htmlFor={`${card.id}-type`}>Kiểu</label>
@@ -421,7 +420,7 @@ export function FieldCard({
           </div>
         )}
       </div>
-      <Flags item={item} card={card} ready={ready} dropped={card.state === 'dropped'} />
+      <Flags item={item} value={effective(card.current)} card={card} ready={ready} dropped={card.state === 'dropped'} />
       <Excerpt id={`${card.id}-excerpt`} item={item} where={where} card={card} who={who} onSeek={onSeek} />
       {ready && (
         <Actions card={card} who={who} canSave={!problem} confirmBlocked={blocked}

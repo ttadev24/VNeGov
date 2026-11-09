@@ -22,7 +22,7 @@ import { useEffect, useId, useReducer, useRef, useState } from 'react'
 import { api, apiStream } from '../../../lib/api.js'
 import {
   HOLDER_NAMES, QUOTE, READER_IDLE, answerHolder, applyBody, branchDefault, branchSteps, canApply, confirm, confirmClean, docType, doneSentence,
-  dropStaleBranch, emptySentence, excerptRef, flowCheckBody, guessKind, holderBody, itemAtLine, keptFields, keptFlow, litLines, nextKey, overLimit, peopleOf,
+  dropStaleBranch, emptySentence, liveFlags, excerptRef, flowCheckBody, guessKind, holderBody, itemAtLine, keptFields, keptFlow, litLines, nextKey, overLimit, peopleOf,
   readerHttpMessage, readerReducer, reject, renumberErrors, restoreHolder, ruleText, sayAgain, setHolder, showResultNow, shownRules, tabStop,
   totalHours, undo,
 } from '../../../lib/reader.js'
@@ -359,6 +359,8 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
   useEffect(() => {
     if (done) setNotice(doneSentence({ count, unit, over: over.size, branch: branchOnly }))
   }, [done])
+  // The cards' flags as they stand after the person's changes: a duplicate label renamed or dropped no longer counts.
+  const cards = liveFlags(state.items, decisions)
   const picked = state.items.find((i) => i.key === selected)
   const pickedAt = state.items.indexOf(picked)
   const lit = picked ? litLines(picked) : NOTHING
@@ -470,7 +472,7 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
   // Rules shown while a newer check is on its way are the last ones known, but only rules for this very flow open Áp dụng.
   const fresh = checkKey !== null && check.key === checkKey
   const held = new Set([...drafts, ...(editing ? [editing] : [])])
-  const cleaned = applies ? confirmClean(state.items, decisions, held) : decisions
+  const cleaned = applies ? confirmClean(cards, decisions, held) : decisions
   const bulk = Object.keys(cleaned).filter((key) => !(key in decisions)).length
   const keptCount = readKind === 'form' ? keptFields(state.items, decisions).length : keptFlow(state.items, decisions).length
   // The holder slots as /apply would get them; canApply judges each field with its slot.
@@ -618,7 +620,7 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
               // Each card's description, so it is heard on focus; the list itself is never focused.
               <p id={keysId} className="reader-keys">Phím tắt: mũi tên lên, xuống để chuyển thẻ; Tab để vào các nút của thẻ; Enter xác nhận, E sửa, Esc huỷ sửa, Delete bỏ.</p>
             )}
-            {state.items.length > 0 && <ol className="reader-list">{state.items.map(cardOf)}</ol>}
+            {state.items.length > 0 && <ol className="reader-list">{cards.map(cardOf)}</ol>}
             {state.status === 'done' && !count && (
               <div className="reader-empty">
                 <p>{emptySentence({ unit, branch: branchOnly })}.</p>

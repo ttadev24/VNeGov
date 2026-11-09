@@ -650,6 +650,8 @@ fieldset.reader-kind .reader-why { flex-basis: 100%; margin: 0; }
 .reader-flags { display: grid; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
 .reader-flag { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; font-size: 0.875rem; font-weight: 600; overflow-wrap: anywhere; }
 .reader-flag[data-level='warn'] { color: var(--warning-700); }
+/* The sentence shrinks before it wraps under the glyph; only the suggestion button moves to its own line. */
+.reader-flag > span:nth-child(2) { flex: 1 1 12rem; min-width: 0; }
 .reader-flag[data-level='block'] { color: var(--brand-600); }
 .reader-excerpt { margin: 0; font-size: 0.875rem; color: var(--ink-600); overflow-wrap: anywhere; }
 .reader-ref { white-space: nowrap; font-weight: 600; }
