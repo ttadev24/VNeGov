@@ -555,7 +555,7 @@ test('a snapshot fill reads as a warning that names the missing review and signa
 
 test('a national fill with every citation in the store is the only ok summary', () => {
   const s = lookupSummary(lookupOf())
-  assert.deepEqual(s, { tone: 'ok', text: 'Điền từ gói quốc gia 1.000894/quoc-gia@1.0.0, 2 giấy tờ, lệ phí, 2 căn cứ', missing: [], replaced: [] })
+  assert.deepEqual(s, { tone: 'ok', text: 'Điền từ gói quốc gia 1.000894/quoc-gia@1.0.0, 2 giấy tờ, lệ phí, 2 căn cứ', missing: [], replaced: [], open: false })
 })
 
 test('a missing article is listed, counted and keeps the summary from turning ok', () => {
@@ -603,4 +603,33 @@ test('a lookup that answers with an existing row is not a fill and never reads o
   assert.deepEqual([s.missing, s.replaced], [[], []])
   assert.equal(lookupSummary(lookupOf({ source: 'other' })).tone, 'warn')
   assert.doesNotMatch(lookupSummary(lookupOf({ source: 'other' })).text, /Điền từ/)
+})
+
+test('a repeated citation id is counted and listed once', () => {
+  const dup = { id: 'luat-ho-tich/dieu-17', status: 'missing', label: null, replacedBy: null }
+  const ok = lookupOf().citations[0]
+  const s = lookupSummary(lookupOf({ citations: [ok, dup, ok, dup, dup] }))
+  assert.equal(s.text, 'Điền từ gói quốc gia 1.000894/quoc-gia@1.0.0, 2 giấy tờ, lệ phí, 2 căn cứ; 1 căn cứ chưa có trong kho điều luật')
+  assert.deepEqual(s.missing, [{ id: dup.id, label: dup.id }])
+  const gone = { id: 'a/dieu-1', status: 'replaced', label: 'L', replacedBy: 'b/dieu-2' }
+  assert.equal(lookupSummary(lookupOf({ citations: [ok, gone, gone] })).replaced.length, 1)
+  const all = lookupSummary(lookupOf({ citations: [ok, ok, ok] }))
+  assert.equal(all.tone, 'ok')
+  assert.match(all.text, /, 1 căn cứ$/)
+})
+
+test('an existing row is opened, not filled: the summary says so and fillFromLookup returns null', () => {
+  // The national version a lookup reads may differ from the base the installation publishes on, so its values must not land on the row.
+  for (const source of ['national', 'snapshot', 'row']) {
+    const lookup = lookupOf({ source, existing: true, status: 'nhap' })
+    const s = lookupSummary(lookup)
+    assert.equal(s.tone, 'warn', source)
+    assert.equal(s.open, true, source)
+    assert.doesNotMatch(s.text, /Điền từ/, source)
+    assert.deepEqual([s.missing, s.replaced], [[], []], source)
+    assert.equal(fillFromLookup(blank(), lookup), null, source)
+  }
+  assert.equal(lookupSummary(lookupOf({ source: 'row' })).open, true)
+  assert.equal(lookupSummary(lookupOf()).open, false)
+  assert.notEqual(fillFromLookup(blank(), lookupOf({ existing: false })), null)
 })

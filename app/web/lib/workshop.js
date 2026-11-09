@@ -198,8 +198,11 @@ export const isUntouched = (s) => JSON.stringify(s) === JSON.stringify({ ...blan
 /**
  * The draft with the looked-up national values copied in unchanged (provinceFiles deep-compares the locked fields, so no
  * trimming). A locked key the answer lacks is removed, not left over from an earlier fill. The province part is kept.
+ * Returns null for a code that already has a row: the page opens that row.
  */
 export function fillFromLookup(draft, lookup) {
+  // The national version read here may differ from the base an existing installation publishes on: open the row instead.
+  if (lookup.existing === true) return null
   const { service } = lookup
   const out = structuredClone(draft)
   for (const f of lookup.nationalFields) {
@@ -216,10 +219,11 @@ const nameOf = (c) => ({ id: c.id, label: c.label ?? c.id })
 /** One plain sentence about a fill and the citations it brought; green only for a held national package with all of them in the store. */
 export function lookupSummary(lookup) {
   const { source } = lookup
-  if (source !== 'national' && source !== 'snapshot') {
-    return { tone: 'warn', text: 'Mã này đã có trong danh sách thủ tục, không có gói để điền', missing: [], replaced: [] }
+  if (lookup.existing === true || (source !== 'national' && source !== 'snapshot')) {
+    return { tone: 'warn', text: 'Mã này đã có trong danh sách thủ tục, nên mở bản đó thay vì điền từ gói', missing: [], replaced: [], open: true }
   }
-  const citations = Array.isArray(lookup.citations) ? lookup.citations : []
+  // The server keeps a repeated id, so count each article once.
+  const citations = [...new Map((Array.isArray(lookup.citations) ? lookup.citations : []).map((c) => [c.id, c])).values()]
   const missing = citations.filter((c) => c.status === 'missing').map(nameOf)
   const replaced = citations.filter((c) => c.status === 'replaced').map((c) => ({ ...nameOf(c), replacedBy: c.replacedBy }))
   const head = source === 'national' ? `Điền từ gói quốc gia ${lookup.ref}` : 'Điền từ ảnh chụp đi kèm (chưa thẩm định, không chữ ký)'
@@ -228,5 +232,5 @@ export function lookupSummary(lookup) {
   if (missing.length > 0) text += `; ${missing.length} căn cứ chưa có trong kho điều luật`
   if (replaced.length > 0) text += `; ${replaced.length} căn cứ đã bị thay thế`
   const allOk = citations.length > 0 && citations.every((c) => c.status === 'ok')
-  return { tone: source === 'national' && allOk ? 'ok' : 'warn', text, missing, replaced }
+  return { tone: source === 'national' && allOk ? 'ok' : 'warn', text, missing, replaced, open: false }
 }
