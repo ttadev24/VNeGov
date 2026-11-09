@@ -20,7 +20,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   stepCode, stepNameProblem, stepKeys, addStep, addProblem, removeStep, moveStep, setStepName, setStepRole, withFlow, errorsByStep,
-  undoFor, undone, MAX_STEPS,
+  undoFor, undone, editSaid, focusTarget, MAX_STEPS,
 } from './flowOps.js'
 
 const deepFreeze = (v) => {
@@ -239,4 +239,46 @@ test('undone after a branch went back to the default gives the step back', () =>
   const reset = withFlow(before, moveStep(SIX, 2, 4)).s
   assert.equal(reset['x:xacMinh'].buoc, undefined)
   assert.equal(undone(reset, undoOf(before, reset))['x:xacMinh'].buoc, 'tham-dinh')
+})
+
+test('editSaid says what each structural edit did, with the row it started from', () => {
+  const flow = deepFreeze([step('tiep-nhan', 'mot-cua', 'Tiếp nhận'), step('tham-dinh', 'cong-chuc', 'Thẩm định'), step('ky', 'lanh-dao', 'Ký')])
+  assert.equal(editSaid('add', flow, addStep(flow)), 'Đã thêm bước 3: Bước mới.')
+  assert.equal(editSaid('remove', flow, removeStep(flow, 1), 1), 'Đã xóa bước 2: Thẩm định.')
+  assert.equal(editSaid('move', flow, moveStep(flow, 0, 2), 0), 'Đã chuyển bước «Tiếp nhận» tới vị trí 3.')
+  assert.equal(editSaid('role', flow, setStepRole(flow, 1, 'lanh-dao'), 1), 'Đã đổi vai bước 2 thành Lãnh đạo.')
+})
+
+test('editSaid tells a step moved down from the next one moved up, which leave the same flow', () => {
+  assert.deepEqual(moveStep(SIX, 1, 2), moveStep(SIX, 2, 1))
+  assert.equal(editSaid('move', SIX, moveStep(SIX, 1, 2), 1), 'Đã chuyển bước «kiem-tra» tới vị trí 3.')
+  assert.equal(editSaid('move', SIX, moveStep(SIX, 2, 1), 2), 'Đã chuyển bước «tham-dinh» tới vị trí 2.')
+})
+
+test('editSaid names a step by its code when the name is empty, and by its number when it has neither', () => {
+  const flow = deepFreeze([step('nhan', 'mot-cua', ''), null, step('ky', 'lanh-dao', '  ')])
+  assert.equal(editSaid('remove', flow, removeStep(flow, 0), 0), 'Đã xóa bước 1: nhan.')
+  assert.equal(editSaid('remove', flow, removeStep(flow, 1), 1), 'Đã xóa bước 2.')
+  assert.equal(editSaid('move', flow, moveStep(flow, 1, 0), 1), 'Đã chuyển bước 2 tới vị trí 1.')
+  assert.equal(editSaid('move', flow, moveStep(flow, 2, 0), 2), 'Đã chuyển bước «ky» tới vị trí 1.')
+})
+
+test('editSaid says why the only step is not removed, and nothing for an edit that changed nothing or a rename', () => {
+  const one = deepFreeze([step('a', 'mot-cua')])
+  assert.equal(editSaid('remove', one, removeStep(one, 0), 0), 'Chưa xóa bước 1: luồng phải còn ít nhất một bước.')
+  assert.equal(editSaid('move', DEFAULT, moveStep(DEFAULT, 0, 0), 0), '')
+  assert.equal(editSaid('name', DEFAULT, setStepName(DEFAULT, 0, 'Nhận'), 0), '')
+})
+
+test('focusTarget: after a removal the name of the row now in its place, or «Thêm bước» when none follows', () => {
+  assert.deepEqual(focusTarget({ field: 'name', at: 1 }, 2), { field: 'name', at: 1 })
+  assert.deepEqual(focusTarget({ field: 'name', at: 2 }, 2), { field: 'add' })
+  assert.deepEqual(focusTarget({ field: 'add' }, 3), { field: 'add' })
+})
+
+test('focusTarget: an arrow that the move disabled hands focus to the other one', () => {
+  assert.deepEqual(focusTarget({ field: 'up', at: 0 }, 3), { field: 'down', at: 0 })
+  assert.deepEqual(focusTarget({ field: 'up', at: 1 }, 3), { field: 'up', at: 1 })
+  assert.deepEqual(focusTarget({ field: 'down', at: 2 }, 3), { field: 'up', at: 2 })
+  assert.deepEqual(focusTarget({ field: 'down', at: 1 }, 3), { field: 'down', at: 1 })
 })

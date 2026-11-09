@@ -16,7 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
-import { moved } from './helpers.js'
+import { ROLES, moved } from './helpers.js'
 import { branchSteps } from './workshop.js'
 import { withOptional } from './workshopFlow.js'
 
@@ -150,3 +150,37 @@ export function undoFor(undo, s) {
 
 /** The draft with the flow and the branch as they were; a branch the draft did not have is removed, not set to undefined. */
 export const undone = (s, undo) => withOptional(withOptional(s, 'x:flow', undo.before.flow), 'x:xacMinh', undo.before.xacMinh)
+
+const nameOf = (step) => {
+  if (!isRecord(step)) return ''
+  if (typeof step.ten === 'string' && step.ten.trim()) return step.ten
+  return typeof step.ma === 'string' ? step.ma : ''
+}
+
+/**
+ * The flow editor's sentence for a structural edit. `at` is the row the edit started from: a swap of two neighbours
+ * leaves the same flow whichever of them was moved, so the flows alone cannot tell which step to name.
+ */
+export function editSaid(kind, before, after, at) {
+  if (after === before) return kind === 'remove' ? `Chưa xóa bước ${at + 1}: luồng phải còn ít nhất một bước.` : ''
+  if (kind === 'add') {
+    const i = after.findIndex((s) => !before.includes(s))
+    return `Đã thêm bước ${i + 1}: ${nameOf(after[i])}.`
+  }
+  const name = nameOf(before[at])
+  if (kind === 'remove') return name ? `Đã xóa bước ${at + 1}: ${name}.` : `Đã xóa bước ${at + 1}.`
+  if (kind === 'move') return `Đã chuyển bước ${name ? `«${name}»` : at + 1} tới vị trí ${after.indexOf(before[at]) + 1}.`
+  if (kind === 'role') return `Đã đổi vai bước ${at + 1} thành ${ROLES[after[at]?.vai] ?? after[at]?.vai}.`
+  return ''
+}
+
+/**
+ * Where focus goes once the edited list has rendered, as { field, at } with field 'name', 'up', 'down' or 'add'. A
+ * button that the move has just disabled would drop focus to the page, so the other arrow takes it.
+ */
+export function focusTarget({ field, at }, count) {
+  if (field === 'name') return at < count ? { field, at } : { field: 'add' }
+  if (field === 'up' && at <= 0) return { field: 'down', at }
+  if (field === 'down' && at >= count - 1) return { field: 'up', at }
+  return field === 'add' ? { field } : { field, at }
+}

@@ -25,6 +25,7 @@ import { mergeApplied, provenanceOf, readerHttpMessage } from '../../../lib/read
 import { useBusy } from '../../../lib/useBusy.js'
 import { blank, budgetLines, draftCheckBody, fillFromLookup, focusIsFree, gateState, hasFlow, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, publishRows, withCleanCode, withDefaultFlow, withoutLookupQuestion } from '../../../lib/workshop.js'
 import { checkMessage, currentCheck, shownFlowErrors, withBranchStep, withOptional } from '../../../lib/workshopFlow.js'
+import { editSaid, undoFor, undone, withFlow } from '../../../lib/flowOps.js'
 import { useFlowCheck } from '../../../lib/useFlowCheck.js'
 import { JURISDICTIONS, ON_FORM, DocumentList, FieldList, Locked, edited, labelOf, numberOf, same, shown } from './FormParts.js'
 import { FlowList } from './FlowList.js'
@@ -60,6 +61,8 @@ export default function DesignerPage() {
   const [reveal, setReveal] = useState(null) // { tab, focus }: a tab to show below 1024px, and what to focus there
   const [areas, setAreas] = useState(undefined) // the instance's wards from /public/areas: undefined while loading, null when unreadable
   const [result, setResult] = useState(null) // the last publish answer that carried a file and a sha256, for the procedure on screen
+  const [flowUndo, setFlowUndo] = useState(null) // { code, before: { flow, xacMinh }, after }: the last structural flow edit
+  const [flowSaid, setFlowSaid] = useState('') // what that edit did, for the flow editor's status line
   const lookupCall = useRef(null) // the AbortController of the lookup in flight
   const [openings, setOpenings] = useState(0) // counts procedures opened, so each opening moves focus to its heading
   const [lookingUp, setLookingUp] = useState(null) // { code, call }: the lookup in flight, for the slot's «Đang tra mã…» line
@@ -106,6 +109,34 @@ export default function DesignerPage() {
   })
   const addArticle = (id) => changeList('legislation', (list) => (list.includes(id) ? list : [...list, id]))
 
+  /**
+   * An edit from the flow editor, from the draft of this render: the undo and the sentence are worked out here, not in
+   * a setS updater, which React may call twice. A rename records no undo and says nothing, so typing is not announced.
+   */
+  function editFlow(kind, change, at) {
+    const before = s['x:flow']
+    const after = change(before)
+    if (after === before) {
+      const said = editSaid(kind, before, after, at)
+      if (said) setFlowSaid(said)
+      return
+    }
+    const { s: next, note } = withFlow(s, after)
+    setS(next)
+    if (kind === 'name') return
+    setFlowUndo({ code: s.identifier, before: { flow: before, xacMinh: s['x:xacMinh'] }, after: JSON.stringify([next['x:flow'], next['x:xacMinh']]) })
+    setFlowSaid([editSaid(kind, before, after, at), note].filter(Boolean).join(' '))
+  }
+  // undoFor compares the draft with what the edit left, so any later change to the flow or the branch, another
+  // procedure, an apply or a lookup fill takes the undo away without each of them having to clear it.
+  const flowUndoNow = undoFor(flowUndo, s)
+  function undoFlow() {
+    if (!flowUndoNow) return
+    setS(undone(s, flowUndoNow))
+    setFlowUndo(null)
+    setFlowSaid('Đã hoàn tác.')
+  }
+
   // The flow is checked live as it is edited. The key leaves out the code, so a code typed into a new procedure asks
   // again too; an answer counts only for the body and the code it was asked about, so it never vouches for another draft.
   const checkKey = s && hasFlow(s) ? JSON.stringify(draftCheckBody(s)) : null
@@ -139,6 +170,9 @@ export default function DesignerPage() {
     setLooked(null)
     setAsked(null)
     setLookupError(null)
+    // Reopening a saved procedure after a removal gives the same flow as `after` again: the undo must not come back.
+    setFlowUndo(null)
+    setFlowSaid('')
     const service = row ? JSON.parse(JSON.stringify(row.draft ?? row.jsonld)) : blank() // a deep copy: the list rows stay as loaded
     // A service without its own flow gets the default one from the server, without counting as an unsaved edit.
     if (row && !service['x:flow']) service['x:flow'] = row.flow
@@ -291,6 +325,8 @@ export default function DesignerPage() {
     setLooked(null)
     setAsked(null)
     setLookupError(null)
+    setFlowUndo(null)
+    setFlowSaid('')
     listFocus.current = s?.identifier ?? ''
     setS(null)
     setErrors([])
@@ -632,7 +668,8 @@ export default function DesignerPage() {
                         lines={withBranchStep(budgetLines(checked, s), s['x:flow'], s['x:xacMinh'])} errors={shownFlowErrors(checked?.errors)} checkError={checkError}
                         checkAgain={() => { setFlowCheck(null); setRecheck((n) => n + 1) }}
                         setHours={(i, hours) => changeList('x:flow', (flow) => flow.map((step, j) => (j === i ? { ...step, so_gio: hours } : step)))}
-                        setBranch={(branch) => setS((cur) => withOptional(cur, 'x:xacMinh', branch))} />
+                        setBranch={(branch) => setS((cur) => withOptional(cur, 'x:xacMinh', branch))}
+                        edit={editFlow} undo={flowUndoNow} onUndo={undoFlow} said={flowSaid} />
                     }
                     legislation={
                       <fieldset>

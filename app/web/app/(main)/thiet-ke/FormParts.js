@@ -34,7 +34,7 @@ const keyOf = (o) => keys.get(o) ?? (keys.set(o, ++nextKey), nextKey)
 export const edited = (o, next) => (keys.set(next, keyOf(o)), next)
 
 // SortableJS moves the DOM node itself; put it back and let React render the reordered array instead.
-function useSortable(onMove) {
+export function useSortable(onMove) {
   const list = useRef(null)
   const latest = useRef(onMove)
   latest.current = onMove
@@ -56,7 +56,7 @@ function useSortable(onMove) {
   return list
 }
 
-function Order({ what, i, last, move, remove }) {
+export function Order({ what, i, last, move, remove }) {
   return (
     <span className="order">
       <button type="button" className="secondary" disabled={i === 0} aria-label={`Đưa ${what} ${i + 1} lên`} onClick={() => move(i, i - 1)}>↑</button>
