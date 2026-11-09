@@ -17,6 +17,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { ROLES } from './helpers.js'
+import { vnNumber } from './reader.js'
 
 // flowShape, decisionsOf, decisionTargets and the helpers they use are the same as in app/server/flow.js (web code may
 // not import the server): change both together. SIM_CASES in both test files hold them to the same routes.
@@ -224,6 +226,30 @@ export function outcomeLine(sum, passed) {
   if (!sum?.outcome) return null
   if (passed !== true) return { tone: 'warn', text: `${sum.text} (chỉ để xem, luồng chưa xuất bản được)` }
   return { tone: sum.outcome === 'approved' ? 'ok' : 'warn', text: sum.text }
+}
+
+/** The «Giờ đã dùng» box as step() takes it. An empty or unreadable box is NaN, which step refuses, never a silent 0. */
+export const hoursFrom = (text) => (typeof text === 'string' && text.trim() !== '' ? Number(text) : NaN)
+
+// current() has no role while the citizen supplements or the certificate is issued: neither is a clerk's step.
+const NOT_A_CLERK = { supplement: 'Người dân', issue: 'Hệ thống cấp giấy' }
+
+/** Who acts at the step, in words. A role the editor does not offer is the draft's own word, shown as typed. */
+export function whoText(here) {
+  if (!here) return ''
+  if (here.vai === null) return NOT_A_CLERK[here.ma] ?? ''
+  return ROLES[here.vai] ?? here.vai
+}
+
+/** The hours used against the legal deadline, and against what the steps declare, in words with a decimal comma. */
+export function hoursLine({ usedHours, caseHours, limitHours }) {
+  const planned = `các bước khai ${vnNumber(caseHours)} giờ`
+  if (!(typeof limitHours === 'number' && Number.isFinite(limitHours) && limitHours > 0)) {
+    return { tone: 'info', text: `Đã dùng ${vnNumber(usedHours)} giờ; ${planned}; thời hạn chưa quy ra giờ được` }
+  }
+  const over = usedHours > limitHours
+  const late = over ? `, quá hạn ${vnNumber(usedHours - limitHours)} giờ` : ''
+  return { tone: over ? 'warn' : 'info', text: `Đã dùng ${vnNumber(usedHours)} / ${vnNumber(limitHours)} giờ của thời hạn${late}; ${planned}` }
 }
 
 const HOLDER_SAMPLE = { holderName: 'Nguyễn Văn A', holderBirthDate: '1990-01-01' }

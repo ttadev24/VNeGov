@@ -54,6 +54,16 @@ export const shownFlowErrors = (errors) => (Array.isArray(errors) ? errors : [])
   .map((e) => e.replace(/(\d)\.(\d)/g, '$1,$2'))
 
 /**
+ * The strip at the top of the trial run: null only when the barrier has passed, so a run of a red, unchecked or
+ * stale-checked flow is always marked. `reason` is the footer's own words, since a check with no errors can still fail.
+ */
+export function tryStrip({ check, gate }) {
+  if (gate?.tone === 'ok') return null
+  if (!check) return { title: 'Chưa có kết quả kiểm luồng', reason: gate?.text ?? '', items: [] }
+  return { title: 'Luồng này chưa qua rào chắn', reason: gate?.text ?? '', items: shownFlowErrors(check.errors) }
+}
+
+/**
  * What the branch row offers: the steps the branch may hang off, and the step the draft names when it is no longer
  * one of them. That step is kept in the draft and shown, never dropped quietly; the designer picks another one.
  */

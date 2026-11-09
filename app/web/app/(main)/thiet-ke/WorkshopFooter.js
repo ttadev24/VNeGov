@@ -65,7 +65,7 @@ function Barrier({ gate, checking, checkKey }) {
  * opener disappears with it, so focus is moved by hand both ways; and while an action runs the buttons are only
  * aria-disabled, because a disabled button cannot hold focus and «Xuất bản» keeps it through a publish.
  */
-export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNow, close, back, saveDraft, dirty, reading, gate, checking, checkKey, lookup, areas }) {
+export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNow, close, back, saveDraft, dirty, reading, gate, checking, checkKey, lookup, areas, trying, openTry }) {
   const foot = useRef(null)
   const safe = useRef(null)
   const publishButton = useRef(null)
@@ -139,6 +139,10 @@ export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNo
       {!open && (
         <div className="choices">
           <button type="button" className="secondary" {...off} onClick={idle(() => saveDraft())}>Lưu nháp</button>
+          {/* The reading frame and the trial run never open together: the run's button waits for the frame to close. */}
+          {reading === null && (
+            <button id="d-try" type="button" className="secondary" aria-expanded={Boolean(trying)} aria-controls={trying ? 'ws-panel-chay-thu' : undefined} {...off} onClick={idle(openTry)}>Chạy thử</button>
+          )}
           <button id="d-publish" ref={publishButton} type="button" className="primary" {...off} onClick={idle(() => setAsking('publish'))}>{wardsText(areas)}</button>
         </div>
       )}

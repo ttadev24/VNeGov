@@ -34,6 +34,7 @@ import { BuildColumn, IngredientsColumn, Workshop } from './Workshop.js'
 import { PreviewColumn } from './Preview.js'
 import { WorkshopFooter } from './WorkshopFooter.js'
 import { PublishResult } from './PublishResult.js'
+import { TryRun } from './TryRun.js'
 
 const STATUS = { 'xuat-ban': 'Đã xuất bản', nhap: 'Bản nháp' }
 const LOOKUP_MS = 20000
@@ -51,6 +52,8 @@ export default function DesignerPage() {
   const [found, setFound] = useState([])
   const [articleLabels, setArticleLabels] = useState(new Map())
   const [reading, setReading] = useState(null) // 'flow' | 'form': which list the document reader is open in
+  // Kept apart from `reading`: readerFor, the discard question and the workshop all read that one as «a reader is open».
+  const [trying, setTrying] = useState(false) // the trial run is open
   const [applied, setApplied] = useState(null) // { kind, said, notes }: what the last apply of a reading did
   const [readings, setReadings] = useState({ rows: [], error: '' })
   const [flowCheck, setFlowCheck] = useState(null) // { key, code, check } | { key, code, error }: the last flow-check answer
@@ -184,6 +187,7 @@ export default function DesignerPage() {
     setQuery('')
     setFound([])
     setReading(null)
+    setTrying(false)
     setApplied(null)
     setFlowCheck(null)
     loadReadings(row?.code ?? null)
@@ -310,9 +314,22 @@ export default function DesignerPage() {
       closeLookupQuestion()
       // The reader files its reading under the code and keeps it read-only, so it gets the code as the server takes it.
       setS(withCleanCode)
+      setTrying(false)
     }
     setApplied(null)
     setReading(kind)
+  }
+  // Pressed again while open, it shows the run's tab without starting the run again.
+  const openTry = () => {
+    if (reading !== null) return
+    setTrying(true)
+    setReveal({ tab: 'chay-thu', focus: 'h-try' })
+  }
+  // Only the run's own close button gives focus back to «Chạy thử»: a close caused by a reader, an opened procedure or
+  // leaving has its own place for focus. The footer button is gone while a confirmation is open.
+  const closeTry = () => {
+    setTrying(false)
+    ;(document.getElementById('d-try') ?? document.getElementById('h-procedure'))?.focus()
   }
 
   // Leaving unmounts the whole workshop, the pressed button with it: focus goes to the row just left, or the heading.
@@ -333,6 +350,7 @@ export default function DesignerPage() {
     setErrors([])
     setAsking(null)
     setReading(null)
+    setTrying(false)
     setApplied(null)
     setFlowCheck(null)
     loadReadings(null)
@@ -530,7 +548,8 @@ export default function DesignerPage() {
             <form className="sheet designer" onSubmit={(e) => e.preventDefault()}>
               <h3 id="h-procedure" tabIndex={-1}>{isNew ? 'Thủ tục mới' : s.name}</h3>
               {result && <PublishResult rows={publishRows(result, areas)} signer={result.signer} heading={resultHeading} onClose={closeResult} />}
-              <Workshop isNew={isNew} reading={reading} reveal={reveal} marked={codeSlot.error ? 'nguyen-lieu' : null} reader={reading && readerFor(reading, s, () => openReader(null), applyReading(reading))}
+              <Workshop isNew={isNew} reading={reading} reveal={reveal} trying={trying}
+                tryRun={trying && <TryRun s={s} check={checked} gate={gate} onClose={closeTry} />} marked={codeSlot.error ? 'nguyen-lieu' : null} reader={reading && readerFor(reading, s, () => openReader(null), applyReading(reading))}
                 ingredients={
                   <IngredientsColumn
                     codeLabel={<label htmlFor="d-code">Mã thủ tục<span className="req" aria-label="bắt buộc">*</span></label>}
@@ -709,7 +728,7 @@ export default function DesignerPage() {
                   />
                 }
                 preview={<PreviewColumn s={s} />}
-                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} checkKey={checkKey} areas={areas}
+                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} checkKey={checkKey} areas={areas} trying={trying} openTry={openTry}
                   lookup={{ question: lookupQuestion(asking, asked), go: lookupGo }} />}
               />
             </form>

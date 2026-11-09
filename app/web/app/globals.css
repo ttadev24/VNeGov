@@ -454,7 +454,10 @@ summary { cursor: pointer; }
 @media (min-width: 1024px) {
   .workshop { grid-template-columns: minmax(16rem, 1fr) minmax(24rem, 1.6fr) minmax(16rem, 1fr); }
   /* The hidden columns would still hold their tracks' minimum widths. */
-  .workshop[data-reading] { grid-template-columns: minmax(0, 1fr); }
+  .workshop[data-reading], .workshop[data-trying] { grid-template-columns: minmax(0, 1fr); }
+  /* Only here: below 1024px the trial run is a fourth tab and the columns stay tab panels. */
+  .workshop[data-trying] > .workshop-col { display: none; }
+  .workshop[data-trying] .workshop-try { grid-column: 1 / -1; }
 }
 /* The three minimums take 944px; the sheet's 3vw padding beside a scrollbar leaves less than that until about 1060px. */
 @media (min-width: 1024px) and (max-width: 1099px) {
@@ -465,6 +468,8 @@ summary { cursor: pointer; }
 /* Labels stay on one line, so a marked tab does not grow the row: the tabs share the width by their content. */
 .workshop-tabs[role='tablist'] [role='tab'] { flex: 1 1 auto; white-space: nowrap; padding-inline: 0.5rem; }
 .workshop-tabs .tab-mark { color: var(--brand-600); font-weight: 700; }
+/* With the trial run's tab the four labels are too wide for 390px at full size; a narrower phone may wrap them. */
+.workshop-tabs:has(> :nth-child(4))[role='tablist'] [role='tab'] { font-size: 0.875rem; padding-inline: 0.25rem; white-space: normal; line-height: 1.2; }
 /* --foot-h is the footer's measured height, set on :root by the footer; these values only hold until it is measured. */
 :root:has(.workshop-foot) { --foot-h: 5rem; scroll-padding-bottom: calc(var(--foot-h) + 1rem); }
 /* Above the reader's sticky page labels and "Về thẻ", below the sticky nav. */
@@ -518,6 +523,28 @@ summary { cursor: pointer; }
 .flow-errors { margin: 0.75rem 0 0; }
 ul.flow-errors { padding-left: 1.25rem; }
 div.flow-errors p { margin: 0 0 0.5rem; }
+/* The trial run (DESIGN.md section 6, Chạy thử): one column of short blocks, nothing wider than the screen at 390px. */
+.workshop-try { min-width: 0; }
+.workshop-try[hidden] { display: none; }
+.try-run { overflow-wrap: anywhere; }
+.try-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; margin-bottom: 0.5rem; }
+.try-head h3 { margin: 0; }
+.try-run > .doc-meta { margin: 0 0 1rem; }
+.try-strip { margin: 0 0 1rem; padding: 0.75rem 1rem; border: 1px solid var(--brand-600); border-radius: var(--radius-card); }
+.try-strip ul { margin: 0; padding-left: 1.25rem; }
+.try-form { margin: 0 0 1rem; min-width: 0; }
+.try-form .grid { margin-top: 0.5rem; }
+.try-step { margin: 0 0 1rem; padding: 1rem 1.25rem; background: var(--card); border: 2px solid var(--ink-200); border-radius: var(--radius-card); display: grid; gap: 0.75rem; }
+.try-step > :is(h4, p) { margin: 0; }
+.try-step .ask-line input { max-width: 10rem; }
+.try-said { margin: 0 0 1rem; font-weight: 600; }
+.try-said:empty { margin: 0; }
+.try-log { margin: 0.5rem 0 1rem; padding-left: 1.5rem; }
+.try-over, .try-hours[data-tone='warn'] { color: var(--warning-700); font-weight: 600; }
+.try-hours { margin: 0 0 0.5rem; }
+.try-outcome { margin: 0 0 0.75rem; font-weight: 700; }
+.try-outcome[data-tone='ok'] { color: var(--success-700); }
+.try-outcome[data-tone='warn'] { color: var(--warning-700); }
 .certificate-sample { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; margin-top: 0.75rem; }
 .certificate-sample .doc-meta, .certificate-sample .flow-errors { margin: 0; }
 .workshop-col > .certificate-sample { align-items: center; text-align: center; }
@@ -533,13 +560,13 @@ div.flow-errors p { margin: 0 0 0.5rem; }
   .workshop .certificate-sample a { display: inline-flex; align-items: center; min-height: 44px; }
   .workshop .flow-step .drag { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; line-height: 1; }
   .workshop .flow-step-body { flex-basis: calc(100% - 44px - 1rem); }
-  /* Two rows instead of four: the link beside the barrier line, then the two buttons side by side. */
+  /* The link beside the barrier line, then the buttons. «Lưu nháp», «Chạy thử» and «Xuất bản cho N phường» do not fit
+     one row at 390px, so the publish button takes the next row, full width; a wider phone keeps them on one. */
   .workshop-foot { gap: 0.5rem 0.75rem; }
   .workshop-foot > .link { flex: 0 0 auto; }
   .barrier { flex: 1 1 8rem; font-size: 0.875rem; }
-  .workshop-foot .choices { flex: 1 1 100%; flex-wrap: nowrap; margin-left: 0; }
-  .workshop-foot .choices > :last-child { flex: 1 1 auto; }
-  .workshop-foot .choices > button { white-space: nowrap; padding-inline: 0.8rem; font-size: 0.9375rem; }
+  .workshop-foot .choices { flex: 1 1 100%; flex-wrap: wrap; margin-left: 0; }
+  .workshop-foot .choices > button { flex: 1 1 auto; white-space: nowrap; padding-inline: 0.8rem; font-size: 0.9375rem; }
   /* The footer covers the bottom of the same screen, so the frame fits above it. */
   .phone-frame { max-height: calc(100dvh - var(--reader-offset) - var(--foot-h) - 4rem); }
 }

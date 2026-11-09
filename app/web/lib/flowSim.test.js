@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { flowShape, decisionsOf, decisionTargets, start, options, step as move, summary, outcomeLine, sampleValues, runKey, DECISION_TEXT, MAX_TURNS } from './flowSim.js'
+import { flowShape, decisionsOf, decisionTargets, start, options, step as move, summary, outcomeLine, sampleValues, runKey, hoursFrom, hoursLine, whoText, DECISION_TEXT, MAX_TURNS } from './flowSim.js'
 
 const step = (ma, vai) => ({ ma, ten: ma, vai, so_gio: 1 })
 const DEFAULT = [step('tiep-nhan', 'mot-cua'), step('tham-dinh', 'cong-chuc'), step('ky', 'lanh-dao')]
@@ -310,5 +310,35 @@ test('DECISION_TEXT names every decision the run can offer', () => {
   for (const d of ['chuyen-tiep', 'tra-ve', 'tra-lai', 'tu-choi', 'xac-minh', 'xong', 'duyet', 'da-tra', 'bo-sung', 'tiep-tuc']) {
     assert.equal(typeof DECISION_TEXT[d], 'string', d)
     assert.ok(DECISION_TEXT[d].length > 0, d)
+  }
+})
+
+test('hoursFrom reads the hours box as step takes it: an empty or unreadable box is never 0', () => {
+  assert.equal(hoursFrom('2'), 2)
+  assert.equal(hoursFrom(' 1.5 '), 1.5)
+  assert.equal(hoursFrom('0'), 0)
+  assert.ok(Number.isNaN(hoursFrom('')))
+  assert.ok(Number.isNaN(hoursFrom('   ')))
+  assert.ok(Number.isNaN(hoursFrom('1,5')))
+  assert.ok(Number.isNaN(hoursFrom(undefined)))
+})
+
+test('whoText names who acts in words, never a code or null', () => {
+  assert.equal(whoText({ ma: 'nhan', vai: 'mot-cua' }), 'Một cửa')
+  assert.equal(whoText({ ma: 'tham-dinh', vai: 'cong-chuc' }), 'Công chức')
+  assert.equal(whoText({ ma: 'ky', vai: 'lanh-dao' }), 'Lãnh đạo')
+  assert.equal(whoText({ ma: 'supplement', vai: null }), 'Người dân')
+  assert.equal(whoText({ ma: 'issue', vai: null }), 'Hệ thống cấp giấy')
+  // A red flow may carry a role the editor does not offer: it is the draft's own word, shown as typed.
+  assert.equal(whoText({ ma: 'x', vai: 'ke-toan' }), 'ke-toan')
+  assert.equal(whoText(null), '')
+})
+
+test('hoursLine sets the hours used against the deadline and the declared steps, with a decimal comma', () => {
+  assert.deepEqual(hoursLine({ usedHours: 7.5, caseHours: 16, limitHours: 24 }), { tone: 'info', text: 'Đã dùng 7,5 / 24 giờ của thời hạn; các bước khai 16 giờ' })
+  assert.deepEqual(hoursLine({ usedHours: 30, caseHours: 16, limitHours: 24 }), { tone: 'warn', text: 'Đã dùng 30 / 24 giờ của thời hạn, quá hạn 6 giờ; các bước khai 16 giờ' })
+  assert.deepEqual(hoursLine({ usedHours: 24, caseHours: 24, limitHours: 24 }).tone, 'info')
+  for (const limitHours of [null, 0, -1, NaN, '24']) {
+    assert.deepEqual(hoursLine({ usedHours: 2, caseHours: 3, limitHours }), { tone: 'info', text: 'Đã dùng 2 giờ; các bước khai 3 giờ; thời hạn chưa quy ra giờ được' })
   }
 })

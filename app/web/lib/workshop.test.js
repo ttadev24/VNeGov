@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, certificatePreviewBody, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, focusIsFree, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, offerFeeText, withCleanCode, withDefaultFlow, withoutLookupQuestion, publishRows, signatureShown, tabAfter, wardsText } from './workshop.js'
+import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, certificatePreviewBody, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, focusIsFree, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, offerFeeText, withCleanCode, withDefaultFlow, withoutLookupQuestion, publishRows, signatureShown, shownTab, tabAfter, wardsText } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -872,4 +872,11 @@ test('certificatePreviewBody leaves a missing key undefined so the server names 
   assert.equal(body['x:certificateValidityMonths'], undefined)
   assert.deepEqual(Object.keys(body), ['name', 'identifier', 'x:certificateValidityMonths'])
   assert.doesNotThrow(() => certificatePreviewBody(null))
+})
+
+test('shownTab keeps a tab that is still in the row, and falls back for one that went', () => {
+  const four = ['nguyen-lieu', 'thu-tuc', 'xem-truoc', 'chay-thu']
+  assert.equal(shownTab(four, 'chay-thu'), 'chay-thu')
+  assert.equal(shownTab(four.slice(0, 3), 'chay-thu'), 'thu-tuc')
+  assert.equal(shownTab(four.slice(0, 3), 'nguyen-lieu'), 'nguyen-lieu')
 })

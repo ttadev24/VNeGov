@@ -202,6 +202,9 @@ export function tabAfter(tabs, tab, key) {
   return tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length]
 }
 
+/** The tab to show: the one picked while it is still in the row, else `fallback` (a closed trial run gives way to Thủ tục). */
+export const shownTab = (tabs, tab, fallback = 'thu-tuc') => (tabs.includes(tab) ? tab : fallback)
+
 // An open reading holds confirmed and corrected cards that exist nowhere else until they are applied.
 const READING_LOST = 'Các mục đã xác nhận hoặc đã sửa trong khung đọc tài liệu chưa áp dụng vào bản nháp và sẽ mất.'
 
