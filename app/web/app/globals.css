@@ -514,6 +514,10 @@ div.flow-errors p { margin: 0 0 0.5rem; }
 @media (max-width: 1023px) {
   :root:has(.workshop-foot) { --foot-h: 9rem; }
   .workshop-foot .link { display: inline-flex; align-items: center; min-height: 44px; }
+  /* Every control in the workshop is a 44px touch target here (DESIGN section 9); from 1024px they keep their compact look. */
+  .workshop :is(.radio, .check) { min-height: 44px; }
+  .workshop .chips .chip button, .workshop .order :is(.secondary, .link) {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
 }
 
 /* Linked-data graph and entity card. */
