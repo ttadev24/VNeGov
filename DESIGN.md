@@ -237,6 +237,18 @@ The way to a person. Citizen pages (asking, procedures, my cases) carry it; staf
 - **Dialog:** the pattern in Other patterns, focus trapped and returned on close. One sentence saying what is sent ("Cán bộ sẽ xem đoạn trò chuyện gần đây của bạn."), a phone field marked optional, a ward select, one **Primary** "Gửi" that stays disabled while sending.
 - **Progress:** three steps in a row, "Đã gửi", "Cán bộ đã nhận", "Đã xong". Each has text and an icon (a check when reached, a ring for the current one), never color alone. Reached steps use `--success-700` on `--success-50`; the rest `--ink-600`. The tracking code sits under it in the Codes style.
 
+### Older-user mode
+
+A per-device layout for the three citizen pages (asking, procedures, my cases), switched on by the "Chữ lớn, dễ dùng" button or `?cao-tuoi=1` and off by "Về giao diện thường". Staff and designer pages never use it. It adds no tokens and no contrast pairs: only those of section 9.
+
+- **Type and targets:** body 20px, step title 30px at weight 700, buttons 56px high with 16px between them, every touch target at least 44px. Nothing scrolls sideways at 390px; long ward names wrap.
+- **One task per screen:** a step has a large title, the task, and one row of buttons: "Quay lại" on the left (Secondary), the forward action on the right (Primary, the screen's one red button). A filing shows "Bước x trên y".
+- **Microphone:** the large microphone is a 96px round button centred on the asking and story steps; the typing box sits below it, smaller.
+- **Support bar:** full width, 56px high, the Secondary style with a heavier 2px `--brand-500` border so it stands out without taking the red button.
+- **Case card:** a `.card-soft` with the procedure name, the status as a sentence with its icon, and the date. A case that needs the citizen's action sits first with a 2px `--warning-300` border.
+- **Reading aloud:** a field label or an officer's comment carries a Secondary "Đọc to" button; it is absent when the voice service is.
+- **Navigation:** the tab strip becomes three large buttons (Hỏi đáp, Tạo hồ sơ, Hồ sơ của tôi). Motion is off under `prefers-reduced-motion`; otherwise a step change is a 120ms fade.
+
 ### Status
 
 Every status has **text and an icon**, never color alone, because red is also the brand color. Interface text stays in Vietnamese.

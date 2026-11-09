@@ -771,3 +771,50 @@ fieldset.reader-kind .reader-why { flex-basis: 100%; margin: 0; }
 .support-steps li[data-state='reached'], .support-steps li[data-state='current'] { color: var(--ok); background: var(--ok-bg); }
 @media (prefers-reduced-motion: no-preference) { .support-dialog[open] { animation: support-in var(--fast) var(--ease); } }
 @keyframes support-in { from { opacity: 0; transform: translateY(8px); } }
+
+/* DESIGN.md "Older-user mode": the three citizen pages, one task per screen. Only variables and pairs already in use. */
+.elderly-switch { display: flex; justify-content: flex-end; margin: 0 0 0.75rem; }
+.elderly { font-size: 1.25rem; line-height: 1.55; }
+.elderly .primary, .elderly .secondary, .elderly button.link { min-height: 56px; font-size: 1.125rem; }
+.elderly .big-nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin: 0.5rem 0 1.5rem; }
+.elderly .big-nav a { display: flex; align-items: center; justify-content: center; min-height: 56px; padding: 0.6rem 0.8rem; text-align: center; font-weight: 700; font-size: 1.125rem; text-decoration: none; color: var(--ink); background: var(--surface); border: 2px solid var(--ink-200); border-bottom-width: 5px; border-radius: var(--radius-card); }
+.elderly .big-nav a[aria-current='page'] { background: var(--ink); color: #fffaf3; border-color: var(--ink); }
+.elderly .support-bar { padding: 0.75rem 1rem; }
+.elderly .support-bar button { width: 100%; max-width: 40rem; border: 2px solid var(--brand); }
+.elderly .support-spacer { height: 5.25rem; }
+@media (max-width: 30rem) { .elderly .big-nav { gap: 0.5rem; } .elderly .big-nav a { font-size: 1rem; padding: 0.4rem 0.35rem; } }
+@media (prefers-reduced-motion: reduce) { .elderly *, .elderly *::before, .elderly *::after { animation: none !important; transition: none !important; } }
+.step h2 { margin: 0 0 1rem; font-size: 1.875rem; line-height: 1.2; font-weight: 700; outline: none; }
+.step-position { margin: 0 0 0.35rem; color: var(--ink-soft); font-weight: 600; }
+.step-body { display: grid; gap: 1.25rem; }
+.step-actions { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1.75rem; }
+.step-actions .primary { margin-left: auto; }
+.mic-wrap { display: inline-grid; justify-items: center; gap: 0.5rem; }
+.mic-large { width: 6rem; height: 6rem; }
+.mic-label { font-weight: 600; color: var(--ink-soft); }
+@media (prefers-reduced-motion: no-preference) { .step { animation: rise 120ms var(--ease) both; } }
+.step-mic { display: grid; justify-items: center; padding: 0.5rem 0; }
+.step-choices { display: grid; gap: 1rem; }
+.step-choices button { justify-content: flex-start; text-align: left; padding: 0.8rem 1.25rem; }
+.basis summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.file-pick { cursor: pointer; text-align: center; }
+.file-pick:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.step-input { width: 100%; min-height: 56px; padding: 0.6rem 1rem; font-size: 1.25rem; border: 2px solid var(--ink-200); border-radius: var(--radius-card); background: var(--surface); }
+.step-input:focus { border-color: var(--brand); outline: 3px solid var(--focus); outline-offset: 2px; }
+.listen { display: inline-flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.review { display: grid; gap: 0.75rem; margin: 0; }
+.review > div { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 1rem; align-items: center; padding: 0.9rem 1rem; background: var(--surface); border: 2px solid var(--ink-100); border-radius: var(--radius-card); }
+.review dt { grid-column: 1; font-size: 0.95rem; color: var(--ink-soft); font-weight: 600; }
+.review dd { grid-column: 1; margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.review button { grid-column: 2; grid-row: 1 / span 2; }
+.case-card { display: grid; gap: 0.5rem; justify-items: start; text-align: left; padding: 1rem 1.25rem; background: var(--surface); border: 2px solid var(--ink-100); border-radius: var(--radius-card); cursor: pointer; font: inherit; color: inherit; min-height: 56px; }
+.case-card:hover { border-color: var(--brand); }
+.case-card.needs-you { border: 2px solid var(--warn); }
+.case-title { font-weight: 700; font-size: 1.25rem; }
+.status-sentence { font-size: 1.25rem; font-weight: 600; margin: 0; }
+.officer-comment { display: grid; gap: 0.75rem; }
+.elderly .field label { font-size: 1.25rem; }
+.elderly .note, .elderly .mic-note, .elderly .hint, .elderly .doc-meta, .elderly .read-note { font-size: 1rem; }
+.step-choices button small { display: block; margin-top: 0.15rem; }
+.elderly h3.after { font-size: 1.5rem; margin: 1.5rem 0 0.5rem; }

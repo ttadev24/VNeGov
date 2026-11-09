@@ -24,6 +24,8 @@ import { useRouter } from 'next/navigation'
 import { kc, publicApi, login } from '../../lib/api.js'
 import { saveIntent, readChat, saveChat } from '../../lib/intent.js'
 import { setSupportContext } from '../../lib/support.js'
+import { useElderlyMode } from '../../components/ElderlyContext.js'
+import AskFlow from '../../components/elderly/AskFlow.js'
 import { askHistory, citationHref } from '../../lib/helpers.js'
 import MicButton from '../../components/MicButton.js'
 import Character from '../../components/Character.js'
@@ -44,6 +46,7 @@ const SHORTCUTS = [
 
 export default function AskPage() {
   const router = useRouter()
+  const elderly = useElderlyMode()
   const [messages, setMessages] = useState(readChat) // { id, role: 'user', text } | { id, role: 'bot', question, history, result?, error? }
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -66,7 +69,6 @@ export default function AskPage() {
 
   useEffect(() => {
     mounted.current = true
-    setReadMode(loadReadMode())
     publicApi('/voice').then((v) => setSpeak(Boolean(v.speak)), () => setSpeak(false))
     const onKey = (e) => e.key === 'Escape' && player.current?.stop()
     document.addEventListener('keydown', onKey)
@@ -77,6 +79,9 @@ export default function AskPage() {
       player.current = null
     }
   }, [])
+
+  // The older-user mode reads answers aloud by default; a choice the person made before always wins.
+  useEffect(() => { setReadMode(loadReadMode(elderly ? 'always' : 'voice')) }, [elderly])
 
   useEffect(() => {
     saveChat(messages)
@@ -229,6 +234,19 @@ export default function AskPage() {
       )
     }
     return r.kind === 'referred' ? body(m, 'answer') : null
+  }
+
+  // What the typing box does when the text changes, and when the microphone fills it in: shared by both layouts.
+  const onInput = (text) => { setInput(text); if (!text) heard.current = false }
+  const onMicText = (text, final) => { setInput(text); if (final) { heard.current = true; inputRef.current?.focus() } }
+  // A tap on the microphone stops the reading, unlocks sound for the answer and counts as using voice for the 3D character.
+  const onMicTap = () => { getPlayer().stop(); getPlayer().unlock(); noteVoiceUse() }
+
+  if (elderly) {
+    return (
+      <AskFlow a={{ messages, busy, input, setInput, onInput, inputRef, maxQuestion: MAX_QUESTION, micNote, setMicNote, setMicPhase, onMicText, onMicTap, body,
+        ask: (text) => ask(text), chooseWard, chooseDistrict, startFiling }} />
+    )
   }
 
   return (

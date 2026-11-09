@@ -85,6 +85,15 @@ export default function SupportBar() {
     if (!areas.length) publicApi('/areas').then(setAreas, () => {})
   }
 
+  // Other screens (the older-user flows) open the same dialog with this event, so there is one place that sends a request.
+  const openNow = useRef(open)
+  openNow.current = open
+  useEffect(() => {
+    const onCall = () => openNow.current()
+    window.addEventListener('vnegov:support', onCall)
+    return () => window.removeEventListener('vnegov:support', onCall)
+  }, [])
+
   const close = () => dialog.current.close()
   // Runs however the dialog closed (button or Esc).
   function closed() {

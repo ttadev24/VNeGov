@@ -23,6 +23,7 @@ import { loadWorkCalendar } from '../workHours.js'
 import { stepDue, clockOf, shiftedDeadline, addBranchHours } from '../deadlines.js'
 import { flowShape, decisionsOf, previousStep, stepRole } from '../flow.js'
 import { deskOnly } from '../guards.js'
+import { speechFor } from '../speech.js'
 
 const enc = encodeURIComponent
 const NEEDS_REASON = ['tra-lai', 'tu-choi', 'tra-ve', 'xong']
@@ -30,7 +31,7 @@ const MAX_REASON = 500
 const parseNotes = (json) => { try { return JSON.parse(json) } catch { return [] } }
 const byName = (vars) => Object.fromEntries(vars.map((x) => [x.name, x.value]))
 
-export default async function taskRoutes(app, { gw, bffToken, catalog: { startForm }, calendar = loadWorkCalendar(), now = () => new Date() }) {
+export default async function taskRoutes(app, { gw, bffToken, signer, catalog: { startForm }, calendar = loadWorkCalendar(), now = () => new Date() }) {
   const taskForm = async (svc, taskId) => (await gw(svc, `/workflow/form/form-data?taskId=${enc(taskId)}`)).formProperties
 
   // A citizen handles only the supplement task assigned to them; staff only a step of a request filed to their own ward,
@@ -122,11 +123,12 @@ export default async function taskRoutes(app, { gw, bffToken, catalog: { startFo
       initiator: v.initiator,
       wardCode: v.wardCode,
       serviceCode: v.serviceCode,
-      form: form.map((p) => ({ ...p, value: p.value ?? v[p.id] ?? '' })),
+      form: form.map((p) => ({ ...p, value: p.value ?? v[p.id] ?? '', speech: speechFor(p.name ?? '', signer) })),
       details: describe(await startForm(svc, pi.processDefinitionId), plain),
       // Each goes only to the step that acts on it; the citizen's supplement task gets none.
       issueError: (key === shape?.signStep && v.issueError) || null,
       lastComment: v.comment || null,
+      lastCommentSpeech: v.comment ? speechFor(v.comment, signer) : [],
       returnReason: (shape && v.decision === 'tra-ve' && v.comment) || null,
       notesStep: key === shape?.firstClerkStep,
       aiNotes: key === shape?.firstClerkStep && v.aiNotes ? parseNotes(v.aiNotes) : [],

@@ -26,12 +26,15 @@ import { useBusy } from '../../../lib/useBusy.js'
 import Fields from '../../../components/Fields.js'
 import Documents from '../../../components/Documents.js'
 import { isGuest } from '../../../lib/guest.js'
+import { STATUS_LABEL as STATUS } from '../../../lib/mineSteps.js'
+import { useElderlyMode } from '../../../components/ElderlyContext.js'
+import MineFlow from '../../../components/elderly/MineFlow.js'
 
-const STATUS = { 'dang-xu-ly': 'Đang xử lý', 'can-bo-sung': 'Cần bổ sung', 'da-duyet': 'Đã duyệt', 'tu-choi': 'Từ chối' }
 const CLOSED = ['da-duyet', 'tu-choi']
 const ASKED_BACK = ['can-bo-sung', 'tu-choi']
 
 export default function MyRequestsPage() {
+  const elderly = useElderlyMode()
   const [requests, setRequests] = useState([])
   const [supplements, setSupplements] = useState(new Map()) // processInstanceId -> task id
   const [wardNames, setWardNames] = useState(new Map())
@@ -56,7 +59,7 @@ export default function MyRequestsPage() {
   })
 
   const sendSupplement = (e) => {
-    e.preventDefault()
+    e?.preventDefault()
     return run('Đang gửi…', async () => {
       await api(`/tasks/${task.id}`, { method: 'POST', body: { values } })
       setTask(null)
@@ -66,6 +69,13 @@ export default function MyRequestsPage() {
 
   const guest = kc.authenticated && isGuest(kc.tokenParsed?.preferred_username)
   useEffect(() => { if (kc.authenticated) load() }, [])
+
+  if (elderly) {
+    return (
+      <MineFlow m={{ authenticated: kc.authenticated, signIn: () => login(), requests, supplements, wardNames, task, setTask, fileFields, values, setValues, busy, error,
+        openSupplement, sendSupplement, guest }} />
+    )
+  }
 
   return (
     <section aria-labelledby="h-mine">

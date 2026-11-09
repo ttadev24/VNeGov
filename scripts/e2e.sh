@@ -135,6 +135,8 @@ check "public services: khai sinh is published" 1 "$(curl -s "$PUB/public/servic
 # Any writable field gets a value of its type; $1 is the text for the text fields.
 values_of() { call dan.an /services | jq -c --arg code "$1" --arg text "$2" '.[] | select(.code == $code) | [.form[] | select(.writable)]
   | map({key: .id, value: (if .type == "date" then "1990-05-01" elif .type == "enum" then .enumValues[0].id elif .type == "long" then 1 else $text end)}) | from_entries'; }
+check "older-user mode: every field label carries signed speech" true "$(call dan.an /services | jq '.[] | select(.code == "1.001193") | .form | length > 0 and all(.speech | type == "array")')"
+check "older-user mode: text of one's own is never spoken" 404 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/public/speech/Xin%20chao")"
 check "services: form comes with the service" true "$(call dan.an /services | jq '.[] | select(.code == "1.001193") | .form | length > 0')"
 values=$(values_of 1.001193 "Nguyễn Văn An")
 check "filing: unknown ward is refused" 400 "$(code dan.an /requests -X POST -d "{\"serviceCode\":\"1.001193\",\"wardCode\":\"00000\",\"values\":$values}")"
@@ -385,6 +387,7 @@ check "rejection: the clerk rejects with a reason" 200 "$(decide congchuc.saigon
 check "rejection: the citizen sees it, the case ends, nothing is issued" "tu-choi true $documents" \
   "$(status_of) $(wf "/history/historic-process-instances/$pid" | jq '.endTime != null') $(call dan.an /documents | jq length)"
 check "rejection: the citizen sees the reason" "Không đủ điều kiện cấp giấy" "$(call dan.an /requests | jq -r --arg p "$pid" '.[] | select(.process_instance_id == $p) | .comment')"
+check "older-user mode: the reason carries signed speech" true "$(call dan.an /requests | jq --arg p "$pid" '.[] | select(.process_instance_id == $p) | (.commentSpeech | length > 0 and all(.token | type == "string"))')"
 
 # Certificate tree: the province CA chains to the simulated root, and a restart keeps the same CA.
 pki_dir=$(mktemp -d)
@@ -501,6 +504,7 @@ check "support: the desk closes it" 200 "$(code motcua.saigon "/support-requests
 check "support: the phone number is gone once done" null "$(call motcua.saigon /support-requests | jq -r --argjson id "$sid" '.[] | select(.id == $id) | .phone')"
 check "support: the sender sees it done" xong "$(curl -s "$PUB/public/support/$scode" | jq -r .status)"
 
+check "older-user mode: the page opens with the flag in the address" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/?cao-tuoi=1")"
 for page in / /thu-tuc /ho-so /can-bo /thiet-ke /do-thi /id/area/26740 /v/khong-co; do
   check "page: $page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB$page")"
 done
