@@ -39,6 +39,17 @@ export function currentStepOf({ flow, openKey, finishedKeys }) {
   return null
 }
 
+/**
+ * While a worker runs between two steps (the AI notes after the desk) the case has no open task: it already stands at the step
+ * after the one last finished. The last step, the verification branch and an unknown step stay where they are.
+ */
+export function stepAfter({ flow, step }) {
+  if (!step || !validFlow(flow)) return step ?? null
+  const codes = flowShape(flow.buoc, flow.xacMinh).steps.map((s) => s.ma)
+  const at = codes.indexOf(step)
+  return at >= 0 ? codes[Math.min(at + 1, codes.length - 1)] : step
+}
+
 function deadlineWords(clock, due, cal) {
   if (clock.state === 'qua-han') return 'Đã quá hạn, cán bộ đang xử lý.'
   const when = new Intl.DateTimeFormat('vi-VN', { timeZone: cal.tz, hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', hourCycle: 'h23' })

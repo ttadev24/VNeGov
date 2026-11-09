@@ -23,7 +23,7 @@ import { loadWorkCalendar } from '../workHours.js'
 import { flowOf, initialDeadline } from '../deadlines.js'
 import { isGuest } from '../guests.js'
 import { speechFor } from '../speech.js'
-import { currentStepOf, progressOf, progressSentence } from '../progress.js'
+import { currentStepOf, stepAfter, progressOf, progressSentence } from '../progress.js'
 
 const enc = encodeURIComponent
 const aiLimit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }
@@ -95,6 +95,8 @@ export default async function requestRoutes(app, { gw, bffToken, draftForm, cata
         // A case waiting for the citizen or already closed has no open step of the flow: use the latest finished one.
         const done = await gw(svc, `/workflow/history/historic-task-instances?processInstanceId=${pid}&finished=true&sort=endTime&order=desc&size=10`)
         current = currentStepOf({ flow, openKey: null, finishedKeys: done.data.map((t) => t.taskDefinitionKey) })
+        // No open task while the case is still running means a worker is between two steps.
+        if (status === 'dang-xu-ly' && !openKey) current = stepAfter({ flow, step: current })
       }
       return progressOf({ flow, status, current, passedBranch: v.xac_minh_da_cong === true, deadlineAt: v.deadlineAt, now: now(), cal: calendar })
     } catch (err) {

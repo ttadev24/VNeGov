@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { currentStepOf, progressOf, progressSentence } from './progress.js'
+import { currentStepOf, stepAfter, progressOf, progressSentence } from './progress.js'
 import { addWorkingHours, loadWorkCalendar } from './workHours.js'
 
 const cal = loadWorkCalendar({})
@@ -119,4 +119,12 @@ test('progressSentence says where the case is, or what it waits for', () => {
   assert.match(progressSentence(build({ status: 'can-bo-sung' })), /^Hồ sơ cần bạn bổ sung thêm\./)
   assert.equal(progressSentence(build({ status: 'tu-choi' })), 'Hồ sơ của bạn chưa được duyệt.')
   assert.equal(progressSentence(build({ status: 'da-duyet', current: null })), 'Hồ sơ của bạn đã được duyệt.')
+})
+
+test('stepAfter: between two steps the case is already at the next one; the last step has none', () => {
+  assert.equal(stepAfter({ flow: FLOW, step: 'tiep-nhan' }), 'tham-dinh')
+  assert.equal(stepAfter({ flow: FLOW, step: 'ky' }), 'tra-ket-qua')
+  assert.equal(stepAfter({ flow: FLOW, step: 'tra-ket-qua' }), 'tra-ket-qua')
+  assert.equal(stepAfter({ flow: WITH_BRANCH, step: 'xac-minh' }), 'xac-minh')
+  assert.equal(stepAfter({ flow: FLOW, step: null }), null)
 })

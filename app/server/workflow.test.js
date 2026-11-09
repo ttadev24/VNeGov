@@ -89,7 +89,7 @@ async function fixture(t, options = {}) {
         const id = new URLSearchParams(path.split('?')[1]).get('processInstanceId')
         return { data: Object.entries(state.variablesByProcess?.[id] ?? state.vars).map(([name, value]) => ({ variable: { name, value } })) }
       }
-      if (path.startsWith('/workflow/runtime/tasks?')) return { data: [state.task] }
+      if (path.startsWith('/workflow/runtime/tasks?')) return { data: state.runtimeTasks ?? [state.task] }
       if (path === '/workflow/query/tasks') return { data: state.queryTasks ?? [] }
       if (path.startsWith('/data/document_list')) return state.documents ?? []
       if (path === '/data/rpc/verify_document') return { status: 'khong-ton-tai' }
@@ -263,6 +263,14 @@ test('an approved case has every step done and no deadline', async (t) => {
   const [row] = (await call('/api/requests', undefined, 'GET')).json()
   assert.ok(row.progress.steps.every((x) => x.state === 'done'))
   assert.equal(row.progress.text, null)
+})
+
+test('a case between two steps, while a worker runs, is already at the next step', async (t) => {
+  const { state, call } = await fixture(t, mine({}, { finishedTasks: [{ taskDefinitionKey: 'tiep-nhan' }] }))
+  state.runtimeTasks = []
+  const [row] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.equal(row.status, 'dang-xu-ly')
+  assert.equal(row.progress.steps.find((x) => x.state === 'now').ma, 'tham-dinh')
 })
 
 test('a case that went through verification shows that step', async (t) => {
