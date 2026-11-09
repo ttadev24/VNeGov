@@ -1,0 +1,199 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  DOCX, QUOTE, READER_IDLE, applyBody, bulkConfirmable, canApply, confirm, confirmClean, docType, guessKind, itemAtLine,
+  keptFlow, litLines, nextKey, overLimit, readerHttpMessage, readerReducer, reject, suggestedValue, totalHours,
+} from './reader.js'
+
+const step = (n, extra = {}) => ({
+  key: `s${n}`, kind: 'step', value: { ten: `Bước ${n}`, vai: 'cong-chuc', so_gio: 1 },
+  quote: `bước ${n}`, span: { from: n, to: n }, quoteStatus: 'verbatim', flags: [], ...extra,
+})
+const steps = (count) => Array.from({ length: count }, (_, i) => step(i + 1))
+const accept = (items) => Object.fromEntries(items.map((i) => [i.key, { action: 'accept', value: i.value }]))
+const run = (events, from = READER_IDLE) => events.reduce(readerReducer, from)
+
+test('docType follows the extension, then the declared type', () => {
+  assert.equal(docType({ name: 'a.PDF', type: '' }), 'application/pdf')
+  assert.equal(docType({ name: 'a.docx', type: '' }), DOCX)
+  assert.equal(docType({ name: 'a', type: DOCX }), DOCX)
+  assert.equal(docType({ name: 'a.txt', type: 'text/plain' }), null)
+})
+
+test('guessKind reads an accent-free, lower-case name', () => {
+  assert.equal(guessKind('To-khai-khai-sinh.pdf'), 'form')
+  assert.equal(guessKind('Tờ khai đăng ký.docx'), 'form')
+  assert.equal(guessKind('TK01.pdf'), 'form')
+  assert.equal(guessKind('Biểu mẫu 3.pdf'), 'form')
+  assert.equal(guessKind('QĐ quy trình.docx'), 'flow')
+})
+
+test('the text event sets the page text and starts reading', () => {
+  const s = run([{ t: 'text', id: 'r1', name: 'a.pdf', pages: 2, chars: 9, lines: [{ n: 1, text: 'x' }] }])
+  assert.equal(s.status, 'reading')
+  assert.deepEqual([s.id, s.name, s.pages, s.lines.length], ['r1', 'a.pdf', 2, 1])
+})
+
+test('an item with a known key replaces it in place; a new key is appended', () => {
+  const a = step(1)
+  const s = run([{ t: 'item', ...a }, { t: 'item', ...step(2) }, { t: 'item', ...a, flags: [{ code: 'x', message: 'm' }] }])
+  assert.deepEqual(s.items.map((i) => i.key), ['s1', 's2'])
+  assert.equal(s.items[0].flags.length, 1)
+})
+
+test('reset clears the items but keeps the text', () => {
+  const s = run([{ t: 'text', id: 'r', name: 'n', pages: 1, chars: 1, lines: [{ n: 1, text: 'x' }] }, { t: 'item', ...step(1) }, { t: 'reset' }])
+  assert.deepEqual(s.items, [])
+  assert.equal(s.lines.length, 1)
+  assert.equal(s.status, 'reading')
+})
+
+test('done keeps the summary and error drops the items but keeps the lines', () => {
+  const text = { t: 'text', id: 'r', name: 'n', pages: 1, chars: 1, lines: [{ n: 1, text: 'x' }] }
+  const done = run([text, { t: 'item', ...step(1) }, { t: 'done', model: 'm', seconds: 3, promptTokens: 5, count: 1 }])
+  assert.equal(done.status, 'done')
+  assert.deepEqual(done.done, { model: 'm', seconds: 3, promptTokens: 5, count: 1 })
+  const failed = run([text, { t: 'item', ...step(1) }, { t: 'item', ...step(2) }, { t: 'error', code: 'busy', message: 'Bận' }])
+  assert.equal(failed.status, 'error')
+  assert.deepEqual(failed.error, { code: 'busy', message: 'Bận' })
+  assert.deepEqual(failed.items, [])
+  assert.equal(failed.lines.length, 1)
+})
+
+test('an unknown event changes nothing', () => {
+  assert.equal(readerReducer(READER_IDLE, { t: 'mystery' }), READER_IDLE)
+})
+
+test('confirm accepts an unchanged value and records an edit otherwise', () => {
+  const item = step(1)
+  assert.deepEqual(confirm(item, {}, { ...item.value }).s1, { action: 'accept', value: item.value })
+  assert.equal(confirm(item, {}, { ...item.value, so_gio: 2 }).s1.action, 'edit')
+  assert.equal(confirm(item, {}).s1.action, 'accept')
+  const before = {}
+  confirm(item, before)
+  assert.deepEqual(before, {})
+})
+
+test('reject records a rejection without touching the others', () => {
+  const d = reject('s2', { s1: { action: 'accept', value: 1 } })
+  assert.equal(d.s2.action, 'reject')
+  assert.equal(d.s1.action, 'accept')
+})
+
+test('suggestedValue merges the flag suggestion into the item value', () => {
+  const item = step(1, { value: { ten: 'A', vai: 'cong-chuc', so_gio: 3.75 } })
+  assert.deepEqual(suggestedValue(item, { code: 'hours-half', message: 'm', suggest: { so_gio: 4 } }), { ten: 'A', vai: 'cong-chuc', so_gio: 4 })
+  assert.deepEqual(suggestedValue(item, { code: 'x', message: 'm' }), item.value)
+})
+
+test('only unflagged, found, undecided items are confirmed in bulk', () => {
+  const items = [step(1), step(2, { quoteStatus: 'missing' }), step(3, { flags: [{ code: 'x', message: 'm' }] }), step(4), step(5, { quoteStatus: 'rebuilt' })]
+  const decided = { s4: { action: 'reject' } }
+  assert.equal(bulkConfirmable(items[0], undefined), true)
+  assert.equal(bulkConfirmable(items[3], decided.s4), false)
+  const d = confirmClean(items, decided)
+  assert.deepEqual(Object.keys(d).sort(), ['s1', 's4', 's5'])
+  assert.equal(d.s4.action, 'reject')
+  assert.equal(d.s1.action, 'accept')
+})
+
+test('overLimit names the kept steps from the 13th on', () => {
+  const items = steps(14)
+  assert.deepEqual([...overLimit(items, {})], ['s13', 's14'])
+  const dropped = { s1: { action: 'reject' }, s2: { action: 'reject' } }
+  assert.equal(overLimit(items, dropped).size, 0)
+  assert.equal(overLimit(steps(12), {}).size, 0)
+})
+
+test('keptFlow and totalHours skip rejected steps, branches and fields, and use edited values', () => {
+  const items = [step(1), step(2), { key: 'b1', kind: 'branch', value: { so_gio: 5 }, span: null, quoteStatus: 'verbatim', flags: [] }, { key: 'f1', kind: 'field', value: {}, span: null, quoteStatus: 'verbatim', flags: [] }]
+  const d = { s1: { action: 'edit', value: { ten: 'Mới', vai: 'lanh-dao', so_gio: 2.5 } }, s2: { action: 'reject' } }
+  const flow = keptFlow(items, d)
+  assert.deepEqual(flow, [{ ma: 's1', ten: 'Mới', vai: 'lanh-dao', so_gio: 2.5 }])
+  assert.equal(totalHours(flow), 2.5)
+  assert.equal(totalHours([{ so_gio: 1 }, { so_gio: null }, { so_gio: 'x' }, { so_gio: 0.5 }]), 1.5)
+})
+
+test('canApply explains the first thing in the way', () => {
+  const items = steps(4)
+  const ok = { state: { status: 'done', items }, decisions: accept(items), rules: [{ id: 'a', ok: true }], kind: 'flow' }
+  assert.deepEqual(canApply(ok), { ok: true, reason: null })
+  assert.match(canApply({ ...ok, state: { status: 'reading', items } }).reason, /chưa đọc xong/i)
+  assert.match(canApply({ ...ok, decisions: { ...ok.decisions, s2: undefined } }).reason, /còn 1 mục chưa xác nhận/i)
+  assert.match(canApply({ ...ok, rules: [{ id: 'a', ok: true }, { id: 'b', ok: false }] }).reason, /luật chưa đạt/i)
+  const many = steps(13)
+  assert.match(canApply({ ...ok, state: { status: 'done', items: many }, decisions: accept(many) }).reason, /còn 1 bước vượt quá 12/i)
+  const few = steps(2)
+  assert.match(canApply({ ...ok, state: { status: 'done', items: few }, decisions: accept(few) }).reason, /ít nhất 3 bước/i)
+  assert.equal(canApply({ ...ok, state: { status: 'done', items: few }, decisions: accept(few), kind: 'form' }).ok, true)
+})
+
+test('canApply counts rejected steps out of the minimum', () => {
+  const items = steps(3)
+  const d = { ...accept(items), s3: { action: 'reject' } }
+  assert.match(canApply({ state: { status: 'done', items }, decisions: d, rules: [], kind: 'flow' }).reason, /ít nhất 3 bước/i)
+})
+
+test('applyBody gives every item an action and sends a value only for edits', () => {
+  const items = [step(1), step(2), step(3)]
+  const decisions = { s1: { action: 'accept', value: items[0].value }, s2: { action: 'edit', value: { ten: 'Sửa', vai: 'cong-chuc', so_gio: 2 } }, s3: { action: 'reject' } }
+  const context = { processingTime: 'PT8H', xacMinh: null, fields: [], issuesCertificate: false, stepCodes: ['a'], steps: 6 }
+  const body = applyBody({ items, decisions, holder: {}, context })
+  assert.deepEqual(body.items, [
+    { key: 's1', action: 'accept' },
+    { key: 's2', action: 'edit', value: { ten: 'Sửa', vai: 'cong-chuc', so_gio: 2 } },
+    { key: 's3', action: 'reject' },
+  ])
+  assert.equal('holder' in body, false)
+  assert.equal('steps' in body.context, false)
+  assert.equal(body.context.processingTime, 'PT8H')
+  assert.deepEqual(applyBody({ items: [], decisions: {}, holder: { holderName: 'f1' }, context }).holder, { holderName: 'f1' })
+  assert.throws(() => applyBody({ items, decisions: {}, holder: {}, context }), /s1/)
+})
+
+test('QUOTE has a tone, label and icon per level', () => {
+  assert.deepEqual(Object.keys(QUOTE), ['verbatim', 'rebuilt', 'missing'])
+  assert.equal(QUOTE.missing.tone, 'bad')
+  assert.equal(QUOTE.rebuilt.icon, '≈')
+})
+
+test('litLines, itemAtLine and nextKey', () => {
+  const items = [step(1, { span: { from: 3, to: 5 } }), step(2, { span: null }), step(3, { span: { from: 5, to: 6 } })]
+  assert.deepEqual([...litLines(items[0])], [3, 4, 5])
+  assert.equal(litLines(items[1]).size, 0)
+  assert.equal(itemAtLine(items, 4), 's1')
+  assert.equal(itemAtLine(items, 6), 's3')
+  assert.equal(itemAtLine(items, 9), null)
+  const keys = ['s1', 's2', 's3']
+  assert.equal(nextKey(keys, 's1', 'down'), 's2')
+  assert.equal(nextKey(keys, 's3', 'down'), 's3')
+  assert.equal(nextKey(keys, 's1', 'up'), 's1')
+  assert.equal(nextKey(keys, 's3', 'up'), 's2')
+  assert.equal(nextKey(keys, null, 'down'), 's1')
+  assert.equal(nextKey([], null, 'down'), null)
+})
+
+test('readerHttpMessage names the size limit and otherwise trusts the server', () => {
+  assert.equal(readerHttpMessage({ status: 413, message: 'Request body is too large' }), 'Tệp lớn hơn 10 MB. Hãy nén hoặc tách tài liệu.')
+  for (const status of [400, 409, 415, 429]) assert.equal(readerHttpMessage({ status, message: 'Câu của máy chủ' }), 'Câu của máy chủ')
+  assert.equal(readerHttpMessage({ status: 500, message: 'Lỗi 500' }), 'Lỗi 500')
+})

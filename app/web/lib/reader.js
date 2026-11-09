@@ -1,0 +1,153 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+export const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+const PDF = 'application/pdf'
+const MAX_STEPS = 12
+const MIN_STEPS = 3
+
+export const QUOTE = {
+  verbatim: { tone: 'ok', label: 'Khớp nguyên văn', icon: '✓' },
+  rebuilt: { tone: 'warn', label: 'Ghép từ nhiều dòng', icon: '≈' },
+  missing: { tone: 'bad', label: 'Không thấy trong văn bản', icon: '✕' },
+}
+
+export function docType(file) {
+  const name = String(file?.name ?? '').toLowerCase()
+  if (name.endsWith('.pdf') || file?.type === PDF) return PDF
+  if (name.endsWith('.docx') || file?.type === DOCX) return DOCX
+  return null
+}
+
+export function guessKind(fileName) {
+  const plain = String(fileName ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase()
+  return /to[\s_-]?khai|^tk\d|bieu[\s_-]?mau/.test(plain) ? 'form' : 'flow'
+}
+
+export const READER_IDLE = { id: null, name: '', pages: 0, lines: [], items: [], status: 'idle', error: null, done: null }
+
+export function readerReducer(state, event) {
+  switch (event?.t) {
+    case 'text':
+      return { ...READER_IDLE, id: event.id, name: event.name, pages: event.pages, lines: event.lines, status: 'reading' }
+    case 'item': {
+      const { t, ...item } = event
+      const at = state.items.findIndex((i) => i.key === item.key)
+      const items = at < 0 ? [...state.items, item] : state.items.map((i, k) => (k === at ? item : i))
+      return { ...state, items }
+    }
+    case 'reset':
+      return { ...state, items: [] }
+    case 'done': {
+      const { t, ...summary } = event
+      return { ...state, status: 'done', done: summary }
+    }
+    case 'error':
+      return { ...state, status: 'error', items: [], error: { code: event.code, message: event.message } }
+    default:
+      return state
+  }
+}
+
+const same = (a, b) => {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  const ka = Object.keys(a)
+  return ka.length === Object.keys(b).length && ka.every((k) => same(a[k], b[k]))
+}
+
+export function confirm(item, decisions, value = item.value) {
+  return { ...decisions, [item.key]: { action: same(value, item.value) ? 'accept' : 'edit', value } }
+}
+
+export const reject = (key, decisions) => ({ ...decisions, [key]: { action: 'reject' } })
+
+export const suggestedValue = (item, flag) => ({ ...item.value, ...flag.suggest })
+
+export const bulkConfirmable = (item, decision) =>
+  !decision && item.flags.length === 0 && item.quoteStatus !== 'missing'
+
+export function confirmClean(items, decisions) {
+  let next = decisions
+  for (const item of items) if (bulkConfirmable(item, decisions[item.key])) next = confirm(item, next)
+  return next
+}
+
+const keptSteps = (items, decisions) => items.filter((i) => i.kind === 'step' && decisions[i.key]?.action !== 'reject')
+
+export const overLimit = (items, decisions) => new Set(keptSteps(items, decisions).slice(MAX_STEPS).map((i) => i.key))
+
+export const keptFlow = (items, decisions) => keptSteps(items, decisions).map((i) => {
+  const { ten, vai, so_gio } = decisions[i.key]?.value ?? i.value
+  return { ma: i.key, ten, vai, so_gio }
+})
+
+export const totalHours = (flow) => flow.reduce((sum, s) => sum + (Number.isFinite(s.so_gio) ? s.so_gio : 0), 0)
+
+export function canApply({ state, decisions, rules, kind }) {
+  const fail = (reason) => ({ ok: false, reason })
+  if (state.status !== 'done') return fail('Chưa đọc xong tài liệu')
+  const open = state.items.filter((i) => !decisions[i.key]).length
+  if (open) return fail(`Còn ${open} mục chưa xác nhận`)
+  const over = overLimit(state.items, decisions).size
+  if (over) return fail(`Còn ${over} bước vượt quá ${MAX_STEPS}`)
+  if (kind === 'flow' && keptSteps(state.items, decisions).length < MIN_STEPS) return fail(`Cần ít nhất ${MIN_STEPS} bước`)
+  if (rules.some((r) => !r.ok)) return fail('Luật chưa đạt')
+  return { ok: true, reason: null }
+}
+
+export function applyBody({ items, decisions, holder, context }) {
+  const body = {
+    items: items.map((i) => {
+      const d = decisions[i.key]
+      if (!d) throw new Error(`Item ${i.key} has no decision`)
+      return d.action === 'edit' ? { key: i.key, action: 'edit', value: d.value } : { key: i.key, action: d.action }
+    }),
+    context: {
+      processingTime: context.processingTime,
+      xacMinh: context.xacMinh,
+      fields: context.fields,
+      issuesCertificate: context.issuesCertificate,
+      stepCodes: context.stepCodes,
+    },
+  }
+  const picked = Object.fromEntries(Object.entries(holder ?? {}).filter(([, key]) => key))
+  if (Object.keys(picked).length) body.holder = picked
+  return body
+}
+
+export function litLines(item) {
+  const lit = new Set()
+  if (item.span) for (let n = item.span.from; n <= item.span.to; n++) lit.add(n)
+  return lit
+}
+
+export const itemAtLine = (items, n) => items.find((i) => i.span && n >= i.span.from && n <= i.span.to)?.key ?? null
+
+export function nextKey(keys, current, direction) {
+  if (!keys.length) return null
+  const at = keys.indexOf(current)
+  if (at < 0) return keys[0]
+  return keys[Math.min(keys.length - 1, Math.max(0, at + (direction === 'down' ? 1 : -1)))]
+}
+
+export function readerHttpMessage(error) {
+  if (error.status === 413) return 'Tệp lớn hơn 10 MB. Hãy nén hoặc tách tài liệu.'
+  return error.message
+}
