@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FLOWABLE_TYPE, blank, deadlineText, feeText, fieldsAsForm } from './workshop.js'
+import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, draftCheckBody, feeText, fieldsAsForm, freshCheck, gateState, hasFlow } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -148,4 +148,248 @@ test('deadlineText', () => {
   assert.equal(deadlineText(''), 'Chưa có thời hạn')
   assert.equal(deadlineText(null), 'Chưa có thời hạn')
   assert.equal(deadlineText(undefined), 'Chưa có thời hạn')
+})
+
+const STEP = (ma, vai, so_gio = 1) => ({ ma, ten: `Bước ${ma}`, vai, so_gio })
+
+test('hasFlow is true for any draft carrying a flow array, as the server defaults only a missing one', () => {
+  assert.equal(hasFlow({ 'x:flow': [STEP('a', 'mot-cua')] }), true)
+  assert.equal(hasFlow({ 'x:flow': [] }), true)
+  for (const s of [{}, { 'x:flow': null }, { 'x:flow': 'abc' }, null, undefined]) assert.equal(hasFlow(s), false)
+})
+
+test('draftCheckBody sends what flow-check reads, and a verificationTime only when the draft has one', () => {
+  const flow = [STEP('a', 'mot-cua')]
+  const full = draftCheckBody({ processingTime: 'P1D', 'x:flow': flow, 'x:xacMinh': { vai: 'cong-chuc', so_gio: 2 }, 'x:verificationTime': 'P5D' })
+  assert.deepEqual(full, { flow, processingTime: 'P1D', xacMinh: { vai: 'cong-chuc', so_gio: 2 }, verificationTime: 'P5D' })
+  const bare = draftCheckBody({ processingTime: 'P1D' })
+  assert.deepEqual(bare, { flow: [], processingTime: 'P1D', xacMinh: null })
+  assert.equal(Object.hasOwn(bare, 'verificationTime'), false)
+  assert.equal(Object.hasOwn(draftCheckBody({ 'x:verificationTime': undefined }), 'verificationTime'), false)
+  assert.deepEqual(draftCheckBody({ 'x:flow': null, 'x:xacMinh': null }), { flow: [], processingTime: undefined, xacMinh: null })
+  assert.equal(draftCheckBody({ 'x:verificationTime': null }).verificationTime, null)
+  assert.deepEqual(draftCheckBody(null), { flow: [], processingTime: undefined, xacMinh: null })
+})
+
+test('draftCheckBody has the body shape flowCheckBody builds for the reader', async () => {
+  const { flowCheckBody } = await import('./reader.js')
+  const flow = [STEP('a', 'mot-cua'), STEP('b', 'cong-chuc'), STEP('c', 'lanh-dao')]
+  const xacMinh = { vai: 'cong-chuc', so_gio: 2 }
+  const items = flow.map((value) => ({ key: value.ma, kind: 'step', value }))
+  const read = flowCheckBody({ items, decisions: {}, processingTime: 'P1D', xacMinh, verificationTime: 'P5D' })
+  const mine = draftCheckBody({ processingTime: 'P1D', 'x:flow': flow, 'x:xacMinh': xacMinh, 'x:verificationTime': 'P5D' })
+  assert.deepEqual(Object.keys(mine).sort(), Object.keys(read).sort())
+  assert.deepEqual(mine, read)
+})
+
+// 1.000894 as shipped: P1D = 7,5 h, a 7,5 h main line, a verification cap of 5 days = 37,5 h.
+const CHECK = (over = {}) => ({
+  errors: [], rules: [{ id: 'hours', ok: true }, { id: 'branch-hours', ok: true }],
+  totalHours: 7.5, limitHours: 7.5, branchHours: 30, branchLimitHours: 37.5, ...over,
+})
+const DRAFT = { 'x:flow': [STEP('a', 'mot-cua')], 'x:xacMinh': { vai: 'cong-chuc', so_gio: 30 }, 'x:verificationTime': 'P5D' }
+const byId = (lines) => Object.fromEntries(lines.map((l) => [l.id, l]))
+
+test('budgetLines on the shipped procedure: both lines fit, with comma decimals', () => {
+  const lines = budgetLines(CHECK(), DRAFT)
+  assert.deepEqual(lines.map((l) => l.id), ['main', 'branch'])
+  assert.deepEqual(byId(lines).main, { id: 'main', text: 'Đường chính: 7,5 / 7,5 giờ', tone: 'ok', share: 100 })
+  assert.deepEqual(byId(lines).branch, { id: 'branch', text: 'Khi xác minh: 37,5 / 37,5 giờ', tone: 'ok', share: 100 })
+})
+
+test('budgetLines shows a share clamped to 100 and a main line over its deadline as bad', () => {
+  const half = byId(budgetLines(CHECK({ totalHours: 3.75 }), DRAFT))
+  assert.equal(half.main.share, 50)
+  assert.equal(half.main.tone, 'ok')
+  assert.equal(half.main.text, 'Đường chính: 3,75 / 7,5 giờ')
+  const over = byId(budgetLines(CHECK({ totalHours: 15, rules: [{ id: 'hours', ok: false }, { id: 'branch-hours', ok: false }] }), DRAFT))
+  assert.equal(over.main.tone, 'bad')
+  assert.equal(over.main.share, 100)
+  assert.equal(over.main.text, 'Đường chính: 15 / 7,5 giờ')
+})
+
+test('budgetLines marks a branch over the national cap as bad (31 hours)', () => {
+  const check = CHECK({ branchHours: 31, rules: [{ id: 'hours', ok: true }, { id: 'branch-hours', ok: false }] })
+  const branch = byId(budgetLines(check, DRAFT)).branch
+  assert.equal(branch.tone, 'bad')
+  assert.equal(branch.text, 'Khi xác minh: 38,5 / 37,5 giờ')
+  assert.equal(branch.share, 100)
+  assert.equal(byId(budgetLines(check, DRAFT)).main.tone, 'ok', 'the main line is judged on its own')
+})
+
+test('budgetLines never turns the branch green on its own sum when the rule says otherwise, or is missing', () => {
+  const failed = CHECK({ rules: [{ id: 'branch-hours', ok: false }] })
+  assert.equal(byId(budgetLines(failed, DRAFT)).branch.tone, 'bad')
+  const missing = byId(budgetLines(CHECK({ rules: [] }), DRAFT)).branch
+  assert.equal(missing.tone, 'info', 'no rule from the server, no verdict')
+  const wrongSum = byId(budgetLines(CHECK({ branchHours: 40 }), DRAFT)).branch
+  assert.equal(wrongSum.tone, 'bad', 'the sum itself over the cap is bad even if the rule row says ok')
+  assert.equal(byId(budgetLines(CHECK({ rules: undefined }), DRAFT)).branch.tone, 'info')
+})
+
+test('budgetLines before any check is back: two info lines, none ok', () => {
+  for (const check of [null, undefined]) {
+    const lines = budgetLines(check, DRAFT)
+    assert.deepEqual(lines.map((l) => [l.id, l.tone, l.text, l.share]), [['main', 'info', 'Đang kiểm…', null], ['branch', 'info', 'Đang kiểm…', null]])
+  }
+})
+
+test('budgetLines for a draft without a flow is one info line, even with a check in hand', () => {
+  for (const s of [{}, { 'x:flow': null }, null, undefined]) {
+    for (const check of [CHECK(), null]) {
+      assert.deepEqual(budgetLines(check, s), [{ id: 'main', text: 'Luồng mặc định có sau khi lưu nháp', tone: 'info', share: null }])
+    }
+  }
+})
+
+test('budgetLines with no branch says so, and with a branch but no cap shows the extra hours without a verdict', () => {
+  const none = byId(budgetLines(CHECK({ branchHours: null, branchLimitHours: null, rules: [] }), { 'x:flow': [STEP('a', 'mot-cua')] }))
+  assert.deepEqual(none.branch, { id: 'branch', text: 'Không có nhánh xác minh', tone: 'info', share: null })
+  const noCap = byId(budgetLines(CHECK({ branchHours: 12.5, branchLimitHours: null, rules: [{ id: 'hours', ok: true }] }), DRAFT)).branch
+  assert.deepEqual(noCap, { id: 'branch', text: 'Khi xác minh: thêm 12,5 giờ, không tính vào thời hạn đường chính', tone: 'info', share: null })
+})
+
+test('budgetLines: a branch whose hours cannot be read is not a pass', () => {
+  for (const branchHours of [null, Number.NaN, Infinity, 'x']) {
+    const branch = byId(budgetLines(CHECK({ branchHours }), DRAFT)).branch
+    assert.equal(branch.tone, 'info')
+    assert.equal(branch.share, null)
+    assert.doesNotMatch(branch.text, /NaN|Infinity|undefined/)
+  }
+})
+
+test('budgetLines without a readable deadline shows the main hours and no verdict', () => {
+  for (const limitHours of [null, undefined, 0, -1, Number.NaN, Infinity]) {
+    const main = byId(budgetLines(CHECK({ limitHours }), DRAFT)).main
+    assert.deepEqual(main, { id: 'main', text: 'Đường chính: 7,5 giờ; thời hạn chưa quy ra giờ được', tone: 'info', share: null })
+  }
+})
+
+test('budgetLines treats a zero or negative cap like no cap', () => {
+  for (const branchLimitHours of [0, -5, Number.NaN, Infinity, undefined]) {
+    const branch = byId(budgetLines(CHECK({ branchLimitHours }), DRAFT)).branch
+    assert.deepEqual(branch, { id: 'branch', text: 'Khi xác minh: thêm 30 giờ, không tính vào thời hạn đường chính', tone: 'info', share: null })
+  }
+})
+
+test('budgetLines: zero hours, NaN and Infinity totals never read as a passing line', () => {
+  const zero = byId(budgetLines(CHECK({ totalHours: 0, branchHours: 0 }), DRAFT))
+  assert.equal(zero.main.tone, 'info', 'an empty main line is no pass')
+  assert.equal(zero.main.share, 0)
+  assert.equal(zero.main.text, 'Đường chính: 0 / 7,5 giờ')
+  assert.equal(zero.branch.tone, 'info', 'a branch on an empty main line is no pass either')
+  for (const totalHours of [Number.NaN, Infinity, null, undefined, '7,5']) {
+    const lines = budgetLines(CHECK({ totalHours }), DRAFT)
+    for (const line of lines) {
+      assert.notEqual(line.tone, 'ok')
+      assert.doesNotMatch(line.text, /NaN|Infinity|undefined|null/)
+      assert.ok(line.share === null || Number.isFinite(line.share))
+    }
+  }
+})
+
+test('budgetLines copes with a check of the wrong shape', () => {
+  for (const check of [{}, [], 'x', 5]) {
+    for (const line of budgetLines(check, DRAFT)) assert.notEqual(line.tone, 'ok')
+  }
+  for (const check of [[], 'x']) assert.equal(budgetLines(check, DRAFT)[0].text, 'Đang kiểm…')
+  const noRules = { rules: 'x', totalHours: 1, limitHours: 2, branchHours: 1, branchLimitHours: 5 }
+  assert.equal(byId(budgetLines(noRules, DRAFT)).branch.tone, 'info')
+})
+
+const PASSED = { errors: [], rules: [{ id: 'step-count', ok: true }] }
+test('gateState is never green without a check for this draft, or with an error', () => {
+  assert.equal(gateState({ check: PASSED, error: null, differs: [], hasFlow: true }).tone, 'ok')
+  assert.deepEqual(gateState({ check: null, error: null, differs: [], hasFlow: true }), { tone: 'info', text: 'Đang kiểm luồng…' })
+  assert.deepEqual(gateState({ check: undefined, error: null, differs: [], hasFlow: true }), { tone: 'info', text: 'Đang kiểm luồng…' })
+  const failed = gateState({ check: PASSED, error: 'Mạng lỗi', differs: [], hasFlow: true })
+  assert.deepEqual(failed, { tone: 'bad', text: 'Chưa kiểm được luồng: Mạng lỗi' })
+  assert.deepEqual(gateState({ check: null, error: 'Mạng lỗi', differs: [], hasFlow: true }), failed)
+  assert.equal(gateState({ check: PASSED, error: new Error('Hết giờ'), differs: [], hasFlow: true }).text, 'Chưa kiểm được luồng: Hết giờ')
+  assert.equal(gateState({ check: PASSED, error: '', differs: [], hasFlow: true }).tone, 'bad', 'an empty message is still an error')
+})
+
+test('gateState is never bad for a draft without a flow, whatever else it holds', () => {
+  const expected = { tone: 'info', text: 'Luồng mặc định có sau khi lưu nháp' }
+  for (const check of [null, PASSED, { errors: ['x'], rules: [{ id: 'hours', ok: false }] }]) {
+    for (const error of [null, 'lỗi']) {
+      for (const differs of [[], ['a', 'b']]) assert.deepEqual(gateState({ check, error, differs, hasFlow: false }), expected)
+    }
+  }
+})
+
+test('gateState counts what differs from the national layer before the flow errors', () => {
+  const bad = { errors: ['a'], rules: [{ id: 'hours', ok: false }] }
+  assert.deepEqual(gateState({ check: bad, error: null, differs: ['x', 'y', 'z'], hasFlow: true }), { tone: 'bad', text: 'Khác lớp quốc gia: 3 mục' })
+  assert.deepEqual(gateState({ check: PASSED, error: null, differs: ['x'], hasFlow: true }), { tone: 'bad', text: 'Khác lớp quốc gia: 1 mục' })
+})
+
+test('gateState names the flow errors, from the errors or from a rule that failed', () => {
+  assert.deepEqual(gateState({ check: { errors: ['a', 'b'], rules: [] }, error: null, differs: [], hasFlow: true }), { tone: 'bad', text: 'Rào chắn chưa qua: 2 lỗi luồng' })
+  const ruleOnly = gateState({ check: { errors: [], rules: [{ id: 'a', ok: true }, { id: 'branch-hours', ok: false }, { id: 'b', ok: false }] }, error: null, differs: [], hasFlow: true })
+  assert.deepEqual(ruleOnly, { tone: 'bad', text: 'Rào chắn chưa qua: 2 lỗi luồng' })
+  assert.equal(gateState({ check: { errors: ['a'], rules: [{ id: 'a', ok: false }, { id: 'b', ok: false }, { id: 'c', ok: false }] }, error: null, differs: [], hasFlow: true }).text, 'Rào chắn chưa qua: 3 lỗi luồng')
+})
+
+test('gateState passes only a complete check, and tolerates a missing differs', () => {
+  assert.deepEqual(gateState({ check: PASSED, error: null, differs: [], hasFlow: true }), { tone: 'ok', text: 'Rào chắn đã qua' })
+  assert.equal(gateState({ check: PASSED, error: null, hasFlow: true }).tone, 'ok')
+  assert.equal(gateState({ check: PASSED, error: null, differs: null, hasFlow: true }).tone, 'ok')
+  for (const check of [{}, { errors: [] }, { rules: [] }, { errors: 'x', rules: [] }, [], 'ok', 7, true]) {
+    assert.equal(gateState({ check, error: null, differs: [], hasFlow: true }).tone, 'info', JSON.stringify(check))
+  }
+  assert.equal(gateState({}).tone, 'info')
+  assert.equal(gateState().tone, 'info')
+})
+
+test('freshCheck keeps a result only for the draft body it was made for', () => {
+  const body = { flow: [], processingTime: 'P1D', xacMinh: null }
+  const stored = { key: JSON.stringify(body), check: PASSED }
+  assert.equal(freshCheck(stored, JSON.stringify(body)), PASSED)
+  assert.equal(freshCheck(stored, JSON.stringify({ ...body, processingTime: 'P2D' })), null)
+  for (const s of [null, undefined, {}, { key: undefined, check: PASSED }, 'x']) assert.equal(freshCheck(s, 'k'), null)
+  assert.equal(freshCheck({ key: 'k', check: PASSED }, undefined), null, 'no key for the current draft matches nothing')
+  assert.equal(freshCheck({ key: undefined, check: PASSED }, undefined), null)
+  assert.equal(freshCheck({ key: 'k' }, 'k'), null, 'a stored key without a result is no result')
+})
+
+// Same table as BRANCH_STEP_CASES in app/server/layers.test.js: change both together.
+const MC = 'mot-cua'
+const CC = 'cong-chuc'
+const LD = 'lanh-dao'
+const BRANCH_STEP_CASES = [
+  { name: 'two clerks, two leaders', flow: [['nhan', MC], ['kiem-tra', CC], ['tham-dinh', CC], ['trinh-ky', LD], ['ky', LD], ['tra', MC]], ok: ['kiem-tra', 'tham-dinh'], bad: ['nhan', 'trinh-ky', 'ky', 'tra', 'khong-co'] },
+  { name: 'a clerk after signing', flow: [['nhan', MC], ['xet', CC], ['ky', LD], ['sau', CC]], ok: ['xet'], bad: ['ky', 'sau'] },
+  { name: 'no sign step', flow: [['nhan', MC], ['a', CC], ['b', CC]], ok: ['a', 'b'], bad: ['nhan'] },
+  { name: 'step not named', flow: [['nhan', MC], ['xet', CC], ['ky', LD]], ok: [undefined, null], bad: [] },
+]
+const stepsOf = (flow) => flow.map(([ma, vai]) => STEP(ma, vai))
+test('branchSteps offers exactly the steps the server accepts for the branch, on the shared cases', () => {
+  for (const { name, flow, ok, bad } of BRANCH_STEP_CASES) {
+    const offered = branchSteps(stepsOf(flow)).map((s) => s.ma)
+    for (const code of ok.filter((c) => typeof c === 'string')) assert.ok(offered.includes(code), `${name}: ${code}`)
+    for (const code of bad) assert.ok(!offered.includes(code), `${name}: ${code}`)
+    if (ok.every((c) => typeof c === 'string')) assert.deepEqual(offered, ok, name)
+  }
+})
+
+test('with no step named the branch takes the first clerk step, which branchSteps offers first', () => {
+  for (const { name, flow, ok } of BRANCH_STEP_CASES.filter((c) => c.ok.includes(undefined))) {
+    assert.equal(branchSteps(stepsOf(flow))[0]?.ma, 'xet', name)
+  }
+})
+
+test('branchSteps returns code and name, in flow order', () => {
+  const flow = [{ ma: 'nhan', ten: 'Tiếp nhận', vai: MC }, { ma: 'a', ten: 'Kiểm tra', vai: CC }, { ma: 'b', ten: 'Thẩm định', vai: CC }, { ma: 'ky', ten: 'Ký', vai: LD }]
+  assert.deepEqual(branchSteps(flow), [{ ma: 'a', ten: 'Kiểm tra' }, { ma: 'b', ten: 'Thẩm định' }])
+})
+
+test('branchSteps reads the last leader step, and the first step of a repeated code as the server does', () => {
+  assert.deepEqual(branchSteps(stepsOf([['a', CC], ['b', LD], ['c', CC], ['d', LD], ['e', CC]])).map((s) => s.ma), ['a', 'c'])
+  assert.deepEqual(branchSteps(stepsOf([['a', MC], ['a', CC], ['b', CC]])).map((s) => s.ma), ['b'], 'the server finds code a at the Một cửa step')
+})
+
+test('branchSteps copes with a half-edited or missing flow', () => {
+  for (const flow of [null, undefined, 'x', 5, {}, []]) assert.deepEqual(branchSteps(flow), [])
+  assert.deepEqual(branchSteps([null, 7, { vai: CC }, { ma: '', vai: CC }, { ma: 3, vai: CC }, { ma: 'ok', vai: CC }]), [{ ma: 'ok', ten: '' }])
 })

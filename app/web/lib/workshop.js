@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { durationText } from './helpers.js'
+import { vnNumber } from './reader.js'
 
 export const blank = () => ({
   '@type': 'GovernmentService', identifier: '', name: '', serviceType: '', provider: 'UBND cấp xã',
@@ -75,4 +76,82 @@ export function deadlineText(iso) {
   const words = durationText(iso)
   if (words === iso || !/[1-9]/.test(iso)) return `Thời hạn: ${iso}`
   return `Giải quyết trong ${words}`
+}
+
+const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** The server fills a draft that has no x:flow with the default flow when it releases, so flow-check has nothing to say yet. */
+export const hasFlow = (s) => Array.isArray(s?.['x:flow'])
+
+/** The body of POST /api/designer/flow-check for a draft: the same keys flowCheckBody builds for a reading. */
+export function draftCheckBody(s) {
+  const body = { flow: s?.['x:flow'] ?? [], processingTime: s?.processingTime, xacMinh: s?.['x:xacMinh'] ?? null }
+  if (s?.['x:verificationTime'] !== undefined) body.verificationTime = s['x:verificationTime']
+  return body
+}
+
+/** A stored flow-check result counts only for the body it was asked about; any other draft gets no verdict. */
+export const freshCheck = (stored, key) => (isRecord(stored) && key !== undefined && stored.key === key ? stored.check ?? null : null)
+
+const usable = (n) => typeof n === 'number' && Number.isFinite(n)
+const line = (id, text, tone, share = null) => ({ id, text, tone, share })
+const percent = (used, limit) => Math.max(0, Math.min(100, (used / limit) * 100))
+
+function branchLine(check, s, total) {
+  if (!isRecord(s['x:xacMinh'])) return line('branch', 'Không có nhánh xác minh', 'info')
+  const extra = check.branchHours
+  if (!usable(extra) || !usable(total)) return line('branch', 'Giờ của nhánh xác minh chưa đọc được', 'info')
+  const cap = check.branchLimitHours
+  if (!usable(cap) || cap <= 0) return line('branch', `Khi xác minh: thêm ${vnNumber(extra)} giờ, không tính vào thời hạn đường chính`, 'info')
+  const text = `Khi xác minh: ${vnNumber(total + extra)} / ${vnNumber(cap)} giờ`
+  const rule = Array.isArray(check.rules) ? check.rules.find((r) => r?.id === 'branch-hours') : undefined
+  const share = percent(total + extra, cap)
+  if (rule?.ok === false || total + extra > cap) return line('branch', text, 'bad', share)
+  // The server judges the cap; without its rule row, or on an empty main line, the sum alone is no pass.
+  return line('branch', text, rule?.ok === true && total > 0 ? 'ok' : 'info', share)
+}
+
+function mainLine(check) {
+  const total = check.totalHours
+  if (!usable(total)) return line('main', 'Đường chính: chưa tính được giờ', 'info')
+  const limit = check.limitHours
+  if (!usable(limit) || limit <= 0) return line('main', `Đường chính: ${vnNumber(total)} giờ; thời hạn chưa quy ra giờ được`, 'info')
+  const text = `Đường chính: ${vnNumber(total)} / ${vnNumber(limit)} giờ`
+  if (total > limit) return line('main', text, 'bad', percent(total, limit))
+  return line('main', text, total > 0 ? 'ok' : 'info', percent(total, limit))
+}
+
+/** The two budget lines of the middle column: the main line against the deadline, the branch against the national cap. */
+export function budgetLines(check, s) {
+  if (!hasFlow(s)) return [line('main', 'Luồng mặc định có sau khi lưu nháp', 'info')]
+  if (!isRecord(check)) return [line('main', 'Đang kiểm…', 'info'), line('branch', 'Đang kiểm…', 'info')]
+  return [mainLine(check), branchLine(check, s, check.totalHours)]
+}
+
+/**
+ * Clerk steps the branch may hang off, as the server's branchErrors accepts them: Công chức, before the last Lãnh đạo
+ * step (every one when there is none), and the first step carrying that code, since the server finds the step by code.
+ */
+export function branchSteps(flow) {
+  if (!Array.isArray(flow)) return []
+  const sign = flow.findLastIndex((s) => s?.vai === 'lanh-dao')
+  return flow
+    .filter((s, at) => s?.vai === 'cong-chuc' && typeof s.ma === 'string' && s.ma !== '' && (sign < 0 || at < sign) && flow.findIndex((o) => o?.ma === s.ma) === at)
+    .map((s) => ({ ma: s.ma, ten: typeof s.ten === 'string' ? s.ten : '' }))
+}
+
+const failedRules = (check) => check.rules.filter((r) => r?.ok === false).length
+const complete = (check) => isRecord(check) && Array.isArray(check.errors) && Array.isArray(check.rules)
+
+/** The gate over publishing: green only for a complete check of the current draft with nothing left to fix. */
+export function gateState({ check, error, differs, hasFlow: flowed } = {}) {
+  if (!flowed) return { tone: 'info', text: 'Luồng mặc định có sau khi lưu nháp' }
+  if (error !== null && error !== undefined && error !== false) {
+    return { tone: 'bad', text: `Chưa kiểm được luồng: ${error instanceof Error ? error.message : error}` }
+  }
+  if (!complete(check)) return { tone: 'info', text: 'Đang kiểm luồng…' }
+  if (Array.isArray(differs) && differs.length > 0) return { tone: 'bad', text: `Khác lớp quốc gia: ${differs.length} mục` }
+  const problems = Math.max(check.errors.length, failedRules(check))
+  if (problems > 0) return { tone: 'bad', text: `Rào chắn chưa qua: ${problems} lỗi luồng` }
+  return { tone: 'ok', text: 'Rào chắn đã qua' }
 }
