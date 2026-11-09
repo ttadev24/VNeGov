@@ -26,6 +26,10 @@ const CELL_GAP = 10
 // Points. Items whose baselines differ by less are one line.
 const LINE_TOL = 2
 const WORKER_CODES = new Set(['no-text', 'encrypted', 'bad-file', 'too-many-pages'])
+const MEMORY_POLL_MS = 50
+// Measured: a worker needs about 100 MB to load the parser, and 30-page PDFs of 10 to 15 MB peak at 60 to 90 MB of growth,
+// while a 1 MB decompression bomb grows the process by 2 GB.
+const DEFAULT_MAX_MEMORY_MB = 768
 
 /** pdfjs text items of one page -> text lines, top to bottom, left to right. */
 export function itemsToLines(items) {
@@ -97,30 +101,51 @@ const toResult = (kind, buffer, { pages, pageLines }) => {
 }
 
 /**
- * Reads the text lines of an uploaded PDF or Word file in a worker thread, so a broken or hostile file can only exhaust the worker's
- * own heap or the time limit, never the server's. Rejects with a ReadError.
+ * Reads the text lines of an uploaded PDF or Word file in a worker thread. The worker shares the server's process, so the limits
+ * are enforced from outside it: a V8 heap cap, a time limit, and a ceiling on how much the process memory (RSS) grows while it runs.
+ * A hostile file can still take up to that ceiling, plus what it allocates within one poll interval, before the worker is stopped.
+ * Rejects with a ReadError.
  */
-export function extractText(buffer, kind, { timeoutMs, maxPages }) {
+export async function extractText(buffer, kind, { timeoutMs, maxPages }) {
   if (kind !== 'pdf' && kind !== 'docx') throw new TypeError(`Unknown document kind: ${kind}`)
   // An undefined delay would make setTimeout fire at once and turn every read into a timeout.
   if (!(timeoutMs > 0) || !(maxPages > 0)) throw new TypeError('extractText needs timeoutMs and maxPages')
+  // The heap cap does not cover decoded PDF streams, which pdfjs keeps in ArrayBuffers outside the V8 heap.
+  const maxGrowth = (Number(process.env.READER_MAX_MEMORY_MB) || DEFAULT_MAX_MEMORY_MB) * 1024 * 1024
   // Fastify may hand over a Buffer that is a slice of a shared pool, so the worker gets its own copy and never the pool.
   const data = new Uint8Array(buffer)
   return new Promise((resolve, reject) => {
+    const startRss = process.memoryUsage.rss()
     const worker = new Worker(new URL('./docTextWorker.js', import.meta.url), { resourceLimits: { maxOldGenerationSizeMb: 512 } })
     let settled = false
     const settle = (outcome) => {
       if (settled) return
       settled = true
       clearTimeout(timer)
+      clearInterval(watch)
       worker.terminate()
       outcome()
     }
     const badFile = (cause) => settle(() => reject(Object.assign(new ReadError('bad-file'), { cause })))
     const timer = setTimeout(() => settle(() => reject(new ReadError('timeout', { seconds: timeoutMs / 1000 }))), timeoutMs)
+    // shortcut: RSS is the whole process, so other requests' memory counts against this read; upgrade to a child process with its
+    // own memory limit if reads are ever refused while the server is busy.
+    const watch = setInterval(() => {
+      const growth = process.memoryUsage.rss() - startRss
+      if (growth > maxGrowth) badFile(new Error(`Text worker grew the process by ${Math.round(growth / 1048576)} MB, over the ceiling`))
+    }, MEMORY_POLL_MS)
+    watch.unref()
     worker.once('message', (msg) => {
-      if (msg?.ok) settle(() => resolve(toResult(kind, buffer, msg)))
-      else if (WORKER_CODES.has(msg?.code)) settle(() => reject(new ReadError(msg.code, msg.params)))
+      if (msg?.ok) {
+        let result
+        try {
+          result = toResult(kind, buffer, msg)
+        } catch (e) {
+          badFile(e)
+          return
+        }
+        settle(() => resolve(result))
+      } else if (WORKER_CODES.has(msg?.code)) settle(() => reject(new ReadError(msg.code, msg.params)))
       else badFile(new Error(`Unexpected worker reply: ${JSON.stringify(msg)}`))
     })
     // Out of heap (ERR_WORKER_OUT_OF_MEMORY) or any crash inside the parser means the file could not be read.

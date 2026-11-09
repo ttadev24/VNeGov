@@ -21,8 +21,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
+import { Worker } from 'node:worker_threads'
+import { createDeflate } from 'node:zlib'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { extractText, itemsToLines, htmlToLines } from './docText.js'
+import { docxHtml } from './docTextWorker.js'
 import { ReadError, readMessage } from './readErrors.js'
 import { BUSY_MESSAGE } from './llmQueue.js'
 
@@ -52,7 +56,12 @@ test('a Word numbered list gets its automatic numbers back', async () => {
 })
 
 test('images in a Word file never reach the text', async () => {
-  const r = await extractText(await sample('edge-anh-nho.docx'), 'docx', OPTS)
+  const buffer = await sample('edge-anh-nho.docx')
+  // htmlToLines strips tags, so the lines alone cannot show an inlined image: check the HTML it is given.
+  const html = await docxHtml(new Uint8Array(buffer))
+  assert.ok(html.includes('<img'))
+  assert.ok(!html.includes('data:'))
+  const r = await extractText(buffer, 'docx', OPTS)
   assert.ok(r.lines.every((l) => !l.text.includes('data:') && !l.text.includes('<img')))
   assert.ok(r.chars < 3000)
 })
@@ -109,6 +118,66 @@ test('a PDF over the page limit is refused with its page count', async () => {
 
 test('extraction past the time limit stops the worker and reports a timeout', async () => {
   await rejectsWith(extractText(await sample('qt3-tthn-nhieu-trang.pdf'), 'pdf', { timeoutMs: 1, maxPages: 50 }), 'timeout', { seconds: 0.001 })
+})
+
+// One page whose content stream is `inflatedMb` of spaces, compressed to about a thousandth of that.
+async function bombPdf(inflatedMb) {
+  const deflate = createDeflate({ level: 9 })
+  const chunks = []
+  deflate.on('data', (c) => chunks.push(c))
+  const spaces = Buffer.alloc(1024 * 1024, 0x20)
+  for (let i = 0; i < inflatedMb; i++) deflate.write(spaces)
+  await new Promise((resolve) => deflate.end(resolve))
+  const stream = Buffer.concat(chunks)
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>']
+  const parts = [Buffer.from('%PDF-1.7\n')]
+  const offsets = []
+  let pos = parts[0].length
+  const push = (b) => { parts.push(b); pos += b.length }
+  for (const [i, o] of objects.entries()) { offsets.push(pos); push(Buffer.from(`${i + 1} 0 obj\n${o}\nendobj\n`)) }
+  offsets.push(pos)
+  push(Buffer.from(`4 0 obj\n<< /Length ${stream.length} /Filter /FlateDecode >>\nstream\n`))
+  push(stream)
+  push(Buffer.from('\nendstream\nendobj\n'))
+  const xref = pos
+  const entries = offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')
+  push(Buffer.from(`xref\n0 5\n0000000000 65535 f \n${entries}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`))
+  return Buffer.concat(parts)
+}
+
+test('a decompression bomb is stopped at the memory ceiling and its worker exits', async () => {
+  // Big enough that reading it to the end would take seconds, so only terminate() can make the worker exit within 1 s.
+  const bomb = await bombPdf(800)
+  assert.ok(bomb.length < 1024 * 1024)
+  const previous = process.env.READER_MAX_MEMORY_MB
+  // Low enough to keep the test light, above the ~100 MB a worker needs to load the parser and read a normal file.
+  process.env.READER_MAX_MEMORY_MB = '200'
+  const post = Worker.prototype.postMessage
+  let exited = null
+  Worker.prototype.postMessage = function (...args) {
+    exited = once(this, 'exit')
+    return post.apply(this, args)
+  }
+  try {
+    const r = await extractText(await sample('qt1-khai-sinh-ha-noi.pdf'), 'pdf', OPTS)
+    assert.ok(r.chars > 0, 'a normal file must still be read under the same ceiling')
+    await rejectsWith(extractText(bomb, 'pdf', OPTS), 'bad-file')
+    let timer
+    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('worker still running 1 s after the rejection')), 1000) })
+    await Promise.race([exited, late]).finally(() => clearTimeout(timer))
+  } finally {
+    Worker.prototype.postMessage = post
+    if (previous === undefined) delete process.env.READER_MAX_MEMORY_MB
+    else process.env.READER_MAX_MEMORY_MB = previous
+  }
+})
+
+test('extractText rejects, rather than throws, when its limits are missing', async () => {
+  const pending = extractText(Buffer.from('%PDF-1.7'), 'pdf', {})
+  assert.ok(pending instanceof Promise)
+  await assert.rejects(pending, TypeError)
+  await assert.rejects(extractText(Buffer.from('x'), 'txt', OPTS), TypeError)
 })
 
 test('itemsToLines joins items on one baseline by the width of the gap between them', () => {

@@ -48,16 +48,16 @@ async function pdfPages(data, maxPages) {
   }
 }
 
-async function docxPages(data) {
+export async function docxHtml(data) {
   // Images are dropped: an inline data: URL would be thousands of useless characters in front of the AI.
   const options = { convertImage: mammoth.images.imgElement(() => Promise.resolve({ src: '' })) }
   const { value } = await mammoth.convertToHtml({ buffer: Buffer.from(data.buffer, data.byteOffset, data.byteLength) }, options)
-  return [htmlToLines(value)]
+  return value
 }
 
 async function read({ data, kind, maxPages }) {
   try {
-    const pageLines = kind === 'pdf' ? await pdfPages(data, maxPages) : await docxPages(data)
+    const pageLines = kind === 'pdf' ? await pdfPages(data, maxPages) : [htmlToLines(await docxHtml(data))]
     if (!pageLines.flat().join('').replace(/\s/g, '')) return { ok: false, code: 'no-text', params: {} }
     return { ok: true, pages: pageLines.length, pageLines }
   } catch (e) {
@@ -68,4 +68,5 @@ async function read({ data, kind, maxPages }) {
   }
 }
 
-parentPort.once('message', async (msg) => parentPort.postMessage(await read(msg)))
+// parentPort is null when a test imports this module on the main thread to check docxHtml.
+parentPort?.once('message', async (msg) => parentPort.postMessage(await read(msg)))
