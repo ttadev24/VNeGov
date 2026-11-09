@@ -61,6 +61,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 ### Changed
 - Xưởng: cột Người dân sẽ thấy có hai màn Danh sách và Nộp hồ sơ, đúng chữ trang người dân, kèm dòng thời gian các bước với giờ dự kiến.
+- Kho: `GET /api/packages/preview` và `GET /api/packages/compare` giới hạn 30 lần mỗi phút mỗi người (cả vai Bộ), vì cả hai có thể tải gói từ địa chỉ trong danh mục.
 - Xưởng, chân trang (M05 Đợt 3): thêm nút **Chạy thử** sau **Lưu nháp**, nên ở 390px chân trang thành ba hàng (cao khoảng 170px); dưới 1024px có thêm tab thứ tư «Chạy thử» khi đang chạy thử. Nút ẩn khi khung đọc tài liệu mở
 - Xưởng chia ba cột Nguyên liệu / Thủ tục / Người dân sẽ thấy từ 1024px (M05 Đợt 2); khung đọc tài liệu trải hết chiều rộng khi mở. Từ 1024px đến 1099px lề hai bên của tờ thiết kế thu còn 12px để ba cột vừa
 - Xưởng dưới 1024px (M05 Đợt 2) chia ba tab Nguyên liệu / Thủ tục / Xem trước (mũi tên trái, phải chuyển tab, Home và End về tab đầu và cuối; thủ tục mới mở ở Nguyên liệu, thủ tục đã có ở Thủ tục); chân trang với Quay lại danh sách, Lưu nháp và Xuất bản luôn thấy ở đáy màn hình, kể cả khi khung đọc tài liệu mở; hộp xác nhận ở chân trang đưa tiêu điểm vào lựa chọn an toàn, Esc đóng hộp, đóng thì tiêu điểm về nút đã mở hộp, và tiêu điểm ở lại nút Xuất bản trong lúc xuất bản; Quay lại danh sách hỏi trước cả khi khung đọc tài liệu đang mở và nói rõ sẽ mất gì; rời xưởng thì tiêu điểm về dòng của thủ tục trong danh sách; lỗi của mọi thao tác (mở, lưu, xuất bản, áp dụng lần đọc, tìm điều luật) hiện phía trên các tab và nhận tiêu điểm

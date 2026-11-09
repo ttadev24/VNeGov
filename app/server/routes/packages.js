@@ -28,6 +28,7 @@ import { chainStatus } from '../trust.js'
 
 const enc = encodeURIComponent
 const PUBLIC_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute' } }
+const DOWNLOAD_LIMIT = { rateLimit: { max: 30, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } }
 const CATALOG_COLUMNS = 'code,publisher_id,version,layer,name,effective_from,reviewed,based_on,legislation,sha256,manifest_sha256,chain,fetched_at,file'
 
 const withoutCatalog = ({ catalog: _, ...row }) => row
@@ -145,9 +146,10 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
 
   app.get('/api/packages/updates', designerAny, () => store.updates())
 
-  app.get('/api/packages/preview', designerAny, async (req) => store.preview(codeFrom(req.query.code), refOfText(req.query.target)))
+  // Both may download a package from a catalogue URL and are open to the Bộ role, so each is limited per person.
+  app.get('/api/packages/preview', { ...designerAny, config: DOWNLOAD_LIMIT }, async (req) => store.preview(codeFrom(req.query.code), refOfText(req.query.target)))
 
-  app.get('/api/packages/compare', designerAny, async (req) => store.compare(refOfText(req.query.a), refOfText(req.query.b)))
+  app.get('/api/packages/compare', { ...designerAny, config: DOWNLOAD_LIMIT }, async (req) => store.compare(refOfText(req.query.a), refOfText(req.query.b)))
 
   // Like install, the kind is never taken from the client: this route always upgrades.
   app.post('/api/packages/upgrade', designerOnly, async (req) => {

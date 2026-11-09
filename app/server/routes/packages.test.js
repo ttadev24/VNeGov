@@ -429,6 +429,19 @@ test('compare passes both refs to the store after checking them', async (t) => {
   assert.equal(seen.length, 1)
 })
 
+test('preview and compare download from catalogue URLs, so each allows 30 a minute per person, Bộ included', async (t) => {
+  const store = { ...installStore(), preview: async () => ({ guards: [] }), compare: async () => ({ guards: [] }) }
+  const { call } = await setup(t, { roles: ['designer-bo'], store })
+  for (const url of [
+    `/api/packages/preview?code=${UPGRADE.code}&target=${encodeURIComponent(UPGRADE.target)}`,
+    `/api/packages/compare?a=${encodeURIComponent(REF)}&b=${encodeURIComponent(UPGRADE.target)}`,
+  ]) {
+    const codes = []
+    for (let i = 0; i < 31; i++) codes.push((await call('GET', url)).statusCode)
+    assert.deepEqual([codes[0], codes[29], codes[30]], [200, 200, 429], url)
+  }
+})
+
 test('a client that leaves mid-stream does not stop the install or crash the server', async (t) => {
   let release
   const gate = new Promise((resolve) => { release = resolve })
