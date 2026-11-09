@@ -568,7 +568,9 @@ export default function DesignerPage() {
               {result && <PublishResult rows={publishRows(result, areas)} signer={result.signer} heading={resultHeading} onClose={closeResult} areas={areas} />}
               {/* Also gated on the question: the effect that closes the map runs after paint, a frame too late. */}
               {mapOpen && asking === 'publish' && (
-                <section id="ws-ward-map" ref={wardMap} className="ward-map-panel" aria-labelledby="h-ward-map">
+                // Esc here is Esc in the confirmation it belongs to; the footer then returns focus to «Xuất bản».
+                <section id="ws-ward-map" ref={wardMap} className="ward-map-panel" aria-labelledby="h-ward-map"
+                  onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { e.preventDefault(); setAsking(null) } }}>
                   <h4 id="h-ward-map">Các phường sẽ nhận gói</h4>
                   <WardMap areas={areas} phase="sap-nhan" animate={false} />
                 </section>
