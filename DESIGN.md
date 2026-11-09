@@ -76,6 +76,9 @@ Declare tokens in `app/web/app/globals.css`. UI code uses only these variables, 
   --gradient-warning: linear-gradient(135deg, var(--warning-300), var(--warning-500));
   --gradient-top: linear-gradient(180deg, var(--warning-100), #fff);
 
+  /* 3D character */
+  --character-skin: #eec3a1; /* warm neutral skin of the 3D character only */
+
   /* Roles */
   --background: #fff;
   --foreground: var(--ink-800);
@@ -341,7 +344,7 @@ Also:
 | Screen | How it applies |
 |---|---|
 | Q&A assistant | Tool template; the answer sits in a `.card`, citations are clickable chips, AI text uses `settle` |
-| 3D character | In a `.card` beside the answer, with its state as a chip |
+| 3D character | One `.card` for the whole Q&A page: a sticky right column from 1024px, a strip above the question box below it; state as a chip ([design](docs/design/2026-11-09-nhan-vat-3d-design.md)) |
 | Procedures | Catalogue template; seals for groups, chip above each name |
 | My cases | `.card-soft` rows, progress ring, path of steps, deadline chip |
 | Work queue | Table in a `.card`, deadline clocks readable from a distance, one red action per row |
@@ -387,7 +390,7 @@ Visible text uses no technical terms (BPMN, task, workflow) and no em dashes. Bu
 | Icons | `lucide-react` | 1.70.0 | ISC | To add |
 | Accessible dialogs, menus, tabs, accordions | `radix-ui` | 1.8.1 | MIT | To add |
 | Exit and layout animation, staggered lists | `motion` | 14.9.1 | MIT | To add only if CSS is not enough |
-| 3D character | `three`, with `@react-three/fiber` if a React layer helps | 0.187.0, 9.8.2 | MIT | Decided in the M08 ADR |
+| 3D character | `three`, used directly | 0.187.0 | MIT | [ADR 0017](docs/adr/0017-nhan-vat-3d.md) |
 | View changes | View Transitions API | Platform | | No package |
 
 Excluded: GSAP, because its license is not OSI-approved. Smooth-scroll libraries, because they interfere with keyboard and assistive scrolling.
