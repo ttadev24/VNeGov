@@ -389,7 +389,8 @@ test('the hours rule passes when the deadline has no hours, and flowRules surviv
   assert.equal(ruleMap(defaultFlow('P1D').map((s) => ({ ...s, so_gio: 99 })), 'P1M').hours, true)
   for (const junk of [null, undefined, 7, 'x', {}, [null, 3]]) assert.equal(ruleMap(junk)['step-count'], false)
 })
-test('flowErrors is empty exactly when every flowRules entry is ok', () => {
+// Holds for flows whose steps (codes, names, roles, hours format) and xacMinh are otherwise valid: those errors have no rule of their own.
+test('flowErrors is empty exactly when every flowRules entry is ok, for otherwise valid flows', () => {
   let seed = 7
   const rand = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n }
   const roles = ['mot-cua', 'cong-chuc', 'lanh-dao']
@@ -412,4 +413,14 @@ test('flowErrors is empty exactly when every flowRules entry is ok', () => {
     else invalid++
   }
   assert.ok(valid > 30 && invalid > 30, `valid ${valid}, invalid ${invalid}`)
+})
+
+test('known divergence: a tra-ket-qua code on the sign step is a flowErrors error that no flowRules entry shows', () => {
+  const flow = [
+    { ma: 'tiep-nhan', ten: 'Tiếp nhận', vai: 'mot-cua', so_gio: 1 },
+    { ma: 'tham-dinh', ten: 'Thẩm định', vai: 'cong-chuc', so_gio: 1 },
+    { ma: 'tra-ket-qua', ten: 'Ký duyệt', vai: 'lanh-dao', so_gio: 1 },
+  ]
+  assert.ok(flowRules(flow, 'P1D').every((r) => r.ok))
+  assert.match(flowErrors(flow, 'P1D').join('\n'), /tra-ket-qua/)
 })

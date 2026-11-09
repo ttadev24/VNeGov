@@ -304,7 +304,7 @@ export function flowErrors(flow, processingTime, xacMinh) {
   return errors
 }
 
-// Các luật của luồng dưới dạng danh sách đạt/không đạt cho trang soạn; cùng nguồn với flowErrors nên hai bên không lệch nhau.
+// Các luật hình dạng và tổng giờ của luồng dưới dạng danh sách đạt/không đạt cho trang soạn, cùng nguồn với flowErrors. Không phủ lỗi từng bước (mã, tên, vai sai, dạng giờ), mã tra-ket-qua ở bước ký cuối và nhánh xác minh: flowErrors rỗng khi mọi luật đạt chỉ đúng với luồng mà các phần đó hợp lệ.
 export function flowRules(flow, processingTime) {
   const { sign, wrongFirst, noClerk, lateSteps } = shapeOf(flow)
   const steps = Array.isArray(flow) ? flow : []

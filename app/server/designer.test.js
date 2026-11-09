@@ -615,22 +615,37 @@ test('flow-check reports the step count and the hours of a valid flow', async (t
   assert.equal(over.json().totalHours, 8)
 })
 
-test('flow-check never answers 500 on garbage and refuses oversized input', async (t) => {
+test('flow-check answers a fixed status for each class of garbage input', async (t) => {
   const { call } = await app(t, ['designer'])
-  const bodies = [null, 7, 'x', [], [1, 2], {}, { flow: null }, { flow: 5, processingTime: {} }, { flow: [null, 1, 'a', [], { ma: {}, ten: [], vai: {}, so_gio: {} }, { so_gio: Infinity }], processingTime: ['PT8H'], xacMinh: 'bad' },
-    { flow: FLOW_8H, processingTime: 'PT8H', xacMinh: { vai: {}, so_gio: [], buoc: { a: 1 } } }, { flow: { length: 3 } }, { flow: [[[[[[[[[[1]]]]]]]]]] }]
-  for (const body of bodies) {
-    const res = await call('POST', '/api/designer/flow-check', body)
-    assert.ok(res.statusCode < 500, `${JSON.stringify(body)} gave ${res.statusCode} ${res.body}`)
-  }
-  for (const body of [null, 7, []]) assert.equal((await call('POST', '/api/designer/flow-check', body)).statusCode, 400, JSON.stringify(body))
-  assert.equal((await call('POST', '/api/designer/flow-check', 'x')).statusCode, 415)
-  const big = await call('POST', '/api/designer/flow-check', { flow: Array.from({ length: 51 }, () => ({ ma: 'a', ten: 'B', vai: 'mot-cua', so_gio: 0 })), processingTime: 'PT8H' })
-  assert.equal(big.statusCode, 400)
-  const wide = await call('POST', '/api/designer/flow-check', { flow: [{ ma: 'a', ten: 'x'.repeat(5000), vai: 'mot-cua', so_gio: 0 }], processingTime: 'PT8H' })
-  assert.equal(wide.statusCode, 400)
-  const huge = await call('POST', '/api/designer/flow-check', { flow: Array.from({ length: 100000 }, () => 1), processingTime: 'PT8H' })
-  assert.ok(huge.statusCode >= 400 && huge.statusCode < 500)
-  const bad = await app(t, ['designer']).then(({ call: c }) => c('POST', '/api/designer/flow-check'))
-  assert.ok(bad.statusCode < 500)
+  const status = async (body) => (await call('POST', '/api/designer/flow-check', body)).statusCode
+  const step = { ma: 'a', ten: 'B', vai: 'mot-cua', so_gio: 0 }
+  // Not an object, or over a cap: refused with 400.
+  for (const body of [null, 7, [], [1, 2]]) assert.equal(await status(body), 400, JSON.stringify(body))
+  assert.equal(await status({ flow: Array.from({ length: 51 }, () => step), processingTime: 'PT8H' }), 400)
+  assert.equal(await status({ flow: [{ ...step, ten: 'x'.repeat(5000) }], processingTime: 'PT8H' }), 400)
+  assert.equal(await status({ flow: FLOW_8H, processingTime: 'P'.repeat(5000) }), 400)
+  assert.equal(await status({ flow: FLOW_8H, processingTime: 'PT8H', xacMinh: { vai: 'x'.repeat(5000), so_gio: 1 } }), 400)
+  // Objects with junk inside are answered with errors, never refused or thrown.
+  const junk = [{}, { flow: null }, { flow: 5, processingTime: {} }, { flow: { length: 3 } }, { flow: [[[[[[[[[[1]]]]]]]]]] },
+    { flow: [null, 1, 'a', [], { ma: {}, ten: [], vai: {}, so_gio: {} }, { so_gio: Infinity }], processingTime: ['PT8H'], xacMinh: 'bad' },
+    { flow: FLOW_8H, processingTime: 'PT8H', xacMinh: { vai: {}, so_gio: [], buoc: { a: 1 } } }]
+  for (const body of junk) assert.equal(await status(body), 200, JSON.stringify(body))
+  // Wrong content type and a body over the 32 KB limit never reach the handler.
+  assert.equal(await status('x'), 415)
+  assert.equal(await status({ flow: Array.from({ length: 100000 }, () => 1), processingTime: 'PT8H' }), 413)
+  assert.equal(await status(undefined), 400)
+})
+
+test('flow-check limits each user to 120 requests a minute', async (t) => {
+  const roles = ['designer']
+  const instance = await buildApp({ logger: false,
+    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: header.slice(7), roles, token: 'user' } },
+    bffToken: async () => 'service',
+    gw: async () => [],
+  })
+  t.after(() => instance.close())
+  const as = (user) => instance.inject({ method: 'POST', url: '/api/designer/flow-check', headers: { authorization: `Bearer ${user}` }, payload: { flow: FLOW_8H, processingTime: 'PT8H' } })
+  for (let i = 0; i < 120; i++) assert.equal((await as('user-a')).statusCode, 200, `request ${i + 1}`)
+  assert.equal((await as('user-a')).statusCode, 429)
+  assert.equal((await as('user-b')).statusCode, 200)
 })
