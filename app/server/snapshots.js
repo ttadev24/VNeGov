@@ -46,12 +46,16 @@ function check(file, code, service) {
  * Reads the bundled snapshot of national procedure values, once at app build.
  * Nobody has reviewed or signed these values, so each one says so and none locks a field.
  */
-export function readSnapshots(dir = SNAPSHOT_DIR) {
+export function readSnapshots(dir = SNAPSHOT_DIR, log = console) {
   let files
   try {
     files = readdirSync(dir)
   } catch (e) {
-    if (e.code === 'ENOENT') return new Map()
+    // An image built without the data still serves lookups from held packages, so a missing folder is a warning, not a failure.
+    if (e.code === 'ENOENT') {
+      log.warn({ dir }, 'no snapshot directory, the code lookup has no snapshot values')
+      return new Map()
+    }
     throw e
   }
   const snapshots = new Map()

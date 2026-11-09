@@ -74,8 +74,11 @@ test('every legal basis in a snapshot is in the law store and not replaced', () 
   }
 })
 
-test('a missing directory gives an empty map', (t) => {
-  assert.equal(readSnapshots(join(tmpDir(t), 'none')).size, 0)
+test('a missing directory gives an empty map and one warning', (t) => {
+  const warned = []
+  const dir = join(tmpDir(t), 'none')
+  assert.equal(readSnapshots(dir, { warn: (...args) => warned.push(args) }).size, 0)
+  assert.deepEqual(warned, [[{ dir }, 'no snapshot directory, the code lookup has no snapshot values']])
 })
 
 test('a file whose identifier differs from its name is refused, naming the file', (t) => {
