@@ -22,7 +22,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { kc, api, publicApi, login } from '../../../lib/api.js'
 import { readIntent, saveIntent, clearIntent } from '../../../lib/intent.js'
-import { mergeDraft, domainOf } from '../../../lib/helpers.js'
+import { mergeDraft, domainOf, guestPrefill } from '../../../lib/helpers.js'
+import { becomeGuest, isGuest } from '../../../lib/guest.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import Fields from '../../../components/Fields.js'
 
@@ -41,6 +42,9 @@ export default function ServicesPage() {
   const [story, setStory] = useState('')
   const [note, setNote] = useState('')
   const { busy, error, run: track } = useBusy()
+  const [guestOk, setGuestOk] = useState(false) // the BFF can make guests
+  const [asking, setAsking] = useState(null) // the procedure whose row offers guest or sign-in
+  const guest = kc.authenticated && isGuest(kc.tokenParsed?.preferred_username)
 
   const wardName = areas.find((a) => a.code === wardCode)?.name ?? ''
   const run = (label, fn) => {
@@ -59,7 +63,7 @@ export default function ServicesPage() {
   async function open(service, intent = {}) {
     const text = intent.conversation ?? ''
     setSelected(service)
-    setValues({})
+    setValues(guest ? guestPrefill(service.form, kc.tokenParsed.preferred_username) : {})
     setWardCode(intent.wardCode ?? '')
     setStory(text)
     if (!areas.length) setAreas(await publicApi('/areas'))
@@ -67,11 +71,21 @@ export default function ServicesPage() {
     if (text.trim()) await draft(service, text).catch((e) => setNote(`Không điền sẵn được (${e.message}). Bạn có thể tự nhập.`))
   }
 
+  const intentFor = (service) => ({ serviceCode: service.code, wardCode: null, conversation: '' })
+
   function choose(service) {
     if (kc.authenticated) return run('Đang mở biểu mẫu…', () => open(service))
-    saveIntent({ serviceCode: service.code, wardCode: null, conversation: '' })
+    if (guestOk) return setAsking(service.code)
+    return signIn(service)
+  }
+
+  function signIn(service) {
+    if (service) saveIntent(intentFor(service))
     return login('/thu-tuc')
   }
+
+  // The page reloads into the guest session; the intent opens the chosen form after it.
+  const tryAsGuest = (service) => run('Đang tạo phiên khách…', () => becomeGuest(() => { if (service) saveIntent(intentFor(service)) }))
 
   const submit = (e) => {
     e.preventDefault()
@@ -86,6 +100,7 @@ export default function ServicesPage() {
     run('Đang tải…', async () => {
       // The intent is only meant for the visit that follows a login; a visitor who got here without one starts fresh.
       const intent = kc.authenticated ? readIntent() : null
+      if (!kc.authenticated) setGuestOk((await publicApi('/guest').catch(() => null))?.available === true)
       const list = kc.authenticated ? await api('/services') : await publicApi('/services')
       setServices(list)
       const wanted = intent && list.find((s) => s.code === intent.serviceCode)
@@ -103,7 +118,17 @@ export default function ServicesPage() {
       {!selected ? (
         <>
           {!services.length && !busy && <p>Chưa có thủ tục nào được công bố.</p>}
-          {services.length > 0 && !kc.authenticated && <p className="lead">Bạn có thể xem thủ tục không cần đăng nhập; nộp hồ sơ cần đăng nhập.</p>}
+          {services.length > 0 && !kc.authenticated && !guestOk && <p className="lead">Bạn có thể xem thủ tục không cần đăng nhập; nộp hồ sơ cần đăng nhập.</p>}
+          {services.length > 0 && !kc.authenticated && guestOk && (
+            <div className="guest-box card">
+              <p>Bạn có thể xem thủ tục không cần đăng nhập. Muốn nộp thử một hồ sơ:</p>
+              <div className="actions">
+                <button type="button" className="primary" disabled={!!busy} onClick={() => tryAsGuest()}>Dùng thử với tư cách khách</button>
+                <button type="button" className="link" onClick={() => signIn()}>Đăng nhập</button>
+              </div>
+              <p className="hint">Không nhập thông tin thật; hồ sơ tự xóa sau 24 giờ.</p>
+            </div>
+          )}
           {services.map((s) => (
             <article key={s.code} className="row" data-domain={domainOf(s.code, s.name)}>
               <div>
@@ -111,7 +136,14 @@ export default function ServicesPage() {
                 <h3>{s.name}</h3>
                 {s.documentsRequired.length > 0 && <p className="ai">Giấy tờ: {s.documentsRequired.map((d) => d.name).join('; ')}</p>}
               </div>
-              <button type="button" className="primary" disabled={!!busy} onClick={() => choose(s)}>{kc.authenticated ? 'Tạo hồ sơ' : 'Đăng nhập để tạo hồ sơ'}</button>
+              {asking === s.code ? (
+                <div className="actions">
+                  <button type="button" className="primary" disabled={!!busy} onClick={() => tryAsGuest(s)}>Dùng thử với tư cách khách</button>
+                  <button type="button" className="link" onClick={() => signIn(s)}>Đăng nhập</button>
+                </div>
+              ) : (
+                <button type="button" className="primary" disabled={!!busy} onClick={() => choose(s)}>{kc.authenticated ? 'Tạo hồ sơ' : 'Đăng nhập để tạo hồ sơ'}</button>
+              )}
             </article>
           ))}
         </>
@@ -119,6 +151,7 @@ export default function ServicesPage() {
         <form className="sheet" data-domain={domainOf(selected.code, selected.name)} onSubmit={submit}>
           <h3>{selected.name}</h3>
           {note && <p className="status" role="status">{note}</p>}
+          {guest && <p className="hint">Không nhập thông tin thật; hồ sơ tự xóa sau 24 giờ.</p>}
 
           <div className="assist">
             <label htmlFor="story">Kể ngắn gọn việc cần làm, trợ lý sẽ điền sẵn giúp bạn</label>

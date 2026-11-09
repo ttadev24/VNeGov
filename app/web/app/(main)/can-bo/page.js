@@ -24,6 +24,7 @@ import { fmtDate, citationHref, domainOf } from '../../../lib/helpers.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import Documents from '../../../components/Documents.js'
 import DeadlineClock from '../../../components/DeadlineClock.js'
+import { isGuest } from '../../../lib/guest.js'
 
 // Questions go to the one-stop desk only; the queue and the documents to all three roles.
 const TABS = [
@@ -47,6 +48,7 @@ export default function WardStaffPage() {
   const roles = kc.tokenParsed?.realm_access?.roles ?? []
   const [tab, setTab] = useState('queue')
   const [tasks, setTasks] = useState([])
+  const [hideTrial, setHideTrial] = useState(false) // guests' cases are handled like any other; the filter is off by default
   const [services, setServices] = useState([])
   const [questions, setQuestions] = useState([])
   const [task, setTask] = useState(null)
@@ -123,6 +125,7 @@ export default function WardStaffPage() {
             <form className="sheet" data-domain={domainOf(task.serviceCode, task.process)} onSubmit={(e) => e.preventDefault()}>
               <DeadlineClock {...task.row} />
               <p className="doc-meta">{task.name} · {task.serviceCode} · người nộp {task.initiator}</p>
+              {isGuest(task.initiator) && <span className="stamp" data-status="Dữ liệu thử">DỮ LIỆU THỬ</span>}
               <h3>{task.process}</h3>
               {task.returnReason ? <p className="comment warn">Bước sau trả về: {task.returnReason}</p>
                 : task.lastComment && <p className="comment">Ý kiến trước: {task.lastComment}</p>}
@@ -178,11 +181,15 @@ export default function WardStaffPage() {
           ) : (
             <>
               {!tasks.length && !busy && <p>Không có hồ sơ nào chờ xử lý. <button type="button" className="link" onClick={loadTasks}>Tải lại</button></p>}
-              {tasks.map((t) => (
+              {tasks.some((t) => isGuest(t.initiator)) && (
+                <label className="check"><input type="checkbox" checked={hideTrial} onChange={(e) => setHideTrial(e.target.checked)} /> Ẩn dữ liệu thử</label>
+              )}
+              {tasks.filter((t) => !(hideTrial && isGuest(t.initiator))).map((t) => (
                 <button key={t.id} type="button" className="row as-button" data-domain={domainOf(t.serviceCode, t.title)} disabled={!!busy} onClick={() => open(t)}>
                   <div>
                     <p className="doc-meta">{t.name} · người nộp {t.initiator} · nhận ngày {fmtDate(t.createTime)}</p>
                     <h3>{t.title || serviceName(t.serviceCode)}</h3>
+                    {isGuest(t.initiator) && <span className="stamp" data-status="Dữ liệu thử">DỮ LIỆU THỬ</span>}
                   </div>
                   <DeadlineClock {...t} />
                 </button>

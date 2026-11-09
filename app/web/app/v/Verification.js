@@ -141,6 +141,7 @@ function Result({ doc }) {
   return (
     <section data-status={doc.status}>
       <div className="verdict">{STATUS[doc.status] ?? doc.status}</div>
+      {doc.trial && <p><span className="stamp" data-status="Dữ liệu thử">DỮ LIỆU THỬ</span></p>}
       <dl className="details">{rows.flatMap(([k, v]) => [<dt key={`t-${k}`}>{k}</dt>, <dd key={`d-${k}`}>{v}</dd>])}</dl>
       {/* crypto.subtle only exists in a secure context (HTTPS or localhost), not on a LAN http:// address. */}
       {globalThis.crypto?.subtle ? <Checker expected={doc.pdf_sha256} /> : <div className="assist"><p className="status" role="status">{NO_HASH}</p></div>}

@@ -17,6 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { isGuest, guestLabel } from './guest.js'
 
 const DAY = { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }
 /** ISO date or datetime -> dd/mm/yyyy (the ward's calendar day); '' when missing or invalid. */
@@ -203,4 +204,11 @@ export function valueText(field, value) {
   const text = FIELD_TEXT[field]?.(value)
   if (typeof text === 'string') return text
   return typeof value === 'string' && !FIELD_TEXT[field] ? value : JSON.stringify(value)
+}
+
+// A guest's form starts with a made-up holder, so nobody has to type a real name (design mục 3).
+export function guestPrefill(fields, username) {
+  if (!isGuest(username)) return {}
+  const made = { holderName: guestLabel(username), holderBirthDate: '1990-01-01' }
+  return Object.fromEntries(fields.filter((f) => f.id in made).map((f) => [f.id, made[f.id]]))
 }

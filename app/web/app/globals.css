@@ -241,6 +241,11 @@ form .assist label::before { content: '✨ ' / ''; }
 .stamp[data-status='Đã duyệt'], .stamp[data-status='Hợp lệ'] { background: var(--ok-bg); color: var(--ok); }
 .stamp[data-status='Từ chối'], .stamp[data-status='Đã thu hồi'] { background: var(--danger-bg); color: var(--danger); }
 .stamp[data-status='Cần bổ sung'] { background: var(--warn-bg); color: var(--warn); }
+/* DESIGN.md Status: test data is --info-700 on --info-50, with text and the dot icon. */
+.stamp[data-status='Dữ liệu thử'] { background: var(--info-50); color: var(--info-700); }
+.guest-box { margin: 0 0 1.25rem; display: grid; gap: 0.6rem; }
+.guest-box p { margin: 0; }
+.guest-box .actions { justify-content: flex-start; }
 .pending { flex-shrink: 0; font-size: 0.85rem; font-weight: 600; color: var(--link); padding: 0.4rem 0.9rem; border-radius: var(--pill); background: #fff7ed; }
 .pending::after { content: ' →' / ''; display: inline-block; transition: transform var(--fast) var(--ease); }
 .as-button:hover .pending::after { transform: translateX(3px); }
