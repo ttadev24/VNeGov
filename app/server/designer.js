@@ -41,7 +41,7 @@ const text = (v, min, max) => typeof v === 'string' && v.trim().length >= min &&
 const validOptions = (o) => Array.isArray(o) && o.length >= 2 && o.length <= 20 && new Set(o).size === o.length
   && o.every((x) => text(x, 1, 200) && x === x.trim())
 
-function fieldErrors(fields, issuesCertificate, stepCodes) {
+export function fieldErrors(fields, issuesCertificate, stepCodes) {
   if (!Array.isArray(fields)) return ['Danh sách trường thông tin không hợp lệ']
   const errors = []
   const seen = new Set()
