@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, draftCheckBody, feeText, fieldsAsForm, freshCheck, gateState, hasFlow, isUntouched, fillFromLookup, lookupCode, lookupSummary, offerFeeText, tabAfter } from './workshop.js'
+import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, freshCheck, gateState, hasFlow, isUntouched, fillFromLookup, lookupCode, lookupSummary, offerFeeText, tabAfter } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -421,6 +421,16 @@ test('tabAfter goes to the first and last tab with Home and End', () => {
 
 test('tabAfter ignores every other key', () => {
   for (const key of ['ArrowUp', 'ArrowDown', 'Enter', ' ', 'Tab', 'a']) assert.equal(tabAfter(TABS, 'thu-tuc', key), null)
+})
+
+test('discardQuestion names what leaving would lose', () => {
+  assert.deepEqual(discardQuestion({ dirty: true, reading: null }), { title: 'Bỏ các thay đổi chưa lưu?', note: '' })
+  const reading = discardQuestion({ dirty: false, reading: 'flow' })
+  assert.equal(reading.title, 'Bỏ lần đọc tài liệu đang mở?')
+  assert.match(reading.note, /chưa áp dụng vào bản nháp/)
+  const both = discardQuestion({ dirty: true, reading: 'form' })
+  assert.equal(both.title, 'Bỏ các thay đổi chưa lưu và lần đọc tài liệu đang mở?')
+  assert.equal(both.note, reading.note)
 })
 
 // Same table as CODE_CASES in app/server/designer.test.js (web/ and server/ may not import each other): change both together.

@@ -171,6 +171,15 @@ export function tabAfter(tabs, tab, key) {
   return tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length]
 }
 
+// An open reading holds confirmed and corrected cards that exist nowhere else until they are applied.
+const READING_LOST = 'Các mục đã xác nhận hoặc đã sửa trong khung đọc tài liệu chưa áp dụng vào bản nháp và sẽ mất.'
+
+/** The question asked before leaving the workshop, naming what would be lost: unsaved edits, an open reading, or both. */
+export function discardQuestion({ dirty, reading }) {
+  if (!reading) return { title: 'Bỏ các thay đổi chưa lưu?', note: '' }
+  return { title: dirty ? 'Bỏ các thay đổi chưa lưu và lần đọc tài liệu đang mở?' : 'Bỏ lần đọc tài liệu đang mở?', note: READING_LOST }
+}
+
 // The same cleaning and CODE as app/server/designer.js (web/ and server/ may not import each other): change both together.
 const CODE = /^[a-z0-9.-]{3,40}$/
 const INVISIBLE = /[\u200b-\u200d\u2060\ufeff]/g

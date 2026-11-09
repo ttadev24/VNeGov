@@ -233,7 +233,8 @@ export default function DesignerPage() {
     setApplied(null)
     loadReadings(null)
   }
-  const back = () => (dirty ? setAsking('discard') : close())
+  // An open reading is unsaved work too: its confirmed and corrected cards are not in the draft until applied.
+  const back = () => (dirty || reading !== null ? setAsking('discard') : close())
   useEffect(() => {
     if (s !== null || listFocus.current === null) return
     const left = document.getElementById(`d-row-${listFocus.current}`)
@@ -394,7 +395,7 @@ export default function DesignerPage() {
                   />
                 }
                 preview={<PreviewColumn s={s} />}
-                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} />}
+                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} />}
               />
             </form>
           ) : (
