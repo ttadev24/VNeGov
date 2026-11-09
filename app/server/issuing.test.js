@@ -147,6 +147,16 @@ test('the generic certificate states only what the system knows', () => {
     'Ủy ban nhân dân Phường Sài Gòn xác nhận đã giải quyết thủ tục “Chứng thực bản sao từ bản chính” (mã 2.000815) cho Nguyễn Văn A, sinh ngày 01/01/1990, theo quyết định của người có thẩm quyền.')
 })
 
+test('a control character or line break in the name becomes a space and never splits the generic wording', () => {
+  const body = (name) => genericCertificate({ code: GENERIC.code, name }).body({ holderName: 'Nguyễn Văn A', birth: '01/01/1990', wardName: 'Phường Sài Gòn' })
+  const clean = body('Chứng thực bản sao')
+  for (const name of ['Chứng thực\nbản sao', 'Chứng thực\r\nbản sao', 'Chứng thực\u0000bản sao', 'Chứng thực\u2028bản sao', 'Chứng thực\u2029\tbản sao']) {
+    const text = body(name)
+    assert.equal(text, clean, JSON.stringify(name))
+    assert.doesNotMatch(text, /[\p{Cc}\u2028\u2029]/u, JSON.stringify(name))
+  }
+})
+
 test('a service with its own wording keeps it, any other gets the generic one', () => {
   assert.equal(certificateFor('1.004873', 'x'), CERTIFICATES['1.004873'])
   assert.equal(certificateFor('2.000815', 'Tên').title, GENERIC_TITLE)

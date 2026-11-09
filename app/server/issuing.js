@@ -45,10 +45,13 @@ export const CERTIFICATES = {
 
 export const GENERIC_TITLE = 'GIẤY KẾT QUẢ GIẢI QUYẾT THỦ TỤC HÀNH CHÍNH'
 
+// A designer can publish any name; a line break in it would split the sentence inside the quotes on the page.
+const oneLine = (text) => String(text).replace(/[\p{Cc}\u2028\u2029]+/gu, ' ')
+
 export const genericCertificate = ({ code, name }) => ({
   title: GENERIC_TITLE,
   body: ({ holderName, birth, wardName }) =>
-    `Ủy ban nhân dân ${wardName} xác nhận đã giải quyết thủ tục “${name}” (mã ${code}) cho ${holderName}, sinh ngày ${birth}, theo quyết định của người có thẩm quyền.`,
+    `Ủy ban nhân dân ${wardName} xác nhận đã giải quyết thủ tục “${oneLine(name)}” (mã ${code}) cho ${holderName}, sinh ngày ${birth}, theo quyết định của người có thẩm quyền.`,
 })
 
 export const certificateFor = (code, name) => CERTIFICATES[code] ?? genericCertificate({ code, name })
