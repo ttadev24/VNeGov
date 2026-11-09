@@ -33,7 +33,7 @@ Tiêu chí kiểm được:
 2. Bước mới nhận mã do máy sinh từ tên, bước đã có không đổi mã khi đổi tên. Bước bị xoá mà nhánh xác minh đang gắn vào thì nhánh quay về mặc định và nói rõ.
 3. Một thủ tục bất kỳ bật «Cấp giấy» đều ra được giấy kết quả: thủ tục không có lời văn riêng dùng mẫu tổng quát chỉ khẳng định điều hệ thống biết chắc. 1.004873 giữ nguyên lời văn cũ.
 4. Nút «Xem giấy mẫu» trong Xưởng mở PDF mẫu (chưa ký, ghi rõ «BẢN XEM TRƯỚC») do máy chủ dựng bằng cùng mã dựng giấy thật.
-5. Nút «Chạy thử» mở bảng chạy thử chạy hoàn toàn trong trình duyệt: nhập giá trị mẫu cho biểu mẫu, đi từng bước theo vai với các quyết định đúng luật, thấy giờ đã dùng so với hạn, thấy kết cục và (nếu có cấp giấy) giấy mẫu. Không gọi API ghi nào, không tạo hồ sơ, không dùng Flowable.
+5. Nút «Chạy thử» mở bảng chạy thử chạy hoàn toàn trong trình duyệt: nhập giá trị mẫu cho biểu mẫu, đi từng bước theo vai với các quyết định đúng luật, thấy giờ đã dùng so với hạn, thấy kết cục và (nếu có cấp giấy) giấy mẫu. Không gọi API ghi nào, không tạo hồ sơ, không dùng Flowable. (Đính chính sau khi làm xong: chỉ nút «Xem giấy mẫu» gửi tên, mã thủ tục và số tháng tới máy chủ, để dựng PDF không ghi sổ.)
 6. Luật quyết định của chạy thử khớp luật máy chủ (`decisionsOf`, đích `targets`) bằng bảng ca dùng chung trong test hai phía.
 
 ## 2. Quyết định thiết kế
@@ -71,7 +71,7 @@ Tiêu chí kiểm được:
 
 - **Mô-đun thuần** `web/lib/flowSim.js` (+ test): nhân bản `decisionsOf` và `targets` của máy chủ (chú thích «change both together»), bảng ca chung `SIM_CASES` ở cả `flowSim.test.js` và `flow.test.js`. API: `start(draft)`, `options(state)` (các quyết định hợp lệ của bước hiện tại), `step(state, decision, hoursUsed)`, `summary(state)`. Trạng thái là dữ liệu thường, không gọi mạng.
 - **Đi theo vai**: Một cửa nhận → (ghi chú AI: bỏ qua) → các bước khai báo → ký → (cấp giấy nếu bật) → Một cửa trả. Quyết định: `chuyen-tiep`, `tra-ve` (về bước trước), `tra-lai` (bổ sung), `tu-choi`, `xac-minh` (nhánh), `duyet`, `da-tra`. Kết cục: «Đã trả kết quả» hoặc «Bị từ chối», kèm tổng giờ so với hạn.
-- **Giao diện** `TryRun.js`: bảng mở từ nút «Chạy thử» ở chân trang (sau «Lưu nháp»), hiện dưới dạng tab thứ tư «Chạy thử» ở dưới 1024px và vùng trải rộng trên màn lớn (cùng mẫu `.workshop-reader`). Đầu bảng có dòng cố định: «Chạy thử trong trình duyệt. Không tạo hồ sơ thật, không gửi gì tới máy chủ.» Bước hiện tại hiện tên, vai («Một cửa», «Công chức», «Lãnh đạo»; không lộ chữ BPMN), các nút quyết định, ô «Giờ đã dùng» (bội 0,5). Có dòng nhật ký các bước đã đi, một vùng thông báo duy nhất.
+- **Giao diện** `TryRun.js`: bảng mở từ nút «Chạy thử» ở chân trang (sau «Lưu nháp»), hiện dưới dạng tab thứ tư «Chạy thử» ở dưới 1024px và vùng trải rộng trên màn lớn (cùng mẫu `.workshop-reader`). Đầu bảng có dòng cố định: «Chạy thử trong trình duyệt. Không tạo hồ sơ thật, không gửi gì tới máy chủ.» Sau khi làm xong, đính chính: chỉ nút «Xem giấy mẫu» gửi tên, mã thủ tục và số tháng tới máy chủ để dựng PDF; dòng cố định đã ghi đúng điều đó. Bước hiện tại hiện tên, vai («Một cửa», «Công chức», «Lãnh đạo»; không lộ chữ BPMN), các nút quyết định, ô «Giờ đã dùng» (bội 0,5). Có dòng nhật ký các bước đã đi, một vùng thông báo duy nhất.
 - **Biểu mẫu mẫu**: dùng lại `fieldsAsForm` và `<Fields>` thật, có giá trị mẫu điền sẵn theo kiểu trường; ô tệp là chọn tên giả, không gọi `uploadFile`.
 - **Luồng sai**: chạy thử vẫn chạy được nhưng hiện đầu bảng dải «Luồng này chưa qua rào chắn» liệt kê lỗi từ `flow-check`; không bao giờ báo thành công khi luồng đỏ.
 

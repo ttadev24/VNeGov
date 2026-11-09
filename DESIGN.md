@@ -445,7 +445,7 @@ Tab order follows the column order, then the footer.
 - A refusal shows "Chưa dựng được giấy mẫu: …" under the button in `--brand-600`, announced once (`role="alert"`), without moving focus.
 - "Đang dựng giấy mẫu…" and "Đã dựng giấy mẫu" are spoken only by the button pressed last (see Live regions); inside the trial run they go to the run's status line.
 
-**Live regions.** The workshop has these polite live regions and no others, at most six at a time:
+**Live regions.** The workshop has these polite live regions and no others, at most six at a time (the reading frame's two are counted separately below):
 
 1. the hidden copy of the footer's barrier line;
 2. `.flow-said`, under the flow steps;
@@ -454,7 +454,7 @@ Tab order follows the column order, then the footer.
 5. the signer line in the publish confirmation, while that is open;
 6. the hidden status line of the sample certificate pressed last. Only that one instance carries `role="status"`; the others keep their words as plain hidden text. The sample in the trial run has none of its own.
 
-The page's notice and busy lines above the workshop, and the reading frame's own polite line while a document is read, are outside the workshop and not counted here. Errors use `role="alert"` and are not part of this list.
+The page's notice and busy lines above the workshop are outside it and not counted here. The reading frame is not outside: it sits inside `.workshop[data-reading]` and has two polite regions of its own, the visually hidden line that says each card as it is read and the notice after it (`aria-live="polite"`), and the rules block over the result (`role="status"`), which is live only once the reading is done. While the frame is open the three columns are `hidden`, so their regions say nothing, and the trial run cannot be open: the cap of six holds, but the list above is not the whole set. Errors use `role="alert"` and are not part of this list.
 
 **Reading frame open.** `.workshop[data-reading]` hides the three columns with `hidden` (they stay in the DOM) and the reading frame of the Source comparison section spans the full width, so each half has room. `--reader-offset` then also adds `--foot-h`, so neither pane sits under the footer. Closing the frame returns focus to the button that opened it in the left column.
 
