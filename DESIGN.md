@@ -215,6 +215,8 @@ The signature element: a 56px disc with a raised face, an inner ring and a heavy
 - **Bar:** 6px, pill, `--ink-100` track, `--brand-500` or status color value.
 - **Checklist:** icon, label and `0/2` count on each row. Use it for missing documents and steps.
 - **Path:** numbered seals joined by a curved line, for the steps of a procedure. On phones it becomes a vertical list.
+  - **Case path** (`.step-path`, an ordered list inside "My cases"): one item per step, `.step-path__item[data-state]` with a 36px numbered seal (`.step-path__seal`) and a state in words (`.step-path__state`) next to an icon, so colour is never the only signal. `done`: "Đã xong", ✓, `--ink-500`. `now`: "Đang ở đây", ●, seal filled `--brand-500` with white number, `aria-current="step"`. `todo`: "Chưa tới", ○, `--ink-500`. `stop`: "Không được duyệt", ✕, `--warning-800` on `--warning-50`. A vertical list on phones and in older-user mode (rows at least 56px high, 20px text there); a row joined by the curved line from 768px in the normal layout.
+  - **Deadline line** (`.deadline-line[data-state]`): one sentence above the path, such as "Dự kiến xong trước 15:00 ngày 12/11. Còn 5 giờ làm việc". `sap-het` uses `--warning-800` and adds "Sắp tới hạn"; `qua-han` uses `--brand-500` and says "Đã quá hạn, cán bộ đang xử lý"; each has its words. A case that waits for the citizen shows no deadline, only that the waiting time does not count.
 - **Deadline clock:** a Figure with a status chip, readable from a distance.
 
 ### Other patterns
@@ -479,7 +481,7 @@ Also:
 | Q&A assistant | Tool template; the answer sits in a `.card`, citations are clickable chips, AI text uses `settle` |
 | 3D character | One `.card` for the whole Q&A page: a sticky right column from 1024px, a strip above the question box below it; state as a chip ([design](docs/design/2026-11-09-nhan-vat-3d-design.md)) |
 | Procedures | Catalogue template; seals for groups, chip above each name. Signed out: a guest box above the list (one primary button "Dùng thử với tư cách khách", a sign-in link, one test-data sentence) ([design](docs/design/2026-11-09-tai-khoan-khach-design.md)) |
-| My cases | `.card-soft` rows, progress ring, path of steps, deadline chip; a guest's rows carry the "Dữ liệu thử" status |
+| My cases | `.card-soft` rows, progress ring, path of steps, deadline chip; a guest's rows carry the "Dữ liệu thử" status. A "Xem tiến độ" button (`aria-expanded`) opens the case path in place; several cases can be open together ([design](docs/design/2026-11-09-tien-do-ho-so-design.md)) |
 | Work queue | Table in a `.card`, deadline clocks readable from a distance, one red action per row |
 | Service workshop | Three columns in an app frame, seals as flow steps, time budget bar in status colors |
 | Procedure store | Card grid of packages, chips for signer and review |
