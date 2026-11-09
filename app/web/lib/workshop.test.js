@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, freshCheck, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, offerFeeText, tabAfter } from './workshop.js'
+import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, freshCheck, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, offerFeeText, publishRows, signatureShown, tabAfter, wardsText } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -709,4 +709,63 @@ test('lookupQuestion names the source of a fill and what opening an existing row
   assert.equal(lookupQuestion('fill', { code: '1.000894', lookup: lookupOf({ source: 'constructor' }) }).title, 'Thay các ô đã nhập bằng giá trị từ kết quả tra mã?')
   assert.equal(lookupQuestion('publish', { code: '1.000894', lookup: lookupOf() }), null)
   assert.equal(lookupQuestion('fill', null), null)
+})
+
+const published = (extra = {}) => ({
+  code: '1.000894', processKey: 'k', ref: '1.000894/hcm@1.0.0', file: '1.000894-hcm-1.0.0.tar.gz', sha256: `sha256:${'a'.repeat(64)}`,
+  basedOn: '1.000894/quoc-gia@1.0.0', signer: { status: 'dau-van-tay', fingerprint: 'ab' }, ...extra,
+})
+
+test('wardsText names the ward count only when there is one', () => {
+  assert.equal(wardsText([{ code: '1' }, { code: '2' }, { code: '3' }]), 'Xuất bản cho 3 phường')
+  assert.equal(wardsText([{ code: '1' }]), 'Xuất bản cho 1 phường')
+  // An empty list is never «cho 0 phường»: nothing is claimed.
+  for (const none of [[], null, undefined, 'x', {}, { length: 168 }]) assert.equal(wardsText(none), 'Xuất bản')
+})
+
+test('publishRows lists the package, the file with its link, the hash, the base and the wards', () => {
+  assert.deepEqual(publishRows(published(), [{}, {}]), [
+    { label: 'Gói', value: '1.000894/hcm@1.0.0' },
+    { label: 'Tệp', value: '1.000894-hcm-1.0.0.tar.gz', href: '/packages/1.000894-hcm-1.0.0.tar.gz' },
+    { label: 'Mã băm', value: `sha256:${'a'.repeat(64)}` },
+    { label: 'Dựa trên', value: '1.000894/quoc-gia@1.0.0' },
+    { label: 'Số phường nhận', value: '2 phường' },
+  ])
+})
+
+test('publishRows is null unless the answer carries a file and a sha256', () => {
+  assert.equal(publishRows(published({ sha256: undefined }), []), null)
+  assert.equal(publishRows(published({ sha256: '' }), []), null)
+  assert.equal(publishRows(published({ file: undefined }), []), null)
+  assert.equal(publishRows(published({ sha256: { not: 'a string' } }), []), null)
+  for (const empty of [null, undefined, {}, [], 'ok']) assert.equal(publishRows(empty, []), null)
+})
+
+test('publishRows says so when there is no national base or no ward list', () => {
+  const rows = publishRows(published({ basedOn: null }), null)
+  assert.equal(rows.find((r) => r.label === 'Dựa trên').value, 'Không có lớp quốc gia')
+  assert.equal(rows.find((r) => r.label === 'Số phường nhận').value, 'Chưa đọc được danh sách phường')
+  assert.equal(publishRows(published(), []).find((r) => r.label === 'Số phường nhận').value, 'Chưa đọc được danh sách phường')
+  assert.equal(publishRows(published({ ref: undefined }), []).find((r) => r.label === 'Gói').value, '—')
+})
+
+test('publishRows links only a file name that is safe in a path', () => {
+  for (const file of ['../x.tar.gz', 'a/b.tar.gz', 'a b.tar.gz', '1.0.zip', '.tar.gz', 'x.tar.gz?y=1', 'x.tar.gz#', 'javascript:alert(1).tar.gz']) {
+    const row = publishRows(published({ file }), []).find((r) => r.label === 'Tệp')
+    assert.equal(row.value, file)
+    assert.equal(row.href, undefined, file)
+  }
+  assert.equal(publishRows(published({ file: '2.000815-dong-nai-1.0.0.tar.gz' }), []).find((r) => r.label === 'Tệp').href, '/packages/2.000815-dong-nai-1.0.0.tar.gz')
+})
+
+test('publishRows only ever returns strings to render', () => {
+  const rows = publishRows(published({ ref: { a: 1 }, basedOn: { a: 1 } }), [])
+  for (const r of rows) assert.equal(typeof r.value, 'string')
+})
+
+test('signatureShown accepts only the two shapes SignatureBlock can draw', () => {
+  assert.equal(signatureShown({ status: 'dau-van-tay', fingerprint: 'ab' }), true)
+  assert.equal(signatureShown({ status: 'chung-thu', cn: 'Sở', chain: ['Sở', 'Gốc'], notAfter: '2027-01-01' }), true)
+  for (const bad of [null, undefined, {}, 'x', { status: 'dau-van-tay' }, { status: 'chung-thu', cn: 'Sở' }, { status: 'chung-thu', chain: ['a'] },
+    { status: 'chung-thu', cn: 'Sở', chain: 'a' }, { status: 'khac', fingerprint: 'ab' }]) assert.equal(signatureShown(bad), false)
 })

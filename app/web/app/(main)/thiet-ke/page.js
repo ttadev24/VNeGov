@@ -19,11 +19,11 @@
 // ============================================================================
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { kc, api, login } from '../../../lib/api.js'
+import { kc, api, login, publicApi } from '../../../lib/api.js'
 import { fmtDate, moved, domainOf } from '../../../lib/helpers.js'
 import { mergeApplied, provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
-import { blank, budgetLines, draftCheckBody, fillFromLookup, gateState, hasFlow, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion } from '../../../lib/workshop.js'
+import { blank, budgetLines, draftCheckBody, fillFromLookup, gateState, hasFlow, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, publishRows } from '../../../lib/workshop.js'
 import { checkMessage, currentCheck, shownFlowErrors, withBranchStep, withOptional } from '../../../lib/workshopFlow.js'
 import { useFlowCheck } from '../../../lib/useFlowCheck.js'
 import { JURISDICTIONS, ON_FORM, DocumentList, FieldList, Locked, edited, labelOf, numberOf, same, shown } from './FormParts.js'
@@ -32,6 +32,7 @@ import { Applied, FIELDS_CHANGED, MadeFrom, Provenance, ReadButton, UNIT, applie
 import { BuildColumn, IngredientsColumn, Workshop } from './Workshop.js'
 import { PreviewColumn } from './Preview.js'
 import { WorkshopFooter } from './WorkshopFooter.js'
+import { PublishResult } from './PublishResult.js'
 
 const STATUS = { 'xuat-ban': 'Đã xuất bản', nhap: 'Bản nháp' }
 
@@ -56,7 +57,11 @@ export default function DesignerPage() {
   const [asked, setAsked] = useState(null) // { code, lookup }: a lookup's answer waiting on the footer question
   const [lookupError, setLookupError] = useState(null) // { code, message }: shown next to the code, not in the page's error box
   const [reveal, setReveal] = useState(null) // { tab, focus }: a tab to show below 1024px, and what to focus there
+  const [areas, setAreas] = useState(undefined) // the instance's wards from /public/areas: undefined while loading, null when unreadable
+  const [result, setResult] = useState(null) // the last publish answer that carried a file and a sha256, for the procedure on screen
   const lookupCall = useRef(null) // the AbortController of the lookup in flight
+  const resultHeading = useRef(null)
+  const opened = useRef(0) // counts procedures opened or left, so a publish answer is shown only where it was asked
   const appliedBox = useRef(null)
   const errorBox = useRef(null)
   const [failures, setFailures] = useState(0)
@@ -123,6 +128,8 @@ export default function DesignerPage() {
 
   const edit = (row) => run('Đang mở…', async () => {
     stopLookup()
+    opened.current++
+    setResult(null)
     // The workshop mounts again on the next open: a reveal left over would pick its tab and focus.
     setReveal(null)
     setLooked(null)
@@ -194,11 +201,24 @@ export default function DesignerPage() {
 
   const publishNow = () => run('Đang xuất bản…', async () => {
     setAsking(null)
+    // A refusal never leaves an earlier success on screen beside its error.
+    setResult(null)
+    const turn = opened.current
     const { identifier: code } = await save()
-    const { ref } = await api(`/designer/services/${encodeURIComponent(code)}/publish`, { method: 'POST' })
-    setNotice(`Đã xuất bản thủ tục ${code} thành gói ${ref}. Người dân có thể hỏi và nộp hồ sơ ngay.`)
+    const answer = await api(`/designer/services/${encodeURIComponent(code)}/publish`, { method: 'POST' })
+    const ref = typeof answer?.ref === 'string' ? answer.ref : null
+    const complete = publishRows(answer, null) !== null
+    setNotice(`Đã xuất bản thủ tục ${code}${ref ? ` thành gói ${ref}` : ''}. Người dân có thể hỏi và nộp hồ sơ ngay.${complete ? '' : ' Máy chủ chưa trả đủ tên tệp và sha256 của gói nên chưa hiện bảng kết quả.'}`)
+    // The save and the publish are awaited: the person may have left this procedure meanwhile, and the table is its own.
+    if (complete && turn === opened.current) setResult(answer)
     setRows(await api('/designer/services'))
   })
+  useEffect(() => { if (result) resultHeading.current?.focus() }, [result])
+  // The heading holding focus goes away with the panel, so focus returns to the button that made it.
+  const closeResult = () => {
+    setResult(null)
+    ;(document.getElementById('d-publish') ?? heading.current).focus()
+  }
 
   /**
    * The reader's apply runs under the page's busy state, so the list, "Quay lại danh sách" and "Lưu nháp" wait for it.
@@ -256,6 +276,8 @@ export default function DesignerPage() {
   const listFocus = useRef(null)
   function close() {
     stopLookup()
+    opened.current++
+    setResult(null)
     setReveal(null)
     setLooked(null)
     setAsked(null)
@@ -405,6 +427,8 @@ export default function DesignerPage() {
 
   useEffect(() => {
     if (!kc.authenticated) return
+    // shortcut: read once per page load; a list that failed to load keeps the plain «Xuất bản» until the page is reloaded.
+    publicApi('/areas').then(setAreas, () => setAreas(null))
     const linked = linkedCode(location.search)
     if (new URLSearchParams(location.search).has('ma')) history.replaceState(null, '', location.pathname)
     let list = null
@@ -434,6 +458,7 @@ export default function DesignerPage() {
             // Enter in a field must never publish: submit does nothing; publishing is a button plus a confirmation.
             <form className="sheet designer" onSubmit={(e) => e.preventDefault()}>
               <h3>{isNew ? 'Thủ tục mới' : s.name}</h3>
+              {result && <PublishResult rows={publishRows(result, areas)} signer={result.signer} heading={resultHeading} onClose={closeResult} />}
               <Workshop isNew={isNew} reading={reading} reveal={reveal} reader={reading && readerFor(reading, s, () => openReader(null), applyReading(reading))}
                 ingredients={
                   <IngredientsColumn
@@ -611,7 +636,7 @@ export default function DesignerPage() {
                   />
                 }
                 preview={<PreviewColumn s={s} />}
-                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking}
+                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} areas={areas}
                   lookup={{ question: lookupQuestion(asking, asked), go: lookupGo }} />}
               />
             </form>

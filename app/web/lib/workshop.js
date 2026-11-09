@@ -286,3 +286,36 @@ export function lookupFailure(error) {
   if (text && !/^Lỗi \d+$/.test(text)) return text
   return error.status >= 500 ? 'Máy chủ đang bận hoặc tạm dừng, thử lại sau ít phút.' : `Chưa tra được mã (lỗi ${error.status}).`
 }
+
+/** The publish button's words: the real ward count of this instance, or no number when the list is empty or unread. */
+export function wardsText(areas) {
+  return Array.isArray(areas) && areas.length > 0 ? `Xuất bản cho ${areas.length} phường` : 'Xuất bản'
+}
+
+const text = (v) => (typeof v === 'string' && v.trim() !== '' ? v : null)
+// Package files are named <code>-<publisher>-<version>.tar.gz; anything else is shown as text, never put in an address.
+const SAFE_PACKAGE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,200}\.tar\.gz$/
+
+/**
+ * The rows of the publish result panel, or null when the answer lacks the file or the sha256: an empty or partial answer
+ * is never shown as a published package. Every value is a string, so the panel renders text nodes only.
+ */
+export function publishRows(result, areas) {
+  const file = text(result?.file)
+  const sha256 = text(result?.sha256)
+  if (!file || !sha256) return null
+  const wards = Array.isArray(areas) && areas.length > 0 ? `${areas.length} phường` : 'Chưa đọc được danh sách phường'
+  return [
+    { label: 'Gói', value: text(result.ref) ?? '—' },
+    { label: 'Tệp', value: file, ...(SAFE_PACKAGE_FILE.test(file) ? { href: `/packages/${file}` } : {}) },
+    { label: 'Mã băm', value: sha256 },
+    { label: 'Dựa trên', value: text(result.basedOn) ?? 'Không có lớp quốc gia' },
+    { label: 'Số phường nhận', value: wards },
+  ]
+}
+
+/** Whether the signer of a publish answer has what SignatureBlock reads; it throws on a missing chain. */
+export function signatureShown(signer) {
+  if (signer?.status === 'dau-van-tay') return text(signer.fingerprint) !== null
+  return signer?.status === 'chung-thu' && text(signer.cn) !== null && Array.isArray(signer.chain)
+}

@@ -19,7 +19,7 @@
 // ============================================================================
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { fmtDate } from '../../../lib/helpers.js'
+import { fmtDate } from '../lib/helpers.js'
 
 // Every status is a word and a symbol: colour alone is not enough.
 export function Chip({ tone, mark, children }) {

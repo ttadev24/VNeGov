@@ -26,7 +26,7 @@ import { fmtDate, fmtDateTime, domainOf } from '../../../lib/helpers.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import Compare from './Compare.js'
 import InstallDialog from './InstallDialog.js'
-import { Chip, RevocationChip, SignerConfirm } from './SignatureBlock.js'
+import { Chip, RevocationChip, SignerConfirm } from '../../../components/SignatureBlock.js'
 import { FingerprintCheck, TrustDialog } from './TrustDialog.js'
 
 const TABS = [['find', 'Tìm gói'], ['installed', 'Đã cài'], ['updates', 'Cập nhật'], ['sources', 'Nguồn']]

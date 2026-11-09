@@ -20,7 +20,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { fmtDate } from '../../../lib/helpers.js'
-import { discardQuestion } from '../../../lib/workshop.js'
+import { discardQuestion, wardsText } from '../../../lib/workshop.js'
 import { heldGate } from '../../../lib/workshopFlow.js'
 
 const GLYPH = { ok: '✓', bad: '✕', info: '!' }
@@ -47,7 +47,7 @@ function Barrier({ gate, checking }) {
  * opener disappears with it, so focus is moved by hand both ways; and while an action runs the buttons are only
  * aria-disabled, because a disabled button cannot hold focus and «Xuất bản» keeps it through a publish.
  */
-export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNow, close, back, saveDraft, dirty, reading, gate, checking, lookup }) {
+export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNow, close, back, saveDraft, dirty, reading, gate, checking, lookup, areas }) {
   const foot = useRef(null)
   const safe = useRef(null)
   const publishButton = useRef(null)
@@ -114,7 +114,7 @@ export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNo
       {!asking && (
         <div className="choices">
           <button type="button" className="secondary" {...off} onClick={idle(() => saveDraft())}>Lưu nháp</button>
-          <button ref={publishButton} type="button" className="primary" {...off} onClick={idle(() => setAsking('publish'))}>Xuất bản</button>
+          <button id="d-publish" ref={publishButton} type="button" className="primary" {...off} onClick={idle(() => setAsking('publish'))}>{wardsText(areas)}</button>
         </div>
       )}
     </div>
