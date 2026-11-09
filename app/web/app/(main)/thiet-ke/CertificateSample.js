@@ -25,13 +25,14 @@ import { checkMessage } from '../../../lib/workshopFlow.js'
 
 /**
  * The button that opens the server-built sample of the certificate this draft would issue (unsigned, marked as a
- * preview). It is keyed by the procedure's code: opening another procedure, or retyping the code, drops the answer in
- * flight and the link built for the old one, so a late PDF never sits beside a different service. The blob URL is
+ * preview). It is keyed by what the server reads (name, code, months): opening another procedure or editing any of the
+ * three drops the answer in flight and the link built for the old draft, in every place a sample is shown, so a late or
+ * old PDF never sits beside a different draft. The blob URL is
  * revoked when the next sample is built and when the component leaves. `onStatus`, when given, takes the words the
  * button would speak, for an area that already has its one polite line (the trial run).
  */
 export function CertificateSample({ s, hint, onStatus }) {
-  return <Sample key={typeof s.identifier === 'string' ? s.identifier : ''} s={s} hint={hint} onStatus={onStatus} />
+  return <Sample key={JSON.stringify(certificatePreviewBody(s))} s={s} hint={hint} onStatus={onStatus} />
 }
 
 // The sample pressed last is the only one that speaks, so two buttons on one screen never hold two polite regions.
