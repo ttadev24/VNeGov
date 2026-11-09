@@ -39,29 +39,27 @@ const titleOf = (item) => TITLES[item.kind]?.(item.value) ?? ''
 // The verification branch is extra to the steps, so it is neither numbered nor counted as one.
 const counted = (item) => item.kind !== 'branch'
 
-// The legal limit in hours comes from the server, which owns the working-day calendar.
-function useLimitHours(processingTime) {
-  const [limit, setLimit] = useState({ hours: null, error: null })
-  useEffect(() => {
-    let live = true
-    api('/designer/flow-check', { method: 'POST', body: { flow: [], processingTime } })
-      .then((r) => live && setLimit({ hours: r.limitHours ?? null, error: null }))
-      .catch((e) => live && setLimit({ hours: null, error: readerHttpMessage(e) }))
-    return () => { live = false }
-  }, [processingTime])
-  return limit
+const NO_LIMIT = { hours: null, error: null, ready: false }
+// The legal limit in hours comes from the server, which owns the working-day calendar; the empty flow only asks for it.
+const limitOf = (processingTime) => api('/designer/flow-check', { method: 'POST', body: { flow: [], processingTime } })
+  .then((r) => ({ hours: r.limitHours ?? null, error: null, ready: true }))
+  .catch((e) => ({ hours: null, error: readerHttpMessage(e), ready: true }))
+
+function announcement(item, number, unit) {
+  return item.kind === 'branch' ? 'Đã đọc nhánh xác minh' : `Đã đọc ${unit} ${number}: ${titleOf(item)}`
 }
 
-function HoursBar({ items, limit }) {
+function HoursBar({ items, limit, done }) {
   const total = totalHours(keptFlow(items, {}))
   const over = limit.hours != null && total > limit.hours
   const share = limit.hours ? Math.min(100, (total / limit.hours) * 100) : 0
   const tone = over ? 'bad' : 'ok'
   let sentence = `Tổng ${hours(total)} giờ`
   if (limit.hours != null) sentence += ` trên ${hours(limit.hours)} giờ cho phép`
-  else sentence += limit.error ? `; chưa lấy được thời hạn: ${limit.error}` : '; thời hạn chưa quy ra giờ được'
+  else if (limit.ready) sentence += limit.error ? `; chưa lấy được thời hạn: ${limit.error}` : '; thời hạn chưa quy ra giờ được'
   return (
-    <div className="reader-rules" role="status" aria-live="polite">
+    // Announced once, when the reading is done, not at every streamed step.
+    <div className="reader-rules" role={done ? 'status' : undefined} aria-live={done ? 'polite' : 'off'}>
       <div className="reader-bar" data-tone={tone} aria-hidden="true"><span style={{ width: `${share}%` }} /></div>
       <p className="reader-total">
         <span>{sentence}</span>
@@ -85,7 +83,7 @@ function Card({ item, number }) {
   )
 }
 
-function Drop({ kind, setKind, file, choose, error, onRead }) {
+function Drop({ kind, setKind, file, choose, error, onRead, zone }) {
   const picker = useRef(null)
   const [over, setOver] = useState(false)
   const open = () => picker.current.click()
@@ -101,7 +99,7 @@ function Drop({ kind, setKind, file, choose, error, onRead }) {
         ))}
       </fieldset>
       <div
-        className="reader-drop" data-over={over || undefined} tabIndex={0} aria-labelledby="reader-drop-say" aria-describedby="reader-drop-limit reader-drop-error"
+        ref={zone} className="reader-drop" data-over={over || undefined} role="button" tabIndex={0} aria-labelledby="reader-drop-say" aria-describedby="reader-drop-limit reader-drop-error"
         onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open() } }}
         onDragOver={(e) => { e.preventDefault(); setOver(true) }}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false) }}
@@ -145,6 +143,9 @@ function Tabs({ tab, setTab }) {
 
 /** "Đọc từ tài liệu": drop a PDF or Word file, then watch its text and the items the AI reads from it stream in. */
 export default function DocReader({ kind: initialKind, code, context, onClose }) {
+  const zone = useRef(null)
+  const heading = useRef(null)
+  const [limit, setLimit] = useState(NO_LIMIT)
   const [state, dispatch] = useReducer(reduce, READER_IDLE)
   const [kind, setKind] = useState(initialKind)
   const [readKind, setReadKind] = useState(initialKind)
@@ -154,7 +155,6 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
   const shownResult = useRef(false)
   // Each reading gets a number; lines of a reading that was replaced or stopped are dropped.
   const run = useRef({ id: 0, controller: null })
-  const limit = useLimitHours(context.processingTime)
 
   const stop = () => {
     run.current.id += 1
@@ -162,6 +162,17 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
     run.current.controller = null
   }
   useEffect(() => stop, [])
+
+  // A file dropped beside the area would open in the tab and lose the unsaved draft.
+  useEffect(() => {
+    const keep = (e) => e.preventDefault()
+    window.addEventListener('dragover', keep)
+    window.addEventListener('drop', keep)
+    return () => {
+      window.removeEventListener('dragover', keep)
+      window.removeEventListener('drop', keep)
+    }
+  }, [])
 
   // The narrow layout moves to the results once, when the first card arrives, and never again by itself.
   useEffect(() => {
@@ -191,6 +202,10 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
     setTab('text')
     setReadKind(kind)
     send({ t: 'start', name: file.name })
+    // The button that started this reading disappears with its phase, so focus moves to the screen heading.
+    heading.current?.focus()
+    setLimit(NO_LIMIT)
+    if (kind === 'flow') limitOf(context.processingTime).then((next) => { if (live()) setLimit(next) })
     let ended = false
     try {
       await apiStream(`/designer/services/${encodeURIComponent(code)}/readings?kind=${kind}`, {
@@ -218,19 +233,22 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
   const close = () => { stop(); onClose() }
 
   const dropping = state.status === 'idle' || (state.status === 'error' && !state.id)
+  // Opening the screen and coming back to the drop phase both remove the focused button.
+  useEffect(() => { if (dropping) zone.current?.focus() }, [dropping])
   const unit = UNIT[readKind]
   const count = state.items.filter(counted).length
   let shown = 0
   const numbers = state.items.map((item) => (counted(item) ? ++shown : null))
+  const latest = state.items.length ? announcement(state.items.at(-1), numbers.at(-1), unit) : ''
 
   return (
     <section className="reader" aria-labelledby="reader-title">
       <div className="reader-head">
-        <h4 id="reader-title">Đọc từ tài liệu</h4>
+        <h4 id="reader-title" ref={heading} tabIndex={-1}>Đọc từ tài liệu</h4>
         <button type="button" className="link" onClick={close}>Đóng</button>
       </div>
       {dropping ? (
-        <Drop kind={kind} setKind={setKind} file={file} choose={choose} error={pickError || state.error?.message || ''} onRead={read} />
+        <Drop kind={kind} setKind={setKind} file={file} choose={choose} error={pickError || state.error?.message || ''} onRead={read} zone={zone} />
       ) : (
         <div className="reader-split" data-tab={tab}>
           <Tabs tab={tab} setTab={setTab} />
@@ -241,12 +259,14 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
           </div>
           <div id="reader-pane-result" className="reader-pane" data-pane="result" role="region" aria-label="Kết quả AI đọc">
             {state.status !== 'error' && (
-              <p className="reader-strip" role="status" aria-live="polite" data-done={state.status === 'done' || undefined}>
-                {state.status === 'done'
-                  ? <><span aria-hidden="true">✓</span> Đã đọc xong {count} {unit}</>
-                  : <><span className="reader-dot" aria-hidden="true" /> AI đang đọc…{count > 0 && <span className="reader-count">Đã đọc {count} {unit}</span>}</>}
+              // Only the start and the end are announced here; each card is announced once by the line below.
+              <p className="reader-strip" data-done={state.status === 'done' || undefined}>
+                <span aria-hidden="true" className={state.status === 'done' ? undefined : 'reader-dot'}>{state.status === 'done' ? '✓' : ''}</span>
+                <span role="status" aria-live="polite">{state.status === 'done' ? `Đã đọc xong ${count} ${unit}` : 'AI đang đọc…'}</span>
+                {state.status !== 'done' && count > 0 && <span className="reader-count">Đã đọc {count} {unit}</span>}
               </p>
             )}
+            <span className="sr-only" aria-live="polite">{state.status === 'reading' ? latest : ''}</span>
             {state.status === 'error' && (
               <div className="error" role="alert">
                 <p>{state.error.message}</p>
@@ -272,7 +292,7 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
                 <button type="button" className="secondary" onClick={again}>Thử tệp khác</button>
               </div>
             )}
-            {readKind === 'flow' && count > 0 && <HoursBar items={state.items} limit={limit} />}
+            {readKind === 'flow' && count > 0 && <HoursBar items={state.items} limit={limit} done={state.status === 'done'} />}
           </div>
         </div>
       )}

@@ -545,7 +545,8 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .reader-samples { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 1rem 0 0; font-size: 0.875rem; }
 .reader-samples a { color: var(--brand-600); text-decoration: underline; }
 
-.reader-split { --reader-offset: 7rem; display: grid; gap: 24px; }
+/* The sticky nav.tabs ends 58px from the top when stuck (8px top + 50px, measured at 500px wide), plus a 14px gap. */
+.reader-split { --reader-offset: 4.5rem; display: grid; gap: 24px; }
 .reader-pane { min-width: 0; }
 .reader-split [role='tablist'] { display: flex; border-bottom: 1px solid var(--ink-200); }
 .reader-split [role='tab'] { flex: 1; min-height: 44px; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; font-weight: 800; color: var(--ink-600); cursor: pointer;
@@ -553,11 +554,13 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .reader-split [role='tab'][aria-selected='true'] { color: var(--brand-600); border-bottom-color: var(--brand-500); }
 @media (max-width: 1023px) {
   .reader-split[data-tab='text'] [data-pane='result'], .reader-split[data-tab='result'] [data-pane='text'] { display: none; }
+  /* Here the page scrolls, not the pane, so the page label stops under the sticky nav instead of behind it. */
+  .reader-page { top: 3.75rem; }
 }
 @media (min-width: 1024px) {
   .reader-split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .reader-split [role='tablist'] { display: none; }
-  .reader-pane { height: calc(100dvh - var(--reader-offset)); overflow-y: auto; overscroll-behavior: contain; }
+  .reader-pane { height: calc(100dvh - var(--reader-offset)); overflow-y: auto; }
 }
 
 .reader-source { background: #fff; border: 1px solid var(--ink-200); border-radius: var(--radius-card); overflow: clip; }

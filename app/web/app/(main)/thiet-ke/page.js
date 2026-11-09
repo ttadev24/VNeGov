@@ -149,6 +149,13 @@ const CODE = /^[a-z0-9.-]{3,40}$/
 
 // The reading is filed under the procedure code, so it waits until the code is valid.
 function ReadFrom({ kind, s, open, setOpen }) {
+  const opener = useRef(null)
+  const wasOpen = useRef(false)
+  // Closing the reader removes the focused "Đóng", so focus goes back to the button that opened it.
+  useEffect(() => {
+    if (wasOpen.current && open !== kind) opener.current?.focus()
+    wasOpen.current = open === kind
+  }, [open, kind])
   if (open === kind) {
     const flow = s['x:flow'] ?? []
     const context = {
@@ -160,7 +167,7 @@ function ReadFrom({ kind, s, open, setOpen }) {
   const ready = CODE.test(s.identifier)
   return (
     <p className="read-from">
-      <button type="button" className="secondary" disabled={!ready || open !== null} aria-describedby={ready ? undefined : `read-from-${kind}`}
+      <button ref={opener} type="button" className="secondary" disabled={!ready || open !== null} aria-describedby={ready ? undefined : `read-from-${kind}`}
         onClick={() => setOpen(kind)}>Đọc từ tài liệu</button>
       {!ready && <small id={`read-from-${kind}`} className="comment">Nhập mã thủ tục trước khi đọc tài liệu</small>}
     </p>

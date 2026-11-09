@@ -258,7 +258,7 @@ The "Đọc từ tài liệu" screen: a designer drops a PDF or Word file, an AI
 
 | Width | Layout |
 |---|---|
-| 1024px and up | Two equal columns, 24px apart. Each column scrolls on its own, with height `calc(100dvh - var(--reader-offset))`, where `--reader-offset` is the height of the sticky header plus the notice strip (set once on `.reader-split`). The page itself does not scroll while the frame is shown |
+| 1024px and up | Two equal columns, 24px apart. Each column scrolls on its own, with height `calc(100dvh - var(--reader-offset))`, where `--reader-offset` is the space taken by the sticky header and navigation (set once on `.reader-split`). The frame sits inside the designer form, so the page keeps scrolling: only the two panes have their own scroll, and a pane scrolled to its end hands the scroll back to the page (no `overscroll-behavior: contain`) |
 | Below 1024px (including 390px) | One column with two tabs, "Văn bản" and "Kết quả", using the Tabs pattern with `role="tablist"`, `role="tab"` and `aria-selected`; Left and Right arrows move between the tabs. The screen switches to "Kết quả" only once, when the first card arrives, and never again by itself, so focus does not jump. Tapping a card's excerpt switches to "Văn bản" with the matching lines highlighted and scrolled into view; a ghost button "Quay lại kết quả" at the top of the text returns |
 
 No horizontal overflow at 390px: source lines wrap, never scroll sideways. Each pane is a labelled region (`role="region"`, `aria-label` "Văn bản gốc" and "Kết quả AI đọc").
