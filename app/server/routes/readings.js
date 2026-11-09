@@ -19,10 +19,13 @@
 // ============================================================================
 import { randomUUID } from 'node:crypto'
 import { PassThrough } from 'node:stream'
-import { HttpError } from '../forms.js'
-import { CODE, designerOnly } from '../designer.js'
+import { isDeepStrictEqual } from 'node:util'
+import { HttpError, refuse } from '../forms.js'
+import { CODE, designerOnly, fieldErrors } from '../designer.js'
 import { extractText } from '../docText.js'
 import { readDocument } from '../docReader.js'
+import { FLOW_ROLES, flowErrors } from '../layers.js'
+import { cleanText, fieldIds, hasExpression, stepCodes } from '../readerChecks.js'
 import { ReadError, readMessage } from '../readErrors.js'
 
 const MAX_DOC_BYTES = 10 * 1024 * 1024
@@ -32,6 +35,164 @@ const KINDS = new Set(['flow', 'form'])
 const MAGIC = { pdf: Buffer.from('%PDF-'), docx: Buffer.from('PK\x03\x04', 'latin1') }
 const DOC_KIND = { 'application/pdf': 'pdf', [DOCX]: 'docx' }
 const NAME_MAX = 120
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const ACTIONS = ['accept', 'edit', 'reject']
+const STEP_NAME_MAX = 80
+const FIELD_TEXT_MAX = 200
+const HOLDER_TYPES = { holderName: 'text', holderBirthDate: 'date' }
+const EXPRESSION = 'không được chứa "${" hoặc "#{"'
+const BRANCH_MOVED = 'Nhánh xác minh gắn lại vào bước Công chức đầu tiên vì bước cũ không còn trong luồng'
+const LIST_COLUMNS = ['id', 'kind', 'file_name', 'pages', 'chars', 'model', 'created_by', 'created_at', 'applied_at']
+const enc = encodeURIComponent
+
+const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+const isText = (v) => typeof v === 'string'
+const isHours = (v) => typeof v === 'number' && Number.isFinite(v)
+// What a designer may change on each kind of item, with its type; the rules on values are flowErrors and fieldErrors.
+const EDITABLE = {
+  step: { ten: isText, vai: (v) => FLOW_ROLES.includes(v), so_gio: isHours },
+  field: { label: isText, type: isText, required: (v) => typeof v === 'boolean', options: (v) => Array.isArray(v) && v.every(isText) },
+  branch: { so_gio: isHours, buoc: (v) => v === null || isText(v) },
+}
+const badRequest = () => new HttpError(400, 'Yêu cầu áp dụng không hợp lệ')
+const unapplied = (errors) => Object.assign(refuse([...new Set(errors)], 'Chưa áp dụng được'), { status: 422 })
+
+/**
+ * The value each stored item ends with: the stored one when accepted, null when rejected, the stored one with the
+ * edited keys when edited. The page sends the whole value back, so a key it may not edit passes only unchanged.
+ */
+function decide(stored, items) {
+  if (!Array.isArray(items)) throw badRequest()
+  const byKey = new Map(stored.map((it) => [it.key, it]))
+  const decided = new Map()
+  const errors = []
+  items.forEach((entry, i) => {
+    const item = byKey.get(entry?.key)
+    if (!item) return errors.push(`Mục thứ ${i + 1} không có trong lần đọc này`)
+    if (decided.has(item.key)) return errors.push(`Mục ${item.key} có hơn một hành động`)
+    if (!ACTIONS.includes(entry.action)) return errors.push(`Mục ${item.key}: hành động phải là accept, edit hoặc reject`)
+    decided.set(item.key, { action: entry.action, edit: entry.value })
+  })
+  const open = stored.length - decided.size
+  if (open > 0 && !errors.length) errors.push(`Còn ${open} mục chưa xác nhận hoặc bỏ`)
+  if (errors.length) throw unapplied(errors)
+
+  for (const item of stored) {
+    const d = decided.get(item.key)
+    if (d.action === 'reject') { d.value = null; continue }
+    d.value = structuredClone(item.value)
+    if (d.action === 'accept') continue
+    if (!isRecord(d.edit)) { errors.push(`Mục ${item.key}: thiếu giá trị đã sửa`); continue }
+    const editable = EDITABLE[item.kind] ?? {}
+    for (const [k, v] of Object.entries(d.edit)) {
+      if (Object.hasOwn(editable, k)) {
+        if (editable[k](v)) d.value[k] = v
+        else errors.push(`Mục ${item.key}: giá trị "${k}" không hợp lệ`)
+      } else if (!isDeepStrictEqual(v, item.value?.[k])) errors.push(`Mục ${item.key}: có giá trị không được sửa`)
+    }
+  }
+  if (errors.length) throw unapplied(errors)
+  return decided
+}
+
+function flowContext(context) {
+  if (!isRecord(context) || !isText(context.processingTime)) throw badRequest()
+  const x = context.xacMinh
+  // Only the branch's own keys come back from the page's value; flowErrors judges them.
+  const xacMinh = isRecord(x) ? { vai: x.vai, so_gio: x.so_gio, ...(x.buoc === undefined || x.buoc === null ? {} : { buoc: x.buoc }) } : x ?? null
+  return { processingTime: context.processingTime, xacMinh }
+}
+
+function applyFlow(stored, decided, context) {
+  const { processingTime, xacMinh: current } = flowContext(context)
+  const kept = stored.filter((it) => it.kind === 'step' && decided.get(it.key).value)
+  const errors = []
+  kept.forEach((it, i) => {
+    if (hasExpression(decided.get(it.key).value.ten)) errors.push(`Bước ${i + 1}: tên bước ${EXPRESSION}`)
+  })
+  const names = kept.map((it) => cleanText(decided.get(it.key).value.ten, STEP_NAME_MAX).text)
+  const codes = stepCodes(names)
+  const codeOf = new Map(kept.map((it, i) => [it.key, codes[i]]))
+  const flow = kept.map((it, i) => {
+    const { vai, so_gio } = decided.get(it.key).value
+    return { ma: codes[i], ten: names[i], vai, so_gio }
+  })
+
+  const notes = []
+  let xacMinh = current
+  const branch = stored.find((it) => it.kind === 'branch' && decided.get(it.key).value)
+  if (branch) {
+    // The page names the step by its item key; the step's code is only known once the codes are rebuilt here.
+    const { so_gio, buoc } = decided.get(branch.key).value
+    if (buoc !== null && buoc !== undefined && !codeOf.has(buoc)) errors.push('Nhánh xác minh: bước được chọn không có trong luồng')
+    xacMinh = { vai: 'cong-chuc', so_gio, ...(codeOf.has(buoc) ? { buoc: codeOf.get(buoc) } : {}) }
+  } else if (isRecord(current) && current.buoc !== undefined && !codes.includes(current.buoc)) {
+    const { buoc: _, ...rest } = current
+    xacMinh = rest
+    notes.push(BRANCH_MOVED)
+  }
+  errors.push(...flowErrors(flow, processingTime, xacMinh))
+  if (errors.length) throw unapplied(errors)
+  const after = new Map([...codeOf.keys()].map((key, i) => [key, flow[i]]))
+  if (branch) after.set(branch.key, xacMinh)
+  return { result: { kind: 'flow', flow, xacMinh, notes }, after }
+}
+
+function formContext(context, holder) {
+  const ok = isRecord(context) && Array.isArray(context.fields) && context.fields.every(isRecord)
+    && Array.isArray(context.stepCodes) && context.stepCodes.every(isText)
+    && (context.issuesCertificate === undefined || typeof context.issuesCertificate === 'boolean')
+    && (holder === undefined || isRecord(holder))
+  if (!ok) throw badRequest()
+  return { fields: context.fields, stepCodes: context.stepCodes, issuesCertificate: context.issuesCertificate === true }
+}
+
+function holderOf(holder, kept, issuesCertificate) {
+  const entries = Object.entries(holder ?? {})
+  const errors = []
+  if (entries.length && !issuesCertificate) errors.push('Chỉ thủ tục cấp giấy mới chọn trường cho người được cấp giấy')
+  const keys = new Set(kept.map((it) => it.key))
+  const byItem = new Map()
+  for (const [id, key] of entries) {
+    if (!Object.hasOwn(HOLDER_TYPES, id)) errors.push('Chỉ chọn được trường họ tên (holderName) và ngày sinh (holderBirthDate) của người được cấp giấy')
+    else if (!keys.has(key)) errors.push(`Trường ${id}: mục được chọn không có hoặc đã bị bỏ`)
+    else if (byItem.has(key)) errors.push(`Mục ${key} không thể vừa là họ tên vừa là ngày sinh`)
+    else byItem.set(key, id)
+  }
+  return { byItem, errors }
+}
+
+function applyForm(stored, decided, context, holder) {
+  const { fields: current, stepCodes: steps, issuesCertificate } = formContext(context, holder)
+  const kept = stored.filter((it) => it.kind === 'field' && decided.get(it.key).value)
+  const { byItem, errors } = holderOf(holder, kept, issuesCertificate)
+  const built = kept.map((it) => {
+    const { label, type, required, options } = decided.get(it.key).value
+    if ([label, ...(Array.isArray(options) ? options : [])].some(hasExpression)) errors.push(`Mục ${it.key}: nhãn và lựa chọn ${EXPRESSION}`)
+    const field = { label: cleanText(label, FIELD_TEXT_MAX).text, type, required }
+    if (type === 'choice' && Array.isArray(options)) field.options = options.map((o) => cleanText(o, FIELD_TEXT_MAX).text)
+    return { key: it.key, field }
+  })
+  // One call for every new id, so two new fields with the same label still get different ids, none taken by a hand-made field.
+  const others = built.filter((b) => !byItem.has(b.key))
+  const ids = fieldIds(others.map((b) => b.field.label), current.map((f) => f.id))
+  others.forEach((b, i) => { b.field = { id: ids[i], ...b.field } })
+  const fields = [...current]
+  for (const b of built) {
+    const id = byItem.get(b.key)
+    if (!id) { fields.push(b.field); continue }
+    b.field = { id, label: b.field.label, type: HOLDER_TYPES[id], required: true }
+    const at = fields.findIndex((f) => f.id === id)
+    if (at < 0) fields.push(b.field)
+    else fields[at] = b.field
+  }
+  // Only problems this apply brings in block it: a hand-made field that was already wrong is the page's to fix.
+  const before = new Set(fieldErrors(current, issuesCertificate, steps))
+  errors.push(...fieldErrors(fields, issuesCertificate, steps).filter((e) => !before.has(e)))
+  if (errors.length) throw unapplied(errors)
+  return { result: { kind: 'form', fields }, after: new Map(built.map((b) => [b.key, b.field])) }
+}
 
 function fileName(header) {
   let name = String(header ?? '')
@@ -115,5 +276,33 @@ export default async function readingRoutes(app, { gw, bffToken, readerChat, rea
         out.end()
       })
     return reply
+  })
+  app.get('/api/designer/services/:code/readings', designerOnly, async (req) => {
+    const { code } = req.params
+    if (!CODE.test(code)) throw new HttpError(404, 'Không tìm thấy thủ tục')
+    const rows = await gw(await bffToken(), `/data/service_readings?service_code=eq.${enc(code)}&select=${[...LIST_COLUMNS, 'applied'].join(',')}&order=created_at.desc`)
+    return rows.map((row) => ({ ...Object.fromEntries(LIST_COLUMNS.map((c) => [c, row[c] ?? null])), applied_by: row.applied?.[0]?.by ?? null }))
+  })
+
+  app.post('/api/designer/services/:code/readings/:id/apply', {
+    ...designerOnly,
+    config: { rateLimit: { max: 20, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
+  }, async (req) => {
+    const { code, id } = req.params
+    const user = req.user.username
+    const notFound = new HttpError(404, 'Không tìm thấy lần đọc này')
+    if (!CODE.test(code) || !UUID.test(id)) throw notFound
+    // Only the designer who read the file applies it; another designer's reading answers as missing, so its existence is not told.
+    const where = `id=eq.${enc(id)}&service_code=eq.${enc(code)}&created_by=eq.${enc(user)}`
+    const svc = await bffToken()
+    const [row] = await gw(svc, `/data/service_readings?${where}&select=id,kind,file_name,items`)
+    if (!row) throw notFound
+    const body = isRecord(req.body) ? req.body : {}
+    const decided = decide(row.items, body.items)
+    const { result, after } = row.kind === 'flow' ? applyFlow(row.items, decided, body.context) : applyForm(row.items, decided, body.context, body.holder)
+    const at = new Date().toISOString()
+    const applied = row.items.map((it) => ({ key: it.key, action: decided.get(it.key).action, before: it.value, after: after.get(it.key) ?? null, by: user, at }))
+    await gw(svc, `/data/service_readings?${where}`, { method: 'PATCH', prefer: 'return=minimal', body: { applied, applied_at: at } })
+    return { ...result, fileName: row.file_name, appliedBy: user, appliedAt: at }
   })
 }
