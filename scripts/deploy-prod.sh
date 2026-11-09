@@ -22,7 +22,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -f .env ] || { echo "No .env here; run ./scripts/init-env.sh first." >&2; exit 1; }
 
-# Never "down -v": a change that needs a volume reset (for example a Keycloak
-# realm change, which is only imported on first start) is done by hand.
+# Never "down -v": Keycloak imports its realm and OpenBao writes kv/app on the first start only, so a
+# change to either reaches a running machine through a script like upgrade-guest.sh below, or by hand.
+# Adds only the keys a newer release needs (for example GUEST_CLIENT_SECRET); existing values stay.
+./scripts/init-env.sh
 docker compose up -d --build
+# Keycloak and OpenBao read new clients and secrets on the first start only; this adds them to a running machine.
+./scripts/upgrade-guest.sh
 ./scripts/smoke.sh

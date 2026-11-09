@@ -80,7 +80,7 @@ check "vault: the app logs in with its AppRole" true "$(app_bao token lookup -fo
 denied() { local out; out=$(app_bao write "$1" common_name=x) || true; grep -q 'Code: 403' <<<"$out" && echo 403 || echo allowed; }
 check "vault: the app cannot have a key issued out of OpenBao" 403 "$(denied pki-tinh/issue/vnegov-la)"
 check "vault: the app cannot sign past the role's names" 403 "$(denied pki-tinh/sign-verbatim)"
-check "vault: the app reads its three system secrets from kv/app" "bff_client_secret s3_access_key s3_secret_key" "$(app_bao read -format=json kv/data/app | jq -r '.data.data | keys | join(" ")')"
+check "vault: the app reads its system secrets from kv/app" "bff_client_secret guest_client_secret s3_access_key s3_secret_key" "$(app_bao read -format=json kv/data/app | jq -r '.data.data | keys | join(" ")')"
 
 # Tier 1 alone (CI) runs no app; with Tier 2 the catalog is signed once the app has built its certificate tree, which answers 503 until then.
 if docker compose --env-file "$ENV_FILE" ps --status running --services | grep -qx app; then
@@ -92,6 +92,7 @@ if docker compose --env-file "$ENV_FILE" ps --status running --services | grep -
   done
   check "packages: the catalog signature answers 200" 200 "$(curl -s -o "$catalog_dir/sig" -w '%{http_code}' "$APP/packages/catalog.jsonld.sig")"
   curl -s -o "$catalog_dir/catalog" "$APP/packages/catalog.jsonld"
+  check "guests: guest sessions are on" true "$(curl -s "$APP/public/guest" | jq .available)"
   check "packages: the signature covers the exact catalog bytes" "$(sha256sum "$catalog_dir/catalog" | awk '{print $1}')" "$(jq -r .sha256 "$catalog_dir/sig")"
   rm -rf "$catalog_dir"
 fi
@@ -110,7 +111,7 @@ s3 -o /dev/null -X DELETE "$S3/attachments/$object"
 # The app gets its secrets from OpenBao, so none of them sits in its container environment.
 if docker compose --env-file "$ENV_FILE" ps --status running --services | grep -qx app; then
   app_env=$(docker compose --env-file "$ENV_FILE" exec -T app printenv)
-  for name in BFF_CLIENT_SECRET S3_ACCESS_KEY S3_SECRET_KEY; do
+  for name in BFF_CLIENT_SECRET GUEST_CLIENT_SECRET S3_ACCESS_KEY S3_SECRET_KEY; do
     check "secrets: $name is not in the app container" 0 "$(grep -c "^$name=" <<<"$app_env" || true)"
   done
 fi

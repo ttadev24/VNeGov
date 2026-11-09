@@ -401,6 +401,36 @@ for _ in $(seq 60); do
 done
 check "pki: province CA is kept across a restart" "$serial_before" "$(openssl x509 -in "$pki_dir/tinh2.pem" -noout -serial)"
 
+# Guest accounts: a session from one click, three cases at most, then the sweep removes everything once it expires.
+guest=$(curl -s -X POST "$PUB/public/guest")
+gtoken=$(jq -r .token <<<"$guest")
+gname=$(cut -d. -f2 <<<"$gtoken" | tr '_-' '/+' | base64 -d 2>/dev/null | jq -r .preferred_username)
+check "guest: a session is handed out" true "$([[ $gname =~ ^khach-[a-z0-9]{8}$ ]] && echo true || echo false)"
+check "guest: the refresh token is an offline one" Offline "$(jq -r .refreshToken <<<"$guest" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq -r .typ)"
+check "guest: holds the citizen role" true "$(curl -s -H "Authorization: Bearer $gtoken" "$APP/me" | jq '.roles | index("citizen") != null')"
+gfile() { curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $gtoken" -H 'Content-Type: application/json' \
+  -d "{\"serviceCode\":\"1.004873\",\"wardCode\":\"26740\",\"values\":$(values_of 1.004873 "Khách Thử")}" "$APP/requests"; }
+check "guest: files three cases, the fourth is refused" "200 200 200 409" "$(gfile) $(gfile) $(gfile) $(gfile)"
+gpid=$(curl -s -H "Authorization: Bearer $gtoken" "$APP/requests" | jq -r '.[0].process_instance_id')
+check "guest: the officer queue sees the guest as filer" true "$(call motcua.saigon /tasks | jq --arg g "$gname" 'any(.[]; .initiator == $g)')"
+kcadm() { docker compose exec -T -e KC_PW="$KEYCLOAK_ADMIN_PASSWORD" keycloak sh -c "/opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 --realm master --user admin --password \"\$KC_PW\" >/dev/null && /opt/keycloak/bin/kcadm.sh $1"; }
+gid=$(kcadm "get users -r vnegov -q username=$gname --fields id --format csv --noquotes")
+check "guest: Keycloak kept expires_at" true "$(kcadm "get users/$gid -r vnegov" | jq '.attributes.expires_at[0] | length > 0')"
+kcadm "update users/$gid -r vnegov -s 'attributes.expires_at=[\"2000-01-01T00:00:00Z\"]'"
+swept=$(docker compose exec -T app node --input-type=module -e "
+import * as p from './server/platform.js'
+import { loadSecrets } from './server/secrets.js'
+import { vaultFromEnv } from './server/vault.js'
+import { createGuestAdmin, sweepGuests } from './server/guests.js'
+const s = await loadSecrets(vaultFromEnv())
+p.setCredentials(s)
+const log = { info() {}, error: (o, m) => console.error(m, o.detail ?? o.err?.message) }
+console.log(JSON.stringify(await sweepGuests({ admin: createGuestAdmin({ secret: s.guestClientSecret }), gw: p.gw, bffToken: p.bffToken, deleteFile: p.deleteFile, log })))")
+check "guest: the sweep removes the expired guest" true "$(jq '.removed >= 1 and .failed == 0' <<<"$swept")"
+check "guest: the user is gone" "" "$(kcadm "get users -r vnegov -q username=$gname --fields id --format csv --noquotes")"
+check "guest: the process history is gone" 404 "$(wf "/history/historic-process-instances/$gpid" -o /dev/null -w '%{http_code}')"
+check "guest: the officer queue no longer has the case" false "$(call motcua.saigon /tasks | jq --arg g "$gname" 'any(.[]; .initiator == $g)')"
+
 for page in / /thu-tuc /ho-so /can-bo /thiet-ke /do-thi /id/area/26740 /v/khong-co; do
   check "page: $page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB$page")"
 done

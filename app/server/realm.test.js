@@ -1,0 +1,44 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+const realm = (name) => JSON.parse(readFileSync(new URL(`../../platform/keycloak/${name}`, import.meta.url), 'utf8'))
+
+for (const file of ['realm-vnegov.json', 'realm-dong-nai.json']) {
+  test(`${file}: vnegov-guest is a service account that only manages users`, () => {
+    const r = realm(file)
+    const guest = r.clients.find((c) => c.clientId === 'vnegov-guest')
+    assert.ok(guest, 'client vnegov-guest')
+    assert.deepEqual([guest.publicClient, guest.serviceAccountsEnabled, guest.directAccessGrantsEnabled, guest.standardFlowEnabled], [false, true, false, false])
+    assert.equal(guest.secret, '${GUEST_CLIENT_SECRET}')
+    const account = r.users.find((u) => u.serviceAccountClientId === 'vnegov-guest')
+    assert.deepEqual(account.clientRoles, { 'realm-management': ['manage-users', 'view-users'] })
+    assert.ok(!r.users.some((u) => u.serviceAccountClientId === 'vnegov-bff' && u.clientRoles?.['realm-management']), 'vnegov-bff gains no admin role')
+  })
+
+  test(`${file}: the user profile keeps attributes it does not declare, such as expires_at`, () => {
+    const [profile] = realm(file).components['org.keycloak.userprofile.UserProfileProvider']
+    const config = JSON.parse(profile.config['kc.user.profile.config'][0])
+    assert.equal(config.unmanagedAttributePolicy, 'ADMIN_EDIT')
+    assert.deepEqual(config.attributes.map((a) => a.name), ['username', 'email', 'firstName', 'lastName'])
+  })
+}

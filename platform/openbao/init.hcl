@@ -73,6 +73,13 @@ initialize "secrets" {
           env_var         = "S3_SECRET_KEY"
           require_present = true
         }
+        # Guest accounts (M08); a machine set up before them gets it from scripts/upgrade-guest.sh.
+        guest_client_secret = {
+          eval_source     = "env"
+          eval_type       = "string"
+          env_var         = "GUEST_CLIENT_SECRET"
+          require_present = true
+        }
       }
     }
   }
