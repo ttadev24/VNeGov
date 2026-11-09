@@ -427,11 +427,12 @@ summary { cursor: pointer; }
 .workshop-slot h4 { margin: 0 0 0.5rem; font-size: 1rem; }
 .workshop-slot h4 label { font: inherit; }
 .workshop-slot .read-from { margin: 0; }
-/* The code slot's result: the glyph and the words carry the state, the color only repeats them. */
+/* The code slot's result: the glyph and the words carry the state, the color only repeats them. Each line has its own
+   tone, because a failed lookup's error sits above the summary of the fill it left in place. */
 .workshop-slot .slot-line { margin: 0.5rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
-.workshop-slot[data-state='done'] .slot-line { color: var(--success-700); }
-.workshop-slot[data-state='warn'] .slot-line { color: var(--warning-700); }
-.workshop-slot[data-state='error'] .slot-line { color: var(--brand-600); }
+.slot-line[data-tone='done'] { color: var(--success-700); }
+.slot-line[data-tone='warn'] { color: var(--warning-700); }
+.slot-line[data-tone='error'] { color: var(--brand-600); }
 .workshop-slot .slot-list { margin: 0.25rem 0 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
 .workshop-slot .slot-undo { margin: 0.5rem 0 0; }
 .phone-frame { width: min(100%, 360px); max-height: calc(100dvh - var(--reader-offset) - 6rem); overflow-y: auto; margin-inline: auto; padding: 1.25rem 1rem; background: var(--card); border: 8px solid var(--ink-800); border-radius: var(--radius-hero); overflow-wrap: anywhere; }

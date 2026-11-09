@@ -355,7 +355,8 @@ export default function DesignerPage() {
     lookupCall.current = call
     // The page waits for the lookup (run), so it must end: a server that does not answer is given up on.
     const signal = AbortSignal.any([call.signal, AbortSignal.timeout(LOOKUP_MS)])
-    setLooked(null)
+    // The last fill, its Hoàn tác and its missing-citation list stay until a new fill or an opened row replaces them:
+    // a lookup that fails, times out or is cancelled at its question leaves the draft exactly as that fill left it.
     closeLookupQuestion()
     setLookupError(null)
     let answer = null
@@ -499,11 +500,11 @@ export default function DesignerPage() {
                         </div>
                         {isNew && !codeNow && <small id="d-code-hint" className="comment">Nhập mã dạng 1.000894</small>}
                         {codeSlot.error && (
-                          <p id="d-lookup-error" className="slot-line" role="alert" tabIndex={-1}><span aria-hidden="true">✕ </span>{codeSlot.error}</p>
+                          <p id="d-lookup-error" className="slot-line" data-tone="error" role="alert" tabIndex={-1}><span aria-hidden="true">✕ </span>{codeSlot.error}</p>
                         )}
                         {codeSlot.line && (
                           <>
-                            <p className="slot-line"><span aria-hidden="true">{codeSlot.line.state === 'done' ? '✓' : '!'} </span>{codeSlot.line.text}</p>
+                            <p className="slot-line" data-tone={codeSlot.line.state}><span aria-hidden="true">{codeSlot.line.state === 'done' ? '✓' : '!'} </span>{codeSlot.line.text}</p>
                             {codeSlot.line.missing.length > 0 && (
                               <>
                                 <p className="comment">Căn cứ chưa có trong kho điều luật:</p>
