@@ -337,7 +337,9 @@ export function flowErrors(flow, processingTime, xacMinh, verificationTime) {
   const over = overCap(flow, xacMinh, verificationTime)
   // A working day of odd minutes gives hours such as 39.1666…, too long to read in a sentence.
   const shown = (h) => Math.round(h * 100) / 100
-  if (over) errors.push(`Nhánh xác minh ${over.branch} giờ, tối đa ${shown(Math.max(0, over.cap - over.main))} giờ (thời hạn khi xác minh ${shown(over.cap)} giờ, đường chính đã dùng ${over.main} giờ)`)
+  // A main line already past the cap leaves no hours to any branch, so the sentence names the main line, not the branch.
+  if (over && over.main > over.cap) errors.push(`Đường chính đã dùng ${over.main} giờ, vượt thời hạn khi xác minh ${shown(over.cap)} giờ`)
+  else if (over) errors.push(`Nhánh xác minh ${over.branch} giờ, tối đa ${shown(over.cap - over.main)} giờ (thời hạn khi xác minh ${shown(over.cap)} giờ, đường chính đã dùng ${over.main} giờ)`)
   return errors
 }
 
