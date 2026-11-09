@@ -496,7 +496,7 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
   const picks = holderBody({ items: state.items, decisions, holder, issuesCertificate: context.issuesCertificate === true })
   const gate = applying
     ? { ok: false, reason: 'Đang áp dụng…' }
-    : canApply({ state, decisions, rules: fresh ? check.rules : null, errors: fresh ? check.errors : [], kind: readKind, holder: picks })
+    : canApply({ state, decisions, rules: fresh ? check.rules : null, errors: fresh ? check.errors : [], kind: readKind, holder: picks, held: held.size })
   const why = !gate.ok && fresh && check.error && !check.rules && gate.reason === 'Đang kiểm luật…' ? `Chưa kiểm được luật: ${check.error}` : gate.reason
 
   function confirmAll() {

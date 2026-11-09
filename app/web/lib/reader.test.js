@@ -150,6 +150,19 @@ test('canApply explains the first thing in the way', () => {
   assert.equal(canApply({ ...ok, state: { status: 'done', items: few }, decisions: accept(few), kind: 'form' }).ok, true)
 })
 
+test('canApply refuses while a card is being edited or holds an unsaved draft, for a flow and a form', () => {
+  const items = steps(4)
+  const flow = { state: { status: 'done', items }, decisions: accept(items), rules: [{ id: 'a', ok: true }], kind: 'flow' }
+  assert.deepEqual(canApply({ ...flow, held: 1 }), { ok: false, reason: 'Còn 1 thẻ đang sửa hoặc có thay đổi chưa lưu' })
+  assert.deepEqual(canApply({ ...flow, held: 0 }), { ok: true, reason: null })
+  const fields = [{ key: 'f1', kind: 'field', value: { label: 'Họ tên', type: 'text' }, flags: [] }]
+  const form = { state: { status: 'done', items: fields }, decisions: accept(fields), rules: null, kind: 'form' }
+  assert.deepEqual(canApply({ ...form, held: 2 }), { ok: false, reason: 'Còn 2 thẻ đang sửa hoặc có thay đổi chưa lưu' })
+  assert.deepEqual(canApply({ ...form, held: 0 }), { ok: true, reason: null })
+  // An undecided card is said first: deciding it is the first thing to do.
+  assert.match(canApply({ ...flow, decisions: { ...flow.decisions, s2: undefined }, held: 1 }).reason, /còn 1 mục chưa xác nhận/i)
+})
+
 test('canApply counts rejected steps out of the minimum', () => {
   const items = steps(3)
   const d = { ...accept(items), s3: { action: 'reject' } }

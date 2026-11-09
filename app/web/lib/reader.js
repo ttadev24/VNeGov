@@ -121,14 +121,16 @@ export const totalHours = (flow) => flow.reduce((sum, s) => sum + (Number.isFini
 
 /**
  * rules is null until flow-check has answered for the flow as it stands now; errors are that answer's sentences. holder
- * is the slots a form would send, since a slot changes what /apply checks in its field.
+ * is the slots a form would send, since a slot changes what /apply checks in its field. held counts the cards being
+ * edited or holding an unsaved draft: /apply would get their saved value, and the correction would be lost unseen.
  */
-export function canApply({ state, decisions, rules, errors = [], kind, holder = {} }) {
+export function canApply({ state, decisions, rules, errors = [], kind, holder = {}, held = 0 }) {
   const fail = (reason) => ({ ok: false, reason })
   if (state.status !== 'done') return fail('Chưa đọc xong tài liệu')
   if (!state.items.length) return fail('Chưa có mục nào để áp dụng')
   const open = state.items.filter((i) => !decisions[i.key]).length
   if (open) return fail(`Còn ${open} mục chưa xác nhận`)
+  if (held) return fail(`Còn ${held} thẻ đang sửa hoặc có thay đổi chưa lưu`)
   // A form has no rules of its own to wait for, but a field confirmed while it held a slot can lose it afterwards.
   if (kind === 'form') {
     if (!state.items.some((i) => decisions[i.key].action !== 'reject')) return fail('Cần giữ ít nhất 1 trường')
