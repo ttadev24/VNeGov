@@ -23,6 +23,7 @@ import { loadWorkCalendar } from '../workHours.js'
 import { flowOf, initialDeadline } from '../deadlines.js'
 import { isGuest } from '../guests.js'
 import { speechFor } from '../speech.js'
+import { currentStepOf, progressOf, progressSentence } from '../progress.js'
 
 const enc = encodeURIComponent
 const aiLimit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }
@@ -85,6 +86,23 @@ export default async function requestRoutes(app, { gw, bffToken, draftForm, cata
     }
   })
 
+  // The path of one case, or null when its flow or place cannot be trusted: one such case must not take the whole list down.
+  async function progressOfCase({ svc, pid, v, status, openKey }) {
+    try {
+      const flow = JSON.parse(v.flow)
+      let current = status === 'da-duyet' ? null : currentStepOf({ flow, openKey, finishedKeys: [] })
+      if (!current && status !== 'da-duyet') {
+        // A case waiting for the citizen or already closed has no open step of the flow: use the latest finished one.
+        const done = await gw(svc, `/workflow/history/historic-task-instances?processInstanceId=${pid}&finished=true&sort=endTime&order=desc&size=10`)
+        current = currentStepOf({ flow, openKey: null, finishedKeys: done.data.map((t) => t.taskDefinitionKey) })
+      }
+      return progressOf({ flow, status, current, passedBranch: v.xac_minh_da_cong === true, deadlineAt: v.deadlineAt, now: now(), cal: calendar })
+    } catch (err) {
+      app.log.warn({ err, process: pid }, 'a case has no usable flow for its progress path')
+      return null
+    }
+  }
+
   app.get('/api/requests', async (req) => {
     const rows = await gw(req.user.token, '/data/requests?order=created_at.desc&limit=50')
     const svc = await bffToken()
@@ -100,11 +118,16 @@ export default async function requestRoutes(app, { gw, bffToken, draftForm, cata
       if (v.initiator !== req.user.username) return null
       // The leader's approval counts before the hand-over ends the process. shortcut: requests filed before `result` existed (ended with `decision`) show as rejected, no compatibility code.
       let status = v.result === 'duyet' ? 'da-duyet' : v.result === 'tu-choi' || hist.endTime ? 'tu-choi' : null
+      let open = []
       if (!status) {
-        const open = (await gw(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data
+        open = (await gw(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data
         status = open.some((t) => t.taskDefinitionKey === 'supplement') ? 'can-bo-sung' : 'dang-xu-ly'
       }
-      return { ...r, status, comment: v.comment || null, commentSpeech: v.comment ? speechFor(v.comment, signer) : [] }
+      const progress = await progressOfCase({ svc, pid, v, status, openKey: open[0]?.taskDefinitionKey ?? null })
+      return {
+        ...r, status, comment: v.comment || null, commentSpeech: v.comment ? speechFor(v.comment, signer) : [],
+        progress, progressSpeech: progress ? speechFor(progressSentence(progress), signer) : [],
+      }
     })).then((list) => list.filter(Boolean))
   })
 }
