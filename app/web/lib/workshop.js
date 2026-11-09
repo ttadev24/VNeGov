@@ -70,6 +70,12 @@ export function feeText(price) {
   return 'Chưa rõ lệ phí'
 }
 
+// A new draft starts at price 0, so a 0 with no fee description is only untouched; the citizen must not read it as free.
+export function offerFeeText(offers) {
+  const untouched = offers?.price === 0 && (typeof offers.description !== 'string' || offers.description.trim() === '')
+  return untouched ? 'Chưa nhập phí' : feeText(offers?.price)
+}
+
 export function deadlineText(iso) {
   if (typeof iso !== 'string' || iso.trim() === '') return 'Chưa có thời hạn'
   // durationText hands back what it cannot read unchanged; a zero length is no deadline either.

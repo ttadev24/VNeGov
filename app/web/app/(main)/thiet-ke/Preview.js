@@ -19,7 +19,7 @@
 // ============================================================================
 import Fields from '../../../components/Fields.js'
 import { domainOf } from '../../../lib/helpers.js'
-import { deadlineText, feeText, fieldsAsForm } from '../../../lib/workshop.js'
+import { deadlineText, fieldsAsForm, offerFeeText } from '../../../lib/workshop.js'
 
 const noop = () => {}
 
@@ -39,7 +39,7 @@ export function PreviewColumn({ s }) {
       <div className="phone-frame" data-domain={domainOf(s.identifier, s.name)} aria-hidden="true" tabIndex={-1}>
         <div inert>
           <h4 className={name ? undefined : 'is-empty'}>{name || 'Tên thủ tục'}</h4>
-          <p className="doc-meta">{code ? `Mã ${code}` : 'Chưa có mã'} · {feeText(s.offers?.price)} · {deadlineText(s.processingTime)}</p>
+          <p className="doc-meta">{code ? `Mã ${code}` : 'Chưa có mã'} · {offerFeeText(s.offers)} · {deadlineText(s.processingTime)}</p>
           <p className="phone-label">Giấy tờ phải nộp</p>
           {documents.length === 0 ? (
             <p className="is-empty">Chưa có giấy tờ nào</p>

@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, draftCheckBody, feeText, fieldsAsForm, freshCheck, gateState, hasFlow } from './workshop.js'
+import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, draftCheckBody, feeText, fieldsAsForm, freshCheck, gateState, hasFlow, offerFeeText } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -133,6 +133,16 @@ test('feeText', () => {
   assert.equal(feeText(8000), `8.000 đồng`)
   assert.equal(feeText(1500000), '1.500.000 đồng')
   for (const bad of [-1, NaN, Infinity, -Infinity, null, undefined, '8000']) assert.equal(feeText(bad), 'Chưa rõ lệ phí')
+})
+
+test('offerFeeText never promises free on an untouched draft', () => {
+  assert.equal(offerFeeText(blank().offers), 'Chưa nhập phí')
+  assert.equal(offerFeeText({ price: 0, description: '   ' }), 'Chưa nhập phí')
+  assert.equal(offerFeeText({ price: 0 }), 'Chưa nhập phí')
+  assert.equal(offerFeeText({ price: 0, description: 'Không thu phí' }), 'Miễn phí')
+  assert.equal(offerFeeText({ price: 8000, description: '' }), '8.000 đồng')
+  assert.equal(offerFeeText({ price: null, description: '' }), 'Chưa rõ lệ phí')
+  assert.equal(offerFeeText(undefined), 'Chưa rõ lệ phí')
 })
 
 test('deadlineText', () => {
