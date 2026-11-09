@@ -134,7 +134,7 @@ test('a Keycloak refusal never carries the password into the error', async () =>
 })
 
 // A fake platform for the sweep: gw records every call and answers from `answers`.
-function sweepWorld({ users, fail = {}, pids }) {
+function sweepWorld({ users, fail = {}, pids, supportFor = [] }) {
   const calls = []
   const removed = []
   const deleted = []
@@ -154,6 +154,7 @@ function sweepWorld({ users, fail = {}, pids }) {
       { variable: { name: 'initiator', value: path.includes('p-other') ? 'dan.an' : 'khach-old11111' } },
     ] }
     if (path === '/data/rpc/purge_guest_requests') return 1
+    if (path.startsWith('/data/support_requests?owner=eq.') && method === 'GET') return supportFor.some((u) => path.includes(`owner=eq.${u}&`)) ? [{ id: 1 }] : []
     return null
   }
   const admin = { list: async () => users, remove: async (id) => { removed.push(id); calls.push(`remove ${id}`) } }
@@ -183,6 +184,7 @@ test('an expired guest is swept in order: certificates, files, process, history,
     'DELETE /workflow/runtime/process-instances/p1',
     'DELETE /workflow/history/historic-process-instances/p1',
     'POST /data/rpc/purge_guest_requests',
+    'DELETE /data/support_requests?owner=eq.khach-old11111',
     'remove u-old',
   ])
 })
@@ -232,4 +234,28 @@ test('a guest that filed nothing within an hour is removed early, so idle guests
   const w = sweepWorld({ users: [idle, busy, young] })
   assert.deepEqual(await w.run(), { removed: 1, failed: 0 })
   assert.deepEqual(w.removed, ['u-idle'])
+})
+
+test('a guest that only sent a support request is not idle, so the officers keep the request', async () => {
+  const NOW = Date.parse('2026-11-10T12:00:00Z')
+  const caller = { id: 'u-call', username: 'khach-call1111', expiresAt: '2026-11-11T09:00:00Z', createdTimestamp: NOW - 2 * 3600e3 }
+  const idle = { id: 'u-idle', username: 'khach-idle1111', expiresAt: '2026-11-11T09:00:00Z', createdTimestamp: NOW - 2 * 3600e3 }
+  const w = sweepWorld({ users: [caller, idle], supportFor: ['khach-call1111'] })
+  assert.deepEqual(await w.run(), { removed: 1, failed: 0 })
+  assert.deepEqual(w.removed, ['u-idle'])
+})
+
+test('the sweep never deletes support requests of a name that is not a guest', async () => {
+  const w = sweepWorld({ users: [{ ...OLD, username: 'dan.an' }] })
+  assert.deepEqual(await w.run(), { removed: 0, failed: 1 })
+  assert.ok(!w.calls.some((c) => c.includes('support_requests')), w.calls.join('\n'))
+  assert.deepEqual(w.removed, [])
+})
+
+test('startGuestSweeper names the failing sweep in its log line', async () => {
+  const lines = []
+  const sweeper = startGuestSweeper(async () => { throw new Error('boom') }, { error: (_o, msg) => lines.push(msg) }, { intervalMs: 1000, label: 'support sweep failed' })
+  await new Promise((r) => setTimeout(r, 20))
+  sweeper.stop()
+  assert.deepEqual(lines, ['support sweep failed'])
 })

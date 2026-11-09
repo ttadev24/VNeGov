@@ -432,6 +432,25 @@ check "guest: the user is gone" "" "$(kcadm "get users -r vnegov -q username=$gn
 check "guest: the process history is gone" 404 "$(wf "/history/historic-process-instances/$gpid" -o /dev/null -w '%{http_code}')"
 check "guest: the officer queue no longer has the case" false "$(call motcua.saigon /tasks | jq --arg g "$gname" 'any(.[]; .initiator == $g)')"
 
+# Support requests: a citizen calls an officer; only the officers of that ward see it, and the number goes once it is done.
+sup=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/support" -d '{"conversation":"Tôi cần người giúp làm giấy khai sinh","phone":"0912 345 678","wardCode":"26740"}')
+scode=$(jq -r .trackCode <<<"$sup")
+check "support: a track code is handed out" true "$([[ $scode =~ ^[a-z0-9]{16}$ ]] && echo true || echo false)"
+check "support: the sender sees the status and ward, nothing private" "moi Phường Sài Gòn false false" \
+  "$(curl -s "$PUB/public/support/$scode" | jq -r '[.status, .wardName, has("conversation"), has("phone")] | join(" ")')"
+check "support: a malformed code is 404" 404 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/public/support/not-a-code")"
+check "support: a bad phone number is refused" 400 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' "$PUB/public/support" -d '{"phone":"123"}')"
+sid=$(call motcua.saigon /support-requests | jq -r '[.[] | select(.conversation | startswith("Tôi cần người giúp"))][0].id')
+check "support: the desk of the ward sees it" true "$([[ $sid =~ ^[0-9]+$ ]] && echo true || echo false)"
+check "support: the desk of another ward does not" 404 "$(code motcua.phucuong "/support-requests/$sid/accept" -X POST -d '{}')"
+check "support: a citizen cannot take it" 403 "$(code dan.an "/support-requests/$sid/accept" -X POST -d '{}')"
+check "support: the desk takes it" 200 "$(code motcua.saigon "/support-requests/$sid/accept" -X POST -d '{}')"
+check "support: a second desk is too late" 409 "$(code motcua.saigon "/support-requests/$sid/accept" -X POST -d '{}')"
+check "support: the sender sees it taken" da-nhan "$(curl -s "$PUB/public/support/$scode" | jq -r .status)"
+check "support: the desk closes it" 200 "$(code motcua.saigon "/support-requests/$sid/done" -X POST -d '{}')"
+check "support: the phone number is gone once done" null "$(call motcua.saigon /support-requests | jq -r --argjson id "$sid" '.[] | select(.id == $id) | .phone')"
+check "support: the sender sees it done" xong "$(curl -s "$PUB/public/support/$scode" | jq -r .status)"
+
 for page in / /thu-tuc /ho-so /can-bo /thiet-ke /do-thi /id/area/26740 /v/khong-co; do
   check "page: $page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB$page")"
 done

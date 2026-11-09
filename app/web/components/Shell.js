@@ -22,10 +22,12 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { kc, login } from '../lib/api.js'
+import SupportBar from './SupportBar.js'
 import { clearChat } from '../lib/intent.js'
 import { isGuest, loadGuest, saveGuest, clearGuest, hoursLeft, initOptions, onRefreshError, takeEndedNotice } from '../lib/guest.js'
 
 const ROLE_LABEL = { citizen: 'Người dân', 'mot-cua': 'Một cửa', 'cong-chuc': 'Công chức', 'lanh-dao': 'Lãnh đạo', designer: 'Quản trị quy trình' }
+const CITIZEN_PATHS = ['/', '/thu-tuc', '/ho-so'] // the pages that carry the support bar
 const ROUTES = [
   { path: '/', label: 'Hỏi đáp' },
   { path: '/thu-tuc', label: 'Thủ tục' },
@@ -126,6 +128,7 @@ export default function Shell({ children }) {
           </section>
         ) : children}
       </main>
+      {!hidden && CITIZEN_PATHS.includes(path) && <SupportBar />}
     </>
   )
 }
