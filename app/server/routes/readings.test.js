@@ -74,7 +74,17 @@ function fakeChat(behaviours = [{ answer: GOOD }]) {
   return { chat, calls, firstCall }
 }
 
-/** Rows by table; reads filter on `col=eq.value` and honour `limit`. A POST appends, unless `failPost` is set. */
+// PostgREST's select: plain columns and `alias:col->N->>key`, the only JSON path the routes use.
+function project(row, columns) {
+  return Object.fromEntries(columns.map((c) => {
+    const m = /^(\w+):(\w+)->(\d+)->>(\w+)$/.exec(c)
+    if (!m) return [c, row[c] ?? null]
+    const value = row[m[2]]?.[Number(m[3])]?.[m[4]]
+    return [m[1], value === undefined || value === null ? null : String(value)]
+  }))
+}
+
+/** Rows by table; reads filter on `col=eq.value` and honour `limit` and `select`. A POST appends, unless `failPost` is set. */
 function fakeGateway(tables, { failPost = false } = {}) {
   const gw = async (_token, path, opts = {}) => {
     const method = opts.method ?? 'GET'
@@ -89,7 +99,9 @@ function fakeGateway(tables, { failPost = false } = {}) {
     const hits = tables[table].filter((row) => filters.every(([k, v]) => String(row[k]) === v))
     if (method === 'PATCH') hits.forEach((r) => Object.assign(r, opts.body))
     const limit = /(?:^|&)limit=(\d+)/.exec(query)
-    return limit ? hits.slice(0, Number(limit[1])) : hits
+    const found = limit ? hits.slice(0, Number(limit[1])) : hits
+    const select = /(?:^|&)select=([^&]*)/.exec(query)
+    return select ? found.map((row) => project(row, select[1].split(','))) : found
   }
   return gw
 }
@@ -584,15 +596,18 @@ test('a reading of another service, another designer or no reading at all is 404
   assert.ok(rows.every((r) => r.applied === null))
 })
 
-test('applying again overwrites the audit trail, and a designer may apply twenty times a minute', async (t) => {
+test('applying again keeps the earlier audit after the newest, and a designer may apply twenty times a minute', async (t) => {
   const { app, rows } = await setup(t)
   const items = flowItems()
   const id = seed(rows, { items })
   const apply = (change) => call(app, 'POST', `${BASE}/${id}/apply`, { body: { items: accepted(items, change), context: FLOW_CONTEXT } })
-  assert.equal((await apply({})).statusCode, 200)
-  await apply({ s4: { key: 's4', action: 'reject' } })
-  assert.equal(rows[0].applied.length, 6)
+  const first = (await apply({})).json()
+  const second = (await apply({ s4: { key: 's4', action: 'reject' } })).json()
+  assert.equal(rows[0].applied.length, 12)
+  assert.deepEqual(rows[0].applied.map((a) => a.at), [...Array(6).fill(second.appliedAt), ...Array(6).fill(first.appliedAt)])
   assert.equal(rows[0].applied[3].after, null)
+  assert.deepEqual(rows[0].applied[9].after, first.flow[3])
+  assert.equal(rows[0].applied_at, second.appliedAt)
   for (let i = 2; i < 20; i++) assert.equal((await apply({})).statusCode, 200)
   assert.equal((await apply({})).statusCode, 429)
 })
@@ -637,4 +652,8 @@ test('the reading history lists only the designer\'s own readings, at most fifty
   assert.equal((await call(app, 'GET', BASE, { user: 'nguoi-khac' })).json()[0].created_by, 'nguoi-khac')
   for (let i = 0; i < 60; i++) seed(rows, { items: [] })
   assert.equal((await call(app, 'GET', BASE)).json().length, 50)
+  // Two calls so far; the history allows sixty a minute per designer.
+  for (let i = 2; i < 60; i++) assert.equal((await call(app, 'GET', BASE)).statusCode, 200)
+  assert.equal((await call(app, 'GET', BASE)).statusCode, 429)
+  assert.equal((await call(app, 'GET', BASE, { user: 'nguoi-khac' })).statusCode, 200)
 })

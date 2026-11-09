@@ -294,12 +294,17 @@ export default async function readingRoutes(app, { gw, bffToken, readerChat, rea
     return reply
   })
   // A designer sees only their own readings, as apply only takes their own.
-  app.get('/api/designer/services/:code/readings', designerOnly, async (req) => {
+  app.get('/api/designer/services/:code/readings', {
+    ...designerOnly,
+    config: { rateLimit: { max: 60, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
+  }, async (req) => {
     const { code } = req.params
     if (!CODE.test(code)) throw new HttpError(404, 'Không tìm thấy thủ tục')
     const where = `service_code=eq.${enc(code)}&created_by=eq.${enc(req.user.username)}`
-    const rows = await gw(await bffToken(), `/data/service_readings?${where}&select=${[...LIST_COLUMNS, 'applied'].join(',')}&order=created_at.desc&limit=${LIST_MAX}`)
-    return rows.map((row) => ({ ...Object.fromEntries(LIST_COLUMNS.map((c) => [c, row[c] ?? null])), applied_by: row.applied?.[0]?.by ?? null }))
+    // The newest apply is first in `applied`, so its first entry names who applied last, without sending the whole trail.
+    const select = [...LIST_COLUMNS, 'applied_by:applied->0->>by'].join(',')
+    const rows = await gw(await bffToken(), `/data/service_readings?${where}&select=${select}&order=created_at.desc&limit=${LIST_MAX}`)
+    return rows.map((row) => ({ ...Object.fromEntries(LIST_COLUMNS.map((c) => [c, row[c] ?? null])), applied_by: row.applied_by ?? null }))
   })
 
   app.post('/api/designer/services/:code/readings/:id/apply', {
@@ -313,13 +318,16 @@ export default async function readingRoutes(app, { gw, bffToken, readerChat, rea
     // Only the designer who read the file applies it; another designer's reading answers as missing.
     const where = `id=eq.${enc(id)}&service_code=eq.${enc(code)}&created_by=eq.${enc(user)}`
     const svc = await bffToken()
-    const [row] = await gw(svc, `/data/service_readings?${where}&select=id,kind,file_name,items`)
+    const [row] = await gw(svc, `/data/service_readings?${where}&select=id,kind,file_name,items,applied`)
     if (!row) throw notFound
     const body = isRecord(req.body) ? req.body : {}
     const decided = decide(row.items, body.items)
     const { result, after } = row.kind === 'flow' ? applyFlow(row.items, decided, body.context) : applyForm(row.items, decided, body.context, body.holder)
     const at = new Date().toISOString()
-    const applied = row.items.map((it) => ({ key: it.key, action: decided.get(it.key).action, before: it.value, after: after.get(it.key) ?? null, by: user, at }))
+    const round = row.items.map((it) => ({ key: it.key, action: decided.get(it.key).action, before: it.value, after: after.get(it.key) ?? null, by: user, at }))
+    // A new apply goes in front of the earlier ones, which stay as the trail of who confirmed what before.
+    // shortcut: read then write, so two applies at the same moment keep only one of them; move to an RPC appending in SQL if that matters.
+    const applied = [...round, ...(Array.isArray(row.applied) ? row.applied : [])]
     await gw(svc, `/data/service_readings?${where}`, { method: 'PATCH', prefer: 'return=minimal', body: { applied, applied_at: at } })
     return { ...result, fileName: row.file_name, appliedBy: user, appliedAt: at }
   })
