@@ -155,6 +155,7 @@ Chỉ chạy Tầng 1: `docker compose -f docker-compose.yml up -d`.
 Tắt nhận giọng nói và đọc to (máy yếu, hoặc không cần micro và loa): thêm `:compose.no-voice.yml` vào cuối `COMPOSE_FILE` trong `.env`. Ứng dụng vẫn chạy, ô hỏi chỉ không có nút micro, câu trả lời không được đọc to.
 Máy đã có `.env` từ trước: chạy lại `./scripts/init-env.sh` một lần trước `docker compose up -d`. Lệnh chỉ thêm biến còn thiếu (như `OPENBAO_SEAL_KEY`, `BAO_APP_ROLE_ID`) và giữ nguyên mọi giá trị bạn đã có. Hạt khoá ký gói và khoá công khai của Bộ còn sót trong `.env` cũ thì vô hại, không ai đọc nữa: gói nay ký bằng khoá trong OpenBao.
 Máy cài trước khi có tài khoản khách: sau `docker compose up -d` chạy thêm `./scripts/upgrade-guest.sh` (thêm client `vnegov-guest` vào Keycloak và `guest_client_secret` vào OpenBao, giữ nguyên người dùng và hồ sơ; chạy lại bao nhiêu lần cũng được). `scripts/deploy-prod.sh` tự chạy cả `init-env.sh` lẫn script này.
+Máy cài trước khi có vai Bộ: sau `docker compose up -d` chạy thêm `./scripts/upgrade-roles.sh` (stack khác: `ENV_FILE=.env.hcm ./scripts/upgrade-roles.sh`). Script thêm vai `designer-bo` và tài khoản Bộ vào Keycloak, giữ nguyên người dùng và hồ sơ; chạy lại bao nhiêu lần cũng được. `scripts/deploy-prod.sh` không tự chạy script này.
 Kiểm thử liên thông nhiều instance (`./scripts/test-federation.sh`) dựng ba stack và **xoá dữ liệu** của `hcm` và `dong-nai`, nên không nằm trong các lệnh trên: xem [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md).
 
 | Địa chỉ | Dùng để |
@@ -197,7 +198,8 @@ Khán giả không cần tài khoản: ở trang **Thủ tục** bấm **Dùng t
 | `motcua.saigon`, `congchuc.saigon`, `lanhdao.saigon` | Ba vai của Phường Sài Gòn (`mot-cua`, `cong-chuc`, `lanh-dao`; `ward_code` 26740) |
 | `motcua.phucuong`, `congchuc.phucuong`, `lanhdao.phucuong` | Ba vai của Phường Thủ Dầu Một (`ward_code` 25747; tên tài khoản giữ tên phường cũ Phú Cường) |
 | `motcua.dongnai`, `congchuc.dongnai`, `lanhdao.dongnai` | Ba vai của Phường Biên Hòa (`ward_code` 26068), chỉ có ở instance Đồng Nai: xem [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md) |
-| `quantri` | Quản trị nghiệp vụ, dùng trình thiết kế (`designer`) |
+| `quantri` | Quản trị nghiệp vụ cấp Sở, dùng trình thiết kế (`designer`) |
+| `quantri.bo` (`quantri.bo.dongnai` ở instance Đồng Nai) | Quản trị nghiệp vụ cấp Bộ, chỉ xem và chạy thử ở Xưởng và Kho (`designer-bo`) |
 
 Muốn thấy một hồ sơ đi hết luồng: nộp bằng `dan.an`, rồi lần lượt đăng nhập `motcua.saigon`, `congchuc.saigon`, `lanhdao.saigon` (và `motcua.saigon` lần nữa để trả kết quả).
 

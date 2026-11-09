@@ -28,4 +28,5 @@ window.VNEGOV_ACCOUNTS = [
   { username: 'congchuc.phucuong', name: 'Đỗ Mai', role: 'cong-chuc', place: 'Phường Phú Cường' },
   { username: 'lanhdao.phucuong', name: 'Vũ Dũng', role: 'lanh-dao', place: 'Phường Phú Cường' },
   { username: 'quantri', name: 'Võ Minh', role: 'designer', place: null },
+  { username: 'quantri.bo', name: 'Ngô Lan', role: 'designer-bo', place: null },
 ]
