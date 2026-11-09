@@ -258,7 +258,16 @@ for (const s of samples) {
     const branches = items.filter((it) => it.kind === 'branch')
     if (!s.xacMinh) return assert.deepEqual(branches, [])
     const owner = items[s.steps.findIndex((g) => g.ma === s.xacMinh.buoc)]
-    assert.deepEqual(branches.map((b) => b.value), [{ so_gio: s.xacMinh.so_gio, buoc: owner.key }])
+    // The person attaches the branch to a step; the row holding the clause is only a suggestion, by step code.
+    assert.deepEqual(branches.map((b) => b.value), [{ so_gio: s.xacMinh.so_gio, buoc: null, suggest: { buoc: owner.value.ma } }])
+  })
+
+  test(`sample ${s.id}: no branch carries an item key where a step code is expected`, () => {
+    const itemKey = /^[sfb]\d+$/
+    for (const b of readFlow(s.lines, answerRaws(s)).filter((it) => it.kind === 'branch')) {
+      assert.equal(b.value.buoc, null)
+      assert.ok(!itemKey.test(b.value.suggest?.buoc ?? ''), JSON.stringify(b.value))
+    }
   })
 }
 
@@ -396,11 +405,37 @@ test('regionOf: the row holding the quote, else the quote and one more line befo
 
 test('hoursIn', () => {
   assert.deepEqual(hoursIn('0,5 giờ làm việc; 01 ngày'), [0.5, 7.5])
-  // Only the "N giờ" part of a time with minutes is read: no sample step uses minutes, and reading 7 where the text means 7.5
-  // can only add a hours-mismatch flag, never hide one.
-  assert.deepEqual(hoursIn('Thời hạn: 07 giờ 30 phút'), [7])
+  // Minutes after the hours belong to the same duration (qt5 line 5: "Trong ngày làm việc (07 giờ 30 phút)").
+  assert.deepEqual(hoursIn('Thời hạn: 07 giờ 30 phút'), [7.5])
   assert.deepEqual(hoursIn('Thẩm định trong 03 giờ làm việc. Trường hợp cần xác minh thì không quá 03 ngày làm việc.'), [3])
   assert.deepEqual(hoursIn('Đăng ký khai sinh'), [])
+  // A decision number before "ngày" is a citation, not a duration.
+  assert.deepEqual(hoursIn('Quyết định 1234 ngày 20/02/2026'), [])
+})
+
+test('hoursIn: any sentence opening with "Trường hợp … xác minh" is the verification time, not the step time', () => {
+  assert.deepEqual(hoursIn('Thẩm định trong 03 giờ. Trường hợp cần xác minh thì thời hạn kéo dài thêm 03 ngày'), [3])
+  assert.deepEqual(hoursIn('Thẩm định trong 03 giờ làm việc. Trường hợp xác minh thì không quá 03 ngày'), [3])
+  // The excluded sentence ends at its cell: the hours column after it still counts (qt3 row 3 shape).
+  assert.deepEqual(hoursIn('Thẩm định; trường hợp đã ở nhiều nơi thì đề nghị xác minh | Công chức Tư pháp - Hộ tịch | 08 giờ'), [8])
+  // qt6 line 8: verification is part of the step and the sentence does not open with "Trường hợp", so 01 ngày counts.
+  assert.deepEqual(hoursIn('2. Công chức tư pháp - hộ tịch thẩm định hồ sơ, tra cứu dữ liệu hộ tịch, xác minh (nếu cần) trong 01 ngày làm việc.'), [7.5])
+  for (const text of ['1. Công chức Tư pháp - Hộ tịch thẩm định trong 03 giờ. Trường hợp cần xác minh thì thời hạn kéo dài thêm 03 ngày',
+    '1. Công chức Tư pháp - Hộ tịch thẩm định trong 03 giờ. Trường hợp xác minh thì không quá 03 ngày']) {
+    const lines = mk(text, '2. Chủ tịch UBND xã ký: 02 giờ')
+    const ctx = { lines, rows: tableRows(lines), index: 0, fromLine: 1, nextFrom: Infinity }
+    const step = (so_gio) => checkStep({ ten: 'Thẩm định', vai: 'cong-chuc', so_gio, quote: 'Công chức Tư pháp - Hộ tịch thẩm định' }, ctx)
+    assert.deepEqual(codesOf(step(22.5)), ['hours-mismatch'], text)
+    assert.deepEqual(codesOf(step(3)), [], text)
+  }
+})
+
+test('checkStep: two different times in one region are ambiguous', () => {
+  const lines = mk('1. Công chức Tư pháp - Hộ tịch thẩm định hồ sơ trong 01 ngày, trả lời trong 02 giờ', '2. Chủ tịch UBND xã ký: 02 giờ')
+  const ctx = { lines, rows: tableRows(lines), index: 0, fromLine: 1, nextFrom: Infinity }
+  const step = (so_gio) => checkStep({ ten: 'Thẩm định', vai: 'cong-chuc', so_gio, quote: 'Công chức Tư pháp - Hộ tịch thẩm định' }, ctx)
+  assert.deepEqual(step(2).flags, [{ code: 'hours-ambiguous', message: 'Văn bản ghi hai thời gian (7,5 giờ và 2 giờ); hãy chọn đúng thời gian của bước' }])
+  assert.deepEqual(codesOf(step(5)), ['hours-mismatch', 'hours-ambiguous'])
 })
 
 test('rolesIn', () => {
@@ -409,6 +444,26 @@ test('rolesIn', () => {
   assert.deepEqual(rolesIn('Văn thư vào sổ, đóng dấu Giấy khai sinh đã được Chủ tịch ký'), new Set(['mot-cua']))
   assert.deepEqual(rolesIn('Ký Giấy khai sinh | Chủ tịch UBND xã'), new Set(['lanh-dao']))
   assert.deepEqual(rolesIn('Đăng ký khai sinh'), new Set())
+})
+
+test('rolesIn: spelling variants and phrases the samples do not have', () => {
+  assert.deepEqual(rolesIn('Tư pháp – Hộ tịch'), new Set(['cong-chuc']))
+  assert.deepEqual(rolesIn('Trình lãnh đạo UBND phường kí Giấy Công chức Tư pháp'), new Set(['cong-chuc']))
+  // Present passive on the leader's own row: the leader does it. "đã được … ký" (already signed) is still someone else's row.
+  assert.deepEqual(rolesIn('Giấy khai sinh được Lãnh đạo UBND xã xem xét và ký'), new Set(['lanh-dao']))
+  assert.deepEqual(rolesIn('Văn thư đóng dấu Giấy khai sinh đã được Lãnh đạo xem xét và ký'), new Set(['mot-cua']))
+  // The hand-off phrase ends at a comma, so a doer named after it stays.
+  assert.deepEqual(rolesIn('Chuyển kết quả cho Bộ phận Một cửa, công chức Tư pháp - Hộ tịch lưu hồ sơ'), new Set(['cong-chuc']))
+})
+
+test('checkStep: a region that names no doer raises role-unseen', () => {
+  const lines = mk('1. Kiểm tra hồ sơ, đối chiếu giấy tờ: 01 giờ', '2. Chủ tịch UBND xã kí Giấy khai sinh: 02 giờ')
+  const rows = tableRows(lines)
+  const it = checkStep({ ten: 'Kiểm tra', vai: 'cong-chuc', so_gio: 1, quote: 'Kiểm tra hồ sơ, đối chiếu giấy tờ' }, { lines, rows, index: 0, fromLine: 1, nextFrom: Infinity })
+  assert.deepEqual(it.flags, [{ code: 'role-unseen', message: 'Chữ gốc của bước không nêu ai làm; hãy kiểm lại vai Công chức' }])
+  // "kí" is a signing word as well as "ký".
+  const sign = checkStep({ ten: 'Ký', vai: 'lanh-dao', so_gio: 2, quote: 'Chủ tịch UBND xã kí Giấy khai sinh' }, { lines, rows, index: 1, fromLine: 1, nextFrom: Infinity })
+  assert.deepEqual(finishItems([it, sign], lines, rows, 'flow').map(codesOf), [['role-unseen'], []])
 })
 
 test('rolesIn: the person a step hands to or submits to is not its doer (lines of the samples)', () => {
@@ -469,7 +524,8 @@ test('normalizeStep and the value checks', () => {
   assert.equal(normalizeStep({ ten: 'Nhận', vai: 'admin', so_gio: 1 }), null)
   assert.deepEqual(normalizeStep({ ten: 'Nhận', vai: 'mot-cua', so_gio: 2, quote: 'q' }), { ten: 'Nhận', vai: 'mot-cua', so_gio: 2, quote: 'q' })
   assert.deepEqual(normalizeStep({ ten: 'Nhận', vai: 'mot-cua', so_gio: 2 }).quote, '')
-  const lines = mk('Không có dòng nào khớp')
+  // The line names the doer, so these cases test the value checks alone.
+  const lines = mk('Bộ phận Một cửa: Không có dòng nào khớp')
   const ctx = { lines, rows: [], index: 1, fromLine: 1, nextFrom: Infinity }
   assert.equal(checkStep({ ten: 'Nhận', vai: 'x' }, ctx), null)
   for (const so_gio of [Number.NaN, -1, '2', undefined, Infinity]) {
@@ -560,7 +616,7 @@ test('finishItems: the verification clause of qt4 becomes branch b1 on the step 
   assert.deepEqual(branch, {
     key: 'b1',
     kind: 'branch',
-    value: { so_gio: 22.5, buoc: 's3' },
+    value: { so_gio: 22.5, buoc: null, suggest: { buoc: items[2].value.ma } },
     quote: 'Trường hợp cần xác minh điều kiện kết hôn của hai bên thì thời hạn giải quyết không quá 03 ngày làm việc.',
     span: { from: 26, to: 27 },
     quoteStatus: 'verbatim',

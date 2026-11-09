@@ -216,9 +216,17 @@ function regionText(lines, { from, to }) {
   return normText(cols.join(' | '))
 }
 
-const HOURS = /(\d+(?:[,.]\d+)?)\s*(giờ|ngày)/giu
+// At most three digits and not the tail of a longer number: "Quyết định 1234 ngày …" is a citation, not a duration.
+const HOURS = /(?<![\d,.])(\d{1,3}(?:[,.]\d+)?)\s*(giờ|ngày)(?:\s*(\d{1,2})\s*phút)?/giu
 const VERIFY = /trường hợp (?:cần|phải) xác minh[^.]*?không quá\s+(\d+(?:[,.]\d+)?)\s*(ngày|giờ)/giu
-const toHours = (n, unit) => Number(n.replace(',', '.')) * (unit.toLowerCase() === 'ngày' ? 7.5 : 1)
+// Looser than VERIFY on purpose: any sentence (or cell) opening with "Trường hợp … xác minh" states the verification time,
+// which spec section 5 keeps out of the step, while only the strict clause becomes a branch. Anchored on the opening, so
+// "… xác minh (nếu cần) trong 01 ngày" inside a step sentence still counts as the step time.
+const VERIFY_SENTENCE = /(?<=^|[.|])\s*trường hợp[^.|]*?xác minh[^.|]*/giu
+const toHours = (n, unit, minutes) => {
+  const value = Number(n.replace(',', '.'))
+  return unit.toLowerCase() === 'ngày' ? value * 7.5 : value + (minutes ? Number(minutes) / 60 : 0)
+}
 
 function verifyClauses(text) {
   return [...text.matchAll(VERIFY)].map((m) => {
@@ -229,27 +237,30 @@ function verifyClauses(text) {
 }
 
 /**
- * Every "N giờ" / "N ngày" in the text, in hours (a working day is 7,5 hours), except inside a verification clause:
- * that time belongs to the verification branch, not to the step.
- * shortcut: minutes after "N giờ" are not read, read them when a procedure gives a step time in minutes.
+ * Every "N giờ [M phút]" / "N ngày" in the text, in hours (a working day is 7,5 hours), except in a verification sentence:
+ * that time belongs to the verification branch, not to the step. Cells (" | ") end a sentence.
  */
 export function hoursIn(text) {
-  const t = noBars(text)
-  const clauses = verifyClauses(t)
-  return [...t.matchAll(HOURS)].filter((m) => !clauses.some((c) => m.index >= c.start && m.index < c.end)).map((m) => toHours(m[1], m[2]))
+  const t = normText(text)
+  const skip = [...verifyClauses(t), ...[...t.matchAll(VERIFY_SENTENCE)].map((m) => ({ start: m.index, end: m.index + m[0].length }))]
+  return [...t.matchAll(HOURS)].filter((m) => !skip.some((c) => m.index >= c.start && m.index < c.end)).map((m) => toHours(m[1], m[2], m[3]))
 }
 
 // Phrases naming whom a step submits to or hands over to, not who does it. The "trình …" phrase ends at "ký" when the cell
 // goes on, because a PDF can merge the content and responsibility cells ("Trình lãnh đạo UBND phường ký Giấy Công chức Tư pháp").
+// Only "đã (được) … ký" (already signed) names someone else: "được Lãnh đạo … xem xét và ký" on a row is the leader doing it.
+// A hand-off ends at a comma or semicolon, so a doer named after it stays.
 const NOT_DOER = [
-  /trình\s+(?:[^\s|]+\s+){0,4}?(?:phó chủ tịch|chủ tịch|lãnh đạo)(?:[^|;.]*?\ský(?=[\s|;.,)]|$)|[^|;.]*)/gu,
-  /(?:đã được|được|đã)\s+(?:phó\s+)?(?:chủ tịch|lãnh đạo)[^|;.]*?ký/gu,
-  /(?:chuyển|giao)\s+(?:[^\s|]+\s+){0,12}?(?:cho|đến)\s[^|;.]*/gu,
+  /trình\s+(?:[^\s|]+\s+){0,4}?(?:phó chủ tịch|chủ tịch|lãnh đạo)(?:[^|;.]*?\sk[ýí](?=[\s|;.,)]|$)|[^|;.]*)/gu,
+  /(?:đã được|đã)\s+(?:phó\s+)?(?:chủ tịch|lãnh đạo)[^|;.]*?k[ýí]/gu,
+  /(?:chuyển|giao)\s+(?:[^\s|,;]+\s+){0,12}?(?:cho|đến)\s[^|;.,]*/gu,
 ]
 const ROLE_WORDS = {
   'mot-cua': /một cửa|tiếp nhận và trả kết quả|bộ phận tiếp nhận|văn thư/u,
   // "Công chức tiếp nhận hồ sơ tại Bộ phận Một cửa" and "Công chức Bộ phận Một cửa" are one-stop staff.
-  'cong-chuc': /công chức(?!\s+(?:bộ phận|tiếp nhận|tại bộ phận|một cửa))|chuyên viên|tư pháp\s*-\s*hộ tịch/u,
+  'cong-chuc': /công chức(?!\s+(?:bộ phận|tiếp nhận|tại bộ phận|một cửa))|chuyên viên|tư pháp\s*[-–—]\s*hộ tịch/u,
+  // shortcut: "Chủ tịch Hội đồng …" (a council chair, not the commune leader) also reads as lanh-dao, exclude it when a
+  // procedure names a council.
   'lanh-dao': /chủ tịch|lãnh đạo/u,
 }
 
@@ -274,6 +285,7 @@ const vn = (x) => String(Math.round(x * 100) / 100).replace('.', ',')
 const validHours = (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0
 const textOf = (s) => (typeof s === 'string' ? cleanText(s, Infinity).text : '')
 
+// shortcut: repeats the start-order scan of quoteSpan for an exact word run, merge the two when quoteSpan next changes.
 function wordRun(Q, lines, fromLine) {
   const { H, lineOf } = wordStream(lines)
   const first = Math.max(0, lineOf.findIndex((n) => n >= fromLine))
@@ -331,12 +343,18 @@ function hoursFlags(given, so_gio, text) {
   } else if (text !== null && !found.length && so_gio > 0) {
     flags.push(flagOf('hours-unseen', `Chữ gốc của bước không ghi thời gian; hãy kiểm lại ${vn(so_gio)} giờ`))
   }
+  // Agreeing with one of two times proves nothing: the model may have taken the wrong one.
+  const distinct = [...new Set(found)]
+  if (distinct.length > 1) {
+    flags.push(flagOf('hours-ambiguous', `Văn bản ghi hai thời gian (${distinct.map((h) => `${vn(h)} giờ`).join(' và ')}); hãy chọn đúng thời gian của bước`))
+  }
   return [...flags, ...halfFlags(so_gio)]
 }
 
 function roleFlags(vai, text) {
   const roles = [...doerRoles(text)]
-  if (!roles.length || (roles.length === 1 && roles[0] === vai)) return []
+  if (!roles.length) return [flagOf('role-unseen', `Chữ gốc của bước không nêu ai làm; hãy kiểm lại vai ${ROLE_NAMES[vai]}`)]
+  if (roles.length === 1 && roles[0] === vai) return []
   const said = roles.map((r) => ROLE_NAMES[r]).join(' và ')
   return [flagOf('role-mismatch', `Vai cần xem: chữ gốc nói ${said}`, roles.length === 1 ? { vai: roles[0] } : undefined)]
 }
@@ -392,7 +410,7 @@ export function checkField(raw, { lines, index, fromLine }) {
   return { key: `f${index + 1}`, kind: 'field', value, quote: ev.quote, span: ev.span, quoteStatus: ev.status, flags }
 }
 
-const SIGNS = /(?<!đăng\s)(?<!\p{L})ký(?!\p{L})|phê duyệt/u
+const SIGNS = /(?<!đăng\s)(?<!\p{L})k[ýí](?!\p{L})|phê duyệt/u
 
 function verificationBranch(lines, steps, regions) {
   const [clause] = verifyClauses(noBars(lines.map((l) => l.text).join('\n')))
@@ -402,7 +420,8 @@ function verificationBranch(lines, steps, regions) {
   return {
     key: 'b1',
     kind: 'branch',
-    value: { so_gio: clause.so_gio, buoc: owner < 0 ? null : steps[owner].key },
+    // The person attaches the branch to a step (spec 5.4.5); the step whose row holds the clause is only suggested, by its code.
+    value: { so_gio: clause.so_gio, buoc: null, ...(owner < 0 ? {} : { suggest: { buoc: steps[owner].value.ma } }) },
     quote: clause.sentence,
     span,
     quoteStatus: status,
