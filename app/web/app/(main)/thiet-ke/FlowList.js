@@ -20,6 +20,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { ROLES } from '../../../lib/helpers.js'
+import { BO_NO_FLOW } from '../../../lib/roles.js'
 import { branchChoice } from '../../../lib/workshopFlow.js'
 import { addProblem, addStep, errorsByStep, focusTarget, moveStep, removeStep, setStepName, setStepRole, stepKeys, stepNameProblem, MAX_NAME } from '../../../lib/flowOps.js'
 import { Order, numberOf, useSortable } from './FormParts.js'
@@ -200,12 +201,12 @@ function FlowSteps({ flow, stepErrors, edit, setHours, undo, onUndo, said }) {
  * this very draft only; `checkError` says why there is none. `edit(kind, change, at)` applies `change` (flow -> flow)
  * to the draft; `at` is the row the edit started from, for the sentence that says what it did.
  */
-export function FlowList({ flow, branch, saved, lines, errors, checkError, checkAgain, setBranch, setHours, edit, undo, onUndo, said }) {
+export function FlowList({ flow, branch, saved, lines, errors, checkError, checkAgain, setBranch, setHours, edit, undo, onUndo, said, readOnly }) {
   const checkBox = useRef(null)
   if (!flow) return (
     <fieldset>
       <legend>Luồng xử lý</legend>
-      <p className="comment">Lưu nháp để có các bước xử lý chia theo thời hạn giải quyết.</p>
+      <p className="comment">{readOnly ? `${BO_NO_FLOW}.` : 'Lưu nháp để có các bước xử lý chia theo thời hạn giải quyết.'}</p>
     </fieldset>
   )
   const steps = Array.isArray(flow)

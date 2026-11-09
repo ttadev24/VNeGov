@@ -37,7 +37,7 @@ const ID = 'xem-truoc-'
  * hidden from screen readers, because the same content is in the Thủ tục column. The screen buttons take focus, so
  * they sit outside the aria-hidden part.
  */
-export function PreviewColumn({ s, areas }) {
+export function PreviewColumn({ s, areas, readOnly }) {
   const [screen, setScreen] = useState('nop-ho-so')
   const frame = useRef(null)
   const pick = (id) => {
@@ -55,7 +55,7 @@ export function PreviewColumn({ s, areas }) {
       </div>
       <div ref={frame} className="phone-frame" aria-hidden="true" tabIndex={-1}>
         <div inert>
-          {screen === 'danh-sach' ? <ListScreen s={s} /> : <FilingScreen s={s} areas={areas ?? []} />}
+          {screen === 'danh-sach' ? <ListScreen s={s} /> : <FilingScreen s={s} areas={areas ?? []} readOnly={readOnly} />}
         </div>
       </div>
       {warning && <p className="doc-meta" data-tone="warn"><span aria-hidden="true">! </span>{warning}</p>}
@@ -81,11 +81,11 @@ function ListScreen({ s }) {
 }
 
 // The order of the citizen's form.sheet in thu-tuc/page.js. A div, not a form: the frame sits inside the workshop's form.
-function FilingScreen({ s, areas }) {
+function FilingScreen({ s, areas, readOnly }) {
   const name = listCard(s).name
   const { form, fileFields } = fieldsAsForm(s['x:fields'])
   const documents = (Array.isArray(s.documentsRequired) ? s.documentsRequired : []).filter((d) => typeof d?.name === 'string' && d.name.trim() !== '')
-  const { progress, problem } = previewProgress(s)
+  const { progress, problem } = previewProgress(s, { readOnly })
   return (
     <div className="sheet" data-domain={domainOf(s.identifier, s.name)}>
       <h3 className={name ? undefined : 'is-empty'}>{name ?? 'Tên thủ tục'}</h3>

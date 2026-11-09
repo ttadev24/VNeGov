@@ -152,7 +152,7 @@ export default function DesignerPage() {
     error ? { key, code: s.identifier, error: checkMessage(error) } : { key, code: s.identifier, check: result }))
   const { check: checked, error: checkError } = currentCheck(flowCheck, checkKey, s?.identifier)
   // A failed check is not asked again until the flow changes, so the footer says where the retry is, on every tab.
-  const gate = gateState({ check: checked, error: checkError && `${checkError}. Bấm «Kiểm lại» ở mục Luồng xử lý, phần Thủ tục`, differs, hasFlow: hasFlow(s), capped: s?.['x:verificationTime'] !== undefined, processingTime: s?.processingTime })
+  const gate = gateState({ check: checked, error: checkError && `${checkError}. Bấm «Kiểm lại» ở mục Luồng xử lý, phần Thủ tục`, differs, hasFlow: hasFlow(s), capped: s?.['x:verificationTime'] !== undefined, processingTime: s?.processingTime, readOnly })
   const checking = hasFlow(s) && checked === null && checkError === null
 
   // Each load has a number, so a slow answer for another service, or an older answer, never replaces the newer one.
@@ -572,7 +572,7 @@ export default function DesignerPage() {
                 </section>
               )}
               <Workshop isNew={isNew} reading={reading} reveal={reveal} trying={trying}
-                tryRun={trying && <TryRun s={s} check={checked} gate={gate} onClose={closeTry} />} marked={codeSlot.error ? 'nguyen-lieu' : null} reader={reading && readerFor(reading, s, () => openReader(null), applyReading(reading))}
+                tryRun={trying && <TryRun s={s} check={checked} gate={gate} readOnly={readOnly} onClose={closeTry} />} marked={codeSlot.error ? 'nguyen-lieu' : null} reader={reading && readerFor(reading, s, () => openReader(null), applyReading(reading))}
                 ingredients={
                   <IngredientsColumn
                     codeLabel={<label htmlFor="d-code">Mã thủ tục<span className="req" aria-label="bắt buộc">*</span></label>}
@@ -709,8 +709,8 @@ export default function DesignerPage() {
                       <FieldList s={s} setS={setS} {...listActions('x:fields')} add={() => changeList('x:fields', (list) => [...list, { id: '', label: '', type: 'text', required: true }])} />
                     }
                     flow={
-                      <FlowList flow={s['x:flow']} branch={s['x:xacMinh']} saved={saved}
-                        lines={withBranchStep(budgetLines(checked, s), s['x:flow'], s['x:xacMinh'])} errors={shownFlowErrors(checked?.errors)} checkError={checkError}
+                      <FlowList flow={s['x:flow']} branch={s['x:xacMinh']} saved={saved} readOnly={readOnly}
+                        lines={withBranchStep(budgetLines(checked, s, { readOnly }), s['x:flow'], s['x:xacMinh'])} errors={shownFlowErrors(checked?.errors)} checkError={checkError}
                         checkAgain={() => { setFlowCheck(null); setRecheck((n) => n + 1) }}
                         setHours={(i, hours) => changeList('x:flow', (flow) => flow.map((step, j) => (j === i ? { ...step, so_gio: hours } : step)))}
                         setBranch={(branch) => setS((cur) => withOptional(cur, 'x:xacMinh', branch))}
@@ -750,7 +750,7 @@ export default function DesignerPage() {
                     }
                   />
                 }
-                preview={<PreviewColumn s={s} areas={areas} />}
+                preview={<PreviewColumn s={s} areas={areas} readOnly={readOnly} />}
                 footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} checkKey={checkKey} areas={areas} trying={trying} openTry={openTry} mapOpen={mapOpen} setMapOpen={setMapOpen} readOnly={readOnly}
                   lookup={{ question: lookupQuestion(asking, asked), go: lookupGo }} />}
               />

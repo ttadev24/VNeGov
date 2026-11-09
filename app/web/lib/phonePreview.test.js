@@ -19,6 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { BO_NO_FLOW } from './roles.js'
 import { draftSummary, listCard, zeroFeeWarning, previewProgress } from './phonePreview.js'
 import { start } from './flowSim.js'
 import { stepKeys } from './flowOps.js'
@@ -108,6 +109,12 @@ test('previewProgress: a flow of no hours promises no time', () => {
   const { progress } = previewProgress(draft({ 'x:flow': flow }))
   assert.equal(progress.text, null)
   assert.deepEqual(progress.steps.map((s) => s.ten), ['Tiếp nhận', 'Thẩm định', 'Ký duyệt', 'Trả kết quả'])
+})
+
+test('previewProgress: the Bộ role gets the same no-flow sentence as its trial run', () => {
+  assert.deepEqual(previewProgress({ identifier: '1.0' }, { readOnly: true }), { progress: null, problem: BO_NO_FLOW })
+  assert.equal(previewProgress({ identifier: '1.0' }, { readOnly: true }).problem, start({ identifier: '1.0' }, { readOnly: true }).problem)
+  assert.deepEqual(previewProgress(draft(), { readOnly: true }), previewProgress(draft()))
 })
 
 test('previewProgress: a flow the trial run refuses gives its sentence and no timeline', () => {

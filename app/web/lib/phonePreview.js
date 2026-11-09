@@ -55,8 +55,8 @@ const withHours = (step) => (step.so_gio > 0 ? `${step.ten} (dự kiến ${vnNum
  * The timeline of "Nộp hồ sơ": every step of the draft's flow, none reached yet, for StepPath. StepPath has no room for
  * hours per step, so they ride in the name. A flow the trial run refuses gives its reason instead of a wrong timeline.
  */
-export function previewProgress(s) {
-  const run = start(s)
+export function previewProgress(s, { readOnly = false } = {}) {
+  const run = start(s, { readOnly })
   if (run.status === 'refused') return { progress: null, problem: run.problem }
   const keys = stepKeys(run.shape.steps)
   const total = s['x:flow'].reduce((sum, step) => sum + step.so_gio, 0)

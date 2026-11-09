@@ -19,6 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { BO_NO_FLOW } from './roles.js'
 import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, certificatePreviewBody, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, focusIsFree, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, offerFeeText, withCleanCode, withDefaultFlow, withoutLookupQuestion, publishRows, signatureShown, shownTab, tabAfter, wardsText } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
@@ -328,6 +329,18 @@ test('gateState is never green without a check for this draft, or with an error'
   assert.deepEqual(gateState({ check: null, error: 'Mạng lỗi', differs: [], hasFlow: true }), failed)
   assert.equal(gateState({ check: PASSED, error: new Error('Hết giờ'), differs: [], hasFlow: true }).text, 'Chưa kiểm được luồng: Hết giờ')
   assert.equal(gateState({ check: PASSED, error: '', differs: [], hasFlow: true }).tone, 'bad', 'an empty message is still an error')
+})
+
+test('without a flow the Bộ role reads that a Sở designer must save; the Sở role keeps its sentence', () => {
+  const bo = { tone: 'info', text: BO_NO_FLOW }
+  for (const check of [null, PASSED]) {
+    assert.deepEqual(gateState({ check, error: null, differs: [], hasFlow: false, readOnly: true }), bo)
+    assert.equal(gateState({ check, error: null, differs: [], hasFlow: false, readOnly: false }).text, 'Luồng mặc định có sau khi lưu nháp')
+    assert.deepEqual(budgetLines(check, {}, { readOnly: true }), [{ id: 'main', text: BO_NO_FLOW, tone: 'info', share: null }])
+    assert.deepEqual(budgetLines(check, {}, { readOnly: false }), budgetLines(check, {}))
+  }
+  assert.deepEqual(gateState({ check: PASSED, error: null, differs: [], hasFlow: true, readOnly: true, processingTime: 'P3D' }),
+    gateState({ check: PASSED, error: null, differs: [], hasFlow: true, processingTime: 'P3D' }))
 })
 
 test('gateState is never bad for a draft without a flow, whatever else it holds', () => {

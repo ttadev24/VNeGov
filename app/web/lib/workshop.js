@@ -19,6 +19,7 @@
 // ============================================================================
 import { durationText } from './helpers.js'
 import { vnNumber } from './reader.js'
+import { BO_NO_FLOW } from './roles.js'
 
 export const blank = () => ({
   '@type': 'GovernmentService', identifier: '', name: '', serviceType: '', provider: 'UBND cấp xã',
@@ -124,6 +125,8 @@ export const certificatePreviewBody = (s) => ({ name: s?.name, identifier: s?.id
 
 const usable = (n) => typeof n === 'number' && Number.isFinite(n)
 const line = (id, text, tone, share = null) => ({ id, text, tone, share })
+// The default flow comes with the first save; the Bộ role (readOnly) cannot save, so it is told who can.
+const noFlowText = (readOnly) => (readOnly ? BO_NO_FLOW : 'Luồng mặc định có sau khi lưu nháp')
 const percent = (used, limit) => Math.max(0, Math.min(100, (used / limit) * 100))
 
 function branchLine(check, s, total) {
@@ -151,8 +154,8 @@ function mainLine(check) {
 }
 
 /** The two budget lines of the middle column: the main line against the deadline, the branch against the national cap. */
-export function budgetLines(check, s) {
-  if (!hasFlow(s)) return [line('main', 'Luồng mặc định có sau khi lưu nháp', 'info')]
+export function budgetLines(check, s, { readOnly = false } = {}) {
+  if (!hasFlow(s)) return [line('main', noFlowText(readOnly), 'info')]
   if (!isRecord(check)) return [line('main', 'Đang kiểm…', 'info'), line('branch', 'Đang kiểm…', 'info')]
   return [mainLine(check), branchLine(check, s, check.totalHours)]
 }
@@ -176,8 +179,8 @@ const complete = (check) => isRecord(check) && Array.isArray(check.errors) && Ar
 // The same DURATION as app/server/designer.js (web/ and server/ may not import each other): change both together.
 const DURATION = /^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/
 
-export function gateState({ check, error, differs, hasFlow: flowed, capped = false, processingTime } = {}) {
-  if (!flowed) return { tone: 'info', text: 'Luồng mặc định có sau khi lưu nháp' }
+export function gateState({ check, error, differs, hasFlow: flowed, capped = false, processingTime, readOnly = false } = {}) {
+  if (!flowed) return { tone: 'info', text: noFlowText(readOnly) }
   if (error !== null && error !== undefined && error !== false) {
     return { tone: 'bad', text: `Chưa kiểm được luồng: ${error instanceof Error ? error.message : error}` }
   }

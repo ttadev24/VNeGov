@@ -32,8 +32,8 @@ const ID = 'chay-thu:'
 const RESTARTED = 'Luồng đã đổi; chạy thử bắt đầu lại từ bước đầu.'
 
 const hoursOf = (state) => String(current(state)?.so_gio ?? '')
-function fresh(s) {
-  const state = start(s)
+function fresh(s, readOnly) {
+  const state = start(s, { readOnly })
   return { key: runKey(s), state, hours: hoursOf(state) }
 }
 const stepName = (here) => here.ten || here.ma
@@ -51,8 +51,8 @@ function movedText(next, decision, barrier) {
  * apart from the sample certificate the person asks for. The run starts again whenever the flow it walks changes, and
  * its outcome is a success only for an approved case of a flow that has passed the barrier (`gate`, the footer's own).
  */
-export function TryRun({ s, check, gate, onClose }) {
-  const [run, setRun] = useState(() => fresh(s)) // { key, state, hours }: hours is the box's text, read on a decision
+export function TryRun({ s, check, gate, readOnly, onClose }) {
+  const [run, setRun] = useState(() => fresh(s, readOnly)) // { key, state, hours }: hours is the box's text, read on a decision
   const [said, setSaid] = useState('') // the area's one polite line
   const [moves, setMoves] = useState(0) // counts accepted moves, so focus follows each one
   const [typed, setTyped] = useState({}) // what was typed over the sample values
@@ -62,7 +62,7 @@ export function TryRun({ s, check, gate, onClose }) {
   const key = runKey(s)
   // Set during render, not in an effect, so a step of the old flow is never drawn against the new one.
   if (run.key !== key) {
-    setRun(fresh(s))
+    setRun(fresh(s, readOnly))
     setSaid(RESTARTED)
   }
   const { state } = run
@@ -92,7 +92,7 @@ export function TryRun({ s, check, gate, onClose }) {
     setMoves((n) => n + 1)
   }
   function restart() {
-    setRun(fresh(s))
+    setRun(fresh(s, readOnly))
     setSaid('Đã chạy lại từ bước đầu.')
     setMoves((n) => n + 1)
   }
