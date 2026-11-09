@@ -241,15 +241,29 @@ export function whoText(here) {
   return ROLES[here.vai] ?? here.vai
 }
 
-/** The hours used against the legal deadline, and against what the steps declare, in words with a decimal comma. */
-export function hoursLine({ usedHours, caseHours, limitHours }) {
-  const planned = `các bước khai ${vnNumber(caseHours)} giờ`
-  if (!(typeof limitHours === 'number' && Number.isFinite(limitHours) && limitHours > 0)) {
-    return { tone: 'info', text: `Đã dùng ${vnNumber(usedHours)} giờ; ${planned}; thời hạn chưa quy ra giờ được` }
-  }
-  const over = usedHours > limitHours
-  const late = over ? `, quá hạn ${vnNumber(usedHours - limitHours)} giờ` : ''
-  return { tone: over ? 'warn' : 'info', text: `Đã dùng ${vnNumber(usedHours)} / ${vnNumber(limitHours)} giờ của thời hạn${late}; ${planned}` }
+const positive = (n) => typeof n === 'number' && Number.isFinite(n) && n > 0
+const late = (used, limit) => (used > limit ? `, quá hạn ${vnNumber(used - limit)} giờ` : '')
+
+/**
+ * The hours of a run, counted as the workshop's budget counts them: the main line against the legal deadline, and the
+ * verification branch on a line of its own, against the national cap when there is one. Branch hours never join the
+ * main line. `check` is flow-check's answer for this very draft, or null.
+ */
+export function runHours(state, check) {
+  const spent = (branch) => state.log.reduce((n, e) => n + ((e.ma === 'xac-minh') === branch && typeof e.hours === 'number' ? e.hours : 0), 0)
+  const main = spent(false)
+  const declared = `các bước khai ${vnNumber(state.shape ? state.shape.steps.reduce((n, s) => n + s.so_gio, 0) : 0)} giờ`
+  const limit = check?.limitHours
+  const lines = [positive(limit)
+    ? { id: 'main', tone: main > limit ? 'warn' : 'info', text: `Đường chính: đã dùng ${vnNumber(main)} / ${vnNumber(limit)} giờ${late(main, limit)}; ${declared}` }
+    : { id: 'main', tone: 'info', text: `Đường chính: đã dùng ${vnNumber(main)} giờ; ${declared}; thời hạn chưa quy ra giờ được` }]
+  if (!state.branch) return lines
+  if (!state.branchTaken) return [...lines, { id: 'branch', tone: 'info', text: 'Khi xác minh: hồ sơ này chưa đi nhánh xác minh' }]
+  const extra = spent(true)
+  const cap = check?.branchLimitHours
+  if (!positive(cap)) return [...lines, { id: 'branch', tone: 'info', text: `Khi xác minh: thêm ${vnNumber(extra)} giờ, không tính vào thời hạn đường chính` }]
+  const both = main + extra
+  return [...lines, { id: 'branch', tone: both > cap ? 'warn' : 'info', text: `Khi xác minh: đã dùng ${vnNumber(both)} / ${vnNumber(cap)} giờ${late(both, cap)}` }]
 }
 
 const HOLDER_SAMPLE = { holderName: 'Nguyễn Văn A', holderBirthDate: '1990-01-01' }

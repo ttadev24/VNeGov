@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { flowShape, decisionsOf, decisionTargets, start, options, step as move, summary, outcomeLine, sampleValues, runKey, hoursFrom, hoursLine, whoText, DECISION_TEXT, MAX_TURNS } from './flowSim.js'
+import { flowShape, decisionsOf, decisionTargets, start, options, step as move, summary, outcomeLine, sampleValues, runKey, hoursFrom, runHours, whoText, DECISION_TEXT, MAX_TURNS } from './flowSim.js'
 
 const step = (ma, vai) => ({ ma, ten: ma, vai, so_gio: 1 })
 const DEFAULT = [step('tiep-nhan', 'mot-cua'), step('tham-dinh', 'cong-chuc'), step('ky', 'lanh-dao')]
@@ -334,11 +334,30 @@ test('whoText names who acts in words, never a code or null', () => {
   assert.equal(whoText(null), '')
 })
 
-test('hoursLine sets the hours used against the deadline and the declared steps, with a decimal comma', () => {
-  assert.deepEqual(hoursLine({ usedHours: 7.5, caseHours: 16, limitHours: 24 }), { tone: 'info', text: 'Đã dùng 7,5 / 24 giờ của thời hạn; các bước khai 16 giờ' })
-  assert.deepEqual(hoursLine({ usedHours: 30, caseHours: 16, limitHours: 24 }), { tone: 'warn', text: 'Đã dùng 30 / 24 giờ của thời hạn, quá hạn 6 giờ; các bước khai 16 giờ' })
-  assert.deepEqual(hoursLine({ usedHours: 24, caseHours: 24, limitHours: 24 }).tone, 'info')
+test('runHours counts the main line against the deadline and the branch on its own, as the budget does', () => {
+  const check = { limitHours: 7.5, branchLimitHours: null }
+  // Main line 2 + 6 + 2 + 3.5 = 13.5 h over a 7.5 h deadline; the 2 h spent verifying never join it.
+  const branched = play(DRAFT, [['chuyen-tiep', 2], ['xac-minh', 6], ['xong', 2], ['duyet', 2], ['tiep-tuc'], ['da-tra', 3.5]])
+  assert.deepEqual(runHours(branched, check), [
+    { id: 'main', tone: 'warn', text: 'Đường chính: đã dùng 13,5 / 7,5 giờ, quá hạn 6 giờ; các bước khai 8 giờ' },
+    { id: 'branch', tone: 'info', text: 'Khi xác minh: thêm 2 giờ, không tính vào thời hạn đường chính' },
+  ])
+  // With a national cap the branch line sets main and branch together against it, like the budget's branch line.
+  assert.deepEqual(runHours(branched, { limitHours: 24, branchLimitHours: 20 }), [
+    { id: 'main', tone: 'info', text: 'Đường chính: đã dùng 13,5 / 24 giờ; các bước khai 8 giờ' },
+    { id: 'branch', tone: 'info', text: 'Khi xác minh: đã dùng 15,5 / 20 giờ' },
+  ])
+  assert.equal(runHours(branched, { limitHours: 24, branchLimitHours: 15 })[1].text, 'Khi xác minh: đã dùng 15,5 / 15 giờ, quá hạn 0,5 giờ')
+  assert.equal(runHours(branched, { limitHours: 24, branchLimitHours: 15 })[1].tone, 'warn')
+
+  const direct = play(DRAFT, [['chuyen-tiep', 2]])
+  assert.deepEqual(runHours(direct, check), [
+    { id: 'main', tone: 'info', text: 'Đường chính: đã dùng 2 / 7,5 giờ; các bước khai 8 giờ' },
+    { id: 'branch', tone: 'info', text: 'Khi xác minh: hồ sơ này chưa đi nhánh xác minh' },
+  ])
+  const plain = play({ ...DRAFT, 'x:xacMinh': undefined }, [['chuyen-tiep', 2]])
+  assert.deepEqual(runHours(plain, check).map((l) => l.id), ['main'])
   for (const limitHours of [null, 0, -1, NaN, '24']) {
-    assert.deepEqual(hoursLine({ usedHours: 2, caseHours: 3, limitHours }), { tone: 'info', text: 'Đã dùng 2 giờ; các bước khai 3 giờ; thời hạn chưa quy ra giờ được' })
+    assert.equal(runHours(plain, { limitHours })[0].text, 'Đường chính: đã dùng 2 giờ; các bước khai 8 giờ; thời hạn chưa quy ra giờ được')
   }
 })

@@ -20,7 +20,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import Fields from '../../../components/Fields.js'
-import { DECISION_TEXT, current, hoursFrom, hoursLine, options, outcomeLine, runKey, sampleValues, start, step, summary, whoText } from '../../../lib/flowSim.js'
+import { DECISION_TEXT, current, hoursFrom, options, runHours, outcomeLine, runKey, sampleValues, start, step, summary, whoText } from '../../../lib/flowSim.js'
 import { vnNumber } from '../../../lib/reader.js'
 import { fieldsAsForm } from '../../../lib/workshop.js'
 import { tryStrip } from '../../../lib/workshopFlow.js'
@@ -103,8 +103,7 @@ export function TryRun({ s, check, gate, onClose }) {
   const fields = form.map((f) => ({ ...f, id: ID + f.id }))
   // A field added while the run is open gets its sample too; a value typed over a sample stays.
   const values = { ...Object.fromEntries(Object.entries(sampleValues(form, fileFields)).map(([id, v]) => [ID + id, v])), ...typed }
-  const sum = summary(state, { limitHours: check?.limitHours ?? null })
-  const hours = hoursLine(sum)
+  const sum = summary(state)
   const end = outcomeLine(sum, passed)
   return (
     <div ref={area} className="try-run">
@@ -174,7 +173,7 @@ export function TryRun({ s, check, gate, onClose }) {
               ))}
             </ol>
           )}
-          <p className="try-hours" data-tone={hours.tone}>{hours.text}</p>
+          {runHours(state, check).map((l) => <p key={l.id} className="try-hours" data-tone={l.tone}>{l.text}</p>)}
           {end && (
             <p ref={outcomeBox} className="try-outcome" data-tone={end.tone} tabIndex={-1}>
               <span aria-hidden="true">{end.tone === 'ok' ? '✓' : '!'} </span>Kết cục: {end.text}
