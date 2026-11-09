@@ -17,8 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// Moved from app/web/app/(main)/thu-tuc/page.js: the citizen list and the workshop preview share this text. fee and
-// days stay exported because the older-user flow (FilingFlow) still receives them as props.
+// fee and days stay exported on their own because the older-user flow (FilingFlow) receives them as props.
 export const fee = (s) => (s.price === null ? 'Chưa rõ lệ phí' : s.price === 0 ? 'Miễn phí' : `${s.price.toLocaleString('vi-VN')} đồng`)
 export const days = (iso) => /^P(\d+)D$/.exec(iso ?? '')?.[1]
 
