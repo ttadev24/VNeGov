@@ -61,6 +61,7 @@ export default function DesignerPage() {
   const [areas, setAreas] = useState(undefined) // the instance's wards from /public/areas: undefined while loading, null when unreadable
   const [result, setResult] = useState(null) // the last publish answer that carried a file and a sha256, for the procedure on screen
   const lookupCall = useRef(null) // the AbortController of the lookup in flight
+  const [openings, setOpenings] = useState(0) // counts procedures opened, so each opening moves focus to its heading
   const [lookingUp, setLookingUp] = useState(null) // { code, call }: the lookup in flight, for the slot's «Đang tra mã…» line
   const resultHeading = useRef(null)
   const opened = useRef(0) // counts procedures opened or left, so a publish answer is shown only where it was asked
@@ -129,6 +130,7 @@ export default function DesignerPage() {
   const rememberArticles = (list) => setArticleLabels((labels) => new Map([...labels, ...list.map((a) => [a.id, `${a.law} – ${a.article}. ${a.title}`])]))
 
   const edit = (row) => run('Đang mở…', async () => {
+    setOpenings((n) => n + 1)
     stopLookup()
     opened.current++
     setResult(null)
@@ -300,6 +302,8 @@ export default function DesignerPage() {
   }
   // An open reading is unsaved work too: its confirmed and corrected cards are not in the draft until applied.
   const back = () => (dirty || reading !== null ? setAsking('discard') : close())
+  // The button that opened the procedure is gone with the list: focus goes to the procedure's heading instead of the page.
+  useEffect(() => { if (openings) document.getElementById('h-procedure')?.focus() }, [openings])
   useEffect(() => {
     if (s !== null || listFocus.current === null) return
     const left = document.getElementById(`d-row-${listFocus.current}`)
@@ -486,7 +490,7 @@ export default function DesignerPage() {
           {s ? (
             // Enter in a field must never publish: submit does nothing; publishing is a button plus a confirmation.
             <form className="sheet designer" onSubmit={(e) => e.preventDefault()}>
-              <h3>{isNew ? 'Thủ tục mới' : s.name}</h3>
+              <h3 id="h-procedure" tabIndex={-1}>{isNew ? 'Thủ tục mới' : s.name}</h3>
               {result && <PublishResult rows={publishRows(result, areas)} signer={result.signer} heading={resultHeading} onClose={closeResult} />}
               <Workshop isNew={isNew} reading={reading} reveal={reveal} reader={reading && readerFor(reading, s, () => openReader(null), applyReading(reading))}
                 ingredients={
