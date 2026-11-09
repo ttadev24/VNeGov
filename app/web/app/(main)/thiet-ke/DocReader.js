@@ -28,6 +28,7 @@ import {
 } from '../../../lib/reader.js'
 import { BranchCard, FieldCard, StepCard } from './ReaderCards.js'
 import SourceText from './SourceText.js'
+import { useFlowCheck } from '../../../lib/useFlowCheck.js'
 
 const MAX_BYTES = 10 * 1024 * 1024
 const KINDS = { flow: 'Quy trình', form: 'Tờ khai' }
@@ -40,8 +41,6 @@ const BRANCH_BACK = 'Nhánh xác minh trở lại chưa xác nhận vì bước 
 const TABS = [['text', 'Văn bản'], ['result', 'Kết quả']]
 // The same width as the CSS rule that shows one pane at a time.
 const NARROW = '(max-width: 1023px)'
-// DESIGN: the rules follow the cards; the wait keeps a burst of edits to one call.
-const CHECK_MS = 300
 const NO_CHECK = { key: null, rules: null, errors: [], error: null, limitHours: null, steps: 0 }
 const FLOW_ELSEWHERE = 'Quy trình đọc ở đây không áp dụng được vào tờ khai. Hãy đóng màn hình này và bấm "Đọc từ tài liệu" ở mục Luồng xử lý.'
 const FORM_ELSEWHERE = 'Tờ khai đọc ở đây không áp dụng được vào luồng xử lý. Hãy đóng màn hình này và bấm "Đọc từ tài liệu" ở mục Thông tin người dân khai.'
@@ -467,25 +466,9 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
   const checkKey = checked
     ? JSON.stringify(flowCheckBody({ items: state.items, decisions, processingTime: context.processingTime, verificationTime: context.verificationTime, xacMinh: context.xacMinh }))
     : null
-  useEffect(() => {
-    if (!checkKey) return undefined
-    // Each call has its own token and controller: an answer for a flow that has changed since, or for a screen that has
-    // closed, is dropped, so a slow old answer never replaces a newer one.
-    let live = true
-    const controller = new AbortController()
-    const timer = setTimeout(() => {
-      api('/designer/flow-check', { method: 'POST', body: JSON.parse(checkKey), signal: controller.signal })
-        .then((r) => {
-          if (live) setCheck({ key: checkKey, rules: r.rules, errors: r.errors, error: null, limitHours: r.limitHours ?? null, steps: JSON.parse(checkKey).flow.length })
-        })
-        .catch((e) => { if (live && e.name !== 'AbortError') setCheck({ ...NO_CHECK, key: checkKey, error: readerHttpMessage(e) }) })
-    }, CHECK_MS)
-    return () => {
-      live = false
-      clearTimeout(timer)
-      controller.abort()
-    }
-  }, [checkKey, recheck])
+  useFlowCheck(checkKey, recheck, ({ key, result: r, error }) => setCheck(error
+    ? { ...NO_CHECK, key, error: readerHttpMessage(error) }
+    : { key, rules: r.rules, errors: r.errors, error: null, limitHours: r.limitHours ?? null, steps: JSON.parse(key).flow.length }))
   // Rules shown while a newer check is on its way are the last ones known, but only rules for this very flow open Áp dụng.
   const fresh = checkKey !== null && check.key === checkKey
   const held = new Set([...drafts, ...(editing ? [editing] : [])])
