@@ -264,19 +264,30 @@ export function excerptRef(span, lines) {
 
 export const isHalfHours = (n) => Number.isFinite(n) && n >= 0 && Number.isInteger(n * 2)
 
+/**
+ * Text as /apply keeps it: the server's cleanText (app/server/readerChecks.js) drops control, format and lone surrogate
+ * characters and what XML 1.0 refuses, then normalises to NFC, collapses whitespace and trims. Mirrored here because web
+ * code may not import the server; the tests hold the same cases, so a change there must be made here too.
+ */
+const cleaned = (s) => String(s ?? '')
+  .replace(/[\p{Cc}\p{Cf}\p{Cs}\uFFFE\uFFFF]/gu, '')
+  .replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
+  .normalize('NFC').replace(/\s+/g, ' ').trim()
 // Same test as the server's hasExpression: invisible characters between "$" and "{" do not hide it.
-const hasExpression = (text) => /[$#]\{/.test(String(text ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ''))
+const hasExpression = (text) => /[$#]\{/.test(cleaned(text))
 const OPTION_MAX = 200
 
 /** What /apply would refuse in a form field, and which input it is about; null when it would take it. */
 export function fieldProblem(value) {
-  if (!String(value.label ?? '').trim()) return { on: 'label', message: 'Nhập nhãn trường' }
+  if (!cleaned(value.label)) return { on: 'label', message: 'Nhập nhãn trường' }
   if (hasExpression(value.label)) return { on: 'label', message: 'Nhãn không được chứa "${" hoặc "#{"' }
   // The server looks for expressions in the options of any type, but builds options only for a choice.
   const options = Array.isArray(value.options) ? value.options : []
   if (options.some(hasExpression)) return { on: 'options', message: 'Lựa chọn không được chứa "${" hoặc "#{"' }
-  if (value.type === 'choice' && (options.length < 2 || options.length > 20 || new Set(options).size !== options.length
-    || options.some((o) => !o.trim() || o !== o.trim() || o.length > OPTION_MAX))) {
+  // Judged as /apply stores them, so two options that differ only by spacing or invisible characters are one.
+  const kept = options.map(cleaned)
+  if (value.type === 'choice' && (kept.length < 2 || kept.length > 20 || new Set(kept).size !== kept.length
+    || kept.some((o) => !o || o.length > OPTION_MAX))) {
     return { on: 'options', message: `Cần từ 2 đến 20 lựa chọn khác nhau, mỗi lựa chọn tối đa ${OPTION_MAX} ký tự` }
   }
   return null
@@ -319,26 +330,31 @@ export function holderBody({ items, decisions, holder, issuesCertificate }) {
   return Object.fromEntries(Object.entries(holder).filter(([id, key]) => Object.hasOwn(HOLDER_TYPES, id) && kept.has(key)))
 }
 
-const PERSON = /\(([^()]*)\)\s*$/
-const personOf = (label) => PERSON.exec(String(label ?? ''))?.[1].trim() || null
+const plainWords = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase()
+const PERSON = /^(.*)\(([^()]*)\)\s*$/
+// Trailing notes on how to fill a field, never a person.
+const NOT_PEOPLE = /^(neu co|ghi bang chu)$/
+const personOf = (label) => PERSON.exec(String(label ?? ''))?.[2].trim() || null
+const baseOf = (label) => plainWords(PERSON.exec(String(label ?? ''))?.[1]).replace(/[^a-z0-9]+/g, ' ').trim()
 
 /**
  * The two people of a form read in two columns, from the trailing "(…)" of its labels ("Họ tên (Bên nữ)"), the same
- * tail the server keeps in field ids. shortcut: only exactly two groups of at least two labels count, so a form that
- * names people without parentheses ("tên mẹ", "tên cha") or also has a repeated "(nếu có)" asks nothing; read the
- * columns from the document's table if real forms need it.
+ * tail the server keeps in field ids. Two groups of at least two labels count when they ask for some of the same
+ * things (the same label before the "(…)"), so a form's notes such as "(nếu có)" are not taken for people.
+ * shortcut: a form that names people without parentheses ("tên mẹ", "tên cha"), or has a third such group, asks
+ * nothing; read the columns from the document's table if real forms need it.
  */
 export function peopleOf(items) {
-  const count = new Map()
+  const groups = new Map()
   for (const item of items) {
     const person = item.kind === 'field' ? personOf(item.value.label) : null
-    if (person) count.set(person, (count.get(person) ?? 0) + 1)
+    if (!person || NOT_PEOPLE.test(plainWords(person).replace(/\s+/g, ' '))) continue
+    groups.set(person, [...(groups.get(person) ?? []), baseOf(item.value.label)])
   }
-  const people = [...count].filter(([, n]) => n >= 2).map(([person]) => person)
-  return people.length === 2 ? people : []
+  const repeated = [...groups].filter(([, bases]) => bases.length >= 2)
+  const people = repeated.filter(([person, bases]) => repeated.some(([other, theirs]) => other !== person && bases.some((b) => theirs.includes(b))))
+  return people.length === 2 ? people.map(([person]) => person) : []
 }
-
-const plainWords = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase()
 
 /**
  * Once the person says who gets the certificate, that person's name and birth date fields are proposed for the free
@@ -350,7 +366,9 @@ export function proposeHolder(items, decisions, holder, person) {
   const valueOf = (i) => decisions[i.key]?.value ?? i.value
   const pick = (test) => mine.find((i) => test(valueOf(i), plainWords(valueOf(i).label)))?.key
   let next = holder
-  const name = pick((v, words) => v.type === 'text' && /\bten\b/.test(words))
+  // "Họ, chữ đệm, tên" before any other name ("Tên gọi khác").
+  const name = pick((v, words) => v.type === 'text' && /\bho\b/.test(words) && /\bten\b/.test(words))
+    ?? pick((v, words) => v.type === 'text' && /\bten\b/.test(words))
   const born = pick((v, words) => v.type === 'date' && /\bsinh\b/.test(words))
   if (name && !next.holderName && !Object.values(next).includes(name)) next = setHolder(next, name, 'holderName')
   if (born && !next.holderBirthDate && !Object.values(next).includes(born)) next = setHolder(next, born, 'holderBirthDate')
@@ -404,4 +422,22 @@ export function readerHttpMessage(error) {
   if (status === 429) return 'Bạn thao tác hơi nhanh, đợi một phút rồi thử lại.'
   if (status >= 500) return 'Máy chủ đang bận hoặc tạm dừng, thử lại sau ít phút.'
   return serverSentence(error.message)
+}
+
+/**
+ * A new answer to "Ai nhận giấy chứng nhận?": the slots the last answer proposed and the person left as they were are
+ * freed, then the new person's fields are proposed. Returns the slots, what this answer proposed, and what it freed.
+ */
+export function answerHolder(items, decisions, holder, proposed, person) {
+  const freed = Object.fromEntries(Object.entries(proposed).filter(([id, key]) => holder[id] === key))
+  const released = Object.fromEntries(Object.entries(holder).filter(([id]) => !(id in freed)))
+  const next = proposeHolder(items, decisions, released, person)
+  const added = Object.fromEntries(Object.entries(next).filter(([id, key]) => released[id] !== key))
+  return { holder: next, proposed: added, freed: Object.fromEntries(Object.entries(freed).filter(([id, key]) => next[id] !== key)) }
+}
+
+/** Hoàn tác of a dropped field gives back the slot it held, unless another field has taken it since (heldBy). */
+export function restoreHolder(holder, key, slot) {
+  if (holder[slot] && holder[slot] !== key) return { holder, heldBy: holder[slot] }
+  return { holder: setHolder(holder, key, slot), heldBy: null }
 }

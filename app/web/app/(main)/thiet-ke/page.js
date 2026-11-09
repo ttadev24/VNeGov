@@ -179,7 +179,7 @@ const READ_KINDS = { flow: 'Quy trình', form: 'Tờ khai' }
 const PART = { flow: 'luồng', form: 'danh sách trường' }
 const UNIT = { flow: 'bước', form: 'trường' }
 const appliedElsewhere = (kind) => `Màn hình đọc đã đóng trước khi áp dụng xong, nên ${PART[kind]} của bản nháp đang mở không đổi (lần đọc vẫn được ghi là đã áp dụng). Hãy đọc và áp dụng lại nếu cần.`
-const FIELDS_CHANGED = 'Danh sách trường của bản nháp đã đổi trong lúc áp dụng, nên kết quả không được gộp để khỏi ghi đè thay đổi đó (lần đọc vẫn được ghi là đã áp dụng). Hãy đọc và áp dụng lại nếu cần.'
+const FIELDS_CHANGED = 'Danh sách trường của bản nháp đã đổi trong lúc áp dụng, nên kết quả không được gộp để khỏi ghi đè thay đổi đó (lần đọc vẫn được ghi là đã áp dụng). Bấm Áp dụng lại để gộp vào danh sách mới.'
 const MADE_FROM = { flow: 'Luồng', form: 'Tờ khai' }
 
 // What the last apply did, focused once the reader closes so the result is heard once and nothing is lost from view.

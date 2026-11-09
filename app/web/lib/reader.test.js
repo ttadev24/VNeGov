@@ -22,7 +22,8 @@ import assert from 'node:assert/strict'
 import {
   DOCX, QUOTE, READER_IDLE, applyBody, branchDefault, branchSteps, bulkConfirmable, canApply, confirm, confirmBlock, confirmClean,
   docType, dropStaleBranch, excerptRef, fieldProblem, flowCheckBody, guessKind, holderBody, isHalfHours, itemAtLine, keptFields, keptFlow,
-  litLines, mergeApplied, nameProblem, nextKey, overLimit, peopleOf, proposeHolder, provenanceOf, renumberErrors, setHolder, shownRules,
+  answerHolder, litLines, mergeApplied, nameProblem, nextKey, overLimit, peopleOf, proposeHolder, provenanceOf, renumberErrors,
+  restoreHolder, setHolder, shownRules,
   readerHttpMessage, readerReducer, reject, ruleText, suggestedValue, totalHours, undo,
 } from './reader.js'
 
@@ -491,7 +492,9 @@ test('peopleOf finds the two people a form names in its labels', () => {
   assert.deepEqual(peopleOf(two), ['Bên nữ', 'Bên nam'])
   assert.deepEqual(peopleOf([field(1, { label: 'Họ tên' }), field(2, { label: 'Số giấy tờ (nếu có)' })]), [])
   assert.deepEqual(peopleOf(two.slice(0, 2)), [], 'a person named once is not a column')
-  assert.deepEqual(peopleOf([...two, field(6, { label: 'Email (nếu có)' }), field(7, { label: 'Điện thoại (nếu có)' })]), [], 'three groups are not two people')
+  const witness = [field(6, { label: 'Họ, chữ đệm, tên (Người làm chứng)' }), field(7, { label: 'Ngày, tháng, năm sinh (Người làm chứng)', type: 'date' })]
+  assert.deepEqual(peopleOf([...two, ...witness]), [], 'three people are not two')
+  assert.deepEqual(peopleOf([...two, field(6, { label: 'Email (nếu có)' }), field(7, { label: 'Điện thoại (nếu có)' })]), ['Bên nữ', 'Bên nam'], '"(nếu có)" names no one')
 })
 
 test('proposeHolder fills the free slots from the chosen person\'s name and birth date', () => {
@@ -544,4 +547,60 @@ test('canApply for a form judges each kept field with the holder slot it has now
   assert.equal(off.ok, false, 'the slot taken away leaves a choice /apply refuses')
   assert.match(off.reason, /^Trường 2: Cần từ 2 đến 20 lựa chọn/)
   assert.equal(canApply({ state, decisions: { ...decisions, f2: { action: 'reject' } }, kind: 'form', holder: {} }).ok, true, 'a dropped field is not judged')
+})
+
+test('peopleOf needs the same labels in both groups, and "(nếu có)" or "(ghi bằng chữ)" are never people', () => {
+  const one = [
+    field(1, { label: 'Tên gọi khác (nếu có)' }), field(2, { label: 'Số giấy tờ (nếu có)' }),
+    field(3, { label: 'Ngày sinh (ghi bằng chữ)' }), field(4, { label: 'Số tiền (ghi bằng chữ)' }),
+  ]
+  assert.deepEqual(peopleOf(one), [])
+  const apart = [
+    field(1, { label: 'Họ tên (Bên A)' }), field(2, { label: 'Nơi cư trú (Bên A)' }),
+    field(3, { label: 'Số hiệu (Phụ lục)' }), field(4, { label: 'Ngày ký (Phụ lục)' }),
+  ]
+  assert.deepEqual(peopleOf(apart), [], 'groups that share no label are not two people')
+})
+
+test('proposeHolder prefers a label with both họ and tên over another name', () => {
+  const items = [
+    field(1, { label: 'Tên gọi khác (Bên nam)' }), field(2, { label: 'Họ, chữ đệm, tên (Bên nam)' }),
+    field(3, { label: 'Tên gọi khác (Bên nữ)' }), field(4, { label: 'Họ, chữ đệm, tên (Bên nữ)' }),
+  ]
+  assert.deepEqual(proposeHolder(items, {}, {}, 'Bên nam'), { holderName: 'f2' })
+})
+
+test('answerHolder moves what the last answer proposed, and keeps a slot the person set by hand', () => {
+  const items = [
+    field(1, { label: 'Họ, chữ đệm, tên (Bên nữ)' }), field(2, { label: 'Họ, chữ đệm, tên (Bên nam)' }),
+    field(3, { label: 'Ngày, tháng, năm sinh (Bên nữ)', type: 'date' }), field(4, { label: 'Ngày, tháng, năm sinh (Bên nam)', type: 'date' }),
+  ]
+  const first = answerHolder(items, {}, {}, {}, 'Bên nữ')
+  assert.deepEqual(first, { holder: { holderName: 'f1', holderBirthDate: 'f3' }, proposed: { holderName: 'f1', holderBirthDate: 'f3' }, freed: {} })
+  const second = answerHolder(items, {}, first.holder, first.proposed, 'Bên nam')
+  assert.deepEqual(second.holder, { holderName: 'f2', holderBirthDate: 'f4' })
+  assert.deepEqual(second.proposed, { holderName: 'f2', holderBirthDate: 'f4' })
+  assert.deepEqual(second.freed, { holderName: 'f1', holderBirthDate: 'f3' })
+  // The person moved the birth date by hand to f4 after the first answer: that slot is theirs, not the proposal's.
+  const byHand = setHolder(setHolder(first.holder, 'f3', null), 'f4', 'holderBirthDate')
+  const third = answerHolder(items, {}, byHand, { holderName: 'f1' }, 'Bên nam')
+  assert.deepEqual(third.holder, { holderName: 'f2', holderBirthDate: 'f4' })
+  assert.deepEqual(third.freed, { holderName: 'f1' })
+})
+
+test('restoreHolder gives a slot back on undo only while it is free', () => {
+  assert.deepEqual(restoreHolder({}, 'f2', 'holderName'), { holder: { holderName: 'f2' }, heldBy: null })
+  assert.deepEqual(restoreHolder({ holderName: 'f5' }, 'f2', 'holderName'), { holder: { holderName: 'f5' }, heldBy: 'f5' })
+  assert.deepEqual(restoreHolder({ holderBirthDate: 'f1' }, 'f2', 'holderName'), { holder: { holderBirthDate: 'f1', holderName: 'f2' }, heldBy: null })
+})
+
+test('fieldProblem cleans text the way /apply does before judging it', () => {
+  const choice = (options) => fieldProblem({ label: 'Giới tính', type: 'choice', options })?.on ?? null
+  assert.equal(choice(['Nam  Nữ', 'Nam Nữ']), 'options', 'runs of spaces become one')
+  assert.equal(choice(['Nữ'.normalize('NFC'), 'Nữ'.normalize('NFD')]), 'options', 'NFD and NFC are the same text')
+  assert.equal(choice(['Nam\u200b', 'Nam']), 'options', 'a zero-width space is dropped')
+  assert.equal(choice(['\u200b', 'Nam']), 'options', 'an option of invisible characters only is empty')
+  assert.equal(choice(['Nam', 'Nữ']), null)
+  assert.equal(fieldProblem({ label: '\u200b\u200d', type: 'text' })?.on, 'label', 'a label of invisible characters only is empty')
+  assert.equal(fieldProblem({ label: 'Họ\u00a0tên', type: 'text' }), null)
 })

@@ -21,9 +21,9 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { api, apiStream } from '../../../lib/api.js'
 import {
-  HOLDER_NAMES, QUOTE, READER_IDLE, applyBody, branchDefault, branchSteps, canApply, confirm, confirmClean, docType, dropStaleBranch,
-  excerptRef, flowCheckBody, guessKind, holderBody, itemAtLine, keptFields, keptFlow, litLines, overLimit, peopleOf, proposeHolder,
-  readerHttpMessage, readerReducer, reject, renumberErrors, ruleText, setHolder, shownRules, totalHours, undo,
+  HOLDER_NAMES, QUOTE, READER_IDLE, answerHolder, applyBody, branchDefault, branchSteps, canApply, confirm, confirmClean, docType, dropStaleBranch,
+  excerptRef, flowCheckBody, guessKind, holderBody, itemAtLine, keptFields, keptFlow, litLines, overLimit, peopleOf, readerHttpMessage,
+  readerReducer, reject, renumberErrors, restoreHolder, ruleText, setHolder, shownRules, totalHours, undo,
 } from '../../../lib/reader.js'
 import { BranchCard, FieldCard, StepCard } from './ReaderCards.js'
 import SourceText from './SourceText.js'
@@ -112,7 +112,7 @@ function HolderQuestion({ people, person, ready, said, onPerson }) {
           <input type="radio" name="reader-person" value={p} checked={person === p} onChange={() => onPerson(p)} /> {p}
         </label>
       ))}
-      <p className="reader-why">{said || 'Chọn một bên để gợi ý trường họ tên và ngày sinh người được cấp giấy.'}</p>
+      {(said || !person) && <p className="reader-why">{said || 'Chọn một bên để gợi ý trường họ tên và ngày sinh người được cấp giấy.'}</p>}
     </fieldset>
   )
 }
@@ -206,6 +206,10 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
   const [holder, setHolderMap] = useState(NO_HOLDER)
   const [person, setPerson] = useState(null)
   const [proposal, setProposal] = useState('')
+  // What the last answer to the question proposed, so a new answer moves it instead of leaving it on the other person.
+  const [proposed, setProposed] = useState(NO_HOLDER)
+  // The slot each dropped field held, given back by its Hoàn tác.
+  const freed = useRef(new Map())
   // Each reading gets a number; lines of a reading that was replaced or stopped are dropped.
   const run = useRef({ id: 0, controller: null })
   // A second click before the first apply has re-rendered must not send a second request.
@@ -260,6 +264,8 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
     setHolderMap(NO_HOLDER)
     setPerson(null)
     setProposal('')
+    setProposed(NO_HOLDER)
+    freed.current = new Map()
   }
 
   function choose(next) {
@@ -322,6 +328,7 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
   const count = state.items.filter(counted).length
   let shown = 0
   const numbers = state.items.map((item) => (counted(item) ? ++shown : null))
+  const numberOf = new Map(state.items.map((item, i) => [item.key, numbers[i]]))
   const latest = state.items.length ? announcement(state.items.at(-1), numbers.at(-1), unit) : ''
   const done = state.status === 'done'
   const over = readKind === 'flow' ? overLimit(state.items, decisions) : NOTHING
@@ -343,8 +350,22 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
     // A dropped field gives its holder slot back, said in the polite line, since /apply refuses a slot on a dropped field.
     const dropField = () => {
       const slot = Object.keys(holder).find((id) => holder[id] === item.key)
-      if (slot) setHolderMap((h) => setHolder(h, item.key, null))
+      if (slot) {
+        freed.current.set(item.key, slot)
+        setHolderMap((h) => setHolder(h, item.key, null))
+      }
       decide((d) => reject(item.key, d), slot ? `Trường ${number} đã bị bỏ nên không còn là ${HOLDER_NAMES[slot].toLowerCase()}` : '')
+    }
+    const undoField = () => {
+      const slot = freed.current.get(item.key)
+      freed.current.delete(item.key)
+      if (!slot) return decide((d) => undo(item.key, d))
+      const back = restoreHolder(holder, item.key, slot)
+      setHolderMap(back.holder)
+      const name = HOLDER_NAMES[slot].toLowerCase()
+      decide((d) => undo(item.key, d), back.heldBy
+        ? `Trường ${number} trở lại nhưng ${name} đã gán cho trường ${numberOf.get(back.heldBy)}`
+        : `Trường ${number} trở lại là ${name}`)
     }
     return {
       onSelect: () => setSelected(item.key),
@@ -359,7 +380,7 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
       onConfirm: settle,
       onEdit: settle,
       onReject: item.kind === 'field' ? dropField : () => decide((d) => reject(item.key, d)),
-      onUndo: () => decide((d) => undo(item.key, d)),
+      onUndo: item.kind === 'field' ? undoField : () => decide((d) => undo(item.key, d)),
     }
   }
   function pick(n) {
@@ -444,19 +465,28 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
   // The holder slots exist only for a certificate form applied from the form list.
   const showHolder = readKind === 'form' && here && context.issuesCertificate === true
   const people = showHolder ? peopleOf(state.items) : []
-  const numberOf = new Map(state.items.map((item, i) => [item.key, numbers[i]]))
   const takenFor = (key) => Object.fromEntries(Object.entries(holder).filter(([, k]) => k !== key).map(([id, k]) => [id, numberOf.get(k)]))
   const cardName = (key) => `trường ${numberOf.get(key)}`
+  const slotList = (slots) => Object.entries(slots).map(([id, key]) => `${cardName(key)} là ${HOLDER_NAMES[id].toLowerCase()}`).join(', ')
   function answer(next) {
     setPerson(next)
-    const proposed = proposeHolder(state.items, decisions, holder, next)
-    const added = Object.entries(proposed).filter(([id, key]) => holder[id] !== key)
-    setHolderMap(proposed)
-    const said = added.length
-      ? `Đã gợi ý ${added.map(([id, key]) => `${cardName(key)} là ${HOLDER_NAMES[id].toLowerCase()}`).join(', ')}; xem ô "Trường này là" trên thẻ.`
-      : `Không có trường họ tên hoặc ngày sinh nào của ${next} để gợi ý thêm; hãy chọn ở ô "Trường này là" trên thẻ.`
+    const result = answerHolder(state.items, decisions, holder, proposed, next)
+    setHolderMap(result.holder)
+    setProposed(result.proposed)
+    const moved = Object.keys(result.freed).length > 0
+    let said
+    const from = (id) => (result.freed[id] ? ` (thay ${cardName(result.freed[id])})` : '')
+    const list = Object.entries(result.proposed).map(([id, key]) => `${cardName(key)} là ${HOLDER_NAMES[id].toLowerCase()}${from(id)}`).join(', ')
+    if (list) said = `${moved ? 'Đã đổi gợi ý' : 'Đã gợi ý'}: ${list}; xem ô "Trường này là" trên thẻ.`
+    else said = `${moved ? `Đã bỏ gợi ý ${slotList(result.freed)}. ` : ''}Không có trường họ tên hoặc ngày sinh nào của ${next} để gợi ý thêm; hãy chọn ở ô "Trường này là" trên thẻ.`
     setProposal(said)
     setNotice(said)
+  }
+  // A slot set by hand is the person's: it is no longer the answer's to move, and the proposal sentence no longer holds.
+  function chooseSlot(key, choice) {
+    setHolderMap((h) => setHolder(h, key, choice))
+    setProposed((p) => Object.fromEntries(Object.entries(p).filter(([id, k]) => k !== key && id !== choice)))
+    setProposal('')
   }
 
   function cardOf(item, i) {
@@ -473,7 +503,7 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
       return (
         <li key={item.key}>
           <FieldCard {...common} number={numbers[i]} showHolder={showHolder} holderChoice={Object.keys(holder).find((id) => holder[id] === item.key) ?? null}
-            holderTaken={takenFor(item.key)} onHolder={(choice) => setHolderMap((h) => setHolder(h, item.key, choice))} />
+            holderTaken={takenFor(item.key)} onHolder={(choice) => chooseSlot(item.key, choice)} />
         </li>
       )
     }

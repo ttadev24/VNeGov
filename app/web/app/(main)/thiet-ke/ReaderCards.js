@@ -287,6 +287,13 @@ export function BranchCard({ item, decision, steps, suggested, selected, where, 
 }
 
 const optionsOf = (text) => text.split('\n').map((o) => o.trim()).filter(Boolean)
+// Only a choice keeps its options when saved: options typed before a switch to another type stay in the draft until
+// Lưu, so switching back finds them again.
+function toSave(value) {
+  if (value.type === 'choice') return value
+  const { options: _, ...rest } = value
+  return rest
+}
 
 /**
  * One form field the AI read: label, type, required and options, and for a certificate the holder slot it fills. The
@@ -303,9 +310,13 @@ export function FieldCard({
   const slot = showHolder ? holderChoice : null
   // The card shows a holder field as /apply will build it.
   const effective = (v) => asHolder(v, slot)
-  const problem = locked ? null : fieldProblem(effective(shown))
+  const problem = locked ? null : fieldProblem(effective(toSave(shown)))
   const type = effective(shown).type
-  const setType = (next) => card.change(({ options, ...rest }) => (next === 'choice' ? { ...rest, type: next, options: options ?? [] } : { ...rest, type: next }))
+  // A holder slot hides the options box (the field becomes text), but /apply still refuses an expression in the options,
+  // so the box comes back while it holds one, to be fixed.
+  const showOptions = type === 'choice' || problem?.on === 'options'
+  const setType = (next) => card.change((d) => ({ ...d, type: next, ...(next === 'choice' ? { options: d.options ?? [] } : {}) }))
+  const forced = slot ? `${card.id}-holder-say` : undefined
   const errorOn = (on) => (problem?.on === on ? `${card.id}-${on}-error` : undefined)
   return (
     <Frame card={card} item={item} label={`Trường ${number}: ${card.current.label}`} number={number} selected={selected}>
@@ -318,15 +329,15 @@ export function FieldCard({
       <div className="reader-fields">
         <div className="field">
           <label htmlFor={`${card.id}-type`}>Kiểu</label>
-          <select id={`${card.id}-type`} disabled={locked || Boolean(slot)} value={type} onChange={(e) => setType(e.target.value)}>
+          <select id={`${card.id}-type`} disabled={locked || Boolean(slot)} value={type} aria-describedby={forced} onChange={(e) => setType(e.target.value)}>
             {Object.entries(FIELD_TYPES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </div>
         <label className="check">
-          <input type="checkbox" disabled={locked || Boolean(slot)} checked={effective(shown).required === true}
+          <input type="checkbox" disabled={locked || Boolean(slot)} checked={effective(shown).required === true} aria-describedby={forced}
             onChange={(e) => card.setField('required', e.target.checked)} /> Bắt buộc
         </label>
-        {type === 'choice' && (
+        {showOptions && (
           <div className="field wide">
             <label htmlFor={`${card.id}-options`}>Các lựa chọn (mỗi dòng một lựa chọn, 2–20)</label>
             {/* The draft follows each key, so Lưu is never disabled by text not yet applied; the box itself is tidied when
@@ -340,7 +351,7 @@ export function FieldCard({
           </div>
         )}
         {showHolder && (
-          <div className="field wide reader-kind">
+          <div className="field wide">
             <label htmlFor={`${card.id}-holder`}>Trường này là</label>
             <select id={`${card.id}-holder`} disabled={!ready || card.state === 'dropped'} value={holderChoice ?? ''}
               aria-describedby={slot ? `${card.id}-holder-say` : undefined} onChange={(e) => onHolder(e.target.value || null)}>
@@ -364,7 +375,7 @@ export function FieldCard({
       <Excerpt id={`${card.id}-excerpt`} item={item} where={where} />
       {ready && (
         <Actions card={card} who={`trường ${number}`} canSave={!problem} confirmBlocked={confirmBlock(item, effective(card.current))}
-          onConfirm={() => onConfirm()} onSave={() => onEdit(shown)} onReject={onReject} onUndo={onUndo} />
+          onConfirm={() => onConfirm()} onSave={() => onEdit(toSave(shown))} onReject={onReject} onUndo={onUndo} />
       )}
     </Frame>
   )
