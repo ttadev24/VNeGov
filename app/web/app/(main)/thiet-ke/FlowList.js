@@ -106,7 +106,6 @@ function BranchRow({ flow, branch, setBranch, saved }) {
 function FlowSteps({ flow, stepErrors, edit, setHours, undo, onUndo, said }) {
   const keys = stepKeys(flow)
   const full = addProblem(flow)
-  const list = useSortable((from, to) => edit('move', (f) => moveStep(f, from, to), from))
   // { field, at }: where focus goes once the edited list has rendered. React moves a keyed row with insertBefore,
   // which blurs a focused button inside it, and a button that becomes disabled loses focus too.
   const [focusNext, setFocusNext] = useState(null)
@@ -127,6 +126,8 @@ function FlowSteps({ flow, stepErrors, edit, setHours, undo, onUndo, said }) {
   }
   const move = (i, to) => act('move', (f) => moveStep(f, i, to), i, { field: to < i ? 'up' : 'down', at: to })
   const remove = (i) => act('remove', (f) => removeStep(f, i), i, { field: 'name', at: i })
+  // The handle takes no focus, so a mouse drag would leave focus on the page: it goes to the moved row's name.
+  const list = useSortable((from, to) => act('move', (f) => moveStep(f, from, to), from, { field: 'name', at: to }))
   function add() {
     // aria-disabled keeps the button focusable with its reason, but does not stop the click.
     if (full) return
