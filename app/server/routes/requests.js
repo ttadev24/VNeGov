@@ -22,18 +22,21 @@ import { serviceSummary } from '../catalog.js'
 import { loadWorkCalendar } from '../workHours.js'
 import { flowOf, initialDeadline } from '../deadlines.js'
 import { isGuest } from '../guests.js'
+import { speechFor } from '../speech.js'
 
 const enc = encodeURIComponent
 const aiLimit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }
 
-export default async function requestRoutes(app, { gw, bffToken, draftForm, catalog, guestLimits, calendar = loadWorkCalendar(), now = () => new Date() }) {
+export default async function requestRoutes(app, { gw, bffToken, draftForm, catalog, guestLimits, signer, calendar = loadWorkCalendar(), now = () => new Date() }) {
   const { startForm, publishedServices, latestDefinition, publishedService, startableDefinition } = catalog
 
   app.get('/api/services', async (req) => {
     const svc = await bffToken()
     // shortcut: two workflow calls per service for its start form; fine for a handful of services, cache by definition id when the catalogue grows.
     return Promise.all((await publishedServices(req.user.token)).map(async (r) =>
-      ({ ...serviceSummary(r), form: await startForm(svc, (await latestDefinition(svc, r.process_key)).id),
+      ({ ...serviceSummary(r),
+        // Each label comes with its signed sentences, so the older-user mode can read it aloud; the browser never sends text to be spoken.
+        form: (await startForm(svc, (await latestDefinition(svc, r.process_key)).id)).map((f) => ({ ...f, speech: speechFor(f.name ?? '', signer) })),
         // Flowable has no file type (a file field is a string), so the page learns which fields take an upload from the service.
         fileFields: (r.jsonld['x:fields'] ?? []).filter((f) => f.type === 'file').map((f) => f.id) })))
   })
@@ -101,7 +104,7 @@ export default async function requestRoutes(app, { gw, bffToken, draftForm, cata
         const open = (await gw(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data
         status = open.some((t) => t.taskDefinitionKey === 'supplement') ? 'can-bo-sung' : 'dang-xu-ly'
       }
-      return { ...r, status, comment: v.comment || null }
+      return { ...r, status, comment: v.comment || null, commentSpeech: v.comment ? speechFor(v.comment, signer) : [] }
     })).then((list) => list.filter(Boolean))
   })
 }

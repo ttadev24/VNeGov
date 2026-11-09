@@ -21,6 +21,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from './index.js'
 import { HttpError } from './forms.js'
+import { createSigner } from './speechToken.js'
+import { spokenSentences } from './speech.js'
 
 const NOW = new Date('2026-11-06T09:00:00Z') // Friday 16:00 in Asia/Ho_Chi_Minh
 const DEF = { id: 'dich-vu:1:1', key: 'dich-vu', name: 'Dịch vụ thử' }
@@ -58,6 +60,7 @@ async function fixture(t, options = {}) {
   const app = await buildApp({ logger: options.logger ?? false, now: () => NOW,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
     bffToken: async () => 'service',
+    signer: options.signer,
     draftForm: async () => ({ kind: 'a', title: 'Hồ sơ thử' }),
     putFile: async (key) => { state.putKeys.push(key) },
     getFile: async (key) => { state.fileKeys.push(key); return new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf' } }) },
@@ -744,4 +747,45 @@ test('citizen supplement detail carries no staff-only notes', async (t) => {
   state.task = { ...state.task, taskDefinitionKey: 'supplement', assignee: 'dan.an', name: 'Bổ sung hồ sơ' }
   const detail = (await call('/api/tasks/t1', undefined, 'GET')).json()
   assert.deepEqual([detail.aiNotes, detail.issueError], [[], null])
+})
+
+// The words of a signed sentence, as the speech route would say them: nothing here turns the browser's text into speech.
+const said = (signer, speech) => speech.map((p) => signer.verify(p.token))
+
+test('every field label of a service carries signed speech, and a label with no words carries none', async (t) => {
+  const signer = createSigner()
+  const { call } = await fixture(t, { signer })
+  const [svc] = (await call('/api/services', undefined, 'GET')).json()
+  for (const f of svc.form) {
+    assert.ok(Array.isArray(f.speech), `${f.id} has a speech list`)
+    assert.deepEqual(said(signer, f.speech), spokenSentences(f.name ?? '').map((x) => x.spoken), f.id)
+  }
+  assert.ok(svc.form.find((f) => f.id === 'title').speech.length > 0)
+})
+
+test('the staff comment on a request carries signed speech; a request without one carries none', async (t) => {
+  const signer = createSigner()
+  const { state, call } = await fixture(t, { signer, requests: [{ id: 1, process_instance_id: 'p1', title: 'Đăng ký khai sinh' }], variablesByProcess: { p1: { initiator: 'dan.an' } } })
+  assert.deepEqual((await call('/api/requests', undefined, 'GET')).json()[0].commentSpeech, [])
+  state.variablesByProcess.p1 = { initiator: 'dan.an', comment: 'Thiếu tờ khai. Xin bổ sung giấy chứng sinh.' }
+  const [r] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.deepEqual(said(signer, r.commentSpeech), spokenSentences('Thiếu tờ khai. Xin bổ sung giấy chứng sinh.').map((x) => x.spoken))
+  assert.ok(r.commentSpeech.length >= 1)
+})
+
+test('a supplement task carries signed speech for its field labels and for the officer\'s comment', async (t) => {
+  const signer = createSigner()
+  const { state, call } = await fixture(t, { signer })
+  state.task = { ...state.task, taskDefinitionKey: 'supplement', name: 'Bổ sung hồ sơ', assignee: 'dan.an' }
+  state.vars = { ...state.vars, comment: 'Thiếu bản sao giấy tờ' }
+  const task = (await call('/api/tasks/t1', undefined, 'GET')).json()
+  assert.deepEqual(said(signer, task.lastCommentSpeech), spokenSentences('Thiếu bản sao giấy tờ').map((x) => x.spoken))
+  assert.deepEqual(said(signer, task.form.find((f) => f.id === 'title').speech), spokenSentences('Nội dung').map((x) => x.spoken))
+  state.vars = { ...state.vars, comment: '' }
+  assert.deepEqual((await call('/api/tasks/t1', undefined, 'GET')).json().lastCommentSpeech, [])
+})
+
+test('there is still no way to have text of one\'s own spoken', async (t) => {
+  const { app } = await fixture(t, { signer: createSigner() })
+  for (const url of ['/public/speech/Xin%20chao', '/public/speech/abc.def']) assert.equal((await app.inject({ method: 'GET', url })).statusCode, 404, url)
 })
