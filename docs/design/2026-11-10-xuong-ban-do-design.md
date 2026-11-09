@@ -138,6 +138,8 @@ Test `server/routes/roles.test.js` gom mọi tuyến bằng hook `onRoute` và k
 - tạo vai `designer-bo` nếu chưa có;
 - với mỗi người dùng mang `designer-bo` trong `$REALM_FILE`: tạo người dùng nếu chưa có, bằng JSON qua stdin (mật khẩu đi vào container bằng `-e DEMO_PW`), rồi gán vai.
 
+*Sửa sau khi làm:* D18 và gạch đầu dòng trên ghi `-e DEMO_PW`, nhưng script đưa mật khẩu người dùng Bộ vào `kcadm create users -f -` qua stdin, trong JSON do `jq` dựng từ `$ENV.DEMO_USER_PASSWORD`, nên mật khẩu không vào môi trường của container; chỉ mật khẩu admin đi qua `-e KC_PW`.
+
 Script in «Bộ/Sở roles already set up» khi không có gì để làm. README mục «Nâng cấp» ghi lệnh chạy tay, kể cả `ENV_FILE=.env.hcm` cho stack thử.
 
 ## 6. Hướng dẫn (việc 16)
