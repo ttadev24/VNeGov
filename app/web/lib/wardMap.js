@@ -127,7 +127,7 @@ export function wardMapLines(areas, phase) {
   const table = `Danh sách ${list.length} phường`
   return {
     count: phase === 'sap-nhan' ? `${list.length} phường sẽ nhận gói khi xuất bản` : `${list.length} phường nhận gói`,
-    scope: 'Gói áp cho mọi phường của instance này, không chọn riêng từng phường.',
+    scope: 'Gói áp cho mọi phường của hệ thống này, không chọn riêng từng phường.',
     missing: lacking > 0 ? `${lacking} phường chưa có toạ độ nên không có chấm trên bản đồ; tên có trong bảng «${table}» bên dưới.` : null,
     table,
   }

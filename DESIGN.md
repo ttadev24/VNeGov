@@ -493,7 +493,7 @@ The page's notice and busy lines above the workshop are outside it and not count
 
 1. An `<svg>` with `aria-hidden`, at most 360px wide. Each ward is a dot of radius 3px in `--success-600` with a 1px `--card` outline. A ward far from all the others (more than 0.5° from its nearest neighbour, such as an island) is drawn in an inset at the bottom left: a 1px dashed `--ink-200` frame holding the dot, with the ward's name beside it, to the right and vertically centred, at 0.75rem in `--ink-600` (beside, not in it, because a name such as "Đặc khu Côn Đảo" is wider than the frame). The inset is not to scale, which is why it is named.
 2. A count line in `--ink-800`: "✓" (`aria-hidden`) after publishing, "●" (`aria-hidden`) before, then the words ("N phường nhận gói", "N phường sẽ nhận gói khi xuất bản").
-3. One `.doc-meta` sentence: the package applies to every ward of the instance.
+3. One `.doc-meta` sentence saying the package applies to every ward of the instance: "Gói áp cho mọi phường của hệ thống này, không chọn riêng từng phường." The screen says "hệ thống này", never the developer word "instance".
 4. When some wards have no coordinates, a sentence saying how many are missing from the picture and that they are in the table.
 5. A `<details>` "Danh sách N phường" holding a table with two columns, "Mã" and "Tên".
 
