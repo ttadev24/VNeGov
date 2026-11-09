@@ -102,7 +102,8 @@ function BranchRow({ flow, branch, setBranch, saved }) {
  * The steps, the branch and the hours budget, checked live with the server. `lines` and `errors` come from the check of
  * this very draft only; `checkError` says why there is none.
  */
-export function FlowList({ flow, branch, setHours, setBranch, saved, lines, errors, checkError }) {
+export function FlowList({ flow, branch, setHours, setBranch, saved, lines, errors, checkError, checkAgain }) {
+  const checkBox = useRef(null)
   if (!flow) return (
     <fieldset>
       <legend>Luồng xử lý</legend>
@@ -123,8 +124,16 @@ export function FlowList({ flow, branch, setHours, setBranch, saved, lines, erro
         ))}
       </ol>
       <BranchRow flow={flow} branch={branch} setBranch={setBranch} saved={saved} />
-      {/* Without an answer the lines would say «Đang kiểm…» for a check that has already failed. */}
-      {checkError ? <p className="flow-errors">Chưa kiểm được luồng: {checkError}</p> : <Budget lines={lines} />}
+      {/* Without an answer the lines would say «Đang kiểm…» for a check that has already failed. «Kiểm lại» goes away
+          with the error, so focus waits on the box that holds both, where the new lines or the new error appear. */}
+      <div ref={checkBox} className="flow-check" tabIndex={-1}>
+        {checkError ? (
+          <div className="flow-errors">
+            <p>Chưa kiểm được luồng: {checkError}</p>
+            <button type="button" className="secondary" onClick={() => { checkBox.current.focus(); checkAgain() }}>Kiểm lại</button>
+          </div>
+        ) : <Budget lines={lines} />}
+      </div>
       {errors.length > 0 && <ul className="flow-errors">{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
     </fieldset>
   )

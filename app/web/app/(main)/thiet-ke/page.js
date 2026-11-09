@@ -51,6 +51,7 @@ export default function DesignerPage() {
   const [applied, setApplied] = useState(null) // { kind, said, notes }: what the last apply of a reading did
   const [readings, setReadings] = useState({ rows: [], error: '' })
   const [flowCheck, setFlowCheck] = useState(null) // { key, code, check } | { key, code, error }: the last flow-check answer
+  const [recheck, setRecheck] = useState(0) // «Kiểm lại» after a failed check: the same draft is asked about again
   const appliedBox = useRef(null)
   const errorBox = useRef(null)
   const [failures, setFailures] = useState(0)
@@ -95,10 +96,11 @@ export default function DesignerPage() {
   // The flow is checked live as it is edited. The key leaves out the code, so a code typed into a new procedure asks
   // again too; an answer counts only for the body and the code it was asked about, so it never vouches for another draft.
   const checkKey = s && hasFlow(s) ? JSON.stringify(draftCheckBody(s)) : null
-  useFlowCheck(checkKey, s?.identifier, ({ key, result, error }) => setFlowCheck(
+  useFlowCheck(checkKey, `${s?.identifier}|${recheck}`, ({ key, result, error }) => setFlowCheck(
     error ? { key, code: s.identifier, error: checkMessage(error) } : { key, code: s.identifier, check: result }))
   const { check: checked, error: checkError } = currentCheck(flowCheck, checkKey, s?.identifier)
-  const gate = gateState({ check: checked, error: checkError, differs, hasFlow: hasFlow(s) })
+  // A failed check is not asked again until the flow changes, so the footer says where the retry is, on every tab.
+  const gate = gateState({ check: checked, error: checkError && `${checkError}. Bấm «Kiểm lại» ở mục Luồng xử lý (cột Thủ tục)`, differs, hasFlow: hasFlow(s) })
   const checking = hasFlow(s) && checked === null && checkError === null
 
   // Each load has a number, so a slow answer for another service, or an older answer, never replaces the newer one.
@@ -380,6 +382,7 @@ export default function DesignerPage() {
                     flow={
                       <FlowList flow={s['x:flow']} branch={s['x:xacMinh']} saved={saved}
                         lines={withBranchStep(budgetLines(checked, s), s['x:flow'], s['x:xacMinh'])} errors={shownFlowErrors(checked?.errors)} checkError={checkError}
+                        checkAgain={() => { setFlowCheck(null); setRecheck((n) => n + 1) }}
                         setHours={(i, hours) => changeList('x:flow', (flow) => flow.map((step, j) => (j === i ? { ...step, so_gio: hours } : step)))}
                         setBranch={(branch) => setS((cur) => withOptional(cur, 'x:xacMinh', branch))} />
                     }

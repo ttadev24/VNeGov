@@ -496,6 +496,7 @@ summary { cursor: pointer; }
 .budget-line[data-tone='info'] .budget-bar > span { background: var(--info-700); }
 .flow-errors { margin: 0.75rem 0 0; }
 ul.flow-errors { padding-left: 1.25rem; }
+div.flow-errors p { margin: 0 0 0.5rem; }
 @media (max-width: 1023px) {
   :root:has(.workshop-foot) { --foot-h: 9rem; }
   .workshop-foot .link { display: inline-flex; align-items: center; min-height: 44px; }
