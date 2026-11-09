@@ -192,8 +192,29 @@ test('litLines, itemAtLine and nextKey', () => {
   assert.equal(nextKey([], null, 'down'), null)
 })
 
-test('readerHttpMessage names the size limit and otherwise trusts the server', () => {
+test('readerHttpMessage gives every failure a plain Vietnamese sentence', () => {
+  assert.equal(readerHttpMessage({ status: 401, message: 'Unauthorized' }), 'Phiên đăng nhập đã hết, hãy đăng nhập lại.')
   assert.equal(readerHttpMessage({ status: 413, message: 'Request body is too large' }), 'Tệp lớn hơn 10 MB. Hãy nén hoặc tách tài liệu.')
-  for (const status of [400, 409, 415, 429]) assert.equal(readerHttpMessage({ status, message: 'Câu của máy chủ' }), 'Câu của máy chủ')
-  assert.equal(readerHttpMessage({ status: 500, message: 'Lỗi 500' }), 'Lỗi 500')
+  assert.equal(readerHttpMessage({ status: 429, message: 'Rate limit exceeded' }), 'Bạn thao tác hơi nhanh, đợi một phút rồi thử lại.')
+  for (const status of [500, 502, 503, 504]) assert.equal(readerHttpMessage({ status, message: 'Service Unavailable' }), 'Máy chủ đang bận hoặc tạm dừng, thử lại sau ít phút.')
+  assert.equal(readerHttpMessage({ message: 'Failed to fetch' }), 'Không kết nối được máy chủ.')
+  for (const status of [400, 403, 404, 409, 415]) assert.equal(readerHttpMessage({ status, message: 'Đang đọc một tài liệu' }), 'Đang đọc một tài liệu')
+})
+
+test('a 4xx without a usable Vietnamese message falls back to a generic sentence', () => {
+  for (const message of ['', undefined, 'Lỗi 404', 'Not Found', 'Bad Request']) {
+    const text = readerHttpMessage({ status: 404, message })
+    assert.match(text, /Không thực hiện được yêu cầu này/)
+  }
+})
+
+test('start clears the previous reading so an early error shows nothing old', () => {
+  const old = run([{ t: 'text', id: 'r1', name: 'cu.pdf', pages: 3, chars: 9, lines: [{ n: 1, text: 'x' }] }, { t: 'item', ...step(1) }])
+  const s = run([{ t: 'start', name: 'moi.pdf' }, { t: 'error', code: 'busy', message: 'Bận' }], old)
+  assert.deepEqual([s.id, s.name, s.lines, s.items, s.status], [null, 'moi.pdf', [], [], 'error'])
+  assert.equal(readerReducer(old, { t: 'start', name: 'moi.pdf' }).status, 'reading')
+})
+
+test('canApply refuses an empty reading of either kind', () => {
+  for (const kind of ['flow', 'form']) assert.equal(canApply({ state: { status: 'done', items: [] }, decisions: {}, rules: [], kind }).ok, false)
 })

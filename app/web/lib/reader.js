@@ -44,6 +44,9 @@ export const READER_IDLE = { id: null, name: '', pages: 0, lines: [], items: [],
 
 export function readerReducer(state, event) {
   switch (event?.t) {
+    // Clears the previous reading at once, so a failure before any text never shows the old file.
+    case 'start':
+      return { ...READER_IDLE, name: event.name, status: 'reading' }
     case 'text':
       return { ...READER_IDLE, id: event.id, name: event.name, pages: event.pages, lines: event.lines, status: 'reading' }
     case 'item': {
@@ -103,6 +106,7 @@ export const totalHours = (flow) => flow.reduce((sum, s) => sum + (Number.isFini
 export function canApply({ state, decisions, rules, kind }) {
   const fail = (reason) => ({ ok: false, reason })
   if (state.status !== 'done') return fail('Chưa đọc xong tài liệu')
+  if (!state.items.length) return fail('Chưa có mục nào để áp dụng')
   const open = state.items.filter((i) => !decisions[i.key]).length
   if (open) return fail(`Còn ${open} mục chưa xác nhận`)
   const over = overLimit(state.items, decisions).size
@@ -147,7 +151,21 @@ export function nextKey(keys, current, direction) {
   return keys[Math.min(keys.length - 1, Math.max(0, at + (direction === 'down' ? 1 : -1)))]
 }
 
+const VIETNAMESE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i
+const GENERIC = 'Không thực hiện được yêu cầu này. Thử lại, hoặc chọn tệp khác.'
+
+// An English or bare "Lỗi 400" message is a framework default, not something a designer can act on.
+const serverSentence = (message) => {
+  const text = String(message ?? '').trim()
+  return text && !/^Lỗi \d+$/.test(text) && VIETNAMESE.test(text) ? text : GENERIC
+}
+
 export function readerHttpMessage(error) {
-  if (error.status === 413) return 'Tệp lớn hơn 10 MB. Hãy nén hoặc tách tài liệu.'
-  return error.message
+  const { status } = error
+  if (!status) return 'Không kết nối được máy chủ.'
+  if (status === 401) return 'Phiên đăng nhập đã hết, hãy đăng nhập lại.'
+  if (status === 413) return 'Tệp lớn hơn 10 MB. Hãy nén hoặc tách tài liệu.'
+  if (status === 429) return 'Bạn thao tác hơi nhanh, đợi một phút rồi thử lại.'
+  if (status >= 500) return 'Máy chủ đang bận hoặc tạm dừng, thử lại sau ít phút.'
+  return serverSentence(error.message)
 }
