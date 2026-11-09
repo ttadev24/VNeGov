@@ -499,6 +499,12 @@ summary { cursor: pointer; }
   .flow-chip { flex-grow: 1; }
   .branch-row .grid { grid-template-columns: minmax(0, 1fr); }
 }
+/* Too narrow for two 10.5rem chips and the arrow between them: the chips stack, so the arrow goes below and points down. */
+@container (max-width: 22.75rem) {
+  .flow-chip { flex-basis: 100%; }
+  .flow-chip:not(:last-child) { margin-right: 0; margin-bottom: 1.25rem; }
+  .flow-arrow { top: calc(100% + 0.2rem); right: auto; left: 50%; transform: translateX(-50%) rotate(90deg); }
+}
 .budget { margin-top: 1rem; display: grid; gap: 0.6rem; }
 .budget-line p { margin: 0 0 0.25rem; font-weight: 600; }
 .budget-bar { display: block; height: 6px; border-radius: var(--radius-pill); background: var(--ink-100); overflow: hidden; }
