@@ -109,7 +109,7 @@ export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNo
           <div className="choices">
             <button ref={safe} type="button" className="secondary" onClick={() => setAsking(null)}>{question.keep ?? 'Tiếp tục sửa'}</button>
             {asking === 'publish' && <button type="button" className="primary" {...off} onClick={idle(publishNow)}>Xuất bản</button>}
-            {asking === 'discard' && <button type="button" className="primary" onClick={close}>Bỏ thay đổi</button>}
+            {asking === 'discard' && <button type="button" className="primary" {...off} onClick={idle(close)}>Bỏ thay đổi</button>}
             {(asking === 'fill' || asking === 'open-existing') && <button type="button" className="primary" {...off} onClick={idle(lookup.go)}>{question.go}</button>}
           </div>
         </div>
