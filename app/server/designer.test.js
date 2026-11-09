@@ -1006,3 +1006,28 @@ test('certificate-preview picks the wording through the selector issue() uses', 
   assert.equal(res.statusCode, 200, res.body)
   assert.ok(pdfText(res.rawPayload).includes('GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN'))
 })
+
+// A body that fails the draft rules answers 400 straight away, so these tests reach the limits without rendering a PDF.
+const previewApp = async (t) => {
+  const instance = await buildApp({ logger: false,
+    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: header.slice(7), roles: ['designer'], token: 'user' } },
+    bffToken: async () => 'service',
+    gw: async () => [],
+  })
+  t.after(() => instance.close())
+  return (user, payload = {}) => instance.inject({ method: 'POST', url: PREVIEW, headers: { authorization: `Bearer ${user}` }, payload })
+}
+
+test('certificate-preview limits each user to 20 requests a minute', async (t) => {
+  const as = await previewApp(t)
+  for (let i = 0; i < 20; i++) assert.equal((await as('user-a')).statusCode, 400, `request ${i + 1}`)
+  assert.equal((await as('user-a')).statusCode, 429)
+  assert.equal((await as('user-b')).statusCode, 400)
+})
+
+test('certificate-preview refuses a body over 4 KB with 413 before the handler reads it', async (t) => {
+  const as = await previewApp(t)
+  const res = await as('user-a', previewBody({ name: 'x'.repeat(5000) }))
+  assert.equal(res.statusCode, 413)
+  assert.equal((await as('user-a', previewBody({ name: 'x'.repeat(100) }))).statusCode, 200)
+})
