@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { branchChoice, checkMessage, currentCheck, heldGate, shownFlowErrors, withOptional } from './workshopFlow.js'
+import { branchChoice, checkMessage, currentCheck, heldGate, shownFlowErrors, withBranchStep, withOptional } from './workshopFlow.js'
 
 const KEY = JSON.stringify({ flow: [], processingTime: 'P1D', xacMinh: null })
 const RESULT = { errors: [], rules: [], totalHours: 7.5, limitHours: 7.5 }
@@ -101,4 +101,25 @@ test('checkMessage says why flow-check gave no verdict, in the server\'s words w
   assert.equal(checkMessage(Object.assign(new Error('Lỗi 502'), { status: 502, errors: [] })), 'Lỗi 502')
   // fetch's own TypeError has no status and an English message.
   assert.equal(checkMessage(new TypeError('Failed to fetch')), 'Không kết nối được máy chủ')
+})
+
+test('withBranchStep never lets the branch hours line read green while the step it hangs off is no longer valid', () => {
+  const lines = [
+    { id: 'main', text: 'Đường chính: 7,5 / 7,5 giờ', tone: 'ok', share: 100 },
+    { id: 'branch', text: 'Khi xác minh: 16,5 / 37,5 giờ', tone: 'ok', share: 44 },
+  ]
+  const moved = [FLOW[0], FLOW[2], FLOW[1], FLOW[3]]
+  assert.deepEqual(withBranchStep(lines, moved, { vai: 'cong-chuc', so_gio: 9, buoc: 'xet' }), [
+    lines[0],
+    { id: 'branch', text: 'Khi xác minh: 16,5 / 37,5 giờ; bước gắn nhánh không còn là bước Công chức trước bước ký', tone: 'bad', share: 44 },
+  ])
+  assert.deepEqual(withBranchStep(lines, FLOW, { vai: 'cong-chuc', so_gio: 9, buoc: 'mat' })[1],
+    { id: 'branch', text: 'Khi xác minh: 16,5 / 37,5 giờ; bước gắn nhánh không còn trong luồng', tone: 'bad', share: 44 })
+  // While the check runs the line is not green either, and still names the reason.
+  const waiting = [{ id: 'main', text: 'Đang kiểm…', tone: 'info', share: null }, { id: 'branch', text: 'Đang kiểm…', tone: 'info', share: null }]
+  assert.equal(withBranchStep(waiting, FLOW, { vai: 'cong-chuc', so_gio: 9, buoc: 'mat' })[1].tone, 'bad')
+  // A valid or default step, or no branch, leaves the lines as they are.
+  assert.deepEqual(withBranchStep(lines, FLOW, { vai: 'cong-chuc', so_gio: 9, buoc: 'xet' }), lines)
+  assert.deepEqual(withBranchStep(lines, FLOW, { vai: 'cong-chuc', so_gio: 9 }), lines)
+  assert.deepEqual(withBranchStep(lines.slice(0, 1), FLOW, undefined), lines.slice(0, 1))
 })

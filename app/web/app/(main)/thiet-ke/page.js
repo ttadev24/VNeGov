@@ -24,7 +24,7 @@ import { fmtDate, moved, domainOf } from '../../../lib/helpers.js'
 import { mergeApplied, provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import { blank, budgetLines, draftCheckBody, gateState, hasFlow } from '../../../lib/workshop.js'
-import { checkMessage, currentCheck, shownFlowErrors, withOptional } from '../../../lib/workshopFlow.js'
+import { checkMessage, currentCheck, shownFlowErrors, withBranchStep, withOptional } from '../../../lib/workshopFlow.js'
 import { useFlowCheck } from '../../../lib/useFlowCheck.js'
 import { JURISDICTIONS, ON_FORM, DocumentList, FieldList, Locked, edited, labelOf, numberOf, same, shown } from './FormParts.js'
 import { FlowList } from './FlowList.js'
@@ -379,7 +379,7 @@ export default function DesignerPage() {
                     }
                     flow={
                       <FlowList flow={s['x:flow']} branch={s['x:xacMinh']} saved={saved}
-                        lines={budgetLines(checked, s)} errors={shownFlowErrors(checked?.errors)} checkError={checkError}
+                        lines={withBranchStep(budgetLines(checked, s), s['x:flow'], s['x:xacMinh'])} errors={shownFlowErrors(checked?.errors)} checkError={checkError}
                         setHours={(i, hours) => changeList('x:flow', (flow) => flow.map((step, j) => (j === i ? { ...step, so_gio: hours } : step)))}
                         setBranch={(branch) => setS((cur) => withOptional(cur, 'x:xacMinh', branch))} />
                     }

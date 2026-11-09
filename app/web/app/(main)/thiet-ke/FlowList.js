@@ -24,7 +24,7 @@ import { branchChoice } from '../../../lib/workshopFlow.js'
 import { numberOf } from './FormParts.js'
 
 const GLYPH = { ok: '✓', bad: '✕' }
-const SAID = { ok: 'Trong hạn: ', bad: 'Vượt: ' }
+const SAID = { ok: 'Đạt: ', bad: 'Chưa đạt: ' }
 const NEW_BRANCH = { vai: 'cong-chuc', so_gio: 0 }
 const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
 

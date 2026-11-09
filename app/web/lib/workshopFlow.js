@@ -73,3 +73,16 @@ export function checkMessage(error) {
   if (!error?.status) return 'Không kết nối được máy chủ'
   return Array.isArray(error.errors) && error.errors.length ? error.errors.join('; ') : error.message
 }
+
+/**
+ * The budget lines with the branch line marked bad when the step the branch hangs off is no longer valid. The server
+ * refuses that flow but the branch line judges the hours alone, so it would otherwise read green beside the error.
+ */
+export function withBranchStep(lines, flow, xacMinh) {
+  const { stale } = branchChoice(flow, xacMinh)
+  if (!stale) return lines
+  const reason = Array.isArray(flow) && flow.some((s) => s?.ma === stale)
+    ? 'bước gắn nhánh không còn là bước Công chức trước bước ký'
+    : 'bước gắn nhánh không còn trong luồng'
+  return lines.map((l) => (l.id === 'branch' ? { ...l, text: `${l.text}; ${reason}`, tone: 'bad' } : l))
+}
