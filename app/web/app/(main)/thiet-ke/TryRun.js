@@ -172,7 +172,7 @@ export function TryRun({ s, check, gate, onClose }) {
             <ol className="try-log">
               {state.log.map((e, i) => (
                 <li key={i}>
-                  {stepName(e)} ({whoText(e)}): {DECISION_TEXT[e.decision]}, {vnNumber(e.hours)} giờ
+                  {stepName(e)} ({whoText(e)}): {DECISION_TEXT[e.decision]}{e.hours !== null && `, ${vnNumber(e.hours)} giờ`}
                   {e.over && <span className="try-over">, quá giờ bước</span>}
                 </li>
               ))}

@@ -158,9 +158,12 @@ test('one full run passes every kind of step and adds the branch hours once', ()
   assert.deepEqual(state.log, [
     { ma: 'tiep-nhan', ten: 'Bước tiep-nhan', vai: 'mot-cua', decision: 'chuyen-tiep', hours: 2, over: false },
     { ma: 'tham-dinh', ten: 'Bước tham-dinh', vai: 'cong-chuc', decision: 'tra-lai', hours: 1, over: false },
+    // The citizen's supplement and the issuing are logged too, with no hours: they are part of the case's way.
+    { ma: 'supplement', ten: 'Bổ sung hồ sơ', vai: null, decision: 'bo-sung', hours: null, over: false },
     { ma: 'tham-dinh', ten: 'Bước tham-dinh', vai: 'cong-chuc', decision: 'xac-minh', hours: 3, over: false },
     { ma: 'xac-minh', ten: 'Xác minh', vai: 'cong-chuc', decision: 'xong', hours: 8, over: false },
     { ma: 'ky', ten: 'Bước ky', vai: 'lanh-dao', decision: 'duyet', hours: 2, over: false },
+    { ma: 'issue', ten: 'Cấp giấy', vai: null, decision: 'tiep-tuc', hours: null, over: false },
     { ma: 'tra-ket-qua', ten: 'Trả kết quả', vai: 'mot-cua', decision: 'da-tra', hours: 0, over: false },
   ])
 })

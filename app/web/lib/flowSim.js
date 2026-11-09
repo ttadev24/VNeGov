@@ -196,7 +196,8 @@ export function step(state, decision, hoursUsed) {
     supplementFrom: decision === 'bo-sung' ? null : state.supplementFrom,
     branchTaken: state.branchTaken || decision === 'xac-minh',
     usedHours: timed ? state.usedHours + hoursUsed : state.usedHours,
-    log: timed ? [...state.log, { ma: here.ma, ten: here.ten, vai: here.vai, decision, hours: hoursUsed, over: hoursUsed > here.so_gio }] : state.log,
+    // An untimed move is logged too, with no hours, so the log shows the citizen's turn and the issuing.
+    log: [...state.log, { ma: here.ma, ten: here.ten, vai: here.vai, decision, hours: timed ? hoursUsed : null, over: timed && hoursUsed > here.so_gio }],
   }
   const target = decision === 'bo-sung' ? state.supplementFrom
     : decision === 'tiep-tuc' ? stepAfter(state.shape, state.shape.signStep)
