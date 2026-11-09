@@ -27,7 +27,7 @@ export const FLOW_ROLES = ['mot-cua', 'cong-chuc', 'lanh-dao']
 
 const EXCERPT_LENGTH = 300
 // Tạo thành tệp thu-tuc.yaml, theo thứ tự này
-const THU_TUC_KEYS = ['serviceType', 'provider', 'offers', 'processingTime', 'x:processingTimeNote', 'documentsRequired', 'legislation', 'x:jurisdiction', 'dcterms:source']
+export const THU_TUC_KEYS = ['serviceType', 'provider', 'offers', 'processingTime', 'x:processingTimeNote', 'x:verificationTime', 'documentsRequired', 'legislation', 'x:jurisdiction', 'dcterms:source']
 // Thứ tự bảng này là thứ tự các thay đổi trong màn hình so sánh
 const FIELDS = [
   { field: 'identifier', label: 'Mã thủ tục', layer: 'national' },
@@ -37,6 +37,7 @@ const FIELDS = [
   { field: 'documentsRequired', label: 'Giấy tờ', layer: 'national' },
   { field: 'processingTime', label: 'Thời hạn', layer: 'national' },
   { field: 'x:processingTimeNote', label: 'Ghi chú thời hạn', layer: 'national' },
+  { field: 'x:verificationTime', label: 'Thời hạn khi xác minh', layer: 'national' },
   { field: 'offers', label: 'Lệ phí', layer: 'province' },
   { field: 'legislation', label: 'Căn cứ', layer: 'national' },
   { field: 'x:jurisdiction', label: 'Nơi nộp', layer: 'national' },
@@ -103,6 +104,8 @@ function layerErrors(nat, data) {
   }
   citations('thu-tuc.yaml legislation', nat?.legislation)
   if (nat?.offers !== undefined && !isRecord(nat.offers)) errors.push('thu-tuc.yaml offers: không phải một bản ghi')
+  // A malformed ceiling must never read as "no ceiling": a province would then slip a branch past the national deadline.
+  if (nat?.['x:verificationTime'] !== undefined && hoursOf(nat['x:verificationTime']) === null) errors.push('thu-tuc.yaml x:verificationTime: phải là thời hạn ISO 8601 quy ra giờ được, ví dụ P5D')
   if (nat?.documentsRequired !== undefined && !Array.isArray(nat.documentsRequired)) errors.push('thu-tuc.yaml documentsRequired: phải là danh sách')
   if (data['to-khai.yaml'] && !Array.isArray(data['to-khai.yaml']['x:fields'])) errors.push('to-khai.yaml: x:fields phải là danh sách')
   const result = data['giay-ket-qua.yaml']
@@ -139,6 +142,7 @@ export function compose(national, province) {
     offers: data['ghi-de.yaml']?.offers ?? nat.offers,
     processingTime: nat.processingTime,
     'x:processingTimeNote': nat['x:processingTimeNote'],
+    'x:verificationTime': nat['x:verificationTime'],
     documentsRequired: nat.documentsRequired,
     legislation: cites.map((c) => c.id),
     'x:jurisdiction': nat['x:jurisdiction'],

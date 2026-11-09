@@ -62,6 +62,13 @@ test('a valid service has no errors', () => {
   assert.deepEqual(validateService(service(), [], ARTICLES), [])
 })
 
+test('x:verificationTime is optional, must be an hour-convertible duration when present', () => {
+  assert.deepEqual(validateService(service({ 'x:verificationTime': 'P5D' }), [], ARTICLES), [])
+  for (const bad of ['P5', 'P1M', '5 ngày', null, 5]) {
+    assert.deepEqual(validateService(service({ 'x:verificationTime': bad }), [], ARTICLES), ['Thời hạn khi xác minh phải theo ISO 8601 quy ra giờ được, ví dụ P5D'], String(bad))
+  }
+})
+
 test('rejects duplicate code', () => {
   assert.equal(validateService(service(), ['9.000001'], ARTICLES).length, 1)
   assert.match(validateService(service(), ['9.000001'], ARTICLES)[0], /Mã thủ tục/)

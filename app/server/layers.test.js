@@ -24,7 +24,7 @@ import { parse, stringify } from 'yaml'
 import { buildPackage, readPackage, keyFromSeed } from './package.js'
 import { loadWorkCalendar } from './workHours.js'
 import {
-  FLOW_ROLES, compose, nationalFiles, provinceFiles, excerptOf, hoursOf, defaultFlow, guardErrors, diffServices, flowErrors, flowRules,
+  FLOW_ROLES, LOCKED_FIELDS, compose, nationalFiles, provinceFiles, excerptOf, hoursOf, defaultFlow, guardErrors, diffServices, flowErrors, flowRules,
 } from './layers.js'
 
 const key = keyFromSeed(Buffer.alloc(32, 7).toString('base64'))
@@ -209,6 +209,39 @@ test('provinceFiles refuses a locked change', async () => {
   refuses(() => provinceFiles({ ...base, documentsRequired: [] }, NATIONAL_PKG, ARTICLES), 'Giấy tờ')
   refuses(() => provinceFiles({ ...base, identifier: 'x' }, NATIONAL_PKG, ARTICLES), 'Mã')
   refuses(() => provinceFiles({ ...base, legislation: [] }, NATIONAL_PKG, ARTICLES), 'Căn cứ')
+})
+test('x:verificationTime is a locked national field', () => {
+  assert.ok(LOCKED_FIELDS.includes('x:verificationTime'))
+})
+test('compose carries the national verification deadline, and leaves it out when the layer has none', async () => {
+  const withKey = compose(await national({ 'x:verificationTime': 'P5D' }), await province()).service
+  assert.equal(withKey['x:verificationTime'], 'P5D')
+  assert.equal('x:verificationTime' in base, false)
+})
+for (const bad of ['5 ngày', 'P1M', 'P', null]) {
+  test(`compose refuses a national x:verificationTime of ${JSON.stringify(bad)}`, async () => {
+    const [n, p] = [await national({ 'x:verificationTime': bad }), await province()]
+    assert.throws(() => compose(n, p), (e) => e.status === 400 && e.errors.includes('thu-tuc.yaml x:verificationTime: phải là thời hạn ISO 8601 quy ra giờ được, ví dụ P5D'))
+  })
+}
+test('provinceFiles refuses a draft that changes or drops the national verification deadline', async () => {
+  const n = await national({ 'x:verificationTime': 'P5D' })
+  const draft = compose(n, await province()).service
+  assert.doesNotThrow(() => provinceFiles(draft, n, ARTICLES))
+  refuses(() => provinceFiles({ ...draft, 'x:verificationTime': 'P9D' }, n, ARTICLES), 'Thời hạn khi xác minh do lớp quốc gia quy định, tỉnh không được đổi')
+  const { 'x:verificationTime': _dropped, ...without } = draft
+  refuses(() => provinceFiles(without, n, ARTICLES), 'Thời hạn khi xác minh do lớp quốc gia quy định, tỉnh không được đổi')
+})
+test('nationalFiles writes the verification deadline into thu-tuc.yaml, after the deadline note', async () => {
+  const draft = { ...base, 'x:verificationTime': 'P5D' }
+  const yaml = nationalFiles(draft, ARTICLES).get('thu-tuc.yaml').toString()
+  assert.equal(parse(yaml)['x:verificationTime'], 'P5D')
+  assert.ok(yaml.indexOf('x:processingTimeNote') < yaml.indexOf('x:verificationTime') && yaml.indexOf('x:verificationTime') < yaml.indexOf('documentsRequired'))
+  assert.equal('x:verificationTime' in parse(nationalFiles(base, ARTICLES).get('thu-tuc.yaml').toString()), false)
+})
+test('diffServices lists a changed verification deadline as national', () => {
+  const diff = diffServices({ 'x:verificationTime': 'P5D' }, { 'x:verificationTime': 'P6D' })
+  assert.deepEqual(diff.national, [{ field: 'x:verificationTime', label: 'Thời hạn khi xác minh', before: 'P5D', after: 'P6D' }])
 })
 test('provinceFiles requires a citation for a changed fee', async () => {
   refuses(() => provinceFiles({ ...base, offers: { ...base.offers, price: 9000 } }, NATIONAL_PKG, ARTICLES), 'Lệ phí')

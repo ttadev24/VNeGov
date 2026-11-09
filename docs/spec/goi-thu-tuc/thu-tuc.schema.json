@@ -7,6 +7,7 @@
     "provider": { "type": "string" },
     "processingTime": { "type": "string", "description": "Thời hạn ISO 8601, ví dụ P1D" },
     "x:processingTimeNote": { "type": "string" },
+    "x:verificationTime": { "type": "string", "description": "Thời hạn của cả hồ sơ khi có xác minh, ISO 8601; vắng thì giờ nhánh xác minh không có trần" },
     "x:jurisdiction": { "type": "string" },
     "dcterms:source": { "type": "string" },
     "documentsRequired": {

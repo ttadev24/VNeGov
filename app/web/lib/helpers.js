@@ -135,7 +135,7 @@ export function wardChain(graph, query) {
 const LD_LABELS = {
   identifier: 'Mã', serviceType: 'Lĩnh vực', provider: 'Cơ quan giải quyết', legislationIdentifier: 'Số hiệu', containedInPlace: 'Thuộc',
   isPartOf: 'Thuộc văn bản', replaces: 'Thay cho (đơn vị cũ)', isReplacedBy: 'Nay là', areaServed: 'Phạm vi', processingTime: 'Thời hạn giải quyết',
-  'x:processingTimeNote': 'Ghi chú thời hạn', offers: 'Lệ phí', documentsRequired: 'Giấy tờ', legislation: 'Căn cứ pháp lý',
+  'x:processingTimeNote': 'Ghi chú thời hạn', 'x:verificationTime': 'Thời hạn khi xác minh', offers: 'Lệ phí', documentsRequired: 'Giấy tờ', legislation: 'Căn cứ pháp lý',
   'x:jurisdiction': 'Nơi nộp', 'x:fields': 'Thông tin cần khai', 'x:issuesCertificate': 'Cấp giấy có mã QR',
   'x:certificateValidityMonths': 'Giá trị của giấy (tháng)', geo: 'Tọa độ', 'dcterms:valid': 'Hiệu lực', text: 'Nội dung',
   source: 'Nguồn', 'dcterms:source': 'Nguồn',
