@@ -22,28 +22,31 @@ import { useEffect, useRef, useState } from 'react'
 import { fmtDate } from '../../../lib/helpers.js'
 import { discardQuestion, wardsText } from '../../../lib/workshop.js'
 import { heldGate, spokenGate } from '../../../lib/workshopFlow.js'
+import { CHECK_MS } from '../../../lib/useFlowCheck.js'
 
 const GLYPH = { ok: '✓', bad: '✕', info: '!' }
-// DESIGN: «Đang kiểm luồng…» is spoken only for a check that is still out after this long.
-const SPEAK_CHECKING_MS = 500
+// DESIGN: «Đang kiểm luồng…» is spoken only for a check still out 500ms after it was sent, which is CHECK_MS after the last key.
+const SPEAK_CHECKING_MS = CHECK_MS + 500
 
 /**
  * The barrier line, the one polite live region of the workshop. It stays mounted while the confirmation is open, so the
  * state is in view when deciding to publish, and it speaks only when its words change: a red verdict is held while
  * the next check is out instead of turning into «Đang kiểm» on every key (heldGate).
  */
-function Barrier({ gate, checking }) {
+function Barrier({ gate, checking, checkKey }) {
   const [shown, setShown] = useState(gate)
   const line = heldGate({ shown, gate, pending: checking })
   // Set during render, not in an effect, so a green line never stays on screen for a frame after the draft changed.
   if (line.tone !== shown.tone || line.text !== shown.text) setShown(line)
   const [waited, setWaited] = useState(false)
+  // Started again on every edit (a new checkKey): the check goes out only CHECK_MS after the last key, so a wait counted
+  // from the first key would speak «Đang kiểm» while the person is still typing.
   useEffect(() => {
     setWaited(false)
     if (!checking) return undefined
     const timer = setTimeout(() => setWaited(true), SPEAK_CHECKING_MS)
     return () => clearTimeout(timer)
-  }, [checking])
+  }, [checking, checkKey])
   const [spoken, setSpoken] = useState(() => (checking ? '' : line.text))
   const say = spokenGate({ spoken, line: line.text, pending: checking, waited })
   if (say !== spoken) setSpoken(say)
@@ -62,7 +65,7 @@ function Barrier({ gate, checking }) {
  * opener disappears with it, so focus is moved by hand both ways; and while an action runs the buttons are only
  * aria-disabled, because a disabled button cannot hold focus and «Xuất bản» keeps it through a publish.
  */
-export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNow, close, back, saveDraft, dirty, reading, gate, checking, lookup, areas }) {
+export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNow, close, back, saveDraft, dirty, reading, gate, checking, checkKey, lookup, areas }) {
   const foot = useRef(null)
   const safe = useRef(null)
   const publishButton = useRef(null)
@@ -132,7 +135,7 @@ export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNo
         <button ref={backButton} type="button" className="link" {...off} onClick={idle(back)}>Quay lại danh sách</button>
       )}
       {/* The same child slot whether or not the confirmation is open, so React keeps the live region's node. */}
-      <Barrier gate={gate} checking={checking} />
+      <Barrier gate={gate} checking={checking} checkKey={checkKey} />
       {!open && (
         <div className="choices">
           <button type="button" className="secondary" {...off} onClick={idle(() => saveDraft())}>Lưu nháp</button>

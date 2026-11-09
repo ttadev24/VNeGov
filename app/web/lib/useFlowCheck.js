@@ -21,7 +21,7 @@ import { useEffect, useRef } from 'react'
 import { api } from './api.js'
 
 // DESIGN: the check follows the edits; the wait keeps a burst of edits to one call.
-const CHECK_MS = 300
+export const CHECK_MS = 300
 
 /**
  * Asks flow-check about `key`, the JSON of its body, once the key has stood still for CHECK_MS, and hands `onAnswer`
