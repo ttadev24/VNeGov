@@ -223,7 +223,9 @@ export function BranchCard({ item, decision, steps, suggested, selected, where, 
   const card = useCard({ item, decision, editing, onEditing, onSelect, prepare: (v) => ({ ...v, buoc: v.buoc ?? suggested }) })
   card.id = useId()
   const locked = card.state !== 'editing'
-  const picked = card.shown.buoc ?? (locked ? suggested : null)
+  // A step dropped or moved off Công chức while this card is open leaves the list, so it no longer counts as picked.
+  const chosen = card.shown.buoc ?? (locked ? suggested : null)
+  const picked = steps.some((s) => s.key === chosen) ? chosen : null
   let why = null
   if (!steps.length) why = 'Chưa có bước Công chức nào để gắn nhánh'
   else if (!picked) why = 'Bấm Sửa để chọn bước Công chức gắn nhánh'
@@ -245,7 +247,7 @@ export function BranchCard({ item, decision, steps, suggested, selected, where, 
       <Flags item={item} card={card} ready={ready} dropped={card.state === 'dropped'} />
       <Excerpt id={`${card.id}-excerpt`} item={item} where={where} />
       {ready && (
-        <Actions card={card} canSave={Boolean(card.shown.buoc) && isHalfHours(card.shown.so_gio)} confirmBlocked={why}
+        <Actions card={card} canSave={Boolean(picked) && isHalfHours(card.shown.so_gio)} confirmBlocked={why}
           onConfirm={() => onConfirm({ ...item.value, buoc: picked })} onSave={() => onEdit(card.shown)} onReject={onReject} onUndo={onUndo} />
       )}
     </Frame>
