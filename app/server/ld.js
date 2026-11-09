@@ -28,6 +28,7 @@ export const CONTEXT = {
   replaces: { '@id': 'dcterms:replaces', '@type': '@id' },
   source: { '@id': 'dcterms:source', '@type': '@id' },
   legislation: { '@type': '@id' },
+  validFrom: { '@type': 'http://www.w3.org/2001/XMLSchema#date' },
   // Our own terms for what schema.org lacks (jurisdiction, form fields, certificate validity).
   x: `${process.env.PUBLIC_URL ?? 'http://localhost:8000'}/vocab#`,
 }
@@ -92,6 +93,7 @@ export const articleLd = (article, law) => ({
   legislationIdentifier: `${law.number} - ${article.number == null ? article.title : `Điều ${article.number}`}`,
   isPartOf: { '@type': 'Legislation', name: law.title, legislationIdentifier: law.number, url: law.source_url },
   source: law.source_url,
+  validFrom: law.effective_from,
   ...(article.replaced_by ? { isReplacedBy: articleUri(article.replaced_by) } : {}),
 })
 

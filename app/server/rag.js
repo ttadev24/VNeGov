@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { gw as platformGw } from './platform.js'
+import { inForce, todayVN } from './lawTime.js'
 
 const OLLAMA = process.env.OLLAMA_URL || (process.env.LLM_URL ?? 'http://ollama:11434/v1').replace(/\/v1$/, '')
 const EMBED_MODEL = process.env.EMBED_MODEL ?? 'bge-m3'
@@ -113,13 +114,16 @@ export const chunkSources = ({ articles, services, areas }) => [
 ]
 
 /**
- * Top-k chunks by cosine similarity to the query; articles replaced by a newer one are excluded in SQL. At most one
+ * Top-k chunks by cosine similarity to the query; articles replaced by a newer one are excluded in SQL, articles of a law
+ * not yet in force (laws: slug -> {effective_from}) here, before the cut to k, so they never take a slot. At most one
  * ward chunk is kept: a question naming a place is otherwise answered with wards only (the ward is resolved by lookup).
  */
-export async function retrieve(svc, query, k = 6, gw = platformGw) {
+export async function retrieve(svc, query, k = 6, gw = platformGw, laws = new Map(), today = todayVN()) {
   const [vector] = await embed([query])
   const rows = await gw(svc, '/data/rpc/match_chunks', { method: 'POST', body: { query_embedding: JSON.stringify(vector), k: 3 * k } })
-  return rows.filter((c, i) => c.source_kind !== 'area' || rows.findIndex((x) => x.source_kind === 'area') === i).slice(0, k)
+  const pending = [...laws].filter(([, law]) => !inForce(law.effective_from, today)).map(([slug]) => `${slug}/`)
+  const usable = rows.filter((c) => c.source_kind !== 'article' || !pending.some((prefix) => c.source_id.startsWith(prefix)))
+  return usable.filter((c, i) => c.source_kind !== 'area' || usable.findIndex((x) => x.source_kind === 'area') === i).slice(0, k)
 }
 
 async function loadSources(gw, svc) {

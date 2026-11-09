@@ -119,6 +119,16 @@ test('retrieve keeps at most one ward chunk, so a place name cannot push laws an
   assert.deepEqual(got.map((c) => `${c.source_kind}:${c.source_id}`), ['area:1', 'article:a', 'service:s'])
 })
 
+test('retrieve drops articles of a law not yet in force before cutting to k', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ embeddings: [[1]] }))
+  const row = (source_kind, source_id) => ({ source_kind, source_id, text: 'x', score: 0.5 })
+  const rows = [row('article', 'luat-moi/dieu-1'), row('article', 'luat-moi/dieu-2#p2'), row('article', 'luat-cu/dieu-1'), row('service', 's'), row('article', 'luat-cu/dieu-2'), row('article', 'luat-moi-hon/dieu-1')]
+  const laws = new Map([['luat-moi', { effective_from: '2027-03-01' }], ['luat-cu', { effective_from: '2015-01-01' }]])
+  const ids = async (today) => (await retrieve('svc-token', 'q', 3, async () => rows, laws, today)).map((c) => c.source_id)
+  assert.deepEqual(await ids('2027-02-28'), ['luat-cu/dieu-1', 's', 'luat-cu/dieu-2'], 'still k chunks; a slug that only starts with luat-moi is a different law')
+  assert.deepEqual(await ids('2027-03-01'), ['luat-moi/dieu-1', 'luat-moi/dieu-2#p2', 'luat-cu/dieu-1'])
+})
+
 // A fake PostgREST over an in-memory chunks table.
 function fakeGw(initial) {
   const chunks = new Map(initial.map((c, i) => [c.id ?? i + 1, { id: i + 1, embedding: null, ...c }]))

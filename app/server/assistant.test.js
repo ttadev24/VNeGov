@@ -234,6 +234,32 @@ test('POST /public/ask validates input, writes referrals with the service token 
   await app.close()
 })
 
+test('POST /public/ask retrieves with the laws and the day of each question, so a law starts to apply without a restart', async () => {
+  const { buildApp } = await import('./index.js')
+  let clock = '2027-02-28T10:00:00+07:00'
+  const seen = []
+  const app = await buildApp({
+    logger: false,
+    bffToken: async () => 'service',
+    gw: async (_token, path) => {
+      if (path.startsWith('/data/areas')) return [{ code: '26740', name: 'Phường Sài Gòn' }]
+      if (path.startsWith('/data/legacy_areas')) return []
+      if (path.startsWith('/data/laws')) return [{ slug: 'luat-moi', number: '03/2026/QH16', title: 'Luật Hộ tịch', effective_from: '2027-03-01' }]
+      if (path === '/data/referred_questions') return [{}]
+      throw new Error(`unexpected ${path}`)
+    },
+    retrieve: async (_svc, _query, _k, _gw, laws, today) => { seen.push([laws.get('luat-moi')?.effective_from, today]); return [] },
+    chat: async () => ({ content: '' }),
+    now: () => new Date(clock),
+  })
+  const post = () => app.inject({ method: 'POST', url: '/public/ask', payload: { question: 'khai sinh cần gì?' } })
+  assert.equal((await post()).statusCode, 200)
+  clock = '2027-03-01T08:00:00+07:00'
+  assert.equal((await post()).statusCode, 200)
+  assert.deepEqual(seen, [['2027-03-01', '2027-02-28'], ['2027-03-01', '2027-03-01']])
+  await app.close()
+})
+
 test('a citation by block number counts as that block id', async () => {
   const r = await ask({ question: 'khai sinh' }, deps({ reply: toolCall({ text: 'Cần tờ khai.', citations: ['1', '[2]'] }) }))
   assert.deepEqual(r.citations.map((c) => c.id), ['article:luat-ho-tich-2014/dieu-16', 'service:1.001193'])
