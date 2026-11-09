@@ -78,16 +78,39 @@ export function offerFeeText(offers) {
 
 export function deadlineText(iso) {
   if (typeof iso !== 'string' || iso.trim() === '') return 'Chưa có thời hạn'
-  // durationText hands back what it cannot read unchanged; a zero length is no deadline either.
+  // A zero length is no deadline.
+  if (!/[1-9]/.test(iso)) return `Thời hạn: ${iso}`
+  // durationText reads working weeks, days and hours and hands back anything else unchanged.
   const words = durationText(iso)
-  if (words === iso || !/[1-9]/.test(iso)) return `Thời hạn: ${iso}`
-  return `Giải quyết trong ${words}`
+  if (words !== iso) return `Giải quyết trong ${words}`
+  const plain = calendarWords(iso)
+  return plain ? `Giải quyết trong ${plain}` : `Thời hạn: ${iso}`
+}
+
+// The units of DURATION's groups, in order: years, months, weeks, days, then hours, minutes and seconds after the T.
+const UNITS = [[1, 'năm'], [2, 'tháng'], [3, 'tuần'], [4, 'ngày'], [6, 'giờ'], [7, 'phút'], [8, 'giây']]
+
+/** A valid ISO 8601 duration the hours count cannot read (months, years, minutes…) in words, or null if it is not one. */
+function calendarWords(iso) {
+  const m = DURATION.exec(iso)
+  if (!m) return null
+  const parts = UNITS.map(([i, unit]) => [Number.parseInt(m[i] ?? '0', 10), unit]).filter(([n]) => n > 0).map(([n, unit]) => `${n} ${unit}`)
+  return parts.length > 0 ? parts.join(' ') : null
 }
 
 const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** The server fills a draft that has no x:flow with the default flow when it releases, so flow-check has nothing to say yet. */
 export const hasFlow = (s) => Array.isArray(s?.['x:flow'])
+
+/**
+ * The draft as it is now with the default flow the first save created, for that same procedure only and only while it
+ * still has no flow of its own: what was typed while the save was out stays.
+ */
+export function withDefaultFlow(cur, code, flow) {
+  if (!cur || cur.identifier !== code || hasFlow(cur) || !Array.isArray(flow)) return cur
+  return { ...cur, 'x:flow': structuredClone(flow) }
+}
 
 /** The body of POST /api/designer/flow-check for a draft: the same keys flowCheckBody builds for a reading. */
 export function draftCheckBody(s) {
@@ -185,16 +208,23 @@ export function discardQuestion({ dirty, reading }) {
   return { title: dirty ? 'Bỏ các thay đổi chưa lưu và lần đọc tài liệu đang mở?' : 'Bỏ lần đọc tài liệu đang mở?', note: READING_LOST }
 }
 
-// The same cleaning and CODE as app/server/designer.js (web/ and server/ may not import each other): change both together.
+// The same CODE as app/server/designer.js (web/ and server/ may not import each other): change both together. The
+// server does not clean a code: the page cleans it here (NFC, no invisible characters, trimmed) before sending it.
 const CODE = /^[a-z0-9.-]{3,40}$/
 const INVISIBLE = /[\u200b-\u200d\u2060\ufeff]/g
 
-/** The code the lookup sends, cleaned the way the server reads a code, or null when the server would refuse it. */
+/** The code the page sends, cleaned of what a paste can carry, or null when the server's CODE would refuse it. */
 export function lookupCode(text) {
   // String(undefined) is the valid-looking code "undefined"; only typed text is a code.
   if (typeof text !== 'string') return null
   const code = text.normalize('NFC').replace(INVISIBLE, '').trim()
   return CODE.test(code) ? code : null
+}
+
+/** The draft with its code as the page sends it, so a reading is filed under the code the draft is saved with. */
+export function withCleanCode(s) {
+  const code = s ? lookupCode(s.identifier) : null
+  return code && code !== s.identifier ? { ...s, identifier: code } : s
 }
 
 /** A draft that is still the blank one, apart from the code typed into it: a lookup may fill it without losing typed work. */
@@ -285,6 +315,12 @@ export function lookupQuestion(asking, asked) {
   if (asking === 'fill') return { title: `Thay các ô đã nhập bằng giá trị từ ${Object.hasOwn(FROM, asked.lookup.source) ? FROM[asked.lookup.source](asked.lookup) : 'kết quả tra mã'}?`, note: '', keep: 'Hủy', go: 'Thay' }
   return null
 }
+
+/**
+ * Whether an error may move focus: only when nobody is using it (the page itself, the procedure heading, or a part that
+ * is hidden or inert now). Focus is never taken from a field or button the person has moved on to.
+ */
+export const focusIsFree = (el) => !el || el.tagName === 'BODY' || el.id === 'h-procedure' || Boolean(el.closest?.('[hidden], [inert]'))
 
 /** The question left open once a new lookup starts: a lookup's own question goes with the answer it was about. */
 export const withoutLookupQuestion = (asking) => (asking === 'fill' || asking === 'open-existing' ? null : asking)

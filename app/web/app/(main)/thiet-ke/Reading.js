@@ -21,9 +21,8 @@
 import { useEffect, useRef } from 'react'
 import { fmtDateTime } from '../../../lib/helpers.js'
 import { provenanceOf } from '../../../lib/reader.js'
+import { lookupCode } from '../../../lib/workshop.js'
 import DocReader from './DocReader.js'
-
-const CODE = /^[a-z0-9.-]{3,40}$/
 
 // The reading is filed under the procedure code, so it waits until the code is valid.
 export function ReadButton({ kind, s, open, setOpen }) {
@@ -36,7 +35,8 @@ export function ReadButton({ kind, s, open, setOpen }) {
     if (wasOpen.current && open !== kind) (opener.current?.disabled ? document.getElementById('d-code') : opener.current)?.focus()
     wasOpen.current = open === kind
   }, [open, kind])
-  const ready = CODE.test(s.identifier)
+  // The same cleaning as «Tra mã»: opening the reader then writes the cleaned code into the draft (withCleanCode).
+  const ready = lookupCode(s.identifier) !== null
   return (
     <p className="read-from">
       <button ref={opener} type="button" className="secondary" disabled={!ready || open !== null} aria-describedby={ready ? undefined : `read-from-${kind}`}

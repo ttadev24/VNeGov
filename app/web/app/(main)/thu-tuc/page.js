@@ -25,6 +25,8 @@ import { readIntent, saveIntent, clearIntent } from '../../../lib/intent.js'
 import { mergeDraft, domainOf, guestPrefill } from '../../../lib/helpers.js'
 import { becomeGuest, isGuest } from '../../../lib/guest.js'
 import { setSupportContext } from '../../../lib/support.js'
+import { useElderlyMode } from '../../../components/ElderlyContext.js'
+import FilingFlow from '../../../components/elderly/FilingFlow.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import Fields from '../../../components/Fields.js'
 
@@ -33,6 +35,8 @@ const days = (iso) => /^P(\d+)D$/.exec(iso ?? '')?.[1]
 
 export default function ServicesPage() {
   const router = useRouter()
+  const elderly = useElderlyMode()
+  const [sent, setSent] = useState(false) // the older-user flow stays on its "sent" screen instead of leaving for /ho-so
   const [services, setServices] = useState([])
   const [areas, setAreas] = useState([])
   const [selected, setSelected] = useState(null)
@@ -62,15 +66,21 @@ export default function ServicesPage() {
     setValues(merged)
   }
 
+  // The older-user flow can step back to the list; choosing the same procedure again must not wipe what was filled in.
+  const lastOpened = useRef(null)
   async function open(service, intent = {}) {
+    const resume = elderly && !intent.serviceCode && lastOpened.current === service.code
+    lastOpened.current = service.code
     const text = intent.conversation ?? ''
     setSelected(service)
-    setValues(guest ? guestPrefill(service.form, kc.tokenParsed.preferred_username) : {})
-    setWardCode(intent.wardCode ?? '')
-    setStory(text)
+    if (!resume) {
+      setValues(guest ? guestPrefill(service.form, kc.tokenParsed.preferred_username) : {})
+      setWardCode(intent.wardCode ?? '')
+      setStory(text)
+    }
     if (!areas.length) setAreas(await publicApi('/areas'))
     // A failed draft is not a failed filing: the citizen can still type the form.
-    if (text.trim()) await draft(service, text).catch((e) => setNote(`Không điền sẵn được (${e.message}). Bạn có thể tự nhập.`))
+    if (!resume && text.trim()) await draft(service, text).catch((e) => setNote(`Không điền sẵn được (${e.message}). Bạn có thể tự nhập.`))
   }
 
   const intentFor = (service) => ({ serviceCode: service.code, wardCode: null, conversation: '' })
@@ -90,11 +100,13 @@ export default function ServicesPage() {
   const tryAsGuest = (service) => run('Đang tạo phiên khách…', () => becomeGuest(() => { if (service) saveIntent(intentFor(service)) }))
 
   const submit = (e) => {
-    e.preventDefault()
+    e?.preventDefault()
     return run('Đang gửi hồ sơ…', async () => {
       await api('/requests', { method: 'POST', body: { serviceCode: selected.code, wardCode, values } })
       clearIntent()
-      router.push('/ho-so')
+      lastOpened.current = null // the next filing starts empty
+      if (elderly) setSent(true)
+      else router.push('/ho-so')
     })
   }
 
@@ -110,6 +122,13 @@ export default function ServicesPage() {
       if (wanted) await open(wanted, intent)
     })
   }, [])
+
+  if (elderly) {
+    return (
+      <FilingFlow f={{ authenticated: kc.authenticated, services, selected, setSelected, values, setValues, wardCode, setWardCode, areas, story, setStory, note, busy, error,
+        run, choose, signIn, draft, submit, sent, fee, days }} />
+    )
+  }
 
   return (
     <section aria-labelledby="h-services">

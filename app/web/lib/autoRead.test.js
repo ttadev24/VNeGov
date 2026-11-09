@@ -54,3 +54,13 @@ test('shouldAutoRead follows the mode and how the question was asked', () => {
   assert.equal(shouldAutoRead('always', false), true)
   assert.equal(shouldAutoRead('off', true), false)
 })
+
+test('the fallback is used until the person chooses, and a saved choice always beats it', () => {
+  globalThis.localStorage = storage()
+  assert.equal(readMode('always'), 'always')
+  assert.equal(readMode(), 'voice')
+  saveReadMode('off')
+  assert.equal(readMode('always'), 'off', 'a person who chose "Không" keeps it')
+  globalThis.localStorage = { getItem() { throw new Error('blocked') } }
+  assert.equal(readMode('always'), 'always')
+})

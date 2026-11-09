@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { branchChoice, checkMessage, currentCheck, heldGate, shownFlowErrors, withBranchStep, withOptional } from './workshopFlow.js'
+import { branchChoice, checkMessage, currentCheck, heldGate, spokenGate, shownFlowErrors, withBranchStep, withOptional } from './workshopFlow.js'
 
 const KEY = JSON.stringify({ flow: [], processingTime: 'P1D', xacMinh: null })
 const RESULT = { errors: [], rules: [], totalHours: 7.5, limitHours: 7.5 }
@@ -122,4 +122,14 @@ test('withBranchStep never lets the branch hours line read green while the step 
   assert.deepEqual(withBranchStep(lines, FLOW, { vai: 'cong-chuc', so_gio: 9, buoc: 'xet' }), lines)
   assert.deepEqual(withBranchStep(lines, FLOW, { vai: 'cong-chuc', so_gio: 9 }), lines)
   assert.deepEqual(withBranchStep(lines.slice(0, 1), FLOW, undefined), lines.slice(0, 1))
+})
+
+test('spokenGate speaks a verdict at once and «Đang kiểm» only once the check has been out a while', () => {
+  // An edit that crosses the limit: the check goes out and comes back red within the wait, so only the red is spoken.
+  assert.equal(spokenGate({ spoken: 'Rào chắn đã qua', line: 'Đang kiểm luồng…', pending: true, waited: false }), 'Rào chắn đã qua')
+  assert.equal(spokenGate({ spoken: 'Rào chắn đã qua', line: 'Rào chắn chưa qua: 1 lỗi luồng', pending: false, waited: false }), 'Rào chắn chưa qua: 1 lỗi luồng')
+  // A slow check is said to be running.
+  assert.equal(spokenGate({ spoken: 'Rào chắn đã qua', line: 'Đang kiểm luồng…', pending: true, waited: true }), 'Đang kiểm luồng…')
+  // A red verdict held by heldGate while pending stays as it is.
+  assert.equal(spokenGate({ spoken: 'Rào chắn chưa qua: 1 lỗi luồng', line: 'Rào chắn chưa qua: 1 lỗi luồng', pending: true, waited: true }), 'Rào chắn chưa qua: 1 lỗi luồng')
 })

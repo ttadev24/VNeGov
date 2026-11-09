@@ -61,7 +61,7 @@ import { ensurePki, renewPublisher } from './pki.js'
 import { LIMITS } from './package.js'
 import { createSources } from './sources.js'
 import { createPackageStore } from './packageStore.js'
-import { readSnapshots } from './snapshots.js'
+import { SNAPSHOT_DIR, readSnapshots } from './snapshots.js'
 import { readerChat, readerConfig } from './readerLlm.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
@@ -115,7 +115,7 @@ export async function buildApp(deps = {}) {
   const sources = createSources({ gw, bffToken, fetch: deps.fetch, pki: deps.pki ?? (() => app.pki) })
   const crl = deps.crl ?? createCrlChecker()
   app.decorate('crl', crl)
-  const store = deps.store ?? createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log: app.log, pki: () => app.pki, crl, snapshots: deps.snapshots ?? readSnapshots() })
+  const store = deps.store ?? createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log: app.log, pki: () => app.pki, crl, snapshots: deps.snapshots ?? readSnapshots(SNAPSHOT_DIR, app.log) })
   // Start-up and the package ticker reach these through the app, so they and the routes share one instance.
   app.decorate('packageStore', store)
   app.decorate('packageSources', sources)

@@ -159,7 +159,7 @@ Song song: giải xung đột PR #20 trên nhánh `feat/ba-vai` bằng merge `ma
 
 Sau khi M04 vào `main`:
 
-9. **`feat/tien-do-ho-so`**: Path theo bước và hạn cho người dân, cả bản người cao tuổi.
+9. **`feat/tien-do-ho-so`**: Path theo bước và hạn cho người dân, cả bản người cao tuổi. *(Xong 09/11: [thiết kế](2026-11-09-tien-do-ho-so-design.md).)*
 10. **`feat/goi-can-bo`**: migration `008`, nút ở mọi màn hình người dân, hàng Một cửa ở `/can-bo`. *(Đổi 09/11: M04 đã merge, nên lát này làm **trước** lát 6.)*
 
 Mỗi lát đi nhánh, PR, CI, merge commit. Mỗi lát chạy `npm test`, `npm run lint`, `uvx reuse lint` và các script theo bảng `CONTRIBUTING.md`; lát có giao diện kiểm ở 390px và 1280px theo checklist `DESIGN.md`.

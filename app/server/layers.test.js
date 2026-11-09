@@ -476,9 +476,23 @@ test('without a cap the branch has no legal bound, and a malformed branch gets o
   assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf(1e9), 'P5D'), ['Nhánh xác minh: số giờ (1000000000) vượt mức tối đa'])
   assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', 'abc', 'P5D'), ['Nhánh xác minh: không phải một bản ghi'])
 })
-test('a main line over both deadlines gets the total sentence and a cap sentence with nothing left', () => {
+test('a main line over both deadlines gets the total sentence and a cap sentence that blames the main line', () => {
   const flow = flowOf(['a', MC], ['b', CC], ['c', CC], ['d', CC], ['e', LD], ['f', MC]).map((s) => ({ ...s, so_gio: 7.5 }))
-  assert.deepEqual(flowErrors(flow, 'P1D', branchOf(1), 'P5D'), ['Tổng số giờ của luồng (45) vượt thời hạn giải quyết (7.5 giờ)', capSentence(1, 0, 45)])
+  assert.deepEqual(flowErrors(flow, 'P1D', branchOf(1), 'P5D'), ['Tổng số giờ của luồng (45) vượt thời hạn giải quyết (7.5 giờ)', 'Đường chính đã dùng 45 giờ, vượt thời hạn khi xác minh 37.5 giờ'])
+})
+// A national deadline with verification shorter than the processing time leaves the branch nothing, whatever its hours.
+test('a verification deadline under the main line blames the main line, also for a branch of 0 hours', () => {
+  for (const verificationTime of ['P0D', 'PT4H']) {
+    const cap = hoursOf(verificationTime)
+    for (const so_gio of [0, 1]) {
+      assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf(so_gio), verificationTime), [`Đường chính đã dùng 7.5 giờ, vượt thời hạn khi xác minh ${cap} giờ`], `${verificationTime} ${so_gio}`)
+      assert.equal(flowRules(defaultFlow('P1D'), 'P1D', branchOf(so_gio), verificationTime).at(-1).ok, false)
+    }
+  }
+})
+test('a main line that uses the whole cap leaves the branch 0 hours, and a branch of 0 hours fits', () => {
+  assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf(0.5), 'P1D'), ['Nhánh xác minh 0.5 giờ, tối đa 0 giờ (thời hạn khi xác minh 7.5 giờ, đường chính đã dùng 7.5 giờ)'])
+  assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf(0), 'P1D'), [])
 })
 test('flowRules adds branch-hours, last, only when there is a cap', () => {
   const ids = (...args) => flowRules(...args).map((r) => r.id)
@@ -538,7 +552,7 @@ test('a step over the processing time still counts toward the cap, so the branch
   const flow = defaultFlow('P1D').map((s, i) => (i === 1 ? { ...s, so_gio: 40 } : s))
   assert.equal(flowRules(flow, 'P1D', branchOf(30), 'P5D').at(-1).ok, false)
   assert.equal(flowRules(flow, 'P1D', branchOf(30), 'P5D').find((r) => r.id === 'hours').ok, false)
-  assert.ok(flowErrors(flow, 'P1D', branchOf(30), 'P5D').includes('Nhánh xác minh 30 giờ, tối đa 0 giờ (thời hạn khi xác minh 37.5 giờ, đường chính đã dùng 44 giờ)'))
+  assert.ok(flowErrors(flow, 'P1D', branchOf(30), 'P5D').includes('Đường chính đã dùng 44 giờ, vượt thời hạn khi xác minh 37.5 giờ'))
 })
 test('the cap sentence rounds hours to two decimals when the working day is not whole half-hours', () => {
   const before = process.env.WORK_HOURS

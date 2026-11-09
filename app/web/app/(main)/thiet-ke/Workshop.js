@@ -45,7 +45,7 @@ export function useWide() {
  * lists keep their drag and drop, the half-typed options box and the open history, and the reader's opener is still
  * there to take focus back. A new procedure starts from its raw material, an existing one from the procedure itself.
  */
-export function Workshop({ isNew, reading, reader, reveal, ingredients, build, preview, footer }) {
+export function Workshop({ isNew, reading, reader, reveal, marked, ingredients, build, preview, footer }) {
   const parts = { ingredients, build, preview }
   const wide = useWide()
   const [tab, setTab] = useState(() => (isNew ? 'nguyen-lieu' : 'thu-tuc'))
@@ -84,7 +84,11 @@ export function Workshop({ isNew, reading, reader, reveal, ingredients, build, p
         <div className="workshop-tabs" role="tablist" aria-label="Các phần của thủ tục" hidden={reading !== null} onKeyDown={move}>
           {COLUMNS.map(({ id, label }) => (
             <button key={id} id={`ws-tab-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls={`ws-panel-${id}`}
-              tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>{label}</button>
+              tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>
+              {label}
+              {/* A tab whose content holds an error the person did not see: the mark stays until the error goes. */}
+              {marked === id && <span className="tab-mark"><span aria-hidden="true"> ✕</span><span className="sr-only"> có lỗi</span></span>}
+            </button>
           ))}
         </div>
       )}

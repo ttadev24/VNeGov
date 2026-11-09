@@ -23,7 +23,7 @@ import { kc, api, login, publicApi } from '../../../lib/api.js'
 import { fmtDate, moved, domainOf } from '../../../lib/helpers.js'
 import { mergeApplied, provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
-import { blank, budgetLines, draftCheckBody, fillFromLookup, gateState, hasFlow, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, publishRows, withoutLookupQuestion } from '../../../lib/workshop.js'
+import { blank, budgetLines, draftCheckBody, fillFromLookup, focusIsFree, gateState, hasFlow, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, publishRows, withCleanCode, withDefaultFlow, withoutLookupQuestion } from '../../../lib/workshop.js'
 import { checkMessage, currentCheck, shownFlowErrors, withBranchStep, withOptional } from '../../../lib/workshopFlow.js'
 import { useFlowCheck } from '../../../lib/useFlowCheck.js'
 import { JURISDICTIONS, ON_FORM, DocumentList, FieldList, Locked, edited, labelOf, numberOf, same, shown } from './FormParts.js'
@@ -61,6 +61,8 @@ export default function DesignerPage() {
   const [areas, setAreas] = useState(undefined) // the instance's wards from /public/areas: undefined while loading, null when unreadable
   const [result, setResult] = useState(null) // the last publish answer that carried a file and a sha256, for the procedure on screen
   const lookupCall = useRef(null) // the AbortController of the lookup in flight
+  const [openings, setOpenings] = useState(0) // counts procedures opened, so each opening moves focus to its heading
+  const [lookingUp, setLookingUp] = useState(null) // { code, call }: the lookup in flight, for the slot's «Đang tra mã…» line
   const resultHeading = useRef(null)
   const opened = useRef(0) // counts procedures opened or left, so a publish answer is shown only where it was asked
   const appliedBox = useRef(null)
@@ -111,7 +113,7 @@ export default function DesignerPage() {
     error ? { key, code: s.identifier, error: checkMessage(error) } : { key, code: s.identifier, check: result }))
   const { check: checked, error: checkError } = currentCheck(flowCheck, checkKey, s?.identifier)
   // A failed check is not asked again until the flow changes, so the footer says where the retry is, on every tab.
-  const gate = gateState({ check: checked, error: checkError && `${checkError}. Bấm «Kiểm lại» ở mục Luồng xử lý (cột Thủ tục)`, differs, hasFlow: hasFlow(s), capped: s?.['x:verificationTime'] !== undefined, processingTime: s?.processingTime })
+  const gate = gateState({ check: checked, error: checkError && `${checkError}. Bấm «Kiểm lại» ở mục Luồng xử lý, phần Thủ tục`, differs, hasFlow: hasFlow(s), capped: s?.['x:verificationTime'] !== undefined, processingTime: s?.processingTime })
   const checking = hasFlow(s) && checked === null && checkError === null
 
   // Each load has a number, so a slow answer for another service, or an older answer, never replaces the newer one.
@@ -128,6 +130,7 @@ export default function DesignerPage() {
   const rememberArticles = (list) => setArticleLabels((labels) => new Map([...labels, ...list.map((a) => [a.id, `${a.law} – ${a.article}. ${a.title}`])]))
 
   const edit = (row) => run('Đang mở…', async () => {
+    setOpenings((n) => n + 1)
     stopLookup()
     opened.current++
     setResult(null)
@@ -182,12 +185,12 @@ export default function DesignerPage() {
   async function refreshRows(body) {
     const list = await api('/designer/services')
     setRows(list)
-    // A new service gets its default flow once its deadline is saved.
+    // A new service gets its default flow once its deadline is saved. It goes into the draft as it is now, and `saved`
+    // is what was saved plus that flow, so typing done while the save was out stays and still counts as unsaved.
     const flow = list.find((r) => r.code === body.identifier)?.flow
     if (!body['x:flow'] && flow) {
-      const next = { ...body, 'x:flow': flow }
-      setS(next)
-      setSaved(JSON.stringify(next))
+      setS((cur) => withDefaultFlow(cur, body.identifier, flow))
+      setSaved(JSON.stringify({ ...body, 'x:flow': flow }))
     }
   }
 
@@ -270,6 +273,8 @@ export default function DesignerPage() {
     if (kind) {
       stopLookup()
       closeLookupQuestion()
+      // The reader files its reading under the code and keeps it read-only, so it gets the code as the server takes it.
+      setS(withCleanCode)
     }
     setApplied(null)
     setReading(kind)
@@ -297,6 +302,8 @@ export default function DesignerPage() {
   }
   // An open reading is unsaved work too: its confirmed and corrected cards are not in the draft until applied.
   const back = () => (dirty || reading !== null ? setAsking('discard') : close())
+  // The button that opened the procedure is gone with the list: focus goes to the procedure's heading instead of the page.
+  useEffect(() => { if (openings) document.getElementById('h-procedure')?.focus() }, [openings])
   useEffect(() => {
     if (s !== null || listFocus.current === null) return
     const left = document.getElementById(`d-row-${listFocus.current}`)
@@ -309,6 +316,7 @@ export default function DesignerPage() {
   function stopLookup() {
     lookupCall.current?.abort()
     lookupCall.current = null
+    setLookingUp(null)
   }
   function closeLookupQuestion() {
     setAsking(withoutLookupQuestion)
@@ -323,7 +331,7 @@ export default function DesignerPage() {
     const r = list.find((x) => x.code === code)
     if (!r) {
       setLookupError({ code, message: `Mã ${code} đã có nhưng chưa thấy trong danh sách; hãy tải lại trang.` })
-      setReveal({ tab: 'nguyen-lieu', focus: 'd-lookup-error' })
+      if (focusIsFree(document.activeElement)) setReveal({ tab: 'nguyen-lieu', focus: 'd-lookup' })
       return
     }
     await edit(r)
@@ -353,9 +361,11 @@ export default function DesignerPage() {
     stopLookup()
     const call = new AbortController()
     lookupCall.current = call
+    setLookingUp({ code, call })
     // The page waits for the lookup (run), so it must end: a server that does not answer is given up on.
     const signal = AbortSignal.any([call.signal, AbortSignal.timeout(LOOKUP_MS)])
-    setLooked(null)
+    // The last fill, its Hoàn tác and its missing-citation list stay until a new fill or an opened row replaces them:
+    // a lookup that fails, times out or is cancelled at its question leaves the draft exactly as that fill left it.
     closeLookupQuestion()
     setLookupError(null)
     let answer = null
@@ -369,11 +379,12 @@ export default function DesignerPage() {
         if (lookupCall.current !== call) return
         if (!lookupFor(latest.current, code)) return
         setLookupError({ code, message: lookupFailure(e) })
-        // Below 1024px the person may have moved to another tab; focus stays in the code slot if it is there.
-        const here = ['d-code', 'd-lookup'].includes(document.activeElement?.id)
-        setReveal({ tab: 'nguyen-lieu', focus: here ? null : 'd-lookup-error' })
+        // The error is an alert, so it is read once wherever focus is. Focus (and, below 1024px, the tab) moves to «Tra mã»
+        // only when nobody is using it; someone typing elsewhere keeps their place, and the tab carries a mark instead.
+        if (focusIsFree(document.activeElement)) setReveal({ tab: 'nguyen-lieu', focus: 'd-lookup' })
       } finally {
         if (lookupCall.current === call) lookupCall.current = null
+        setLookingUp((l) => (l?.call === call ? null : l))
       }
     })
     if (!answer) return
@@ -478,9 +489,9 @@ export default function DesignerPage() {
           {s ? (
             // Enter in a field must never publish: submit does nothing; publishing is a button plus a confirmation.
             <form className="sheet designer" onSubmit={(e) => e.preventDefault()}>
-              <h3>{isNew ? 'Thủ tục mới' : s.name}</h3>
+              <h3 id="h-procedure" tabIndex={-1}>{isNew ? 'Thủ tục mới' : s.name}</h3>
               {result && <PublishResult rows={publishRows(result, areas)} signer={result.signer} heading={resultHeading} onClose={closeResult} />}
-              <Workshop isNew={isNew} reading={reading} reveal={reveal} reader={reading && readerFor(reading, s, () => openReader(null), applyReading(reading))}
+              <Workshop isNew={isNew} reading={reading} reveal={reveal} marked={codeSlot.error ? 'nguyen-lieu' : null} reader={reading && readerFor(reading, s, () => openReader(null), applyReading(reading))}
                 ingredients={
                   <IngredientsColumn
                     codeLabel={<label htmlFor="d-code">Mã thủ tục<span className="req" aria-label="bắt buộc">*</span></label>}
@@ -498,12 +509,13 @@ export default function DesignerPage() {
                           )}
                         </div>
                         {isNew && !codeNow && <small id="d-code-hint" className="comment">Nhập mã dạng 1.000894</small>}
+                        {lookingUp?.code === codeNow && <p className="slot-line" data-tone="info">Đang tra mã…</p>}
                         {codeSlot.error && (
-                          <p id="d-lookup-error" className="slot-line" role="alert" tabIndex={-1}><span aria-hidden="true">✕ </span>{codeSlot.error}</p>
+                          <p id="d-lookup-error" className="slot-line" data-tone="error" role="alert"><span aria-hidden="true">✕ </span>{codeSlot.error}</p>
                         )}
                         {codeSlot.line && (
                           <>
-                            <p className="slot-line"><span aria-hidden="true">{codeSlot.line.state === 'done' ? '✓' : '!'} </span>{codeSlot.line.text}</p>
+                            <p className="slot-line" data-tone={codeSlot.line.state}><span aria-hidden="true">{codeSlot.line.state === 'done' ? '✓' : '!'} </span>{codeSlot.line.text}</p>
                             {codeSlot.line.missing.length > 0 && (
                               <>
                                 <p className="comment">Căn cứ chưa có trong kho điều luật:</p>
@@ -657,7 +669,7 @@ export default function DesignerPage() {
                   />
                 }
                 preview={<PreviewColumn s={s} />}
-                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} areas={areas}
+                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} checkKey={checkKey} areas={areas}
                   lookup={{ question: lookupQuestion(asking, asked), go: lookupGo }} />}
               />
             </form>

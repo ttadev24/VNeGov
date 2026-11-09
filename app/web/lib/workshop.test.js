@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, offerFeeText, withoutLookupQuestion, publishRows, signatureShown, tabAfter, wardsText } from './workshop.js'
+import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, focusIsFree, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, offerFeeText, withCleanCode, withDefaultFlow, withoutLookupQuestion, publishRows, signatureShown, tabAfter, wardsText } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -150,7 +150,17 @@ test('deadlineText', () => {
   assert.equal(deadlineText('PT4H'), 'Giải quyết trong 4 giờ làm việc')
   assert.equal(deadlineText('P1W'), 'Giải quyết trong 1 tuần làm việc')
   assert.equal(deadlineText('P1W2D'), 'Giải quyết trong 1 tuần 2 ngày làm việc')
-  assert.equal(deadlineText('P1M'), 'Thời hạn: P1M')
+  // A valid duration the hours count cannot read is still said in words; only what is not ISO 8601 is shown as typed.
+  assert.equal(deadlineText('P1M'), 'Giải quyết trong 1 tháng')
+  assert.equal(deadlineText('P1Y'), 'Giải quyết trong 1 năm')
+  assert.equal(deadlineText('P1Y2M'), 'Giải quyết trong 1 năm 2 tháng')
+  assert.equal(deadlineText('PT30M'), 'Giải quyết trong 30 phút')
+  assert.equal(deadlineText('PT45S'), 'Giải quyết trong 45 giây')
+  assert.equal(deadlineText('P1M5DT2H'), 'Giải quyết trong 1 tháng 5 ngày 2 giờ')
+  assert.equal(deadlineText('P2M0D'), 'Giải quyết trong 2 tháng')
+  assert.equal(deadlineText('1 ngày'), 'Thời hạn: 1 ngày')
+  assert.equal(deadlineText('p1m'), 'Thời hạn: p1m')
+  assert.equal(deadlineText('P0M'), 'Thời hạn: P0M')
   assert.equal(deadlineText('P0D'), 'Thời hạn: P0D')
   assert.equal(deadlineText('PT0H'), 'Thời hạn: PT0H')
   assert.equal(deadlineText('P0W'), 'Thời hạn: P0W')
@@ -810,4 +820,42 @@ test('withoutLookupQuestion closes a lookup question and leaves the other questi
   assert.equal(withoutLookupQuestion('publish'), 'publish')
   assert.equal(withoutLookupQuestion('discard'), 'discard')
   assert.equal(withoutLookupQuestion(null), null)
+})
+
+test('withDefaultFlow adds the saved default flow to the draft as it is now, keeping what was typed during the save', () => {
+  const flow = [{ ma: 'tiep-nhan', ten: 'Tiếp nhận', vai: 'mot-cua', so_gio: 8 }]
+  const typed = { ...blank(), identifier: '1.000894', name: 'Gõ trong lúc lưu' }
+  const out = withDefaultFlow(typed, '1.000894', flow)
+  assert.deepEqual(out, { ...typed, 'x:flow': flow })
+  assert.notEqual(out['x:flow'], flow, 'a copy: the list row stays as loaded')
+  // A draft that has its own flow by now, another procedure, or no draft: left exactly as it is.
+  const own = { ...typed, 'x:flow': [] }
+  assert.equal(withDefaultFlow(own, '1.000894', flow), own)
+  const other = { ...blank(), identifier: '2.000815' }
+  assert.equal(withDefaultFlow(other, '1.000894', flow), other)
+  assert.equal(withDefaultFlow(null, '1.000894', flow), null)
+  assert.equal(withDefaultFlow(typed, '1.000894', undefined), typed)
+})
+
+test('withCleanCode files a reading under the code the server accepts, and leaves a clean or invalid code alone', () => {
+  const padded = { ...blank(), identifier: ' 1.000894\u200b ' }
+  assert.deepEqual(withCleanCode(padded), { ...padded, identifier: '1.000894' })
+  const clean = { ...blank(), identifier: '1.000894' }
+  assert.equal(withCleanCode(clean), clean)
+  const invalid = { ...blank(), identifier: 'AB' }
+  assert.equal(withCleanCode(invalid), invalid)
+  assert.equal(withCleanCode(null), null)
+})
+
+test('focusIsFree lets an error move focus only when nobody is using it', () => {
+  const el = (tagName, id = '', inHidden = false) => ({ tagName, id, closest: (sel) => (inHidden && sel.includes('[hidden]') ? {} : null) })
+  assert.equal(focusIsFree(null), true)
+  assert.equal(focusIsFree(undefined), true)
+  assert.equal(focusIsFree(el('BODY')), true)
+  assert.equal(focusIsFree(el('H3', 'h-procedure')), true)
+  assert.equal(focusIsFree(el('INPUT', 'd-name', true)), true, 'in a panel that is hidden now')
+  // Typing in another field, or on a button or the code itself: focus stays where the person is.
+  for (const busy of [el('INPUT', 'd-name'), el('TEXTAREA', 'd-fee'), el('BUTTON', 'ws-tab-thu-tuc'), el('INPUT', 'd-code'), el('BUTTON', 'd-lookup'), el('H3', 'h-other')]) {
+    assert.equal(focusIsFree(busy), false, `${busy.tagName}#${busy.id}`)
+  }
 })

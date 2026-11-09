@@ -58,7 +58,7 @@ export function PreviewColumn({ s }) {
           )}
         </div>
       </div>
-      <p className="doc-meta">Bản xem trước tĩnh; nhập ở cột Thủ tục.</p>
+      <p className="doc-meta">Bản xem trước tĩnh; nhập ở phần Thủ tục.</p>
     </>
   )
 }
