@@ -20,7 +20,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import Fields from '../../../components/Fields.js'
-import { DECISION_TEXT, current, hoursFrom, options, runHours, outcomeLine, runKey, sampleValues, start, step, summary, whoText } from '../../../lib/flowSim.js'
+import { BAD_HOURS, DECISION_TEXT, current, hoursFrom, options, runHours, outcomeLine, runKey, sampleValues, start, step, summary, whoText } from '../../../lib/flowSim.js'
 import { vnNumber } from '../../../lib/reader.js'
 import { fieldsAsForm } from '../../../lib/workshop.js'
 import { hoursUnchecked, shownFlowErrors, tryStrip } from '../../../lib/workshopFlow.js'
@@ -100,6 +100,8 @@ export function TryRun({ s, check, gate, onClose }) {
   const refused = state.status === 'refused'
   const refusedErrors = refused ? shownFlowErrors(check?.errors) : []
   const here = current(state)
+  // The hours box is what the refusal is about, so it is marked and points at the sentence until a move is accepted.
+  const hoursBad = Boolean(here) && state.problem === BAD_HOURS
   const strip = tryStrip({ check, gate })
   const { form, fileFields } = fieldsAsForm(s['x:fields'])
   const fields = form.map((f) => ({ ...f, id: ID + f.id }))
@@ -144,14 +146,14 @@ export function TryRun({ s, check, gate, onClose }) {
               <div className="field">
                 <label htmlFor="try-hours">Giờ đã dùng</label>
                 <div className="ask-line">
-                  <input id="try-hours" type="number" min="0" step="0.5" inputMode="decimal" value={run.hours} aria-describedby="try-hours-hint"
+                  <input id="try-hours" type="number" min="0" step="0.5" inputMode="decimal" value={run.hours} aria-invalid={hoursBad || undefined} aria-describedby={hoursBad ? 'try-hours-hint try-problem' : 'try-hours-hint'}
                     onChange={(e) => { const text = e.target.value; setRun((r) => ({ ...r, hours: text })) }} />
                   <button type="button" className="secondary" onClick={() => setRun((r) => ({ ...r, hours: String(here.so_gio) }))}>Dùng hết giờ</button>
                 </div>
                 <small id="try-hours-hint" className="comment">Bước này khai {vnNumber(here.so_gio)} giờ; nhập theo bước 0,5.</small>
               </div>
             )}
-            {here && state.problem && <p className="flow-errors">{state.problem}</p>}
+            {here && state.problem && <p id="try-problem" className="flow-errors">{state.problem}</p>}
             {state.at === 'issue' && <CertificateSample s={s} hint="Giấy hồ sơ mẫu này sẽ nhận, ghi rõ BẢN XEM TRƯỚC." onStatus={setSaid} />}
             {here && (
               <div className="choices">

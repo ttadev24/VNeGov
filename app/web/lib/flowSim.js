@@ -107,7 +107,7 @@ export const MAX_TURNS = 200
 
 const NO_FLOW = 'Bản nháp chưa có luồng xử lý; lưu nháp để có luồng mặc định'
 const NOT_HERE = 'Quyết định này không có ở bước hiện tại'
-const BAD_HOURS = 'Giờ đã dùng phải là số không âm, bội của 0,5'
+export const BAD_HOURS = 'Giờ đã dùng phải là số không âm, bội của 0,5'
 const STUCK = 'Luồng không đi tiếp được từ bước này'
 const CAPPED = `Đã đi quá ${MAX_TURNS} lượt; chạy lại từ đầu`
 const OUTCOME_TEXT = { approved: 'Đã trả kết quả', rejected: 'Bị từ chối', stuck: 'Dừng giữa chừng' }

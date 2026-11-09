@@ -156,7 +156,7 @@ function FlowSteps({ flow, stepErrors, edit, setHours, undo, onUndo, said }) {
               <div className="flow-step-body">
                 <div className="field wide">
                   <label htmlFor={`flow-name-${key}`}>Bước {i + 1}<span className="sr-only">, tên bước</span></label>
-                  <input id={`flow-name-${key}`} value={typeof step.ten === 'string' ? step.ten : ''} maxLength={MAX_NAME}
+                  <input id={`flow-name-${key}`} value={typeof step.ten === 'string' ? step.ten : ''} maxLength={MAX_NAME} aria-invalid={problem ? true : undefined}
                     aria-describedby={[problem && `flow-warn-${key}`, errId].filter(Boolean).join(' ') || undefined}
                     onChange={(e) => { const ten = e.target.value; edit('name', (f) => setStepName(f, i, ten), i) }} />
                   {problem && <p id={`flow-warn-${key}`} className="comment warn">{problem}</p>}
