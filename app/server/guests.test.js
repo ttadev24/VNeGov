@@ -19,7 +19,9 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isGuest, guestUsername, guestLimits, expired, createGuestAdmin, GUEST_TTL_MS } from './guests.js'
+import { isGuest, guestUsername, guestLimits, expired, createGuestAdmin, sweepGuests, GUEST_TTL_MS } from './guests.js'
+import { startGuestSweeper } from './workers.js'
+import { HttpError } from './forms.js'
 
 test('isGuest knows guest names only', () => {
   assert.equal(isGuest('khach-ab12cd34'), true)
@@ -131,4 +133,87 @@ test('a Keycloak refusal never carries the password into the error', async () =>
   const kc = fakeKeycloak({ ...serviceToken, [`POST ${ADMIN}/users`]: () => ({ status: 409, json: { errorMessage: 'exists' } }) })
   const admin = createGuestAdmin({ secret: 's', fetch: kc.fetch, keycloak: 'http://kc' })
   await assert.rejects(admin.create({ username: 'khach-ab12cd34', password: 'topsecretpw', expiresAt: 'x' }), (e) => !String(e.message + (e.detail ?? '')).includes('topsecretpw'))
+})
+
+// A fake platform for the sweep: gw records every call and answers from `answers`.
+function sweepWorld({ users, fail = {} }) {
+  const calls = []
+  const removed = []
+  const deleted = []
+  const NOW = new Date('2026-11-10T12:00:00Z')
+  const gw = async (token, path, { method = 'GET', body } = {}) => {
+    calls.push(`${method} ${path}`)
+    const key = `${method} ${path}`
+    if (fail[key]) throw fail[key]
+    if (path.startsWith('/data/documents?owner=eq.khach-old11111')) return [{ id: 'doc-1' }]
+    if (path.startsWith('/data/documents')) return []
+    if (path === '/data/rpc/revoke_document') return null
+    if (path === '/data/rpc/guest_requests') return body.p.owner === 'khach-old11111' ? ['p1'] : []
+    if (path.startsWith('/workflow/history/historic-variable-instances')) return { data: [
+      { variable: { name: 'idCard', value: '1b4e28ba-2fa1-11d2-883f-0016d3cca427/cmnd.pdf' } },
+      { variable: { name: 'holderName', value: 'Khách 1111' } },
+      { variable: { name: 'documentId', value: 'doc-1' } },
+    ] }
+    if (path === '/data/rpc/purge_guest_requests') return 1
+    return null
+  }
+  const admin = { list: async () => users, remove: async (id) => { removed.push(id); calls.push(`remove ${id}`) } }
+  const deleteFile = async (key) => { deleted.push(key); calls.push(`deleteFile ${key}`) }
+  const run = () => sweepGuests({ admin, gw, bffToken: async () => 'svc', deleteFile, now: NOW, log: { error() {}, info() {} } })
+  return { calls, removed, deleted, run, NOW }
+}
+const OLD = { id: 'u-old', username: 'khach-old11111', expiresAt: '2026-11-10T11:00:00Z', createdTimestamp: 0 }
+const FRESH = { id: 'u-new', username: 'khach-new22222', expiresAt: '2026-11-11T11:00:00Z', createdTimestamp: 0 }
+
+test('the sweep leaves guests that are still valid alone', async () => {
+  const w = sweepWorld({ users: [FRESH] })
+  assert.deepEqual(await w.run(), { removed: 0, failed: 0 })
+  assert.deepEqual(w.calls, [])
+})
+
+test('an expired guest is swept in order: certificates, files, process, history, rows, user', async () => {
+  const w = sweepWorld({ users: [OLD, FRESH] })
+  assert.deepEqual(await w.run(), { removed: 1, failed: 0 })
+  assert.deepEqual(w.calls, [
+    'GET /data/documents?owner=eq.khach-old11111&select=id',
+    'POST /data/rpc/revoke_document',
+    'POST /data/rpc/guest_requests',
+    'GET /workflow/history/historic-variable-instances?processInstanceId=p1&size=100',
+    'deleteFile 1b4e28ba-2fa1-11d2-883f-0016d3cca427/cmnd.pdf',
+    'deleteFile documents/doc-1.pdf',
+    'DELETE /workflow/runtime/process-instances/p1',
+    'DELETE /workflow/history/historic-process-instances/p1',
+    'POST /data/rpc/purge_guest_requests',
+    'remove u-old',
+  ])
+})
+
+test('404 counts as done', async () => {
+  const w = sweepWorld({ users: [OLD], fail: { 'DELETE /workflow/runtime/process-instances/p1': new HttpError(404, 'gone') } })
+  assert.deepEqual(await w.run(), { removed: 1, failed: 0 })
+  assert.deepEqual(w.removed, ['u-old'])
+})
+
+test('a certificate already revoked counts as done', async () => {
+  const err = Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /data/rpc/revoke_document -> 400 Giấy doc-1 đã bị thu hồi' })
+  const w = sweepWorld({ users: [OLD], fail: { 'POST /data/rpc/revoke_document': err } })
+  assert.deepEqual(await w.run(), { removed: 1, failed: 0 })
+})
+
+test('a failure keeps the user for the next run', async () => {
+  const other = { ...OLD, id: 'u-old2', username: 'khach-old33333' }
+  const w = sweepWorld({ users: [OLD, other], fail: { 'DELETE /workflow/history/historic-process-instances/p1': new HttpError(502, 'down') } })
+  assert.deepEqual(await w.run(), { removed: 1, failed: 1 })
+  assert.deepEqual(w.removed, ['u-old2'])
+})
+
+test('startGuestSweeper runs again only after the last run ended', async () => {
+  let running = 0
+  let most = 0
+  let runs = 0
+  const sweeper = startGuestSweeper(async () => { running++; most = Math.max(most, running); runs++; await new Promise((r) => setTimeout(r, 15)); running-- }, { error() {} }, { intervalMs: 5 })
+  await new Promise((r) => setTimeout(r, 80))
+  sweeper.stop()
+  assert.ok(runs >= 2, `ran ${runs} times`)
+  assert.equal(most, 1)
 })

@@ -28,8 +28,8 @@ import { GENERIC_ERROR, HttpError } from './forms.js'
 import * as platform from './platform.js'
 import { createCatalog } from './catalog.js'
 import * as agent from './agent.js'
-import { startPackageTicker, startWorker } from './workers.js'
-import { createGuestAdmin, guestLimits } from './guests.js'
+import { startPackageTicker, startWorker, startGuestSweeper } from './workers.js'
+import { createGuestAdmin, guestLimits, sweepGuests } from './guests.js'
 import guestRoutes from './routes/guest.js'
 import { issueHandler, issueSteps } from './issuing.js'
 import { createDocumentSigner } from './docSigning.js'
@@ -194,4 +194,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
   }
   startPackageTicker(app.packageStore, app.packageSources, app.log, { renew })
+  if (app.guestAdmin) startGuestSweeper(() => sweepGuests({ admin: app.guestAdmin, gw: platform.gw, bffToken: platform.bffToken, deleteFile: platform.deleteFile, log: app.log }), app.log)
 }

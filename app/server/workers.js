@@ -58,6 +58,27 @@ export function startPackageTicker(store, sources, log, { intervalMs = 60000, re
   }
 }
 
+// Every 5 minutes; like the package ticker, the next run is armed only after this one ends.
+export function startGuestSweeper(sweep, log, { intervalMs = 300000 } = {}) {
+  let timer = null
+  let stopped = false
+  const tick = async () => {
+    try {
+      await sweep()
+    } catch (e) {
+      log.error({ err: e, detail: e.detail }, 'guest sweep failed')
+    }
+    if (!stopped) timer = setTimeout(tick, intervalMs)
+  }
+  tick()
+  return {
+    stop() {
+      stopped = true
+      clearTimeout(timer)
+    },
+  }
+}
+
 export function startWorker(topic, handler, log) {
   const workerId = `bff-${process.pid}`
   const tick = async () => {
