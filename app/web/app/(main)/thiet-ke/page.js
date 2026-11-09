@@ -48,11 +48,19 @@ export default function DesignerPage() {
   const [applied, setApplied] = useState(null) // { kind, said, notes }: what the last apply of a reading did
   const [readings, setReadings] = useState({ rows: [], error: '' })
   const appliedBox = useRef(null)
+  const errorBox = useRef(null)
+  const [failures, setFailures] = useState(0)
   const readingsAsk = useRef(0)
   // An apply answers after an await: it merges into the draft as it is then, not as it was when the request left.
   const latest = useRef({ s, isNew })
   useLayoutEffect(() => { latest.current = { s, isNew } })
-  const { busy, error, run: track } = useBusy((e) => setErrors(e.errors ?? []))
+  const { busy, error, run: track } = useBusy((e) => {
+    setErrors(e.errors ?? [])
+    setFailures((n) => n + 1)
+  })
+  // The box sits above the tabs, but the person may be on another tab or far down the page: focus takes it to them.
+  // Counted, not keyed on the message, so the same error twice in a row still moves focus.
+  useEffect(() => { if (failures) errorBox.current?.focus() }, [failures])
 
   const dirty = !!s && JSON.stringify(s) !== saved
   const row = s && !isNew ? rows.find((r) => r.code === s.identifier) : null
@@ -233,7 +241,7 @@ export default function DesignerPage() {
       ) : (
         <>
           {(error || errors.length > 0) && (
-            <div className="error" role="alert">
+            <div ref={errorBox} className="error" role="alert" tabIndex={-1}>
               <p>{error}</p>
               {errors.length > 0 && <ul>{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
             </div>
@@ -245,7 +253,7 @@ export default function DesignerPage() {
             // Enter in a field must never publish: submit does nothing; publishing is a button plus a confirmation.
             <form className="sheet designer" onSubmit={(e) => e.preventDefault()}>
               <h3>{isNew ? 'Thủ tục mới' : s.name}</h3>
-              <Workshop reading={reading} reader={reading && readerFor(reading, s, () => openReader(null), applyReading(reading))}
+              <Workshop isNew={isNew} reading={reading} reader={reading && readerFor(reading, s, () => openReader(null), applyReading(reading))}
                 ingredients={
                   <IngredientsColumn
                     codeLabel={<label htmlFor="d-code">Mã thủ tục<span className="req" aria-label="bắt buộc">*</span></label>}

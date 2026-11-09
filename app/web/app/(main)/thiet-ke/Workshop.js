@@ -18,26 +18,69 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 
 const COLUMNS = [
-  ['ingredients', 'Nguyên liệu'],
-  ['build', 'Thủ tục'],
-  ['preview', 'Người dân sẽ thấy'],
+  { part: 'ingredients', id: 'nguyen-lieu', label: 'Nguyên liệu', title: 'Nguyên liệu' },
+  { part: 'build', id: 'thu-tuc', label: 'Thủ tục', title: 'Thủ tục' },
+  { part: 'preview', id: 'xem-truoc', label: 'Xem trước', title: 'Người dân sẽ thấy' },
 ]
+const TAB_IDS = COLUMNS.map((c) => c.id)
+
+const WIDE = '(min-width: 1024px)'
+function watchWide(change) {
+  const query = matchMedia(WIDE)
+  query.addEventListener('change', change)
+  return () => query.removeEventListener('change', change)
+}
+
+/** True from 1024px, where the three columns show side by side instead of as tabs. */
+export function useWide() {
+  return useSyncExternalStore(watchWide, () => matchMedia(WIDE).matches, () => false)
+}
 
 /**
- * The three columns stay mounted while a document is read: they are only hidden, so the lists keep their drag and
- * drop, the half-typed options box and the open history, and the reader's opener is still there to take focus back.
+ * The three columns stay mounted while a document is read and while another tab is shown: they are only hidden, so the
+ * lists keep their drag and drop, the half-typed options box and the open history, and the reader's opener is still
+ * there to take focus back. A new procedure starts from its raw material, an existing one from the procedure itself.
  */
-export function Workshop({ reading, reader, ingredients, build, preview, footer }) {
+export function Workshop({ isNew, reading, reader, ingredients, build, preview, footer }) {
   const parts = { ingredients, build, preview }
+  const wide = useWide()
+  const [tab, setTab] = useState(() => (isNew ? 'nguyen-lieu' : 'thu-tuc'))
+  // The readers open from the Nguyên liệu column, so closing one on a phone must find its opener shown.
+  useEffect(() => { if (reading) setTab('nguyen-lieu') }, [reading])
+  // Narrowing the window hides two columns: the one holding focus stays shown, so focus is not dropped to the page.
+  useEffect(() => {
+    if (wide) return
+    const holder = TAB_IDS.find((id) => document.getElementById(`ws-panel-${id}`)?.contains(document.activeElement))
+    if (holder) setTab(holder)
+  }, [wide])
+
+  const move = (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+    e.preventDefault()
+    const step = e.key === 'ArrowRight' ? 1 : -1
+    const next = TAB_IDS[(TAB_IDS.indexOf(tab) + step + TAB_IDS.length) % TAB_IDS.length]
+    setTab(next)
+    e.currentTarget.querySelector(`#ws-tab-${next}`).focus()
+  }
   return (
     <>
+      {!wide && (
+        <div className="workshop-tabs" role="tablist" aria-label="Các phần của thủ tục" hidden={reading !== null} onKeyDown={move}>
+          {COLUMNS.map(({ id, label }) => (
+            <button key={id} id={`ws-tab-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls={`ws-panel-${id}`}
+              tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>{label}</button>
+          ))}
+        </div>
+      )}
       <div className="workshop" data-reading={reading ?? undefined}>
-        {COLUMNS.map(([id, title]) => (
-          <section key={id} className="workshop-col" aria-labelledby={`ws-${id}`} hidden={reading !== null}>
+        {COLUMNS.map(({ part, id, title }) => (
+          <section key={id} id={`ws-panel-${id}`} className="workshop-col" {...(wide ? { 'aria-labelledby': `ws-${id}` } : { role: 'tabpanel', 'aria-labelledby': `ws-tab-${id}` })}
+            hidden={reading !== null || (!wide && tab !== id)}>
             <h3 id={`ws-${id}`}>{title}</h3>
-            {parts[id]}
+            {parts[part]}
           </section>
         ))}
         {reading !== null && <div className="workshop-reader">{reader}</div>}

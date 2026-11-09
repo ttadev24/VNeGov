@@ -18,12 +18,25 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
+import { useEffect, useRef } from 'react'
 import { fmtDate } from '../../../lib/helpers.js'
 
 // The confirmation takes the place of the buttons, so a question is answered before anything else is pressed.
 export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNow, close, back, saveDraft }) {
+  const foot = useRef(null)
+  // The height wraps at phone widths and grows with the confirmation, and the page's scroll padding and the reading
+  // panes must clear it (WCAG 2.4.11), so it is measured rather than guessed.
+  useEffect(() => {
+    const root = document.documentElement
+    const watch = new ResizeObserver(([entry]) => root.style.setProperty('--foot-h', `${Math.ceil(entry.borderBoxSize[0].blockSize)}px`))
+    watch.observe(foot.current, { box: 'border-box' })
+    return () => {
+      watch.disconnect()
+      root.style.removeProperty('--foot-h')
+    }
+  }, [])
   return (
-    <div className="workshop-foot">
+    <div ref={foot} className="workshop-foot">
       {asking ? (
         <div className="confirm" role="alertdialog" aria-labelledby="h-confirm">
           <p id="h-confirm">{asking === 'publish' ? 'Xuất bản thủ tục cho người dân?' : 'Bỏ các thay đổi chưa lưu?'}</p>
