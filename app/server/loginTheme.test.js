@@ -61,6 +61,19 @@ for (const theme of ['vnegov', 'vnegov-dong-nai']) {
   })
 }
 
+const summaries = (node) => node.tag === 'summary' ? [node.textContent] : (node.children ?? []).flatMap(summaries)
+
+test('each account group is named once, then its count in brackets, with no brackets nested in the name', { skip: !inCheckout }, () => {
+  const sandbox = { window: {} }
+  vm.runInNewContext(read('theme/vnegov/login/resources/js/tai-khoan-du-lieu.js'), sandbox)
+  let box = null
+  sandbox.document = { readyState: 'complete', getElementById: (id) => id === 'kc-form' ? { after: (node) => { box = node } } : null, createElement: fakeElement }
+  vm.runInNewContext(read('theme/vnegov/login/resources/js/tai-khoan.js'), sandbox)
+  const names = summaries(box)
+  assert.ok(names.includes('Quản trị nghiệp vụ – Bộ (1)'), names.join(' | '))
+  for (const name of names) assert.match(name, /^[^()]+ \(\d+\)$/)
+})
+
 test('the Đồng Nai theme builds on the main one and the main one loads the list before the script', { skip: !inCheckout }, () => {
   assert.match(read('theme/vnegov-dong-nai/login/theme.properties'), /^parent=vnegov$/m)
   assert.match(read('theme/vnegov/login/theme.properties'), /^scripts=js\/tai-khoan-du-lieu\.js js\/tai-khoan\.js$/m)

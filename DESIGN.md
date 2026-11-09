@@ -503,7 +503,7 @@ Where it sits: after publishing, inside `.publish-result`, under the `dl`. Befor
 
 **Errors.** An `.error[role=alert]` box sits above the tab area. When any action fails (opening, saving, publishing, applying a reading, searching a legal reference), focus moves into it (`tabIndex=-1`), so the error is seen and heard on every width and tab, even when the action was started from a tab or a part of the page that does not show the box.
 
-**`.role-banner`.** The Bộ role views the Xưởng and the Kho and cannot write in either (the server refuses it too). One band directly under the page title: `--info-700` text on `--info-50`, a glyph "i" (`aria-hidden`) and one sentence, which says once why the buttons are missing. In the Xưởng: "Bạn xem Xưởng với vai Bộ: chỉ xem và chạy thử, không lưu hay xuất bản." In the Kho: "Bạn xem Kho với vai Bộ: chỉ xem và so sánh gói, không cài, lấy về, nâng cấp hay sửa nguồn." It is not a live region.
+**`.role-banner`.** The Bộ role views the Xưởng and the Kho and cannot write in either (the server refuses it too). One band directly under the page title: `--info-700` text on `--info-50`, a glyph "i" (`aria-hidden`) and one sentence, which says once why the buttons are missing. In the Xưởng: "Bạn xem Xưởng với vai Bộ: chỉ xem và chạy thử, không lưu hay xuất bản." In the Kho: "Bạn xem Kho với vai Bộ: chỉ xem và so sánh gói, không cài, lấy về, nâng cấp hay sửa nguồn." It is not a live region. The two designer roles are named with a dash, never in nested parentheses: the header reads "Lan Ngô (Quản trị quy trình – Bộ)" (or "– Sở"), and the login page's account groups read "Quản trị nghiệp vụ – Bộ (1)".
 
 Buttons that write are not drawn for the Bộ role, not disabled, so there is nothing to press and be refused:
 

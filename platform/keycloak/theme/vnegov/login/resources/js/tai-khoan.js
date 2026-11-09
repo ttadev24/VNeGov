@@ -25,8 +25,8 @@ const render = () => {
     ['mot-cua', 'Một cửa'],
     ['cong-chuc', 'Công chức chuyên môn'],
     ['lanh-dao', 'Lãnh đạo UBND phường'],
-    ['designer', 'Quản trị nghiệp vụ (Sở)'],
-    ['designer-bo', 'Quản trị nghiệp vụ (Bộ)'],
+    ['designer', 'Quản trị nghiệp vụ – Sở'],
+    ['designer-bo', 'Quản trị nghiệp vụ – Bộ'],
   ]
   const accounts = window.VNEGOV_ACCOUNTS ?? []
   const host = document.getElementById('kc-form') ?? document.getElementById('kc-content-wrapper')
