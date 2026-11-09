@@ -360,6 +360,63 @@ Skeleton cards (`.reader-card[data-state="loading"]`, same height as a real card
 - Every glyph (✓ ≈ ✕ !) is paired with words and is `aria-hidden`; the words carry the meaning.
 - Focus ring, touch targets and contrast follow section 9. Glyphs are plain text characters, not emoji and not an icon library.
 
+### Service workshop
+
+The "Xưởng thiết kế" screen: a designer builds a procedure from raw material (a code, an internal process, a form), sees at once what a citizen will see, then publishes it as a signed package. It uses only the tokens in section 3 and changes layout only: fonts and colors stay as they are.
+
+**Class names.** Web code uses these names; do not invent variants.
+
+| Class | Role |
+|---|---|
+| `.workshop` | The frame holding the three columns (from 1024px) or the tab panels (below it) |
+| `.workshop-col` | One column or one tab panel: Nguyên liệu, Thủ tục, Xem trước |
+| `.workshop-tabs` | The tab row below 1024px |
+| `.workshop-slot[data-state]` | One card of the Nguyên liệu column; `data-state` is `empty`, `done`, `warn` or `error` |
+| `.flow-chips` / `.flow-chip` | The steps of the flow as a wrapping row of chips |
+| `.branch-row` | The verification branch: toggle, step select and hours |
+| `.budget` | The two hours lines with a thin bar each |
+| `.phone-frame` | The static preview "Người dân sẽ thấy" |
+| `.workshop-foot` | The sticky footer: back link, barrier line, Lưu nháp and Xuất bản |
+| `.publish-result` | The "Đã xuất bản" result above the tab area |
+
+**Layout.**
+
+| Width | Layout |
+|---|---|
+| 1024px and up | `.workshop` is a grid, `grid-template-columns: minmax(16rem, 1fr) minmax(24rem, 1.6fr) minmax(16rem, 1fr)`, `gap: 24px`, inside `#app` as the designer page is today |
+| Below 1024px (including 390px) | One column. `.workshop-tabs` "Nguyên liệu / Thủ tục / Xem trước" use the Tabs pattern: `role="tablist"`, `role="tab"`, `aria-selected`, Left and Right arrows move between tabs, the hidden panels use `hidden`. Every tab is at least 44px high |
+
+Tab order follows the column order, then the footer.
+
+**Nguyên liệu column.** Three `.workshop-slot` cards in this order, then the document list below them. A slot is a `.card` with a title, one secondary action and one result line. `data-state` shows as a glyph and always with words: `empty` has no glyph, `done` is "✓" in `--success-700`, `warn` is "!" in `--warning-700`, `error` is "✕" in `--brand-600`. Glyphs are `aria-hidden`.
+
+1. "Mã thủ tục": the code field, the button "Tra mã", a summary line, and the list of legal references not yet in the store. The lookup error shows here, next to the code. A lookup with no references is not `done`.
+2. "Quy trình nội bộ": the button "Đọc từ tài liệu" (flow kind) and a provenance line.
+3. "Mẫu tờ khai": the same button (form kind).
+
+**Thủ tục column.** In this order: the warning when the procedure differs from the national layer; general information; place of submission; forms; flow; legal references. References sit below the hours budget; the lookup's reference status line stays in the "Mã thủ tục" slot.
+
+**Flow.**
+
+- **`.flow-chips` / `.flow-chip`.** Each step is a chip with `--radius-card` and a 1px `--ink-200` border, holding its number, name, role and an hours field. The arrow between chips is the text "→" with `aria-hidden`. Chips wrap and never scroll sideways at 390px. An arrow never starts a line: it lives inside the chip before it, so the two wrap together; the last chip has none.
+- **`.branch-row`.** A 1px dashed `--ink-200` border. It holds the checkbox "Có nhánh xác minh", the select "Gắn vào bước" (the Công chức steps before the signing step) and the hours field for the branch step, in steps of 0,5.
+- **`.budget`.** Two text lines, each with a thin bar in its status color and always with words. "Đường chính: X / Y giờ". Then "Khi xác minh: X / Z giờ", or "Khi xác minh: thêm B giờ, không tính vào thời hạn đường chính" when the national layer sets no limit, or "Không có nhánh xác minh". The color is `ok` only when a check result exists for this exact draft. While the check runs the lines are `info` with "Đang kiểm…". The two lines are not a live region.
+
+**Xem trước column.** `.phone-frame` has the heading "Người dân sẽ thấy". It is at most 360px wide, with `--radius-hero`, an 8px `--ink-800` border, a white background, a height of at most `calc(100dvh - var(--reader-offset) - 6rem)` and its own scroll. The frame is `inert`: it takes no focus and is not read aloud, so everything in it also exists in the middle column. It shows the name, the code, the fee, the deadline, the documents and the fields of the form.
+
+**`.workshop-foot`.**
+
+- `position: sticky; bottom: 0`, white, a 1px `--ink-200` top border, at least 56px high.
+- Left: "Quay lại danh sách" (a link). Middle: one line for the barrier state, the only polite live region the workshop adds, with "✓", "✕" or "!" and words; it changes only when the state changes. Right: "Lưu nháp" (Secondary) and "Xuất bản cho N phường" (Primary, red), the only primary button on the screen. The publish confirmation sits inside the footer.
+- `:root:has(.workshop-foot) { scroll-padding-bottom: 5rem }` keeps the footer from covering the focused element (WCAG 2.4.11).
+- Never show a green barrier state for a result that does not exist yet: while the check runs, fails, or belongs to an older draft, the line says so and does not read "Rào chắn đã qua". When the ward count is 0 or unknown the button reads "Xuất bản".
+
+**Reading frame open.** `.workshop[data-reading]` hides the three columns with `hidden` (they stay in the DOM) and the reading frame of the Source comparison section spans the full width, so each half has room. `--reader-offset` also includes the footer height, so neither pane sits under the footer. Closing the frame returns focus to the button that opened it in the left column.
+
+**`.publish-result`.** A region headed "Đã xuất bản", above the tab area so every tab shows it. A `dl` lists the package (ref), the file with its download link, the sha256 (mono, wrapping), the national version it is based on, the number of wards that receive it and the effective date. Under it, `SignatureBlock`. A "Đóng" button. It is not shown when the response lacks a sha256.
+
+**Errors.** An `.error[role=alert]` box sits above the tab area. When saving or publishing fails, focus moves into it (`tabIndex=-1`), so the error is seen and heard on every width and tab.
+
 ## 7. Motion
 
 Motion answers an action or shows a change. Use CSS and platform features first; reach for a library only where section 12 says so.
@@ -469,7 +526,7 @@ Also:
 | Procedures | Catalogue template; seals for groups, chip above each name. Signed out: a guest box above the list (one primary button "Dùng thử với tư cách khách", a sign-in link, one test-data sentence) ([design](docs/design/2026-11-09-tai-khoan-khach-design.md)) |
 | My cases | `.card-soft` rows, progress ring, path of steps, deadline chip; a guest's rows carry the "Dữ liệu thử" status |
 | Work queue | Table in a `.card`, deadline clocks readable from a distance, one red action per row |
-| Service workshop | Three columns in an app frame, seals as flow steps, time budget bar in status colors |
+| Service workshop | Three columns Nguyên liệu / Thủ tục / Xem trước in one frame, three tabs below 1024px, a sticky footer with the barrier line and the publish button, step chips and hours budget bars in status colors |
 | Procedure store | Card grid of packages, chips for signer and review |
 | Operations dashboard | Stat blocks, ranking, dot map with an alternative table |
 | Verification page | One centered card, a large seal with `stamp`, status with icon and text |
