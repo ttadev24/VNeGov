@@ -477,6 +477,8 @@ summary { cursor: pointer; }
   flex-wrap: wrap; gap: 0.5rem 1rem; background: var(--card); border-top: 1px solid var(--ink-200); }
 .workshop-foot > * { min-width: 0; }
 .workshop-foot .confirm { flex: 1 1 100%; margin: 0.25rem 0; }
+/* «Xem bản đồ phường» under the signer line keeps its own width instead of the grid's full row. */
+.workshop-foot .confirm > button { justify-self: start; }
 .workshop-foot .choices { margin-left: auto; justify-content: end; }
 /* The barrier line: words and a glyph, the color only repeats them. */
 .barrier { flex: 1 1 16rem; margin: 0; font-weight: 600; }
@@ -491,6 +493,25 @@ summary { cursor: pointer; }
 .publish-result .details { min-width: 0; }
 .publish-result .details a { display: inline-flex; align-items: center; min-height: 44px; }
 .publish-result .mono { font-family: var(--font-mono); font-size: 0.85rem; font-weight: 400; user-select: all; }
+/* The wards that receive a package. The dots are only a picture (aria-hidden): the count line and the table say the
+   same in words, and every dot means the same thing, so no color carries a meaning of its own. */
+.ward-map-panel { margin: 0 0 1.5rem; padding: 1rem 1.25rem; background: var(--card); border: 2px solid var(--ink-200); border-radius: var(--radius-card); }
+.ward-map-panel h4 { margin: 0; }
+.ward-map { display: grid; gap: 0.5rem; margin: 1rem 0; min-width: 0; }
+.ward-map svg { display: block; width: 100%; max-width: 360px; height: auto; }
+.ward-map circle { fill: var(--success-600); stroke: var(--card); stroke-width: 1; }
+.ward-map-inset rect { fill: none; stroke: var(--ink-200); stroke-width: 1; stroke-dasharray: 4 3; }
+.ward-map-inset text { font-size: 0.75rem; fill: var(--ink-600); }
+.ward-map-count { margin: 0; color: var(--ink-800); font-weight: 600; }
+.ward-map summary { min-height: 44px; padding: 0.6rem 0; font-weight: 600; }
+.ward-map table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.ward-map :is(th, td) { padding: 0.35rem 0.5rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--ink-200); overflow-wrap: anywhere; }
+.ward-map th { color: var(--ink-600); font-weight: 600; }
+/* Outside this query the dots are already in their final state, so reduced motion shows the map at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .ward-map[data-animate] circle { transform-box: fill-box; transform-origin: center; animation: ward-light var(--dot-ms) var(--ease) var(--d) both; }
+  @keyframes ward-light { from { opacity: 0.15; transform: scale(0.4); } }
+}
 /* The flow editor: one .reorder row per step. The fields take the first line (the name the whole width), the buttons the
    second, and a step's errors stay inside its row, since SortableJS counts every child of the list. */
 .flow-steps { margin-top: 0.5rem; }

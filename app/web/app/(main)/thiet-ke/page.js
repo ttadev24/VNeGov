@@ -34,6 +34,7 @@ import { BuildColumn, IngredientsColumn, Workshop } from './Workshop.js'
 import { PreviewColumn } from './Preview.js'
 import { WorkshopFooter } from './WorkshopFooter.js'
 import { PublishResult } from './PublishResult.js'
+import { WardMap } from './WardMap.js'
 import { TryRun } from './TryRun.js'
 
 const STATUS = { 'xuat-ban': 'Đã xuất bản', nhap: 'Bản nháp' }
@@ -64,6 +65,7 @@ export default function DesignerPage() {
   const [reveal, setReveal] = useState(null) // { tab, focus }: a tab to show below 1024px, and what to focus there
   const [areas, setAreas] = useState(undefined) // the instance's wards from /public/areas: undefined while loading, null when unreadable
   const [result, setResult] = useState(null) // the last publish answer that carried a file and a sha256, for the procedure on screen
+  const [mapOpen, setMapOpen] = useState(false) // the static ward map opened from the publish confirmation
   const [flowUndo, setFlowUndo] = useState(null) // { code, before: { flow, xacMinh }, after }: the last structural flow edit
   const [flowSaid, setFlowSaid] = useState('') // what that edit did, for the flow editor's status line
   const lookupCall = useRef(null) // the AbortController of the lookup in flight
@@ -168,6 +170,7 @@ export default function DesignerPage() {
     stopLookup()
     opened.current++
     setResult(null)
+    setMapOpen(false)
     // The workshop mounts again on the next open: a reveal left over would pick its tab and focus.
     setReveal(null)
     setLooked(null)
@@ -240,6 +243,14 @@ export default function DesignerPage() {
     api('/packages/signer').then((r) => live && setSigner(r), () => live && setSigner(false))
     return () => { live = false }
   }, [asking])
+  // The static map belongs to the publish question: Hủy, Esc, a publish or leaving closes it with the question.
+  useEffect(() => { if (asking !== 'publish') setMapOpen(false) }, [asking])
+  const wardMap = useRef(null)
+  useEffect(() => {
+    if (!mapOpen) return
+    const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+    wardMap.current?.scrollIntoView({ block: 'nearest', behavior })
+  }, [mapOpen])
 
   const publishNow = () => run('Đang xuất bản…', async () => {
     setAsking(null)
@@ -339,6 +350,7 @@ export default function DesignerPage() {
     stopLookup()
     opened.current++
     setResult(null)
+    setMapOpen(false)
     setReveal(null)
     setLooked(null)
     setAsked(null)
@@ -547,7 +559,14 @@ export default function DesignerPage() {
             // Enter in a field must never publish: submit does nothing; publishing is a button plus a confirmation.
             <form className="sheet designer" onSubmit={(e) => e.preventDefault()}>
               <h3 id="h-procedure" tabIndex={-1}>{isNew ? 'Thủ tục mới' : s.name}</h3>
-              {result && <PublishResult rows={publishRows(result, areas)} signer={result.signer} heading={resultHeading} onClose={closeResult} />}
+              {result && <PublishResult rows={publishRows(result, areas)} signer={result.signer} heading={resultHeading} onClose={closeResult} areas={areas} />}
+              {/* Also gated on the question: the effect that closes the map runs after paint, a frame too late. */}
+              {mapOpen && asking === 'publish' && (
+                <section id="ws-ward-map" ref={wardMap} className="ward-map-panel" aria-labelledby="h-ward-map">
+                  <h4 id="h-ward-map">Các phường sẽ nhận gói</h4>
+                  <WardMap areas={areas} phase="sap-nhan" animate={false} />
+                </section>
+              )}
               <Workshop isNew={isNew} reading={reading} reveal={reveal} trying={trying}
                 tryRun={trying && <TryRun s={s} check={checked} gate={gate} onClose={closeTry} />} marked={codeSlot.error ? 'nguyen-lieu' : null} reader={reading && readerFor(reading, s, () => openReader(null), applyReading(reading))}
                 ingredients={
@@ -728,7 +747,7 @@ export default function DesignerPage() {
                   />
                 }
                 preview={<PreviewColumn s={s} />}
-                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} checkKey={checkKey} areas={areas} trying={trying} openTry={openTry}
+                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} checkKey={checkKey} areas={areas} trying={trying} openTry={openTry} mapOpen={mapOpen} setMapOpen={setMapOpen}
                   lookup={{ question: lookupQuestion(asking, asked), go: lookupGo }} />}
               />
             </form>

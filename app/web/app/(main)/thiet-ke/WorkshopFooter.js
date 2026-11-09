@@ -65,7 +65,7 @@ function Barrier({ gate, checking, checkKey }) {
  * opener disappears with it, so focus is moved by hand both ways; and while an action runs the buttons are only
  * aria-disabled, because a disabled button cannot hold focus and «Xuất bản» keeps it through a publish.
  */
-export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNow, close, back, saveDraft, dirty, reading, gate, checking, checkKey, lookup, areas, trying, openTry }) {
+export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNow, close, back, saveDraft, dirty, reading, gate, checking, checkKey, lookup, areas, trying, openTry, mapOpen, setMapOpen }) {
   const foot = useRef(null)
   const safe = useRef(null)
   const publishButton = useRef(null)
@@ -123,6 +123,11 @@ export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNo
                 ? `Sẽ ký bằng: ${signer.cn}, chứng thư đến ${fmtDate(signer.notAfter)}`
                 : `Chưa đọc được chứng thư ký${signer?.reason ? `: ${signer.reason}` : ''}`}
             </small>
+          )}
+          {/* Opens the static map above the tab area, never in the footer: it would cover a phone screen. Focus stays here. */}
+          {asking === 'publish' && Array.isArray(areas) && areas.length > 0 && (
+            <button type="button" className="secondary" aria-expanded={mapOpen} aria-controls={mapOpen ? 'ws-ward-map' : undefined}
+              onClick={() => setMapOpen((o) => !o)}>{mapOpen ? 'Ẩn bản đồ phường' : 'Xem bản đồ phường'}</button>
           )}
           <div className="choices">
             <button ref={safe} type="button" className="secondary" onClick={() => setAsking(null)}>{question.keep ?? 'Tiếp tục sửa'}</button>
