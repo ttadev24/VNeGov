@@ -117,6 +117,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Mẫu BPMN một bước dùng chung cho mọi thủ tục (`app/processes/template`); BPMN nay sinh từ luồng của từng thủ tục.
 
 ### Fixed
+- Các nút thẻ của Kho và trang Cán bộ cao ít nhất 44px dưới 1024px (trước đây 39px ở 390px).
 - Thủ tục bật cấp giấy ngoài 1.004873 không còn kẹt ở bước ký vì thiếu lời văn
 - `luong.schema.json` từ chối mã bước bắt đầu bằng `svc-` như máy chủ, nên tác giả gói không còn thấy lỗi này lần đầu lúc cài.
 - Lãnh đạo trả về hồ sơ từ bước ký thì lỗi cấp giấy cũ được xoá, không hiện lại ở lần hồ sơ về bước ký sau đó.

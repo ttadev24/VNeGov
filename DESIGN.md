@@ -508,9 +508,9 @@ Where it sits: after publishing, inside `.publish-result`, under the `dl`. Befor
 Buttons that write are not drawn for the Bộ role, not disabled, so there is nothing to press and be refused:
 
 - Xưởng: "Lưu nháp", "Xuất bản…", "Đọc từ tài liệu". The footer keeps "Quay lại danh sách", the barrier line and "Chạy thử". "Tra mã", the flow editor and "Xem giấy mẫu" still work, on the machine only: nothing is saved.
-- Kho: "Lấy về", "Cài gói", "Cài từ tệp", "Tin cậy nhà phát hành", "Huỷ hẹn", "Quay lại", "Gỡ", the upgrade button in the comparison, "Làm mới" and adding a source. Searching, viewing and comparing stay. A source's on/off switch becomes words, "Đang bật" or "Đã tắt".
+- Kho: "Lấy về", "Cài gói", "Cài từ tệp", "Tin cậy nhà phát hành", "Huỷ hẹn", "Quay lại", "Gỡ", "Tạo lớp tỉnh ở Xưởng", the upgrade button in the comparison, "Làm mới" and adding a source. Searching, viewing and comparing stay. A source's on/off switch becomes words, "Đang bật" or "Đã tắt".
 
-No sentence tells the Bộ role to do what it cannot. A procedure with no flow yet (a new one, never saved) gets its default flow from its first save, so where the Sở role reads that saving gives the default flow (the footer's barrier line, the flow section and its hours line in the Thủ tục column, the refused trial run and the timeline of the "Nộp hồ sơ" screen), the Bộ role reads "Thủ tục này chưa có luồng; người của Sở cần lưu nháp trước".
+No sentence tells the Bộ role to do what it cannot. A procedure with no flow yet (a new one, never saved) gets its default flow from its first save, so where the Sở role reads that saving gives the default flow (the footer's barrier line, the flow section and its hours line in the Thủ tục column, the refused trial run and the timeline of the "Nộp hồ sơ" screen), the Bộ role reads "Thủ tục này chưa có luồng; người của Sở cần lưu nháp trước". In the Kho, the lead of "Chưa có lớp tỉnh" reads "Gói quốc gia đã lấy về nhưng chưa chạy. Người của Sở cần tạo lớp tỉnh trong Xưởng rồi xuất bản để người dân nộp được.", and the comparison's "Không thể nâng cấp" block ends with "Người của Sở cần chỉnh lớp tỉnh cho hợp với bản mới rồi xuất bản thì mới nâng cấp được." in place of "Cách sửa: …" and its link.
 
 ## 7. Motion
 

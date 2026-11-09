@@ -271,7 +271,11 @@ function InstalledTab({ installed, failed, retry, goFind, busy, readOnly, onAct 
       {pulled.length > 0 && (
         <>
           <h3 className="kho-sub">Chưa có lớp tỉnh</h3>
-          <p className="lead">Gói quốc gia đã lấy về nhưng chưa chạy. Tạo lớp tỉnh trong Xưởng rồi xuất bản để người dân nộp được.</p>
+          <p className="lead">
+            {readOnly
+              ? 'Gói quốc gia đã lấy về nhưng chưa chạy. Người của Sở cần tạo lớp tỉnh trong Xưởng rồi xuất bản để người dân nộp được.'
+              : 'Gói quốc gia đã lấy về nhưng chưa chạy. Tạo lớp tỉnh trong Xưởng rồi xuất bản để người dân nộp được.'}
+          </p>
           <ul className="kho-list">
             {pulled.map((p) => (
               <li key={p.ref} className="row" data-domain={domainOf(p.code, p.name)}>
@@ -279,7 +283,7 @@ function InstalledTab({ installed, failed, retry, goFind, busy, readOnly, onAct 
                   <h3>{p.name}</h3>
                   <p className="doc-meta">{p.code} · Lớp quốc gia · Phiên bản {p.version} · Hiệu lực từ {fmtDate(p.effective_from)}</p>
                 </div>
-                <Link className="secondary" href={`/thiet-ke?ma=${encodeURIComponent(p.code)}`} aria-label={`Tạo lớp tỉnh cho ${p.name} ở Xưởng`}>Tạo lớp tỉnh ở Xưởng</Link>
+                {!readOnly && <Link className="secondary" href={`/thiet-ke?ma=${encodeURIComponent(p.code)}`} aria-label={`Tạo lớp tỉnh cho ${p.name} ở Xưởng`}>Tạo lớp tỉnh ở Xưởng</Link>}
               </li>
             ))}
           </ul>

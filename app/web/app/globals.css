@@ -161,6 +161,9 @@ nav.tabs { position: sticky; top: 0.5rem; z-index: 10; box-shadow: 0 6px 18px rg
 .tabs button:hover, .tabs a:hover { background: rgb(255 255 255 / 0.7); color: var(--ink); }
 .tabs button[aria-current='true'], .tabs a[aria-current='page'] { background: var(--ink); color: #fffaf3; font-weight: 600; }
 .tabs button:focus-visible, .tabs a:focus-visible { outline-offset: -3px; border-radius: var(--pill); }
+/* A page's own tab row is a 44px touch target below 1024px (DESIGN section 9); nav.tabs holds only links and keeps its
+   height, which the sticky offsets (scroll-padding-top, --reader-offset) are measured from. */
+@media (max-width: 1023px) { div.tabs button { min-height: 44px; } }
 
 main > * { animation: rise 320ms var(--ease) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }

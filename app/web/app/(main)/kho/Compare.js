@@ -168,7 +168,9 @@ export default function Compare({ item, from, signer, readOnly = false, onClose,
             <div className="error kho-guards" id="kho-guards">
               <p><strong>Không thể nâng cấp:</strong></p>
               <ul>{data.guards.map((g, i) => <li key={i}>{g}</li>)}</ul>
-              <p>Cách sửa: chỉnh lớp tỉnh ở <Link href="/thiet-ke">Xưởng</Link> cho hợp với bản mới, xuất bản, rồi mở lại màn hình này.</p>
+              {readOnly
+                ? <p>Người của Sở cần chỉnh lớp tỉnh cho hợp với bản mới rồi xuất bản thì mới nâng cấp được.</p>
+                : <p>Cách sửa: chỉnh lớp tỉnh ở <Link href="/thiet-ke">Xưởng</Link> cho hợp với bản mới, xuất bản, rồi mở lại màn hình này.</p>}
             </div>
           )}
 
