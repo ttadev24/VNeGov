@@ -24,7 +24,7 @@ import { parse, stringify } from 'yaml'
 import { buildPackage, readPackage, keyFromSeed } from './package.js'
 import { loadWorkCalendar } from './workHours.js'
 import {
-  FLOW_ROLES, compose, nationalFiles, provinceFiles, excerptOf, hoursOf, defaultFlow, guardErrors, diffServices,
+  FLOW_ROLES, compose, nationalFiles, provinceFiles, excerptOf, hoursOf, defaultFlow, guardErrors, diffServices, flowErrors, flowRules,
 } from './layers.js'
 
 const key = keyFromSeed(Buffer.alloc(32, 7).toString('base64'))
@@ -367,4 +367,60 @@ test('diffServices lists a legislation change as national with both sides', asyn
 test('diffServices finds nothing between equal services and copes with a missing before', async () => {
   assert.deepEqual(diffServices(a, structuredClone(a)), { national: [], province: [] })
   assert.ok(diffServices(null, a).national.length > 0)
+})
+
+const ruleMap = (flow, processingTime = 'P1D') => Object.fromEntries(flowRules(flow, processingTime).map((r) => [r.id, r.ok]))
+test('flowRules lists the rules in order and passes the default flow', () => {
+  const rules = flowRules(defaultFlow('P1D'), 'P1D')
+  assert.deepEqual(rules.map((r) => r.id), ['step-count', 'first-mot-cua', 'clerk-before-sign', 'sign-lanh-dao', 'after-sign-mot-cua', 'hours'])
+  assert.ok(rules.every((r) => r.ok))
+})
+test('flowRules flags each broken rule', () => {
+  const at = (i, over) => defaultFlow('P1D').map((s, j) => (i === j ? { ...s, ...over } : s))
+  assert.equal(ruleMap(at(0, { vai: 'cong-chuc' }))['first-mot-cua'], false)
+  assert.equal(ruleMap([...defaultFlow('P1D'), { ma: 'x', ten: 'X', vai: 'cong-chuc', so_gio: 0 }])['after-sign-mot-cua'], false)
+  assert.equal(ruleMap(defaultFlow('P1D').slice(0, 2))['step-count'], false)
+  assert.equal(ruleMap(at(0, { so_gio: 20 }))['hours'], false)
+  assert.equal(ruleMap(at(2, { vai: 'cong-chuc' }))['sign-lanh-dao'], false)
+  assert.equal(ruleMap(at(1, { vai: 'mot-cua' }))['clerk-before-sign'], false)
+})
+test('the hours rule passes when the deadline has no hours, and flowRules survives non-arrays', () => {
+  assert.equal(ruleMap(defaultFlow('P1M'), 'P1M').hours, true)
+  assert.equal(ruleMap(defaultFlow('P1D').map((s) => ({ ...s, so_gio: 99 })), 'P1M').hours, true)
+  for (const junk of [null, undefined, 7, 'x', {}, [null, 3]]) assert.equal(ruleMap(junk)['step-count'], false)
+})
+// Holds for flows whose steps (codes, names, roles, hours format) and xacMinh are otherwise valid: those errors have no rule of their own.
+test('flowErrors is empty exactly when every flowRules entry is ok, for otherwise valid flows', () => {
+  let seed = 7
+  const rand = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n }
+  const roles = ['mot-cua', 'cong-chuc', 'lanh-dao']
+  let valid = 0
+  let invalid = 0
+  for (let n = 0; n < 600; n++) {
+    const length = 1 + rand(14)
+    const flow = Array.from({ length }, (_, i) => ({ ma: `buoc-${i}`, ten: `Bước ${i + 1}`, vai: roles[rand(3)], so_gio: rand(5) * 0.5 }))
+    // Bias a share of flows toward the valid shape so both outcomes are well covered.
+    if (n % 3 === 0 && length >= 3) {
+      flow[0].vai = 'mot-cua'
+      flow[1].vai = 'cong-chuc'
+      flow[2].vai = 'lanh-dao'
+      for (let i = 3; i < length; i++) flow[i].vai = 'mot-cua'
+    }
+    const processingTime = ['P1D', 'PT4H', 'P1W', 'P1M'][rand(4)]
+    const ok = flowRules(flow, processingTime).every((r) => r.ok)
+    assert.equal(flowErrors(flow, processingTime).length === 0, ok, JSON.stringify({ flow, processingTime }))
+    if (ok) valid++
+    else invalid++
+  }
+  assert.ok(valid > 30 && invalid > 30, `valid ${valid}, invalid ${invalid}`)
+})
+
+test('known divergence: a tra-ket-qua code on the sign step is a flowErrors error that no flowRules entry shows', () => {
+  const flow = [
+    { ma: 'tiep-nhan', ten: 'Tiếp nhận', vai: 'mot-cua', so_gio: 1 },
+    { ma: 'tham-dinh', ten: 'Thẩm định', vai: 'cong-chuc', so_gio: 1 },
+    { ma: 'tra-ket-qua', ten: 'Ký duyệt', vai: 'lanh-dao', so_gio: 1 },
+  ]
+  assert.ok(flowRules(flow, 'P1D').every((r) => r.ok))
+  assert.match(flowErrors(flow, 'P1D').join('\n'), /tra-ket-qua/)
 })

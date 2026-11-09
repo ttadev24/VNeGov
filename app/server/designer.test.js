@@ -582,3 +582,70 @@ test('the legislation picker is for designers only', async (t) => {
   const { call } = await app(t, ['cong-chuc'])
   assert.equal((await call('GET', '/api/designer/articles?q=a')).statusCode, 403)
 })
+
+const FLOW_8H = [
+  { ma: 'tiep-nhan', ten: 'Tiếp nhận', vai: 'mot-cua', so_gio: 2 },
+  { ma: 'tham-dinh', ten: 'Thẩm định', vai: 'cong-chuc', so_gio: 4 },
+  { ma: 'ky', ten: 'Ký duyệt', vai: 'lanh-dao', so_gio: 2 },
+]
+
+test('flow-check answers 401 without a token and 403 for a non-designer', async (t) => {
+  const { call, calls } = await app(t, ['cong-chuc'])
+  assert.equal((await call('POST', '/api/designer/flow-check', { flow: FLOW_8H, processingTime: 'PT8H' })).statusCode, 403)
+  assert.equal(calls.length, 0)
+  const anon = await buildApp({ logger: false, verifyUser: async (h) => { if (!h) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'a', roles: ['designer'], token: 'x' } }, bffToken: async () => 's', gw: async () => [] })
+  t.after(() => anon.close())
+  const res = await anon.inject({ method: 'POST', url: '/api/designer/flow-check', payload: { flow: FLOW_8H, processingTime: 'PT8H' } })
+  assert.equal(res.statusCode, 401)
+})
+
+test('flow-check reports the step count and the hours of a valid flow', async (t) => {
+  const { call } = await app(t, ['designer'])
+  const long = await call('POST', '/api/designer/flow-check', { flow: Array.from({ length: 13 }, (_, i) => ({ ma: `b${i}`, ten: 'B', vai: 'mot-cua', so_gio: 0 })), processingTime: 'PT8H' })
+  assert.equal(long.statusCode, 200)
+  assert.ok(long.json().errors.includes('Luồng xử lý cần từ 3 đến 12 bước'))
+  assert.equal(long.json().rules.find((r) => r.id === 'step-count').ok, false)
+  const ok = await call('POST', '/api/designer/flow-check', { flow: FLOW_8H, processingTime: 'PT8H' })
+  assert.equal(ok.statusCode, 200)
+  const body = ok.json()
+  assert.deepEqual([body.errors, body.totalHours, body.limitHours], [[], 8, 8])
+  assert.ok(body.rules.every((r) => r.ok))
+  const over = await call('POST', '/api/designer/flow-check', { flow: FLOW_8H, processingTime: 'PT4H', xacMinh: { vai: 'cong-chuc', so_gio: 1 } })
+  assert.equal(over.json().rules.find((r) => r.id === 'hours').ok, false)
+  assert.equal(over.json().totalHours, 8)
+})
+
+test('flow-check answers a fixed status for each class of garbage input', async (t) => {
+  const { call } = await app(t, ['designer'])
+  const status = async (body) => (await call('POST', '/api/designer/flow-check', body)).statusCode
+  const step = { ma: 'a', ten: 'B', vai: 'mot-cua', so_gio: 0 }
+  // Not an object, or over a cap: refused with 400.
+  for (const body of [null, 7, [], [1, 2]]) assert.equal(await status(body), 400, JSON.stringify(body))
+  assert.equal(await status({ flow: Array.from({ length: 51 }, () => step), processingTime: 'PT8H' }), 400)
+  assert.equal(await status({ flow: [{ ...step, ten: 'x'.repeat(5000) }], processingTime: 'PT8H' }), 400)
+  assert.equal(await status({ flow: FLOW_8H, processingTime: 'P'.repeat(5000) }), 400)
+  assert.equal(await status({ flow: FLOW_8H, processingTime: 'PT8H', xacMinh: { vai: 'x'.repeat(5000), so_gio: 1 } }), 400)
+  // Objects with junk inside are answered with errors, never refused or thrown.
+  const junk = [{}, { flow: null }, { flow: 5, processingTime: {} }, { flow: { length: 3 } }, { flow: [[[[[[[[[[1]]]]]]]]]] },
+    { flow: [null, 1, 'a', [], { ma: {}, ten: [], vai: {}, so_gio: {} }, { so_gio: Infinity }], processingTime: ['PT8H'], xacMinh: 'bad' },
+    { flow: FLOW_8H, processingTime: 'PT8H', xacMinh: { vai: {}, so_gio: [], buoc: { a: 1 } } }]
+  for (const body of junk) assert.equal(await status(body), 200, JSON.stringify(body))
+  // Wrong content type and a body over the 32 KB limit never reach the handler.
+  assert.equal(await status('x'), 415)
+  assert.equal(await status({ flow: Array.from({ length: 100000 }, () => 1), processingTime: 'PT8H' }), 413)
+  assert.equal(await status(undefined), 400)
+})
+
+test('flow-check limits each user to 120 requests a minute', async (t) => {
+  const roles = ['designer']
+  const instance = await buildApp({ logger: false,
+    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: header.slice(7), roles, token: 'user' } },
+    bffToken: async () => 'service',
+    gw: async () => [],
+  })
+  t.after(() => instance.close())
+  const as = (user) => instance.inject({ method: 'POST', url: '/api/designer/flow-check', headers: { authorization: `Bearer ${user}` }, payload: { flow: FLOW_8H, processingTime: 'PT8H' } })
+  for (let i = 0; i < 120; i++) assert.equal((await as('user-a')).statusCode, 200, `request ${i + 1}`)
+  assert.equal((await as('user-a')).statusCode, 429)
+  assert.equal((await as('user-b')).statusCode, 200)
+})
