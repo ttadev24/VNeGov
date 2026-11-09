@@ -55,11 +55,14 @@ export const SUPPORT_STEPS = [
   { status: 'xong', label: 'Đã xong' },
 ]
 
+// The server keeps the last 2000 characters; sending only those keeps a long chat inside its body limit.
+const lastChars = (text, n) => { const chars = Array.from(text); return chars.length <= n ? text : chars.slice(-n).join('') }
+
 /** The body of POST /public/support: empty parts are left out; a ward chosen in the dialog beats the page's. */
 export function supportBody(ctx, { phone, wardCode }) {
   const ward = wardCode || ctx.wardCode
   return {
-    ...(ctx.conversation && { conversation: ctx.conversation }),
+    ...(ctx.conversation && { conversation: lastChars(ctx.conversation, 2000) }),
     ...(phone.trim() && { phone: phone.trim() }),
     ...(ward && { wardCode: ward }),
     ...(Number.isSafeInteger(ctx.requestId) && { requestId: ctx.requestId }),

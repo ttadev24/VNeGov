@@ -22,6 +22,7 @@ import { useEffect, useState } from 'react'
 import { kc, api, publicApi, login } from '../../../lib/api.js'
 import { fmtDate, fmtDateTime, citationHref, domainOf } from '../../../lib/helpers.js'
 import { useBusy } from '../../../lib/useBusy.js'
+import { startPolling } from '../../../lib/polling.js'
 import Documents from '../../../components/Documents.js'
 import DeadlineClock from '../../../components/DeadlineClock.js'
 import { isGuest } from '../../../lib/guest.js'
@@ -120,6 +121,11 @@ export default function WardStaffPage() {
   })
 
   useEffect(() => { if (kc.authenticated) loadTasks() }, [])
+  // New requests appear without a click: while this tab is open the list is read again every 30 seconds, quietly.
+  useEffect(() => {
+    if (tab !== 'support' || !kc.authenticated) return undefined
+    return startPolling(async () => setSupportRequests(await api('/support-requests')), 30000, { immediate: false })
+  }, [tab])
 
   const options = task ? decisionsOf(task) : []
   const canVerify = options.some((d) => d.id === 'xac-minh')

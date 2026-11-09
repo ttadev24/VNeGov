@@ -40,13 +40,29 @@ function fakeGateway({ ownRequests = [] } = {}) {
     if (path.startsWith('/data/requests?')) return ownRequests.filter((id) => path.includes(`id=eq.${id}&`))
     if (path === '/data/support_requests' && opts.method === 'POST') { rows.push({ id: nextId++, status: 'moi', created_at: '2026-11-09T10:00:00Z', accepted_at: null, done_at: null, accepted_by: null, ...opts.body }); return [] }
     if (path.startsWith('/data/support_requests?')) {
-      const found = rows.filter((r) => matches(r, new URLSearchParams(path.split('?')[1])))
+      const params = new URLSearchParams(path.split('?')[1])
+      let found = rows.filter((r) => matches(r, params))
+      if (params.get('order')) found = ordered(found, params.get('order'))
+      if (params.get('limit')) found = found.slice(0, Number(params.get('limit')))
       if (opts.method === 'PATCH') { found.forEach((r) => Object.assign(r, opts.body)); return opts.prefer === 'return=representation' ? found : [] }
       return found
     }
     throw new Error(`unexpected ${path}`)
   }
   return { rows, calls, gw }
+}
+
+// PostgREST's order=col.dir[.nullsfirst|nullslast],...; without it Postgres puts nulls last for asc and first for desc.
+function ordered(list, spec) {
+  const keys = spec.split(',').map((k) => { const [col, dir = 'asc', nulls] = k.split('.'); return { col, desc: dir === 'desc', nullsFirst: nulls ? nulls === 'nullsfirst' : dir === 'desc' } })
+  return [...list].sort((a, b) => {
+    for (const { col, desc, nullsFirst } of keys) {
+      const [x, y] = [a[col], b[col]]
+      if (x == null || y == null) { if (x == null && y == null) continue; return (x == null) === nullsFirst ? -1 : 1 }
+      if (x !== y) return (x < y ? -1 : 1) * (desc ? -1 : 1)
+    }
+    return 0
+  })
 }
 
 const USERS = {
@@ -85,6 +101,14 @@ test('a request longer than 2000 characters keeps the last 2000', async () => {
   await send(a, { conversation: 'x'.repeat(2600) + 'cuối' })
   assert.equal(a.rows[0].conversation.length, 2000)
   assert.ok(a.rows[0].conversation.endsWith('cuối'))
+  await a.instance.close()
+})
+
+test('a body of 2,500 emoji (10 KB) is accepted and cut to the last 2000', async () => {
+  const a = await app()
+  const r = await send(a, { conversation: '😀'.repeat(2500), phone: '0912345678', wardCode: '26740' })
+  assert.equal(r.statusCode, 200)
+  assert.equal(Array.from(a.rows[0].conversation).length, 2000)
   await a.instance.close()
 })
 
@@ -164,7 +188,7 @@ test('a desk sees its own ward and the requests without a ward, never another wa
   row(a, { ward_code: '26740', conversation: 'của phường' })
   row(a, { ward_code: null, conversation: 'chưa chọn phường' })
   row(a, { ward_code: '25747', conversation: 'phường khác' })
-  row(a, { ward_code: '26740', owner: 'khach-ab12cd34', conversation: 'của khách', status: 'xong' })
+  row(a, { ward_code: '26740', owner: 'khach-ab12cd34', conversation: 'của khách', status: 'xong', done_at: '2026-11-09T11:00:00Z' })
   const list = (await staff(a, 'GET', '/api/support-requests', 'desk')).json()
   assert.deepEqual(list.map((r) => r.conversation), ['của phường', 'chưa chọn phường', 'của khách'], 'finished ones last')
   assert.equal(list.find((r) => r.conversation === 'của khách').trial, true)
@@ -172,6 +196,16 @@ test('a desk sees its own ward and the requests without a ward, never another wa
   assert.deepEqual(Object.keys(list[0]).sort(), ['acceptedBy', 'conversation', 'createdAt', 'id', 'phone', 'requestId', 'status', 'trial', 'wardCode'])
   const nowhere = (await staff(a, 'GET', '/api/support-requests', 'desk-none')).json()
   assert.deepEqual(nowhere.map((r) => r.conversation), ['chưa chọn phường'], 'a desk with no ward sees only the unassigned')
+  await a.instance.close()
+})
+
+test('an old open request is not pushed off the list by a hundred newer finished ones', async () => {
+  const a = await app()
+  row(a, { conversation: 'cũ mà chưa ai nhận', created_at: '2026-10-01T08:00:00Z' })
+  for (let i = 0; i < 100; i++) row(a, { conversation: `xong ${i}`, status: 'xong', created_at: `2026-11-0${1 + (i % 8)}T10:${String(i % 60).padStart(2, '0')}:00Z`, done_at: '2026-11-09T09:00:00Z' })
+  const list = (await staff(a, 'GET', '/api/support-requests', 'desk')).json()
+  assert.equal(list.length, 100)
+  assert.equal(list[0].conversation, 'cũ mà chưa ai nhận', 'open requests come first, whatever their age')
   await a.instance.close()
 })
 

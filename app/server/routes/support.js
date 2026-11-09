@@ -37,7 +37,7 @@ export default async function supportRoutes(app, { gw, bffToken, verifyUser, sup
   }
   const wardName = async (svc, code) => (code ? (await gw(svc, `/data/areas?code=eq.${enc(code)}&select=code,name`))[0]?.name ?? null : null)
 
-  app.post('/public/support', { bodyLimit: 8192, config: { rateLimit: { max: limits.perIpHour, timeWindow: '1 hour' } } }, async (req, reply) => {
+  app.post('/public/support', { bodyLimit: 16384, config: { rateLimit: { max: limits.perIpHour, timeWindow: '1 hour' } } }, async (req, reply) => {
     reply.header('Cache-Control', 'no-store')
     const { conversation, phone, wardCode, requestId } = req.body ?? {}
     const number = cleanPhone(phone)
@@ -76,8 +76,8 @@ export default async function supportRoutes(app, { gw, bffToken, verifyUser, sup
   const shape = (r) => ({ id: r.id, createdAt: r.created_at, status: r.status, wardCode: r.ward_code, conversation: r.conversation, phone: r.phone, requestId: r.request_id, acceptedBy: r.accepted_by, trial: isGuest(r.owner) })
 
   app.get('/api/support-requests', deskOnly, async (req) => {
-    const rows = await gw(await bffToken(), `/data/support_requests?select=id,created_at,status,ward_code,conversation,phone,request_id,accepted_by,owner&${inScope(req.user)}&order=created_at.desc&limit=100`)
-    return rows.map(shape).sort((a, b) => (a.status === 'xong') - (b.status === 'xong')) // newest first, finished ones last (sort is stable)
+    const rows = await gw(await bffToken(), `/data/support_requests?select=id,created_at,status,ward_code,conversation,phone,request_id,accepted_by,owner&${inScope(req.user)}&order=done_at.desc.nullsfirst,created_at.desc&limit=100`)
+    return rows.map(shape) // done_at is empty only on open requests: those come first, newest first, so the limit never cuts one off
   })
 
   // The conditional update decides who wins: two desks pressing at once cannot both match status=moi.

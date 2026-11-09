@@ -66,3 +66,10 @@ test('the request body leaves out what is empty and prefers the ward chosen in t
 test('the three steps are named in the order the person sees them', () => {
   assert.deepEqual(SUPPORT_STEPS, [{ status: 'moi', label: 'Đã gửi' }, { status: 'da-nhan', label: 'Cán bộ đã nhận' }, { status: 'xong', label: 'Đã xong' }])
 })
+
+test('a long chat is cut to the last 2000 characters before it is sent, so the call never outgrows the server\'s body limit', () => {
+  const body = supportBody({ conversation: 'đ'.repeat(3000) + '😀'.repeat(10), wardCode: null, requestId: null }, { phone: '', wardCode: '' })
+  assert.equal(Array.from(body.conversation).length, 2000)
+  assert.ok(body.conversation.isWellFormed() && body.conversation.endsWith('😀'))
+  assert.ok(new TextEncoder().encode(JSON.stringify(body)).length < 16384)
+})

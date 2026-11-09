@@ -20,6 +20,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { kc, publicApi } from '../lib/api.js'
+import { startPolling } from '../lib/polling.js'
 import { loadTrackCode, saveTrackCode, clearTrackCode, getSupportContext, supportBody, SUPPORT_STEPS } from '../lib/support.js'
 
 const POLL_MS = 30000
@@ -47,6 +48,7 @@ export default function SupportBar() {
   const [wardCode, setWardCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [isOpen, setIsOpen] = useState(false)
 
   useEffect(() => { setCode(loadTrackCode()) }, [])
 
@@ -64,13 +66,11 @@ export default function SupportBar() {
     }
   }
 
-  // While the status is on screen it asks again every 30 seconds.
+  // It asks again every 30 seconds only while the status is on screen: closing the dialog, by button or Esc, stops it.
   useEffect(() => {
-    if (view !== 'status' || !code) return undefined
-    refresh(code)
-    const timer = setInterval(() => refresh(code), POLL_MS)
-    return () => clearInterval(timer)
-  }, [view, code])
+    if (!isOpen || view !== 'status' || !code) return undefined
+    return startPolling(() => refresh(code), POLL_MS)
+  }, [isOpen, view, code])
 
   async function open() {
     setError('')
@@ -80,16 +80,19 @@ export default function SupportBar() {
       setPhone('')
       setWardCode(getSupportContext().wardCode ?? '')
     }
+    setIsOpen(true)
     dialog.current.showModal()
     if (!areas.length) publicApi('/areas').then(setAreas, () => {})
   }
 
-  function close() {
+  const close = () => dialog.current.close()
+  // Runs however the dialog closed (button or Esc).
+  function closed() {
+    setIsOpen(false)
     if (status?.status === 'xong') { // a finished request needs no reopening
       clearTrackCode()
       setCode(null)
     }
-    dialog.current.close()
   }
 
   async function send(event) {
@@ -117,7 +120,7 @@ export default function SupportBar() {
       <div className="support-bar">
         <button type="button" className="secondary" onClick={open}>{PHONE_ICON} {code ? 'Xem yêu cầu hỗ trợ của bạn' : 'Gọi cán bộ hỗ trợ'}</button>
       </div>
-      <dialog ref={dialog} className="support-dialog" aria-labelledby="h-support">
+      <dialog ref={dialog} className="support-dialog" aria-labelledby="h-support" onClose={closed}>
         <h2 id="h-support">{view === 'form' ? 'Gọi cán bộ hỗ trợ' : 'Yêu cầu hỗ trợ của bạn'}</h2>
         {view === 'form' && (
           <form onSubmit={send}>
