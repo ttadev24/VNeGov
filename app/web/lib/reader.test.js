@@ -21,8 +21,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   DOCX, QUOTE, READER_IDLE, applyBody, branchDefault, branchSteps, bulkConfirmable, canApply, confirm, confirmBlock, confirmClean,
-  docType, dropStaleBranch, excerptRef, flowCheckBody, guessKind, isHalfHours, itemAtLine, keptFlow, litLines, mergeApplied, nameProblem,
-  nextKey, overLimit, provenanceOf, renumberErrors, shownRules, readerHttpMessage, readerReducer, reject, ruleText, suggestedValue, totalHours, undo,
+  docType, dropStaleBranch, excerptRef, fieldProblem, flowCheckBody, guessKind, holderBody, isHalfHours, itemAtLine, keptFields, keptFlow,
+  litLines, mergeApplied, nameProblem, nextKey, overLimit, peopleOf, proposeHolder, provenanceOf, renumberErrors, setHolder, shownRules,
+  readerHttpMessage, readerReducer, reject, ruleText, suggestedValue, totalHours, undo,
 } from './reader.js'
 
 const step = (n, extra = {}) => ({
@@ -419,4 +420,116 @@ test('shownRules hides order rules that pass only because there is no signing st
   assert.equal(shownRules(signed).length, 6)
   const failing = noSign.map((r) => (r.id === 'clerk-before-sign' ? rule(r.id, false) : r))
   assert.ok(shownRules(failing).some((r) => r.id === 'clerk-before-sign'), 'a failing rule is always shown')
+})
+
+const field = (n, value = {}, extra = {}) => ({
+  key: `f${n}`, kind: 'field', value: { id: `truong${n}`, label: `Trường ${n}`, type: 'text', required: true, ...value },
+  quote: `trường ${n}`, span: { from: n, to: n }, quoteStatus: 'verbatim', flags: [], ...extra,
+})
+
+test('canApply for a form needs no rules, and at least one kept field', () => {
+  const items = [field(1), field(2)]
+  const ok = { state: { status: 'done', items }, decisions: accept(items), rules: null, errors: ['x'], kind: 'form' }
+  assert.deepEqual(canApply(ok), { ok: true, reason: null })
+  assert.match(canApply({ ...ok, decisions: { f1: { action: 'reject' }, f2: { action: 'reject' } } }).reason, /ít nhất 1 trường/i)
+  assert.match(canApply({ ...ok, decisions: { f1: ok.decisions.f1 } }).reason, /còn 1 mục chưa xác nhận/i)
+})
+
+test('keptFields counts the fields not dropped', () => {
+  const items = [field(1), field(2), field(3)]
+  assert.deepEqual(keptFields(items, { f2: { action: 'reject' } }).map((i) => i.key), ['f1', 'f3'])
+})
+
+test('fieldProblem refuses what /apply refuses for a field', () => {
+  assert.equal(fieldProblem({ label: 'Họ tên', type: 'text' }), null)
+  assert.deepEqual(fieldProblem({ label: '  ', type: 'text' }), { on: 'label', message: 'Nhập nhãn trường' })
+  assert.equal(fieldProblem({ label: 'Tên #​{x}', type: 'text' }).on, 'label', 'invisible characters do not hide an expression')
+  assert.equal(fieldProblem({ label: 'Giới tính', type: 'choice', options: ['Nam', 'Nữ'] }), null)
+  for (const options of [['Nam'], ['Nam', 'Nam'], [], undefined, Array.from({ length: 21 }, (_, i) => `o${i}`), ['a', 'x'.repeat(201)]]) {
+    assert.equal(fieldProblem({ label: 'Giới tính', type: 'choice', options })?.on, 'options', JSON.stringify(options))
+  }
+  assert.match(fieldProblem({ label: 'Giới tính', type: 'choice', options: ['Nam', '${x}'] }).message, /\$\{/)
+  assert.match(fieldProblem({ label: 'Ghi chú', type: 'text', options: ['#{x}'] }).message, /#\{/, 'the server checks options of any type')
+  assert.equal(fieldProblem({ label: 'Ghi chú', type: 'text', options: ['a'] }), null, 'only a choice needs 2 to 20 options')
+})
+
+test('confirmBlock and bulk confirm refuse a field /apply would refuse', () => {
+  const bad = field(1, { type: 'choice', options: ['Nam'] })
+  assert.match(confirmBlock(bad), /2 đến 20 lựa chọn/)
+  assert.equal(confirmBlock(field(2)), null)
+  assert.equal(confirmBlock(bad, { ...bad.value, options: ['Nam', 'Nữ'] }), null)
+  assert.deepEqual(Object.keys(confirmClean([bad, field(2)], {})), ['f2'])
+})
+
+test('setHolder gives each slot to one field and each field at most one slot', () => {
+  let h = setHolder({}, 'f1', 'holderName')
+  assert.deepEqual(h, { holderName: 'f1' })
+  h = setHolder(h, 'f2', 'holderBirthDate')
+  assert.deepEqual(h, { holderName: 'f1', holderBirthDate: 'f2' })
+  assert.equal(setHolder(h, 'f1', 'holderBirthDate'), h, 'a slot held by another field is not taken')
+  h = setHolder({ holderName: 'f1' }, 'f1', 'holderBirthDate')
+  assert.deepEqual(h, { holderBirthDate: 'f1' }, 'a field moved to another slot leaves its old one')
+  assert.deepEqual(setHolder(h, 'f1', null), {})
+  assert.deepEqual(setHolder({ holderName: 'f1' }, 'f2', 'holderName'), { holderName: 'f1' }, 'a slot held by another field is not taken')
+})
+
+test('holderBody sends only kept fields, and nothing without a certificate', () => {
+  const items = [field(1), field(2), step(1)]
+  const holder = { holderName: 'f1', holderBirthDate: 'f2' }
+  assert.deepEqual(holderBody({ items, decisions: {}, holder, issuesCertificate: true }), holder)
+  assert.deepEqual(holderBody({ items, decisions: { f2: { action: 'reject' } }, holder, issuesCertificate: true }), { holderName: 'f1' })
+  assert.deepEqual(holderBody({ items, decisions: {}, holder, issuesCertificate: false }), {})
+  assert.deepEqual(holderBody({ items, decisions: {}, holder: { holderName: 's1', holderBirthDate: 'f9' }, issuesCertificate: true }), {})
+})
+
+test('peopleOf finds the two people a form names in its labels', () => {
+  const two = [
+    field(1, { label: 'Họ, chữ đệm, tên (Bên nữ)' }), field(2, { label: 'Họ, chữ đệm, tên (Bên nam)' }),
+    field(3, { label: 'Ngày, tháng, năm sinh (Bên nữ)', type: 'date' }), field(4, { label: 'Ngày, tháng, năm sinh (Bên nam)', type: 'date' }),
+    field(5, { label: 'Nơi đăng ký' }),
+  ]
+  assert.deepEqual(peopleOf(two), ['Bên nữ', 'Bên nam'])
+  assert.deepEqual(peopleOf([field(1, { label: 'Họ tên' }), field(2, { label: 'Số giấy tờ (nếu có)' })]), [])
+  assert.deepEqual(peopleOf(two.slice(0, 2)), [], 'a person named once is not a column')
+  assert.deepEqual(peopleOf([...two, field(6, { label: 'Email (nếu có)' }), field(7, { label: 'Điện thoại (nếu có)' })]), [], 'three groups are not two people')
+})
+
+test('proposeHolder fills the free slots from the chosen person\'s name and birth date', () => {
+  const items = [
+    field(1, { label: 'Họ, chữ đệm, tên (Bên nữ)' }), field(2, { label: 'Họ, chữ đệm, tên (Bên nam)' }),
+    field(3, { label: 'Ngày, tháng, năm sinh (Bên nữ)', type: 'date' }), field(4, { label: 'Ngày, tháng, năm sinh (Bên nam)', type: 'date' }),
+  ]
+  assert.deepEqual(proposeHolder(items, {}, {}, 'Bên nam'), { holderName: 'f2', holderBirthDate: 'f4' })
+  assert.deepEqual(proposeHolder(items, {}, { holderName: 'f1' }, 'Bên nam'), { holderName: 'f1', holderBirthDate: 'f4' }, 'a slot already given stays')
+  assert.deepEqual(proposeHolder(items, { f4: { action: 'reject' } }, {}, 'Bên nam'), { holderName: 'f2' })
+  assert.deepEqual(proposeHolder(items, {}, { holderBirthDate: 'f2' }, 'Bên nam'), { holderBirthDate: 'f2' }, 'a field already holding a slot is not given another')
+})
+
+test('mergeApplied takes the fields /apply built for a form, as they are', () => {
+  const s = { name: 'Kết hôn', 'x:flow': [{ ma: 'a' }], 'x:fields': [{ id: 'holderName' }, { id: 'x' }] }
+  const fields = [{ id: 'holderName', label: 'Họ tên (Bên nữ)', type: 'text', required: true }, { id: 'x' }, { id: 'noiDangKy' }]
+  assert.deepEqual(mergeApplied(s, { kind: 'form', fields }), { ...s, 'x:fields': fields })
+})
+
+test('provenanceOf takes a kind', () => {
+  const rows = [
+    { id: 'b', kind: 'form', applied_at: '2026-11-09T10:00:00Z' },
+    { id: 'a', kind: 'flow', applied_at: '2026-11-09T09:30:00Z' },
+    { id: 'c', kind: 'form', applied_at: null },
+  ]
+  assert.equal(provenanceOf(rows, 'form')?.id, 'b')
+  assert.equal(provenanceOf(rows)?.id, 'a')
+})
+
+test('renumberErrors names fields by their card in /apply sentences', () => {
+  const items = [field(1), field(2), field(3)]
+  assert.deepEqual(renumberErrors([
+    'Mục f2: nhãn và lựa chọn không được chứa "${" hoặc "#{"',
+    'Mục f3 không thể vừa là họ tên vừa là ngày sinh',
+    'Trường thứ 5 (noiSinh): thiếu nhãn (tối đa 200 ký tự)',
+  ], items, { f1: { action: 'reject' } }), [
+    'Trường 2: nhãn và lựa chọn không được chứa "${" hoặc "#{"',
+    'Trường 3 không thể vừa là họ tên vừa là ngày sinh',
+    'Trường thứ 5 (noiSinh): thiếu nhãn (tối đa 200 ký tự)',
+  ])
 })

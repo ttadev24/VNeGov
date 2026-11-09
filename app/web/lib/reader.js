@@ -115,6 +115,8 @@ export const keptFlow = (items, decisions) => keptSteps(items, decisions).map((i
   return { ma: i.key, ten, vai, so_gio }
 })
 
+export const keptFields = (items, decisions) => items.filter((i) => i.kind === 'field' && decisions[i.key]?.action !== 'reject')
+
 export const totalHours = (flow) => flow.reduce((sum, s) => sum + (Number.isFinite(s.so_gio) ? s.so_gio : 0), 0)
 
 /** rules is null until flow-check has answered for the flow as it stands now; errors are that answer's sentences. */
@@ -124,6 +126,8 @@ export function canApply({ state, decisions, rules, errors = [], kind }) {
   if (!state.items.length) return fail('Chưa có mục nào để áp dụng')
   const open = state.items.filter((i) => !decisions[i.key]).length
   if (open) return fail(`Còn ${open} mục chưa xác nhận`)
+  // A form has no rules of its own to wait for: /apply checks the fields against the draft.
+  if (kind === 'form') return state.items.some((i) => decisions[i.key].action !== 'reject') ? { ok: true, reason: null } : fail('Cần giữ ít nhất 1 trường')
   const over = overLimit(state.items, decisions).size
   if (over) return fail(`Còn ${over} bước vượt quá ${MAX_STEPS}`)
   if (kind === 'flow' && keptSteps(state.items, decisions).length < MIN_STEPS) return fail(`Cần ít nhất ${MIN_STEPS} bước`)
@@ -158,9 +162,14 @@ export function flowCheckBody({ items, decisions, processingTime, xacMinh }) {
 export function renumberErrors(errors, items, decisions) {
   const steps = items.filter((i) => i.kind === 'step')
   const card = new Map(steps.map((i, at) => [i.key, at + 1]))
+  const fieldCard = new Map(items.filter((i) => i.kind === 'field').map((i, at) => [i.key, at + 1]))
   const branches = new Set(items.filter((i) => i.kind === 'branch').map((i) => i.key))
   const kept = keptSteps(items, decisions)
-  const itemName = (whole, key) => (card.has(key) ? `Bước ${card.get(key)}` : branches.has(key) ? 'Nhánh xác minh' : whole)
+  const itemName = (whole, key) => {
+    if (card.has(key)) return `Bước ${card.get(key)}`
+    if (fieldCard.has(key)) return `Trường ${fieldCard.get(key)}`
+    return branches.has(key) ? 'Nhánh xác minh' : whole
+  }
   return errors.map((e) => String(e)
     .replace(/^Bước (\d+)(?=[ :])/, (whole, n) => (kept[n - 1] ? `Bước ${card.get(kept[n - 1].key)}` : whole))
     .replace(/^Mục ([^\s:]+)(?=[ :])/, itemName)
@@ -188,16 +197,20 @@ const RULES = {
 /** The sentence for one flow-check rule; the server names rules by id only, so a rule added there shows its id. */
 export const ruleText = (rule, steps = 0) => RULES[rule.id]?.(steps)[rule.ok ? 0 : 1] ?? rule.id
 
-/** The draft after /apply: its flow and branch replaced, a null branch removed, every other field as the person left it. */
+/**
+ * The draft after /apply, every other key as the person left it. A form takes the fields /apply built as they are (the
+ * server put holder fields in place and appended the others); a flow replaces its flow and branch, a null branch removed.
+ */
 export function mergeApplied(service, result) {
+  if (result.kind === 'form') return { ...service, 'x:fields': result.fields }
   const { 'x:xacMinh': _, ...rest } = service
   const next = { ...rest, 'x:flow': result.flow }
   return result.xacMinh ? { ...next, 'x:xacMinh': result.xacMinh } : next
 }
 
-/** The flow reading applied last; the list comes newest read first, which is not always the one applied last. */
-export const provenanceOf = (readings) => readings
-  .filter((r) => r.kind === 'flow' && r.applied_at)
+/** The reading of this kind applied last; the list comes newest read first, which is not always the one applied last. */
+export const provenanceOf = (readings, kind = 'flow') => readings
+  .filter((r) => r.kind === kind && r.applied_at)
   .reduce((best, r) => (!best || r.applied_at > best.applied_at ? r : best), null)
 
 export function applyBody({ items, decisions, holder, context }) {
@@ -238,15 +251,95 @@ export function excerptRef(span, lines) {
 
 export const isHalfHours = (n) => Number.isFinite(n) && n >= 0 && Number.isInteger(n * 2)
 
-/** Why a value may not be confirmed as it stands, or null: /apply refuses hours that are not a multiple of 0.5. */
-export const confirmBlock = (item, value = item.value) =>
-  'so_gio' in value && !isHalfHours(value.so_gio) ? 'Số giờ phải là bội của 0,5; bấm Dùng giá trị đề xuất hoặc Sửa' : null
-
 // Same test as the server's hasExpression: invisible characters between "$" and "{" do not hide it.
+const hasExpression = (text) => /[$#]\{/.test(String(text ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ''))
+const OPTION_MAX = 200
+
+/** What /apply would refuse in a form field, and which input it is about; null when it would take it. */
+export function fieldProblem(value) {
+  if (!String(value.label ?? '').trim()) return { on: 'label', message: 'Nhập nhãn trường' }
+  if (hasExpression(value.label)) return { on: 'label', message: 'Nhãn không được chứa "${" hoặc "#{"' }
+  // The server looks for expressions in the options of any type, but builds options only for a choice.
+  const options = Array.isArray(value.options) ? value.options : []
+  if (options.some(hasExpression)) return { on: 'options', message: 'Lựa chọn không được chứa "${" hoặc "#{"' }
+  if (value.type === 'choice' && (options.length < 2 || options.length > 20 || new Set(options).size !== options.length
+    || options.some((o) => !o.trim() || o !== o.trim() || o.length > OPTION_MAX))) {
+    return { on: 'options', message: `Cần từ 2 đến 20 lựa chọn khác nhau, mỗi lựa chọn tối đa ${OPTION_MAX} ký tự` }
+  }
+  return null
+}
+
+/**
+ * Why a value may not be confirmed as it stands, or null: /apply refuses hours that are not a multiple of 0.5, and a
+ * field with an empty label, an expression or a choice without 2 to 20 distinct options.
+ */
+export function confirmBlock(item, value = item.value) {
+  if (item.kind === 'field') {
+    const problem = fieldProblem(value)
+    return problem ? `${problem.message}; bấm Sửa` : null
+  }
+  return 'so_gio' in value && !isHalfHours(value.so_gio) ? 'Số giờ phải là bội của 0,5; bấm Dùng giá trị đề xuất hoặc Sửa' : null
+}
+
 export function nameProblem(name) {
-  const text = String(name ?? '')
-  if (!text.trim()) return 'Nhập tên bước'
-  return /[$#]\{/.test(text.replace(/[\p{Cc}\p{Cf}]/gu, '')) ? 'Tên bước không được chứa "${" hoặc "#{"' : null
+  if (!String(name ?? '').trim()) return 'Nhập tên bước'
+  return hasExpression(name) ? 'Tên bước không được chứa "${" hoặc "#{"' : null
+}
+
+/** The holder slots /apply fills in place, with the type it gives each, whatever the field was read as. */
+export const HOLDER_TYPES = { holderName: 'text', holderBirthDate: 'date' }
+export const HOLDER_NAMES = { holderName: 'Họ tên người được cấp giấy', holderBirthDate: 'Ngày sinh người được cấp giấy' }
+
+/** Gives a field a holder slot (or none, with null): a field holds at most one slot, and a slot held elsewhere is not taken. */
+export function setHolder(holder, key, choice) {
+  if (choice && holder[choice] && holder[choice] !== key) return holder
+  const rest = Object.fromEntries(Object.entries(holder).filter(([, k]) => k !== key))
+  return choice ? { ...rest, [choice]: key } : rest
+}
+
+/** The holder slots /apply may get: only for a certificate, and only on fields still kept, as /apply refuses any other. */
+export function holderBody({ items, decisions, holder, issuesCertificate }) {
+  if (!issuesCertificate) return {}
+  const kept = new Set(keptFields(items, decisions).map((i) => i.key))
+  return Object.fromEntries(Object.entries(holder).filter(([id, key]) => Object.hasOwn(HOLDER_TYPES, id) && kept.has(key)))
+}
+
+const PERSON = /\(([^()]*)\)\s*$/
+const personOf = (label) => PERSON.exec(String(label ?? ''))?.[1].trim() || null
+
+/**
+ * The two people of a form read in two columns, from the trailing "(…)" of its labels ("Họ tên (Bên nữ)"), the same
+ * tail the server keeps in field ids. shortcut: only exactly two groups of at least two labels count, so a form that
+ * names people without parentheses ("tên mẹ", "tên cha") or also has a repeated "(nếu có)" asks nothing; read the
+ * columns from the document's table if real forms need it.
+ */
+export function peopleOf(items) {
+  const count = new Map()
+  for (const item of items) {
+    const person = item.kind === 'field' ? personOf(item.value.label) : null
+    if (person) count.set(person, (count.get(person) ?? 0) + 1)
+  }
+  const people = [...count].filter(([, n]) => n >= 2).map(([person]) => person)
+  return people.length === 2 ? people : []
+}
+
+const plainWords = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase()
+
+/**
+ * Once the person says who gets the certificate, that person's name and birth date fields are proposed for the free
+ * slots. Each proposal shows on its card, where it can be changed; a slot already given, or a field already holding
+ * one, is left as it is.
+ */
+export function proposeHolder(items, decisions, holder, person) {
+  const mine = keptFields(items, decisions).filter((i) => personOf(i.value.label) === person)
+  const valueOf = (i) => decisions[i.key]?.value ?? i.value
+  const pick = (test) => mine.find((i) => test(valueOf(i), plainWords(valueOf(i).label)))?.key
+  let next = holder
+  const name = pick((v, words) => v.type === 'text' && /\bten\b/.test(words))
+  const born = pick((v, words) => v.type === 'date' && /\bsinh\b/.test(words))
+  if (name && !next.holderName && !Object.values(next).includes(name)) next = setHolder(next, name, 'holderName')
+  if (born && !next.holderBirthDate && !Object.values(next).includes(born)) next = setHolder(next, born, 'holderBirthDate')
+  return next
 }
 
 // The branch hangs off a Công chức step; the role that counts is the one the person left, not the one the AI read.

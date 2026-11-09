@@ -184,6 +184,7 @@ export function durationText(iso) {
 const JURISDICTION_TEXT = { 'bat-ky': 'Nộp ở phường, xã nào cũng được', 'noi-cu-tru': 'Nộp ở phường, xã nơi cư trú' }
 const list = (v) => (Array.isArray(v) ? v : null)
 export const ROLES = { 'mot-cua': 'Một cửa', 'cong-chuc': 'Công chức', 'lanh-dao': 'Lãnh đạo' }
+export const FIELD_TYPES = { text: 'Văn bản', number: 'Số', date: 'Ngày', choice: 'Lựa chọn', file: 'Tệp đính kèm' }
 const roleText = (vai) => ROLES[vai] ?? vai
 const FIELD_TEXT = {
   processingTime: durationText,

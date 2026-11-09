@@ -21,11 +21,11 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { api, apiStream } from '../../../lib/api.js'
 import {
-  QUOTE, READER_IDLE, applyBody, branchDefault, branchSteps, canApply, confirm, confirmClean, docType, dropStaleBranch, excerptRef,
-  flowCheckBody, guessKind, itemAtLine, keptFlow, litLines, overLimit, readerHttpMessage, readerReducer, reject, renumberErrors, ruleText,
-  shownRules, totalHours, undo,
+  HOLDER_NAMES, QUOTE, READER_IDLE, applyBody, branchDefault, branchSteps, canApply, confirm, confirmClean, docType, dropStaleBranch,
+  excerptRef, flowCheckBody, guessKind, holderBody, itemAtLine, keptFields, keptFlow, litLines, overLimit, peopleOf, proposeHolder,
+  readerHttpMessage, readerReducer, reject, renumberErrors, ruleText, setHolder, shownRules, totalHours, undo,
 } from '../../../lib/reader.js'
-import { BranchCard, StepCard } from './ReaderCards.js'
+import { BranchCard, FieldCard, StepCard } from './ReaderCards.js'
 import SourceText from './SourceText.js'
 
 const MAX_BYTES = 10 * 1024 * 1024
@@ -40,6 +40,8 @@ const TABS = [['text', 'Văn bản'], ['result', 'Kết quả']]
 const CHECK_MS = 300
 const NO_CHECK = { key: null, rules: null, errors: [], error: null, limitHours: null, steps: 0 }
 const FLOW_ELSEWHERE = 'Quy trình đọc ở đây không áp dụng được vào tờ khai. Hãy đóng màn hình này và bấm "Đọc từ tài liệu" ở mục Luồng xử lý.'
+const FORM_ELSEWHERE = 'Tờ khai đọc ở đây không áp dụng được vào luồng xử lý. Hãy đóng màn hình này và bấm "Đọc từ tài liệu" ở mục Thông tin người dân khai.'
+const NO_HOLDER = {}
 
 // Back to the drop phase; the shared reducer has no such event because only this screen needs it.
 const reduce = (state, event) => (event.t === 'idle' ? READER_IDLE : readerReducer(state, event))
@@ -100,15 +102,18 @@ function Rules({ items, decisions, limit: readLimit, done, check }) {
   )
 }
 
-function Card({ item, number }) {
+// "Ai nhận giấy chứng nhận?": asked when a certificate form names two people; the answer only proposes holder slots.
+function HolderQuestion({ people, person, ready, said, onPerson }) {
   return (
-    <li className="reader-card" data-state="rest">
-      <span className="reader-num" aria-hidden="true">{number ?? '+'}</span>
-      <div className="reader-card-body">
-        <p className="reader-title">{number != null && <span className="sr-only">{number}. </span>}{titleOf(item)}</p>
-        <span className="reader-chip" data-tone="warn"><span aria-hidden="true">!</span> Do AI đọc</span>
-      </div>
-    </li>
+    <fieldset className="reader-kind" disabled={!ready}>
+      <legend>Ai nhận giấy chứng nhận?</legend>
+      {people.map((p) => (
+        <label key={p} className="card-choice">
+          <input type="radio" name="reader-person" value={p} checked={person === p} onChange={() => onPerson(p)} /> {p}
+        </label>
+      ))}
+      <p className="reader-why">{said || 'Chọn một bên để gợi ý trường họ tên và ngày sinh người được cấp giấy.'}</p>
+    </fieldset>
   )
 }
 
@@ -172,6 +177,7 @@ function Tabs({ tab, setTab }) {
 
 /** "Đọc từ tài liệu": drop a PDF or Word file, then watch its text and the items the AI reads from it stream in. */
 export default function DocReader({ kind: initialKind, code, context, onClose, onApply }) {
+  // initialKind is the list that opened the screen, and onApply applies to that list only.
   const zone = useRef(null)
   const heading = useRef(null)
   const [limit, setLimit] = useState(NO_LIMIT)
@@ -196,6 +202,10 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
   const [recheck, setRecheck] = useState(0)
   const [applying, setApplying] = useState(false)
   const [applyError, setApplyError] = useState(null)
+  // Form only: which field fills each holder slot, and who the person said gets the certificate.
+  const [holder, setHolderMap] = useState(NO_HOLDER)
+  const [person, setPerson] = useState(null)
+  const [proposal, setProposal] = useState('')
   // Each reading gets a number; lines of a reading that was replaced or stopped are dropped.
   const run = useRef({ id: 0, controller: null })
   // A second click before the first apply has re-rendered must not send a second request.
@@ -247,6 +257,9 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
     setDrafts(NOTHING)
     setCheck(NO_CHECK)
     setApplyError(null)
+    setHolderMap(NO_HOLDER)
+    setPerson(null)
+    setProposal('')
   }
 
   function choose(next) {
@@ -325,8 +338,14 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
     setDecisions(next)
     setApplyError(null)
   }
-  const handlersOf = (item) => {
+  const handlersOf = (item, number) => {
     const settle = (value) => decide((d) => confirm(item, d, value))
+    // A dropped field gives its holder slot back, said in the polite line, since /apply refuses a slot on a dropped field.
+    const dropField = () => {
+      const slot = Object.keys(holder).find((id) => holder[id] === item.key)
+      if (slot) setHolderMap((h) => setHolder(h, item.key, null))
+      decide((d) => reject(item.key, d), slot ? `Trường ${number} đã bị bỏ nên không còn là ${HOLDER_NAMES[slot].toLowerCase()}` : '')
+    }
     return {
       onSelect: () => setSelected(item.key),
       onEditing: (on) => setEditing((key) => (on ? item.key : key === item.key ? null : key)),
@@ -339,7 +358,7 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
       }),
       onConfirm: settle,
       onEdit: settle,
-      onReject: () => decide((d) => reject(item.key, d)),
+      onReject: item.kind === 'field' ? dropField : () => decide((d) => reject(item.key, d)),
       onUndo: () => decide((d) => undo(item.key, d)),
     }
   }
@@ -350,10 +369,14 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
     setTab('result')
     setFocusKey(key)
   }
-  // Rules are asked for once the cards can be decided, and only for a procedure read where it can be applied: from the
-  // flow list, the one place that hands this screen onApply. A form is checked by /apply alone (Task 16).
+  // Each list applies only its own kind: a procedure read from the form list, or a form read from the flow list, says
+  // where to read it instead. Rules are asked for only for a procedure that can be applied; a form is checked by /apply.
+  const here = readKind === initialKind && Boolean(onApply)
   const flowRead = done && readKind === 'flow' && count > 0
-  const checked = flowRead && Boolean(onApply)
+  const formRead = done && readKind === 'form' && count > 0
+  const checked = flowRead && here
+  const formApply = formRead && here
+  const applies = checked || formApply
   const checkKey = checked
     ? JSON.stringify(flowCheckBody({ items: state.items, decisions, processingTime: context.processingTime, xacMinh: context.xacMinh }))
     : null
@@ -379,9 +402,9 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
   // Rules shown while a newer check is on its way are the last ones known, but only rules for this very flow open Áp dụng.
   const fresh = checkKey !== null && check.key === checkKey
   const held = new Set([...drafts, ...(editing ? [editing] : [])])
-  const cleaned = checked ? confirmClean(state.items, decisions, held) : decisions
+  const cleaned = applies ? confirmClean(state.items, decisions, held) : decisions
   const bulk = Object.keys(cleaned).filter((key) => !(key in decisions)).length
-  const keptCount = keptFlow(state.items, decisions).length
+  const keptCount = readKind === 'form' ? keptFields(state.items, decisions).length : keptFlow(state.items, decisions).length
   const gate = applying
     ? { ok: false, reason: 'Đang áp dụng…' }
     : canApply({ state, decisions, rules: fresh ? check.rules : null, errors: fresh ? check.errors : [], kind: readKind })
@@ -397,7 +420,8 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
     setApplying(true)
     setApplyError(null)
     const url = `/designer/services/${encodeURIComponent(code)}/readings/${encodeURIComponent(state.id)}/apply`
-    const body = applyBody({ items: state.items, decisions, context })
+    const picks = holderBody({ items: state.items, decisions, holder, issuesCertificate: context.issuesCertificate === true })
+    const body = applyBody({ items: state.items, decisions, holder: picks, context })
     const { items } = state
     // Only the request's own failure is caught here and shown beside the button. The page runs this under its busy
     // state and merges the answer itself, so a fault there is reported as what it is, never as a lost connection.
@@ -413,20 +437,46 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
         if (mounted.current) setApplying(false)
       }
     }
-    onApply(code, send, () => mounted.current)
+    onApply(code, send, () => mounted.current, keptCount)
+  }
+
+  // The holder slots exist only for a certificate form applied from the form list.
+  const showHolder = readKind === 'form' && here && context.issuesCertificate === true
+  const people = showHolder ? peopleOf(state.items) : []
+  const numberOf = new Map(state.items.map((item, i) => [item.key, numbers[i]]))
+  const takenFor = (key) => Object.fromEntries(Object.entries(holder).filter(([, k]) => k !== key).map(([id, k]) => [id, numberOf.get(k)]))
+  const cardName = (key) => `trường ${numberOf.get(key)}`
+  function answer(next) {
+    setPerson(next)
+    const proposed = proposeHolder(state.items, decisions, holder, next)
+    const added = Object.entries(proposed).filter(([id, key]) => holder[id] !== key)
+    setHolderMap(proposed)
+    const said = added.length
+      ? `Đã gợi ý ${added.map(([id, key]) => `${cardName(key)} là ${HOLDER_NAMES[id].toLowerCase()}`).join(', ')}; xem ô "Trường này là" trên thẻ.`
+      : `Không có trường họ tên hoặc ngày sinh nào của ${next} để gợi ý thêm; hãy chọn ở ô "Trường này là" trên thẻ.`
+    setProposal(said)
+    setNotice(said)
   }
 
   function cardOf(item, i) {
     const common = {
       // While apply is out, a decision could no longer reach it, so the cards wait.
       item, decision: decisions[item.key], selected: selected === item.key, ready: done && !applying, editing: editing === item.key,
-      where: excerptRef(item.span, state.lines), ...handlersOf(item),
+      where: excerptRef(item.span, state.lines), ...handlersOf(item, numbers[i]),
     }
     if (item.kind === 'step') return <li key={item.key}><StepCard {...common} number={numbers[i]} overLimit={over.has(item.key)} /></li>
     if (item.kind === 'branch') {
       return <li key={item.key}><BranchCard {...common} steps={branchSteps(state.items, decisions)} suggested={branchDefault(item, state.items, decisions)} /></li>
     }
-    return <Card key={item.key} item={item} number={numbers[i]} />
+    if (item.kind === 'field') {
+      return (
+        <li key={item.key}>
+          <FieldCard {...common} number={numbers[i]} showHolder={showHolder} holderChoice={Object.keys(holder).find((id) => holder[id] === item.key) ?? null}
+            holderTaken={takenFor(item.key)} onHolder={(choice) => setHolderMap((h) => setHolder(h, item.key, choice))} />
+        </li>
+      )
+    }
+    return null
   }
 
   return (
@@ -474,6 +524,7 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
             {state.items.length > 0 && readKind === 'flow' && (
               <p className="reader-over-say" role="status">{done && over.size ? `Còn ${over.size} bước vượt quá 12; hãy bỏ bớt trước khi áp dụng` : ''}</p>
             )}
+            {done && people.length === 2 && <HolderQuestion people={people} person={person} ready={done && !applying} said={proposal} onPerson={answer} />}
             {state.items.length > 0 && <ol className="reader-list">{state.items.map(cardOf)}</ol>}
             {state.status === 'done' && !count && (
               <div className="reader-empty">
@@ -482,8 +533,9 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
               </div>
             )}
             {readKind === 'flow' && count > 0 && <Rules items={state.items} decisions={decisions} limit={limit} done={done} check={check} />}
-            {flowRead && !onApply && <p className="reader-replace">{FLOW_ELSEWHERE}</p>}
-            {checked && (
+            {flowRead && !here && <p className="reader-replace">{FLOW_ELSEWHERE}</p>}
+            {formRead && !here && <p className="reader-replace">{FORM_ELSEWHERE}</p>}
+            {applies && (
               <div className="reader-apply">
                 <p className="reader-actions">
                   <button type="button" className="secondary" aria-disabled={!bulk || applying || undefined} aria-describedby={bulk && !applying ? undefined : 'reader-bulk-why'} onClick={confirmAll}>
@@ -497,10 +549,13 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
                     <button type="button" className="ghost" onClick={() => { setCheck({ ...NO_CHECK, key: checkKey }); setRecheck((n) => n + 1) }}>Kiểm lại luật</button>
                   )}
                 </p>
-                {context.steps.length > 0 && <p className="reader-replace">Thay luồng hiện có ({context.steps.length} bước)</p>}
+                {checked && context.steps.length > 0 && <p className="reader-replace">Thay luồng hiện có ({context.steps.length} bước)</p>}
+                {formApply && context.fields.length > 0 && (
+                  <p className="reader-replace">Gộp vào {context.fields.length} trường hiện có: trường mới thêm vào cuối, trường chọn là họ tên hoặc ngày sinh người được cấp thay trường cùng mã</p>
+                )}
                 <p className="reader-actions">
                   <button type="button" className="primary" aria-disabled={!gate.ok || undefined} aria-describedby={gate.ok ? undefined : 'reader-apply-why'} onClick={apply}>
-                    Áp dụng {keptCount} bước vào bản nháp
+                    Áp dụng {keptCount} {unit} vào bản nháp
                   </button>
                   {!gate.ok && <span id="reader-apply-why" className="reader-why">{why}</span>}
                 </p>

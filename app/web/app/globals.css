@@ -620,9 +620,13 @@ article.reader-card .reader-card-body { flex: 1; justify-items: stretch; gap: 0.
 .reader-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.5rem 0.75rem; min-width: 0; margin: 0; padding: 0; border: 0; }
 .reader-fields legend { padding: 0; margin-bottom: 0.35rem; font-size: 0.875rem; font-weight: 700; }
 /* Fields are read-only until "Sửa"; the browser's grey disabled text would fall below AA. */
-.reader-card :is(input, select):disabled { opacity: 1; color: var(--ink-800); -webkit-text-fill-color: var(--ink-800); background: var(--cream-100); border-color: var(--ink-200); cursor: default; }
-.reader-card[data-state='dropped'] :is(.reader-name, .reader-title, .reader-fields input, .reader-fields select) { color: var(--ink-600); -webkit-text-fill-color: var(--ink-600); }
+.reader-card :is(input, select, textarea):disabled { opacity: 1; color: var(--ink-800); -webkit-text-fill-color: var(--ink-800); background: var(--cream-100); border-color: var(--ink-200); cursor: default; }
+.reader-card[data-state='dropped'] :is(.reader-name, .reader-title, .reader-fields input, .reader-fields select, .reader-fields textarea, .reader-fields .check) { color: var(--ink-600); -webkit-text-fill-color: var(--ink-600); }
 .reader-card[data-state='dropped'] :is(.reader-name, .reader-title) { text-decoration: line-through; }
+/* The form's "Ai nhận giấy chứng nhận?" question above the cards; the per-card "Trường này là" select is a plain field. */
+fieldset.reader-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0 0 1rem; padding: 0; border: 0; }
+fieldset.reader-kind legend { float: left; margin-right: 0.25rem; font-size: 0.875rem; font-weight: 700; color: var(--ink-700); }
+fieldset.reader-kind .reader-why { flex-basis: 100%; margin: 0; }
 .reader-field-error { margin: 0; color: var(--brand-600); font-size: 0.875rem; font-weight: 600; }
 .reader-flags { display: grid; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
 .reader-flag { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; font-size: 0.875rem; font-weight: 600; overflow-wrap: anywhere; }
