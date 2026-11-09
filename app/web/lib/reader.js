@@ -94,15 +94,14 @@ export const bulkConfirmable = (item, decision) =>
 
 /**
  * "Xác nhận các mục khớp và không có cờ": what one Xác nhận per card would do, never on a card the person holds (being
- * edited, or with an unsaved draft) nor on hours /apply refuses. The branch goes to its suggested step, as its own button does.
+ * edited, or with an unsaved draft) nor on hours /apply refuses. The branch is left out: the step it hangs off is the
+ * AI's guess, which no excerpt proves, and the spec leaves that choice to the person.
  */
 export function confirmClean(items, decisions, held = new Set()) {
   let next = decisions
   for (const item of items) {
-    if (held.has(item.key) || !bulkConfirmable(item, decisions[item.key]) || confirmBlock(item)) continue
-    if (item.kind !== 'branch') { next = confirm(item, next); continue }
-    const buoc = branchDefault(item, items, next)
-    if (buoc) next = confirm(item, next, { ...item.value, buoc })
+    if (item.kind === 'branch' || held.has(item.key) || !bulkConfirmable(item, decisions[item.key]) || confirmBlock(item)) continue
+    next = confirm(item, next)
   }
   return next
 }
@@ -152,16 +151,29 @@ export function flowCheckBody({ items, decisions, processingTime, xacMinh }) {
 }
 
 /**
- * The server counts kept steps ("Bước 3" is the third step not dropped) and names a kept branch's step by its item key,
- * while the cards are numbered over every step read. Both are turned into card numbers; any other sentence is left as is.
+ * The server counts kept steps ("Bước 3" is the third step not dropped), and names items by key ("Mục s3", a kept
+ * branch's step as `bước "s2"`), while the cards are numbered over every step read. All three become what the cards
+ * show; any other sentence is left as is.
  */
 export function renumberErrors(errors, items, decisions) {
   const steps = items.filter((i) => i.kind === 'step')
   const card = new Map(steps.map((i, at) => [i.key, at + 1]))
+  const branches = new Set(items.filter((i) => i.kind === 'branch').map((i) => i.key))
   const kept = keptSteps(items, decisions)
+  const itemName = (whole, key) => (card.has(key) ? `Bước ${card.get(key)}` : branches.has(key) ? 'Nhánh xác minh' : whole)
   return errors.map((e) => String(e)
     .replace(/^Bước (\d+)(?=[ :])/, (whole, n) => (kept[n - 1] ? `Bước ${card.get(kept[n - 1].key)}` : whole))
+    .replace(/^Mục ([^\s:]+)(?=[ :])/, itemName)
     .replace(/bước "([^"]+)"/g, (whole, key) => (card.has(key) ? `bước ${card.get(key)}` : whole)))
+}
+
+// With no signing step the server passes these two, since there is no order to break; a ✓ would then claim too much.
+const NEEDS_SIGN = new Set(['clerk-before-sign', 'after-sign-mot-cua'])
+
+/** The rule rows worth showing: a passing order rule is left out while the signing step itself is missing. */
+export function shownRules(rules) {
+  const unsigned = rules.some((r) => r.id === 'sign-lanh-dao' && !r.ok)
+  return rules.filter((r) => !(unsigned && r.ok && NEEDS_SIGN.has(r.id)))
 }
 
 const RULES = {

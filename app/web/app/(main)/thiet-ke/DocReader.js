@@ -23,7 +23,7 @@ import { api, apiStream } from '../../../lib/api.js'
 import {
   QUOTE, READER_IDLE, applyBody, branchDefault, branchSteps, canApply, confirm, confirmClean, docType, dropStaleBranch, excerptRef,
   flowCheckBody, guessKind, itemAtLine, keptFlow, litLines, overLimit, readerHttpMessage, readerReducer, reject, renumberErrors, ruleText,
-  totalHours, undo,
+  shownRules, totalHours, undo,
 } from '../../../lib/reader.js'
 import { BranchCard, StepCard } from './ReaderCards.js'
 import SourceText from './SourceText.js'
@@ -38,7 +38,8 @@ const BRANCH_BACK = 'Nhánh xác minh trở lại chưa xác nhận vì bước 
 const TABS = [['text', 'Văn bản'], ['result', 'Kết quả']]
 // DESIGN: the rules follow the cards; the wait keeps a burst of edits to one call.
 const CHECK_MS = 300
-const NO_CHECK = { key: null, rules: null, errors: [], error: null }
+const NO_CHECK = { key: null, rules: null, errors: [], error: null, limitHours: null, steps: 0 }
+const FLOW_ELSEWHERE = 'Quy trình đọc ở đây không áp dụng được vào tờ khai. Hãy đóng màn hình này và bấm "Đọc từ tài liệu" ở mục Luồng xử lý.'
 
 // Back to the drop phase; the shared reducer has no such event because only this screen needs it.
 const reduce = (state, event) => (event.t === 'idle' ? READER_IDLE : readerReducer(state, event))
@@ -59,9 +60,10 @@ function announcement(item, number, unit) {
 }
 
 // The rule rows and errors come from flow-check once the reading is done; the hours bar grows from the first step.
-function Rules({ items, decisions, limit, done, check }) {
-  const flow = keptFlow(items, decisions)
-  const total = totalHours(flow)
+function Rules({ items, decisions, limit: readLimit, done, check }) {
+  // The live check answers the limit for the deadline as it is now; until it has, the one read with the document.
+  const limit = check.rules ? { hours: check.limitHours, error: null, ready: true } : readLimit
+  const total = totalHours(keptFlow(items, decisions))
   const over = limit.hours != null && total > limit.hours
   const share = limit.hours ? Math.min(100, (total / limit.hours) * 100) : 0
   const tone = over ? 'bad' : 'ok'
@@ -74,8 +76,9 @@ function Rules({ items, decisions, limit, done, check }) {
       {done && check.rules && (
         <ul className="reader-rule-list">
           {/* With no limit in hours the server passes the hours rule; the sentence under the bar says why instead. */}
-          {check.rules.filter((rule) => rule.id !== 'hours' || limit.hours != null).map((rule) => (
-            <li key={rule.id} data-ok={rule.ok}><span aria-hidden="true">{rule.ok ? '✓' : '✕'}</span> {ruleText(rule, flow.length)}</li>
+          {shownRules(check.rules).filter((rule) => rule.id !== 'hours' || limit.hours != null).map((rule) => (
+            // The count is the one this answer was about, so a result still on its way never borrows the new count.
+            <li key={rule.id} data-ok={rule.ok}><span aria-hidden="true">{rule.ok ? '✓' : '✕'}</span> {ruleText(rule, check.steps)}</li>
           ))}
         </ul>
       )}
@@ -168,7 +171,7 @@ function Tabs({ tab, setTab }) {
 }
 
 /** "Đọc từ tài liệu": drop a PDF or Word file, then watch its text and the items the AI reads from it stream in. */
-export default function DocReader({ kind: initialKind, code, context, onClose, onApplied }) {
+export default function DocReader({ kind: initialKind, code, context, onClose, onApply }) {
   const zone = useRef(null)
   const heading = useRef(null)
   const [limit, setLimit] = useState(NO_LIMIT)
@@ -195,6 +198,13 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
   const [applyError, setApplyError] = useState(null)
   // Each reading gets a number; lines of a reading that was replaced or stopped are dropped.
   const run = useRef({ id: 0, controller: null })
+  // A second click before the first apply has re-rendered must not send a second request.
+  const inFlight = useRef(false)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
 
   const stop = () => {
     run.current.id += 1
@@ -340,8 +350,10 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
     setTab('result')
     setFocusKey(key)
   }
-  // Rules are asked for once the cards can be decided, and only for a procedure; a form is checked by /apply alone.
-  const checked = done && readKind === 'flow' && count > 0
+  // Rules are asked for once the cards can be decided, and only for a procedure read where it can be applied: from the
+  // flow list, the one place that hands this screen onApply. A form is checked by /apply alone (Task 16).
+  const flowRead = done && readKind === 'flow' && count > 0
+  const checked = flowRead && Boolean(onApply)
   const checkKey = checked
     ? JSON.stringify(flowCheckBody({ items: state.items, decisions, processingTime: context.processingTime, xacMinh: context.xacMinh }))
     : null
@@ -353,8 +365,10 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
     const controller = new AbortController()
     const timer = setTimeout(() => {
       api('/designer/flow-check', { method: 'POST', body: JSON.parse(checkKey), signal: controller.signal })
-        .then((r) => { if (live) setCheck({ key: checkKey, rules: r.rules, errors: r.errors, error: null }) })
-        .catch((e) => { if (live && e.name !== 'AbortError') setCheck({ key: checkKey, rules: null, errors: [], error: readerHttpMessage(e) }) })
+        .then((r) => {
+          if (live) setCheck({ key: checkKey, rules: r.rules, errors: r.errors, error: null, limitHours: r.limitHours ?? null, steps: JSON.parse(checkKey).flow.length })
+        })
+        .catch((e) => { if (live && e.name !== 'AbortError') setCheck({ ...NO_CHECK, key: checkKey, error: readerHttpMessage(e) }) })
     }, CHECK_MS)
     return () => {
       live = false
@@ -374,29 +388,38 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
   const why = !gate.ok && fresh && check.error && !check.rules && gate.reason === 'Đang kiểm luật…' ? `Chưa kiểm được luật: ${check.error}` : gate.reason
 
   function confirmAll() {
-    if (bulk) decide(() => cleaned, `Đã xác nhận ${bulk} mục khớp và không có cờ`)
+    if (bulk && !applying) decide(() => cleaned, `Đã xác nhận ${bulk} mục khớp và không có cờ`)
   }
 
-  async function apply() {
-    if (!gate.ok) return
+  function apply() {
+    if (!gate.ok || inFlight.current) return
+    inFlight.current = true
     setApplying(true)
     setApplyError(null)
-    try {
-      const result = await api(`/designer/services/${encodeURIComponent(code)}/readings/${encodeURIComponent(state.id)}/apply`, {
-        method: 'POST', body: applyBody({ items: state.items, decisions, context }),
-      })
-      onApplied(result)
-    } catch (e) {
-      // A 422 lists what the server refused, in its own words; anything else is said the way the rest of the screen says it.
-      setApplyError({ message: readerHttpMessage(e), list: e.status === 422 ? renumberErrors(e.errors, state.items, decisions) : [] })
-    } finally {
-      setApplying(false)
+    const url = `/designer/services/${encodeURIComponent(code)}/readings/${encodeURIComponent(state.id)}/apply`
+    const body = applyBody({ items: state.items, decisions, context })
+    const { items } = state
+    // Only the request's own failure is caught here and shown beside the button. The page runs this under its busy
+    // state and merges the answer itself, so a fault there is reported as what it is, never as a lost connection.
+    const send = async () => {
+      try {
+        return await api(url, { method: 'POST', body })
+      } catch (e) {
+        // A 422 lists what the server refused, in its own words; anything else is said the way the rest of the screen says it.
+        if (mounted.current) setApplyError({ message: readerHttpMessage(e), list: e.status === 422 ? renumberErrors(e.errors, items, decisions) : [] })
+        return null
+      } finally {
+        inFlight.current = false
+        if (mounted.current) setApplying(false)
+      }
     }
+    onApply(code, send, () => mounted.current)
   }
 
   function cardOf(item, i) {
     const common = {
-      item, decision: decisions[item.key], selected: selected === item.key, ready: done, editing: editing === item.key,
+      // While apply is out, a decision could no longer reach it, so the cards wait.
+      item, decision: decisions[item.key], selected: selected === item.key, ready: done && !applying, editing: editing === item.key,
       where: excerptRef(item.span, state.lines), ...handlersOf(item),
     }
     if (item.kind === 'step') return <li key={item.key}><StepCard {...common} number={numbers[i]} overLimit={over.has(item.key)} /></li>
@@ -459,14 +482,20 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
               </div>
             )}
             {readKind === 'flow' && count > 0 && <Rules items={state.items} decisions={decisions} limit={limit} done={done} check={check} />}
+            {flowRead && !onApply && <p className="reader-replace">{FLOW_ELSEWHERE}</p>}
             {checked && (
               <div className="reader-apply">
                 <p className="reader-actions">
-                  <button type="button" className="secondary" aria-disabled={!bulk || undefined} aria-describedby={bulk ? undefined : 'reader-bulk-why'} onClick={confirmAll}>
+                  <button type="button" className="secondary" aria-disabled={!bulk || applying || undefined} aria-describedby={bulk && !applying ? undefined : 'reader-bulk-why'} onClick={confirmAll}>
                     Xác nhận các mục khớp và không có cờ
                   </button>
-                  {!bulk && <span id="reader-bulk-why" className="reader-why">Không còn mục nào khớp và không có cờ để xác nhận cùng lúc</span>}
-                  {fresh && check.error && <button type="button" className="ghost" onClick={() => setRecheck((n) => n + 1)}>Kiểm lại luật</button>}
+                  {(!bulk || applying) && (
+                    <span id="reader-bulk-why" className="reader-why">{applying ? 'Đang áp dụng…' : 'Không còn mục nào khớp và không có cờ để xác nhận cùng lúc'}</span>
+                  )}
+                  {fresh && check.error && (
+                    // Back to "Đang kiểm luật…" at once, so the retry is seen to run.
+                    <button type="button" className="ghost" onClick={() => { setCheck({ ...NO_CHECK, key: checkKey }); setRecheck((n) => n + 1) }}>Kiểm lại luật</button>
+                  )}
                 </p>
                 {context.steps.length > 0 && <p className="reader-replace">Thay luồng hiện có ({context.steps.length} bước)</p>}
                 <p className="reader-actions">

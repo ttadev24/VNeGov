@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import {
   DOCX, QUOTE, READER_IDLE, applyBody, branchDefault, branchSteps, bulkConfirmable, canApply, confirm, confirmBlock, confirmClean,
   docType, dropStaleBranch, excerptRef, flowCheckBody, guessKind, isHalfHours, itemAtLine, keptFlow, litLines, mergeApplied, nameProblem,
-  nextKey, overLimit, provenanceOf, renumberErrors, readerHttpMessage, readerReducer, reject, ruleText, suggestedValue, totalHours, undo,
+  nextKey, overLimit, provenanceOf, renumberErrors, shownRules, readerHttpMessage, readerReducer, reject, ruleText, suggestedValue, totalHours, undo,
 } from './reader.js'
 
 const step = (n, extra = {}) => ({
@@ -310,14 +310,11 @@ test('bulk confirm skips held cards and hours /apply refuses, as a single Xác n
   assert.deepEqual(Object.keys(d), ['s1'], 'an edited card, a kept draft and 3.75 hours stay for the person')
 })
 
-test('bulk confirm attaches the branch to its suggested step, or leaves it', () => {
+test('bulk confirm leaves the branch: the person picks the step it hangs off', () => {
   const items = numbered([step(1), step(2), step(3), coded()])
   const d = confirmClean(items, {})
-  assert.deepEqual(d.b1, { action: 'edit', value: { ...items[3].value, buoc: 's2' } })
-  assert.deepEqual(dropStaleBranch(items, d), d, 'the branch survives the stale check')
-  assert.equal(confirmClean(items, { s2: { action: 'reject', was: undefined } }).b1, undefined, 'its step was dropped')
-  assert.equal(confirmClean(numbered([step(1), coded({ value: { so_gio: 2, buoc: null } })]), {}).b1, undefined, 'no suggestion')
-  assert.equal(confirmClean(items, {}, new Set(['b1'])).b1, undefined)
+  assert.deepEqual(Object.keys(d), ['s1', 's2', 's3'])
+  assert.match(canApply({ state: { status: 'done', items }, decisions: d, rules: [], kind: 'flow' }).reason, /còn 1 mục chưa xác nhận/i)
 })
 
 test('canApply waits for rules checked against the current flow, then for its errors', () => {
@@ -395,4 +392,31 @@ test('renumberErrors names steps by their card, not by their place among kept st
     'Tổng số giờ của luồng (9) vượt thời hạn giải quyết (8 giờ)',
     'Bước 9: không có',
   ])
+})
+
+test('renumberErrors also names the items of /apply sentences', () => {
+  const items = [step(1), step(2), step(3), coded()]
+  assert.deepEqual(renumberErrors([
+    'Mục s3: giá trị "so_gio" không hợp lệ',
+    'Mục b1: có giá trị không được sửa',
+    'Mục s2 có hơn một hành động',
+    'Mục thứ 4 không có trong lần đọc này',
+    'Mục x9: thiếu giá trị đã sửa',
+  ], items, {}), [
+    'Bước 3: giá trị "so_gio" không hợp lệ',
+    'Nhánh xác minh: có giá trị không được sửa',
+    'Bước 2 có hơn một hành động',
+    'Mục thứ 4 không có trong lần đọc này',
+    'Mục x9: thiếu giá trị đã sửa',
+  ])
+})
+
+test('shownRules hides order rules that pass only because there is no signing step', () => {
+  const rule = (id, ok) => ({ id, ok })
+  const noSign = [rule('step-count', true), rule('first-mot-cua', true), rule('clerk-before-sign', true), rule('sign-lanh-dao', false), rule('after-sign-mot-cua', true), rule('hours', true)]
+  assert.deepEqual(shownRules(noSign).map((r) => r.id), ['step-count', 'first-mot-cua', 'sign-lanh-dao', 'hours'])
+  const signed = noSign.map((r) => (r.id === 'sign-lanh-dao' ? rule(r.id, true) : r))
+  assert.equal(shownRules(signed).length, 6)
+  const failing = noSign.map((r) => (r.id === 'clerk-before-sign' ? rule(r.id, false) : r))
+  assert.ok(shownRules(failing).some((r) => r.id === 'clerk-before-sign'), 'a failing rule is always shown')
 })

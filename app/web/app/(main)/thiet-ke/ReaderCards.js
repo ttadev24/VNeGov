@@ -65,6 +65,7 @@ function useCard({ item, decision, editing, onEditing, onPending, onSelect, prep
   const pending = !editing && draft !== null && JSON.stringify(draft) !== JSON.stringify(prepare(current))
   // The screen's bulk confirm must leave a kept correction alone, and only the card knows it has one.
   useEffect(() => { onPending(pending) }, [pending])
+  useEffect(() => () => onPending(false), [])
   const begin = (start, focus = 'first') => {
     const value = prepare(start)
     setDraft(value)
