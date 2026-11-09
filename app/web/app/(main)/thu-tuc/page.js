@@ -120,13 +120,13 @@ export default function ServicesPage() {
           {!services.length && !busy && <p>Chưa có thủ tục nào được công bố.</p>}
           {services.length > 0 && !kc.authenticated && !guestOk && <p className="lead">Bạn có thể xem thủ tục không cần đăng nhập; nộp hồ sơ cần đăng nhập.</p>}
           {services.length > 0 && !kc.authenticated && guestOk && (
-            <div className="guest-box card">
+            <div className="guest-box">
               <p>Bạn có thể xem thủ tục không cần đăng nhập. Muốn nộp thử một hồ sơ:</p>
               <div className="actions">
                 <button type="button" className="primary" disabled={!!busy} onClick={() => tryAsGuest()}>Dùng thử với tư cách khách</button>
                 <button type="button" className="link" onClick={() => signIn()}>Đăng nhập</button>
               </div>
-              <p className="hint">Không nhập thông tin thật; hồ sơ tự xóa sau 24 giờ.</p>
+              <p className="note">Không nhập thông tin thật; hồ sơ tự xóa sau 24 giờ.</p>
             </div>
           )}
           {services.map((s) => (
@@ -151,7 +151,7 @@ export default function ServicesPage() {
         <form className="sheet" data-domain={domainOf(selected.code, selected.name)} onSubmit={submit}>
           <h3>{selected.name}</h3>
           {note && <p className="status" role="status">{note}</p>}
-          {guest && <p className="hint">Không nhập thông tin thật; hồ sơ tự xóa sau 24 giờ.</p>}
+          {guest && <p className="note">Không nhập thông tin thật; hồ sơ tự xóa sau 24 giờ.</p>}
 
           <div className="assist">
             <label htmlFor="story">Kể ngắn gọn việc cần làm, trợ lý sẽ điền sẵn giúp bạn</label>
