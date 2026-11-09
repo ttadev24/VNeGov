@@ -162,6 +162,15 @@ export function gateState({ check, error, differs, hasFlow: flowed } = {}) {
   return { tone: 'ok', text: 'Rào chắn đã qua' }
 }
 
+/** The tab a key leads to in a tab row (Tabs pattern: arrows wrap, Home and End jump), or null for any other key. */
+export function tabAfter(tabs, tab, key) {
+  if (key === 'Home') return tabs[0]
+  if (key === 'End') return tabs.at(-1)
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[key]
+  if (!step) return null
+  return tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length]
+}
+
 // The same cleaning and CODE as app/server/designer.js (web/ and server/ may not import each other): change both together.
 const CODE = /^[a-z0-9.-]{3,40}$/
 const INVISIBLE = /[\u200b-\u200d\u2060\ufeff]/g

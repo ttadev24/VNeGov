@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, draftCheckBody, feeText, fieldsAsForm, freshCheck, gateState, hasFlow, isUntouched, fillFromLookup, lookupCode, lookupSummary, offerFeeText } from './workshop.js'
+import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, draftCheckBody, feeText, fieldsAsForm, freshCheck, gateState, hasFlow, isUntouched, fillFromLookup, lookupCode, lookupSummary, offerFeeText, tabAfter } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -402,6 +402,25 @@ test('branchSteps reads the last leader step, and the first step of a repeated c
 test('branchSteps copes with a half-edited or missing flow', () => {
   for (const flow of [null, undefined, 'x', 5, {}, []]) assert.deepEqual(branchSteps(flow), [])
   assert.deepEqual(branchSteps([null, 7, { vai: CC }, { ma: '', vai: CC }, { ma: 3, vai: CC }, { ma: 'ok', vai: CC }]), [{ ma: 'ok', ten: '' }])
+})
+
+const TABS = ['nguyen-lieu', 'thu-tuc', 'xem-truoc']
+
+test('tabAfter moves with the arrows and wraps at both ends', () => {
+  assert.equal(tabAfter(TABS, 'nguyen-lieu', 'ArrowRight'), 'thu-tuc')
+  assert.equal(tabAfter(TABS, 'xem-truoc', 'ArrowRight'), 'nguyen-lieu')
+  assert.equal(tabAfter(TABS, 'thu-tuc', 'ArrowLeft'), 'nguyen-lieu')
+  assert.equal(tabAfter(TABS, 'nguyen-lieu', 'ArrowLeft'), 'xem-truoc')
+})
+
+test('tabAfter goes to the first and last tab with Home and End', () => {
+  assert.equal(tabAfter(TABS, 'thu-tuc', 'Home'), 'nguyen-lieu')
+  assert.equal(tabAfter(TABS, 'thu-tuc', 'End'), 'xem-truoc')
+  assert.equal(tabAfter(TABS, 'nguyen-lieu', 'Home'), 'nguyen-lieu')
+})
+
+test('tabAfter ignores every other key', () => {
+  for (const key of ['ArrowUp', 'ArrowDown', 'Enter', ' ', 'Tab', 'a']) assert.equal(tabAfter(TABS, 'thu-tuc', key), null)
 })
 
 // Same table as CODE_CASES in app/server/designer.test.js (web/ and server/ may not import each other): change both together.

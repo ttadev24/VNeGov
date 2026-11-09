@@ -19,6 +19,7 @@
 // ============================================================================
 'use client'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { tabAfter } from '../../../lib/workshop.js'
 
 const COLUMNS = [
   { part: 'ingredients', id: 'nguyen-lieu', label: 'Nguyên liệu', title: 'Nguyên liệu' },
@@ -58,10 +59,9 @@ export function Workshop({ isNew, reading, reader, ingredients, build, preview, 
   }, [wide])
 
   const move = (e) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+    const next = tabAfter(TAB_IDS, tab, e.key)
+    if (!next) return
     e.preventDefault()
-    const step = e.key === 'ArrowRight' ? 1 : -1
-    const next = TAB_IDS[(TAB_IDS.indexOf(tab) + step + TAB_IDS.length) % TAB_IDS.length]
     setTab(next)
     e.currentTarget.querySelector(`#ws-tab-${next}`).focus()
   }
