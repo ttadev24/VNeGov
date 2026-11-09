@@ -116,7 +116,7 @@ Khi ô này bật, nút **Xem giấy mẫu** (ngay dưới ô số tháng) mở 
 
 ## Bước 5. Thủ tục: luồng xử lý, nhánh xác minh và ngân sách giờ
 
-Mục **Luồng xử lý** của cột Thủ tục hiện các bước thành các ô nối nhau bằng mũi tên: "Bước 1: Tiếp nhận (Một cửa), số giờ" và các bước sau. Thủ tục mới chưa có luồng: dòng "Lưu nháp để có các bước xử lý chia theo thời hạn giải quyết" nhắc bấm **Lưu nháp** một lần, sau đó thủ tục nhận luồng mặc định ba bước (tiếp nhận, thẩm định, ký). Ở mỗi bước sửa **số giờ** (bội của 0,5).
+Mục **Luồng xử lý** của cột Thủ tục hiện các bước thành một danh sách đánh số, mỗi bước một hàng dọc theo thứ tự xử lý: "Bước 1" (tên bước, ví dụ Tiếp nhận), vai (Một cửa) và số giờ. Thủ tục mới chưa có luồng: dòng "Lưu nháp để có các bước xử lý chia theo thời hạn giải quyết" nhắc bấm **Lưu nháp** một lần, sau đó thủ tục nhận luồng mặc định ba bước (tiếp nhận, thẩm định, ký). Ở mỗi bước sửa **số giờ** (bội của 0,5).
 
 **Sửa các bước.** Mỗi bước là một hàng gồm "Bước N" (tên bước), **Vai** (Một cửa, Công chức, Lãnh đạo), **Số giờ** và ba nút ↑, ↓, **Xóa**:
 
