@@ -168,8 +168,16 @@ const signerRow = (s) => (s.path === 'chung-thu' ? { path: s.path, cn: s.cn, cha
 // A copy of a held manifest replaces it only when its certificate runs longer, so a sync never trades a re-signed copy for an older one.
 const outlasts = (incoming, held) => Boolean(incoming?.notAfter && held?.notAfter) && new Date(incoming.notAfter) > new Date(held.notAfter)
 
+// What a publish answers about the signer of the package it built, as the page's SignatureBlock reads it.
+export function signatureOf(signer) {
+  const base = signer.path === 'chung-thu'
+    ? { status: 'chung-thu', cn: signer.cn, chain: signer.chain, notAfter: signer.notAfter }
+    : { status: 'dau-van-tay', fingerprint: signer.fingerprint }
+  return signer.revocation ? { ...base, revocation: { state: signer.revocation } } : base
+}
+
 // The Kho badge of one listed package: where its trust comes from, or why there is none.
-function signatureOf(d, publisher, pin, ready) {
+function badgeOf(d, publisher, pin, ready) {
   const bad = (reason, publisherName = publisher) => ({ signature: { status: 'loi', reason }, publisherName })
   if (isOutside(publisher)) {
     const publicKey = d.publicKey
@@ -457,7 +465,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
         // The citizen flow needs only the service row and the deployment, so embeddings never delay the install.
         Promise.resolve().then(() => sync({ gw, svc })).catch((err) => log.error({ err }, 'chunk sync after install failed'))
       }
-      return { ref, code: published.code, processKey: published.processKey, ms: Date.now() - started }
+      return { ref, code: published.code, processKey: published.processKey, file: fileNameOf(ref), sha256: pkg.sha256, basedOn: baseRef, signer: signatureOf(pkg.signer), ms: Date.now() - started }
     } catch (err) {
       // The step line reaches the browser, so only messages written for users go out.
       onStep({ step: current, status: 'failed', message: err instanceof HttpError ? err.message : GENERIC_ERROR })
@@ -491,8 +499,8 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       for (const [name, bytes] of await sourcePdfs(Array.isArray(own.legislation) ? own.legislation : [], articles, laws)) files.set(name, bytes)
       return files
     })
-    const { ref, code: installed, processKey } = await install({ built: await buildPackage(manifest, files, signer) }, actor, { overwrite: true })
-    return { code: installed, processKey, ref }
+    const { ref, code: installed, processKey, file, sha256, basedOn, signer: signedBy } = await install({ built: await buildPackage(manifest, files, signer) }, actor, { overwrite: true })
+    return { code: installed, processKey, ref, file, sha256, basedOn, signer: signedBy }
   }
 
   // A ref names one signed content, so its values are read once per process; a failure is not kept, so the next load tries again.
@@ -611,7 +619,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
         if (publisher === own || seen.has(d.ref)) continue
         seen.add(d.ref)
         if (needle && ![d.name, code].some((v) => v.toLocaleLowerCase('vi').includes(needle))) continue
-        const { signature, publisherName } = signatureOf(d, publisher, pinned.get(publisher), ready)
+        const { signature, publisherName } = badgeOf(d, publisher, pinned.get(publisher), ready)
         if (signature.status === 'chung-thu') {
           if (!checked.has(d.chain)) checked.set(d.chain, revocationOf(d.chain).catch((err) => { log.error({ err }, 'revocation check failed'); return { state: 'unknown' } }))
           const found = await checked.get(d.chain)

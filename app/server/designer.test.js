@@ -25,7 +25,8 @@ import { HttpError } from './forms.js'
 import { LOCKED_FIELDS, defaultFlow, nationalFiles } from './layers.js'
 import { sign } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { buildPackage, readPackage } from './package.js'
+import { buildPackage, readPackage, verifyPackage } from './package.js'
+import { signatureOf } from './packageStore.js'
 
 const fx = (name) => readFileSync(new URL(`./fixtures/pki/${name}.pem`, import.meta.url), 'utf8')
 const signerOf = (key, chainPem) => ({ sign: (bytes) => sign('sha256', bytes, key).toString('base64'), chainPem })
@@ -508,12 +509,21 @@ test('a draft keeps a flow of any length and the verification branch through sav
 
 test('publish promotes the draft', async (t) => {
   const live = service()
-  const { call, services, deployments } = await app(t, ['designer'], [{ code: '9.000001', name: live.name, jsonld: live, status: 'xuat-ban', draft: null }])
+  const { call, services, deployments, files } = await app(t, ['designer'], [{ code: '9.000001', name: live.name, jsonld: live, status: 'xuat-ban', draft: null }])
   const edit = service({ name: 'Tên mới đã xuất bản' })
   await call('PUT', '/api/designer/services/9.000001', edit)
   const res = await call('POST', '/api/designer/services/9.000001/publish')
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json(), { code: '9.000001', processKey: 'svc-9-000001', ref: '9.000001/hcm@1.0.0' })
+  // The page shows what was signed, so each value is read back from the stored package itself.
+  const pkg = readPackage(files.get('packages/9.000001-hcm-1.0.0.tar.gz'))
+  const { cn, chain, notAfter } = await verifyPackage(pkg, { rootPems: [fx('goc')] })
+  assert.deepEqual(res.json(), {
+    code: '9.000001', processKey: 'svc-9-000001', ref: '9.000001/hcm@1.0.0', file: '9.000001-hcm-1.0.0.tar.gz', sha256: pkg.sha256, basedOn: null,
+    // No CRL is served to the test app, so the list cannot be read and the signer carries that state.
+    signer: { status: 'chung-thu', cn, chain, notAfter, revocation: { state: 'unknown' } },
+  })
+  assert.match(res.json().sha256, /^sha256:[0-9a-f]{64}$/)
+  assert.ok(cn && Array.isArray(chain) && chain.length > 0)
   const row = services.get('9.000001')
   assert.deepEqual([row.status, row.name, row.draft, row.updated_by], ['xuat-ban', edit.name, null, 'quantri'])
   assert.deepEqual(row.jsonld, edit)
@@ -527,6 +537,14 @@ test('publish signs a package with the instance key and installs it', async (t) 
   assert.deepEqual(tables.installations.map((i) => [i.service_code, i.package_ref, i.national_ref]), [['9.000001', '9.000001/hcm@1.0.0', null]])
   assert.deepEqual(events.map((e) => [e.kind, e.package_ref, e.actor]), [['cai', '9.000001/hcm@1.0.0', 'quantri']])
   assert.equal((await call('POST', '/api/designer/services/9.000001/publish')).json().ref, '9.000001/hcm@1.1.0')
+})
+
+test('signatureOf turns a verified signer into the publish result shape', () => {
+  assert.deepEqual(signatureOf({ path: 'dau-van-tay', fingerprint: 'ab', publicKey: 'k' }), { status: 'dau-van-tay', fingerprint: 'ab' })
+  assert.deepEqual(signatureOf({ path: 'dau-van-tay', fingerprint: 'ab', revocation: 'unknown' }), { status: 'dau-van-tay', fingerprint: 'ab', revocation: { state: 'unknown' } })
+  const cert = { path: 'chung-thu', cn: 'Sở', chain: ['Sở', 'CA', 'Gốc'], notAfter: '2027-01-01T00:00:00.000Z' }
+  assert.deepEqual(signatureOf(cert), { status: 'chung-thu', cn: 'Sở', chain: ['Sở', 'CA', 'Gốc'], notAfter: '2027-01-01T00:00:00.000Z' })
+  assert.deepEqual(signatureOf({ ...cert, revocation: 'ok' }).revocation, { state: 'ok' })
 })
 
 // A national package for 9.000001 built from service(), held in the store as a pull would leave it.
@@ -559,6 +577,7 @@ test('a draft that differs from the national layer is offered the national value
   const res = await call('POST', '/api/designer/services/9.000001/publish')
   assert.equal(res.statusCode, 200, res.body)
   assert.equal(res.json().ref, '9.000001/hcm@1.0.0')
+  assert.equal(res.json().basedOn, '9.000001/quoc-gia@1.0.0')
   assert.deepEqual(tables.installations.map((i) => i.national_ref), ['9.000001/quoc-gia@1.0.0'])
 })
 
@@ -725,6 +744,7 @@ test('a draft filled from a national lookup saves, publishes without a lock erro
   const res = await call('POST', '/api/designer/services/9.000001/publish')
   assert.equal(res.statusCode, 200, res.body)
   assert.deepEqual(tables.installations.map((i) => [i.service_code, i.national_ref]), [['9.000001', '9.000001/quoc-gia@1.0.0']])
+  assert.equal(res.json().basedOn, '9.000001/quoc-gia@1.0.0')
 })
 
 test('lookup falls back to the bundled snapshot, unreviewed and unlocked, without the snapshot flags in the service', async (t) => {
