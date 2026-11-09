@@ -25,6 +25,8 @@ import { kc, publicApi, login } from '../../lib/api.js'
 import { saveIntent, readChat, saveChat } from '../../lib/intent.js'
 import { askHistory, citationHref } from '../../lib/helpers.js'
 import MicButton from '../../components/MicButton.js'
+import Character from '../../components/Character.js'
+import { markVoiceUsed } from '../../lib/character.js'
 import ReadAloud from '../../components/ReadAloud.js'
 import { createPlayer } from '../../lib/player.js'
 import { readMode as loadReadMode, saveReadMode, shouldAutoRead } from '../../lib/autoRead.js'
@@ -48,6 +50,8 @@ export default function AskPage() {
   const [speak, setSpeak] = useState(false) // the server can read answers aloud: both tts and asr are up
   const [readMode, setReadMode] = useState('voice')
   const [reading, setReading] = useState(null) // { id, state, index, notes } of the one answer being read
+  const [micPhase, setMicPhase] = useState('idle')
+  const [voiceUsed, setVoiceUsed] = useState(false) // voice was used on this visit: the 3D character loads at once
   const player = useRef(null)
   const heard = useRef(false) // the question box holds text that came from the microphone
   const mounted = useRef(false)
@@ -86,7 +90,13 @@ export default function AskPage() {
 
   const patchReading = (id, patch) => setReading((r) => (r?.id === id ? { ...r, ...patch } : r))
 
+  function noteVoiceUse() {
+    markVoiceUsed()
+    setVoiceUsed(true)
+  }
+
   function startReading(m) {
+    noteVoiceUse()
     const p = getPlayer()
     p.unlock()
     setReading({ id: m.id, state: 'preparing', index: null, notes: {} })
@@ -216,6 +226,7 @@ export default function AskPage() {
 
   return (
     <section aria-labelledby="h-ask">
+      <div className="ask-layout">
       <div className="hero">
         <h2 id="h-ask">Hỏi về thủ tục</h2>
         <p className="greeting">Chào {firstName}, hôm nay <em>cần giúp gì?</em></p>
@@ -229,13 +240,15 @@ export default function AskPage() {
         {busy && <p className="status" role="status">Đang tìm căn cứ…</p>}
       </div>
 
+      <Character speak={speak} voiceUsed={voiceUsed} micPhase={micPhase} busy={busy} playerState={reading?.state ?? null} getOutput={() => player.current?.output ?? null} />
+
       <form className="ask-form hero-ask" onSubmit={(e) => { e.preventDefault(); ask(input) }}>
         <label htmlFor="question">Câu hỏi của bạn</label>
         <div className="ask-line">
           <input id="question" ref={inputRef} value={input} maxLength={MAX_QUESTION} autoComplete="off" placeholder="Ví dụ: Phường Phú Cường cũ giờ thuộc đâu?" required onChange={(e) => { setInput(e.target.value); if (!e.target.value) heard.current = false }} />
-          {/* A tap on the microphone stops the reading and unlocks sound for the answer (MicButton itself is not touched). */}
-          <span className="contents" onClickCapture={() => { getPlayer().stop(); getPlayer().unlock() }}>
-            <MicButton disabled={busy} onStatus={setMicNote} onText={(text, final) => { setInput(text); if (final) { heard.current = true; inputRef.current?.focus() } }} />
+          {/* A tap on the microphone stops the reading, unlocks sound for the answer and counts as using voice for the 3D character. */}
+          <span className="contents" onClickCapture={() => { getPlayer().stop(); getPlayer().unlock(); noteVoiceUse() }}>
+            <MicButton disabled={busy} onStatus={setMicNote} onPhase={setMicPhase} onText={(text, final) => { setInput(text); if (final) { heard.current = true; inputRef.current?.focus() } }} />
           </span>
           <button type="submit" className="primary" disabled={busy || !input.trim()}>Gửi</button>
         </div>
@@ -251,6 +264,7 @@ export default function AskPage() {
           </label>
         )}
       </form>
+      </div>
 
       {!messages.length && (
         <div className="bento">

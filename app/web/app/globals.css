@@ -60,6 +60,63 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   --d-fg: var(--ink-soft);
   --d-accent: var(--line-strong);
   --d-icon: '📄';
+
+  /* DESIGN.md section 3, Brand to Shape (names the old variables already use are left to M11) */
+
+  /* Brand */
+  --brand-50: #fdf2f2;  --brand-100: #fde8e8;  --brand-200: #fcd2d2;
+  --brand-300: #fba3a3;  --brand-400: #f76e6e;  --brand-500: #c81e1e;
+  --brand-600: #b81414;  --brand-700: #9b1111;  --brand-800: #7f1010;
+  --brand-900: #630e0e;
+
+  /* Text and borders */
+  --ink-50: #f9fafb;  --ink-100: #f3f4f6;  --ink-200: #e5e7eb;  --ink-300: #d1d5db;
+  --ink-400: #9ca3af; /* borders and icons only, never text */
+  --ink-500: #6b7280;  --ink-600: #4b5563;  --ink-700: #374151;
+  --ink-800: #1f2937;  --ink-900: #111827;
+
+  /* Secondary backgrounds */
+  --cream-50: #fafaf9;  --cream-100: #f5f5f4;  --cream-200: #e7e5e4;  --cream-300: #d6d3d1;
+
+  /* Status */
+  --success-50: #ecfdf5;  --success-100: #d1fae5;  --success-200: #a7f3d0;
+  --success-300: #6ee7b7;  --success-400: #34d399;  --success-500: #10b981;
+  --success-600: #059669;  --success-700: #047857;  --success-800: #065f46;
+  --warning-50: #fffaf0;  --warning-100: #fff2db;  --warning-200: #fde68a;
+  --warning-300: #fcd34d;  --warning-400: #fbbf24;  --warning-500: #f59e0b;
+  --warning-600: #d97706;  --warning-700: #b45309;  --warning-800: #92400e;
+  --info-100: #eaebff;
+
+  /* Gradients */
+  --gradient-hero: linear-gradient(135deg, var(--brand-50), var(--cream-50));
+  --gradient-panel: linear-gradient(135deg, var(--cream-50), #fff 50%);
+  --gradient-brand: linear-gradient(135deg, var(--brand-400), var(--brand-600));
+  --gradient-success: linear-gradient(180deg, var(--success-400), var(--success-500));
+  --gradient-warning: linear-gradient(135deg, var(--warning-300), var(--warning-500));
+  --gradient-top: linear-gradient(180deg, var(--warning-100), #fff);
+
+  /* 3D character */
+  --character-skin: #eec3a1; /* warm neutral skin of the 3D character only */
+
+  /* Roles */
+  --background: #fff;
+  --foreground: var(--ink-800);
+  --card: #fff;
+  --muted: var(--cream-50);
+  --muted-foreground: var(--ink-600);
+  --border: var(--ink-200);
+  --primary: var(--brand-500);
+  --primary-foreground: #fff;
+  --ring: var(--brand-500);
+
+  /* Shape */
+  --radius-sm: 0.75rem;    /* 12px: small tiles, thumbnails */
+  --radius-card: 1.25rem;  /* 20px: cards, inputs, medium buttons, nav items */
+  --radius-hero: 1.5rem;   /* 24px: heroes, panels, large buttons */
+  --radius-pill: 9999px;   /* search, chips, tabs on phones */
+  --space: 0.25rem;        /* all spacing is a multiple of 4px */
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --reveal: 450ms;
 }
 
 /* Procedure families: pastel tile, dark text on it (AA), an accent and an icon. */
@@ -494,3 +551,27 @@ summary { cursor: pointer; }
 mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px solid var(--info-700); border-radius: 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .read-mode { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; font-size: 0.9rem; color: var(--ink-soft); font-weight: 600; }
 .read-mode select { width: auto; min-width: 12rem; }
+
+/* 3D character (DESIGN.md: one card for the page; a strip above the question box on phones, a sticky right column from 1024px) */
+.ask-layout { display: grid; grid-template-columns: minmax(0, 1fr); }
+.character-card { display: flex; align-items: center; gap: calc(var(--space) * 3); min-height: 132px; margin: 0 0 calc(var(--space) * 3); padding: calc(var(--space) * 3); background: var(--gradient-hero); border: 2px solid var(--ink-200); border-bottom-width: 5px; border-radius: var(--radius-card); }
+.character-stage { position: relative; flex: none; width: 104px; height: 104px; }
+.character-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity var(--reveal) var(--ease-spring); }
+.character-stage canvas.on { opacity: 1; }
+.character-still { position: absolute; inset: 0; }
+.character-still::before { content: ''; position: absolute; left: 30%; top: 10%; width: 40%; height: 40%; border-radius: 50%; background: var(--character-skin); }
+.character-still::after { content: ''; position: absolute; left: 14%; bottom: 0; width: 72%; height: 38%; border-radius: 50% 50% 0 0; background: var(--cream-100); border-top: 6px solid var(--brand-500); }
+.character-side { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--space) * 2); min-width: 0; }
+.character-side .chip { font-weight: 800; text-transform: uppercase; letter-spacing: 0.025em; font-size: 0.75rem; background: var(--brand-50); border: 2px solid var(--brand-200); color: var(--brand-600); }
+.character-side button { padding: 0.4rem 0.8rem; font-size: 0.85rem; }
+.character-off { display: flex; justify-content: flex-end; margin: 0 0 calc(var(--space) * 3); }
+@media (min-width: 1024px) {
+  .ask-layout:has(> .character-card) { grid-template-columns: minmax(0, 1fr) 18rem; column-gap: calc(var(--space) * 6); }
+  .ask-layout > * { grid-column: 1; }
+  .ask-layout > .character-card { grid-column: 2; grid-row: 1 / span 3; align-self: start; position: sticky; top: calc(var(--space) * 4); flex-direction: column; height: auto; margin: 0; }
+  .character-card .character-stage { width: 100%; height: 16rem; }
+  .character-card .character-side { justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .character-stage canvas { transition: none; }
+}
