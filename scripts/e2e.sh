@@ -442,12 +442,12 @@ check "support: a malformed code is 404" 404 "$(curl -s -o /dev/null -w '%{http_
 check "support: a bad phone number is refused" 400 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' "$PUB/public/support" -d '{"phone":"123"}')"
 sid=$(call motcua.saigon /support-requests | jq -r '[.[] | select(.conversation | startswith("Tôi cần người giúp"))][0].id')
 check "support: the desk of the ward sees it" true "$([[ $sid =~ ^[0-9]+$ ]] && echo true || echo false)"
-check "support: the desk of another ward does not" 404 "$(code motcua.phucuong "/support-requests/$sid/accept" -X POST)"
-check "support: a citizen cannot take it" 403 "$(code dan.an "/support-requests/$sid/accept" -X POST)"
-check "support: the desk takes it" 200 "$(code motcua.saigon "/support-requests/$sid/accept" -X POST)"
-check "support: a second desk is too late" 409 "$(code motcua.saigon "/support-requests/$sid/accept" -X POST)"
+check "support: the desk of another ward does not" 404 "$(code motcua.phucuong "/support-requests/$sid/accept" -X POST -d '{}')"
+check "support: a citizen cannot take it" 403 "$(code dan.an "/support-requests/$sid/accept" -X POST -d '{}')"
+check "support: the desk takes it" 200 "$(code motcua.saigon "/support-requests/$sid/accept" -X POST -d '{}')"
+check "support: a second desk is too late" 409 "$(code motcua.saigon "/support-requests/$sid/accept" -X POST -d '{}')"
 check "support: the sender sees it taken" da-nhan "$(curl -s "$PUB/public/support/$scode" | jq -r .status)"
-check "support: the desk closes it" 200 "$(code motcua.saigon "/support-requests/$sid/done" -X POST)"
+check "support: the desk closes it" 200 "$(code motcua.saigon "/support-requests/$sid/done" -X POST -d '{}')"
 check "support: the phone number is gone once done" null "$(call motcua.saigon /support-requests | jq -r --argjson id "$sid" '.[] | select(.id == $id) | .phone')"
 check "support: the sender sees it done" xong "$(curl -s "$PUB/public/support/$scode" | jq -r .status)"
 
