@@ -40,31 +40,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   --danger-bg: #fee2e2;
   --info-50: #f5f6ff; /* DESIGN.md: the sentence being read aloud */
   --info-700: #4f46e5;
-  /* DESIGN.md section 3, used by the document reader. */
-  --brand-50: #fdf2f2;
-  --brand-200: #fcd2d2;
-  --brand-500: #c81e1e;
-  --brand-600: #b81414;
-  --ink-100: #f3f4f6;
-  --ink-200: #e5e7eb;
-  --ink-500: #6b7280;
-  --ink-600: #4b5563;
-  --ink-700: #374151;
-  --ink-800: #1f2937;
-  --cream-100: #f5f5f4;
-  --success-50: #ecfdf5;
-  --success-300: #6ee7b7;
-  --success-700: #047857;
-  --warning-50: #fffaf0;
-  --warning-300: #fcd34d;
-  --warning-700: #b45309;
-  --card: #fff;
-  --ring: var(--brand-500);
-  --radius-sm: 0.75rem;
-  --radius-card: 1.25rem;
-  --radius-hero: 1.5rem;
-  --radius-pill: 9999px;
-  --base: 150ms;
   --info: #075985;
   --info-bg: #e0f2fe;
 
@@ -141,6 +116,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   --radius-pill: 9999px;   /* search, chips, tabs on phones */
   --space: 0.25rem;        /* all spacing is a multiple of 4px */
   --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --base: 150ms;           /* colour and border changes */
   --reveal: 450ms;
 }
 
@@ -594,9 +570,9 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .reader-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1rem; }
 .reader-head h4 { margin: 0; font-size: 1.05rem; }
 
-.card-choice { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 1.1rem; border: 2px solid var(--ink-200); border-radius: var(--radius-pill); background: var(--card); font-weight: 700; cursor: pointer;
+.card-choice { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 1.1rem; border: 2px solid var(--ink-200); border-radius: var(--radius-card); background: var(--card); font-weight: 700; cursor: pointer;
   transition: border-color var(--base) var(--ease), background-color var(--base) var(--ease); }
-.card-choice:hover { background: var(--cream-100); }
+.card-choice:hover { border-color: var(--brand-300); }
 .card-choice input { width: auto; min-height: 0; margin: 0; accent-color: var(--brand-500); }
 .card-choice:has(input:checked) { border-color: var(--brand-500); background: var(--brand-50); color: var(--brand-600); }
 .card-choice:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
