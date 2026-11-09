@@ -418,9 +418,9 @@ Tab order follows the column order, then the footer.
 
 **Flow.**
 
-- **`.flow-steps` / `.flow-step`.** A vertical list in the style of `.reorder`; each step is one row, in this order: a drag handle `.drag` ("⠿", `aria-hidden`, `title="Kéo để sắp xếp"`), "Bước i", the name field (at most 80 characters), the role select (Một cửa / Công chức / Lãnh đạo), the step hours field in steps of 0,5, then the buttons ↑, ↓ and "Xóa" (the `Order` pattern, 44px touch targets). The Tab order inside a row is: the handle takes no focus, then name, role, hours, ↑, ↓, Xóa. Below 1024px the row wraps: the name takes the whole line and the buttons sit to the right. Nothing scrolls sideways at 390px.
+- **`.flow-steps` / `.flow-step`.** A vertical list in the style of `.reorder`; each step is one row, in this order: a drag handle `.drag` ("⠿", `aria-hidden`, `title="Kéo để sắp xếp"`), "Bước i", the name field (at most 80 characters), the role select (Một cửa / Công chức / Lãnh đạo), the step hours field in steps of 0,5, then the buttons ↑, ↓ and "Xóa" (the `Order` pattern, 44px touch targets). The Tab order inside a row is: the handle takes no focus, then name, role, hours, ↑, ↓, Xóa. A drag leaves focus on nothing (the pressed handle takes none), so after a drag focus goes to the moved row's name field, never to the page. Below 1024px the row wraps: the name takes the whole line and the buttons sit to the right. Nothing scrolls sideways at 390px.
   - A step error (the "Bước i: …" sentence from `flow-check`) sits directly under the row in `--brand-600`; the row gets a 3px `--brand-600` left border and `aria-describedby` pointing at the error.
-  - A name containing `${` or `#{` shows a warning in place, before the server has answered.
+  - A name containing `${` or `#{` shows a warning in place, before the server has answered; the name field gets `aria-invalid="true"` and `aria-describedby` pointing at the warning.
   - Under the list: "Thêm bước" (Secondary). At 12 steps the button is `aria-disabled` with the reason beside it. "Hoàn tác" (a link) shows only while there is a structural action to undo.
   - A wrong flow can still be edited: no action is blocked and nothing is corrected by itself.
 - **`.flow-said`.** One `role="status"` (polite) line under the list. It says what the structural action just done did, and the sentence about a branch falling back to its default when that happened. It changes only on a new action, never per keystroke.
@@ -445,7 +445,7 @@ Tab order follows the column order, then the footer.
 - A refusal shows "Chưa dựng được giấy mẫu: …" under the button in `--brand-600`, announced once (`role="alert"`), without moving focus.
 - "Đang dựng giấy mẫu…" and "Đã dựng giấy mẫu" are spoken only by the button pressed last (see Live regions); inside the trial run they go to the run's status line.
 
-**Live regions.** The workshop has these polite live regions and no others, at most six at a time:
+**Live regions.** The workshop has these polite live regions and no others, at most six at a time (the reading frame's two are counted separately below):
 
 1. the hidden copy of the footer's barrier line;
 2. `.flow-said`, under the flow steps;
@@ -454,7 +454,7 @@ Tab order follows the column order, then the footer.
 5. the signer line in the publish confirmation, while that is open;
 6. the hidden status line of the sample certificate pressed last. Only that one instance carries `role="status"`; the others keep their words as plain hidden text. The sample in the trial run has none of its own.
 
-The page's notice and busy lines above the workshop, and the reading frame's own polite line while a document is read, are outside the workshop and not counted here. Errors use `role="alert"` and are not part of this list.
+The page's notice and busy lines above the workshop are outside it and not counted here. The reading frame is not outside: it sits inside `.workshop[data-reading]` and has two polite regions of its own, the visually hidden line that says each card as it is read and the notice after it (`aria-live="polite"`), and the rules block over the result (`role="status"`), which is live only once the reading is done. While the frame is open the three columns are `hidden`, so their regions say nothing, and the trial run cannot be open: the cap of six holds, but the list above is not the whole set. Errors use `role="alert"` and are not part of this list.
 
 **Reading frame open.** `.workshop[data-reading]` hides the three columns with `hidden` (they stay in the DOM) and the reading frame of the Source comparison section spans the full width, so each half has room. `--reader-offset` then also adds `--foot-h`, so neither pane sits under the footer. Closing the frame returns focus to the button that opened it in the left column.
 
@@ -463,16 +463,17 @@ The page's notice and busy lines above the workshop, and the reading frame's own
 - From 1024px `.workshop[data-trying]` hides the three columns (`hidden`, they stay in the DOM) and `.workshop-try` spans the full width, like `.workshop-reader`. Below 1024px a fourth tab "Chạy thử" is added only while the area is open and is selected when it opens.
 - "Đóng chạy thử" closes it and focus returns to "Chạy thử" in the footer.
 - Content, in this order:
-  1. a fixed line "Chạy thử trong trình duyệt. Không tạo hồ sơ thật và không lưu gì; chỉ nút Xem giấy mẫu gửi tên thủ tục và số tháng tới máy chủ để dựng PDF.";
-  2. a `.flow-errors` strip "Luồng này chưa qua rào chắn" listing the errors when `flow-check` is red, or "Chưa có kết quả kiểm luồng" when there is no result yet;
+  1. a fixed line "Chạy thử trong trình duyệt. Không tạo hồ sơ thật và không lưu gì; chỉ nút Xem giấy mẫu gửi tên, mã thủ tục và số tháng tới máy chủ để dựng PDF.";
+  2. a `.flow-errors` strip "Luồng này chưa qua rào chắn" with the footer's barrier words and the errors when the barrier has not passed, or "Chưa có kết quả kiểm luồng" when there is no result yet. When the only thing short of green is a valid deadline that cannot be converted to working hours (the footer's "!" line), which publishes, the strip is instead "Thời hạn giải quyết không quy ra giờ làm việc được" / "Vẫn xuất bản được; chạy thử chưa so được số giờ với thời hạn." in `--info-700`, never "chưa qua rào chắn";
   3. the sample form (real fields, pre-filled);
-  4. the current step: its name, its role in words (no BPMN term shown), the field "Giờ đã dùng" in steps of 0,5 with the button "Dùng hết giờ", and the decision buttons. All of them are Secondary: the screen's only Primary button stays "Xuất bản" in the footer;
-  5. `.try-log`, an ordered list: step, decision, hours, and "quá giờ bước" when the step went over;
-  6. the hours, counted as `.budget` counts them: "Đường chính: đã dùng X / Y giờ" against the deadline (with ", quá hạn D giờ" when over) and the hours the steps declare; then, for a draft with a branch, "Khi xác minh: đã dùng X / Z giờ" against the national cap, "Khi xác minh: thêm B giờ, không tính vào thời hạn đường chính" when there is none, or "Khi xác minh: hồ sơ này chưa đi nhánh xác minh". Hours spent on the branch never count against the main deadline;
+  4. the current step: its name, its role in words (no BPMN term shown), the field "Giờ đã dùng" in steps of 0,5 with the button "Dùng hết giờ", and the decision buttons. Hours the run refuses (not a multiple of 0,5, empty) put "Giờ đã dùng phải là số không âm, bội của 0,5" under the field, which gets `aria-invalid="true"` and `aria-describedby` pointing at it until the next accepted decision. All of them are Secondary: the screen's only Primary button stays "Xuất bản" in the footer;
+  5. `.try-log`, an ordered list: step, decision, hours, and "quá giờ bước" when the step went over. The citizen's supplement ("Người dân đã bổ sung") and the issuing ("Tiếp tục") are listed too, without hours;
+  6. the hours, counted as `.budget` counts them: "Đường chính: đã dùng X / Y giờ" against the deadline (with ", quá hạn D giờ" when over) and the hours the steps declare; then, for a draft with a branch, "Khi xác minh: đã dùng X / Z giờ" against the national cap, "Khi xác minh: thêm B giờ, không tính vào thời hạn đường chính" when there is none, or "Khi xác minh: hồ sơ này chưa đi nhánh xác minh". Hours spent on the branch never count against the main deadline. While the check is out, or when it has failed, the lines say so ("đang kiểm luồng nên chưa so được với thời hạn", "chưa kiểm được luồng nên chưa so được với thời hạn"), never that the deadline has no hours;
   7. the outcome.
+- A flow the run cannot walk (no flow yet, no Lãnh đạo step, two steps with one code, a step that is not valid) shows only the fixed line, then a `.flow-errors` box with the reason and, under it, the errors `flow-check` gives for the draft.
 - The area has one `role="status"` line, its own polite region. It says each accepted decision once (the new step and who acts, or the outcome), a refused one (hours that are not a multiple of 0,5), and "Luồng đã đổi; chạy thử bắt đầu lại từ bước đầu." when an edit to the flow restarts the run.
 - After a decision, focus stays on the pressed button when the next step offers it too; otherwise it goes to the new step's heading, or to the outcome once the run has stopped. "Chạy lại từ đầu" (Secondary) under the outcome starts the run again. Who acts is in words: the role, "Người dân" while a supplement is awaited, "Hệ thống cấp giấy" while the certificate is issued (that step shows "Xem giấy mẫu" and "Tiếp tục", and neither it nor the supplement has an hours field).
-- The outcome is `--success-700` only when the barrier has passed; otherwise it is `--warning-700` with "chỉ để xem, luồng chưa xuất bản được".
+- The outcome is `--success-700` only when the barrier has passed. For the valid deadline without hours it is `--info-700` with "xuất bản được; thời hạn chưa quy ra giờ nên chưa so được số giờ"; otherwise it is `--warning-700` with "chỉ để xem, luồng chưa xuất bản được".
 
 **`.publish-result`.** A region headed "Đã xuất bản", above the tab area so every tab shows it. A `dl` lists the package (ref), the file with its download link, the sha256 (mono, wrapping), the national version it is based on and the number of wards that receive it; there is no effective-date row, because the server returns none. Under it, `SignatureBlock` with the signer. A "Đóng" button. It is shown only when the response carries both the file name and the sha256.
 

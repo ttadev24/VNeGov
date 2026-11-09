@@ -20,10 +20,10 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import Fields from '../../../components/Fields.js'
-import { DECISION_TEXT, current, hoursFrom, options, runHours, outcomeLine, runKey, sampleValues, start, step, summary, whoText } from '../../../lib/flowSim.js'
+import { BAD_HOURS, DECISION_TEXT, current, hoursFrom, options, runHours, outcomeLine, runKey, sampleValues, start, step, summary, whoText } from '../../../lib/flowSim.js'
 import { vnNumber } from '../../../lib/reader.js'
 import { fieldsAsForm } from '../../../lib/workshop.js'
-import { tryStrip } from '../../../lib/workshopFlow.js'
+import { hoursUnchecked, shownFlowErrors, tryStrip } from '../../../lib/workshopFlow.js'
 import { CertificateSample } from './CertificateSample.js'
 
 // The Preview column renders the same form, with ids f-<id>, and stays mounted while hidden: a label here must not
@@ -38,11 +38,11 @@ function fresh(s) {
 }
 const stepName = (here) => here.ten || here.ma
 
-function movedText(next, decision, passed) {
+function movedText(next, decision, barrier) {
   const chose = `Đã chọn «${DECISION_TEXT[decision]}».`
   const here = current(next)
   if (here) return `${chose} Bước hiện tại: ${stepName(here)}, ${whoText(here)}.`
-  const end = outcomeLine(summary(next), passed)
+  const end = outcomeLine(summary(next), barrier.passed, barrier)
   return [chose, end && `Kết cục: ${end.text}.`, next.problem].filter(Boolean).join(' ')
 }
 
@@ -66,7 +66,8 @@ export function TryRun({ s, check, gate, onClose }) {
     setSaid(RESTARTED)
   }
   const { state } = run
-  const passed = gate?.tone === 'ok'
+  // The footer's own verdict: green only for a fresh check with nothing left to fix.
+  const barrier = { passed: gate?.tone === 'ok', hoursUnchecked: hoursUnchecked({ check, gate }) }
 
   // The decision pressed usually goes with its step, and focus with it: it moves to the new step, or to the outcome
   // once the run has stopped. A decision the next step offers too keeps focus, so «Chuyển bước tiếp theo» can be pressed again.
@@ -87,7 +88,7 @@ export function TryRun({ s, check, gate, onClose }) {
       return
     }
     setRun((r) => ({ ...r, state: next, hours: hoursOf(next) }))
-    setSaid(movedText(next, decision, passed))
+    setSaid(movedText(next, decision, barrier))
     setMoves((n) => n + 1)
   }
   function restart() {
@@ -97,27 +98,33 @@ export function TryRun({ s, check, gate, onClose }) {
   }
 
   const refused = state.status === 'refused'
+  const refusedErrors = refused ? shownFlowErrors(check?.errors) : []
   const here = current(state)
+  // The hours box is what the refusal is about, so it is marked and points at the sentence until a move is accepted.
+  const hoursBad = Boolean(here) && state.problem === BAD_HOURS
   const strip = tryStrip({ check, gate })
   const { form, fileFields } = fieldsAsForm(s['x:fields'])
   const fields = form.map((f) => ({ ...f, id: ID + f.id }))
   // A field added while the run is open gets its sample too; a value typed over a sample stays.
   const values = { ...Object.fromEntries(Object.entries(sampleValues(form, fileFields)).map(([id, v]) => [ID + id, v])), ...typed }
   const sum = summary(state)
-  const end = outcomeLine(sum, passed)
+  const end = outcomeLine(sum, barrier.passed, barrier)
   return (
     <div ref={area} className="try-run">
       <div className="try-head">
         <h3 id="h-try" tabIndex={-1}>Chạy thử</h3>
         <button type="button" className="secondary" onClick={onClose}>Đóng chạy thử</button>
       </div>
-      <p className="doc-meta">Chạy thử trong trình duyệt. Không tạo hồ sơ thật và không lưu gì; chỉ nút Xem giấy mẫu gửi tên thủ tục và số tháng tới máy chủ để dựng PDF.</p>
+      <p className="doc-meta">Chạy thử trong trình duyệt. Không tạo hồ sơ thật và không lưu gì; chỉ nút Xem giấy mẫu gửi tên, mã thủ tục và số tháng tới máy chủ để dựng PDF.</p>
       {refused ? (
-        <p className="flow-errors">{state.problem}</p>
+        <div className="flow-errors try-refused">
+          <p>{state.problem}</p>
+          {refusedErrors.length > 0 && <ul>{refusedErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
+        </div>
       ) : (
         <>
           {strip && (
-            <div className="flow-errors try-strip">
+            <div className={`try-strip${strip.tone === 'bad' ? ' flow-errors' : ''}`} data-tone={strip.tone}>
               <p><strong>{strip.title}</strong></p>
               {strip.reason && <p>{strip.reason}</p>}
               {strip.items.length > 0 && <ul>{strip.items.map((e, i) => <li key={i}>{e}</li>)}</ul>}
@@ -139,14 +146,14 @@ export function TryRun({ s, check, gate, onClose }) {
               <div className="field">
                 <label htmlFor="try-hours">Giờ đã dùng</label>
                 <div className="ask-line">
-                  <input id="try-hours" type="number" min="0" step="0.5" inputMode="decimal" value={run.hours} aria-describedby="try-hours-hint"
+                  <input id="try-hours" type="number" min="0" step="0.5" inputMode="decimal" value={run.hours} aria-invalid={hoursBad || undefined} aria-describedby={hoursBad ? 'try-hours-hint try-problem' : 'try-hours-hint'}
                     onChange={(e) => { const text = e.target.value; setRun((r) => ({ ...r, hours: text })) }} />
                   <button type="button" className="secondary" onClick={() => setRun((r) => ({ ...r, hours: String(here.so_gio) }))}>Dùng hết giờ</button>
                 </div>
                 <small id="try-hours-hint" className="comment">Bước này khai {vnNumber(here.so_gio)} giờ; nhập theo bước 0,5.</small>
               </div>
             )}
-            {here && state.problem && <p className="flow-errors">{state.problem}</p>}
+            {here && state.problem && <p id="try-problem" className="flow-errors">{state.problem}</p>}
             {state.at === 'issue' && <CertificateSample s={s} hint="Giấy hồ sơ mẫu này sẽ nhận, ghi rõ BẢN XEM TRƯỚC." onStatus={setSaid} />}
             {here && (
               <div className="choices">
@@ -167,13 +174,13 @@ export function TryRun({ s, check, gate, onClose }) {
             <ol className="try-log">
               {state.log.map((e, i) => (
                 <li key={i}>
-                  {stepName(e)} ({whoText(e)}): {DECISION_TEXT[e.decision]}, {vnNumber(e.hours)} giờ
+                  {stepName(e)} ({whoText(e)}): {DECISION_TEXT[e.decision]}{e.hours !== null && `, ${vnNumber(e.hours)} giờ`}
                   {e.over && <span className="try-over">, quá giờ bước</span>}
                 </li>
               ))}
             </ol>
           )}
-          {runHours(state, check).map((l) => <p key={l.id} className="try-hours" data-tone={l.tone}>{l.text}</p>)}
+          {runHours(state, check, { failed: !check && gate?.tone === 'bad' }).map((l) => <p key={l.id} className="try-hours" data-tone={l.tone}>{l.text}</p>)}
           {end && (
             <p ref={outcomeBox} className="try-outcome" data-tone={end.tone} tabIndex={-1}>
               <span aria-hidden="true">{end.tone === 'ok' ? '✓' : '!'} </span>Kết cục: {end.text}

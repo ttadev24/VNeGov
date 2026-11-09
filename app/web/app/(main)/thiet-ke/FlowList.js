@@ -106,7 +106,6 @@ function BranchRow({ flow, branch, setBranch, saved }) {
 function FlowSteps({ flow, stepErrors, edit, setHours, undo, onUndo, said }) {
   const keys = stepKeys(flow)
   const full = addProblem(flow)
-  const list = useSortable((from, to) => edit('move', (f) => moveStep(f, from, to), from))
   // { field, at }: where focus goes once the edited list has rendered. React moves a keyed row with insertBefore,
   // which blurs a focused button inside it, and a button that becomes disabled loses focus too.
   const [focusNext, setFocusNext] = useState(null)
@@ -127,6 +126,8 @@ function FlowSteps({ flow, stepErrors, edit, setHours, undo, onUndo, said }) {
   }
   const move = (i, to) => act('move', (f) => moveStep(f, i, to), i, { field: to < i ? 'up' : 'down', at: to })
   const remove = (i) => act('remove', (f) => removeStep(f, i), i, { field: 'name', at: i })
+  // The handle takes no focus, so a mouse drag would leave focus on the page: it goes to the moved row's name.
+  const list = useSortable((from, to) => act('move', (f) => moveStep(f, from, to), from, { field: 'name', at: to }))
   function add() {
     // aria-disabled keeps the button focusable with its reason, but does not stop the click.
     if (full) return
@@ -156,7 +157,7 @@ function FlowSteps({ flow, stepErrors, edit, setHours, undo, onUndo, said }) {
               <div className="flow-step-body">
                 <div className="field wide">
                   <label htmlFor={`flow-name-${key}`}>Bước {i + 1}<span className="sr-only">, tên bước</span></label>
-                  <input id={`flow-name-${key}`} value={typeof step.ten === 'string' ? step.ten : ''} maxLength={MAX_NAME}
+                  <input id={`flow-name-${key}`} value={typeof step.ten === 'string' ? step.ten : ''} maxLength={MAX_NAME} aria-invalid={problem ? true : undefined}
                     aria-describedby={[problem && `flow-warn-${key}`, errId].filter(Boolean).join(' ') || undefined}
                     onChange={(e) => { const ten = e.target.value; edit('name', (f) => setStepName(f, i, ten), i) }} />
                   {problem && <p id={`flow-warn-${key}`} className="comment warn">{problem}</p>}

@@ -158,9 +158,12 @@ test('one full run passes every kind of step and adds the branch hours once', ()
   assert.deepEqual(state.log, [
     { ma: 'tiep-nhan', ten: 'Bước tiep-nhan', vai: 'mot-cua', decision: 'chuyen-tiep', hours: 2, over: false },
     { ma: 'tham-dinh', ten: 'Bước tham-dinh', vai: 'cong-chuc', decision: 'tra-lai', hours: 1, over: false },
+    // The citizen's supplement and the issuing are logged too, with no hours: they are part of the case's way.
+    { ma: 'supplement', ten: 'Bổ sung hồ sơ', vai: null, decision: 'bo-sung', hours: null, over: false },
     { ma: 'tham-dinh', ten: 'Bước tham-dinh', vai: 'cong-chuc', decision: 'xac-minh', hours: 3, over: false },
     { ma: 'xac-minh', ten: 'Xác minh', vai: 'cong-chuc', decision: 'xong', hours: 8, over: false },
     { ma: 'ky', ten: 'Bước ky', vai: 'lanh-dao', decision: 'duyet', hours: 2, over: false },
+    { ma: 'issue', ten: 'Cấp giấy', vai: null, decision: 'tiep-tuc', hours: null, over: false },
     { ma: 'tra-ket-qua', ten: 'Trả kết quả', vai: 'mot-cua', decision: 'da-tra', hours: 0, over: false },
   ])
 })
@@ -271,6 +274,26 @@ test('outcomeLine is ok only for an approved run of a flow that passed the barri
   assert.equal(outcomeLine(rejected, true).text, 'Bị từ chối')
   assert.match(outcomeLine(rejected, false).text, /chỉ để xem, luồng chưa xuất bản được/)
   assert.equal(outcomeLine(summary(start(DRAFT)), true), null, 'no outcome line while the run is going')
+})
+
+test('outcomeLine for a deadline without hours says publishing is allowed, never «chưa xuất bản được»', () => {
+  const approved = summary(play(DRAFT, [['chuyen-tiep', 2], ['chuyen-tiep', 4], ['duyet', 2], ['tiep-tuc'], ['da-tra', 0]]))
+  const note = ' (xuất bản được; thời hạn chưa quy ra giờ nên chưa so được số giờ)'
+  assert.deepEqual(outcomeLine(approved, false, { hoursUnchecked: true }), { tone: 'info', text: `Đã trả kết quả${note}` })
+  assert.deepEqual(outcomeLine(summary(play(DRAFT, [['chuyen-tiep', 2], ['tu-choi', 4]])), false, { hoursUnchecked: true }), { tone: 'info', text: `Bị từ chối${note}` })
+  assert.deepEqual(outcomeLine(approved, true, { hoursUnchecked: true }), { tone: 'ok', text: 'Đã trả kết quả' })
+})
+
+test('runHours while the check is out or has failed says so, not that the deadline has no hours', () => {
+  const run = play(DRAFT, [['chuyen-tiep', 2], ['xac-minh', 4], ['xong', 1]])
+  assert.deepEqual(runHours(run, null), [
+    { id: 'main', tone: 'info', text: 'Đường chính: đã dùng 6 giờ; các bước khai 8 giờ; đang kiểm luồng nên chưa so được với thời hạn' },
+    { id: 'branch', tone: 'info', text: 'Khi xác minh: thêm 1 giờ; đang kiểm luồng nên chưa so được với giới hạn' },
+  ])
+  assert.deepEqual(runHours(run, null, { failed: true }), [
+    { id: 'main', tone: 'info', text: 'Đường chính: đã dùng 6 giờ; các bước khai 8 giờ; chưa kiểm được luồng nên chưa so được với thời hạn' },
+    { id: 'branch', tone: 'info', text: 'Khi xác minh: thêm 1 giờ; chưa kiểm được luồng nên chưa so được với giới hạn' },
+  ])
 })
 
 test('sampleValues fills every field by type, the holder fields with the sample person', () => {

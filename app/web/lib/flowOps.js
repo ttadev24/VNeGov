@@ -24,7 +24,7 @@ import { withOptional } from './workshopFlow.js'
 export const STEP_CODE = /^[a-z][a-z0-9-]{0,39}$/
 export const RESERVED_STEPS = ['supplement', 'ai-notes', 'issue', 'xac-minh', 'start', 'end-approved', 'end-rejected']
 export const RESERVED_PREFIX = 'svc-'
-const xmlChars = (v) => String(v).replace(/[^\t\n\r -퟿-�\u{10000}-\u{10FFFF}]/gu, '')
+const xmlChars = (v) => String(v).replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
 
 // Same as app/server/layers.js MAX_STEPS and MAX_NAME: change both together.
 export const MAX_STEPS = 12
