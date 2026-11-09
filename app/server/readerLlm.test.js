@@ -19,6 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { HttpError } from './forms.js'
 import { createQueue, BUSY_MESSAGE } from './llmQueue.js'
 import { ReadError, readMessage } from './readErrors.js'
 import { createReaderChat, readerConfig } from './readerLlm.js'
@@ -109,6 +110,14 @@ test('readerConfig falls back on empty or invalid values', () => {
   assert.equal(c.base, 'http://x:1')
   assert.equal(c.context, 8192)
   assert.deepEqual(readerConfig({ READER_TIMEOUT_SECONDS: '0', READER_CONCURRENCY: '-2', READER_MAX_CHARS: '' }), readerConfig({}))
+  assert.deepEqual(readerConfig({ READER_TIMEOUT_SECONDS: '0.5', READER_CONCURRENCY: '0.9', READER_CONTEXT: 'Infinity', MAX_DOC_PAGES: '1e400' }), readerConfig({}))
+})
+
+test('readerConfig rounds fractions down, so a fractional concurrency cannot run an extra job', () => {
+  const c = readerConfig({ READER_CONCURRENCY: '1.5', READER_CONTEXT: '8192.7', READER_TIMEOUT_SECONDS: '90.9' })
+  assert.equal(c.concurrency, 1)
+  assert.equal(c.context, 8192)
+  assert.equal(c.timeoutMs, 90_000)
 })
 
 test('readerConfig defaults and explicit values', () => {
@@ -185,4 +194,63 @@ test('an error thrown by onContent passes through unchanged and ends the request
   const chat = createReaderChat({ fetch: ollama.fetch, config: config() })
   await assert.rejects(chat(messages, { schema, onContent: () => { throw scannerError } }), (err) => err === scannerError)
   assert.ok(ollama.calls[0].init.signal.aborted)
+})
+
+test('a line that is not JSON leaves no model output in the error cause', async () => {
+  // V8 quotes the start of a bad input in its SyntaxError message, which here would be document text.
+  for (const line of ['Nguyễn Văn A, CCCD 079123456789\n', '{"message":{"content":"Nguyễn Văn A, CCCD 079\n']) {
+    const ollama = fakeOllama(streamReply(line))
+    await assert.rejects(createReaderChat({ fetch: ollama.fetch, config: config() })(messages, { schema }), (err) => {
+      readError('ai-unavailable')(err)
+      assert.doesNotMatch(`${err.message} ${err.cause?.message} ${err.cause?.stack}`, /Nguyễn|079|position/)
+      return true
+    })
+  }
+})
+
+test('only the queue 503 is busy; an error that merely reads like it passes through', async () => {
+  const busyQueue = () => Promise.reject(new HttpError(503, 'đầy'))
+  await assert.rejects(createReaderChat({ fetch: fakeOllama().fetch, config: config(), queue: busyQueue })(messages, { schema }), readError('busy'))
+  const lookalike = new Error(BUSY_MESSAGE)
+  const oddQueue = () => Promise.reject(lookalike)
+  await assert.rejects(createReaderChat({ fetch: fakeOllama().fetch, config: config(), queue: oddQueue })(messages, { schema }), (err) => err === lookalike)
+})
+
+test('aborting a call that waits in the queue frees its place and never reaches Ollama', async () => {
+  const ollama = fakeOllama(streamReply(ndjson([piece('{"buoc":[')]), { open: true }), okReply())
+  const chat = createReaderChat({ fetch: ollama.fetch, config: config(), queue: createQueue(1, 1, 30_000) })
+  const first = new AbortController()
+  const running = chat(messages, { schema, signal: first.signal })
+  const waiter = new AbortController()
+  const waiting = chat(messages, { schema, signal: waiter.signal })
+  waiter.abort()
+  await assert.rejects(waiting, abortError)
+  // The single waiting place is free again, so this call queues instead of being busy.
+  const next = chat(messages, { schema })
+  first.abort()
+  await assert.rejects(running, abortError)
+  assert.equal((await next).content, PIECES.join(''))
+  assert.equal(ollama.calls.length, 2)
+})
+
+test('a server that never sends headers is cut by the timeout and the next call runs', async () => {
+  const silent = (signal) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
+  const ollama = fakeOllama(silent, okReply())
+  const chat = createReaderChat({ fetch: ollama.fetch, config: config({ timeoutMs: 50, concurrency: 1 }) })
+  await assert.rejects(chat(messages, { schema }), readError('ai-timeout', { seconds: 0.05 }))
+  assert.equal((await chat(messages, { schema })).content, PIECES.join(''))
+})
+
+test('a done line without prompt_eval_count is accepted', async () => {
+  const ollama = fakeOllama(okReply([piece('{"buoc":[]}'), done({ prompt_eval_count: undefined, eval_count: undefined })]))
+  const result = await createReaderChat({ fetch: ollama.fetch, config: config() })(messages, { schema })
+  assert.equal(result.content, '{"buoc":[]}')
+  assert.equal(result.promptTokens, null)
+  assert.equal(result.evalTokens, null)
+})
+
+test('blank lines before and between lines are skipped', async () => {
+  const ollama = fakeOllama(streamReply('\n\n \n' + ndjson([piece('{"buoc":')]) + '\n\r\n' + ndjson([piece('[]}'), done()])))
+  const result = await createReaderChat({ fetch: ollama.fetch, config: config() })(messages, { schema })
+  assert.equal(result.content, '{"buoc":[]}')
 })

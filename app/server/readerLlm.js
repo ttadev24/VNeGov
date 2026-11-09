@@ -17,14 +17,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { createQueue, BUSY_MESSAGE } from './llmQueue.js'
+import { HttpError } from './forms.js'
+import { createQueue } from './llmQueue.js'
 import { ReadError } from './readErrors.js'
 
 // Ollama cuts a prompt longer than num_ctx without any error, so a prompt that nearly fills the window was probably cut.
 const OVERFLOW_SHARE = 0.98
 
-// Compose passes unset variables as empty strings, so anything that is not a positive number takes the default.
-const positive = (value, fallback) => (Number(value) > 0 ? Number(value) : fallback)
+// Compose passes unset variables as empty strings, so anything that is not a whole number of at least 1 takes the default.
+// Fractions round down: a concurrency of 1.5 would otherwise let the queue run two jobs.
+const positive = (value, fallback) => {
+  const n = Math.floor(Number(value))
+  return Number.isSafeInteger(n) && n >= 1 ? n : fallback
+}
 
 export function readerConfig(env = process.env) {
   return {
@@ -41,6 +46,15 @@ export function readerConfig(env = process.env) {
 
 const unavailable = (cause) => Object.assign(new ReadError('ai-unavailable'), { cause })
 
+// The SyntaxError message quotes the start of the bad line, which is model output built from the document.
+const parseLine = (line) => {
+  try {
+    return JSON.parse(line)
+  } catch {
+    throw new Error('Ollama sent a line that is not JSON')
+  }
+}
+
 /** Yields one parsed object per NDJSON line; a read or parse failure goes through `fail`. */
 async function* ndjsonLines(body, fail) {
   const decoder = new TextDecoder()
@@ -52,11 +66,11 @@ async function* ndjsonLines(body, fail) {
       while ((nl = buffer.indexOf('\n')) >= 0) {
         const line = buffer.slice(0, nl).trim()
         buffer = buffer.slice(nl + 1)
-        if (line) yield JSON.parse(line)
+        if (line) yield parseLine(line)
       }
     }
     const rest = (buffer + decoder.decode()).trim()
-    if (rest) yield JSON.parse(rest)
+    if (rest) yield parseLine(rest)
   } catch (err) {
     throw fail(err)
   }
@@ -111,7 +125,7 @@ export function createReaderChat({ fetch = globalThis.fetch, config = readerConf
       if (!final) throw unavailable(new Error('Ollama stream ended without a done line'))
       if (final.prompt_eval_count >= OVERFLOW_SHARE * config.context || final.done_reason === 'length') throw new ReadError('too-long')
       return {
-        content, promptTokens: final.prompt_eval_count, evalTokens: final.eval_count, doneReason: final.done_reason,
+        content, promptTokens: final.prompt_eval_count ?? null, evalTokens: final.eval_count ?? null, doneReason: final.done_reason,
         model: config.model, seconds: Math.round((performance.now() - started) / 100) / 10,
       }
     } finally {
@@ -122,7 +136,7 @@ export function createReaderChat({ fetch = globalThis.fetch, config = readerConf
     try {
       return await queue(() => read(messages, { schema, signal, onContent }), { signal })
     } catch (err) {
-      if (!(err instanceof ReadError) && err.message === BUSY_MESSAGE) throw new ReadError('busy')
+      if (err instanceof HttpError && err.status === 503) throw new ReadError('busy')
       throw err
     }
   }
