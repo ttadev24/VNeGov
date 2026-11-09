@@ -12,6 +12,9 @@
       { "name": "designer", "description": "Quản trị quy trình dịch vụ công" }
     ]
   },
+  "groups": [
+    { "name": "khach", "realmRoles": ["citizen"] }
+  ],
   "clients": [
     {
       "clientId": "vnegov-web",

@@ -78,12 +78,11 @@ export function createGuestAdmin({ secret, fetch = globalThis.fetch, keycloak = 
     },
     async create({ username, password, expiresAt }) {
       const res = await call('POST', '/users', {
-        body: { username, enabled: true, attributes: { expires_at: [expiresAt] }, credentials: [{ type: 'password', value: password, temporary: false }] },
+        // The khach group carries the citizen role (realm file); one call, so a failure leaves no half-made user.
+        body: { username, enabled: true, groups: ['/khach'], attributes: { expires_at: [expiresAt] }, credentials: [{ type: 'password', value: password, temporary: false }] },
       })
       const id = res.headers.get('location')?.split('/').pop()
       if (!id) throw new Error('Keycloak did not say which user it made')
-      const role = await (await call('GET', '/roles/citizen')).json()
-      await call('POST', `/users/${encodeURIComponent(id)}/role-mappings/realm`, { body: [{ id: role.id, name: role.name }] })
       return id
     },
     async signIn(username, password) {

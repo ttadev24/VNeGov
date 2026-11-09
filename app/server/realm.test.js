@@ -36,6 +36,7 @@ for (const file of ['realm-vnegov.json', 'realm-dong-nai.json']) {
     const account = r.users.find((u) => u.serviceAccountClientId === 'vnegov-guest')
     assert.deepEqual(account.clientRoles, { 'realm-management': ['manage-users', 'view-users'] })
     assert.ok(!r.users.some((u) => u.serviceAccountClientId === 'vnegov-bff' && u.clientRoles?.['realm-management']), 'vnegov-bff gains no admin role')
+    assert.deepEqual(r.groups?.find((g) => g.name === 'khach')?.realmRoles, ['citizen'], 'guests get citizen through the khach group')
   })
 
   test(`${file}: the user profile keeps attributes it does not declare, such as expires_at`, { skip }, () => {

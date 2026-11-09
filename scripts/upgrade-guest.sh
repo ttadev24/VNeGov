@@ -38,6 +38,13 @@ if [ -z "$(kc "$KCADM get clients -r vnegov -q clientId=vnegov-guest --fields id
   echo "keycloak: added client vnegov-guest"
   changed=1
 fi
+# Guests are made in the khach group, which carries the citizen role (vnegov-guest cannot read realm roles itself).
+if [ -z "$(kc "$KCADM get groups -r vnegov -q search=khach -q exact=true --fields id --format csv --noquotes")" ]; then
+  kc "$KCADM create groups -r vnegov -s name=khach >/dev/null 2>&1"
+  kc "$KCADM add-roles -r vnegov --gname khach --rolename citizen"
+  echo "keycloak: added group khach with the citizen role"
+  changed=1
+fi
 # Keycloak 26 drops attributes the user profile does not declare; guests need expires_at kept.
 profile=$(kc "$KCADM get users/profile -r vnegov")
 if [ "$(jq -r '.unmanagedAttributePolicy // ""' <<<"$profile")" != ADMIN_EDIT ]; then

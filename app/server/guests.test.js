@@ -80,19 +80,17 @@ test('the admin client signs in as vnegov-guest once and reuses the token', asyn
   assert.equal(counts[0].headers.Authorization, 'Bearer svc')
 })
 
-test('create makes the user with its expiry and password, then gives it the citizen role', async () => {
+test('create makes the user in the khach group, with its expiry and password, in one call', async () => {
   const kc = fakeKeycloak({
     ...serviceToken,
-    [`POST ${ADMIN}/users/u1/role-mappings/realm`]: () => ({ status: 204 }),
     [`POST ${ADMIN}/users`]: () => ({ status: 201, headers: { Location: `http://kc${ADMIN}/users/u1` } }),
-    [`GET ${ADMIN}/roles/citizen`]: () => ({ json: { id: 'r1', name: 'citizen' } }),
   })
   const admin = createGuestAdmin({ secret: 's', fetch: kc.fetch, keycloak: 'http://kc' })
   assert.equal(await admin.create({ username: 'khach-ab12cd34', password: 'pw', expiresAt: '2026-11-10T00:00:00.000Z' }), 'u1')
   const made = JSON.parse(kc.calls.find((c) => c.method === 'POST' && c.path === `${ADMIN}/users`).body)
-  assert.deepEqual(made, { username: 'khach-ab12cd34', enabled: true, attributes: { expires_at: ['2026-11-10T00:00:00.000Z'] }, credentials: [{ type: 'password', value: 'pw', temporary: false }] })
-  const mapped = JSON.parse(kc.calls.find((c) => c.path === `${ADMIN}/users/u1/role-mappings/realm`).body)
-  assert.deepEqual(mapped, [{ id: 'r1', name: 'citizen' }])
+  assert.deepEqual(made, { username: 'khach-ab12cd34', enabled: true, groups: ['/khach'], attributes: { expires_at: ['2026-11-10T00:00:00.000Z'] }, credentials: [{ type: 'password', value: 'pw', temporary: false }] })
+  // The citizen role comes with the group: reading a realm role needs view-realm, which vnegov-guest does not have.
+  assert.ok(!kc.calls.some((c) => c.path.includes('/roles/') || c.path.includes('role-mappings')))
 })
 
 test('signIn uses the password grant of vnegov-web with offline access', async () => {

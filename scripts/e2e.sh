@@ -402,11 +402,12 @@ done
 check "pki: province CA is kept across a restart" "$serial_before" "$(openssl x509 -in "$pki_dir/tinh2.pem" -noout -serial)"
 
 # Guest accounts: a session from one click, three cases at most, then the sweep removes everything once it expires.
+claims() { local p; p=$(cut -d. -f2 <<<"$1" | tr '_-' '/+'); while [ $((${#p} % 4)) -ne 0 ]; do p="$p="; done; base64 -d <<<"$p"; } # JWT payload
 guest=$(curl -s -X POST "$PUB/public/guest")
 gtoken=$(jq -r .token <<<"$guest")
-gname=$(cut -d. -f2 <<<"$gtoken" | tr '_-' '/+' | base64 -d 2>/dev/null | jq -r .preferred_username)
+gname=$(claims "$gtoken" | jq -r .preferred_username)
 check "guest: a session is handed out" true "$([[ $gname =~ ^khach-[a-z0-9]{8}$ ]] && echo true || echo false)"
-check "guest: the refresh token is an offline one" Offline "$(jq -r .refreshToken <<<"$guest" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq -r .typ)"
+check "guest: the refresh token is an offline one" Offline "$(claims "$(jq -r .refreshToken <<<"$guest")" | jq -r .typ)"
 check "guest: holds the citizen role" true "$(curl -s -H "Authorization: Bearer $gtoken" "$APP/me" | jq '.roles | index("citizen") != null')"
 gfile() { curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $gtoken" -H 'Content-Type: application/json' \
   -d "{\"serviceCode\":\"1.004873\",\"wardCode\":\"26740\",\"values\":$(values_of 1.004873 "Khách Thử")}" "$APP/requests"; }
