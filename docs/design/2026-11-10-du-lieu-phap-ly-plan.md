@@ -55,7 +55,7 @@ Các đầu vào mà thiết kế ngụ ý nhưng ít test nào chạm, kèm tá
 
 ---
 
-### Tác vụ 1: chốt chặn hiệu lực theo ngày
+### Task 1: chốt chặn hiệu lực theo ngày
 
 **Tệp:**
 - Tạo: `app/server/lawTime.js`, `app/server/lawTime.test.js`
@@ -84,7 +84,7 @@ Các đầu vào mà thiết kế ngụ ý nhưng ít test nào chạm, kèm tá
 
 ---
 
-### Tác vụ 2: Luật Hộ tịch 03/2026/QH16
+### Task 2: Luật Hộ tịch 03/2026/QH16
 
 **Tệp:**
 - Tạo: `app/data/laws/luat-ho-tich-2026.json`
@@ -103,7 +103,7 @@ Các đầu vào mà thiết kế ngụ ý nhưng ít test nào chạm, kèm tá
 
 ---
 
-### Tác vụ 3: TT 281/2016/TT-BTC và TT 85/2019/TT-BTC
+### Task 3: TT 281/2016/TT-BTC và TT 85/2019/TT-BTC
 
 **Tệp:**
 - Tạo: `app/data/laws/tt-281-2016-btc.json`, `app/data/laws/tt-85-2019-btc.json`
@@ -117,7 +117,7 @@ Các đầu vào mà thiết kế ngụ ý nhưng ít test nào chạm, kèm tá
 
 ---
 
-### Tác vụ 4: thủ tục 2.000635 (chỉ-quốc-gia, ảnh chụp, bản phát hành)
+### Task 4: thủ tục 2.000635 (chỉ-quốc-gia, ảnh chụp, bản phát hành)
 
 **Tệp:**
 - Tạo: `app/data/national/services/2.000635.jsonld`, `app/data/snapshots/services/2.000635.jsonld`
@@ -140,7 +140,7 @@ Các đầu vào mà thiết kế ngụ ý nhưng ít test nào chạm, kèm tá
 
 ---
 
-### Tác vụ 5: bảng đối chiếu Luật Hộ tịch 2014 → 2026
+### Task 5: bảng đối chiếu Luật Hộ tịch 2014 → 2026
 
 **Tệp:**
 - Tạo: `app/data/crosswalk/luat-ho-tich-2014-2026.json`, `app/server/crosswalk.js`, `app/server/crosswalk.test.js`
@@ -157,7 +157,7 @@ Các đầu vào mà thiết kế ngụ ý nhưng ít test nào chạm, kèm tá
 
 ---
 
-### Tác vụ 6: quy trình nội bộ TP.HCM (QĐ 3424)
+### Task 6: quy trình nội bộ TP.HCM (QĐ 3424)
 
 **Tệp:**
 - Tạo: `scripts/build-qtnb.py`, `app/data/qtnb/hcm-3424.json`, `app/server/qtnb.js`, `app/server/qtnb.test.js`
@@ -179,7 +179,7 @@ Các đầu vào mà thiết kế ngụ ý nhưng ít test nào chạm, kèm tá
 
 ---
 
-### Tác vụ 7: so sánh quy trình nội bộ 2.000635 giữa các tỉnh
+### Task 7: so sánh quy trình nội bộ 2.000635 giữa các tỉnh
 
 **Tệp:**
 - Tạo: `app/data/qtnb/2.000635-cac-tinh.json`
@@ -193,7 +193,7 @@ Các đầu vào mà thiết kế ngụ ý nhưng ít test nào chạm, kèm tá
 
 ---
 
-### Tác vụ 8: sổ bằng chứng, tuyến `/public/evidence`, danh sách cần xác minh
+### Task 8: sổ bằng chứng, tuyến `/public/evidence`, danh sách cần xác minh
 
 **Tệp:**
 - Tạo: `app/data/evidence/evidence.json`, `app/server/evidence.js`, `app/server/evidence.test.js`, `docs/du-lieu-can-xac-minh.md`
@@ -214,7 +214,7 @@ Các đầu vào mà thiết kế ngụ ý nhưng ít test nào chạm, kèm tá
 
 ---
 
-### Tác vụ 9: trang `/nguon`
+### Task 9: trang `/nguon`
 
 **Tệp:**
 - Sửa trước: `DESIGN.md` (mô tả trang, chip mức kiểm, dải «chưa có người rà», bảng so sánh)
@@ -230,7 +230,7 @@ Các đầu vào mà thiết kế ngụ ý nhưng ít test nào chạm, kèm tá
 
 ---
 
-### Tác vụ 10: cảnh báo «chưa có hiệu lực» ở Kho và Xưởng
+### Task 10: cảnh báo «chưa có hiệu lực» ở Kho và Xưởng
 
 **Tệp:**
 - Sửa trước: `DESIGN.md` (chip và dòng cảnh báo)
@@ -242,7 +242,7 @@ Các đầu vào mà thiết kế ngụ ý nhưng ít test nào chạm, kèm tá
 
 ---
 
-### Tác vụ 11: tài liệu, khai báo nguồn, giấy phép
+### Task 11: tài liệu, khai báo nguồn, giấy phép
 
 **Tệp:** `app/data/README.md`, `README.md`, `CHANGELOG.md`, `COPYRIGHT.md`, `docs/guides/them-quy-trinh.md`, `docs/architecture.md`, `REUSE.toml` (chỉ khi cần)
 
@@ -257,7 +257,7 @@ Các đầu vào mà thiết kế ngụ ý nhưng ít test nào chạm, kèm tá
 
 ---
 
-### Tác vụ 12: khối e2e M06 và chạy trên hcm
+### Task 12: khối e2e M06 và chạy trên hcm
 
 **Tệp:** `scripts/e2e.sh` (một khối mới trước dòng `exit $fail`, cùng kiểu các khối cũ)
 
