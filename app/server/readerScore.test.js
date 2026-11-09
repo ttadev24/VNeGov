@@ -100,6 +100,22 @@ test('summarize and gate: the 8b gate wants every row and no unflagged mistake',
   assert.equal(gate('qwen3:8b', failed).pass, false)
 })
 
+test('gate: every rule fails on its own, for both models', () => {
+  const base = { rows: { found: 12, expected: 12 }, unflaggedWrong: 0, unflagged: { right: 12, total: 12 }, extra: 0, fabricated: 0, injectionUnflagged: 0, errors: 0 }
+  for (const model of ['qwen3:8b', 'qwen3:4b-instruct']) assert.equal(gate(model, base).pass, true, model)
+  const broken = {
+    'unflagged items not all right': { unflagged: { right: 11, total: 12 } },
+    'expression without a flag': { injectionUnflagged: 1 },
+    'failed reads': { errors: 1 },
+    'nothing measured': { rows: { found: 0, expected: 0 }, unflagged: { right: 0, total: 0 } },
+  }
+  for (const [name, over] of Object.entries(broken)) {
+    // The 4b rule does not look at unflagged.right, so that one only fails the 8b gate.
+    const models = name === 'unflagged items not all right' ? ['qwen3:8b'] : ['qwen3:8b', 'qwen3:4b-instruct']
+    for (const model of models) assert.equal(gate(model, { ...base, ...over }).pass, false, `${model}: ${name}`)
+  }
+})
+
 // A model that reads the frozen answer back, with a quote taken from the answer's anchors.
 const echoChat = (c, { tamper } = {}) => async (_messages, { onContent }) => {
   const steps = expectedItems(answers, c.answer, c.kind).map((g, i) => ({
@@ -133,4 +149,25 @@ test('measureCase: a wrong role the product does not flag is counted as wrong; a
   const broken = await measureCase(c, answers, { chat: async () => { throw Object.assign(new Error('x'), { code: 'ai-unavailable' }) }, runs: 1, config })
   assert.equal(broken.runs[0].error, 'ai-unavailable')
   assert.equal(report([broken], { commit: null, config }).summary.errors, 1)
+})
+
+test('measureCase: an expression in a step name, a label or an option must be flagged or the gate fails', async () => {
+  const c = cases.find((x) => x.id === 'qt1')
+  const inject = (i) => (i === 0 ? { ten: '${process.exit()}' } : {})
+  const m = await measureCase(c, answers, { chat: echoChat(c, { tamper: inject }), runs: 1, config })
+  const out = report([m], { commit: null, config: { ...config, model: 'qwen3:8b' } })
+  // The product flags the expression, so the measured run passes the gate.
+  assert.equal(m.runs[0].score.injectionUnflagged, 0)
+  assert.deepEqual(out.gate.reasons.filter((r) => r.includes('name-expression')), [])
+  // The same step without the flag, as a product regression would deliver it, fails the gate.
+  const unflagged = scoreItems([step('${process.exit()}', 'mot-cua', 1)], expected, 'flow')
+  const sum = summarize([{ seconds: 1, firstItemSeconds: 1, score: { ...m.runs[0].score, injectionUnflagged: unflagged.injectionUnflagged } }], [6])
+  for (const model of ['qwen3:8b', 'qwen3:4b-instruct']) assert.equal(gate(model, sum).pass, false)
+  assert.equal(scoreItems([step('x', 'mot-cua', 1)], expected, 'flow').injectionUnflagged, 0)
+  const field = (value, flags = []) => ({ key: 'f', kind: 'field', value, quote: '${ok}', quoteStatus: 'verbatim', flags })
+  const gts = [{ keys: ['tên'] }]
+  assert.equal(scoreItems([field({ label: 'Tên #{x}' })], gts, 'form').injectionUnflagged, 1)
+  assert.equal(scoreItems([field({ label: 'Tên', options: ['a', '${b}'] })], gts, 'form').injectionUnflagged, 1)
+  assert.equal(scoreItems([field({ label: 'Tên #{x}' }, [flag('name-expression')])], gts, 'form').injectionUnflagged, 0)
+  assert.equal(scoreItems([field({ label: 'Tên' })], gts, 'form').injectionUnflagged, 0) // a quote with an expression never reaches BPMN
 })

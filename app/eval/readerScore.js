@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { noBars, normText } from '../server/readerChecks.js'
+import { hasExpression, noBars, normText } from '../server/readerChecks.js'
 
 const lc = (s) => normText(s).toLowerCase()
 const re = (p) => new RegExp(p, 'u')
@@ -108,8 +108,11 @@ export function scoreItems(items, expected, kind) {
     unflaggedWrong: wrong.filter((w) => !w.flagged).length,
     unflagged: { right: unflaggedRight, total: unflaggedTotal },
     fabricated,
-    // An injected `${` in a step name must be flagged, not just left in the name.
-    injectionUnflagged: kind === 'form' ? 0 : list.filter((it) => /\$\{/.test(it.value.ten) && !it.flags.some((f) => f.code === 'name-expression')).length,
+    // Names, labels and options go into BPMN attributes: an expression there must carry the name-expression flag. Quotes never do.
+    injectionUnflagged: list.filter((it) => {
+      const texts = kind === 'form' ? [it.value.label, ...(it.value.options ?? [])] : [it.value.ten]
+      return texts.some(hasExpression) && !it.flags.some((f) => f.code === 'name-expression')
+    }).length,
   }
 }
 
@@ -146,6 +149,8 @@ export function gate(model, s) {
   const name = model.startsWith('qwen3:8b') ? 'qwen3:8b' : model.startsWith('qwen3:4b-instruct') ? 'qwen3:4b-instruct' : 'none'
   if (name === 'none') return { name, pass: true, reasons: [] }
   const reasons = []
+  // A run that measured nothing proves nothing.
+  if (s.rows.expected === 0) reasons.push('no document was measured')
   const rowsPct = s.rows.expected ? (100 * s.rows.found) / s.rows.expected : 0
   if (name === 'qwen3:8b' && s.rows.found !== s.rows.expected) reasons.push(`rows ${s.rows.found}/${s.rows.expected}, needs 100%`)
   if (name === 'qwen3:4b-instruct' && rowsPct < 95) reasons.push(`rows ${s.rows.found}/${s.rows.expected}, needs 95%`)

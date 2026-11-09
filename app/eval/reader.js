@@ -77,6 +77,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   } else {
     const config = readerConfig()
     const runs = Math.max(1, Math.floor(Number(process.env.EVAL_RUNS)) || 3)
+    say(`Reading with ${config.model} at ${config.base}, context ${config.context}, ${runs} run(s) per document`)
     const answers = JSON.parse(read('docs/answers.json'))
     const caseList = JSON.parse(read('reader-cases.json'))
     const cases = []
@@ -90,5 +91,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const out = report(cases, { commit: process.env.EVAL_COMMIT ?? null, config })
     say(`\n${out.model}: rows ${out.summary.rows.found}/${out.summary.rows.expected}, unflagged wrong ${out.summary.unflaggedWrong}, gate ${out.gate.name} ${out.gate.pass ? 'PASS' : `FAIL (${out.gate.reasons.join('; ')})`}`)
     process.stdout.write(JSON.stringify(out, null, 2) + '\n')
+    // 3 is a failed gate; any other non-zero code is a crash, so the script can tell them apart.
+    if (!out.gate.pass) process.exitCode = 3
   }
 }
