@@ -21,9 +21,25 @@
 import { useEffect, useRef } from 'react'
 import { fmtDate } from '../../../lib/helpers.js'
 
-// The confirmation takes the place of the buttons, so a question is answered before anything else is pressed.
+/**
+ * The confirmation takes the place of the buttons, so a question is answered before anything else is pressed. Its
+ * opener disappears with it, so focus is moved by hand both ways; and while an action runs the buttons are only
+ * aria-disabled, because a disabled button cannot hold focus and «Xuất bản» keeps it through a publish.
+ */
 export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNow, close, back, saveDraft }) {
   const foot = useRef(null)
+  const safe = useRef(null)
+  const publishButton = useRef(null)
+  const backButton = useRef(null)
+  const shown = useRef(null)
+  useEffect(() => {
+    const was = shown.current
+    shown.current = asking
+    if (asking) safe.current.focus()
+    else if (was) (was === 'publish' ? publishButton : backButton).current?.focus()
+  }, [asking])
+  const idle = (action) => () => { if (!busy) action() }
+  const off = busy ? { 'aria-disabled': true } : {}
   // The height wraps at phone widths and grows with the confirmation, and the page's scroll padding and the reading
   // panes must clear it (WCAG 2.4.11), so it is measured rather than guessed.
   useEffect(() => {
@@ -38,7 +54,8 @@ export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNo
   return (
     <div ref={foot} className="workshop-foot">
       {asking ? (
-        <div className="confirm" role="alertdialog" aria-labelledby="h-confirm">
+        <div className="confirm" role="alertdialog" aria-labelledby="h-confirm"
+          onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { e.preventDefault(); setAsking(null) } }}>
           <p id="h-confirm">{asking === 'publish' ? 'Xuất bản thủ tục cho người dân?' : 'Bỏ các thay đổi chưa lưu?'}</p>
           {asking === 'publish' && (
             <small>
@@ -56,18 +73,18 @@ export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNo
             </small>
           )}
           <div className="choices">
-            <button type="button" className="secondary" onClick={() => setAsking(null)}>{asking === 'publish' ? 'Hủy' : 'Tiếp tục sửa'}</button>
+            <button ref={safe} type="button" className="secondary" onClick={() => setAsking(null)}>{asking === 'publish' ? 'Hủy' : 'Tiếp tục sửa'}</button>
             {asking === 'publish'
-              ? <button type="button" className="primary" disabled={!!busy} onClick={publishNow}>Xuất bản</button>
+              ? <button type="button" className="primary" {...off} onClick={idle(publishNow)}>Xuất bản</button>
               : <button type="button" className="primary" onClick={close}>Bỏ thay đổi</button>}
           </div>
         </div>
       ) : (
         <div className="actions">
-          <button type="button" className="link" disabled={!!busy} onClick={back}>Quay lại danh sách</button>
+          <button ref={backButton} type="button" className="link" {...off} onClick={idle(back)}>Quay lại danh sách</button>
           <div className="choices">
-            <button type="button" className="secondary" disabled={!!busy} onClick={() => saveDraft()}>Lưu nháp</button>
-            <button type="button" className="primary" disabled={!!busy} onClick={() => setAsking('publish')}>Xuất bản</button>
+            <button type="button" className="secondary" {...off} onClick={idle(() => saveDraft())}>Lưu nháp</button>
+            <button ref={publishButton} type="button" className="primary" {...off} onClick={idle(() => setAsking('publish'))}>Xuất bản</button>
           </div>
         </div>
       )}

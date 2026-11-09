@@ -221,7 +221,11 @@ export default function DesignerPage() {
     setReading(kind)
   }
 
+  // Leaving unmounts the whole workshop, the pressed button with it: focus goes to the row just left, or the heading.
+  const heading = useRef(null)
+  const listFocus = useRef(null)
   function close() {
+    listFocus.current = s?.identifier ?? ''
     setS(null)
     setErrors([])
     setAsking(null)
@@ -230,6 +234,12 @@ export default function DesignerPage() {
     loadReadings(null)
   }
   const back = () => (dirty ? setAsking('discard') : close())
+  useEffect(() => {
+    if (s !== null || listFocus.current === null) return
+    const left = document.getElementById(`d-row-${listFocus.current}`)
+    listFocus.current = null
+    ;(left && !left.disabled ? left : heading.current).focus()
+  }, [s])
 
   useEffect(() => {
     if (kc.authenticated) run('Đang tải…', async () => setRows(await api('/designer/services')))
@@ -237,7 +247,7 @@ export default function DesignerPage() {
 
   return (
     <section aria-labelledby="h-designer">
-      <h2 id="h-designer">Thiết kế thủ tục</h2>
+      <h2 id="h-designer" ref={heading} tabIndex={-1}>Thiết kế thủ tục</h2>
       {!kc.authenticated ? (
         <p>Đăng nhập bằng tài khoản quản trị quy trình. <button type="button" className="link" onClick={() => login()}>Đăng nhập</button></p>
       ) : (
@@ -391,7 +401,7 @@ export default function DesignerPage() {
             <>
               <p><button type="button" className="primary" onClick={() => edit(null)}>Thêm thủ tục mới</button></p>
               {rows.map((r) => (
-                <button key={r.code} type="button" className="row as-button" data-domain={domainOf(r.code, (r.draft ?? r.jsonld)?.name ?? r.name)} disabled={!!busy} onClick={() => edit(r)}>
+                <button key={r.code} id={`d-row-${r.code}`} type="button" className="row as-button" data-domain={domainOf(r.code, (r.draft ?? r.jsonld)?.name ?? r.name)} disabled={!!busy} onClick={() => edit(r)}>
                   <div>
                     <p className="doc-meta">{r.code} · sửa ngày {fmtDate(r.updated_at)} bởi {r.updated_by ?? '—'}</p>
                     <h3>{(r.draft ?? r.jsonld)?.name ?? r.name}</h3>

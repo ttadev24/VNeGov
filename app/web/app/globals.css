@@ -461,6 +461,8 @@ summary { cursor: pointer; }
 .workshop-foot > * { flex: 1; min-width: 0; }
 .workshop-foot .actions { flex-wrap: wrap; margin: 0; padding: 0; border: 0; }
 .workshop-foot .confirm { margin: 0.25rem 0; }
+/* aria-disabled, not disabled, so focus can stay on a footer button while an action runs; no hover lift either. */
+.workshop-foot button[aria-disabled='true'] { opacity: 0.5; box-shadow: none; pointer-events: none; }
 @media (max-width: 1023px) {
   :root:has(.workshop-foot) { --foot-h: 9rem; }
   .workshop-foot .link { display: inline-flex; align-items: center; min-height: 44px; }
