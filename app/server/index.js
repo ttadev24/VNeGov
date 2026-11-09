@@ -48,6 +48,7 @@ import documentRoutes from './routes/documents.js'
 import idRoutes from './routes/id.js'
 import designerRoutes from './routes/designer.js'
 import packageRoutes from './routes/packages.js'
+import readingRoutes from './routes/readings.js'
 import pkiRoutes from './routes/pki.js'
 import { vaultFromEnv } from './vault.js'
 import { loadSecrets } from './secrets.js'
@@ -56,6 +57,7 @@ import { ensurePki, renewPublisher } from './pki.js'
 import { LIMITS } from './package.js'
 import { createSources } from './sources.js'
 import { createPackageStore } from './packageStore.js'
+import { readerChat, readerConfig } from './readerLlm.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const MAX_UPLOAD = 10 * 1024 * 1024
@@ -113,7 +115,7 @@ export async function buildApp(deps = {}) {
   app.decorate('packageStore', store)
   app.decorate('packageSources', sources)
   app.decorate('pki', null) // set by waitForPlatform once the certificate tree exists
-  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer: deps.signer ?? createSigner(), sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now }
+  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer: deps.signer ?? createSigner(), sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig() }
   app.register(publicRoutes, ctx)
   app.register(voiceRoutes, ctx)
   app.register(requestRoutes, ctx)
@@ -122,6 +124,7 @@ export async function buildApp(deps = {}) {
   app.register(idRoutes, ctx)
   app.register(designerRoutes, ctx)
   app.register(packageRoutes, ctx)
+  app.register(readingRoutes, ctx)
   app.register(pkiRoutes, { fetch: deps.fetch })
 
   app.register(fastifyStatic, { root: join(ROOT, 'web/out') })
