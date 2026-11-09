@@ -115,6 +115,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   --radius-hero: 1.5rem;   /* 24px: heroes, panels, large buttons */
   --radius-pill: 9999px;   /* search, chips, tabs on phones */
   --space: 0.25rem;        /* all spacing is a multiple of 4px */
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --reveal: 450ms;
 }
 
 /* Procedure families: pastel tile, dark text on it (AA), an accent and an icon. */
@@ -552,7 +554,7 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 
 /* 3D character (DESIGN.md: one card for the page; a strip above the question box on phones, a sticky right column from 1024px) */
 .ask-layout { display: grid; grid-template-columns: minmax(0, 1fr); }
-.character-card { display: flex; align-items: center; gap: calc(var(--space) * 3); height: 132px; margin: 0 0 calc(var(--space) * 3); padding: calc(var(--space) * 3); background: var(--gradient-hero); border: 2px solid var(--ink-200); border-bottom-width: 5px; border-radius: var(--radius-card); }
+.character-card { display: flex; align-items: center; gap: calc(var(--space) * 3); min-height: 132px; margin: 0 0 calc(var(--space) * 3); padding: calc(var(--space) * 3); background: var(--gradient-hero); border: 2px solid var(--ink-200); border-bottom-width: 5px; border-radius: var(--radius-card); }
 .character-stage { position: relative; flex: none; width: 104px; height: 104px; }
 .character-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity var(--reveal) var(--ease-spring); }
 .character-stage canvas.on { opacity: 1; }

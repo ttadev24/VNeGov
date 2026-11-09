@@ -139,6 +139,7 @@ export function createCharacter(canvas, { colors, level }) {
       renderer.setSize(width, height, false)
       camera.aspect = width / height
       camera.updateProjectionMatrix()
+      renderer.render(scene, camera) // setSize clears the canvas; a paused character must stay on screen
     },
     pause,
     resume,

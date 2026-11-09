@@ -20,7 +20,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { characterColors, characterState, characterView, chipText, loadCharacterPrefs, mouthOpen, rms, saveCharacterChoice } from '../lib/character.js'
+import { characterColors, characterState, characterView, chipText, loadCharacterPrefs, rms, saveCharacterChoice, speakingMouth } from '../lib/character.js'
 
 const REDUCED = '(prefers-reduced-motion: reduce)'
 const onIdle = (fn) => (globalThis.requestIdleCallback ? { idle: requestIdleCallback(fn) } : { timer: setTimeout(fn, 1) })
@@ -83,7 +83,7 @@ export default function Character({ speak, voiceUsed, micPhase, busy, playerStat
       }
       if (!analyser) return 0
       analyser.getFloatTimeDomainData(samples)
-      return (mouth = mouthOpen(rms(samples), mouth))
+      return (mouth = speakingMouth({ state: live.current.state, contextState: out.context.state, loudness: rms(samples), prev: mouth }))
     }
     // Off screen or in a hidden tab the scene stops drawing; the person's own pause wins over both.
     const sync = () => {

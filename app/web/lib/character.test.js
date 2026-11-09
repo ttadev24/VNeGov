@@ -22,7 +22,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
-import { characterColors, characterState, characterView, chipText, loadCharacterPrefs, markVoiceUsed, mouthOpen, rms, saveCharacterChoice } from './character.js'
+import { characterColors, characterState, characterView, chipText, loadCharacterPrefs, markVoiceUsed, mouthOpen, rms, saveCharacterChoice, speakingMouth } from './character.js'
 
 const storage = (init = {}) => {
   const data = { ...init }
@@ -117,4 +117,20 @@ test('three is imported only by the scene, and the scene is never imported stati
 test('the character card loads the scene with import()', async () => {
   const text = await readFile(join(WEB, 'components/Character.js'), 'utf8')
   assert.match(text, /import\(\s*['"]\.\.\/lib\/characterScene\.js['"]\s*\)/)
+})
+
+test('the mouth shuts when the sound stops: not speaking, or the audio context suspended by a call', () => {
+  assert.equal(speakingMouth({ state: 'idle', contextState: 'running', loudness: 0.2, prev: 0.6 }), 0)
+  assert.equal(speakingMouth({ state: 'speaking', contextState: 'interrupted', loudness: 0.2, prev: 0.6 }), 0)
+  assert.equal(speakingMouth({ state: 'speaking', contextState: 'suspended', loudness: 0.2, prev: 0.6 }), 0)
+  assert.ok(speakingMouth({ state: 'speaking', contextState: 'running', loudness: 0.2, prev: 0 }) > 0)
+})
+
+test('every custom property the character styles use is declared', async () => {
+  const css = await readFile(join(WEB, 'app/globals.css'), 'utf8')
+  const declared = new Set([...css.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]))
+  const start = css.indexOf('/* 3D character (DESIGN.md')
+  const used = [...css.slice(start).matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1])
+  assert.ok(used.length > 0)
+  assert.deepEqual(used.filter((n) => !declared.has(n)), [])
 })

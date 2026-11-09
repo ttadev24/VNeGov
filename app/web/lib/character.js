@@ -66,6 +66,12 @@ export function mouthOpen(level, prev) {
   return prev + (target - prev) * EASE
 }
 
+/** The mouth for this frame: shut unless speaking with the sound running (a call can suspend the context mid-sentence). */
+export function speakingMouth({ state, contextState, loudness, prev }) {
+  if (state !== 'speaking' || contextState !== 'running') return 0
+  return mouthOpen(loudness, prev)
+}
+
 export function characterColors(style) {
   const v = (name) => style.getPropertyValue(name).trim()
   return { skin: v('--character-skin'), hair: v('--ink-800'), shirt: v('--cream-100'), accent: v('--brand-500'), eyes: v('--ink-900') }
