@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, offerFeeText, withCleanCode, withDefaultFlow, withoutLookupQuestion, publishRows, signatureShown, tabAfter, wardsText } from './workshop.js'
+import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, focusIsFree, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, offerFeeText, withCleanCode, withDefaultFlow, withoutLookupQuestion, publishRows, signatureShown, tabAfter, wardsText } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -845,4 +845,17 @@ test('withCleanCode files a reading under the code the server accepts, and leave
   const invalid = { ...blank(), identifier: 'AB' }
   assert.equal(withCleanCode(invalid), invalid)
   assert.equal(withCleanCode(null), null)
+})
+
+test('focusIsFree lets an error move focus only when nobody is using it', () => {
+  const el = (tagName, id = '', inHidden = false) => ({ tagName, id, closest: (sel) => (inHidden && sel.includes('[hidden]') ? {} : null) })
+  assert.equal(focusIsFree(null), true)
+  assert.equal(focusIsFree(undefined), true)
+  assert.equal(focusIsFree(el('BODY')), true)
+  assert.equal(focusIsFree(el('H3', 'h-procedure')), true)
+  assert.equal(focusIsFree(el('INPUT', 'd-name', true)), true, 'in a panel that is hidden now')
+  // Typing in another field, or on a button or the code itself: focus stays where the person is.
+  for (const busy of [el('INPUT', 'd-name'), el('TEXTAREA', 'd-fee'), el('BUTTON', 'ws-tab-thu-tuc'), el('INPUT', 'd-code'), el('BUTTON', 'd-lookup'), el('H3', 'h-other')]) {
+    assert.equal(focusIsFree(busy), false, `${busy.tagName}#${busy.id}`)
+  }
 })

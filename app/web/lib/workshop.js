@@ -316,6 +316,12 @@ export function lookupQuestion(asking, asked) {
   return null
 }
 
+/**
+ * Whether an error may move focus: only when nobody is using it (the page itself, the procedure heading, or a part that
+ * is hidden or inert now). Focus is never taken from a field or button the person has moved on to.
+ */
+export const focusIsFree = (el) => !el || el.tagName === 'BODY' || el.id === 'h-procedure' || Boolean(el.closest?.('[hidden], [inert]'))
+
 /** The question left open once a new lookup starts: a lookup's own question goes with the answer it was about. */
 export const withoutLookupQuestion = (asking) => (asking === 'fill' || asking === 'open-existing' ? null : asking)
 

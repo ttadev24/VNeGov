@@ -23,7 +23,7 @@ import { kc, api, login, publicApi } from '../../../lib/api.js'
 import { fmtDate, moved, domainOf } from '../../../lib/helpers.js'
 import { mergeApplied, provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
-import { blank, budgetLines, draftCheckBody, fillFromLookup, gateState, hasFlow, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, publishRows, withCleanCode, withDefaultFlow, withoutLookupQuestion } from '../../../lib/workshop.js'
+import { blank, budgetLines, draftCheckBody, fillFromLookup, focusIsFree, gateState, hasFlow, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, publishRows, withCleanCode, withDefaultFlow, withoutLookupQuestion } from '../../../lib/workshop.js'
 import { checkMessage, currentCheck, shownFlowErrors, withBranchStep, withOptional } from '../../../lib/workshopFlow.js'
 import { useFlowCheck } from '../../../lib/useFlowCheck.js'
 import { JURISDICTIONS, ON_FORM, DocumentList, FieldList, Locked, edited, labelOf, numberOf, same, shown } from './FormParts.js'
@@ -331,7 +331,7 @@ export default function DesignerPage() {
     const r = list.find((x) => x.code === code)
     if (!r) {
       setLookupError({ code, message: `Mã ${code} đã có nhưng chưa thấy trong danh sách; hãy tải lại trang.` })
-      setReveal({ tab: 'nguyen-lieu', focus: 'd-lookup' })
+      if (focusIsFree(document.activeElement)) setReveal({ tab: 'nguyen-lieu', focus: 'd-lookup' })
       return
     }
     await edit(r)
@@ -379,10 +379,9 @@ export default function DesignerPage() {
         if (lookupCall.current !== call) return
         if (!lookupFor(latest.current, code)) return
         setLookupError({ code, message: lookupFailure(e) })
-        // Below 1024px the person may have moved to another tab. The error is an alert, so it is read once; focus only
-        // comes back to «Tra mã», beside it, when it is not in the code slot already (focusing the alert reads it twice).
-        const here = ['d-code', 'd-lookup'].includes(document.activeElement?.id)
-        setReveal({ tab: 'nguyen-lieu', focus: here ? null : 'd-lookup' })
+        // The error is an alert, so it is read once wherever focus is. Focus (and, below 1024px, the tab) moves to «Tra mã»
+        // only when nobody is using it; someone typing elsewhere keeps their place, and the tab carries a mark instead.
+        if (focusIsFree(document.activeElement)) setReveal({ tab: 'nguyen-lieu', focus: 'd-lookup' })
       } finally {
         if (lookupCall.current === call) lookupCall.current = null
         setLookingUp((l) => (l?.call === call ? null : l))
@@ -492,7 +491,7 @@ export default function DesignerPage() {
             <form className="sheet designer" onSubmit={(e) => e.preventDefault()}>
               <h3 id="h-procedure" tabIndex={-1}>{isNew ? 'Thủ tục mới' : s.name}</h3>
               {result && <PublishResult rows={publishRows(result, areas)} signer={result.signer} heading={resultHeading} onClose={closeResult} />}
-              <Workshop isNew={isNew} reading={reading} reveal={reveal} reader={reading && readerFor(reading, s, () => openReader(null), applyReading(reading))}
+              <Workshop isNew={isNew} reading={reading} reveal={reveal} marked={codeSlot.error ? 'nguyen-lieu' : null} reader={reading && readerFor(reading, s, () => openReader(null), applyReading(reading))}
                 ingredients={
                   <IngredientsColumn
                     codeLabel={<label htmlFor="d-code">Mã thủ tục<span className="req" aria-label="bắt buộc">*</span></label>}

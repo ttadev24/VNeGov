@@ -462,6 +462,9 @@ summary { cursor: pointer; }
 }
 .workshop-tabs { display: flex; margin-bottom: 1.5rem; border-bottom: 1px solid var(--ink-200); }
 .workshop-tabs[hidden] { display: none; }
+/* Labels stay on one line, so a marked tab does not grow the row: the tabs share the width by their content. */
+.workshop-tabs[role='tablist'] [role='tab'] { flex: 1 1 auto; white-space: nowrap; padding-inline: 0.5rem; }
+.workshop-tabs .tab-mark { color: var(--brand-600); font-weight: 700; }
 /* --foot-h is the footer's measured height, set on :root by the footer; these values only hold until it is measured. */
 :root:has(.workshop-foot) { --foot-h: 5rem; scroll-padding-bottom: calc(var(--foot-h) + 1rem); }
 /* Above the reader's sticky page labels and "Về thẻ", below the sticky nav. */
