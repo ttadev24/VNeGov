@@ -72,7 +72,7 @@ const LOCKED_LABELS = {
   processingTime: 'Thời hạn giải quyết', 'x:processingTimeNote': 'Ghi chú thời hạn', 'x:verificationTime': 'Thời hạn khi xác minh', 'x:jurisdiction': 'Nơi nộp hồ sơ', 'dcterms:source': 'Nguồn',
 }
 // Locked fields with an input on this form; any other one that differs is reset from the warning above the form.
-export const ON_FORM = ['name', 'serviceType', 'processingTime', 'x:processingTimeNote', 'x:jurisdiction', 'documentsRequired']
+export const ON_FORM = ['name', 'serviceType', 'processingTime', 'x:verificationTime', 'x:processingTimeNote', 'x:jurisdiction', 'documentsRequired']
 export const labelOf = (field) => LOCKED_LABELS[field] ?? field
 
 // Deep equality of JSON values, as the server compares a draft with the national layer; key order does not count.

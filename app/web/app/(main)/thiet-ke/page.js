@@ -23,7 +23,9 @@ import { kc, api, login } from '../../../lib/api.js'
 import { fmtDate, moved, domainOf } from '../../../lib/helpers.js'
 import { mergeApplied, provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
-import { blank } from '../../../lib/workshop.js'
+import { blank, budgetLines, draftCheckBody, gateState, hasFlow } from '../../../lib/workshop.js'
+import { checkMessage, currentCheck, shownFlowErrors, withOptional } from '../../../lib/workshopFlow.js'
+import { useFlowCheck } from '../../../lib/useFlowCheck.js'
 import { JURISDICTIONS, ON_FORM, DocumentList, FieldList, Locked, edited, labelOf, numberOf, same, shown } from './FormParts.js'
 import { FlowList } from './FlowList.js'
 import { Applied, FIELDS_CHANGED, MadeFrom, Provenance, ReadButton, UNIT, appliedElsewhere, readerFor } from './Reading.js'
@@ -48,6 +50,7 @@ export default function DesignerPage() {
   const [reading, setReading] = useState(null) // 'flow' | 'form': which list the document reader is open in
   const [applied, setApplied] = useState(null) // { kind, said, notes }: what the last apply of a reading did
   const [readings, setReadings] = useState({ rows: [], error: '' })
+  const [flowCheck, setFlowCheck] = useState(null) // { key, code, check } | { key, code, error }: the last flow-check answer
   const appliedBox = useRef(null)
   const errorBox = useRef(null)
   const [failures, setFailures] = useState(0)
@@ -89,6 +92,15 @@ export default function DesignerPage() {
   })
   const addArticle = (id) => changeList('legislation', (list) => (list.includes(id) ? list : [...list, id]))
 
+  // The flow is checked live as it is edited. The key leaves out the code, so a code typed into a new procedure asks
+  // again too; an answer counts only for the body and the code it was asked about, so it never vouches for another draft.
+  const checkKey = s && hasFlow(s) ? JSON.stringify(draftCheckBody(s)) : null
+  useFlowCheck(checkKey, s?.identifier, ({ key, result, error }) => setFlowCheck(
+    error ? { key, code: s.identifier, error: checkMessage(error) } : { key, code: s.identifier, check: result }))
+  const { check: checked, error: checkError } = currentCheck(flowCheck, checkKey, s?.identifier)
+  const gate = gateState({ check: checked, error: checkError, differs, hasFlow: hasFlow(s) })
+  const checking = hasFlow(s) && checked === null && checkError === null
+
   // Each load has a number, so a slow answer for another service, or an older answer, never replaces the newer one.
   function loadReadings(code) {
     const ask = ++readingsAsk.current
@@ -115,6 +127,7 @@ export default function DesignerPage() {
     setFound([])
     setReading(null)
     setApplied(null)
+    setFlowCheck(null)
     loadReadings(row?.code ?? null)
     if (!articleLabels.size) rememberArticles(await api('/designer/articles'))
   })
@@ -231,6 +244,7 @@ export default function DesignerPage() {
     setAsking(null)
     setReading(null)
     setApplied(null)
+    setFlowCheck(null)
     loadReadings(null)
   }
   // An open reading is unsaved work too: its confirmed and corrected cards are not in the draft until applied.
@@ -324,6 +338,13 @@ export default function DesignerPage() {
                             {lockNote('processingTime', 'd-time')}
                           </div>
                           <div className="field">
+                            <label htmlFor="d-vtime">Thời hạn khi có xác minh (ISO 8601, nếu luật quy định)</label>
+                            {/* Left empty, the key goes: an empty string is no duration, and the national layer may set none. */}
+                            <input id="d-vtime" value={s['x:verificationTime'] ?? ''} placeholder="P5D = 5 ngày"
+                              onChange={(e) => setS((cur) => withOptional(cur, 'x:verificationTime', e.target.value === '' ? undefined : e.target.value))} {...lockedBy('x:verificationTime', 'd-vtime')} />
+                            {lockNote('x:verificationTime', 'd-vtime')}
+                          </div>
+                          <div className="field">
                             <label htmlFor="d-price">Lệ phí (đồng)<span className="req" aria-label="bắt buộc">*</span></label>
                             <input id="d-price" value={s.offers.price ?? ''} type="number" min="0" step="1" inputMode="numeric" required aria-describedby={national ? 'd-fee-rule' : undefined} onChange={(e) => setOffer('price', numberOf(e.target.value))} />
                           </div>
@@ -357,8 +378,10 @@ export default function DesignerPage() {
                       <FieldList s={s} setS={setS} {...listActions('x:fields')} add={() => changeList('x:fields', (list) => [...list, { id: '', label: '', type: 'text', required: true }])} />
                     }
                     flow={
-                      <FlowList flow={s['x:flow']} deadlineHours={row?.deadlineHours ?? null} deadlineChanged={!!saved && s.processingTime !== JSON.parse(saved).processingTime}
-                        setHours={(i, hours) => changeList('x:flow', (flow) => flow.map((step, j) => (j === i ? { ...step, so_gio: hours } : step)))} />
+                      <FlowList flow={s['x:flow']} branch={s['x:xacMinh']} saved={saved}
+                        lines={budgetLines(checked, s)} errors={shownFlowErrors(checked?.errors)} checkError={checkError}
+                        setHours={(i, hours) => changeList('x:flow', (flow) => flow.map((step, j) => (j === i ? { ...step, so_gio: hours } : step)))}
+                        setBranch={(branch) => setS((cur) => withOptional(cur, 'x:xacMinh', branch))} />
                     }
                     legislation={
                       <fieldset>
@@ -395,7 +418,7 @@ export default function DesignerPage() {
                   />
                 }
                 preview={<PreviewColumn s={s} />}
-                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} />}
+                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} />}
               />
             </form>
           ) : (

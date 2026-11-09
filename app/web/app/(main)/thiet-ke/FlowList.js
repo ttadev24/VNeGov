@@ -18,35 +18,114 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
+import { useEffect, useRef } from 'react'
 import { ROLES } from '../../../lib/helpers.js'
+import { branchChoice } from '../../../lib/workshopFlow.js'
 import { numberOf } from './FormParts.js'
 
-// The deadline in hours comes from the server for the saved version, so an unsaved change of deadline is compared after saving.
-export function FlowList({ flow, deadlineHours, deadlineChanged, setHours }) {
+const GLYPH = { ok: '✓', bad: '✕' }
+const SAID = { ok: 'Trong hạn: ', bad: 'Vượt: ' }
+const NEW_BRANCH = { vai: 'cong-chuc', so_gio: 0 }
+const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+// The two hours lines. Not a live region: the footer's barrier line is the one that speaks.
+function Budget({ lines }) {
+  return (
+    <div className="budget">
+      {lines.map((l) => (
+        <div key={l.id} className="budget-line" data-tone={l.tone}>
+          <p>
+            {GLYPH[l.tone] && <span aria-hidden="true">{GLYPH[l.tone]} </span>}
+            {SAID[l.tone] && <span className="sr-only">{SAID[l.tone]}</span>}
+            {l.text}
+          </p>
+          {l.share !== null && <span className="budget-bar" aria-hidden="true"><span style={{ width: `${l.share}%` }} /></span>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * The branch is optional. Unticking it takes it out of the draft but keeps it here until the draft is saved or the
+ * screen closed, so ticking it again gives back the same hours and step.
+ */
+function BranchRow({ flow, branch, setBranch, saved }) {
+  const removed = useRef(null)
+  useEffect(() => { removed.current = null }, [saved])
+  const on = branch !== undefined && branch !== null
+  const { options, stale } = branchChoice(flow, branch)
+  const numbered = (ma) => flow.findIndex((step) => step.ma === ma) + 1
+  // A stale step may still be in the flow, only after signing or with another role: then it keeps its number and name.
+  const staleName = stale && (numbered(stale) ? `Bước ${numbered(stale)}: ${flow[numbered(stale) - 1].ten || stale}` : stale)
+  function toggle(checked) {
+    if (checked) return setBranch(removed.current ?? NEW_BRANCH)
+    removed.current = branch
+    setBranch(undefined)
+  }
+  const patch = (change) => setBranch({ ...branch, ...change })
+  function pick(ma) {
+    if (ma) return patch({ buoc: ma })
+    const { buoc: _, ...rest } = branch
+    setBranch(rest)
+  }
+  return (
+    <div className="branch-row">
+      <label className="check"><input type="checkbox" checked={on} onChange={(e) => toggle(e.target.checked)} /> Có nhánh xác minh</label>
+      {isRecord(branch) && (
+        <div className="grid">
+          <div className="field wide">
+            <label htmlFor="flow-branch-step">Gắn vào bước</label>
+            <select id="flow-branch-step" value={branch.buoc ?? ''} aria-describedby={stale ? 'flow-branch-stale' : undefined} onChange={(e) => pick(e.target.value)}>
+              <option value="">Bước Công chức đầu tiên (mặc định)</option>
+              {options.map((o) => <option key={o.ma} value={o.ma}>Bước {numbered(o.ma)}: {o.ten || o.ma}</option>)}
+              {stale && <option value={stale}>{staleName} (không còn dùng được)</option>}
+            </select>
+            {stale && (
+              <p id="flow-branch-stale" className="comment warn">
+                {numbered(stale) ? `${staleName} không còn là bước Công chức trước bước ký.` : `Bước «${stale}» không còn trong luồng.`} Nhánh vẫn ghi bước này cho tới khi bạn chọn bước khác; để nguyên thì không xuất bản được.
+              </p>
+            )}
+          </div>
+          <div className="field">
+            <label htmlFor="flow-branch-hours">Số giờ xác minh</label>
+            <input id="flow-branch-hours" value={branch.so_gio ?? ''} type="number" min="0" step="0.5" inputMode="decimal" required
+              onChange={(e) => patch({ so_gio: numberOf(e.target.value) })} />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The steps, the branch and the hours budget, checked live with the server. `lines` and `errors` come from the check of
+ * this very draft only; `checkError` says why there is none.
+ */
+export function FlowList({ flow, branch, setHours, setBranch, saved, lines, errors, checkError }) {
   if (!flow) return (
     <fieldset>
       <legend>Luồng xử lý</legend>
       <p className="comment">Lưu nháp để có các bước xử lý chia theo thời hạn giải quyết.</p>
     </fieldset>
   )
-  const total = flow.reduce((sum, step) => sum + (Number.isFinite(step.so_gio) ? step.so_gio : 0), 0)
-  const over = deadlineHours != null && total > deadlineHours
   return (
     <fieldset>
       <legend>Luồng xử lý</legend>
-      <div className="grid">
+      <ol className="flow-chips">
         {flow.map((step, i) => (
-          <div key={i} className="field">
+          <li key={i} className="flow-chip">
             <label htmlFor={`flow-${i}`}>Bước {i + 1}: {step.ten} <small>({ROLES[step.vai] ?? step.vai})</small>, số giờ</label>
             <input id={`flow-${i}`} value={step.so_gio ?? ''} type="number" min="0" step="0.5" inputMode="decimal" required
               onChange={(e) => setHours(i, numberOf(e.target.value))} />
-          </div>
+            {i < flow.length - 1 && <span className="flow-arrow" aria-hidden="true">→</span>}
+          </li>
         ))}
-      </div>
-      <p className={over ? 'comment warn' : 'comment'} role="status">
-        {over ? 'Vượt thời hạn: ' : ''}Tổng {total} giờ{deadlineHours != null ? ` trên thời hạn ${deadlineHours} giờ` : ', thời hạn chưa quy ra giờ được'}.
-      </p>
-      {deadlineChanged && <p className="comment">Thời hạn vừa đổi: lưu nháp để so lại tổng số giờ với thời hạn mới.</p>}
+      </ol>
+      <BranchRow flow={flow} branch={branch} setBranch={setBranch} saved={saved} />
+      {/* Without an answer the lines would say «Đang kiểm…» for a check that has already failed. */}
+      {checkError ? <p className="flow-errors">Chưa kiểm được luồng: {checkError}</p> : <Budget lines={lines} />}
+      {errors.length > 0 && <ul className="flow-errors">{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
     </fieldset>
   )
 }

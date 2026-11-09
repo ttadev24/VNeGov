@@ -457,12 +457,45 @@ summary { cursor: pointer; }
 :root:has(.workshop-foot) { --foot-h: 5rem; scroll-padding-bottom: calc(var(--foot-h) + 1rem); }
 /* Above the reader's sticky page labels and "Về thẻ", below the sticky nav. */
 .workshop-foot { position: sticky; bottom: 0; z-index: 5; min-height: 56px; margin-top: 1.75rem; padding: 0.5rem 0; display: flex; align-items: center;
-  background: var(--card); border-top: 1px solid var(--ink-200); }
-.workshop-foot > * { flex: 1; min-width: 0; }
-.workshop-foot .actions { flex-wrap: wrap; margin: 0; padding: 0; border: 0; }
-.workshop-foot .confirm { margin: 0.25rem 0; }
+  flex-wrap: wrap; gap: 0.5rem 1rem; background: var(--card); border-top: 1px solid var(--ink-200); }
+.workshop-foot > * { min-width: 0; }
+.workshop-foot .confirm { flex: 1 1 100%; margin: 0.25rem 0; }
+.workshop-foot .choices { margin-left: auto; justify-content: end; }
+/* The barrier line: words and a glyph, the color only repeats them. */
+.barrier { flex: 1 1 16rem; margin: 0; font-weight: 600; }
+.barrier[data-tone='ok'] { color: var(--success-700); }
+.barrier[data-tone='bad'] { color: var(--brand-600); }
+.barrier[data-tone='info'] { color: var(--info-700); }
 /* aria-disabled, not disabled, so focus can stay on a footer button while an action runs; no hover lift either. */
 .workshop-foot button[aria-disabled='true'] { opacity: 0.5; box-shadow: none; pointer-events: none; }
+/* The flow as chips. Each arrow sits in the right margin of the chip before it, so the two always wrap together and an
+   arrow never starts a line or pokes past the column. */
+.flow-chips { list-style: none; margin: 1rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.75rem 0.25rem; }
+.flow-chip { position: relative; flex: 0 1 10.5rem; min-width: 0; display: grid; gap: 0.35rem; align-content: start; padding: 0.6rem 0.75rem;
+  background: var(--card); border: 1px solid var(--ink-200); border-radius: var(--radius-card); }
+.flow-chip:not(:last-child) { margin-right: 1.5rem; }
+.flow-chip label { font-size: 0.875rem; font-weight: 600; }
+.flow-chip label small { font-weight: 400; color: var(--ink-soft); }
+.flow-arrow { position: absolute; top: 50%; right: -1.25rem; transform: translateY(-50%); color: var(--ink-600); }
+.branch-row { margin-top: 1rem; padding: 0.75rem 1rem; border: 1px dashed var(--ink-200); border-radius: var(--radius-card); }
+.branch-row .grid { margin-top: 0.75rem; }
+/* One chip per line in a narrow column: it takes the line, its arrow still beside it. */
+@container (max-width: 26rem) {
+  .flow-chip { flex-grow: 1; }
+  .branch-row .grid { grid-template-columns: minmax(0, 1fr); }
+}
+.budget { margin-top: 1rem; display: grid; gap: 0.6rem; }
+.budget-line p { margin: 0 0 0.25rem; font-weight: 600; }
+.budget-bar { display: block; height: 6px; border-radius: var(--radius-pill); background: var(--ink-100); overflow: hidden; }
+.budget-bar > span { display: block; height: 100%; }
+.budget-line[data-tone='ok'] p { color: var(--success-700); }
+.budget-line[data-tone='ok'] .budget-bar > span { background: var(--success-600); }
+.budget-line[data-tone='bad'] p, .flow-errors { color: var(--brand-600); }
+.budget-line[data-tone='bad'] .budget-bar > span { background: var(--brand-600); }
+.budget-line[data-tone='info'] p { color: var(--info-700); }
+.budget-line[data-tone='info'] .budget-bar > span { background: var(--info-700); }
+.flow-errors { margin: 0.75rem 0 0; }
+ul.flow-errors { padding-left: 1.25rem; }
 @media (max-width: 1023px) {
   :root:has(.workshop-foot) { --foot-h: 9rem; }
   .workshop-foot .link { display: inline-flex; align-items: center; min-height: 44px; }

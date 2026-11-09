@@ -18,16 +18,36 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fmtDate } from '../../../lib/helpers.js'
 import { discardQuestion } from '../../../lib/workshop.js'
+import { heldGate } from '../../../lib/workshopFlow.js'
+
+const GLYPH = { ok: '✓', bad: '✕', info: '!' }
+
+/**
+ * The barrier line, the one polite live region of the workshop. It stays mounted while the confirmation is open, so the
+ * state is in view when deciding to publish, and it speaks only when its words change: a red verdict is held while
+ * the next check is out instead of turning into «Đang kiểm» on every key (heldGate).
+ */
+function Barrier({ gate, checking }) {
+  const [shown, setShown] = useState(gate)
+  const line = heldGate({ shown, gate, pending: checking })
+  // Set during render, not in an effect, so a green line never stays on screen for a frame after the draft changed.
+  if (line.tone !== shown.tone || line.text !== shown.text) setShown(line)
+  return (
+    <p className="barrier" data-tone={line.tone} role="status">
+      <span aria-hidden="true">{GLYPH[line.tone]} </span>{line.text}
+    </p>
+  )
+}
 
 /**
  * The confirmation takes the place of the buttons, so a question is answered before anything else is pressed. Its
  * opener disappears with it, so focus is moved by hand both ways; and while an action runs the buttons are only
  * aria-disabled, because a disabled button cannot hold focus and «Xuất bản» keeps it through a publish.
  */
-export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNow, close, back, saveDraft, dirty, reading }) {
+export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNow, close, back, saveDraft, dirty, reading, gate, checking }) {
   const foot = useRef(null)
   const safe = useRef(null)
   const publishButton = useRef(null)
@@ -83,12 +103,14 @@ export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNo
           </div>
         </div>
       ) : (
-        <div className="actions">
-          <button ref={backButton} type="button" className="link" {...off} onClick={idle(back)}>Quay lại danh sách</button>
-          <div className="choices">
-            <button type="button" className="secondary" {...off} onClick={idle(() => saveDraft())}>Lưu nháp</button>
-            <button ref={publishButton} type="button" className="primary" {...off} onClick={idle(() => setAsking('publish'))}>Xuất bản</button>
-          </div>
+        <button ref={backButton} type="button" className="link" {...off} onClick={idle(back)}>Quay lại danh sách</button>
+      )}
+      {/* The same child slot whether or not the confirmation is open, so React keeps the live region's node. */}
+      <Barrier gate={gate} checking={checking} />
+      {!asking && (
+        <div className="choices">
+          <button type="button" className="secondary" {...off} onClick={idle(() => saveDraft())}>Lưu nháp</button>
+          <button ref={publishButton} type="button" className="primary" {...off} onClick={idle(() => setAsking('publish'))}>Xuất bản</button>
         </div>
       )}
     </div>
