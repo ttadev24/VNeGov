@@ -413,6 +413,36 @@ h2.after { margin-top: 2.5rem; }
 .change-before { color: var(--ink-soft); }
 summary { cursor: pointer; }
 
+/* Service workshop (DESIGN.md section 6). The columns are only hidden while a document is read, never unmounted.
+   --reader-offset: the sticky nav.tabs ends 58px from the top when stuck (8px top + 50px, measured at 500px wide), plus a 14px gap. */
+.workshop { --reader-offset: 4.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.workshop-col { min-width: 0; container-type: inline-size; }
+.workshop-col > h3 { margin-bottom: 1rem; }
+.workshop[data-reading] > .workshop-col { display: none; }
+.workshop[data-reading] .workshop-reader { grid-column: 1 / -1; }
+.workshop-reader { min-width: 0; }
+.workshop-slot { margin: 0 0 1.5rem; padding: 1rem 1.25rem; background: var(--card); border: 2px solid var(--ink-200); border-bottom-width: 5px; border-radius: var(--radius-card); }
+.workshop-slot h4 { margin: 0 0 0.5rem; font-size: 1rem; }
+.workshop-slot h4 label { font: inherit; }
+.workshop-slot .read-from { margin: 0; }
+.phone-frame { max-width: 360px; max-height: calc(100dvh - var(--reader-offset) - 6rem); overflow-y: auto; padding: 1.25rem 1rem; background: var(--card); border: 8px solid var(--ink-800); border-radius: var(--radius-hero); }
+.phone-frame p { margin: 0; }
+/* A column is narrower than a phone screen: an item's fields take the first line and its controls the second. */
+@container (max-width: 40rem) {
+  .workshop-col .reorder > li { flex-wrap: wrap; }
+  .workshop-col .reorder .grow { flex-basis: calc(100% - 2rem); }
+  .workshop-col .order { flex: 1; width: auto; justify-content: end; }
+}
+@media (min-width: 1024px) {
+  .workshop { grid-template-columns: minmax(16rem, 1fr) minmax(24rem, 1.6fr) minmax(16rem, 1fr); }
+  /* The hidden columns would still hold their tracks' minimum widths. */
+  .workshop[data-reading] { grid-template-columns: minmax(0, 1fr); }
+}
+/* The three minimums take 944px; the sheet's 3vw padding beside a scrollbar leaves less than that until about 1060px. */
+@media (min-width: 1024px) and (max-width: 1099px) {
+  .sheet.designer { padding-inline: 0.75rem; }
+}
+
 /* Linked-data graph and entity card. */
 .graph-scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 1.25rem; box-shadow: var(--shadow-1); }
 .graph { display: block; width: 100%; min-width: 760px; height: auto; }
@@ -596,8 +626,8 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .reader-samples { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 1rem 0 0; font-size: 0.875rem; }
 .reader-samples a { color: var(--brand-600); text-decoration: underline; }
 
-/* The sticky nav.tabs ends 58px from the top when stuck (8px top + 50px, measured at 500px wide), plus a 14px gap. */
-.reader-split { --reader-offset: 4.5rem; display: grid; gap: 24px; }
+/* --reader-offset comes from .workshop, which holds this frame. */
+.reader-split { display: grid; gap: 24px; }
 .reader-pane { min-width: 0; }
 .reader-split [role='tablist'] { display: flex; border-bottom: 1px solid var(--ink-200); }
 .reader-split [role='tab'] { flex: 1; min-height: 44px; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; font-weight: 800; color: var(--ink-600); cursor: pointer;

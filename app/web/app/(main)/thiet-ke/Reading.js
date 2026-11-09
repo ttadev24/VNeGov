@@ -26,23 +26,16 @@ import DocReader from './DocReader.js'
 const CODE = /^[a-z0-9.-]{3,40}$/
 
 // The reading is filed under the procedure code, so it waits until the code is valid.
-export function ReadFrom({ kind, s, open, setOpen, onApply }) {
+export function ReadButton({ kind, s, open, setOpen }) {
   const opener = useRef(null)
   const wasOpen = useRef(false)
-  // Closing the reader removes the focused "Đóng", so focus goes back to the button that opened it, or to the code
-  // field when the code was made invalid meanwhile and the button comes back disabled.
+  // The reader hides the column this button sits in, and closing it removes the focused "Đóng", so focus goes back to
+  // the button, or to the code field when the code was made invalid meanwhile and the button comes back disabled.
+  // The column is only hidden, never unmounted, so the ref still points at the button when the reader closes.
   useEffect(() => {
     if (wasOpen.current && open !== kind) (opener.current?.disabled ? document.getElementById('d-code') : opener.current)?.focus()
     wasOpen.current = open === kind
   }, [open, kind])
-  if (open === kind) {
-    const flow = s['x:flow'] ?? []
-    const context = {
-      processingTime: s.processingTime, xacMinh: s['x:xacMinh'] ?? null, fields: s['x:fields'],
-      issuesCertificate: s['x:issuesCertificate'] === true, stepCodes: flow.map((step) => step.ma), steps: flow,
-    }
-    return <DocReader kind={kind} code={s.identifier} context={context} onClose={() => setOpen(null)} onApply={onApply} />
-  }
   const ready = CODE.test(s.identifier)
   return (
     <p className="read-from">
@@ -51,6 +44,16 @@ export function ReadFrom({ kind, s, open, setOpen, onApply }) {
       {!ready && <small id={`read-from-${kind}`} className="comment">Nhập mã thủ tục trước khi đọc tài liệu</small>}
     </p>
   )
+}
+
+// Keyed by kind: the flow and the form reader share one place on the page, so neither may inherit the other's state.
+export function readerFor(kind, s, onClose, onApply) {
+  const flow = s['x:flow'] ?? []
+  const context = {
+    processingTime: s.processingTime, xacMinh: s['x:xacMinh'] ?? null, fields: s['x:fields'],
+    issuesCertificate: s['x:issuesCertificate'] === true, stepCodes: flow.map((step) => step.ma), steps: flow,
+  }
+  return <DocReader key={kind} kind={kind} code={s.identifier} context={context} onClose={onClose} onApply={onApply} />
 }
 
 const READ_KINDS = { flow: 'Quy trình', form: 'Tờ khai' }

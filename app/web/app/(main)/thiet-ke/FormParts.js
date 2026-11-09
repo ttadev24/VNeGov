@@ -134,7 +134,7 @@ export function DocumentList({ s, locked, offer, move, remove, patch, add }) {
   )
 }
 
-export function FieldList({ s, setS, move, remove, patch, add, reader, applied, source }) {
+export function FieldList({ s, setS, move, remove, patch, add }) {
   const list = useSortable(move)
   const certificate = s['x:issuesCertificate'] === true
   // Applied when the box is left, not on every key, so a space typed inside an option is not trimmed away.
@@ -151,8 +151,6 @@ export function FieldList({ s, setS, move, remove, patch, add, reader, applied, 
   return (
     <fieldset>
       <legend>Thông tin người dân khai</legend>
-      {reader}
-      {applied}
       <label className="check"><input type="checkbox" checked={certificate} onChange={(e) => { const on = e.target.checked; setS((cur) => withCertificate(cur, on)) }} /> Cấp giấy có mã QR (thêm trường họ tên và ngày sinh người được cấp)</label>
       {certificate && (
         <div className="field narrow">
@@ -193,7 +191,6 @@ export function FieldList({ s, setS, move, remove, patch, add, reader, applied, 
         ))}
       </ol>
       <button type="button" className="secondary" onClick={add}>Thêm trường</button>
-      {source}
     </fieldset>
   )
 }

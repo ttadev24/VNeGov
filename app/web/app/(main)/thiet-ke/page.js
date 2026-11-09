@@ -26,7 +26,9 @@ import { useBusy } from '../../../lib/useBusy.js'
 import { blank } from '../../../lib/workshop.js'
 import { JURISDICTIONS, ON_FORM, DocumentList, FieldList, Locked, edited, labelOf, numberOf, same, shown } from './FormParts.js'
 import { FlowList } from './FlowList.js'
-import { Applied, FIELDS_CHANGED, MadeFrom, Provenance, ReadFrom, UNIT, appliedElsewhere } from './Reading.js'
+import { Applied, FIELDS_CHANGED, MadeFrom, Provenance, ReadButton, UNIT, appliedElsewhere, readerFor } from './Reading.js'
+import { BuildColumn, IngredientsColumn, PreviewColumn, Workshop } from './Workshop.js'
+import { WorkshopFooter } from './WorkshopFooter.js'
 
 const STATUS = { 'xuat-ban': 'Đã xuất bản', nhap: 'Bản nháp' }
 
@@ -202,7 +204,7 @@ export default function DesignerPage() {
     setApplied({ kind, said: `Đã áp dụng ${done} và đã lưu bản nháp.`, notes })
     await refreshRows(next)
   })
-  // Runs after ReadFrom's own effect has put focus back on its button, so the result of the apply is what gets focus.
+  // Runs after ReadButton's own effect has put focus back on its button, so the result of the apply is what gets focus.
   useEffect(() => { if (applied) appliedBox.current?.focus() }, [applied])
   const openReader = (kind) => {
     setApplied(null)
@@ -243,143 +245,137 @@ export default function DesignerPage() {
             // Enter in a field must never publish: submit does nothing; publishing is a button plus a confirmation.
             <form className="sheet designer" onSubmit={(e) => e.preventDefault()}>
               <h3>{isNew ? 'Thủ tục mới' : s.name}</h3>
-              {differs.length > 0 && (
-                <div className="comment warn" role="status">
-                  <p>Khác lớp quốc gia: {differs.map(labelOf).join(', ')}. Xuất bản sẽ bị từ chối cho tới khi dùng lại giá trị quốc gia cho các mục này.</p>
-                  {differs.filter((f) => !ON_FORM.includes(f)).map((f) => (
-                    <p key={f}>
-                      {labelOf(f)}, giá trị quốc gia: {shown(f, nationalValues[f])}{' '}
-                      <button type="button" className="secondary" aria-label={`Dùng giá trị quốc gia cho ${labelOf(f)}`} onClick={() => takeNational(f)}>Dùng giá trị quốc gia</button>
-                    </p>
-                  ))}
-                </div>
-              )}
-
-              <fieldset>
-                <legend>Thông tin chung</legend>
-                <div className="grid">
-                  <div className="field">
-                    <label htmlFor="d-code">Mã thủ tục<span className="req" aria-label="bắt buộc">*</span></label>
-                    {/* The open reader filed its reading under this code, so the code waits until the reader is closed. */}
-                    <input id="d-code" value={s.identifier} readOnly={!isNew || reading !== null} required maxLength={40} pattern="[a-z0-9.\-]{3,40}" placeholder="ví dụ 2.000635" onChange={(e) => set('identifier', e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="d-type">Lĩnh vực</label>
-                    <input id="d-type" value={s.serviceType ?? ''} maxLength={100} placeholder="ví dụ Hộ tịch" onChange={(e) => set('serviceType', e.target.value)} {...lockedBy('serviceType', 'd-type')} />
-                    {lockNote('serviceType', 'd-type')}
-                  </div>
-                  <div className="field wide">
-                    <label htmlFor="d-name">Tên thủ tục<span className="req" aria-label="bắt buộc">*</span></label>
-                    <input id="d-name" value={s.name} required minLength={5} maxLength={200} onChange={(e) => set('name', e.target.value)} {...lockedBy('name', 'd-name')} />
-                    {lockNote('name', 'd-name')}
-                  </div>
-                  <div className="field">
-                    <label htmlFor="d-time">Thời hạn giải quyết (ISO 8601)<span className="req" aria-label="bắt buộc">*</span></label>
-                    <input id="d-time" value={s.processingTime} required placeholder="P3D = 3 ngày" onChange={(e) => set('processingTime', e.target.value)} {...lockedBy('processingTime', 'd-time')} />
-                    {lockNote('processingTime', 'd-time')}
-                  </div>
-                  <div className="field">
-                    <label htmlFor="d-price">Lệ phí (đồng)<span className="req" aria-label="bắt buộc">*</span></label>
-                    <input id="d-price" value={s.offers.price ?? ''} type="number" min="0" step="1" inputMode="numeric" required aria-describedby={national ? 'd-fee-rule' : undefined} onChange={(e) => setOffer('price', numberOf(e.target.value))} />
-                  </div>
-                  <div className="field wide">
-                    <label htmlFor="d-fee">Mô tả lệ phí, kèm căn cứ<span className="req" aria-label="bắt buộc">*</span></label>
-                    <textarea id="d-fee" value={s.offers.description} rows={2} maxLength={2000} required aria-describedby={national ? 'd-fee-rule' : undefined} onChange={(e) => setOffer('description', e.target.value)} />
-                    {national && <p id="d-fee-rule" className="comment">Lệ phí khác lớp quốc gia thì phải thêm ít nhất một căn cứ của tỉnh ở mục Căn cứ pháp lý.</p>}
-                  </div>
-                  <div className="field wide">
-                    <label htmlFor="d-note">Ghi chú thời hạn</label>
-                    <textarea id="d-note" value={s['x:processingTimeNote'] ?? ''} rows={2} maxLength={2000} onChange={(e) => set('x:processingTimeNote', e.target.value)} {...lockedBy('x:processingTimeNote', 'd-note')} />
-                    {lockNote('x:processingTimeNote', 'd-note')}
-                  </div>
-                </div>
-              </fieldset>
-
-              <fieldset {...lockedBy('x:jurisdiction', 'd-place')}>
-                <legend>Nơi nộp hồ sơ</legend>
-                {Object.entries(JURISDICTIONS).map(([id, label]) => (
-                  <label key={id} className="radio">
-                    <input type="radio" name="jurisdiction" value={id} checked={s['x:jurisdiction'] === id} onChange={() => set('x:jurisdiction', id)} /> {label}
-                  </label>
-                ))}
-              </fieldset>
-              {lockNote('x:jurisdiction', 'd-place')}
-
-              <DocumentList s={s} locked={locked.has('documentsRequired')} offer={offer('documentsRequired')} {...listActions('documentsRequired')} add={() => changeList('documentsRequired', (list) => [...list, { name: '', required: true }])} />
-              <FieldList s={s} setS={setS} {...listActions('x:fields')} add={() => changeList('x:fields', (list) => [...list, { id: '', label: '', type: 'text', required: true }])}
-                reader={<ReadFrom kind="form" s={s} open={reading} setOpen={openReader} onApply={applyReading('form')} />}
-                applied={applied?.kind === 'form' && <Applied applied={applied} box={appliedBox} />}
-                source={!readings.error && provenanceOf(readings.rows, 'form') && <div className="reader-provenance"><MadeFrom rows={readings.rows} kind="form" /></div>} />
-              <FlowList flow={s['x:flow']} deadlineHours={row?.deadlineHours ?? null} deadlineChanged={!!saved && s.processingTime !== JSON.parse(saved).processingTime}
-                setHours={(i, hours) => changeList('x:flow', (flow) => flow.map((step, j) => (j === i ? { ...step, so_gio: hours } : step)))}
-                reader={<ReadFrom kind="flow" s={s} open={reading} setOpen={openReader} onApply={applyReading('flow')} />}
-                applied={applied?.kind === 'flow' && <Applied applied={applied} box={appliedBox} />} source={<Provenance readings={readings} />} />
-
-              <fieldset>
-                <legend>Căn cứ pháp lý</legend>
-                <ul className="chips">
-                  {s.legislation.map((id) => (
-                    <li key={id} className="chip">
-                      {articleLabels.get(id) ?? id}{' '}
-                      <button type="button" className="link danger" aria-label={`Bỏ căn cứ ${articleLabels.get(id) ?? id}`} onClick={() => changeList('legislation', (list) => list.filter((x) => x !== id))}>×</button>
-                    </li>
-                  ))}
-                </ul>
-                <div className="field">
-                  <label htmlFor="d-law">Tìm Điều luật (số văn bản, số Điều hoặc tiêu đề)</label>
-                  <div className="ask-line">
-                    <input id="d-law" value={query} maxLength={100} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search() } }} />
-                    <button type="button" className="secondary" disabled={!!busy} onClick={search}>Tìm</button>
-                  </div>
-                </div>
-                {found.length > 0 && (
-                  <ul className="picker" aria-label="Kết quả tìm Điều luật">
-                    {found.map((a) => (
-                      <li key={a.id}>
-                        <span>{a.law} – {a.article}. {a.title}</span>
-                        <button type="button" className="secondary" disabled={s.legislation.includes(a.id)} onClick={() => addArticle(a.id)}>
-                          {s.legislation.includes(a.id) ? 'Đã chọn' : 'Thêm'}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </fieldset>
-
-              {asking ? (
-                <div className="confirm" role="alertdialog" aria-labelledby="h-confirm">
-                  <p id="h-confirm">{asking === 'publish' ? 'Xuất bản thủ tục cho người dân?' : 'Bỏ các thay đổi chưa lưu?'}</p>
-                  {asking === 'publish' && (
-                    <small>
-                      {row?.package?.foreign
-                        ? `Thủ tục đang chạy gói ${row.package.ref} của nhà phát hành khác. Xuất bản sẽ thay gói đó bằng gói của chính đơn vị bạn; `
-                        : 'Bản này thay bản đang dùng; '}
-                      người dân hỏi và nộp hồ sơ theo bản mới ngay.
-                    </small>
-                  )}
-                  {asking === 'publish' && signer !== null && (
-                    <small role="status">
-                      {signer && !signer.reason
-                        ? `Sẽ ký bằng: ${signer.cn}, chứng thư đến ${fmtDate(signer.notAfter)}`
-                        : `Chưa đọc được chứng thư ký${signer?.reason ? `: ${signer.reason}` : ''}`}
-                    </small>
-                  )}
-                  <div className="choices">
-                    <button type="button" className="secondary" onClick={() => setAsking(null)}>{asking === 'publish' ? 'Hủy' : 'Tiếp tục sửa'}</button>
-                    {asking === 'publish'
-                      ? <button type="button" className="primary" disabled={!!busy} onClick={publishNow}>Xuất bản</button>
-                      : <button type="button" className="primary" onClick={close}>Bỏ thay đổi</button>}
-                  </div>
-                </div>
-              ) : (
-                <div className="actions">
-                  <button type="button" className="link" disabled={!!busy} onClick={back}>Quay lại danh sách</button>
-                  <div className="choices">
-                    <button type="button" className="secondary" disabled={!!busy} onClick={() => saveDraft()}>Lưu nháp</button>
-                    <button type="button" className="primary" disabled={!!busy} onClick={() => setAsking('publish')}>Xuất bản</button>
-                  </div>
-                </div>
-              )}
+              <Workshop reading={reading} reader={reading && readerFor(reading, s, () => openReader(null), applyReading(reading))}
+                ingredients={
+                  <IngredientsColumn
+                    codeLabel={<label htmlFor="d-code">Mã thủ tục<span className="req" aria-label="bắt buộc">*</span></label>}
+                    // The open reader filed its reading under this code, so the code waits until the reader is closed.
+                    code={<input id="d-code" value={s.identifier} readOnly={!isNew || reading !== null} required maxLength={40} pattern="[a-z0-9.\-]{3,40}" placeholder="ví dụ 2.000635" onChange={(e) => set('identifier', e.target.value)} />}
+                    flow={
+                      <>
+                        <ReadButton kind="flow" s={s} open={reading} setOpen={openReader} />
+                        {applied?.kind === 'flow' && <Applied applied={applied} box={appliedBox} />}
+                        <Provenance readings={readings} />
+                      </>
+                    }
+                    form={
+                      <>
+                        <ReadButton kind="form" s={s} open={reading} setOpen={openReader} />
+                        {applied?.kind === 'form' && <Applied applied={applied} box={appliedBox} />}
+                        {!readings.error && provenanceOf(readings.rows, 'form') && <div className="reader-provenance"><MadeFrom rows={readings.rows} kind="form" /></div>}
+                      </>
+                    }
+                    documents={<DocumentList s={s} locked={locked.has('documentsRequired')} offer={offer('documentsRequired')} {...listActions('documentsRequired')} add={() => changeList('documentsRequired', (list) => [...list, { name: '', required: true }])} />}
+                  />
+                }
+                build={
+                  <BuildColumn
+                    warning={
+                      differs.length > 0 && (
+                        <div className="comment warn" role="status">
+                          <p>Khác lớp quốc gia: {differs.map(labelOf).join(', ')}. Xuất bản sẽ bị từ chối cho tới khi dùng lại giá trị quốc gia cho các mục này.</p>
+                          {differs.filter((f) => !ON_FORM.includes(f)).map((f) => (
+                            <p key={f}>
+                              {labelOf(f)}, giá trị quốc gia: {shown(f, nationalValues[f])}{' '}
+                              <button type="button" className="secondary" aria-label={`Dùng giá trị quốc gia cho ${labelOf(f)}`} onClick={() => takeNational(f)}>Dùng giá trị quốc gia</button>
+                            </p>
+                          ))}
+                        </div>
+                      )
+                    }
+                    general={
+                      <fieldset>
+                        <legend>Thông tin chung</legend>
+                        <div className="grid">
+                          <div className="field">
+                            <label htmlFor="d-type">Lĩnh vực</label>
+                            <input id="d-type" value={s.serviceType ?? ''} maxLength={100} placeholder="ví dụ Hộ tịch" onChange={(e) => set('serviceType', e.target.value)} {...lockedBy('serviceType', 'd-type')} />
+                            {lockNote('serviceType', 'd-type')}
+                          </div>
+                          <div className="field wide">
+                            <label htmlFor="d-name">Tên thủ tục<span className="req" aria-label="bắt buộc">*</span></label>
+                            <input id="d-name" value={s.name} required minLength={5} maxLength={200} onChange={(e) => set('name', e.target.value)} {...lockedBy('name', 'd-name')} />
+                            {lockNote('name', 'd-name')}
+                          </div>
+                          <div className="field">
+                            <label htmlFor="d-time">Thời hạn giải quyết (ISO 8601)<span className="req" aria-label="bắt buộc">*</span></label>
+                            <input id="d-time" value={s.processingTime} required placeholder="P3D = 3 ngày" onChange={(e) => set('processingTime', e.target.value)} {...lockedBy('processingTime', 'd-time')} />
+                            {lockNote('processingTime', 'd-time')}
+                          </div>
+                          <div className="field">
+                            <label htmlFor="d-price">Lệ phí (đồng)<span className="req" aria-label="bắt buộc">*</span></label>
+                            <input id="d-price" value={s.offers.price ?? ''} type="number" min="0" step="1" inputMode="numeric" required aria-describedby={national ? 'd-fee-rule' : undefined} onChange={(e) => setOffer('price', numberOf(e.target.value))} />
+                          </div>
+                          <div className="field wide">
+                            <label htmlFor="d-fee">Mô tả lệ phí, kèm căn cứ<span className="req" aria-label="bắt buộc">*</span></label>
+                            <textarea id="d-fee" value={s.offers.description} rows={2} maxLength={2000} required aria-describedby={national ? 'd-fee-rule' : undefined} onChange={(e) => setOffer('description', e.target.value)} />
+                            {national && <p id="d-fee-rule" className="comment">Lệ phí khác lớp quốc gia thì phải thêm ít nhất một căn cứ của tỉnh ở mục Căn cứ pháp lý.</p>}
+                          </div>
+                          <div className="field wide">
+                            <label htmlFor="d-note">Ghi chú thời hạn</label>
+                            <textarea id="d-note" value={s['x:processingTimeNote'] ?? ''} rows={2} maxLength={2000} onChange={(e) => set('x:processingTimeNote', e.target.value)} {...lockedBy('x:processingTimeNote', 'd-note')} />
+                            {lockNote('x:processingTimeNote', 'd-note')}
+                          </div>
+                        </div>
+                      </fieldset>
+                    }
+                    place={
+                      <>
+                        <fieldset {...lockedBy('x:jurisdiction', 'd-place')}>
+                          <legend>Nơi nộp hồ sơ</legend>
+                          {Object.entries(JURISDICTIONS).map(([id, label]) => (
+                            <label key={id} className="radio">
+                              <input type="radio" name="jurisdiction" value={id} checked={s['x:jurisdiction'] === id} onChange={() => set('x:jurisdiction', id)} /> {label}
+                            </label>
+                          ))}
+                        </fieldset>
+                        {lockNote('x:jurisdiction', 'd-place')}
+                      </>
+                    }
+                    form={
+                      <FieldList s={s} setS={setS} {...listActions('x:fields')} add={() => changeList('x:fields', (list) => [...list, { id: '', label: '', type: 'text', required: true }])} />
+                    }
+                    flow={
+                      <FlowList flow={s['x:flow']} deadlineHours={row?.deadlineHours ?? null} deadlineChanged={!!saved && s.processingTime !== JSON.parse(saved).processingTime}
+                        setHours={(i, hours) => changeList('x:flow', (flow) => flow.map((step, j) => (j === i ? { ...step, so_gio: hours } : step)))} />
+                    }
+                    legislation={
+                      <fieldset>
+                        <legend>Căn cứ pháp lý</legend>
+                        <ul className="chips">
+                          {s.legislation.map((id) => (
+                            <li key={id} className="chip">
+                              {articleLabels.get(id) ?? id}{' '}
+                              <button type="button" className="link danger" aria-label={`Bỏ căn cứ ${articleLabels.get(id) ?? id}`} onClick={() => changeList('legislation', (list) => list.filter((x) => x !== id))}>×</button>
+                            </li>
+                          ))}
+                        </ul>
+                        <div className="field">
+                          <label htmlFor="d-law">Tìm Điều luật (số văn bản, số Điều hoặc tiêu đề)</label>
+                          <div className="ask-line">
+                            <input id="d-law" value={query} maxLength={100} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search() } }} />
+                            <button type="button" className="secondary" disabled={!!busy} onClick={search}>Tìm</button>
+                          </div>
+                        </div>
+                        {found.length > 0 && (
+                          <ul className="picker" aria-label="Kết quả tìm Điều luật">
+                            {found.map((a) => (
+                              <li key={a.id}>
+                                <span>{a.law} – {a.article}. {a.title}</span>
+                                <button type="button" className="secondary" disabled={s.legislation.includes(a.id)} onClick={() => addArticle(a.id)}>
+                                  {s.legislation.includes(a.id) ? 'Đã chọn' : 'Thêm'}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </fieldset>
+                    }
+                  />
+                }
+                preview={<PreviewColumn s={s} />}
+                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} />}
+              />
             </form>
           ) : (
             <>

@@ -1,0 +1,63 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+'use client'
+import { fmtDate } from '../../../lib/helpers.js'
+
+// The confirmation takes the place of the buttons, so a question is answered before anything else is pressed.
+export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNow, close, back, saveDraft }) {
+  return (
+    <div className="workshop-foot">
+      {asking ? (
+        <div className="confirm" role="alertdialog" aria-labelledby="h-confirm">
+          <p id="h-confirm">{asking === 'publish' ? 'Xuất bản thủ tục cho người dân?' : 'Bỏ các thay đổi chưa lưu?'}</p>
+          {asking === 'publish' && (
+            <small>
+              {row?.package?.foreign
+                ? `Thủ tục đang chạy gói ${row.package.ref} của nhà phát hành khác. Xuất bản sẽ thay gói đó bằng gói của chính đơn vị bạn; `
+                : 'Bản này thay bản đang dùng; '}
+              người dân hỏi và nộp hồ sơ theo bản mới ngay.
+            </small>
+          )}
+          {asking === 'publish' && signer !== null && (
+            <small role="status">
+              {signer && !signer.reason
+                ? `Sẽ ký bằng: ${signer.cn}, chứng thư đến ${fmtDate(signer.notAfter)}`
+                : `Chưa đọc được chứng thư ký${signer?.reason ? `: ${signer.reason}` : ''}`}
+            </small>
+          )}
+          <div className="choices">
+            <button type="button" className="secondary" onClick={() => setAsking(null)}>{asking === 'publish' ? 'Hủy' : 'Tiếp tục sửa'}</button>
+            {asking === 'publish'
+              ? <button type="button" className="primary" disabled={!!busy} onClick={publishNow}>Xuất bản</button>
+              : <button type="button" className="primary" onClick={close}>Bỏ thay đổi</button>}
+          </div>
+        </div>
+      ) : (
+        <div className="actions">
+          <button type="button" className="link" disabled={!!busy} onClick={back}>Quay lại danh sách</button>
+          <div className="choices">
+            <button type="button" className="secondary" disabled={!!busy} onClick={() => saveDraft()}>Lưu nháp</button>
+            <button type="button" className="primary" disabled={!!busy} onClick={() => setAsking('publish')}>Xuất bản</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

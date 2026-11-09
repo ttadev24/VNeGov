@@ -22,14 +22,11 @@ import { ROLES } from '../../../lib/helpers.js'
 import { numberOf } from './FormParts.js'
 
 // The deadline in hours comes from the server for the saved version, so an unsaved change of deadline is compared after saving.
-export function FlowList({ flow, deadlineHours, deadlineChanged, setHours, reader, applied, source }) {
+export function FlowList({ flow, deadlineHours, deadlineChanged, setHours }) {
   if (!flow) return (
     <fieldset>
       <legend>Luồng xử lý</legend>
-      {reader}
-      {applied}
       <p className="comment">Lưu nháp để có các bước xử lý chia theo thời hạn giải quyết.</p>
-      {source}
     </fieldset>
   )
   const total = flow.reduce((sum, step) => sum + (Number.isFinite(step.so_gio) ? step.so_gio : 0), 0)
@@ -37,8 +34,6 @@ export function FlowList({ flow, deadlineHours, deadlineChanged, setHours, reade
   return (
     <fieldset>
       <legend>Luồng xử lý</legend>
-      {reader}
-      {applied}
       <div className="grid">
         {flow.map((step, i) => (
           <div key={i} className="field">
@@ -52,7 +47,6 @@ export function FlowList({ flow, deadlineHours, deadlineChanged, setHours, reade
         {over ? 'Vượt thời hạn: ' : ''}Tổng {total} giờ{deadlineHours != null ? ` trên thời hạn ${deadlineHours} giờ` : ', thời hạn chưa quy ra giờ được'}.
       </p>
       {deadlineChanged && <p className="comment">Thời hạn vừa đổi: lưu nháp để so lại tổng số giờ với thời hạn mới.</p>}
-      {source}
     </fieldset>
   )
 }
