@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 // Same as app/server/designer.js SO_ROLE/BO_ROLE: change both together.
 export const SO_ROLE = 'designer'
 export const BO_ROLE = 'designer-bo'

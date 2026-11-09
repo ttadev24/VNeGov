@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BO_NO_FLOW, BO_ROLE, BO_STORE_BANNER, BO_WORKSHOP_BANNER, SO_ROLE, workshopAccess } from './roles.js'
