@@ -19,7 +19,7 @@
 // ============================================================================
 import { createHash } from 'node:crypto'
 import { HttpError, refuse } from './forms.js'
-import { decisionsOf, flowShape, previousStep, xmlChars } from './flow.js'
+import { decisionTargets, decisionsOf, flowShape, forwardTo, stepAfter, xmlChars } from './flow.js'
 import { defaultFlow, hoursOf } from './layers.js'
 import { gw as platformGw } from './platform.js'
 import { syncChunks } from './rag.js'
@@ -147,19 +147,7 @@ export function toBpmn(service) {
   const issues = service['x:issuesCertificate'] === true
   const shape = flowShape(service['x:flow'] ?? defaultFlow(service.processingTime), service['x:xacMinh'])
   const { steps, signStep, firstClerkStep, branchStep } = shape
-  const after = (ma) => steps[steps.findIndex((s) => s.ma === ma) + 1]?.ma
-  // Going forward into the first clerk step always passes the AI notes; a return does not.
-  const forward = (ma) => (ma === firstClerkStep ? 'ai-notes' : ma)
-  const targets = {
-    'chuyen-tiep': (ma) => forward(after(ma)),
-    'tra-ve': (ma) => previousStep(shape, ma),
-    'tra-lai': () => 'supplement',
-    'tu-choi': () => 'end-rejected',
-    'xac-minh': () => 'xac-minh',
-    duyet: () => (issues ? 'issue' : after(signStep)),
-    'da-tra': (ma) => after(ma) ?? 'end-approved',
-    xong: () => after(branchStep),
-  }
+  const targets = decisionTargets(shape, issues)
   const stepXml = (step) => {
     const codes = decisionsOf(shape, step.ma)
     return `${userTask(step, codes)}\n${afterTask(step.ma, codes.map((d) => [d, targets[d](step.ma)]))}\n`
@@ -179,7 +167,7 @@ ${startFields}
         <flowable:formProperty id="wardCode" name="Phường/xã" type="string" writable="false"/>
       </extensionElements>
     </startEvent>
-${flowTo('toFirstStep', 'start', forward(steps[0].ma))}
+${flowTo('toFirstStep', 'start', forwardTo(shape, steps[0].ma))}
 
     <!-- AI notes for the reviewer; if no worker answers within 2 minutes the reviewer gets the file anyway. -->
     <serviceTask id="ai-notes" name="Rà soát hồ sơ (AI)" flowable:type="external-worker" flowable:topic="ai-notes"/>
@@ -207,7 +195,7 @@ ${issues ? `
 ${flowTo('toIssued', 'issue', 'gwIssued')}
     <!-- The worker always answers with \`issued\`; a failed issue goes back to the signer. -->
     <exclusiveGateway id="gwIssued" default="notIssued"/>
-${flowTo('wasIssued', 'gwIssued', after(signStep), '${issued == true}')}
+${flowTo('wasIssued', 'gwIssued', stepAfter(shape, signStep), '${issued == true}')}
 ${flowTo('notIssued', 'gwIssued', signStep)}
 ` : ''}
     <endEvent id="end-approved" name="${issues ? 'Đã cấp giấy' : 'Đã duyệt'}"/>

@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { flowShape, decisionsOf, previousStep, stepRole, isAfterSign, RESERVED_STEPS, STEP_CODE } from './flow.js'
+import { flowShape, decisionsOf, decisionTargets, previousStep, stepRole, isAfterSign, RESERVED_STEPS, STEP_CODE } from './flow.js'
 
 const step = (ma, vai) => ({ ma, ten: ma, vai, so_gio: 1 })
 const DEFAULT = [step('tiep-nhan', 'mot-cua'), step('tham-dinh', 'cong-chuc'), step('ky', 'lanh-dao')]
@@ -107,4 +107,61 @@ test('step codes and reserved codes', () => {
   for (const ok of ['a', 'tiep-nhan', 'b2', 'a'.repeat(40)]) assert.ok(STEP_CODE.test(ok), ok)
   for (const bad of ['1a', '-a', 'A', 'a_b', 'tiếp', '', 'a'.repeat(41)]) assert.equal(STEP_CODE.test(bad), false, bad)
   assert.deepEqual([...RESERVED_STEPS].sort(), ['ai-notes', 'end-approved', 'end-rejected', 'issue', 'start', 'supplement', 'xac-minh'])
+})
+
+// The same cases as SIM_CASES in app/web/lib/flowSim.test.js (web code may not import the server): change both together.
+const SIM_CASES = [
+  {
+    name: 'default flow with a branch, issuing a certificate',
+    flow: DEFAULT,
+    xacMinh: { vai: 'cong-chuc', so_gio: 8 },
+    issues: true,
+    routes: {
+      'tiep-nhan': [['chuyen-tiep', 'ai-notes']],
+      'tham-dinh': [['chuyen-tiep', 'ky'], ['tra-ve', 'tiep-nhan'], ['tra-lai', 'supplement'], ['tu-choi', 'end-rejected'], ['xac-minh', 'xac-minh']],
+      ky: [['duyet', 'issue'], ['tra-ve', 'tham-dinh']],
+      'tra-ket-qua': [['da-tra', 'end-approved']],
+      'xac-minh': [['xong', 'ky']],
+    },
+  },
+  {
+    name: 'default flow without a branch or a certificate',
+    flow: DEFAULT,
+    xacMinh: null,
+    issues: false,
+    routes: {
+      'tiep-nhan': [['chuyen-tiep', 'ai-notes']],
+      'tham-dinh': [['chuyen-tiep', 'ky'], ['tra-ve', 'tiep-nhan'], ['tra-lai', 'supplement'], ['tu-choi', 'end-rejected']],
+      ky: [['duyet', 'tra-ket-qua'], ['tra-ve', 'tham-dinh']],
+      'tra-ket-qua': [['da-tra', 'end-approved']],
+    },
+  },
+  {
+    name: 'six steps with the branch on tham-dinh, no certificate',
+    flow: SIX,
+    xacMinh: { vai: 'cong-chuc', so_gio: 2, buoc: 'tham-dinh' },
+    issues: false,
+    routes: {
+      nhan: [['chuyen-tiep', 'ai-notes']],
+      'kiem-tra': [['chuyen-tiep', 'tham-dinh'], ['tra-ve', 'nhan'], ['tra-lai', 'supplement'], ['tu-choi', 'end-rejected']],
+      'tham-dinh': [['chuyen-tiep', 'trinh-ky'], ['tra-ve', 'kiem-tra'], ['tra-lai', 'supplement'], ['tu-choi', 'end-rejected'], ['xac-minh', 'xac-minh']],
+      'trinh-ky': [['chuyen-tiep', 'ky'], ['tra-ve', 'tham-dinh']],
+      ky: [['duyet', 'tra'], ['tra-ve', 'trinh-ky']],
+      tra: [['da-tra', 'end-approved']],
+      'xac-minh': [['xong', 'trinh-ky']],
+    },
+  },
+]
+
+test('decisionsOf and decisionTargets route every step of the shared cases', () => {
+  for (const { name, flow, xacMinh, issues, routes } of SIM_CASES) {
+    const shape = flowShape(flow, xacMinh)
+    const targets = decisionTargets(shape, issues)
+    const codes = [...shape.steps.map((s) => s.ma), ...(xacMinh ? ['xac-minh'] : [])]
+    assert.deepEqual(Object.keys(routes), codes, name)
+    for (const ma of codes) {
+      assert.deepEqual(decisionsOf(shape, ma), routes[ma].map(([d]) => d), `${name}: ${ma}`)
+      for (const [d, to] of routes[ma]) assert.equal(targets[d](ma), to, `${name}: ${ma} ${d}`)
+    }
+  }
 })
