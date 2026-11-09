@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { currentStepOf, stepAfter, progressOf, progressSentence } from './progress.js'
+import { currentStepOf, workerStep, progressOf, progressSentence } from './progress.js'
 import { addWorkingHours, loadWorkCalendar } from './workHours.js'
 
 const cal = loadWorkCalendar({})
@@ -31,15 +31,14 @@ const due = (hours) => addWorkingHours(NOW, hours, cal).toISOString()
 const build = (over = {}) => progressOf({ flow: FLOW, status: 'dang-xu-ly', current: 'tham-dinh', passedBranch: false, deadlineAt: due(5), now: NOW, cal, ...over })
 const states = (p) => p.steps.map((s) => [s.ma, s.state])
 
-test('currentStepOf: the open task is the step; ai-notes counts as the first clerk step', () => {
+test('currentStepOf: the open task is the step', () => {
   assert.equal(currentStepOf({ flow: FLOW, openKey: 'tham-dinh', finishedKeys: [] }), 'tham-dinh')
-  assert.equal(currentStepOf({ flow: FLOW, openKey: 'ai-notes', finishedKeys: [] }), 'tham-dinh')
   assert.equal(currentStepOf({ flow: WITH_BRANCH, openKey: 'xac-minh', finishedKeys: [] }), 'xac-minh')
 })
 
 test('currentStepOf: a supplement or a closed case falls back to the latest finished step of the flow', () => {
-  assert.equal(currentStepOf({ flow: FLOW, openKey: 'supplement', finishedKeys: ['ai-notes', 'tham-dinh'] }), 'tham-dinh')
-  assert.equal(currentStepOf({ flow: FLOW, openKey: null, finishedKeys: ['ky', 'ai-notes'] }), 'ky')
+  assert.equal(currentStepOf({ flow: FLOW, openKey: 'supplement', finishedKeys: ['supplement', 'tham-dinh'] }), 'tham-dinh')
+  assert.equal(currentStepOf({ flow: FLOW, openKey: null, finishedKeys: ['ky', 'tham-dinh'] }), 'ky')
   assert.equal(currentStepOf({ flow: FLOW, openKey: 'supplement', finishedKeys: ['lạ', 'tiep-nhan'] }), 'tiep-nhan')
 })
 
@@ -121,10 +120,8 @@ test('progressSentence says where the case is, or what it waits for', () => {
   assert.equal(progressSentence(build({ status: 'da-duyet', current: null })), 'Hồ sơ của bạn đã được duyệt.')
 })
 
-test('stepAfter: between two steps the case is already at the next one; the last step has none', () => {
-  assert.equal(stepAfter({ flow: FLOW, step: 'tiep-nhan' }), 'tham-dinh')
-  assert.equal(stepAfter({ flow: FLOW, step: 'ky' }), 'tra-ket-qua')
-  assert.equal(stepAfter({ flow: FLOW, step: 'tra-ket-qua' }), 'tra-ket-qua')
-  assert.equal(stepAfter({ flow: WITH_BRANCH, step: 'xac-minh' }), 'xac-minh')
-  assert.equal(stepAfter({ flow: FLOW, step: null }), null)
+test('workerStep: the AI notes run before the first clerk step, whatever the flow', () => {
+  assert.equal(workerStep({ flow: FLOW }), 'tham-dinh')
+  assert.equal(workerStep({ flow: { buoc: [{ ma: 'a', vai: 'mot-cua', so_gio: 1 }, { ma: 'b', vai: 'mot-cua', so_gio: 1 }, { ma: 'c', vai: 'cong-chuc', so_gio: 1 }, { ma: 'd', vai: 'lanh-dao', so_gio: 1 }], xacMinh: null } }), 'c')
+  assert.equal(workerStep({ flow: null }), null)
 })

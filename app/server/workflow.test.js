@@ -235,12 +235,13 @@ test('request rows carry the progress path of their own flow, and a spoken sente
   assert.ok(row.progressSpeech.length > 0 && row.progressSpeech.every((x) => typeof x.token === 'string'))
 })
 
-test('a case at the AI notes shows no AI notes step', async (t) => {
-  const { state, call } = await fixture(t, mine())
-  state.task = { ...state.task, taskDefinitionKey: 'ai-notes' }
+test('a case resubmitted after a supplement is back at the first clerk step while the AI notes run', async (t) => {
+  const { state, call } = await fixture(t, mine({}, { finishedTasks: [{ taskDefinitionKey: 'supplement' }, { taskDefinitionKey: 'tham-dinh' }, { taskDefinitionKey: 'tiep-nhan' }] }))
+  state.runtimeTasks = [] // the AI notes are a worker job, never a task
   const [row] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.equal(row.status, 'dang-xu-ly')
   assert.equal(row.progress.steps.some((x) => x.ma === 'ai-notes'), false)
-  assert.equal(row.progress.steps.find((x) => x.state === 'now').ma, 'tham-dinh')
+  assert.deepEqual(pathOf(row), [['tiep-nhan', 'done'], ['tham-dinh', 'now'], ['ky', 'todo'], ['tra-ket-qua', 'todo']])
 })
 
 test('a case waiting for the citizen has no clock and stands at the step it stopped at', async (t) => {

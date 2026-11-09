@@ -25,7 +25,7 @@ const validFlow = (flow) => Array.isArray(flow?.buoc) && flow.buoc.length > 0
 
 /**
  * The step a case stands at, from the key of its open task and the keys of its finished tasks (latest first).
- * The AI notes task counts as the first clerk step; a task outside the flow (supplement) is skipped for the one before it.
+ * A task outside the flow (supplement) is skipped for the one finished before it.
  * Null when nothing fits, so the caller shows no path rather than a wrong one.
  */
 export function currentStepOf({ flow, openKey, finishedKeys }) {
@@ -33,21 +33,17 @@ export function currentStepOf({ flow, openKey, finishedKeys }) {
   const shape = flowShape(flow.buoc, flow.xacMinh)
   const known = new Set([...shape.steps.map((s) => s.ma), ...(flow.xacMinh ? [BRANCH.ma] : [])])
   for (const key of [openKey, ...finishedKeys]) {
-    const step = key === 'ai-notes' ? shape.firstClerkStep : key
-    if (known.has(step)) return step
+    if (known.has(key)) return key
   }
   return null
 }
 
 /**
- * While a worker runs between two steps (the AI notes after the desk) the case has no open task: it already stands at the step
- * after the one last finished. The last step, the verification branch and an unknown step stay where they are.
+ * A case that is running but has no open task is between steps while the AI notes worker runs, the only worker before the
+ * result (the certificate worker runs after approval): it stands at the first clerk step, on its way there or back from a supplement.
  */
-export function stepAfter({ flow, step }) {
-  if (!step || !validFlow(flow)) return step ?? null
-  const codes = flowShape(flow.buoc, flow.xacMinh).steps.map((s) => s.ma)
-  const at = codes.indexOf(step)
-  return at >= 0 ? codes[Math.min(at + 1, codes.length - 1)] : step
+export function workerStep({ flow }) {
+  return validFlow(flow) ? flowShape(flow.buoc, flow.xacMinh).firstClerkStep : null
 }
 
 function deadlineWords(clock, due, cal) {

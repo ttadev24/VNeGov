@@ -175,7 +175,7 @@ desk=$(task_of motcua.saigon tiep-nhan)
 check "desk: request reaches tiep-nhan" true "$(found "$desk")"
 progress_of() { call dan.an /requests | jq -c --arg p "$pid" '.[] | select(.process_instance_id == $p) | .progress'; }
 check "progress: the first step is where the request stands" 'tiep-nhan:now' "$(progress_of | jq -r '.steps[0] | "\(.ma):\(.state)"')"
-check "progress: a deadline in words, no clock for an officer's name" true "$(progress_of | jq '(.text | startswith("Dự kiến xong trước")) and (tostring | test("motcua|congchuc|lanhdao|ai-notes") | not)')"
+check "progress: a deadline in words, no clock for an officer's name" true "$(progress_of | jq '(.text | startswith("Dự kiến xong trước")) and (tostring | test("motcua|congchuc|lanhdao|mot-cua|cong-chuc|lanh-dao|ai-notes") | not)')"
 check "wrong role: the appraiser does not see tiep-nhan" 0 "$(in_queue congchuc.saigon)"
 check "wrong role: the appraiser cannot open tiep-nhan" 403 "$(code congchuc.saigon "/tasks/$desk")"
 check "wrong role: the citizen cannot open a staff step" 403 "$(code dan.an "/tasks/$desk")"

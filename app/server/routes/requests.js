@@ -23,7 +23,7 @@ import { loadWorkCalendar } from '../workHours.js'
 import { flowOf, initialDeadline } from '../deadlines.js'
 import { isGuest } from '../guests.js'
 import { speechFor } from '../speech.js'
-import { currentStepOf, stepAfter, progressOf, progressSentence } from '../progress.js'
+import { currentStepOf, workerStep, progressOf, progressSentence } from '../progress.js'
 
 const enc = encodeURIComponent
 const aiLimit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }
@@ -90,17 +90,21 @@ export default async function requestRoutes(app, { gw, bffToken, draftForm, cata
   async function progressOfCase({ svc, pid, v, status, openKey }) {
     try {
       const flow = JSON.parse(v.flow)
-      let current = status === 'da-duyet' ? null : currentStepOf({ flow, openKey, finishedKeys: [] })
-      if (!current && status !== 'da-duyet') {
-        // A case waiting for the citizen or already closed has no open step of the flow: use the latest finished one.
-        const done = await gw(svc, `/workflow/history/historic-task-instances?processInstanceId=${pid}&finished=true&sort=endTime&order=desc&size=10`)
-        current = currentStepOf({ flow, openKey: null, finishedKeys: done.data.map((t) => t.taskDefinitionKey) })
-        // No open task while the case is still running means a worker is between two steps.
-        if (status === 'dang-xu-ly' && !openKey) current = stepAfter({ flow, step: current })
+      let current = null
+      if (status === 'dang-xu-ly' && !openKey) {
+        // No open task while the case runs: the AI notes worker has it, and it stands at the first clerk step.
+        current = workerStep({ flow })
+      } else if (status !== 'da-duyet') {
+        current = currentStepOf({ flow, openKey, finishedKeys: [] })
+        if (!current) {
+          // Waiting for the citizen or already closed: the latest finished step of the flow.
+          const done = await gw(svc, `/workflow/history/historic-task-instances?processInstanceId=${pid}&finished=true&sort=endTime&order=desc&size=10`)
+          current = currentStepOf({ flow, openKey: null, finishedKeys: done.data.map((t) => t.taskDefinitionKey) })
+        }
       }
       return progressOf({ flow, status, current, passedBranch: v.xac_minh_da_cong === true, deadlineAt: v.deadlineAt, now: now(), cal: calendar })
     } catch (err) {
-      app.log.warn({ err, process: pid }, 'a case has no usable flow for its progress path')
+      if (v.flow) app.log.warn({ err, process: pid }, 'no progress path for a case') // a case filed before `flow` existed has none, quietly
       return null
     }
   }
@@ -108,7 +112,7 @@ export default async function requestRoutes(app, { gw, bffToken, draftForm, cata
   app.get('/api/requests', async (req) => {
     const rows = await gw(req.user.token, '/data/requests?order=created_at.desc&limit=50')
     const svc = await bffToken()
-    // shortcut: 2-3 workflow calls per row; fine for a citizen's few requests, use one Flowable query when lists grow.
+    // shortcut: 2-4 workflow calls per row; fine for a citizen's few requests, use one Flowable query when lists grow.
     return Promise.all(rows.map(async (r) => {
       const pid = enc(r.process_instance_id)
       const [hist, vars] = await Promise.all([
