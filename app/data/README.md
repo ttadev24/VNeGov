@@ -101,7 +101,7 @@ Bản chép giá trị quốc gia của ba thủ tục (1.000894, 1.004873, 2.00
 
 Mỗi tệp chỉ giữ `@type`, `identifier`, `name` và các khoá quốc gia của thủ tục (loại, cơ quan, lệ phí, thời hạn, thời hạn khi xác minh, giấy tờ, căn cứ, nơi nộp, nguồn); tên tệp phải là mã thủ tục. Mọi căn cứ phải có trong `laws/` và chưa bị thay thế. Một thủ tục chỉ có ở cấp quốc gia (như 2.000635 của M06) được đặt ở đây chứ không đặt trong `services/`, kèm Điều luật và văn bản lệ phí trong `laws/`.
 
-Các tệp này được chép từ `services/` bằng `jq`, không gõ tay. Khi `services/` đổi một khoá quốc gia, test chống lệch trong `server/snapshots.test.js` báo lỗi cho đến khi chép lại:
+Các tệp này được chép từ `services/` bằng `jq` (cài `jq` trên máy chạy lệnh), không gõ tay. Khi `services/` đổi một khoá quốc gia, test chống lệch trong `server/snapshots.test.js` báo lỗi cho đến khi chép lại:
 
 ```sh
 cd app/data

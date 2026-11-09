@@ -25,14 +25,14 @@ Ngày 2026-11-09. Thuộc M05 Xưởng dịch vụ, việc 1, 2, 8, 12. Các đ�
 
 ## 1. Mục tiêu và tiêu chí xong
 
-Cán bộ Sở mở Xưởng và thấy ba vùng cạnh nhau: **Nguyên liệu** (mã thủ tục, tệp, căn cứ), **Thủ tục** (thông tin, luồng, biểu mẫu) và **Người dân sẽ thấy** (khung điện thoại xem trước), cùng một chân trang luôn hiện (lưu nháp, rào chắn, xuất bản). Gõ một mã thủ tục đã có trong gói lớp quốc gia thì Xưởng điền sẵn tên, hồ sơ, phí, thời hạn, căn cứ và báo rõ căn cứ nào chưa có trong kho điều luật. Luồng có nhánh xác minh được kiểm với thời hạn theo từng nhánh. Xuất bản trả về một bảng kết quả có chữ ký (tệp, sha256, người ký, dựa trên bản quốc gia nào, số phường nhận).
+Cán bộ Sở mở Xưởng và thấy ba vùng cạnh nhau: **Nguyên liệu** (mã thủ tục, tệp, giấy tờ), **Thủ tục** (thông tin, biểu mẫu, luồng, căn cứ) và **Người dân sẽ thấy** (khung điện thoại xem trước), cùng một chân trang luôn hiện (lưu nháp, rào chắn, xuất bản). Gõ một mã thủ tục đã có trong gói lớp quốc gia thì Xưởng điền sẵn tên, hồ sơ, phí, thời hạn, căn cứ và báo rõ căn cứ nào chưa có trong kho điều luật. Luồng có nhánh xác minh được kiểm với thời hạn theo từng nhánh. Xuất bản trả về một bảng kết quả có chữ ký (tệp, sha256, người ký, dựa trên bản quốc gia nào, số phường nhận).
 
 Tiêu chí kiểm được:
 
 1. Từ 1024px, trang `/thiet-ke` ở chế độ sửa hiện ba cột và chân trang cố định; dưới 1024px là ba tab «Nguyên liệu / Thủ tục / Xem trước» với chân trang luôn thấy. Mọi chức năng cũ (lưu nháp, xác nhận, đọc tài liệu, xuất bản) chạy như trước.
 2. `GET /api/designer/lookup/:code` trả đúng tên, hồ sơ, phí, thời hạn, căn cứ cho một mã có trong gói quốc gia đã giữ, hoặc trong ảnh chụp đi kèm; không cần mạng.
 3. Sao chép giá trị quốc gia nguyên văn: bản nháp tạo từ tra cứu qua được `provinceFiles` mà không báo lỗi khoá (layers.js:195-203).
-4. Luồng có nhánh dài hơn trần quốc gia (nếu gói quốc gia đặt `x:verificationTime`) bị chặn khi lưu/xuất bản và hiện đỏ trong cột giữa; không có trần thì không tính.
+4. Luồng có nhánh dài hơn trần quốc gia (nếu gói quốc gia đặt `x:verificationTime`) bị chặn khi xuất bản, cài, nâng cấp và áp dụng từ tài liệu, và hiện đỏ trong cột giữa; lưu nháp vẫn được; không có trần thì không tính.
 5. Xuất bản thành công hiện bảng kết quả với sha256 và chuỗi chữ ký, số phường lấy từ danh sách phường của instance.
 6. `scripts/e2e.sh` có khối kiểm tra tra cứu, trần nhánh và trường kết quả xuất bản, chạy lại được hai lần.
 
@@ -59,8 +59,8 @@ Các câu hỏi mở của khảo sát đã được chốt như sau (cột cu�
 
 `DESIGN.md` được cập nhật **trước** (mục «Service workshop»): lưới `grid-template-columns: minmax(16rem, 1fr) minmax(24rem, 1.6fr) minmax(16rem, 1fr)` từ 1024px, khoảng cách theo token, chân trang `position: sticky; bottom: 0`, tab dưới 1024px (mẫu Tabs hiện có, `role="tablist"`, phím mũi tên), thứ tự Tab theo thứ tự cột. `page.js` (695 dòng, một thành phần) được tách thành thành phần cột mà **không đổi hành vi**: toàn bộ trạng thái lưu nháp vẫn ở cấp trang.
 
-- **Nguyên liệu**: ô mã thủ tục (tra cứu), tải tệp (mở khung đọc), danh sách giấy tờ, căn cứ.
-- **Thủ tục**: thông tin chung, nơi nộp, biểu mẫu, luồng (chip bước, hàng nhánh, thanh ngân sách giờ hai dòng: luồng chính và nhánh).
+- **Nguyên liệu**: ô mã thủ tục (tra cứu), hai nút «Đọc từ tài liệu» (mở khung đọc) cho quy trình và tờ khai, danh sách giấy tờ. Căn cứ **không** nằm ở đây (Q7): ô mã thủ tục chỉ hiện dòng trạng thái các căn cứ vừa tra được.
+- **Thủ tục**: thông tin chung, nơi nộp, biểu mẫu, luồng (chip bước, hàng nhánh, thanh ngân sách giờ hai dòng: luồng chính và nhánh), rồi căn cứ pháp lý ở dưới thanh ngân sách giờ.
 - **Xem trước**: khung điện thoại tĩnh (`inert`): tên, hồ sơ, phí, thời hạn, các trường biểu mẫu qua bộ chuyển `x:fields → Fields` (hàm thuần trong `web/lib`, có test). Bản xem trước đầy đủ là Đợt 4.
 - **Chân trang**: Lưu nháp, trạng thái rào chắn (từ `flow-check` và kiểm máy khách), Xuất bản (số phường), xác nhận.
 
@@ -78,10 +78,10 @@ Trang: ô mã ở cột Nguyên liệu, bấm «Tra mã» (hoặc Enter) điền
 
 ## 5. Rào chắn thời hạn theo nhánh
 
-- Khoá quốc gia tùy chọn `x:verificationTime` thêm vào `THU_TUC_KEYS`/`FIELDS`/`compose`/`layerErrors`, `luong.schema.json` và khoá với tỉnh. Chuỗi ISO 8601, có kiểm `DURATION`.
-- `flowErrors(flow, processingTime, xacMinh, verificationTime)`: nếu có `verificationTime` thì `xacMinh.so_gio` không vượt trần (đổi giờ theo cùng quy tắc ngày làm việc của luồng chính); lỗi nêu rõ «Nhánh xác minh X giờ, tối đa Y giờ».
+- Khoá quốc gia tùy chọn `x:verificationTime` thêm vào `THU_TUC_KEYS`/`FIELDS`/`compose`/`layerErrors`, `thu-tuc.schema.json` (khoá nằm ở lớp quốc gia, không ở `luong.schema.json`) và khoá với tỉnh. Chuỗi ISO 8601, có kiểm `DURATION`.
+- `flowErrors(flow, processingTime, xacMinh, verificationTime)`: nếu có `verificationTime` thì **giờ đường chính cộng giờ nhánh không vượt `hours(x:verificationTime)`** (phán quyết R1; đổi giờ theo cùng quy tắc ngày làm việc của luồng chính, một ngày là 7,5 giờ mặc định). Lỗi nêu «Nhánh xác minh X giờ, tối đa Y giờ» với Y là trần trừ giờ đường chính (không âm). Ví dụ 1.000894: trần P5D là 37,5 giờ, đường chính 7,5 giờ nên nhánh tối đa 30 giờ.
 - `flowRules` thêm luật `branch-hours` (chỉ có khi có trần), `flow-check` trả `branchHours`, `branchLimitHours`.
-- Mọi đường dẫn đến lưu/xuất bản/áp dụng của khung đọc đều chạy `flowErrors` đầy đủ, nên không đường nào vượt.
+- Xuất bản, cài và nâng cấp gói (rào chắn `guards`) và áp dụng của khung đọc (`/apply`, 422) đều chạy `flowErrors` đầy đủ, nên không đường nào đưa luồng vượt trần vào chạy. Lưu nháp (`PUT`) **không bao giờ từ chối** (phán quyết R2): luồng vượt trần vẫn lưu được, cột giữa hiện đỏ, chân trang ghi «Rào chắn chưa qua», và xuất bản sẽ bị rào chắn từ chối.
 - Dữ liệu: `app/data/services/1.000894.jsonld` nhận `x:verificationTime: P5D` (7,5 h × 5 = 37,5 h khớp 7,5 + 30). Không đổi các thủ tục khác.
 - Tài liệu cũ nói nhánh «không tính» (`luong-nhieu-buoc-design.md:57`, `luong.schema.json:4`) được sửa thành «không tính vào thời hạn luồng chính; có trần riêng nếu gói quốc gia đặt».
 
@@ -100,3 +100,14 @@ Trình sửa kéo thả, giấy kết quả, chạy thử (Đợt 3); bản đ�
 ## 9. Rủi ro
 
 Tách `page.js` là diff lớn: làm bằng các bước cơ học và kiểm lại tiêu điểm/xác nhận. Khoá `x:verificationTime` đổi định dạng gói quốc gia (gói cũ vẫn hợp lệ vì khoá tùy chọn). Máy demo không có nguồn quốc gia: ảnh chụp là phương án dự phòng, đã ghi rõ nhãn.
+
+## 10. Kết quả thực tế
+
+Những chỗ mã đã giao khác với bản thiết kế ở trên (mã là nguồn đúng; `DESIGN.md` và `docs/architecture.md` mô tả bản đã giao):
+
+- **Mã đã có hàng sẵn (Q12).** `GET /api/designer/lookup/:code` trả 200 `{ existing: true, source: 'row', current, status }` ngay cả khi mã không có trong gói quốc gia đã giữ lẫn ảnh chụp; nếu có gói hoặc ảnh chụp thì `source` là `national` hoặc `snapshot` như thường, kèm `existing: true`. Trang luôn mở hàng đó từ danh sách, không điền từ `service` của tra cứu.
+- **Lề hai bên 12px ở 1024–1099px.** Ba cột có độ rộng tối thiểu 944px, lớn hơn phần ruột của tờ thiết kế ở 1024px, nên từ 1024px đến 1099px lề hai bên của tờ là 12px; từ 1100px dùng lề thường. Đã ghi trong `DESIGN.md`.
+- **Thư mục ảnh chụp.** `app/data/snapshots/services/` (một tệp `<mã>.jsonld` cho mỗi mã: 1.000894, 1.004873, 2.000815), chỉ giữ khoá quốc gia, chép từ `services/` bằng `jq` (lệnh ở `app/data/README.md`, cần `jq`). Ba mã này cũng là ba trong bốn thủ tục mẫu mà `seed` nạp (`SEED_SERVICES=true`, mặc định), nên trên instance mặc định tra chúng trả `existing: true` và trang mở hàng có sẵn; điền từ ảnh chụp chỉ xảy ra với instance `SEED_SERVICES=false` hoặc mã chưa có hàng (2.000635 của M06 sẽ là mã đầu tiên); test chống lệch báo lỗi khi `services/` đổi khoá quốc gia mà ảnh chụp chưa chép lại.
+- **Khung điện thoại xem trước.** Vùng cuộn `.phone-frame` có `aria-hidden="true"` và `tabindex="-1"`: Chrome biến một vùng cuộn không có phần tử lấy tiêu điểm thành một điểm dừng Tab, mà phần tử `aria-hidden` không được là điểm dừng Tab. Nội dung bên trong nằm trong một lớp `inert`.
+- **Bảng kết quả xuất bản không có hàng «ngày hiệu lực».** Máy chủ không trả ngày hiệu lực; hàng duy nhất có ngày là hạn chứng thư trong khối chữ ký. Bảng chỉ hiện khi máy chủ trả đủ tên tệp và sha256, giữ nguyên cho tới khi bấm «Đóng» hoặc mở thủ tục khác (không đóng khi sửa bản nháp).
+- **`scripts/test-federation.sh` không được mở rộng (T19 bỏ qua).** Kịch bản này xoá dữ liệu của hai stack TP.HCM và Đồng Nai, ngoài phạm vi được phép của Đợt 2. Việc tra cứu từ gói quốc gia đã giữ được kiểm bằng các test đơn vị của `designer.test.js` (gói đã giữ thắng ảnh chụp, đường 503, chuỗi tra cứu rồi lưu rồi xuất bản). Chạy lại trên ba stack thật còn để cho người có quyền.

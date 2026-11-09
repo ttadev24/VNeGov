@@ -25,33 +25,83 @@ Ví dụ: thủ tục **"Chứng thực chữ ký trong giấy tờ, văn bản"
 
 Cần có: hệ thống đang chạy (`docker compose up -d`, xem [README](../../README.md)) và tài khoản có vai trò `designer` (tài khoản thử `quantri`, mật khẩu `DEMO_USER_PASSWORD` trong `.env`).
 
-## Bước 1. Mở trình thiết kế
+## Bước 1. Mở Xưởng
 
 Mở http://localhost:8000, **Đăng nhập** bằng `quantri`, chọn tab **Thiết kế thủ tục**, bấm **Thêm thủ tục mới**.
 
-## Bước 2. Thông tin chung
+Xưởng chia thành ba cột và một chân trang:
+
+| Cột | Nội dung |
+|---|---|
+| **Nguyên liệu** | Mã thủ tục và nút **Tra mã**; nút **Đọc từ tài liệu** cho quy trình nội bộ và mẫu tờ khai; danh sách giấy tờ phải nộp |
+| **Thủ tục** | Thông tin chung, nơi nộp hồ sơ, thông tin người dân khai, luồng xử lý (các bước, nhánh xác minh, ngân sách giờ), căn cứ pháp lý |
+| **Người dân sẽ thấy** | Khung điện thoại xem trước, dựng từ bản nháp đang sửa |
+| Chân trang | **Quay lại danh sách**, dòng báo rào chắn, **Lưu nháp**, **Xuất bản cho N phường**; luôn hiện ở đáy màn hình |
+
+Từ 1024px bề ngang ba cột nằm cạnh nhau. Dưới 1024px (điện thoại) chúng thành ba tab **Nguyên liệu**, **Thủ tục**, **Xem trước**: mũi tên trái, phải chuyển tab, Home và End về tab đầu và cuối. Thủ tục mới mở ở tab Nguyên liệu, thủ tục đã có mở ở tab Thủ tục. Chân trang luôn thấy ở cả hai cách bố trí.
+
+## Bước 2. Nguyên liệu: mã thủ tục và giấy tờ
+
+**Mã thủ tục** (cột Nguyên liệu): mã trên Cổng Dịch vụ công quốc gia, chữ thường, số, dấu chấm, gạch ngang, 3–40 ký tự; không trùng thủ tục đã có. Luồng Flowable có khóa `svc-<mã>`. Mã chỉ sửa được khi thủ tục còn mới. Đã biết mã thì có thể bấm **Tra mã** để điền sẵn phần còn lại (mục "Nhập theo mã thủ tục" dưới đây); không thì gõ tay các bước sau.
+
+**Giấy tờ phải nộp:** bấm **Thêm giấy tờ** cho từng giấy, đánh dấu **Bắt buộc** khi cần; kéo để đổi thứ tự. Phải có ít nhất một giấy tờ bắt buộc. Ví dụ: "Bản chính hoặc bản sao có chứng thực giấy tờ tùy thân còn giá trị sử dụng"; "Giấy tờ, văn bản mà mình sẽ ký".
+
+Danh sách này lấy từ trang thủ tục trên Cổng Dịch vụ công quốc gia. Trợ lý trích chính thủ tục này khi nói về giấy tờ; nếu muốn trích điều luật quy định giấy tờ, Điều đó phải có trong kho (`app/data/laws/`, xem [app/data/README.md](../../app/data/README.md)).
+
+## Nhập theo mã thủ tục
+
+Bước này không bắt buộc và chỉ dùng cho thủ tục mới. Gõ mã vào ô **Mã thủ tục** rồi bấm **Tra mã** (hoặc nhấn Enter trong ô mã). Xưởng tìm giá trị quốc gia của mã đó theo thứ tự:
+
+1. **Gói quốc gia đã giữ** trong Kho (phiên bản cao nhất): lấy nguyên giá trị quốc gia gồm tên, lĩnh vực, giấy tờ, lệ phí, thời hạn, căn cứ. Gói chưa có nhãn thẩm định thì dòng kết quả thêm "gói chưa thẩm định".
+2. **Ảnh chụp đi kèm** của phần mềm, khi instance không giữ gói quốc gia nào cho mã đó: dòng kết quả ghi "ảnh chụp đi kèm (chưa thẩm định, không chữ ký)". Giá trị trong ảnh chụp không bị khoá, nên cần đối chiếu với nguồn chính thức trước khi xuất bản. Hiện chỉ có ba thủ tục mẫu (1.000894, 1.004873, 2.000815). Instance nạp thủ tục mẫu (`SEED_SERVICES=true`, mặc định) đã có hàng cho cả ba mã này, nên ở đó tra một trong ba mã chỉ mở hàng có sẵn; điền từ ảnh chụp xảy ra với instance đặt `SEED_SERVICES=false` (như stack Đồng Nai) và với mã chưa có hàng, như 2.000635 của M06.
+
+Kết quả là một dòng dưới ô mã, ví dụ "Điền từ ảnh chụp đi kèm (chưa thẩm định, không chữ ký), 2 giấy tờ, lệ phí, 8 căn cứ" cho mã 2.000815 trên một instance không nạp thủ tục mẫu, hoặc "Điền từ gói quốc gia <mã>/quoc-gia@<phiên bản>, …" khi instance giữ gói. Nếu có căn cứ chưa nạp vào kho điều luật, dòng này liệt kê "Căn cứ chưa có trong kho điều luật" và **Xuất bản sẽ bị từ chối cho tới khi các Điều này được nạp vào kho** (xem phần "Giới hạn"); căn cứ đã bị thay thế được liệt kê kèm văn bản thay. Các ô khác của bản nháp được điền sẵn; thông báo "Đã điền thủ tục mới từ mã …" nhắc có điều cần xem khi dòng kết quả chưa xanh. Bấm **Hoàn tác** (còn hiện chừng nào bản nháp chưa bị sửa thêm) để về bản nháp trước khi tra.
+
+- **Mã đã có trong danh sách** (kể cả ba thủ tục mẫu trên instance mặc định): Xưởng mở thủ tục đó và nói rõ ("Mã … đã có trong danh sách …, đã mở thủ tục đó thay vì tạo mới"), không ghi đè gì. Nếu bạn đã nhập vài ô, hộp xác nhận ở chân trang hỏi "Mã … đã có. Mở thủ tục đó?" trước khi bỏ các ô đó.
+- **Đã nhập vài ô trước khi tra:** hộp xác nhận hỏi "Thay các ô đã nhập bằng giá trị từ …?" (nút **Thay** hoặc **Hủy**).
+- **Không tìm thấy:** dòng lỗi đỏ ngay dưới ô mã, giữ nguyên câu máy chủ trả ("Mã … không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay, hoặc lấy gói quốc gia về ở Kho."). Gói đã giữ mà kho khoá ký chưa sẵn sàng thì báo máy chủ tạm dừng, thử lại sau; ảnh chụp không cần kho khoá.
+- Trong Kho, nút **Tạo lớp tỉnh ở Xưởng** của một gói quốc gia mở Xưởng đúng mã đó (`/thiet-ke?ma=<mã>`) và tra mã một lần.
+
+Giá trị được chép nguyên văn từ nguồn (không cắt khoảng trắng, không sửa câu), vì lớp tỉnh chỉ được thêm lên lớp quốc gia chứ không đổi giá trị đã khoá.
+
+## Đọc từ tài liệu
+
+Bước này không bắt buộc. Nếu đã có sẵn văn bản quy trình xử lý hoặc mẫu tờ khai (PDF có lớp chữ, hoặc Word `.docx`, tối đa 10 MB và 50 trang), có thể để AI đọc ra các bước của luồng xử lý hoặc các trường của tờ khai thay vì nhập tay ở Bước 4 và Bước 5. AI chỉ đề xuất: không mục nào vào bản nháp cho tới khi bạn đối chiếu với chữ gốc và xác nhận.
+
+1. **Chọn tệp.** Ở cột **Nguyên liệu**, ô **Quy trình nội bộ** (cho luồng xử lý) hoặc ô **Mẫu tờ khai** (cho tờ khai) có nút **Đọc từ tài liệu**; bấm nút đó. Kéo tệp vào khung hoặc bấm **Chọn tệp**. Chưa có tài liệu thì dùng liên kết **Tải tài liệu mẫu** (quy trình hoặc tờ khai khai sinh) để thử.
+2. **Kiểm loại tài liệu.** Ô **Tài liệu là** (Quy trình hoặc Tờ khai) được đoán theo tên tệp; đổi lại cho đúng nếu cần. Quy trình đọc ở đây chỉ áp dụng được vào luồng xử lý, tờ khai chỉ vào tờ khai. Bấm **Đọc quy trình** (hoặc **Đọc tờ khai**).
+3. **Chờ đọc.** Chữ của tài liệu hiện ngay bên trái theo trang; các thẻ AI đọc hiện bên phải từng cái một khi mô hình sinh ra, thường sau khoảng một giây ở thẻ đầu và vài giây cho cả văn bản trên máy có GPU. Khi trợ lý đang trả lời người dân, thẻ đầu có thể chậm thêm vài giây. Trên điện thoại, hai bên là hai tab **Văn bản** và **Kết quả**. Khi khung đọc mở, nó trải hết chiều rộng thay cho ba cột; đóng khung thì quay lại đúng nút đã mở nó.
+4. **Đối chiếu từng thẻ.** Chọn một thẻ thì đoạn gốc của nó sáng lên bên trái. Mỗi thẻ cho biết đoạn trích có khớp nguyên văn, được ghép từ nhiều dòng hay không thấy trong văn bản, và các cờ cần xem (ví dụ văn bản ghi 3,75 giờ mà bước chỉ nhận bội của 0,5, hay hai trường trùng nhãn trong tờ khai hai cột). Cờ có nút **Dùng giá trị đề xuất** thì bấm để nhận giá trị gợi ý.
+5. **Xác nhận, sửa hoặc bỏ.** **Xác nhận** nếu thẻ đúng; **Sửa** để chỉnh tên, vai, số giờ, kiểu hay lựa chọn rồi **Lưu** (hoặc **Huỷ**); **Bỏ** nếu thẻ không thuộc thủ tục (**Hoàn tác** để lấy lại). Thẻ có cờ chỉ xác nhận được bằng nút của chính nó; nút **Xác nhận các mục khớp và không có cờ** chỉ xác nhận hàng loạt những thẻ chưa quyết định, không có cờ và có đoạn trích trong văn bản. Với tờ khai ghi hai người (như đăng ký kết hôn) hãy sửa nhãn các trường trùng để ghi rõ của ai, ví dụ "Dân tộc (Bên nữ)" và "Dân tộc (Bên nam)". Với thủ tục cấp giấy, ô **Trường này là** trên thẻ chọn trường nào là họ tên hoặc ngày sinh người được cấp giấy.
+6. **Xem luật.** Dưới các thẻ luồng, danh sách luật báo bước đầu phải là Một cửa, có bước Công chức trước bước ký, bước ký là Lãnh đạo, sau bước ký chỉ còn Một cửa, từ 3 đến 12 bước, tổng giờ so với thời hạn của Bước 3 và, khi nhánh xác minh có trần, nhánh không vượt trần đó (Bước 5). Luật chưa đạt thì nút **Áp dụng** chưa bật.
+7. **Áp dụng.** Khi mọi mục đã xác nhận, bấm **Áp dụng N bước vào bản nháp** (hoặc **Áp dụng N trường vào bản nháp**). Luồng đọc được **thay** luồng hiện có (màn hình ghi "Thay luồng hiện có (N bước)"); trường tờ khai được **gộp** vào tờ khai hiện có, không xoá trường đã nhập tay. Máy chủ kiểm lại các luật một lần nữa trước khi nhận.
+8. **Lưu.** Thủ tục đã có thì bản nháp được lưu ngay; thủ tục mới thì bấm **Lưu nháp** (màn hình nhắc "Bấm Lưu nháp để lưu thủ tục"). Ở ô **Quy trình nội bộ** (hoặc **Mẫu tờ khai**) hiện dòng "Luồng do AI đọc từ «tệp», đã xác nhận bởi … lúc …", và mục **Lịch sử đọc tài liệu** liệt kê các lần đọc và người áp dụng; luồng hoặc tờ khai vừa áp dụng hiện ngay ở cột **Thủ tục**. Sau đó tiếp tục Bước 6 trở đi như thường.
+
+Bằng bàn phím: mũi tên lên, xuống chuyển thẻ; Tab vào các nút của thẻ; Enter xác nhận; E (hoặc F2) sửa; Esc huỷ sửa; Delete bỏ thẻ.
+
+Nếu AI báo lỗi, màn hình ghi lý do và cách xử lý: PDF là ảnh chụp hoặc bản quét thì dùng bản có thể chọn chữ hoặc tệp Word (hệ thống không có OCR); PDF có mật khẩu thì gỡ mật khẩu rồi tải lại; tài liệu quá dài hoặc quá nhiều trang thì tách phần quy trình hoặc tờ khai ra tệp riêng; máy AI không chạy thì thử lại sau, chữ gốc vẫn còn ở bên trái. Mô hình có thể bỏ sót một trường mà không để lại thẻ nào để gắn cờ, nên đọc lướt lại văn bản gốc sau khi xác nhận hết.
+
+## Bước 3. Thủ tục: thông tin chung và nơi nộp
+
+Sang cột (hoặc tab) **Thủ tục**. Mục **Thông tin chung**:
 
 | Ô | Ví dụ | Ghi chú |
 |---|---|---|
-| Mã thủ tục | mã trên Cổng Dịch vụ công quốc gia | chữ thường, số, dấu chấm, gạch ngang, 3–40 ký tự; không trùng thủ tục đã có. Luồng Flowable có khóa `svc-<mã>` |
 | Tên thủ tục | Chứng thực chữ ký trong giấy tờ, văn bản | 5–200 ký tự |
 | Lĩnh vực | Chứng thực | |
 | Lệ phí (đồng) | `10000` | số nguyên không âm |
-| Mô tả lệ phí, kèm căn cứ | 10.000 đồng/trường hợp (Thông tư 226/2016/TT-BTC, Điều 4 khoản 2) | trợ lý đọc ô này; con số phải có trong một Điều được chọn ở bước 5 |
+| Mô tả lệ phí, kèm căn cứ | 10.000 đồng/trường hợp (Thông tư 226/2016/TT-BTC, Điều 4 khoản 2) | trợ lý đọc ô này; con số phải có trong một Điều được chọn ở Bước 6 |
 | Thời hạn giải quyết (ISO 8601) | `P1D` | `P1D` = 1 ngày làm việc, `P3D` = 3 ngày |
+| Thời hạn khi có xác minh (ISO 8601, nếu luật quy định) | `P5D` | bỏ trống nếu luật không đặt thời hạn riêng cho hồ sơ có xác minh; xem Bước 5 |
 | Ghi chú thời hạn | Trong ngày tiếp nhận; tiếp nhận sau 15 giờ thì trả trong ngày làm việc tiếp theo (NĐ 23/2015, Điều 7) | chỉ nêu điều mà Điều được trích nói |
 
 **Nơi nộp hồ sơ:** "Phường/xã nơi cư trú" (`noi-cu-tru`: hồ sơ vào hàng việc của phường nơi người nộp cư trú) hoặc "Bất kỳ phường/xã nào" (`bat-ky`: người dân chọn phường). Chứng thực chữ ký không phụ thuộc nơi cư trú (NĐ 23/2015 Điều 5 khoản 5), nên chọn `bat-ky`.
 
-## Bước 3. Giấy tờ phải nộp
+Khi bản nháp khác lớp quốc gia ở một ô bị khoá, đầu cột hiện "Khác lớp quốc gia: …" kèm nút **Dùng giá trị quốc gia**; xuất bản sẽ bị từ chối cho tới khi dùng lại giá trị quốc gia. Lệ phí khác lớp quốc gia thì phải thêm ít nhất một căn cứ của tỉnh ở Bước 6.
 
-Bấm **Thêm giấy tờ** cho từng giấy, đánh dấu **Bắt buộc** khi cần; kéo để đổi thứ tự. Phải có ít nhất một giấy tờ bắt buộc. Ví dụ: "Bản chính hoặc bản sao có chứng thực giấy tờ tùy thân còn giá trị sử dụng"; "Giấy tờ, văn bản mà mình sẽ ký".
+## Bước 4. Thủ tục: thông tin người dân khai
 
-Danh sách này lấy từ trang thủ tục trên Cổng Dịch vụ công quốc gia. Trợ lý trích chính thủ tục này khi nói về giấy tờ; nếu muốn trích điều luật quy định giấy tờ, Điều đó phải có trong kho (`app/data/laws/`, xem [app/data/README.md](../../app/data/README.md)).
-
-## Bước 4. Thông tin người dân khai
-
-Bấm **Thêm trường** cho từng ô của tờ khai, kéo để đổi thứ tự:
+Trong mục **Thông tin người dân khai** bấm **Thêm trường** cho từng ô của tờ khai, kéo để đổi thứ tự:
 
 | Ô | Ý nghĩa |
 |---|---|
@@ -62,33 +112,53 @@ Bấm **Thêm trường** cho từng ô của tờ khai, kéo để đổi thứ
 
 Ô **"Cấp giấy có mã QR"** thêm hai trường bắt buộc họ tên và ngày sinh người được cấp, và nhập số tháng giấy có giá trị (1–120). Chỉ bật khi kết quả của thủ tục là một giấy cấp ra (như xác nhận tình trạng hôn nhân); không bật cho chứng thực.
 
-## Đọc từ tài liệu
+## Bước 5. Thủ tục: luồng xử lý, nhánh xác minh và ngân sách giờ
 
-Bước này không bắt buộc. Nếu đã có sẵn văn bản quy trình xử lý hoặc mẫu tờ khai (PDF có lớp chữ, hoặc Word `.docx`, tối đa 10 MB và 50 trang), có thể để AI đọc ra các bước của luồng xử lý hoặc các trường của tờ khai thay vì nhập tay ở Bước 4 và mục **Luồng xử lý**. AI chỉ đề xuất: không mục nào vào bản nháp cho tới khi bạn đối chiếu với chữ gốc và xác nhận.
+Mục **Luồng xử lý** của cột Thủ tục hiện các bước thành các ô nối nhau bằng mũi tên: "Bước 1: Tiếp nhận (Một cửa), số giờ" và các bước sau. Thủ tục mới chưa có luồng: dòng "Lưu nháp để có các bước xử lý chia theo thời hạn giải quyết" nhắc bấm **Lưu nháp** một lần, sau đó thủ tục nhận luồng mặc định ba bước (tiếp nhận, thẩm định, ký). Ở mỗi bước sửa **số giờ** (bội của 0,5); chưa thêm, xoá hay đổi thứ tự bước bằng tay được (xem "Giới hạn").
 
-1. **Chọn tệp.** Ở mục **Luồng xử lý** (cho quy trình) hoặc **Thông tin người dân khai** (cho tờ khai) bấm **Đọc từ tài liệu**. Kéo tệp vào khung hoặc bấm **Chọn tệp**. Chưa có tài liệu thì dùng liên kết **Tải tài liệu mẫu** (quy trình hoặc tờ khai khai sinh) để thử.
-2. **Kiểm loại tài liệu.** Ô **Tài liệu là** (Quy trình hoặc Tờ khai) được đoán theo tên tệp; đổi lại cho đúng nếu cần. Quy trình đọc ở đây chỉ áp dụng được vào luồng xử lý, tờ khai chỉ vào tờ khai. Bấm **Đọc quy trình** (hoặc **Đọc tờ khai**).
-3. **Chờ đọc.** Chữ của tài liệu hiện ngay bên trái theo trang; các thẻ AI đọc hiện bên phải từng cái một khi mô hình sinh ra, thường sau khoảng một giây ở thẻ đầu và vài giây cho cả văn bản trên máy có GPU. Khi trợ lý đang trả lời người dân, thẻ đầu có thể chậm thêm vài giây. Trên điện thoại, hai bên là hai tab **Văn bản** và **Kết quả**.
-4. **Đối chiếu từng thẻ.** Chọn một thẻ thì đoạn gốc của nó sáng lên bên trái. Mỗi thẻ cho biết đoạn trích có khớp nguyên văn, được ghép từ nhiều dòng hay không thấy trong văn bản, và các cờ cần xem (ví dụ văn bản ghi 3,75 giờ mà bước chỉ nhận bội của 0,5, hay hai trường trùng nhãn trong tờ khai hai cột). Cờ có nút **Dùng giá trị đề xuất** thì bấm để nhận giá trị gợi ý.
-5. **Xác nhận, sửa hoặc bỏ.** **Xác nhận** nếu thẻ đúng; **Sửa** để chỉnh tên, vai, số giờ, kiểu hay lựa chọn rồi **Lưu** (hoặc **Huỷ**); **Bỏ** nếu thẻ không thuộc thủ tục (**Hoàn tác** để lấy lại). Thẻ có cờ chỉ xác nhận được bằng nút của chính nó; nút **Xác nhận các mục khớp và không có cờ** chỉ xác nhận hàng loạt những thẻ chưa quyết định, không có cờ và có đoạn trích trong văn bản. Với tờ khai ghi hai người (như đăng ký kết hôn) hãy sửa nhãn các trường trùng để ghi rõ của ai, ví dụ "Dân tộc (Bên nữ)" và "Dân tộc (Bên nam)". Với thủ tục cấp giấy, ô **Trường này là** trên thẻ chọn trường nào là họ tên hoặc ngày sinh người được cấp giấy.
-6. **Xem luật.** Dưới các thẻ luồng, danh sách luật báo bước đầu phải là Một cửa, có bước Công chức trước bước ký, bước ký là Lãnh đạo, sau bước ký chỉ còn Một cửa, từ 3 đến 12 bước và tổng giờ so với thời hạn của Bước 2. Luật chưa đạt thì nút **Áp dụng** chưa bật.
-7. **Áp dụng.** Khi mọi mục đã xác nhận, bấm **Áp dụng N bước vào bản nháp** (hoặc **Áp dụng N trường vào bản nháp**). Luồng đọc được **thay** luồng hiện có (màn hình ghi "Thay luồng hiện có (N bước)"); trường tờ khai được **gộp** vào tờ khai hiện có, không xoá trường đã nhập tay. Máy chủ kiểm lại các luật một lần nữa trước khi nhận.
-8. **Lưu.** Thủ tục đã có thì bản nháp được lưu ngay; thủ tục mới thì bấm **Lưu nháp** (màn hình nhắc "Bấm Lưu nháp để lưu thủ tục"). Dưới luồng hoặc tờ khai hiện dòng "Luồng do AI đọc từ «tệp», đã xác nhận bởi … lúc …", và mục **Lịch sử đọc tài liệu** liệt kê các lần đọc và người áp dụng. Sau đó tiếp tục Bước 5 trở đi như thường.
+**Nhánh xác minh** là tuỳ chọn. Đánh dấu **Có nhánh xác minh** để thêm một nhánh Công chức:
 
-Bằng bàn phím: mũi tên lên, xuống chuyển thẻ; Tab vào các nút của thẻ; Enter xác nhận; E (hoặc F2) sửa; Esc huỷ sửa; Delete bỏ thẻ.
+- **Gắn vào bước:** chọn một bước Công chức trước bước ký ("Bước 2: Thẩm định"); để mặc định thì nhánh gắn vào "Bước Công chức đầu tiên (mặc định)".
+- **Số giờ xác minh:** số giờ riêng của nhánh.
 
-Nếu AI báo lỗi, màn hình ghi lý do và cách xử lý: PDF là ảnh chụp hoặc bản quét thì dùng bản có thể chọn chữ hoặc tệp Word (hệ thống không có OCR); PDF có mật khẩu thì gỡ mật khẩu rồi tải lại; tài liệu quá dài hoặc quá nhiều trang thì tách phần quy trình hoặc tờ khai ra tệp riêng; máy AI không chạy thì thử lại sau, chữ gốc vẫn còn ở bên trái. Mô hình có thể bỏ sót một trường mà không để lại thẻ nào để gắn cờ, nên đọc lướt lại văn bản gốc sau khi xác nhận hết.
+Bỏ đánh dấu thì nhánh ra khỏi bản nháp nhưng Xưởng giữ giờ và bước đã nhập cho tới khi lưu nháp hay đóng màn hình, nên đánh dấu lại là lấy được lại. Nếu bước nhánh đang gắn không còn là bước Công chức trước bước ký (do bạn đổi luồng hoặc áp dụng một tài liệu khác), nhánh vẫn ghi bước cũ kèm cảnh báo "không còn dùng được" cho tới khi bạn chọn bước khác, và không xuất bản được.
 
-## Bước 5. Căn cứ pháp lý
+**Ngân sách giờ** là hai dòng, luôn kèm chữ và thanh:
 
-Ở ô **Tìm Điều luật** gõ số văn bản, số Điều hoặc tiêu đề (ví dụ `23/2015`, `226/2016`), bấm **Tìm**, chọn các Điều cần. Ví dụ: NĐ 23/2015 Điều 5 (thẩm quyền, không phụ thuộc nơi cư trú), Điều 7 (thời hạn), TT 226/2016 Điều 4 (mức phí). Chỉ chọn được Điều đã có trong kho; mọi lệ phí, thời hạn ghi ở bước 2 phải có nguyên văn trong một Điều đã chọn, nếu không trợ lý sẽ chuyển câu hỏi cho cán bộ thay vì trả lời.
+- "Đường chính: X / Y giờ": tổng giờ các bước so với thời hạn giải quyết. Vượt thì đỏ ("✕ Chưa đạt").
+- "Khi xác minh: X / Z giờ": giờ đường chính cộng giờ nhánh so với trần Z là "Thời hạn khi có xác minh" do gói quốc gia đặt (`x:verificationTime`). Ví dụ 1.000894 có trần P5D = 37,5 giờ, đường chính 7,5 giờ, nên nhánh tối đa 30 giờ; nhánh 31 giờ làm dòng này đỏ và máy chủ báo "Nhánh xác minh 31 giờ, tối đa 30 giờ". Khi gói quốc gia không đặt trần, dòng ghi "Khi xác minh: thêm B giờ, không tính vào thời hạn đường chính"; chưa có nhánh thì "Không có nhánh xác minh". Dòng của nhánh cũng đỏ khi bước gắn nhánh không còn dùng được.
 
-## Bước 6. Lưu nháp, xuất bản
+Hai dòng được kiểm trực tiếp với máy chủ mỗi khi bạn sửa luồng; trong lúc chờ chúng ghi "Đang kiểm…", và không bao giờ xanh cho một kết quả của bản nháp cũ. Máy chủ không trả lời được thì thay hai dòng bằng "Chưa kiểm được luồng: …" kèm nút **Kiểm lại**. Dưới hai dòng là danh sách các lỗi luồng, nếu có (bước đầu là Một cửa, có bước Công chức trước bước ký, từ 3 đến 12 bước, tổng giờ so với thời hạn, nhánh không vượt trần).
 
-- **Lưu nháp** giữ bản đang sửa; nếu thủ tục đã xuất bản, bản đang chạy vẫn giữ nguyên cho đến lần xuất bản sau.
-- **Xuất bản** (xác nhận thêm một lần): BFF kiểm tra rào chắn và trả danh sách lỗi nếu thiếu giấy tờ bắt buộc, thiếu căn cứ, căn cứ không có trong kho, mã trường sai hoặc trùng, thời hạn không đúng ISO 8601, lệ phí không hợp lệ. Hợp lệ thì BFF triển khai luồng `svc-<mã>` lên Flowable, ghi thủ tục ở trạng thái "Đã xuất bản" và cập nhật chỉ mục của trợ lý. Nhấn Enter trong một ô không xuất bản.
+## Bước 6. Thủ tục: căn cứ pháp lý
 
-## Bước 7. Kiểm tra
+Mục **Căn cứ pháp lý** nằm cuối cột Thủ tục, dưới ngân sách giờ. Ở ô **Tìm Điều luật** gõ số văn bản, số Điều hoặc tiêu đề (ví dụ `23/2015`, `226/2016`), bấm **Tìm**, chọn các Điều cần; dấu × cạnh một căn cứ bỏ nó. Ví dụ: NĐ 23/2015 Điều 5 (thẩm quyền, không phụ thuộc nơi cư trú), Điều 7 (thời hạn), TT 226/2016 Điều 4 (mức phí). Chỉ chọn được Điều đã có trong kho; mọi lệ phí, thời hạn ghi ở Bước 3 phải có nguyên văn trong một Điều đã chọn, nếu không trợ lý sẽ chuyển câu hỏi cho cán bộ thay vì trả lời.
+
+Trạng thái các căn cứ vừa tra theo mã (có, chưa có trong kho, đã bị thay thế) nằm ở ô **Mã thủ tục** của cột Nguyên liệu, không ở đây.
+
+## Bước 7. Xem trước, lưu nháp và xuất bản
+
+**Người dân sẽ thấy:** cột (hoặc tab **Xem trước**) vẽ lại tên, mã, lệ phí, thời hạn, giấy tờ và các ô của tờ khai ngay khi bạn sửa, chỉ từ bản nháp đang mở; không gọi mạng và không nhận thao tác (chỉ để nhìn). Phần chưa có hiện chữ gợi ý ("Tên thủ tục", "Chưa có mã", "Chưa nhập phí", "Chưa có giấy tờ nào", "Tờ khai chưa có ô nào"). Lệ phí chưa nhập không bao giờ hiện "Miễn phí".
+
+**Chân trang** (luôn hiện):
+
+- Dòng rào chắn báo bản nháp này có xuất bản được không: "✓ Rào chắn đã qua", "✕ Rào chắn chưa qua: N lỗi luồng", "✕ Khác lớp quốc gia: N mục", "! Đang kiểm luồng…" hoặc "✕ Chưa kiểm được luồng: …". Nó chỉ xanh khi đã kiểm xong bản nháp hiện tại và không còn lỗi luồng; nó chủ yếu nói về luồng và lớp quốc gia, còn các lỗi còn lại (thiếu giấy tờ bắt buộc, thiếu căn cứ…) do máy chủ trả khi xuất bản.
+- **Lưu nháp** giữ bản đang sửa; nếu thủ tục đã xuất bản, bản đang chạy vẫn giữ nguyên cho đến lần xuất bản sau. Lưu nháp **không bao giờ bị từ chối** vì luồng: luồng vượt trần vẫn lưu được, chỉ có dòng rào chắn đỏ.
+- **Xuất bản cho N phường** (N là số phường của instance, lấy từ danh sách phường; "Xuất bản" khi chưa đọc được danh sách) mở hộp xác nhận ngay trong chân trang, hỏi "Xuất bản thủ tục cho người dân?" và ghi chứng thư sẽ dùng để ký. Bấm **Xuất bản** để làm thật, **Hủy** hoặc Esc để thôi. BFF kiểm tra rào chắn và trả danh sách lỗi nếu thiếu giấy tờ bắt buộc, thiếu căn cứ, căn cứ không có trong kho, mã trường sai hoặc trùng, thời hạn không đúng ISO 8601, lệ phí không hợp lệ, luồng sai hoặc nhánh vượt trần. Hợp lệ thì BFF triển khai luồng `svc-<mã>` lên Flowable, đóng thành gói `.tar.gz` ký số, ghi thủ tục ở trạng thái "Đã xuất bản" và cập nhật chỉ mục của trợ lý. Nhấn Enter trong một ô không xuất bản.
+
+Xuất bản thành công thì hiện bảng **Đã xuất bản** phía trên các cột:
+
+| Hàng | Ý nghĩa |
+|---|---|
+| Gói | Mã gói vừa đóng (`<mã>/<nhà phát hành>@<phiên bản>`) |
+| Tệp | Tên tệp `.tar.gz`, bấm để tải về |
+| Mã băm | sha256 của gói, để đối chiếu |
+| Dựa trên | Gói quốc gia làm nền, hoặc "Không có lớp quốc gia" |
+| Số phường nhận | Số phường của instance, hoặc "Chưa đọc được danh sách phường" |
+
+Dưới bảng là khối chữ ký: người ký, chuỗi chứng thư, hạn chứng thư. Bảng chỉ hiện khi máy chủ trả đủ tên tệp và sha256 (không thì thông báo nói thiếu). Bảng ở lại tới khi bấm **Đóng** hoặc mở thủ tục khác.
+
+## Bước 8. Kiểm tra
 
 1. Tab **Thủ tục** (không cần đăng nhập): thủ tục mới có trong danh mục.
 2. Mở `http://localhost:8000/id/service/<mã>`: trang dữ liệu liên kết của thủ tục, `legislation` trỏ tới từng Điều đã chọn. JSON-LD: `curl -H 'Accept: application/ld+json' http://localhost:8000/id/service/<mã>`.
@@ -97,6 +167,8 @@ Nếu AI báo lỗi, màn hình ghi lý do và cách xử lý: PDF là ảnh ch�
 
 ## Giới hạn
 
-- Thủ tục mới nhận luồng mặc định ba bước (tiếp nhận, thẩm định, ký). Trình thiết kế hiện đủ các bước của luồng và chỉ sửa số giờ; khi lưu, luồng và nhánh xác minh được giữ nguyên. Luồng từ 3 đến 12 bước khai báo trong `x:flow` của tệp thủ tục, `buoc` của `luong.yaml` hoặc đọc từ một tài liệu (mục "Đọc từ tài liệu" ở trên); chưa thêm, xoá hay đổi thứ tự bước bằng tay được trên giao diện; luật hợp lệ của luồng ở README, mục Luồng từ 3 đến 12 bước. Bước song song hay nhiều nhánh phải sửa `toBpmn` trong `app/server/designer.js`, tức sửa mã ([ADR 0010](../adr/0010-thiet-ke-thu-tuc.md)).
-- Thêm một văn bản hoặc Điều mới vào kho là thêm vào `app/data/laws/` (chép nguyên văn từ nguồn chính thức, ghi `sourceUrl` và `checkedAt`) rồi khởi động lại ứng dụng; trình thiết kế không nhập điều luật.
+- Thủ tục mới nhận luồng mặc định ba bước (tiếp nhận, thẩm định, ký). Xưởng hiện đủ các bước của luồng và nhánh xác minh; sửa được số giờ của từng bước, gắn nhánh vào một bước Công chức trước bước ký và số giờ của nhánh. Chưa thêm, xoá hay đổi thứ tự bước bằng tay, và chưa kéo thả bước (Đợt 3). Luồng từ 3 đến 12 bước khai báo trong `x:flow` của tệp thủ tục, `buoc` của `luong.yaml` hoặc đọc từ một tài liệu (mục "Đọc từ tài liệu" ở trên); luật hợp lệ của luồng ở README, mục Luồng từ 3 đến 12 bước. Bước song song hay nhiều nhánh phải sửa `toBpmn` trong `app/server/designer.js`, tức sửa mã ([ADR 0010](../adr/0010-thiet-ke-thu-tuc.md)).
+- Cột **Người dân sẽ thấy** là bản xem trước tĩnh, chỉ để nhìn; bản xem trước đầy đủ như người dân (bấm, nhập, đi qua các bước) thuộc Đợt 4.
+- "Nhập theo mã thủ tục" dùng giá trị quốc gia từ gói đã giữ hoặc từ **ảnh chụp đi kèm chỉ có ba thủ tục mẫu**. Ảnh chụp chưa thẩm định, không chữ ký và không khoá ô nào; máy chỉ chạy một stack không có Nguồn quốc gia thì chỉ tra được ba mã đó bằng ảnh chụp, mà trên instance mặc định ba mã này đã có hàng nên tra chỉ mở hàng đó. Thủ tục 2.000635 chưa có dữ liệu: M06 sẽ đặt nó ở `app/data/snapshots/services/` kèm Điều luật trong `app/data/laws/`.
+- Căn cứ chưa có trong kho điều luật không nhập được từ giao diện. Thêm một văn bản hoặc Điều mới vào kho là thêm vào `app/data/laws/` (chép nguyên văn từ nguồn chính thức, ghi `sourceUrl` và `checkedAt`) rồi khởi động lại ứng dụng; trình thiết kế không nhập điều luật.
 - Mỗi lần xuất bản nội dung khác tạo một phiên bản quy trình mới trong Flowable; hồ sơ đang chạy giữ phiên bản cũ.
