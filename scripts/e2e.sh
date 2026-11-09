@@ -135,6 +135,8 @@ check "public services: khai sinh is published" 1 "$(curl -s "$PUB/public/servic
 # Any writable field gets a value of its type; $1 is the text for the text fields.
 values_of() { call dan.an /services | jq -c --arg code "$1" --arg text "$2" '.[] | select(.code == $code) | [.form[] | select(.writable)]
   | map({key: .id, value: (if .type == "date" then "1990-05-01" elif .type == "enum" then .enumValues[0].id elif .type == "long" then 1 else $text end)}) | from_entries'; }
+check "older-user mode: every field label carries signed speech" true "$(call dan.an /services | jq '.[] | select(.code == "1.001193") | .form | length > 0 and all(.speech | type == "array")')"
+check "older-user mode: text of one's own is never spoken" 404 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/public/speech/Xin%20chao")"
 check "services: form comes with the service" true "$(call dan.an /services | jq '.[] | select(.code == "1.001193") | .form | length > 0')"
 values=$(values_of 1.001193 "Nguyễn Văn An")
 check "filing: unknown ward is refused" 400 "$(code dan.an /requests -X POST -d "{\"serviceCode\":\"1.001193\",\"wardCode\":\"00000\",\"values\":$values}")"
@@ -171,6 +173,9 @@ supplement() { # resubmits the citizen's supplement task
 # Tiếp nhận (Một cửa): the desk of ward 26740 receives it with a clock; nobody else sees it.
 desk=$(task_of motcua.saigon tiep-nhan)
 check "desk: request reaches tiep-nhan" true "$(found "$desk")"
+progress_of() { call dan.an /requests | jq -c --arg p "$pid" '.[] | select(.process_instance_id == $p) | .progress'; }
+check "progress: the first step is where the request stands" 'tiep-nhan:now' "$(progress_of | jq -r '.steps[0] | "\(.ma):\(.state)"')"
+check "progress: a deadline in words, no clock for an officer's name" true "$(progress_of | jq '(.text | startswith("Dự kiến xong trước")) and (tostring | test("motcua|congchuc|lanhdao|mot-cua|cong-chuc|lanh-dao|ai-notes") | not)')"
 check "wrong role: the appraiser does not see tiep-nhan" 0 "$(in_queue congchuc.saigon)"
 check "wrong role: the appraiser cannot open tiep-nhan" 403 "$(code congchuc.saigon "/tasks/$desk")"
 check "wrong role: the citizen cannot open a staff step" 403 "$(code dan.an "/tasks/$desk")"
@@ -185,9 +190,11 @@ check "clock: qua-han once overdue" "200 qua-han true" "$(set_deadline "$(jq -rn
 check "clock: ok again with the real deadline" "200 ok" "$(set_deadline "$deadline") $(clock_of motcua.saigon)"
 check "desk: cannot send it back for supplement (only a clerk step can)" 400 "$(decide motcua.saigon "$desk" '{"decision":"tra-lai","comment":"Thiếu bản chụp giấy chứng sinh"}')"
 check "desk: receives it" 200 "$(decide motcua.saigon "$desk" '{"decision":"chuyen-tiep"}')"
+check "progress: the desk's step is done once it passes the request on" 'tiep-nhan:done' "$(progress_of | jq -r '.steps[0] | "\(.ma):\(.state)"')"
 
 # Thẩm định (Công chức): the AI notes come first; the leader and other wards cannot act on it.
 review=$(task_of congchuc.saigon tham-dinh)
+check "progress: the next step is now, and the AI notes step never shows" 'tham-dinh:now true' "$(progress_of | jq -r '(.steps | map(select(.state == "now")) | .[0] | "\(.ma):\(.state)") + " " + ((.steps | map(.ma) | index("ai-notes")) == null | tostring)')"
 check "appraiser: request reaches tham-dinh" true "$(found "$review")"
 check "appraiser: AI notes are written by the worker" true "$(call congchuc.saigon "/tasks/$review" | jq '.aiNotes | type == "array"')"
 check "appraiser: AI notes all carry a citation" true "$(call congchuc.saigon "/tasks/$review" | jq '.aiNotes | all(.citation.uri | type == "string")')"
@@ -385,6 +392,7 @@ check "rejection: the clerk rejects with a reason" 200 "$(decide congchuc.saigon
 check "rejection: the citizen sees it, the case ends, nothing is issued" "tu-choi true $documents" \
   "$(status_of) $(wf "/history/historic-process-instances/$pid" | jq '.endTime != null') $(call dan.an /documents | jq length)"
 check "rejection: the citizen sees the reason" "Không đủ điều kiện cấp giấy" "$(call dan.an /requests | jq -r --arg p "$pid" '.[] | select(.process_instance_id == $p) | .comment')"
+check "older-user mode: the reason carries signed speech" true "$(call dan.an /requests | jq --arg p "$pid" '.[] | select(.process_instance_id == $p) | (.commentSpeech | length > 0 and all(.token | type == "string"))')"
 
 # Certificate tree: the province CA chains to the simulated root, and a restart keeps the same CA.
 pki_dir=$(mktemp -d)
@@ -450,7 +458,51 @@ published=$(jq -c --argjson a "$applied" '.["x:flow"] = $a.flow | if $a.xacMinh 
 check "reading: the draft with the read flow is saved" true "$(curl -s -X PUT -H "Authorization: Bearer $(token quantri)" -H 'Content-Type: application/json' \
   -d "$published" "$APP/designer/services/$doc_code" | jq .saved)"
 # A refusal shows its message in place of the ref.
-check "reading: the copy is published" ref "$(post quantri "/designer/services/$doc_code/publish" '{}' | jq -r 'if (.ref // "") != "" then "ref" else .message // "no ref" end')"
+released=$(post quantri "/designer/services/$doc_code/publish" '{}')
+check "reading: the copy is published" ref "$(jq -r 'if (.ref // "") != "" then "ref" else .message // "no ref" end' <<<"$released")"
+# The result describes the package it built; without a ref the line above has already failed.
+if [ "$(jq -r '.ref // ""' <<<"$released")" != "" ]; then
+  pkg_file=$(jq -r .file <<<"$released")
+  check "reading: the result names the package file" true "$([[ $pkg_file =~ ^e2e\.doc-doc-${INSTANCE_ID:-hcm}- ]] && echo true || echo false)"
+  check "reading: the result gives the package hash" true "$(jq '.sha256 | test("^sha256:[0-9a-f]{64}$")' <<<"$released")"
+  check "reading: the hash is that of the served package" "$(jq -r .sha256 <<<"$released")" "sha256:$(curl -sf "$PUB/packages/$pkg_file" | sha256sum | cut -d' ' -f1)"
+  check "reading: the result names the signer" true "$(jq '(.signer.cn // "") != ""' <<<"$released")"
+  check "reading: a province's own service is based on no national package" null "$(jq -c .basedOn <<<"$released")"
+fi
+
+# Lookup by code: the national values a new draft starts from, from a held national package or the bundled snapshot.
+lookup=$(call quantri /designer/lookup/1.000894)
+check "lookup: names the service" "Đăng ký kết hôn" "$(jq -r .service.name <<<"$lookup")"
+check "lookup: comes from the national layer" true "$(jq '.source == "national" or .source == "snapshot"' <<<"$lookup")"
+check "lookup: reports that the province has the code" true "$(jq .existing <<<"$lookup")"
+check "lookup: carries the deadline with verification" P5D "$(jq -r '.service["x:verificationTime"]' <<<"$lookup")"
+check "lookup: every citation is in force" true "$(jq '.citations | length > 0 and all(.status == "ok")' <<<"$lookup")"
+check "lookup: an unknown code is not found" 404 "$(code quantri /designer/lookup/9.999999)"
+check "lookup: a malformed code is refused" 400 "$(code quantri /designer/lookup/ABC)"
+check "lookup: a citizen may not look up" 403 "$(code dan.an /designer/lookup/1.000894)"
+
+# The verification branch gets only what the deadline with verification (P5D, 37.5 hours) leaves after the main flow (P1D, 7.5 hours).
+base=$(call quantri /designer/services | jq -c '.[] | select(.code == "1.000894")')
+branch_check() { # branch-hours
+  post quantri /designer/flow-check "$(jq -c --argjson h "$1" '{flow, processingTime: "P1D", xacMinh: {vai: "cong-chuc", so_gio: $h}, verificationTime: "P5D"}' <<<"$base")"
+}
+over=$(branch_check 31)
+check "branch: 31 hours is over the cap" true "$(jq 'any(.errors[]?; test("^Nhánh xác minh 31 giờ, tối đa 30 giờ"))' <<<"$over")"
+check "branch: the cap is the deadline with verification" 37.5 "$(jq .branchLimitHours <<<"$over")"
+check "branch: 30 hours fits" "[]" "$(branch_check 30 | jq -c .errors)"
+# A draft over the cap is saved, so no work is lost; only publishing refuses it.
+branch_code=e2e.nhanh
+branch_copy=$(jq -c --arg code "$branch_code" '(.draft // .jsonld) | .identifier = $code | .name = "Thủ tục thử trần nhánh xác minh (e2e)" | .["x:verificationTime"] = "P5D" | .["x:xacMinh"].so_gio = 31' <<<"$base")
+branch_new=$([ "$(call quantri /designer/services | jq --arg code "$branch_code" 'any(.code == $code)')" = true ] && echo "" || echo "?new=1")
+check "branch: a draft over the cap is saved" true "$(curl -s -X PUT -H "Authorization: Bearer $(token quantri)" -H 'Content-Type: application/json' \
+  -d "$branch_copy" "$APP/designer/services/$branch_code$branch_new" | jq .saved)"
+# One publish per run: each refusal is written to the ledger.
+refusal=$(mktemp)
+check "branch: publishing it is refused" 400 "$(curl -s -o "$refusal" -w '%{http_code}' -X POST -H "Authorization: Bearer $(token quantri)" \
+  -H 'Content-Type: application/json' -d '{}' "$APP/designer/services/$branch_code/publish")"
+# Another refusal shows its message in place of the cap.
+check "branch: the refusal names the cap" cap "$(jq -r 'if any(.errors[]?; test("^Nhánh xác minh 31 giờ, tối đa 30 giờ")) then "cap" else .message // "no message" end' "$refusal")"
+rm -f "$refusal"
 # Guest accounts: a session from one click, three cases at most, then the sweep removes everything once it expires.
 claims() { local p; p=$(cut -d. -f2 <<<"$1" | tr '_-' '/+'); while [ $((${#p} % 4)) -ne 0 ]; do p="$p="; done; base64 -d <<<"$p"; } # JWT payload
 guest=$(curl -s -X POST "$PUB/public/guest")
@@ -501,6 +553,7 @@ check "support: the desk closes it" 200 "$(code motcua.saigon "/support-requests
 check "support: the phone number is gone once done" null "$(call motcua.saigon /support-requests | jq -r --argjson id "$sid" '.[] | select(.id == $id) | .phone')"
 check "support: the sender sees it done" xong "$(curl -s "$PUB/public/support/$scode" | jq -r .status)"
 
+check "older-user mode: the page opens with the flag in the address" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/?cao-tuoi=1")"
 for page in / /thu-tuc /ho-so /can-bo /thiet-ke /do-thi /id/area/26740 /v/khong-co; do
   check "page: $page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB$page")"
 done

@@ -24,7 +24,8 @@ import { parse, stringify } from 'yaml'
 import { buildPackage, readPackage, keyFromSeed } from './package.js'
 import { loadWorkCalendar } from './workHours.js'
 import {
-  FLOW_ROLES, compose, nationalFiles, provinceFiles, excerptOf, hoursOf, defaultFlow, guardErrors, diffServices, flowErrors, flowRules,
+  FLOW_ROLES, LOCKED_FIELDS, compose, nationalFiles, provinceFiles, excerptOf, hoursOf, defaultFlow, guardErrors, diffServices, flowErrors, flowRules,
+  nationalService, citationStatus,
 } from './layers.js'
 
 const key = keyFromSeed(Buffer.alloc(32, 7).toString('base64'))
@@ -209,6 +210,39 @@ test('provinceFiles refuses a locked change', async () => {
   refuses(() => provinceFiles({ ...base, documentsRequired: [] }, NATIONAL_PKG, ARTICLES), 'Giấy tờ')
   refuses(() => provinceFiles({ ...base, identifier: 'x' }, NATIONAL_PKG, ARTICLES), 'Mã')
   refuses(() => provinceFiles({ ...base, legislation: [] }, NATIONAL_PKG, ARTICLES), 'Căn cứ')
+})
+test('x:verificationTime is a locked national field', () => {
+  assert.ok(LOCKED_FIELDS.includes('x:verificationTime'))
+})
+test('compose carries the national verification deadline, and leaves it out when the layer has none', async () => {
+  const withKey = compose(await national({ 'x:verificationTime': 'P5D' }), await province()).service
+  assert.equal(withKey['x:verificationTime'], 'P5D')
+  assert.equal('x:verificationTime' in base, false)
+})
+for (const bad of ['5 ngày', 'P1M', 'P', null]) {
+  test(`compose refuses a national x:verificationTime of ${JSON.stringify(bad)}`, async () => {
+    const [n, p] = [await national({ 'x:verificationTime': bad }), await province()]
+    assert.throws(() => compose(n, p), (e) => e.status === 400 && e.errors.includes('thu-tuc.yaml x:verificationTime: phải là thời hạn ISO 8601 quy ra giờ được, ví dụ P5D'))
+  })
+}
+test('provinceFiles refuses a draft that changes or drops the national verification deadline', async () => {
+  const n = await national({ 'x:verificationTime': 'P5D' })
+  const draft = compose(n, await province()).service
+  assert.doesNotThrow(() => provinceFiles(draft, n, ARTICLES))
+  refuses(() => provinceFiles({ ...draft, 'x:verificationTime': 'P9D' }, n, ARTICLES), 'Thời hạn khi xác minh do lớp quốc gia quy định, tỉnh không được đổi')
+  const { 'x:verificationTime': _dropped, ...without } = draft
+  refuses(() => provinceFiles(without, n, ARTICLES), 'Thời hạn khi xác minh do lớp quốc gia quy định, tỉnh không được đổi')
+})
+test('nationalFiles writes the verification deadline into thu-tuc.yaml, after the deadline note', async () => {
+  const draft = { ...base, 'x:verificationTime': 'P5D' }
+  const yaml = nationalFiles(draft, ARTICLES).get('thu-tuc.yaml').toString()
+  assert.equal(parse(yaml)['x:verificationTime'], 'P5D')
+  assert.ok(yaml.indexOf('x:processingTimeNote') < yaml.indexOf('x:verificationTime') && yaml.indexOf('x:verificationTime') < yaml.indexOf('documentsRequired'))
+  assert.equal('x:verificationTime' in parse(nationalFiles(base, ARTICLES).get('thu-tuc.yaml').toString()), false)
+})
+test('diffServices lists a changed verification deadline as national', () => {
+  const diff = diffServices({ 'x:verificationTime': 'P5D' }, { 'x:verificationTime': 'P6D' })
+  assert.deepEqual(diff.national, [{ field: 'x:verificationTime', label: 'Thời hạn khi xác minh', before: 'P5D', after: 'P6D' }])
 })
 test('provinceFiles requires a citation for a changed fee', async () => {
   refuses(() => provinceFiles({ ...base, offers: { ...base.offers, price: 9000 } }, NATIONAL_PKG, ARTICLES), 'Lệ phí')
@@ -424,3 +458,157 @@ test('known divergence: a tra-ket-qua code on the sign step is a flowErrors erro
   assert.ok(flowRules(flow, 'P1D').every((r) => r.ok))
   assert.match(flowErrors(flow, 'P1D').join('\n'), /tra-ket-qua/)
 })
+
+const branchOf = (so_gio) => ({ vai: 'cong-chuc', so_gio })
+const capSentence = (branch, max, main) => `Nhánh xác minh ${branch} giờ, tối đa ${max} giờ (thời hạn khi xác minh 37.5 giờ, đường chính đã dùng ${main} giờ)`
+test('the main line plus the branch stays within the national verification deadline', () => {
+  assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf(30), 'P5D'), [])
+  assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf(30.5), 'P5D'), [capSentence(30.5, 30, 7.5)])
+})
+// The two readings of the cap differ here: 31 hours alone is under 37.5, but 7.5 on the main line plus 31 is over.
+test('the cap counts the main line: a 31-hour branch under a 37.5-hour cap is refused after 7.5 main-line hours', () => {
+  assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf(31), 'P5D'), [capSentence(31, 30, 7.5)])
+})
+test('without a cap the branch has no legal bound, and a malformed branch gets only its own sentence', () => {
+  assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf(12)), [])
+  assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf(31), undefined), [])
+  assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf('x'), 'P5D'), ['Nhánh xác minh: số giờ phải là số không âm, bội của 0,5'])
+  assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf(1e9), 'P5D'), ['Nhánh xác minh: số giờ (1000000000) vượt mức tối đa'])
+  assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', 'abc', 'P5D'), ['Nhánh xác minh: không phải một bản ghi'])
+})
+test('a main line over both deadlines gets the total sentence and a cap sentence that blames the main line', () => {
+  const flow = flowOf(['a', MC], ['b', CC], ['c', CC], ['d', CC], ['e', LD], ['f', MC]).map((s) => ({ ...s, so_gio: 7.5 }))
+  assert.deepEqual(flowErrors(flow, 'P1D', branchOf(1), 'P5D'), ['Tổng số giờ của luồng (45) vượt thời hạn giải quyết (7.5 giờ)', 'Đường chính đã dùng 45 giờ, vượt thời hạn khi xác minh 37.5 giờ'])
+})
+// A national deadline with verification shorter than the processing time leaves the branch nothing, whatever its hours.
+test('a verification deadline under the main line blames the main line, also for a branch of 0 hours', () => {
+  for (const verificationTime of ['P0D', 'PT4H']) {
+    const cap = hoursOf(verificationTime)
+    for (const so_gio of [0, 1]) {
+      assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf(so_gio), verificationTime), [`Đường chính đã dùng 7.5 giờ, vượt thời hạn khi xác minh ${cap} giờ`], `${verificationTime} ${so_gio}`)
+      assert.equal(flowRules(defaultFlow('P1D'), 'P1D', branchOf(so_gio), verificationTime).at(-1).ok, false)
+    }
+  }
+})
+test('a main line that uses the whole cap leaves the branch 0 hours, and a branch of 0 hours fits', () => {
+  assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf(0.5), 'P1D'), ['Nhánh xác minh 0.5 giờ, tối đa 0 giờ (thời hạn khi xác minh 7.5 giờ, đường chính đã dùng 7.5 giờ)'])
+  assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf(0), 'P1D'), [])
+})
+test('flowRules adds branch-hours, last, only when there is a cap', () => {
+  const ids = (...args) => flowRules(...args).map((r) => r.id)
+  const six = ['step-count', 'first-mot-cua', 'clerk-before-sign', 'sign-lanh-dao', 'after-sign-mot-cua', 'hours']
+  assert.deepEqual(ids(defaultFlow('P1D'), 'P1D', branchOf(31)), six)
+  assert.deepEqual(ids(defaultFlow('P1D'), 'P1D', branchOf(31), undefined), six)
+  assert.deepEqual(ids(defaultFlow('P1D'), 'P1D', branchOf(31), 'P5D'), [...six, 'branch-hours'])
+  const branchOk = (xacMinh) => flowRules(defaultFlow('P1D'), 'P1D', xacMinh, 'P5D').at(-1).ok
+  assert.equal(branchOk(branchOf(31)), false)
+  assert.equal(branchOk(branchOf(30)), true)
+  for (const xacMinh of [null, undefined, branchOf('x'), 'abc']) assert.equal(branchOk(xacMinh), true, JSON.stringify(xacMinh))
+})
+test('guards refuse the bundled 1.000894 with a branch over its verification deadline, and pass it as shipped', () => {
+  const s = readJson('../data/services/1.000894.jsonld')
+  const guards = (xacMinh) => guardErrors({ service: { ...s, 'x:flow': defaultFlow(s.processingTime), 'x:xacMinh': xacMinh }, excerpts: [], articles: [] })
+  assert.deepEqual(guards(s['x:xacMinh']), [])
+  assert.deepEqual(guards(branchOf(31)), [capSentence(31, 30, 7.5)])
+})
+// Same property as above with a valid branch and a cap: the branch-hours rule and the cap sentence agree.
+test('flowErrors is empty exactly when every flowRules entry is ok, with a branch and a verification deadline', () => {
+  let seed = 11
+  // The high bits of the generator, since its low bits repeat with a short period.
+  const rand = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n }
+  let valid = 0
+  let invalid = 0
+  for (let n = 0; n < 600; n++) {
+    const length = 3 + rand(4)
+    const flow = Array.from({ length }, (_, i) => ({ ma: `buoc-${i}`, ten: `Bước ${i + 1}`, vai: i === 0 ? 'mot-cua' : i === length - 1 ? 'lanh-dao' : 'cong-chuc', so_gio: rand(5) * 0.5 }))
+    const processingTime = ['P1D', 'P1W', 'P1M'][rand(3)]
+    const verificationTime = [undefined, 'PT8H', 'P1D', 'P5D'][rand(4)]
+    const xacMinh = rand(5) ? branchOf(rand(30) * 0.5) : null
+    const ok = flowRules(flow, processingTime, xacMinh, verificationTime).every((r) => r.ok)
+    assert.equal(flowErrors(flow, processingTime, xacMinh, verificationTime).length === 0, ok, JSON.stringify({ flow, processingTime, xacMinh, verificationTime }))
+    if (ok) valid++
+    else invalid++
+  }
+  assert.ok(valid > 30 && invalid > 30, `valid ${valid}, invalid ${invalid}`)
+})
+
+// Which step a branch may hang off, by step code: a Công chức step before the sign step (the last Lãnh đạo), any Công
+// chức step when there is no sign step, or none named. Shared with the page's mirror, which keeps its own copy.
+const BRANCH_STEP_CASES = [
+  { name: 'two clerks, two leaders', flow: [['nhan', MC], ['kiem-tra', CC], ['tham-dinh', CC], ['trinh-ky', LD], ['ky', LD], ['tra', MC]], ok: ['kiem-tra', 'tham-dinh'], bad: ['nhan', 'trinh-ky', 'ky', 'tra', 'khong-co'] },
+  { name: 'a clerk after signing', flow: [['nhan', MC], ['xet', CC], ['ky', LD], ['sau', CC]], ok: ['xet'], bad: ['ky', 'sau'] },
+  { name: 'no sign step', flow: [['nhan', MC], ['a', CC], ['b', CC]], ok: ['a', 'b'], bad: ['nhan'] },
+  { name: 'step not named', flow: [['nhan', MC], ['xet', CC], ['ky', LD]], ok: ['xet', undefined, null], bad: [] },
+]
+test('the branch hangs only off a clerk step before the sign step, on the shared cases', () => {
+  for (const { name, flow, ok, bad } of BRANCH_STEP_CASES) {
+    const steps = flowOf(...flow)
+    const stepSentence = (buoc) => flowErrors(steps, 'P1D', { vai: 'cong-chuc', so_gio: 1, ...(buoc === undefined ? {} : { buoc }) }).some((e) => e.startsWith('Nhánh xác minh: bước'))
+    for (const buoc of ok) assert.equal(stepSentence(buoc), false, `${name}: ${buoc}`)
+    for (const buoc of bad) assert.equal(stepSentence(buoc), true, `${name}: ${buoc}`)
+  }
+})
+test('a step over the processing time still counts toward the cap, so the branch row is not ticked', () => {
+  const flow = defaultFlow('P1D').map((s, i) => (i === 1 ? { ...s, so_gio: 40 } : s))
+  assert.equal(flowRules(flow, 'P1D', branchOf(30), 'P5D').at(-1).ok, false)
+  assert.equal(flowRules(flow, 'P1D', branchOf(30), 'P5D').find((r) => r.id === 'hours').ok, false)
+  assert.ok(flowErrors(flow, 'P1D', branchOf(30), 'P5D').includes('Đường chính đã dùng 44 giờ, vượt thời hạn khi xác minh 37.5 giờ'))
+})
+test('the cap sentence rounds hours to two decimals when the working day is not whole half-hours', () => {
+  const before = process.env.WORK_HOURS
+  process.env.WORK_HOURS = '07:30-11:30,13:30-17:20'
+  try {
+    const flow = flowOf(['a', MC], ['b', CC], ['c', LD]).map((s) => ({ ...s, so_gio: 2.5 }))
+    assert.deepEqual(flowErrors(flow, 'P1D', branchOf(32), 'P5D'), ['Nhánh xác minh 32 giờ, tối đa 31.67 giờ (thời hạn khi xác minh 39.17 giờ, đường chính đã dùng 7.5 giờ)'])
+  } finally {
+    if (before === undefined) delete process.env.WORK_HOURS
+    else process.env.WORK_HOURS = before
+  }
+})
+
+const LAW_ROWS = [{ slug: 'luat-ho-tich-2014', number: '60/2014/QH13' }]
+const ARTICLE_ROWS = [
+  { id: 'luat-ho-tich-2014/dieu-16', law_slug: 'luat-ho-tich-2014', number: 16, title: 'Thủ tục đăng ký khai sinh', replaced_by: null },
+  { id: 'luat-ho-tich-2014/dieu-3', law_slug: 'luat-ho-tich-2014', number: 3, title: 'Nội dung đăng ký hộ tịch', replaced_by: 'luat-ho-tich-2014/dieu-16' },
+  { id: 'luat-ho-tich-2014/phu-luc', law_slug: 'luat-ho-tich-2014', number: null, title: 'Phụ lục biểu mẫu', replaced_by: null },
+  { id: 'luat-khac/dieu-1', law_slug: 'luat-khac', number: 1, title: 'Điều của một luật không có trong kho', replaced_by: null },
+]
+test('citationStatus reports each citation as ok, replaced or missing, with the label the picker shows', () => {
+  const ids = ['luat-ho-tich-2014/dieu-16', 'luat-ho-tich-2014/dieu-3', 'khong-co/dieu-9', 'luat-ho-tich-2014/phu-luc']
+  assert.deepEqual(citationStatus(ids, ARTICLE_ROWS, LAW_ROWS), [
+    { id: 'luat-ho-tich-2014/dieu-16', status: 'ok', label: '60/2014/QH13 – Điều 16. Thủ tục đăng ký khai sinh', replacedBy: null },
+    { id: 'luat-ho-tich-2014/dieu-3', status: 'replaced', label: '60/2014/QH13 – Điều 3. Nội dung đăng ký hộ tịch', replacedBy: 'luat-ho-tich-2014/dieu-16' },
+    { id: 'khong-co/dieu-9', status: 'missing', label: null, replacedBy: null },
+    { id: 'luat-ho-tich-2014/phu-luc', status: 'ok', label: '60/2014/QH13 – Phụ lục. Phụ lục biểu mẫu', replacedBy: null },
+  ])
+})
+test('citationStatus counts an article whose law is not in the store as missing, and copes with no citations', () => {
+  assert.deepEqual(citationStatus(['luat-khac/dieu-1'], ARTICLE_ROWS, LAW_ROWS), [{ id: 'luat-khac/dieu-1', status: 'missing', label: null, replacedBy: null }])
+  assert.deepEqual(citationStatus([], ARTICLE_ROWS, LAW_ROWS), [])
+})
+test('nationalService gives the national values with plain citation ids and drops absent keys', async () => {
+  const s = nationalService(NATIONAL_PKG)
+  assert.deepEqual(s, { '@type': 'GovernmentService', identifier: '2.000815', name: 'Chứng thực bản sao', ...NATIONAL, legislation: ['nd-23-2015/dieu-5'] })
+  assert.equal('x:verificationTime' in s, false)
+  assert.equal(nationalService(await national({ 'x:verificationTime': 'P5D' }))['x:verificationTime'], 'P5D')
+})
+
+// Tiêu chí 3: a draft filled from the lookup answer, after the JSON trip to the page, releases without a lock error.
+const overTheWire = (o) => JSON.parse(JSON.stringify(o))
+const draftFrom = (service) => ({ ...service, 'x:fields': FIELDS, 'x:flow': defaultFlow(service.processingTime), 'x:issuesCertificate': false })
+test('a draft built from nationalService passes provinceFiles', async () => {
+  for (const n of [NATIONAL_PKG, await national({ 'x:verificationTime': 'P5D' })]) {
+    assert.doesNotThrow(() => provinceFiles(draftFrom(overTheWire(nationalService(n))), n, ARTICLES))
+  }
+})
+for (const code of ['1.000894', '2.000815']) {
+  test(`a draft built from nationalService of the bundled ${code} passes provinceFiles`, async () => {
+    const s = readJson(`../data/services/${code}.jsonld`)
+    const articles = s.legislation.map((id) => ({ id, text: `văn bản ${id}` }))
+    const n = await packed('quoc-gia', nationalFiles(s, articles), { ma: s.identifier, ten: s.name })
+    const looked = overTheWire(nationalService(n))
+    assert.deepEqual(looked.legislation, s.legislation)
+    assert.deepEqual(looked.offers, s.offers)
+    assert.doesNotThrow(() => provinceFiles(draftFrom(looked), n, articles))
+  })
+}

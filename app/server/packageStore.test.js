@@ -1048,8 +1048,14 @@ test('releasing a seeded service with a stored national package links it', async
   asInstance(t, 'hcm')
   const w = world({ ...heldNational(), services: [{ code: CODE, status: 'xuat-ban', jsonld: SEEDED, draft: null }] })
   const res = await w.store.release(SEEDED, 'quantri')
-  assert.deepEqual(res, { code: CODE, processKey: 'svc-2-000815', ref: '2.000815/hcm@1.0.0' })
-  const { manifest: m, data } = signed(w)
+  const pkg = signed(w)
+  const { manifest: m, data } = pkg
+  assert.deepEqual(res, {
+    code: CODE, processKey: 'svc-2-000815', ref: '2.000815/hcm@1.0.0', file: '2.000815-hcm-1.0.0.tar.gz', sha256: pkg.sha256,
+    basedOn: '2.000815/quoc-gia@1.0.0', signer: {
+      status: 'chung-thu', cn: HCM_CN, chain: [HCM_CN, 'CA TP.HCM (mô phỏng)', 'Gốc VNeGov (mô phỏng)'], notAfter: new Date(new X509Certificate(fx('nha-phat-hanh-hcm')).validTo).toISOString(),
+    },
+  })
   assert.equal(m.dua_tren.quoc_gia, '2.000815/quoc-gia@1.0.0')
   assert.deepEqual([m.dua_tren.tinh, m.nha_phat_hanh, m.lop, m.hieu_luc_tu, m.tham_dinh], [null, 'hcm', 'tinh', todayVN(), false])
   assert.equal(data['thu-tuc.yaml'], undefined)

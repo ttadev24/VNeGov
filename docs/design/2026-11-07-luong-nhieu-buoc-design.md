@@ -54,7 +54,7 @@ Quy trình nội bộ thật có số dòng khác nhau theo tỉnh. M04 giả đ
 3. Có ít nhất một bước `lanh-dao`. **Bước `lanh-dao` cuối cùng là bước ký duyệt.** Các bước `lanh-dao` trước nó là bước thường.
 4. Có ít nhất một bước `cong-chuc` trước bước ký duyệt, vì `ai-notes`, từ chối và nhánh xác minh gắn vào bước loại này.
 5. Sau bước ký duyệt chỉ có bước `mot-cua` (trả kết quả). Nếu không có, BPMN tự thêm bước `tra-ket-qua` (Một cửa, 0 giờ) như M04.
-6. Tổng giờ đường chính không vượt thời hạn luật; nhánh xác minh không tính (như M04).
+6. Tổng giờ đường chính không vượt thời hạn luật; nhánh xác minh không tính vào thời hạn đó (như M04). Khi gói quốc gia đặt `x:verificationTime` thì tổng đường chính cộng giờ nhánh không vượt thời hạn đó (sửa ở M05 Đợt 2).
 
 `defaultFlow` giữ ba bước `tiep-nhan`, `tham-dinh`, `ky` với cách chia giờ của M04.
 

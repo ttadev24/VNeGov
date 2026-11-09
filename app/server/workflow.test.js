@@ -21,6 +21,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from './index.js'
 import { HttpError } from './forms.js'
+import { createSigner } from './speechToken.js'
+import { spokenSentences } from './speech.js'
 
 const NOW = new Date('2026-11-06T09:00:00Z') // Friday 16:00 in Asia/Ho_Chi_Minh
 const DEF = { id: 'dich-vu:1:1', key: 'dich-vu', name: 'Dịch vụ thử' }
@@ -58,6 +60,7 @@ async function fixture(t, options = {}) {
   const app = await buildApp({ logger: options.logger ?? false, now: () => NOW,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
     bffToken: async () => 'service',
+    signer: options.signer,
     draftForm: async () => ({ kind: 'a', title: 'Hồ sơ thử' }),
     putFile: async (key) => { state.putKeys.push(key) },
     getFile: async (key) => { state.fileKeys.push(key); return new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf' } }) },
@@ -80,12 +83,13 @@ async function fixture(t, options = {}) {
       if (path.startsWith('/data/areas?')) return path.endsWith('code=eq.26740') ? [{ code: '26740' }] : []
       if (path === '/data/requests') return [{ id: 1, ...opts.body }]
       if (path.startsWith('/data/requests?')) return state.requests ?? []
+      if (path.startsWith('/workflow/history/historic-task-instances?')) return { data: state.finishedTasks ?? [] }
       if (path.startsWith('/workflow/history/historic-process-instances/')) return { processDefinitionName: DEF.name, ...state.hist }
       if (path.startsWith('/workflow/history/historic-variable-instances?')) {
         const id = new URLSearchParams(path.split('?')[1]).get('processInstanceId')
         return { data: Object.entries(state.variablesByProcess?.[id] ?? state.vars).map(([name, value]) => ({ variable: { name, value } })) }
       }
-      if (path.startsWith('/workflow/runtime/tasks?')) return { data: [state.task] }
+      if (path.startsWith('/workflow/runtime/tasks?')) return { data: state.runtimeTasks ?? [state.task] }
       if (path === '/workflow/query/tasks') return { data: state.queryTasks ?? [] }
       if (path.startsWith('/data/document_list')) return state.documents ?? []
       if (path === '/data/rpc/verify_document') return { status: 'khong-ton-tai' }
@@ -213,6 +217,86 @@ test('citizen sees only own requests, with status and staff comment', async (t) 
   state.hist = { endTime: '2026-11-04T00:00:00Z' }
   state.variablesByProcess.p1 = { initiator: 'dan.an' }
   assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'tu-choi')
+})
+
+
+const mine = (extra = {}, over = {}) => ({
+  requests: [{ id: 1, process_instance_id: 'p1', title: 'Đăng ký khai sinh' }],
+  variablesByProcess: { p1: { initiator: 'dan.an', flow: flowVar(), deadlineAt: '2026-11-09T02:00:00.000Z', ...extra } },
+  signer: createSigner(),
+  ...over,
+})
+const pathOf = (row) => row.progress.steps.map((x) => [x.ma, x.state])
+
+test('request rows carry the progress path of their own flow, and a spoken sentence about it', async (t) => {
+  const { call } = await fixture(t, mine())
+  const [row] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.deepEqual(pathOf(row), [['tiep-nhan', 'done'], ['tham-dinh', 'now'], ['ky', 'todo'], ['tra-ket-qua', 'todo']])
+  assert.ok(row.progressSpeech.length > 0 && row.progressSpeech.every((x) => typeof x.token === 'string'))
+})
+
+test('a case resubmitted after a supplement is back at the first clerk step while the AI notes run', async (t) => {
+  const { state, call } = await fixture(t, mine({}, { finishedTasks: [{ taskDefinitionKey: 'supplement' }, { taskDefinitionKey: 'tham-dinh' }, { taskDefinitionKey: 'tiep-nhan' }] }))
+  state.runtimeTasks = [] // the AI notes are a worker job, never a task
+  const [row] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.equal(row.status, 'dang-xu-ly')
+  assert.equal(row.progress.steps.some((x) => x.ma === 'ai-notes'), false)
+  assert.deepEqual(pathOf(row), [['tiep-nhan', 'done'], ['tham-dinh', 'now'], ['ky', 'todo'], ['tra-ket-qua', 'todo']])
+})
+
+test('a case waiting for the citizen has no clock and stands at the step it stopped at', async (t) => {
+  const { state, call } = await fixture(t, mine({}, { finishedTasks: [{ taskDefinitionKey: 'ai-notes' }, { taskDefinitionKey: 'tham-dinh' }] }))
+  state.task = { ...state.task, taskDefinitionKey: 'supplement' }
+  const [row] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.equal(row.status, 'can-bo-sung')
+  assert.deepEqual([row.progress.note, row.progress.clock], ['cho-bo-sung', null])
+  assert.equal(row.progress.steps.find((x) => x.state === 'now').ma, 'tham-dinh')
+})
+
+test('a rejected case stops at the step that refused it', async (t) => {
+  const { call } = await fixture(t, mine({ result: 'tu-choi' }, { hist: { endTime: '2026-11-06T03:00:00Z' }, finishedTasks: [{ taskDefinitionKey: 'tham-dinh' }, { taskDefinitionKey: 'tiep-nhan' }] }))
+  const [row] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.deepEqual(pathOf(row), [['tiep-nhan', 'done'], ['tham-dinh', 'stop'], ['ky', 'todo'], ['tra-ket-qua', 'todo']])
+})
+
+test('an approved case has every step done and no deadline', async (t) => {
+  const { call } = await fixture(t, mine({ result: 'duyet' }))
+  const [row] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.ok(row.progress.steps.every((x) => x.state === 'done'))
+  assert.equal(row.progress.text, null)
+})
+
+test('a case between two steps, while a worker runs, is already at the next step', async (t) => {
+  const { state, call } = await fixture(t, mine({}, { finishedTasks: [{ taskDefinitionKey: 'tiep-nhan' }] }))
+  state.runtimeTasks = []
+  const [row] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.equal(row.status, 'dang-xu-ly')
+  assert.equal(row.progress.steps.find((x) => x.state === 'now').ma, 'tham-dinh')
+})
+
+test('a case that went through verification shows that step', async (t) => {
+  const xacMinh = { so_gio: 4 }
+  const { call } = await fixture(t, mine({ flow: flowVar(xacMinh), xac_minh_da_cong: true }))
+  const [row] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.deepEqual(row.progress.steps.map((x) => x.ma), ['tiep-nhan', 'tham-dinh', 'xac-minh', 'ky', 'tra-ket-qua'])
+})
+
+test('a case with a broken flow has no progress and does not spoil the list', async (t) => {
+  const { call } = await fixture(t, mine({}, {
+    requests: [{ id: 1, process_instance_id: 'p1', title: 'Hỏng' }, { id: 2, process_instance_id: 'p2', title: 'Tốt' }],
+    variablesByProcess: {
+      p1: { initiator: 'dan.an', flow: 'khong-phai-json', deadlineAt: '2026-11-09T02:00:00.000Z' },
+      p2: { initiator: 'dan.an', flow: flowVar(), deadlineAt: '2026-11-09T02:00:00.000Z' },
+    },
+  }))
+  const rows = (await call('/api/requests', undefined, 'GET')).json()
+  assert.deepEqual(rows.map((r) => [r.id, r.progress === null, r.progressSpeech.length === 0]), [[1, true, true], [2, false, false]])
+})
+
+test('the progress names no officer', async (t) => {
+  const { call } = await fixture(t, mine())
+  const [row] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.doesNotMatch(JSON.stringify(row.progress), /cong-chuc|lanh-dao|mot-cua|assignee|congchuc/)
 })
 
 test('only the candidate role completes a task, and the completion records who did it', async (t) => {
@@ -744,4 +828,45 @@ test('citizen supplement detail carries no staff-only notes', async (t) => {
   state.task = { ...state.task, taskDefinitionKey: 'supplement', assignee: 'dan.an', name: 'Bổ sung hồ sơ' }
   const detail = (await call('/api/tasks/t1', undefined, 'GET')).json()
   assert.deepEqual([detail.aiNotes, detail.issueError], [[], null])
+})
+
+// The words of a signed sentence, as the speech route would say them: nothing here turns the browser's text into speech.
+const said = (signer, speech) => speech.map((p) => signer.verify(p.token))
+
+test('every field label of a service carries signed speech, and a label with no words carries none', async (t) => {
+  const signer = createSigner()
+  const { call } = await fixture(t, { signer })
+  const [svc] = (await call('/api/services', undefined, 'GET')).json()
+  for (const f of svc.form) {
+    assert.ok(Array.isArray(f.speech), `${f.id} has a speech list`)
+    assert.deepEqual(said(signer, f.speech), spokenSentences(f.name ?? '').map((x) => x.spoken), f.id)
+  }
+  assert.ok(svc.form.find((f) => f.id === 'title').speech.length > 0)
+})
+
+test('the staff comment on a request carries signed speech; a request without one carries none', async (t) => {
+  const signer = createSigner()
+  const { state, call } = await fixture(t, { signer, requests: [{ id: 1, process_instance_id: 'p1', title: 'Đăng ký khai sinh' }], variablesByProcess: { p1: { initiator: 'dan.an' } } })
+  assert.deepEqual((await call('/api/requests', undefined, 'GET')).json()[0].commentSpeech, [])
+  state.variablesByProcess.p1 = { initiator: 'dan.an', comment: 'Thiếu tờ khai. Xin bổ sung giấy chứng sinh.' }
+  const [r] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.deepEqual(said(signer, r.commentSpeech), spokenSentences('Thiếu tờ khai. Xin bổ sung giấy chứng sinh.').map((x) => x.spoken))
+  assert.ok(r.commentSpeech.length >= 1)
+})
+
+test('a supplement task carries signed speech for its field labels and for the officer\'s comment', async (t) => {
+  const signer = createSigner()
+  const { state, call } = await fixture(t, { signer })
+  state.task = { ...state.task, taskDefinitionKey: 'supplement', name: 'Bổ sung hồ sơ', assignee: 'dan.an' }
+  state.vars = { ...state.vars, comment: 'Thiếu bản sao giấy tờ' }
+  const task = (await call('/api/tasks/t1', undefined, 'GET')).json()
+  assert.deepEqual(said(signer, task.lastCommentSpeech), spokenSentences('Thiếu bản sao giấy tờ').map((x) => x.spoken))
+  assert.deepEqual(said(signer, task.form.find((f) => f.id === 'title').speech), spokenSentences('Nội dung').map((x) => x.spoken))
+  state.vars = { ...state.vars, comment: '' }
+  assert.deepEqual((await call('/api/tasks/t1', undefined, 'GET')).json().lastCommentSpeech, [])
+})
+
+test('there is still no way to have text of one\'s own spoken', async (t) => {
+  const { app } = await fixture(t, { signer: createSigner() })
+  for (const url of ['/public/speech/Xin%20chao', '/public/speech/abc.def']) assert.equal((await app.inject({ method: 'GET', url })).statusCode, 404, url)
 })

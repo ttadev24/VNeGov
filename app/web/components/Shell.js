@@ -23,11 +23,14 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { kc, login } from '../lib/api.js'
 import SupportBar from './SupportBar.js'
+import { ElderlyContext } from './ElderlyContext.js'
+import { ELDERLY_PATHS, isElderly, isElderlyPath, readElderlyParam, setElderly, withoutElderlyParam } from '../lib/elderly.js'
 import { clearChat } from '../lib/intent.js'
 import { isGuest, loadGuest, saveGuest, clearGuest, hoursLeft, initOptions, onRefreshError, takeEndedNotice } from '../lib/guest.js'
 
 const ROLE_LABEL = { citizen: 'Người dân', 'mot-cua': 'Một cửa', 'cong-chuc': 'Công chức', 'lanh-dao': 'Lãnh đạo', designer: 'Quản trị quy trình' }
-const CITIZEN_PATHS = ['/', '/thu-tuc', '/ho-so'] // the pages that carry the support bar
+// The older-user layout offers the three citizen tasks as large buttons.
+const BIG_NAV = [{ path: '/', label: 'Hỏi đáp' }, { path: '/thu-tuc', label: 'Tạo hồ sơ' }, { path: '/ho-so', label: 'Hồ sơ của tôi' }]
 const ROUTES = [
   { path: '/', label: 'Hỏi đáp' },
   { path: '/thu-tuc', label: 'Thủ tục' },
@@ -71,8 +74,17 @@ export default function Shell({ children }) {
   const path = usePathname()
   const [state, setState] = useState('starting')
   const [ended, setEnded] = useState(false)
+  const [elderly, setElderlyOn] = useState(false)
 
   useEffect(() => {
+    // The flag is read before the sign-in starts: Shell draws nothing until then, so the page never shows the normal layout first.
+    const asked = readElderlyParam(location.search)
+    if (asked === null) setElderlyOn(isElderly())
+    else {
+      setElderly(asked)
+      setElderlyOn(asked) // held in memory too: with blocked storage it lasts for this visit
+      history.replaceState(history.state, '', withoutElderlyParam(location.href)) // keep the state: Next.js reloads the page when it pops an entry without its own
+    }
     setEnded(takeEndedNotice())
     startAuth().then(() => setState('ready'), () => setState('failed'))
   }, [])
@@ -85,9 +97,12 @@ export default function Shell({ children }) {
   const allowed = (r) => !r.role || [r.role].flat().some((x) => roles.includes(x))
   // A role-gated view does not exist for anyone else: the page says "not found" rather than showing that it exists.
   const hidden = ROUTES.some((r) => r.path === path && !allowed(r))
+  const citizenPage = isElderlyPath(path)
+  const bigLayout = elderly && citizenPage
+  const switchTo = (on) => { setElderly(on); setElderlyOn(on) }
 
   return (
-    <>
+    <div className={bigLayout ? 'elderly' : undefined}>
       <header className="masthead">
         <div className="brand">
           <span className="mark" aria-hidden="true"></span>
@@ -113,11 +128,25 @@ export default function Shell({ children }) {
         </div>
       </header>
 
-      <nav className="tabs" aria-label="Chức năng">
-        {ROUTES.filter(allowed).map((r) => (
-          <Link key={r.path} href={r.path} aria-current={path === r.path ? 'page' : undefined}>{r.label}</Link>
-        ))}
-      </nav>
+      {citizenPage && (
+        <div className="elderly-switch">
+          {bigLayout
+            ? <button type="button" className="secondary" onClick={() => switchTo(false)}>Về giao diện thường</button>
+            : <button type="button" className="secondary" onClick={() => switchTo(true)}>Chữ lớn, dễ dùng</button>}
+        </div>
+      )}
+
+      {bigLayout ? (
+        <nav className="big-nav" aria-label="Chức năng">
+          {BIG_NAV.map((r) => <Link key={r.path} href={r.path} aria-current={path === r.path ? 'page' : undefined}>{r.label}</Link>)}
+        </nav>
+      ) : (
+        <nav className="tabs" aria-label="Chức năng">
+          {ROUTES.filter(allowed).map((r) => (
+            <Link key={r.path} href={r.path} aria-current={path === r.path ? 'page' : undefined}>{r.label}</Link>
+          ))}
+        </nav>
+      )}
 
       <main>
         {ended && <p className="status" role="status">Phiên khách đã hết</p>}
@@ -126,9 +155,9 @@ export default function Shell({ children }) {
             <h2 id="h-missing">Không tìm thấy trang</h2>
             <p><Link href="/">Về trang hỏi đáp</Link></p>
           </section>
-        ) : children}
+        ) : <ElderlyContext.Provider value={bigLayout}>{children}</ElderlyContext.Provider>}
       </main>
-      {!hidden && CITIZEN_PATHS.includes(path) && <SupportBar />}
-    </>
+      {!hidden && citizenPage && <SupportBar />}
+    </div>
   )
 }

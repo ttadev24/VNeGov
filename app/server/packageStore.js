@@ -21,7 +21,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { publish, validateService } from './designer.js'
 import { GENERIC_ERROR, HttpError, refuse } from './forms.js'
 import { instance } from './instance.js'
-import { LOCKED_FIELDS, compose, defaultFlow, diffServices, guardErrors, lockedValues, provinceFiles } from './layers.js'
+import { LOCKED_FIELDS, THU_TUC_KEYS, compose, defaultFlow, diffServices, guardErrors, lockedValues, nationalService, provinceFiles } from './layers.js'
 import { NATIONAL, buildPackage, bumpMinor, compareVersions, fileNameOf, fingerprintOf, formatRef, parseRef, readPackage, refOf, resignPackage, verifyPackage } from './package.js'
 import { cachedPackages } from './sources.js'
 import { chainStatus, formatDateVN, isOutside } from './trust.js'
@@ -46,6 +46,8 @@ const MAX_QUERY = 100
 const upsert = { method: 'POST', prefer: 'resolution=merge-duplicates' }
 const enc = encodeURIComponent
 const NOT_READY = 'Kho khoá chưa sẵn sàng, thử lại sau ít phút'
+const LOOKUP_NOT_READY = 'Kho khoá chưa sẵn sàng nên chưa kiểm được chữ ký của gói quốc gia đã giữ; thử lại sau ít phút'
+const SNAPSHOT_KEYS = ['@type', 'identifier', 'name', ...THU_TUC_KEYS]
 
 export const todayVN = (now = new Date()) => now.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 
@@ -166,8 +168,16 @@ const signerRow = (s) => (s.path === 'chung-thu' ? { path: s.path, cn: s.cn, cha
 // A copy of a held manifest replaces it only when its certificate runs longer, so a sync never trades a re-signed copy for an older one.
 const outlasts = (incoming, held) => Boolean(incoming?.notAfter && held?.notAfter) && new Date(incoming.notAfter) > new Date(held.notAfter)
 
+// What a publish answers about the signer of the package it built, as the page's SignatureBlock reads it.
+export function signatureOf(signer) {
+  const base = signer.path === 'chung-thu'
+    ? { status: 'chung-thu', cn: signer.cn, chain: signer.chain, notAfter: signer.notAfter }
+    : { status: 'dau-van-tay', fingerprint: signer.fingerprint }
+  return signer.revocation ? { ...base, revocation: { state: signer.revocation } } : base
+}
+
 // The Kho badge of one listed package: where its trust comes from, or why there is none.
-function signatureOf(d, publisher, pin, ready) {
+function badgeOf(d, publisher, pin, ready) {
   const bad = (reason, publisherName = publisher) => ({ signature: { status: 'loi', reason }, publisherName })
   if (isOutside(publisher)) {
     const publicKey = d.publicKey
@@ -182,7 +192,7 @@ function signatureOf(d, publisher, pin, ready) {
   return st.ok ? { signature: { status: 'chung-thu', cn: st.cn, chain: st.chain, notAfter: st.notAfter }, publisherName: st.cn } : bad(st.reason)
 }
 
-export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log, pki, crl }) {
+export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log, pki, crl, snapshots = new Map() }) {
   // shortcut: một tiến trình BFF, đổi sang khoá DB khi chạy nhiều bản
   const installing = new Set()
 
@@ -455,7 +465,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
         // The citizen flow needs only the service row and the deployment, so embeddings never delay the install.
         Promise.resolve().then(() => sync({ gw, svc })).catch((err) => log.error({ err }, 'chunk sync after install failed'))
       }
-      return { ref, code: published.code, processKey: published.processKey, ms: Date.now() - started }
+      return { ref, code: published.code, processKey: published.processKey, file: fileNameOf(ref), sha256: pkg.sha256, basedOn: baseRef, signer: signatureOf(pkg.signer), ms: Date.now() - started }
     } catch (err) {
       // The step line reaches the browser, so only messages written for users go out.
       onStep({ step: current, status: 'failed', message: err instanceof HttpError ? err.message : GENERIC_ERROR })
@@ -489,8 +499,8 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       for (const [name, bytes] of await sourcePdfs(Array.isArray(own.legislation) ? own.legislation : [], articles, laws)) files.set(name, bytes)
       return files
     })
-    const { ref, code: installed, processKey } = await install({ built: await buildPackage(manifest, files, signer) }, actor, { overwrite: true })
-    return { code: installed, processKey, ref }
+    const { ref, code: installed, processKey, file, sha256, basedOn, signer: signedBy } = await install({ built: await buildPackage(manifest, files, signer) }, actor, { overwrite: true })
+    return { code: installed, processKey, ref, file, sha256, basedOn, signer: signedBy }
   }
 
   // A ref names one signed content, so its values are read once per process; a failure is not kept, so the next load tries again.
@@ -526,6 +536,28 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
         foreign: ref !== null && parseRef(ref).publisher !== me.id,
       }]
     })))
+  }
+
+  // The national values a new draft starts from, or null when neither a held package nor a snapshot has the code.
+  // Read only: a failed lookup is not a refusal, so the ledger is not written. A snapshot needs no key store.
+  async function lookup(code) {
+    const svc = await bffToken()
+    const held = await gw(svc, `/data/packages?code=eq.${enc(code)}&layer=eq.quoc-gia&select=version`)
+    if (held.length) {
+      const ref = formatRef(code, NATIONAL.id, highestBy(held).version)
+      let got
+      try {
+        got = await obtainNational(svc, ref)
+      } catch (err) {
+        if (err.status === 503) throw new HttpError(503, LOOKUP_NOT_READY)
+        throw err
+      }
+      return { source: 'national', locked: true, ref, reviewed: got.accepted.manifest.tham_dinh === true, service: nationalService(got.accepted) }
+    }
+    const snapshot = snapshots.get(code)
+    if (!snapshot) return null
+    const service = Object.fromEntries(SNAPSHOT_KEYS.filter((k) => Object.hasOwn(snapshot, k)).map((k) => [k, structuredClone(snapshot[k])]))
+    return { source: 'snapshot', locked: false, ref: null, reviewed: false, service }
   }
 
   async function pull(ref, actor) {
@@ -587,7 +619,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
         if (publisher === own || seen.has(d.ref)) continue
         seen.add(d.ref)
         if (needle && ![d.name, code].some((v) => v.toLocaleLowerCase('vi').includes(needle))) continue
-        const { signature, publisherName } = signatureOf(d, publisher, pinned.get(publisher), ready)
+        const { signature, publisherName } = badgeOf(d, publisher, pinned.get(publisher), ready)
         if (signature.status === 'chung-thu') {
           if (!checked.has(d.chain)) checked.set(d.chain, revocationOf(d.chain).catch((err) => { log.error({ err }, 'revocation check failed'); return { state: 'unknown' } }))
           const found = await checked.get(d.chain)
@@ -1032,5 +1064,5 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     return adopted
   }
 
-  return { install, release, packageInfo, pull, ensureTrust, available, installed, updates, preview, compare, upgrade, applyDue, unschedule, rollback, remove, resignOwn, adoptResigned }
+  return { install, release, packageInfo, lookup, pull, ensureTrust, available, installed, updates, preview, compare, upgrade, applyDue, unschedule, rollback, remove, resignOwn, adoptResigned }
 }

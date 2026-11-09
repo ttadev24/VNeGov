@@ -186,6 +186,14 @@ test('applyBody gives every item an action and sends a value only for edits', ()
   assert.throws(() => applyBody({ items, decisions: {}, holder: {}, context }), /s1/)
 })
 
+// /apply answers 400 to a verificationTime that is present but not a string, so a draft without one sends no key.
+test('applyBody carries the national cap of the branch only when the draft has one', () => {
+  const context = { processingTime: 'P1D', xacMinh: null, fields: [], issuesCertificate: false, stepCodes: [] }
+  assert.equal(applyBody({ items: [], decisions: {}, holder: {}, context: { ...context, verificationTime: 'P5D' } }).context.verificationTime, 'P5D')
+  assert.equal('verificationTime' in applyBody({ items: [], decisions: {}, holder: {}, context }).context, false)
+  assert.equal('verificationTime' in applyBody({ items: [], decisions: {}, holder: {}, context: { ...context, verificationTime: undefined } }).context, false)
+})
+
 test('QUOTE has a tone, label and icon per level', () => {
   assert.deepEqual(Object.keys(QUOTE), ['verbatim', 'rebuilt', 'missing'])
   assert.equal(QUOTE.missing.tone, 'bad')
@@ -260,6 +268,32 @@ test('branchSteps offers kept steps whose current role is Công chức, numbered
   const d = reject('s3', confirm(items[1], {}, { ...items[1].value, ten: 'Thẩm tra' }))
   assert.deepEqual(branchSteps(items, d), [{ key: 's2', number: 2, ten: 'Thẩm tra' }])
   assert.deepEqual(branchSteps(items, confirm(items[0], {}, { ...items[0].value, vai: 'cong-chuc' })).map((s) => s.key), ['s1', 's2', 's3'])
+})
+
+// Copy of BRANCH_STEP_CASES in server/layers.test.js (web and server do not import each other): the steps offered for
+// the branch are exactly the codes flowErrors accepts. The page always names a step, so undefined and null are server-only.
+const MC = 'mot-cua'
+const CC = 'cong-chuc'
+const LD = 'lanh-dao'
+const BRANCH_STEP_CASES = [
+  { name: 'two clerks, two leaders', flow: [['nhan', MC], ['kiem-tra', CC], ['tham-dinh', CC], ['trinh-ky', LD], ['ky', LD], ['tra', MC]], ok: ['kiem-tra', 'tham-dinh'], bad: ['nhan', 'trinh-ky', 'ky', 'tra', 'khong-co'] },
+  { name: 'a clerk after signing', flow: [['nhan', MC], ['xet', CC], ['ky', LD], ['sau', CC]], ok: ['xet'], bad: ['ky', 'sau'] },
+  { name: 'no sign step', flow: [['nhan', MC], ['a', CC], ['b', CC]], ok: ['a', 'b'], bad: ['nhan'] },
+  { name: 'step not named', flow: [['nhan', MC], ['xet', CC], ['ky', LD]], ok: ['xet', undefined, null], bad: [] },
+]
+test('branchSteps offers the steps the server accepts for the branch and none it refuses, on the shared cases', () => {
+  for (const { name, flow, ok, bad } of BRANCH_STEP_CASES) {
+    const items = flow.map(([ma, vai], i) => step(i + 1, { key: ma, value: { ma, ten: `Bước ${i + 1}`, vai, so_gio: 1 } }))
+    const offered = branchSteps(items, {}).map((s) => s.key)
+    assert.deepEqual(offered, ok.filter((c) => typeof c === 'string'), name)
+    for (const code of bad) assert.ok(!offered.includes(code), `${name}: ${code}`)
+  }
+})
+test('branchSteps reads the sign step from the steps kept and their current roles', () => {
+  const items = [['nhan', MC], ['xet', CC], ['ky', LD], ['sau', CC]].map(([ma, vai], i) => step(i + 1, { key: ma, value: { ma, ten: `Bước ${i + 1}`, vai, so_gio: 1 } }))
+  assert.deepEqual(branchSteps(items, reject('ky', {})).map((s) => s.key), ['xet', 'sau'])
+  assert.deepEqual(branchSteps(items, confirm(items[3], {}, { ...items[3].value, vai: 'lanh-dao' })).map((s) => s.key), ['xet'])
+  assert.deepEqual(branchSteps(items, {}).map((s) => s.number), [2])
 })
 
 test('branchDefault turns the suggested step code into that step item key', () => {
@@ -365,6 +399,16 @@ test('ruleText words every flow-check rule both ways', () => {
   assert.equal(ruleText({ id: 'clerk-before-sign', ok: false }), 'Thiếu bước Công chức trước bước ký')
   assert.match(ruleText({ id: 'step-count', ok: false }, 14), /14 bước/)
   assert.equal(ruleText({ id: 'new-rule', ok: false }), 'new-rule')
+})
+
+test('ruleText words the branch-hours rule, and flowCheckBody sends the verification deadline only when there is one', () => {
+  assert.equal(ruleText({ id: 'branch-hours', ok: true }), 'Khi xác minh vẫn trong thời hạn luật')
+  assert.equal(ruleText({ id: 'branch-hours', ok: false }), 'Khi xác minh vượt thời hạn luật')
+  const items = numbered([step(1), step(2), step(3)])
+  const args = { items, decisions: accept(items), processingTime: 'P1D', xacMinh: null }
+  assert.equal(flowCheckBody({ ...args, verificationTime: 'P5D' }).verificationTime, 'P5D')
+  assert.equal('verificationTime' in flowCheckBody(args), false)
+  assert.equal('verificationTime' in flowCheckBody({ ...args, verificationTime: undefined }), false)
 })
 
 test('mergeApplied replaces only the flow and the branch, and drops a null branch', () => {

@@ -1,0 +1,37 @@
+{
+  "@type": "GovernmentService",
+  "identifier": "2.000815",
+  "name": "Chứng thực bản sao từ bản chính giấy tờ, văn bản",
+  "serviceType": "Chứng thực",
+  "provider": "UBND cấp xã",
+  "offers": {
+    "@type": "Offer",
+    "price": 2000,
+    "priceCurrency": "VND",
+    "description": "2.000 đồng/trang; từ trang thứ ba trở lên 1.000 đồng/trang, tối đa 200.000 đồng/bản; trang tính theo trang của bản chính (Thông tư 226/2016/TT-BTC Điều 4)."
+  },
+  "processingTime": "P1D",
+  "x:processingTimeNote": "Ngay trong ngày tiếp nhận yêu cầu hoặc trong ngày làm việc tiếp theo nếu tiếp nhận sau 15 giờ (Nghị định 23/2015/NĐ-CP Điều 7); có thể kéo dài thêm không quá 02 (hai) ngày làm việc khi yêu cầu nhiều loại bản chính, bản chính nhiều trang, nhiều bản sao hoặc nội dung phức tạp (Điều 21).",
+  "documentsRequired": [
+    {
+      "name": "Bản chính giấy tờ, văn bản làm cơ sở để chứng thực bản sao",
+      "required": true
+    },
+    {
+      "name": "Bản sao cần chứng thực (nếu chỉ xuất trình bản chính thì cơ quan chụp từ bản chính, trừ khi không có phương tiện chụp)",
+      "required": false
+    }
+  ],
+  "legislation": [
+    "nd-23-2015/dieu-5",
+    "nd-23-2015/dieu-7",
+    "nd-23-2015/dieu-15",
+    "nd-23-2015/dieu-18",
+    "nd-23-2015/dieu-20",
+    "nd-23-2015/dieu-21",
+    "nd-23-2015/dieu-22",
+    "tt-226-2016-btc/dieu-4"
+  ],
+  "x:jurisdiction": "bat-ky",
+  "dcterms:source": "https://vpcp.dichvucong.gov.vn/p/home/dvc-tthc-thu-tuc-hanh-chinh-chi-tiet.html?ma_thu_tuc=2630"
+}

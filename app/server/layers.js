@@ -27,7 +27,7 @@ export const FLOW_ROLES = ['mot-cua', 'cong-chuc', 'lanh-dao']
 
 const EXCERPT_LENGTH = 300
 // Tạo thành tệp thu-tuc.yaml, theo thứ tự này
-const THU_TUC_KEYS = ['serviceType', 'provider', 'offers', 'processingTime', 'x:processingTimeNote', 'documentsRequired', 'legislation', 'x:jurisdiction', 'dcterms:source']
+export const THU_TUC_KEYS = ['serviceType', 'provider', 'offers', 'processingTime', 'x:processingTimeNote', 'x:verificationTime', 'documentsRequired', 'legislation', 'x:jurisdiction', 'dcterms:source']
 // Thứ tự bảng này là thứ tự các thay đổi trong màn hình so sánh
 const FIELDS = [
   { field: 'identifier', label: 'Mã thủ tục', layer: 'national' },
@@ -37,6 +37,7 @@ const FIELDS = [
   { field: 'documentsRequired', label: 'Giấy tờ', layer: 'national' },
   { field: 'processingTime', label: 'Thời hạn', layer: 'national' },
   { field: 'x:processingTimeNote', label: 'Ghi chú thời hạn', layer: 'national' },
+  { field: 'x:verificationTime', label: 'Thời hạn khi xác minh', layer: 'national' },
   { field: 'offers', label: 'Lệ phí', layer: 'province' },
   { field: 'legislation', label: 'Căn cứ', layer: 'national' },
   { field: 'x:jurisdiction', label: 'Nơi nộp', layer: 'national' },
@@ -103,6 +104,8 @@ function layerErrors(nat, data) {
   }
   citations('thu-tuc.yaml legislation', nat?.legislation)
   if (nat?.offers !== undefined && !isRecord(nat.offers)) errors.push('thu-tuc.yaml offers: không phải một bản ghi')
+  // A malformed ceiling must never read as "no ceiling": a province would then slip a branch past the national deadline.
+  if (nat?.['x:verificationTime'] !== undefined && hoursOf(nat['x:verificationTime']) === null) errors.push('thu-tuc.yaml x:verificationTime: phải là thời hạn ISO 8601 quy ra giờ được, ví dụ P5D')
   if (nat?.documentsRequired !== undefined && !Array.isArray(nat.documentsRequired)) errors.push('thu-tuc.yaml documentsRequired: phải là danh sách')
   if (data['to-khai.yaml'] && !Array.isArray(data['to-khai.yaml']['x:fields'])) errors.push('to-khai.yaml: x:fields phải là danh sách')
   const result = data['giay-ket-qua.yaml']
@@ -139,6 +142,7 @@ export function compose(national, province) {
     offers: data['ghi-de.yaml']?.offers ?? nat.offers,
     processingTime: nat.processingTime,
     'x:processingTimeNote': nat['x:processingTimeNote'],
+    'x:verificationTime': nat['x:verificationTime'],
     documentsRequired: nat.documentsRequired,
     legislation: cites.map((c) => c.id),
     'x:jurisdiction': nat['x:jurisdiction'],
@@ -177,6 +181,24 @@ export function nationalFiles(service, articles) {
 }
 
 const nationalOf = (national) => ({ identifier: national.manifest.ma, name: national.manifest.ten, ...national.data['thu-tuc.yaml'] })
+
+// The national values as a draft holds them, unchanged, so a draft copied from them passes provinceFiles.
+export function nationalService(national) {
+  const nat = nationalOf(national)
+  return defined({ '@type': 'GovernmentService', ...nat, legislation: list(nat.legislation).map((c) => c?.id) })
+}
+
+// An article whose law is not in the store cannot be named, so it counts as missing like an absent one.
+export function citationStatus(ids, articles, laws) {
+  const lawNumber = new Map(laws.map((l) => [l.slug, l.number]))
+  const byId = new Map(articles.filter((a) => lawNumber.has(a.law_slug)).map((a) => [a.id, a]))
+  return ids.map((id) => {
+    const a = byId.get(id)
+    if (!a) return { id, status: 'missing', label: null, replacedBy: null }
+    const label = `${lawNumber.get(a.law_slug)} – ${a.number == null ? 'Phụ lục' : `Điều ${a.number}`}. ${a.title}`
+    return a.replaced_by ? { id, status: 'replaced', label, replacedBy: a.replaced_by } : { id, status: 'ok', label, replacedBy: null }
+  })
+}
 
 // What each locked field holds in a national package, so the Studio can offer it back to a draft that differs.
 export function lockedValues(national) {
@@ -274,7 +296,6 @@ function structureErrors(flow) {
 }
 
 function branchErrors(xacMinh, flow) {
-  // shortcut: giờ nhánh xác minh không kiểm với thời hạn luật vì chưa có dữ liệu luật riêng, thêm khi nhập dữ liệu thật
   if (!isRecord(xacMinh)) return ['Nhánh xác minh: không phải một bản ghi']
   const errors = []
   if (xacMinh.vai !== 'cong-chuc') errors.push('Nhánh xác minh: vai phải là cong-chuc')
@@ -289,7 +310,19 @@ function branchErrors(xacMinh, flow) {
   return errors
 }
 
-export function flowErrors(flow, processingTime, xacMinh) {
+const hoursFit = (hours, limit) => isHalfHours(hours) && hours <= (limit ?? MAX_HOURS)
+
+// Thời hạn khi xác minh là thời hạn của cả hồ sơ có xác minh, nên đường chính cộng nhánh không vượt nó. Trả các số của câu lỗi, hoặc null khi đạt hay khi chưa xét được: không có trần, hoặc giờ của nhánh hay của một bước sai dạng (chúng đã có câu lỗi riêng). Một bước vượt thời hạn giải quyết vẫn được cộng, như luật tổng giờ, để dòng của nhánh không hiện đạt khi đường chính đã vượt.
+function overCap(flow, xacMinh, verificationTime) {
+  const cap = hoursOf(verificationTime)
+  if (cap === null || !isRecord(xacMinh) || !hoursFit(xacMinh.so_gio, null) || !Array.isArray(flow)) return null
+  const hours = flow.map((s) => (isRecord(s) && hoursFit(s.so_gio, null) ? s.so_gio : null))
+  if (hours.includes(null)) return null
+  const main = hours.reduce((n, h) => n + h, 0)
+  return main + xacMinh.so_gio > cap ? { branch: xacMinh.so_gio, cap, main } : null
+}
+
+export function flowErrors(flow, processingTime, xacMinh, verificationTime) {
   if (!Array.isArray(flow) || flow.length < MIN_STEPS || flow.length > MAX_STEPS) return [`Luồng xử lý cần từ ${MIN_STEPS} đến ${MAX_STEPS} bước`]
   const limit = hoursOf(processingTime)
   const seen = new Set()
@@ -301,11 +334,17 @@ export function flowErrors(flow, processingTime, xacMinh) {
     if (limit !== null && total > limit) errors.push(`Tổng số giờ của luồng (${total}) vượt thời hạn giải quyết (${limit} giờ)`)
   }
   if (xacMinh !== undefined && xacMinh !== null) errors.push(...branchErrors(xacMinh, flow))
+  const over = overCap(flow, xacMinh, verificationTime)
+  // A working day of odd minutes gives hours such as 39.1666…, too long to read in a sentence.
+  const shown = (h) => Math.round(h * 100) / 100
+  // A main line already past the cap leaves no hours to any branch, so the sentence names the main line, not the branch.
+  if (over && over.main > over.cap) errors.push(`Đường chính đã dùng ${over.main} giờ, vượt thời hạn khi xác minh ${shown(over.cap)} giờ`)
+  else if (over) errors.push(`Nhánh xác minh ${over.branch} giờ, tối đa ${shown(over.cap - over.main)} giờ (thời hạn khi xác minh ${shown(over.cap)} giờ, đường chính đã dùng ${over.main} giờ)`)
   return errors
 }
 
-// Các luật hình dạng và tổng giờ của luồng dưới dạng danh sách đạt/không đạt cho trang soạn, cùng nguồn với flowErrors. Không phủ lỗi từng bước (mã, tên, vai sai, dạng giờ), mã tra-ket-qua ở bước ký cuối và nhánh xác minh: flowErrors rỗng khi mọi luật đạt chỉ đúng với luồng mà các phần đó hợp lệ.
-export function flowRules(flow, processingTime) {
+// Các luật hình dạng và tổng giờ của luồng dưới dạng danh sách đạt/không đạt cho trang soạn, cùng nguồn với flowErrors; khi gói quốc gia đặt thời hạn khi xác minh thì thêm luật giờ của nhánh. Không phủ lỗi từng bước (mã, tên, vai sai, dạng giờ), mã tra-ket-qua ở bước ký cuối, vai và bước gắn của nhánh xác minh: flowErrors rỗng khi mọi luật đạt chỉ đúng với luồng mà các phần đó hợp lệ.
+export function flowRules(flow, processingTime, xacMinh, verificationTime) {
   const { sign, wrongFirst, noClerk, lateSteps } = shapeOf(flow)
   const steps = Array.isArray(flow) ? flow : []
   const limit = hoursOf(processingTime)
@@ -313,7 +352,7 @@ export function flowRules(flow, processingTime) {
   // Giờ sai dạng đã có câu lỗi riêng ở bước đó; luật tổng giờ chỉ xét khi mọi bước đúng dạng. Một bước vượt hạn đã là lỗi riêng, nhưng tổng của nó vẫn vượt hạn nên luật này cũng báo.
   const allValid = hours.every(isHalfHours)
   const total = allValid ? hours.reduce((n, h) => n + h, 0) : 0
-  return [
+  const rules = [
     { id: 'step-count', ok: steps.length >= MIN_STEPS && steps.length <= MAX_STEPS },
     { id: 'first-mot-cua', ok: !wrongFirst },
     { id: 'clerk-before-sign', ok: !noClerk },
@@ -321,6 +360,8 @@ export function flowRules(flow, processingTime) {
     { id: 'after-sign-mot-cua', ok: lateSteps.length === 0 },
     { id: 'hours', ok: limit === null || !allValid || total <= limit },
   ]
+  if (hoursOf(verificationTime) !== null) rules.push({ id: 'branch-hours', ok: overCap(flow, xacMinh, verificationTime) === null })
+  return rules
 }
 
 function excerptErrors(excerpts, articles) {
@@ -334,7 +375,7 @@ function excerptErrors(excerpts, articles) {
 }
 
 export function guardErrors({ service, excerpts, articles }) {
-  return [...excerptErrors(excerpts, articles), ...flowErrors(service['x:flow'], service.processingTime, service['x:xacMinh'])]
+  return [...excerptErrors(excerpts, articles), ...flowErrors(service['x:flow'], service.processingTime, service['x:xacMinh'], service['x:verificationTime'])]
 }
 
 export function diffServices(before, after) {

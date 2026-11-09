@@ -108,7 +108,7 @@ Kiến trúc đầy đủ, luồng token và luồng một hồ sơ: [docs/archi
 
 Cán bộ thiết kế không phải gõ lại một quy trình hay tờ khai đã có trên giấy: tải lên tệp PDF (có lớp chữ) hoặc Word `.docx`, tối đa 10 MB và 50 trang, AI đọc ra các bước (vai, số giờ) hoặc các trường tờ khai, và cán bộ đối chiếu từng mục với chữ gốc trước khi áp dụng. Chưa có gì vào bản nháp cho tới khi một người xác nhận.
 
-1. Đăng nhập `quantri`, mở **Thiết kế thủ tục**, mở một thủ tục (hoặc **Thêm thủ tục mới**). Ở mục **Luồng xử lý** hoặc **Thông tin người dân khai** bấm **Đọc từ tài liệu**.
+1. Đăng nhập `quantri`, mở **Thiết kế thủ tục**, mở một thủ tục (hoặc **Thêm thủ tục mới**). Ở cột **Nguyên liệu**, ô **Quy trình nội bộ** hoặc ô **Mẫu tờ khai** có nút **Đọc từ tài liệu**; bấm nút đó.
 2. Chọn **Quy trình** hoặc **Tờ khai**, kéo tệp vào hoặc bấm **Chọn tệp**, rồi bấm **Đọc quy trình** (hoặc **Đọc tờ khai**). Chưa có tài liệu thì dùng liên kết **Tải tài liệu mẫu** ở cuối màn hình; hai tệp mẫu cũng nằm ở `app/web/public/mau/`.
 3. Chữ gốc hiện bên trái theo trang, các thẻ AI đọc hiện bên phải ngay khi đến. Chọn một thẻ thì đoạn gốc tương ứng sáng lên; mỗi thẻ ghi mức khớp (khớp nguyên văn, ghép từ nhiều dòng, không thấy trong văn bản) và các cờ cần xem.
 4. Với từng thẻ bấm **Xác nhận**, **Sửa** hoặc **Bỏ** (**Hoàn tác** để lấy lại). Thẻ có cờ phải được xác nhận bằng chính nút của nó.
@@ -128,6 +128,8 @@ Một thủ tục làm xong ở một tỉnh cài được ở tỉnh khác như
 - **Cập nhật khi luật đổi:** màn hình so sánh hai phiên bản theo nghiệp vụ (lớp quốc gia thay đổi, lớp tỉnh của bạn giữ nguyên), nâng cấp ngay hoặc hẹn từ ngày hiệu lực. Hồ sơ đang chạy đi tiếp trên phiên bản cũ.
 - **Mô phỏng:** gốc tin cậy và khoá của Bộ là mô phỏng. Nguồn quốc gia (`app/server/nationalSource.js`) là một dịch vụ nhỏ dựng gói mẫu `2.000815` từ dữ liệu có sẵn và ký bằng chứng thư của Bộ, cấp thẳng từ gốc mô phỏng; khoá riêng nằm trong OpenBao của Nguồn quốc gia, không bao giờ ra khỏi đó.
 
+Nút **Tạo lớp tỉnh ở Xưởng** của một gói quốc gia trong Kho mở Xưởng đúng mã đó (`/thiet-ke?ma=<mã>`): hàng của mã nếu đã có, không thì một bản nháp mới được tra mã đúng một lần để điền sẵn các giá trị quốc gia. Mở Xưởng không qua Kho thì gõ mã vào ô Mã thủ tục rồi bấm **Tra mã**: [docs/guides/them-quy-trinh.md](docs/guides/them-quy-trinh.md#nhập-theo-mã-thủ-tục).
+
 Instance cài sạch bằng lệnh ở mục "Cài đặt và chạy" không có nguồn nào, nên thẻ Tìm gói trống cho tới khi đặt `NATIONAL_SOURCE_URL` hoặc thêm nguồn; thủ tục xuất bản ở Xưởng vẫn tự đóng thành gói ký bằng khoá của instance. Chạy ba stack (Nguồn quốc gia, TP.HCM, Đồng Nai) để thử cài liên thông: [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md).
 
 ## Yêu cầu
@@ -135,7 +137,7 @@ Instance cài sạch bằng lệnh ở mục "Cài đặt và chạy" không có
 - Docker 24+ và Docker Compose v2.24.4+, `linux/amd64` (đã kiểm); `linux/arm64` chưa chạy thử, xem ADR 0011
 - Khoảng 12 GB RAM trống (dịch vụ nhận giọng nói `asr` dùng khoảng 200 MB, giới hạn 1 GB, đổi bằng `ASR_MEM_LIMIT`; dịch vụ đọc to `tts` dùng khoảng 1,9 GiB, giới hạn 3 GB, đổi bằng `TTS_MEM_LIMIT`)
 - GPU NVIDIA (khuyến nghị, từ 4 GB VRAM) và NVIDIA Container Toolkit. Không có GPU thì mô hình chạy bằng CPU, chậm hơn nhiều.
-- `curl`, `jq` (chỉ cần cho các script kiểm tra)
+- `curl`, `jq` (chỉ cần cho các script kiểm tra và để chép lại ảnh chụp thủ tục quốc gia ở `app/data/snapshots/`, lệnh trong [app/data/README.md](app/data/README.md#ảnh-chụp-thủ-tục-quốc-gia-snapshotsservicesjsonld))
 
 ## Cài đặt và chạy
 
@@ -170,6 +172,14 @@ Realm Keycloak và dữ liệu khởi tạo chỉ được nạp khi volume còn
 ### Tài khoản thử
 
 Mật khẩu của mọi tài khoản thử là giá trị `DEMO_USER_PASSWORD` trong `.env` (do `scripts/init-env.sh` sinh ngẫu nhiên); tài khoản khai báo trong `platform/keycloak/realm-vnegov.json`. Trang đăng nhập của Keycloak liệt kê các tài khoản đó theo vai (theme ở `platform/keycloak/theme/`): bấm vào một tài khoản để điền sẵn tên đăng nhập, mật khẩu tự nhập. Trang không in mật khẩu.
+
+### Chế độ người cao tuổi
+
+Ở các trang **Hỏi đáp**, **Thủ tục** và **Hồ sơ của tôi**, bấm **Chữ lớn, dễ dùng** ở đầu trang (hoặc mở địa chỉ có `?cao-tuoi=1`, ví dụ cho mã QR riêng) để chuyển sang giao diện từng bước: chữ 20px, nút 56px, mỗi màn hình một việc, micro lớn ở giữa, nút **Gọi cán bộ hỗ trợ** luôn ở đáy trang. Hỏi đáp có năm màn hình (hỏi, chọn phường, đang tìm, trả lời, chưa chắc chắn); Tạo hồ sơ đi từng ô một rồi xem lại và gửi; Hồ sơ của tôi hiện thẻ lớn, chi tiết một hồ sơ và bổ sung từng ô. Câu trả lời tự đọc to theo mặc định "Luôn luôn" (đổi được), nhãn từng ô và ý kiến của cán bộ có nút **Đọc to** khi dịch vụ giọng nói chạy. Lựa chọn nhớ theo máy; bấm **Về giao diện thường** (hoặc mở `?cao-tuoi=0`) để tắt. Chế độ này tự ẩn nhân vật 3D và không đổi các trang của cán bộ và nhà thiết kế ([thiết kế](docs/design/2026-11-09-nguoi-cao-tuoi-goi-can-bo-design.md)).
+
+### Tiến độ hồ sơ
+
+Ở **Hồ sơ của tôi**, bấm **Xem tiến độ** dưới một hồ sơ để thấy các bước của thủ tục (Tiếp nhận, Thẩm định, Ký duyệt, Trả kết quả): bước nào đã xong, bước nào đang ở đây, bước nào chưa tới, kèm một câu về hạn như "Dự kiến xong trước 17:00 ngày 10/11. Còn 1 ngày làm việc." Hồ sơ chờ bạn bổ sung không có hạn (thời gian chờ không tính vào hạn); hồ sơ bị từ chối dừng ở bước từ chối. Ở chế độ người cao tuổi, tiến độ nằm trong màn chi tiết một hồ sơ và đọc to được. Bước nội bộ của cán bộ không hiện.
 
 ### Gọi cán bộ hỗ trợ
 
@@ -264,8 +274,9 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 | [docs/architecture.md](docs/architecture.md) | Sơ đồ ba lớp, luồng token, luồng một hồ sơ từ câu hỏi đến QR, gói thủ tục và Kho, đọc tài liệu |
 | [docs/adr/](docs/adr/) | Quyết định công nghệ: Keycloak, APISIX, PostgREST, SeaweedFS, Flowable, Ollama, sổ ghi PostgreSQL, JSON-LD, RAG có trích dẫn, trình thiết kế thủ tục, ARM64 và chọn mô hình, Next.js, gói thủ tục mở ([0013](docs/adr/0013-goi-thu-tuc-mo.md)), OpenBao ([0014](docs/adr/0014-openbao.md)), ký PAdES ([0015](docs/adr/0015-ky-pades.md)), giọng nói tại chỗ ([0016](docs/adr/0016-giong-noi-tai-cho.md)), nhân vật 3D ([0017](docs/adr/0017-nhan-vat-3d.md)), đọc tài liệu thủ tục ([0018](docs/adr/0018-doc-tai-lieu.md)) |
 | [docs/design/2026-11-06-goi-thu-tuc-va-kho-design.md](docs/design/2026-11-06-goi-thu-tuc-va-kho-design.md) | Thiết kế gói thủ tục và Kho: định dạng, chữ ký, liên thông, nâng cấp, kịch bản nghiệm thu |
+| [docs/design/2026-11-09-xuong-ba-cot-design.md](docs/design/2026-11-09-xuong-ba-cot-design.md) | Thiết kế Xưởng ba cột: nhập theo mã thủ tục, trần của nhánh xác minh, kết quả xuất bản có chữ ký, kèm mục "Kết quả thực tế" |
 | [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md) | Chạy nhiều instance (TP.HCM, Đồng Nai, Nguồn quốc gia) trên một máy và kiểm thử liên thông |
-| [docs/guides/them-quy-trinh.md](docs/guides/them-quy-trinh.md) | Thêm một thủ tục mới bằng trình thiết kế, kể cả đọc quy trình và tờ khai từ tài liệu |
+| [docs/guides/them-quy-trinh.md](docs/guides/them-quy-trinh.md) | Thêm một thủ tục mới bằng trình thiết kế ba cột, kể cả nhập theo mã, nhánh xác minh và đọc quy trình, tờ khai từ tài liệu |
 | [docs/danh-gia-tro-ly.md](docs/danh-gia-tro-ly.md) | Đánh giá trợ lý: cách đo, kết quả, các ca còn sai |
 | [docs/demo/kich-ban.md](docs/demo/kich-ban.md) | Kịch bản demo 15 phút |
 | [app/data/README.md](app/data/README.md) | Nguồn dữ liệu, giấy phép, các điểm cần xác minh |
@@ -302,6 +313,7 @@ Mã nguồn: Apache License 2.0, xem [LICENSE](LICENSE). Danh sách đầy đủ
 - SeaweedFS chưa bật xác thực S3, chỉ truy cập được trong mạng Docker và từ máy chủ. Ai đăng nhập mà biết khóa ngẫu nhiên của tệp đính kèm thì tải được tệp đó.
 - Keycloak chạy chế độ `start-dev` (HTTP); chưa đưa lên Internet (HTTPS, tên miền): QR chỉ quét được trong cùng mạng với `PUBLIC_URL`.
 - Giấy chưa có chữ ký số (PAdES); tính xác thực đến từ sổ ghi và trang kiểm chứng. Chuỗi băm phát hiện sửa dữ liệu nhưng không ngăn được quản trị viên CSDL dựng lại cả chuỗi ([ADR 0007](docs/adr/0007-so-ghi-postgresql.md)).
+- Chế độ người cao tuổi: trang đăng nhập của Keycloak chưa có chữ lớn (người dùng nhờ Gọi cán bộ hỗ trợ nếu không đăng nhập được); sau khi bấm "Sửa" ở màn xem lại, nút Back của trình duyệt có thể cần bấm thêm vài lần để lùi hết các bước; mẫu Path (tiến độ theo bước) của chi tiết hồ sơ do lát `feat/tien-do-ho-so` làm.
 - Gọi cán bộ hỗ trợ: yêu cầu chưa chọn phường hiện cho mọi cán bộ Một cửa của instance (không biết gửi cho ai), kèm đoạn hội thoại và số điện thoại; người gửi được hỏi phường trước để giảm trường hợp này. Mã theo dõi nằm trong `localStorage`; ai có mã xem được trạng thái (không xem được hội thoại hay số điện thoại).
 - Tài khoản khách: token của khách nằm trong `localStorage` của trình duyệt (một lỗi XSS lấy được, nhưng chỉ có quyền người dân của chính khách, sống 24 giờ). Tên và ngày sinh trên giấy đã cấp cho khách ở lại trong sổ giấy chỉ thêm sau khi dọn (giấy bị thu hồi, `/v` không hiện họ tên); vì vậy biểu mẫu điền sẵn tên giả. Tệp khách tải lên mà chưa nộp hồ sơ không được dọn. Client `vnegov-guest` có quyền `manage-users` trên **cả realm** (Keycloak 26.0 chưa giới hạn được quyền này trong nhóm `khach`): ai lấy được `GUEST_CLIENT_SECRET` (nằm trong `.env` và `kv/app`) thì đặt lại được mật khẩu của cán bộ.
 - Không tích hợp VNeID, Cổng DVC quốc gia hay thanh toán lệ phí.
@@ -317,5 +329,14 @@ Mã nguồn: Apache License 2.0, xem [LICENSE](LICENSE). Danh sách đầy đủ
   - Tờ khai hai cột (ví dụ "Bên nữ | Bên nam"): mô hình trả mỗi nhãn hai lần mà không ghi của bên nào. Hệ thống gắn cờ "Trường này trùng nhãn với trường khác: hãy ghi rõ của ai" lên mọi trường trùng nhãn, loại chúng khỏi nút xác nhận hàng loạt, và cán bộ tự sửa nhãn để ghi rõ của ai. Đo được 72/117 trường đúng nhãn khi chấm chặt, 114/117 khi chấm nới.
   - Chỉ đọc được văn bản dài tới `READER_MAX_CHARS` ký tự và `MAX_DOC_PAGES` trang; quá thì báo lỗi và mời tách phần quy trình hoặc tờ khai ra tệp riêng.
   - Một người thiết kế chỉ có một lần đọc đang chạy. Luồng từ một tài liệu có tối đa 12 bước: bước thứ 13 trở đi hiện cờ vượt quá và phải bỏ bớt trước khi áp dụng. `qwen3:8b` là lựa chọn tuỳ chọn, đã đo và chưa đạt cổng (xem mục "Đọc từ tài liệu").
-- Đồng hồ hạn: chạy theo giờ thật của máy chủ, không tua nhanh được (muốn thấy "Quá hạn" phải lập hồ sơ sẵn từ trước); chưa trừ ngày lễ (chỉ nghỉ cuối tuần theo `WORK_DAYS`); một ngày làm việc là 7,5 giờ và số giờ mỗi bước là bội của 0,5. Luồng có tối đa 12 bước nối tiếp và chỉ một nhánh xác minh (`xac_minh`); bước song song, nhiều nhánh và người trả về tự chọn bước đích chưa có. Xưởng chỉ sửa số giờ, chưa thêm, xoá hay đổi thứ tự bước bằng tay; luồng dài đến từ dữ liệu, gói hoặc từ tài liệu qua "Đọc từ tài liệu". Tổng giờ của nhánh xác minh chưa được đối chiếu với thời hạn luật. Hồ sơ nộp trước bản ba vai không được hỗ trợ.
+- Đồng hồ hạn: chạy theo giờ thật của máy chủ, không tua nhanh được (muốn thấy "Quá hạn" phải lập hồ sơ sẵn từ trước); chưa trừ ngày lễ (chỉ nghỉ cuối tuần theo `WORK_DAYS`); một ngày làm việc là 7,5 giờ và số giờ mỗi bước là bội của 0,5. Luồng có tối đa 12 bước nối tiếp và chỉ một nhánh xác minh (`xac_minh`); bước song song, nhiều nhánh và người trả về tự chọn bước đích chưa có. Xưởng sửa số giờ từng bước, bước gắn nhánh xác minh và số giờ của nhánh, nhưng chưa thêm, xoá hay đổi thứ tự bước bằng tay và chưa kéo thả bước (Đợt 3); luồng dài đến từ dữ liệu, gói hoặc từ tài liệu qua "Đọc từ tài liệu". Khi gói quốc gia đặt `x:verificationTime` (hiện chỉ 1.000894, P5D) thì giờ đường chính cộng giờ nhánh không được vượt thời hạn đó; xuất bản, cài gói và áp dụng từ tài liệu từ chối, còn lưu nháp thì vẫn được. Gói quốc gia không đặt `x:verificationTime` thì giờ của nhánh không có trần: nó được cộng thêm, không tính vào thời hạn đường chính. Một trần bằng 0 (ví dụ `P0D`) thì hai nơi nói ngược nhau: cột Thủ tục báo «Đường chính đã dùng X giờ, vượt thời hạn khi xác minh 0 giờ», còn dòng ngân sách coi như không có trần («không tính vào thời hạn đường chính»); rào chắn vẫn đỏ. Chỉ một gói quốc gia có chữ ký mới mang được trần như vậy. Hồ sơ nộp trước bản ba vai không được hỗ trợ.
+- Xưởng ba cột, nhập theo mã và xuất bản:
+  - Tra mã dùng gói quốc gia đã giữ, nếu không có thì **ảnh chụp đi kèm** (`app/data/snapshots/services/`, chỉ ba thủ tục mẫu 1.000894, 1.004873 và 2.000815). Ảnh chụp **chưa thẩm định, không có chữ ký** và không khoá ô nào, nên chỉ nên dùng làm điểm xuất phát rồi đối chiếu với nguồn chính thức. Máy demo một stack không có Nguồn quốc gia nên chỉ tra được bằng ảnh chụp; nhưng instance nạp thủ tục mẫu (`SEED_SERVICES=true`, mặc định) đã có hàng cho cả ba mã, nên ở đó tra ba mã này chỉ mở hàng có sẵn. Điền từ ảnh chụp chỉ xảy ra với instance `SEED_SERVICES=false` (như stack Đồng Nai) hoặc mã chưa có hàng. Thủ tục 2.000635 chưa có dữ liệu; M06 sẽ đặt nó ở `app/data/snapshots/services/` kèm Điều luật trong `app/data/laws/`.
+  - Chỉ gói quốc gia đã giữ (có chữ ký) mới khoá các trường quốc gia; từ ảnh chụp thì tỉnh vẫn sửa được mọi ô. Gói đã giữ cần kho khoá (OpenBao) sẵn sàng để kiểm chữ ký lúc tra, không thì 503.
+  - Tra mã từ gói quốc gia đã giữ được kiểm bằng test đơn vị; chưa chạy qua ba stack liên thông thật, vì `scripts/test-federation.sh` xoá dữ liệu của stack TP.HCM và Đồng Nai nên chưa được mở rộng cho việc này.
+  - Cột "Người dân sẽ thấy" là bản xem trước tĩnh (bản đầy đủ thuộc Đợt 4). Bảng kết quả xuất bản chỉ hiện khi máy chủ trả đủ tên tệp và sha256, và không có hàng ngày hiệu lực.
+  - Ở cửa sổ rộng 1024 px, mỗi nửa của khung đọc tài liệu (văn bản gốc và các thẻ) rộng 464 px, hẹp hơn 480 px mà thiết kế mong muốn; ở 1280 px là 511 px.
+  - Tra mã cần trình duyệt có `AbortSignal.any` (Chrome 116, Firefox 124, Safari 17.4 trở lên); trình duyệt cũ hơn báo lỗi khi bấm "Tra mã".
+  - Câu hỏi của tra mã ("Thay các ô đã nhập…?", "Mở thủ tục đó?") thay chỗ câu hỏi xuất bản hoặc bỏ thay đổi đang mở ở chân trang; câu hỏi cũ mất, phải bấm lại.
+  - Mở `/thiet-ke?ma=<mã>` khi chưa đăng nhập: mã được giữ qua trang đăng nhập nhờ mẫu địa chỉ chuyển hướng `${APP_PUBLIC_URL}/*` của client `vnegov-web` trong Keycloak; điều này chưa được thử trên Keycloak thật.
 - Gói thủ tục: khóa cài và thời điểm thử lại nằm trong bộ nhớ của một tiến trình BFF, chưa chạy được nhiều bản BFF. Nâng cấp theo ngày hiệu lực do bộ đếm 60 giây kiểm tra, lịch lỗi thử lại tối đa mỗi giờ. Gói quốc gia không chạy một mình, chỉ Lấy về rồi tạo lớp tỉnh ở Xưởng. Gỡ một thủ tục không xóa tệp gói; hồ sơ đã nộp đi tiếp.

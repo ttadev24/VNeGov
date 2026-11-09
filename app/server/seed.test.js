@@ -20,7 +20,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readData, seed, articleId } from './seed.js'
-import { guardErrors } from './layers.js'
+import { guardErrors, hoursOf } from './layers.js'
+import { loadWorkCalendar } from './workHours.js'
 import { validateService } from './designer.js'
 
 const data = readData()
@@ -69,6 +70,15 @@ test('every amount and deadline a service states is in an article it cites', () 
     }
     if (s.offers.price > 0) assert.ok(cited.includes(s.offers.price.toLocaleString('de-DE')), `${s.identifier}: price ${s.offers.price}`)
   }
+})
+
+test('a verification ceiling is in the note and fits the sample flow', () => {
+  for (const s of data.services.filter((x) => x['x:verificationTime'] !== undefined)) {
+    const days = hoursOf(s['x:verificationTime']) / loadWorkCalendar().dayHours
+    assert.ok(Number.isInteger(days), s.identifier)
+    assert.ok(s['x:processingTimeNote'].includes(`${String(days).padStart(2, '0')} ngày làm việc`), `${s.identifier}: note does not state the ceiling`)
+  }
+  assert.equal(data.services.find((x) => x.identifier === '1.000894')['x:verificationTime'], 'P5D')
 })
 
 test('annex text is a citable unit', () => {

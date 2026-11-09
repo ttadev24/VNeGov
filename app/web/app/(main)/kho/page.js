@@ -26,7 +26,7 @@ import { fmtDate, fmtDateTime, domainOf } from '../../../lib/helpers.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import Compare from './Compare.js'
 import InstallDialog from './InstallDialog.js'
-import { Chip, RevocationChip, SignerConfirm } from './SignatureBlock.js'
+import { Chip, RevocationChip, SignerConfirm } from '../../../components/SignatureBlock.js'
 import { FingerprintCheck, TrustDialog } from './TrustDialog.js'
 
 const TABS = [['find', 'Tìm gói'], ['installed', 'Đã cài'], ['updates', 'Cập nhật'], ['sources', 'Nguồn']]
@@ -274,7 +274,7 @@ function InstalledTab({ installed, failed, retry, goFind, busy, onAct }) {
                   <h3>{p.name}</h3>
                   <p className="doc-meta">{p.code} · Lớp quốc gia · Phiên bản {p.version} · Hiệu lực từ {fmtDate(p.effective_from)}</p>
                 </div>
-                <Link className="secondary" href="/thiet-ke" aria-label={`Tạo lớp tỉnh cho ${p.name} ở Xưởng`}>Tạo lớp tỉnh ở Xưởng</Link>
+                <Link className="secondary" href={`/thiet-ke?ma=${encodeURIComponent(p.code)}`} aria-label={`Tạo lớp tỉnh cho ${p.name} ở Xưởng`}>Tạo lớp tỉnh ở Xưởng</Link>
               </li>
             ))}
           </ul>

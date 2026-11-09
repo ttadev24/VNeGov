@@ -37,6 +37,7 @@ const byPage = (lines) => lines.reduce((pages, line) => {
  *   pane is on screen to show the rows.
  * - Below: the page scrolls and the text is only shown when a card's lines were asked for. The band starts under the
  *   sticky nav, "Về thẻ" and page label, which the rows' scroll-margin-top clears.
+ * Either way the band ends above the workshop's sticky footer, which covers the bottom of the window.
  */
 function reveal(rows) {
   const behavior = matchMedia(QUIET).matches ? 'auto' : 'smooth'
@@ -45,19 +46,20 @@ function reveal(rows) {
   const margin = parseFloat(getComputedStyle(rows[0]).scrollMarginTop) || 0
   const top = rows[0].getBoundingClientRect().top
   const bottom = rows.at(-1).getBoundingClientRect().bottom
+  const floor = Math.min(innerHeight, document.querySelector('.workshop-foot')?.getBoundingClientRect().top ?? innerHeight)
   if (getComputedStyle(pane).overflowY === 'visible') {
-    window.scrollBy({ top: centreShift({ top, bottom, lo: margin, hi: innerHeight }), behavior })
+    window.scrollBy({ top: centreShift({ top, bottom, lo: margin, hi: floor }), behavior })
     return
   }
   const p = pane.getBoundingClientRect()
-  // The pane is the window's height less the band kept for the sticky nav (--reader-offset).
-  const offset = innerHeight - p.height
-  const shown = Math.min(p.bottom, innerHeight) - Math.max(p.top, offset)
+  // The pane is the readable height less the band kept for the sticky nav (--reader-offset also takes off the footer).
+  const offset = floor - p.height
+  const shown = Math.min(p.bottom, floor) - Math.max(p.top, offset)
   const page = shown < Math.min(bottom - top, p.height / 2) ? p.top - offset : 0
   if (page) window.scrollBy({ top: page, behavior })
   // The sticky "Trang N" label covers the pane's top, which the margin clears.
   const lo = Math.max(p.top - page, offset)
-  const hi = Math.min(p.bottom - page, innerHeight)
+  const hi = Math.min(p.bottom - page, floor)
   const by = centreShift({ top: top - page - margin, bottom: bottom - page, lo, hi })
   if (by) pane.scrollBy({ top: by, behavior })
 }
