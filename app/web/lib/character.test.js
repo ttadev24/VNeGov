@@ -114,7 +114,7 @@ test('three is imported only by the scene, and the scene is never imported stati
   assert.deepEqual(users, ['lib/characterScene.js'])
 })
 
-test('the character card loads the scene with import()', { todo: 'Việc 4 adds Character.js' }, async () => {
+test('the character card loads the scene with import()', async () => {
   const text = await readFile(join(WEB, 'components/Character.js'), 'utf8')
   assert.match(text, /import\(\s*['"]\.\.\/lib\/characterScene\.js['"]\s*\)/)
 })
