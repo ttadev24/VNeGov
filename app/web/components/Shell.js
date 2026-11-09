@@ -26,9 +26,10 @@ import SupportBar from './SupportBar.js'
 import { ElderlyContext } from './ElderlyContext.js'
 import { ELDERLY_PATHS, isElderly, isElderlyPath, readElderlyParam, setElderly, withoutElderlyParam } from '../lib/elderly.js'
 import { clearChat } from '../lib/intent.js'
+import { BO_ROLE, SO_ROLE } from '../lib/roles.js'
 import { isGuest, loadGuest, saveGuest, clearGuest, hoursLeft, initOptions, onRefreshError, takeEndedNotice } from '../lib/guest.js'
 
-const ROLE_LABEL = { citizen: 'Người dân', 'mot-cua': 'Một cửa', 'cong-chuc': 'Công chức', 'lanh-dao': 'Lãnh đạo', designer: 'Quản trị quy trình' }
+const ROLE_LABEL = { citizen: 'Người dân', 'mot-cua': 'Một cửa', 'cong-chuc': 'Công chức', 'lanh-dao': 'Lãnh đạo', designer: 'Quản trị quy trình (Sở)', 'designer-bo': 'Quản trị quy trình (Bộ)' }
 // The older-user layout offers the three citizen tasks as large buttons.
 const BIG_NAV = [{ path: '/', label: 'Hỏi đáp' }, { path: '/thu-tuc', label: 'Tạo hồ sơ' }, { path: '/ho-so', label: 'Hồ sơ của tôi' }]
 const ROUTES = [
@@ -36,8 +37,8 @@ const ROUTES = [
   { path: '/thu-tuc', label: 'Thủ tục' },
   { path: '/ho-so', label: 'Hồ sơ của tôi' },
   { path: '/can-bo', label: 'Cán bộ', role: ['mot-cua', 'cong-chuc', 'lanh-dao'] },
-  { path: '/thiet-ke', label: 'Thiết kế thủ tục', role: 'designer' },
-  { path: '/kho', label: 'Kho thủ tục', role: 'designer' },
+  { path: '/thiet-ke', label: 'Thiết kế thủ tục', role: [SO_ROLE, BO_ROLE] },
+  { path: '/kho', label: 'Kho thủ tục', role: [SO_ROLE, BO_ROLE] },
   { path: '/do-thi', label: 'Đồ thị' },
 ]
 

@@ -24,6 +24,7 @@ import { createPortal } from 'react-dom'
 import { kc, api, login } from '../../../lib/api.js'
 import { fmtDate, fmtDateTime, domainOf } from '../../../lib/helpers.js'
 import { useBusy } from '../../../lib/useBusy.js'
+import { BO_STORE_BANNER, workshopAccess } from '../../../lib/roles.js'
 import Compare from './Compare.js'
 import InstallDialog from './InstallDialog.js'
 import { Chip, RevocationChip, SignerConfirm } from '../../../components/SignatureBlock.js'
@@ -44,15 +45,17 @@ const SIGNATURE_CHIP = {
   loi: () => ['bad', '✕', 'Chứng thư không hợp lệ'],
 }
 
-function PackageRow({ p, busy, onInstall, onPull, onTrust }) {
+function PackageRow({ p, busy, readOnly, onInstall, onPull, onTrust }) {
   const national = p.layer === 'quoc-gia'
+  // The Bộ role reads the store: a button that writes is not drawn (the server refuses it too).
+  const write = (button) => (readOnly ? null : button)
   let action
   if (p.installed) action = <span className="kho-state"><span aria-hidden="true">✓</span> Đã cài</span>
   else if (national && p.held) action = <span className="kho-state"><span aria-hidden="true">✓</span> Đã lấy về</span>
-  else if (p.signature.status === 'chua-tin') action = <button type="button" className="secondary" disabled={busy} aria-label={`Tin cậy nhà phát hành của ${p.name}`} onClick={() => onTrust(p)}>Tin cậy nhà phát hành</button>
+  else if (p.signature.status === 'chua-tin') action = write(<button type="button" className="secondary" disabled={busy} aria-label={`Tin cậy nhà phát hành của ${p.name}`} onClick={() => onTrust(p)}>Tin cậy nhà phát hành</button>)
   else if (p.signature.status === 'loi' || p.signature.revocation?.state === 'revoked') action = <span className="kho-state">Không cài được gói này</span>
-  else if (national) action = <button type="button" className="primary" disabled={busy} aria-label={`Lấy về ${p.name}`} onClick={() => onPull(p)}>Lấy về</button>
-  else action = <button type="button" className="primary" disabled={busy} aria-label={`Cài gói ${p.name}`} onClick={() => onInstall(p)}>Cài gói</button>
+  else if (national) action = write(<button type="button" className="primary" disabled={busy} aria-label={`Lấy về ${p.name}`} onClick={() => onPull(p)}>Lấy về</button>)
+  else action = write(<button type="button" className="primary" disabled={busy} aria-label={`Cài gói ${p.name}`} onClick={() => onInstall(p)}>Cài gói</button>)
 
   const [sigTone, sigMark, sigText] = SIGNATURE_CHIP[p.signature.status](p.signature)
   return (
@@ -87,7 +90,7 @@ const Retry = ({ retry }) => <p><button type="button" className="secondary" onCl
 // The same limit as the server's archive cap, checked first so a large file is not sent only to be refused.
 const MAX_PACKAGE_BYTES = 10485760
 
-function FindTab({ catalog, query, setQuery, search, busy, failed, retry, goSources, onInstall, onPull, onTrust, onFile, fileError }) {
+function FindTab({ catalog, query, setQuery, search, busy, readOnly, failed, retry, goSources, onInstall, onPull, onTrust, onFile, fileError }) {
   const picker = useRef(null)
   return (
     <>
@@ -98,24 +101,26 @@ function FindTab({ catalog, query, setQuery, search, busy, failed, retry, goSour
           <button type="submit" className="secondary" disabled={busy}>Tìm</button>
         </div>
       </form>
-      <div className="kho-file">
-        {/* The input is hidden so the labelled button is the one control; a click on the button opens the same picker. */}
-        <input ref={picker} type="file" hidden accept=".gz,.tgz,application/gzip" aria-label="Chọn tệp gói" onChange={(e) => {
-          const file = e.target.files[0]
-          // Cleared so picking the same file again still fires change.
-          e.target.value = ''
-          if (file) onFile(file)
-        }} />
-        <button type="button" className="secondary" disabled={busy} onClick={() => picker.current.click()}>Cài từ tệp</button>
-        <span className="doc-meta">Gói .tar.gz đã tải về từ một tỉnh khác, tối đa 10 MB.</span>
-      </div>
+      {!readOnly && (
+        <div className="kho-file">
+          {/* The input is hidden so the labelled button is the one control; a click on the button opens the same picker. */}
+          <input ref={picker} type="file" hidden accept=".gz,.tgz,application/gzip" aria-label="Chọn tệp gói" onChange={(e) => {
+            const file = e.target.files[0]
+            // Cleared so picking the same file again still fires change.
+            e.target.value = ''
+            if (file) onFile(file)
+          }} />
+          <button type="button" className="secondary" disabled={busy} onClick={() => picker.current.click()}>Cài từ tệp</button>
+          <span className="doc-meta">Gói .tar.gz đã tải về từ một tỉnh khác, tối đa 10 MB.</span>
+        </div>
+      )}
       {fileError && <div className="error" role="alert"><p>{fileError}</p></div>}
       {!catalog && failed && <Retry retry={retry} />}
       {!catalog && !failed && <Skeleton />}
       {catalog && catalog.packages.length === 0 && <Empty text="Không có gói nào khớp." action="Xem các nguồn" go={goSources} />}
       {catalog && (
         <ul className="kho-list">
-          {catalog.packages.map((p) => <PackageRow key={p.ref} p={p} busy={busy} onInstall={onInstall} onPull={onPull} onTrust={onTrust} />)}
+          {catalog.packages.map((p) => <PackageRow key={p.ref} p={p} busy={busy} readOnly={readOnly} onInstall={onInstall} onPull={onPull} onTrust={onTrust} />)}
         </ul>
       )}
     </>
@@ -210,7 +215,7 @@ function ConfirmDialog({ action, p, onClose }) {
   )
 }
 
-function InstalledRow({ p, busy, onAct }) {
+function InstalledRow({ p, busy, readOnly, onAct }) {
   const basedOn = p.package?.based_on ?? {}
   const bases = [basedOn.quoc_gia && `lớp quốc gia ${basedOn.quoc_gia}`, basedOn.tinh && `gói tỉnh ${basedOn.tinh}`].filter(Boolean)
   return (
@@ -228,30 +233,30 @@ function InstalledRow({ p, busy, onAct }) {
             <ul className="chips">
               <Chip tone="info" mark="◷">Hẹn nâng cấp lên {p.scheduled} từ {fmtDate(p.scheduled_from)}</Chip>
             </ul>
-            <button type="button" className="secondary" disabled={busy} aria-label={`Huỷ hẹn nâng cấp ${nameOf(p)}`} onClick={() => onAct('unschedule', p)}>Huỷ hẹn</button>
+            {!readOnly && <button type="button" className="secondary" disabled={busy} aria-label={`Huỷ hẹn nâng cấp ${nameOf(p)}`} onClick={() => onAct('unschedule', p)}>Huỷ hẹn</button>}
           </div>
         )}
       </div>
-      <div className="kho-row-actions">
+      {(!readOnly || p.package?.file) && <div className="kho-row-actions">
         {p.package?.file && (
           <a className="secondary" href={`/packages/${encodeURIComponent(p.package.file)}`} download aria-label={`Tải về gói ${p.package.name}`}>Tải về</a>
         )}
-        {p.previous && (
+        {!readOnly && p.previous && (
           <button type="button" className="secondary" disabled={busy} aria-label={`Quay lại bản trước của ${nameOf(p)}`} onClick={() => onAct('rollback', p)}>Quay lại</button>
         )}
-        <button type="button" className="secondary danger" disabled={busy} aria-label={`Gỡ ${nameOf(p)}`} onClick={() => onAct('remove', p)}>Gỡ</button>
-      </div>
+        {!readOnly && <button type="button" className="secondary danger" disabled={busy} aria-label={`Gỡ ${nameOf(p)}`} onClick={() => onAct('remove', p)}>Gỡ</button>}
+      </div>}
     </li>
   )
 }
 
-function InstalledTab({ installed, failed, retry, goFind, busy, onAct }) {
+function InstalledTab({ installed, failed, retry, goFind, busy, readOnly, onAct }) {
   if (!installed) return failed ? <Retry retry={retry} /> : <Skeleton />
   const { packages, unpackaged, pulled } = installed
   if (!packages.length && !unpackaged.length && !pulled.length) return <Empty text="Chưa có thủ tục nào chạy từ gói." action="Tìm gói" go={goFind} />
   return (
     <>
-      {packages.length > 0 && <ul className="kho-list">{packages.map((p) => <InstalledRow key={p.service_code} p={p} busy={busy} onAct={onAct} />)}</ul>}
+      {packages.length > 0 && <ul className="kho-list">{packages.map((p) => <InstalledRow key={p.service_code} p={p} busy={busy} readOnly={readOnly} onAct={onAct} />)}</ul>}
       {unpackaged.length > 0 && (
         <>
           <h3 className="kho-sub">Chưa đóng gói</h3>
@@ -304,7 +309,7 @@ function UpdatesTab({ updates, failed, retry, busy, openers, goSources, onCompar
   )
 }
 
-function SourcesTab({ sources, failed, retry, busy, run, reload, setNotice }) {
+function SourcesTab({ sources, failed, retry, busy, readOnly, run, reload, setNotice }) {
   const [url, setUrl] = useState('')
   const [preview, setPreview] = useState(null)
 
@@ -331,7 +336,7 @@ function SourcesTab({ sources, failed, retry, busy, run, reload, setNotice }) {
     <>
       <div className="actions kho-toolbar">
         <p className="lead">Gói chỉ được cài từ nguồn đang bật và do nhà phát hành đã tin cậy ký.</p>
-        <button type="button" className="secondary" disabled={busy} onClick={refresh}>Làm mới</button>
+        {!readOnly && <button type="button" className="secondary" disabled={busy} onClick={refresh}>Làm mới</button>}
       </div>
       <ul className="kho-list">
         {sources.map((s) => (
@@ -349,15 +354,25 @@ function SourcesTab({ sources, failed, retry, busy, run, reload, setNotice }) {
               </ul>
               {s.last_error && <p className="error">{s.last_error}</p>}
             </div>
-            <button type="button" role="switch" aria-checked={s.enabled} className="kho-switch" aria-label={`Nguồn ${s.name}`} disabled={busy} onClick={() => toggle(s)}>
-              <span className="kho-track" aria-hidden="true"></span>
-              {s.enabled ? 'Đang bật' : 'Đã tắt'}
-            </button>
+            {readOnly ? <span className="kho-state">{s.enabled ? 'Đang bật' : 'Đã tắt'}</span> : (
+              <button type="button" role="switch" aria-checked={s.enabled} className="kho-switch" aria-label={`Nguồn ${s.name}`} disabled={busy} onClick={() => toggle(s)}>
+                <span className="kho-track" aria-hidden="true"></span>
+                {s.enabled ? 'Đang bật' : 'Đã tắt'}
+              </button>
+            )}
           </li>
         ))}
       </ul>
-      {sources.length === 0 && <p className="status kho-empty">Chưa có nguồn nào. Thêm nguồn bên dưới.</p>}
+      {sources.length === 0 && <p className="status kho-empty">{readOnly ? 'Chưa có nguồn nào.' : 'Chưa có nguồn nào. Thêm nguồn bên dưới.'}</p>}
 
+      {!readOnly && <AddSource preview={preview} setPreview={setPreview} url={url} setUrl={setUrl} busy={busy} look={look} add={add} />}
+    </>
+  )
+}
+
+function AddSource({ preview, setPreview, url, setUrl, busy, look, add }) {
+  return (
+    <>
       <h3 className="kho-sub">Thêm nguồn</h3>
       {preview ? (
         preview.path === 'dau-van-tay' ? (
@@ -417,6 +432,8 @@ export default function Kho() {
   const openers = useRef(new Map())
   const heading = useRef(null)
   const { busy, error, run } = useBusy()
+  // The Bộ role reads and compares; the server refuses its writes, so the buttons that write are not drawn.
+  const readOnly = workshopAccess(kc.tokenParsed?.realm_access?.roles) === 'bo'
 
   const loadCatalog = async (q = '') => setCatalog(await api(`/packages${q ? `?q=${encodeURIComponent(q)}` : ''}`))
   const reload = async () => {
@@ -496,6 +513,7 @@ export default function Kho() {
   return (
     <section aria-labelledby="h-kho">
       <h2 id="h-kho" ref={heading} tabIndex={-1}>Kho thủ tục</h2>
+      {readOnly && <p className="role-banner"><span aria-hidden="true">i </span>{BO_STORE_BANNER}</p>}
       {!kc.authenticated ? (
         <p>Đăng nhập bằng tài khoản quản trị quy trình. <button type="button" className="link" onClick={() => login()}>Đăng nhập</button></p>
       ) : (
@@ -518,22 +536,22 @@ export default function Kho() {
           {busy && <p className="status" role="status">{busy}</p>}
 
           {tab === 'find' && (
-            <FindTab catalog={catalog} query={query} setQuery={setQuery} busy={!!busy} failed={!!error} goSources={go('sources')}
+            <FindTab catalog={catalog} query={query} setQuery={setQuery} busy={!!busy} readOnly={readOnly} failed={!!error} goSources={go('sources')}
               search={() => run('Đang tìm…', () => loadCatalog(query.trim()))} retry={retry}
               onInstall={(p) => { setNotice(''); setFileError(''); setSigning({ p, verb: 'Cài gói' }) }} onPull={(p) => { setNotice(''); setSigning({ p, verb: 'Lấy về' }) }} onTrust={(p) => { setNotice(''); setTrusting({ p }) }} onFile={pickFile} fileError={fileError} />
           )}
           {tab === 'installed' && (
-            <InstalledTab installed={installed} failed={!!error} retry={retry} goFind={go('find')} busy={!!busy}
+            <InstalledTab installed={installed} failed={!!error} retry={retry} goFind={go('find')} busy={!!busy} readOnly={readOnly}
               onAct={(action, p) => { setNotice(''); setConfirming({ action, p }) }} />
           )}
           {tab === 'updates' && !comparing && (
             <UpdatesTab updates={updates} failed={!!error} retry={retry} busy={!!busy} openers={openers} goSources={go('sources')} onCompare={(u) => { setNotice(''); setComparing(u) }} />
           )}
           {tab === 'updates' && comparing && (
-            <Compare key={comparing.target} item={comparing} from={runningRef(comparing)} signer={signerOf(comparing.target)}
+            <Compare key={comparing.target} item={comparing} from={runningRef(comparing)} signer={signerOf(comparing.target)} readOnly={readOnly}
               onClose={() => closeCompare()} onDone={closeCompare} />
           )}
-          {tab === 'sources' && <SourcesTab sources={sources} failed={!!error} retry={retry} busy={!!busy} run={run} reload={reload} setNotice={setNotice} />}
+          {tab === 'sources' && <SourcesTab sources={sources} failed={!!error} retry={retry} busy={!!busy} readOnly={readOnly} run={run} reload={reload} setNotice={setNotice} />}
 
           {installing && <InstallDialog key={installing.file?.name ?? installing.ref} pkg={installing.file ? undefined : installing} file={installing.file} onClose={closeInstall} />}
           {signing && <SignerConfirm p={signing.p} verb={signing.verb} onClose={() => setSigning(null)}
