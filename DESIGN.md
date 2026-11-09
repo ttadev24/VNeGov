@@ -76,6 +76,9 @@ Declare tokens in `app/web/app/globals.css`. UI code uses only these variables, 
   --gradient-warning: linear-gradient(135deg, var(--warning-300), var(--warning-500));
   --gradient-top: linear-gradient(180deg, var(--warning-100), #fff);
 
+  /* 3D character */
+  --character-skin: #eec3a1; /* warm neutral skin of the 3D character only */
+
   /* Roles */
   --background: #fff;
   --foreground: var(--ink-800);
@@ -224,6 +227,15 @@ The signature element: a 56px disc with a raised face, an inner ring and a heavy
 - **Dialog:** centered, `--radius-hero`, on a dark overlay with `--blur`, entering with the reveal in section 7.
 - **Toast:** bottom right, `.card`, icon and one sentence.
 - **Marquee:** a notice longer than the strip may scroll at 40px per second, pausing on hover and focus.
+
+### Support bar
+
+The way to a person. Citizen pages (asking, procedures, my cases) carry it; staff and designer pages do not.
+
+- **Bar:** fixed to the bottom edge, white, 2px `--ink-200` top border, 12px 16px padding. It holds one **Secondary** button, 44px high, a phone icon before the label "Gọi cán bộ hỗ trợ". It is never red: the page's own action keeps the one red button. The page reserves the bar's height at its bottom so nothing hides behind it.
+- **Open request:** while a request is unfinished the label becomes "Xem yêu cầu hỗ trợ của bạn".
+- **Dialog:** the pattern in Other patterns, focus trapped and returned on close. One sentence saying what is sent ("Cán bộ sẽ xem đoạn trò chuyện gần đây của bạn."), a phone field marked optional, a ward select, one **Primary** "Gửi" that stays disabled while sending.
+- **Progress:** three steps in a row, "Đã gửi", "Cán bộ đã nhận", "Đã xong". Each has text and an icon (a check when reached, a ring for the current one), never color alone. Reached steps use `--success-700` on `--success-50`; the rest `--ink-600`. The tracking code sits under it in the Codes style.
 
 ### Status
 
@@ -439,9 +451,9 @@ Also:
 | Screen | How it applies |
 |---|---|
 | Q&A assistant | Tool template; the answer sits in a `.card`, citations are clickable chips, AI text uses `settle` |
-| 3D character | In a `.card` beside the answer, with its state as a chip |
-| Procedures | Catalogue template; seals for groups, chip above each name |
-| My cases | `.card-soft` rows, progress ring, path of steps, deadline chip |
+| 3D character | One `.card` for the whole Q&A page: a sticky right column from 1024px, a strip above the question box below it; state as a chip ([design](docs/design/2026-11-09-nhan-vat-3d-design.md)) |
+| Procedures | Catalogue template; seals for groups, chip above each name. Signed out: a guest box above the list (one primary button "Dùng thử với tư cách khách", a sign-in link, one test-data sentence) ([design](docs/design/2026-11-09-tai-khoan-khach-design.md)) |
+| My cases | `.card-soft` rows, progress ring, path of steps, deadline chip; a guest's rows carry the "Dữ liệu thử" status |
 | Work queue | Table in a `.card`, deadline clocks readable from a distance, one red action per row |
 | Service workshop | Three columns in an app frame, seals as flow steps, time budget bar in status colors |
 | Procedure store | Card grid of packages, chips for signer and review |
@@ -486,7 +498,7 @@ Visible text uses no technical terms (BPMN, task, workflow) and no em dashes. Bu
 | Icons | `lucide-react` | 1.70.0 | ISC | To add |
 | Accessible dialogs, menus, tabs, accordions | `radix-ui` | 1.8.1 | MIT | To add |
 | Exit and layout animation, staggered lists | `motion` | 14.9.1 | MIT | To add only if CSS is not enough |
-| 3D character | `three`, with `@react-three/fiber` if a React layer helps | 0.187.0, 9.8.2 | MIT | Decided in the M08 ADR |
+| 3D character | `three`, used directly | 0.187.0 | MIT | [ADR 0017](docs/adr/0017-nhan-vat-3d.md) |
 | View changes | View Transitions API | Platform | | No package |
 
 Excluded: GSAP, because its license is not OSI-approved. Smooth-scroll libraries, because they interfere with keyboard and assistive scrolling.

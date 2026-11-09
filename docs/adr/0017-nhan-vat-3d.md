@@ -34,7 +34,7 @@ Thiết kế đầy đủ: [docs/design/2026-11-08-nguoi-dan-giong-noi-design.md
 - **`three` 0.187.0 (MIT), dùng trực tiếp**, không thêm `@react-three/fiber`: một khung vẽ, một vòng lặp, ít trạng thái React, gói nhẹ hơn.
 - **Nhân vật dựng bằng code** từ hình khối của three.js ngay trong mã nguồn của dự án: không có tệp mô hình nào phải xét giấy phép, không cần công cụ dựng, tải rất nhẹ. Phong cách cách điệu, thân thiện. Không dùng hình người thật, quốc huy, quân hàm, trang phục ngành hay biểu trưng cơ quan nhà nước.
 - Bốn trạng thái **chờ, đang nghe, đang tìm căn cứ, đang nói**, hiện kèm chip chữ. Khẩu hình theo biên độ âm thanh đọc (Web Audio `AnalyserNode`), không cần bộ âm vị tiếng Việt.
-- **Nạp trễ** bằng `import()` sau lần chạm micro đầu. Mặc định bật; **tự tắt** khi `prefers-reduced-motion`, khi thiếu WebGL, hoặc ở chế độ người cao tuổi. Luôn có nút tạm dừng và tắt; lựa chọn nhớ trên máy.
+- **Nạp trễ** bằng `import()` ở lần đầu dùng giọng nói (chạm micro, bấm Đọc to, hoặc câu trả lời tự đọc), và chỉ khi máy chủ đọc to được (`/voice` báo `speak`). Mặc định bật; **tự tắt** khi `prefers-reduced-motion`, khi thiếu WebGL, hoặc ở chế độ người cao tuổi. Luôn có nút tạm dừng và tắt; lựa chọn nhớ trên máy.
 
 ## Phương án đã cân nhắc
 
@@ -51,4 +51,4 @@ Thiết kế đầy đủ: [docs/design/2026-11-08-nguoi-dan-giong-noi-design.md
 
 - Nhân vật ít chi tiết hơn mô hình dựng tay; đổi lấy việc không cần người dựng và không có tài sản bên ngoài.
 - Thiết bị yếu hoặc thiếu WebGL tự bỏ nhân vật; trợ lý, giọng nói và đọc to vẫn chạy đủ.
-- Lần mở trang đầu không tải three.js; chỉ người dùng micro mới tải.
+- Lần mở trang đầu không tải three.js; chỉ người đã dùng giọng nói mới tải. Chi tiết bố cục, trạng thái và bật tắt: [thiết kế lát 5](../design/2026-11-09-nhan-vat-3d-design.md).

@@ -22,9 +22,12 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { kc, login } from '../lib/api.js'
+import SupportBar from './SupportBar.js'
 import { clearChat } from '../lib/intent.js'
+import { isGuest, loadGuest, saveGuest, clearGuest, hoursLeft, initOptions, onRefreshError, takeEndedNotice } from '../lib/guest.js'
 
 const ROLE_LABEL = { citizen: 'Người dân', 'mot-cua': 'Một cửa', 'cong-chuc': 'Công chức', 'lanh-dao': 'Lãnh đạo', designer: 'Quản trị quy trình' }
+const CITIZEN_PATHS = ['/', '/thu-tuc', '/ho-so'] // the pages that carry the support bar
 const ROUTES = [
   { path: '/', label: 'Hỏi đáp' },
   { path: '/thu-tuc', label: 'Thủ tục' },
@@ -36,8 +39,28 @@ const ROUTES = [
 ]
 
 // check-sso: visitors can ask questions without logging in; a session that already exists is picked up silently.
+// A guest starts from the tokens kept on this device; a guest the server has swept is forgotten and the page reloads signed out.
 let started = null
-const startAuth = () => (started ??= kc.init({ onLoad: 'check-sso', silentCheckSsoRedirectUri: `${location.origin}/silent-check-sso.html`, pkceMethod: 'S256', checkLoginIframe: false }))
+function startAuth() {
+  if (started) return started
+  const guest = loadGuest()
+  kc.onAuthRefreshSuccess = () => { if (loadGuest()) saveGuest({ ...loadGuest(), token: kc.token, refreshToken: kc.refreshToken, idToken: kc.idToken }) }
+  // keycloak-js clears the refresh token only when Keycloak refuses it (HTTP 400): that, not a network error, means the guest is gone.
+  const refused = () => !kc.refreshToken
+  kc.onAuthRefreshError = () => onRefreshError({ refused: refused() })
+  started = kc.init(initOptions(guest)).catch((e) => {
+    if (!guest || !refused()) throw e // signed-out page with "Không kết nối được dịch vụ đăng nhập"; the session stays for a reload
+    onRefreshError({ refused: true })
+    return new Promise(() => {}) // the page is reloading
+  })
+  return started
+}
+
+function endGuest() {
+  clearGuest()
+  clearChat()
+  location.assign('/')
+}
 
 function logout() {
   clearChat() // the demo laptop switches users; the next one must not see this conversation
@@ -47,8 +70,10 @@ function logout() {
 export default function Shell({ children }) {
   const path = usePathname()
   const [state, setState] = useState('starting')
+  const [ended, setEnded] = useState(false)
 
   useEffect(() => {
+    setEnded(takeEndedNotice())
     startAuth().then(() => setState('ready'), () => setState('failed'))
   }, [])
 
@@ -72,7 +97,12 @@ export default function Shell({ children }) {
           </div>
         </div>
         <div className="who">
-          {kc.authenticated ? (
+          {kc.authenticated && isGuest(me.preferred_username) ? (
+            <>
+              <span>Khách · còn {hoursLeft(loadGuest()?.expiresAt ?? new Date().toISOString())} giờ</span>
+              <button className="link" onClick={endGuest}>Kết thúc phiên khách</button>
+            </>
+          ) : kc.authenticated ? (
             <>
               <span>{me.name} <small>({roles.filter((r) => ROLE_LABEL[r]).map((r) => ROLE_LABEL[r]).join(', ') || 'chưa gán vai trò'})</small></span>
               <button className="link" onClick={logout}>Đăng xuất</button>
@@ -90,6 +120,7 @@ export default function Shell({ children }) {
       </nav>
 
       <main>
+        {ended && <p className="status" role="status">Phiên khách đã hết</p>}
         {hidden ? (
           <section aria-labelledby="h-missing">
             <h2 id="h-missing">Không tìm thấy trang</h2>
@@ -97,6 +128,7 @@ export default function Shell({ children }) {
           </section>
         ) : children}
       </main>
+      {!hidden && CITIZEN_PATHS.includes(path) && <SupportBar />}
     </>
   )
 }

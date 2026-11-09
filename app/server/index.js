@@ -28,7 +28,11 @@ import { GENERIC_ERROR, HttpError } from './forms.js'
 import * as platform from './platform.js'
 import { createCatalog } from './catalog.js'
 import * as agent from './agent.js'
-import { startPackageTicker, startWorker } from './workers.js'
+import { startPackageTicker, startWorker, startGuestSweeper } from './workers.js'
+import { createGuestAdmin, guestLimits, sweepGuests } from './guests.js'
+import guestRoutes from './routes/guest.js'
+import supportRoutes from './routes/support.js'
+import { supportLimits, sweepSupport } from './support.js'
 import { issueHandler, issueSteps } from './issuing.js'
 import { createDocumentSigner } from './docSigning.js'
 import { aiNotesHandler } from './notes.js'
@@ -115,8 +119,11 @@ export async function buildApp(deps = {}) {
   app.decorate('packageStore', store)
   app.decorate('packageSources', sources)
   app.decorate('pki', null) // set by waitForPlatform once the certificate tree exists
-  const ctx = { gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer: deps.signer ?? createSigner(), sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig() }
+  app.decorate('guestAdmin', deps.guestAdmin ?? null) // set by waitForPlatform when kv/app has the guest client secret
+  const ctx = { guestLimits: deps.guestLimits ?? guestLimits(), supportLimits: deps.supportLimits ?? supportLimits(), verifyUser, gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer: deps.signer ?? createSigner(), sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig() }
   app.register(publicRoutes, ctx)
+  app.register(guestRoutes, ctx)
+  app.register(supportRoutes, ctx)
   app.register(voiceRoutes, ctx)
   app.register(requestRoutes, ctx)
   app.register(taskRoutes, ctx)
@@ -137,7 +144,9 @@ async function waitForPlatform(app) {
   for (let attempt = 1; ; attempt++) {
     try {
       // The system secrets come first: nothing below can call the platform without them.
-      platform.setCredentials(await loadSecrets(vaultFromEnv()))
+      const secrets = await loadSecrets(vaultFromEnv())
+      platform.setCredentials(secrets)
+      app.guestAdmin = secrets.guestClientSecret ? createGuestAdmin({ secret: secrets.guestClientSecret }) : null
       await platform.ensureBucket()
       app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken() }), 'knowledge base seeded')
       // An OpenBao that is still starting fails here and is retried like the rest of the platform.
@@ -191,4 +200,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
   }
   startPackageTicker(app.packageStore, app.packageSources, app.log, { renew })
+  startGuestSweeper(() => sweepSupport({ gw: platform.gw, bffToken: platform.bffToken }), app.log, { label: 'support sweep failed' })
+  if (app.guestAdmin) startGuestSweeper(() => sweepGuests({ admin: app.guestAdmin, gw: platform.gw, bffToken: platform.bffToken, deleteFile: platform.deleteFile, log: app.log }), app.log)
 }

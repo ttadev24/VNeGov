@@ -22,6 +22,7 @@ import { FLOW_ROLES } from '../layers.js'
 import { loadWorkCalendar } from '../workHours.js'
 import { stepDue, clockOf, shiftedDeadline, addBranchHours } from '../deadlines.js'
 import { flowShape, decisionsOf, previousStep, stepRole } from '../flow.js'
+import { deskOnly } from '../guards.js'
 
 const enc = encodeURIComponent
 const NEEDS_REASON = ['tra-lai', 'tu-choi', 'tra-ve', 'xong']
@@ -190,7 +191,6 @@ export default async function taskRoutes(app, { gw, bffToken, catalog: { startFo
   })
 
   // Questions the assistant could not answer. Not ward-scoped: any one-stop desk may take them.
-  const deskOnly = { preHandler: async (req) => { if (!req.user.roles.includes('mot-cua')) throw new HttpError(403, 'Chỉ cán bộ một cửa được xem câu hỏi chuyển đến') } }
   app.get('/api/referred-questions', deskOnly, async () =>
     gw(await bffToken(), '/data/referred_questions?select=id,question,asked_at,answered&order=answered.asc,asked_at.desc&limit=100'))
   app.post('/api/referred-questions/:id/answered', deskOnly, async (req) => {

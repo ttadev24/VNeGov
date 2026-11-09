@@ -25,6 +25,7 @@ import { fmtDate, dateInputValue, domainOf } from '../../../lib/helpers.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import Fields from '../../../components/Fields.js'
 import Documents from '../../../components/Documents.js'
+import { isGuest } from '../../../lib/guest.js'
 
 const STATUS = { 'dang-xu-ly': 'Đang xử lý', 'can-bo-sung': 'Cần bổ sung', 'da-duyet': 'Đã duyệt', 'tu-choi': 'Từ chối' }
 const CLOSED = ['da-duyet', 'tu-choi']
@@ -63,6 +64,7 @@ export default function MyRequestsPage() {
     })
   }
 
+  const guest = kc.authenticated && isGuest(kc.tokenParsed?.preferred_username)
   useEffect(() => { if (kc.authenticated) load() }, [])
 
   return (
@@ -70,9 +72,10 @@ export default function MyRequestsPage() {
       <h2 id="h-mine">Hồ sơ của tôi</h2>
 
       {!kc.authenticated ? (
-        <p>Đăng nhập để xem hồ sơ và giấy tờ của bạn. <button type="button" className="link" onClick={() => login()}>Đăng nhập</button></p>
+        <p>Đăng nhập để xem hồ sơ và giấy tờ của bạn. <button type="button" className="link" onClick={() => login()}>Đăng nhập</button> hoặc <Link href="/thu-tuc">dùng thử ở trang Thủ tục</Link>.</p>
       ) : (
         <>
+          {guest && <p className="lead">Phiên khách, hồ sơ tự xóa sau 24 giờ.</p>}
           {error && <p className="error" role="alert">{error}</p>}
           {busy && <p className="status" role="status">{busy}</p>}
 
@@ -99,12 +102,13 @@ export default function MyRequestsPage() {
                       <button type="button" className="link" disabled={!!busy} onClick={() => openSupplement(supplements.get(r.process_instance_id))}>Bổ sung hồ sơ</button>
                     )}
                   </div>
+                  {guest && <span className="stamp" data-status="Dữ liệu thử">DỮ LIỆU THỬ</span>}
                   <span className="stamp" data-status={STATUS[r.status]}>{STATUS[r.status] ?? r.status}</span>
                 </article>
               ))}
 
               <h2 className="after">Giấy tờ đã cấp</h2>
-              <Documents />
+              <Documents trial={guest} />
             </>
           )}
         </>

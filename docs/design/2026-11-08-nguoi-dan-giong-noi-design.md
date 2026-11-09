@@ -122,7 +122,7 @@ Chi tiết: [ADR 0017](../adr/0017-nhan-vat-3d.md).
 - Nút có ở **mọi màn hình người dân**, nổi bật ở chế độ người cao tuổi.
 - Bấm: tạo yêu cầu hỗ trợ kèm đoạn hội thoại hiện tại (có giới hạn), phường, số điện thoại gọi lại (tùy chọn). **Một cửa** thấy ở `/can-bo`, bấm "Đã nhận" rồi "Xong"; người dân thấy trạng thái.
 - *(người viết)* Mở rộng `api.referred_questions` bằng migration `008_*`: người gửi, phường, đoạn hội thoại, số gọi lại, trạng thái `moi` / `da-nhan` / `xong`. Số điện thoại bị xóa khi `xong` hoặc sau 24 giờ.
-- Phụ thuộc M04 (vai `mot-cua`).
+- Phụ thuộc M04 (vai `mot-cua`): M04 đã vào `main` (PR #37). Chi tiết chốt ở [2026-11-09-nguoi-cao-tuoi-goi-can-bo-design.md](2026-11-09-nguoi-cao-tuoi-goi-can-bo-design.md), thay mục này ở những chỗ khác nhau (bảng riêng `api.support_requests`, mã theo dõi, ai cũng gửi được).
 
 ## 9. Chế độ người cao tuổi
 
@@ -151,7 +151,7 @@ Chi tiết: [ADR 0017](../adr/0017-nhan-vat-3d.md).
 3b. **`feat/tu-khoa-giong-noi`**: bộ thử ASR (giọng tổng hợp và giọng thu thật), `scripts/eval-asr.sh`, từ khoá ưu tiên từ tên phường và thủ tục nếu số đo tốt hơn.
 4. **`feat/tai-khoan-khach`**: client `vnegov-guest`, `/public/guest`, nhãn DỮ LIỆU THỬ, giới hạn, worker dọn và thu hồi giấy. *(Đưa lên trước nhân vật 3D ngày 08/11: thuộc tiêu chí xong và rủi ro cao hơn.)*
 5. **`feat/nhan-vat-3d`**: nhân vật dựng bằng code, bốn trạng thái, khẩu hình từ `GainNode` của trình phát lát 3, tải trễ, nút tắt, tự tắt theo điều kiện.
-6. **`feat/nguoi-cao-tuoi`**: chế độ và luồng từng bước cho Hỏi đáp, Tạo hồ sơ; tự đọc "Luôn luôn".
+6. **`feat/nguoi-cao-tuoi`**: chế độ và luồng từng bước cho Hỏi đáp, Tạo hồ sơ, Hồ sơ của tôi; tự đọc "Luôn luôn". *(Đổi 09/11: làm **sau** lát 10 `feat/goi-can-bo`, vì chế độ này cần nút Gọi cán bộ có thật; xem [thiết kế](2026-11-09-nguoi-cao-tuoi-goi-can-bo-design.md).)*
 7. **`feat/chi-muc-toan-kho`**: chỉ mục toàn kho và eval.
 8. **Đo trên GX10**: độ trễ ASR và TTS, RAM toàn cụm, tải giọng nói; chốt GPU, `mem_limit`, concurrency.
 
@@ -160,7 +160,7 @@ Song song: giải xung đột PR #20 trên nhánh `feat/ba-vai` bằng merge `ma
 Sau khi M04 vào `main`:
 
 9. **`feat/tien-do-ho-so`**: Path theo bước và hạn cho người dân, cả bản người cao tuổi.
-10. **`feat/goi-can-bo`**: migration `008`, nút ở mọi màn hình người dân, hàng Một cửa ở `/can-bo`.
+10. **`feat/goi-can-bo`**: migration `008`, nút ở mọi màn hình người dân, hàng Một cửa ở `/can-bo`. *(Đổi 09/11: M04 đã merge, nên lát này làm **trước** lát 6.)*
 
 Mỗi lát đi nhánh, PR, CI, merge commit. Mỗi lát chạy `npm test`, `npm run lint`, `uvx reuse lint` và các script theo bảng `CONTRIBUTING.md`; lát có giao diện kiểm ở 390px và 1280px theo checklist `DESIGN.md`.
 

@@ -19,22 +19,27 @@
 // ============================================================================
 'use client'
 import { useEffect, useState } from 'react'
-import { kc, api, login } from '../../../lib/api.js'
-import { fmtDate, citationHref, domainOf } from '../../../lib/helpers.js'
+import { kc, api, publicApi, login } from '../../../lib/api.js'
+import { fmtDate, fmtDateTime, citationHref, domainOf } from '../../../lib/helpers.js'
 import { useBusy } from '../../../lib/useBusy.js'
+import { startPolling } from '../../../lib/polling.js'
 import Documents from '../../../components/Documents.js'
 import DeadlineClock from '../../../components/DeadlineClock.js'
+import { isGuest } from '../../../lib/guest.js'
 
 // Questions go to the one-stop desk only; the queue and the documents to all three roles.
 const TABS = [
   { name: 'queue', label: 'Hồ sơ chờ xử lý' },
   { name: 'questions', label: 'Câu hỏi chuyển đến', role: 'mot-cua' },
+  { name: 'support', label: 'Yêu cầu hỗ trợ', role: 'mot-cua' },
   { name: 'documents', label: 'Giấy đã cấp' },
 ]
 // The step's own forward action is its one red button; `xac-minh` replaces `chuyen-tiep` when the civil servant ticks the box.
 const PRIMARY = ['chuyen-tiep', 'xac-minh', 'xong', 'duyet', 'da-tra']
 const NEEDS_REASON = ['tra-lai', 'tu-choi', 'tra-ve', 'xong']
 const MAX_REASON = 500
+// A support request's status, shown with text and the colour of the nearest existing stamp (the stamp is keyed by its data-status).
+const SUPPORT_STAMP = { moi: ['Cần bổ sung', 'Mới'], 'da-nhan': ['Đang xử lý', 'Đã nhận'], xong: ['Đã duyệt', 'Xong'] }
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
 // The citizen's own supplement task is answered on "Hồ sơ của tôi"; the most urgent step comes first.
 const staffTasks = async () => (await api('/tasks')).filter((t) => t.taskDefinitionKey !== 'supplement')
@@ -47,8 +52,11 @@ export default function WardStaffPage() {
   const roles = kc.tokenParsed?.realm_access?.roles ?? []
   const [tab, setTab] = useState('queue')
   const [tasks, setTasks] = useState([])
+  const [hideTrial, setHideTrial] = useState(false) // guests' cases are handled like any other; the filter is off by default
   const [services, setServices] = useState([])
   const [questions, setQuestions] = useState([])
+  const [supportRequests, setSupportRequests] = useState([])
+  const [wardNames, setWardNames] = useState(new Map())
   const [task, setTask] = useState(null)
   const [fileFields, setFileFields] = useState([])
   const [comment, setComment] = useState('')
@@ -63,11 +71,26 @@ export default function WardStaffPage() {
   const serviceName = (code) => services.find((x) => x.code === code)?.name ?? code
   const loadQuestions = () => run('Đang tải…', async () => setQuestions(await api('/referred-questions')))
 
+  const loadSupport = () => run('Đang tải…', async () => {
+    const [list, areas] = await Promise.all([api('/support-requests'), publicApi('/areas')])
+    setSupportRequests(list)
+    setWardNames(new Map(areas.map((a) => [a.code, a.name])))
+  })
+  // A desk that lost the race for a request gets the server's "Đã có người nhận"; either way the list is read again.
+  const moveSupport = (r, action) => run('Đang cập nhật…', async () => {
+    try {
+      await api(`/support-requests/${r.id}/${action}`, { method: 'POST' })
+    } finally {
+      setSupportRequests(await api('/support-requests'))
+    }
+  })
+
   function show(name) {
     setTab(name)
     setTask(null)
     if (name === 'queue') loadTasks()
     if (name === 'questions') loadQuestions()
+    if (name === 'support') loadSupport()
   }
 
   // The queue row carries the clock: the detail answer has none of its own.
@@ -98,6 +121,11 @@ export default function WardStaffPage() {
   })
 
   useEffect(() => { if (kc.authenticated) loadTasks() }, [])
+  // New requests appear without a click: while this tab is open the list is read again every 30 seconds, quietly.
+  useEffect(() => {
+    if (tab !== 'support' || !kc.authenticated) return undefined
+    return startPolling(async () => setSupportRequests(await api('/support-requests')), 30000, { immediate: false })
+  }, [tab])
 
   const options = task ? decisionsOf(task) : []
   const canVerify = options.some((d) => d.id === 'xac-minh')
@@ -123,6 +151,7 @@ export default function WardStaffPage() {
             <form className="sheet" data-domain={domainOf(task.serviceCode, task.process)} onSubmit={(e) => e.preventDefault()}>
               <DeadlineClock {...task.row} />
               <p className="doc-meta">{task.name} · {task.serviceCode} · người nộp {task.initiator}</p>
+              {isGuest(task.initiator) && <span className="stamp" data-status="Dữ liệu thử">DỮ LIỆU THỬ</span>}
               <h3>{task.process}</h3>
               {task.returnReason ? <p className="comment warn">Bước sau trả về: {task.returnReason}</p>
                 : task.lastComment && <p className="comment">Ý kiến trước: {task.lastComment}</p>}
@@ -178,11 +207,15 @@ export default function WardStaffPage() {
           ) : (
             <>
               {!tasks.length && !busy && <p>Không có hồ sơ nào chờ xử lý. <button type="button" className="link" onClick={loadTasks}>Tải lại</button></p>}
-              {tasks.map((t) => (
+              {tasks.some((t) => isGuest(t.initiator)) && (
+                <label className="check"><input type="checkbox" checked={hideTrial} onChange={(e) => setHideTrial(e.target.checked)} /> Ẩn dữ liệu thử</label>
+              )}
+              {tasks.filter((t) => !(hideTrial && isGuest(t.initiator))).map((t) => (
                 <button key={t.id} type="button" className="row as-button" data-domain={domainOf(t.serviceCode, t.title)} disabled={!!busy} onClick={() => open(t)}>
                   <div>
                     <p className="doc-meta">{t.name} · người nộp {t.initiator} · nhận ngày {fmtDate(t.createTime)}</p>
                     <h3>{t.title || serviceName(t.serviceCode)}</h3>
+                    {isGuest(t.initiator) && <span className="stamp" data-status="Dữ liệu thử">DỮ LIỆU THỬ</span>}
                   </div>
                   <DeadlineClock {...t} />
                 </button>
@@ -201,6 +234,25 @@ export default function WardStaffPage() {
                   </div>
                   {q.answered ? <span className="stamp" data-status="Đã duyệt">Đã trả lời</span>
                     : <button type="button" className="secondary" disabled={!!busy} onClick={() => markAnswered(q)}>Đánh dấu đã trả lời</button>}
+                </article>
+              ))}
+            </>
+          )}
+
+          {tab === 'support' && (
+            <>
+              {!supportRequests.length && !busy && <p>Chưa có yêu cầu hỗ trợ.</p>}
+              {supportRequests.map((r) => (
+                <article key={r.id} className={`row${r.status === 'xong' ? ' done' : ''}`}>
+                  <div>
+                    <p className="doc-meta">Gửi lúc {fmtDateTime(r.createdAt)}{r.wardCode ? ` · ${wardNames.get(r.wardCode) ?? r.wardCode}` : ' · chưa chọn phường'}{r.acceptedBy ? ` · ${r.acceptedBy} nhận` : ''}</p>
+                    {r.trial && <span className="stamp" data-status="Dữ liệu thử">DỮ LIỆU THỬ</span>}
+                    <p className="answer">{r.conversation || 'Không có đoạn trò chuyện.'}</p>
+                    {r.phone && <p>Gọi lại: <a href={`tel:${r.phone}`}>{r.phone}</a></p>}
+                  </div>
+                  <span className="stamp" data-status={SUPPORT_STAMP[r.status][0]}>{SUPPORT_STAMP[r.status][1]}</span>
+                  {r.status === 'moi' && <button type="button" className="primary" disabled={!!busy} onClick={() => moveSupport(r, 'accept')}>Đã nhận</button>}
+                  {r.status === 'da-nhan' && <button type="button" className="primary" disabled={!!busy} onClick={() => moveSupport(r, 'done')}>Xong</button>}
                 </article>
               ))}
             </>

@@ -451,6 +451,55 @@ check "reading: the draft with the read flow is saved" true "$(curl -s -X PUT -H
   -d "$published" "$APP/designer/services/$doc_code" | jq .saved)"
 # A refusal shows its message in place of the ref.
 check "reading: the copy is published" ref "$(post quantri "/designer/services/$doc_code/publish" '{}' | jq -r 'if (.ref // "") != "" then "ref" else .message // "no ref" end')"
+# Guest accounts: a session from one click, three cases at most, then the sweep removes everything once it expires.
+claims() { local p; p=$(cut -d. -f2 <<<"$1" | tr '_-' '/+'); while [ $((${#p} % 4)) -ne 0 ]; do p="$p="; done; base64 -d <<<"$p"; } # JWT payload
+guest=$(curl -s -X POST "$PUB/public/guest")
+gtoken=$(jq -r .token <<<"$guest")
+gname=$(claims "$gtoken" | jq -r .preferred_username)
+check "guest: a session is handed out" true "$([[ $gname =~ ^khach-[a-z0-9]{8}$ ]] && echo true || echo false)"
+check "guest: the refresh token is an offline one" Offline "$(claims "$(jq -r .refreshToken <<<"$guest")" | jq -r .typ)"
+check "guest: holds the citizen role" true "$(curl -s -H "Authorization: Bearer $gtoken" "$APP/me" | jq '.roles | index("citizen") != null')"
+gfile() { curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $gtoken" -H 'Content-Type: application/json' \
+  -d "{\"serviceCode\":\"1.004873\",\"wardCode\":\"26740\",\"values\":$(values_of 1.004873 "Khách Thử")}" "$APP/requests"; }
+check "guest: files three cases, the fourth is refused" "200 200 200 409" "$(gfile) $(gfile) $(gfile) $(gfile)"
+gpid=$(curl -s -H "Authorization: Bearer $gtoken" "$APP/requests" | jq -r '.[0].process_instance_id')
+check "guest: the officer queue sees the guest as filer" true "$(call motcua.saigon /tasks | jq --arg g "$gname" 'any(.[]; .initiator == $g)')"
+kcadm() { docker compose exec -T -e KC_PW="$KEYCLOAK_ADMIN_PASSWORD" keycloak sh -c "/opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 --realm master --user admin --password \"\$KC_PW\" >/dev/null && /opt/keycloak/bin/kcadm.sh $1"; }
+gid=$(kcadm "get users -r vnegov -q username=$gname --fields id --format csv --noquotes")
+check "guest: Keycloak kept expires_at" true "$(kcadm "get users/$gid -r vnegov" | jq '.attributes.expires_at[0] | length > 0')"
+kcadm "update users/$gid -r vnegov -s 'attributes.expires_at=[\"2000-01-01T00:00:00Z\"]'"
+swept=$(docker compose exec -T app node --input-type=module -e "
+import * as p from './server/platform.js'
+import { loadSecrets } from './server/secrets.js'
+import { vaultFromEnv } from './server/vault.js'
+import { createGuestAdmin, sweepGuests } from './server/guests.js'
+const s = await loadSecrets(vaultFromEnv())
+p.setCredentials(s)
+const log = { info() {}, error: (o, m) => console.error(m, o.detail ?? o.err?.message) }
+console.log(JSON.stringify(await sweepGuests({ admin: createGuestAdmin({ secret: s.guestClientSecret }), gw: p.gw, bffToken: p.bffToken, deleteFile: p.deleteFile, log })))")
+check "guest: the sweep removes the expired guest" true "$(jq '.removed >= 1 and .failed == 0' <<<"$swept")"
+check "guest: the user is gone" "" "$(kcadm "get users -r vnegov -q username=$gname --fields id --format csv --noquotes")"
+check "guest: the process history is gone" 404 "$(wf "/history/historic-process-instances/$gpid" -o /dev/null -w '%{http_code}')"
+check "guest: the officer queue no longer has the case" false "$(call motcua.saigon /tasks | jq --arg g "$gname" 'any(.[]; .initiator == $g)')"
+
+# Support requests: a citizen calls an officer; only the officers of that ward see it, and the number goes once it is done.
+sup=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/support" -d '{"conversation":"Tôi cần người giúp làm giấy khai sinh","phone":"0912 345 678","wardCode":"26740"}')
+scode=$(jq -r .trackCode <<<"$sup")
+check "support: a track code is handed out" true "$([[ $scode =~ ^[a-z0-9]{16}$ ]] && echo true || echo false)"
+check "support: the sender sees the status and ward, nothing private" "moi Phường Sài Gòn false false" \
+  "$(curl -s "$PUB/public/support/$scode" | jq -r '[.status, .wardName, has("conversation"), has("phone")] | join(" ")')"
+check "support: a malformed code is 404" 404 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/public/support/not-a-code")"
+check "support: a bad phone number is refused" 400 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' "$PUB/public/support" -d '{"phone":"123"}')"
+sid=$(call motcua.saigon /support-requests | jq -r '[.[] | select(.conversation | startswith("Tôi cần người giúp"))][0].id')
+check "support: the desk of the ward sees it" true "$([[ $sid =~ ^[0-9]+$ ]] && echo true || echo false)"
+check "support: the desk of another ward does not" 404 "$(code motcua.phucuong "/support-requests/$sid/accept" -X POST -d '{}')"
+check "support: a citizen cannot take it" 403 "$(code dan.an "/support-requests/$sid/accept" -X POST -d '{}')"
+check "support: the desk takes it" 200 "$(code motcua.saigon "/support-requests/$sid/accept" -X POST -d '{}')"
+check "support: a second desk is too late" 409 "$(code motcua.saigon "/support-requests/$sid/accept" -X POST -d '{}')"
+check "support: the sender sees it taken" da-nhan "$(curl -s "$PUB/public/support/$scode" | jq -r .status)"
+check "support: the desk closes it" 200 "$(code motcua.saigon "/support-requests/$sid/done" -X POST -d '{}')"
+check "support: the phone number is gone once done" null "$(call motcua.saigon /support-requests | jq -r --argjson id "$sid" '.[] | select(.id == $id) | .phone')"
+check "support: the sender sees it done" xong "$(curl -s "$PUB/public/support/$scode" | jq -r .status)"
 
 for page in / /thu-tuc /ho-so /can-bo /thiet-ke /do-thi /id/area/26740 /v/khong-co; do
   check "page: $page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB$page")"

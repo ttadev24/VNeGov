@@ -36,7 +36,8 @@ for (const [realm, theme] of [['realm-vnegov.json', 'vnegov'], ['realm-dong-nai.
     const sandbox = { window: {} }
     vm.runInNewContext(read(`theme/${theme}/login/resources/js/tai-khoan-du-lieu.js`), sandbox)
     const listed = Array.from(sandbox.window.VNEGOV_ACCOUNTS, (a) => `${a.username}:${a.role}`).sort()
-    const imported = file.users.map((u) => `${u.username}:${u.realmRoles.find((r) => ROLES.includes(r))}`).sort()
+    // A service account (vnegov-guest) is not a person anyone signs in as.
+    const imported = file.users.filter((u) => !u.serviceAccountClientId).map((u) => `${u.username}:${u.realmRoles.find((r) => ROLES.includes(r))}`).sort()
     assert.deepEqual(listed, imported)
   })
 }

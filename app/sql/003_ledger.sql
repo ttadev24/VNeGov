@@ -166,7 +166,9 @@ BEGIN
     'issued_at', d.issued_at,
     'expires_at', d.expires_at,
     'revoked_at', revoked,
-    'pdf_sha256', d.pdf_sha256);
+    'pdf_sha256', d.pdf_sha256,
+    -- Issued to a guest (CONTEXT.md "Dữ liệu thử"); the owner itself is never returned.
+    'trial', coalesce(d.owner LIKE 'khach-%', false));
 END $$;
 
 CREATE OR REPLACE FUNCTION api.verify_ledger() RETURNS jsonb
