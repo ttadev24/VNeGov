@@ -34,7 +34,7 @@ const FLOWABLE_TYPE = { text: 'string', number: 'long', date: 'date', choice: 'e
 export const JURISDICTIONS = ['noi-cu-tru', 'bat-ky']
 export const CODE = /^[a-z0-9.-]{3,40}$/
 export const FIELD_ID = /^[a-zA-Z][a-zA-Z0-9_]{1,30}$/
-const DURATION = /^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/
+export const DURATION = /^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/
 
 const text = (v, min, max) => typeof v === 'string' && v.trim().length >= min && v.length <= max
 // Options become enum ids that toVariables compares after trimming the user's input, so they must be trimmed and distinct.

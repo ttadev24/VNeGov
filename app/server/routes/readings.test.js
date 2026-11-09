@@ -74,7 +74,7 @@ function fakeChat(behaviours = [{ answer: GOOD }]) {
   return { chat, calls, firstCall }
 }
 
-/** Rows by table; reads filter on `col=eq.value`. A POST appends, unless `failPost` is set. */
+/** Rows by table; reads filter on `col=eq.value` and honour `limit`. A POST appends, unless `failPost` is set. */
 function fakeGateway(tables, { failPost = false } = {}) {
   const gw = async (_token, path, opts = {}) => {
     const method = opts.method ?? 'GET'
@@ -88,7 +88,8 @@ function fakeGateway(tables, { failPost = false } = {}) {
     const filters = query.split('&').map((q) => q.split('=eq.')).filter((f) => f.length === 2).map(([k, v]) => [k, decodeURIComponent(v)])
     const hits = tables[table].filter((row) => filters.every(([k, v]) => String(row[k]) === v))
     if (method === 'PATCH') hits.forEach((r) => Object.assign(r, opts.body))
-    return hits
+    const limit = /(?:^|&)limit=(\d+)/.exec(query)
+    return limit ? hits.slice(0, Number(limit[1])) : hits
   }
   return gw
 }
@@ -404,8 +405,10 @@ test('every stored item needs exactly one known action', async (t) => {
   assert.equal(missing.statusCode, 422)
   assert.equal(missing.json().message, 'Chưa áp dụng được')
   assert.ok(missing.json().errors.includes('Còn 1 mục chưa xác nhận hoặc bỏ'))
-  assert.equal((await apply([...accepted(items), { key: 's1', action: 'reject' }])).statusCode, 422)
-  assert.equal((await apply([...accepted(items), { key: 's9', action: 'accept' }])).statusCode, 422)
+  // More entries than items is refused as a bad request before any of them is looked at.
+  assert.equal((await apply([...accepted(items), { key: 's1', action: 'reject' }])).statusCode, 400)
+  assert.equal((await apply(accepted(items, { s2: { key: 's1', action: 'reject' } }))).statusCode, 422)
+  assert.equal((await apply(accepted(items, { s2: { key: 's9', action: 'accept' } }))).statusCode, 422)
   assert.equal((await apply(accepted(items, { s1: { key: 's1', action: 'keep' } }))).statusCode, 422)
   assert.equal(rows[0].applied, null)
 })
@@ -468,7 +471,11 @@ test('an accepted branch gets the clerk role and the code of the step the page p
   assert.equal(picked.statusCode, 200, picked.body)
   assert.deepEqual(picked.json().xacMinh, { vai: 'cong-chuc', so_gio: 22.5, buoc: 'tham-dinh-ho-so' })
   assert.deepEqual(rows[0].applied.at(-1).after, picked.json().xacMinh)
-  assert.deepEqual((await apply({})).json().xacMinh, { vai: 'cong-chuc', so_gio: 22.5 })
+  // Accepted as read, the branch has no step yet: the designer has to pick one.
+  const unpicked = await apply({})
+  assert.equal(unpicked.statusCode, 422)
+  assert.ok(unpicked.json().errors.includes('Nhánh xác minh: hãy chọn bước Công chức gắn nhánh'))
+  assert.equal((await apply({ b1: { key: 'b1', action: 'edit', value: { ...BRANCH.value, so_gio: 15 } } })).statusCode, 422)
   assert.equal((await apply({ b1: { key: 'b1', action: 'edit', value: { ...BRANCH.value, buoc: 's9' } } })).statusCode, 422)
   // The page picked the signing step, which flowErrors refuses.
   assert.equal((await apply({ b1: { key: 'b1', action: 'edit', value: { ...BRANCH.value, buoc: 's5' } } })).statusCode, 422)
@@ -574,4 +581,46 @@ test('applying again overwrites the audit trail, and a designer may apply twenty
   assert.equal(rows[0].applied[3].after, null)
   for (let i = 2; i < 20; i++) assert.equal((await apply({})).statusCode, 200)
   assert.equal((await apply({})).statusCode, 429)
+})
+
+test('a field this apply builds is checked on its own, even where a hand-made field had the same problem', async (t) => {
+  const { app, rows } = await setup(t)
+  const items = FORM.map((f, i) => fieldItem(i, f))
+  const id = seed(rows, { kind: 'form', items })
+  const context = formContext({ fields: [{ id: 'holderName', label: '', type: 'text', required: true }], issuesCertificate: true })
+  const apply = (label) => call(app, 'POST', `${BASE}/${id}/apply`, {
+    body: { items: accepted(items, { f1: { key: 'f1', action: 'edit', value: { ...items[0].value, label } } }), holder: { holderName: 'f1' }, context },
+  })
+  const res = await apply('\u200B')
+  assert.equal(res.statusCode, 422, res.body)
+  assert.ok(res.json().errors.includes('Trường thứ 1 (holderName): thiếu nhãn (tối đa 200 ký tự)'), res.body)
+  assert.equal((await apply('Họ tên')).statusCode, 200)
+  const appended = await call(app, 'POST', `${BASE}/${id}/apply`, {
+    body: { items: accepted(items, { f2: { key: 'f2', action: 'edit', value: { ...items[1].value, label: '\u200B' } } }), context: formContext() },
+  })
+  assert.equal(appended.statusCode, 422)
+})
+
+test('apply refuses more entries than items and a processing time that is not a duration', async (t) => {
+  const { app, rows } = await setup(t)
+  const items = flowItems()
+  const id = seed(rows, { items })
+  const apply = (list, context = FLOW_CONTEXT) => call(app, 'POST', `${BASE}/${id}/apply`, { body: { items: list, context } })
+  const flood = await apply(Array.from({ length: 1000 }, () => ({})))
+  assert.equal(flood.statusCode, 400)
+  assert.ok(flood.body.length < 200)
+  const bad = await apply(accepted(items), { ...FLOW_CONTEXT, processingTime: '${x}' })
+  assert.equal(bad.statusCode, 422)
+  assert.ok(bad.json().errors.includes('Thời hạn giải quyết phải theo ISO 8601, ví dụ P3D'))
+})
+
+test('the reading history lists only the designer\'s own readings, at most fifty', async (t) => {
+  const { app, rows } = await setup(t)
+  const mine = seed(rows, { items: flowItems() })
+  seed(rows, { items: flowItems(), by: 'nguoi-khac' })
+  const list = await call(app, 'GET', BASE)
+  assert.deepEqual(list.json().map((r) => r.id), [mine])
+  assert.equal((await call(app, 'GET', BASE, { user: 'nguoi-khac' })).json()[0].created_by, 'nguoi-khac')
+  for (let i = 0; i < 60; i++) seed(rows, { items: [] })
+  assert.equal((await call(app, 'GET', BASE)).json().length, 50)
 })
