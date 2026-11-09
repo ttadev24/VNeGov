@@ -418,7 +418,7 @@ Tab order follows the column order, then the footer.
 
 **Reading frame open.** `.workshop[data-reading]` hides the three columns with `hidden` (they stay in the DOM) and the reading frame of the Source comparison section spans the full width, so each half has room. `--reader-offset` then also adds `--foot-h`, so neither pane sits under the footer. Closing the frame returns focus to the button that opened it in the left column.
 
-**`.publish-result`.** A region headed "Đã xuất bản", above the tab area so every tab shows it. A `dl` lists the package (ref), the file with its download link, the sha256 (mono, wrapping), the national version it is based on, the number of wards that receive it and the effective date. Under it, `SignatureBlock`. A "Đóng" button. It is not shown when the response lacks a sha256.
+**`.publish-result`.** A region headed "Đã xuất bản", above the tab area so every tab shows it. A `dl` lists the package (ref), the file with its download link, the sha256 (mono, wrapping), the national version it is based on and the number of wards that receive it; there is no effective-date row, because the server returns none. Under it, `SignatureBlock` with the signer. A "Đóng" button. It is shown only when the response carries both the file name and the sha256.
 
 **Errors.** An `.error[role=alert]` box sits above the tab area. When any action fails (opening, saving, publishing, applying a reading, searching a legal reference), focus moves into it (`tabIndex=-1`), so the error is seen and heard on every width and tab, even when the action was started from a tab or a part of the page that does not show the box.
 
