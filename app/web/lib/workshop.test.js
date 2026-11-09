@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FLOWABLE_TYPE, blank, deadlineText, feeText, fieldsAsForm } from './workshop.js'
@@ -44,8 +45,57 @@ test('each field type maps to its form type', () => {
   assert.equal('enumValues' in form[0], false)
 })
 
-test('the type table matches the server', () => {
+// web/ may not import server/ (eslint boundary), so the table is copied: change this and FLOWABLE_TYPE in app/server/designer.js together.
+test('the type table matches the server table', () => {
   assert.deepEqual(FLOWABLE_TYPE, { text: 'string', number: 'long', date: 'date', choice: 'enum', file: 'string' })
+})
+
+test('a type named like an Object.prototype member falls back to string', () => {
+  const { form } = fieldsAsForm(['toString', 'constructor', 'hasOwnProperty', '__proto__'].map((type, i) => ({ id: `f${i}`, label: 'X', type })))
+  assert.deepEqual(form.map((f) => f.type), ['string', 'string', 'string', 'string'])
+})
+
+test('a truthy required that is not true does not make the field required', () => {
+  const { form } = fieldsAsForm([{ id: 'a', label: 'A', type: 'text', required: 'true' }, { id: 'b', label: 'B', type: 'text', required: 1 }])
+  assert.deepEqual(form.map((f) => f.required), [false, false])
+})
+
+test('whitespace-only ids and labels count as empty, others are trimmed', () => {
+  const { form } = fieldsAsForm([{ id: '   ', label: '  ', type: 'text' }, { id: ' ten ', label: ' Họ tên ', type: 'text' }, { id: 7, label: 'Số', type: 'text' }])
+  assert.deepEqual(form.map((f) => [f.id, f.name]), [['truong-1', '(chưa có nhãn)'], ['ten', 'Họ tên'], ['truong-3', 'Số']])
+})
+
+test('duplicate ids get a stable -N suffix and the first keeps its id', () => {
+  const fields = [{ id: 'a', label: 'A', type: 'text' }, { id: 'a', label: 'B', type: 'text' }, { id: 'a', label: 'C', type: 'text' }]
+  assert.deepEqual(fieldsAsForm(fields).form.map((f) => f.id), ['a', 'a-2', 'a-3'])
+  assert.deepEqual(fieldsAsForm(fields).form.map((f) => f.id), ['a', 'a-2', 'a-3'])
+})
+
+test('a generated id never takes the id of a field that typed it', () => {
+  const fields = [{ id: '', label: 'A', type: 'text' }, { id: 'truong-1', label: 'B', type: 'text' }, { id: 'truong-2', label: 'C', type: 'text' }]
+  const ids = fieldsAsForm(fields).form.map((f) => f.id)
+  assert.deepEqual(ids, ['truong-1-2', 'truong-1', 'truong-2'])
+  assert.equal(new Set(ids).size, ids.length)
+})
+
+test('a suffixed id that is already typed is skipped', () => {
+  const fields = [{ id: 'a', label: 'A', type: 'text' }, { id: 'a', label: 'B', type: 'text' }, { id: 'a-2', label: 'C', type: 'text' }]
+  assert.deepEqual(fieldsAsForm(fields).form.map((f) => f.id), ['a', 'a-3', 'a-2'])
+})
+
+test('a duplicate file id does not turn the other field into a file input', () => {
+  const { form, fileFields } = fieldsAsForm([{ id: 'a', label: 'A', type: 'text' }, { id: 'a', label: 'B', type: 'file' }])
+  assert.deepEqual(fileFields, ['a-2'])
+  assert.equal(form.filter((f) => fileFields.includes(f.id)).length, 1)
+})
+
+test('options are trimmed strings, distinct and not empty', () => {
+  const { form } = fieldsAsForm([{ id: 'a', label: 'A', type: 'choice', options: ['x', ' x ', '', '   ', 5, null, { a: 1 }, 'y', 'x'] }])
+  assert.deepEqual(form[0].enumValues, [{ id: 'x', name: 'x' }, { id: 'y', name: 'y' }])
+})
+
+test('options that are not a list give no values', () => {
+  assert.deepEqual(fieldsAsForm([{ id: 'a', label: 'A', type: 'choice', options: 'x' }]).form[0].enumValues, [])
 })
 
 test('only file fields are listed as file fields', () => {
@@ -82,14 +132,19 @@ test('feeText', () => {
   assert.equal(feeText(0), 'Miễn phí')
   assert.equal(feeText(8000), `8.000 đồng`)
   assert.equal(feeText(1500000), '1.500.000 đồng')
-  for (const bad of [-1, NaN, null, undefined, '8000']) assert.equal(feeText(bad), 'Chưa rõ lệ phí')
+  for (const bad of [-1, NaN, Infinity, -Infinity, null, undefined, '8000']) assert.equal(feeText(bad), 'Chưa rõ lệ phí')
 })
 
 test('deadlineText', () => {
   assert.equal(deadlineText('P3D'), 'Giải quyết trong 3 ngày làm việc')
   assert.equal(deadlineText('PT4H'), 'Giải quyết trong 4 giờ làm việc')
-  assert.equal(deadlineText('P1W'), 'Thời hạn: P1W')
+  assert.equal(deadlineText('P1W'), 'Giải quyết trong 1 tuần làm việc')
+  assert.equal(deadlineText('P1W2D'), 'Giải quyết trong 1 tuần 2 ngày làm việc')
+  assert.equal(deadlineText('P1M'), 'Thời hạn: P1M')
   assert.equal(deadlineText('P0D'), 'Thời hạn: P0D')
+  assert.equal(deadlineText('PT0H'), 'Thời hạn: PT0H')
+  assert.equal(deadlineText('P0W'), 'Thời hạn: P0W')
+  assert.equal(deadlineText('   '), 'Chưa có thời hạn')
   assert.equal(deadlineText(''), 'Chưa có thời hạn')
   assert.equal(deadlineText(null), 'Chưa có thời hạn')
   assert.equal(deadlineText(undefined), 'Chưa có thời hạn')

@@ -16,6 +16,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { durationText } from './helpers.js'
 
 export const blank = () => ({
   '@type': 'GovernmentService', identifier: '', name: '', serviceType: '', provider: 'UBND cấp xã',
@@ -27,16 +29,37 @@ export const blank = () => ({
 // Same table as FLOWABLE_TYPE in app/server/designer.js (web/ and server/ may not import each other): change both together.
 export const FLOWABLE_TYPE = { text: 'string', number: 'long', date: 'date', choice: 'enum', file: 'string' }
 
+const trimmed = (v) => (typeof v === 'string' ? v.trim() : '')
+
+// A draft is checked only on save, so mid-edit it can hold repeated ids and options. The form keys, labels and file inputs
+// all go by id: typed ids keep theirs (first one wins), every other field takes the first free `-N` suffix.
+function uniqueIds(xFields) {
+  const typed = xFields.map((f) => trimmed(f?.id))
+  const used = new Set()
+  const kept = typed.map((id) => id !== '' && !used.has(id) && used.add(id))
+  return typed.map((id, i) => {
+    if (kept[i]) return id
+    const base = id || `truong-${i + 1}`
+    let candidate = base
+    for (let n = 2; used.has(candidate); n++) candidate = `${base}-${n}`
+    used.add(candidate)
+    return candidate
+  })
+}
+
+const optionValues = (options) => [...new Set((Array.isArray(options) ? options : []).map(trimmed).filter((o) => o !== ''))]
+
 /** The draft's x:fields in the shape the citizen form reads, so the preview renders the real form component. */
 export function fieldsAsForm(xFields) {
   if (!Array.isArray(xFields)) return { form: [], fileFields: [] }
+  const ids = uniqueIds(xFields)
   const form = xFields.map((f, i) => {
-    const type = FLOWABLE_TYPE[f?.type] ?? 'string'
-    const item = { id: f?.id || `truong-${i + 1}`, name: f?.label || '(chưa có nhãn)', type, required: f?.required === true, writable: true }
-    if (type === 'enum') item.enumValues = (Array.isArray(f.options) ? f.options : []).map((o) => ({ id: o, name: o }))
+    const type = Object.hasOwn(FLOWABLE_TYPE, f?.type) ? FLOWABLE_TYPE[f.type] : 'string'
+    const item = { id: ids[i], name: trimmed(f?.label) || '(chưa có nhãn)', type, required: f?.required === true, writable: true }
+    if (type === 'enum') item.enumValues = optionValues(f.options).map((o) => ({ id: o, name: o }))
     return item
   })
-  const fileFields = xFields.flatMap((f, i) => (f?.type === 'file' ? [form[i].id] : []))
+  const fileFields = xFields.flatMap((f, i) => (f?.type === 'file' ? [ids[i]] : []))
   return { form, fileFields }
 }
 
@@ -47,10 +70,9 @@ export function feeText(price) {
 }
 
 export function deadlineText(iso) {
-  if (!iso) return 'Chưa có thời hạn'
-  const days = /^P(\d+)D$/.exec(iso)
-  if (days && Number(days[1]) > 0) return `Giải quyết trong ${days[1]} ngày làm việc`
-  const hours = /^PT(\d+)H$/.exec(iso)
-  if (hours && Number(hours[1]) > 0) return `Giải quyết trong ${hours[1]} giờ làm việc`
-  return `Thời hạn: ${iso}`
+  if (typeof iso !== 'string' || iso.trim() === '') return 'Chưa có thời hạn'
+  // durationText hands back what it cannot read unchanged; a zero length is no deadline either.
+  const words = durationText(iso)
+  if (words === iso || !/[1-9]/.test(iso)) return `Thời hạn: ${iso}`
+  return `Giải quyết trong ${words}`
 }
