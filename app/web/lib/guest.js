@@ -17,11 +17,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// A guest is a temporary citizen account (CONTEXT.md "Khách"); the same rule as server/guests.js, which web/ may not import.
 export const GUEST_KEY = 'vnegov.guest'
 const ENDED_KEY = 'vnegov.guestEnded'
 const local = () => globalThis.localStorage
 
+// A guest is a temporary citizen account (CONTEXT.md "Khách"); the same rule as server/guests.js, which web/ may not import.
 export const isGuest = (username) => typeof username === 'string' && username.startsWith('khach-')
 export const guestLabel = (username) => `Khách ${String(username).slice(-4).toUpperCase()}`
 

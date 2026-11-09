@@ -17,8 +17,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- For more information, visit: https://github.com/ttadev24/VNeGov
 -- ============================================================================
--- Guests (CONTEXT.md "Khách") are swept by the BFF a day after they are made. The service role has no grant on
--- api.requests and RLS matches only the owner, so these two functions are its only way in, and only for guests.
 CREATE OR REPLACE FUNCTION api.guest_requests(p jsonb) RETURNS SETOF text
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
@@ -45,6 +43,8 @@ END $$;
 -- delete its rows to lift the case cap, or point a row at another process for the sweep to delete.
 REVOKE UPDATE, DELETE ON api.requests FROM app_user;
 
+-- The BFF sweeps guests (CONTEXT.md "Khách"). app_service has no grant on api.requests and RLS matches only the owner,
+-- so these two functions are its only way in, and only for guests.
 REVOKE EXECUTE ON FUNCTION api.guest_requests(jsonb), api.purge_guest_requests(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION api.guest_requests(jsonb), api.purge_guest_requests(jsonb) TO app_service;
 
