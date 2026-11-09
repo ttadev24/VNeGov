@@ -30,7 +30,8 @@ export const draftSummary = (s) => ({
   code: text(s.identifier),
   name: text(s.name),
   documentsRequired: (Array.isArray(s.documentsRequired) ? s.documentsRequired : []).filter((d) => text(d?.name) !== ''),
-  price: s.offers?.price ?? null,
+  // A cleared fee field leaves '' or NaN in the draft; the citizen would never get that from a published service.
+  price: Number.isFinite(s.offers?.price) ? s.offers.price : null,
   processingTime: s.processingTime ?? null,
 })
 

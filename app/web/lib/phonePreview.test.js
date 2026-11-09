@@ -133,3 +133,11 @@ test('previewProgress: the row keys are the ones stepKeys gives and never repeat
   assert.deepEqual(progress.steps.map((s) => s.ma), stepKeys(start(draft()).shape.steps))
   assert.equal(new Set(progress.steps.map((s) => s.ma)).size, progress.steps.length)
 })
+
+test('listCard: a fee field cleared in the form reads as an unknown fee, never as "đồng" alone', () => {
+  for (const price of ['', NaN, undefined, null]) {
+    const card = listCard({ identifier: '1.000894', name: 'X', offers: { price } })
+    assert.match(card.meta, /Chưa rõ lệ phí/)
+    assert.doesNotMatch(card.meta, /^ ?đồng| {2}đồng/)
+  }
+})
