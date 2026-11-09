@@ -186,8 +186,16 @@ export function renumberErrors(errors, items, decisions) {
   return errors.map((e) => String(e)
     .replace(/^Bước (\d+)(?=[ :])/, (whole, n) => (kept[n - 1] ? `Bước ${card.get(kept[n - 1].key)}` : whole))
     .replace(/^Mục ([^\s:]+)(?=[ :])/, itemName)
-    .replace(/bước "([^"]+)"/g, (whole, key) => (card.has(key) ? `bước ${card.get(key)}` : whole)))
+    .replace(/bước "([^"]+)"/g, (whole, key) => (card.has(key) ? `bước ${card.get(key)}` : whole))
+    .replace(/(\d)\.(\d)/g, '$1,$2'))
 }
+
+/** Numbers as the reader shows them: Vietnamese decimals with a comma ("7,5 giờ"), at most two places. */
+export const vnNumber = (n) => n.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
+
+// The server's total-hours and step-count sentences say what the hours bar and the step-count row already say.
+const RESTATED = [/^Tổng số giờ của luồng /, /^Luồng xử lý cần từ \d+ đến \d+ bước$/]
+export const restatedErrors = (errors) => errors.filter((e) => !RESTATED.some((r) => r.test(e)))
 
 // With no signing step the server passes these two, since there is no order to break; a ✓ would then claim too much.
 const NEEDS_SIGN = new Set(['clerk-before-sign', 'after-sign-mot-cua'])
@@ -302,8 +310,54 @@ export function confirmBlock(item, value = item.value) {
     const problem = fieldProblem(value)
     return problem ? `${problem.message}; bấm Sửa` : null
   }
-  return 'so_gio' in value && !isHalfHours(value.so_gio) ? 'Số giờ phải là bội của 0,5; bấm Dùng giá trị đề xuất hoặc Sửa' : null
+  if ('so_gio' in value && !isHalfHours(value.so_gio)) return 'Số giờ phải là bội của 0,5; bấm Dùng giá trị đề xuất hoặc Sửa'
+  return 'ten' in value && hasExpression(value.ten) ? 'Tên bước không được chứa "${" hoặc "#{"; bấm Sửa' : null
 }
+
+// What each blocking flag points at, judged on the card's value as it is now.
+const BLOCKS = {
+  'hours-half': (item, v) => !isHalfHours(v.so_gio),
+  'choice-options': (item, v) => fieldProblem(v)?.on === 'options',
+  'name-expression': (item, v) => (item.kind === 'field' ? Boolean(fieldProblem(v)) : hasExpression(v.ten)),
+}
+/** A flag is blocking (✕) while what it points at stops Xác nhận; every other flag is a warning (!). */
+export const flagBlocks = (flag, item, value) => Boolean(BLOCKS[flag.code]?.(item, value))
+
+const DUPLICATE = 'label-duplicate'
+const DUPLICATE_SAYS = 'Trường này trùng nhãn với trường khác: hãy ghi rõ của ai'
+/**
+ * The server flags fields whose labels are the same, as read; the person may rename one, or drop it. So the flag is
+ * worked out again from the kept fields as they are now, compared as the server compares (case and spacing aside).
+ * Items stay the same objects when nothing changes.
+ */
+export function liveFlags(items, decisions) {
+  const fields = items.filter((i) => i.kind === 'field')
+  if (!fields.length) return items
+  const labelOf = (i) => cleaned((decisions[i.key]?.value ?? i.value).label).toLowerCase()
+  const kept = fields.filter((i) => decisions[i.key]?.action !== 'reject')
+  const count = new Map()
+  for (const i of kept) count.set(labelOf(i), (count.get(labelOf(i)) ?? 0) + 1)
+  const next = items.map((i) => {
+    if (i.kind !== 'field') return i
+    const dup = decisions[i.key]?.action !== 'reject' && count.get(labelOf(i)) > 1
+    const had = i.flags.some((f) => f.code === DUPLICATE)
+    if (dup === had) return i
+    const flags = i.flags.filter((f) => f.code !== DUPLICATE)
+    return { ...i, flags: dup ? [...flags, { code: DUPLICATE, message: DUPLICATE_SAYS }] : flags }
+  })
+  return next.every((i, at) => i === items[at]) ? items : next
+}
+
+// The first bytes /readings checks for each type (app/server/routes/readings.js MAGIC); mirrored, since web may not import it.
+const MAGIC = { 'application/pdf': [0x25, 0x50, 0x44, 0x46, 0x2d], [DOCX]: [0x50, 0x4b, 0x03, 0x04] }
+/** Whether a file's first bytes match the type its name claims, so a renamed file is caught before it is sent. */
+export const fileLooksLike = (bytes, type) => Boolean(MAGIC[type]) && MAGIC[type].every((b, i) => bytes[i] === b)
+
+/**
+ * Where a block of lit rows should move by (positive: down the text) so its middle sits in the middle of the visible band
+ * lo..hi; a block taller than the band shows its top instead.
+ */
+export const centreShift = ({ top, bottom, lo, hi }) => (bottom - top > hi - lo ? top - lo : (top + bottom) / 2 - (lo + hi) / 2)
 
 export function nameProblem(name) {
   if (!String(name ?? '').trim()) return 'Nhập tên bước'

@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import {
   DOCX, QUOTE, READER_IDLE, applyBody, branchDefault, branchSteps, bulkConfirmable, canApply, confirm, confirmBlock, confirmClean,
   docType, dropStaleBranch, excerptRef, fieldProblem, flowCheckBody, guessKind, holderBody, isHalfHours, itemAtLine, keptFields, keptFlow,
-  answerHolder, cardKey, doneSentence, emptySentence, showResultNow, litLines, mergeApplied, nameProblem, nextKey, sayAgain, tabStop, overLimit, peopleOf, proposeHolder, provenanceOf, renumberErrors,
+  answerHolder, cardKey, centreShift, doneSentence, emptySentence, fileLooksLike, flagBlocks, liveFlags, restatedErrors, showResultNow, vnNumber, litLines, mergeApplied, nameProblem, nextKey, sayAgain, tabStop, overLimit, peopleOf, proposeHolder, provenanceOf, renumberErrors,
   restoreHolder, setHolder, shownRules,
   readerHttpMessage, readerReducer, reject, ruleText, suggestedValue, totalHours, undo,
 } from './reader.js'
@@ -688,4 +688,70 @@ test('emptySentence and doneSentence name a reading that found only the verifica
   assert.equal(emptySentence({ unit: 'bước', branch: false }), 'AI không tìm thấy bước nào trong tài liệu này')
   assert.equal(emptySentence({ unit: 'bước', branch: true }), 'AI chỉ tìm thấy nhánh xác minh, không tìm thấy bước nào trong tài liệu này')
   assert.equal(doneSentence({ count: 0, unit: 'bước', over: 0, branch: true }), emptySentence({ unit: 'bước', branch: true }))
+})
+
+test('centreShift centres the lit block in the visible band, or shows its top when it is taller', () => {
+  assert.equal(centreShift({ top: 900, bottom: 1000, lo: 250, hi: 800 }), 425, 'mid 950 moves to mid 525')
+  assert.equal(centreShift({ top: 500, bottom: 560, lo: 250, hi: 800 }), 5)
+  assert.equal(centreShift({ top: 100, bottom: 900, lo: 250, hi: 800 }), -150, 'taller than the band: its top goes to the top')
+})
+
+test('flagBlocks follows what the flag stops now, not its code alone', () => {
+  const step = { kind: 'step', value: { ten: 'Thẩm định', vai: 'cong-chuc', so_gio: 3.75 } }
+  const half = { code: 'hours-half', message: '', suggest: { so_gio: 4 } }
+  assert.equal(flagBlocks(half, step, step.value), true)
+  assert.equal(flagBlocks(half, step, { ...step.value, so_gio: 4 }), false, 'fixed by the person: only a warning now')
+  assert.equal(flagBlocks({ code: 'quote-missing', message: '' }, step, step.value), false, 'a missing excerpt does not stop Xác nhận')
+  assert.equal(flagBlocks({ code: 'name-expression', message: '' }, step, { ...step.value, ten: 'Bước ${x}' }), true)
+  assert.equal(flagBlocks({ code: 'name-expression', message: '' }, step, step.value), false)
+  const field = { kind: 'field', value: { label: 'Giới tính', type: 'choice', options: ['Nam'] } }
+  assert.equal(flagBlocks({ code: 'choice-options', message: '' }, field, field.value), true)
+  assert.equal(flagBlocks({ code: 'choice-options', message: '' }, field, { ...field.value, options: ['Nam', 'Nữ'] }), false)
+  assert.equal(flagBlocks({ code: 'label-duplicate', message: '' }, field, field.value), false)
+})
+
+test('confirmBlock also refuses a step name with an expression, which /apply refuses', () => {
+  const step = { kind: 'step', value: { ten: 'Bước ${x}', vai: 'cong-chuc', so_gio: 1 } }
+  assert.match(confirmBlock(step), /bấm Sửa/)
+  assert.equal(confirmBlock(step, { ...step.value, ten: 'Thẩm định' }), null)
+})
+
+test('liveFlags works out duplicate labels from the cards as they are now', () => {
+  const dup = { code: 'label-duplicate', message: 'Trường này trùng nhãn với trường khác: hãy ghi rõ của ai' }
+  const f = (n, label, flags = [dup]) => ({ key: `f${n}`, kind: 'field', value: { label, type: 'text' }, flags })
+  const items = [f(1, 'Năm sinh'), f(2, 'Năm sinh'), f(3, 'Họ tên', [{ code: 'quote-missing', message: 'x' }])]
+  const has = (list, key) => list.find((i) => i.key === key).flags.some((x) => x.code === 'label-duplicate')
+  assert.equal(liveFlags(items, {}), items, 'nothing changed: the same items')
+  const renamed = liveFlags(items, { f1: { action: 'edit', value: { label: 'Năm sinh (mẹ)', type: 'text' } } })
+  assert.equal(has(renamed, 'f1'), false)
+  assert.equal(has(renamed, 'f2'), false, 'the other card is no longer a duplicate either')
+  assert.equal(renamed[2].flags[0].code, 'quote-missing', 'other flags are kept')
+  const dropped = liveFlags(items, { f2: { action: 'reject' } })
+  assert.equal(has(dropped, 'f1'), false, 'a dropped field is not applied, so it duplicates nothing')
+  const spaced = liveFlags([f(1, 'Năm sinh', []), f(2, ' năm  sinh ', [])], {})
+  assert.equal(has(spaced, 'f1') && has(spaced, 'f2'), true, 'compared as the server compares: case and spacing aside')
+  const steps = [{ key: 's1', kind: 'step', value: { ten: 'A' }, flags: [] }]
+  assert.equal(liveFlags(steps, {}), steps)
+})
+
+test('restatedErrors leaves out server sentences a rule row or the hours bar already says', () => {
+  const errors = ['Tổng số giờ của luồng (8) vượt thời hạn giải quyết (7.5 giờ)', 'Luồng xử lý cần từ 3 đến 12 bước', 'Bước 2: vai không hợp lệ']
+  assert.deepEqual(restatedErrors(errors), ['Bước 2: vai không hợp lệ'])
+})
+
+test('vnNumber writes decimals with a comma, and server sentences shown in the reader do too', () => {
+  assert.equal(vnNumber(7.5), '7,5')
+  assert.equal(vnNumber(8), '8')
+  assert.equal(vnNumber(3.75), '3,75')
+  const items = [step(1), step(2)]
+  assert.deepEqual(renumberErrors(['Bước 2: số giờ (8) vượt thời hạn giải quyết (7.5 giờ)'], items, {}), ['Bước 2: số giờ (8) vượt thời hạn giải quyết (7,5 giờ)'])
+})
+
+test('fileLooksLike checks the first bytes the server checks', () => {
+  const bytes = (s) => new Uint8Array([...s].map((c) => c.charCodeAt(0)))
+  assert.equal(fileLooksLike(bytes('%PDF-1.7'), 'application/pdf'), true)
+  assert.equal(fileLooksLike(bytes('hello'), 'application/pdf'), false)
+  assert.equal(fileLooksLike(bytes('PK\x03\x04xx'), DOCX), true)
+  assert.equal(fileLooksLike(bytes('%PDF-'), DOCX), false)
+  assert.equal(fileLooksLike(bytes('%PD'), 'application/pdf'), false, 'too short')
 })
