@@ -145,6 +145,7 @@ Runs in a worker of the application server to read uploaded PDF and Word procedu
 | Noto Serif | commit `31c6198` | OFL-1.1 | Certificate PDF font, downloaded and checked by sha256 in `app/Dockerfile` | https://github.com/notofonts/latin-greek-cyrillic |
 | Fraunces (`@fontsource-variable/fraunces`) | 5.3.0 | OFL-1.1 | Display font of the web client | https://github.com/fontsource/font-files |
 | Be Vietnam Pro (`@fontsource/be-vietnam-pro`) | 5.3.0 | OFL-1.1 | Text font of the web client | https://github.com/fontsource/font-files |
+| DejaVu Sans | 2.37 (Debian `fonts-dejavu-core` 2.37-8) | Bitstream-Vera (Bitstream Vera Font License; DejaVu changes in the public domain). Not on the OSI list | Subset embedded for symbols in the sample PDFs `app/eval/docs/qt*.pdf`, `app/eval/docs/tk1-khai-sinh.pdf` and `app/web/public/mau/*.pdf`, built with pdf-lib; Noto Serif carries the text | https://dejavu-fonts.github.io |
 
 ## Data
 
