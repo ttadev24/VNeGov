@@ -463,7 +463,7 @@ export default function DesignerPage() {
     <section aria-labelledby="h-designer">
       <h2 id="h-designer" ref={heading} tabIndex={-1}>Thiết kế thủ tục</h2>
       {!kc.authenticated ? (
-        <p>Đăng nhập bằng tài khoản quản trị quy trình. <button type="button" className="link" onClick={() => login()}>Đăng nhập</button></p>
+        <p>Đăng nhập bằng tài khoản quản trị quy trình. <button type="button" className="link" onClick={() => login(`${location.pathname}${location.search}`)}>Đăng nhập</button></p>
       ) : (
         <>
           {(error || errors.length > 0) && (

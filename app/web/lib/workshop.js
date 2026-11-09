@@ -96,9 +96,6 @@ export function draftCheckBody(s) {
   return body
 }
 
-/** A stored flow-check result counts only for the body it was asked about; any other draft gets no verdict. */
-export const freshCheck = (stored, key) => (isRecord(stored) && key !== undefined && stored.key === key ? stored.check ?? null : null)
-
 const usable = (n) => typeof n === 'number' && Number.isFinite(n)
 const line = (id, text, tone, share = null) => ({ id, text, tone, share })
 const percent = (used, limit) => Math.max(0, Math.min(100, (used / limit) * 100))
@@ -213,7 +210,11 @@ export function fillFromLookup(draft, lookup) {
     if (Object.hasOwn(service, f)) out[f] = structuredClone(service[f])
     else delete out[f]
   }
-  for (const f of ['offers', 'legislation', 'identifier']) if (Object.hasOwn(service, f)) out[f] = structuredClone(service[f])
+  if (Object.hasOwn(service, 'identifier')) out.identifier = structuredClone(service.identifier)
+  // Reset rather than kept or deleted: an earlier fill's fee and citations must not ride on another code, and the
+  // fee field reads offers.price.
+  const empty = blank()
+  for (const f of ['offers', 'legislation']) out[f] = structuredClone(Object.hasOwn(service, f) ? service[f] : empty[f])
   return out
 }
 
@@ -231,7 +232,8 @@ export function lookupSummary(lookup) {
   const replaced = citations.filter((c) => c.status === 'replaced').map((c) => ({ ...nameOf(c), replacedBy: c.replacedBy }))
   const head = source === 'national' ? `Điền từ gói quốc gia ${lookup.ref}` : 'Điền từ ảnh chụp đi kèm (chưa thẩm định, không chữ ký)'
   const documents = Array.isArray(lookup.service?.documentsRequired) ? lookup.service.documentsRequired.length : 0
-  let text = `${head}, ${documents} giấy tờ, lệ phí, ${citations.length > 0 ? `${citations.length} căn cứ` : 'không có căn cứ nào'}`
+  const fee = isRecord(lookup.service?.offers) ? 'lệ phí' : 'chưa có lệ phí'
+  let text = `${head}, ${documents} giấy tờ, ${fee}, ${citations.length > 0 ? `${citations.length} căn cứ` : 'không có căn cứ nào'}`
   if (missing.length > 0) text += `; ${missing.length} căn cứ chưa có trong kho điều luật`
   if (replaced.length > 0) text += `; ${replaced.length} căn cứ đã bị thay thế`
   const allOk = citations.length > 0 && citations.every((c) => c.status === 'ok')

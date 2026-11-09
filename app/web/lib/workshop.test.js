@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, freshCheck, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, offerFeeText, withoutLookupQuestion, publishRows, signatureShown, tabAfter, wardsText } from './workshop.js'
+import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, offerFeeText, withoutLookupQuestion, publishRows, signatureShown, tabAfter, wardsText } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -353,17 +353,6 @@ test('gateState passes only a complete check, and tolerates a missing differs', 
   assert.equal(gateState().tone, 'info')
 })
 
-test('freshCheck keeps a result only for the draft body it was made for', () => {
-  const body = { flow: [], processingTime: 'P1D', xacMinh: null }
-  const stored = { key: JSON.stringify(body), check: PASSED }
-  assert.equal(freshCheck(stored, JSON.stringify(body)), PASSED)
-  assert.equal(freshCheck(stored, JSON.stringify({ ...body, processingTime: 'P2D' })), null)
-  for (const s of [null, undefined, {}, { key: undefined, check: PASSED }, 'x']) assert.equal(freshCheck(s, 'k'), null)
-  assert.equal(freshCheck({ key: 'k', check: PASSED }, undefined), null, 'no key for the current draft matches nothing')
-  assert.equal(freshCheck({ key: undefined, check: PASSED }, undefined), null)
-  assert.equal(freshCheck({ key: 'k' }, 'k'), null, 'a stored key without a result is no result')
-})
-
 // Same table as BRANCH_STEP_CASES in app/server/layers.test.js: change both together.
 const MC = 'mot-cua'
 const CC = 'cong-chuc'
@@ -535,12 +524,21 @@ test('fillFromLookup leaves the draft and the lookup untouched and shares no obj
   assert.equal(lookup.service.legislation.length, 2)
 })
 
-test('fillFromLookup keeps the draft offers and legislation when the lookup holds none (a snapshot without them)', () => {
+test('fillFromLookup resets offers and legislation to blank when the lookup holds none, so an earlier fill does not stay', () => {
+  // A second fill from a snapshot without them must not publish the first code's fee and citations on the second code.
   const { offers, legislation, ...rest } = lookupOf().service
-  const draft = { ...blank(), legislation: ['a/b'] }
+  const draft = { ...blank(), legislation: ['a/b'], offers: { '@type': 'Offer', price: 5000, priceCurrency: 'VND', description: 'phí cũ' } }
   const out = fillFromLookup(draft, lookupOf({ source: 'snapshot', locked: false, ref: null, service: rest }))
-  assert.deepEqual(out.legislation, ['a/b'])
+  assert.deepEqual(out.legislation, [])
+  // Kept as a key: the fee field reads s.offers.price.
   assert.deepEqual(out.offers, blank().offers)
+  assert.notEqual(out.offers, blank().offers)
+})
+
+test('a fill whose answer has no fee says so instead of counting one', () => {
+  const { offers, ...rest } = lookupOf().service
+  assert.equal(lookupSummary(lookupOf({ service: rest })).text, 'Điền từ gói quốc gia 1.000894/quoc-gia@1.0.0, 2 giấy tờ, chưa có lệ phí, 2 căn cứ')
+  assert.match(lookupSummary(lookupOf()).text, /, 2 giấy tờ, lệ phí, /)
 })
 
 test('fillFromLookup keeps the typed code when the answer carries none', () => {
