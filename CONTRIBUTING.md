@@ -55,6 +55,7 @@ Việc phù hợp cho người mới có nhãn `good first issue` ở mục Issu
 | `./scripts/e2e.sh` | Có đổi BFF, khuôn BPMN, trình thiết kế hoặc luồng cấp giấy (cần mô hình AI, mất vài phút) |
 | `./scripts/test-federation.sh` | Có đổi gói, nguồn hoặc Kho (dựng ba stack, **xoá dữ liệu** của `hcm` và `dong-nai`, mất vài phút) |
 | `./scripts/eval-assistant.sh` | Có đổi prompt, truy xuất, kiểm tra trích dẫn, dữ liệu địa giới hoặc điều luật; ghi kết quả vào `docs/danh-gia-tro-ly.md` |
+| `./scripts/eval-reader.sh` | Có đổi prompt đọc tài liệu, mô hình đọc (`READER_MODEL`) hoặc `readerChecks`; cần Ollama đang chạy, ghi kết quả vào `app/eval/results/` (`ENV_FILE=.env.hcm ./scripts/eval-reader.sh`) |
 
 CI trên GitHub chạy unit test, `npm run lint`, `reuse lint`, và smoke Tầng 1 cùng kiểm thử SQL; CI không có GPU nên không chạy e2e và bộ đánh giá.
 
