@@ -78,10 +78,24 @@ export function offerFeeText(offers) {
 
 export function deadlineText(iso) {
   if (typeof iso !== 'string' || iso.trim() === '') return 'Chưa có thời hạn'
-  // durationText hands back what it cannot read unchanged; a zero length is no deadline either.
+  // A zero length is no deadline.
+  if (!/[1-9]/.test(iso)) return `Thời hạn: ${iso}`
+  // durationText reads working weeks, days and hours and hands back anything else unchanged.
   const words = durationText(iso)
-  if (words === iso || !/[1-9]/.test(iso)) return `Thời hạn: ${iso}`
-  return `Giải quyết trong ${words}`
+  if (words !== iso) return `Giải quyết trong ${words}`
+  const plain = calendarWords(iso)
+  return plain ? `Giải quyết trong ${plain}` : `Thời hạn: ${iso}`
+}
+
+// The units of DURATION's groups, in order: years, months, weeks, days, then hours, minutes and seconds after the T.
+const UNITS = [[1, 'năm'], [2, 'tháng'], [3, 'tuần'], [4, 'ngày'], [6, 'giờ'], [7, 'phút'], [8, 'giây']]
+
+/** A valid ISO 8601 duration the hours count cannot read (months, years, minutes…) in words, or null if it is not one. */
+function calendarWords(iso) {
+  const m = DURATION.exec(iso)
+  if (!m) return null
+  const parts = UNITS.map(([i, unit]) => [Number.parseInt(m[i] ?? '0', 10), unit]).filter(([n]) => n > 0).map(([n, unit]) => `${n} ${unit}`)
+  return parts.length > 0 ? parts.join(' ') : null
 }
 
 const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
