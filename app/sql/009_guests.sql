@@ -41,6 +41,10 @@ BEGIN
   RETURN n;
 END $$;
 
+-- Users file through INSERT and read their own rows; nothing in the app updates or deletes them. Without this a guest could
+-- delete its rows to lift the case cap, or point a row at another process for the sweep to delete.
+REVOKE UPDATE, DELETE ON api.requests FROM app_user;
+
 REVOKE EXECUTE ON FUNCTION api.guest_requests(jsonb), api.purge_guest_requests(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION api.guest_requests(jsonb), api.purge_guest_requests(jsonb) TO app_service;
 

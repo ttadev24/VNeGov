@@ -38,5 +38,10 @@ SET LOCAL ROLE app_user;
 DO $$ BEGIN
   BEGIN PERFORM api.purge_guest_requests('{"owner":"khach-ab12cd34"}'); ASSERT false, 'app_user cannot purge';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  -- A guest must not delete or rewrite its rows: that would lift the case cap and point the sweep at another process.
+  BEGIN DELETE FROM api.requests; ASSERT false, 'app_user deletes request rows';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN UPDATE api.requests SET process_instance_id = 'x'; ASSERT false, 'app_user rewrites request rows';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 ROLLBACK;

@@ -134,7 +134,7 @@ test('a Keycloak refusal never carries the password into the error', async () =>
 })
 
 // A fake platform for the sweep: gw records every call and answers from `answers`.
-function sweepWorld({ users, fail = {} }) {
+function sweepWorld({ users, fail = {}, pids }) {
   const calls = []
   const removed = []
   const deleted = []
@@ -146,11 +146,12 @@ function sweepWorld({ users, fail = {} }) {
     if (path.startsWith('/data/documents?owner=eq.khach-old11111')) return [{ id: 'doc-1' }]
     if (path.startsWith('/data/documents')) return []
     if (path === '/data/rpc/revoke_document') return null
-    if (path === '/data/rpc/guest_requests') return body.p.owner === 'khach-old11111' ? ['p1'] : []
+    if (path === '/data/rpc/guest_requests') return body.p.owner === 'khach-old11111' ? (pids ?? ['p1']) : []
     if (path.startsWith('/workflow/history/historic-variable-instances')) return { data: [
       { variable: { name: 'idCard', value: '1b4e28ba-2fa1-11d2-883f-0016d3cca427/cmnd.pdf' } },
       { variable: { name: 'holderName', value: 'Khách 1111' } },
       { variable: { name: 'documentId', value: 'doc-1' } },
+      { variable: { name: 'initiator', value: path.includes('p-other') ? 'dan.an' : 'khach-old11111' } },
     ] }
     if (path === '/data/rpc/purge_guest_requests') return 1
     return null
@@ -214,4 +215,11 @@ test('startGuestSweeper runs again only after the last run ended', async () => {
   sweeper.stop()
   assert.ok(runs >= 2, `ran ${runs} times`)
   assert.equal(most, 1)
+})
+
+test('the sweep leaves a process alone when the guest did not start it', async () => {
+  const w = sweepWorld({ users: [OLD], pids: ['p-other'] })
+  assert.deepEqual(await w.run(), { removed: 1, failed: 0 })
+  assert.deepEqual(w.deleted, [])
+  assert.ok(!w.calls.some((c) => c.startsWith('DELETE /workflow')), w.calls.join('\n'))
 })

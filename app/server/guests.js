@@ -116,6 +116,8 @@ async function sweepOne(user, { gw, bffToken, deleteFile }) {
   for (const pid of await gw(svc, '/data/rpc/guest_requests', { method: 'POST', body: owner })) {
     // File keys are random, so the process variables are the only record of them: delete files before the process.
     const vars = (await gw(svc, `/workflow/history/historic-variable-instances?processInstanceId=${enc(pid)}&size=100`).catch((e) => { done404(e); return { data: [] } })).data
+    // A request row names its process, but only the process's initiator proves it is the guest's (as GET /api/requests checks).
+    if (!vars.some(({ variable: v }) => v.name === 'initiator' && v.value === user.username)) continue
     for (const { variable: v } of vars) {
       if (typeof v.value === 'string' && UPLOAD_KEY.test(v.value)) await deleteFile(v.value)
       if (v.name === 'documentId' && typeof v.value === 'string' && v.value) await deleteFile(`documents/${v.value}.pdf`)
