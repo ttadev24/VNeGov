@@ -24,16 +24,11 @@ import { kc, api, login } from '../../../lib/api.js'
 import { FIELD_TYPES, ROLES, fmtDate, fmtDateTime, moved, withCertificate, domainOf } from '../../../lib/helpers.js'
 import { mergeApplied, provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
+import { blank } from '../../../lib/workshop.js'
 import DocReader from './DocReader.js'
 
 const STATUS = { 'xuat-ban': 'Đã xuất bản', nhap: 'Bản nháp' }
 const JURISDICTIONS = { 'noi-cu-tru': 'Phường/xã nơi cư trú', 'bat-ky': 'Bất kỳ phường/xã nào' }
-const blank = () => ({
-  '@type': 'GovernmentService', identifier: '', name: '', serviceType: '', provider: 'UBND cấp xã',
-  offers: { '@type': 'Offer', price: 0, priceCurrency: 'VND', description: '' },
-  processingTime: 'P1D', 'x:processingTimeNote': '', documentsRequired: [{ name: '', required: true }], legislation: [],
-  'x:jurisdiction': 'noi-cu-tru', 'x:fields': [], 'x:issuesCertificate': false,
-})
 // What a number box hands back: a number when it can, the raw text while it cannot.
 const numberOf = (text) => (Number.isNaN(parseFloat(text)) ? text : parseFloat(text))
 
@@ -80,7 +75,7 @@ function Order({ what, i, last, move, remove }) {
 const LOCKED_NOTE = 'Do lớp quốc gia quyết định'
 const LOCKED_LABELS = {
   identifier: 'Mã thủ tục', name: 'Tên thủ tục', serviceType: 'Lĩnh vực', provider: 'Cơ quan thực hiện', documentsRequired: 'Giấy tờ phải nộp',
-  processingTime: 'Thời hạn giải quyết', 'x:processingTimeNote': 'Ghi chú thời hạn', 'x:jurisdiction': 'Nơi nộp hồ sơ', 'dcterms:source': 'Nguồn',
+  processingTime: 'Thời hạn giải quyết', 'x:processingTimeNote': 'Ghi chú thời hạn', 'x:verificationTime': 'Thời hạn khi xác minh', 'x:jurisdiction': 'Nơi nộp hồ sơ', 'dcterms:source': 'Nguồn',
 }
 // Locked fields with an input on this form; any other one that differs is reset from the warning above the form.
 const ON_FORM = ['name', 'serviceType', 'processingTime', 'x:processingTimeNote', 'x:jurisdiction', 'documentsRequired']
