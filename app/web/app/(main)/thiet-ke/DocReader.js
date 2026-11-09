@@ -22,8 +22,9 @@ import { useEffect, useReducer, useRef, useState } from 'react'
 import { api, apiStream } from '../../../lib/api.js'
 import {
   HOLDER_NAMES, QUOTE, READER_IDLE, answerHolder, applyBody, branchDefault, branchSteps, canApply, confirm, confirmClean, docType, doneSentence,
-  dropStaleBranch, excerptRef, flowCheckBody, guessKind, holderBody, itemAtLine, keptFields, keptFlow, litLines, nextKey, overLimit, peopleOf,
-  readerHttpMessage, readerReducer, reject, renumberErrors, restoreHolder, ruleText, sayAgain, setHolder, shownRules, tabStop, totalHours, undo,
+  dropStaleBranch, emptySentence, excerptRef, flowCheckBody, guessKind, holderBody, itemAtLine, keptFields, keptFlow, litLines, nextKey, overLimit, peopleOf,
+  readerHttpMessage, readerReducer, reject, renumberErrors, restoreHolder, ruleText, sayAgain, setHolder, showResultNow, shownRules, tabStop,
+  totalHours, undo,
 } from '../../../lib/reader.js'
 import { BranchCard, FieldCard, StepCard } from './ReaderCards.js'
 import SourceText from './SourceText.js'
@@ -36,6 +37,8 @@ const SKELETONS = [1, 2, 3]
 const CUT = 'Kết nối bị ngắt trước khi đọc xong. Hãy thử lại.'
 const BRANCH_BACK = 'Nhánh xác minh trở lại chưa xác nhận vì bước gắn nhánh đã bị bỏ hoặc không còn là Công chức'
 const TABS = [['text', 'Văn bản'], ['result', 'Kết quả']]
+// The same width as the CSS rule that shows one pane at a time.
+const NARROW = '(max-width: 1023px)'
 // DESIGN: the rules follow the cards; the wait keeps a burst of edits to one call.
 const CHECK_MS = 300
 const NO_CHECK = { key: null, rules: null, errors: [], error: null, limitHours: null, steps: 0 }
@@ -245,12 +248,16 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
     }
   }, [])
 
-  // The narrow layout moves to the results once, when the first card or an error arrives, and never again by itself.
+  // The narrow layout moves to the results by itself once, for the first card or an empty result, and on every error.
   useEffect(() => {
-    if ((state.items.length || state.status === 'error') && !shownResult.current) {
-      shownResult.current = true
-      setTab('result')
-    }
+    if (!showResultNow({ status: state.status, items: state.items.length, shown: shownResult.current })) return
+    shownResult.current = true
+    // Focus in the pane about to hide would be lost. An error also empties the cards, so "Về thẻ" may already have gone
+    // and taken focus to the body; either way the heading takes it, right above the alert.
+    const text = document.getElementById('reader-pane-text')
+    const lost = document.activeElement === document.body || text?.contains(document.activeElement)
+    if (matchMedia(NARROW).matches && lost) heading.current?.focus()
+    setTab('result')
   }, [state.items.length, state.status])
 
   useEffect(() => {
@@ -345,15 +352,10 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
   const keys = state.items.map((item) => item.key)
   const tabAt = tabStop(keys, stopKey)
 
-  // The end of a reading is said once by the polite line, which no pane hides; an empty result also opens "Kết quả"
-  // on a narrow screen, still only once, so its "Thử tệp khác" is seen.
+  const branchOnly = count === 0 && state.items.length > 0
+  // The end of a reading is said once by the polite line, which no pane hides.
   useEffect(() => {
-    if (!done) return
-    setNotice(doneSentence({ count, unit, over: over.size }))
-    if (!shownResult.current) {
-      shownResult.current = true
-      setTab('result')
-    }
+    if (done) setNotice(doneSentence({ count, unit, over: over.size, branch: branchOnly }))
   }, [done])
   const picked = state.items.find((i) => i.key === selected)
   const pickedAt = state.items.indexOf(picked)
@@ -609,10 +611,15 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
               <p className="reader-over-say">{done && over.size ? <><span aria-hidden="true">!</span> Còn {over.size} bước vượt quá 12; hãy bỏ bớt trước khi áp dụng</> : ''}</p>
             )}
             {done && people.length === 2 && <HolderQuestion people={people} person={person} ready={done && !applying} said={proposal} onPerson={answer} />}
-            {state.items.length > 0 && <ol className="reader-list">{state.items.map(cardOf)}</ol>}
+            {state.items.length > 0 && (
+              <>
+                <p id="reader-keys" className="reader-hint">Dùng ↑ ↓ để chuyển thẻ, Enter để xác nhận.</p>
+                <ol className="reader-list" aria-describedby="reader-keys">{state.items.map(cardOf)}</ol>
+              </>
+            )}
             {state.status === 'done' && !count && (
               <div className="reader-empty">
-                <p>AI không tìm thấy {unit} nào trong tài liệu này.</p>
+                <p>{emptySentence({ unit, branch: branchOnly })}.</p>
                 <button type="button" className="secondary" onClick={again}>Thử tệp khác</button>
               </div>
             )}

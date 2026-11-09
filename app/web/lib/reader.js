@@ -412,8 +412,8 @@ const EDIT_KEYS = new Set(['e', 'E', 'F2'])
  * focus, so a field inside keeps its own keys; Esc leaves an edit from anywhere in the card. Enter does what the card's
  * Xác nhận does, except on a flagged card, which only its own button confirms: there it says the first flag.
  */
-export function cardKey({ key, onCard, modified, ready, state, pending, blocked, flagged }) {
-  if (modified) return null
+export function cardKey({ key, onCard, modified, composing, ready, state, pending, blocked, flagged }) {
+  if (modified || composing) return null
   if (key === 'Escape') return state === 'editing' ? 'cancel' : null
   if (!onCard) return null
   if (key === 'ArrowDown') return 'down'
@@ -422,17 +422,27 @@ export function cardKey({ key, onCard, modified, ready, state, pending, blocked,
   if (EDIT_KEYS.has(key)) return 'edit'
   if (key === 'Delete') return 'drop'
   if (key !== 'Enter' || state !== 'rest') return null
-  if (flagged) return 'say-flag'
-  // Xác nhận reopens a kept draft before anything else, since the draft may be what lifts the block.
+  // Xác nhận reopens a kept draft before anything else: reopening is not confirming, and the draft may lift the block.
   if (pending) return 'resume'
+  if (flagged) return 'say-flag'
   return blocked ? 'say-block' : 'confirm'
 }
 
 // The card list is one Tab stop: the card focused last, or the first one.
 export const tabStop = (keys, last) => (keys.includes(last) ? last : keys[0] ?? null)
 
-export const doneSentence = ({ count, unit, over }) => {
-  if (!count) return `AI không tìm thấy ${unit} nào trong tài liệu này`
+/**
+ * Below 1024px only one pane shows. "Kết quả" opens by itself once, for the first card or an empty result, and on every
+ * error, which would otherwise stay in a hidden pane, neither seen nor heard.
+ */
+export const showResultNow = ({ status, items, shown }) => status === 'error' || (!shown && (items > 0 || status === 'done'))
+
+// The verification branch is not counted as a step, so a reading of only that branch is not "nothing found".
+export const emptySentence = ({ unit, branch }) =>
+  (branch ? `AI chỉ tìm thấy nhánh xác minh, không tìm thấy ${unit} nào trong tài liệu này` : `AI không tìm thấy ${unit} nào trong tài liệu này`)
+
+export const doneSentence = ({ count, unit, over, branch = false }) => {
+  if (!count) return emptySentence({ unit, branch })
   const said = `Đã đọc xong ${count} ${unit}`
   return over ? `${said}. Còn ${over} bước vượt quá 12; hãy bỏ bớt trước khi áp dụng` : said
 }

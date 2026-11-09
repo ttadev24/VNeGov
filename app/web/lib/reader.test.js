@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import {
   DOCX, QUOTE, READER_IDLE, applyBody, branchDefault, branchSteps, bulkConfirmable, canApply, confirm, confirmBlock, confirmClean,
   docType, dropStaleBranch, excerptRef, fieldProblem, flowCheckBody, guessKind, holderBody, isHalfHours, itemAtLine, keptFields, keptFlow,
-  answerHolder, cardKey, doneSentence, litLines, mergeApplied, nameProblem, nextKey, sayAgain, tabStop, overLimit, peopleOf, proposeHolder, provenanceOf, renumberErrors,
+  answerHolder, cardKey, doneSentence, emptySentence, showResultNow, litLines, mergeApplied, nameProblem, nextKey, sayAgain, tabStop, overLimit, peopleOf, proposeHolder, provenanceOf, renumberErrors,
   restoreHolder, setHolder, shownRules,
   readerHttpMessage, readerReducer, reject, ruleText, suggestedValue, totalHours, undo,
 } from './reader.js'
@@ -621,6 +621,8 @@ test('cardKey: arrows, Enter, E, F2 and Delete act on the card itself, Esc cance
   assert.equal(at('Escape', { state: 'editing' }), 'cancel')
   assert.equal(at('Escape'), null, 'Esc on a card at rest keeps a kept draft')
   assert.equal(at('Escape', { pending: true }), null)
+  // An IME composition owns its keys: its Esc closes the composition, not the edit.
+  for (const key of ['Escape', 'Enter', 'ArrowDown']) assert.equal(at(key, { composing: true, state: 'editing' }), null, key)
   // Browser and screen-reader shortcuts pass through.
   for (const key of ['ArrowDown', 'Enter', 'e', 'Delete', 'Escape']) assert.equal(at(key, { modified: true, state: 'editing' }), null, key)
 })
@@ -628,7 +630,7 @@ test('cardKey: arrows, Enter, E, F2 and Delete act on the card itself, Esc cance
 test('cardKey: Enter does what Xác nhận does, and says why when it cannot', () => {
   const enter = (over) => cardKey({ key: 'Enter', onCard: true, modified: false, ready: true, state: 'rest', pending: false, blocked: false, flagged: false, ...over })
   assert.equal(enter({ flagged: true }), 'say-flag', 'a flagged card is confirmed only by its own button')
-  assert.equal(enter({ flagged: true, pending: true }), 'say-flag')
+  assert.equal(enter({ flagged: true, pending: true }), 'resume', 'reopening a draft is not confirming, so it comes before the flag')
   assert.equal(enter({ blocked: true }), 'say-block', 'non-half hours or a branch with no step are never confirmed')
   assert.equal(enter({ pending: true }), 'resume', 'an unsaved draft is reopened, never replaced by the AI value')
   assert.equal(enter({ blocked: true, pending: true }), 'resume', 'as Xác nhận does, a kept draft is reopened before any block is said')
@@ -670,4 +672,20 @@ test('sayAgain changes the text of a repeated sentence so the live line speaks i
   assert.notEqual(twice, 'Bước 2 có cờ')
   assert.equal(twice.trim(), 'Bước 2 có cờ')
   assert.equal(sayAgain(twice, 'Bước 2 có cờ'), 'Bước 2 có cờ')
+})
+
+test('showResultNow: the result tab opens once for the first card or an empty result, and on every error', () => {
+  assert.equal(showResultNow({ status: 'reading', items: 0, shown: false }), false)
+  assert.equal(showResultNow({ status: 'reading', items: 1, shown: false }), true)
+  assert.equal(showResultNow({ status: 'reading', items: 3, shown: true }), false, 'never again by itself while reading')
+  assert.equal(showResultNow({ status: 'done', items: 0, shown: false }), true)
+  assert.equal(showResultNow({ status: 'done', items: 6, shown: true }), false)
+  assert.equal(showResultNow({ status: 'error', items: 0, shown: false }), true)
+  assert.equal(showResultNow({ status: 'error', items: 4, shown: true }), true, 'an error in a hidden pane would be neither seen nor heard')
+})
+
+test('emptySentence and doneSentence name a reading that found only the verification branch', () => {
+  assert.equal(emptySentence({ unit: 'bước', branch: false }), 'AI không tìm thấy bước nào trong tài liệu này')
+  assert.equal(emptySentence({ unit: 'bước', branch: true }), 'AI chỉ tìm thấy nhánh xác minh, không tìm thấy bước nào trong tài liệu này')
+  assert.equal(doneSentence({ count: 0, unit: 'bước', over: 0, branch: true }), emptySentence({ unit: 'bước', branch: true }))
 })

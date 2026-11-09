@@ -114,6 +114,8 @@ function keysOf({ card, item, who, ready, blocked, onConfirm, onReject, onMove, 
   return (e) => {
     const action = cardKey({
       key: e.key, onCard: e.target === e.currentTarget, modified: e.ctrlKey || e.altKey || e.metaKey,
+      // 229 is what some browsers send instead of the key while an IME composes.
+      composing: e.nativeEvent.isComposing || e.keyCode === 229,
       ready, state: card.state, pending: card.pending, blocked: Boolean(blocked), flagged: item.flags.length > 0,
     })
     if (!action) return
