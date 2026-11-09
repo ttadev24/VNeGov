@@ -326,6 +326,7 @@ Mã nguồn: Apache License 2.0, xem [LICENSE](LICENSE). Danh sách đầy đủ
   - Chỉ gói quốc gia đã giữ (có chữ ký) mới khoá các trường quốc gia; từ ảnh chụp thì tỉnh vẫn sửa được mọi ô. Gói đã giữ cần kho khoá (OpenBao) sẵn sàng để kiểm chữ ký lúc tra, không thì 503.
   - Tra mã từ gói quốc gia đã giữ được kiểm bằng test đơn vị; chưa chạy qua ba stack liên thông thật, vì `scripts/test-federation.sh` xoá dữ liệu của stack TP.HCM và Đồng Nai nên chưa được mở rộng cho việc này.
   - Cột "Người dân sẽ thấy" là bản xem trước tĩnh (bản đầy đủ thuộc Đợt 4). Bảng kết quả xuất bản chỉ hiện khi máy chủ trả đủ tên tệp và sha256, và không có hàng ngày hiệu lực.
+  - Ở cửa sổ rộng 1024 px, mỗi nửa của khung đọc tài liệu (văn bản gốc và các thẻ) rộng 464 px, hẹp hơn 480 px mà thiết kế mong muốn; ở 1280 px là 511 px.
   - Tra mã cần trình duyệt có `AbortSignal.any` (Chrome 116, Firefox 124, Safari 17.4 trở lên); trình duyệt cũ hơn báo lỗi khi bấm "Tra mã".
   - Câu hỏi của tra mã ("Thay các ô đã nhập…?", "Mở thủ tục đó?") thay chỗ câu hỏi xuất bản hoặc bỏ thay đổi đang mở ở chân trang; câu hỏi cũ mất, phải bấm lại.
   - Mở `/thiet-ke?ma=<mã>` khi chưa đăng nhập: mã được giữ qua trang đăng nhập nhờ mẫu địa chỉ chuyển hướng `${APP_PUBLIC_URL}/*` của client `vnegov-web` trong Keycloak; điều này chưa được thử trên Keycloak thật.
