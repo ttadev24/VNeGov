@@ -367,6 +367,16 @@ test('ruleText words every flow-check rule both ways', () => {
   assert.equal(ruleText({ id: 'new-rule', ok: false }), 'new-rule')
 })
 
+test('ruleText words the branch-hours rule, and flowCheckBody sends the verification deadline only when there is one', () => {
+  assert.equal(ruleText({ id: 'branch-hours', ok: true }), 'Khi xác minh vẫn trong thời hạn luật')
+  assert.equal(ruleText({ id: 'branch-hours', ok: false }), 'Khi xác minh vượt thời hạn luật')
+  const items = numbered([step(1), step(2), step(3)])
+  const args = { items, decisions: accept(items), processingTime: 'P1D', xacMinh: null }
+  assert.equal(flowCheckBody({ ...args, verificationTime: 'P5D' }).verificationTime, 'P5D')
+  assert.equal('verificationTime' in flowCheckBody(args), false)
+  assert.equal('verificationTime' in flowCheckBody({ ...args, verificationTime: undefined }), false)
+})
+
 test('mergeApplied replaces only the flow and the branch, and drops a null branch', () => {
   const s = { name: 'Khai sinh', processingTime: 'P1D', 'x:flow': [{ ma: 'a' }], 'x:xacMinh': { vai: 'cong-chuc', so_gio: 1 }, 'x:fields': [{ id: 'x' }] }
   const flow = [{ ma: 'tiep-nhan', ten: 'Tiếp nhận', vai: 'mot-cua', so_gio: 1 }]

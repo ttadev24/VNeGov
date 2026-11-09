@@ -157,8 +157,9 @@ export function canApply({ state, decisions, rules, errors = [], kind, holder = 
  * left as it was is checked without its step: that code belongs to the old flow, which /apply rebuilds, keeping the
  * step only if a rebuilt step has the same code (then /apply checks it) and otherwise moving it with a note.
  */
-export function flowCheckBody({ items, decisions, processingTime, xacMinh }) {
+export function flowCheckBody({ items, decisions, processingTime, xacMinh, verificationTime }) {
   const body = { flow: keptFlow(items, decisions), processingTime }
+  if (verificationTime !== undefined) body.verificationTime = verificationTime
   const branch = items.find((i) => i.kind === 'branch')
   const d = branch && decisions[branch.key]
   if (d && d.action !== 'reject') body.xacMinh = { vai: 'cong-chuc', so_gio: d.value.so_gio, buoc: d.value.buoc }
@@ -215,6 +216,7 @@ const RULES = {
   'after-sign-mot-cua': () => ['Sau bước ký chỉ có Một cửa', 'Sau bước ký còn bước không phải Một cửa'],
   'step-count': (n) => [`Có ${n} bước, trong khoảng ${MIN_STEPS} đến ${MAX_STEPS}`, `Có ${n} bước, cần từ ${MIN_STEPS} đến ${MAX_STEPS}`],
   hours: () => ['Tổng giờ trong thời hạn', 'Tổng giờ vượt thời hạn'],
+  'branch-hours': () => ['Khi xác minh vẫn trong thời hạn luật', 'Khi xác minh vượt thời hạn luật'],
 }
 
 /** The sentence for one flow-check rule; the server names rules by id only, so a rule added there shows its id. */

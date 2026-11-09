@@ -278,7 +278,6 @@ function structureErrors(flow) {
 }
 
 function branchErrors(xacMinh, flow) {
-  // shortcut: giờ nhánh xác minh không kiểm với thời hạn luật vì chưa có dữ liệu luật riêng, thêm khi nhập dữ liệu thật
   if (!isRecord(xacMinh)) return ['Nhánh xác minh: không phải một bản ghi']
   const errors = []
   if (xacMinh.vai !== 'cong-chuc') errors.push('Nhánh xác minh: vai phải là cong-chuc')
@@ -293,7 +292,19 @@ function branchErrors(xacMinh, flow) {
   return errors
 }
 
-export function flowErrors(flow, processingTime, xacMinh) {
+const hoursFit = (hours, limit) => isHalfHours(hours) && hours <= (limit ?? MAX_HOURS)
+
+// Thời hạn khi xác minh là thời hạn của cả hồ sơ có xác minh, nên đường chính cộng nhánh không vượt nó. Trả các số của câu lỗi, hoặc null khi đạt hay khi chưa xét được: không có trần, hoặc giờ của nhánh hay của một bước sai (chúng đã có câu lỗi riêng).
+function overCap(flow, limit, xacMinh, verificationTime) {
+  const cap = hoursOf(verificationTime)
+  if (cap === null || !isRecord(xacMinh) || !hoursFit(xacMinh.so_gio, null) || !Array.isArray(flow)) return null
+  const hours = flow.map((s) => (isRecord(s) && hoursFit(s.so_gio, limit) ? s.so_gio : null))
+  if (hours.includes(null)) return null
+  const main = hours.reduce((n, h) => n + h, 0)
+  return main + xacMinh.so_gio > cap ? { branch: xacMinh.so_gio, cap, main } : null
+}
+
+export function flowErrors(flow, processingTime, xacMinh, verificationTime) {
   if (!Array.isArray(flow) || flow.length < MIN_STEPS || flow.length > MAX_STEPS) return [`Luồng xử lý cần từ ${MIN_STEPS} đến ${MAX_STEPS} bước`]
   const limit = hoursOf(processingTime)
   const seen = new Set()
@@ -305,11 +316,13 @@ export function flowErrors(flow, processingTime, xacMinh) {
     if (limit !== null && total > limit) errors.push(`Tổng số giờ của luồng (${total}) vượt thời hạn giải quyết (${limit} giờ)`)
   }
   if (xacMinh !== undefined && xacMinh !== null) errors.push(...branchErrors(xacMinh, flow))
+  const over = overCap(flow, limit, xacMinh, verificationTime)
+  if (over) errors.push(`Nhánh xác minh ${over.branch} giờ, tối đa ${Math.max(0, over.cap - over.main)} giờ (thời hạn khi xác minh ${over.cap} giờ, đường chính đã dùng ${over.main} giờ)`)
   return errors
 }
 
-// Các luật hình dạng và tổng giờ của luồng dưới dạng danh sách đạt/không đạt cho trang soạn, cùng nguồn với flowErrors. Không phủ lỗi từng bước (mã, tên, vai sai, dạng giờ), mã tra-ket-qua ở bước ký cuối và nhánh xác minh: flowErrors rỗng khi mọi luật đạt chỉ đúng với luồng mà các phần đó hợp lệ.
-export function flowRules(flow, processingTime) {
+// Các luật hình dạng và tổng giờ của luồng dưới dạng danh sách đạt/không đạt cho trang soạn, cùng nguồn với flowErrors; khi gói quốc gia đặt thời hạn khi xác minh thì thêm luật giờ của nhánh. Không phủ lỗi từng bước (mã, tên, vai sai, dạng giờ), mã tra-ket-qua ở bước ký cuối, vai và bước gắn của nhánh xác minh: flowErrors rỗng khi mọi luật đạt chỉ đúng với luồng mà các phần đó hợp lệ.
+export function flowRules(flow, processingTime, xacMinh, verificationTime) {
   const { sign, wrongFirst, noClerk, lateSteps } = shapeOf(flow)
   const steps = Array.isArray(flow) ? flow : []
   const limit = hoursOf(processingTime)
@@ -317,7 +330,7 @@ export function flowRules(flow, processingTime) {
   // Giờ sai dạng đã có câu lỗi riêng ở bước đó; luật tổng giờ chỉ xét khi mọi bước đúng dạng. Một bước vượt hạn đã là lỗi riêng, nhưng tổng của nó vẫn vượt hạn nên luật này cũng báo.
   const allValid = hours.every(isHalfHours)
   const total = allValid ? hours.reduce((n, h) => n + h, 0) : 0
-  return [
+  const rules = [
     { id: 'step-count', ok: steps.length >= MIN_STEPS && steps.length <= MAX_STEPS },
     { id: 'first-mot-cua', ok: !wrongFirst },
     { id: 'clerk-before-sign', ok: !noClerk },
@@ -325,6 +338,8 @@ export function flowRules(flow, processingTime) {
     { id: 'after-sign-mot-cua', ok: lateSteps.length === 0 },
     { id: 'hours', ok: limit === null || !allValid || total <= limit },
   ]
+  if (hoursOf(verificationTime) !== null) rules.push({ id: 'branch-hours', ok: overCap(flow, limit, xacMinh, verificationTime) === null })
+  return rules
 }
 
 function excerptErrors(excerpts, articles) {
@@ -338,7 +353,7 @@ function excerptErrors(excerpts, articles) {
 }
 
 export function guardErrors({ service, excerpts, articles }) {
-  return [...excerptErrors(excerpts, articles), ...flowErrors(service['x:flow'], service.processingTime, service['x:xacMinh'])]
+  return [...excerptErrors(excerpts, articles), ...flowErrors(service['x:flow'], service.processingTime, service['x:xacMinh'], service['x:verificationTime'])]
 }
 
 export function diffServices(before, after) {

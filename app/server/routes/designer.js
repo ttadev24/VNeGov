@@ -86,13 +86,21 @@ export default async function designerRoutes(app, { gw, bffToken, store }) {
     config: { rateLimit: { max: 120, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
   }, async (req) => {
     if (!isRecord(req.body)) throw refuse(['Thân yêu cầu phải là một đối tượng'], 'Yêu cầu không hợp lệ')
-    const { flow, processingTime, xacMinh } = req.body
+    const { flow, processingTime, xacMinh, verificationTime } = req.body
     if (Array.isArray(flow) && flow.length > FLOW_CHECK_MAX_STEPS) throw refuse([`Luồng có tối đa ${FLOW_CHECK_MAX_STEPS} bước`], 'Yêu cầu không hợp lệ')
-    if ((typeof processingTime === 'string' && processingTime.length > FLOW_CHECK_MAX_TEXT) || (Array.isArray(flow) && flow.some(tooLong)) || tooLong(xacMinh)) {
+    const longText = (v) => typeof v === 'string' && v.length > FLOW_CHECK_MAX_TEXT
+    if (longText(processingTime) || longText(verificationTime) || (Array.isArray(flow) && flow.some(tooLong)) || tooLong(xacMinh)) {
       throw refuse([`Mỗi chuỗi tối đa ${FLOW_CHECK_MAX_TEXT} ký tự`], 'Yêu cầu không hợp lệ')
     }
     const steps = Array.isArray(flow) ? flow : []
     const totalHours = steps.reduce((n, s) => n + (isRecord(s) && Number.isFinite(s.so_gio) ? s.so_gio : 0), 0)
-    return { errors: flowErrors(flow, processingTime, xacMinh), rules: flowRules(flow, processingTime), totalHours, limitHours: hoursOf(processingTime) }
+    return {
+      errors: flowErrors(flow, processingTime, xacMinh, verificationTime),
+      rules: flowRules(flow, processingTime, xacMinh, verificationTime),
+      totalHours,
+      limitHours: hoursOf(processingTime),
+      branchHours: isRecord(xacMinh) && Number.isFinite(xacMinh.so_gio) ? xacMinh.so_gio : null,
+      branchLimitHours: hoursOf(verificationTime),
+    }
   })
 }

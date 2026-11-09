@@ -100,14 +100,15 @@ function decide(stored, items) {
 
 function flowContext(context) {
   if (!isRecord(context) || !isText(context.processingTime)) throw badRequest()
+  if (context.verificationTime !== undefined && !isText(context.verificationTime)) throw badRequest()
   const x = context.xacMinh
   // Only the branch's own keys come back from the page's value; flowErrors judges them.
   const xacMinh = isRecord(x) ? { vai: x.vai, so_gio: x.so_gio, ...(x.buoc === undefined || x.buoc === null ? {} : { buoc: x.buoc }) } : x ?? null
-  return { processingTime: context.processingTime, xacMinh }
+  return { processingTime: context.processingTime, xacMinh, verificationTime: context.verificationTime }
 }
 
 function applyFlow(stored, decided, context) {
-  const { processingTime, xacMinh: current } = flowContext(context)
+  const { processingTime, xacMinh: current, verificationTime } = flowContext(context)
   const kept = stored.filter((it) => it.kind === 'step' && decided.get(it.key).value)
   const errors = DURATION.test(processingTime) ? [] : ['Thời hạn giải quyết phải theo ISO 8601, ví dụ P3D']
   kept.forEach((it, i) => {
@@ -135,7 +136,7 @@ function applyFlow(stored, decided, context) {
     xacMinh = rest
     notes.push(BRANCH_MOVED)
   }
-  errors.push(...flowErrors(flow, processingTime, xacMinh))
+  errors.push(...flowErrors(flow, processingTime, xacMinh, verificationTime))
   if (errors.length) throw unapplied(errors)
   const after = new Map([...codeOf.keys()].map((key, i) => [key, flow[i]]))
   if (branch) after.set(branch.key, xacMinh)

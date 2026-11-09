@@ -457,3 +457,79 @@ test('known divergence: a tra-ket-qua code on the sign step is a flowErrors erro
   assert.ok(flowRules(flow, 'P1D').every((r) => r.ok))
   assert.match(flowErrors(flow, 'P1D').join('\n'), /tra-ket-qua/)
 })
+
+const branchOf = (so_gio) => ({ vai: 'cong-chuc', so_gio })
+const capSentence = (branch, max, main) => `Nhánh xác minh ${branch} giờ, tối đa ${max} giờ (thời hạn khi xác minh 37.5 giờ, đường chính đã dùng ${main} giờ)`
+test('the main line plus the branch stays within the national verification deadline', () => {
+  assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf(30), 'P5D'), [])
+  assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf(30.5), 'P5D'), [capSentence(30.5, 30, 7.5)])
+})
+// The two readings of the cap differ here: 31 hours alone is under 37.5, but 7.5 on the main line plus 31 is over.
+test('the cap counts the main line: a 31-hour branch under a 37.5-hour cap is refused after 7.5 main-line hours', () => {
+  assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf(31), 'P5D'), [capSentence(31, 30, 7.5)])
+})
+test('without a cap the branch has no legal bound, and a malformed branch gets only its own sentence', () => {
+  assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf(12)), [])
+  assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf(31), undefined), [])
+  assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf('x'), 'P5D'), ['Nhánh xác minh: số giờ phải là số không âm, bội của 0,5'])
+  assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', branchOf(1e9), 'P5D'), ['Nhánh xác minh: số giờ (1000000000) vượt mức tối đa'])
+  assert.deepEqual(flowErrors(defaultFlow('P1D'), 'P1D', 'abc', 'P5D'), ['Nhánh xác minh: không phải một bản ghi'])
+})
+test('a main line over both deadlines gets the total sentence and a cap sentence with nothing left', () => {
+  const flow = flowOf(['a', MC], ['b', CC], ['c', CC], ['d', CC], ['e', LD], ['f', MC]).map((s) => ({ ...s, so_gio: 7.5 }))
+  assert.deepEqual(flowErrors(flow, 'P1D', branchOf(1), 'P5D'), ['Tổng số giờ của luồng (45) vượt thời hạn giải quyết (7.5 giờ)', capSentence(1, 0, 45)])
+})
+test('flowRules adds branch-hours, last, only when there is a cap', () => {
+  const ids = (...args) => flowRules(...args).map((r) => r.id)
+  const six = ['step-count', 'first-mot-cua', 'clerk-before-sign', 'sign-lanh-dao', 'after-sign-mot-cua', 'hours']
+  assert.deepEqual(ids(defaultFlow('P1D'), 'P1D', branchOf(31)), six)
+  assert.deepEqual(ids(defaultFlow('P1D'), 'P1D', branchOf(31), undefined), six)
+  assert.deepEqual(ids(defaultFlow('P1D'), 'P1D', branchOf(31), 'P5D'), [...six, 'branch-hours'])
+  const branchOk = (xacMinh) => flowRules(defaultFlow('P1D'), 'P1D', xacMinh, 'P5D').at(-1).ok
+  assert.equal(branchOk(branchOf(31)), false)
+  assert.equal(branchOk(branchOf(30)), true)
+  for (const xacMinh of [null, undefined, branchOf('x'), 'abc']) assert.equal(branchOk(xacMinh), true, JSON.stringify(xacMinh))
+})
+test('guards refuse the bundled 1.000894 with a branch over its verification deadline, and pass it as shipped', () => {
+  const s = readJson('../data/services/1.000894.jsonld')
+  const guards = (xacMinh) => guardErrors({ service: { ...s, 'x:flow': defaultFlow(s.processingTime), 'x:xacMinh': xacMinh }, excerpts: [], articles: [] })
+  assert.deepEqual(guards(s['x:xacMinh']), [])
+  assert.deepEqual(guards(branchOf(31)), [capSentence(31, 30, 7.5)])
+})
+// Same property as above with a valid branch and a cap: the branch-hours rule and the cap sentence agree.
+test('flowErrors is empty exactly when every flowRules entry is ok, with a branch and a verification deadline', () => {
+  let seed = 11
+  // The high bits of the generator, since its low bits repeat with a short period.
+  const rand = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n }
+  let valid = 0
+  let invalid = 0
+  for (let n = 0; n < 600; n++) {
+    const length = 3 + rand(4)
+    const flow = Array.from({ length }, (_, i) => ({ ma: `buoc-${i}`, ten: `Bước ${i + 1}`, vai: i === 0 ? 'mot-cua' : i === length - 1 ? 'lanh-dao' : 'cong-chuc', so_gio: rand(5) * 0.5 }))
+    const processingTime = ['P1D', 'P1W', 'P1M'][rand(3)]
+    const verificationTime = [undefined, 'PT8H', 'P1D', 'P5D'][rand(4)]
+    const xacMinh = rand(5) ? branchOf(rand(30) * 0.5) : null
+    const ok = flowRules(flow, processingTime, xacMinh, verificationTime).every((r) => r.ok)
+    assert.equal(flowErrors(flow, processingTime, xacMinh, verificationTime).length === 0, ok, JSON.stringify({ flow, processingTime, xacMinh, verificationTime }))
+    if (ok) valid++
+    else invalid++
+  }
+  assert.ok(valid > 30 && invalid > 30, `valid ${valid}, invalid ${invalid}`)
+})
+
+// Which step a branch may hang off, by step code: a Công chức step before the sign step (the last Lãnh đạo), any Công
+// chức step when there is no sign step, or none named. Shared with the page's mirror, which keeps its own copy.
+const BRANCH_STEP_CASES = [
+  { name: 'two clerks, two leaders', flow: [['nhan', MC], ['kiem-tra', CC], ['tham-dinh', CC], ['trinh-ky', LD], ['ky', LD], ['tra', MC]], ok: ['kiem-tra', 'tham-dinh'], bad: ['nhan', 'trinh-ky', 'ky', 'tra', 'khong-co'] },
+  { name: 'a clerk after signing', flow: [['nhan', MC], ['xet', CC], ['ky', LD], ['sau', CC]], ok: ['xet'], bad: ['ky', 'sau'] },
+  { name: 'no sign step', flow: [['nhan', MC], ['a', CC], ['b', CC]], ok: ['a', 'b'], bad: ['nhan'] },
+  { name: 'step not named', flow: [['nhan', MC], ['xet', CC], ['ky', LD]], ok: [undefined, null], bad: [] },
+]
+test('the branch hangs only off a clerk step before the sign step, on the shared cases', () => {
+  for (const { name, flow, ok, bad } of BRANCH_STEP_CASES) {
+    const steps = flowOf(...flow)
+    const stepSentence = (buoc) => flowErrors(steps, 'P1D', { vai: 'cong-chuc', so_gio: 1, ...(buoc === undefined ? {} : { buoc }) }).some((e) => e.startsWith('Nhánh xác minh: bước'))
+    for (const buoc of ok) assert.equal(stepSentence(buoc), false, `${name}: ${buoc}`)
+    for (const buoc of bad) assert.equal(stepSentence(buoc), true, `${name}: ${buoc}`)
+  }
+})

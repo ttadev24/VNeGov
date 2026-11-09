@@ -524,6 +524,23 @@ test('without an accepted branch the page\'s branch is kept, and loses a step th
   assert.equal(rows[0].applied.at(-1).after, null)
 })
 
+test('a branch over the verification deadline is refused at apply, and only when the page sends the deadline', async (t) => {
+  const { app, rows } = await setup(t)
+  const items = [...flowItems(), BRANCH]
+  const id = seed(rows, { items })
+  const apply = (context) => call(app, 'POST', `${BASE}/${id}/apply`, {
+    body: { items: accepted(items, { b1: { key: 'b1', action: 'edit', value: { ...BRANCH.value, so_gio: 31, buoc: 's2' } } }), context: { ...FLOW_CONTEXT, ...context } },
+  })
+  const over = await apply({ verificationTime: 'P5D' })
+  assert.equal(over.statusCode, 422)
+  assert.ok(over.json().errors.includes('Nhánh xác minh 31 giờ, tối đa 30 giờ (thời hạn khi xác minh 37.5 giờ, đường chính đã dùng 7.5 giờ)'), over.body)
+  assert.equal(rows[0].applied, null)
+  const free = await apply({})
+  assert.equal(free.statusCode, 200, free.body)
+  assert.equal(free.json().xacMinh.so_gio, 31)
+  assert.equal((await apply({ verificationTime: 5 })).statusCode, 400)
+})
+
 const FORM = [
   { id: 'hoTen', label: 'Họ tên', type: 'text', required: true },
   { id: 'ngaySinh', label: 'Ngày sinh', type: 'date', required: true },

@@ -622,6 +622,35 @@ test('flow-check reports the step count and the hours of a valid flow', async (t
   assert.equal(over.json().totalHours, 8)
 })
 
+test('flow-check counts the main line into the verification deadline and reports the branch hours', async (t) => {
+  const { call } = await app(t, ['designer'])
+  const check = (body) => call('POST', '/api/designer/flow-check', { flow: defaultFlow('P1D'), processingTime: 'P1D', xacMinh: { vai: 'cong-chuc', so_gio: 31 }, ...body })
+  const capped = (await check({ verificationTime: 'P5D' })).json()
+  assert.deepEqual([capped.branchHours, capped.branchLimitHours], [31, 37.5])
+  assert.ok(capped.errors.includes('Nhánh xác minh 31 giờ, tối đa 30 giờ (thời hạn khi xác minh 37.5 giờ, đường chính đã dùng 7.5 giờ)'), capped.errors.join('\n'))
+  assert.equal(capped.rules.at(-1).id, 'branch-hours')
+  assert.equal(capped.rules.at(-1).ok, false)
+  const free = (await check({})).json()
+  assert.deepEqual([free.errors, free.branchHours, free.branchLimitHours], [[], 31, null])
+  assert.ok(!free.rules.some((r) => r.id === 'branch-hours'))
+  assert.equal((await check({ xacMinh: { vai: 'cong-chuc', so_gio: 'x' } })).json().branchHours, null)
+  const long = await check({ verificationTime: 'P'.repeat(201) })
+  assert.equal(long.statusCode, 400)
+  assert.deepEqual(long.json().errors, ['Mỗi chuỗi tối đa 200 ký tự'])
+})
+
+test('publish refuses a branch over the verification deadline, while saving the draft still works', async (t) => {
+  const { call, events, deployments } = await app(t, ['designer'])
+  const draft = service({ identifier: '9.000003', 'x:verificationTime': 'P5D', 'x:xacMinh': { vai: 'cong-chuc', so_gio: 31 } })
+  const saved = await call('PUT', '/api/designer/services/9.000003?new=1', draft)
+  assert.equal(saved.statusCode, 200, saved.body)
+  const res = await call('POST', '/api/designer/services/9.000003/publish')
+  assert.equal(res.statusCode, 400)
+  assert.ok(res.json().errors.includes('Nhánh xác minh 31 giờ, tối đa 30 giờ (thời hạn khi xác minh 37.5 giờ, đường chính đã dùng 7.5 giờ)'), res.body)
+  assert.deepEqual(events.map((e) => e.kind), ['tu-choi'])
+  assert.equal(deployments.length, 0)
+})
+
 test('flow-check answers a fixed status for each class of garbage input', async (t) => {
   const { call } = await app(t, ['designer'])
   const status = async (body) => (await call('POST', '/api/designer/flow-check', body)).statusCode
@@ -635,7 +664,8 @@ test('flow-check answers a fixed status for each class of garbage input', async 
   // Objects with junk inside are answered with errors, never refused or thrown.
   const junk = [{}, { flow: null }, { flow: 5, processingTime: {} }, { flow: { length: 3 } }, { flow: [[[[[[[[[[1]]]]]]]]]] },
     { flow: [null, 1, 'a', [], { ma: {}, ten: [], vai: {}, so_gio: {} }, { so_gio: Infinity }], processingTime: ['PT8H'], xacMinh: 'bad' },
-    { flow: FLOW_8H, processingTime: 'PT8H', xacMinh: { vai: {}, so_gio: [], buoc: { a: 1 } } }]
+    { flow: FLOW_8H, processingTime: 'PT8H', xacMinh: { vai: {}, so_gio: [], buoc: { a: 1 } } },
+    { flow: FLOW_8H, processingTime: 'PT8H', xacMinh: 'bad', verificationTime: 'P5D' }, { flow: FLOW_8H, processingTime: 'PT8H', verificationTime: ['P5D'] }]
   for (const body of junk) assert.equal(await status(body), 200, JSON.stringify(body))
   // Wrong content type and a body over the 32 KB limit never reach the handler.
   assert.equal(await status('x'), 415)
