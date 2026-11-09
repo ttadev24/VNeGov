@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BO_NO_FLOW } from './roles.js'
-import { draftSummary, listCard, zeroFeeWarning, previewProgress } from './phonePreview.js'
+import { draftDocuments, draftSummary, listCard, zeroFeeWarning, previewProgress } from './phonePreview.js'
 import { start } from './flowSim.js'
 import { stepKeys } from './flowOps.js'
 
@@ -55,6 +55,13 @@ test('draftSummary: trims the code and the name, and drops documents with no nam
   assert.equal(got.code, '1.0')
   assert.equal(got.name, 'Cấp giấy')
   assert.deepEqual(got.documentsRequired, [{ name: 'Tờ khai' }])
+})
+
+test('draftDocuments: the named documents with their names trimmed, as both screens show them', () => {
+  const s = { documentsRequired: [{ name: '  Tờ khai ', required: true }, { name: '   ' }, null, { name: 'CCCD  ', required: false }] }
+  assert.deepEqual(draftDocuments(s), [{ name: 'Tờ khai', required: true }, { name: 'CCCD', required: false }])
+  assert.deepEqual(draftDocuments({ documentsRequired: 'x' }), [])
+  assert.equal(listCard({ ...s, identifier: '1.0', name: 'A' }).documents, 'Giấy tờ: Tờ khai; CCCD')
 })
 
 test('draftSummary: a draft of the wrong shape gives empty text, not a throw', () => {

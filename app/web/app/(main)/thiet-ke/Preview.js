@@ -23,7 +23,7 @@ import StepPath from '../../../components/StepPath.js'
 import { CertificateSample } from './CertificateSample.js'
 import { domainOf } from '../../../lib/helpers.js'
 import { fieldsAsForm } from '../../../lib/workshop.js'
-import { listCard, previewProgress, zeroFeeWarning } from '../../../lib/phonePreview.js'
+import { draftDocuments, listCard, previewProgress, zeroFeeWarning } from '../../../lib/phonePreview.js'
 
 const noop = () => {}
 const SCREENS = [{ id: 'danh-sach', label: 'Danh sách' }, { id: 'nop-ho-so', label: 'Nộp hồ sơ' }]
@@ -84,7 +84,7 @@ function ListScreen({ s }) {
 function FilingScreen({ s, areas, readOnly }) {
   const name = listCard(s).name
   const { form, fileFields } = fieldsAsForm(s['x:fields'])
-  const documents = (Array.isArray(s.documentsRequired) ? s.documentsRequired : []).filter((d) => typeof d?.name === 'string' && d.name.trim() !== '')
+  const documents = draftDocuments(s)
   const { progress, problem } = previewProgress(s, { readOnly })
   return (
     <div className="sheet" data-domain={domainOf(s.identifier, s.name)}>
@@ -113,7 +113,7 @@ function FilingScreen({ s, areas, readOnly }) {
         <p className="is-empty">Chưa có giấy tờ nào</p>
       ) : (
         <ul className="phone-docs">
-          {documents.map((d, i) => <li key={i}>{d.name.trim()}{d.required === true && <span className="req">*</span>}</li>)}
+          {documents.map((d, i) => <li key={i}>{d.name}{d.required === true && <span className="req">*</span>}</li>)}
         </ul>
       )}
       <p className="phone-label">Sau khi nộp, hồ sơ đi qua các bước</p>

@@ -24,12 +24,17 @@ import { vnNumber } from './reader.js'
 
 const text = (v) => (typeof v === 'string' ? v.trim() : '')
 
+/** The documents a draft names, each name trimmed: the list card and the «Nộp hồ sơ» screen show the same words. */
+export const draftDocuments = (s) => (Array.isArray(s.documentsRequired) ? s.documentsRequired : [])
+  .filter((d) => text(d?.name) !== '').map((d) => ({ ...d, name: text(d.name) }))
+
 // Same as app/server/catalog.js serviceSummary: change both together. SUMMARY_CASES in both test files hold them to the
-// same answers. A draft may hold anything until it is checked, so a nameless document is dropped here, as the frame did.
+// same answers. A draft may hold anything until it is checked, so a nameless document is dropped here and the other
+// names are trimmed, as the «Nộp hồ sơ» screen shows them.
 export const draftSummary = (s) => ({
   code: text(s.identifier),
   name: text(s.name),
-  documentsRequired: (Array.isArray(s.documentsRequired) ? s.documentsRequired : []).filter((d) => text(d?.name) !== ''),
+  documentsRequired: draftDocuments(s),
   // A cleared fee field leaves '' or NaN in the draft; the citizen would never get that from a published service.
   price: Number.isFinite(s.offers?.price) ? s.offers.price : null,
   processingTime: s.processingTime ?? null,
