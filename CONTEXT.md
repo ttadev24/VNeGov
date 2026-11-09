@@ -38,9 +38,24 @@ _Tránh_: người dùng ẩn danh, tài khoản dùng thử
 **Dữ liệu thử**:
 Hồ sơ và giấy do **Khách** tạo; mang nhãn "DỮ LIỆU THỬ" và bị dọn khi **Khách** hết hạn.
 
+**Yêu cầu hỗ trợ**:
+Yêu cầu người dân gửi để cán bộ Một cửa hỗ trợ trực tiếp, kèm đoạn hội thoại, phường và số gọi lại (tùy chọn).
+_Tránh_: yêu cầu gọi lại, ticket
+
+**Câu hỏi chuyển đến**:
+Câu trợ lý chưa có căn cứ trả lời, hệ thống tự chuyển cho cán bộ; không có người gửi. Khác **Yêu cầu hỗ trợ**.
+
+**Mã theo dõi**:
+Chuỗi ngẫu nhiên không đoán được, server cấp khi gửi **Yêu cầu hỗ trợ**; người chưa đăng nhập dùng nó để xem trạng thái.
+
+**Chế độ người cao tuổi**:
+Cách hiển thị riêng cho ba luồng của người dân (Hỏi đáp, Tạo hồ sơ, Hồ sơ của tôi): chữ lớn, mỗi màn hình một việc; bật theo từng máy.
+_Tránh_: giao diện người già
+
 ## Quan hệ
 
 - Một **Khách** tạo tối đa một số hồ sơ có giới hạn; mọi hồ sơ đó là **Dữ liệu thử**.
+- Một **Yêu cầu hỗ trợ** thuộc về một phường (hoặc chưa có phường) và chỉ cán bộ Một cửa của phường đó thấy; người gửi chưa đăng nhập chỉ xem trạng thái bằng **Mã theo dõi**.
 - Hồ sơ của **Tài khoản thử** là dữ liệu bình thường, không phải **Dữ liệu thử**.
 
 ## Ví dụ hội thoại
