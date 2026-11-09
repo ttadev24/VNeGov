@@ -22,7 +22,7 @@ import { useEffect, useReducer, useRef, useState } from 'react'
 import { api, apiStream } from '../../../lib/api.js'
 import {
   QUOTE, READER_IDLE, branchDefault, branchSteps, confirm, docType, dropStaleBranch, excerptRef, guessKind, itemAtLine, keptFlow,
-  litLines, overLimit, readerHttpMessage, readerReducer, reject, totalHours,
+  litLines, overLimit, readerHttpMessage, readerReducer, reject, totalHours, undo,
 } from '../../../lib/reader.js'
 import { BranchCard, StepCard } from './ReaderCards.js'
 import SourceText from './SourceText.js'
@@ -33,6 +33,7 @@ const UNIT = { flow: 'bước', form: 'trường' }
 const NOTHING = new Set()
 const SKELETONS = [1, 2, 3]
 const CUT = 'Kết nối bị ngắt trước khi đọc xong. Hãy thử lại.'
+const BRANCH_BACK = 'Nhánh xác minh trở lại chưa xác nhận vì bước gắn nhánh đã bị bỏ hoặc không còn là Công chức'
 const TABS = [['text', 'Văn bản'], ['result', 'Kết quả']]
 
 // Back to the drop phase; the shared reducer has no such event because only this screen needs it.
@@ -163,6 +164,8 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
   // A card picked from a lit source line is focused once the result pane is shown. State, not a ref: picking the card
   // that is already selected changes nothing else, and the focus must still happen.
   const [focusKey, setFocusKey] = useState(null)
+  // Said once in the polite line after a decision undid something the person did not touch.
+  const [notice, setNotice] = useState('')
   // Each reading gets a number; lines of a reading that was replaced or stopped are dropped.
   const run = useRef({ id: 0, controller: null })
 
@@ -203,6 +206,7 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
     setDecisions({})
     setSelected(null)
     setEditing(null)
+    setNotice('')
   }
 
   function choose(next) {
@@ -273,8 +277,13 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
   const lit = picked ? litLines(picked) : NOTHING
 
   // Cards are decided only once the reading is done; until then an item can still be replaced. A kept branch whose
-  // step went away is undone in the same change, so it never reaches /apply.
-  const decide = (change) => setDecisions((d) => dropStaleBranch(state.items, change(d)))
+  // step went away is undone in the same change, so it never reaches /apply, and the polite line says so.
+  const decide = (change) => {
+    const asked = change(decisions)
+    const next = dropStaleBranch(state.items, asked)
+    setNotice(Object.keys(asked).some((key) => !(key in next)) ? BRANCH_BACK : '')
+    setDecisions(next)
+  }
   const handlersOf = (item) => {
     const settle = (value) => decide((d) => confirm(item, d, value))
     return {
@@ -283,7 +292,7 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
       onConfirm: settle,
       onEdit: settle,
       onReject: () => decide((d) => reject(item.key, d)),
-      onUndo: () => decide(({ [item.key]: _, ...rest }) => rest),
+      onUndo: () => decide((d) => undo(item.key, d)),
     }
   }
   function pick(n) {
@@ -315,8 +324,8 @@ export default function DocReader({ kind: initialKind, code, context, onClose })
         <Drop kind={kind} setKind={setKind} file={file} choose={choose} error={pickError || state.error?.message || ''} onRead={read} zone={zone} />
       ) : (
         <div className="reader-split" data-tab={tab}>
-          {/* Outside the panes, so a card is still announced while its pane is hidden on a narrow screen. */}
-          <span className="sr-only" aria-live="polite">{state.status === 'reading' ? latest : ''}</span>
+          {/* Outside the panes, so a card or a notice is still announced while its pane is hidden on a narrow screen. */}
+          <span className="sr-only" aria-live="polite">{state.status === 'reading' ? latest : notice}</span>
           <Tabs tab={tab} setTab={setTab} />
           <div id="reader-pane-text" className="reader-pane" data-pane="text" role="region" aria-label="Văn bản gốc">
             {state.lines.length

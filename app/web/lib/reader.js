@@ -79,7 +79,13 @@ export function confirm(item, decisions, value = item.value) {
   return { ...decisions, [item.key]: { action: same(value, item.value) ? 'accept' : 'edit', value } }
 }
 
-export const reject = (key, decisions) => ({ ...decisions, [key]: { action: 'reject' } })
+// The decision before the drop rides along, so "Hoàn tác" gives back a correction instead of the AI value.
+export const reject = (key, decisions) => ({ ...decisions, [key]: { action: 'reject', ...(decisions[key] ? { was: decisions[key] } : {}) } })
+
+export function undo(key, decisions) {
+  const { [key]: current, ...rest } = decisions
+  return current?.was ? { ...rest, [key]: current.was } : rest
+}
 
 export const suggestedValue = (item, flag) => ({ ...item.value, ...flag.suggest })
 
@@ -153,6 +159,17 @@ export function excerptRef(span, lines) {
 }
 
 export const isHalfHours = (n) => Number.isFinite(n) && n >= 0 && Number.isInteger(n * 2)
+
+/** Why a value may not be confirmed as it stands, or null: /apply refuses hours that are not a multiple of 0.5. */
+export const confirmBlock = (item, value = item.value) =>
+  'so_gio' in value && !isHalfHours(value.so_gio) ? 'Số giờ phải là bội của 0,5; bấm Dùng giá trị đề xuất hoặc Sửa' : null
+
+// Same test as the server's hasExpression: invisible characters between "$" and "{" do not hide it.
+export function nameProblem(name) {
+  const text = String(name ?? '')
+  if (!text.trim()) return 'Nhập tên bước'
+  return /[$#]\{/.test(text.replace(/[\p{Cc}\p{Cf}]/gu, '')) ? 'Tên bước không được chứa "${" hoặc "#{"' : null
+}
 
 // The branch hangs off a Công chức step; the role that counts is the one the person left, not the one the AI read.
 export const branchSteps = (items, decisions) => items

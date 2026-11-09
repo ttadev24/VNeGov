@@ -20,9 +20,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  DOCX, QUOTE, READER_IDLE, applyBody, branchDefault, branchSteps, bulkConfirmable, canApply, confirm, confirmClean, docType,
-  dropStaleBranch, excerptRef, guessKind, isHalfHours, itemAtLine, keptFlow, litLines, nextKey, overLimit, readerHttpMessage,
-  readerReducer, reject, suggestedValue, totalHours,
+  DOCX, QUOTE, READER_IDLE, applyBody, branchDefault, branchSteps, bulkConfirmable, canApply, confirm, confirmBlock, confirmClean,
+  docType, dropStaleBranch, excerptRef, guessKind, isHalfHours, itemAtLine, keptFlow, litLines, nameProblem, nextKey, overLimit,
+  readerHttpMessage, readerReducer, reject, suggestedValue, totalHours, undo,
 } from './reader.js'
 
 const step = (n, extra = {}) => ({
@@ -269,4 +269,30 @@ test('dropStaleBranch clears a branch decision whose step is gone or no longer C
 test('isHalfHours accepts zero and multiples of 0.5 only', () => {
   for (const ok of [0, 0.5, 1, 7.5]) assert.equal(isHalfHours(ok), true)
   for (const bad of [-0.5, 3.75, Number.NaN, Infinity]) assert.equal(isHalfHours(bad), false)
+})
+
+test('undoing a drop gives back the decision made before it, edits included', () => {
+  const item = step(6)
+  const edited = confirm(item, {}, { ...item.value, ten: 'Thẩm tra' })
+  const dropped = reject('s6', edited)
+  assert.equal(dropped.s6.action, 'reject')
+  assert.deepEqual(undo('s6', dropped), edited)
+  assert.deepEqual(undo('s2', reject('s2', edited)), edited, 'a drop of an undecided card undoes to undecided')
+  assert.deepEqual(applyBody({ items: [item], decisions: dropped, context: {} }).items, [{ key: 's6', action: 'reject' }])
+})
+
+test('confirmBlock refuses hours that are not a multiple of 0.5, also when suggested', () => {
+  assert.equal(confirmBlock(step(1)), null)
+  const half = step(2, { value: { ten: 'Thẩm định', vai: 'cong-chuc', so_gio: 3.75 } })
+  assert.match(confirmBlock(half), /bội của 0,5/)
+  const flag = { code: 'hours-mismatch', message: 'Văn bản ghi 3,75 giờ', suggest: { so_gio: 3.75 } }
+  assert.match(confirmBlock(step(3), suggestedValue(step(3), flag)), /bội của 0,5/)
+  assert.equal(confirmBlock({ key: 'f1', kind: 'field', value: { label: 'Họ tên' } }), null, 'fields have no hours')
+})
+
+test('nameProblem asks for a name and refuses an expression, as the server does', () => {
+  assert.equal(nameProblem('Tiếp nhận'), null)
+  assert.equal(nameProblem('  '), 'Nhập tên bước')
+  assert.match(nameProblem('Bước ${process.exit()}'), /\$\{/)
+  assert.match(nameProblem('Bước #\u200b{x}'), /#\{/, 'invisible characters do not hide it')
 })
