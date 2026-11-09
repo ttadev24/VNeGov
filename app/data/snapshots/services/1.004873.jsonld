@@ -1,0 +1,53 @@
+{
+  "@type": "GovernmentService",
+  "identifier": "1.004873",
+  "name": "Cấp Giấy xác nhận tình trạng hôn nhân",
+  "serviceType": "Hộ tịch",
+  "provider": "UBND cấp xã",
+  "offers": {
+    "@type": "Offer",
+    "price": 4000,
+    "priceCurrency": "VND",
+    "description": "4.000 đồng/bản khi nộp trực tiếp hoặc qua bưu chính (Nghị quyết 18/2026/NQ-HĐND Điều 1; Phụ lục, mục I.7). Miễn cho trẻ em, hộ nghèo, người cao tuổi, người khuyết tật, người thuộc gia đình có công với cách mạng, đồng bào dân tộc thiểu số ở xã có điều kiện kinh tế - xã hội đặc biệt khó khăn (Điều 3 khoản 2)."
+  },
+  "processingTime": "P3D",
+  "x:processingTimeNote": "03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ (Nghị định 123/2015/NĐ-CP Điều 22 khoản 3); trường hợp phải xác minh thì thời gian gửi văn bản yêu cầu và trả lời kết quả không tính vào thời hạn (Nghị định 123/2015/NĐ-CP Điều 3 khoản 4).",
+  "documentsRequired": [
+    {
+      "name": "Tờ khai cấp Giấy xác nhận tình trạng hôn nhân theo mẫu",
+      "required": true
+    },
+    {
+      "name": "Giấy tờ tùy thân (xuất trình bản chính hoặc cung cấp số định danh cá nhân): Hộ chiếu, Thẻ căn cước công dân, Thẻ căn cước, Giấy chứng nhận căn cước hoặc giấy tờ khác có dán ảnh và thông tin cá nhân do cơ quan có thẩm quyền cấp, còn giá trị sử dụng",
+      "required": true
+    },
+    {
+      "name": "Giấy tờ có giá trị chứng minh thông tin về cư trú (Thẻ Căn cước công dân, Giấy xác nhận thông tin về cư trú, Giấy thông báo số định danh cá nhân và thông tin công dân trong Cơ sở dữ liệu quốc gia về dân cư), chỉ khi không khai thác được thông tin cư trú trong Cơ sở dữ liệu quốc gia về dân cư (Nghị định 104/2022/NĐ-CP Điều 14 khoản 3, 4)",
+      "required": false
+    },
+    {
+      "name": "Giấy xác nhận tình trạng hôn nhân đã được cấp trước đó, nếu yêu cầu cấp lại",
+      "required": false
+    },
+    {
+      "name": "Văn bản ủy quyền, nếu ủy quyền cho người khác thực hiện; văn bản phải được chứng thực, trừ khi người được ủy quyền là ông, bà, cha, mẹ, con, vợ, chồng, anh, chị, em ruột của người ủy quyền (Thông tư 04/2020/TT-BTP Điều 2 khoản 1)",
+      "required": false
+    }
+  ],
+  "legislation": [
+    "nd-123-2015/dieu-21",
+    "nd-123-2015/dieu-22",
+    "nd-123-2015/dieu-23",
+    "nd-123-2015/dieu-2",
+    "nd-123-2015/dieu-3",
+    "luat-hon-nhan-gia-dinh-2014/dieu-8",
+    "nd-120-2025/dieu-5",
+    "nq-18-2026-hdnd-hcm/dieu-1",
+    "nq-18-2026-hdnd-hcm/dieu-3",
+    "nq-18-2026-hdnd-hcm/phu-luc",
+    "nd-104-2022/dieu-14",
+    "tt-04-2020-btp/dieu-2"
+  ],
+  "x:jurisdiction": "noi-cu-tru",
+  "dcterms:source": "https://vpcp.dichvucong.gov.vn/p/home/dvc-tthc-thu-tuc-hanh-chinh-chi-tiet.html?ma_thu_tuc=6807"
+}
