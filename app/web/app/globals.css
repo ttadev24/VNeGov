@@ -444,8 +444,10 @@ summary { cursor: pointer; }
 /* --screens-h: the screen buttons above the frame, taken off its height so the whole phone still fits the screen. */
 .workshop-col { --screens-h: 2.75rem; }
 .phone-screens { display: flex; width: min(100%, 360px); margin-inline: auto; background: var(--ink-800); border-radius: var(--radius-hero) var(--radius-hero) 0 0; padding-inline: 8px; }
-.phone-screens button { flex: 1; min-height: var(--screens-h); padding: 0 0.75rem; background: none; border: 0; color: var(--card); font-weight: 600; cursor: pointer; transition: box-shadow var(--base) var(--ease); }
-.phone-screens button[aria-pressed='true'] { box-shadow: inset 0 -3px 0 var(--card); }
+.phone-screens button { flex: 1; min-height: var(--screens-h); padding: 0 0.75rem; background: none; border: 0; color: var(--card); font-weight: 600; cursor: pointer; }
+/* On the label, not the bar's edge: an edge line would merge with the white screen right under the bar. */
+.phone-screens button[aria-pressed='true'] { text-decoration: underline 3px var(--card); text-underline-offset: 0.3em; }
+@media (forced-colors: active) { .phone-screens button[aria-pressed='true'] { border-bottom: 3px solid ButtonText; } }
 /* The page's blue ring is too faint on the dark bar. */
 .phone-screens button:focus-visible { outline: 3px solid var(--card); outline-offset: -7px; border-radius: 10px; }
 .phone-frame { width: min(100%, 360px); max-height: calc(100dvh - var(--reader-offset) - 6rem); overflow-y: auto; margin-inline: auto; padding: 1.25rem 1rem; background: var(--card); border: 8px solid var(--ink-800); border-radius: var(--radius-hero); overflow-wrap: anywhere; }
