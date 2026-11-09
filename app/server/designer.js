@@ -67,13 +67,23 @@ export function fieldErrors(fields, issuesCertificate, stepCodes) {
   return errors
 }
 
+/** The rules for the code, the name and the validity months, shared with the certificate preview so they cannot drift apart. Each is a Vietnamese message or null. */
+export function basicProblems({ identifier, name, months }) {
+  return {
+    identifier: typeof identifier === 'string' && CODE.test(identifier) ? null : 'Mã thủ tục chỉ gồm chữ thường, số, dấu chấm, gạch ngang (3–40 ký tự)',
+    name: text(name, 5, 200) ? null : 'Tên thủ tục cần từ 5 đến 200 ký tự',
+    months: Number.isInteger(months) && months >= 1 && months <= 120 ? null : 'Thời hạn của giấy phải từ 1 đến 120 tháng',
+  }
+}
+
 /** Vietnamese messages, one per problem; empty when the service can be published. existingCodes excludes the service itself when it is being edited. */
 export function validateService(draft, existingCodes, articleIds) {
   const s = draft ?? {}
   const errors = []
-  if (!CODE.test(s.identifier ?? '')) errors.push('Mã thủ tục chỉ gồm chữ thường, số, dấu chấm, gạch ngang (3–40 ký tự)')
+  const basics = basicProblems({ identifier: s.identifier, name: s.name, months: s['x:certificateValidityMonths'] })
+  if (basics.identifier) errors.push(basics.identifier)
   else if (existingCodes.includes(s.identifier)) errors.push(`Mã thủ tục ${s.identifier} đã tồn tại`)
-  if (!text(s.name, 5, 200)) errors.push('Tên thủ tục cần từ 5 đến 200 ký tự')
+  if (basics.name) errors.push(basics.name)
   if (!Array.isArray(s.documentsRequired) || !s.documentsRequired.some((d) => d?.required && text(d.name, 1, 1000))) {
     errors.push('Cần ít nhất một giấy tờ bắt buộc')
   }
@@ -88,10 +98,7 @@ export function validateService(draft, existingCodes, articleIds) {
   if (s['x:verificationTime'] !== undefined && hoursOf(s['x:verificationTime']) === null) errors.push('Thời hạn khi xác minh phải theo ISO 8601 quy ra giờ được, ví dụ P5D')
   if (!Number.isSafeInteger(s.offers?.price) || s.offers.price < 0) errors.push('Lệ phí phải là số nguyên không âm')
   if (!text(s.offers?.description, 1, 2000)) errors.push('Thiếu mô tả lệ phí (tối đa 2000 ký tự)')
-  if (s['x:issuesCertificate'] === true) {
-    const months = s['x:certificateValidityMonths']
-    if (!Number.isInteger(months) || months < 1 || months > 120) errors.push('Thời hạn của giấy phải từ 1 đến 120 tháng')
-  }
+  if (s['x:issuesCertificate'] === true && basics.months) errors.push(basics.months)
   return errors
 }
 

@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { HttpError, refuse } from '../forms.js'
-import { designerOnly, CODE, JURISDICTIONS } from '../designer.js'
+import { designerOnly, basicProblems, CODE, JURISDICTIONS } from '../designer.js'
 import { previewCertificate } from '../issuing.js'
 import { LOCKED_FIELDS, citationStatus, defaultFlow, hoursOf, flowErrors, flowRules } from '../layers.js'
 
@@ -143,11 +143,8 @@ export default async function designerRoutes(app, { gw, bffToken, store }) {
   }, async (req, reply) => {
     if (!isRecord(req.body)) throw refuse(['Thân yêu cầu phải là một đối tượng'], 'Chưa dựng được giấy mẫu')
     const { name, identifier, 'x:certificateValidityMonths': months } = req.body
-    const errors = []
-    // Same rules as validateService, which gates publishing.
-    if (typeof identifier !== 'string' || !CODE.test(identifier)) errors.push('Mã thủ tục chỉ gồm chữ thường, số, dấu chấm, gạch ngang (3–40 ký tự)')
-    if (typeof name !== 'string' || name.trim().length < 5 || name.length > 200) errors.push('Tên thủ tục cần từ 5 đến 200 ký tự')
-    if (!Number.isInteger(months) || months < 1 || months > 120) errors.push('Thời hạn của giấy phải từ 1 đến 120 tháng')
+    // The rules validateService applies at publish.
+    const errors = Object.values(basicProblems({ identifier, name, months })).filter(Boolean)
     if (errors.length) throw refuse(errors, 'Chưa dựng được giấy mẫu')
     const bytes = await previewCertificate({ name, identifier, months })
     // nosniff like /api/files in routes/documents.js; inline (not attachment) because the page opens the sample in a tab.
