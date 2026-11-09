@@ -36,6 +36,7 @@ import { WorkshopFooter } from './WorkshopFooter.js'
 import { PublishResult } from './PublishResult.js'
 import { WardMap } from './WardMap.js'
 import { TryRun } from './TryRun.js'
+import { BO_WORKSHOP_BANNER, workshopAccess } from '../../../lib/roles.js'
 
 const STATUS = { 'xuat-ban': 'Đã xuất bản', nhap: 'Bản nháp' }
 const LOOKUP_MS = 20000
@@ -80,6 +81,8 @@ export default function DesignerPage() {
   // An apply answers after an await: it merges into the draft as it is then, not as it was when the request left.
   const latest = useRef({ s, isNew, reading })
   useLayoutEffect(() => { latest.current = { s, isNew, reading } })
+  // The Bộ role reads and tries; the server refuses its writes, so the buttons that write are not drawn.
+  const readOnly = workshopAccess(kc.tokenParsed?.realm_access?.roles) === 'bo'
   const { busy, error, run: track } = useBusy((e) => {
     setErrors(e.errors ?? [])
     setFailures((n) => n + 1)
@@ -542,6 +545,7 @@ export default function DesignerPage() {
   return (
     <section aria-labelledby="h-designer">
       <h2 id="h-designer" ref={heading} tabIndex={-1}>Thiết kế thủ tục</h2>
+      {readOnly && <p className="role-banner"><span aria-hidden="true">i </span>{BO_WORKSHOP_BANNER}</p>}
       {!kc.authenticated ? (
         <p>Đăng nhập bằng tài khoản quản trị quy trình. <button type="button" className="link" onClick={() => login(`${location.pathname}${location.search}`)}>Đăng nhập</button></p>
       ) : (
@@ -615,14 +619,14 @@ export default function DesignerPage() {
                     }
                     flow={
                       <>
-                        <ReadButton kind="flow" s={s} open={reading} setOpen={openReader} />
+                        {!readOnly && <ReadButton kind="flow" s={s} open={reading} setOpen={openReader} />}
                         {applied?.kind === 'flow' && <Applied applied={applied} box={appliedBox} />}
                         <Provenance readings={readings} />
                       </>
                     }
                     form={
                       <>
-                        <ReadButton kind="form" s={s} open={reading} setOpen={openReader} />
+                        {!readOnly && <ReadButton kind="form" s={s} open={reading} setOpen={openReader} />}
                         {applied?.kind === 'form' && <Applied applied={applied} box={appliedBox} />}
                         {!readings.error && provenanceOf(readings.rows, 'form') && <div className="reader-provenance"><MadeFrom rows={readings.rows} kind="form" /></div>}
                       </>
@@ -747,7 +751,7 @@ export default function DesignerPage() {
                   />
                 }
                 preview={<PreviewColumn s={s} />}
-                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} checkKey={checkKey} areas={areas} trying={trying} openTry={openTry} mapOpen={mapOpen} setMapOpen={setMapOpen}
+                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} checkKey={checkKey} areas={areas} trying={trying} openTry={openTry} mapOpen={mapOpen} setMapOpen={setMapOpen} readOnly={readOnly}
                   lookup={{ question: lookupQuestion(asking, asked), go: lookupGo }} />}
               />
             </form>

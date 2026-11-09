@@ -170,6 +170,8 @@ main > * { animation: rise 320ms var(--ease) both; }
 .error { background: var(--danger-bg); color: #7f1d1d; border-radius: var(--r); padding: 0.75rem 1rem; margin: 0.75rem 0; }
 .error p, .error ul { margin: 0.25rem 0; }
 .status { color: var(--ink-soft); }
+/* DESIGN.md .role-banner: why the Bộ role sees no writing buttons in the Xưởng and the Kho; not a live region. */
+.role-banner { margin: 0 0 1rem; padding: 0.75rem 1rem; background: var(--info-50); color: var(--info-700); border-radius: var(--radius-card); }
 .lead { color: var(--ink-soft); max-width: 42rem; margin: 0 0 1.25rem; }
 .hint { color: var(--ok); font-size: 0.85rem; }
 
