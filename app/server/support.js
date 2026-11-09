@@ -54,4 +54,29 @@ export function cleanConversation(text) {
 }
 
 // What anyone holding the code may see: never the conversation, the number or who sent it. The route fills wardName.
+/**
+ * Every 5 minutes (see startGuestSweeper): a number goes when its request is done or a day old, the row a month after it was done.
+ * The two steps are independent, so one failing does not hold the other back; the first failure is raised at the end for the log.
+ */
+export async function sweepSupport({ gw, bffToken, now = new Date() }) {
+  const svc = await bffToken()
+  const before = (ms) => new Date(now.getTime() - ms).toISOString()
+  const table = '/data/support_requests'
+  let failure
+  let phonesCleared = 0
+  let rowsDeleted = 0
+  try {
+    phonesCleared = (await gw(svc, `${table}?phone=not.is.null&or=(status.eq.xong,created_at.lt.${before(SUPPORT_PHONE_MS)})`, { method: 'PATCH', body: { phone: null }, prefer: 'return=representation' })).length
+  } catch (e) {
+    failure = e
+  }
+  try {
+    rowsDeleted = (await gw(svc, `${table}?done_at=lt.${before(SUPPORT_KEEP_MS)}`, { method: 'DELETE', prefer: 'return=representation' })).length
+  } catch (e) {
+    failure ??= e
+  }
+  if (failure) throw failure
+  return { phonesCleared, rowsDeleted }
+}
+
 export const publicStatus = (row) => ({ status: row.status, wardName: null, createdAt: row.created_at, acceptedAt: row.accepted_at, doneAt: row.done_at })

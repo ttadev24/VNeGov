@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { supportLimits, newTrackCode, TRACK_CODE, cleanPhone, cleanConversation, publicStatus, SUPPORT_PHONE_MS, SUPPORT_KEEP_MS } from './support.js'
+import { supportLimits, newTrackCode, TRACK_CODE, cleanPhone, cleanConversation, publicStatus, sweepSupport, SUPPORT_PHONE_MS, SUPPORT_KEEP_MS } from './support.js'
 
 test('supportLimits takes a positive integer from the environment, else 60', () => {
   assert.deepEqual(supportLimits({}), { perIpHour: 60 })
@@ -66,4 +66,32 @@ test('publicStatus names the status and the three times, and nothing else', () =
 test('a phone number lives a day and a finished row a month', () => {
   assert.equal(SUPPORT_PHONE_MS, 24 * 3600e3)
   assert.equal(SUPPORT_KEEP_MS, 30 * 24 * 3600e3)
+})
+
+const NOW = new Date('2026-11-10T12:00:00.000Z')
+function sweepGateway({ fail = {} } = {}) {
+  const calls = []
+  const gw = async (token, path, { method = 'GET', body, prefer } = {}) => {
+    calls.push({ token, method, path, body, prefer })
+    if (fail[method]) throw fail[method]
+    return method === 'PATCH' ? [{ id: 1 }, { id: 2 }] : [{ id: 3 }]
+  }
+  return { calls, gw }
+}
+
+test('the sweep clears numbers of finished or day-old requests and deletes rows finished a month ago', async () => {
+  const g = sweepGateway()
+  assert.deepEqual(await sweepSupport({ gw: g.gw, bffToken: async () => 'svc', now: NOW }), { phonesCleared: 2, rowsDeleted: 1 })
+  assert.deepEqual(g.calls.map((c) => [c.token, c.method, c.path, c.body]), [
+    ['svc', 'PATCH', '/data/support_requests?phone=not.is.null&or=(status.eq.xong,created_at.lt.2026-11-09T12:00:00.000Z)', { phone: null }],
+    ['svc', 'DELETE', '/data/support_requests?done_at=lt.2026-10-11T12:00:00.000Z', undefined],
+  ])
+  assert.ok(g.calls.every((c) => c.prefer === 'return=representation'), 'the answer carries the rows, so they can be counted')
+})
+
+test('a failing step does not stop the other, and the failure is raised at the end', async () => {
+  const boom = new Error('down')
+  const g = sweepGateway({ fail: { PATCH: boom } })
+  await assert.rejects(sweepSupport({ gw: g.gw, bffToken: async () => 'svc', now: NOW }), boom)
+  assert.deepEqual(g.calls.map((c) => c.method), ['PATCH', 'DELETE'])
 })

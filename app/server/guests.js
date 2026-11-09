@@ -107,6 +107,7 @@ const done404 = (e) => { if (e?.status !== 404) throw e }
 
 // One expired guest, in an order a failed run can resume (design mục 5): the user goes last, so the next run finds it again.
 async function sweepOne(user, { gw, bffToken, deleteFile }) {
+  if (!isGuest(user.username)) throw new Error(`${user.username} is not a guest`) // every delete below is keyed by this name
   const svc = await bffToken()
   const owner = { p: { owner: user.username } }
   for (const doc of await gw(svc, `/data/documents?owner=eq.${enc(user.username)}&select=id`)) {
@@ -126,12 +127,16 @@ async function sweepOne(user, { gw, bffToken, deleteFile }) {
     await gw(svc, `/workflow/history/historic-process-instances/${enc(pid)}`, { method: 'DELETE' }).catch(done404)
   }
   await gw(svc, '/data/rpc/purge_guest_requests', { method: 'POST', body: owner })
+  await gw(svc, `/data/support_requests?owner=eq.${enc(user.username)}`, { method: 'DELETE' }) // the conversation goes with the guest
 }
 
 // A guest that filed nothing in its first hour goes early: a few addresses could otherwise hold every place for a day.
 export const GUEST_IDLE_MS = 3600e3
+// A guest who only called an officer has still used the session: the officer keeps the request.
 async function filedNothing(user, { gw, bffToken }) {
-  return (await gw(await bffToken(), '/data/rpc/guest_requests', { method: 'POST', body: { p: { owner: user.username } } })).length === 0
+  const svc = await bffToken()
+  if ((await gw(svc, '/data/rpc/guest_requests', { method: 'POST', body: { p: { owner: user.username } } })).length) return false
+  return (await gw(svc, `/data/support_requests?owner=eq.${enc(user.username)}&select=id&limit=1`)).length === 0
 }
 
 export async function sweepGuests({ admin, gw, bffToken, deleteFile, now = new Date(), log }) {

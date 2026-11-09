@@ -32,7 +32,7 @@ import { startPackageTicker, startWorker, startGuestSweeper } from './workers.js
 import { createGuestAdmin, guestLimits, sweepGuests } from './guests.js'
 import guestRoutes from './routes/guest.js'
 import supportRoutes from './routes/support.js'
-import { supportLimits } from './support.js'
+import { supportLimits, sweepSupport } from './support.js'
 import { issueHandler, issueSteps } from './issuing.js'
 import { createDocumentSigner } from './docSigning.js'
 import { aiNotesHandler } from './notes.js'
@@ -197,5 +197,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
   }
   startPackageTicker(app.packageStore, app.packageSources, app.log, { renew })
+  startGuestSweeper(() => sweepSupport({ gw: platform.gw, bffToken: platform.bffToken }), app.log, { label: 'support sweep failed' })
   if (app.guestAdmin) startGuestSweeper(() => sweepGuests({ admin: app.guestAdmin, gw: platform.gw, bffToken: platform.bffToken, deleteFile: platform.deleteFile, log: app.log }), app.log)
 }
