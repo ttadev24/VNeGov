@@ -112,16 +112,29 @@ Trong mục **Thông tin người dân khai** bấm **Thêm trường** cho từ
 
 Ô **"Cấp giấy có mã QR"** thêm hai trường bắt buộc họ tên và ngày sinh người được cấp, và nhập số tháng giấy có giá trị (1–120). Chỉ bật khi kết quả của thủ tục là một giấy cấp ra (như xác nhận tình trạng hôn nhân); không bật cho chứng thực.
 
+Khi ô này bật, nút **Xem giấy mẫu** (ngay dưới ô số tháng) mở một bản PDF mẫu chưa ký, ghi rõ "BẢN XEM TRƯỚC", dựng từ tên, mã và số tháng đang nhập; người được cấp và phường là giá trị mẫu. Thủ tục chưa có lời văn riêng dùng **giấy kết quả tổng quát** ("GIẤY KẾT QUẢ GIẢI QUYẾT THỦ TỤC HÀNH CHÍNH"), chỉ nói Ủy ban nhân dân phường đã giải quyết thủ tục theo quyết định của người có thẩm quyền; chỉ 1.004873 có lời văn riêng. Trình duyệt chặn cửa sổ mới thì dùng liên kết **Mở giấy mẫu** hiện ngay sau đó. Nút nhờ máy chủ dựng nên cần đăng nhập vai `designer`; lỗi (thiếu mã, tên quá ngắn, số tháng ngoài 1–120) hiện dưới nút.
+
 ## Bước 5. Thủ tục: luồng xử lý, nhánh xác minh và ngân sách giờ
 
-Mục **Luồng xử lý** của cột Thủ tục hiện các bước thành các ô nối nhau bằng mũi tên: "Bước 1: Tiếp nhận (Một cửa), số giờ" và các bước sau. Thủ tục mới chưa có luồng: dòng "Lưu nháp để có các bước xử lý chia theo thời hạn giải quyết" nhắc bấm **Lưu nháp** một lần, sau đó thủ tục nhận luồng mặc định ba bước (tiếp nhận, thẩm định, ký). Ở mỗi bước sửa **số giờ** (bội của 0,5); chưa thêm, xoá hay đổi thứ tự bước bằng tay được (xem "Giới hạn").
+Mục **Luồng xử lý** của cột Thủ tục hiện các bước thành các ô nối nhau bằng mũi tên: "Bước 1: Tiếp nhận (Một cửa), số giờ" và các bước sau. Thủ tục mới chưa có luồng: dòng "Lưu nháp để có các bước xử lý chia theo thời hạn giải quyết" nhắc bấm **Lưu nháp** một lần, sau đó thủ tục nhận luồng mặc định ba bước (tiếp nhận, thẩm định, ký). Ở mỗi bước sửa **số giờ** (bội của 0,5).
+
+**Sửa các bước.** Mỗi bước là một hàng gồm "Bước N" (tên bước), **Vai** (Một cửa, Công chức, Lãnh đạo), **Số giờ** và ba nút ↑, ↓, **Xóa**:
+
+- **Thêm bước** (dưới danh sách) chèn "Bước mới" ngay trước bước Lãnh đạo cuối cùng, để luồng vẫn kết thúc bằng bước ký, rồi đưa con trỏ vào ô tên của nó. Luồng đã đủ 12 bước thì nút báo lý do và không thêm.
+- Đổi chỗ bằng ↑ ↓ hoặc kéo biểu tượng ⠿ ở đầu hàng. **Xóa** bỏ một bước; bước duy nhất của luồng thì không xóa được.
+- Đổi tên hay vai ngay trong hàng. Tên bước tối đa 80 ký tự và không chứa `${` hay `#{`.
+- **Mã bước** do hệ thống sinh một lần từ tên lúc thêm (bước mới có mã dạng `buoc-moi`, `buoc-moi-2`…) và **không đổi khi bạn đổi tên**: mã là danh tính của bước đối với nhánh xác minh và với hồ sơ đang chạy. Mã không hiện trên màn hình.
+- **Hoàn tác** (cạnh **Thêm bước**) lấy lại luồng ngay trước phép thêm, xóa, đổi chỗ hoặc đổi vai gần nhất; nó chỉ hiện khi bản nháp còn đúng như phép sửa đó để lại, nên không xóa mất một sửa đổi muộn hơn. Tên và số giờ gõ trong hàng không có Hoàn tác.
+- Mỗi phép sửa được đọc lên một lần ("Đã thêm bước 4: Bước mới.", "Đã xóa bước 2: …", "Đã chuyển bước «…» tới vị trí 3."). Lỗi của một bước ("Bước 2: …") hiện ngay dưới hàng của bước đó; lỗi chung của luồng hiện dưới danh sách.
+
+Luật hợp lệ của luồng không đổi (từ 3 đến 12 bước, bước đầu là Một cửa, có Công chức trước bước ký, bước Lãnh đạo cuối cùng ký…); trình sửa chỉ cho bạn sửa, còn rào chắn ở chân trang vẫn quyết định bản nháp có xuất bản được không. Thủ tục mới chưa lưu chưa có luồng nên chưa có hàng nào để sửa: bấm **Lưu nháp** một lần trước.
 
 **Nhánh xác minh** là tuỳ chọn. Đánh dấu **Có nhánh xác minh** để thêm một nhánh Công chức:
 
 - **Gắn vào bước:** chọn một bước Công chức trước bước ký ("Bước 2: Thẩm định"); để mặc định thì nhánh gắn vào "Bước Công chức đầu tiên (mặc định)".
 - **Số giờ xác minh:** số giờ riêng của nhánh.
 
-Bỏ đánh dấu thì nhánh ra khỏi bản nháp nhưng Xưởng giữ giờ và bước đã nhập cho tới khi lưu nháp hay đóng màn hình, nên đánh dấu lại là lấy được lại. Nếu bước nhánh đang gắn không còn là bước Công chức trước bước ký (do bạn đổi luồng hoặc áp dụng một tài liệu khác), nhánh vẫn ghi bước cũ kèm cảnh báo "không còn dùng được" cho tới khi bạn chọn bước khác, và không xuất bản được.
+Bỏ đánh dấu thì nhánh ra khỏi bản nháp nhưng Xưởng giữ giờ và bước đã nhập cho tới khi lưu nháp hay đóng màn hình, nên đánh dấu lại là lấy được lại. Khi một phép sửa tay (xóa bước, đổi vai bước, đổi chỗ) làm bước nhánh đang gắn không còn là bước Công chức trước bước ký, nhánh **tự quay về mặc định** (bước Công chức đầu tiên, giữ nguyên số giờ) và dòng trạng thái nói rõ vì sao; **Hoàn tác** đưa nó về. Nếu bước nhánh không còn dùng được vì lý do khác (áp dụng một tài liệu khác, sửa tệp), nhánh vẫn ghi bước cũ kèm cảnh báo "không còn dùng được" cho tới khi bạn chọn bước khác, và không xuất bản được.
 
 **Ngân sách giờ** là hai dòng, luôn kèm chữ và thanh:
 
@@ -139,6 +152,17 @@ Trạng thái các căn cứ vừa tra theo mã (có, chưa có trong kho, đã 
 ## Bước 7. Xem trước, lưu nháp và xuất bản
 
 **Người dân sẽ thấy:** cột (hoặc tab **Xem trước**) vẽ lại tên, mã, lệ phí, thời hạn, giấy tờ và các ô của tờ khai ngay khi bạn sửa, chỉ từ bản nháp đang mở; không gọi mạng và không nhận thao tác (chỉ để nhìn). Phần chưa có hiện chữ gợi ý ("Tên thủ tục", "Chưa có mã", "Chưa nhập phí", "Chưa có giấy tờ nào", "Tờ khai chưa có ô nào"). Lệ phí chưa nhập không bao giờ hiện "Miễn phí".
+
+Cột này cũng có nút **Xem giấy mẫu** khi thủ tục bật "Cấp giấy có mã QR", mở cùng bản PDF mẫu như ở Bước 4.
+
+**Chạy thử** (nút ở chân trang, ngay sau **Lưu nháp**; ẩn khi khung đọc tài liệu đang mở) cho bạn đi một hồ sơ mẫu qua luồng đang dựng trước khi xuất bản. Từ 1024px vùng chạy thử thay chỗ ba cột; dưới 1024px nó là tab thứ tư «Chạy thử». Từ trên xuống:
+
+1. Rào chắn: nếu luồng chưa qua, một khung nêu "Luồng này chưa qua rào chắn" kèm các lỗi (hoặc "Chưa có kết quả kiểm luồng"); vẫn chạy thử được.
+2. **Tờ khai mẫu**: các ô thật của tờ khai, điền sẵn giá trị mẫu (sửa được; không ảnh hưởng gì tới luồng).
+3. **Bước hiện tại**: tên bước, ai xử lý, ô **Giờ đã dùng** (bội của 0,5, có sẵn số giờ bước khai; nút **Dùng hết giờ** điền lại số đó) và các nút quyết định đúng như người xử lý vai đó thấy: "Chuyển bước tiếp theo", "Trả về bước trước", "Trả lại để bổ sung", "Từ chối", "Cần xác minh", "Đã xác minh", "Duyệt", "Đã trả kết quả". Trả lại để bổ sung dẫn tới một nước của người dân ("Người dân đã bổ sung", không tính giờ); bước cấp giấy hiện **Xem giấy mẫu** và **Tiếp tục**.
+4. **Các bước đã đi**, tổng giờ đã dùng so với thời hạn luật và so với số giờ các bước khai (kèm ", quá giờ bước" khi một bước đi quá giờ), rồi **Kết cục**.
+
+Kết cục chỉ là xanh khi hồ sơ được duyệt và dòng rào chắn đã qua; luồng chưa qua rào chắn hiện "(chỉ để xem, luồng chưa xuất bản được)". **Chạy lại từ đầu** bắt đầu lại; sửa luồng khi đang chạy thử cũng bắt đầu lại và nói "Luồng đã đổi; chạy thử bắt đầu lại từ bước đầu." **Đóng chạy thử** trả con trỏ về nút **Chạy thử**. Chạy thử chỉ là mô phỏng trong trình duyệt (xem "Giới hạn"); thủ tục chưa lưu lần nào chưa có luồng nên báo "lưu nháp để có luồng mặc định".
 
 **Chân trang** (luôn hiện):
 
@@ -167,7 +191,9 @@ Dưới bảng là khối chữ ký: người ký, chuỗi chứng thư, hạn c
 
 ## Giới hạn
 
-- Thủ tục mới nhận luồng mặc định ba bước (tiếp nhận, thẩm định, ký). Xưởng hiện đủ các bước của luồng và nhánh xác minh; sửa được số giờ của từng bước, gắn nhánh vào một bước Công chức trước bước ký và số giờ của nhánh. Chưa thêm, xoá hay đổi thứ tự bước bằng tay, và chưa kéo thả bước (Đợt 3). Luồng từ 3 đến 12 bước khai báo trong `x:flow` của tệp thủ tục, `buoc` của `luong.yaml` hoặc đọc từ một tài liệu (mục "Đọc từ tài liệu" ở trên); luật hợp lệ của luồng ở README, mục Luồng từ 3 đến 12 bước. Bước song song hay nhiều nhánh phải sửa `toBpmn` trong `app/server/designer.js`, tức sửa mã ([ADR 0010](../adr/0010-thiet-ke-thu-tuc.md)).
+- Thủ tục mới nhận luồng mặc định ba bước (tiếp nhận, thẩm định, ký) khi lưu nháp lần đầu. Xưởng sửa được cả luồng: thêm, xóa, đổi chỗ, đổi tên và vai bước, số giờ, nhánh xác minh (Bước 5). Luồng từ 3 đến 12 bước cũng khai báo được trong `x:flow` của tệp thủ tục, `buoc` của `luong.yaml` hoặc đọc từ một tài liệu (mục "Đọc từ tài liệu" ở trên); luật hợp lệ của luồng ở README, mục Luồng từ 3 đến 12 bước. Bản nháp chưa lưu lần nào chưa có luồng, nên trình sửa luồng và Chạy thử cần một lần **Lưu nháp** trước. Bước song song hay nhiều nhánh phải sửa `toBpmn` trong `app/server/designer.js`, tức sửa mã ([ADR 0010](../adr/0010-thiet-ke-thu-tuc.md)).
+- **Chạy thử là mô phỏng trong trình duyệt**, không phải một hồ sơ thật: không có Flowable, không ký, không ghi sổ cấp giấy, không tính ngày làm việc. "Giờ đã dùng" là số bạn nhập, đồng hồ chỉ là con số trừu tượng, không có lịch làm việc hay ngày lễ. Đường đi theo cùng bảng quyết định với luồng sinh ra khi xuất bản, nhưng một lần chạy thử qua không bảo đảm Flowable chạy đúng (kiểm bằng cách xuất bản và đi hồ sơ thật ở Bước 8).
+- **Giấy tổng quát** chỉ nói thủ tục đã được giải quyết theo quyết định của người có thẩm quyền, kèm tên và mã thủ tục; nó chỉ in **họ tên và ngày sinh** người được cấp. Giá trị các trường khác của tờ khai không lên giấy. Lời văn riêng cho một thủ tục (như 1.004873) phải thêm vào mã `CERTIFICATES` trong `app/server/issuing.js`, trình thiết kế không soạn lời văn.
 - Cột **Người dân sẽ thấy** là bản xem trước tĩnh, chỉ để nhìn; bản xem trước đầy đủ như người dân (bấm, nhập, đi qua các bước) thuộc Đợt 4.
 - "Nhập theo mã thủ tục" dùng giá trị quốc gia từ gói đã giữ hoặc từ **ảnh chụp đi kèm chỉ có ba thủ tục mẫu**. Ảnh chụp chưa thẩm định, không chữ ký và không khoá ô nào; máy chỉ chạy một stack không có Nguồn quốc gia thì chỉ tra được ba mã đó bằng ảnh chụp, mà trên instance mặc định ba mã này đã có hàng nên tra chỉ mở hàng đó. Thủ tục 2.000635 chưa có dữ liệu: M06 sẽ đặt nó ở `app/data/snapshots/services/` kèm Điều luật trong `app/data/laws/`.
 - Căn cứ chưa có trong kho điều luật không nhập được từ giao diện. Thêm một văn bản hoặc Điều mới vào kho là thêm vào `app/data/laws/` (chép nguyên văn từ nguồn chính thức, ghi `sourceUrl` và `checkedAt`) rồi khởi động lại ứng dụng; trình thiết kế không nhập điều luật.
