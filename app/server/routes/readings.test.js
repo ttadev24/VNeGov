@@ -202,6 +202,19 @@ test('an unknown failure is reader-failed, and the log has neither its message n
   assert.ok(!logged.join('').includes('Tiếp nhận'))
 })
 
+test('an AI that is down or lacks the model is logged by code and HTTP status only', async (t) => {
+  const logged = []
+  const stream = new Writable({ write(chunk, _enc, cb) { logged.push(chunk.toString()); cb() } })
+  const down = (code, status) => Object.assign(new ReadError(code), { cause: Object.assign(new Error('Tiếp nhận, kiểm tra hồ sơ'), { status }) })
+  const { chat } = fakeChat([{ answer: '', throwAfter: down('ai-no-model', 404) }, { answer: '', throwAfter: down('ai-unavailable', 502) }])
+  const { read } = await setup(t, { chat, logger: { level: 'error', stream } })
+  assert.deepEqual(ndjson((await read()).body).at(-1), { t: 'error', code: 'ai-no-model', message: new ReadError('ai-no-model').message })
+  assert.equal(ndjson((await read()).body).at(-1).code, 'ai-unavailable')
+  const lines = logged.map((l) => JSON.parse(l))
+  assert.deepEqual(lines.map((l) => [l.code, l.status]), [['ai-no-model', 404], ['ai-unavailable', 502]])
+  assert.ok(!logged.join('').includes('Tiếp nhận'))
+})
+
 test('a failed audit insert sends reader-failed instead of done', async (t) => {
   const { read, rows } = await setup(t, { failPost: true })
   const events = ndjson((await read()).body)

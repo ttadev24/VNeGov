@@ -276,3 +276,15 @@ test('blank lines before and between lines are skipped', async () => {
   const result = await createReaderChat({ fetch: ollama.fetch, config: config() })(messages, { schema })
   assert.equal(result.content, '{"buoc":[]}')
 })
+
+test('a model Ollama does not have is ai-no-model; other HTTP errors keep their status for the log', async () => {
+  const missing = fakeOllama(() => new Response('{"error":"model \'qwen3:8b\' not found"}', { status: 404 }))
+  await assert.rejects(createReaderChat({ fetch: missing.fetch, config: config() })(messages, { schema }), (err) => {
+    readError('ai-no-model')(err)
+    assert.equal(err.message, 'Máy AI chưa có mô hình đọc tài liệu. Hãy báo quản trị viên.')
+    assert.equal(err.cause?.status, 404)
+    return true
+  })
+  const down = fakeOllama(() => new Response('{"error":"boom"}', { status: 502 }))
+  await assert.rejects(createReaderChat({ fetch: down.fetch, config: config() })(messages, { schema }), (err) => readError('ai-unavailable')(err) && err.cause?.status === 502)
+})

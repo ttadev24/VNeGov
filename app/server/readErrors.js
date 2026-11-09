@@ -33,6 +33,8 @@ const MESSAGES = {
     ? `Văn bản quá dài để AI đọc một lần. ${SHORTER}`
     : `Văn bản quá dài để AI đọc một lần (${chars} ký tự, tối đa ${max}). ${SHORTER}`,
   busy: () => BUSY_MESSAGE,
+  // Ollama answers 404 for a model it has not pulled: only an administrator can fix that, so retrying is not suggested.
+  'ai-no-model': () => 'Máy AI chưa có mô hình đọc tài liệu. Hãy báo quản trị viên.',
   'ai-unavailable': () => 'Máy AI đang không chạy hoặc không trả lời. Chữ của tài liệu vẫn ở bên trái; thử lại sau ít phút.',
   'ai-timeout': ({ seconds }) => `AI đọc quá ${seconds} giây nên đã dừng. Thử lại, hoặc dùng tài liệu ngắn hơn.`,
   'reader-failed': () => 'AI chưa đọc được tài liệu này (trả lời sai dạng hai lần). Thử lại, hoặc nhập bằng tay.',

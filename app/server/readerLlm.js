@@ -45,7 +45,7 @@ export function readerConfig(env = process.env) {
   }
 }
 
-const unavailable = (cause) => Object.assign(new ReadError('ai-unavailable'), { cause })
+const unavailable = (cause) => Object.assign(new ReadError(cause?.status === 404 ? 'ai-no-model' : 'ai-unavailable'), { cause })
 
 // The SyntaxError message quotes the start of the bad line, which is model output built from the document.
 const parseLine = (line) => {
@@ -108,7 +108,7 @@ export function createReaderChat({ fetch = globalThis.fetch, config = readerConf
         })
         if (!res.ok) {
           await res.body?.cancel()
-          throw new Error(`Ollama answered HTTP ${res.status}`)
+          throw Object.assign(new Error(`Ollama answered HTTP ${res.status}`), { status: res.status })
         }
       } catch (err) {
         throw fail(err)

@@ -278,6 +278,10 @@ export default async function readingRoutes(app, { gw, bffToken, readerChat, rea
       .catch((err) => {
         // Once the page has left, an abort or a reading failure is the expected end; anything else is still a fault to log.
         if (gone.signal.aborted && (err instanceof ReadError || err?.name === 'AbortError')) return
+        // A missing model or a wrong OLLAMA_URL must show in the operator's log; the HTTP status is all that is kept of the cause.
+        if (err instanceof ReadError && (err.code === 'ai-unavailable' || err.code === 'ai-no-model')) {
+          req.log.error({ code: err.code, status: err.cause?.status }, 'document reader AI unavailable')
+        }
         if (err instanceof ReadError) return fail(err.code, err.params)
         // The message and cause of an unknown error can quote the document or the model's answer, so only its kind is logged.
         req.log.error({ code: err?.code, name: err?.name }, 'document reading failed')
