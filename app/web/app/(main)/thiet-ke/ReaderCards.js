@@ -45,7 +45,7 @@ function Chip({ tone, glyph, children }) {
  * page after the next render, so the target is remembered and focused then. A draft is dropped only by Lưu or Huỷ:
  * when another card starts editing it is kept, so a correction never silently gives way to the AI value.
  */
-function useCard({ item, decision, editing, onEditing, onSelect, prepare = (v) => v }) {
+function useCard({ item, decision, editing, onEditing, onPending, onSelect, prepare = (v) => v }) {
   const [draft, setDraft] = useState(null)
   const [hoursRaw, setHoursRaw] = useState('')
   const refs = { first: useRef(null), hours: useRef(null), role: useRef(null), edit: useRef(null), reject: useRef(null), undo: useRef(null) }
@@ -61,6 +61,10 @@ function useCard({ item, decision, editing, onEditing, onSelect, prepare = (v) =
   // A dropped card shows what it was dropped with, so "Hoàn tác" visibly gives back a correction.
   const current = decision?.value ?? decision?.was?.value ?? item.value
   const shown = editing && draft ? draft : current
+  // A draft left without a change is no correction to keep; the values are plain JSON, so their text compares them.
+  const pending = !editing && draft !== null && JSON.stringify(draft) !== JSON.stringify(prepare(current))
+  // The screen's bulk confirm must leave a kept correction alone, and only the card knows it has one.
+  useEffect(() => { onPending(pending) }, [pending])
   const begin = (start, focus = 'first') => {
     const value = prepare(start)
     setDraft(value)
@@ -74,9 +78,7 @@ function useCard({ item, decision, editing, onEditing, onSelect, prepare = (v) =
     later.current = 'edit'
   }
   return {
-    refs, current, shown, state: stateOf(decision, editing),
-    // A draft left without a change is no correction to keep; the values are plain JSON, so their text compares them.
-    pending: !editing && draft !== null && JSON.stringify(draft) !== JSON.stringify(prepare(current)),
+    refs, current, shown, state: stateOf(decision, editing), pending,
     focusLater: (name) => { later.current = name },
     begin,
     resume: () => begin(draft ?? current),
@@ -208,8 +210,8 @@ function HoursField({ id, card, label, disabled }) {
 }
 
 /** One step the AI read: name, role and hours, checked against its excerpt and flags before anything counts. */
-export function StepCard({ item, decision, selected, overLimit, number, where, ready, editing, onEditing, onConfirm, onReject, onEdit, onUndo, onSelect }) {
-  const card = useCard({ item, decision, editing, onEditing, onSelect })
+export function StepCard({ item, decision, selected, overLimit, number, where, ready, editing, onEditing, onPending, onConfirm, onReject, onEdit, onUndo, onSelect }) {
+  const card = useCard({ item, decision, editing, onEditing, onPending, onSelect })
   card.id = useId()
   const { shown, refs } = card
   const locked = card.state !== 'editing'
@@ -242,9 +244,9 @@ export function StepCard({ item, decision, selected, overLimit, number, where, r
 }
 
 /** The verification branch: its hours and the Công chức step it hangs off, picked by item key. */
-export function BranchCard({ item, decision, steps, suggested, selected, where, ready, editing, onEditing, onConfirm, onReject, onEdit, onUndo, onSelect }) {
+export function BranchCard({ item, decision, steps, suggested, selected, where, ready, editing, onEditing, onPending, onConfirm, onReject, onEdit, onUndo, onSelect }) {
   // Editing starts from the step the branch would be confirmed with, so the select never opens empty for no reason.
-  const card = useCard({ item, decision, editing, onEditing, onSelect, prepare: (v) => ({ ...v, buoc: v.buoc ?? suggested }) })
+  const card = useCard({ item, decision, editing, onEditing, onPending, onSelect, prepare: (v) => ({ ...v, buoc: v.buoc ?? suggested }) })
   card.id = useId()
   const locked = card.state !== 'editing'
   // A step dropped or moved off Công chức while this card is open leaves the list, so it no longer counts as picked.

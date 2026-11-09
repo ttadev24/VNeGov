@@ -21,8 +21,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   DOCX, QUOTE, READER_IDLE, applyBody, branchDefault, branchSteps, bulkConfirmable, canApply, confirm, confirmBlock, confirmClean,
-  docType, dropStaleBranch, excerptRef, guessKind, isHalfHours, itemAtLine, keptFlow, litLines, nameProblem, nextKey, overLimit,
-  readerHttpMessage, readerReducer, reject, suggestedValue, totalHours, undo,
+  docType, dropStaleBranch, excerptRef, flowCheckBody, guessKind, isHalfHours, itemAtLine, keptFlow, litLines, mergeApplied, nameProblem,
+  nextKey, overLimit, provenanceOf, readerHttpMessage, readerReducer, reject, ruleText, suggestedValue, totalHours, undo,
 } from './reader.js'
 
 const step = (n, extra = {}) => ({
@@ -295,4 +295,84 @@ test('nameProblem asks for a name and refuses an expression, as the server does'
   assert.equal(nameProblem('  '), 'Nhập tên bước')
   assert.match(nameProblem('Bước ${process.exit()}'), /\$\{/)
   assert.match(nameProblem('Bước #\u200b{x}'), /#\{/, 'invisible characters do not hide it')
+})
+
+const coded = (extra = {}) => ({
+  key: 'b1', kind: 'branch', value: { so_gio: 2, buoc: null, suggest: { buoc: 'buoc-2' } },
+  quote: 'xác minh', span: { from: 9, to: 9 }, quoteStatus: 'verbatim', flags: [], ...extra,
+})
+const numbered = (items) => items.map((i, at) => (i.kind === 'step' ? { ...i, value: { ...i.value, ma: `buoc-${at + 1}` } } : i))
+
+test('bulk confirm skips held cards and hours /apply refuses, as a single Xác nhận does', () => {
+  const half = step(3, { value: { ten: 'Bước 3', vai: 'cong-chuc', so_gio: 3.75 } })
+  const items = [step(1), step(2), half, step(4)]
+  const d = confirmClean(items, {}, new Set(['s2', 's4']))
+  assert.deepEqual(Object.keys(d), ['s1'], 'an edited card, a kept draft and 3.75 hours stay for the person')
+})
+
+test('bulk confirm attaches the branch to its suggested step, or leaves it', () => {
+  const items = numbered([step(1), step(2), step(3), coded()])
+  const d = confirmClean(items, {})
+  assert.deepEqual(d.b1, { action: 'edit', value: { ...items[3].value, buoc: 's2' } })
+  assert.deepEqual(dropStaleBranch(items, d), d, 'the branch survives the stale check')
+  assert.equal(confirmClean(items, { s2: { action: 'reject', was: undefined } }).b1, undefined, 'its step was dropped')
+  assert.equal(confirmClean(numbered([step(1), coded({ value: { so_gio: 2, buoc: null } })]), {}).b1, undefined, 'no suggestion')
+  assert.equal(confirmClean(items, {}, new Set(['b1'])).b1, undefined)
+})
+
+test('canApply waits for rules checked against the current flow, then for its errors', () => {
+  const items = steps(4)
+  const ok = { state: { status: 'done', items }, decisions: accept(items), rules: [{ id: 'a', ok: true }], kind: 'flow' }
+  assert.match(canApply({ ...ok, rules: null }).reason, /đang kiểm luật/i)
+  assert.match(canApply({ ...ok, errors: ['Bước 2: x', 'Bước 3: y'] }).reason, /còn 2 lỗi/i)
+  assert.equal(canApply({ ...ok, errors: [] }).ok, true)
+})
+
+test('flowCheckBody checks kept steps by key and the branch the page would send', () => {
+  const items = numbered([step(1), step(2), step(3), coded()])
+  const current = { vai: 'cong-chuc', so_gio: 4, buoc: 'tham-dinh' }
+  const kept = { ...accept(items.slice(0, 3)), s3: { action: 'reject' }, b1: { action: 'edit', value: { ...items[3].value, buoc: 's2', so_gio: 1.5 } } }
+  assert.deepEqual(flowCheckBody({ items, decisions: kept, processingTime: 'P1D', xacMinh: current }), {
+    flow: [{ ma: 's1', ten: 'Bước 1', vai: 'cong-chuc', so_gio: 1 }, { ma: 's2', ten: 'Bước 2', vai: 'cong-chuc', so_gio: 1 }],
+    processingTime: 'P1D',
+    xacMinh: { vai: 'cong-chuc', so_gio: 1.5, buoc: 's2' },
+  })
+  // The old branch names a step code no key can match; /apply moves it, so the check must not report it missing.
+  const dropped = { ...kept, b1: { action: 'reject' } }
+  assert.deepEqual(flowCheckBody({ items, decisions: dropped, processingTime: 'P1D', xacMinh: current }).xacMinh, { vai: 'cong-chuc', so_gio: 4 })
+  assert.equal('xacMinh' in flowCheckBody({ items, decisions: dropped, processingTime: 'P1D', xacMinh: null }), false)
+})
+
+test('ruleText words every flow-check rule both ways', () => {
+  const ids = ['step-count', 'first-mot-cua', 'clerk-before-sign', 'sign-lanh-dao', 'after-sign-mot-cua', 'hours']
+  for (const id of ids) {
+    const [yes, no] = [ruleText({ id, ok: true }, 5), ruleText({ id, ok: false }, 5)]
+    assert.ok(yes && no && yes !== no, id)
+  }
+  assert.equal(ruleText({ id: 'first-mot-cua', ok: true }), 'Bước đầu là Một cửa')
+  assert.equal(ruleText({ id: 'clerk-before-sign', ok: false }), 'Thiếu bước Công chức trước bước ký')
+  assert.match(ruleText({ id: 'step-count', ok: false }, 14), /14 bước/)
+  assert.equal(ruleText({ id: 'new-rule', ok: false }), 'new-rule')
+})
+
+test('mergeApplied replaces only the flow and the branch, and drops a null branch', () => {
+  const s = { name: 'Khai sinh', processingTime: 'P1D', 'x:flow': [{ ma: 'a' }], 'x:xacMinh': { vai: 'cong-chuc', so_gio: 1 }, 'x:fields': [{ id: 'x' }] }
+  const flow = [{ ma: 'tiep-nhan', ten: 'Tiếp nhận', vai: 'mot-cua', so_gio: 1 }]
+  const kept = mergeApplied(s, { kind: 'flow', flow, xacMinh: { vai: 'cong-chuc', so_gio: 2, buoc: 'tiep-nhan' }, notes: [] })
+  assert.deepEqual(kept, { ...s, 'x:flow': flow, 'x:xacMinh': { vai: 'cong-chuc', so_gio: 2, buoc: 'tiep-nhan' } })
+  const none = mergeApplied(s, { kind: 'flow', flow, xacMinh: null, notes: [] })
+  assert.equal('x:xacMinh' in none, false)
+  assert.deepEqual(s['x:flow'], [{ ma: 'a' }], 'the service it came from is left alone')
+})
+
+test('provenanceOf takes the flow reading applied last, not the one read last', () => {
+  const rows = [
+    { id: 'c', kind: 'flow', file_name: 'moi.pdf', created_at: '2026-11-09T09:00:00Z', applied_at: null, applied_by: null },
+    { id: 'b', kind: 'form', file_name: 'tk.pdf', created_at: '2026-11-09T08:00:00Z', applied_at: '2026-11-09T10:00:00Z', applied_by: 'x' },
+    { id: 'a', kind: 'flow', file_name: 'cu.pdf', created_at: '2026-11-08T08:00:00Z', applied_at: '2026-11-09T09:30:00Z', applied_by: 'tk' },
+    { id: 'z', kind: 'flow', file_name: 'xua.pdf', created_at: '2026-11-07T08:00:00Z', applied_at: '2026-11-08T09:30:00Z', applied_by: 'tk' },
+  ]
+  assert.equal(provenanceOf(rows)?.id, 'a')
+  assert.equal(provenanceOf(rows.slice(0, 2)), null)
+  assert.equal(provenanceOf([]), null)
 })

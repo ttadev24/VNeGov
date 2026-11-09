@@ -92,9 +92,18 @@ export const suggestedValue = (item, flag) => ({ ...item.value, ...flag.suggest 
 export const bulkConfirmable = (item, decision) =>
   !decision && item.flags.length === 0 && item.quoteStatus !== 'missing'
 
-export function confirmClean(items, decisions) {
+/**
+ * "Xác nhận các mục khớp và không có cờ": what one Xác nhận per card would do, never on a card the person holds (being
+ * edited, or with an unsaved draft) nor on hours /apply refuses. The branch goes to its suggested step, as its own button does.
+ */
+export function confirmClean(items, decisions, held = new Set()) {
   let next = decisions
-  for (const item of items) if (bulkConfirmable(item, decisions[item.key])) next = confirm(item, next)
+  for (const item of items) {
+    if (held.has(item.key) || !bulkConfirmable(item, decisions[item.key]) || confirmBlock(item)) continue
+    if (item.kind !== 'branch') { next = confirm(item, next); continue }
+    const buoc = branchDefault(item, items, next)
+    if (buoc) next = confirm(item, next, { ...item.value, buoc })
+  }
   return next
 }
 
@@ -109,7 +118,8 @@ export const keptFlow = (items, decisions) => keptSteps(items, decisions).map((i
 
 export const totalHours = (flow) => flow.reduce((sum, s) => sum + (Number.isFinite(s.so_gio) ? s.so_gio : 0), 0)
 
-export function canApply({ state, decisions, rules, kind }) {
+/** rules is null until flow-check has answered for the flow as it stands now; errors are that answer's sentences. */
+export function canApply({ state, decisions, rules, errors = [], kind }) {
   const fail = (reason) => ({ ok: false, reason })
   if (state.status !== 'done') return fail('Chưa đọc xong tài liệu')
   if (!state.items.length) return fail('Chưa có mục nào để áp dụng')
@@ -118,9 +128,51 @@ export function canApply({ state, decisions, rules, kind }) {
   const over = overLimit(state.items, decisions).size
   if (over) return fail(`Còn ${over} bước vượt quá ${MAX_STEPS}`)
   if (kind === 'flow' && keptSteps(state.items, decisions).length < MIN_STEPS) return fail(`Cần ít nhất ${MIN_STEPS} bước`)
+  if (!rules) return fail('Đang kiểm luật…')
   if (rules.some((r) => !r.ok)) return fail('Luật chưa đạt')
+  if (errors.length) return fail(`Còn ${errors.length} lỗi trong luồng, xem danh sách trên`)
   return { ok: true, reason: null }
 }
+
+/**
+ * What flow-check is asked about: the kept steps named by item key, and the branch as /apply would build it. A branch
+ * left as it was keeps no step: its step code belongs to the old flow, and /apply moves it with a note instead.
+ */
+export function flowCheckBody({ items, decisions, processingTime, xacMinh }) {
+  const body = { flow: keptFlow(items, decisions), processingTime }
+  const branch = items.find((i) => i.kind === 'branch')
+  const d = branch && decisions[branch.key]
+  if (d && d.action !== 'reject') body.xacMinh = { vai: 'cong-chuc', so_gio: d.value.so_gio, buoc: d.value.buoc }
+  else if (xacMinh) {
+    const { buoc: _, ...rest } = xacMinh
+    body.xacMinh = rest
+  }
+  return body
+}
+
+const RULES = {
+  'first-mot-cua': () => ['Bước đầu là Một cửa', 'Bước đầu chưa phải Một cửa'],
+  'clerk-before-sign': () => ['Có Công chức trước bước ký', 'Thiếu bước Công chức trước bước ký'],
+  'sign-lanh-dao': () => ['Bước ký là Lãnh đạo', 'Thiếu bước ký của Lãnh đạo'],
+  'after-sign-mot-cua': () => ['Sau bước ký chỉ có Một cửa', 'Sau bước ký còn bước không phải Một cửa'],
+  'step-count': (n) => [`Có ${n} bước, trong khoảng ${MIN_STEPS} đến ${MAX_STEPS}`, `Có ${n} bước, cần từ ${MIN_STEPS} đến ${MAX_STEPS}`],
+  hours: () => ['Tổng giờ trong thời hạn', 'Tổng giờ vượt thời hạn'],
+}
+
+/** The sentence for one flow-check rule; the server names rules by id only, so a rule added there shows its id. */
+export const ruleText = (rule, steps = 0) => RULES[rule.id]?.(steps)[rule.ok ? 0 : 1] ?? rule.id
+
+/** The draft after /apply: its flow and branch replaced, a null branch removed, every other field as the person left it. */
+export function mergeApplied(service, result) {
+  const { 'x:xacMinh': _, ...rest } = service
+  const next = { ...rest, 'x:flow': result.flow }
+  return result.xacMinh ? { ...next, 'x:xacMinh': result.xacMinh } : next
+}
+
+/** The flow reading applied last; the list comes newest read first, which is not always the one applied last. */
+export const provenanceOf = (readings) => readings
+  .filter((r) => r.kind === 'flow' && r.applied_at)
+  .reduce((best, r) => (!best || r.applied_at > best.applied_at ? r : best), null)
 
 export function applyBody({ items, decisions, holder, context }) {
   const body = {

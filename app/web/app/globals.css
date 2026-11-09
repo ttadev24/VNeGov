@@ -635,3 +635,22 @@ article.reader-card .reader-card-body { flex: 1; justify-items: stretch; gap: 0.
 .reader-why { font-size: 0.875rem; color: var(--ink-600); }
 .reader-pending { margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--warning-700); }
 .reader-card button[aria-disabled='true'], .reader-card button[aria-disabled='true']:hover { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+/* Rules, bulk confirm and the one red apply button under the cards; the result of an apply in the flow list. */
+.reader-rule-list { display: grid; gap: 0.3rem; margin: 0 0 0.75rem; padding: 0; list-style: none; font-size: 0.9rem; font-weight: 600; }
+.reader-rule-list li[data-ok='true'] { color: var(--success-700); }
+.reader-rule-list li[data-ok='false'] { color: var(--brand-600); }
+.reader-rule-errors { margin: 0 0 0.75rem; color: var(--brand-600); font-size: 0.875rem; overflow-wrap: anywhere; }
+.reader-rule-errors p { margin: 0; font-weight: 700; }
+.reader-rule-errors ul { margin: 0.25rem 0 0; padding-left: 1.25rem; }
+.reader-apply { display: grid; gap: 0.5rem; margin-top: 1rem; }
+.reader-replace { margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--ink-700); }
+.reader-apply button[aria-disabled='true'], .reader-apply button[aria-disabled='true']:hover { opacity: 0.5; cursor: not-allowed; transform: none; }
+.reader-applied { margin: 0.5rem 0 1rem; padding: 0.75rem 1rem; background: var(--success-50); color: var(--success-700); border-radius: var(--radius-card); font-weight: 600; }
+.reader-applied p, .reader-applied ul { margin: 0; }
+.reader-applied ul { margin-top: 0.35rem; padding-left: 1.25rem; font-weight: 400; color: var(--ink-800); }
+.reader-applied:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; }
+.reader-provenance { margin-top: 0.75rem; overflow-wrap: anywhere; }
+.reader-provenance details { margin-top: 0.4rem; font-size: 0.9rem; }
+.reader-provenance summary { cursor: pointer; font-weight: 700; color: var(--brand-600); }
+.reader-provenance ul { margin: 0.4rem 0 0; padding-left: 1.25rem; }

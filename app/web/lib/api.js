@@ -57,9 +57,9 @@ async function signedIn() {
   return kc.token
 }
 
-async function request(url, { method = 'GET', body, headers = {} } = {}) {
+async function request(url, { method = 'GET', body, headers = {}, signal } = {}) {
   const sent = bodyOf(body)
-  const res = await fetch(url, { method, headers: { ...sent.type, ...headers }, body: sent.body })
+  const res = await fetch(url, { method, headers: { ...sent.type, ...headers }, body: sent.body, signal })
   if (!res.ok) throw await failure(res)
   return res.headers.get('content-type')?.includes('json') ? res.json() : res.blob()
 }
