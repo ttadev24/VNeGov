@@ -147,7 +147,10 @@ const failedRules = (check) => check.rules.filter((r) => r?.ok === false).length
 const complete = (check) => isRecord(check) && Array.isArray(check.errors) && Array.isArray(check.rules)
 
 /** The gate over publishing: green only for a complete check of the current draft with nothing left to fix. */
-export function gateState({ check, error, differs, hasFlow: flowed, capped = false } = {}) {
+// The same DURATION as app/server/designer.js (web/ and server/ may not import each other): change both together.
+const DURATION = /^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/
+
+export function gateState({ check, error, differs, hasFlow: flowed, capped = false, processingTime } = {}) {
   if (!flowed) return { tone: 'info', text: 'Luồng mặc định có sau khi lưu nháp' }
   if (error !== null && error !== undefined && error !== false) {
     return { tone: 'bad', text: `Chưa kiểm được luồng: ${error instanceof Error ? error.message : error}` }
@@ -156,9 +159,11 @@ export function gateState({ check, error, differs, hasFlow: flowed, capped = fal
   if (Array.isArray(differs) && differs.length > 0) return { tone: 'bad', text: `Khác lớp quốc gia: ${differs.length} mục` }
   const problems = Math.max(check.errors.length, failedRules(check))
   if (problems > 0) return { tone: 'bad', text: `Rào chắn chưa qua: ${problems} lỗi luồng` }
-  // The flow rules pass against a deadline they cannot read, but publishing refuses it.
-  if (!usable(check.limitHours) || check.limitHours <= 0) return { tone: 'bad', text: 'Thời hạn giải quyết chưa quy ra giờ được' }
+  // The flow rules pass against a deadline they cannot read. Publishing refuses one that is not ISO 8601, and a cap it
+  // cannot convert; a valid deadline in months, years or minutes it accepts, so that one is only unchecked, not refused.
+  if (typeof processingTime !== 'string' || !DURATION.test(processingTime)) return { tone: 'bad', text: 'Thời hạn giải quyết phải theo ISO 8601, ví dụ P3D' }
   if (capped && !usable(check.branchLimitHours)) return { tone: 'bad', text: 'Thời hạn khi có xác minh chưa quy ra giờ được' }
+  if (!usable(check.limitHours) || check.limitHours <= 0) return { tone: 'info', text: 'Thời hạn giải quyết không quy ra giờ làm việc được, chưa kiểm được số giờ' }
   return { tone: 'ok', text: 'Rào chắn đã qua' }
 }
 

@@ -864,6 +864,19 @@ test('lookup limits each user to 30 requests a minute', async (t) => {
   assert.equal((await as('user-b')).statusCode, 200)
 })
 
+// Same table as DURATION_CASES in app/web/lib/workshop.test.js: change both together. [processingTime, accepted].
+// The workshop's barrier is red exactly for the deadlines refused here, and only info for valid ones hoursOf cannot read.
+const DURATION_CASES = [
+  ['P5D', true], ['PT8H', true], ['P1W', true], ['P1DT4H', true], ['P1M', true], ['P1Y', true], ['PT30M', true], ['PT45S', true],
+  ['', false], ['abc', false], ['P', false], ['PT', false], ['P1DT', false], ['p5d', false], [' P5D', false], ['P5D ', false], ['5D', false],
+]
+test('validateService accepts exactly the deadlines the workshop barrier does not mark red', () => {
+  const refusal = 'Thời hạn giải quyết phải theo ISO 8601, ví dụ P3D'
+  for (const [processingTime, valid] of DURATION_CASES) {
+    assert.equal(validateService(service({ processingTime }), [], ARTICLES).includes(refusal), !valid, JSON.stringify(processingTime))
+  }
+})
+
 // Same table as CODE_CASES in app/web/lib/workshop.test.js: change both together. [what was typed, what the page sends or null].
 // The server only sees what the page sends, so it reads the second column; a null row sends what was typed as it is.
 const CODE_CASES = [

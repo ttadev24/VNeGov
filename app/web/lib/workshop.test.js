@@ -310,7 +310,7 @@ test('budgetLines copes with a check of the wrong shape', () => {
 // The shape flow-check answers: limitHours is always sent, a number or null.
 const PASSED = { errors: [], rules: [{ id: 'step-count', ok: true }], limitHours: 24 }
 test('gateState is never green without a check for this draft, or with an error', () => {
-  assert.equal(gateState({ check: PASSED, error: null, differs: [], hasFlow: true }).tone, 'ok')
+  assert.equal(gateState({ check: PASSED, error: null, differs: [], hasFlow: true, processingTime: 'P1D' }).tone, 'ok')
   assert.deepEqual(gateState({ check: null, error: null, differs: [], hasFlow: true }), { tone: 'info', text: 'Đang kiểm luồng…' })
   assert.deepEqual(gateState({ check: undefined, error: null, differs: [], hasFlow: true }), { tone: 'info', text: 'Đang kiểm luồng…' })
   const failed = gateState({ check: PASSED, error: 'Mạng lỗi', differs: [], hasFlow: true })
@@ -343,9 +343,10 @@ test('gateState names the flow errors, from the errors or from a rule that faile
 })
 
 test('gateState passes only a complete check, and tolerates a missing differs', () => {
-  assert.deepEqual(gateState({ check: PASSED, error: null, differs: [], hasFlow: true }), { tone: 'ok', text: 'Rào chắn đã qua' })
-  assert.equal(gateState({ check: PASSED, error: null, hasFlow: true }).tone, 'ok')
-  assert.equal(gateState({ check: PASSED, error: null, differs: null, hasFlow: true }).tone, 'ok')
+  // The deadline is the draft's own processingTime, which the page always passes.
+  assert.deepEqual(gateState({ check: PASSED, error: null, differs: [], hasFlow: true, processingTime: 'P1D' }), { tone: 'ok', text: 'Rào chắn đã qua' })
+  assert.equal(gateState({ check: PASSED, error: null, hasFlow: true, processingTime: 'P1D' }).tone, 'ok')
+  assert.equal(gateState({ check: PASSED, error: null, differs: null, hasFlow: true, processingTime: 'P1D' }).tone, 'ok')
   for (const check of [{}, { errors: [] }, { rules: [] }, { errors: 'x', rules: [] }, [], 'ok', 7, true]) {
     assert.equal(gateState({ check, error: null, differs: [], hasFlow: true }).tone, 'info', JSON.stringify(check))
   }
@@ -769,21 +770,34 @@ test('signatureShown accepts only the two shapes SignatureBlock can draw', () =>
     { status: 'chung-thu', cn: 'Sở', chain: 'a' }, { status: 'khac', fingerprint: 'ab' }]) assert.equal(signatureShown(bad), false)
 })
 
-test('gateState is not green while a deadline cannot be converted to hours', () => {
+// Same table as DURATION_CASES in app/server/designer.test.js (web/ and server/ may not import each other): change both
+// together. [processingTime, whether the server's DURATION accepts it].
+const DURATION_CASES = [
+  ['P5D', true], ['PT8H', true], ['P1W', true], ['P1DT4H', true], ['P1M', true], ['P1Y', true], ['PT30M', true], ['PT45S', true],
+  ['', false], ['abc', false], ['P', false], ['PT', false], ['P1DT', false], ['p5d', false], [' P5D', false], ['P5D ', false], ['5D', false],
+]
+test('gateState is red only for a deadline the server refuses, and never green for one it cannot convert to hours', () => {
   const passed = { errors: [], rules: [{ id: 'deadline', ok: true }], totalHours: 8, limitHours: 24, branchHours: null, branchLimitHours: null }
-  assert.equal(gateState({ check: passed, error: null, differs: [], hasFlow: true }).tone, 'ok')
-  for (const limitHours of [null, undefined, 0, -8, Number.NaN, '24']) {
-    assert.deepEqual(gateState({ check: { ...passed, limitHours }, error: null, differs: [], hasFlow: true }),
-      { tone: 'bad', text: 'Thời hạn giải quyết chưa quy ra giờ được' }, String(limitHours))
+  assert.equal(gateState({ check: passed, error: null, differs: [], hasFlow: true, processingTime: 'P3D' }).tone, 'ok')
+  for (const [processingTime, valid] of DURATION_CASES) {
+    for (const limitHours of [null, undefined, 0, -8, Number.NaN, '24']) {
+      assert.deepEqual(gateState({ check: { ...passed, limitHours }, error: null, differs: [], hasFlow: true, processingTime }),
+        valid ? { tone: 'info', text: 'Thời hạn giải quyết không quy ra giờ làm việc được, chưa kiểm được số giờ' }
+          : { tone: 'bad', text: 'Thời hạn giải quyết phải theo ISO 8601, ví dụ P3D' }, `${JSON.stringify(processingTime)} ${limitHours}`)
+    }
+    // A deadline the server refuses is red even when the hours were read some other way.
+    if (!valid) assert.equal(gateState({ check: passed, error: null, differs: [], hasFlow: true, processingTime }).tone, 'bad', JSON.stringify(processingTime))
   }
-  // The cap is only read when the draft carries one: no cap is fine, an unreadable one is not.
-  assert.equal(gateState({ check: passed, error: null, differs: [], hasFlow: true, capped: false }).tone, 'ok')
-  assert.deepEqual(gateState({ check: passed, error: null, differs: [], hasFlow: true, capped: true }),
-    { tone: 'bad', text: 'Thời hạn khi có xác minh chưa quy ra giờ được' })
-  assert.equal(gateState({ check: { ...passed, branchLimitHours: 40 }, error: null, differs: [], hasFlow: true, capped: true }).tone, 'ok')
-  assert.equal(gateState({ check: { ...passed, branchLimitHours: 0 }, error: null, differs: [], hasFlow: true, capped: true }).tone, 'ok')
+  assert.equal(gateState({ check: passed, error: null, differs: [], hasFlow: true, processingTime: undefined }).tone, 'bad')
+  // The cap is only read when the draft carries one: no cap is fine, an unreadable one is not, and it outranks the info.
+  const at = { error: null, differs: [], hasFlow: true, processingTime: 'P3D' }
+  assert.equal(gateState({ ...at, check: passed, capped: false }).tone, 'ok')
+  assert.deepEqual(gateState({ ...at, check: passed, capped: true }), { tone: 'bad', text: 'Thời hạn khi có xác minh chưa quy ra giờ được' })
+  assert.equal(gateState({ ...at, check: { ...passed, limitHours: null }, capped: true, processingTime: 'P1M' }).tone, 'bad')
+  assert.equal(gateState({ ...at, check: { ...passed, branchLimitHours: 40 }, capped: true }).tone, 'ok')
+  assert.equal(gateState({ ...at, check: { ...passed, branchLimitHours: 0 }, capped: true }).tone, 'ok')
   // What differs from the national layer still comes first.
-  assert.match(gateState({ check: { ...passed, limitHours: null }, error: null, differs: ['name'], hasFlow: true }).text, /^Khác lớp quốc gia/)
+  assert.match(gateState({ ...at, check: { ...passed, limitHours: null }, differs: ['name'], processingTime: 'abc' }).text, /^Khác lớp quốc gia/)
 })
 
 test('lookupFailure says the server took too long when the lookup timed out', () => {
