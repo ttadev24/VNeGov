@@ -371,6 +371,7 @@ The "Xưởng thiết kế" screen: a designer builds a procedure from raw mater
 | `.workshop` | The frame holding the three columns (from 1024px) or the tab panels (below it) |
 | `.workshop-col` | One column or one tab panel: Nguyên liệu, Thủ tục, Xem trước |
 | `.workshop-tabs` | The tab row below 1024px |
+| `.workshop-reader` | The reading area: while a document is being read it fills the full width of `.workshop` (`grid-column: 1 / -1`) in place of the three columns; it holds the Source comparison frame |
 | `.workshop-slot[data-state]` | One card of the Nguyên liệu column; `data-state` is `empty`, `done`, `warn` or `error` |
 | `.flow-chips` / `.flow-chip` | The steps of the flow as a wrapping row of chips |
 | `.branch-row` | The verification branch: toggle, step select and hours |
@@ -386,6 +387,8 @@ The "Xưởng thiết kế" screen: a designer builds a procedure from raw mater
 | 1024px and up | `.workshop` is a grid, `grid-template-columns: minmax(16rem, 1fr) minmax(24rem, 1.6fr) minmax(16rem, 1fr)`, `gap: 24px`, inside `#app` as the designer page is today |
 | Below 1024px (including 390px) | One column. `.workshop-tabs` "Nguyên liệu / Thủ tục / Xem trước" use the Tabs pattern: `role="tablist"`, `role="tab"`, `aria-selected`, Left and Right arrows move between tabs, the hidden panels use `hidden`. Every tab is at least 44px high |
 
+The tabs follow the Tabs pattern in full: each `role="tab"` has `aria-controls` naming its panel, each panel (`.workshop-col`) has `role="tabpanel"` and `aria-labelledby` naming its tab, and focus is roving: only the selected tab has `tabIndex=0`, the others `-1`. Above 1024px the columns are plain sections (no tab roles).
+
 Tab order follows the column order, then the footer.
 
 **Nguyên liệu column.** Three `.workshop-slot` cards in this order, then the document list below them. A slot is a `.card` with a title, one secondary action and one result line. `data-state` shows as a glyph and always with words: `empty` has no glyph, `done` is "✓" in `--success-700`, `warn` is "!" in `--warning-700`, `error` is "✕" in `--brand-600`. Glyphs are `aria-hidden`.
@@ -400,18 +403,18 @@ Tab order follows the column order, then the footer.
 
 - **`.flow-chips` / `.flow-chip`.** Each step is a chip with `--radius-card` and a 1px `--ink-200` border, holding its number, name, role and an hours field. The arrow between chips is the text "→" with `aria-hidden`. Chips wrap and never scroll sideways at 390px. An arrow never starts a line: it lives inside the chip before it, so the two wrap together; the last chip has none.
 - **`.branch-row`.** A 1px dashed `--ink-200` border. It holds the checkbox "Có nhánh xác minh", the select "Gắn vào bước" (the Công chức steps before the signing step) and the hours field for the branch step, in steps of 0,5.
-- **`.budget`.** Two text lines, each with a thin bar in its status color and always with words. "Đường chính: X / Y giờ". Then "Khi xác minh: X / Z giờ", or "Khi xác minh: thêm B giờ, không tính vào thời hạn đường chính" when the national layer sets no limit, or "Không có nhánh xác minh". The color is `ok` only when a check result exists for this exact draft. While the check runs the lines are `info` with "Đang kiểm…". The two lines are not a live region.
+- **`.budget`.** Two text lines, each with a thin bar in its status color and always with words. "Đường chính: X / Y giờ". Then "Khi xác minh: X / Z giờ", or "Khi xác minh: thêm B giờ, không tính vào thời hạn đường chính" when the national layer sets no limit, or "Không có nhánh xác minh". The bar color is `--success-600` for `ok`, `--warning-600` for `warn`, `--brand-600` for `error` and `--info-700` for `info` (never the -400 steps), on an `--ink-100` track; the words beside it are in `--success-700`, `--warning-700`, `--brand-600` or `--info-700`. The color is `ok` only when a check result exists for this exact draft. While the check runs the lines are `info` with "Đang kiểm…". The two lines are not a live region.
 
-**Xem trước column.** `.phone-frame` has the heading "Người dân sẽ thấy". It is at most 360px wide, with `--radius-hero`, an 8px `--ink-800` border, a white background, a height of at most `calc(100dvh - var(--reader-offset) - 6rem)` and its own scroll. The frame is `inert`: it takes no focus and is not read aloud, so everything in it also exists in the middle column. It shows the name, the code, the fee, the deadline, the documents and the fields of the form.
+**Xem trước column.** `.phone-frame` has the heading "Người dân sẽ thấy". It is at most 360px wide, with `--radius-hero`, an 8px `--ink-800` border, a `--card` background, a height of at most `calc(100dvh - var(--reader-offset) - 6rem)` and its own scroll. `--reader-offset` (the space taken by the sticky header and navigation, default `4.5rem`) is set once on `.workshop`, so `.phone-frame` and the reading frame inherit it; without it on `.workshop` the calc would be invalid and the frame would stop scrolling on its own. The frame is `inert`: it takes no focus and is not read aloud, so everything in it also exists in the middle column. It shows the name, the code, the fee, the deadline, the documents and the fields of the form.
 
 **`.workshop-foot`.**
 
-- `position: sticky; bottom: 0`, white, a 1px `--ink-200` top border, at least 56px high.
+- `position: sticky; bottom: 0`, `--card` background, a 1px `--ink-200` top border, at least 56px high. Below 1024px the content wraps (link, line, two buttons, and the confirm box when it is open), so the height is not fixed.
 - Left: "Quay lại danh sách" (a link). Middle: one line for the barrier state, the only polite live region the workshop adds, with "✓", "✕" or "!" and words; it changes only when the state changes. Right: "Lưu nháp" (Secondary) and "Xuất bản cho N phường" (Primary, red), the only primary button on the screen. The publish confirmation sits inside the footer.
-- `:root:has(.workshop-foot) { scroll-padding-bottom: 5rem }` keeps the footer from covering the focused element (WCAG 2.4.11).
+- `--foot-h` is the footer's real height. The footer sets it on `:root` from its own measured height (`ResizeObserver` on the footer element, so it follows the wrapping at 390px and the confirm box opening or closing) and removes it when the screen unmounts. `:root:has(.workshop-foot) { --foot-h: 5rem; scroll-padding-bottom: calc(var(--foot-h) + 1rem) }` is the fallback before the first measurement, with `--foot-h: 9rem` below 1024px; the measured value replaces it. This keeps the footer from covering the focused element (WCAG 2.4.11) at every width.
 - Never show a green barrier state for a result that does not exist yet: while the check runs, fails, or belongs to an older draft, the line says so and does not read "Rào chắn đã qua". When the ward count is 0 or unknown the button reads "Xuất bản".
 
-**Reading frame open.** `.workshop[data-reading]` hides the three columns with `hidden` (they stay in the DOM) and the reading frame of the Source comparison section spans the full width, so each half has room. `--reader-offset` also includes the footer height, so neither pane sits under the footer. Closing the frame returns focus to the button that opened it in the left column.
+**Reading frame open.** `.workshop[data-reading]` hides the three columns with `hidden` (they stay in the DOM) and the reading frame of the Source comparison section spans the full width, so each half has room. `--reader-offset` then also adds `--foot-h`, so neither pane sits under the footer. Closing the frame returns focus to the button that opened it in the left column.
 
 **`.publish-result`.** A region headed "Đã xuất bản", above the tab area so every tab shows it. A `dl` lists the package (ref), the file with its download link, the sha256 (mono, wrapping), the national version it is based on, the number of wards that receive it and the effective date. Under it, `SignatureBlock`. A "Đóng" button. It is not shown when the response lacks a sha256.
 
@@ -482,6 +485,8 @@ Target WCAG 2.2 AA. Ratios computed for these pairs:
 | `--success-700` | `--success-50` | 5.21 | Status |
 | `--warning-700` | `--warning-50` | 4.83 | Status |
 | `--info-700` | `--info-50` | 5.84 | Status |
+| `--success-700` | White | 5.48 | Workshop slot and barrier text |
+| `--warning-700` | White | 5.02 | Workshop slot and barrier text |
 | `--ink-900` | `--warning-400` | 10.63 | Warning seal |
 
 These fail AA, so never use them for text:
