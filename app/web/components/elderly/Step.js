@@ -1,0 +1,45 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+'use client'
+import { useEffect, useRef } from 'react'
+
+/**
+ * One screen of an older-user flow: a large title, the task, and one row of buttons (DESIGN.md "Older-user mode").
+ * The title takes focus whenever it changes, so a screen reader starts at the new task. Without onNext the screen draws its own
+ * forward button, so a screen never has two red buttons.
+ */
+export default function Step({ title, position, total, onBack, onNext, nextLabel = 'Tiếp', nextDisabled = false, notice, children }) {
+  const heading = useRef(null)
+  useEffect(() => { heading.current?.focus() }, [title])
+  return (
+    <section className="step" aria-labelledby="step-title">
+      {total > 0 && <p className="step-position">Bước {position} trên {total}</p>}
+      <h2 id="step-title" ref={heading} tabIndex={-1}>{title}</h2>
+      {notice && <p className="status" role="status" aria-live="polite">{notice}</p>}
+      <div className="step-body">{children}</div>
+      {(onBack || onNext) && (
+        <div className="step-actions">
+          {onBack ? <button type="button" className="secondary" onClick={onBack}>Quay lại</button> : <span />}
+          {onNext && <button type="button" className="primary" disabled={nextDisabled} onClick={onNext}>{nextLabel}</button>}
+        </div>
+      )}
+    </section>
+  )
+}

@@ -611,3 +611,12 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .elderly .support-spacer { height: 5.25rem; }
 @media (max-width: 30rem) { .elderly .big-nav { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .elderly *, .elderly *::before, .elderly *::after { animation: none !important; transition: none !important; } }
+.step h2 { margin: 0 0 1rem; font-size: 1.875rem; line-height: 1.2; font-weight: 700; outline: none; }
+.step-position { margin: 0 0 0.35rem; color: var(--ink-soft); font-weight: 600; }
+.step-body { display: grid; gap: 1.25rem; }
+.step-actions { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1.75rem; }
+.step-actions .primary { margin-left: auto; }
+.mic-wrap { display: inline-grid; justify-items: center; gap: 0.5rem; }
+.mic-large { width: 6rem; height: 6rem; }
+.mic-label { font-weight: 600; color: var(--ink-soft); }
+@media (prefers-reduced-motion: no-preference) { .step { animation: rise 120ms var(--ease) both; } }
