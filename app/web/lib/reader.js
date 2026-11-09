@@ -119,15 +119,28 @@ export const keptFields = (items, decisions) => items.filter((i) => i.kind === '
 
 export const totalHours = (flow) => flow.reduce((sum, s) => sum + (Number.isFinite(s.so_gio) ? s.so_gio : 0), 0)
 
-/** rules is null until flow-check has answered for the flow as it stands now; errors are that answer's sentences. */
-export function canApply({ state, decisions, rules, errors = [], kind }) {
+/**
+ * rules is null until flow-check has answered for the flow as it stands now; errors are that answer's sentences. holder
+ * is the slots a form would send, since a slot changes what /apply checks in its field.
+ */
+export function canApply({ state, decisions, rules, errors = [], kind, holder = {} }) {
   const fail = (reason) => ({ ok: false, reason })
   if (state.status !== 'done') return fail('Chưa đọc xong tài liệu')
   if (!state.items.length) return fail('Chưa có mục nào để áp dụng')
   const open = state.items.filter((i) => !decisions[i.key]).length
   if (open) return fail(`Còn ${open} mục chưa xác nhận`)
-  // A form has no rules of its own to wait for: /apply checks the fields against the draft.
-  if (kind === 'form') return state.items.some((i) => decisions[i.key].action !== 'reject') ? { ok: true, reason: null } : fail('Cần giữ ít nhất 1 trường')
+  // A form has no rules of its own to wait for, but a field confirmed while it held a slot can lose it afterwards.
+  if (kind === 'form') {
+    if (!state.items.some((i) => decisions[i.key].action !== 'reject')) return fail('Cần giữ ít nhất 1 trường')
+    const slotOf = new Map(Object.entries(holder).map(([id, key]) => [key, id]))
+    const fields = state.items.filter((i) => i.kind === 'field')
+    for (const [at, item] of fields.entries()) {
+      const d = decisions[item.key]
+      const problem = d.action === 'reject' ? null : fieldProblem(asHolder(d.value ?? item.value, slotOf.get(item.key)))
+      if (problem) return fail(`Trường ${at + 1}: ${problem.message}`)
+    }
+    return { ok: true, reason: null }
+  }
   const over = overLimit(state.items, decisions).size
   if (over) return fail(`Còn ${over} bước vượt quá ${MAX_STEPS}`)
   if (kind === 'flow' && keptSteps(state.items, decisions).length < MIN_STEPS) return fail(`Cần ít nhất ${MIN_STEPS} bước`)
@@ -288,6 +301,8 @@ export function nameProblem(name) {
 
 /** The holder slots /apply fills in place, with the type it gives each, whatever the field was read as. */
 export const HOLDER_TYPES = { holderName: 'text', holderBirthDate: 'date' }
+/** A field as /apply builds it when it fills a holder slot: text or date and required, whatever it was read as. */
+export const asHolder = (value, slot) => (slot ? { ...value, type: HOLDER_TYPES[slot], required: true } : value)
 export const HOLDER_NAMES = { holderName: 'Họ tên người được cấp giấy', holderBirthDate: 'Ngày sinh người được cấp giấy' }
 
 /** Gives a field a holder slot (or none, with null): a field holds at most one slot, and a slot held elsewhere is not taken. */

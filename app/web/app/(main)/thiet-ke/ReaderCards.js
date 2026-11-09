@@ -20,7 +20,7 @@
 'use client'
 import { useEffect, useId, useRef, useState } from 'react'
 import { FIELD_TYPES, ROLES } from '../../../lib/helpers.js'
-import { HOLDER_NAMES, HOLDER_TYPES, QUOTE, confirmBlock, fieldProblem, isHalfHours, nameProblem, suggestedValue } from '../../../lib/reader.js'
+import { HOLDER_NAMES, HOLDER_TYPES, QUOTE, asHolder, confirmBlock, fieldProblem, isHalfHours, nameProblem, suggestedValue } from '../../../lib/reader.js'
 
 // DESIGN: a card is selected after the pointer rests on it this long, so passing over cards does not flicker the text.
 const HOVER_MS = 100
@@ -301,8 +301,8 @@ export function FieldCard({
   const { shown, refs } = card
   const locked = card.state !== 'editing'
   const slot = showHolder ? holderChoice : null
-  // /apply rebuilds a holder field as text or date and required, whatever it was read as, so the card shows that.
-  const effective = (v) => (slot ? { ...v, type: HOLDER_TYPES[slot], required: true } : v)
+  // The card shows a holder field as /apply will build it.
+  const effective = (v) => asHolder(v, slot)
   const problem = locked ? null : fieldProblem(effective(shown))
   const type = effective(shown).type
   const setType = (next) => card.change(({ options, ...rest }) => (next === 'choice' ? { ...rest, type: next, options: options ?? [] } : { ...rest, type: next }))

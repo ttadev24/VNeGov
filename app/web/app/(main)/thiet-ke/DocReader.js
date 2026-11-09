@@ -405,9 +405,11 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
   const cleaned = applies ? confirmClean(state.items, decisions, held) : decisions
   const bulk = Object.keys(cleaned).filter((key) => !(key in decisions)).length
   const keptCount = readKind === 'form' ? keptFields(state.items, decisions).length : keptFlow(state.items, decisions).length
+  // The holder slots as /apply would get them; canApply judges each field with its slot.
+  const picks = holderBody({ items: state.items, decisions, holder, issuesCertificate: context.issuesCertificate === true })
   const gate = applying
     ? { ok: false, reason: 'Đang áp dụng…' }
-    : canApply({ state, decisions, rules: fresh ? check.rules : null, errors: fresh ? check.errors : [], kind: readKind })
+    : canApply({ state, decisions, rules: fresh ? check.rules : null, errors: fresh ? check.errors : [], kind: readKind, holder: picks })
   const why = !gate.ok && fresh && check.error && !check.rules && gate.reason === 'Đang kiểm luật…' ? `Chưa kiểm được luật: ${check.error}` : gate.reason
 
   function confirmAll() {
@@ -420,7 +422,6 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
     setApplying(true)
     setApplyError(null)
     const url = `/designer/services/${encodeURIComponent(code)}/readings/${encodeURIComponent(state.id)}/apply`
-    const picks = holderBody({ items: state.items, decisions, holder, issuesCertificate: context.issuesCertificate === true })
     const body = applyBody({ items: state.items, decisions, holder: picks, context })
     const { items } = state
     // Only the request's own failure is caught here and shown beside the button. The page runs this under its busy

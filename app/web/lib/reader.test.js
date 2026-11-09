@@ -533,3 +533,15 @@ test('renumberErrors names fields by their card in /apply sentences', () => {
     'Trường thứ 5 (noiSinh): thiếu nhãn (tối đa 200 ký tự)',
   ])
 })
+
+test('canApply for a form judges each kept field with the holder slot it has now, as /apply does', () => {
+  const bad = field(2, { label: 'Giới tính', type: 'choice', options: ['Nam'] })
+  const items = [field(1), bad]
+  const decisions = accept(items)
+  const state = { status: 'done', items }
+  assert.equal(canApply({ state, decisions, kind: 'form', holder: { holderName: 'f2' } }).ok, true, 'a holder field is rebuilt as text')
+  const off = canApply({ state, decisions, kind: 'form', holder: {} })
+  assert.equal(off.ok, false, 'the slot taken away leaves a choice /apply refuses')
+  assert.match(off.reason, /^Trường 2: Cần từ 2 đến 20 lựa chọn/)
+  assert.equal(canApply({ state, decisions: { ...decisions, f2: { action: 'reject' } }, kind: 'form', holder: {} }).ok, true, 'a dropped field is not judged')
+})
