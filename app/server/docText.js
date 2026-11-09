@@ -30,6 +30,13 @@ const MEMORY_POLL_MS = 50
 // Measured: a worker needs about 100 MB to load the parser, and 30-page PDFs of 10 to 15 MB peak at 60 to 90 MB of growth,
 // while a 1 MB decompression bomb grows the process by 2 GB.
 const DEFAULT_MAX_MEMORY_MB = 768
+const LARGEST_MAX_MEMORY_MB = 8192
+
+/** READER_MAX_MEMORY_MB -> megabytes. A value that would fail every read (0, negative) or disable the cap (huge) gets the default. */
+export function memoryCeilingMb(raw) {
+  const mb = Number(raw)
+  return Number.isFinite(mb) && mb > 0 && mb <= LARGEST_MAX_MEMORY_MB ? mb : DEFAULT_MAX_MEMORY_MB
+}
 
 /** pdfjs text items of one page -> text lines, top to bottom, left to right. */
 export function itemsToLines(items) {
@@ -111,7 +118,7 @@ export async function extractText(buffer, kind, { timeoutMs, maxPages }) {
   // An undefined delay would make setTimeout fire at once and turn every read into a timeout.
   if (!(timeoutMs > 0) || !(maxPages > 0)) throw new TypeError('extractText needs timeoutMs and maxPages')
   // The heap cap does not cover decoded PDF streams, which pdfjs keeps in ArrayBuffers outside the V8 heap.
-  const maxGrowth = (Number(process.env.READER_MAX_MEMORY_MB) || DEFAULT_MAX_MEMORY_MB) * 1024 * 1024
+  const maxGrowth = memoryCeilingMb(process.env.READER_MAX_MEMORY_MB) * 1024 * 1024
   // Fastify may hand over a Buffer that is a slice of a shared pool, so the worker gets its own copy and never the pool.
   const data = new Uint8Array(buffer)
   return new Promise((resolve, reject) => {
@@ -132,7 +139,9 @@ export async function extractText(buffer, kind, { timeoutMs, maxPages }) {
     // own memory limit if reads are ever refused while the server is busy.
     const watch = setInterval(() => {
       const growth = process.memoryUsage.rss() - startRss
-      if (growth > maxGrowth) badFile(new Error(`Text worker grew the process by ${Math.round(growth / 1048576)} MB, over the ceiling`))
+      if (growth <= maxGrowth) return
+      const cause = new Error(`Text worker grew the process by ${Math.round(growth / 1048576)} MB, over the ceiling`)
+      settle(() => reject(Object.assign(new ReadError('too-heavy'), { cause })))
     }, MEMORY_POLL_MS)
     watch.unref()
     worker.once('message', (msg) => {

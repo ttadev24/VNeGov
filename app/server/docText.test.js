@@ -25,7 +25,7 @@ import { once } from 'node:events'
 import { Worker } from 'node:worker_threads'
 import { createDeflate } from 'node:zlib'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
-import { extractText, itemsToLines, htmlToLines } from './docText.js'
+import { extractText, itemsToLines, htmlToLines, memoryCeilingMb } from './docText.js'
 import { docxHtml } from './docTextWorker.js'
 import { ReadError, readMessage } from './readErrors.js'
 import { BUSY_MESSAGE } from './llmQueue.js'
@@ -151,8 +151,9 @@ test('a decompression bomb is stopped at the memory ceiling and its worker exits
   const bomb = await bombPdf(800)
   assert.ok(bomb.length < 1024 * 1024)
   const previous = process.env.READER_MAX_MEMORY_MB
-  // Low enough to keep the test light, above the ~100 MB a worker needs to load the parser and read a normal file.
-  process.env.READER_MAX_MEMORY_MB = '200'
+  // Low enough to keep the test light, well above the ~100 MB a worker needs to load the parser and read a normal file,
+  // so a slow machine does not trip it on the normal file; the bomb, unchecked, would grow the process by about 1.6 GB.
+  process.env.READER_MAX_MEMORY_MB = '400'
   const post = Worker.prototype.postMessage
   let exited = null
   Worker.prototype.postMessage = function (...args) {
@@ -162,7 +163,7 @@ test('a decompression bomb is stopped at the memory ceiling and its worker exits
   try {
     const r = await extractText(await sample('qt1-khai-sinh-ha-noi.pdf'), 'pdf', OPTS)
     assert.ok(r.chars > 0, 'a normal file must still be read under the same ceiling')
-    await rejectsWith(extractText(bomb, 'pdf', OPTS), 'bad-file')
+    await rejectsWith(extractText(bomb, 'pdf', OPTS), 'too-heavy')
     let timer
     const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('worker still running 1 s after the rejection')), 1000) })
     await Promise.race([exited, late]).finally(() => clearTimeout(timer))
@@ -170,6 +171,15 @@ test('a decompression bomb is stopped at the memory ceiling and its worker exits
     Worker.prototype.postMessage = post
     if (previous === undefined) delete process.env.READER_MAX_MEMORY_MB
     else process.env.READER_MAX_MEMORY_MB = previous
+  }
+})
+
+test('memoryCeilingMb takes a number from 1 to 8192 and falls back to 768 for anything else', () => {
+  assert.equal(memoryCeilingMb('400'), 400)
+  assert.equal(memoryCeilingMb('8192'), 8192)
+  assert.equal(memoryCeilingMb('0.5'), 0.5)
+  for (const raw of [undefined, '', '0', '-100', '8193', '1e9', 'Infinity', 'NaN', 'abc', '512MB']) {
+    assert.equal(memoryCeilingMb(raw), 768, `for ${raw}`)
   }
 })
 
@@ -213,6 +223,7 @@ test('readMessage fills parameters and has a short too-long form without a count
   assert.equal(readMessage('too-long'), 'Văn bản quá dài để AI đọc một lần. Hãy chỉ giữ phần quy trình hoặc tờ khai rồi thử lại.')
   assert.equal(readMessage('busy'), BUSY_MESSAGE)
   assert.equal(readMessage('ai-timeout', { seconds: 120 }), 'AI đọc quá 120 giây nên đã dừng. Thử lại, hoặc dùng tài liệu ngắn hơn.')
+  assert.equal(readMessage('too-heavy'), 'Tệp cần nhiều bộ nhớ hơn mức cho phép khi rút chữ. Hãy dùng tệp nhỏ hơn hoặc đơn giản hơn, ví dụ tách phần quy trình hoặc tờ khai ra tệp riêng.')
   assert.throws(() => readMessage('nope'), /nope/)
 })
 

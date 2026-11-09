@@ -27,6 +27,7 @@ const MESSAGES = {
   'bad-file': () => 'Không đọc được tệp này; tệp có thể bị hỏng hoặc không đúng định dạng PDF/Word.',
   'too-many-pages': ({ pages, max }) => `Tài liệu có ${pages} trang, quá giới hạn ${max} trang. Hãy tách phần quy trình hoặc tờ khai ra tệp riêng.`,
   timeout: ({ seconds }) => `Rút chữ quá ${seconds} giây. Hãy tách tài liệu thành tệp nhỏ hơn.`,
+  'too-heavy': () => 'Tệp cần nhiều bộ nhớ hơn mức cho phép khi rút chữ. Hãy dùng tệp nhỏ hơn hoặc đơn giản hơn, ví dụ tách phần quy trình hoặc tờ khai ra tệp riêng.',
   // Ollama reports an overflow without a character count, so that case gets the sentence without numbers.
   'too-long': ({ chars, max }) => chars === undefined
     ? `Văn bản quá dài để AI đọc một lần. ${SHORTER}`
