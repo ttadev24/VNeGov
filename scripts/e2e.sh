@@ -484,7 +484,7 @@ check "branch: the cap is the deadline with verification" 37.5 "$(jq .branchLimi
 check "branch: 30 hours fits" "[]" "$(branch_check 30 | jq -c .errors)"
 # A draft over the cap is saved, so no work is lost; only publishing refuses it.
 branch_code=e2e.nhanh
-branch_copy=$(jq -c --arg code "$branch_code" '(.draft // .jsonld) | .identifier = $code | .name = "Thủ tục thử trần nhánh xác minh (e2e)" | .["x:xacMinh"].so_gio = 31' <<<"$base")
+branch_copy=$(jq -c --arg code "$branch_code" '(.draft // .jsonld) | .identifier = $code | .name = "Thủ tục thử trần nhánh xác minh (e2e)" | .["x:verificationTime"] = "P5D" | .["x:xacMinh"].so_gio = 31' <<<"$base")
 branch_new=$([ "$(call quantri /designer/services | jq --arg code "$branch_code" 'any(.code == $code)')" = true ] && echo "" || echo "?new=1")
 check "branch: a draft over the cap is saved" true "$(curl -s -X PUT -H "Authorization: Bearer $(token quantri)" -H 'Content-Type: application/json' \
   -d "$branch_copy" "$APP/designer/services/$branch_code$branch_new" | jq .saved)"
