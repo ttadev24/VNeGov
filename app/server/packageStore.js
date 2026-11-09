@@ -530,8 +530,8 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     })))
   }
 
-  // The values a new draft starts from. Read only: a failed lookup is not a refusal, so the ledger is not written.
-  // A snapshot needs no key store, so it still answers while the PKI is being built.
+  // The national values a new draft starts from, or null when neither a held package nor a snapshot has the code.
+  // Read only: a failed lookup is not a refusal, so the ledger is not written. A snapshot needs no key store.
   async function lookup(code) {
     const svc = await bffToken()
     const held = await gw(svc, `/data/packages?code=eq.${enc(code)}&layer=eq.quoc-gia&select=version`)
@@ -547,7 +547,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       return { source: 'national', locked: true, ref, reviewed: got.accepted.manifest.tham_dinh === true, service: nationalService(got.accepted) }
     }
     const snapshot = snapshots.get(code)
-    if (!snapshot) throw new HttpError(404, `Mã ${code} không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay, hoặc lấy gói quốc gia về ở Kho.`)
+    if (!snapshot) return null
     const service = Object.fromEntries(SNAPSHOT_KEYS.filter((k) => Object.hasOwn(snapshot, k)).map((k) => [k, structuredClone(snapshot[k])]))
     return { source: 'snapshot', locked: false, ref: null, reviewed: false, service }
   }

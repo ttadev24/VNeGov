@@ -53,6 +53,7 @@ export default async function designerRoutes(app, { gw, bffToken, store }) {
   })
 
   // Fills a new draft from a procedure code: the held national package, else the bundled snapshot; needs no network.
+  // A code the province already has is reported with its row, which the page opens instead (Q12).
   app.get('/api/designer/lookup/:code', {
     ...designerOnly,
     config: { rateLimit: { max: 30, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
@@ -60,16 +61,22 @@ export default async function designerRoutes(app, { gw, bffToken, store }) {
     const { code } = req.params
     if (!CODE.test(code)) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
     const svc = await bffToken()
-    const [found, articles, laws, [row]] = await Promise.all([
+    const [national, articles, laws, [row]] = await Promise.all([
       store.lookup(code),
       gw(svc, '/data/law_articles?select=id,law_slug,number,title,replaced_by'),
       gw(svc, '/data/laws?select=slug,number'),
-      gw(svc, `/data/services?code=eq.${enc(code)}&select=code,status`),
+      gw(svc, `/data/services?code=eq.${enc(code)}&select=status,draft,jsonld`),
     ])
+    const current = row && (row.draft ?? row.jsonld)
+    if (!national && !row) throw new HttpError(404, `Mã ${code} không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay, hoặc lấy gói quốc gia về ở Kho.`)
+    const found = national ?? { source: 'row', locked: false, ref: null, reviewed: false, service: current }
+    // A row is validated only at publish, so its legislation may hold anything; only string ids can be matched.
+    const legislation = found.service?.legislation
+    const ids = Array.isArray(legislation) ? legislation.filter((id) => typeof id === 'string') : []
     return {
       code, ...found, nationalFields: LOCKED_FIELDS,
-      citations: citationStatus(found.service.legislation, articles, laws),
-      existing: Boolean(row), status: row?.status ?? null,
+      citations: citationStatus(ids, articles, laws),
+      existing: Boolean(row), status: row?.status ?? null, ...(row ? { current } : {}),
     }
   })
 

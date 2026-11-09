@@ -125,18 +125,21 @@ Các tác vụ sau dùng đúng các tên này.
 - 200:
 
   ```text
-  { code, source: 'national'|'snapshot', locked: boolean, ref: string|null, reviewed: boolean,
+  { code, source: 'national'|'snapshot'|'row', locked: boolean, ref: string|null, reviewed: boolean,
     nationalFields: LOCKED_FIELDS,
     service: { '@type', identifier, name, …mọi khoá thu-tuc.yaml của gói, legislation: [mã Điều] },  // khoá vắng thì không có
     citations: [{ id, status: 'ok'|'missing'|'replaced', label: string|null, replacedBy: string|null }],
-    existing: boolean, status: 'nhap'|'xuat-ban'|null }
+    existing: boolean, status: 'nhap'|'xuat-ban'|null,
+    current: <draft ?? jsonld của hàng> }  // chỉ khi existing
   ```
 
   - `national`: `locked: true`, `ref` là ref của gói quốc gia giữ cao nhất, `reviewed` là `tham_dinh` của manifest.
   - `snapshot`: `locked: false`, `ref: null`, `reviewed: false`.
+  - `row` (Q12, sửa sau T12): mã chỉ có hàng `services`, không có gói giữ hay ảnh chụp. `locked: false`, `ref: null`, `reviewed: false`, `service` là `draft ?? jsonld` của hàng; `citations` chỉ khớp các mã chuỗi trong `legislation` của hàng.
+  - Có hàng thì luôn `existing: true` và có `current`; có gói hoặc ảnh chụp thì `service` vẫn là giá trị quốc gia.
   - `label` có dạng `${số văn bản} – Điều N. ${tiêu đề}` (Phụ lục thì `– Phụ lục.`) như `rememberArticles` của trang; `null` khi `missing`.
 - 400: `Mã thủ tục không hợp lệ`.
-- 404: `Mã ${code} không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay, hoặc lấy gói quốc gia về ở Kho.`
+- 404 (chỉ khi không có hàng, gói giữ hay ảnh chụp): `Mã ${code} không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay, hoặc lấy gói quốc gia về ở Kho.`
 - 503: chỉ khi có gói giữ mà PKI chưa sẵn sàng, câu `Kho khoá chưa sẵn sàng nên chưa kiểm được chữ ký của gói quốc gia đã giữ; thử lại sau ít phút`.
 - 401/403/429: như các tuyến designer khác.
 

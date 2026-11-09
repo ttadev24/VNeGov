@@ -780,11 +780,34 @@ test('a citation the law store lacks is reported missing and the lookup still an
 })
 
 test('lookup of a code that already has a row says so, and still gives the values and citations', async (t) => {
-  const { call } = await app(t, ['designer'], [{ code: '9.000001', name: 'Bản đang soạn', jsonld: service(), status: 'nhap', draft: null }], await heldNationalPackage())
+  const draft = service({ name: 'Bản đang soạn' })
+  const { call } = await app(t, ['designer'], [{ code: '9.000001', name: service().name, jsonld: service(), status: 'nhap', draft }], await heldNationalPackage())
   const body = (await lookupOf(call, '9.000001')).json()
   assert.deepEqual([body.existing, body.status, body.source], [true, 'nhap', 'national'])
   assert.equal(body.service.name, service().name)
   assert.equal(body.citations.length, 1)
+  assert.deepEqual(body.current, draft, 'the row as the designer left it, draft first')
+})
+
+// Q12: a code the province already has opens that row, even with no national values to fill from.
+test('lookup of a code that only has a row answers with that row', async (t) => {
+  const draft = service({ identifier: '9.000008', name: 'Bản nháp tự soạn' })
+  const { call } = await app(t, ['designer'], [
+    { code: '9.000008', name: 'Thủ tục tự soạn', jsonld: service({ identifier: '9.000008' }), status: 'xuat-ban', draft },
+    { code: '9.000007', name: 'Thủ tục cũ', jsonld: service({ identifier: '9.000007', legislation: ['khong-co/dieu-1', 5] }), status: 'nhap', draft: null },
+    { code: '9.000006', name: 'Thủ tục lạ', jsonld: service({ identifier: '9.000006', legislation: 'x' }), status: 'nhap', draft: null },
+  ], undefined, { snapshots: new Map() })
+  const res = await lookupOf(call, '9.000008')
+  assert.equal(res.statusCode, 200, res.body)
+  const body = res.json()
+  assert.deepEqual([body.source, body.locked, body.ref, body.reviewed, body.existing, body.status], ['row', false, null, false, true, 'xuat-ban'])
+  assert.deepEqual(body.service, draft)
+  assert.deepEqual(body.current, draft)
+  assert.deepEqual(body.nationalFields, LOCKED_FIELDS)
+  assert.deepEqual(body.citations.map((c) => [c.id, c.status]), [['luat-ho-tich-2014/dieu-16', 'ok']])
+  // A row is not validated until it is published, so only its string ids are matched.
+  assert.deepEqual((await lookupOf(call, '9.000007')).json().citations.map((c) => [c.id, c.status]), [['khong-co/dieu-1', 'missing']])
+  assert.deepEqual((await lookupOf(call, '9.000006')).json().citations, [])
 })
 
 test('lookup of a code found nowhere answers 404, a malformed code 400', async (t) => {
@@ -792,8 +815,6 @@ test('lookup of a code found nowhere answers 404, a malformed code 400', async (
   const missing = await lookupOf(call, '9.000009')
   assert.equal(missing.statusCode, 404)
   assert.equal(missing.json().message, 'Mã 9.000009 không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay, hoặc lấy gói quốc gia về ở Kho.')
-  // A row of its own gives no national values to fill from, so it is not found either.
-  assert.equal((await lookupOf(call, '9.000008')).statusCode, 404)
   const bad = await lookupOf(call, 'ABC')
   assert.equal(bad.statusCode, 400)
   assert.equal(bad.json().message, 'Mã thủ tục không hợp lệ')
