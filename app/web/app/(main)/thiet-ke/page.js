@@ -252,7 +252,9 @@ export default function DesignerPage() {
   useEffect(() => {
     if (!mapOpen) return
     const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-    wardMap.current?.scrollIntoView({ block: 'nearest', behavior })
+    // 'start', not 'nearest': the region is taller than what the open footer leaves at 390px, and 'nearest' would align
+    // its bottom and hide the heading. html's scroll-padding-top keeps the heading below the sticky nav.
+    wardMap.current?.scrollIntoView({ block: 'start', behavior })
   }, [mapOpen])
 
   const publishNow = () => run('Đang xuất bản…', async () => {
