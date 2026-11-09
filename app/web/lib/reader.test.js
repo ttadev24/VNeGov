@@ -262,6 +262,32 @@ test('branchSteps offers kept steps whose current role is Công chức, numbered
   assert.deepEqual(branchSteps(items, confirm(items[0], {}, { ...items[0].value, vai: 'cong-chuc' })).map((s) => s.key), ['s1', 's2', 's3'])
 })
 
+// Copy of BRANCH_STEP_CASES in server/layers.test.js (web and server do not import each other): the steps offered for
+// the branch are the ones flowErrors accepts. A case with no step named has nothing to offer and passes trivially here.
+const MC = 'mot-cua'
+const CC = 'cong-chuc'
+const LD = 'lanh-dao'
+const BRANCH_STEP_CASES = [
+  { name: 'two clerks, two leaders', flow: [['nhan', MC], ['kiem-tra', CC], ['tham-dinh', CC], ['trinh-ky', LD], ['ky', LD], ['tra', MC]], ok: ['kiem-tra', 'tham-dinh'], bad: ['nhan', 'trinh-ky', 'ky', 'tra', 'khong-co'] },
+  { name: 'a clerk after signing', flow: [['nhan', MC], ['xet', CC], ['ky', LD], ['sau', CC]], ok: ['xet'], bad: ['ky', 'sau'] },
+  { name: 'no sign step', flow: [['nhan', MC], ['a', CC], ['b', CC]], ok: ['a', 'b'], bad: ['nhan'] },
+  { name: 'step not named', flow: [['nhan', MC], ['xet', CC], ['ky', LD]], ok: [undefined, null], bad: [] },
+]
+test('branchSteps offers the steps the server accepts for the branch and none it refuses, on the shared cases', () => {
+  for (const { name, flow, ok, bad } of BRANCH_STEP_CASES) {
+    const items = flow.map(([ma, vai], i) => step(i + 1, { key: ma, value: { ma, ten: `Bước ${i + 1}`, vai, so_gio: 1 } }))
+    const offered = branchSteps(items, {}).map((s) => s.key)
+    for (const code of ok.filter((c) => typeof c === 'string')) assert.ok(offered.includes(code), `${name}: ${code}`)
+    for (const code of bad) assert.ok(!offered.includes(code), `${name}: ${code}`)
+  }
+})
+test('branchSteps reads the sign step from the steps kept and their current roles', () => {
+  const items = [['nhan', MC], ['xet', CC], ['ky', LD], ['sau', CC]].map(([ma, vai], i) => step(i + 1, { key: ma, value: { ma, ten: `Bước ${i + 1}`, vai, so_gio: 1 } }))
+  assert.deepEqual(branchSteps(items, reject('ky', {})).map((s) => s.key), ['xet', 'sau'])
+  assert.deepEqual(branchSteps(items, confirm(items[3], {}, { ...items[3].value, vai: 'lanh-dao' })).map((s) => s.key), ['xet'])
+  assert.deepEqual(branchSteps(items, {}).map((s) => s.number), [2])
+})
+
 test('branchDefault turns the suggested step code into that step item key', () => {
   const items = withCodes()
   assert.equal(branchDefault(items.at(-1), items, {}), 's2')

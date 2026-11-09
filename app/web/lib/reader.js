@@ -441,12 +441,18 @@ export function proposeHolder(items, decisions, holder, person) {
   return next
 }
 
-// The branch hangs off a Công chức step; the role that counts is the one the person left, not the one the AI read.
-export const branchSteps = (items, decisions) => items
-  .filter((i) => i.kind === 'step')
-  .map((i, at) => ({ item: i, number: at + 1, value: decisions[i.key]?.value ?? i.value }))
-  .filter(({ item, value }) => decisions[item.key]?.action !== 'reject' && value.vai === 'cong-chuc')
-  .map(({ item, number, value }) => ({ key: item.key, number, ten: value.ten }))
+// The branch hangs off a Công chức step before the sign step (the last Lãnh đạo kept), as flowErrors requires; the role
+// that counts is the one the person left, not the one the AI read.
+export function branchSteps(items, decisions) {
+  const kept = items
+    .filter((i) => i.kind === 'step')
+    .map((i, at) => ({ item: i, number: at + 1, value: decisions[i.key]?.value ?? i.value }))
+    .filter(({ item }) => decisions[item.key]?.action !== 'reject')
+  const sign = kept.findLastIndex(({ value }) => value.vai === 'lanh-dao')
+  return kept
+    .filter(({ value }, at) => value.vai === 'cong-chuc' && (sign < 0 || at < sign))
+    .map(({ item, number, value }) => ({ key: item.key, number, ten: value.ten }))
+}
 
 // The server suggests the step by its code, but /apply names the step by its item key.
 export function branchDefault(branch, items, decisions) {
@@ -455,7 +461,7 @@ export function branchDefault(branch, items, decisions) {
   return step && branchSteps(items, decisions).some((s) => s.key === step.key) ? step.key : null
 }
 
-/** A kept branch whose step was dropped or moved off Công chức would only fail at /apply, so it goes back to undecided. */
+/** A kept branch whose step was dropped, moved off Công chức or left after the sign step would only fail at /apply, so it goes back to undecided. */
 export function dropStaleBranch(items, decisions) {
   const branch = items.find((i) => i.kind === 'branch')
   const d = branch && decisions[branch.key]
