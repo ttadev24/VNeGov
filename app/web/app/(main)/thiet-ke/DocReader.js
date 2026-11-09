@@ -21,7 +21,7 @@
 import { useEffect, useId, useReducer, useRef, useState } from 'react'
 import { api, apiStream } from '../../../lib/api.js'
 import {
-  HOLDER_NAMES, QUOTE, READER_IDLE, answerHolder, applyBody, branchDefault, branchSteps, canApply, confirm, confirmClean, docType, doneSentence,
+  HOLDER_NAMES, QUOTE, READER_IDLE, answerHolder, applyBody, branchDefault, branchSteps, canApply, confirm, confirmClean, docType, doneSentence, fileLooksLike,
   dropStaleBranch, emptySentence, liveFlags, excerptRef, flowCheckBody, guessKind, holderBody, itemAtLine, keptFields, keptFlow, litLines, nextKey, overLimit, peopleOf,
   readerHttpMessage, readerReducer, reject, renumberErrors, restoreHolder, restatedErrors, ruleText, sayAgain, setHolder, showResultNow, shownRules, tabStop,
   totalHours, undo, vnNumber,
@@ -35,6 +35,7 @@ const UNIT = { flow: 'bước', form: 'trường' }
 const NOTHING = new Set()
 const SKELETONS = [1, 2, 3]
 const CUT = 'Kết nối bị ngắt trước khi đọc xong. Hãy thử lại.'
+const NOT_REAL = 'Nội dung tệp không phải PDF hoặc Word thật (có thể đã đổi đuôi). Hãy chọn đúng tệp PDF hoặc Word (.docx).'
 const BRANCH_BACK = 'Nhánh xác minh trở lại chưa xác nhận vì bước gắn nhánh đã bị bỏ hoặc không còn là Công chức'
 const TABS = [['text', 'Văn bản'], ['result', 'Kết quả']]
 // The same width as the CSS rule that shows one pane at a time.
@@ -226,6 +227,8 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
   const run = useRef({ id: 0, controller: null })
   // A second click before the first apply has re-rendered must not send a second request.
   const inFlight = useRef(false)
+  // Counts file choices, since checking a file's first bytes waits on the browser.
+  const picking = useRef(0)
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -288,9 +291,22 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
     freed.current = new Map()
   }
 
-  function choose(next) {
+  // The server refuses a file whose first bytes do not match its type, with no way to tell it apart from other refusals;
+  // checking here first gives the person the fix as well.
+  async function choose(next) {
     if (!docType(next)) return setPickError('Chỉ nhận tệp PDF hoặc Word (.docx)')
     if (next.size > MAX_BYTES) return setPickError(readerHttpMessage({ status: 413 }))
+    const pick = ++picking.current
+    let head
+    try {
+      head = new Uint8Array(await next.slice(0, 5).arrayBuffer())
+    } catch {
+      if (pick === picking.current) setPickError('Không mở được tệp này. Hãy chọn lại tệp.')
+      return
+    }
+    // A later choice made while this file was being opened wins.
+    if (pick !== picking.current) return
+    if (!fileLooksLike(head, docType(next))) return setPickError(NOT_REAL)
     setPickError('')
     dispatch({ t: 'idle' })
     clearCards()
@@ -590,7 +606,8 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
               : <p className="reader-wait">Đang lấy chữ từ {state.name}…</p>}
           </div>
           <div id="reader-pane-result" className="reader-pane" data-pane="result" role="region" aria-label="Kết quả AI đọc">
-            {state.status !== 'error' && (
+            {/* An empty result has no strip: its one sentence and action say it (DESIGN 6, Empty result). */}
+            {state.status !== 'error' && !(done && !count) && (
               // Not live: the polite line outside the panes says the start, each card and the end, even while this pane is hidden.
               <p className="reader-strip" data-done={state.status === 'done' || undefined}>
                 <span aria-hidden="true" className={state.status === 'done' ? undefined : 'reader-dot'}>{state.status === 'done' ? '✓' : ''}</span>
@@ -647,7 +664,10 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
                 </p>
                 {checked && context.steps.length > 0 && <p className="reader-replace">Thay luồng hiện có ({context.steps.length} bước)</p>}
                 {formApply && context.fields.length > 0 && (
-                  <p className="reader-replace">Gộp vào {context.fields.length} trường hiện có: trường mới thêm vào cuối, trường chọn là họ tên hoặc ngày sinh người được cấp thay trường cùng mã</p>
+                  <p className="reader-replace">
+                    Gộp vào {context.fields.length} trường hiện có: trường mới thêm vào cuối
+                    {showHolder && ', trường chọn là họ tên hoặc ngày sinh người được cấp thay trường cùng mã'}
+                  </p>
                 )}
                 <p className="reader-actions">
                   <button type="button" className="primary" aria-disabled={!gate.ok || undefined} aria-describedby={gate.ok ? undefined : 'reader-apply-why'} onClick={apply}>
