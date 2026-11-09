@@ -323,7 +323,7 @@ Skeleton cards (`.reader-card[data-state="loading"]`, same height as a real card
 | `.reader-branch` | A step card of a decision (branch): the same card plus one extra row with hours and a "Công chức" step select for the alternative path, labelled "Nhánh" |
 | `.reader-excerpt` | The quoted excerpt plus its reference "Dòng 12–14, trang 2", built from the line numbers and page labels of the source lines it matched |
 | `.reader-line` | A highlighted source row that selects its card (see `.reader-source`) |
-| `.reader-keys` | The key hint directly above the card list while it holds more than one card: "Phím tắt: mũi tên lên, xuống để chuyển thẻ; Tab để vào các nút của thẻ; Enter xác nhận, E sửa, Esc huỷ sửa, Delete bỏ." Secondary size, `--ink-600` on white, no glyph, not live. Hidden below 1024px, but still the last part of each card's `aria-describedby` (after the chips and the excerpt), so it is heard at every width |
+| `.reader-keys` | The key hint directly above the card list while it holds more than one card: "Phím tắt: mũi tên lên, xuống để chuyển thẻ; Tab để vào các nút của thẻ; Enter xác nhận, E sửa, Esc huỷ sửa, Delete bỏ." Secondary size, `--ink-600` on white, no glyph, not live. Hidden below 1024px and on touch screens (coarse pointer), but still the last part of each card's `aria-describedby` (after the chips and the excerpt), so it is heard at every width |
 | `.reader-samples` | Under `.reader-drop`: two text links to the sample files in `/mau/` ("Tải tài liệu mẫu: quy trình", "Tải tài liệu mẫu: tờ khai"), `--brand-600`, underlined |
 | `.reader-kind` | The form-field "Trường này là…" select and, for a certificate, the question "Ai nhận giấy chứng nhận?" as a `.card-choice` pair; both are labelled Inputs |
 
