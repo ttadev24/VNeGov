@@ -25,6 +25,8 @@ import { readerChat, readerConfig } from '../server/readerLlm.js'
 import { expectedItems, gate, scoreItems, summarize } from './readerScore.js'
 
 const say = (s = '') => console.error(s)
+// Credentials may be embedded in a configured URL; the log shows the host only.
+const hostOnly = (url) => { try { return new URL(url).host } catch { return 'unparsable URL' } }
 const round = (x) => Math.round(x * 100) / 100
 const read = (name) => readFileSync(new URL(name, import.meta.url))
 
@@ -77,7 +79,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   } else {
     const config = readerConfig()
     const runs = Math.max(1, Math.floor(Number(process.env.EVAL_RUNS)) || 3)
-    say(`Reading with ${config.model} at ${config.base}, context ${config.context}, ${runs} run(s) per document`)
+    say(`Reading with ${config.model} at ${hostOnly(config.base)}, context ${config.context}, ${runs} run(s) per document`)
     const answers = JSON.parse(read('docs/answers.json'))
     const caseList = JSON.parse(read('reader-cases.json'))
     const cases = []
