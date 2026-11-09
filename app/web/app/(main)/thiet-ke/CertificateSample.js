@@ -27,13 +27,14 @@ import { checkMessage } from '../../../lib/workshopFlow.js'
  * The button that opens the server-built sample of the certificate this draft would issue (unsigned, marked as a
  * preview). It is keyed by the procedure's code: opening another procedure, or retyping the code, drops the answer in
  * flight and the link built for the old one, so a late PDF never sits beside a different service. The blob URL is
- * revoked when the next sample is built and when the component leaves.
+ * revoked when the next sample is built and when the component leaves. `onStatus`, when given, takes the words the
+ * button would speak, for an area that already has its one polite line (the trial run).
  */
-export function CertificateSample({ s, hint }) {
-  return <Sample key={typeof s.identifier === 'string' ? s.identifier : ''} s={s} hint={hint} />
+export function CertificateSample({ s, hint, onStatus }) {
+  return <Sample key={typeof s.identifier === 'string' ? s.identifier : ''} s={s} hint={hint} onStatus={onStatus} />
 }
 
-function Sample({ s, hint }) {
+function Sample({ s, hint, onStatus }) {
   const hintId = useId()
   const [state, setState] = useState({ status: 'idle' }) // idle | busy | done { url } | failed { message }
   const call = useRef(null) // the AbortController of the request in flight
@@ -64,13 +65,16 @@ function Sample({ s, hint }) {
   }
 
   const busy = state.status === 'busy'
+  const words = busy ? 'Đang dựng giấy mẫu…' : state.status === 'done' ? 'Đã dựng giấy mẫu' : ''
+  // Only on a change of words: the caller passes a new function each render.
+  useEffect(() => { if (onStatus && words) onStatus(words) }, [words])
   return (
     <div className="certificate-sample">
       <p className="doc-meta" id={hintId}>{hint}</p>
       <button type="button" className="secondary" aria-disabled={busy || undefined} aria-describedby={hintId} onClick={build}>
         {busy ? 'Đang dựng giấy mẫu…' : 'Xem giấy mẫu'}
       </button>
-      <span className="sr-only" role="status">{busy ? 'Đang dựng giấy mẫu…' : state.status === 'done' ? 'Đã dựng giấy mẫu' : ''}</span>
+      {!onStatus && <span className="sr-only" role="status">{words}</span>}
       {state.status === 'done' && <a href={state.url} target="_blank" rel="noopener">Mở giấy mẫu</a>}
       {state.status === 'failed' && <p className="flow-errors" role="alert">Chưa dựng được giấy mẫu: {state.message}</p>}
     </div>

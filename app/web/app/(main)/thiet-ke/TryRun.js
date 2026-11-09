@@ -148,7 +148,7 @@ export function TryRun({ s, check, gate, onClose }) {
               </div>
             )}
             {here && state.problem && <p className="flow-errors">{state.problem}</p>}
-            {state.at === 'issue' && <CertificateSample s={s} hint="Giấy hồ sơ mẫu này sẽ nhận, ghi rõ BẢN XEM TRƯỚC." />}
+            {state.at === 'issue' && <CertificateSample s={s} hint="Giấy hồ sơ mẫu này sẽ nhận, ghi rõ BẢN XEM TRƯỚC." onStatus={setSaid} />}
             {here && (
               <div className="choices">
                 {options(state).map((d) => <button key={d} type="button" className="secondary" onClick={() => decide(d)}>{DECISION_TEXT[d]}</button>)}

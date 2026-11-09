@@ -550,7 +550,7 @@ div.flow-errors p { margin: 0 0 0.5rem; }
 .workshop-col > .certificate-sample { align-items: center; text-align: center; }
 .certificate-sample button[aria-disabled='true'], .certificate-sample button[aria-disabled='true']:hover { opacity: 0.5; box-shadow: none; transform: none; cursor: not-allowed; }
 @media (max-width: 1023px) {
-  :root:has(.workshop-foot) { --foot-h: 9rem; }
+  :root:has(.workshop-foot) { --foot-h: 10.5rem; }
   .workshop-foot .link { display: inline-flex; align-items: center; min-height: 44px; }
   /* Every control in the workshop is a 44px touch target here (DESIGN section 9); from 1024px they keep their compact look. */
   .workshop :is(.radio, .check) { min-height: 44px; }
