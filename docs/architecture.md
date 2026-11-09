@@ -221,7 +221,8 @@ Trình duyệt                         BFF (Fastify)                          Ol
  ◀── NDJSON: item … item ───────── readerChecks.js ◀── từng mục hoàn chỉnh ──┘
  ◀── NDJSON: done ──────────────── lưu api.service_readings
  xác nhận / sửa / bỏ
- ──POST /apply──────────────────▶ kiểm lại bằng flowErrors / fieldErrors, ghi bản nháp, ghi vết
+ ──POST /apply──────────────────▶ kiểm lại bằng flowErrors / fieldErrors, trả kết quả, ghi vết
+ ◀── luồng / trường đã dựng ───────── (trang gộp vào bản nháp rồi lưu bằng PUT)
 ```
 
 - **Rút chữ** (`docText.js`, `docTextWorker.js`): `pdfjs-dist` (PDF) và `mammoth` (Word, bỏ ảnh) chạy trong một `worker_threads` có hạn giờ (`EXTRACT_TIMEOUT_SECONDS`, 10 giây), tối đa `MAX_DOC_PAGES` trang và trần bộ nhớ `READER_MAX_MEMORY_MB` do tiến trình chính theo dõi. Tệp không có lớp chữ, có mật khẩu, quá trang, quá giờ hoặc hỏng bị từ chối với thông báo tiếng Việt kèm cách xử lý (`readErrors.js`). Chữ rút được quá `READER_MAX_CHARS` thì báo `too-long`, không cắt thầm lặng.
