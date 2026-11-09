@@ -19,6 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { BO_NO_FLOW } from './roles.js'
 import { flowShape, decisionsOf, decisionTargets, start, options, step as move, summary, outcomeLine, sampleValues, runKey, hoursFrom, runHours, whoText, DECISION_TEXT, MAX_TURNS } from './flowSim.js'
 
 const step = (ma, vai) => ({ ma, ten: ma, vai, so_gio: 1 })
@@ -95,6 +96,18 @@ function play(draft, moves) {
   }
   return state
 }
+
+test('start tells the Bộ role, who cannot save, that a Sở designer must save the draft; other reasons stay the same', () => {
+  for (const draft of [{ name: 'x' }, { 'x:flow': [] }]) {
+    const state = start(draft, { readOnly: true })
+    assert.equal(state.status, 'refused')
+    assert.equal(state.problem, BO_NO_FLOW)
+    assert.equal(start(draft, { readOnly: false }).problem, start(draft).problem)
+  }
+  const unsigned = { 'x:flow': [timed('a', 'mot-cua', 1), timed('b', 'cong-chuc', 1)] }
+  assert.equal(start(unsigned, { readOnly: true }).problem, start(unsigned).problem)
+  assert.equal(start({ 'x:flow': FLOW }, { readOnly: true }).status, 'running')
+})
 
 test('start refuses a draft it cannot walk, with the reason and no decisions', () => {
   const cases = [

@@ -54,7 +54,9 @@ check "citizen has no ward" null "$(call dan.an /me | jq -r '.wardCode')"
 check "three ward roles, one each" "mot-cua cong-chuc lanh-dao" "$(for u in motcua congchuc lanhdao; do call "$u.saigon" /me | jq -r "$staff_roles | join(\",\")"; done | xargs)"
 check "staff ward comes from the token" "26740 26740 26740 25747" "$(for u in motcua.saigon congchuc.saigon lanhdao.saigon congchuc.phucuong; do call "$u" /me | jq -r .wardCode; done | xargs)"
 check "designer role" designer "$(call quantri /me | jq -r '.roles[] | select(. == "designer")')"
-check "citizen holds no staff role" 0 "$(call dan.an /me | jq "$staff_roles + [.roles[] | select(. == \"designer\")] | length")"
+check "Bộ role" designer-bo "$(call quantri.bo /me | jq -r '.roles[] | select(. == "designer-bo")')"
+check "Bộ holds no Sở role" 0 "$(call quantri.bo /me | jq '[.roles[] | select(. == "designer")] | length')"
+check "citizen holds no staff role" 0 "$(call dan.an /me | jq "$staff_roles + [.roles[] | select(. == \"designer\" or . == \"designer-bo\")] | length")"
 check "app API needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$APP/me")"
 check "encoded /api path still needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/%61pi/me")"
 check "encoded upload path still needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: text/plain' -d x "$PUB/%61pi/files")"
@@ -453,7 +455,7 @@ check "reading: the confirmed steps make the flow" "Tiếp nhận|mot-cua|1 Th�
   "$(jq -r '.flow | map("\(.ten)|\(.vai)|\(.so_gio)") | join(" ")' <<<"$applied")"
 check "reading: the history names who applied it" quantri \
   "$(call quantri "/designer/services/$doc_code/readings" | jq -r --arg id "$reading_id" '.[] | select(.id == $id) | .applied_by')"
-echo "ok   reading: history of another designer skipped, the realm has one designer account"
+check "reading: another designer sees none of these readings" 0 "$(call quantri.bo "/designer/services/$doc_code/readings" | jq length)"
 published=$(jq -c --argjson a "$applied" '.["x:flow"] = $a.flow | if $a.xacMinh == null then del(.["x:xacMinh"]) else .["x:xacMinh"] = $a.xacMinh end' <<<"$copy")
 check "reading: the draft with the read flow is saved" true "$(curl -s -X PUT -H "Authorization: Bearer $(token quantri)" -H 'Content-Type: application/json' \
   -d "$published" "$APP/designer/services/$doc_code" | jq .saved)"
@@ -469,6 +471,32 @@ if [ "$(jq -r '.ref // ""' <<<"$released")" != "" ]; then
   check "reading: the result names the signer" true "$(jq '(.signer.cn // "") != ""' <<<"$released")"
   check "reading: a province's own service is based on no national package" null "$(jq -c .basedOn <<<"$released")"
 fi
+
+# Ward map: one row per new ward of the CSV the instance seeds. A CSV may lack some centres, which the map lists apart,
+# so only a list with no centre at all fails, and a missing centre must come as null, never as an absent key.
+areas=$(curl -s "$PUB/public/areas")
+check "areas: a row holds the code, the name and the centre" '["code","lat","lon","name"]' "$(jq -c '.[0] | keys' <<<"$areas")"
+check "areas: at least one ward has a numeric centre" true "$(jq 'any(.[]; (.lat | type) == "number" and (.lon | type) == "number")' <<<"$areas")"
+check "areas: a ward without a centre has lat and lon null" true "$(jq 'all(.[]; has("lat") and has("lon") and all(.lat, .lon; type == "number" or . == null))' <<<"$areas")"
+# tr: BSD wc pads the count with spaces.
+check "areas: one row per ward of the seeded CSV" "$(tail -n +2 "app/data/${AREAS_FILE:-areas-hcm.csv}" | cut -d, -f5 | sort -u | wc -l | tr -d ' ')" "$(jq length <<<"$areas")"
+
+# Bộ role: reads and tries everything in the workshop and the store, saves and publishes nothing.
+check "Bộ: reads the services" 200 "$(code quantri.bo /designer/services)"
+check "Bộ: looks up a code" 200 "$(code quantri.bo /designer/lookup/1.000894)"
+check "Bộ: checks a flow" 200 "$(code quantri.bo /designer/flow-check -X POST -d '{"flow":[],"processingTime":"P1D"}')"
+check "Bộ: previews a certificate" 200 "$(code quantri.bo /designer/certificate-preview -X POST \
+  -d '{"name":"Chứng thực bản sao từ bản chính","identifier":"2.000815","x:certificateValidityMonths":6}')"
+check "Bộ: reads the installed packages" 200 "$(code quantri.bo /packages/installed)"
+bo_refusal=$(mktemp)
+check "Bộ: saving a draft is refused with the reason" "403 Vai Bộ chỉ xem và chạy thử; lưu, xuất bản, cài gói và sửa nguồn là việc của Sở" \
+  "$(curl -s -o "$bo_refusal" -w '%{http_code}' -X PUT -H "Authorization: Bearer $(token quantri.bo)" -H 'Content-Type: application/json' \
+    -d "$published" "$APP/designer/services/$doc_code") $(jq -r .message "$bo_refusal")"
+rm -f "$bo_refusal"
+check "Bộ: publishing is refused" 403 "$(code quantri.bo "/designer/services/$doc_code/publish" -X POST -d '{}')"
+check "Bộ: pulling a package is refused" 403 "$(code quantri.bo /packages/pull -X POST -d '{}')"
+check "Bộ: the copy was last changed by the Sở designer" quantri \
+  "$(call quantri /designer/services | jq -r --arg code "$doc_code" '.[] | select(.code == $code) | .updated_by')"
 
 # Lookup by code: the national values a new draft starts from, from a held national package or the bundled snapshot.
 lookup=$(call quantri /designer/lookup/1.000894)

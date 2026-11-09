@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { ROLES } from './helpers.js'
+import { BO_NO_FLOW } from './roles.js'
 import { vnNumber } from './reader.js'
 
 // flowShape, decisionsOf, decisionTargets and the helpers they use are the same as in app/server/flow.js (web code may
@@ -119,8 +120,8 @@ const isHours = (h) => typeof h === 'number' && Number.isFinite(h) && h >= 0
 const isText = (v) => typeof v === 'string' && v !== ''
 
 /** Why a draft's flow cannot be walked, or null. flowShape and decisionsOf assume a flow that passed flowErrors. */
-function flowProblem(flow) {
-  if (!Array.isArray(flow) || flow.length === 0) return NO_FLOW
+function flowProblem(flow, readOnly) {
+  if (!Array.isArray(flow) || flow.length === 0) return readOnly ? BO_NO_FLOW : NO_FLOW
   // PUT stores a draft without checking its flow, so a step may be anything until flow-check says so.
   const bad = flow.findIndex((s) => !isRecord(s) || !isText(s.ma) || typeof s.ten !== 'string' || typeof s.vai !== 'string' || !isHours(s.so_gio))
   if (bad >= 0) return `Bước ${bad + 1} chưa hợp lệ; sửa ở cột Thủ tục`
@@ -147,11 +148,12 @@ function land(state, target, from) {
 
 /**
  * A trial run of the draft's flow, before anyone has decided anything. `status` is 'refused' (with `problem` saying
- * why), 'running' or 'done'; `problem` alone may also be a refused move on a running case.
+ * why), 'running' or 'done'; `problem` alone may also be a refused move on a running case. `readOnly` is the Bộ role,
+ * which cannot save, so it is not told to save for a default flow.
  */
-export function start(draft) {
+export function start(draft, { readOnly = false } = {}) {
   const flow = draft?.['x:flow']
-  const problem = flowProblem(flow)
+  const problem = flowProblem(flow, readOnly)
   if (problem) return { ...BLANK, status: 'refused', problem }
   const xm = draft['x:xacMinh']
   const branch = isRecord(xm) && isHours(xm.so_gio) ? { vai: typeof xm.vai === 'string' ? xm.vai : 'cong-chuc', so_gio: xm.so_gio, buoc: xm.buoc } : null

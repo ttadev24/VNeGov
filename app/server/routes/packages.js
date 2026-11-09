@@ -20,7 +20,7 @@
 import { createHash } from 'node:crypto'
 import { PassThrough, Readable } from 'node:stream'
 import { GENERIC_ERROR, HttpError, isCalendarDate } from '../forms.js'
-import { CODE, designerOnly } from '../designer.js'
+import { CODE, designerAny, designerOnly } from '../designer.js'
 import { instance } from '../instance.js'
 import { catalogLd, catalogModified } from '../ld.js'
 import { parseRef } from '../package.js'
@@ -28,6 +28,7 @@ import { chainStatus } from '../trust.js'
 
 const enc = encodeURIComponent
 const PUBLIC_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute' } }
+const DOWNLOAD_LIMIT = { rateLimit: { max: 30, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } }
 const CATALOG_COLUMNS = 'code,publisher_id,version,layer,name,effective_from,reviewed,based_on,legislation,sha256,manifest_sha256,chain,fetched_at,file'
 
 const withoutCatalog = ({ catalog: _, ...row }) => row
@@ -95,19 +96,19 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
     return reply.type('application/gzip').send(Readable.fromWeb(res.body))
   })
 
-  app.get('/api/packages', designerOnly, async (req) => {
+  app.get('/api/packages', designerAny, async (req) => {
     const me = instance()
     return { instance: { id: me.id, name: me.publisherName }, packages: await store.available(req.query.q) }
   })
 
-  app.get('/api/packages/signer', designerOnly, () => {
+  app.get('/api/packages/signer', designerAny, () => {
     const ready = pki?.()
     if (!ready) throw new HttpError(503, 'Kho khoá chưa sẵn sàng, thử lại sau ít phút')
     const st = chainStatus({ chainPem: ready.signer.chainPem, publisherId: instance().id, rootPems: ready.rootPems })
     return st.ok ? { cn: st.cn, notAfter: st.notAfter, chain: st.chain } : { cn: ready.signer.cn, notAfter: ready.signer.notAfter, chain: [], reason: st.reason }
   })
 
-  app.get('/api/packages/installed', designerOnly, () => store.installed())
+  app.get('/api/packages/installed', designerAny, () => store.installed())
 
   // The page reads steps as they happen, so the answer is always 200; a refusal is the last line, with its reason.
   function stream(req, reply, work) {
@@ -143,11 +144,12 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
 
   app.post('/api/packages/pull', designerOnly, async (req) => store.pull(refFrom(req.body), req.user.username))
 
-  app.get('/api/packages/updates', designerOnly, () => store.updates())
+  app.get('/api/packages/updates', designerAny, () => store.updates())
 
-  app.get('/api/packages/preview', designerOnly, async (req) => store.preview(codeFrom(req.query.code), refOfText(req.query.target)))
+  // Both may download a package from a catalogue URL and are open to the Bộ role, so each is limited per person.
+  app.get('/api/packages/preview', { ...designerAny, config: DOWNLOAD_LIMIT }, async (req) => store.preview(codeFrom(req.query.code), refOfText(req.query.target)))
 
-  app.get('/api/packages/compare', designerOnly, async (req) => store.compare(refOfText(req.query.a), refOfText(req.query.b)))
+  app.get('/api/packages/compare', { ...designerAny, config: DOWNLOAD_LIMIT }, async (req) => store.compare(refOfText(req.query.a), refOfText(req.query.b)))
 
   // Like install, the kind is never taken from the client: this route always upgrades.
   app.post('/api/packages/upgrade', designerOnly, async (req) => {
@@ -169,7 +171,7 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
     return {}
   })
 
-  app.get('/api/sources', designerOnly, async () => (await sources.list()).map(withoutCatalog))
+  app.get('/api/sources', designerAny, async () => (await sources.list()).map(withoutCatalog))
 
   app.post('/api/sources/preview', designerOnly, async (req) => sources.preview(text(req.body?.url, 'địa chỉ nguồn')))
 

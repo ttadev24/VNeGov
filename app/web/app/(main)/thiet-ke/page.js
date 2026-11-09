@@ -34,7 +34,9 @@ import { BuildColumn, IngredientsColumn, Workshop } from './Workshop.js'
 import { PreviewColumn } from './Preview.js'
 import { WorkshopFooter } from './WorkshopFooter.js'
 import { PublishResult } from './PublishResult.js'
+import { WardMap } from './WardMap.js'
 import { TryRun } from './TryRun.js'
+import { BO_WORKSHOP_BANNER, workshopAccess } from '../../../lib/roles.js'
 
 const STATUS = { 'xuat-ban': 'Đã xuất bản', nhap: 'Bản nháp' }
 const LOOKUP_MS = 20000
@@ -64,6 +66,7 @@ export default function DesignerPage() {
   const [reveal, setReveal] = useState(null) // { tab, focus }: a tab to show below 1024px, and what to focus there
   const [areas, setAreas] = useState(undefined) // the instance's wards from /public/areas: undefined while loading, null when unreadable
   const [result, setResult] = useState(null) // the last publish answer that carried a file and a sha256, for the procedure on screen
+  const [mapOpen, setMapOpen] = useState(false) // the static ward map opened from the publish confirmation
   const [flowUndo, setFlowUndo] = useState(null) // { code, before: { flow, xacMinh }, after }: the last structural flow edit
   const [flowSaid, setFlowSaid] = useState('') // what that edit did, for the flow editor's status line
   const lookupCall = useRef(null) // the AbortController of the lookup in flight
@@ -78,6 +81,8 @@ export default function DesignerPage() {
   // An apply answers after an await: it merges into the draft as it is then, not as it was when the request left.
   const latest = useRef({ s, isNew, reading })
   useLayoutEffect(() => { latest.current = { s, isNew, reading } })
+  // The Bộ role reads and tries; the server refuses its writes, so the buttons that write are not drawn.
+  const readOnly = workshopAccess(kc.tokenParsed?.realm_access?.roles) === 'bo'
   const { busy, error, run: track } = useBusy((e) => {
     setErrors(e.errors ?? [])
     setFailures((n) => n + 1)
@@ -147,7 +152,7 @@ export default function DesignerPage() {
     error ? { key, code: s.identifier, error: checkMessage(error) } : { key, code: s.identifier, check: result }))
   const { check: checked, error: checkError } = currentCheck(flowCheck, checkKey, s?.identifier)
   // A failed check is not asked again until the flow changes, so the footer says where the retry is, on every tab.
-  const gate = gateState({ check: checked, error: checkError && `${checkError}. Bấm «Kiểm lại» ở mục Luồng xử lý, phần Thủ tục`, differs, hasFlow: hasFlow(s), capped: s?.['x:verificationTime'] !== undefined, processingTime: s?.processingTime })
+  const gate = gateState({ check: checked, error: checkError && `${checkError}. Bấm «Kiểm lại» ở mục Luồng xử lý, phần Thủ tục`, differs, hasFlow: hasFlow(s), capped: s?.['x:verificationTime'] !== undefined, processingTime: s?.processingTime, readOnly })
   const checking = hasFlow(s) && checked === null && checkError === null
 
   // Each load has a number, so a slow answer for another service, or an older answer, never replaces the newer one.
@@ -168,6 +173,7 @@ export default function DesignerPage() {
     stopLookup()
     opened.current++
     setResult(null)
+    setMapOpen(false)
     // The workshop mounts again on the next open: a reveal left over would pick its tab and focus.
     setReveal(null)
     setLooked(null)
@@ -240,6 +246,16 @@ export default function DesignerPage() {
     api('/packages/signer').then((r) => live && setSigner(r), () => live && setSigner(false))
     return () => { live = false }
   }, [asking])
+  // The static map belongs to the publish question: Hủy, Esc, a publish or leaving closes it with the question.
+  useEffect(() => { if (asking !== 'publish') setMapOpen(false) }, [asking])
+  const wardMap = useRef(null)
+  useEffect(() => {
+    if (!mapOpen) return
+    const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+    // 'start', not 'nearest': the region is taller than what the open footer leaves at 390px, and 'nearest' would align
+    // its bottom and hide the heading. html's scroll-padding-top keeps the heading below the sticky nav.
+    wardMap.current?.scrollIntoView({ block: 'start', behavior })
+  }, [mapOpen])
 
   const publishNow = () => run('Đang xuất bản…', async () => {
     setAsking(null)
@@ -339,6 +355,7 @@ export default function DesignerPage() {
     stopLookup()
     opened.current++
     setResult(null)
+    setMapOpen(false)
     setReveal(null)
     setLooked(null)
     setAsked(null)
@@ -530,6 +547,7 @@ export default function DesignerPage() {
   return (
     <section aria-labelledby="h-designer">
       <h2 id="h-designer" ref={heading} tabIndex={-1}>Thiết kế thủ tục</h2>
+      {readOnly && <p className="role-banner"><span aria-hidden="true">i </span>{BO_WORKSHOP_BANNER}</p>}
       {!kc.authenticated ? (
         <p>Đăng nhập bằng tài khoản quản trị quy trình. <button type="button" className="link" onClick={() => login(`${location.pathname}${location.search}`)}>Đăng nhập</button></p>
       ) : (
@@ -547,9 +565,18 @@ export default function DesignerPage() {
             // Enter in a field must never publish: submit does nothing; publishing is a button plus a confirmation.
             <form className="sheet designer" onSubmit={(e) => e.preventDefault()}>
               <h3 id="h-procedure" tabIndex={-1}>{isNew ? 'Thủ tục mới' : s.name}</h3>
-              {result && <PublishResult rows={publishRows(result, areas)} signer={result.signer} heading={resultHeading} onClose={closeResult} />}
+              {result && <PublishResult rows={publishRows(result, areas)} signer={result.signer} heading={resultHeading} onClose={closeResult} areas={areas} />}
+              {/* Also gated on the question: the effect that closes the map runs after paint, a frame too late. */}
+              {mapOpen && asking === 'publish' && (
+                // Esc here is Esc in the confirmation it belongs to; the footer then returns focus to «Xuất bản».
+                <section id="ws-ward-map" ref={wardMap} className="ward-map-panel" aria-labelledby="h-ward-map"
+                  onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { e.preventDefault(); setAsking(null) } }}>
+                  <h4 id="h-ward-map">Các phường sẽ nhận gói</h4>
+                  <WardMap areas={areas} phase="sap-nhan" animate={false} />
+                </section>
+              )}
               <Workshop isNew={isNew} reading={reading} reveal={reveal} trying={trying}
-                tryRun={trying && <TryRun s={s} check={checked} gate={gate} onClose={closeTry} />} marked={codeSlot.error ? 'nguyen-lieu' : null} reader={reading && readerFor(reading, s, () => openReader(null), applyReading(reading))}
+                tryRun={trying && <TryRun s={s} check={checked} gate={gate} readOnly={readOnly} onClose={closeTry} />} marked={codeSlot.error ? 'nguyen-lieu' : null} reader={reading && readerFor(reading, s, () => openReader(null), applyReading(reading))}
                 ingredients={
                   <IngredientsColumn
                     codeLabel={<label htmlFor="d-code">Mã thủ tục<span className="req" aria-label="bắt buộc">*</span></label>}
@@ -594,20 +621,21 @@ export default function DesignerPage() {
                         )}
                       </>
                     }
-                    flow={
+                    // Readings belong to each person and the Bộ role cannot read a document, so it has none to show here.
+                    flow={readOnly ? null : (
                       <>
                         <ReadButton kind="flow" s={s} open={reading} setOpen={openReader} />
                         {applied?.kind === 'flow' && <Applied applied={applied} box={appliedBox} />}
                         <Provenance readings={readings} />
                       </>
-                    }
-                    form={
+                    )}
+                    form={readOnly ? null : (
                       <>
                         <ReadButton kind="form" s={s} open={reading} setOpen={openReader} />
                         {applied?.kind === 'form' && <Applied applied={applied} box={appliedBox} />}
                         {!readings.error && provenanceOf(readings.rows, 'form') && <div className="reader-provenance"><MadeFrom rows={readings.rows} kind="form" /></div>}
                       </>
-                    }
+                    )}
                     documents={<DocumentList s={s} locked={locked.has('documentsRequired')} offer={offer('documentsRequired')} {...listActions('documentsRequired')} add={() => changeList('documentsRequired', (list) => [...list, { name: '', required: true }])} />}
                   />
                 }
@@ -686,8 +714,8 @@ export default function DesignerPage() {
                       <FieldList s={s} setS={setS} {...listActions('x:fields')} add={() => changeList('x:fields', (list) => [...list, { id: '', label: '', type: 'text', required: true }])} />
                     }
                     flow={
-                      <FlowList flow={s['x:flow']} branch={s['x:xacMinh']} saved={saved}
-                        lines={withBranchStep(budgetLines(checked, s), s['x:flow'], s['x:xacMinh'])} errors={shownFlowErrors(checked?.errors)} checkError={checkError}
+                      <FlowList flow={s['x:flow']} branch={s['x:xacMinh']} saved={saved} readOnly={readOnly}
+                        lines={withBranchStep(budgetLines(checked, s, { readOnly }), s['x:flow'], s['x:xacMinh'])} errors={shownFlowErrors(checked?.errors)} checkError={checkError}
                         checkAgain={() => { setFlowCheck(null); setRecheck((n) => n + 1) }}
                         setHours={(i, hours) => changeList('x:flow', (flow) => flow.map((step, j) => (j === i ? { ...step, so_gio: hours } : step)))}
                         setBranch={(branch) => setS((cur) => withOptional(cur, 'x:xacMinh', branch))}
@@ -727,8 +755,8 @@ export default function DesignerPage() {
                     }
                   />
                 }
-                preview={<PreviewColumn s={s} />}
-                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} checkKey={checkKey} areas={areas} trying={trying} openTry={openTry}
+                preview={<PreviewColumn s={s} areas={areas} readOnly={readOnly} />}
+                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} checkKey={checkKey} areas={areas} trying={trying} openTry={openTry} mapOpen={mapOpen} setMapOpen={setMapOpen} readOnly={readOnly}
                   lookup={{ question: lookupQuestion(asking, asked), go: lookupGo }} />}
               />
             </form>

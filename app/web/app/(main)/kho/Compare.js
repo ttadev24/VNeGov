@@ -65,7 +65,7 @@ function Excerpts({ items }) {
 }
 
 /** The comparison screen of one update: `from` is the running package, `item` an entry of /packages/updates. */
-export default function Compare({ item, from, signer, onClose, onDone }) {
+export default function Compare({ item, from, signer, readOnly = false, onClose, onDone }) {
   const [data, setData] = useState(null)
   const [loadError, setLoadError] = useState(null)
   const [attempt, setAttempt] = useState(0)
@@ -168,26 +168,36 @@ export default function Compare({ item, from, signer, onClose, onDone }) {
             <div className="error kho-guards" id="kho-guards">
               <p><strong>Không thể nâng cấp:</strong></p>
               <ul>{data.guards.map((g, i) => <li key={i}>{g}</li>)}</ul>
-              <p>Cách sửa: chỉnh lớp tỉnh ở <Link href="/thiet-ke">Xưởng</Link> cho hợp với bản mới, xuất bản, rồi mở lại màn hình này.</p>
+              {readOnly
+                ? <p>Người của Sở cần chỉnh lớp tỉnh cho hợp với bản mới rồi xuất bản thì mới nâng cấp được.</p>
+                : <p>Cách sửa: chỉnh lớp tỉnh ở <Link href="/thiet-ke">Xưởng</Link> cho hợp với bản mới, xuất bản, rồi mở lại màn hình này.</p>}
             </div>
           )}
 
-          <form className="kho-upgrade" onSubmit={(e) => { e.preventDefault(); upgrade(false) }}>
-            <div>
-              <label htmlFor="kho-from">Nâng cấp từ ngày</label>
-              <input id="kho-from" type="date" required min={item.effectiveFrom} value={date} onChange={(e) => setDate(e.target.value)} />
-              <small className="doc-meta">Không sớm hơn ngày hiệu lực {fmtDate(item.effectiveFrom)}. Ngày đã tới thì nâng cấp ngay, ngày sau thì hẹn.</small>
+          {readOnly ? (
+            <div className="choices">
+              <button type="button" className="secondary" onClick={onClose}>Đóng so sánh</button>
             </div>
-            {!confirm && (
-              <div className="choices">
-                <button type="button" className="secondary" onClick={onClose}>Đóng so sánh</button>
-                <button ref={upgradeButton} type="submit" className="primary" disabled={blocked || working} aria-describedby={data.guards.length ? 'kho-blocked' : undefined}>
-                  {working ? 'Đang nâng cấp…' : 'Nâng cấp'}
-                </button>
-              </div>
-            )}
-          </form>
-          {data.guards.length > 0 && <p className="status" id="kho-blocked">Nút Nâng cấp bị khoá cho đến khi hết các lỗi trong khối Không thể nâng cấp.</p>}
+          ) : (
+            <>
+              <form className="kho-upgrade" onSubmit={(e) => { e.preventDefault(); upgrade(false) }}>
+                <div>
+                  <label htmlFor="kho-from">Nâng cấp từ ngày</label>
+                  <input id="kho-from" type="date" required min={item.effectiveFrom} value={date} onChange={(e) => setDate(e.target.value)} />
+                  <small className="doc-meta">Không sớm hơn ngày hiệu lực {fmtDate(item.effectiveFrom)}. Ngày đã tới thì nâng cấp ngay, ngày sau thì hẹn.</small>
+                </div>
+                {!confirm && (
+                  <div className="choices">
+                    <button type="button" className="secondary" onClick={onClose}>Đóng so sánh</button>
+                    <button ref={upgradeButton} type="submit" className="primary" disabled={blocked || working} aria-describedby={data.guards.length ? 'kho-blocked' : undefined}>
+                      {working ? 'Đang nâng cấp…' : 'Nâng cấp'}
+                    </button>
+                  </div>
+                )}
+              </form>
+              {data.guards.length > 0 && <p className="status" id="kho-blocked">Nút Nâng cấp bị khoá cho đến khi hết các lỗi trong khối Không thể nâng cấp.</p>}
+            </>
+          )}
 
           {confirm && (
             <div ref={asking} className="confirm" role="group" aria-labelledby="h-ask" tabIndex={-1}>
