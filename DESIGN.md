@@ -345,8 +345,8 @@ Also:
 |---|---|
 | Q&A assistant | Tool template; the answer sits in a `.card`, citations are clickable chips, AI text uses `settle` |
 | 3D character | One `.card` for the whole Q&A page: a sticky right column from 1024px, a strip above the question box below it; state as a chip ([design](docs/design/2026-11-09-nhan-vat-3d-design.md)) |
-| Procedures | Catalogue template; seals for groups, chip above each name |
-| My cases | `.card-soft` rows, progress ring, path of steps, deadline chip |
+| Procedures | Catalogue template; seals for groups, chip above each name. Signed out: a guest box above the list (one primary button "Dùng thử với tư cách khách", a sign-in link, one test-data sentence) ([design](docs/design/2026-11-09-tai-khoan-khach-design.md)) |
+| My cases | `.card-soft` rows, progress ring, path of steps, deadline chip; a guest's rows carry the "Dữ liệu thử" status |
 | Work queue | Table in a `.card`, deadline clocks readable from a distance, one red action per row |
 | Service workshop | Three columns in an app frame, seals as flow steps, time budget bar in status colors |
 | Procedure store | Card grid of packages, chips for signer and review |

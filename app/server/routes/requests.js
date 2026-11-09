@@ -21,11 +21,12 @@ import { HttpError, toVariables } from '../forms.js'
 import { serviceSummary } from '../catalog.js'
 import { loadWorkCalendar } from '../workHours.js'
 import { flowOf, initialDeadline } from '../deadlines.js'
+import { isGuest } from '../guests.js'
 
 const enc = encodeURIComponent
 const aiLimit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }
 
-export default async function requestRoutes(app, { gw, bffToken, draftForm, catalog, calendar = loadWorkCalendar(), now = () => new Date() }) {
+export default async function requestRoutes(app, { gw, bffToken, draftForm, catalog, guestLimits, calendar = loadWorkCalendar(), now = () => new Date() }) {
   const { startForm, publishedServices, latestDefinition, publishedService, startableDefinition } = catalog
 
   app.get('/api/services', async (req) => {
@@ -48,6 +49,10 @@ export default async function requestRoutes(app, { gw, bffToken, draftForm, cata
 
   app.post('/api/requests', async (req) => {
     const { serviceCode, wardCode, values } = req.body ?? {}
+    // Counted with the guest's own token: RLS shows only their rows.
+    if (isGuest(req.user.username) && (await gw(req.user.token, '/data/requests?select=id')).length >= guestLimits.maxCases) {
+      throw new HttpError(409, `Phiên khách nộp tối đa ${guestLimits.maxCases} hồ sơ`)
+    }
     const svc = await bffToken()
     const service = await publishedService(req.user.token, serviceCode)
     const known = typeof wardCode === 'string' && /^\d{5}$/.test(wardCode) ? await gw(svc, `/data/areas?select=code&code=eq.${wardCode}`) : []

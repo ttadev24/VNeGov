@@ -109,6 +109,13 @@ export async function putFile(key, body, type) {
   if (!res.ok) throw new Error(`S3 put: HTTP ${res.status}`)
 }
 
+// A file already gone counts as deleted.
+export async function deleteFile(key) {
+  checkKey(key)
+  const res = await s3Fetch('DELETE', `/${BUCKET}/${key}`)
+  if (!res.ok && res.status !== 404) throw new Error(`S3 delete: HTTP ${res.status}`)
+}
+
 export async function getFile(key) {
   checkKey(key)
   const res = await s3Fetch('GET', `/${BUCKET}/${key}`)

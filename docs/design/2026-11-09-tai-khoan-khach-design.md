@@ -93,7 +93,9 @@ Worker trong BFF, chạy theo mẫu ticker gói, **5 phút một lần**. Mỗi 
 | `api.requests` của khách | xóa qua hàm mới `api.purge_guest_requests(owner)` (SECURITY DEFINER, từ chối mọi `owner` không bắt đầu `khach-`, chỉ cấp cho `app_service`) *(người viết)*: `app_service` hiện không có quyền trên bảng này và RLS chỉ khớp chủ hồ sơ |
 | User Keycloak | xóa **sau cùng** |
 
-Danh sách hồ sơ của khách lấy từ `api.requests` (cột `process_instance_id`), qua cùng hàm SECURITY DEFINER hoặc một hàm đọc cùng điều kiện. Xóa user sau cùng để một lần chạy lỗi giữa chừng thì lần sau vẫn tìm thấy khách và làm tiếp. Mọi bước an toàn khi chạy lặp (không tìm thấy coi là xong).
+Danh sách hồ sơ của khách lấy từ `api.requests` (cột `process_instance_id`), qua cùng hàm SECURITY DEFINER hoặc một hàm đọc cùng điều kiện. *(người viết, sau review)* Khách đã tạo hơn một giờ mà chưa nộp hồ sơ nào cũng bị dọn ngay, để vài địa chỉ IP không giữ hết 500 chỗ suốt 24 giờ. Worker chỉ xóa tiến trình mà biến `initiator` đúng là khách; `app_user` không còn quyền sửa hay xóa dòng `api.requests`.
+
+Xóa user sau cùng để một lần chạy lỗi giữa chừng thì lần sau vẫn tìm thấy khách và làm tiếp. Mọi bước an toàn khi chạy lặp (không tìm thấy coi là xong).
 
 *(người viết)* Tệp khách đã tải lên nhưng chưa nộp hồ sơ không gắn với ai nên không dọn được; chấp nhận, vì không có hồ sơ thì không ai mở được tệp đó.
 

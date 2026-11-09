@@ -51,6 +51,7 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
       GATEWAY_CLIENT_SECRET: ${GATEWAY_CLIENT_SECRET:?}
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
+      GUEST_CLIENT_SECRET: ${GUEST_CLIENT_SECRET:?run scripts/init-env.sh}
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?}
       # Substituted into the realm's redirect URIs and web origins on import.
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8000}
@@ -138,6 +139,7 @@ services:
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?run scripts/init-env.sh}
       S3_SECRET_KEY: ${S3_SECRET_KEY:?run scripts/init-env.sh}
+      GUEST_CLIENT_SECRET: ${GUEST_CLIENT_SECRET:?run scripts/init-env.sh}
     volumes:
       - ./platform/openbao:/openbao/config:ro
       - openbao:/openbao/file

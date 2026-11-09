@@ -24,7 +24,8 @@ import { useBusy } from '../lib/useBusy.js'
 
 const STATUS = { 'hop-le': 'Hợp lệ', 'het-han': 'Hết hạn', 'da-thu-hoi': 'Đã thu hồi' }
 
-export default function Documents({ staff = false, canRevoke = false }) {
+// trial: every document listed is a guest's (the guest's own list).
+export default function Documents({ staff = false, canRevoke = false, trial = false }) {
   const [docs, setDocs] = useState([])
   const [revoking, setRevoking] = useState(null)
   const [reason, setReason] = useState('')
@@ -83,6 +84,7 @@ export default function Documents({ staff = false, canRevoke = false }) {
               </form>
             )}
           </div>
+          {trial && <span className="stamp" data-status="Dữ liệu thử">DỮ LIỆU THỬ</span>}
           <span className="stamp" data-status={STATUS[d.status]}>{STATUS[d.status] ?? d.status}</span>
         </article>
       ))}

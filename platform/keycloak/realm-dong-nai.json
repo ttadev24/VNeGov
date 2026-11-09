@@ -12,6 +12,9 @@
       { "name": "designer", "description": "Quản trị quy trình dịch vụ công" }
     ]
   },
+  "groups": [
+    { "name": "khach", "realmRoles": ["citizen"] }
+  ],
   "clients": [
     {
       "clientId": "vnegov-web",
@@ -94,6 +97,15 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "vnegov-guest",
+      "description": "Makes and sweeps guest users (CONTEXT.md \"Khách\"): manage-users and view-users of this realm only",
+      "publicClient": false,
+      "secret": "${GUEST_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
     }
   ],
   "users": [
@@ -149,6 +161,21 @@
       "emailVerified": true,
       "realmRoles": ["default-roles-vnegov", "designer"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "service-account-vnegov-guest",
+      "enabled": true,
+      "serviceAccountClientId": "vnegov-guest",
+      "clientRoles": { "realm-management": ["manage-users", "view-users"] }
     }
-  ]
+  ],
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "subComponents": {},
+        "config": { "kc.user.profile.config": ["{\"attributes\":[{\"name\":\"username\",\"displayName\":\"${username}\",\"validations\":{\"length\":{\"min\":3,\"max\":255},\"username-prohibited-characters\":{},\"up-username-not-idn-homograph\":{}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"email\",\"displayName\":\"${email}\",\"validations\":{\"email\":{},\"length\":{\"max\":255}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"firstName\",\"displayName\":\"${firstName}\",\"validations\":{\"length\":{\"max\":255},\"person-name-prohibited-characters\":{}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"lastName\",\"displayName\":\"${lastName}\",\"validations\":{\"length\":{\"max\":255},\"person-name-prohibited-characters\":{}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false}],\"groups\":[{\"name\":\"user-metadata\",\"displayHeader\":\"User metadata\",\"displayDescription\":\"Attributes, which refer to user metadata\"}],\"unmanagedAttributePolicy\":\"ADMIN_EDIT\"}"] }
+      }
+    ]
+  }
 }
