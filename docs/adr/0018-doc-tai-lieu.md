@@ -38,7 +38,7 @@ Thiết kế đầy đủ: [docs/design/2026-11-09-ai-doc-pdf-design.md](../desi
 
 ## Phương án đã cân nhắc
 
-- **Bộ tách bảng bằng quy tắc:** mẫu thử có 7 kiểu trình bày, quy tắc mới phủ 5, 2 kiểu chưa thấy. Mô hình đọc được cả hai và đoạn trích kiểm chứng được, nên không viết bộ quy tắc dễ gãy.
+- **Bộ tách bảng bằng quy tắc:** trên 7 kiểu trình bày chưa từng thấy, bộ quy tắc chỉ tìm được dòng bước ở 2 kiểu (hai cột trên một trang, "Bước 1 - ...") và bỏ sót 5 kiểu. Mô hình 4B đọc nguyên tài liệu thì đúng 20/20 bước trên 5 kiểu bị sót (mỗi kiểu chạy 1 lần), nên không viết bộ quy tắc dễ gãy.
 - **OCR cho bản quét:** thêm một mô hình hoặc công cụ nặng, sai số khó đoán. Bản quét bị từ chối với thông báo rõ.
 - **`pdftotext` (poppler-utils):** là gói hệ thống phải cài thêm vào ảnh, ngoài `package-lock.json`, và chạy ra tiến trình con khó cô lập hơn một worker.
 - **`@fastify/multipart`:** thêm một phụ thuộc cho việc nhận tệp mà thân yêu cầu nhị phân thô đã đủ, kèm giới hạn kích thước do mã tự kiểm.
