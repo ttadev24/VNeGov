@@ -18,14 +18,15 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Sortable from 'sortablejs'
 import { kc, api, login } from '../../../lib/api.js'
-import { ROLES, fmtDate, moved, withCertificate, domainOf } from '../../../lib/helpers.js'
+import { FIELD_TYPES, ROLES, fmtDate, fmtDateTime, moved, withCertificate, domainOf } from '../../../lib/helpers.js'
+import { mergeApplied, provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
+import DocReader from './DocReader.js'
 
 const STATUS = { 'xuat-ban': 'Đã xuất bản', nhap: 'Bản nháp' }
-const TYPES = { text: 'Văn bản', number: 'Số', date: 'Ngày', choice: 'Lựa chọn', file: 'Tệp đính kèm' }
 const JURISDICTIONS = { 'noi-cu-tru': 'Phường/xã nơi cư trú', 'bat-ky': 'Bất kỳ phường/xã nào' }
 const blank = () => ({
   '@type': 'GovernmentService', identifier: '', name: '', serviceType: '', provider: 'UBND cấp xã',
@@ -144,12 +145,92 @@ function DocumentList({ s, locked, offer, move, remove, patch, add }) {
   )
 }
 
+const CODE = /^[a-z0-9.-]{3,40}$/
+
+// The reading is filed under the procedure code, so it waits until the code is valid.
+function ReadFrom({ kind, s, open, setOpen, onApply }) {
+  const opener = useRef(null)
+  const wasOpen = useRef(false)
+  // Closing the reader removes the focused "Đóng", so focus goes back to the button that opened it, or to the code
+  // field when the code was made invalid meanwhile and the button comes back disabled.
+  useEffect(() => {
+    if (wasOpen.current && open !== kind) (opener.current?.disabled ? document.getElementById('d-code') : opener.current)?.focus()
+    wasOpen.current = open === kind
+  }, [open, kind])
+  if (open === kind) {
+    const flow = s['x:flow'] ?? []
+    const context = {
+      processingTime: s.processingTime, xacMinh: s['x:xacMinh'] ?? null, fields: s['x:fields'],
+      issuesCertificate: s['x:issuesCertificate'] === true, stepCodes: flow.map((step) => step.ma), steps: flow,
+    }
+    return <DocReader kind={kind} code={s.identifier} context={context} onClose={() => setOpen(null)} onApply={onApply} />
+  }
+  const ready = CODE.test(s.identifier)
+  return (
+    <p className="read-from">
+      <button ref={opener} type="button" className="secondary" disabled={!ready || open !== null} aria-describedby={ready ? undefined : `read-from-${kind}`}
+        onClick={() => setOpen(kind)}>Đọc từ tài liệu</button>
+      {!ready && <small id={`read-from-${kind}`} className="comment">Nhập mã thủ tục trước khi đọc tài liệu</small>}
+    </p>
+  )
+}
+
+const READ_KINDS = { flow: 'Quy trình', form: 'Tờ khai' }
+const PART = { flow: 'luồng', form: 'danh sách trường' }
+const UNIT = { flow: 'bước', form: 'trường' }
+const appliedElsewhere = (kind) => `Màn hình đọc đã đóng trước khi áp dụng xong, nên ${PART[kind]} của bản nháp đang mở không đổi (lần đọc vẫn được ghi là đã áp dụng). Hãy đọc và áp dụng lại nếu cần.`
+const FIELDS_CHANGED = 'Danh sách trường của bản nháp đã đổi trong lúc áp dụng, nên kết quả không được gộp để khỏi ghi đè thay đổi đó (lần đọc vẫn được ghi là đã áp dụng). Bấm Áp dụng lại để gộp vào danh sách mới.'
+const MADE_FROM = { flow: 'Luồng', form: 'Tờ khai' }
+
+// What the last apply did, focused once the reader closes so the result is heard once and nothing is lost from view.
+function Applied({ applied, box }) {
+  if (!applied) return null
+  const id = `${applied.kind}-applied`
+  return (
+    <div ref={box} className="reader-applied" tabIndex={-1} role="group" aria-labelledby={`${id}-said`} aria-describedby={applied.notes.length ? `${id}-notes` : undefined}>
+      <p id={`${id}-said`}>{applied.said}</p>
+      {applied.notes.length > 0 && <ul id={`${id}-notes`}>{applied.notes.map((note, i) => <li key={i}>{note}</li>)}</ul>}
+    </div>
+  )
+}
+
+const appliedBy = (row) => `${row.applied_by ?? 'không rõ'} lúc ${fmtDateTime(row.applied_at)}`
+
+function MadeFrom({ rows, kind }) {
+  const last = provenanceOf(rows, kind)
+  return last && <p className="comment">{MADE_FROM[kind]} do AI đọc từ «{last.file_name}», đã xác nhận bởi {appliedBy(last)}</p>
+}
+
+// The audit trail of this designer's readings; it speaks of the reading, not of whether the draft has been saved since.
+function Provenance({ readings }) {
+  if (readings.error) return <p className="comment">Chưa đọc được lịch sử đọc tài liệu: {readings.error}</p>
+  if (!readings.rows.length) return null
+  return (
+    <div className="reader-provenance">
+      <MadeFrom rows={readings.rows} kind="flow" />
+      <details>
+        <summary>Lịch sử đọc tài liệu</summary>
+        <ul>
+          {readings.rows.map((row) => (
+            <li key={row.id}>
+              {fmtDateTime(row.created_at)}: {READ_KINDS[row.kind] ?? row.kind} «{row.file_name}», {row.pages} trang, {row.applied_at ? `áp dụng bởi ${appliedBy(row)}` : 'chưa áp dụng'}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </div>
+  )
+}
+
 // The deadline in hours comes from the server for the saved version, so an unsaved change of deadline is compared after saving.
-function FlowList({ flow, deadlineHours, deadlineChanged, setHours }) {
+function FlowList({ flow, deadlineHours, deadlineChanged, setHours, reader, applied, source }) {
   if (!flow) return (
     <fieldset>
       <legend>Luồng xử lý</legend>
+      {reader}
+      {applied}
       <p className="comment">Lưu nháp để có các bước xử lý chia theo thời hạn giải quyết.</p>
+      {source}
     </fieldset>
   )
   const total = flow.reduce((sum, step) => sum + (Number.isFinite(step.so_gio) ? step.so_gio : 0), 0)
@@ -157,6 +238,8 @@ function FlowList({ flow, deadlineHours, deadlineChanged, setHours }) {
   return (
     <fieldset>
       <legend>Luồng xử lý</legend>
+      {reader}
+      {applied}
       <div className="grid">
         {flow.map((step, i) => (
           <div key={i} className="field">
@@ -170,11 +253,12 @@ function FlowList({ flow, deadlineHours, deadlineChanged, setHours }) {
         {over ? 'Vượt thời hạn: ' : ''}Tổng {total} giờ{deadlineHours != null ? ` trên thời hạn ${deadlineHours} giờ` : ', thời hạn chưa quy ra giờ được'}.
       </p>
       {deadlineChanged && <p className="comment">Thời hạn vừa đổi: lưu nháp để so lại tổng số giờ với thời hạn mới.</p>}
+      {source}
     </fieldset>
   )
 }
 
-function FieldList({ s, setS, move, remove, patch, add }) {
+function FieldList({ s, setS, move, remove, patch, add, reader, applied, source }) {
   const list = useSortable(move)
   const certificate = s['x:issuesCertificate'] === true
   // Applied when the box is left, not on every key, so a space typed inside an option is not trimmed away.
@@ -191,6 +275,8 @@ function FieldList({ s, setS, move, remove, patch, add }) {
   return (
     <fieldset>
       <legend>Thông tin người dân khai</legend>
+      {reader}
+      {applied}
       <label className="check"><input type="checkbox" checked={certificate} onChange={(e) => { const on = e.target.checked; setS((cur) => withCertificate(cur, on)) }} /> Cấp giấy có mã QR (thêm trường họ tên và ngày sinh người được cấp)</label>
       {certificate && (
         <div className="field narrow">
@@ -215,7 +301,7 @@ function FieldList({ s, setS, move, remove, patch, add }) {
               <div className="field">
                 <label htmlFor={`ft-${keyOf(f)}`}>Kiểu</label>
                 <select id={`ft-${keyOf(f)}`} value={f.type} onChange={(e) => setType(i, e.target.value)}>
-                  {Object.entries(TYPES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                  {Object.entries(FIELD_TYPES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
                 </select>
               </div>
               <label className="check"><input type="checkbox" checked={f.required} onChange={(e) => patch(i, { required: e.target.checked })} /> Bắt buộc</label>
@@ -231,6 +317,7 @@ function FieldList({ s, setS, move, remove, patch, add }) {
         ))}
       </ol>
       <button type="button" className="secondary" onClick={add}>Thêm trường</button>
+      {source}
     </fieldset>
   )
 }
@@ -247,6 +334,14 @@ export default function DesignerPage() {
   const [query, setQuery] = useState('')
   const [found, setFound] = useState([])
   const [articleLabels, setArticleLabels] = useState(new Map())
+  const [reading, setReading] = useState(null) // 'flow' | 'form': which list the document reader is open in
+  const [applied, setApplied] = useState(null) // { kind, said, notes }: what the last apply of a reading did
+  const [readings, setReadings] = useState({ rows: [], error: '' })
+  const appliedBox = useRef(null)
+  const readingsAsk = useRef(0)
+  // An apply answers after an await: it merges into the draft as it is then, not as it was when the request left.
+  const latest = useRef({ s, isNew })
+  useLayoutEffect(() => { latest.current = { s, isNew } })
   const { busy, error, run: track } = useBusy((e) => setErrors(e.errors ?? []))
 
   const dirty = !!s && JSON.stringify(s) !== saved
@@ -278,6 +373,17 @@ export default function DesignerPage() {
   })
   const addArticle = (id) => changeList('legislation', (list) => (list.includes(id) ? list : [...list, id]))
 
+  // Each load has a number, so a slow answer for another service, or an older answer, never replaces the newer one.
+  function loadReadings(code) {
+    const ask = ++readingsAsk.current
+    setReadings({ rows: [], error: '' })
+    if (!code) return
+    api(`/designer/services/${encodeURIComponent(code)}/readings`).then(
+      (rows) => { if (ask === readingsAsk.current) setReadings({ rows, error: '' }) },
+      (e) => { if (ask === readingsAsk.current) setReadings({ rows: [], error: readerHttpMessage(e) }) },
+    )
+  }
+
   const rememberArticles = (list) => setArticleLabels((labels) => new Map([...labels, ...list.map((a) => [a.id, `${a.law} – ${a.article}. ${a.title}`])]))
 
   const edit = (row) => run('Đang mở…', async () => {
@@ -291,6 +397,9 @@ export default function DesignerPage() {
     setErrors([])
     setQuery('')
     setFound([])
+    setReading(null)
+    setApplied(null)
+    loadReadings(row?.code ?? null)
     if (!articleLabels.size) rememberArticles(await api('/designer/articles'))
   })
 
@@ -300,19 +409,25 @@ export default function DesignerPage() {
     rememberArticles(list)
   })
 
-  async function save() {
-    const body = { ...s, identifier: s.identifier.trim() }
+  // Takes the draft to save, so a caller that has just built it never saves the state of the previous render.
+  async function save(service = s) {
+    const body = { ...service, identifier: service.identifier.trim() }
     setS(body)
-    await api(`/designer/services/${encodeURIComponent(body.identifier)}${isNew ? '?new=1' : ''}`, { method: 'PUT', body })
+    // Read when sent, not from the render that made this function: a save started earlier may have created the service.
+    await api(`/designer/services/${encodeURIComponent(body.identifier)}${latest.current.isNew ? '?new=1' : ''}`, { method: 'PUT', body })
     setIsNew(false)
     setErrors([])
     setSaved(JSON.stringify(body))
     return body
   }
 
-  const saveDraft = () => run('Đang lưu…', async () => {
-    const body = await save()
+  const saveDraft = (service = s) => run('Đang lưu…', async () => {
+    const body = await save(service)
     setNotice('Đã lưu bản nháp. Bản đã xuất bản (nếu có) vẫn đang được dùng.')
+    await refreshRows(body)
+  })
+
+  async function refreshRows(body) {
     const list = await api('/designer/services')
     setRows(list)
     // A new service gets its default flow once its deadline is saved.
@@ -322,7 +437,7 @@ export default function DesignerPage() {
       setS(next)
       setSaved(JSON.stringify(next))
     }
-  })
+  }
 
   // Read each time the publish question opens, so a renewed certificate shows up without reloading the page.
   useEffect(() => {
@@ -341,10 +456,58 @@ export default function DesignerPage() {
     setRows(await api('/designer/services'))
   })
 
+  /**
+   * The reader's apply runs under the page's busy state, so the list, "Quay lại danh sách" and "Lưu nháp" wait for it.
+   * The answer is merged only into the service it was asked for and only while that reader is still open; a flow
+   * replaces the flow and its branch, a form takes the fields /apply built. A service not saved yet waits for
+   * "Lưu nháp", like any other edit to it. `count` is how many fields the form reader kept; a flow counts its own.
+   */
+  const applyReading = (kind) => (code, send, readerOpen, count) => run('Đang áp dụng…', async () => {
+    // /apply builds the fields from the list as it is now, so a change to it while the request is out must not be overwritten.
+    const sent = JSON.stringify(latest.current.s?.['x:fields'])
+    const result = await send()
+    if (!result) return
+    const { s: current, isNew: unsaved } = latest.current
+    if (!readerOpen() || current?.identifier !== code) {
+      setNotice(appliedElsewhere(kind))
+      return
+    }
+    if (result.kind !== kind) throw new Error(`Kết quả áp dụng không phải ${kind === 'flow' ? 'luồng xử lý' : 'tờ khai'}; bản nháp không đổi.`)
+    if (kind === 'form' && JSON.stringify(current['x:fields']) !== sent) {
+      setNotice(FIELDS_CHANGED)
+      return
+    }
+    const next = mergeApplied(current, result)
+    const notes = result.notes ?? []
+    const done = `${kind === 'flow' ? result.flow.length : count} ${UNIT[kind]}`
+    setS(next)
+    setReading(null)
+    loadReadings(next.identifier)
+    if (unsaved) return setApplied({ kind, said: 'Đã áp dụng. Bấm Lưu nháp để lưu thủ tục.', notes })
+    // One sentence once the save is over, instead of one for the apply and another for the save.
+    try {
+      await save(next)
+    } catch (e) {
+      setApplied({ kind, said: `Đã áp dụng ${done}; chưa lưu được bản nháp.`, notes })
+      throw e
+    }
+    setApplied({ kind, said: `Đã áp dụng ${done} và đã lưu bản nháp.`, notes })
+    await refreshRows(next)
+  })
+  // Runs after ReadFrom's own effect has put focus back on its button, so the result of the apply is what gets focus.
+  useEffect(() => { if (applied) appliedBox.current?.focus() }, [applied])
+  const openReader = (kind) => {
+    setApplied(null)
+    setReading(kind)
+  }
+
   function close() {
     setS(null)
     setErrors([])
     setAsking(null)
+    setReading(null)
+    setApplied(null)
+    loadReadings(null)
   }
   const back = () => (dirty ? setAsking('discard') : close())
 
@@ -389,7 +552,8 @@ export default function DesignerPage() {
                 <div className="grid">
                   <div className="field">
                     <label htmlFor="d-code">Mã thủ tục<span className="req" aria-label="bắt buộc">*</span></label>
-                    <input id="d-code" value={s.identifier} readOnly={!isNew} required maxLength={40} pattern="[a-z0-9.\-]{3,40}" placeholder="ví dụ 2.000635" onChange={(e) => set('identifier', e.target.value)} />
+                    {/* The open reader filed its reading under this code, so the code waits until the reader is closed. */}
+                    <input id="d-code" value={s.identifier} readOnly={!isNew || reading !== null} required maxLength={40} pattern="[a-z0-9.\-]{3,40}" placeholder="ví dụ 2.000635" onChange={(e) => set('identifier', e.target.value)} />
                   </div>
                   <div className="field">
                     <label htmlFor="d-type">Lĩnh vực</label>
@@ -434,9 +598,14 @@ export default function DesignerPage() {
               {lockNote('x:jurisdiction', 'd-place')}
 
               <DocumentList s={s} locked={locked.has('documentsRequired')} offer={offer('documentsRequired')} {...listActions('documentsRequired')} add={() => changeList('documentsRequired', (list) => [...list, { name: '', required: true }])} />
-              <FieldList s={s} setS={setS} {...listActions('x:fields')} add={() => changeList('x:fields', (list) => [...list, { id: '', label: '', type: 'text', required: true }])} />
+              <FieldList s={s} setS={setS} {...listActions('x:fields')} add={() => changeList('x:fields', (list) => [...list, { id: '', label: '', type: 'text', required: true }])}
+                reader={<ReadFrom kind="form" s={s} open={reading} setOpen={openReader} onApply={applyReading('form')} />}
+                applied={applied?.kind === 'form' && <Applied applied={applied} box={appliedBox} />}
+                source={!readings.error && provenanceOf(readings.rows, 'form') && <div className="reader-provenance"><MadeFrom rows={readings.rows} kind="form" /></div>} />
               <FlowList flow={s['x:flow']} deadlineHours={row?.deadlineHours ?? null} deadlineChanged={!!saved && s.processingTime !== JSON.parse(saved).processingTime}
-                setHours={(i, hours) => changeList('x:flow', (flow) => flow.map((step, j) => (j === i ? { ...step, so_gio: hours } : step)))} />
+                setHours={(i, hours) => changeList('x:flow', (flow) => flow.map((step, j) => (j === i ? { ...step, so_gio: hours } : step)))}
+                reader={<ReadFrom kind="flow" s={s} open={reading} setOpen={openReader} onApply={applyReading('flow')} />}
+                applied={applied?.kind === 'flow' && <Applied applied={applied} box={appliedBox} />} source={<Provenance readings={readings} />} />
 
               <fieldset>
                 <legend>Căn cứ pháp lý</legend>
@@ -496,9 +665,9 @@ export default function DesignerPage() {
                 </div>
               ) : (
                 <div className="actions">
-                  <button type="button" className="link" onClick={back}>Quay lại danh sách</button>
+                  <button type="button" className="link" disabled={!!busy} onClick={back}>Quay lại danh sách</button>
                   <div className="choices">
-                    <button type="button" className="secondary" disabled={!!busy} onClick={saveDraft}>Lưu nháp</button>
+                    <button type="button" className="secondary" disabled={!!busy} onClick={() => saveDraft()}>Lưu nháp</button>
                     <button type="button" className="primary" disabled={!!busy} onClick={() => setAsking('publish')}>Xuất bản</button>
                   </div>
                 </div>

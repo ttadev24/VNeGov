@@ -57,9 +57,9 @@ async function signedIn() {
   return kc.token
 }
 
-async function request(url, { method = 'GET', body, headers = {} } = {}) {
+async function request(url, { method = 'GET', body, headers = {}, signal } = {}) {
   const sent = bodyOf(body)
-  const res = await fetch(url, { method, headers: { ...sent.type, ...headers }, body: sent.body })
+  const res = await fetch(url, { method, headers: { ...sent.type, ...headers }, body: sent.body, signal })
   if (!res.ok) throw await failure(res)
   return res.headers.get('content-type')?.includes('json') ? res.json() : res.blob()
 }
@@ -70,11 +70,11 @@ export async function api(path, options = {}) {
   return request(`/api${path}`, { ...options, headers: { Authorization: `Bearer ${token}`, ...options.headers } })
 }
 
-/** Signed-in POST to /api whose answer is JSON lines; onLine sees each line as it arrives. A non-2xx answer throws like api(). A Blob body is sent as it is, with the caller's headers. */
-export async function apiStream(path, { body, headers = {} } = {}, onLine) {
+/** Signed-in POST to /api whose answer is JSON lines; onLine sees each line as it arrives. A non-2xx answer throws like api(). A Blob body is sent as it is, with the caller's headers. Aborting signal stops the request and the reading. */
+export async function apiStream(path, { body, headers = {}, signal } = {}, onLine) {
   const token = await signedIn()
   const sent = bodyOf(body)
-  const res = await fetch(`/api${path}`, { method: 'POST', headers: { ...sent.type, ...headers, Authorization: `Bearer ${token}` }, body: sent.body })
+  const res = await fetch(`/api${path}`, { method: 'POST', headers: { ...sent.type, ...headers, Authorization: `Bearer ${token}` }, body: sent.body, signal })
   if (!res.ok) throw await failure(res)
   const reader = res.body.getReader()
   const decoder = new TextDecoder()

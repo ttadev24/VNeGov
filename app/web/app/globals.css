@@ -116,6 +116,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   --radius-pill: 9999px;   /* search, chips, tabs on phones */
   --space: 0.25rem;        /* all spacing is a multiple of 4px */
   --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --base: 150ms;           /* colour and border changes */
   --reveal: 450ms;
 }
 
@@ -128,7 +129,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 [data-domain='khac'] { --d-bg: #ccfbf1; --d-fg: #115e59; --d-accent: #14b8a6; --d-icon: '📋'; }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+/* The sticky nav.tabs covers the top 58px (see .reader-split): focus and anchors scroll in below it (WCAG 2.4.11). */
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 4.5rem; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
 #app { max-width: 72rem; margin: 0 auto; padding: 0 1rem 5rem; }
 h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; line-height: 1.2; letter-spacing: -0.01em; }
@@ -559,6 +561,177 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .read-mode { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; font-size: 0.9rem; color: var(--ink-soft); font-weight: 600; }
 .read-mode select { width: auto; min-width: 12rem; }
 
+/* Reading a document (DESIGN.md section 6, Source comparison). */
+@keyframes settle { from { opacity: 0; filter: blur(8px); } }
+@keyframes reader-pulse { 50% { opacity: 0.3; } }
+.read-from { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0.5rem 0 1rem; }
+/* Long file names, codes and words from a document break rather than push the screen sideways at 390px. */
+.reader { margin: 0.5rem 0 1.5rem; color: var(--ink-800); overflow-wrap: anywhere; }
+.reader-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+.reader-head h4 { margin: 0; font-size: 1.05rem; }
+
+.card-choice { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 1.1rem; border: 2px solid var(--ink-200); border-radius: var(--radius-card); background: var(--card); font-weight: 700; cursor: pointer;
+  transition: border-color var(--base) var(--ease), background-color var(--base) var(--ease); }
+.card-choice:hover { border-color: var(--brand-300); }
+.card-choice input { width: auto; min-height: 0; margin: 0; accent-color: var(--brand-500); }
+.card-choice:has(input:checked) { border-color: var(--brand-500); background: var(--brand-50); color: var(--brand-600); }
+.card-choice:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+.reader-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0 0 1rem; padding: 0; border: 0; }
+.reader-kinds legend { float: left; margin-right: 0.25rem; font-size: 0.875rem; font-weight: 700; }
+/* The designer form gives each fieldset a divider, spacing and a serif legend; the reader's groups are not sections. */
+.reader fieldset:is(.reader-kinds, .reader-kind) { display: flex; margin: 0 0 1rem; padding: 0; border: 0; gap: 0.5rem 0.75rem; }
+.reader fieldset.reader-fields { margin: 0; padding: 0; border: 0; gap: 0.5rem 0.75rem; }
+.reader legend { font-family: var(--sans); font-size: 0.875rem; font-weight: 700; }
+/* DESIGN 9: one focus ring in the reader, over the app's own blue one. */
+.reader :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+.reader-drop { display: grid; justify-items: center; gap: 0.75rem; padding: 40px; text-align: center; background: var(--card); border: 2px dashed var(--ink-200); border-radius: var(--radius-hero);
+  transition: border-color var(--base) var(--ease), background-color var(--base) var(--ease); }
+.reader-drop[data-over] { border-color: var(--brand-500); background: var(--brand-50); }
+.reader-drop:focus-visible { border-radius: var(--radius-hero); }
+.reader-say { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.reader-limit { margin: 0; font-size: 0.875rem; color: var(--ink-600); }
+.reader-error { margin: 0.5rem 0 0; color: var(--brand-600); font-weight: 600; }
+.reader-error:empty { display: none; }
+.reader-samples { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 1rem 0 0; font-size: 0.875rem; }
+.reader-samples a { color: var(--brand-600); text-decoration: underline; }
+
+/* The sticky nav.tabs ends 58px from the top when stuck (8px top + 50px, measured at 500px wide), plus a 14px gap. */
+.reader-split { --reader-offset: 4.5rem; display: grid; gap: 24px; }
+.reader-pane { min-width: 0; }
+.reader-split [role='tablist'] { display: flex; border-bottom: 1px solid var(--ink-200); }
+.reader-split [role='tab'] { flex: 1; min-height: 44px; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; font-weight: 800; color: var(--ink-600); cursor: pointer;
+  transition: color var(--base) var(--ease), border-color var(--base) var(--ease); }
+.reader-split [role='tab'][aria-selected='true'] { color: var(--brand-600); border-bottom-color: var(--brand-500); }
+/* Clears the sticky "Trang N" label when a lit line is scrolled into view; before the narrow rule, which adds the nav. */
+.reader-line { scroll-margin-top: 2.25rem; }
+/* "Về thẻ" and "Xem trong văn bản" exist for the tabbed layout only. */
+.reader-back, .reader-seek { display: none; margin: 0; }
+@media (max-width: 1023px) {
+  .reader-split[data-tab='text'] [data-pane='result'], .reader-split[data-tab='result'] [data-pane='text'] { display: none; }
+  /* Here the page scrolls, not the pane, so the page label stops under the sticky nav instead of behind it. */
+  .reader-page { top: 3.75rem; }
+  .reader-line { scroll-margin-top: 6.25rem; }
+  /* "Về thẻ" sticks under the nav (52px with its padding), and the page label stops under it. */
+  .reader-back { display: block; position: sticky; top: 3.75rem; z-index: 2; padding: 0.25rem 0; background: var(--card); }
+  .reader-pane:has(.reader-back) .reader-page { top: 7rem; }
+  .reader-pane:has(.reader-back) .reader-line { scroll-margin-top: 9.5rem; }
+  .reader-seek { display: block; }
+  /* A keyboard is rare here and the line costs space; hidden, it still describes each card for a screen reader. */
+  .reader-keys { display: none; }
+  /* DESIGN 9: touch targets of at least 44px on phones, including the lit lines and the text buttons and links. */
+  .reader-line { min-height: 44px; align-content: center; }
+  .reader :is(.link, .check), .reader-samples a { display: inline-flex; align-items: center; min-height: 44px; }
+  .reader-provenance summary { min-height: 44px; padding: 0.6rem 0; }
+}
+@media (min-width: 1024px) {
+  .reader-split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .reader-split [role='tablist'] { display: none; }
+  .reader-pane { height: calc(100dvh - var(--reader-offset)); overflow-y: auto; }
+  /* DESIGN 6: 36px card buttons on desktop; the app's padding would make them 45px. */
+  .reader-card :is(.primary, .secondary, .ghost, .reader-confirmed) { min-height: 36px; padding-top: 0; padding-bottom: 0; }
+}
+
+.reader-source { background: var(--card); border: 1px solid var(--ink-200); border-radius: var(--radius-card); overflow: clip; }
+.reader-page { position: sticky; top: 0; z-index: 1; margin: 0; padding: 0.35rem 1rem; background: var(--cream-100); font-size: 0.8rem; font-weight: 700; color: var(--ink-600); }
+.reader-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 0.75rem; padding: 0.2rem 1rem 0.2rem 0.5rem; border-left: 3px solid transparent; overflow-wrap: anywhere; }
+.reader-n { font-family: var(--font-mono); font-size: 14px; line-height: 1.6rem; color: var(--ink-500); text-align: right; user-select: none; }
+.reader-line { width: 100%; text-align: left; background: none; border-top: 0; border-right: 0; border-bottom: 0; cursor: pointer; font: inherit; color: inherit; }
+.reader-line[data-tone='ok'] { background: var(--success-50); border-left-color: var(--success-700); }
+.reader-line[data-tone='warn'] { background: var(--warning-50); border-left-color: var(--warning-700); }
+.reader-line[data-tone='bad'] { background: var(--brand-50); border-left-color: var(--brand-600); }
+.reader-line .reader-n { color: var(--ink-600); }
+.reader-wait { margin: 0; padding: 1rem; color: var(--ink-600); background: var(--cream-100); border-radius: var(--radius-card); }
+
+.reader-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 1rem; padding: 0.75rem 1rem; background: var(--info-50); color: var(--ink-800); border-radius: var(--radius-card); font-weight: 600; }
+.reader-strip[data-done] { background: var(--success-50); color: var(--success-700); }
+.reader-dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--info-700); animation: reader-pulse 1.2s var(--ease) infinite; }
+.reader-count { margin-left: auto; font-weight: 400; color: var(--ink-600); }
+
+.reader-keys { margin: 0 0 0.5rem; font-size: 0.875rem; color: var(--ink-600); }
+/* A touch screen of any width rarely has the keys; hidden, the hint still describes each card for a screen reader. */
+@media (pointer: coarse) { .reader-keys { display: none; } }
+.reader-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+.reader-card { display: flex; align-items: flex-start; gap: 0.75rem; padding: 1rem 1.25rem; background: var(--card); border: 2px solid var(--ink-200); border-radius: var(--radius-card); animation: settle 600ms var(--ease) both; }
+.reader-card[data-state='loading'] { min-height: 5.5rem; background: linear-gradient(90deg, var(--ink-100), var(--card), var(--ink-100)); background-size: 200% 100%; animation: kho-shimmer 1.4s linear infinite; }
+.reader-num { flex-shrink: 0; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ink-100); color: var(--ink-800); font-weight: 700; }
+/* A 40px tile would take a quarter of a 390px card (after the base rules, which it overrides). */
+@media (max-width: 1023px) {
+  .reader-card { gap: 0.5rem; }
+  .reader-num { width: 32px; height: 32px; }
+}
+.reader-card-body { display: grid; gap: 0.4rem; justify-items: start; min-width: 0; }
+.reader-title { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.reader-chip { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.15rem 0.75rem; border-radius: var(--radius-pill); font-size: 0.8rem; font-weight: 600; }
+.reader-chip[data-tone='ok'] { background: var(--success-50); color: var(--success-700); box-shadow: inset 0 0 0 2px var(--success-300); }
+.reader-chip[data-tone='warn'] { background: var(--warning-50); color: var(--warning-700); box-shadow: inset 0 0 0 2px var(--warning-300); }
+.reader-chip[data-tone='bad'] { background: var(--brand-50); color: var(--brand-600); box-shadow: inset 0 0 0 2px var(--brand-200); }
+.reader-empty { display: grid; justify-items: start; gap: 0.75rem; padding: 1.25rem; background: var(--cream-100); border-radius: var(--radius-card); }
+.reader-empty p { margin: 0; }
+
+.reader-rules { margin-top: 1rem; padding: 1rem 1.25rem; background: var(--card); border: 2px solid var(--ink-200); border-radius: var(--radius-card); }
+.reader-bar { height: 6px; border-radius: var(--radius-pill); background: var(--ink-100); overflow: hidden; }
+.reader-bar span { display: block; height: 100%; border-radius: inherit; transition: width 600ms var(--ease); }
+.reader-bar[data-tone='ok'] span { background: var(--success-700); }
+.reader-bar[data-tone='bad'] span { background: var(--brand-600); }
+.reader-total { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin: 0.6rem 0 0; font-size: 0.9rem; }
+
+/* Comparing: each card beside its source lines (DESIGN.md section 6, Source comparison). */
+.ghost { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 1rem; background: none; border: 0; border-radius: var(--radius-card);
+  color: var(--ink-700); font-weight: 700; cursor: pointer; transition: background-color var(--base) var(--ease); }
+.ghost:hover:not(:disabled) { background: var(--cream-100); }
+.reader-over-say { margin: 0 0 0.75rem; color: var(--brand-600); font-weight: 600; }
+.reader-over-say:empty { display: none; }
+article.reader-card { border-bottom-width: 5px; transition: border-color var(--base) var(--ease); }
+article.reader-card[aria-current='true'] { border-color: var(--brand-500); }
+article.reader-card:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+article.reader-card .reader-card-body { flex: 1; justify-items: stretch; gap: 0.6rem; }
+.reader-name { font-weight: 700; }
+.reader-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; }
+.reader-chip[data-tone='off'] { background: var(--ink-100); color: var(--ink-700); box-shadow: inset 0 0 0 2px var(--ink-200); }
+.reader-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.5rem 0.75rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.reader-fields legend { padding: 0; margin-bottom: 0.35rem; font-size: 0.875rem; font-weight: 700; }
+/* Fields are read-only until "Sửa"; the browser's grey disabled text would fall below AA. */
+.reader-card :is(input, select, textarea):disabled { opacity: 1; color: var(--ink-800); -webkit-text-fill-color: var(--ink-800); background: var(--cream-100); border-color: var(--ink-200); cursor: default; }
+.reader-card[data-state='dropped'] :is(.reader-name, .reader-title, .reader-fields input, .reader-fields select, .reader-fields textarea, .reader-fields .check) { color: var(--ink-600); -webkit-text-fill-color: var(--ink-600); }
+.reader-card[data-state='dropped'] :is(.reader-name, .reader-title) { text-decoration: line-through; }
+/* The form's "Ai nhận giấy chứng nhận?" question above the cards; the per-card "Trường này là" select is a plain field. */
+fieldset.reader-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0 0 1rem; padding: 0; border: 0; }
+fieldset.reader-kind legend { float: left; margin-right: 0.25rem; font-size: 0.875rem; font-weight: 700; color: var(--ink-700); }
+fieldset.reader-kind .reader-why { flex-basis: 100%; margin: 0; }
+.reader-field-error { margin: 0; color: var(--brand-600); font-size: 0.875rem; font-weight: 600; }
+.reader-flags { display: grid; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+.reader-flag { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; font-size: 0.875rem; font-weight: 600; overflow-wrap: anywhere; }
+.reader-flag[data-level='warn'] { color: var(--warning-700); }
+/* The sentence shrinks before it wraps under the glyph; only the suggestion button moves to its own line. */
+.reader-flag > span:nth-child(2) { flex: 1 1 12rem; min-width: 0; }
+.reader-flag[data-level='block'] { color: var(--brand-600); }
+.reader-excerpt { margin: 0; font-size: 0.875rem; color: var(--ink-600); overflow-wrap: anywhere; }
+.reader-ref { white-space: nowrap; font-weight: 600; }
+.reader-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.25rem 0 0; }
+.reader-confirmed { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 44px; padding: 0 1.1rem; border: 1.5px solid var(--ink-200); border-radius: var(--radius-pill); color: var(--success-700); font-weight: 700; }
+.reader-why { font-size: 0.875rem; color: var(--ink-600); }
+.reader-pending { margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--warning-700); }
+.reader-card button[aria-disabled='true'], .reader-card button[aria-disabled='true']:hover { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+/* Rules, bulk confirm and the one red apply button under the cards; the result of an apply in the flow list. */
+.reader-rule-list { display: grid; gap: 0.3rem; margin: 0 0 0.75rem; padding: 0; list-style: none; font-size: 0.9rem; font-weight: 600; }
+.reader-rule-list li[data-ok='true'] { color: var(--success-700); }
+.reader-rule-list li[data-ok='false'] { color: var(--brand-600); }
+.reader-rule-errors { margin: 0 0 0.75rem; color: var(--brand-600); font-size: 0.875rem; overflow-wrap: anywhere; }
+.reader-rule-errors p { margin: 0; font-weight: 700; }
+.reader-rule-errors ul { margin: 0.25rem 0 0; padding-left: 1.25rem; }
+.reader-apply { display: grid; gap: 0.5rem; margin-top: 1rem; }
+.reader-replace { margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--ink-700); }
+.reader-apply button[aria-disabled='true'], .reader-apply button[aria-disabled='true']:hover { opacity: 0.5; cursor: not-allowed; transform: none; }
+.reader-applied { margin: 0.5rem 0 1rem; padding: 0.75rem 1rem; background: var(--success-50); color: var(--success-700); border-radius: var(--radius-card); font-weight: 600; }
+.reader-applied p, .reader-applied ul { margin: 0; }
+.reader-applied ul { margin-top: 0.35rem; padding-left: 1.25rem; font-weight: 400; color: var(--ink-800); }
+.reader-applied:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; }
+.reader-provenance { margin-top: 0.75rem; overflow-wrap: anywhere; }
+.reader-provenance details { margin-top: 0.4rem; font-size: 0.9rem; }
+.reader-provenance summary { cursor: pointer; font-weight: 700; color: var(--brand-600); }
+.reader-provenance ul { margin: 0.4rem 0 0; padding-left: 1.25rem; }
 /* 3D character (DESIGN.md: one card for the page; a strip above the question box on phones, a sticky right column from 1024px) */
 .ask-layout { display: grid; grid-template-columns: minmax(0, 1fr); }
 .character-card { display: flex; align-items: center; gap: calc(var(--space) * 3); min-height: 132px; margin: 0 0 calc(var(--space) * 3); padding: calc(var(--space) * 3); background: var(--gradient-hero); border: 2px solid var(--ink-200); border-bottom-width: 5px; border-radius: var(--radius-card); }

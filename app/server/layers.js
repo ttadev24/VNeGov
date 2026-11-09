@@ -243,20 +243,31 @@ function stepErrors(step, at, limit, seen) {
   return { errors, hours: bad ? null : step.so_gio }
 }
 
+// Hình dạng luồng, một nguồn cho câu lỗi (structureErrors) và danh sách luật (flowRules).
+function shapeOf(flow) {
+  const roles = Array.isArray(flow) ? flow.map((s) => (isRecord(s) ? s.vai : null)) : []
+  const sign = roles.lastIndexOf('lanh-dao')
+  return {
+    roles,
+    sign,
+    // Một vai sai chính tả đã có câu lỗi riêng ở bước đó, nên chỉ vai hợp lệ nhưng không phải Một cửa mới tính là sai ở đây.
+    wrongFirst: FLOW_ROLES.includes(roles[0]) && roles[0] !== 'mot-cua',
+    noClerk: sign >= 0 && !roles.slice(0, sign).includes('cong-chuc'),
+    lateSteps: sign < 0 ? [] : roles.flatMap((vai, i) => (i > sign && vai !== 'mot-cua' ? [i] : [])),
+  }
+}
+
 // Hình dạng luồng: bước đầu, bước ký (Lãnh đạo cuối), Công chức trước bước ký, chỉ Một cửa sau bước ký.
 function structureErrors(flow) {
-  const roles = flow.map((s) => (isRecord(s) ? s.vai : null))
+  const { sign, wrongFirst, noClerk, lateSteps } = shapeOf(flow)
   const errors = []
-  if (FLOW_ROLES.includes(roles[0]) && roles[0] !== 'mot-cua') errors.push('Bước đầu tiên phải thuộc vai mot-cua (Một cửa)')
-  const sign = roles.lastIndexOf('lanh-dao')
+  if (wrongFirst) errors.push('Bước đầu tiên phải thuộc vai mot-cua (Một cửa)')
   if (sign < 0) {
     errors.push('Luồng cần ít nhất một bước vai lanh-dao (Lãnh đạo) để ký duyệt')
     return errors
   }
-  if (!roles.slice(0, sign).includes('cong-chuc')) errors.push('Luồng cần ít nhất một bước vai cong-chuc (Công chức) trước bước ký duyệt')
-  roles.forEach((vai, i) => {
-    if (i > sign && vai !== 'mot-cua') errors.push(`Bước ${i + 1}: sau bước ký duyệt chỉ có bước thuộc vai mot-cua (Một cửa)`)
-  })
+  if (noClerk) errors.push('Luồng cần ít nhất một bước vai cong-chuc (Công chức) trước bước ký duyệt')
+  for (const i of lateSteps) errors.push(`Bước ${i + 1}: sau bước ký duyệt chỉ có bước thuộc vai mot-cua (Một cửa)`)
   // Bước trả kết quả tự thêm dùng mã này, nên một bước khác không được mang nó khi chưa có bước nào sau bước ký.
   if (sign === flow.length - 1 && flow.some((s) => s?.ma === 'tra-ket-qua')) errors.push('Mã "tra-ket-qua" dành cho bước trả kết quả sau bước ký duyệt, hãy đặt mã khác')
   return errors
@@ -278,7 +289,7 @@ function branchErrors(xacMinh, flow) {
   return errors
 }
 
-function flowErrors(flow, processingTime, xacMinh) {
+export function flowErrors(flow, processingTime, xacMinh) {
   if (!Array.isArray(flow) || flow.length < MIN_STEPS || flow.length > MAX_STEPS) return [`Luồng xử lý cần từ ${MIN_STEPS} đến ${MAX_STEPS} bước`]
   const limit = hoursOf(processingTime)
   const seen = new Set()
@@ -291,6 +302,25 @@ function flowErrors(flow, processingTime, xacMinh) {
   }
   if (xacMinh !== undefined && xacMinh !== null) errors.push(...branchErrors(xacMinh, flow))
   return errors
+}
+
+// Các luật hình dạng và tổng giờ của luồng dưới dạng danh sách đạt/không đạt cho trang soạn, cùng nguồn với flowErrors. Không phủ lỗi từng bước (mã, tên, vai sai, dạng giờ), mã tra-ket-qua ở bước ký cuối và nhánh xác minh: flowErrors rỗng khi mọi luật đạt chỉ đúng với luồng mà các phần đó hợp lệ.
+export function flowRules(flow, processingTime) {
+  const { sign, wrongFirst, noClerk, lateSteps } = shapeOf(flow)
+  const steps = Array.isArray(flow) ? flow : []
+  const limit = hoursOf(processingTime)
+  const hours = steps.map((s) => (isRecord(s) ? s.so_gio : undefined))
+  // Giờ sai dạng đã có câu lỗi riêng ở bước đó; luật tổng giờ chỉ xét khi mọi bước đúng dạng. Một bước vượt hạn đã là lỗi riêng, nhưng tổng của nó vẫn vượt hạn nên luật này cũng báo.
+  const allValid = hours.every(isHalfHours)
+  const total = allValid ? hours.reduce((n, h) => n + h, 0) : 0
+  return [
+    { id: 'step-count', ok: steps.length >= MIN_STEPS && steps.length <= MAX_STEPS },
+    { id: 'first-mot-cua', ok: !wrongFirst },
+    { id: 'clerk-before-sign', ok: !noClerk },
+    { id: 'sign-lanh-dao', ok: sign >= 0 },
+    { id: 'after-sign-mot-cua', ok: lateSteps.length === 0 },
+    { id: 'hours', ok: limit === null || !allValid || total <= limit },
+  ]
 }
 
 function excerptErrors(excerpts, articles) {

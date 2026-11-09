@@ -33,15 +33,15 @@ const HOLDER = { holderName: 'text', holderBirthDate: 'date' }
 const FLOWABLE_TYPE = { text: 'string', number: 'long', date: 'date', choice: 'enum', file: 'string' }
 export const JURISDICTIONS = ['noi-cu-tru', 'bat-ky']
 export const CODE = /^[a-z0-9.-]{3,40}$/
-const FIELD_ID = /^[a-zA-Z][a-zA-Z0-9_]{1,30}$/
-const DURATION = /^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/
+export const FIELD_ID = /^[a-zA-Z][a-zA-Z0-9_]{1,30}$/
+export const DURATION = /^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/
 
 const text = (v, min, max) => typeof v === 'string' && v.trim().length >= min && v.length <= max
 // Options become enum ids that toVariables compares after trimming the user's input, so they must be trimmed and distinct.
 const validOptions = (o) => Array.isArray(o) && o.length >= 2 && o.length <= 20 && new Set(o).size === o.length
   && o.every((x) => text(x, 1, 200) && x === x.trim())
 
-function fieldErrors(fields, issuesCertificate, stepCodes) {
+export function fieldErrors(fields, issuesCertificate, stepCodes) {
   if (!Array.isArray(fields)) return ['Danh sách trường thông tin không hợp lệ']
   const errors = []
   const seen = new Set()
