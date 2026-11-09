@@ -111,7 +111,7 @@ export default function DesignerPage() {
     error ? { key, code: s.identifier, error: checkMessage(error) } : { key, code: s.identifier, check: result }))
   const { check: checked, error: checkError } = currentCheck(flowCheck, checkKey, s?.identifier)
   // A failed check is not asked again until the flow changes, so the footer says where the retry is, on every tab.
-  const gate = gateState({ check: checked, error: checkError && `${checkError}. Bấm «Kiểm lại» ở mục Luồng xử lý (cột Thủ tục)`, differs, hasFlow: hasFlow(s), capped: s?.['x:verificationTime'] !== undefined, processingTime: s?.processingTime })
+  const gate = gateState({ check: checked, error: checkError && `${checkError}. Bấm «Kiểm lại» ở mục Luồng xử lý, phần Thủ tục`, differs, hasFlow: hasFlow(s), capped: s?.['x:verificationTime'] !== undefined, processingTime: s?.processingTime })
   const checking = hasFlow(s) && checked === null && checkError === null
 
   // Each load has a number, so a slow answer for another service, or an older answer, never replaces the newer one.
