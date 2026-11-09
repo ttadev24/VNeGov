@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, offerFeeText, withDefaultFlow, withoutLookupQuestion, publishRows, signatureShown, tabAfter, wardsText } from './workshop.js'
+import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, offerFeeText, withCleanCode, withDefaultFlow, withoutLookupQuestion, publishRows, signatureShown, tabAfter, wardsText } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -825,4 +825,14 @@ test('withDefaultFlow adds the saved default flow to the draft as it is now, kee
   assert.equal(withDefaultFlow(other, '1.000894', flow), other)
   assert.equal(withDefaultFlow(null, '1.000894', flow), null)
   assert.equal(withDefaultFlow(typed, '1.000894', undefined), typed)
+})
+
+test('withCleanCode files a reading under the code the server accepts, and leaves a clean or invalid code alone', () => {
+  const padded = { ...blank(), identifier: ' 1.000894\u200b ' }
+  assert.deepEqual(withCleanCode(padded), { ...padded, identifier: '1.000894' })
+  const clean = { ...blank(), identifier: '1.000894' }
+  assert.equal(withCleanCode(clean), clean)
+  const invalid = { ...blank(), identifier: 'AB' }
+  assert.equal(withCleanCode(invalid), invalid)
+  assert.equal(withCleanCode(null), null)
 })

@@ -194,16 +194,23 @@ export function discardQuestion({ dirty, reading }) {
   return { title: dirty ? 'Bỏ các thay đổi chưa lưu và lần đọc tài liệu đang mở?' : 'Bỏ lần đọc tài liệu đang mở?', note: READING_LOST }
 }
 
-// The same cleaning and CODE as app/server/designer.js (web/ and server/ may not import each other): change both together.
+// The same CODE as app/server/designer.js (web/ and server/ may not import each other): change both together. The
+// server does not clean a code: the page cleans it here (NFC, no invisible characters, trimmed) before sending it.
 const CODE = /^[a-z0-9.-]{3,40}$/
 const INVISIBLE = /[\u200b-\u200d\u2060\ufeff]/g
 
-/** The code the lookup sends, cleaned the way the server reads a code, or null when the server would refuse it. */
+/** The code the page sends, cleaned of what a paste can carry, or null when the server's CODE would refuse it. */
 export function lookupCode(text) {
   // String(undefined) is the valid-looking code "undefined"; only typed text is a code.
   if (typeof text !== 'string') return null
   const code = text.normalize('NFC').replace(INVISIBLE, '').trim()
   return CODE.test(code) ? code : null
+}
+
+/** The draft with its code as the page sends it, so a reading is filed under the code the draft is saved with. */
+export function withCleanCode(s) {
+  const code = s ? lookupCode(s.identifier) : null
+  return code && code !== s.identifier ? { ...s, identifier: code } : s
 }
 
 /** A draft that is still the blank one, apart from the code typed into it: a lookup may fill it without losing typed work. */

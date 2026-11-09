@@ -23,7 +23,7 @@ import { kc, api, login, publicApi } from '../../../lib/api.js'
 import { fmtDate, moved, domainOf } from '../../../lib/helpers.js'
 import { mergeApplied, provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
-import { blank, budgetLines, draftCheckBody, fillFromLookup, gateState, hasFlow, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, publishRows, withDefaultFlow, withoutLookupQuestion } from '../../../lib/workshop.js'
+import { blank, budgetLines, draftCheckBody, fillFromLookup, gateState, hasFlow, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, publishRows, withCleanCode, withDefaultFlow, withoutLookupQuestion } from '../../../lib/workshop.js'
 import { checkMessage, currentCheck, shownFlowErrors, withBranchStep, withOptional } from '../../../lib/workshopFlow.js'
 import { useFlowCheck } from '../../../lib/useFlowCheck.js'
 import { JURISDICTIONS, ON_FORM, DocumentList, FieldList, Locked, edited, labelOf, numberOf, same, shown } from './FormParts.js'
@@ -270,6 +270,8 @@ export default function DesignerPage() {
     if (kind) {
       stopLookup()
       closeLookupQuestion()
+      // The reader files its reading under the code and keeps it read-only, so it gets the code as the server takes it.
+      setS(withCleanCode)
     }
     setApplied(null)
     setReading(kind)
