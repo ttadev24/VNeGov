@@ -307,7 +307,8 @@ test('budgetLines copes with a check of the wrong shape', () => {
   assert.equal(byId(budgetLines(noRules, DRAFT)).branch.tone, 'info')
 })
 
-const PASSED = { errors: [], rules: [{ id: 'step-count', ok: true }] }
+// The shape flow-check answers: limitHours is always sent, a number or null.
+const PASSED = { errors: [], rules: [{ id: 'step-count', ok: true }], limitHours: 24 }
 test('gateState is never green without a check for this draft, or with an error', () => {
   assert.equal(gateState({ check: PASSED, error: null, differs: [], hasFlow: true }).tone, 'ok')
   assert.deepEqual(gateState({ check: null, error: null, differs: [], hasFlow: true }), { tone: 'info', text: 'Đang kiểm luồng…' })
@@ -768,6 +769,23 @@ test('signatureShown accepts only the two shapes SignatureBlock can draw', () =>
   assert.equal(signatureShown({ status: 'chung-thu', cn: 'Sở', chain: ['Sở', 'Gốc'], notAfter: '2027-01-01' }), true)
   for (const bad of [null, undefined, {}, 'x', { status: 'dau-van-tay' }, { status: 'chung-thu', cn: 'Sở' }, { status: 'chung-thu', chain: ['a'] },
     { status: 'chung-thu', cn: 'Sở', chain: 'a' }, { status: 'khac', fingerprint: 'ab' }]) assert.equal(signatureShown(bad), false)
+})
+
+test('gateState is not green while a deadline cannot be converted to hours', () => {
+  const passed = { errors: [], rules: [{ id: 'deadline', ok: true }], totalHours: 8, limitHours: 24, branchHours: null, branchLimitHours: null }
+  assert.equal(gateState({ check: passed, error: null, differs: [], hasFlow: true }).tone, 'ok')
+  for (const limitHours of [null, undefined, 0, -8, Number.NaN, '24']) {
+    assert.deepEqual(gateState({ check: { ...passed, limitHours }, error: null, differs: [], hasFlow: true }),
+      { tone: 'bad', text: 'Thời hạn giải quyết chưa quy ra giờ được' }, String(limitHours))
+  }
+  // The cap is only read when the draft carries one: no cap is fine, an unreadable one is not.
+  assert.equal(gateState({ check: passed, error: null, differs: [], hasFlow: true, capped: false }).tone, 'ok')
+  assert.deepEqual(gateState({ check: passed, error: null, differs: [], hasFlow: true, capped: true }),
+    { tone: 'bad', text: 'Thời hạn khi có xác minh chưa quy ra giờ được' })
+  assert.equal(gateState({ check: { ...passed, branchLimitHours: 40 }, error: null, differs: [], hasFlow: true, capped: true }).tone, 'ok')
+  assert.equal(gateState({ check: { ...passed, branchLimitHours: 0 }, error: null, differs: [], hasFlow: true, capped: true }).tone, 'ok')
+  // What differs from the national layer still comes first.
+  assert.match(gateState({ check: { ...passed, limitHours: null }, error: null, differs: ['name'], hasFlow: true }).text, /^Khác lớp quốc gia/)
 })
 
 test('lookupFailure says the server took too long when the lookup timed out', () => {
