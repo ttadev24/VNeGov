@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BO_NO_FLOW } from './roles.js'
-import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, certificatePreviewBody, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, focusIsFree, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, offerFeeText, withCleanCode, withDefaultFlow, withoutLookupQuestion, publishRows, signatureShown, shownTab, tabAfter, wardsText } from './workshop.js'
+import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, certificatePreviewBody, discardQuestion, draftCheckBody, fieldsAsForm, focusIsFree, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, withCleanCode, withDefaultFlow, withoutLookupQuestion, publishRows, signatureShown, shownTab, tabAfter, wardsText } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -127,48 +127,6 @@ test('a choice without options has an empty value list', () => {
 
 test('input that is not an array gives an empty form', () => {
   for (const bad of [null, undefined, 'x', {}, 3]) assert.deepEqual(fieldsAsForm(bad), { form: [], fileFields: [] })
-})
-
-test('feeText', () => {
-  assert.equal(feeText(0), 'Miễn phí')
-  assert.equal(feeText(8000), `8.000 đồng`)
-  assert.equal(feeText(1500000), '1.500.000 đồng')
-  for (const bad of [-1, NaN, Infinity, -Infinity, null, undefined, '8000']) assert.equal(feeText(bad), 'Chưa rõ lệ phí')
-})
-
-test('offerFeeText never promises free on an untouched draft', () => {
-  assert.equal(offerFeeText(blank().offers), 'Chưa nhập phí')
-  assert.equal(offerFeeText({ price: 0, description: '   ' }), 'Chưa nhập phí')
-  assert.equal(offerFeeText({ price: 0 }), 'Chưa nhập phí')
-  assert.equal(offerFeeText({ price: 0, description: 'Không thu phí' }), 'Miễn phí')
-  assert.equal(offerFeeText({ price: 8000, description: '' }), '8.000 đồng')
-  assert.equal(offerFeeText({ price: null, description: '' }), 'Chưa rõ lệ phí')
-  assert.equal(offerFeeText(undefined), 'Chưa rõ lệ phí')
-})
-
-test('deadlineText', () => {
-  assert.equal(deadlineText('P3D'), 'Giải quyết trong 3 ngày làm việc')
-  assert.equal(deadlineText('PT4H'), 'Giải quyết trong 4 giờ làm việc')
-  assert.equal(deadlineText('P1W'), 'Giải quyết trong 1 tuần làm việc')
-  assert.equal(deadlineText('P1W2D'), 'Giải quyết trong 1 tuần 2 ngày làm việc')
-  // A valid duration the hours count cannot read is still said in words; only what is not ISO 8601 is shown as typed.
-  assert.equal(deadlineText('P1M'), 'Giải quyết trong 1 tháng')
-  assert.equal(deadlineText('P1Y'), 'Giải quyết trong 1 năm')
-  assert.equal(deadlineText('P1Y2M'), 'Giải quyết trong 1 năm 2 tháng')
-  assert.equal(deadlineText('PT30M'), 'Giải quyết trong 30 phút')
-  assert.equal(deadlineText('PT45S'), 'Giải quyết trong 45 giây')
-  assert.equal(deadlineText('P1M5DT2H'), 'Giải quyết trong 1 tháng 5 ngày 2 giờ')
-  assert.equal(deadlineText('P2M0D'), 'Giải quyết trong 2 tháng')
-  assert.equal(deadlineText('1 ngày'), 'Thời hạn: 1 ngày')
-  assert.equal(deadlineText('p1m'), 'Thời hạn: p1m')
-  assert.equal(deadlineText('P0M'), 'Thời hạn: P0M')
-  assert.equal(deadlineText('P0D'), 'Thời hạn: P0D')
-  assert.equal(deadlineText('PT0H'), 'Thời hạn: PT0H')
-  assert.equal(deadlineText('P0W'), 'Thời hạn: P0W')
-  assert.equal(deadlineText('   '), 'Chưa có thời hạn')
-  assert.equal(deadlineText(''), 'Chưa có thời hạn')
-  assert.equal(deadlineText(null), 'Chưa có thời hạn')
-  assert.equal(deadlineText(undefined), 'Chưa có thời hạn')
 })
 
 const STEP = (ma, vai, so_gio = 1) => ({ ma, ten: `Bước ${ma}`, vai, so_gio })

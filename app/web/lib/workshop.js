@@ -17,7 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { durationText } from './helpers.js'
 import { vnNumber } from './reader.js'
 import { BO_NO_FLOW } from './roles.js'
 
@@ -63,40 +62,6 @@ export function fieldsAsForm(xFields) {
   })
   const fileFields = xFields.flatMap((f, i) => (f?.type === 'file' ? [ids[i]] : []))
   return { form, fileFields }
-}
-
-export function feeText(price) {
-  if (price === 0) return 'Miễn phí'
-  if (typeof price === 'number' && Number.isFinite(price) && price > 0) return `${price.toLocaleString('vi-VN')} đồng`
-  return 'Chưa rõ lệ phí'
-}
-
-// A new draft starts at price 0, so a 0 with no fee description is only untouched; the citizen must not read it as free.
-export function offerFeeText(offers) {
-  const untouched = offers?.price === 0 && (typeof offers.description !== 'string' || offers.description.trim() === '')
-  return untouched ? 'Chưa nhập phí' : feeText(offers?.price)
-}
-
-export function deadlineText(iso) {
-  if (typeof iso !== 'string' || iso.trim() === '') return 'Chưa có thời hạn'
-  // A zero length is no deadline.
-  if (!/[1-9]/.test(iso)) return `Thời hạn: ${iso}`
-  // durationText reads working weeks, days and hours and hands back anything else unchanged.
-  const words = durationText(iso)
-  if (words !== iso) return `Giải quyết trong ${words}`
-  const plain = calendarWords(iso)
-  return plain ? `Giải quyết trong ${plain}` : `Thời hạn: ${iso}`
-}
-
-// The units of DURATION's groups, in order: years, months, weeks, days, then hours, minutes and seconds after the T.
-const UNITS = [[1, 'năm'], [2, 'tháng'], [3, 'tuần'], [4, 'ngày'], [6, 'giờ'], [7, 'phút'], [8, 'giây']]
-
-/** A valid ISO 8601 duration the hours count cannot read (months, years, minutes…) in words, or null if it is not one. */
-function calendarWords(iso) {
-  const m = DURATION.exec(iso)
-  if (!m) return null
-  const parts = UNITS.map(([i, unit]) => [Number.parseInt(m[i] ?? '0', 10), unit]).filter(([n]) => n > 0).map(([n, unit]) => `${n} ${unit}`)
-  return parts.length > 0 ? parts.join(' ') : null
 }
 
 const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
