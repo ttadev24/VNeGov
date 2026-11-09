@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { HttpError, refuse } from '../forms.js'
-import { designerAny, designerOnly, basicProblems, CODE, JURISDICTIONS } from '../designer.js'
+import { designerAny, designerOnly, basicProblems, CODE, JURISDICTIONS, SO_ROLE } from '../designer.js'
 import { previewCertificate } from '../issuing.js'
 import { LOCKED_FIELDS, citationStatus, defaultFlow, hoursOf, flowErrors, flowRules } from '../layers.js'
 
@@ -70,7 +70,11 @@ export default async function designerRoutes(app, { gw, bffToken, store }) {
       gw(svc, `/data/services?code=eq.${enc(code)}&select=status,draft,jsonld`),
     ])
     const current = row && (row.draft ?? row.jsonld)
-    if (!national && !row) throw new HttpError(404, `Mã ${code} không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay, hoặc lấy gói quốc gia về ở Kho.`)
+    if (!national && !row) {
+      // The Bộ role cannot fetch packages, so it is told who can instead of being sent to the Kho.
+      const next = req.user.roles.includes(SO_ROLE) ? 'Hãy nhập tay, hoặc lấy gói quốc gia về ở Kho.' : 'Hãy nhập tay để xem thử; người của Sở có thể lấy gói quốc gia về ở Kho.'
+      throw new HttpError(404, `Mã ${code} không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. ${next}`)
+    }
     const found = national ?? { source: 'row', locked: false, ref: null, reviewed: false, service: current }
     // A row is validated only at publish, so its legislation may hold anything; only string ids can be matched.
     const legislation = found.service?.legislation

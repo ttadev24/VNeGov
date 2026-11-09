@@ -66,14 +66,14 @@ Kết quả là một dòng dưới ô mã, ví dụ "Điền từ ảnh chụp 
 
 - **Mã đã có trong danh sách** (kể cả ba thủ tục mẫu trên instance mặc định): Xưởng mở thủ tục đó và nói rõ ("Mã … đã có trong danh sách …, đã mở thủ tục đó thay vì tạo mới"), không ghi đè gì. Nếu bạn đã nhập vài ô, hộp xác nhận ở chân trang hỏi "Mã … đã có. Mở thủ tục đó?" trước khi bỏ các ô đó.
 - **Đã nhập vài ô trước khi tra:** hộp xác nhận hỏi "Thay các ô đã nhập bằng giá trị từ …?" (nút **Thay** hoặc **Hủy**).
-- **Không tìm thấy:** dòng lỗi đỏ ngay dưới ô mã, giữ nguyên câu máy chủ trả ("Mã … không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay, hoặc lấy gói quốc gia về ở Kho."). Gói đã giữ mà kho khoá ký chưa sẵn sàng thì báo máy chủ tạm dừng, thử lại sau; ảnh chụp không cần kho khoá.
+- **Không tìm thấy:** dòng lỗi đỏ ngay dưới ô mã, giữ nguyên câu máy chủ trả ("Mã … không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay, hoặc lấy gói quốc gia về ở Kho."); vai Bộ, vốn không lấy gói về được, đọc "… Hãy nhập tay để xem thử; người của Sở có thể lấy gói quốc gia về ở Kho.". Gói đã giữ mà kho khoá ký chưa sẵn sàng thì báo máy chủ tạm dừng, thử lại sau; ảnh chụp không cần kho khoá.
 - Trong Kho, nút **Tạo lớp tỉnh ở Xưởng** của một gói quốc gia mở Xưởng đúng mã đó (`/thiet-ke?ma=<mã>`) và tra mã một lần. Vai Bộ dùng được **Tra mã**, còn nút **Tạo lớp tỉnh ở Xưởng** chỉ vai Sở thấy.
 
 Giá trị được chép nguyên văn từ nguồn (không cắt khoảng trắng, không sửa câu), vì lớp tỉnh chỉ được thêm lên lớp quốc gia chứ không đổi giá trị đã khoá.
 
 ## Đọc từ tài liệu
 
-Bước này không bắt buộc và chỉ vai Sở có (vai Bộ không thấy nút **Đọc từ tài liệu**, vì mỗi lần đọc ghi một hàng vào sổ và tốn lượt gọi mô hình). Nếu đã có sẵn văn bản quy trình xử lý hoặc mẫu tờ khai (PDF có lớp chữ, hoặc Word `.docx`, tối đa 10 MB và 50 trang), có thể để AI đọc ra các bước của luồng xử lý hoặc các trường của tờ khai thay vì nhập tay ở Bước 4 và Bước 5. AI chỉ đề xuất: không mục nào vào bản nháp cho tới khi bạn đối chiếu với chữ gốc và xác nhận.
+Bước này không bắt buộc và chỉ vai Sở có (vai Bộ không thấy nút **Đọc từ tài liệu**, vì mỗi lần đọc ghi một hàng vào sổ và tốn lượt gọi mô hình; cột Nguyên liệu của vai Bộ cũng không có hai thẻ «Quy trình nội bộ» và «Mẫu tờ khai»). Nếu đã có sẵn văn bản quy trình xử lý hoặc mẫu tờ khai (PDF có lớp chữ, hoặc Word `.docx`, tối đa 10 MB và 50 trang), có thể để AI đọc ra các bước của luồng xử lý hoặc các trường của tờ khai thay vì nhập tay ở Bước 4 và Bước 5. AI chỉ đề xuất: không mục nào vào bản nháp cho tới khi bạn đối chiếu với chữ gốc và xác nhận.
 
 1. **Chọn tệp.** Ở cột **Nguyên liệu**, ô **Quy trình nội bộ** (cho luồng xử lý) hoặc ô **Mẫu tờ khai** (cho tờ khai) có nút **Đọc từ tài liệu**; bấm nút đó. Kéo tệp vào khung hoặc bấm **Chọn tệp**. Chưa có tài liệu thì dùng liên kết **Tải tài liệu mẫu** (quy trình hoặc tờ khai khai sinh) để thử.
 2. **Kiểm loại tài liệu.** Ô **Tài liệu là** (Quy trình hoặc Tờ khai) được đoán theo tên tệp; đổi lại cho đúng nếu cần. Quy trình đọc ở đây chỉ áp dụng được vào luồng xử lý, tờ khai chỉ vào tờ khai. Bấm **Đọc quy trình** (hoặc **Đọc tờ khai**).

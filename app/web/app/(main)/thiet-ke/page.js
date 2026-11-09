@@ -621,20 +621,21 @@ export default function DesignerPage() {
                         )}
                       </>
                     }
-                    flow={
+                    // Readings belong to each person and the Bộ role cannot read a document, so it has none to show here.
+                    flow={readOnly ? null : (
                       <>
-                        {!readOnly && <ReadButton kind="flow" s={s} open={reading} setOpen={openReader} />}
+                        <ReadButton kind="flow" s={s} open={reading} setOpen={openReader} />
                         {applied?.kind === 'flow' && <Applied applied={applied} box={appliedBox} />}
                         <Provenance readings={readings} />
                       </>
-                    }
-                    form={
+                    )}
+                    form={readOnly ? null : (
                       <>
-                        {!readOnly && <ReadButton kind="form" s={s} open={reading} setOpen={openReader} />}
+                        <ReadButton kind="form" s={s} open={reading} setOpen={openReader} />
                         {applied?.kind === 'form' && <Applied applied={applied} box={appliedBox} />}
                         {!readings.error && provenanceOf(readings.rows, 'form') && <div className="reader-provenance"><MadeFrom rows={readings.rows} kind="form" /></div>}
                       </>
-                    }
+                    )}
                     documents={<DocumentList s={s} locked={locked.has('documentsRequired')} offer={offer('documentsRequired')} {...listActions('documentsRequired')} add={() => changeList('documentsRequired', (list) => [...list, { name: '', required: true }])} />}
                   />
                 }

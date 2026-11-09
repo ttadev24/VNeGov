@@ -524,7 +524,7 @@ export default function Kho() {
         <>
           <div className="kho-banner">
             <span className="chip">{catalog?.instance.name ?? '…'}</span>
-            <span>{catalog ? `${catalog.packages.length} gói có thể cài` : 'Đang đếm gói…'}</span>
+            <span>{!catalog ? 'Đang đếm gói…' : readOnly ? `${catalog.packages.length} gói trong các nguồn; việc cài do người của Sở làm` : `${catalog.packages.length} gói có thể cài`}</span>
           </div>
 
           <div className="tabs" role="group" aria-label="Các thẻ của Kho">

@@ -844,6 +844,17 @@ test('lookup of a code found nowhere answers 404, a malformed code 400', async (
   assert.deepEqual(events, [])
 })
 
+test('the Bộ role, who cannot fetch packages, is not told to fetch one when a code is found nowhere', async (t) => {
+  for (const [roles, message] of [
+    [['designer-bo'], 'Mã 9.000009 không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay để xem thử; người của Sở có thể lấy gói quốc gia về ở Kho.'],
+    [['designer', 'designer-bo'], 'Mã 9.000009 không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay, hoặc lấy gói quốc gia về ở Kho.'],
+  ]) {
+    const { call } = await app(t, roles, [], undefined, { snapshots: new Map() })
+    const missing = await lookupOf(call, '9.000009')
+    assert.deepEqual([missing.statusCode, missing.json().message], [404, message], roles.join())
+  }
+})
+
 test('lookup answers 401 without a token and 403 for a non-designer', async (t) => {
   const { call, calls } = await app(t, ['citizen'], [], await heldNationalPackage())
   assert.equal((await lookupOf(call, '9.000001')).statusCode, 403)
