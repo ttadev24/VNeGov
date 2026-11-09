@@ -188,7 +188,7 @@ Các đầu vào mà thiết kế ngụ ý nhưng ít test nào chạm, kèm tá
 **Giao diện:** `readProvinces(path?)` trả `{ code: '2.000635', provinces: [{ id, name, document: { number, date, issuer, url, retrievedAt, sha256|null }, afterRestructure: boolean|null, status: 'co-van-ban'|'khong-tim-thay', steps: [...] (dạng như T6, một nhánh), totalHours: number|null, computed: boolean, note }] }`. Hàng `khong-tim-thay` không có `steps`.
 
 - [ ] **Bước 1: viết test hỏng:** có TP.HCM (lấy từ `readQtnb`, nhánh cấp xã, trùng từng bước và `totalHours`), có Huế với `afterRestructure === false`, có Đồng Nai với `status === 'khong-tim-thay'` và `note` không rỗng, mọi tỉnh `co-van-ban` có `document.sha256` hợp lệ (hoặc `null` kèm `note` nói lý do), tổng giờ khớp quy tắc T6.
-- [ ] **Bước 2: chạy, hỏng.** **Bước 3: dựng JSON** từ `qtnb/REPORT.md` (HCM, Huế, Đồng Nai) và `qtnb2/REPORT.md` nếu tác vụ điều tra bổ sung đã xong (mỗi tỉnh có văn bản sau 01/7/2025 và bảng bước nguyên văn được thêm; tỉnh không đủ bằng chứng thì bỏ, không điền). **Bước 4:** chạy lại.
+- [ ] **Bước 2: chạy, hỏng.** **Bước 3: dựng JSON** từ `qtnb/REPORT.md` (HCM, Huế, Đồng Nai) và `qtnb2/REPORT.md` nếu tác vụ điều tra bổ sung đã xong (mỗi tỉnh có văn bản sau 01/7/2025 và bảng bước nguyên văn được thêm; tỉnh không đủ bằng chứng thì bỏ, không điền). Các tỉnh điều tra bổ sung gồm Hà Nội (QĐ 387/QĐ-TTPVHCC, 30/3/2026), Cao Bằng (QĐ 40/QĐ-UBND, 15/01/2026), Lạng Sơn (QĐ 1452/QĐ-UBND, 29/6/2025, `afterRestructure: false`) và An Giang (bản thứ cấp: Thông báo 21/TB-TTHCC của xã Thạnh Đông theo QĐ 3727; ghi rõ trong `note` là bản thứ cấp). Huế `afterRestructure: false`. **Bước 4:** chạy lại.
 - [ ] **Bước 5: commit** `feat: compare the internal process of 2.000635 across provinces`.
 
 ---
