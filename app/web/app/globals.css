@@ -427,6 +427,13 @@ summary { cursor: pointer; }
 .workshop-slot h4 { margin: 0 0 0.5rem; font-size: 1rem; }
 .workshop-slot h4 label { font: inherit; }
 .workshop-slot .read-from { margin: 0; }
+/* The code slot's result: the glyph and the words carry the state, the color only repeats them. */
+.workshop-slot .slot-line { margin: 0.5rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.workshop-slot[data-state='done'] .slot-line { color: var(--success-700); }
+.workshop-slot[data-state='warn'] .slot-line { color: var(--warning-700); }
+.workshop-slot[data-state='error'] .slot-line { color: var(--brand-600); }
+.workshop-slot .slot-list { margin: 0.25rem 0 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
+.workshop-slot .slot-undo { margin: 0.5rem 0 0; }
 .phone-frame { width: min(100%, 360px); max-height: calc(100dvh - var(--reader-offset) - 6rem); overflow-y: auto; margin-inline: auto; padding: 1.25rem 1rem; background: var(--card); border: 8px solid var(--ink-800); border-radius: var(--radius-hero); overflow-wrap: anywhere; }
 .phone-frame[data-domain] { background-image: linear-gradient(var(--d-accent), var(--d-accent)); background-repeat: no-repeat; background-size: 100% 6px; }
 .phone-frame h4 { margin: 0.25rem 0 0.35rem; }

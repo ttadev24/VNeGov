@@ -274,7 +274,7 @@ function InstalledTab({ installed, failed, retry, goFind, busy, onAct }) {
                   <h3>{p.name}</h3>
                   <p className="doc-meta">{p.code} · Lớp quốc gia · Phiên bản {p.version} · Hiệu lực từ {fmtDate(p.effective_from)}</p>
                 </div>
-                <Link className="secondary" href="/thiet-ke" aria-label={`Tạo lớp tỉnh cho ${p.name} ở Xưởng`}>Tạo lớp tỉnh ở Xưởng</Link>
+                <Link className="secondary" href={`/thiet-ke?ma=${encodeURIComponent(p.code)}`} aria-label={`Tạo lớp tỉnh cho ${p.name} ở Xưởng`}>Tạo lớp tỉnh ở Xưởng</Link>
               </li>
             ))}
           </ul>

@@ -47,7 +47,7 @@ function Barrier({ gate, checking }) {
  * opener disappears with it, so focus is moved by hand both ways; and while an action runs the buttons are only
  * aria-disabled, because a disabled button cannot hold focus and «Xuất bản» keeps it through a publish.
  */
-export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNow, close, back, saveDraft, dirty, reading, gate, checking }) {
+export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNow, close, back, saveDraft, dirty, reading, gate, checking, lookup }) {
   const foot = useRef(null)
   const safe = useRef(null)
   const publishButton = useRef(null)
@@ -57,11 +57,15 @@ export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNo
     const was = shown.current
     shown.current = asking
     if (asking) safe.current.focus()
-    else if (was) (was === 'publish' ? publishButton : backButton).current?.focus()
+    // A lookup question was opened by «Tra mã», which sits in the code slot, not in the footer.
+    else if (was) ({ publish: publishButton.current, discard: backButton.current }[was] ?? document.getElementById('d-lookup'))?.focus()
   }, [asking])
   const idle = (action) => () => { if (!busy) action() }
   const off = busy ? { 'aria-disabled': true } : {}
-  const question = asking === 'discard' ? discardQuestion({ dirty, reading }) : { title: 'Xuất bản thủ tục cho người dân?', note: '' }
+  // Each question is named: anything that is not the publish question must never show the «Xuất bản» button.
+  const question = asking === 'discard' ? discardQuestion({ dirty, reading })
+    : asking === 'publish' ? { title: 'Xuất bản thủ tục cho người dân?', note: '', keep: 'Hủy' }
+      : lookup.question
   // The height wraps at phone widths and grows with the confirmation, and the page's scroll padding and the reading
   // panes must clear it (WCAG 2.4.11), so it is measured rather than guessed.
   useEffect(() => {
@@ -96,10 +100,10 @@ export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNo
             </small>
           )}
           <div className="choices">
-            <button ref={safe} type="button" className="secondary" onClick={() => setAsking(null)}>{asking === 'publish' ? 'Hủy' : 'Tiếp tục sửa'}</button>
-            {asking === 'publish'
-              ? <button type="button" className="primary" {...off} onClick={idle(publishNow)}>Xuất bản</button>
-              : <button type="button" className="primary" onClick={close}>Bỏ thay đổi</button>}
+            <button ref={safe} type="button" className="secondary" onClick={() => setAsking(null)}>{question.keep ?? 'Tiếp tục sửa'}</button>
+            {asking === 'publish' && <button type="button" className="primary" {...off} onClick={idle(publishNow)}>Xuất bản</button>}
+            {asking === 'discard' && <button type="button" className="primary" onClick={close}>Bỏ thay đổi</button>}
+            {lookup.question && <button type="button" className="primary" {...off} onClick={idle(lookup.go)}>{lookup.question.go}</button>}
           </div>
         </div>
       ) : (

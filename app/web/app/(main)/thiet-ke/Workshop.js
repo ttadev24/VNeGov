@@ -45,12 +45,25 @@ export function useWide() {
  * lists keep their drag and drop, the half-typed options box and the open history, and the reader's opener is still
  * there to take focus back. A new procedure starts from its raw material, an existing one from the procedure itself.
  */
-export function Workshop({ isNew, reading, reader, ingredients, build, preview, footer }) {
+export function Workshop({ isNew, reading, reader, reveal, ingredients, build, preview, footer }) {
   const parts = { ingredients, build, preview }
   const wide = useWide()
   const [tab, setTab] = useState(() => (isNew ? 'nguyen-lieu' : 'thu-tuc'))
   // The readers open from the Nguyên liệu column, so closing one on a phone must find its opener shown.
   useEffect(() => { if (reading) setTab('nguyen-lieu') }, [reading])
+  // `reveal` ({ tab, focus }, a new object each time) shows a tab that holds something the person must see, such as a
+  // lookup's error after they moved to another tab. Focus waits for the render that unhides the panel.
+  const [focusNext, setFocusNext] = useState(null)
+  useEffect(() => {
+    if (!reveal) return
+    setTab(reveal.tab)
+    setFocusNext(reveal.focus ?? null)
+  }, [reveal])
+  useEffect(() => {
+    if (!focusNext) return
+    document.getElementById(focusNext)?.focus()
+    setFocusNext(null)
+  }, [focusNext])
   // Narrowing the window hides two columns: the one holding focus stays shown, so focus is not dropped to the page.
   useEffect(() => {
     if (wide) return
@@ -90,9 +103,9 @@ export function Workshop({ isNew, reading, reader, ingredients, build, preview, 
   )
 }
 
-function Slot({ title, children }) {
+function Slot({ title, state, children }) {
   return (
-    <div className="workshop-slot">
+    <div className="workshop-slot" data-state={state}>
       <h4>{title}</h4>
       {children}
     </div>
@@ -100,10 +113,10 @@ function Slot({ title, children }) {
 }
 
 // The code slot's title is the code field's own label, so "Mã thủ tục" is neither shown nor read twice.
-export function IngredientsColumn({ codeLabel, code, flow, form, documents }) {
+export function IngredientsColumn({ codeLabel, codeState, code, flow, form, documents }) {
   return (
     <>
-      <Slot title={codeLabel}>{code}</Slot>
+      <Slot title={codeLabel} state={codeState}>{code}</Slot>
       <Slot title="Quy trình nội bộ">{flow}</Slot>
       <Slot title="Mẫu tờ khai">{form}</Slot>
       {documents}

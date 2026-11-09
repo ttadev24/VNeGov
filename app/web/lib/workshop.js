@@ -234,3 +234,55 @@ export function lookupSummary(lookup) {
   const allOk = citations.length > 0 && citations.every((c) => c.status === 'ok')
   return { tone: source === 'national' && allOk ? 'ok' : 'warn', text, missing, replaced, open: false }
 }
+
+/** The code a link to /thiet-ke?ma=<code> asks for, or null when there is none the lookup could send. */
+export const linkedCode = (search) => lookupCode(new URLSearchParams(search).get('ma'))
+
+const FROM = { national: (lookup) => `gói quốc gia ${lookup.ref}`, snapshot: () => 'ảnh chụp đi kèm (chưa thẩm định, không chữ ký)' }
+
+/**
+ * The summary line of a fill and its slot state. lookupSummary's ok only knows the citations; the slot is done only
+ * when the package was reviewed too, so an unreviewed package never shows a green tick.
+ */
+export function lookupLine(lookup) {
+  const summary = lookupSummary(lookup)
+  const unreviewed = !summary.open && lookup.source === 'national' && lookup.reviewed !== true
+  return {
+    ...summary,
+    state: summary.tone === 'ok' && lookup.reviewed === true ? 'done' : 'warn',
+    text: unreviewed ? `${summary.text}; gói chưa thẩm định` : summary.text,
+  }
+}
+
+/**
+ * Whether a lookup's answer still belongs to the draft on screen now, not the one it was asked from: not when that draft
+ * is gone, saved, being read from, or carries another code.
+ */
+export const lookupFor = ({ s, isNew, reading }, code) => Boolean(s) && isNew === true && reading === null && lookupCode(s.identifier) === code
+
+/** See lookupFor; then 'open' or 'fill' while the draft is still blank, 'ask-open' or 'ask-fill' once something was typed. */
+export function lookupNext(screen, code, lookup) {
+  if (!lookupFor(screen, code)) return 'drop'
+  const untouched = isUntouched(screen.s)
+  if (lookup.existing === true) return untouched ? 'open' : 'ask-open'
+  return untouched ? 'fill' : 'ask-fill'
+}
+
+/** The footer question before a lookup replaces typed work, or null for any other question. */
+export function lookupQuestion(asking, asked) {
+  if (!asked) return null
+  if (asking === 'open-existing') return { title: `Mã ${asked.code} đã có. Mở thủ tục đó?`, note: 'Các ô đã nhập ở thủ tục mới sẽ bỏ.', keep: 'Tiếp tục sửa', go: 'Mở thủ tục đó' }
+  if (asking === 'fill') return { title: `Thay các ô đã nhập bằng giá trị từ ${Object.hasOwn(FROM, asked.lookup.source) ? FROM[asked.lookup.source](asked.lookup) : 'kết quả tra mã'}?`, note: '', keep: 'Hủy', go: 'Thay' }
+  return null
+}
+
+/**
+ * The sentence shown next to the code when a lookup fails. The server's own sentence is kept: a 404 is not always
+ * "not found" (a held package whose file is gone) and a 503 says the key store is not ready.
+ */
+export function lookupFailure(error) {
+  if (!error?.status) return 'Không kết nối được máy chủ, chưa tra được mã.'
+  const text = String(error.message ?? '').trim()
+  if (text && !/^Lỗi \d+$/.test(text)) return text
+  return error.status >= 500 ? 'Máy chủ đang bận hoặc tạm dừng, thử lại sau ít phút.' : `Chưa tra được mã (lỗi ${error.status}).`
+}

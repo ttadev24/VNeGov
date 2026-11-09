@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, freshCheck, gateState, hasFlow, isUntouched, fillFromLookup, lookupCode, lookupSummary, offerFeeText, tabAfter } from './workshop.js'
+import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, freshCheck, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, offerFeeText, tabAfter } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -632,4 +632,81 @@ test('an existing row is opened, not filled: the summary says so and fillFromLoo
   assert.equal(lookupSummary(lookupOf({ source: 'row' })).open, true)
   assert.equal(lookupSummary(lookupOf()).open, false)
   assert.notEqual(fillFromLookup(blank(), lookupOf({ existing: false })), null)
+})
+
+test('linkedCode reads ?ma= with the lookup cleaning and ignores anything the server would refuse', () => {
+  assert.equal(linkedCode('?ma=1.000894'), '1.000894')
+  assert.equal(linkedCode('?ma=%201.000894%E2%80%8B'), '1.000894')
+  assert.equal(linkedCode('?x=1&ma=2.000815'), '2.000815')
+  for (const search of ['', '?', '?ma=', '?ma=ABC', '?ma=1.000894%2Fx', '?ma=..', `?ma=${'a'.repeat(41)}`, '?code=1.000894']) assert.equal(linkedCode(search), null, search)
+})
+
+test('lookupFailure keeps the server sentence and puts plain Vietnamese where there is none', () => {
+  const pki = 'Kho khoá chưa sẵn sàng nên chưa kiểm được chữ ký của gói quốc gia đã giữ; thử lại sau ít phút'
+  assert.equal(lookupFailure(Object.assign(new Error(pki), { status: 503 })), pki)
+  const absent = 'Mã 9.9 không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay, hoặc lấy gói quốc gia về ở Kho.'
+  assert.equal(lookupFailure(Object.assign(new Error(absent), { status: 404 })), absent)
+  // A 404 that is not "not found" (a held package whose file is gone) still says what the server said.
+  assert.equal(lookupFailure(Object.assign(new Error('Không tìm thấy tệp (đã thử 1 bản)'), { status: 404 })), 'Không tìm thấy tệp (đã thử 1 bản)')
+  assert.equal(lookupFailure(Object.assign(new Error('Bạn hỏi hơi nhanh, vui lòng đợi một phút.'), { status: 429 })), 'Bạn hỏi hơi nhanh, vui lòng đợi một phút.')
+  assert.equal(lookupFailure(new TypeError('Failed to fetch')), 'Không kết nối được máy chủ, chưa tra được mã.')
+  assert.equal(lookupFailure(Object.assign(new Error('Lỗi 502'), { status: 502 })), 'Máy chủ đang bận hoặc tạm dừng, thử lại sau ít phút.')
+  assert.equal(lookupFailure(Object.assign(new Error('Lỗi 418'), { status: 418 })), 'Chưa tra được mã (lỗi 418).')
+  assert.equal(lookupFailure(Object.assign(new Error('  '), { status: 500 })), 'Máy chủ đang bận hoặc tạm dừng, thử lại sau ít phút.')
+})
+
+test('lookupLine is done only for a reviewed national package with every citation in the store', () => {
+  const reviewed = lookupLine(lookupOf({ reviewed: true }))
+  assert.equal(reviewed.state, 'done')
+  assert.equal(reviewed.text, 'Điền từ gói quốc gia 1.000894/quoc-gia@1.0.0, 2 giấy tờ, lệ phí, 2 căn cứ')
+  const unreviewed = lookupLine(lookupOf())
+  assert.equal(unreviewed.state, 'warn')
+  assert.equal(unreviewed.text, 'Điền từ gói quốc gia 1.000894/quoc-gia@1.0.0, 2 giấy tờ, lệ phí, 2 căn cứ; gói chưa thẩm định')
+  const snapshot = lookupLine(lookupOf({ source: 'snapshot', locked: false, ref: null, reviewed: true }))
+  assert.equal(snapshot.state, 'warn')
+  assert.equal(snapshot.text, 'Điền từ ảnh chụp đi kèm (chưa thẩm định, không chữ ký), 2 giấy tờ, lệ phí, 2 căn cứ')
+  const missing = [lookupOf().citations[0], { id: 'luat-ho-tich/dieu-17', status: 'missing', label: null, replacedBy: null }]
+  assert.equal(lookupLine(lookupOf({ reviewed: true, citations: missing })).state, 'warn')
+  assert.deepEqual(lookupLine(lookupOf({ reviewed: true, citations: missing })).missing, [{ id: 'luat-ho-tich/dieu-17', label: 'luat-ho-tich/dieu-17' }])
+  assert.equal(lookupLine(lookupOf({ reviewed: true, citations: [] })).state, 'warn')
+  assert.equal(lookupLine(lookupOf({ reviewed: 'true' })).state, 'warn')
+  const existing = lookupLine(lookupOf({ reviewed: true, existing: true, status: 'nhap' }))
+  assert.equal(existing.state, 'warn')
+  assert.doesNotMatch(existing.text, /thẩm định/)
+})
+
+const pending = (over = {}) => ({ s: { ...blank(), identifier: '1.000894' }, isNew: true, reading: null, ...over })
+
+test('lookupNext fills or opens a draft that is still blank, and asks once something was typed', () => {
+  assert.equal(lookupNext(pending(), '1.000894', lookupOf()), 'fill')
+  assert.equal(lookupNext(pending(), '1.000894', lookupOf({ existing: true, status: 'nhap' })), 'open')
+  const typed = pending({ s: { ...blank(), identifier: '1.000894', name: 'Đăng ký' } })
+  assert.equal(lookupNext(typed, '1.000894', lookupOf()), 'ask-fill')
+  assert.equal(lookupNext(typed, '1.000894', lookupOf({ existing: true, status: 'xuat-ban' })), 'ask-open')
+  // The code as typed may carry spaces or invisible marks: it is compared as the lookup sent it.
+  assert.equal(lookupNext(pending({ s: { ...blank(), identifier: ' 1.000894\u200b' } }), '1.000894', lookupOf()), 'fill')
+})
+
+test('lookupNext drops an answer that no longer belongs to the draft on screen', () => {
+  assert.equal(lookupNext(pending({ s: null }), '1.000894', lookupOf()), 'drop')
+  assert.equal(lookupNext(pending({ isNew: false }), '1.000894', lookupOf()), 'drop')
+  assert.equal(lookupNext(pending({ reading: 'flow' }), '1.000894', lookupOf()), 'drop')
+  assert.equal(lookupNext(pending({ s: { ...blank(), identifier: '2.000815' } }), '1.000894', lookupOf()), 'drop')
+  assert.equal(lookupNext(pending({ s: { ...blank(), identifier: '1.00089' } }), '1.000894', lookupOf({ existing: true })), 'drop')
+  // A question answered later checks the draft again without asking whether it is blank.
+  assert.equal(lookupFor(pending({ s: { ...blank(), identifier: '1.000894', name: 'Đăng ký' } }), '1.000894'), true)
+  assert.equal(lookupFor(pending({ isNew: false }), '1.000894'), false)
+  assert.equal(lookupFor(pending({ reading: 'form' }), '1.000894'), false)
+})
+
+test('lookupQuestion names the source of a fill and what opening an existing row gives up', () => {
+  assert.deepEqual(lookupQuestion('open-existing', { code: '1.000894', lookup: lookupOf({ existing: true }) }),
+    { title: 'Mã 1.000894 đã có. Mở thủ tục đó?', note: 'Các ô đã nhập ở thủ tục mới sẽ bỏ.', keep: 'Tiếp tục sửa', go: 'Mở thủ tục đó' })
+  assert.deepEqual(lookupQuestion('fill', { code: '1.000894', lookup: lookupOf() }),
+    { title: 'Thay các ô đã nhập bằng giá trị từ gói quốc gia 1.000894/quoc-gia@1.0.0?', note: '', keep: 'Hủy', go: 'Thay' })
+  assert.equal(lookupQuestion('fill', { code: '1.000894', lookup: lookupOf({ source: 'snapshot', ref: null }) }).title,
+    'Thay các ô đã nhập bằng giá trị từ ảnh chụp đi kèm (chưa thẩm định, không chữ ký)?')
+  assert.equal(lookupQuestion('fill', { code: '1.000894', lookup: lookupOf({ source: 'constructor' }) }).title, 'Thay các ô đã nhập bằng giá trị từ kết quả tra mã?')
+  assert.equal(lookupQuestion('publish', { code: '1.000894', lookup: lookupOf() }), null)
+  assert.equal(lookupQuestion('fill', null), null)
 })
