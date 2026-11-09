@@ -27,7 +27,8 @@ import { blank } from '../../../lib/workshop.js'
 import { JURISDICTIONS, ON_FORM, DocumentList, FieldList, Locked, edited, labelOf, numberOf, same, shown } from './FormParts.js'
 import { FlowList } from './FlowList.js'
 import { Applied, FIELDS_CHANGED, MadeFrom, Provenance, ReadButton, UNIT, appliedElsewhere, readerFor } from './Reading.js'
-import { BuildColumn, IngredientsColumn, PreviewColumn, Workshop } from './Workshop.js'
+import { BuildColumn, IngredientsColumn, Workshop } from './Workshop.js'
+import { PreviewColumn } from './Preview.js'
 import { WorkshopFooter } from './WorkshopFooter.js'
 
 const STATUS = { 'xuat-ban': 'Đã xuất bản', nhap: 'Bản nháp' }

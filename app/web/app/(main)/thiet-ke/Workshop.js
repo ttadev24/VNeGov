@@ -115,12 +115,3 @@ export function IngredientsColumn({ codeLabel, code, flow, form, documents }) {
 export function BuildColumn({ warning, general, place, form, flow, legislation }) {
   return <>{warning}{general}{place}{form}{flow}{legislation}</>
 }
-
-// shortcut: the frame shows only the name, until the citizen's view of the draft (M05 Đợt 2 Task 6) fills it.
-export function PreviewColumn({ s }) {
-  return (
-    <div className="phone-frame" inert>
-      <p>{s.name || 'Thủ tục chưa có tên'}</p>
-    </div>
-  )
-}
