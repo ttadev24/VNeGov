@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { HttpError, refuse } from '../forms.js'
-import { designerOnly, basicProblems, CODE, JURISDICTIONS } from '../designer.js'
+import { designerAny, designerOnly, basicProblems, CODE, JURISDICTIONS } from '../designer.js'
 import { previewCertificate } from '../issuing.js'
 import { LOCKED_FIELDS, citationStatus, defaultFlow, hoursOf, flowErrors, flowRules } from '../layers.js'
 
@@ -32,7 +32,7 @@ const tooLong = (record) => isRecord(record) && Object.values(record).some((v) =
 
 export default async function designerRoutes(app, { gw, bffToken, store }) {
   // The page cannot import server code, so the flow and the deadline in hours come with each row.
-  app.get('/api/designer/services', designerOnly, async () => {
+  app.get('/api/designer/services', designerAny, async () => {
     const [rows, packages] = await Promise.all([
       gw(await bffToken(), '/data/services?select=code,name,status,process_key,updated_by,updated_at,jsonld,draft&order=code'),
       store.packageInfo(),
@@ -44,7 +44,7 @@ export default async function designerRoutes(app, { gw, bffToken, store }) {
   })
 
   // Legislation picker: articles in force whose law number, article or title contain every word of q (all of them without q).
-  app.get('/api/designer/articles', designerOnly, async (req) => {
+  app.get('/api/designer/articles', designerAny, async (req) => {
     const svc = await bffToken()
     const [articles, laws] = await Promise.all([gw(svc, '/data/law_articles?select=id,law_slug,number,title,replaced_by&order=id'), gw(svc, '/data/laws?select=slug,number')])
     const lawNumber = new Map(laws.map((l) => [l.slug, l.number]))
@@ -57,7 +57,7 @@ export default async function designerRoutes(app, { gw, bffToken, store }) {
   // Fills a new draft from a procedure code: the held national package, else the bundled snapshot; needs no network.
   // A code the province already has is reported with its row, which the page opens instead (Q12).
   app.get('/api/designer/lookup/:code', {
-    ...designerOnly,
+    ...designerAny,
     config: { rateLimit: { max: 30, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
   }, async (req) => {
     const { code } = req.params
@@ -111,7 +111,7 @@ export default async function designerRoutes(app, { gw, bffToken, store }) {
 
   // Stateless: validates only what the page sends, so the checklist agrees with what publishing will enforce.
   app.post('/api/designer/flow-check', {
-    ...designerOnly,
+    ...designerAny,
     bodyLimit: 32768,
     config: { rateLimit: { max: 120, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
   }, async (req) => {
@@ -137,7 +137,7 @@ export default async function designerRoutes(app, { gw, bffToken, store }) {
   // Stateless and unsigned: renders what issue() would print for this draft, without a ledger row, a stored file or
   // OpenBao. The ward and the holder are fixed samples, never read from the body.
   app.post('/api/designer/certificate-preview', {
-    ...designerOnly,
+    ...designerAny,
     bodyLimit: PREVIEW_MAX_BODY,
     config: { rateLimit: { max: 20, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
   }, async (req, reply) => {
