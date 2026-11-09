@@ -41,7 +41,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Test bằng `node:test`; Ollama giả và AI giả trong unit test; SQL qua `./scripts/test-sql.sh`; `./scripts/e2e.sh` và `./scripts/eval-reader.sh` cho thay đổi BFF và prompt. Không làm yếu assertion có sẵn.
 - Không đọc, in hay sửa tệp `.env*`; không đụng Keycloak, workflow CI, máy `gx10`. Sửa `app/Dockerfile` hoặc thêm `OLLAMA_CONTEXT_LENGTH` cho dịch vụ `ollama` là thay đổi Docker: dừng và hỏi trước.
 - Lệnh Docker dùng stack thử `hcm` (`ENV_FILE=.env.hcm`, `--env-file .env.hcm`); không đụng stack `vnegov`; không `down -v`.
-- `$SPIKE` là thư mục thử nghiệm đã đóng băng `.superpowers/spike-d1` (bị git bỏ qua, chỉ có trong worktree `goi-thu-tuc`). Mã chép từ đó được thêm header và bỏ mọi chú thích nhắc tới thử nghiệm.
+- `$SPIKE` là thư mục thử nghiệm đã đóng băng `spike-d1` (giữ cục bộ, không nằm trong kho). Những gì dự án cần từ đó đã được chép vào kho: tài liệu mẫu và đáp án ở `app/eval/docs/`, các script sinh tài liệu ở `scripts/build-reader-*.mjs` và `scripts/build_reader_docx.py`. Mã chép từ đó được thêm header và bỏ mọi chú thích nhắc tới thử nghiệm.
 - Prompt A, prompt C và hai JSON schema là văn bản đã đóng băng: chép nguyên văn, không sửa một ký tự (Task 7 có test băm).
 
 ## Review Focus
