@@ -303,7 +303,7 @@ Card states:
 | Rest | `.card` |
 | Selected (hovered for at least 100ms, focused or clicked, and the matching source lines are lit; the delay stops the highlight flickering while the pointer passes over cards) | 2px `--brand-500` border on all sides |
 | Confirmed | Origin chip becomes "Đã xác nhận"; "Xác nhận" becomes a disabled secondary label "Đã xác nhận ✓" in `--success-700` at full opacity (it is a status, not an unavailable control) |
-| Editing | Fields are enabled, "Xác nhận" and "Sửa" are replaced by "Lưu" (the only primary on the card) and "Huỷ" (ghost); Esc cancels |
+| Editing | Fields are enabled, "Xác nhận" and "Sửa" are replaced by "Lưu" (the only primary on the card) and "Hủy" (ghost, spelled as in the designer's publish dialog); Esc cancels |
 | Dropped | Only the title and the fields are dimmed (`--ink-600`, title struck through); the chip "Đã bỏ" (`--ink-700` on `--ink-100`, glyph ✕) and the ghost button "Hoàn tác" stay at full contrast, so no active text drops below AA. It no longer counts in the rules |
 
 A card with flags cannot be confirmed in bulk; it must be confirmed by its own button. The form-field kind uses the same card with type, required and options in place of role and hours, and a "Trường này là…" select.
