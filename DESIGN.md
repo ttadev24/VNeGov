@@ -463,7 +463,7 @@ The page's notice and busy lines above the workshop, and the reading frame's own
 - From 1024px `.workshop[data-trying]` hides the three columns (`hidden`, they stay in the DOM) and `.workshop-try` spans the full width, like `.workshop-reader`. Below 1024px a fourth tab "Chạy thử" is added only while the area is open and is selected when it opens.
 - "Đóng chạy thử" closes it and focus returns to "Chạy thử" in the footer.
 - Content, in this order:
-  1. a fixed line "Chạy thử trong trình duyệt. Không tạo hồ sơ thật, không gửi gì tới máy chủ.";
+  1. a fixed line "Chạy thử trong trình duyệt. Không tạo hồ sơ thật và không lưu gì; chỉ nút Xem giấy mẫu gửi tên thủ tục và số tháng tới máy chủ để dựng PDF.";
   2. a `.flow-errors` strip "Luồng này chưa qua rào chắn" listing the errors when `flow-check` is red, or "Chưa có kết quả kiểm luồng" when there is no result yet;
   3. the sample form (real fields, pre-filled);
   4. the current step: its name, its role in words (no BPMN term shown), the field "Giờ đã dùng" in steps of 0,5 with the button "Dùng hết giờ", and the decision buttons. All of them are Secondary: the screen's only Primary button stays "Xuất bản" in the footer;

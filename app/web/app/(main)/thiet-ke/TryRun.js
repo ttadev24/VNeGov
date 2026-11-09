@@ -111,7 +111,7 @@ export function TryRun({ s, check, gate, onClose }) {
         <h3 id="h-try" tabIndex={-1}>Chạy thử</h3>
         <button type="button" className="secondary" onClick={onClose}>Đóng chạy thử</button>
       </div>
-      <p className="doc-meta">Chạy thử trong trình duyệt. Không tạo hồ sơ thật, không gửi gì tới máy chủ.</p>
+      <p className="doc-meta">Chạy thử trong trình duyệt. Không tạo hồ sơ thật và không lưu gì; chỉ nút Xem giấy mẫu gửi tên thủ tục và số tháng tới máy chủ để dựng PDF.</p>
       {refused ? (
         <p className="flow-errors">{state.problem}</p>
       ) : (
