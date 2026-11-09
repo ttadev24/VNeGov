@@ -56,16 +56,23 @@ export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNo
   useEffect(() => {
     const was = shown.current
     shown.current = asking
-    if (asking) safe.current.focus()
-    // A lookup question was opened by «Tra mã», which sits in the code slot, not in the footer.
-    else if (was) ({ publish: publishButton.current, discard: backButton.current }[was] ?? document.getElementById('d-lookup'))?.focus()
+    if (asking) safe.current?.focus()
+    else if (was === 'publish' || was === 'discard') (was === 'publish' ? publishButton : backButton).current?.focus()
+    // A lookup question was opened by «Tra mã», in the code slot. It also closes when the code is changed, and then
+    // focus stays where the person is typing: it moves only when it was in the footer or has been dropped.
+    else if (was) {
+      const at = document.activeElement
+      if (!at || at === document.body || foot.current?.contains(at)) document.getElementById('d-lookup')?.focus()
+    }
   }, [asking])
   const idle = (action) => () => { if (!busy) action() }
   const off = busy ? { 'aria-disabled': true } : {}
   // Each question is named: anything that is not the publish question must never show the «Xuất bản» button.
   const question = asking === 'discard' ? discardQuestion({ dirty, reading })
     : asking === 'publish' ? { title: 'Xuất bản thủ tục cho người dân?', note: '', keep: 'Hủy' }
-      : lookup.question
+      : lookup?.question ?? null
+  // A lookup question with no answer behind it is no question: the buttons stay, nothing is dereferenced.
+  const open = Boolean(asking && question)
   // The height wraps at phone widths and grows with the confirmation, and the page's scroll padding and the reading
   // panes must clear it (WCAG 2.4.11), so it is measured rather than guessed.
   useEffect(() => {
@@ -79,7 +86,7 @@ export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNo
   }, [])
   return (
     <div ref={foot} className="workshop-foot">
-      {asking ? (
+      {open ? (
         <div className="confirm" role="alertdialog" aria-labelledby="h-confirm" aria-describedby={question.note ? 'd-confirm-note' : undefined}
           onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { e.preventDefault(); setAsking(null) } }}>
           <p id="h-confirm">{question.title}</p>
@@ -103,7 +110,7 @@ export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNo
             <button ref={safe} type="button" className="secondary" onClick={() => setAsking(null)}>{question.keep ?? 'Tiếp tục sửa'}</button>
             {asking === 'publish' && <button type="button" className="primary" {...off} onClick={idle(publishNow)}>Xuất bản</button>}
             {asking === 'discard' && <button type="button" className="primary" onClick={close}>Bỏ thay đổi</button>}
-            {lookup.question && <button type="button" className="primary" {...off} onClick={idle(lookup.go)}>{lookup.question.go}</button>}
+            {(asking === 'fill' || asking === 'open-existing') && <button type="button" className="primary" {...off} onClick={idle(lookup.go)}>{question.go}</button>}
           </div>
         </div>
       ) : (
@@ -111,7 +118,7 @@ export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNo
       )}
       {/* The same child slot whether or not the confirmation is open, so React keeps the live region's node. */}
       <Barrier gate={gate} checking={checking} />
-      {!asking && (
+      {!open && (
         <div className="choices">
           <button type="button" className="secondary" {...off} onClick={idle(() => saveDraft())}>Lưu nháp</button>
           <button id="d-publish" ref={publishButton} type="button" className="primary" {...off} onClick={idle(() => setAsking('publish'))}>{wardsText(areas)}</button>

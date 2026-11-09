@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, freshCheck, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, offerFeeText, publishRows, signatureShown, tabAfter, wardsText } from './workshop.js'
+import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, discardQuestion, draftCheckBody, feeText, fieldsAsForm, freshCheck, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, offerFeeText, withoutLookupQuestion, publishRows, signatureShown, tabAfter, wardsText } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -768,4 +768,16 @@ test('signatureShown accepts only the two shapes SignatureBlock can draw', () =>
   assert.equal(signatureShown({ status: 'chung-thu', cn: 'Sở', chain: ['Sở', 'Gốc'], notAfter: '2027-01-01' }), true)
   for (const bad of [null, undefined, {}, 'x', { status: 'dau-van-tay' }, { status: 'chung-thu', cn: 'Sở' }, { status: 'chung-thu', chain: ['a'] },
     { status: 'chung-thu', cn: 'Sở', chain: 'a' }, { status: 'khac', fingerprint: 'ab' }]) assert.equal(signatureShown(bad), false)
+})
+
+test('lookupFailure says the server took too long when the lookup timed out', () => {
+  assert.equal(lookupFailure(new DOMException('signal timed out', 'TimeoutError')), 'Máy chủ trả lời quá lâu, thử lại.')
+})
+
+test('withoutLookupQuestion closes a lookup question and leaves the other questions open', () => {
+  assert.equal(withoutLookupQuestion('fill'), null)
+  assert.equal(withoutLookupQuestion('open-existing'), null)
+  assert.equal(withoutLookupQuestion('publish'), 'publish')
+  assert.equal(withoutLookupQuestion('discard'), 'discard')
+  assert.equal(withoutLookupQuestion(null), null)
 })

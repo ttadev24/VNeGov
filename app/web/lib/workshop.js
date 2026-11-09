@@ -276,11 +276,15 @@ export function lookupQuestion(asking, asked) {
   return null
 }
 
+/** The question left open once a new lookup starts: a lookup's own question goes with the answer it was about. */
+export const withoutLookupQuestion = (asking) => (asking === 'fill' || asking === 'open-existing' ? null : asking)
+
 /**
  * The sentence shown next to the code when a lookup fails. The server's own sentence is kept: a 404 is not always
  * "not found" (a held package whose file is gone) and a 503 says the key store is not ready.
  */
 export function lookupFailure(error) {
+  if (error?.name === 'TimeoutError') return 'Máy chủ trả lời quá lâu, thử lại.'
   if (!error?.status) return 'Không kết nối được máy chủ, chưa tra được mã.'
   const text = String(error.message ?? '').trim()
   if (text && !/^Lỗi \d+$/.test(text)) return text

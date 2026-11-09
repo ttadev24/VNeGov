@@ -23,7 +23,7 @@ import { kc, api, login, publicApi } from '../../../lib/api.js'
 import { fmtDate, moved, domainOf } from '../../../lib/helpers.js'
 import { mergeApplied, provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
-import { blank, budgetLines, draftCheckBody, fillFromLookup, gateState, hasFlow, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, publishRows } from '../../../lib/workshop.js'
+import { blank, budgetLines, draftCheckBody, fillFromLookup, gateState, hasFlow, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, publishRows, withoutLookupQuestion } from '../../../lib/workshop.js'
 import { checkMessage, currentCheck, shownFlowErrors, withBranchStep, withOptional } from '../../../lib/workshopFlow.js'
 import { useFlowCheck } from '../../../lib/useFlowCheck.js'
 import { JURISDICTIONS, ON_FORM, DocumentList, FieldList, Locked, edited, labelOf, numberOf, same, shown } from './FormParts.js'
@@ -35,6 +35,7 @@ import { WorkshopFooter } from './WorkshopFooter.js'
 import { PublishResult } from './PublishResult.js'
 
 const STATUS = { 'xuat-ban': 'Đã xuất bản', nhap: 'Bản nháp' }
+const LOOKUP_MS = 20000
 
 export default function DesignerPage() {
   const [rows, setRows] = useState([])
@@ -266,7 +267,10 @@ export default function DesignerPage() {
   useEffect(() => { if (failures) errorBox.current?.focus() }, [failures])
   const openReader = (kind) => {
     // The code is read-only while a reader is open, and the reader holds work a fill or an opened row would throw away.
-    if (kind) stopLookup()
+    if (kind) {
+      stopLookup()
+      closeLookupQuestion()
+    }
     setApplied(null)
     setReading(kind)
   }
@@ -305,6 +309,10 @@ export default function DesignerPage() {
   function stopLookup() {
     lookupCall.current?.abort()
     lookupCall.current = null
+  }
+  function closeLookupQuestion() {
+    setAsking(withoutLookupQuestion)
+    setAsked(null)
   }
   useEffect(() => stopLookup, [])
 
@@ -345,14 +353,16 @@ export default function DesignerPage() {
     stopLookup()
     const call = new AbortController()
     lookupCall.current = call
+    // The page waits for the lookup (run), so it must end: a server that does not answer is given up on.
+    const signal = AbortSignal.any([call.signal, AbortSignal.timeout(LOOKUP_MS)])
     setLooked(null)
-    setAsked(null)
+    closeLookupQuestion()
     setLookupError(null)
     let answer = null
     await run('Đang tra mã…', async () => {
       try {
-        const lookup = await api(`/designer/lookup/${encodeURIComponent(code)}`, { signal: call.signal })
-        const list = lookup.existing === true ? await api('/designer/services', { signal: call.signal }) : null
+        const lookup = await api(`/designer/lookup/${encodeURIComponent(code)}`, { signal })
+        const list = lookup.existing === true ? await api('/designer/services', { signal }) : null
         if (lookupCall.current === call) answer = { lookup, list }
       } catch (e) {
         // Stopped (aborted, or replaced by a newer lookup) is not a failure: nothing is said.
@@ -384,7 +394,10 @@ export default function DesignerPage() {
     const pending = asked
     setAsking(null)
     setAsked(null)
-    if (!pending || !lookupFor(latest.current, pending.code)) return
+    if (!pending || !lookupFor(latest.current, pending.code)) {
+      setNotice('Chưa điền gì: mã đã đổi hoặc đang đọc tài liệu. Hãy tra mã lại.')
+      return
+    }
     if (pending.lookup.existing === true) return openRow(pending.code, rows)
     fill(pending.code, pending.lookup)
   }
@@ -398,6 +411,14 @@ export default function DesignerPage() {
 
   const codeNow = s ? lookupCode(s.identifier) : null
   const askCode = () => { if (codeNow && !busy) lookUp(codeNow) }
+  // A lookup still running, and the question about its answer, are about the code as it was.
+  const typeCode = (value) => {
+    if (lookupCode(value) !== codeNow) {
+      stopLookup()
+      closeLookupQuestion()
+    }
+    set('identifier', value)
+  }
   // What the code slot shows is for the code as typed now: a summary or an error of another code is not shown.
   const codeLine = looked && looked.code === codeNow ? lookupLine(looked.lookup) : null
   const codeError = isNew && lookupError && lookupError.code === codeNow ? lookupError.message : null
@@ -469,7 +490,7 @@ export default function DesignerPage() {
                         <div className="ask-line">
                           {/* The open reader filed its reading under this code, so the code waits until the reader is closed. */}
                           <input id="d-code" value={s.identifier} readOnly={!isNew || reading !== null} required maxLength={40} pattern="[a-z0-9.\-]{3,40}" placeholder="ví dụ 2.000635"
-                            aria-describedby={isNew && !codeNow ? 'd-code-hint' : undefined} onChange={(e) => set('identifier', e.target.value)}
+                            aria-describedby={isNew && !codeNow ? 'd-code-hint' : undefined} onChange={(e) => typeCode(e.target.value)}
                             onKeyDown={(e) => { if (e.key === 'Enter' && isNew) { e.preventDefault(); askCode() } }} />
                           {isNew && (
                             <button id="d-lookup" type="button" className="secondary" disabled={!codeNow} aria-disabled={busy ? true : undefined}
