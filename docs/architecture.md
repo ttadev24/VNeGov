@@ -233,5 +233,6 @@ URL trong mã QR và gốc URI dữ liệu liên kết lấy từ `PUBLIC_URL` (
 | [0015](adr/0015-ky-pades.md) | Giấy kết quả ký PAdES hai chữ ký |
 | [0016](adr/0016-giong-noi-tai-cho.md) | Nhận và đọc giọng nói tiếng Việt chạy tại chỗ: Gipformer, VieNeu-TTS |
 | [0017](adr/0017-nhan-vat-3d.md) | Nhân vật 3D dựng bằng code với three.js |
+| [0018](adr/0018-doc-tai-lieu.md) | Đọc tài liệu thủ tục (PDF, Word) bằng pdfjs-dist, mammoth và API gốc của Ollama |
 
 ADR 0001, 0003, 0005 và 0006 viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; quyết định công nghệ vẫn giữ, ví dụ trong đó là của bài toán cũ.

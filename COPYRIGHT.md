@@ -98,6 +98,8 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 | React DOM | 19.3.1 | MIT | React renderer for browsers | https://github.com/facebook/react |
 | keycloak-js | 26.2.4 | Apache-2.0 | Browser login with Keycloak (PKCE) | https://github.com/keycloak/keycloak-js |
 | SortableJS | 1.15.7 | MIT | Drag-and-drop lists in the procedure designer | https://github.com/SortableJS/Sortable |
+| pdfjs-dist | 6.5.438 | Apache-2.0 | Extracts text from uploaded PDF procedure documents (legacy build, runs in a Node worker; ADR 0018) | https://github.com/mozilla/pdf.js |
+| mammoth | 1.13.0 | BSD-2-Clause | Converts uploaded Word (.docx) procedure documents to HTML, then to text; images are ignored (ADR 0018) | https://github.com/mwilliamson/mammoth.js |
 
 Build-time packages pulled in by Next.js, not stored in this repository and not shipped in the application image: `caniuse-lite` (CC-BY-4.0, browser support data) and `@img/sharp-libvips-*` (LGPL-3.0-or-later, optional).
 
@@ -125,6 +127,8 @@ Build-time packages pulled in by Next.js, not stored in this repository and not 
 
 ## Transitive npm packages
 
-`app/package-lock.json` locks 125 runtime packages and 130 build-time packages, each with its `license` field. All of them are under licenses compatible with Apache-2.0: MIT, ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0 and OFL-1.1 (fonts).
+`app/package-lock.json` locks 159 runtime packages and 130 build-time packages, each with its `license` field. All of them are under licenses compatible with Apache-2.0: MIT, ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0 and OFL-1.1 (fonts).
+
+The document reader (ADR 0018) adds the packages below, whose licenses were read from the LICENSE files and `package.json` in `node_modules`. `jszip` 3.10.2 is dual-licensed "MIT OR GPL-3.0-or-later" and VNeGov uses it under MIT. `duck` 0.1.12 declares only "BSD"; its LICENSE text is BSD-2-Clause. `pako` 1.0.11 is "MIT AND Zlib". `@napi-rs/canvas` 1.1.0 (optional dependency of pdfjs-dist) and its per-platform binary packages are MIT. `@xmldom/xmldom`, `argparse`, `base64-js`, `core-util-is`, `immediate`, `isarray`, `lie`, `process-nextick-args`, `readable-stream`, `safe-buffer`, `setimmediate`, `string_decoder`, `underscore` and `xmlbuilder` are MIT; `dingbat-to-unicode`, `lop` and `option` are BSD-2-Clause; `sprintf-js` is BSD-3-Clause.
 
 ... see copyright information at the header of each source file, and `REUSE.toml` for files that cannot carry a header.
