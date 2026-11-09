@@ -51,8 +51,10 @@ export function initOptions(saved, origin = globalThis.location?.origin) {
   return { ...common, onLoad: 'check-sso', silentCheckSsoRedirectUri: `${origin}/silent-check-sso.html` }
 }
 
-// The guest was swept (or its token refused): forget it and reload signed out, once, with a notice for the next page.
-export function onRefreshError(storage = local(), reload = () => location.reload()) {
+// The guest was swept (Keycloak refused the refresh token): forget it and reload signed out, once, with a notice for the
+// next page. A refresh that only failed (network down, Keycloak restarting) keeps the session for the next try.
+export function onRefreshError({ refused, storage = local(), reload = () => location.reload() } = {}) {
+  if (!refused) return
   try {
     if (storage.getItem(GUEST_KEY) === null) return
     storage.removeItem(GUEST_KEY)

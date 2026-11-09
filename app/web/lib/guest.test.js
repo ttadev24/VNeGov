@@ -66,10 +66,20 @@ test('guest session that cannot refresh is cleared once', () => {
   const s = storage()
   saveGuest(session, s)
   let reloads = 0
-  onRefreshError(s, () => { reloads++ })
-  onRefreshError(s, () => { reloads++ })
+  onRefreshError({ refused: true, storage: s, reload: () => { reloads++ } })
+  onRefreshError({ refused: true, storage: s, reload: () => { reloads++ } })
   assert.equal(reloads, 1)
   assert.equal(s.getItem(GUEST_KEY), null)
   assert.equal(takeEndedNotice(s), true)
+  assert.equal(takeEndedNotice(s), false)
+})
+
+test('a refresh that fails without being refused keeps the guest session', () => {
+  const s = storage()
+  saveGuest(session, s)
+  let reloads = 0
+  onRefreshError({ refused: false, storage: s, reload: () => { reloads++ } })
+  assert.equal(reloads, 0)
+  assert.deepEqual(loadGuest(s, NOW), session)
   assert.equal(takeEndedNotice(s), false)
 })

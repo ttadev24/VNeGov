@@ -43,10 +43,12 @@ function startAuth() {
   if (started) return started
   const guest = loadGuest()
   kc.onAuthRefreshSuccess = () => { if (loadGuest()) saveGuest({ ...loadGuest(), token: kc.token, refreshToken: kc.refreshToken, idToken: kc.idToken }) }
-  kc.onAuthRefreshError = () => onRefreshError()
+  // keycloak-js clears the refresh token only when Keycloak refuses it (HTTP 400): that, not a network error, means the guest is gone.
+  const refused = () => !kc.refreshToken
+  kc.onAuthRefreshError = () => onRefreshError({ refused: refused() })
   started = kc.init(initOptions(guest)).catch((e) => {
-    if (!guest) throw e
-    onRefreshError()
+    if (!guest || !refused()) throw e // signed-out page with "Không kết nối được dịch vụ đăng nhập"; the session stays for a reload
+    onRefreshError({ refused: true })
     return new Promise(() => {}) // the page is reloading
   })
   return started
