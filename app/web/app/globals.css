@@ -433,6 +433,7 @@ summary { cursor: pointer; }
 .slot-line[data-tone='done'] { color: var(--success-700); }
 .slot-line[data-tone='warn'] { color: var(--warning-700); }
 .slot-line[data-tone='error'] { color: var(--brand-600); }
+.slot-line[data-tone='info'] { color: var(--info-700); }
 .workshop-slot .slot-list { margin: 0.25rem 0 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
 .workshop-slot .slot-undo { margin: 0.5rem 0 0; }
 .phone-frame { width: min(100%, 360px); max-height: calc(100dvh - var(--reader-offset) - 6rem); overflow-y: auto; margin-inline: auto; padding: 1.25rem 1rem; background: var(--card); border: 8px solid var(--ink-800); border-radius: var(--radius-hero); overflow-wrap: anywhere; }

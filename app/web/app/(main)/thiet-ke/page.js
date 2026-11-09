@@ -61,6 +61,7 @@ export default function DesignerPage() {
   const [areas, setAreas] = useState(undefined) // the instance's wards from /public/areas: undefined while loading, null when unreadable
   const [result, setResult] = useState(null) // the last publish answer that carried a file and a sha256, for the procedure on screen
   const lookupCall = useRef(null) // the AbortController of the lookup in flight
+  const [lookingUp, setLookingUp] = useState(null) // { code, call }: the lookup in flight, for the slot's «Đang tra mã…» line
   const resultHeading = useRef(null)
   const opened = useRef(0) // counts procedures opened or left, so a publish answer is shown only where it was asked
   const appliedBox = useRef(null)
@@ -311,6 +312,7 @@ export default function DesignerPage() {
   function stopLookup() {
     lookupCall.current?.abort()
     lookupCall.current = null
+    setLookingUp(null)
   }
   function closeLookupQuestion() {
     setAsking(withoutLookupQuestion)
@@ -355,6 +357,7 @@ export default function DesignerPage() {
     stopLookup()
     const call = new AbortController()
     lookupCall.current = call
+    setLookingUp({ code, call })
     // The page waits for the lookup (run), so it must end: a server that does not answer is given up on.
     const signal = AbortSignal.any([call.signal, AbortSignal.timeout(LOOKUP_MS)])
     // The last fill, its Hoàn tác and its missing-citation list stay until a new fill or an opened row replaces them:
@@ -378,6 +381,7 @@ export default function DesignerPage() {
         setReveal({ tab: 'nguyen-lieu', focus: here ? null : 'd-lookup' })
       } finally {
         if (lookupCall.current === call) lookupCall.current = null
+        setLookingUp((l) => (l?.call === call ? null : l))
       }
     })
     if (!answer) return
@@ -502,6 +506,7 @@ export default function DesignerPage() {
                           )}
                         </div>
                         {isNew && !codeNow && <small id="d-code-hint" className="comment">Nhập mã dạng 1.000894</small>}
+                        {lookingUp?.code === codeNow && <p className="slot-line" data-tone="info">Đang tra mã…</p>}
                         {codeSlot.error && (
                           <p id="d-lookup-error" className="slot-line" data-tone="error" role="alert"><span aria-hidden="true">✕ </span>{codeSlot.error}</p>
                         )}
