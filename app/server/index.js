@@ -82,6 +82,8 @@ export async function buildApp(deps = {}) {
   const { draftForm, chat } = { ...agent, ...deps }
   // Behind a reverse proxy set TRUST_PROXY to its address range, else every citizen shares the proxy's IP in the rate limits.
   const app = Fastify({ logger: deps.logger ?? { serializers: { req: logRequest } }, trustProxy: process.env.TRUST_PROXY || false, routerOptions: { maxParamLength: 2100 } }) // a speech token is a path segment of up to 2000 characters
+  // Tests list every route with its guards; a hook added after buildApp is too late, as awaiting the app loads every plugin.
+  if (deps.onRoute) app.addHook('onRoute', deps.onRoute)
 
   // global: false, so only routes that opt in with config.rateLimit are limited.
   await app.register(rateLimit, { global: false })

@@ -29,9 +29,7 @@ import { useElderlyMode } from '../../../components/ElderlyContext.js'
 import FilingFlow from '../../../components/elderly/FilingFlow.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import Fields from '../../../components/Fields.js'
-
-const fee = (s) => (s.price === null ? 'Chưa rõ lệ phí' : s.price === 0 ? 'Miễn phí' : `${s.price.toLocaleString('vi-VN')} đồng`)
-const days = (iso) => /^P(\d+)D$/.exec(iso ?? '')?.[1]
+import { serviceLine, documentsLine, fee, days } from '../../../lib/serviceRow.js'
 
 export default function ServicesPage() {
   const router = useRouter()
@@ -153,9 +151,9 @@ export default function ServicesPage() {
           {services.map((s) => (
             <article key={s.code} className="row" data-domain={domainOf(s.code, s.name)}>
               <div>
-                <p className="doc-meta">Mã {s.code} · {fee(s)}{days(s.processingTime) && <> · giải quyết trong {days(s.processingTime)} ngày</>}</p>
+                <p className="doc-meta">{serviceLine(s)}</p>
                 <h3>{s.name}</h3>
-                {s.documentsRequired.length > 0 && <p className="ai">Giấy tờ: {s.documentsRequired.map((d) => d.name).join('; ')}</p>}
+                {documentsLine(s) && <p className="ai">{documentsLine(s)}</p>}
               </div>
               {asking === s.code ? (
                 <div className="actions">

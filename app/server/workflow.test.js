@@ -51,7 +51,7 @@ const fiveSteps = (xacMinh = null) => JSON.stringify({ buoc: [{ ma: 'tiep-nhan',
 
 async function fixture(t, options = {}) {
   const state = {
-    writes: [], fileKeys: [], putKeys: [], user: { username: 'dan.an', roles: ['citizen'], wardCode: null, token: 'user' },
+    writes: [], fileKeys: [], putKeys: [], areaPaths: [], user: { username: 'dan.an', roles: ['citizen'], wardCode: null, token: 'user' },
     // Opened Friday 09:00 local time; the case is due Monday 09:00.
     task: { id: 't1', taskDefinitionKey: 'tham-dinh', processInstanceId: 'p1', assignee: null, name: 'Thẩm định', createTime: '2026-11-06T02:00:00.000Z' },
     vars: { initiator: 'dan.an', kind: 'a', title: 'Hồ sơ thử', wardCode: '26740', flow: flowVar(), deadlineAt: '2026-11-09T02:00:00.000Z', xac_minh_da_cong: false },
@@ -79,7 +79,7 @@ async function fixture(t, options = {}) {
       if (path === '/workflow/runtime/process-instances/p1') return { processDefinitionId: DEF.id, processDefinitionName: DEF.name }
       if (path === '/workflow/runtime/process-instances' && opts.method === 'POST') return { id: 'p1', processDefinitionKey: DEF.key }
       if (path.startsWith('/data/services?')) return [SERVICE]
-      if (path.startsWith('/data/areas?select=code,name')) return state.areas ?? []
+      if (path.startsWith('/data/areas?select=code,name')) { state.areaPaths.push(path); return state.areas ?? [] }
       if (path.startsWith('/data/areas?')) return path.endsWith('code=eq.26740') ? [{ code: '26740' }] : []
       if (path === '/data/requests') return [{ id: 1, ...opts.body }]
       if (path.startsWith('/data/requests?')) return state.requests ?? []
@@ -127,10 +127,13 @@ test('services list names the file fields of the service', async (t) => {
   assert.deepEqual((await call('/api/services', undefined, 'GET')).json()[0].fileFields, ['proof', 'proof2'])
 })
 
-test('public areas are sorted by name, need no login, and are cached once non-empty', async (t) => {
-  const { app, state } = await fixture(t, { areas: [{ code: '2', name: 'Phường 10', extra: 1 }, { code: '1', name: 'Phường 2' }, { code: '3', name: 'Phường Bến Nghé' }] })
+test('public areas are sorted by name, carry their centre, need no login, and are cached once non-empty', async (t) => {
+  const { app, state } = await fixture(t, { areas: [{ code: '2', name: 'Phường 10', lat: 10.5, lon: 106.7, extra: 1 }, { code: '1', name: 'Phường 2', lat: null, lon: '106' },
+    { code: '3', name: 'Phường Bến Nghé', lat: 10.77, lon: 106.70 }] })
   const res = await app.inject({ method: 'GET', url: '/public/areas' })
-  assert.deepEqual(res.json(), [{ code: '1', name: 'Phường 2' }, { code: '2', name: 'Phường 10' }, { code: '3', name: 'Phường Bến Nghé' }])
+  assert.deepEqual(res.json(), [{ code: '1', name: 'Phường 2', lat: null, lon: null }, { code: '2', name: 'Phường 10', lat: 10.5, lon: 106.7 },
+    { code: '3', name: 'Phường Bến Nghé', lat: 10.77, lon: 106.70 }])
+  assert.deepEqual(state.areaPaths, ['/data/areas?select=code,name,lat,lon'])
   state.areas = []
   assert.equal((await app.inject({ method: 'GET', url: '/public/areas' })).json().length, 3)
 })

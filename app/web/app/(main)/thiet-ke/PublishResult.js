@@ -20,13 +20,16 @@
 import { Fragment } from 'react'
 import { SignatureBlock } from '../../../components/SignatureBlock.js'
 import { signatureShown } from '../../../lib/workshop.js'
+import { WardMap } from './WardMap.js'
 
 /**
- * What a publish produced: the package, its file, the hash and who signed it. Only drawn from a result that has a file
- * and a sha256 (the page checks with publishRows). It is no live region: the page's notice already says «Đã xuất bản»
- * once, and focus lands on the heading.
+ * What a publish produced: the package, its file, the hash, the wards that receive it and who signed it. Only drawn
+ * from a result that has a file and a sha256 (the page checks with publishRows). It is no live region: the page's
+ * notice already says «Đã xuất bản» once, and focus lands on the heading.
  */
-export function PublishResult({ rows, signer, heading, onClose }) {
+export function PublishResult({ rows, signer, heading, onClose, areas }) {
+  // Keyed by the package's hash: each new package lights its wards up once, from the start.
+  const sha256 = rows.find((r) => r.label === 'Mã băm')?.value
   return (
     <section className="publish-result" aria-labelledby="h-publish-result">
       <h3 id="h-publish-result" ref={heading} tabIndex={-1}><span aria-hidden="true">✓ </span>Đã xuất bản</h3>
@@ -40,6 +43,7 @@ export function PublishResult({ rows, signer, heading, onClose }) {
           </Fragment>
         ))}
       </dl>
+      <WardMap areas={areas} phase="da-nhan" animate key={sha256} />
       {signatureShown(signer) ? <SignatureBlock signature={signer} /> : <p className="comment">Máy chủ chưa trả chữ ký của gói này.</p>}
       <button id="d-publish-result-close" type="button" className="secondary" onClick={onClose}>Đóng</button>
     </section>

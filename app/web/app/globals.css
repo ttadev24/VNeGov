@@ -161,6 +161,9 @@ nav.tabs { position: sticky; top: 0.5rem; z-index: 10; box-shadow: 0 6px 18px rg
 .tabs button:hover, .tabs a:hover { background: rgb(255 255 255 / 0.7); color: var(--ink); }
 .tabs button[aria-current='true'], .tabs a[aria-current='page'] { background: var(--ink); color: #fffaf3; font-weight: 600; }
 .tabs button:focus-visible, .tabs a:focus-visible { outline-offset: -3px; border-radius: var(--pill); }
+/* A page's own tab row is a 44px touch target below 1024px (DESIGN section 9); nav.tabs holds only links and keeps its
+   height, which the sticky offsets (scroll-padding-top, --reader-offset) are measured from. */
+@media (max-width: 1023px) { div.tabs button { min-height: 44px; } }
 
 main > * { animation: rise 320ms var(--ease) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
@@ -170,6 +173,8 @@ main > * { animation: rise 320ms var(--ease) both; }
 .error { background: var(--danger-bg); color: #7f1d1d; border-radius: var(--r); padding: 0.75rem 1rem; margin: 0.75rem 0; }
 .error p, .error ul { margin: 0.25rem 0; }
 .status { color: var(--ink-soft); }
+/* DESIGN.md .role-banner: why the Bộ role sees no writing buttons in the Xưởng and the Kho; not a live region. */
+.role-banner { margin: 0 0 1rem; padding: 0.75rem 1rem; background: var(--info-50); color: var(--info-700); border-radius: var(--radius-card); }
 .lead { color: var(--ink-soft); max-width: 42rem; margin: 0 0 1.25rem; }
 .hint { color: var(--ok); font-size: 0.85rem; }
 
@@ -436,15 +441,45 @@ summary { cursor: pointer; }
 .slot-line[data-tone='info'] { color: var(--info-700); }
 .workshop-slot .slot-list { margin: 0.25rem 0 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
 .workshop-slot .slot-undo { margin: 0.5rem 0 0; }
+/* --screens-h: the screen buttons above the frame, taken off its height so the whole phone still fits the screen. */
+.workshop-col { --screens-h: 2.75rem; }
+.phone-screens { display: flex; width: min(100%, 360px); margin-inline: auto; background: var(--ink-800); border-radius: var(--radius-hero) var(--radius-hero) 0 0; padding-inline: 8px; }
+.phone-screens button { flex: 1; min-height: var(--screens-h); padding: 0 0.75rem; background: none; border: 0; color: var(--card); font-weight: 600; cursor: pointer; }
+/* On the label, not the bar's edge: an edge line would merge with the white screen right under the bar. */
+.phone-screens button[aria-pressed='true'] { text-decoration: underline 3px var(--card); text-underline-offset: 0.3em; }
+@media (forced-colors: active) { .phone-screens button[aria-pressed='true'] { border-bottom: 3px solid ButtonText; } }
+/* The page's blue ring is too faint on the dark bar. */
+.phone-screens button:focus-visible { outline: 3px solid var(--card); outline-offset: -7px; border-radius: 10px; }
 .phone-frame { width: min(100%, 360px); max-height: calc(100dvh - var(--reader-offset) - 6rem); overflow-y: auto; margin-inline: auto; padding: 1.25rem 1rem; background: var(--card); border: 8px solid var(--ink-800); border-radius: var(--radius-hero); overflow-wrap: anywhere; }
-.phone-frame[data-domain] { background-image: linear-gradient(var(--d-accent), var(--d-accent)); background-repeat: no-repeat; background-size: 100% 6px; }
-.phone-frame h4 { margin: 0.25rem 0 0.35rem; }
+.phone-screens + .phone-frame { max-height: calc(100dvh - var(--reader-offset) - 6rem - var(--screens-h)); border-top: 0; border-radius: 0 0 var(--radius-hero) var(--radius-hero); }
 .phone-frame p { margin: 0; }
 .phone-frame .is-empty { color: var(--ink-soft); }
 .phone-frame .phone-label { margin: 1rem 0 0.4rem; font-size: 0.875rem; font-weight: 700; }
 .phone-frame .phone-docs { margin: 0; padding-left: 1.25rem; }
-.phone-frame fieldset.phone-fields { margin: 0; padding: 0; border: 0; gap: 0.75rem; }
-.workshop-col > .phone-frame + .doc-meta { margin-top: 0.75rem; text-align: center; }
+.phone-frame fieldset.phone-fields { margin: 1.25rem 0 0; padding: 0; border: 0; gap: 1rem 1.25rem; min-width: 0; }
+.phone-frame .phone-fields + .is-empty { margin-top: 0.5rem; }
+/* The citizen's card and sheet without the page's border, shadow and outer margin, so they fit 360px. A screen change
+   only swaps the picture, so the card does not rise in as it does on the list page. */
+.phone-frame .row, .phone-frame .sheet { margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; animation: none; }
+.phone-frame .sheet[data-domain] { padding-top: 0.75rem; }
+/* The citizen page's phone layout, which it takes below 640px and 768px, kept at every width: the frame is a phone. */
+.phone-frame .row { flex-wrap: wrap; }
+.phone-frame .row[data-domain]::before { width: 2.6rem; height: 2.6rem; font-size: 1.25rem; border-radius: 14px; }
+.phone-frame .row > div { flex-basis: calc(100% - 3.6rem); }
+.phone-frame .row > .primary { width: 100%; }
+.phone-frame .row[data-domain] > .primary { width: calc(100% - 3.6rem); margin-left: 3.6rem; }
+.phone-frame .grid { grid-template-columns: 1fr; }
+.phone-frame .sheet > h3:first-child { font-size: 1.3rem; }
+.phone-frame .assist-row { flex-direction: column; }
+.phone-frame .assist-row button { padding: 0.6rem; }
+/* A desktop column can be narrower than a phone: the send button drops below the link rather than breaking its words. */
+.phone-frame .actions { flex-wrap: wrap; }
+.phone-frame .actions > button { white-space: nowrap; }
+.phone-frame .step-path { display: grid; gap: 0.5rem; }
+.phone-frame .step-path__item { grid-template-columns: 36px 1fr; grid-template-areas: 'seal name' 'seal state'; justify-items: start; text-align: left; padding-top: 0.4rem; }
+.phone-frame .step-path__item::after { display: none; }
+.workshop-col > .phone-frame ~ .doc-meta { margin-top: 0.75rem; text-align: center; }
+.workshop-col > .doc-meta[data-tone='warn'] { color: var(--warning-700); font-weight: 600; }
 /* A column is narrower than a phone screen: an item's fields take the first line and its controls the second. */
 @container (max-width: 40rem) {
   .workshop-col .reorder > li { flex-wrap: wrap; }
@@ -477,6 +512,8 @@ summary { cursor: pointer; }
   flex-wrap: wrap; gap: 0.5rem 1rem; background: var(--card); border-top: 1px solid var(--ink-200); }
 .workshop-foot > * { min-width: 0; }
 .workshop-foot .confirm { flex: 1 1 100%; margin: 0.25rem 0; }
+/* «Xem bản đồ phường» under the signer line keeps its own width instead of the grid's full row. */
+.workshop-foot .confirm > button { justify-self: start; }
 .workshop-foot .choices { margin-left: auto; justify-content: end; }
 /* The barrier line: words and a glyph, the color only repeats them. */
 .barrier { flex: 1 1 16rem; margin: 0; font-weight: 600; }
@@ -491,6 +528,25 @@ summary { cursor: pointer; }
 .publish-result .details { min-width: 0; }
 .publish-result .details a { display: inline-flex; align-items: center; min-height: 44px; }
 .publish-result .mono { font-family: var(--font-mono); font-size: 0.85rem; font-weight: 400; user-select: all; }
+/* The wards that receive a package. The dots are only a picture (aria-hidden): the count line and the table say the
+   same in words, and every dot means the same thing, so no color carries a meaning of its own. */
+.ward-map-panel { margin: 0 0 1.5rem; padding: 1rem 1.25rem; background: var(--card); border: 2px solid var(--ink-200); border-radius: var(--radius-card); }
+.ward-map-panel h4 { margin: 0; }
+.ward-map { display: grid; gap: 0.5rem; margin: 1rem 0; min-width: 0; }
+.ward-map svg { display: block; width: 100%; max-width: 360px; height: auto; }
+.ward-map circle { fill: var(--success-600); stroke: var(--card); stroke-width: 1; }
+.ward-map-inset rect { fill: none; stroke: var(--ink-200); stroke-width: 1; stroke-dasharray: 4 3; }
+.ward-map-inset text { font-size: 0.75rem; fill: var(--ink-600); }
+.ward-map-count { margin: 0; color: var(--ink-800); font-weight: 600; }
+.ward-map summary { min-height: 44px; padding: 0.6rem 0; font-weight: 600; }
+.ward-map table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.ward-map :is(th, td) { padding: 0.35rem 0.5rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--ink-200); overflow-wrap: anywhere; }
+.ward-map th { color: var(--ink-600); font-weight: 600; }
+/* Outside this query the dots are already in their final state, so reduced motion shows the map at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .ward-map[data-animate] circle { transform-box: fill-box; transform-origin: center; animation: ward-light var(--dot-ms) var(--ease) var(--d) both; }
+  @keyframes ward-light { from { opacity: 0.15; transform: scale(0.4); } }
+}
 /* The flow editor: one .reorder row per step. The fields take the first line (the name the whole width), the buttons the
    second, and a step's errors stay inside its row, since SortableJS counts every child of the list. */
 .flow-steps { margin-top: 0.5rem; }
@@ -573,6 +629,7 @@ div.flow-errors p { margin: 0 0 0.5rem; }
   .workshop-foot .choices > button { flex: 1 1 auto; white-space: nowrap; padding-inline: 0.8rem; font-size: 0.9375rem; }
   /* The footer covers the bottom of the same screen, so the frame fits above it. */
   .phone-frame { max-height: calc(100dvh - var(--reader-offset) - var(--foot-h) - 4rem); }
+  .phone-screens + .phone-frame { max-height: calc(100dvh - var(--reader-offset) - var(--foot-h) - 4rem - var(--screens-h)); }
 }
 
 /* Linked-data graph and entity card. */

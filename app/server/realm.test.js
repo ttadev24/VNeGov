@@ -26,7 +26,18 @@ const realm = (name) => JSON.parse(readFileSync(new URL(name, KC), 'utf8'))
 // The app image holds only app/: these repo-level checks run from a checkout (CI, `npm test` in app/), not inside the image build.
 const skip = !existsSync(new URL('realm-vnegov.json', KC))
 
-for (const file of ['realm-vnegov.json', 'realm-dong-nai.json']) {
+for (const [file, boUser] of [['realm-vnegov.json', 'quantri.bo'], ['realm-dong-nai.json', 'quantri.bo.dongnai']]) {
+  test(`${file}: one Bộ account carries designer-bo and nothing a Sở designer or ward staff has`, { skip }, () => {
+    const r = realm(file)
+    assert.ok(r.roles.realm.some((role) => role.name === 'designer-bo'), 'realm role designer-bo')
+    const bo = r.users.filter((u) => u.realmRoles?.includes('designer-bo'))
+    assert.deepEqual(bo.map((u) => u.username), [boUser])
+    const [user] = bo
+    assert.ok(!user.realmRoles.includes('designer'), 'a Bộ account is not a Sở designer')
+    assert.equal(user.attributes?.ward_code, undefined)
+    assert.deepEqual(user.credentials, [{ type: 'password', value: '${DEMO_USER_PASSWORD}', temporary: false }])
+  })
+
   test(`${file}: vnegov-guest is a service account that only manages users`, { skip }, () => {
     const r = realm(file)
     const guest = r.clients.find((c) => c.clientId === 'vnegov-guest')

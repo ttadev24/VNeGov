@@ -9,7 +9,8 @@
       { "name": "mot-cua", "description": "Cán bộ một cửa: tiếp nhận hồ sơ của phường/xã" },
       { "name": "cong-chuc", "description": "Công chức chuyên môn: thẩm định hồ sơ của phường/xã" },
       { "name": "lanh-dao", "description": "Lãnh đạo phường/xã: phê duyệt hồ sơ" },
-      { "name": "designer", "description": "Quản trị quy trình dịch vụ công" }
+      { "name": "designer", "description": "Quản trị quy trình dịch vụ công" },
+      { "name": "designer-bo", "description": "Quản trị quy trình cấp Bộ: chỉ xem và chạy thử trong Xưởng" }
     ]
   },
   "groups": [
@@ -160,6 +161,16 @@
       "enabled": true,
       "emailVerified": true,
       "realmRoles": ["default-roles-vnegov", "designer"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "quantri.bo.dongnai",
+      "email": "quantri.bo.dongnai@vnegov.local",
+      "firstName": "Lan",
+      "lastName": "Ngô",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-vnegov", "designer-bo"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {

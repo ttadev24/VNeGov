@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { ROLES, moved } from './helpers.js'
 import { branchSteps } from './workshop.js'
 import { withOptional } from './workshopFlow.js'

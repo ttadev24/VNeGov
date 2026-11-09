@@ -129,13 +129,14 @@ function Slot({ title, state, children }) {
   )
 }
 
-// The code slot's title is the code field's own label, so "Mã thủ tục" is neither shown nor read twice.
+// The code slot's title is the code field's own label, so "Mã thủ tục" is neither shown nor read twice. A null `flow`
+// or `form` (the Bộ role, who has no reading) drops the whole card rather than leave a heading over nothing.
 export function IngredientsColumn({ codeLabel, codeState, code, flow, form, documents }) {
   return (
     <>
       <Slot title={codeLabel} state={codeState}>{code}</Slot>
-      <Slot title="Quy trình nội bộ">{flow}</Slot>
-      <Slot title="Mẫu tờ khai">{form}</Slot>
+      {flow && <Slot title="Quy trình nội bộ">{flow}</Slot>}
+      {form && <Slot title="Mẫu tờ khai">{form}</Slot>}
       {documents}
     </>
   )
