@@ -161,3 +161,54 @@ export function gateState({ check, error, differs, hasFlow: flowed } = {}) {
   if (problems > 0) return { tone: 'bad', text: `Rào chắn chưa qua: ${problems} lỗi luồng` }
   return { tone: 'ok', text: 'Rào chắn đã qua' }
 }
+
+// The same cleaning and CODE as app/server/designer.js (web/ and server/ may not import each other): change both together.
+const CODE = /^[a-z0-9.-]{3,40}$/
+const INVISIBLE = /[\u200b-\u200d\u2060\ufeff]/g
+
+/** The code the lookup sends, cleaned the way the server reads a code, or null when the server would refuse it. */
+export function lookupCode(text) {
+  // String(undefined) is the valid-looking code "undefined"; only typed text is a code.
+  if (typeof text !== 'string') return null
+  const code = text.normalize('NFC').replace(INVISIBLE, '').trim()
+  return CODE.test(code) ? code : null
+}
+
+/** A draft that is still the blank one, apart from the code typed into it: a lookup may fill it without losing typed work. */
+export const isUntouched = (s) => JSON.stringify(s) === JSON.stringify({ ...blank(), identifier: s.identifier })
+
+/**
+ * The draft with the looked-up national values copied in unchanged (provinceFiles deep-compares the locked fields, so no
+ * trimming). A locked key the answer lacks is removed, not left over from an earlier fill. The province part is kept.
+ */
+export function fillFromLookup(draft, lookup) {
+  const { service } = lookup
+  const out = structuredClone(draft)
+  for (const f of lookup.nationalFields) {
+    if (f === 'identifier') continue
+    if (Object.hasOwn(service, f)) out[f] = structuredClone(service[f])
+    else delete out[f]
+  }
+  for (const f of ['offers', 'legislation', 'identifier']) if (Object.hasOwn(service, f)) out[f] = structuredClone(service[f])
+  return out
+}
+
+const nameOf = (c) => ({ id: c.id, label: c.label ?? c.id })
+
+/** One plain sentence about a fill and the citations it brought; green only for a held national package with all of them in the store. */
+export function lookupSummary(lookup) {
+  const { source } = lookup
+  if (source !== 'national' && source !== 'snapshot') {
+    return { tone: 'warn', text: 'Mã này đã có trong danh sách thủ tục, không có gói để điền', missing: [], replaced: [] }
+  }
+  const citations = Array.isArray(lookup.citations) ? lookup.citations : []
+  const missing = citations.filter((c) => c.status === 'missing').map(nameOf)
+  const replaced = citations.filter((c) => c.status === 'replaced').map((c) => ({ ...nameOf(c), replacedBy: c.replacedBy }))
+  const head = source === 'national' ? `Điền từ gói quốc gia ${lookup.ref}` : 'Điền từ ảnh chụp đi kèm (chưa thẩm định, không chữ ký)'
+  const documents = Array.isArray(lookup.service?.documentsRequired) ? lookup.service.documentsRequired.length : 0
+  let text = `${head}, ${documents} giấy tờ, lệ phí, ${citations.length > 0 ? `${citations.length} căn cứ` : 'không có căn cứ nào'}`
+  if (missing.length > 0) text += `; ${missing.length} căn cứ chưa có trong kho điều luật`
+  if (replaced.length > 0) text += `; ${replaced.length} căn cứ đã bị thay thế`
+  const allOk = citations.length > 0 && citations.every((c) => c.status === 'ok')
+  return { tone: source === 'national' && allOk ? 'ok' : 'warn', text, missing, replaced }
+}

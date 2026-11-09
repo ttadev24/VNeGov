@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, draftCheckBody, feeText, fieldsAsForm, freshCheck, gateState, hasFlow, offerFeeText } from './workshop.js'
+import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, deadlineText, draftCheckBody, feeText, fieldsAsForm, freshCheck, gateState, hasFlow, isUntouched, fillFromLookup, lookupCode, lookupSummary, offerFeeText } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -402,4 +402,176 @@ test('branchSteps reads the last leader step, and the first step of a repeated c
 test('branchSteps copes with a half-edited or missing flow', () => {
   for (const flow of [null, undefined, 'x', 5, {}, []]) assert.deepEqual(branchSteps(flow), [])
   assert.deepEqual(branchSteps([null, 7, { vai: CC }, { ma: '', vai: CC }, { ma: 3, vai: CC }, { ma: 'ok', vai: CC }]), [{ ma: 'ok', ten: '' }])
+})
+
+// Same table as CODE_CASES in app/server/designer.test.js (web/ and server/ may not import each other): change both together.
+// [what was typed, what the page sends or null]. The server reads the second column.
+const CODE_CASES = [
+  [' 1.000894 ', '1.000894'],
+  ['1.000894\u200b', '1.000894'],
+  ['\ufeff2.000815', '2.000815'],
+  ['ABC', null],
+  ['ab', null],
+  ['a'.repeat(41), null],
+  ['1.000894/x', null],
+]
+test('lookupCode cleans a typed code the way the server reads it', () => {
+  for (const [raw, cleaned] of CODE_CASES) assert.equal(lookupCode(raw), cleaned, JSON.stringify(raw))
+})
+
+test('lookupCode accepts the length limits, refuses an empty or non-string value, and strips every invisible character', () => {
+  assert.equal(lookupCode('abc'), 'abc')
+  assert.equal(lookupCode('a'.repeat(40)), 'a'.repeat(40))
+  assert.equal(lookupCode(''), null)
+  assert.equal(lookupCode(undefined), null)
+  assert.equal(lookupCode(null), null)
+  assert.equal(lookupCode(12345), null)
+  assert.equal(lookupCode('\u2060\u200c'), null)
+  for (const mark of ['\u200b', '\u200c', '\u200d', '\u2060', '\ufeff']) assert.equal(lookupCode(`a${mark}b.1`), 'ab.1', JSON.stringify(mark))
+  // The server also reads NFC, which maps no non-ASCII character into the code set, so no case here can tell it apart.
+  assert.equal(lookupCode('e\u0301abc'), null)
+})
+
+const lookupOf = (over = {}) => ({
+  code: '1.000894', source: 'national', locked: true, ref: '1.000894/quoc-gia@1.0.0', reviewed: false,
+  service: {
+    '@type': 'GovernmentService', identifier: '1.000894', name: 'Đăng ký khai sinh',
+    serviceType: 'Hộ tịch', provider: 'UBND cấp xã',
+    offers: { '@type': 'Offer', price: 0, priceCurrency: 'VND', description: 'Miễn lệ phí' },
+    processingTime: 'P1D', documentsRequired: [{ name: ' Tờ khai ', required: true }, { name: 'Giấy chứng sinh', required: false }],
+    legislation: ['luat-ho-tich/dieu-16', 'luat-ho-tich/dieu-17'],
+    'x:jurisdiction': 'noi-cu-tru', 'dcterms:source': 'https://dichvucong.gov.vn',
+  },
+  nationalFields: ['identifier', 'name', 'serviceType', 'provider', 'documentsRequired', 'processingTime', 'x:processingTimeNote', 'x:verificationTime', 'x:jurisdiction', 'dcterms:source'],
+  citations: [
+    { id: 'luat-ho-tich/dieu-16', status: 'ok', label: '60/2014/QH13 – Điều 16. Thẩm quyền', replacedBy: null },
+    { id: 'luat-ho-tich/dieu-17', status: 'ok', label: '60/2014/QH13 – Điều 17. Hồ sơ', replacedBy: null },
+  ],
+  existing: false, status: null,
+  ...over,
+})
+
+test('isUntouched is true for the blank draft whatever code was typed, and false once anything else changes', () => {
+  assert.equal(isUntouched(blank()), true)
+  assert.equal(isUntouched({ ...blank(), identifier: '1.000894' }), true)
+  assert.equal(isUntouched({ ...blank(), name: 'Khai sinh' }), false)
+  assert.equal(isUntouched({ ...blank(), 'x:fields': [{ id: 'a' }] }), false)
+  assert.equal(isUntouched({ ...blank(), documentsRequired: [{ name: 'x', required: true }] }), false)
+  assert.equal(isUntouched({ ...blank(), offers: { ...blank().offers, price: 10 } }), false)
+  assert.equal(isUntouched({ ...blank(), 'x:flow': [] }), false)
+  assert.equal(isUntouched({ ...blank(), legislation: ['a/b'] }), false)
+})
+
+test('fillFromLookup copies every national value verbatim and keeps the province part of the draft', () => {
+  const draft = { ...blank(), identifier: '1.000894', 'x:fields': [{ id: 'ten', label: 'Họ tên', type: 'text', required: true }], 'x:issuesCertificate': true, 'x:processingTimeNote': 'cũ' }
+  const lookup = lookupOf()
+  const out = fillFromLookup(draft, lookup)
+  assert.deepEqual(out.documentsRequired, lookup.service.documentsRequired)
+  assert.equal(out.documentsRequired[0].name, ' Tờ khai ')
+  assert.deepEqual(out.legislation, lookup.service.legislation)
+  assert.deepEqual(out.offers, lookup.service.offers)
+  assert.equal(out.name, 'Đăng ký khai sinh')
+  assert.equal(out.identifier, '1.000894')
+  assert.equal(out.processingTime, 'P1D')
+  assert.equal(out['dcterms:source'], 'https://dichvucong.gov.vn')
+  assert.deepEqual(out['x:fields'], draft['x:fields'])
+  assert.equal(out['x:issuesCertificate'], true)
+})
+
+test('fillFromLookup removes a national key the package does not hold, and carries x:verificationTime when it does', () => {
+  const draft = { ...blank(), 'x:processingTimeNote': 'cũ', 'x:verificationTime': 'PT1H' }
+  const out = fillFromLookup(draft, lookupOf())
+  assert.equal(Object.hasOwn(out, 'x:processingTimeNote'), false)
+  assert.equal(Object.hasOwn(out, 'x:verificationTime'), false)
+  const withTime = fillFromLookup(blank(), lookupOf({ service: { ...lookupOf().service, 'x:verificationTime': 'P5D' } }))
+  assert.equal(withTime['x:verificationTime'], 'P5D')
+})
+
+test('fillFromLookup leaves the draft and the lookup untouched and shares no object with either', () => {
+  const draft = { ...blank(), 'x:fields': [{ id: 'a', label: 'A', type: 'text' }] }
+  const lookup = lookupOf()
+  const draftBefore = structuredClone(draft)
+  const lookupBefore = structuredClone(lookup)
+  const out = fillFromLookup(draft, lookup)
+  assert.deepEqual(draft, draftBefore)
+  assert.deepEqual(lookup, lookupBefore)
+  assert.notEqual(out['x:fields'], draft['x:fields'])
+  assert.notEqual(out.documentsRequired, lookup.service.documentsRequired)
+  assert.notEqual(out.offers, lookup.service.offers)
+  assert.notEqual(out.legislation, lookup.service.legislation)
+  out.documentsRequired.push({ name: 'z', required: true })
+  out.legislation.push('z/z')
+  assert.equal(lookup.service.documentsRequired.length, 2)
+  assert.equal(lookup.service.legislation.length, 2)
+})
+
+test('fillFromLookup keeps the draft offers and legislation when the lookup holds none (a snapshot without them)', () => {
+  const { offers, legislation, ...rest } = lookupOf().service
+  const draft = { ...blank(), legislation: ['a/b'] }
+  const out = fillFromLookup(draft, lookupOf({ source: 'snapshot', locked: false, ref: null, service: rest }))
+  assert.deepEqual(out.legislation, ['a/b'])
+  assert.deepEqual(out.offers, blank().offers)
+})
+
+test('fillFromLookup keeps the typed code when the answer carries none', () => {
+  const { identifier, ...rest } = lookupOf().service
+  assert.equal(fillFromLookup({ ...blank(), identifier: '1.000894' }, lookupOf({ service: rest })).identifier, '1.000894')
+})
+
+test('a snapshot fill reads as a warning that names the missing review and signature', () => {
+  const s = lookupSummary(lookupOf({ source: 'snapshot', locked: false, ref: null }))
+  assert.equal(s.tone, 'warn')
+  assert.equal(s.text, 'Điền từ ảnh chụp đi kèm (chưa thẩm định, không chữ ký), 2 giấy tờ, lệ phí, 2 căn cứ')
+})
+
+test('a national fill with every citation in the store is the only ok summary', () => {
+  const s = lookupSummary(lookupOf())
+  assert.deepEqual(s, { tone: 'ok', text: 'Điền từ gói quốc gia 1.000894/quoc-gia@1.0.0, 2 giấy tờ, lệ phí, 2 căn cứ', missing: [], replaced: [] })
+})
+
+test('a missing article is listed, counted and keeps the summary from turning ok', () => {
+  const citations = [lookupOf().citations[0], { id: 'luat-ho-tich/dieu-17', status: 'missing', label: null, replacedBy: null }]
+  const s = lookupSummary(lookupOf({ citations }))
+  assert.equal(s.tone, 'warn')
+  assert.equal(s.text, 'Điền từ gói quốc gia 1.000894/quoc-gia@1.0.0, 2 giấy tờ, lệ phí, 2 căn cứ; 1 căn cứ chưa có trong kho điều luật')
+  assert.deepEqual(s.missing, [{ id: 'luat-ho-tich/dieu-17', label: 'luat-ho-tich/dieu-17' }])
+  assert.deepEqual(s.replaced, [])
+})
+
+test('a replaced article is listed with what replaced it and keeps the summary from turning ok', () => {
+  const citations = [{ id: 'a/dieu-1', status: 'replaced', label: '1/2020 – Điều 1. Cũ', replacedBy: 'b/dieu-2' }, { id: 'a/dieu-2', status: 'ok', label: 'L – Điều 2. X', replacedBy: null }]
+  const s = lookupSummary(lookupOf({ citations }))
+  assert.equal(s.tone, 'warn')
+  assert.equal(s.text, 'Điền từ gói quốc gia 1.000894/quoc-gia@1.0.0, 2 giấy tờ, lệ phí, 2 căn cứ; 1 căn cứ đã bị thay thế')
+  assert.deepEqual(s.replaced, [{ id: 'a/dieu-1', label: '1/2020 – Điều 1. Cũ', replacedBy: 'b/dieu-2' }])
+})
+
+test('missing and replaced counts appear together, missing first', () => {
+  const citations = [
+    { id: 'm/1', status: 'missing', label: null, replacedBy: null },
+    { id: 'm/2', status: 'missing', label: null, replacedBy: null },
+    { id: 'r/1', status: 'replaced', label: 'R', replacedBy: 'n/1' },
+  ]
+  assert.match(lookupSummary(lookupOf({ citations })).text, /3 căn cứ; 2 căn cứ chưa có trong kho điều luật; 1 căn cứ đã bị thay thế$/)
+})
+
+test('no reference at all is never ok and says so', () => {
+  const s = lookupSummary(lookupOf({ citations: [] }))
+  assert.equal(s.tone, 'warn')
+  assert.equal(s.text, 'Điền từ gói quốc gia 1.000894/quoc-gia@1.0.0, 2 giấy tờ, lệ phí, không có căn cứ nào')
+  assert.equal(lookupSummary(lookupOf({ citations: undefined })).tone, 'warn')
+})
+
+test('a service with no document list counts zero documents', () => {
+  const { documentsRequired, ...rest } = lookupOf().service
+  assert.match(lookupSummary(lookupOf({ service: rest })).text, /, 0 giấy tờ, lệ phí,/)
+})
+
+test('a lookup that answers with an existing row is not a fill and never reads ok', () => {
+  const s = lookupSummary(lookupOf({ source: 'row', locked: false, ref: null, existing: true, status: 'nhap' }))
+  assert.equal(s.tone, 'warn')
+  assert.doesNotMatch(s.text, /Điền từ/)
+  assert.deepEqual([s.missing, s.replaced], [[], []])
+  assert.equal(lookupSummary(lookupOf({ source: 'other' })).tone, 'warn')
+  assert.doesNotMatch(lookupSummary(lookupOf({ source: 'other' })).text, /Điền từ/)
 })
