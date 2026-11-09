@@ -21,9 +21,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { fmtDate } from '../../../lib/helpers.js'
 import { discardQuestion, wardsText } from '../../../lib/workshop.js'
-import { heldGate } from '../../../lib/workshopFlow.js'
+import { heldGate, spokenGate } from '../../../lib/workshopFlow.js'
 
 const GLYPH = { ok: '✓', bad: '✕', info: '!' }
+// DESIGN: «Đang kiểm luồng…» is spoken only for a check that is still out after this long.
+const SPEAK_CHECKING_MS = 500
 
 /**
  * The barrier line, the one polite live region of the workshop. It stays mounted while the confirmation is open, so the
@@ -35,10 +37,23 @@ function Barrier({ gate, checking }) {
   const line = heldGate({ shown, gate, pending: checking })
   // Set during render, not in an effect, so a green line never stays on screen for a frame after the draft changed.
   if (line.tone !== shown.tone || line.text !== shown.text) setShown(line)
+  const [waited, setWaited] = useState(false)
+  useEffect(() => {
+    setWaited(false)
+    if (!checking) return undefined
+    const timer = setTimeout(() => setWaited(true), SPEAK_CHECKING_MS)
+    return () => clearTimeout(timer)
+  }, [checking])
+  const [spoken, setSpoken] = useState(() => (checking ? '' : line.text))
+  const say = spokenGate({ spoken, line: line.text, pending: checking, waited })
+  if (say !== spoken) setSpoken(say)
   return (
-    <p className="barrier" data-tone={line.tone} role="status">
-      <span aria-hidden="true">{GLYPH[line.tone]} </span>{line.text}
-    </p>
+    <>
+      <p className="barrier" data-tone={line.tone} aria-hidden="true">
+        <span>{GLYPH[line.tone]} </span>{line.text}
+      </p>
+      <p className="sr-only" role="status">{spoken}</p>
+    </>
   )
 }
 

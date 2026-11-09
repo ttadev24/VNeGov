@@ -38,6 +38,12 @@ export function heldGate({ shown, gate, pending }) {
   return pending && shown?.tone === 'bad' ? shown : gate
 }
 
+/**
+ * What the barrier's live region says. While a check is out its words stay as they were until it has been out `waited`
+ * long, so an edit whose check comes back quickly is announced once, with its result, not as «Đang kiểm» and then that.
+ */
+export const spokenGate = ({ spoken, line, pending, waited }) => (pending && !waited ? spoken : line)
+
 // The total-hours sentence says what the main budget line already shows in red.
 const TOTAL = /^Tổng số giờ của luồng /
 
