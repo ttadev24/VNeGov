@@ -818,3 +818,30 @@ fieldset.reader-kind .reader-why { flex-basis: 100%; margin: 0; }
 .elderly .note, .elderly .mic-note, .elderly .hint, .elderly .doc-meta, .elderly .read-note { font-size: 1rem; }
 .step-choices button small { display: block; margin-top: 0.15rem; }
 .elderly h3.after { font-size: 1.5rem; margin: 1.5rem 0 0.5rem; }
+.step-path-wrap { display: grid; gap: 0.75rem; margin: 0.75rem 0 0; }
+.step-path-note { margin: 0; font-weight: 700; }
+.deadline-line { margin: 0; padding: 0.6rem 0.9rem; border-radius: var(--radius-card); background: var(--surface-2); font-weight: 600; }
+.deadline-line[data-state='sap-het'] { background: var(--warning-50); color: var(--warning-800); }
+.deadline-line[data-state='qua-han'] { color: var(--brand-500); border: 2px solid var(--brand-500); background: var(--surface); }
+.step-path { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.step-path__item { display: grid; grid-template-columns: 36px 1fr; grid-template-areas: 'seal name' 'seal state'; column-gap: 0.75rem; align-items: center; min-height: 56px; padding: 0.4rem 0; color: var(--ink-500); }
+.step-path__seal { grid-area: seal; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--ink-200); font-weight: 700; background: var(--surface); }
+.step-path__name { grid-area: name; font-weight: 700; }
+.step-path__state { grid-area: state; font-size: 0.9rem; }
+.step-path__item[data-state='now'] { color: var(--ink); }
+.step-path__item[data-state='now'] .step-path__seal { background: var(--brand-500); border-color: var(--brand-500); color: #fff; }
+.step-path__item[data-state='done'] .step-path__seal { border-color: var(--ink-500); }
+.step-path__item[data-state='stop'] { color: var(--warning-800); }
+.step-path__item[data-state='stop'] .step-path__seal { background: var(--warning-50); border-color: var(--warning-800); }
+.elderly .step-path__item { min-height: 56px; }
+.elderly .step-path__name { font-size: 1.25rem; }
+.elderly .step-path__state { font-size: 1.125rem; }
+@media (min-width: 768px) {
+  .step-path { display: flex; gap: 0; align-items: flex-start; }
+  .step-path__item { position: relative; flex: 1; grid-template-columns: 1fr; grid-template-areas: 'seal' 'name' 'state'; justify-items: center; text-align: center; padding-top: 0; }
+  .step-path__item:not(:last-child)::after { content: ''; position: absolute; top: 18px; left: calc(50% + 24px); right: calc(-50% + 24px); border-top: 2px solid var(--ink-200); border-radius: 50%; }
+  .step-path__item[data-state='done']:not(:last-child)::after { border-top-color: var(--ink-500); }
+  .elderly .step-path { display: grid; }
+  .elderly .step-path__item { grid-template-columns: 36px 1fr; grid-template-areas: 'seal name' 'seal state'; justify-items: start; text-align: left; }
+  .elderly .step-path__item::after { display: none; }
+}

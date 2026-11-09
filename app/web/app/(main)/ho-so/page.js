@@ -29,6 +29,7 @@ import { isGuest } from '../../../lib/guest.js'
 import { STATUS_LABEL as STATUS } from '../../../lib/mineSteps.js'
 import { useElderlyMode } from '../../../components/ElderlyContext.js'
 import MineFlow from '../../../components/elderly/MineFlow.js'
+import StepPath from '../../../components/StepPath.js'
 
 const CLOSED = ['da-duyet', 'tu-choi']
 const ASKED_BACK = ['can-bo-sung', 'tu-choi']
@@ -41,6 +42,7 @@ export default function MyRequestsPage() {
   const [task, setTask] = useState(null)
   const [fileFields, setFileFields] = useState([])
   const [values, setValues] = useState({})
+  const [shown, setShown] = useState(new Set()) // the cases whose progress path is open
   const { busy, error, run } = useBusy()
 
   const load = () => run('Đang tải…', async () => {
@@ -108,6 +110,15 @@ export default function MyRequestsPage() {
                     <p className="doc-meta">Nộp ngày {fmtDate(r.created_at)} · {wardNames.get(r.ward_code) ?? r.ward_code}</p>
                     <h3>{r.title}</h3>
                     {r.comment && ASKED_BACK.includes(r.status) && <p className={`comment${r.status === 'tu-choi' ? ' warn' : ''}`}>Ý kiến của cán bộ: {r.comment}</p>}
+                    {r.progress && (
+                      <>
+                        <button type="button" className="link" aria-expanded={shown.has(r.id)} aria-controls={`tien-do-${r.id}`}
+                          onClick={() => setShown((cur) => { const next = new Set(cur); next.has(r.id) ? next.delete(r.id) : next.add(r.id); return next })}>
+                          {shown.has(r.id) ? 'Ẩn tiến độ' : 'Xem tiến độ'}
+                        </button>
+                        <div id={`tien-do-${r.id}`} hidden={!shown.has(r.id)}><StepPath progress={r.progress} /></div>
+                      </>
+                    )}
                     {r.status === 'can-bo-sung' && supplements.get(r.process_instance_id) && (
                       <button type="button" className="link" disabled={!!busy} onClick={() => openSupplement(supplements.get(r.process_instance_id))}>Bổ sung hồ sơ</button>
                     )}

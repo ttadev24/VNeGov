@@ -83,12 +83,13 @@ async function fixture(t, options = {}) {
       if (path.startsWith('/data/areas?')) return path.endsWith('code=eq.26740') ? [{ code: '26740' }] : []
       if (path === '/data/requests') return [{ id: 1, ...opts.body }]
       if (path.startsWith('/data/requests?')) return state.requests ?? []
+      if (path.startsWith('/workflow/history/historic-task-instances?')) return { data: state.finishedTasks ?? [] }
       if (path.startsWith('/workflow/history/historic-process-instances/')) return { processDefinitionName: DEF.name, ...state.hist }
       if (path.startsWith('/workflow/history/historic-variable-instances?')) {
         const id = new URLSearchParams(path.split('?')[1]).get('processInstanceId')
         return { data: Object.entries(state.variablesByProcess?.[id] ?? state.vars).map(([name, value]) => ({ variable: { name, value } })) }
       }
-      if (path.startsWith('/workflow/runtime/tasks?')) return { data: [state.task] }
+      if (path.startsWith('/workflow/runtime/tasks?')) return { data: state.runtimeTasks ?? [state.task] }
       if (path === '/workflow/query/tasks') return { data: state.queryTasks ?? [] }
       if (path.startsWith('/data/document_list')) return state.documents ?? []
       if (path === '/data/rpc/verify_document') return { status: 'khong-ton-tai' }
@@ -216,6 +217,86 @@ test('citizen sees only own requests, with status and staff comment', async (t) 
   state.hist = { endTime: '2026-11-04T00:00:00Z' }
   state.variablesByProcess.p1 = { initiator: 'dan.an' }
   assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'tu-choi')
+})
+
+
+const mine = (extra = {}, over = {}) => ({
+  requests: [{ id: 1, process_instance_id: 'p1', title: 'Đăng ký khai sinh' }],
+  variablesByProcess: { p1: { initiator: 'dan.an', flow: flowVar(), deadlineAt: '2026-11-09T02:00:00.000Z', ...extra } },
+  signer: createSigner(),
+  ...over,
+})
+const pathOf = (row) => row.progress.steps.map((x) => [x.ma, x.state])
+
+test('request rows carry the progress path of their own flow, and a spoken sentence about it', async (t) => {
+  const { call } = await fixture(t, mine())
+  const [row] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.deepEqual(pathOf(row), [['tiep-nhan', 'done'], ['tham-dinh', 'now'], ['ky', 'todo'], ['tra-ket-qua', 'todo']])
+  assert.ok(row.progressSpeech.length > 0 && row.progressSpeech.every((x) => typeof x.token === 'string'))
+})
+
+test('a case resubmitted after a supplement is back at the first clerk step while the AI notes run', async (t) => {
+  const { state, call } = await fixture(t, mine({}, { finishedTasks: [{ taskDefinitionKey: 'supplement' }, { taskDefinitionKey: 'tham-dinh' }, { taskDefinitionKey: 'tiep-nhan' }] }))
+  state.runtimeTasks = [] // the AI notes are a worker job, never a task
+  const [row] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.equal(row.status, 'dang-xu-ly')
+  assert.equal(row.progress.steps.some((x) => x.ma === 'ai-notes'), false)
+  assert.deepEqual(pathOf(row), [['tiep-nhan', 'done'], ['tham-dinh', 'now'], ['ky', 'todo'], ['tra-ket-qua', 'todo']])
+})
+
+test('a case waiting for the citizen has no clock and stands at the step it stopped at', async (t) => {
+  const { state, call } = await fixture(t, mine({}, { finishedTasks: [{ taskDefinitionKey: 'ai-notes' }, { taskDefinitionKey: 'tham-dinh' }] }))
+  state.task = { ...state.task, taskDefinitionKey: 'supplement' }
+  const [row] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.equal(row.status, 'can-bo-sung')
+  assert.deepEqual([row.progress.note, row.progress.clock], ['cho-bo-sung', null])
+  assert.equal(row.progress.steps.find((x) => x.state === 'now').ma, 'tham-dinh')
+})
+
+test('a rejected case stops at the step that refused it', async (t) => {
+  const { call } = await fixture(t, mine({ result: 'tu-choi' }, { hist: { endTime: '2026-11-06T03:00:00Z' }, finishedTasks: [{ taskDefinitionKey: 'tham-dinh' }, { taskDefinitionKey: 'tiep-nhan' }] }))
+  const [row] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.deepEqual(pathOf(row), [['tiep-nhan', 'done'], ['tham-dinh', 'stop'], ['ky', 'todo'], ['tra-ket-qua', 'todo']])
+})
+
+test('an approved case has every step done and no deadline', async (t) => {
+  const { call } = await fixture(t, mine({ result: 'duyet' }))
+  const [row] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.ok(row.progress.steps.every((x) => x.state === 'done'))
+  assert.equal(row.progress.text, null)
+})
+
+test('a case between two steps, while a worker runs, is already at the next step', async (t) => {
+  const { state, call } = await fixture(t, mine({}, { finishedTasks: [{ taskDefinitionKey: 'tiep-nhan' }] }))
+  state.runtimeTasks = []
+  const [row] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.equal(row.status, 'dang-xu-ly')
+  assert.equal(row.progress.steps.find((x) => x.state === 'now').ma, 'tham-dinh')
+})
+
+test('a case that went through verification shows that step', async (t) => {
+  const xacMinh = { so_gio: 4 }
+  const { call } = await fixture(t, mine({ flow: flowVar(xacMinh), xac_minh_da_cong: true }))
+  const [row] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.deepEqual(row.progress.steps.map((x) => x.ma), ['tiep-nhan', 'tham-dinh', 'xac-minh', 'ky', 'tra-ket-qua'])
+})
+
+test('a case with a broken flow has no progress and does not spoil the list', async (t) => {
+  const { call } = await fixture(t, mine({}, {
+    requests: [{ id: 1, process_instance_id: 'p1', title: 'Hỏng' }, { id: 2, process_instance_id: 'p2', title: 'Tốt' }],
+    variablesByProcess: {
+      p1: { initiator: 'dan.an', flow: 'khong-phai-json', deadlineAt: '2026-11-09T02:00:00.000Z' },
+      p2: { initiator: 'dan.an', flow: flowVar(), deadlineAt: '2026-11-09T02:00:00.000Z' },
+    },
+  }))
+  const rows = (await call('/api/requests', undefined, 'GET')).json()
+  assert.deepEqual(rows.map((r) => [r.id, r.progress === null, r.progressSpeech.length === 0]), [[1, true, true], [2, false, false]])
+})
+
+test('the progress names no officer', async (t) => {
+  const { call } = await fixture(t, mine())
+  const [row] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.doesNotMatch(JSON.stringify(row.progress), /cong-chuc|lanh-dao|mot-cua|assignee|congchuc/)
 })
 
 test('only the candidate role completes a task, and the completion records who did it', async (t) => {

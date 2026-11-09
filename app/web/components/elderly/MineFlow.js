@@ -30,6 +30,7 @@ import Documents from '../Documents.js'
 import Step from './Step.js'
 import FieldStep from './FieldStep.js'
 import Listen from './Listen.js'
+import StepPath from '../StepPath.js'
 
 const ASKED_BACK = ['can-bo-sung', 'tu-choi'] // the cases whose officer comment is shown, as on the normal page
 
@@ -119,7 +120,12 @@ export default function MineFlow({ m }) {
             <Listen speech={request.commentSpeech} speak={speak} />
           </div>
         )}
-        <div data-slot="tien-do" /> {/* the progress path of feat/tien-do-ho-so goes here */}
+        {request.progress && (
+          <div data-slot="tien-do">
+            <StepPath progress={request.progress} />
+            <Listen speech={request.progressSpeech} speak={speak} />
+          </div>
+        )}
       </Step>
     )
   }

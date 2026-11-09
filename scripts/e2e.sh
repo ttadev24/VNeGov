@@ -173,6 +173,9 @@ supplement() { # resubmits the citizen's supplement task
 # Tiếp nhận (Một cửa): the desk of ward 26740 receives it with a clock; nobody else sees it.
 desk=$(task_of motcua.saigon tiep-nhan)
 check "desk: request reaches tiep-nhan" true "$(found "$desk")"
+progress_of() { call dan.an /requests | jq -c --arg p "$pid" '.[] | select(.process_instance_id == $p) | .progress'; }
+check "progress: the first step is where the request stands" 'tiep-nhan:now' "$(progress_of | jq -r '.steps[0] | "\(.ma):\(.state)"')"
+check "progress: a deadline in words, no clock for an officer's name" true "$(progress_of | jq '(.text | startswith("Dự kiến xong trước")) and (tostring | test("motcua|congchuc|lanhdao|mot-cua|cong-chuc|lanh-dao|ai-notes") | not)')"
 check "wrong role: the appraiser does not see tiep-nhan" 0 "$(in_queue congchuc.saigon)"
 check "wrong role: the appraiser cannot open tiep-nhan" 403 "$(code congchuc.saigon "/tasks/$desk")"
 check "wrong role: the citizen cannot open a staff step" 403 "$(code dan.an "/tasks/$desk")"
@@ -187,9 +190,11 @@ check "clock: qua-han once overdue" "200 qua-han true" "$(set_deadline "$(jq -rn
 check "clock: ok again with the real deadline" "200 ok" "$(set_deadline "$deadline") $(clock_of motcua.saigon)"
 check "desk: cannot send it back for supplement (only a clerk step can)" 400 "$(decide motcua.saigon "$desk" '{"decision":"tra-lai","comment":"Thiếu bản chụp giấy chứng sinh"}')"
 check "desk: receives it" 200 "$(decide motcua.saigon "$desk" '{"decision":"chuyen-tiep"}')"
+check "progress: the desk's step is done once it passes the request on" 'tiep-nhan:done' "$(progress_of | jq -r '.steps[0] | "\(.ma):\(.state)"')"
 
 # Thẩm định (Công chức): the AI notes come first; the leader and other wards cannot act on it.
 review=$(task_of congchuc.saigon tham-dinh)
+check "progress: the next step is now, and the AI notes step never shows" 'tham-dinh:now true' "$(progress_of | jq -r '(.steps | map(select(.state == "now")) | .[0] | "\(.ma):\(.state)") + " " + ((.steps | map(.ma) | index("ai-notes")) == null | tostring)')"
 check "appraiser: request reaches tham-dinh" true "$(found "$review")"
 check "appraiser: AI notes are written by the worker" true "$(call congchuc.saigon "/tasks/$review" | jq '.aiNotes | type == "array"')"
 check "appraiser: AI notes all carry a citation" true "$(call congchuc.saigon "/tasks/$review" | jq '.aiNotes | all(.citation.uri | type == "string")')"
