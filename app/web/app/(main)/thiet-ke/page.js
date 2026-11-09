@@ -123,6 +123,8 @@ export default function DesignerPage() {
 
   const edit = (row) => run('Đang mở…', async () => {
     stopLookup()
+    // The workshop mounts again on the next open: a reveal left over would pick its tab and focus.
+    setReveal(null)
     setLooked(null)
     setAsked(null)
     setLookupError(null)
@@ -254,6 +256,7 @@ export default function DesignerPage() {
   const listFocus = useRef(null)
   function close() {
     stopLookup()
+    setReveal(null)
     setLooked(null)
     setAsked(null)
     setLookupError(null)
