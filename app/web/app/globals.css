@@ -568,6 +568,8 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
   .reader-back { display: block; position: sticky; top: 3.75rem; z-index: 2; padding: 0.25rem 0; background: var(--card); }
   .reader-pane:has(.reader-back) .reader-page { top: 7rem; }
   .reader-seek { display: block; }
+  /* A keyboard is rare here and the line costs space; hidden, it still describes each card for a screen reader. */
+  .reader-keys { display: none; }
   /* DESIGN 9: touch targets of at least 44px on phones, including the lit lines and the text buttons and links. */
   .reader-line { min-height: 44px; align-content: center; }
   .reader :is(.link, .check), .reader-samples a { display: inline-flex; align-items: center; min-height: 44px; }
@@ -596,9 +598,7 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .reader-dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--info-700); animation: reader-pulse 1.2s var(--ease) infinite; }
 .reader-count { margin-left: auto; font-weight: 400; color: var(--ink-600); }
 
-.reader-hint { margin: 0 0 0.5rem; font-size: 0.875rem; color: var(--ink-600); }
-/* The arrow keys need a keyboard; on phones and touch screens the hint would only be noise. */
-@media (max-width: 1023px), (pointer: coarse) { .reader-hint { display: none; } }
+.reader-keys { margin: 0 0 0.5rem; font-size: 0.875rem; color: var(--ink-600); }
 .reader-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
 .reader-card { display: flex; align-items: flex-start; gap: 0.75rem; padding: 1rem 1.25rem; background: var(--card); border: 2px solid var(--ink-200); border-radius: var(--radius-card); animation: settle 600ms var(--ease) both; }
 .reader-card[data-state='loading'] { min-height: 5.5rem; background: linear-gradient(90deg, var(--ink-100), var(--card), var(--ink-100)); background-size: 200% 100%; animation: kho-shimmer 1.4s linear infinite; }

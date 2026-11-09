@@ -223,11 +223,11 @@ function Actions({ card, who, canSave, confirmBlocked, onConfirm, onSave, onReje
   )
 }
 
-function Frame({ card, item, label, number, selected, onKeyDown, children }) {
+function Frame({ card, item, label, number, selected, hint, onKeyDown, children }) {
   return (
     <article
       id={`reader-card-${item.key}`} className={`reader-card${item.kind === 'branch' ? ' reader-branch' : ''}`} data-state={card.state}
-      tabIndex={card.tab ?? 0} aria-label={label} aria-describedby={`${card.id}-chips ${card.id}-excerpt`} aria-current={selected || undefined}
+      tabIndex={card.tab ?? 0} aria-label={label} aria-describedby={[`${card.id}-chips`, `${card.id}-excerpt`, hint].filter(Boolean).join(' ')} aria-current={selected || undefined}
       {...card.frame} onKeyDown={onKeyDown}
     >
       <span className="reader-num" aria-hidden="true">{number ?? '+'}</span>
@@ -251,7 +251,7 @@ function HoursField({ id, card, label, disabled }) {
 
 /** One step the AI read: name, role and hours, checked against its excerpt and flags before anything counts. */
 export function StepCard({
-  item, decision, selected, overLimit, number, where, ready, editing, stop,
+  item, decision, selected, overLimit, number, where, ready, editing, stop, hint,
   onEditing, onPending, onConfirm, onReject, onEdit, onUndo, onSelect, onStop, onMove, onSay, onSeek,
 }) {
   const card = useCard({ item, decision, editing, stop, onEditing, onPending, onSelect, onStop })
@@ -263,7 +263,7 @@ export function StepCard({
   const blocked = confirmBlock(item, card.current)
   const keys = keysOf({ card, item, who, ready, blocked, onConfirm: (said) => onConfirm(undefined, said), onReject, onMove, onSay })
   return (
-    <Frame card={card} item={item} label={`Bước ${number}: ${card.current.ten}`} number={number} selected={selected} onKeyDown={keys}>
+    <Frame card={card} item={item} label={`Bước ${number}: ${card.current.ten}`} number={number} selected={selected} hint={hint} onKeyDown={keys}>
       <label htmlFor={`${card.id}-ten`} className="sr-only">Tên bước {number}</label>
       <input ref={refs.first} id={`${card.id}-ten`} className="reader-name" type="text" maxLength={80} disabled={locked} tabIndex={card.tab} value={shown.ten}
         aria-invalid={Boolean(nameError) || undefined} aria-describedby={nameError ? `${card.id}-ten-error` : undefined}
@@ -291,7 +291,7 @@ export function StepCard({
 
 /** The verification branch: its hours and the Công chức step it hangs off, picked by item key. */
 export function BranchCard({
-  item, decision, steps, suggested, selected, where, ready, editing, stop,
+  item, decision, steps, suggested, selected, where, ready, editing, stop, hint,
   onEditing, onPending, onConfirm, onReject, onEdit, onUndo, onSelect, onStop, onMove, onSay, onSeek,
 }) {
   // Editing starts from the step the branch would be confirmed with, so the select never opens empty for no reason.
@@ -309,7 +309,7 @@ export function BranchCard({
   const confirmBranch = (said) => onConfirm({ ...item.value, buoc: picked }, said)
   const keys = keysOf({ card, item, who, ready, blocked: why, onConfirm: confirmBranch, onReject, onMove, onSay })
   return (
-    <Frame card={card} item={item} label="Nhánh xác minh" number={null} selected={selected} onKeyDown={keys}>
+    <Frame card={card} item={item} label="Nhánh xác minh" number={null} selected={selected} hint={hint} onKeyDown={keys}>
       <p className="reader-title">Nhánh xác minh</p>
       <Chips id={`${card.id}-chips`} item={item} state={card.state} over={false} />
       <fieldset className="reader-fields">
@@ -347,7 +347,7 @@ function toSave(value) {
  * slot is the page's to keep, beside the decision: /apply takes it apart from the items.
  */
 export function FieldCard({
-  item, decision, selected, number, where, ready, editing, stop, holderChoice, holderTaken, showHolder,
+  item, decision, selected, number, where, ready, editing, stop, hint, holderChoice, holderTaken, showHolder,
   onHolder, onEditing, onPending, onConfirm, onReject, onEdit, onUndo, onSelect, onStop, onMove, onSay, onSeek,
 }) {
   const card = useCard({ item, decision, editing, stop, onEditing, onPending, onSelect, onStop })
@@ -369,7 +369,7 @@ export function FieldCard({
   const blocked = confirmBlock(item, effective(card.current))
   const keys = keysOf({ card, item, who, ready, blocked, onConfirm: (said) => onConfirm(undefined, said), onReject, onMove, onSay })
   return (
-    <Frame card={card} item={item} label={`Trường ${number}: ${card.current.label}`} number={number} selected={selected} onKeyDown={keys}>
+    <Frame card={card} item={item} label={`Trường ${number}: ${card.current.label}`} number={number} selected={selected} hint={hint} onKeyDown={keys}>
       <label htmlFor={`${card.id}-label`} className="sr-only">Nhãn trường {number}</label>
       <input ref={refs.first} id={`${card.id}-label`} className="reader-name" type="text" maxLength={200} disabled={locked} tabIndex={card.tab} value={shown.label}
         aria-invalid={Boolean(errorOn('label')) || undefined} aria-describedby={errorOn('label')}

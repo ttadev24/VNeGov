@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useReducer, useRef, useState } from 'react'
+import { useEffect, useId, useReducer, useRef, useState } from 'react'
 import { api, apiStream } from '../../../lib/api.js'
 import {
   HOLDER_NAMES, QUOTE, READER_IDLE, answerHolder, applyBody, branchDefault, branchSteps, canApply, confirm, confirmClean, docType, doneSentence,
@@ -184,6 +184,8 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
   // initialKind is the list that opened the screen, and onApply applies to that list only.
   const zone = useRef(null)
   const heading = useRef(null)
+  // Two readers could be on one page, so the hint's id is made per screen.
+  const keysId = `${useId()}-keys`
   const [limit, setLimit] = useState(NO_LIMIT)
   const [state, dispatch] = useReducer(reduce, READER_IDLE)
   const [kind, setKind] = useState(initialKind)
@@ -538,6 +540,7 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
     const common = {
       // While apply is out, a decision could no longer reach it, so the cards wait.
       item, decision: decisions[item.key], selected: selected === item.key, ready: done && !applying, editing: editing === item.key, stop: tabAt === item.key,
+      hint: state.items.length > 1 ? keysId : null,
       where: excerptRef(item.span, state.lines), ...handlersOf(item, numbers[i]),
     }
     if (item.kind === 'step') return <li key={item.key}><StepCard {...common} number={numbers[i]} overLimit={over.has(item.key)} /></li>
@@ -611,12 +614,11 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
               <p className="reader-over-say">{done && over.size ? <><span aria-hidden="true">!</span> Còn {over.size} bước vượt quá 12; hãy bỏ bớt trước khi áp dụng</> : ''}</p>
             )}
             {done && people.length === 2 && <HolderQuestion people={people} person={person} ready={done && !applying} said={proposal} onPerson={answer} />}
-            {state.items.length > 0 && (
-              <>
-                <p id="reader-keys" className="reader-hint">Dùng ↑ ↓ để chuyển thẻ, Enter để xác nhận.</p>
-                <ol className="reader-list" aria-describedby="reader-keys">{state.items.map(cardOf)}</ol>
-              </>
+            {state.items.length > 1 && (
+              // Each card's description, so it is heard on focus; the list itself is never focused.
+              <p id={keysId} className="reader-keys">Phím tắt: mũi tên lên, xuống để chuyển thẻ; Tab để vào các nút của thẻ; Enter xác nhận, E sửa, Esc huỷ sửa, Delete bỏ.</p>
             )}
+            {state.items.length > 0 && <ol className="reader-list">{state.items.map(cardOf)}</ol>}
             {state.status === 'done' && !count && (
               <div className="reader-empty">
                 <p>{emptySentence({ unit, branch: branchOnly })}.</p>
