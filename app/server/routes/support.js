@@ -18,12 +18,14 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { HttpError } from '../forms.js'
+import { deskOnly } from '../guards.js'
+import { isGuest } from '../guests.js'
 import { TRACK_CODE, newTrackCode, cleanPhone, cleanConversation, publicStatus } from '../support.js'
 
 const enc = encodeURIComponent
 
 // Support requests (CONTEXT.md "Yêu cầu hỗ trợ"). The rows are the BFF's own: only app_service reaches the table.
-export default async function supportRoutes(app, { gw, bffToken, verifyUser, supportLimits: limits }) {
+export default async function supportRoutes(app, { gw, bffToken, verifyUser, supportLimits: limits, now = () => new Date() }) {
   // Sending needs no sign-in; a valid token only names the sender, a missing or bad one is an anonymous sender.
   async function senderOf(req) {
     if (!req.headers.authorization) return null
@@ -68,4 +70,26 @@ export default async function supportRoutes(app, { gw, bffToken, verifyUser, sup
     if (!row) throw new HttpError(404, 'Không tìm thấy yêu cầu hỗ trợ')
     return { ...publicStatus(row), wardName: await wardName(svc, row.ward_code) }
   })
+
+  // A desk sees its own ward and the requests nobody gave a ward to (no one else could take those); a desk with no ward, only the latter.
+  const inScope = (user) => (user.wardCode ? `or=(ward_code.eq.${enc(user.wardCode)},ward_code.is.null)` : 'ward_code=is.null')
+  const shape = (r) => ({ id: r.id, createdAt: r.created_at, status: r.status, wardCode: r.ward_code, conversation: r.conversation, phone: r.phone, requestId: r.request_id, acceptedBy: r.accepted_by, trial: isGuest(r.owner) })
+
+  app.get('/api/support-requests', deskOnly, async (req) => {
+    const rows = await gw(await bffToken(), `/data/support_requests?select=id,created_at,status,ward_code,conversation,phone,request_id,accepted_by,owner&${inScope(req.user)}&order=created_at.desc&limit=100`)
+    return rows.map(shape).sort((a, b) => (a.status === 'xong') - (b.status === 'xong')) // newest first, finished ones last (sort is stable)
+  })
+
+  // The conditional update decides who wins: two desks pressing at once cannot both match status=moi.
+  async function move(req, from, to, extra, conflict) {
+    if (!/^\d{1,15}$/.test(req.params.id)) throw new HttpError(404, 'Không tìm thấy yêu cầu hỗ trợ')
+    const svc = await bffToken()
+    const where = `id=eq.${req.params.id}&${inScope(req.user)}`
+    const changed = await gw(svc, `/data/support_requests?${where}&status=eq.${from}`, { method: 'PATCH', body: { status: to, ...extra }, prefer: 'return=representation' })
+    if (changed.length) return { ok: true }
+    if (!(await gw(svc, `/data/support_requests?${where}&select=status`)).length) throw new HttpError(404, 'Không tìm thấy yêu cầu hỗ trợ')
+    throw new HttpError(409, conflict)
+  }
+  app.post('/api/support-requests/:id/accept', deskOnly, (req) => move(req, 'moi', 'da-nhan', { accepted_at: now().toISOString(), accepted_by: req.user.username }, 'Đã có người nhận'))
+  app.post('/api/support-requests/:id/done', deskOnly, (req) => move(req, 'da-nhan', 'xong', { done_at: now().toISOString(), phone: null }, 'Yêu cầu chưa được nhận hoặc đã xong'))
 }

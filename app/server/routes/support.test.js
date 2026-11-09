@@ -23,26 +23,41 @@ import { HttpError } from '../forms.js'
 import { buildApp } from '../index.js'
 import { TRACK_CODE } from '../support.js'
 
-// An in-memory stand-in for the data gateway: only what these routes ask of it.
+// An in-memory stand-in for the data gateway: only what these routes ask of it, with PostgREST's eq, is.null and or filters.
 function fakeGateway({ ownRequests = [] } = {}) {
   const rows = []
   const calls = []
+  let nextId = 1
+  const matches = (row, params) => [...params].every(([key, value]) => {
+    if (['select', 'order', 'limit'].includes(key)) return true
+    const test = (col, cond) => (cond === 'is.null' ? row[col] == null : cond.startsWith('eq.') && String(row[col]) === cond.slice(3))
+    if (key === 'or') return value.slice(1, -1).split(',').some((part) => { const [col, ...cond] = part.split('.'); return test(col, cond.join('.')) })
+    return test(key, value)
+  })
   const gw = async (token, path, opts = {}) => {
     calls.push({ token, path, ...opts })
     if (path.startsWith('/data/areas')) return path.includes('code=eq.26740') ? [{ code: '26740', name: 'Phường Sài Gòn' }] : []
     if (path.startsWith('/data/requests?')) return ownRequests.filter((id) => path.includes(`id=eq.${id}&`))
-    if (path === '/data/support_requests' && opts.method === 'POST') { rows.push({ status: 'moi', created_at: '2026-11-09T10:00:00Z', accepted_at: null, done_at: null, ...opts.body }); return [] }
-    if (path.startsWith('/data/support_requests?track_code=eq.')) {
-      const code = decodeURIComponent(path.match(/track_code=eq\.([^&]*)/)[1])
-      return rows.filter((r) => r.track_code === code)
+    if (path === '/data/support_requests' && opts.method === 'POST') { rows.push({ id: nextId++, status: 'moi', created_at: '2026-11-09T10:00:00Z', accepted_at: null, done_at: null, accepted_by: null, ...opts.body }); return [] }
+    if (path.startsWith('/data/support_requests?')) {
+      const found = rows.filter((r) => matches(r, new URLSearchParams(path.split('?')[1])))
+      if (opts.method === 'PATCH') { found.forEach((r) => Object.assign(r, opts.body)); return opts.prefer === 'return=representation' ? found : [] }
+      return found
     }
     throw new Error(`unexpected ${path}`)
   }
   return { rows, calls, gw }
 }
 
+const USERS = {
+  'Bearer ok': { username: 'dan.an', token: 'citizen-token', roles: ['citizen'], wardCode: null },
+  'Bearer desk': { username: 'motcua.saigon', token: 'desk-token', roles: ['mot-cua'], wardCode: '26740' },
+  'Bearer desk-b': { username: 'motcua.saigon2', token: 'desk-token', roles: ['mot-cua'], wardCode: '26740' },
+  'Bearer desk-far': { username: 'motcua.xa', token: 'desk-token', roles: ['mot-cua'], wardCode: '25747' },
+  'Bearer desk-none': { username: 'motcua.khong', token: 'desk-token', roles: ['mot-cua'], wardCode: null },
+}
 const verifyUser = async (header) => {
-  if (header === 'Bearer ok') return { username: 'dan.an', token: 'citizen-token', roles: ['citizen'], wardCode: null }
+  if (USERS[header]) return USERS[header]
   throw new HttpError(401, 'Phiên đăng nhập không hợp lệ')
 }
 
@@ -127,5 +142,80 @@ test('looking a code up is rate limited', async () => {
   const codes = []
   for (let i = 0; i < 61; i++) codes.push((await a.instance.inject({ url: '/public/support/aaaaaaaaaaaaaaaa' })).statusCode)
   assert.equal(codes.at(-1), 429)
+  await a.instance.close()
+})
+
+// Staff side. Rows are put straight into the stand-in, as the BFF would have stored them.
+const row = (a, extra) => { a.rows.push({ id: a.rows.length + 1, track_code: `code${a.rows.length}`.padEnd(16, 'x'), owner: null, ward_code: '26740', conversation: 'Cần giúp', phone: '0912345678', request_id: null, status: 'moi', created_at: '2026-11-09T10:00:00Z', accepted_at: null, accepted_by: null, done_at: null, ...extra }) }
+const staff = (a, method, url, who) => a.instance.inject({ method, url, headers: { authorization: `Bearer ${who}` } })
+
+test('a citizen cannot list, take or close support requests', async () => {
+  const a = await app()
+  row(a)
+  for (const [method, url] of [['GET', '/api/support-requests'], ['POST', '/api/support-requests/1/accept'], ['POST', '/api/support-requests/1/done']]) {
+    assert.equal((await staff(a, method, url, 'ok')).statusCode, 403, url)
+  }
+  assert.equal(a.rows[0].status, 'moi')
+  await a.instance.close()
+})
+
+test('a desk sees its own ward and the requests without a ward, never another ward', async () => {
+  const a = await app()
+  row(a, { ward_code: '26740', conversation: 'của phường' })
+  row(a, { ward_code: null, conversation: 'chưa chọn phường' })
+  row(a, { ward_code: '25747', conversation: 'phường khác' })
+  row(a, { ward_code: '26740', owner: 'khach-ab12cd34', conversation: 'của khách', status: 'xong' })
+  const list = (await staff(a, 'GET', '/api/support-requests', 'desk')).json()
+  assert.deepEqual(list.map((r) => r.conversation), ['của phường', 'chưa chọn phường', 'của khách'], 'finished ones last')
+  assert.equal(list.find((r) => r.conversation === 'của khách').trial, true)
+  assert.equal(list[0].trial, false)
+  assert.deepEqual(Object.keys(list[0]).sort(), ['acceptedBy', 'conversation', 'createdAt', 'id', 'phone', 'requestId', 'status', 'trial', 'wardCode'])
+  const nowhere = (await staff(a, 'GET', '/api/support-requests', 'desk-none')).json()
+  assert.deepEqual(nowhere.map((r) => r.conversation), ['chưa chọn phường'], 'a desk with no ward sees only the unassigned')
+  await a.instance.close()
+})
+
+test('accepting moves moi to da-nhan once; the second try is 409', async () => {
+  const a = await app()
+  row(a)
+  const first = await staff(a, 'POST', '/api/support-requests/1/accept', 'desk')
+  assert.equal(first.statusCode, 200)
+  assert.deepEqual([a.rows[0].status, a.rows[0].accepted_by], ['da-nhan', 'motcua.saigon'])
+  assert.ok(a.rows[0].accepted_at)
+  const second = await staff(a, 'POST', '/api/support-requests/1/accept', 'desk-b')
+  assert.equal(second.statusCode, 409)
+  assert.equal(second.json().message, 'Đã có người nhận')
+  assert.equal(a.rows[0].accepted_by, 'motcua.saigon', 'the first desk keeps it')
+  await a.instance.close()
+})
+
+test('two desks accepting at the same moment: exactly one wins', async () => {
+  const a = await app()
+  row(a)
+  const results = await Promise.all([staff(a, 'POST', '/api/support-requests/1/accept', 'desk'), staff(a, 'POST', '/api/support-requests/1/accept', 'desk-b')])
+  assert.deepEqual(results.map((r) => r.statusCode).sort(), [200, 409])
+  await a.instance.close()
+})
+
+test('another ward, a missing id or a non-numeric id is 404', async () => {
+  const a = await app()
+  row(a, { ward_code: '25747' })
+  for (const [id, who] of [['1', 'desk'], ['99', 'desk'], ['1;drop', 'desk'], ['1', 'desk-none']]) {
+    assert.equal((await staff(a, 'POST', `/api/support-requests/${id}/accept`, who)).statusCode, 404, `${id} ${who}`)
+    assert.equal((await staff(a, 'POST', `/api/support-requests/${id}/done`, who)).statusCode, 404, `${id} ${who}`)
+  }
+  assert.equal(a.rows[0].status, 'moi')
+  await a.instance.close()
+})
+
+test('done needs an accepted request, then clears the phone number', async () => {
+  const a = await app()
+  row(a)
+  assert.equal((await staff(a, 'POST', '/api/support-requests/1/done', 'desk')).statusCode, 409, 'not taken yet')
+  await staff(a, 'POST', '/api/support-requests/1/accept', 'desk')
+  assert.equal((await staff(a, 'POST', '/api/support-requests/1/done', 'desk-b')).statusCode, 200, 'a desk of the same ward may close it')
+  assert.deepEqual([a.rows[0].status, a.rows[0].phone], ['xong', null])
+  assert.ok(a.rows[0].done_at)
+  assert.equal((await staff(a, 'POST', '/api/support-requests/1/done', 'desk')).statusCode, 409, 'already done')
   await a.instance.close()
 })
