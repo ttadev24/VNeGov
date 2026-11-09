@@ -1,0 +1,276 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+'use client'
+import { useEffect, useReducer, useRef, useState } from 'react'
+import { api, apiStream } from '../../../lib/api.js'
+import { READER_IDLE, docType, guessKind, keptFlow, readerHttpMessage, readerReducer, totalHours } from '../../../lib/reader.js'
+import SourceText from './SourceText.js'
+
+const MAX_BYTES = 10 * 1024 * 1024
+const KINDS = { flow: 'Quy trình', form: 'Tờ khai' }
+const UNIT = { flow: 'bước', form: 'trường' }
+const NOTHING = new Set()
+const SKELETONS = [1, 2, 3]
+const CUT = 'Kết nối bị ngắt trước khi đọc xong. Hãy thử lại.'
+const TABS = [['text', 'Văn bản'], ['result', 'Kết quả']]
+
+// Back to the drop phase; the shared reducer has no such event because only this screen needs it.
+const reduce = (state, event) => (event.t === 'idle' ? READER_IDLE : readerReducer(state, event))
+const hours = (n) => n.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
+const titleOf = (item) => (item.kind === 'step' ? item.value.ten : item.value.label)
+
+// The legal limit in hours comes from the server, which owns the working-day calendar.
+function useLimitHours(processingTime) {
+  const [limit, setLimit] = useState({ hours: null, error: null })
+  useEffect(() => {
+    let live = true
+    api('/designer/flow-check', { method: 'POST', body: { flow: [], processingTime } })
+      .then((r) => live && setLimit({ hours: r.limitHours ?? null, error: null }))
+      .catch((e) => live && setLimit({ hours: null, error: readerHttpMessage(e) }))
+    return () => { live = false }
+  }, [processingTime])
+  return limit
+}
+
+function HoursBar({ items, limit }) {
+  const total = totalHours(keptFlow(items, {}))
+  const over = limit.hours != null && total > limit.hours
+  const share = limit.hours ? Math.min(100, (total / limit.hours) * 100) : 0
+  const tone = over ? 'bad' : 'ok'
+  let sentence = `Tổng ${hours(total)} giờ`
+  if (limit.hours != null) sentence += ` trên ${hours(limit.hours)} giờ cho phép`
+  else sentence += limit.error ? `; chưa lấy được thời hạn: ${limit.error}` : '; thời hạn chưa quy ra giờ được'
+  return (
+    <div className="reader-rules" role="status" aria-live="polite">
+      <div className="reader-bar" data-tone={tone} aria-hidden="true"><span style={{ width: `${share}%` }} /></div>
+      <p className="reader-total">
+        <span>{sentence}</span>
+        {limit.hours != null && (
+          <span className="reader-chip" data-tone={tone}><span aria-hidden="true">{over ? '✕' : '✓'}</span> {over ? 'Quá hạn' : 'Đúng hạn'}</span>
+        )}
+      </p>
+    </div>
+  )
+}
+
+function Card({ item, number }) {
+  return (
+    <li className="reader-card" data-state="rest">
+      <span className="reader-num" aria-hidden="true">{number}</span>
+      <div className="reader-card-body">
+        <p className="reader-title"><span className="sr-only">{number}. </span>{titleOf(item)}</p>
+        <span className="reader-chip" data-tone="warn"><span aria-hidden="true">!</span> Do AI đọc</span>
+      </div>
+    </li>
+  )
+}
+
+function Drop({ kind, setKind, file, choose, error, onRead }) {
+  const picker = useRef(null)
+  const [over, setOver] = useState(false)
+  const open = () => picker.current.click()
+  const take = (list) => { if (list?.length) choose(list[0]) }
+  return (
+    <div className="reader-start">
+      <fieldset className="reader-kinds">
+        <legend>Tài liệu là</legend>
+        {Object.entries(KINDS).map(([id, label]) => (
+          <label key={id} className="card-choice">
+            <input type="radio" name="reader-kind" value={id} checked={kind === id} onChange={() => setKind(id)} /> {label}
+          </label>
+        ))}
+      </fieldset>
+      <div
+        className="reader-drop" data-over={over || undefined} tabIndex={0} aria-labelledby="reader-drop-say" aria-describedby="reader-drop-limit reader-drop-error"
+        onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open() } }}
+        onDragOver={(e) => { e.preventDefault(); setOver(true) }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false) }}
+        onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files) }}
+      >
+        <p id="reader-drop-say" className="reader-say">
+          {over ? 'Thả tệp để đọc' : file ? `Đã chọn: ${file.name}` : 'Kéo tệp quy trình hoặc tờ khai vào đây'}
+        </p>
+        <button type="button" className="secondary" onClick={open}>{file ? 'Chọn tệp khác' : 'Chọn tệp'}</button>
+        <p id="reader-drop-limit" className="reader-limit">PDF có lớp chữ hoặc Word .docx, tối đa 10 MB, 50 trang</p>
+        <input ref={picker} type="file" accept=".pdf,.docx" className="sr-only" tabIndex={-1} aria-hidden="true"
+          onChange={(e) => { take(e.target.files); e.target.value = '' }} />
+      </div>
+      <p id="reader-drop-error" className="reader-error" role="alert">{error}</p>
+      {file && <p><button type="button" className="primary" onClick={onRead}>Đọc {KINDS[kind].toLowerCase()}</button></p>}
+      <p className="reader-samples">
+        <a href="/mau/quy-trinh-khai-sinh-mau.pdf" download>Tải tài liệu mẫu: quy trình</a>
+        <a href="/mau/to-khai-khai-sinh-mau.pdf" download>Tải tài liệu mẫu: tờ khai</a>
+      </p>
+    </div>
+  )
+}
+
+function Tabs({ tab, setTab }) {
+  const move = (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+    e.preventDefault()
+    const next = tab === 'text' ? 'result' : 'text'
+    setTab(next)
+    e.currentTarget.querySelector(`#reader-tab-${next}`).focus()
+  }
+  return (
+    <div role="tablist" aria-label="Văn bản và kết quả" onKeyDown={move}>
+      {TABS.map(([id, label]) => (
+        <button key={id} id={`reader-tab-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls={`reader-pane-${id}`}
+          tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>{label}</button>
+      ))}
+    </div>
+  )
+}
+
+/** "Đọc từ tài liệu": drop a PDF or Word file, then watch its text and the items the AI reads from it stream in. */
+export default function DocReader({ kind: initialKind, code, context, onClose }) {
+  const [state, dispatch] = useReducer(reduce, READER_IDLE)
+  const [kind, setKind] = useState(initialKind)
+  const [readKind, setReadKind] = useState(initialKind)
+  const [file, setFile] = useState(null)
+  const [pickError, setPickError] = useState('')
+  const [tab, setTab] = useState('text')
+  const shownResult = useRef(false)
+  // Each reading gets a number; lines of a reading that was replaced or stopped are dropped.
+  const run = useRef({ id: 0, controller: null })
+  const limit = useLimitHours(context.processingTime)
+
+  const stop = () => {
+    run.current.id += 1
+    run.current.controller?.abort()
+    run.current.controller = null
+  }
+  useEffect(() => stop, [])
+
+  // The narrow layout moves to the results once, when the first card arrives, and never again by itself.
+  useEffect(() => {
+    if (state.items.length && !shownResult.current) {
+      shownResult.current = true
+      setTab('result')
+    }
+  }, [state.items.length])
+
+  function choose(next) {
+    if (!docType(next)) return setPickError('Chỉ nhận tệp PDF hoặc Word (.docx)')
+    if (next.size > MAX_BYTES) return setPickError(readerHttpMessage({ status: 413 }))
+    setPickError('')
+    dispatch({ t: 'idle' })
+    setFile(next)
+    setKind(guessKind(next.name))
+  }
+
+  async function read() {
+    stop()
+    const id = run.current.id
+    const controller = new AbortController()
+    run.current.controller = controller
+    const live = () => run.current.id === id
+    const send = (event) => { if (live()) dispatch(event) }
+    shownResult.current = false
+    setTab('text')
+    setReadKind(kind)
+    send({ t: 'start', name: file.name })
+    let ended = false
+    try {
+      await apiStream(`/designer/services/${encodeURIComponent(code)}/readings?kind=${kind}`, {
+        body: file, headers: { 'Content-Type': docType(file), 'X-File-Name': encodeURI(file.name) }, signal: controller.signal,
+      }, (event) => {
+        if (event.t === 'done' || event.t === 'error') ended = true
+        send(event)
+      })
+      if (!ended) send({ t: 'error', code: 'cut', message: CUT })
+    } catch (err) {
+      // Our own abort: the screen was closed or a new reading replaced this one, so there is nothing to show.
+      if (!live() || err.name === 'AbortError') return
+      send({ t: 'error', code: 'http', message: readerHttpMessage(err) })
+    } finally {
+      if (live()) run.current.controller = null
+    }
+  }
+
+  function again() {
+    stop()
+    dispatch({ t: 'idle' })
+    setFile(null)
+    setPickError('')
+  }
+  const close = () => { stop(); onClose() }
+
+  const dropping = state.status === 'idle' || (state.status === 'error' && !state.id)
+  const unit = UNIT[readKind]
+  const count = state.items.length
+
+  return (
+    <section className="reader" aria-labelledby="reader-title">
+      <div className="reader-head">
+        <h4 id="reader-title">Đọc từ tài liệu</h4>
+        <button type="button" className="link" onClick={close}>Đóng</button>
+      </div>
+      {dropping ? (
+        <Drop kind={kind} setKind={setKind} file={file} choose={choose} error={pickError || state.error?.message || ''} onRead={read} />
+      ) : (
+        <div className="reader-split" data-tab={tab}>
+          <Tabs tab={tab} setTab={setTab} />
+          <div id="reader-pane-text" className="reader-pane" data-pane="text" role="region" aria-label="Văn bản gốc">
+            {state.lines.length
+              ? <SourceText lines={state.lines} lit={NOTHING} tone={null} selectedLine={null} onPick={() => {}} />
+              : <p className="reader-wait">Đang lấy chữ từ {state.name}…</p>}
+          </div>
+          <div id="reader-pane-result" className="reader-pane" data-pane="result" role="region" aria-label="Kết quả AI đọc">
+            {state.status !== 'error' && (
+              <p className="reader-strip" role="status" aria-live="polite" data-done={state.status === 'done' || undefined}>
+                {state.status === 'done'
+                  ? <><span aria-hidden="true">✓</span> Đã đọc xong {count} {unit}</>
+                  : <><span className="reader-dot" aria-hidden="true" /> AI đang đọc…{count > 0 && <span className="reader-count">Đã đọc {count} {unit}</span>}</>}
+              </p>
+            )}
+            {state.status === 'error' && (
+              <div className="error" role="alert">
+                <p>{state.error.message}</p>
+                <p className="choices">
+                  <button type="button" className="secondary" onClick={read}>Thử lại</button>
+                  <button type="button" className="link" onClick={again}>Chọn tệp khác</button>
+                </p>
+              </div>
+            )}
+            {state.status === 'reading' && !count && (
+              <ol className="reader-list" aria-hidden="true">
+                {SKELETONS.map((n) => <li key={n} className="reader-card" data-state="loading" />)}
+              </ol>
+            )}
+            {count > 0 && (
+              <ol className="reader-list">
+                {state.items.map((item, i) => <Card key={item.key} item={item} number={i + 1} />)}
+              </ol>
+            )}
+            {state.status === 'done' && !count && (
+              <div className="reader-empty">
+                <p>AI không tìm thấy {unit} nào trong tài liệu này.</p>
+                <button type="button" className="secondary" onClick={again}>Thử tệp khác</button>
+              </div>
+            )}
+            {readKind === 'flow' && count > 0 && <HoursBar items={state.items} limit={limit} />}
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}

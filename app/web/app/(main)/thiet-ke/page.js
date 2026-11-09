@@ -23,6 +23,7 @@ import Sortable from 'sortablejs'
 import { kc, api, login } from '../../../lib/api.js'
 import { ROLES, fmtDate, moved, withCertificate, domainOf } from '../../../lib/helpers.js'
 import { useBusy } from '../../../lib/useBusy.js'
+import DocReader from './DocReader.js'
 
 const STATUS = { 'xuat-ban': 'Đã xuất bản', nhap: 'Bản nháp' }
 const TYPES = { text: 'Văn bản', number: 'Số', date: 'Ngày', choice: 'Lựa chọn', file: 'Tệp đính kèm' }
@@ -144,11 +145,34 @@ function DocumentList({ s, locked, offer, move, remove, patch, add }) {
   )
 }
 
+const CODE = /^[a-z0-9.-]{3,40}$/
+
+// The reading is filed under the procedure code, so it waits until the code is valid.
+function ReadFrom({ kind, s, open, setOpen }) {
+  if (open === kind) {
+    const flow = s['x:flow'] ?? []
+    const context = {
+      processingTime: s.processingTime, xacMinh: s['x:xacMinh'] ?? null, fields: s['x:fields'],
+      issuesCertificate: s['x:issuesCertificate'] === true, stepCodes: flow.map((step) => step.ma), steps: flow,
+    }
+    return <DocReader kind={kind} code={s.identifier} context={context} onClose={() => setOpen(null)} />
+  }
+  const ready = CODE.test(s.identifier)
+  return (
+    <p className="read-from">
+      <button type="button" className="secondary" disabled={!ready || open !== null} aria-describedby={ready ? undefined : `read-from-${kind}`}
+        onClick={() => setOpen(kind)}>Đọc từ tài liệu</button>
+      {!ready && <small id={`read-from-${kind}`} className="comment">Nhập mã thủ tục trước khi đọc tài liệu</small>}
+    </p>
+  )
+}
+
 // The deadline in hours comes from the server for the saved version, so an unsaved change of deadline is compared after saving.
-function FlowList({ flow, deadlineHours, deadlineChanged, setHours }) {
+function FlowList({ flow, deadlineHours, deadlineChanged, setHours, reader }) {
   if (!flow) return (
     <fieldset>
       <legend>Luồng xử lý</legend>
+      {reader}
       <p className="comment">Lưu nháp để có các bước xử lý chia theo thời hạn giải quyết.</p>
     </fieldset>
   )
@@ -157,6 +181,7 @@ function FlowList({ flow, deadlineHours, deadlineChanged, setHours }) {
   return (
     <fieldset>
       <legend>Luồng xử lý</legend>
+      {reader}
       <div className="grid">
         {flow.map((step, i) => (
           <div key={i} className="field">
@@ -174,7 +199,7 @@ function FlowList({ flow, deadlineHours, deadlineChanged, setHours }) {
   )
 }
 
-function FieldList({ s, setS, move, remove, patch, add }) {
+function FieldList({ s, setS, move, remove, patch, add, reader }) {
   const list = useSortable(move)
   const certificate = s['x:issuesCertificate'] === true
   // Applied when the box is left, not on every key, so a space typed inside an option is not trimmed away.
@@ -191,6 +216,7 @@ function FieldList({ s, setS, move, remove, patch, add }) {
   return (
     <fieldset>
       <legend>Thông tin người dân khai</legend>
+      {reader}
       <label className="check"><input type="checkbox" checked={certificate} onChange={(e) => { const on = e.target.checked; setS((cur) => withCertificate(cur, on)) }} /> Cấp giấy có mã QR (thêm trường họ tên và ngày sinh người được cấp)</label>
       {certificate && (
         <div className="field narrow">
@@ -247,6 +273,7 @@ export default function DesignerPage() {
   const [query, setQuery] = useState('')
   const [found, setFound] = useState([])
   const [articleLabels, setArticleLabels] = useState(new Map())
+  const [reading, setReading] = useState(null) // 'flow' | 'form': which list the document reader is open in
   const { busy, error, run: track } = useBusy((e) => setErrors(e.errors ?? []))
 
   const dirty = !!s && JSON.stringify(s) !== saved
@@ -291,6 +318,7 @@ export default function DesignerPage() {
     setErrors([])
     setQuery('')
     setFound([])
+    setReading(null)
     if (!articleLabels.size) rememberArticles(await api('/designer/articles'))
   })
 
@@ -345,6 +373,7 @@ export default function DesignerPage() {
     setS(null)
     setErrors([])
     setAsking(null)
+    setReading(null)
   }
   const back = () => (dirty ? setAsking('discard') : close())
 
@@ -434,9 +463,11 @@ export default function DesignerPage() {
               {lockNote('x:jurisdiction', 'd-place')}
 
               <DocumentList s={s} locked={locked.has('documentsRequired')} offer={offer('documentsRequired')} {...listActions('documentsRequired')} add={() => changeList('documentsRequired', (list) => [...list, { name: '', required: true }])} />
-              <FieldList s={s} setS={setS} {...listActions('x:fields')} add={() => changeList('x:fields', (list) => [...list, { id: '', label: '', type: 'text', required: true }])} />
+              <FieldList s={s} setS={setS} {...listActions('x:fields')} add={() => changeList('x:fields', (list) => [...list, { id: '', label: '', type: 'text', required: true }])}
+                reader={<ReadFrom kind="form" s={s} open={reading} setOpen={setReading} />} />
               <FlowList flow={s['x:flow']} deadlineHours={row?.deadlineHours ?? null} deadlineChanged={!!saved && s.processingTime !== JSON.parse(saved).processingTime}
-                setHours={(i, hours) => changeList('x:flow', (flow) => flow.map((step, j) => (j === i ? { ...step, so_gio: hours } : step)))} />
+                setHours={(i, hours) => changeList('x:flow', (flow) => flow.map((step, j) => (j === i ? { ...step, so_gio: hours } : step)))}
+                reader={<ReadFrom kind="flow" s={s} open={reading} setOpen={setReading} />} />
 
               <fieldset>
                 <legend>Căn cứ pháp lý</legend>
