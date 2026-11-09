@@ -46,7 +46,7 @@ Thiết kế đầy đủ: [docs/design/2026-11-09-ai-doc-pdf-design.md](../desi
 
 ## Hệ quả
 
-- Hai thư viện chạy trong ảnh `app` (Node 22 Alpine); mọi việc rút chữ nằm trong worker để một tệp hỏng hay độc không kéo sập máy chủ.
+- Hai thư viện chạy trong ảnh `app` (Node 22 Alpine); mọi việc rút chữ nằm trong worker có giới hạn thời gian (10 giây) và trần bộ nhớ do tiến trình chính theo dõi (`READER_MAX_MEMORY_MB`, mặc định 768), nên một tệp hỏng hay độc bị dừng thay vì kéo sập máy chủ. Giới hạn này đo trên toàn tiến trình, không phải riêng worker; muốn chặn cứng cần giới hạn bộ nhớ ở mức container.
 - Kích thước ảnh `app` (theo `docker image ls`, bản `linux/amd64`) tăng từ 321 MB lên 426 MB (+105 MB). Ảnh trước dựng ngày 2026-11-09 trước commit thêm hai thư viện; ảnh sau dựng bằng `docker compose build app` khi đã có mã rút chữ. Đo bằng `du` trong ảnh sau: `pdfjs-dist` 37,6 MB, `@napi-rs/canvas` cùng bản nhị phân `canvas-linux-x64-musl` 31,8 MB, `mammoth` 2,0 MB. `@napi-rs/canvas` là phụ thuộc tuỳ chọn của `pdfjs-dist` nên `npm ci` vẫn cài; `pdfjs-dist` nạp nó khi khởi động để bù `DOMMatrix` và `Path2D` cho việc vẽ trang. Đã thử chặn gói này: 4 tệp PDF cho chữ giống hệt (cùng sha256), cái giá duy nhất là 3 dòng cảnh báo trên stderr mỗi lần đọc, lúc nạp thư viện. Vậy 31,8 MB này không cần cho việc rút chữ, nhưng bỏ nó phải sửa `app/Dockerfile` và cần nhóm quyết định.
 - Chữ trong tài liệu là dữ liệu không đáng tin: tên bước và nhãn trường được kiểm biểu thức trước khi vào BPMN.
 - Số đo: xem mục này sau khi chạy `eval-reader.sh`.
