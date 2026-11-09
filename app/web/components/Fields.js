@@ -22,7 +22,7 @@ import { uploadFile } from '../lib/api.js'
 
 const inputType = (f) => ({ long: 'number', date: 'date' })[f.type] ?? 'text'
 // A number box hands back a number when it can, as the form and the server have always received it.
-const typed = (f, text) => (f.type === 'long' && !Number.isNaN(parseFloat(text)) ? parseFloat(text) : text)
+export const typed = (f, text) => (f.type === 'long' && !Number.isNaN(parseFloat(text)) ? parseFloat(text) : text)
 
 /** The writable fields of a form; setValues takes an updater, like a useState setter. */
 export default function Fields({ fields, fileFields = [], values, setValues }) {

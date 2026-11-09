@@ -624,3 +624,14 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .step-choices { display: grid; gap: 1rem; }
 .step-choices button { justify-content: flex-start; text-align: left; padding: 0.8rem 1.25rem; }
 .basis summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.file-pick { cursor: pointer; text-align: center; }
+.file-pick:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.step-input { width: 100%; min-height: 56px; padding: 0.6rem 1rem; font-size: 1.25rem; border: 2px solid var(--ink-200); border-radius: var(--radius-card); background: var(--surface); }
+.step-input:focus { border-color: var(--brand); outline: 3px solid var(--focus); outline-offset: 2px; }
+.listen { display: inline-flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.review { display: grid; gap: 0.75rem; margin: 0; }
+.review > div { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 1rem; align-items: center; padding: 0.9rem 1rem; background: var(--surface); border: 2px solid var(--ink-100); border-radius: var(--radius-card); }
+.review dt { grid-column: 1; font-size: 0.95rem; color: var(--ink-soft); font-weight: 600; }
+.review dd { grid-column: 1; margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.review button { grid-column: 2; grid-row: 1 / span 2; }

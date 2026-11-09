@@ -25,6 +25,8 @@ import { readIntent, saveIntent, clearIntent } from '../../../lib/intent.js'
 import { mergeDraft, domainOf, guestPrefill } from '../../../lib/helpers.js'
 import { becomeGuest, isGuest } from '../../../lib/guest.js'
 import { setSupportContext } from '../../../lib/support.js'
+import { useElderlyMode } from '../../../components/ElderlyContext.js'
+import FilingFlow from '../../../components/elderly/FilingFlow.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import Fields from '../../../components/Fields.js'
 
@@ -33,6 +35,8 @@ const days = (iso) => /^P(\d+)D$/.exec(iso ?? '')?.[1]
 
 export default function ServicesPage() {
   const router = useRouter()
+  const elderly = useElderlyMode()
+  const [sent, setSent] = useState(false) // the older-user flow stays on its "sent" screen instead of leaving for /ho-so
   const [services, setServices] = useState([])
   const [areas, setAreas] = useState([])
   const [selected, setSelected] = useState(null)
@@ -90,11 +94,12 @@ export default function ServicesPage() {
   const tryAsGuest = (service) => run('Đang tạo phiên khách…', () => becomeGuest(() => { if (service) saveIntent(intentFor(service)) }))
 
   const submit = (e) => {
-    e.preventDefault()
+    e?.preventDefault()
     return run('Đang gửi hồ sơ…', async () => {
       await api('/requests', { method: 'POST', body: { serviceCode: selected.code, wardCode, values } })
       clearIntent()
-      router.push('/ho-so')
+      if (elderly) setSent(true)
+      else router.push('/ho-so')
     })
   }
 
@@ -110,6 +115,13 @@ export default function ServicesPage() {
       if (wanted) await open(wanted, intent)
     })
   }, [])
+
+  if (elderly) {
+    return (
+      <FilingFlow f={{ authenticated: kc.authenticated, services, selected, setSelected, values, setValues, wardCode, setWardCode, areas, story, setStory, note, busy, error,
+        run, choose, signIn, draft, submit, sent, fee, days }} />
+    )
+  }
 
   return (
     <section aria-labelledby="h-services">
