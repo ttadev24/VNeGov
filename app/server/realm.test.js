@@ -19,12 +19,15 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 
-const realm = (name) => JSON.parse(readFileSync(new URL(`../../platform/keycloak/${name}`, import.meta.url), 'utf8'))
+const KC = new URL('../../platform/keycloak/', import.meta.url)
+const realm = (name) => JSON.parse(readFileSync(new URL(name, KC), 'utf8'))
+// The app image holds only app/: these repo-level checks run from a checkout (CI, `npm test` in app/), not inside the image build.
+const skip = !existsSync(new URL('realm-vnegov.json', KC))
 
 for (const file of ['realm-vnegov.json', 'realm-dong-nai.json']) {
-  test(`${file}: vnegov-guest is a service account that only manages users`, () => {
+  test(`${file}: vnegov-guest is a service account that only manages users`, { skip }, () => {
     const r = realm(file)
     const guest = r.clients.find((c) => c.clientId === 'vnegov-guest')
     assert.ok(guest, 'client vnegov-guest')
@@ -35,7 +38,7 @@ for (const file of ['realm-vnegov.json', 'realm-dong-nai.json']) {
     assert.ok(!r.users.some((u) => u.serviceAccountClientId === 'vnegov-bff' && u.clientRoles?.['realm-management']), 'vnegov-bff gains no admin role')
   })
 
-  test(`${file}: the user profile keeps attributes it does not declare, such as expires_at`, () => {
+  test(`${file}: the user profile keeps attributes it does not declare, such as expires_at`, { skip }, () => {
     const [profile] = realm(file).components['org.keycloak.userprofile.UserProfileProvider']
     const config = JSON.parse(profile.config['kc.user.profile.config'][0])
     assert.equal(config.unmanagedAttributePolicy, 'ADMIN_EDIT')
