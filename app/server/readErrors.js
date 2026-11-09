@@ -1,0 +1,52 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { BUSY_MESSAGE } from './llmQueue.js'
+
+const SHORTER = 'Hãy chỉ giữ phần quy trình hoặc tờ khai rồi thử lại.'
+
+const MESSAGES = {
+  'no-text': () => 'Tệp không có lớp chữ (có thể là ảnh chụp hoặc bản quét). Hãy dùng bản PDF có thể chọn chữ, hoặc tệp Word.',
+  encrypted: () => 'Tệp PDF có mật khẩu. Hãy gỡ mật khẩu (lưu lại bản không khoá) rồi tải lên lại.',
+  'bad-file': () => 'Không đọc được tệp này; tệp có thể bị hỏng hoặc không đúng định dạng PDF/Word.',
+  'too-many-pages': ({ pages, max }) => `Tài liệu có ${pages} trang, quá giới hạn ${max} trang. Hãy tách phần quy trình hoặc tờ khai ra tệp riêng.`,
+  timeout: ({ seconds }) => `Rút chữ quá ${seconds} giây. Hãy tách tài liệu thành tệp nhỏ hơn.`,
+  // Ollama reports an overflow without a character count, so that case gets the sentence without numbers.
+  'too-long': ({ chars, max }) => chars === undefined
+    ? `Văn bản quá dài để AI đọc một lần. ${SHORTER}`
+    : `Văn bản quá dài để AI đọc một lần (${chars} ký tự, tối đa ${max}). ${SHORTER}`,
+  busy: () => BUSY_MESSAGE,
+  'ai-unavailable': () => 'Máy AI đang không chạy hoặc không trả lời. Chữ của tài liệu vẫn ở bên trái; thử lại sau ít phút.',
+  'ai-timeout': ({ seconds }) => `AI đọc quá ${seconds} giây nên đã dừng. Thử lại, hoặc dùng tài liệu ngắn hơn.`,
+  'reader-failed': () => 'AI chưa đọc được tài liệu này (trả lời sai dạng hai lần). Thử lại, hoặc nhập bằng tay.',
+}
+
+export function readMessage(code, params = {}) {
+  if (!Object.hasOwn(MESSAGES, code)) throw new Error(`Unknown read error code: ${code}`)
+  return MESSAGES[code](params)
+}
+
+export class ReadError extends Error {
+  constructor(code, params = {}) {
+    super(readMessage(code, params))
+    this.name = 'ReadError'
+    this.code = code
+    this.params = params
+  }
+}

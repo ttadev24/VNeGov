@@ -47,6 +47,6 @@ Thiết kế đầy đủ: [docs/design/2026-11-09-ai-doc-pdf-design.md](../desi
 ## Hệ quả
 
 - Hai thư viện chạy trong ảnh `app` (Node 22 Alpine); mọi việc rút chữ nằm trong worker để một tệp hỏng hay độc không kéo sập máy chủ.
-- Kích thước ảnh `app` tăng: số đo ghi ở Task 3 sau khi có mã dùng thư viện.
+- Kích thước ảnh `app` (theo `docker image ls`, bản `linux/amd64`) tăng từ 321 MB lên 426 MB (+105 MB). Ảnh trước dựng ngày 2026-11-09 trước commit thêm hai thư viện; ảnh sau dựng bằng `docker compose build app` khi đã có mã rút chữ. Đo bằng `du` trong ảnh sau: `pdfjs-dist` 37,6 MB, `@napi-rs/canvas` cùng bản nhị phân `canvas-linux-x64-musl` 31,8 MB, `mammoth` 2,0 MB. `@napi-rs/canvas` là phụ thuộc tuỳ chọn của `pdfjs-dist` nên `npm ci` vẫn cài; `pdfjs-dist` nạp nó khi khởi động để bù `DOMMatrix` và `Path2D` cho việc vẽ trang. Chưa thử việc rút chữ khi thiếu gói này.
 - Chữ trong tài liệu là dữ liệu không đáng tin: tên bước và nhãn trường được kiểm biểu thức trước khi vào BPMN.
 - Số đo: xem mục này sau khi chạy `eval-reader.sh`.
