@@ -32,7 +32,8 @@ test('flowOf takes the service flow, or the default spine from its processing ti
   assert.deepEqual(flowOf({ processingTime: 'P1D' }).buoc.map((s) => s.so_gio), [2, 3.5, 2])
   assert.equal(flowOf({ processingTime: 'P1D' }).xacMinh, null)
   const own = [{ ma: 'tiep-nhan', so_gio: 1 }]
-  assert.deepEqual(flowOf({ 'x:flow': own, 'x:xacMinh': { vai: 'cong-chuc', so_gio: 4 }, processingTime: 'P1D' }), { buoc: own, xacMinh: { vai: 'cong-chuc', so_gio: 4 } })
+  const branch = { vai: 'cong-chuc', so_gio: 4, buoc: 'tham-tra' }
+  assert.deepEqual(flowOf({ 'x:flow': own, 'x:xacMinh': branch, processingTime: 'P1D' }), { buoc: own, xacMinh: branch })
 })
 
 test('initialDeadline adds all step hours as working hours', () => {

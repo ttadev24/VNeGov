@@ -76,10 +76,10 @@ Bấm **Thêm trường** cho từng ô của tờ khai, kéo để đổi thứ
 1. Tab **Thủ tục** (không cần đăng nhập): thủ tục mới có trong danh mục.
 2. Mở `http://localhost:8000/id/service/<mã>`: trang dữ liệu liên kết của thủ tục, `legislation` trỏ tới từng Điều đã chọn. JSON-LD: `curl -H 'Accept: application/ld+json' http://localhost:8000/id/service/<mã>`.
 3. Tab **Hỏi đáp**: hỏi "Chứng thực chữ ký mất phí bao nhiêu?". Câu trả lời trích thủ tục mới hoặc TT 226/2016 Điều 4, và có nút **Tạo hồ sơ** khi thủ tục được trích.
-4. Đăng nhập `dan.an`, **Tạo hồ sơ**, chọn phường nộp (thủ tục `bat-ky`), gửi; đăng nhập ba vai của phường đó (`motcua.saigon`, `congchuc.saigon`, `lanhdao.saigon` cho Phường Sài Gòn) để đi hết luồng: hồ sơ hiện ở hàng việc của từng vai theo thứ tự tiếp nhận, thẩm định (cùng ghi chú AI), ký, kèm đồng hồ hạn.
+4. Đăng nhập `dan.an`, **Tạo hồ sơ**, chọn phường nộp (thủ tục `bat-ky`), gửi; đăng nhập ba vai của phường đó (`motcua.saigon`, `congchuc.saigon`, `lanhdao.saigon` cho Phường Sài Gòn) để đi hết luồng: hồ sơ hiện ở hàng việc của từng vai theo thứ tự các bước của luồng (mặc định tiếp nhận, thẩm định cùng ghi chú AI, ký), kèm đồng hồ hạn.
 
 ## Giới hạn
 
-- Luồng là ba bước cố định theo vai (tiếp nhận, thẩm định, ký) cùng nhánh xác minh tuỳ chọn và bước trả kết quả; luồng khác (liên thông nhiều cơ quan) phải sửa `toBpmn` trong `app/server/designer.js`, tức sửa mã ([ADR 0010](../adr/0010-thiet-ke-thu-tuc.md)).
+- Thủ tục mới nhận luồng mặc định ba bước (tiếp nhận, thẩm định, ký). Trình thiết kế hiện đủ các bước của luồng và chỉ sửa số giờ; khi lưu, luồng và nhánh xác minh được giữ nguyên. Luồng từ 3 đến 12 bước khai báo trong `x:flow` của tệp thủ tục hoặc `buoc` của `luong.yaml`, chưa thêm, xoá hay đổi thứ tự bước được trên giao diện; luật hợp lệ của luồng ở README, mục Luồng từ 3 đến 12 bước. Bước song song hay nhiều nhánh phải sửa `toBpmn` trong `app/server/designer.js`, tức sửa mã ([ADR 0010](../adr/0010-thiet-ke-thu-tuc.md)).
 - Thêm một văn bản hoặc Điều mới vào kho là thêm vào `app/data/laws/` (chép nguyên văn từ nguồn chính thức, ghi `sourceUrl` và `checkedAt`) rồi khởi động lại ứng dụng; trình thiết kế không nhập điều luật.
 - Mỗi lần xuất bản nội dung khác tạo một phiên bản quy trình mới trong Flowable; hồ sơ đang chạy giữ phiên bản cũ.

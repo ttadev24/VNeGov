@@ -382,11 +382,11 @@ task_of() { # user pid key: waits up to 3 minutes, past the 2-minute AI timer, f
     sleep 2
   done
 }
-receive() { send "$DONG_NAI" "$(token 8280 motcua.dongnai dong-nai)" "/tasks/$(task_of motcua.dongnai "$1" tiep-nhan)" '{"decision":"tiep-nhan"}'; } # pid
+receive() { send "$DONG_NAI" "$(token 8280 motcua.dongnai dong-nai)" "/tasks/$(task_of motcua.dongnai "$1" tiep-nhan)" '{"decision":"chuyen-tiep"}'; } # pid
 # The appraiser sends the request on and the leader signs it: prints both statuses.
 approve() { # pid appraisal-task
   local appraised
-  appraised=$(send "$DONG_NAI" "$(token 8280 congchuc.dongnai dong-nai)" "/tasks/$2" '{"decision":"chuyen-ky"}')
+  appraised=$(send "$DONG_NAI" "$(token 8280 congchuc.dongnai dong-nai)" "/tasks/$2" '{"decision":"chuyen-tiep"}')
   echo "$appraised $(send "$DONG_NAI" "$(token 8280 lanhdao.dongnai dong-nai)" "/tasks/$(task_of lanhdao.dongnai "$1" ky)" '{"decision":"duyet"}')"
 }
 flow_hours() { sql dong-nai "select string_agg(s->>'so_gio', ' ' order by n) from api.services, jsonb_array_elements(jsonld->'x:flow') with ordinality as f(s, n) where code = '2.000815'"; }
@@ -534,8 +534,10 @@ hcm_task() { # user pid key: waits up to 3 minutes for this task of the request
     sleep 2
   done
 }
-check "TP.HCM: the front desk receives the request" 200 "$(send "$HCM" "$(token 8180 motcua.saigon hcm)" "/tasks/$(hcm_task motcua.saigon "$cpid" tiep-nhan)" '{"decision":"tiep-nhan"}')"
-check "TP.HCM: the appraiser sends it to be signed" 200 "$(send "$HCM" "$(token 8180 congchuc.saigon hcm)" "/tasks/$(hcm_task congchuc.saigon "$cpid" tham-dinh)" '{"decision":"chuyen-ky"}')"
+hcm_forward() { send "$HCM" "$(token 8180 "$1" hcm)" "/tasks/$(hcm_task "$1" "$cpid" "$2")" '{"decision":"chuyen-tiep"}'; } # user step
+# The seeded 1.004873 runs five steps (app/data/services/1.004873.jsonld).
+check "TP.HCM: the front desk receives the request" 200 "$(hcm_forward motcua.saigon nhan-ho-so)"
+check "TP.HCM: the clerks pass it to be signed" "200 200 200" "$(hcm_forward congchuc.saigon kiem-tra) $(hcm_forward congchuc.saigon tham-dinh) $(hcm_forward congchuc.saigon trinh-ky)"
 check "TP.HCM: the leader signs it" 200 "$(send "$HCM" "$(token 8180 lanhdao.saigon hcm)" "/tasks/$(hcm_task lanhdao.saigon "$cpid" ky)" '{"decision":"duyet"}')"
 cdoc=""
 for _ in $(seq 30); do

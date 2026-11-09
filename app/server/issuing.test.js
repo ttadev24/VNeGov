@@ -48,7 +48,7 @@ test('a retry after a committed issue returns the existing document without issu
 })
 
 const SERVICE = { name: 'Cấp Giấy xác nhận tình trạng hôn nhân', jsonld: { identifier: '1.004873', 'x:issuesCertificate': true, 'x:certificateValidityMonths': 6 } }
-const vars = { serviceCode: '1.004873', wardCode: '26740', holderName: 'Nguyễn Thị Ánh Tuyết', holderBirthDate: '1990-05-01T00:00:00Z', ky_by: 'lanhdao.saigon', initiator: 'dan.an' }
+const vars = { serviceCode: '1.004873', wardCode: '26740', holderName: 'Nguyễn Thị Ánh Tuyết', holderBirthDate: '1990-05-01T00:00:00Z', signed_by: 'lanhdao.saigon', initiator: 'dan.an' }
 
 test('expiry uses certificateValidityMonths', () => {
   const at = (iso, months) => formatDate(certificateExpiry(new Date(iso), months))
@@ -92,10 +92,16 @@ test('issue resolves service and ward from the database and seals the holder fac
 
 test('issue signs the rendered file and seals the hash of the signed bytes', { skip }, async () => {
   const io = fakeIo()
-  await issue(job, { ...vars, ky_by_name: 'Phạm Hoa', ky_by_title: 'Chủ tịch' }, io)
+  await issue(job, { ...vars, signed_by_name: 'Phạm Hoa', signed_by_title: 'Chủ tịch' }, io)
   assert.deepEqual(io.calls.signed.approver, { username: 'lanhdao.saigon', name: 'Phạm Hoa', title: 'Chủ tịch' })
   assert.deepEqual(io.calls.signed.ward, { code: '26740', name: 'Phường Sài Gòn' })
   assert.equal(io.calls.rpc.pdf_sha256.length, 64)
+})
+
+test('a signer without a name signs as the username, and a step key never names the signer', { skip }, async () => {
+  const io = fakeIo()
+  await issue(job, { ...vars, signed_by_title: '', ky_by_name: 'Người khác', ky_by_title: 'Chủ tịch' }, io)
+  assert.deepEqual(io.calls.signed.approver, { username: 'lanhdao.saigon', name: 'lanhdao.saigon', title: null })
 })
 
 test('issue refuses to produce an unsigned certificate', { skip }, async () => {
@@ -113,7 +119,8 @@ test('issue refuses a service without a certificate, a missing ward or a missing
   await assert.rejects(issue(job, vars, fakeIo({ service: null })), /service/)
   await assert.rejects(issue(job, vars, fakeIo({ service: { name: 'x', jsonld: { identifier: '9.9', 'x:certificateValidityMonths': 6 } } })), /certificate/)
   await assert.rejects(issue(job, vars, fakeIo({ ward: null })), /ward/)
-  await assert.rejects(issue(job, { ...vars, ky_by: undefined }, fakeIo()), /approver/)
+  // The signing step can have any code, so a step's own <code>_by never stands in for the signer.
+  await assert.rejects(issue(job, { ...vars, signed_by: undefined, ky_by: 'lanhdao.saigon' }, fakeIo()), /approver \(signed_by\) is missing/)
   await assert.rejects(issue(job, { ...vars, initiator: undefined }, fakeIo()), /initiator/)
   await assert.rejects(issue(job, { ...vars, holderBirthDate: '' }, fakeIo()), /birth/)
 })

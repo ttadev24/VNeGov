@@ -125,6 +125,13 @@ def wait_task(user, pid, key, timeout=330):
     raise SeedError(f'hồ sơ {pid} không tới bước {key} sau {timeout} giây')
 
 
+def flow_of(pid):
+    status, var = http('GET', f'{GW}/workflow/runtime/process-instances/{pid}/variables/flow', headers={'Authorization': f'Bearer {bff_token()}'})
+    if status != 200:
+        raise SeedError(f'không đọc được luồng của {pid} (HTTP {status})')
+    return json.loads(var['value'])
+
+
 def decide(user, task, decision, comment=None, **extra):
     body = {'decision': decision, **({'comment': comment} if comment else {}), **extra}
     api(user, 'POST', f'/tasks/{task}', body)
@@ -220,43 +227,60 @@ def run_case(i, case):
         if clock:
             apply_clock(pid, clock)
         print(f'ok   {label}', flush=True)
+
+    # Each procedure has its own steps (3 to 12): the case walks the flow the BFF stored on it. `end` names a stage:
+    # tiep-nhan = the first step, tham-dinh = the first clerk step, ky = the signing step, tra-ket-qua = the hand-over.
+    flow = flow_of(pid)
+    steps = flow['buoc']
+    sign = max(i for i, s in enumerate(steps) if s['vai'] == 'lanh-dao')
+    clerk = next(i for i, s in enumerate(steps) if s['vai'] == 'cong-chuc')
+    after = [s['ma'] for s in steps[sign + 1:]] or ['tra-ket-qua']  # toBpmn adds the hand-over when the flow ends with the signature
+    who = lambda i: staff[steps[i]['vai'].replace('-', '')]
+    task = lambda i: wait_task(who(i), pid, steps[i]['ma'])
+    notes = {0: 'Hồ sơ đủ thành phần, tiếp nhận.', sign - 1: 'Hồ sơ đủ điều kiện, trình lãnh đạo ký.'}
+
+    def forward(first, last):  # moves the case on from step `first` to step `last` and returns that task
+        for i in range(first, last):
+            decide(who(i), task(i), 'chuyen-tiep', notes.get(i))
+        return task(last)
     if end == 'tiep-nhan':
-        wait_task(staff['motcua'], pid, 'tiep-nhan')
+        task(0)
         return stop()
-    decide(staff['motcua'], wait_task(staff['motcua'], pid, 'tiep-nhan'), 'tiep-nhan', 'Hồ sơ đủ thành phần, tiếp nhận.')
-    review = wait_task(staff['congchuc'], pid, 'tham-dinh')
+    review = forward(0, clerk)
     if end == 'tham-dinh':
         return stop()
     if end in ('bo-sung', 'bo-sung-xong'):
-        decide(staff['congchuc'], review, 'tra-lai', 'Bản chụp giấy tờ chưa rõ nét, đề nghị nộp lại bản chụp đủ bốn góc.')
+        # Only a clerk step asks for a supplement; the one-stop desk receives and passes on.
+        decide(who(clerk), review, 'tra-lai', 'Bản chụp giấy tờ chưa rõ nét, đề nghị nộp lại bản chụp đủ bốn góc.')
         if end == 'bo-sung':
             return stop()
         api(citizen, 'POST', f"/tasks/{wait_task(citizen, pid, 'supplement')}", {'values': values})
-        wait_task(staff['congchuc'], pid, 'tham-dinh')
+        task(clerk)
         return stop()
     if end == 'tu-choi':
-        decide(staff['congchuc'], review, 'tu-choi', 'Người đăng ký chưa đủ tuổi kết hôn theo Điều 8 Luật Hôn nhân và gia đình 2014.')
+        decide(who(clerk), review, 'tu-choi', 'Người đăng ký chưa đủ tuổi kết hôn theo Điều 8 Luật Hôn nhân và gia đình 2014.')
         return stop()
     if end == 'xac-minh':
-        decide(staff['congchuc'], review, 'xac-minh', 'Cần xác minh tình trạng hôn nhân của một bên tại nơi cư trú trước đây.')
+        branch = next(i for i, s in enumerate(steps) if s['ma'] == (flow['xacMinh'].get('buoc') or steps[clerk]['ma']))
+        decide(who(branch), forward(clerk, branch), 'xac-minh', 'Cần xác minh tình trạng hôn nhân của một bên tại nơi cư trú trước đây.')
         wait_task(staff['congchuc'], pid, 'xac-minh')
         return stop()
-    decide(staff['congchuc'], review, 'chuyen-ky', 'Hồ sơ đủ điều kiện, trình lãnh đạo ký.')
-    sign = wait_task(staff['lanhdao'], pid, 'ky')
+    signing = forward(clerk, sign)
     if end == 'ky':
         return stop()
     if end in ('tra-ve', 'tra-ve-roi-duyet'):
-        decide(staff['lanhdao'], sign, 'tra-ve', 'Đề nghị thẩm định lại họ tên theo giấy tờ gốc trước khi ký.')
-        again = wait_task(staff['congchuc'], pid, 'tham-dinh')
+        decide(who(sign), signing, 'tra-ve', 'Đề nghị kiểm lại họ tên theo giấy tờ gốc trước khi ký.')
+        again = task(sign - 1)
         if end == 'tra-ve':
             return stop()
-        decide(staff['congchuc'], again, 'chuyen-ky', 'Đã đối chiếu họ tên theo giấy tờ gốc, trình ký lại.')
-        sign = wait_task(staff['lanhdao'], pid, 'ky')
-    decide(staff['lanhdao'], sign, 'duyet')
-    handover = wait_task(staff['motcua'], pid, 'tra-ket-qua')
-    if end == 'tra-ket-qua':
-        return stop()
-    decide(staff['motcua'], handover, 'da-tra')
+        decide(who(sign - 1), again, 'chuyen-tiep', 'Đã đối chiếu họ tên theo giấy tờ gốc, trình ký lại.')
+        signing = task(sign)
+    decide(who(sign), signing, 'duyet')
+    for k, ma in enumerate(after):
+        handover = wait_task(staff['motcua'], pid, ma)
+        if end == 'tra-ket-qua' and k == 0:
+            return stop()
+        decide(staff['motcua'], handover, 'da-tra')
     if end == 'thu-hoi':
         doc = next(d for d in api(citizen, 'GET', '/documents') if d['holder_name'] == values['holderName'])
         api(staff['lanhdao'], 'POST', f"/documents/{doc['id']}/revoke", {'reason': 'Người được xác nhận đã đăng ký kết hôn sau khi giấy được cấp.'})
