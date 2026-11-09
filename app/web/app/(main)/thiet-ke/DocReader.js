@@ -22,7 +22,8 @@ import { useEffect, useReducer, useRef, useState } from 'react'
 import { api, apiStream } from '../../../lib/api.js'
 import {
   QUOTE, READER_IDLE, applyBody, branchDefault, branchSteps, canApply, confirm, confirmClean, docType, dropStaleBranch, excerptRef,
-  flowCheckBody, guessKind, itemAtLine, keptFlow, litLines, overLimit, readerHttpMessage, readerReducer, reject, ruleText, totalHours, undo,
+  flowCheckBody, guessKind, itemAtLine, keptFlow, litLines, overLimit, readerHttpMessage, readerReducer, reject, renumberErrors, ruleText,
+  totalHours, undo,
 } from '../../../lib/reader.js'
 import { BranchCard, StepCard } from './ReaderCards.js'
 import SourceText from './SourceText.js'
@@ -72,7 +73,8 @@ function Rules({ items, decisions, limit, done, check }) {
     <div className="reader-rules" role={done ? 'status' : undefined} aria-live={done ? 'polite' : 'off'} aria-atomic="false">
       {done && check.rules && (
         <ul className="reader-rule-list">
-          {check.rules.map((rule) => (
+          {/* With no limit in hours the server passes the hours rule; the sentence under the bar says why instead. */}
+          {check.rules.filter((rule) => rule.id !== 'hours' || limit.hours != null).map((rule) => (
             <li key={rule.id} data-ok={rule.ok}><span aria-hidden="true">{rule.ok ? '✓' : '✕'}</span> {ruleText(rule, flow.length)}</li>
           ))}
         </ul>
@@ -80,7 +82,7 @@ function Rules({ items, decisions, limit, done, check }) {
       {done && check.errors.length > 0 && (
         <div className="reader-rule-errors">
           <p>Lỗi cần sửa trước khi áp dụng:</p>
-          <ul>{check.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+          <ul>{renumberErrors(check.errors, items, decisions).map((e, i) => <li key={i}>{e}</li>)}</ul>
         </div>
       )}
       {done && check.error && <p className="reader-rule-errors">Chưa kiểm được luật: {check.error}</p>}
@@ -386,7 +388,7 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
       onApplied(result)
     } catch (e) {
       // A 422 lists what the server refused, in its own words; anything else is said the way the rest of the screen says it.
-      setApplyError({ message: readerHttpMessage(e), list: e.status === 422 ? e.errors : [] })
+      setApplyError({ message: readerHttpMessage(e), list: e.status === 422 ? renumberErrors(e.errors, state.items, decisions) : [] })
     } finally {
       setApplying(false)
     }

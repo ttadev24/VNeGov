@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import {
   DOCX, QUOTE, READER_IDLE, applyBody, branchDefault, branchSteps, bulkConfirmable, canApply, confirm, confirmBlock, confirmClean,
   docType, dropStaleBranch, excerptRef, flowCheckBody, guessKind, isHalfHours, itemAtLine, keptFlow, litLines, mergeApplied, nameProblem,
-  nextKey, overLimit, provenanceOf, readerHttpMessage, readerReducer, reject, ruleText, suggestedValue, totalHours, undo,
+  nextKey, overLimit, provenanceOf, renumberErrors, readerHttpMessage, readerReducer, reject, ruleText, suggestedValue, totalHours, undo,
 } from './reader.js'
 
 const step = (n, extra = {}) => ({
@@ -375,4 +375,24 @@ test('provenanceOf takes the flow reading applied last, not the one read last', 
   assert.equal(provenanceOf(rows)?.id, 'a')
   assert.equal(provenanceOf(rows.slice(0, 2)), null)
   assert.equal(provenanceOf([]), null)
+})
+
+test('renumberErrors names steps by their card, not by their place among kept steps', () => {
+  const items = [step(1), step(2), step(3), step(4), coded()]
+  const d = { s2: { action: 'reject' } }
+  assert.deepEqual(renumberErrors([
+    'Bước 3: số giờ phải là số không âm, bội của 0,5',
+    'Bước 1: sau bước ký duyệt chỉ có bước thuộc vai mot-cua (Một cửa)',
+    'Nhánh xác minh: bước "s3" phải là bước cong-chuc trước bước ký duyệt',
+    'Nhánh xác minh: bước "tham-dinh" không có trong luồng',
+    'Tổng số giờ của luồng (9) vượt thời hạn giải quyết (8 giờ)',
+    'Bước 9: không có',
+  ], items, d), [
+    'Bước 4: số giờ phải là số không âm, bội của 0,5',
+    'Bước 1: sau bước ký duyệt chỉ có bước thuộc vai mot-cua (Một cửa)',
+    'Nhánh xác minh: bước 3 phải là bước cong-chuc trước bước ký duyệt',
+    'Nhánh xác minh: bước "tham-dinh" không có trong luồng',
+    'Tổng số giờ của luồng (9) vượt thời hạn giải quyết (8 giờ)',
+    'Bước 9: không có',
+  ])
 })

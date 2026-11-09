@@ -136,7 +136,8 @@ export function canApply({ state, decisions, rules, errors = [], kind }) {
 
 /**
  * What flow-check is asked about: the kept steps named by item key, and the branch as /apply would build it. A branch
- * left as it was keeps no step: its step code belongs to the old flow, and /apply moves it with a note instead.
+ * left as it was is checked without its step: that code belongs to the old flow, which /apply rebuilds, keeping the
+ * step only if a rebuilt step has the same code (then /apply checks it) and otherwise moving it with a note.
  */
 export function flowCheckBody({ items, decisions, processingTime, xacMinh }) {
   const body = { flow: keptFlow(items, decisions), processingTime }
@@ -148,6 +149,19 @@ export function flowCheckBody({ items, decisions, processingTime, xacMinh }) {
     body.xacMinh = rest
   }
   return body
+}
+
+/**
+ * The server counts kept steps ("Bước 3" is the third step not dropped) and names a kept branch's step by its item key,
+ * while the cards are numbered over every step read. Both are turned into card numbers; any other sentence is left as is.
+ */
+export function renumberErrors(errors, items, decisions) {
+  const steps = items.filter((i) => i.kind === 'step')
+  const card = new Map(steps.map((i, at) => [i.key, at + 1]))
+  const kept = keptSteps(items, decisions)
+  return errors.map((e) => String(e)
+    .replace(/^Bước (\d+)(?=[ :])/, (whole, n) => (kept[n - 1] ? `Bước ${card.get(kept[n - 1].key)}` : whole))
+    .replace(/bước "([^"]+)"/g, (whole, key) => (card.has(key) ? `bước ${card.get(key)}` : whole)))
 }
 
 const RULES = {
