@@ -58,6 +58,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   --warning-50: #fffaf0;
   --warning-300: #fcd34d;
   --warning-700: #b45309;
+  --card: #fff;
   --radius-sm: 0.75rem;
   --radius-card: 1.25rem;
   --radius-hero: 1.5rem;
@@ -522,11 +523,12 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 @keyframes settle { from { opacity: 0; filter: blur(8px); } }
 @keyframes reader-pulse { 50% { opacity: 0.3; } }
 .read-from { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0.5rem 0 1rem; }
-.reader { margin: 0.5rem 0 1.5rem; color: var(--ink-800); }
+/* Long file names, codes and words from a document break rather than push the screen sideways at 390px. */
+.reader { margin: 0.5rem 0 1.5rem; color: var(--ink-800); overflow-wrap: anywhere; }
 .reader-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1rem; }
 .reader-head h4 { margin: 0; font-size: 1.05rem; }
 
-.card-choice { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 1.1rem; border: 2px solid var(--ink-200); border-radius: var(--radius-pill); background: #fff; font-weight: 700; cursor: pointer;
+.card-choice { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 1.1rem; border: 2px solid var(--ink-200); border-radius: var(--radius-pill); background: var(--card); font-weight: 700; cursor: pointer;
   transition: border-color var(--base) var(--ease), background-color var(--base) var(--ease); }
 .card-choice:hover { background: var(--cream-100); }
 .card-choice input { width: auto; min-height: 0; margin: 0; accent-color: var(--brand-500); }
@@ -535,7 +537,7 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .reader-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0 0 1rem; padding: 0; border: 0; }
 .reader-kinds legend { float: left; margin-right: 0.25rem; font-size: 0.875rem; font-weight: 700; }
 
-.reader-drop { display: grid; justify-items: center; gap: 0.75rem; padding: 40px; text-align: center; background: #fff; border: 2px dashed var(--ink-200); border-radius: var(--radius-hero);
+.reader-drop { display: grid; justify-items: center; gap: 0.75rem; padding: 40px; text-align: center; background: var(--card); border: 2px dashed var(--ink-200); border-radius: var(--radius-hero);
   transition: border-color var(--base) var(--ease), background-color var(--base) var(--ease); }
 .reader-drop[data-over] { border-color: var(--brand-500); background: var(--brand-50); }
 .reader-drop:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; border-radius: var(--radius-hero); }
@@ -555,11 +557,21 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .reader-split [role='tab'][aria-selected='true'] { color: var(--brand-600); border-bottom-color: var(--brand-500); }
 /* Clears the sticky "Trang N" label when a lit line is scrolled into view; before the narrow rule, which adds the nav. */
 .reader-line { scroll-margin-top: 2.25rem; }
+/* "Về thẻ" and "Xem trong văn bản" exist for the tabbed layout only. */
+.reader-back, .reader-seek { display: none; margin: 0; }
 @media (max-width: 1023px) {
   .reader-split[data-tab='text'] [data-pane='result'], .reader-split[data-tab='result'] [data-pane='text'] { display: none; }
   /* Here the page scrolls, not the pane, so the page label stops under the sticky nav instead of behind it. */
   .reader-page { top: 3.75rem; }
   .reader-line { scroll-margin-top: 6.25rem; }
+  /* "Về thẻ" sticks under the nav (52px with its padding), and the page label stops under it. */
+  .reader-back { display: block; position: sticky; top: 3.75rem; z-index: 2; padding: 0.25rem 0; background: var(--card); }
+  .reader-pane:has(.reader-back) .reader-page { top: 7rem; }
+  .reader-seek { display: block; }
+  /* DESIGN 9: touch targets of at least 44px on phones, including the lit lines and the text buttons and links. */
+  .reader-line { min-height: 44px; align-content: center; }
+  .reader :is(.link, .check), .reader-samples a { display: inline-flex; align-items: center; min-height: 44px; }
+  .reader-provenance summary { padding: 0.6rem 0; }
 }
 @media (min-width: 1024px) {
   .reader-split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -568,7 +580,7 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
   .reader-card :is(.primary, .secondary, .ghost, .reader-confirmed) { min-height: 36px; }
 }
 
-.reader-source { background: #fff; border: 1px solid var(--ink-200); border-radius: var(--radius-card); overflow: clip; }
+.reader-source { background: var(--card); border: 1px solid var(--ink-200); border-radius: var(--radius-card); overflow: clip; }
 .reader-page { position: sticky; top: 0; z-index: 1; margin: 0; padding: 0.35rem 1rem; background: var(--cream-100); font-size: 0.8rem; font-weight: 700; color: var(--ink-600); }
 .reader-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 0.75rem; padding: 0.2rem 1rem 0.2rem 0.5rem; border-left: 3px solid transparent; overflow-wrap: anywhere; }
 .reader-n { font-family: var(--font-mono); font-size: 14px; line-height: 1.6rem; color: var(--ink-500); text-align: right; user-select: none; }
@@ -585,8 +597,8 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .reader-count { margin-left: auto; font-weight: 400; color: var(--ink-600); }
 
 .reader-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
-.reader-card { display: flex; align-items: flex-start; gap: 0.75rem; padding: 1rem 1.25rem; background: #fff; border: 2px solid var(--ink-200); border-radius: var(--radius-card); animation: settle 600ms var(--ease) both; }
-.reader-card[data-state='loading'] { min-height: 5.5rem; background: linear-gradient(90deg, var(--ink-100), #fff, var(--ink-100)); background-size: 200% 100%; animation: kho-shimmer 1.4s linear infinite; }
+.reader-card { display: flex; align-items: flex-start; gap: 0.75rem; padding: 1rem 1.25rem; background: var(--card); border: 2px solid var(--ink-200); border-radius: var(--radius-card); animation: settle 600ms var(--ease) both; }
+.reader-card[data-state='loading'] { min-height: 5.5rem; background: linear-gradient(90deg, var(--ink-100), var(--card), var(--ink-100)); background-size: 200% 100%; animation: kho-shimmer 1.4s linear infinite; }
 .reader-num { flex-shrink: 0; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ink-100); color: var(--ink-800); font-weight: 700; }
 .reader-card-body { display: grid; gap: 0.4rem; justify-items: start; min-width: 0; }
 .reader-title { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
@@ -597,7 +609,7 @@ mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px so
 .reader-empty { display: grid; justify-items: start; gap: 0.75rem; padding: 1.25rem; background: var(--cream-100); border-radius: var(--radius-card); }
 .reader-empty p { margin: 0; }
 
-.reader-rules { margin-top: 1rem; padding: 1rem 1.25rem; background: #fff; border: 2px solid var(--ink-200); border-radius: var(--radius-card); }
+.reader-rules { margin-top: 1rem; padding: 1rem 1.25rem; background: var(--card); border: 2px solid var(--ink-200); border-radius: var(--radius-card); }
 .reader-bar { height: 6px; border-radius: var(--radius-pill); background: var(--ink-100); overflow: hidden; }
 .reader-bar span { display: block; height: 100%; border-radius: inherit; transition: width 600ms var(--ease); }
 .reader-bar[data-tone='ok'] span { background: var(--success-700); }

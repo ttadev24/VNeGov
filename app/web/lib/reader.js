@@ -405,6 +405,40 @@ export function nextKey(keys, current, direction) {
   return keys[Math.min(keys.length - 1, Math.max(0, at + (direction === 'down' ? 1 : -1)))]
 }
 
+const EDIT_KEYS = new Set(['e', 'E', 'F2'])
+
+/**
+ * What a key does on a card (DESIGN 6, Keyboard). Arrows, Enter, E, F2 and Delete act only when the card itself has
+ * focus, so a field inside keeps its own keys; Esc leaves an edit from anywhere in the card. Enter does what the card's
+ * Xác nhận does, except on a flagged card, which only its own button confirms: there it says the first flag.
+ */
+export function cardKey({ key, onCard, modified, ready, state, pending, blocked, flagged }) {
+  if (modified) return null
+  if (key === 'Escape') return state === 'editing' ? 'cancel' : null
+  if (!onCard) return null
+  if (key === 'ArrowDown') return 'down'
+  if (key === 'ArrowUp') return 'up'
+  if (!ready || state === 'editing' || state === 'dropped') return null
+  if (EDIT_KEYS.has(key)) return 'edit'
+  if (key === 'Delete') return 'drop'
+  if (key !== 'Enter' || state !== 'rest') return null
+  if (flagged) return 'say-flag'
+  if (blocked) return 'say-block'
+  return pending ? 'resume' : 'confirm'
+}
+
+// The card list is one Tab stop: the card focused last, or the first one.
+export const tabStop = (keys, last) => (keys.includes(last) ? last : keys[0] ?? null)
+
+export const doneSentence = ({ count, unit, over }) => {
+  if (!count) return `AI không tìm thấy ${unit} nào trong tài liệu này`
+  const said = `Đã đọc xong ${count} ${unit}`
+  return over ? `${said}. Còn ${over} bước vượt quá 12; hãy bỏ bớt trước khi áp dụng` : said
+}
+
+// A live region speaks only when its text changes, so the same sentence said twice gets a trailing no-break space.
+export const sayAgain = (prev, text) => (prev === text ? `${text} ` : text)
+
 const VIETNAMESE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i
 const GENERIC = 'Không thực hiện được yêu cầu này. Thử lại, hoặc chọn tệp khác.'
 

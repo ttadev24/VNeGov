@@ -30,10 +30,11 @@ const byPage = (lines) => lines.reduce((pages, line) => {
 }, [])
 
 // At 1024px and up the pane scrolls by itself; moving only the pane keeps the page still while the pointer rests on a card.
+// Below that the page scrolls, and the text is only shown when a card's lines were asked for, so they go to the middle.
 function reveal(row) {
   const behavior = matchMedia(QUIET).matches ? 'auto' : 'smooth'
   const pane = row.closest('.reader-pane')
-  if (!pane || getComputedStyle(pane).overflowY === 'visible') return row.scrollIntoView({ block: 'nearest', behavior })
+  if (!pane || getComputedStyle(pane).overflowY === 'visible') return row.scrollIntoView({ block: 'center', behavior })
   const r = row.getBoundingClientRect()
   const p = pane.getBoundingClientRect()
   const top = r.top - (parseFloat(getComputedStyle(row).scrollMarginTop) || 0)
@@ -51,14 +52,17 @@ function Row({ line, tone, card, onPick }) {
   )
 }
 
-/** The extracted text, line by line under a sticky label per page. Lit lines are buttons that pick their card, named by `card`. */
-export default function SourceText({ lines, lit, tone, card, selectedLine, onPick }) {
+/**
+ * The extracted text, line by line under a sticky label per page. Lit lines are buttons that pick their card, named by
+ * `card`. A new `seek` scrolls to the lit lines again: on a narrow screen the pane was hidden when the card was picked.
+ */
+export default function SourceText({ lines, lit, tone, card, selectedLine, seek, onPick }) {
   const box = useRef(null)
   useEffect(() => {
     if (selectedLine == null) return
     const row = box.current?.querySelector(`[data-n="${selectedLine}"]`)
     if (row) reveal(row)
-  }, [selectedLine])
+  }, [selectedLine, seek])
 
   return (
     <div ref={box} className="reader-source">

@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import {
   DOCX, QUOTE, READER_IDLE, applyBody, branchDefault, branchSteps, bulkConfirmable, canApply, confirm, confirmBlock, confirmClean,
   docType, dropStaleBranch, excerptRef, fieldProblem, flowCheckBody, guessKind, holderBody, isHalfHours, itemAtLine, keptFields, keptFlow,
-  answerHolder, litLines, mergeApplied, nameProblem, nextKey, overLimit, peopleOf, proposeHolder, provenanceOf, renumberErrors,
+  answerHolder, cardKey, doneSentence, litLines, mergeApplied, nameProblem, nextKey, sayAgain, tabStop, overLimit, peopleOf, proposeHolder, provenanceOf, renumberErrors,
   restoreHolder, setHolder, shownRules,
   readerHttpMessage, readerReducer, reject, ruleText, suggestedValue, totalHours, undo,
 } from './reader.js'
@@ -603,4 +603,70 @@ test('fieldProblem cleans text the way /apply does before judging it', () => {
   assert.equal(choice(['Nam', 'Nữ']), null)
   assert.equal(fieldProblem({ label: '\u200b\u200d', type: 'text' })?.on, 'label', 'a label of invisible characters only is empty')
   assert.equal(fieldProblem({ label: 'Họ\u00a0tên', type: 'text' }), null)
+})
+
+test('cardKey: arrows, Enter, E, F2 and Delete act on the card itself, Esc cancels editing from anywhere in it', () => {
+  const at = (key, over = {}) => cardKey({ key, onCard: true, modified: false, ready: true, state: 'rest', pending: false, blocked: false, flagged: false, ...over })
+  assert.equal(at('ArrowDown'), 'down')
+  assert.equal(at('ArrowUp'), 'up')
+  assert.equal(at('Enter'), 'confirm')
+  assert.equal(at('e'), 'edit')
+  assert.equal(at('E'), 'edit')
+  assert.equal(at('F2'), 'edit')
+  assert.equal(at('Delete'), 'drop')
+  assert.equal(at('x'), null)
+  // Inside a field the keys keep their native meaning; only Esc leaves the edit.
+  for (const key of ['ArrowDown', 'ArrowUp', 'Enter', 'e', 'F2', 'Delete']) assert.equal(at(key, { onCard: false }), null, key)
+  assert.equal(at('Escape', { onCard: false, state: 'editing' }), 'cancel')
+  assert.equal(at('Escape', { state: 'editing' }), 'cancel')
+  assert.equal(at('Escape'), null, 'Esc on a card at rest keeps a kept draft')
+  assert.equal(at('Escape', { pending: true }), null)
+  // Browser and screen-reader shortcuts pass through.
+  for (const key of ['ArrowDown', 'Enter', 'e', 'Delete', 'Escape']) assert.equal(at(key, { modified: true, state: 'editing' }), null, key)
+})
+
+test('cardKey: Enter does what Xác nhận does, and says why when it cannot', () => {
+  const enter = (over) => cardKey({ key: 'Enter', onCard: true, modified: false, ready: true, state: 'rest', pending: false, blocked: false, flagged: false, ...over })
+  assert.equal(enter({ flagged: true }), 'say-flag', 'a flagged card is confirmed only by its own button')
+  assert.equal(enter({ flagged: true, pending: true }), 'say-flag')
+  assert.equal(enter({ blocked: true }), 'say-block', 'non-half hours or a branch with no step are never confirmed')
+  assert.equal(enter({ pending: true }), 'resume', 'an unsaved draft is reopened, never replaced by the AI value')
+  assert.equal(enter({ state: 'confirmed' }), null)
+  assert.equal(enter({ state: 'dropped' }), null)
+  assert.equal(enter({ state: 'editing' }), null)
+})
+
+test('cardKey: nothing but moving while the reading runs, and no edit or drop where the card has no such button', () => {
+  const at = (key, over) => cardKey({ key, onCard: true, modified: false, ready: true, state: 'rest', pending: false, blocked: false, flagged: false, ...over })
+  assert.equal(at('ArrowDown', { ready: false }), 'down')
+  for (const key of ['Enter', 'e', 'Delete']) assert.equal(at(key, { ready: false }), null, key)
+  assert.equal(at('e', { state: 'confirmed' }), 'edit')
+  assert.equal(at('Delete', { state: 'confirmed' }), 'drop')
+  assert.equal(at('e', { state: 'dropped' }), null)
+  assert.equal(at('Delete', { state: 'dropped' }), null)
+  assert.equal(at('e', { state: 'editing' }), null)
+  assert.equal(at('Delete', { state: 'editing' }), null)
+  assert.equal(at('e', { pending: true }), 'edit', 'Sửa resumes the kept draft')
+  assert.equal(at('ArrowUp', { state: 'editing' }), 'up', 'moving away keeps the draft')
+})
+
+test('tabStop keeps the last focused card, else the first', () => {
+  assert.equal(tabStop(['s1', 's2', 'b1'], 's2'), 's2')
+  assert.equal(tabStop(['s1', 's2'], 'gone'), 's1')
+  assert.equal(tabStop(['s1', 's2'], null), 's1')
+  assert.equal(tabStop([], null), null)
+})
+
+test('doneSentence says the end of a reading, with the steps over the limit', () => {
+  assert.equal(doneSentence({ count: 6, unit: 'bước', over: 0 }), 'Đã đọc xong 6 bước')
+  assert.equal(doneSentence({ count: 14, unit: 'bước', over: 2 }), 'Đã đọc xong 14 bước. Còn 2 bước vượt quá 12; hãy bỏ bớt trước khi áp dụng')
+  assert.equal(doneSentence({ count: 0, unit: 'trường', over: 0 }), 'AI không tìm thấy trường nào trong tài liệu này')
+})
+
+test('sayAgain changes the text of a repeated sentence so the live line speaks it again', () => {
+  assert.equal(sayAgain('', 'Bước 2 có cờ'), 'Bước 2 có cờ')
+  const twice = sayAgain('Bước 2 có cờ', 'Bước 2 có cờ')
+  assert.notEqual(twice, 'Bước 2 có cờ')
+  assert.equal(twice.trim(), 'Bước 2 có cờ')
+  assert.equal(sayAgain(twice, 'Bước 2 có cờ'), 'Bước 2 có cờ')
 })

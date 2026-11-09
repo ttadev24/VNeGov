@@ -21,9 +21,9 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { api, apiStream } from '../../../lib/api.js'
 import {
-  HOLDER_NAMES, QUOTE, READER_IDLE, answerHolder, applyBody, branchDefault, branchSteps, canApply, confirm, confirmClean, docType, dropStaleBranch,
-  excerptRef, flowCheckBody, guessKind, holderBody, itemAtLine, keptFields, keptFlow, litLines, overLimit, peopleOf, readerHttpMessage,
-  readerReducer, reject, renumberErrors, restoreHolder, ruleText, setHolder, shownRules, totalHours, undo,
+  HOLDER_NAMES, QUOTE, READER_IDLE, answerHolder, applyBody, branchDefault, branchSteps, canApply, confirm, confirmClean, docType, doneSentence,
+  dropStaleBranch, excerptRef, flowCheckBody, guessKind, holderBody, itemAtLine, keptFields, keptFlow, litLines, nextKey, overLimit, peopleOf,
+  readerHttpMessage, readerReducer, reject, renumberErrors, restoreHolder, ruleText, sayAgain, setHolder, shownRules, tabStop, totalHours, undo,
 } from '../../../lib/reader.js'
 import { BranchCard, FieldCard, StepCard } from './ReaderCards.js'
 import SourceText from './SourceText.js'
@@ -42,6 +42,7 @@ const NO_CHECK = { key: null, rules: null, errors: [], error: null, limitHours: 
 const FLOW_ELSEWHERE = 'Quy trình đọc ở đây không áp dụng được vào tờ khai. Hãy đóng màn hình này và bấm "Đọc từ tài liệu" ở mục Luồng xử lý.'
 const FORM_ELSEWHERE = 'Tờ khai đọc ở đây không áp dụng được vào luồng xử lý. Hãy đóng màn hình này và bấm "Đọc từ tài liệu" ở mục Thông tin người dân khai.'
 const NO_HOLDER = {}
+const both = (...said) => said.filter(Boolean).join('. ')
 
 // Back to the drop phase; the shared reducer has no such event because only this screen needs it.
 const reduce = (state, event) => (event.t === 'idle' ? READER_IDLE : readerReducer(state, event))
@@ -147,7 +148,7 @@ function Drop({ kind, setKind, file, choose, error, onRead, zone }) {
         <input ref={picker} type="file" accept=".pdf,.docx" className="sr-only" tabIndex={-1} aria-hidden="true"
           onChange={(e) => { take(e.target.files); e.target.value = '' }} />
       </div>
-      <p id="reader-drop-error" className="reader-error" role="alert">{error}</p>
+      <p id="reader-drop-error" className="reader-error" role="alert">{error && <><span aria-hidden="true">✕</span> {error}</>}</p>
       {file && <p><button type="button" className="primary" onClick={onRead}>Đọc {KINDS[kind].toLowerCase()}</button></p>}
       <p className="reader-samples">
         <a href="/mau/quy-trinh-khai-sinh-mau.pdf" download>Tải tài liệu mẫu: quy trình</a>
@@ -194,6 +195,11 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
   // A card picked from a lit source line is focused once the result pane is shown. State, not a ref: picking the card
   // that is already selected changes nothing else, and the focus must still happen.
   const [focusKey, setFocusKey] = useState(null)
+  // The card focused last is the list's one Tab stop.
+  const [stopKey, setStopKey] = useState(null)
+  // Bumped to open the source at the selected card's lines on a narrow screen, even when that card was already selected.
+  const [seek, setSeek] = useState(0)
+  const back = useRef(null)
   // Said once in the polite line after a decision undid something the person did not touch.
   const [notice, setNotice] = useState('')
   // Cards holding an unsaved draft, which bulk confirm must not touch.
@@ -253,9 +259,13 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
     setFocusKey(null)
   }, [focusKey])
 
+  // The pressed "Xem trong văn bản" went away with its pane; "Về thẻ" takes focus without undoing the scroll to the lines.
+  useEffect(() => { if (seek) back.current?.focus({ preventScroll: true }) }, [seek])
+
   const clearCards = () => {
     setDecisions({})
     setSelected(null)
+    setStopKey(null)
     setEditing(null)
     setNotice('')
     setDrafts(NOTHING)
@@ -332,6 +342,19 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
   const latest = state.items.length ? announcement(state.items.at(-1), numbers.at(-1), unit) : ''
   const done = state.status === 'done'
   const over = readKind === 'flow' ? overLimit(state.items, decisions) : NOTHING
+  const keys = state.items.map((item) => item.key)
+  const tabAt = tabStop(keys, stopKey)
+
+  // The end of a reading is said once by the polite line, which no pane hides; an empty result also opens "Kết quả"
+  // on a narrow screen, still only once, so its "Thử tệp khác" is seen.
+  useEffect(() => {
+    if (!done) return
+    setNotice(doneSentence({ count, unit, over: over.size }))
+    if (!shownResult.current) {
+      shownResult.current = true
+      setTab('result')
+    }
+  }, [done])
   const picked = state.items.find((i) => i.key === selected)
   const pickedAt = state.items.indexOf(picked)
   const lit = picked ? litLines(picked) : NOTHING
@@ -341,20 +364,23 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
   const decide = (change, said = '') => {
     const asked = change(decisions)
     const next = dropStaleBranch(state.items, asked)
-    setNotice(Object.keys(asked).some((key) => !(key in next)) ? BRANCH_BACK : said)
+    const text = Object.keys(asked).some((key) => !(key in next)) ? both(said, BRANCH_BACK) : said
+    setNotice((n) => (text ? sayAgain(n, text) : ''))
     setDecisions(next)
     setApplyError(null)
   }
+  const say = (text) => setNotice((n) => sayAgain(n, text))
   const handlersOf = (item, number) => {
-    const settle = (value) => decide((d) => confirm(item, d, value))
+    // `said` comes from a key pressed on the card itself, where focus stays and nothing else tells what happened.
+    const settle = (value, said) => decide((d) => confirm(item, d, value), said)
     // A dropped field gives its holder slot back, said in the polite line, since /apply refuses a slot on a dropped field.
-    const dropField = () => {
+    const dropField = (said) => {
       const slot = Object.keys(holder).find((id) => holder[id] === item.key)
       if (slot) {
         freed.current.set(item.key, slot)
         setHolderMap((h) => setHolder(h, item.key, null))
       }
-      decide((d) => reject(item.key, d), slot ? `Trường ${number} đã bị bỏ nên không còn là ${HOLDER_NAMES[slot].toLowerCase()}` : '')
+      decide((d) => reject(item.key, d), both(said, slot && `Trường ${number} đã bị bỏ nên không còn là ${HOLDER_NAMES[slot].toLowerCase()}`))
     }
     const undoField = () => {
       const slot = freed.current.get(item.key)
@@ -369,6 +395,13 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
     }
     return {
       onSelect: () => setSelected(item.key),
+      onStop: () => setStopKey(item.key),
+      onMove: (direction) => {
+        const to = nextKey(keys, item.key, direction)
+        if (to !== item.key) document.getElementById(`reader-card-${to}`)?.focus()
+      },
+      onSay: say,
+      onSeek: () => showSource(item.key),
       onEditing: (on) => setEditing((key) => (on ? item.key : key === item.key ? null : key)),
       onPending: (on) => setDrafts((keys) => {
         if (on === keys.has(item.key)) return keys
@@ -379,7 +412,7 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
       }),
       onConfirm: settle,
       onEdit: settle,
-      onReject: item.kind === 'field' ? dropField : () => decide((d) => reject(item.key, d)),
+      onReject: item.kind === 'field' ? dropField : (said) => decide((d) => reject(item.key, d), said),
       onUndo: item.kind === 'field' ? undoField : () => decide((d) => undo(item.key, d)),
     }
   }
@@ -389,6 +422,16 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
     setSelected(key)
     setTab('result')
     setFocusKey(key)
+  }
+  // Narrow screens only (the button is hidden from 1024px): the source tab, scrolled to the card's lit lines.
+  function showSource(key) {
+    setSelected(key)
+    setTab('text')
+    setSeek((n) => n + 1)
+  }
+  function backToCard() {
+    setTab('result')
+    setFocusKey(picked.key)
   }
   // Each list applies only its own kind: a procedure read from the form list, or a form read from the flow list, says
   // where to read it instead. Rules are asked for only for a procedure that can be applied; a form is checked by /apply.
@@ -492,7 +535,7 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
   function cardOf(item, i) {
     const common = {
       // While apply is out, a decision could no longer reach it, so the cards wait.
-      item, decision: decisions[item.key], selected: selected === item.key, ready: done && !applying, editing: editing === item.key,
+      item, decision: decisions[item.key], selected: selected === item.key, ready: done && !applying, editing: editing === item.key, stop: tabAt === item.key,
       where: excerptRef(item.span, state.lines), ...handlersOf(item, numbers[i]),
     }
     if (item.kind === 'step') return <li key={item.key}><StepCard {...common} number={numbers[i]} overLimit={over.has(item.key)} /></li>
@@ -521,26 +564,34 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
       ) : (
         <div className="reader-split" data-tab={tab}>
           {/* Outside the panes, so a card or a notice is still announced while its pane is hidden on a narrow screen. */}
-          <span className="sr-only" aria-live="polite">{state.status === 'reading' ? latest : notice}</span>
+          <span className="sr-only" aria-live="polite">{state.status === 'reading' ? latest || 'AI đang đọc…' : notice}</span>
           <Tabs tab={tab} setTab={setTab} />
           <div id="reader-pane-text" className="reader-pane" data-pane="text" role="region" aria-label="Văn bản gốc">
+            {picked && (
+              // Sticky, so the way back stays in reach once the text has scrolled to the lines; hidden from 1024px.
+              <p className="reader-back">
+                <button ref={back} type="button" className="ghost" onClick={backToCard}>
+                  Về thẻ<span className="sr-only"> {picked.kind === 'branch' ? 'nhánh xác minh' : `${unit} ${numbers[pickedAt]}`}</span>
+                </button>
+              </p>
+            )}
             {state.lines.length
               ? <SourceText lines={state.lines} lit={lit} tone={picked ? QUOTE[picked.quoteStatus]?.tone ?? null : null}
-                  card={picked ? numbers[pickedAt] ?? 'nhánh xác minh' : ''} selectedLine={picked?.span?.from ?? null} onPick={pick} />
+                  card={picked ? numbers[pickedAt] ?? 'nhánh xác minh' : ''} selectedLine={picked?.span?.from ?? null} seek={seek} onPick={pick} />
               : <p className="reader-wait">Đang lấy chữ từ {state.name}…</p>}
           </div>
           <div id="reader-pane-result" className="reader-pane" data-pane="result" role="region" aria-label="Kết quả AI đọc">
             {state.status !== 'error' && (
-              // Only the start and the end are announced here; each card is announced once by the line below.
+              // Not live: the polite line outside the panes says the start, each card and the end, even while this pane is hidden.
               <p className="reader-strip" data-done={state.status === 'done' || undefined}>
                 <span aria-hidden="true" className={state.status === 'done' ? undefined : 'reader-dot'}>{state.status === 'done' ? '✓' : ''}</span>
-                <span role="status" aria-live="polite">{state.status === 'done' ? `Đã đọc xong ${count} ${unit}` : 'AI đang đọc…'}</span>
+                <span>{state.status === 'done' ? `Đã đọc xong ${count} ${unit}` : 'AI đang đọc…'}</span>
                 {state.status !== 'done' && count > 0 && <span className="reader-count">Đã đọc {count} {unit}</span>}
               </p>
             )}
             {state.status === 'error' && (
               <div className="error" role="alert">
-                <p>{state.error.message}</p>
+                <p><span aria-hidden="true">✕</span> {state.error.message}</p>
                 <p className="choices">
                   <button type="button" className="secondary" onClick={read}>Thử lại</button>
                   <button type="button" className="link" onClick={again}>Chọn tệp khác</button>
@@ -553,7 +604,8 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
               </ol>
             )}
             {state.items.length > 0 && readKind === 'flow' && (
-              <p className="reader-over-say" role="status">{done && over.size ? `Còn ${over.size} bước vượt quá 12; hãy bỏ bớt trước khi áp dụng` : ''}</p>
+              // Said by the polite line when the reading ends and by the step-count rule after that, so not live itself.
+              <p className="reader-over-say">{done && over.size ? <><span aria-hidden="true">!</span> Còn {over.size} bước vượt quá 12; hãy bỏ bớt trước khi áp dụng</> : ''}</p>
             )}
             {done && people.length === 2 && <HolderQuestion people={people} person={person} ready={done && !applying} said={proposal} onPerson={answer} />}
             {state.items.length > 0 && <ol className="reader-list">{state.items.map(cardOf)}</ol>}
@@ -592,7 +644,7 @@ export default function DocReader({ kind: initialKind, code, context, onClose, o
                 </p>
                 {applyError && (
                   <div className="error" role="alert">
-                    <p>{applyError.message}</p>
+                    <p><span aria-hidden="true">✕</span> {applyError.message}</p>
                     {applyError.list.length > 0 && <ul>{applyError.list.map((e, i) => <li key={i}>{e}</li>)}</ul>}
                   </div>
                 )}

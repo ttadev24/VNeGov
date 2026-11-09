@@ -20,7 +20,7 @@
 'use client'
 import { useEffect, useId, useRef, useState } from 'react'
 import { FIELD_TYPES, ROLES } from '../../../lib/helpers.js'
-import { HOLDER_NAMES, HOLDER_TYPES, QUOTE, asHolder, confirmBlock, fieldProblem, isHalfHours, nameProblem, suggestedValue } from '../../../lib/reader.js'
+import { HOLDER_NAMES, HOLDER_TYPES, QUOTE, asHolder, cardKey, confirmBlock, fieldProblem, isHalfHours, nameProblem, suggestedValue } from '../../../lib/reader.js'
 
 // DESIGN: a card is selected after the pointer rests on it this long, so passing over cards does not flicker the text.
 const HOVER_MS = 100
@@ -29,6 +29,7 @@ const BLOCK = new Set(['quote-missing', 'name-expression'])
 const HALF = 'Số giờ là bội của 0,5, ví dụ 1 hoặc 1,5'
 const PENDING = 'Còn thay đổi chưa lưu. Bấm Sửa để tiếp tục.'
 const hoursOf = (raw) => (raw === '' ? Number.NaN : Number(raw))
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1)
 
 function stateOf(decision, editing) {
   if (editing) return 'editing'
@@ -45,7 +46,7 @@ function Chip({ tone, glyph, children }) {
  * page after the next render, so the target is remembered and focused then. A draft is dropped only by Lưu or Huỷ:
  * when another card starts editing it is kept, so a correction never silently gives way to the AI value.
  */
-function useCard({ item, decision, editing, onEditing, onPending, onSelect, prepare = (v) => v }) {
+function useCard({ item, decision, editing, stop, onEditing, onPending, onSelect, onStop, prepare = (v) => v }) {
   const [draft, setDraft] = useState(null)
   const [hoursRaw, setHoursRaw] = useState('')
   // Counts editing sessions, so an uncontrolled box starts again from the draft each time editing begins.
@@ -83,6 +84,8 @@ function useCard({ item, decision, editing, onEditing, onPending, onSelect, prep
   }
   return {
     refs, current, shown, state: stateOf(decision, editing), pending, round,
+    // The card list is one Tab stop: controls of the other cards leave the Tab order and are reached with the arrows.
+    tab: stop ? undefined : -1,
     focusLater: (name) => { later.current = name },
     begin,
     resume: () => begin(draft ?? current),
@@ -95,12 +98,33 @@ function useCard({ item, decision, editing, onEditing, onPending, onSelect, prep
     hoursRaw,
     setHours: (raw) => { setHoursRaw(raw); setDraft((d) => ({ ...d, so_gio: hoursOf(raw) })) },
     frame: {
-      onFocus: onSelect,
+      onFocus: () => { onSelect(); onStop() },
       onClick: onSelect,
       onMouseEnter: () => { clearTimeout(timer.current); timer.current = setTimeout(onSelect, HOVER_MS) },
       onMouseLeave: () => clearTimeout(timer.current),
-      onKeyDown: (e) => { if (editing && e.key === 'Escape') { e.preventDefault(); end() } },
     },
+  }
+}
+
+/**
+ * The card's keys call what its buttons call. Enter and Delete leave focus on the card, which stays in the page, so the
+ * polite line says what they did; the buttons need no sentence because focus lands on the button that replaced them.
+ */
+function keysOf({ card, item, who, ready, blocked, onConfirm, onReject, onMove, onSay }) {
+  return (e) => {
+    const action = cardKey({
+      key: e.key, onCard: e.target === e.currentTarget, modified: e.ctrlKey || e.altKey || e.metaKey,
+      ready, state: card.state, pending: card.pending, blocked: Boolean(blocked), flagged: item.flags.length > 0,
+    })
+    if (!action) return
+    e.preventDefault()
+    if (action === 'up' || action === 'down') onMove(action)
+    else if (action === 'cancel') card.end()
+    else if (action === 'say-flag') onSay(`${capital(who)} có cờ, chưa xác nhận: ${item.flags[0].message}`)
+    else if (action === 'say-block') onSay(blocked)
+    else if (action === 'edit' || action === 'resume') card.resume()
+    else if (action === 'confirm') onConfirm(`Đã xác nhận ${who}`)
+    else if (action === 'drop') onReject(`Đã bỏ ${who}`)
   }
 }
 
@@ -110,10 +134,10 @@ function Flags({ item, card, ready, dropped }) {
     <ul className="reader-flags">
       {item.flags.map((flag, i) => (
         <li key={`${flag.code}-${i}`} className="reader-flag" data-level={BLOCK.has(flag.code) ? 'block' : 'warn'}>
-          <span aria-hidden="true">!</span>
+          <span aria-hidden="true">{BLOCK.has(flag.code) ? '✕' : '!'}</span>
           <span id={`${card.id}-flag-${i}`}>{flag.message}</span>
           {ready && !dropped && flag.suggest && (
-            <button type="button" className="secondary" aria-describedby={`${card.id}-flag-${i}`} onClick={() => card.suggest(flag)}>
+            <button type="button" className="secondary" tabIndex={card.tab} aria-describedby={`${card.id}-flag-${i}`} onClick={() => card.suggest(flag)}>
               Dùng giá trị đề xuất
             </button>
           )}
@@ -132,18 +156,26 @@ function Chips({ id, item, state, over }) {
       {state === 'confirmed' && <Chip tone="ok" glyph="✓">Đã xác nhận</Chip>}
       {(state === 'rest' || state === 'editing') && <Chip tone="warn" glyph="!">Do AI đọc</Chip>}
       {level && <Chip tone={level.tone} glyph={level.icon}>{level.label}</Chip>}
-      {item.flags.length > 0 && <Chip tone={blocking ? 'bad' : 'warn'} glyph="!">{item.flags.length} cờ cần xem</Chip>}
+      {item.flags.length > 0 && <Chip tone={blocking ? 'bad' : 'warn'} glyph={blocking ? '✕' : '!'}>{item.flags.length} cờ cần xem</Chip>}
       {over && <span className="reader-chip reader-over" data-tone="bad"><span aria-hidden="true">!</span> Vượt quá 12 bước</span>}
     </p>
   )
 }
 
-function Excerpt({ id, item, where }) {
+// Below 1024px the source is behind its tab: this button opens it at the lit lines (shown by CSS on narrow screens only).
+function Excerpt({ id, item, where, card, who, onSeek }) {
   return (
-    <p id={id} className="reader-excerpt">
-      {item.quote ? <q>{item.quote}</q> : 'AI không trích đoạn nào.'}
-      {where && <span className="reader-ref"> {where}</span>}
-    </p>
+    <>
+      <p id={id} className="reader-excerpt">
+        {item.quote ? <q>{item.quote}</q> : 'AI không trích đoạn nào.'}
+        {where && <span className="reader-ref"> {where}</span>}
+      </p>
+      {item.span && (
+        <p className="reader-seek">
+          <button type="button" className="ghost" tabIndex={card.tab} onClick={onSeek}>Xem trong văn bản<span className="sr-only"> {who}</span></button>
+        </p>
+      )}
+    </>
   )
 }
 
@@ -151,11 +183,11 @@ function ConfirmButton({ card, who, blocked, onConfirm }) {
   const label = <>Xác nhận<span className="sr-only"> {who}</span></>
   // An unsaved draft is never replaced by the value it was correcting: Xác nhận reopens it instead.
   if (card.pending) {
-    return <button type="button" className="secondary" aria-describedby={`${card.id}-pending`} onClick={card.resume}>{label}</button>
+    return <button type="button" className="secondary" tabIndex={card.tab} aria-describedby={`${card.id}-pending`} onClick={card.resume}>{label}</button>
   }
   // aria-disabled, not disabled: the button stays in the Tab order so its reason is heard.
-  if (blocked) return <button type="button" className="secondary" aria-disabled="true" aria-describedby={`${card.id}-why`}>{label}</button>
-  return <button type="button" className="secondary" onClick={() => { card.focusLater('edit'); onConfirm() }}>{label}</button>
+  if (blocked) return <button type="button" className="secondary" tabIndex={card.tab} aria-disabled="true" aria-describedby={`${card.id}-why`}>{label}</button>
+  return <button type="button" className="secondary" tabIndex={card.tab} onClick={() => { card.focusLater('edit'); onConfirm() }}>{label}</button>
 }
 
 /** Xác nhận, Sửa and Bỏ at rest; Lưu (the card's only primary) and Huỷ while editing; Hoàn tác once dropped. */
@@ -163,37 +195,38 @@ function Actions({ card, who, canSave, confirmBlocked, onConfirm, onSave, onReje
   const { refs, state } = card
   const of = <span className="sr-only"> {who}</span>
   if (state === 'dropped') {
-    return <p className="reader-actions"><button ref={refs.undo} type="button" className="ghost" onClick={() => { card.focusLater('reject'); onUndo() }}>Hoàn tác{of}</button></p>
+    return <p className="reader-actions"><button ref={refs.undo} type="button" className="ghost" tabIndex={card.tab} onClick={() => { card.focusLater('reject'); onUndo() }}>Hoàn tác{of}</button></p>
   }
   if (state === 'editing') {
     return (
       <p className="reader-actions">
-        <button type="button" className="primary" disabled={!canSave} onClick={() => { onSave(); card.end() }}>Lưu{of}</button>
-        <button type="button" className="ghost" onClick={card.end}>Huỷ{of}</button>
+        <button type="button" className="primary" tabIndex={card.tab} disabled={!canSave} onClick={() => { onSave(); card.end() }}>Lưu{of}</button>
+        <button type="button" className="ghost" tabIndex={card.tab} onClick={card.end}>Huỷ{of}</button>
       </p>
     )
   }
   return (
     <>
-      {card.pending && <p id={`${card.id}-pending`} className="reader-pending">{PENDING}</p>}
+      {card.pending && <p id={`${card.id}-pending`} className="reader-pending"><span aria-hidden="true">!</span> {PENDING}</p>}
       <p className="reader-actions">
         {state === 'confirmed'
           // A status, not an unavailable control: it keeps full opacity and is not a button.
           ? <span className="reader-confirmed">Đã xác nhận <span aria-hidden="true">✓</span></span>
           : <ConfirmButton card={card} who={who} blocked={confirmBlocked} onConfirm={onConfirm} />}
-        <button ref={refs.edit} type="button" className="secondary" onClick={card.resume}>Sửa{of}</button>
-        <button ref={refs.reject} type="button" className="ghost" onClick={() => { card.focusLater('undo'); onReject() }}>Bỏ{of}</button>
+        <button ref={refs.edit} type="button" className="secondary" tabIndex={card.tab} onClick={card.resume}>Sửa{of}</button>
+        <button ref={refs.reject} type="button" className="ghost" tabIndex={card.tab} onClick={() => { card.focusLater('undo'); onReject() }}>Bỏ{of}</button>
         {confirmBlocked && state === 'rest' && !card.pending && <span id={`${card.id}-why`} className="reader-why">{confirmBlocked}</span>}
       </p>
     </>
   )
 }
 
-function Frame({ card, item, label, number, selected, children }) {
+function Frame({ card, item, label, number, selected, onKeyDown, children }) {
   return (
     <article
       id={`reader-card-${item.key}`} className={`reader-card${item.kind === 'branch' ? ' reader-branch' : ''}`} data-state={card.state}
-      tabIndex={-1} aria-label={label} aria-describedby={`${card.id}-chips ${card.id}-excerpt`} aria-current={selected || undefined} {...card.frame}
+      tabIndex={card.tab ?? 0} aria-label={label} aria-describedby={`${card.id}-chips ${card.id}-excerpt`} aria-current={selected || undefined}
+      {...card.frame} onKeyDown={onKeyDown}
     >
       <span className="reader-num" aria-hidden="true">{number ?? '+'}</span>
       <div className="reader-card-body">{children}</div>
@@ -206,7 +239,7 @@ function HoursField({ id, card, label, disabled }) {
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <input ref={card.refs.hours} id={id} type="number" min="0" step="0.5" inputMode="decimal" disabled={disabled}
+      <input ref={card.refs.hours} id={id} type="number" min="0" step="0.5" inputMode="decimal" disabled={disabled} tabIndex={card.tab}
         value={card.state === 'editing' ? card.hoursRaw : card.shown.so_gio} aria-invalid={bad || undefined} aria-describedby={bad ? `${id}-error` : undefined}
         onChange={(e) => card.setHours(e.target.value)} />
       {bad && <p id={`${id}-error`} className="reader-field-error">{HALF}</p>}
@@ -215,16 +248,22 @@ function HoursField({ id, card, label, disabled }) {
 }
 
 /** One step the AI read: name, role and hours, checked against its excerpt and flags before anything counts. */
-export function StepCard({ item, decision, selected, overLimit, number, where, ready, editing, onEditing, onPending, onConfirm, onReject, onEdit, onUndo, onSelect }) {
-  const card = useCard({ item, decision, editing, onEditing, onPending, onSelect })
+export function StepCard({
+  item, decision, selected, overLimit, number, where, ready, editing, stop,
+  onEditing, onPending, onConfirm, onReject, onEdit, onUndo, onSelect, onStop, onMove, onSay, onSeek,
+}) {
+  const card = useCard({ item, decision, editing, stop, onEditing, onPending, onSelect, onStop })
   card.id = useId()
   const { shown, refs } = card
   const locked = card.state !== 'editing'
   const nameError = locked ? null : nameProblem(shown.ten)
+  const who = `bước ${number}`
+  const blocked = confirmBlock(item, card.current)
+  const keys = keysOf({ card, item, who, ready, blocked, onConfirm: (said) => onConfirm(undefined, said), onReject, onMove, onSay })
   return (
-    <Frame card={card} item={item} label={`Bước ${number}: ${card.current.ten}`} number={number} selected={selected}>
+    <Frame card={card} item={item} label={`Bước ${number}: ${card.current.ten}`} number={number} selected={selected} onKeyDown={keys}>
       <label htmlFor={`${card.id}-ten`} className="sr-only">Tên bước {number}</label>
-      <input ref={refs.first} id={`${card.id}-ten`} className="reader-name" type="text" maxLength={80} disabled={locked} value={shown.ten}
+      <input ref={refs.first} id={`${card.id}-ten`} className="reader-name" type="text" maxLength={80} disabled={locked} tabIndex={card.tab} value={shown.ten}
         aria-invalid={Boolean(nameError) || undefined} aria-describedby={nameError ? `${card.id}-ten-error` : undefined}
         onChange={(e) => card.setField('ten', e.target.value)} />
       {nameError && <p id={`${card.id}-ten-error`} className="reader-field-error">{nameError}</p>}
@@ -232,16 +271,16 @@ export function StepCard({ item, decision, selected, overLimit, number, where, r
       <div className="reader-fields">
         <div className="field">
           <label htmlFor={`${card.id}-vai`}>Vai</label>
-          <select ref={refs.role} id={`${card.id}-vai`} disabled={locked} value={shown.vai} onChange={(e) => card.setField('vai', e.target.value)}>
+          <select ref={refs.role} id={`${card.id}-vai`} disabled={locked} tabIndex={card.tab} value={shown.vai} onChange={(e) => card.setField('vai', e.target.value)}>
             {Object.entries(ROLES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </div>
         <HoursField id={`${card.id}-gio`} card={card} label="Số giờ" disabled={locked} />
       </div>
       <Flags item={item} card={card} ready={ready} dropped={card.state === 'dropped'} />
-      <Excerpt id={`${card.id}-excerpt`} item={item} where={where} />
+      <Excerpt id={`${card.id}-excerpt`} item={item} where={where} card={card} who={who} onSeek={onSeek} />
       {ready && (
-        <Actions card={card} who={`bước ${number}`} canSave={!nameError && isHalfHours(shown.so_gio)} confirmBlocked={confirmBlock(item, card.current)}
+        <Actions card={card} who={who} canSave={!nameError && isHalfHours(shown.so_gio)} confirmBlocked={blocked}
           onConfirm={() => onConfirm()} onSave={() => onEdit(shown)} onReject={onReject} onUndo={onUndo} />
       )}
     </Frame>
@@ -249,9 +288,12 @@ export function StepCard({ item, decision, selected, overLimit, number, where, r
 }
 
 /** The verification branch: its hours and the Công chức step it hangs off, picked by item key. */
-export function BranchCard({ item, decision, steps, suggested, selected, where, ready, editing, onEditing, onPending, onConfirm, onReject, onEdit, onUndo, onSelect }) {
+export function BranchCard({
+  item, decision, steps, suggested, selected, where, ready, editing, stop,
+  onEditing, onPending, onConfirm, onReject, onEdit, onUndo, onSelect, onStop, onMove, onSay, onSeek,
+}) {
   // Editing starts from the step the branch would be confirmed with, so the select never opens empty for no reason.
-  const card = useCard({ item, decision, editing, onEditing, onPending, onSelect, prepare: (v) => ({ ...v, buoc: v.buoc ?? suggested }) })
+  const card = useCard({ item, decision, editing, stop, onEditing, onPending, onSelect, onStop, prepare: (v) => ({ ...v, buoc: v.buoc ?? suggested }) })
   card.id = useId()
   const locked = card.state !== 'editing'
   // A step dropped or moved off Công chức while this card is open leaves the list, so it no longer counts as picked.
@@ -261,8 +303,11 @@ export function BranchCard({ item, decision, steps, suggested, selected, where, 
   if (!steps.length) why = 'Chưa có bước Công chức nào để gắn nhánh'
   else if (!picked) why = 'Bấm Sửa để chọn bước Công chức gắn nhánh'
   else why = confirmBlock(item, card.current)
+  const who = 'nhánh xác minh'
+  const confirmBranch = (said) => onConfirm({ ...item.value, buoc: picked }, said)
+  const keys = keysOf({ card, item, who, ready, blocked: why, onConfirm: confirmBranch, onReject, onMove, onSay })
   return (
-    <Frame card={card} item={item} label="Nhánh xác minh" number={null} selected={selected}>
+    <Frame card={card} item={item} label="Nhánh xác minh" number={null} selected={selected} onKeyDown={keys}>
       <p className="reader-title">Nhánh xác minh</p>
       <Chips id={`${card.id}-chips`} item={item} state={card.state} over={false} />
       <fieldset className="reader-fields">
@@ -270,17 +315,17 @@ export function BranchCard({ item, decision, steps, suggested, selected, where, 
         <HoursField id={`${card.id}-gio`} card={card} label="Số giờ xác minh" disabled={locked} />
         <div className="field">
           <label htmlFor={`${card.id}-buoc`}>Gắn vào bước Công chức</label>
-          <select ref={card.refs.first} id={`${card.id}-buoc`} disabled={locked} value={picked ?? ''} onChange={(e) => card.setField('buoc', e.target.value || null)}>
+          <select ref={card.refs.first} id={`${card.id}-buoc`} disabled={locked} tabIndex={card.tab} value={picked ?? ''} onChange={(e) => card.setField('buoc', e.target.value || null)}>
             <option value="">Chọn bước</option>
             {steps.map((s) => <option key={s.key} value={s.key}>Bước {s.number}: {s.ten}</option>)}
           </select>
         </div>
       </fieldset>
       <Flags item={item} card={card} ready={ready} dropped={card.state === 'dropped'} />
-      <Excerpt id={`${card.id}-excerpt`} item={item} where={where} />
+      <Excerpt id={`${card.id}-excerpt`} item={item} where={where} card={card} who={who} onSeek={onSeek} />
       {ready && (
-        <Actions card={card} who="nhánh xác minh" canSave={Boolean(picked) && isHalfHours(card.shown.so_gio)} confirmBlocked={why}
-          onConfirm={() => onConfirm({ ...item.value, buoc: picked })} onSave={() => onEdit(card.shown)} onReject={onReject} onUndo={onUndo} />
+        <Actions card={card} who={who} canSave={Boolean(picked) && isHalfHours(card.shown.so_gio)} confirmBlocked={why}
+          onConfirm={() => confirmBranch()} onSave={() => onEdit(card.shown)} onReject={onReject} onUndo={onUndo} />
       )}
     </Frame>
   )
@@ -300,10 +345,10 @@ function toSave(value) {
  * slot is the page's to keep, beside the decision: /apply takes it apart from the items.
  */
 export function FieldCard({
-  item, decision, selected, number, where, ready, editing, holderChoice, holderTaken, showHolder,
-  onHolder, onEditing, onPending, onConfirm, onReject, onEdit, onUndo, onSelect,
+  item, decision, selected, number, where, ready, editing, stop, holderChoice, holderTaken, showHolder,
+  onHolder, onEditing, onPending, onConfirm, onReject, onEdit, onUndo, onSelect, onStop, onMove, onSay, onSeek,
 }) {
-  const card = useCard({ item, decision, editing, onEditing, onPending, onSelect })
+  const card = useCard({ item, decision, editing, stop, onEditing, onPending, onSelect, onStop })
   card.id = useId()
   const { shown, refs } = card
   const locked = card.state !== 'editing'
@@ -318,10 +363,13 @@ export function FieldCard({
   const setType = (next) => card.change((d) => ({ ...d, type: next, ...(next === 'choice' ? { options: d.options ?? [] } : {}) }))
   const forced = slot ? `${card.id}-holder-say` : undefined
   const errorOn = (on) => (problem?.on === on ? `${card.id}-${on}-error` : undefined)
+  const who = `trường ${number}`
+  const blocked = confirmBlock(item, effective(card.current))
+  const keys = keysOf({ card, item, who, ready, blocked, onConfirm: (said) => onConfirm(undefined, said), onReject, onMove, onSay })
   return (
-    <Frame card={card} item={item} label={`Trường ${number}: ${card.current.label}`} number={number} selected={selected}>
+    <Frame card={card} item={item} label={`Trường ${number}: ${card.current.label}`} number={number} selected={selected} onKeyDown={keys}>
       <label htmlFor={`${card.id}-label`} className="sr-only">Nhãn trường {number}</label>
-      <input ref={refs.first} id={`${card.id}-label`} className="reader-name" type="text" maxLength={200} disabled={locked} value={shown.label}
+      <input ref={refs.first} id={`${card.id}-label`} className="reader-name" type="text" maxLength={200} disabled={locked} tabIndex={card.tab} value={shown.label}
         aria-invalid={Boolean(errorOn('label')) || undefined} aria-describedby={errorOn('label')}
         onChange={(e) => card.setField('label', e.target.value)} />
       {errorOn('label') && <p id={errorOn('label')} className="reader-field-error">{problem.message}</p>}
@@ -329,12 +377,12 @@ export function FieldCard({
       <div className="reader-fields">
         <div className="field">
           <label htmlFor={`${card.id}-type`}>Kiểu</label>
-          <select id={`${card.id}-type`} disabled={locked || Boolean(slot)} value={type} aria-describedby={forced} onChange={(e) => setType(e.target.value)}>
+          <select id={`${card.id}-type`} disabled={locked || Boolean(slot)} tabIndex={card.tab} value={type} aria-describedby={forced} onChange={(e) => setType(e.target.value)}>
             {Object.entries(FIELD_TYPES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </div>
         <label className="check">
-          <input type="checkbox" disabled={locked || Boolean(slot)} checked={effective(shown).required === true} aria-describedby={forced}
+          <input type="checkbox" disabled={locked || Boolean(slot)} tabIndex={card.tab} checked={effective(shown).required === true} aria-describedby={forced}
             onChange={(e) => card.setField('required', e.target.checked)} /> Bắt buộc
         </label>
         {showOptions && (
@@ -343,7 +391,7 @@ export function FieldCard({
             {/* The draft follows each key, so Lưu is never disabled by text not yet applied; the box itself is tidied when
                 left, like the form's own list, so a space typed inside an option is not trimmed away. */}
             <textarea key={locked ? `rest-${(shown.options ?? []).join('\n')}` : `edit-${card.round}`} id={`${card.id}-options`} rows={3}
-              disabled={locked} defaultValue={(shown.options ?? []).join('\n')}
+              disabled={locked} tabIndex={card.tab} defaultValue={(shown.options ?? []).join('\n')}
               aria-invalid={Boolean(errorOn('options')) || undefined} aria-describedby={errorOn('options')}
               onChange={(e) => card.setField('options', optionsOf(e.target.value))}
               onBlur={(e) => { e.target.value = optionsOf(e.target.value).join('\n') }} />
@@ -353,7 +401,7 @@ export function FieldCard({
         {showHolder && (
           <div className="field wide">
             <label htmlFor={`${card.id}-holder`}>Trường này là</label>
-            <select id={`${card.id}-holder`} disabled={!ready || card.state === 'dropped'} value={holderChoice ?? ''}
+            <select id={`${card.id}-holder`} disabled={!ready || card.state === 'dropped'} tabIndex={card.tab} value={holderChoice ?? ''}
               aria-describedby={slot ? `${card.id}-holder-say` : undefined} onChange={(e) => onHolder(e.target.value || null)}>
               {Object.entries(HOLDER_NAMES).map(([id, name]) => (
                 // A slot held by another field is shown but not offered, so choosing here never takes it away silently.
@@ -372,9 +420,9 @@ export function FieldCard({
         )}
       </div>
       <Flags item={item} card={card} ready={ready} dropped={card.state === 'dropped'} />
-      <Excerpt id={`${card.id}-excerpt`} item={item} where={where} />
+      <Excerpt id={`${card.id}-excerpt`} item={item} where={where} card={card} who={who} onSeek={onSeek} />
       {ready && (
-        <Actions card={card} who={`trường ${number}`} canSave={!problem} confirmBlocked={confirmBlock(item, effective(card.current))}
+        <Actions card={card} who={who} canSave={!problem} confirmBlocked={blocked}
           onConfirm={() => onConfirm()} onSave={() => onEdit(toSave(shown))} onReject={onReject} onUndo={onUndo} />
       )}
     </Frame>
