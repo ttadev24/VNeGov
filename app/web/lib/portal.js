@@ -105,6 +105,15 @@ export function statusView(status) {
   }
 }
 
+/** When a federated catalogue was last read, as "HH:mm dd/mm" in Vietnam time. */
+export function readTime(iso) {
+  const t = new Date(iso ?? NaN)
+  if (Number.isNaN(t.getTime())) return 'chưa đọc lần nào'
+  const part = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', hourCycle: 'h23' })
+    .formatToParts(t).map((p) => [p.type, p.value]))
+  return `${part.hour}:${part.minute} ${part.day}/${part.month}`
+}
+
 export const JOURNEY_KEY = 'vnegov.journeyPlayed'
 
 /** The journey strip plays once per browser session (D42); blocked storage means it plays, and never throws. */

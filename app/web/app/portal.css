@@ -102,6 +102,29 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .app-links li + li a { border-top: 1px dashed var(--border); }
   .app-links a svg { width: 14px; height: 14px; color: var(--ink-500); }
 
+  /* System status */
+  .sys-status { display: grid; gap: 14px; }
+  .sys-head { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
+  .sys-head .caption { margin: 0; }
+  .sys-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; }
+  .sys-card { display: grid; gap: 12px; align-content: start; padding: 18px; }
+  .sys-card h3 { margin: 0; font-size: 15px; font-weight: 600; }
+  .sys-skeleton { height: 120px; border-radius: var(--radius-sm); background: var(--muted); }
+  .sys-empty { margin: 0; font-size: 14px; color: var(--muted-foreground); }
+  .sys-services { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; margin: 0; padding: 0; list-style: none; }
+  .sys-services li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px dashed var(--border); font-size: 14px; }
+  .sys-services li > span:first-child { display: inline-flex; gap: 8px; align-items: center; min-width: 0; }
+  .sys-services svg, .sys-state svg { flex: none; width: 16px; height: 16px; }
+  .sys-state { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .sys-up { color: var(--success-700); }
+  .sys-off { color: var(--ink-500); }
+  .sys-down { color: var(--brand-600); }
+  .sys-peers { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .sys-peers li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+  .sys-peers strong, .sys-peers small { display: block; }
+  .sys-peers small { font-size: 12.5px; color: var(--muted-foreground); }
+  .sys-code { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-pill); background: var(--ink-900); color: var(--card); font-family: var(--font-mono); font-size: 11px; }
+
   /* The rest state above is the final state. data-play runs the moment of DESIGN.md section 7 from the start: stations
      every 520ms, the rail growing to them, the seal at Ký số, then the dots from the city centre. */
   @media (prefers-reduced-motion: no-preference) {
@@ -124,6 +147,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .app-row { grid-template-columns: minmax(0, 1fr); gap: 10px; }
     .app-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .rows-2 { grid-row: auto; }
+    .sys-grid { grid-template-columns: minmax(0, 1fr); }
     .stations { grid-template-columns: minmax(0, 1fr); gap: 8px; }
     .stations::before, .stations::after { top: 28px; bottom: 28px; left: 27px; right: auto; width: 2px; height: auto; }
     .stations::after { transform-origin: center top; }
@@ -136,6 +160,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @media (max-width: 719px) {
     .app-grid { grid-template-columns: minmax(0, 1fr); }
     .span-2 { grid-column: auto; }
+    .sys-services { grid-template-columns: minmax(0, 1fr); }
   }
   @keyframes rail-grow-v { from { transform: scaleY(0); } }
 }

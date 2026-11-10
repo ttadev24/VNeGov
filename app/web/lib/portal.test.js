@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { JOURNEY_KEY, appFigures, lawNote, catalogPackages, journeyPlayed, journeyStations, markJourneyPlayed, newestPackages, statusView } from './portal.js'
+import { JOURNEY_KEY, appFigures, lawNote, readTime, catalogPackages, journeyPlayed, journeyStations, markJourneyPlayed, newestPackages, statusView } from './portal.js'
 
 // One dataset as app/server/ld.js writes it into /packages/catalog.jsonld.
 const dataset = (code, effectiveFrom, extra = {}) => ({
@@ -109,4 +109,11 @@ test('the law note names the nearest law update that takes effect after the day 
   assert.equal(lawNote(rows, '2027-02-01'), null)
   assert.equal(lawNote(null, '2026-11-10'), null)
   assert.equal(lawNote([{ to_law: 'x' }], '2026-11-10'), null)
+})
+
+test('a catalogue read time is shown in Vietnam time, and a missing one says so', () => {
+  assert.equal(readTime('2026-11-10T13:05:00.000Z'), '20:05 10/11')
+  assert.equal(readTime('2026-11-10T17:30:00.000Z'), '00:30 11/11')
+  assert.equal(readTime(null), 'chưa đọc lần nào')
+  assert.equal(readTime('khong-phai-ngay'), 'chưa đọc lần nào')
 })
