@@ -35,9 +35,9 @@ import { createPlayer } from '../../../lib/player.js'
 import { readMode as loadReadMode, saveReadMode, shouldAutoRead } from '../../../lib/autoRead.js'
 import { formatDay, isValidDay, todayVN } from '../../../lib/asOf.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
+import { MAX_QUESTION, readAskParam } from '../../../lib/askParam.js'
 
 const EXAMPLES = ['Đăng ký khai sinh ở phường Bến Nghé cần giấy tờ gì?', 'Xin giấy xác nhận tình trạng hôn nhân ở phường Phú Cường mất bao lâu?']
-const MAX_QUESTION = 500
 // Example questions and shortcuts as bento tiles; data-domain picks the colour family (globals.css).
 const EXAMPLE_TILES = [{ domain: 'khai-sinh', icon: '👶', title: 'Khai sinh' }, { domain: 'hon-nhan', icon: '💍', title: 'Hôn nhân' }]
 const SHORTCUTS = [
@@ -139,6 +139,21 @@ export default function AskPage() {
 
   // Typed questions count as typed; a question the microphone filled in counts as asked by voice even if it was corrected, and so do
   // the follow-ups of that same question (a chosen ward or district).
+  // A question brought by the portal's ask box (?hoi=, D37) is asked once, then dropped from the address so a reload does
+  // not ask it again. The older-user flow has a ward step first, so there it only fills the box.
+  const brought = useRef(false)
+  useEffect(() => {
+    if (brought.current) return
+    brought.current = true
+    const question = readAskParam(location.search)
+    if (!question) return
+    const url = new URL(location.href)
+    url.searchParams.delete('hoi')
+    history.replaceState(history.state, '', url)
+    if (elderly) setInput(question)
+    else ask(question)
+  }, []) // once, on arrival
+
   function ask(text, history = askHistory(userQuestions()), byVoice = heard.current) {
     const question = text.trim()
     if (!question || busy) return

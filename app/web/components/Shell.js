@@ -28,7 +28,7 @@ import { ElderlyContext } from './ElderlyContext.js'
 import { ELDERLY_PATHS, isElderly, isElderlyPath, readElderlyParam, setElderly, withoutElderlyParam } from '../lib/elderly.js'
 import { clearChat } from '../lib/intent.js'
 import { restoreDay } from '../lib/viewDay.js'
-import { isHiddenPath, visibleGroups } from '../lib/nav.js'
+import { pathGate, visibleGroups } from '../lib/nav.js'
 import { SignOut } from '@phosphor-icons/react'
 import Sidebar from './shell/Sidebar.js'
 import TopBar from './shell/TopBar.js'
@@ -102,7 +102,7 @@ export default function Shell({ children }) {
   const me = kc.tokenParsed
   const roles = me?.realm_access?.roles ?? []
   const groups = visibleGroups(roles)
-  const hidden = isHiddenPath(path, roles)
+  const gate = pathGate(path, roles, kc.authenticated)
   const citizenPage = isElderlyPath(path)
   const bigLayout = elderly && citizenPage
   const switchTo = (on) => { setElderly(on); setElderlyOn(on) }
@@ -144,14 +144,24 @@ export default function Shell({ children }) {
 
       <main className="shell-content">
         {ended && <p className="status" role="status">Phiên khách đã hết</p>}
-        {hidden ? (
-          <section aria-labelledby="h-missing">
-            <h2 id="h-missing">Không tìm thấy trang</h2>
-            <p><Link href="/">Về trang hỏi đáp</Link></p>
+        {gate ? (
+          <section className="gate" aria-labelledby="h-gate">
+            <h2 id="h-gate">{gate.kind === 'login' ? 'Cần đăng nhập' : 'Chưa có quyền mở trang này'}</h2>
+            {gate.kind === 'login' ? (
+              <>
+                <p>Trang này dành cho {gate.who}. Đăng nhập để mở.</p>
+                <button type="button" className="btn btn-primary" onClick={() => login(path)}>Đăng nhập</button>
+              </>
+            ) : (
+              <>
+                <p>Tài khoản của bạn không có vai {gate.who} nên không mở được trang này.</p>
+                <p><Link href="/">Về trang chủ</Link></p>
+              </>
+            )}
           </section>
         ) : <ElderlyContext.Provider value={bigLayout}>{children}</ElderlyContext.Provider>}
       </main>
-      {!hidden && citizenPage && <SupportBar />}
+      {!gate && citizenPage && <SupportBar />}
       {!bigLayout && citizenPage && <BottomBar path={path} />}
       </div>
     </div>
