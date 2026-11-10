@@ -391,7 +391,7 @@ test('a step without a time is named in the note of its province', () => {
   }
 })
 
-test('An Giang is marked as a secondary source, and every other row is a decision of its own province', () => {
+test('An Giang is a secondary source: a notice of a commune, with its own number and date', () => {
   const ag = province(readProvinces(), 'an-giang')
   assert.equal(ag.status, 'co-van-ban')
   assert.ok(ag.note.startsWith('Bản thứ cấp'))
@@ -414,6 +414,14 @@ test('readProvinces rejects a total that is not the sum, or a province that says
 test('readProvinces rejects a step that disagrees with its time cell, or an untimed step the note does not name', () => {
   assert.throws(() => readProvincesEdited((d) => (province(d, 'lang-son').steps[2].hours = 3)), /lang-son.*hours/)
   assert.throws(() => readProvincesEdited((d) => (province(d, 'lang-son').note = 'Một nhóm 05 TTHC.')), /lang-son.*note/)
+})
+
+test('a step is named in the note by its whole label, not by a range or a longer label', () => {
+  const note = (id, text) => (d) => (province(d, id).note = text)
+  assert.throws(() => readProvincesEdited(note('lang-son', 'Tổng từ B1 đến B8.')), /lang-son.*note/)
+  assert.throws(() => readProvincesEdited(note('lang-son', 'B1 đến B8 cộng lại 8 giờ.')), /lang-son.*note/)
+  assert.throws(() => readProvincesEdited(note('lang-son', 'B80 không tính.')), /lang-son.*note/)
+  assert.doesNotThrow(() => readProvincesEdited(note('lang-son', 'B1 đến B7 cộng lại 8 giờ. B8: không tính.')))
 })
 
 test('readProvinces rejects a missing-document row that holds steps or a document, and an unknown status', () => {

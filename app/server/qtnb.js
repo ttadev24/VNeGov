@@ -169,6 +169,10 @@ function documentError(d) {
   return null
 }
 
+// A step counts as named only by its whole label: «B1» is not named by «B10», nor by a range such as «từ B1 đến B5».
+const namesStep = (note, no) =>
+  new RegExp(`(?<![\\p{L}\\p{N}])(?<!từ |đến )${no.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?! đến)(?![\\p{L}\\p{N}])`, 'u').test(note)
+
 // Unlike a branch of hcm-3424.json, a province may keep the total its document prints (computed: false) although some
 // time cells are not numbers; the numbers it does hold must still add up to that total.
 function provinceTotalError(p) {
@@ -176,7 +180,7 @@ function provinceTotalError(p) {
   if (typeof computed !== 'boolean') return 'computed must be a boolean'
   if (!isNumberOrNull(totalHours)) return 'totalHours must be a number or null'
   for (const s of steps.filter((x) => x.hours === null && x.days === null)) {
-    if (!note.includes(s.no)) return `note does not say why ${s.no} is not in the total`
+    if (!namesStep(note, s.no)) return `note does not say why ${s.no} is not in the total`
   }
   if (totalHours === null) return computed ? 'a province without a total cannot be computed' : null
   if (steps.some((s) => s.days !== null)) return 'totalHours but a step is timed in days'

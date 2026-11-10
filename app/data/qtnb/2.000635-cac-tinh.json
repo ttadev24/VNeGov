@@ -364,7 +364,7 @@
       ],
       "totalHours": 8,
       "computed": false,
-      "note": "Bản thứ cấp: thông báo của Trung tâm Phục vụ hành chính công một xã, công khai quy trình theo Quyết định 3727/QĐ-UBND của tỉnh (số và ngày của quyết định này không có trong tệp; bản gốc của tỉnh chưa tải được). Đây là quy trình «giảm thời gian giải quyết» cho thủ tục trong ngày, mục 27 (cấp xã); còn hiệu lực chưa kiểm. Văn bản ghi: «Thời gian thực hiện: 01 ngày làm việc - 08 giờ. (cấp xã)»; B1 đến B4 cộng lại cũng 8 giờ. B5: ô thời gian để trống, không tính vào tổng."
+      "note": "Bản thứ cấp: thông báo của Trung tâm Phục vụ hành chính công một xã, công khai quy trình theo một quyết định của tỉnh. Số 3727/QĐ-UBND lấy từ tên tệp, và tên xã Thạnh Đông lấy từ tên miền thanhdong.angiang.gov.vn; đầu văn bản chỉ ghi «xã» và không ghi số hay ngày của quyết định tỉnh, bản gốc của tỉnh chưa tải được. Đây là quy trình «giảm thời gian giải quyết» cho thủ tục trong ngày, mục 27 (cấp xã); còn hiệu lực chưa kiểm. Văn bản ghi: «Thời gian thực hiện: 01 ngày làm việc - 08 giờ. (cấp xã)»; B1 đến B4 cộng lại cũng 8 giờ. B5: ô thời gian để trống, không tính vào tổng."
     },
     {
       "id": "hue",
@@ -447,7 +447,7 @@
       "afterRestructure": null,
       "totalHours": null,
       "computed": false,
-      "note": "Không tìm thấy quy trình nội bộ hộ tịch cấp xã của Đồng Nai (tìm ngày 2026-11-09). QĐ 2151/QĐ-UBND ngày 24/6/2025 và QĐ 390/QĐ-UBND ngày 29/01/2026 chỉ công bố danh mục thủ tục, không có bảng bước và giờ. QĐ 1232/QĐ-UBND và QĐ 1292/QĐ-UBND (tháng 9/2025) là quy trình nội bộ của ngành Tư pháp nhưng không có hộ tịch. Không có số liệu để so, nên ta không điền số nào."
+      "note": "Không tìm thấy quy trình nội bộ hộ tịch cấp xã của Đồng Nai (tìm ngày 2026-11-09). QĐ 2151/QĐ-UBND ngày 24/6/2025 là bản quét 96 trang không có lớp chữ, chỉ xem được trang 1 và 2 (Điều 3 giao Sở Tư pháp xây dựng quy trình nội bộ, chưa thấy quy trình). QĐ 390/QĐ-UBND ngày 29/01/2026: bản tải được chỉ có 2 trang, không có phụ lục. QĐ 1232/QĐ-UBND ngày 09/9/2025 và QĐ 1292/QĐ-UBND ngày 14/9/2025 là quy trình nội bộ của ngành Tư pháp, chỉ có công chứng, đấu giá, hòa giải thương mại, luật sư, quản tài viên, trọng tài, tư vấn pháp luật, thừa phát lại, trợ giúp pháp lý, không có hộ tịch. Chưa có bằng chứng loại trừ văn bản chưa tìm thấy; không có số liệu để so, nên ta không điền số nào."
     }
   ]
 }
