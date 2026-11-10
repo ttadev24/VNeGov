@@ -333,7 +333,7 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 | Tài liệu | Nội dung |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Sơ đồ ba lớp, luồng token, luồng một hồ sơ từ câu hỏi đến QR, gói thủ tục và Kho, đọc tài liệu |
-| [docs/adr/](docs/adr/) | Quyết định công nghệ: Keycloak, APISIX, PostgREST, SeaweedFS, Flowable, Ollama, sổ ghi PostgreSQL, JSON-LD, RAG có trích dẫn, trình thiết kế thủ tục, ARM64 và chọn mô hình, Next.js, gói thủ tục mở ([0013](docs/adr/0013-goi-thu-tuc-mo.md)), OpenBao ([0014](docs/adr/0014-openbao.md)), ký PAdES ([0015](docs/adr/0015-ky-pades.md)), giọng nói tại chỗ ([0016](docs/adr/0016-giong-noi-tai-cho.md)), nhân vật 3D ([0017](docs/adr/0017-nhan-vat-3d.md)), đọc tài liệu thủ tục ([0018](docs/adr/0018-doc-tai-lieu.md)), yêu cầu phát hành có chữ ký tới Nguồn quốc gia ([0019](docs/adr/0019-yeu-cau-phat-hanh-co-chu-ky.md)) |
+| [docs/adr/](docs/adr/) | Quyết định công nghệ: Keycloak, APISIX, PostgREST, SeaweedFS, Flowable, Ollama, sổ ghi PostgreSQL, JSON-LD, RAG có trích dẫn, trình thiết kế thủ tục, ARM64 và chọn mô hình, Next.js, gói thủ tục mở ([0013](docs/adr/0013-goi-thu-tuc-mo.md)), OpenBao ([0014](docs/adr/0014-openbao.md)), ký PAdES ([0015](docs/adr/0015-ky-pades.md)), giọng nói tại chỗ ([0016](docs/adr/0016-giong-noi-tai-cho.md)), nhân vật 3D ([0017](docs/adr/0017-nhan-vat-3d.md)), đọc tài liệu thủ tục ([0018](docs/adr/0018-doc-tai-lieu.md)), yêu cầu phát hành có chữ ký tới Nguồn quốc gia ([0019](docs/adr/0019-yeu-cau-phat-hanh-co-chu-ky.md)), giao diện mới ([0020](docs/adr/0020-giao-dien-moi.md)) |
 | [docs/design/2026-11-06-goi-thu-tuc-va-kho-design.md](docs/design/2026-11-06-goi-thu-tuc-va-kho-design.md) | Thiết kế gói thủ tục và Kho: định dạng, chữ ký, liên thông, nâng cấp, kịch bản nghiệm thu |
 | [docs/design/2026-11-09-xuong-ba-cot-design.md](docs/design/2026-11-09-xuong-ba-cot-design.md) | Thiết kế Xưởng ba cột: nhập theo mã thủ tục, trần của nhánh xác minh, kết quả xuất bản có chữ ký, kèm mục "Kết quả thực tế" |
 | [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md) | Chạy nhiều instance (TP.HCM, Đồng Nai, Nguồn quốc gia) trên một máy và kiểm thử liên thông |
@@ -343,6 +343,7 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 | [docs/du-lieu-can-xac-minh.md](docs/du-lieu-can-xac-minh.md) | Câu hỏi về dữ liệu pháp lý mà chỉ người có chuyên môn trả lời được, kèm nguồn |
 | [docs/design/2026-11-10-du-lieu-phap-ly-design.md](docs/design/2026-11-10-du-lieu-phap-ly-design.md) | Thiết kế dữ liệu pháp lý (M06): điều tra nguồn, chốt chặn hiệu lực, sổ bằng chứng, trang `/nguon` |
 | [docs/design/2026-11-10-luat-theo-thoi-gian-design.md](docs/design/2026-11-10-luat-theo-thoi-gian-design.md) | Thiết kế luật theo thời gian (M07): khoảng hiệu lực, «Xem như ngày», bản cập nhật luật, phát hành lớp quốc gia |
+| [docs/design/2026-11-10-giao-dien-moi-design.md](docs/design/2026-11-10-giao-dien-moi-design.md) | Thiết kế giao diện mới (M11): hướng thẩm mỹ, trang Tổng quan, bốn khoảnh khắc đáng nhớ, thứ tự bảy PR |
 | [app/data/README.md](app/data/README.md) | Nguồn dữ liệu, giấy phép, các điểm cần xác minh |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Cách đóng góp, quy ước, kiểm thử |
 | [CHANGELOG.md](CHANGELOG.md) | Lịch sử thay đổi |

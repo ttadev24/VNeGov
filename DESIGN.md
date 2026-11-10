@@ -29,35 +29,34 @@ This file covers every screen in `app/web`. The Keycloak sign-in theme follows s
 
 Read sections 3 and 6 before writing a component, section 10 before building a screen, and run section 13 before finishing. All UI code and assets are the team's own or open-licensed; never copy CSS, logos, mascots, illustrations or content from other products.
 
+The approved direction and its mockups are in [docs/design/2026-11-10-giao-dien-moi-design.md](docs/design/2026-11-10-giao-dien-moi-design.md).
+
 ## 2. Principles
 
-- **Tactile.** Cards and buttons look like objects you can press: thick borders, a heavier bottom edge, a real press-down.
-- **Bright and warm.** White pages, charcoal text, a confident red, tinted panels that group content.
-- **One red action per area.** Red marks the most important thing to do next. Everything else stays quiet.
+- **Civic precision.** VNeGov should look as trustworthy as a good state portal and as finished as a well-made software product: a light cool canvas, crisp type, a tight grid, thin borders, little decoration.
+- **Red is rare, so it means something.** Red marks the one most important action of an area and the signature seal. Everything else is neutral. Status colors carry status only.
+- **The signature is the hero.** The round seal and the chain of trust (root, province CA, signer) are the one memorable visual. They appear where something is signed or verified, nowhere else.
+- **Show the real system.** Numbers, maps and diagrams come from real data (APIs, `app/data`). Simulated parts say so ("mô phỏng"). Nothing is decorative filler.
 - **Progress is always visible.** A person always sees where a case stands, what is missing and when it is due.
-- **The seal is the signature.** A round stamped seal is the one memorable element: it marks groups, and it lands when a document is signed (sections 6 and 7).
 - **Legibility beats decoration.** Users include older people, audiences on phones and bright projection rooms.
 
 ## 3. Tokens
 
-Declare tokens in `app/web/app/globals.css`. UI code uses only these variables, never literal colors or radii.
+Declare tokens in `app/web/app/tokens.css` inside `@layer tokens`. UI code uses only these variables, never literal colors, radii or shadows. The scale names (`--brand-*`, `--ink-*`, `--success-*`, `--warning-*`, `--info-*`) are the ones the rest of this file refers to.
 
 ```css
 :root {
-  /* Brand */
+  /* Brand: primary action and the signature seal only */
   --brand-50: #fdf2f2;  --brand-100: #fde8e8; --brand-200: #fcd2d2;
   --brand-300: #fba3a3; --brand-400: #f76e6e; --brand-500: #c81e1e;
   --brand-600: #b81414; --brand-700: #9b1111; --brand-800: #7f1010;
   --brand-900: #630e0e;
 
-  /* Text and borders */
-  --ink-50: #f9fafb;  --ink-100: #f3f4f6; --ink-200: #e5e7eb; --ink-300: #d1d5db;
-  --ink-400: #9ca3af; /* borders and icons only, never text */
-  --ink-500: #6b7280; --ink-600: #4b5563; --ink-700: #374151;
-  --ink-800: #1f2937; --ink-900: #111827;
-
-  /* Secondary backgrounds */
-  --cream-50: #fafaf9; --cream-100: #f5f5f4; --cream-200: #e7e5e4; --cream-300: #d6d3d1;
+  /* Cool neutrals: text, borders, surfaces */
+  --ink-50: #f6f7f9;  --ink-100: #eef0f3; --ink-200: #e1e4e9; --ink-300: #cbd1d9;
+  --ink-400: #98a1ae; /* borders and icons only, never text */
+  --ink-500: #5f6b7c; --ink-600: #485366; --ink-700: #364152;
+  --ink-800: #1f2836; --ink-900: #0f1623;
 
   /* Status */
   --success-50: #ecfdf5;  --success-100: #d1fae5; --success-200: #a7f3d0;
@@ -68,45 +67,36 @@ Declare tokens in `app/web/app/globals.css`. UI code uses only these variables, 
   --warning-600: #d97706; --warning-700: #b45309; --warning-800: #92400e;
   --info-50: #f5f6ff;     --info-100: #eaebff;    --info-700: #4f46e5;
 
-  /* Gradients */
-  --gradient-hero: linear-gradient(135deg, var(--brand-50), var(--cream-50));
-  --gradient-panel: linear-gradient(135deg, var(--cream-50), #fff 50%);
-  --gradient-brand: linear-gradient(135deg, var(--brand-400), var(--brand-600));
-  --gradient-success: linear-gradient(180deg, var(--success-400), var(--success-500));
-  --gradient-warning: linear-gradient(135deg, var(--warning-300), var(--warning-500));
-  --gradient-top: linear-gradient(180deg, var(--warning-100), #fff);
-
   /* 3D character */
   --character-skin: #eec3a1; /* warm neutral skin of the 3D character only */
 
-  /* Roles */
-  --background: #fff;
-  --foreground: var(--ink-800);
-  --card: #fff;
-  --muted: var(--cream-50);
+  /* Roles: components use these; dark mode redefines only these */
+  --background: var(--ink-50);      /* page canvas */
+  --foreground: var(--ink-900);
+  --card: #fff;                     /* cards, panels, inputs */
+  --muted: var(--ink-100);          /* quiet panels, hover fills, code blocks */
   --muted-foreground: var(--ink-600);
   --border: var(--ink-200);
+  --border-strong: var(--ink-300);
   --primary: var(--brand-500);
+  --primary-hover: var(--brand-600);
   --primary-foreground: #fff;
   --ring: var(--brand-500);
 
-  /* Shape */
-  --radius-sm: 0.75rem;    /* 12px: small tiles, thumbnails */
-  --radius-card: 1.25rem;  /* 20px: cards, inputs, medium buttons, nav items */
-  --radius-hero: 1.5rem;   /* 24px: heroes, panels, large buttons */
-  --radius-pill: 9999px;   /* search, chips, tabs on phones */
+  /* Shape: one documented system */
+  --radius-sm: 0.5rem;     /* 8px: buttons, inputs, tiles, step rows */
+  --radius-card: 0.75rem;  /* 12px: cards and panels */
+  --radius-hero: 1rem;     /* 16px: dialogs, the phone frame, large drop areas */
+  --radius-pill: 9999px;   /* chips, the instance tag, suggestion pills */
   --space: 0.25rem;        /* all spacing is a multiple of 4px */
 
-  /* Elevation */
-  --press-brand: 0 4px 0 0 var(--brand-700);
-  --press-success: 0 4px 0 0 var(--success-800);
-  --press-ink: 0 3px 0 0 var(--ink-300);
-  --press-down: 0 1px 0 0;
-  --lift: 0 12px 28px -12px rgb(0 0 0 / 18%);
-  --blur: blur(8px);
+  /* Elevation: thin border first, a soft cool shadow second */
+  --shadow-1: 0 1px 2px rgb(15 22 35 / 6%);
+  --shadow-2: 0 1px 2px rgb(15 22 35 / 5%), 0 8px 24px -10px rgb(15 22 35 / 16%);
+  --blur: blur(10px);
 
   /* Motion */
-  --ease: cubic-bezier(.4, 0, .2, 1);
+  --ease: cubic-bezier(.2, .7, .2, 1);
   --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
   --fast: 100ms;
   --base: 150ms;
@@ -114,137 +104,152 @@ Declare tokens in `app/web/app/globals.css`. UI code uses only these variables, 
 
   /* Fonts */
   --font-body: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
-  --font-heading: "Plus Jakarta Sans", "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-heading: var(--font-body);
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 ```
 
+Cascade order, declared once in `globals.css`: `@layer reset, tokens, legacy, base, components, screens;` (`legacy` holds the old styles only until every screen is redone, then it is deleted). Components never set colors or radii outside these variables; screens only lay components out.
+
 ## 4. Typography
+
+One family, Be Vietnam Pro, designed for Vietnamese diacritics, plus JetBrains Mono for things a person compares character by character.
 
 | Role | Font | Size | Weight | Notes |
 |---|---|---|---|---|
-| Hero title | Heading | 30–36px | 800 | Line height 1.2, spacing -0.004em |
-| Section title | Heading | 24–30px | 700 | |
-| Card title | Heading | 16–18px | 700 | |
-| Body | Body | 16px | 400 | Line height 1.5, at most 70 characters per line |
-| Secondary | Body | 14px | 400 | `--muted-foreground` |
-| Caption | Body | 12px | 500 | At least `--ink-500` |
-| Navigation item | Body | 12–13px | 700 | |
-| Group label | Body | 10–11px | 800 | Uppercase, spacing 0.05em, at most 2 words |
-| Chip | Body | 12px | 800 | Uppercase, spacing 0.025em |
-| Button | Body | 13–16px | 800 | Uppercase, spacing 0.025em |
-| Figure | Heading | `clamp(1.25rem, 8.5cqi, 1.875rem)` | 800 | `tabular-nums`, sized by its container |
-| Codes | Mono | 14px | 400 | Procedure codes, case numbers |
+| Display | Heading | `clamp(2rem, 4.2vw, 3.125rem)` | 700 | Overview only. Line height 1.08, spacing -0.03em, at most 2 lines |
+| Page title | Heading | 28px (24px below 640px) | 700 | Line height 1.2, spacing -0.02em |
+| Section title | Heading | 22px | 700 | Spacing -0.015em |
+| Card title | Heading | 15–16px | 600 | |
+| Body | Body | 15–16px | 400 | Line height 1.55, at most 70 characters per line |
+| Lede | Body | 17px | 400 | `--ink-700`, under a page or display title |
+| Secondary | Body | 13–14px | 400 | `--muted-foreground` |
+| Caption | Body | 12–12.5px | 500 | At least `--ink-500` |
+| Navigation item | Body | 14px | 500, current 600 | |
+| Group label | Body | 12px | 600 | `--ink-500`, sentence case, at most 2 words |
+| Chip | Body | 12px | 600 | Sentence case |
+| Button | Body | 14–15px | 600 | Sentence case, never wraps |
+| Figure | Heading | `clamp(1.5rem, 8cqi, 2.5rem)` | 700 | `tabular-nums`, spacing -0.03em, sized by its container |
+| Codes | Mono | 0.86em of the text around it | 400 | Procedure codes, case numbers, sha256, fingerprints, times in a feed |
 
-A hero title may run over two lines and color the second line `--brand-500`. Only heroes do this.
+No uppercase labels, no letter-spaced eyebrows above every section. A page may carry one short tag above its display title. Emphasis inside a title uses the same font in `--brand-600`, at most once per page, on the Overview.
 
-Tabular data uses `font-variant-numeric: tabular-nums` so figures line up.
+Headings use `text-wrap: balance`. Tabular data uses `font-variant-numeric: tabular-nums` so figures line up.
 
 ## 5. Layout
 
-- **Notice strip:** top of the page, 33px, `--cream-100`, 13px at weight 600, `--ink-700`, 1px `--ink-200` bottom border. It carries the test data notice and the "Xem như ngày" date control (see View-as-of-date); the as-of banner sits directly under it and is in the normal flow, not sticky.
-- **Header:** sticky, 64px high (80px from 640px), white at 90% opacity with `--blur`, 2px `--brand-100` bottom border. Logo and instance on the left; search pill, account and one red button on the right.
-- **Sidebar:** 256px wide from 1024px, `--ink-100` right border, 16px 12px padding. Items sit under group labels and expand into a tree. Below 1024px it becomes a slide-in menu opened from the header.
-- **Dashboard grid:** a fluid main column and a 340px right rail of widgets, 24px apart. Below 1024px the rail drops under the main column.
-- **Reading width:** long text and FAQs stay within 768px. Detail pages add a 240px contents rail from 1280px.
-- **Spacing:** 24px between cards, 16–20px inside a card, 40–64px between page sections.
-- **Container queries:** cards size their own content with `container-type: inline-size`, so a card behaves the same in the main column and the rail.
-
-Phones (390px): the header keeps the menu button, logo and two actions. Heroes stack and lose their image. Tile rows scroll sideways with snap points. Tables become cards. No horizontal page overflow.
+- **Notice strip:** above the top bar, 32px, `--muted`, 13px at weight 500, `--ink-700`, 1px `--border` bottom edge. It carries the test data notice and the "Xem như ngày" date control (see View-as-of-date); the as-of banner sits directly under the top bar and is in the normal flow, not sticky.
+- **App shell:** a 248px sidebar and a fluid main column from 1024px. The sidebar is white with a 1px `--border` right edge, sticky, scrolling on its own. Pages that need no sign-in and stand alone (verification `/v`) drop the shell and use a slim public header.
+- **Sidebar:** the VNeGov mark and name, then groups under a Group label: **Người dân** (Tổng quan, Hỏi đáp, Thủ tục, Hồ sơ của tôi), **Xã, phường** (Hàng đợi hồ sơ), **Sở và Bộ** (Xưởng thủ tục, Kho thủ tục), **Minh bạch** (Nguồn dữ liệu, Đồ thị liên kết, Dữ liệu mở at `/id`). A group shows only when the person's roles allow one of its items. The foot holds "Mã nguồn mở Apache-2.0" and the repository address.
+- **Top bar:** sticky, 56px, the canvas at 86% opacity with `--blur` and a 1px `--border` bottom edge. Left: the instance tag. Middle-right: the search field (`/` focuses it), filtering procedures and pages in the browser into a dropdown. Right: account. Below 1024px a menu button opens the sidebar as a sliding sheet.
+- **Instance tag:** a pill with a mono code on an `--ink-900` disc ("HCM", "ĐN") and the province name, plus the ward count from 640px. It is always visible, so in a two-instance demo nobody wonders which province is on screen. It never relies on color: the code and the name say it.
+- **Bottom bar (phones):** below 1024px, citizen pages get a fixed bar with at most 4 items (icon and word, 48px high) that clears the safe area. Staff and designer pages use the menu only.
+- **Content width:** the main column holds a 1180px wrapper with 32px side padding (16px below 1024px). Reading text and FAQs stay within 768px.
+- **Spacing:** 40px between page sections, 16–24px between cards, 20–24px inside a card.
+- **Grids:** CSS grid with `minmax(0, 1fr)` tracks. Every multi-column block states its single-column fallback below 1024px or 720px in the same rule set.
+- **Container queries:** cards size their own content with `container-type: inline-size`, so a card behaves the same in the main column and in a rail.
+- **Phones (390px):** no horizontal page overflow. Tables become cards or scroll inside a labelled box. Long ward and procedure names wrap.
 
 ## 6. Components
 
-Components live in `app/web/components/` and are reused, not restyled per screen.
+Components live in `app/web/components/ui/` (generic) and `app/web/components/` (VNeGov-specific) and are reused, not restyled per screen. Dialogs, menus, tabs, tooltips and accordions are built on Radix primitives so focus, keyboard and ARIA are correct by default.
 
 ### Cards
 
-| Name | Border | Radius | Hover | Use |
-|---|---|---|---|---|
-| `.card` | `--ink-200`, 2px sides and top, 5px bottom | `--radius-card` | Links: rise 3px with `--lift` | Main content blocks |
-| `.card-soft` | 2px `--ink-100` | `--radius-hero` | Rise 2px, border `--brand-200` | List rows, cases, lessons, queue items |
-| `.card-choice` | 2px `--ink-200`; selected 2px `--brand-500` on `--brand-50` | `--radius-card` | Border `--brand-300` | Radio-style option with a radio dot |
-| `.card-top` | 2px `--warning-300` on `--gradient-top` | `--radius-hero` | None | Top three in a ranking |
+| Name | Look | Hover | Use |
+|---|---|---|---|
+| `.card` | `--card`, 1px `--border`, `--radius-card`, `--shadow-1` | Linked cards: border `--border-strong`, rise 1px | Main content blocks |
+| `.card-soft` | `--card`, 1px `--border`, `--radius-sm`, no shadow | Border `--border-strong` | List rows: cases, queue items, step rows |
+| `.card-choice` | `--card`, 1px `--border-strong`, `--radius-sm`; selected 2px `--ink-900` with a check icon | Border `--ink-400` | Radio-style option |
+| `.card-quiet` | `--muted`, no border, `--radius-sm` | None | Grouped facts, notes, the sha256 line |
 
-Press on a linked card returns it to rest. Card transitions run 120ms on `transform`, `box-shadow` and `border-color`.
+Use a card only when it separates one object from another. Lists group with dividers and space, not a card around every row.
 
 ### Stat block
 
-A `--cream-50` panel with a 1px `--cream-200` ring and `--radius-hero`, split into a two-column grid by 1px `--cream-200` rules. Each cell has a Figure and a caption. Use it for counts on dashboards and catalogues.
+A row of Figures separated by 1px `--border` rules, with a 1px rule above and below the row; no box. Each cell has a Figure and a one-line caption. Under it, a Caption naming where the figures come from. Four cells in a row from 720px, two below.
 
 ### Buttons
 
-| Type | Background | Edge | Text |
+| Type | Background | Border | Text |
 |---|---|---|---|
-| Primary | `--brand-500`, hover `--brand-600` | `--press-brand` | White |
-| Secondary | White, hover `--cream-100` | 2px `--ink-200` border, `--press-ink` | `--ink-700` |
-| Success | `--success-700`, hover `--success-800` | `--press-success` | White |
-| Danger | White | 2px `--brand-200` border | `--brand-600` |
-| Ghost | None, hover `--cream-100` | None | `--ink-700` |
+| Primary | `--primary`, hover `--primary-hover` | Same as background | `--primary-foreground` |
+| Secondary | `--card`, hover `--muted` | 1px `--border-strong` | `--ink-800` |
+| Success | `--success-700`, hover `--success-800` | Same | White |
+| Danger | `--card` | 1px `--brand-200` | `--brand-600` |
+| Ghost | None, hover `--muted` | None | `--ink-700` |
 
-Heights are 36, 40, 44 and 48px. Radius is `--radius-card`, or `--radius-hero` from 44px. Padding is 0 28px on 48px buttons. On press: `translateY(3px)`, shadow becomes `--press-down` in the edge color, in `--fast`. Disabled: opacity 0.5. Icons sit before the label at 16–20px.
+Heights are 32, 40 and 46px (44px minimum below 1024px). Radius `--radius-sm`. Press: `translateY(1px)` in `--fast`. Disabled: opacity 0.55 with a sentence beside it saying why. A Phosphor icon may sit before the label at 16–18px. One primary button per area.
 
 ### Inputs
 
-44px high, 2px `--ink-200` border, `--radius-card`, white on forms. The search box is a `--cream-100` pill. Focus turns the border `--brand-500` and adds a 3px `--brand-100` ring. Labels are 14px at weight 700 in `--ink-700`. Errors sit directly below the field and say how to fix the problem.
+40px high (44px below 1024px), 1px `--border-strong`, `--radius-sm`, `--card` background. Focus: border `--ring` and a 3px `--brand-50` halo. Labels sit above the field, 14px at weight 600 in `--ink-800`; helper text below in Secondary; errors directly below in `--brand-600` with an icon, saying how to fix the problem. No placeholder used as a label.
+
+The ask box (Hỏi đáp, Overview) is a larger input row: a 1px `--border-strong` frame at `--radius-sm` holding the field, the microphone button and the primary "Hỏi".
 
 ### Navigation
 
-- **Nav item:** 32px high, 8px 12px padding, `--radius-card`, 12px at weight 700, `--ink-600`. Hover `--cream-100`. Active: `--brand-50` background, `--brand-600` text, a small dot on child items.
-- **Group label:** see section 4, in `--ink-500`.
-- **Tabs:** full-width row on a 1px `--border` line, weight 800. Active text is `--brand-600` with a 2px `--brand-500` bar that slides between tabs.
-- **Pill tabs:** a scrolling row of `.card-choice` pills for groups and levels. The selected one carries a small check badge at its top right.
-- **Breadcrumb:** 12px, `--muted-foreground`, current page in `--ink-800`.
+- **Nav item:** 36px high, 7px 10px padding, `--radius-sm`, Phosphor icon and word, `--ink-700`. Hover `--muted`. Current: `--muted` background, `--ink-900` text at 600, and a 2px `--primary` bar on its left edge (`aria-current="page"`).
+- **Tabs:** a row on a 1px `--border` line. Active text `--ink-900` at 600 with a 2px `--ink-900` bar that slides between tabs.
+- **Breadcrumb:** 13px, `--muted-foreground`, separated by "/", current item in `--ink-800` (codes in mono).
 
-### Chips and tiles
+### Chips
 
-- **Chip:** pill, 4px 12px padding, tinted background, 2px ring one step darker, matching text. Brand: `--brand-50`, `--brand-200`, `--brand-600`. Success: `--success-50`, `--success-300`, `--success-700`.
+Pill, 24px high, 0 9px padding, 12px at 600, an optional 14px icon before the words. Neutral: `--muted` with `--ink-700`. Status chips use the pairs in Status. A chip is not a control.
+
 - **Kho package chips:** a `.kho-chip` row under each package, each chip with a glyph and words: the signature, the revocation state, the review state and the state of the references. The references show "✓ Căn cứ còn hiệu lực" only when no reference is replaced and none belongs to a law whose last day has passed (Vietnam time). Otherwise they show "✕ Có căn cứ đã thay thế" when a reference is replaced and, beside it, "✕ Có căn cứ hết hiệu lực" (brand tone, like the first) when a reference belongs to a law whose last day has passed; the green chip never sits beside either. In addition, "! Có căn cứ chưa có hiệu lực" (warning tone) shows when a reference belongs to a law that takes effect after today. "Today" in these chips is the day chosen with "Xem như ngày" when one is set. Those chips are warnings only: the package stays installable, and the pending chip does not change the others. A chip is not a control, so it has no touch target; it wraps inside the row at 390px.
-- **Icon tile:** round, 36–40px, tinted background (`--brand-50`, `--success-50`, `--warning-50`, `--info-50`), icon in the same hue.
-- **Icons:** one set only, thin stroke, 16–20px. No emoji.
+- **Icon tile:** 40px, `--radius-sm`, `--muted` background, icon `--ink-700`. Status tiles use the status pair.
+- **Icons:** Phosphor only, regular weight, 16–20px, `aria-hidden` when words sit beside them. No emoji, no hand-drawn icon paths.
 
-### Seal
+### Seal and chain of trust
 
-The signature element: a 56px disc with a raised face, an inner ring and a heavy bottom edge, holding one letter, figure or icon. Fill it with `--gradient-brand`, `--gradient-success` or `--gradient-warning`, or `--ink-800`.
+The signature visual of VNeGov.
 
-- White text on brand, success and ink fills. `--ink-900` text on the warning fill.
-- Use it for procedure groups, process steps and the verified result on the verification page.
-- It is never a copy of a real agency seal. No emblems, no agency names, no wording that passes for an official stamp.
+- **Seal:** an SVG stamp in `--brand-500`: a heavy outer ring, a thin inner ring, the words "CHỮ KÝ SỐ HỢP LỆ" and "VNeGov" on the ring, and a check in the centre. 176px on the verification page (132px below 720px), 56px inline. It marks a valid signature only: the verification page and the moment a package or document is signed. An invalid result shows no seal: a cross icon and the status words instead.
+- It is never a copy of a real agency seal: no national emblem, no agency name inside the ring, no wording that passes for an official stamp.
+- **Chain of trust** (`.trust-chain`, an ordered list): one item per certificate from the root to the signer ("Gốc VNeGov (mô phỏng)", "CA TP.HCM (mô phỏng)", the signer), each a 30px node with an icon, the name and its role, joined by a line. A verified link turns the node and line `--success-700` on `--success-50`; a failed link shows a cross and the reason in words. Three columns from 720px, a vertical list below.
+- **Signature rows:** one `.card-soft` per PAdES signature with its role ("Chữ ký người có thẩm quyền", "Chữ ký cơ quan") and a status chip.
+- **Digest line:** the file's sha256 in Codes inside `.card-quiet`, with a ghost "Chép" button.
+- **Honesty note:** wherever the simulated root appears, a warning-pair note says the root is simulated and that a real root replaces it without code changes.
 
 ### Progress
 
-- **Ring:** 76px, 6px stroke, `--brand-100` track, `--brand-500` value, percentage in the center, a caption below. Pair it with a list of counts and one red button.
-- **Bar:** 6px, pill, `--ink-100` track, `--brand-500` or status color value.
-- **Checklist:** icon, label and `0/2` count on each row. Use it for missing documents and steps.
-- **Path:** numbered seals joined by a curved line, for the steps of a procedure. On phones it becomes a vertical list.
-  - **Case path** (`.step-path`, an ordered list inside "My cases"): one item per step, `.step-path__item[data-state]` with a 36px numbered seal (`.step-path__seal`) and a state in words (`.step-path__state`) next to an icon, so colour is never the only signal. `done`: "Đã xong", ✓, `--ink-500`. `now`: "Đang ở đây", ●, seal filled `--brand-500` with white number, `aria-current="step"`. `todo`: "Chưa tới", ○, `--ink-500`. `stop`: "Không được duyệt", ✕, `--warning-800` on `--warning-50`. A vertical list on phones and in older-user mode (rows at least 56px high, 20px text there); a row joined by the curved line from 768px in the normal layout.
-  - **Deadline line** (`.deadline-line[data-state]`): one sentence above the path, such as "Dự kiến xong trước 15:00 ngày 12/11. Còn 5 giờ làm việc". `sap-het` uses `--warning-800` and adds "Sắp tới hạn"; `qua-han` uses `--brand-500` and says "Đã quá hạn, cán bộ đang xử lý"; each has its words. A case that waits for the citizen shows no deadline, only that the waiting time does not count.
+- **Ring:** 76px, 6px stroke, `--ink-200` track, `--ink-900` value (status color when it means a status), percentage in the centre, caption below.
+- **Bar:** 6–8px, `--radius-pill`, segments separated by 2px gaps, `--ink-*` or status colors; the figures always sit in a sentence beside it.
+- **Checklist:** icon, label and a `0/2` count on each row. Used for missing documents and steps.
+- **Package path** (Overview): the vertical `.flow` list from Nguồn quốc gia to Kho and the receiving provinces. Each step is a 36px node, a name and a one-line detail; nodes light in order with a `--primary` rail when the page loads or "Xem lại" is pressed.
+- **Path:** numbered nodes joined by a line, for the steps of a procedure. On phones it becomes a vertical list.
+  - **Case path** (`.step-path`, an ordered list inside "My cases"): one item per step, `.step-path__item[data-state]` with a 36px numbered node (`.step-path__seal`) and a state in words (`.step-path__state`) next to an icon, so colour is never the only signal. `done`: "Đã xong", check, `--ink-500`. `now`: "Đang ở đây", filled dot, node filled `--ink-900` with a white number, `aria-current="step"`. `todo`: "Chưa tới", ring, `--ink-500`. `stop`: "Không được duyệt", cross, `--warning-800` on `--warning-50`. A vertical list on phones and in older-user mode (rows at least 56px high, 20px text there); a row joined by the line from 768px in the normal layout.
+  - **Deadline line** (`.deadline-line[data-state]`): one sentence above the path, such as "Dự kiến xong trước 15:00 ngày 12/11. Còn 5 giờ làm việc". `sap-het` uses `--warning-800` and adds "Sắp tới hạn"; `qua-han` uses `--brand-600` and says "Đã quá hạn, cán bộ đang xử lý"; each has its words. A case that waits for the citizen shows no deadline, only that the waiting time does not count.
 - **Deadline clock:** a Figure with a status chip, readable from a distance.
 
 ### Other patterns
 
-- **Hero:** `--radius-hero`, `--gradient-hero`, 36px padding, a title, one sentence, one primary button. The right side holds an illustration, map or live preview that fades into the background.
-- **Page banner:** a compact hero with a chip, title and sentence on `--gradient-panel`, next to a progress widget and its red button.
-- **Widget:** a `.card` in the right rail with an icon tile, a title, content and an optional text link in `--brand-600`.
-- **Accordion:** `.card` rows, weight 700 question, a chevron that rotates 180°, one open at a time.
-- **Table:** in a `.card`, 1px `--border` rows, sticky header, right-aligned figures.
-- **Dialog:** centered, `--radius-hero`, on a dark overlay with `--blur`, entering with the reveal in section 7.
-- **Toast:** bottom right, `.card`, icon and one sentence.
-- **Marquee:** a notice longer than the strip may scroll at 40px per second, pausing on hover and focus.
+- **Overview hero:** two columns from 1100px. Left: one tag, the Display title, a Lede of at most 20 words, a primary and a secondary button. Right: the package path in a `.card`. No background gradient, no illustration.
+- **Page header:** breadcrumb, Page title, a chip row, and the page's actions on the right (wrapping under the title below 720px).
+- **Widget:** a `.card` with a Card title, content and an optional text link.
+- **Package list** (`.events`): rows of a mono procedure code, a 28px icon tile and one sentence (name and version) with a Caption under it (signer, date in force); rows divided by a dashed 1px `--border`. Every row names something that can be checked.
+- **Accordion:** `.card` rows on Radix Accordion, weight 600 question, a caret that rotates 180°, one open at a time.
+- **Table:** in a `.card`, 1px `--border` rows, sticky header in `--muted`, right-aligned figures; becomes cards below 720px.
+- **Dialog:** Radix Dialog, centred, `--radius-hero`, `--shadow-2`, on an `--ink-900` overlay at 40%, entering with `reveal`.
+- **Toast:** bottom right (bottom centre on phones, above the bottom bar), `.card` with `--shadow-2`, icon and one sentence.
+- **Skeleton:** `--muted` blocks in the final layout's shape, with a slow shimmer that stops under reduced motion.
+- **Empty state:** one sentence saying what will appear and one action that makes it appear.
 
 ### Support bar
 
 The way to a person. Citizen pages (asking, procedures, my cases) carry it; staff and designer pages do not.
 
-- **Bar:** fixed to the bottom edge, white, 2px `--ink-200` top border, 12px 16px padding. It holds one **Secondary** button, 44px high, a phone icon before the label "Gọi cán bộ hỗ trợ". It is never red: the page's own action keeps the one red button. The page reserves the bar's height at its bottom so nothing hides behind it.
+- **Bar:** fixed to the bottom edge (above the bottom bar on phones), `--card`, 1px `--border` top edge, 12px 16px padding. It holds one **Secondary** button, 44px high, a phone icon before the label "Gọi cán bộ hỗ trợ". It is never red: the page's own action keeps the one red button. The page reserves the bar's height at its bottom so nothing hides behind it.
 - **Open request:** while a request is unfinished the label becomes "Xem yêu cầu hỗ trợ của bạn".
-- **Dialog:** the pattern in Other patterns, focus trapped and returned on close. One sentence saying what is sent ("Cán bộ sẽ xem đoạn trò chuyện gần đây của bạn."), a phone field marked optional, a ward select, one **Primary** "Gửi" that stays disabled while sending.
+- **Dialog:** the Dialog pattern, focus trapped and returned on close. One sentence saying what is sent ("Cán bộ sẽ xem đoạn trò chuyện gần đây của bạn."), a phone field marked optional, a ward select, one **Primary** "Gửi" that stays disabled while sending.
 - **Progress:** three steps in a row, "Đã gửi", "Cán bộ đã nhận", "Đã xong". Each has text and an icon (a check when reached, a ring for the current one), never color alone. Reached steps use `--success-700` on `--success-50`; the rest `--ink-600`. The tracking code sits under it in the Codes style.
 
 ### View-as-of-date
 
 The control "Xem như ngày" lets a person see the laws, the pickers, the Kho and the law pages as of another day, for example the day a new law takes effect. It is on every page, citizen and staff, in the normal and the older-user layout.
 
-- **Control:** in the notice strip, a Ghost button "Xem như ngày" with `aria-expanded` (and `aria-controls` only while the row is open), 32px high (44px below 1024px), text `--ink-700`; its hover is `--cream-200` because the strip itself is `--cream-100`. It opens a row in the strip: a label "Ngày xem", a date input (Inputs; `min` 2020-01-01, `max` 2040-12-31) and a Secondary button "Hôm nay". Choosing a real day inside the range applies it after a 0.7 second pause in typing, so the days a date passes through while it is typed are not taken, and at once on Enter or when the box is left. Escape closes the row without taking a typed day and returns focus to the button. A typed value the server would refuse (not a real day, or outside the range) changes nothing and shows an error directly below the field once the box is left: "Ngày không hợp lệ. Chọn ngày từ 01/01/2020 đến 31/12/2040." in `--brand-600` at weight 600 (`role="alert"`, the input is `aria-invalid`). A half-typed date is left alone. The strip wraps at 390px and never scrolls sideways.
+- **Control:** in the notice strip, a Ghost button "Xem như ngày" with `aria-expanded` (and `aria-controls` only while the row is open), 32px high (44px below 1024px), text `--ink-700`; its hover is `--ink-200` because the strip itself is `--muted` (`--ink-100`). It opens a row in the strip: a label "Ngày xem", a date input (Inputs; `min` 2020-01-01, `max` 2040-12-31) and a Secondary button "Hôm nay". Choosing a real day inside the range applies it after a 0.7 second pause in typing, so the days a date passes through while it is typed are not taken, and at once on Enter or when the box is left. Escape closes the row without taking a typed day and returns focus to the button. A typed value the server would refuse (not a real day, or outside the range) changes nothing and shows an error directly below the field once the box is left: "Ngày không hợp lệ. Chọn ngày từ 01/01/2020 đến 31/12/2040." in `--brand-600` at weight 600 (`role="alert"`, the input is `aria-invalid`). A half-typed date is left alone. The strip wraps at 390px and never scrolls sideways.
 - **Banner:** while the chosen day is not today (Vietnam time), a band under the strip says "Đang xem như ngày dd/mm/yyyy. Dữ liệu và câu trả lời theo ngày này." with a calendar icon and a Secondary button "Về hôm nay". `--info-700` on `--info-50` with a 1px `--info-100` bottom border; the icon and the words carry the meaning, not the colour. In older-user mode the text is 20px and the button 56px. The feature has one polite region: a visually hidden `role="status"` line that is always in the page and repeats the banner (or "Đã về xem theo ngày hôm nay.") when the person changes the day; the banner itself is not live. It is never green: a viewed day is a simulation, not a success.
 - **Behaviour:** the chosen day is kept for the browser tab (session storage). If storage is blocked the day lasts for the visit and everything still works. Choosing today, or "Về hôm nay", removes the banner. Changing the day cancels the requests that depend on it; an answer or a list for the old day is never drawn after the change. The Kho catalogue (its chips go at once) and the law pages are read again for the new day. The legislation picker in the workshop clears its old list and the person searches again; a search the change cancelled shows no list and no error. The last «Tra mã» result of the workshop, if it was made for another day than the one viewed, says «Kết quả tra mã theo ngày khác; bấm «Tra mã» lại» as a warning line (never a tick) and gives no citation warnings until «Tra mã» is pressed again; its Hoàn tác stays. An answer of the assistant given for another day than the one viewed says "Câu trả lời này theo ngày dd/mm/yyyy." under its text. A cancelled question says so in the chat as an error and asks to ask again.
 
@@ -254,9 +259,9 @@ The page of one law article (`/id/law/<luật>/<điều>`) states whether the ar
 
 | State | Chip | Tone |
 |---|---|---|
-| In force | "✓ Còn hiệu lực" | success (`ok`: `--ok` on `--ok-bg`) |
+| In force | "✓ Còn hiệu lực" | success (`ok`: `--success-700` on `--success-50`) |
 | Not yet in force | "! Chưa có hiệu lực, từ dd/mm/yyyy" (the first day of the law) | warning (`warn`) |
-| Ended | "✕ Hết hiệu lực từ dd/mm/yyyy" (the day after the law's last day, so the last day itself is still "Còn hiệu lực") | brand (`bad`, the Kho chip tone: `--danger` on `--danger-bg`) |
+| Ended | "✕ Hết hiệu lực từ dd/mm/yyyy" (the day after the law's last day, so the last day itself is still "Còn hiệu lực") | brand (`bad`, the Kho chip tone: `--brand-600` on `--brand-50`) |
 | Not known (a date the page cannot read) | "! Chưa rõ hiệu lực" | warning (`warn`) |
 
 - The words come from the status the server computed for the day (`x:status`); only when the answer has none are they worked out from `validFrom` and `validThrough`, and the two never disagree at the edges. The green chip is drawn only for a status that was read: while loading, on a read error, or with a date the page cannot read there is no green chip, and an unknown status is never "Còn hiệu lực".
@@ -273,10 +278,10 @@ A per-device layout for the three citizen pages (asking, procedures, my cases), 
 - **Type and targets:** body 20px, step title 30px at weight 700, buttons 56px high with 16px between them, every touch target at least 44px. Nothing scrolls sideways at 390px; long ward names wrap.
 - **One task per screen:** a step has a large title, the task, and one row of buttons: "Quay lại" on the left (Secondary), the forward action on the right (Primary, the screen's one red button). A filing shows "Bước x trên y".
 - **Microphone:** the large microphone is a 96px round button centred on the asking and story steps; the typing box sits below it, smaller.
-- **Support bar:** full width, 56px high, the Secondary style with a heavier 2px `--brand-500` border so it stands out without taking the red button.
-- **Case card:** a `.card-soft` with the procedure name, the status as a sentence with its icon, and the date. A case that needs the citizen's action sits first with a 2px `--warning-300` border.
+- **Support bar:** full width, 56px high, the Secondary style with a 2px `--ink-900` border so it stands out without taking the red button.
+- **Case card:** a `.card-soft` with the procedure name, the status as a sentence with its icon, and the date. A case that needs the citizen's action sits first with a 2px `--warning-600` border (3.19 on white, enough for a non-text boundary).
 - **Reading aloud:** a field label or an officer's comment carries a Secondary "Đọc to" button; it is absent when the voice service is.
-- **Navigation:** the tab strip becomes three large buttons (Hỏi đáp, Tạo hồ sơ, Hồ sơ của tôi). Motion is off under `prefers-reduced-motion`; otherwise a step change is a 120ms fade.
+- **Navigation:** the sidebar and bottom bar give way to three large buttons (Hỏi đáp, Tạo hồ sơ, Hồ sơ của tôi). Motion is off under `prefers-reduced-motion`; otherwise a step change is a 120ms fade.
 
 ### Status
 
@@ -305,7 +310,7 @@ The "Đọc từ tài liệu" screen: a designer drops a PDF or Word file, an AI
 | `.reader-card` | One item read by the AI (a step or a form field) |
 | `.reader-rules` | Live rule list and total-hours bar under the cards |
 
-**`.reader-drop`.** A `--radius-hero` area with a 2px dashed `--ink-200` border on white, 40px padding, centered content: a sentence, one secondary file button ("Chọn tệp") and the limit line "PDF có lớp chữ hoặc Word .docx, tối đa 10 MB, 50 trang" in the Secondary size. While a file is dragged over it the border becomes `--brand-500` and the background `--brand-50`, and the sentence changes to "Thả tệp để đọc". A "Quy trình / Tờ khai" choice (two `.card-choice` options, guessed from the file name) sits above it. The area is focusable (`role="group"` named by its sentence, not a button, because it holds the file button), and Enter or Space opens the file picker, so it works without a mouse. Errors appear below it in the error style of Inputs, in Vietnamese, with the fix ("PDF này là ảnh chụp, hãy dùng bản có thể chọn chữ"). The area keeps the one secondary button; the phase has no red button until a file is chosen.
+**`.reader-drop`.** A `--radius-hero` area with a 2px dashed `--border-strong` border on `--card`, 40px padding, centered content: a sentence, one secondary file button ("Chọn tệp") and the limit line "PDF có lớp chữ hoặc Word .docx, tối đa 10 MB, 50 trang" in the Secondary size. While a file is dragged over it the border becomes `--brand-500` and the background `--brand-50`, and the sentence changes to "Thả tệp để đọc". A "Quy trình / Tờ khai" choice (two `.card-choice` options, guessed from the file name) sits above it. The area is focusable (`role="group"` named by its sentence, not a button, because it holds the file button), and Enter or Space opens the file picker, so it works without a mouse. Errors appear below it in the error style of Inputs, in Vietnamese, with the fix ("PDF này là ảnh chụp, hãy dùng bản có thể chọn chữ"). The area keeps the one secondary button; the phase has no red button until a file is chosen.
 
 **`.reader-split`.**
 
@@ -316,7 +321,7 @@ The "Đọc từ tài liệu" screen: a designer drops a PDF or Word file, an AI
 
 No horizontal overflow at 390px: source lines wrap, never scroll sideways. Each pane is a labelled region (`role="region"`, `aria-label` "Văn bản gốc" and "Kết quả AI đọc").
 
-**`.reader-source`.** Each line is a row: a line number, then the text. The line number is mono (`--font-mono`) 14px in `--ink-500`, right-aligned in a fixed 40px column, and is decoration: `aria-hidden="true"` and `user-select: none`. Text is Body size. Pages are separated by a sticky label "Trang N" (Caption size, `--ink-600`, on `--cream-100`). A highlighted line carries `data-tone`:
+**`.reader-source`.** Each line is a row: a line number, then the text. The line number is mono (`--font-mono`) 14px in `--ink-500`, right-aligned in a fixed 40px column, and is decoration: `aria-hidden="true"` and `user-select: none`. Text is Body size. Pages are separated by a sticky label "Trang N" (Caption size, `--ink-600`, on `--ink-100`). A highlighted line carries `data-tone`:
 
 | `data-tone` | Background | Left border (3px) | Meaning |
 |---|---|---|---|
@@ -335,7 +340,7 @@ No horizontal overflow at 390px: source lines wrap, never scroll sideways. Each 
 3. The editable values: for a step a role select and an hours number field; for a form field a type, a required switch and its options. Labels follow Inputs.
 4. Flags, one per row: "!" (or "✕" for a blocking flag) then one sentence, for example "Văn bản ghi 3,75 giờ" or "Vai cần xem: bước ký phải là Lãnh đạo". Flag text is `--warning-700`, or `--brand-600` for a blocking flag. When a rounded or suggested value exists, a secondary small button "Dùng giá trị đề xuất" sits in the flag row.
 5. The excerpt, quoted in Secondary size with a line reference ("Dòng 12–14, trang 2").
-6. Actions: **Xác nhận** and "Sửa" are secondary buttons and "Bỏ" is ghost. Until the app's shared buttons adopt this section's Buttons table, the reader uses the app's `.secondary` (no `--press-ink` edge yet) and its own `.ghost`. A card never shows a red button except "Lưu" while it is being edited, so the screen keeps one red button per area. 36px buttons on desktop, 44px below 1024px.
+6. Actions: **Xác nhận** and "Sửa" are secondary buttons and "Bỏ" is ghost. They are the shared Secondary and Ghost buttons. A card never shows a red button except "Lưu" while it is being edited, so the screen keeps one red button per area. 36px buttons on desktop, 44px below 1024px.
 
 Card states:
 
@@ -590,7 +595,7 @@ These `.nguon-*` classes belong to this page only: another screen does not reuse
 
 "Khớp văn bản gốc" says the quote is part of the original text, not that a person with legal training has read it; the banner says that. The chip is drawn only when the answer was read and has the expected shape. While loading, when the request failed, when the answer is empty or malformed, no chip exists anywhere on the page, so a green chip never stands for data that is missing.
 
-**`.nguon-claim`.** Claims sit under a heading of their subject ("Thủ tục 2.000635"; a law or circular by its type and number, such as "TT 281/2016/TT-BTC", with the full title in the heading's `title` attribute). Each is a `.nguon-card` whose Card title is the field ("Thời hạn"), then the chip, the claim's value in body text, then the sources, then (when there are any) the conflicts, then the note. A source is a link to the document (`target="_blank"`, `rel="noopener noreferrer"`, `https:` only) with the document's title, number and the locator, and the words "mở tab mới" in a visually hidden span; under it the quote in `.nguon-quote` word for word (`--ink-800` on `--cream-50`, a 3px `--ink-300` left border, `white-space: pre-line`), or the line "Không trích nguyên văn: khẳng định về cả văn bản" when the source quotes nothing. Conflicts sit under the heading "Các nguồn nói khác" as two columns from 768px: "Giá trị của ta" and the other value with the document it comes from, `--ink-800` on `--warning-50` for the other side, so both values are read side by side. Long notes and quotes wrap; nothing is cut.
+**`.nguon-claim`.** Claims sit under a heading of their subject ("Thủ tục 2.000635"; a law or circular by its type and number, such as "TT 281/2016/TT-BTC", with the full title in the heading's `title` attribute). Each is a `.nguon-card` whose Card title is the field ("Thời hạn"), then the chip, the claim's value in body text, then the sources, then (when there are any) the conflicts, then the note. A source is a link to the document (`target="_blank"`, `rel="noopener noreferrer"`, `https:` only) with the document's title, number and the locator, and the words "mở tab mới" in a visually hidden span; under it the quote in `.nguon-quote` word for word (`--ink-800` on `--ink-50`, a 3px `--ink-300` left border, `white-space: pre-line`), or the line "Không trích nguyên văn: khẳng định về cả văn bản" when the source quotes nothing. Conflicts sit under the heading "Các nguồn nói khác" as two columns from 768px: "Giá trị của ta" and the other value with the document it comes from, `--ink-800` on `--warning-50` for the other side, so both values are read side by side. Long notes and quotes wrap; nothing is cut.
 
 **`.nguon-xw`.** One crosswalk row as a `.nguon-card`: left "Luật 2014, Điều N" with its quote, right "Luật 2026, Điều M" with each quote (a row may have several, or none when the rule was removed: "Luật 2026 không còn quy định này"), above them the change label as a chip (Giữ nguyên, Đổi thời hạn, Đổi nội dung, Bỏ, Gộp, Chuyển cho nghị định) and the confidence as words (Độ tin cậy cao, trung bình, Cần xác minh). The confidence chip is never green: "cao" and "trung bình" use the muted pair, "Cần xác minh" the warning pair. Under them the row's note in the Secondary size. Quotes are verbatim and wrap.
 
@@ -613,7 +618,7 @@ These `.nguon-*` classes belong to this page only: another screen does not reuse
 
 ### Law update review
 
-The page `/cap-nhat-luat` ("Cập nhật luật", nav entry for the Sở and Bộ roles only) moves the procedures that cite a replaced law onto the new one: the Bộ role drafts an update, decides each cited old article, edits each procedure's note, approves, and publishes the national layer. It follows the Detail template (section 10) and adds no tokens. Its text sits on white panels (`--card`), except quotes (`--ink-800` on `--cream-50`) and the impact table head (`--ink-800` on `--cream-50`); the two pairs it adds are the rows of section 9 marked "Law update review".
+The page `/cap-nhat-luat` ("Cập nhật luật", nav entry for the Sở and Bộ roles only) moves the procedures that cite a replaced law onto the new one: the Bộ role drafts an update, decides each cited old article, edits each procedure's note, approves, and publishes the national layer. It follows the Detail template (section 10) and adds no tokens. Its text sits on white panels (`--card`), except quotes (`--ink-800` on `--ink-50`) and the impact table head (`--ink-800` on `--ink-50`); the two pairs it adds are the rows of section 9 marked "Law update review".
 
 **Class names.** Web code uses these names; do not invent variants.
 
@@ -687,50 +692,57 @@ Procedures the province runs alone are listed apart under "Thủ tục do tỉnh
 
 ## 7. Motion
 
-Motion answers an action or shows a change. Use CSS and platform features first; reach for a library only where section 12 says so.
+Motion answers an action, shows a change or tells the story of a signature. Use CSS and platform features first; reach for a library only where section 12 says so. Outside the four moments below, the interface stays still.
 
 | Moment | Spec |
 |---|---|
 | Color and border changes | `--base`, `--ease` |
-| Button press | `translateY(3px)` in `--fast` |
-| Card hover | `translateY(-3px)` in 120ms |
+| Button press | `translateY(1px)` in `--fast` |
+| Linked card hover | Border `--border-strong`, `translateY(-1px)` in 150ms |
 | Page reveal | `reveal` once per view, staggered 40ms, at most 6 items |
 | Moving between views | `document.startViewTransition()` with a 200ms crossfade; shared elements get a `view-transition-name` |
 | Lists that change | Items slide to their new place in 200ms |
 | Tabs | The active bar slides in `--base` |
 | Figures | Count up once in 600ms when first shown |
-| Progress | Ring and bars fill once in 600ms, `--ease` |
-| Signing | The seal lands with `stamp` once, the only moment allowed to be loud |
+| Progress | Rings and bars fill once in 600ms, `--ease` |
 | AI text | Draws in with `settle` as it arrives |
 | Cards read by AI | Each new `.reader-card` enters with `settle` as it arrives; with reduced motion it appears at once |
-| Wards receiving a package | After publishing, each dot of `.ward-map` lights once: `opacity` .15 to 1 and `scale` .4 to 1 in 400ms `--ease`, with `transform-box: fill-box`. The delay grows with the dot's distance from the centre, so all of them finish within 1.2s. Reduced motion shows the final state at once. It does not repeat; the map before publishing is static |
-| 3D character and flow building | May loop while active, with a pause control |
+| 3D character | May loop while active, with a pause control |
+
+The four signature moments, each running once per trigger:
+
+| Moment | Spec |
+|---|---|
+| Package path (Overview) | Nodes of `.flow` light one after another every 520ms, the `--primary` rail grows to each lit node in 500ms, then the ward figure of this instance turns to the success pair. "Xem lại" replays it |
+| Signing and verifying | The seal lands with `stamp` (the only loud motion), then each link of `.trust-chain` turns green 380ms after the previous one |
+| Publishing (Workshop) | The four publish steps (đóng gói, ký số, danh mục, xã phường) go busy then done every 550ms; then each dot of `.ward-map` lights: `opacity` .2 to 1 and `scale` .4 to 1 in 400ms `--ease`, with `transform-box: fill-box`, the delay growing with the dot's distance from the city centre so all finish within 1.2s; the counter counts with them; then one plain sentence says that federated instances see the new version at their next catalogue read (no simulated delivery). The map before publishing is static |
+| Asking | The answer settles in; citations appear as source cards one after another, 60ms apart |
 
 ```css
-@keyframes reveal { from { opacity: 0; transform: translateY(10px) scale(.96); } }
-@keyframes settle { from { opacity: 0; filter: blur(8px); } }
+@keyframes reveal { from { opacity: 0; transform: translateY(8px); } }
+@keyframes settle { from { opacity: 0; filter: blur(6px); } }
 @keyframes stamp {
-  0%  { opacity: 0; transform: scale(1.6) rotate(-10deg); }
-  60% { opacity: 1; transform: scale(.94) rotate(-4deg); }
-  to  { transform: scale(1) rotate(-4deg); }
+  0%  { opacity: 0; transform: scale(1.6) rotate(-14deg); }
+  60% { opacity: 1; transform: scale(.94) rotate(-5deg); }
+  to  { transform: scale(1) rotate(-6deg); }
 }
 ```
 
-`reveal` runs for `--reveal` on `--ease-spring`, `settle` for 600ms and `stamp` for 400ms on `--ease-spring`.
+`reveal` runs for `--reveal` on `--ease`, `settle` for 600ms and `stamp` for 450ms on `--ease-spring`.
 
-Modern CSS to prefer: `@starting-style` for entering elements, container queries, `:has()` for state, and `animation-timeline: view()` as an enhancement that must look complete without it.
+Modern CSS to prefer: `@starting-style` for entering elements, container queries, `:has()` for state, and `animation-timeline: view()` as an enhancement that must look complete without it. Every element is visible at rest: nothing waits at `opacity: 0` for a script.
 
-Nothing decorative loops. Always honor `prefers-reduced-motion`: replace movement with a plain fade or no animation, and show the final value at once.
+Nothing decorative loops. Always honor `prefers-reduced-motion`: replace movement with no animation and show the final state at once.
 
 ## 8. Dark mode
 
-Optional for the contest build. If implemented, change only the role variables and keep every contrast rule in section 9:
+Not shipped for the contest build, but every color goes through the role variables of section 3, so dark mode is one block that redefines only the roles (and the `--ink-*` and status scales where a pair needs it), keeping every contrast rule in section 9:
 
 ```css
 .dark {
-  --background: #111825; --foreground: #ebe8e1; --card: #182130;
-  --muted: #202b3b; --muted-foreground: #aab2b2; --border: #354357;
-  --primary-foreground: #fff8ee; --ring: #d96762;
+  --background: #0c1017; --foreground: #e9ecf1; --card: #131922;
+  --muted: #19202b; --muted-foreground: #b9c1cd; --border: #252d39; --border-strong: #333d4c;
+  --primary-hover: #db3030; --ring: #f08a8a;
 }
 ```
 
@@ -740,31 +752,36 @@ Target WCAG 2.2 AA. Ratios computed for these pairs:
 
 | Text | On | Ratio | Used for |
 |---|---|---|---|
-| `--ink-800` | White | 14.68 | Main text |
-| `--ink-600` | White | 7.56 | Secondary text |
-| `--ink-500` | White | 4.83 | Captions, minimum for text |
-| `--ink-500` | `--cream-50` | 4.63 | Captions on panels |
-| `--brand-600` | White | 6.67 | Red text |
+| `--ink-900` | White | 18.11 | Titles, main text |
+| `--ink-800` | White | 14.84 | Body text in cards |
+| `--ink-800` | `--ink-50` | 13.84 | Text on the canvas, quote blocks |
+| `--ink-600` | White | 7.76 | Secondary text |
+| `--ink-600` | `--ink-100` | 6.80 | Secondary text on muted panels |
+| `--ink-500` | White | 5.41 | Captions, minimum for text |
+| `--ink-500` | `--ink-50` | 5.05 | Captions on the canvas |
+| `--ink-500` | `--ink-100` | 4.74 | Captions on muted panels |
+| White | `--ink-900` | 18.11 | Instance code, current step node |
+| `--brand-600` | White | 6.67 | Red text, errors |
 | `--brand-600` | `--brand-50` | 6.09 | Chips, overdue status |
-| `--brand-600` | `--cream-100` | 6.11 | Notice strip: date error |
-| `--ink-700` | `--cream-100` | 9.45 | Notice strip text and «Xem như ngày» |
-| `--ink-700` | `--cream-200` | 8.21 | «Xem như ngày» on hover |
+| `--brand-600` | `--ink-100` | 5.84 | Notice strip: date error |
+| `--ink-700` | `--ink-100` | 9.04 | Notice strip text and «Xem như ngày» |
+| `--ink-700` | `--ink-200` | 8.10 | «Xem như ngày» on hover |
 | White | `--brand-500` | 5.74 | Primary button |
+| White | `--brand-600` | 6.67 | Primary button hover |
 | White | `--success-700` | 5.48 | Success button |
 | `--success-700` | `--success-50` | 5.21 | Status |
-| `--warning-700` | `--warning-50` | 4.83 | Status |
-| `--info-700` | `--info-50` | 5.84 | Status |
 | `--success-700` | White | 5.48 | Workshop slot and barrier text |
+| `--warning-700` | `--warning-50` | 4.83 | Status |
 | `--warning-700` | White | 5.02 | Workshop slot and barrier text |
-| `--ink-800` | `--cream-50` | 14.05 | Sources page: quote block |
-| `--ink-800` | `--warning-50` | 14.11 | Sources page: the other side of a conflict |
-| `--ink-700` | White | 10.31 | Law update review: decision state, publish line, labels |
+| `--info-700` | `--info-50` | 5.84 | Status |
+| `--ink-800` | `--warning-50` | 14.26 | Sources page: the other side of a conflict |
+| `--ink-700` | White | 10.32 | Law update review: decision state, publish line, labels |
 | `--info-700` | White | 6.29 | Law update review: info state and results |
-| `--ink-900` | `--warning-400` | 10.63 | Warning seal |
+| `--ink-900` | `--warning-400` | 10.85 | Warning seal |
 
 These fail AA, so never use them for text:
 
-- `--ink-400` on white: 2.54.
+- `--ink-400` on white: 2.61.
 - White on `--brand-400`: 2.83. Button hover uses `--brand-600`.
 - White on `--success-600`: 3.77. Success buttons use `--success-700`.
 - `--warning-600` on white: 3.19. Warning text uses `--warning-700`.
@@ -772,11 +789,11 @@ These fail AA, so never use them for text:
 Also:
 
 - Focus ring: 2px `--ring`, 2px offset, on every interactive element.
-- Focus not obscured (2.4.11): the page scrolls with `scroll-padding-top: 4.5rem` (on `html`), the height of the sticky navigation plus a gap, so a focused element or an anchor never lands under it, on every page.
-- Touch targets: at least 44px on phones. The 32px nav item grows to 44px below 1024px.
-- Keyboard: every action works without a mouse; dialogs trap focus and return it on close.
+- Focus not obscured (2.4.11): the page scrolls with `scroll-padding-top: 4.5rem` (on `html`), the height of the sticky top bar plus a gap, and `scroll-padding-bottom` the height of the bottom bar and support bar on pages that have them.
+- Touch targets: at least 44px below 1024px. The 36px nav item grows to 44px in the sliding sheet.
+- Keyboard: every action works without a mouse; `/` focuses search; dialogs trap focus and return it on close (Radix).
 - Older-user mode: 20px body text, 56px buttons, one task per screen, no sideways scrolling.
-- Charts and maps always have a text or table alternative.
+- Charts, maps and the package path always have a text or table alternative.
 
 ## 10. Applying this to VNeGov
 
@@ -784,47 +801,34 @@ Also:
 
 | Template | Structure | VNeGov screens |
 |---|---|---|
-| Home dashboard | Hero, widget grid, 340px right rail, step path, FAQ | Citizen home, officer home |
-| Catalogue | Page banner, progress widget, pill tabs, seal tiles, card list | Procedures, Procedure store |
-| Lesson list | Page banner, side list of topics, `.card-soft` rows | My cases, Work queue |
-| Detail | Breadcrumb, title, action buttons, content, contents rail | Procedure detail, case detail, legal article |
-| Tool | Title, large search box, results, FAQ | Q&A assistant, legal search |
-| Ranking | Tabs, three `.card-top` cards, ranked rows | Ward comparison on the Operations dashboard |
-| Choice | Banner, `.card-choice` list, summary card | Choosing a procedure variant, access plans for MCP clients |
-| Sign-in | Form card on the left, full-height `--gradient-brand` panel on the right with a large faint word | Keycloak theme |
-| Article | Banner, card grid, reading-width body, contents rail | Help, specification, changelog |
-| Info | Large statement, stat block, cards, contact cards | About, contact |
+| Overview | Hero with the package path, stat block, role entries (an ask box for citizens, linked tiles for staff), the packages in the store | `/` |
+| Catalogue | Page header, filter tabs, card grid, chips under each item | Procedures, Procedure store |
+| List | Page header, filters, `.card-soft` rows or a table, deadline chips | My cases, Work queue |
+| Detail | Breadcrumb, Page title, actions, content, a 240px contents rail from 1280px | Procedure detail, case detail, legal article |
+| Conversation | Full-height thread, sticky 3D character column from 1024px, ask box pinned at the bottom, citations as source cards | Q&A assistant |
+| Workbench | Page header, three columns in one frame, sticky footer with the one red action | Service workshop |
+| Verification | Public header, one result card with the seal, the chain of trust, signature rows, digest, honesty note | `/v` |
+| Article | Page header, reading-width body, contents rail | Sources page, help, specification |
+| Sign-in | Form card on the left; on the right from 1024px an `--ink-900` panel with the product sentence and the package path in light text | Keycloak theme |
 
 ### Screens
 
 | Screen | How it applies |
 |---|---|
-| Q&A assistant | Tool template; the answer sits in a `.card`, citations are clickable chips, AI text uses `settle` |
+| Overview | Overview template; figures read from public APIs (`/public/instance`, catalogue, wards, evidence), never typed in; only this instance's figures are shown; the Caption under the stat block names the source |
+| Q&A assistant | Conversation template; the answer sits in a `.card`, citations are clickable source cards with the article and a quote, AI text uses `settle` |
 | 3D character | One `.card` for the whole Q&A page: a sticky right column from 1024px, a strip above the question box below it; state as a chip ([design](docs/design/2026-11-09-nhan-vat-3d-design.md)) |
-| Procedures | Catalogue template; seals for groups, chip above each name. Signed out: a guest box above the list (one primary button "Dùng thử với tư cách khách", a sign-in link, one test-data sentence) ([design](docs/design/2026-11-09-tai-khoan-khach-design.md)) |
-| My cases | `.card-soft` rows, progress ring, path of steps, deadline chip; a guest's rows carry the "Dữ liệu thử" status. A "Xem tiến độ" button (`aria-expanded`) opens the case path in place; several cases can be open together ([design](docs/design/2026-11-09-tien-do-ho-so-design.md)) |
-| Work queue | Table in a `.card`, deadline clocks readable from a distance, one red action per row |
-| Service workshop | Three columns Nguyên liệu / Thủ tục / Xem trước in one frame, three tabs below 1024px (four while the trial run is open), a sticky footer with the barrier line and the publish button, step rows with drag, ↑ ↓ and undo, hours budget bars in status colors, a sample certificate and a browser-only trial run, a ward dot map with a table after publishing, a two-screen phone preview, a read-only view for the Bộ role |
-| Procedure store | Card grid of packages, chips for signer and review; read-only for the Bộ role |
-| Law update review | `/cap-nhat-luat` ([above](#law-update-review)): three sections Tác động / Duyệt / Thủ tục và phát hành, two quotes side by side per line, source and check chips; the only page where the Bộ role writes, read-only for the Sở role |
+| Procedures | Catalogue template; chip row under each name. Signed out: a guest box above the list (one primary button "Dùng thử với tư cách khách", a sign-in link, one test-data sentence) ([design](docs/design/2026-11-09-tai-khoan-khach-design.md)) |
+| My cases | List template: `.card-soft` rows, progress ring, path of steps, deadline chip; a guest's rows carry the "Dữ liệu thử" status. A "Xem tiến độ" button (`aria-expanded`) opens the case path in place; several cases can be open together ([design](docs/design/2026-11-09-tien-do-ho-so-design.md)) |
+| Work queue | List template: table in a `.card`, deadline clocks readable from a distance, one red action per row |
+| Service workshop | Workbench template: three columns Nguyên liệu / Thủ tục / Xem trước in one frame, three tabs below 1024px (four while the trial run is open), a sticky footer with the barrier line and the publish button, step rows with drag, ↑ ↓ and undo, hours budget bars in status colors, a sample certificate and a browser-only trial run, the publishing moment of section 7 with the ward dot map and its table, a two-screen phone preview, a read-only view for the Bộ role |
+| Procedure store | Catalogue template: card grid of packages, chips for signer and review; read-only for the Bộ role |
+| Law update review | Detail template, `/cap-nhat-luat` ([above](#law-update-review)): three sections Tác động / Duyệt / Thủ tục và phát hành, two quotes side by side per line, source and check chips; the only page where the Bộ role writes, read-only for the Sở role |
 | Sources page | Article template ([above](#sources-page)): the unreviewed-data banner, four in-page sections (evidence with a check chip, the 2014 to 2026 crosswalk, the internal process compared across provinces, points to verify), tables that scroll inside labelled boxes |
-| Operations dashboard | Stat blocks, ranking, dot map with an alternative table |
-| Verification page | One centered card, a large seal with `stamp`, status with icon and text |
+| Verification page | Verification template, the signing moment of section 7 |
 | Đọc từ tài liệu | Source comparison in section 6: `.reader-drop`, then `.reader-split` with the original text left and `.reader-card` items right, `.reader-rules` below, one red apply button |
-| MCP access | Table of clients, `.card-choice` for scopes, status chips |
-
-### Translating engagement patterns
-
-Keep the visible pattern and give it a public-service meaning:
-
-| Pattern | Means in VNeGov |
-|---|---|
-| Level tiles | Procedure groups |
-| Progress ring | Case or deadline progress |
-| Daily checklist | Documents and steps still missing |
-| Streak card | Deadline clock |
-| Top three | Ward and department service results |
-| Step path | Steps of a procedure |
+| Operations dashboard (M10) | Stat block, ranking of units, dot map with an alternative table |
+| MCP access (M09) | Table of clients, `.card-choice` for scopes, status chips |
 
 Visible text uses no technical terms (BPMN, task, workflow) and no em dashes. Buttons say what happens; the action keeps its name through the whole flow.
 
@@ -832,38 +836,40 @@ Visible text uses no technical terms (BPMN, task, workflow) and no em dashes. Bu
 
 - Do not use national emblems, military insignia, sector uniforms or logos of state agencies.
 - Do not reward citizens with points, coins, badges, streaks or rankings: this is a public service. Rankings compare units, never people.
-- Do not use stock mascots. Illustrations are the team's own or open-licensed, and the 3D character is the only character.
-- Do not use literal colors, radius values outside the tokens, or fonts outside section 3.
-- Do not give any screen more than one primary red button per area.
+- Do not use stock mascots or decorative illustrations. The 3D character is the only character; diagrams show real data.
+- Do not use literal colors, radius values or shadows outside the tokens, or fonts outside section 3.
+- Do not give any area more than one primary red button, and do not use red for anything but that button, the seal and the overdue or invalid status.
+- Do not use gradients, glows, uppercase letter-spaced labels on every section, or a box around every block.
+- Do not show invented figures as real. Example data says so.
 - Do not add a UI library without updating `COPYRIGHT.md` and the License section of the README.
 
 ## 12. Libraries
 
-`app/web` is Next.js and React, exported as static pages, so packages must work in the browser without a Next.js server. Platform features come first. Versions and licenses are from npm metadata on 2026-11-06; none of the "to add" packages are installed yet.
+`app/web` is Next.js and React, exported as static pages, so packages must work in the browser without a Next.js server. Platform features come first. Versions and licenses are from npm metadata on 2026-11-10.
 
 | Need | Use | Version | License | Status |
 |---|---|---|---|---|
-| Body font | `@fontsource/be-vietnam-pro` | 5.3.0 | OFL-1.1 | Installed |
-| Heading font | `@fontsource/plus-jakarta-sans` | 5.3.0 | OFL-1.1 | To add |
+| Body and heading font | `@fontsource/be-vietnam-pro` | 5.3.0 | OFL-1.1 | Installed |
 | Code font | `@fontsource/jetbrains-mono` | 5.3.0 | OFL-1.1 | To add |
-| Icons | `lucide-react` | 1.70.0 | ISC | To add |
-| Accessible dialogs, menus, tabs, accordions | `radix-ui` | 1.8.1 | MIT | To add |
-| Exit and layout animation, staggered lists | `motion` | 14.9.1 | MIT | To add only if CSS is not enough |
+| Icons | `@phosphor-icons/react` | 2.1.10 | MIT | To add |
+| Accessible dialogs, menus, tabs, tooltips, accordions | `radix-ui` | 1.8.1 | MIT | To add |
+| Exit and layout animation | `motion` | 14.12.0 | MIT | Only if CSS and View Transitions are not enough |
 | 3D character | `three`, used directly | 0.187.0 | MIT | [ADR 0017](docs/adr/0017-nhan-vat-3d.md) |
 | View changes | View Transitions API | Platform | | No package |
 
-Excluded: GSAP, because its license is not OSI-approved. Smooth-scroll libraries, because they interfere with keyboard and assistive scrolling.
+Removed: `@fontsource-variable/fraunces` (the old serif display face). Excluded: GSAP, because its license is not OSI-approved; smooth-scroll libraries, because they interfere with keyboard and assistive scrolling; CSS frameworks and component kits, see [ADR 0020](docs/adr/0020-giao-dien-moi.md).
 
 Before adding one, check the upstream LICENSE file, pin the version, update `COPYRIGHT.md` and the README, and write an ADR for a new technology.
 
 ## 13. Pre-finish checklist
 
-- [ ] Only the variables from section 3 are used.
+- [ ] Only the variables from section 3 are used; no literal color, radius or shadow.
 - [ ] The screen matches a template in section 10.
-- [ ] Each area has at most one primary button.
+- [ ] Each area has at most one primary button, and red appears only where section 11 allows.
 - [ ] Loading, empty and error states exist.
 - [ ] No horizontal overflow at 390px, and the screen works with a keyboard.
 - [ ] Text pairs appear in section 9 and none is on the failing list.
-- [ ] `prefers-reduced-motion` is respected.
+- [ ] `prefers-reduced-motion` is respected; nothing is invisible at rest.
 - [ ] Status uses text and an icon, not color alone.
-- [ ] No citizen-facing points, streaks or emoji.
+- [ ] Figures shown as real come from real data; examples are labelled.
+- [ ] No citizen-facing points, streaks or emoji, and no em dashes in visible text.
