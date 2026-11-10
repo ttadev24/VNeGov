@@ -20,7 +20,7 @@
 import { HttpError, isCalendarDate } from './forms.js'
 import { enqueue } from './llmQueue.js'
 
-const LLM_URL = process.env.LLM_URL ?? 'http://ollama:11434/v1'
+export const LLM_URL = process.env.LLM_URL ?? 'http://ollama:11434/v1'
 const MODEL = process.env.LLM_MODEL ?? 'qwen3:4b-instruct'
 
 /**

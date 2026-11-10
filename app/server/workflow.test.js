@@ -61,6 +61,7 @@ async function fixture(t, options = {}) {
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
     bffToken: async () => 'service',
     signer: options.signer,
+    status: options.status,
     draftForm: async () => ({ kind: 'a', title: 'Hồ sơ thử' }),
     putFile: async (key) => { state.putKeys.push(key) },
     getFile: async (key) => { state.fileKeys.push(key); return new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf' } }) },
@@ -140,6 +141,15 @@ test('the short code comes from INSTANCE_SHORT_CODE when set', async (t) => {
   process.env.INSTANCE_SHORT_CODE = 'ĐN'
   const { app } = await fixture(t)
   assert.equal((await app.inject({ method: 'GET', url: '/public/instance' })).json().code, 'ĐN')
+})
+
+test('public status answers without login and passes the checked states through', async (t) => {
+  const body = { checkedAt: '2026-11-10T13:00:00.000Z', services: [{ id: 'database', name: 'Cơ sở dữ liệu', state: 'up' }], sources: [] }
+  const { app } = await fixture(t, { status: { read: async () => body } })
+  const res = await app.inject({ method: 'GET', url: '/public/status' })
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.headers['cache-control'], 'no-store')
+  assert.deepEqual(res.json(), body)
 })
 
 test('public areas are sorted by name, carry their centre, need no login, and are cached once non-empty', async (t) => {

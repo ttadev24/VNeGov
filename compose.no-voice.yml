@@ -25,3 +25,7 @@ services:
     profiles: [voice]
   tts:
     profiles: [voice]
+  app:
+    environment:
+      # The portal shows the two voice services as "Không bật" instead of "Ngừng".
+      VOICE_ENABLED: "false"

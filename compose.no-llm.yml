@@ -23,6 +23,9 @@ services:
   ollama-pull:
     profiles: [llm]
   app:
+    environment:
+      # The portal shows "Trợ lý AI: Không bật" instead of "Ngừng"; set true when LLM_URL points at a model outside this stack.
+      LLM_ENABLED: ${LLM_ENABLED:-false}
     depends_on: !override
       app-migrate: { condition: service_completed_successfully }
       gateway: { condition: service_started }

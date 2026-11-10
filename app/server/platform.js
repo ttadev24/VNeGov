@@ -103,6 +103,9 @@ function checkKey(key) {
   if (bad) throw new HttpError(404, 'Không tìm thấy tệp')
 }
 
+// The attachments bucket answers a signed HEAD: the file store is up and the app's credentials still work.
+export const fileStoreReady = () => s3Fetch('HEAD', `/${BUCKET}`).then((r) => r.ok)
+
 export async function putFile(key, body, type) {
   checkKey(key)
   const res = await s3Fetch('PUT', `/${BUCKET}/${key}`, { body, type })
