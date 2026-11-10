@@ -47,7 +47,8 @@ test('globals.css declares the layer order first', () => {
   assert.match(strip(globals).trim(), /^@layer reset, tokens, legacy, base, components, screens;/)
 })
 
-test('tokens.css declares every token of DESIGN.md section 3', () => {
+// DESIGN.md sits at the repository root, outside the Docker build context of app/: the image build skips this check, CI runs it.
+test('tokens.css declares every token of DESIGN.md section 3', { skip: !design && 'DESIGN.md is not in this checkout' }, () => {
   const names = designTokens()
   assert.ok(names.length > 50, 'DESIGN.md token block was not found')
   const have = defined(tokens)
@@ -87,4 +88,18 @@ test('components.css is one @layer components block with no literal color, radiu
   assert.doesNotMatch(body, /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
   assert.doesNotMatch(body, /border-radius:\s*\d/)
   assert.doesNotMatch(body, /box-shadow:\s*\d/)
+})
+
+// A stylesheet with an unclosed comment or brace breaks the Next.js build; a cheap check keeps it out of a commit.
+const balanced = (css) => {
+  const opens = (css.match(/\/\*/g) ?? []).length
+  const closes = (css.match(/\*\//g) ?? []).length
+  const body = strip(css).replace(/(['"])(?:\\.|(?!\1).)*\1/g, '')
+  return opens === closes && (body.match(/\{/g) ?? []).length === (body.match(/\}/g) ?? []).length
+}
+
+test('every stylesheet of web/app closes its comments and braces', () => {
+  for (const file of readdirSync(new URL('../app/', import.meta.url)).filter((f) => f.endsWith('.css'))) {
+    assert.ok(balanced(read(`../app/${file}`)), file)
+  }
 })

@@ -40,7 +40,6 @@ export const NAV_GROUPS = [
   { label: 'Minh bạch', items: [
     { path: '/nguon', label: 'Nguồn dữ liệu', icon: 'Books' },
     { path: '/do-thi', label: 'Đồ thị liên kết', icon: 'Graph' },
-    { path: '/id', label: 'Dữ liệu mở', icon: 'Database' },
   ] },
 ]
 

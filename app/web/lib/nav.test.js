@@ -42,3 +42,10 @@ test('the bottom bar holds the citizen pages and every item names a Phosphor ico
   assert.deepEqual(CITIZEN_TABS.map((t) => t.path), ['/', '/thu-tuc', '/ho-so'])
   for (const item of NAV_GROUPS.flatMap((g) => g.items)) assert.match(item.icon, /^[A-Z][A-Za-z]+$/, item.path)
 })
+
+test('every nav item is a page of the web client', async () => {
+  const { existsSync } = await import('node:fs')
+  for (const { path } of NAV_GROUPS.flatMap((g) => g.items)) {
+    assert.ok(existsSync(new URL(`../app/(main)${path === '/' ? '' : path}/page.js`, import.meta.url)), path)
+  }
+})
