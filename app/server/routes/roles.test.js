@@ -24,7 +24,7 @@ import { HttpError } from '../forms.js'
 import { BO_READ_ONLY, designerAny, designerOnly } from '../designer.js'
 
 const NO_ROLE = 'Chỉ người thiết kế thủ tục được dùng chức năng này'
-const GUARDED = ['/api/designer', '/api/packages', '/api/sources', '/api/publishers']
+const GUARDED = ['/api/designer', '/api/packages', '/api/sources', '/api/publishers', '/api/law-impact']
 
 // The first row of the table in docs/design/2026-11-10-xuong-ban-do-design.md, section 5.
 const READ_ROUTES = [
@@ -42,6 +42,7 @@ const READ_ROUTES = [
   'GET /api/packages/compare',
   'GET /api/packages/versions',
   'GET /api/sources',
+  'GET /api/law-impact',
 ]
 
 // Same as app/web/lib/roles.test.js: change both together.

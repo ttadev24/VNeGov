@@ -53,6 +53,7 @@ import idRoutes from './routes/id.js'
 import designerRoutes from './routes/designer.js'
 import packageRoutes from './routes/packages.js'
 import readingRoutes from './routes/readings.js'
+import lawUpdateRoutes from './routes/lawUpdates.js'
 import pkiRoutes from './routes/pki.js'
 import { vaultFromEnv } from './vault.js'
 import { loadSecrets } from './secrets.js'
@@ -126,7 +127,7 @@ export async function buildApp(deps = {}) {
   app.decorate('guestAdmin', deps.guestAdmin ?? null) // set by waitForPlatform when kv/app has the guest client secret
   // Read and checked here, before listen: a data file of /nguon that does not hold together stops the start, it is not retried.
   const evidence = loadEvidence({ dir: deps.evidenceDir, now: (deps.now ?? (() => new Date()))() })
-  const ctx = { evidence, guestLimits: deps.guestLimits ?? guestLimits(), supportLimits: deps.supportLimits ?? supportLimits(), verifyUser, gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer: deps.signer ?? createSigner(), sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig() }
+  const ctx = { evidence, guestLimits: deps.guestLimits ?? guestLimits(), supportLimits: deps.supportLimits ?? supportLimits(), verifyUser, gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer: deps.signer ?? createSigner(), sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now, latestUpdates: deps.latestUpdates, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig() }
   app.register(publicRoutes, ctx)
   app.register(guestRoutes, ctx)
   app.register(supportRoutes, ctx)
@@ -138,6 +139,7 @@ export async function buildApp(deps = {}) {
   app.register(designerRoutes, ctx)
   app.register(packageRoutes, ctx)
   app.register(readingRoutes, ctx)
+  app.register(lawUpdateRoutes, ctx)
   app.register(pkiRoutes, { fetch: deps.fetch })
 
   app.register(fastifyStatic, { root: join(ROOT, 'web/out') })
