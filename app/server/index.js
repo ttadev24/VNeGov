@@ -61,6 +61,7 @@ import { createCrlChecker, rootOf } from './crl.js'
 import { ensurePki, renewPublisher } from './pki.js'
 import { LIMITS } from './package.js'
 import { createSources } from './sources.js'
+import { createStatus, defaultProbes, offFromEnv } from './status.js'
 import { createPackageStore } from './packageStore.js'
 import { SNAPSHOT_DIR, readSnapshots } from './snapshots.js'
 import { loadEvidence } from './evidence.js'
@@ -126,8 +127,9 @@ export async function buildApp(deps = {}) {
   app.decorate('pki', null) // set by waitForPlatform once the certificate tree exists
   app.decorate('guestAdmin', deps.guestAdmin ?? null) // set by waitForPlatform when kv/app has the guest client secret
   // Read and checked here, before listen: a data file of /nguon that does not hold together stops the start, it is not retried.
+  const status = deps.status ?? createStatus({ probes: defaultProbes({ gw, bffToken, asr: deps.asr ?? asr, tts: deps.tts ?? tts }), sources, off: offFromEnv() })
   const evidence = loadEvidence({ dir: deps.evidenceDir, now: (deps.now ?? (() => new Date()))() })
-  const ctx = { evidence, guestLimits: deps.guestLimits ?? guestLimits(), supportLimits: deps.supportLimits ?? supportLimits(), verifyUser, gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer: deps.signer ?? createSigner(), sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now, latestUpdates: deps.latestUpdates, lawUpdateJobs: deps.lawUpdateJobs, lawUpdateCaps: deps.lawUpdateCaps, nationalSourceUrl: deps.nationalSourceUrl, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig() }
+  const ctx = { evidence, guestLimits: deps.guestLimits ?? guestLimits(), supportLimits: deps.supportLimits ?? supportLimits(), verifyUser, gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer: deps.signer ?? createSigner(), sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now, latestUpdates: deps.latestUpdates, lawUpdateJobs: deps.lawUpdateJobs, lawUpdateCaps: deps.lawUpdateCaps, nationalSourceUrl: deps.nationalSourceUrl, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status }
   app.register(publicRoutes, ctx)
   app.register(guestRoutes, ctx)
   app.register(supportRoutes, ctx)

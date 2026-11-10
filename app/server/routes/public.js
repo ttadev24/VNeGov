@@ -73,7 +73,7 @@ function withTexts(chunks, texts) {
   })
 }
 
-export default async function publicRoutes(app, { gw, bffToken, evidence, chat, retrieve, signer, store, catalog: { publishedServices }, now = () => new Date() }) {
+export default async function publicRoutes(app, { gw, bffToken, evidence, chat, retrieve, signer, store, catalog: { publishedServices }, status, now = () => new Date() }) {
   // Loaded and checked once at start-up (loadEvidence), so every answer is the same object.
   app.get('/public/evidence', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => evidence)
 
@@ -87,6 +87,12 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, chat, 
     reply.header('Cache-Control', 'no-store')
     const { id, shortCode, place } = instance()
     return { id, code: shortCode, place }
+  })
+
+  // The portal's system status: names and states only, checked at most every 30 seconds whatever the traffic.
+  app.get('/public/status', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    return status.read()
   })
 
   // Ward picker for the filing form. shortcut: cached for the process lifetime; areas change only with a seed at start-up.
