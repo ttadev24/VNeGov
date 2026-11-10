@@ -113,7 +113,10 @@ test('every model failure gives an error line, never a throw', async (t) => {
     'only an unknown article': answer(call({ ...good, dieu_moi: [99] })),
     'four articles': answer(call({ ...good, dieu_moi: [1, 2, 3, 3], trich_moi: [KEEP, KEEP, KEEP, KEEP] })),
     'quotes not aligned': answer(call({ ...good, trich_moi: [] })),
-    'article not an integer': answer(call({ ...good, dieu_moi: ['3'] })),
+    'article not an integer': answer(call({ ...good, dieu_moi: ['Điều 3'] })),
+    'one quote string for two articles': answer(call({ ...good, dieu_moi: [1, 3], trich_moi: KEEP })),
+    'old quote as a list with a number': answer(call({ ...good, trich_cu: [KEEP, 3] })),
+    'article as a numeric string, not in a list': answer(call({ ...good, dieu_moi: '3' })),
     'quote too long': answer(call({ ...good, trich_cu: 'a'.repeat(5000) })),
     'HTTP 503': new Error('LLM HTTP 503'),
     'HTTP 422': new Error('LLM HTTP 422'),
@@ -122,6 +125,32 @@ test('every model failure gives an error line, never a throw', async (t) => {
   for (const [name, reply] of Object.entries(cases)) {
     await t.test(name, async () => assertError((await run(reply)).p))
   }
+})
+
+// The shapes qwen3:4b-instruct was seen to send on the real crosswalk (Task 13): a lone quote string for one article.
+test('the arguments are put in the schema shape before they are checked', async (t) => {
+  const cases = {
+    'one quote as a string for one article': { ...good, trich_moi: KEEP },
+    'the article as a bare number': { ...good, dieu_moi: 3 },
+    'the article as a numeric string in the list': { ...good, dieu_moi: ['3'] },
+    'the old quote as a list of strings': { ...good, trich_cu: ['Tôn trọng và bảo đảm', 'quyền nhân thân của cá nhân.'] },
+  }
+  for (const [name, args] of Object.entries(cases)) {
+    await t.test(name, async () => {
+      const { p } = await run(answer(call(args)))
+      assert.equal(p.error, undefined)
+      assert.deepEqual(p.to, [{ article: 3, quote_new: KEEP }])
+      assert.equal(p.quote_old, KEEP)
+      assert.deepEqual(p.checks, { old: true, new: [true] })
+    })
+  }
+})
+
+test('a normalised quote that is not verbatim is still dropped', async () => {
+  const { p } = await run(answer(call({ ...good, trich_moi: 'Mọi công dân được đăng ký hộ tịch miễn phí trong mọi trường hợp.' })))
+  assert.equal(p.error, undefined)
+  assert.deepEqual(p.to, [])
+  assert.match(p.note, /Không ghép được/)
 })
 
 test('a full queue keeps its own message', async () => {

@@ -152,9 +152,20 @@ function failureMessage(err, signal) {
 
 const isText = (v, max) => typeof v === 'string' && v.length <= max
 
+// The near-misses of the schema a small model was seen to send (a lone quote string for its one article), put in the
+// schema's shape. Only the shape changes: every quote is still checked verbatim afterwards (checkQuotes strict).
+function schemaShape(a) {
+  let { dieu_moi: articles, trich_moi: quotes, trich_cu: oldQuote } = a
+  if (typeof articles === 'number') articles = [articles]
+  if (Array.isArray(articles)) articles = articles.map((n) => (typeof n === 'string' && /^\d{1,4}$/.test(n) ? Number(n) : n))
+  if (typeof quotes === 'string' && Array.isArray(articles) && articles.length === 1) quotes = [quotes]
+  if (Array.isArray(oldQuote) && oldQuote.every((q) => typeof q === 'string')) oldQuote = oldQuote.join(' ')
+  return { ...a, dieu_moi: articles, trich_moi: quotes, trich_cu: oldQuote }
+}
+
 // The arguments as the schema asks, or null: the model is not bound by the schema it was given.
-function validArgs(a) {
-  const { dieu_moi: articles, trich_moi: quotes, trich_cu: oldQuote, ghi_chu: note = '' } = a
+function validArgs(raw) {
+  const { dieu_moi: articles, trich_moi: quotes, trich_cu: oldQuote, ghi_chu: note = '' } = schemaShape(raw)
   if (!Array.isArray(articles) || articles.length > 3 || !articles.every(Number.isInteger)) return null
   if (!Array.isArray(quotes) || quotes.length !== articles.length || !quotes.every((q) => isText(q, MAX_QUOTE))) return null
   if (!isText(oldQuote, MAX_QUOTE) || !isText(note, MAX_NOTE)) return null
