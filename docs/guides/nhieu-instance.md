@@ -141,6 +141,20 @@ NGOAI_DIR="$PWD/xuat-ban/web" docker compose -p vnegov-ngoai -f compose.ngoai.ym
 
 Ở thẻ Nguồn của hai tỉnh, thêm `http://ngoai-thu-nghiem` kèm dấu vân tay vừa in. Gói `ngoai-` mà tỉnh khác phát lại (mirror) mang khoá và tên của nhà phát hành; Kho hiện "Ngoài gốc, chưa tin cậy" với nút "Tin cậy nhà phát hành" để đối chiếu cùng dấu vân tay đó. Gỡ nginx: `NGOAI_DIR="$PWD/xuat-ban/web" docker compose -p vnegov-ngoai -f compose.ngoai.yml down`.
 
+## Phát hành bản cập nhật luật
+
+Bản cập nhật luật ở `/cap-nhat-luat` ([README, mục «Luật theo thời gian»](../../README.md#luật-theo-thời-gian)) chỉ phát hành được khi instance nối Nguồn quốc gia. Cần hai việc:
+
+- Nguồn quốc gia đang chạy (`.env.quoc-gia`, mục «Khởi động») và `.env.<id>` của instance có `NATIONAL_SOURCE_URL` (`init-instance.sh` đặt `http://quoc-gia:8000` cho `hcm` và `dong-nai`). Máy một stack mặc định không có biến này: tuyến phát hành trả 409 và nút «Phát hành» không hiện.
+- Mã nhà phát hành của instance có trong `app/data/national/publishers.json` (hiện `hcm` và `dong-nai`). Tệp này là một phần của ảnh Nguồn quốc gia: thêm instance vào danh sách thì build lại ảnh `source` (`docker compose --env-file .env.quoc-gia up -d --build`).
+
+Luồng: Bộ soạn, duyệt, bấm **Phát hành** ở instance → instance ký yêu cầu bằng khoá của chính nó, gửi `POST /releases` tới Nguồn quốc gia → Nguồn quốc gia kiểm, dựng gói mới `quoc-gia` với `hieu_luc_tu` là ngày luật mới có hiệu lực, ký bằng khoá quốc gia và đưa vào danh mục. Các tỉnh lấy danh mục mỗi 15 phút (hoặc bấm làm mới ở tab «Cập nhật» của Kho) rồi nâng cấp hay hẹn nâng cấp bằng cơ chế sẵn có. Hai điều cần nhớ:
+
+- Bản phát hành thêm lúc chạy nằm trong **bộ nhớ** của Nguồn quốc gia. Khởi động lại `quoc-gia` thì chúng mất, danh mục trở về các bản có sẵn trong `app/data/national/releases.json`; bản cập nhật ở instance vẫn ghi «đã phát hành» và chưa có nút gửi lại.
+- Mọi instance trong `publishers.json` phát hành được mọi thủ tục quốc gia. Đây là giả định mô phỏng, không phải cấp quyền theo thủ tục. Danh mục đã ký trong cùng ngày theo giờ Việt Nam có thể bị phát lại tới nửa đêm.
+
+Không chạy `scripts/test-federation.sh` để thử việc này: script đó xoá dữ liệu.
+
 ## Dừng
 
 Dừng mà giữ dữ liệu:

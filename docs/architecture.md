@@ -161,9 +161,55 @@ Các điểm cần nhớ:
 
 ## Chốt chặn hiệu lực, sổ bằng chứng và trang `/nguon`
 
-Luật có thể nằm trong kho trước ngày hiệu lực (Luật Hộ tịch 03/2026/QH16, từ 01/3/2027), nên `app/server/lawTime.js` có hàm thuần `inForce(effectiveFrom, today)` với `today` là ngày theo giờ Việt Nam (`todayVN`, lấy từ đồng hồ máy chủ). Luật có thể có thêm ngày cuối còn hiệu lực (`api.laws.effective_to`, migration `010_law_validity.sql`): `lawInForce(law, today)` đúng khi `effective_from <= today <= effective_to` (thiếu đầu nào thì đầu đó mở), `lawStatus` trả `pending`, `expired` hoặc `ok`, và `expired` thắng `pending`. Ba nơi dùng nó: `rag.retrieve` bỏ đoạn của điều luật thuộc luật chưa hiệu lực trước khi cắt lấy k đoạn (nên trợ lý không trích nó; lọc ở mã vì `match_chunks` đã lấy dư gấp ba lần, không có migration); `GET /api/designer/articles` không liệt kê điều của luật đó; và `citationStatus` (`layers.js`) trả thêm trạng thái `pending` (kèm `effectiveFrom`) sau `missing` và `replaced`. Sau `missing` và `replaced` còn có `expired` (kèm `effectiveTo`) trước `pending`. `pending` và `expired` chỉ cảnh báo: `legalPending` của Kho cho chip «Có căn cứ chưa có hiệu lực», `legalExpired` cho chip «Có căn cứ hết hiệu lực» (và `legalOk` chỉ đúng khi không có căn cứ bị thay thế hay hết hiệu lực), Xưởng hiện `citationWarnings` ở ô Mã thủ tục, ô căn cứ và hộp xác nhận xuất bản, và không có nơi nào chặn cài hay xuất bản. Điều luật ở `/id/law/...` mang `validFrom` (và `/id/graph.jsonld` vẫn liệt kê mọi điều). Ngày vẫn là ngày hệ thống; việc thay bằng ngày «xem như» thuộc M07.
+Luật có thể nằm trong kho trước ngày hiệu lực (Luật Hộ tịch 03/2026/QH16, từ 01/3/2027) hoặc có ngày cuối còn hiệu lực. `app/server/lawTime.js` có ba hàm thuần, đều nhận ngày dạng `YYYY-MM-DD` làm tham số: `inForce(effectiveFrom, today)` chỉ xét ngày bắt đầu (thiếu ngày thì coi là đang hiệu lực); `lawInForce(law, today)` đúng khi `effective_from <= today <= effective_to`, thiếu đầu nào thì đầu đó mở (`api.laws.effective_to`, migration `010_law_validity.sql`, thiếu cột ở bản đệm cũ đọc như không có ngày cuối); `lawStatus(law, today)` trả `expired`, `pending` hoặc `ok`, và `expired` được xét trước `pending`. `todayVN` là ngày hôm nay theo giờ Việt Nam từ đồng hồ máy chủ; khi người dùng chọn «Xem như ngày» thì ngày đó (`asOf`, mục «Luật theo thời gian») thay `todayVN` ở mọi nơi dưới đây. Nơi dùng: `rag.retrieve` dùng `lawInForce` để bỏ đoạn của điều luật không còn hay chưa hiệu lực trước khi cắt lấy k đoạn (nên trợ lý không trích nó; lọc ở mã vì `match_chunks` đã lấy dư gấp ba lần, không có migration); `GET /api/designer/articles` cũng dùng `lawInForce` để không liệt kê điều của luật đó; `citationStatus` (`layers.js`) dùng `lawStatus` và trả theo thứ tự ưu tiên `missing`, `replaced`, `expired` (kèm `effectiveTo`), `pending` (kèm `effectiveFrom`), `ok`. `pending` và `expired` chỉ cảnh báo: `legalPending` của Kho cho chip «Có căn cứ chưa có hiệu lực», `legalExpired` cho chip «Có căn cứ hết hiệu lực» (và `legalOk` chỉ đúng khi không có căn cứ bị thay thế hay hết hiệu lực), Xưởng hiện `citationWarnings` ở ô Mã thủ tục, ô căn cứ và hộp xác nhận xuất bản, và không có nơi nào chặn cài hay xuất bản. Điều luật ở `/id/law/...` mang `validFrom` và `validThrough` (`ld.js`, `lawStatus`), và `/id/graph.jsonld` vẫn liệt kê mọi điều.
 
 Dữ liệu để chứng minh nguồn nằm trong `app/data/` và chỉ đọc: `evidence/evidence.json` (tài liệu đã đọc, khẳng định kèm đoạn trích và mức kiểm, danh sách cần xác minh), `crosswalk/luat-ho-tich-2014-2026.json` (đối chiếu hai luật) và `qtnb/` (quy trình nội bộ TP.HCM theo QĐ 3424 và bảng so sánh 2.000635 giữa các tỉnh). `loadEvidence` (`app/server/evidence.js`) nạp và kiểm chúng một lần ở `buildApp`, trước khi lắng nghe: tệp sai hình dạng hoặc đoạn trích không phải đoạn con nguyên văn của điều luật trong kho thì máy chủ không khởi động. Mỗi `id` cần xác minh phải có tiêu đề trong `docs/du-lieu-can-xac-minh.md`; điều này do test `evidence.test.js` giữ, không phải máy chủ, vì ảnh Docker của ứng dụng không chứa `docs/`. Kết quả phục vụ ở `GET /public/evidence` (công khai, 60 lần mỗi phút); bước ghi chú của quy trình (`remark`) không nằm trong câu trả lời. Trang `/nguon` (`app/web/app/(main)/nguon/page.js`, logic hiển thị ở `app/web/lib/evidence.js`) là trang công khai đọc từ đó, với bốn phần Bằng chứng, Đối chiếu, Quy trình nội bộ và Cần xác minh. Ba mức kiểm là `khop-van-ban-goc`, `cac-nguon-lech-nhau` và `chua-doi-chieu-duoc`; không có mức nào gọi là «đã thẩm định». Dữ liệu `qtnb/` chỉ để hiển thị: Xưởng, Flowable và `defaultFlow` không đọc nó.
+
+## Luật theo thời gian
+
+Phần này nằm ở Tầng 2, trong BFF, cộng một phần ở Nguồn quốc gia. Thiết kế và các quyết định D1 đến D19: [docs/design/2026-11-10-luat-theo-thoi-gian-design.md](design/2026-11-10-luat-theo-thoi-gian-design.md). Tầng 1 không đổi.
+
+**Ba migration** (`app/sql/`, chạy lại được, chỉ thêm):
+
+| Tệp | Nội dung |
+|---|---|
+| `010_law_validity.sql` | `api.laws.effective_to date`: ngày cuối còn hiệu lực, null là chưa có ngày hết. `seed` ghi `effectiveTo` từ tệp luật |
+| `011_package_service.sql` | `api.packages.service jsonb`: thủ tục đã soạn của gói. Gói quốc gia lưu giá trị quốc gia, gói tỉnh lưu thủ tục đã ghép; hàng giữ từ trước để trống và `versionAt` bỏ qua |
+| `012_law_updates.sql` | `api.law_updates` (luật cũ, luật mới, ngày hiệu lực, trạng thái `nhap`, `da-duyet`, `da-phat-hanh`, nguồn `ai` hay `bang-doi-chieu`, số dòng dự kiến `expected_items`, người duyệt, `published`), `api.law_update_items` (mỗi điều cũ một dòng; `proposal` bất biến bằng trigger, `decision`, `final`, `review` là mảng vết) và `api.law_update_notes` (lời ghi chú từng thủ tục). Chỉ vai `app_service` truy cập được, không xoá hàng |
+
+**Các mô-đun.**
+
+| Mô-đun | Việc |
+|---|---|
+| `asOf.js` (và `web/lib/asOf.js`, kiểm tương đương bằng test) | `parseAsOf(value, now)`: ngày hợp lệ trong [2020-01-01, 2040-12-31], trống thì `todayVN`, sai thì 400 |
+| `procedureVersions.js`, `packageStore.versionAt` | `versionAt`: trong các gói đã giữ của mã, chọn gói có `effective_from` lớn nhất không quá `asOf`; gói quốc gia mới hơn bản đang chạy được ghép chỉ đọc với lớp tỉnh |
+| `lawImpact.js`, `GET /api/law-impact` | Bảng tác động: thủ tục trích điều của luật cũ, gộp từ dịch vụ đang chạy, gói đã giữ và danh mục các nguồn. Không đọc `asOf` để lọc |
+| `lawUpdates.js` | Hàm thuần dùng chung với Nguồn quốc gia: `checkQuotes` (máy kiểm nguyên văn), `proposalFromCrosswalk`, `checkNote` (quy tắc số liệu), `decide`, `resultingLegislation` |
+| `lawMapping.js` | `mapArticle`: AI ghép một điều cũ (chọn trước tối đa 5 điều của luật mới, một lần gọi công cụ `ghep`); `scoreMapping` chấm với bảng đối chiếu |
+| `lawUpdateJobs.js` | Chạy nền việc soạn bản nháp AI, chèn từng dòng khi mỗi điều xong |
+| `routes/lawUpdates.js` | Các tuyến `/api/law-impact` và `/api/law-updates` (đọc: `designerAny`; ghi và phát hành: `boOnly`) |
+| `releaseRequest.js` | `signRelease` (phía instance) và `verifyRelease` (phía Nguồn quốc gia): ký và kiểm yêu cầu phát hành, [ADR 0019](adr/0019-yeu-cau-phat-hanh-co-chu-ky.md) |
+| `nationalSource.js` | Thêm `POST /releases`: kiểm yêu cầu, dựng gói mới, ký bằng khoá quốc gia, đưa vào danh mục |
+
+**Luồng một bản cập nhật luật.**
+
+```mermaid
+flowchart LR
+  A["Bảng tác động<br/>thủ tục trích luật cũ"] --> B["Soạn bản nháp<br/>bảng đối chiếu hoặc AI"]
+  B --> C["checkQuotes<br/>đoạn trích nguyên văn"]
+  C --> D["Bộ duyệt từng dòng<br/>chấp nhận, sửa, bác"]
+  D --> E["Lời ghi chú từng thủ tục<br/>kiểm số liệu"]
+  E --> F["Duyệt bản cập nhật"]
+  F --> G["Phát hành: instance ký<br/>POST /releases"]
+  G --> H["Nguồn quốc gia kiểm,<br/>dựng và ký gói mới"]
+  H --> I["Danh mục quốc gia<br/>tỉnh nâng cấp từ ngày hiệu lực"]
+  B -. "dòng sai" .-> C
+  G -. "409: chưa nối Nguồn quốc gia" .-> X(["Không gửi gì"])
+```
+
+Đề xuất của AI không bao giờ tự vào bản duyệt: mọi đoạn trích đi qua `checkQuotes` ở lúc soạn và ở lúc người dùng sửa, và Nguồn quốc gia kiểm lại từng đoạn trên kho luật của nó. Phát hành chỉ áp dụng cho thủ tục đã có gói quốc gia; thủ tục tỉnh tự quản lý được liệt kê riêng để tỉnh tự cập nhật trong Xưởng. Tỉnh nhận gói mới qua cơ chế sẵn có (danh mục quốc gia, tab «Cập nhật», nâng cấp hay hẹn từ ngày), không có đường cài tự động. Hồ sơ đang chạy giữ định nghĩa luồng của nó; Flowable không triển khai theo ngày.
+
+**Giới hạn.** Bản phát hành thêm lúc chạy nằm trong bộ nhớ của Nguồn quốc gia (`shortcut` trong `nationalSource.js`) và mất khi nó khởi động lại; danh sách instance được phát hành là tệp `app/data/national/publishers.json` (giả định mô phỏng); `versionAt` chỉ biết gói instance đã giữ.
 
 ## Gói thủ tục và Kho
 
@@ -304,5 +350,6 @@ URL trong mã QR và gốc URI dữ liệu liên kết lấy từ `PUBLIC_URL` (
 | [0016](adr/0016-giong-noi-tai-cho.md) | Nhận và đọc giọng nói tiếng Việt chạy tại chỗ: Gipformer, VieNeu-TTS |
 | [0017](adr/0017-nhan-vat-3d.md) | Nhân vật 3D dựng bằng code với three.js |
 | [0018](adr/0018-doc-tai-lieu.md) | Đọc tài liệu thủ tục (PDF, Word) bằng pdfjs-dist, mammoth và API gốc của Ollama |
+| [0019](adr/0019-yeu-cau-phat-hanh-co-chu-ky.md) | Yêu cầu phát hành có chữ ký của instance tới Nguồn quốc gia |
 
 ADR 0001, 0003, 0005 và 0006 viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; quyết định công nghệ vẫn giữ, ví dụ trong đó là của bài toán cũ.

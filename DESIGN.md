@@ -619,7 +619,7 @@ The page `/cap-nhat-luat` ("Cập nhật luật", nav entry for the Sở and B�
 | Class | Role |
 |---|---|
 | `.lu-list` | The list of updates, newest first, each a `.card-soft` button row with the pair of laws, the source chip, the status in words and the date |
-| `.lu-section` | One of the three sections, each a `.card` with a section title |
+| `.lu-section` | One of the three sections: a `<section>` with a section title and 2.5rem below it, with no panel of its own (the lines, notes and tables inside carry their own boxes) |
 | `.lu-line` | One line of the update: one old article |
 | `.lu-quotes` | The two quotes side by side: old law left, new law right; one above the other below 1024px |
 | `.lu-quote` | One quote: the article as a heading, the verbatim text in a `blockquote`, its check chip |
