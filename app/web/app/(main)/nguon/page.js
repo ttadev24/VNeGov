@@ -73,8 +73,8 @@ const Mark = ({ tone }) => <span aria-hidden="true">{toneMark(tone)}</span>
 function External({ doc, children }) {
   return (
     <a href={doc.url} target="_blank" rel="noopener noreferrer">
-      {children ?? `${doc.title}${doc.number ? ` ${doc.number}` : ''}`}
-      <span className="sr-only"> (mở tab mới)</span><span aria-hidden="true"> ↗</span>
+      <span>{children ?? `${doc.title}${doc.number ? ` ${doc.number}` : ''}`}<span aria-hidden="true"> ↗</span></span>
+      <span className="sr-only"> (mở tab mới)</span>
     </a>
   )
 }
@@ -212,7 +212,7 @@ function StepsTable({ steps, label }) {
         <tbody>
           {steps.map((s, i) => (
             <tr key={i}>
-              <th scope="row">{s.no}</th>
+              <th scope="row" className="nguon-no">{s.no}</th>
               <td><StepText step={s} /></td>
               <td className="nguon-text">{s.role}</td>
               <td className="nguon-text">{s.time}</td>
