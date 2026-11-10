@@ -696,3 +696,103 @@ test('with a pending entry and an unreadable catalog the retry resends the same 
   assert.equal(db.law_updates[0].published.at(-1).ref, '2.000635/quoc-gia@2.0.0')
   assert.deepEqual(nationalRefs(national.source), ['2.000635-quoc-gia-1.0.0.tar.gz', '2.000635-quoc-gia-2.0.0.tar.gz'], 'no 3.0.0')
 })
+
+// A province that runs a national procedure runs it composed: its own fee in offers and an extra citation (ghi-de can_cu_them).
+const PROVINCE_LAW = 'nq-18-2026-hdnd-hcm/phu-luc'
+const PROVINCE_DESC = 'Lệ phí 1.234.567 đồng theo Nghị quyết 18/2026/NQ-HĐND của Thành phố.'
+function composedTables({ offers = { ...national.offers, price: 1234567, description: PROVINCE_DESC } } = {}) {
+  const db = tables()
+  db.services.push({ code: '2.000635', name: national.name, status: 'xuat-ban', draft: null, jsonld: { ...national, legislation: [...national.legislation, PROVINCE_LAW], offers } })
+  return db
+}
+
+test('a national procedure is checked and released from the national layer, never from the province composed service', async (t) => {
+  const db = composedTables()
+  const source = await realNational()
+  // The province fee 1.234.567 is in no cited article: approve passes only because it checks the national price.
+  const { call, id } = await approved(t, { db, fetch: source.fetch })
+  const note = (await call('GET', `/api/law-updates/${id}`)).json().notes.find((n) => n.code === '2.000635')
+  assert.equal(note.desc_old, national.offers.description)
+  assert.equal((await call('POST', publishUrl(id))).statusCode, 200)
+  assert.equal(source.calls.length, 1)
+  const sent = JSON.parse(source.calls[0].init.body)
+  assert.equal(sent.overrides['offers.description'], national.offers.description)
+  const ids = sent.overrides.legislation.map((c) => c.id)
+  assert.ok(!ids.includes(PROVINCE_LAW), 'no province citation in the national layer')
+  assert.deepEqual(ids.filter((c) => !c.startsWith(`${TO}/`)), national.legislation.filter((c) => !c.startsWith(`${FROM}/`)))
+  assert.ok(ids.some((c) => c.startsWith(`${TO}/`)), 'the decided lines replace the old law')
+})
+
+test('the national base is the newest held national package by version number, not by text order', async (t) => {
+  const db = tables()
+  const row = db.packages[0]
+  // Rows come back in insertion order here: text order would put 2.0.0 after 10.0.0.
+  db.packages = [{ ...row, version: '10.0.0', service: { ...national, 'x:processingTimeNote': NOTE_24H } }, { ...row, version: '2.0.0', service: national }]
+  const { call } = await start(t, { db })
+  const { id } = (await create(call)).json()
+  const note = (await call('GET', `/api/law-updates/${id}`)).json().notes.find((n) => n.code === '2.000635')
+  assert.equal(note.note_old, NOTE_24H)
+})
+
+test('a national procedure whose held package keeps no national values fails closed at approve and at publish', async (t) => {
+  const db = composedTables({ offers: national.offers })
+  db.packages[0].service = null
+  const { call } = await start(t, { db })
+  const { id } = (await create(call)).json()
+  await decideAll(call, id)
+  assert.equal((await call('PUT', `/api/law-updates/${id}/notes/2.000635`, { note_final: NOTE_24H })).statusCode, 200)
+  const res = await call('POST', `/api/law-updates/${id}/approve`)
+  assert.equal(res.statusCode, 409, res.body)
+  assert.ok(res.json().errors.includes('Thủ tục 2.000635: Instance này không có dữ liệu của thủ tục'), res.body)
+
+  const other = composedTables({ offers: national.offers })
+  const source = await realNational()
+  const ctx = await approved(t, { db: other, fetch: source.fetch })
+  other.packages[0].service = null
+  assert.equal((await ctx.call('POST', publishUrl(ctx.id))).statusCode, 200)
+  assert.equal(source.calls.length, 0, 'nothing is built from the composed service')
+  assert.match(other.law_updates[0].published[0].error, /Instance này không có dữ liệu của thủ tục/)
+  assert.equal(other.law_updates[0].status, 'da-duyet')
+})
+
+test('a procedure national at approve whose national package is gone at publish is refused, not labelled the province\'s own', async (t) => {
+  const db = tables()
+  const source = await realNational()
+  const { call, id } = await approved(t, { db, fetch: source.fetch })
+  assert.equal(db.law_update_notes.find((n) => n.code === '2.000635').check_result.national, true)
+  db.packages = []
+  const res = await call('POST', publishUrl(id))
+  assert.equal(res.statusCode, 409, res.body)
+  assert.equal(res.json().message, 'Không tìm thấy gói quốc gia của 2.000635; kiểm tra nguồn quốc gia')
+  assert.equal(source.calls.length, 0)
+  assert.equal(db.law_updates[0].status, 'da-duyet')
+})
+
+test('approve fails closed on a cited law without a start date, as the national source does', async (t) => {
+  const db = tables()
+  const { call } = await start(t, { db })
+  const { id } = (await create(call)).json()
+  await decideAll(call, id)
+  assert.equal((await call('PUT', `/api/law-updates/${id}/notes/2.000635`, { note_final: NOTE_24H })).statusCode, 200)
+  db.laws.find((l) => l.slug === 'tt-281-2016-btc').effective_from = null
+  const res = await call('POST', `/api/law-updates/${id}/approve`)
+  assert.equal(res.statusCode, 409, res.body)
+  assert.ok(res.json().errors.some((e) => e.includes('luật không còn hiệu lực vào ngày áp dụng tt-281-2016-btc')), res.body)
+})
+
+test('a citation id that is no article id never reaches a gateway filter and reads as unresolved', async (t) => {
+  const db = tables()
+  const hostile = 'x")&select=*,evil/dieu-1'
+  const row = db.services.find((s) => s.code === '1.000894')
+  Object.assign(row, { status: 'nhap', draft: { ...row.jsonld, legislation: [...row.jsonld.legislation, hostile] } })
+  const paths = []
+  const inner = fakeGateway(db)
+  const gw = (token, path, opts) => { paths.push(path); return inner(token, path, opts) }
+  const { call } = await start(t, { db, gw })
+  const { id } = (await create(call)).json()
+  const res = await call('GET', `/api/law-updates/${id}`)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.ok(!paths.some((p) => decodeURIComponent(p).includes('evil')), 'the id is not put into a filter')
+  const note = res.json().notes.find((n) => n.code === '1.000894')
+  assert.ok(note.check.problems.some((p) => p.kind === 'unresolved' && p.value === hostile), JSON.stringify(note.check.problems))
+})

@@ -34,6 +34,9 @@ import { cachedPackages } from '../sources.js'
 const LAW_SLUG = /^[a-z0-9-]{1,80}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const OLD_ARTICLE = /^[a-z0-9-]{1,80}\/dieu-\d{1,4}$/
+// Any article id, «dieu-N» or a part such as «phu-luc»: a citation that is not one names nothing and never enters a filter.
+const ARTICLE_ID = /^[a-z0-9-]{1,80}\/[a-z0-9-]{1,80}$/
+const SEMVER = /^\d+\.\d+\.\d+$/
 const SOURCES = ['ai', 'bang-doi-chieu']
 const ACTIONS = ['chap-nhan', 'sua', 'bac']
 const MAX_TEXT = 2000
@@ -101,12 +104,29 @@ const sameLength = (path, n) => `${path}->${n}=is.null${n > 0 ? `&${path}->${n -
 
 const articleNumber = (id) => Number(id.slice(id.lastIndexOf('-') + 1))
 const lawOf = (id) => id.slice(0, id.indexOf('/'))
+const idOf = (entry) => (typeof entry === 'string' ? entry : entry?.id)
+const legislationOf = (jsonld) => (Array.isArray(jsonld?.legislation) ? jsonld.legislation : [])
+// The article ids these procedures cite; anything else is reported by noteCheck, never sent to the gateway.
+const citedIds = (jsonlds) => jsonlds.flatMap(legislationOf).map(idOf).filter((id) => typeof id === 'string' && ARTICLE_ID.test(id))
 
 /**
- * The text a procedure's note is checked with: its running service, else its draft, else the newest held package that
- * keeps the service. A procedure known only from a source catalog has none here.
+ * D18: a national procedure is checked and released from the national layer alone, the values the newest held national
+ * package keeps (D3). The province's composed service is never used for it: it carries the province's fee and its extra
+ * citations. A newest row without kept values gives null, so the check fails closed instead of using an older layer.
  */
-function procedureData(code, services, packages) {
+function nationalBase(code, packages) {
+  const held = packages.filter((p) => p.code === code && p.layer === 'quoc-gia' && SEMVER.test(p.version ?? ''))
+  const newest = held.toSorted((a, b) => compareVersions(a.version, b.version)).at(-1)
+  return isRecord(newest?.service) ? newest.service : null
+}
+
+/**
+ * The text a procedure's note is checked with. A national procedure: its national base. A procedure the province runs alone:
+ * its running service, else its draft, else the newest held package that keeps the service. A procedure known only from
+ * a source catalog has none here.
+ */
+function procedureData(code, services, packages, national) {
+  if (national) return nationalBase(code, packages)
   const row = services.find((s) => s.code === code)
   if (isRecord(row?.jsonld) && row.status === 'xuat-ban') return row.jsonld
   if (isRecord(row?.draft)) return row.draft
@@ -122,10 +142,12 @@ function procedureData(code, services, packages) {
  */
 function noteCheck({ note, jsonld, update, items, articles, laws }) {
   if (!jsonld) return { ok: false, problems: [{ kind: 'missing', value: 'Instance này không có dữ liệu của thủ tục' }], legislation: [], dropped: [] }
-  const ids = Array.isArray(jsonld.legislation) ? jsonld.legislation : []
+  const given = legislationOf(jsonld)
+  const ids = given.filter((e) => typeof idOf(e) === 'string' && ARTICLE_ID.test(idOf(e)))
+  const invalid = given.map(idOf).filter((id) => typeof id === 'string' && !ARTICLE_ID.test(id))
   const newArticles = articles.filter((a) => a.law_slug === update.to_law && Number.isInteger(a.number))
   const result = resultingLegislation(ids, items, newArticles, update.from_law)
-  const problems = result.unresolved.map((id) => ({ kind: 'unresolved', value: id }))
+  const problems = [...invalid, ...result.unresolved].map((id) => ({ kind: 'unresolved', value: id }))
   const byId = new Map(articles.map((a) => [a.id, a]))
   const citedTexts = []
   for (const { id } of result.legislation) {
@@ -133,7 +155,8 @@ function noteCheck({ note, jsonld, update, items, articles, laws }) {
     if (!article) problems.push({ kind: 'article-missing', value: id })
     else citedTexts.push(article.text)
     const law = laws.find((l) => l.slug === lawOf(id))
-    if (!law || !lawInForce(law, update.effective_from)) problems.push({ kind: 'law-not-in-force', value: lawOf(id) })
+    // Strict like the national source: a law without a start day is not in force, so approve passes nothing it refuses.
+    if (!law?.effective_from || !lawInForce(law, update.effective_from)) problems.push({ kind: 'law-not-in-force', value: lawOf(id) })
   }
   const text = `${note.desc_final ?? note.desc_old ?? ''} ${note.note_final ?? note.note_old ?? ''}`
   const checked = checkNote({ text, citedTexts, price: jsonld.offers?.price, verificationTime: jsonld['x:verificationTime'] })
@@ -157,7 +180,7 @@ function sourceUrl(value) {
 
 // D12: the next major of the newest national version this instance knows, from what it holds and what the sources list.
 function nextMajor(code, packages, entries) {
-  const versions = [...packages, ...entries].filter((p) => p.code === code && p.layer === 'quoc-gia' && /^\d+\.\d+\.\d+$/.test(p.version ?? '')).map((p) => p.version)
+  const versions = [...packages, ...entries].filter((p) => p.code === code && p.layer === 'quoc-gia' && SEMVER.test(p.version ?? '')).map((p) => p.version)
   const newest = versions.toSorted(compareVersions).at(-1)
   return newest ? `${Number(newest.split('.')[0]) + 1}.0.0` : null
 }
@@ -241,11 +264,16 @@ export default async function lawUpdateRoutes(app, opts) {
     }
     const entries = catalogs.filter((s) => s.enabled).flatMap((s) => cachedPackages(s).map(catalogEntry).filter(Boolean))
     const impact = lawImpact({ fromLaw: from, toLaw: to, crosswalk: evidence.crosswalk, services, packages, catalogs: entries, updates })
-    return { impact, laws, services, packages, entries }
+    // The same rule as lawImpact: a national package held or listed makes the code national, cited or not.
+    const nationalCodes = new Set([...packages, ...entries].filter((p) => p.layer === 'quoc-gia').map((p) => p.code))
+    // A note flagged at approve stays national: a package gone by publish must not turn it into the province's own (S4).
+    const isNational = (note) => nationalCodes.has(note.code) || note.check_result?.national === true
+    const dataOf = (note) => procedureData(note.code, services, packages, isNational(note))
+    return { impact, laws, services, packages, entries, isNational, dataOf }
   }
 
   const readArticles = (svc, update, ids = []) => {
-    const slugs = [...new Set([update.from_law, update.to_law, ...ids.map(lawOf)])]
+    const slugs = [...new Set([update.from_law, update.to_law, ...ids.filter((id) => ARTICLE_ID.test(id)).map(lawOf)])].filter((s) => LAW_SLUG.test(s))
     return gw(svc, `/data/law_articles?law_slug=in.${inList(slugs)}&select=id,law_slug,number,title,text`)
   }
 
@@ -267,11 +295,11 @@ export default async function lawUpdateRoutes(app, opts) {
 
   // What the draft is made of now: the old articles the affected procedures cite, and their notes.
   async function draftParts(svc, update) {
-    const { impact, laws, services, packages } = await readImpact(svc, update.from_law, update.to_law, { withService: true })
+    const { impact, laws, dataOf } = await readImpact(svc, update.from_law, update.to_law, { withService: true })
     const cited = [...new Map(impact.procedures.flatMap((p) => p.cites.map((c) => [c.id, c.article])))]
       .sort((a, b) => a[1] - b[1]).map(([id]) => id)
     const notes = impact.procedures.map((p) => {
-      const jsonld = procedureData(p.code, services, packages)
+      const jsonld = dataOf(p)
       const text = (v) => (typeof v === 'string' ? v : null)
       return { update_id: update.id, code: p.code, note_old: text(jsonld?.['x:processingTimeNote']), desc_old: text(jsonld?.offers?.description) }
     })
@@ -317,17 +345,14 @@ export default async function lawUpdateRoutes(app, opts) {
   app.get('/api/law-updates/:id', designerAny, async (req) => {
     const svc = await bffToken()
     const update = await readUpdate(svc, req.params.id)
-    const [rawItems, notes, { impact, laws, services, packages }] = await Promise.all([
+    const [rawItems, notes, { laws, isNational, dataOf }] = await Promise.all([
       readItems(svc, update.id), readNotes(svc, update.id), readImpact(svc, update.from_law, update.to_law, { withService: true }),
     ])
     const items = sortItems(rawItems)
-    const jsonlds = new Map(notes.map((n) => [n.code, procedureData(n.code, services, packages)]))
-    const cited = [...jsonlds.values()].flatMap((j) => (Array.isArray(j?.legislation) ? j.legislation : []))
-      .map((e) => (typeof e === 'string' ? e : e?.id)).filter((id) => typeof id === 'string' && id.includes('/'))
-    const articles = await readArticles(svc, update, cited)
+    const jsonlds = new Map(notes.map((n) => [n.code, dataOf(n)]))
+    const articles = await readArticles(svc, update, citedIds([...jsonlds.values()]))
     const crosswalk = evidence.crosswalk
     const pairs = crosswalk?.from === update.from_law && crosswalk?.to === update.to_law
-    const national = new Map(impact.procedures.map((p) => [p.code, p.national]))
     return {
       update,
       drafting: items.length < update.expected_items,
@@ -338,7 +363,7 @@ export default async function lawUpdateRoutes(app, opts) {
       notes: notes.map(({ check_result: stored, ...n }) => ({
         ...n,
         trail: Array.isArray(stored?.trail) ? stored.trail : [],
-        national: national.get(n.code) ?? true,
+        national: isNational({ ...n, check_result: stored }),
         check: noteCheck({ note: n, jsonld: jsonlds.get(n.code), update, items, articles, laws }),
       })),
       score: update.source === 'ai' && pairs ? scoreMapping(items, crosswalk) : { correct: null, total: null, rate: null, rows: [] },
@@ -448,15 +473,14 @@ export default async function lawUpdateRoutes(app, opts) {
       const update = await readUpdate(svc, req.params.id)
       writable(update)
       const where = `update_id=eq.${enc(update.id)}&code=eq.${enc(code)}`
-      const [[note], items, { laws, services, packages }] = await Promise.all([
+      const [[note], items, { laws, dataOf }] = await Promise.all([
         gw(svc, `/data/law_update_notes?${where}&select=${NOTE_COLUMNS}`), readItems(svc, update.id),
         readImpact(svc, update.from_law, update.to_law, { withService: true }),
       ])
       if (!note) throw new HttpError(404, 'Không tìm thấy thủ tục trong bản cập nhật')
-      const jsonld = procedureData(code, services, packages)
-      const cited = (Array.isArray(jsonld?.legislation) ? jsonld.legislation : []).map((e) => (typeof e === 'string' ? e : e?.id)).filter((id) => typeof id === 'string' && id.includes('/'))
+      const jsonld = dataOf(note)
       const after = { note_final: note.note_final, desc_final: note.desc_final, ...edit }
-      const check = noteCheck({ note: { ...note, ...after }, jsonld, update, items, articles: await readArticles(svc, update, cited), laws })
+      const check = noteCheck({ note: { ...note, ...after }, jsonld, update, items, articles: await readArticles(svc, update, citedIds([jsonld])), laws })
       const trail = Array.isArray(note.check_result?.trail) ? note.check_result.trail : []
       const step = { before: { note_final: note.note_final, desc_final: note.desc_final }, after, by: req.user.username, at: at() }
       const checkResult = { ok: check.ok, problems: check.problems, trail: [step, ...trail] }
@@ -472,7 +496,7 @@ export default async function lawUpdateRoutes(app, opts) {
     const svc = await bffToken()
     const update = await readUpdate(svc, req.params.id)
     writable(update)
-    const [rawItems, notes, { impact, laws, services, packages }] = await Promise.all([
+    const [rawItems, notes, { laws, isNational, dataOf }] = await Promise.all([
       readItems(svc, update.id), readNotes(svc, update.id), readImpact(svc, update.from_law, update.to_law, { withService: true }),
     ])
     const items = sortItems(rawItems)
@@ -481,18 +505,25 @@ export default async function lawUpdateRoutes(app, opts) {
     if (update.effective_from !== toLaw?.effective_from) errors.push(`Ngày áp dụng ${update.effective_from} khác ngày hiệu lực của ${update.to_law}`)
     if (items.length < update.expected_items) errors.push(`Còn ${update.expected_items - items.length} dòng đang soạn`)
     for (const item of items.filter((i) => i.decision === 'chua')) errors.push(`Dòng ${item.old_article} chưa có quyết định`)
-    const national = new Map(impact.procedures.map((p) => [p.code, p.national]))
-    const jsonlds = new Map(notes.map((n) => [n.code, procedureData(n.code, services, packages)]))
-    const cited = [...jsonlds.values()].flatMap((j) => (Array.isArray(j?.legislation) ? j.legislation : []))
-      .map((e) => (typeof e === 'string' ? e : e?.id)).filter((id) => typeof id === 'string' && id.includes('/'))
-    const articles = await readArticles(svc, update, cited)
+    const jsonlds = new Map(notes.map((n) => [n.code, dataOf(n)]))
+    const articles = await readArticles(svc, update, citedIds([...jsonlds.values()]))
     for (const note of notes) {
       // D18: a procedure the province runs alone has no national package to release; the province updates it in the Xưởng.
-      if (national.get(note.code) === false) continue
+      if (!isNational(note)) continue
       const check = noteCheck({ note, jsonld: jsonlds.get(note.code), update, items, articles, laws })
       if (!check.ok) errors.push(`Thủ tục ${note.code}: ${check.problems.map(problemText).join(', ')}`)
     }
     if (errors.length) throw Object.assign(refuse(errors, 'Chưa duyệt được bản cập nhật'), { status: 409 })
+    // Which procedures were national when approved is kept on their note, so publish can tell a package gone since then
+    // from a procedure the province runs alone.
+    for (const note of notes.filter((n) => isNational(n) && n.check_result?.national !== true)) {
+      const trail = Array.isArray(note.check_result?.trail) ? note.check_result.trail : []
+      const flagged = { ...(isRecord(note.check_result) ? note.check_result : {}), national: true }
+      const rows = await gw(svc, `/data/law_update_notes?update_id=eq.${enc(update.id)}&code=eq.${enc(note.code)}&${sameLength('check_result->trail', trail.length)}`, {
+        method: 'PATCH', prefer: 'return=representation', body: { check_result: flagged },
+      })
+      if (!rows?.length) throw new HttpError(409, `Ghi chú của thủ tục ${note.code} vừa được sửa; hãy tải lại rồi duyệt lại`)
+    }
     const approvedAt = at()
     const rows = await gw(svc, `/data/law_updates?id=eq.${enc(update.id)}&status=eq.nhap`, {
       method: 'PATCH', prefer: 'return=representation', body: { status: 'da-duyet', approved_by: req.user.username, approved_at: approvedAt },
@@ -551,16 +582,17 @@ export default async function lawUpdateRoutes(app, opts) {
     const update = await readUpdate(svc, req.params.id)
     if (update.status === 'nhap') throw new HttpError(409, 'Bản cập nhật chưa được duyệt nên chưa phát hành được')
     if (update.status !== 'da-duyet') throw new HttpError(409, 'Bản cập nhật đã phát hành xong')
-    const [rawItems, notes, { laws, services, packages, entries }] = await Promise.all([
+    const [rawItems, notes, { laws, packages, entries, dataOf }] = await Promise.all([
       readItems(svc, update.id), readNotes(svc, update.id), readImpact(svc, update.from_law, update.to_law, { withService: true }),
     ])
     const items = sortItems(rawItems)
-    const jsonlds = new Map(notes.map((n) => [n.code, procedureData(n.code, services, packages)]))
-    const cited = [...jsonlds.values()].flatMap((j) => (Array.isArray(j?.legislation) ? j.legislation : []))
-      .map((e) => (typeof e === 'string' ? e : e?.id)).filter((id) => typeof id === 'string' && id.includes('/'))
-    const articles = await readArticles(svc, update, cited)
-    const textOf = new Map(articles.map((a) => [a.id, a.text]))
     const published = Array.isArray(update.published) ? [...update.published] : []
+    // National at approve, yet neither held nor listed now: no version can be named, and it is not the province's own.
+    const lost = notes.filter((n) => n.check_result?.national === true && !published.some((p) => p.code === n.code) && !nextMajor(n.code, packages, entries))
+    if (lost.length) throw new HttpError(409, lost.map((n) => `Không tìm thấy gói quốc gia của ${n.code}; kiểm tra nguồn quốc gia`).join('. '))
+    const jsonlds = new Map(notes.map((n) => [n.code, dataOf(n)]))
+    const articles = await readArticles(svc, update, citedIds([...jsonlds.values()]))
+    const textOf = new Map(articles.map((a) => [a.id, a.text]))
     // Each write keeps every other code's entries and only moves an approved update, like approve.
     const save = async (status = 'da-duyet') => {
       const rows = await gw(svc, `/data/law_updates?id=eq.${enc(update.id)}&status=eq.da-duyet`, {
