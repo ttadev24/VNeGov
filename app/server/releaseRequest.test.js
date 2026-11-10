@@ -55,6 +55,10 @@ test('a request whose at is 6 minutes off either way is refused', async () => {
   }
   const near = await signRelease(BODY, { signer: HCM, now: minutes(4), nonce: 'n-near-abcdefgh' })
   assert.equal((await verify(near)).ok, true)
+  // Within the skew but signed before the source started: a process that just restarted has no record of its nonce.
+  const early = await signRelease(BODY, { signer: HCM, now: minutes(-1), nonce: 'n-early-abcdefg' })
+  assert.equal((await verify(early, { notBefore: NOW.getTime() })).reason, 'Yêu cầu quá cũ hoặc giờ máy lệch quá 5 phút')
+  assert.equal((await verify(early)).ok, true)
 })
 
 test('a replayed nonce is refused, a new nonce passes', async () => {
@@ -125,6 +129,8 @@ test('the nonce set keeps every entry for 10 minutes and refuses once full, then
   assert.equal(nonces.claim('b', t0 + 1000), 'ok')
   assert.equal(nonces.claim('c', t0 + 2000), 'full')
   assert.equal(nonces.claim('a', t0 + 9 * 60_000), 'seen')
-  assert.equal(nonces.claim('c', t0 + 10 * 60_000), 'ok')
-  assert.equal(nonces.claim('b', t0 + 10 * 60_000), 'seen')
+  // At exactly 10 minutes 'a' could still be replayed within the skew, so it is kept; a moment later it goes.
+  assert.equal(nonces.claim('a', t0 + 10 * 60_000), 'seen')
+  assert.equal(nonces.claim('c', t0 + 10 * 60_000 + 1), 'ok')
+  assert.equal(nonces.claim('b', t0 + 10 * 60_000 + 1), 'seen')
 })

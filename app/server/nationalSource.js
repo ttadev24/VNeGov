@@ -50,7 +50,11 @@ const PROBLEM = { amount: 'số tiền', time: 'thời hạn', price: 'lệ phí
 
 export const loadReleases = (path) => JSON.parse(readFileSync(resolve(APP_DIR, path), 'utf8'))
 
-/** The ids of the instances allowed to release a national layer; anything but a list of ids is a startup error. */
+/**
+ * The ids of the instances allowed to release a national layer; anything but a list of ids is a startup error.
+ * Residual risk: the list says who may release, not what. Any listed instance can release a new version of any national
+ * code; the content rules below limit what it may change, not which procedures it may touch.
+ */
 export function loadPublishers(path = DEFAULT_PUBLISHERS) {
   const list = JSON.parse(readFileSync(resolve(APP_DIR, path), 'utf8'))
   if (!Array.isArray(list) || !list.every((p) => typeof p?.id === 'string' && p.id)) throw new Error(`${path}: phải là danh sách { id, name }`)
@@ -82,8 +86,14 @@ function requestedService(body, { latest, laws, text }) {
   const current = latest(body.code)
   // D18: a procedure without a national package is the province's own; its layer is not released here.
   if (!current) return refused(404, `Thủ tục ${body.code} chưa có gói quốc gia: tỉnh tự cập nhật trong Xưởng`)
-  if (compareVersions(body.version, current.version) <= 0) return refused(409, `Phiên bản phải lớn hơn bản mới nhất ${current.version} của ${body.code}`)
+  // The same version again is the retry of a request whose answer was lost; release() answers it only when its content
+  // is the same as what was released.
+  const same = body.version === current.version
+  if (!same && compareVersions(body.version, current.version) <= 0) return refused(409, `Phiên bản phải lớn hơn bản mới nhất ${current.version} của ${body.code}`)
   if (typeof body.effectiveFrom !== 'string' || !isCalendarDate(body.effectiveFrom)) return refused(400, 'effectiveFrom phải là ngày có thật, dạng YYYY-MM-DD')
+  // A newer version never applies from before the one it follows: it would rewrite what was in force on those days.
+  if (body.effectiveFrom < current.effectiveFrom) return refused(409, `Ngày hiệu lực ${body.effectiveFrom} sớm hơn ngày ${current.effectiveFrom} của bản mới nhất ${current.version}`)
+  if (same && body.effectiveFrom !== current.effectiveFrom) return refused(409, `Phiên bản ${body.version} của ${body.code} đã phát hành với ngày hiệu lực khác`)
   if (!isRecord(body.overrides)) return refused(400, 'overrides phải là một bản ghi')
   const unknown = Object.keys(body.overrides).filter((k) => !OVERRIDE_KEYS.includes(k))
   if (unknown.length) return refused(400, `Chỉ được đổi ${OVERRIDE_KEYS.join(', ')}; không nhận ${unknown.join(', ')}`)
@@ -122,7 +132,7 @@ function requestedService(body, { latest, laws, text }) {
     verificationTime: service['x:verificationTime'],
   })
   if (!note.ok) return refused(422, `Số trong lời ghi chú không có trong căn cứ: ${note.problems.map((p) => `${PROBLEM[p.kind] ?? p.kind} ${p.value}`).join(', ')}`)
-  return { service }
+  return { service, same }
 }
 
 /**
@@ -136,9 +146,13 @@ export async function buildNationalSource({ releases, readData: read, signer, pu
   const lawBySlug = new Map(laws.map((l) => [l.slug, { effective_from: l.effectiveFrom ?? null, effective_to: l.effectiveTo ?? null }]))
   const archives = new Map()
   const rows = []
+  // A signature differs on every build, so a repeated request is compared by the files it builds, not the package hash.
+  const contentOf = (files) => createHash('sha256').update(files.get('thu-tuc.yaml')).digest('hex')
+  // A request signed before this process started may have been answered by the process before it, whose nonces are gone.
+  const startedMs = now().getTime()
   // shortcut: a release added by POST /releases lives in memory and is lost on restart; the approved update stays in the
   // instance's database and is released again from there. Write the releases to disk when they must survive a restart.
-  const known = [] // { code, version, service }, every release this process serves
+  const known = [] // { code, version, effectiveFrom, service, content, row }, every release this process serves
 
   async function built(code, version, effectiveFrom, service) {
     const manifest = {
@@ -147,14 +161,15 @@ export async function buildNationalSource({ releases, readData: read, signer, pu
     }
     const file = fileNameOf(refOf(manifest))
     if (archives.has(file)) throw new Error(`Bản phát hành ${code} ${version} bị khai báo hai lần`)
-    const gz = await buildPackage(manifest, nationalFiles(service, articles), signer)
+    const files = nationalFiles(service, articles)
+    const gz = await buildPackage(manifest, files, signer)
     // Reading it back makes a malformed release fail before it is served, not at the first province that installs it.
     const pkg = readPackage(gz)
     const row = {
       code, publisher_id: publisher.id, version, layer: manifest.lop, name: manifest.ten, effective_from: effectiveFrom,
       reviewed: manifest.tham_dinh, based_on: manifest.dua_tren, legislation: pkg.data['thu-tuc.yaml'].legislation, sha256: pkg.sha256, manifest_sha256: pkg.manifestSha256, chain: pkg.chainPem, file,
     }
-    return { file, gz, row, entry: { code, version, service } }
+    return { file, gz, row, entry: { code, version, effectiveFrom, service, content: contentOf(files), row } }
   }
   const add = ({ file, gz, row, entry }) => {
     archives.set(file, gz)
@@ -201,17 +216,23 @@ export async function buildNationalSource({ releases, readData: read, signer, pu
   /** POST /releases: the raw body bytes and the request headers → { status, body }. */
   async function release(payload, headers) {
     if (!crl) return refused(503, 'Nguồn quốc gia chưa nhận yêu cầu phát hành')
-    const verified = await verifyRelease({ payload, headers, rootPems, crl, publishers, nonces, now })
+    const verified = await verifyRelease({ payload, headers, rootPems, crl, publishers, nonces, now, notBefore: startedMs })
     if (!verified.ok) return refused(verified.status, verified.reason)
     const body = verified.body
     return serial(async () => {
       const asked = requestedService(body, { latest, laws: lawBySlug, text })
       if (!asked.service) return asked
+      const ref = formatRef(body.code, publisher.id, body.version)
+      if (asked.same) {
+        const current = latest(body.code)
+        if (contentOf(nationalFiles(asked.service, articles)) !== current.content) return refused(409, `Phiên bản ${body.version} của ${body.code} đã phát hành với nội dung khác`)
+        return { status: 200, body: { ref, version: current.version, effectiveFrom: current.effectiveFrom, sha256: current.row.sha256 } }
+      }
       const next = await built(body.code, body.version, body.effectiveFrom, asked.service)
       add(next)
       day = null
       console.log(`Đã phát hành ${body.code}/${publisher.id}@${body.version} theo yêu cầu của ${verified.publisherId}`)
-      return { status: 201, body: { ref: formatRef(body.code, publisher.id, body.version), version: body.version, effectiveFrom: body.effectiveFrom, sha256: next.row.sha256 } }
+      return { status: 201, body: { ref, version: body.version, effectiveFrom: body.effectiveFrom, sha256: next.row.sha256 } }
     })
   }
 
@@ -222,11 +243,7 @@ export async function buildNationalSource({ releases, readData: read, signer, pu
 // before the check. Size first, then type, then the signed content.
 function receiveRelease(req, res, release) {
   const length = Number(req.headers['content-length'])
-  const tooBig = () => {
-    // The rest of an oversized body is not read, so this connection cannot carry another request.
-    res.setHeader('connection', 'close')
-    sendJson(res, 413, { error: `Yêu cầu quá lớn: tối đa ${MAX_RELEASE_BYTES / 1024} KB` })
-  }
+  const tooBig = () => sendJson(res, 413, { error: `Yêu cầu quá lớn: tối đa ${MAX_RELEASE_BYTES / 1024} KB` })
   if (length > MAX_RELEASE_BYTES) {
     req.resume()
     return tooBig()
@@ -242,17 +259,18 @@ function receiveRelease(req, res, release) {
   req.on('data', (chunk) => {
     if (over) return
     size += chunk.length
+    // Past the limit the rest is read and dropped, then refused once the client has sent it all, so it gets the answer
+    // instead of a reset; the server's request timeout bounds a client that never stops.
     if (size > MAX_RELEASE_BYTES) {
       over = true
       chunks.length = 0
-      tooBig()
       return
     }
     chunks.push(chunk)
   })
   req.on('error', () => { if (!res.headersSent) res.writeHead(400).end() })
   req.on('end', () => {
-    if (over) return
+    if (over) return tooBig()
     release(Buffer.concat(chunks), req.headers).then(
       ({ status, body }) => sendJson(res, status, body),
       (err) => {

@@ -489,7 +489,14 @@ async function realNational() {
     now: NOW, rootPems: [fxPki('goc')], crl: { check: async () => ({ state: 'ok' }) }, publishers: ['hcm'],
   })
   const calls = []
-  const fetch = async (url, init) => {
+  const fetch = async (url, init = {}) => {
+    // The instance reads the catalog before it retries a request whose answer it did not get.
+    if ((init.method ?? 'GET') === 'GET') {
+      const signed = await source.signedCatalog()
+      if (url.endsWith('/packages/catalog.jsonld')) return new Response(signed.bytes, { status: 200 })
+      if (url.endsWith('/packages/catalog.jsonld.sig')) return new Response(signed.sig, { status: 200 })
+      return new Response('', { status: 404 })
+    }
     calls.push({ url, init })
     const { status, body } = await source.release(Buffer.from(init.body), init.headers)
     return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -497,8 +504,10 @@ async function realNational() {
   return { source, calls, fetch }
 }
 
+const nationalRefs = (source) => [...source.archives.keys()].filter((f) => f.startsWith('2.000635-'))
+
 async function approved(t, options = {}) {
-  const ctx = await start(t, { nationalSourceUrl: URL_NATIONAL, pki: () => ({ signer: HCM_SIGNER, rootPems: [fxPki('goc')] }), ...options })
+  const ctx = await start(t, { nationalSourceUrl: URL_NATIONAL, pki: () => ({ signer: HCM_SIGNER, rootPems: [fxPki('goc')], federated: true }), ...options })
   const { id } = (await create(ctx.call)).json()
   await decideAll(ctx.call, id)
   assert.equal((await ctx.call('PUT', `/api/law-updates/${id}/notes/2.000635`, { note_final: NOTE_24H })).statusCode, 200)
@@ -542,7 +551,8 @@ test('a refusal of the national source is recorded, the update stays approved, a
     () => new Response(JSON.stringify({ ref: '2.000635/quoc-gia@2.0.0', version: '2.0.0', effectiveFrom: '2027-03-01', sha256: 'x' }), { status: 201 }),
   ]
   const versions = []
-  const fetch = async (_url, init) => {
+  const fetch = async (_url, init = {}) => {
+    if ((init.method ?? 'GET') === 'GET') return new Response('', { status: 404 })
     versions.push(JSON.parse(init.body).version)
     return answers[versions.length - 1]()
   }
@@ -573,20 +583,20 @@ test('publish answers 409 without a national source or a signer, and for an upda
   const db = tables()
   const calls = []
   const fetch = async () => { calls.push(1); return new Response('{}', { status: 500 }) }
-  const bo = await start(t, { db, fetch, nationalSourceUrl: URL_NATIONAL, pki: () => ({ signer: HCM_SIGNER }) })
+  const bo = await start(t, { db, fetch, nationalSourceUrl: URL_NATIONAL, pki: () => ({ signer: HCM_SIGNER, federated: true }) })
   const { id } = (await create(bo.call)).json()
   const draft = await bo.call('POST', publishUrl(id))
   assert.equal(draft.statusCode, 409)
   assert.match(draft.json().message, /chưa được duyệt/)
-  for (const options of [{ nationalSourceUrl: '' }, { nationalSourceUrl: URL_NATIONAL, pki: () => null }, { nationalSourceUrl: 'ftp://quoc-gia' }]) {
-    const other = await start(t, { db, fetch, pki: () => ({ signer: HCM_SIGNER }), ...options })
+  for (const options of [{ nationalSourceUrl: '' }, { nationalSourceUrl: URL_NATIONAL, pki: () => null }, { nationalSourceUrl: 'ftp://quoc-gia' }, { nationalSourceUrl: URL_NATIONAL, pki: () => ({ signer: HCM_SIGNER, federated: false }) }]) {
+    const other = await start(t, { db, fetch, pki: () => ({ signer: HCM_SIGNER, federated: true }), ...options })
     const res = await other.call('POST', publishUrl(id))
     assert.equal(res.statusCode, 409, JSON.stringify(options))
     assert.equal(res.json().message, NOT_CONNECTED)
     assert.deepEqual((await other.call('GET', `/api/law-updates/${id}`)).json().caps, { nationalSource: false })
   }
   assert.deepEqual((await bo.call('GET', `/api/law-updates/${id}`)).json().caps, { nationalSource: true })
-  const so = await start(t, { db, roles: ['designer'], username: 'quantri.so', fetch, nationalSourceUrl: URL_NATIONAL, pki: () => ({ signer: HCM_SIGNER }) })
+  const so = await start(t, { db, roles: ['designer'], username: 'quantri.so', fetch, nationalSourceUrl: URL_NATIONAL, pki: () => ({ signer: HCM_SIGNER, federated: true }) })
   const res = await so.call('POST', publishUrl(id))
   assert.equal(res.statusCode, 403)
   assert.equal(res.json().message, BO_ONLY)
@@ -616,4 +626,73 @@ test('publish does not follow a redirect and caps the answer it reads', async (t
   assert.equal((await call('POST', publishUrl(id))).statusCode, 200)
   assert.equal(db.law_updates[0].published[1].error, 'Nguồn quốc gia trả mã HTTP 422')
   assert.equal(db.law_updates[0].status, 'da-duyet')
+})
+
+test('a 201 lost on the way back is found in the national catalog on retry, so nothing is sent twice', async (t) => {
+  const national = await realNational()
+  let lose = true
+  const fetch = async (url, init) => {
+    const res = await national.fetch(url, init)
+    if (init?.method === 'POST' && lose) {
+      lose = false
+      throw new TypeError('fetch failed')
+    }
+    return res
+  }
+  const { call, db, id } = await approved(t, { fetch })
+  assert.equal((await call('POST', publishUrl(id))).statusCode, 200)
+  assert.deepEqual(db.law_updates[0].published.map((p) => [p.code, p.version, p.unknown, p.pending]), [['2.000635', '2.0.0', true, undefined]])
+  assert.equal(db.law_updates[0].status, 'da-duyet')
+  const retry = await call('POST', publishUrl(id))
+  assert.equal(retry.statusCode, 200, retry.body)
+  assert.equal(national.calls.length, 1, 'found in the catalog, not sent again')
+  assert.equal(db.law_updates[0].status, 'da-phat-hanh')
+  assert.equal(db.law_updates[0].published.at(-1).ref, '2.000635/quoc-gia@2.0.0')
+  assert.deepEqual(nationalRefs(national.source), ['2.000635-quoc-gia-1.0.0.tar.gz', '2.000635-quoc-gia-2.0.0.tar.gz'])
+})
+
+// The gateway fails the write that follows the call to the national source, once: the process "crashed" in between.
+function crashAfterCall(db) {
+  const gw = fakeGateway(db)
+  let writes = 0
+  let crashed = false
+  return async (token, path, opts = {}) => {
+    if (opts.method === 'PATCH' && path.startsWith('/data/law_updates?') && Array.isArray(opts.body?.published) && !crashed) {
+      writes++
+      if (writes === 2) {
+        crashed = true
+        throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
+      }
+    }
+    return gw(token, path, opts)
+  }
+}
+
+test('a crash after the call leaves the pending entry, and the retry records the release the source made', async (t) => {
+  const db = tables()
+  const national = await realNational()
+  const { call, id } = await approved(t, { db, gw: crashAfterCall(db), fetch: national.fetch })
+  assert.equal((await call('POST', publishUrl(id))).statusCode, 502)
+  assert.deepEqual(db.law_updates[0].published, [{ code: '2.000635', version: '2.0.0', pending: true, by: 'quantri.bo', at: NOW().toISOString() }])
+  const retry = await call('POST', publishUrl(id))
+  assert.equal(retry.statusCode, 200, retry.body)
+  assert.equal(national.calls.length, 1)
+  assert.deepEqual(db.law_updates[0].published, [{ code: '2.000635', ref: '2.000635/quoc-gia@2.0.0', version: '2.0.0', at: NOW().toISOString(), by: 'quantri.bo' }])
+  assert.equal(db.law_updates[0].status, 'da-phat-hanh')
+})
+
+test('with a pending entry and an unreadable catalog the retry resends the same version, never the next major', async (t) => {
+  const db = tables()
+  const national = await realNational()
+  const catalogDown = true
+  const fetch = async (url, init) => ((init?.method ?? 'GET') === 'GET' && catalogDown ? new Response('', { status: 503 }) : national.fetch(url, init))
+  const { call, id } = await approved(t, { db, gw: crashAfterCall(db), fetch })
+  assert.equal((await call('POST', publishUrl(id))).statusCode, 502)
+  // The instance now holds 2.0.0 as well, so a fresh count would give 3.0.0.
+  db.packages.push({ code: '2.000635', name: 'Cấp bản sao trích lục', layer: 'quoc-gia', version: '2.0.0', legislation: [], service: db.packages[0].service })
+  const retry = await call('POST', publishUrl(id))
+  assert.equal(retry.statusCode, 200, retry.body)
+  assert.deepEqual(national.calls.map((c) => JSON.parse(c.init.body).version), ['2.0.0', '2.0.0'])
+  assert.equal(db.law_updates[0].published.at(-1).ref, '2.000635/quoc-gia@2.0.0')
+  assert.deepEqual(nationalRefs(national.source), ['2.000635-quoc-gia-1.0.0.tar.gz', '2.000635-quoc-gia-2.0.0.tar.gz'], 'no 3.0.0')
 })

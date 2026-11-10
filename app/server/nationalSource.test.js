@@ -222,6 +222,12 @@ const NOTE = 'Trường hợp không quy định thời hạn thì giải quyế
 const RELEASE = { code: '2.000635', version: '2.0.0', effectiveFrom: '2027-03-01', overrides: { legislation: LEGISLATION, 'x:processingTimeNote': NOTE }, request: { approvedBy: 'quantri.bo' } }
 let nonceCount = 0
 const nonce = () => `test-nonce-${String(++nonceCount).padStart(6, '0')}`
+// The same request with its payload edited as text and signed again, for keys an object literal cannot hold.
+const resign = (s, edit) => {
+  const payload = edit(s.payload)
+  assert.notEqual(payload, s.payload)
+  return { payload, headers: { ...s.headers, 'X-Signature': hcmSigner.sign(Buffer.from(payload)) } }
+}
 const signed = (body = RELEASE, { by = hcmSigner, at = RELEASE_NOW } = {}) => import('./releaseRequest.js').then(({ signRelease }) => signRelease(body, { signer: by, now: () => at, nonce: nonce() }))
 
 async function releaseServer(t, { crl = { check: async () => ({ state: 'ok' }) }, publishers = ['hcm', 'dong-nai'] } = {}) {
@@ -294,21 +300,23 @@ test('every refused release leaves the served catalog and the packages byte for 
     ['unknown chain', await signed({ ...RELEASE, version: '3.0.0' }, { by: foreignSigner }), 401, /Chữ ký/],
     ['altered by one byte', altered, 401, /Chữ ký/],
     ['lower version', await signed({ ...RELEASE, version: '1.5.0' }), 409, /lớn hơn bản mới nhất 2\.0\.0/],
-    ['equal version', await signed(), 409, /lớn hơn bản mới nhất 2\.0\.0/],
+    ['same version, other content', await signed({ ...RELEASE, overrides: { ...RELEASE.overrides, 'offers.description': 'Phí 8.000 đồng.' } }), 409, /nội dung khác/],
+    ['same version, other date', await signed({ ...RELEASE, effectiveFrom: '2027-04-01' }), 409, /ngày hiệu lực khác/],
+    ['back-dated after 2.0.0', await signed({ ...over({ legislation: [{ id: 'luat-ho-tich-2014/dieu-5', trich: textOf('luat-ho-tich-2014/dieu-5').slice(0, 80) }, ...LEGISLATION.slice(1)], 'x:processingTimeNote': 'Giải quyết ngay trong ngày.' }), effectiveFrom: '2026-12-01' }), 409, /sớm hơn ngày 2027-03-01/],
+    ['__proto__ override key', resign(await signed(over({})), (p) => p.replace('"overrides":{', '"overrides":{"__proto__":{"layer":"tinh"},')), 400, /__proto__/],
+    ['constructor override key', resign(await signed(over({})), (p) => p.replace('"overrides":{', '"overrides":{"constructor":"x",')), 400, /constructor/],
+    ['signed before the source started', await signed({ ...RELEASE, version: '3.0.0' }, { at: minus(-2) }), 400, /quá cũ/],
     ['unknown override key', await signed({ ...RELEASE, version: '3.0.0', overrides: { processingTime: 'PT4H' } }), 400, /processingTime/],
     ['caller sets the publisher', await signed({ ...RELEASE, version: '3.0.0', overrides: { nha_phat_hanh: 'hcm' } }), 400, /nha_phat_hanh/],
     ['fabricated excerpt', await signed(over({ legislation: [{ id: 'luat-ho-tich-2026/dieu-3', trich: 'giải quyết trong 2 giờ' }, ...LEGISLATION.slice(1)] })), 422, /nguyên văn/],
     ['unknown article', await signed(over({ legislation: [{ id: 'luat-ho-tich-2026/dieu-999', trich: CLAUSE }, ...LEGISLATION.slice(1)] })), 422, /không có trong kho luật/],
     ['old law ended before the date', await signed(over({ legislation: [...LEGISLATION, { id: 'luat-ho-tich-2014/dieu-5', trich: textOf('luat-ho-tich-2014/dieu-5').slice(0, 80) }] })), 422, /luat-ho-tich-2014.*2027-03-01/],
-    ['date before the new law', await signed({ ...over({}), effectiveFrom: '2027-02-01' }), 422, /luat-ho-tich-2026/],
+    ['date before 2.0.0', await signed({ ...over({}), effectiveFrom: '2027-02-01' }), 409, /sớm hơn ngày 2027-03-01/],
     ['bad date', await signed({ ...over({}), effectiveFrom: '2027-02-30' }), 400, /effectiveFrom/],
     ['number not in the citations', await signed(over({ 'x:processingTimeNote': 'Giải quyết trong 48 giờ.' })), 422, /48 giờ/],
     ['note too long', await signed(over({ 'offers.description': 'x'.repeat(2001) })), 400, /2000/],
     ['unknown code', await signed({ ...RELEASE, code: '1.000894' }), 404, /chưa có gói quốc gia/],
-    ['unknown top-level key', await signed({ ...RELEASE, version: '3.0.0', layer: 'tinh' }).then((s) => {
-      const payload = JSON.stringify({ ...JSON.parse(s.payload), layer: 'tinh' })
-      return { payload, headers: { ...s.headers, 'X-Signature': hcmSigner.sign(Buffer.from(payload)) } }
-    }), 400, /layer/],
+    ['unknown top-level key', resign(await signed({ ...RELEASE, version: '3.0.0' }), (p) => p.replace('{"code"', '{"layer":"tinh","code"')), 400, /layer/],
   ]
   for (const [what, request, status, error] of cases) {
     const res = await post(request)
@@ -335,11 +343,11 @@ test('every refused release leaves the served catalog and the packages byte for 
   assert.equal(tooBig.status, 413)
   const chunked = await new Promise((resolve, reject) => {
     const req = request(`${base}/releases`, { method: 'POST', headers: { ...big.headers } }, (res) => { res.resume(); resolve(res.statusCode) })
-    req.on('error', (e) => (e.code === 'ECONNRESET' || e.code === 'EPIPE' ? resolve('reset') : reject(e)))
+    req.on('error', reject)
     for (let i = 0; i < 8; i++) req.write('x'.repeat(10_000))
     req.end()
   })
-  assert.ok(chunked === 413 || chunked === 'reset', String(chunked))
+  assert.equal(chunked, 413)
   const plain = await signed({ ...RELEASE, version: '3.0.0' })
   const wrongType = await post({ ...plain, headers: { ...plain.headers, 'Content-Type': 'text/plain' } })
   assert.equal(wrongType.status, 415)
@@ -347,10 +355,22 @@ test('every refused release leaves the served catalog and the packages byte for 
   assert.equal((await fetch(`${base}/releases`)).status, 405)
 })
 
-test('two valid requests for the same version at once give one release', async (t) => {
-  const { post } = await releaseServer(t)
-  const statuses = await Promise.all([post(await signed()), post(await signed())]).then((all) => all.map((r) => r.status).sort())
-  assert.deepEqual(statuses, [201, 409])
+test('two identical requests at once give one release, and both answer its ref', async (t) => {
+  const { post, source } = await releaseServer(t)
+  const answers = await Promise.all([post(await signed()), post(await signed())])
+  assert.deepEqual(answers.map((r) => r.status).sort(), [200, 201])
+  const refs = await Promise.all(answers.map(async (r) => (await r.json()).ref))
+  assert.deepEqual(refs, ['2.000635/quoc-gia@2.0.0', '2.000635/quoc-gia@2.0.0'])
+  assert.equal([...source.archives.keys()].filter((f) => f.startsWith('2.000635-quoc-gia-2')).length, 1)
+})
+
+test('a release dated before the new law takes effect is refused', async (t) => {
+  const { post, served } = await releaseServer(t)
+  const before = await served()
+  const res = await post(await signed({ ...RELEASE, effectiveFrom: '2027-02-01' }))
+  assert.equal(res.status, 422)
+  assert.match((await res.json()).error, /luat-ho-tich-2026.*2027-02-01/)
+  assert.deepEqual(await served(), before)
 })
 
 test('a release builds on the newest release of its code, and only its listed keys change', async (t) => {
@@ -365,4 +385,19 @@ test('a release builds on the newest release of its code, and only its listed ke
   assert.equal(thuTuc['x:processingTimeNote'], NOTE)
   assert.deepEqual(thuTuc.legislation[0], { id: 'luat-ho-tich-2026/dieu-3', trich: CLAUSE })
   assert.equal('offers.description' in thuTuc, false)
+})
+
+test('the same request again, from the same or another listed instance, answers 200 with the release already made', async (t) => {
+  const { post, served, source } = await releaseServer(t)
+  const first = await post(await signed())
+  assert.equal(first.status, 201)
+  const made = await first.json()
+  const after = await served()
+  for (const by of [hcmSigner, dongNaiSigner]) {
+    const again = await post(await signed(RELEASE, { by }))
+    assert.equal(again.status, 200)
+    assert.deepEqual(await again.json(), made)
+    assert.deepEqual(await served(), after)
+  }
+  assert.deepEqual([...source.archives.keys()].filter((f) => f.startsWith('2.000635')), ['2.000635-quoc-gia-1.0.0.tar.gz', '2.000635-quoc-gia-2.0.0.tar.gz'])
 })

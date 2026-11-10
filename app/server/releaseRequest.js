@@ -56,7 +56,8 @@ export function createNonces({ max = NONCE_MAX, keepMs = NONCE_KEEP_MS } = {}) {
     /** 'ok' records the nonce; 'seen' and 'full' leave the set as it was. Synchronous, so no two requests share a nonce. */
     claim(nonce, nowMs) {
       for (const [n, ms] of seen) {
-        if (ms > nowMs - keepMs) break
+        // Kept through the whole window: at exactly keepMs the request is still within the skew, so it stays.
+        if (ms >= nowMs - keepMs) break
         seen.delete(n)
       }
       if (seen.has(nonce)) return 'seen'
@@ -105,10 +106,11 @@ function publisherOf(chainPem) {
  * Checks a release request in the order of design D11: chain and signature over the raw bytes, revocation, the allow-list,
  * the clock, then the nonce, which is recorded only once everything before it has passed.
  * @param {{ payload: Buffer, headers: object, rootPems: string[], crl: { check: Function }, publishers: string[],
- *   nonces: ReturnType<typeof createNonces>, now?: () => Date }} input
+ *   nonces: ReturnType<typeof createNonces>, now?: () => Date, notBefore?: number }} input notBefore: ms before which no
+ *   request is taken (the start of the process, whose nonce set is empty)
  * @returns {Promise<{ ok: true, publisherId: string, body: object } | { ok: false, status: number, reason: string }>}
  */
-export async function verifyRelease({ payload, headers, rootPems, crl, publishers, nonces, now = () => new Date() }) {
+export async function verifyRelease({ payload, headers, rootPems, crl, publishers, nonces, now = () => new Date(), notBefore = -Infinity }) {
   const refuse = (status, key) => ({ ok: false, status, reason: REASONS[key] })
   const signature = header(headers, 'x-signature')
   const chainB64 = header(headers, 'x-chain')
@@ -142,7 +144,7 @@ export async function verifyRelease({ payload, headers, rootPems, crl, publisher
   const { nonce, at } = isRecord(body) && isRecord(body.request) ? body.request : {}
   if (typeof nonce !== 'string' || !NONCE.test(nonce) || typeof at !== 'string' || !AT.test(at) || !Number.isFinite(Date.parse(at))) return refuse(400, 'body')
   const nowMs = now().getTime()
-  if (Math.abs(Date.parse(at) - nowMs) > SKEW_MS) return refuse(400, 'clock')
+  if (Math.abs(Date.parse(at) - nowMs) > SKEW_MS || Date.parse(at) < notBefore) return refuse(400, 'clock')
   const claimed = nonces.claim(nonce, nowMs)
   if (claimed === 'seen') return refuse(409, 'replay')
   if (claimed === 'full') return refuse(429, 'busy')

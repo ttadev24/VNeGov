@@ -191,8 +191,9 @@ export default async function lawUpdateRoutes(app, opts) {
   const pki = opts.pki ?? (() => null)
   // Read on every call, like packageStore: the address is configuration, not state of this module.
   const nationalUrl = () => sourceUrl(opts.nationalSourceUrl ?? process.env.NATIONAL_SOURCE_URL)
-  // R4: the page offers «Phát hành» only when a release can be signed and sent; no address or key leaves this check.
-  const connected = () => Boolean(nationalUrl() && pki()?.signer)
+  // R4: the page offers «Phát hành» only when a release can be signed and sent, by a publisher whose chain the national
+  // source can follow; an instance with a root of its own signs with a chain no other instance trusts. Only a boolean leaves.
+  const connected = () => Boolean(nationalUrl() && pki()?.signer && pki()?.federated === true)
   const caps = opts.lawUpdateCaps ?? (async () => ({ nationalSource: connected() }))
   const at = () => now().toISOString()
 
@@ -509,7 +510,8 @@ export default async function lawUpdateRoutes(app, opts) {
       })
     } catch (err) {
       app.log.warn({ code, cause: err?.name }, 'national source unreachable')
-      return { error: 'Không gọi được Nguồn quốc gia' }
+      // unknown: the source may have released it before the answer was lost; the next call looks before it sends again.
+      return { error: 'Không gọi được Nguồn quốc gia', unknown: true }
     }
     let answer = null
     try {
@@ -518,18 +520,33 @@ export default async function lawUpdateRoutes(app, opts) {
       app.log.warn({ code, cause: err?.name }, 'national source answer unreadable')
     }
     const ref = formatRef(code, NATIONAL.id, version)
-    if (res.status === 201) {
-      return answer?.ref === ref && answer?.version === version ? { ref } : { error: 'Nguồn quốc gia trả kết quả không đúng thủ tục hay phiên bản đã gửi' }
+    // 200 is the source's answer to the same request again: the release it already made.
+    if (res.status === 201 || res.status === 200) {
+      return answer?.ref === ref && answer?.version === version ? { ref } : { error: 'Nguồn quốc gia trả kết quả không đúng thủ tục hay phiên bản đã gửi', unknown: true }
     }
     const said = typeof answer?.error === 'string' && answer.error && answer.error.length <= MAX_ANSWER_ERROR ? answer.error : null
-    return { error: said ?? `Nguồn quốc gia trả mã HTTP ${res.status}` }
+    return { error: said ?? `Nguồn quốc gia trả mã HTTP ${res.status}`, ...(res.status >= 500 || !said ? { unknown: true } : {}) }
+  }
+
+  // The ref of `version` when the national catalog, read and verified as a source is, lists it from `effectiveFrom`; else null.
+  async function releasedAt(url, { code, version, effectiveFrom }) {
+    try {
+      const catalog = await sources.read(url)
+      if (!catalog.signed || catalog.publisher.id !== NATIONAL.id || catalog.signer?.path !== 'chung-thu') return null
+      const ref = formatRef(code, NATIONAL.id, version)
+      return catalog.packages.some((p) => p.ref === ref && p.layer === 'quoc-gia' && p.effectiveFrom === effectiveFrom) ? ref : null
+    } catch (err) {
+      app.log.warn({ code, cause: err?.name }, 'national catalog unreadable before a retry')
+      return null
+    }
   }
 
   // D11, D16, D18: each national procedure of an approved update is sent as a release; the province's own are listed only.
+  // Ruling R12: `published` (who, when, result per code) is the audit record of a release; no step goes into the item trails.
   app.post('/api/law-updates/:id/publish', { ...boOnly, config: limited(10) }, async (req) => locked(req.params.id, async () => {
+    if (!connected()) throw new HttpError(409, NOT_CONNECTED)
     const url = nationalUrl()
-    const signer = pki()?.signer
-    if (!url || !signer) throw new HttpError(409, NOT_CONNECTED)
+    const { signer } = pki()
     const svc = await bffToken()
     const update = await readUpdate(svc, req.params.id)
     if (update.status === 'nhap') throw new HttpError(409, 'Bản cập nhật chưa được duyệt nên chưa phát hành được')
@@ -544,6 +561,13 @@ export default async function lawUpdateRoutes(app, opts) {
     const articles = await readArticles(svc, update, cited)
     const textOf = new Map(articles.map((a) => [a.id, a.text]))
     const published = Array.isArray(update.published) ? [...update.published] : []
+    // Each write keeps every other code's entries and only moves an approved update, like approve.
+    const save = async (status = 'da-duyet') => {
+      const rows = await gw(svc, `/data/law_updates?id=eq.${enc(update.id)}&status=eq.da-duyet`, {
+        method: 'PATCH', prefer: 'return=representation', body: { published, status },
+      })
+      if (!rows?.length) throw new HttpError(409, 'Bản cập nhật vừa đổi trạng thái; hãy tải lại')
+    }
     const results = []
     let open = 0
     for (const note of notes) {
@@ -553,17 +577,31 @@ export default async function lawUpdateRoutes(app, opts) {
         results.push({ code, ref: done.ref, version: done.version })
         continue
       }
-      // A retry sends the version of the first attempt: if that one did land, the source refuses it rather than release twice.
-      const version = published.findLast((p) => p.code === code)?.version ?? nextMajor(code, packages, entries)
+      // A code once tried keeps that version: a request that did land is then answered with its release, never released
+      // a second time as the next major.
+      const last = published.findLast((p) => p.code === code)
+      const version = last?.version ?? nextMajor(code, packages, entries)
       if (!version) {
         results.push({ code, local: true, message: LOCAL })
         continue
       }
       open++
+      // A pending entry is replaced by its result, so a crash between the call and this write leaves the pending one.
       const record = (outcome) => {
         const entry = { code, ...outcome, version, at: at(), by: req.user.username }
-        published.push(entry)
+        const pending = published.findLastIndex((p) => p.code === code && p.pending === true)
+        if (pending >= 0) published.splice(pending, 1, entry)
+        else published.push(entry)
         results.push(entry)
+        if (entry.ref) open--
+      }
+      if (last?.pending || last?.unknown) {
+        const ref = await releasedAt(url, { code, version, effectiveFrom: update.effective_from })
+        if (ref) {
+          record({ ref })
+          await save()
+          continue
+        }
       }
       // Checked again here, not taken from approval: the national source refuses the same things, this only saves the call.
       const check = noteCheck({ note, jsonld: jsonlds.get(code), update, items, articles, laws })
@@ -586,15 +624,13 @@ export default async function lawUpdateRoutes(app, opts) {
         record({ error: 'Instance chưa ký được yêu cầu phát hành' })
         continue
       }
-      const outcome = await sendRelease(url, signed, { code, version })
-      record(outcome)
-      if (outcome.ref) open--
+      if (!published.some((p) => p.code === code && p.pending === true)) published.push({ code, version, pending: true, by: req.user.username, at: at() })
+      await save()
+      record(await sendRelease(url, signed, { code, version }))
+      await save()
     }
     const status = open === 0 ? 'da-phat-hanh' : 'da-duyet'
-    const rows = await gw(svc, `/data/law_updates?id=eq.${enc(update.id)}&status=eq.da-duyet`, {
-      method: 'PATCH', prefer: 'return=representation', body: { published, status },
-    })
-    if (!rows?.length) throw new HttpError(409, 'Bản cập nhật vừa đổi trạng thái; hãy tải lại')
+    await save(status)
     return { id: update.id, status, published, results }
   }))
 }
