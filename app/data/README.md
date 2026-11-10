@@ -109,7 +109,7 @@ Giá trị của 2.000635 lấy từ văn bản đã đọc được, không qu�
 ### Cần xác minh
 
 - Văn bản ban hành sau các bản hợp nhất trên (sau 01/2026) chưa được rà soát hết: kiểm tra lại NĐ 123/2015 và NĐ 23/2015 trên vbpl.vn trước khi trình diễn.
-- Luật Hộ tịch 03/2026/QH16 thay Luật 60/2014/QH13 từ **01/3/2027**; Khi đó phải thay toàn bộ căn cứ hộ tịch. Ghi chú đợt trước nói NĐ 120/2025 cũng hết hiệu lực từ 01/3/2027 theo Điều 23 của nghị định, nhưng Điều 23 chưa có trong kho nên dòng đó chưa kiểm được; Luật 2026 Điều 29 khoản 2 chỉ nêu Luật 60/2014/QH13 hết hiệu lực.
+- Luật Hộ tịch 03/2026/QH16 thay Luật 60/2014/QH13 từ **01/3/2027**. Khi đó phải thay toàn bộ căn cứ hộ tịch. Ghi chú cũ của tệp này nói NĐ 120/2025 cũng hết hiệu lực từ 01/3/2027 theo Điều 23 của nghị định, nhưng Điều 23 chưa có trong kho nên dòng đó chưa kiểm được; Luật 2026 Điều 29 khoản 2 chỉ nêu Luật 60/2014/QH13 hết hiệu lực.
 - Luật Hôn nhân và gia đình có văn bản hợp nhất 121/VBHN-VPQH (2025); theo phần trích đã xem, lần sửa đổi chỉ thay cụm từ "Tòa án nhân dân cấp huyện", Điều 8 lấy từ Công báo 2014. Đối chiếu Điều 8 với bản hợp nhất.
 - TT 226/2016/TT-BTC: còn hiệu lực theo Lawgical.vn; chưa đối chiếu được với bản chính thức dạng văn bản (PDF chinhphu.vn là bản quét).
 - Lệ phí trên chỉ áp dụng khi nộp trực tiếp hoặc qua bưu chính (NQ 18/2026 Điều 1). Mức thu khi nộp trực tuyến chưa xác minh.
