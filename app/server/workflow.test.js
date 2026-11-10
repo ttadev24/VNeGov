@@ -127,6 +127,21 @@ test('services list names the file fields of the service', async (t) => {
   assert.deepEqual((await call('/api/services', undefined, 'GET')).json()[0].fileFields, ['proof', 'proof2'])
 })
 
+test('public instance names the province and its short code, and needs no login', async (t) => {
+  const { app } = await fixture(t)
+  const res = await app.inject({ method: 'GET', url: '/public/instance' })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.json(), { id: 'hcm', code: 'HCM', place: 'TP. Hồ Chí Minh' })
+})
+
+test('the short code comes from INSTANCE_SHORT_CODE when set', async (t) => {
+  t.after(() => { delete process.env.INSTANCE_SHORT_CODE; delete process.env.INSTANCE_ID })
+  process.env.INSTANCE_ID = 'dong-nai'
+  process.env.INSTANCE_SHORT_CODE = 'ĐN'
+  const { app } = await fixture(t)
+  assert.equal((await app.inject({ method: 'GET', url: '/public/instance' })).json().code, 'ĐN')
+})
+
 test('public areas are sorted by name, carry their centre, need no login, and are cached once non-empty', async (t) => {
   const { app, state } = await fixture(t, { areas: [{ code: '2', name: 'Phường 10', lat: 10.5, lon: 106.7, extra: 1 }, { code: '1', name: 'Phường 2', lat: null, lon: '106' },
     { code: '3', name: 'Phường Bến Nghé', lat: 10.77, lon: 106.70 }] })

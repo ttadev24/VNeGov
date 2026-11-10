@@ -82,6 +82,13 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, chat, 
     return (await publishedServices(await bffToken())).map(serviceSummary)
   })
 
+  // The instance tag of the web shell: which province this instance serves.
+  app.get('/public/instance', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    const { id, shortCode, place } = instance()
+    return { id, code: shortCode, place }
+  })
+
   // Ward picker for the filing form. shortcut: cached for the process lifetime; areas change only with a seed at start-up.
   let areaList = null
   app.get('/public/areas', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => {

@@ -21,8 +21,10 @@
 // Read per call so tests and deployments can change the environment.
 export function instance() {
   const name = process.env.INSTANCE_NAME ?? 'TP.HCM'
+  const id = process.env.INSTANCE_ID ?? 'hcm'
   return {
-    id: process.env.INSTANCE_ID ?? 'hcm',
+    id,
+    shortCode: process.env.INSTANCE_SHORT_CODE ?? id.toUpperCase(),
     name,
     publisherName: `Sở ${name}`,
     provinceCode: process.env.INSTANCE_PROVINCE_CODE ?? '79',
