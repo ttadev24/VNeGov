@@ -239,3 +239,44 @@ Một số trang (cổng Văn phòng UBND TP.HCM, Cổng Dịch vụ công bản
 
 - [03/2026/QH16: Luật Hộ tịch](https://congbaocdn.chinhphu.vn/180507251028987904/2026/5/27/469530-1779268193_v1_1779843006_signed.pdf), Quốc hội, đọc ngày 10/11/2026.
 - [60/2014/QH13: Luật Hộ tịch](https://vanban.chinhphu.vn/?pageid=27160&docid=178129), Quốc hội, đọc ngày 10/11/2026.
+
+## Điểm phát sinh từ luật theo thời gian (M07)
+
+Ba điểm dưới đây xuất hiện khi làm bản cập nhật luật ([thiết kế](design/2026-11-10-luat-theo-thoi-gian-design.md)). Chúng **chưa nằm trong mảng `verify`** của `app/data/evidence/evidence.json` (nên chưa hiện ở trang `/nguon`); khi có người trả lời, thêm cả vào sổ bằng chứng theo bước 3 của mục «Cách dùng».
+
+### `ngay-het-hieu-luc-nd-123-nd-120`
+
+**Câu hỏi.** NĐ 123/2015/NĐ-CP và NĐ 120/2025/NĐ-CP hết hiệu lực vào ngày nào, nếu bị thay sau 01/3/2027? Có nghị định nào thay thế và từ ngày nào?
+
+**Vì sao cần hỏi.** Cùng gốc với `so-phan-nd-123-nd-120` ở trên, nhưng ở đây hệ quả là một ô dữ liệu: hai tệp luật chưa có `effectiveTo`. Hệ thống để trống thay vì đoán, nên sau 01/3/2027 hai nghị định này vẫn được tính là còn hiệu lực, trợ lý vẫn trích chúng và Kho không báo «Có căn cứ hết hiệu lực» cho các căn cứ của chúng. Nếu hai nghị định thực sự hết hiệu lực thì bảng tác động và màn hình duyệt của một cặp luật mới cũng phải xét chúng.
+
+**Chỗ trong dữ liệu.** `app/data/laws/nd-123-2015.json` và `app/data/laws/nd-120-2025.json` (thêm `effectiveTo`); căn cứ của các thủ tục hộ tịch trong `app/data/services/` và `app/data/national/services/`.
+
+**Nguồn.**
+
+- [03/2026/QH16: Luật Hộ tịch](https://congbaocdn.chinhphu.vn/180507251028987904/2026/5/27/469530-1779268193_v1_1779843006_signed.pdf), Quốc hội, Điều 29, đọc ngày 10/11/2026. Luật không nhắc tên hai nghị định này.
+
+### `can-cu-thoi-han-trich-luc`
+
+**Câu hỏi.** Với bản sao trích lục hộ tịch (2.000635), khi cập nhật sang Luật 2026, thời hạn dựa vào Điều 3 khoản 3 (24 giờ cho «đăng ký hộ tịch») hay giữ căn cứ cũ (Điều 5 Luật 2014) và chờ nghị định hướng dẫn?
+
+**Vì sao cần hỏi.** Hàng `ht-5-3` của bảng đối chiếu ghép Điều 5 Luật 2014 sang Điều 3 Luật 2026 với độ tin cậy do bảng ghi, nhưng Điều 3 chỉ nói «đăng ký hộ tịch» còn việc cấp bản sao do Chính phủ quy định (Điều 29 khoản 4 điểm c). Khi Bộ duyệt bản cập nhật, dòng Điều 5 có ba lựa chọn: **Chấp nhận** ghép sang Điều 3, **Sửa** lời ghi chú thời hạn của thủ tục, hoặc **Bác** (giữ căn cứ cũ, ghi «chờ nghị định»). Điều 5 Luật 2014 hết hiệu lực cùng luật, nên «giữ căn cứ cũ» chỉ là chờ nghị định, không phải đáp án lâu dài. Hệ thống không chọn thay người có chuyên môn.
+
+**Chỗ trong dữ liệu.** Hàng `ht-5-3` của `app/data/crosswalk/luat-ho-tich-2014-2026.json`; `x:processingTimeNote` của `app/data/national/services/2.000635.jsonld`; lựa chọn của Bộ trong bản cập nhật.
+
+**Nguồn.**
+
+- [03/2026/QH16: Luật Hộ tịch](https://congbaocdn.chinhphu.vn/180507251028987904/2026/5/27/469530-1779268193_v1_1779843006_signed.pdf), Quốc hội, Điều 3 khoản 3 và Điều 29 khoản 4 điểm c, đọc ngày 10/11/2026.
+- [60/2014/QH13: Luật Hộ tịch](https://vanban.chinhphu.vn/?pageid=27160&docid=178129), Quốc hội, Điều 5, đọc ngày 10/11/2026.
+
+### `ngay-het-hieu-luc-luat-2014`
+
+**Câu hỏi.** Luật Hộ tịch 60/2014/QH13 hết hiệu lực sau ngày 28/02/2027 (tức còn hiệu lực đến hết 28/02/2027, Luật 2026 có hiệu lực từ 01/3/2027) đúng theo Điều 29 khoản 2 của Luật 03/2026/QH16 không, và không có quy định chuyển tiếp nào giữ luật cũ cho hồ sơ nộp trước ngày đó?
+
+**Vì sao cần hỏi.** `app/data/laws/luat-ho-tich-2014.json` ghi `effectiveTo` là `2027-02-28`, đọc từ Điều 29 khoản 2 của Luật 2026. Trợ lý, bộ chọn căn cứ, Kho và các thủ tục dùng ngày này để ngừng trích luật 2014 từ 01/3/2027. Chưa có người có chuyên môn xác nhận cách đọc này, nhất là điều khoản chuyển tiếp cho hồ sơ đang giải quyết; hệ thống chưa mô hình hoá điều khoản chuyển tiếp.
+
+**Chỗ trong dữ liệu.** `effectiveTo` của `app/data/laws/luat-ho-tich-2014.json`; các điều khoản chuyển tiếp của Luật 2026 chưa được nạp vào kho riêng.
+
+**Nguồn.**
+
+- [03/2026/QH16: Luật Hộ tịch](https://congbaocdn.chinhphu.vn/180507251028987904/2026/5/27/469530-1779268193_v1_1779843006_signed.pdf), Quốc hội, Điều 29 khoản 2, đọc ngày 10/11/2026.

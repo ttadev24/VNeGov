@@ -24,6 +24,7 @@ import { createPortal } from 'react-dom'
 import { kc, api, login } from '../../../lib/api.js'
 import { fmtDate, fmtDateTime, domainOf } from '../../../lib/helpers.js'
 import { useBusy } from '../../../lib/useBusy.js'
+import { useViewDay } from '../../../lib/useViewDay.js'
 import { BO_STORE_BANNER, workshopAccess } from '../../../lib/roles.js'
 import Compare from './Compare.js'
 import InstallDialog from './InstallDialog.js'
@@ -68,7 +69,9 @@ function PackageRow({ p, busy, readOnly, onInstall, onPull, onTrust }) {
           <Chip tone={sigTone} mark={sigMark}>{sigText}</Chip>
           <RevocationChip signature={p.signature} />
           {p.reviewed ? <Chip tone="ok" mark="✓">Đã thẩm định</Chip> : <Chip tone="warn" mark="!">Chưa thẩm định</Chip>}
-          {p.legalOk ? <Chip tone="ok" mark="✓">Căn cứ còn hiệu lực</Chip> : <Chip tone="bad" mark="✕">Có căn cứ đã thay thế</Chip>}
+          {p.legalOk && <Chip tone="ok" mark="✓">Căn cứ còn hiệu lực</Chip>}
+          {p.legalReplaced && <Chip tone="bad" mark="✕">Có căn cứ đã thay thế</Chip>}
+          {p.legalExpired && <Chip tone="bad" mark="✕">Có căn cứ hết hiệu lực</Chip>}
           {/* A warning, not a block: the package stays installable (a province may prepare a package that takes effect later). */}
           {p.legalPending && <Chip tone="warn" mark="!">Có căn cứ chưa có hiệu lực</Chip>}
         </ul>
@@ -438,6 +441,8 @@ export default function Kho() {
   const openers = useRef(new Map())
   const heading = useRef(null)
   const { busy, error, run } = useBusy()
+  const viewing = useViewDay()
+  const shownDay = useRef(viewing)
   // The Bộ role reads and compares; the server refuses its writes, so the buttons that write are not drawn.
   const readOnly = workshopAccess(kc.tokenParsed?.realm_access?.roles) === 'bo'
 
@@ -450,6 +455,15 @@ export default function Kho() {
   useEffect(() => {
     if (kc.authenticated) run('Đang tải…', reload)
   }, [])
+
+  // The package chips say whether the laws are in force on the day viewed: after a change of day the old ones go at once, never green
+  // beside the new banner, and the catalogue is read again for the new day (the call for the old day was cancelled by api()).
+  useEffect(() => {
+    if (shownDay.current === viewing) return
+    shownDay.current = viewing
+    setCatalog(null)
+    if (kc.authenticated) run('Đang tải…', () => loadCatalog(query.trim()))
+  }, [viewing])
 
   const pull = async (p) => {
     await run(`Đang lấy về ${p.name}…`, async () => {

@@ -23,3 +23,13 @@ export const todayVN = (now = new Date()) => now.toLocaleDateString('en-CA', { t
 
 // ISO dates compare as strings. A law with no date is treated as in force: only a date can postpone it.
 export const inForce = (effectiveFrom, today) => !effectiveFrom || effectiveFrom <= today
+
+// effective_to is the last day the law applies, so it still binds on that day. A row from a cache older than the column has
+// no effective_to and reads as open-ended, the same as a law with no end day.
+export const lawInForce = (law, today) => inForce(law.effective_from, today) && (!law.effective_to || today <= law.effective_to)
+
+// Expired is tested first: a law whose dates contradict each other must not read as merely waiting for its day.
+export const lawStatus = (law, today) => {
+  if (law.effective_to && today > law.effective_to) return 'expired'
+  return inForce(law.effective_from, today) ? 'ok' : 'pending'
+}

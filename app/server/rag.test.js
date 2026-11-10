@@ -129,6 +129,16 @@ test('retrieve drops articles of a law not yet in force before cutting to k', as
   assert.deepEqual(await ids('2027-03-01'), ['luat-moi/dieu-1', 'luat-moi/dieu-2#p2', 'luat-cu/dieu-1'])
 })
 
+test('retrieve drops articles of a law that has ended from its day after, and keeps k chunks', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ embeddings: [[1]] }))
+  const row = (source_kind, source_id) => ({ source_kind, source_id, text: 'x', score: 0.5 })
+  const rows = [row('article', 'luat-cu/dieu-1'), row('article', 'luat-cu/dieu-2#p2'), row('article', 'luat-moi/dieu-1'), row('service', 's'), row('article', 'luat-moi/dieu-2')]
+  const laws = new Map([['luat-cu', { effective_from: '2015-01-01', effective_to: '2027-02-28' }], ['luat-moi', { effective_from: '2027-03-01' }]])
+  const ids = async (today) => (await retrieve('svc-token', 'q', 3, async () => rows, laws, today)).map((c) => c.source_id)
+  assert.deepEqual(await ids('2027-02-28'), ['luat-cu/dieu-1', 'luat-cu/dieu-2#p2', 's'], 'the last day still cites the old law; the new one waits')
+  assert.deepEqual(await ids('2027-03-01'), ['luat-moi/dieu-1', 's', 'luat-moi/dieu-2'], 'the old law is gone and k chunks remain')
+})
+
 test('retrieve fails closed: an article of a law the caller does not know is dropped and reported', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => Response.json({ embeddings: [[1]] }))
   const row = (source_kind, source_id) => ({ source_kind, source_id, text: 'x', score: 0.5 })

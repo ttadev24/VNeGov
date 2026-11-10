@@ -81,6 +81,12 @@ m06_ask=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/ask" 
   -d '{"question":"Luật Hộ tịch mới 2026 quy định thời hạn đăng ký hộ tịch thế nào?"}')
 check "M06 assistant: an answer or a referral, and no citation to the law not yet in force" true \
   "$(jq '(.kind == "answer" or .kind == "referred") and all((.citations // [])[]; .uri | contains("luat-ho-tich-2026") | not)' <<<"$m06_ask")"
+# M07: asked as of the day the 2026 law takes effect, the law it replaces is no longer a basis. The answer must carry that
+# day, or a referral without citations would pass without the day being used. Today's side is the M06 check above.
+m07_ask=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/ask" \
+  -d '{"question":"Thời hạn đăng ký khai sinh cho con là bao lâu?","asOf":"2027-03-01"}')
+check "M07 assistant: asked as of 2027-03-01, no citation to the law that expired" true \
+  "$(jq '(.kind == "answer" or .kind == "referred") and .asOf == "2027-03-01" and all((.citations // [])[]; .uri | contains("luat-ho-tich-2014") | not)' <<<"$m07_ask")"
 codes=$(for _ in $(seq 11); do curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' -d '{}' "$PUB/public/ask"; done)
 check "assistant: rate limited within a minute" 429 "$(tail -1 <<<"$codes")"
 
@@ -587,6 +593,79 @@ check "M06 lookup: the province does not have the code yet" false "$(jq .existin
 check "M06 lookup: the Bộ role sees the same name and fee" "$(jq -c '[.service.name, .service.offers.price]' <<<"$m06_lookup")" \
   "$(call quantri.bo /designer/lookup/2.000635 | jq -c '[.service.name, .service.offers.price]')"
 
+# M07: laws over time. The Bộ drafts an update from the crosswalk, decides its lines and approves it; the Sở only reads.
+# Updates are never deleted, so each run makes one of its own and the earlier ones only change the impact statuses.
+send() { curl -s -w '\n%{http_code}' -X "$2" -H "Authorization: Bearer $(token "$1")" -H 'Content-Type: application/json' -d "$4" "$APP$3"; } # user method path body: the body, then the status
+status_of_sent() { tail -1 <<<"$1"; }
+body_of_sent() { sed '$d' <<<"$1"; }
+m07_impact=$(call quantri.bo '/law-impact?from=luat-ho-tich-2014&to=luat-ho-tich-2026')
+check "M07 impact: at least three procedures cite the old law, each with its articles" true \
+  "$(jq '.count >= 3 and (.procedures | length) == .count and all(.procedures[]; .cites | length > 0)' <<<"$m07_impact")"
+check "M07 impact: the Sở reads the same procedures" "$(jq -c '[.procedures[].code]' <<<"$m07_impact")" \
+  "$(call quantri '/law-impact?from=luat-ho-tich-2014&to=luat-ho-tich-2026' | jq -c '[.procedures[].code]')"
+lu_body='{"from":"luat-ho-tich-2014","to":"luat-ho-tich-2026","source":"bang-doi-chieu"}'
+check "M07 update: the Sở cannot draft one" 403 "$(code quantri /law-updates -X POST -d "$lu_body")"
+sent=$(send quantri.bo POST /law-updates "$lu_body")
+check "M07 update: the Bộ drafts one from the crosswalk" 201 "$(status_of_sent "$sent")"
+lu=$(body_of_sent "$sent" | jq -r .id)
+lu_view() { call quantri.bo "/law-updates/$lu"; }
+check "M07 update: drafted at once, each line with the old quote and a quote for every new article" "false true" \
+  "$(lu_view | jq -r '"\(.drafting) \(.items | length > 0 and all(.[]; (.proposal.quote_old | length > 0) and all(.proposal.to[]; .quote_new | length > 0)))"')"
+check "M07 publish: refused before approval" 409 "$(code quantri.bo "/law-updates/$lu/publish" -X POST -d '{}')"
+sent=$(send quantri.bo POST "/law-updates/$lu/approve" '{}')
+check "M07 approve: refused while lines are undecided, naming them" "409 true" \
+  "$(status_of_sent "$sent") $(body_of_sent "$sent" | jq '[.errors[] | select(test("dieu-[0-9]+ chưa có quyết định"))] | length > 0')"
+lines=$(lu_view | jq -r '.items[] | "\(.old_article) \(.proposal.to | length)"')
+first=$(awk '$2 > 0 { print $1; exit }' <<<"$lines")
+decide_line() { code "$1" "/law-updates/$lu/items/${2//\//%2F}/decision" -X POST -d "$3"; } # user old-article body
+check "M07 decision: the Sở cannot decide a line" 403 "$(decide_line quantri "$first" '{"action":"chap-nhan"}')"
+# The second decision is written only while the trail still has the one entry it read (the PostgREST guard on its length).
+check "M07 decision: one line refused with a reason, then accepted; both steps kept" "200 200 2 chap-nhan" \
+  "$(decide_line quantri.bo "$first" '{"action":"bac","reason":"Thử bác rồi chấp nhận lại trong e2e"}') $(decide_line quantri.bo "$first" '{"action":"chap-nhan"}') $(lu_view | jq -r --arg o "$first" '.items[] | select(.old_article == $o) | "\(.review | length) \(.decision)"')"
+check "M07 decision: every other line accepted when it has new articles, refused with a reason when not" "" \
+  "$(while read -r old n; do
+      [ "$old" = "$first" ] && continue
+      if [ "$n" -gt 0 ]; then got=$(decide_line quantri.bo "$old" '{"action":"chap-nhan"}'); else got=$(decide_line quantri.bo "$old" '{"action":"bac","reason":"Điều này không còn trong luật mới"}'); fi
+      [ "$got" = 200 ] || echo "$old $got"
+    done <<<"$lines")"
+# 1.001193 has no verification branch, so its note alone decides the check.
+note_of() { send quantri.bo PUT "/law-updates/$lu/notes/1.001193" "$1"; } # body
+sent=$(note_of '{"note_final":"Trả kết quả trong 99 giờ."}')
+check "M07 note: a deadline no cited article holds is named" "200 false true" \
+  "$(status_of_sent "$sent") $(body_of_sent "$sent" | jq -r '"\(.check.ok) \(.check.problems | any(.value == "99 giờ"))"')"
+sent=$(note_of '{"note_final":"Giải quyết ngay sau khi nhận đủ giấy tờ."}')
+check "M07 note: the fixed note passes and both edits are in its trail" "200 true 2" \
+  "$(status_of_sent "$sent") $(body_of_sent "$sent" | jq -r '"\(.check.ok) \(.check_result.trail | length)"')"
+check "M07 approve: the Bộ approves the decided update" "200 da-duyet" \
+  "$(sent=$(send quantri.bo POST "/law-updates/$lu/approve" '{}'); echo "$(status_of_sent "$sent") $(body_of_sent "$sent" | jq -r .status)")"
+check "M07 approve: no line or note changes after approval" "409 409" \
+  "$(decide_line quantri.bo "$first" '{"action":"chap-nhan"}') $(status_of_sent "$(note_of '{"note_final":"Sửa sau khi duyệt."}')")"
+check "M07 publish: the Sở cannot release" 403 "$(code quantri "/law-updates/$lu/publish" -X POST -d '{}')"
+# Without a national source the release is refused. With one (hcm is federated), the procedures the province runs alone
+# are only listed; a run against national procedures would release for real, so it is left to a manual check.
+if [ "$(lu_view | jq -r .caps.nationalSource)" != true ]; then
+  sent=$(send quantri.bo POST "/law-updates/$lu/publish" '{}')
+  check "M07 publish: refused without a national source" "409 true" \
+    "$(status_of_sent "$sent") $(body_of_sent "$sent" | jq '.message | contains("chưa nối Nguồn quốc gia")')"
+elif [ "$(jq '[.procedures[] | select(.national != false)] | length' <<<"$m07_impact")" = 0 ]; then
+  sent=$(send quantri.bo POST "/law-updates/$lu/publish" '{}')
+  check "M07 publish: connected, the procedures the province runs alone are only listed" "200 da-phat-hanh true" \
+    "$(status_of_sent "$sent") $(body_of_sent "$sent" | jq -r '"\(.status) \(.results | length > 0 and all(.[]; .local == true))"')"
+  check "M07 publish: nothing is left to release" 409 "$(code quantri.bo "/law-updates/$lu/publish" -X POST -d '{}')"
+else
+  echo "skip M07 publish: connected to a national source with national procedures (a real release; check by hand)"
+fi
+law5() { curl -s -H 'Accept: application/ld+json' "$PUB/id/law/luat-ho-tich-2014/dieu-5${1:-}"; } # [query]
+check "M07 linked data: the old article is in force today and expired as of 2027-03-01" "con-hieu-luc het-hieu-luc" \
+  "$(law5 | jq -r '."x:status"') $(law5 '?asOf=2027-03-01' | jq -r '."x:status"')"
+check "M07 linked data: a day that does not parse is refused" 400 \
+  "$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: application/ld+json' "$PUB/id/law/luat-ho-tich-2014/dieu-5?asOf=abc")"
+# hcm holds only its sample procedures, so a seeded one stands for 2.000635 here; the dated read is the same.
+check "M07 versions: the version of a procedure on a day comes as JSON" "200 application/json true" \
+  "$(code quantri '/packages/versions?code=1.001193&asOf=2027-03-01') $(curl -s -o /dev/null -w '%{content_type}' -H "Authorization: Bearer $(token quantri)" "$APP/packages/versions?code=1.001193&asOf=2027-03-01" | cut -d';' -f1) $(call quantri '/packages/versions?code=1.001193&asOf=2027-03-01' | jq '.service.name | type == "string"')"
+# Also in the page loop at the end, which a run stopped earlier (Guest accounts) never reaches.
+check "M07 page: /cap-nhat-luat opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/cap-nhat-luat")"
+
 # Guest accounts: a session from one click, three cases at most, then the sweep removes everything once it expires.
 claims() { local p; p=$(cut -d. -f2 <<<"$1" | tr '_-' '/+'); while [ $((${#p} % 4)) -ne 0 ]; do p="$p="; done; base64 -d <<<"$p"; } # JWT payload
 guest=$(curl -s -X POST "$PUB/public/guest")
@@ -638,7 +717,7 @@ check "support: the phone number is gone once done" null "$(call motcua.saigon /
 check "support: the sender sees it done" xong "$(curl -s "$PUB/public/support/$scode" | jq -r .status)"
 
 check "older-user mode: the page opens with the flag in the address" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/?cao-tuoi=1")"
-for page in / /thu-tuc /ho-so /can-bo /thiet-ke /do-thi /nguon /id/area/26740 /v/khong-co; do
+for page in / /thu-tuc /ho-so /can-bo /thiet-ke /cap-nhat-luat /do-thi /nguon /id/area/26740 /v/khong-co; do
   check "page: $page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB$page")"
 done
 

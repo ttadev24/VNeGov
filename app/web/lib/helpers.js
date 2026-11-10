@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { isGuest, guestLabel } from './guest.js'
+import { formatDay } from './asOf.js'
 
 const DAY = { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }
 /** ISO date or datetime -> dd/mm/yyyy (the ward's calendar day); '' when missing or invalid. */
@@ -138,9 +139,11 @@ const LD_LABELS = {
   'x:processingTimeNote': 'Ghi chú thời hạn', 'x:verificationTime': 'Thời hạn khi xác minh', offers: 'Lệ phí', documentsRequired: 'Giấy tờ', legislation: 'Căn cứ pháp lý',
   'x:jurisdiction': 'Nơi nộp', 'x:fields': 'Thông tin cần khai', 'x:issuesCertificate': 'Cấp giấy có mã QR',
   'x:certificateValidityMonths': 'Giá trị của giấy (tháng)', geo: 'Tọa độ', 'dcterms:valid': 'Hiệu lực', text: 'Nội dung',
-  source: 'Nguồn', 'dcterms:source': 'Nguồn',
+  source: 'Nguồn', 'dcterms:source': 'Nguồn', validFrom: 'Có hiệu lực từ', validThrough: 'Còn hiệu lực đến hết ngày',
 }
-const LD_SKIP = new Set(['@context', '@id', '@type', 'name'])
+// x:status is a machine word (con-hieu-luc); the law page says it in a chip with a glyph instead.
+const LD_SKIP = new Set(['@context', '@id', '@type', 'name', 'x:status'])
+const LD_DAYS = new Set(['validFrom', 'validThrough'])
 
 function ldValues(v, names) {
   if (v == null || v === '') return []
@@ -163,7 +166,7 @@ function ldValues(v, names) {
  */
 export const entityRows = (node, names = new Map()) => Object.entries(node ?? {})
   .filter(([k]) => !LD_SKIP.has(k))
-  .map(([k, v]) => ({ label: LD_LABELS[k] ?? k, values: ldValues(v, names) }))
+  .map(([k, v]) => ({ label: LD_LABELS[k] ?? k, values: LD_DAYS.has(k) && /^\d{4}-\d{2}-\d{2}$/.test(v) ? [{ text: formatDay(v) }] : ldValues(v, names) }))
   .filter((r) => r.values.length)
 
 // The colour family of a procedure (style.css [data-domain]); Documents only knows the code, so known codes come first.

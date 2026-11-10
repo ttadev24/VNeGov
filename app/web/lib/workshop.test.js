@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BO_NO_FLOW } from './roles.js'
-import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, certificatePreviewBody, citationWarnings, discardQuestion, draftCheckBody, fieldsAsForm, focusIsFree, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, withCleanCode, withDefaultFlow, withoutLookupQuestion, publishRows, signatureShown, shownTab, tabAfter, wardsText } from './workshop.js'
+import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, certificatePreviewBody, citationWarnings, discardQuestion, draftCheckBody, fieldsAsForm, focusIsFree, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, lookupSummary, withCleanCode, withDefaultFlow, withoutLookupQuestion, publishRows, signatureShown, shownTab, tabAfter, wardsText } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -631,9 +631,49 @@ test('lookupFailure keeps the server sentence and puts plain Vietnamese where th
   assert.equal(lookupFailure(Object.assign(new Error('Không tìm thấy tệp (đã thử 1 bản)'), { status: 404 })), 'Không tìm thấy tệp (đã thử 1 bản)')
   assert.equal(lookupFailure(Object.assign(new Error('Bạn hỏi hơi nhanh, vui lòng đợi một phút.'), { status: 429 })), 'Bạn hỏi hơi nhanh, vui lòng đợi một phút.')
   assert.equal(lookupFailure(new TypeError('Failed to fetch')), 'Không kết nối được máy chủ, chưa tra được mã.')
+  // A lookup the person cut off by changing the viewed day is not a lost connection.
+  assert.equal(lookupFailure(Object.assign(new Error('Bạn vừa đổi ngày xem nên yêu cầu này đã bị huỷ. Hãy thử lại.'), { superseded: true })), 'Bạn vừa đổi ngày xem nên yêu cầu này đã bị huỷ. Hãy thử lại.')
   assert.equal(lookupFailure(Object.assign(new Error('Lỗi 502'), { status: 502 })), 'Máy chủ đang bận hoặc tạm dừng, thử lại sau ít phút.')
   assert.equal(lookupFailure(Object.assign(new Error('Lỗi 418'), { status: 418 })), 'Chưa tra được mã (lỗi 418).')
   assert.equal(lookupFailure(Object.assign(new Error('  '), { status: 500 })), 'Máy chủ đang bận hoặc tạm dừng, thử lại sau ít phút.')
+})
+
+test('lookupOnDay gives the line and citations as before when the lookup was made for the day viewed', () => {
+  const pending = { id: 'luat-ho-tich/dieu-17', status: 'pending', label: null, replacedBy: null, effectiveFrom: '2027-03-01' }
+  const lookup = lookupOf({ reviewed: true, citations: [lookupOf().citations[0], pending] })
+  for (const day of [null, '2027-03-01']) {
+    const shown = lookupOnDay({ code: '1.000894', lookup, day, undo: null }, day)
+    assert.deepEqual(shown.line, lookupLine(lookup))
+    assert.deepEqual(shown.citations, lookup.citations)
+    assert.equal(shown.stale, false)
+  }
+  const done = lookupOnDay({ lookup: lookupOf({ reviewed: true }), day: null }, null)
+  assert.equal(done.line.state, 'done')
+})
+
+test('lookupOnDay never shows a lookup made for another day as done, and carries none of its citations', () => {
+  const pending = { id: 'luat-ho-tich/dieu-17', status: 'pending', label: null, replacedBy: null, effectiveFrom: '2027-03-01' }
+  const lookup = lookupOf({ reviewed: true, citations: [lookupOf().citations[0], pending] })
+  for (const [made, viewed] of [[null, '2027-03-01'], ['2027-03-01', null], ['2027-03-01', '2027-04-01']]) {
+    const looked = { code: '1.000894', lookup: lookupOf({ reviewed: true }), day: made, undo: { identifier: 'x' }, filled: '{}' }
+    const before = JSON.stringify(looked)
+    const shown = lookupOnDay(looked, viewed)
+    assert.equal(shown.stale, true, `${made} -> ${viewed}`)
+    assert.equal(shown.line.state, 'warn')
+    assert.equal(shown.line.tone, 'warn')
+    assert.equal(shown.line.text, 'Kết quả tra mã theo ngày khác; bấm «Tra mã» lại')
+    assert.deepEqual([shown.line.missing, shown.line.replaced, shown.citations], [[], [], []])
+    assert.equal(JSON.stringify(looked), before, 'the undo record and the rest of the lookup are untouched')
+    assert.deepEqual(citationWarnings(lookupOnDay({ lookup, day: made }, viewed).citations), [])
+  }
+})
+
+test('lookupOnDay leaves a lookup that opened an existing procedure alone: the day does not change that line', () => {
+  const lookup = lookupOf({ reviewed: true, existing: true, status: 'nhap' })
+  const shown = lookupOnDay({ lookup, day: null }, '2027-03-01')
+  assert.equal(shown.stale, false)
+  assert.deepEqual(shown.line, lookupLine(lookup))
+  assert.deepEqual(shown.citations, [])
 })
 
 test('lookupLine is done only for a reviewed national package with every citation in the store', () => {
@@ -863,6 +903,24 @@ test('citationWarnings: a pending citation names its label and its day as dd/mm/
 test('citationWarnings: a pending citation without a label or a readable day still warns', () => {
   assert.deepEqual(citationWarnings([pendingCite({ label: null, effectiveFrom: null })]), ['Căn cứ chưa có hiệu lực: luat-moi/dieu-3'])
   assert.deepEqual(citationWarnings([pendingCite({ effectiveFrom: 'sau này' })]), ['Căn cứ chưa có hiệu lực: 99/2026/QH15 – Điều 3. Thẩm quyền'])
+})
+
+const expiredCite = (over) => ({ id: 'luat-cu/dieu-3', status: 'expired', label: '60/2014/QH13 – Điều 3. Thẩm quyền', replacedBy: null, effectiveTo: '2027-02-28', ...over })
+
+test('citationWarnings: an expired citation names its label and the first day it no longer applies, as dd/mm/yyyy', () => {
+  assert.deepEqual(citationWarnings([expiredCite()]), ['Căn cứ đã hết hiệu lực từ 01/03/2027: 60/2014/QH13 – Điều 3. Thẩm quyền'])
+  assert.deepEqual(citationWarnings([expiredCite({ effectiveTo: '2026-12-31' })]), ['Căn cứ đã hết hiệu lực từ 01/01/2027: 60/2014/QH13 – Điều 3. Thẩm quyền'])
+  assert.deepEqual(citationWarnings([expiredCite({ effectiveTo: '2028-02-28' })]), ['Căn cứ đã hết hiệu lực từ 29/02/2028: 60/2014/QH13 – Điều 3. Thẩm quyền'], 'a leap year has a 29 February')
+})
+
+test('citationWarnings: an expired citation without a label or a readable day still warns', () => {
+  assert.deepEqual(citationWarnings([expiredCite({ label: null, effectiveTo: null })]), ['Căn cứ đã hết hiệu lực: luat-cu/dieu-3'])
+  assert.deepEqual(citationWarnings([expiredCite({ effectiveTo: 'sau này' })]), ['Căn cứ đã hết hiệu lực: 60/2014/QH13 – Điều 3. Thẩm quyền'])
+  assert.deepEqual(citationWarnings([expiredCite({ effectiveTo: '2027-02-30' })]), ['Căn cứ đã hết hiệu lực: 60/2014/QH13 – Điều 3. Thẩm quyền'], 'a day that does not exist is not shown')
+})
+
+test('citationWarnings: an expired citation keeps a summary from turning ok', () => {
+  assert.equal(lookupSummary(lookupOf({ citations: [lookupOf().citations[0], expiredCite()] })).tone, 'warn')
 })
 
 test('citationWarnings: an ok citation, no list and a malformed list give none', () => {

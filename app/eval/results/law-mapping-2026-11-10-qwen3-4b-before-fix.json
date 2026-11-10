@@ -1,0 +1,180 @@
+{
+  "summary": {
+    "date": "2026-11-10",
+    "model": "qwen3:4b-instruct",
+    "crosswalk": "luat-ho-tich-2014 -> luat-ho-tich-2026",
+    "correct": 0,
+    "total": 6,
+    "rate": 0,
+    "errors": 6,
+    "seconds": {
+      "perArticle": {
+        "luat-ho-tich-2014/dieu-5": 10.32,
+        "luat-ho-tich-2014/dieu-11": 2.78,
+        "luat-ho-tich-2014/dieu-13": 2.71,
+        "luat-ho-tich-2014/dieu-16": 9.28,
+        "luat-ho-tich-2014/dieu-17": 3.8,
+        "luat-ho-tich-2014/dieu-18": 5.87
+      },
+      "total": 34.76
+    }
+  },
+  "rows": [
+    {
+      "old_article": "luat-ho-tich-2014/dieu-5",
+      "expected": [
+        2,
+        3,
+        8,
+        25
+      ],
+      "got": [],
+      "ok": false
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-11",
+      "expected": [
+        12
+      ],
+      "got": [],
+      "ok": false
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-13",
+      "expected": [
+        8,
+        15
+      ],
+      "got": [],
+      "ok": false
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-16",
+      "expected": [
+        8,
+        10,
+        15,
+        29
+      ],
+      "got": [],
+      "ok": false
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-17",
+      "expected": [
+        8,
+        16
+      ],
+      "got": [],
+      "ok": false
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-18",
+      "expected": [
+        3,
+        10,
+        16
+      ],
+      "got": [],
+      "ok": false
+    }
+  ],
+  "items": [
+    {
+      "old_article": "luat-ho-tich-2014/dieu-5",
+      "proposal": {
+        "source": "ai",
+        "to": [],
+        "quote_old": "",
+        "note": "",
+        "checks": {
+          "old": false,
+          "new": []
+        },
+        "error": "Trợ lý AI trả lời chưa hợp lệ",
+        "model": "qwen3:4b-instruct",
+        "seconds": 10.32
+      }
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-11",
+      "proposal": {
+        "source": "ai",
+        "to": [],
+        "quote_old": "",
+        "note": "",
+        "checks": {
+          "old": false,
+          "new": []
+        },
+        "error": "Trợ lý AI trả lời chưa hợp lệ",
+        "model": "qwen3:4b-instruct",
+        "seconds": 2.78
+      }
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-13",
+      "proposal": {
+        "source": "ai",
+        "to": [],
+        "quote_old": "",
+        "note": "",
+        "checks": {
+          "old": false,
+          "new": []
+        },
+        "error": "Trợ lý AI trả lời chưa hợp lệ",
+        "model": "qwen3:4b-instruct",
+        "seconds": 2.71
+      }
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-16",
+      "proposal": {
+        "source": "ai",
+        "to": [],
+        "quote_old": "",
+        "note": "",
+        "checks": {
+          "old": false,
+          "new": []
+        },
+        "error": "Trợ lý AI trả lời chưa hợp lệ",
+        "model": "qwen3:4b-instruct",
+        "seconds": 9.28
+      }
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-17",
+      "proposal": {
+        "source": "ai",
+        "to": [],
+        "quote_old": "",
+        "note": "",
+        "checks": {
+          "old": false,
+          "new": []
+        },
+        "error": "Trợ lý AI trả lời chưa hợp lệ",
+        "model": "qwen3:4b-instruct",
+        "seconds": 3.8
+      }
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-18",
+      "proposal": {
+        "source": "ai",
+        "to": [],
+        "quote_old": "",
+        "note": "",
+        "checks": {
+          "old": false,
+          "new": []
+        },
+        "error": "Trợ lý AI trả lời chưa hợp lệ",
+        "model": "qwen3:4b-instruct",
+        "seconds": 5.87
+      }
+    }
+  ]
+}

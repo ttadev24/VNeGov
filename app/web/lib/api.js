@@ -19,6 +19,7 @@
 // ============================================================================
 import Keycloak from 'keycloak-js'
 import { splitLines } from './ndjson.js'
+import { guarded, startCall } from './viewDay.js'
 
 export const kc = new Keycloak({
   url: process.env.NEXT_PUBLIC_KEYCLOAK_URL ?? 'http://localhost:8080',
@@ -64,10 +65,14 @@ async function request(url, { method = 'GET', body, headers = {}, signal } = {})
   return res.headers.get('content-type')?.includes('json') ? res.json() : res.blob()
 }
 
-/** Signed-in call to /api; a visitor who is not signed in is sent to log in first. */
+/**
+ * Signed-in call to /api; a visitor who is not signed in is sent to log in first. A call whose answer depends on the day viewed
+ * ("Xem như ngày", see viewDay.js) carries it and is cancelled when the day changes: it then throws an error with superseded: true.
+ */
 export async function api(path, options = {}) {
   const token = await signedIn()
-  return request(`/api${path}`, { ...options, headers: { Authorization: `Bearer ${token}`, ...options.headers } })
+  const call = startCall(path, options)
+  return guarded(call, () => request(`/api${call.path}`, { ...call.options, headers: { Authorization: `Bearer ${token}`, ...options.headers } }))
 }
 
 /** Signed-in POST to /api whose answer is JSON lines; onLine sees each line as it arrives. A non-2xx answer throws like api(). A Blob body is sent as it is, with the caller's headers. Aborting signal stops the request and the reading. */
@@ -91,8 +96,11 @@ export async function apiStream(path, { body, headers = {}, signal } = {}, onLin
   if (buffer.trim()) splitLines(`${buffer}\n`).lines.forEach(onLine)
 }
 
-/** Call to /public: no token, works for visitors. */
-export const publicApi = (path, options) => request(`/public${path}`, options)
+/** Call to /public: no token, works for visitors. Carries the viewed day, and is cancelled by a change of it, like api(). */
+export function publicApi(path, options) {
+  const call = startCall(path, options)
+  return guarded(call, () => request(`/public${call.path}`, call.options))
+}
 
 /** Uploads a file the citizen picked and returns its storage key. */
 export async function uploadFile(file) {

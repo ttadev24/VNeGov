@@ -22,9 +22,10 @@ import { PassThrough, Readable } from 'node:stream'
 import { GENERIC_ERROR, HttpError, isCalendarDate } from '../forms.js'
 import { CODE, designerAny, designerOnly } from '../designer.js'
 import { instance } from '../instance.js'
+import { parseAsOf } from '../asOf.js'
 import { catalogLd, catalogModified } from '../ld.js'
 import { parseRef } from '../package.js'
-import { chainStatus } from '../trust.js'
+import { chainStatus, formatDateVN } from '../trust.js'
 
 const enc = encodeURIComponent
 const PUBLIC_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute' } }
@@ -98,7 +99,7 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
 
   app.get('/api/packages', designerAny, async (req) => {
     const me = instance()
-    return { instance: { id: me.id, name: me.publisherName }, packages: await store.available(req.query.q) }
+    return { instance: { id: me.id, name: me.publisherName }, packages: await store.available(req.query.q, parseAsOf(req.query.asOf)) }
   })
 
   app.get('/api/packages/signer', designerAny, () => {
@@ -150,6 +151,15 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
   app.get('/api/packages/preview', { ...designerAny, config: DOWNLOAD_LIMIT }, async (req) => store.preview(codeFrom(req.query.code), refOfText(req.query.target)))
 
   app.get('/api/packages/compare', { ...designerAny, config: DOWNLOAD_LIMIT }, async (req) => store.compare(refOfText(req.query.a), refOfText(req.query.b)))
+
+  // Limited like compare: layering a newer national package reads and checks two signed packages.
+  app.get('/api/packages/versions', { ...designerAny, config: DOWNLOAD_LIMIT }, async (req) => {
+    const code = codeFrom(req.query.code)
+    const asOf = parseAsOf(req.query.asOf)
+    const version = await store.versionAt(code, asOf)
+    if (!version) throw new HttpError(404, `Thủ tục ${code} chưa có phiên bản nào vào ngày ${formatDateVN(asOf)}`)
+    return version
+  })
 
   // Like install, the kind is never taken from the client: this route always upgrades.
   app.post('/api/packages/upgrade', designerOnly, async (req) => {

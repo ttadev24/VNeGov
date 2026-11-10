@@ -634,6 +634,49 @@ test('lookup reports a citation of a law not yet in force as pending, and ok fro
   assert.equal((await citation()).status, 'ok')
 })
 
+const ENDED_LAW = { slug: 'luat-cu', number: '60/2014/QH13', title: 'Luật Hộ tịch', effective_from: '2016-01-01', effective_to: '2027-02-28' }
+const ENDED_ARTICLE = { id: 'luat-cu/dieu-1', law_slug: 'luat-cu', number: 1, title: 'Phạm vi cũ', replaced_by: null, text: 'Điều 1. Phạm vi cũ' }
+
+test('the legislation picker stops offering the articles of a law after its last day', async (t) => {
+  let day = '2027-02-28T23:00:00+07:00'
+  const { call } = await app(t, ['designer'], [], undefined, { laws: [...LAW_ROWS, ENDED_LAW], articles: [...ARTICLE_ROWS, ENDED_ARTICLE], now: () => new Date(day) })
+  const ids = async () => (await call('GET', '/api/designer/articles?q=phạm vi cũ')).json().map((a) => a.id)
+  assert.deepEqual(await ids(), ['luat-cu/dieu-1'])
+  day = '2027-03-01T00:00:00+07:00'
+  assert.deepEqual(await ids(), [])
+})
+
+test('lookup reports a citation of a law that has ended as expired with its last day, and ok on that day', async (t) => {
+  let day = '2027-03-01T10:00:00+07:00'
+  const row = { code: '9.000009', name: 'Thủ tục thử', jsonld: service({ identifier: '9.000009', legislation: ['luat-cu/dieu-1'] }), status: 'nhap', draft: null }
+  const { call } = await app(t, ['designer'], [row], undefined, { laws: [...LAW_ROWS, ENDED_LAW], articles: [...ARTICLE_ROWS, ENDED_ARTICLE], now: () => new Date(day) })
+  const citation = async () => (await lookupOf(call, '9.000009')).json().citations[0]
+  assert.deepEqual(await citation(), { id: 'luat-cu/dieu-1', status: 'expired', label: '60/2014/QH13 – Điều 1. Phạm vi cũ', replacedBy: null, effectiveTo: '2027-02-28' })
+  day = '2027-02-28T10:00:00+07:00'
+  assert.equal((await citation()).status, 'ok')
+})
+
+test('the legislation picker follows the asked day instead of today', async (t) => {
+  const { call } = await app(t, ['designer'], [], undefined, { laws: [...LAW_ROWS, ENDED_LAW, FUTURE_LAW], articles: [...ARTICLE_ROWS, ENDED_ARTICLE, FUTURE_ARTICLE], now: () => new Date('2027-02-20T10:00:00+07:00') })
+  const ids = async (query) => (await call('GET', `/api/designer/articles?q=phạm vi${query}`)).json().map((a) => a.id)
+  assert.deepEqual(await ids(''), ['luat-cu/dieu-1'])
+  assert.deepEqual(await ids('&asOf=2027-02-28'), ['luat-cu/dieu-1'])
+  assert.deepEqual(await ids('&asOf=2027-03-01'), ['luat-moi/dieu-1'])
+  assert.deepEqual(await ids('&asOf=2020-01-01'), ['luat-cu/dieu-1'])
+  for (const bad of ['abc', '2027-02-30', '2019-12-31']) assert.equal((await call('GET', `/api/designer/articles?asOf=${bad}`)).statusCode, 400, bad)
+})
+
+test('lookup reads the citations as of the asked day, and refuses a bad day', async (t) => {
+  const row = { code: '9.000009', name: 'Thủ tục thử', jsonld: service({ identifier: '9.000009', legislation: ['luat-cu/dieu-1', 'luat-moi/dieu-1'] }), status: 'nhap', draft: null }
+  const { call } = await app(t, ['designer'], [row], undefined, { laws: [...LAW_ROWS, ENDED_LAW, FUTURE_LAW], articles: [...ARTICLE_ROWS, ENDED_ARTICLE, FUTURE_ARTICLE], now: () => new Date('2027-02-20T10:00:00+07:00') })
+  const statuses = async (query) => (await call('GET', `/api/designer/lookup/9.000009${query}`)).json().citations.map((c) => c.status)
+  assert.deepEqual(await statuses(''), ['ok', 'pending'])
+  assert.deepEqual(await statuses('?asOf=2027-03-01'), ['expired', 'ok'])
+  assert.deepEqual(await statuses('?asOf=2027-02-28'), ['ok', 'pending'])
+  assert.equal((await call('GET', '/api/designer/lookup/9.000009?asOf=2027-03-32')).statusCode, 400)
+  assert.equal((await call('GET', '/api/designer/lookup/9.000009?asOf=')).statusCode, 200, 'an empty asOf is today')
+})
+
 test('the legislation picker is for designers only', async (t) => {
   const { call } = await app(t, ['cong-chuc'])
   assert.equal((await call('GET', '/api/designer/articles?q=a')).statusCode, 403)

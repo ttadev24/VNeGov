@@ -279,5 +279,7 @@ export async function ensurePki(vault, env = process.env, { fetch: doFetch = fet
   const leaf = publisherLeaf(env)
   const publisher = await ensureLeaf(vault, leaf)
   const signer = createSigner(vault, { key: leaf.key, leaf: publisher, rootPems })
-  return { rootPems, provinceCa, publisher, signer }
+  // federated: the province CA was signed by a root this instance does not hold (the national one, or an outside root
+  // through PROVINCE_CA_CERT_FILE), so its publisher can be trusted by other instances; a root of its own is trusted by none.
+  return { rootPems, provinceCa, publisher, signer, federated: !owns }
 }

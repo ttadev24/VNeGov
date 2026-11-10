@@ -20,7 +20,8 @@
 import { HttpError, refuse } from '../forms.js'
 import { designerAny, designerOnly, basicProblems, CODE, JURISDICTIONS, SO_ROLE } from '../designer.js'
 import { previewCertificate } from '../issuing.js'
-import { inForce, todayVN } from '../lawTime.js'
+import { lawInForce } from '../lawTime.js'
+import { parseAsOf } from '../asOf.js'
 import { LOCKED_FIELDS, citationStatus, defaultFlow, hoursOf, flowErrors, flowRules } from '../layers.js'
 
 const enc = encodeURIComponent
@@ -44,13 +45,13 @@ export default async function designerRoutes(app, { gw, bffToken, store, now = (
     })
   })
 
-  // Legislation picker: articles in force today whose law number, article or title contain every word of q (all of them without q).
+  // Legislation picker: articles in force on ?asOf= (today without it) whose law number, article or title contain every word of q (all of them without q).
   // A law that takes effect later is not offered: a service may not cite it yet.
   app.get('/api/designer/articles', designerAny, async (req) => {
+    const asOf = parseAsOf(req.query.asOf, now())
     const svc = await bffToken()
-    const [articles, laws] = await Promise.all([gw(svc, '/data/law_articles?select=id,law_slug,number,title,replaced_by&order=id'), gw(svc, '/data/laws?select=slug,number,effective_from')])
-    const today = todayVN(now())
-    const lawNumber = new Map(laws.filter((l) => inForce(l.effective_from, today)).map((l) => [l.slug, l.number]))
+    const [articles, laws] = await Promise.all([gw(svc, '/data/law_articles?select=id,law_slug,number,title,replaced_by&order=id'), gw(svc, '/data/laws?select=slug,number,effective_from,effective_to')])
+    const lawNumber = new Map(laws.filter((l) => lawInForce(l, asOf)).map((l) => [l.slug, l.number]))
     const words = String(req.query.q ?? '').slice(0, 100).toLocaleLowerCase('vi').split(/\s+/).filter(Boolean)
     return articles.filter((a) => !a.replaced_by && lawNumber.has(a.law_slug)).map((a) => ({
       id: a.id, law: lawNumber.get(a.law_slug), article: a.number == null ? 'Phụ lục' : `Điều ${a.number}`, title: a.title,
@@ -65,11 +66,12 @@ export default async function designerRoutes(app, { gw, bffToken, store, now = (
   }, async (req) => {
     const { code } = req.params
     if (!CODE.test(code)) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
+    const asOf = parseAsOf(req.query.asOf, now())
     const svc = await bffToken()
     const [national, articles, laws, [row]] = await Promise.all([
       store.lookup(code),
       gw(svc, '/data/law_articles?select=id,law_slug,number,title,replaced_by'),
-      gw(svc, '/data/laws?select=slug,number,effective_from'),
+      gw(svc, '/data/laws?select=slug,number,effective_from,effective_to'),
       gw(svc, `/data/services?code=eq.${enc(code)}&select=status,draft,jsonld`),
     ])
     const current = row && (row.draft ?? row.jsonld)
@@ -84,7 +86,7 @@ export default async function designerRoutes(app, { gw, bffToken, store, now = (
     const ids = Array.isArray(legislation) ? legislation.filter((id) => typeof id === 'string') : []
     return {
       code, ...found, nationalFields: LOCKED_FIELDS,
-      citations: citationStatus(ids, articles, laws, todayVN(now())),
+      citations: citationStatus(ids, articles, laws, asOf),
       existing: Boolean(row), status: row?.status ?? null, ...(row ? { current } : {}),
     }
   })

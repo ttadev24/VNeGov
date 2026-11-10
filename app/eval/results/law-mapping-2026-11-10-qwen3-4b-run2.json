@@ -1,0 +1,203 @@
+{
+  "summary": {
+    "date": "2026-11-10",
+    "model": "qwen3:4b-instruct",
+    "crosswalk": "luat-ho-tich-2014 -> luat-ho-tich-2026",
+    "correct": 3,
+    "total": 6,
+    "rate": 0.5,
+    "errors": 2,
+    "seconds": {
+      "perArticle": {
+        "luat-ho-tich-2014/dieu-5": 9.12,
+        "luat-ho-tich-2014/dieu-11": 2.54,
+        "luat-ho-tich-2014/dieu-13": 2.45,
+        "luat-ho-tich-2014/dieu-16": 8.26,
+        "luat-ho-tich-2014/dieu-17": 3.31,
+        "luat-ho-tich-2014/dieu-18": 6.05
+      },
+      "total": 31.73
+    }
+  },
+  "rows": [
+    {
+      "old_article": "luat-ho-tich-2014/dieu-5",
+      "expected": [
+        2,
+        3,
+        8,
+        25
+      ],
+      "got": [],
+      "ok": false
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-11",
+      "expected": [
+        12
+      ],
+      "got": [
+        12
+      ],
+      "ok": true
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-13",
+      "expected": [
+        8,
+        15
+      ],
+      "got": [
+        15
+      ],
+      "ok": true
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-16",
+      "expected": [
+        8,
+        10,
+        15,
+        29
+      ],
+      "got": [],
+      "ok": false
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-17",
+      "expected": [
+        8,
+        16
+      ],
+      "got": [
+        16
+      ],
+      "ok": true
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-18",
+      "expected": [
+        3,
+        10,
+        16
+      ],
+      "got": [],
+      "ok": false
+    }
+  ],
+  "items": [
+    {
+      "old_article": "luat-ho-tich-2014/dieu-5",
+      "proposal": {
+        "source": "ai",
+        "to": [],
+        "quote_old": "",
+        "note": "",
+        "checks": {
+          "old": false,
+          "new": []
+        },
+        "error": "Trợ lý AI trả lời chưa hợp lệ",
+        "model": "qwen3:4b-instruct",
+        "seconds": 9.12
+      }
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-11",
+      "proposal": {
+        "source": "ai",
+        "to": [
+          {
+            "article": 12,
+            "quote_new": "1. Người yêu cầu đăng ký hộ tịch phải nộp lệ phí hộ tịch theo quy định của pháp luật về phí và lệ phí."
+          }
+        ],
+        "quote_old": "1. Miễn lệ phí đăng ký hộ tịch trong những trường hợp sau: a) Đăng ký hộ tịch cho người thuộc gia đình có công với cách mạng; người thuộc hộ nghèo; người khuyết tật; b) Đăng ký khai sinh, khai tử đúng hạn, giám hộ, kết hôn của công dân Việt Nam cư trú ở trong nước. 2. Cá nhân yêu cầu đăng ký sự kiện hộ tịch khác ngoài quy định tại khoản 1 Điều này, yêu cầu cấp bản sao trích lục hộ tịch phải nộp lệ phí. Bộ Tài chính quy định chi tiết thẩm quyền thu, mức thu, nộp, chế độ quản lý và sử dụng lệ phí hộ tịch.",
+        "note": "Đổi nội dung",
+        "model": "qwen3:4b-instruct",
+        "seconds": 2.54,
+        "checks": {
+          "old": false,
+          "new": [
+            true
+          ]
+        }
+      }
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-13",
+      "proposal": {
+        "source": "ai",
+        "to": [
+          {
+            "article": 15,
+            "quote_new": "1. Ủy ban nhân dân cấp xã thực hiện đăng ký khai sinh cho các trường hợp sau đây:\na) Trẻ em được sinh ra tại Việt Nam;\nb) Trẻ em được sinh ra ở nước ngoài chưa được đăng ký khai sinh, về cư trú tại Việt Nam và có ít nhất một bên cha hoặc mẹ là công dân Việt Nam;\nc) Công dân Việt Nam, người Việt Nam định cư ở nước ngoài, người gốc Việt Nam chưa xác định được quốc tịch đang sinh sống tại Việt Nam, được sinh ra tại Việt Nam mà chưa được đăng ký khai sinh, đã có hồ sơ, giấy tờ do cơ quan có thẩm quyền của Việt Nam cấp, xác nhận."
+          }
+        ],
+        "quote_old": "Ủy ban nhân dân cấp xã nơi cư trú của người cha hoặc người mẹ thực hiện đăng ký khai sinh.",
+        "note": "Đổi nội dung",
+        "model": "qwen3:4b-instruct",
+        "seconds": 2.45,
+        "checks": {
+          "old": false,
+          "new": [
+            true
+          ]
+        }
+      }
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-16",
+      "proposal": {
+        "source": "ai",
+        "to": [],
+        "quote_old": "",
+        "note": "",
+        "checks": {
+          "old": false,
+          "new": []
+        },
+        "error": "Trợ lý AI chọn điều không có trong các điều được xem: 15",
+        "model": "qwen3:4b-instruct",
+        "seconds": 8.26
+      }
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-17",
+      "proposal": {
+        "source": "ai",
+        "to": [
+          {
+            "article": 16,
+            "quote_new": "2. Nội dung đăng ký kết hôn gồm:\na) Họ, chữ đệm (nếu có), tên; ngày, tháng, năm sinh; dân tộc; quốc tịch; nơi cư trú; số định danh cá nhân; thông tin giấy tờ chứng minh về nhân thân của bên nam và bên nữ;\nb) Ngày, tháng, năm đăng ký kết hôn; ngày, tháng, năm xác lập quan hệ hôn nhân.\n3. Bên nam và bên nữ phải có mặt tại cơ quan đăng ký hộ tịch để ký vào Sổ đăng ký kết hôn, Giấy chứng nhận kết hôn."
+          }
+        ],
+        "quote_old": "Họ, chữ đệm và tên; ngày, tháng, năm sinh; dân tộc; quốc tịch; nơi cư trú; thông tin về giấy tờ chứng minh nhân thân của hai bên nam, nữ; ngày, tháng, năm đăng ký kết hôn; chữ ký hoặc điểm chỉ của hai bên nam, nữ và xác nhận của cơ quan đăng ký hộ tịch.",
+        "note": "Đổi nội dung, bổ sung thông tin về số định danh cá nhân và ngày xác lập quan hệ hôn nhân, thay đổi cách trình bày nội dung đăng ký và yêu cầu bên nam, nữ có mặt tại cơ quan đăng ký.",
+        "model": "qwen3:4b-instruct",
+        "seconds": 3.31,
+        "checks": {
+          "old": false,
+          "new": [
+            true
+          ]
+        }
+      }
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-18",
+      "proposal": {
+        "source": "ai",
+        "to": [],
+        "quote_old": "1. Hai bên nam, nữ nộp tờ khai đăng ký kết hôn theo mẫu quy định cho cơ quan đăng ký hộ tịch và cùng có mặt khi đăng ký kết hôn. 2. Ngay sau khi nhận đủ giấy tờ theo quy định tại khoản 1 Điều này, nếu thấy đủ điều kiện kết hôn theo quy định của Luật hôn nhân và gia đình, công chức tư pháp - hộ tịch ghi việc kết hôn vào Sổ hộ tịch, cùng hai bên nam, nữ ký tên vào Sổ hộ tịch. Hai bên nam, nữ cùng ký vào Giấy chứng nhận kết hôn; công chức tư pháp - hộ tịch báo cáo Chủ tịch Ủy ban nhân dân cấp xã tổ chức trao Giấy chứng nhận kết hôn cho hai bên nam, nữ. Trường hợp cần xác minh điều kiện kết hôn của hai bên nam, nữ thì thời hạn giải quyết không quá 05 ngày làm việc.",
+        "note": "Thay đổi nội dung, bổ sung trường hợp đăng ký kết hôn giữa công dân Việt Nam với người nước ngoài, người gốc Việt Nam chưa xác định quốc tịch, người nước ngoài thường trú tại Việt Nam; thay đổi nội dung đăng ký kết hôn và quy định về việc có mặt của hai bên để ký vào sổ và giấy chứng nhận.\nKhông ghép được: đoạn trích không có trong điều luật",
+        "model": "qwen3:4b-instruct",
+        "seconds": 6.05,
+        "checks": {
+          "old": false,
+          "new": []
+        }
+      }
+    }
+  ]
+}

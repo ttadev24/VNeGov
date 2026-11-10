@@ -142,7 +142,7 @@ Tabular data uses `font-variant-numeric: tabular-nums` so figures line up.
 
 ## 5. Layout
 
-- **Notice strip:** top of the page, 33px, `--cream-100`, 13px at weight 600, `--ink-700`, 1px `--ink-200` bottom border. It carries the test data notice and the "Xem như ngày" date control.
+- **Notice strip:** top of the page, 33px, `--cream-100`, 13px at weight 600, `--ink-700`, 1px `--ink-200` bottom border. It carries the test data notice and the "Xem như ngày" date control (see View-as-of-date); the as-of banner sits directly under it and is in the normal flow, not sticky.
 - **Header:** sticky, 64px high (80px from 640px), white at 90% opacity with `--blur`, 2px `--brand-100` bottom border. Logo and instance on the left; search pill, account and one red button on the right.
 - **Sidebar:** 256px wide from 1024px, `--ink-100` right border, 16px 12px padding. Items sit under group labels and expand into a tree. Below 1024px it becomes a slide-in menu opened from the header.
 - **Dashboard grid:** a fluid main column and a 340px right rail of widgets, 24px apart. Below 1024px the rail drops under the main column.
@@ -198,7 +198,7 @@ Heights are 36, 40, 44 and 48px. Radius is `--radius-card`, or `--radius-hero` f
 ### Chips and tiles
 
 - **Chip:** pill, 4px 12px padding, tinted background, 2px ring one step darker, matching text. Brand: `--brand-50`, `--brand-200`, `--brand-600`. Success: `--success-50`, `--success-300`, `--success-700`.
-- **Kho package chips:** a `.kho-chip` row under each package, each chip with a glyph and words: the signature, the revocation state, the review state and the state of the references. The references show "✓ Căn cứ còn hiệu lực" or "✕ Có căn cứ đã thay thế", and, in addition, "! Có căn cứ chưa có hiệu lực" (warning tone) when a reference belongs to a law that takes effect after today (Vietnam time). That third chip is a warning only: the package stays installable, and it does not change the other chip. A chip is not a control, so it has no touch target; it wraps inside the row at 390px.
+- **Kho package chips:** a `.kho-chip` row under each package, each chip with a glyph and words: the signature, the revocation state, the review state and the state of the references. The references show "✓ Căn cứ còn hiệu lực" only when no reference is replaced and none belongs to a law whose last day has passed (Vietnam time). Otherwise they show "✕ Có căn cứ đã thay thế" when a reference is replaced and, beside it, "✕ Có căn cứ hết hiệu lực" (brand tone, like the first) when a reference belongs to a law whose last day has passed; the green chip never sits beside either. In addition, "! Có căn cứ chưa có hiệu lực" (warning tone) shows when a reference belongs to a law that takes effect after today. "Today" in these chips is the day chosen with "Xem như ngày" when one is set. Those chips are warnings only: the package stays installable, and the pending chip does not change the others. A chip is not a control, so it has no touch target; it wraps inside the row at 390px.
 - **Icon tile:** round, 36–40px, tinted background (`--brand-50`, `--success-50`, `--warning-50`, `--info-50`), icon in the same hue.
 - **Icons:** one set only, thin stroke, 16–20px. No emoji.
 
@@ -240,6 +240,32 @@ The way to a person. Citizen pages (asking, procedures, my cases) carry it; staf
 - **Dialog:** the pattern in Other patterns, focus trapped and returned on close. One sentence saying what is sent ("Cán bộ sẽ xem đoạn trò chuyện gần đây của bạn."), a phone field marked optional, a ward select, one **Primary** "Gửi" that stays disabled while sending.
 - **Progress:** three steps in a row, "Đã gửi", "Cán bộ đã nhận", "Đã xong". Each has text and an icon (a check when reached, a ring for the current one), never color alone. Reached steps use `--success-700` on `--success-50`; the rest `--ink-600`. The tracking code sits under it in the Codes style.
 
+### View-as-of-date
+
+The control "Xem như ngày" lets a person see the laws, the pickers, the Kho and the law pages as of another day, for example the day a new law takes effect. It is on every page, citizen and staff, in the normal and the older-user layout.
+
+- **Control:** in the notice strip, a Ghost button "Xem như ngày" with `aria-expanded` (and `aria-controls` only while the row is open), 32px high (44px below 1024px), text `--ink-700`; its hover is `--cream-200` because the strip itself is `--cream-100`. It opens a row in the strip: a label "Ngày xem", a date input (Inputs; `min` 2020-01-01, `max` 2040-12-31) and a Secondary button "Hôm nay". Choosing a real day inside the range applies it after a 0.7 second pause in typing, so the days a date passes through while it is typed are not taken, and at once on Enter or when the box is left. Escape closes the row without taking a typed day and returns focus to the button. A typed value the server would refuse (not a real day, or outside the range) changes nothing and shows an error directly below the field once the box is left: "Ngày không hợp lệ. Chọn ngày từ 01/01/2020 đến 31/12/2040." in `--brand-600` at weight 600 (`role="alert"`, the input is `aria-invalid`). A half-typed date is left alone. The strip wraps at 390px and never scrolls sideways.
+- **Banner:** while the chosen day is not today (Vietnam time), a band under the strip says "Đang xem như ngày dd/mm/yyyy. Dữ liệu và câu trả lời theo ngày này." with a calendar icon and a Secondary button "Về hôm nay". `--info-700` on `--info-50` with a 1px `--info-100` bottom border; the icon and the words carry the meaning, not the colour. In older-user mode the text is 20px and the button 56px. The feature has one polite region: a visually hidden `role="status"` line that is always in the page and repeats the banner (or "Đã về xem theo ngày hôm nay.") when the person changes the day; the banner itself is not live. It is never green: a viewed day is a simulation, not a success.
+- **Behaviour:** the chosen day is kept for the browser tab (session storage). If storage is blocked the day lasts for the visit and everything still works. Choosing today, or "Về hôm nay", removes the banner. Changing the day cancels the requests that depend on it; an answer or a list for the old day is never drawn after the change. The Kho catalogue (its chips go at once) and the law pages are read again for the new day. The legislation picker in the workshop clears its old list and the person searches again; a search the change cancelled shows no list and no error. The last «Tra mã» result of the workshop, if it was made for another day than the one viewed, says «Kết quả tra mã theo ngày khác; bấm «Tra mã» lại» as a warning line (never a tick) and gives no citation warnings until «Tra mã» is pressed again; its Hoàn tác stays. An answer of the assistant given for another day than the one viewed says "Câu trả lời này theo ngày dd/mm/yyyy." under its text. A cancelled question says so in the chat as an error and asks to ask again.
+
+### Law article validity
+
+The page of one law article (`/id/law/<luật>/<điều>`) states whether the article is in force on the day viewed (today, or the day chosen with "Xem như ngày"). It sits under the title, before the details list, as a `ul.chips` of `.kho-chip` chips, each with a glyph and words (the Chips pattern, no new tokens):
+
+| State | Chip | Tone |
+|---|---|---|
+| In force | "✓ Còn hiệu lực" | success (`ok`: `--ok` on `--ok-bg`) |
+| Not yet in force | "! Chưa có hiệu lực, từ dd/mm/yyyy" (the first day of the law) | warning (`warn`) |
+| Ended | "✕ Hết hiệu lực từ dd/mm/yyyy" (the day after the law's last day, so the last day itself is still "Còn hiệu lực") | brand (`bad`, the Kho chip tone: `--danger` on `--danger-bg`) |
+| Not known (a date the page cannot read) | "! Chưa rõ hiệu lực" | warning (`warn`) |
+
+- The words come from the status the server computed for the day (`x:status`); only when the answer has none are they worked out from `validFrom` and `validThrough`, and the two never disagree at the edges. The green chip is drawn only for a status that was read: while loading, on a read error, or with a date the page cannot read there is no green chip, and an unknown status is never "Còn hiệu lực".
+- A second chip, "! Chưa có người rà" (warning), always sits beside it, since nobody with legal training has read this data. No word "đã thẩm định" appears here.
+- Under the chips, one line in the Secondary size: "Tình trạng tính theo ngày dd/mm/yyyy." (the viewed day, or today), so a reader who chose another day sees which day the chip speaks for. It is not live: the page is read again when the day changes and shows "Đang tải…" meanwhile, never the old day's chip.
+- A valid `?asOf=yyyy-mm-dd` in the page's address (a real day from 2020-01-01 to 2040-12-31) is the viewed day of that page alone: it wins over the day chosen with "Xem như ngày", is not stored, and the line above names it; an invalid value is ignored. When that day is not the stored one (or none is stored), the banner on that page names it as "Đang xem như ngày dd/mm/yyyy (theo đường dẫn). Dữ liệu và câu trả lời theo ngày này.", and its "Về hôm nay" removes `asOf` from the address and clears the stored day; an `asOf` of today shows no banner on that page.
+- The details list shows "Có hiệu lực từ" and "Còn hiệu lực đến hết ngày" as dd/mm/yyyy; the raw status word is not listed (the chip says it).
+- **Corresponding article.** Whenever the article's law has a last day (`validThrough`) and the crosswalk (the rows `GET /public/evidence` already serves) has a row for the article, a line under the chips links to the new law's articles (`/id/law/...`, each at least 44px high below 1024px, wrapping at 390px), whatever day is viewed, because the new law is already known to replace it. The lead depends on the chip: when the chip says "Hết hiệu lực" the line says "Điều tương ứng trong Luật Hộ tịch 2026:"; when the article is still in force (or waiting) it says "Từ dd/mm/yyyy được thay bằng Luật Hộ tịch 2026:" (the day after the last day), so it never reads as already replaced. A law with no last day has no such line and the crosswalk is not read. If the crosswalk has no row for the article the line says "Bảng đối chiếu chưa có điều tương ứng." While the crosswalk loads the line says "Đang tìm điều tương ứng…". If the crosswalk could not be read, an error block (`.error`, `role="alert"`) says "Không tải được bảng đối chiếu nên chưa hiện được điều tương ứng." with a Secondary button "Thử lại" under it, never an empty line that looks like a good result. The crosswalk is read once per page, not again when the day changes. The links are plain navigation and are not a live region.
+
 ### Older-user mode
 
 A per-device layout for the three citizen pages (asking, procedures, my cases), switched on by the "Chữ lớn, dễ dùng" button or `?cao-tuoi=1` and off by "Về giao diện thường". Staff and designer pages never use it. It adds no tokens and no contrast pairs: only those of section 9.
@@ -260,8 +286,8 @@ Every status has **text and an icon**, never color alone, because red is also th
 |---|---|
 | Đúng hạn (on time), Hợp lệ (valid), Đã thẩm định (reviewed) | `--success-700` on `--success-50` |
 | Sắp hết hạn (due soon), Chưa thẩm định (not reviewed), Có căn cứ chưa có hiệu lực (cites a law not yet in force), Do AI đọc (read by AI) | `--warning-700` on `--warning-50` |
-| Quá hạn (overdue), Không hợp lệ (invalid) | `--brand-600` on `--brand-50` |
-| Dữ liệu thử (test data), Mô phỏng (simulated) | `--info-700` on `--info-50` |
+| Quá hạn (overdue), Không hợp lệ (invalid), Có căn cứ hết hiệu lực (cites a law that has ended) | `--brand-600` on `--brand-50` |
+| Dữ liệu thử (test data), Mô phỏng (simulated), Đang xem như ngày khác (viewing another day) | `--info-700` on `--info-50` |
 
 Every screen has loading (skeletons in the final layout), empty (one sentence and one action) and error (what happened and how to fix it) states.
 
@@ -448,7 +474,7 @@ The frame shows what the citizen page shows, in the citizen's words. A part with
 - `--foot-h` is the footer's real height. The footer sets it on `:root` from its own measured height (`ResizeObserver` on the footer element, so it follows the wrapping at 390px and the confirm box opening or closing) and removes it when the screen unmounts. `:root:has(.workshop-foot) { --foot-h: 5rem; scroll-padding-bottom: calc(var(--foot-h) + 1rem) }` is the fallback before the first measurement, with `--foot-h: 10.5rem` below 1024px (the three-row footer at 390px); the measured value replaces it. This keeps the footer from covering the focused element (WCAG 2.4.11) at every width.
 - Never show a green barrier state for a result that does not exist yet: while the check runs, fails, or belongs to an older draft, the line says so and does not read "Rào chắn đã qua". Nor for a draft publishing would refuse on its deadlines: when "Thời hạn giải quyết" is empty or not an ISO 8601 duration (the server's pattern), or "Thời hạn khi có xác minh" is filled in but cannot be converted to hours, the line is "✕" and names that field. A valid "Thời hạn giải quyết" that cannot be converted to working hours (months, years, minutes such as P1M, P1Y, PT30M) is accepted by the server, so the line is "!" (info) and says the hours budget cannot be checked: never "✕", never green. When the ward count is 0 or unknown the button reads "Xuất bản".
 - The confirmation takes the place of the buttons, so the button that opened it disappears. Focus moves to its safe choice ("Hủy" or "Tiếp tục sửa"); Esc closes it unless an action is running; closing it returns focus to the button that opened it. While an action runs, the footer buttons are `aria-disabled` rather than `disabled`, so focus can stay on "Xuất bản" during a publish and is never dropped to the page. Leaving the workshop moves focus to the procedure's row in the list (or the list heading for a procedure never saved). Opening a procedure (a row of the list, "Thêm thủ tục mới", or a `/thiet-ke?ma=` link) moves focus to its heading ("Thủ tục mới" or the procedure's name, `tabIndex=-1`), never leaving it on the page; when "Tra mã" opens an existing procedure, focus goes on to the code field beside the sentence that says so.
-- **Citation warnings (`.citation-warning`).** A reference to a law that is not yet in force is a warning, never a block (the publish button keeps working, and the gate and the barrier line do not change). One sentence per reference, in this wording and nowhere else: "Căn cứ chưa có hiệu lực: <label> (từ dd/mm/yyyy)". The same function writes the sentences about references missing from the store ("Căn cứ chưa có trong kho điều luật: <label>") and replaced ("Căn cứ đã bị thay thế: <label>, thay bằng <label>"). They show in three places: the "Mã thủ tục" slot (all three kinds, from the last lookup), under the chips of "Căn cứ pháp lý" (only the not-yet-in-force ones whose article is still in the draft) and inside the publish confirmation, above its buttons, as `<small>` text (not a live region; the confirmation is already an `alertdialog` that is read when it opens). Each line starts with a "!" glyph (`aria-hidden`) in `--warning-700`, on the card or confirmation background, so the colour is never the only signal. The lines wrap (`overflow-wrap: anywhere`) and nothing scrolls sideways at 390px.
+- **Citation warnings (`.citation-warning`).** A reference to a law that is not yet in force is a warning, never a block (the publish button keeps working, and the gate and the barrier line do not change). One sentence per reference, in this wording and nowhere else: "Căn cứ chưa có hiệu lực: <label> (từ dd/mm/yyyy)". A reference to a law that has ended is the same kind of warning: "Căn cứ đã hết hiệu lực từ dd/mm/yyyy: <label>", where the day is the day after the law's last day. The same function writes the sentences about references missing from the store ("Căn cứ chưa có trong kho điều luật: <label>") and replaced ("Căn cứ đã bị thay thế: <label>, thay bằng <label>"). They show in three places: the "Mã thủ tục" slot (all kinds, from the last lookup), under the chips of "Căn cứ pháp lý" (only the not-yet-in-force and the ended ones whose article is still in the draft) and inside the publish confirmation, above its buttons, as `<small>` text (not a live region; the confirmation is already an `alertdialog` that is read when it opens). Each line starts with a "!" glyph (`aria-hidden`) in `--warning-700`, on the card or confirmation background, so the colour is never the only signal. The lines wrap (`overflow-wrap: anywhere`) and nothing scrolls sideways at 390px.
 - **Ward map button.** In the confirmation, under the signer line, a Secondary button (44px) "Xem bản đồ phường" / "Ẩn bản đồ phường" with `aria-expanded` and `aria-controls="ws-ward-map"`. Pressing it opens the region `#ws-ward-map` (see `.ward-map`) and scrolls it into view with `block: 'start'`, so its heading is seen even when the region is taller than the space the open footer leaves (`behavior: 'auto'` under reduced motion, otherwise smooth); focus stays on the button. The page's `scroll-padding-top: 4.5rem` (section 9) stops the region below the sticky navigation, so it needs no `scroll-margin-top` of its own, which would add to that padding. When the confirmation closes for any reason (Hủy, Esc, a finished publish, leaving the screen), the region closes with it. Esc works the same with focus inside the region (on "Danh sách N phường", say) as in the footer: unless an action is running it closes the confirmation and the region, and focus returns to "Xuất bản cho N phường". The map is never inside the footer: at 390px the closed footer holds about 170px, and a map there would cover the screen and break the measured `--foot-h`.
 - "Quay lại danh sách" asks first when there is anything to lose: unsaved edits, an open reading (its confirmed and corrected cards are not in the draft until applied), or both. The question names what would be lost.
 
@@ -505,7 +531,7 @@ Where it sits: after publishing, inside `.publish-result`, under the `dl`. Befor
 
 **Errors.** An `.error[role=alert]` box sits above the tab area. When any action fails (opening, saving, publishing, applying a reading, searching a legal reference), focus moves into it (`tabIndex=-1`), so the error is seen and heard on every width and tab, even when the action was started from a tab or a part of the page that does not show the box.
 
-**`.role-banner`.** The Bộ role views the Xưởng and the Kho and cannot write in either (the server refuses it too). One band directly under the page title: `--info-700` text on `--info-50`, a glyph "i" (`aria-hidden`) and one sentence, which says once why the buttons are missing. In the Xưởng: "Bạn xem Xưởng với vai Bộ: chỉ xem và chạy thử, không lưu hay xuất bản." In the Kho: "Bạn xem Kho với vai Bộ: chỉ xem và so sánh gói, không cài, lấy về, nâng cấp hay sửa nguồn." It is not a live region. The two designer roles are named with a dash, never in nested parentheses: the header reads "Lan Ngô (Quản trị quy trình – Bộ)" (or "– Sở"), and the login page's account groups read "Quản trị nghiệp vụ – Bộ (1)".
+**`.role-banner`.** The Bộ role views the Xưởng and the Kho and cannot write in either (the server refuses it too). The one page where the Bộ role writes is `/cap-nhat-luat` (see Law update review): there it drafts, decides, approves and publishes a law update, and it is the Sở role that only reads. One band directly under the page title: `--info-700` text on `--info-50`, a glyph "i" (`aria-hidden`) and one sentence, which says once why the buttons are missing. In the Xưởng: "Bạn xem Xưởng với vai Bộ: chỉ xem và chạy thử, không lưu hay xuất bản." In the Kho: "Bạn xem Kho với vai Bộ: chỉ xem và so sánh gói, không cài, lấy về, nâng cấp hay sửa nguồn." It is not a live region. The two designer roles are named with a dash, never in nested parentheses: the header reads "Lan Ngô (Quản trị quy trình – Bộ)" (or "– Sở"), and the login page's account groups read "Quản trị nghiệp vụ – Bộ (1)".
 
 Buttons that write are not drawn for the Bộ role, not disabled, so there is nothing to press and be refused:
 
@@ -585,6 +611,80 @@ These `.nguon-*` classes belong to this page only: another screen does not reuse
 
 **Dark mode.** Not implemented (section 8 makes it optional); the page uses the same tokens as every other screen.
 
+### Law update review
+
+The page `/cap-nhat-luat` ("Cập nhật luật", nav entry for the Sở and Bộ roles only) moves the procedures that cite a replaced law onto the new one: the Bộ role drafts an update, decides each cited old article, edits each procedure's note, approves, and publishes the national layer. It follows the Detail template (section 10) and adds no tokens. Its text sits on white panels (`--card`), except quotes (`--ink-800` on `--cream-50`) and the impact table head (`--ink-800` on `--cream-50`); the two pairs it adds are the rows of section 9 marked "Law update review".
+
+**Class names.** Web code uses these names; do not invent variants.
+
+| Class | Role |
+|---|---|
+| `.lu-list` | The list of updates, newest first, each a `.card-soft` button row with the pair of laws, the source chip, the status in words and the date |
+| `.lu-section` | One of the three sections: a `<section>` with a section title and 2.5rem below it, with no panel of its own (the lines, notes and tables inside carry their own boxes) |
+| `.lu-impact` | The impact table of «Tác động»: its own 1px `--border` border and `--radius-sm` corners on `--card`, not a `.card`; one bordered row per procedure below 1024px |
+| `.lu-line` | One line of the update: one old article |
+| `.lu-quotes` | The two quotes side by side: old law left, new law right; one above the other below 1024px |
+| `.lu-quote` | One quote: the article as a heading, the verbatim text in a `blockquote`, its check chip |
+| `.lu-trail` | The decision trail of a line or of a note: who, when, from what to what |
+| `.lu-note` | One procedure in «Thủ tục và phát hành»: old and new text, editor, live check, publish result |
+
+**Role.** The Bộ role writes here and nowhere else. The Sở role sees every section, every quote, chip, trail and result, but none of the buttons or fields that write (they are not drawn, as in the Xưởng and the Kho), and a `.role-banner` under the title: "Bạn xem bản cập nhật với vai Sở: Bộ là người duyệt và phát hành." A person holding both roles writes, as the server lets them.
+
+**Top of the page.** Title "Cập nhật luật", then the line "Dữ liệu pháp lý ở trang này chưa có người rà." with the chip "! Chưa có người rà" (warning). No word "đã thẩm định" appears on this page. Under it, the `.lu-list` and, for Bộ, one Secondary "Tạo bản cập nhật" that opens a choice: two `.card-choice` options «Bảng đối chiếu» (selected by default: "Dựng từ bảng đối chiếu làm tay, không cần mô hình") and «AI soạn» ("Mô hình ghép từng điều; người duyệt vẫn quyết định từng dòng"), and one Primary "Soạn bản cập nhật". Choosing an update opens it below; a change of update or of the viewed day cancels every request of the old one, and an answer for it is never drawn.
+
+**Sections.** Three `.lu-section`, in this order, each always present once an update is open:
+
+1. **«Tác động».** The impact table of the pair of laws: one row per procedure (code in the Codes style, name, where it was found in words: "đang chạy", "bản nháp", "gói đã giữ", "danh mục nguồn"; the cited old articles; the status of its latest update in words). It is a `table.lu-impact` with its own 1px `--border` border and `--radius-sm` corners (not a `.card`) from 1024px, and below it a list of rows, each with the same border. Law names in this page (the list of updates, the line of the pair of laws, the heading of each line) are the law's title and number from the evidence answer ("Luật Hộ tịch 60/2014/QH13"); a law the answer does not name shows its slug. A sentence under it says that a source switched on whose catalogue was never read adds nothing to the table. Empty: "Không có thủ tục nào trích luật cũ." Error: what failed and a Secondary "Thử lại". A wrong shape is an error, never an empty table.
+2. **«Duyệt».** The accuracy line first, for an AI draft only: "AI ghép đúng X/Y điều (Z%) so với bảng đối chiếu làm tay; mô hình M." While the draft is still being written it adds "(tính trên các dòng đã soạn)". Then, while drafting, a Bar (section 6) with "Đã soạn X/Y dòng" in words; the page reads the update again every 2 seconds until the last line is in, and stops on leaving the page or the update. A draft that stopped (not all lines, nothing running) says "Bản nháp dừng giữa chừng." with a Secondary "Soạn tiếp"; if the server answers that it cannot continue, the page says its message and offers "Tạo bản mới" (same source). Then one `.lu-line` per old article: the article ("Điều 5 Luật cũ" in the Card title size), the source chip, the two quotes, the proposal's note, the decision state, the trail and, for Bộ while the update is a draft, the buttons.
+3. **«Thủ tục và phát hành».** One `.lu-note` per procedure, then the approval and publish area.
+
+**Chips** (the Chips pattern, glyph and words, `.kho-chip` tones):
+
+| Chip | When | Tone |
+|---|---|---|
+| "! Do AI soạn" | the proposal came from the model | warning |
+| "i Từ bảng đối chiếu" | the proposal came from the crosswalk | info |
+| "✓ Đã kiểm nguyên văn" | that quote was found verbatim in the article it cites | success |
+| "! Chưa kiểm" | that quote was not found, the check was not run, or the field is missing | warning |
+| "! Chưa có người rà" | always, at the top | warning |
+
+A quote counts as checked only when the server's check says so for that very quote (`checks.old === true` for the old side, `checks.new[i] === true` for the i-th target); anything else is "Chưa kiểm", never a tick. A line whose proposal ended in an error shows only the error in an `.error` block ("Không ghép được: …") and no quote; it has no "Chấp nhận".
+
+**Two quotes.** `.lu-quotes` is a two-column grid from 1024px: left "Luật cũ, Điều N" and the old quote(s); right "Luật mới, Điều N" and its quote, one `.lu-quote` per target. A side with nothing says so ("Không có điều mới tương ứng"). Below 1024px the columns stack, old first. Quotes keep their line breaks and wrap (`overflow-wrap: anywhere`); nothing scrolls sideways at 390px.
+
+**Decision states**, in words with a glyph: "○ Chưa quyết định", "✓ Đã chấp nhận", "✎ Đã sửa", "✕ Đã bác: <lý do>". Only the server's answer changes the state: a button press shows "Đang lưu…" and the line keeps its old state until the answer, then the update is read again; nothing turns green before the server says so. A refused write shows the server's message in the page error block.
+
+**Line buttons** (Bộ, draft only), each a Secondary 44px below 1024px:
+
+- "Chấp nhận" (not drawn for an error line or a line without a checked target).
+- "Sửa" opens an editor in place: a select of the new law's articles ("Điều N. Tiêu đề"), the chosen article's text to copy from, a quote textarea, a note textarea, up to 3 targets, "Lưu" (Secondary) and "Huỷ". The server checks the quote against the article; a quote it refuses shows its message under the editor, and the editor keeps what was typed.
+- "Bác" opens a reason textarea (at least 10 characters after trimming, at most 2000, the server's rule), "Lưu lý do bác" and "Huỷ". A shorter reason is refused in the field before sending, with the same wording as the server.
+- For an AI line that is wrong (an error, or not matching the crosswalk in the accuracy count): "Dùng gợi ý từ bảng đối chiếu" saves the crosswalk's targets and quotes as an edit, after the server checks them. When the crosswalk gives no new article for it, the line says to refuse it with a reason instead; when it gives more than 3, more than one edit takes, the line says so and offers "Tạo bản mới từ bảng đối chiếu".
+
+**Trail** (`.lu-trail`, a `details` "Lịch sử (N)", the summary 44px below 1024px): one row per step, newest first: the decision in words, who, and when as dd/mm/yyyy hh:mm. A note's trail is the same.
+
+**Procedure note** (`.lu-note`): code and name, the chip "Thủ tục do tỉnh quản lý" (info) for a procedure with no national package, the old and new text of the processing time note and of the fee description side by side (stacked below 1024px), for Bộ a textarea for each (at most 2000 characters) and "Lưu ghi chú", and the live check the server returns: "✓ Qua kiểm số liệu" (success) only when the server's check is ok, otherwise "✕ Chưa qua kiểm" (brand) and the list of what is missing, one item per problem, in words.
+
+**Approve.** "Duyệt bản cập nhật" (Primary, the section's one red button, Bộ only). While it cannot be approved it is disabled and a list under it says why: "Còn N dòng đang soạn", "Dòng Điều N chưa có quyết định", "Thủ tục X chưa qua kiểm". A refusal of the server lists its reasons as it sent them.
+
+**Publish states** (one line with a glyph each, never green unless released):
+
+| State | Words |
+|---|---|
+| Draft | "○ Chưa duyệt: duyệt xong mới phát hành được." |
+| Approved, no national source | "! Instance này chưa nối Nguồn quốc gia nên chưa phát hành được." (warning); no publish button |
+| Approved, ready | "● Đã duyệt, sẵn sàng phát hành." and the Primary "Phát hành" (it replaces "Duyệt" as the section's one red button) |
+| Some codes need another try | "! Còn N thủ tục chưa phát hành xong: bấm «Phát hành» lại." with the codes |
+| Released | "✓ Đã phát hành" with, per procedure, its version and the package ref |
+
+Procedures the province runs alone are listed apart under "Thủ tục do tỉnh quản lý: tỉnh tự cập nhật trong Xưởng", each with the new citations the update approved; they have no publish button. "Phát hành" opens a Dialog (section 6, focus trapped and returned) naming every national procedure that will be released and the day it applies from ("Áp dụng từ dd/mm/yyyy"), with "Huỷ" and "Phát hành"; the result of each procedure is listed after.
+
+**Errors.** One `.error[role=alert]` block under the title: every failed request of the page (list, impact, update, decision, note, approve, publish) puts its message there. Focus moves into it (`tabIndex=-1`) only when the person's own action failed (create, decide, note, approve, publish, resume), so it is seen on every width; a failed background read (the 2-second poll, a list or table load) adds its line without taking focus from the field being typed in. Each section that could not load says so in its own place too, never an empty list that looks like a good result. When the open update cannot be read again (after a write, or a failed poll), its last answer stays on screen so an open editor keeps what was typed, but each section says it may be old, with a Secondary "Thử lại": no "✓ Qua kiểm số liệu" is drawn from it ("! Chưa tải lại được kết quả kiểm" instead), the publish line says "! Chưa tải lại được trạng thái phát hành", and "Duyệt" and "Phát hành" stay disabled until a read succeeds.
+
+**Live region.** One, and no others: a visually hidden `role="status"` line that says what the last action did ("Đã lưu quyết định cho Điều 5.", "Đã duyệt bản cập nhật.", "Bản nháp đã soạn xong."). The error block is the alert; chips, trail, check lists and the polling bar are not live.
+
+**Touch and layout.** Every button, select, textarea and `summary` is at least 44px high below 1024px. At 390px the sections stack, quotes stack, tables become cards and nothing scrolls sideways.
+
 ## 7. Motion
 
 Motion answers an action or shows a change. Use CSS and platform features first; reach for a library only where section 12 says so.
@@ -646,6 +746,9 @@ Target WCAG 2.2 AA. Ratios computed for these pairs:
 | `--ink-500` | `--cream-50` | 4.63 | Captions on panels |
 | `--brand-600` | White | 6.67 | Red text |
 | `--brand-600` | `--brand-50` | 6.09 | Chips, overdue status |
+| `--brand-600` | `--cream-100` | 6.11 | Notice strip: date error |
+| `--ink-700` | `--cream-100` | 9.45 | Notice strip text and «Xem như ngày» |
+| `--ink-700` | `--cream-200` | 8.21 | «Xem như ngày» on hover |
 | White | `--brand-500` | 5.74 | Primary button |
 | White | `--success-700` | 5.48 | Success button |
 | `--success-700` | `--success-50` | 5.21 | Status |
@@ -655,6 +758,8 @@ Target WCAG 2.2 AA. Ratios computed for these pairs:
 | `--warning-700` | White | 5.02 | Workshop slot and barrier text |
 | `--ink-800` | `--cream-50` | 14.05 | Sources page: quote block |
 | `--ink-800` | `--warning-50` | 14.11 | Sources page: the other side of a conflict |
+| `--ink-700` | White | 10.31 | Law update review: decision state, publish line, labels |
+| `--info-700` | White | 6.29 | Law update review: info state and results |
 | `--ink-900` | `--warning-400` | 10.63 | Warning seal |
 
 These fail AA, so never use them for text:
@@ -701,6 +806,7 @@ Also:
 | Work queue | Table in a `.card`, deadline clocks readable from a distance, one red action per row |
 | Service workshop | Three columns Nguyên liệu / Thủ tục / Xem trước in one frame, three tabs below 1024px (four while the trial run is open), a sticky footer with the barrier line and the publish button, step rows with drag, ↑ ↓ and undo, hours budget bars in status colors, a sample certificate and a browser-only trial run, a ward dot map with a table after publishing, a two-screen phone preview, a read-only view for the Bộ role |
 | Procedure store | Card grid of packages, chips for signer and review; read-only for the Bộ role |
+| Law update review | `/cap-nhat-luat` ([above](#law-update-review)): three sections Tác động / Duyệt / Thủ tục và phát hành, two quotes side by side per line, source and check chips; the only page where the Bộ role writes, read-only for the Sở role |
 | Sources page | Article template ([above](#sources-page)): the unreviewed-data banner, four in-page sections (evidence with a check chip, the 2014 to 2026 crosswalk, the internal process compared across provinces, points to verify), tables that scroll inside labelled boxes |
 | Operations dashboard | Stat blocks, ranking, dot map with an alternative table |
 | Verification page | One centered card, a large seal with `stamp`, status with icon and text |
