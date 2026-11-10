@@ -212,21 +212,26 @@ test('an old article too long for the prompt is not sent', async () => {
 
 const art = (number, text) => ({ id: `x/dieu-${number}`, number, title: `T${number}`, text })
 
-test('shortlist ranks by shared words, ties by article number, at most five', () => {
-  const old = art(1, 'Đăng ký khai sinh cho trẻ em tại Ủy ban nhân dân cấp xã')
+test('shortlist ranks rare shared words first, longer articles lower, ties by article number', () => {
+  const old = art(1, 'khai sinh trẻ em nước ngoài')
   const list = [
-    art(9, 'khai sinh trẻ em'),
-    art(2, 'đăng ký khai sinh cho trẻ em tại ủy ban nhân dân cấp xã'),
-    art(4, 'khai sinh trẻ em'),
+    art(6, 'khai sinh trẻ nước ngoài kết hôn ly hôn giám hộ nhận cha mẹ con'),
+    art(3, 'khai sinh trẻ'),
+    art(2, 'khai sinh trẻ'),
+    art(4, 'nước ngoài'),
     art(5, 'kết hôn'),
-    art(6, 'đăng ký'),
-    art(7, 'nhân dân'),
-    art(8, 'ủy ban'),
+    art(7, 'giám hộ'),
   ]
-  assert.deepEqual(shortlist(old, list).map((a) => a.number), [2, 4, 9, 7, 6])
+  // Raw overlap would put 6 first (five shared words); "nước ngoài" is rarer than "khai sinh trẻ", 6 is long.
+  assert.deepEqual(shortlist(old, list).map((a) => a.number), [4, 6, 2, 3])
 })
 
-test('shortlist ignores case, Unicode form and short words', () => {
+test('shortlist keeps at most five articles', () => {
+  const list = [art(8, 'kết hôn'), ...[7, 6, 5, 4, 3, 2, 1].map((n) => art(n, `khai mục${n}`))]
+  assert.deepEqual(shortlist(art(0, 'khai'), list).map((a) => a.number), [1, 2, 3, 4, 5])
+})
+
+test('shortlist ignores case, Unicode form and short or common words', () => {
   const old = art(1, 'Cấp bản sao trích lục và của là'.normalize('NFD'))
   // "và", "của" and "là" are in both texts, but too short or too common to count.
   assert.deepEqual(shortlist(old, [art(2, 'và của là'), art(3, 'CẤP BẢN SAO')]).map((a) => a.number), [3])
@@ -236,12 +241,13 @@ test('shortlist drops whole lower-ranked articles past the cap and keeps an over
   const old = art(1, 'hộ tịch đăng ký')
   const big = (n, words) => art(n, `${words} ${'x'.repeat(2500)}`)
   assert.deepEqual(shortlist(old, [big(2, 'hộ tịch đăng ký'), big(3, 'hộ tịch'), big(4, 'đăng')]).map((a) => a.number), [2, 3])
-  assert.deepEqual(shortlist(old, [art(2, `hộ tịch ${'x'.repeat(7000)}`), art(3, 'tịch')]).map((a) => a.number), [2])
+  assert.deepEqual(shortlist(old, [art(2, `hộ tịch đăng ${'x'.repeat(7000)}`), art(3, 'tịch'), art(4, 'kết hôn')]).map((a) => a.number), [2])
 })
 
-test('shortlist with no shared word falls back to the first three articles by number', () => {
-  const old = art(1, 'thuế môn bài')
-  assert.deepEqual(shortlist(old, [art(7, 'kết hôn'), art(3, 'khai sinh'), art(5, 'khai tử'), art(1, 'phạm vi')]).map((a) => a.number), [1, 3, 5])
+test('shortlist with no shared word, or only words every article has, falls back to the first three by number', () => {
+  const list = [art(7, 'kết hôn hộ tịch'), art(3, 'khai sinh hộ tịch'), art(5, 'khai tử hộ tịch'), art(1, 'phạm vi hộ tịch')]
+  assert.deepEqual(shortlist(art(0, 'thuế môn bài'), list).map((a) => a.number), [1, 3, 5])
+  assert.deepEqual(shortlist(art(0, 'hộ tịch'), list).map((a) => a.number), [1, 3, 5])
 })
 
 const crosswalk = {
@@ -277,6 +283,12 @@ test('scoreMapping counts the first AI article against the crosswalk answer', ()
   assert.equal(score.correct, 2)
   assert.equal(score.total, 5)
   assert.equal(score.rate, 0.4)
+})
+
+test('scoreMapping counts a model error as wrong even when nothing is expected', () => {
+  const score = scoreMapping([ai(13, [], { error: 'Trợ lý AI trả lời quá thời gian' })], crosswalk)
+  assert.deepEqual(score.rows, [{ old_article: 'luat-cu/dieu-13', expected: [], got: [], ok: false }])
+  assert.equal(score.correct, 0)
 })
 
 test('scoreMapping with no AI line has no rate', () => {

@@ -25,7 +25,6 @@ import { mapArticle, scoreMapping, formatTable } from '../app/server/lawMapping.
 
 // Above the 60 s of one agent.js call: the rest covers the wait in the shared LLM queue.
 const ARTICLE_TIMEOUT_MS = 120_000
-const model = process.env.LLM_MODEL ?? 'qwen3:4b-instruct'
 const say = (s = '') => console.error(s)
 
 const crosswalk = readCrosswalk()
@@ -39,17 +38,24 @@ const numbers = [...new Set(crosswalk.rows.map((r) => r.from.article))].sort((a,
 const items = []
 for (const number of numbers) {
   const oldArticle = oldArticles.find((a) => a.number === number)
-  const proposal = await mapArticle({ oldArticle, newArticles, chat, model, signal: AbortSignal.timeout(ARTICLE_TIMEOUT_MS) })
+  if (!oldArticle) {
+    // Counted as a miss: the table and the law file disagree, and the measure must show it rather than stop.
+    const id = `${crosswalk.from}/dieu-${number}`
+    say(`${id}: error: ${crosswalk.from} has no Điều ${number}`)
+    items.push({ old_article: id, proposal: { source: 'ai', to: [], error: `${crosswalk.from} không có Điều ${number}` } })
+    continue
+  }
+  const proposal = await mapArticle({ oldArticle, newArticles, chat, signal: AbortSignal.timeout(ARTICLE_TIMEOUT_MS) })
   items.push({ old_article: oldArticle.id, proposal })
   const kept = proposal.to.map((t) => t.article).join(', ') || '-'
   say(`${oldArticle.id}: ${proposal.error ? `error: ${proposal.error}` : `AI ${kept}, old quote ${proposal.checks.old ? 'verbatim' : 'not verbatim'}`} (${proposal.seconds}s)`)
 }
 
 const score = scoreMapping(items, crosswalk)
-const seconds = items.map((i) => i.proposal.seconds)
+const seconds = items.map((i) => i.proposal.seconds ?? 0)
 const summary = {
   date: todayVN(),
-  model,
+  model: items.find((i) => i.proposal.model)?.proposal.model ?? null,
   crosswalk: `${crosswalk.from} -> ${crosswalk.to}`,
   correct: score.correct,
   total: score.total,

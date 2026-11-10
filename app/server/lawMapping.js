@@ -70,21 +70,32 @@ const TOO_LONG = 'Điều luật quá dài để trợ lý AI ghép'
 const words = (text) => new Set(text.normalize('NFC').toLowerCase().split(/[^\p{L}\p{N}]+/u)
   .filter((w) => w.length >= MIN_WORD && !STOP_WORDS.has(w)))
 
+const wordsOf = (article) => words(`${article.title ?? ''} ${article.text}`)
+
 /**
- * The new articles whose full text the model sees: ranked by how many distinct words they share with the old article
- * (ties by article number), at most five, their texts together within 6,000 characters. Lower-ranked articles are dropped
- * whole, never cut; a top article over the cap goes alone. With no shared word, the first three articles by number.
- * shortcut: word overlap misses a rule reworded with other words, upgrade to ranking by embeddings (rag.js) when D10 shows
- * misses whose right article was not listed.
- * @param {{text: string}} oldArticle
- * @param {{number: number, text: string}[]} newArticles
+ * The new articles whose full text the model sees, at most five, their texts together within 6,000 characters. Ranked by
+ * the words they share with the old article, each weighted by its IDF over the new law's articles (title and text), the
+ * sum divided by the square root of the article's distinct words so a long article does not win by length alone; ties by
+ * article number. Lower-ranked articles are dropped whole, never cut; a top article over the cap goes alone. With no
+ * shared word that some article lacks, the first three articles by number.
+ * shortcut: lexical ranking, chosen on 6 old articles (4/6 listed an expected article with raw overlap, 5/6 with this);
+ * upgrade to ranking by embeddings (rag.js) when D10 on more laws shows misses whose right article was not listed.
+ * @param {{title?: string, text: string}} oldArticle
+ * @param {{number: number, title?: string, text: string}[]} newArticles
  */
 export function shortlist(oldArticle, newArticles) {
-  const own = words(oldArticle.text)
+  const own = wordsOf(oldArticle)
+  const sets = newArticles.map(wordsOf)
+  const df = new Map()
+  for (const set of sets) for (const w of set) df.set(w, (df.get(w) ?? 0) + 1)
+  const idf = (w) => Math.log(newArticles.length / df.get(w))
   const ranked = newArticles
-    .map((article) => ({ article, shared: [...words(article.text)].filter((w) => own.has(w)).length }))
-    .sort((a, b) => b.shared - a.shared || a.article.number - b.article.number)
-  const overlapping = ranked.filter((r) => r.shared > 0)
+    .map((article, i) => {
+      const shared = [...sets[i]].filter((w) => own.has(w))
+      return { article, score: shared.length ? shared.reduce((sum, w) => sum + idf(w), 0) / Math.sqrt(sets[i].size) : 0 }
+    })
+    .sort((a, b) => b.score - a.score || a.article.number - b.article.number)
+  const overlapping = ranked.filter((r) => r.score > 0)
   const picked = (overlapping.length ? overlapping.slice(0, SHORTLIST_SIZE) : ranked.slice(0, FALLBACK_SIZE)).map((r) => r.article)
   const kept = []
   let chars = 0
@@ -217,7 +228,7 @@ export function scoreMapping(items, crosswalk) {
       .filter((r) => r.from.article === number && !NO_TARGET.includes(r.change))
       .flatMap((r) => r.to.map((t) => t.article)))].sort((a, b) => a - b)
     const got = proposal.error ? [] : (proposal.to ?? []).map((t) => t.article)
-    const ok = expected.length ? expected.includes(got[0]) : got.length === 0
+    const ok = !proposal.error && (expected.length ? expected.includes(got[0]) : got.length === 0)
     return { old_article, expected, got, ok }
   })
   const correct = rows.filter((r) => r.ok).length
