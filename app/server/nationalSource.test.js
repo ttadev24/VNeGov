@@ -21,10 +21,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
-import { get } from 'node:http'
+import { get, request } from 'node:http'
 import { sign } from 'node:crypto'
 import { readPackage, verifyPackage } from './package.js'
-import { readData } from './seed.js'
+import { articleId, readData } from './seed.js'
 import { createHash } from 'node:crypto'
 import { verifyChainSigned } from './trust.js'
 import { buildNationalSource, loadReleases, nationalServer } from './nationalSource.js'
@@ -207,4 +207,158 @@ test('the shipped releases build, including the national-only procedure 2.000635
   const refs = catalog['dcat:dataset'].map((d) => d['x:ref'])
   assert.ok(refs.includes('2.000635/quoc-gia@1.0.0'), refs.join(', '))
   assert.ok(refs.includes('2.000815/quoc-gia@1.0.0'), refs.join(', '))
+})
+
+// Release requests (M07 D11): an instance's publisher signs, the national source checks and adds the package in memory.
+const hcmSigner = { sign: (bytes) => sign('sha256', bytes, fx('nha-phat-hanh-hcm.key')).toString('base64'), chainPem: fx('nha-phat-hanh-hcm') + fx('tinh-hcm') }
+const foreignSigner = { sign: (bytes) => sign('sha256', bytes, fx('la-ngoai-cay.key')).toString('base64'), chainPem: fx('la-ngoai-cay') + fx('goc-la') }
+const dongNaiSigner = { sign: (bytes) => sign('sha256', bytes, fx('nha-phat-hanh-dong-nai.key')).toString('base64'), chainPem: fx('nha-phat-hanh-dong-nai') + fx('tinh-dong-nai') }
+const RELEASE_NOW = new Date('2026-11-10T03:00:00.000Z')
+const textOf = (id) => readData().laws.flatMap((l) => l.articles.map((a) => [articleId(l.slug, a), a.text])).find(([k]) => k === id)?.[1]
+const CLAUSE = 'Đối với việc đăng ký hộ tịch mà pháp luật về hộ tịch không quy định thời hạn giải quyết thì phải được giải quyết trong 24 giờ kể từ thời điểm nhận đủ hồ sơ hợp lệ.'
+const KEPT = ['nd-123-2015/dieu-3', 'nd-104-2022/dieu-14', 'tt-04-2020-btp/dieu-2', 'tt-281-2016-btc/dieu-4', 'tt-85-2019-btc/dieu-5']
+const LEGISLATION = [{ id: 'luat-ho-tich-2026/dieu-3', trich: CLAUSE }, ...KEPT.map((id) => ({ id, trich: textOf(id).slice(0, 300) }))]
+const NOTE = 'Trường hợp không quy định thời hạn thì giải quyết trong 24 giờ kể từ thời điểm nhận đủ hồ sơ hợp lệ.'
+const RELEASE = { code: '2.000635', version: '2.0.0', effectiveFrom: '2027-03-01', overrides: { legislation: LEGISLATION, 'x:processingTimeNote': NOTE }, request: { approvedBy: 'quantri.bo' } }
+let nonceCount = 0
+const nonce = () => `test-nonce-${String(++nonceCount).padStart(6, '0')}`
+const signed = (body = RELEASE, { by = hcmSigner, at = RELEASE_NOW } = {}) => import('./releaseRequest.js').then(({ signRelease }) => signRelease(body, { signer: by, now: () => at, nonce: nonce() }))
+
+async function releaseServer(t, { crl = { check: async () => ({ state: 'ok' }) }, publishers = ['hcm', 'dong-nai'] } = {}) {
+  const source = await buildNationalSource({
+    releases: loadReleases('data/national/releases.json'), readData, signer, publisher, now: () => RELEASE_NOW,
+    rootPems: [fx('goc')], crl, publishers,
+  })
+  const server = nationalServer(source)
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  const base = `http://127.0.0.1:${server.address().port}`
+  const post = ({ payload, headers }) => fetch(`${base}/releases`, { method: 'POST', headers, body: payload })
+  const served = async () => [
+    Buffer.from(await (await fetch(`${base}/packages/catalog.jsonld`)).arrayBuffer()).toString('base64'),
+    await (await fetch(`${base}/packages/catalog.jsonld.sig`)).text(),
+    [...source.archives.keys()].join(','),
+  ]
+  return { source, base, post, served }
+}
+
+test('a signed release of 2.000635 adds version 2.0.0 citing Điều 3 of Luật 2026 with the reviewed excerpt', async (t) => {
+  const { base, post } = await releaseServer(t)
+  const res = await post(await signed())
+  assert.equal(res.status, 201, await res.clone().text())
+  const answer = await res.json()
+  assert.deepEqual(Object.keys(answer).sort(), ['effectiveFrom', 'ref', 'sha256', 'version'])
+  assert.deepEqual([answer.ref, answer.version, answer.effectiveFrom], ['2.000635/quoc-gia@2.0.0', '2.0.0', '2027-03-01'])
+  const catalog = await (await fetch(`${base}/packages/catalog.jsonld`)).json()
+  const entry = catalog['dcat:dataset'].find((d) => d['x:ref'] === '2.000635/quoc-gia@2.0.0')
+  assert.ok(entry, 'the catalog lists the new release')
+  assert.equal(entry['x:sha256'], answer.sha256)
+  const tar = await fetch(`${base}/packages/${entry['dcat:distribution']['dcat:downloadURL']}`)
+  assert.equal(tar.status, 200)
+  const pkg = readPackage(Buffer.from(await tar.arrayBuffer()))
+  const noKey = () => { throw new Error('a chain-signed package needs no pinned key') }
+  assert.equal((await verifyPackage(pkg, { rootPems: [fx('goc')], trustedKey: noKey })).cn, 'Bộ Tư pháp (mô phỏng)', 'signed by the national key, not the caller')
+  assert.equal(pkg.manifest.hieu_luc_tu, '2027-03-01')
+  assert.equal(pkg.manifest.nha_phat_hanh, 'quoc-gia')
+  assert.equal(pkg.manifest.lop, 'quoc-gia')
+  const thuTuc = pkg.data['thu-tuc.yaml']
+  assert.deepEqual(thuTuc.legislation[0], { id: 'luat-ho-tich-2026/dieu-3', trich: CLAUSE })
+  assert.equal(thuTuc['x:processingTimeNote'], NOTE)
+  assert.equal(thuTuc.offers.price, 8000)
+  const sig = await (await fetch(`${base}/packages/catalog.jsonld.sig`)).json()
+  const bytes = Buffer.from(await (await fetch(`${base}/packages/catalog.jsonld`)).arrayBuffer())
+  verifyChainSigned({ bytes, signature: sig.signature, chainPem: sig.chain, publisherId: 'quoc-gia', rootPems: [fx('goc')], what: 'Danh mục' })
+  assert.ok(catalog['dcterms:modified'] > '2026-11-09T17:00:00.000Z', 'a newer modified date, so an instance never takes the old catalog for this one')
+})
+
+test('every refused release leaves the served catalog and the packages byte for byte as they were', async (t) => {
+  const crlState = { state: 'ok' }
+  const { post, served, base } = await releaseServer(t, { crl: { check: async () => crlState } })
+  const before = await served()
+  const minus = (min) => new Date(RELEASE_NOW.getTime() + min * 60_000)
+  const replay = await signed()
+  assert.equal((await post(replay)).status, 201)
+  const afterValid = await served()
+  const altered = await signed({ ...RELEASE, version: '3.0.0' })
+  altered.payload = altered.payload.replace('"3.0.0"', '"4.0.0"')
+  const over = (overrides) => ({ ...RELEASE, version: '3.0.0', overrides: { ...RELEASE.overrides, ...overrides } })
+  const cases = [
+    ['at 6 minutes old', await signed({ ...RELEASE, version: '3.0.0' }, { at: minus(-6) }), 400, /quá cũ/],
+    ['at 6 minutes ahead', await signed({ ...RELEASE, version: '3.0.0' }, { at: minus(6) }), 400, /quá cũ/],
+    ['replayed nonce', replay, 409, /đã được gửi trước đó/],
+    ['unknown chain', await signed({ ...RELEASE, version: '3.0.0' }, { by: foreignSigner }), 401, /Chữ ký/],
+    ['altered by one byte', altered, 401, /Chữ ký/],
+    ['lower version', await signed({ ...RELEASE, version: '1.5.0' }), 409, /lớn hơn bản mới nhất 2\.0\.0/],
+    ['equal version', await signed(), 409, /lớn hơn bản mới nhất 2\.0\.0/],
+    ['unknown override key', await signed({ ...RELEASE, version: '3.0.0', overrides: { processingTime: 'PT4H' } }), 400, /processingTime/],
+    ['caller sets the publisher', await signed({ ...RELEASE, version: '3.0.0', overrides: { nha_phat_hanh: 'hcm' } }), 400, /nha_phat_hanh/],
+    ['fabricated excerpt', await signed(over({ legislation: [{ id: 'luat-ho-tich-2026/dieu-3', trich: 'giải quyết trong 2 giờ' }, ...LEGISLATION.slice(1)] })), 422, /nguyên văn/],
+    ['unknown article', await signed(over({ legislation: [{ id: 'luat-ho-tich-2026/dieu-999', trich: CLAUSE }, ...LEGISLATION.slice(1)] })), 422, /không có trong kho luật/],
+    ['old law ended before the date', await signed(over({ legislation: [...LEGISLATION, { id: 'luat-ho-tich-2014/dieu-5', trich: textOf('luat-ho-tich-2014/dieu-5').slice(0, 80) }] })), 422, /luat-ho-tich-2014.*2027-03-01/],
+    ['date before the new law', await signed({ ...over({}), effectiveFrom: '2027-02-01' }), 422, /luat-ho-tich-2026/],
+    ['bad date', await signed({ ...over({}), effectiveFrom: '2027-02-30' }), 400, /effectiveFrom/],
+    ['number not in the citations', await signed(over({ 'x:processingTimeNote': 'Giải quyết trong 48 giờ.' })), 422, /48 giờ/],
+    ['note too long', await signed(over({ 'offers.description': 'x'.repeat(2001) })), 400, /2000/],
+    ['unknown code', await signed({ ...RELEASE, code: '1.000894' }), 404, /chưa có gói quốc gia/],
+    ['unknown top-level key', await signed({ ...RELEASE, version: '3.0.0', layer: 'tinh' }).then((s) => {
+      const payload = JSON.stringify({ ...JSON.parse(s.payload), layer: 'tinh' })
+      return { payload, headers: { ...s.headers, 'X-Signature': hcmSigner.sign(Buffer.from(payload)) } }
+    }), 400, /layer/],
+  ]
+  for (const [what, request, status, error] of cases) {
+    const res = await post(request)
+    assert.equal(res.status, status, `${what}: ${await res.clone().text()}`)
+    assert.match((await res.json()).error, error, what)
+    assert.deepEqual(await served(), afterValid, what)
+  }
+  assert.notDeepEqual(afterValid, before)
+
+  // Checked against a fresh source so the nonce of a first attempt is not the reason.
+  const listed = await releaseServer(t, { publishers: ['dong-nai'], crl: { check: async () => crlState } })
+  const fresh = await listed.served()
+  for (const [what, state, by, status, error] of [['publisher not in the list', 'ok', hcmSigner, 403, /không được phép/], ['revocation unknown', 'unknown', dongNaiSigner, 403, /thu hồi/], ['revoked', 'revoked', dongNaiSigner, 403, /thu hồi/]]) {
+    crlState.state = state
+    const res = await listed.post(await signed(RELEASE, { by }))
+    assert.equal(res.status, status, what)
+    assert.match((await res.json()).error, error, what)
+    assert.deepEqual(await listed.served(), fresh, what)
+  }
+
+  crlState.state = 'ok'
+  const big = await signed({ ...RELEASE, version: '3.0.0', overrides: { ...RELEASE.overrides, pad: 'x'.repeat(70_000) } })
+  const tooBig = await post(big)
+  assert.equal(tooBig.status, 413)
+  const chunked = await new Promise((resolve, reject) => {
+    const req = request(`${base}/releases`, { method: 'POST', headers: { ...big.headers } }, (res) => { res.resume(); resolve(res.statusCode) })
+    req.on('error', (e) => (e.code === 'ECONNRESET' || e.code === 'EPIPE' ? resolve('reset') : reject(e)))
+    for (let i = 0; i < 8; i++) req.write('x'.repeat(10_000))
+    req.end()
+  })
+  assert.ok(chunked === 413 || chunked === 'reset', String(chunked))
+  const plain = await signed({ ...RELEASE, version: '3.0.0' })
+  const wrongType = await post({ ...plain, headers: { ...plain.headers, 'Content-Type': 'text/plain' } })
+  assert.equal(wrongType.status, 415)
+  assert.equal((await post(plain)).status, 201, 'the nonce of the refused content type was not used up')
+  assert.equal((await fetch(`${base}/releases`)).status, 405)
+})
+
+test('two valid requests for the same version at once give one release', async (t) => {
+  const { post } = await releaseServer(t)
+  const statuses = await Promise.all([post(await signed()), post(await signed())]).then((all) => all.map((r) => r.status).sort())
+  assert.deepEqual(statuses, [201, 409])
+})
+
+test('a release builds on the newest release of its code, and only its listed keys change', async (t) => {
+  const { post, base } = await releaseServer(t)
+  assert.equal((await post(await signed())).status, 201)
+  const desc = 'Thông tư 281/2016/TT-BTC Điều 4 quy định mức phí 8.000 đồng/bản sao trích lục.'
+  const res = await post(await signed({ ...RELEASE, version: '3.0.0', overrides: { 'offers.description': desc } }))
+  assert.equal(res.status, 201, await res.clone().text())
+  const tar = await fetch(`${base}/packages/2.000635-quoc-gia-3.0.0.tar.gz`)
+  const thuTuc = readPackage(Buffer.from(await tar.arrayBuffer())).data['thu-tuc.yaml']
+  assert.deepEqual(thuTuc.offers, { ...thuTuc.offers, description: desc, price: 8000 })
+  assert.equal(thuTuc['x:processingTimeNote'], NOTE)
+  assert.deepEqual(thuTuc.legislation[0], { id: 'luat-ho-tich-2026/dieu-3', trich: CLAUSE })
+  assert.equal('offers.description' in thuTuc, false)
 })

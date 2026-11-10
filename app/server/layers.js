@@ -157,13 +157,17 @@ export function compose(national, province) {
   return { service, excerpts: cites.map((c) => ({ id: c.id, trich: c.trich })) }
 }
 
-// Mỗi mã căn cứ thành { id, trich } với trích lấy từ kho luật; mã không có trong kho vào errors.
-function citationsOf(ids, articles, errors) {
+// Mỗi căn cứ thành { id, trich }: mã trần lấy trích từ kho luật; { id, trich } do người duyệt chọn (M07 D12) giữ trích đó
+// khi nó là nguyên văn của Điều. Mã không có trong kho hay trích không nguyên văn vào errors.
+function citationsOf(entries, articles, errors) {
   const text = new Map(articles.map((a) => [a.id, a.text]))
   const cites = []
-  for (const id of ids) {
-    if (text.has(id)) cites.push({ id, trich: excerptOf(text.get(id)) })
-    else errors.push(`Căn cứ ${id} không có trong kho luật`)
+  for (const entry of entries) {
+    const id = typeof entry === 'string' ? entry : entry?.id
+    if (!text.has(id)) errors.push(`Căn cứ ${id} không có trong kho luật`)
+    else if (typeof entry === 'string') cites.push({ id, trich: excerptOf(text.get(id)) })
+    else if (typeof entry.trich === 'string' && entry.trich && text.get(id).includes(entry.trich)) cites.push({ id, trich: entry.trich })
+    else errors.push(`Căn cứ ${id}: đoạn trích không phải nguyên văn của Điều trong kho luật`)
   }
   return cites
 }

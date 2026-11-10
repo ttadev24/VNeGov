@@ -100,6 +100,14 @@ test('aiDraft: a mapping that throws still inserts its line, with an error and n
   assert.equal(typeof inserted[1].proposal.error, 'string')
 })
 
+test('aiDraft logs the kind of fault of a mapping that throws, never its message', async () => {
+  const logged = []
+  const log = { error: (obj, msg) => logged.push([obj, msg]) }
+  const map = async () => { throw new TypeError('model said: <<<secret quote>>>') }
+  await aiDraft({ articles: [{ id: 'l/dieu-5' }], map, insert: async () => {}, model: 'm', log })
+  assert.deepEqual(logged, [[{ article: 'l/dieu-5', cause: 'TypeError' }, 'law mapping failed']])
+})
+
 test('aiDraft stops at the first line it cannot store, so resume can continue from there', async () => {
   const mapped = []
   const map = async (article) => { mapped.push(article.id); return { source: 'ai', to: [] } }

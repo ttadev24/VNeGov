@@ -54,6 +54,7 @@ const BO_ROUTES = [
   'POST /api/law-updates/:id/items/:old/decision',
   'PUT /api/law-updates/:id/notes/:code',
   'POST /api/law-updates/:id/approve',
+  'POST /api/law-updates/:id/publish',
 ]
 
 // Same as app/web/lib/roles.test.js: change both together.

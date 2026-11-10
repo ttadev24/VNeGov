@@ -26,7 +26,9 @@ import { buildItems, checkNote, decide, proposalFromCrosswalk, resultingLegislat
 import { MODEL, mapArticle, scoreMapping } from '../lawMapping.js'
 import { aiDraft, createJobs } from '../lawUpdateJobs.js'
 import { lawInForce } from '../lawTime.js'
-import { parseRef } from '../package.js'
+import { excerptOf } from '../layers.js'
+import { NATIONAL, compareVersions, formatRef, parseRef } from '../package.js'
+import { signRelease } from '../releaseRequest.js'
 import { cachedPackages } from '../sources.js'
 
 const LAW_SLUG = /^[a-z0-9-]{1,80}$/
@@ -43,6 +45,12 @@ const NOTE_COLUMNS = 'id,update_id,code,note_old,note_final,desc_old,desc_final,
 const NOT_FOUND = 'Không tìm thấy bản cập nhật'
 const APPROVED = 'Bản cập nhật đã duyệt: không sửa được nữa'
 const LOST_RACE = 'Dòng này vừa được người khác quyết định; hãy tải lại rồi quyết định lại'
+const NOT_CONNECTED = 'Instance này chưa nối Nguồn quốc gia để phát hành'
+const LOCAL = 'Thủ tục do tỉnh quản lý: tỉnh tự cập nhật trong Xưởng'
+const PUBLISH_TIMEOUT_MS = 10_000
+// The national source answers with a few short fields; anything longer is not read.
+const MAX_ANSWER = 16_384
+const MAX_ANSWER_ERROR = 500
 const enc = encodeURIComponent
 const inList = (values) => enc(`(${values.map((v) => `"${v}"`).join(',')})`)
 const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -136,10 +144,56 @@ function noteCheck({ note, jsonld, update, items, articles, laws }) {
 const PROBLEM = { amount: 'số tiền', time: 'thời hạn', price: 'lệ phí', verification: 'thời hạn xác minh', unresolved: 'căn cứ chưa quyết định', 'article-missing': 'điều luật không có trên instance', 'law-not-in-force': 'luật không còn hiệu lực vào ngày áp dụng' }
 const problemText = (p) => (p.kind === 'missing' ? p.value : `${PROBLEM[p.kind] ?? p.kind} ${p.value}`)
 
+// The configured address when it is an http(s) URL, else null: a value that does not parse is no source.
+function sourceUrl(value) {
+  if (typeof value !== 'string' || !value) return null
+  try {
+    const url = new URL(value)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? value.replace(/\/+$/, '') : null
+  } catch {
+    return null
+  }
+}
+
+// D12: the next major of the newest national version this instance knows, from what it holds and what the sources list.
+function nextMajor(code, packages, entries) {
+  const versions = [...packages, ...entries].filter((p) => p.code === code && p.layer === 'quoc-gia' && /^\d+\.\d+\.\d+$/.test(p.version ?? '')).map((p) => p.version)
+  const newest = versions.toSorted(compareVersions).at(-1)
+  return newest ? `${Number(newest.split('.')[0]) + 1}.0.0` : null
+}
+
+// The answer is another service's data: at most MAX_ANSWER bytes are read, and a body that does not parse is no answer.
+async function answerOf(res) {
+  if (Number(res.headers.get('content-length')) > MAX_ANSWER) {
+    await res.body?.cancel()
+    return null
+  }
+  const parts = []
+  let size = 0
+  if (res.body) {
+    for await (const chunk of res.body) {
+      size += chunk.length
+      if (size > MAX_ANSWER) return null
+      parts.push(chunk)
+    }
+  }
+  try {
+    return JSON.parse(Buffer.concat(parts).toString('utf8'))
+  } catch {
+    return null
+  }
+}
+
 export default async function lawUpdateRoutes(app, opts) {
   const { gw, bffToken, evidence, sources, chat, now = () => new Date() } = opts
   const jobs = opts.lawUpdateJobs ?? createJobs({ log: app.log })
-  const caps = opts.lawUpdateCaps ?? (async () => ({ nationalSource: false }))
+  const doFetch = opts.fetch ?? fetch
+  const pki = opts.pki ?? (() => null)
+  // Read on every call, like packageStore: the address is configuration, not state of this module.
+  const nationalUrl = () => sourceUrl(opts.nationalSourceUrl ?? process.env.NATIONAL_SOURCE_URL)
+  // R4: the page offers «Phát hành» only when a release can be signed and sent; no address or key leaves this check.
+  const connected = () => Boolean(nationalUrl() && pki()?.signer)
+  const caps = opts.lawUpdateCaps ?? (async () => ({ nationalSource: connected() }))
   const at = () => now().toISOString()
 
   // { code: { status } }: the newest update of this pair of laws that lists the code among its procedures.
@@ -158,8 +212,10 @@ export default async function lawUpdateRoutes(app, opts) {
   }
   const latestUpdates = opts.latestUpdates ?? gatewayLatest
 
-  // shortcut: one lock per update in this process, so two writes on one update never interleave here; the conditional
-  // PATCHes below still refuse a write from a second BFF process. Move the read-modify-write into SQL if the BFF scales out.
+  // shortcut: one lock per update in this process, so two writes on one update never interleave here. Across BFF processes
+  // only part is guarded: a decision and a note edit are refused when their trail grew meanwhile (sameLength), and approve
+  // and publish only move the status they read; nothing stops a second process deciding a line of an update another one
+  // has just approved. Move the read-modify-write into SQL if the BFF scales out.
   const locks = new Map()
   const locked = (id, fn) => {
     const before = locks.get(id) ?? Promise.resolve()
@@ -184,7 +240,7 @@ export default async function lawUpdateRoutes(app, opts) {
     }
     const entries = catalogs.filter((s) => s.enabled).flatMap((s) => cachedPackages(s).map(catalogEntry).filter(Boolean))
     const impact = lawImpact({ fromLaw: from, toLaw: to, crosswalk: evidence.crosswalk, services, packages, catalogs: entries, updates })
-    return { impact, laws, services, packages }
+    return { impact, laws, services, packages, entries }
   }
 
   const readArticles = (svc, update, ids = []) => {
@@ -240,6 +296,7 @@ export default async function lawUpdateRoutes(app, opts) {
       map,
       insert: async (line) => insertRows(await bffToken(), 'law_update_items', items([line]), 'update_id,old_article'),
       model: update.model ?? MODEL,
+      log: app.log,
     }))
   }
 
@@ -299,8 +356,10 @@ export default async function lawUpdateRoutes(app, opts) {
     const id = randomUUID()
     const draft = { id, from_law: from, to_law: to, source: body.source, model: body.source === 'ai' ? MODEL : null, created_by: req.user.username }
     const { impact, laws, cited, notes } = await draftParts(svc, draft)
-    // D9: the update applies from the day the new law takes effect, never earlier.
-    const update = { ...draft, effective_from: laws.find((l) => l.slug === to).effective_from }
+    // D9: the update applies from the day the new law takes effect, never earlier. A law without that day fails closed.
+    const effectiveFrom = laws.find((l) => l.slug === to).effective_from
+    if (typeof effectiveFrom !== 'string' || !effectiveFrom) throw new HttpError(409, `Luật ${to} chưa có ngày hiệu lực: chưa soạn được bản cập nhật`)
+    const update = { ...draft, effective_from: effectiveFrom }
     if (!cited.length) throw new HttpError(409, `Không có thủ tục nào trích ${from}`)
     const articles = await readArticles(svc, update)
     // Built before anything is written, so a missing crosswalk refuses the draft instead of leaving it empty.
@@ -439,5 +498,103 @@ export default async function lawUpdateRoutes(app, opts) {
     })
     if (!rows?.length) throw new HttpError(409, APPROVED)
     return { id: update.id, status: 'da-duyet', approved_by: req.user.username, approved_at: approvedAt }
+  }))
+
+  // One signed request to the national source; its answer is untrusted, so only a ref for exactly what was sent counts.
+  async function sendRelease(url, signed, { code, version }) {
+    let res
+    try {
+      res = await doFetch(`${url}/releases`, {
+        method: 'POST', headers: signed.headers, body: signed.payload, redirect: 'error', signal: AbortSignal.timeout(PUBLISH_TIMEOUT_MS),
+      })
+    } catch (err) {
+      app.log.warn({ code, cause: err?.name }, 'national source unreachable')
+      return { error: 'Không gọi được Nguồn quốc gia' }
+    }
+    let answer = null
+    try {
+      answer = await answerOf(res)
+    } catch (err) {
+      app.log.warn({ code, cause: err?.name }, 'national source answer unreadable')
+    }
+    const ref = formatRef(code, NATIONAL.id, version)
+    if (res.status === 201) {
+      return answer?.ref === ref && answer?.version === version ? { ref } : { error: 'Nguồn quốc gia trả kết quả không đúng thủ tục hay phiên bản đã gửi' }
+    }
+    const said = typeof answer?.error === 'string' && answer.error && answer.error.length <= MAX_ANSWER_ERROR ? answer.error : null
+    return { error: said ?? `Nguồn quốc gia trả mã HTTP ${res.status}` }
+  }
+
+  // D11, D16, D18: each national procedure of an approved update is sent as a release; the province's own are listed only.
+  app.post('/api/law-updates/:id/publish', { ...boOnly, config: limited(10) }, async (req) => locked(req.params.id, async () => {
+    const url = nationalUrl()
+    const signer = pki()?.signer
+    if (!url || !signer) throw new HttpError(409, NOT_CONNECTED)
+    const svc = await bffToken()
+    const update = await readUpdate(svc, req.params.id)
+    if (update.status === 'nhap') throw new HttpError(409, 'Bản cập nhật chưa được duyệt nên chưa phát hành được')
+    if (update.status !== 'da-duyet') throw new HttpError(409, 'Bản cập nhật đã phát hành xong')
+    const [rawItems, notes, { laws, services, packages, entries }] = await Promise.all([
+      readItems(svc, update.id), readNotes(svc, update.id), readImpact(svc, update.from_law, update.to_law, { withService: true }),
+    ])
+    const items = sortItems(rawItems)
+    const jsonlds = new Map(notes.map((n) => [n.code, procedureData(n.code, services, packages)]))
+    const cited = [...jsonlds.values()].flatMap((j) => (Array.isArray(j?.legislation) ? j.legislation : []))
+      .map((e) => (typeof e === 'string' ? e : e?.id)).filter((id) => typeof id === 'string' && id.includes('/'))
+    const articles = await readArticles(svc, update, cited)
+    const textOf = new Map(articles.map((a) => [a.id, a.text]))
+    const published = Array.isArray(update.published) ? [...update.published] : []
+    const results = []
+    let open = 0
+    for (const note of notes) {
+      const { code } = note
+      const done = published.find((p) => p.code === code && typeof p.ref === 'string')
+      if (done) {
+        results.push({ code, ref: done.ref, version: done.version })
+        continue
+      }
+      // A retry sends the version of the first attempt: if that one did land, the source refuses it rather than release twice.
+      const version = published.findLast((p) => p.code === code)?.version ?? nextMajor(code, packages, entries)
+      if (!version) {
+        results.push({ code, local: true, message: LOCAL })
+        continue
+      }
+      open++
+      const record = (outcome) => {
+        const entry = { code, ...outcome, version, at: at(), by: req.user.username }
+        published.push(entry)
+        results.push(entry)
+      }
+      // Checked again here, not taken from approval: the national source refuses the same things, this only saves the call.
+      const check = noteCheck({ note, jsonld: jsonlds.get(code), update, items, articles, laws })
+      const legislation = check.legislation.map((c) => ({ id: c.id, trich: c.trich ?? (textOf.has(c.id) ? excerptOf(textOf.get(c.id)) : null) }))
+      if (!check.ok || legislation.some((c) => !c.trich)) {
+        record({ error: `Chưa qua kiểm: ${check.problems.map(problemText).join(', ') || 'căn cứ thiếu đoạn trích'}` })
+        continue
+      }
+      const overrides = { legislation }
+      const noteText = note.note_final ?? note.note_old
+      const descText = note.desc_final ?? note.desc_old
+      if (typeof noteText === 'string') overrides['x:processingTimeNote'] = noteText
+      if (typeof descText === 'string') overrides['offers.description'] = descText
+      const body = { code, version, effectiveFrom: update.effective_from, overrides, request: { approvedBy: update.approved_by } }
+      let signed
+      try {
+        signed = await signRelease(body, { signer, now })
+      } catch (err) {
+        app.log.error({ code, cause: err?.name }, 'release request could not be signed')
+        record({ error: 'Instance chưa ký được yêu cầu phát hành' })
+        continue
+      }
+      const outcome = await sendRelease(url, signed, { code, version })
+      record(outcome)
+      if (outcome.ref) open--
+    }
+    const status = open === 0 ? 'da-phat-hanh' : 'da-duyet'
+    const rows = await gw(svc, `/data/law_updates?id=eq.${enc(update.id)}&status=eq.da-duyet`, {
+      method: 'PATCH', prefer: 'return=representation', body: { published, status },
+    })
+    if (!rows?.length) throw new HttpError(409, 'Bản cập nhật vừa đổi trạng thái; hãy tải lại')
+    return { id: update.id, status, published, results }
   }))
 }

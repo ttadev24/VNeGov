@@ -25,6 +25,12 @@ import { HttpError } from '../forms.js'
 import { BO_ONLY } from '../designer.js'
 import { articleId, readData } from '../seed.js'
 import { BUSY, createJobs } from '../lawUpdateJobs.js'
+import { once } from 'node:events'
+import { readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { sign } from 'node:crypto'
+import { buildNationalSource, loadReleases } from '../nationalSource.js'
+import { readPackage } from '../package.js'
 
 const FROM = 'luat-ho-tich-2014'
 const TO = 'luat-ho-tich-2026'
@@ -114,7 +120,7 @@ const KEEP = 'Tôn trọng và bảo đảm quyền nhân thân của cá nhân.
 const toolCall = (args) => ({ role: 'assistant', content: '', tool_calls: [{ id: 'c', type: 'function', function: { name: 'ghep', arguments: JSON.stringify(args) } }] })
 const oldNumberOf = (messages) => Number(/ĐIỀU LUẬT CŨ:\n<<<\nĐiều (\d+)\./.exec(messages[1].content)[1])
 
-async function start(t, { db = tables(), roles = ['designer-bo'], username = 'quantri.bo', chat, jobs, gw, caps, latestUpdates } = {}) {
+async function start(t, { db = tables(), roles = ['designer-bo'], username = 'quantri.bo', chat, jobs, gw, caps, latestUpdates, nationalSourceUrl, fetch, pki } = {}) {
   const app = await buildApp({
     logger: false,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username, roles, token: 'user' } },
@@ -124,6 +130,9 @@ async function start(t, { db = tables(), roles = ['designer-bo'], username = 'qu
     lawUpdateJobs: jobs,
     lawUpdateCaps: caps,
     latestUpdates,
+    nationalSourceUrl,
+    fetch,
+    pki,
     now: NOW,
   })
   t.after(() => app.close())
@@ -452,4 +461,159 @@ test('a national procedure known only from a source catalog fails its check clos
   const res = await call('POST', `/api/law-updates/${id}/approve`)
   assert.equal(res.statusCode, 409)
   assert.ok(res.json().errors.includes('Thủ tục 9.000001: Instance này không có dữ liệu của thủ tục'), res.body)
+})
+
+test('a draft of a new law without a start date is refused before anything is written', async (t) => {
+  const db = tables()
+  db.laws.find((l) => l.slug === TO).effective_from = null
+  const { call } = await start(t, { db })
+  const res = await create(call)
+  assert.equal(res.statusCode, 409)
+  assert.match(res.json().message, /chưa có ngày hiệu lực/)
+  assert.deepEqual([db.law_updates.length, db.law_update_items.length, db.law_update_notes.length], [0, 0, 0])
+})
+
+// Publishing (M07 D11, D16): the instance signs one release request per national procedure and records each answer.
+const fxPki = (name) => readFileSync(new URL(`../fixtures/pki/${name}.pem`, import.meta.url), 'utf8')
+const HCM_SIGNER = { sign: (bytes) => sign('sha256', bytes, fxPki('nha-phat-hanh-hcm.key')).toString('base64'), chainPem: fxPki('nha-phat-hanh-hcm') + fxPki('tinh-hcm') }
+const BO_SIGNER = { sign: (bytes) => sign('sha256', bytes, fxPki('bo.key')).toString('base64'), chainPem: fxPki('bo') }
+const URL_NATIONAL = 'http://quoc-gia.test:8000'
+const NOT_CONNECTED = 'Instance này chưa nối Nguồn quốc gia để phát hành'
+const NOTE_24H = 'Trường hợp không quy định thời hạn thì giải quyết trong 24 giờ kể từ thời điểm nhận đủ hồ sơ hợp lệ.'
+const publishUrl = (id) => `/api/law-updates/${id}/publish`
+
+// The national source of nationalSource.js itself, reached through a fake fetch: the request is checked by the real rules.
+async function realNational() {
+  const source = await buildNationalSource({
+    releases: loadReleases('data/national/releases.json'), readData, signer: BO_SIGNER, publisher: { id: 'quoc-gia', name: 'Bộ Tư pháp (mô phỏng)' },
+    now: NOW, rootPems: [fxPki('goc')], crl: { check: async () => ({ state: 'ok' }) }, publishers: ['hcm'],
+  })
+  const calls = []
+  const fetch = async (url, init) => {
+    calls.push({ url, init })
+    const { status, body } = await source.release(Buffer.from(init.body), init.headers)
+    return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+  }
+  return { source, calls, fetch }
+}
+
+async function approved(t, options = {}) {
+  const ctx = await start(t, { nationalSourceUrl: URL_NATIONAL, pki: () => ({ signer: HCM_SIGNER, rootPems: [fxPki('goc')] }), ...options })
+  const { id } = (await create(ctx.call)).json()
+  await decideAll(ctx.call, id)
+  assert.equal((await ctx.call('PUT', `/api/law-updates/${id}/notes/2.000635`, { note_final: NOTE_24H })).statusCode, 200)
+  assert.equal((await ctx.call('POST', `/api/law-updates/${id}/approve`)).statusCode, 200)
+  return { ...ctx, id }
+}
+
+test('publish sends a signed release that the national source accepts, records it and marks the update released', async (t) => {
+  const national = await realNational()
+  const { call, db, id } = await approved(t, { fetch: national.fetch })
+  const res = await call('POST', publishUrl(id))
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(national.calls.length, 1)
+  const { url, init } = national.calls[0]
+  assert.equal(url, `${URL_NATIONAL}/releases`)
+  assert.equal(init.redirect, 'error')
+  assert.ok(init.signal, 'the call has a timeout')
+  const sent = JSON.parse(init.body)
+  assert.deepEqual([sent.code, sent.version, sent.effectiveFrom, sent.request.approvedBy], ['2.000635', '2.0.0', '2027-03-01', 'quantri.bo'])
+  assert.equal(sent.overrides['x:processingTimeNote'], NOTE_24H)
+  assert.ok(sent.overrides.legislation.every((c) => typeof c.trich === 'string' && c.trich.length > 0), 'every citation carries its excerpt')
+  const row = db.law_updates[0]
+  assert.equal(row.status, 'da-phat-hanh')
+  assert.deepEqual(row.published, [{ code: '2.000635', ref: '2.000635/quoc-gia@2.0.0', version: '2.0.0', at: NOW().toISOString(), by: 'quantri.bo' }])
+  const body = res.json()
+  assert.equal(body.status, 'da-phat-hanh')
+  assert.deepEqual(body.results.filter((r) => r.local).map((r) => [r.code, r.message]), [['1.000894', 'Thủ tục do tỉnh quản lý: tỉnh tự cập nhật trong Xưởng'], ['1.001193', 'Thủ tục do tỉnh quản lý: tỉnh tự cập nhật trong Xưởng']])
+  const pkg = readPackage(national.source.archives.get('2.000635-quoc-gia-2.0.0.tar.gz'))
+  assert.ok(pkg.data['thu-tuc.yaml'].legislation.some((c) => c.id === `${TO}/dieu-3`))
+  assert.equal(pkg.manifest.hieu_luc_tu, '2027-03-01')
+  // Released: nothing more to send, and no second call.
+  assert.equal((await call('POST', publishUrl(id))).statusCode, 409)
+  assert.equal(national.calls.length, 1)
+})
+
+test('a refusal of the national source is recorded, the update stays approved, and a second call retries the same version', async (t) => {
+  const answers = [
+    () => new Response(JSON.stringify({ error: 'Số trong lời ghi chú không có trong căn cứ: thời hạn 15 giờ' }), { status: 422 }),
+    () => new Response('<html>not json</html>', { status: 502 }),
+    () => new Response(JSON.stringify({ ref: '9.999999/quoc-gia@2.0.0', version: '2.0.0' }), { status: 201 }),
+    () => new Response(JSON.stringify({ ref: '2.000635/quoc-gia@2.0.0', version: '2.0.0', effectiveFrom: '2027-03-01', sha256: 'x' }), { status: 201 }),
+  ]
+  const versions = []
+  const fetch = async (_url, init) => {
+    versions.push(JSON.parse(init.body).version)
+    return answers[versions.length - 1]()
+  }
+  const { call, db, id } = await approved(t, { fetch })
+  const first = await call('POST', publishUrl(id))
+  assert.equal(first.statusCode, 200, first.body)
+  assert.equal(db.law_updates[0].status, 'da-duyet')
+  assert.deepEqual(db.law_updates[0].published, [{ code: '2.000635', error: 'Số trong lời ghi chú không có trong căn cứ: thời hạn 15 giờ', version: '2.0.0', at: NOW().toISOString(), by: 'quantri.bo' }])
+  await call('POST', publishUrl(id))
+  await call('POST', publishUrl(id))
+  assert.deepEqual(db.law_updates[0].published.slice(1).map((p) => p.error), ['Nguồn quốc gia trả mã HTTP 502', 'Nguồn quốc gia trả kết quả không đúng thủ tục hay phiên bản đã gửi'])
+  assert.equal(db.law_updates[0].status, 'da-duyet')
+  const last = await call('POST', publishUrl(id))
+  assert.equal(last.statusCode, 200)
+  assert.deepEqual(versions, ['2.0.0', '2.0.0', '2.0.0', '2.0.0'])
+  assert.equal(db.law_updates[0].status, 'da-phat-hanh')
+  assert.equal(db.law_updates[0].published.at(-1).ref, '2.000635/quoc-gia@2.0.0')
+
+  // A procedure already released is skipped: with the status put back, a call sends nothing and only closes the update.
+  db.law_updates[0].status = 'da-duyet'
+  const again = await call('POST', publishUrl(id))
+  assert.equal(again.statusCode, 200)
+  assert.equal(versions.length, 4)
+  assert.equal(db.law_updates[0].status, 'da-phat-hanh')
+})
+
+test('publish answers 409 without a national source or a signer, and for an update not approved; the Sở gets 403', async (t) => {
+  const db = tables()
+  const calls = []
+  const fetch = async () => { calls.push(1); return new Response('{}', { status: 500 }) }
+  const bo = await start(t, { db, fetch, nationalSourceUrl: URL_NATIONAL, pki: () => ({ signer: HCM_SIGNER }) })
+  const { id } = (await create(bo.call)).json()
+  const draft = await bo.call('POST', publishUrl(id))
+  assert.equal(draft.statusCode, 409)
+  assert.match(draft.json().message, /chưa được duyệt/)
+  for (const options of [{ nationalSourceUrl: '' }, { nationalSourceUrl: URL_NATIONAL, pki: () => null }, { nationalSourceUrl: 'ftp://quoc-gia' }]) {
+    const other = await start(t, { db, fetch, pki: () => ({ signer: HCM_SIGNER }), ...options })
+    const res = await other.call('POST', publishUrl(id))
+    assert.equal(res.statusCode, 409, JSON.stringify(options))
+    assert.equal(res.json().message, NOT_CONNECTED)
+    assert.deepEqual((await other.call('GET', `/api/law-updates/${id}`)).json().caps, { nationalSource: false })
+  }
+  assert.deepEqual((await bo.call('GET', `/api/law-updates/${id}`)).json().caps, { nationalSource: true })
+  const so = await start(t, { db, roles: ['designer'], username: 'quantri.so', fetch, nationalSourceUrl: URL_NATIONAL, pki: () => ({ signer: HCM_SIGNER }) })
+  const res = await so.call('POST', publishUrl(id))
+  assert.equal(res.statusCode, 403)
+  assert.equal(res.json().message, BO_ONLY)
+  assert.equal(calls.length, 0)
+})
+
+test('publish does not follow a redirect and caps the answer it reads', async (t) => {
+  let followed = 0
+  const elsewhere = createServer((_req, res) => { followed++; res.writeHead(201, { 'content-type': 'application/json' }).end('{}') })
+  elsewhere.listen(0, '127.0.0.1')
+  await once(elsewhere, 'listening')
+  t.after(() => elsewhere.close())
+  let mode = 'redirect'
+  const national = createServer((req, res) => {
+    req.resume()
+    if (mode === 'redirect') return res.writeHead(307, { location: `http://127.0.0.1:${elsewhere.address().port}/releases` }).end()
+    return res.writeHead(422, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'x'.repeat(100_000) }))
+  })
+  national.listen(0, '127.0.0.1')
+  await once(national, 'listening')
+  t.after(() => national.close())
+  const { call, db, id } = await approved(t, { nationalSourceUrl: `http://127.0.0.1:${national.address().port}` })
+  assert.equal((await call('POST', publishUrl(id))).statusCode, 200)
+  assert.equal(followed, 0)
+  assert.equal(db.law_updates[0].published[0].error, 'Không gọi được Nguồn quốc gia')
+  mode = 'big'
+  assert.equal((await call('POST', publishUrl(id))).statusCode, 200)
+  assert.equal(db.law_updates[0].published[1].error, 'Nguồn quốc gia trả mã HTTP 422')
+  assert.equal(db.law_updates[0].status, 'da-duyet')
 })

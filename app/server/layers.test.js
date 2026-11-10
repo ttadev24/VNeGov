@@ -240,6 +240,15 @@ test('nationalFiles writes the verification deadline into thu-tuc.yaml, after th
   assert.ok(yaml.indexOf('x:processingTimeNote') < yaml.indexOf('x:verificationTime') && yaml.indexOf('x:verificationTime') < yaml.indexOf('documentsRequired'))
   assert.equal('x:verificationTime' in parse(nationalFiles(base, ARTICLES).get('thu-tuc.yaml').toString()), false)
 })
+test('nationalFiles keeps a reviewed excerpt that is verbatim and refuses one that is not', () => {
+  const reviewed = { ...base, legislation: [{ id: 'nd-23-2015/dieu-5', trich: 'nội dung dài' }, 'nq-1/dieu-1'] }
+  const cites = parse(nationalFiles(reviewed, ARTICLES).get('thu-tuc.yaml').toString()).legislation
+  assert.deepEqual(cites, [{ id: 'nd-23-2015/dieu-5', trich: 'nội dung dài' }, { id: 'nq-1/dieu-1', trich: 'Điều 1 của nghị quyết' }])
+  for (const trich of ['nội dung  dài', '', undefined]) {
+    assert.throws(() => nationalFiles({ ...base, legislation: [{ id: 'nd-23-2015/dieu-5', trich }] }, ARTICLES), /nguyên văn/, String(trich))
+  }
+  assert.throws(() => nationalFiles({ ...base, legislation: [{ id: 'nd-23-2015/dieu-9', trich: 'x' }] }, ARTICLES), /không có trong kho luật/)
+})
 test('diffServices lists a changed verification deadline as national', () => {
   const diff = diffServices({ 'x:verificationTime': 'P5D' }, { 'x:verificationTime': 'P6D' })
   assert.deepEqual(diff.national, [{ field: 'x:verificationTime', label: 'Thời hạn khi xác minh', before: 'P5D', after: 'P6D' }])

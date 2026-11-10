@@ -73,15 +73,18 @@ export function createJobs({ max = MAX_JOBS, log } = {}) {
  * previous one to end, never only for its wait to be dropped: an abandoned call keeps its LLM queue slot (agent.js, up to
  * 60 s), so firing the next one early would stack calls in the shared queue. A mapping that throws still stores its line,
  * with `error`, so a line is never missing; a line that cannot be stored stops the draft (the rest would fail the same way).
- * @param {{ articles: {id: string}[], map: (article: object) => Promise<object>, insert: (line: object) => Promise<void>, model: string }} input
+ * @param {{ articles: {id: string}[], map: (article: object) => Promise<object>, insert: (line: object) => Promise<void>, model: string,
+ *   log?: { error: Function } }} input
  */
-export async function aiDraft({ articles, map, insert, model }) {
+export async function aiDraft({ articles, map, insert, model, log }) {
   for (const article of articles) {
     let proposal
     try {
       proposal = await map(article)
-    } catch {
-      // mapArticle answers model failures itself; what reaches here is a fault, and its message may quote model output.
+    } catch (err) {
+      // mapArticle answers model failures itself; what reaches here is a fault, and its message may quote model output,
+      // so only the kind of fault is logged.
+      log?.error({ article: article.id, cause: err?.name ?? typeof err }, 'law mapping failed')
       proposal = { source: 'ai', to: [], quote_old: '', note: '', checks: { old: false, new: [] }, error: FAILED, model }
     }
     await insert({ old_article: article.id, proposal })
