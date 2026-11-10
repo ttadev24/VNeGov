@@ -126,7 +126,6 @@ test('every model failure gives an error line, never a throw', async (t) => {
     'one quote string for two articles': answer(call({ ...good, dieu_moi: [1, 3], trich_moi: KEEP })),
     'old quote as a list with a number': answer(call({ ...good, trich_cu: [KEEP, 3] })),
     'article as a numeric string, not in a list': answer(call({ ...good, dieu_moi: '3' })),
-    'quote too long': answer(call({ ...good, trich_cu: 'a'.repeat(5000) })),
     'HTTP 503': new Error('LLM HTTP 503'),
     'HTTP 422': new Error('LLM HTTP 422'),
     'timeout': Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }),
@@ -134,6 +133,36 @@ test('every model failure gives an error line, never a throw', async (t) => {
   for (const [name, reply] of Object.entries(cases)) {
     await t.test(name, async () => assertError((await run(reply)).p))
   }
+})
+
+// Cutting an over-long quote down could leave a part that is verbatim but not the whole rule, so it is never cut.
+test('an over-long new quote is not cut: the line is not mapped and the note says why', async () => {
+  const long = `${KEEP} ${'x'.repeat(1500)}`
+  const { p } = await run(answer(call({ ...good, trich_moi: [long] })))
+  assert.equal(p.error, undefined)
+  assert.deepEqual(p.to, [])
+  assert.match(p.note, /Không ghép được/)
+  assert.match(p.note, /Điều 3/)
+  assert.match(p.note, /1\.500 ký tự/)
+  assert.doesNotMatch(p.note, /không có trong điều luật/)
+})
+
+test('an over-long new quote next to a good one drops only its own article', async () => {
+  const { p } = await run(answer(call({ ...good, dieu_moi: [3, 1], trich_moi: [KEEP, 'x'.repeat(1501)] })))
+  assert.equal(p.error, undefined)
+  assert.deepEqual(p.to, [{ article: 3, quote_new: KEEP }])
+  assert.match(p.note, /Điều 1/)
+  assert.doesNotMatch(p.note, /Không ghép được/)
+})
+
+test('an over-long old quote is not kept and leaves the old side unchecked', async () => {
+  const { p } = await run(answer(call({ ...good, trich_cu: 'a'.repeat(5000) })))
+  assert.equal(p.error, undefined)
+  assert.deepEqual(p.to, [{ article: 3, quote_new: KEEP }])
+  assert.equal(p.quote_old, '')
+  assert.equal(p.checks.old, false)
+  assert.match(p.note, /điều cũ/)
+  assert.match(p.note, /1\.500 ký tự/)
 })
 
 // The shapes qwen3:4b-instruct was seen to send on the real crosswalk (Task 13): a lone quote string for one article.

@@ -154,6 +154,7 @@ function failureMessage(err, signal) {
 }
 
 const isText = (v, max) => typeof v === 'string' && v.length <= max
+const QUOTE_LIMIT = `dài quá ${MAX_QUOTE.toLocaleString('vi-VN')} ký tự nên không dùng (không cắt bớt)`
 
 // The near-misses of the schema a small model was seen to send (a lone quote string for its one article), put in the
 // schema's shape. Only the shape changes: every quote is still checked verbatim afterwards (checkQuotes strict).
@@ -166,12 +167,13 @@ function schemaShape(a) {
   return { ...a, dieu_moi: articles, trich_moi: quotes, trich_cu: oldQuote }
 }
 
-// The arguments as the schema asks, or null: the model is not bound by the schema it was given.
+// The arguments as the schema asks, or null: the model is not bound by the schema it was given. A quote over MAX_QUOTE
+// passes here and is refused by mapArticle with its own note.
 function validArgs(raw) {
   const { dieu_moi: articles, trich_moi: quotes, trich_cu: oldQuote, ghi_chu: note = '' } = schemaShape(raw)
   if (!Array.isArray(articles) || articles.length > 3 || !articles.every(Number.isInteger)) return null
-  if (!Array.isArray(quotes) || quotes.length !== articles.length || !quotes.every((q) => isText(q, MAX_QUOTE))) return null
-  if (!isText(oldQuote, MAX_QUOTE) || !isText(note, MAX_NOTE)) return null
+  if (!Array.isArray(quotes) || quotes.length !== articles.length || !quotes.every((q) => typeof q === 'string')) return null
+  if (typeof oldQuote !== 'string' || !isText(note, MAX_NOTE)) return null
   return { articles, quotes, oldQuote, note: note.trim() }
 }
 
@@ -214,12 +216,20 @@ export async function mapArticle({ oldArticle, newArticles, chat = agentChat, si
   const allowed = new Set(listed.map((a) => a.number))
   const pairs = parsed.articles.map((article, i) => ({ article, quote_new: parsed.quotes[i] }))
     .filter((p, i, all) => all.findIndex((q) => q.article === p.article) === i)
-  const to = pairs.filter((p) => allowed.has(p.article))
+  const listedPairs = pairs.filter((p) => allowed.has(p.article))
   const dropped = pairs.filter((p) => !allowed.has(p.article)).map((p) => p.article)
-  if (dropped.length && !to.length) return failed(`Trợ lý AI chọn điều không có trong các điều được xem: ${dropped.join(', ')}`)
-  const note = [parsed.note, dropped.length ? `Đã bỏ điều trợ lý AI chọn ngoài các điều được xem: ${dropped.join(', ')}` : '']
-    .filter(Boolean).join('\n')
-  const proposal = { source: 'ai', to, quote_old: parsed.oldQuote, note, model, seconds: seconds() }
+  if (dropped.length && !listedPairs.length) return failed(`Trợ lý AI chọn điều không có trong các điều được xem: ${dropped.join(', ')}`)
+  // An over-long quote is refused whole: a cut part could be verbatim yet not carry the whole rule.
+  const to = listedPairs.filter((p) => p.quote_new.length <= MAX_QUOTE)
+  const tooLong = listedPairs.filter((p) => p.quote_new.length > MAX_QUOTE).map((p) => `Điều ${p.article}`)
+  const oldFits = parsed.oldQuote.length <= MAX_QUOTE
+  const note = [
+    parsed.note,
+    dropped.length ? `Đã bỏ điều trợ lý AI chọn ngoài các điều được xem: ${dropped.join(', ')}` : '',
+    tooLong.length ? `${to.length ? 'Đoạn' : 'Không ghép được: đoạn'} trích của ${tooLong.join(', ')} ${QUOTE_LIMIT}` : '',
+    oldFits ? '' : `Đoạn trích của điều cũ ${QUOTE_LIMIT}`,
+  ].filter(Boolean).join('\n')
+  const proposal = { source: 'ai', to, quote_old: oldFits ? parsed.oldQuote : '', note, model, seconds: seconds() }
   return checkQuotes(proposal, { oldArticle, newArticles: listed }, { strict: true })
 }
 
