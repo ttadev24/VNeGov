@@ -128,7 +128,8 @@ test('the mouth shuts when the sound stops: not speaking, or the audio context s
 })
 
 test('every custom property the character styles use is declared', async () => {
-  const css = await readFile(join(WEB, 'app/globals.css'), 'utf8')
+  // The tokens and the old screen styles were split out of globals.css in M11 (legacy.css holds the character styles).
+  const css = (await readFile(join(WEB, 'app/tokens.css'), 'utf8')) + (await readFile(join(WEB, 'app/legacy.css'), 'utf8'))
   const declared = new Set([...css.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]))
   const start = css.indexOf('/* 3D character (DESIGN.md')
   const used = [...css.slice(start).matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1])

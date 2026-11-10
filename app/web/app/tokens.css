@@ -1,0 +1,86 @@
+/*
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+*/
+
+@layer tokens {
+:root {
+  /* Brand: primary action and the signature seal only */
+  --brand-50: #fdf2f2;  --brand-100: #fde8e8; --brand-200: #fcd2d2;
+  --brand-300: #fba3a3; --brand-400: #f76e6e; --brand-500: #c81e1e;
+  --brand-600: #b81414; --brand-700: #9b1111; --brand-800: #7f1010;
+  --brand-900: #630e0e;
+
+  /* Cool neutrals: text, borders, surfaces */
+  --ink-50: #f6f7f9;  --ink-100: #eef0f3; --ink-200: #e1e4e9; --ink-300: #cbd1d9;
+  --ink-400: #98a1ae; /* borders and icons only, never text */
+  --ink-500: #5f6b7c; --ink-600: #485366; --ink-700: #364152;
+  --ink-800: #1f2836; --ink-900: #0f1623;
+
+  /* Status */
+  --success-50: #ecfdf5;  --success-100: #d1fae5; --success-200: #a7f3d0;
+  --success-300: #6ee7b7; --success-400: #34d399; --success-500: #10b981;
+  --success-600: #059669; --success-700: #047857; --success-800: #065f46;
+  --warning-50: #fffaf0;  --warning-100: #fff2db; --warning-200: #fde68a;
+  --warning-300: #fcd34d; --warning-400: #fbbf24; --warning-500: #f59e0b;
+  --warning-600: #d97706; --warning-700: #b45309; --warning-800: #92400e;
+  --info-50: #f5f6ff;     --info-100: #eaebff;    --info-700: #4f46e5;
+
+  /* 3D character */
+  --character-skin: #eec3a1; /* warm neutral skin of the 3D character only */
+
+  /* Roles: components use these; dark mode redefines only these */
+  --background: var(--ink-50);      /* page canvas */
+  --foreground: var(--ink-900);
+  --card: #fff;                     /* cards, panels, inputs */
+  --muted: var(--ink-100);          /* quiet panels, hover fills, code blocks */
+  --muted-foreground: var(--ink-600);
+  --border: var(--ink-200);
+  --border-strong: var(--ink-300);
+  --primary: var(--brand-500);
+  --primary-hover: var(--brand-600);
+  --primary-foreground: #fff;
+  --ring: var(--brand-500);
+
+  /* Shape: one documented system */
+  --radius-sm: 0.5rem;     /* 8px: buttons, inputs, tiles, step rows */
+  --radius-card: 0.75rem;  /* 12px: cards and panels */
+  --radius-hero: 1rem;     /* 16px: dialogs, the phone frame, large drop areas */
+  --radius-pill: 9999px;   /* chips, the instance tag, suggestion pills */
+  --space: 0.25rem;        /* all spacing is a multiple of 4px */
+
+  /* Elevation: thin border first, a soft cool shadow second */
+  --shadow-1: 0 1px 2px rgb(15 22 35 / 6%);
+  --shadow-2: 0 1px 2px rgb(15 22 35 / 5%), 0 8px 24px -10px rgb(15 22 35 / 16%);
+  --blur: blur(10px);
+
+  /* Motion */
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --fast: 100ms;
+  --base: 150ms;
+  --reveal: 450ms;
+
+  /* Fonts */
+  --font-body: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-body);
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+}

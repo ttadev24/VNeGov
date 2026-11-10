@@ -1,0 +1,81 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, existsSync, readdirSync } from 'node:fs'
+
+const read = (path) => {
+  const url = new URL(path, import.meta.url)
+  return existsSync(url) ? readFileSync(url, 'utf8') : ''
+}
+const globals = read('../app/globals.css')
+const tokens = read('../app/tokens.css')
+const legacy = read('../app/legacy.css')
+const layout = read('../app/layout.js')
+const pkg = read('../../package.json')
+const design = read('../../../DESIGN.md')
+
+const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '')
+const defined = (css) => new Set([...strip(css).matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]))
+const used = (css) => new Set([...strip(css).matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]))
+// Every name declared in the first css block under "## 3. Tokens" of DESIGN.md.
+const designTokens = () => {
+  const section = design.split('## 3. Tokens')[1] ?? ''
+  const block = section.split('```css')[1]?.split('```')[0] ?? ''
+  return [...defined(block)]
+}
+
+test('globals.css declares the layer order first', () => {
+  assert.match(strip(globals).trim(), /^@layer reset, tokens, legacy, base, components, screens;/)
+})
+
+test('tokens.css declares every token of DESIGN.md section 3', () => {
+  const names = designTokens()
+  assert.ok(names.length > 50, 'DESIGN.md token block was not found')
+  const have = defined(tokens)
+  assert.deepEqual(names.filter((n) => !have.has(n)), [])
+})
+
+test('legacy.css redefines no token of tokens.css', () => {
+  const have = defined(tokens)
+  assert.deepEqual([...defined(legacy)].filter((n) => have.has(n)), [])
+})
+
+// Custom properties that components set in a style object, such as style={{ '--dot-ms': '400ms' }}.
+const setByScripts = () => {
+  const names = new Set()
+  for (const dir of ['../app/', '../components/']) {
+    for (const file of readdirSync(new URL(dir, import.meta.url), { recursive: true })) {
+      if (!file.endsWith('.js')) continue
+      for (const m of read(dir + file).matchAll(/['"](--[\w-]+)['"]/g)) names.add(m[1])
+    }
+  }
+  return names
+}
+
+test('every var() used in legacy.css is defined in legacy.css, tokens.css or a component style', () => {
+  const known = new Set([...defined(legacy), ...defined(tokens), ...setByScripts()])
+  assert.deepEqual([...used(legacy)].filter((n) => !known.has(n)), [])
+})
+
+test('legacy.css is one @layer legacy block and Fraunces is gone', () => {
+  assert.match(legacy, /^@layer legacy \{/m)
+  assert.doesNotMatch(layout + pkg, /fraunces/i)
+})
