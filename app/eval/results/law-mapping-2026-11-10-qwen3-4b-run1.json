@@ -1,0 +1,185 @@
+{
+  "summary": {
+    "date": "2026-11-10",
+    "model": "qwen3:4b-instruct",
+    "crosswalk": "luat-ho-tich-2014 -> luat-ho-tich-2026",
+    "correct": 1,
+    "total": 6,
+    "rate": 0.16666666666666666,
+    "errors": 2,
+    "seconds": {
+      "perArticle": {
+        "luat-ho-tich-2014/dieu-5": 11.54,
+        "luat-ho-tich-2014/dieu-11": 2.85,
+        "luat-ho-tich-2014/dieu-13": 3.82,
+        "luat-ho-tich-2014/dieu-16": 10.13,
+        "luat-ho-tich-2014/dieu-17": 3.62,
+        "luat-ho-tich-2014/dieu-18": 5.23
+      },
+      "total": 37.19
+    }
+  },
+  "rows": [
+    {
+      "old_article": "luat-ho-tich-2014/dieu-5",
+      "expected": [
+        2,
+        3,
+        8,
+        25
+      ],
+      "got": [],
+      "ok": false
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-11",
+      "expected": [
+        12
+      ],
+      "got": [],
+      "ok": false
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-13",
+      "expected": [
+        8,
+        15
+      ],
+      "got": [
+        15
+      ],
+      "ok": true
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-16",
+      "expected": [
+        8,
+        10,
+        15,
+        29
+      ],
+      "got": [],
+      "ok": false
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-17",
+      "expected": [
+        8,
+        16
+      ],
+      "got": [],
+      "ok": false
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-18",
+      "expected": [
+        3,
+        10,
+        16
+      ],
+      "got": [],
+      "ok": false
+    }
+  ],
+  "items": [
+    {
+      "old_article": "luat-ho-tich-2014/dieu-5",
+      "proposal": {
+        "source": "ai",
+        "to": [],
+        "quote_old": "",
+        "note": "",
+        "checks": {
+          "old": false,
+          "new": []
+        },
+        "error": "Trợ lý AI trả lời chưa hợp lệ",
+        "model": "qwen3:4b-instruct",
+        "seconds": 11.54
+      }
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-11",
+      "proposal": {
+        "source": "ai",
+        "to": [],
+        "quote_old": "1. Miễn lệ phí đăng ký hộ tịch trong những trường hợp sau: a) Đăng ký hộ tịch cho người thuộc gia đình có công với cách mạng; người thuộc hộ nghèo; người khuyết tật; b) Đăng ký khai sinh, khai tử đúng hạn, giám hộ, kết hôn của công dân Việt Nam cư trú ở trong nước. 2. Cá nhân yêu cầu đăng ký sự kiện hộ tịch khác ngoài quy định tại khoản 1 Điều này, yêu cầu cấp bản sao trích lục hộ tịch phải nộp lệ phí. Bộ Tài chính quy định chi tiết thẩm quyền thu, mức thu, nộp, chế độ quản lý và sử dụng lệ phí hộ tịch.",
+        "note": "Đổi nội dung\nKhông ghép được: đoạn trích không có trong điều luật",
+        "model": "qwen3:4b-instruct",
+        "seconds": 2.85,
+        "checks": {
+          "old": false,
+          "new": []
+        }
+      }
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-13",
+      "proposal": {
+        "source": "ai",
+        "to": [
+          {
+            "article": 15,
+            "quote_new": "Ủy ban nhân dân cấp xã, theo lựa chọn của người yêu cầu đăng ký khai sinh, có trách nhiệm chủ động thực hiện đăng ký khai sinh cho trẻ em khi dữ liệu của cơ sở khám bệnh, chữa bệnh được kết nối, chia sẻ tự động tới hệ thống đăng ký, quản lý hộ tịch điện tử và đáp ứng đủ các điều kiện sau đây:\na) Trẻ em được sinh ra tại cơ sở khám bệnh, chữa bệnh;\nb) Người yêu cầu đăng ký khai sinh đã cung cấp đủ nội dung đăng ký khai sinh theo quy định."
+          }
+        ],
+        "quote_old": "Ủy ban nhân dân cấp xã nơi cư trú của người cha hoặc người mẹ thực hiện đăng ký khai sinh.",
+        "note": "Đổi nội dung, mở rộng đối tượng đăng ký khai sinh và bổ sung điều kiện đăng ký tự động qua hệ thống điện tử.",
+        "model": "qwen3:4b-instruct",
+        "seconds": 3.82,
+        "checks": {
+          "old": false,
+          "new": [
+            true
+          ]
+        }
+      }
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-16",
+      "proposal": {
+        "source": "ai",
+        "to": [],
+        "quote_old": "",
+        "note": "",
+        "checks": {
+          "old": false,
+          "new": []
+        },
+        "error": "Trợ lý AI trả lời chưa hợp lệ",
+        "model": "qwen3:4b-instruct",
+        "seconds": 10.13
+      }
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-17",
+      "proposal": {
+        "source": "ai",
+        "to": [],
+        "quote_old": "Ủy ban nhân dân cấp xã nơi cư trú của một trong hai bên nam, nữ thực hiện đăng ký kết hôn. Giấy chứng nhận kết hôn phải có các thông tin sau đây: a) Họ, chữ đệm và tên; ngày, tháng, năm sinh; dân tộc; quốc tịch; nơi cư trú; thông tin về giấy tờ chứng minh nhân thân của hai bên nam, nữ; b) Ngày, tháng, năm đăng ký kết hôn; c) Chữ ký hoặc điểm chỉ của hai bên nam, nữ và xác nhận của cơ quan đăng ký hộ tịch.",
+        "note": "Đổi nội dung, bổ sung thông tin về số định danh cá nhân và ngày xác lập quan hệ hôn nhân, thay đổi cách thức ký kết và bổ sung nội dung về chữ đệm.\nKhông ghép được: đoạn trích không có trong điều luật",
+        "model": "qwen3:4b-instruct",
+        "seconds": 3.62,
+        "checks": {
+          "old": false,
+          "new": []
+        }
+      }
+    },
+    {
+      "old_article": "luat-ho-tich-2014/dieu-18",
+      "proposal": {
+        "source": "ai",
+        "to": [],
+        "quote_old": "1. Hai bên nam, nữ nộp tờ khai đăng ký kết hôn theo mẫu quy định cho cơ quan đăng ký hộ tịch và cùng có mặt khi đăng ký kết hôn. 2. Ngay sau khi nhận đủ giấy tờ theo quy định tại khoản 1 Điều này, nếu thấy đủ điều kiện kết hôn theo quy định của Luật hôn nhân và gia đình, công chức tư pháp - hộ tịch ghi việc kết hôn vào Sổ hộ tịch, cùng hai bên nam, nữ ký tên vào Sổ hộ tịch. Hai bên nam, nữ cùng ký vào Giấy chứng nhận kết hôn; công chức tư pháp - hộ tịch báo cáo Chủ tịch Ủy ban nhân dân cấp xã tổ chức trao Giấy chứng nhận kết hôn cho hai bên nam, nữ. Trường hợp cần xác minh điều kiện kết hôn của hai bên nam, nữ thì thời hạn giải quyết không quá 05 ngày làm việc.",
+        "note": "Đổi nội dung\nKhông ghép được: đoạn trích không có trong điều luật",
+        "model": "qwen3:4b-instruct",
+        "seconds": 5.23,
+        "checks": {
+          "old": false,
+          "new": []
+        }
+      }
+    }
+  ]
+}
