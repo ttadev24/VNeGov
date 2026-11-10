@@ -59,6 +59,15 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   --primary-foreground: #fff;
   --ring: var(--brand-500);
 
+  /* Stage: the dark surface of signing moments only (DESIGN.md section 6, Stage surface) */
+  --stage: var(--ink-900);
+  --stage-raised: #18202d;
+  --stage-border: #2a3444;
+  --stage-foreground: var(--ink-100);
+  --stage-muted: #a9b2c0;
+  --stage-seal: var(--brand-400);
+  --stage-ok: var(--success-400);
+
   /* Shape: one documented system */
   --radius-sm: 0.5rem;     /* 8px: buttons, inputs, tiles, step rows */
   --radius-card: 0.75rem;  /* 12px: cards and panels */
