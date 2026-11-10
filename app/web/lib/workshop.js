@@ -255,12 +255,26 @@ function isoDay(value) {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : ''
 }
 
+// The day after an ISO day, as dd/mm/yyyy, from UTC parts so no time zone moves it; '' when the value is not a real day.
+function dayAfter(value) {
+  const m = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null
+  if (!m) return ''
+  const last = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
+  if (last.getUTCFullYear() !== Number(m[1]) || last.getUTCMonth() !== Number(m[2]) - 1 || last.getUTCDate() !== Number(m[3])) return ''
+  return isoDay(new Date(last.getTime() + 86_400_000).toISOString())
+}
+
 const WARNING = {
   missing: (c) => `Căn cứ chưa có trong kho điều luật: ${c.label ?? c.id}`,
   replaced: (c, labels) => `Căn cứ đã bị thay thế: ${c.label ?? c.id}, thay bằng ${labels.get(c.replacedBy) ?? c.replacedBy ?? 'văn bản khác'}`,
   pending: (c) => {
     const from = isoDay(c.effectiveFrom)
     return `Căn cứ chưa có hiệu lực: ${c.label ?? c.id}${from ? ` (từ ${from})` : ''}`
+  },
+  // effectiveTo is the last day the law applies, so the warning names the first day it no longer does.
+  expired: (c) => {
+    const from = dayAfter(c.effectiveTo)
+    return `Căn cứ đã hết hiệu lực${from ? ` từ ${from}` : ''}: ${c.label ?? c.id}`
   },
 }
 

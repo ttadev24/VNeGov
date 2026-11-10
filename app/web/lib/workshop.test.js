@@ -865,6 +865,24 @@ test('citationWarnings: a pending citation without a label or a readable day sti
   assert.deepEqual(citationWarnings([pendingCite({ effectiveFrom: 'sau này' })]), ['Căn cứ chưa có hiệu lực: 99/2026/QH15 – Điều 3. Thẩm quyền'])
 })
 
+const expiredCite = (over) => ({ id: 'luat-cu/dieu-3', status: 'expired', label: '60/2014/QH13 – Điều 3. Thẩm quyền', replacedBy: null, effectiveTo: '2027-02-28', ...over })
+
+test('citationWarnings: an expired citation names its label and the first day it no longer applies, as dd/mm/yyyy', () => {
+  assert.deepEqual(citationWarnings([expiredCite()]), ['Căn cứ đã hết hiệu lực từ 01/03/2027: 60/2014/QH13 – Điều 3. Thẩm quyền'])
+  assert.deepEqual(citationWarnings([expiredCite({ effectiveTo: '2026-12-31' })]), ['Căn cứ đã hết hiệu lực từ 01/01/2027: 60/2014/QH13 – Điều 3. Thẩm quyền'])
+  assert.deepEqual(citationWarnings([expiredCite({ effectiveTo: '2028-02-28' })]), ['Căn cứ đã hết hiệu lực từ 29/02/2028: 60/2014/QH13 – Điều 3. Thẩm quyền'], 'a leap year has a 29 February')
+})
+
+test('citationWarnings: an expired citation without a label or a readable day still warns', () => {
+  assert.deepEqual(citationWarnings([expiredCite({ label: null, effectiveTo: null })]), ['Căn cứ đã hết hiệu lực: luat-cu/dieu-3'])
+  assert.deepEqual(citationWarnings([expiredCite({ effectiveTo: 'sau này' })]), ['Căn cứ đã hết hiệu lực: 60/2014/QH13 – Điều 3. Thẩm quyền'])
+  assert.deepEqual(citationWarnings([expiredCite({ effectiveTo: '2027-02-30' })]), ['Căn cứ đã hết hiệu lực: 60/2014/QH13 – Điều 3. Thẩm quyền'], 'a day that does not exist is not shown')
+})
+
+test('citationWarnings: an expired citation keeps a summary from turning ok', () => {
+  assert.equal(lookupSummary(lookupOf({ citations: [lookupOf().citations[0], expiredCite()] })).tone, 'warn')
+})
+
 test('citationWarnings: an ok citation, no list and a malformed list give none', () => {
   assert.deepEqual(citationWarnings([{ id: 'a/dieu-1', status: 'ok', label: 'L – Điều 1. X', replacedBy: null }]), [])
   assert.deepEqual(citationWarnings([]), [])

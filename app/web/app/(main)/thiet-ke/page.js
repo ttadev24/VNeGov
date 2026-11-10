@@ -510,7 +510,7 @@ export default function DesignerPage() {
   // still in the draft, since removing a chip is the way to drop a reference.
   const lookedCitations = codeLine && !codeLine.open && Array.isArray(looked.lookup.citations) ? looked.lookup.citations : []
   const codeWarnings = citationWarnings(lookedCitations, articleLabels)
-  const pendingWarnings = citationWarnings(lookedCitations.filter((c) => c?.status === 'pending' && s.legislation.includes(c.id)), articleLabels)
+  const pendingWarnings = citationWarnings(lookedCitations.filter((c) => (c?.status === 'pending' || c?.status === 'expired') && s.legislation.includes(c.id)), articleLabels)
   const codeError = isNew && lookupError && lookupError.code === codeNow ? lookupError.message : null
   const codeSlot = {
     state: codeError ? 'error' : codeLine?.state ?? 'empty',

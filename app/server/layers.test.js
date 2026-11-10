@@ -599,6 +599,24 @@ test('citationStatus marks an article of a law not yet in force as pending, and 
   assert.equal(citationStatus(['luat-moi/dieu-1'], articles, laws, '2027-03-01')[0].status, 'ok')
   assert.equal(citationStatus(['luat-moi/dieu-2'], articles, laws, '2027-02-28')[0].status, 'replaced', 'replaced outranks pending')
 })
+test('citationStatus marks an article of a law that has ended as expired, with the last day, and ok on that last day', () => {
+  const laws = [...LAW_ROWS, { slug: 'luat-cu', number: '60/2014/QH13', effective_from: '2015-01-01', effective_to: '2027-02-28' }]
+  const articles = [
+    { id: 'luat-cu/dieu-1', law_slug: 'luat-cu', number: 1, title: 'Phạm vi', replaced_by: null },
+    { id: 'luat-cu/dieu-2', law_slug: 'luat-cu', number: 2, title: 'Điều đã bị thay', replaced_by: 'luat-cu/dieu-1' },
+  ]
+  assert.deepEqual(citationStatus(['luat-cu/dieu-1', 'khong-co/dieu-9'], articles, laws, '2027-03-01'), [
+    { id: 'luat-cu/dieu-1', status: 'expired', label: '60/2014/QH13 – Điều 1. Phạm vi', replacedBy: null, effectiveTo: '2027-02-28' },
+    { id: 'khong-co/dieu-9', status: 'missing', label: null, replacedBy: null },
+  ])
+  assert.equal(citationStatus(['luat-cu/dieu-1'], articles, laws, '2027-02-28')[0].status, 'ok')
+  assert.equal(citationStatus(['luat-cu/dieu-2'], articles, laws, '2027-03-01')[0].status, 'replaced', 'replaced outranks expired')
+})
+test('citationStatus lets expired win over pending when a law reads as both', () => {
+  const laws = [{ slug: 'luat-la', number: '1/2000', effective_from: '2028-01-01', effective_to: '2027-02-28' }]
+  const articles = [{ id: 'luat-la/dieu-1', law_slug: 'luat-la', number: 1, title: 'X', replaced_by: null }]
+  assert.equal(citationStatus(['luat-la/dieu-1'], articles, laws, '2027-06-01')[0].status, 'expired')
+})
 test('nationalService gives the national values with plain citation ids and drops absent keys', async () => {
   const s = nationalService(NATIONAL_PKG)
   assert.deepEqual(s, { '@type': 'GovernmentService', identifier: '2.000815', name: 'Chứng thực bản sao', ...NATIONAL, legislation: ['nd-23-2015/dieu-5'] })

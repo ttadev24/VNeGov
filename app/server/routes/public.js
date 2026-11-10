@@ -73,7 +73,7 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, chat, 
       const [areas, legacy, laws] = await Promise.all([
         gw(svc, '/data/areas?select=code,name'),
         gw(svc, '/data/legacy_areas?select=code,name,district,province,new_code,is_default'),
-        gw(svc, '/data/laws?select=slug,number,title,effective_from'),
+        gw(svc, '/data/laws?select=slug,number,title,effective_from,effective_to'),
       ])
       const loaded = { index: buildAreaIndex(legacy, areas, outsideRows()), laws: new Map(laws.map((l) => [l.slug, l])) }
       if (areas.length && laws.length) knowledge = loaded

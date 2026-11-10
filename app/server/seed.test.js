@@ -35,6 +35,14 @@ test('every law records its source and the date it was checked', () => {
   }
 })
 
+test('the old Luật Hộ tịch ends on 2027-02-28, and a law with an end day starts before it', () => {
+  assert.equal(data.laws.find((l) => l.slug === 'luat-ho-tich-2014').effectiveTo, '2027-02-28')
+  for (const law of data.laws.filter((l) => l.effectiveTo !== undefined)) {
+    assert.match(law.effectiveTo, /^\d{4}-\d{2}-\d{2}$/, law.slug)
+    assert.ok(law.effectiveTo >= law.effectiveFrom, `${law.slug} ends before it starts`)
+  }
+})
+
 test('every service cites at least one article that exists in the law files', () => {
   assert.equal(data.services.length, 4)
   for (const s of data.services) {
@@ -84,6 +92,22 @@ test('a verification ceiling is in the note and fits the sample flow', () => {
 test('annex text is a citable unit', () => {
   assert.equal(articleId('nq-18-2026-hdnd-hcm', { number: null, part: 'phu-luc' }), 'nq-18-2026-hdnd-hcm/phu-luc')
   assert.ok(articles.get('nq-18-2026-hdnd-hcm/phu-luc').text.includes('Cấp giấy xác nhận tình trạng hôn nhân: 4.000/bản'))
+})
+
+test('seed writes effective_to from the law file, and null when the file has none', async () => {
+  const writes = []
+  const gw = async (_token, path, opts = {}) => {
+    if (!opts.method || opts.method === 'GET') return []
+    writes.push({ path, ...opts })
+    return null
+  }
+  const two = [
+    { ...data.laws.find((l) => l.slug === 'luat-ho-tich-2014'), effectiveTo: '2027-02-28' },
+    { ...data.laws.find((l) => l.slug === 'tt-281-2016-btc'), effectiveTo: undefined },
+  ]
+  await seed({ gw, svc: 'token', readData: () => ({ ...data, laws: two }), sync: async () => ({}), publish: async () => ({}) })
+  const rows = writes.find((w) => w.path === '/data/laws').body
+  assert.deepEqual(rows.map((r) => [r.slug, r.effective_to]), [['luat-ho-tich-2014', '2027-02-28'], ['tt-281-2016-btc', null]])
 })
 
 test('seed deletes articles and their chunks that are no longer in the data', async () => {

@@ -244,11 +244,15 @@ test('POST /public/ask retrieves with the laws and the day of each question, so 
     gw: async (_token, path) => {
       if (path.startsWith('/data/areas')) return [{ code: '26740', name: 'Phường Sài Gòn' }]
       if (path.startsWith('/data/legacy_areas')) return []
-      if (path.startsWith('/data/laws')) return [{ slug: 'luat-moi', number: '03/2026/QH16', title: 'Luật Hộ tịch', effective_from: '2027-03-01' }]
+      if (path.startsWith('/data/laws')) {
+        // The route must ask for the end day too, or a law that has ended would stay citable.
+        const row = { slug: 'luat-moi', number: '03/2026/QH16', title: 'Luật Hộ tịch', effective_from: '2027-03-01', effective_to: '2030-12-31' }
+        return [path.includes('effective_to') ? row : { ...row, effective_to: undefined }]
+      }
       if (path === '/data/referred_questions') return [{}]
       throw new Error(`unexpected ${path}`)
     },
-    retrieve: async (_svc, _query, _k, _gw, laws, today) => { seen.push([laws.get('luat-moi')?.effective_from, today]); return [] },
+    retrieve: async (_svc, _query, _k, _gw, laws, today) => { seen.push([laws.get('luat-moi')?.effective_from, today, laws.get('luat-moi')?.effective_to]); return [] },
     chat: async () => ({ content: '' }),
     now: () => new Date(clock),
   })
@@ -256,7 +260,7 @@ test('POST /public/ask retrieves with the laws and the day of each question, so 
   assert.equal((await post()).statusCode, 200)
   clock = '2027-03-01T08:00:00+07:00'
   assert.equal((await post()).statusCode, 200)
-  assert.deepEqual(seen, [['2027-03-01', '2027-02-28'], ['2027-03-01', '2027-03-01']])
+  assert.deepEqual(seen, [['2027-03-01', '2027-02-28', '2030-12-31'], ['2027-03-01', '2027-03-01', '2030-12-31']])
   await app.close()
 })
 

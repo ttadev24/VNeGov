@@ -20,7 +20,7 @@
 import { HttpError, refuse } from '../forms.js'
 import { designerAny, designerOnly, basicProblems, CODE, JURISDICTIONS, SO_ROLE } from '../designer.js'
 import { previewCertificate } from '../issuing.js'
-import { inForce, todayVN } from '../lawTime.js'
+import { lawInForce, todayVN } from '../lawTime.js'
 import { LOCKED_FIELDS, citationStatus, defaultFlow, hoursOf, flowErrors, flowRules } from '../layers.js'
 
 const enc = encodeURIComponent
@@ -48,9 +48,9 @@ export default async function designerRoutes(app, { gw, bffToken, store, now = (
   // A law that takes effect later is not offered: a service may not cite it yet.
   app.get('/api/designer/articles', designerAny, async (req) => {
     const svc = await bffToken()
-    const [articles, laws] = await Promise.all([gw(svc, '/data/law_articles?select=id,law_slug,number,title,replaced_by&order=id'), gw(svc, '/data/laws?select=slug,number,effective_from')])
+    const [articles, laws] = await Promise.all([gw(svc, '/data/law_articles?select=id,law_slug,number,title,replaced_by&order=id'), gw(svc, '/data/laws?select=slug,number,effective_from,effective_to')])
     const today = todayVN(now())
-    const lawNumber = new Map(laws.filter((l) => inForce(l.effective_from, today)).map((l) => [l.slug, l.number]))
+    const lawNumber = new Map(laws.filter((l) => lawInForce(l, today)).map((l) => [l.slug, l.number]))
     const words = String(req.query.q ?? '').slice(0, 100).toLocaleLowerCase('vi').split(/\s+/).filter(Boolean)
     return articles.filter((a) => !a.replaced_by && lawNumber.has(a.law_slug)).map((a) => ({
       id: a.id, law: lawNumber.get(a.law_slug), article: a.number == null ? 'Phụ lục' : `Điều ${a.number}`, title: a.title,
@@ -69,7 +69,7 @@ export default async function designerRoutes(app, { gw, bffToken, store, now = (
     const [national, articles, laws, [row]] = await Promise.all([
       store.lookup(code),
       gw(svc, '/data/law_articles?select=id,law_slug,number,title,replaced_by'),
-      gw(svc, '/data/laws?select=slug,number,effective_from'),
+      gw(svc, '/data/laws?select=slug,number,effective_from,effective_to'),
       gw(svc, `/data/services?code=eq.${enc(code)}&select=status,draft,jsonld`),
     ])
     const current = row && (row.draft ?? row.jsonld)

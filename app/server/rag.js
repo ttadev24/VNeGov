@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { gw as platformGw } from './platform.js'
-import { inForce, todayVN } from './lawTime.js'
+import { lawInForce, todayVN } from './lawTime.js'
 
 const OLLAMA = process.env.OLLAMA_URL || (process.env.LLM_URL ?? 'http://ollama:11434/v1').replace(/\/v1$/, '')
 const EMBED_MODEL = process.env.EMBED_MODEL ?? 'bge-m3'
@@ -115,7 +115,7 @@ export const chunkSources = ({ articles, services, areas }) => [
 
 /**
  * Top-k chunks by cosine similarity to the query; articles replaced by a newer one are excluded in SQL. An article is kept
- * only when its law is in `laws` (slug -> {effective_from}) and in force on `today`, checked before the cut to k so a
+ * only when its law is in `laws` (slug -> {effective_from, effective_to}) and in force on `today`, checked before the cut to k so a
  * dropped chunk never takes a slot. A law the caller does not know is dropped (fail closed) and reported to onUnknown(slug),
  * so a caller holding a stale list can reload it. At most one ward chunk is kept: a question naming a place is otherwise
  * answered with wards only (the ward is resolved by lookup).
@@ -130,7 +130,7 @@ export async function retrieve(svc, query, k, gw, laws, today = todayVN(), onUnk
     const slug = c.source_id.split('/')[0]
     const law = laws.get(slug)
     if (!law) unknown.add(slug)
-    return law !== undefined && inForce(law.effective_from, today)
+    return law !== undefined && lawInForce(law, today)
   })
   unknown.forEach(onUnknown)
   return usable.filter((c, i) => c.source_kind !== 'area' || usable.findIndex((x) => x.source_kind === 'area') === i).slice(0, k)

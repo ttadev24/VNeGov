@@ -871,7 +871,7 @@ test('available lists enabled sources once per ref, marks installed, hides this 
   assert.deepEqual(rows.map((r) => r.ref), [NATIONAL_REF, DN_REF])
   assert.deepEqual(rows[0], {
     ref: NATIONAL_REF, code: CODE, name: 'Chứng thực bản sao', publisher: 'quoc-gia', publisherName: 'quoc-gia', layer: 'quoc-gia', version: '1.0.0',
-    effectiveFrom: '2026-01-01', reviewed: false, legalOk: true, legalPending: false, sourceName: 'a', installed: true, held: false, provinces: 2,
+    effectiveFrom: '2026-01-01', reviewed: false, legalOk: true, legalReplaced: false, legalExpired: false, legalPending: false, sourceName: 'a', installed: true, held: false, provinces: 2,
     signature: { status: 'loi', reason: 'Gói không có chuỗi chứng thư' },
   })
   assert.deepEqual([rows[1].installed, 'trusted' in rows[1], rows[1].publisherName], [false, false, 'dong-nai'])
@@ -968,6 +968,51 @@ test('a package with a replaced and a pending citation is legalOk false and lega
   })
   const [row] = await w.store.available('')
   assert.deepEqual([row.legalOk, row.legalPending], [false, true])
+})
+
+const ENDED_LAW = { slug: 'luat-da-het', effective_from: '2000-01-01', effective_to: '2027-02-28' }
+
+test('legalExpired is true for a citation of a law that has ended, and legalOk turns false with it', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-03-01T05:00:00Z') }) // 12:00 on 01/03/2027 in Vietnam
+  const w = pendingWorld({
+    laws: [{ slug: 'luat-chung-thuc', effective_from: '2000-01-01' }, ENDED_LAW],
+    articles: [ARTICLE, { id: 'luat-da-het/dieu-1', replaced_by: null }],
+    packages: [
+      entry(NATIONAL_REF),
+      entry('1.001193/quoc-gia@1.0.0', { legislation: [ARTICLE.id, 'luat-da-het/dieu-1'] }),
+      entry('2.000001/quoc-gia@1.0.0', { legislation: [] }),
+    ],
+  })
+  const rows = await w.store.available('')
+  assert.deepEqual(rows.map((r) => r.legalExpired), [false, true, false])
+  assert.deepEqual(rows.map((r) => r.legalOk), [true, false, true])
+  assert.deepEqual(rows.map((r) => r.legalPending), [false, false, false])
+})
+
+test('legalExpired follows today: the last day of the law is still in force', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-02-28T16:59:00Z') }) // 23:59 on 28/02 in Vietnam
+  const w = pendingWorld({ laws: [ENDED_LAW], articles: [{ id: 'luat-da-het/dieu-1', replaced_by: null }], packages: [entry(NATIONAL_REF, { legislation: ['luat-da-het/dieu-1'] })] })
+  assert.deepEqual((await w.store.available('')).map((r) => [r.legalExpired, r.legalOk]), [[false, true]])
+  t.mock.timers.setTime(new Date('2027-02-28T17:00:00Z').getTime()) // 00:00 on 01/03 in Vietnam
+  assert.deepEqual((await w.store.available('')).map((r) => [r.legalExpired, r.legalOk]), [[true, false]])
+})
+
+test('a laws row without effective_to (a cache from before the column) never reads as expired', async () => {
+  const w = pendingWorld({ laws: [{ slug: 'luat-chung-thuc', effective_from: '2000-01-01' }], articles: [ARTICLE], packages: [entry(NATIONAL_REF)] })
+  assert.deepEqual((await w.store.available('')).map((r) => [r.legalExpired, r.legalOk]), [[false, true]])
+})
+
+test('a package with both a replaced and an expired citation says so twice, and a replaced one alone is not expired', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-03-01T05:00:00Z') })
+  const w = pendingWorld({
+    laws: [{ slug: 'luat-chung-thuc', effective_from: '2000-01-01' }, ENDED_LAW],
+    articles: [{ id: ARTICLE.id, replaced_by: 'luat-chung-thuc/dieu-9' }, { id: 'luat-da-het/dieu-1', replaced_by: null }],
+    packages: [
+      entry(NATIONAL_REF, { legislation: [ARTICLE.id, 'luat-da-het/dieu-1'] }),
+      entry('1.001193/quoc-gia@1.0.0', { legislation: [ARTICLE.id] }),
+    ],
+  })
+  assert.deepEqual((await w.store.available('')).map((r) => [r.legalOk, r.legalReplaced, r.legalExpired]), [[false, true, true], [false, true, false]])
 })
 
 const sigOf = async (w, ref) => (await w.store.available('')).find((r) => r.ref === ref)

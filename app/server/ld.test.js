@@ -90,6 +90,15 @@ test('article carries the day its law takes effect, and the context knows the te
   assert.deepEqual(CONTEXT.validFrom, { '@type': 'http://www.w3.org/2001/XMLSchema#date' })
 })
 
+test('article carries validThrough only for a law that has an end day', () => {
+  const law = { slug: 'luat-cu', number: '60/2014/QH13', title: 'Luật Hộ tịch', source_url: 'https://x', effective_from: '2016-01-01', effective_to: '2027-02-28' }
+  const article = { id: 'luat-cu/dieu-1', law_slug: 'luat-cu', number: 1, title: 'Phạm vi', text: 'x' }
+  assert.equal(articleLd(article, law).validThrough, '2027-02-28')
+  assert.equal('validThrough' in articleLd(article, { ...law, effective_to: null }), false)
+  assert.equal('validThrough' in articleLd(article, { ...law, effective_to: undefined }), false)
+  assert.deepEqual(CONTEXT.validThrough, { '@type': 'http://www.w3.org/2001/XMLSchema#date' })
+})
+
 test('graphLd is valid JSON with one @context', () => {
   const g = JSON.parse(JSON.stringify(graphLd({ areas: [area], legacy: [legacyRow('25741', '25750')], services: [], articles: [], laws: [] })))
   assert.deepEqual(g['@context'], CONTEXT)

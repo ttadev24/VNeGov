@@ -68,7 +68,9 @@ function PackageRow({ p, busy, readOnly, onInstall, onPull, onTrust }) {
           <Chip tone={sigTone} mark={sigMark}>{sigText}</Chip>
           <RevocationChip signature={p.signature} />
           {p.reviewed ? <Chip tone="ok" mark="✓">Đã thẩm định</Chip> : <Chip tone="warn" mark="!">Chưa thẩm định</Chip>}
-          {p.legalOk ? <Chip tone="ok" mark="✓">Căn cứ còn hiệu lực</Chip> : <Chip tone="bad" mark="✕">Có căn cứ đã thay thế</Chip>}
+          {p.legalOk && <Chip tone="ok" mark="✓">Căn cứ còn hiệu lực</Chip>}
+          {p.legalReplaced && <Chip tone="bad" mark="✕">Có căn cứ đã thay thế</Chip>}
+          {p.legalExpired && <Chip tone="bad" mark="✕">Có căn cứ hết hiệu lực</Chip>}
           {/* A warning, not a block: the package stays installable (a province may prepare a package that takes effect later). */}
           {p.legalPending && <Chip tone="warn" mark="!">Có căn cứ chưa có hiệu lực</Chip>}
         </ul>
