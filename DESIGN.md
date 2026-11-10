@@ -35,7 +35,7 @@ The approved direction and its mockups are in [docs/design/2026-11-10-giao-dien-
 
 - **Civic precision.** VNeGov should look as trustworthy as a good state portal and as finished as a well-made software product: a light cool canvas, crisp type, a tight grid, thin borders, little decoration.
 - **Red is rare, so it means something.** Red marks the one most important action of an area and the signature seal. Everything else is neutral. Status colors carry status only.
-- **The signature is the hero.** The round seal and the chain of trust (root, province CA, signer) are the one memorable visual. They appear where something is signed or verified, nowhere else.
+- **The signature is the hero.** The round seal and the chain of trust (root, province CA, signer) are the one memorable visual. They appear where something is signed or verified, nowhere else. Those moments sit on the dark stage surface, so the audience learns that dark means signed; everything else stays light.
 - **Show the real system.** Numbers, maps and diagrams come from real data (APIs, `app/data`). Simulated parts say so ("mô phỏng"). Nothing is decorative filler.
 - **Progress is always visible.** A person always sees where a case stands, what is missing and when it is due.
 - **Legibility beats decoration.** Users include older people, audiences on phones and bright projection rooms.
@@ -82,6 +82,15 @@ Declare tokens in `app/web/app/tokens.css` inside `@layer tokens`. UI code uses 
   --primary-hover: var(--brand-600);
   --primary-foreground: #fff;
   --ring: var(--brand-500);
+
+  /* Stage: the dark surface of signing moments only (section 6, Stage surface) */
+  --stage: var(--ink-900);
+  --stage-raised: #18202d;          /* steps and rows on the stage */
+  --stage-border: #2a3444;
+  --stage-foreground: var(--ink-100);
+  --stage-muted: #a9b2c0;           /* secondary text on the stage */
+  --stage-seal: var(--brand-400);   /* the seal on the stage, a graphic, never text */
+  --stage-ok: var(--success-400);   /* verified links, done steps, lit wards */
 
   /* Shape: one documented system */
   --radius-sm: 0.5rem;     /* 8px: buttons, inputs, tiles, step rows */
@@ -205,19 +214,28 @@ Pill, 24px high, 0 9px padding, 12px at 600, an optional 14px icon before the wo
 
 The signature visual of VNeGov.
 
-- **Seal:** an SVG stamp in `--brand-500`: a heavy outer ring, a thin inner ring, the words "CHỮ KÝ SỐ HỢP LỆ" and "VNeGov" on the ring, and a check in the centre. 176px on the verification page (132px below 720px), 56px inline. It marks a valid signature only: the verification page and the moment a package or document is signed. An invalid result shows no seal: a cross icon and the status words instead.
+- **Seal:** an SVG stamp in `--brand-500`: a heavy outer ring, a thin inner ring, the words "CHỮ KÝ SỐ HỢP LỆ" and "VNeGov" on the ring, and a check in the centre. 176px on the verification page (132px below 720px), 56px inline. It marks a valid signature only: the verification page, the moment a package or document is signed, and the Ký số station of the Overview journey, which follows a real signed package. On the stage surface it is drawn in `--stage-seal`. An invalid result shows no seal: a cross icon and the status words instead.
 - It is never a copy of a real agency seal: no national emblem, no agency name inside the ring, no wording that passes for an official stamp.
 - **Chain of trust** (`.trust-chain`, an ordered list): one item per certificate from the root to the signer ("Gốc VNeGov (mô phỏng)", "CA TP.HCM (mô phỏng)", the signer), each a 30px node with an icon, the name and its role, joined by a line. A verified link turns the node and line `--success-700` on `--success-50`; a failed link shows a cross and the reason in words. Three columns from 720px, a vertical list below.
 - **Signature rows:** one `.card-soft` per PAdES signature with its role ("Chữ ký người có thẩm quyền", "Chữ ký cơ quan") and a status chip.
 - **Digest line:** the file's sha256 in Codes inside `.card-quiet`, with a ghost "Chép" button.
 - **Honesty note:** wherever the simulated root appears, a warning-pair note says the root is simulated and that a real root replaces it without code changes.
 
+### Stage surface
+
+The dark surface of signing moments, and only of them: the publishing stage of the Workshop, the result card of `/v` and the side panel of the Keycloak sign-in. It is not dark mode (section 8) and never covers a whole page; the Overview journey stays light.
+
+- **Surface:** `--stage` background, 1px `--stage-border`, `--radius-hero`, text `--stage-foreground`, secondary text `--stage-muted`. Rows and steps on it use `--stage-raised`.
+- **On it:** the seal in `--stage-seal`; done, verified and lit states in `--stage-ok` with their words and icons; Secondary buttons become a transparent fill with a 1px `--stage-border` frame and `--stage-foreground` text; the Primary button keeps `--primary`. The focus ring is `--ink-50`.
+- **Publishing stage** (`.publish-stage`): a Radix Dialog of at most 1120px wide and `100dvh - 32px` high on an `--ink-900` overlay at 55%, opened when the person confirms "Xuất bản cho N phường". In order: a head with the title (code and version in mono), a state chip and "Đóng"; the four publish steps in a row (two by two below 1024px), each with an icon, a value (sha256 short form, signer, `catalog.jsonld`, `n / N`) and a state in words (Chờ, Đang chạy, Xong, Lỗi); a body with the seal and the package facts (signer, date in force) on the left and the large `.ward-map` with a big counter on the right; a foot with the D19 sentence, "Xem lại" and the Primary "Mở trong Kho". Steps 1 to 3 stay "Đang chạy" until the server answers; then the moment of section 7 plays. When the publish fails the failing step says "Lỗi" with the reason, no seal is drawn and the only actions are "Đóng" and "Thử lại". Closing returns focus to the publish button; `.publish-result` stays on the page as the lasting record. A visually hidden `role="status"` line says the result in one sentence.
+- **Verification card:** on `/v` the result card is a stage surface holding the seal, the status line, the facts and the chain of trust; the signature rows, the digest line and the honesty note follow in a light `.card` below it.
+
 ### Progress
 
 - **Ring:** 76px, 6px stroke, `--ink-200` track, `--ink-900` value (status color when it means a status), percentage in the centre, caption below.
 - **Bar:** 6–8px, `--radius-pill`, segments separated by 2px gaps, `--ink-*` or status colors; the figures always sit in a sentence beside it.
 - **Checklist:** icon, label and a `0/2` count on each row. Used for missing documents and steps.
-- **Package path** (Overview): the vertical `.flow` list from Nguồn quốc gia to Kho and the receiving provinces. Each step is a 36px node, a name and a one-line detail; nodes light in order with a `--primary` rail when the page loads or "Xem lại" is pressed.
+- **Journey strip** (Overview, `.journey`): the path of one real package, in a `.card` under the hero, full width. The package is the one in `/packages/catalog.jsonld` whose `x:effectiveFrom` is the latest that is not after the day viewed (the catalogue has no signing time). The head names it ("Hành trình của gói mới nhất", the code in mono and the version as a chip) with a Ghost "Xem lại". Five stations in a row, joined by a rail: **Nguồn quốc gia** (the procedure name and the article it is based on), **Xưởng của Sở** (the publisher and the number of steps and working hours), **Ký số** (the signer and the short sha256; the node becomes a 56px seal when it lights), **Kho thủ tục** (the date in force), and **Xã, phường cài được** in a wider cell with the small `.ward-map` of this instance and the ward count. Each station is a 56px node holding a 40px ring with an icon, a name and at most two detail lines. The foot says that other provinces install the package through federation after checking the signature, and links "Kiểm chữ ký gói" to the package in the Kho. Below 1024px the stations become a vertical list with a vertical rail and the map under the last one. With no package in the catalogue the strip tells the same story without detail lines and without the seal. A Caption under it names the two sources.
 - **Path:** numbered nodes joined by a line, for the steps of a procedure. On phones it becomes a vertical list.
   - **Case path** (`.step-path`, an ordered list inside "My cases"): one item per step, `.step-path__item[data-state]` with a 36px numbered node (`.step-path__seal`) and a state in words (`.step-path__state`) next to an icon, so colour is never the only signal. `done`: "Đã xong", check, `--ink-500`. `now`: "Đang ở đây", filled dot, node filled `--ink-900` with a white number, `aria-current="step"`. `todo`: "Chưa tới", ring, `--ink-500`. `stop`: "Không được duyệt", cross, `--warning-800` on `--warning-50`. A vertical list on phones and in older-user mode (rows at least 56px high, 20px text there); a row joined by the line from 768px in the normal layout.
   - **Deadline line** (`.deadline-line[data-state]`): one sentence above the path, such as "Dự kiến xong trước 15:00 ngày 12/11. Còn 5 giờ làm việc". `sap-het` uses `--warning-800` and adds "Sắp tới hạn"; `qua-han` uses `--brand-600` and says "Đã quá hạn, cán bộ đang xử lý"; each has its words. A case that waits for the citizen shows no deadline, only that the waiting time does not count.
@@ -225,7 +243,8 @@ The signature visual of VNeGov.
 
 ### Other patterns
 
-- **Overview hero:** two columns from 1100px. Left: one tag, the Display title, a Lede of at most 20 words, a primary and a secondary button. Right: the package path in a `.card`. No background gradient, no illustration.
+- **Overview hero:** a row from 1024px with the tag, the Display title and a Lede of at most 20 words on the left and the primary and secondary buttons on the right, aligned to the bottom; one column below. The journey strip follows directly. No background gradient, no illustration.
+- **Linked citations** (Q&A): when the answer text carries markers, each marker is a `.cite` button (mono, 20px high, `--radius-sm`, 1px `--border-strong`) after the sentence it supports, labelled with the number of its source card. Hovering or focusing a marker lights its card (border `--ink-900`, `--shadow-2`, the number on `--ink-900`) and marks its sentence with a `--warning-50` background; hovering or focusing a card does the same the other way. Pressing a marker moves focus to its card. Each marker has `aria-describedby` pointing at its card. Source cards are numbered in the order of the markers and sit in a grid under the answer: the number, the article or procedure, a validity chip, the law and the quote. An answer without markers shows the same numbered cards without the linking.
 - **Page header:** breadcrumb, Page title, a chip row, and the page's actions on the right (wrapping under the title below 720px).
 - **Widget:** a `.card` with a Card title, content and an optional text link.
 - **Package list** (`.events`): rows of a mono procedure code, a 28px icon tile and one sentence (name and version) with a Caption under it (signer, date in force); rows divided by a dashed 1px `--border`. Every row names something that can be checked.
@@ -713,10 +732,10 @@ The four signature moments, each running once per trigger:
 
 | Moment | Spec |
 |---|---|
-| Package path (Overview) | Nodes of `.flow` light one after another every 520ms, the `--primary` rail grows to each lit node in 500ms, then the ward figure of this instance turns to the success pair. "Xem lại" replays it |
+| Journey strip (Overview) | Stations of `.journey` light one after another every 520ms and their node grows to 1.06 on `--ease-spring`; the `--primary` rail grows to each lit node in 500ms; at Ký số the seal lands with `stamp`; then the dots of the small `.ward-map` light from the city centre as in Publishing while the ward count counts, and the last cell turns to the success pair. "Xem lại" replays it |
 | Signing and verifying | The seal lands with `stamp` (the only loud motion), then each link of `.trust-chain` turns green 380ms after the previous one |
-| Publishing (Workshop) | The four publish steps (đóng gói, ký số, danh mục, xã phường) go busy then done every 550ms; then each dot of `.ward-map` lights: `opacity` .2 to 1 and `scale` .4 to 1 in 400ms `--ease`, with `transform-box: fill-box`, the delay growing with the dot's distance from the city centre so all finish within 1.2s; the counter counts with them; then one plain sentence says that federated instances see the new version at their next catalogue read (no simulated delivery). The map before publishing is static |
-| Asking | The answer settles in; citations appear as source cards one after another, 60ms apart |
+| Publishing (Workshop) | On the publishing stage: the four publish steps (đóng gói, ký số, danh mục, xã phường) go busy then done every 550ms; then each dot of `.ward-map` lights: `opacity` .2 to 1 and `scale` .4 to 1 in 400ms `--ease`, with `transform-box: fill-box`, the delay growing with the dot's distance from the city centre so all finish within 1.2s; the counter counts with them; then one plain sentence says that federated instances see the new version at their next catalogue read (no simulated delivery). The seal lands with `stamp` when the Ký số step is done. "Xem lại" replays it. The map before publishing is static |
+| Asking | The answer settles in; citations appear as numbered source cards one after another, 60ms apart; linking a marker and its card changes color and border in `--base` |
 
 ```css
 @keyframes reveal { from { opacity: 0; transform: translateY(8px); } }
@@ -778,6 +797,13 @@ Target WCAG 2.2 AA. Ratios computed for these pairs:
 | `--ink-700` | White | 10.32 | Law update review: decision state, publish line, labels |
 | `--info-700` | White | 6.29 | Law update review: info state and results |
 | `--ink-900` | `--warning-400` | 10.85 | Warning seal |
+| `--stage-foreground` | `--stage` | 15.87 | Stage: main text |
+| `--stage-foreground` | `--stage-raised` | 14.33 | Stage: steps and rows |
+| `--stage-muted` | `--stage` | 8.47 | Stage: secondary text |
+| `--stage-muted` | `--stage-raised` | 7.65 | Stage: step values |
+| `--stage-ok` | `--stage` | 9.42 | Stage: verified, done |
+| `--stage-ok` | `--stage-raised` | 8.51 | Stage: done step state |
+| `--stage-seal` | `--stage` | 6.39 | Stage: the seal (a graphic) |
 
 These fail AA, so never use them for text:
 
@@ -793,7 +819,8 @@ Also:
 - Touch targets: at least 44px below 1024px. The 36px nav item grows to 44px in the sliding sheet.
 - Keyboard: every action works without a mouse; `/` focuses search; dialogs trap focus and return it on close (Radix).
 - Older-user mode: 20px body text, 56px buttons, one task per screen, no sideways scrolling.
-- Charts, maps and the package path always have a text or table alternative.
+- Charts, maps and the journey strip always have a text or table alternative.
+- The publishing stage is a dialog: focus is trapped and returned to the publish button, Esc closes it, and its result is said once by a `role="status"` line.
 
 ## 10. Applying this to VNeGov
 
@@ -801,27 +828,27 @@ Also:
 
 | Template | Structure | VNeGov screens |
 |---|---|---|
-| Overview | Hero with the package path, stat block, role entries (an ask box for citizens, linked tiles for staff), the packages in the store | `/` |
+| Overview | Hero, the journey strip of the newest package, stat block, role entries (an ask box for citizens, linked tiles for staff), the packages in the store | `/` |
 | Catalogue | Page header, filter tabs, card grid, chips under each item | Procedures, Procedure store |
 | List | Page header, filters, `.card-soft` rows or a table, deadline chips | My cases, Work queue |
 | Detail | Breadcrumb, Page title, actions, content, a 240px contents rail from 1280px | Procedure detail, case detail, legal article |
-| Conversation | Full-height thread, sticky 3D character column from 1024px, ask box pinned at the bottom, citations as source cards | Q&A assistant |
+| Conversation | Full-height thread, sticky 3D character column from 1024px, ask box pinned at the bottom, linked citations | Q&A assistant |
 | Workbench | Page header, three columns in one frame, sticky footer with the one red action | Service workshop |
-| Verification | Public header, one result card with the seal, the chain of trust, signature rows, digest, honesty note | `/v` |
+| Verification | Public header, a stage-surface result card with the seal, the facts and the chain of trust, then a light card with signature rows, digest, honesty note | `/v` |
 | Article | Page header, reading-width body, contents rail | Sources page, help, specification |
-| Sign-in | Form card on the left; on the right from 1024px an `--ink-900` panel with the product sentence and the package path in light text | Keycloak theme |
+| Sign-in | Form card on the left; on the right from 1024px a stage-surface panel with the product sentence and the seal | Keycloak theme |
 
 ### Screens
 
 | Screen | How it applies |
 |---|---|
 | Overview | Overview template; figures read from public APIs (`/public/instance`, catalogue, wards, evidence), never typed in; only this instance's figures are shown; the Caption under the stat block names the source |
-| Q&A assistant | Conversation template; the answer sits in a `.card`, citations are clickable source cards with the article and a quote, AI text uses `settle` |
+| Q&A assistant | Conversation template; the answer sits in a `.card`, citations are linked to numbered source cards with the article and a quote (Linked citations), AI text uses `settle` |
 | 3D character | One `.card` for the whole Q&A page: a sticky right column from 1024px, a strip above the question box below it; state as a chip ([design](docs/design/2026-11-09-nhan-vat-3d-design.md)) |
 | Procedures | Catalogue template; chip row under each name. Signed out: a guest box above the list (one primary button "Dùng thử với tư cách khách", a sign-in link, one test-data sentence) ([design](docs/design/2026-11-09-tai-khoan-khach-design.md)) |
 | My cases | List template: `.card-soft` rows, progress ring, path of steps, deadline chip; a guest's rows carry the "Dữ liệu thử" status. A "Xem tiến độ" button (`aria-expanded`) opens the case path in place; several cases can be open together ([design](docs/design/2026-11-09-tien-do-ho-so-design.md)) |
 | Work queue | List template: table in a `.card`, deadline clocks readable from a distance, one red action per row |
-| Service workshop | Workbench template: three columns Nguyên liệu / Thủ tục / Xem trước in one frame, three tabs below 1024px (four while the trial run is open), a sticky footer with the barrier line and the publish button, step rows with drag, ↑ ↓ and undo, hours budget bars in status colors, a sample certificate and a browser-only trial run, the publishing moment of section 7 with the ward dot map and its table, a two-screen phone preview, a read-only view for the Bộ role |
+| Service workshop | Workbench template: three columns Nguyên liệu / Thủ tục / Xem trước in one frame, three tabs below 1024px (four while the trial run is open), a sticky footer with the barrier line and the publish button, step rows with drag, ↑ ↓ and undo, hours budget bars in status colors, a sample certificate and a browser-only trial run, the publishing stage (Stage surface) with the moment of section 7, the ward dot map and its table, a two-screen phone preview, a read-only view for the Bộ role |
 | Procedure store | Catalogue template: card grid of packages, chips for signer and review; read-only for the Bộ role |
 | Law update review | Detail template, `/cap-nhat-luat` ([above](#law-update-review)): three sections Tác động / Duyệt / Thủ tục và phát hành, two quotes side by side per line, source and check chips; the only page where the Bộ role writes, read-only for the Sở role |
 | Sources page | Article template ([above](#sources-page)): the unreviewed-data banner, four in-page sections (evidence with a check chip, the 2014 to 2026 crosswalk, the internal process compared across provinces, points to verify), tables that scroll inside labelled boxes |

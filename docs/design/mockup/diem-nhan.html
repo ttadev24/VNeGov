@@ -1,0 +1,675 @@
+<!--
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+-->
+<title>VNeGov Điểm nhấn</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: light app shell (sidebar 248px + top bar) for everyday work; a dark "stage" surface appears only where something is signed. */
+:root {
+  color-scheme: light;
+  /* DESIGN.md section 3 */
+  --ink-50: #f6f7f9; --ink-100: #eef0f3; --ink-200: #e1e4e9; --ink-300: #cbd1d9; --ink-400: #98a1ae;
+  --ink-500: #5f6b7c; --ink-600: #485366; --ink-700: #364152; --ink-800: #1f2836; --ink-900: #0f1623;
+  --brand-50: #fdf2f2; --brand-200: #fcd2d2; --brand-400: #f76e6e; --brand-500: #c81e1e; --brand-600: #b81414;
+  --success-50: #ecfdf5; --success-400: #34d399; --success-700: #047857;
+  --warning-50: #fffaf0; --warning-800: #92400e;
+  --info-50: #f5f6ff; --info-700: #4f46e5;
+  --background: var(--ink-50); --foreground: var(--ink-900); --card: #fff; --muted: var(--ink-100);
+  --muted-foreground: var(--ink-600); --border: var(--ink-200); --border-strong: var(--ink-300);
+  --primary: var(--brand-500); --primary-hover: var(--brand-600); --primary-foreground: #fff;
+  /* New (D28): the stage surface, used only for signing moments */
+  --stage: var(--ink-900); --stage-raised: #18202d; --stage-border: #2a3444;
+  --stage-foreground: var(--ink-100); --stage-muted: #a9b2c0; --stage-seal: var(--brand-400); --stage-ok: var(--success-400);
+  --radius-sm: .5rem; --radius-card: .75rem; --radius-hero: 1rem; --radius-pill: 9999px;
+  --shadow-1: 0 1px 2px rgb(15 22 35 / 6%);
+  --shadow-2: 0 1px 2px rgb(15 22 35 / 5%), 0 8px 24px -10px rgb(15 22 35 / 16%);
+  --ease: cubic-bezier(.2, .7, .2, 1); --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --font: "Be Vietnam Pro", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body { background: var(--background); color: var(--foreground); font: 400 15px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
+h1, h2, h3 { margin: 0; text-wrap: balance; letter-spacing: -0.015em; }
+p { margin: 0; }
+a { color: inherit; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+.mono { font-family: var(--mono); font-size: .86em; letter-spacing: 0; }
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted-foreground); }
+svg.i { width: 18px; height: 18px; flex-shrink: 0; stroke-width: 1.75; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Mockup bar (not product UI) */
+.mock-bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 30; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding-block: 8px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  background: var(--ink-900); color: var(--ink-50); font-size: 13px; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 40; background: var(--ink-900); }
+.mock-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.mock-tabs a { text-decoration: none; padding: 4px 10px; border-radius: var(--radius-pill); opacity: .75; }
+.mock-tabs a[aria-current="page"] { background: var(--ink-50); color: var(--ink-900); opacity: 1; font-weight: 600; }
+.mock-tabs a:focus-visible, .mock-bar label:focus-within { outline-color: var(--ink-50); }
+.mock-bar label { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; cursor: pointer; }
+
+/* Shell */
+.shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: calc(100dvh - 40px); }
+.side { border-right: 1px solid var(--border); background: var(--card); padding: 16px 12px; display: flex; flex-direction: column; gap: 20px; position: sticky; top: 40px; height: calc(100dvh - 40px); overflow-y: auto; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px; font-weight: 700; font-size: 16px; text-decoration: none; }
+.brand-mark { width: 28px; height: 28px; border-radius: 7px; background: var(--primary); color: #fff; display: grid; place-items: center; font-size: 15px; font-weight: 700; }
+.nav-group { display: grid; gap: 2px; }
+.nav-label { font-size: 12px; font-weight: 600; color: var(--ink-500); padding: 0 10px 4px; }
+.nav-item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--radius-sm); text-decoration: none; color: var(--ink-700); font-size: 14px; font-weight: 500; }
+.nav-item:hover { background: var(--muted); }
+.nav-item[aria-current="page"] { background: var(--muted); color: var(--ink-900); font-weight: 600; box-shadow: inset 2px 0 0 var(--primary); }
+.top { position: sticky; top: 40px; z-index: 20; display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 24px; background: color-mix(in srgb, var(--background) 86%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+.instance { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--card); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.instance-code { font-family: var(--mono); font-size: 11px; font-weight: 500; background: var(--ink-900); color: #fff; border-radius: var(--radius-pill); padding: 2px 7px; }
+.instance small { font-weight: 400; color: var(--muted-foreground); font-size: 12px; }
+.search { flex: 1; max-width: 420px; margin-left: auto; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); color: var(--ink-500); font-size: 14px; }
+.search kbd { margin-left: auto; font-family: var(--mono); font-size: 11px; border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; }
+.main { padding: 28px 32px 64px; min-width: 0; }
+.wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 40px; }
+
+/* Primitives */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--card); color: var(--ink-800); font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap; transition: background-color .15s var(--ease), transform .1s var(--ease); }
+.btn:hover { background: var(--muted); }
+.btn:active { transform: translateY(1px); }
+.btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; box-shadow: var(--shadow-1); }
+.btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+.btn-ghost { border-color: transparent; background: transparent; color: var(--ink-700); }
+.btn-lg { height: 46px; padding: 0 20px; font-size: 15px; }
+.btn-sm { height: 32px; padding: 0 10px; font-size: 13px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow-1); }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--muted); color: var(--ink-700); }
+.chip svg.i { width: 14px; height: 14px; }
+.chip-ok { background: var(--success-50); color: var(--success-700); }
+.chip-warn { background: var(--warning-50); color: var(--warning-800); }
+.lede { color: var(--ink-700); max-width: 62ch; font-size: 17px; }
+.caption { font-size: 12.5px; color: var(--ink-500); }
+
+/* ================= Overview: hero + journey strip (D25, D26) ================= */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px 40px; align-items: end; }
+.hero-tag { font-size: 13px; font-weight: 600; color: var(--ink-700); margin-bottom: 14px; display: inline-flex; gap: 8px; align-items: center; }
+.hero-tag::before { content: ""; width: 18px; height: 2px; background: var(--primary); border-radius: 2px; }
+.hero h1 { font-size: clamp(32px, 4.2vw, 50px); line-height: 1.08; font-weight: 700; letter-spacing: -0.03em; max-width: 20ch; }
+.hero h1 em { font-style: normal; color: var(--brand-600); }
+.hero .lede { margin-top: 16px; }
+.hero-cta { display: flex; gap: 10px; flex-wrap: wrap; }
+
+.journey { padding: 22px 24px 20px; display: grid; gap: 20px; }
+.journey-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.journey-head h2 { font-size: 16px; font-weight: 600; }
+.journey-head .btn { margin-left: auto; }
+.stations { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.5fr); gap: 0; position: relative; }
+.stations::before, .stations::after { content: ""; position: absolute; top: 27px; left: 28px; height: 2px; border-radius: 2px; }
+.stations::before { width: var(--rail-max, 0px); background: var(--border); }
+.stations::after { width: var(--rail, 0px); background: var(--primary); transition: width .5s var(--ease); }
+.station { position: relative; display: grid; gap: 10px; align-content: start; padding-right: 16px; min-width: 0; }
+.node { width: 56px; height: 56px; display: grid; place-items: center; position: relative; z-index: 1; }
+.node > span { width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--border-strong); background: var(--card); color: var(--ink-500); display: grid; place-items: center; transition: border-color .3s var(--ease), color .3s var(--ease), background-color .3s var(--ease), transform .3s var(--ease-spring); }
+.station.on .node > span { border-color: var(--primary); color: var(--brand-600); background: var(--brand-50); transform: scale(1.06); }
+.station strong { font-size: 14px; font-weight: 600; display: block; }
+.station .det { font-size: 13px; color: var(--muted-foreground); display: grid; gap: 1px; transition: opacity .3s var(--ease); opacity: .45; }
+.station.on .det { opacity: 1; }
+.det .mono { color: var(--ink-800); overflow-wrap: anywhere; }
+.node .seal-sm { position: absolute; inset: 0; width: 56px; height: 56px; color: var(--primary); opacity: 0; }
+.station.sign.on .node > span { opacity: 0; }
+.station.sign.on .seal-sm { opacity: 1; animation: stamp .45s var(--ease-spring) both; }
+.station.dest { padding-right: 0; }
+.dest-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 12px 8px 8px; background: var(--background); transition: border-color .4s var(--ease), background-color .4s var(--ease); }
+.station.dest.done .dest-box { border-color: color-mix(in srgb, var(--success-700) 35%, var(--border)); background: var(--success-50); }
+.dest-box svg { width: 100%; height: auto; display: block; }
+.dest-count b { display: block; font-size: 30px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.dest-count span { font-size: 12.5px; color: var(--ink-700); }
+.journey-foot { display: flex; gap: 12px 20px; flex-wrap: wrap; align-items: center; justify-content: space-between; border-top: 1px dashed var(--border); padding-top: 14px; }
+.journey-foot .note { font-size: 13.5px; color: var(--ink-700); }
+
+/* ward dot map (shared) */
+.wmap circle { fill: var(--ink-300); transform-box: fill-box; transform-origin: center; transition: fill .4s var(--ease), opacity .4s var(--ease), transform .4s var(--ease); }
+.wmap.idle circle { opacity: .25; transform: scale(.4); }
+.wmap circle.lit { fill: var(--success-700); opacity: 1; transform: none; }
+.stage .wmap circle { fill: #3a4558; }
+.stage .wmap circle.lit { fill: var(--stage-ok); }
+.wmap text { font: 500 11px var(--font); fill: var(--stage-muted); }
+
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.stat { padding: 16px 20px; display: grid; gap: 2px; }
+.stat + .stat { border-left: 1px solid var(--border); }
+.stat b { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 13px; color: var(--ink-700); }
+
+@keyframes stamp { 0% { opacity: 0; transform: scale(1.6) rotate(-14deg); } 60% { opacity: 1; transform: scale(.94) rotate(-5deg); } to { transform: scale(1) rotate(-6deg); } }
+@keyframes reveal { from { opacity: 0; transform: translateY(8px); } }
+@keyframes settle { from { opacity: 0; filter: blur(6px); } }
+
+/* ================= Workshop + publishing stage (D27, D28) ================= */
+.crumbs { font-size: 13px; color: var(--muted-foreground); display: flex; gap: 6px; flex-wrap: wrap; }
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 20px; flex-wrap: wrap; }
+.page-head h1 { font-size: 28px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; margin-top: 6px; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.ws { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.ws .card { padding: 18px; display: grid; gap: 12px; align-content: start; }
+.ws h2 { font-size: 15px; font-weight: 600; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.steps li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 14px; }
+.steps .n { width: 28px; height: 28px; border-radius: 50%; background: var(--muted); display: grid; place-items: center; font-weight: 600; font-size: 13px; }
+.steps span.sub { display: block; font-size: 12.5px; color: var(--muted-foreground); }
+.ws-foot { position: sticky; bottom: 0; display: flex; align-items: center; gap: 16px; justify-content: space-between; flex-wrap: wrap; padding: 14px 18px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow-2); }
+.ws-foot p { font-size: 14px; color: var(--ink-700); display: flex; gap: 8px; align-items: center; }
+
+dialog.stage { width: min(1120px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--stage-border); border-radius: var(--radius-hero); background: var(--stage); color: var(--stage-foreground); box-shadow: 0 30px 80px -20px rgb(0 0 0 / 55%); overflow: auto; }
+dialog.stage::backdrop { background: rgb(15 22 35 / 55%); backdrop-filter: blur(3px); }
+dialog.stage[open] { animation: reveal .45s var(--ease); }
+.stage-in { padding: 28px 32px; display: grid; gap: 24px; }
+.stage-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.stage-head h2 { font-size: 22px; font-weight: 700; }
+.stage-head .x { margin-left: auto; }
+.stage .btn { background: transparent; color: var(--stage-foreground); border-color: var(--stage-border); }
+.stage .btn:hover { background: var(--stage-raised); }
+.stage .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.stage .btn-primary:hover { background: var(--primary-hover); }
+.stage :focus-visible { outline-color: var(--ink-50); }
+.pub-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.ps { border: 1px solid var(--stage-border); border-radius: var(--radius-sm); padding: 12px 14px; display: grid; gap: 4px; background: var(--stage-raised); transition: border-color .3s var(--ease); }
+.ps .lab { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+.ps .val { font-size: 12.5px; color: var(--stage-muted); overflow-wrap: anywhere; }
+.ps .st { font-size: 12px; font-weight: 600; color: var(--stage-muted); display: inline-flex; gap: 6px; align-items: center; }
+.ps.busy { border-color: var(--stage-muted); }
+.ps.busy .st::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--stage-muted); border-right-color: transparent; animation: spin .7s linear infinite; }
+.ps.on { border-color: color-mix(in srgb, var(--stage-ok) 50%, var(--stage-border)); }
+.ps.on .st { color: var(--stage-ok); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.stage-body { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; align-items: center; }
+.stage-pkg { display: grid; gap: 14px; justify-items: start; }
+.seal-lg { width: 176px; height: 176px; color: var(--stage-seal); opacity: 0; }
+.seal-lg.on { opacity: 1; animation: stamp .45s var(--ease-spring) both; }
+.seal text, .seal-lg text, .seal-sm text { font: 700 11.5px var(--font); letter-spacing: .14em; fill: currentColor; }
+.stage-pkg dl { margin: 0; display: grid; gap: 8px; font-size: 13.5px; }
+.stage-pkg dt { color: var(--stage-muted); font-size: 12px; }
+.stage-pkg dd { margin: 0; }
+.stage-map { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end; }
+.big-count b { display: block; font-size: clamp(44px, 6vw, 72px); font-weight: 700; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+.big-count span { color: var(--stage-muted); font-size: 14px; }
+.stage-foot { display: flex; align-items: center; gap: 16px; justify-content: space-between; flex-wrap: wrap; border-top: 1px solid var(--stage-border); padding-top: 18px; }
+.stage-foot p { color: var(--stage-muted); font-size: 14px; display: flex; gap: 8px; align-items: center; max-width: 60ch; opacity: 0; transition: opacity .4s var(--ease); }
+.stage-foot p.on { opacity: 1; color: var(--stage-foreground); }
+
+/* ================= Q&A with linked citations (D29) ================= */
+.qa { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+.thread { display: grid; gap: 16px; padding-bottom: 96px; }
+.q { justify-self: end; max-width: 70%; background: var(--ink-900); color: #fff; padding: 10px 14px; border-radius: 14px 14px 4px 14px; font-size: 15px; }
+.ans { padding: 20px 22px; display: grid; gap: 16px; }
+.ans-text { font-size: 16px; line-height: 1.7; max-width: 68ch; }
+.ans-text.settle { animation: settle .6s var(--ease) both; }
+.ans-text .s { border-radius: 4px; transition: background-color .2s var(--ease), box-shadow .2s var(--ease); }
+.ans-text .s.hi { background: var(--warning-50); box-shadow: 0 0 0 3px var(--warning-50); }
+.cite { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 5px; margin: 0 1px; vertical-align: 2px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--card); font: 600 11.5px var(--mono); color: var(--ink-800); cursor: pointer; transition: background-color .2s var(--ease), border-color .2s var(--ease), color .2s var(--ease); }
+.cite.hi, .cite:hover { background: var(--ink-900); border-color: var(--ink-900); color: #fff; }
+.sources { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.src { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); text-decoration: none; transition: border-color .2s var(--ease), box-shadow .2s var(--ease), transform .2s var(--ease); }
+.src.in { animation: reveal .45s var(--ease) both; }
+.src.hi, .src:hover { border-color: var(--ink-900); box-shadow: var(--shadow-2); transform: translateY(-1px); }
+.src-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.src-n { font: 600 11.5px var(--mono); background: var(--muted); border-radius: 6px; padding: 1px 6px; }
+.src.hi .src-n { background: var(--ink-900); color: #fff; }
+.src strong { font-size: 14px; font-weight: 600; }
+.src blockquote { margin: 0; font-size: 13.5px; color: var(--ink-700); border-left: 2px solid var(--border-strong); padding-left: 10px; }
+.src .law { font-size: 12.5px; color: var(--muted-foreground); }
+.char-card { position: sticky; top: 112px; padding: 16px; display: grid; gap: 12px; }
+.char-stage { aspect-ratio: 4 / 5; border-radius: var(--radius-sm); background: radial-gradient(120% 80% at 50% 100%, var(--ink-200), var(--muted) 60%); display: grid; place-items: center; color: var(--ink-500); font-size: 13px; text-align: center; padding: 16px; }
+.askbar { position: sticky; bottom: 16px; display: flex; gap: 8px; align-items: center; padding: 6px 6px 6px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--card); box-shadow: var(--shadow-2); }
+.askbar input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; height: 36px; color: var(--foreground); }
+.askbar input::placeholder { color: var(--ink-500); }
+.icon-btn { width: 40px; height: 40px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--card); display: grid; place-items: center; cursor: pointer; }
+
+/* ================= Verify on the stage surface (D28) ================= */
+.public-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 60px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); border-bottom: 1px solid var(--border); background: var(--card); }
+.verify { max-width: 880px; margin: 0 auto; padding-block: 32px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 16px; }
+.v-stage { background: var(--stage); color: var(--stage-foreground); border: 1px solid var(--stage-border); border-radius: var(--radius-hero); padding: 28px; display: grid; gap: 28px; box-shadow: var(--shadow-2); }
+.v-top { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 28px; align-items: center; }
+.v-status { display: inline-flex; gap: 8px; align-items: center; font-weight: 600; color: var(--stage-ok); font-size: 14px; }
+.v-top h1 { font-size: 28px; font-weight: 700; margin-top: 6px; letter-spacing: -0.02em; }
+.facts { margin: 16px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; }
+.facts dt { font-size: 12px; color: var(--stage-muted); }
+.facts dd { margin: 0; font-size: 14.5px; }
+.chain { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; position: relative; }
+.chain li { display: grid; gap: 4px; position: relative; padding-right: 12px; }
+.chain .dot { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--stage-border); background: var(--stage-raised); display: grid; place-items: center; color: var(--stage-muted); position: relative; z-index: 1; transition: all .3s var(--ease); }
+.chain .dot svg.i { width: 15px; height: 15px; }
+.chain li:not(:last-child)::after { content: ""; position: absolute; top: 14px; left: 30px; right: 0; height: 2px; background: var(--stage-border); transition: background-color .3s var(--ease); }
+.chain li.on .dot { border-color: var(--stage-ok); color: var(--stage-ok); }
+.chain li.on:not(:last-child)::after { background: var(--stage-ok); }
+.chain strong { font-size: 14px; margin-top: 6px; }
+.chain span { font-size: 12.5px; color: var(--stage-muted); }
+.v-light { padding: 18px 20px; display: grid; gap: 12px; }
+.sig { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 14px; }
+.hash { display: flex; gap: 10px; align-items: center; background: var(--muted); border-radius: var(--radius-sm); padding: 8px 8px 8px 12px; }
+.hash code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; min-width: 0; flex: 1; }
+.honest { display: flex; gap: 8px; align-items: flex-start; background: var(--warning-50); color: var(--warning-800); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 13.5px; }
+
+/* Responsive */
+@media (max-width: 1023px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .side { display: none; }
+  .top { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .main { padding: 20px max(16px, env(safe-area-inset-right, 0px)) 64px max(16px, env(safe-area-inset-left, 0px)); }
+  .hero { grid-template-columns: minmax(0, 1fr); }
+  .stations { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .stations::before, .stations::after { top: 28px; left: 27px; width: 2px; right: auto; }
+  .stations::before { height: var(--rail-vmax, 0px); }
+  .stations::after { height: var(--rail-v, 0px); width: 2px; transition: height .5s var(--ease); }
+  .station { grid-template-columns: 56px minmax(0, 1fr); align-items: center; column-gap: 12px; padding-right: 0; }
+  .station .node { grid-row: span 2; }
+  .station.dest .dest-box { grid-column: 1 / -1; }
+  .ws { grid-template-columns: minmax(0, 1fr); }
+  .qa { grid-template-columns: minmax(0, 1fr); }
+  .char-card { display: none; }
+  .stage-body { grid-template-columns: minmax(0, 1fr); }
+  .pub-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 719px) {
+  .search { display: none; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat:nth-child(3) { border-left: 0; }
+  .stat:nth-child(n+3) { border-top: 1px solid var(--border); }
+  .v-top { grid-template-columns: minmax(0, 1fr); }
+  .seal-lg { width: 132px; height: 132px; }
+  .chain { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .chain li:not(:last-child)::after { display: none; }
+  .facts { grid-template-columns: minmax(0, 1fr); }
+  .stage-in { padding: 20px 16px; }
+  .stage-map { grid-template-columns: minmax(0, 1fr); }
+  .q { max-width: 90%; }
+}
+/* Reduced motion: final state at once (media query or the mockup switch) */
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.rm *, .rm *::before, .rm *::after { animation: none !important; transition: none !important; }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="seal" viewBox="0 0 200 200">
+      <path id="ring" d="M100,100 m-72,0 a72,72 0 1,1 144,0 a72,72 0 1,1 -144,0" fill="none"/>
+      <circle cx="100" cy="100" r="94" fill="none" stroke="currentColor" stroke-width="5"/>
+      <circle cx="100" cy="100" r="86" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <circle cx="100" cy="100" r="52" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <text><textPath href="#ring">CHỮ KÝ SỐ HỢP LỆ ✦ VNeGov ✦ CHỮ KÝ SỐ HỢP LỆ ✦</textPath></text>
+      <path d="M78 101 l15 15 l30 -32" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="mock-bar">
+  <strong>Mockup v2, điểm nhấn M11</strong>
+  <nav class="mock-tabs" aria-label="Màn trong mockup">
+    <a href="#tong-quan" data-r="tong-quan">Tổng quan</a>
+    <a href="#xuong" data-r="xuong">Xưởng, xuất bản</a>
+    <a href="#hoi-dap" data-r="hoi-dap">Hỏi đáp</a>
+    <a href="#kiem-giay" data-r="kiem-giay">Kiểm giấy</a>
+  </nav>
+  <label><input type="checkbox" id="rm-toggle"> Giảm chuyển động</label>
+</div>
+
+<div class="shell" id="shell">
+  <aside class="side" aria-label="Điều hướng chính">
+    <a class="brand" href="#tong-quan"><span class="brand-mark" aria-hidden="true">V</span>VNeGov</a>
+    <div class="nav-group"><div class="nav-label">Người dân</div>
+      <a class="nav-item" href="#tong-quan" data-nav="tong-quan"><i data-lucide="layout-grid"></i>Tổng quan</a>
+      <a class="nav-item" href="#hoi-dap" data-nav="hoi-dap"><i data-lucide="message-circle-question"></i>Hỏi đáp</a>
+      <a class="nav-item" href="#tong-quan"><i data-lucide="file-plus-2"></i>Thủ tục</a>
+      <a class="nav-item" href="#tong-quan"><i data-lucide="folder-clock"></i>Hồ sơ của tôi</a></div>
+    <div class="nav-group"><div class="nav-label">Xã, phường</div>
+      <a class="nav-item" href="#tong-quan"><i data-lucide="inbox"></i>Hàng đợi hồ sơ</a></div>
+    <div class="nav-group"><div class="nav-label">Sở và Bộ</div>
+      <a class="nav-item" href="#xuong" data-nav="xuong"><i data-lucide="pencil-ruler"></i>Xưởng thủ tục</a>
+      <a class="nav-item" href="#tong-quan"><i data-lucide="package"></i>Kho thủ tục</a></div>
+    <div class="nav-group"><div class="nav-label">Minh bạch</div>
+      <a class="nav-item" href="#tong-quan"><i data-lucide="book-open"></i>Nguồn dữ liệu</a>
+      <a class="nav-item" href="#tong-quan"><i data-lucide="share-2"></i>Đồ thị liên kết</a></div>
+  </aside>
+  <div>
+    <header class="top">
+      <span class="instance"><span class="instance-code">HCM</span>TP. Hồ Chí Minh <small>168 xã, phường</small></span>
+      <div class="search"><i data-lucide="search"></i>Tìm thủ tục, trang<kbd>/</kbd></div>
+    </header>
+    <main class="main">
+
+      <!-- ===== Overview ===== -->
+      <div class="wrap" id="r-tong-quan">
+        <section class="hero" aria-labelledby="h-hero">
+          <div>
+            <div class="hero-tag">Phần mềm nguồn mở cho chính quyền hai cấp</div>
+            <h1 id="h-hero">Mỗi thủ tục là một <em>gói ứng dụng</em> có chữ ký số</h1>
+            <p class="lede">Sở soạn một lần, ký số, đăng lên Kho. Mọi xã, phường cài cùng một gói và kiểm được chữ ký.</p>
+          </div>
+          <div class="hero-cta">
+            <a class="btn btn-primary btn-lg" href="#hoi-dap"><i data-lucide="message-circle-question"></i>Hỏi về thủ tục</a>
+            <a class="btn btn-lg" href="#xuong"><i data-lucide="package"></i>Xem Kho thủ tục</a>
+          </div>
+        </section>
+
+        <section class="card journey" aria-labelledby="h-journey">
+          <div class="journey-head">
+            <h2 id="h-journey">Hành trình của gói mới nhất</h2>
+            <span class="chip"><span class="mono">2.000635</span> bản 1.1.0</span>
+            <button class="btn btn-ghost btn-sm" id="j-replay"><i data-lucide="rotate-ccw"></i>Xem lại</button>
+          </div>
+          <ol class="stations" id="stations">
+            <li class="station"><div class="node"><span><i data-lucide="landmark"></i></span></div>
+              <strong>Nguồn quốc gia</strong>
+              <div class="det"><span>Đăng ký khai sinh</span><span>Căn cứ <span class="mono">Luật Hộ tịch, Đ.16</span></span></div></li>
+            <li class="station"><div class="node"><span><i data-lucide="pencil-ruler"></i></span></div>
+              <strong>Xưởng của Sở</strong>
+              <div class="det"><span>Sở Tư pháp TP.HCM</span><span>3 bước, 7 giờ làm việc</span></div></li>
+            <li class="station sign"><div class="node"><span><i data-lucide="key-round"></i></span><svg class="seal-sm" aria-hidden="true"><use href="#seal"/></svg></div>
+              <strong>Ký số</strong>
+              <div class="det"><span>CA TP.HCM (mô phỏng)</span><span class="mono">sha256 9f4c…a17e</span></div></li>
+            <li class="station"><div class="node"><span><i data-lucide="package"></i></span></div>
+              <strong>Kho thủ tục</strong>
+              <div class="det"><span>Hiệu lực từ 01/11/2026</span><span class="mono">catalog.jsonld</span></div></li>
+            <li class="station dest" id="dest"><div class="node"><span><i data-lucide="map-pin"></i></span></div>
+              <strong>Xã, phường cài được</strong>
+              <div class="dest-box">
+                <svg class="wmap idle" id="map-sm" role="img" aria-labelledby="map-sm-t"><title id="map-sm-t">Bản đồ chấm 168 xã, phường của TP. Hồ Chí Minh</title></svg>
+                <div class="dest-count"><b class="num" id="j-count">0</b><span>xã, phường</span></div>
+              </div></li>
+          </ol>
+          <div class="journey-foot">
+            <p class="note">Tỉnh khác cài được gói này qua liên thông, sau khi kiểm chữ ký.</p>
+            <a class="btn btn-sm" href="#kiem-giay"><i data-lucide="shield-check"></i>Kiểm chữ ký gói</a>
+          </div>
+        </section>
+        <p class="caption" style="margin-top:-28px">Đọc từ <span class="mono">/packages/catalog.jsonld</span> và <span class="mono">/public/areas</span>. Số trong mockup là dữ liệu mẫu.</p>
+
+        <section aria-label="Số liệu của instance">
+          <div class="stats">
+            <div class="stat"><b class="num">168</b><span>xã, phường của TP.HCM</span></div>
+            <div class="stat"><b class="num">24</b><span>gói thủ tục trong Kho</span></div>
+            <div class="stat"><b class="num">2</b><span>tầng: quốc gia và tỉnh</span></div>
+            <div class="stat"><b class="num">312</b><span>điều luật làm căn cứ</span></div>
+          </div>
+          <p class="caption" style="margin-top:8px">Nguồn: <span class="mono">/public/instance</span>, danh mục Kho và <span class="mono">/public/evidence</span>. Dữ liệu mẫu.</p>
+        </section>
+      </div>
+
+      <!-- ===== Workshop ===== -->
+      <div class="wrap" id="r-xuong" hidden style="gap:20px">
+        <div class="page-head">
+          <div>
+            <div class="crumbs"><span>Xưởng thủ tục</span><span>/</span><span class="mono">2.000635</span></div>
+            <h1>Đăng ký khai sinh, bản TP.HCM</h1>
+            <div class="chips"><span class="chip">Tầng tỉnh</span><span class="chip chip-ok"><i data-lucide="check"></i>Căn cứ còn hiệu lực</span><span class="chip">Bản 1.1.0</span></div>
+          </div>
+        </div>
+        <div class="ws">
+          <section class="card"><h2>Nguyên liệu</h2><p class="muted" style="font-size:14px">Bản quốc gia <span class="mono">2.000635</span>, Luật Hộ tịch 2014, Nghị định 123/2015.</p></section>
+          <section class="card"><h2>Thủ tục</h2>
+            <ol class="steps">
+              <li><span class="n">1</span><div>Tiếp nhận<span class="sub">Bộ phận một cửa</span></div><span class="mono muted">1 giờ</span></li>
+              <li><span class="n">2</span><div>Thẩm định, trích lục<span class="sub">Công chức tư pháp, hộ tịch</span></div><span class="mono muted">4 giờ</span></li>
+              <li><span class="n">3</span><div>Ký, đóng dấu<span class="sub">Lãnh đạo UBND</span></div><span class="mono muted">2 giờ</span></li>
+            </ol></section>
+          <section class="card"><h2>Xem trước</h2><p class="muted" style="font-size:14px">Người dân thấy 3 bước, 7 giờ làm việc, trả kết quả trong ngày tiếp nhận.</p></section>
+        </div>
+        <div class="ws-foot">
+          <p><i data-lucide="circle-check"></i>Đủ điều kiện xuất bản: căn cứ còn hiệu lực, thời hạn trong giới hạn luật.</p>
+          <button class="btn btn-primary btn-lg" id="pub-open"><i data-lucide="send"></i>Ký và xuất bản</button>
+        </div>
+      </div>
+
+      <!-- ===== Q&A ===== -->
+      <div class="wrap" id="r-hoi-dap" hidden style="gap:0">
+        <div class="qa">
+          <div>
+            <div class="thread">
+              <p class="q">Con tôi mới sinh, bao lâu thì phải đi đăng ký khai sinh và cần mang gì?</p>
+              <article class="card ans" aria-labelledby="ans-h">
+                <h2 class="sr" id="ans-h">Câu trả lời</h2>
+                <p class="ans-text" id="ans">
+                  <span class="s" data-c="1">Cha hoặc mẹ phải đăng ký khai sinh cho con trong 60 ngày kể từ ngày sinh</span><button class="cite" data-c="1" aria-describedby="src-1">1</button>.
+                  <span class="s" data-c="2">Khi đi, mang giấy chứng sinh do cơ sở y tế cấp và giấy tờ tùy thân của người đi đăng ký</span><button class="cite" data-c="2" aria-describedby="src-2">2</button>.
+                  <span class="s" data-c="3">Ở TP.HCM, phường trả kết quả trong ngày tiếp nhận</span><button class="cite" data-c="3" aria-describedby="src-3">3</button>.
+                </p>
+                <ol class="sources" id="sources" aria-label="Căn cứ của câu trả lời">
+                  <li><a class="src" href="#hoi-dap" id="src-1" data-c="1"><div class="src-top"><span class="src-n">1</span><strong>Điều 15</strong><span class="chip chip-ok"><i data-lucide="check"></i>Còn hiệu lực</span></div><span class="law">Luật Hộ tịch 2014</span><blockquote>Trong thời hạn 60 ngày kể từ ngày sinh con, cha hoặc mẹ có trách nhiệm đăng ký khai sinh cho con.</blockquote></a></li>
+                  <li><a class="src" href="#hoi-dap" id="src-2" data-c="2"><div class="src-top"><span class="src-n">2</span><strong>Điều 16</strong><span class="chip chip-ok"><i data-lucide="check"></i>Còn hiệu lực</span></div><span class="law">Luật Hộ tịch 2014</span><blockquote>Người đi đăng ký khai sinh nộp tờ khai và giấy chứng sinh cho cơ quan đăng ký hộ tịch.</blockquote></a></li>
+                  <li><a class="src" href="#hoi-dap" id="src-3" data-c="3"><div class="src-top"><span class="src-n">3</span><strong>Thủ tục <span class="mono">2.000635</span></strong><span class="chip">Bản TP.HCM 1.1.0</span></div><span class="law">Kho thủ tục TP.HCM</span><blockquote>Thời hạn giải quyết: trong ngày tiếp nhận hồ sơ.</blockquote></a></li>
+                </ol>
+                <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-sm" id="qa-replay"><i data-lucide="rotate-ccw"></i>Xem lại</button><button class="btn btn-ghost btn-sm"><i data-lucide="volume-2"></i>Đọc to</button></div>
+              </article>
+            </div>
+            <form class="askbar" onsubmit="event.preventDefault()">
+              <label for="ask" class="sr">Câu hỏi</label>
+              <input id="ask" placeholder="Hỏi về thủ tục, giấy tờ, thời hạn">
+              <button class="icon-btn" type="button" aria-label="Hỏi bằng giọng nói"><i data-lucide="mic"></i></button>
+              <button class="btn btn-primary" type="submit">Hỏi</button>
+            </form>
+          </div>
+          <aside class="card char-card" aria-label="Nhân vật trợ lý">
+            <div class="char-stage">Nhân vật 3D của trợ lý (Three.js) ở đây</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="chip chip-ok">Đã trả lời</span><button class="btn btn-ghost btn-sm"><i data-lucide="pause"></i>Tạm dừng</button></div>
+          </aside>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<dialog class="stage" id="stage" aria-labelledby="stage-h">
+  <div class="stage-in">
+    <div class="stage-head">
+      <h2 id="stage-h">Xuất bản <span class="mono">2.000635</span> bản 1.1.0</h2>
+      <span class="chip" id="stage-state">Đang xuất bản</span>
+      <button class="btn btn-sm x" id="stage-close"><i data-lucide="x"></i>Đóng</button>
+    </div>
+    <ol class="pub-steps" id="pub-steps">
+      <li class="ps"><span class="lab"><i data-lucide="archive"></i>Đóng gói</span><span class="val mono">sha256 9f4c…a17e</span><span class="st">Chờ</span></li>
+      <li class="ps"><span class="lab"><i data-lucide="key-round"></i>Ký số</span><span class="val">CA TP.HCM (mô phỏng)</span><span class="st">Chờ</span></li>
+      <li class="ps"><span class="lab"><i data-lucide="list-checks"></i>Danh mục</span><span class="val mono">catalog.jsonld</span><span class="st">Chờ</span></li>
+      <li class="ps"><span class="lab"><i data-lucide="map-pin"></i>Xã, phường</span><span class="val num" id="ps-count">0 / 168</span><span class="st">Chờ</span></li>
+    </ol>
+    <div class="stage-body">
+      <div class="stage-pkg">
+        <svg class="seal-lg" id="stage-seal" aria-hidden="true"><use href="#seal"/></svg>
+        <dl>
+          <div><dt>Người ký</dt><dd>Sở Tư pháp TP.HCM</dd></div>
+          <div><dt>Hiệu lực</dt><dd class="num">01/11/2026</dd></div>
+        </dl>
+      </div>
+      <div class="stage-map">
+        <svg class="wmap idle" id="map-lg" role="img" aria-labelledby="map-lg-t"><title id="map-lg-t">Bản đồ chấm 168 xã, phường của TP. Hồ Chí Minh</title></svg>
+        <div class="big-count"><b id="big-count">0</b><span>xã, phường cài được</span></div>
+      </div>
+    </div>
+    <div class="stage-foot">
+      <p id="stage-note"><i data-lucide="info"></i>Các instance liên thông thấy bản mới ở lần đọc danh mục kế tiếp.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="stage-replay"><i data-lucide="rotate-ccw"></i>Xem lại</button><a class="btn btn-primary" href="#tong-quan" id="stage-kho"><i data-lucide="package"></i>Mở trong Kho</a></div>
+    </div>
+    <p class="sr" role="status" id="stage-live"></p>
+  </div>
+</dialog>
+
+<!-- ===== Public verify ===== -->
+<div id="r-kiem-giay" hidden>
+  <header class="public-top">
+    <a class="brand" href="#tong-quan" style="padding:0"><span class="brand-mark" aria-hidden="true">V</span>VNeGov</a>
+    <span class="instance"><span class="instance-code">HCM</span>TP. Hồ Chí Minh</span>
+  </header>
+  <main class="verify">
+    <section class="v-stage" aria-labelledby="h-v">
+      <div class="v-top">
+        <svg class="seal-lg" id="v-seal" aria-hidden="true"><use href="#seal"/></svg>
+        <div>
+          <div class="v-status"><i data-lucide="shield-check"></i>Giấy hợp lệ, chưa bị sửa sau khi ký</div>
+          <h1 id="h-v">Bản sao Trích lục khai sinh</h1>
+          <dl class="facts">
+            <div><dt>Số hồ sơ</dt><dd class="mono">HS-2026-001284</dd></div>
+            <div><dt>Cơ quan cấp</dt><dd>UBND Phường Phú Lợi</dd></div>
+            <div><dt>Thời điểm ký</dt><dd class="num">10:05, 10/11/2026</dd></div>
+            <div><dt>Thủ tục</dt><dd><span class="mono">2.000635</span> bản 1.1.0</dd></div>
+          </dl>
+        </div>
+      </div>
+      <ol class="chain" id="chain" aria-label="Chuỗi tin cậy">
+        <li><span class="dot"><i data-lucide="landmark"></i></span><strong>Gốc VNeGov (mô phỏng)</strong><span>Gốc tin cậy</span></li>
+        <li><span class="dot"><i data-lucide="building-2"></i></span><strong>CA TP.HCM (mô phỏng)</strong><span>Cơ quan chứng thực của tỉnh</span></li>
+        <li><span class="dot"><i data-lucide="pen-line"></i></span><strong>UBND Phường Phú Lợi</strong><span>Người ký, ECDSA P-256</span></li>
+      </ol>
+    </section>
+    <section class="card v-light" aria-label="Chi tiết chữ ký">
+      <div class="sig"><strong>Chữ ký người có thẩm quyền</strong><span class="chip chip-ok"><i data-lucide="check"></i>Hợp lệ</span></div>
+      <div class="sig"><strong>Chữ ký cơ quan</strong><span class="chip chip-ok"><i data-lucide="check"></i>Hợp lệ</span></div>
+      <div class="hash"><code>sha256 9f4c2e81d07b5a3f6c19e44b8d2a70c5e3f1186b92d4c7a05e8b31f6d2c4a17e</code><button class="btn btn-ghost btn-sm" id="copy"><i data-lucide="copy"></i>Chép</button></div>
+      <div class="honest"><i data-lucide="info"></i><span>Gốc tin cậy của bản thi là mô phỏng. Khi có gốc thật của nhà nước, chỉ cần thay chứng thư gốc, không sửa mã.</span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn"><i data-lucide="upload"></i>Kiểm tệp PDF khác</button><button class="btn btn-ghost" id="v-replay"><i data-lucide="rotate-ccw"></i>Xem lại</button></div>
+    </section>
+  </main>
+</div>
+
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script>
+const WARDS = {"hcm":[[106.676,10.986,"Phường Phú Lợi"],[106.661,10.969,"Phường Thủ Dầu Một"],[106.64,11.013,"Phường Chánh Hiệp"],[106.687,11.053,"Phường Bình Dương"],[106.579,11.065,"Phường Phú An"],[106.588,11.343,"Xã Trừ Văn Thố"],[106.623,11.282,"Xã Bàu Bàng"],[106.605,11.191,"Phường Bến Cát"],[106.562,11.184,"Phường Long Nguyên"],[106.67,11.185,"Phường Chánh Phú Hòa"],[106.394,11.341,"Xã Dầu Tiếng"],[106.469,11.454,"Xã Minh Thạnh"],[106.507,11.329,"Xã Long Hòa"],[106.434,11.244,"Xã Thanh An"],[106.501,11.184,"Phường Tây Nam"],[106.62,11.102,"Phường Thới Hòa"],[106.649,11.067,"Phường Hòa Lợi"],[106.82,11.317,"Xã Phú Giáo"],[106.699,11.327,"Xã An Long"],[106.756,11.374,"Xã Phước Thành"],[106.773,11.241,"Xã Phước Hòa"],[106.808,11.093,"Phường Tân Uyên"],[106.726,11.012,"Phường Tân Khánh"],[106.7,11.146,"Phường Vĩnh Tân"],[106.765,11.153,"Phường Bình Cơ"],[106.747,11.057,"Phường Tân Hiệp"],[106.774,10.93,"Phường Tân Đông Hiệp"],[106.759,10.903,"Phường Dĩ An"],[106.8,10.893,"Phường Đông Hòa"],[106.679,10.942,"Phường Thuận An"],[106.699,10.909,"Phường Lái Thiêu"],[106.736,10.959,"Phường An Phú"],[106.712,10.963,"Phường Thuận Giao"],[106.723,10.904,"Phường Bình Hòa"],[106.865,11.171,"Xã Bắc Tân Uyên"],[106.911,11.096,"Xã Thường Tân"],[107.076,10.357,"Phường Vũng Tàu"],[107.096,10.367,"Phường Tam Thắng"],[107.109,10.389,"Phường Rạch Dừa"],[107.162,10.424,"Phường Phước Thắng"],[107.101,10.452,"Xã Long Sơn"],[107.182,10.492,"Phường Bà Rịa"],[107.214,10.527,"Phường Tam Long"],[107.15,10.5,"Phường Long Hương"],[107.187,10.669,"Xã Kim Long"],[107.209,10.616,"Xã Ngãi Giao"],[107.331,10.618,"Xã Xuân Sơn"],[107.282,10.672,"Xã Bình Giã"],[107.208,10.734,"Xã Châu Đức"],[107.275,10.594,"Xã Nghĩa Thành"],[107.398,10.522,"Xã Hồ Tràm"],[107.466,10.549,"Xã Xuyên Mộc"],[107.418,10.731,"Xã Bàu Lâm"],[107.424,10.63,"Xã Hòa Hội"],[107.497,10.699,"Xã Hòa Hiệp"],[107.532,10.591,"Xã Bình Châu"],[107.224,10.468,"Xã Long Điền"],[107.224,10.411,"Xã Long Hải"],[107.304,10.52,"Xã Đất Đỏ"],[107.3,10.45,"Xã Phước Hải"],[107.046,10.611,"Phường Phú Mỹ"],[107.103,10.512,"Phường Tân Hải"],[107.056,10.533,"Phường Tân Phước"],[107.133,10.656,"Phường Tân Thành"],[107.132,10.586,"Xã Châu Pha"],[106.612,8.698,"Đặc khu Côn Đảo"],[106.693,10.792,"Phường Tân Định"],[106.704,10.78,"Phường Sài Gòn"],[106.694,10.771,"Phường Bến Thành"],[106.69,10.761,"Phường Cầu Ông Lãnh"],[106.666,10.879,"Phường Thới An"],[106.693,10.863,"Phường An Phú Đông"],[106.64,10.875,"Phường Tân Thới Hiệp"],[106.622,10.86,"Phường Trung Mỹ Tây"],[106.622,10.836,"Phường Đông Hưng Thuận"],[106.667,10.85,"Phường An Hội Đông"],[106.673,10.836,"Phường Gò Vấp"],[106.683,10.843,"Phường An Nhơn"],[106.638,10.839,"Phường An Hội Tây"],[106.683,10.821,"Phường Hạnh Thông"],[106.655,10.842,"Phường Thông Tây Hội"],[106.706,10.827,"Phường Bình Lợi Trung"],[106.742,10.822,"Phường Bình Quới"],[106.705,10.811,"Phường Bình Thạnh"],[106.718,10.798,"Phường Thạnh Mỹ Tây"],[106.699,10.798,"Phường Gia Định"],[106.666,10.806,"Phường Tân Sơn Hòa"],[106.658,10.801,"Phường Tân Sơn Nhất"],[106.649,10.792,"Phường Bảy Hiền"],[106.642,10.801,"Phường Tân Bình"],[106.655,10.781,"Phường Tân Hòa"],[106.65,10.822,"Phường Tân Sơn"],[106.63,10.799,"Phường Tân Sơn Nhì"],[106.622,10.811,"Phường Tây Thạnh"],[106.605,10.803,"Phường Bình Hưng Hòa"],[106.621,10.792,"Phường Phú Thọ Hòa"],[106.638,10.775,"Phường Tân Phú"],[106.627,10.773,"Phường Phú Thạnh"],[106.677,10.806,"Phường Đức Nhuận"],[106.689,10.8,"Phường Cầu Kiệu"],[106.673,10.794,"Phường Phú Nhuận"],[106.78,10.861,"Phường Linh Xuân"],[106.733,10.873,"Phường Tam Bình"],[106.722,10.843,"Phường Hiệp Bình"],[106.757,10.843,"Phường Thủ Đức"],[106.834,10.861,"Phường Long Bình"],[106.798,10.843,"Phường Tăng Nhơn Phú"],[106.775,10.818,"Phường Phước Long"],[106.85,10.807,"Phường Long Phước"],[106.812,10.793,"Phường Long Trường"],[106.732,10.788,"Phường An Khánh"],[106.767,10.795,"Phường Bình Trưng"],[106.773,10.763,"Phường Cát Lái"],[106.676,10.786,"Phường Nhiêu Lộc"],[106.69,10.782,"Phường Xuân Hòa"],[106.682,10.771,"Phường Bàn Cờ"],[106.67,10.778,"Phường Hòa Hưng"],[106.662,10.769,"Phường Diên Hồng"],[106.675,10.764,"Phường Vườn Lài"],[106.654,10.768,"Phường Phú Thọ"],[106.645,10.77,"Phường Hòa Bình"],[106.642,10.763,"Phường Bình Thới"],[106.648,10.756,"Phường Minh Phụng"],[106.717,10.757,"Phường Xóm Chiếu"],[106.704,10.759,"Phường Khánh Hội"],[106.696,10.755,"Phường Vĩnh Hội"],[106.681,10.757,"Phường Chợ Quán"],[106.672,10.755,"Phường An Đông"],[106.659,10.753,"Phường Chợ Lớn"],[106.63,10.753,"Phường Phú Lâm"],[106.645,10.751,"Phường Bình Tây"],[106.629,10.739,"Phường Bình Phú"],[106.643,10.742,"Phường Bình Tiên"],[106.677,10.743,"Phường Chánh Hưng"],[106.631,10.726,"Phường Phú Định"],[106.612,10.701,"Phường Bình Đông"],[106.562,10.705,"Xã Tân Nhựt"],[106.66,10.707,"Xã Bình Hưng"],[106.608,10.772,"Phường Bình Trị Đông"],[106.594,10.806,"Phường Bình Tân"],[106.612,10.736,"Phường An Lạc"],[106.584,10.739,"Phường Tân Tạo"],[106.551,10.791,"Xã Tân Vĩnh Lộc"],[106.735,10.755,"Phường Tân Thuận"],[106.705,10.737,"Phường Tân Hưng"],[106.747,10.727,"Phường Phú Thuận"],[106.731,10.715,"Phường Tân Mỹ"],[106.471,10.963,"Xã Tân An Hội"],[106.483,11.101,"Xã An Nhơn Tây"],[106.407,10.99,"Xã Thái Mỹ"],[106.499,11.032,"Xã Nhuận Đức"],[106.598,10.95,"Xã Phú Hòa Đông"],[106.635,10.947,"Xã Bình Mỹ"],[106.533,10.952,"Xã Củ Chi"],[106.591,10.902,"Xã Hóc Môn"],[106.645,10.907,"Xã Đông Thạnh"],[106.557,10.89,"Xã Xuân Thới Sơn"],[106.55,10.857,"Xã Bà Điểm"],[106.553,10.824,"Xã Vĩnh Lộc"],[106.516,10.754,"Xã Bình Lợi"],[106.586,10.666,"Xã Bình Chánh"],[106.645,10.659,"Xã Hưng Long"],[106.699,10.708,"Xã Nhà Bè"],[106.757,10.614,"Xã Hiệp Phước"],[106.908,10.452,"Xã Cần Giờ"],[106.887,10.579,"Xã Bình Khánh"],[106.808,10.501,"Xã An Thới Đông"],[106.975,10.546,"Xã Thạnh An"]],"dn":[[107.018,11.819,"Phường Phước Long"],[106.94,11.834,"Phường Phước Bình"],[106.899,11.521,"Phường Bình Phước"],[106.817,11.53,"Phường Đồng Xoài"],[106.598,11.632,"Phường Bình Long"],[106.582,11.702,"Phường An Lộc"],[107.168,12.136,"Xã Bù Gia Mập"],[107.056,12.067,"Xã Đăk Ơ"],[107.018,11.934,"Xã Phú Nghĩa"],[106.863,11.903,"Xã Đa Kia"],[106.635,11.839,"Xã Lộc Ninh"],[106.576,11.937,"Xã Lộc Thạnh"],[106.656,11.927,"Xã Tân Tiến"],[106.519,11.882,"Xã Lộc Tấn"],[106.716,11.844,"Xã Lộc Quang"],[106.494,11.766,"Xã Lộc Thành"],[106.664,11.787,"Xã Lộc Hưng"],[106.798,11.969,"Xã Thiện Hưng"],[106.877,12.035,"Xã Hưng Phước"],[106.715,11.692,"Xã Tân Hưng"],[106.522,11.624,"Xã Minh Đức"],[106.669,11.605,"Xã Tân Quan"],[106.542,11.528,"Xã Tân Khai"],[106.847,11.412,"Xã Đồng Phú"],[106.867,11.605,"Xã Thuận Lợi"],[107.021,11.571,"Xã Đồng Tâm"],[106.991,11.433,"Xã Tân Lợi"],[107.249,11.818,"Xã Bù Đăng"],[107.222,11.973,"Xã Đak Nhau"],[107.335,11.863,"Xã Thọ Sơn"],[107.15,11.87,"Xã Bom Bo"],[107.117,11.684,"Xã Nghĩa Trung"],[107.223,11.625,"Xã Phước Sơn"],[106.646,11.415,"Phường Chơn Thành"],[106.723,11.506,"Xã Nha Bích"],[106.634,11.485,"Phường Minh Hưng"],[106.806,11.816,"Xã Bình Tân"],[107.017,11.724,"Xã Phú Trung"],[106.922,11.682,"Xã Phú Riềng"],[106.815,11.7,"Xã Long Hà"],[106.883,11.003,"Phường Trảng Dài"],[106.82,11.006,"Phường Tân Triều"],[106.903,10.932,"Phường Long Bình"],[106.927,10.976,"Phường Hố Nai"],[106.859,10.954,"Phường Tam Hiệp"],[106.835,10.938,"Phường Trấn Biên"],[106.802,10.934,"Phường Biên Hòa"],[106.867,10.881,"Phường Long Hưng"],[106.958,10.881,"Phường Tam Phước"],[106.946,10.914,"Phường Phước Tân"],[107.288,10.922,"Phường Long Khánh"],[107.223,10.99,"Phường Bình Lộc"],[107.278,10.968,"Phường Bảo Vinh"],[107.192,10.914,"Phường Xuân Lập"],[107.217,10.879,"Phường Hàng Gòn"],[107.441,11.275,"Xã Tân Phú"],[107.32,11.464,"Xã Đak Lua"],[107.463,11.384,"Xã Nam Cát Tiên"],[107.391,11.354,"Xã Tà Lài"],[107.502,11.307,"Xã Phú Lâm"],[107.419,11.208,"Xã Phú Hòa"],[107.041,11.217,"Xã Trị An"],[107.146,11.404,"Xã Phú Lý"],[106.973,11.035,"Xã Tân An"],[107.356,11.14,"Xã Định Quán"],[107.256,11.298,"Xã Thanh Sơn"],[107.359,11.259,"Xã Phú Vinh"],[107.216,11.15,"Xã La Ngà"],[107.148,11.112,"Xã Thống Nhất"],[107.301,11.04,"Xã Xuân Bắc"],[107.016,10.972,"Xã Trảng Bom"],[107.085,11.025,"Xã Bàu Hàm"],[107.065,10.925,"Xã Hưng Thịnh"],[106.97,10.969,"Xã Bình Minh"],[107.015,10.901,"Xã An Viễn"],[107.159,11.019,"Xã Gia Kiệm"],[107.129,10.921,"Xã Dầu Giây"],[107.139,10.843,"Xã Xuân Quế"],[107.258,10.806,"Xã Cẩm Mỹ"],[107.143,10.776,"Xã Xuân Đường"],[107.286,10.877,"Xã Xuân Định"],[107.358,10.805,"Xã Xuân Đông"],[107.335,10.725,"Xã Sông Ray"],[107.016,10.782,"Xã Long Thành"],[106.927,10.806,"Xã An Phước"],[107.014,10.851,"Xã Bình An"],[107.056,10.733,"Xã Long Phước"],[107.068,10.686,"Xã Phước Thái"],[107.387,10.938,"Xã Xuân Lộc"],[107.392,11.01,"Xã Xuân Thành"],[107.493,10.866,"Xã Xuân Hòa"],[107.345,10.886,"Xã Xuân Phú"],[106.893,10.737,"Xã Nhơn Trạch"],[106.779,10.712,"Xã Đại Phước"],[106.932,10.657,"Xã Phước An"]]};
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const mq = matchMedia('(prefers-reduced-motion: reduce)');
+const reduced = () => mq.matches || document.documentElement.classList.contains('rm');
+const timers = [];
+const later = (fn, ms) => timers.push(setTimeout(fn, reduced() ? 0 : ms));
+const clearTimers = () => { while (timers.length) clearTimeout(timers.pop()); };
+try { lucide.createIcons({ attrs: { class: 'i' } }); } catch (e) {}
+$('#rm-toggle').checked = mq.matches;
+$('#rm-toggle').onchange = (e) => { document.documentElement.classList.toggle('rm', e.target.checked); route(); };
+
+/* Ward dot map: one renderer for the strip and the stage */
+const main = WARDS.hcm.filter((p) => p[1] > 9.5), far = WARDS.hcm.filter((p) => p[1] <= 9.5);
+const TOTAL = WARDS.hcm.length, CX = 106.70, CY = 10.776;
+function drawMap(svg, W, r, label) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const xs = main.map((p) => p[0]), ys = main.map((p) => p[1]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), maxY = Math.max(...ys), minY = Math.min(...ys);
+  const pad = r + 3, k = (W - pad * 2) / (maxX - minX), H = Math.round((maxY - minY) * k + pad * 2 + (label ? 14 : 0));
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const dots = main.map((p) => { const c = document.createElementNS(ns, 'circle');
+    c.setAttribute('cx', (pad + (p[0] - minX) * k).toFixed(1)); c.setAttribute('cy', (pad + (maxY - p[1]) * k).toFixed(1)); c.setAttribute('r', r);
+    c._d = Math.hypot(p[0] - CX, p[1] - CY); svg.appendChild(c); return c; });
+  if (label) { const t = document.createElementNS(ns, 'text'); t.setAttribute('x', W - pad); t.setAttribute('y', H - 2); t.setAttribute('text-anchor', 'end');
+    t.textContent = `Đặc khu Côn Đảo: ngoài khung`; svg.appendChild(t); }
+  const maxD = Math.max(...dots.map((d) => d._d));
+  return { svg, dots, maxD };
+}
+const mapSm = drawMap($('#map-sm'), 220, 2.6, false);
+const mapLg = drawMap($('#map-lg'), 560, 4.4, true);
+function resetMap(m) { m.svg.classList.add('idle'); m.dots.forEach((d) => d.classList.remove('lit')); }
+function lightMap(m, t0, onCount, done) {
+  m.svg.classList.remove('idle'); let n = 0;
+  m.dots.forEach((d) => later(() => { d.classList.add('lit'); onCount(++n); }, t0 + (d._d / m.maxD) * 1200));
+  later(() => { onCount(TOTAL); done && done(); }, t0 + 1250);
+}
+
+/* Overview: journey strip (D25). Nodes light every 520ms, the rail grows, the seal lands at Ký số, then the wards light. */
+function runJourney() {
+  const list = $('#stations'), st = $$('#stations .station');
+  const L = list.getBoundingClientRect(), last = st.at(-1).querySelector('.node').getBoundingClientRect();
+  list.style.setProperty('--rail-max', (last.left - L.left) + 'px'); list.style.setProperty('--rail-vmax', (last.top - L.top) + 'px');
+  st.forEach((s) => s.classList.remove('on', 'done')); list.style.setProperty('--rail', '0px'); list.style.setProperty('--rail-v', '0px');
+  resetMap(mapSm); $('#j-count').textContent = '0';
+  st.forEach((s, i) => later(() => {
+    s.classList.add('on');
+    const n = s.querySelector('.node').getBoundingClientRect(), l = list.getBoundingClientRect();
+    list.style.setProperty('--rail', (n.left - l.left + 28 - 28) + 'px');
+    list.style.setProperty('--rail-v', (n.top - l.top) + 'px');
+  }, 200 + i * 520));
+  const t = 200 + 4 * 520 + 200;
+  lightMap(mapSm, t, (n) => { $('#j-count').textContent = n; }, () => $('#dest').classList.add('done'));
+}
+$('#j-replay').onclick = () => { clearTimers(); runJourney(); };
+
+/* Workshop: the publishing stage (D27). Native <dialog> keeps focus inside and returns it on close; Esc closes. */
+const stage = $('#stage');
+function runPublish() {
+  clearTimers();
+  const ps = $$('#pub-steps .ps');
+  ps.forEach((s) => { s.classList.remove('on', 'busy'); s.querySelector('.st').textContent = 'Chờ'; });
+  $('#stage-seal').classList.remove('on'); $('#stage-note').classList.remove('on'); resetMap(mapLg);
+  $('#big-count').textContent = '0'; $('#ps-count').textContent = `0 / ${TOTAL}`;
+  $('#stage-state').className = 'chip'; $('#stage-state').textContent = 'Đang xuất bản'; $('#stage-live').textContent = '';
+  const busy = (s) => { s.classList.add('busy'); s.querySelector('.st').textContent = 'Đang chạy'; };
+  const done = (s) => { s.classList.replace('busy', 'on'); s.querySelector('.st').textContent = 'Xong'; };
+  ps.forEach((s, i) => { later(() => busy(s), 300 + i * 550); if (i < 3) later(() => done(s), 300 + i * 550 + 450); });
+  later(() => $('#stage-seal').classList.add('on'), 300 + 550 + 450);
+  const t0 = 300 + 3 * 550;
+  lightMap(mapLg, t0, (n) => { $('#big-count').textContent = n; $('#ps-count').textContent = `${n} / ${TOTAL}`; }, () => {
+    done(ps[3]); $('#stage-state').className = 'chip chip-ok'; $('#stage-state').textContent = 'Đã xuất bản';
+    $('#stage-note').classList.add('on');
+    $('#stage-live').textContent = `Đã xuất bản. ${TOTAL} xã, phường cài được bản 1.1.0.`;
+  });
+}
+$('#pub-open').onclick = () => { stage.showModal(); runPublish(); };
+$('#stage-close').onclick = () => stage.close();
+$('#stage-replay').onclick = runPublish;
+$('#stage-kho').onclick = () => stage.close();
+stage.addEventListener('close', clearTimers);
+
+/* Q&A: linked citations (D29). Hover or focus on [n] lights its card and its sentence, and the other way round. */
+function link(c, on) {
+  $$(`[data-c="${c}"]`).forEach((el) => el.classList.toggle('hi', on));
+}
+$$('#r-hoi-dap [data-c]').forEach((el) => {
+  const c = el.dataset.c;
+  if (el.classList.contains('s')) return;
+  ['mouseenter', 'focus'].forEach((ev) => el.addEventListener(ev, () => link(c, true)));
+  ['mouseleave', 'blur'].forEach((ev) => el.addEventListener(ev, () => link(c, false)));
+});
+$$('.cite').forEach((b) => b.addEventListener('click', () => $(`#src-${b.dataset.c}`).focus()));
+function runAnswer() {
+  const a = $('#ans'); a.classList.remove('settle'); void a.offsetWidth; a.classList.add('settle');
+  $$('#sources .src').forEach((s, i) => { s.classList.remove('in'); s.style.animationDelay = reduced() ? '0ms' : (600 + i * 60) + 'ms'; void s.offsetWidth; s.classList.add('in'); });
+}
+$('#qa-replay').onclick = runAnswer;
+
+/* Verify on the stage surface: the seal lands, then each link turns green 380ms after the previous one. */
+function runVerify() {
+  const seal = $('#v-seal'); seal.classList.remove('on'); void seal.getBoundingClientRect(); seal.classList.add('on');
+  const links = $$('#chain li'); links.forEach((l) => l.classList.remove('on'));
+  links.forEach((l, i) => later(() => l.classList.add('on'), 450 + i * 380));
+}
+$('#v-replay').onclick = () => { clearTimers(); runVerify(); };
+$('#copy').onclick = async () => { const code = $('.hash code'); try { await navigator.clipboard.writeText(code.textContent.replace('sha256 ', '')); $('#copy').lastChild.textContent = 'Đã chép'; } catch (e) { const r = document.createRange(); r.selectNodeContents(code); getSelection().removeAllRanges(); getSelection().addRange(r); } };
+
+/* Routing */
+const ROUTES = ['tong-quan', 'xuong', 'hoi-dap', 'kiem-giay'];
+function route() {
+  clearTimers(); if (stage.open) stage.close();
+  const r = ROUTES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'tong-quan';
+  $('#shell').hidden = r === 'kiem-giay';
+  ROUTES.forEach((id) => { $('#r-' + id).hidden = id !== r; });
+  $$('[data-r], [data-nav]').forEach((a) => (a.dataset.r || a.dataset.nav) === r ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  window.scrollTo(0, 0);
+  if (r === 'tong-quan') runJourney();
+  if (r === 'hoi-dap') runAnswer();
+  if (r === 'kiem-giay') runVerify();
+}
+addEventListener('hashchange', route);
+route();
+</script>
