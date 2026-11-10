@@ -36,6 +36,8 @@ export function useBusy(onError) {
     try {
       await fn()
     } catch (e) {
+      // A call the person cancelled by changing the viewed day is not a failure; the page reads again for the new day.
+      if (e?.superseded) return
       setError(e.message)
       onError?.(e)
     } finally {

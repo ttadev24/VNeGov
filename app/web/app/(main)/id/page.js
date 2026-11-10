@@ -22,6 +22,8 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { linkedGraph } from '../../../lib/api.js'
 import { entityRows } from '../../../lib/helpers.js'
+import { withAsOf } from '../../../lib/asOf.js'
+import { useViewDay } from '../../../lib/useViewDay.js'
 
 const TYPES = { AdministrativeArea: 'Đơn vị hành chính', GovernmentService: 'Thủ tục hành chính', Legislation: 'Văn bản pháp luật' }
 
@@ -32,26 +34,33 @@ export default function EntityPage() {
   const [names, setNames] = useState(new Map())
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
+  const viewing = useViewDay() // a law article is stated for this day (today when null)
 
   useEffect(() => {
+    // A change of day starts a new read and drops the one on its way, so the card never shows the old day's answer.
+    const gone = new AbortController()
     async function load() {
+      setBusy(true)
+      setError('')
       try {
-        const res = await fetch(path, { headers: { Accept: 'application/ld+json' } })
+        const res = await fetch(withAsOf(path, viewing), { headers: { Accept: 'application/ld+json' }, signal: gone.signal })
         if (res.status === 404) setError('Không tìm thấy')
         else if (!res.ok) setError(`Lỗi ${res.status}`)
         else setNode(await res.json())
       } catch {
+        if (gone.signal.aborted) return
         setError('Không đọc được dữ liệu liên kết, vui lòng thử lại')
-      } finally {
-        setBusy(false)
       }
+      setBusy(false)
       // Names of the linked resources arrive later; until then (or if the graph fails) the card shows their paths.
       const graph = await linkedGraph().catch(() => null)
+      if (gone.signal.aborted) return
       setNames(new Map((graph?.['@graph'] ?? []).filter((n) => n.name)
         .map((n) => [n['@id'], n.isPartOf?.legislationIdentifier ? `${n.isPartOf.legislationIdentifier} – ${n.name}` : n.name])))
     }
     load()
-  }, [path])
+    return () => gone.abort()
+  }, [path, viewing])
 
   const type = [node?.['@type']].flat().map((t) => TYPES[t] ?? t).join(', ')
 

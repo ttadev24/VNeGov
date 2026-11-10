@@ -23,6 +23,7 @@ import { kc, api, login, publicApi } from '../../../lib/api.js'
 import { fmtDate, moved, domainOf } from '../../../lib/helpers.js'
 import { mergeApplied, provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
+import { useViewDay } from '../../../lib/useViewDay.js'
 import { blank, budgetLines, citationWarnings, draftCheckBody, fillFromLookup, focusIsFree, gateState, hasFlow, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, publishRows, withCleanCode, withDefaultFlow, withoutLookupQuestion } from '../../../lib/workshop.js'
 import { checkMessage, currentCheck, shownFlowErrors, withBranchStep, withOptional } from '../../../lib/workshopFlow.js'
 import { editSaid, undoFor, undone, withFlow } from '../../../lib/flowOps.js'
@@ -197,7 +198,8 @@ export default function DesignerPage() {
     setApplied(null)
     setFlowCheck(null)
     loadReadings(row?.code ?? null)
-    if (!articleLabels.size) rememberArticles(await api('/designer/articles'))
+    // undated: these are labels for the chips of the draft's own citations, which must not vanish when the day viewed is later.
+    if (!articleLabels.size) rememberArticles(await api('/designer/articles', { undated: true }))
   })
 
   const search = () => run('Đang tìm…', async () => {
@@ -248,6 +250,14 @@ export default function DesignerPage() {
   }, [asking])
   // The static map belongs to the publish question: Hủy, Esc, a publish or leaving closes it with the question.
   useEffect(() => { if (asking !== 'publish') setMapOpen(false) }, [asking])
+  // The articles offered were those in force on the day then viewed; after a change of day they are no longer an offer.
+  const viewing = useViewDay()
+  const shownDay = useRef(viewing)
+  useEffect(() => {
+    if (shownDay.current === viewing) return
+    shownDay.current = viewing
+    setFound([])
+  }, [viewing])
   const wardMap = useRef(null)
   useEffect(() => {
     if (!mapOpen) return

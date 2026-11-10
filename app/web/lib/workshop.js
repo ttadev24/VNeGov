@@ -345,6 +345,7 @@ export const withoutLookupQuestion = (asking) => (asking === 'fill' || asking ==
  */
 export function lookupFailure(error) {
   if (error?.name === 'TimeoutError') return 'Máy chủ trả lời quá lâu, thử lại.'
+  if (error?.superseded) return error.message
   if (!error?.status) return 'Không kết nối được máy chủ, chưa tra được mã.'
   const text = String(error.message ?? '').trim()
   if (text && !/^Lỗi \d+$/.test(text)) return text

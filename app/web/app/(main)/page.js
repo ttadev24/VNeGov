@@ -33,6 +33,8 @@ import { markVoiceUsed } from '../../lib/character.js'
 import ReadAloud from '../../components/ReadAloud.js'
 import { createPlayer } from '../../lib/player.js'
 import { readMode as loadReadMode, saveReadMode, shouldAutoRead } from '../../lib/autoRead.js'
+import { formatDay, isValidDay, todayVN } from '../../lib/asOf.js'
+import { useViewDay } from '../../lib/useViewDay.js'
 
 const EXAMPLES = ['Đăng ký khai sinh ở phường Bến Nghé cần giấy tờ gì?', 'Xin giấy xác nhận tình trạng hôn nhân ở phường Phú Cường mất bao lâu?']
 const MAX_QUESTION = 500
@@ -47,6 +49,7 @@ const SHORTCUTS = [
 export default function AskPage() {
   const router = useRouter()
   const elderly = useElderlyMode()
+  const viewing = useViewDay() // the day viewed (null: today); an answer given for another day says so
   const [messages, setMessages] = useState(readChat) // { id, role: 'user', text } | { id, role: 'bot', question, history, result?, error? }
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -168,19 +171,25 @@ export default function AskPage() {
   // The text of a reply, with the controls to hear it when the server can read it aloud.
   function body(m, className) {
     const r = m.result
-    if (!speak || !r.speech?.length) return <p className={className}>{r.text}</p>
+    // r.asOf comes from the stored chat as well as the server, so it is checked before it is formatted.
+    const other = isValidDay(r.asOf) && r.asOf !== (viewing ?? todayVN())
+    const note = other && <p className="asof-note">Câu trả lời này theo ngày {formatDay(r.asOf)}.</p>
+    if (!speak || !r.speech?.length) return <><p className={className}>{r.text}</p>{note}</>
     const here = reading?.id === m.id ? reading : null
     return (
-      <ReadAloud
-        text={r.text}
-        speech={r.speech}
-        reading={here}
-        className={className}
-        onRead={() => startReading(m)}
-        onPause={() => getPlayer().pause()}
-        onResume={() => getPlayer().resume()}
-        onStop={() => getPlayer().stop()}
-      />
+      <>
+        <ReadAloud
+          text={r.text}
+          speech={r.speech}
+          reading={here}
+          className={className}
+          onRead={() => startReading(m)}
+          onPause={() => getPlayer().pause()}
+          onResume={() => getPlayer().resume()}
+          onStop={() => getPlayer().stop()}
+        />
+        {note}
+      </>
     )
   }
 

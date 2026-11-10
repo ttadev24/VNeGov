@@ -142,7 +142,7 @@ Tabular data uses `font-variant-numeric: tabular-nums` so figures line up.
 
 ## 5. Layout
 
-- **Notice strip:** top of the page, 33px, `--cream-100`, 13px at weight 600, `--ink-700`, 1px `--ink-200` bottom border. It carries the test data notice and the "Xem như ngày" date control.
+- **Notice strip:** top of the page, 33px, `--cream-100`, 13px at weight 600, `--ink-700`, 1px `--ink-200` bottom border. It carries the test data notice and the "Xem như ngày" date control (see View-as-of-date); the as-of banner sits directly under it and is in the normal flow, not sticky.
 - **Header:** sticky, 64px high (80px from 640px), white at 90% opacity with `--blur`, 2px `--brand-100` bottom border. Logo and instance on the left; search pill, account and one red button on the right.
 - **Sidebar:** 256px wide from 1024px, `--ink-100` right border, 16px 12px padding. Items sit under group labels and expand into a tree. Below 1024px it becomes a slide-in menu opened from the header.
 - **Dashboard grid:** a fluid main column and a 340px right rail of widgets, 24px apart. Below 1024px the rail drops under the main column.
@@ -198,7 +198,7 @@ Heights are 36, 40, 44 and 48px. Radius is `--radius-card`, or `--radius-hero` f
 ### Chips and tiles
 
 - **Chip:** pill, 4px 12px padding, tinted background, 2px ring one step darker, matching text. Brand: `--brand-50`, `--brand-200`, `--brand-600`. Success: `--success-50`, `--success-300`, `--success-700`.
-- **Kho package chips:** a `.kho-chip` row under each package, each chip with a glyph and words: the signature, the revocation state, the review state and the state of the references. The references show "✓ Căn cứ còn hiệu lực" only when no reference is replaced and none belongs to a law whose last day has passed (Vietnam time). Otherwise they show "✕ Có căn cứ đã thay thế" when a reference is replaced and, beside it, "✕ Có căn cứ hết hiệu lực" (brand tone, like the first) when a reference belongs to a law whose last day has passed; the green chip never sits beside either. In addition, "! Có căn cứ chưa có hiệu lực" (warning tone) shows when a reference belongs to a law that takes effect after today. Those chips are warnings only: the package stays installable, and the pending chip does not change the others. A chip is not a control, so it has no touch target; it wraps inside the row at 390px.
+- **Kho package chips:** a `.kho-chip` row under each package, each chip with a glyph and words: the signature, the revocation state, the review state and the state of the references. The references show "✓ Căn cứ còn hiệu lực" only when no reference is replaced and none belongs to a law whose last day has passed (Vietnam time). Otherwise they show "✕ Có căn cứ đã thay thế" when a reference is replaced and, beside it, "✕ Có căn cứ hết hiệu lực" (brand tone, like the first) when a reference belongs to a law whose last day has passed; the green chip never sits beside either. In addition, "! Có căn cứ chưa có hiệu lực" (warning tone) shows when a reference belongs to a law that takes effect after today. "Today" in these chips is the day chosen with "Xem như ngày" when one is set. Those chips are warnings only: the package stays installable, and the pending chip does not change the others. A chip is not a control, so it has no touch target; it wraps inside the row at 390px.
 - **Icon tile:** round, 36–40px, tinted background (`--brand-50`, `--success-50`, `--warning-50`, `--info-50`), icon in the same hue.
 - **Icons:** one set only, thin stroke, 16–20px. No emoji.
 
@@ -240,6 +240,14 @@ The way to a person. Citizen pages (asking, procedures, my cases) carry it; staf
 - **Dialog:** the pattern in Other patterns, focus trapped and returned on close. One sentence saying what is sent ("Cán bộ sẽ xem đoạn trò chuyện gần đây của bạn."), a phone field marked optional, a ward select, one **Primary** "Gửi" that stays disabled while sending.
 - **Progress:** three steps in a row, "Đã gửi", "Cán bộ đã nhận", "Đã xong". Each has text and an icon (a check when reached, a ring for the current one), never color alone. Reached steps use `--success-700` on `--success-50`; the rest `--ink-600`. The tracking code sits under it in the Codes style.
 
+### View-as-of-date
+
+The control "Xem như ngày" lets a person see the laws, the pickers, the Kho and the law pages as of another day, for example the day a new law takes effect. It is on every page, citizen and staff, in the normal and the older-user layout.
+
+- **Control:** in the notice strip, a Ghost button "Xem như ngày" with `aria-expanded`, 32px high (44px below 1024px). It opens a row in the strip: a label "Ngày xem", a date input (Inputs; `min` 2020-01-01, `max` 2040-12-31) and a Secondary button "Hôm nay". Choosing a real day inside the range applies it after a 0.7 second pause in typing, so the days a date passes through while it is typed are not taken, and at once on Enter or when the box is left. A typed value the server would refuse (not a real day, or outside the range) changes nothing and shows an error directly below the field once the box is left: "Ngày không hợp lệ. Chọn ngày từ 01/01/2020 đến 31/12/2040." (`role="alert"`, the input is `aria-invalid`). A half-typed date is left alone. The strip wraps at 390px and never scrolls sideways.
+- **Banner:** while the chosen day is not today (Vietnam time), a band under the strip says "Đang xem như ngày dd/mm/yyyy. Dữ liệu và câu trả lời theo ngày này." with a calendar icon and a Secondary button "Về hôm nay". `--info-700` on `--info-50` with a 1px `--info-100` bottom border; the icon and the words carry the meaning, not the colour. In older-user mode the text is 20px and the button 56px. The feature has one polite region: a visually hidden `role="status"` line that is always in the page and repeats the banner (or "Đã về xem theo ngày hôm nay.") when the person changes the day; the banner itself is not live. It is never green: a viewed day is a simulation, not a success.
+- **Behaviour:** the chosen day is kept for the browser tab (session storage). If storage is blocked the day lasts for the visit and everything still works. Choosing today, or "Về hôm nay", removes the banner. Changing the day cancels the requests that depend on it; an answer or a list for the old day is never drawn after the change. Lists that depend on the day (Kho catalogue, law pages, the legislation picker) are read again for the new day. An answer of the assistant given for another day than the one viewed says "Câu trả lời này theo ngày dd/mm/yyyy." under its text. A cancelled question says so in the chat as an error and asks to ask again.
+
 ### Older-user mode
 
 A per-device layout for the three citizen pages (asking, procedures, my cases), switched on by the "Chữ lớn, dễ dùng" button or `?cao-tuoi=1` and off by "Về giao diện thường". Staff and designer pages never use it. It adds no tokens and no contrast pairs: only those of section 9.
@@ -261,7 +269,7 @@ Every status has **text and an icon**, never color alone, because red is also th
 | Đúng hạn (on time), Hợp lệ (valid), Đã thẩm định (reviewed) | `--success-700` on `--success-50` |
 | Sắp hết hạn (due soon), Chưa thẩm định (not reviewed), Có căn cứ chưa có hiệu lực (cites a law not yet in force), Do AI đọc (read by AI) | `--warning-700` on `--warning-50` |
 | Quá hạn (overdue), Không hợp lệ (invalid), Có căn cứ hết hiệu lực (cites a law that has ended) | `--brand-600` on `--brand-50` |
-| Dữ liệu thử (test data), Mô phỏng (simulated) | `--info-700` on `--info-50` |
+| Dữ liệu thử (test data), Mô phỏng (simulated), Đang xem như ngày khác (viewing another day) | `--info-700` on `--info-50` |
 
 Every screen has loading (skeletons in the final layout), empty (one sentence and one action) and error (what happened and how to fix it) states.
 
