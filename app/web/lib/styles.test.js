@@ -30,6 +30,7 @@ const tokens = read('../app/tokens.css')
 const legacy = read('../app/legacy.css')
 const layout = read('../app/layout.js')
 const components = read('../app/components.css')
+const portal = read('../app/portal.css')
 const pkg = read('../../package.json')
 const design = read('../../../DESIGN.md')
 
@@ -90,6 +91,14 @@ test('components.css is one @layer components block with no literal color, radiu
   assert.doesNotMatch(body, /box-shadow:\s*\d/)
 })
 
+test('portal.css is one @layer screens block with no literal color, radius or shadow', () => {
+  assert.match(portal, /^@layer screens \{/m)
+  const body = strip(portal)
+  assert.doesNotMatch(body, /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
+  assert.doesNotMatch(body, /border-radius:\s*\d/)
+  assert.doesNotMatch(body, /box-shadow:\s*\d/)
+})
+
 // A stylesheet with an unclosed comment or brace breaks the Next.js build; a cheap check keeps it out of a commit.
 const balanced = (css) => {
   const opens = (css.match(/\/\*/g) ?? []).length
@@ -111,7 +120,7 @@ const selectors = (css) => new Set([...strip(css).matchAll(/[.#][a-zA-Z][\w-]*/g
 
 test('new stylesheets style no class or id that legacy.css styles, except the shell overrides', () => {
   const old = selectors(legacy)
-  for (const file of ['components.css', 'shell.css']) {
+  for (const file of ['components.css', 'shell.css', 'portal.css']) {
     const css = strip(read(`../app/${file}`)).replace(/#app:has\(> \.shell\)/g, '')
     const clash = [...selectors(css)].filter((s) => old.has(s) && !SHELL_OVERRIDES.has(s) && !/^\.(css|md|com|org|apache)$/.test(s))
     assert.deepEqual(clash, [], file)

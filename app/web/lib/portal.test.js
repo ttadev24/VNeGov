@@ -26,12 +26,13 @@ const dataset = (code, effectiveFrom, extra = {}) => ({
   '@type': 'dcat:Dataset', 'dcterms:identifier': code, 'dcterms:title': `Thủ tục ${code}`, 'dcat:version': '1.0.0',
   'x:publisherId': 'hcm', 'x:effectiveFrom': effectiveFrom, 'x:sha256': 'ab12cd34ef56ab12cd34ef56', 'x:legislation': ['nd-23-2015/dieu-5'], ...extra,
 })
-const pkgs = catalogPackages({ 'dcat:dataset': [dataset('2.000815', '2026-07-01'), dataset('1.000894', '2026-09-01'), dataset('1.001193', '2027-01-01')] })
+const pkgs = catalogPackages({ 'dcterms:publisher': 'Sở Tư pháp TP.HCM', 'dcat:dataset': [dataset('2.000815', '2026-07-01'), dataset('1.000894', '2026-09-01'), dataset('1.001193', '2027-01-01')] })
 
 test('the catalogue becomes packages, and anything unreadable becomes none', () => {
-  assert.deepEqual(pkgs[0], { code: '2.000815', name: 'Thủ tục 2.000815', version: '1.0.0', effectiveFrom: '2026-07-01', sha256: 'ab12cd34ef56ab12cd34ef56', publisherId: 'hcm', legislation: ['nd-23-2015/dieu-5'] })
+  assert.deepEqual(pkgs[0], { code: '2.000815', name: 'Thủ tục 2.000815', version: '1.0.0', effectiveFrom: '2026-07-01', sha256: 'ab12cd34ef56ab12cd34ef56', publisherId: 'hcm', publisherName: 'Sở Tư pháp TP.HCM', legislation: ['nd-23-2015/dieu-5'] })
   assert.deepEqual(catalogPackages({ 'dcat:dataset': [] }), [])
   assert.deepEqual(catalogPackages(null), [])
+  assert.equal(catalogPackages({ 'dcterms:publisher': 'Sở A', 'dcat:dataset': [dataset('x', '2026-01-01', { 'x:publisherName': 'Ngoài B' })] })[0].publisherName, 'Ngoài B')
   assert.deepEqual(catalogPackages({ 'dcat:dataset': [{ 'dcterms:identifier': 'x' }, null] }), [])
 })
 

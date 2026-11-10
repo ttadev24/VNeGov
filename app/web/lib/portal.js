@@ -25,10 +25,11 @@ import { durationText } from './helpers.js'
 
 const isText = (v) => typeof v === 'string' && v !== ''
 
-/** The packages of /packages/catalog.jsonld; a dataset without code or date in force is skipped. */
+/** The packages of /packages/catalog.jsonld, each with the name of who signed it; a dataset without code or date in force is skipped. */
 export function catalogPackages(json) {
   const list = json?.['dcat:dataset']
   if (!Array.isArray(list)) return []
+  const catalogPublisher = isText(json['dcterms:publisher']) ? json['dcterms:publisher'] : null
   return list
     .filter((d) => isText(d?.['dcterms:identifier']) && isText(d['x:effectiveFrom']))
     .map((d) => ({
@@ -38,6 +39,8 @@ export function catalogPackages(json) {
       effectiveFrom: d['x:effectiveFrom'],
       sha256: d['x:sha256'] ?? null,
       publisherId: d['x:publisherId'] ?? null,
+      // An outside signer is named on its dataset; every other package is signed by the catalogue's own publisher.
+      publisherName: d['x:publisherName'] ?? catalogPublisher,
       legislation: Array.isArray(d['x:legislation']) ? d['x:legislation'] : [],
     }))
 }

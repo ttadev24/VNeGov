@@ -29,6 +29,7 @@ import './legacy.css'
 import './base.css'
 import './components.css'
 import './shell.css'
+import './portal.css'
 
 export const metadata = { title: 'Trình duyệt số · VNeGov', icons: { icon: 'data:,' } }
 
