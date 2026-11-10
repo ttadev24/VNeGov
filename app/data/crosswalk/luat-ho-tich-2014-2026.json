@@ -1,0 +1,426 @@
+{
+  "from": "luat-ho-tich-2014",
+  "to": "luat-ho-tich-2026",
+  "rows": [
+    {
+      "id": "ht-5-1",
+      "from": {
+        "article": 5,
+        "quote": "Tôn trọng và bảo đảm quyền nhân thân của cá nhân."
+      },
+      "to": [
+        {
+          "article": 3,
+          "quote": "Tôn trọng và bảo đảm quyền nhân thân của cá nhân."
+        }
+      ],
+      "change": "giu-nguyen",
+      "confidence": "cao",
+      "note": "Khoản 1 Điều 5 Luật 2014 và khoản 1 Điều 3 Luật 2026 trùng từng chữ."
+    },
+    {
+      "id": "ht-5-2",
+      "from": {
+        "article": 5,
+        "quote": "Mọi sự kiện hộ tịch của cá nhân phải được đăng ký đầy đủ, kịp thời, trung thực, khách quan và chính xác; trường hợp không đủ điều kiện đăng ký hộ tịch theo quy định của pháp luật thì người đứng đầu cơ quan đăng ký hộ tịch từ chối bằng văn bản và nêu rõ lý do."
+      },
+      "to": [
+        {
+          "article": 3,
+          "quote": "Mọi sự kiện hộ tịch của cá nhân phải được đăng ký đầy đủ, kịp thời, trung thực, khách quan và chính xác; trường hợp không đủ điều kiện đăng ký hộ tịch theo quy định của pháp luật thì người đứng đầu cơ quan đăng ký hộ tịch từ chối bằng văn bản và nêu rõ lý do."
+        }
+      ],
+      "change": "giu-nguyen",
+      "confidence": "cao",
+      "note": "Khoản 2 Điều 5 Luật 2014 và khoản 2 Điều 3 Luật 2026 trùng từng chữ."
+    },
+    {
+      "id": "ht-5-3",
+      "from": {
+        "article": 5,
+        "quote": "Đối với những việc hộ tịch mà Luật này không quy định thời hạn giải quyết thì được giải quyết ngay trong ngày; trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo."
+      },
+      "to": [
+        {
+          "article": 3,
+          "quote": "Đối với việc đăng ký hộ tịch mà pháp luật về hộ tịch không quy định thời hạn giải quyết thì phải được giải quyết trong 24 giờ kể từ thời điểm nhận đủ hồ sơ hợp lệ."
+        }
+      ],
+      "change": "doi-thoi-han",
+      "confidence": "cao",
+      "note": "Khoản 3 Điều 5 Luật 2014: giải quyết ngay trong ngày, nhận hồ sơ sau 15 giờ thì trả kết quả vào ngày làm việc tiếp theo. Khoản 3 Điều 3 Luật 2026: trong 24 giờ kể từ thời điểm nhận đủ hồ sơ hợp lệ; quy tắc 15 giờ không còn. Luật 2026 có hiệu lực từ 01/3/2027 nên quy tắc 15 giờ còn áp dụng đến hết 28/02/2027."
+    },
+    {
+      "id": "ht-5-4-mot-lan",
+      "from": {
+        "article": 5,
+        "quote": "Mỗi sự kiện hộ tịch chỉ được đăng ký tại một cơ quan đăng ký hộ tịch có thẩm quyền theo quy định của Luật này."
+      },
+      "to": [
+        {
+          "article": 3,
+          "quote": "Một sự kiện, thông tin hộ tịch của cá nhân được cơ quan đăng ký hộ tịch có thẩm quyền của Việt Nam đăng ký một lần, trừ trường hợp đăng ký lại kết hôn."
+        }
+      ],
+      "change": "doi-noi-dung",
+      "confidence": "cao",
+      "note": "Cùng nguyên tắc đăng ký một lần. Luật 2026 thêm ngoại lệ đăng ký lại kết hôn và nghĩa vụ bảo đảm thông tin không trùng lặp (câu sau trong khoản 4 Điều 3)."
+    },
+    {
+      "id": "ht-5-4-noi-dang-ky",
+      "from": {
+        "article": 5,
+        "quote": "Cá nhân có thể được đăng ký hộ tịch tại cơ quan đăng ký hộ tịch nơi thường trú, tạm trú hoặc nơi đang sinh sống."
+      },
+      "to": [
+        {
+          "article": 8,
+          "quote": "Ủy ban nhân dân cấp xã không phụ thuộc vào nơi cư trú của cá nhân đăng ký các sự kiện, thông tin hộ tịch quy định tại Điều 4 của Luật này."
+        }
+      ],
+      "change": "doi-noi-dung",
+      "confidence": "cao",
+      "note": "Đoạn này nằm ngay sau câu đầu của khoản 4 Điều 5 Luật 2014 (đoạn không đánh số). Luật 2014 cho chọn cơ quan nơi thường trú, tạm trú hoặc đang sinh sống. Luật 2026 (khoản 1 Điều 8): Ủy ban nhân dân cấp xã đăng ký không phụ thuộc nơi cư trú."
+    },
+    {
+      "id": "ht-5-4-thong-bao",
+      "from": {
+        "article": 5,
+        "quote": "Trường hợp cá nhân không đăng ký tại nơi thường trú thì Ủy ban nhân dân cấp huyện, Ủy ban nhân dân cấp xã, Cơ quan đại diện nơi đã đăng ký hộ tịch cho cá nhân có trách nhiệm thông báo việc đăng ký hộ tịch đến Ủy ban nhân dân cấp xã nơi cá nhân đó thường trú."
+      },
+      "to": [],
+      "change": "bo",
+      "confidence": "cao",
+      "note": "Nghĩa vụ thông báo về nơi thường trú không còn trong Luật 2026: cụm «thông báo» không xuất hiện trong 30 điều đã lưu. Kết luận dựa trên việc không tìm thấy, không phải trên một điều khoản bãi bỏ."
+    },
+    {
+      "id": "ht-5-5",
+      "from": {
+        "article": 5,
+        "quote": "Mọi sự kiện hộ tịch sau khi đăng ký vào Sổ hộ tịch phải được cập nhật kịp thời, đầy đủ vào Cơ sở dữ liệu hộ tịch điện tử."
+      },
+      "to": [
+        {
+          "article": 2,
+          "quote": "Đăng ký hộ tịch là việc cơ quan nhà nước có thẩm quyền xác nhận, ghi, cập nhật các sự kiện, thông tin hộ tịch của cá nhân vào sổ hộ tịch, Cơ sở dữ liệu hộ tịch."
+        },
+        {
+          "article": 25,
+          "quote": "Thông tin hộ tịch của cá nhân được đăng ký, bản điện tử giấy tờ hộ tịch;"
+        }
+      ],
+      "change": "gop",
+      "confidence": "trung-binh",
+      "note": "Luật 2026 không còn câu nguyên tắc riêng về việc cập nhật kịp thời vào Cơ sở dữ liệu. Hai điều gần nhất: Điều 2 khoản 2 (đăng ký hộ tịch gồm cập nhật vào Cơ sở dữ liệu) và Điều 25 khoản 2 điểm a (nguồn dữ liệu). Báo cáo điều tra chỉ nêu Điều 25; Điều 2 khoản 2 do người làm bảng này bổ sung. Đây là điều khoản gần nhất, chưa chắc là điều khoản tương đương."
+    },
+    {
+      "id": "ht-5-6",
+      "from": {
+        "article": 5,
+        "quote": "Nội dung khai sinh, kết hôn, ly hôn, khai tử, thay đổi, cải chính, bổ sung hộ tịch, xác định lại giới tính, xác định lại dân tộc của cá nhân trong Cơ sở dữ liệu hộ tịch là thông tin đầu vào của Cơ sở dữ liệu quốc gia về dân cư."
+      },
+      "to": [],
+      "change": "bo",
+      "confidence": "can-xac-minh",
+      "note": "Cụm «dân cư» không xuất hiện trong 30 điều của Luật 2026 nên không tìm thấy điều khoản tương ứng. Chưa xác minh được việc quy định này đã chuyển sang luật khác (ví dụ pháp luật về dân cư, căn cước) hay nghị định hướng dẫn."
+    },
+    {
+      "id": "ht-5-7",
+      "from": {
+        "article": 5,
+        "quote": "Bảo đảm công khai, minh bạch thủ tục đăng ký hộ tịch."
+      },
+      "to": [
+        {
+          "article": 3,
+          "quote": "Bảo đảm công khai, minh bạch thủ tục đăng ký hộ tịch."
+        }
+      ],
+      "change": "giu-nguyen",
+      "confidence": "cao",
+      "note": "Khoản 7 Điều 5 Luật 2014 và khoản 5 Điều 3 Luật 2026 trùng từng chữ."
+    },
+    {
+      "id": "ht-11-1",
+      "from": {
+        "article": 11,
+        "quote": "Miễn lệ phí đăng ký hộ tịch trong những trường hợp sau:\na) Đăng ký hộ tịch cho người thuộc gia đình có công với cách mạng; người thuộc hộ nghèo; người khuyết tật;\nb) Đăng ký khai sinh, khai tử đúng hạn, giám hộ, kết hôn của công dân Việt Nam cư trú ở trong nước."
+      },
+      "to": [],
+      "change": "bo",
+      "confidence": "cao",
+      "note": "Luật 2026 không còn danh sách trường hợp miễn lệ phí: Điều 12 chỉ có hai khoản và từ «miễn» trong Luật 2026 chỉ xuất hiện ở «miễn hợp pháp hóa lãnh sự». Cần xác minh: diện miễn hiện hành được quy định ở pháp luật về phí và lệ phí, chưa đối chiếu trong bảng này."
+    },
+    {
+      "id": "ht-11-2-nop",
+      "from": {
+        "article": 11,
+        "quote": "Cá nhân yêu cầu đăng ký sự kiện hộ tịch khác ngoài quy định tại khoản 1 Điều này"
+      },
+      "to": [
+        {
+          "article": 12,
+          "quote": "Người yêu cầu đăng ký hộ tịch phải nộp lệ phí hộ tịch theo quy định của pháp luật về phí và lệ phí."
+        }
+      ],
+      "change": "doi-noi-dung",
+      "confidence": "cao",
+      "note": "Luật 2014 chỉ thu lệ phí với các việc ngoài diện miễn ở khoản 1. Luật 2026 (khoản 1 Điều 12): người yêu cầu đăng ký hộ tịch phải nộp lệ phí theo pháp luật về phí và lệ phí."
+    },
+    {
+      "id": "ht-11-2-bo-tai-chinh",
+      "from": {
+        "article": 11,
+        "quote": "Bộ Tài chính quy định chi tiết thẩm quyền thu, mức thu, nộp, chế độ quản lý và sử dụng lệ phí hộ tịch."
+      },
+      "to": [
+        {
+          "article": 12,
+          "quote": "Người yêu cầu đăng ký hộ tịch phải nộp lệ phí hộ tịch theo quy định của pháp luật về phí và lệ phí."
+        }
+      ],
+      "change": "doi-noi-dung",
+      "confidence": "cao",
+      "note": "Luật 2026 không còn giao Bộ Tài chính trong luật mà dẫn tới pháp luật về phí và lệ phí. Các thông tư về lệ phí hiện hành (TT 85/2019/TT-BTC, TT 281/2016/TT-BTC) nằm trong app/data/laws."
+    },
+    {
+      "id": "ht-11-2-ban-sao",
+      "from": {
+        "article": 11,
+        "quote": "yêu cầu cấp bản sao trích lục hộ tịch phải nộp lệ phí."
+      },
+      "to": [
+        {
+          "article": 12,
+          "quote": "Người yêu cầu đăng ký hộ tịch phải nộp lệ phí hộ tịch theo quy định của pháp luật về phí và lệ phí."
+        },
+        {
+          "article": 29,
+          "quote": "phương thức, trình tự, thủ tục khai thác, sử dụng thông tin trong Cơ sở dữ liệu hộ tịch để cấp bản sao giấy tờ hộ tịch, xác nhận thông tin hộ tịch"
+        }
+      ],
+      "change": "cho-nghi-dinh",
+      "confidence": "can-xac-minh",
+      "note": "Luật 2026 không chứa cụm «trích lục» (0 lần). Điều 29 khoản 4 điểm c giao Chính phủ quy định phương thức, trình tự, thủ tục cấp bản sao giấy tờ hộ tịch; Điều 12 chỉ nói lệ phí hộ tịch theo pháp luật về phí và lệ phí. Nghị định hướng dẫn chưa ban hành: theo nguồn thứ cấp (báo, lsvn.vn), Bộ Tư pháp phải trình Chính phủ trước ngày 30/11/2026. Quy tắc hiện hành là Nghị định 123/2015/NĐ-CP Điều 3 khoản 3 (nộp lệ phí cấp bản sao trích lục hộ tịch nếu không thuộc diện miễn). Bản chính thức của Luật 2014 về bản sao (Điều 7, 63, 64) chưa đối chiếu được vì tệp PDF là ảnh quét."
+    },
+    {
+      "id": "ht-13",
+      "from": {
+        "article": 13,
+        "quote": "Ủy ban nhân dân cấp xã nơi cư trú của người cha hoặc người mẹ thực hiện đăng ký khai sinh."
+      },
+      "to": [
+        {
+          "article": 8,
+          "quote": "Ủy ban nhân dân cấp xã không phụ thuộc vào nơi cư trú của cá nhân đăng ký các sự kiện, thông tin hộ tịch quy định tại Điều 4 của Luật này."
+        },
+        {
+          "article": 15,
+          "quote": "Ủy ban nhân dân cấp xã thực hiện đăng ký khai sinh cho các trường hợp sau đây:"
+        }
+      ],
+      "change": "doi-noi-dung",
+      "confidence": "cao",
+      "note": "Luật 2014: Ủy ban nhân dân cấp xã nơi cư trú của cha hoặc mẹ. Luật 2026: Ủy ban nhân dân cấp xã không phụ thuộc nơi cư trú (khoản 1 Điều 8); Điều 15 khoản 1 liệt kê các trường hợp cấp xã đăng ký khai sinh."
+    },
+    {
+      "id": "ht-16-1",
+      "from": {
+        "article": 16,
+        "quote": "Người đi đăng ký khai sinh nộp tờ khai theo mẫu quy định và giấy chứng sinh cho cơ quan đăng ký hộ tịch."
+      },
+      "to": [
+        {
+          "article": 3,
+          "quote": "Cơ quan đăng ký hộ tịch có trách nhiệm chủ động khai thác dữ liệu điện tử, tra cứu thông tin trong cơ sở dữ liệu liên quan, phù hợp với mức độ đáp ứng của cơ sở dữ liệu; không yêu cầu nộp, xuất trình hoặc tải lên giấy tờ là thành phần hồ sơ, trừ trường hợp không khai thác được thông tin hoặc thông tin khai thác được không đầy đủ, không chính xác."
+        },
+        {
+          "article": 29,
+          "quote": "Quy định chi tiết Điều 7, Điều 8, Điều 9, Điều 10, khoản 3 Điều 11, Điều 14 và các điều từ Điều 15 đến Điều 27 của Luật này;"
+        }
+      ],
+      "change": "cho-nghi-dinh",
+      "confidence": "trung-binh",
+      "note": "Luật 2026 không còn liệt kê giấy tờ nộp khi khai sinh (Điều 15 chỉ nêu đối tượng và nội dung đăng ký). Khoản 7 Điều 3 cấm yêu cầu nộp giấy tờ mà cơ quan khai thác được, và khoản 4 điểm b Điều 29 giao Chính phủ quy định chi tiết các điều từ Điều 15 đến Điều 27. Việc giấy tờ khai sinh sẽ nằm trong nghị định là suy luận từ hai điều này, vì nghị định chưa ban hành. Báo cáo điều tra xếp hàng này mức cao; hạ xuống trung bình vì nơi chuyển đến chưa kiểm chứng được."
+    },
+    {
+      "id": "ht-16-2-cap-giay",
+      "from": {
+        "article": 16,
+        "quote": "Chủ tịch Ủy ban nhân dân cấp xã cấp Giấy khai sinh cho người được đăng ký khai sinh."
+      },
+      "to": [
+        {
+          "article": 8,
+          "quote": "Chủ tịch Ủy ban nhân dân cấp xã có thẩm quyền ký giấy tờ hộ tịch. Căn cứ tình hình thực tế tại địa phương, Chủ tịch Ủy ban nhân dân cấp xã được ủy quyền ký giấy tờ hộ tịch theo quy định, trừ các loại giấy tờ hộ tịch sau đây:\na) Giấy khai sinh;"
+        },
+        {
+          "article": 10,
+          "quote": "Thủ tục đăng ký khai sinh, đăng ký kết hôn, đăng ký khai tử được trả kết quả là bản giấy và bản điện tử."
+        }
+      ],
+      "change": "doi-noi-dung",
+      "confidence": "cao",
+      "note": "Luật 2026 giữ Chủ tịch Ủy ban nhân dân cấp xã ký Giấy khai sinh và không cho ủy quyền ký loại giấy này (khoản 2 Điều 8). Kết quả khai sinh được trả bản giấy và bản điện tử (khoản 2 Điều 10)."
+    },
+    {
+      "id": "ht-16-2-noi-dung",
+      "from": {
+        "article": 16,
+        "quote": "ghi nội dung khai sinh theo quy định tại khoản 1 Điều 14 của Luật này vào Sổ hộ tịch"
+      },
+      "to": [
+        {
+          "article": 15,
+          "quote": "Nội dung đăng ký khai sinh gồm:"
+        }
+      ],
+      "change": "doi-noi-dung",
+      "confidence": "trung-binh",
+      "note": "Nội dung khai sinh được dẫn tới khoản 1 Điều 14 Luật 2014, điều này chưa có trong kho dữ liệu nên chưa so được từng trường. Luật 2026 liệt kê nội dung đăng ký khai sinh ở khoản 4 Điều 15 (có số định danh cá nhân)."
+    },
+    {
+      "id": "ht-16-3",
+      "from": {
+        "article": 16,
+        "quote": "Chính phủ quy định chi tiết việc đăng ký khai sinh cho trẻ em bị bỏ rơi, trẻ em chưa xác định được cha, mẹ, trẻ em sinh ra do mang thai hộ"
+      },
+      "to": [
+        {
+          "article": 15,
+          "quote": "Trường hợp chưa xác định được cha, mẹ của người được khai sinh thì thông tin cha, mẹ được bỏ trống."
+        }
+      ],
+      "change": "doi-noi-dung",
+      "confidence": "trung-binh",
+      "note": "Chỉ một phần được đưa vào luật: khi chưa xác định được cha, mẹ thì bỏ trống thông tin (điểm b khoản 4 Điều 15). Cụm «mang thai hộ» không xuất hiện trong Luật 2026; trẻ bị bỏ rơi và việc xác định quê quán chưa thấy điều khoản riêng, có thể thuộc nghị định theo khoản 4 điểm b Điều 29 (chưa kiểm chứng)."
+    },
+    {
+      "id": "ht-17-1",
+      "from": {
+        "article": 17,
+        "quote": "Ủy ban nhân dân cấp xã nơi cư trú của một trong hai bên nam, nữ thực hiện đăng ký kết hôn."
+      },
+      "to": [
+        {
+          "article": 16,
+          "quote": "Ủy ban nhân dân cấp xã thực hiện đăng ký kết hôn cho các trường hợp sau đây:"
+        },
+        {
+          "article": 8,
+          "quote": "Ủy ban nhân dân cấp xã không phụ thuộc vào nơi cư trú của cá nhân đăng ký các sự kiện, thông tin hộ tịch quy định tại Điều 4 của Luật này."
+        }
+      ],
+      "change": "doi-noi-dung",
+      "confidence": "cao",
+      "note": "Luật 2026 không còn ràng buộc nơi cư trú của một bên (khoản 1 Điều 8) và liệt kê các trường hợp cấp xã đăng ký kết hôn, kể cả có yếu tố nước ngoài (khoản 1 Điều 16)."
+    },
+    {
+      "id": "ht-17-2-thong-tin",
+      "from": {
+        "article": 17,
+        "quote": "Họ, chữ đệm và tên; ngày, tháng, năm sinh; dân tộc; quốc tịch; nơi cư trú; thông tin về giấy tờ chứng minh nhân thân của hai bên nam, nữ;"
+      },
+      "to": [
+        {
+          "article": 16,
+          "quote": "Họ, chữ đệm (nếu có), tên; ngày, tháng, năm sinh; dân tộc; quốc tịch; nơi cư trú; số định danh cá nhân; thông tin giấy tờ chứng minh về nhân thân của bên nam và bên nữ;"
+        }
+      ],
+      "change": "doi-noi-dung",
+      "confidence": "cao",
+      "note": "Luật 2026 thêm số định danh cá nhân và ghi chữ đệm là «nếu có». Lưu ý Luật 2014 nói về thông tin phải có trên Giấy chứng nhận kết hôn, Luật 2026 nói về nội dung đăng ký kết hôn (khoản 2 Điều 16)."
+    },
+    {
+      "id": "ht-17-2-ngay",
+      "from": {
+        "article": 17,
+        "quote": "Ngày, tháng, năm đăng ký kết hôn;"
+      },
+      "to": [
+        {
+          "article": 16,
+          "quote": "Ngày, tháng, năm đăng ký kết hôn; ngày, tháng, năm xác lập quan hệ hôn nhân."
+        }
+      ],
+      "change": "doi-noi-dung",
+      "confidence": "cao",
+      "note": "Luật 2026 thêm ngày, tháng, năm xác lập quan hệ hôn nhân."
+    },
+    {
+      "id": "ht-17-2-chu-ky",
+      "from": {
+        "article": 17,
+        "quote": "Chữ ký hoặc điểm chỉ của hai bên nam, nữ và xác nhận của cơ quan đăng ký hộ tịch."
+      },
+      "to": [
+        {
+          "article": 16,
+          "quote": "Bên nam và bên nữ phải có mặt tại cơ quan đăng ký hộ tịch để ký vào Sổ đăng ký kết hôn, Giấy chứng nhận kết hôn."
+        }
+      ],
+      "change": "doi-noi-dung",
+      "confidence": "trung-binh",
+      "note": "Cụm «điểm chỉ» không xuất hiện trong Luật 2026 và danh sách nội dung ở khoản 2 Điều 16 không còn mục chữ ký. Việc hai bên ký vào Sổ và Giấy chứng nhận chuyển thành quy định về thủ tục ở khoản 3 Điều 16. Chưa rõ Giấy chứng nhận có còn dòng xác nhận của cơ quan hay không; báo cáo điều tra xếp mức cao cho cả nhóm, hạ xuống trung bình cho riêng điểm này."
+    },
+    {
+      "id": "ht-18-1",
+      "from": {
+        "article": 18,
+        "quote": "Hai bên nam, nữ nộp tờ khai đăng ký kết hôn theo mẫu quy định cho cơ quan đăng ký hộ tịch và cùng có mặt khi đăng ký kết hôn."
+      },
+      "to": [
+        {
+          "article": 16,
+          "quote": "Bên nam và bên nữ phải có mặt tại cơ quan đăng ký hộ tịch để ký vào Sổ đăng ký kết hôn, Giấy chứng nhận kết hôn."
+        }
+      ],
+      "change": "doi-noi-dung",
+      "confidence": "cao",
+      "note": "Luật 2026 giữ yêu cầu hai bên cùng có mặt (khoản 3 Điều 16) và không còn nêu tờ khai theo mẫu trong luật."
+    },
+    {
+      "id": "ht-18-2-thoi-han",
+      "from": {
+        "article": 18,
+        "quote": "Trường hợp cần xác minh điều kiện kết hôn của hai bên nam, nữ thì thời hạn giải quyết không quá 05 ngày làm việc."
+      },
+      "to": [
+        {
+          "article": 3,
+          "quote": "Đối với việc đăng ký hộ tịch mà pháp luật về hộ tịch không quy định thời hạn giải quyết thì phải được giải quyết trong 24 giờ kể từ thời điểm nhận đủ hồ sơ hợp lệ."
+        }
+      ],
+      "change": "doi-thoi-han",
+      "confidence": "trung-binh",
+      "note": "Luật 2026 không còn «05 ngày làm việc» (cụm «ngày làm việc» và «xác minh» đều không xuất hiện trong 30 điều). Thời hạn mặc định là 24 giờ ở khoản 3 Điều 3 nếu pháp luật về hộ tịch không quy định thời hạn riêng. Thời hạn riêng cho đăng ký kết hôn chưa thấy trong luật và có thể nằm trong nghị định chưa ban hành. Báo cáo điều tra xếp mức cao cho phần luật; hạ xuống trung bình vì thời hạn thực tế chưa biết."
+    },
+    {
+      "id": "ht-18-2-trao-giay",
+      "from": {
+        "article": 18,
+        "quote": "công chức tư pháp - hộ tịch báo cáo Chủ tịch Ủy ban nhân dân cấp xã tổ chức trao Giấy chứng nhận kết hôn cho hai bên nam, nữ."
+      },
+      "to": [
+        {
+          "article": 10,
+          "quote": "trừ trường hợp đăng ký kết hôn thì nhận trực tiếp Giấy chứng nhận kết hôn tại cơ quan đăng ký hộ tịch."
+        }
+      ],
+      "change": "doi-noi-dung",
+      "confidence": "cao",
+      "note": "Luật 2026 (khoản 3 Điều 10): riêng đăng ký kết hôn thì nhận trực tiếp Giấy chứng nhận tại cơ quan đăng ký hộ tịch, còn kết quả khác có thể nhận qua bưu chính."
+    },
+    {
+      "id": "ht-18-2-dieu-kien",
+      "from": {
+        "article": 18,
+        "quote": "nếu thấy đủ điều kiện kết hôn theo quy định của Luật hôn nhân và gia đình"
+      },
+      "to": [],
+      "change": "bo",
+      "confidence": "trung-binh",
+      "note": "Cụm «điều kiện kết hôn» không xuất hiện trong Luật 2026. Chưa xác minh nghị định hướng dẫn có giữ bước kiểm tra điều kiện kết hôn hay không."
+    }
+  ]
+}
