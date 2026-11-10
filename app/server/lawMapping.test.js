@@ -225,6 +225,18 @@ test('instructions inside the law text stay in the data part of the prompt', asy
   assert.equal(p.to[0].article, 3)
 })
 
+test('the user message names the numbers the model may choose, outside the data blocks', async () => {
+  const { sent } = await run(answer(call(good)))
+  const user = sent[0].messages[1].content
+  const listed = shortlist(OLD, NEW).map((a) => a.number)
+  const line = user.split('\n').find((l) => l.startsWith('SỐ ĐIỀU ĐƯỢC CHỌN:'))
+  assert.equal(line, `SỐ ĐIỀU ĐƯỢC CHỌN: ${listed.join(', ')}`)
+  assert.ok(user.indexOf(line) > user.lastIndexOf('>>>'))
+  assert.match(SYSTEM, /SỐ ĐIỀU ĐƯỢC CHỌN/)
+  assert.match(SYSTEM, /mảng rỗng/)
+  assert.match(SYSTEM, /300 ký tự/)
+})
+
 test('the prompt for every old article stays far below the window, system message first and intact', async () => {
   const data = readData()
   const rows = (slug) => data.laws.find((l) => l.slug === slug).articles.map((a) => ({ id: articleId(slug, a), number: a.number, title: a.title, text: a.text }))
