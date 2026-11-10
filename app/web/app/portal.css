@@ -41,10 +41,11 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .journey-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
   .journey-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
   .journey-head .btn { margin-left: auto; }
-  .stations { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.5fr); margin: 0; padding: 0; list-style: none; }
-  .stations::before, .stations::after { content: ""; position: absolute; top: 27px; left: 28px; right: 28px; height: 2px; }
-  .stations::before { background: var(--border); }
-  .stations::after { background: var(--primary); transform-origin: left center; }
+  .stations { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.5fr); margin: 0; padding: 0; list-style: none; }
+  /* Each station but the last draws the rail to the next one, so the rail ends at the last node. */
+  .station:not(:last-child)::before, .station:not(:last-child)::after { content: ""; position: absolute; top: 27px; left: 56px; right: 0; height: 2px; }
+  .station:not(:last-child)::before { background: var(--border); }
+  .station:not(:last-child)::after { background: var(--primary); transform-origin: left center; }
   .station { position: relative; display: grid; gap: 10px; align-content: start; min-width: 0; padding-right: 16px; }
   .station strong { font-size: 14px; font-weight: 600; }
   .station-lines { display: grid; gap: 1px; font-size: 13px; color: var(--muted-foreground); overflow-wrap: anywhere; }
@@ -56,7 +57,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .vn-seal text { font: 700 11.5px var(--font-body); letter-spacing: .14em; fill: currentColor; }
   .station-xa-phuong { padding: 8px 12px 8px 8px; border: 1px solid color-mix(in srgb, var(--success-700) 35%, var(--border)); border-radius: var(--radius-sm); background: var(--success-50); grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; }
   .station-xa-phuong .node { grid-row: span 3; }
-  .journey-map { grid-column: 1 / -1; width: 100%; max-width: 220px; height: auto; }
+  .journey-map { grid-column: 1 / -1; width: auto; max-width: 100%; height: 120px; justify-self: start; }
   .journey-map circle { fill: var(--success-700); transform-box: fill-box; transform-origin: center; }
   .journey-map-inset { fill: none; stroke: var(--border-strong); }
   .journey-foot { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; padding-top: 14px; border-top: 1px dashed var(--border); font-size: 13.5px; color: var(--ink-700); }
@@ -128,7 +129,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* The rest state above is the final state. data-play runs the moment of DESIGN.md section 7 from the start: stations
      every 520ms, the rail growing to them, the seal at Ký số, then the dots from the city centre. */
   @media (prefers-reduced-motion: no-preference) {
-    .journey[data-play] .stations::after { animation: rail-grow 2080ms linear both; }
+    .journey[data-play] .station::after { animation: rail-grow 500ms var(--ease) both; animation-delay: calc(var(--i) * 520ms + 260ms); }
     .journey[data-play] .node > span { animation: station-on 300ms var(--ease-spring) both; animation-delay: calc(var(--i) * 520ms); }
     .journey[data-play] .station-lines { animation: lines-on 300ms var(--ease) both; animation-delay: calc(var(--i) * 520ms); }
     .journey[data-play] .node-seal { animation: stamp 450ms var(--ease-spring) both; animation-delay: 1040ms; }
@@ -149,13 +150,13 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .rows-2 { grid-row: auto; }
     .sys-grid { grid-template-columns: minmax(0, 1fr); }
     .stations { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-    .stations::before, .stations::after { top: 28px; bottom: 28px; left: 27px; right: auto; width: 2px; height: auto; }
-    .stations::after { transform-origin: center top; }
+    .station:not(:last-child)::before, .station:not(:last-child)::after { top: 56px; bottom: -8px; left: 27px; right: auto; width: 2px; height: auto; }
+    .station:not(:last-child)::after { transform-origin: center top; }
     .station { grid-template-columns: 56px minmax(0, 1fr); column-gap: 12px; align-items: center; padding-right: 0; }
     .station .node { grid-row: span 2; }
   }
   @media (max-width: 1023px) and (prefers-reduced-motion: no-preference) {
-    .journey[data-play] .stations::after { animation-name: rail-grow-v; }
+    .journey[data-play] .station::after { animation-name: rail-grow-v; }
   }
   @media (max-width: 719px) {
     .app-grid { grid-template-columns: minmax(0, 1fr); }
