@@ -22,9 +22,10 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { parseTime, readQtnb } from './qtnb.js'
+import { parseTime, readProvinces, readQtnb } from './qtnb.js'
 
 const SOURCE = new URL('../data/qtnb/hcm-3424.json', import.meta.url).pathname
+const PROVINCES = new URL('../data/qtnb/2.000635-cac-tinh.json', import.meta.url).pathname
 const DEMO = ['2.000635', '1.001193', '1.000894', '1.004873', '2.000815']
 const near = (a, b) => Math.abs(a - b) < 1e-9
 
@@ -251,4 +252,180 @@ test('readQtnb rejects a step whose hours disagree with its time cell', () => {
 test('readQtnb rejects a missing file and a file that is not an object', () => {
   assert.throws(() => readQtnb('/nonexistent/qtnb.json'), /cannot be read/)
   assert.throws(() => readEdited((d) => (d.processes = [])), /processes/)
+})
+
+// Writes a changed copy of the provinces file to a scratch directory, so a test can break one thing at a time.
+const readProvincesEdited = (edit) => {
+  const dir = mkdtempSync(join(tmpdir(), 'qtnb-prov-'))
+  try {
+    const data = JSON.parse(readFileSync(PROVINCES, 'utf8'))
+    edit(data)
+    const path = join(dir, 'x.json')
+    writeFileSync(path, JSON.stringify(data))
+    return readProvinces(path)
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
+}
+const province = (data, id) => data.provinces.find((p) => p.id === id)
+const withSteps = (data) => data.provinces.filter((p) => p.status === 'co-van-ban')
+const hoursOf = (p) => p.steps.map((s) => s.hours)
+
+test('readProvinces lists seven provinces for 2.000635, Đồng Nai last', () => {
+  const data = readProvinces()
+  assert.equal(data.code, '2.000635')
+  assert.deepEqual(
+    data.provinces.map((p) => p.id),
+    ['tp-hcm', 'ha-noi', 'cao-bang', 'lang-son', 'an-giang', 'hue', 'dong-nai'],
+  )
+  assert.equal(withSteps(data).length, 6)
+})
+
+test('TP.HCM is the ward branch of C.1 in readQtnb, step for step', () => {
+  const ward = readQtnb()
+    .processes.find((p) => p.code === '2.000635')
+    .branches.find((b) => b.name === 'Cấp xã')
+  const hcm = province(readProvinces(), 'tp-hcm')
+  assert.deepEqual(hcm.steps, ward.steps)
+  assert.equal(hcm.totalHours, ward.totalHours)
+  assert.equal(hcm.totalHours, 8)
+  assert.equal(hcm.computed, ward.computed)
+  assert.equal(hcm.afterRestructure, true)
+  assert.equal(hcm.document.number, '3424/QĐ-UBND')
+  assert.equal(hcm.document.sha256, readQtnb().source.sha256)
+  assert.equal(hcm.document.retrievedAt, readQtnb().source.retrievedAt)
+})
+
+test('only Huế and Lạng Sơn predate 01/7/2025; the rows say so', () => {
+  const data = readProvinces()
+  assert.equal(province(data, 'hue').afterRestructure, false)
+  assert.equal(province(data, 'hue').document.number, '1367/QĐ-UBND')
+  assert.equal(province(data, 'lang-son').afterRestructure, false)
+  assert.equal(province(data, 'lang-son').document.date, '2025-06-29')
+  for (const id of ['tp-hcm', 'ha-noi', 'cao-bang', 'an-giang']) assert.equal(province(data, id).afterRestructure, true, id)
+})
+
+test('Đồng Nai is a row without a document, saying why', () => {
+  const dn = province(readProvinces(), 'dong-nai')
+  assert.equal(dn.status, 'khong-tim-thay')
+  assert.ok(dn.note.trim())
+  assert.equal(dn.document, null)
+  assert.equal(dn.afterRestructure, null)
+  assert.equal('steps' in dn, false)
+  assert.equal(dn.totalHours, null)
+  assert.equal(dn.computed, false)
+  for (const n of ['2151/QĐ-UBND', '390/QĐ-UBND', '1232', '1292']) assert.ok(dn.note.includes(n), n)
+})
+
+test('every province with a document names it, with a valid sha256 or a null explained in the note', () => {
+  for (const p of withSteps(readProvinces())) {
+    const d = p.document
+    for (const key of ['number', 'issuer', 'url']) assert.ok(d[key].trim(), `${p.id}: ${key}`)
+    assert.match(d.url, /^https:\/\//, p.id)
+    assert.match(d.date, /^\d{4}-\d{2}-\d{2}$/, p.id)
+    assert.match(d.retrievedAt, /^\d{4}-\d{2}-\d{2}$/, p.id)
+    if (d.sha256 === null) assert.ok(p.note.trim(), `${p.id}: a null sha256 needs a note`)
+    else assert.match(d.sha256, /^[0-9a-f]{64}$/, p.id)
+    assert.equal(p.afterRestructure, d.date >= '2025-07-01', p.id)
+  }
+})
+
+test('the step tables hold the number of steps and hours the documents print', () => {
+  const data = readProvinces()
+  assert.deepEqual(hoursOf(province(data, 'tp-hcm')), [1, 0.5, 4, 0.5, 1, 1, null])
+  assert.deepEqual(hoursOf(province(data, 'cao-bang')), [2, 4, 1, 1, null])
+  assert.deepEqual(hoursOf(province(data, 'lang-son')), [1, 1, 2, 1, 1, 1, 1, null])
+  assert.deepEqual(hoursOf(province(data, 'an-giang')), [1, 5, 1, 1, null])
+  assert.deepEqual(hoursOf(province(data, 'hue')), [1, 4, 2, 0.5, 0.5, null])
+  assert.deepEqual(hoursOf(province(data, 'ha-noi')), [null, null, null, null, null])
+  assert.deepEqual(
+    province(data, 'ha-noi').steps.map((s) => s.no),
+    ['B1', 'B2', 'B3', 'B4', 'B5'],
+  )
+})
+
+test('a total in hours is the sum of the steps; a province whose time cells are bounds has no total', () => {
+  for (const p of withSteps(readProvinces())) {
+    if (p.totalHours === null) {
+      assert.equal(p.computed, false, p.id)
+      assert.ok(p.steps.every((s) => s.hours === null), `${p.id}: a bound is not a number`)
+      continue
+    }
+    const sum = p.steps.reduce((n, s) => n + (s.hours ?? 0), 0)
+    assert.ok(near(sum, p.totalHours), `${p.id}: ${sum} is not ${p.totalHours}`)
+  }
+  assert.equal(province(readProvinces(), 'ha-noi').totalHours, null)
+})
+
+test('a total is marked computed only when the document does not print it, and the note quotes what it prints', () => {
+  const data = readProvinces()
+  assert.equal(province(data, 'tp-hcm').computed, true)
+  const quoted = {
+    hue: '«08 giờ làm việc»',
+    'cao-bang': '«(08 giờ làm việc) 01 ngày làm việc»',
+    'lang-son': '«Tổng thời gian thực hiện TTHC: 08 giờ làm việc»',
+    'an-giang': '«Thời gian thực hiện: 01 ngày làm việc - 08 giờ. (cấp xã)»',
+  }
+  for (const [id, text] of Object.entries(quoted)) {
+    const p = province(data, id)
+    assert.equal(p.totalHours, 8, id)
+    assert.equal(p.computed, false, id)
+    assert.ok(p.note.includes(text), `${id}: note does not quote ${text}`)
+  }
+})
+
+test('Hà Nội: no total, the note gives the document wording and the sum of the bounds as ours', () => {
+  const p = province(readProvinces(), 'ha-noi')
+  for (const no of ['B1', 'B2', 'B3', 'B4', 'B5']) assert.ok(p.note.includes(no), no)
+  assert.match(p.note, /Tổng thời gian giải quyết từ B1 đến B5 hoàn thành trước 16 giờ 30 phút trong ngày tiếp nhận hồ sơ/)
+  assert.match(p.note, /tối đa 8 giờ do ta cộng/)
+  assert.equal(p.steps[1].time, 'Không quá 02 giờ làm việc')
+  assert.match(p.steps[1].content, /^Công chức Bộ phận Một kiểm tra/)
+})
+
+test('a step without a time is named in the note of its province', () => {
+  for (const p of withSteps(readProvinces())) {
+    for (const s of p.steps.filter((x) => x.hours === null && x.days === null)) {
+      assert.ok(p.note.includes(s.no), `${p.id}: note does not name ${s.no}`)
+    }
+  }
+})
+
+test('An Giang is marked as a secondary source, and every other row is a decision of its own province', () => {
+  const ag = province(readProvinces(), 'an-giang')
+  assert.equal(ag.status, 'co-van-ban')
+  assert.ok(ag.note.startsWith('Bản thứ cấp'))
+  assert.equal(ag.document.number, '21/TB-TTHCC')
+  assert.equal(ag.document.date, '2026-08-17')
+  assert.equal(ag.steps[4].time, '')
+})
+
+test('readProvinces rejects a document without a valid sha256, retrievedAt or date', () => {
+  assert.throws(() => readProvincesEdited((d) => (province(d, 'hue').document.sha256 = 'abc')), /hue.*sha256/)
+  assert.throws(() => readProvincesEdited((d) => delete province(d, 'hue').document.retrievedAt), /hue.*retrievedAt/)
+  assert.throws(() => readProvincesEdited((d) => (province(d, 'hue').document.date = '2025-02-30')), /hue.*date/)
+})
+
+test('readProvinces rejects a total that is not the sum, or a province that says it is computed without one', () => {
+  assert.throws(() => readProvincesEdited((d) => (province(d, 'cao-bang').totalHours = 7)), /cao-bang.*sum/)
+  assert.throws(() => readProvincesEdited((d) => (province(d, 'ha-noi').computed = true)), /ha-noi.*computed/)
+})
+
+test('readProvinces rejects a step that disagrees with its time cell, or an untimed step the note does not name', () => {
+  assert.throws(() => readProvincesEdited((d) => (province(d, 'lang-son').steps[2].hours = 3)), /lang-son.*hours/)
+  assert.throws(() => readProvincesEdited((d) => (province(d, 'lang-son').note = 'Một nhóm 05 TTHC.')), /lang-son.*note/)
+})
+
+test('readProvinces rejects a missing-document row that holds steps or a document, and an unknown status', () => {
+  assert.throws(() => readProvincesEdited((d) => (province(d, 'dong-nai').steps = [])), /dong-nai.*steps/)
+  assert.throws(() => readProvincesEdited((d) => (province(d, 'dong-nai').note = ' ')), /dong-nai.*note/)
+  assert.throws(() => readProvincesEdited((d) => (province(d, 'dong-nai').status = 'co-the')), /dong-nai.*status/)
+  assert.throws(() => readProvincesEdited((d) => (province(d, 'hue').steps = [])), /hue.*steps/)
+})
+
+test('readProvinces rejects a duplicate id, a wrong code, a missing file and an empty list', () => {
+  assert.throws(() => readProvincesEdited((d) => (province(d, 'hue').id = 'tp-hcm')), /duplicate/)
+  assert.throws(() => readProvincesEdited((d) => (d.code = 'hộ tịch')), /code/)
+  assert.throws(() => readProvincesEdited((d) => (d.provinces = [])), /provinces/)
+  assert.throws(() => readProvinces('/nonexistent/provinces.json'), /cannot be read/)
 })

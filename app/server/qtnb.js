@@ -20,7 +20,11 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const FILE = join(new URL('../data/qtnb/', import.meta.url).pathname, 'hcm-3424.json')
+const DIR = new URL('../data/qtnb/', import.meta.url).pathname
+const FILE = join(DIR, 'hcm-3424.json')
+const PROVINCES_FILE = join(DIR, '2.000635-cac-tinh.json')
+const RESTRUCTURE = '2025-07-01'
+const STATUSES = new Set(['co-van-ban', 'khong-tim-thay'])
 
 // The same grammar as scripts/build-qtnb.py, which writes hours and days into the file. A cell is a number only when it
 // is one number and one unit, optionally followed by «làm việc» and a clause in brackets (the verification deadline),
@@ -150,5 +154,82 @@ export function readQtnb(path = FILE) {
     const err = processError(p)
     if (err) throw new Error(`qtnb ${id}: ${err}`)
   })
+  return data
+}
+
+function documentError(d) {
+  if (d === null || typeof d !== 'object') return 'document is missing'
+  for (const key of ['number', 'issuer', 'url']) if (!isText(d[key])) return `document.${key} must be a non-empty string`
+  if (!/^https:\/\//.test(d.url)) return 'document.url must be an https address'
+  if (!isDate(d.date)) return 'document.date must be a date (YYYY-MM-DD)'
+  if (!isDate(d.retrievedAt)) return 'document.retrievedAt must be a date (YYYY-MM-DD)'
+  if (d.sha256 !== null && !(typeof d.sha256 === 'string' && SHA256.test(d.sha256))) {
+    return 'document.sha256 must be 64 lowercase hex digits, or null with the reason in the note'
+  }
+  return null
+}
+
+// Unlike a branch of hcm-3424.json, a province may keep the total its document prints (computed: false) although some
+// time cells are not numbers; the numbers it does hold must still add up to that total.
+function provinceTotalError(p) {
+  const { steps, totalHours, computed, note } = p
+  if (typeof computed !== 'boolean') return 'computed must be a boolean'
+  if (!isNumberOrNull(totalHours)) return 'totalHours must be a number or null'
+  for (const s of steps.filter((x) => x.hours === null && x.days === null)) {
+    if (!note.includes(s.no)) return `note does not say why ${s.no} is not in the total`
+  }
+  if (totalHours === null) return computed ? 'a province without a total cannot be computed' : null
+  if (steps.some((s) => s.days !== null)) return 'totalHours but a step is timed in days'
+  const sum = steps.reduce((n, s) => n + (s.hours ?? 0), 0)
+  return Math.abs(sum - totalHours) < EPSILON ? null : `totalHours ${totalHours} is not the sum of the steps (${sum})`
+}
+
+function provinceError(p) {
+  if (p === null || typeof p !== 'object') return 'a province must be an object'
+  if (!isText(p.id) || !isText(p.name)) return 'id and name must be non-empty strings'
+  const id = p.id
+  const fail = (m) => `${id}: ${m}`
+  if (!STATUSES.has(p.status)) return fail(`status '${p.status}' must be co-van-ban or khong-tim-thay`)
+  if (!isText(p.note)) return fail('note must be a non-empty string')
+  if (p.status === 'khong-tim-thay') {
+    if ('steps' in p) return fail('a province without a document has no steps')
+    const bare = p.document === null && p.afterRestructure === null && p.totalHours === null && p.computed === false
+    return bare ? null : fail('a province without a document has document, afterRestructure and totalHours null, computed false')
+  }
+  const doc = documentError(p.document)
+  if (doc) return fail(doc)
+  if (typeof p.afterRestructure !== 'boolean') return fail('afterRestructure must be a boolean')
+  if (p.afterRestructure !== (p.document.date >= RESTRUCTURE)) return fail(`afterRestructure disagrees with date ${p.document.date}`)
+  if (!Array.isArray(p.steps) || !p.steps.length) return fail('steps must be a non-empty array')
+  for (const step of p.steps) {
+    const err = stepError(step)
+    if (err) return fail(err)
+  }
+  const total = provinceTotalError(p)
+  return total && fail(total)
+}
+
+/**
+ * Reads and checks the comparison of the internal process of 2.000635 across provinces (one branch per province, the
+ * ward-level one). A province whose document was not found is a row of its own, with no steps.
+ * @param {string} [path] JSON file; default is app/data/qtnb/2.000635-cac-tinh.json
+ */
+export function readProvinces(path = PROVINCES_FILE) {
+  let data
+  try {
+    data = JSON.parse(readFileSync(path, 'utf8'))
+  } catch (e) {
+    throw new Error(`provinces ${path} cannot be read: ${e.message}`, { cause: e })
+  }
+  if (data === null || typeof data !== 'object') throw new Error('provinces: the file must hold an object')
+  if (!(typeof data.code === 'string' && CODE.test(data.code))) throw new Error('provinces: code must be d.dddddd')
+  if (!Array.isArray(data.provinces) || !data.provinces.length) throw new Error('provinces: provinces must be a non-empty array')
+  const seen = new Set()
+  for (const p of data.provinces) {
+    if (seen.has(p?.id)) throw new Error(`provinces ${p.id}: duplicate id`)
+    seen.add(p?.id)
+    const err = provinceError(p)
+    if (err) throw new Error(`provinces ${err}`)
+  }
   return data
 }
