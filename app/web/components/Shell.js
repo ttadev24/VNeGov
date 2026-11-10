@@ -20,7 +20,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { kc, login } from '../lib/api.js'
 import SupportBar from './SupportBar.js'
 import AsOfControl from './AsOfControl.js'
@@ -28,7 +28,7 @@ import { ElderlyContext } from './ElderlyContext.js'
 import { ELDERLY_PATHS, isElderly, isElderlyPath, readElderlyParam, setElderly, withoutElderlyParam } from '../lib/elderly.js'
 import { clearChat } from '../lib/intent.js'
 import { restoreDay } from '../lib/viewDay.js'
-import { isHiddenPath, visibleGroups } from '../lib/nav.js'
+import { pathGate, visibleGroups } from '../lib/nav.js'
 import { SignOut } from '@phosphor-icons/react'
 import Sidebar from './shell/Sidebar.js'
 import TopBar from './shell/TopBar.js'
@@ -37,7 +37,7 @@ import { isGuest, loadGuest, saveGuest, clearGuest, hoursLeft, initOptions, onRe
 
 const ROLE_LABEL = { citizen: 'Người dân', 'mot-cua': 'Một cửa', 'cong-chuc': 'Công chức', 'lanh-dao': 'Lãnh đạo', designer: 'Quản trị quy trình – Sở', 'designer-bo': 'Quản trị quy trình – Bộ' }
 // The older-user layout offers the three citizen tasks as large buttons.
-const BIG_NAV = [{ path: '/', label: 'Hỏi đáp' }, { path: '/thu-tuc', label: 'Tạo hồ sơ' }, { path: '/ho-so', label: 'Hồ sơ của tôi' }]
+const BIG_NAV = [{ path: '/hoi-dap', label: 'Hỏi đáp' }, { path: '/thu-tuc', label: 'Tạo hồ sơ' }, { path: '/ho-so', label: 'Hồ sơ của tôi' }]
 
 // check-sso: visitors can ask questions without logging in; a session that already exists is picked up silently.
 // A guest starts from the tokens kept on this device; a guest the server has swept is forgotten and the page reloads signed out.
@@ -70,6 +70,7 @@ function logout() {
 
 export default function Shell({ children }) {
   const path = usePathname()
+  const router = useRouter()
   const [state, setState] = useState('starting')
   const [ended, setEnded] = useState(false)
   const [elderly, setElderlyOn] = useState(false)
@@ -89,13 +90,19 @@ export default function Shell({ children }) {
     startAuth().then(() => setState('ready'), () => setState('failed'))
   }, [])
 
+  // The portal is too dense for the older-user layout, whose home is the step-by-step Q&A (D35). The server already sends
+  // /?cao-tuoi=… there; this covers the mode kept on the device and `next dev`, which has no server in front.
+  useEffect(() => {
+    if (elderly && path === '/') router.replace('/hoi-dap')
+  }, [elderly, path, router])
+
   if (state === 'starting') return null
   if (state === 'failed') return <p className="error" role="alert">Không kết nối được dịch vụ đăng nhập. Hãy tải lại trang sau ít phút.</p>
 
   const me = kc.tokenParsed
   const roles = me?.realm_access?.roles ?? []
   const groups = visibleGroups(roles)
-  const hidden = isHiddenPath(path, roles)
+  const gate = pathGate(path, roles, kc.authenticated)
   const citizenPage = isElderlyPath(path)
   const bigLayout = elderly && citizenPage
   const switchTo = (on) => { setElderly(on); setElderlyOn(on) }
@@ -137,14 +144,24 @@ export default function Shell({ children }) {
 
       <main className="shell-content">
         {ended && <p className="status" role="status">Phiên khách đã hết</p>}
-        {hidden ? (
-          <section aria-labelledby="h-missing">
-            <h2 id="h-missing">Không tìm thấy trang</h2>
-            <p><Link href="/">Về trang hỏi đáp</Link></p>
+        {gate ? (
+          <section className="gate" aria-labelledby="h-gate">
+            <h2 id="h-gate">{gate.kind === 'login' ? 'Cần đăng nhập' : 'Chưa có quyền mở trang này'}</h2>
+            {gate.kind === 'login' ? (
+              <>
+                <p>Trang này dành cho {gate.who}. Đăng nhập để mở.</p>
+                <button type="button" className="btn btn-primary" onClick={() => login(path)}>Đăng nhập</button>
+              </>
+            ) : (
+              <>
+                <p>Tài khoản của bạn không có vai {gate.who} nên không mở được trang này.</p>
+                <p><Link href="/">Về trang chủ</Link></p>
+              </>
+            )}
           </section>
         ) : <ElderlyContext.Provider value={bigLayout}>{children}</ElderlyContext.Provider>}
       </main>
-      {!hidden && citizenPage && <SupportBar />}
+      {!gate && citizenPage && <SupportBar />}
       {!bigLayout && citizenPage && <BottomBar path={path} />}
       </div>
     </div>

@@ -19,8 +19,8 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CITIZEN_TABS, NAV_GROUPS, isHiddenPath, visibleGroups } from './nav.js'
-import { BO_ROLE, SO_ROLE } from './roles.js'
+import { CITIZEN_TABS, NAV_GROUPS, pathGate, visibleGroups } from './nav.js'
+import { SO_ROLE } from './roles.js'
 
 test('a citizen without staff roles sees the citizen and transparency groups', () => {
   assert.deepEqual(visibleGroups([]).map((g) => g.label), ['Người dân', 'Minh bạch'])
@@ -31,15 +31,16 @@ test('a Sở designer also sees Sở và Bộ, and a ward officer sees Xã, phư
   assert.deepEqual(visibleGroups(['cong-chuc']).map((g) => g.label), ['Người dân', 'Xã, phường', 'Minh bạch'])
 })
 
-test('a role-gated path is hidden from others and open to its roles', () => {
-  assert.equal(isHiddenPath('/kho', []), true)
-  assert.equal(isHiddenPath('/kho', [BO_ROLE]), false)
-  assert.equal(isHiddenPath('/cap-nhat-luat', ['citizen']), true)
-  assert.equal(isHiddenPath('/thu-tuc', []), false)
+test('a role-gated page asks a signed-out person to sign in and tells a signed-in one which role it needs', () => {
+  assert.deepEqual(pathGate('/thiet-ke', [], false), { kind: 'login', who: 'Sở hoặc Bộ' })
+  assert.deepEqual(pathGate('/can-bo', ['citizen'], true), { kind: 'role', who: 'cán bộ xã, phường' })
+  assert.equal(pathGate('/thiet-ke', ['designer-bo'], true), null)
+  assert.equal(pathGate('/', [], false), null)
+  assert.equal(pathGate('/khong-co', [], false), null)
 })
 
 test('the bottom bar holds the citizen pages and every item names a Phosphor icon', () => {
-  assert.deepEqual(CITIZEN_TABS.map((t) => t.path), ['/', '/thu-tuc', '/ho-so'])
+  assert.deepEqual(CITIZEN_TABS.map((t) => t.path), ['/', '/hoi-dap', '/thu-tuc', '/ho-so'])
   for (const item of NAV_GROUPS.flatMap((g) => g.items)) assert.match(item.icon, /^[A-Z][A-Za-z]+$/, item.path)
 })
 

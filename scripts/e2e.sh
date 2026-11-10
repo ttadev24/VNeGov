@@ -716,8 +716,9 @@ check "support: the desk closes it" 200 "$(code motcua.saigon "/support-requests
 check "support: the phone number is gone once done" null "$(call motcua.saigon /support-requests | jq -r --argjson id "$sid" '.[] | select(.id == $id) | .phone')"
 check "support: the sender sees it done" xong "$(curl -s "$PUB/public/support/$scode" | jq -r .status)"
 
-check "older-user mode: the page opens with the flag in the address" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/?cao-tuoi=1")"
-for page in / /thu-tuc /ho-so /can-bo /thiet-ke /cap-nhat-luat /do-thi /nguon /id/area/26740 /v/khong-co; do
+check "older-user mode: an old QR at / is sent to Q&A with its flag" "302 $PUB/hoi-dap?cao-tuoi=1" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$PUB/?cao-tuoi=1")"
+check "older-user mode: the Q&A page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/hoi-dap?cao-tuoi=1")"
+for page in / /hoi-dap /thu-tuc /ho-so /can-bo /thiet-ke /cap-nhat-luat /do-thi /nguon /id/area/26740 /v/khong-co; do
   check "page: $page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB$page")"
 done
 

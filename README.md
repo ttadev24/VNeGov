@@ -232,7 +232,7 @@ Kiểm thử liên thông nhiều instance (`./scripts/test-federation.sh`) dự
 
 | Địa chỉ | Dùng để |
 |---|---|
-| http://localhost:8000 | Ứng dụng: hỏi đáp (trang chủ), thủ tục, hồ sơ, cán bộ, thiết kế, đồ thị |
+| http://localhost:8000 | Ứng dụng: cổng tổng quan (trang chủ: hành trình của gói mới nhất, mọi ứng dụng, trạng thái hệ thống), hỏi đáp (`/hoi-dap`), thủ tục, hồ sơ, cán bộ, thiết kế, đồ thị |
 | http://localhost:8000/id/graph.jsonld | Toàn bộ đồ thị dữ liệu liên kết TP.HCM |
 | http://localhost:9080 | Cổng API |
 | http://localhost:8080 | Keycloak: trang đăng nhập; trang quản trị dùng user `admin`, mật khẩu `KEYCLOAK_ADMIN_PASSWORD` trong `.env` |
@@ -248,7 +248,7 @@ Mật khẩu của mọi tài khoản thử là giá trị `DEMO_USER_PASSWORD` 
 
 ### Chế độ người cao tuổi
 
-Ở các trang **Hỏi đáp**, **Thủ tục** và **Hồ sơ của tôi**, bấm **Chữ lớn, dễ dùng** ở đầu trang (hoặc mở địa chỉ có `?cao-tuoi=1`, ví dụ cho mã QR riêng) để chuyển sang giao diện từng bước: chữ 20px, nút 56px, mỗi màn hình một việc, micro lớn ở giữa, nút **Gọi cán bộ hỗ trợ** luôn ở đáy trang. Hỏi đáp có năm màn hình (hỏi, chọn phường, đang tìm, trả lời, chưa chắc chắn); Tạo hồ sơ đi từng ô một rồi xem lại và gửi; Hồ sơ của tôi hiện thẻ lớn, chi tiết một hồ sơ và bổ sung từng ô. Câu trả lời tự đọc to theo mặc định "Luôn luôn" (đổi được), nhãn từng ô và ý kiến của cán bộ có nút **Đọc to** khi dịch vụ giọng nói chạy. Lựa chọn nhớ theo máy; bấm **Về giao diện thường** (hoặc mở `?cao-tuoi=0`) để tắt. Chế độ này tự ẩn nhân vật 3D và không đổi các trang của cán bộ và nhà thiết kế ([thiết kế](docs/design/2026-11-09-nguoi-cao-tuoi-goi-can-bo-design.md)).
+Ở các trang **Hỏi đáp**, **Thủ tục** và **Hồ sơ của tôi**, bấm **Chữ lớn, dễ dùng** ở đầu trang (hoặc mở địa chỉ có `?cao-tuoi=1`, ví dụ cho mã QR riêng; mã QR cũ trỏ `/?cao-tuoi=1` được chuyển sang `/hoi-dap?cao-tuoi=1`, và khi chế độ đang bật thì trang `/` tự mở Hỏi đáp) để chuyển sang giao diện từng bước: chữ 20px, nút 56px, mỗi màn hình một việc, micro lớn ở giữa, nút **Gọi cán bộ hỗ trợ** luôn ở đáy trang. Hỏi đáp có năm màn hình (hỏi, chọn phường, đang tìm, trả lời, chưa chắc chắn); Tạo hồ sơ đi từng ô một rồi xem lại và gửi; Hồ sơ của tôi hiện thẻ lớn, chi tiết một hồ sơ và bổ sung từng ô. Câu trả lời tự đọc to theo mặc định "Luôn luôn" (đổi được), nhãn từng ô và ý kiến của cán bộ có nút **Đọc to** khi dịch vụ giọng nói chạy. Lựa chọn nhớ theo máy; bấm **Về giao diện thường** (hoặc mở `?cao-tuoi=0`) để tắt. Chế độ này tự ẩn nhân vật 3D và không đổi các trang của cán bộ và nhà thiết kế ([thiết kế](docs/design/2026-11-09-nguoi-cao-tuoi-goi-can-bo-design.md)).
 
 ### Tiến độ hồ sơ
 

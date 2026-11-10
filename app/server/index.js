@@ -146,7 +146,12 @@ export async function buildApp(deps = {}) {
 
   app.register(fastifyStatic, { root: join(ROOT, 'web/out') })
   // Next.js exports a page beside a folder of the same name, so the static handler alone answers these paths with 404.
-  for (const page of ['thu-tuc', 'ho-so', 'can-bo', 'thiet-ke', 'do-thi', 'kho', 'cap-nhat-luat', 'nguon']) app.get(`/${page}`, (_req, reply) => reply.sendFile(`${page}.html`))
+  // Printed older-user QR codes point at /?cao-tuoi=1; Q&A moved to /hoi-dap, so they are sent there before any script runs.
+  app.get('/', (req, reply) => {
+    const query = req.raw.url.slice(1)
+    return new URLSearchParams(query).has('cao-tuoi') ? reply.redirect(`/hoi-dap${query}`, 302) : reply.sendFile('index.html')
+  })
+  for (const page of ['hoi-dap', 'thu-tuc', 'ho-so', 'can-bo', 'thiet-ke', 'do-thi', 'kho', 'cap-nhat-luat', 'nguon']) app.get(`/${page}`, (_req, reply) => reply.sendFile(`${page}.html`))
   return app
 }
 
