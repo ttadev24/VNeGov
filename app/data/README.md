@@ -110,3 +110,24 @@ for c in 1.000894 1.004873 2.000815 2.000635; do
   jq '{"@type", identifier, name, serviceType, provider, offers, processingTime, "x:processingTimeNote", "x:verificationTime", documentsRequired, legislation, "x:jurisdiction", "dcterms:source"} | with_entries(select(.value != null))' $src/$c.jsonld > snapshots/services/$c.jsonld
 done
 ```
+
+## qtnb/hcm-3424.json
+
+Internal processes (quy trình nội bộ) behind the ward-level procedures of TP.HCM, for the step tables on `/nguon`. Display only: nothing in the workshop or the flow reads it.
+
+- Source: Quyết định 3424/QĐ-UBND of the Ủy ban nhân dân TP.HCM, 25/12/2025, which approves 201 processes of the Sở Tư pháp. Page: <https://vpub.hochiminhcity.gov.vn/portal/pages/2026-1-7/Quyet-dinh-so-3424-QD-UBND-ngay-25-12-2025-cua-UBNq8s6cee5qfza.aspx>, package: <https://vpub.hochiminhcity.gov.vn/portal/DinhKemTinBai/2026-01/QmPvnDkEFU2ii8u-3424.rar> (`QmPvnDkEFU2ii8u-3424.rar`, sha256 `b145e4a96817c78f6583ce9d0bdeea625d224be078b3eb426219d69349790fdc`, read 09/11/2026 UTC). The portal asks only that the source is named when the information is republished (footer of vpub.hochiminhcity.gov.vn).
+- Kept: the 53 ward-level processes (folder `B.`: chứng thực 12, phổ biến giáo dục pháp luật 5, hộ tịch 33, nuôi con nuôi 3) and the 2 shared by province and ward (folder `C.`: 2.000635, 2.002516), 55 in all. `stt` is `B.<n>` or `C.<n>`, the number in the decision's list and in the file name (`B. QT 18.docx`). The 146 province-level processes are left out.
+- Each process: `code` (from "Mã thủ tục" in the Word file, `null` when there is none), `name` (title of the file), `form`, `deadline` and `fee` (items 3, 4 and 5 of the header), `file` (folder and file name in the package) and `branches`. A branch is one table of steps. A process has several branches when the file has one table per case (chứng thực: «Trường hợp 1, 2, 3») or when one step has a merged cell with two rows (2.000635 and 2.002516, step 4: «Cấp xã» and «Sở Tư pháp»; the Sở Tư pháp row says "Thực hiện tiếp bước 6", so its branch has no step 5).
+- Each step: `no`, `content`, `role`, `time` and `remark` (the "Ghi chú" column) are the cell text as typed, paragraphs of one cell joined by a newline and empty paragraphs dropped; `hours` and `days` are what `parseTime` (`app/server/qtnb.js`) reads from `time`.
+- `parseTime` takes the first number followed by `giờ` or `ngày` (decimal comma or point). "Theo Giấy hẹn", an empty cell, a fraction ("1/8 ngày") and a cell that lists alternatives line by line give `null` for both. A second deadline in the same cell (for example the verification case) is not added; the branch `note` says so.
+- `totalHours` / `totalDays` is the sum of the timed steps of a branch when all of them use one unit (`computed: true`). The step «Theo Giấy hẹn» is not part of the processing time and is named in `note`. A branch that mixes hours and days, or has a cell `parseTime` cannot read, has no total (`computed: false`) and its `note` names the steps: 15 of the 79 branches (chứng thực B.6 to B.9, giám hộ B.37, thay đổi hộ tịch B.42 and B.43). Totals are computed from the cells, the decision states none.
+- Known quirks of the source, kept as they are: the code `1.004884` is written in both B.20 (đăng ký lại khai sinh) and B.30 (đăng ký lại kết hôn); B.51 has two consecutive steps both numbered "Bước 4"; B.51's step "25 ngày" has no "làm việc".
+
+Regenerate (Python 3 standard library; the package is a .rar, unpack it first with `unrar x` or `bsdtar -xf`):
+
+```sh
+mkdir -p /tmp/qtnb && bsdtar -xf QmPvnDkEFU2ii8u-3424.rar -C /tmp/qtnb   # or: unrar x QmPvnDkEFU2ii8u-3424.rar /tmp/qtnb/
+python3 -I scripts/build-qtnb.py /tmp/qtnb --rar QmPvnDkEFU2ii8u-3424.rar --out app/data/qtnb/hcm-3424.json
+```
+
+The script checks the sha256 of the `.rar` (`--rar` is optional), the counts above and the five demo codes (2.000635, 1.001193, 1.000894, 1.004873, 2.000815), and exits with an error if one is wrong. It prints the real counts and `55 quy trình -> app/data/qtnb/hcm-3424.json`.

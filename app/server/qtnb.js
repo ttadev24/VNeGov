@@ -1,0 +1,151 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const FILE = join(new URL('../data/qtnb/', import.meta.url).pathname, 'hcm-3424.json')
+
+// The same pattern and the same ambiguity rule as scripts/build-qtnb.py, which writes hours and days into the file.
+const TIME = /(?<![\d.,/+])(\d+(?:[.,]\d+)?)\s*(giờ|ngày)(?![\p{L}\p{N}_])/iu
+// A cell that lists alternatives (one per line) or writes a fraction has no single value to read.
+const AMBIGUOUS = /\n|\d\s*[/+]\s*\d/u
+const SHA256 = /^[0-9a-f]{64}$/
+const CODE = /^\d\.\d{6}$/
+const EPSILON = 1e-9
+
+/**
+ * Reads the working time of one step from its «Thời gian xử lý» cell: the first number followed by giờ or ngày.
+ * «Theo Giấy hẹn», an empty cell, a fraction and a list of alternatives have no single value and give nulls.
+ * @param {string} s
+ * @returns {{ hours: number|null, days: number|null }}
+ */
+export function parseTime(s) {
+  const text = s.normalize('NFC')
+  const m = AMBIGUOUS.test(text.trim()) ? null : TIME.exec(text)
+  if (!m) return { hours: null, days: null }
+  const value = Number(m[1].replace(',', '.'))
+  return m[2].toLowerCase() === 'giờ' ? { hours: value, days: null } : { hours: null, days: value }
+}
+
+const isDate = (s) => {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false
+  const d = new Date(`${s}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(s)
+}
+const isText = (s) => typeof s === 'string' && s.trim() !== ''
+const isNumberOrNull = (n) => n === null || (typeof n === 'number' && Number.isFinite(n) && n >= 0)
+
+function sourceError(source) {
+  if (source === null || typeof source !== 'object') return 'source is missing'
+  for (const key of ['number', 'issuer', 'url', 'file']) {
+    if (!isText(source[key])) return `source.${key} must be a non-empty string`
+  }
+  if (!isDate(source.date)) return 'source.date must be a date (YYYY-MM-DD)'
+  if (typeof source.sha256 !== 'string' || !SHA256.test(source.sha256)) return 'source.sha256 must be 64 lowercase hex digits'
+  if (!isDate(source.retrievedAt)) return 'source.retrievedAt must be a date (YYYY-MM-DD)'
+  return null
+}
+
+function stepError(step) {
+  if (step === null || typeof step !== 'object') return 'a step must be an object'
+  for (const key of ['no', 'content', 'role', 'time', 'remark']) {
+    if (typeof step[key] !== 'string') return `${key} of a step must be a string`
+  }
+  if (!isNumberOrNull(step.hours) || !isNumberOrNull(step.days)) return `${step.no}: hours and days must be a number or null`
+  const read = parseTime(step.time)
+  if (step.hours !== read.hours) return `${step.no}: hours ${step.hours} is not what parseTime reads from «${step.time}»`
+  if (step.days !== read.days) return `${step.no}: days ${step.days} is not what parseTime reads from «${step.time}»`
+  return null
+}
+
+// A total is either the sum of the steps timed in one unit, or absent and explained in the note.
+function totalError(branch) {
+  const { steps, totalHours, totalDays, computed, note } = branch
+  if (typeof computed !== 'boolean' || typeof note !== 'string') return 'computed must be a boolean and note a string'
+  if (!isNumberOrNull(totalHours) || !isNumberOrNull(totalDays)) return 'totalHours and totalDays must be a number or null'
+  for (const s of steps.filter((x) => x.hours === null && x.days === null)) {
+    if (!note.includes(s.no)) return `note does not say why ${s.no} is not in the total`
+  }
+  if (!computed) {
+    if (totalHours !== null || totalDays !== null) return 'a branch that is not computed has no total'
+    return note.trim() ? null : 'a branch that is not computed needs a note'
+  }
+  if ((totalHours === null) === (totalDays === null)) return 'a computed branch has a total in hours or in days, not both'
+  const [total, key, other] = totalHours === null ? [totalDays, 'days', 'hours'] : [totalHours, 'hours', 'days']
+  if (steps.some((s) => s[other] !== null)) return `total in ${key} but a step is timed in ${other}`
+  const sum = steps.reduce((n, s) => n + (s[key] ?? 0), 0)
+  return Math.abs(sum - total) < EPSILON ? null : `total ${key} ${total} is not the sum of the steps (${sum})`
+}
+
+function branchError(branch, several) {
+  if (branch === null || typeof branch !== 'object') return 'a branch must be an object'
+  if (several ? !isText(branch.name) : branch.name !== null) {
+    return several ? 'each of several branches needs a name' : 'the only branch has no name'
+  }
+  if (!Array.isArray(branch.steps) || !branch.steps.length) return 'steps must be a non-empty array'
+  for (const step of branch.steps) {
+    const err = stepError(step)
+    if (err) return err
+  }
+  return totalError(branch)
+}
+
+function processError(p) {
+  if (p === null || typeof p !== 'object') return 'a process must be an object'
+  if (!isText(p.stt) || !isText(p.file)) return 'stt and file must be non-empty strings'
+  if (p.code !== null && !(typeof p.code === 'string' && CODE.test(p.code))) return `code '${p.code}' must be null or d.dddddd`
+  for (const key of ['name', 'form', 'deadline']) if (!isText(p[key])) return `${key} must be a non-empty string`
+  if (typeof p.fee !== 'string') return 'fee must be a string'
+  if (!Array.isArray(p.branches) || !p.branches.length) return 'branches must be a non-empty array'
+  const names = new Set(p.branches.map((b) => b?.name))
+  if (names.size !== p.branches.length) return 'branch names must differ'
+  for (const branch of p.branches) {
+    const err = branchError(branch, p.branches.length > 1)
+    if (err) return err
+  }
+  return null
+}
+
+/**
+ * Reads and checks the internal processes of Quyết định 3424/QĐ-UBND of TP.HCM, generated by scripts/build-qtnb.py.
+ * The data is shown on /nguon and drives nothing, so a file that does not add up is an error, not a warning.
+ * @param {string} [path] JSON file; default is app/data/qtnb/hcm-3424.json
+ */
+export function readQtnb(path = FILE) {
+  let data
+  try {
+    data = JSON.parse(readFileSync(path, 'utf8'))
+  } catch (e) {
+    throw new Error(`qtnb ${path} cannot be read: ${e.message}`, { cause: e })
+  }
+  if (data === null || typeof data !== 'object') throw new Error('qtnb: the file must hold an object')
+  const source = sourceError(data.source)
+  if (source) throw new Error(`qtnb: ${source}`)
+  if (!Array.isArray(data.processes) || !data.processes.length) throw new Error('qtnb: processes must be a non-empty array')
+  const seen = new Set()
+  data.processes.forEach((p, i) => {
+    const id = isText(p?.stt) ? `${p.stt}${p.code ? ` (${p.code})` : ''}` : `#${i}`
+    if (seen.has(p?.stt)) throw new Error(`qtnb ${id}: duplicate stt`)
+    seen.add(p?.stt)
+    const err = processError(p)
+    if (err) throw new Error(`qtnb ${id}: ${err}`)
+  })
+  return data
+}
