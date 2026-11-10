@@ -54,7 +54,7 @@ const articleText = (a) => {
   return `${a.law_number} ${head}. ${a.title}\n${a.text}`
 }
 
-function serviceText({ jsonld: s }) {
+export function serviceText({ jsonld: s }) {
   const docs = s.documentsRequired.map((d) => `- ${d.name}${d.required ? '' : ' (không bắt buộc)'}`).join('\n')
   return [
     `Thủ tục: ${s.name} (mã ${s.identifier}).`,

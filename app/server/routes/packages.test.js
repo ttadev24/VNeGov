@@ -204,7 +204,7 @@ test('a citizen gets 403 on every package API', async (t) => {
   const { call, calls } = await setup(t, { roles: ['citizen'] })
   const apis = [
     ['GET', '/api/packages'], ['GET', '/api/packages/installed'], ['POST', '/api/packages/install'], ['POST', '/api/packages/upload'],
-    ['POST', '/api/packages/pull'], ['GET', '/api/packages/updates'], ['GET', '/api/packages/preview'], ['GET', '/api/packages/compare'], ['POST', '/api/packages/upgrade'],
+    ['POST', '/api/packages/pull'], ['GET', '/api/packages/updates'], ['GET', '/api/packages/preview'], ['GET', '/api/packages/compare'], ['GET', '/api/packages/versions'], ['POST', '/api/packages/upgrade'],
     ['POST', '/api/packages/rollback'], ['POST', '/api/packages/remove'], ['POST', '/api/packages/unschedule'],
     ['GET', '/api/sources'], ['POST', '/api/sources'], ['POST', '/api/sources/preview'],
     ['POST', '/api/sources/refresh'], ['PATCH', '/api/sources/1'], ['POST', '/api/publishers/trust'],
@@ -427,6 +427,24 @@ test('compare passes both refs to the store after checking them', async (t) => {
     assert.equal((await call('GET', `/api/packages/compare?${query}`)).statusCode, 400, query)
   }
   assert.equal(seen.length, 1)
+})
+
+test('versions passes the code and the checked day to the store; no version found is 404', async (t) => {
+  const seen = []
+  const version = { ref: NATIONAL_REF, layer: 'quoc-gia', effectiveFrom: '2027-03-01', service: { name: 'v2' }, layered: false, running: false }
+  const store = { ...installStore(), versionAt: async (code, asOf) => { seen.push([code, asOf]); return code === UPGRADE.code ? version : null } }
+  const { call } = await setup(t, { store })
+  const ok = await call('GET', `/api/packages/versions?code=${UPGRADE.code}&asOf=2027-03-01`)
+  assert.deepEqual([ok.statusCode, ok.json()], [200, version])
+  const missing = await call('GET', '/api/packages/versions?code=9.000001&asOf=2027-03-01')
+  assert.deepEqual([missing.statusCode, missing.json().message], [404, 'Thủ tục 9.000001 chưa có phiên bản nào vào ngày 2027-03-01'])
+  assert.equal((await call('GET', `/api/packages/versions?code=${UPGRADE.code}`)).statusCode, 200, 'no day is today')
+  assert.match(seen.at(-1)[1], /^\d{4}-\d{2}-\d{2}$/)
+  const before = seen.length
+  for (const query of ['', 'asOf=2027-03-01', 'code=x&asOf=2027-03-01', `code=${UPGRADE.code}&asOf=2027-02-30`, `code=${UPGRADE.code}&asOf=2041-01-01`, `code=${UPGRADE.code}&asOf=abc`, `code=${UPGRADE.code}&code=${UPGRADE.code}`]) {
+    assert.equal((await call('GET', `/api/packages/versions?${query}`)).statusCode, 400, query)
+  }
+  assert.equal(seen.length, before, 'a bad query never reaches the store')
 })
 
 test('preview and compare download from catalogue URLs, so each allows 30 a minute per person, Bộ included', async (t) => {

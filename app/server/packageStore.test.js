@@ -2203,3 +2203,84 @@ test('compare refuses two procedures, a national package to compare from and a n
   untouched(w, 1)
   untouched(national)
 })
+
+// Procedure versions by day
+const NAT_SERVICE = (over) => ({ '@type': 'GovernmentService', identifier: CODE, name: 'Chứng thực bản sao', ...nationalYaml(over), legislation: [ARTICLE.id] })
+const DN_SERVICE = { ...SEEDED, 'x:flow': FLOW, name: 'Chứng thực bản sao (Đồng Nai)' }
+
+test('install keeps the composed procedure with the province package and the national values with the national one', async () => {
+  const w = world({ sources: { ...hcmSource(), ...nationalSource() } })
+  await w.store.install({ ref: REF }, 'quantri', {})
+  const published = w.calls.filter((c) => c.method === 'POST' && c.path === '/data/services').at(-1).body[0].jsonld
+  const byLayer = Object.fromEntries(w.tables.packages.map((p) => [p.layer, p.service]))
+  assert.deepEqual(byLayer.tinh, published)
+  assert.deepEqual(byLayer['quoc-gia'], NAT_SERVICE())
+  assert.equal(byLayer['quoc-gia']['x:flow'], undefined, 'the national row holds no province layer')
+})
+
+test('pull keeps the national values with the national package', async () => {
+  const w = world({ sources: nationalSource() })
+  await w.store.pull(NATIONAL_REF, 'quantri')
+  assert.deepEqual(w.tables.packages[0].service, NAT_SERVICE())
+})
+
+test('adopting a re-signed copy of a province package keeps the procedure kept with it', async () => {
+  const kept = { name: 'kept with the package' }
+  const renewed = await resignPackage(OLD_HCM, hcmKey)
+  const w = world({
+    ...hold([OLD_HCM, { signer: OLD_SIGNER, legislation: [ARTICLE.id], service: kept }]),
+    sources: { 'http://a/hcm.tar.gz': { ref: REF, bytes: renewed } },
+  })
+  assert.deepEqual(await w.store.adoptResigned(), [REF])
+  const [row] = w.tables.packages
+  assert.deepEqual([row.sha256, row.service], [readPackage(renewed).sha256, kept])
+})
+
+const versionsWorld = (t, national2, { packages = [], ...over } = {}) => {
+  const held = hold([DN_OWN_PACKAGE, { service: DN_SERVICE }], [DEFAULT_NATIONAL, { service: NAT_SERVICE() }], [national2, { service: NAT_SERVICE({ processingTime: 'P2D' }) }])
+  return dongNaiWorld(t, { national2, packages: [...held.packages, ...packages], files: held.files, ...over })
+}
+const readOnly = (w) => {
+  assert.deepEqual(writesTo(w.calls, NOTHING), [])
+  assert.deepEqual(puts(w), [])
+  assert.deepEqual(w.events, [])
+}
+
+test('versionAt: a newer national package held here runs under the province layer from its day, read without writing', async (t) => {
+  const w = versionsWorld(t, await nationalV('2.0.0', { hieuLuc: '2027-03-01', thuTuc: { processingTime: 'P2D' } }))
+  const later = await w.store.versionAt(CODE, '2027-03-01')
+  assert.deepEqual([later.ref, later.layer, later.effectiveFrom, later.layered, later.running], [NATIONAL_2, 'quoc-gia', '2027-03-01', true, false])
+  assert.deepEqual([later.service.identifier, later.service.processingTime, later.service['x:flow']], [CODE, 'P2D', FLOW])
+  const before = await w.store.versionAt(CODE, '2027-02-28')
+  assert.deepEqual(before, { ref: DN_OWN, layer: 'tinh', effectiveFrom: '2026-01-01', service: DN_SERVICE, running: true }, 'the running package wins its start day over its national layer')
+  readOnly(w)
+})
+
+test('versionAt: a newer national package the province layer does not compose with is its national values, not layered', async (t) => {
+  const w = versionsWorld(t, await nationalV('2.0.0', { hieuLuc: '2027-03-01', thuTuc: { offers: 'hai nghìn' } }))
+  const found = await w.store.versionAt(CODE, '2027-03-01')
+  assert.deepEqual(found, { ref: NATIONAL_2, layer: 'quoc-gia', effectiveFrom: '2027-03-01', service: NAT_SERVICE({ processingTime: 'P2D' }), layered: false, running: false })
+  readOnly(w)
+})
+
+test('versionAt: a national package that cannot be read fails, it is not taken as a refusal to layer', async (t) => {
+  const w = versionsWorld(t, await nationalV('2.0.0', { hieuLuc: '2027-03-01' }), { sources: {} })
+  w.stored.set(w.tables.packages.find((p) => p.version === '2.0.0').storage_key, Buffer.from('not a package'))
+  await assert.rejects(w.store.versionAt(CODE, '2027-03-01'), (e) => e.status === 400 && /đã thử 1 bản/.test(e.message))
+  readOnly(w)
+})
+
+test('versionAt: rows kept before the procedure was kept are skipped, and then the running procedure answers with no ref', async (t) => {
+  const jsonld = { ...SEEDED, name: 'đang chạy' }
+  const w = dongNaiWorld(t, { services: [{ code: CODE, status: 'xuat-ban', draft: null, jsonld }] })
+  assert.deepEqual(await w.store.versionAt(CODE, '2027-03-01'), { ref: null, layer: null, effectiveFrom: null, service: jsonld, running: true })
+  const none = dongNaiWorld(t, { services: [] })
+  assert.equal(await none.store.versionAt(CODE, '2027-03-01'), null)
+  readOnly(w)
+})
+
+test('versionAt: a national package held without an installation is its national values', async () => {
+  const w = world(hold([DEFAULT_NATIONAL, { service: NAT_SERVICE() }]))
+  assert.deepEqual(await w.store.versionAt(CODE, '2026-06-01'), { ref: NATIONAL_REF, layer: 'quoc-gia', effectiveFrom: '2026-01-01', service: NAT_SERVICE(), layered: false, running: false })
+  assert.equal(await w.store.versionAt(CODE, '2025-12-31'), null, 'before the first version, with nothing running')
+})

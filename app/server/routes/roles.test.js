@@ -40,6 +40,7 @@ const READ_ROUTES = [
   'GET /api/packages/updates',
   'GET /api/packages/preview',
   'GET /api/packages/compare',
+  'GET /api/packages/versions',
   'GET /api/sources',
 ]
 

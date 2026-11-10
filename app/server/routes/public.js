@@ -25,6 +25,8 @@ import { serviceSummary } from '../catalog.js'
 import { instance } from '../instance.js'
 import { speechFor } from '../speech.js'
 import { parseAsOf } from '../asOf.js'
+import { todayVN } from '../lawTime.js'
+import { serviceText, sourceIdOf } from '../rag.js'
 
 const csvRows = (file) => readFileSync(new URL(`../../data/${file}`, import.meta.url), 'utf8').trim().split('\n').slice(1).map((line) => line.split(','))
 // areas-vn-names.csv leaves TP.HCM out, so another instance takes the TP.HCM names from areas-hcm.csv, under the default instance name.
@@ -35,7 +37,43 @@ export const outsideRows = () => OUTSIDE_NAMES.filter((r) => r.province !== inst
 const finite = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const validTurn = (t) => ['user', 'assistant'].includes(t?.role) && typeof t.content === 'string' && t.content.length <= 500
 
-export default async function publicRoutes(app, { gw, bffToken, evidence, chat, retrieve, signer, catalog: { publishedServices }, now = () => new Date() }) {
+// The text of each procedure in the chunks as of `asOf`, when the version in force that day is not the one running: the
+// chunks were cut from the running version. A version that cannot be read or has no text keeps the running text, and its
+// code is listed as unread so the answer never passes that text off as the dated one.
+async function datedTexts(chunks, asOf, versionAt, log) {
+  const codes = [...new Set(chunks.filter((c) => c.source_kind === 'service').map((c) => sourceIdOf(c.source_id)))]
+  const found = await Promise.all(codes.map(async (code) => {
+    try {
+      const version = await versionAt(code, asOf)
+      if (!version || version.running) return { code }
+      const { ref, effectiveFrom, layered } = version
+      return { code, text: serviceText({ jsonld: version.service }), version: { code, ref, effectiveFrom, ...(layered === undefined ? {} : { layered }) } }
+    } catch (err) {
+      log.error({ err, code, asOf }, 'procedure version for the asked day unreadable; the running text is kept')
+      return { code, unread: true }
+    }
+  }))
+  return {
+    texts: new Map(found.filter((f) => f.text !== undefined).map((f) => [f.code, f.text])),
+    versions: found.flatMap((f) => (f.version ? [f.version] : [])),
+    unread: found.filter((f) => f.unread).map((f) => f.code),
+  }
+}
+
+// A split procedure becomes one chunk holding the whole dated text, in the place of its first part: a part left from the
+// running version would mix two versions in one answer.
+function withTexts(chunks, texts) {
+  const placed = new Set()
+  return chunks.flatMap((c) => {
+    const code = c.source_kind === 'service' ? sourceIdOf(c.source_id) : null
+    if (!texts.has(code)) return [c]
+    if (placed.has(code)) return []
+    placed.add(code)
+    return [{ ...c, source_id: code, text: texts.get(code) }]
+  })
+}
+
+export default async function publicRoutes(app, { gw, bffToken, evidence, chat, retrieve, signer, store, catalog: { publishedServices }, now = () => new Date() }) {
   // Loaded and checked once at start-up (loadEvidence), so every answer is the same object.
   app.get('/public/evidence', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => evidence)
 
@@ -91,21 +129,33 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, chat, 
     if (typeof question !== 'string' || !question.trim() || question.length > 500) throw new HttpError(400, 'Hãy nhập câu hỏi (tối đa 500 ký tự)')
     if (!Array.isArray(history) || history.length > 6 || !history.every(validTurn)) throw new HttpError(400, 'Lịch sử hội thoại không hợp lệ')
     if (wardCode !== undefined && (typeof wardCode !== 'string' || !/^\d{5}$/.test(wardCode))) throw new HttpError(400, 'Mã phường/xã không hợp lệ')
+    // One clock reading for the day asked and for today, so a question near midnight cannot be read as another day.
+    const at = now()
     // Read before anything is fetched: a bad day is refused, never answered for another day.
-    const asOf = parseAsOf(req.body?.asOf, now())
+    const asOf = parseAsOf(req.body?.asOf, at)
     const svc = await bffToken()
     const { index, laws } = await loadKnowledge(svc)
+    // Today keeps the path it always had: the running procedure is the version in force today.
+    const dated = asOf !== todayVN(at)
+    let found = { versions: [], unread: [] }
+    // Laws not in force on the asked day (today when none is given) are left out of the sources; the day is read per question, never fixed at start-up.
+    const sources = async (query) => {
+      const chunks = await retrieve(svc, query, 6, gw, laws, asOf, () => { unknownLaw = true })
+      if (!dated) return chunks
+      found = await datedTexts(chunks, asOf, store.versionAt, req.log)
+      return withTexts(chunks, found.texts)
+    }
     try {
       const result = await ask({ question: question.trim(), history, wardCode }, {
         index,
         laws,
         chat,
-        // Laws not in force on the asked day (today when none is given) are left out of the sources; the day is read per question, never fixed at start-up.
-        retrieve: (query) => retrieve(svc, query, 6, gw, laws, asOf, () => { unknownLaw = true }),
+        retrieve: sources,
         refer: (q) => gw(svc, '/data/referred_questions', { method: 'POST', body: { question: q } }),
       })
+      const answer = dated ? { ...result, asOf, serviceVersions: found.versions, serviceVersionsUnread: found.unread } : { ...result, asOf }
       // Signed sentences of the text the person sees: the server decides what may be spoken, the browser only asks for it.
-      return result.text ? { ...result, asOf, speech: speechFor(result.text, signer) } : { ...result, asOf }
+      return result.text ? { ...answer, speech: speechFor(result.text, signer) } : answer
     } catch (err) {
       if (err instanceof HttpError && err.status === 503) err.speech = speechFor(err.message, signer) // the busy notice is read aloud too
       throw err

@@ -28,6 +28,7 @@ import { cachedPackages } from './sources.js'
 import { chainStatus, formatDateVN, isOutside } from './trust.js'
 import { pemChain, rootOf } from './crl.js'
 import { sourcePdfs } from './legalPdf.js'
+import { versionAt as versionIn } from './procedureVersions.js'
 
 export const STEPS = ['fetch', 'verify', 'schema', 'compose', 'guards', 'deploy', 'ledger']
 
@@ -341,9 +342,12 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     return [...guardErrors({ service, excerpts, articles }), ...validateService(service, others, articles.map((a) => a.id))]
   }
 
-  async function keep(svc, { accepted: pkg, bytes, origin, stored, repair }, legislation) {
+  // A national row keeps its own values; a province row keeps the procedure install composed from it. A caller with no
+  // composed procedure (a re-signed copy) leaves the column out, so the upsert keeps what the row already holds.
+  async function keep(svc, { accepted: pkg, bytes, origin, stored, repair }, legislation, composedService) {
     if (stored && !stored.replace && !repair) return
     const { manifest: m } = pkg
+    const service = m.lop === 'quoc-gia' ? nationalService(pkg) : composedService
     const file = fileNameOf(refOf(m))
     const storageKey = `packages/${file}`
     await putFile(storageKey, bytes, 'application/gzip')
@@ -353,7 +357,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
         code: m.ma, publisher_id: m.nha_phat_hanh, version: m.phien_ban, layer: m.lop, name: m.ten, effective_from: m.hieu_luc_tu,
         reviewed: m.tham_dinh, based_on: m.dua_tren, legislation, manifest: m, signature: pkg.signature, sha256: pkg.sha256,
         manifest_sha256: pkg.manifestSha256, chain: pkg.chainPem, signer: signerRow(pkg.signer),
-        file, storage_key: storageKey, origin_url: origin, fetched_at: new Date().toISOString(),
+        file, storage_key: storageKey, origin_url: origin, fetched_at: new Date().toISOString(), ...(service === undefined ? {} : { service }),
       }],
     })
   }
@@ -456,7 +460,7 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
 
       const published = await step('deploy', async () => {
         if (base) await keep(svc, base, citedIn(base.accepted))
-        await keep(svc, source, service.legislation)
+        await keep(svc, source, service.legislation, service)
         return publish(svc, service, actor, { gw, sync: async () => ({}) })
       })
 
@@ -879,6 +883,30 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     }
   }
 
+  // The procedure in force on `asOf` among the packages held here, read without writing anything. A newer national package
+  // runs under the province layer that runs now, as compare rebases it; one that does not compose with it is only its
+  // national values (layered: false). With no version kept for that day the running service row answers, with no ref.
+  // Read errors are thrown, never taken for a refusal, so a caller cannot show the national values as if they had been layered.
+  async function versionAt(code, asOf) {
+    const svc = await bffToken()
+    const [rows, [installation]] = await Promise.all([
+      gw(svc, `/data/packages?code=eq.${enc(code)}&select=code,publisher_id,version,layer,effective_from,service`),
+      gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=package_ref,national_ref`),
+    ])
+    const running = installation?.package_ref ?? null
+    const found = versionIn(rows, code, asOf, { running })
+    if (!found) {
+      const [row] = await gw(svc, `/data/services?code=eq.${enc(code)}&status=eq.xuat-ban&select=jsonld`)
+      return row ? { ref: null, layer: null, effectiveFrom: null, service: row.jsonld, running: true } : null
+    }
+    if (found.layer !== 'quoc-gia') return { ...found, running: found.ref === running }
+    const newer = Boolean(installation?.national_ref) && compareVersions(parseRef(found.ref).version, parseRef(installation.national_ref).version) > 0
+    if (!newer) return { ...found, layered: false, running: false }
+    const [national, current] = await Promise.all([obtainNational(svc, found.ref), obtainSigned(svc, running)])
+    const { service } = rebased(national.accepted, current.accepted)
+    return service ? { ...found, service, layered: true, running: false } : { ...found, layered: false, running: false }
+  }
+
   async function upgrade(code, target, from, actor, { overwrite = false } = {}) {
     const svc = await bffToken()
     const installation = await installationOf(svc, code)
@@ -1075,5 +1103,5 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     return adopted
   }
 
-  return { install, release, packageInfo, lookup, pull, ensureTrust, available, installed, updates, preview, compare, upgrade, applyDue, unschedule, rollback, remove, resignOwn, adoptResigned }
+  return { install, release, packageInfo, lookup, pull, ensureTrust, available, installed, updates, preview, compare, versionAt, upgrade, applyDue, unschedule, rollback, remove, resignOwn, adoptResigned }
 }
