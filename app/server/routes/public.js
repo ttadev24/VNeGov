@@ -24,7 +24,7 @@ import { buildAreaIndex } from '../areas.js'
 import { serviceSummary } from '../catalog.js'
 import { instance } from '../instance.js'
 import { speechFor } from '../speech.js'
-import { todayVN } from '../lawTime.js'
+import { parseAsOf } from '../asOf.js'
 
 const csvRows = (file) => readFileSync(new URL(`../../data/${file}`, import.meta.url), 'utf8').trim().split('\n').slice(1).map((line) => line.split(','))
 // areas-vn-names.csv leaves TP.HCM out, so another instance takes the TP.HCM names from areas-hcm.csv, under the default instance name.
@@ -91,6 +91,8 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, chat, 
     if (typeof question !== 'string' || !question.trim() || question.length > 500) throw new HttpError(400, 'Hãy nhập câu hỏi (tối đa 500 ký tự)')
     if (!Array.isArray(history) || history.length > 6 || !history.every(validTurn)) throw new HttpError(400, 'Lịch sử hội thoại không hợp lệ')
     if (wardCode !== undefined && (typeof wardCode !== 'string' || !/^\d{5}$/.test(wardCode))) throw new HttpError(400, 'Mã phường/xã không hợp lệ')
+    // Read before anything is fetched: a bad day is refused, never answered for another day.
+    const asOf = parseAsOf(req.body?.asOf, now())
     const svc = await bffToken()
     const { index, laws } = await loadKnowledge(svc)
     try {
@@ -98,12 +100,12 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, chat, 
         index,
         laws,
         chat,
-        // Laws not yet in force are left out of the sources; the day is read per question, never fixed at start-up.
-        retrieve: (query) => retrieve(svc, query, 6, gw, laws, todayVN(now()), () => { unknownLaw = true }),
+        // Laws not in force on the asked day (today when none is given) are left out of the sources; the day is read per question, never fixed at start-up.
+        retrieve: (query) => retrieve(svc, query, 6, gw, laws, asOf, () => { unknownLaw = true }),
         refer: (q) => gw(svc, '/data/referred_questions', { method: 'POST', body: { question: q } }),
       })
       // Signed sentences of the text the person sees: the server decides what may be spoken, the browser only asks for it.
-      return result.text ? { ...result, speech: speechFor(result.text, signer) } : result
+      return result.text ? { ...result, asOf, speech: speechFor(result.text, signer) } : { ...result, asOf }
     } catch (err) {
       if (err instanceof HttpError && err.status === 503) err.speech = speechFor(err.message, signer) // the busy notice is read aloud too
       throw err

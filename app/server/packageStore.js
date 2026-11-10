@@ -583,7 +583,8 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   }
 
   // Datasets come from cached catalogs only, so a dead source never slows or breaks the listing.
-  async function available(q = '') {
+  // `asOf` is a YYYY-MM-DD day the route has already checked; without one the laws are read as of today.
+  async function available(q = '', asOf = todayVN()) {
     const svc = await bffToken()
     const [rows, trusted, installs, articles, kept, laws] = await Promise.all([
       sources.catalogs(),
@@ -599,10 +600,9 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const ready = pki()
     const running = new Set(installs.map((i) => i.package_ref))
     const replaced = new Set(articles.map((a) => a.id))
-    const today = todayVN()
     // An article id is `<law slug>/<article>`; a law the store does not hold is not pending, as a citation of it is `missing`.
-    const pendingLaws = new Set(laws.filter((l) => lawStatus(l, today) === 'pending').map((l) => l.slug))
-    const expiredLaws = new Set(laws.filter((l) => lawStatus(l, today) === 'expired').map((l) => l.slug))
+    const pendingLaws = new Set(laws.filter((l) => lawStatus(l, asOf) === 'pending').map((l) => l.slug))
+    const expiredLaws = new Set(laws.filter((l) => lawStatus(l, asOf) === 'expired').map((l) => l.slug))
     const lawOf = (id) => String(id).split('/')[0]
     const needle = String(q).trim().slice(0, MAX_QUERY).toLocaleLowerCase('vi')
     const own = instance().id

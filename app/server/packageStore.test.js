@@ -997,6 +997,22 @@ test('legalExpired follows today: the last day of the law is still in force', as
   assert.deepEqual((await w.store.available('')).map((r) => [r.legalExpired, r.legalOk]), [[true, false]])
 })
 
+test('available reads the laws as of the asked day: expired, pending and ok move with it', async () => {
+  const w = pendingWorld({
+    laws: [{ slug: 'luat-chung-thuc', effective_from: '2000-01-01' }, ENDED_LAW, { slug: 'luat-tuong-lai', effective_from: '2027-03-01' }],
+    articles: [ARTICLE, { id: 'luat-da-het/dieu-1', replaced_by: null }, { id: 'luat-tuong-lai/dieu-1', replaced_by: null }],
+    packages: [
+      entry(NATIONAL_REF),
+      entry('1.001193/quoc-gia@1.0.0', { legislation: ['luat-da-het/dieu-1'] }),
+      entry('2.000001/quoc-gia@1.0.0', { legislation: ['luat-tuong-lai/dieu-1'] }),
+    ],
+  })
+  const flags = async (asOf) => (await w.store.available('', asOf)).map((r) => [r.legalExpired, r.legalPending, r.legalOk])
+  assert.deepEqual(await flags('2027-02-28'), [[false, false, true], [false, false, true], [false, true, true]])
+  assert.deepEqual(await flags('2027-03-01'), [[false, false, true], [true, false, false], [false, false, true]])
+  assert.deepEqual(await flags('2020-01-01'), [[false, false, true], [false, false, true], [false, true, true]])
+})
+
 test('a laws row without effective_to (a cache from before the column) never reads as expired', async () => {
   const w = pendingWorld({ laws: [{ slug: 'luat-chung-thuc', effective_from: '2000-01-01' }], articles: [ARTICLE], packages: [entry(NATIONAL_REF)] })
   assert.deepEqual((await w.store.available('')).map((r) => [r.legalExpired, r.legalOk]), [[false, true]])

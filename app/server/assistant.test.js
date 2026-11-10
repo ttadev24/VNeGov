@@ -224,8 +224,9 @@ test('POST /public/ask validates input, writes referrals with the service token 
   }
   assert.equal((await post({ question: 'x'.repeat(400), history: Array(6).fill({ role: 'user', content: 'y'.repeat(300) }) })).statusCode, 413)
   const r = await post({ question: 'khai sinh cần gì?' })
-  const { speech, ...answer } = r.json()
+  const { speech, asOf, ...answer } = r.json()
   assert.deepEqual(answer, { kind: 'referred', text: REFERRAL })
+  assert.match(asOf, /^\d{4}-\d{2}-\d{2}$/, 'the answer says which day it was read for')
   assert.equal(speech.length, 1)
   assert.deepEqual(writes, [{ token: 'service', method: 'POST', body: { question: 'khai sinh cần gì?' } }])
   assert.equal((await post({})).statusCode, 400, '9th call')
@@ -304,6 +305,61 @@ test('POST /public/ask reloads the law list when a chunk names a law it does not
   await post()
   assert.equal(lawLoads, 2, 'known now: nothing more to reload')
   assert.deepEqual(sees.slice(1), ['luat-cu/dieu-1', 'luat-cu/dieu-1', 'luat-hon/dieu-1', 'luat-cu/dieu-1', 'luat-hon/dieu-1'])
+  await app.close()
+})
+
+test('POST /public/ask reads the laws as of the asked day: the old law before 2027-03-01 and the new one from it', async (t) => {
+  const { buildApp } = await import('./index.js')
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ embeddings: [[1]] }))
+  const stored = [
+    { source_kind: 'article', source_id: 'luat-cu/dieu-1', text: 'Điều 1 của luật cũ' },
+    { source_kind: 'article', source_id: 'luat-moi/dieu-1', text: 'Điều 1 của luật mới' },
+  ]
+  const prompts = []
+  let matched = 0
+  const app = await buildApp({
+    logger: false,
+    bffToken: async () => 'service',
+    gw: async (_token, path) => {
+      if (path.startsWith('/data/areas')) return [{ code: '26740', name: 'Phường Sài Gòn' }]
+      if (path.startsWith('/data/legacy_areas')) return []
+      if (path.startsWith('/data/laws')) {
+        return [
+          { slug: 'luat-cu', number: '60/2014/QH13', title: 'Luật Hộ tịch 2014', effective_from: '2015-01-01', effective_to: '2027-02-28' },
+          { slug: 'luat-moi', number: '03/2026/QH16', title: 'Luật Hộ tịch 2026', effective_from: '2027-03-01' },
+        ]
+      }
+      if (path === '/data/rpc/match_chunks') { matched++; return stored }
+      if (path === '/data/referred_questions') return [{}]
+      throw new Error(`unexpected ${path}`)
+    },
+    chat: async (messages) => { prompts.push(messages.find((m) => m.role === 'system').content); return { content: '' } },
+    now: () => new Date('2027-02-20T10:00:00+07:00'),
+  })
+  const post = (payload) => app.inject({ method: 'POST', url: '/public/ask', payload: { question: 'khai sinh cần gì?', ...payload } })
+  const sources = () => ['luat-cu/dieu-1', 'luat-moi/dieu-1'].filter((id) => prompts.at(-1).includes(`article:${id}`))
+
+  const today = await post({})
+  assert.equal(today.statusCode, 200)
+  assert.equal(today.json().asOf, '2027-02-20')
+  assert.deepEqual(sources(), ['luat-cu/dieu-1'])
+
+  const later = await post({ asOf: '2027-03-01' })
+  assert.equal(later.json().asOf, '2027-03-01')
+  assert.deepEqual(sources(), ['luat-moi/dieu-1'], 'the old law ended on 2027-02-28')
+
+  assert.equal((await post({ asOf: '2027-02-28' })).json().asOf, '2027-02-28')
+  assert.deepEqual(sources(), ['luat-cu/dieu-1'], 'the last day of the old law still binds')
+  assert.equal((await post({ asOf: '' })).json().asOf, '2027-02-20', 'an empty day is today')
+  assert.deepEqual(sources(), ['luat-cu/dieu-1'], 'the earlier answer does not leak into this one')
+
+  const asked = matched
+  for (const asOf of ['abc', '2027-02-30', ['2027-03-01'], 20270301, '2041-01-01']) {
+    const bad = await post({ asOf })
+    assert.equal(bad.statusCode, 400, JSON.stringify(asOf))
+    assert.equal(bad.json().message, 'Ngày xem không hợp lệ: cần dạng năm-tháng-ngày từ 2020 đến 2040')
+  }
+  assert.equal(matched, asked, 'a bad day never reaches retrieval')
   await app.close()
 })
 

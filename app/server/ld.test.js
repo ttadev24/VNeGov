@@ -99,6 +99,15 @@ test('article carries validThrough only for a law that has an end day', () => {
   assert.deepEqual(CONTEXT.validThrough, { '@type': 'http://www.w3.org/2001/XMLSchema#date' })
 })
 
+test('articleLd states its status on the given day, and leaves it out when no day is given', () => {
+  const article = { id: 'luat-cu/dieu-1', law_slug: 'luat-cu', number: 1, title: 'Phạm vi', text: 'x' }
+  const law = { slug: 'luat-cu', number: '60/2014/QH13', title: 'Luật Hộ tịch', source_url: 'https://x', effective_from: '2016-01-01', effective_to: '2027-02-28' }
+  const at = (day) => articleLd(article, law, day)['x:status']
+  assert.deepEqual([at('2015-12-31'), at('2016-01-01'), at('2027-02-28'), at('2027-03-01')], ['chua-hieu-luc', 'con-hieu-luc', 'con-hieu-luc', 'het-hieu-luc'])
+  assert.equal('x:status' in articleLd(article, law), false)
+  assert.equal(articleLd(article, { ...law, effective_from: undefined, effective_to: undefined }, '2030-01-01')['x:status'], 'con-hieu-luc')
+})
+
 test('graphLd is valid JSON with one @context', () => {
   const g = JSON.parse(JSON.stringify(graphLd({ areas: [area], legacy: [legacyRow('25741', '25750')], services: [], articles: [], laws: [] })))
   assert.deepEqual(g['@context'], CONTEXT)
@@ -146,6 +155,38 @@ test('unknown or malformed ids answer 404', async (t) => {
   const get = await fixture(t)
   for (const url of ['/id/area/00000', '/id/legacy-area/00000', '/id/service/1.001193', '/id/law/nd-123-2015/dieu-16', '/id/area/a,b', '/id/law/x/not-an-article', '/id/law/x/phu-luc-A']) {
     assert.equal((await get(url, 'application/ld+json')).statusCode, 404, url)
+  }
+})
+
+async function lawFixture(t) {
+  const articles = { 'luat-cu/dieu-1': { id: 'luat-cu/dieu-1', law_slug: 'luat-cu', number: 1, title: 'Phạm vi', text: 'x', replaced_by: null } }
+  const laws = { 'luat-cu': { slug: 'luat-cu', number: '60/2014/QH13', title: 'Luật Hộ tịch', source_url: 'https://x', effective_from: '2021-01-01', effective_to: '2027-02-28' } }
+  const app = await buildApp({ logger: false, bffToken: async () => 'service',
+    gw: async (_token, path) => {
+      const [, table, key] = /^\/data\/(\w+)\?(?:id|slug)=eq\.(.+)$/.exec(path) ?? []
+      if (table === 'law_articles') return articles[key] ? [articles[key]] : []
+      if (table === 'laws') return laws[key] ? [laws[key]] : []
+      throw new HttpError(404, 'relation does not exist')
+    } })
+  t.after(() => app.close())
+  return (url) => app.inject({ method: 'GET', url, headers: { accept: 'application/ld+json' } })
+}
+
+test('the law route states its status on the asked day, with the validity interval', async (t) => {
+  const get = await lawFixture(t)
+  const at = async (query) => (await get(`/id/law/luat-cu/dieu-1${query}`)).json()
+  const early = await at('?asOf=2020-06-01')
+  assert.deepEqual([early['x:status'], early.validFrom, early.validThrough], ['chua-hieu-luc', '2021-01-01', '2027-02-28'])
+  assert.equal((await at('?asOf=2027-02-28'))['x:status'], 'con-hieu-luc')
+  assert.equal((await at('?asOf=2027-03-01'))['x:status'], 'het-hieu-luc')
+  assert.match((await at(''))['x:status'], /^(con|chua|het)-hieu-luc$/, 'no asOf means today')
+})
+
+test('the law route refuses a bad asOf with 400 and does not fall back to today', async (t) => {
+  const get = await lawFixture(t)
+  for (const query of ['?asOf=abc', '?asOf=2027-02-30', '?asOf=2027-03-01&asOf=2027-03-02', '?asOf=2041-01-01']) {
+    const res = await get(`/id/law/luat-cu/dieu-1${query}`)
+    assert.equal(res.statusCode, 400, query)
   }
 })
 

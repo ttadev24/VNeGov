@@ -19,6 +19,7 @@
 // ============================================================================
 import { HttpError } from '../forms.js'
 import { instance } from '../instance.js'
+import { parseAsOf } from '../asOf.js'
 import { areaLd, legacyAreaLd, serviceLd, articleLd, graphLd, provinceLd } from '../ld.js'
 
 // Linked data: /id/... answers JSON-LD to machines and the SPA page to browsers. Public, read-only.
@@ -46,10 +47,12 @@ export default async function idRoutes(app, { gw, bffToken }) {
       const [service] = await optionalRows(`services?code=eq.${code}&status=eq.xuat-ban`)
       return service && serviceLd(service)
     },
-    '/id/law/:lawSlug/:article': async ({ lawSlug, article }) => {
+    '/id/law/:lawSlug/:article': async ({ lawSlug, article }, query) => {
+      // Checked first so a bad day is a 400 even for an article that does not exist.
+      const asOf = parseAsOf(query.asOf)
       const [found] = await optionalRows(`law_articles?id=eq.${lawSlug}/${article}`)
       const [law] = found ? await optionalRows(`laws?slug=eq.${lawSlug}`) : []
-      return law && articleLd(found, law)
+      return law && articleLd(found, law, asOf)
     },
   }
 
@@ -57,7 +60,7 @@ export default async function idRoutes(app, { gw, bffToken }) {
     app.get(path, idLimit, async (req, reply) => {
       reply.header('Vary', 'Accept')
       if (!wantsLd(req)) return reply.sendFile('id.html')
-      const node = Object.entries(req.params).every(([k, v]) => ID_PARAM[k].test(v)) ? await load(req.params) : null
+      const node = Object.entries(req.params).every(([k, v]) => ID_PARAM[k].test(v)) ? await load(req.params, req.query) : null
       if (!node) throw new HttpError(404, 'Không tìm thấy')
       return sendLd(reply, node)
     })

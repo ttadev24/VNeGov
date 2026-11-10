@@ -22,6 +22,7 @@ import { PassThrough, Readable } from 'node:stream'
 import { GENERIC_ERROR, HttpError, isCalendarDate } from '../forms.js'
 import { CODE, designerAny, designerOnly } from '../designer.js'
 import { instance } from '../instance.js'
+import { parseAsOf } from '../asOf.js'
 import { catalogLd, catalogModified } from '../ld.js'
 import { parseRef } from '../package.js'
 import { chainStatus } from '../trust.js'
@@ -98,7 +99,7 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
 
   app.get('/api/packages', designerAny, async (req) => {
     const me = instance()
-    return { instance: { id: me.id, name: me.publisherName }, packages: await store.available(req.query.q) }
+    return { instance: { id: me.id, name: me.publisherName }, packages: await store.available(req.query.q, parseAsOf(req.query.asOf)) }
   })
 
   app.get('/api/packages/signer', designerAny, () => {

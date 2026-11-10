@@ -479,6 +479,19 @@ test('the available and installed lists come from the real store', async (t) => 
   assert.deepEqual([installed.packages.length, installed.unpackaged, installed.pulled], [1, [{ code: '9.000001', name: 'Thử' }], []])
 })
 
+test('GET /api/packages passes the asked day to the store, today when none is given, and refuses a bad one', async (t) => {
+  const seen = []
+  const { call } = await setup(t, { store: { available: async (q, asOf) => { seen.push([q, asOf]); return [] } } })
+  assert.equal((await call('GET', '/api/packages?q=chung&asOf=2027-03-01')).statusCode, 200)
+  assert.equal((await call('GET', '/api/packages')).statusCode, 200)
+  assert.deepEqual(seen[0], ['chung', '2027-03-01'])
+  assert.match(seen[1][1], /^\d{4}-\d{2}-\d{2}$/)
+  for (const query of ['asOf=abc', 'asOf=2027-02-30', 'asOf=2027-03-01&asOf=2027-03-02']) {
+    assert.equal((await call('GET', `/api/packages?${query}`)).statusCode, 400, query)
+  }
+  assert.equal(seen.length, 2, 'a bad day never reaches the store')
+})
+
 test('sources: the list leaves out the cached catalog; add and preview need a string url; PATCH toggles', async (t) => {
   const sources = [{ id: 1, name: 'Bộ', url: 'http://bo', publisher_id: 'quoc-gia', enabled: true, catalog: { packages: [] }, last_ok_at: null, last_error: null }]
   const { call } = await setup(t, { tables: { package_sources: sources, trusted_publishers: [{ id: 'quoc-gia', public_key: 'k' }] } })
