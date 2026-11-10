@@ -99,6 +99,8 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 | keycloak-js | 26.2.4 | Apache-2.0 | Browser login with Keycloak (PKCE) | https://github.com/keycloak/keycloak-js |
 | SortableJS | 1.15.7 | MIT | Drag-and-drop lists in the procedure designer | https://github.com/SortableJS/Sortable |
 | three.js | 0.187.0 | MIT | Draws the 3D character on the question page; loaded only after the first use of voice | https://github.com/mrdoob/three.js |
+| Radix UI (`radix-ui`) | 1.8.1 | MIT | Accessible primitives for dialogs, popovers, menus and tabs, unstyled ([ADR 0020](docs/adr/0020-giao-dien-moi.md)); pulls in `@radix-ui/*`, `@floating-ui/*`, `react-remove-scroll` and others, all MIT, and `tslib` (0BSD) | https://github.com/radix-ui/primitives |
+| Phosphor Icons (`@phosphor-icons/react`) | 2.1.10 | MIT | The icon set of the web client | https://github.com/phosphor-icons/react |
 
 Build-time packages pulled in by Next.js, not stored in this repository and not shipped in the application image: `caniuse-lite` (CC-BY-4.0, browser support data) and `@img/sharp-libvips-*` (LGPL-3.0-or-later, optional).
 
@@ -144,8 +146,8 @@ Runs in a worker of the application server to read uploaded PDF and Word procedu
 | Name | Version | License | Description | Url |
 |---|---|---|---|---|
 | Noto Serif | commit `31c6198` | OFL-1.1 | Certificate PDF font, downloaded and checked by sha256 in `app/Dockerfile`; also the text font of the sample documents below (subset embedded in each PDF by `scripts/build-reader-pdfs.mjs`) | https://github.com/notofonts/latin-greek-cyrillic |
-| Fraunces (`@fontsource-variable/fraunces`) | 5.3.0 | OFL-1.1 | Display font of the web client | https://github.com/fontsource/font-files |
-| Be Vietnam Pro (`@fontsource/be-vietnam-pro`) | 5.3.0 | OFL-1.1 | Text font of the web client | https://github.com/fontsource/font-files |
+| Be Vietnam Pro (`@fontsource/be-vietnam-pro`) | 5.3.0 | OFL-1.1 | Text and heading font of the web client | https://github.com/fontsource/font-files |
+| JetBrains Mono (`@fontsource/jetbrains-mono`) | 5.3.0 | OFL-1.1 | Code font of the web client: procedure codes, case numbers, sha256 | https://github.com/fontsource/font-files |
 
 ## Data
 
@@ -162,6 +164,6 @@ Runs in a worker of the application server to read uploaded PDF and Word procedu
 
 ## Transitive npm packages
 
-`app/package-lock.json` locks 160 runtime packages and 130 build-time packages, each with its `license` field. All of them are under licenses compatible with Apache-2.0: MIT, ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0 and OFL-1.1 (fonts).
+`app/package-lock.json` locks 160 runtime packages and 210 build-time packages, each with its `license` field. All of them are under licenses compatible with Apache-2.0: MIT, ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0 and OFL-1.1 (fonts).
 
 ... see copyright information at the header of each source file, and `REUSE.toml` for files that cannot carry a header.
