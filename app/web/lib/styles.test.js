@@ -29,6 +29,7 @@ const globals = read('../app/globals.css')
 const tokens = read('../app/tokens.css')
 const legacy = read('../app/legacy.css')
 const layout = read('../app/layout.js')
+const components = read('../app/components.css')
 const pkg = read('../../package.json')
 const design = read('../../../DESIGN.md')
 
@@ -78,4 +79,12 @@ test('every var() used in legacy.css is defined in legacy.css, tokens.css or a c
 test('legacy.css is one @layer legacy block and Fraunces is gone', () => {
   assert.match(legacy, /^@layer legacy \{/m)
   assert.doesNotMatch(layout + pkg, /fraunces/i)
+})
+
+test('components.css is one @layer components block with no literal color, radius or shadow', () => {
+  assert.match(components, /^@layer components \{/m)
+  const body = strip(components)
+  assert.doesNotMatch(body, /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
+  assert.doesNotMatch(body, /border-radius:\s*\d/)
+  assert.doesNotMatch(body, /box-shadow:\s*\d/)
 })
