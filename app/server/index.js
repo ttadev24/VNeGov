@@ -62,6 +62,7 @@ import { LIMITS } from './package.js'
 import { createSources } from './sources.js'
 import { createPackageStore } from './packageStore.js'
 import { SNAPSHOT_DIR, readSnapshots } from './snapshots.js'
+import { loadEvidence } from './evidence.js'
 import { readerChat, readerConfig } from './readerLlm.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
@@ -123,7 +124,9 @@ export async function buildApp(deps = {}) {
   app.decorate('packageSources', sources)
   app.decorate('pki', null) // set by waitForPlatform once the certificate tree exists
   app.decorate('guestAdmin', deps.guestAdmin ?? null) // set by waitForPlatform when kv/app has the guest client secret
-  const ctx = { guestLimits: deps.guestLimits ?? guestLimits(), supportLimits: deps.supportLimits ?? supportLimits(), verifyUser, gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer: deps.signer ?? createSigner(), sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig() }
+  // Read and checked here, before listen: a data file of /nguon that does not hold together stops the start, it is not retried.
+  const evidence = loadEvidence({ dir: deps.evidenceDir, now: (deps.now ?? (() => new Date()))() })
+  const ctx = { evidence, guestLimits: deps.guestLimits ?? guestLimits(), supportLimits: deps.supportLimits ?? supportLimits(), verifyUser, gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer: deps.signer ?? createSigner(), sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig() }
   app.register(publicRoutes, ctx)
   app.register(guestRoutes, ctx)
   app.register(supportRoutes, ctx)

@@ -35,7 +35,10 @@ export const outsideRows = () => OUTSIDE_NAMES.filter((r) => r.province !== inst
 const finite = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const validTurn = (t) => ['user', 'assistant'].includes(t?.role) && typeof t.content === 'string' && t.content.length <= 500
 
-export default async function publicRoutes(app, { gw, bffToken, chat, retrieve, signer, catalog: { publishedServices }, now = () => new Date() }) {
+export default async function publicRoutes(app, { gw, bffToken, evidence, chat, retrieve, signer, catalog: { publishedServices }, now = () => new Date() }) {
+  // Loaded and checked once at start-up (loadEvidence), so every answer is the same object.
+  app.get('/public/evidence', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => evidence)
+
   app.get('/public/services', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
     reply.header('Cache-Control', 'no-store')
     return (await publishedServices(await bffToken())).map(serviceSummary)

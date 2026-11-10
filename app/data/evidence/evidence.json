@@ -1,0 +1,550 @@
+{
+  "documents": [
+    {
+      "id": "luat-ho-tich-2026",
+      "title": "Luật Hộ tịch",
+      "number": "03/2026/QH16",
+      "issuer": "Quốc hội",
+      "url": "https://congbaocdn.chinhphu.vn/180507251028987904/2026/5/27/469530-1779268193_v1_1779843006_signed.pdf",
+      "retrievedAt": "2026-11-10",
+      "sha256": "1028dfe0dfb2fac451f9e6ea38c846d954fcbc278a43e5385605163f80e44855",
+      "textLayer": true,
+      "note": "Công báo số 285 ngày 27/5/2026. PDF có lớp chữ, ký số «CÔNG BÁO NƯỚC CHXHCN VIỆT NAM». 30 điều trong app/data/laws/luat-ho-tich-2026.json trích từ tệp này; sha256 tải lại ngày 10/11/2026 ở đúng địa chỉ này vẫn khớp."
+    },
+    {
+      "id": "luat-ho-tich-2026-ban-quet",
+      "title": "Luật Hộ tịch (bản đăng trên Cổng Thông tin điện tử Chính phủ)",
+      "number": "03/2026/QH16",
+      "issuer": "Quốc hội",
+      "url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/5/03-qh.signed.pdf",
+      "retrievedAt": "2026-11-10",
+      "sha256": "4c03be19bf7cd146479e40c3d0ba3bc66c33b4307e1b3e594c8d970bfb3b57fa",
+      "textLayer": false,
+      "note": "Ảnh quét 17 trang, không có lớp chữ (máy không có OCR). Chỉ trang 16 được xem bằng mắt và khớp chữ với bản Công báo; không dùng làm nguồn chữ."
+    },
+    {
+      "id": "luat-ho-tich-2014",
+      "title": "Luật Hộ tịch",
+      "number": "60/2014/QH13",
+      "issuer": "Quốc hội",
+      "url": "https://vanban.chinhphu.vn/?pageid=27160&docid=178129",
+      "retrievedAt": "2026-11-10",
+      "sha256": "1ade218785ea5588390e35edb3b7ddb53288c1a7736733424cf14c63cf0faf7a",
+      "textLayer": false,
+      "note": "sha256 là của tệp PDF mà trang này liên kết (datafiles.chinhphu.vn/cpp/files/vbpq/2014/12/60.signed.pdf), tải ngày 10/11/2026: ảnh quét, không có lớp chữ. app/data/README.md ghi Điều 5, 11, 13, 16, 17, 18 trong kho được chép ở đợt trước từ «Công báo số 1165+1166/2014, PDF linked from vanban.chinhphu.vn»; M06 không đối chiếu lại được các điều đó với bản gốc và không đọc được Điều 7, 63, 64. Đoạn trích kiểu điều luật được máy so với văn bản trong kho."
+    },
+    {
+      "id": "tt-281-2016-btc",
+      "title": "Thông tư quy định mức thu, chế độ thu, nộp, quản lý và sử dụng phí khai thác, sử dụng thông tin trong cơ sở dữ liệu hộ tịch, phí xác nhận có quốc tịch Việt Nam, phí xác nhận là người gốc Việt Nam, lệ phí quốc tịch",
+      "number": "281/2016/TT-BTC",
+      "issuer": "Bộ Tài chính",
+      "url": "https://congbao.chinhphu.vn/van-ban/thong-tu-so-281-2016-tt-btc-21669.htm",
+      "retrievedAt": "2026-11-10",
+      "sha256": "bc43bcd8e47992ae7c0c66c480c6a9d193bb19a71e0aae4902f65b690c64a8ac",
+      "textLayer": true,
+      "note": "Trang Công báo (số 1285+1286 ngày 31/12/2016). sha256 là của tệp PDF tải qua liên kết g7.cdnchinhphu.vn trên trang này; tên miền đó thiếu chứng chỉ trung gian nên tệp được tải với curl -k, và pdfsig không xác thực được chữ ký số («Illegal values in ByteRange array»). Điều 4 và Điều 5 trong kho trích từ lớp chữ của tệp này."
+    },
+    {
+      "id": "tt-85-2019-btc",
+      "title": "Thông tư hướng dẫn về phí và lệ phí thuộc thẩm quyền quyết định của Hội đồng nhân dân tỉnh, thành phố trực thuộc Trung ương",
+      "number": "85/2019/TT-BTC",
+      "issuer": "Bộ Tài chính",
+      "url": "https://congbao.chinhphu.vn/van-ban/thong-tu-so-85-2019-tt-btc-30298.htm",
+      "retrievedAt": "2026-11-10",
+      "sha256": "185a7f21d12e9a09e004d7d08f6284439759364560fbe53693e910c35e7ce490",
+      "textLayer": true,
+      "note": "Trang Công báo (số 01+02 ngày 01/01/2020). sha256 là của tệp PDF tải qua liên kết g7.cdnchinhphu.vn trên trang này với curl -k (thiếu chứng chỉ trung gian); pdfsig không xác thực được chữ ký số. Điều 5 trong kho là bản gốc 2019; TT 106/2021/TT-BTC đã sửa khoản 2 (xem điểm cần xác minh thong-tu-106-2021)."
+    },
+    {
+      "id": "nd-104-2022",
+      "title": "Nghị định sửa đổi, bổ sung một số điều của các nghị định liên quan đến việc nộp, xuất trình sổ hộ khẩu, sổ tạm trú giấy khi thực hiện thủ tục hành chính, cung cấp dịch vụ công",
+      "number": "104/2022/NĐ-CP",
+      "issuer": "Chính phủ",
+      "url": "https://congbao.chinhphu.vn/van-ban/nghi-dinh-so-104-2022-nd-cp-38392.htm",
+      "retrievedAt": "2026-11-04",
+      "sha256": null,
+      "textLayer": true,
+      "note": "M06 không tải lại tệp nên không có sha256. Điều 14 trong kho được chép ở đợt trước từ Công báo số 965+966/2022 (app/data/README.md), kiểm ngày 04/11/2026; việc bản Công báo có lớp chữ là theo ghi chép đó, chưa kiểm lại."
+    },
+    {
+      "id": "tt-04-2020-btp",
+      "title": "Thông tư quy định chi tiết thi hành một số điều của Luật hộ tịch và Nghị định số 123/2015/NĐ-CP",
+      "number": "04/2020/TT-BTP",
+      "issuer": "Bộ Tư pháp",
+      "url": "https://congbao.chinhphu.vn/van-ban/thong-tu-so-04-2020-tt-btp-31590.htm",
+      "retrievedAt": "2026-11-04",
+      "sha256": null,
+      "textLayer": true,
+      "note": "M06 không tải lại tệp nên không có sha256. Điều 2 trong kho được chép ở đợt trước từ Công báo số 679+680/2020 (app/data/README.md), kiểm ngày 04/11/2026; việc bản Công báo có lớp chữ là theo ghi chép đó, chưa kiểm lại."
+    },
+    {
+      "id": "qd-85-btp-2025",
+      "title": "Quyết định về việc công bố thủ tục hành chính mới ban hành/được sửa đổi, bổ sung trong lĩnh vực hộ tịch thực hiện tại cơ quan đăng ký hộ tịch thuộc phạm vi chức năng quản lý của Bộ Tư pháp",
+      "number": "85/QĐ-BTP",
+      "issuer": "Bộ Tư pháp",
+      "url": "https://pbgdpl.quangninh.gov.vn/wp-content/uploads/2025/02/qd-85.pdf",
+      "retrievedAt": "2026-11-10",
+      "sha256": "fdb6ca43a744c41f76157fe77ebe791f5b5e1b5bb41ccd7b3906395c005221ce",
+      "textLayer": true,
+      "note": "Ngày 14/01/2025: bản công bố cũ hơn QĐ 163/QĐ-BTP (16/01/2026), trước NĐ 120/2025, NQ 66.7/2025/NQ-CP và NĐ 18/2026. Bản ký số đăng lại trên trang phổ biến giáo dục pháp luật của tỉnh Quảng Ninh; pdfsig báo «Digest Mismatch» ở cả hai chữ ký, có thể vì tệp bị xử lý lại sau khi ký. 2.000635 ở Phụ lục, phần C mục 1 (trang in 398 đến 400)."
+    },
+    {
+      "id": "cong-dvc-cu-2000635",
+      "title": "Cổng Dịch vụ công quốc gia (bản cũ), thủ tục 2.000635",
+      "number": null,
+      "issuer": "Văn phòng Chính phủ (cơ quan chủ quản ghi ở chân trang)",
+      "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-tthc-thu-tuc-hanh-chinh-chi-tiet.html?ma_thu_tuc=1943",
+      "retrievedAt": "2026-11-10",
+      "sha256": "07beb1779796aca48afa70d4ebfebea3f4c46fd5126eb157ca0ebcc164f76acd",
+      "textLayer": true,
+      "note": "Trang HTML dựng phía máy chủ (id nội bộ 1943). Hai khối «Trình tự thực hiện» và «Yêu cầu, điều kiện» do trang tự nạp bằng JavaScript nên không nằm trong tệp có sha256 này. Trang ghi «Số quyết định: 163/QĐ-BTP». Cổng chỉ dùng để đối chiếu, không phải văn bản công bố."
+    },
+    {
+      "id": "cong-dvc-moi-2000635",
+      "title": "Cổng Dịch vụ công quốc gia (bản mới), thủ tục 2.000635",
+      "number": null,
+      "issuer": "Trung tâm dữ liệu quốc gia, Bộ Công an (cơ quan chủ quản ghi ở chân trang)",
+      "url": "https://dichvucong.gov.vn/thu-tuc-hanh-chinh/019d2bfd-867c-72db-b6a7-dcbd8c763807",
+      "retrievedAt": "2026-11-10",
+      "sha256": null,
+      "textLayer": true,
+      "note": "Trang dựng bằng JavaScript, đọc bằng trình duyệt không giao diện; không có tệp nào tải từ địa chỉ này nên không có sha256 (bản chữ lưu lúc đọc có sha256 a89e14e5aeac6f170ca43cd272408f6ebdaab05e336e916945a7c89910896401, nhưng đó không phải tệp ở địa chỉ này). Trang ghi «Số quyết định: QĐ/0001-BTP»; dữ liệu trang gọi có bốn trường hợp 2.000635.01 đến 2.000635.04 không được giải thích."
+    },
+    {
+      "id": "ha-noi-qd-387-2026-pl01",
+      "title": "Phụ lục I, danh mục quy trình nội bộ, quy trình điện tử giải quyết thủ tục hành chính",
+      "number": "387/QĐ-TTPVHCC",
+      "issuer": "Giám đốc Trung tâm Phục vụ hành chính công thành phố Hà Nội",
+      "url": "https://datafiles.hanoi.gov.vn/gov-hni/8123/VanBan/2026/4/6/387%20PL%2001.pdf",
+      "retrievedAt": "2026-11-10",
+      "sha256": "636c07af63a230b15d3e27b0f93d46db3da79d3535a2d1c6a241fc36de5cfad5",
+      "textLayer": true,
+      "note": "Ngày 30/3/2026. Chỉ là danh mục tên và mã, không có phí hay giấy tờ. 2.000635 có ở cả mục A «Danh mục QTNB-QTĐT giải quyết TTHC cấp Thành phố» (Hộ tịch, số 1) và mục B «Danh mục QTNB-QTĐT giải quyết TTHC cấp xã» (Hộ tịch, số 34)."
+    },
+    {
+      "id": "lam-dong-qd-316-2026",
+      "title": "Quyết định 316/QĐ-UBND năm 2026 công bố Danh mục thủ tục hành chính được sửa đổi, bổ sung lĩnh vực Hộ tịch thực hiện tại cơ quan đăng ký Hộ tịch trong nước thuộc thẩm quyền giải quyết của cấp tỉnh, cấp xã trên địa bàn tỉnh Lâm Đồng",
+      "number": "316/QĐ-UBND",
+      "issuer": "Ủy ban nhân dân tỉnh Lâm Đồng",
+      "url": "https://dulieuphapluat.vn/van-ban/hanh-chinh-van-ban/quyet-dinh-316qd-ubnd-nam-2026-cong-bo-danh-muc-thu-tuc-hanh-chinh-duoc-sua-doi-bo-sung-linh-vuc-ho-tich-thuc-hien-tai-co-quan-dang-ky-ho-tich-trong-nuoc-thuoc-tham-quyen-giai-quyet-cua-cap-tinh-cap-xa-tren-dia-ban-tinh-lam-dong-1243015.html",
+      "retrievedAt": "2026-11-10",
+      "sha256": "65dffbc83725193c1913b0f30fb7558eb21499a0c8b648353744cd1fe3361de0",
+      "textLayer": true,
+      "note": "Nguồn thứ cấp: bản đăng lại trên dulieuphapluat.vn, không tìm được bản gốc trên trang của tỉnh. Quyết định ngày 26/01/2026. Chỉ dùng để đối chiếu, không dùng làm căn cứ duy nhất."
+    },
+    {
+      "id": "can-tho-tin-qd-416-2026",
+      "title": "Cần Thơ công bố Danh mục thủ tục hành chính lĩnh vực hộ tịch trên địa bàn thành phố",
+      "number": null,
+      "issuer": "Trang phổ biến giáo dục pháp luật thành phố Cần Thơ (pbgdpl.cantho.gov.vn)",
+      "url": "https://pbgdpl.cantho.gov.vn/can-tho-cong-bo-danh-muc-thu-tuc-hanh-chinh-linh-vuc-ho-tich-tren-dia-ban-thanh-pho",
+      "retrievedAt": "2026-11-10",
+      "sha256": "553151bb7e89a77a26709fe8c171791013ce6094b57206d415abe9d33fe4d077",
+      "textLayer": true,
+      "note": "Bài tin, nguồn thứ cấp. Nêu QĐ 163/QĐ-BTP ngày 16/01/2026 là căn cứ của QĐ 416/QĐ-UBND của Cần Thơ; toàn văn QĐ 163/QĐ-BTP chưa lấy được."
+    },
+    {
+      "id": "hcm-qd-3424",
+      "title": "Quyết định về việc phê duyệt quy trình nội bộ, quy trình điện tử giải quyết thủ tục hành chính không phụ thuộc vào địa giới hành chính thuộc phạm vi chức năng quản lý của Sở Tư pháp",
+      "number": "3424/QĐ-UBND",
+      "issuer": "Ủy ban nhân dân Thành phố Hồ Chí Minh",
+      "url": "https://vpub.hochiminhcity.gov.vn/portal/pages/2026-1-7/Quyet-dinh-so-3424-QD-UBND-ngay-25-12-2025-cua-UBNq8s6cee5qfza.aspx",
+      "retrievedAt": "2026-11-09",
+      "sha256": "b145e4a96817c78f6583ce9d0bdeea625d224be078b3eb426219d69349790fdc",
+      "textLayer": true,
+      "note": "Ngày 25/12/2025. Trang tin đăng quyết định trên cổng Văn phòng UBND Thành phố, nơi Điều 1 của quyết định ghi sẽ đăng. sha256 là của gói .rar đính kèm (PDF quyết định có ký số và 201 tệp Word quy trình). Các tệp Word ghi «Ban hành kèm theo Quyết định số   /QĐ-UBND ngày   tháng   năm 2025»: không số, không ngày, không có chữ ký số riêng; chỉ PDF quyết định là ký số. curl cần User-Agent trình duyệt mới vào được địa chỉ này. Ngày đọc giữ như app/data/qtnb/hcm-3424.json."
+    },
+    {
+      "id": "vpub-danh-sach-qtnb",
+      "title": "Danh sách «Quy trình nội bộ TTHC» trên Cổng thông tin điện tử Văn phòng Ủy ban nhân dân Thành phố",
+      "number": null,
+      "issuer": "Văn phòng Ủy ban nhân dân Thành phố Hồ Chí Minh",
+      "url": "https://vpub.hochiminhcity.gov.vn/portal/KenhTin/Quy-trinh-noi-bo-TTHC.aspx",
+      "retrievedAt": "2026-11-10",
+      "sha256": null,
+      "textLayer": true,
+      "note": "Đọc các mục từ 05/11/2025 đến 23/10/2026 (31 quyết định) và mở trang chi tiết của các tiêu đề bị cắt; không lưu tệp nên không có sha256. Quyết định ngành Tư pháp duy nhất trong khoảng đó là 3424. Đây là nơi đăng, không phải Công báo. curl cần User-Agent trình duyệt."
+    },
+    {
+      "id": "dong-nai-qd-2151-2025",
+      "title": "Quyết định công bố Danh mục thủ tục hành chính mới ban hành, thủ tục hành chính được sửa đổi, bổ sung trong lĩnh vực hộ tịch",
+      "number": "2151/QĐ-UBND",
+      "issuer": "Chủ tịch Ủy ban nhân dân tỉnh Đồng Nai",
+      "url": "https://thongnhat.dongnai.gov.vn/vi/news/cai-cach-hanh-chinh/quyet-dinh-cong-bo-danh-muc-thu-tuc-hanh-chinh-moi-ban-hanh-thu-tuc-hanh-chinh-duoc-sua-doi-bo-sung-trong-linh-vuc-ho-tich-184.html",
+      "retrievedAt": "2026-11-10",
+      "sha256": "07552e10cae52e7619780203ff2559114084c4805d70f4a57b7c309a01e64e43",
+      "textLayer": false,
+      "note": "Ngày 24/6/2025. sha256 là của tệp PDF đính kèm trang tin này (trang của xã Thống Nhất): bản quét 96 trang, không có lớp chữ, chỉ xem được trang 1 và 2. Điều 3 giao Sở Tư pháp xây dựng quy trình nội bộ; chưa thấy quy trình."
+    },
+    {
+      "id": "dong-nai-qd-390-2026",
+      "title": "Quyết định về việc công bố Danh mục thủ tục hành chính được sửa đổi, bổ sung trong lĩnh vực hộ tịch thuộc thẩm quyền giải quyết của ngành Tư pháp tỉnh Đồng Nai",
+      "number": "390/QĐ-UBND",
+      "issuer": "Ủy ban nhân dân tỉnh Đồng Nai",
+      "url": "https://trian.dongnai.gov.vn/vi/news/bo-thu-tuc-hanh-chinh/quyet-dinh-ve-viec-cong-bo-danh-muc-thu-tuc-hanh-chinh-duoc-sua-doi-bo-sung-trong-linh-vuc-ho-tich-thuoc-tham-quyen-giai-quyet-cua-nganh-tu-phap-tinh-dong-nai-1651.html",
+      "retrievedAt": "2026-11-10",
+      "sha256": "86d5b61392dcf12ac447230c853c8f349e76f03543620b4ddb6e5239aeba04b8",
+      "textLayer": true,
+      "note": "Ngày 29/01/2026. sha256 là của tệp PDF đính kèm trang tin này (trang của xã Trị An): tệp chỉ có 2 trang, không có phụ lục. Công bố danh mục theo QĐ 163/QĐ-BTP, không có bảng bước hay giờ."
+    },
+    {
+      "id": "lsvn-qd-941-ttg",
+      "title": "Rà soát sửa đổi, bổ sung, ban hành mới văn bản quy phạm pháp luật liên quan đến hộ tịch",
+      "number": null,
+      "issuer": "Tạp chí Điện tử Luật sư Việt Nam (lsvn.vn)",
+      "url": "https://lsvn.vn/ra-soat-sua-doi-bo-sung-ban-hanh-moi-van-ban-quy-pham-phap-luat-lien-quan-den-ho-tich-a173368.html",
+      "retrievedAt": "2026-11-10",
+      "sha256": "1d4ea3972b94a491b66c8470bdf6490c695b5c17c19c4f157dca1a940747d550",
+      "textLayer": true,
+      "note": "Nguồn thứ cấp: bài báo về Quyết định 941/QĐ-TTg ngày 26/5/2026 (Kế hoạch triển khai thi hành Luật Hộ tịch). Bản chính của QĐ 941/QĐ-TTg chưa tải được."
+    }
+  ],
+  "claims": [
+    {
+      "id": "2000635-name",
+      "subject": "2.000635",
+      "field": "name",
+      "value": "Cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh",
+      "sources": [
+        { "doc": "cong-dvc-cu-2000635", "locator": "Tên thủ tục", "quote": "Cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh" },
+        { "doc": "cong-dvc-moi-2000635", "locator": "Tên thủ tục (đầu trang)", "quote": "Cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh" },
+        { "doc": "ha-noi-qd-387-2026-pl01", "locator": "Mục A, Hộ tịch, số 1 và mục B, Hộ tịch, số 34", "quote": "Cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh" },
+        { "doc": "hcm-qd-3424", "locator": "Quy trình C.1 (tệp C. HỘ TỊCH/C. QT 01.docx), mục 1", "quote": "Cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh - Mã thủ tục: 2.000635." }
+      ],
+      "conflicts": [
+        { "doc": "qd-85-btp-2025", "value": "Thủ tục cấp bản sao Trích lục hộ tịch" },
+        { "doc": "lam-dong-qd-316-2026", "value": "Cấp bản sao trích lục hộ tịch" }
+      ],
+      "check": "cac-nguon-lech-nhau",
+      "note": "Dữ liệu dùng tên của Cổng cũ. QĐ 85/QĐ-BTP (bản công bố cũ hơn) và bản đăng lại của Lâm Đồng gọi tên ngắn hơn, không có «bản sao Giấy khai sinh». Quyết định công bố mà Cổng cũ ghi (163/QĐ-BTP) chưa lấy được toàn văn: xem qd-163-btp."
+    },
+    {
+      "id": "2000635-agency",
+      "subject": "2.000635",
+      "field": "agency",
+      "value": "Cơ quan quản lý cơ sở dữ liệu hộ tịch điện tử",
+      "sources": [
+        { "doc": "cong-dvc-cu-2000635", "locator": "Cơ quan thực hiện", "quote": "Cơ quan quản lý cơ sở dữ liệu hộ tịch điện tử" },
+        { "doc": "cong-dvc-moi-2000635", "locator": "Cơ quan thực hiện", "quote": "Cơ quan quản lý cơ sở dữ liệu hộ tịch điện tử" },
+        { "doc": "qd-85-btp-2025", "locator": "Phụ lục, phần C mục 1, Cơ quan thực hiện thủ tục hành chính", "quote": "Cơ quan quản lý Cơ sở dữ liệu hộ tịch điện tử (cấp tỉnh, cấp huyện, cấp xã)." }
+      ],
+      "conflicts": [
+        { "doc": "cong-dvc-cu-2000635", "value": "Cấp thực hiện «Cấp Xã»" },
+        { "doc": "cong-dvc-moi-2000635", "value": "Cấp thực hiện «Cấp tỉnh, Cấp xã»" },
+        { "doc": "qd-85-btp-2025", "value": "Cơ quan quản lý Cơ sở dữ liệu hộ tịch điện tử ở cả cấp tỉnh, cấp huyện và cấp xã" },
+        { "doc": "lam-dong-qd-316-2026", "value": "Trung tâm Phục vụ hành chính công cấp tỉnh" },
+        { "doc": "ha-noi-qd-387-2026-pl01", "value": "Có ở cả danh mục cấp Thành phố (mục A) và danh mục cấp xã (mục B)" }
+      ],
+      "check": "cac-nguon-lech-nhau",
+      "note": "Tên cơ quan giống nhau ở hai Cổng và QĐ 85, nhưng cấp thực hiện thì mỗi nguồn ghi một khác. Dữ liệu thủ tục chỉ ghi tên cơ quan, không chọn cấp. Ai là cơ quan này ở phường, xã sau 01/7/2025: xem co-quan-thuc-hien."
+    },
+    {
+      "id": "2000635-deadline",
+      "subject": "2.000635",
+      "field": "deadline",
+      "value": "Ngay trong ngày tiếp nhận hồ sơ; trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo.",
+      "sources": [
+        { "doc": "qd-85-btp-2025", "locator": "Phụ lục, phần C mục 1, Thời hạn giải quyết", "quote": "Ngay trong ngày tiếp nhận hồ sơ; trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo." },
+        { "doc": "luat-ho-tich-2014", "locator": "luat-ho-tich-2014/dieu-5", "quote": "Đối với những việc hộ tịch mà Luật này không quy định thời hạn giải quyết thì được giải quyết ngay trong ngày; trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo." },
+        { "doc": "cong-dvc-cu-2000635", "locator": "Cách thức thực hiện, Thời hạn giải quyết (cả ba hình thức nộp)", "quote": "Ngay trong ngày tiếp nhận hồ sơ; trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo." }
+      ],
+      "conflicts": [],
+      "check": "khop-van-ban-goc",
+      "note": "Câu của QĐ 85 trùng từng chữ với câu của Cổng cũ. Luật Hộ tịch 2014 Điều 5 khoản 3 là quy tắc chung cho việc hộ tịch mà Luật không quy định thời hạn. Giới hạn: Điều 63, 64 của Luật 2014 (riêng về bản sao trích lục) không có trong kho vì bản PDF chính thức là ảnh quét; QĐ 85 cũ hơn QĐ 163/QĐ-BTP. Cổng mới ghi «Không có thông tin» ở cột thời gian và có trường hợp 2.000635.01 tính 15 ngày làm việc chưa rõ nghĩa, nên không được tính là nguồn đồng ý (xem cong-cu-va-cong-moi). QĐ 3424 của TP.HCM ghi cùng câu nhưng thiếu chữ «ngày» («trong làm việc tiếp theo»). Quy tắc này chỉ đứng tới hết 28/02/2027: Luật Hộ tịch 2026 bỏ quy tắc 15 giờ (luat-2026-thoi-han-mac-dinh)."
+    },
+    {
+      "id": "2000635-fee",
+      "subject": "2.000635",
+      "field": "fee",
+      "value": "8.000 đồng/bản sao trích lục/sự kiện hộ tịch đã đăng ký, là phí khai thác, sử dụng thông tin trong cơ sở dữ liệu hộ tịch",
+      "sources": [
+        { "doc": "tt-281-2016-btc", "locator": "tt-281-2016-btc/dieu-4", "quote": "Phí khai thác, sử dụng thông tin trong cơ sở dữ liệu hộ tịch: 8.000 đồng/bản sao trích lục/ sự kiện hộ tịch đã đăng ký" },
+        { "doc": "tt-85-2019-btc", "locator": "tt-85-2019-btc/dieu-5", "quote": "không bao gồm việc cấp bản sao trích lục hộ tịch (thu phí khai thác, sử dụng thông tin trong cơ sở dữ liệu hộ tịch theo quy định tại Thông tư số 281/2016/TT-BTC ngày 14 tháng 11 năm 2016 của Bộ Tài chính)" },
+        { "doc": "qd-85-btp-2025", "locator": "Phụ lục, phần C mục 1, Phí", "quote": "Phí: 8.000 đồng/bản sao Trích lục/sự kiện hộ tịch đã đăng ký" },
+        { "doc": "cong-dvc-moi-2000635", "locator": "Cách Thức Thực Hiện, cột Phí, lệ phí (cả ba hình thức nộp)", "quote": "8,000 VNĐ" },
+        { "doc": "hcm-qd-3424", "locator": "Quy trình C.1, mục 5", "quote": "8.000 đồng/bản sao trích lục/sự kiện hộ tịch đã đăng ký." }
+      ],
+      "conflicts": [
+        { "doc": "cong-dvc-cu-2000635", "value": "Lệ phí : 8.000 đồng/bản sao Trích lục/sự kiện hộ tịch đã đăng ký (Miễn lệ phí cho người thuộc gia đình có công với cách mạng; người thuộc hộ nghèo; người khuyết tật.)" },
+        { "doc": "luat-ho-tich-2014", "value": "Gọi khoản thu này là lệ phí: «yêu cầu cấp bản sao trích lục hộ tịch phải nộp lệ phí» (Điều 11 khoản 2)" }
+      ],
+      "check": "cac-nguon-lech-nhau",
+      "note": "Số tiền giống nhau ở mọi nguồn. Lệch ở hai chỗ: tên khoản thu (Luật Hộ tịch 2014 Điều 11 và Cổng cũ gọi là lệ phí; TT 281/2016, TT 85/2019 và QĐ 85 gọi là phí) và câu miễn, chỉ Cổng cũ có (2000635-mien). Đoạn trích TT 281 là Điều 4 mục 4; đoạn trích TT 85/2019 là Điều 5 khoản 2 điểm c, bản gốc 2019 (thong-tu-106-2021). NQ 18/2026/NQ-HĐND của TP.HCM không có dòng bản sao trích lục, nên căn cứ của mức này là TT 281, không phải nghị quyết HĐND. Xem phi-hay-le-phi-va-mien."
+    },
+    {
+      "id": "2000635-mien",
+      "subject": "2.000635",
+      "field": "feeExemption",
+      "value": "Dữ liệu thủ tục không ghi diện miễn",
+      "sources": [
+        { "doc": "qd-85-btp-2025", "locator": "Phụ lục, phần C mục 1, Phí", "quote": "Phí: 8.000 đồng/bản sao Trích lục/sự kiện hộ tịch đã đăng ký" },
+        { "doc": "cong-dvc-moi-2000635", "locator": "Cách Thức Thực Hiện, cột Phí, lệ phí (cả ba hình thức nộp)", "quote": "8,000 VNĐ" },
+        { "doc": "tt-281-2016-btc", "locator": "tt-281-2016-btc/dieu-5", "quote": "Các trường hợp sau đây được miễn lệ phí xin nhập quốc tịch Việt Nam, xin trở lại quốc tịch Việt Nam:" }
+      ],
+      "conflicts": [
+        { "doc": "cong-dvc-cu-2000635", "value": "Miễn lệ phí cho người thuộc gia đình có công với cách mạng; người thuộc hộ nghèo; người khuyết tật." }
+      ],
+      "check": "cac-nguon-lech-nhau",
+      "note": "QĐ 85 và Cổng mới chỉ ghi mức tiền, không có câu miễn. TT 281/2016 Điều 5 chỉ miễn lệ phí quốc tịch và phí xác nhận cho nhóm khác. Luật Hộ tịch 2014 Điều 11 khoản 1 điểm a miễn lệ phí đăng ký hộ tịch (không phải cấp bản sao) cho ba nhóm này; câu của Cổng cũ có thể mượn từ đó, nhưng đó là suy luận, chưa tìm thấy căn cứ. Câu miễn không vào dữ liệu thủ tục cho tới khi có người trả lời phi-hay-le-phi-va-mien."
+    },
+    {
+      "id": "2000635-documents",
+      "subject": "2.000635",
+      "field": "documents",
+      "value": "Tờ khai (cơ quan, tổ chức thì văn bản yêu cầu; nộp trực tuyến thì mẫu điện tử); giấy tờ tùy thân, không kể Chứng minh nhân dân; giấy tờ chứng minh cư trú chỉ khi không khai thác được thông tin cư trú; văn bản ủy quyền nếu ủy quyền; bản sao có chứng thực các giấy tờ phải xuất trình nếu gửi qua bưu chính",
+      "sources": [
+        { "doc": "cong-dvc-cu-2000635", "locator": "Thành phần hồ sơ, Giấy tờ phải xuất trình (dòng giấy tờ tùy thân)", "quote": "Hộ chiếu/Thẻ căn cước công dân/Thẻ căn cước/Căn cước điện tử/Giấy chứng nhận căn cước hoặc các giấy tờ khác có dán ảnh và thông tin cá nhân do cơ quan có thẩm quyền cấp, còn giá trị sử dụng (sau đây gọi tắt là giấy tờ tùy thân) để chứng minh về nhân thân khi làm thủ tục trực tiếp tại cơ quan đăng ký hộ tịch." },
+        { "doc": "cong-dvc-cu-2000635", "locator": "Thành phần hồ sơ, Giấy tờ phải xuất trình (dòng cư trú)", "quote": "Giấy tờ có giá trị chứng minh thông tin về cư trú trong trường hợp cơ quan đăng ký hộ tịch không thể khai thác được thông tin về nơi cư trú của công dân theo các phương thức quy định tại khoản 2 Điều 14 Nghị định số 104/2022/NĐ-CP ngày 21/12/2022 của Chính phủ." },
+        { "doc": "nd-104-2022", "locator": "nd-104-2022/dieu-14", "quote": "Trường hợp không thể khai thác được thông tin cư trú của công dân theo các phương thức nêu tại khoản 2 Điều này, cơ quan có thẩm quyền, cán bộ, công chức, viên chức, cá nhân được giao trách nhiệm tiếp nhận, giải quyết thủ tục hành chính, cung cấp dịch vụ công có thể yêu cầu công dân nộp bản sao hoặc xuất trình một trong các giấy tờ có giá trị chứng minh thông tin về cư trú." },
+        { "doc": "tt-04-2020-btp", "locator": "tt-04-2020-btp/dieu-2", "quote": "Trường hợp người được ủy quyền là ông, bà, cha, mẹ, con, vợ, chồng, anh, chị, em ruột của người ủy quyền thì văn bản ủy quyền không phải chứng thực." },
+        { "doc": "qd-85-btp-2025", "locator": "Phụ lục, phần C mục 1, Thành phần hồ sơ, Giấy tờ phải nộp", "quote": "Văn bản ủy quyền theo quy định của pháp luật trong trường hợp ủy quyền thực hiện yêu cầu cấp bản sao Trích lục hộ tịch." }
+      ],
+      "conflicts": [
+        { "doc": "qd-85-btp-2025", "value": "Giấy tờ phải xuất trình ghi «Hộ chiếu/Chứng minh nhân dân/Thẻ căn cước công dân/Thẻ căn cước/Căn cước điện tử/Giấy chứng nhận căn cước…», có Chứng minh nhân dân, và không có dòng giấy tờ chứng minh cư trú" },
+        { "doc": "nd-104-2022", "value": "Khoản 4 liệt kê cả «Chứng minh nhân dân» trong các giấy tờ chứng minh thông tin về cư trú" }
+      ],
+      "check": "cac-nguon-lech-nhau",
+      "note": "Danh sách theo Cổng cũ, bỏ «Chứng minh nhân dân» như các thủ tục khác; app/data/README.md ghi lý do là giấy này đã hết giá trị sử dụng theo pháp luật về căn cước (chưa có người rà). Đoạn trích NĐ 104/2022 là Điều 14 khoản 3, TT 04/2020 là Điều 2 khoản 1. QĐ 85 (bản công bố cũ hơn) khác Cổng cũ ở hai dòng trên. Theo báo cáo điều tra, Cổng mới có cùng các dòng như Cổng cũ; chưa so từng chữ."
+    },
+    {
+      "id": "2000635-legalBasis",
+      "subject": "2.000635",
+      "field": "legalBasis",
+      "value": "Các điều được trích trong dữ liệu thủ tục: luat-ho-tich-2014/dieu-5, luat-ho-tich-2014/dieu-11, nd-123-2015/dieu-3, nd-104-2022/dieu-14, tt-04-2020-btp/dieu-2, tt-281-2016-btc/dieu-4, tt-85-2019-btc/dieu-5",
+      "sources": [
+        { "doc": "cong-dvc-cu-2000635", "locator": "Căn cứ pháp lý", "quote": "Luật 60/2014/QH13" },
+        { "doc": "qd-85-btp-2025", "locator": "Phụ lục, phần C mục 1, Căn cứ pháp lý", "quote": "Nghị định số 123/2015/NĐ-CP ngày 15/11/2015 của Chính phủ quy định chi tiết một số điều và biện pháp thi hành Luật Hộ tịch;" }
+      ],
+      "conflicts": [],
+      "check": "chua-doi-chieu-duoc",
+      "note": "Đây là các điều đã có trong kho, một phần của danh sách căn cứ. Cổng cũ liệt kê 15 văn bản; NĐ 87/2020, NĐ 07/2025, NĐ 18/2026, NQ 66.7/2025/NQ-CP, TT 01/2022, TT 03/2023, TT 04/2024, TT 08/2025 và TT 106/2021 chưa có trong kho, NĐ 120/2025 chỉ có Điều 4, 5, nên danh sách chưa đối chiếu đủ. NĐ 104/2022 không có trong danh sách căn cứ của Cổng cũ; dữ liệu trích nó vì dòng giấy tờ cư trú của Cổng dẫn khoản 2 Điều 14. QĐ 85 liệt kê ít văn bản hơn vì cũ hơn."
+    },
+    {
+      "id": "2000635-jurisdiction",
+      "subject": "2.000635",
+      "field": "jurisdiction",
+      "value": "noi-cu-tru: hồ sơ đi tới phường, xã nơi người yêu cầu cư trú",
+      "sources": [
+        { "doc": "luat-ho-tich-2014", "locator": "luat-ho-tich-2014", "quote": null },
+        { "doc": "cong-dvc-cu-2000635", "locator": "Thành phần hồ sơ, Lưu ý", "quote": "Cá nhân có quyền lựa chọn thực hiện thủ tục hành chính về hộ tịch tại cơ quan đăng ký hộ tịch nơi cư trú; nơi cư trú của cá nhân được xác định theo quy định của pháp luật về cư trú." }
+      ],
+      "conflicts": [],
+      "check": "chua-doi-chieu-duoc",
+      "note": "Đây là lựa chọn thận trọng của đội, không phải điều một văn bản ghi: phường nơi cư trú là nơi chắc chắn tiếp nhận được hồ sơ. Điều 7, 63, 64 của Luật Hộ tịch 2014 có thể cho nộp ở nơi khác nhưng chưa có trong kho vì bản PDF chính thức là ảnh quét. Cổng cũ và QĐ 85 cho nộp tại Trung tâm Phục vụ hành chính công, qua bưu chính hay trực tuyến. Xem noi-nop-ho-so."
+    },
+    {
+      "id": "2000635-internalProcess",
+      "subject": "2.000635",
+      "field": "internalProcess",
+      "value": "TP.HCM, QĐ 3424/QĐ-UBND, quy trình C.1. Cấp xã: 7 bước, 8 giờ làm việc (Bước 1 đến Bước 6; Bước 7 «Theo Giấy hẹn» không có giờ). Sở Tư pháp: 6 bước, 8 giờ làm việc. Hai tổng giờ là số ta cộng, văn bản không ghi tổng.",
+      "sources": [
+        { "doc": "hcm-qd-3424", "locator": "Quy trình C.1 (tệp C. HỘ TỊCH/C. QT 01.docx), mục 7 Quy trình thực hiện", "quote": "Theo Giấy hẹn" }
+      ],
+      "conflicts": [],
+      "check": "chua-doi-chieu-duoc",
+      "note": "Các bước và ô thời gian chép nguyên văn từ tệp Word trong gói đính kèm (app/data/qtnb/hcm-3424.json, sinh bằng scripts/build-qtnb.py). Tệp Word không có số, ngày hay chữ ký số; chỉ PDF quyết định là ký số và PDF đó không có bảng bước, nên các bước chưa đối chiếu được với một bản đã ký. Xem quy-trinh-hcm-3424 và hieu-luc-qd-3424."
+    },
+    {
+      "id": "luat-2026-hieu-luc",
+      "subject": "luat-ho-tich-2026",
+      "field": "effectiveFrom",
+      "value": "2027-03-01",
+      "sources": [
+        { "doc": "luat-ho-tich-2026", "locator": "luat-ho-tich-2026/dieu-29", "quote": "Luật này có hiệu lực thi hành từ ngày 01 tháng 3 năm 2027." }
+      ],
+      "conflicts": [],
+      "check": "khop-van-ban-goc",
+      "note": "Điều 29 khoản 1. Riêng đăng ký khai sinh, khai tử chủ động theo lộ trình của Chính phủ, chậm nhất từ 01/01/2031. Trước ngày 01/3/2027 hệ thống không trích luật này."
+    },
+    {
+      "id": "luat-2026-so-dieu",
+      "subject": "luat-ho-tich-2026",
+      "field": "articleCount",
+      "value": "30 điều",
+      "sources": [
+        { "doc": "luat-ho-tich-2026", "locator": "luat-ho-tich-2026", "quote": null }
+      ],
+      "conflicts": [],
+      "check": "khop-van-ban-goc",
+      "note": "Bản Công báo có 30 dòng «Điều N.» liên tục từ 1 đến 30, chia 4 chương; app/data/laws/luat-ho-tich-2026.json giữ đủ 30 điều."
+    },
+    {
+      "id": "luat-2026-trich-luc",
+      "subject": "luat-ho-tich-2026",
+      "field": "trichLuc",
+      "value": "Không điều nào có cụm «trích lục»",
+      "sources": [
+        { "doc": "luat-ho-tich-2026", "locator": "luat-ho-tich-2026", "quote": null }
+      ],
+      "conflicts": [],
+      "check": "khop-van-ban-goc",
+      "note": "Khẳng định về sự vắng mặt: tìm trong toàn văn bản Công báo và trong 30 điều của kho, «trích lục» xuất hiện 0 lần (test kiểm lại trên kho). Luật không có điều riêng về cấp bản sao trích lục; Điều 29 khoản 4 điểm c giao Chính phủ quy định (luat-2026-ban-sao)."
+    },
+    {
+      "id": "luat-2026-thoi-han-mac-dinh",
+      "subject": "luat-ho-tich-2026",
+      "field": "defaultDeadline",
+      "value": "Việc đăng ký hộ tịch mà pháp luật về hộ tịch không quy định thời hạn được giải quyết trong 24 giờ kể từ khi nhận đủ hồ sơ hợp lệ, thay quy tắc «ngay trong ngày, sau 15 giờ thì ngày làm việc tiếp theo» của Luật 2014",
+      "sources": [
+        { "doc": "luat-ho-tich-2026", "locator": "luat-ho-tich-2026/dieu-3", "quote": "Đối với việc đăng ký hộ tịch mà pháp luật về hộ tịch không quy định thời hạn giải quyết thì phải được giải quyết trong 24 giờ kể từ thời điểm nhận đủ hồ sơ hợp lệ." },
+        { "doc": "luat-ho-tich-2014", "locator": "luat-ho-tich-2014/dieu-5", "quote": "Đối với những việc hộ tịch mà Luật này không quy định thời hạn giải quyết thì được giải quyết ngay trong ngày; trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo." }
+      ],
+      "conflicts": [],
+      "check": "khop-van-ban-goc",
+      "note": "Điều 3 khoản 3 Luật 2026 và Điều 5 khoản 3 Luật 2014. Điều 3 khoản 3 chỉ nói «đăng ký hộ tịch»; nó có áp dụng cho cấp bản sao (2.000635) hay không là điểm cần xác minh (thoi-han-ban-sao-2026), nên dữ liệu 2.000635 chưa đổi thời hạn."
+    },
+    {
+      "id": "luat-2026-ban-sao",
+      "subject": "luat-ho-tich-2026",
+      "field": "copiesDelegated",
+      "value": "Chính phủ quy định phương thức, trình tự, thủ tục khai thác Cơ sở dữ liệu hộ tịch để cấp bản sao giấy tờ hộ tịch",
+      "sources": [
+        { "doc": "luat-ho-tich-2026", "locator": "luat-ho-tich-2026/dieu-29", "quote": "phương thức, trình tự, thủ tục khai thác, sử dụng thông tin trong Cơ sở dữ liệu hộ tịch để cấp bản sao giấy tờ hộ tịch, xác nhận thông tin hộ tịch" }
+      ],
+      "conflicts": [],
+      "check": "khop-van-ban-goc",
+      "note": "Điều 29 khoản 4 điểm c. Nghị định hướng dẫn chưa ban hành tới ngày 10/11/2026 (nghi-dinh-huong-dan-2026)."
+    },
+    {
+      "id": "luat-2026-thay-luat-2014",
+      "subject": "luat-ho-tich-2026",
+      "field": "replaces",
+      "value": "Luật Hộ tịch 60/2014/QH13 hết hiệu lực từ ngày Luật 2026 có hiệu lực",
+      "sources": [
+        { "doc": "luat-ho-tich-2026", "locator": "luat-ho-tich-2026/dieu-29", "quote": "Luật Hộ tịch số 60/2014/QH13 hết hiệu lực kể từ ngày Luật này có hiệu lực thi hành." }
+      ],
+      "conflicts": [],
+      "check": "khop-van-ban-goc",
+      "note": "Điều 29 khoản 2. Luật không nêu tên NĐ 123/2015/NĐ-CP hay NĐ 120/2025/NĐ-CP (so-phan-nd-123-nd-120)."
+    },
+    {
+      "id": "tt-281-muc-phi",
+      "subject": "tt-281-2016-btc",
+      "field": "feeRow",
+      "value": "Phí khai thác, sử dụng thông tin trong cơ sở dữ liệu hộ tịch: 8.000 đồng/bản sao trích lục/ sự kiện hộ tịch đã đăng ký",
+      "sources": [
+        { "doc": "tt-281-2016-btc", "locator": "tt-281-2016-btc/dieu-4", "quote": "Phí khai thác, sử dụng thông tin trong cơ sở dữ liệu hộ tịch: 8.000 đồng/bản sao trích lục/ sự kiện hộ tịch đã đăng ký" }
+      ],
+      "conflicts": [],
+      "check": "khop-van-ban-goc",
+      "note": "Điều 4 mục 4, nguyên văn bản Công báo (giữ dấu cách sau «/» như bản gốc). Chữ ký số của tệp PDF không xác thực được (chu-ky-so-pdf); một trang thứ cấp ghi Thông tư được «sửa đổi lần 1 ngày 22-12-2022», chưa kiểm (tt-281-sua-doi-2022). QĐ 85/QĐ-BTP (2025) vẫn ghi 8.000 đồng."
+    },
+    {
+      "id": "tt-281-mien",
+      "subject": "tt-281-2016-btc",
+      "field": "exemptions",
+      "value": "Điều 5 miễn lệ phí quốc tịch và phí xác nhận có quốc tịch Việt Nam, là người gốc Việt Nam cho một số nhóm; không nhắc phí khai thác thông tin hộ tịch",
+      "sources": [
+        { "doc": "tt-281-2016-btc", "locator": "tt-281-2016-btc/dieu-5", "quote": "Các trường hợp sau đây được miễn lệ phí xin nhập quốc tịch Việt Nam, xin trở lại quốc tịch Việt Nam:" },
+        { "doc": "tt-281-2016-btc", "locator": "tt-281-2016-btc/dieu-5", "quote": "được miễn phí xác nhận có quốc tịch Việt Nam, xác nhận là người gốc Việt Nam." }
+      ],
+      "conflicts": [],
+      "check": "khop-van-ban-goc",
+      "note": "Khẳng định về sự vắng mặt: Điều 5 (bản gốc trong kho) có hai khoản, không khoản nào nhắc phí khai thác thông tin hộ tịch hay gia đình có công với cách mạng, hộ nghèo, người khuyết tật."
+    },
+    {
+      "id": "tt-85-ban-sao",
+      "subject": "tt-85-2019-btc",
+      "field": "certifiedCopyFee",
+      "value": "Bản gốc 2019: lệ phí hộ tịch không bao gồm việc cấp bản sao trích lục hộ tịch; việc này thu phí khai thác, sử dụng thông tin trong cơ sở dữ liệu hộ tịch theo TT 281/2016",
+      "sources": [
+        { "doc": "tt-85-2019-btc", "locator": "tt-85-2019-btc/dieu-5", "quote": "Lệ phí hộ tịch là khoản thu đối với người được cơ quan nhà nước có thẩm quyền giải quyết các công việc về hộ tịch theo quy định của pháp luật, không bao gồm việc cấp bản sao trích lục hộ tịch (thu phí khai thác, sử dụng thông tin trong cơ sở dữ liệu hộ tịch theo quy định tại Thông tư số 281/2016/TT-BTC ngày 14 tháng 11 năm 2016 của Bộ Tài chính)." }
+      ],
+      "conflicts": [],
+      "check": "khop-van-ban-goc",
+      "note": "Điều 5 khoản 2 điểm c, khớp nguyên văn bản gốc trên Công báo số 01+02/2020. Bản đang hiệu lực sau TT 106/2021/TT-BTC chưa đối chiếu (thong-tu-106-2021)."
+    }
+  ],
+  "verify": [
+    {
+      "id": "phi-hay-le-phi-va-mien",
+      "question": "Khoản 8.000 đồng khi cấp bản sao trích lục hộ tịch là «phí» hay «lệ phí»? Người thuộc gia đình có công với cách mạng, hộ nghèo, người khuyết tật có được miễn khoản này không, theo văn bản nào?",
+      "why": "TT 281/2016/TT-BTC và QĐ 85/QĐ-BTP gọi là phí; Luật Hộ tịch 2014 Điều 11 và Cổng cũ gọi là lệ phí. Chỉ Cổng cũ có câu miễn, và đội chưa tìm thấy căn cứ cho câu đó. Dữ liệu hiện ghi «phí» và không có diện miễn; nếu có diện miễn thì người dân thuộc ba nhóm này đang bị báo phải nộp tiền.",
+      "sources": ["cong-dvc-cu-2000635", "qd-85-btp-2025", "tt-281-2016-btc", "tt-85-2019-btc", "luat-ho-tich-2014"]
+    },
+    {
+      "id": "co-quan-thuc-hien",
+      "question": "Từ 01/7/2025, ở phường, xã, ai là «Cơ quan quản lý cơ sở dữ liệu hộ tịch điện tử» ký bản sao trích lục hộ tịch: Ủy ban nhân dân xã, phường, Sở Tư pháp, hay cả hai tùy nơi nộp?",
+      "why": "Cổng cũ ghi cấp xã, Cổng mới ghi cấp tỉnh và cấp xã, QĐ 85 ghi cấp tỉnh, huyện, xã, bản đăng lại của Lâm Đồng ghi Trung tâm Phục vụ hành chính công cấp tỉnh, Hà Nội đưa thủ tục vào cả danh mục cấp thành phố lẫn cấp xã. Dữ liệu chỉ ghi tên cơ quan. NĐ 87/2020, NĐ 120/2025 (phần về cơ sở dữ liệu) và TT 08/2025/TT-BTP chưa được đọc để trả lời.",
+      "sources": ["cong-dvc-cu-2000635", "cong-dvc-moi-2000635", "qd-85-btp-2025", "lam-dong-qd-316-2026", "ha-noi-qd-387-2026-pl01"]
+    },
+    {
+      "id": "nghi-dinh-huong-dan-2026",
+      "question": "Nghị định quy định chi tiết Luật Hộ tịch 03/2026/QH16 đã được ban hành chưa? Nếu có: số hiệu, ngày, và nghị định quy định thế nào về cấp bản sao giấy tờ hộ tịch (ai cấp, nộp ở đâu, thời hạn)?",
+      "why": "Luật 2026 Điều 29 khoản 4 điểm c giao Chính phủ quy định việc cấp bản sao. Tới 10/11/2026 đội chưa thấy nghị định trên Công báo. Hạn trình Chính phủ «trước ngày 30/11/2026» là theo QĐ 941/QĐ-TTg, mà đội chỉ đọc qua một bài báo (nguồn thứ cấp). Bảng đối chiếu Luật 2014 sang Luật 2026 ghi hàng bản sao trích lục là «chờ nghị định».",
+      "sources": ["luat-ho-tich-2026", "lsvn-qd-941-ttg"]
+    },
+    {
+      "id": "so-phan-nd-123-nd-120",
+      "question": "Từ 01/3/2027, NĐ 123/2015/NĐ-CP và NĐ 120/2025/NĐ-CP còn được áp dụng không, hay bị thay bằng nghị định mới?",
+      "why": "Luật 2026 Điều 29 khoản 2 chỉ nêu Luật 60/2014/QH13 hết hiệu lực; luật không nhắc tên hai nghị định này. app/data/README.md (viết ở đợt trước) ghi NĐ 120/2025 hết hiệu lực từ 01/3/2027 theo Điều 23 của nghị định, nhưng Điều 23 chưa có trong kho nên dòng đó chưa được kiểm. Các thủ tục hộ tịch trong dữ liệu đang trích NĐ 123/2015.",
+      "sources": ["luat-ho-tich-2026"]
+    },
+    {
+      "id": "qd-163-btp",
+      "question": "Toàn văn Quyết định 163/QĐ-BTP ngày 16/01/2026 của Bộ Tư pháp ghi gì cho thủ tục 2.000635: tên, thời hạn, phí, cơ quan thực hiện, thành phần hồ sơ? Có thể xin bản chính ở đâu?",
+      "why": "Cổng cũ ghi «Số quyết định: 163/QĐ-BTP», nhưng đội chưa lấy được toàn văn; ngày 16/01/2026 chỉ biết qua bài tin của Cần Thơ. Các giá trị trong dữ liệu lấy từ QĐ 85/QĐ-BTP ngày 14/01/2025 (bản cũ hơn) và Cổng cũ.",
+      "sources": ["cong-dvc-cu-2000635", "qd-85-btp-2025", "can-tho-tin-qd-416-2026"]
+    },
+    {
+      "id": "thong-tu-106-2021",
+      "question": "TT 106/2021/TT-BTC sửa Điều 5 khoản 2 của TT 85/2019/TT-BTC thế nào? Câu «không bao gồm việc cấp bản sao trích lục hộ tịch» ở điểm c còn nguyên không?",
+      "why": "Kho giữ Điều 5 theo bản gốc 2019. Cổng cũ ghi TT 85/2019 «được sửa đổi bổ sung tại Thông tư số 106/2021/TT-BTC ngày 26 tháng 11 năm 2021 và Thông tư số 75/2022/TT-BTC ngày 22 tháng 12 năm 2022». Theo nguồn thứ cấp, TT 106/2021 sửa điểm a, c, d của khoản 2, ở điểm c có lẽ chỉ đổi «Bộ Tài chính» thành «Bộ trưởng Bộ Tài chính». Đội chưa có toàn văn TT 106/2021.",
+      "sources": ["tt-85-2019-btc", "cong-dvc-cu-2000635"]
+    },
+    {
+      "id": "noi-nop-ho-so",
+      "question": "Người dân xin bản sao trích lục hộ tịch có được nộp ở bất kỳ phường, xã nào không, hay chỉ ở nơi cư trú hoặc nơi đã đăng ký sự kiện hộ tịch?",
+      "why": "Dữ liệu chọn «nơi cư trú» cho chắc: hồ sơ đi tới phường nơi người dân cư trú. Luật Hộ tịch 2014 Điều 7, 63, 64 có thể cho nộp ở nơi khác, nhưng các điều này chưa có trong kho vì bản PDF chính thức là ảnh quét. Nếu được nộp ở bất kỳ đâu thì dữ liệu đổi sang «bat-ky».",
+      "sources": ["luat-ho-tich-2014", "cong-dvc-cu-2000635"]
+    },
+    {
+      "id": "quy-trinh-hcm-3424",
+      "question": "Các tệp Word quy trình nội bộ trong gói đính kèm QĐ 3424/QĐ-UBND (không số, không ngày, không chữ ký) có đúng là bản đã được phê duyệt không? Có bản ký số của từng quy trình không?",
+      "why": "Bảng 7 bước, 8 giờ của 2.000635 ở TP.HCM lấy từ tệp Word. Chỉ PDF quyết định là ký số, và PDF đó không có bảng bước. Cổng Văn phòng UBND Thành phố là nơi đăng, không phải Công báo.",
+      "sources": ["hcm-qd-3424"]
+    },
+    {
+      "id": "hieu-luc-qd-3424",
+      "question": "QĐ 3424/QĐ-UBND ngày 25/12/2025 của UBND TP.HCM còn hiệu lực không, hay đã có quyết định mới thay quy trình nội bộ hộ tịch cấp xã?",
+      "why": "Đội chỉ đọc danh sách «Quy trình nội bộ TTHC» trên cổng Văn phòng UBND Thành phố (05/11/2025 đến 23/10/2026) và không thấy quyết định Tư pháp nào sau 3424. Danh sách không có mục nào đăng từ 07/01/2026 đến 15/09/2026, và quyết định chưa đăng thì không loại trừ được. Theo kết quả tìm kiếm (chưa mở được văn bản), Bộ Tư pháp đang thiết kế lại quy trình thủ tục hộ tịch trong năm 2026.",
+      "sources": ["hcm-qd-3424", "vpub-danh-sach-qtnb"]
+    },
+    {
+      "id": "ma-trung-1-004884",
+      "question": "Mã 1.004884 có ở cả quy trình B.20 «Đăng ký lại khai sinh» và B.30 «Đăng ký lại kết hôn» của QĐ 3424: đó là lỗi đánh mã hay hai thủ tục dùng chung một mã? Mã đúng của mỗi thủ tục là gì?",
+      "why": "Dữ liệu giữ đúng như văn bản, nên app/data/qtnb/hcm-3424.json có hai quy trình cùng mã và tra theo mã sẽ ra hai kết quả.",
+      "sources": ["hcm-qd-3424"]
+    },
+    {
+      "id": "quy-trinh-dong-nai",
+      "question": "Đồng Nai đã ban hành quy trình nội bộ cho thủ tục hộ tịch cấp xã (2.000635 và các thủ tục khác) chưa? Nếu có: số, ngày, nơi đăng. Tên gọi hiện nay là «thành phố Đồng Nai» trực thuộc Trung ương từ 30/4/2026 có đúng không?",
+      "why": "Đội không tìm thấy: QĐ 2151/QĐ-UBND là bản quét 96 trang, chỉ xem được trang 1 và 2; bản QĐ 390/QĐ-UBND tải được chỉ có 2 trang. Việc Đồng Nai thành thành phố trực thuộc Trung ương từ 30/4/2026 là theo kết quả tìm kiếm, chưa đối chiếu với văn bản gốc. Bảng so sánh các tỉnh để trống hàng Đồng Nai, không điền số.",
+      "sources": ["dong-nai-qd-2151-2025", "dong-nai-qd-390-2026"]
+    },
+    {
+      "id": "cong-cu-va-cong-moi",
+      "question": "Khi Cổng Dịch vụ công cũ (vpcp.dichvucong.gov.vn) và Cổng mới (dichvucong.gov.vn) ghi khác nhau, bên nào là thông tin chính thức hiện hành? Bốn trường hợp 2.000635.01 đến 2.000635.04 trên Cổng mới (trường hợp .01 ghi 15 ngày làm việc) nghĩa là gì?",
+      "why": "Hai Cổng lệch nhau về thời hạn (Cổng mới ghi «Không có thông tin»), câu miễn phí (chỉ Cổng cũ có), cấp thực hiện và số quyết định («163/QĐ-BTP» và «QĐ/0001-BTP»). Dữ liệu chỉ lấy giá trị từ văn bản công bố, Cổng chỉ để đối chiếu.",
+      "sources": ["cong-dvc-cu-2000635", "cong-dvc-moi-2000635"]
+    },
+    {
+      "id": "chu-ky-so-pdf",
+      "question": "Có thể lấy ở đâu bản có chữ ký số kiểm được của TT 281/2016/TT-BTC, TT 85/2019/TT-BTC và QĐ 85/QĐ-BTP?",
+      "why": "Tệp tải từ g7.cdnchinhphu.vn thiếu chứng chỉ trung gian và pdfsig không xác thực được chữ ký («Illegal values in ByteRange array»); bản QĐ 85 đăng trên trang của Quảng Ninh báo «Digest Mismatch». Nội dung hiện chỉ đáng tin ở mức tải từ tên miền chính thức, chưa có bằng chứng mật mã.",
+      "sources": ["tt-281-2016-btc", "tt-85-2019-btc", "qd-85-btp-2025"]
+    },
+    {
+      "id": "tt-281-sua-doi-2022",
+      "question": "TT 281/2016/TT-BTC đã được sửa đổi chưa (một trang thứ cấp ghi «sửa đổi lần 1 ngày 22-12-2022»)? Mức 8.000 đồng ở Điều 4 có đổi không?",
+      "why": "Mức phí của 2.000635 dựa trên Điều 4 bản gốc 2016. QĐ 85/QĐ-BTP (2025) vẫn ghi 8.000 đồng nên nhiều khả năng mức này chưa đổi, nhưng chưa có văn bản sửa đổi để đối chiếu. Ngày 22/12/2022 cũng là ngày của TT 75/2022/TT-BTC mà Cổng cũ ghi là sửa TT 85/2019, nên trang thứ cấp có thể đã nhầm (suy luận, chưa kiểm).",
+      "sources": ["tt-281-2016-btc", "qd-85-btp-2025", "cong-dvc-cu-2000635"]
+    },
+    {
+      "id": "thoi-han-ban-sao-2026",
+      "question": "Từ 01/3/2027, thời hạn cấp bản sao trích lục hộ tịch là bao lâu? Quy định «trong 24 giờ» của Luật 2026 Điều 3 khoản 3 (cho «đăng ký hộ tịch») có áp dụng cho việc cấp bản sao không?",
+      "why": "Luật 2026 bỏ quy tắc «sau 15 giờ thì trả trong ngày làm việc tiếp theo», nhưng Điều 3 khoản 3 chỉ nói đăng ký hộ tịch, còn việc cấp bản sao do Chính phủ quy định (Điều 29 khoản 4 điểm c). Dữ liệu 2.000635 vẫn ghi thời hạn theo Luật 2014.",
+      "sources": ["luat-ho-tich-2026", "luat-ho-tich-2014"]
+    }
+  ]
+}
