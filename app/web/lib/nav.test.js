@@ -1,0 +1,44 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { CITIZEN_TABS, NAV_GROUPS, isHiddenPath, visibleGroups } from './nav.js'
+import { BO_ROLE, SO_ROLE } from './roles.js'
+
+test('a citizen without staff roles sees the citizen and transparency groups', () => {
+  assert.deepEqual(visibleGroups([]).map((g) => g.label), ['Người dân', 'Minh bạch'])
+})
+
+test('a Sở designer also sees Sở và Bộ, and a ward officer sees Xã, phường', () => {
+  assert.deepEqual(visibleGroups([SO_ROLE]).map((g) => g.label), ['Người dân', 'Sở và Bộ', 'Minh bạch'])
+  assert.deepEqual(visibleGroups(['cong-chuc']).map((g) => g.label), ['Người dân', 'Xã, phường', 'Minh bạch'])
+})
+
+test('a role-gated path is hidden from others and open to its roles', () => {
+  assert.equal(isHiddenPath('/kho', []), true)
+  assert.equal(isHiddenPath('/kho', [BO_ROLE]), false)
+  assert.equal(isHiddenPath('/cap-nhat-luat', ['citizen']), true)
+  assert.equal(isHiddenPath('/thu-tuc', []), false)
+})
+
+test('the bottom bar holds the citizen pages and every item names a Phosphor icon', () => {
+  assert.deepEqual(CITIZEN_TABS.map((t) => t.path), ['/', '/thu-tuc', '/ho-so'])
+  for (const item of NAV_GROUPS.flatMap((g) => g.items)) assert.match(item.icon, /^[A-Z][A-Za-z]+$/, item.path)
+})
