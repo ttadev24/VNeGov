@@ -23,6 +23,7 @@ import { readData, seed, articleId } from './seed.js'
 import { guardErrors, hoursOf } from './layers.js'
 import { loadWorkCalendar } from './workHours.js'
 import { validateService } from './designer.js'
+import { claimTokens } from './lawUpdates.js'
 
 const data = readData()
 const articles = new Map(data.laws.flatMap((l) => l.articles.map((a) => [articleId(l.slug, a), a])))
@@ -73,7 +74,7 @@ test('every amount and deadline a service states is in an article it cites', () 
   for (const s of data.services) {
     const cited = s.legislation.map((id) => articles.get(id).text).join('\n')
     const claims = `${s.offers.description} ${s['x:processingTimeNote'] ?? ''}`
-    for (const token of claims.match(/\d{1,3}(\.\d{3})+|\d+ giờ|\d+ (\([^)]*\) )?ngày làm việc|\d+ tháng/g) ?? []) {
+    for (const token of claimTokens(claims)) {
       assert.ok(cited.includes(token), `${s.identifier}: "${token}" is not in a cited article`)
     }
     if (s.offers.price > 0) assert.ok(cited.includes(s.offers.price.toLocaleString('de-DE')), `${s.identifier}: price ${s.offers.price}`)
@@ -168,7 +169,7 @@ test('2.000635 is national-only: read from national/services, never among the se
 test('every amount and deadline the national-only procedure states is in an article it cites', () => {
   const cited = nationalOnly.legislation.map((id) => articles.get(id).text).join('\n')
   const claims = `${nationalOnly.offers.description} ${nationalOnly['x:processingTimeNote'] ?? ''}`
-  const tokens = claims.match(/\d{1,3}(\.\d{3})+|\d+ giờ|\d+ (\([^)]*\) )?ngày làm việc|\d+ tháng/g) ?? []
+  const tokens = claimTokens(claims)
   assert.ok(tokens.includes('8.000') && tokens.includes('15 giờ'), `the check found nothing to verify: ${tokens}`)
   for (const token of tokens) assert.ok(cited.includes(token), `2.000635: "${token}" is not in a cited article`)
   assert.equal(nationalOnly.offers.price, 8000)
