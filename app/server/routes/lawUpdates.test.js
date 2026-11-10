@@ -116,11 +116,12 @@ function fakeGateway(db, { beforeRead = async () => {}, failInsert = () => false
   return gw
 }
 
+const noBase = (code) => `Không đọc được dữ liệu quốc gia của thủ tục ${code}: kéo lại gói quốc gia (tải lại, thay thế) rồi thử lại.`
 const KEEP = 'Tôn trọng và bảo đảm quyền nhân thân của cá nhân.'
 const toolCall = (args) => ({ role: 'assistant', content: '', tool_calls: [{ id: 'c', type: 'function', function: { name: 'ghep', arguments: JSON.stringify(args) } }] })
 const oldNumberOf = (messages) => Number(/ĐIỀU LUẬT CŨ:\n<<<\nĐiều (\d+)\./.exec(messages[1].content)[1])
 
-async function start(t, { db = tables(), roles = ['designer-bo'], username = 'quantri.bo', chat, jobs, gw, caps, latestUpdates, nationalSourceUrl, fetch, pki } = {}) {
+async function start(t, { db = tables(), roles = ['designer-bo'], username = 'quantri.bo', chat, jobs, gw, caps, latestUpdates, nationalSourceUrl, fetch, pki, store } = {}) {
   const app = await buildApp({
     logger: false,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username, roles, token: 'user' } },
@@ -133,6 +134,7 @@ async function start(t, { db = tables(), roles = ['designer-bo'], username = 'qu
     nationalSourceUrl,
     fetch,
     pki,
+    store,
     now: NOW,
   })
   t.after(() => app.close())
@@ -460,7 +462,7 @@ test('a national procedure known only from a source catalog fails its check clos
   assert.equal(note.check.ok, false)
   const res = await call('POST', `/api/law-updates/${id}/approve`)
   assert.equal(res.statusCode, 409)
-  assert.ok(res.json().errors.includes('Thủ tục 9.000001: Instance này không có dữ liệu của thủ tục'), res.body)
+  assert.ok(res.json().errors.includes(noBase('9.000001')), res.body)
 })
 
 test('a draft of a new law without a start date is refused before anything is written', async (t) => {
@@ -737,21 +739,23 @@ test('the national base is the newest held national package by version number, n
 test('a national procedure whose held package keeps no national values fails closed at approve and at publish', async (t) => {
   const db = composedTables({ offers: national.offers })
   db.packages[0].service = null
-  const { call } = await start(t, { db })
+  // The held copy is gone as well, so the values cannot be read from it either.
+  const store = { lookup: async () => { throw new HttpError(404, 'Không tìm thấy gói 2.000635/quoc-gia@1.0.0 trong kho') } }
+  const { call } = await start(t, { db, store })
   const { id } = (await create(call)).json()
   await decideAll(call, id)
   assert.equal((await call('PUT', `/api/law-updates/${id}/notes/2.000635`, { note_final: NOTE_24H })).statusCode, 200)
   const res = await call('POST', `/api/law-updates/${id}/approve`)
   assert.equal(res.statusCode, 409, res.body)
-  assert.ok(res.json().errors.includes('Thủ tục 2.000635: Instance này không có dữ liệu của thủ tục'), res.body)
+  assert.ok(res.json().errors.includes(noBase('2.000635')), res.body)
 
   const other = composedTables({ offers: national.offers })
   const source = await realNational()
-  const ctx = await approved(t, { db: other, fetch: source.fetch })
+  const ctx = await approved(t, { db: other, fetch: source.fetch, store })
   other.packages[0].service = null
   assert.equal((await ctx.call('POST', publishUrl(ctx.id))).statusCode, 200)
   assert.equal(source.calls.length, 0, 'nothing is built from the composed service')
-  assert.match(other.law_updates[0].published[0].error, /Instance này không có dữ liệu của thủ tục/)
+  assert.ok(other.law_updates[0].published[0].error.includes(noBase('2.000635')), other.law_updates[0].published[0].error)
   assert.equal(other.law_updates[0].status, 'da-duyet')
 })
 
@@ -795,4 +799,42 @@ test('a citation id that is no article id never reaches a gateway filter and rea
   assert.ok(!paths.some((p) => decodeURIComponent(p).includes('evil')), 'the id is not put into a filter')
   const note = res.json().notes.find((n) => n.code === '1.000894')
   assert.ok(note.check.problems.some((p) => p.kind === 'unresolved' && p.value === hostile), JSON.stringify(note.check.problems))
+})
+
+// A national row held before migration 011 keeps no values: they are read from its held copy, never downloaded.
+async function heldBeforeService(t, lookup) {
+  const db = tables()
+  db.packages[0].service = null
+  const asked = []
+  const store = { lookup: async (code, options) => { asked.push([code, options]); return lookup(code) } }
+  const { call } = await start(t, { db, store })
+  const { id } = (await create(call)).json()
+  await decideAll(call, id)
+  await call('PUT', `/api/law-updates/${id}/notes/2.000635`, { note_final: NOTE_24H })
+  return { call, id, asked, res: await call('POST', `/api/law-updates/${id}/approve`) }
+}
+
+test('a held national row without kept values gets them from its held copy, read only, and approve passes', async (t) => {
+  const { res, asked } = await heldBeforeService(t, async () => ({ source: 'national', locked: true, ref: '2.000635/quoc-gia@1.0.0', reviewed: false, service: national }))
+  assert.equal(res.statusCode, 200, res.body)
+  assert.ok(asked.length > 0 && asked.every(([code, options]) => code === '2.000635' && options?.heldOnly === true), JSON.stringify(asked))
+})
+
+test('a held copy that cannot be read, or one of another version, gives no national base: approve says to pull it again', async (t) => {
+  const missing = await heldBeforeService(t, async () => { throw new HttpError(502, 'Không đọc được gói (đã thử 1 bản)') })
+  assert.equal(missing.res.statusCode, 409, missing.res.body)
+  assert.ok(missing.res.json().errors.includes(noBase('2.000635')), missing.res.body)
+  const other = await heldBeforeService(t, async () => ({ source: 'national', locked: true, ref: '2.000635/quoc-gia@2.0.0', reviewed: false, service: national }))
+  assert.equal(other.res.statusCode, 409, other.res.body)
+  assert.ok(other.res.json().errors.includes(noBase('2.000635')), other.res.body)
+  const snapshot = await heldBeforeService(t, async () => ({ source: 'snapshot', locked: false, ref: null, reviewed: false, service: national }))
+  assert.equal(snapshot.res.statusCode, 409, snapshot.res.body)
+})
+
+test('a key store not ready while reading the held national copy answers 503, not a refusal', async (t) => {
+  const db = tables()
+  db.packages[0].service = null
+  const store = { lookup: async () => { throw new HttpError(503, 'Kho khoá chưa sẵn sàng') } }
+  const { call } = await start(t, { db, store })
+  assert.equal((await create(call)).statusCode, 503)
 })

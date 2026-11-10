@@ -338,8 +338,8 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     if (m.lop !== 'quoc-gia' || m.nha_phat_hanh !== NATIONAL.id) throw new HttpError(400, `${ref} không phải gói quốc gia`)
   }
 
-  async function obtainNational(svc, ref) {
-    const got = await obtainSigned(svc, ref, nationalOnly(ref))
+  async function obtainNational(svc, ref, options) {
+    const got = await obtainSigned(svc, ref, nationalOnly(ref), options)
     return { ...got, stored: await isHeld(svc, got.accepted) }
   }
 
@@ -552,14 +552,15 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
 
   // The national values a new draft starts from, or null when neither a held package nor a snapshot has the code.
   // Read only: a failed lookup is not a refusal, so the ledger is not written. A snapshot needs no key store.
-  async function lookup(code) {
+  // heldOnly reads the held copy alone: a missing or corrupt one fails instead of being fetched again from a source.
+  async function lookup(code, { heldOnly = false } = {}) {
     const svc = await bffToken()
     const held = await gw(svc, `/data/packages?code=eq.${enc(code)}&layer=eq.quoc-gia&select=version`)
     if (held.length) {
       const ref = formatRef(code, NATIONAL.id, highestBy(held).version)
       let got
       try {
-        got = await obtainNational(svc, ref)
+        got = await obtainNational(svc, ref, heldOnly ? HELD_ONLY : undefined)
       } catch (err) {
         if (err.status === 503) throw new HttpError(503, LOOKUP_NOT_READY)
         throw err

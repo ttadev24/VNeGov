@@ -2330,3 +2330,21 @@ test('versionAt: a national package held without an installation is its national
   assert.deepEqual(await w.store.versionAt(CODE, '2026-06-01'), { ref: NATIONAL_REF, layer: 'quoc-gia', effectiveFrom: '2026-01-01', service: NAT_SERVICE(), layered: false, running: false })
   assert.equal(await w.store.versionAt(CODE, '2025-12-31'), null, 'before the first version, with nothing running')
 })
+
+test('lookup heldOnly: a held national row without kept values gets them from its held copy, read without a download', async () => {
+  const held = hold([DEFAULT_NATIONAL, { service: null }])
+  const w = world({ sources: nationalSource(), packages: held.packages, files: held.files })
+  const found = await w.store.lookup(CODE, { heldOnly: true })
+  assert.deepEqual([found.source, found.ref], ['national', NATIONAL_REF])
+  assert.deepEqual(found.service, NAT_SERVICE())
+  assert.deepEqual(w.calls.filter((c) => c.label.startsWith('download')), [])
+  readOnly(w)
+})
+
+test('lookup heldOnly: a held copy that cannot be read fails and is not repaired from the source that has a good one', async () => {
+  const held = hold([DEFAULT_NATIONAL, { service: null }])
+  const w = world({ sources: nationalSource(), packages: held.packages, files: { [held.packages[0].storage_key]: Buffer.from('not a package') } })
+  await assert.rejects(w.store.lookup(CODE, { heldOnly: true }), (e) => e.status !== 503)
+  assert.deepEqual(w.calls.filter((c) => c.label.startsWith('download')), [], 'the source is not asked')
+  readOnly(w)
+})
