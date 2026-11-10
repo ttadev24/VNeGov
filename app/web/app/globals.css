@@ -1072,6 +1072,7 @@ fieldset.reader-kind .reader-why { flex-basis: 100%; margin: 0; }
 .nguon-nav a:hover { border-color: var(--brand-300); }
 .nguon-nav a:focus-visible, .nguon-scroll:focus-visible, .nguon-province summary:focus-visible, .nguon-clip summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .nguon-section { margin: 0 0 2.5rem; }
+.nguon-section > h3 { font-size: clamp(1.4rem, 1.2rem + 0.8vw, 1.75rem); }
 .nguon-section h4 { margin: 1.5rem 0 0.5rem; font-size: 1.1rem; }
 .nguon-section h5 { margin: 0 0 0.25rem; font-size: 1rem; }
 .nguon-list { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.75rem; }
@@ -1101,7 +1102,8 @@ fieldset.reader-kind .reader-why { flex-basis: 100%; margin: 0; }
 .nguon-table tbody th { font-weight: 700; }
 .nguon-table .chips { margin: 0; }
 .nguon-gap { font-weight: 700; color: var(--warning-700); }
-.nguon-province { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); padding: 0 1.25rem 0.75rem; }
+.nguon-province { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); padding: 0 1.25rem; }
+.nguon-province[open] { padding-bottom: 0.75rem; }
 .nguon-province summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 700; }
 .nguon-province[open] > summary { margin-bottom: 0.25rem; }
 .nguon-clip summary { cursor: pointer; list-style: none; }
@@ -1115,7 +1117,7 @@ fieldset.reader-kind .reader-why { flex-basis: 100%; margin: 0; }
 .nguon-search .doc-meta { margin: 0; }
 @media (max-width: 1023px) {
   .nguon-nav a { min-height: 44px; }
-  .nguon-sources a, .nguon-table td a { display: inline-flex; align-items: center; min-height: 44px; }
+  .nguon-sources a, .nguon-table td a, .nguon-side-title a, .nguon-section .doc-meta > a { display: inline-flex; align-items: center; min-height: 44px; }
   .nguon-clip summary { display: flex; align-items: center; min-height: 44px; }
 }
 @media (min-width: 768px) {
