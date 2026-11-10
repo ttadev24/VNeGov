@@ -177,11 +177,47 @@ function validArgs(raw) {
   return { articles, quotes, oldQuote, note: note.trim() }
 }
 
+// The reasons sent back with the second try: fixed text and article numbers only, never the model's own output.
+const RETRY = {
+  invalid: 'lời gọi không đúng dạng: cần đúng một lời gọi ghep, mỗi số trong dieu_moi có đúng một đoạn trong trich_moi',
+  outside: (numbers) => `chọn điều ${numbers.join(', ')} không có trong dòng SỐ ĐIỀU ĐƯỢC CHỌN`,
+  tooLong: `đoạn trích dài quá ${MAX_QUOTE.toLocaleString('vi-VN')} ký tự, cần câu ngắn nhất nêu quy định`,
+}
+const retryNote = (reason) => `Lần trả lời trước bị từ chối vì ${reason}. Hãy gọi lại công cụ ghep đúng một lần.`
+
 /**
- * Asks the model once which article(s) of the new law carry one article of the old law, and keeps only the quotes found
+ * One call and its reading: {parsed} when the answer can be used, {error} when it cannot, and `retry` (the reason) when a
+ * second try may do better. A failed call (busy queue, HTTP error, timeout, abort) is never retried.
+ */
+async function attempt(chat, messages, signal, allowed) {
+  let reply
+  try {
+    reply = await ask(chat, messages, signal)
+  } catch (err) {
+    return { error: failureMessage(err, signal) }
+  }
+  let parsed
+  try {
+    parsed = validArgs(toolArgs(reply, TOOL.function.name))
+  } catch {
+    parsed = null // the parse error quotes model output: it is not shown
+  }
+  if (!parsed) return { error: INVALID, retry: RETRY.invalid }
+  const outside = [...new Set(parsed.articles.filter((n) => !allowed.has(n)))]
+  if (parsed.articles.length && outside.length === new Set(parsed.articles).size) {
+    return { error: `Trợ lý AI chọn điều không có trong các điều được xem: ${outside.join(', ')}`, retry: RETRY.outside(outside) }
+  }
+  const usable = parsed.articles.some((n, i) => allowed.has(n) && parsed.quotes[i].length <= MAX_QUOTE)
+  return parsed.articles.length && !usable ? { parsed, retry: RETRY.tooLong } : { parsed }
+}
+
+/**
+ * Asks the model which article(s) of the new law carry one article of the old law, and keeps only the quotes found
  * verbatim (checkQuotes strict, D8). The law text goes into the user message as data; an article the model picks outside
- * the shortlist it was shown is dropped. Never throws for a model failure: a busy queue, an HTTP error, a timeout, an abort,
- * a broken or wrong tool call, or only unknown articles give a line with `to: []` and a short Vietnamese `error`.
+ * the shortlist it was shown is dropped. A broken tool call, only articles outside the shortlist or only over-long quotes
+ * are asked again once, the reason added after the data; at most two calls, each under the timeout of agent.js. Never
+ * throws for a model failure: a busy queue, an HTTP error, a timeout, an abort, or a second broken answer give a line
+ * with `to: []` and a short Vietnamese `error`.
  * @param {object} input
  * @param {{id: string, number: number, title: string, text: string}} input.oldArticle
  * @param {{id: string, number: number, title: string, text: string}[]} input.newArticles every article of the new law
@@ -196,29 +232,25 @@ export async function mapArticle({ oldArticle, newArticles, chat = agentChat, si
   const seconds = () => Math.round((now() - started) / 10) / 100
   const failed = (error) => ({ source: 'ai', to: [], quote_old: '', note: '', checks: { old: false, new: [] }, error, model, seconds: seconds() })
   const listed = shortlist(oldArticle, newArticles)
-  const messages = [{ role: 'system', content: SYSTEM }, { role: 'user', content: userMessage(oldArticle, newArticles, listed) }]
-  if (SYSTEM.length + messages[1].content.length > MAX_PROMPT) return failed(TOO_LONG)
-
-  let reply
-  try {
-    reply = await ask(chat, messages, signal)
-  } catch (err) {
-    return failed(failureMessage(err, signal))
-  }
-  let parsed
-  try {
-    parsed = validArgs(toolArgs(reply, TOOL.function.name))
-  } catch {
-    return failed(INVALID) // the parse error quotes model output: it is not shown
-  }
-  if (!parsed) return failed(INVALID)
+  const user = userMessage(oldArticle, newArticles, listed)
+  const prompt = (content) => [{ role: 'system', content: SYSTEM }, { role: 'user', content }]
+  if (SYSTEM.length + user.length > MAX_PROMPT) return failed(TOO_LONG)
 
   const allowed = new Set(listed.map((a) => a.number))
+  let result = await attempt(chat, prompt(user), signal, allowed)
+  const again = result.retry && `${user}\n${retryNote(result.retry)}`
+  if (again && SYSTEM.length + again.length <= MAX_PROMPT) {
+    const second = await attempt(chat, prompt(again), signal, allowed)
+    // A second try that fails keeps a first answer that could be read (its over-long quotes give «Không ghép được»).
+    if (second.parsed || !result.parsed) result = second
+  }
+  if (!result.parsed) return failed(result.error)
+  const { parsed } = result
+
   const pairs = parsed.articles.map((article, i) => ({ article, quote_new: parsed.quotes[i] }))
     .filter((p, i, all) => all.findIndex((q) => q.article === p.article) === i)
   const listedPairs = pairs.filter((p) => allowed.has(p.article))
   const dropped = pairs.filter((p) => !allowed.has(p.article)).map((p) => p.article)
-  if (dropped.length && !listedPairs.length) return failed(`Trợ lý AI chọn điều không có trong các điều được xem: ${dropped.join(', ')}`)
   // An over-long quote is refused whole: a cut part could be verbatim yet not carry the whole rule.
   const to = listedPairs.filter((p) => p.quote_new.length <= MAX_QUOTE)
   const tooLong = listedPairs.filter((p) => p.quote_new.length > MAX_QUOTE).map((p) => `Điều ${p.article}`)
