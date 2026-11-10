@@ -8,7 +8,7 @@
     "@type": "Offer",
     "price": 8000,
     "priceCurrency": "VND",
-    "description": "Phí khai thác, sử dụng thông tin trong cơ sở dữ liệu hộ tịch: 8.000 đồng/bản sao trích lục/sự kiện hộ tịch đã đăng ký (Thông tư 281/2016/TT-BTC Điều 4). Việc cấp bản sao trích lục hộ tịch thu phí này, không thu lệ phí hộ tịch (Thông tư 85/2019/TT-BTC Điều 5 khoản 2 điểm c). Người yêu cầu cấp bản sao trích lục hộ tịch phải nộp khoản này (Luật Hộ tịch Điều 11 khoản 2). Gửi hồ sơ hoặc nhận kết quả qua hệ thống bưu chính thì phải gửi nộp khoản này cùng chi phí trả kết quả qua bưu chính (Nghị định 123/2015/NĐ-CP Điều 3 khoản 3)."
+    "description": "Thông tư 281/2016/TT-BTC Điều 4 quy định: «Phí khai thác, sử dụng thông tin trong cơ sở dữ liệu hộ tịch: 8.000 đồng/bản sao trích lục/ sự kiện hộ tịch đã đăng ký». Luật Hộ tịch Điều 11 khoản 2 viết «yêu cầu cấp bản sao trích lục hộ tịch phải nộp lệ phí» và Nghị định 123/2015/NĐ-CP Điều 3 khoản 3 viết «lệ phí cấp bản sao trích lục hộ tịch»; hai điều này không nêu mức thu. Thông tư 85/2019/TT-BTC Điều 5 khoản 2 điểm c (văn bản gốc 2019) loại việc cấp bản sao trích lục hộ tịch khỏi lệ phí hộ tịch («không bao gồm việc cấp bản sao trích lục hộ tịch») và dẫn Thông tư 281/2016/TT-BTC."
   },
   "processingTime": "P1D",
   "x:processingTimeNote": "Giải quyết ngay trong ngày tiếp nhận hồ sơ; trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo (Luật Hộ tịch Điều 5 khoản 3).",
