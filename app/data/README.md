@@ -101,11 +101,12 @@ Bản chép giá trị quốc gia của ba thủ tục (1.000894, 1.004873, 2.00
 
 Mỗi tệp chỉ giữ `@type`, `identifier`, `name` và các khoá quốc gia của thủ tục (loại, cơ quan, lệ phí, thời hạn, thời hạn khi xác minh, giấy tờ, căn cứ, nơi nộp, nguồn); tên tệp phải là mã thủ tục. Mọi căn cứ phải có trong `laws/` và chưa bị thay thế. Một thủ tục chỉ có ở cấp quốc gia (như 2.000635 của M06) được đặt ở đây chứ không đặt trong `services/`, kèm Điều luật và văn bản lệ phí trong `laws/`.
 
-Các tệp này được chép từ `services/` bằng `jq` (cài `jq` trên máy chạy lệnh), không gõ tay. Khi `services/` đổi một khoá quốc gia, test chống lệch trong `server/snapshots.test.js` báo lỗi cho đến khi chép lại:
+Các tệp này được chép bằng `jq` (cài `jq` trên máy chạy lệnh), không gõ tay: từ `services/` cho ba thủ tục của TP.HCM, từ `national/services/` cho thủ tục chỉ có ở cấp quốc gia (2.000635; máy chủ nguồn quốc gia đọc cùng tệp đó để phát hành, còn `seed` không đọc thư mục này nên không xuất bản nó). Khi nguồn đổi một khoá quốc gia, test chống lệch trong `server/snapshots.test.js` báo lỗi cho đến khi chép lại:
 
 ```sh
 cd app/data
-for c in 1.000894 1.004873 2.000815; do
-  jq '{"@type", identifier, name, serviceType, provider, offers, processingTime, "x:processingTimeNote", "x:verificationTime", documentsRequired, legislation, "x:jurisdiction", "dcterms:source"} | with_entries(select(.value != null))' services/$c.jsonld > snapshots/services/$c.jsonld
+for c in 1.000894 1.004873 2.000815 2.000635; do
+  src=services; [ -f national/services/$c.jsonld ] && src=national/services
+  jq '{"@type", identifier, name, serviceType, provider, offers, processingTime, "x:processingTimeNote", "x:verificationTime", documentsRequired, legislation, "x:jurisdiction", "dcterms:source"} | with_entries(select(.value != null))' $src/$c.jsonld > snapshots/services/$c.jsonld
 done
 ```

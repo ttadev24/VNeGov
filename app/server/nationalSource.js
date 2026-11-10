@@ -39,12 +39,12 @@ export const loadReleases = (path) => JSON.parse(readFileSync(resolve(APP_DIR, p
 
 /** releases: [{ code, version, effectiveFrom, overrides }]; signer: { sign, chainPem }; publisher: { id, name }; now: clock for tests. */
 export async function buildNationalSource({ releases, readData: read, signer, publisher, now = () => new Date() }) {
-  const { laws, services } = read()
+  const { laws, services, nationalOnly } = read()
   const articles = laws.flatMap((l) => l.articles.map((a) => ({ id: articleId(l.slug, a), text: a.text })))
   const archives = new Map()
   const rows = []
   for (const r of releases) {
-    const base = services.find((s) => s.identifier === r.code)
+    const base = [...services, ...nationalOnly].find((s) => s.identifier === r.code)
     if (!base) throw new Error(`Bản phát hành ${r.code} không có trong dữ liệu thủ tục`)
     const service = { ...base, ...r.overrides }
     const manifest = {

@@ -28,7 +28,8 @@ import { readSnapshots } from './snapshots.js'
 import { readData, articleId } from './seed.js'
 
 const SERVICES = new URL('../data/services/', import.meta.url).pathname
-const CODES = ['1.000894', '1.004873', '2.000815']
+const NATIONAL_ONLY = new URL('../data/national/services/', import.meta.url).pathname
+const CODES = ['1.000894', '1.004873', '2.000635', '2.000815']
 const ALLOWED = new Set(['@type', 'identifier', 'name', ...THU_TUC_KEYS])
 
 const tmpDir = (t) => {
@@ -38,7 +39,7 @@ const tmpDir = (t) => {
 }
 const valid = (code) => ({ '@type': 'GovernmentService', identifier: code, name: 'Thủ tục thử', legislation: ['nd-23-2015/dieu-5'] })
 
-test('readSnapshots returns the three bundled codes, marked as unreviewed and unlocked', () => {
+test('readSnapshots returns the four bundled codes, marked as unreviewed and unlocked', () => {
   const snapshots = readSnapshots()
   assert.deepEqual([...snapshots.keys()].sort(), CODES)
   for (const s of snapshots.values()) {
@@ -60,6 +61,19 @@ test('every snapshot key equals the national key in the source file and nothing 
     for (const key of ['@type', 'identifier', 'name', ...THU_TUC_KEYS]) {
       assert.ok(isDeepStrictEqual(snap[key], source[key]), `${code}: ${key} differs from app/data/services/${code}.jsonld`)
     }
+  }
+})
+
+test('the national-only procedure snapshot equals its national source file, key for key', () => {
+  const snap = readSnapshots().get('2.000635')
+  assert.ok(snap, 'no snapshot for 2.000635')
+  const source = JSON.parse(readFileSync(`${NATIONAL_ONLY}2.000635.jsonld`, 'utf8'))
+  assert.ok(!existsSync(`${SERVICES}2.000635.jsonld`), 'a national-only procedure must not be in services/, seed would publish it')
+  for (const key of ['@type', 'identifier', 'name', ...THU_TUC_KEYS]) {
+    assert.ok(isDeepStrictEqual(snap[key], source[key]), `2.000635: ${key} differs from app/data/national/services/2.000635.jsonld`)
+  }
+  for (const key of Object.keys(snap)) {
+    if (!['source', 'locked', 'reviewed'].includes(key)) assert.ok(ALLOWED.has(key), `2.000635: unexpected key ${key}`)
   }
 })
 
