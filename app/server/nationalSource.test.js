@@ -269,7 +269,11 @@ test('a signed release of 2.000635 adds version 2.0.0 citing Điều 3 of Luật
   const sig = await (await fetch(`${base}/packages/catalog.jsonld.sig`)).json()
   const bytes = Buffer.from(await (await fetch(`${base}/packages/catalog.jsonld`)).arrayBuffer())
   verifyChainSigned({ bytes, signature: sig.signature, chainPem: sig.chain, publisherId: 'quoc-gia', rootPems: [fx('goc')], what: 'Danh mục' })
-  assert.ok(catalog['dcterms:modified'] > '2026-11-09T17:00:00.000Z', 'a newer modified date, so an instance never takes the old catalog for this one')
+  // The start of the Vietnam day, as before the release: a restarted source, which has lost the release, serves the same
+  // date and never one older than an instance holds.
+  assert.equal(catalog['dcterms:modified'], '2026-11-09T17:00:00.000Z')
+  const restarted = await buildNationalSource({ releases: loadReleases('data/national/releases.json'), readData, signer, publisher, now: () => RELEASE_NOW })
+  assert.equal((await restarted.signedCatalog()).catalog['dcterms:modified'], catalog['dcterms:modified'])
 })
 
 test('every refused release leaves the served catalog and the packages byte for byte as they were', async (t) => {

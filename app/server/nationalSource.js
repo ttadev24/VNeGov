@@ -169,13 +169,13 @@ export async function buildNationalSource({ releases, readData: read, signer, pu
   }
   const latest = (code) => known.filter((k) => k.code === code).toSorted((a, b) => compareVersions(a.version, b.version)).at(-1)
 
-  // The packages change only through a release; the modified date moves with the newest release and with the Vietnam
-  // day, so the catalog is signed again exactly when either changes, and its bytes and signature always change together.
-  let newestMs = 0
+  // The packages change only through a release, which drops the signed copy; otherwise the catalog is signed once per
+  // Vietnam day, and its bytes and signature always change together. The modified date stays the start of the day even
+  // after a release: a restart serves the same date again, never one older than an instance already holds (sources.js).
   let day = null
   let current = null
   function signedCatalog() {
-    const modified = catalogModified(newestMs, now())
+    const modified = catalogModified(0, now())
     if (modified !== day) {
       day = modified
       const catalog = catalogLd({ publisher, modified, packages: rows })
@@ -209,7 +209,7 @@ export async function buildNationalSource({ releases, readData: read, signer, pu
       if (!asked.service) return asked
       const next = await built(body.code, body.version, body.effectiveFrom, asked.service)
       add(next)
-      newestMs = Math.max(now().getTime(), newestMs + 1)
+      day = null
       console.log(`Đã phát hành ${body.code}/${publisher.id}@${body.version} theo yêu cầu của ${verified.publisherId}`)
       return { status: 201, body: { ref: formatRef(body.code, publisher.id, body.version), version: body.version, effectiveFrom: body.effectiveFrom, sha256: next.row.sha256 } }
     })
