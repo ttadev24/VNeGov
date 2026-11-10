@@ -19,6 +19,7 @@
 // ============================================================================
 import { normalizeQuote } from './crosswalk.js'
 import { HttpError } from './forms.js'
+import { hoursOf } from './layers.js'
 
 // A model that copies a few words or the whole article has not located anything (D8).
 const MIN_QUOTE = 20
@@ -32,34 +33,45 @@ const CHANGE_LABEL = {
   'doi-noi-dung': 'Đổi nội dung',
   bo: 'Bỏ',
   gop: 'Gộp',
-  'cho-nghi-dinh': 'Chờ nghị định',
+  'cho-nghi-dinh': 'Chờ nghị định hướng dẫn',
 }
+const NO_TARGET = ['bo', 'cho-nghi-dinh']
 const CLAIMS = /\d{1,3}(\.\d{3})+|\d+ giờ|\d+ (\([^)]*\) )?ngày làm việc|\d+ tháng/g
 const AMOUNT = /^\d{1,3}(\.\d{3})+$/
-const CEILING = /^P(?:(\d+)W)?(?:(\d+)D)?$/
 
 const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const fail = (status, code, message) => Object.assign(new HttpError(status, message), { code })
 
-function quoteOk(quote, text, strict) {
-  if (typeof quote !== 'string' || typeof text !== 'string') return false
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * The span of the article text the quote matches, letting any run of whitespace stand for any other, or null. Callers
+ * store the span, not the quote: the release guard (layers.excerptErrors) compares raw text without normalising.
+ */
+function rawSpan(quote, text, strict) {
+  if (typeof quote !== 'string' || typeof text !== 'string') return null
   const q = normalizeQuote(quote)
-  const t = normalizeQuote(text)
-  if (!q || !t.includes(q)) return false
-  return !strict || (q.length >= MIN_QUOTE && q.length < t.length * WHOLE_ARTICLE)
+  if (!q) return null
+  // Only literal pieces joined by \s+: the quote is data and cannot add any pattern of its own.
+  const span = new RegExp(q.split(' ').map(escapeRegExp).join('\\s+'), 'u').exec(text)?.[0]
+  if (!span) return null
+  return !strict || (span.length >= MIN_QUOTE && span.length < text.length * WHOLE_ARTICLE) ? span : null
 }
 
 // Crosswalk lines quote each clause of the old article on its own, so the old side may be several pieces.
-function oldQuoteOk(quote, oldArticle, strict) {
+function checkedOld(quote, oldArticle, strict) {
   const pieces = Array.isArray(quote) ? quote : [quote]
-  return pieces.length > 0 && pieces.every((q) => quoteOk(q, oldArticle?.text, strict))
+  const spans = pieces.map((q) => rawSpan(q, oldArticle?.text, strict))
+  if (!pieces.length || spans.some((s) => s === null)) return { ok: false, quote_old: quote }
+  return { ok: true, quote_old: Array.isArray(quote) ? spans : spans[0] }
 }
 
 // The checked form of one target, or null when its article is unknown or its quote is not verbatim.
 function checkedEntry(entry, newArticles, strict) {
   if (!isRecord(entry) || !Number.isInteger(entry.article)) return null
   const article = newArticles.find((a) => a.number === entry.article)
-  return article && quoteOk(entry.quote_new, article.text, strict) ? { article: entry.article, quote_new: entry.quote_new } : null
+  const span = article ? rawSpan(entry.quote_new, article.text, strict) : null
+  return span ? { article: entry.article, quote_new: span } : null
 }
 
 /**
@@ -76,17 +88,20 @@ export function checkQuotes(proposal, { oldArticle, newArticles = [] } = {}, { s
   const to = given.map((e) => checkedEntry(e, newArticles, strict)).filter(Boolean)
   const note = typeof input.note === 'string' ? input.note : ''
   const lost = given.length > 0 && to.length === 0 && !note.includes(NO_MATCH)
+  const old = checkedOld(input.quote_old, oldArticle, strict)
   return {
     ...input,
     to,
-    checks: { old: oldQuoteOk(input.quote_old, oldArticle, strict), new: to.map(() => true) },
+    quote_old: old.quote_old,
+    checks: { old: old.ok, new: to.map(() => true) },
     note: lost ? [note, NO_MATCH].filter(Boolean).join('\n') : note,
   }
 }
 
 /**
- * The proposal the crosswalk table gives for one old article: every new article its rows point at (first quote in row
- * order), the old quotes of all its rows, and their notes labelled by the kind of change.
+ * The proposal the crosswalk table gives for one old article: every new article its mapping rows point at (first quote in
+ * row order), the old quotes of all its rows, and their notes labelled by the kind of change. A removed rule or one left
+ * to a decree points at nothing yet (D6): its note says why, and the reviewer edits or refuses the line.
  * @param {string} oldArticleId '<old law>/dieu-<n>'
  * @param {{ from: string, rows: object[] }} crosswalk the table as readCrosswalk returns it
  * @param {{number: number, text: string}[]} newLawArticles articles of the new law
@@ -97,7 +112,7 @@ export function proposalFromCrosswalk(oldArticleId, crosswalk, newLawArticles, o
   const number = oldArticleId.startsWith(prefix) ? Number(oldArticleId.slice(prefix.length)) : NaN
   const rows = crosswalk.rows.filter((r) => r.from.article === number)
   const to = []
-  for (const side of rows.flatMap((r) => r.to)) {
+  for (const side of rows.filter((r) => !NO_TARGET.includes(r.change)).flatMap((r) => r.to)) {
     if (!to.some((t) => t.article === side.article)) to.push({ article: side.article, quote_new: side.quote })
   }
   const note = rows.length
@@ -126,10 +141,11 @@ export function buildItems({ impact, crosswalk, articles }) {
 /** The amounts and deadlines a text states, as the seed check reads them. */
 export const claimTokens = (text) => (typeof text === 'string' ? text.match(CLAIMS) ?? [] : [])
 
-// 'P5D' -> '05 ngày làm việc'; a week is five working days, as in layers.hoursOf. null for anything not whole days.
+// 'P5D' -> '05 ngày làm việc', or null. An hour part would depend on the instance's working day, which a pure check
+// does not read, so it fails closed; whole days and weeks need no calendar.
 function ceilingPhrase(iso) {
-  const m = typeof iso === 'string' ? CEILING.exec(iso) : null
-  const days = m ? Number(m[1] ?? 0) * 5 + Number(m[2] ?? 0) : 0
+  if (typeof iso !== 'string' || iso.includes('T')) return null
+  const days = hoursOf(iso, { dayHours: 1 })
   return days > 0 ? `${String(days).padStart(2, '0')} ngày làm việc` : null
 }
 
@@ -158,12 +174,14 @@ export function checkNote({ text, citedTexts, price, verificationTime }) {
   return { ok: problems.length === 0, problems }
 }
 
-function acceptedFinal(proposal) {
-  const { to, checks } = isRecord(proposal) ? proposal : {}
-  const passed = Array.isArray(to) && to.length > 0 && checks?.old === true && Array.isArray(checks.new) &&
-    checks.new.length === to.length && checks.new.every((c) => c === true)
-  if (!passed) throw fail(409, 'proposal-unchecked', 'Đề xuất chưa qua kiểm nguyên văn hoặc không có điều mới: hãy sửa hoặc bác dòng này')
-  return { to: structuredClone(to), note: typeof proposal.note === 'string' ? proposal.note : '', checks: structuredClone(checks) }
+// The stored checks are not trusted: the proposal is checked again against the articles as they are now.
+function acceptedFinal(proposal, articles) {
+  const given = isRecord(proposal) && Array.isArray(proposal.to) ? proposal.to : []
+  const checked = checkQuotes(proposal, articles, { strict: proposal?.source === 'ai' })
+  if (!given.length || checked.to.length !== given.length || !checked.checks.old) {
+    throw fail(409, 'proposal-unchecked', 'Đề xuất chưa qua kiểm nguyên văn hoặc không có điều mới: hãy sửa hoặc bác dòng này')
+  }
+  return { to: checked.to, note: checked.note, checks: checked.checks }
 }
 
 // A human edit is kept whole or refused: dropping one of its entries quietly would lose the correction.
@@ -191,22 +209,21 @@ function refusedFinal(payload) {
  * @param {object} item a law_update_items row: proposal, decision, final, review
  * @param {'chap-nhan' | 'sua' | 'bac'} decision
  * @param {object} payload sua: { to: [{article, quote_new}], note }; bac: { reason }
- * @param {{ by: string, at: string, oldArticle?: object, newArticles?: object[] }} context who and when; sua also
- *   needs the articles to check the edited quotes against
+ * @param {{ by: string, at: string, oldArticle?: object, newArticles?: object[] }} context who and when, and the
+ *   articles that chap-nhan and sua check the quotes against
  * @returns {object} a new item
  */
 export function decide(item, decision, payload, { by, at, ...articles }) {
   if (!DECISIONS.includes(decision)) throw fail(400, 'decision-unknown', 'Quyết định phải là chấp nhận, sửa hoặc bác')
   if (typeof by !== 'string' || !by || typeof at !== 'string' || !at) throw new TypeError('decide needs by and at')
   const final =
-    decision === 'chap-nhan' ? acceptedFinal(item.proposal) : decision === 'sua' ? editedFinal(item.proposal, payload, articles) : refusedFinal(payload)
+    decision === 'chap-nhan' ? acceptedFinal(item.proposal, articles) : decision === 'sua' ? editedFinal(item.proposal, payload, articles) : refusedFinal(payload)
   const before = { decision: item.decision ?? 'chua', final: structuredClone(item.final ?? null) }
   const step = { action: decision, before, after: { decision, final: structuredClone(final) }, by, at }
   return { ...structuredClone(item), decision, final, review: [step, ...structuredClone(Array.isArray(item.review) ? item.review : [])] }
 }
 
 const idOf = (entry) => (typeof entry === 'string' ? entry : isRecord(entry) && typeof entry.id === 'string' ? entry.id : null)
-const lawOf = (id) => id.slice(0, id.indexOf('/') + 1)
 
 /**
  * The citations of a procedure once the decided lines are applied: an old article becomes the new articles of its
@@ -215,10 +232,11 @@ const lawOf = (id) => id.slice(0, id.indexOf('/') + 1)
  * @param {(string | {id: string, trich?: string})[]} ids the procedure's legislation
  * @param {object[]} items the update's lines
  * @param {{id: string, number: number}[]} newArticles articles of the new law
+ * @param {string} fromLaw slug of the law being replaced: each of its citations needs a decided line
  */
-export function resultingLegislation(ids, items, newArticles) {
+export function resultingLegislation(ids, items, newArticles, fromLaw) {
+  if (typeof fromLaw !== 'string' || !fromLaw) throw new TypeError('resultingLegislation needs fromLaw')
   const byArticle = new Map(items.map((i) => [i.old_article, i]))
-  const oldLaws = new Set(items.map((i) => lawOf(i.old_article)))
   const idByNumber = new Map(newArticles.map((a) => [a.number, a.id]))
   const legislation = []
   const dropped = []
@@ -228,7 +246,7 @@ export function resultingLegislation(ids, items, newArticles) {
     const id = idOf(entry)
     if (!id) continue
     const item = byArticle.get(id)
-    if (!item && !oldLaws.has(lawOf(id))) add(id, typeof entry.trich === 'string' ? entry.trich : null)
+    if (!id.startsWith(`${fromLaw}/`)) add(id, typeof entry.trich === 'string' ? entry.trich : null)
     else if (item?.decision === 'bac') dropped.push(id)
     else if (item?.decision === 'chap-nhan' || item?.decision === 'sua') {
       const targets = item.final.to.filter((t, i) => item.final.checks?.new?.[i] === true && idByNumber.has(t.article))

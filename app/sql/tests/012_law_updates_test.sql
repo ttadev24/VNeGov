@@ -21,18 +21,22 @@ BEGIN;
 -- Run twice: the migration runs at every start-up, so its trigger statements must replace what is there and not fail.
 CREATE OR REPLACE FUNCTION api.forbid_proposal_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  RAISE EXCEPTION 'proposal of api.law_update_items cannot change after insert';
+  RAISE EXCEPTION 'proposal, update_id and old_article of api.law_update_items cannot change after insert';
 END $$;
 DROP TRIGGER IF EXISTS proposal_fixed ON api.law_update_items;
 CREATE TRIGGER proposal_fixed BEFORE UPDATE ON api.law_update_items FOR EACH ROW
-  WHEN (OLD.proposal IS DISTINCT FROM NEW.proposal) EXECUTE FUNCTION api.forbid_proposal_change();
+  WHEN (OLD.proposal IS DISTINCT FROM NEW.proposal OR OLD.update_id IS DISTINCT FROM NEW.update_id
+        OR OLD.old_article IS DISTINCT FROM NEW.old_article)
+  EXECUTE FUNCTION api.forbid_proposal_change();
 CREATE OR REPLACE FUNCTION api.forbid_proposal_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  RAISE EXCEPTION 'proposal of api.law_update_items cannot change after insert';
+  RAISE EXCEPTION 'proposal, update_id and old_article of api.law_update_items cannot change after insert';
 END $$;
 DROP TRIGGER IF EXISTS proposal_fixed ON api.law_update_items;
 CREATE TRIGGER proposal_fixed BEFORE UPDATE ON api.law_update_items FOR EACH ROW
-  WHEN (OLD.proposal IS DISTINCT FROM NEW.proposal) EXECUTE FUNCTION api.forbid_proposal_change();
+  WHEN (OLD.proposal IS DISTINCT FROM NEW.proposal OR OLD.update_id IS DISTINCT FROM NEW.update_id
+        OR OLD.old_article IS DISTINCT FROM NEW.old_article)
+  EXECUTE FUNCTION api.forbid_proposal_change();
 DO $$ BEGIN
   ASSERT (SELECT count(*) FROM pg_trigger WHERE tgrelid = 'api.law_update_items'::regclass AND NOT tgisinternal) = 1, 'one trigger after two runs';
 END $$;
@@ -40,11 +44,13 @@ END $$;
 SET LOCAL ROLE app_service;
 INSERT INTO api.law_updates (id, from_law, to_law, effective_from, source, model, expected_items, created_by)
 VALUES ('00000000-0000-4000-8000-000000000012', 't-luat-cu', 't-luat-moi', '2027-03-01', 'ai', 'm', 2, 'tester');
+INSERT INTO api.law_updates (from_law, to_law, effective_from, source, created_by)
+VALUES ('t-luat-khac', 't-luat-moi', '2027-03-01', 'bang-doi-chieu', 'tester');
 INSERT INTO api.law_update_items (update_id, old_article, proposal)
 VALUES ('00000000-0000-4000-8000-000000000012', 't-luat-cu/dieu-5', '{"source":"ai","to":[{"article":3,"quote_new":"x"}],"checks":{"old":true,"new":[true]}}');
 INSERT INTO api.law_update_notes (update_id, code, note_old, note_final, check_result)
 VALUES ('00000000-0000-4000-8000-000000000012', 't.thu-tuc', 'cũ', 'mới', '{"ok":true,"problems":[]}');
--- The reviewer's decision and trail are written to the same row; only the proposal is fixed.
+-- The reviewer's decision and trail are written to the same row; only the proposal and what the line is about are fixed.
 UPDATE api.law_update_items SET decision = 'chap-nhan', final = '{"to":[]}',
   review = '[{"action":"chap-nhan","before":{"decision":"chua","final":null},"after":{"decision":"chap-nhan","final":{"to":[]}},"by":"tester","at":"2026-11-10T00:00:00Z"}]'
 WHERE old_article = 't-luat-cu/dieu-5';
@@ -58,6 +64,12 @@ DO $$ BEGIN
   ASSERT (SELECT expected_items FROM api.law_updates WHERE id = '00000000-0000-4000-8000-000000000012') = 2, 'the draft knows how many lines it will have';
   ASSERT (SELECT decision FROM api.law_update_items WHERE old_article = 't-luat-cu/dieu-5') IS NOT NULL, 'decision has a default';
   BEGIN UPDATE api.law_update_items SET proposal = '{"to":[]}' WHERE old_article = 't-luat-cu/dieu-5'; ASSERT false, 'the proposal cannot change';
+  EXCEPTION WHEN raise_exception THEN NULL; END;
+  -- A line moved to another update or another article would carry its proposal and trail where they were never made.
+  BEGIN UPDATE api.law_update_items SET old_article = 't-luat-cu/dieu-6' WHERE old_article = 't-luat-cu/dieu-5'; ASSERT false, 'the old article of a line cannot change';
+  EXCEPTION WHEN raise_exception THEN NULL; END;
+  BEGIN UPDATE api.law_update_items SET update_id = (SELECT id FROM api.law_updates WHERE from_law = 't-luat-khac')
+    WHERE old_article = 't-luat-cu/dieu-5'; ASSERT false, 'a line cannot move to another update';
   EXCEPTION WHEN raise_exception THEN NULL; END;
   BEGIN INSERT INTO api.law_update_items (update_id, old_article, proposal)
     VALUES ('00000000-0000-4000-8000-000000000012', 't-luat-cu/dieu-5', '{}'); ASSERT false, 'one line per old article in an update';

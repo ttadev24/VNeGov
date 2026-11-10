@@ -57,6 +57,25 @@ test('a quote in NFD form or with other spacing still matches', () => {
   const out = checkQuotes(proposal([{ article: 3, quote_new: odd }], { quote_old: `  ${QUOTE_15H.normalize('NFD')}\t` }), ctx5, { strict: true })
   assert.equal(out.to.length, 1)
   assert.deepEqual(out.checks, { old: true, new: [true] })
+  // What is stored is the article's own text, so the raw comparison of the release guard passes.
+  assert.equal(out.to[0].quote_new, QUOTE_24H)
+  assert.ok(newText(3).includes(out.to[0].quote_new))
+  assert.ok(oldArticle(5).text.includes(out.quote_old))
+})
+
+test('a quote across a clause break matches, and the stored span keeps the line break of the article', () => {
+  const across = 'quyền nhân thân của cá nhân. 2. Mọi sự kiện hộ tịch'
+  assert.ok(!newText(3).includes(across))
+  const out = checkQuotes(proposal([{ article: 3, quote_new: across }]), ctx5, { strict: true })
+  assert.equal(out.to.length, 1)
+  assert.equal(out.to[0].quote_new, 'quyền nhân thân của cá nhân.\n2. Mọi sự kiện hộ tịch')
+  assert.ok(newText(3).includes(out.to[0].quote_new))
+})
+
+test('regex characters in a quote are literal: they neither match other letters nor throw', () => {
+  const dotted = QUOTE_24H.replace('hợp lệ', 'hợp l.')
+  const out = checkQuotes(proposal([{ article: 3, quote_new: dotted }, { article: 3, quote_new: '(((' }, { article: 3, quote_new: '.*' }]), ctx5, { strict: false })
+  assert.deepEqual(out.to, [])
 })
 
 test('strict refuses a quote under 20 characters and a copy of the whole article; non-strict accepts both', () => {
@@ -71,6 +90,10 @@ test('strict refuses a quote under 20 characters and a copy of the whole article
   const loose = checkQuotes(input, ctx, { strict: false })
   assert.equal(loose.to.length, 2)
   assert.deepEqual(loose.checks, { old: true, new: [true, true] })
+  // The rules measure the raw span: spacing the quote out does not make it long enough, and collapsing the whole
+  // article's line breaks does not hide that it is the whole article.
+  const padded = checkQuotes(proposal([{ article: 3, quote_new: 'giải   quyết  trong   24' }, { article: 3, quote_new: newText(3).replace(/\n/g, ' ') }]), ctx5, { strict: true })
+  assert.deepEqual(padded.to, [])
 })
 
 test('strict refuses a quote covering 95% of the article', () => {
@@ -117,11 +140,21 @@ test('the crosswalk proposal for Điều 5 points at Luật 2026 Điều 3, with
   assert.ok(p.checks.new.length === p.to.length && p.checks.new.every(Boolean))
 })
 
-test('a cho-nghi-dinh row keeps its new articles and the note says it waits for a decree', () => {
+const rowNote = (id) => crosswalk.rows.find((r) => r.id === id).note
+
+test('cho-nghi-dinh and bo rows point at nothing (D6); their notes say why, in the words of the table', () => {
   const p = proposalFromCrosswalk(`${FROM}/dieu-11`, crosswalk, newArticles, oldArticle(11))
-  assert.ok(p.to.length > 0)
-  assert.match(p.note, /Chờ nghị định/)
-  assert.match(p.note, /Bỏ/)
+  // ht-11-2-nop and ht-11-2-bo-tai-chinh map to Điều 12; Điều 29 comes only from the cho-nghi-dinh row ht-11-2-ban-sao.
+  assert.deepEqual(p.to.map((t) => t.article), [12])
+  assert.ok(p.note.includes(`Chờ nghị định hướng dẫn (ht-11-2-ban-sao): ${rowNote('ht-11-2-ban-sao')}`))
+  assert.ok(p.note.includes(`Bỏ (ht-11-1): ${rowNote('ht-11-1')}`))
+  const khaiSinh = proposalFromCrosswalk(`${FROM}/dieu-16`, crosswalk, newArticles, oldArticle(16))
+  assert.ok(!khaiSinh.to.some((t) => t.article === 3), 'Điều 3 comes only from the cho-nghi-dinh row ht-16-1')
+  assert.ok(khaiSinh.note.includes(`Chờ nghị định hướng dẫn (ht-16-1): ${rowNote('ht-16-1')}`))
+  const only = proposalFromCrosswalk(`${FROM}/dieu-11`, { ...crosswalk, rows: crosswalk.rows.filter((r) => r.id === 'ht-11-2-ban-sao') }, newArticles, oldArticle(11))
+  assert.deepEqual(only.to, [])
+  assert.equal(only.note, `Chờ nghị định hướng dẫn (ht-11-2-ban-sao): ${rowNote('ht-11-2-ban-sao')}`)
+  assert.doesNotMatch(only.note, /Không ghép được/)
 })
 
 test('an article with no crosswalk row has no new article and a note saying why; without the old article the old side is unchecked', () => {
@@ -146,11 +179,11 @@ test('buildItems gives one checked line per cited old article, in article order'
   for (const item of items) {
     assert.equal(item.proposal.checks.old, true, item.old_article)
     assert.ok(item.proposal.checks.new.every(Boolean), item.old_article)
-    const targets = new Set(crosswalk.rows.filter((r) => `${FROM}/dieu-${r.from.article}` === item.old_article).flatMap((r) => r.to.map((t) => t.article)))
+    const targets = new Set(crosswalk.rows.filter((r) => `${FROM}/dieu-${r.from.article}` === item.old_article && !['bo', 'cho-nghi-dinh'].includes(r.change)).flatMap((r) => r.to.map((t) => t.article)))
     assert.equal(item.proposal.to.length, targets.size, `${item.old_article}: every crosswalk target survives the check`)
     // The publish guard (layers.excerptErrors) compares raw text: a crosswalk quote must pass it without normalising.
     for (const t of item.proposal.to) assert.ok(newText(t.article).includes(t.quote_new), `${item.old_article} -> Điều ${t.article}`)
-    if (item.proposal.to.length) assert.equal(decide({ ...item, decision: 'chua', review: [] }, 'chap-nhan', {}, { by: 'bo', at: '2026-11-10T00:00:00Z' }).decision, 'chap-nhan')
+    if (item.proposal.to.length) assert.equal(decide({ ...item, decision: 'chua', review: [] }, 'chap-nhan', {}, { by: 'bo', at: '2026-11-10T00:00:00Z', oldArticle: allArticles.find((a) => a.id === item.old_article), newArticles }).decision, 'chap-nhan')
   }
 })
 
@@ -188,6 +221,7 @@ test('checkNote: the ceiling must be stated in the text, and a ceiling that is n
   assert.deepEqual(checkNote({ text: 'Giải quyết ngay', citedTexts: cited, verificationTime: 'P5D' }).problems, [{ kind: 'verification', value: '05 ngày làm việc' }])
   assert.equal(checkNote({ text: 'không quá 05 ngày làm việc', citedTexts: cited, verificationTime: 'P1W' }).ok, true)
   assert.deepEqual(checkNote({ text: 'x', citedTexts: cited, verificationTime: 'PT4H' }).problems, [{ kind: 'verification', value: 'PT4H' }])
+  assert.deepEqual(checkNote({ text: 'không quá 05 ngày làm việc', citedTexts: cited, verificationTime: 'P5DT8H' }).problems, [{ kind: 'verification', value: 'P5DT8H' }])
 })
 
 const AT = '2026-11-10T09:00:00Z'
@@ -196,7 +230,7 @@ const item = () => ({ id: 'i1', old_article: `${FROM}/dieu-5`, proposal: checkQu
 test('decide records the decision first in the trail, with before, after, by and at, and leaves the proposal alone', () => {
   const start = item()
   const snapshot = structuredClone(start)
-  const accepted = decide(start, 'chap-nhan', {}, { by: 'bo1', at: AT })
+  const accepted = decide(start, 'chap-nhan', {}, { by: 'bo1', at: AT, ...ctx5 })
   assert.deepEqual(start, snapshot)
   assert.deepEqual(accepted.proposal, snapshot.proposal)
   assert.equal(accepted.decision, 'chap-nhan')
@@ -220,11 +254,15 @@ test('bac needs a reason of at least 10 characters', () => {
 
 test('chap-nhan needs a proposal with a new article and every check passed', () => {
   const empty = { ...item(), proposal: checkQuotes(proposal([]), ctx5, { strict: true }) }
-  assert.throws(() => decide(empty, 'chap-nhan', {}, { by: 'bo', at: AT }), (e) => e instanceof HttpError && e.code === 'proposal-unchecked')
+  assert.throws(() => decide(empty, 'chap-nhan', {}, { by: 'bo', at: AT, ...ctx5 }), (e) => e instanceof HttpError && e.code === 'proposal-unchecked')
   const badOld = { ...item(), proposal: checkQuotes(proposal([{ article: 3, quote_new: QUOTE_24H }], { quote_old: 'không có trong điều' }), ctx5, { strict: true }) }
-  assert.throws(() => decide(badOld, 'chap-nhan', {}, { by: 'bo', at: AT }), (e) => e.code === 'proposal-unchecked')
-  const forged = { ...item(), proposal: { ...item().proposal, checks: { old: true, new: [] } } }
-  assert.throws(() => decide(forged, 'chap-nhan', {}, { by: 'bo', at: AT }), (e) => e.code === 'proposal-unchecked')
+  assert.throws(() => decide(badOld, 'chap-nhan', {}, { by: 'bo', at: AT, ...ctx5 }), (e) => e.code === 'proposal-unchecked')
+  // Stored checks are not trusted: a forged quote marked as passed, or a proposal checked against other text, is refused.
+  const forged = { ...item(), proposal: { ...item().proposal, to: [{ article: 3, quote_new: 'giải quyết trong 12 giờ kể từ thời điểm' }], checks: { old: true, new: [true] } } }
+  assert.throws(() => decide(forged, 'chap-nhan', {}, { by: 'bo', at: AT, ...ctx5 }), (e) => e.code === 'proposal-unchecked')
+  const changed = newArticles.map((a) => (a.number === 3 ? { ...a, text: 'Điều đã sửa' } : a))
+  assert.throws(() => decide(item(), 'chap-nhan', {}, { by: 'bo', at: AT, ...ctx5, newArticles: changed }), (e) => e.code === 'proposal-unchecked')
+  assert.throws(() => decide(item(), 'chap-nhan', {}, { by: 'bo', at: AT }), (e) => e.code === 'proposal-unchecked', 'no articles, nothing to check against')
 })
 
 test('sua re-checks the quotes and refuses any entry that is not verbatim, naming it', () => {
@@ -251,7 +289,7 @@ test('resultingLegislation for 1.001193: Điều 5 and 16 become Điều 3 and 1
     decide({ ...item(), old_article: `${FROM}/dieu-13` }, 'bac', { reason: 'chờ nghị định hướng dẫn' }, ctx(13)),
     { ...item(), old_article: `${FROM}/dieu-11` },
   ]
-  const out = resultingLegislation(ids, items, newArticles)
+  const out = resultingLegislation(ids, items, newArticles, FROM)
   const kept = ids.filter((id) => !id.startsWith(`${FROM}/`))
   // Luật 2014 cites 13, 16, 5, 11 in that order: the replacement of 16 comes first, and Điều 3 only once.
   assert.deepEqual(out.legislation.map((c) => c.id), [`${TO}/dieu-15`, `${TO}/dieu-3`, ...kept])
@@ -262,8 +300,14 @@ test('resultingLegislation for 1.001193: Điều 5 and 16 become Điều 3 and 1
 })
 
 test('resultingLegislation never passes an old-law article through without a line, and keeps the excerpt of a kept citation', () => {
-  const items = [decide(item(), 'chap-nhan', {}, { by: 'bo', at: AT })]
-  const out = resultingLegislation([`${FROM}/dieu-18`, { id: 'tt-281-2016-btc/dieu-4', trich: 'Mức thu phí' }, `${FROM}/dieu-5`], items, newArticles)
+  const items = [decide(item(), 'chap-nhan', {}, { by: 'bo', at: AT, ...ctx5 })]
+  const out = resultingLegislation([`${FROM}/dieu-18`, { id: 'tt-281-2016-btc/dieu-4', trich: 'Mức thu phí' }, `${FROM}/dieu-5`], items, newArticles, FROM)
   assert.deepEqual(out.unresolved, [`${FROM}/dieu-18`])
   assert.deepEqual(out.legislation, [{ id: 'tt-281-2016-btc/dieu-4', trich: 'Mức thu phí' }, { id: `${TO}/dieu-3`, trich: QUOTE_24H }])
+})
+
+test('resultingLegislation is told the old law: with no lines at all, its citations are unresolved, not passed through', () => {
+  const out = resultingLegislation([`${FROM}/dieu-5`, 'tt-281-2016-btc/dieu-4'], [], newArticles, FROM)
+  assert.deepEqual(out, { legislation: [{ id: 'tt-281-2016-btc/dieu-4', trich: null }], dropped: [], unresolved: [`${FROM}/dieu-5`] })
+  assert.throws(() => resultingLegislation([], [], newArticles), TypeError)
 })

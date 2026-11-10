@@ -65,14 +65,17 @@ CREATE TABLE IF NOT EXISTS api.law_update_notes (
 );
 COMMENT ON TABLE api.law_update_notes IS 'Lời ghi chú thời hạn và lệ phí của từng thủ tục trong bản cập nhật, kèm kết quả kiểm số';
 
--- What the checker or the model proposed stays as it was, so the trail can always show what the reviewer changed.
+-- What the checker or the model proposed stays as it was, on the update and old article it was made for, so the trail
+-- can always show what the reviewer changed.
 CREATE OR REPLACE FUNCTION api.forbid_proposal_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  RAISE EXCEPTION 'proposal of api.law_update_items cannot change after insert';
+  RAISE EXCEPTION 'proposal, update_id and old_article of api.law_update_items cannot change after insert';
 END $$;
 DROP TRIGGER IF EXISTS proposal_fixed ON api.law_update_items;
 CREATE TRIGGER proposal_fixed BEFORE UPDATE ON api.law_update_items FOR EACH ROW
-  WHEN (OLD.proposal IS DISTINCT FROM NEW.proposal) EXECUTE FUNCTION api.forbid_proposal_change();
+  WHEN (OLD.proposal IS DISTINCT FROM NEW.proposal OR OLD.update_id IS DISTINCT FROM NEW.update_id
+        OR OLD.old_article IS DISTINCT FROM NEW.old_article)
+  EXECUTE FUNCTION api.forbid_proposal_change();
 REVOKE EXECUTE ON FUNCTION api.forbid_proposal_change() FROM PUBLIC;
 
 -- BFF-only, like api.service_readings: users never reach these through PostgREST, and rows are never deleted.
