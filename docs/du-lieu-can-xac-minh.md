@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # Dữ liệu pháp lý cần xác minh
 
-Danh sách các câu hỏi về dữ liệu pháp lý của VNeGov mà chỉ người có chuyên môn (Sở Tư pháp, cán bộ tư pháp - hộ tịch phường, xã) trả lời được. **Chưa có người có chuyên môn pháp lý rà dữ liệu này**, nên trên màn hình trình diễn dữ liệu vẫn mang nhãn «chưa có người rà». Không mục nào dưới đây đã được thẩm định.
+Danh sách các câu hỏi về dữ liệu pháp lý của VNeGov mà chỉ người có chuyên môn (Sở Tư pháp, cán bộ tư pháp - hộ tịch phường, xã) trả lời được. **Chưa có người có chuyên môn pháp lý rà dữ liệu này**, nên trên màn hình trình diễn dữ liệu vẫn mang nhãn «chưa có người rà». Mọi mục dưới đây đều chưa có người có chuyên môn rà.
 
 ## Cách dùng
 

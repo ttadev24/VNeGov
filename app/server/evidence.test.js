@@ -137,6 +137,50 @@ test('a law locator must name the same law and an article that exists, even with
   }), /whole of/)
 })
 
+test('a law locator is checked whatever document the source names', () => {
+  // The bypass a reviewer found: the scan of the 2026 law is not a stored law, so the quote went unchecked.
+  assert.throws(() => readEdited((d) => {
+    claim(d, 'luat-2026-hieu-luc').sources.push({ doc: 'luat-ho-tich-2026-ban-quet', locator: 'luat-ho-tich-2026/dieu-29', quote: 'Luật này có hiệu lực từ năm 2099.' })
+  }), (e) => e.message.includes('luat-2026-hieu-luc'))
+  // Even a verbatim quote must name the document that carries the stored text.
+  assert.throws(() => readEdited((d) => {
+    claim(d, 'luat-2026-hieu-luc').sources.push({ doc: 'luat-ho-tich-2026-ban-quet', locator: 'luat-ho-tich-2026/dieu-29', quote: null })
+  }), /must name the document luat-ho-tich-2026/)
+  assert.throws(() => readEdited((d) => {
+    claim(d, 'luat-2026-hieu-luc').sources.push({ doc: 'luat-ho-tich-2026-ban-quet', locator: 'luat-ho-tich-2026', quote: null })
+  }), /must name the document luat-ho-tich-2026/)
+  // A locator in the form of a law article must name a stored law.
+  assert.throws(() => readEdited((d) => {
+    claim(d, 'luat-2026-hieu-luc').sources.push({ doc: 'luat-ho-tich-2026-ban-quet', locator: 'nd-87-2020/dieu-5', quote: null })
+  }), /not a stored law/)
+  // An annex is checked like an article.
+  assert.throws(() => readEdited((d) => {
+    d.documents.push({ ...d.documents.find((x) => x.id === 'luat-ho-tich-2026'), id: 'nq-18-2026-hdnd-hcm' })
+    claim(d, 'luat-2026-hieu-luc').sources.push({ doc: 'nq-18-2026-hdnd-hcm', locator: 'nq-18-2026-hdnd-hcm/phu-luc', quote: 'Cấp bản sao trích lục: 99.000' })
+  }), /not a verbatim part of nq-18-2026-hdnd-hcm phu-luc/)
+})
+
+test('the deadline of 2.000635 is flagged as sources that disagree, with the new portal as a conflict', () => {
+  const c = real().claims.find((x) => x.subject === '2.000635' && x.field === 'deadline')
+  assert.equal(c.check, 'cac-nguon-lech-nhau')
+  assert.ok(c.conflicts.some((x) => x.doc === 'cong-dvc-moi-2000635' && x.value.includes('Không có thông tin')))
+})
+
+test('a claim can match the original only through documents with a text layer', () => {
+  // Luật Hộ tịch 2014: the official PDF is a scan, so its stored text cannot be checked against it.
+  assert.throws(() => readEdited((d) => {
+    const c = claim(d, 'luat-2026-hieu-luc')
+    c.sources.push({ doc: 'luat-ho-tich-2014', locator: 'luat-ho-tich-2014/dieu-5', quote: null })
+  }), /luat-2026-hieu-luc: .*luat-ho-tich-2014 has no checked text layer/)
+  assert.throws(() => readEdited((d) => { d.documents.find((x) => x.id === 'luat-ho-tich-2026').textLayer = null }), /no checked text layer/)
+})
+
+test('textLayer may be null when nobody checked the file, with the reason in the note', () => {
+  const portal = (d) => d.documents.find((x) => x.id === 'cong-dvc-cu-2000635')
+  assert.doesNotThrow(() => readEdited((d) => { portal(d).textLayer = null }))
+  assert.throws(() => readEdited((d) => { portal(d).textLayer = null; portal(d).note = '' }), /textLayer is unknown needs a note/)
+})
+
 test('a source or a verify point naming an unknown document is refused', () => {
   assert.throws(() => readEdited((d) => { d.claims[0].sources[0].doc = 'khong-co' }), /unknown document 'khong-co'/)
   assert.throws(() => readEdited((d) => { d.verify[0].sources.push('khong-co') }), /unknown document 'khong-co'/)

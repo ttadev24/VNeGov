@@ -10,7 +10,7 @@
         "date": "2025-12-25",
         "issuer": "Ủy ban nhân dân Thành phố Hồ Chí Minh",
         "url": "https://vpub.hochiminhcity.gov.vn/portal/pages/2026-1-7/Quyet-dinh-so-3424-QD-UBND-ngay-25-12-2025-cua-UBNq8s6cee5qfza.aspx",
-        "retrievedAt": "2026-11-09",
+        "retrievedAt": "2026-11-10",
         "sha256": "b145e4a96817c78f6583ce9d0bdeea625d224be078b3eb426219d69349790fdc"
       },
       "afterRestructure": true,
@@ -81,7 +81,7 @@
       ],
       "totalHours": 8,
       "computed": true,
-      "note": "Quy trình C.1, nhánh «Cấp xã» (quy trình này còn một nhánh «Sở Tư pháp», xem hcm-3424.json). Bước 1 đến Bước 6 cộng lại 8 giờ, văn bản không ghi số tổng nên đây là số ta cộng. Bước 7: «Theo Giấy hẹn», không tính vào tổng. sha256 là của gói .rar chứa các tệp Word đi kèm quyết định, không phải của một tệp PDF. curl không kèm User-Agent trình duyệt không vào được địa chỉ này (mã 000), có User-Agent trình duyệt thì trả 200 text/html; ngày đọc 2026-11-09."
+      "note": "Quy trình C.1, nhánh «Cấp xã» (quy trình này còn một nhánh «Sở Tư pháp», xem hcm-3424.json). Bước 1 đến Bước 6 cộng lại 8 giờ, văn bản không ghi số tổng nên đây là số ta cộng. Bước 7: «Theo Giấy hẹn», không tính vào tổng. sha256 là của gói .rar chứa các tệp Word đi kèm quyết định, không phải của một tệp PDF. curl không kèm User-Agent trình duyệt không vào được địa chỉ này (mã 000), có User-Agent trình duyệt thì trả 200 text/html; ngày đọc 2026-11-10."
     },
     {
       "id": "ha-noi",
@@ -375,7 +375,7 @@
         "date": "2025-05-13",
         "issuer": "Chủ tịch Ủy ban nhân dân thành phố Huế",
         "url": "https://hue.gov.vn/Portals/0/Uploads/VBPL/Nam2025/Thang5/00.00.H57-1367-QD-UBND-2025-PL4_signed.pdf",
-        "retrievedAt": "2026-11-09",
+        "retrievedAt": "2026-11-10",
         "sha256": "72b0f566772e94785baed743ee636100f2131891d251f183535b4fb89c6373a5"
       },
       "afterRestructure": false,
@@ -447,7 +447,7 @@
       "afterRestructure": null,
       "totalHours": null,
       "computed": false,
-      "note": "Không tìm thấy quy trình nội bộ hộ tịch cấp xã của Đồng Nai (tìm ngày 2026-11-09). QĐ 2151/QĐ-UBND ngày 24/6/2025 là bản quét 96 trang không có lớp chữ, chỉ xem được trang 1 và 2 (Điều 3 giao Sở Tư pháp xây dựng quy trình nội bộ, chưa thấy quy trình). QĐ 390/QĐ-UBND ngày 29/01/2026: bản tải được chỉ có 2 trang, không có phụ lục. QĐ 1232/QĐ-UBND ngày 09/9/2025 và QĐ 1292/QĐ-UBND ngày 14/9/2025 là quy trình nội bộ của ngành Tư pháp, chỉ có công chứng, đấu giá, hòa giải thương mại, luật sư, quản tài viên, trọng tài, tư vấn pháp luật, thừa phát lại, trợ giúp pháp lý, không có hộ tịch. Chưa có bằng chứng loại trừ văn bản chưa tìm thấy; không có số liệu để so, nên ta không điền số nào."
+      "note": "Không tìm thấy quy trình nội bộ hộ tịch cấp xã của Đồng Nai (tìm ngày 2026-11-10). QĐ 2151/QĐ-UBND ngày 24/6/2025 là bản quét 96 trang không có lớp chữ, chỉ xem được trang 1 và 2 (Điều 3 giao Sở Tư pháp xây dựng quy trình nội bộ, chưa thấy quy trình). QĐ 390/QĐ-UBND ngày 29/01/2026: bản tải được chỉ có 2 trang, không có phụ lục. QĐ 1232/QĐ-UBND ngày 09/9/2025 và QĐ 1292/QĐ-UBND ngày 14/9/2025 là quy trình nội bộ của ngành Tư pháp, chỉ có công chứng, đấu giá, hòa giải thương mại, luật sư, quản tài viên, trọng tài, tư vấn pháp luật, thừa phát lại, trợ giúp pháp lý, không có hộ tịch. Chưa có bằng chứng loại trừ văn bản chưa tìm thấy; không có số liệu để so, nên ta không điền số nào."
     }
   ]
 }

@@ -19,7 +19,7 @@
 // ============================================================================
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { readData } from './seed.js'
+import { articleId, readData } from './seed.js'
 import { normalizeQuote, readCrosswalk } from './crosswalk.js'
 import { readProvinces, readQtnb } from './qtnb.js'
 
@@ -30,7 +30,7 @@ export const CHECKS = ['khop-van-ban-goc', 'cac-nguon-lech-nhau', 'chua-doi-chie
 // The procedure the demo opens with: these fields are what the evidence table must be able to answer for.
 const REQUIRED = { '2.000635': ['name', 'deadline', 'fee', 'documents', 'legalBasis'] }
 const SHA256 = /^[0-9a-f]{64}$/
-const LAW_LOCATOR = /^([a-z0-9-]+)\/dieu-(\d+)$/
+const LAW_LOCATOR = /^([a-z0-9-]+)\/(?:dieu-(\d+)|phu-luc)$/
 
 const isText = (s) => typeof s === 'string' && s.trim() !== ''
 const isObject = (o) => o !== null && typeof o === 'object' && !Array.isArray(o)
@@ -51,26 +51,35 @@ function documentError(d) {
     return 'sha256 must be 64 lowercase hex digits, or null with the reason in the note'
   }
   if (d.sha256 === null && !d.note.trim()) return 'a document without sha256 needs a note saying why'
-  if (typeof d.textLayer !== 'boolean') return 'textLayer must be a boolean'
+  if (d.textLayer !== null && typeof d.textLayer !== 'boolean') return 'textLayer must be a boolean, or null when nobody checked'
+  if (d.textLayer === null && !d.note.trim()) return 'a document whose textLayer is unknown needs a note saying why'
   return null
 }
 
-// A source on a stored law points at one of its articles, so the quote can be checked; khoản and điểm go in the note.
-// Only a claim about the whole law (an absence, a count) points at the law itself, and then it quotes nothing.
+// The locator decides, not the document id: a locator in the form of a stored law's article is checked against that
+// article, and the source must name the document that carries the stored text, so no other document can carry an
+// unchecked quote. Khoản and điểm go in the note. Only a claim about the whole law (an absence, a count) points at the
+// law itself, and then it quotes nothing.
 function sourceError(s, docs, laws) {
   if (!isObject(s)) return 'a source must be an object'
   if (!docs.has(s.doc)) return `unknown document '${s.doc}'`
   if (!isText(s.locator)) return 'a source needs a locator'
   if (s.quote !== null && !isText(s.quote)) return 'quote must be a non-empty string or null'
-  const law = laws.get(s.doc)
-  if (!law) return null
-  if (s.locator === s.doc) return s.quote === null ? null : `a quote on the whole of ${s.doc} cannot be checked, point at one article`
   const m = LAW_LOCATOR.exec(s.locator)
-  if (!m || m[1] !== s.doc) return `locator '${s.locator}' of ${s.doc} must be '${s.doc}' or '${s.doc}/dieu-<n>'`
-  const article = law.articles.find((a) => a.number === Number(m[2]))
-  if (!article) return `${s.doc} has no Điều ${m[2]}`
+  const slug = m ? m[1] : [s.locator, s.doc].find((x) => laws.has(x))
+  if (slug === undefined) return null
+  const law = laws.get(slug)
+  if (!law) return `locator '${s.locator}' names ${slug}, which is not a stored law`
+  if (s.doc !== slug) return `locator '${s.locator}': the source must name the document ${slug}, which carries the stored text`
+  if (!m) {
+    if (s.locator !== slug) return `locator '${s.locator}' of ${slug} must be '${slug}', '${slug}/dieu-<n>' or '${slug}/phu-luc'`
+    return s.quote === null ? null : `a quote on the whole of ${slug} cannot be checked, point at one article`
+  }
+  const part = m[2] ? `Điều ${m[2]}` : 'phu-luc'
+  const article = law.articles.find((a) => articleId(slug, a) === s.locator)
+  if (!article) return `${slug} has no ${part}`
   if (s.quote !== null && !normalizeQuote(article.text).includes(normalizeQuote(s.quote))) {
-    return `quote is not a verbatim part of ${s.doc} Điều ${m[2]}`
+    return `quote is not a verbatim part of ${slug} ${part}`
   }
   return null
 }
@@ -90,6 +99,9 @@ function claimError(c, docs, laws) {
     if (!docs.has(x.doc)) return `unknown document '${x.doc}'`
   }
   if (c.conflicts.length && c.check === 'khop-van-ban-goc') return 'a claim with conflicts cannot be khop-van-ban-goc'
+  // A scan, or a file nobody opened in M06, cannot show that a quote matches the original.
+  const blind = c.check === 'khop-van-ban-goc' && c.sources.find((s) => docs.get(s.doc).textLayer !== true)
+  if (blind) return `${blind.doc} has no checked text layer, so a claim resting on it cannot be khop-van-ban-goc`
   if (c.check !== 'khop-van-ban-goc' && !c.note.trim()) return `a claim at ${c.check} needs a note saying why`
   return null
 }
@@ -144,7 +156,7 @@ export function readEvidence({ dir = EVIDENCE_DIR, laws, qtnb }) {
   const bySlug = new Map(laws.map((l) => [l.slug, l]))
   const seen = new Set()
   eachWithId(data.documents, 'document', seen, documentError)
-  const docs = new Set(data.documents.map((d) => d.id))
+  const docs = new Map(data.documents.map((d) => [d.id, d]))
   eachWithId(data.claims, 'claim', seen, (c) => claimError(c, docs, bySlug) ?? (c.field === 'internalProcess' ? processError(c, qtnb) : null))
   for (const [subject, fields] of Object.entries(REQUIRED)) {
     for (const field of fields) {

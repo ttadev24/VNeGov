@@ -63,8 +63,8 @@
       "url": "https://congbao.chinhphu.vn/van-ban/nghi-dinh-so-104-2022-nd-cp-38392.htm",
       "retrievedAt": "2026-11-04",
       "sha256": null,
-      "textLayer": true,
-      "note": "M06 không tải lại tệp nên không có sha256. Điều 14 trong kho được chép ở đợt trước từ Công báo số 965+966/2022 (app/data/README.md), kiểm ngày 04/11/2026; việc bản Công báo có lớp chữ là theo ghi chép đó, chưa kiểm lại."
+      "textLayer": null,
+      "note": "M06 không tải lại tệp, nên không có sha256 và không biết tệp có lớp chữ hay không (textLayer null). Điều 14 trong kho được chép ở đợt trước từ Công báo số 965+966/2022 (app/data/README.md), kiểm ngày 04/11/2026."
     },
     {
       "id": "tt-04-2020-btp",
@@ -74,8 +74,8 @@
       "url": "https://congbao.chinhphu.vn/van-ban/thong-tu-so-04-2020-tt-btp-31590.htm",
       "retrievedAt": "2026-11-04",
       "sha256": null,
-      "textLayer": true,
-      "note": "M06 không tải lại tệp nên không có sha256. Điều 2 trong kho được chép ở đợt trước từ Công báo số 679+680/2020 (app/data/README.md), kiểm ngày 04/11/2026; việc bản Công báo có lớp chữ là theo ghi chép đó, chưa kiểm lại."
+      "textLayer": null,
+      "note": "M06 không tải lại tệp, nên không có sha256 và không biết tệp có lớp chữ hay không (textLayer null). Điều 2 trong kho được chép ở đợt trước từ Công báo số 679+680/2020 (app/data/README.md), kiểm ngày 04/11/2026."
     },
     {
       "id": "qd-85-btp-2025",
@@ -149,10 +149,10 @@
       "number": "3424/QĐ-UBND",
       "issuer": "Ủy ban nhân dân Thành phố Hồ Chí Minh",
       "url": "https://vpub.hochiminhcity.gov.vn/portal/pages/2026-1-7/Quyet-dinh-so-3424-QD-UBND-ngay-25-12-2025-cua-UBNq8s6cee5qfza.aspx",
-      "retrievedAt": "2026-11-09",
+      "retrievedAt": "2026-11-10",
       "sha256": "b145e4a96817c78f6583ce9d0bdeea625d224be078b3eb426219d69349790fdc",
       "textLayer": true,
-      "note": "Ngày 25/12/2025. Trang tin đăng quyết định trên cổng Văn phòng UBND Thành phố, nơi Điều 1 của quyết định ghi sẽ đăng. sha256 là của gói .rar đính kèm (PDF quyết định có ký số và 201 tệp Word quy trình). Các tệp Word ghi «Ban hành kèm theo Quyết định số   /QĐ-UBND ngày   tháng   năm 2025»: không số, không ngày, không có chữ ký số riêng; chỉ PDF quyết định là ký số. curl cần User-Agent trình duyệt mới vào được địa chỉ này. Ngày đọc giữ như app/data/qtnb/hcm-3424.json."
+      "note": "Ngày 25/12/2025. Trang tin đăng quyết định trên cổng Văn phòng UBND Thành phố, nơi Điều 1 của quyết định ghi sẽ đăng. sha256 là của gói .rar đính kèm; gói chứa PDF quyết định có ký số và 201 tệp Word quy trình, và textLayer nói về các tệp đó (đều trích được chữ, không phải bản quét). Các tệp Word ghi «Ban hành kèm theo Quyết định số   /QĐ-UBND ngày   tháng   năm 2025»: không số, không ngày, không có chữ ký số riêng; chỉ PDF quyết định là ký số. curl cần User-Agent trình duyệt mới vào được địa chỉ này. Ngày đọc giữ như app/data/qtnb/hcm-3424.json."
     },
     {
       "id": "vpub-danh-sach-qtnb",
@@ -248,9 +248,11 @@
         { "doc": "luat-ho-tich-2014", "locator": "luat-ho-tich-2014/dieu-5", "quote": "Đối với những việc hộ tịch mà Luật này không quy định thời hạn giải quyết thì được giải quyết ngay trong ngày; trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo." },
         { "doc": "cong-dvc-cu-2000635", "locator": "Cách thức thực hiện, Thời hạn giải quyết (cả ba hình thức nộp)", "quote": "Ngay trong ngày tiếp nhận hồ sơ; trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo." }
       ],
-      "conflicts": [],
-      "check": "khop-van-ban-goc",
-      "note": "Câu của QĐ 85 trùng từng chữ với câu của Cổng cũ. Luật Hộ tịch 2014 Điều 5 khoản 3 là quy tắc chung cho việc hộ tịch mà Luật không quy định thời hạn. Giới hạn: Điều 63, 64 của Luật 2014 (riêng về bản sao trích lục) không có trong kho vì bản PDF chính thức là ảnh quét; QĐ 85 cũ hơn QĐ 163/QĐ-BTP. Cổng mới ghi «Không có thông tin» ở cột thời gian và có trường hợp 2.000635.01 tính 15 ngày làm việc chưa rõ nghĩa, nên không được tính là nguồn đồng ý (xem cong-cu-va-cong-moi). QĐ 3424 của TP.HCM ghi cùng câu nhưng thiếu chữ «ngày» («trong làm việc tiếp theo»). Quy tắc này chỉ đứng tới hết 28/02/2027: Luật Hộ tịch 2026 bỏ quy tắc 15 giờ (luat-2026-thoi-han-mac-dinh)."
+      "conflicts": [
+        { "doc": "cong-dvc-moi-2000635", "value": "Cột thời gian ghi «Không có thông tin» ở cả ba hình thức nộp; dữ liệu trang gọi có trường hợp 2.000635.01 tính 15 ngày làm việc, chưa rõ nghĩa" }
+      ],
+      "check": "cac-nguon-lech-nhau",
+      "note": "Dữ liệu dùng câu của QĐ 85, trùng từng chữ với câu của Cổng cũ. Các nguồn lệch nhau: Cổng mới không ghi thời hạn, và quyết định công bố hiện hành mà Cổng cũ ghi (163/QĐ-BTP) chưa đọc được, nên chưa biết QĐ 85 (ngày 14/01/2025) còn đúng hay không (qd-163-btp, cong-cu-va-cong-moi). Bản QĐ 85 đã lưu là bản đăng lại trên trang của tỉnh Quảng Ninh, và pdfsig báo «Digest Mismatch» ở cả hai chữ ký (chu-ky-so-pdf). Luật Hộ tịch 2014 Điều 5 khoản 3 là quy tắc chung cho việc hộ tịch mà Luật không quy định thời hạn; máy so đoạn trích với văn bản trong kho, nhưng văn bản đó chưa đối chiếu lại được với một tệp chính thức có lớp chữ (bản PDF trên chinhphu.vn là ảnh quét), và Điều 63, 64 (riêng về bản sao trích lục) không có trong kho. QĐ 3424 của TP.HCM ghi cùng câu nhưng thiếu chữ «ngày» («trong làm việc tiếp theo»). Quy tắc này chỉ đứng tới hết 28/02/2027: Luật Hộ tịch 2026 bỏ quy tắc 15 giờ (luat-2026-thoi-han-mac-dinh)."
     },
     {
       "id": "2000635-fee",
@@ -390,8 +392,8 @@
         { "doc": "luat-ho-tich-2014", "locator": "luat-ho-tich-2014/dieu-5", "quote": "Đối với những việc hộ tịch mà Luật này không quy định thời hạn giải quyết thì được giải quyết ngay trong ngày; trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo." }
       ],
       "conflicts": [],
-      "check": "khop-van-ban-goc",
-      "note": "Điều 3 khoản 3 Luật 2026 và Điều 5 khoản 3 Luật 2014. Điều 3 khoản 3 chỉ nói «đăng ký hộ tịch»; nó có áp dụng cho cấp bản sao (2.000635) hay không là điểm cần xác minh (thoi-han-ban-sao-2026), nên dữ liệu 2.000635 chưa đổi thời hạn."
+      "check": "chua-doi-chieu-duoc",
+      "note": "Điều 3 khoản 3 Luật 2026 khớp bản Công báo. Phía Luật 2014 (Điều 5 khoản 3) chỉ được máy so với văn bản trong kho; văn bản đó chưa đối chiếu lại được với một tệp chính thức có lớp chữ (bản PDF trên chinhphu.vn là ảnh quét), nên cả khẳng định để mức chưa đối chiếu được. Điều 3 khoản 3 chỉ nói «đăng ký hộ tịch»; nó có áp dụng cho cấp bản sao (2.000635) hay không là điểm cần xác minh (thoi-han-ban-sao-2026), nên dữ liệu 2.000635 chưa đổi thời hạn."
     },
     {
       "id": "luat-2026-ban-sao",
@@ -421,7 +423,7 @@
       "id": "tt-281-muc-phi",
       "subject": "tt-281-2016-btc",
       "field": "feeRow",
-      "value": "Phí khai thác, sử dụng thông tin trong cơ sở dữ liệu hộ tịch: 8.000 đồng/bản sao trích lục/ sự kiện hộ tịch đã đăng ký",
+      "value": "Bản gốc 2016, Điều 4 mục 4: Phí khai thác, sử dụng thông tin trong cơ sở dữ liệu hộ tịch: 8.000 đồng/bản sao trích lục/ sự kiện hộ tịch đã đăng ký",
       "sources": [
         { "doc": "tt-281-2016-btc", "locator": "tt-281-2016-btc/dieu-4", "quote": "Phí khai thác, sử dụng thông tin trong cơ sở dữ liệu hộ tịch: 8.000 đồng/bản sao trích lục/ sự kiện hộ tịch đã đăng ký" }
       ],
@@ -433,14 +435,14 @@
       "id": "tt-281-mien",
       "subject": "tt-281-2016-btc",
       "field": "exemptions",
-      "value": "Điều 5 miễn lệ phí quốc tịch và phí xác nhận có quốc tịch Việt Nam, là người gốc Việt Nam cho một số nhóm; không nhắc phí khai thác thông tin hộ tịch",
+      "value": "Bản gốc 2016: Điều 5 miễn lệ phí quốc tịch và phí xác nhận có quốc tịch Việt Nam, là người gốc Việt Nam cho một số nhóm; không nhắc phí khai thác thông tin hộ tịch",
       "sources": [
         { "doc": "tt-281-2016-btc", "locator": "tt-281-2016-btc/dieu-5", "quote": "Các trường hợp sau đây được miễn lệ phí xin nhập quốc tịch Việt Nam, xin trở lại quốc tịch Việt Nam:" },
         { "doc": "tt-281-2016-btc", "locator": "tt-281-2016-btc/dieu-5", "quote": "được miễn phí xác nhận có quốc tịch Việt Nam, xác nhận là người gốc Việt Nam." }
       ],
       "conflicts": [],
       "check": "khop-van-ban-goc",
-      "note": "Khẳng định về sự vắng mặt: Điều 5 (bản gốc trong kho) có hai khoản, không khoản nào nhắc phí khai thác thông tin hộ tịch hay gia đình có công với cách mạng, hộ nghèo, người khuyết tật."
+      "note": "Khẳng định về sự vắng mặt: Điều 5 (bản gốc trong kho) có hai khoản, không khoản nào nhắc phí khai thác thông tin hộ tịch hay gia đình có công với cách mạng, hộ nghèo, người khuyết tật. Đoạn trích lấy từ lớp chữ của tệp PDF Công báo mà chữ ký số không xác thực được (chu-ky-so-pdf); việc Thông tư có bị sửa sau này hay không chưa kiểm (tt-281-sua-doi-2022)."
     },
     {
       "id": "tt-85-ban-sao",
@@ -452,7 +454,7 @@
       ],
       "conflicts": [],
       "check": "khop-van-ban-goc",
-      "note": "Điều 5 khoản 2 điểm c, khớp nguyên văn bản gốc trên Công báo số 01+02/2020. Bản đang hiệu lực sau TT 106/2021/TT-BTC chưa đối chiếu (thong-tu-106-2021)."
+      "note": "Điều 5 khoản 2 điểm c, khớp nguyên văn bản gốc trên Công báo số 01+02/2020. Bản đang hiệu lực sau TT 106/2021/TT-BTC chưa đối chiếu (thong-tu-106-2021). Đoạn trích lấy từ lớp chữ của tệp PDF Công báo mà chữ ký số không xác thực được (chu-ky-so-pdf)."
     }
   ],
   "verify": [
