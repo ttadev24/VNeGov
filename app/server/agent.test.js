@@ -97,3 +97,15 @@ test('LLM_REASONING_EFFORT is sent when set and left out otherwise', async (t) =
   await agent.chat([{ role: 'user', content: 'x' }])
   assert.deepEqual(bodies.map((b) => b.reasoning_effort), [undefined, 'none'])
 })
+
+test('chat sends temperature 0.2 and no seed by default, and the sampling options a caller gives', async (t) => {
+  const bodies = []
+  t.mock.method(globalThis, 'fetch', async (_url, opts) => {
+    bodies.push(JSON.parse(opts.body))
+    return new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }))
+  })
+  await agent.chat([{ role: 'user', content: 'x' }], [])
+  await agent.chat([{ role: 'user', content: 'x' }], [], { temperature: 0, seed: 7, signal: AbortSignal.timeout(1000) })
+  assert.deepEqual(bodies.map((b) => [b.temperature, b.seed]), [[0.2, undefined], [0, 7]])
+  assert.equal(bodies[1].signal, undefined)
+})

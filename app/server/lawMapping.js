@@ -33,6 +33,8 @@ const STOP_WORDS = new Set(['của', 'các', 'cho', 'với', 'này', 'được',
 export const MAX_PROMPT = 11000
 const MAX_QUOTE = 1500
 const MAX_NOTE = 500
+// Greedy decoding: the same article and law text give the same proposal on every run, so a measure can be repeated.
+const SAMPLING = { temperature: 0, seed: 1 }
 export const MODEL = process.env.LLM_MODEL ?? 'qwen3:4b-instruct'
 
 export const SYSTEM = `Bạn đối chiếu một điều của luật cũ với luật mới thay thế nó, để cán bộ biết quy định cũ nay nằm ở điều nào của luật mới.
@@ -127,14 +129,14 @@ function userMessage(oldArticle, newArticles, listed) {
 // shortcut: an abort ends the wait, not the request, which keeps its LLM queue slot up to the 60 s of agent.js; pass the
 // signal into agent.js's fetch when aborted lines are seen holding the queue.
 async function ask(chat, messages, signal) {
-  if (!signal) return chat(messages, [TOOL])
+  if (!signal) return chat(messages, [TOOL], SAMPLING)
   signal.throwIfAborted()
   let onAbort
   const aborted = new Promise((resolve, reject) => {
     onAbort = () => reject(signal.reason)
     signal.addEventListener('abort', onAbort, { once: true })
   })
-  const answer = Promise.resolve().then(() => chat(messages, [TOOL], { signal }))
+  const answer = Promise.resolve().then(() => chat(messages, [TOOL], { ...SAMPLING, signal }))
   try {
     return await Promise.race([answer, aborted])
   } finally {
@@ -180,7 +182,7 @@ function validArgs(raw) {
  * @param {object} input
  * @param {{id: string, number: number, title: string, text: string}} input.oldArticle
  * @param {{id: string, number: number, title: string, text: string}[]} input.newArticles every article of the new law
- * @param {(messages: object[], tools: object[], options?: {signal?: AbortSignal}) => Promise<object>} [input.chat]
+ * @param {(messages: object[], tools: object[], options?: {temperature?: number, seed?: number, signal?: AbortSignal}) => Promise<object>} [input.chat]
  * @param {AbortSignal} [input.signal] stops the wait (the queue keeps its own timeout)
  * @param {string} [input.model] the model name recorded on the line; default LLM_MODEL as agent.js reads it
  * @param {() => number} [input.now] milliseconds clock for `seconds`

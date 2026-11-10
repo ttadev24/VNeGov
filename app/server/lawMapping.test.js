@@ -76,6 +76,15 @@ test('a correct mapping keeps the article and both checked quotes', async () => 
   assert.deepEqual(sent[0].tools, [TOOL])
 })
 
+test('the call asks for greedy decoding with a fixed seed, with or without a signal', async () => {
+  for (const signal of [undefined, new AbortController().signal]) {
+    const { sent } = await run(answer(call(good)), { signal })
+    assert.equal(sent[0].options.temperature, 0)
+    assert.ok(Number.isInteger(sent[0].options.seed))
+    assert.equal(sent[0].options.signal, signal)
+  }
+})
+
 test('the tool schema bounds the answer', () => {
   const props = TOOL.function.parameters.properties
   assert.equal(TOOL.function.name, 'ghep')
