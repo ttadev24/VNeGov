@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # M11: lột xác giao diện VNeGov
 
-Ngày 2026-11-10. Thuộc M11 Giao diện theo DESIGN.md. Chuẩn giao diện mới nằm ở [DESIGN.md](../../DESIGN.md) (viết lại cùng ngày). Lý do chọn thư viện nằm ở [ADR 0020](../adr/0020-giao-dien-moi.md). Mockup đã duyệt (ba màn: Tổng quan, Xưởng lúc xuất bản, Kiểm giấy ký số) là Artifact riêng tư https://claude.ai/artifact/5ZS92iC183fGU2vbxxag8k; PR 1 chép tệp HTML của nó vào `docs/design/mockup/giao-dien-moi.html` để người không mở được link vẫn xem được. Mockup v2 (bốn điểm nhấn của D24–D30, có chuyển động) được duyệt cùng ngày: https://claude.ai/artifact/C2NNdfduhdbGLiPxoSoL8U, bản chép ở `docs/design/mockup/diem-nhan.html`.
+Ngày 2026-11-10. Thuộc M11 Giao diện theo DESIGN.md. Chuẩn giao diện mới nằm ở [DESIGN.md](../../DESIGN.md) (viết lại cùng ngày). Lý do chọn thư viện nằm ở [ADR 0020](../adr/0020-giao-dien-moi.md). Mockup đã duyệt (ba màn: Tổng quan, Xưởng lúc xuất bản, Kiểm giấy ký số) là Artifact riêng tư https://claude.ai/artifact/5ZS92iC183fGU2vbxxag8k; PR 1 chép tệp HTML của nó vào `docs/design/mockup/giao-dien-moi.html` để người không mở được link vẫn xem được. Mockup v3 (cổng ở trang `/` và các điểm nhấn của D24–D34, có chuyển động) được duyệt cùng ngày: https://claude.ai/artifact/C2NNdfduhdbGLiPxoSoL8U, bản chép ở `docs/design/mockup/diem-nhan.html`.
 
 ## 1. Vì sao làm lại
 
@@ -45,7 +45,7 @@ Giám khảo xem repo và link demo ngày 7–9/12, rồi xem trên máy chiếu
 
 **Không làm**
 
-- Không đổi API, dữ liệu hay luồng nghiệp vụ, trừ một tuyến đọc mới `/public/instance` (D18) và dấu trích dẫn của trợ lý (D30, làm ở lát riêng). Logic ở `app/web/lib/*` và test của nó giữ nguyên; chỉ thay lớp trình bày.
+- Không đổi API, dữ liệu hay luồng nghiệp vụ, trừ hai tuyến đọc mới `/public/instance` (D18) và `/public/status` (D34), và dấu trích dẫn của trợ lý (D30); D30 và D34 làm ở lát riêng. Logic ở `app/web/lib/*` và test của nó giữ nguyên; chỉ thay lớp trình bày.
 - Không làm chế độ tối trong M11. Token đã sẵn để bật sau (DESIGN.md mục 8).
 - Không làm Bảng điều hành (M10) hay trang MCP (M09); DESIGN.md chỉ để sẵn mẫu trang cho chúng.
 
@@ -59,7 +59,7 @@ Giám khảo xem repo và link demo ngày 7–9/12, rồi xem trên máy chiếu
 
 ## 3. Quyết định
 
-D1–D9 do người dùng chốt trong buổi động não ngày 2026-11-10. D10–D23 là quyết định của người viết thiết kế; người dùng có thể bác. D24–D30 do người dùng chốt trong buổi thứ hai cùng ngày, sau khi xem PR 1; phần ghi "người viết" trong đó là quyết định của người viết.
+D1–D9 do người dùng chốt trong buổi động não ngày 2026-11-10. D10–D23 là quyết định của người viết thiết kế; người dùng có thể bác. D24–D34 do người dùng chốt trong buổi thứ hai cùng ngày, sau khi xem PR 1; phần ghi "người viết" trong đó là quyết định của người viết.
 
 | # | Câu hỏi | Quyết định | Vì sao / chi phí nếu sai |
 |---|---|---|---|
@@ -92,6 +92,10 @@ D1–D9 do người dùng chốt trong buổi động não ngày 2026-11-10. D10
 | D28 | Bề mặt tối | `--stage-*` là ngôn ngữ của chữ ký số: khung xuất bản, thẻ kết quả `/v`, panel đăng nhập Keycloak. Dải Tổng quan vẫn sáng. Không phải chế độ tối | Người xem học được "tối là đã ký"; trang đầu không nặng |
 | D29 | Trích dẫn ở Hỏi đáp | Số `[n]` sau câu; rê chuột hoặc focus thì thẻ nguồn và câu được trích cùng sáng; bấm thì tới thẻ. Câu trả lời không có dấu vẫn có thẻ đánh số | Giám khảo thấy câu nào dựa vào điều nào |
 | D30 | Dấu trích dẫn của trợ lý | Đổi API trợ lý ở một lát backend riêng ngoài bảy PR: LLM chèn `[n]` theo thứ tự `citations`, máy chủ bỏ mọi dấu không khớp nguồn đã lấy; chạy lại `eval-assistant.sh`. Giao diện D29 chạy được trước khi lát này xong | Không trộn thay đổi hành vi AI vào PR giao diện |
+| D31 | Trang `/` là cổng | Trang `/` vừa là Tổng quan vừa là cổng vào mọi ứng dụng: hero, dải hành trình (D25), bento ứng dụng (D33), trạng thái hệ thống (D34). Khối số liệu riêng bị bỏ, số liệu nằm trong các ô. Ý tưởng "một cổng vào" học từ một đội dự thi khác; không chép giao diện hay nội dung của họ | Một trang vừa kể chuyện vừa dẫn tới mọi thứ |
+| D32 | Ai thấy gì | Mọi ô hiện cho mọi người, kể cả chưa đăng nhập, mỗi ô có chip vai; ô cần vai thì đi qua đăng nhập. Nhóm kỹ thuật chỉ có liên kết công khai (danh mục đã ký, GitHub, tài liệu, Keycloak); không có OpenBao, Flowable, cơ sở dữ liệu, kho tệp | Giám khảo thấy đủ hệ thống mà không phải có tài khoản; không mở thêm cổng hạ tầng |
+| D33 | Bố cục ứng dụng | Bento ba hàng theo vai (Người dân; Cán bộ xã, Sở và Bộ; Minh bạch và kỹ thuật); ô chính của hàng to hơn; mỗi ô mang một số liệu thật hoặc nội dung sống (ô Hỏi đáp gõ được, ô Xưởng liệt kê ba gói mới nhất) | Khác hẳn lưới thẻ bằng nhau; mỗi ô chứng minh chức năng có thật |
+| D34 | Trạng thái hệ thống | Tuyến công khai mới `GET /public/status`: máy chủ app hỏi từng dịch vụ nội bộ (hạn 2 giây, giữ kết quả 30 giây, giới hạn tần suất như các tuyến `/public`) và đọc trạng thái các nguồn liên thông đã bật từ `sources.js`; chỉ trả tên, `up`/`off`/`down`, giờ đọc danh mục và chữ ký hợp lệ, không trả địa chỉ, phiên bản hay lỗi. Dịch vụ tùy chọn đã tắt là `off` ("Không bật"), không tô đỏ. Làm ở lát backend riêng `feat/trang-thai-he-thong`; cách đọc nguồn liên thông là quyết định của người viết | Hệ thống thật đang chạy là bằng chứng mạnh; không lộ thông tin hạ tầng |
 | D17 | Thứ tự làm | Bảy PR theo mục 6; PR nền làm trước, các màn sau đó; mỗi PR qua CI | Mỗi PR nhỏ đủ để duyệt; demo chạy được giữa chừng |
 
 ## 4. Ngôn ngữ thiết kế
@@ -106,7 +110,7 @@ Chuyển động cụ thể ở DESIGN.md mục 7. Mỗi khoảnh khắc chạy 
 
 1. **Chuỗi tin cậy ký số.** Trang `/v` và mọi nơi ký gói hoặc ký giấy, trên bề mặt tối (D28): con dấu đóng xuống, rồi chuỗi Gốc VNeGov (mô phỏng) → CA tỉnh (mô phỏng) → người ký xanh lần lượt; hai chữ ký PAdES, sha256 bằng mono, ghi chú rằng gốc là mô phỏng. Giấy không hợp lệ thì không có con dấu: dấu chéo và lý do bằng chữ.
 2. **Xuất bản thì cả tỉnh nhận** (D6 gọi là "cả nước nhận"; trên màn hình chỉ có xã, phường của instance đang xuất bản). Ở Xưởng, trong khung sân khấu (D27): bốn bước đóng gói, ký số, đăng danh mục, xã phường nhận sáng lần lượt; bản đồ chấm của mọi xã, phường sáng lan từ tâm; bộ đếm chạy theo; sau cùng là câu nói thẳng của D19 về các instance liên thông.
-3. **Đường đi của gói ở Tổng quan.** Dải hành trình ngang của gói mới nhất (D25, D26): Nguồn quốc gia → Xưởng của Sở → Ký số (con dấu) → Kho → bản đồ chấm và số xã, phường của instance đang mở, cùng dòng "tỉnh khác cài được qua liên thông", sáng lần lượt khi mở trang.
+3. **Đường đi của gói ở cổng `/`.** Dải hành trình ngang của gói mới nhất (D25, D26): Nguồn quốc gia → Xưởng của Sở → Ký số (con dấu) → Kho → bản đồ chấm và số xã, phường của instance đang mở, cùng dòng "tỉnh khác cài được qua liên thông", sáng lần lượt khi mở trang.
 4. **Hỏi đáp toàn cảnh.** Hội thoại chiếm cả màn, nhân vật 3D ở cột dính bên phải từ 1024px, ô hỏi ghim dưới cùng, mỗi trích dẫn là một thẻ nguồn đánh số có điều luật và đoạn trích, nối sáng với số `[n]` trong câu (D29), bấm mở điều luật.
 
 ## 6. Thứ tự làm (mỗi dòng một PR)
@@ -114,14 +118,14 @@ Chuyển động cụ thể ở DESIGN.md mục 7. Mỗi khoảnh khắc chạy 
 | PR | Nhánh | Nội dung |
 |---|---|---|
 | 1 | `feat/giao-dien-nen` | `/public/instance` (D18); `tokens.css` và thứ tự `@layer`; cài JetBrains Mono, Phosphor, Radix; gỡ Fraunces; `components/ui/*`; Shell mới (sidebar, thanh đỉnh, nhãn instance, thanh dưới, ngăn trượt); COPYRIGHT.md, phần Giấy phép trong README, CHANGELOG |
-| 2 | `feat/trang-tong-quan` | Trang `/` mới với dải hành trình (D25, D26); chuyển Hỏi đáp sang `/hoi-dap`; chuyển hướng `/?cao-tuoi=1`; sửa mọi liên kết, README, `docs/` |
+| 2 | `feat/trang-tong-quan` | Trang `/` thành cổng (D31–D33) với dải hành trình (D25, D26) và phần trạng thái (D34); chuyển Hỏi đáp sang `/hoi-dap`; chuyển hướng `/?cao-tuoi=1`; sửa mọi liên kết, README, `docs/` |
 | 3 | `feat/giao-dien-nguoi-dan` | Hỏi đáp toàn cảnh với trích dẫn nối sáng (D29), Thủ tục, Hồ sơ của tôi, chế độ người cao tuổi, thanh hỗ trợ |
 | 4 | `feat/giao-dien-can-bo` | Hàng đợi `/can-bo` |
 | 5 | `feat/giao-dien-xuong-kho` | Xưởng `/thiet-ke` (gồm Đọc từ tài liệu, khung sân khấu xuất bản D27) và Kho `/kho` |
 | 6 | `feat/giao-dien-minh-bach` | `/nguon`, `/do-thi`, `/id`, `/v` (chuỗi tin cậy trên bề mặt tối D28) và theme Keycloak (panel bề mặt tối) |
 | 7 | `chore/giao-dien-ra-soat` | Rà a11y, 390px, giảm chuyển động; xoá CSS chết khỏi `globals.css`; ảnh chụp màn hình mới trong README |
 
-Lát backend D30 (`feat/tro-ly-danh-dau-trich-dan`) làm song song, độc lập với bảy PR.
+Hai lát backend làm song song, độc lập với bảy PR: D30 (`feat/tro-ly-danh-dau-trich-dan`) và D34 (`feat/trang-thai-he-thong`, nên xong trước PR 2; nếu chưa xong thì PR 2 hiện câu "Chưa đọc được trạng thái hệ thống.").
 
 Trong lúc các PR 2–6 chưa xong, màn chưa làm vẫn dùng CSS cũ đặt trong `@layer legacy` (D22), nên không vỡ; PR 7 xoá lớp này.
 

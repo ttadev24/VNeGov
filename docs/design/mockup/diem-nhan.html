@@ -159,6 +159,67 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .stat b { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .stat span { font-size: 13px; color: var(--ink-700); }
 
+/* ================= Portal: apps bento + live status ================= */
+.h-sec { font-size: 22px; font-weight: 700; }
+.apps { display: grid; gap: 20px; }
+.app-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 20px; align-items: start; }
+.app-row + .app-row { border-top: 1px solid var(--border); padding-top: 20px; }
+.row-label { font-size: 15px; font-weight: 600; color: var(--ink-700); padding-top: 4px; }
+.bento { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.span-2 { grid-column: span 2; }
+.rows-2 { grid-row: span 2; }
+.tile { position: relative; display: grid; gap: 8px; align-content: start; padding: 18px; min-width: 0; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow-1); text-decoration: none; transition: border-color .15s var(--ease), transform .15s var(--ease), box-shadow .15s var(--ease); }
+a.tile:hover, .tile:has(a.tile-name:hover) { border-color: var(--border-strong); transform: translateY(-1px); box-shadow: var(--shadow-2); }
+.tile-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.tile-ico { width: 40px; height: 40px; border-radius: var(--radius-sm); background: var(--muted); color: var(--ink-700); display: grid; place-items: center; }
+.tile-name { font-size: 16px; font-weight: 600; color: var(--ink-900); text-decoration: none; }
+a.tile-name::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.tile-sub { font-size: 13.5px; color: var(--muted-foreground); }
+.tile-fig { font-size: 13.5px; color: var(--ink-700); }
+.tile-fig b { font-size: 28px; font-weight: 700; letter-spacing: -0.03em; color: var(--ink-900); margin-right: 4px; }
+.tile-note { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; color: var(--ink-700); margin-top: auto; }
+.tile-note svg.i { width: 15px; height: 15px; }
+.tile-note.warn { color: var(--warning-800); background: var(--warning-50); border-radius: var(--radius-sm); padding: 6px 10px; }
+.tile-ask { background: linear-gradient(var(--card), var(--card)) padding-box; border-color: var(--border-strong); }
+.ask-mini { position: relative; z-index: 1; bottom: auto; box-shadow: none; margin-top: 6px; }
+.tile-ws .recent { list-style: none; margin: 8px 0 0; padding: 0; display: grid; }
+.recent li { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 0; font-size: 13.5px; }
+.recent li + li { border-top: 1px dashed var(--border); }
+.recent .mono { color: var(--ink-700); }
+.tile-links ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.tile-links a { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; font-size: 13.5px; text-decoration: none; color: var(--ink-800); }
+.tile-links a:hover span:first-child { text-decoration: underline; }
+.tile-links li + li a { border-top: 1px dashed var(--border); }
+.tile-links .mono { color: var(--ink-500); }
+.status { display: grid; gap: 14px; }
+.status-head { display: flex; align-items: baseline; gap: 8px 16px; flex-wrap: wrap; }
+.status-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; }
+.status-card { padding: 18px; display: grid; gap: 12px; align-content: start; }
+.status-card h3 { font-size: 15px; font-weight: 600; }
+.svc { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+.svc li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; font-size: 14px; border-bottom: 1px dashed var(--border); }
+.st { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.st svg.i { width: 15px; height: 15px; }
+.st.ok { color: var(--success-700); }
+.st.off { color: var(--ink-500); }
+.st.down { color: var(--brand-600); }
+.peers { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.peers li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.peers strong { display: block; font-size: 14px; }
+.peers div span { font-size: 12.5px; color: var(--muted-foreground); }
+@media (prefers-reduced-motion: no-preference) { .app-row .tile { animation: reveal .45s var(--ease) both; } .app-row .tile:nth-child(2) { animation-delay: 40ms; } .app-row .tile:nth-child(3) { animation-delay: 80ms; } .app-row .tile:nth-child(4) { animation-delay: 120ms; } }
+@media (max-width: 1023px) {
+  .app-row { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rows-2 { grid-row: auto; }
+  .status-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 719px) {
+  .bento { grid-template-columns: minmax(0, 1fr); }
+  .span-2 { grid-column: auto; }
+  .svc { grid-template-columns: minmax(0, 1fr); }
+}
+
 @keyframes stamp { 0% { opacity: 0; transform: scale(1.6) rotate(-14deg); } 60% { opacity: 1; transform: scale(.94) rotate(-5deg); } to { transform: scale(1) rotate(-6deg); } }
 @keyframes reveal { from { opacity: 0; transform: translateY(8px); } }
 @keyframes settle { from { opacity: 0; filter: blur(6px); } }
@@ -321,9 +382,9 @@ dialog.stage[open] { animation: reveal .45s var(--ease); }
 </svg>
 
 <div class="mock-bar">
-  <strong>Mockup v2, điểm nhấn M11</strong>
+  <strong>Mockup v3, cổng và điểm nhấn M11</strong>
   <nav class="mock-tabs" aria-label="Màn trong mockup">
-    <a href="#tong-quan" data-r="tong-quan">Tổng quan</a>
+    <a href="#tong-quan" data-r="tong-quan">Cổng (trang /)</a>
     <a href="#xuong" data-r="xuong">Xưởng, xuất bản</a>
     <a href="#hoi-dap" data-r="hoi-dap">Hỏi đáp</a>
     <a href="#kiem-giay" data-r="kiem-giay">Kiểm giấy</a>
@@ -402,14 +463,130 @@ dialog.stage[open] { animation: reveal .45s var(--ease); }
         </section>
         <p class="caption" style="margin-top:-28px">Đọc từ <span class="mono">/packages/catalog.jsonld</span> và <span class="mono">/public/areas</span>. Số trong mockup là dữ liệu mẫu.</p>
 
-        <section aria-label="Số liệu của instance">
-          <div class="stats">
-            <div class="stat"><b class="num">168</b><span>xã, phường của TP.HCM</span></div>
-            <div class="stat"><b class="num">24</b><span>gói thủ tục trong Kho</span></div>
-            <div class="stat"><b class="num">2</b><span>tầng: quốc gia và tỉnh</span></div>
-            <div class="stat"><b class="num">312</b><span>điều luật làm căn cứ</span></div>
+        <section class="apps" aria-labelledby="h-apps">
+          <h2 class="h-sec" id="h-apps">Ứng dụng của VNeGov</h2>
+
+          <div class="app-row">
+            <h3 class="row-label">Người dân</h3>
+            <div class="bento">
+              <div class="tile tile-ask span-2">
+                <div class="tile-top"><span class="tile-ico"><i data-lucide="message-circle-question"></i></span><span class="chip">Công khai</span></div>
+                <a class="tile-name" href="#hoi-dap">Hỏi đáp thủ tục</a>
+                <p class="tile-sub">Trả lời kèm điều luật làm căn cứ. Hỏi bằng chữ hoặc giọng nói.</p>
+                <form class="askbar ask-mini" onsubmit="event.preventDefault(); location.hash='hoi-dap'">
+                  <label for="ask-home" class="sr">Câu hỏi</label>
+                  <input id="ask-home" placeholder="Ví dụ: làm giấy khai sinh cần gì?">
+                  <button class="icon-btn" type="button" aria-label="Hỏi bằng giọng nói"><i data-lucide="mic"></i></button>
+                  <button class="btn btn-primary" type="submit">Hỏi</button>
+                </form>
+              </div>
+              <a class="tile" href="#tong-quan">
+                <div class="tile-top"><span class="tile-ico"><i data-lucide="file-plus-2"></i></span><span class="chip">Công khai</span></div>
+                <span class="tile-name">Thủ tục</span>
+                <p class="tile-sub">Xem điều kiện, giấy tờ, thời hạn và nộp hồ sơ.</p>
+                <p class="tile-fig"><b class="num">86</b> thủ tục</p>
+              </a>
+              <a class="tile" href="#tong-quan">
+                <div class="tile-top"><span class="tile-ico"><i data-lucide="folder-clock"></i></span><span class="chip">Đăng nhập</span></div>
+                <span class="tile-name">Hồ sơ của tôi</span>
+                <p class="tile-sub">Hồ sơ đang ở bước nào, còn thiếu gì, khi nào xong.</p>
+                <p class="tile-note"><i data-lucide="user-round"></i>Dùng thử với tư cách khách</p>
+              </a>
+            </div>
           </div>
-          <p class="caption" style="margin-top:8px">Nguồn: <span class="mono">/public/instance</span>, danh mục Kho và <span class="mono">/public/evidence</span>. Dữ liệu mẫu.</p>
+
+          <div class="app-row">
+            <h3 class="row-label">Cán bộ xã, Sở và Bộ</h3>
+            <div class="bento">
+              <a class="tile span-2 rows-2 tile-ws" href="#xuong">
+                <div class="tile-top"><span class="tile-ico"><i data-lucide="pencil-ruler"></i></span><span class="chip">Sở</span></div>
+                <span class="tile-name">Xưởng thủ tục</span>
+                <p class="tile-sub">Soạn thủ tục từ bản quốc gia, xem trước như người dân, ký số và xuất bản cho mọi xã, phường.</p>
+                <ol class="recent" aria-label="Gói xuất bản gần đây">
+                  <li><span class="mono">2.000635</span><span>Cấp bản sao trích lục hộ tịch</span><span class="chip chip-ok"><i data-lucide="check"></i>1.1.0</span></li>
+                  <li><span class="mono">1.001193</span><span>Đăng ký kết hôn</span><span class="chip chip-ok"><i data-lucide="check"></i>1.0.2</span></li>
+                  <li><span class="mono">1.000894</span><span>Đăng ký khai tử</span><span class="chip chip-ok"><i data-lucide="check"></i>1.0.0</span></li>
+                </ol>
+              </a>
+              <a class="tile" href="#tong-quan">
+                <div class="tile-top"><span class="tile-ico"><i data-lucide="inbox"></i></span><span class="chip">Cán bộ xã</span></div>
+                <span class="tile-name">Hàng đợi hồ sơ</span>
+                <p class="tile-sub">Đồng hồ hạn tính theo giờ làm việc, một nút chính mỗi hồ sơ.</p>
+              </a>
+              <a class="tile" href="#tong-quan">
+                <div class="tile-top"><span class="tile-ico"><i data-lucide="package"></i></span><span class="chip">Sở, Bộ</span></div>
+                <span class="tile-name">Kho thủ tục</span>
+                <p class="tile-fig"><b class="num">24</b> gói đã ký</p>
+                <p class="tile-sub">Cài gói của tỉnh khác qua liên thông.</p>
+              </a>
+              <a class="tile span-2" href="#tong-quan">
+                <div class="tile-top"><span class="tile-ico"><i data-lucide="scale"></i></span><span class="chip">Bộ</span></div>
+                <span class="tile-name">Cập nhật luật</span>
+                <p class="tile-sub">Chuyển thủ tục sang luật mới, AI soạn đối chiếu, Bộ duyệt và phát hành.</p>
+                <p class="tile-note warn"><i data-lucide="calendar-clock"></i>Luật Hộ tịch 2026 có hiệu lực từ 01/3/2027</p>
+              </a>
+            </div>
+          </div>
+
+          <div class="app-row">
+            <h3 class="row-label">Minh bạch và kỹ thuật</h3>
+            <div class="bento">
+              <a class="tile" href="#kiem-giay">
+                <div class="tile-top"><span class="tile-ico"><i data-lucide="shield-check"></i></span><span class="chip">Công khai</span></div>
+                <span class="tile-name">Kiểm giấy ký số</span>
+                <p class="tile-sub">Thả tệp PDF, xem chữ ký và chuỗi tin cậy.</p>
+              </a>
+              <a class="tile" href="#tong-quan">
+                <div class="tile-top"><span class="tile-ico"><i data-lucide="book-open"></i></span><span class="chip">Công khai</span></div>
+                <span class="tile-name">Nguồn dữ liệu</span>
+                <p class="tile-fig"><b class="num">312</b> điều luật</p>
+                <p class="tile-sub">Mỗi dữ liệu ghi rõ đã khớp văn bản gốc hay chưa.</p>
+              </a>
+              <a class="tile" href="#tong-quan">
+                <div class="tile-top"><span class="tile-ico"><i data-lucide="share-2"></i></span><span class="chip">Công khai</span></div>
+                <span class="tile-name">Đồ thị liên kết</span>
+                <p class="tile-fig"><b class="num">1.204</b> thực thể</p>
+                <p class="tile-sub">Thủ tục, điều luật, xã phường nối với nhau. Tải JSON-LD.</p>
+              </a>
+              <div class="tile tile-links">
+                <div class="tile-top"><span class="tile-ico"><i data-lucide="code-xml"></i></span><span class="chip">Kỹ thuật</span></div>
+                <span class="tile-name">Cho nhà phát triển</span>
+                <ul>
+                  <li><a href="#tong-quan"><span>Danh mục gói đã ký</span><span class="mono">catalog.jsonld</span></a></li>
+                  <li><a href="#tong-quan"><span>Mã nguồn</span><span class="mono">GitHub</span></a></li>
+                  <li><a href="#tong-quan"><span>Kiến trúc và ADR</span><span class="mono">docs/</span></a></li>
+                  <li><a href="#tong-quan"><span>Quản trị tài khoản</span><span class="mono">Keycloak</span></a></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="status" aria-labelledby="h-status">
+          <div class="status-head"><h2 class="h-sec" id="h-status">Hệ thống đang chạy</h2><p class="caption">Tự kiểm mỗi 30 giây, từ <span class="mono">/public/status</span>. Dữ liệu mẫu.</p></div>
+          <div class="status-grid">
+            <div class="card status-card">
+              <h3>Dịch vụ của TP.HCM</h3>
+              <ul class="svc">
+                <li><span>Cơ sở dữ liệu</span><span class="st ok"><i data-lucide="circle-check"></i>Đang chạy</span></li>
+                <li><span>Đăng nhập</span><span class="st ok"><i data-lucide="circle-check"></i>Đang chạy</span></li>
+                <li><span>Khoá ký số</span><span class="st ok"><i data-lucide="circle-check"></i>Đang chạy</span></li>
+                <li><span>Luồng xử lý hồ sơ</span><span class="st ok"><i data-lucide="circle-check"></i>Đang chạy</span></li>
+                <li><span>Kho tệp</span><span class="st ok"><i data-lucide="circle-check"></i>Đang chạy</span></li>
+                <li><span>Trợ lý AI</span><span class="st ok"><i data-lucide="circle-check"></i>Đang chạy</span></li>
+                <li><span>Nhận giọng nói</span><span class="st ok"><i data-lucide="circle-check"></i>Đang chạy</span></li>
+                <li><span>Đọc to</span><span class="st off"><i data-lucide="circle-minus"></i>Không bật</span></li>
+              </ul>
+            </div>
+            <div class="card status-card">
+              <h3>Liên thông</h3>
+              <ul class="peers">
+                <li><span class="instance-code">QG</span><div><strong>Nguồn quốc gia</strong><span>Đọc danh mục lúc 19:52, chữ ký hợp lệ</span></div><span class="st ok"><i data-lucide="circle-check"></i>Đọc được</span></li>
+                <li><span class="instance-code">ĐN</span><div><strong>Đồng Nai</strong><span>Đọc danh mục lúc 19:50, chữ ký hợp lệ</span></div><span class="st ok"><i data-lucide="circle-check"></i>Đọc được</span></li>
+              </ul>
+              <p class="caption">Instance này đọc danh mục đã ký của các nơi trên, nên cài được gói của họ.</p>
+            </div>
+          </div>
         </section>
       </div>
 

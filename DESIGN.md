@@ -244,6 +244,12 @@ The dark surface of signing moments, and only of them: the publishing stage of t
 ### Other patterns
 
 - **Overview hero:** a row from 1024px with the tag, the Display title and a Lede of at most 20 words on the left and the primary and secondary buttons on the right, aligned to the bottom; one column below. The journey strip follows directly. No background gradient, no illustration.
+- **App bento** (portal, `.apps`): every application of VNeGov, shown to everyone, signed in or not, under the Section title "Ứng dụng của VNeGov". Three rows, each with a row label on a 180px left column (stacked above below 1024px) and a 4-column grid of `.tile` (2 columns below 1024px, 1 below 720px), rows divided by a 1px `--border` rule:
+  - **Người dân:** Hỏi đáp thủ tục (2 columns wide, with a working ask box that opens `/hoi-dap` with the question), Thủ tục (the number of procedures), Hồ sơ của tôi (the guest entry).
+  - **Cán bộ xã, Sở và Bộ:** Xưởng thủ tục (2 by 2, listing the three newest packages of the catalogue with code, name and version chip), Hàng đợi hồ sơ, Kho thủ tục (the number of signed packages), Cập nhật luật (2 columns wide, with a warning-pair note when a law takes effect later than the day viewed).
+  - **Minh bạch và kỹ thuật:** Kiểm giấy ký số, Nguồn dữ liệu (the number of law articles), Đồ thị liên kết (the number of entities), and "Cho nhà phát triển": a list of public links only (the signed catalogue, the repository, architecture and ADRs, the Keycloak account console). Never links to OpenBao, Flowable, the database or the file store.
+  A tile is a `.card` with a 40px icon tile, a role chip on the right ("Công khai", "Đăng nhập", "Cán bộ xã", "Sở", "Sở, Bộ", "Bộ", "Kỹ thuật"), a Card title, one line and at most one Figure or note. The whole tile is the link (a stretched link on the title; the ask box sits above it). A tile that needs a role the person lacks goes through sign-in and then to its page. Every figure comes from a public API; a figure that cannot be read is left out, never shown as 0. The grid holds exactly as many cells as tiles.
+- **System status** (portal, `.status`): Section title "Hệ thống đang chạy" with a Caption naming `/public/status` and the 30 second refresh. Two cards. **Dịch vụ của <tỉnh>:** one row per service named by what it does (Cơ sở dữ liệu, Đăng nhập, Khoá ký số, Luồng xử lý hồ sơ, Kho tệp, Trợ lý AI, Nhận giọng nói, Đọc to), each with an icon and a word: "Đang chạy" (`--success-700`), "Không bật" (`--ink-500`, for an optional service the instance runs without) or "Ngừng" (`--brand-600`). **Liên thông:** one row per enabled package source (national source, other provinces) with its code on an `--ink-900` disc, its name, the time of the last catalogue read and whether its signature checked, and "Đọc được" or "Không đọc được". No addresses, versions or error texts. While the status is loading the rows are skeletons; when it cannot be read the section says "Chưa đọc được trạng thái hệ thống." and nothing else.
 - **Linked citations** (Q&A): when the answer text carries markers, each marker is a `.cite` button (mono, 20px high, `--radius-sm`, 1px `--border-strong`) after the sentence it supports, labelled with the number of its source card. Hovering or focusing a marker lights its card (border `--ink-900`, `--shadow-2`, the number on `--ink-900`) and marks its sentence with a `--warning-50` background; hovering or focusing a card does the same the other way. Pressing a marker moves focus to its card. Each marker has `aria-describedby` pointing at its card. Source cards are numbered in the order of the markers and sit in a grid under the answer: the number, the article or procedure, a validity chip, the law and the quote. An answer without markers shows the same numbered cards without the linking.
 - **Page header:** breadcrumb, Page title, a chip row, and the page's actions on the right (wrapping under the title below 720px).
 - **Widget:** a `.card` with a Card title, content and an optional text link.
@@ -828,7 +834,7 @@ Also:
 
 | Template | Structure | VNeGov screens |
 |---|---|---|
-| Overview | Hero, the journey strip of the newest package, stat block, role entries (an ask box for citizens, linked tiles for staff), the packages in the store | `/` |
+| Portal (Overview) | Hero, the journey strip of the newest package, the app bento, the system status | `/` |
 | Catalogue | Page header, filter tabs, card grid, chips under each item | Procedures, Procedure store |
 | List | Page header, filters, `.card-soft` rows or a table, deadline chips | My cases, Work queue |
 | Detail | Breadcrumb, Page title, actions, content, a 240px contents rail from 1280px | Procedure detail, case detail, legal article |
@@ -842,7 +848,7 @@ Also:
 
 | Screen | How it applies |
 |---|---|
-| Overview | Overview template; figures read from public APIs (`/public/instance`, catalogue, wards, evidence), never typed in; only this instance's figures are shown; the Caption under the stat block names the source |
+| Portal (Overview) | Portal template; figures read from public APIs (`/public/instance`, `/public/services`, catalogue, wards, evidence, `/public/status`), never typed in; only this instance's figures are shown; each section's Caption names its source |
 | Q&A assistant | Conversation template; the answer sits in a `.card`, citations are linked to numbered source cards with the article and a quote (Linked citations), AI text uses `settle` |
 | 3D character | One `.card` for the whole Q&A page: a sticky right column from 1024px, a strip above the question box below it; state as a chip ([design](docs/design/2026-11-09-nhan-vat-3d-design.md)) |
 | Procedures | Catalogue template; chip row under each name. Signed out: a guest box above the list (one primary button "Dùng thử với tư cách khách", a sign-in link, one test-data sentence) ([design](docs/design/2026-11-09-tai-khoan-khach-design.md)) |
