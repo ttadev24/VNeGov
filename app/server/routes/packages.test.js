@@ -437,7 +437,7 @@ test('versions passes the code and the checked day to the store; no version foun
   const ok = await call('GET', `/api/packages/versions?code=${UPGRADE.code}&asOf=2027-03-01`)
   assert.deepEqual([ok.statusCode, ok.json()], [200, version])
   const missing = await call('GET', '/api/packages/versions?code=9.000001&asOf=2027-03-01')
-  assert.deepEqual([missing.statusCode, missing.json().message], [404, 'Thủ tục 9.000001 chưa có phiên bản nào vào ngày 2027-03-01'])
+  assert.deepEqual([missing.statusCode, missing.json().message], [404, 'Thủ tục 9.000001 chưa có phiên bản nào vào ngày 01/03/2027'])
   assert.equal((await call('GET', `/api/packages/versions?code=${UPGRADE.code}`)).statusCode, 200, 'no day is today')
   assert.match(seen.at(-1)[1], /^\d{4}-\d{2}-\d{2}$/)
   const before = seen.length

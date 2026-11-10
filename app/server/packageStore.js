@@ -28,7 +28,7 @@ import { cachedPackages } from './sources.js'
 import { chainStatus, formatDateVN, isOutside } from './trust.js'
 import { pemChain, rootOf } from './crl.js'
 import { sourcePdfs } from './legalPdf.js'
-import { versionAt as versionIn } from './procedureVersions.js'
+import { boundedMap, versionAt as versionIn } from './procedureVersions.js'
 
 export const STEPS = ['fetch', 'verify', 'schema', 'compose', 'guards', 'deploy', 'ledger']
 
@@ -50,6 +50,10 @@ const enc = encodeURIComponent
 const NOT_READY = 'Kho khoá chưa sẵn sàng, thử lại sau ít phút'
 const LOOKUP_NOT_READY = 'Kho khoá chưa sẵn sàng nên chưa kiểm được chữ ký của gói quốc gia đã giữ; thử lại sau ít phút'
 const SNAPSHOT_KEYS = ['@type', 'identifier', 'name', ...THU_TUC_KEYS]
+// A read path that serves anyone (the assistant for a dated question) uses the copies held here only: no source download.
+const HELD_ONLY = { heldOnly: true }
+const LAYERED_LIMIT = 64
+const FAILED_LAYERING_MS = 60 * 1000
 
 export const todayVN = (now = new Date()) => now.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 
@@ -279,7 +283,8 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   // Every copy can fail on its own, so a bad one only moves on to the next. A corrupt held copy falls through too;
   // `repair` marks that case so the good bytes replace it.
   // accept gets whether the ref is held, for every copy alike: a source copy of a held ref is a repair, not new trust.
-  async function obtain(svc, ref, accept) {
+  // heldOnly reads the held copy and nothing else, so a missing or corrupt one fails instead of being repaired.
+  async function obtain(svc, ref, accept, { heldOnly = false } = {}) {
     keys()
     const held = await heldCopy(svc, ref)
     let tried = 0
@@ -299,11 +304,11 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       const got = await attempt(async () => Buffer.from(await (await getFile(held.storage_key)).arrayBuffer()), held.origin_url)
       if (got) return got
     }
-    for (const url of await sources.locate(ref)) {
+    for (const url of heldOnly ? [] : await sources.locate(ref)) {
       const got = await attempt(() => sources.download(url), url)
       if (got) return { ...got, repair: Boolean(held) }
     }
-    if (!failure) throw new HttpError(404, `Không tìm thấy gói ${ref} trong kho hay trên nguồn nào đang bật`)
+    if (!failure) throw new HttpError(404, heldOnly ? `Không tìm thấy gói ${ref} trong kho` : `Không tìm thấy gói ${ref} trong kho hay trên nguồn nào đang bật`)
     // Only messages written for users reach the browser; an S3 or parser error text stays in the log.
     const [status, message] = failure instanceof HttpError ? [failure.status, failure.message] : [502, GENERIC_ERROR]
     throw new HttpError(status, `${message} (đã thử ${tried} bản)`)
@@ -321,18 +326,20 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     return { held: true, replace: row.sha256 !== pkg.sha256 && outlasts(pkg.signer, row.signer) }
   }
 
-  const obtainSigned = (svc, ref, check = () => {}) => obtain(svc, ref, async (bytes, held) => {
+  const obtainSigned = (svc, ref, check = () => {}, options) => obtain(svc, ref, async (bytes, held) => {
     const pkg = readPackage(bytes)
     await checkSigned(svc, pkg, { checkExpiry: !held })
     checkRef(pkg.manifest, ref)
     check(pkg.manifest)
     return pkg
-  })
+  }, options)
+
+  const nationalOnly = (ref) => (m) => {
+    if (m.lop !== 'quoc-gia' || m.nha_phat_hanh !== NATIONAL.id) throw new HttpError(400, `${ref} không phải gói quốc gia`)
+  }
 
   async function obtainNational(svc, ref) {
-    const got = await obtainSigned(svc, ref, (m) => {
-      if (m.lop !== 'quoc-gia' || m.nha_phat_hanh !== NATIONAL.id) throw new HttpError(400, `${ref} không phải gói quốc gia`)
-    })
+    const got = await obtainSigned(svc, ref, nationalOnly(ref))
     return { ...got, stored: await isHeld(svc, got.accepted) }
   }
 
@@ -883,27 +890,50 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     }
   }
 
-  // The procedure in force on `asOf` among the packages held here, read without writing anything. A newer national package
-  // runs under the province layer that runs now, as compare rebases it; one that does not compose with it is only its
-  // national values (layered: false). With no version kept for that day the running service row answers, with no ref.
+  // Both refs name one signed content, so a layering is computed once per pair. A failure is kept for a while too, so a bad
+  // copy is not read and checked again on every question; a key store still starting (busy) is not a failure of the copy.
+  const layerings = boundedMap(LAYERED_LIMIT)
+  async function layered(svc, nationalRef, runningRef) {
+    const key = `${nationalRef} ${runningRef}`
+    const hit = layerings.get(key)
+    if (hit?.error && Date.now() - hit.at < FAILED_LAYERING_MS) throw hit.error
+    if (hit && !hit.error) return hit.service
+    try {
+      const [national, current] = await Promise.all([
+        obtainSigned(svc, nationalRef, nationalOnly(nationalRef), HELD_ONLY),
+        obtainSigned(svc, runningRef, () => {}, HELD_ONLY),
+      ])
+      const { service } = rebased(national.accepted, current.accepted)
+      layerings.set(key, { service })
+      return service
+    } catch (err) {
+      if (!err.busy) layerings.set(key, { error: err, at: Date.now() })
+      throw err
+    }
+  }
+
+  // The procedure in force on `asOf` among the packages held here, read without writing anything. Which held packages may
+  // answer is the installation's: what runs, what is scheduled and what ran before (procedureVersions.js). A national
+  // package newer than the layer that runs is put under the province layer that runs now, as compare rebases it; one that
+  // does not compose with it is only its national values (layered: false). layered: true says the layering was computed,
+  // not that it would pass install's guards. With no version kept for that day the running service row answers, with no ref.
   // Read errors are thrown, never taken for a refusal, so a caller cannot show the national values as if they had been layered.
   async function versionAt(code, asOf) {
     const svc = await bffToken()
     const [rows, [installation]] = await Promise.all([
       gw(svc, `/data/packages?code=eq.${enc(code)}&select=code,publisher_id,version,layer,effective_from,service`),
-      gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=package_ref,national_ref`),
+      gw(svc, `/data/installations?service_code=eq.${enc(code)}&select=package_ref,national_ref,scheduled`),
     ])
     const running = installation?.package_ref ?? null
-    const found = versionIn(rows, code, asOf, { running })
+    const found = versionIn(rows, code, asOf, { running, scheduled: installation?.scheduled ?? null, nationalRef: installation?.national_ref ?? null })
     if (!found) {
       const [row] = await gw(svc, `/data/services?code=eq.${enc(code)}&status=eq.xuat-ban&select=jsonld`)
       return row ? { ref: null, layer: null, effectiveFrom: null, service: row.jsonld, running: true } : null
     }
     if (found.layer !== 'quoc-gia') return { ...found, running: found.ref === running }
-    const newer = Boolean(installation?.national_ref) && compareVersions(parseRef(found.ref).version, parseRef(installation.national_ref).version) > 0
-    if (!newer) return { ...found, layered: false, running: false }
-    const [national, current] = await Promise.all([obtainNational(svc, found.ref), obtainSigned(svc, running)])
-    const { service } = rebased(national.accepted, current.accepted)
+    // A national package found while one runs is newer than its national layer (procedureVersions keeps no other).
+    if (!installation?.national_ref) return { ...found, layered: false, running: false }
+    const service = await layered(svc, found.ref, running)
     return service ? { ...found, service, layered: true, running: false } : { ...found, layered: false, running: false }
   }
 

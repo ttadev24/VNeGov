@@ -2263,10 +2263,56 @@ test('versionAt: a newer national package the province layer does not compose wi
   readOnly(w)
 })
 
-test('versionAt: a national package that cannot be read fails, it is not taken as a refusal to layer', async (t) => {
-  const w = versionsWorld(t, await nationalV('2.0.0', { hieuLuc: '2027-03-01' }), { sources: {} })
+test('versionAt: a held copy that cannot be read fails and is not repaired from a source, nor taken as a refusal to layer', async (t) => {
+  const w = versionsWorld(t, await nationalV('2.0.0', { hieuLuc: '2027-03-01' }))
   w.stored.set(w.tables.packages.find((p) => p.version === '2.0.0').storage_key, Buffer.from('not a package'))
   await assert.rejects(w.store.versionAt(CODE, '2027-03-01'), (e) => e.status === 400 && /đã thử 1 bản/.test(e.message))
+  assert.deepEqual(w.calls.filter((c) => c.label.startsWith('download')), [], 'the source holding a good copy is not asked')
+  readOnly(w)
+})
+
+// Reads of a held copy: obtain looks its storage key up before reading the file and checking the signature.
+const heldReads = (w) => w.calls.filter((c) => c.path.includes('select=storage_key,origin_url')).length
+const goodV2 = () => nationalV('2.0.0', { hieuLuc: '2027-03-01', thuTuc: { processingTime: 'P2D' } })
+
+test('versionAt: a layering is computed once per pair of refs, since each names one signed content', async (t) => {
+  const w = versionsWorld(t, await goodV2())
+  const first = await w.store.versionAt(CODE, '2027-03-01')
+  const reads = heldReads(w)
+  assert.equal(reads, 2, 'the national package and the running one')
+  assert.deepEqual(await w.store.versionAt(CODE, '2027-06-01'), first)
+  assert.equal(heldReads(w), reads, 'the second call reads no package again')
+})
+
+test('versionAt: a failed layering is remembered for a minute, then tried again', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  const national2 = await goodV2()
+  const w = versionsWorld(t, national2)
+  const key = w.tables.packages.find((p) => p.version === '2.0.0').storage_key
+  w.stored.set(key, Buffer.from('not a package'))
+  await assert.rejects(w.store.versionAt(CODE, '2027-03-01'), { status: 400 })
+  w.stored.set(key, national2)
+  const reads = heldReads(w)
+  await assert.rejects(w.store.versionAt(CODE, '2027-03-01'), { status: 400 })
+  assert.equal(heldReads(w), reads, 'the failure answers without reading again')
+  t.mock.timers.tick(60_001)
+  assert.equal((await w.store.versionAt(CODE, '2027-03-01')).layered, true)
+})
+
+test('versionAt: a key store still starting is not remembered as a failure', async (t) => {
+  let ready = false
+  const w = versionsWorld(t, await goodV2(), { pki: () => (ready ? { rootPems: ROOTS, signer: SIGNERS['dong-nai'] } : null) })
+  await assert.rejects(w.store.versionAt(CODE, '2027-03-01'), { status: 503 })
+  ready = true
+  assert.equal((await w.store.versionAt(CODE, '2027-03-01')).layered, true)
+})
+
+test('versionAt: the installation decides which held packages may answer: its schedule from its day, never a newer one that does not run', async (t) => {
+  const row = (version, effectiveFrom) => ({ code: CODE, publisher_id: 'dong-nai', version, layer: 'tinh', effective_from: effectiveFrom, service: { name: version } })
+  const w = versionsWorld(t, await goodV2(), { packages: [row('1.1.0', '2026-06-01'), row('1.2.0', '2026-09-01')] })
+  assert.equal((await w.store.versionAt(CODE, '2026-12-01')).ref, DN_OWN, 'a newer package left by a rollback never ran')
+  w.tables.installations[0].scheduled = `${CODE}/dong-nai@1.2.0`
+  assert.deepEqual(await w.store.versionAt(CODE, '2026-12-01'), { ref: `${CODE}/dong-nai@1.2.0`, layer: 'tinh', effectiveFrom: '2026-09-01', service: { name: '1.2.0' }, running: false })
   readOnly(w)
 })
 

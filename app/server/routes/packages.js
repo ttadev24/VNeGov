@@ -25,7 +25,7 @@ import { instance } from '../instance.js'
 import { parseAsOf } from '../asOf.js'
 import { catalogLd, catalogModified } from '../ld.js'
 import { parseRef } from '../package.js'
-import { chainStatus } from '../trust.js'
+import { chainStatus, formatDateVN } from '../trust.js'
 
 const enc = encodeURIComponent
 const PUBLIC_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute' } }
@@ -152,12 +152,12 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
 
   app.get('/api/packages/compare', { ...designerAny, config: DOWNLOAD_LIMIT }, async (req) => store.compare(refOfText(req.query.a), refOfText(req.query.b)))
 
-  // Limited like compare: layering a newer national package may download a copy when the held one is unreadable.
+  // Limited like compare: layering a newer national package reads and checks two signed packages.
   app.get('/api/packages/versions', { ...designerAny, config: DOWNLOAD_LIMIT }, async (req) => {
     const code = codeFrom(req.query.code)
     const asOf = parseAsOf(req.query.asOf)
     const version = await store.versionAt(code, asOf)
-    if (!version) throw new HttpError(404, `Thủ tục ${code} chưa có phiên bản nào vào ngày ${asOf}`)
+    if (!version) throw new HttpError(404, `Thủ tục ${code} chưa có phiên bản nào vào ngày ${formatDateVN(asOf)}`)
     return version
   })
 

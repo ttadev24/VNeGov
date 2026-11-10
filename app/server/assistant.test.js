@@ -399,7 +399,8 @@ async function versionApp(t, { stored, store }) {
     chat: async (messages) => { prompts.push(messages.find((m) => m.role === 'system').content); return { content: '' } },
     now: () => new Date('2027-02-20T10:00:00+07:00'),
   })
-  t.mock.method(app.log, 'error', (...args) => { errors.push(args) })
+  // The route logs through the request's logger, so each request gets one of its own that keeps the errors.
+  app.addHook('onRequest', async (req) => { req.log = Object.assign(Object.create(req.log), { error: (...args) => { errors.push(args) } }) })
   t.after(() => app.close())
   const post = async (payload) => {
     const res = await app.inject({ method: 'POST', url: '/public/ask', payload: { question: 'chứng thực bản sao tốn bao nhiêu?', ...payload } })
