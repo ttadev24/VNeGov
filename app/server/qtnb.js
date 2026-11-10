@@ -22,23 +22,26 @@ import { join } from 'node:path'
 
 const FILE = join(new URL('../data/qtnb/', import.meta.url).pathname, 'hcm-3424.json')
 
-// The same pattern and the same ambiguity rule as scripts/build-qtnb.py, which writes hours and days into the file.
-const TIME = /(?<![\d.,/+])(\d+(?:[.,]\d+)?)\s*(giờ|ngày)(?![\p{L}\p{N}_])/iu
-// A cell that lists alternatives (one per line) or writes a fraction has no single value to read.
-const AMBIGUOUS = /\n|\d\s*[/+]\s*\d/u
+// The same grammar as scripts/build-qtnb.py, which writes hours and days into the file. A cell is a number only when it
+// is one number and one unit, optionally followed by «làm việc» and a clause in brackets (the verification deadline),
+// or the same inside «Giờ hành chính (...)». A range, an alternative, a compound time, a bound («không quá»), a
+// fraction or a list is not guessed at.
+const PLAIN = /^([0-9]+(?:[.,][0-9]+)?)\s*(giờ|ngày)(?:\s+làm\s+việc)?(?:\s*\([^()\n]*\))?$/iu
+const OFFICE_HOURS = /^giờ\s+hành\s+chính\s*\(\s*([^()\n]*?)\s*\)$/iu
 const SHA256 = /^[0-9a-f]{64}$/
 const CODE = /^\d\.\d{6}$/
 const EPSILON = 1e-9
 
 /**
- * Reads the working time of one step from its «Thời gian xử lý» cell: the first number followed by giờ or ngày.
- * «Theo Giấy hẹn», an empty cell, a fraction and a list of alternatives have no single value and give nulls.
+ * Reads the working time of one step from its «Thời gian xử lý» cell: one number followed by giờ or ngày.
+ * Anything else (an appointment, an empty cell, a range, an alternative, a compound time, a bound, a fraction, a
+ * list) gives nulls, so that no total is built on a guess.
  * @param {string} s
  * @returns {{ hours: number|null, days: number|null }}
  */
 export function parseTime(s) {
-  const text = s.normalize('NFC')
-  const m = AMBIGUOUS.test(text.trim()) ? null : TIME.exec(text)
+  const text = s.normalize('NFC').trim()
+  const m = PLAIN.exec(OFFICE_HOURS.exec(text)?.[1] ?? text)
   if (!m) return { hours: null, days: null }
   const value = Number(m[1].replace(',', '.'))
   return m[2].toLowerCase() === 'giờ' ? { hours: value, days: null } : { hours: null, days: value }

@@ -5480,7 +5480,7 @@
           "totalHours": null,
           "totalDays": 35,
           "computed": true,
-          "note": "Bước 7: «Theo Giấy hẹn», không tính vào tổng."
+          "note": "Bước 4: «25 ngày» không ghi «làm việc»; vẫn cộng vào tổng. Bước 7: «Theo Giấy hẹn», không tính vào tổng."
         }
       ]
     },

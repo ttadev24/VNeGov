@@ -67,6 +67,31 @@ test('parseTime takes the first value and ignores a later verification deadline'
   })
 })
 
+test('parseTime reads only one plain number and one unit; ranges, alternatives and compound times are not guessed', () => {
+  const none = { hours: null, days: null }
+  assert.deepEqual(parseTime('02 giờ làm việc'), { hours: 2, days: null })
+  assert.deepEqual(parseTime('1-2 giờ'), none)
+  assert.deepEqual(parseTime('1–2 giờ'), none)
+  assert.deepEqual(parseTime('từ 01 đến 02 giờ'), none)
+  assert.deepEqual(parseTime('01 giờ hoặc 02 ngày'), none)
+  assert.deepEqual(parseTime('1 giờ 30 phút'), none)
+  assert.deepEqual(parseTime('không quá 2 giờ'), none)
+  assert.deepEqual(parseTime('tối đa 2 giờ'), none)
+  assert.deepEqual(parseTime('khoảng 2 giờ'), none)
+  assert.deepEqual(parseTime('1/8 ngày làm việc (tương đương 01 giờ làm việc)'), none)
+  assert.deepEqual(parseTime('- Giám hộ cử: 0.25 ngày làm việc\n- Giám hộ đương nhiên: 0.125 ngày làm việc'), none)
+})
+
+test('parseTime still reads a plain number followed by a clause in brackets, or after «Giờ hành chính»', () => {
+  assert.deepEqual(parseTime('Giờ hành chính (02 giờ làm việc)'), { hours: 2, days: null })
+  assert.deepEqual(parseTime('25 ngày'), { hours: null, days: 25 })
+  assert.deepEqual(parseTime(' 01 giờ  làm việc '), { hours: 1, days: null })
+  assert.deepEqual(parseTime('04 giờ làm việc (trường hợp cần xác minh thì không quá 2,5 ngày làm việc)'), {
+    hours: 4,
+    days: null,
+  })
+})
+
 test('parseTime composes decomposed Vietnamese before matching', () => {
   assert.deepEqual(parseTime('04 giờ làm việc'.normalize('NFD')), { hours: 4, days: null })
 })
@@ -154,6 +179,12 @@ test('2.000815 has three branches, each of 8 hours', () => {
     assert.equal(b.totalHours, 8)
   }
   assert.equal(p.branches[1].name, 'Trường hợp 2: Ủy quyền cho công chức giữ chức vụ lãnh đạo, quản lý')
+})
+
+test('a branch that adds a step timed «ngày» without «làm việc» says so in its note', () => {
+  const b = byCode(readQtnb(), '2.001263').branches[0]
+  assert.equal(b.totalDays, 35)
+  assert.match(b.note, /Bước 4.*25 ngày.*làm việc/)
 })
 
 test('every step carries what parseTime reads from its own time cell', () => {

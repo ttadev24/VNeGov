@@ -54,10 +54,14 @@ EXPECTED = {'B': 53, 'C': 2}
 DEMO_CODES = ['2.000635', '1.001193', '1.000894', '1.004873', '2.000815']
 FILE_RE = re.compile(r'^([BC])\. QT\s*(\d+)\.docx$')
 CODE_RE = re.compile(r'Mã thủ tục:?\s*(\d\.\d{6})')
-# Same pattern as parseTime in app/server/qtnb.js: a number (decimal comma or point) followed by giờ or ngày.
+# Same grammar as parseTime in app/server/qtnb.js. A cell is a number only when it is one number and one unit,
+# optionally followed by «làm việc» and a clause in brackets (the verification deadline), or the same inside
+# «Giờ hành chính (...)». A range, an alternative, a compound time, a bound («không quá»), a fraction or a list is
+# not guessed at.
+PLAIN_RE = re.compile(r'([0-9]+(?:[.,][0-9]+)?)\s*(giờ|ngày)(?:\s+làm\s+việc)?(?:\s*\([^()\n]*\))?', re.IGNORECASE)
+OFFICE_HOURS_RE = re.compile(r'giờ\s+hành\s+chính\s*\(\s*([^()\n]*?)\s*\)', re.IGNORECASE)
+# Finds every value in a cell, to tell the reader that a second deadline was not added.
 TIME_RE = re.compile(r'(?<![\d.,/+])(\d+(?:[.,]\d+)?)\s*(giờ|ngày)(?!\w)', re.IGNORECASE)
-# A cell that lists alternatives (one per line) or writes a fraction has no single value to read.
-AMBIGUOUS_RE = re.compile(r'\n|\d\s*[/+]\s*\d')
 APPOINTMENT_RE = re.compile(r'giấy hẹn', re.IGNORECASE)
 SKIP_RE = re.compile(r'tiếp bước\s*(\d+)', re.IGNORECASE)
 COLUMNS = {
@@ -70,10 +74,10 @@ COLUMNS = {
 
 
 def parse_time(text):
-    """Hours and days of a time cell: the first value only. An appointment, an empty cell, a fraction or a list of
-    alternatives gives (None, None)."""
-    text = unicodedata.normalize('NFC', text)
-    m = None if AMBIGUOUS_RE.search(text.strip()) else TIME_RE.search(text)
+    """Hours and days of a time cell, or (None, None) when it is not one plain number and one unit."""
+    text = unicodedata.normalize('NFC', text).strip()
+    inner = OFFICE_HOURS_RE.fullmatch(text)
+    m = PLAIN_RE.fullmatch(inner.group(1) if inner else text)
     if not m:
         return None, None
     value = float(m.group(1).replace(',', '.'))
@@ -208,6 +212,8 @@ def totals(steps):
                 unreadable = True
         else:
             timed.append(s)
+            if not re.search(r'làm\s+việc', s['time'], re.IGNORECASE):
+                notes.append(f'{s["no"]}: «{s["time"].strip()}» không ghi «làm việc»; vẫn cộng vào tổng.')
             if len(TIME_RE.findall(unicodedata.normalize('NFC', s['time']))) > 1:
                 notes.append(f'{s["no"]}: ô thời gian còn nêu một thời hạn khác («{s["time"].strip()}»); tổng chỉ lấy giá trị đầu.')
     note = ' '.join(notes)
