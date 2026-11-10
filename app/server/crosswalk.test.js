@@ -110,12 +110,39 @@ test('a quote from another article than the one it names is rejected', () => {
   assert.throws(() => readEdited((t) => { t.rows[0].from.article = 13 }), new RegExp(id))
 })
 
-test('a quote typed in decomposed Unicode (NFD) still matches', () => {
+test('a quote typed in decomposed Unicode (NFD) with odd spacing is accepted and returned as given', () => {
+  const real = readCrosswalk().rows[0]
+  const nfd = real.from.quote.normalize('NFD')
+  assert.notEqual(nfd, real.from.quote, 'the fixture must really differ in Unicode form')
+  const spaced = `  ${real.to[0].quote.normalize('NFD').replace(/ /g, '  ')} `
   const table = readEdited((t) => {
-    t.rows[0].from.quote = t.rows[0].from.quote.normalize('NFD')
-    t.rows[0].to[0].quote = `  ${t.rows[0].to[0].quote.normalize('NFD').replace(/ /g, '  ')} `
+    t.rows[0].from.quote = nfd
+    t.rows[0].to[0].quote = spaced
   })
-  assert.equal(table.rows[0].from.quote.normalize('NFC'), readCrosswalk().rows[0].from.quote.normalize('NFC'))
+  assert.equal(table.rows[0].id, real.id)
+  assert.equal(table.rows[0].from.quote, nfd)
+  assert.equal(table.rows[0].to[0].quote, spaced)
+})
+
+test('a row that is not an object is rejected with its position', () => {
+  for (const bad of [null, 'ht-5-1', 7, []]) {
+    assert.throws(() => readEdited((t) => { t.rows[1] = bad }), /crosswalk #1: .*object/, String(bad))
+  }
+})
+
+test('the certified-copy row cites the database fee (Điều 12 khoản 2) and the delegation (Điều 29 khoản 4 điểm c)', () => {
+  const r = row(readCrosswalk(), (x) => x.from.article === 11 && x.from.quote.includes('trích lục'))
+  const fee = r.to.find((t) => t.article === 12)
+  assert.match(fee.quote, /khai thác, sử dụng Cơ sở dữ liệu hộ tịch phải nộp phí/)
+  assert.match(r.to.find((t) => t.article === 29).quote, /cấp bản sao giấy tờ hộ tịch/)
+  assert.doesNotMatch(r.note, /Điều 12 chỉ nói lệ phí hộ tịch/)
+})
+
+test('the marriage-condition check is reworded, not dropped: Điều 3 khoản 2 still bars an ineligible registration', () => {
+  const r = row(readCrosswalk(), (x) => x.from.article === 18 && x.from.quote.includes('Luật hôn nhân và gia đình'))
+  assert.ok(r)
+  assert.notEqual(r.change, 'bo')
+  assert.ok(r.to.some((t) => t.article === 3 && t.quote.includes('không đủ điều kiện đăng ký hộ tịch')))
 })
 
 test('a row that needs verification must explain why', () => {

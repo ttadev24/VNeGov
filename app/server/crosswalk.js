@@ -86,6 +86,9 @@ export function readCrosswalk(dir = join(DATA, 'crosswalk'), laws = readLaws()) 
   }
   const seen = new Set()
   table.rows.forEach((row, i) => {
+    if (row === null || typeof row !== 'object' || Array.isArray(row)) {
+      throw new Error(`crosswalk #${i}: a row must be an object`)
+    }
     const id = typeof row.id === 'string' && row.id ? row.id : `#${i}`
     if (seen.has(id)) throw new Error(`crosswalk ${id}: duplicate row id`)
     seen.add(id)

@@ -181,7 +181,7 @@
       ],
       "change": "doi-noi-dung",
       "confidence": "cao",
-      "note": "Luật 2026 không còn giao Bộ Tài chính trong luật mà dẫn tới pháp luật về phí và lệ phí. Các thông tư về lệ phí hiện hành (TT 85/2019/TT-BTC, TT 281/2016/TT-BTC) nằm trong app/data/laws."
+      "note": "Luật 2026 không còn giao Bộ Tài chính trong luật mà dẫn tới pháp luật về phí và lệ phí. Trong app/data/laws, TT 85/2019/TT-BTC hướng dẫn phí, lệ phí thuộc thẩm quyền Hội đồng nhân dân tỉnh (có lệ phí hộ tịch); TT 281/2016/TT-BTC nói về phí khai thác, sử dụng thông tin trong cơ sở dữ liệu hộ tịch, không phải lệ phí hộ tịch."
     },
     {
       "id": "ht-11-2-ban-sao",
@@ -192,7 +192,7 @@
       "to": [
         {
           "article": 12,
-          "quote": "Người yêu cầu đăng ký hộ tịch phải nộp lệ phí hộ tịch theo quy định của pháp luật về phí và lệ phí."
+          "quote": "Cơ quan, tổ chức, cá nhân khi khai thác, sử dụng Cơ sở dữ liệu hộ tịch phải nộp phí theo quy định của pháp luật về phí và lệ phí."
         },
         {
           "article": 29,
@@ -201,7 +201,7 @@
       ],
       "change": "cho-nghi-dinh",
       "confidence": "can-xac-minh",
-      "note": "Luật 2026 không chứa cụm «trích lục» (0 lần). Điều 29 khoản 4 điểm c giao Chính phủ quy định phương thức, trình tự, thủ tục cấp bản sao giấy tờ hộ tịch; Điều 12 chỉ nói lệ phí hộ tịch theo pháp luật về phí và lệ phí. Nghị định hướng dẫn chưa ban hành: theo nguồn thứ cấp (báo, lsvn.vn), Bộ Tư pháp phải trình Chính phủ trước ngày 30/11/2026. Quy tắc hiện hành là Nghị định 123/2015/NĐ-CP Điều 3 khoản 3 (nộp lệ phí cấp bản sao trích lục hộ tịch nếu không thuộc diện miễn). Bản chính thức của Luật 2014 về bản sao (Điều 7, 63, 64) chưa đối chiếu được vì tệp PDF là ảnh quét."
+      "note": "Luật 2026 không chứa cụm «trích lục» (0 lần). Điều 12 khoản 2 nói cơ quan, tổ chức, cá nhân khai thác, sử dụng Cơ sở dữ liệu hộ tịch phải nộp phí theo pháp luật về phí và lệ phí (phí khai thác cơ sở dữ liệu hộ tịch, cặp với TT 281/2016/TT-BTC); Điều 29 khoản 4 điểm c giao Chính phủ quy định phương thức, trình tự, thủ tục khai thác thông tin trong Cơ sở dữ liệu hộ tịch để cấp bản sao giấy tờ hộ tịch. Luật 2026 không nói mức hay diện thu phí cấp bản sao. Nghị định hướng dẫn chưa ban hành: theo nguồn thứ cấp (báo, lsvn.vn), Bộ Tư pháp phải trình Chính phủ trước ngày 30/11/2026. Quy tắc hiện hành là Nghị định 123/2015/NĐ-CP Điều 3 khoản 3 (nộp lệ phí cấp bản sao trích lục hộ tịch nếu không thuộc diện miễn). Bản chính thức của Luật 2014 về bản sao (Điều 7, 63, 64) chưa đối chiếu được vì tệp PDF là ảnh quét."
     },
     {
       "id": "ht-13",
@@ -289,11 +289,15 @@
         {
           "article": 15,
           "quote": "Trường hợp chưa xác định được cha, mẹ của người được khai sinh thì thông tin cha, mẹ được bỏ trống."
+        },
+        {
+          "article": 29,
+          "quote": "Quy định chi tiết Điều 7, Điều 8, Điều 9, Điều 10, khoản 3 Điều 11, Điều 14 và các điều từ Điều 15 đến Điều 27 của Luật này;"
         }
       ],
       "change": "doi-noi-dung",
       "confidence": "trung-binh",
-      "note": "Chỉ một phần được đưa vào luật: khi chưa xác định được cha, mẹ thì bỏ trống thông tin (điểm b khoản 4 Điều 15). Cụm «mang thai hộ» không xuất hiện trong Luật 2026; trẻ bị bỏ rơi và việc xác định quê quán chưa thấy điều khoản riêng, có thể thuộc nghị định theo khoản 4 điểm b Điều 29 (chưa kiểm chứng)."
+      "note": "Chỉ một phần được đưa vào luật: khi chưa xác định được cha, mẹ thì bỏ trống thông tin (điểm b khoản 4 Điều 15). Cụm «mang thai hộ» không xuất hiện trong Luật 2026; trẻ bị bỏ rơi và việc xác định quê quán chưa thấy điều khoản riêng, có thể thuộc nghị định theo khoản 4 điểm b Điều 29 (quote thứ hai; chưa kiểm chứng vì nghị định chưa ban hành)."
     },
     {
       "id": "ht-17-1",
@@ -329,7 +333,7 @@
       ],
       "change": "doi-noi-dung",
       "confidence": "cao",
-      "note": "Luật 2026 thêm số định danh cá nhân và ghi chữ đệm là «nếu có». Lưu ý Luật 2014 nói về thông tin phải có trên Giấy chứng nhận kết hôn, Luật 2026 nói về nội dung đăng ký kết hôn (khoản 2 Điều 16)."
+      "note": "Luật 2026 thêm số định danh cá nhân và ghi chữ đệm là «nếu có». Lưu ý Luật 2014 nói về thông tin phải có trên Giấy chứng nhận kết hôn, Luật 2026 nói về nội dung đăng ký kết hôn (khoản 2 Điều 16); khoản 9 Điều 2 Luật 2026 định nghĩa nội dung Giấy chứng nhận kết hôn là các thông tin cơ bản ở khoản 2 Điều 16."
     },
     {
       "id": "ht-17-2-ngay",
@@ -417,10 +421,15 @@
         "article": 18,
         "quote": "nếu thấy đủ điều kiện kết hôn theo quy định của Luật hôn nhân và gia đình"
       },
-      "to": [],
-      "change": "bo",
+      "to": [
+        {
+          "article": 3,
+          "quote": "trường hợp không đủ điều kiện đăng ký hộ tịch theo quy định của pháp luật thì người đứng đầu cơ quan đăng ký hộ tịch từ chối bằng văn bản và nêu rõ lý do."
+        }
+      ],
+      "change": "doi-noi-dung",
       "confidence": "trung-binh",
-      "note": "Cụm «điều kiện kết hôn» không xuất hiện trong Luật 2026. Chưa xác minh nghị định hướng dẫn có giữ bước kiểm tra điều kiện kết hôn hay không."
+      "note": "Cụm «điều kiện kết hôn» và việc dẫn Luật hôn nhân và gia đình không còn trong điều về thủ tục kết hôn của Luật 2026. Khoản 2 Điều 3 vẫn buộc từ chối bằng văn bản nếu không đủ điều kiện đăng ký hộ tịch theo pháp luật, nên việc kiểm tra điều kiện nói chung còn, chỉ không nêu tên Luật hôn nhân và gia đình. Chưa xác minh nghị định hướng dẫn có quy định bước kiểm tra điều kiện kết hôn cụ thể hay không."
     }
   ]
 }
