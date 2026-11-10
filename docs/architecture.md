@@ -185,7 +185,7 @@ Phần này nằm ở Tầng 2, trong BFF, cộng một phần ở Nguồn quố
 | `procedureVersions.js`, `packageStore.versionAt` | `versionAt`: trong các gói đã giữ của mã, chọn gói có `effective_from` lớn nhất không quá `asOf`; gói quốc gia mới hơn bản đang chạy được ghép chỉ đọc với lớp tỉnh |
 | `lawImpact.js`, `GET /api/law-impact` | Bảng tác động: thủ tục trích điều của luật cũ, gộp từ dịch vụ đang chạy, gói đã giữ và danh mục các nguồn. Không đọc `asOf` để lọc |
 | `lawUpdates.js` | Hàm thuần dùng chung với Nguồn quốc gia: `checkQuotes` (máy kiểm nguyên văn), `proposalFromCrosswalk`, `checkNote` (quy tắc số liệu), `decide`, `resultingLegislation` |
-| `lawMapping.js` | `mapArticle`: AI ghép một điều cũ (chọn trước tối đa 5 điều của luật mới, một lần gọi công cụ `ghep`); `scoreMapping` chấm với bảng đối chiếu |
+| `lawMapping.js` | `mapArticle`: AI ghép một điều cũ (chọn trước tối đa 5 điều của luật mới, một lần gọi công cụ `ghep`, hỏi lại tối đa một lần khi trả lời sai dạng hay chọn ngoài danh sách); `scoreMapping` chấm với bảng đối chiếu |
 | `lawUpdateJobs.js` | Chạy nền việc soạn bản nháp AI, chèn từng dòng khi mỗi điều xong |
 | `routes/lawUpdates.js` | Các tuyến `/api/law-impact` và `/api/law-updates` (đọc: `designerAny`; ghi và phát hành: `boOnly`) |
 | `releaseRequest.js` | `signRelease` (phía instance) và `verifyRelease` (phía Nguồn quốc gia): ký và kiểm yêu cầu phát hành, [ADR 0019](adr/0019-yeu-cau-phat-hanh-co-chu-ky.md) |
@@ -351,5 +351,6 @@ URL trong mã QR và gốc URI dữ liệu liên kết lấy từ `PUBLIC_URL` (
 | [0017](adr/0017-nhan-vat-3d.md) | Nhân vật 3D dựng bằng code với three.js |
 | [0018](adr/0018-doc-tai-lieu.md) | Đọc tài liệu thủ tục (PDF, Word) bằng pdfjs-dist, mammoth và API gốc của Ollama |
 | [0019](adr/0019-yeu-cau-phat-hanh-co-chu-ky.md) | Yêu cầu phát hành có chữ ký của instance tới Nguồn quốc gia |
+| [0020](adr/0020-giao-dien-moi.md) | Giao diện mới bằng CSS thuần theo lớp, Radix và Phosphor; bỏ Fraunces |
 
 ADR 0001, 0003, 0005 và 0006 viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; quyết định công nghệ vẫn giữ, ví dụ trong đó là của bài toán cũ.

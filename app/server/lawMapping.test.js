@@ -76,6 +76,15 @@ test('a correct mapping keeps the article and both checked quotes', async () => 
   assert.deepEqual(sent[0].tools, [TOOL])
 })
 
+test('the call asks for greedy decoding with a fixed seed, with or without a signal', async () => {
+  for (const signal of [undefined, new AbortController().signal]) {
+    const { sent } = await run(answer(call(good)), { signal })
+    assert.equal(sent[0].options.temperature, 0)
+    assert.ok(Number.isInteger(sent[0].options.seed))
+    assert.equal(sent[0].options.signal, signal)
+  }
+})
+
 test('the tool schema bounds the answer', () => {
   const props = TOOL.function.parameters.properties
   assert.equal(TOOL.function.name, 'ghep')
@@ -117,7 +126,6 @@ test('every model failure gives an error line, never a throw', async (t) => {
     'one quote string for two articles': answer(call({ ...good, dieu_moi: [1, 3], trich_moi: KEEP })),
     'old quote as a list with a number': answer(call({ ...good, trich_cu: [KEEP, 3] })),
     'article as a numeric string, not in a list': answer(call({ ...good, dieu_moi: '3' })),
-    'quote too long': answer(call({ ...good, trich_cu: 'a'.repeat(5000) })),
     'HTTP 503': new Error('LLM HTTP 503'),
     'HTTP 422': new Error('LLM HTTP 422'),
     'timeout': Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }),
@@ -125,6 +133,36 @@ test('every model failure gives an error line, never a throw', async (t) => {
   for (const [name, reply] of Object.entries(cases)) {
     await t.test(name, async () => assertError((await run(reply)).p))
   }
+})
+
+// Cutting an over-long quote down could leave a part that is verbatim but not the whole rule, so it is never cut.
+test('an over-long new quote is not cut: the line is not mapped and the note says why', async () => {
+  const long = `${KEEP} ${'x'.repeat(1500)}`
+  const { p } = await run(answer(call({ ...good, trich_moi: [long] })))
+  assert.equal(p.error, undefined)
+  assert.deepEqual(p.to, [])
+  assert.match(p.note, /Không ghép được/)
+  assert.match(p.note, /Điều 3/)
+  assert.match(p.note, /1\.500 ký tự/)
+  assert.doesNotMatch(p.note, /không có trong điều luật/)
+})
+
+test('an over-long new quote next to a good one drops only its own article', async () => {
+  const { p } = await run(answer(call({ ...good, dieu_moi: [3, 1], trich_moi: [KEEP, 'x'.repeat(1501)] })))
+  assert.equal(p.error, undefined)
+  assert.deepEqual(p.to, [{ article: 3, quote_new: KEEP }])
+  assert.match(p.note, /Điều 1/)
+  assert.doesNotMatch(p.note, /Không ghép được/)
+})
+
+test('an over-long old quote is not kept and leaves the old side unchecked', async () => {
+  const { p } = await run(answer(call({ ...good, trich_cu: 'a'.repeat(5000) })))
+  assert.equal(p.error, undefined)
+  assert.deepEqual(p.to, [{ article: 3, quote_new: KEEP }])
+  assert.equal(p.quote_old, '')
+  assert.equal(p.checks.old, false)
+  assert.match(p.note, /điều cũ/)
+  assert.match(p.note, /1\.500 ký tự/)
 })
 
 // The shapes qwen3:4b-instruct was seen to send on the real crosswalk (Task 13): a lone quote string for one article.
@@ -151,6 +189,107 @@ test('a normalised quote that is not verbatim is still dropped', async () => {
   assert.equal(p.error, undefined)
   assert.deepEqual(p.to, [])
   assert.match(p.note, /Không ghép được/)
+})
+
+// A fake model that gives the replies in turn, the last one again once they run out.
+const replies = (...list) => {
+  const sent = []
+  const chat = async (messages, tools, options) => {
+    sent.push({ messages, tools, options })
+    const reply = list[Math.min(sent.length, list.length) - 1]
+    if (reply instanceof Error) throw reply
+    return reply
+  }
+  return { sent, chat }
+}
+const mapWith = (chat, extra = {}) => mapArticle({ oldArticle: OLD, newArticles: NEW, chat, model: 'fake-4b', now: clock(), ...extra })
+
+test('a broken answer is asked again once, with the reason after the data', async () => {
+  const { sent, chat } = replies(answer(call('{"dieu_moi": [3')), answer(call(good)))
+  const p = await mapWith(chat)
+  assert.equal(p.error, undefined)
+  assert.deepEqual(p.to, [{ article: 3, quote_new: KEEP }])
+  assert.equal(sent.length, 2)
+  const [first, second] = sent.map((s) => s.messages)
+  assert.equal(second.length, 2)
+  assert.deepEqual(second[0], { role: 'system', content: SYSTEM })
+  assert.ok(second[1].content.startsWith(first[1].content))
+  const reason = second[1].content.slice(first[1].content.length)
+  assert.ok(reason.trim().length > 10)
+  assert.ok(!reason.includes('<<<') && !reason.includes('dieu_moi": [3'))
+  assert.deepEqual(sent[1].options, sent[0].options)
+})
+
+test('an answer that picks only articles outside the list is asked again once, naming them', async () => {
+  const { sent, chat } = replies(answer(call({ ...good, dieu_moi: [99] })), answer(call(good)))
+  const p = await mapWith(chat)
+  assert.deepEqual(p.to.map((t) => t.article), [3])
+  assert.equal(sent.length, 2)
+  assert.match(sent[1].messages[1].content.slice(sent[0].messages[1].content.length), /99/)
+  // Pushing the model to pick from the list when none fits would give a wrong answer with verbatim quotes.
+  assert.match(sent[1].messages[1].content.slice(sent[0].messages[1].content.length), /dieu_moi rỗng/)
+})
+
+test('only over-long quotes are asked again once, then give a line that is not mapped', async () => {
+  const { sent, chat } = replies(answer(call({ ...good, trich_moi: ['x'.repeat(1501)] })))
+  const p = await mapWith(chat)
+  assert.equal(sent.length, 2)
+  assert.equal(p.error, undefined)
+  assert.deepEqual(p.to, [])
+  assert.match(p.note, /Không ghép được/)
+  assert.match(sent[1].messages[1].content.slice(sent[0].messages[1].content.length), /1\.500 ký tự/)
+})
+
+test('an over-long answer is kept when its second try fails', async () => {
+  const { sent, chat } = replies(answer(call({ ...good, trich_moi: ['x'.repeat(1501)] })), new Error('LLM HTTP 500'))
+  const p = await mapWith(chat)
+  assert.equal(sent.length, 2)
+  assert.equal(p.error, undefined)
+  assert.match(p.note, /Không ghép được/)
+})
+
+test('a second broken answer gives the error line: two calls at most', async () => {
+  const { sent, chat } = replies(answer(call('{"dieu_moi": [3')))
+  assertError(await mapWith(chat))
+  assert.equal(sent.length, 2)
+})
+
+test('a failed call, a full queue, a timeout or a valid answer is not asked again', async (t) => {
+  const cases = {
+    'HTTP 503': new Error('LLM HTTP 503'),
+    'full queue': new HttpError(503, BUSY_MESSAGE),
+    'timeout': Object.assign(new Error('timed out'), { name: 'TimeoutError' }),
+    'quotes not verbatim': answer(call({ ...good, trich_moi: ['Mọi công dân được đăng ký hộ tịch miễn phí trong mọi trường hợp.'] })),
+    'no article': answer(call({ dieu_moi: [], trich_cu: KEEP, trich_moi: [], ghi_chu: 'Quy định bị bỏ.' })),
+  }
+  for (const [name, reply] of Object.entries(cases)) {
+    await t.test(name, async () => {
+      const { sent, chat } = replies(reply, answer(call(good)))
+      const p = await mapWith(chat)
+      assert.equal(sent.length, 1)
+      assert.notDeepEqual(p.to.map((e) => e.article), [3])
+    })
+  }
+})
+
+test('an abort during the first call is not asked again', async () => {
+  const stop = new AbortController()
+  let calls = 0
+  const chat = () => { calls++; stop.abort(); return new Promise(() => {}) }
+  assertError(await mapWith(chat, { signal: stop.signal }))
+  assert.equal(calls, 1)
+})
+
+test('the second try is not sent when the reason would push the prompt past the bound', async () => {
+  const probe = replies(answer(call(good)))
+  await mapWith(probe.chat)
+  const size = SYSTEM.length + probe.sent[0].messages[1].content.length
+  const oldArticle = { ...OLD, text: `${OLD.text} ${'x'.repeat(MAX_PROMPT - size - 2)}` }
+  const { sent, chat } = replies(answer(call('{"dieu_moi": [3')), answer(call(good)))
+  const p = await mapWith(chat, { oldArticle })
+  assert.equal(SYSTEM.length + sent[0].messages[1].content.length, MAX_PROMPT - 1)
+  assertError(p)
+  assert.equal(sent.length, 1)
 })
 
 test('a full queue keeps its own message', async () => {
@@ -216,6 +355,18 @@ test('instructions inside the law text stay in the data part of the prompt', asy
   assert.equal(p.to[0].article, 3)
 })
 
+test('the user message names the numbers the model may choose, outside the data blocks', async () => {
+  const { sent } = await run(answer(call(good)))
+  const user = sent[0].messages[1].content
+  const listed = shortlist(OLD, NEW).map((a) => a.number)
+  const line = user.split('\n').find((l) => l.startsWith('SỐ ĐIỀU ĐƯỢC CHỌN:'))
+  assert.equal(line, `SỐ ĐIỀU ĐƯỢC CHỌN: ${listed.join(', ')}`)
+  assert.ok(user.indexOf(line) > user.lastIndexOf('>>>'))
+  assert.match(SYSTEM, /SỐ ĐIỀU ĐƯỢC CHỌN/)
+  assert.match(SYSTEM, /mảng rỗng/)
+  assert.match(SYSTEM, /300 ký tự/)
+})
+
 test('the prompt for every old article stays far below the window, system message first and intact', async () => {
   const data = readData()
   const rows = (slug) => data.laws.find((l) => l.slug === slug).articles.map((a) => ({ id: articleId(slug, a), number: a.number, title: a.title, text: a.text }))
@@ -228,6 +379,19 @@ test('the prompt for every old article stays far below the window, system messag
     assert.deepEqual(system, { role: 'system', content: SYSTEM })
     assert.ok(system.content.length + user.content.length <= MAX_PROMPT, `Điều ${oldArticle.number}: ${system.content.length + user.content.length}`)
     assert.ok(user.content.includes(oldArticle.text))
+  }
+})
+
+test('the second try for every old article stays within the bound', async () => {
+  const data = readData()
+  const rows = (slug) => data.laws.find((l) => l.slug === slug).articles.map((a) => ({ id: articleId(slug, a), number: a.number, title: a.title, text: a.text }))
+  const newArticles = rows('luat-ho-tich-2026')
+  for (const oldArticle of rows('luat-ho-tich-2014')) {
+    const sent = []
+    await mapArticle({ oldArticle, newArticles, chat: async (messages) => { sent.push(messages); return answer(call('{"dieu_moi": [3')) }, model: 'm', now: clock() })
+    assert.equal(sent.length, 2, `Điều ${oldArticle.number}`)
+    assert.deepEqual(sent[1][0], { role: 'system', content: SYSTEM })
+    assert.ok(SYSTEM.length + sent[1][1].content.length <= MAX_PROMPT, `Điều ${oldArticle.number}: ${SYSTEM.length + sent[1][1].content.length}`)
   }
 })
 

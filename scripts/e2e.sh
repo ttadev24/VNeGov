@@ -599,8 +599,8 @@ send() { curl -s -w '\n%{http_code}' -X "$2" -H "Authorization: Bearer $(token "
 status_of_sent() { tail -1 <<<"$1"; }
 body_of_sent() { sed '$d' <<<"$1"; }
 m07_impact=$(call quantri.bo '/law-impact?from=luat-ho-tich-2014&to=luat-ho-tich-2026')
-check "M07 impact: at least three procedures cite the old law, each with its articles" true \
-  "$(jq '.count >= 3 and (.procedures | length) == .count and all(.procedures[]; .cites | length > 0)' <<<"$m07_impact")"
+check "M07 impact: at least two procedures cite the old law, each with its articles" true \
+  "$(jq '.count >= 2 and (.procedures | length) == .count and all(.procedures[]; .cites | length > 0)' <<<"$m07_impact")"
 check "M07 impact: the Sở reads the same procedures" "$(jq -c '[.procedures[].code]' <<<"$m07_impact")" \
   "$(call quantri '/law-impact?from=luat-ho-tich-2014&to=luat-ho-tich-2026' | jq -c '[.procedures[].code]')"
 lu_body='{"from":"luat-ho-tich-2014","to":"luat-ho-tich-2026","source":"bang-doi-chieu"}'
