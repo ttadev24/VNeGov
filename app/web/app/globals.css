@@ -1064,3 +1064,63 @@ fieldset.reader-kind .reader-why { flex-basis: 100%; margin: 0; }
   .elderly .step-path__item { grid-template-columns: 36px 1fr; grid-template-areas: 'seal name' 'seal state'; justify-items: start; text-align: left; }
   .elderly .step-path__item::after { display: none; }
 }
+
+/* DESIGN.md "Sources page" (/nguon). Pairs: warning-700 on warning-50, ink-800 on cream-50 and warning-50, success-700 on success-50. */
+.nguon-banner { display: flex; gap: 0.5rem; align-items: baseline; margin: 0 0 1rem; padding: 0.75rem 1rem; border: 2px solid var(--warning-300); border-radius: var(--radius-card); background: var(--warning-50); color: var(--warning-700); font-weight: 700; }
+.nguon-nav { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1.5rem; }
+.nguon-nav a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 1rem; border: 2px solid var(--ink-200); border-radius: var(--radius-pill); background: var(--card); color: var(--ink-800); font-weight: 700; text-decoration: none; }
+.nguon-nav a:hover { border-color: var(--brand-300); }
+.nguon-nav a:focus-visible, .nguon-scroll:focus-visible, .nguon-province summary:focus-visible, .nguon-clip summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.nguon-section { margin: 0 0 2.5rem; }
+.nguon-section h4 { margin: 1.5rem 0 0.5rem; font-size: 1.1rem; }
+.nguon-section h5 { margin: 0 0 0.25rem; font-size: 1rem; }
+.nguon-list { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.75rem; }
+.nguon-card { padding: 1rem 1.25rem; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); min-width: 0; }
+.nguon-card h4 { margin: 0 0 0.5rem; }
+.nguon-text, .nguon-table td, .nguon-table th, .nguon-dl dd { white-space: pre-line; overflow-wrap: anywhere; }
+.nguon-claim .nguon-text { margin: 0.5rem 0; }
+.nguon-chips { margin: 0.25rem 0 0.5rem; }
+.nguon-chips .kho-chip[data-tone='ok'] { background: var(--success-50); color: var(--success-700); }
+.nguon-chips .kho-chip[data-tone='warn'] { background: var(--warning-50); color: var(--warning-700); }
+.nguon-chips .kho-chip[data-tone='muted'] { background: var(--card); color: var(--ink-600); border-color: var(--ink-300); }
+.nguon-label { margin: 1rem 0 0.25rem; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-600); }
+.nguon-sources { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+.nguon-sources a { overflow-wrap: anywhere; }
+.nguon-quote { margin: 0.35rem 0 0; padding: 0.6rem 0.9rem; border-left: 3px solid var(--ink-300); border-radius: var(--radius-sm); background: var(--cream-50); color: var(--ink-800); white-space: pre-line; overflow-wrap: anywhere; }
+.nguon-sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+.nguon-sides > * { min-width: 0; }
+.nguon-other { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.nguon-other li { padding: 0.6rem 0.9rem; border-radius: var(--radius-sm); background: var(--warning-50); color: var(--ink-800); }
+.nguon-side-title { margin: 0 0 0.15rem; font-size: 0.875rem; font-weight: 700; color: var(--ink-600); }
+.nguon-hint { margin: 0.5rem 0 0.25rem; }
+.nguon-scroll { overflow-x: auto; margin: 0 0 1rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); }
+.nguon-table { width: 100%; min-width: 34rem; border-collapse: collapse; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+.nguon-table caption { padding: 0.5rem 0.85rem; text-align: left; font-weight: 700; color: var(--ink-800); }
+.nguon-table th, .nguon-table td { text-align: left; vertical-align: top; padding: 0.6rem 0.85rem; border-top: 1px solid var(--border); }
+.nguon-table thead th { font-size: 0.82rem; color: var(--ink-600); background: var(--cream-50); }
+.nguon-table tbody th { font-weight: 700; }
+.nguon-table .chips { margin: 0; }
+.nguon-gap { font-weight: 700; color: var(--warning-700); }
+.nguon-province { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); padding: 0 1.25rem 0.75rem; }
+.nguon-province summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 700; }
+.nguon-province[open] > summary { margin-bottom: 0.25rem; }
+.nguon-clip summary { cursor: pointer; list-style: none; }
+.nguon-clip summary::-webkit-details-marker { display: none; }
+.nguon-clip summary u { color: var(--brand-600); font-weight: 700; }
+.nguon-clip[open] .nguon-closed, .nguon-clip:not([open]) .nguon-opened { display: none; }
+.nguon-clip[open] > .nguon-text { display: block; margin-top: 0.25rem; }
+.nguon-dl { margin: 0.5rem 0 1rem; }
+.nguon-search { display: grid; gap: 0.35rem; max-width: 28rem; margin: 0.75rem 0 1rem; }
+.nguon-search label { font-size: 0.875rem; font-weight: 700; color: var(--ink-700); }
+.nguon-search .doc-meta { margin: 0; }
+@media (max-width: 1023px) {
+  .nguon-nav a { min-height: 44px; }
+  .nguon-sources a, .nguon-table td a { display: inline-flex; align-items: center; min-height: 44px; }
+  .nguon-clip summary { display: flex; align-items: center; min-height: 44px; }
+}
+@media (min-width: 768px) {
+  .nguon-sides { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+}
+@media (min-width: 1024px) {
+  .nguon-hint { display: none; }
+}

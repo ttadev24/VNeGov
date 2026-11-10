@@ -512,6 +512,59 @@ Buttons that write are not drawn for the Bộ role, not disabled, so there is no
 
 No sentence tells the Bộ role to do what it cannot. A procedure with no flow yet (a new one, never saved) gets its default flow from its first save, so where the Sở role reads that saving gives the default flow (the footer's barrier line, the flow section and its hours line in the Thủ tục column, the refused trial run and the timeline of the "Nộp hồ sơ" screen), the Bộ role reads "Thủ tục này chưa có luồng; người của Sở cần lưu nháp trước". In the Kho, the lead of "Chưa có lớp tỉnh" reads "Gói quốc gia đã lấy về nhưng chưa chạy. Người của Sở cần tạo lớp tỉnh trong Xưởng rồi xuất bản để người dân nộp được.", and the comparison's "Không thể nâng cấp" block ends with "Người của Sở cần chỉnh lớp tỉnh cho hợp với bản mới rồi xuất bản thì mới nâng cấp được." in place of "Cách sửa: …" and its link. The Kho's count line reads "N gói trong các nguồn; việc cài do người của Sở làm" instead of "N gói có thể cài". When "Tra mã" finds a code nowhere, the Bộ role reads "Mã … không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay để xem thử; người của Sở có thể lấy gói quốc gia về ở Kho." instead of being told to fetch the package itself.
 
+### Sources page
+
+The public page `/nguon` ("Nguồn dữ liệu", no sign-in) shows where the data of M06 comes from and how far each figure was checked: the evidence behind every claim about the procedure 2.000635, the table Luật Hộ tịch 2014 to 2026, the internal process of 2.000635 compared across provinces with the TP.HCM processes of QĐ 3424, and the points still to verify. It follows the Article template (section 10), with one change: the contents rail becomes a row of in-page links at every width. It adds no tokens and no contrast pairs beyond the rows of section 9 marked "Sources page".
+
+**Class names.** Web code uses these names; do not invent variants.
+
+| Class | Role |
+|---|---|
+| `.nguon-banner` | The unreviewed-data strip at the top of the page |
+| `.nguon-nav` | The row of four in-page links |
+| `.nguon-section` | One section: a heading, one lead sentence and its content |
+| `.nguon-claim` | One claim of the Bằng chứng section |
+| `.nguon-quote` | A verbatim quote, in a `blockquote` |
+| `.nguon-xw` | One row of the crosswalk, as a card |
+| `.nguon-scroll` | The labelled box a wide table scrolls in |
+| `.nguon-province` | One province of the process comparison, a `details` |
+| `.nguon-search` | The search box above the TP.HCM process list |
+
+**`.nguon-banner`.** The first thing under the page title, in every state (loading, error, empty, ready). One sentence, exactly "Chưa có người có chuyên môn pháp lý rà dữ liệu này.", `--warning-700` on `--warning-50` with a 2px `--warning-300` border, `--radius-card`, a glyph "!" (`aria-hidden`) before it. It is plain text, never a toast or a live region, and nothing dismisses it. No status on the page says "Đã thẩm định", because nobody has reviewed the data.
+
+**Layout.** Title, banner, a lead sentence, `.nguon-nav`, then the four sections in this order, each with an `h3` and an `id` the links point to: Bằng chứng (`bang-chung`), Đối chiếu Luật 2014 → 2026 (`doi-chieu`), Quy trình nội bộ (`quy-trinh`), Cần xác minh (`can-xac-minh`). All four are always in the page, so a failed load shows its message in every section. Reading width (768px) for the text; the cards stack in one column below 768px and the crosswalk card shows its two sides side by side from 768px.
+
+**`.nguon-nav`.** Plain anchor links, not a tablist: nothing is hidden, so nothing needs tab semantics. `.card-choice`-style pills that wrap onto a second line at 390px. Not sticky (the navigation bar is the page's one sticky element); the focused target is not hidden because `scroll-padding-top` (section 9) already clears the bar. Each link is at least 44px high below 1024px.
+
+**Check chip (Bằng chứng).** One chip per claim, from the Chips pattern, text and glyph, never color alone:
+
+| Check | Words | Glyph | Pair |
+|---|---|---|---|
+| `khop-van-ban-goc` | Khớp văn bản gốc | ✓ | `--success-700` on `--success-50` |
+| `cac-nguon-lech-nhau` | Các nguồn lệch nhau | ! | `--warning-700` on `--warning-50` |
+| `chua-doi-chieu-duoc` or any value the page does not know | Chưa đối chiếu được | – | `--ink-600` on white, `--ink-300` ring |
+
+"Khớp văn bản gốc" says the quote is part of the original text, not that a person with legal training has read it; the banner says that. The chip is drawn only when the answer was read and has the expected shape. While loading, when the request failed, when the answer is empty or malformed, no chip exists anywhere on the page, so a green chip never stands for data that is missing.
+
+**`.nguon-claim`.** A `.card` with the subject and field as a Card title ("2.000635 · Thời hạn"), the chip, the claim's value in body text, then the sources, then (when there are any) the conflicts, then the note. A source is a link to the document (`target="_blank"`, `rel="noopener noreferrer"`, `https:` only) with the document's title, number and the locator, and the words "mở tab mới" in a visually hidden span; under it the quote in `.nguon-quote` word for word (`--ink-800` on `--cream-50`, a 3px `--ink-300` left border, `white-space: pre-line`), or the line "Không trích nguyên văn: khẳng định về cả văn bản" when the source quotes nothing. Conflicts sit under the heading "Các nguồn nói khác" as two columns from 768px: "Giá trị của ta" and the other value with the document it comes from, `--ink-800` on `--warning-50` for the other side, so both values are read side by side. Long notes and quotes wrap; nothing is cut.
+
+**`.nguon-xw`.** One crosswalk row as a `.card-soft`: left "Luật 2014, Điều N" with its quote, right "Luật 2026, Điều M" with each quote (a row may have several, or none when the rule was removed: "Luật 2026 không còn quy định này"), above them the change label as a chip (Giữ nguyên, Đổi thời hạn, Đổi nội dung, Bỏ, Gộp, Chuyển cho nghị định) and the confidence as words (Độ tin cậy cao, trung bình, Cần xác minh). The confidence chip is never green: "cao" and "trung bình" use the muted pair, "Cần xác minh" the warning pair. Under them the row's note in the Secondary size. Quotes are verbatim and wrap.
+
+**Tables and the exception to section 5.** The comparison tables keep their columns on phones: a row is read against its neighbours, and a card per row would hide the comparison. Each sits in `.nguon-scroll`, a `div` with `role="region"`, `tabindex="0"` and an `aria-label` naming the table (keyboard users scroll it with the arrow keys, and it takes the focus ring), above which, below 1024px, the line "Kéo ngang để xem hết bảng" tells the reader it scrolls. The table has a visible `caption` that names it at every width. The page itself never scrolls sideways at 390px; only these boxes do. Cells that hold the source's words keep their line breaks (`white-space: pre-line`) and are never truncated by script.
+
+**Quy trình nội bộ.**
+- *Comparison.* A summary table, one row per province: Tỉnh, Văn bản (number and date, a link), "Sau sáp nhập 01/7/2025" (a chip "Sau sáp nhập" or "Trước sáp nhập"; no chip when the answer does not say), Số bước, Tổng giờ. The total is written with the Vietnamese decimal comma ("8 giờ", "0,5 giờ"); "do ta cộng" follows it only when the team added the steps because the document states no total, and the words "văn bản ghi" follow it when the document states the total itself; a province with no total says "Không có tổng giờ". The province with no document found (Đồng Nai) shows "không tìm thấy văn bản", the words "Chưa có số liệu" in each number cell and no figure at all, never 0. Under the table, each province is a `.nguon-province` `details`: its steps table (Bước, Việc, Người làm, Thời gian) with the time cell as the document words it, and its note.
+- *Long text.* A step's text over 200 characters shows its first line and a `details` "Xem đủ"; the `summary` is a 44px target below 1024px and works with Enter and Space.
+- *TP.HCM list.* Under the heading "Quy trình của TP.HCM (QĐ 3424)", a `.nguon-search` field (label "Tìm quy trình", matches the name, code or number without caring for accents or case) and a list of `details`, one per process (code, name). A process with several branches shows each branch under its name with the same steps table and its total; a branch without a total says so. Steps are drawn when the process is opened, so the page does not build five hundred rows at once. The sentence under the field, "Tìm thấy N quy trình", is the page's one polite live region (`role="status"`).
+
+**`Cần xác minh`.** A list of `.card-soft` rows: the question as a title, "Vì sao" and the reason, then the documents as external links. No chip, no status.
+
+**States.** Loading: every section shows "Đang tải…" in place of its content and the banner stays. Error (the request failed, the answer is not JSON, or its shape is wrong): every section shows "Không tải được dữ liệu của phần này. Hãy thử lại sau ít phút." with a Secondary "Thử lại" (44px) in the first section only; one `.error[role="alert"]` sentence at the top says the same once, so the failure is heard once and seen four times. Empty (the answer holds nothing to show): every section says "Chưa có dữ liệu để hiển thị." A late answer to a request the page has left is ignored.
+
+**Live regions.** Two, and no others: the `role="alert"` error line, present only on error, and the search count `role="status"`. The banner, the loading lines and the section messages are not live.
+
+**Dark mode.** Not implemented (section 8 makes it optional); the page uses the same tokens as every other screen.
+
 ## 7. Motion
 
 Motion answers an action or shows a change. Use CSS and platform features first; reach for a library only where section 12 says so.
@@ -580,6 +633,8 @@ Target WCAG 2.2 AA. Ratios computed for these pairs:
 | `--info-700` | `--info-50` | 5.84 | Status |
 | `--success-700` | White | 5.48 | Workshop slot and barrier text |
 | `--warning-700` | White | 5.02 | Workshop slot and barrier text |
+| `--ink-800` | `--cream-50` | 14.05 | Sources page: quote block |
+| `--ink-800` | `--warning-50` | 14.11 | Sources page: the other side of a conflict |
 | `--ink-900` | `--warning-400` | 10.63 | Warning seal |
 
 These fail AA, so never use them for text:
@@ -626,6 +681,7 @@ Also:
 | Work queue | Table in a `.card`, deadline clocks readable from a distance, one red action per row |
 | Service workshop | Three columns Nguyên liệu / Thủ tục / Xem trước in one frame, three tabs below 1024px (four while the trial run is open), a sticky footer with the barrier line and the publish button, step rows with drag, ↑ ↓ and undo, hours budget bars in status colors, a sample certificate and a browser-only trial run, a ward dot map with a table after publishing, a two-screen phone preview, a read-only view for the Bộ role |
 | Procedure store | Card grid of packages, chips for signer and review; read-only for the Bộ role |
+| Sources page | Article template ([above](#sources-page)): the unreviewed-data banner, four in-page sections (evidence with a check chip, the 2014 to 2026 crosswalk, the internal process compared across provinces, points to verify), tables that scroll inside labelled boxes |
 | Operations dashboard | Stat blocks, ranking, dot map with an alternative table |
 | Verification page | One centered card, a large seal with `stamp`, status with icon and text |
 | Đọc từ tài liệu | Source comparison in section 6: `.reader-drop`, then `.reader-split` with the original text left and `.reader-card` items right, `.reader-rules` below, one red apply button |
