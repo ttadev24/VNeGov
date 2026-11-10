@@ -276,8 +276,10 @@ export default async function lawUpdateRoutes(app, opts) {
       running: jobs.running(update.id),
       items,
       // Checked again on every read: a stored result goes stale as soon as a line's decision changes.
-      notes: notes.map((n) => ({
+      // The stored verdict is left out for the same reason; only who edited what, and when, is kept from it.
+      notes: notes.map(({ check_result: stored, ...n }) => ({
         ...n,
+        trail: Array.isArray(stored?.trail) ? stored.trail : [],
         national: national.get(n.code) ?? true,
         check: noteCheck({ note: n, jsonld: jsonlds.get(n.code), update, items, articles, laws }),
       })),

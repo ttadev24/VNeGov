@@ -331,6 +331,13 @@ test('approve names the lines still undecided and the numbers a note lacks, then
   assert.deepEqual(stored.check_result.problems, check.problems)
   // 24 giờ is in Luật 2026 Điều 3; the 8.000 fee stays backed by TT 281, a citation of another law kept as it was.
   assert.deepEqual(check, { ...check, ok: true, problems: [] })
+  // Re-deciding the line that gives 24 giờ makes the stored pass stale: the detail shows only the live check.
+  assert.equal((await call('POST', decisionUrl(id, OLD[0]), { action: 'bac', reason: REASON })).statusCode, 200)
+  const stale = (await call('GET', `/api/law-updates/${id}`)).json().notes.find((n) => n.code === '2.000635')
+  assert.equal(stale.check.ok, false)
+  assert.equal('check_result' in stale, false)
+  assert.equal(stale.trail[0].by, 'quantri.bo')
+  assert.equal((await call('POST', decisionUrl(id, OLD[0]), { action: 'chap-nhan' })).statusCode, 200)
   const ok = await call('POST', `/api/law-updates/${id}/approve`)
   assert.equal(ok.statusCode, 200, ok.body)
   assert.deepEqual(ok.json(), { id, status: 'da-duyet', approved_by: 'quantri.bo', approved_at: NOW().toISOString() })
