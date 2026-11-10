@@ -128,6 +128,18 @@ export function itemView(item) {
   }
 }
 
+/**
+ * What «Sửa» opens with: a line already edited starts from its edit (targets and note), so a second edit keeps the first;
+ * any other line from the proposal's targets with an empty note. A line with neither gets one empty row on `firstArticle`.
+ */
+export function editStart(item, firstArticle = '') {
+  const view = itemView(item)
+  const edited = view.decision.key === 'sua' && view.final.length > 0
+  const from = edited ? view.final : view.targets.length ? view.targets : view.final
+  const rows = from.length ? from.slice(0, MAX_TARGETS).map((t) => ({ article: t.article, quote: t.quote })) : [{ article: firstArticle, quote: '' }]
+  return { rows, note: edited && typeof item.final?.note === 'string' ? item.final.note : '' }
+}
+
 /** {done, total} of an AI draft that is still being written; stuck when no job runs for it any more. */
 export function draftingProgress(detail) {
   const drafting = detail?.drafting === true
@@ -183,7 +195,9 @@ export function publishState(update, caps, notes = []) {
     if (done) released.push({ code, ref: done.ref, version: done.version })
     else if (last) retry.push({ code, version: last.version, error: isText(last.error) ? last.error : last.pending ? 'Chưa biết kết quả lần gửi trước' : '' })
   }
-  const base = { national, local, released, retry, canPublish: false }
+  // What «Phát hành» would send now: the dialog names these and no code already released.
+  const toRelease = national.filter((code) => !released.some((r) => r.code === code))
+  const base = { national, toRelease, local, released, retry, canPublish: false }
   if (update?.status === 'nhap') return { ...base, state: 'chua-duyet', line: line('○', 'muted', 'Chưa duyệt: duyệt xong mới phát hành được.') }
   if (update?.status === 'da-phat-hanh') {
     return released.length
@@ -234,3 +248,16 @@ export function problemText(p) {
   if (!isRecord(p) || typeof p.kind !== 'string') return 'vấn đề chưa rõ'
   return p.kind === 'missing' ? String(p.value) : `${PROBLEM[p.kind] ?? p.kind} ${p.value}`
 }
+
+/**
+ * slug -> "Luật Hộ tịch 03/2026/QH16" from the documents of the evidence answer (GET /public/evidence), which the page
+ * already reads for the crosswalk. An entry without a text id and title is skipped.
+ */
+export function lawLabels(payload) {
+  const documents = Array.isArray(payload?.evidence?.documents) ? payload.evidence.documents : []
+  return new Map(documents.filter((d) => isRecord(d) && isText(d.id) && isText(d.title))
+    .map((d) => [d.id, isText(d.number) ? `${d.title} ${d.number}` : d.title]))
+}
+
+/** The law's label, or its slug when the evidence answer does not name it. */
+export const lawLabel = (labels, slug) => labels?.get(slug) ?? slug

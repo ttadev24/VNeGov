@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { formatDay, isValidDay, todayVN } from './asOf.js'
 import { crosswalkRows } from './evidence.js'
 import { dayAfter } from './workshop.js'
@@ -89,6 +90,17 @@ export function replacementLead(node, chip) {
 
 /** The day the chip speaks for, as dd/mm/yyyy: the day viewed when it is a valid day, else today. */
 export const statusDay = (day, now = new Date()) => formatDay(isValidDay(day) ? day : todayVN(now))
+
+/**
+ * D15: the day a law page states its status for. A valid `?asOf=` in its address wins over the day viewed (`viewing`, from
+ * «Xem như ngày»), so a link to a day shows that day; it is not stored. Today in the address is today (null). An invalid
+ * value is ignored.
+ */
+export function pageDay(search, viewing, now = new Date()) {
+  const asked = new URLSearchParams(typeof search === 'string' ? search : '').get('asOf')
+  if (!isValidDay(asked)) return viewing
+  return asked === todayVN(now) ? null : asked
+}
 
 /**
  * The articles of the new law that the crosswalk matches to a 2014 article: [{ text, href }], each once, in article order.

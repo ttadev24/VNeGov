@@ -46,6 +46,7 @@ export default function AsOfControl() {
   const [said, setSaid] = useState('') // the one polite line: it repeats the banner when the day changes
   const toggle = useRef(null)
   const waiting = useRef(null) // the timer of a typed day that has not been taken yet
+  const cancelled = useRef(false) // set by Escape, so the blur it causes does not take the typed day
 
   const shown = draft ?? day ?? todayVN()
 
@@ -68,6 +69,7 @@ export default function AsOfControl() {
 
   function settle() {
     clearTimeout(waiting.current)
+    if (cancelled.current) return
     if (draft === null) return
     if (isValidDay(draft)) return commit(draft)
     if (draft !== '') return setProblem(RANGE_ERROR)
@@ -83,9 +85,15 @@ export default function AsOfControl() {
     setSaid('Đã về xem theo ngày hôm nay.')
   }
 
-  const close = () => {
+  // Escape cancels: the typed day is dropped, not taken, and the viewed day stays as it was.
+  const cancel = () => {
+    clearTimeout(waiting.current)
+    cancelled.current = true
+    setDraft(null)
+    setProblem('')
     setOpen(false)
-    toggle.current?.focus()
+    toggle.current?.focus() // the input's blur runs here, synchronously, and sees the flag
+    cancelled.current = false
   }
 
   return (
@@ -95,7 +103,7 @@ export default function AsOfControl() {
           <CalendarIcon /> Xem như ngày
         </button>
         {open && (
-          <div id="asof-panel" className="asof-panel" onKeyDown={(e) => e.key === 'Escape' && close()}>
+          <div id="asof-panel" className="asof-panel" onKeyDown={(e) => e.key === 'Escape' && cancel()}>
             <label htmlFor="asof-day">Ngày xem</label>
             <input id="asof-day" type="date" min={FIRST_DAY} max={LAST_DAY} value={shown} aria-invalid={problem ? 'true' : undefined} aria-describedby={problem ? 'asof-error' : undefined}
               onChange={(e) => pick(e.target.value)} onBlur={settle} onKeyDown={(e) => e.key === 'Enter' && settle()} />

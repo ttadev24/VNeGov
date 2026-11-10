@@ -16,9 +16,10 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { crosswalkLinks, crosswalkView, legalChip, replacementLead, statusDay } from './lawStatus.js'
+import { crosswalkLinks, crosswalkView, legalChip, pageDay, replacementLead, statusDay } from './lawStatus.js'
 
 const NOW = new Date('2026-11-10T05:00:00Z') // 10/11/2026 in Vietnam
 const article = (extra = {}) => ({
@@ -156,4 +157,13 @@ test('no last day, or one the page cannot read, or no chip: no lead, so no fetch
   }
   assert.equal(replacementLead(article(), null), null)
   assert.equal(replacementLead(null, null), null)
+})
+
+test('pageDay: a valid ?asOf= in the address is the day of the page, ahead of the stored day; an invalid one is ignored', () => {
+  assert.equal(pageDay('?asOf=2027-03-01', null, NOW), '2027-03-01')
+  assert.equal(pageDay('?format=html&asOf=2027-03-01', '2026-12-01', NOW), '2027-03-01')
+  // Today in the address means today, whatever day is stored.
+  assert.equal(pageDay('?asOf=2026-11-10', '2027-03-01', NOW), null)
+  for (const bad of ['?asOf=2027-02-30', '?asOf=2050-01-01', '?asOf=', '?asOf=hôm-nay', '', '?other=1']) assert.equal(pageDay(bad, '2026-12-01', NOW), '2026-12-01', bad)
+  assert.equal(pageDay(undefined, null, NOW), null)
 })

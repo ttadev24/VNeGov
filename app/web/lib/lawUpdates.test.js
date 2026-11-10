@@ -20,8 +20,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  MAX_TARGETS, MAX_TEXT, MIN_REASON, canApprove, crosswalkSuggestion, draftingProgress, impactView, isDetail, itemView,
-  problemText, publishState, reasonError, scoreLabel, textError, wrongAiLine,
+  MAX_TARGETS, MAX_TEXT, MIN_REASON, canApprove, crosswalkSuggestion, draftingProgress, editStart, impactView, isDetail, itemView,
+  lawLabel, lawLabels, problemText, publishState, reasonError, scoreLabel, textError, wrongAiLine,
 } from './lawUpdates.js'
 
 const FROM = 'luat-ho-tich-2014'
@@ -251,4 +251,35 @@ test('problemText says each problem of a note check in words, as the approve rou
   assert.equal(problemText({ kind: 'law-not-in-force', value: 'luat-ho-tich-2014' }), 'luật không còn hiệu lực vào ngày áp dụng luat-ho-tich-2014')
   assert.equal(problemText({ kind: 'la', value: 'x' }), 'la x')
   assert.equal(problemText(null), 'vấn đề chưa rõ')
+})
+
+test('editStart: an edited line opens with its edit, not the proposal; any other line with the proposal', () => {
+  const edited = { old_article: `${FROM}/dieu-5`, proposal: proposal(), decision: 'sua', final: { to: [{ article: 7, quote_new: 'đoạn đã sửa' }], note: 'Ghi chú đã sửa', checks: { old: true, new: [true] } }, review: [] }
+  assert.deepEqual(editStart(edited, 1), { rows: [{ article: 7, quote: 'đoạn đã sửa' }], note: 'Ghi chú đã sửa' })
+  const fresh = { old_article: `${FROM}/dieu-5`, proposal: proposal(), decision: 'chua', final: null, review: [] }
+  assert.deepEqual(editStart(fresh, 1), { rows: [{ article: 3, quote: 'trong ngày làm việc tiếp theo' }], note: '' })
+  // An accepted line keeps its proposal as the start: only an edit is the person's own text.
+  assert.deepEqual(editStart({ ...fresh, decision: 'chap-nhan', final: { to: [{ article: 9, quote_new: 'x' }], note: 'n', checks: { new: [true] } } }, 1).rows, [{ article: 3, quote: 'trong ngày làm việc tiếp theo' }])
+  assert.deepEqual(editStart({ old_article: `${FROM}/dieu-5`, proposal: { source: 'ai', error: 'hết giờ' }, decision: 'chua' }, 4), { rows: [{ article: 4, quote: '' }], note: '' })
+})
+
+test('publishState: the codes to release leave out those already released', () => {
+  const published = [{ code: '2.000635', ref: '2.000635/quoc-gia@2.0.0', version: '2.0.0' }, { code: '2.000815', error: 'x', version: '3.0.0' }]
+  const state = publishState(update({ status: 'da-duyet', published }), { nationalSource: true }, [note('2.000635'), note('2.000815'), note('2.000900'), note('1.000894', { national: false })])
+  assert.deepEqual(state.toRelease, ['2.000815', '2.000900'])
+  assert.deepEqual(state.national, ['2.000635', '2.000815', '2.000900'])
+})
+
+test('lawLabels: a law is named by its title and number from the evidence answer, else by its slug', () => {
+  const labels = lawLabels({ evidence: { documents: [
+    { id: 'luat-ho-tich-2026', title: 'Luật Hộ tịch', number: '03/2026/QH16' },
+    { id: 'cong-dvc', title: 'Cổng Dịch vụ công', number: null },
+    { id: 7, title: 'không phải mã' },
+    null,
+  ] } })
+  assert.equal(lawLabel(labels, 'luat-ho-tich-2026'), 'Luật Hộ tịch 03/2026/QH16')
+  assert.equal(lawLabel(labels, 'cong-dvc'), 'Cổng Dịch vụ công')
+  assert.equal(lawLabel(labels, 'luat-ho-tich-2014'), 'luat-ho-tich-2014')
+  for (const bad of [null, {}, { evidence: { documents: 'x' } }]) assert.equal(lawLabels(bad).size, 0)
+  assert.equal(lawLabel(lawLabels({ evidence: { documents: [{ id: 'constructor', title: 'Hỏng' }] } }), 'toString'), 'toString')
 })

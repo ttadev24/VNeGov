@@ -26,8 +26,8 @@ import { useViewDay } from '../../../lib/useViewDay.js'
 import { LAW_UPDATE_SO_BANNER, lawUpdateAccess } from '../../../lib/roles.js'
 import { Chip } from '../../../components/SignatureBlock.js'
 import {
-  MAX_TARGETS, canApprove, crosswalkSuggestion, draftingProgress, impactView, isDetail, itemView, problemText, publishState,
-  reasonError, scoreLabel, textError, trailView, wrongAiLine,
+  MAX_TARGETS, canApprove, crosswalkSuggestion, draftingProgress, editStart, impactView, isDetail, itemView, lawLabel, lawLabels,
+  problemText, publishState, reasonError, scoreLabel, textError, trailView, wrongAiLine,
 } from '../../../lib/lawUpdates.js'
 
 const POLL_MS = 2000
@@ -58,11 +58,11 @@ function Trail({ steps }) {
   )
 }
 
-function ImpactSection({ view, loading, pair, onRetry }) {
+function ImpactSection({ view, loading, pair, labels, onRetry }) {
   return (
     <section className="lu-section" aria-labelledby="h-impact">
       <h3 id="h-impact">Tác động</h3>
-      {pair && <p className="doc-meta">Luật cũ {pair.from}, luật mới {pair.to}</p>}
+      {pair && <p className="doc-meta">Luật cũ {lawLabel(labels, pair.from)}, luật mới {lawLabel(labels, pair.to)}</p>}
       {loading ? <p className="status">Đang tải…</p>
         : view.state === 'error' ? (
           <div className="error"><p>Không tải được bảng tác động: {view.message}</p><p><button type="button" className="secondary" onClick={onRetry}>Thử lại</button></p></div>
@@ -111,7 +111,7 @@ function CreateControl({ disabled, reason, onCreate }) {
   )
 }
 
-function UpdateList({ updates, error, selected, onSelect, onRetry }) {
+function UpdateList({ updates, error, selected, labels, onSelect, onRetry }) {
   if (!updates) return error ? <div className="error"><p>Không tải được danh sách bản cập nhật: {error}</p><p><button type="button" className="secondary" onClick={onRetry}>Thử lại</button></p></div> : <p className="status">Đang tải…</p>
   if (!updates.length) return <p>Chưa có bản cập nhật nào.</p>
   return (
@@ -121,7 +121,7 @@ function UpdateList({ updates, error, selected, onSelect, onRetry }) {
         return (
           <li key={u.id}>
             <button type="button" aria-current={u.id === selected ? 'true' : undefined} onClick={() => onSelect(u.id)}>
-              <span className="lu-list-title">{u.from_law} → {u.to_law}</span>
+              <span className="lu-list-title">{lawLabel(labels, u.from_law)} → {lawLabel(labels, u.to_law)}</span>
               <span className="doc-meta">{STATUS[u.status] ?? 'Chưa rõ trạng thái'} · tạo {fmtDateTime(u.created_at)} · áp dụng từ {fmtDate(u.effective_from)}</span>
               <span className="chip kho-chip" data-tone={tone}><span aria-hidden="true">{mark}</span>{label}</span>
             </button>
@@ -132,11 +132,11 @@ function UpdateList({ updates, error, selected, onSelect, onRetry }) {
   )
 }
 
-function EditForm({ view, newArticles, onSave, onCancel, busy }) {
+function EditForm({ item, newArticles, onSave, onCancel, busy }) {
   const id = useId()
-  const first = view.targets.length ? view.targets : view.final
-  const [rows, setRows] = useState(first.length ? first.slice(0, MAX_TARGETS).map((t) => ({ article: t.article, quote: t.quote })) : [{ article: newArticles[0]?.number ?? '', quote: '' }])
-  const [note, setNote] = useState('')
+  const [start] = useState(() => editStart(item, newArticles[0]?.number ?? ''))
+  const [rows, setRows] = useState(start.rows)
+  const [note, setNote] = useState(start.note)
   const [error, setError] = useState('')
   const textOf = (n) => newArticles.find((a) => a.number === Number(n))
   const change = (i, patch) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))
@@ -226,7 +226,7 @@ function Suggestion({ suggestion, crosswalkError, busy, onUse, onRecreate }) {
   return <p className="doc-meta">{crosswalkError ? 'Chưa tải được bảng đối chiếu nên chưa có gợi ý.' : 'Bảng đối chiếu không thuộc cặp luật này nên chưa có gợi ý.'}</p>
 }
 
-function Line({ item, update, write, busy, newArticles, crosswalk, crosswalkError, score, onDecide, onRecreate }) {
+function Line({ item, update, labels, write, busy, newArticles, crosswalk, crosswalkError, score, onDecide, onRecreate }) {
   const [mode, setMode] = useState(null)
   const view = itemView(item)
   const titleOf = (n) => newArticles.find((a) => a.number === n)?.title
@@ -234,7 +234,7 @@ function Line({ item, update, write, busy, newArticles, crosswalk, crosswalkErro
   const decide = (action, payload) => onDecide(item.old_article, action, payload)
   return (
     <li className="lu-line">
-      <h4>Điều {view.number ?? '?'} {update.from_law}</h4>
+      <h4>Điều {view.number ?? '?'} {lawLabel(labels, update.from_law)}</h4>
       <ul className="chips kho-chips"><Chip tone={view.source.tone} mark={view.source.mark}>{view.source.label}</Chip></ul>
       {view.error ? (
         <div className="error"><p>Không ghép được: {view.error}</p></div>
@@ -279,7 +279,7 @@ function Line({ item, update, write, busy, newArticles, crosswalk, crosswalkErro
         <Suggestion suggestion={crosswalkSuggestion(item.old_article, crosswalk, update)} crosswalkError={crosswalkError} busy={busy}
           onUse={() => { const s = crosswalkSuggestion(item.old_article, crosswalk, update); decide('sua', { to: s.to, note: s.note }) }} onRecreate={onRecreate} />
       )}
-      {editable && mode === 'sua' && <EditForm view={view} newArticles={newArticles} busy={busy} onSave={(p) => decide('sua', p)} onCancel={() => setMode(null)} />}
+      {editable && mode === 'sua' && <EditForm item={item} newArticles={newArticles} busy={busy} onSave={(p) => decide('sua', p)} onCancel={() => setMode(null)} />}
       {editable && mode === 'bac' && <RefuseForm busy={busy} onSave={(p) => decide('bac', p)} onCancel={() => setMode(null)} />}
     </li>
   )
@@ -294,7 +294,7 @@ function Stale({ what, error, onRetry }) {
   )
 }
 
-function ReviewSection({ detail, error, write, busy, crosswalk, crosswalkError, stuckRefused, onDecide, onResume, onRecreate, onRetry }) {
+function ReviewSection({ detail, error, labels, write, busy, crosswalk, crosswalkError, stuckRefused, onDecide, onResume, onRecreate, onRetry }) {
   if (!detail) {
     return (
       <section className="lu-section" aria-labelledby="h-review">
@@ -329,7 +329,7 @@ function ReviewSection({ detail, error, write, busy, crosswalk, crosswalkError, 
       {detail.items.length === 0 && !progress.drafting && <p>Bản cập nhật này không có dòng nào.</p>}
       <ol className="lu-lines">
         {detail.items.map((item) => (
-          <Line key={`${update.id} ${item.old_article}`} item={item} update={update} write={write} busy={busy} newArticles={newArticles} crosswalk={crosswalk}
+          <Line key={`${update.id} ${item.old_article}`} item={item} update={update} labels={labels} write={write} busy={busy} newArticles={newArticles} crosswalk={crosswalk}
             crosswalkError={crosswalkError} score={detail.score} onDecide={onDecide} onRecreate={() => onRecreate('bang-doi-chieu')} />
         ))}
       </ol>
@@ -501,7 +501,7 @@ function ProceduresSection({ detail, error, names, write, busy, results, onSaveN
         )}
       </div>
       {confirming && (
-        <PublishDialog codes={publish.national} effectiveFrom={update.effective_from} running={!!busy} onCancel={() => setConfirming(false)}
+        <PublishDialog codes={publish.toRelease} effectiveFrom={update.effective_from} running={!!busy} onCancel={() => setConfirming(false)}
           onConfirm={async () => {
             await onPublish()
             setConfirming(false)
@@ -523,6 +523,7 @@ export default function LawUpdatePage() {
   const [listTick, setListTick] = useState(0)
   const [crosswalk, setCrosswalk] = useState(null)
   const [crosswalkError, setCrosswalkError] = useState('')
+  const [labels, setLabels] = useState(new Map())
   const [impact, setImpact] = useState({ payload: null, error: '', loading: true })
   const [impactTick, setImpactTick] = useState(0)
   const [selected, setSelected] = useState(null)
@@ -566,6 +567,7 @@ export default function LawUpdatePage() {
   useEffect(() => {
     const call = new AbortController()
     publicApi('/evidence', { signal: call.signal }).then((payload) => {
+      setLabels(lawLabels(payload))
       const table = payload?.crosswalk
       if (!isRecord(table) || typeof table.from !== 'string' || typeof table.to !== 'string' || !Array.isArray(table.rows)) throw new Error('Bảng đối chiếu trả về không đúng dạng')
       setCrosswalk(table)
@@ -620,13 +622,14 @@ export default function LawUpdatePage() {
 
   const messages = [failure?.message, ...(failure?.errors ?? []), listError && `Danh sách: ${listError}`, impact.error && `Tác động: ${impact.error}`,
     detailError && `Bản cập nhật: ${detailError}`, crosswalkError && `Bảng đối chiếu: ${crosswalkError}`].filter(Boolean)
-  const joined = messages.join('\n')
-  // Focus moves into the error block when a new message lands, so it is seen on every width; the same message again (a
-  // repeated failed poll) does not pull focus back.
+  // Focus moves into the error block only when the person's own action failed, so it is seen on every width. A failed
+  // background read (the poll, a list or table load) only adds its line: the block is an alert, so it is still announced,
+  // and focus stays in the field being typed in.
+  const actionError = failure ? [failure.message, ...(failure.errors ?? [])].join('\n') : ''
   useEffect(() => {
-    if (joined && joined !== shownErrors.current) errorBox.current?.focus()
-    shownErrors.current = joined
-  }, [joined])
+    if (actionError && actionError !== shownErrors.current) errorBox.current?.focus()
+    shownErrors.current = actionError
+  }, [actionError])
 
   /** Runs one write for the open update; its answer is used only while that update is still open, then the update is read again. */
   async function act(label, fn, { scoped = true } = {}) {
@@ -730,15 +733,15 @@ export default function LawUpdatePage() {
 
           <section className="lu-section" aria-labelledby="h-updates">
             <h3 id="h-updates">Các bản cập nhật</h3>
-            <UpdateList updates={updates} error={listError} selected={selected} onSelect={choose} onRetry={() => setListTick((t) => t + 1)} />
+            <UpdateList updates={updates} error={listError} labels={labels} selected={selected} onSelect={choose} onRetry={() => setListTick((t) => t + 1)} />
             {write && <CreateControl disabled={!!busy || !pair} reason={pair ? '' : 'Chưa biết cặp luật để soạn.'} onCreate={create} />}
           </section>
 
-          <ImpactSection view={view} loading={!pairMissing && impact.loading && !impact.error} pair={pair} onRetry={() => setImpactTick((t) => t + 1)} />
+          <ImpactSection view={view} loading={!pairMissing && impact.loading && !impact.error} pair={pair} labels={labels} onRetry={() => setImpactTick((t) => t + 1)} />
 
           {selected ? (
             <>
-              <ReviewSection detail={detail} error={detailError} write={write} busy={!!busy} crosswalk={crosswalk} crosswalkError={crosswalkError} stuckRefused={stuckRefused}
+              <ReviewSection detail={detail} error={detailError} labels={labels} write={write} busy={!!busy} crosswalk={crosswalk} crosswalkError={crosswalkError} stuckRefused={stuckRefused}
                 onDecide={decideLine} onResume={resume} onRecreate={create} onRetry={() => setTick((t) => t + 1)} />
               <ProceduresSection key={selected} detail={detail} error={detailError} names={names} write={write} busy={!!busy} results={results}
                 onSaveNote={saveNote} onApprove={approve} onPublish={publish} />
