@@ -234,6 +234,75 @@ test('POST /public/ask validates input, writes referrals with the service token 
   await app.close()
 })
 
+test('POST /public/ask retrieves with the laws and the day of each question, so a law starts to apply without a restart', async () => {
+  const { buildApp } = await import('./index.js')
+  let clock = '2027-02-28T10:00:00+07:00'
+  const seen = []
+  const app = await buildApp({
+    logger: false,
+    bffToken: async () => 'service',
+    gw: async (_token, path) => {
+      if (path.startsWith('/data/areas')) return [{ code: '26740', name: 'Phường Sài Gòn' }]
+      if (path.startsWith('/data/legacy_areas')) return []
+      if (path.startsWith('/data/laws')) return [{ slug: 'luat-moi', number: '03/2026/QH16', title: 'Luật Hộ tịch', effective_from: '2027-03-01' }]
+      if (path === '/data/referred_questions') return [{}]
+      throw new Error(`unexpected ${path}`)
+    },
+    retrieve: async (_svc, _query, _k, _gw, laws, today) => { seen.push([laws.get('luat-moi')?.effective_from, today]); return [] },
+    chat: async () => ({ content: '' }),
+    now: () => new Date(clock),
+  })
+  const post = () => app.inject({ method: 'POST', url: '/public/ask', payload: { question: 'khai sinh cần gì?' } })
+  assert.equal((await post()).statusCode, 200)
+  clock = '2027-03-01T08:00:00+07:00'
+  assert.equal((await post()).statusCode, 200)
+  assert.deepEqual(seen, [['2027-03-01', '2027-02-28'], ['2027-03-01', '2027-03-01']])
+  await app.close()
+})
+
+test('POST /public/ask reloads the law list when a chunk names a law it does not know, at most once in a while', async () => {
+  const { buildApp } = await import('./index.js')
+  let clock = Date.parse('2027-03-01T08:00:00+07:00')
+  const store = [{ slug: 'luat-cu', number: '60/2014/QH13', title: 'Luật cũ', effective_from: '2015-01-01' }]
+  let lawLoads = 0
+  const chunk = (id) => ({ source_kind: 'article', source_id: id, text: 'x' })
+  const sees = []
+  const app = await buildApp({
+    logger: false,
+    bffToken: async () => 'service',
+    gw: async (_token, path) => {
+      if (path.startsWith('/data/areas')) return [{ code: '26740', name: 'Phường Sài Gòn' }]
+      if (path.startsWith('/data/legacy_areas')) return []
+      if (path.startsWith('/data/laws')) { lawLoads++; return store }
+      if (path === '/data/referred_questions') return [{}]
+      throw new Error(`unexpected ${path}`)
+    },
+    retrieve: async (_svc, _q, _k, _gw, laws, today, onUnknown) => {
+      for (const id of ['luat-cu/dieu-1', 'luat-hon/dieu-1', 'luat-sau/dieu-1']) {
+        const slug = id.split('/')[0]
+        if (!laws.has(slug)) onUnknown(slug)
+        else if (today >= laws.get(slug).effective_from) sees.push(id)
+      }
+      return []
+    },
+    chat: async () => ({ content: '' }),
+    now: () => new Date(clock),
+  })
+  const post = () => app.inject({ method: 'POST', url: '/public/ask', payload: { question: 'khai sinh cần gì?' } })
+  await post()
+  assert.deepEqual(sees, ['luat-cu/dieu-1'])
+  store.push({ slug: 'luat-hon', number: '03/2026/QH16', title: 'Luật mới', effective_from: '2027-03-01' }, { slug: 'luat-sau', number: '9/2030/QH', title: 'Luật sau', effective_from: '2030-01-01' })
+  await post()
+  assert.equal(lawLoads, 1, 'no reload storm: one reload at most per interval')
+  clock += 60_000
+  await post()
+  assert.equal(lawLoads, 2)
+  await post()
+  assert.equal(lawLoads, 2, 'known now: nothing more to reload')
+  assert.deepEqual(sees.slice(1), ['luat-cu/dieu-1', 'luat-cu/dieu-1', 'luat-hon/dieu-1', 'luat-cu/dieu-1', 'luat-hon/dieu-1'])
+  await app.close()
+})
+
 test('a citation by block number counts as that block id', async () => {
   const r = await ask({ question: 'khai sinh' }, deps({ reply: toolCall({ text: 'Cần tờ khai.', citations: ['1', '[2]'] }) }))
   assert.deepEqual(r.citations.map((c) => c.id), ['article:luat-ho-tich-2014/dieu-16', 'service:1.001193'])

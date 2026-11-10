@@ -21,6 +21,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { stringify } from 'yaml'
 import { STEP_CODE, RESERVED_STEPS, RESERVED_PREFIX, xmlChars } from './flow.js'
 import { refuse } from './forms.js'
+import { inForce, todayVN } from './lawTime.js'
 import { loadWorkCalendar } from './workHours.js'
 
 export const FLOW_ROLES = ['mot-cua', 'cong-chuc', 'lanh-dao']
@@ -189,14 +190,18 @@ export function nationalService(national) {
 }
 
 // An article whose law is not in the store cannot be named, so it counts as missing like an absent one.
-export function citationStatus(ids, articles, laws) {
-  const lawNumber = new Map(laws.map((l) => [l.slug, l.number]))
-  const byId = new Map(articles.filter((a) => lawNumber.has(a.law_slug)).map((a) => [a.id, a]))
+// Order of precedence: missing, replaced, pending (its law takes effect after `today`), ok.
+export function citationStatus(ids, articles, laws, today = todayVN()) {
+  const lawBySlug = new Map(laws.map((l) => [l.slug, l]))
+  const byId = new Map(articles.filter((a) => lawBySlug.has(a.law_slug)).map((a) => [a.id, a]))
   return ids.map((id) => {
     const a = byId.get(id)
     if (!a) return { id, status: 'missing', label: null, replacedBy: null }
-    const label = `${lawNumber.get(a.law_slug)} – ${a.number == null ? 'Phụ lục' : `Điều ${a.number}`}. ${a.title}`
-    return a.replaced_by ? { id, status: 'replaced', label, replacedBy: a.replaced_by } : { id, status: 'ok', label, replacedBy: null }
+    const law = lawBySlug.get(a.law_slug)
+    const label = `${law.number} – ${a.number == null ? 'Phụ lục' : `Điều ${a.number}`}. ${a.title}`
+    if (a.replaced_by) return { id, status: 'replaced', label, replacedBy: a.replaced_by }
+    if (!inForce(law.effective_from, today)) return { id, status: 'pending', label, replacedBy: null, effectiveFrom: law.effective_from }
+    return { id, status: 'ok', label, replacedBy: null }
   })
 }
 

@@ -20,6 +20,7 @@
 import * as platform from './platform.js'
 import * as agent from './agent.js'
 import { retrieve as ragRetrieve } from './rag.js'
+import { todayVN } from './lawTime.js'
 import { validateCitations, grounded, byNumber, citation, citationId } from './assistant.js'
 
 const MAX_NOTES = 3
@@ -101,14 +102,14 @@ export function aiNotesHandler(log, deps = {}) {
     // Not filtered by status: a request filed before the procedure was removed still gets its notes from the last published definition.
     const [[row], lawRows] = await Promise.all([
       gw(svc, `/data/services?select=jsonld&code=eq.${enc(String(vars.serviceCode))}`),
-      gw(svc, '/data/laws?select=slug,number,title'),
+      gw(svc, '/data/laws?select=slug,number,title,effective_from'),
     ])
     if (!row) throw new Error(`service ${vars.serviceCode} not found`)
     const laws = new Map(lawRows.map((l) => [l.slug, l]))
     const missing = missingDocuments(row.jsonld, vars, laws)
     let extra = []
     try {
-      extra = await llmNotes(row.jsonld, vars, laws, { chat, retrieve: deps.retrieve ?? ((q) => ragRetrieve(svc, q, 6, gw)) })
+      extra = await llmNotes(row.jsonld, vars, laws, { chat, retrieve: deps.retrieve ?? ((q) => ragRetrieve(svc, q, 6, gw, laws, todayVN())) })
     } catch (e) {
       log.error({ err: e, job: job.id }, 'ai notes: LLM part skipped')
     }

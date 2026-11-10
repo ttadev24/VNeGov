@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs'
 import { gw, bffToken } from '../server/platform.js'
 import { chat } from '../server/agent.js'
 import { retrieve } from '../server/rag.js'
+import { todayVN } from '../server/lawTime.js'
 import { buildAreaIndex } from '../server/areas.js'
 import { ask, citationId } from '../server/assistant.js'
 
@@ -37,7 +38,7 @@ const outsideNames = readFileSync(new URL('../data/areas-vn-names.csv', import.m
 const [areas, legacy, lawRows, published] = await Promise.all([
   gw(svc, '/data/areas?select=code,name'),
   gw(svc, '/data/legacy_areas?select=code,name,district,province,new_code,is_default'),
-  gw(svc, '/data/laws?select=slug,number,title'),
+  gw(svc, '/data/laws?select=slug,number,title,effective_from'),
   gw(svc, '/data/services?select=code&status=eq.xuat-ban&order=code'),
 ])
 const index = buildAreaIndex(legacy, areas, outsideNames)
@@ -50,7 +51,7 @@ async function run(question, wardCode) {
     index,
     laws,
     chat,
-    retrieve: async (q) => (retrieved = await retrieve(token, q, 6, gw)),
+    retrieve: async (q) => (retrieved = await retrieve(token, q, 6, gw, laws, todayVN())),
     refer: async () => {},
   }
   const t0 = performance.now()

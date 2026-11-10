@@ -23,14 +23,14 @@ import { kc, api, login, publicApi } from '../../../lib/api.js'
 import { fmtDate, moved, domainOf } from '../../../lib/helpers.js'
 import { mergeApplied, provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
-import { blank, budgetLines, draftCheckBody, fillFromLookup, focusIsFree, gateState, hasFlow, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, publishRows, withCleanCode, withDefaultFlow, withoutLookupQuestion } from '../../../lib/workshop.js'
+import { blank, budgetLines, citationWarnings, draftCheckBody, fillFromLookup, focusIsFree, gateState, hasFlow, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, publishRows, withCleanCode, withDefaultFlow, withoutLookupQuestion } from '../../../lib/workshop.js'
 import { checkMessage, currentCheck, shownFlowErrors, withBranchStep, withOptional } from '../../../lib/workshopFlow.js'
 import { editSaid, undoFor, undone, withFlow } from '../../../lib/flowOps.js'
 import { useFlowCheck } from '../../../lib/useFlowCheck.js'
 import { JURISDICTIONS, ON_FORM, DocumentList, FieldList, Locked, edited, labelOf, numberOf, same, shown } from './FormParts.js'
 import { FlowList } from './FlowList.js'
 import { Applied, FIELDS_CHANGED, MadeFrom, Provenance, ReadButton, UNIT, appliedElsewhere, readerFor } from './Reading.js'
-import { BuildColumn, IngredientsColumn, Workshop } from './Workshop.js'
+import { BuildColumn, CitationWarnings, IngredientsColumn, Workshop } from './Workshop.js'
 import { PreviewColumn } from './Preview.js'
 import { WorkshopFooter } from './WorkshopFooter.js'
 import { PublishResult } from './PublishResult.js'
@@ -506,6 +506,11 @@ export default function DesignerPage() {
   }
   // What the code slot shows is for the code as typed now: a summary or an error of another code is not shown.
   const codeLine = looked && looked.code === codeNow ? lookupLine(looked.lookup) : null
+  // The lookup's citations as the code slot shows them; the legislation slot and the publish question show only the ones
+  // still in the draft, since removing a chip is the way to drop a reference.
+  const lookedCitations = codeLine && !codeLine.open && Array.isArray(looked.lookup.citations) ? looked.lookup.citations : []
+  const codeWarnings = citationWarnings(lookedCitations, articleLabels)
+  const pendingWarnings = citationWarnings(lookedCitations.filter((c) => c?.status === 'pending' && s.legislation.includes(c.id)), articleLabels)
   const codeError = isNew && lookupError && lookupError.code === codeNow ? lookupError.message : null
   const codeSlot = {
     state: codeError ? 'error' : codeLine?.state ?? 'empty',
@@ -601,21 +606,8 @@ export default function DesignerPage() {
                         {codeSlot.line && (
                           <>
                             <p className="slot-line" data-tone={codeSlot.line.state}><span aria-hidden="true">{codeSlot.line.state === 'done' ? '✓' : '!'} </span>{codeSlot.line.text}</p>
-                            {codeSlot.line.missing.length > 0 && (
-                              <>
-                                <p className="comment">Căn cứ chưa có trong kho điều luật:</p>
-                                <ul className="slot-list">{codeSlot.line.missing.map((c) => <li key={c.id}>{c.label}</li>)}</ul>
-                                <p className="comment">Xuất bản sẽ bị từ chối cho tới khi các Điều này được nạp vào kho điều luật.</p>
-                              </>
-                            )}
-                            {codeSlot.line.replaced.length > 0 && (
-                              <>
-                                <p className="comment">Căn cứ đã bị thay thế:</p>
-                                <ul className="slot-list">
-                                  {codeSlot.line.replaced.map((c) => <li key={c.id}>{c.label}, thay bằng {articleLabels.get(c.replacedBy) ?? c.replacedBy ?? 'văn bản khác'}</li>)}
-                                </ul>
-                              </>
-                            )}
+                            <CitationWarnings lines={codeWarnings} />
+                            {codeSlot.line.missing.length > 0 && <p className="comment">Xuất bản sẽ bị từ chối cho tới khi các Điều này được nạp vào kho điều luật.</p>}
                             {codeSlot.undo && <p className="slot-undo"><button type="button" className="secondary" onClick={undoFill}>Hoàn tác</button></p>}
                           </>
                         )}
@@ -732,6 +724,7 @@ export default function DesignerPage() {
                             </li>
                           ))}
                         </ul>
+                        <CitationWarnings lines={pendingWarnings} />
                         <div className="field">
                           <label htmlFor="d-law">Tìm Điều luật (số văn bản, số Điều hoặc tiêu đề)</label>
                           <div className="ask-line">
@@ -756,7 +749,7 @@ export default function DesignerPage() {
                   />
                 }
                 preview={<PreviewColumn s={s} areas={areas} readOnly={readOnly} />}
-                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} checkKey={checkKey} areas={areas} trying={trying} openTry={openTry} mapOpen={mapOpen} setMapOpen={setMapOpen} readOnly={readOnly}
+                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} checkKey={checkKey} areas={areas} warnings={pendingWarnings} trying={trying} openTry={openTry} mapOpen={mapOpen} setMapOpen={setMapOpen} readOnly={readOnly}
                   lookup={{ question: lookupQuestion(asking, asked), go: lookupGo }} />}
               />
             </form>

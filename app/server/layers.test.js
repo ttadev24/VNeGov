@@ -586,6 +586,19 @@ test('citationStatus counts an article whose law is not in the store as missing,
   assert.deepEqual(citationStatus(['luat-khac/dieu-1'], ARTICLE_ROWS, LAW_ROWS), [{ id: 'luat-khac/dieu-1', status: 'missing', label: null, replacedBy: null }])
   assert.deepEqual(citationStatus([], ARTICLE_ROWS, LAW_ROWS), [])
 })
+test('citationStatus marks an article of a law not yet in force as pending, and in force from the effective day itself', () => {
+  const laws = [...LAW_ROWS, { slug: 'luat-moi', number: '03/2026/QH16', effective_from: '2027-03-01' }]
+  const articles = [
+    { id: 'luat-moi/dieu-1', law_slug: 'luat-moi', number: 1, title: 'Phạm vi điều chỉnh', replaced_by: null },
+    { id: 'luat-moi/dieu-2', law_slug: 'luat-moi', number: 2, title: 'Điều đã bị thay', replaced_by: 'luat-moi/dieu-1' },
+  ]
+  assert.deepEqual(citationStatus(['luat-moi/dieu-1', 'khong-co/dieu-9'], articles, laws, '2027-02-28'), [
+    { id: 'luat-moi/dieu-1', status: 'pending', label: '03/2026/QH16 – Điều 1. Phạm vi điều chỉnh', replacedBy: null, effectiveFrom: '2027-03-01' },
+    { id: 'khong-co/dieu-9', status: 'missing', label: null, replacedBy: null },
+  ])
+  assert.equal(citationStatus(['luat-moi/dieu-1'], articles, laws, '2027-03-01')[0].status, 'ok')
+  assert.equal(citationStatus(['luat-moi/dieu-2'], articles, laws, '2027-02-28')[0].status, 'replaced', 'replaced outranks pending')
+})
 test('nationalService gives the national values with plain citation ids and drops absent keys', async () => {
   const s = nationalService(NATIONAL_PKG)
   assert.deepEqual(s, { '@type': 'GovernmentService', identifier: '2.000815', name: 'Chứng thực bản sao', ...NATIONAL, legislation: ['nd-23-2015/dieu-5'] })

@@ -24,6 +24,7 @@ import { buildAreaIndex } from '../areas.js'
 import { serviceSummary } from '../catalog.js'
 import { instance } from '../instance.js'
 import { speechFor } from '../speech.js'
+import { todayVN } from '../lawTime.js'
 
 const csvRows = (file) => readFileSync(new URL(`../../data/${file}`, import.meta.url), 'utf8').trim().split('\n').slice(1).map((line) => line.split(','))
 // areas-vn-names.csv leaves TP.HCM out, so another instance takes the TP.HCM names from areas-hcm.csv, under the default instance name.
@@ -34,7 +35,10 @@ export const outsideRows = () => OUTSIDE_NAMES.filter((r) => r.province !== inst
 const finite = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const validTurn = (t) => ['user', 'assistant'].includes(t?.role) && typeof t.content === 'string' && t.content.length <= 500
 
-export default async function publicRoutes(app, { gw, bffToken, chat, retrieve, signer, catalog: { publishedServices } }) {
+export default async function publicRoutes(app, { gw, bffToken, evidence, chat, retrieve, signer, catalog: { publishedServices }, now = () => new Date() }) {
+  // Loaded and checked once at start-up (loadEvidence), so every answer is the same object.
+  app.get('/public/evidence', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => evidence)
+
   app.get('/public/services', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
     reply.header('Cache-Control', 'no-store')
     return (await publishedServices(await bffToken())).map(serviceSummary)
@@ -53,17 +57,33 @@ export default async function publicRoutes(app, { gw, bffToken, chat, retrieve, 
 
   // Public assistant. Ward lookup data and law names are loaded once, after the platform has them.
   let knowledge = null
-  // shortcut: cached for the process lifetime; areas and laws change only with a seed at start-up. Reload when the designer edits them.
+  // shortcut: cached for the process lifetime; areas and laws change only with a seed at start-up, which runs after the server
+  // listens, so a question can cache the list before the seed adds a law. Retrieval reports a law it does not know, and the
+  // list is then reloaded on a later question, at most once per RELOAD_MS. Reload on designer edits when they can change laws.
+  const RELOAD_MS = 30_000
+  let loadedAt = 0
+  let unknownLaw = false
   async function loadKnowledge(svc) {
-    if (knowledge) return knowledge
-    const [areas, legacy, laws] = await Promise.all([
-      gw(svc, '/data/areas?select=code,name'),
-      gw(svc, '/data/legacy_areas?select=code,name,district,province,new_code,is_default'),
-      gw(svc, '/data/laws?select=slug,number,title'),
-    ])
-    const loaded = { index: buildAreaIndex(legacy, areas, outsideRows()), laws: new Map(laws.map((l) => [l.slug, l])) }
-    if (areas.length && laws.length) knowledge = loaded
-    return loaded
+    const at = now().getTime()
+    if (knowledge && !(unknownLaw && at - loadedAt >= RELOAD_MS)) return knowledge
+    const stale = knowledge
+    loadedAt = at
+    unknownLaw = false
+    try {
+      const [areas, legacy, laws] = await Promise.all([
+        gw(svc, '/data/areas?select=code,name'),
+        gw(svc, '/data/legacy_areas?select=code,name,district,province,new_code,is_default'),
+        gw(svc, '/data/laws?select=slug,number,title,effective_from'),
+      ])
+      const loaded = { index: buildAreaIndex(legacy, areas, outsideRows()), laws: new Map(laws.map((l) => [l.slug, l])) }
+      if (areas.length && laws.length) knowledge = loaded
+      return loaded
+    } catch (err) {
+      // A failed refresh keeps answering from the list already held (it only ever hides more laws); the first load has none to fall back on.
+      if (!stale) throw err
+      app.log.warn({ err }, 'law list refresh failed; keeping the previous list')
+      return stale
+    }
   }
 
   app.post('/public/ask', { bodyLimit: 2048, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
@@ -78,7 +98,8 @@ export default async function publicRoutes(app, { gw, bffToken, chat, retrieve, 
         index,
         laws,
         chat,
-        retrieve: (query) => retrieve(svc, query, 6, gw),
+        // Laws not yet in force are left out of the sources; the day is read per question, never fixed at start-up.
+        retrieve: (query) => retrieve(svc, query, 6, gw, laws, todayVN(now()), () => { unknownLaw = true }),
         refer: (q) => gw(svc, '/data/referred_questions', { method: 'POST', body: { question: q } }),
       })
       // Signed sentences of the text the person sees: the server decides what may be spoken, the browser only asks for it.

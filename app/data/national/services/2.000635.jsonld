@@ -1,0 +1,48 @@
+{
+  "@type": "GovernmentService",
+  "identifier": "2.000635",
+  "name": "Cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh",
+  "serviceType": "Hộ tịch",
+  "provider": "Cơ quan quản lý cơ sở dữ liệu hộ tịch điện tử",
+  "offers": {
+    "@type": "Offer",
+    "price": 8000,
+    "priceCurrency": "VND",
+    "description": "Thông tư 281/2016/TT-BTC Điều 4 quy định: «Phí khai thác, sử dụng thông tin trong cơ sở dữ liệu hộ tịch: 8.000 đồng/bản sao trích lục/ sự kiện hộ tịch đã đăng ký». Luật Hộ tịch Điều 11 khoản 2 viết «yêu cầu cấp bản sao trích lục hộ tịch phải nộp lệ phí» và Nghị định 123/2015/NĐ-CP Điều 3 khoản 3 viết «lệ phí cấp bản sao trích lục hộ tịch»; hai điều này không nêu mức thu. Thông tư 85/2019/TT-BTC Điều 5 khoản 2 điểm c (văn bản gốc 2019) loại việc cấp bản sao trích lục hộ tịch khỏi lệ phí hộ tịch («không bao gồm việc cấp bản sao trích lục hộ tịch») và dẫn Thông tư 281/2016/TT-BTC."
+  },
+  "processingTime": "P1D",
+  "x:processingTimeNote": "Giải quyết ngay trong ngày tiếp nhận hồ sơ; trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo (Luật Hộ tịch Điều 5 khoản 3).",
+  "documentsRequired": [
+    {
+      "name": "Tờ khai đề nghị cấp bản sao Trích lục hộ tịch theo mẫu nếu người yêu cầu là cá nhân, hoặc văn bản yêu cầu cấp bản sao Trích lục hộ tịch nêu rõ lý do nếu người yêu cầu là cơ quan, tổ chức (nộp trực tiếp); nộp trực tuyến thì khai bằng mẫu điện tử tương tác yêu cầu cấp bản sao Giấy khai sinh, bản sao Trích lục hộ tịch trên Cổng dịch vụ công",
+      "required": true
+    },
+    {
+      "name": "Giấy tờ tùy thân (xuất trình bản chính): Hộ chiếu, Thẻ căn cước công dân, Thẻ căn cước, Căn cước điện tử, Giấy chứng nhận căn cước hoặc giấy tờ khác có dán ảnh và thông tin cá nhân do cơ quan có thẩm quyền cấp, còn giá trị sử dụng, để chứng minh về nhân thân khi làm thủ tục trực tiếp tại cơ quan đăng ký hộ tịch",
+      "required": false
+    },
+    {
+      "name": "Giấy tờ có giá trị chứng minh thông tin về cư trú (Thẻ Căn cước công dân, Giấy xác nhận thông tin về cư trú, Giấy thông báo số định danh cá nhân và thông tin công dân trong Cơ sở dữ liệu quốc gia về dân cư), chỉ khi không khai thác được thông tin cư trú trong Cơ sở dữ liệu quốc gia về dân cư (Nghị định 104/2022/NĐ-CP Điều 14 khoản 3, 4)",
+      "required": false
+    },
+    {
+      "name": "Văn bản ủy quyền, nếu ủy quyền cho người khác thực hiện; văn bản phải được chứng thực, trừ khi người được ủy quyền là ông, bà, cha, mẹ, con, vợ, chồng, anh, chị, em ruột của người ủy quyền (Thông tư 04/2020/TT-BTP Điều 2 khoản 1)",
+      "required": false
+    },
+    {
+      "name": "Bản sao có chứng thực các giấy tờ phải xuất trình nêu trên, nếu gửi hồ sơ qua hệ thống bưu chính",
+      "required": false
+    }
+  ],
+  "legislation": [
+    "luat-ho-tich-2014/dieu-5",
+    "luat-ho-tich-2014/dieu-11",
+    "nd-123-2015/dieu-3",
+    "nd-104-2022/dieu-14",
+    "tt-04-2020-btp/dieu-2",
+    "tt-281-2016-btc/dieu-4",
+    "tt-85-2019-btc/dieu-5"
+  ],
+  "x:jurisdiction": "noi-cu-tru",
+  "dcterms:source": "https://vpcp.dichvucong.gov.vn/p/home/dvc-tthc-thu-tuc-hanh-chinh-chi-tiet.html?ma_thu_tuc=1943"
+}

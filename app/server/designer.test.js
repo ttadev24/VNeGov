@@ -41,6 +41,7 @@ const ARTICLE_ROWS = [
   { id: 'luat-ho-tich-2014/dieu-3', law_slug: 'luat-ho-tich-2014', number: 3, title: 'Nội dung đăng ký hộ tịch', replaced_by: 'luat-ho-tich-2014/dieu-16', text: 'Điều 3. Nội dung đăng ký hộ tịch' },
   { id: 'luat-ho-tich-2014/phu-luc', law_slug: 'luat-ho-tich-2014', number: null, title: 'Phụ lục biểu mẫu', replaced_by: null, text: 'Phụ lục biểu mẫu' },
 ]
+const LAW_ROWS = [{ slug: 'luat-ho-tich-2014', number: '60/2014/QH13', title: 'Luật Hộ tịch', effective_from: '2015-01-01' }]
 const service = (over = {}) => ({
   '@type': 'GovernmentService',
   identifier: '9.000001',
@@ -372,7 +373,7 @@ test('toBpmn maps field types', () => {
  * Stateful stand-in for PostgREST + Flowable: services rows, deployments, the latest definition per key, and the
  * package tables a release writes through the store.
  */
-function fakePlatform(rows = [], { packages = [], installations = [], articles = ARTICLE_ROWS } = {}) {
+function fakePlatform(rows = [], { packages = [], installations = [], articles = ARTICLE_ROWS, laws = LAW_ROWS } = {}) {
   const calls = []
   const deployments = []
   const events = []
@@ -398,7 +399,7 @@ function fakePlatform(rows = [], { packages = [], installations = [], articles =
     }
     if (base === '/data/rpc/append_package_event') { events.push(opts.body.p); return null }
     if (base === '/data/law_articles') return articles
-    if (base === '/data/laws') return [{ slug: 'luat-ho-tich-2014', number: '60/2014/QH13', title: 'Luật Hộ tịch' }]
+    if (base === '/data/laws') return laws
     if (base === '/data/services' && method === 'GET') return [...services.values()].filter((r) => !eq(params) || r.code === eq(params))
     if (base === '/data/services' && method === 'POST') { for (const r of opts.body) services.set(r.code, { ...services.get(r.code), ...r }); return [] }
     if (base === '/data/services' && method === 'PATCH') { services.set(eq(params), { ...services.get(eq(params)), ...opts.body }); return null }
@@ -435,11 +436,11 @@ test('publish of an invalid service deploys nothing and lists the errors', async
   assert.deepEqual(writes(calls), [])
 })
 
-async function app(t, roles, rows = [], held, { snapshots, pki = { rootPems: [fx('goc')], signer: OWN_KEY }, articles } = {}) {
+async function app(t, roles, rows = [], held, { snapshots, pki = { rootPems: [fx('goc')], signer: OWN_KEY }, articles, laws, now } = {}) {
   const env = { ...process.env }
   t.after(() => { process.env = env })
   process.env = { ...env, INSTANCE_ID: 'hcm' }
-  const fake = fakePlatform(rows, { ...held, articles })
+  const fake = fakePlatform(rows, { ...held, articles, laws })
   const files = new Map(Object.entries(held?.files ?? {}))
   const instance = await buildApp({ logger: false,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'quantri', roles, token: 'user' } },
@@ -449,6 +450,7 @@ async function app(t, roles, rows = [], held, { snapshots, pki = { rootPems: [fx
     putFile: async (key, bytes) => { fake.calls.push(`PUT ${key}`); files.set(key, bytes) },
     getFile: async (key) => new Response(files.get(key)),
     snapshots,
+    now,
   })
   t.after(() => instance.close())
   // waitForPlatform sets this once OpenBao answers; the fixtures stand in for the tree it builds.
@@ -606,6 +608,30 @@ test('the legislation picker searches articles in force by law number, article a
   const [annex] = (await call('GET', '/api/designer/articles?q=phụ lục')).json()
   assert.deepEqual(annex, { id: 'luat-ho-tich-2014/phu-luc', law: '60/2014/QH13', article: 'Phụ lục', title: 'Phụ lục biểu mẫu' })
   assert.equal((await call('GET', '/api/designer/articles')).json().length, 2)
+})
+
+// Luật Hộ tịch 2026 takes effect on 2027-03-01; the picker follows the day the server is asked, not the day it started.
+const FUTURE_LAW = { slug: 'luat-moi', number: '03/2026/QH16', title: 'Luật Hộ tịch', effective_from: '2027-03-01' }
+const FUTURE_ARTICLE = { id: 'luat-moi/dieu-1', law_slug: 'luat-moi', number: 1, title: 'Phạm vi điều chỉnh', replaced_by: null, text: 'Điều 1. Phạm vi điều chỉnh' }
+const withFutureLaw = { laws: [...LAW_ROWS, FUTURE_LAW], articles: [...ARTICLE_ROWS, FUTURE_ARTICLE] }
+
+test('the legislation picker leaves out articles of a law not yet in force, and offers them from the effective day', async (t) => {
+  let day = '2027-02-28T10:00:00+07:00'
+  const { call } = await app(t, ['designer'], [], undefined, { ...withFutureLaw, now: () => new Date(day) })
+  const ids = async () => (await call('GET', '/api/designer/articles?q=phạm vi')).json().map((a) => a.id)
+  assert.deepEqual(await ids(), [])
+  day = '2027-03-01T00:00:00+07:00'
+  assert.deepEqual(await ids(), ['luat-moi/dieu-1'])
+})
+
+test('lookup reports a citation of a law not yet in force as pending, and ok from the effective day', async (t) => {
+  let day = '2027-02-28T10:00:00+07:00'
+  const row = { code: '9.000009', name: 'Thủ tục thử', jsonld: service({ identifier: '9.000009', legislation: ['luat-moi/dieu-1'] }), status: 'nhap', draft: null }
+  const { call } = await app(t, ['designer'], [row], undefined, { ...withFutureLaw, now: () => new Date(day) })
+  const citation = async () => (await lookupOf(call, '9.000009')).json().citations[0]
+  assert.deepEqual(await citation(), { id: 'luat-moi/dieu-1', status: 'pending', label: '03/2026/QH16 – Điều 1. Phạm vi điều chỉnh', replacedBy: null, effectiveFrom: '2027-03-01' })
+  day = '2027-03-01T00:00:00+07:00'
+  assert.equal((await citation()).status, 'ok')
 })
 
 test('the legislation picker is for designers only', async (t) => {
