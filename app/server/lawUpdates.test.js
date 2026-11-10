@@ -311,3 +311,15 @@ test('resultingLegislation is told the old law: with no lines at all, its citati
   assert.deepEqual(out, { legislation: [{ id: 'tt-281-2016-btc/dieu-4', trich: null }], dropped: [], unresolved: [`${FROM}/dieu-5`] })
   assert.throws(() => resultingLegislation([], [], newArticles), TypeError)
 })
+
+test('an oversized or pathological quote is not verified, without throwing and fast', () => {
+  const huge = checkQuotes(proposal([{ article: 3, quote_new: 'giải quyết '.repeat(5000) }], { quote_old: 'x'.repeat(50000) }), ctx5, { strict: false })
+  assert.deepEqual(huge.to, [])
+  assert.equal(huge.checks.old, false)
+  const long = { number: 1, text: 'a '.repeat(50000) }
+  const started = performance.now()
+  const out = checkQuotes(proposal([{ article: 1, quote_new: `${'a '.repeat(5000)}b` }, { article: 1, quote_new: 'a '.repeat(5000) }]), { newArticles: [long] }, { strict: false })
+  assert.ok(performance.now() - started < 500, 'well under a second')
+  assert.equal(out.to.length, 1, 'the quote with b is not in the text; the plain one is')
+  assert.ok(long.text.includes(out.to[0].quote_new))
+})

@@ -42,19 +42,36 @@ const AMOUNT = /^\d{1,3}(\.\d{3})+$/
 const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const fail = (status, code, message) => Object.assign(new HttpError(status, message), { code })
 
-const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const SPACE = /\s/
+
+// The text with every run of whitespace as one space, and for each of its characters the index it came from.
+function collapsed(text) {
+  const chars = []
+  const from = []
+  for (let i = 0; i < text.length; i++) {
+    const space = SPACE.test(text[i])
+    if (space && chars.at(-1) === ' ') continue
+    chars.push(space ? ' ' : text[i])
+    from.push(i)
+  }
+  return { flat: chars.join(''), from }
+}
 
 /**
  * The span of the article text the quote matches, letting any run of whitespace stand for any other, or null. Callers
- * store the span, not the quote: the release guard (layers.excerptErrors) compares raw text without normalising.
+ * store the span, not the quote: the release guard (layers.excerptErrors) compares raw text without normalising. A plain
+ * substring search on the collapsed text, never a pattern built from the quote: the quote is data, may come from the
+ * model at any length, and must not be able to throw or stall the check.
  */
 function rawSpan(quote, text, strict) {
   if (typeof quote !== 'string' || typeof text !== 'string') return null
   const q = normalizeQuote(quote)
-  if (!q) return null
-  // Only literal pieces joined by \s+: the quote is data and cannot add any pattern of its own.
-  const span = new RegExp(q.split(' ').map(escapeRegExp).join('\\s+'), 'u').exec(text)?.[0]
-  if (!span) return null
+  if (!q || q.length > text.length) return null
+  const { flat, from } = collapsed(text)
+  const at = flat.indexOf(q)
+  if (at < 0) return null
+  // q is trimmed, so its first and last characters are not whitespace and map to exact positions in the text.
+  const span = text.slice(from[at], from[at + q.length - 1] + 1)
   return !strict || (span.length >= MIN_QUOTE && span.length < text.length * WHOLE_ARTICLE) ? span : null
 }
 
