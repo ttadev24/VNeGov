@@ -185,7 +185,7 @@ Phần này nằm ở Tầng 2, trong BFF, cộng một phần ở Nguồn quố
 | `procedureVersions.js`, `packageStore.versionAt` | `versionAt`: trong các gói đã giữ của mã, chọn gói có `effective_from` lớn nhất không quá `asOf`; gói quốc gia mới hơn bản đang chạy được ghép chỉ đọc với lớp tỉnh |
 | `lawImpact.js`, `GET /api/law-impact` | Bảng tác động: thủ tục trích điều của luật cũ, gộp từ dịch vụ đang chạy, gói đã giữ và danh mục các nguồn. Không đọc `asOf` để lọc |
 | `lawUpdates.js` | Hàm thuần dùng chung với Nguồn quốc gia: `checkQuotes` (máy kiểm nguyên văn), `proposalFromCrosswalk`, `checkNote` (quy tắc số liệu), `decide`, `resultingLegislation` |
-| `lawMapping.js` | `mapArticle`: AI ghép một điều cũ (chọn trước tối đa 5 điều của luật mới, một lần gọi công cụ `ghep`); `scoreMapping` chấm với bảng đối chiếu |
+| `lawMapping.js` | `mapArticle`: AI ghép một điều cũ (chọn trước tối đa 5 điều của luật mới, một lần gọi công cụ `ghep`, hỏi lại tối đa một lần khi trả lời sai dạng hay chọn ngoài danh sách); `scoreMapping` chấm với bảng đối chiếu |
 | `lawUpdateJobs.js` | Chạy nền việc soạn bản nháp AI, chèn từng dòng khi mỗi điều xong |
 | `routes/lawUpdates.js` | Các tuyến `/api/law-impact` và `/api/law-updates` (đọc: `designerAny`; ghi và phát hành: `boOnly`) |
 | `releaseRequest.js` | `signRelease` (phía instance) và `verifyRelease` (phía Nguồn quốc gia): ký và kiểm yêu cầu phát hành, [ADR 0019](adr/0019-yeu-cau-phat-hanh-co-chu-ky.md) |
