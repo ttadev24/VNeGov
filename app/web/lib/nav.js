@@ -25,7 +25,8 @@ const DESIGNER_ROLES = [SO_ROLE, BO_ROLE]
 // The sidebar of DESIGN.md section 5. `icon` is an export name of @phosphor-icons/react; `role` lists who may see the item.
 export const NAV_GROUPS = [
   { label: 'Người dân', items: [
-    { path: '/', label: 'Hỏi đáp', icon: 'ChatCircleText' },
+    { path: '/', label: 'Tổng quan', icon: 'SquaresFour' },
+    { path: '/hoi-dap', label: 'Hỏi đáp', icon: 'ChatCircleText' },
     { path: '/thu-tuc', label: 'Thủ tục', icon: 'FilePlus' },
     { path: '/ho-so', label: 'Hồ sơ của tôi', icon: 'FolderOpen' },
   ] },

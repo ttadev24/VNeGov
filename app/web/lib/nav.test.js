@@ -39,7 +39,7 @@ test('a role-gated path is hidden from others and open to its roles', () => {
 })
 
 test('the bottom bar holds the citizen pages and every item names a Phosphor icon', () => {
-  assert.deepEqual(CITIZEN_TABS.map((t) => t.path), ['/', '/thu-tuc', '/ho-so'])
+  assert.deepEqual(CITIZEN_TABS.map((t) => t.path), ['/', '/hoi-dap', '/thu-tuc', '/ho-so'])
   for (const item of NAV_GROUPS.flatMap((g) => g.items)) assert.match(item.icon, /^[A-Z][A-Za-z]+$/, item.path)
 })
 

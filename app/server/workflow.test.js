@@ -135,6 +135,13 @@ test('public instance names the province and its short code, and needs no login'
   assert.deepEqual(res.json(), { id: 'hcm', code: 'HCM', place: 'TP. Hồ Chí Minh' })
 })
 
+test('an old QR at / is sent to /hoi-dap with its parameters', async (t) => {
+  const { app } = await fixture(t)
+  const res = await app.inject({ method: 'GET', url: '/?cao-tuoi=1' })
+  assert.equal(res.statusCode, 302)
+  assert.equal(res.headers.location, '/hoi-dap?cao-tuoi=1')
+})
+
 test('the short code comes from INSTANCE_SHORT_CODE when set', async (t) => {
   t.after(() => { delete process.env.INSTANCE_SHORT_CODE; delete process.env.INSTANCE_ID })
   process.env.INSTANCE_ID = 'dong-nai'
