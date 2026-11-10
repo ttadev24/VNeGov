@@ -18,12 +18,50 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { linkedGraph } from '../../../lib/api.js'
 import { entityRows } from '../../../lib/helpers.js'
+import { withAsOf } from '../../../lib/asOf.js'
+import { bannerDay, crosswalkLinks, crosswalkView, legalChip, replacementLead, statusDay } from '../../../lib/lawStatus.js'
+import { useViewDay } from '../../../lib/useViewDay.js'
+import { Chip } from '../../../components/SignatureBlock.js'
 
 const TYPES = { AdministrativeArea: 'Đơn vị hành chính', GovernmentService: 'Thủ tục hành chính', Legislation: 'Văn bản pháp luật' }
+
+// Only the crosswalk is wanted from the evidence answer. A failed or unreadable answer is an error the page says in words.
+async function fetchCrosswalk(signal) {
+  const res = await fetch('/public/evidence', { signal, headers: { Accept: 'application/json' } })
+  if (!res.ok) return { status: 'error', reason: `HTTP ${res.status}` }
+  let body
+  try {
+    body = await res.json()
+  } catch (e) {
+    if (signal.aborted) throw e
+    return { status: 'error', reason: `the answer is not valid JSON: ${e.message}` }
+  }
+  return crosswalkView(body)
+}
+
+// The article of the new law that matches this one (its law has a last day). Nothing here looks like a good result when the table could not be read.
+function Corresponding({ lead, view, links, retry }) {
+  if (view.status === 'error') {
+    return (
+      <div className="error" role="alert">
+        <p>Không tải được bảng đối chiếu nên chưa hiện được điều tương ứng.</p>
+        <button type="button" className="secondary" onClick={retry}>Thử lại</button>
+      </div>
+    )
+  }
+  if (view.status !== 'ready') return <p className="status">Đang tìm điều tương ứng…</p>
+  if (!links.length) return <p className="status">Bảng đối chiếu chưa có điều tương ứng.</p>
+  return (
+    <p className="xw-line">
+      {lead}{' '}
+      {links.map((l, i) => <span key={l.href}>{i > 0 && ', '}<a className="xw-link" href={l.href}>{l.text}</a></span>)}
+    </p>
+  )
+}
 
 // The BFF serves this page for every /id/... address a browser opens, so the address itself says what to show.
 export default function EntityPage() {
@@ -32,27 +70,66 @@ export default function EntityPage() {
   const [names, setNames] = useState(new Map())
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
+  // A law article is stated for this day (today when null): ?asOf= in the address, else the day of «Xem như ngày». The
+  // banner names the same day (bannerDay), so the two never disagree.
+  const [search] = useState(() => location.search)
+  const viewing = bannerDay(path, search, useViewDay()).day
+  const [crosswalk, setCrosswalk] = useState({ status: 'idle' })
+  const [attempt, setAttempt] = useState(0)
+  // The server states the status for the day it was asked; the node is only drawn once that answer is the latest (busy covers the wait).
+  const chip = legalChip(node, viewing)
+  const isLaw = path.startsWith('/id/law/')
+  const lead = replacementLead(node, chip) // set when the law has a last day, whatever day is viewed
+  const needsCrosswalk = isLaw && lead !== null && !busy && !error
+  const crosswalkReady = useRef(false) // the table does not depend on the day: read it once
 
   useEffect(() => {
+    // A change of day starts a new read and drops the one on its way, so the card never shows the old day's answer.
+    const gone = new AbortController()
     async function load() {
+      setBusy(true)
+      setError('')
       try {
-        const res = await fetch(path, { headers: { Accept: 'application/ld+json' } })
+        const res = await fetch(withAsOf(path, viewing), { headers: { Accept: 'application/ld+json' }, signal: gone.signal })
         if (res.status === 404) setError('Không tìm thấy')
         else if (!res.ok) setError(`Lỗi ${res.status}`)
         else setNode(await res.json())
       } catch {
+        if (gone.signal.aborted) return
         setError('Không đọc được dữ liệu liên kết, vui lòng thử lại')
-      } finally {
-        setBusy(false)
       }
+      setBusy(false)
       // Names of the linked resources arrive later; until then (or if the graph fails) the card shows their paths.
       const graph = await linkedGraph().catch(() => null)
+      if (gone.signal.aborted) return
       setNames(new Map((graph?.['@graph'] ?? []).filter((n) => n.name)
         .map((n) => [n['@id'], n.isPartOf?.legislationIdentifier ? `${n.isPartOf.legislationIdentifier} – ${n.name}` : n.name])))
     }
     load()
-  }, [path])
+    return () => gone.abort()
+  }, [path, viewing])
 
+  useEffect(() => {
+    if (!needsCrosswalk || crosswalkReady.current) return undefined
+    const gone = new AbortController()
+    setCrosswalk({ status: 'loading' })
+    fetchCrosswalk(gone.signal).then(
+      (view) => {
+        if (gone.signal.aborted) return
+        if (view.status === 'error') console.error('id:', view.reason)
+        crosswalkReady.current = view.status === 'ready'
+        setCrosswalk(view)
+      },
+      (e) => {
+        if (gone.signal.aborted) return
+        console.error('id:', e)
+        setCrosswalk({ status: 'error', reason: e.message })
+      },
+    )
+    return () => gone.abort()
+  }, [needsCrosswalk, attempt])
+
+  const articleId = path.replace(/^\/id\/law\//, '').replace(/\/+$/, '')
   const type = [node?.['@type']].flat().map((t) => TYPES[t] ?? t).join(', ')
 
   return (
@@ -68,6 +145,18 @@ export default function EntityPage() {
         <article className="sheet">
           <p className="kicker">{type}</p>
           <h2 id="h-entity">{node.name ?? path}</h2>
+          {isLaw && (
+            <>
+              <ul className="chips kho-chips">
+                {chip && <Chip tone={chip.tone} mark={chip.mark}>{chip.label}</Chip>}
+                <Chip tone="warn" mark="!">Chưa có người rà</Chip>
+              </ul>
+              {chip && <p className="note">Tình trạng tính theo ngày {statusDay(viewing)}.</p>}
+              {lead && (
+                <Corresponding lead={lead} view={crosswalk} links={crosswalkLinks(crosswalk.rows, articleId)} retry={() => setAttempt((n) => n + 1)} />
+              )}
+            </>
+          )}
           <dl className="details entity">
             {entityRows(node, names).flatMap((r, i) => [
               <dt key={`t-${i}`}>{r.label}</dt>,
@@ -78,7 +167,7 @@ export default function EntityPage() {
               </dd>,
             ])}
           </dl>
-          <p><a href={`${path}?format=jsonld`}>Xem dữ liệu máy đọc được (JSON-LD)</a></p>
+          <p><a href={withAsOf(`${path}?format=jsonld`, viewing)}>Xem dữ liệu máy đọc được (JSON-LD)</a></p>
         </article>
       )}
     </section>

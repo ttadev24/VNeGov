@@ -47,7 +47,7 @@ export async function seed({
   const { laws, services } = read()
   const lawRows = laws.map((l) => ({
     slug: l.slug, number: l.number, title: l.title, issuer: l.issuer,
-    effective_from: l.effectiveFrom, checked_at: l.checkedAt, source_url: l.sourceUrl,
+    effective_from: l.effectiveFrom, effective_to: l.effectiveTo ?? null, checked_at: l.checkedAt, source_url: l.sourceUrl,
   }))
   const articleRows = laws.flatMap((l) => l.articles.map((a) => ({
     id: articleId(l.slug, a), law_slug: l.slug, number: a.number ?? null, title: a.title, text: a.text, replaced_by: a.replacedBy ?? null,

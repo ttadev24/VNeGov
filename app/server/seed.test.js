@@ -23,6 +23,7 @@ import { readData, seed, articleId } from './seed.js'
 import { guardErrors, hoursOf } from './layers.js'
 import { loadWorkCalendar } from './workHours.js'
 import { validateService } from './designer.js'
+import { checkNote, claimTokens } from './lawUpdates.js'
 
 const data = readData()
 const articles = new Map(data.laws.flatMap((l) => l.articles.map((a) => [articleId(l.slug, a), a])))
@@ -32,6 +33,14 @@ test('every law records its source and the date it was checked', () => {
     assert.match(law.sourceUrl, /^https:\/\//, law.slug)
     assert.match(law.checkedAt, /^\d{4}-\d{2}-\d{2}$/, law.slug)
     assert.ok(law.articles.length > 0, law.slug)
+  }
+})
+
+test('the old Luật Hộ tịch ends on 2027-02-28, and a law with an end day starts before it', () => {
+  assert.equal(data.laws.find((l) => l.slug === 'luat-ho-tich-2014').effectiveTo, '2027-02-28')
+  for (const law of data.laws.filter((l) => l.effectiveTo !== undefined)) {
+    assert.match(law.effectiveTo, /^\d{4}-\d{2}-\d{2}$/, law.slug)
+    assert.ok(law.effectiveTo >= law.effectiveFrom, `${law.slug} ends before it starts`)
   }
 })
 
@@ -63,12 +72,9 @@ test('the five-step sample passes the publish guards, with its branch at the sec
 
 test('every amount and deadline a service states is in an article it cites', () => {
   for (const s of data.services) {
-    const cited = s.legislation.map((id) => articles.get(id).text).join('\n')
     const claims = `${s.offers.description} ${s['x:processingTimeNote'] ?? ''}`
-    for (const token of claims.match(/\d{1,3}(\.\d{3})+|\d+ giờ|\d+ (\([^)]*\) )?ngày làm việc|\d+ tháng/g) ?? []) {
-      assert.ok(cited.includes(token), `${s.identifier}: "${token}" is not in a cited article`)
-    }
-    if (s.offers.price > 0) assert.ok(cited.includes(s.offers.price.toLocaleString('de-DE')), `${s.identifier}: price ${s.offers.price}`)
+    const citedTexts = s.legislation.map((id) => articles.get(id).text)
+    assert.deepEqual(checkNote({ text: claims, citedTexts, price: s.offers.price }).problems, [], s.identifier)
   }
 })
 
@@ -84,6 +90,22 @@ test('a verification ceiling is in the note and fits the sample flow', () => {
 test('annex text is a citable unit', () => {
   assert.equal(articleId('nq-18-2026-hdnd-hcm', { number: null, part: 'phu-luc' }), 'nq-18-2026-hdnd-hcm/phu-luc')
   assert.ok(articles.get('nq-18-2026-hdnd-hcm/phu-luc').text.includes('Cấp giấy xác nhận tình trạng hôn nhân: 4.000/bản'))
+})
+
+test('seed writes effective_to from the law file, and null when the file has none', async () => {
+  const writes = []
+  const gw = async (_token, path, opts = {}) => {
+    if (!opts.method || opts.method === 'GET') return []
+    writes.push({ path, ...opts })
+    return null
+  }
+  const two = [
+    { ...data.laws.find((l) => l.slug === 'luat-ho-tich-2014'), effectiveTo: '2027-02-28' },
+    { ...data.laws.find((l) => l.slug === 'tt-281-2016-btc'), effectiveTo: undefined },
+  ]
+  await seed({ gw, svc: 'token', readData: () => ({ ...data, laws: two }), sync: async () => ({}), publish: async () => ({}) })
+  const rows = writes.find((w) => w.path === '/data/laws').body
+  assert.deepEqual(rows.map((r) => [r.slug, r.effective_to]), [['luat-ho-tich-2014', '2027-02-28'], ['tt-281-2016-btc', null]])
 })
 
 test('seed deletes articles and their chunks that are no longer in the data', async () => {
@@ -142,13 +164,12 @@ test('2.000635 is national-only: read from national/services, never among the se
 })
 
 test('every amount and deadline the national-only procedure states is in an article it cites', () => {
-  const cited = nationalOnly.legislation.map((id) => articles.get(id).text).join('\n')
+  const citedTexts = nationalOnly.legislation.map((id) => articles.get(id).text)
   const claims = `${nationalOnly.offers.description} ${nationalOnly['x:processingTimeNote'] ?? ''}`
-  const tokens = claims.match(/\d{1,3}(\.\d{3})+|\d+ giờ|\d+ (\([^)]*\) )?ngày làm việc|\d+ tháng/g) ?? []
+  const tokens = claimTokens(claims)
   assert.ok(tokens.includes('8.000') && tokens.includes('15 giờ'), `the check found nothing to verify: ${tokens}`)
-  for (const token of tokens) assert.ok(cited.includes(token), `2.000635: "${token}" is not in a cited article`)
   assert.equal(nationalOnly.offers.price, 8000)
-  assert.ok(cited.includes((8000).toLocaleString('de-DE')), 'the price 8.000 is not in a cited article')
+  assert.deepEqual(checkNote({ text: claims, citedTexts, price: 8000 }).problems, [])
 })
 
 test('the national-only procedure cites existing, unreplaced articles and has a required document and a portal source', () => {

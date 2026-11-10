@@ -23,7 +23,9 @@ import { kc, api, login, publicApi } from '../../../lib/api.js'
 import { fmtDate, moved, domainOf } from '../../../lib/helpers.js'
 import { mergeApplied, provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
-import { blank, budgetLines, citationWarnings, draftCheckBody, fillFromLookup, focusIsFree, gateState, hasFlow, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, publishRows, withCleanCode, withDefaultFlow, withoutLookupQuestion } from '../../../lib/workshop.js'
+import { useViewDay } from '../../../lib/useViewDay.js'
+import { viewedDay } from '../../../lib/viewDay.js'
+import { blank, budgetLines, citationWarnings, draftCheckBody, fillFromLookup, focusIsFree, gateState, hasFlow, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, publishRows, withCleanCode, withDefaultFlow, withoutLookupQuestion } from '../../../lib/workshop.js'
 import { checkMessage, currentCheck, shownFlowErrors, withBranchStep, withOptional } from '../../../lib/workshopFlow.js'
 import { editSaid, undoFor, undone, withFlow } from '../../../lib/flowOps.js'
 import { useFlowCheck } from '../../../lib/useFlowCheck.js'
@@ -60,8 +62,8 @@ export default function DesignerPage() {
   const [readings, setReadings] = useState({ rows: [], error: '' })
   const [flowCheck, setFlowCheck] = useState(null) // { key, code, check } | { key, code, error }: the last flow-check answer
   const [recheck, setRecheck] = useState(0) // «Kiểm lại» after a failed check: the same draft is asked about again
-  const [looked, setLooked] = useState(null) // { code, lookup, undo, filled }: the last fill from «Tra mã»; undo is the draft before it
-  const [asked, setAsked] = useState(null) // { code, lookup }: a lookup's answer waiting on the footer question
+  const [looked, setLooked] = useState(null) // { code, lookup, day, undo, filled }: the last fill from «Tra mã», made for `day` (null: today); undo is the draft before it
+  const [asked, setAsked] = useState(null) // { code, lookup, day }: a lookup's answer waiting on the footer question
   const [lookupError, setLookupError] = useState(null) // { code, message }: shown next to the code, not in the page's error box
   const [reveal, setReveal] = useState(null) // { tab, focus }: a tab to show below 1024px, and what to focus there
   const [areas, setAreas] = useState(undefined) // the instance's wards from /public/areas: undefined while loading, null when unreadable
@@ -197,7 +199,8 @@ export default function DesignerPage() {
     setApplied(null)
     setFlowCheck(null)
     loadReadings(row?.code ?? null)
-    if (!articleLabels.size) rememberArticles(await api('/designer/articles'))
+    // undated: these are labels for the chips of the draft's own citations, which must not vanish when the day viewed is later.
+    if (!articleLabels.size) rememberArticles(await api('/designer/articles', { undated: true }))
   })
 
   const search = () => run('Đang tìm…', async () => {
@@ -248,6 +251,14 @@ export default function DesignerPage() {
   }, [asking])
   // The static map belongs to the publish question: Hủy, Esc, a publish or leaving closes it with the question.
   useEffect(() => { if (asking !== 'publish') setMapOpen(false) }, [asking])
+  // The articles offered were those in force on the day then viewed; after a change of day they are no longer an offer.
+  const viewing = useViewDay()
+  const shownDay = useRef(viewing)
+  useEffect(() => {
+    if (shownDay.current === viewing) return
+    shownDay.current = viewing
+    setFound([])
+  }, [viewing])
   const wardMap = useRef(null)
   useEffect(() => {
     if (!mapOpen) return
@@ -412,12 +423,13 @@ export default function DesignerPage() {
     setReveal({ tab: 'nguyen-lieu', focus: 'd-code' })
   }
 
-  function fill(code, lookup) {
+  // `day` is the day the lookup was made for: its citation statuses are true for that day only.
+  function fill(code, lookup, day) {
     const undo = latest.current.s
     const next = fillFromLookup(undo, lookup)
     setS(next)
     setFlowSaid('')
-    setLooked({ code, lookup, undo, filled: JSON.stringify(next) })
+    setLooked({ code, lookup, day, undo, filled: JSON.stringify(next) })
     setNotice(`Đã điền thủ tục mới từ mã ${code}${lookupLine(lookup).state === 'done' ? '.' : '; có điều cần xem ở ô Mã thủ tục.'}`)
   }
 
@@ -445,8 +457,10 @@ export default function DesignerPage() {
     await run('Đang tra mã…', async () => {
       try {
         const lookup = await api(`/designer/lookup/${encodeURIComponent(code)}`, { signal })
+        // Read at once: api() has just confirmed the day did not change since the call was made, which the next call cannot.
+        const day = viewedDay()
         const list = lookup.existing === true ? await api('/designer/services', { signal }) : null
-        if (lookupCall.current === call) answer = { lookup, list }
+        if (lookupCall.current === call) answer = { lookup, list, day }
       } catch (e) {
         // Stopped (aborted, or replaced by a newer lookup) is not a failure: nothing is said.
         if (lookupCall.current !== call) return
@@ -461,14 +475,14 @@ export default function DesignerPage() {
       }
     })
     if (!answer) return
-    const { lookup, list } = answer
+    const { lookup, list, day } = answer
     if (list) setRows(list)
     const next = lookupNext(latest.current, code, lookup)
     if (next === 'drop') return
     rememberCitations(lookup)
     if (next === 'open') return openRow(code, list)
-    if (next === 'fill') return fill(code, lookup)
-    setAsked({ code, lookup })
+    if (next === 'fill') return fill(code, lookup, day)
+    setAsked({ code, lookup, day })
     setAsking(next === 'ask-open' ? 'open-existing' : 'fill')
     setReveal({ tab: 'nguyen-lieu' })
   }
@@ -483,7 +497,7 @@ export default function DesignerPage() {
       return
     }
     if (pending.lookup.existing === true) return openRow(pending.code, rows)
-    fill(pending.code, pending.lookup)
+    fill(pending.code, pending.lookup, pending.day)
   }
 
   function undoFill() {
@@ -505,12 +519,14 @@ export default function DesignerPage() {
     set('identifier', value)
   }
   // What the code slot shows is for the code as typed now: a summary or an error of another code is not shown.
-  const codeLine = looked && looked.code === codeNow ? lookupLine(looked.lookup) : null
+  // A lookup made for another day than the one viewed is shown as such, not as done and without its citation warnings.
+  const shownLook = looked && looked.code === codeNow ? lookupOnDay(looked, viewing) : null
+  const codeLine = shownLook?.line ?? null
   // The lookup's citations as the code slot shows them; the legislation slot and the publish question show only the ones
   // still in the draft, since removing a chip is the way to drop a reference.
-  const lookedCitations = codeLine && !codeLine.open && Array.isArray(looked.lookup.citations) ? looked.lookup.citations : []
+  const lookedCitations = shownLook?.citations ?? []
   const codeWarnings = citationWarnings(lookedCitations, articleLabels)
-  const pendingWarnings = citationWarnings(lookedCitations.filter((c) => c?.status === 'pending' && s.legislation.includes(c.id)), articleLabels)
+  const pendingWarnings = citationWarnings(lookedCitations.filter((c) => (c?.status === 'pending' || c?.status === 'expired') && s.legislation.includes(c.id)), articleLabels)
   const codeError = isNew && lookupError && lookupError.code === codeNow ? lookupError.message : null
   const codeSlot = {
     state: codeError ? 'error' : codeLine?.state ?? 'empty',

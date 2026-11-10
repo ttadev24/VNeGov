@@ -255,12 +255,26 @@ function isoDay(value) {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : ''
 }
 
+// The day after an ISO day, as dd/mm/yyyy, from UTC parts so no time zone moves it; '' when the value is not a real day.
+export function dayAfter(value) {
+  const m = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null
+  if (!m) return ''
+  const last = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
+  if (last.getUTCFullYear() !== Number(m[1]) || last.getUTCMonth() !== Number(m[2]) - 1 || last.getUTCDate() !== Number(m[3])) return ''
+  return isoDay(new Date(last.getTime() + 86_400_000).toISOString())
+}
+
 const WARNING = {
   missing: (c) => `Căn cứ chưa có trong kho điều luật: ${c.label ?? c.id}`,
   replaced: (c, labels) => `Căn cứ đã bị thay thế: ${c.label ?? c.id}, thay bằng ${labels.get(c.replacedBy) ?? c.replacedBy ?? 'văn bản khác'}`,
   pending: (c) => {
     const from = isoDay(c.effectiveFrom)
     return `Căn cứ chưa có hiệu lực: ${c.label ?? c.id}${from ? ` (từ ${from})` : ''}`
+  },
+  // effectiveTo is the last day the law applies, so the warning names the first day it no longer does.
+  expired: (c) => {
+    const from = dayAfter(c.effectiveTo)
+    return `Căn cứ đã hết hiệu lực${from ? ` từ ${from}` : ''}: ${c.label ?? c.id}`
   },
 }
 
@@ -292,6 +306,21 @@ export function lookupLine(lookup) {
     state: summary.tone === 'ok' && lookup.reviewed === true ? 'done' : 'warn',
     text: unreviewed ? `${summary.text}; gói chưa thẩm định` : summary.text,
   }
+}
+
+const STALE_LOOKUP = 'Kết quả tra mã theo ngày khác; bấm «Tra mã» lại'
+
+/**
+ * The last lookup as the code slot may show it on the day viewed now (`day`, null for today): its line and the citations that
+ * give warnings. A lookup made for another day has citation statuses that are no longer true, so its line is never done and
+ * its citations give no warnings. A lookup that opened an existing procedure says nothing about citations and is left as it is.
+ * Only reads `looked`: the undo record belongs to the draft, not to the day, and stays.
+ */
+export function lookupOnDay(looked, day) {
+  const line = lookupLine(looked.lookup)
+  if (line.open) return { line, citations: [], stale: false }
+  if ((looked.day ?? null) !== day) return { line: { ...line, state: 'warn', tone: 'warn', text: STALE_LOOKUP, missing: [], replaced: [] }, citations: [], stale: true }
+  return { line, citations: Array.isArray(looked.lookup.citations) ? looked.lookup.citations : [], stale: false }
 }
 
 /**
@@ -331,6 +360,7 @@ export const withoutLookupQuestion = (asking) => (asking === 'fill' || asking ==
  */
 export function lookupFailure(error) {
   if (error?.name === 'TimeoutError') return 'Máy chủ trả lời quá lâu, thử lại.'
+  if (error?.superseded) return error.message
   if (!error?.status) return 'Không kết nối được máy chủ, chưa tra được mã.'
   const text = String(error.message ?? '').trim()
   if (text && !/^Lỗi \d+$/.test(text)) return text

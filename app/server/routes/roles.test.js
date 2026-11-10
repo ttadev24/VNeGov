@@ -21,10 +21,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../index.js'
 import { HttpError } from '../forms.js'
-import { BO_READ_ONLY, designerAny, designerOnly } from '../designer.js'
+import { BO_ONLY, BO_READ_ONLY, boOnly, designerAny, designerOnly } from '../designer.js'
 
 const NO_ROLE = 'Chỉ người thiết kế thủ tục được dùng chức năng này'
-const GUARDED = ['/api/designer', '/api/packages', '/api/sources', '/api/publishers']
+const GUARDED = ['/api/designer', '/api/packages', '/api/sources', '/api/publishers', '/api/law-impact', '/api/law-updates']
 
 // The first row of the table in docs/design/2026-11-10-xuong-ban-do-design.md, section 5.
 const READ_ROUTES = [
@@ -40,7 +40,21 @@ const READ_ROUTES = [
   'GET /api/packages/updates',
   'GET /api/packages/preview',
   'GET /api/packages/compare',
+  'GET /api/packages/versions',
   'GET /api/sources',
+  'GET /api/law-impact',
+  'GET /api/law-updates',
+  'GET /api/law-updates/:id',
+]
+
+// The only routes the Bộ writes (M07 D13), and the Sở cannot.
+const BO_ROUTES = [
+  'POST /api/law-updates',
+  'POST /api/law-updates/:id/resume',
+  'POST /api/law-updates/:id/items/:old/decision',
+  'PUT /api/law-updates/:id/notes/:code',
+  'POST /api/law-updates/:id/approve',
+  'POST /api/law-updates/:id/publish',
 ]
 
 // Same as app/web/lib/roles.test.js: change both together.
@@ -58,7 +72,7 @@ async function start(t, roles) {
   t.after(() => app.close())
   const call = (key) => {
     const [method, url] = key.split(' ')
-    const path = url.replace(':code', '9.000001').replace(':id', '00000000-0000-0000-0000-000000000000')
+    const path = url.replace(':code', '9.000001').replace(':id', '00000000-0000-0000-0000-000000000000').replace(':old', 'luat-a%2Fdieu-5')
     return app.inject({ method, url: path, headers: { authorization: 'Bearer x' }, ...(method === 'GET' ? {} : { payload: {} }) })
   }
   return { routes, call }
@@ -67,16 +81,38 @@ async function start(t, roles) {
 const uses = (r, guard) => r.preHandler === guard.preHandler || (Array.isArray(r.preHandler) && r.preHandler.includes(guard.preHandler))
 const keys = (routes, guard) => routes.filter((r) => r.method !== 'HEAD' && uses(r, guard)).map((r) => `${r.method} ${r.url}`)
 
-test('every workshop and store route uses one of the two guards', async (t) => {
+test('every workshop, store and law update route uses one of the three guards', async (t) => {
   const { routes } = await start(t, ['designer'])
   assert.ok(routes.length > 0)
-  const unguarded = routes.filter((r) => GUARDED.some((p) => r.url.startsWith(p)) && !uses(r, designerOnly) && !uses(r, designerAny))
+  const unguarded = routes.filter((r) => GUARDED.some((p) => r.url.startsWith(p)) && ![designerOnly, designerAny, boOnly].some((g) => uses(r, g)))
   assert.deepEqual(unguarded.map((r) => `${r.method} ${r.url}`), [])
 })
 
 test('the read and try routes are exactly the designerAny ones', async (t) => {
   const { routes } = await start(t, ['designer'])
   assert.deepEqual(new Set(keys(routes, designerAny)), new Set(READ_ROUTES))
+})
+
+test('the Bộ-only routes are exactly the boOnly ones', async (t) => {
+  const { routes } = await start(t, ['designer-bo'])
+  assert.deepEqual(new Set(keys(routes, boOnly)), new Set(BO_ROUTES))
+})
+
+test('a Sở designer and a citizen are refused every Bộ-only route; the Bộ passes the guard', async (t) => {
+  for (const roles of [['designer'], ['citizen'], []]) {
+    const { call } = await start(t, roles)
+    for (const key of BO_ROUTES) {
+      const res = await call(key)
+      assert.equal(res.statusCode, 403, `${roles} ${key}`)
+      assert.equal(res.json().message, BO_ONLY, `${roles} ${key}`)
+    }
+  }
+  const { call } = await start(t, ['designer-bo'])
+  for (const key of BO_ROUTES) {
+    const { statusCode } = await call(key)
+    // An empty body or an unknown update is refused by the route itself, never by the guard.
+    assert.ok([400, 404, 409].includes(statusCode), `${key} answered ${statusCode}`)
+  }
 })
 
 test('a Bộ designer is refused every write route with its own sentence', async (t) => {
@@ -118,5 +154,8 @@ test('ACCESS_CASES: designerAny lets Sở and Bộ in, designerOnly only Sở', 
       assert.equal(only.message, NO_ROLE)
     }
     if (access === 'bo') assert.equal(only.message, BO_READ_ONLY)
+    const bo = await passes(boOnly, roles)
+    assert.equal(bo.ok, roles.includes('designer-bo'), `boOnly ${roles}`)
+    if (!bo.ok) assert.equal(bo.message, BO_ONLY)
   }
 })

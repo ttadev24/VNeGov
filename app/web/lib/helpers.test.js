@@ -129,6 +129,16 @@ test('a linked-data node becomes labelled rows; only /id/ URIs become links', ()
   ])
 })
 
+test('a law article lists its validity days as dd/mm/yyyy and leaves the status word to the chip', () => {
+  const rows = entityRows({ '@type': 'Legislation', validFrom: '2016-01-01', validThrough: '2027-02-28', 'x:status': 'het-hieu-luc', legislationIdentifier: '60/2014/QH13 - Điều 5' })
+  assert.deepEqual(rows, [
+    { label: 'Có hiệu lực từ', values: [{ text: '01/01/2016' }] },
+    { label: 'Còn hiệu lực đến hết ngày', values: [{ text: '28/02/2027' }] },
+    { label: 'Số hiệu', values: [{ text: '60/2014/QH13 - Điều 5' }] },
+  ])
+  assert.deepEqual(entityRows({ validFrom: 'không rõ' }), [{ label: 'Có hiệu lực từ', values: [{ text: 'không rõ' }] }])
+})
+
 test('domainOf colours a service by its code, then by words in its name', () => {
   assert.equal(domainOf('1.000894'), 'hon-nhan')
   assert.equal(domainOf('1.001193'), 'khai-sinh')

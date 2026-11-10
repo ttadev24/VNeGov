@@ -871,7 +871,7 @@ test('available lists enabled sources once per ref, marks installed, hides this 
   assert.deepEqual(rows.map((r) => r.ref), [NATIONAL_REF, DN_REF])
   assert.deepEqual(rows[0], {
     ref: NATIONAL_REF, code: CODE, name: 'Chứng thực bản sao', publisher: 'quoc-gia', publisherName: 'quoc-gia', layer: 'quoc-gia', version: '1.0.0',
-    effectiveFrom: '2026-01-01', reviewed: false, legalOk: true, legalPending: false, sourceName: 'a', installed: true, held: false, provinces: 2,
+    effectiveFrom: '2026-01-01', reviewed: false, legalOk: true, legalReplaced: false, legalExpired: false, legalPending: false, sourceName: 'a', installed: true, held: false, provinces: 2,
     signature: { status: 'loi', reason: 'Gói không có chuỗi chứng thư' },
   })
   assert.deepEqual([rows[1].installed, 'trusted' in rows[1], rows[1].publisherName], [false, false, 'dong-nai'])
@@ -968,6 +968,67 @@ test('a package with a replaced and a pending citation is legalOk false and lega
   })
   const [row] = await w.store.available('')
   assert.deepEqual([row.legalOk, row.legalPending], [false, true])
+})
+
+const ENDED_LAW = { slug: 'luat-da-het', effective_from: '2000-01-01', effective_to: '2027-02-28' }
+
+test('legalExpired is true for a citation of a law that has ended, and legalOk turns false with it', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-03-01T05:00:00Z') }) // 12:00 on 01/03/2027 in Vietnam
+  const w = pendingWorld({
+    laws: [{ slug: 'luat-chung-thuc', effective_from: '2000-01-01' }, ENDED_LAW],
+    articles: [ARTICLE, { id: 'luat-da-het/dieu-1', replaced_by: null }],
+    packages: [
+      entry(NATIONAL_REF),
+      entry('1.001193/quoc-gia@1.0.0', { legislation: [ARTICLE.id, 'luat-da-het/dieu-1'] }),
+      entry('2.000001/quoc-gia@1.0.0', { legislation: [] }),
+    ],
+  })
+  const rows = await w.store.available('')
+  assert.deepEqual(rows.map((r) => r.legalExpired), [false, true, false])
+  assert.deepEqual(rows.map((r) => r.legalOk), [true, false, true])
+  assert.deepEqual(rows.map((r) => r.legalPending), [false, false, false])
+})
+
+test('legalExpired follows today: the last day of the law is still in force', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-02-28T16:59:00Z') }) // 23:59 on 28/02 in Vietnam
+  const w = pendingWorld({ laws: [ENDED_LAW], articles: [{ id: 'luat-da-het/dieu-1', replaced_by: null }], packages: [entry(NATIONAL_REF, { legislation: ['luat-da-het/dieu-1'] })] })
+  assert.deepEqual((await w.store.available('')).map((r) => [r.legalExpired, r.legalOk]), [[false, true]])
+  t.mock.timers.setTime(new Date('2027-02-28T17:00:00Z').getTime()) // 00:00 on 01/03 in Vietnam
+  assert.deepEqual((await w.store.available('')).map((r) => [r.legalExpired, r.legalOk]), [[true, false]])
+})
+
+test('available reads the laws as of the asked day: expired, pending and ok move with it', async () => {
+  const w = pendingWorld({
+    laws: [{ slug: 'luat-chung-thuc', effective_from: '2000-01-01' }, ENDED_LAW, { slug: 'luat-tuong-lai', effective_from: '2027-03-01' }],
+    articles: [ARTICLE, { id: 'luat-da-het/dieu-1', replaced_by: null }, { id: 'luat-tuong-lai/dieu-1', replaced_by: null }],
+    packages: [
+      entry(NATIONAL_REF),
+      entry('1.001193/quoc-gia@1.0.0', { legislation: ['luat-da-het/dieu-1'] }),
+      entry('2.000001/quoc-gia@1.0.0', { legislation: ['luat-tuong-lai/dieu-1'] }),
+    ],
+  })
+  const flags = async (asOf) => (await w.store.available('', asOf)).map((r) => [r.legalExpired, r.legalPending, r.legalOk])
+  assert.deepEqual(await flags('2027-02-28'), [[false, false, true], [false, false, true], [false, true, true]])
+  assert.deepEqual(await flags('2027-03-01'), [[false, false, true], [true, false, false], [false, false, true]])
+  assert.deepEqual(await flags('2020-01-01'), [[false, false, true], [false, false, true], [false, true, true]])
+})
+
+test('a laws row without effective_to (a cache from before the column) never reads as expired', async () => {
+  const w = pendingWorld({ laws: [{ slug: 'luat-chung-thuc', effective_from: '2000-01-01' }], articles: [ARTICLE], packages: [entry(NATIONAL_REF)] })
+  assert.deepEqual((await w.store.available('')).map((r) => [r.legalExpired, r.legalOk]), [[false, true]])
+})
+
+test('a package with both a replaced and an expired citation says so twice, and a replaced one alone is not expired', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-03-01T05:00:00Z') })
+  const w = pendingWorld({
+    laws: [{ slug: 'luat-chung-thuc', effective_from: '2000-01-01' }, ENDED_LAW],
+    articles: [{ id: ARTICLE.id, replaced_by: 'luat-chung-thuc/dieu-9' }, { id: 'luat-da-het/dieu-1', replaced_by: null }],
+    packages: [
+      entry(NATIONAL_REF, { legislation: [ARTICLE.id, 'luat-da-het/dieu-1'] }),
+      entry('1.001193/quoc-gia@1.0.0', { legislation: [ARTICLE.id] }),
+    ],
+  })
+  assert.deepEqual((await w.store.available('')).map((r) => [r.legalOk, r.legalReplaced, r.legalExpired]), [[false, true, true], [false, true, false]])
 })
 
 const sigOf = async (w, ref) => (await w.store.available('')).find((r) => r.ref === ref)
@@ -2141,4 +2202,149 @@ test('compare refuses two procedures, a national package to compare from and a n
   await assert.rejects(national.store.compare(NATIONAL_REF, NATIONAL_2), (e) => e.status === 400 && /không phải gói tỉnh/.test(e.message))
   untouched(w, 1)
   untouched(national)
+})
+
+// Procedure versions by day
+const NAT_SERVICE = (over) => ({ '@type': 'GovernmentService', identifier: CODE, name: 'Chứng thực bản sao', ...nationalYaml(over), legislation: [ARTICLE.id] })
+const DN_SERVICE = { ...SEEDED, 'x:flow': FLOW, name: 'Chứng thực bản sao (Đồng Nai)' }
+
+test('install keeps the composed procedure with the province package and the national values with the national one', async () => {
+  const w = world({ sources: { ...hcmSource(), ...nationalSource() } })
+  await w.store.install({ ref: REF }, 'quantri', {})
+  const published = w.calls.filter((c) => c.method === 'POST' && c.path === '/data/services').at(-1).body[0].jsonld
+  const byLayer = Object.fromEntries(w.tables.packages.map((p) => [p.layer, p.service]))
+  assert.deepEqual(byLayer.tinh, published)
+  assert.deepEqual(byLayer['quoc-gia'], NAT_SERVICE())
+  assert.equal(byLayer['quoc-gia']['x:flow'], undefined, 'the national row holds no province layer')
+})
+
+test('pull keeps the national values with the national package', async () => {
+  const w = world({ sources: nationalSource() })
+  await w.store.pull(NATIONAL_REF, 'quantri')
+  assert.deepEqual(w.tables.packages[0].service, NAT_SERVICE())
+})
+
+test('adopting a re-signed copy of a province package keeps the procedure kept with it', async () => {
+  const kept = { name: 'kept with the package' }
+  const renewed = await resignPackage(OLD_HCM, hcmKey)
+  const w = world({
+    ...hold([OLD_HCM, { signer: OLD_SIGNER, legislation: [ARTICLE.id], service: kept }]),
+    sources: { 'http://a/hcm.tar.gz': { ref: REF, bytes: renewed } },
+  })
+  assert.deepEqual(await w.store.adoptResigned(), [REF])
+  const [row] = w.tables.packages
+  assert.deepEqual([row.sha256, row.service], [readPackage(renewed).sha256, kept])
+})
+
+const versionsWorld = (t, national2, { packages = [], ...over } = {}) => {
+  const held = hold([DN_OWN_PACKAGE, { service: DN_SERVICE }], [DEFAULT_NATIONAL, { service: NAT_SERVICE() }], [national2, { service: NAT_SERVICE({ processingTime: 'P2D' }) }])
+  return dongNaiWorld(t, { national2, packages: [...held.packages, ...packages], files: held.files, ...over })
+}
+const readOnly = (w) => {
+  assert.deepEqual(writesTo(w.calls, NOTHING), [])
+  assert.deepEqual(puts(w), [])
+  assert.deepEqual(w.events, [])
+}
+
+test('versionAt: a newer national package held here runs under the province layer from its day, read without writing', async (t) => {
+  const w = versionsWorld(t, await nationalV('2.0.0', { hieuLuc: '2027-03-01', thuTuc: { processingTime: 'P2D' } }))
+  const later = await w.store.versionAt(CODE, '2027-03-01')
+  assert.deepEqual([later.ref, later.layer, later.effectiveFrom, later.layered, later.running], [NATIONAL_2, 'quoc-gia', '2027-03-01', true, false])
+  assert.deepEqual([later.service.identifier, later.service.processingTime, later.service['x:flow']], [CODE, 'P2D', FLOW])
+  const before = await w.store.versionAt(CODE, '2027-02-28')
+  assert.deepEqual(before, { ref: DN_OWN, layer: 'tinh', effectiveFrom: '2026-01-01', service: DN_SERVICE, running: true }, 'the running package wins its start day over its national layer')
+  readOnly(w)
+})
+
+test('versionAt: a newer national package the province layer does not compose with is its national values, not layered', async (t) => {
+  const w = versionsWorld(t, await nationalV('2.0.0', { hieuLuc: '2027-03-01', thuTuc: { offers: 'hai nghìn' } }))
+  const found = await w.store.versionAt(CODE, '2027-03-01')
+  assert.deepEqual(found, { ref: NATIONAL_2, layer: 'quoc-gia', effectiveFrom: '2027-03-01', service: NAT_SERVICE({ processingTime: 'P2D' }), layered: false, running: false })
+  readOnly(w)
+})
+
+test('versionAt: a held copy that cannot be read fails and is not repaired from a source, nor taken as a refusal to layer', async (t) => {
+  const w = versionsWorld(t, await nationalV('2.0.0', { hieuLuc: '2027-03-01' }))
+  w.stored.set(w.tables.packages.find((p) => p.version === '2.0.0').storage_key, Buffer.from('not a package'))
+  await assert.rejects(w.store.versionAt(CODE, '2027-03-01'), (e) => e.status === 400 && /đã thử 1 bản/.test(e.message))
+  assert.deepEqual(w.calls.filter((c) => c.label.startsWith('download')), [], 'the source holding a good copy is not asked')
+  readOnly(w)
+})
+
+// Reads of a held copy: obtain looks its storage key up before reading the file and checking the signature.
+const heldReads = (w) => w.calls.filter((c) => c.path.includes('select=storage_key,origin_url')).length
+const goodV2 = () => nationalV('2.0.0', { hieuLuc: '2027-03-01', thuTuc: { processingTime: 'P2D' } })
+
+test('versionAt: a layering is computed once per pair of refs, since each names one signed content', async (t) => {
+  const w = versionsWorld(t, await goodV2())
+  const first = await w.store.versionAt(CODE, '2027-03-01')
+  const reads = heldReads(w)
+  assert.equal(reads, 2, 'the national package and the running one')
+  assert.deepEqual(await w.store.versionAt(CODE, '2027-06-01'), first)
+  assert.equal(heldReads(w), reads, 'the second call reads no package again')
+})
+
+test('versionAt: a failed layering is remembered for a minute, then tried again', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  const national2 = await goodV2()
+  const w = versionsWorld(t, national2)
+  const key = w.tables.packages.find((p) => p.version === '2.0.0').storage_key
+  w.stored.set(key, Buffer.from('not a package'))
+  await assert.rejects(w.store.versionAt(CODE, '2027-03-01'), { status: 400 })
+  w.stored.set(key, national2)
+  const reads = heldReads(w)
+  await assert.rejects(w.store.versionAt(CODE, '2027-03-01'), { status: 400 })
+  assert.equal(heldReads(w), reads, 'the failure answers without reading again')
+  t.mock.timers.tick(60_001)
+  assert.equal((await w.store.versionAt(CODE, '2027-03-01')).layered, true)
+})
+
+test('versionAt: a key store still starting is not remembered as a failure', async (t) => {
+  let ready = false
+  const w = versionsWorld(t, await goodV2(), { pki: () => (ready ? { rootPems: ROOTS, signer: SIGNERS['dong-nai'] } : null) })
+  await assert.rejects(w.store.versionAt(CODE, '2027-03-01'), { status: 503 })
+  ready = true
+  assert.equal((await w.store.versionAt(CODE, '2027-03-01')).layered, true)
+})
+
+test('versionAt: the installation decides which held packages may answer: its schedule from its day, never a newer one that does not run', async (t) => {
+  const row = (version, effectiveFrom) => ({ code: CODE, publisher_id: 'dong-nai', version, layer: 'tinh', effective_from: effectiveFrom, service: { name: version } })
+  const w = versionsWorld(t, await goodV2(), { packages: [row('1.1.0', '2026-06-01'), row('1.2.0', '2026-09-01')] })
+  assert.equal((await w.store.versionAt(CODE, '2026-12-01')).ref, DN_OWN, 'a newer package left by a rollback never ran')
+  w.tables.installations[0].scheduled = `${CODE}/dong-nai@1.2.0`
+  assert.deepEqual(await w.store.versionAt(CODE, '2026-12-01'), { ref: `${CODE}/dong-nai@1.2.0`, layer: 'tinh', effectiveFrom: '2026-09-01', service: { name: '1.2.0' }, running: false })
+  readOnly(w)
+})
+
+test('versionAt: rows kept before the procedure was kept are skipped, and then the running procedure answers with no ref', async (t) => {
+  const jsonld = { ...SEEDED, name: 'đang chạy' }
+  const w = dongNaiWorld(t, { services: [{ code: CODE, status: 'xuat-ban', draft: null, jsonld }] })
+  assert.deepEqual(await w.store.versionAt(CODE, '2027-03-01'), { ref: null, layer: null, effectiveFrom: null, service: jsonld, running: true })
+  const none = dongNaiWorld(t, { services: [] })
+  assert.equal(await none.store.versionAt(CODE, '2027-03-01'), null)
+  readOnly(w)
+})
+
+test('versionAt: a national package held without an installation is its national values', async () => {
+  const w = world(hold([DEFAULT_NATIONAL, { service: NAT_SERVICE() }]))
+  assert.deepEqual(await w.store.versionAt(CODE, '2026-06-01'), { ref: NATIONAL_REF, layer: 'quoc-gia', effectiveFrom: '2026-01-01', service: NAT_SERVICE(), layered: false, running: false })
+  assert.equal(await w.store.versionAt(CODE, '2025-12-31'), null, 'before the first version, with nothing running')
+})
+
+test('lookup heldOnly: a held national row without kept values gets them from its held copy, read without a download', async () => {
+  const held = hold([DEFAULT_NATIONAL, { service: null }])
+  const w = world({ sources: nationalSource(), packages: held.packages, files: held.files })
+  const found = await w.store.lookup(CODE, { heldOnly: true })
+  assert.deepEqual([found.source, found.ref], ['national', NATIONAL_REF])
+  assert.deepEqual(found.service, NAT_SERVICE())
+  assert.deepEqual(w.calls.filter((c) => c.label.startsWith('download')), [])
+  readOnly(w)
+})
+
+test('lookup heldOnly: a held copy that cannot be read fails and is not repaired from the source that has a good one', async () => {
+  const held = hold([DEFAULT_NATIONAL, { service: null }])
+  const w = world({ sources: nationalSource(), packages: held.packages, files: { [held.packages[0].storage_key]: Buffer.from('not a package') } })
+  await assert.rejects(w.store.lookup(CODE, { heldOnly: true }), (e) => e.status !== 503)
+  assert.deepEqual(w.calls.filter((c) => c.label.startsWith('download')), [], 'the source is not asked')
+  readOnly(w)
 })

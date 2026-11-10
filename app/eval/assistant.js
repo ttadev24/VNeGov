@@ -38,7 +38,7 @@ const outsideNames = readFileSync(new URL('../data/areas-vn-names.csv', import.m
 const [areas, legacy, lawRows, published] = await Promise.all([
   gw(svc, '/data/areas?select=code,name'),
   gw(svc, '/data/legacy_areas?select=code,name,district,province,new_code,is_default'),
-  gw(svc, '/data/laws?select=slug,number,title,effective_from'),
+  gw(svc, '/data/laws?select=slug,number,title,effective_from,effective_to'),
   gw(svc, '/data/services?select=code&status=eq.xuat-ban&order=code'),
 ])
 const index = buildAreaIndex(legacy, areas, outsideNames)

@@ -23,9 +23,11 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { kc, login } from '../lib/api.js'
 import SupportBar from './SupportBar.js'
+import AsOfControl from './AsOfControl.js'
 import { ElderlyContext } from './ElderlyContext.js'
 import { ELDERLY_PATHS, isElderly, isElderlyPath, readElderlyParam, setElderly, withoutElderlyParam } from '../lib/elderly.js'
 import { clearChat } from '../lib/intent.js'
+import { restoreDay } from '../lib/viewDay.js'
 import { BO_ROLE, SO_ROLE } from '../lib/roles.js'
 import { isGuest, loadGuest, saveGuest, clearGuest, hoursLeft, initOptions, onRefreshError, takeEndedNotice } from '../lib/guest.js'
 
@@ -39,6 +41,7 @@ const ROUTES = [
   { path: '/can-bo', label: 'Cán bộ', role: ['mot-cua', 'cong-chuc', 'lanh-dao'] },
   { path: '/thiet-ke', label: 'Thiết kế thủ tục', role: [SO_ROLE, BO_ROLE] },
   { path: '/kho', label: 'Kho thủ tục', role: [SO_ROLE, BO_ROLE] },
+  { path: '/cap-nhat-luat', label: 'Cập nhật luật', role: [SO_ROLE, BO_ROLE] },
   { path: '/do-thi', label: 'Đồ thị' },
   { path: '/nguon', label: 'Nguồn dữ liệu' },
 ]
@@ -88,6 +91,8 @@ export default function Shell({ children }) {
       history.replaceState(history.state, '', withoutElderlyParam(location.href)) // keep the state: Next.js reloads the page when it pops an entry without its own
     }
     setEnded(takeEndedNotice())
+    // Before the sign-in: the pages draw only after it, and their first calls must already carry the day kept for this tab.
+    restoreDay()
     startAuth().then(() => setState('ready'), () => setState('failed'))
   }, [])
 
@@ -105,6 +110,7 @@ export default function Shell({ children }) {
 
   return (
     <div className={bigLayout ? 'elderly' : undefined}>
+      <AsOfControl />
       <header className="masthead">
         <div className="brand">
           <span className="mark" aria-hidden="true"></span>

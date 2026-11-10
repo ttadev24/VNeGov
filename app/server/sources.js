@@ -344,5 +344,8 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch, pki = ()
 
   const download = (url) => fetchBytes(url, { limit: LIMITS.archive, totalMs: DOWNLOAD_MS, tooBig: `Gói lớn hơn ${LIMITS.archive / 1048576} MB` })
 
-  return { parseCatalog, preview, add, trustPublisher, list, catalogs, setEnabled, refresh, copies, locate, download }
+  /** The catalog at `url`, read and checked as when a source is added, without storing anything. */
+  const read = (url) => readCatalog(baseOf(url))
+
+  return { parseCatalog, preview, add, trustPublisher, list, catalogs, setEnabled, refresh, copies, locate, download, read }
 }

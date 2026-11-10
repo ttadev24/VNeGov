@@ -20,6 +20,7 @@
 
 import { instance } from './instance.js'
 import { formatRef } from './package.js'
+import { lawStatus } from './lawTime.js'
 
 export const CONTEXT = {
   '@vocab': 'https://schema.org/',
@@ -29,6 +30,7 @@ export const CONTEXT = {
   source: { '@id': 'dcterms:source', '@type': '@id' },
   legislation: { '@type': '@id' },
   validFrom: { '@type': 'http://www.w3.org/2001/XMLSchema#date' },
+  validThrough: { '@type': 'http://www.w3.org/2001/XMLSchema#date' },
   // Our own terms for what schema.org lacks (jurisdiction, form fields, certificate validity).
   x: `${process.env.PUBLIC_URL ?? 'http://localhost:8000'}/vocab#`,
 }
@@ -83,8 +85,11 @@ export const serviceLd = (row) => ({
   legislation: (row.jsonld?.legislation ?? []).map((id) => (id.startsWith('http') ? id : articleUri(id))),
 })
 
-/** article: api.law_articles row (number null for an annex); law: its api.laws row. */
-export const articleLd = (article, law) => ({
+// The status words of x:status, by what lawStatus says about the law on the day.
+const STATUS_WORD = { ok: 'con-hieu-luc', pending: 'chua-hieu-luc', expired: 'het-hieu-luc' }
+
+/** article: api.law_articles row (number null for an annex); law: its api.laws row; today: the YYYY-MM-DD day to state the status for (none, no status). */
+export const articleLd = (article, law, today) => ({
   '@context': CONTEXT,
   '@id': articleUri(article.id),
   '@type': 'Legislation',
@@ -94,6 +99,8 @@ export const articleLd = (article, law) => ({
   isPartOf: { '@type': 'Legislation', name: law.title, legislationIdentifier: law.number, url: law.source_url },
   source: law.source_url,
   validFrom: law.effective_from,
+  ...(law.effective_to ? { validThrough: law.effective_to } : {}),
+  ...(today ? { 'x:status': STATUS_WORD[lawStatus(law, today)] } : {}),
   ...(article.replaced_by ? { isReplacedBy: articleUri(article.replaced_by) } : {}),
 })
 

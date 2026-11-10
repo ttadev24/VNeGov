@@ -154,6 +154,22 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .who .link { background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--pill); padding: 0.4rem 0.95rem; text-decoration: none; color: var(--ink); font-weight: 500; }
 .who .link:hover { border-color: var(--ink-soft); background: var(--surface-2); }
 
+/* «Xem như ngày» (DESIGN.md View-as-of-date): the notice strip above the masthead and the banner under it. */
+.notice-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; min-height: 33px; padding: 0 0.5rem; background: var(--cream-100); border-bottom: 1px solid var(--ink-200); border-radius: 0 0 var(--radius-sm) var(--radius-sm); font-size: 13px; font-weight: 600; color: var(--ink-700); }
+.asof-toggle { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 32px; padding: 0 0.75rem; background: none; border: 0; border-radius: var(--radius-pill); color: var(--ink-700); font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color var(--base) var(--ease); }
+.asof-toggle:hover { background: var(--cream-200); }
+.asof-icon { flex-shrink: 0; }
+.asof-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; padding: 0.25rem 0; }
+.asof-panel input { width: auto; min-width: 11rem; }
+.asof-panel .secondary { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+.asof-error { flex-basis: 100%; margin: 0 0 0.25rem; font-weight: 600; color: var(--brand-600); }
+.asof-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; margin: 0 0 0.5rem; padding: 0.5rem 0.75rem; background: var(--info-50); border-bottom: 1px solid var(--info-100); border-radius: 0 0 var(--radius-sm) var(--radius-sm); color: var(--info-700); }
+.asof-banner p { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-weight: 600; }
+.asof-note { margin: 0.4rem 0 0; font-size: 0.85rem; font-weight: 600; color: var(--ink-700); }
+.elderly .asof-banner p { font-size: 1.25rem; }
+.elderly .asof-banner .secondary { min-height: 56px; }
+@media (max-width: 1023px) { .asof-toggle { min-height: 44px; } }
+
 .tabs { display: flex; gap: 0.35rem; margin: 0.5rem 0 1.5rem; padding: 0.35rem; background: var(--surface-2); border-radius: var(--pill); overflow-x: auto; scrollbar-width: none; width: fit-content; max-width: 100%; }
 .tabs::-webkit-scrollbar { display: none; }
 nav.tabs { position: sticky; top: 0.5rem; z-index: 10; box-shadow: 0 6px 18px rgb(120 80 40 / 0.1); background: rgb(245 238 226 / 0.9); backdrop-filter: blur(10px); }
@@ -650,6 +666,10 @@ div.flow-errors p { margin: 0 0 0.5rem; }
 .graph-node:focus { outline: none; }
 .entity dd { font-weight: 400; white-space: pre-line; }
 .values { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
+.xw-line { margin: 0.75rem 0; }
+@media (max-width: 1023px) {
+  .xw-link { display: inline-flex; align-items: center; min-height: 44px; }
+}
 
 @media (min-width: 720px) {
   .examples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1130,4 +1150,71 @@ fieldset.reader-kind .reader-why { flex-basis: 100%; margin: 0; }
 }
 @media (min-width: 1024px) {
   .nguon-hint { display: none; }
+}
+
+/* DESIGN.md Law update review (/cap-nhat-luat). */
+.lu-section { margin: 0 0 2.5rem; min-width: 0; }
+.lu-section > h3 { font-size: clamp(1.4rem, 1.2rem + 0.8vw, 1.75rem); }
+.lu-section h4 { margin: 0 0 0.35rem; font-size: 1.05rem; }
+.lu-section h5 { margin: 0.5rem 0 0.25rem; font-size: 0.95rem; }
+.lu-unreviewed { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0 0 1rem; }
+.lu-unreviewed .kho-chips { margin: 0; }
+.lu-code { font-family: var(--font-mono); font-size: 0.875rem; }
+.lu-list, .lu-lines, .lu-notes, .lu-results { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.75rem; }
+.lu-list button { display: grid; gap: 0.25rem; justify-items: start; width: 100%; min-height: 44px; padding: 0.75rem 1rem; text-align: left; cursor: pointer;
+  border: 2px solid var(--ink-100); border-radius: var(--radius-hero); background: var(--card); color: var(--ink-800); font: inherit;
+  transition: border-color var(--base) var(--ease); }
+.lu-list button:hover { border-color: var(--brand-200); }
+.lu-list button[aria-current='true'] { border-color: var(--brand-500); box-shadow: inset 4px 0 0 var(--brand-500); }
+.lu-list-title { font-weight: 700; overflow-wrap: anywhere; }
+.lu-hint { display: block; font-weight: 400; }
+.lu-create .card-choice { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+.lu-impact { width: 100%; border-collapse: collapse; font-size: 0.92rem; font-variant-numeric: tabular-nums; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.lu-impact th, .lu-impact td { text-align: left; vertical-align: top; padding: 0.6rem 0.85rem; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.lu-impact thead th { font-size: 0.82rem; color: var(--ink-800); background: var(--cream-50); }
+.lu-line, .lu-note { padding: 1rem 1.25rem; border: 2px solid var(--ink-100); border-radius: var(--radius-hero); background: var(--card); min-width: 0; }
+.lu-quotes, .lu-sides { display: grid; gap: 1rem; margin: 0.75rem 0; }
+.lu-quote, .lu-sides > div { min-width: 0; }
+.lu-quote blockquote, .lu-final blockquote { margin: 0; }
+.lu-note-text { white-space: pre-line; overflow-wrap: anywhere; color: var(--ink-600); font-size: 0.9rem; }
+.lu-decision { font-weight: 700; color: var(--ink-700); overflow-wrap: anywhere; }
+.lu-actions { margin: 0.5rem 0; }
+.lu-trail { margin: 0.5rem 0; }
+.lu-trail summary { cursor: pointer; font-weight: 600; padding: 0.4rem 0; }
+.lu-trail ol { margin: 0.25rem 0 0; padding-left: 1.25rem; font-size: 0.9rem; color: var(--ink-600); }
+.lu-editor { display: grid; gap: 0.5rem; margin: 0.75rem 0; padding: 0.75rem 1rem; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); }
+.lu-editor fieldset { display: grid; gap: 0.5rem; margin: 0; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius-sm); min-width: 0; }
+.lu-editor label { font-size: 0.875rem; font-weight: 700; color: var(--ink-700); }
+.lu-field-error { margin: 0; color: var(--brand-600); font-weight: 600; }
+.lu-score { font-weight: 600; color: var(--ink-800); }
+.lu-progress progress { width: 100%; max-width: 24rem; height: 6px; accent-color: var(--brand-500); }
+.lu-check[data-tone='ok'] { color: var(--success-700); font-weight: 600; }
+.lu-check[data-tone='bad'] { color: var(--brand-600); font-weight: 600; }
+.lu-check[data-tone='warn'] { color: var(--warning-700); font-weight: 600; }
+.lu-check ul { margin: 0.25rem 0; padding-left: 1.25rem; font-weight: 400; }
+.lu-publish { display: grid; gap: 0.75rem; justify-items: start; padding: 1rem 1.25rem; border: 2px solid var(--ink-200); border-radius: var(--radius-hero); background: var(--card); }
+.lu-state { margin: 0; font-weight: 700; color: var(--ink-700); }
+.lu-state[data-tone='ok'] { color: var(--success-700); }
+.lu-state[data-tone='warn'] { color: var(--warning-700); }
+.lu-state[data-tone='info'] { color: var(--info-700); }
+.lu-state[data-tone='bad'] { color: var(--brand-600); }
+.lu-why { margin: 0; padding-left: 1.25rem; color: var(--ink-700); }
+.lu-results li { overflow-wrap: anywhere; }
+.lu-results li[data-tone='ok'] { color: var(--success-700); }
+.lu-results li[data-tone='bad'] { color: var(--brand-600); }
+.lu-results li[data-tone='info'] { color: var(--info-700); }
+.lu-local h4 { margin: 0.5rem 0 0.25rem; }
+.lu-local ul { margin: 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
+@media (min-width: 1024px) {
+  .lu-quotes, .lu-sides { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Below 1024px the impact table becomes one card per procedure, and every control and summary is a 44px target. */
+@media (max-width: 1023px) {
+  .lu-impact, .lu-impact tbody, .lu-impact tr, .lu-impact td { display: block; border: 0; }
+  .lu-impact thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .lu-impact tr { margin: 0 0 0.75rem; padding: 0.5rem 0; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+  .lu-impact td { padding: 0.25rem 0.85rem; }
+  .lu-impact td::before { content: attr(data-label) ': '; font-weight: 700; color: var(--ink-600); }
+  .lu-section summary, .lu-local a { display: flex; align-items: center; min-height: 44px; }
+  .lu-local a { display: inline-flex; }
 }
