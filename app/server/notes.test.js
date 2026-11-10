@@ -99,3 +99,22 @@ test('aiNotes falls back to missingDocuments when LLM throws', async () => {
   const garbled = aiNotes(await handler(async () => ({ content: 'xin chào' }))(job, vars))
   assert.deepEqual(garbled.map((n) => n.message), ['Thiếu: Giấy tờ tùy thân'])
 })
+
+test('aiNotes retrieves with the law list, so a law not yet in force never reaches the prompt', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ embeddings: [[1]] }))
+  const rows = [
+    { source_kind: 'article', source_id: 'luat-tuong-lai/dieu-1', text: 'LUẬT CHƯA HIỆU LỰC' },
+    { source_kind: 'article', source_id: 'luat-ho-tich-2014/dieu-16', text: 'LUẬT ĐANG HIỆU LỰC' },
+  ]
+  const gw = async (_token, path) => {
+    if (path.startsWith('/data/services?')) return [{ jsonld: SERVICE }]
+    if (path.startsWith('/data/laws?')) return [...laws, { slug: 'luat-tuong-lai', number: '99/2999/QH99', title: 'Luật tương lai', effective_from: '2999-01-01' }]
+    if (path === '/data/rpc/match_chunks') return rows
+    throw new Error(`Unexpected gateway request: ${path}`)
+  }
+  let prompt
+  const chat = async (messages) => { prompt = JSON.stringify(messages); return notesCall([]) }
+  await aiNotesHandler(log, { gw, bffToken: async () => 'service', chat })(job, vars)
+  assert.match(prompt, /LUẬT ĐANG HIỆU LỰC/)
+  assert.doesNotMatch(prompt, /LUẬT CHƯA HIỆU LỰC/)
+})

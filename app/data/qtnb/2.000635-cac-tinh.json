@@ -1,0 +1,453 @@
+{
+  "code": "2.000635",
+  "provinces": [
+    {
+      "id": "tp-hcm",
+      "name": "TP. Hồ Chí Minh",
+      "status": "co-van-ban",
+      "document": {
+        "number": "3424/QĐ-UBND",
+        "date": "2025-12-25",
+        "issuer": "Ủy ban nhân dân Thành phố Hồ Chí Minh",
+        "url": "https://vpub.hochiminhcity.gov.vn/portal/pages/2026-1-7/Quyet-dinh-so-3424-QD-UBND-ngay-25-12-2025-cua-UBNq8s6cee5qfza.aspx",
+        "retrievedAt": "2026-11-10",
+        "sha256": "b145e4a96817c78f6583ce9d0bdeea625d224be078b3eb426219d69349790fdc"
+      },
+      "afterRestructure": true,
+      "steps": [
+        {
+          "no": "Bước 1",
+          "content": "Kiểm tra, tiếp nhận hồ sơ, thực hiện thanh toán trực tuyến/thu không dùng tiền mặt và chuyển đến cơ quan có thẩm quyền xử lý",
+          "role": "Bộ phận một cửa",
+          "time": "01 giờ làm việc",
+          "hours": 1,
+          "days": null,
+          "remark": "- Đối với hồ sơ tiếp nhận trực tuyến: tiếp nhận và chuyển hồ sơ không quá 01 giờ làm việc kể từ khi Hệ thống thông tin giải quyết thủ tục hành chính tiếp nhận hồ sơ.\n- Đối với hồ sơ tiếp nhận trực tiếp: tiếp nhận hồ sơ, số hóa và ký số hồ sơ điện tử; chuyển ngay đến cơ quan có thẩm quyền xử lý.\n- Đối với hồ sơ được thực hiện không phụ thuộc địa giới hành chính: chuyển thông tin đến Bộ phận một cửa của cơ quan có thẩm quyền giải quyết hồ sơ để giám sát, đôn đốc."
+        },
+        {
+          "no": "Bước 2",
+          "content": "Chỉ đạo, phân công xử lý hồ sơ",
+          "role": "Lãnh đạo phòng chuyên môn được giao tham mưu xử lý",
+          "time": "0,5 giờ làm việc",
+          "hours": 0.5,
+          "days": null,
+          "remark": " Xem xét, chuyển hồ sơ cho công chức được phân công xử lý.  "
+        },
+        {
+          "no": "Bước 3",
+          "content": "Thẩm định, xử lý hồ sơ",
+          "role": "Công chức tư pháp - hộ tịch cấp xã/công chức được giao làm công tác hộ tịch tại Sở Tư pháp ",
+          "time": "04 giờ làm việc",
+          "hours": 4,
+          "days": null,
+          "remark": "\t- Công chức tư pháp – hộ tịch cấp xã/công chức được giao làm công tác hộ tịch tại Sở Tư pháp thẩm định hồ sơ;\nin bản sao Trích lục hộ tịch, bản sao giấy khai sinh, trình Lãnh đạo Phòng chuyên môn. \n- Hồ sơ được ghi nhận đầy đủ trên Hệ thống."
+        },
+        {
+          "no": "Bước 4",
+          "content": "Xem xét, trình duyệt ",
+          "role": "Lãnh đạo phòng chuyên môn được giao tham mưu xử lý cấp xã",
+          "time": "0,5 giờ làm việc",
+          "hours": 0.5,
+          "days": null,
+          "remark": "- Xem xét hồ sơ, phê duyệt phiếu trình, ký nháy kết quả, trình Lãnh đạo UBND cấp xã ký duyệt.\n- Ghi nhận đầy đủ thông tin trên Hệ thống."
+        },
+        {
+          "no": "Bước 5",
+          "content": "Phê duyệt kết quả",
+          "role": "Lãnh đạo UBND cấp xã",
+          "time": "01 giờ làm việc",
+          "hours": 1,
+          "days": null,
+          "remark": "- Xem xét hồ sơ, ký duyệt kết quả.\n- Kết quả được phê duyệt và chuyển trên Hệ thống thông tin giải quyết thủ tục hành chính.\n- Chuyển kết quả cho Bộ phận phát hành hồ sơ theo quy định."
+        },
+        {
+          "no": "Bước 6",
+          "content": "Phát hành",
+          "role": "Văn thư ",
+          "time": "01 giờ làm việc",
+          "hours": 1,
+          "days": null,
+          "remark": "- Cho số, vào sổ, đóng dấu, phát hành văn bản.\n- Ký số kết quả giải quyết thủ tục hành chính, cập nhật Hệ thống thông tin giải quyết thủ tục hành chính.\n- Chuyển kết quả đến Bộ phận một cửa nơi tiếp nhận hồ sơ theo quy định."
+        },
+        {
+          "no": "Bước 7",
+          "content": "Trả kết quả",
+          "role": "Bộ phận một cửa",
+          "time": "Theo Giấy hẹn",
+          "hours": null,
+          "days": null,
+          "remark": "- Kiểm tra kết quả đảm bảo đúng quy định trước khi trả kết quả giải quyết TTHC.\n- Lưu kho hồ sơ, thống kê và theo dõi, báo cáo."
+        }
+      ],
+      "totalHours": 8,
+      "computed": true,
+      "note": "Quy trình C.1, nhánh «Cấp xã» (quy trình này còn một nhánh «Sở Tư pháp», xem hcm-3424.json). Bước 1 đến Bước 6 cộng lại 8 giờ, văn bản không ghi số tổng nên đây là số ta cộng. Bước 7: «Theo Giấy hẹn», không tính vào tổng. sha256 là của gói .rar chứa các tệp Word đi kèm quyết định, không phải của một tệp PDF. curl không kèm User-Agent trình duyệt không vào được địa chỉ này (mã 000), có User-Agent trình duyệt thì trả 200 text/html; ngày đọc 2026-11-10."
+    },
+    {
+      "id": "ha-noi",
+      "name": "Hà Nội",
+      "status": "co-van-ban",
+      "document": {
+        "number": "387/QĐ-TTPVHCC",
+        "date": "2026-03-30",
+        "issuer": "Giám đốc Trung tâm Phục vụ hành chính công thành phố Hà Nội",
+        "url": "https://datafiles.hanoi.gov.vn/gov-hni/8123/VanBan/2026/4/6/387%20PL%2005.pdf",
+        "retrievedAt": "2026-11-10",
+        "sha256": "7041fafc0c70e9d9316d809aab9a25fe5465e451a6d933fc2f5b1c7538793894"
+      },
+      "afterRestructure": true,
+      "steps": [
+        {
+          "no": "B1",
+          "content": "Hồ sơ được nộp trực tiếp tại Trung tâm Phục vụ hành chính công, Địa điểm tiếp nhận và trả kết quả giải quyết TTHC (Theo thông báo của cấp có thẩm quyền) hoặc gửi qua hệ thống bưu chính hoặc nộp trực tuyến\n- Nếu lựa chọn hình thức nộp hồ sơ trực tiếp, người yêu cầu cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh nộp hồ sơ đề nghị cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh tại Bộ phận Một cửa; nộp phí theo quy định pháp luật.\nTrường hợp cơ quan, tổ chức có thẩm quyền đề nghị cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh của cá nhân thì gửi văn bản yêu cầu nêu rõ lý do cho Cơ quan quản lý Cơ sở dữ liệu hộ tịch điện tử.\n- Nếu lựa chọn hình thức nộp hồ sơ trực tuyến, người yêu cầu cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh truy cập Cổng dịch vụ công quốc gia, xác thực người dùng theo hướng dẫn, đăng nhập vào hệ thống, xác thực định danh điện tử để xác định đúng nhân thân người có yêu cầu thực hiện thủ tục (theo hướng dẫn trên Cổng Dịch vụ công) Người yêu cầu cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh trực tuyến cung cấp thông tin theo mẫu điện tử tương tác yêu cầu bản sao Trích lục hộ tịch, cấp bản sao Giấy khai sinh (cung cấp trên Cổng dịch vụ công), đính kèm bản chụp hoặc bản sao điện tử các giấy tờ, tài liệu liên quan đến nội dung đề nghị cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh; nộp phí thông qua chức năng thanh toán trực tuyến hoặc bằng cách thức khác theo quy định pháp luật, hoàn tất việc nộp hồ sơ.\n- Trường hợp gửi hồ sơ qua hệ thống bưu chính thì phải gửi kèm theo bản sao có chứng thực các giấy tờ phải xuất trình nêu tại Thành phần hồ sơ theo Mục 3.2",
+          "role": "Công dân",
+          "time": "Trong giờ hành chính",
+          "remark": "",
+          "hours": null,
+          "days": null
+        },
+        {
+          "no": "B2",
+          "content": "Công chức Bộ phận Một kiểm tra tính chính xác, đầy đủ, thống nhất, hợp lệ của hồ sơ.\n(i) Trường hợp hồ sơ đầy đủ, hợp lệ thì tiếp nhận hồ sơ; nếu tiếp nhận hồ sơ sau 15 giờ thì có Phiếu hẹn, trả kết quả cho người yêu cầu trong ngày làm việc tiếp theo (nếu người yêu cầu nộp hồ sơ trực tiếp) hoặc gửi ngay Phiếu hẹn, trả kết quả qua thư điện tử hoặc gửi tin nhắn hẹn trả kết quả qua điện thoại di động cho người yêu cầu (nếu người yêu cầu nộp hồ sơ trực tuyến); chuyển hồ sơ để công chức làm công tác Tư pháp – Hộ tịch xử lý; trường hợp tiếp nhận hồ sơ tại Trung tâm Phục vụ hành chính công cấp tỉnh, công chức tiếp nhận hồ sơ chuyển hồ sơ đến Ủy ban nhân dân cấp xã có thẩm quyền xử lý.\n(ii) Trường hợp hồ sơ chưa đầy đủ, hợp lệ thì công chức thông báo cho người yêu cầu bổ sung, hoàn thiện hồ sơ, nêu rõ loại giấy tờ, nội dung cần bổ sung để người yêu cầu bổ sung, hoàn thiện. Sau khi hồ sơ được bổ sung, thực hiện lại bước (i);\n(iii) Trường hợp người yêu cầu cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh không bổ sung, hoàn thiện được hồ sơ thì công chức từ chối tiếp nhận hồ sơ theo mẫu Phiếu từ chối giải quyết hồ sơ thủ tục hành chính",
+          "role": "Công chức Bộ phận Một cửa",
+          "time": "Không quá 02 giờ làm việc",
+          "remark": "",
+          "hours": null,
+          "days": null
+        },
+        {
+          "no": "B3",
+          "content": "- Công chức Bộ phận Một cửa chuyển hồ sơ đã tiếp nhận đến công chức làm công tác Tư pháp – Hộ tịch qua Hệ thống DVCTT.\n- Công chức làm công tác Tư pháp – Hộ tịch thẩm tra hồ sơ (thẩm tra tính thống nhất, hợp lệ của các thông tin trong hồ sơ, giấy tờ, tài liệu do người yêu cầu nộp, xuất trình hoặc đính kèm).\n+ Trường hợp hồ sơ cần bổ sung, hoàn thiện hoặc không đủ điều kiện giải quyết, phải từ chối thì công chức làm công tác Tư pháp – Hộ tịch gửi thông báo về tình trạng hồ sơ tới Bộ phận một cửa để thông báo cho người nộp hồ sơ – thực hiện lại bước (ii) hoặc (iii);\n+ Trường hợp cần phải kiểm tra, xác minh làm rõ hoặc do nguyên nhân khác mà không thể trả kết quả đúng thời gian đã hẹn thì công chức làm công tác Tư pháp – Hộ tịch lập Phiếu xin lỗi và hẹn lại ngày trả kết quả, trong đó nêu rõ lý do chậm trả kết quả và thời gian hẹn trả kết quả.\nNgười yêu cầu có trách nhiệm kiểm tra tính chính xác, đầy đủ của các thông tin trên biểu mẫu Trích lục hộ tịch điện tử và xác nhận (tối đa một ngày).\nNếu người có yêu cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh đã thống nhất, đầy đủ hoặc không có phản hồi sau thời hạn một ngày thì công chức tư pháp - hộ tịch/công chức làm công tác hộ tịch in bản sao Trích lục hộ tịch, trình Lãnh dạo UBND hoặc Chánh Văn phòng HĐND – UBND cấp xã ký, ký số",
+          "role": "Công chức làm công tác Tư pháp – Hộ tịch\nCông chức Bộ phận Một cửa",
+          "time": "Không quá 02 giờ làm việc",
+          "remark": "",
+          "hours": null,
+          "days": null
+        },
+        {
+          "no": "B4",
+          "content": "Lãnh đạo UBND hoặc Chánh Văn phòng HĐND – UBND cấp xã ký bản giấy, bản điện tử:\n- Bản điện tử chuyển Văn thư UBND cấp xã và công chức làm công tác Tư pháp – Hộ tịch.\n- Bản giấy trích lục hộ tịch (bản sao) hoặc công văn trả lời chuyển cho công chức làm công tác Tư pháp – Hộ tịch",
+          "role": "Lãnh đạo UBND hoặc Chánh Văn phòng HĐND - UBND cấp xã",
+          "time": "Không quá 02 giờ làm việc",
+          "remark": "",
+          "hours": null,
+          "days": null
+        },
+        {
+          "no": "B5",
+          "content": "Bộ phận văn thư: phát hành bản điện tử và bản giấy, chuyển bản điện tử đến Bộ phận Một cửa, chuyển bản giấy cho công chức tham mưu để gửi đại diện TTPVHCC hoặc bàn giao cho đơn vị cung cấp dịch vụ bưu chính công ích (trường hợp được Trung tâm Phục vụ hành chính công ký hợp đồng hoặc uỷ quyền) ) để trả kết quả cho người yêu cầu, chuyển đến công chức tham mưu để lưu hồ sơ.\n(Tổng thời gian giải quyết từ B1 đến B5 hoàn thành trước 16 giờ 30 phút trong ngày tiếp nhận hồ sơ. Đối với trường hợp tiếp nhận hồ sơ sau 15 giờ, trả kết quả trước 11 giờ ngày làm việc tiếp theo)",
+          "role": "Công chức làm công tác Tư pháp – Hộ tịch; Công chức Bộ phận Một cửa; Công chức làm công tác văn thư",
+          "time": "Không quá 02 giờ làm việc",
+          "remark": "",
+          "hours": null,
+          "days": null
+        }
+      ],
+      "totalHours": null,
+      "computed": false,
+      "note": "Phụ lục V mục 34 (2.000635, thuộc thẩm quyền UBND cấp xã) của quyết định do Giám đốc Trung tâm Phục vụ hành chính công, không phải quyết định của Chủ tịch UBND thành phố; chỉ có phụ lục, chưa có thân quyết định, còn hiệu lực chưa kiểm. Không có tổng số giờ: B1 ghi «Trong giờ hành chính»; B2, B3, B4 và B5 mỗi bước ghi «Không quá 02 giờ làm việc», là mức tối đa nên không đọc thành số. Văn bản chỉ ghi ở B5: «Tổng thời gian giải quyết từ B1 đến B5 hoàn thành trước 16 giờ 30 phút trong ngày tiếp nhận hồ sơ. Đối với trường hợp tiếp nhận hồ sơ sau 15 giờ, trả kết quả trước 11 giờ ngày làm việc tiếp theo». Cộng các mức «không quá» của B2 đến B5 ta được tối đa 8 giờ do ta cộng, văn bản không ghi số này."
+    },
+    {
+      "id": "cao-bang",
+      "name": "Cao Bằng",
+      "status": "co-van-ban",
+      "document": {
+        "number": "40/QĐ-UBND",
+        "date": "2026-01-15",
+        "issuer": "Chủ tịch Ủy ban nhân dân tỉnh Cao Bằng",
+        "url": "https://storage-vnportal.vnpt.vn/cbg-ubnd/4971/VanbanPhapquy/Ph%E1%BB%A5%20l%E1%BB%A5c%20II%20Quy%20tr%C3%ACnh%20n%E1%BB%99i%20b%E1%BB%99%20gi%E1%BA%A3i%20quy%E1%BA%BFt%20lv%20h%E1%BB%99%20t%E1%BB%8Bch-%20qu%E1%BB%91c%20t%E1%BB%8Bch-%20nu%C3%B4i%20con%20nu%C3%B4i.pdf",
+        "retrievedAt": "2026-11-10",
+        "sha256": "e69d51bae79d82410189fa85aabf0374c8fe7379b94f9735b02c075cc82f772e"
+      },
+      "afterRestructure": true,
+      "steps": [
+        {
+          "no": "Bước 1",
+          "content": "Kiểm tra, xem xét tính chính xác, đầy đủ của hồ sơ, lập phiếu tiếp nhận và hẹn trả kết quả; quét (scan) và lưu trữ hồ sơ điện tử, dùng chữ ký số cá nhân được cấp để ký trên bản điện tử, chịu trách nhiệm về tính đầy đủ, toàn vẹn, chính xác với các nội dung theo bản giấy; cập nhật vào Hệ thống thông tin giải quyết TTHC của Bộ Tư pháp hoặc của tỉnh và chuyển ngay đến cơ quan có thẩm quyền giải quyết theo quy định (hoặc chuyển vào đầu giờ ngày làm việc tiếp theo đối với trường hợp tiếp nhận sau 15 giờ hàng ngày); chuyển hồ sơ giấy đến cơ quan có thẩm quyền để giải quyết trong không quá 01 ngày làm việc kể từ khi tiếp nhận hồ sơ.",
+          "role": "Bộ phận tiếp nhận và trả kết quả của Sở Tư pháp tại TTPVHCC tỉnh; TTPVHCC các xã, phường",
+          "time": "02 giờ làm việc",
+          "remark": "",
+          "hours": 2,
+          "days": null
+        },
+        {
+          "no": "Bước 2",
+          "content": "Thẩm tra hồ sơ (thẩm tra tính thống nhất, hợp lệ của các thông tin trong hồ sơ, giấy tờ, tài liệu do người yêu cầu nộp, xuất trình hoặc đính kèm).\nIn bản sao Trích lục hộ tịch trình lãnh đạo UBND xã ký",
+          "role": "Công chức thực hiện công tác hộ tịch cấp xã",
+          "time": "04 giờ làm việc",
+          "remark": "",
+          "hours": 4,
+          "days": null
+        },
+        {
+          "no": "Bước 3",
+          "content": "Ký bản sao Trích lục hộ tịch chuyển đến văn thư xã",
+          "role": "Lãnh đạo UBND cấp xã",
+          "time": "01 giờ làm việc",
+          "remark": "",
+          "hours": 1,
+          "days": null
+        },
+        {
+          "no": "Bước 4",
+          "content": "Đóng dấu, chuyển kết quả đến TTPVHCC",
+          "role": "Văn thư UBND cấp xã",
+          "time": "01 giờ làm việc",
+          "remark": "",
+          "hours": 1,
+          "days": null
+        },
+        {
+          "no": "Bước 5",
+          "content": "Trả kết quả cho người dân, người yêu cầu (trực tiếp hoặc qua dịch vụ bưu công ích tùy theo đăng ký)",
+          "role": "Bộ phận tiếp nhận và trả kết quả của Sở Tư pháp tại TTPVHCC tỉnh; TTPVHCC các xã, phường",
+          "time": "Không tính thời gian",
+          "remark": "",
+          "hours": null,
+          "days": null
+        }
+      ],
+      "totalHours": 8,
+      "computed": false,
+      "note": "Phụ lục II, quy trình số 38 «Cấp bản sao trích lục hộ tịch» (2.000635), cấp xã; chỉ có phụ lục, chưa có thân quyết định, còn hiệu lực chưa kiểm. Văn bản ghi tổng: «(08 giờ làm việc) 01 ngày làm việc»; Bước 1 đến Bước 4 cộng lại cũng 8 giờ. Bước 5: «Không tính thời gian», không tính vào tổng."
+    },
+    {
+      "id": "lang-son",
+      "name": "Lạng Sơn",
+      "status": "co-van-ban",
+      "document": {
+        "number": "1452/QĐ-UBND",
+        "date": "2025-06-29",
+        "issuer": "Chủ tịch Ủy ban nhân dân tỉnh Lạng Sơn",
+        "url": "https://tandoan.langson.gov.vn/upload/105814/20250723/III__Phu_luc_II__QT_Noi_bo_b79e6.pdf",
+        "retrievedAt": "2026-11-10",
+        "sha256": "ac9fb280415dfca1c5d2676e4ba5ab24202f31b7d2219c73d9f645684b819bf6"
+      },
+      "afterRestructure": false,
+      "steps": [
+        {
+          "no": "B1",
+          "content": "- Kiểm tra hồ sơ, tiếp nhận hồ sơ và ghi giấy biên nhận, hẹn ngày trả kết quả. Nhập hồ sơ điện tử;\n- Chuyển hồ sơ đến Văn phòng UBND cấp xã",
+          "role": "CCMC tại TTPVHCC",
+          "time": "01 giờ",
+          "remark": "",
+          "hours": 1,
+          "days": null
+        },
+        {
+          "no": "B2",
+          "content": "Phân công xử lý hồ sơ",
+          "role": "Lãnh đạo Văn phòng UBND cấp xã",
+          "time": "01 giờ",
+          "remark": "",
+          "hours": 1,
+          "days": null
+        },
+        {
+          "no": "B3",
+          "content": "Thẩm định hồ sơ:\n- Trường hợp hồ sơ không đáp ứng yêu cầu, thông báo cho người nộp hồ sơ, nêu rõ lý do;\n- Trường hợp hồ sơ cần bổ sung, hoàn thiện thông báo cho người nộp hồ sơ;\n- Trường hợp hồ sơ đáp ứng đủ điều kiện: Dự thảo kết quả giải quyết thủ tục, chuyển lãnh đạo phòng.",
+          "role": "Công chức Văn phòng UBND cấp xã",
+          "time": "02 giờ",
+          "remark": "",
+          "hours": 2,
+          "days": null
+        },
+        {
+          "no": "B4",
+          "content": "Xem xét, xử lý văn bản của chuyên viên trình lãnh đạo UBND cấp xã",
+          "role": "Lãnh đạo Văn phòng UBND cấp xã",
+          "time": "01 giờ",
+          "remark": "",
+          "hours": 1,
+          "days": null
+        },
+        {
+          "no": "B5",
+          "content": "Duyệt hồ sơ/ký văn bản xử lý",
+          "role": "Lãnh đạo UBND cấp xã",
+          "time": "01 giờ",
+          "remark": "",
+          "hours": 1,
+          "days": null
+        },
+        {
+          "no": "B6",
+          "content": "Đóng dấu; chuyển kết quả giải quyết TTHC đến Văn phòng UBND cấp xã",
+          "role": "Bộ phận văn thư",
+          "time": "01 giờ",
+          "remark": "",
+          "hours": 1,
+          "days": null
+        },
+        {
+          "no": "B7",
+          "content": "Ghi vào sổ hộ tịch, lưu hồ sơ, chuyển kết quả giải quyết TTHC cho Công chức TP-HT",
+          "role": "Công chức văn phòng UBND cấp xã",
+          "time": "01 giờ",
+          "remark": "",
+          "hours": 1,
+          "days": null
+        },
+        {
+          "no": "B8",
+          "content": "Trả kết quả giải quyết",
+          "role": "CCMC tại TTPVHCC",
+          "time": "Không tính thời gian",
+          "remark": "",
+          "hours": null,
+          "days": null
+        }
+      ],
+      "totalHours": 8,
+      "computed": false,
+      "note": "Phụ lục II mục B.1: một bảng chung cho nhóm 05 thủ tục cấp xã, trong đó 1.1 «Cấp bản sao trích lục hộ tịch» (văn bản không ghi mã 2.000635, ta ghép theo tên). Ký 29/6/2025, trước 01/7/2025 hai ngày nhưng viết cho UBND cấp xã; đăng trên trang xã Tân Đoàn; còn hiệu lực chưa kiểm. Dòng đầu của nhóm ghi «Tổng thời gian thực hiện TTHC: 08 giờ làm việc», B1 đến B7 cộng lại cũng 8 giờ; dòng «Tổng thời gian giải quyết TTHC» cuối bảng lại ghi «Ngay trong ngày tiếp nhận hồ sơ; trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo». B8: «Không tính thời gian», không tính vào tổng."
+    },
+    {
+      "id": "an-giang",
+      "name": "An Giang",
+      "status": "co-van-ban",
+      "document": {
+        "number": "21/TB-TTHCC",
+        "date": "2026-08-17",
+        "issuer": "Giám đốc Trung tâm Phục vụ hành chính công xã Thạnh Đông",
+        "url": "https://thanhdong.angiang.gov.vn/sites/default/files/2026/08/filedinhkembaiviet/21-tb-cong-khai-tthc-theo-qd-3727-qd-ubnd.pdf",
+        "retrievedAt": "2026-11-10",
+        "sha256": "3ea5443273db8e28a75170fd2624fcf3bec07f14d9244dc04eceeda774819bd7"
+      },
+      "afterRestructure": true,
+      "steps": [
+        {
+          "no": "B1",
+          "content": "Tiếp nhận, kiểm tra đầy đủ hồ sơ theo quy định",
+          "role": "Chuyên viên tiếp nhận hồ sơ và trả kết quả",
+          "time": "01 giờ",
+          "remark": "",
+          "hours": 1,
+          "days": null
+        },
+        {
+          "no": "B2",
+          "content": "Thẩm định và xử lý hồ sơ theo quy định.",
+          "role": "Chuyên viên",
+          "time": "05 giờ",
+          "remark": "",
+          "hours": 5,
+          "days": null
+        },
+        {
+          "no": "B3",
+          "content": "Xem xét, ký ban hành kết quả",
+          "role": "Lãnh đạo UBND cấp xã",
+          "time": "01 giờ",
+          "remark": "",
+          "hours": 1,
+          "days": null
+        },
+        {
+          "no": "B4",
+          "content": "Đóng dấu, số hóa kết quả",
+          "role": "Văn thư",
+          "time": "01 giờ",
+          "remark": "",
+          "hours": 1,
+          "days": null
+        },
+        {
+          "no": "B5",
+          "content": "Trả kết quả cho công dân",
+          "role": "Chuyên viên tiếp nhận hồ sơ và trả kết quả",
+          "time": "",
+          "remark": "",
+          "hours": null,
+          "days": null
+        }
+      ],
+      "totalHours": 8,
+      "computed": false,
+      "note": "Bản thứ cấp: thông báo của Trung tâm Phục vụ hành chính công một xã, công khai quy trình theo một quyết định của tỉnh. Số 3727/QĐ-UBND lấy từ tên tệp, và tên xã Thạnh Đông lấy từ tên miền thanhdong.angiang.gov.vn; đầu văn bản chỉ ghi «xã» và không ghi số hay ngày của quyết định tỉnh, bản gốc của tỉnh chưa tải được. Đây là quy trình «giảm thời gian giải quyết» cho thủ tục trong ngày, mục 27 (cấp xã); còn hiệu lực chưa kiểm. Văn bản ghi: «Thời gian thực hiện: 01 ngày làm việc - 08 giờ. (cấp xã)»; B1 đến B4 cộng lại cũng 8 giờ. B5: ô thời gian để trống, không tính vào tổng."
+    },
+    {
+      "id": "hue",
+      "name": "Huế",
+      "status": "co-van-ban",
+      "document": {
+        "number": "1367/QĐ-UBND",
+        "date": "2025-05-13",
+        "issuer": "Chủ tịch Ủy ban nhân dân thành phố Huế",
+        "url": "https://hue.gov.vn/Portals/0/Uploads/VBPL/Nam2025/Thang5/00.00.H57-1367-QD-UBND-2025-PL4_signed.pdf",
+        "retrievedAt": "2026-11-10",
+        "sha256": "72b0f566772e94785baed743ee636100f2131891d251f183535b4fb89c6373a5"
+      },
+      "afterRestructure": false,
+      "steps": [
+        {
+          "no": "Bước 1",
+          "content": "- Hướng dẫn các tổ chức/cá nhân nộp hồ sơ trực tiếp/trực tuyến;\n+ Cung cấp thông tin, hướng dẫn người dân/doanh nghiệp thực hiện TTHC;\n+ Ưu tiên hỗ trợ thực hiện qua dịch vụ công trực tuyến.\n- Kiểm tra, tiếp nhận hồ sơ, gửi phiếu hẹn trả cho tổ chức/cá nhân theo quy định;\n- Số hóa, cập nhật hồ sơ vào Hệ thống Thông tin giải quyết TTHC thành phố (trừ trường hợp hồ sơ nộp trực tuyến);\n- Chuyển hồ sơ trên Hệ thống và bàn giao hồ sơ giấy cho dịch vụ bưu chính công ích để chuyển cho cơ quan có thẩm quyền giải quyết (tiếp nhận, ghi nhận yêu cầu về hình thức, địa điểm trả kết quả).\n- Trường hợp hồ sơ chưa đầy đủ, không hợp lệ: Gửi thông báo cho người nộp, hướng dẫn bổ sung, hoàn thiện hồ sơ theo yêu cầu.",
+          "role": "- Bộ phận TN&TKQ cấp xã/Trung tâm Hành chính công cấp huyện/Trung tâm Phục vụ hành chính công thành phố;\n- Doanh nghiệp cung ứng dịch vụ bưu chính công ích.",
+          "time": "01 giờ làm việc",
+          "remark": "",
+          "hours": 1,
+          "days": null
+        },
+        {
+          "no": "Bước 2",
+          "content": "- Xem xét, thẩm tra, xử lý hồ sơ, dự thảo kết quả giải quyết. (Dự thảo văn bản từ chối, nêu rõ lý do).\n- Trường hợp cần bổ sung, hoàn thiện hồ sơ, chuyển ngược về Bộ phận một cửa (kèm văn bản hướng dẫn, nêu rõ lý do, nội dung bổ sung…)",
+          "role": "Công chức giải quyết hồ sơ",
+          "time": "04 giờ làm việc",
+          "remark": "",
+          "hours": 4,
+          "days": null
+        },
+        {
+          "no": "Bước 3",
+          "content": "Ký phê duyệt kết quả TTHC.",
+          "role": "Lãnh đạo cơ quan giải quyết TTHC",
+          "time": "02 giờ làm việc",
+          "remark": "",
+          "hours": 2,
+          "days": null
+        },
+        {
+          "no": "Bước 4",
+          "content": "Đóng dấu, chuyển kết quả cho công chức tư pháp-hộ tịch hoặc Văn bản từ chối đã được ký duyệt theo quy định;",
+          "role": "Bộ phận Văn phòng",
+          "time": "0.5 giờ làm việc",
+          "remark": "",
+          "hours": 0.5,
+          "days": null
+        },
+        {
+          "no": "Bước 5",
+          "content": "- Ghi vào sổ hộ tịch, người đi đăng ký ký vào Sổ. Trả kết quả cho người có yêu cầu.;\n- Đối với hồ sơ tiếp nhận qua doanh nghiệp cung ứng dịch vụ bưu chính công ích, công chức tư pháp trả kết quả trực tiếp qua doanh nghiệp cung ứng dịch vụ bưu chính công ích, doanh nghiệp cung ứng dịch vụ bưu chính công ích cho người đi đăng ký ký vào sổ và trả kết quả cho người có yêu cầu",
+          "role": "- Công chức Tư pháp tại Trung tâm phục vụ hành chính công/UBND cấp huyện/Bộ phận tiếp nhận và trả kết quả cấp xã;\n- Nhân viên doanh nghiệp cung ứng dịch vụ bưu chính công ích",
+          "time": "0.5 giờ làm việc",
+          "remark": "",
+          "hours": 0.5,
+          "days": null
+        },
+        {
+          "no": "Bước 6",
+          "content": "- Xuất trình đối chiếu hoặc nộp bản giấy các hồ sơ, văn bản điện tử có yêu cầu.\n- Nộp phí trực tiếp hoặc thanh toán trực tuyến theo quy định.\n- Nhận kết quả TTHC theo hình thức đã đăng ký: Trực tiếp/ hoặc qua dịch vụ bưu chính công ích/ hoặc trực tuyến.",
+          "role": "Người nộp hồ sơ",
+          "time": "",
+          "remark": "",
+          "hours": null,
+          "days": null
+        }
+      ],
+      "totalHours": 8,
+      "computed": false,
+      "note": "Phụ lục 4 mục 1 «Cấp bản sao trích lục hộ tịch (2.000635)». Ban hành 13/5/2025, trước 01/7/2025, nên còn «UBND cấp huyện»; một bảng chung cho Sở Tư pháp, UBND cấp huyện và UBND cấp xã. Chỉ dùng để so hình dạng, còn hiệu lực chưa kiểm. Dòng «Tổng thời gian giải quyết TTHC» ghi «08 giờ làm việc»; Bước 1 đến Bước 5 cộng lại cũng 8 giờ (hai bước cuối ghi «0.5 giờ làm việc» như bản gốc). Bước 6: ô thời gian để trống, không tính vào tổng."
+    },
+    {
+      "id": "dong-nai",
+      "name": "Đồng Nai",
+      "status": "khong-tim-thay",
+      "document": null,
+      "afterRestructure": null,
+      "totalHours": null,
+      "computed": false,
+      "note": "Không tìm thấy quy trình nội bộ hộ tịch cấp xã của Đồng Nai (tìm ngày 2026-11-10). QĐ 2151/QĐ-UBND ngày 24/6/2025 là bản quét 96 trang không có lớp chữ, chỉ xem được trang 1 và 2 (Điều 3 giao Sở Tư pháp xây dựng quy trình nội bộ, chưa thấy quy trình). QĐ 390/QĐ-UBND ngày 29/01/2026: bản tải được chỉ có 2 trang, không có phụ lục. QĐ 1232/QĐ-UBND ngày 09/9/2025 và QĐ 1292/QĐ-UBND ngày 14/9/2025 là quy trình nội bộ của ngành Tư pháp, chỉ có công chứng, đấu giá, hòa giải thương mại, luật sư, quản tài viên, trọng tài, tư vấn pháp luật, thừa phát lại, trợ giúp pháp lý, không có hộ tịch. Chưa có bằng chứng loại trừ văn bản chưa tìm thấy; không có số liệu để so, nên ta không điền số nào."
+    }
+  ]
+}

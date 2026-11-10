@@ -146,3 +146,9 @@ export function IngredientsColumn({ codeLabel, codeState, code, flow, form, docu
 export function BuildColumn({ warning, general, place, form, flow, legislation }) {
   return <>{warning}{general}{place}{form}{flow}{legislation}</>
 }
+
+/** The sentences of citationWarnings as a list: "!" and words in the warning colour, so the colour is not the only signal. */
+export function CitationWarnings({ lines }) {
+  if (lines.length === 0) return null
+  return <ul className="citation-warning">{lines.map((text) => <li key={text}><span aria-hidden="true">! </span>{text}</li>)}</ul>
+}

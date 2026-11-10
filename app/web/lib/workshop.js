@@ -249,6 +249,32 @@ export function lookupSummary(lookup) {
   return { tone: source === 'national' && allOk ? 'ok' : 'warn', text, missing, replaced, open: false }
 }
 
+// ISO day -> dd/mm/yyyy by its parts, so no time zone can move it; '' for anything that is not a plain ISO day.
+function isoDay(value) {
+  const m = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(value) : null
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : ''
+}
+
+const WARNING = {
+  missing: (c) => `Căn cứ chưa có trong kho điều luật: ${c.label ?? c.id}`,
+  replaced: (c, labels) => `Căn cứ đã bị thay thế: ${c.label ?? c.id}, thay bằng ${labels.get(c.replacedBy) ?? c.replacedBy ?? 'văn bản khác'}`,
+  pending: (c) => {
+    const from = isoDay(c.effectiveFrom)
+    return `Căn cứ chưa có hiệu lực: ${c.label ?? c.id}${from ? ` (từ ${from})` : ''}`
+  },
+}
+
+/**
+ * One sentence per citation the person should look at, in the order given (a repeated article counts once): the only
+ * place the wording lives, shown at the code slot, the legislation slot and the publish question. `labels` names what
+ * replaced an article. A pending citation is a warning only: nothing here, nor the gate, blocks publishing.
+ */
+export function citationWarnings(citations, labels = new Map()) {
+  if (!Array.isArray(citations)) return []
+  const once = [...new Map(citations.filter((c) => isRecord(c)).map((c) => [c.id, c])).values()]
+  return once.flatMap((c) => (Object.hasOwn(WARNING, c.status) ? [WARNING[c.status](c, labels)] : []))
+}
+
 /** The code a link to /thiet-ke?ma=<code> asks for, or null when there is none the lookup could send. */
 export const linkedCode = (search) => lookupCode(new URLSearchParams(search).get('ma'))
 

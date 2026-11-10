@@ -21,6 +21,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { publish, validateService } from './designer.js'
 import { GENERIC_ERROR, HttpError, refuse } from './forms.js'
 import { instance } from './instance.js'
+import { inForce } from './lawTime.js'
 import { LOCKED_FIELDS, THU_TUC_KEYS, compose, defaultFlow, diffServices, guardErrors, lockedValues, nationalService, provinceFiles } from './layers.js'
 import { NATIONAL, buildPackage, bumpMinor, compareVersions, fileNameOf, fingerprintOf, formatRef, parseRef, readPackage, refOf, resignPackage, verifyPackage } from './package.js'
 import { cachedPackages } from './sources.js'
@@ -584,12 +585,13 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
   // Datasets come from cached catalogs only, so a dead source never slows or breaks the listing.
   async function available(q = '') {
     const svc = await bffToken()
-    const [rows, trusted, installs, articles, kept] = await Promise.all([
+    const [rows, trusted, installs, articles, kept, laws] = await Promise.all([
       sources.catalogs(),
       gw(svc, '/data/trusted_publishers?select=id,name,public_key'),
       gw(svc, '/data/installations?select=service_code,package_ref'),
       gw(svc, '/data/law_articles?select=id&replaced_by=not.is.null'),
       gw(svc, '/data/packages?select=code,publisher_id,version'),
+      gw(svc, '/data/laws?select=slug,effective_from'),
     ])
     // A pulled national package is held but never runs, so it is told apart from one still to fetch.
     const held = new Set(kept.map((p) => formatRef(p.code, p.publisher_id, p.version)))
@@ -597,6 +599,9 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
     const ready = pki()
     const running = new Set(installs.map((i) => i.package_ref))
     const replaced = new Set(articles.map((a) => a.id))
+    const today = todayVN()
+    // An article id is `<law slug>/<article>`; a law the store does not hold is not pending, as a citation of it is `missing`.
+    const pendingLaws = new Set(laws.filter((l) => !inForce(l.effective_from, today)).map((l) => l.slug))
     const needle = String(q).trim().slice(0, MAX_QUERY).toLocaleLowerCase('vi')
     const own = instance().id
     const holders = provincesByCode(rows)
@@ -627,7 +632,8 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
         }
         found.push({
           ref: d.ref, code, name: d.name, publisher, publisherName, signature, layer: d.layer, version: d.version,
-          effectiveFrom: d.effectiveFrom, reviewed: d.reviewed, legalOk: !d.legislation.some((id) => replaced.has(id)), sourceName: source.name,
+          effectiveFrom: d.effectiveFrom, reviewed: d.reviewed, legalOk: !d.legislation.some((id) => replaced.has(id)),
+          legalPending: d.legislation.some((id) => pendingLaws.has(String(id).split('/')[0])), sourceName: source.name,
           installed: running.has(d.ref), held: held.has(d.ref), provinces: holders.get(code)?.size ?? 0,
         })
       }

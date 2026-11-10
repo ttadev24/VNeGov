@@ -83,6 +83,13 @@ test('article links to its law and to the article replacing it', () => {
   assert.equal(ld.isPartOf.name, 'Nghị định 123')
 })
 
+test('article carries the day its law takes effect, and the context knows the term', () => {
+  const law = { slug: 'luat-moi', number: '03/2026/QH16', title: 'Luật Hộ tịch', source_url: 'https://x', effective_from: '2027-03-01' }
+  const ld = articleLd({ id: 'luat-moi/dieu-1', law_slug: 'luat-moi', number: 1, title: 'Phạm vi', text: 'x' }, law)
+  assert.equal(ld.validFrom, '2027-03-01')
+  assert.deepEqual(CONTEXT.validFrom, { '@type': 'http://www.w3.org/2001/XMLSchema#date' })
+})
+
 test('graphLd is valid JSON with one @context', () => {
   const g = JSON.parse(JSON.stringify(graphLd({ areas: [area], legacy: [legacyRow('25741', '25750')], services: [], articles: [], laws: [] })))
   assert.deepEqual(g['@context'], CONTEXT)

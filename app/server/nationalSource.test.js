@@ -189,3 +189,22 @@ test('the server hands out the root list it is given and answers 503 when OpenBa
     }
   }
 })
+
+test('the shipped releases build, including the national-only procedure 2.000635, and read back', async () => {
+  const shipped = loadReleases('data/national/releases.json')
+  const { archives, signedCatalog } = await build(shipped)
+  const file = '2.000635-quoc-gia-1.0.0.tar.gz'
+  assert.ok(archives.has(file), `no ${file} among ${[...archives.keys()].join(', ')}`)
+  const pkg = readPackage(archives.get(file))
+  assert.equal(pkg.manifest.ma, '2.000635')
+  assert.equal(pkg.manifest.tham_dinh, false)
+  assert.equal(pkg.manifest.hieu_luc_tu, '2026-11-01')
+  const thuTuc = pkg.data['thu-tuc.yaml']
+  assert.equal(thuTuc.offers.price, 8000)
+  assert.equal(thuTuc['x:jurisdiction'], 'noi-cu-tru')
+  assert.ok(thuTuc.legislation.every((c) => c.trich.length > 0))
+  const { catalog } = await signedCatalog()
+  const refs = catalog['dcat:dataset'].map((d) => d['x:ref'])
+  assert.ok(refs.includes('2.000635/quoc-gia@1.0.0'), refs.join(', '))
+  assert.ok(refs.includes('2.000815/quoc-gia@1.0.0'), refs.join(', '))
+})

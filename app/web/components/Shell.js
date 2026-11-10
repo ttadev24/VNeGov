@@ -40,6 +40,7 @@ const ROUTES = [
   { path: '/thiet-ke', label: 'Thiết kế thủ tục', role: [SO_ROLE, BO_ROLE] },
   { path: '/kho', label: 'Kho thủ tục', role: [SO_ROLE, BO_ROLE] },
   { path: '/do-thi', label: 'Đồ thị' },
+  { path: '/nguon', label: 'Nguồn dữ liệu' },
 ]
 
 // check-sso: visitors can ask questions without logging in; a session that already exists is picked up silently.

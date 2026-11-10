@@ -20,6 +20,7 @@
 import { HttpError, refuse } from '../forms.js'
 import { designerAny, designerOnly, basicProblems, CODE, JURISDICTIONS, SO_ROLE } from '../designer.js'
 import { previewCertificate } from '../issuing.js'
+import { inForce, todayVN } from '../lawTime.js'
 import { LOCKED_FIELDS, citationStatus, defaultFlow, hoursOf, flowErrors, flowRules } from '../layers.js'
 
 const enc = encodeURIComponent
@@ -30,7 +31,7 @@ const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const PREVIEW_MAX_BODY = 4096
 const tooLong = (record) => isRecord(record) && Object.values(record).some((v) => typeof v === 'string' && v.length > FLOW_CHECK_MAX_TEXT)
 
-export default async function designerRoutes(app, { gw, bffToken, store }) {
+export default async function designerRoutes(app, { gw, bffToken, store, now = () => new Date() }) {
   // The page cannot import server code, so the flow and the deadline in hours come with each row.
   app.get('/api/designer/services', designerAny, async () => {
     const [rows, packages] = await Promise.all([
@@ -43,11 +44,13 @@ export default async function designerRoutes(app, { gw, bffToken, store }) {
     })
   })
 
-  // Legislation picker: articles in force whose law number, article or title contain every word of q (all of them without q).
+  // Legislation picker: articles in force today whose law number, article or title contain every word of q (all of them without q).
+  // A law that takes effect later is not offered: a service may not cite it yet.
   app.get('/api/designer/articles', designerAny, async (req) => {
     const svc = await bffToken()
-    const [articles, laws] = await Promise.all([gw(svc, '/data/law_articles?select=id,law_slug,number,title,replaced_by&order=id'), gw(svc, '/data/laws?select=slug,number')])
-    const lawNumber = new Map(laws.map((l) => [l.slug, l.number]))
+    const [articles, laws] = await Promise.all([gw(svc, '/data/law_articles?select=id,law_slug,number,title,replaced_by&order=id'), gw(svc, '/data/laws?select=slug,number,effective_from')])
+    const today = todayVN(now())
+    const lawNumber = new Map(laws.filter((l) => inForce(l.effective_from, today)).map((l) => [l.slug, l.number]))
     const words = String(req.query.q ?? '').slice(0, 100).toLocaleLowerCase('vi').split(/\s+/).filter(Boolean)
     return articles.filter((a) => !a.replaced_by && lawNumber.has(a.law_slug)).map((a) => ({
       id: a.id, law: lawNumber.get(a.law_slug), article: a.number == null ? 'Phụ lục' : `Điều ${a.number}`, title: a.title,
@@ -66,7 +69,7 @@ export default async function designerRoutes(app, { gw, bffToken, store }) {
     const [national, articles, laws, [row]] = await Promise.all([
       store.lookup(code),
       gw(svc, '/data/law_articles?select=id,law_slug,number,title,replaced_by'),
-      gw(svc, '/data/laws?select=slug,number'),
+      gw(svc, '/data/laws?select=slug,number,effective_from'),
       gw(svc, `/data/services?code=eq.${enc(code)}&select=status,draft,jsonld`),
     ])
     const current = row && (row.draft ?? row.jsonld)
@@ -81,7 +84,7 @@ export default async function designerRoutes(app, { gw, bffToken, store }) {
     const ids = Array.isArray(legislation) ? legislation.filter((id) => typeof id === 'string') : []
     return {
       code, ...found, nationalFields: LOCKED_FIELDS,
-      citations: citationStatus(ids, articles, laws),
+      citations: citationStatus(ids, articles, laws, todayVN(now())),
       existing: Boolean(row), status: row?.status ?? null, ...(row ? { current } : {}),
     }
   })

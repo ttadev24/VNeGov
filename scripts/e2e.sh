@@ -75,6 +75,12 @@ ask=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/ask" \
 check "assistant: cited answer or referral" true "$(jq '(.kind == "answer" and (.citations | length > 0)) or .kind == "referred"' <<<"$ask")"
 check "assistant: question too long" 400 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
   -d "{\"question\":\"$(printf 'x%.0s' $(seq 501))\"}" "$PUB/public/ask")"
+# M06: asked here, before the 11 calls below use up the minute's 10 questions. The law of 2026 is on the shelf but not yet in force,
+# so the answer may cite other laws or refer the question, and none of its citations may point into that law.
+m06_ask=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/ask" \
+  -d '{"question":"Luật Hộ tịch mới 2026 quy định thời hạn đăng ký hộ tịch thế nào?"}')
+check "M06 assistant: an answer or a referral, and no citation to the law not yet in force" true \
+  "$(jq '(.kind == "answer" or .kind == "referred") and all((.citations // [])[]; .uri | contains("luat-ho-tich-2026") | not)' <<<"$m06_ask")"
 codes=$(for _ in $(seq 11); do curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' -d '{}' "$PUB/public/ask"; done)
 check "assistant: rate limited within a minute" 429 "$(tail -1 <<<"$codes")"
 
@@ -556,6 +562,31 @@ check "certificate preview: zero months is refused" 400 "$(code quantri /designe
 check "certificate preview: a citizen may not use it" 403 "$(code dan.an /designer/certificate-preview -X POST \
   -d '{"name":"Chứng thực bản sao từ bản chính","identifier":"2.000815","x:certificateValidityMonths":6}')"
 
+# M06: legal data. The Luật Hộ tịch 2026 is in the store but takes effect on 2027-03-01, so nothing may use it as a basis yet.
+# The assistant side of this is checked in the Assistant block above, where the question limit still has room.
+evidence=$(curl -s "$PUB/public/evidence")
+check "M06 evidence: the register is served without login" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/public/evidence")"
+check "M06 evidence: it holds claims for 2.000635" true "$(jq '.evidence.claims | any(.subject == "2.000635")' <<<"$evidence")"
+check "M06 evidence: every claim has one of the three check levels" true \
+  "$(jq '.evidence.claims | length > 0 and all(.check | IN("khop-van-ban-goc", "cac-nguon-lech-nhau", "chua-doi-chieu-duoc"))' <<<"$evidence")"
+check "M06 linked data: an article of the law not yet in force carries its validFrom" 2027-03-01 \
+  "$(curl -s -H 'Accept: application/ld+json' "$PUB/id/law/luat-ho-tich-2026/dieu-3" | jq -r .validFrom)"
+# -G with --data-urlencode: q holds spaces and Vietnamese letters, and `call` takes a path only.
+picker() { curl -s -G -H "Authorization: Bearer $(token "$1")" --data-urlencode "q=$2" "$APP/designer/articles"; } # user q
+check "M06 picker: no article of the law not yet in force is offered" "0 true" \
+  "$(picker quantri '2026/QH16' | jq -r '"\(map(select(.id | startswith("luat-ho-tich-2026/"))) | length) \(type == "array")"')"
+# The negative above would also pass on an empty picker, so a law in force must show up in the same picker.
+check "M06 picker: an article of a law in force is offered" true "$(picker quantri 'khai sinh' | jq 'any(.id | startswith("luat-ho-tich-2014/"))')"
+# hcm seeds only its four sample procedures, so the code is new there and the draft starts from the bundled snapshot.
+m06_lookup=$(call quantri /designer/lookup/2.000635)
+check "M06 lookup: the data comes from a national package or the snapshot" true "$(jq '.source == "national" or .source == "snapshot"' <<<"$m06_lookup")"
+check "M06 lookup: the fee is 8000" 8000 "$(jq '.service.offers.price' <<<"$m06_lookup")"
+check "M06 lookup: names the certified extract" true "$(jq '.service.name | ascii_downcase | contains("trích lục")' <<<"$m06_lookup")"
+check "M06 lookup: every legal basis is in force" true "$(jq '.citations | length > 0 and all(.status == "ok")' <<<"$m06_lookup")"
+check "M06 lookup: the province does not have the code yet" false "$(jq .existing <<<"$m06_lookup")"
+check "M06 lookup: the Bộ role sees the same name and fee" "$(jq -c '[.service.name, .service.offers.price]' <<<"$m06_lookup")" \
+  "$(call quantri.bo /designer/lookup/2.000635 | jq -c '[.service.name, .service.offers.price]')"
+
 # Guest accounts: a session from one click, three cases at most, then the sweep removes everything once it expires.
 claims() { local p; p=$(cut -d. -f2 <<<"$1" | tr '_-' '/+'); while [ $((${#p} % 4)) -ne 0 ]; do p="$p="; done; base64 -d <<<"$p"; } # JWT payload
 guest=$(curl -s -X POST "$PUB/public/guest")
@@ -607,7 +638,7 @@ check "support: the phone number is gone once done" null "$(call motcua.saigon /
 check "support: the sender sees it done" xong "$(curl -s "$PUB/public/support/$scode" | jq -r .status)"
 
 check "older-user mode: the page opens with the flag in the address" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/?cao-tuoi=1")"
-for page in / /thu-tuc /ho-so /can-bo /thiet-ke /do-thi /id/area/26740 /v/khong-co; do
+for page in / /thu-tuc /ho-so /can-bo /thiet-ke /do-thi /nguon /id/area/26740 /v/khong-co; do
   check "page: $page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB$page")"
 done
 
