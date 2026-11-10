@@ -41,6 +41,7 @@ const ROUTES = [
   { path: '/can-bo', label: 'Cán bộ', role: ['mot-cua', 'cong-chuc', 'lanh-dao'] },
   { path: '/thiet-ke', label: 'Thiết kế thủ tục', role: [SO_ROLE, BO_ROLE] },
   { path: '/kho', label: 'Kho thủ tục', role: [SO_ROLE, BO_ROLE] },
+  { path: '/cap-nhat-luat', label: 'Cập nhật luật', role: [SO_ROLE, BO_ROLE] },
   { path: '/do-thi', label: 'Đồ thị' },
   { path: '/nguon', label: 'Nguồn dữ liệu' },
 ]

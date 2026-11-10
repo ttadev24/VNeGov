@@ -31,3 +31,15 @@ export function workshopAccess(roles) {
   if (roles.includes(SO_ROLE)) return 'so'
   return roles.includes(BO_ROLE) ? 'bo' : null
 }
+
+export const LAW_UPDATE_SO_BANNER = 'Bạn xem bản cập nhật với vai Sở: Bộ là người duyệt và phát hành.'
+
+/**
+ * Who writes on /cap-nhat-luat: 'bo' wherever the server's boOnly lets the person through (any holder of designer-bo, even
+ * one who is also Sở), 'so' for a Sở who only reads, null otherwise.
+ */
+export function lawUpdateAccess(roles) {
+  if (!Array.isArray(roles)) return null
+  if (roles.includes(BO_ROLE)) return 'bo'
+  return roles.includes(SO_ROLE) ? 'so' : null
+}

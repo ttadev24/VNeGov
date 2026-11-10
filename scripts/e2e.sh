@@ -638,7 +638,7 @@ check "support: the phone number is gone once done" null "$(call motcua.saigon /
 check "support: the sender sees it done" xong "$(curl -s "$PUB/public/support/$scode" | jq -r .status)"
 
 check "older-user mode: the page opens with the flag in the address" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/?cao-tuoi=1")"
-for page in / /thu-tuc /ho-so /can-bo /thiet-ke /do-thi /nguon /id/area/26740 /v/khong-co; do
+for page in / /thu-tuc /ho-so /can-bo /thiet-ke /cap-nhat-luat /do-thi /nguon /id/area/26740 /v/khong-co; do
   check "page: $page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB$page")"
 done
 
