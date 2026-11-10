@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { JOURNEY_KEY, appFigures, lawNote, readTime, catalogPackages, journeyPlayed, journeyStations, markJourneyPlayed, newestPackages, statusView } from './portal.js'
+import { JOURNEY_KEY, appFigures, lawNote, readTime, workshopList, catalogPackages, journeyPlayed, journeyStations, markJourneyPlayed, newestPackages, statusView } from './portal.js'
 
 // One dataset as app/server/ld.js writes it into /packages/catalog.jsonld.
 const dataset = (code, effectiveFrom, extra = {}) => ({
@@ -116,4 +116,12 @@ test('a catalogue read time is shown in Vietnam time, and a missing one says so'
   assert.equal(readTime('2026-11-10T17:30:00.000Z'), '00:30 11/11')
   assert.equal(readTime(null), 'chưa đọc lần nào')
   assert.equal(readTime('khong-phai-ngay'), 'chưa đọc lần nào')
+})
+
+test('the workshop tile never calls a catalogue empty when its packages only start later', () => {
+  assert.equal(workshopList(null, '2026-11-10'), null)
+  assert.deepEqual(workshopList([], '2026-11-10'), { rows: [], empty: 'Chưa có gói nào trong danh mục. Mở Xưởng để xuất bản gói đầu tiên.' })
+  assert.deepEqual(workshopList(pkgs, '2026-01-01'), { rows: [], empty: 'Chưa có gói nào có hiệu lực vào ngày đang xem.' })
+  assert.deepEqual(workshopList(pkgs, '2026-11-10').rows.map((p) => p.code), ['1.000894', '2.000815'])
+  assert.equal(workshopList(pkgs, '2026-11-10').empty, null)
 })

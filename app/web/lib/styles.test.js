@@ -31,6 +31,7 @@ const legacy = read('../app/legacy.css')
 const layout = read('../app/layout.js')
 const components = read('../app/components.css')
 const portal = read('../app/portal.css')
+const shell = read('../app/shell.css')
 const pkg = read('../../package.json')
 const design = read('../../../DESIGN.md')
 
@@ -133,4 +134,13 @@ test('the web-only libraries are devDependencies', () => {
   for (const name of ['radix-ui', '@phosphor-icons/react', '@fontsource/jetbrains-mono', '@fontsource/be-vietnam-pro', 'next', 'react']) {
     assert.ok(name in devDependencies && !(name in dependencies), name)
   }
+})
+
+// The phone bar lays out one column per citizen tab; a fixed count let a fourth tab wrap to a second row.
+test('the bottom bar has a column for every citizen tab', async () => {
+  const { CITIZEN_TABS } = await import('./nav.js')
+  const rule = strip(shell).match(/\.bottom-bar \{[^}]*\}/g).join(' ')
+  const fixed = rule.match(/grid-template-columns:\s*repeat\((\d+)/)
+  if (fixed) assert.equal(Number(fixed[1]), CITIZEN_TABS.length)
+  else assert.match(rule, /grid-auto-flow:\s*column/)
 })

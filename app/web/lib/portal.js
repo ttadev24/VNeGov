@@ -53,6 +53,16 @@ export function newestPackages(pkgs, day, n = 1) {
     .slice(0, n)
 }
 
+/** The three newest packages of the Xưởng tile, and the sentence when there is none; null when the catalogue was not read. */
+export function workshopList(pkgs, day) {
+  if (!Array.isArray(pkgs)) return null
+  const rows = newestPackages(pkgs, day, 3)
+  const empty = rows.length ? null
+    : pkgs.length ? 'Chưa có gói nào có hiệu lực vào ngày đang xem.'
+    : 'Chưa có gói nào trong danh mục. Mở Xưởng để xuất bản gói đầu tiên.'
+  return { rows, empty }
+}
+
 // 'nd-23-2015/dieu-5' -> 'Điều 5 (nd-23-2015)'; an id of another shape is shown as it is.
 function articleLabel(cite) {
   const id = typeof cite === 'string' ? cite : cite?.id

@@ -23,7 +23,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowSquareOut, Books, ChatCircleText, Code, FilePlus, FolderOpen, Graph, Package, PenNib, Scales, ShieldCheck, Tray, Warning } from '@phosphor-icons/react'
 import { api, kc, publicApi } from '../../lib/api.js'
 import { MAX_QUESTION } from '../../lib/askParam.js'
-import { appFigures, lawNote, newestPackages } from '../../lib/portal.js'
+import { appFigures, lawNote, workshopList } from '../../lib/portal.js'
 import { BO_ROLE, SO_ROLE } from '../../lib/roles.js'
 
 const REPO = 'https://github.com/ttadev24/VNeGov'
@@ -83,7 +83,7 @@ export default function Apps({ services, packages, day }) {
   }, [designer, day])
 
   const fig = appFigures({ services, packages, evidence })
-  const recent = packages ? newestPackages(packages, day, 3) : null
+  const recent = workshopList(packages, day)
   return (
     <section className="apps" aria-labelledby="h-apps">
       <h2 id="h-apps" className="section-title">Ứng dụng của VNeGov</h2>
@@ -105,12 +105,12 @@ export default function Apps({ services, packages, day }) {
         <h3 className="app-row-label">Cán bộ xã, Sở và Bộ</h3>
         <div className="app-grid">
           <Tile className="span-2 rows-2" href="/thiet-ke" icon={PenNib} role="Sở" name="Xưởng thủ tục" sub="Soạn thủ tục, ký số và xuất bản thành gói.">
-            {recent && recent.length > 0 && (
+            {recent && recent.rows.length > 0 && (
               <ul className="app-recent">
-                {recent.map((p) => <li key={p.code}><span className="mono">{p.code}</span><span>{p.name}</span>{p.version && <span className="ver-chip">bản {p.version}</span>}</li>)}
+                {recent.rows.map((p) => <li key={p.code}><span className="mono">{p.code}</span><span>{p.name}</span>{p.version && <span className="ver-chip">bản {p.version}</span>}</li>)}
               </ul>
             )}
-            {recent && recent.length === 0 && <p className="app-tile-sub">Chưa có gói nào trong danh mục. Mở Xưởng để xuất bản gói đầu tiên.</p>}
+            {recent?.empty && <p className="app-tile-sub">{recent.empty}</p>}
           </Tile>
           <Tile href="/can-bo" icon={Tray} role="Cán bộ xã" name="Hàng đợi hồ sơ" sub="Xử lý hồ sơ của xã, phường theo hạn." />
           <Tile href="/kho" icon={Package} role="Sở, Bộ" name="Kho thủ tục" sub="Gói đã ký, cài cho xã, phường.">
