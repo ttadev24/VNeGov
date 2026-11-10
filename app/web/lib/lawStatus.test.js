@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { crosswalkLinks, crosswalkView, legalChip, statusDay } from './lawStatus.js'
+import { crosswalkLinks, crosswalkView, legalChip, replacementLead, statusDay } from './lawStatus.js'
 
 const NOW = new Date('2026-11-10T05:00:00Z') // 10/11/2026 in Vietnam
 const article = (extra = {}) => ({
@@ -134,4 +134,26 @@ test('crosswalkView reads the crosswalk part of the evidence answer, and an answ
     assert.equal(view.status, 'error', JSON.stringify(bad))
     assert.match(view.reason, /\S/)
   }
+})
+
+test('an ended article leads its link with the new law, and the day it applied from is not repeated', () => {
+  const node = article()
+  assert.equal(replacementLead(node, legalChip(node, '2027-03-01', NOW)), 'Điều tương ứng trong Luật Hộ tịch 2026:')
+})
+
+test('an article still in force or waiting, with a last day, says from which day it is replaced (last day + 1)', () => {
+  const node = article()
+  assert.equal(replacementLead(node, legalChip(node, null, NOW)), 'Từ 01/03/2027 được thay bằng Luật Hộ tịch 2026:')
+  assert.equal(replacementLead(node, legalChip(node, '2027-02-28', NOW)), 'Từ 01/03/2027 được thay bằng Luật Hộ tịch 2026:')
+  const later = article({ validFrom: '2027-01-01' })
+  assert.equal(replacementLead(later, legalChip(later, '2026-12-01', NOW)), 'Từ 01/03/2027 được thay bằng Luật Hộ tịch 2026:')
+})
+
+test('no last day, or one the page cannot read, or no chip: no lead, so no fetch and no link', () => {
+  for (const extra of [{ validThrough: undefined }, { validThrough: null }, { validThrough: 'abc' }, { validThrough: '2027-02-30' }]) {
+    const node = article(extra)
+    assert.equal(replacementLead(node, legalChip(node, null, NOW)), null, JSON.stringify(extra))
+  }
+  assert.equal(replacementLead(article(), null), null)
+  assert.equal(replacementLead(null, null), null)
 })

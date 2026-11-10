@@ -254,16 +254,16 @@ The page of one law article (`/id/law/<luật>/<điều>`) states whether the ar
 
 | State | Chip | Tone |
 |---|---|---|
-| In force | "✓ Còn hiệu lực" | success |
-| Not yet in force | "! Chưa có hiệu lực, từ dd/mm/yyyy" (the first day of the law) | warning |
-| Ended | "✕ Hết hiệu lực từ dd/mm/yyyy" (the day after the law's last day, so the last day itself is still "Còn hiệu lực") | brand |
-| Not known (a date the page cannot read) | "! Chưa rõ hiệu lực" | warning |
+| In force | "✓ Còn hiệu lực" | success (`ok`: `--ok` on `--ok-bg`) |
+| Not yet in force | "! Chưa có hiệu lực, từ dd/mm/yyyy" (the first day of the law) | warning (`warn`) |
+| Ended | "✕ Hết hiệu lực từ dd/mm/yyyy" (the day after the law's last day, so the last day itself is still "Còn hiệu lực") | brand (`bad`, the Kho chip tone: `--danger` on `--danger-bg`) |
+| Not known (a date the page cannot read) | "! Chưa rõ hiệu lực" | warning (`warn`) |
 
 - The words come from the status the server computed for the day (`x:status`); only when the answer has none are they worked out from `validFrom` and `validThrough`, and the two never disagree at the edges. The green chip is drawn only for a status that was read: while loading, on a read error, or with a date the page cannot read there is no green chip, and an unknown status is never "Còn hiệu lực".
 - A second chip, "! Chưa có người rà" (warning), always sits beside it, since nobody with legal training has read this data. No word "đã thẩm định" appears here.
 - Under the chips, one line in the Secondary size: "Tình trạng tính theo ngày dd/mm/yyyy." (the viewed day, or today), so a reader who chose another day sees which day the chip speaks for. It is not live: the page is read again when the day changes and shows "Đang tải…" meanwhile, never the old day's chip.
 - The details list shows "Có hiệu lực từ" and "Còn hiệu lực đến hết ngày" as dd/mm/yyyy; the raw status word is not listed (the chip says it).
-- **Corresponding article.** When the chip says "Hết hiệu lực" and the crosswalk (the rows `GET /public/evidence` already serves) has a row for this article, a line under the chips says "Điều tương ứng trong Luật Hộ tịch 2026:" followed by links to the new law's articles (`/id/law/...`, each at least 44px high below 1024px, wrapping at 390px). If the crosswalk has no row for the article the line says "Bảng đối chiếu chưa có điều tương ứng." While the crosswalk loads the line says "Đang tìm điều tương ứng…". If the crosswalk could not be read an error block (`.error`, `role="alert"`) says "Không tải được bảng đối chiếu nên chưa hiện được điều tương ứng." with a Secondary button "Thử lại" under it, never an empty line that looks like a good result. The links are plain navigation and are not a live region.
+- **Corresponding article.** Whenever the article's law has a last day (`validThrough`) and the crosswalk (the rows `GET /public/evidence` already serves) has a row for the article, a line under the chips links to the new law's articles (`/id/law/...`, each at least 44px high below 1024px, wrapping at 390px), whatever day is viewed, because the new law is already known to replace it. The lead depends on the chip: when the chip says "Hết hiệu lực" the line says "Điều tương ứng trong Luật Hộ tịch 2026:"; when the article is still in force (or waiting) it says "Từ dd/mm/yyyy được thay bằng Luật Hộ tịch 2026:" (the day after the last day), so it never reads as already replaced. A law with no last day has no such line and the crosswalk is not read. If the crosswalk has no row for the article the line says "Bảng đối chiếu chưa có điều tương ứng." While the crosswalk loads the line says "Đang tìm điều tương ứng…". If the crosswalk could not be read, an error block (`.error`, `role="alert"`) says "Không tải được bảng đối chiếu nên chưa hiện được điều tương ứng." with a Secondary button "Thử lại" under it, never an empty line that looks like a good result. The crosswalk is read once per page, not again when the day changes. The links are plain navigation and are not a live region.
 
 ### Older-user mode
 

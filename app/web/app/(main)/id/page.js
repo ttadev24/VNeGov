@@ -18,12 +18,12 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { linkedGraph } from '../../../lib/api.js'
 import { entityRows } from '../../../lib/helpers.js'
 import { withAsOf } from '../../../lib/asOf.js'
-import { crosswalkLawName, crosswalkLinks, crosswalkView, legalChip, statusDay } from '../../../lib/lawStatus.js'
+import { crosswalkLinks, crosswalkView, legalChip, replacementLead, statusDay } from '../../../lib/lawStatus.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { Chip } from '../../../components/SignatureBlock.js'
 
@@ -43,8 +43,8 @@ async function fetchCrosswalk(signal) {
   return crosswalkView(body)
 }
 
-// The article of the new law that matches an ended one. Nothing here looks like a good result when the table could not be read.
-function Corresponding({ view, links, retry }) {
+// The article of the new law that matches this one (its law has a last day). Nothing here looks like a good result when the table could not be read.
+function Corresponding({ lead, view, links, retry }) {
   if (view.status === 'error') {
     return (
       <div className="error" role="alert">
@@ -57,7 +57,7 @@ function Corresponding({ view, links, retry }) {
   if (!links.length) return <p className="status">Bảng đối chiếu chưa có điều tương ứng.</p>
   return (
     <p className="xw-line">
-      Điều tương ứng trong {crosswalkLawName}:{' '}
+      {lead}{' '}
       {links.map((l, i) => <span key={l.href}>{i > 0 && ', '}<a className="xw-link" href={l.href}>{l.text}</a></span>)}
     </p>
   )
@@ -76,7 +76,9 @@ export default function EntityPage() {
   // The server states the status for the day it was asked; the node is only drawn once that answer is the latest (busy covers the wait).
   const chip = legalChip(node, viewing)
   const isLaw = path.startsWith('/id/law/')
-  const needsCrosswalk = isLaw && chip?.status === 'expired' && !error
+  const lead = replacementLead(node, chip) // set when the law has a last day, whatever day is viewed
+  const needsCrosswalk = isLaw && lead !== null && !busy && !error
+  const crosswalkReady = useRef(false) // the table does not depend on the day: read it once
 
   useEffect(() => {
     // A change of day starts a new read and drops the one on its way, so the card never shows the old day's answer.
@@ -105,13 +107,14 @@ export default function EntityPage() {
   }, [path, viewing])
 
   useEffect(() => {
-    if (!needsCrosswalk) return undefined
+    if (!needsCrosswalk || crosswalkReady.current) return undefined
     const gone = new AbortController()
     setCrosswalk({ status: 'loading' })
     fetchCrosswalk(gone.signal).then(
       (view) => {
         if (gone.signal.aborted) return
         if (view.status === 'error') console.error('id:', view.reason)
+        crosswalkReady.current = view.status === 'ready'
         setCrosswalk(view)
       },
       (e) => {
@@ -146,8 +149,8 @@ export default function EntityPage() {
                 <Chip tone="warn" mark="!">Chưa có người rà</Chip>
               </ul>
               {chip && <p className="note">Tình trạng tính theo ngày {statusDay(viewing)}.</p>}
-              {chip?.status === 'expired' && (
-                <Corresponding view={crosswalk} links={crosswalkLinks(crosswalk.rows, articleId)} retry={() => setAttempt((n) => n + 1)} />
+              {lead && (
+                <Corresponding lead={lead} view={crosswalk} links={crosswalkLinks(crosswalk.rows, articleId)} retry={() => setAttempt((n) => n + 1)} />
               )}
             </>
           )}

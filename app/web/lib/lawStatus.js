@@ -30,8 +30,6 @@ const SHOWN = {
   unknown: { tone: 'warn', mark: '!' },
 }
 
-export const crosswalkLawName = CROSSWALK.toName
-
 const isArticle = (node) => node !== null && typeof node === 'object' && [node['@type']].flat().includes('Legislation') && Boolean(node.isPartOf)
 const given = (value) => value !== undefined && value !== null
 
@@ -75,6 +73,18 @@ export function legalChip(node, day, now = new Date()) {
     else status = 'ok'
   }
   return { label: words(status, from, through), ...SHOWN[status], status }
+}
+
+/**
+ * The words that lead the link to the matching article of the new law, or null when the article has no readable last day
+ * (validThrough), so the page neither fetches the crosswalk nor draws a line. An article of a law that has not ended yet must not
+ * read as already replaced, so it says from which day (the last day + 1) the new law takes over.
+ * @param {object|null} node @param {{ status: string }|null} chip what legalChip said for the same node and day
+ */
+export function replacementLead(node, chip) {
+  if (!chip || !isArticle(node) || !calendarDay(node.validThrough)) return null
+  if (chip.status === 'expired') return `Điều tương ứng trong ${CROSSWALK.toName}:`
+  return `Từ ${dayAfter(node.validThrough)} được thay bằng ${CROSSWALK.toName}:`
 }
 
 /** The day the chip speaks for, as dd/mm/yyyy: the day viewed when it is a valid day, else today. */
