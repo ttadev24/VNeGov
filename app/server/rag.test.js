@@ -106,7 +106,7 @@ test('retrieve passes k and returns rows', async (t) => {
   const rows = [{ source_kind: 'service', source_id: '1.001193', text: 'x', score: 0.9 }]
   let call
   const gw = async (...args) => { call = args; return rows }
-  assert.deepEqual(await retrieve('svc-token', 'khai sinh', 3, gw), rows)
+  assert.deepEqual(await retrieve('svc-token', 'khai sinh', 3, gw, new Map()), rows)
   assert.equal(call[1], '/data/rpc/match_chunks')
   assert.deepEqual(call[2].body, { query_embedding: '[0.25,0.75]', k: 9 }, 'over-fetches so wards cannot crowd out sources')
 })
@@ -114,9 +114,9 @@ test('retrieve passes k and returns rows', async (t) => {
 test('retrieve keeps at most one ward chunk, so a place name cannot push laws and procedures out', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => Response.json({ embeddings: [[1]] }))
   const row = (source_kind, source_id) => ({ source_kind, source_id, text: 'x', score: 0.5 })
-  const rows = [row('area', '1'), row('area', '2'), row('article', 'a'), row('area', '3'), row('service', 's'), row('article', 'b')]
-  const got = await retrieve('svc-token', 'phường X khai sinh', 3, async () => rows)
-  assert.deepEqual(got.map((c) => `${c.source_kind}:${c.source_id}`), ['area:1', 'article:a', 'service:s'])
+  const rows = [row('area', '1'), row('area', '2'), row('article', 'l/a'), row('area', '3'), row('service', 's'), row('article', 'l/b')]
+  const got = await retrieve('svc-token', 'phường X khai sinh', 3, async () => rows, new Map([['l', { effective_from: '2015-01-01' }]]))
+  assert.deepEqual(got.map((c) => `${c.source_kind}:${c.source_id}`), ['area:1', 'article:l/a', 'service:s'])
 })
 
 test('retrieve drops articles of a law not yet in force before cutting to k', async (t) => {
@@ -125,8 +125,23 @@ test('retrieve drops articles of a law not yet in force before cutting to k', as
   const rows = [row('article', 'luat-moi/dieu-1'), row('article', 'luat-moi/dieu-2#p2'), row('article', 'luat-cu/dieu-1'), row('service', 's'), row('article', 'luat-cu/dieu-2'), row('article', 'luat-moi-hon/dieu-1')]
   const laws = new Map([['luat-moi', { effective_from: '2027-03-01' }], ['luat-cu', { effective_from: '2015-01-01' }]])
   const ids = async (today) => (await retrieve('svc-token', 'q', 3, async () => rows, laws, today)).map((c) => c.source_id)
-  assert.deepEqual(await ids('2027-02-28'), ['luat-cu/dieu-1', 's', 'luat-cu/dieu-2'], 'still k chunks; a slug that only starts with luat-moi is a different law')
+  assert.deepEqual(await ids('2027-02-28'), ['luat-cu/dieu-1', 's', 'luat-cu/dieu-2'], 'still k chunks; luat-moi-hon is a different, unknown law and is dropped too')
   assert.deepEqual(await ids('2027-03-01'), ['luat-moi/dieu-1', 'luat-moi/dieu-2#p2', 'luat-cu/dieu-1'])
+})
+
+test('retrieve fails closed: an article of a law the caller does not know is dropped and reported', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ embeddings: [[1]] }))
+  const row = (source_kind, source_id) => ({ source_kind, source_id, text: 'x', score: 0.5 })
+  const rows = [row('article', 'luat-la/dieu-1#p2'), row('article', 'luat-cu/dieu-1'), row('service', 's')]
+  const unknown = []
+  const got = await retrieve('svc-token', 'q', 3, async () => rows, new Map([['luat-cu', { effective_from: '2015-01-01' }]]), '2027-01-01', (slug) => unknown.push(slug))
+  assert.deepEqual(got.map((c) => c.source_id), ['luat-cu/dieu-1', 's'])
+  assert.deepEqual(unknown, ['luat-la'])
+})
+
+test('retrieve without the law list throws instead of leaking every law', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ embeddings: [[1]] }))
+  await assert.rejects(retrieve('svc-token', 'q', 3, async () => []), TypeError)
 })
 
 // A fake PostgREST over an in-memory chunks table.

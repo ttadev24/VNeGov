@@ -57,17 +57,33 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, chat, 
 
   // Public assistant. Ward lookup data and law names are loaded once, after the platform has them.
   let knowledge = null
-  // shortcut: cached for the process lifetime; areas and laws change only with a seed at start-up. Reload when the designer edits them.
+  // shortcut: cached for the process lifetime; areas and laws change only with a seed at start-up, which runs after the server
+  // listens, so a question can cache the list before the seed adds a law. Retrieval reports a law it does not know, and the
+  // list is then reloaded on a later question, at most once per RELOAD_MS. Reload on designer edits when they can change laws.
+  const RELOAD_MS = 30_000
+  let loadedAt = 0
+  let unknownLaw = false
   async function loadKnowledge(svc) {
-    if (knowledge) return knowledge
-    const [areas, legacy, laws] = await Promise.all([
-      gw(svc, '/data/areas?select=code,name'),
-      gw(svc, '/data/legacy_areas?select=code,name,district,province,new_code,is_default'),
-      gw(svc, '/data/laws?select=slug,number,title,effective_from'),
-    ])
-    const loaded = { index: buildAreaIndex(legacy, areas, outsideRows()), laws: new Map(laws.map((l) => [l.slug, l])) }
-    if (areas.length && laws.length) knowledge = loaded
-    return loaded
+    const at = now().getTime()
+    if (knowledge && !(unknownLaw && at - loadedAt >= RELOAD_MS)) return knowledge
+    const stale = knowledge
+    loadedAt = at
+    unknownLaw = false
+    try {
+      const [areas, legacy, laws] = await Promise.all([
+        gw(svc, '/data/areas?select=code,name'),
+        gw(svc, '/data/legacy_areas?select=code,name,district,province,new_code,is_default'),
+        gw(svc, '/data/laws?select=slug,number,title,effective_from'),
+      ])
+      const loaded = { index: buildAreaIndex(legacy, areas, outsideRows()), laws: new Map(laws.map((l) => [l.slug, l])) }
+      if (areas.length && laws.length) knowledge = loaded
+      return loaded
+    } catch (err) {
+      // A failed refresh keeps answering from the list already held (it only ever hides more laws); the first load has none to fall back on.
+      if (!stale) throw err
+      app.log.warn({ err }, 'law list refresh failed; keeping the previous list')
+      return stale
+    }
   }
 
   app.post('/public/ask', { bodyLimit: 2048, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
@@ -83,7 +99,7 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, chat, 
         laws,
         chat,
         // Laws not yet in force are left out of the sources; the day is read per question, never fixed at start-up.
-        retrieve: (query) => retrieve(svc, query, 6, gw, laws, todayVN(now())),
+        retrieve: (query) => retrieve(svc, query, 6, gw, laws, todayVN(now()), () => { unknownLaw = true }),
         refer: (q) => gw(svc, '/data/referred_questions', { method: 'POST', body: { question: q } }),
       })
       // Signed sentences of the text the person sees: the server decides what may be spoken, the browser only asks for it.
