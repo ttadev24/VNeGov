@@ -207,7 +207,10 @@ test('an AI draft maps each old article once, in order, one call at a time; a mo
   const res = await create(call, 'ai')
   assert.equal(res.statusCode, 201, res.body)
   await jobs.idle()
-  assert.deepEqual(asked, [5, 11, 13, 16, 17, 18])
+  // An answer outside an article's shortlist is asked again once (lawMapping.js), so an article may come twice in a row.
+  assert.deepEqual([...new Set(asked)], [5, 11, 13, 16, 17, 18])
+  assert.deepEqual(asked, [...asked].sort((a, b) => a - b))
+  assert.ok([...new Set(asked)].every((n) => asked.filter((m) => m === n).length <= 2))
   assert.equal(most, 1)
   assert.equal(db.law_updates[0].model, process.env.LLM_MODEL ?? 'qwen3:4b-instruct')
   const detail = (await call('GET', `/api/law-updates/${res.json().id}`)).json()
