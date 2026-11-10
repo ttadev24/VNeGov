@@ -67,3 +67,19 @@ test('no procedure cites an article of a law that is not in force yet', () => {
     }
   }
 })
+
+test('the fee rules for certified copies of civil registry extracts are loaded', () => {
+  const tt281 = data.laws.find((l) => l.slug === 'tt-281-2016-btc')
+  const tt85 = data.laws.find((l) => l.slug === 'tt-85-2019-btc')
+  assert.ok(tt281, 'tt-281-2016-btc is missing from app/data/laws')
+  assert.ok(tt85, 'tt-85-2019-btc is missing from app/data/laws')
+  const today = todayVN()
+  for (const l of [tt281, tt85]) {
+    assert.equal(l.issuer, 'Bộ Tài chính')
+    assert.match(l.sourceUrl, /^https:\/\/congbao\.chinhphu\.vn\//)
+    assert.ok(inForce(l.effectiveFrom, today), `${l.slug} is not in force yet`)
+  }
+  // The table cell is wrapped after the slash in the Công báo PDF, so the space is the source's own.
+  assert.match(tt281.articles.find((a) => a.number === 4).text, /8\.000 đồng\/bản sao trích lục\/ sự kiện hộ tịch đã đăng ký/)
+  assert.match(tt85.articles.find((a) => a.number === 5).text, /không bao gồm việc cấp bản sao trích lục hộ tịch/)
+})
