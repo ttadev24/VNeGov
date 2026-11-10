@@ -30,12 +30,18 @@ export const BO_READ_ONLY = 'Vai Bộ chỉ xem và chạy thử; lưu, xuất b
 const NO_DESIGNER = 'Chỉ người thiết kế thủ tục được dùng chức năng này'
 const isSo = (roles) => roles.includes(SO_ROLE)
 
-// Rows are read with the service token, so these two guards are the access rule. Every write route is Sở-only (spec D14).
+// Rows are read with the service token, so these guards are the access rule. Every write route of the Xưởng and the Kho
+// is Sở-only (spec D14); the law update is the one place the Bộ writes (M07 D13).
 /** Route options for write endpoints: the Sở role only; a Bộ designer is told why. */
 export const designerOnly = { preHandler: async (req) => {
   const { roles } = req.user
   if (isSo(roles)) return
   throw new HttpError(403, roles.includes(BO_ROLE) ? BO_READ_ONLY : NO_DESIGNER)
+} }
+export const BO_ONLY = 'Chỉ vai Bộ được duyệt bản cập nhật luật'
+/** Route options for the write endpoints of a law update: the Bộ role only. */
+export const boOnly = { preHandler: async (req) => {
+  if (!req.user.roles.includes(BO_ROLE)) throw new HttpError(403, BO_ONLY)
 } }
 /** Route options for read and try endpoints: the Sở or the Bộ role. */
 export const designerAny = { preHandler: async (req) => {

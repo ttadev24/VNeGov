@@ -33,7 +33,7 @@ const STOP_WORDS = new Set(['của', 'các', 'cho', 'với', 'này', 'được',
 export const MAX_PROMPT = 11000
 const MAX_QUOTE = 1500
 const MAX_NOTE = 500
-const MODEL = process.env.LLM_MODEL ?? 'qwen3:4b-instruct'
+export const MODEL = process.env.LLM_MODEL ?? 'qwen3:4b-instruct'
 
 export const SYSTEM = `Bạn đối chiếu một điều của luật cũ với luật mới thay thế nó, để cán bộ biết quy định cũ nay nằm ở điều nào của luật mới.
 - dieu_moi: số của tối đa 3 điều luật mới quy định cùng nội dung với điều cũ, điều khớp nhất đứng đầu. Chỉ chọn trong các điều có toàn văn ở phần ĐIỀU LUẬT MỚI CÓ TOÀN VĂN. Nội dung điều cũ bị bỏ, không còn điều nào tương ứng thì để mảng rỗng.

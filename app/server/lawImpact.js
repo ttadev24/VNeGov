@@ -84,7 +84,11 @@ export function lawImpact({ fromLaw, toLaw, crosswalk = null, services, packages
     }
   }
 
-  const statusOf = (code) => (Object.hasOwn(updates ?? {}, code) ? STATUS[updates[code]?.status] : undefined) ?? NOT_DRAFTED
+  // Both lookups are own-key only: a code or a status named like an Object.prototype key is unknown, not a function.
+  const statusOf = (code) => {
+    const status = Object.hasOwn(updates ?? {}, code) ? updates[code]?.status : undefined
+    return typeof status === 'string' && Object.hasOwn(STATUS, status) ? STATUS[status] : NOT_DRAFTED
+  }
   const procedures = [...byCode]
     .map(([code, found]) => ({
       code,

@@ -100,6 +100,9 @@ test('status follows the latest update per code and defaults to chua-soan', () =
   assert.deepEqual(none, ['chua-soan', 'chua-soan', 'chua-soan'])
   const odd = lawImpact({ ...base, updates: { '1.001193': { status: 'lạ' }, '2.000635': null } }).procedures.map((p) => p.status)
   assert.deepEqual(odd, ['chua-soan', 'chua-soan', 'chua-soan'])
+  // A status named like an Object.prototype key is still an unknown status.
+  const proto = lawImpact({ ...base, updates: { '1.001193': { status: 'constructor' }, '2.000635': { status: 'toString' } } }).procedures.map((p) => p.status)
+  assert.deepEqual(proto, ['chua-soan', 'chua-soan', 'chua-soan'])
 })
 
 test('an unknown fromLaw gives an empty table, not an error', () => {
