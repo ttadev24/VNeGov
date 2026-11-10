@@ -150,8 +150,9 @@ export async function buildNationalSource({ releases, readData: read, signer, pu
   const contentOf = (files) => createHash('sha256').update(files.get('thu-tuc.yaml')).digest('hex')
   // A request signed before this process started may have been answered by the process before it, whose nonces are gone.
   const startedMs = now().getTime()
-  // shortcut: a release added by POST /releases lives in memory and is lost on restart; the approved update stays in the
-  // instance's database and is released again from there. Write the releases to disk when they must survive a restart.
+  // shortcut: a release added by POST /releases lives in memory and is lost on restart, and no instance sends it again: an
+  // update whose procedures are all released is 'da-phat-hanh' and refuses another publish; only one still 'da-duyet', with
+  // a procedure left open, is published again. Write the releases to disk when they must survive a restart.
   const known = [] // { code, version, effectiveFrom, service, content, row }, every release this process serves
 
   async function built(code, version, effectiveFrom, service) {
