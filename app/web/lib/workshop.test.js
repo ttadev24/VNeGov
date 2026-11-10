@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BO_NO_FLOW } from './roles.js'
-import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, certificatePreviewBody, discardQuestion, draftCheckBody, fieldsAsForm, focusIsFree, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, withCleanCode, withDefaultFlow, withoutLookupQuestion, publishRows, signatureShown, shownTab, tabAfter, wardsText } from './workshop.js'
+import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, certificatePreviewBody, citationWarnings, discardQuestion, draftCheckBody, fieldsAsForm, focusIsFree, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, withCleanCode, withDefaultFlow, withoutLookupQuestion, publishRows, signatureShown, shownTab, tabAfter, wardsText } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -851,4 +851,45 @@ test('shownTab keeps a tab that is still in the row, and falls back for one that
   assert.equal(shownTab(four, 'chay-thu'), 'chay-thu')
   assert.equal(shownTab(four.slice(0, 3), 'chay-thu'), 'thu-tuc')
   assert.equal(shownTab(four.slice(0, 3), 'nguyen-lieu'), 'nguyen-lieu')
+})
+
+const pendingCite = (over) => ({ id: 'luat-moi/dieu-3', status: 'pending', label: '99/2026/QH15 – Điều 3. Thẩm quyền', replacedBy: null, effectiveFrom: '2027-03-01', ...over })
+
+test('citationWarnings: a pending citation names its label and its day as dd/mm/yyyy', () => {
+  assert.deepEqual(citationWarnings([pendingCite()]), ['Căn cứ chưa có hiệu lực: 99/2026/QH15 – Điều 3. Thẩm quyền (từ 01/03/2027)'])
+  assert.deepEqual(citationWarnings([pendingCite({ effectiveFrom: '2026-12-31' })]), ['Căn cứ chưa có hiệu lực: 99/2026/QH15 – Điều 3. Thẩm quyền (từ 31/12/2026)'])
+})
+
+test('citationWarnings: a pending citation without a label or a readable day still warns', () => {
+  assert.deepEqual(citationWarnings([pendingCite({ label: null, effectiveFrom: null })]), ['Căn cứ chưa có hiệu lực: luat-moi/dieu-3'])
+  assert.deepEqual(citationWarnings([pendingCite({ effectiveFrom: 'sau này' })]), ['Căn cứ chưa có hiệu lực: 99/2026/QH15 – Điều 3. Thẩm quyền'])
+})
+
+test('citationWarnings: an ok citation, no list and a malformed list give none', () => {
+  assert.deepEqual(citationWarnings([{ id: 'a/dieu-1', status: 'ok', label: 'L – Điều 1. X', replacedBy: null }]), [])
+  assert.deepEqual(citationWarnings([]), [])
+  assert.deepEqual(citationWarnings(undefined), [])
+  assert.deepEqual(citationWarnings([null, 7, {}]), [])
+})
+
+test('citationWarnings keeps the wording the lookup slot had for a missing and a replaced citation', () => {
+  const missing = { id: 'luat-ho-tich/dieu-17', status: 'missing', label: null, replacedBy: null }
+  const replaced = { id: 'a/dieu-1', status: 'replaced', label: '1/2020 – Điều 1. Cũ', replacedBy: 'b/dieu-2' }
+  assert.deepEqual(citationWarnings([missing]), ['Căn cứ chưa có trong kho điều luật: luat-ho-tich/dieu-17'])
+  assert.deepEqual(citationWarnings([replaced]), ['Căn cứ đã bị thay thế: 1/2020 – Điều 1. Cũ, thay bằng b/dieu-2'])
+  // What replaced it is named by its label when the page knows one, and by a plain phrase when nothing names it.
+  assert.deepEqual(citationWarnings([replaced], new Map([['b/dieu-2', '2/2026 – Điều 2. Mới']])), ['Căn cứ đã bị thay thế: 1/2020 – Điều 1. Cũ, thay bằng 2/2026 – Điều 2. Mới'])
+  assert.deepEqual(citationWarnings([{ ...replaced, replacedBy: null }]), ['Căn cứ đã bị thay thế: 1/2020 – Điều 1. Cũ, thay bằng văn bản khác'])
+})
+
+test('citationWarnings keeps the order of the citations and counts a repeated article once', () => {
+  const ok = { id: 'a/dieu-2', status: 'ok', label: 'L – Điều 2. X', replacedBy: null }
+  const missing = { id: 'm/1', status: 'missing', label: null, replacedBy: null }
+  const lines = citationWarnings([pendingCite(), ok, missing, pendingCite(), missing])
+  assert.deepEqual(lines, ['Căn cứ chưa có hiệu lực: 99/2026/QH15 – Điều 3. Thẩm quyền (từ 01/03/2027)', 'Căn cứ chưa có trong kho điều luật: m/1'])
+})
+
+test('citationWarnings does not change a summary: a pending citation keeps it from turning ok', () => {
+  const citations = [lookupOf().citations[0], pendingCite()]
+  assert.equal(lookupSummary(lookupOf({ citations })).tone, 'warn')
 })

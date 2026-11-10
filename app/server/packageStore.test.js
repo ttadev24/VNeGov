@@ -86,7 +86,7 @@ const tamper = (gz) => {
 }
 
 // In-memory stand-in for the gateway: reads filter on `col=eq.value`, POSTs upsert on the table's key.
-function world({ sources = {}, services = [], installations = [], packages = [], trusted = [], files = {}, catalogs = [], articles, pki, crl } = {}) {
+function world({ sources = {}, services = [], installations = [], packages = [], trusted = [], files = {}, catalogs = [], articles, laws = [], pki, crl } = {}) {
   const calls = []
   const events = []
   const stored = new Map(Object.entries(files))
@@ -97,7 +97,7 @@ function world({ sources = {}, services = [], installations = [], packages = [],
   const keys = { packages: ['code', 'publisher_id', 'version'], services: ['code'], installations: ['service_code'], trusted_publishers: ['id'], package_sources: ['url'] }
   const tables = {
     law_articles: articles ?? [ARTICLE],
-    laws: [],
+    laws,
     services,
     installations,
     packages,
@@ -871,7 +871,7 @@ test('available lists enabled sources once per ref, marks installed, hides this 
   assert.deepEqual(rows.map((r) => r.ref), [NATIONAL_REF, DN_REF])
   assert.deepEqual(rows[0], {
     ref: NATIONAL_REF, code: CODE, name: 'Chứng thực bản sao', publisher: 'quoc-gia', publisherName: 'quoc-gia', layer: 'quoc-gia', version: '1.0.0',
-    effectiveFrom: '2026-01-01', reviewed: false, legalOk: true, sourceName: 'a', installed: true, held: false, provinces: 2,
+    effectiveFrom: '2026-01-01', reviewed: false, legalOk: true, legalPending: false, sourceName: 'a', installed: true, held: false, provinces: 2,
     signature: { status: 'loi', reason: 'Gói không có chuỗi chứng thư' },
   })
   assert.deepEqual([rows[1].installed, 'trusted' in rows[1], rows[1].publisherName], [false, false, 'dong-nai'])
@@ -923,6 +923,51 @@ test('legalOk is false when a citation is replaced in this instance', async () =
     ])],
   })
   assert.deepEqual((await w.store.available('')).map((r) => r.legalOk), [false, true, true])
+})
+
+const FUTURE_LAW = { slug: 'luat-tuong-lai', effective_from: '2999-01-01' }
+const pendingWorld = ({ laws, articles, packages }) => world({ trusted: trustedNames, articles, laws, catalogs: [source('a', 'quoc-gia', packages)] })
+
+test('legalPending is true for a citation of a law that is not in force yet, and legalOk keeps its meaning', async () => {
+  const w = pendingWorld({
+    laws: [{ slug: 'luat-chung-thuc', effective_from: '2000-01-01' }, FUTURE_LAW],
+    articles: [ARTICLE, { id: 'luat-tuong-lai/dieu-1', replaced_by: null }],
+    packages: [
+      entry(NATIONAL_REF),
+      entry('1.001193/quoc-gia@1.0.0', { legislation: [ARTICLE.id, 'luat-tuong-lai/dieu-1'] }),
+      entry('2.000001/quoc-gia@1.0.0', { legislation: [] }),
+    ],
+  })
+  const rows = await w.store.available('')
+  assert.deepEqual(rows.map((r) => r.legalPending), [false, true, false])
+  assert.deepEqual(rows.map((r) => r.legalOk), [true, true, true])
+})
+
+test('legalPending is false for laws in force, for a law without a day and for an article of a law the store does not hold', async () => {
+  const w = pendingWorld({
+    laws: [{ slug: 'luat-chung-thuc', effective_from: '2000-01-01' }, { slug: 'luat-khong-ngay', effective_from: null }],
+    articles: [ARTICLE],
+    packages: [entry(NATIONAL_REF), entry('1.001193/quoc-gia@1.0.0', { legislation: ['luat-khong-ngay/dieu-1', 'luat-la/dieu-9'] })],
+  })
+  assert.deepEqual((await w.store.available('')).map((r) => r.legalPending), [false, false])
+})
+
+test('legalPending changes with today: a law due on the day itself is in force', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-31T16:59:00Z') }) // 23:59 on 31/12 in Vietnam
+  const w = pendingWorld({ laws: [{ slug: 'luat-chung-thuc', effective_from: '2027-01-01' }], articles: [ARTICLE], packages: [entry(NATIONAL_REF)] })
+  assert.equal((await w.store.available(''))[0].legalPending, true)
+  t.mock.timers.setTime(new Date('2026-12-31T17:00:00Z').getTime()) // 00:00 on 01/01 in Vietnam
+  assert.equal((await w.store.available(''))[0].legalPending, false)
+})
+
+test('a package with a replaced and a pending citation is legalOk false and legalPending true', async () => {
+  const w = pendingWorld({
+    laws: [{ slug: 'luat-chung-thuc', effective_from: '2000-01-01' }, FUTURE_LAW],
+    articles: [{ id: ARTICLE.id, replaced_by: 'luat-chung-thuc/dieu-9' }, { id: 'luat-tuong-lai/dieu-1', replaced_by: null }],
+    packages: [entry(NATIONAL_REF, { legislation: [ARTICLE.id, 'luat-tuong-lai/dieu-1'] })],
+  })
+  const [row] = await w.store.available('')
+  assert.deepEqual([row.legalOk, row.legalPending], [false, true])
 })
 
 const sigOf = async (w, ref) => (await w.store.available('')).find((r) => r.ref === ref)
