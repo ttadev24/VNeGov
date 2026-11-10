@@ -248,6 +248,23 @@ The control "Xem như ngày" lets a person see the laws, the pickers, the Kho an
 - **Banner:** while the chosen day is not today (Vietnam time), a band under the strip says "Đang xem như ngày dd/mm/yyyy. Dữ liệu và câu trả lời theo ngày này." with a calendar icon and a Secondary button "Về hôm nay". `--info-700` on `--info-50` with a 1px `--info-100` bottom border; the icon and the words carry the meaning, not the colour. In older-user mode the text is 20px and the button 56px. The feature has one polite region: a visually hidden `role="status"` line that is always in the page and repeats the banner (or "Đã về xem theo ngày hôm nay.") when the person changes the day; the banner itself is not live. It is never green: a viewed day is a simulation, not a success.
 - **Behaviour:** the chosen day is kept for the browser tab (session storage). If storage is blocked the day lasts for the visit and everything still works. Choosing today, or "Về hôm nay", removes the banner. Changing the day cancels the requests that depend on it; an answer or a list for the old day is never drawn after the change. The Kho catalogue (its chips go at once) and the law pages are read again for the new day. The legislation picker in the workshop clears its old list and the person searches again; a search the change cancelled shows no list and no error. The last «Tra mã» result of the workshop, if it was made for another day than the one viewed, says «Kết quả tra mã theo ngày khác; bấm «Tra mã» lại» as a warning line (never a tick) and gives no citation warnings until «Tra mã» is pressed again; its Hoàn tác stays. An answer of the assistant given for another day than the one viewed says "Câu trả lời này theo ngày dd/mm/yyyy." under its text. A cancelled question says so in the chat as an error and asks to ask again.
 
+### Law article validity
+
+The page of one law article (`/id/law/<luật>/<điều>`) states whether the article is in force on the day viewed (today, or the day chosen with "Xem như ngày"). It sits under the title, before the details list, as a `ul.chips` of `.kho-chip` chips, each with a glyph and words (the Chips pattern, no new tokens):
+
+| State | Chip | Tone |
+|---|---|---|
+| In force | "✓ Còn hiệu lực" | success |
+| Not yet in force | "! Chưa có hiệu lực, từ dd/mm/yyyy" (the first day of the law) | warning |
+| Ended | "✕ Hết hiệu lực từ dd/mm/yyyy" (the day after the law's last day, so the last day itself is still "Còn hiệu lực") | brand |
+| Not known (a date the page cannot read) | "! Chưa rõ hiệu lực" | warning |
+
+- The words come from the status the server computed for the day (`x:status`); only when the answer has none are they worked out from `validFrom` and `validThrough`, and the two never disagree at the edges. The green chip is drawn only for a status that was read: while loading, on a read error, or with a date the page cannot read there is no green chip, and an unknown status is never "Còn hiệu lực".
+- A second chip, "! Chưa có người rà" (warning), always sits beside it, since nobody with legal training has read this data. No word "đã thẩm định" appears here.
+- Under the chips, one line in the Secondary size: "Tình trạng tính theo ngày dd/mm/yyyy." (the viewed day, or today), so a reader who chose another day sees which day the chip speaks for. It is not live: the page is read again when the day changes and shows "Đang tải…" meanwhile, never the old day's chip.
+- The details list shows "Có hiệu lực từ" and "Còn hiệu lực đến hết ngày" as dd/mm/yyyy; the raw status word is not listed (the chip says it).
+- **Corresponding article.** When the chip says "Hết hiệu lực" and the crosswalk (the rows `GET /public/evidence` already serves) has a row for this article, a line under the chips says "Điều tương ứng trong Luật Hộ tịch 2026:" followed by links to the new law's articles (`/id/law/...`, each at least 44px high below 1024px, wrapping at 390px). If the crosswalk has no row for the article the line says "Bảng đối chiếu chưa có điều tương ứng." While the crosswalk loads the line says "Đang tìm điều tương ứng…". If the crosswalk could not be read an error block (`.error`, `role="alert"`) says "Không tải được bảng đối chiếu nên chưa hiện được điều tương ứng." with a Secondary button "Thử lại" under it, never an empty line that looks like a good result. The links are plain navigation and are not a live region.
+
 ### Older-user mode
 
 A per-device layout for the three citizen pages (asking, procedures, my cases), switched on by the "Chữ lớn, dễ dùng" button or `?cao-tuoi=1` and off by "Về giao diện thường". Staff and designer pages never use it. It adds no tokens and no contrast pairs: only those of section 9.

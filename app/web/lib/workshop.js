@@ -256,7 +256,7 @@ function isoDay(value) {
 }
 
 // The day after an ISO day, as dd/mm/yyyy, from UTC parts so no time zone moves it; '' when the value is not a real day.
-function dayAfter(value) {
+export function dayAfter(value) {
   const m = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null
   if (!m) return ''
   const last = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))

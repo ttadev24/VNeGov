@@ -666,6 +666,10 @@ div.flow-errors p { margin: 0 0 0.5rem; }
 .graph-node:focus { outline: none; }
 .entity dd { font-weight: 400; white-space: pre-line; }
 .values { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
+.xw-line { margin: 0.75rem 0; }
+@media (max-width: 1023px) {
+  .xw-link { display: inline-flex; align-items: center; min-height: 44px; }
+}
 
 @media (min-width: 720px) {
   .examples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
