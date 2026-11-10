@@ -19,7 +19,9 @@
 // ============================================================================
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { FIRST_DAY, LAST_DAY, formatDay, isValidDay, todayVN } from '../lib/asOf.js'
+import { usePathname } from 'next/navigation'
+import { FIRST_DAY, LAST_DAY, formatDay, isValidDay, todayVN, withoutAsOf } from '../lib/asOf.js'
+import { bannerDay } from '../lib/lawStatus.js'
 import { chooseDay } from '../lib/viewDay.js'
 import { useViewDay } from '../lib/useViewDay.js'
 
@@ -27,6 +29,7 @@ import { useViewDay } from '../lib/useViewDay.js'
 const TYPING_PAUSE_MS = 700
 const RANGE_ERROR = `Ngày không hợp lệ. Chọn ngày từ ${formatDay(FIRST_DAY)} đến ${formatDay(LAST_DAY)}.`
 const sentence = (day) => `Đang xem như ngày ${formatDay(day)}. Dữ liệu và câu trả lời theo ngày này.`
+const linkSentence = (day) => `Đang xem như ngày ${formatDay(day)} (theo đường dẫn). Dữ liệu và câu trả lời theo ngày này.`
 
 function CalendarIcon() {
   return (
@@ -40,6 +43,11 @@ function CalendarIcon() {
 /** The «Xem như ngày» strip and, while another day is viewed, the banner that says so on every page. */
 export default function AsOfControl() {
   const day = useViewDay()
+  const pathname = usePathname()
+  // Read after mount and on each page change: the address is not known when the page is built.
+  const [search, setSearch] = useState('')
+  useEffect(() => setSearch(location.search), [pathname])
+  const banner = bannerDay(pathname, search, day)
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState(null) // what the box holds while typing; null shows the viewed day (or today)
   const [problem, setProblem] = useState('')
@@ -85,6 +93,12 @@ export default function AsOfControl() {
     setSaid('Đã về xem theo ngày hôm nay.')
   }
 
+  // A day from the address is left by leaving that address: the stored day goes too, and the page is read again for today.
+  function leaveLinkDay() {
+    chooseDay(null)
+    location.replace(withoutAsOf(`${location.pathname}${location.search}`))
+  }
+
   // Escape cancels: the typed day is dropped, not taken, and the viewed day stays as it was.
   const cancel = () => {
     clearTimeout(waiting.current)
@@ -112,10 +126,10 @@ export default function AsOfControl() {
           </div>
         )}
       </div>
-      {day && (
+      {banner.day && (
         <div className="asof-banner">
-          <p><CalendarIcon /> {sentence(day)}</p>
-          <button type="button" className="secondary" onClick={() => { backToToday(); toggle.current?.focus() }}>Về hôm nay</button>
+          <p><CalendarIcon /> {banner.fromLink ? linkSentence(banner.day) : sentence(banner.day)}</p>
+          <button type="button" className="secondary" onClick={banner.fromLink ? leaveLinkDay : () => { backToToday(); toggle.current?.focus() }}>Về hôm nay</button>
         </div>
       )}
       <p className="sr-only" role="status">{said}</p>

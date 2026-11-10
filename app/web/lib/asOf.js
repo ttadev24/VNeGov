@@ -47,6 +47,13 @@ export function withAsOf(path, day) {
   return `${base}?${[...kept, `asOf=${day}`].join('&')}`
 }
 
+/** The path without any asOf parameter; the other parameters stay as they were. */
+export function withoutAsOf(path) {
+  const [base, query = ''] = path.split('?')
+  const kept = query.split('&').filter((part) => part && part !== 'asOf' && !part.startsWith('asOf='))
+  return kept.length ? `${base}?${kept.join('&')}` : base
+}
+
 /** The stored day as text, or null when there is none or the storage is missing or blocked (private window, site data off). */
 export function readStored(storage) {
   try {

@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FIRST_DAY, LAST_DAY, STORAGE_KEY, dateRequest, formatDay, isValidDay, readStored, todayVN, viewDay, withAsOf, writeStored } from './asOf.js'
+import { FIRST_DAY, LAST_DAY, STORAGE_KEY, dateRequest, formatDay, isValidDay, readStored, todayVN, viewDay, withAsOf, withoutAsOf, writeStored } from './asOf.js'
 
 // The same values as server/asOf.test.js: the control must accept exactly the days parseAsOf accepts, so a day the control
 // shows is never refused by the server and a day the server refuses is never sent. Change one table, change the other.
@@ -119,4 +119,11 @@ test('dateRequest puts the day in the body of a question, replacing any asOf in 
 
 test('dateRequest leaves a call that asks to be undated alone, and does not pass the flag on to fetch', () => {
   assert.deepEqual(dateRequest('/designer/articles', { undated: true, headers: { A: '1' } }, '2027-03-01'), { path: '/designer/articles', options: { headers: { A: '1' } }, dated: false })
+})
+
+test('withoutAsOf drops every asOf from the address and keeps the rest', () => {
+  assert.equal(withoutAsOf('/id/law/a/dieu-5?asOf=2027-03-01'), '/id/law/a/dieu-5')
+  assert.equal(withoutAsOf('/id/law/a/dieu-5?x=1&asOf=2027-03-01&asOf&y=2'), '/id/law/a/dieu-5?x=1&y=2')
+  assert.equal(withoutAsOf('/id/law/a/dieu-5'), '/id/law/a/dieu-5')
+  assert.equal(withoutAsOf('/id/law/a/dieu-5?asOfX=1'), '/id/law/a/dieu-5?asOfX=1')
 })

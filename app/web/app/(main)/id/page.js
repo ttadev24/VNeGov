@@ -23,7 +23,7 @@ import Link from 'next/link'
 import { linkedGraph } from '../../../lib/api.js'
 import { entityRows } from '../../../lib/helpers.js'
 import { withAsOf } from '../../../lib/asOf.js'
-import { crosswalkLinks, crosswalkView, legalChip, pageDay, replacementLead, statusDay } from '../../../lib/lawStatus.js'
+import { bannerDay, crosswalkLinks, crosswalkView, legalChip, replacementLead, statusDay } from '../../../lib/lawStatus.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { Chip } from '../../../components/SignatureBlock.js'
 
@@ -70,9 +70,10 @@ export default function EntityPage() {
   const [names, setNames] = useState(new Map())
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
-  // A law article is stated for this day (today when null): ?asOf= in the address, else the day of «Xem như ngày».
+  // A law article is stated for this day (today when null): ?asOf= in the address, else the day of «Xem như ngày». The
+  // banner names the same day (bannerDay), so the two never disagree.
   const [search] = useState(() => location.search)
-  const viewing = pageDay(search, useViewDay())
+  const viewing = bannerDay(path, search, useViewDay()).day
   const [crosswalk, setCrosswalk] = useState({ status: 'idle' })
   const [attempt, setAttempt] = useState(0)
   // The server states the status for the day it was asked; the node is only drawn once that answer is the latest (busy covers the wait).

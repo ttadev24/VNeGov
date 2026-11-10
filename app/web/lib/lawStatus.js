@@ -103,6 +103,16 @@ export function pageDay(search, viewing, now = new Date()) {
 }
 
 /**
+ * The day the as-of banner names on `pathname`: on a law page the day it is stated for (pageDay), with `fromLink` when
+ * that day comes from the address rather than the stored day; elsewhere the stored day. `day` null: no banner.
+ */
+export function bannerDay(pathname, search, stored, now = new Date()) {
+  if (typeof pathname !== 'string' || !pathname.startsWith('/id/law/')) return { day: stored, fromLink: false }
+  const day = pageDay(search, stored, now)
+  return { day, fromLink: day !== stored }
+}
+
+/**
  * The articles of the new law that the crosswalk matches to a 2014 article: [{ text, href }], each once, in article order.
  * `rows` are the rows crosswalkRows made; `articleId` is the part of the path after /id/law/ ('luat-ho-tich-2014/dieu-5').
  * Empty for any other law, an annex, or an article with no row that has a new side.

@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { crosswalkLinks, crosswalkView, legalChip, pageDay, replacementLead, statusDay } from './lawStatus.js'
+import { crosswalkLinks, crosswalkView, bannerDay, legalChip, pageDay, replacementLead, statusDay } from './lawStatus.js'
 
 const NOW = new Date('2026-11-10T05:00:00Z') // 10/11/2026 in Vietnam
 const article = (extra = {}) => ({
@@ -166,4 +166,17 @@ test('pageDay: a valid ?asOf= in the address is the day of the page, ahead of th
   assert.equal(pageDay('?asOf=2026-11-10', '2027-03-01', NOW), null)
   for (const bad of ['?asOf=2027-02-30', '?asOf=2050-01-01', '?asOf=', '?asOf=hôm-nay', '', '?other=1']) assert.equal(pageDay(bad, '2026-12-01', NOW), '2026-12-01', bad)
   assert.equal(pageDay(undefined, null, NOW), null)
+})
+
+test('bannerDay: on a law page the banner names the day the page uses, and says when it comes from the address', () => {
+  const law = '/id/law/luat-ho-tich-2014/dieu-5'
+  assert.deepEqual(bannerDay(law, '?asOf=2027-03-01', null, NOW), { day: '2027-03-01', fromLink: true })
+  assert.deepEqual(bannerDay(law, '?asOf=2027-03-01', '2026-12-01', NOW), { day: '2027-03-01', fromLink: true })
+  assert.deepEqual(bannerDay(law, '?asOf=2027-03-01', '2027-03-01', NOW), { day: '2027-03-01', fromLink: false })
+  // Today in the address: the page shows today, so no banner names the stored day.
+  assert.deepEqual(bannerDay(law, '?asOf=2026-11-10', '2027-03-01', NOW), { day: null, fromLink: true })
+  for (const search of ['', '?asOf=2027-02-30', null]) assert.deepEqual(bannerDay(law, search, '2026-12-01', NOW), { day: '2026-12-01', fromLink: false })
+  // Another page does not read ?asOf=: its banner is the stored day.
+  assert.deepEqual(bannerDay('/kho', '?asOf=2027-03-01', '2026-12-01', NOW), { day: '2026-12-01', fromLink: false })
+  assert.deepEqual(bannerDay('/id/area/x', '?asOf=2027-03-01', null, NOW), { day: null, fromLink: false })
 })
