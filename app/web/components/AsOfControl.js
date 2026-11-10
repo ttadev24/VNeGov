@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { FIRST_DAY, LAST_DAY, formatDay, isValidDay, todayVN } from '../lib/asOf.js'
@@ -90,7 +91,7 @@ export default function AsOfControl() {
   return (
     <>
       <div className="notice-strip">
-        <button ref={toggle} type="button" className="asof-toggle" aria-expanded={open} aria-controls="asof-panel" onClick={() => setOpen(!open)}>
+        <button ref={toggle} type="button" className="asof-toggle" aria-expanded={open} aria-controls={open ? 'asof-panel' : undefined} onClick={() => setOpen(!open)}>
           <CalendarIcon /> Xem như ngày
         </button>
         {open && (

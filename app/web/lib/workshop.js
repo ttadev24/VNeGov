@@ -308,6 +308,21 @@ export function lookupLine(lookup) {
   }
 }
 
+const STALE_LOOKUP = 'Kết quả tra mã theo ngày khác; bấm «Tra mã» lại'
+
+/**
+ * The last lookup as the code slot may show it on the day viewed now (`day`, null for today): its line and the citations that
+ * give warnings. A lookup made for another day has citation statuses that are no longer true, so its line is never done and
+ * its citations give no warnings. A lookup that opened an existing procedure says nothing about citations and is left as it is.
+ * Only reads `looked`: the undo record belongs to the draft, not to the day, and stays.
+ */
+export function lookupOnDay(looked, day) {
+  const line = lookupLine(looked.lookup)
+  if (line.open) return { line, citations: [], stale: false }
+  if ((looked.day ?? null) !== day) return { line: { ...line, state: 'warn', tone: 'warn', text: STALE_LOOKUP, missing: [], replaced: [] }, citations: [], stale: true }
+  return { line, citations: Array.isArray(looked.lookup.citations) ? looked.lookup.citations : [], stale: false }
+}
+
 /**
  * Whether a lookup's answer still belongs to the draft on screen now, not the one it was asked from: not when that draft
  * is gone, saved, being read from, or carries another code.

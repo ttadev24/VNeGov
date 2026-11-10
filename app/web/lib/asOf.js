@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 
 export const FIRST_DAY = '2020-01-01'
 export const LAST_DAY = '2040-12-31'

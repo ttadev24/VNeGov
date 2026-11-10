@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { useSyncExternalStore } from 'react'
 import { subscribeDay, viewedDay } from './viewDay.js'
 

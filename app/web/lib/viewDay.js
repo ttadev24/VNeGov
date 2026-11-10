@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { dateRequest, isValidDay, readStored, todayVN, viewDay, writeStored } from './asOf.js'
 
 // The day the person asked to see ("Xem như ngày"); null is today. It lives here, not in a React component, so api.js can

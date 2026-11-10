@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BO_NO_FLOW } from './roles.js'
-import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, certificatePreviewBody, citationWarnings, discardQuestion, draftCheckBody, fieldsAsForm, focusIsFree, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupQuestion, lookupSummary, withCleanCode, withDefaultFlow, withoutLookupQuestion, publishRows, signatureShown, shownTab, tabAfter, wardsText } from './workshop.js'
+import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, certificatePreviewBody, citationWarnings, discardQuestion, draftCheckBody, fieldsAsForm, focusIsFree, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, lookupSummary, withCleanCode, withDefaultFlow, withoutLookupQuestion, publishRows, signatureShown, shownTab, tabAfter, wardsText } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -636,6 +636,44 @@ test('lookupFailure keeps the server sentence and puts plain Vietnamese where th
   assert.equal(lookupFailure(Object.assign(new Error('Lỗi 502'), { status: 502 })), 'Máy chủ đang bận hoặc tạm dừng, thử lại sau ít phút.')
   assert.equal(lookupFailure(Object.assign(new Error('Lỗi 418'), { status: 418 })), 'Chưa tra được mã (lỗi 418).')
   assert.equal(lookupFailure(Object.assign(new Error('  '), { status: 500 })), 'Máy chủ đang bận hoặc tạm dừng, thử lại sau ít phút.')
+})
+
+test('lookupOnDay gives the line and citations as before when the lookup was made for the day viewed', () => {
+  const pending = { id: 'luat-ho-tich/dieu-17', status: 'pending', label: null, replacedBy: null, effectiveFrom: '2027-03-01' }
+  const lookup = lookupOf({ reviewed: true, citations: [lookupOf().citations[0], pending] })
+  for (const day of [null, '2027-03-01']) {
+    const shown = lookupOnDay({ code: '1.000894', lookup, day, undo: null }, day)
+    assert.deepEqual(shown.line, lookupLine(lookup))
+    assert.deepEqual(shown.citations, lookup.citations)
+    assert.equal(shown.stale, false)
+  }
+  const done = lookupOnDay({ lookup: lookupOf({ reviewed: true }), day: null }, null)
+  assert.equal(done.line.state, 'done')
+})
+
+test('lookupOnDay never shows a lookup made for another day as done, and carries none of its citations', () => {
+  const pending = { id: 'luat-ho-tich/dieu-17', status: 'pending', label: null, replacedBy: null, effectiveFrom: '2027-03-01' }
+  const lookup = lookupOf({ reviewed: true, citations: [lookupOf().citations[0], pending] })
+  for (const [made, viewed] of [[null, '2027-03-01'], ['2027-03-01', null], ['2027-03-01', '2027-04-01']]) {
+    const looked = { code: '1.000894', lookup: lookupOf({ reviewed: true }), day: made, undo: { identifier: 'x' }, filled: '{}' }
+    const before = JSON.stringify(looked)
+    const shown = lookupOnDay(looked, viewed)
+    assert.equal(shown.stale, true, `${made} -> ${viewed}`)
+    assert.equal(shown.line.state, 'warn')
+    assert.equal(shown.line.tone, 'warn')
+    assert.equal(shown.line.text, 'Kết quả tra mã theo ngày khác; bấm «Tra mã» lại')
+    assert.deepEqual([shown.line.missing, shown.line.replaced, shown.citations], [[], [], []])
+    assert.equal(JSON.stringify(looked), before, 'the undo record and the rest of the lookup are untouched')
+    assert.deepEqual(citationWarnings(lookupOnDay({ lookup, day: made }, viewed).citations), [])
+  }
+})
+
+test('lookupOnDay leaves a lookup that opened an existing procedure alone: the day does not change that line', () => {
+  const lookup = lookupOf({ reviewed: true, existing: true, status: 'nhap' })
+  const shown = lookupOnDay({ lookup, day: null }, '2027-03-01')
+  assert.equal(shown.stale, false)
+  assert.deepEqual(shown.line, lookupLine(lookup))
+  assert.deepEqual(shown.citations, [])
 })
 
 test('lookupLine is done only for a reviewed national package with every citation in the store', () => {
