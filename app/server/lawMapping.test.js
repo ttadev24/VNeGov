@@ -226,6 +226,8 @@ test('an answer that picks only articles outside the list is asked again once, n
   assert.deepEqual(p.to.map((t) => t.article), [3])
   assert.equal(sent.length, 2)
   assert.match(sent[1].messages[1].content.slice(sent[0].messages[1].content.length), /99/)
+  // Pushing the model to pick from the list when none fits would give a wrong answer with verbatim quotes.
+  assert.match(sent[1].messages[1].content.slice(sent[0].messages[1].content.length), /dieu_moi rỗng/)
 })
 
 test('only over-long quotes are asked again once, then give a line that is not mapped', async () => {

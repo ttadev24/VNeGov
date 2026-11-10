@@ -180,7 +180,7 @@ function validArgs(raw) {
 // The reasons sent back with the second try: fixed text and article numbers only, never the model's own output.
 const RETRY = {
   invalid: 'lời gọi không đúng dạng: cần đúng một lời gọi ghep, mỗi số trong dieu_moi có đúng một đoạn trong trich_moi',
-  outside: (numbers) => `chọn điều ${numbers.join(', ')} không có trong dòng SỐ ĐIỀU ĐƯỢC CHỌN`,
+  outside: (numbers) => `chọn điều ${numbers.join(', ')} không có trong dòng SỐ ĐIỀU ĐƯỢC CHỌN; nếu không điều nào trong dòng đó quy định cùng nội dung thì để dieu_moi rỗng`,
   tooLong: `đoạn trích dài quá ${MAX_QUOTE.toLocaleString('vi-VN')} ký tự, cần câu ngắn nhất nêu quy định`,
 }
 const retryNote = (reason) => `Lần trả lời trước bị từ chối vì ${reason}. Hãy gọi lại công cụ ghep đúng một lần.`
