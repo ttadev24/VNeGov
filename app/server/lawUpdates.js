@@ -35,7 +35,7 @@ const CHANGE_LABEL = {
   gop: 'Gộp',
   'cho-nghi-dinh': 'Chờ nghị định hướng dẫn',
 }
-const NO_TARGET = ['bo', 'cho-nghi-dinh']
+export const NO_TARGET = ['bo', 'cho-nghi-dinh']
 const CLAIMS = /\d{1,3}(\.\d{3})+|\d+ giờ|\d+ (\([^)]*\) )?ngày làm việc|\d+ tháng/g
 const AMOUNT = /^\d{1,3}(\.\d{3})+$/
 
