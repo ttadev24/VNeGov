@@ -30,6 +30,7 @@ import { HttpError } from './forms.js'
 
 const FILE = 'evidence.json'
 const SOURCE = new URL(`../data/evidence/${FILE}`, import.meta.url).pathname
+const DOCS = new URL('../../docs/', import.meta.url).pathname
 const GUIDE = new URL('../../docs/du-lieu-can-xac-minh.md', import.meta.url).pathname
 const laws = readData().laws
 const qtnb = readQtnb()
@@ -248,7 +249,7 @@ test('the legal basis claim names every article the 2.000635 service cites', () 
   for (const id of service.legislation) assert.ok(c.value.includes(id), `legalBasis does not name ${id}`)
 })
 
-test('every verify point has a heading of its own in docs/du-lieu-can-xac-minh.md', { skip: !existsSync(GUIDE) && 'docs/ is outside the Docker build context' }, () => {
+test('every verify point has a heading of its own in docs/du-lieu-can-xac-minh.md', { skip: !existsSync(DOCS) && 'docs/ is outside the Docker build context' }, () => {
   const guide = readFileSync(GUIDE, 'utf8')
   for (const v of real().verify) {
     assert.match(guide, new RegExp(`^#{2,4} \`${v.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\``, 'm'), `no heading for ${v.id}`)

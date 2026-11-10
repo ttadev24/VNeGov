@@ -116,15 +116,23 @@ function claimOf(c, docs) {
   return { id: c.id, subject: c.subject, field: c.field, fieldLabel: FIELDS[c.field] ?? c.field, value: c.value, chip: checkChip(c.check), sources, conflicts, note: c.note }
 }
 
+// A document's title can run to a whole sentence: the heading is its type and number, with the title for the tooltip.
+const KINDS = [['Thông tư', 'TT'], ['Nghị định', 'NĐ'], ['Quyết định', 'QĐ']]
+function groupHeading(subject, doc) {
+  if (PROCEDURE_CODE.test(subject)) return { label: `Thủ tục ${subject}`, title: undefined }
+  if (!doc) return { label: subject, title: undefined }
+  const kind = KINDS.find(([name]) => doc.title.startsWith(name))
+  if (kind && doc.number) return { label: `${kind[1]} ${doc.number}`, title: doc.title }
+  return { label: `${doc.title}${doc.number ? ` ${doc.number}` : ''}`, title: undefined }
+}
+
 function claimGroupsOf(claims, docs) {
   need(Array.isArray(claims), 'claims must be a list')
   const groups = new Map()
   for (const raw of claims) {
     const claim = claimOf(raw, docs)
     if (!groups.has(claim.subject)) {
-      const law = docs.get(claim.subject)
-      const label = PROCEDURE_CODE.test(claim.subject) ? `Thủ tục ${claim.subject}` : law ? `${law.title}${law.number ? ` ${law.number}` : ''}` : claim.subject
-      groups.set(claim.subject, { subject: claim.subject, label, claims: [] })
+      groups.set(claim.subject, { subject: claim.subject, ...groupHeading(claim.subject, docs.get(claim.subject)), claims: [] })
     }
     groups.get(claim.subject).claims.push(claim)
   }

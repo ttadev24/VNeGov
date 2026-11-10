@@ -162,6 +162,11 @@ test('claims are grouped by subject, a procedure by its code and a law by its ti
   const groups = evidenceView(realPayload()).sections.claimGroups
   assert.equal(groups[0].label, 'Thủ tục 2.000635')
   assert.ok(groups.some((g) => g.label.startsWith('Luật Hộ tịch')))
+  const circular = groups.find((g) => g.subject === 'tt-281-2016-btc')
+  assert.equal(circular.label, 'TT 281/2016/TT-BTC')
+  assert.match(circular.title, /^Thông tư quy định mức thu/)
+  assert.equal(groups.find((g) => g.subject === 'luat-ho-tich-2026').title, undefined)
+  assert.equal(groups[0].title, undefined)
   assert.equal(new Set(groups.map((g) => g.subject)).size, groups.length)
 })
 

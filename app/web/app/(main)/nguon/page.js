@@ -82,7 +82,7 @@ function External({ doc, children }) {
 function Section({ id, title, lead, view, retry, first, children }) {
   return (
     <section id={id} className="nguon-section" aria-labelledby={`h-${id}`}>
-      <h3 id={`h-${id}`}>{title}</h3>
+      <h3 id={`h-${id}`} tabIndex={first ? -1 : undefined}>{title}</h3>
       <p className="lead">{lead}</p>
       {view.status === 'ready' && children(view.sections)}
       {view.status === 'loading' && <p className="status">Đang tải…</p>}
@@ -90,7 +90,7 @@ function Section({ id, title, lead, view, retry, first, children }) {
       {view.status === 'error' && (
         <>
           <p className="error">{FAILED}</p>
-          {first && <button type="button" className="secondary" onClick={retry}>Thử lại</button>}
+          {first && <button type="button" className="secondary" onClick={() => { document.getElementById(`h-${id}`).focus(); retry() }}>Thử lại</button>}
         </>
       )}
     </section>
@@ -142,7 +142,7 @@ function Claim({ c }) {
 function Evidence({ groups }) {
   return groups.map((g) => (
     <div key={g.subject}>
-      <h4>{g.label}</h4>
+      <h4 title={g.title}>{g.label}</h4>
       <ul className="nguon-list">{g.claims.map((c) => <Claim key={c.id} c={c} />)}</ul>
     </div>
   ))
@@ -262,7 +262,7 @@ function Comparison({ rows }) {
                 <td>
                   {r.restructure
                     ? <ul className="chips nguon-chips"><Chip tone={r.restructure.tone} mark={toneMark(r.restructure.tone)}>{r.restructure.label}</Chip></ul>
-                    : <span className="nguon-text">{r.found ? 'Văn bản không ghi' : 'Chưa có số liệu'}</span>}
+                    : !r.found && <span className="nguon-text">Chưa có số liệu</span>}
                 </td>
                 <td>{r.found ? r.stepCount : <span className="nguon-text">Chưa có số liệu</span>}</td>
                 <td>{r.found ? <Total total={r.total} /> : <span className="nguon-text">Chưa có số liệu</span>}</td>
