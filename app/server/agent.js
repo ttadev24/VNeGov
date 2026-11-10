@@ -23,15 +23,18 @@ import { enqueue } from './llmQueue.js'
 const LLM_URL = process.env.LLM_URL ?? 'http://ollama:11434/v1'
 const MODEL = process.env.LLM_MODEL ?? 'qwen3:4b-instruct'
 
-/** Every LLM call waits its turn in the shared queue (see llmQueue.js). */
-export const chat = (messages, tools) => enqueue(() => post(messages, tools))
+/**
+ * Every LLM call waits its turn in the shared queue (see llmQueue.js). options.temperature (default 0.2) and options.seed
+ * are sent; other options are not.
+ */
+export const chat = (messages, tools, options) => enqueue(() => post(messages, tools, options))
 
-async function post(messages, tools) {
+async function post(messages, tools, { temperature = 0.2, seed } = {}) {
   const res = await fetch(`${LLM_URL}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     // Optional, e.g. LLM_REASONING_EFFORT=none turns thinking off for reasoning models such as qwen3:8b; read per call.
-    body: JSON.stringify({ model: MODEL, messages, tools, temperature: 0.2, reasoning_effort: process.env.LLM_REASONING_EFFORT || undefined }),
+    body: JSON.stringify({ model: MODEL, messages, tools, temperature, seed, reasoning_effort: process.env.LLM_REASONING_EFFORT || undefined }),
     signal: AbortSignal.timeout(60_000),
   })
   if (!res.ok) throw new Error(`LLM HTTP ${res.status}`)
