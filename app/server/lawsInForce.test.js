@@ -21,10 +21,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { readData } from './seed.js'
 import { todayVN, inForce } from './lawTime.js'
 
-const DATA = new URL('../data/', import.meta.url).pathname
+const DATA = fileURLToPath(new URL('../data/', import.meta.url))
 const data = readData()
 const law = data.laws.find((l) => l.slug === 'luat-ho-tich-2026')
 const article = (n) => law.articles.find((a) => a.number === n)
