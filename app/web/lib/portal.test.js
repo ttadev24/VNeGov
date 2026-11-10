@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { JOURNEY_KEY, appFigures, catalogPackages, journeyPlayed, journeyStations, markJourneyPlayed, newestPackages, statusView } from './portal.js'
+import { JOURNEY_KEY, appFigures, lawNote, catalogPackages, journeyPlayed, journeyStations, markJourneyPlayed, newestPackages, statusView } from './portal.js'
 
 // One dataset as app/server/ld.js writes it into /packages/catalog.jsonld.
 const dataset = (code, effectiveFrom, extra = {}) => ({
@@ -96,4 +96,17 @@ test('the journey plays once per session, and blocked storage never throws', () 
   const broken = { getItem() { throw new Error('blocked') }, setItem() { throw new Error('blocked') } }
   assert.equal(journeyPlayed(broken), false)
   assert.doesNotThrow(() => markJourneyPlayed(broken))
+})
+
+test('the law note names the nearest law update that takes effect after the day viewed, and nothing else', () => {
+  const rows = [
+    { to_law: 'luat-ho-tich-2026', effective_from: '2027-01-01' },
+    { to_law: 'nd-120-2026', effective_from: '2026-12-01' },
+    { to_law: 'luat-cu', effective_from: '2026-01-01' },
+  ]
+  assert.equal(lawNote(rows, '2026-11-10'), '2 bản cập nhật luật có hiệu lực sau ngày đang xem, sớm nhất từ 01/12/2026.')
+  assert.equal(lawNote(rows, '2026-12-15'), '1 bản cập nhật luật có hiệu lực sau ngày đang xem, sớm nhất từ 01/01/2027.')
+  assert.equal(lawNote(rows, '2027-02-01'), null)
+  assert.equal(lawNote(null, '2026-11-10'), null)
+  assert.equal(lawNote([{ to_law: 'x' }], '2026-11-10'), null)
 })

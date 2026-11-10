@@ -21,6 +21,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ChatCircleText, FilePlus } from '@phosphor-icons/react'
+import Apps from '../../components/portal/Apps.js'
 import Journey from '../../components/portal/Journey.js'
 import { publicApi } from '../../lib/api.js'
 import { todayVN } from '../../lib/asOf.js'
@@ -65,6 +66,7 @@ export default function PortalPage() {
           })}
         />
       ) : <div className="card journey-skeleton" aria-busy="true" aria-label="Đang đọc hành trình của gói mới nhất" />}
+      {data && <Apps services={data.services} packages={packages} day={day} />}
     </div>
   )
 }

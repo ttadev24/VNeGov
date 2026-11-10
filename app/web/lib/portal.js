@@ -87,6 +87,14 @@ export function appFigures({ services, packages, evidence }) {
   return out
 }
 
+/** The warning note of the Cập nhật luật tile for a Sở or Bộ account (D40): law updates in force only after `day`. */
+export function lawNote(rows, day) {
+  if (!Array.isArray(rows)) return null
+  const later = rows.map((r) => r?.effective_from).filter((d) => isText(d) && d > day).sort()
+  if (!later.length) return null
+  return `${later.length} bản cập nhật luật có hiệu lực sau ngày đang xem, sớm nhất từ ${formatDay(later[0])}.`
+}
+
 /** /public/status for the portal: null when unreadable; federation unread (null) is not federation off (empty). */
 export function statusView(status) {
   if (!Array.isArray(status?.services)) return null
