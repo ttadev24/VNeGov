@@ -31,11 +31,11 @@ export default function MobileSheet({ groups, path }) {
         <button type="button" className="icon-btn menu-btn" aria-label="Mở menu"><List aria-hidden="true" /></button>
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="sheet-overlay" />
-        <Dialog.Content className="sheet" aria-describedby={undefined}>
+        <Dialog.Overlay className="nav-sheet-overlay" />
+        <Dialog.Content className="nav-sheet" aria-describedby={undefined}>
           <Dialog.Title className="visually-hidden">Điều hướng</Dialog.Title>
           <Dialog.Close asChild>
-            <button type="button" className="icon-btn sheet-close" aria-label="Đóng menu"><X aria-hidden="true" /></button>
+            <button type="button" className="icon-btn nav-sheet-close" aria-label="Đóng menu"><X aria-hidden="true" /></button>
           </Dialog.Close>
           <Sidebar groups={groups} path={path} onNavigate={() => setOpen(false)} />
         </Dialog.Content>

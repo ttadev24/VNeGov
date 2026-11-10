@@ -86,7 +86,7 @@ export default function NavSearch({ pages }) {
             <ul id="nav-search-list" role="listbox" aria-label="Kết quả tìm">
               {results.map((r, i) => (
                 <li key={r.href} id={`nav-search-${i}`} role="option" aria-selected={i === active} onClick={() => go(r)} onMouseEnter={() => setActive(i)}>
-                  {r.code && <span className="mono">{r.code}</span>}<span>{r.label}</span>
+                  {r.code && <span className="nav-search-code">{r.code}</span>}<span>{r.label}</span>
                 </li>
               ))}
             </ul>

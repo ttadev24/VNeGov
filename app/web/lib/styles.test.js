@@ -103,3 +103,25 @@ test('every stylesheet of web/app closes its comments and braces', () => {
     assert.ok(balanced(read(`../app/${file}`)), file)
   }
 })
+
+// components and screens come after legacy, so a new rule on a class an old screen still uses wins over it whatever its
+// specificity. Until a screen is redone, new styles use their own names; the shell only re-places three old bars on purpose.
+const SHELL_OVERRIDES = new Set(['.elderly', '.elderly-switch', '.support-bar'])
+const selectors = (css) => new Set([...strip(css).matchAll(/[.#][a-zA-Z][\w-]*/g)].map((m) => m[0]))
+
+test('new stylesheets style no class or id that legacy.css styles, except the shell overrides', () => {
+  const old = selectors(legacy)
+  for (const file of ['components.css', 'shell.css']) {
+    const css = strip(read(`../app/${file}`)).replace(/#app:has\(> \.shell\)/g, '')
+    const clash = [...selectors(css)].filter((s) => old.has(s) && !SHELL_OVERRIDES.has(s) && !/^\.(css|md|com|org|apache)$/.test(s))
+    assert.deepEqual(clash, [], file)
+  }
+})
+
+// The web client is built into static files; its libraries are build-time only, so `npm prune --omit=dev` keeps them out of the image.
+test('the web-only libraries are devDependencies', () => {
+  const { dependencies = {}, devDependencies = {} } = JSON.parse(pkg)
+  for (const name of ['radix-ui', '@phosphor-icons/react', '@fontsource/jetbrains-mono', '@fontsource/be-vietnam-pro', 'next', 'react']) {
+    assert.ok(name in devDependencies && !(name in dependencies), name)
+  }
+})
