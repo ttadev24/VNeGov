@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readData } from './seed.js'
@@ -248,7 +248,7 @@ test('the legal basis claim names every article the 2.000635 service cites', () 
   for (const id of service.legislation) assert.ok(c.value.includes(id), `legalBasis does not name ${id}`)
 })
 
-test('every verify point has a heading of its own in docs/du-lieu-can-xac-minh.md', () => {
+test('every verify point has a heading of its own in docs/du-lieu-can-xac-minh.md', { skip: !existsSync(GUIDE) && 'docs/ is outside the Docker build context' }, () => {
   const guide = readFileSync(GUIDE, 'utf8')
   for (const v of real().verify) {
     assert.match(guide, new RegExp(`^#{2,4} \`${v.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\``, 'm'), `no heading for ${v.id}`)
