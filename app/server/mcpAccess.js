@@ -119,9 +119,10 @@ export function createMcpAdmin({ secret, fetch = globalThis.fetch, keycloak = pr
     group: GROUP,
     // Capped at 500 accounts (the Keycloak `max` below); a longer list needs paging here and in the screen.
     async list() {
-      const gid = await group()
-      const users = await (await call('GET', '/users?q=mcp_account:true&max=500&briefRepresentation=false')).json()
-      const members = await (await call('GET', `/groups/${enc(gid)}/members?briefRepresentation=false&max=500`)).json()
+      const [users, members] = await Promise.all([
+        call('GET', '/users?q=mcp_account:true&max=500&briefRepresentation=false').then((r) => r.json()),
+        group().then((gid) => call('GET', `/groups/${enc(gid)}/members?max=500`)).then((r) => r.json()),
+      ])
       const inGroup = new Set(members.map((m) => m.id))
       return users.map((u) => itemOf(u, inGroup.has(u.id)))
     },
@@ -159,9 +160,8 @@ export function createMcpAdmin({ secret, fetch = globalThis.fetch, keycloak = pr
     async revoke(id) {
       const user = await account(id)
       await call('DELETE', `/users/${enc(id)}/groups/${enc(await group())}`, { ok: [404] })
-      for (const { clientId } of await (await call('GET', `/users/${enc(id)}/consents`)).json()) {
-        await call('DELETE', `/users/${enc(id)}/consents/${enc(clientId)}`, { ok: [404] })
-      }
+      const consents = await (await call('GET', `/users/${enc(id)}/consents`)).json()
+      await Promise.all(consents.map(({ clientId }) => call('DELETE', `/users/${enc(id)}/consents/${enc(clientId)}`, { ok: [404] })))
       await call('POST', `/users/${enc(id)}/logout`)
       return itemOf(user, false)
     },
