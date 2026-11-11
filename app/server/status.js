@@ -78,6 +78,7 @@ export function createStatus({ probes, sources, off = new Set(), timeoutMs = 200
   let cached = null
   let at = -Infinity
   let running = null
+  const single = new Map()
 
   async function service({ id, name }) {
     if (off.has(id)) return { id, name, state: 'off' }
@@ -110,6 +111,15 @@ export function createStatus({ probes, sources, off = new Set(), timeoutMs = 200
       // Callers that arrive while a check runs share it, so a busy hall never multiplies the probes.
       running ??= check().then((result) => { cached = result; at = now(); return result }).finally(() => { running = null })
       return running
+    },
+    // One service on its own, for a screen that needs only that one: the same timeout, cached as long as read().
+    readOne(id) {
+      const hit = single.get(id)
+      if (hit && (hit.at === null || now() - hit.at < ttlMs)) return hit.result
+      const entry = { at: null, result: service(SERVICES.find((s) => s.id === id)) }
+      entry.result.then(() => { entry.at = now() })
+      single.set(id, entry)
+      return entry.result
     },
   }
 }

@@ -120,3 +120,22 @@ test('test_mcp_probes_healthz_when_enabled', async () => {
   assert.equal(await make({ MCP_URL: 'http://m:9' }).mcp(), true)
   assert.equal(seen[1].url, 'http://m:9/healthz')
 })
+
+test('readOne probes only the named service, within the timeout, and keeps the answer for the cache time', async () => {
+  let at = 0
+  const probed = []
+  const probes = Object.fromEntries(SERVICES.map(({ id }) => [id, async () => { probed.push(id); return true }]))
+  probes.mcp = async () => { probed.push('mcp'); return new Promise(() => {}) }
+  const status = createStatus({ probes, sources: noSources, now: () => at, timeoutMs: 20, ttlMs: 30_000 })
+  assert.deepEqual(await status.readOne('mcp'), { id: 'mcp', name: 'Cổng MCP cho AI ngoài', state: 'down' })
+  assert.deepEqual(probed, ['mcp'])
+  at = 29_000
+  await status.readOne('mcp')
+  assert.deepEqual(probed, ['mcp'])
+  at = 31_000
+  await status.readOne('mcp')
+  assert.deepEqual(probed, ['mcp', 'mcp'])
+  const off = createStatus({ probes, sources: noSources, off: new Set(['mcp']) })
+  assert.equal((await off.readOne('mcp')).state, 'off')
+  assert.deepEqual(probed, ['mcp', 'mcp'])
+})

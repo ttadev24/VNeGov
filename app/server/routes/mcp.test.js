@@ -65,7 +65,7 @@ async function start(t, { roles = ['designer'], admin = fakeAdmin(), events = fa
     mcpEvents: events,
     mcpEnabled: () => enabled,
     mcpGate: gate ?? ((fn) => fn()),
-    status: status ?? { read: async () => ({ services: [{ id: 'mcp', state: enabled ? 'up' : 'off' }] }) },
+    status: status ?? { readOne: async (id) => ({ id, state: enabled ? 'up' : 'off' }) },
     chat: async (messages) => { asked.push(messages); return {} },
     ...answerOpts,
   })
@@ -83,7 +83,7 @@ test('GET /api/mcp/status reports enabled, running and the client; off means run
   assert.equal(body.clientId, 'mcp-claude')
   const off = await start(t, { enabled: false })
   assert.deepEqual({ ...(await off.api('GET', '/api/mcp/status')).json(), publicUrl: null }, { enabled: false, running: null, publicUrl: null, clientId: 'mcp-claude' })
-  const down = await start(t, { status: { read: async () => ({ services: [{ id: 'mcp', state: 'down' }] }) } })
+  const down = await start(t, { status: { readOne: async (id) => ({ id, state: 'down' }) } })
   assert.equal((await down.api('GET', '/api/mcp/status')).json().running, false)
 })
 

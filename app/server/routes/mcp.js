@@ -61,7 +61,10 @@ export function validateEvent(body) {
  */
 export default async function mcpRoutes(app, { mcpEvents, verifyClient, answerQuestion, mcpGate, status, mcpEnabled = () => mcpOn() }) {
   const needEnabled = () => { if (!mcpEnabled()) throw new HttpError(409, NOT_ENABLED) }
-  const admin = () => app.mcpAdmin ?? (() => { throw new HttpError(503, NO_ADMIN) })()
+  const admin = () => {
+    if (!app.mcpAdmin) throw new HttpError(503, NO_ADMIN)
+    return app.mcpAdmin
+  }
   // The change is already made in Keycloak when this runs, so a lost log line is reported, not turned into a failed request.
   const note = async (req, event) => {
     try {
@@ -75,20 +78,22 @@ export default async function mcpRoutes(app, { mcpEvents, verifyClient, answerQu
   app.get('/api/mcp/status', designerAny, async (_req, reply) => {
     reply.header('Cache-Control', 'no-store')
     const enabled = mcpEnabled()
-    const state = enabled ? (await status.read()).services.find((s) => s.id === 'mcp')?.state : 'off'
+    const state = enabled ? (await status.readOne('mcp')).state : 'off'
     return { enabled, running: state === 'up' ? true : state === 'down' ? false : null, publicUrl: process.env.MCP_PUBLIC_URL || null, clientId: CONNECTOR_CLIENT }
   })
 
   app.get('/api/mcp/access', designerAny, async (req, reply) => {
     reply.header('Cache-Control', 'no-store')
     if (!mcpEnabled()) return { items: [] }
-    const accounts = await admin().list()
-    let counts = {}
-    try {
-      counts = await mcpEvents.counts24h()
-    } catch (err) {
-      req.log.warn({ err, detail: err.detail }, 'could not count MCP calls; the list shows none')
+    const counted = async () => {
+      try {
+        return await mcpEvents.counts24h()
+      } catch (err) {
+        req.log.warn({ err, detail: err.detail }, 'could not count MCP calls; the list shows none')
+        return {}
+      }
     }
+    const [accounts, counts] = await Promise.all([admin().list(), counted()])
     // Fields are listed one by one: whatever the admin returns, a password never reaches a list.
     return {
       items: accounts.map((a) => ({
@@ -108,13 +113,13 @@ export default async function mcpRoutes(app, { mcpEvents, verifyClient, answerQu
     return { id: made.id, username: made.username, tempPassword: made.tempPassword }
   })
 
-  for (const [action, kind] of [['grant', 'grant'], ['revoke', 'revoke']]) {
+  for (const action of ['grant', 'revoke']) {
     app.post(`/api/mcp/access/:id/${action}`, designerOnly, async (req, reply) => {
       reply.header('Cache-Control', 'no-store')
       needEnabled()
       validId(req.params.id)
       const item = await admin()[action](req.params.id)
-      await note(req, { kind, username: item.username })
+      await note(req, { kind: action, username: item.username })
       return item
     })
   }
