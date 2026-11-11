@@ -30,6 +30,7 @@ flowchart TB
     CB["Cán bộ phường (Một cửa, Công chức, Lãnh đạo)"]
     QT["Quản trị nghiệp vụ"]
     TP["Bên nhận giấy (quét QR, không đăng nhập)"]
+    AI["AI của đơn vị ngoài (Claude, ChatGPT)"]
   end
   subgraph T2["Tầng 2: trợ lý thủ tục một cửa (app/)"]
     WEB["Web Next.js (trang tĩnh) + keycloak-js"]
@@ -42,6 +43,7 @@ flowchart TB
     SQL["app/sql: areas, laws, services, chunks (pgvector),<br/>requests, documents, document_events,<br/>packages, installations, package_events"]
     TPL["toBpmn: sinh BPMN từ luồng thủ tục"]
     PKG["Kho gói: packageStore, sources<br/>/kho, /packages/catalog.jsonld"]
+    MCP["mcp: FastMCP :3100, sáu công cụ chỉ đọc<br/>(tuỳ chọn, compose.mcp.yml)"]
   end
   subgraph T1["Tầng 1: nền tảng lõi (headless)"]
     KC["Keycloak: định danh, SSO"]
@@ -74,20 +76,31 @@ flowchart TB
   PKG -->|"tệp gói"| S3
   PKG -. "danh mục và gói của nguồn khác" .-> OTHER["Instance khác, Nguồn quốc gia"]
   SQL --> PG
+  AI -->|"/mcp + Bearer (OAuth, PKCE)"| GW
+  AI -->|"đăng nhập"| KC
+  GW -->|"/mcp, /.well-known/…"| MCP
+  MCP -->|"introspection (token vnegov-mcp)"| KC
+  MCP -->|"/public/*, /id/*, /internal/mcp/* (token vnegov-mcp)"| BFF
 ```
 
 ## Luồng token
 
-Chỉ có hai loại danh tính cầm token: người dùng và dịch vụ nền tảng `vnegov-bff`.
+Danh tính cầm token: người dùng, dịch vụ nền tảng `vnegov-bff`, và khi MCP bật (`compose.mcp.yml`, [ADR 0021](adr/0021-mcp-cam-rut.md)) thêm dịch vụ `vnegov-mcp` và tài khoản MCP của đơn vị ngoài.
 
 | Danh tính | Lấy token thế nào | Gọi được gì | Ai chặn |
 |---|---|---|---|
 | Người dùng (`citizen`, `mot-cua`, `cong-chuc`, `lanh-dao`, `designer`, `designer-bo`) | Đăng nhập Keycloak, client `vnegov-web` (PKCE). Token có claim `role = app_user`; ba vai của phường có thêm claim `ward_code` | `/data/*` (PostgREST) với row-level security: người dân chỉ thấy hồ sơ của mình (`api.requests.owner`), chỉ đọc được thủ tục `xuat-ban`. Không gọi được `/workflow*` | APISIX: `/workflow*` từ chối token có `azp` khác `vnegov-bff` (403) |
 | `vnegov-bff` | Client credentials, client `vnegov-bff`. Token có claim `role = app_service` | `/workflow/*`, `/workflow-jobs/*`, và `/data/*` với vai trò `app_service` (seed dữ liệu, embedding, ghi sổ, trình thiết kế) | Chỉ BFF và các script `scripts/*.sh` giữ `BFF_CLIENT_SECRET` |
+| `vnegov-mcp` (chỉ khi MCP bật) | Client credentials, client `vnegov-mcp` (chỉ service account, không vai nào, `fullScopeAllowed=false`) | Introspection token MCP ở Keycloak; `POST /internal/mcp/events` (ghi một dòng nhật ký) và `POST /internal/mcp/ask` (trả lời như `/public/ask`, qua cổng LLM riêng của MCP) | BFF: `/internal/mcp/*` kiểm chữ ký bằng JWKS, issuer và `azp = vnegov-mcp` (401 nếu token sai, 403 nếu `azp` khác). Chỉ dịch vụ `mcp` giữ `MCP_CLIENT_SECRET` |
+| Tài khoản MCP (vai `mcp-khach`, chỉ khi MCP bật) | Đăng nhập Keycloak qua client MCP của đơn vị: `mcp-claude` (mã uỷ quyền + PKCE S256, bí mật `MCP_CONNECTOR_SECRET`) hoặc client tự đăng ký khi `MCP_ALLOW_DCR=true`; scope `mcp` đặt `aud` = `MCP_PUBLIC_URL`. Vai đi theo nhóm `mcp-khach`, do cán bộ Sở cấp ở `/truy-cap-mcp` | Chỉ `/mcp`: sáu công cụ chỉ đọc trên dữ liệu công khai. Token không mang claim `role` của PostgREST (client MCP không có mapper `postgrest-role`) | Dịch vụ `mcp`: kiểm JWT (JWKS, `iss`, `aud`, `exp`), rồi introspection (nhớ 5 giây) và vai `mcp-khach`, scope `mcp` trong kết quả introspection; thiếu vai 403, token hết hiệu lực 401. Thu hồi = rời nhóm, xoá chấp thuận, đăng xuất |
 | Không đăng nhập | Không có token | `POST /public/ask` (10 câu/phút/IP), `GET /public/transcribe/live` (WebSocket, nhận giọng nói trực tiếp, 10 kết nối/phút/IP), `POST /public/transcribe` (nhận một tệp WAV, 10 lần/phút/IP), `GET /public/voice`, `GET /public/services`, `/public/areas`, `/id/*`, `/id/graph.jsonld`, `GET /v/{mã}` và `/public/verify/{mã}` (30 lần/phút). BFF tự gọi Tầng 1 bằng token `vnegov-bff` | BFF: chỉ trả dữ liệu công khai; trang kiểm chứng chỉ lộ họ tên viết tắt |
 
 PostgREST đăng nhập bằng role `authenticator` rồi chuyển sang role ghi trong claim `role` của token (`anon`, `app_user`, `app_service`). Claim này do mapper `postgrest-role` của từng client Keycloak đặt.
 Flowable chỉ biết một tài khoản quản trị, nên BFF kiểm tra quyền trên từng task (`allowedTask` trong `app/server/routes/tasks.js`): một task của bước nào trong luồng của hồ sơ (mã bước là khoá task), kể cả `xac-minh`, chỉ cho người có đúng vai của bước (nhóm ứng viên `candidateGroups` của task) và có `ward_code` bằng biến quy trình `wardCode` (do BFF đặt lúc nộp, không lấy từ cột `api.requests.ward_code` mà người dân ghi được); task `supplement` chỉ cho người nộp.
+
+**MCP cắm-rút** ([ADR 0021](adr/0021-mcp-cam-rut.md), [hướng dẫn](guides/mcp-ket-noi.md)). APISIX chỉ là cổng biên cho `/mcp`, `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server/*` và `/.well-known/openid-configuration/*` (giới hạn theo địa chỉ, thân tối đa 64 KB, chuyển nguyên `Authorization` và `Host`); không dùng `openid-connect` cho tuyến này, dịch vụ `mcp` là nơi duy nhất quyết định token hợp lệ. `mcp` gọi năm tuyến công khai của BFF không kèm token và không kèm `X-Forwarded-For`, còn `hoi_tro_ly` đi `POST /internal/mcp/ask` bằng token `vnegov-mcp`. BFF quản lý tài khoản MCP bằng client `vnegov-guest` (`/api/mcp/*`: Sở ghi, Bộ đọc) và ghi nhật ký vào `api.mcp_events` (không có cột nội dung). Tắt MCP thì APISIX trả 503 cho `/mcp` (504 trong tối đa khoảng 12 giây ngay sau khi container dừng), mọi tuyến khác không đổi.
+
+Trên GX10, Traefik (ngoài kho mã) có một router bắt-hết đưa mọi đường của tên miền vào BFF, nên `/internal/mcp/*` cũng ra được Internet: chốt duy nhất của hai tuyến này là BFF kiểm `azp = vnegov-mcp`. `/mcp` cần một router Traefik riêng tới APISIX (đoạn mẫu trong hướng dẫn); không đường nào khác của APISIX được mở ra.
 
 ## Luồng một câu hỏi
 
@@ -358,5 +371,6 @@ URL trong mã QR và gốc URI dữ liệu liên kết lấy từ `PUBLIC_URL` (
 | [0018](adr/0018-doc-tai-lieu.md) | Đọc tài liệu thủ tục (PDF, Word) bằng pdfjs-dist, mammoth và API gốc của Ollama |
 | [0019](adr/0019-yeu-cau-phat-hanh-co-chu-ky.md) | Yêu cầu phát hành có chữ ký của instance tới Nguồn quốc gia |
 | [0020](adr/0020-giao-dien-moi.md) | Giao diện mới bằng CSS thuần theo lớp, Radix và Phosphor; bỏ Fraunces |
+| [0021](adr/0021-mcp-cam-rut.md) | Cổng MCP cắm-rút bằng FastMCP Python: máy chủ tài nguyên OAuth, quyền theo tài khoản, thu hồi trong vài giây |
 
 ADR 0001, 0003, 0005 và 0006 viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; quyết định công nghệ vẫn giữ, ví dụ trong đó là của bài toán cũ.
