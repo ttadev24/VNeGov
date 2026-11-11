@@ -98,6 +98,18 @@ echo 'MCP_ALLOW_DCR=true' >> .env
 
 Script in ba dòng: chỉ nhận địa chỉ quay về ở `chatgpt.com`, `claude.ai`, `claude.com`; client tự đăng ký chỉ xin được scope `mcp`; tối đa 50 client. Người dùng thấy màn chấp thuận của Keycloak ở lần đăng nhập đầu. Đóng lại: đổi dòng đó thành `MCP_ALLOW_DCR=false` rồi chạy lại `./scripts/upgrade-mcp.sh` (in `keycloak: anonymous registration trusts no host again`).
 
+Đóng đăng ký không xoá các client đã tự đăng ký: chúng vẫn đăng nhập được cho tới khi bị xoá. Liệt kê các client có địa chỉ quay về ở `chatgpt.com`, `claude.ai`, `claude.com` (trừ `mcp-claude`), xem lại danh sách, rồi xoá từng client theo `id` (thay `<id>`):
+
+```bash
+set -a; . ./.env; set +a
+docker compose exec -T -e KEYCLOAK_ADMIN_PASSWORD keycloak sh -c '/opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 --realm master --user admin --password "$KEYCLOAK_ADMIN_PASSWORD" >/dev/null'
+docker compose exec -T keycloak /opt/keycloak/bin/kcadm.sh get clients -r vnegov --fields id,clientId,redirectUris |
+  jq -r '.[] | select(.clientId != "mcp-claude") | select(any(.redirectUris[]?; test("^https://(chatgpt\\.com|claude\\.ai|claude\\.com)/"))) | "\(.id) \(.clientId)"'
+docker compose exec -T keycloak /opt/keycloak/bin/kcadm.sh delete clients/<id> -r vnegov
+```
+
+Các lệnh trên dựng theo cách `scripts/upgrade-mcp.sh` gọi `kcadm.sh`; bộ lọc `jq` đã thử trên dữ liệu mẫu, còn các lệnh `kcadm.sh` **chưa chạy** trên một stack nào.
+
 Giới hạn đã biết: Keycloak 26.0.8 không hỗ trợ Client ID Metadata Document, và tài liệu MCP của Keycloak ghi ChatGPT không dùng được Keycloak theo mặc định. Đăng ký động đã chạy với một client viết bằng script (địa chỉ quay về `chatgpt.com`: 201, địa chỉ lạ: 403), nhưng **chưa thử với ChatGPT thật**. Client tự đăng ký cũng xin được các scope tuỳ chọn khác của realm (như `phone`); chúng chỉ chứa thông tin của chính người đăng nhập và không thêm vai nào.
 
 ## 6. Tắt MCP
