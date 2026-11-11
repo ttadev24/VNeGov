@@ -30,13 +30,18 @@ export const SERVICES = [
   { id: 'assistant', name: 'Trợ lý AI' },
   { id: 'asr', name: 'Nhận giọng nói' },
   { id: 'tts', name: 'Đọc to' },
+  { id: 'mcp', name: 'Cổng MCP cho AI ngoài' },
 ]
+
+/** compose.mcp.yml turns the MCP plug-in on; anything but the exact string "true" leaves it off. */
+export const mcpOn = (env = process.env) => env.MCP_ENABLED === 'true'
 
 /** The optional services this instance runs without, set by compose.no-llm.yml and compose.no-voice.yml. */
 export function offFromEnv(env = process.env) {
   const off = new Set()
   if (env.LLM_ENABLED === 'false') off.add('assistant')
   if (env.VOICE_ENABLED === 'false') ['asr', 'tts'].forEach((id) => off.add(id))
+  if (!mcpOn(env)) off.add('mcp')
   return off
 }
 
@@ -55,6 +60,7 @@ export function defaultProbes({ gw, bffToken, asr, tts, fetch = globalThis.fetch
     assistant: () => answers(`${LLM_URL}/models`),
     asr: () => asr.available(),
     tts: () => tts.available(),
+    mcp: () => answers(`${env.MCP_URL ?? 'http://mcp:3100'}/healthz`),
   }
 }
 
@@ -72,6 +78,7 @@ export function createStatus({ probes, sources, off = new Set(), timeoutMs = 200
   let cached = null
   let at = -Infinity
   let running = null
+  const single = new Map()
 
   async function service({ id, name }) {
     if (off.has(id)) return { id, name, state: 'off' }
@@ -104,6 +111,15 @@ export function createStatus({ probes, sources, off = new Set(), timeoutMs = 200
       // Callers that arrive while a check runs share it, so a busy hall never multiplies the probes.
       running ??= check().then((result) => { cached = result; at = now(); return result }).finally(() => { running = null })
       return running
+    },
+    // One service on its own, for a screen that needs only that one: the same timeout, cached as long as read().
+    readOne(id) {
+      const hit = single.get(id)
+      if (hit && (hit.at === null || now() - hit.at < ttlMs)) return hit.result
+      const entry = { at: null, result: service(SERVICES.find((s) => s.id === id)) }
+      entry.result.then(() => { entry.at = now() })
+      single.set(id, entry)
+      return entry.result
     },
   }
 }

@@ -24,7 +24,7 @@ import { HttpError } from '../forms.js'
 import { BO_ONLY, BO_READ_ONLY, boOnly, designerAny, designerOnly } from '../designer.js'
 
 const NO_ROLE = 'Chỉ người thiết kế thủ tục được dùng chức năng này'
-const GUARDED = ['/api/designer', '/api/packages', '/api/sources', '/api/publishers', '/api/law-impact', '/api/law-updates']
+const GUARDED = ['/api/designer', '/api/packages', '/api/sources', '/api/publishers', '/api/law-impact', '/api/law-updates', '/api/mcp/']
 
 // The first row of the table in docs/design/2026-11-10-xuong-ban-do-design.md, section 5.
 const READ_ROUTES = [
@@ -45,6 +45,9 @@ const READ_ROUTES = [
   'GET /api/law-impact',
   'GET /api/law-updates',
   'GET /api/law-updates/:id',
+  'GET /api/mcp/status',
+  'GET /api/mcp/access',
+  'GET /api/mcp/events',
 ]
 
 // The only routes the Bộ writes (M07 D13), and the Sở cannot.

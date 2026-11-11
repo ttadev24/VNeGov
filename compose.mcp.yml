@@ -1,0 +1,55 @@
+# ============================================================================
+# VNeGov — Chính Quyền Số
+# Copyright (C) 2026  HUTECH-FOSS 2026
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# SPDX-License-Identifier: Apache-2.0
+# For more information, visit: https://github.com/ttadev24/VNeGov
+# ============================================================================
+# Turns the read-only MCP server on: add this file to COMPOSE_FILE (docker-compose.yml:app/compose.yml:compose.mcp.yml),
+# run docker compose up -d, then ./scripts/upgrade-mcp.sh once (Keycloak clients, role, scope; it needs Keycloak running).
+# Turn it off again by taking the file out of COMPOSE_FILE and running docker compose up -d --remove-orphans.
+# The public address of /mcp, shared by both services below: tokens must carry exactly this audience (the mcp client scope sets it).
+x-mcp-public-url: &mcp-public-url ${MCP_PUBLIC_URL:-http://localhost:${GATEWAY_PORT:-9080}/mcp}
+services:
+  # Only the Docker network reaches it; the gateway (platform/apisix/apisix.yaml) forwards /mcp and its metadata paths.
+  mcp:
+    build: ./mcp
+    environment:
+      MCP_PUBLIC_URL: *mcp-public-url
+      # Tokens keep the public issuer; keys and introspection are fetched inside the network.
+      OIDC_ISSUER: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}/realms/vnegov
+      OIDC_INTERNAL_URL: http://keycloak:8080/realms/vnegov
+      MCP_CLIENT_SECRET: ${MCP_CLIENT_SECRET:?run scripts/init-env.sh}
+      BFF_URL: http://app:8000
+      # Root of the /id/... source links the tools return, so the calling AI cites public pages.
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
+      # Seconds a positive introspection answer is kept: the longest a revoked account can still call.
+      MCP_INTROSPECT_TTL_SECONDS: ${MCP_INTROSPECT_TTL_SECONDS:-5}
+      # Calls per minute per account, of which hoi_tro_ly, and calls per minute from all accounts to the BFF.
+      MCP_RATE_PER_MIN: ${MCP_RATE_PER_MIN:-30}
+      MCP_ASK_PER_MIN: ${MCP_ASK_PER_MIN:-6}
+      MCP_BFF_PER_MIN: ${MCP_BFF_PER_MIN:-50}
+    depends_on:
+      app: { condition: service_started }
+      keycloak: { condition: service_healthy }
+  app:
+    environment:
+      # The portal shows the MCP server as "Đang chạy" or "Ngừng" instead of "Không bật", and /truy-cap-mcp can grant access.
+      MCP_ENABLED: "true"
+      MCP_URL: http://mcp:3100
+      MCP_PUBLIC_URL: *mcp-public-url
+      # hoi_tro_ly questions answered at once and questions allowed to wait: MCP holds at most this many of the LLM slots.
+      MCP_LLM_CONCURRENCY: ${MCP_LLM_CONCURRENCY:-1}
+      MCP_LLM_MAX_WAITING: ${MCP_LLM_MAX_WAITING:-5}

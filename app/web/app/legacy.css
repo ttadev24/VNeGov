@@ -1118,6 +1118,9 @@ fieldset.reader-kind .reader-why { flex-basis: 100%; margin: 0; }
 .lu-impact { width: 100%; border-collapse: collapse; font-size: 0.92rem; font-variant-numeric: tabular-nums; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .lu-impact th, .lu-impact td { text-align: left; vertical-align: top; padding: 0.6rem 0.85rem; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .lu-impact thead th { font-size: 0.82rem; color: var(--ink-800); background: var(--cream-50); }
+/* `anywhere` above lets a column shrink to one letter, which broke chips and buttons in two; they keep one line. */
+.lu-impact :is(.chip, button) { white-space: nowrap; overflow-wrap: normal; }
+.mcp-status { margin-bottom: 1rem; }
 .lu-line, .lu-note { padding: 1rem 1.25rem; border: 2px solid var(--ink-100); border-radius: var(--radius-hero); background: var(--card); min-width: 0; }
 .lu-quotes, .lu-sides { display: grid; gap: 1rem; margin: 0.75rem 0; }
 .lu-quote, .lu-sides > div { min-width: 0; }

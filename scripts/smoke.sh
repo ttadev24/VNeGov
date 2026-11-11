@@ -60,6 +60,19 @@ check "data: platform service token is accepted by PostgREST (role app_service)"
 check "identity: one-stop desk staff gets a token" true "$(t=$(token_of motcua.saigon); [ -n "$t" ] && [ "$t" != null ] && echo true)"
 check "workflow: Flowable via gateway (service token)" 200 "$(code -H "Authorization: Bearer $svc" "$GW/workflow/repository/deployments")"
 
+# The MCP plug-in (compose.mcp.yml) is optional. Off, its gateway route cannot resolve the mcp name and answers 503 while the
+# other routes keep working; on, the MCP server itself turns away a call without a token and says where to log in.
+if docker compose --env-file "$ENV_FILE" ps --status running --services | grep -qx mcp; then
+  mcp_401=$(curl -s -o /dev/null -D - -X POST "$GW/mcp" | tr -d '\r')
+  check "mcp: /mcp without token is rejected by the MCP server" 401 "$(awk 'NR == 1 {print $2}' <<<"$mcp_401")"
+  check "mcp: the 401 names the resource metadata" true "$(grep -qi '^www-authenticate: Bearer .*resource_metadata=' <<<"$mcp_401" && echo true)"
+else
+  # Just after mcp stops, a gateway worker may still hold its old address for a few seconds (platform/apisix/apisix.yaml).
+  for _ in $(seq 10); do mcp_off=$(code -X POST "$GW/mcp"); [ "$mcp_off" = 503 ] && break; sleep 1; done
+  check "mcp: off, the gateway answers /mcp with 503" 503 "$mcp_off"
+  check "mcp: off, /data still answers through the gateway" 200 "$(code -H "Authorization: Bearer $user" "$GW/data/")"
+fi
+
 bao() { docker compose --env-file "$ENV_FILE" exec -T openbao wget -qO- "http://127.0.0.1:8200/v1/$1"; }
 check "vault: OpenBao is initialized and unsealed" "true false" "$(bao sys/health | jq -r '"\(.initialized) \(.sealed)"')"
 # A province has no root of its own: its CA is signed by the national instance.
