@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createQueue, createGate } from './llmQueue.js'
+import { createQueue } from './llmQueue.js'
 
 const gate = () => {
   let open
@@ -111,7 +111,7 @@ test('a job already cancelled is refused at once, and a started job is not cut b
 
 test('test_mcp_gate_lets_one_job_into_the_main_queue', async () => {
   const main = createQueue(4, 50)
-  const mcp = createGate(1, 5)
+  const mcp = createQueue(1, 5)
   const g = gate()
   let inMain = 0, peak = 0
   const job = () => mcp(() => main(async () => { inMain++; peak = Math.max(peak, inMain); await g.opened; inMain-- }))
@@ -124,7 +124,7 @@ test('test_mcp_gate_lets_one_job_into_the_main_queue', async () => {
 })
 
 test('test_mcp_gate_rejects_the_sixth_waiting_job_with_503', async () => {
-  const mcp = createGate(1, 5)
+  const mcp = createQueue(1, 5)
   const g = gate()
   const accepted = Array.from({ length: 6 }, () => mcp(() => g.opened)) // 1 running + 5 waiting
   await assert.rejects(mcp(() => 'x'), (e) => e.status === 503 && e.message === 'Hệ thống đang bận, vui lòng thử lại sau ít phút')
@@ -134,7 +134,7 @@ test('test_mcp_gate_rejects_the_sixth_waiting_job_with_503', async () => {
 
 test('test_citizen_job_runs_while_mcp_gate_is_full', async () => {
   const main = createQueue(2, 50, 1000)
-  const mcp = createGate(1, 5)
+  const mcp = createQueue(1, 5)
   const g = gate()
   const flood = Array.from({ length: 6 }, () => mcp(() => main(() => g.opened)))
   await new Promise((r) => setImmediate(r))
@@ -142,4 +142,24 @@ test('test_citizen_job_runs_while_mcp_gate_is_full', async () => {
   assert.equal(citizen, 'served')
   g.open()
   await Promise.all(flood)
+})
+
+test('test_mcp_gate_never_holds_more_slots_than_the_main_queue', async (t) => {
+  const saved = { mcp: process.env.MCP_LLM_CONCURRENCY, main: process.env.LLM_CONCURRENCY }
+  t.after(() => {
+    for (const [name, value] of [['MCP_LLM_CONCURRENCY', saved.mcp], ['LLM_CONCURRENCY', saved.main]]) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+  })
+  process.env.MCP_LLM_CONCURRENCY = '4'
+  process.env.LLM_CONCURRENCY = '2'
+  const { mcpGate } = await import('./llmQueue.js?clamp')
+  const g = gate()
+  let running = 0
+  const all = Promise.all(Array.from({ length: 4 }, () => mcpGate(async () => { running++; await g.opened })))
+  await new Promise((r) => setImmediate(r))
+  assert.equal(running, 2)
+  g.open()
+  await all
 })

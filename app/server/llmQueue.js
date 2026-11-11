@@ -62,6 +62,6 @@ const env = (name, fallback) => Math.max(1, Number(process.env[name]) || fallbac
 export const enqueue = createQueue(env('LLM_CONCURRENCY', 1), MAX_WAITING, env('LLM_MAX_WAIT_SECONDS', MAX_WAIT_MS / 1000) * 1000)
 
 // The MCP's own door to the queue above (design D11): few jobs inside at once, so an account that floods the assistant holds
-// at most MCP_LLM_CONCURRENCY of the shared slots while citizens keep theirs. A job past `maxWaiting` or `maxWaitMs` gets the same 503.
-export const createGate = (limit, maxWaiting, maxWaitMs = MAX_WAIT_MS) => createQueue(limit, maxWaiting, maxWaitMs)
-export const mcpGate = createGate(env('MCP_LLM_CONCURRENCY', 1), env('MCP_LLM_MAX_WAITING', 5))
+// at most MCP_LLM_CONCURRENCY of the shared slots while citizens keep theirs, and never more than LLM_CONCURRENCY.
+// A job past its `maxWaiting` or the wait deadline gets the same 503.
+export const mcpGate = createQueue(Math.min(env('MCP_LLM_CONCURRENCY', 1), env('LLM_CONCURRENCY', 1)), env('MCP_LLM_MAX_WAITING', 5))
