@@ -33,4 +33,8 @@ docker compose up -d --build
 case ":${COMPOSE_FILE:-$(sed -n 's/^COMPOSE_FILE=//p' .env)}:" in
   *:compose.mcp.yml:*) ./scripts/upgrade-mcp.sh ;;
 esac
+# git pull replaces platform/apisix/*.yaml with a new file (a new inode) while the gateway's single-file bind mount
+# still points at the old one, and "up -d" sees no config change, so new routes would 404. Recreating it always costs
+# a few seconds of gateway downtime per deploy.
+docker compose up -d --force-recreate --no-deps gateway
 ./scripts/smoke.sh

@@ -340,7 +340,7 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 | `app/data/` | Địa giới, điều luật, thủ tục (nạp mỗi lần ứng dụng khởi động, upsert; thủ tục do trình thiết kế sửa được giữ nguyên) |
 | `app/server/designer.js` | Sinh BPMN (`toBpmn`): mỗi thủ tục xuất bản sinh một quy trình `svc-<mã>` từ luồng của thủ tục |
 | `app/sql/*.sql` | Bảng của Tầng 2, chạy mỗi lần `up` (an toàn khi chạy lại) |
-| `platform/apisix/apisix.yaml` | Tuyến đường và plugin của cổng |
+| `platform/apisix/apisix.yaml` | Tuyến đường và plugin của cổng. Tệp gắn vào container theo inode, nên sau `git pull` cổng vẫn đọc bản cũ tới khi tạo lại: `docker compose up -d --force-recreate --no-deps gateway` (cổng ngừng vài giây). `scripts/deploy-prod.sh` luôn chạy lệnh này trước `smoke.sh` |
 | `platform/postgres/init.sh` | Cơ sở dữ liệu và role, chạy một lần khi volume còn trống |
 
 ## Mô hình AI
