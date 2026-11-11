@@ -117,6 +117,18 @@ async def test_tokens_without_sub_are_limited_per_username():
     assert [e['status'] for e in sink.events] == [200, 200]
 
 
+async def test_a_sub_never_shares_a_window_with_an_equal_username():
+    sink = FakeSink()
+    who = {'sub': 'ngoai.a', 'username': 'x', 'client': 'mcp-claude'}
+    mcp, log = server(sink, limits=AccountLimits(30, 1), identity=lambda: who)
+    async with Client(mcp) as client:
+        await client.call_tool('hoi_tro_ly', {'cau_hoi': 'a'})
+        who = {'sub': None, 'username': 'ngoai.a', 'client': 'mcp-claude'}
+        await client.call_tool('hoi_tro_ly', {'cau_hoi': 'b'})
+    await log.drain()
+    assert [e['status'] for e in sink.events] == [200, 200]
+
+
 async def test_missing_identity_fields_are_left_out():
     sink = FakeSink()
     mcp, log = server(sink, identity=lambda: {'sub': None, 'username': None, 'client': None})

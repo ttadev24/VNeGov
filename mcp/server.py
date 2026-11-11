@@ -68,6 +68,9 @@ def create_app(config, http, clock=time.monotonic):
 
 def main():
     logging.basicConfig(stream=sys.stdout, level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s %(message)s')
+    # The HTTP client logs every URL at INFO, and a URL can hold a tool argument (a document id, a code).
+    for name in ('httpx2', 'httpcore2'):
+        logging.getLogger(name).setLevel(logging.WARNING)
     config = config_module.load()
     # trust_env=False: calls stay inside the network and never pick up a proxy from the environment.
     http = httpx2.AsyncClient(trust_env=False)

@@ -83,6 +83,8 @@ class FakeBff:
         self.token_calls = 0
         self.ask_status = 200
         self.ask_body = ANSWER
+        self.ask_headers = {}
+        self.overrides = {}
 
     def handler(self, request):
         path = request.url.path
@@ -90,6 +92,8 @@ class FakeBff:
             self.token_calls += 1
             return httpx2.Response(200, json={'access_token': f'svc-{self.token_calls}', 'expires_in': 300})
         self.requests.append(request)
+        if path in self.overrides:
+            return httpx2.Response(200, json=self.overrides[path])
         if path == '/public/areas':
             return httpx2.Response(200, json=AREAS)
         if path == '/public/services':
@@ -103,7 +107,7 @@ class FakeBff:
         if path == f'/public/verify/{DOC_ID}':
             return httpx2.Response(200, json=VERIFY)
         if path == '/internal/mcp/ask':
-            return httpx2.Response(self.ask_status, json=self.ask_body)
+            return httpx2.Response(self.ask_status, json=self.ask_body, headers=self.ask_headers)
         return httpx2.Response(404, json={'message': 'Không tìm thấy'})
 
 
@@ -206,6 +210,41 @@ async def test_hoi_tro_ly_maps_503_to_busy_tool_error(server, fake):
     async with Client(server) as client:
         with pytest.raises(ToolError, match='bận'):
             await client.call_tool('hoi_tro_ly', {'cau_hoi': 'Khai sinh cần gì?'})
+
+
+@pytest.mark.parametrize('status,headers,wait', [(503, {'Retry-After': '7'}, 7), (429, {}, 5), (503, {'Retry-After': 'soon'}, 5)])
+async def test_bff_busy_answers_carry_retry_after(server, fake, status, headers, wait):
+    fake.ask_status, fake.ask_body, fake.ask_headers = status, {'message': 'bận'}, headers
+    async with Client(server) as client:
+        with pytest.raises(ToolError, match=f'Retry-After: {wait}\\)'):
+            await client.call_tool('hoi_tro_ly', {'cau_hoi': 'Khai sinh cần gì?'})
+
+
+async def test_nested_values_are_reduced_to_allowed_fields(server, fake):
+    fake.overrides['/id/service/1.000894'] = {**SERVICE_LD, 'provider': {
+        '@type': 'GovernmentOrganization', 'name': 'UBND cấp xã', 'email': 'can-bo-1@example.test'}}
+    fake.overrides['/id/law/luat-ho-tich-2014/dieu-17'] = {**ARTICLE_LD, 'isReplacedBy': {
+        '@id': f'{SITE}/id/law/luat-ho-tich-2026/dieu-17', 'x:noiBo': 'bí mật'}}
+    service = await call(server, 'xem_thu_tuc', {'ma': '1.000894'})
+    assert service['co_quan'] == 'UBND cấp xã'
+    article = await call(server, 'tra_dieu_luat', {'so_hieu': 'luat-ho-tich-2014', 'dieu': 17})
+    assert article['thay_bang'] == f'{SITE}/id/law/luat-ho-tich-2026/dieu-17'
+    text = json.dumps([service, article], ensure_ascii=False)
+    assert 'can-bo-1' not in text and 'bí mật' not in text
+    # Any other nested value in a scalar field is dropped, not passed through.
+    fake.overrides['/id/service/1.000894'] = {**SERVICE_LD, 'name': {'vi': 'Đăng ký', 'owner': 'can-bo-1'},
+                                              'x:processingTimeNote': ['can-bo-1']}
+    service = await call(server, 'xem_thu_tuc', {'ma': '1.000894'})
+    assert 'ten' not in service and 'ghi_chu_thoi_han' not in service
+
+
+async def test_items_without_a_code_are_skipped(server, fake):
+    fake.overrides['/public/areas'] = [{'name': 'Phường Bến Thành'}, *AREAS, 'rác']
+    fake.overrides['/public/services'] = [{'name': 'Đăng ký kết hôn'}, {'code': 7, 'name': 'Kết hôn lại'}, *SERVICES]
+    areas = await call(server, 'tra_phuong', {'ten': 'Bến Thành'})
+    assert [a['ma'] for a in areas['ket_qua']] == ['26734']
+    services = await call(server, 'tim_thu_tuc', {'tu_khoa': 'kết hôn'})
+    assert [s['ma'] for s in services['ket_qua']] == ['1.000894']
 
 
 async def test_service_token_is_reused_until_near_expiry(server, fake, clock):

@@ -38,6 +38,8 @@ from config import CLIENT_ID, ROLE, SCOPE
 log = logging.getLogger('vnegov.mcp.auth')
 
 RETRY_AFTER = 5
+# A "no" from Keycloak is remembered this long at most (never longer than a "yes").
+NEGATIVE_TTL = 2
 METADATA_TTL = 600
 
 
@@ -54,7 +56,7 @@ def _unavailable(_conn, exc):
 
 
 class IntrospectionCache:
-    """Positive introspection answers for a few seconds, keyed by the SHA-256 of the token; the token itself is never kept."""
+    """Introspection answers for a few seconds, keyed by the SHA-256 of the token; the token itself is never kept."""
 
     def __init__(self, ttl, clock, max_size=10_000):
         self.ttl = ttl
@@ -76,13 +78,13 @@ class IntrospectionCache:
             return None
         return data
 
-    def put(self, token, data):
+    def put(self, token, data, ttl):
         now = self.clock()
         if len(self._entries) >= self.max_size:
             self._entries = {k: v for k, v in self._entries.items() if v[0] > now}
             if len(self._entries) >= self.max_size:
                 self._entries.pop(next(iter(self._entries)))
-        self._entries[self.key(token)] = (now + self.ttl, data)
+        self._entries[self.key(token)] = (now + min(ttl, self.ttl), data)
 
     def keys(self):
         return list(self._entries)
@@ -130,25 +132,31 @@ class KeycloakVerifier(TokenVerifier):
             raise AuthUnavailable('introspection error') from exc
         if not isinstance(data, dict):
             raise AuthUnavailable('introspection error')
-        if data.get('active') is True:
-            self.cache.put(token, data)
-        return data
+        reading = _read_introspection(data)
+        if reading is None:
+            # Keycloak answered, but not in a shape we can trust: refuse this token (401) and ask again next time.
+            log.warning('token refused: malformed introspection answer')
+            return {'active': False}
+        self.cache.put(token, reading, self.cache.ttl if reading['active'] else NEGATIVE_TTL)
+        return reading
 
     async def verify_token(self, token):
         local = await self.jwt.verify_token(token)
         if local is None:
             return None
+        claims = local.claims or {}
+        if not any(isinstance(claims.get(k), str) and claims[k] for k in ('sub', 'preferred_username')):
+            # Limits and the event log are per account; a token that names no account cannot be told apart.
+            log.info('token refused: neither sub nor preferred_username')
+            return None
         data = await self._introspect(token)
-        if data.get('active') is not True:
+        if not data['active']:
             log.info('token refused: inactive at Keycloak')
             return None
-        scope = data.get('scope')
-        scopes = scope.split() if isinstance(scope, str) else []
-        roles = (data.get('realm_access') or {}).get('roles') or []
-        if ROLE not in roles:
+        scopes = data['scopes']
+        if ROLE not in data['roles']:
             log.info('token refused: role %s missing', ROLE)
             scopes = [s for s in scopes if s != SCOPE]
-        claims = local.claims or {}
         return AccessToken(
             token=token,
             client_id=str(claims.get('azp') or local.client_id),
@@ -157,6 +165,21 @@ class KeycloakVerifier(TokenVerifier):
             subject=claims.get('sub'),
             claims={k: claims[k] for k in ('sub', 'preferred_username', 'azp') if k in claims},
         )
+
+
+def _strings(value):
+    return isinstance(value, list) and all(isinstance(v, str) for v in value)
+
+
+def _read_introspection(data):
+    """The three things the verifier uses, or None when any of them has an unexpected type."""
+    active = data.get('active', False)
+    scope = data.get('scope', '')
+    access = data.get('realm_access', {})
+    roles = access.get('roles', []) if isinstance(access, dict) else None
+    if not isinstance(active, bool) or not isinstance(scope, str) or not _strings(roles):
+        return None
+    return {'active': active, 'scopes': scope.split(), 'roles': roles}
 
 
 class McpAuth(RemoteAuthProvider):

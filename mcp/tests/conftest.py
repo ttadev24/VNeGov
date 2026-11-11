@@ -67,7 +67,7 @@ class FakeKeycloak:
 
     def __init__(self):
         self.key = jwk.RSAKey.generate_key(2048, parameters={'kid': 'k1'})
-        self.other_key = jwk.RSAKey.generate_key(2048, parameters={'kid': 'k1'})
+        self.other_key = jwk.RSAKey.generate_key(2048, parameters={'kid': 'k2'})
         self.introspections = 0
         self.jwks_calls = 0
         self.token_calls = 0
@@ -76,11 +76,13 @@ class FakeKeycloak:
         self.state = {}
 
     def token(self, *, aud=PUBLIC_URL, iss=ISSUER, exp_in=300, sub='u-1', username='ngoai.a', azp='mcp-claude',
-              scope='openid mcp offline_access', roles=('mcp-khach', 'offline_access'), key=None, active=True):
+              scope='openid mcp offline_access', roles=('mcp-khach', 'offline_access'), key=None, active=True, kid='k1', drop=()):
         now = int(time.time())
         claims = {'iss': iss, 'aud': aud, 'exp': now + exp_in, 'iat': now, 'sub': sub, 'azp': azp,
                   'preferred_username': username, 'scope': scope, 'realm_access': {'roles': list(roles)}}
-        value = jwt.encode({'alg': 'RS256', 'kid': 'k1'}, claims, key or self.key)
+        for name in drop:
+            claims.pop(name)
+        value = jwt.encode({'alg': 'RS256', 'kid': kid}, claims, key or self.key)
         self.state[value] = {**claims, 'active': active, 'client_id': azp, 'token_type': 'Bearer'}
         return value
 

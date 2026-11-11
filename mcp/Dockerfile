@@ -32,5 +32,5 @@ WORKDIR /app
 COPY --from=build /app/*.py ./
 USER mcp
 EXPOSE 3100
-HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 CMD ["python", "-c", "import urllib.request as u; u.urlopen('http://localhost:3100/healthz', timeout=2)"]
+HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 CMD ["python", "-c", "import os, urllib.request as u; u.urlopen('http://localhost:%s/healthz' % (os.environ.get('MCP_PORT') or '3100'), timeout=2)"]
 CMD ["python", "-s", "-u", "/app/server.py"]

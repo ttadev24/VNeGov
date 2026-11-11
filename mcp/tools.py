@@ -105,86 +105,116 @@ def matches(query, *fields):
 
 
 def _strings(values):
-    return [v for v in values or [] if isinstance(v, str)]
+    return [v for v in values if isinstance(v, str)] if isinstance(values, list) else []
+
+
+def _scalar(value):
+    """Only plain values pass: a nested object in a field we expect to be plain could carry anything."""
+    return value if isinstance(value, (str, int, float, bool)) else None
+
+
+def _dict(value):
+    return value if isinstance(value, dict) else {}
+
+
+def _name(value):
+    """A JSON-LD node or a plain string, reduced to its name."""
+    return _scalar(_dict(value).get('name')) if isinstance(value, dict) else _scalar(value)
+
+
+def _ref(value):
+    """A JSON-LD reference or a plain URI, reduced to the URI."""
+    value = value.get('@id') if isinstance(value, dict) else value
+    return value if isinstance(value, str) else None
+
+
+def _clean(out):
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def _coded(items):
+    """Rows the tools can cite: a dict with a string code; anything else from the BFF is skipped."""
+    return [i for i in items if isinstance(i, dict) and isinstance(i.get('code'), str) and i['code']] \
+        if isinstance(items, list) else []
 
 
 def _place(item):
-    return {'ma': item.get('code'), 'ten': item.get('name')}
+    return _clean({'ma': _scalar(item.get('code')), 'ten': _scalar(item.get('name'))})
 
 
 def service_detail(ld):
     """The public facts of a procedure; internal workflow fields (form fields, verification roles) stay out."""
-    offers = ld.get('offers') or {}
-    out = {
-        'ma': ld.get('identifier'),
-        'ten': ld.get('name'),
-        'linh_vuc': ld.get('serviceType'),
-        'co_quan': ld.get('provider'),
-        'le_phi': {'so_tien': offers.get('price'), 'don_vi': offers.get('priceCurrency'), 'ghi_chu': offers.get('description')},
-        'thoi_han': ld.get('processingTime'),
-        'ghi_chu_thoi_han': ld.get('x:processingTimeNote'),
-        'thoi_gian_xac_minh': ld.get('x:verificationTime'),
-        'giay_to': [{'ten': d.get('name'), 'bat_buoc': d.get('required')} for d in ld.get('documentsRequired') or []
-                    if isinstance(d, dict)],
+    ld, offers = _dict(ld), _dict(_dict(ld).get('offers'))
+    return _clean({
+        'ma': _scalar(ld.get('identifier')),
+        'ten': _scalar(ld.get('name')),
+        'linh_vuc': _scalar(ld.get('serviceType')),
+        'co_quan': _name(ld.get('provider')),
+        'le_phi': _clean({'so_tien': _scalar(offers.get('price')), 'don_vi': _scalar(offers.get('priceCurrency')),
+                          'ghi_chu': _scalar(offers.get('description'))}),
+        'thoi_han': _scalar(ld.get('processingTime')),
+        'ghi_chu_thoi_han': _scalar(ld.get('x:processingTimeNote')),
+        'thoi_gian_xac_minh': _scalar(ld.get('x:verificationTime')),
+        'giay_to': [_clean({'ten': _scalar(d.get('name')), 'bat_buoc': _scalar(d.get('required'))})
+                    for d in ld.get('documentsRequired') or [] if isinstance(d, dict)],
         'can_cu': _strings(ld.get('legislation')),
-        'tham_quyen': ld.get('x:jurisdiction'),
-        'cap_giay': ld.get('x:issuesCertificate'),
-        'nguon_goc': ld.get('dcterms:source'),
-        'nguon': ld.get('@id'),
-    }
-    return {k: v for k, v in out.items() if v is not None}
+        'tham_quyen': _scalar(ld.get('x:jurisdiction')),
+        'cap_giay': _scalar(ld.get('x:issuesCertificate')),
+        'nguon_goc': _ref(ld.get('dcterms:source')),
+        'nguon': _ref(ld.get('@id')),
+    })
 
 
 def article_detail(ld):
-    part = ld.get('isPartOf') or {}
-    out = {
-        'ten': ld.get('name'),
-        'noi_dung': ld.get('text'),
-        'so_hieu': ld.get('legislationIdentifier'),
-        'van_ban': part.get('name'),
-        'so_hieu_van_ban': part.get('legislationIdentifier'),
-        'hieu_luc_tu': ld.get('validFrom'),
-        'hieu_luc_den': ld.get('validThrough'),
-        'tinh_trang': ld.get('x:status'),
-        'thay_bang': ld.get('isReplacedBy'),
-        'nguon_goc': ld.get('source'),
-        'nguon': ld.get('@id'),
-    }
-    return {k: v for k, v in out.items() if v is not None}
+    ld = _dict(ld)
+    part = _dict(ld.get('isPartOf'))
+    return _clean({
+        'ten': _scalar(ld.get('name')),
+        'noi_dung': _scalar(ld.get('text')),
+        'so_hieu': _scalar(ld.get('legislationIdentifier')),
+        'van_ban': _scalar(part.get('name')),
+        'so_hieu_van_ban': _scalar(part.get('legislationIdentifier')),
+        'hieu_luc_tu': _scalar(ld.get('validFrom')),
+        'hieu_luc_den': _scalar(ld.get('validThrough')),
+        'tinh_trang': _scalar(ld.get('x:status')),
+        'thay_bang': _ref(ld.get('isReplacedBy')),
+        'nguon_goc': _ref(ld.get('source')),
+        'nguon': _ref(ld.get('@id')),
+    })
 
 
 def verification(result, page):
     """What the public check page shows, without the holder's name: a stranger's AI has no need of it."""
-    out = {
-        'tinh_trang': result.get('status'),
-        'thu_tuc': result.get('service_name'),
-        'phuong': result.get('ward_name'),
-        'ngay_cap': result.get('issued_at'),
-        'het_han': result.get('expires_at'),
-        'thu_hoi_luc': result.get('revoked_at'),
-        'pdf_sha256': result.get('pdf_sha256'),
-        'du_lieu_thu': result.get('trial'),
+    result = _dict(result)
+    return _clean({
+        'tinh_trang': _scalar(result.get('status')),
+        'thu_tuc': _scalar(result.get('service_name')),
+        'phuong': _scalar(result.get('ward_name')),
+        'ngay_cap': _scalar(result.get('issued_at')),
+        'het_han': _scalar(result.get('expires_at')),
+        'thu_hoi_luc': _scalar(result.get('revoked_at')),
+        'pdf_sha256': _scalar(result.get('pdf_sha256')),
+        'du_lieu_thu': _scalar(result.get('trial')),
         'nguon': page,
-    }
-    return {k: v for k, v in out.items() if v is not None}
+    })
 
 
 def answer(result):
+    result = _dict(result)
     citations = [c for c in result.get('citations') or [] if isinstance(c, dict) and isinstance(c.get('uri'), str)]
     ward = result.get('ward')
     choices = result.get('candidates') or result.get('newCandidates')
-    out = {
-        'loai': result.get('kind'),
-        'tra_loi': result.get('text'),
-        'trich_dan': [{'nhan': c.get('label'), 'nguon': c['uri']} for c in citations],
+    return _clean({
+        'loai': _scalar(result.get('kind')),
+        'tra_loi': _scalar(result.get('text')),
+        'trich_dan': [_clean({'nhan': _scalar(c.get('label')), 'nguon': c['uri']}) for c in citations],
         'nguon': [c['uri'] for c in citations],
-        'ngay': result.get('asOf'),
+        'ngay': _scalar(result.get('asOf')),
         'phuong': _place(ward) if isinstance(ward, dict) else None,
-        'ma_thu_tuc': result.get('serviceCode'),
+        'ma_thu_tuc': _scalar(result.get('serviceCode')),
         'lua_chon': [_place(c) for c in choices if isinstance(c, dict)] if isinstance(choices, list) else None,
         'quan_huyen': _strings(result.get('districts')) or None,
-    }
-    return {k: v for k, v in out.items() if v is not None}
+    })
 
 
 def register(mcp, bff, site_url):
@@ -204,7 +234,7 @@ def register(mcp, bff, site_url):
         else:
             raise InvalidInput('Hãy nhập tên hoặc mã phường/xã.')
         areas = await bff.get('/public/areas')
-        found = [a for a in areas if isinstance(a, dict) and (a.get('code') == ma if ma else matches(ten, a.get('name')))]
+        found = [a for a in _coded(areas) if (a['code'] == ma if ma else matches(ten, a.get('name')))]
         return {'ket_qua': [{**_place(a), 'nguon': uri('area', a['code'])} for a in found[:MAX_RESULTS]]}
 
     @mcp.tool(annotations=READ_ONLY)
@@ -214,11 +244,11 @@ def register(mcp, bff, site_url):
         """Tìm thủ tục hành chính đang công bố theo từ khoá; trả mã, tên, lệ phí, thời hạn và địa chỉ nguồn để trích dẫn."""
         tu_khoa = text(tu_khoa, 'từ khoá', 100)
         services = await bff.get('/public/services')
-        found = [s for s in services if isinstance(s, dict) and matches(tu_khoa, s.get('name'), s.get('code'))]
-        return {'ket_qua': [{
-            'ma': s.get('code'), 'ten': s.get('name'), 'tham_quyen': s.get('jurisdiction'),
-            'le_phi': s.get('price'), 'thoi_han': s.get('processingTime'), 'nguon': uri('service', s['code']),
-        } for s in found[:MAX_RESULTS]]}
+        found = [s for s in _coded(services) if matches(tu_khoa, s.get('name'), s['code'])]
+        return {'ket_qua': [_clean({
+            'ma': s['code'], 'ten': _scalar(s.get('name')), 'tham_quyen': _scalar(s.get('jurisdiction')),
+            'le_phi': _scalar(s.get('price')), 'thoi_han': _scalar(s.get('processingTime')), 'nguon': uri('service', s['code']),
+        }) for s in found[:MAX_RESULTS]]}
 
     @mcp.tool(annotations=READ_ONLY)
     async def xem_thu_tuc(

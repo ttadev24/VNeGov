@@ -26,12 +26,16 @@ from fastmcp.exceptions import ToolError
 WINDOW = 60
 
 
-class RateLimited(ToolError):
-    status = 429
+class RetryLater(ToolError):
+    """A refusal that says when to try again, in the text the calling AI reads (MCP results carry no headers)."""
 
     def __init__(self, message, retry_after):
         super().__init__(f'{message} Thử lại sau {retry_after} giây (Retry-After: {retry_after}).')
         self.retry_after = retry_after
+
+
+class RateLimited(RetryLater):
+    status = 429
 
 
 class SlidingWindow:
@@ -78,8 +82,8 @@ class AccountLimits:
         self.calls = SlidingWindow(per_min, clock)
         self.asks = SlidingWindow(ask_per_min, clock)
 
-    def check(self, sub, is_ask):
-        key = sub or 'anonymous'
+    def check(self, key, is_ask):
+        key = key or 'anonymous'
         wait = self.calls.wait(key)
         if wait:
             raise RateLimited(f'Tài khoản đã dùng hết {self.calls.limit} lệnh gọi mỗi phút.', wait)

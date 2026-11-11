@@ -44,6 +44,16 @@ def status_of(exc):
     return 500
 
 
+def account_key(who):
+    # A token without `sub` (a client lacking Keycloak's "basic" scope) still names its account by username;
+    # the prefixes keep a sub and an equal username apart.
+    if who.get('sub'):
+        return f"sub:{who['sub']}"
+    if who.get('username'):
+        return f"user:{who['username']}"
+    return None
+
+
 class EventLog(Middleware):
     """
     Spec D14: one line per tool call, refused ones included, sent to the BFF after the answer ("fire and forget",
@@ -66,8 +76,7 @@ class EventLog(Middleware):
         started = self.clock()
         failure = None
         try:
-            # A token without `sub` (a client lacking Keycloak's "basic" scope) still names its account by username.
-            self.limits.check(who.get('sub') or who.get('username'), is_ask=tool == ASK)
+            self.limits.check(account_key(who), is_ask=tool == ASK)
             return await call_next(context)
         except Exception as exc:
             failure = exc

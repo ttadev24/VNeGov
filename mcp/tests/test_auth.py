@@ -119,9 +119,46 @@ async def test_inactive_token_is_401(config, keycloak, clock):
     res = await call(app, token)
     assert res.status_code == 401
     assert res.json()['error'] == 'invalid_token'
-    # An inactive answer is not remembered: the next call asks again.
+    # A "no" is remembered briefly, so a signed but logged-out token repeated in a loop costs Keycloak little.
+    for _ in range(10):
+        assert (await call(app, token)).status_code == 401
+    assert keycloak.introspections == 1
+    clock.at += 2.1
     await call(app, token)
     assert keycloak.introspections == 2
+
+
+async def test_unknown_key_ids_do_not_refetch_jwks_for_every_token(config, keycloak, clock):
+    _, app = setup(config, keycloak, clock)
+    for i in range(20):
+        res = await call(app, keycloak.token(kid=f'zzz-{i}', key=keycloak.other_key))
+        assert res.status_code == 401
+    assert keycloak.jwks_calls <= 1
+    assert keycloak.introspections == 0
+    # The genuine key still works afterwards.
+    assert (await setup(config, keycloak, clock)[0].verify_token(keycloak.token())) is not None
+
+
+@pytest.mark.parametrize('broken', [
+    {'realm_access': ['mcp-khach']},
+    {'realm_access': {'roles': 'mcp-khach'}},
+    {'scope': ['mcp']},
+    {'active': 'true'},
+])
+async def test_malformed_introspection_answer_is_401(config, keycloak, clock, broken):
+    _, app = setup(config, keycloak, clock)
+    token = keycloak.token()
+    keycloak.state[token].update(broken)
+    res = await call(app, token)
+    assert res.status_code == 401
+
+
+async def test_token_without_any_account_name_is_401(config, keycloak, clock):
+    _, app = setup(config, keycloak, clock)
+    assert (await call(app, keycloak.token(drop=('sub', 'preferred_username')))).status_code == 401
+    # Either name alone is enough to tell accounts apart.
+    provider, _ = setup(config, keycloak, clock)
+    assert (await provider.verify_token(keycloak.token(drop=('sub',)))) is not None
 
 
 async def test_keycloak_down_closes_the_door(config, keycloak, clock):

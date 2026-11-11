@@ -25,7 +25,7 @@ import httpx2
 from fastmcp.exceptions import ToolError
 
 from config import CLIENT_ID
-from limits import RateLimited, SlidingWindow
+from limits import RateLimited, RetryLater, SlidingWindow
 
 log = logging.getLogger('vnegov.mcp.bff')
 
@@ -33,7 +33,8 @@ CALL_TIMEOUT = 15
 ASK_TIMEOUT = 70
 EVENT_TIMEOUT = 2
 TOKEN_MARGIN = 30
-BUSY = 'Hệ thống đang bận, vui lòng thử lại sau.'
+BUSY = 'Hệ thống đang bận.'
+RETRY_AFTER = 5
 
 
 class BffError(ToolError):
@@ -48,8 +49,13 @@ class BadRequest(BffError):
     status = 400
 
 
-class Busy(BffError):
+class Busy(RetryLater):
     status = 503
+
+
+def _retry_after(res):
+    value = res.headers.get('retry-after', '')
+    return int(value) if value.isdigit() and 1 <= int(value) <= 3600 else RETRY_AFTER
 
 
 def _message(res):
@@ -105,7 +111,7 @@ class Bff:
             res = await self.http.request(method, self.base + path, timeout=timeout, **kwargs)
         except httpx2.TimeoutException as exc:
             log.warning('BFF %s %s timed out', method, path.split('?')[0])
-            raise Busy(BUSY) from exc
+            raise Busy(BUSY, RETRY_AFTER) from exc
         except httpx2.HTTPError as exc:
             log.error('BFF %s %s failed: %s', method, path.split('?')[0], type(exc).__name__)
             raise BffError('Không kết nối được VNeGov, vui lòng thử lại sau.') from exc
@@ -114,7 +120,7 @@ class Bff:
         if res.status_code == 400:
             raise BadRequest(_message(res) or 'Yêu cầu không hợp lệ.')
         if res.status_code in (429, 503):
-            raise Busy(BUSY)
+            raise Busy(BUSY, _retry_after(res))
         if res.status_code != 200:
             log.error('BFF %s %s answered HTTP %d', method, path.split('?')[0], res.status_code)
             raise BffError('VNeGov trả lỗi, vui lòng thử lại sau.')
