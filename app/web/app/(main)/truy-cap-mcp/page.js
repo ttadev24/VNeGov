@@ -22,6 +22,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api, kc, login } from '../../../lib/api.js'
 import { fmtDateTime } from '../../../lib/helpers.js'
+import { startPolling } from '../../../lib/polling.js'
 import { Chip } from '../../../components/SignatureBlock.js'
 import { canWrite, connectSteps, shapeAccess, shapeEvents, validateGrantForm } from '../../../lib/mcpAccess.js'
 
@@ -190,12 +191,15 @@ export default function McpAccessPage() {
   const [tick, setTick] = useState(0)
   const errorBox = useRef(null)
 
-  // Read again every 10 seconds while the page is open, so a revoke made elsewhere or a new call shows without a reload.
+  // Read again every 10 seconds while the page is in view, so a revoke made elsewhere or a new call shows without a reload.
+  // The first read, and so the one after a write, always goes; a hidden tab skips its later turns.
   useEffect(() => {
     if (!kc.authenticated) return
     const call = new AbortController()
-    let timer = null
+    let first = true
     const load = async () => {
+      if (!first && document.hidden) return
+      first = false
       try {
         const [s, a, e] = await Promise.all([
           api('/mcp/status', { signal: call.signal }),
@@ -212,12 +216,11 @@ export default function McpAccessPage() {
         if (call.signal.aborted || dropped(err)) return
         setReadError(err.message)
       }
-      if (!call.signal.aborted) timer = setTimeout(load, POLL_MS)
     }
-    load()
+    const stop = startPolling(load, POLL_MS)
     return () => {
       call.abort()
-      clearTimeout(timer)
+      stop()
     }
   }, [tick])
 
