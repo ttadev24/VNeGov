@@ -151,7 +151,7 @@ Lưu ý: router bắt-hết cũng đưa `/internal/mcp/*` của ứng dụng ra 
 ## 8. Hạn mức và giới hạn đã biết
 
 - Theo tài khoản: 30 lệnh mỗi phút, `hoi_tro_ly` 6 mỗi phút; tổng 50 lệnh mỗi phút tới BFF cho mọi tài khoản cộng lại. Quá hạn thì công cụ trả «Hệ thống đang bận. Thử lại sau N giây (Retry-After: N).». APISIX thêm 120 lượt mỗi 60 giây theo địa chỉ phía trước và thân tối đa 64 KB. `tools/list` không bị giới hạn theo tài khoản.
-- `hoi_tro_ly` của mọi tài khoản MCP chiếm tối đa một khe LLM và 5 lượt chờ, nên người dân trên web vẫn được phục vụ. Mỗi câu hỏi độc lập (không nhận lịch sử hội thoại).
+- `hoi_tro_ly` của mọi tài khoản MCP chiếm tối đa một khe LLM và 5 lượt chờ, nên người dân trên web vẫn được phục vụ. Mỗi câu hỏi độc lập (không nhận lịch sử hội thoại). Câu hỏi qua MCP không được lưu và không chuyển tới cán bộ: câu nào trợ lý không trả lời được vẫn nhận câu «Tôi chưa có căn cứ để trả lời, đã chuyển câu hỏi cho cán bộ.» như trên web, nhưng thực tế không vào danh sách câu hỏi chờ cán bộ.
 - Keycloak ngừng thì MCP trả 503 `temporarily_unavailable` cho mọi lệnh (đóng khi lỗi); BFF ngừng thì công cụ trả lỗi và nhật ký có thể thiếu dòng.
 - Thu hồi có hiệu lực sau tối đa `MCP_INTROSPECT_TTL_SECONDS` (5 giây) cộng thời gian Keycloak xử lý; đo được dưới 6 giây.
 - Nhật ký `api.mcp_events` tăng theo thời gian, chưa có dọn nền.

@@ -243,6 +243,20 @@ test('/internal/mcp/ask answers like /public/ask without speech and goes through
   assert.equal((await post(app, '/internal/mcp/ask', { question: '' })).statusCode, 400)
 })
 
+test('a referred MCP question is not stored for officers, while the same /public/ask question is', async (t) => {
+  const paths = []
+  const gw = async (_t, path) => { paths.push(path); return path.startsWith('/data/areas') ? [{ code: '26740', name: 'Phường Sài Gòn' }] : path.startsWith('/data/laws') ? [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }] : path.startsWith('/data/referred') ? [{}] : [] }
+  const { app } = await start(t, { answerOpts: { gw } })
+  const res = await post(app, '/internal/mcp/ask', { question: 'Làm giấy khai sinh cần gì?' })
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.json().kind, 'referred')
+  assert.ok(res.json().text)
+  assert.deepEqual(paths.filter((p) => p.startsWith('/data/referred_questions')), [])
+  const citizen = await app.inject({ method: 'POST', url: '/public/ask', payload: { question: 'Làm giấy khai sinh cần gì?' } })
+  assert.equal(citizen.json().kind, 'referred')
+  assert.deepEqual(paths.filter((p) => p.startsWith('/data/referred_questions')), ['/data/referred_questions'])
+})
+
 test('/internal/mcp/ask returns 503 with the busy message when the gate is full, without speech', async (t) => {
   const busy = new HttpError(503, 'Hệ thống đang bận, vui lòng thử lại sau ít phút')
   const { app } = await start(t, { gate: () => Promise.reject(busy) })

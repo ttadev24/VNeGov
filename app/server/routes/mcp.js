@@ -136,9 +136,9 @@ export default async function mcpRoutes(app, { mcpEvents, verifyClient, answerQu
     return reply.code(204).send()
   })
 
-  // The same answer as /public/ask, without the signed sentences, behind the MCP's own gate so it holds at most its share of LLM slots.
+  // The same answer as /public/ask, without the signed sentences or a stored referral, behind the MCP's own gate so it holds at most its share of LLM slots.
   app.post('/internal/mcp/ask', { ...service, bodyLimit: 8192 }, async (req, reply) => {
     reply.header('Cache-Control', 'no-store')
-    return mcpGate(() => answerQuestion(req, { speech: false }))
+    return mcpGate(() => answerQuestion(req, { speech: false, refer: false }))
   })
 }

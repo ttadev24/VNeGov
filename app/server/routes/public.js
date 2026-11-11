@@ -75,6 +75,7 @@ function withTexts(chunks, texts) {
 
 // One answering path for the citizen's /public/ask and the MCP's /internal/mcp/ask, so both pass the same ward lookup, retrieval and citation check.
 // `speech: false` leaves out the signed sentences, which only the web page reads aloud.
+// `refer: false` still answers 'referred' but stores nothing for officers: no citizen is behind the question to follow up with.
 export function createAnswerer({ gw, bffToken, chat, retrieve, signer, store, log, now = () => new Date() }) {
   // Public assistant. Ward lookup data and law names are loaded once, after the platform has them.
   let knowledge = null
@@ -107,7 +108,7 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, store, lo
     }
   }
 
-  return async function answerQuestion(req, { speech = true } = {}) {
+  return async function answerQuestion(req, { speech = true, refer = true } = {}) {
     const { question, history = [], wardCode } = req.body ?? {}
     if (typeof question !== 'string' || !question.trim() || question.length > 500) throw new HttpError(400, 'Hãy nhập câu hỏi (tối đa 500 ký tự)')
     if (!Array.isArray(history) || history.length > 6 || !history.every(validTurn)) throw new HttpError(400, 'Lịch sử hội thoại không hợp lệ')
@@ -134,7 +135,7 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, store, lo
         laws,
         chat,
         retrieve: sources,
-        refer: (q) => gw(svc, '/data/referred_questions', { method: 'POST', body: { question: q } }),
+        refer: refer ? (q) => gw(svc, '/data/referred_questions', { method: 'POST', body: { question: q } }) : async () => {},
       })
       const answer = dated ? { ...result, asOf, serviceVersions: found.versions, serviceVersionsUnread: found.unread } : { ...result, asOf }
       // Signed sentences of the text the person sees: the server decides what may be spoken, the browser only asks for it.
