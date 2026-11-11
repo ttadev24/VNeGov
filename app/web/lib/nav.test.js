@@ -64,3 +64,8 @@ test('every nav item is a page of the web client', async () => {
     assert.ok(existsSync(new URL(`../app/(main)${path === '/' ? '' : path}/page.js`, import.meta.url)), path)
   }
 })
+
+test('every nav icon is in the icon map the shell draws from', async () => {
+  const { NAV_ICONS } = await import('../components/shell/icons.js')
+  for (const { path, icon } of NAV_GROUPS.flatMap((g) => g.items)) assert.ok(NAV_ICONS[icon], `${path}: ${icon}`)
+})
