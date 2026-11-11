@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createStatus, SERVICES } from './status.js'
+import { createStatus, SERVICES, defaultProbes, offFromEnv } from './status.js'
 
 const allUp = () => Object.fromEntries(SERVICES.map(({ id }) => [id, async () => true]))
 const noSources = { list: async () => [] }
@@ -88,8 +88,30 @@ test('sources that cannot be read are null, and the services still answer', asyn
 })
 
 test('optional services are off from the environment flags', async () => {
-  const { offFromEnv } = await import('./status.js')
-  assert.deepEqual([...offFromEnv({})], [])
-  assert.deepEqual([...offFromEnv({ LLM_ENABLED: 'false', VOICE_ENABLED: 'false' })].sort(), ['asr', 'assistant', 'tts'])
-  assert.deepEqual([...offFromEnv({ LLM_ENABLED: 'true' })], [])
+  assert.deepEqual([...offFromEnv({ MCP_ENABLED: 'true' })], [])
+  assert.deepEqual([...offFromEnv({ LLM_ENABLED: 'false', VOICE_ENABLED: 'false', MCP_ENABLED: 'true' })].sort(), ['asr', 'assistant', 'tts'])
+  assert.deepEqual([...offFromEnv({ LLM_ENABLED: 'true', MCP_ENABLED: 'true' })], [])
+})
+
+test('test_mcp_is_off_when_not_enabled', async () => {
+  assert.ok(offFromEnv({}).has('mcp'))
+  assert.ok(offFromEnv({ MCP_ENABLED: 'false' }).has('mcp'))
+  assert.ok(!offFromEnv({ MCP_ENABLED: 'true' }).has('mcp'))
+  let probed = false
+  const probes = { ...allUp(), mcp: async () => { probed = true; return true } }
+  const { services } = await createStatus({ probes, sources: noSources, off: offFromEnv({}) }).read()
+  assert.equal(services.find((s) => s.id === 'mcp').state, 'off')
+  assert.equal(probed, false)
+})
+
+test('test_mcp_probes_healthz_when_enabled', async () => {
+  const seen = []
+  const fetch = async (url, opts) => { seen.push({ url, signal: opts.signal }); return { ok: url.endsWith('/healthz') } }
+  const noop = async () => true
+  const make = (env) => defaultProbes({ gw: noop, bffToken: noop, asr: { available: noop }, tts: { available: noop }, fetch, env })
+  assert.equal(await make({ MCP_ENABLED: 'true' }).mcp(), true)
+  assert.equal(seen[0].url, 'http://mcp:3100/healthz')
+  assert.ok(seen[0].signal instanceof AbortSignal)
+  assert.equal(await make({ MCP_URL: 'http://m:9' }).mcp(), true)
+  assert.equal(seen[1].url, 'http://m:9/healthz')
 })

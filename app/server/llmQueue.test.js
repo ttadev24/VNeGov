@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createQueue } from './llmQueue.js'
+import { createQueue, createGate } from './llmQueue.js'
 
 const gate = () => {
   let open
@@ -107,4 +107,39 @@ test('a job already cancelled is refused at once, and a started job is not cut b
   ctl.abort()
   g.open()
   assert.equal(await started, 'finished')
+})
+
+test('test_mcp_gate_lets_one_job_into_the_main_queue', async () => {
+  const main = createQueue(4, 50)
+  const mcp = createGate(1, 5)
+  const g = gate()
+  let inMain = 0, peak = 0
+  const job = () => mcp(() => main(async () => { inMain++; peak = Math.max(peak, inMain); await g.opened; inMain-- }))
+  const all = Promise.all(Array.from({ length: 4 }, job))
+  await new Promise((r) => setImmediate(r))
+  assert.equal(inMain, 1)
+  g.open()
+  await all
+  assert.equal(peak, 1)
+})
+
+test('test_mcp_gate_rejects_the_sixth_waiting_job_with_503', async () => {
+  const mcp = createGate(1, 5)
+  const g = gate()
+  const accepted = Array.from({ length: 6 }, () => mcp(() => g.opened)) // 1 running + 5 waiting
+  await assert.rejects(mcp(() => 'x'), (e) => e.status === 503 && e.message === 'Hệ thống đang bận, vui lòng thử lại sau ít phút')
+  g.open()
+  await Promise.all(accepted)
+})
+
+test('test_citizen_job_runs_while_mcp_gate_is_full', async () => {
+  const main = createQueue(2, 50, 1000)
+  const mcp = createGate(1, 5)
+  const g = gate()
+  const flood = Array.from({ length: 6 }, () => mcp(() => main(() => g.opened)))
+  await new Promise((r) => setImmediate(r))
+  const citizen = await Promise.race([main(() => 'served'), new Promise((r) => setTimeout(() => r('starved'), 500))])
+  assert.equal(citizen, 'served')
+  g.open()
+  await Promise.all(flood)
 })

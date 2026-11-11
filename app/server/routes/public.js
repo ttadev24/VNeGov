@@ -73,7 +73,80 @@ function withTexts(chunks, texts) {
   })
 }
 
-export default async function publicRoutes(app, { gw, bffToken, evidence, chat, retrieve, signer, store, catalog: { publishedServices }, status, now = () => new Date() }) {
+// One answering path for the citizen's /public/ask and the MCP's /internal/mcp/ask, so both pass the same ward lookup, retrieval and citation check.
+// `speech: false` leaves out the signed sentences, which only the web page reads aloud.
+export function createAnswerer({ gw, bffToken, chat, retrieve, signer, store, log, now = () => new Date() }) {
+  // Public assistant. Ward lookup data and law names are loaded once, after the platform has them.
+  let knowledge = null
+  // shortcut: cached for the process lifetime; areas and laws change only with a seed at start-up, which runs after the server
+  // listens, so a question can cache the list before the seed adds a law. Retrieval reports a law it does not know, and the
+  // list is then reloaded on a later question, at most once per RELOAD_MS. Reload on designer edits when they can change laws.
+  const RELOAD_MS = 30_000
+  let loadedAt = 0
+  let unknownLaw = false
+  async function loadKnowledge(svc) {
+    const at = now().getTime()
+    if (knowledge && !(unknownLaw && at - loadedAt >= RELOAD_MS)) return knowledge
+    const stale = knowledge
+    loadedAt = at
+    unknownLaw = false
+    try {
+      const [areas, legacy, laws] = await Promise.all([
+        gw(svc, '/data/areas?select=code,name'),
+        gw(svc, '/data/legacy_areas?select=code,name,district,province,new_code,is_default'),
+        gw(svc, '/data/laws?select=slug,number,title,effective_from,effective_to'),
+      ])
+      const loaded = { index: buildAreaIndex(legacy, areas, outsideRows()), laws: new Map(laws.map((l) => [l.slug, l])) }
+      if (areas.length && laws.length) knowledge = loaded
+      return loaded
+    } catch (err) {
+      // A failed refresh keeps answering from the list already held (it only ever hides more laws); the first load has none to fall back on.
+      if (!stale) throw err
+      log.warn({ err }, 'law list refresh failed; keeping the previous list')
+      return stale
+    }
+  }
+
+  return async function answerQuestion(req, { speech = true } = {}) {
+    const { question, history = [], wardCode } = req.body ?? {}
+    if (typeof question !== 'string' || !question.trim() || question.length > 500) throw new HttpError(400, 'Hãy nhập câu hỏi (tối đa 500 ký tự)')
+    if (!Array.isArray(history) || history.length > 6 || !history.every(validTurn)) throw new HttpError(400, 'Lịch sử hội thoại không hợp lệ')
+    if (wardCode !== undefined && (typeof wardCode !== 'string' || !/^\d{5}$/.test(wardCode))) throw new HttpError(400, 'Mã phường/xã không hợp lệ')
+    // One clock reading for the day asked and for today, so a question near midnight cannot be read as another day.
+    const at = now()
+    // Read before anything is fetched: a bad day is refused, never answered for another day.
+    const asOf = parseAsOf(req.body?.asOf, at)
+    const svc = await bffToken()
+    const { index, laws } = await loadKnowledge(svc)
+    // Today keeps the path it always had: the running procedure is the version in force today.
+    const dated = asOf !== todayVN(at)
+    let found = { versions: [], unread: [] }
+    // Laws not in force on the asked day (today when none is given) are left out of the sources; the day is read per question, never fixed at start-up.
+    const sources = async (query) => {
+      const chunks = await retrieve(svc, query, 6, gw, laws, asOf, () => { unknownLaw = true })
+      if (!dated) return chunks
+      found = await datedTexts(chunks, asOf, store.versionAt, req.log)
+      return withTexts(chunks, found.texts)
+    }
+    try {
+      const result = await ask({ question: question.trim(), history, wardCode }, {
+        index,
+        laws,
+        chat,
+        retrieve: sources,
+        refer: (q) => gw(svc, '/data/referred_questions', { method: 'POST', body: { question: q } }),
+      })
+      const answer = dated ? { ...result, asOf, serviceVersions: found.versions, serviceVersionsUnread: found.unread } : { ...result, asOf }
+      // Signed sentences of the text the person sees: the server decides what may be spoken, the browser only asks for it.
+      return speech && result.text ? { ...answer, speech: speechFor(result.text, signer) } : answer
+    } catch (err) {
+      if (speech && err instanceof HttpError && err.status === 503) err.speech = speechFor(err.message, signer) // the busy notice is read aloud too
+      throw err
+    }
+  }
+}
+
+export default async function publicRoutes(app, { gw, bffToken, evidence, answerQuestion, catalog: { publishedServices }, status }) {
   // Loaded and checked once at start-up (loadEvidence), so every answer is the same object.
   app.get('/public/evidence', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => evidence)
 
@@ -106,72 +179,5 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, chat, 
     return rows
   })
 
-  // Public assistant. Ward lookup data and law names are loaded once, after the platform has them.
-  let knowledge = null
-  // shortcut: cached for the process lifetime; areas and laws change only with a seed at start-up, which runs after the server
-  // listens, so a question can cache the list before the seed adds a law. Retrieval reports a law it does not know, and the
-  // list is then reloaded on a later question, at most once per RELOAD_MS. Reload on designer edits when they can change laws.
-  const RELOAD_MS = 30_000
-  let loadedAt = 0
-  let unknownLaw = false
-  async function loadKnowledge(svc) {
-    const at = now().getTime()
-    if (knowledge && !(unknownLaw && at - loadedAt >= RELOAD_MS)) return knowledge
-    const stale = knowledge
-    loadedAt = at
-    unknownLaw = false
-    try {
-      const [areas, legacy, laws] = await Promise.all([
-        gw(svc, '/data/areas?select=code,name'),
-        gw(svc, '/data/legacy_areas?select=code,name,district,province,new_code,is_default'),
-        gw(svc, '/data/laws?select=slug,number,title,effective_from,effective_to'),
-      ])
-      const loaded = { index: buildAreaIndex(legacy, areas, outsideRows()), laws: new Map(laws.map((l) => [l.slug, l])) }
-      if (areas.length && laws.length) knowledge = loaded
-      return loaded
-    } catch (err) {
-      // A failed refresh keeps answering from the list already held (it only ever hides more laws); the first load has none to fall back on.
-      if (!stale) throw err
-      app.log.warn({ err }, 'law list refresh failed; keeping the previous list')
-      return stale
-    }
-  }
-
-  app.post('/public/ask', { bodyLimit: 2048, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
-    const { question, history = [], wardCode } = req.body ?? {}
-    if (typeof question !== 'string' || !question.trim() || question.length > 500) throw new HttpError(400, 'Hãy nhập câu hỏi (tối đa 500 ký tự)')
-    if (!Array.isArray(history) || history.length > 6 || !history.every(validTurn)) throw new HttpError(400, 'Lịch sử hội thoại không hợp lệ')
-    if (wardCode !== undefined && (typeof wardCode !== 'string' || !/^\d{5}$/.test(wardCode))) throw new HttpError(400, 'Mã phường/xã không hợp lệ')
-    // One clock reading for the day asked and for today, so a question near midnight cannot be read as another day.
-    const at = now()
-    // Read before anything is fetched: a bad day is refused, never answered for another day.
-    const asOf = parseAsOf(req.body?.asOf, at)
-    const svc = await bffToken()
-    const { index, laws } = await loadKnowledge(svc)
-    // Today keeps the path it always had: the running procedure is the version in force today.
-    const dated = asOf !== todayVN(at)
-    let found = { versions: [], unread: [] }
-    // Laws not in force on the asked day (today when none is given) are left out of the sources; the day is read per question, never fixed at start-up.
-    const sources = async (query) => {
-      const chunks = await retrieve(svc, query, 6, gw, laws, asOf, () => { unknownLaw = true })
-      if (!dated) return chunks
-      found = await datedTexts(chunks, asOf, store.versionAt, req.log)
-      return withTexts(chunks, found.texts)
-    }
-    try {
-      const result = await ask({ question: question.trim(), history, wardCode }, {
-        index,
-        laws,
-        chat,
-        retrieve: sources,
-        refer: (q) => gw(svc, '/data/referred_questions', { method: 'POST', body: { question: q } }),
-      })
-      const answer = dated ? { ...result, asOf, serviceVersions: found.versions, serviceVersionsUnread: found.unread } : { ...result, asOf }
-      // Signed sentences of the text the person sees: the server decides what may be spoken, the browser only asks for it.
-      return result.text ? { ...answer, speech: speechFor(result.text, signer) } : answer
-    } catch (err) {
-      if (err instanceof HttpError && err.status === 503) err.speech = speechFor(err.message, signer) // the busy notice is read aloud too
-      throw err
-    }
-  })
+  app.post('/public/ask', { bodyLimit: 2048, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, (req) => answerQuestion(req))
 }

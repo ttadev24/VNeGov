@@ -38,13 +38,16 @@ import { createDocumentSigner } from './docSigning.js'
 import { aiNotesHandler } from './notes.js'
 import { seed } from './seed.js'
 import { retrieve, syncChunks } from './rag.js'
-import publicRoutes from './routes/public.js'
+import publicRoutes, { createAnswerer } from './routes/public.js'
+import mcpRoutes from './routes/mcp.js'
+import { createMcpAdmin } from './mcpAccess.js'
+import { createMcpEvents } from './mcpEvents.js'
 import voiceRoutes from './routes/voice.js'
 import { asr } from './voice.js'
 import { tts } from './tts.js'
 import { spokenSentences } from './speech.js'
 import { REFERRAL } from './assistant.js'
-import { BUSY_MESSAGE } from './llmQueue.js'
+import { BUSY_MESSAGE, mcpGate } from './llmQueue.js'
 import { createSigner } from './speechToken.js'
 import requestRoutes from './routes/requests.js'
 import taskRoutes from './routes/tasks.js'
@@ -81,7 +84,7 @@ export const logRequest = (req) => ({
 })
 
 export async function buildApp(deps = {}) {
-  const { verifyUser, bffToken, gw, putFile, getFile } = { ...platform, ...deps }
+  const { verifyUser, verifyClient, bffToken, gw, putFile, getFile } = { ...platform, ...deps }
   const { draftForm, chat } = { ...agent, ...deps }
   // Behind a reverse proxy set TRUST_PROXY to its address range, else every citizen shares the proxy's IP in the rate limits.
   const app = Fastify({ logger: deps.logger ?? { serializers: { req: logRequest } }, trustProxy: process.env.TRUST_PROXY || false, routerOptions: { maxParamLength: 2100 } }) // a speech token is a path segment of up to 2000 characters
@@ -126,12 +129,17 @@ export async function buildApp(deps = {}) {
   app.decorate('packageSources', sources)
   app.decorate('pki', null) // set by waitForPlatform once the certificate tree exists
   app.decorate('guestAdmin', deps.guestAdmin ?? null) // set by waitForPlatform when kv/app has the guest client secret
+  app.decorate('mcpAdmin', deps.mcpAdmin ?? null) // the same secret: the vnegov-guest client manages the MCP accounts too
   // Read and checked here, before listen: a data file of /nguon that does not hold together stops the start, it is not retried.
   const status = deps.status ?? createStatus({ probes: defaultProbes({ gw, bffToken, asr: deps.asr ?? asr, tts: deps.tts ?? tts }), sources, off: offFromEnv() })
   const evidence = loadEvidence({ dir: deps.evidenceDir, now: (deps.now ?? (() => new Date()))() })
-  const ctx = { evidence, guestLimits: deps.guestLimits ?? guestLimits(), supportLimits: deps.supportLimits ?? supportLimits(), verifyUser, gw, bffToken, putFile, getFile, draftForm, chat, retrieve: deps.retrieve ?? retrieve, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer: deps.signer ?? createSigner(), sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now, latestUpdates: deps.latestUpdates, lawUpdateJobs: deps.lawUpdateJobs, lawUpdateCaps: deps.lawUpdateCaps, nationalSourceUrl: deps.nationalSourceUrl, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status }
+  const signer = deps.signer ?? createSigner()
+  const retrieveChunks = deps.retrieve ?? retrieve
+  const answerQuestion = createAnswerer({ gw, bffToken, chat, retrieve: retrieveChunks, signer, store, log: app.log, now: deps.now })
+  const ctx = { evidence, guestLimits: deps.guestLimits ?? guestLimits(), supportLimits: deps.supportLimits ?? supportLimits(), verifyUser, gw, bffToken, putFile, getFile, draftForm, chat, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now, latestUpdates: deps.latestUpdates, lawUpdateJobs: deps.lawUpdateJobs, lawUpdateCaps: deps.lawUpdateCaps, nationalSourceUrl: deps.nationalSourceUrl, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
   app.register(publicRoutes, ctx)
   app.register(guestRoutes, ctx)
+  app.register(mcpRoutes, ctx)
   app.register(supportRoutes, ctx)
   app.register(voiceRoutes, ctx)
   app.register(requestRoutes, ctx)
@@ -162,6 +170,7 @@ async function waitForPlatform(app) {
       const secrets = await loadSecrets(vaultFromEnv())
       platform.setCredentials(secrets)
       app.guestAdmin = secrets.guestClientSecret ? createGuestAdmin({ secret: secrets.guestClientSecret }) : null
+      app.mcpAdmin = secrets.guestClientSecret ? createMcpAdmin({ secret: secrets.guestClientSecret }) : null
       await platform.ensureBucket()
       app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken() }), 'knowledge base seeded')
       // An OpenBao that is still starting fails here and is retried like the rest of the platform.
