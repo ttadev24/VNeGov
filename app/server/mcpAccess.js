@@ -51,6 +51,16 @@ export function validateGrant(body) {
   return { name, email, unit }
 }
 
+// Keycloak's default user profile requires firstName and lastName, and a missing one sends the first login to «Update
+// Account Information». A Vietnamese name puts the family name first, so it becomes lastName and the rest firstName;
+// a one-word name keeps lastName '-', which displayName drops again, so the list shows what was submitted.
+const NO_LAST_NAME = '-'
+function splitName(name) {
+  const [, last, first] = name.match(/^(\S+)\s+(.+)$/) ?? []
+  return last ? { lastName: last, firstName: first } : { lastName: NO_LAST_NAME, firstName: name }
+}
+const displayName = (u) => [u.lastName === NO_LAST_NAME ? '' : u.lastName, u.firstName].filter(Boolean).join(' ')
+
 // 18 random bytes: 24 URL-safe characters. The caller shows it once; it is never logged or stored here.
 const tempPassword = () => randomBytes(18).toString('base64url')
 
@@ -103,7 +113,7 @@ export function createMcpAdmin({ secret, fetch = globalThis.fetch, keycloak = pr
   const itemOf = (u, granted) => ({
     id: u.id,
     username: u.username,
-    name: u.firstName ?? '',
+    name: displayName(u),
     email: u.email ?? '',
     unit: u.attributes?.donvi?.[0] ?? '',
     enabled: u.enabled !== false,
@@ -138,7 +148,7 @@ export function createMcpAdmin({ secret, fetch = globalThis.fetch, keycloak = pr
           body: {
             username,
             email,
-            firstName: name,
+            ...splitName(name),
             enabled: true,
             groups: [GROUP],
             attributes: { donvi: [unit], mcp_account: ['true'] },

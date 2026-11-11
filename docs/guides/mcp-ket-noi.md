@@ -69,7 +69,7 @@ Dịch vụ `mcp` còn đọc `KEYCLOAK_PUBLIC_URL` (issuer công khai của tok
 Đăng nhập bằng tài khoản Sở (`quantri`), mở **Truy cập AI** (`/truy-cap-mcp`, nhóm «Sở và Bộ»). Tài khoản Bộ (`quantri.bo`) chỉ xem danh sách và nhật ký.
 
 - **Kết nối**: địa chỉ máy chủ MCP, ID client và các bước cho đơn vị.
-- **Cấp quyền mới**: nhập Họ tên, Email (tối đa 96 ký tự), Đơn vị, bấm **Cấp quyền**. Hệ thống tạo tài khoản `mcp.<email>` trong nhóm `mcp-khach` và hiện mật khẩu tạm **một lần** («Chỉ hiện một lần»). Bấm **Sao chép**, gửi cho người dùng qua kênh riêng, rồi bấm **Đã lưu, ẩn đi**; sau đó không xem lại được. Người dùng phải đổi mật khẩu ở lần đăng nhập đầu.
+- **Cấp quyền mới**: nhập Họ tên, Email (tối đa 96 ký tự), Đơn vị, bấm **Cấp quyền**. Hệ thống tạo tài khoản `mcp.<email>` trong nhóm `mcp-khach` và hiện mật khẩu tạm **một lần** («Chỉ hiện một lần»). Bấm **Sao chép**, gửi cho người dùng qua kênh riêng, rồi bấm **Đã lưu, ẩn đi**; sau đó không xem lại được. Người dùng phải đổi mật khẩu ở lần đăng nhập đầu. Lần đăng nhập đầu chỉ hỏi đổi mật khẩu tạm: hệ thống đã ghi sẵn họ (từ đầu của Họ tên) và tên, nên Keycloak không hỏi thêm thông tin tài khoản.
 - **Quyền đã cấp**: mỗi tài khoản một dòng với đơn vị, trạng thái («Đang cấp», «Đã thu hồi»), số lệnh gọi 24 giờ và lần gọi cuối. **Thu hồi** (xác nhận ở hộp «Thu hồi quyền») bỏ tài khoản khỏi nhóm, xoá chấp thuận của mọi client và đăng xuất mọi phiên: token đang dùng bị từ chối trong vài giây (đo được 3,9–4,7 giây) và refresh token không đổi được token mới. **Cấp lại** đưa tài khoản về nhóm; người dùng đăng nhập lại là gọi được.
 - **Nhật ký gần nhất**: 100 dòng (gọi công cụ, tạo, cấp lại, thu hồi), có tài khoản, công cụ, kết quả và số ms. Không lưu câu hỏi, câu trả lời hay tham số công cụ.
 
