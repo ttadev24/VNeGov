@@ -24,6 +24,8 @@ const SHOWN = 'at,kind,username,tool,ok,status,ms,actor'
 const DEFAULT_LIMIT = 100
 const MAX_LIMIT = 200
 const DAY_MS = 24 * 3600e3
+// Newest first with a limit well above a day's traffic: if a row cap ever applies, it drops the oldest calls, not the latest.
+const COUNT_LIMIT = 50_000
 
 export function createMcpEvents({ gw, bffToken }) {
   return {
@@ -38,7 +40,7 @@ export function createMcpEvents({ gw, bffToken }) {
     },
     async counts24h(now = new Date()) {
       const since = encodeURIComponent(new Date(now.getTime() - DAY_MS).toISOString())
-      const rows = await gw(await bffToken(), `/data/mcp_events?select=username,at&kind=eq.call&at=gte.${since}&order=at.asc`)
+      const rows = await gw(await bffToken(), `/data/mcp_events?select=username,at&kind=eq.call&at=gte.${since}&order=at.desc&limit=${COUNT_LIMIT}`)
       const counts = {}
       for (const { username, at } of rows) {
         const seen = counts[username] ?? { calls: 0, lastAt: at }

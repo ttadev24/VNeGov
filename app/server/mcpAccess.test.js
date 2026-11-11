@@ -61,6 +61,7 @@ test('validateGrant refuses empty, long, control-character, HTML and malformed i
     null, 'x', { ...ok, name: '' }, { ...ok, name: '   ' }, { ...ok, unit: '' }, { ...ok, name: 'a'.repeat(81) }, { ...ok, unit: 'b'.repeat(81) },
     { ...ok, name: 'An\u0000' }, { ...ok, unit: 'Sở\nA' }, { ...ok, name: '<b>An</b>' }, { ...ok, email: 'khong-hop-le' }, { ...ok, email: 'a b@x.vn' },
     { ...ok, email: 5 }, { ...ok, name: 7 },
+    { ...ok, email: 'a\u0000@x.vn' }, { ...ok, email: 'a@x\u0007.vn' }, { ...ok, email: 'a\u200b@x.vn\u0085' },
   ]
   for (const body of bad) assert.throws(() => validateGrant(body), (e) => e instanceof HttpError && e.status === 400, JSON.stringify(body))
 })
@@ -94,6 +95,11 @@ test('create answers 409 for a duplicate and 502 without the secret for other Ke
   await assert.rejects(admin(dup).create({ name: 'An', email: 'a@x.vn', unit: 'Sở A' }), (e) => e instanceof HttpError && e.status === 409)
   const down = fakeKeycloak({ ...base, [`POST ${ADMIN}/users`]: () => ({ status: 500, json: { errorMessage: 'boom' } }) })
   await assert.rejects(admin(down).create({ name: 'An', email: 'a@x.vn', unit: 'Sở A' }), (e) => e.status === 502 && e.message === 'Không cập nhật được quyền, thử lại sau' && /500/.test(e.detail))
+})
+
+test('create decides a duplicate from the status Keycloak sent, not from the text of the error', async () => {
+  const text = fakeKeycloak({ ...base, [`POST ${ADMIN}/users`]: () => ({ status: 500, json: { errorMessage: 'HTTP 409 conflict' } }) })
+  await assert.rejects(admin(text).create({ name: 'An', email: 'a@x.vn', unit: 'Sở A' }), (e) => e.status === 502)
 })
 
 test('the group name is a constant: only the fixed name is looked up', async () => {

@@ -70,3 +70,10 @@ test('counts24h groups the calls of the last day by username', async () => {
   assert.match(calls[0].path, /kind=eq\.call/)
   assert.match(calls[0].path, /at=gte\.2026-11-10T13%3A00%3A00\.000Z/)
 })
+
+test('counts24h reads the newest rows first and with an explicit limit, so a busy day keeps the latest calls', async () => {
+  const { calls, events } = fake([])
+  await events.counts24h(new Date('2026-11-11T13:00:00Z'))
+  assert.match(calls[0].path, /order=at\.desc(&|$)/)
+  assert.match(calls[0].path, /limit=\d{5,}(&|$)/)
+})

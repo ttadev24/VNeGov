@@ -25,7 +25,7 @@ import { HttpError } from './forms.js'
 const GROUP = 'mcp-khach'
 export const USERNAME_PREFIX = 'mcp.'
 const MAX_TEXT = 80
-const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/
+const EMAIL = /^[^\s@<>\p{Cc}]+@[^\s@<>\p{Cc}]+\.[^\s@<>\p{Cc}]+$/u
 const UNSAFE = /[\p{Cc}<>]/u
 const enc = encodeURIComponent
 const UNAVAILABLE = 'Không cập nhật được quyền, thử lại sau'
@@ -62,6 +62,7 @@ export function createMcpAdmin({ secret, fetch = globalThis.fetch, keycloak = pr
   // The detail is for the server log only, as with gw; it holds no request body, so no password.
   const fail = async (res, what) => {
     const err = new HttpError(502, UNAVAILABLE)
+    err.upstreamStatus = res.status
     err.detail = `${what}: HTTP ${res.status} ${(await res.text().catch(() => '')).slice(0, 300)}`
     return err
   }
@@ -116,6 +117,7 @@ export function createMcpAdmin({ secret, fetch = globalThis.fetch, keycloak = pr
 
   return {
     group: GROUP,
+    // Capped at 500 accounts (the Keycloak `max` below); a longer list needs paging here and in the screen.
     async list() {
       const gid = await group()
       const users = await (await call('GET', '/users?q=mcp_account:true&max=500&briefRepresentation=false')).json()
@@ -141,7 +143,7 @@ export function createMcpAdmin({ secret, fetch = globalThis.fetch, keycloak = pr
           },
         })
       } catch (e) {
-        if (/HTTP 409/.test(e.detail ?? '')) throw new HttpError(409, 'Tài khoản với email này đã tồn tại')
+        if (e.upstreamStatus === 409) throw new HttpError(409, 'Tài khoản với email này đã tồn tại')
         throw e
       }
       const id = res.headers.get('location')?.split('/').pop()
