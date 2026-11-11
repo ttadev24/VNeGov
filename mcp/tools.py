@@ -119,7 +119,7 @@ def _dict(value):
 
 def _name(value):
     """A JSON-LD node or a plain string, reduced to its name."""
-    return _scalar(_dict(value).get('name')) if isinstance(value, dict) else _scalar(value)
+    return _scalar(value.get('name')) if isinstance(value, dict) else _scalar(value)
 
 
 def _ref(value):
