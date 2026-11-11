@@ -1,0 +1,262 @@
+# ============================================================================
+# VNeGov — Chính Quyền Số
+# Copyright (C) 2026  HUTECH-FOSS 2026
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# SPDX-License-Identifier: Apache-2.0
+# For more information, visit: https://github.com/ttadev24/VNeGov
+# ============================================================================
+import re
+import unicodedata
+from datetime import date
+from typing import Annotated
+from urllib.parse import quote
+
+from fastmcp.exceptions import ToolError
+from pydantic import Field
+
+ASK = 'hoi_tro_ly'
+NAMES = ('tra_phuong', 'tim_thu_tuc', 'xem_thu_tuc', 'tra_dieu_luat', 'kiem_chung_giay', ASK)
+READ_ONLY = {'readOnlyHint': True}
+MAX_RESULTS = 10
+
+SERVICE_CODE = re.compile(r'^[0-9A-Za-z]+(\.[0-9A-Za-z]+)*$')
+WARD_CODE = re.compile(r'^\d{5}$')
+LAW_SLUG = re.compile(r'^[a-z0-9]+(-[a-z0-9]+)*$')
+DAY = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', re.IGNORECASE)
+
+
+class InvalidInput(ToolError):
+    status = 400
+
+
+def service_code(value):
+    if not isinstance(value, str) or len(value) > 20 or not SERVICE_CODE.match(value):
+        raise InvalidInput('Mã thủ tục không hợp lệ (ví dụ đúng: 1.000894).')
+    return value
+
+
+def ward_code(value):
+    if not isinstance(value, str) or not WARD_CODE.match(value):
+        raise InvalidInput('Mã phường/xã phải gồm đúng 5 chữ số.')
+    return value
+
+
+def law_slug(value):
+    if not isinstance(value, str) or len(value) > 80 or not LAW_SLUG.match(value):
+        raise InvalidInput('Số hiệu luật không hợp lệ: dùng dạng viết thường có gạch nối, ví dụ luat-ho-tich-2014.')
+    return value
+
+
+def article_number(value):
+    if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= 9999:
+        raise InvalidInput('Số điều phải là số nguyên từ 1 đến 9999.')
+    return value
+
+
+def day(value):
+    message = 'Ngày phải có dạng YYYY-MM-DD, từ năm 2020 đến 2040.'
+    if not isinstance(value, str) or not DAY.match(value):
+        raise InvalidInput(message)
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError:
+        raise InvalidInput(message) from None
+    if not 2020 <= parsed.year <= 2040:
+        raise InvalidInput(message)
+    return value
+
+
+def document_id(value):
+    if not isinstance(value, str) or not UUID.match(value):
+        raise InvalidInput('Mã giấy không hợp lệ: cần mã in trên giấy (dạng UUID).')
+    return value.lower()
+
+
+def text(value, what, max_length):
+    value = value.strip() if isinstance(value, str) else ''
+    if not value or len(value) > max_length:
+        raise InvalidInput(f'Hãy nhập {what} (tối đa {max_length} ký tự).')
+    return value
+
+
+def fold(value):
+    """Lower case without Vietnamese marks, so 'ben thanh' finds 'Phường Bến Thành'."""
+    value = unicodedata.normalize('NFD', value.lower().replace('đ', 'd'))
+    return ''.join(ch for ch in value if not unicodedata.combining(ch))
+
+
+def matches(query, *fields):
+    words = fold(query).split()
+    haystack = fold(' '.join(f for f in fields if isinstance(f, str)))
+    return all(w in haystack for w in words)
+
+
+def _strings(values):
+    return [v for v in values or [] if isinstance(v, str)]
+
+
+def _place(item):
+    return {'ma': item.get('code'), 'ten': item.get('name')}
+
+
+def service_detail(ld):
+    """The public facts of a procedure; internal workflow fields (form fields, verification roles) stay out."""
+    offers = ld.get('offers') or {}
+    out = {
+        'ma': ld.get('identifier'),
+        'ten': ld.get('name'),
+        'linh_vuc': ld.get('serviceType'),
+        'co_quan': ld.get('provider'),
+        'le_phi': {'so_tien': offers.get('price'), 'don_vi': offers.get('priceCurrency'), 'ghi_chu': offers.get('description')},
+        'thoi_han': ld.get('processingTime'),
+        'ghi_chu_thoi_han': ld.get('x:processingTimeNote'),
+        'thoi_gian_xac_minh': ld.get('x:verificationTime'),
+        'giay_to': [{'ten': d.get('name'), 'bat_buoc': d.get('required')} for d in ld.get('documentsRequired') or []
+                    if isinstance(d, dict)],
+        'can_cu': _strings(ld.get('legislation')),
+        'tham_quyen': ld.get('x:jurisdiction'),
+        'cap_giay': ld.get('x:issuesCertificate'),
+        'nguon_goc': ld.get('dcterms:source'),
+        'nguon': ld.get('@id'),
+    }
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def article_detail(ld):
+    part = ld.get('isPartOf') or {}
+    out = {
+        'ten': ld.get('name'),
+        'noi_dung': ld.get('text'),
+        'so_hieu': ld.get('legislationIdentifier'),
+        'van_ban': part.get('name'),
+        'so_hieu_van_ban': part.get('legislationIdentifier'),
+        'hieu_luc_tu': ld.get('validFrom'),
+        'hieu_luc_den': ld.get('validThrough'),
+        'tinh_trang': ld.get('x:status'),
+        'thay_bang': ld.get('isReplacedBy'),
+        'nguon_goc': ld.get('source'),
+        'nguon': ld.get('@id'),
+    }
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def verification(result, page):
+    """What the public check page shows, without the holder's name: a stranger's AI has no need of it."""
+    out = {
+        'tinh_trang': result.get('status'),
+        'thu_tuc': result.get('service_name'),
+        'phuong': result.get('ward_name'),
+        'ngay_cap': result.get('issued_at'),
+        'het_han': result.get('expires_at'),
+        'thu_hoi_luc': result.get('revoked_at'),
+        'pdf_sha256': result.get('pdf_sha256'),
+        'du_lieu_thu': result.get('trial'),
+        'nguon': page,
+    }
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def answer(result):
+    citations = [c for c in result.get('citations') or [] if isinstance(c, dict) and isinstance(c.get('uri'), str)]
+    ward = result.get('ward')
+    choices = result.get('candidates') or result.get('newCandidates')
+    out = {
+        'loai': result.get('kind'),
+        'tra_loi': result.get('text'),
+        'trich_dan': [{'nhan': c.get('label'), 'nguon': c['uri']} for c in citations],
+        'nguon': [c['uri'] for c in citations],
+        'ngay': result.get('asOf'),
+        'phuong': _place(ward) if isinstance(ward, dict) else None,
+        'ma_thu_tuc': result.get('serviceCode'),
+        'lua_chon': [_place(c) for c in choices if isinstance(c, dict)] if isinstance(choices, list) else None,
+        'quan_huyen': _strings(result.get('districts')) or None,
+    }
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def register(mcp, bff, site_url):
+    def uri(kind, code):
+        return f'{site_url}/id/{kind}/{quote(code, safe="")}'
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def tra_phuong(
+        ten: Annotated[str | None, Field(description='Tên hoặc một phần tên phường/xã, có dấu hay không dấu')] = None,
+        ma: Annotated[str | None, Field(description='Mã phường/xã 5 chữ số')] = None,
+    ) -> dict:
+        """Tra phường/xã (sau sắp xếp 2025) của tỉnh/thành mà VNeGov phục vụ theo tên hoặc mã; trả mã, tên và địa chỉ nguồn để trích dẫn."""
+        if ma is not None:
+            ma = ward_code(ma)
+        elif ten is not None:
+            ten = text(ten, 'tên phường/xã', 100)
+        else:
+            raise InvalidInput('Hãy nhập tên hoặc mã phường/xã.')
+        areas = await bff.get('/public/areas')
+        found = [a for a in areas if isinstance(a, dict) and (a.get('code') == ma if ma else matches(ten, a.get('name')))]
+        return {'ket_qua': [{**_place(a), 'nguon': uri('area', a['code'])} for a in found[:MAX_RESULTS]]}
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def tim_thu_tuc(
+        tu_khoa: Annotated[str, Field(description='Từ khoá trong tên hoặc mã thủ tục, ví dụ "kết hôn"')],
+    ) -> dict:
+        """Tìm thủ tục hành chính đang công bố theo từ khoá; trả mã, tên, lệ phí, thời hạn và địa chỉ nguồn để trích dẫn."""
+        tu_khoa = text(tu_khoa, 'từ khoá', 100)
+        services = await bff.get('/public/services')
+        found = [s for s in services if isinstance(s, dict) and matches(tu_khoa, s.get('name'), s.get('code'))]
+        return {'ket_qua': [{
+            'ma': s.get('code'), 'ten': s.get('name'), 'tham_quyen': s.get('jurisdiction'),
+            'le_phi': s.get('price'), 'thoi_han': s.get('processingTime'), 'nguon': uri('service', s['code']),
+        } for s in found[:MAX_RESULTS]]}
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def xem_thu_tuc(
+        ma: Annotated[str, Field(description='Mã thủ tục, ví dụ 1.000894')],
+    ) -> dict:
+        """Xem chi tiết một thủ tục: giấy tờ cần nộp, lệ phí, thời hạn, thẩm quyền và các điều luật làm căn cứ (địa chỉ /id/law/...)."""
+        code = service_code(ma)
+        return service_detail(await bff.get(f'/id/service/{quote(code, safe="")}', accept='application/ld+json'))
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def tra_dieu_luat(
+        so_hieu: Annotated[str, Field(description='Số hiệu văn bản dạng viết thường có gạch nối, ví dụ luat-ho-tich-2014 hoặc nd-123-2015')],
+        dieu: Annotated[int, Field(description='Số điều, ví dụ 17')],
+        ngay: Annotated[str | None, Field(description='Ngày xem hiệu lực, dạng YYYY-MM-DD; bỏ trống là hôm nay')] = None,
+    ) -> dict:
+        """Đọc nguyên văn một điều luật và tình trạng hiệu lực của nó vào một ngày; trả địa chỉ nguồn để trích dẫn."""
+        slug, number = law_slug(so_hieu), article_number(dieu)
+        params = {'asOf': day(ngay)} if ngay is not None else None
+        return article_detail(await bff.get(f'/id/law/{slug}/dieu-{number}', params=params, accept='application/ld+json'))
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def kiem_chung_giay(
+        ma: Annotated[str, Field(description='Mã giấy in trên giấy tờ do VNeGov cấp (dạng UUID)')],
+    ) -> dict:
+        """Kiểm chứng một giấy tờ do VNeGov cấp còn hợp lệ, đã hết hạn hay đã bị thu hồi; không trả thông tin người được cấp."""
+        doc = document_id(ma)
+        return verification(await bff.get(f'/public/verify/{doc}'), f'{site_url}/v/{doc}')
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def hoi_tro_ly(
+        cau_hoi: Annotated[str, Field(description='Câu hỏi về thủ tục, phường/xã hoặc căn cứ pháp lý, tối đa 500 ký tự')],
+        ma_phuong: Annotated[str | None, Field(description='Mã phường/xã 5 chữ số nếu đã biết')] = None,
+        ngay: Annotated[str | None, Field(description='Ngày hỏi theo luật đang có hiệu lực, dạng YYYY-MM-DD')] = None,
+    ) -> dict:
+        """Hỏi trợ lý VNeGov: câu trả lời chỉ dựa trên dữ liệu đã công bố, mọi khẳng định có trích dẫn đã qua máy kiểm; không trả lời được thì chuyển cán bộ."""
+        body = {'question': text(cau_hoi, 'câu hỏi', 500)}
+        if ma_phuong is not None:
+            body['wardCode'] = ward_code(ma_phuong)
+        if ngay is not None:
+            body['asOf'] = day(ngay)
+        return answer(await bff.ask(body))
