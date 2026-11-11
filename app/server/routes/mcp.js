@@ -19,6 +19,7 @@
 // ============================================================================
 import { HttpError } from '../forms.js'
 import { designerAny, designerOnly } from '../designer.js'
+import { mcpOn } from '../status.js'
 
 const CLIENT = 'vnegov-mcp'
 const CONNECTOR_CLIENT = 'mcp-claude'
@@ -58,7 +59,7 @@ export function validateEvent(body) {
  * vnegov-mcp; they never read the client address (X-Forwarded-For), and the per-account limits live in the MCP service.
  * app.mcpAdmin is read on each call: the secret is loaded from OpenBao after the server starts listening.
  */
-export default async function mcpRoutes(app, { mcpEvents, verifyClient, answerQuestion, mcpGate, status, mcpEnabled = () => process.env.MCP_ENABLED === 'true' }) {
+export default async function mcpRoutes(app, { mcpEvents, verifyClient, answerQuestion, mcpGate, status, mcpEnabled = () => mcpOn() }) {
   const needEnabled = () => { if (!mcpEnabled()) throw new HttpError(409, NOT_ENABLED) }
   const admin = () => app.mcpAdmin ?? (() => { throw new HttpError(503, NO_ADMIN) })()
   // The change is already made in Keycloak when this runs, so a lost log line is reported, not turned into a failed request.

@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createStatus, SERVICES, defaultProbes, offFromEnv } from './status.js'
+import { createStatus, SERVICES, defaultProbes, mcpOn, offFromEnv } from './status.js'
 
 const allUp = () => Object.fromEntries(SERVICES.map(({ id }) => [id, async () => true]))
 const noSources = { list: async () => [] }
@@ -102,6 +102,11 @@ test('test_mcp_is_off_when_not_enabled', async () => {
   const { services } = await createStatus({ probes, sources: noSources, off: offFromEnv({}) }).read()
   assert.equal(services.find((s) => s.id === 'mcp').state, 'off')
   assert.equal(probed, false)
+})
+
+test('mcpOn is true only when MCP_ENABLED is exactly true', () => {
+  assert.equal(mcpOn({ MCP_ENABLED: 'true' }), true)
+  for (const env of [{}, { MCP_ENABLED: 'false' }, { MCP_ENABLED: 'TRUE' }, { MCP_ENABLED: '1' }]) assert.equal(mcpOn(env), false, JSON.stringify(env))
 })
 
 test('test_mcp_probes_healthz_when_enabled', async () => {

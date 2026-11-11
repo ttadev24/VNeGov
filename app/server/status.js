@@ -33,12 +33,15 @@ export const SERVICES = [
   { id: 'mcp', name: 'Cổng MCP cho AI ngoài' },
 ]
 
+/** compose.mcp.yml turns the MCP plug-in on; anything but the exact string "true" leaves it off. */
+export const mcpOn = (env = process.env) => env.MCP_ENABLED === 'true'
+
 /** The optional services this instance runs without, set by compose.no-llm.yml and compose.no-voice.yml. */
 export function offFromEnv(env = process.env) {
   const off = new Set()
   if (env.LLM_ENABLED === 'false') off.add('assistant')
   if (env.VOICE_ENABLED === 'false') ['asr', 'tts'].forEach((id) => off.add(id))
-  if (env.MCP_ENABLED !== 'true') off.add('mcp') // compose.mcp.yml turns it on
+  if (!mcpOn(env)) off.add('mcp')
   return off
 }
 
