@@ -24,3 +24,6 @@ deployment:
 apisix:
   node_listen: 9080
   enable_admin: false
+  # Seconds a resolved service address is kept, whatever the DNS answer says: a service that stops, such as the optional mcp,
+  # soon answers 503 instead of connections to its old address timing out.
+  dns_resolver_valid: 5
