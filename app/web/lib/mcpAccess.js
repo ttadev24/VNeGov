@@ -21,7 +21,7 @@ import { SO_ROLE } from './roles.js'
 
 // Same limits as validateGrant in app/server/mcpAccess.js: the server stays the authority, this only spares a round trip.
 const MAX_TEXT = 80
-const MAX_EMAIL = 254
+const MAX_EMAIL = 96
 const EMAIL = /^[^\s@<>\p{Cc}]+@[^\s@<>\p{Cc}]+\.[^\s@<>\p{Cc}]+$/u
 const UNSAFE = /[\p{Cc}<>]/u
 const NONE = 'Chưa có lệnh gọi'
@@ -39,7 +39,7 @@ export const callsLabel = (n) => (Number.isInteger(n) && n > 0 ? `${new Intl.Num
 
 const isAccount = (v) => v !== null && typeof v === 'object' && typeof v.id === 'string' && v.id !== ''
 
-/** The rows of the table, sorted by name. `action` is the button of the row; a disabled account has none (Keycloak refuses it). */
+/** The rows of the table, sorted by name. `action` is the button of the row; a disabled account has none: it cannot sign in whatever its group, and this screen cannot enable it again. */
 export function shapeAccess(items) {
   if (!Array.isArray(items)) return []
   return items.filter(isAccount).map((a) => ({

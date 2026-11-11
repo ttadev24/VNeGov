@@ -25,6 +25,8 @@ import { HttpError } from './forms.js'
 const GROUP = 'mcp-khach'
 export const USERNAME_PREFIX = 'mcp.'
 const MAX_TEXT = 80
+// The account name is `mcp.` + email, and the MCP event log keeps usernames of at most 100 characters (routes/mcp.js).
+const MAX_EMAIL = 96
 const EMAIL = /^[^\s@<>\p{Cc}]+@[^\s@<>\p{Cc}]+\.[^\s@<>\p{Cc}]+$/u
 const UNSAFE = /[\p{Cc}<>]/u
 const enc = encodeURIComponent
@@ -45,7 +47,7 @@ export function validateGrant(body) {
   const name = text(b.name, 'Họ tên')
   const unit = text(b.unit, 'Đơn vị')
   const email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : ''
-  if (email.length > 254 || !EMAIL.test(email)) throw new HttpError(400, 'Email không hợp lệ')
+  if (email.length > MAX_EMAIL || !EMAIL.test(email)) throw new HttpError(400, 'Email không hợp lệ')
   return { name, email, unit }
 }
 

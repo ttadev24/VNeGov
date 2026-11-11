@@ -95,6 +95,8 @@ test('the grant form needs a name, an email and a unit, and keeps HTML as text',
   assert.equal(validateGrantForm({ name: 'a'.repeat(81), email: 'a@b.vn', unit: 'x' }).errors.name, 'Họ tên tối đa 80 ký tự')
   assert.equal(validateGrantForm({ name: 'An', email: 'a@b.vn', unit: 'u'.repeat(81) }).errors.unit, 'Đơn vị tối đa 80 ký tự')
   assert.equal(validateGrantForm({ name: 'An', email: `${'a'.repeat(250)}@b.vn`, unit: 'x' }).errors.email, 'Email không hợp lệ')
+  assert.equal(validateGrantForm({ name: 'An', email: `${'a'.repeat(91)}@b.vn`, unit: 'x' }).ok, true)
+  assert.equal(validateGrantForm({ name: 'An', email: `${'a'.repeat(92)}@b.vn`, unit: 'x' }).errors.email, 'Email không hợp lệ')
   const html = validateGrantForm({ name: 'An <b>x</b>', email: 'a@b.vn', unit: 'x' })
   assert.equal(html.ok, false)
   assert.equal(html.errors.name, 'Họ tên có ký tự không hợp lệ')

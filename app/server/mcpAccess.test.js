@@ -66,6 +66,13 @@ test('validateGrant refuses empty, long, control-character, HTML and malformed i
   for (const body of bad) assert.throws(() => validateGrant(body), (e) => e instanceof HttpError && e.status === 400, JSON.stringify(body))
 })
 
+test('validateGrant caps the email at 96 characters so the account name fits the 100-character event username', () => {
+  const longest = `${'a'.repeat(91)}@x.vn`
+  assert.equal(longest.length, 96)
+  assert.ok(usernameFor(validateGrant({ name: 'An', email: longest, unit: 'Sở A' }).email).length <= 100)
+  assert.throws(() => validateGrant({ name: 'An', email: `a${longest}`, unit: 'Sở A' }), (e) => e instanceof HttpError && e.status === 400)
+})
+
 test('create makes the user in the fixed group with a temporary random password and never logs it', async () => {
   const kc = fakeKeycloak({ ...base, [`POST ${ADMIN}/users`]: () => ({ status: 201, headers: { Location: `http://kc${ADMIN}/users/u1` } }) })
   const logged = []
