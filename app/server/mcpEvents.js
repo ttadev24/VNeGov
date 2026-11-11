@@ -35,7 +35,8 @@ export function createMcpEvents({ gw, bffToken }) {
       await gw(await bffToken(), '/data/mcp_events', { method: 'POST', body: row })
     },
     async recent(limit = DEFAULT_LIMIT) {
-      const n = Math.min(Number.isInteger(Number(limit)) && Number(limit) > 0 ? Number(limit) : DEFAULT_LIMIT, MAX_LIMIT)
+      const asked = Number(limit)
+      const n = Math.min(Number.isInteger(asked) && asked > 0 ? asked : DEFAULT_LIMIT, MAX_LIMIT)
       return gw(await bffToken(), `/data/mcp_events?select=${SHOWN}&order=at.desc,id.desc&limit=${n}`)
     },
     async counts24h(now = new Date()) {
