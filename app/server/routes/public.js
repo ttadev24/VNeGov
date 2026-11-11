@@ -19,7 +19,7 @@
 // ============================================================================
 import { readFileSync } from 'node:fs'
 import { HttpError } from '../forms.js'
-import { ask } from '../assistant.js'
+import { ask, REFERRAL } from '../assistant.js'
 import { buildAreaIndex } from '../areas.js'
 import { serviceSummary } from '../catalog.js'
 import { instance } from '../instance.js'
@@ -35,6 +35,8 @@ const OUTSIDE_NAMES = [...csvRows('areas-vn-names.csv').map(([name, province]) =
 // The instance's own wards are in the area table, so they are not "outside"; filtered per call because the instance reads the environment.
 export const outsideRows = () => OUTSIDE_NAMES.filter((r) => r.province !== instance().name)
 const finite = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+// What a caller with nobody to forward to is told when the assistant has no grounds to answer.
+const NOT_FORWARDED = 'Tôi chưa có căn cứ để trả lời câu hỏi này.'
 const validTurn = (t) => ['user', 'assistant'].includes(t?.role) && typeof t.content === 'string' && t.content.length <= 500
 
 // The text of each procedure in the chunks as of `asOf`, when the version in force that day is not the one running: the
@@ -75,7 +77,7 @@ function withTexts(chunks, texts) {
 
 // One answering path for the citizen's /public/ask and the MCP's /internal/mcp/ask, so both pass the same ward lookup, retrieval and citation check.
 // `speech: false` leaves out the signed sentences, which only the web page reads aloud.
-// `refer: false` still answers 'referred' but stores nothing for officers: no citizen is behind the question to follow up with.
+// `refer: false` still answers 'referred' but stores nothing for officers (no citizen is behind the question to follow up with), so the text must not claim it was forwarded.
 export function createAnswerer({ gw, bffToken, chat, retrieve, signer, store, log, now = () => new Date() }) {
   // Public assistant. Ward lookup data and law names are loaded once, after the platform has them.
   let knowledge = null
@@ -130,13 +132,14 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, store, lo
       return withTexts(chunks, found.texts)
     }
     try {
-      const result = await ask({ question: question.trim(), history, wardCode }, {
+      const asked = await ask({ question: question.trim(), history, wardCode }, {
         index,
         laws,
         chat,
         retrieve: sources,
         refer: refer ? (q) => gw(svc, '/data/referred_questions', { method: 'POST', body: { question: q } }) : async () => {},
       })
+      const result = !refer && asked.text === REFERRAL ? { ...asked, text: NOT_FORWARDED } : asked
       const answer = dated ? { ...result, asOf, serviceVersions: found.versions, serviceVersionsUnread: found.unread } : { ...result, asOf }
       // Signed sentences of the text the person sees: the server decides what may be spoken, the browser only asks for it.
       return speech && result.text ? { ...answer, speech: speechFor(result.text, signer) } : answer

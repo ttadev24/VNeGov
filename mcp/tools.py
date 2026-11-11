@@ -283,7 +283,7 @@ def register(mcp, bff, site_url):
         ma_phuong: Annotated[str | None, Field(description='Mã phường/xã 5 chữ số nếu đã biết')] = None,
         ngay: Annotated[str | None, Field(description='Ngày hỏi theo luật đang có hiệu lực, dạng YYYY-MM-DD')] = None,
     ) -> dict:
-        """Hỏi trợ lý VNeGov: câu trả lời chỉ dựa trên dữ liệu đã công bố, mọi khẳng định có trích dẫn đã qua máy kiểm; không trả lời được thì chuyển cán bộ."""
+        """Hỏi trợ lý VNeGov: câu trả lời chỉ dựa trên dữ liệu đã công bố, mọi khẳng định có trích dẫn đã qua máy kiểm; không trả lời được thì nói rõ là chưa có căn cứ."""
         body = {'question': text(cau_hoi, 'câu hỏi', 500)}
         if ma_phuong is not None:
             body['wardCode'] = ward_code(ma_phuong)

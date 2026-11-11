@@ -21,6 +21,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../index.js'
 import { HttpError } from '../forms.js'
+import { REFERRAL } from '../assistant.js'
 import { BO_READ_ONLY } from '../designer.js'
 
 const GOOD = { name: 'Nguyễn An', email: 'an@x.vn', unit: 'Sở A' }
@@ -250,10 +251,12 @@ test('a referred MCP question is not stored for officers, while the same /public
   const res = await post(app, '/internal/mcp/ask', { question: 'Làm giấy khai sinh cần gì?' })
   assert.equal(res.statusCode, 200)
   assert.equal(res.json().kind, 'referred')
-  assert.ok(res.json().text)
+  assert.equal(res.json().text, 'Tôi chưa có căn cứ để trả lời câu hỏi này.')
+  assert.ok(!res.json().text.includes('chuyển'))
   assert.deepEqual(paths.filter((p) => p.startsWith('/data/referred_questions')), [])
   const citizen = await app.inject({ method: 'POST', url: '/public/ask', payload: { question: 'Làm giấy khai sinh cần gì?' } })
   assert.equal(citizen.json().kind, 'referred')
+  assert.equal(citizen.json().text, REFERRAL)
   assert.deepEqual(paths.filter((p) => p.startsWith('/data/referred_questions')), ['/data/referred_questions'])
 })
 
