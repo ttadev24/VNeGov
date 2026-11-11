@@ -18,7 +18,7 @@
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
 # Turns the read-only MCP server on: add this file to COMPOSE_FILE (docker-compose.yml:app/compose.yml:compose.mcp.yml),
-# run ./scripts/upgrade-mcp.sh once (Keycloak clients, role, scope), then docker compose up -d.
+# run docker compose up -d, then ./scripts/upgrade-mcp.sh once (Keycloak clients, role, scope; it needs Keycloak running).
 # Turn it off again by taking the file out of COMPOSE_FILE and running docker compose up -d --remove-orphans.
 # The public address of /mcp, shared by both services below: tokens must carry exactly this audience (the mcp client scope sets it).
 x-mcp-public-url: &mcp-public-url ${MCP_PUBLIC_URL:-http://localhost:${GATEWAY_PORT:-9080}/mcp}
