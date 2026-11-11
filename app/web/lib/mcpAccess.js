@@ -59,7 +59,7 @@ export function shapeAccess(items) {
 export function connectSteps(status) {
   const s = status ?? {}
   const steps = []
-  if (!s.enabled) steps.push('Chưa bật MCP: bật MCP_ENABLED trong .env rồi chạy lại docker compose up -d.')
+  if (!s.enabled) steps.push('Chưa bật MCP: thêm compose.mcp.yml vào COMPOSE_FILE trong .env, chạy docker compose up -d rồi ./scripts/upgrade-mcp.sh.')
   else if (s.running === false) steps.push('Dịch vụ MCP đang ngừng: các đơn vị chưa kết nối được cho tới khi chạy lại.')
   steps.push(s.publicUrl ? `Địa chỉ máy chủ MCP: ${s.publicUrl}` : 'Chưa có địa chỉ công khai: đặt MCP_PUBLIC_URL trong .env.')
   steps.push(`Trong Claude, thêm trình kết nối tuỳ chỉnh với địa chỉ trên; ID client là ${s.clientId ?? 'mcp-claude'}, bí mật lấy từ MCP_CONNECTOR_SECRET trong .env.`)

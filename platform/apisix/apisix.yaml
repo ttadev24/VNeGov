@@ -105,8 +105,9 @@ routes:
   # WWW-Authenticate header clients need to find Keycloak, which openid-connect would not send, so no auth plugin here.
   # The Host and Authorization headers reach it unchanged (pass_host: pass), and its allowed-host check reads the public name.
   # The upstream is a name, resolved per request: without the mcp service these paths answer 503 and the other routes keep
-  # working. For a few seconds after mcp stops, a worker that still holds its address answers 504 after the 3 s connect
-  # timeout (measured; dns_resolver_valid in config.yaml bounds it, and without both a request hung 60 s).
+  # working. For up to about 12 s after mcp stops (APISIX DNS cache 5 s + fixed 4 s stale window + 3 s connect timeout), a
+  # worker that still holds its address answers 504, then 503 (measured; dns_resolver_valid in config.yaml bounds it, and
+  # without both a request hung 60 s).
   - id: mcp
     uris:
       - /mcp
