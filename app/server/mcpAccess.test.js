@@ -87,6 +87,9 @@ test('create makes the user in the fixed group with a temporary random password 
   assert.equal(body.username, 'mcp.a@x.vn')
   assert.equal(body.email, 'a@x.vn')
   assert.equal(body.enabled, true)
+  // Keycloak's default user profile requires both names; a missing one sends the first login to «Update Account Information».
+  assert.equal(body.firstName, 'An')
+  assert.equal(body.lastName, '-')
   assert.deepEqual(body.attributes, { donvi: ['Sở A'], mcp_account: ['true'] })
   assert.equal(body.credentials[0].type, 'password')
   assert.equal(body.credentials[0].temporary, true)
@@ -95,6 +98,34 @@ test('create makes the user in the fixed group with a temporary random password 
   assert.ok(!logged.some((l) => l.includes(made.tempPassword)))
   const other = fakeKeycloak({ ...base, [`POST ${ADMIN}/users`]: () => ({ status: 201, headers: { Location: `http://kc${ADMIN}/users/u2` } }) })
   assert.notEqual((await admin(other).create({ name: 'An', email: 'b@x.vn', unit: 'Sở A' })).tempPassword, made.tempPassword)
+})
+
+test('create splits a Vietnamese full name: family name first, the rest as the given name', async () => {
+  const kc = fakeKeycloak({ ...base, [`POST ${ADMIN}/users`]: () => ({ status: 201, headers: { Location: `http://kc${ADMIN}/users/u1` } }) })
+  await admin(kc).create({ name: 'Nguyễn Văn An', email: 'a@x.vn', unit: 'Sở A' })
+  const body = JSON.parse(kc.calls.find((c) => c.method === 'POST' && c.path === `${ADMIN}/users`).body)
+  assert.equal(body.lastName, 'Nguyễn')
+  assert.equal(body.firstName, 'Văn An')
+})
+
+test('list shows the name exactly as it was submitted to create', async () => {
+  for (const name of ['Nguyễn Văn An', 'Trần Bình', 'An']) {
+    let created
+    const kc = fakeKeycloak({
+      ...base,
+      [`POST ${ADMIN}/users`]: (c) => { created = JSON.parse(c.body); return { status: 201, headers: { Location: `http://kc${ADMIN}/users/u1` } } },
+      [`GET ${ADMIN}/users`]: () => ({ json: [{ ...created, id: 'u1' }] }),
+      [`GET ${ADMIN}/groups/${GID}/members`]: () => ({ json: [] }),
+    })
+    const a = admin(kc)
+    await a.create({ name, email: 'a@x.vn', unit: 'Sở A' })
+    assert.equal((await a.list())[0].name, name)
+  }
+})
+
+test('list still shows accounts made before lastName was set by their firstName', async () => {
+  const kc = fakeKeycloak({ ...base, [`GET ${ADMIN}/users`]: () => ({ json: [account] }), [`GET ${ADMIN}/groups/${GID}/members`]: () => ({ json: [] }) })
+  assert.equal((await admin(kc).list())[0].name, 'An')
 })
 
 test('create answers 409 for a duplicate and 502 without the secret for other Keycloak errors', async () => {
