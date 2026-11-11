@@ -153,6 +153,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Màn so sánh bản nâng cấp hiện vai của từng bước và một dòng riêng cho nhánh xác minh, nên đổi vai hay đổi bước ký không còn cho hai ô giống hệt nhau.
 - `scripts/deploy-process.sh` đọc cổng Keycloak và cổng APISIX từ `KEYCLOAK_PORT`, `GATEWAY_PORT` trong `.env` (mặc định 8080, 9080) như `smoke.sh` và `e2e.sh`, thay vì luôn gọi 8080 và 9080.
 - Tài khoản MCP mới có cả tên lẫn họ (họ là từ đầu của Họ tên; tên một từ thì họ là `-`), nên lần đăng nhập đầu trên realm có hồ sơ người dùng mặc định của Keycloak chỉ hỏi đổi mật khẩu tạm, không còn hiện «Update Account Information».
+- `scripts/deploy-prod.sh` tạo lại container `gateway` trước `smoke.sh`, nên tuyến mới trong `platform/apisix/*.yaml` có hiệu lực ngay sau `git pull` thay vì trả 404; cổng ngừng vài giây mỗi lần triển khai.
 
 ### Security
 - Tên bước trong luồng không được chứa `${` hoặc `#{`. Flowable tính tên user task như một biểu thức, nên một gói hoặc bản nháp có tên bước như vậy có thể ghi đè biến của quy trình; rào chắn nay từ chối ngay khi cài hoặc phát hành.
