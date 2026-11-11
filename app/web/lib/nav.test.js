@@ -44,6 +44,20 @@ test('the bottom bar holds the citizen pages and every item names a Phosphor ico
   for (const item of NAV_GROUPS.flatMap((g) => g.items)) assert.match(item.icon, /^[A-Z][A-Za-z]+$/, item.path)
 })
 
+test('the MCP access page is listed for Sở and Bộ only', () => {
+  const item = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.path === '/truy-cap-mcp')
+  assert.equal(item.label, 'Truy cập AI')
+  assert.equal(NAV_GROUPS.find((g) => g.items.includes(item)).label, 'Sở và Bộ')
+  const sees = (roles) => visibleGroups(roles).flatMap((g) => g.items).some((i) => i.path === '/truy-cap-mcp')
+  assert.equal(sees([SO_ROLE]), true)
+  assert.equal(sees(['designer-bo']), true)
+  assert.equal(sees(['citizen']), false)
+  assert.equal(sees([]), false)
+  assert.deepEqual(pathGate('/truy-cap-mcp', ['citizen'], true), { kind: 'role', who: 'Sở hoặc Bộ' })
+  assert.deepEqual(pathGate('/truy-cap-mcp', [], false), { kind: 'login', who: 'Sở hoặc Bộ' })
+  assert.equal(pathGate('/truy-cap-mcp', ['designer-bo'], true), null)
+})
+
 test('every nav item is a page of the web client', async () => {
   const { existsSync } = await import('node:fs')
   for (const { path } of NAV_GROUPS.flatMap((g) => g.items)) {

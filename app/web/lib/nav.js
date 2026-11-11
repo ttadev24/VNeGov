@@ -40,6 +40,7 @@ export const NAV_GROUPS = [
     { path: '/thiet-ke', label: 'Xưởng thủ tục', icon: 'PenNib', role: DESIGNER_ROLES, who: DESIGNER_WHO },
     { path: '/kho', label: 'Kho thủ tục', icon: 'Package', role: DESIGNER_ROLES, who: DESIGNER_WHO },
     { path: '/cap-nhat-luat', label: 'Cập nhật luật', icon: 'Scales', role: DESIGNER_ROLES, who: DESIGNER_WHO },
+    { path: '/truy-cap-mcp', label: 'Truy cập AI', icon: 'PlugsConnected', role: DESIGNER_ROLES, who: DESIGNER_WHO },
   ] },
   { label: 'Minh bạch', items: [
     { path: '/nguon', label: 'Nguồn dữ liệu', icon: 'Books' },
