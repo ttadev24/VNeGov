@@ -1,0 +1,14 @@
+{
+  "name": "vnegov-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser end-to-end checks against a running stack (scripts/e2e-mcp.sh)",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.58.2"
+  }
+}

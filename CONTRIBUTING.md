@@ -53,6 +53,7 @@ Việc phù hợp cho người mới có nhãn `good first issue` ở mục Issu
 | `./scripts/test-sql.sh` | Có đổi `app/sql/` (cần hệ thống đang chạy) |
 | `./scripts/smoke.sh` | Có đổi Tầng 1 |
 | `./scripts/e2e.sh` | Có đổi BFF, khuôn BPMN, trình thiết kế hoặc luồng cấp giấy (cần mô hình AI, mất vài phút) |
+| `./scripts/e2e-mcp.sh` | Có đổi `mcp/`, tuyến `/api/mcp/*`, trang `/truy-cap-mcp`, `compose.mcp.yml` hoặc `upgrade-mcp.sh` (tự dựng một stack riêng không có mô hình AI rồi gỡ đi, mất vài phút; `KEEP=1` để giữ stack khi gỡ lỗi) |
 | `./scripts/test-federation.sh` | Có đổi gói, nguồn hoặc Kho (dựng ba stack, **xoá dữ liệu** của `hcm` và `dong-nai`, mất vài phút) |
 | `./scripts/eval-assistant.sh` | Có đổi prompt, truy xuất, kiểm tra trích dẫn, dữ liệu địa giới hoặc điều luật; ghi kết quả vào `docs/danh-gia-tro-ly.md` |
 | `./scripts/eval-reader.sh` | Có đổi prompt đọc tài liệu, mô hình đọc (`READER_MODEL`) hoặc `readerChecks`; cần Ollama đang chạy, ghi kết quả vào `app/eval/results/` (`ENV_FILE=.env.hcm ./scripts/eval-reader.sh`) |

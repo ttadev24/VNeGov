@@ -30,6 +30,7 @@ flowchart TB
     CB["Cán bộ phường (Một cửa, Công chức, Lãnh đạo)"]
     QT["Quản trị nghiệp vụ"]
     TP["Bên nhận giấy (quét QR, không đăng nhập)"]
+    AI["AI của đơn vị ngoài (Claude, ChatGPT)"]
   end
   subgraph T2["Tầng 2: trợ lý thủ tục một cửa (app/)"]
     WEB["Web Next.js (trang tĩnh) + keycloak-js"]
@@ -42,6 +43,7 @@ flowchart TB
     SQL["app/sql: areas, laws, services, chunks (pgvector),<br/>requests, documents, document_events,<br/>packages, installations, package_events"]
     TPL["toBpmn: sinh BPMN từ luồng thủ tục"]
     PKG["Kho gói: packageStore, sources<br/>/kho, /packages/catalog.jsonld"]
+    MCP["mcp: FastMCP :3100, sáu công cụ chỉ đọc<br/>(tuỳ chọn, compose.mcp.yml)"]
   end
   subgraph T1["Tầng 1: nền tảng lõi (headless)"]
     KC["Keycloak: định danh, SSO"]
@@ -74,22 +76,35 @@ flowchart TB
   PKG -->|"tệp gói"| S3
   PKG -. "danh mục và gói của nguồn khác" .-> OTHER["Instance khác, Nguồn quốc gia"]
   SQL --> PG
+  AI -->|"/mcp + Bearer (OAuth, PKCE)"| GW
+  AI -->|"đăng nhập"| KC
+  GW -->|"/mcp, /.well-known/…"| MCP
+  MCP -->|"introspection (token vnegov-mcp)"| KC
+  MCP -->|"/public/*, /id/*, /internal/mcp/* (token vnegov-mcp)"| BFF
 ```
 
 ## Luồng token
 
-Chỉ có hai loại danh tính cầm token: người dùng và dịch vụ nền tảng `vnegov-bff`.
+Danh tính cầm token: người dùng, dịch vụ nền tảng `vnegov-bff`, và khi MCP bật (`compose.mcp.yml`, [ADR 0021](adr/0021-mcp-cam-rut.md)) thêm dịch vụ `vnegov-mcp` và tài khoản MCP của đơn vị ngoài.
 
 | Danh tính | Lấy token thế nào | Gọi được gì | Ai chặn |
 |---|---|---|---|
 | Người dùng (`citizen`, `mot-cua`, `cong-chuc`, `lanh-dao`, `designer`, `designer-bo`) | Đăng nhập Keycloak, client `vnegov-web` (PKCE). Token có claim `role = app_user`; ba vai của phường có thêm claim `ward_code` | `/data/*` (PostgREST) với row-level security: người dân chỉ thấy hồ sơ của mình (`api.requests.owner`), chỉ đọc được thủ tục `xuat-ban`. Không gọi được `/workflow*` | APISIX: `/workflow*` từ chối token có `azp` khác `vnegov-bff` (403) |
 | `vnegov-bff` | Client credentials, client `vnegov-bff`. Token có claim `role = app_service` | `/workflow/*`, `/workflow-jobs/*`, và `/data/*` với vai trò `app_service` (seed dữ liệu, embedding, ghi sổ, trình thiết kế) | Chỉ BFF và các script `scripts/*.sh` giữ `BFF_CLIENT_SECRET` |
+| `vnegov-mcp` (chỉ khi MCP bật) | Client credentials, client `vnegov-mcp` (chỉ service account, không vai nào, `fullScopeAllowed=false`) | Introspection token MCP ở Keycloak; `POST /internal/mcp/events` (ghi một dòng nhật ký) và `POST /internal/mcp/ask` (trả lời như `/public/ask`, qua cổng LLM riêng của MCP) | BFF: `/internal/mcp/*` kiểm chữ ký bằng JWKS, issuer và `azp = vnegov-mcp` (401 nếu token sai, 403 nếu `azp` khác). Chỉ dịch vụ `mcp` giữ `MCP_CLIENT_SECRET` |
+| Tài khoản MCP (vai `mcp-khach`, chỉ khi MCP bật) | Đăng nhập Keycloak qua client MCP của đơn vị: `mcp-claude` (mã uỷ quyền + PKCE S256, bí mật `MCP_CONNECTOR_SECRET`) hoặc client tự đăng ký khi `MCP_ALLOW_DCR=true`; scope `mcp` đặt `aud` = `MCP_PUBLIC_URL`. Vai đi theo nhóm `mcp-khach`, do cán bộ Sở cấp ở `/truy-cap-mcp` | Chỉ `/mcp`: sáu công cụ chỉ đọc trên dữ liệu công khai. Token không mang claim `role` của PostgREST (client MCP không có mapper `postgrest-role`) | Dịch vụ `mcp`: kiểm JWT (JWKS, `iss`, `aud`, `exp`), rồi introspection (nhớ 5 giây) và vai `mcp-khach`, scope `mcp` trong kết quả introspection; thiếu vai 403, token hết hiệu lực 401. Thu hồi = rời nhóm, xoá chấp thuận, đăng xuất |
 | Không đăng nhập | Không có token | `POST /public/ask` (10 câu/phút/IP), `GET /public/transcribe/live` (WebSocket, nhận giọng nói trực tiếp, 10 kết nối/phút/IP), `POST /public/transcribe` (nhận một tệp WAV, 10 lần/phút/IP), `GET /public/voice`, `GET /public/services`, `/public/areas`, `/id/*`, `/id/graph.jsonld`, `GET /v/{mã}` và `/public/verify/{mã}` (30 lần/phút). BFF tự gọi Tầng 1 bằng token `vnegov-bff` | BFF: chỉ trả dữ liệu công khai; trang kiểm chứng chỉ lộ họ tên viết tắt |
 
 PostgREST đăng nhập bằng role `authenticator` rồi chuyển sang role ghi trong claim `role` của token (`anon`, `app_user`, `app_service`). Claim này do mapper `postgrest-role` của từng client Keycloak đặt.
 Flowable chỉ biết một tài khoản quản trị, nên BFF kiểm tra quyền trên từng task (`allowedTask` trong `app/server/routes/tasks.js`): một task của bước nào trong luồng của hồ sơ (mã bước là khoá task), kể cả `xac-minh`, chỉ cho người có đúng vai của bước (nhóm ứng viên `candidateGroups` của task) và có `ward_code` bằng biến quy trình `wardCode` (do BFF đặt lúc nộp, không lấy từ cột `api.requests.ward_code` mà người dân ghi được); task `supplement` chỉ cho người nộp.
 
+**MCP cắm-rút** ([ADR 0021](adr/0021-mcp-cam-rut.md), [hướng dẫn](guides/mcp-ket-noi.md)). APISIX chỉ là cổng biên cho `/mcp`, `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server/*` và `/.well-known/openid-configuration/*` (giới hạn theo địa chỉ, thân tối đa 64 KB, chuyển nguyên `Authorization` và `Host`); không dùng `openid-connect` cho tuyến này, dịch vụ `mcp` là nơi duy nhất quyết định token hợp lệ. `mcp` gọi năm tuyến công khai của BFF không kèm token và không kèm `X-Forwarded-For`, còn `hoi_tro_ly` đi `POST /internal/mcp/ask` bằng token `vnegov-mcp`. BFF quản lý tài khoản MCP bằng client `vnegov-guest` (`/api/mcp/*`: Sở ghi, Bộ đọc) và ghi nhật ký vào `api.mcp_events` (không có cột nội dung). Tắt MCP thì APISIX trả 503 cho `/mcp` (504 trong tối đa khoảng 12 giây ngay sau khi container dừng), mọi tuyến khác không đổi.
+
+Trên GX10, Traefik (ngoài kho mã) có một router bắt-hết đưa mọi đường của tên miền vào BFF, nên `/internal/mcp/*` cũng ra được Internet: chốt duy nhất của hai tuyến này là BFF kiểm `azp = vnegov-mcp`. `/mcp` cần một router Traefik riêng tới APISIX (đoạn mẫu trong hướng dẫn); không đường nào khác của APISIX được mở ra.
+
 ## Luồng một câu hỏi
+
+Trang Hỏi đáp ở `/hoi-dap`; trang `/` là cổng tổng quan. Ô hỏi ở cổng mở `/hoi-dap?hoi=<câu>`, trang Hỏi đáp hỏi một lần rồi bỏ tham số khỏi địa chỉ. Máy chủ trả 302 cho `/?cao-tuoi=…` sang `/hoi-dap?cao-tuoi=…` để mã QR đã in vẫn mở đúng chế độ người cao tuổi.
 
 1. **Địa danh trước, LLM sau** (`app/server/areas.js`): nhận diện tên phường, xã, quận cũ hoặc mới trong câu hỏi bằng dữ liệu `api.areas` / `api.legacy_areas`. Phường cũ bị chia ⇒ trả danh sách phường mới (`isDefaultNewWard` được đánh dấu) để người dân chọn, không gọi LLM. Tên trùng ⇒ hỏi lại quận, huyện. Địa danh ngoài TP.HCM ⇒ nói rõ ngoài phạm vi.
 2. **Truy xuất** (`rag.js`): embedding `bge-m3` của câu hỏi (đã bỏ tên địa danh) so với `api.chunks` (pgvector): mỗi khoản điều luật, mỗi thủ tục đang xuất bản và đoạn mô tả địa giới là một đoạn; giữ tối đa một đoạn địa giới.
@@ -164,6 +179,10 @@ Các điểm cần nhớ:
 Luật có thể nằm trong kho trước ngày hiệu lực (Luật Hộ tịch 03/2026/QH16, từ 01/3/2027) hoặc có ngày cuối còn hiệu lực. `app/server/lawTime.js` có ba hàm thuần, đều nhận ngày dạng `YYYY-MM-DD` làm tham số: `inForce(effectiveFrom, today)` chỉ xét ngày bắt đầu (thiếu ngày thì coi là đang hiệu lực); `lawInForce(law, today)` đúng khi `effective_from <= today <= effective_to`, thiếu đầu nào thì đầu đó mở (`api.laws.effective_to`, migration `010_law_validity.sql`, thiếu cột ở bản đệm cũ đọc như không có ngày cuối); `lawStatus(law, today)` trả `expired`, `pending` hoặc `ok`, và `expired` được xét trước `pending`. `todayVN` là ngày hôm nay theo giờ Việt Nam từ đồng hồ máy chủ; khi người dùng chọn «Xem như ngày» thì ngày đó (`asOf`, mục «Luật theo thời gian») thay `todayVN` ở mọi nơi dưới đây. Nơi dùng: `rag.retrieve` dùng `lawInForce` để bỏ đoạn của điều luật không còn hay chưa hiệu lực trước khi cắt lấy k đoạn (nên trợ lý không trích nó; lọc ở mã vì `match_chunks` đã lấy dư gấp ba lần, không có migration); `GET /api/designer/articles` cũng dùng `lawInForce` để không liệt kê điều của luật đó; `citationStatus` (`layers.js`) dùng `lawStatus` và trả theo thứ tự ưu tiên `missing`, `replaced`, `expired` (kèm `effectiveTo`), `pending` (kèm `effectiveFrom`), `ok`. `pending` và `expired` chỉ cảnh báo: `legalPending` của Kho cho chip «Có căn cứ chưa có hiệu lực», `legalExpired` cho chip «Có căn cứ hết hiệu lực» (và `legalOk` chỉ đúng khi không có căn cứ bị thay thế hay hết hiệu lực), Xưởng hiện `citationWarnings` ở ô Mã thủ tục, ô căn cứ và hộp xác nhận xuất bản, và không có nơi nào chặn cài hay xuất bản. Điều luật ở `/id/law/...` mang `validFrom` và `validThrough` (`ld.js`, `lawStatus`), và `/id/graph.jsonld` vẫn liệt kê mọi điều.
 
 Dữ liệu để chứng minh nguồn nằm trong `app/data/` và chỉ đọc: `evidence/evidence.json` (tài liệu đã đọc, khẳng định kèm đoạn trích và mức kiểm, danh sách cần xác minh), `crosswalk/luat-ho-tich-2014-2026.json` (đối chiếu hai luật) và `qtnb/` (quy trình nội bộ TP.HCM theo QĐ 3424 và bảng so sánh 2.000635 giữa các tỉnh). `loadEvidence` (`app/server/evidence.js`) nạp và kiểm chúng một lần ở `buildApp`, trước khi lắng nghe: tệp sai hình dạng hoặc đoạn trích không phải đoạn con nguyên văn của điều luật trong kho thì máy chủ không khởi động. Mỗi `id` cần xác minh phải có tiêu đề trong `docs/du-lieu-can-xac-minh.md`; điều này do test `evidence.test.js` giữ, không phải máy chủ, vì ảnh Docker của ứng dụng không chứa `docs/`. Kết quả phục vụ ở `GET /public/evidence` (công khai, 60 lần mỗi phút); bước ghi chú của quy trình (`remark`) không nằm trong câu trả lời. Trang `/nguon` (`app/web/app/(main)/nguon/page.js`, logic hiển thị ở `app/web/lib/evidence.js`) là trang công khai đọc từ đó, với bốn phần Bằng chứng, Đối chiếu, Quy trình nội bộ và Cần xác minh. Ba mức kiểm là `khop-van-ban-goc`, `cac-nguon-lech-nhau` và `chua-doi-chieu-duoc`; không có mức nào gọi là «đã thẩm định». Dữ liệu `qtnb/` chỉ để hiển thị: Xưởng, Flowable và `defaultFlow` không đọc nó.
+
+Cổng ở trang `/` (`app/web/app/(main)/page.js`, `components/portal/`) chỉ đọc tuyến công khai: `/public/instance`, `/public/services`, `/public/areas`, `/packages/catalog.jsonld`, `/public/evidence` (đọc khi trình duyệt rảnh) và `/public/status`; riêng ghi chú của ô Cập nhật luật đọc `/api/law-updates` khi tài khoản có vai Sở hoặc Bộ. Mọi lựa chọn dữ liệu (gói mới nhất theo ngày đang xem, năm trạm của dải hành trình, số liệu ẩn khi không đọc được) là hàm thuần trong `app/web/lib/portal.js`. Trang cần vai (Hàng đợi, Xưởng, Kho, Cập nhật luật) mời đăng nhập hoặc báo thiếu vai thay vì báo không tìm thấy (`pathGate` trong `app/web/lib/nav.js`).
+
+Trạng thái hệ thống cho cổng ở trang `/` phục vụ ở `GET /public/status` (công khai, 60 lần mỗi phút; `app/server/status.js`). Máy chủ hỏi tám dịch vụ song song, mỗi dịch vụ hạn 2 giây: cơ sở dữ liệu (một lần đọc qua gateway), Keycloak, OpenBao (`/v1/sys/health`, chỉ 200 khi đã mở khoá), Flowable (qua gateway), kho tệp (HEAD bucket đã ký), mô hình AI (`LLM_URL/models`), ASR và TTS. Kết quả giữ 30 giây và các lượt gọi đến cùng lúc dùng chung một lần kiểm, nên lưu lượng không nhân số lần hỏi. Dịch vụ tắt có chủ ý (`LLM_ENABLED=false`, `VOICE_ENABLED=false`) là `off` và không bị hỏi. Phần liên thông đọc các nguồn đã bật trong `api.package_sources`: tên, mã nhà phát hành, lần đọc danh mục thành công gần nhất và danh mục có ký hay không. Câu trả lời chỉ có tên và trạng thái, không có địa chỉ, phiên bản hay nội dung lỗi.
 
 ## Luật theo thời gian
 
@@ -352,5 +371,6 @@ URL trong mã QR và gốc URI dữ liệu liên kết lấy từ `PUBLIC_URL` (
 | [0018](adr/0018-doc-tai-lieu.md) | Đọc tài liệu thủ tục (PDF, Word) bằng pdfjs-dist, mammoth và API gốc của Ollama |
 | [0019](adr/0019-yeu-cau-phat-hanh-co-chu-ky.md) | Yêu cầu phát hành có chữ ký của instance tới Nguồn quốc gia |
 | [0020](adr/0020-giao-dien-moi.md) | Giao diện mới bằng CSS thuần theo lớp, Radix và Phosphor; bỏ Fraunces |
+| [0021](adr/0021-mcp-cam-rut.md) | Cổng MCP cắm-rút bằng FastMCP Python: máy chủ tài nguyên OAuth, quyền theo tài khoản, thu hồi trong vài giây |
 
 ADR 0001, 0003, 0005 và 0006 viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; quyết định công nghệ vẫn giữ, ví dụ trong đó là của bài toán cũ.

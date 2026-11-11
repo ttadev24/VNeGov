@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import { instance } from './instance.js'
 
 test('instance defaults to TP.HCM and follows env', (t) => {
-  assert.deepEqual(instance(), { id: 'hcm', name: 'TP.HCM', publisherName: 'Sở TP.HCM', provinceCode: '79', provinceName: 'Thành phố Hồ Chí Minh', place: 'TP. Hồ Chí Minh' })
+  assert.deepEqual(instance(), { id: 'hcm', shortCode: 'HCM', name: 'TP.HCM', publisherName: 'Sở TP.HCM', provinceCode: '79', provinceName: 'Thành phố Hồ Chí Minh', place: 'TP. Hồ Chí Minh' })
   process.env.INSTANCE_ID = 'dong-nai'
   process.env.INSTANCE_NAME = 'Đồng Nai'
   t.after(() => { delete process.env.INSTANCE_ID; delete process.env.INSTANCE_NAME })

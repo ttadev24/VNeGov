@@ -20,7 +20,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { kc, login } from '../lib/api.js'
 import SupportBar from './SupportBar.js'
 import AsOfControl from './AsOfControl.js'
@@ -28,23 +28,16 @@ import { ElderlyContext } from './ElderlyContext.js'
 import { ELDERLY_PATHS, isElderly, isElderlyPath, readElderlyParam, setElderly, withoutElderlyParam } from '../lib/elderly.js'
 import { clearChat } from '../lib/intent.js'
 import { restoreDay } from '../lib/viewDay.js'
-import { BO_ROLE, SO_ROLE } from '../lib/roles.js'
+import { pathGate, visibleGroups } from '../lib/nav.js'
+import { SignOut } from '@phosphor-icons/react'
+import Sidebar from './shell/Sidebar.js'
+import TopBar from './shell/TopBar.js'
+import BottomBar from './shell/BottomBar.js'
 import { isGuest, loadGuest, saveGuest, clearGuest, hoursLeft, initOptions, onRefreshError, takeEndedNotice } from '../lib/guest.js'
 
 const ROLE_LABEL = { citizen: 'Người dân', 'mot-cua': 'Một cửa', 'cong-chuc': 'Công chức', 'lanh-dao': 'Lãnh đạo', designer: 'Quản trị quy trình – Sở', 'designer-bo': 'Quản trị quy trình – Bộ' }
 // The older-user layout offers the three citizen tasks as large buttons.
-const BIG_NAV = [{ path: '/', label: 'Hỏi đáp' }, { path: '/thu-tuc', label: 'Tạo hồ sơ' }, { path: '/ho-so', label: 'Hồ sơ của tôi' }]
-const ROUTES = [
-  { path: '/', label: 'Hỏi đáp' },
-  { path: '/thu-tuc', label: 'Thủ tục' },
-  { path: '/ho-so', label: 'Hồ sơ của tôi' },
-  { path: '/can-bo', label: 'Cán bộ', role: ['mot-cua', 'cong-chuc', 'lanh-dao'] },
-  { path: '/thiet-ke', label: 'Thiết kế thủ tục', role: [SO_ROLE, BO_ROLE] },
-  { path: '/kho', label: 'Kho thủ tục', role: [SO_ROLE, BO_ROLE] },
-  { path: '/cap-nhat-luat', label: 'Cập nhật luật', role: [SO_ROLE, BO_ROLE] },
-  { path: '/do-thi', label: 'Đồ thị' },
-  { path: '/nguon', label: 'Nguồn dữ liệu' },
-]
+const BIG_NAV = [{ path: '/hoi-dap', label: 'Hỏi đáp' }, { path: '/thu-tuc', label: 'Tạo hồ sơ' }, { path: '/ho-so', label: 'Hồ sơ của tôi' }]
 
 // check-sso: visitors can ask questions without logging in; a session that already exists is picked up silently.
 // A guest starts from the tokens kept on this device; a guest the server has swept is forgotten and the page reloads signed out.
@@ -77,6 +70,7 @@ function logout() {
 
 export default function Shell({ children }) {
   const path = usePathname()
+  const router = useRouter()
   const [state, setState] = useState('starting')
   const [ended, setEnded] = useState(false)
   const [elderly, setElderlyOn] = useState(false)
@@ -96,45 +90,43 @@ export default function Shell({ children }) {
     startAuth().then(() => setState('ready'), () => setState('failed'))
   }, [])
 
+  // The portal is too dense for the older-user layout, whose home is the step-by-step Q&A (D35). The server already sends
+  // /?cao-tuoi=… there; this covers the mode kept on the device and `next dev`, which has no server in front.
+  useEffect(() => {
+    if (elderly && path === '/') router.replace('/hoi-dap')
+  }, [elderly, path, router])
+
   if (state === 'starting') return null
   if (state === 'failed') return <p className="error" role="alert">Không kết nối được dịch vụ đăng nhập. Hãy tải lại trang sau ít phút.</p>
 
   const me = kc.tokenParsed
   const roles = me?.realm_access?.roles ?? []
-  const allowed = (r) => !r.role || [r.role].flat().some((x) => roles.includes(x))
-  // A role-gated view does not exist for anyone else: the page says "not found" rather than showing that it exists.
-  const hidden = ROUTES.some((r) => r.path === path && !allowed(r))
+  const groups = visibleGroups(roles)
+  const gate = pathGate(path, roles, kc.authenticated)
   const citizenPage = isElderlyPath(path)
   const bigLayout = elderly && citizenPage
   const switchTo = (on) => { setElderly(on); setElderlyOn(on) }
 
+  const account = kc.authenticated && isGuest(me.preferred_username) ? (
+    <>
+      <span className="top-who">Khách, còn {hoursLeft(loadGuest()?.expiresAt ?? new Date().toISOString())} giờ</span>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={endGuest}>Kết thúc phiên khách</button>
+    </>
+  ) : kc.authenticated ? (
+    <>
+      <span className="top-who">{me.name} <small>{roles.filter((r) => ROLE_LABEL[r]).map((r) => ROLE_LABEL[r]).join(', ') || 'chưa gán vai trò'}</small></span>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={logout}><SignOut aria-hidden="true" />Đăng xuất</button>
+    </>
+  ) : (
+    <button type="button" className="btn btn-sm" onClick={() => login()}>Đăng nhập</button>
+  )
+
   return (
-    <div className={bigLayout ? 'elderly' : undefined}>
+    <div className={bigLayout ? 'shell elderly' : 'shell'}>
+      {!bigLayout && <aside className="shell-side" aria-label="Điều hướng chính"><Sidebar groups={groups} path={path} /></aside>}
+      <div className="shell-main">
       <AsOfControl />
-      <header className="masthead">
-        <div className="brand">
-          <span className="mark" aria-hidden="true"></span>
-          <div>
-            <p className="kicker">VNeGov · Chính Quyền Số · Một cửa phường/xã</p>
-            <h1>Trợ lý thủ tục</h1>
-          </div>
-        </div>
-        <div className="who">
-          {kc.authenticated && isGuest(me.preferred_username) ? (
-            <>
-              <span>Khách · còn {hoursLeft(loadGuest()?.expiresAt ?? new Date().toISOString())} giờ</span>
-              <button className="link" onClick={endGuest}>Kết thúc phiên khách</button>
-            </>
-          ) : kc.authenticated ? (
-            <>
-              <span>{me.name} <small>({roles.filter((r) => ROLE_LABEL[r]).map((r) => ROLE_LABEL[r]).join(', ') || 'chưa gán vai trò'})</small></span>
-              <button className="link" onClick={logout}>Đăng xuất</button>
-            </>
-          ) : (
-            <button className="link" onClick={() => login()}>Đăng nhập</button>
-          )}
-        </div>
-      </header>
+      <TopBar groups={groups} path={path} account={account} menu={!bigLayout} />
 
       {citizenPage && (
         <div className="elderly-switch">
@@ -144,28 +136,34 @@ export default function Shell({ children }) {
         </div>
       )}
 
-      {bigLayout ? (
+      {bigLayout && (
         <nav className="big-nav" aria-label="Chức năng">
           {BIG_NAV.map((r) => <Link key={r.path} href={r.path} aria-current={path === r.path ? 'page' : undefined}>{r.label}</Link>)}
         </nav>
-      ) : (
-        <nav className="tabs" aria-label="Chức năng">
-          {ROUTES.filter(allowed).map((r) => (
-            <Link key={r.path} href={r.path} aria-current={path === r.path ? 'page' : undefined}>{r.label}</Link>
-          ))}
-        </nav>
       )}
 
-      <main>
+      <main className="shell-content">
         {ended && <p className="status" role="status">Phiên khách đã hết</p>}
-        {hidden ? (
-          <section aria-labelledby="h-missing">
-            <h2 id="h-missing">Không tìm thấy trang</h2>
-            <p><Link href="/">Về trang hỏi đáp</Link></p>
+        {gate ? (
+          <section className="gate" aria-labelledby="h-gate">
+            <h2 id="h-gate">{gate.kind === 'login' ? 'Cần đăng nhập' : 'Chưa có quyền mở trang này'}</h2>
+            {gate.kind === 'login' ? (
+              <>
+                <p>Trang này dành cho {gate.who}. Đăng nhập để mở.</p>
+                <button type="button" className="btn btn-primary" onClick={() => login(path)}>Đăng nhập</button>
+              </>
+            ) : (
+              <>
+                <p>Tài khoản của bạn không có vai {gate.who} nên không mở được trang này.</p>
+                <p><Link href="/">Về trang chủ</Link></p>
+              </>
+            )}
           </section>
         ) : <ElderlyContext.Provider value={bigLayout}>{children}</ElderlyContext.Provider>}
       </main>
-      {!hidden && citizenPage && <SupportBar />}
+      {!gate && citizenPage && <SupportBar />}
+      {!bigLayout && citizenPage && <BottomBar path={path} />}
+      </div>
     </div>
   )
 }

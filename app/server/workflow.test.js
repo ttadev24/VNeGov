@@ -61,6 +61,7 @@ async function fixture(t, options = {}) {
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
     bffToken: async () => 'service',
     signer: options.signer,
+    status: options.status,
     draftForm: async () => ({ kind: 'a', title: 'Hồ sơ thử' }),
     putFile: async (key) => { state.putKeys.push(key) },
     getFile: async (key) => { state.fileKeys.push(key); return new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf' } }) },
@@ -125,6 +126,37 @@ test('services list carries the form and the public list does not', async (t) =>
 test('services list names the file fields of the service', async (t) => {
   const { call } = await fixture(t)
   assert.deepEqual((await call('/api/services', undefined, 'GET')).json()[0].fileFields, ['proof', 'proof2'])
+})
+
+test('public instance names the province and its short code, and needs no login', async (t) => {
+  const { app } = await fixture(t)
+  const res = await app.inject({ method: 'GET', url: '/public/instance' })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.json(), { id: 'hcm', code: 'HCM', place: 'TP. Hồ Chí Minh' })
+})
+
+test('an old QR at / is sent to /hoi-dap with its parameters', async (t) => {
+  const { app } = await fixture(t)
+  const res = await app.inject({ method: 'GET', url: '/?cao-tuoi=1' })
+  assert.equal(res.statusCode, 302)
+  assert.equal(res.headers.location, '/hoi-dap?cao-tuoi=1')
+})
+
+test('the short code comes from INSTANCE_SHORT_CODE when set', async (t) => {
+  t.after(() => { delete process.env.INSTANCE_SHORT_CODE; delete process.env.INSTANCE_ID })
+  process.env.INSTANCE_ID = 'dong-nai'
+  process.env.INSTANCE_SHORT_CODE = 'ĐN'
+  const { app } = await fixture(t)
+  assert.equal((await app.inject({ method: 'GET', url: '/public/instance' })).json().code, 'ĐN')
+})
+
+test('public status answers without login and passes the checked states through', async (t) => {
+  const body = { checkedAt: '2026-11-10T13:00:00.000Z', services: [{ id: 'database', name: 'Cơ sở dữ liệu', state: 'up' }], sources: [] }
+  const { app } = await fixture(t, { status: { read: async () => body } })
+  const res = await app.inject({ method: 'GET', url: '/public/status' })
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.headers['cache-control'], 'no-store')
+  assert.deepEqual(res.json(), body)
 })
 
 test('public areas are sorted by name, carry their centre, need no login, and are cached once non-empty', async (t) => {

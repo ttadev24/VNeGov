@@ -40,6 +40,19 @@ export async function verifyUser(header) {
   }
 }
 
+// A service token (client credentials), for the /internal routes: every BFF path is reachable from the Internet through Traefik,
+// so the signature and the client the token was issued to (azp) are the only gate. No token or a bad one is 401; another client is 403.
+export function createClientVerifier({ keys, issuer = () => process.env.TOKEN_ISSUER }) {
+  return async function verifyClient(header, azp) {
+    const token = header?.startsWith('Bearer ') ? header.slice(7) : null
+    if (!token) throw new HttpError(401, 'Thiếu mã truy cập dịch vụ')
+    const { payload } = await jwtVerify(token, keys, { issuer: issuer() }).catch(() => { throw new HttpError(401, 'Mã truy cập dịch vụ không hợp lệ') })
+    if (payload.azp !== azp) throw new HttpError(403, 'Mã truy cập không dành cho tuyến này')
+    return payload
+  }
+}
+export const verifyClient = createClientVerifier({ keys: jwks })
+
 // Client-credentials tokens for the BFF (workflow), cached until near expiry.
 const cache = new Map()
 export async function serviceToken(clientId, secret) {
@@ -102,6 +115,9 @@ function checkKey(key) {
   })
   if (bad) throw new HttpError(404, 'Không tìm thấy tệp')
 }
+
+// The attachments bucket answers a signed HEAD: the file store is up and the app's credentials still work.
+export const fileStoreReady = () => s3Fetch('HEAD', `/${BUCKET}`).then((r) => r.ok)
 
 export async function putFile(key, body, type) {
   checkKey(key)

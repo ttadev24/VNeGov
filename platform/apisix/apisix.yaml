@@ -100,4 +100,34 @@ routes:
       type: roundrobin
       nodes:
         "flowable:8080": 1
+
+  # The MCP plug-in (compose.mcp.yml, design D2 and D6). The MCP server alone decides on tokens: it answers 401 with the
+  # WWW-Authenticate header clients need to find Keycloak, which openid-connect would not send, so no auth plugin here.
+  # The Host and Authorization headers reach it unchanged (pass_host: pass), and its allowed-host check reads the public name.
+  # The upstream is a name, resolved per request: without the mcp service these paths answer 503 and the other routes keep
+  # working. For up to about 12 s after mcp stops (APISIX DNS cache 5 s + fixed 4 s stale window + 3 s connect timeout), a
+  # worker that still holds its address answers 504, then 503 (measured; dns_resolver_valid in config.yaml bounds it, and
+  # without both a request hung 60 s).
+  - id: mcp
+    uris:
+      - /mcp
+      - /.well-known/oauth-protected-resource/mcp
+      - /.well-known/oauth-authorization-server/*
+      - /.well-known/openid-configuration/*
+    plugins:
+      limit-count:
+        count: 120
+        time_window: 60
+        key_type: var_combination
+        key: $remote_addr $http_x_forwarded_for
+        rejected_code: 429
+      client-control:
+        max_body_size: 65536
+    upstream:
+      type: roundrobin
+      pass_host: pass
+      # hoi_tro_ly may take up to 70 s (mcp/bff.py), past the default 60 s read timeout.
+      timeout: { connect: 3, send: 60, read: 90 }
+      nodes:
+        "mcp:3100": 1
 #END

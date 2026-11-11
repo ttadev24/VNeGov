@@ -29,4 +29,8 @@ cd "$(dirname "$0")/.."
 docker compose up -d --build
 # Keycloak and OpenBao read new clients and secrets on the first start only; this adds them to a running machine.
 ./scripts/upgrade-guest.sh
+# The MCP plug-in is on when compose.mcp.yml is listed (the environment wins over .env, as for docker compose).
+case ":${COMPOSE_FILE:-$(sed -n 's/^COMPOSE_FILE=//p' .env)}:" in
+  *:compose.mcp.yml:*) ./scripts/upgrade-mcp.sh ;;
+esac
 ./scripts/smoke.sh

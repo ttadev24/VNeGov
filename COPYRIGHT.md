@@ -56,7 +56,7 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 | Gipformer 1.5 (68M, int8) | commit `dd9227d` | MIT | Vietnamese speech recognition model (ADR 0016); the four files are checked by `sha256` in `voice/asr/pins/gipformer.sha256` | https://huggingface.co/g-group-ai-lab/gipformer1.5-68M-rnnt |
 | NumPy | 2.3.5 (`asr`), 2.5.4 (`tts`) | BSD-3-Clause | Array library the `asr` service passes audio to sherpa-onnx with, and the `tts` service builds speech with; wheels pinned by hash | https://github.com/numpy/numpy |
 | sherpa-onnx | 2.0.1 (with sherpa-onnx-core 2.0.1) | Apache-2.0 | Runs the Zipformer transducer on CPU inside the `asr` service; wheels pinned by hash in `voice/asr/requirements.txt` | https://github.com/k2-fsa/sherpa-onnx |
-| Python | 3.12.14 (`python:3.12.14-slim-bookworm`) | PSF-2.0 | Base image of the `asr` and `tts` services (a Debian 12 slim image, whose packages carry DFSG-free licenses) | https://hub.docker.com/_/python |
+| Python | 3.12.14 (`python:3.12.14-slim-bookworm`) | PSF-2.0 | Base image of the `asr`, `tts` and `mcp` services (a Debian 12 slim image, whose packages carry DFSG-free licenses) | https://hub.docker.com/_/python |
 | VieNeu-TTS v3 Turbo | commit `61b85e3` | Apache-2.0 | Vietnamese text-to-speech model (48 kHz, ONNX fp32, `onnx_update/`); seven files checked by `sha256` in `voice/tts/pins/models.sha256` | https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo |
 | VieNeu-TTS v3 Nano | commit `aba295e` | Apache-2.0 | Lighter fallback voice model (24 kHz, `TTS_MODEL=nano`); six files checked by `sha256` | https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Nano |
 | MOSS-Audio-Tokenizer-Nano-ONNX | commit `ceff0d0` | Apache-2.0 | Audio codec decoder the Turbo model needs (decode files only); four files checked by `sha256`. The license is the one in the model card metadata, the repository has no LICENSE file | https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX |
@@ -70,6 +70,20 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 | h11, truststore, idna | 0.16.0, 0.10.5, 3.20 | MIT, MIT, BSD-3-Clause | Imported by `httpcore2`/`httpx2`; unused offline | https://pypi.org/project/h11/ |
 | filelock, tqdm, typing_extensions | 4.2.9, 4.70.1, 4.16.0 | MIT, MPL-2.0 AND MIT, PSF-2.0 | Imported by `huggingface_hub` | https://pypi.org/project/filelock/ |
 | PyYAML | 6.0.3 | MIT | Imported by `huggingface_hub` and `vieneu` | https://github.com/yaml/pyyaml |
+
+## MCP server (optional, `mcp/`, ADR 0021)
+
+Runs only when `compose.mcp.yml` is in `COMPOSE_FILE`. Python packages are pinned with `sha256` hashes in `mcp/requirements.txt` (62 packages) and `mcp/requirements-test.txt`; licenses were read from the metadata installed in the image (`License-Expression`, else `License` or the `License ::` classifier). Every package with its version and license: [mcp/LICENSES-DEPENDENCIES.md](mcp/LICENSES-DEPENDENCIES.md). No package is GPL, AGPL or outside the OSI list.
+
+| Name | Version | License | Description | Url |
+|---|---|---|---|---|
+| FastMCP (`fastmcp`, with `fastmcp-slim`) | 4.1.8 | Apache-2.0 | MCP server framework of the `mcp` service: streamable HTTP, JWT verification with JWKS, protected resource metadata, Host checks | https://github.com/PrefectHQ/fastmcp |
+| MCP Python SDK (`mcp`, with `mcp-types`) | 2.3.0 | MIT | Protocol implementation FastMCP builds on; pulled in by fastmcp | https://github.com/modelcontextprotocol/python-sdk |
+| httpx2, httpcore2 | 2.16.0 | BSD-3-Clause | HTTP client of the `mcp` service (Keycloak introspection, BFF calls) and of FastMCP | https://github.com/pydantic/httpx2 |
+| certifi | 2026.10.23 | MPL-2.0 | CA certificate bundle; pulled in by fastmcp (its `server` extra), used unmodified | https://github.com/certifi/python-certifi |
+| email-validator | 2.3.0 | Unlicense | Email address validation; pulled in by fastmcp through the `email` extra of pydantic | https://github.com/JoshData/python-email-validator |
+| Other transitive packages | see `mcp/LICENSES-DEPENDENCIES.md` | MIT, BSD-3-Clause, BSD-2-Clause, Apache-2.0, ISC, MIT-0, PSF-2.0 | 54 further packages pulled in by fastmcp (pydantic, starlette, uvicorn, authlib, cryptography and others) | https://github.com/ttadev24/VNeGov/blob/main/mcp/LICENSES-DEPENDENCIES.md |
+| pytest (with pluggy, iniconfig) | 9.2.0 (1.7.0, 2.3.1) | MIT | Runs the `mcp` tests in the build stage of `mcp/Dockerfile`; not in the final image | https://github.com/pytest-dev/pytest |
 
 ## Application server (Tier 2, runtime npm packages)
 
@@ -99,6 +113,8 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 | keycloak-js | 26.2.4 | Apache-2.0 | Browser login with Keycloak (PKCE) | https://github.com/keycloak/keycloak-js |
 | SortableJS | 1.15.7 | MIT | Drag-and-drop lists in the procedure designer | https://github.com/SortableJS/Sortable |
 | three.js | 0.187.0 | MIT | Draws the 3D character on the question page; loaded only after the first use of voice | https://github.com/mrdoob/three.js |
+| Radix UI (`radix-ui`) | 1.8.1 | MIT | Accessible primitives for dialogs, popovers, menus and tabs, unstyled ([ADR 0020](docs/adr/0020-giao-dien-moi.md)); pulls in `@radix-ui/*`, `@floating-ui/*`, `react-remove-scroll` and others, all MIT, and `tslib` (0BSD) | https://github.com/radix-ui/primitives |
+| Phosphor Icons (`@phosphor-icons/react`) | 2.1.10 | MIT | The icon set of the web client | https://github.com/phosphor-icons/react |
 
 Build-time packages pulled in by Next.js, not stored in this repository and not shipped in the application image: `caniuse-lite` (CC-BY-4.0, browser support data) and `@img/sharp-libvips-*` (LGPL-3.0-or-later, optional).
 
@@ -137,6 +153,8 @@ Runs in a worker of the application server to read uploaded PDF and Word procedu
 
 | Name | Version | License | Description | Url |
 |---|---|---|---|---|
+| Playwright Test (`@playwright/test`) | 1.58.2 | Apache-2.0 | Browser end-to-end test runner of `e2e/` (`scripts/e2e-mcp.sh`); locked by `e2e/package-lock.json` with `playwright` and `playwright-core` 1.58.2 (Apache-2.0) and the optional `fsevents` 2.3.2 (MIT, macOS only) | https://github.com/microsoft/playwright |
+| Chromium headless shell | revision 1208 (Google Chrome for Testing 145.0.7632.6) | Source: BSD-3-Clause (Chromium); binary: Google's terms (to be confirmed by a human) | Downloaded by `npx playwright install --only-shell chromium` at test time only, for `e2e/`; not in this repository or any image. The binary is a Google Chrome for Testing build: its `ABOUT` file reads «Google Chrome», «Copyright 2026 Google LLC. All rights reserved.» and «See the Terms of Service at chrome://terms», and its `LICENSE.headless_shell` holds the Chromium BSD-3-Clause license and those of Chromium's third-party components. Whether the binary's terms are open source has not been checked | https://www.chromium.org/ |
 | ESLint | 10.14.0 | MIT | Enforces the `web/` ↔ `server/` import boundary with `no-restricted-imports` (`app/eslint.config.js`, `npm run lint`) | https://github.com/eslint/eslint |
 
 ## Fonts
@@ -144,8 +162,8 @@ Runs in a worker of the application server to read uploaded PDF and Word procedu
 | Name | Version | License | Description | Url |
 |---|---|---|---|---|
 | Noto Serif | commit `31c6198` | OFL-1.1 | Certificate PDF font, downloaded and checked by sha256 in `app/Dockerfile`; also the text font of the sample documents below (subset embedded in each PDF by `scripts/build-reader-pdfs.mjs`) | https://github.com/notofonts/latin-greek-cyrillic |
-| Fraunces (`@fontsource-variable/fraunces`) | 5.3.0 | OFL-1.1 | Display font of the web client | https://github.com/fontsource/font-files |
-| Be Vietnam Pro (`@fontsource/be-vietnam-pro`) | 5.3.0 | OFL-1.1 | Text font of the web client | https://github.com/fontsource/font-files |
+| Be Vietnam Pro (`@fontsource/be-vietnam-pro`) | 5.3.0 | OFL-1.1 | Text and heading font of the web client | https://github.com/fontsource/font-files |
+| JetBrains Mono (`@fontsource/jetbrains-mono`) | 5.3.0 | OFL-1.1 | Code font of the web client: procedure codes, case numbers, sha256 | https://github.com/fontsource/font-files |
 
 ## Data
 
@@ -162,6 +180,6 @@ Runs in a worker of the application server to read uploaded PDF and Word procedu
 
 ## Transitive npm packages
 
-`app/package-lock.json` locks 160 runtime packages and 130 build-time packages, each with its `license` field. All of them are under licenses compatible with Apache-2.0: MIT, ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0 and OFL-1.1 (fonts).
+`app/package-lock.json` locks 160 runtime packages and 210 build-time packages, each with its `license` field. All of them are under licenses compatible with Apache-2.0: MIT, ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0 and OFL-1.1 (fonts).
 
 ... see copyright information at the header of each source file, and `REUSE.toml` for files that cannot carry a header.

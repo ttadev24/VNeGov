@@ -19,7 +19,7 @@
 // ============================================================================
 import { readFileSync } from 'node:fs'
 import { HttpError } from '../forms.js'
-import { ask } from '../assistant.js'
+import { ask, REFERRAL } from '../assistant.js'
 import { buildAreaIndex } from '../areas.js'
 import { serviceSummary } from '../catalog.js'
 import { instance } from '../instance.js'
@@ -35,6 +35,8 @@ const OUTSIDE_NAMES = [...csvRows('areas-vn-names.csv').map(([name, province]) =
 // The instance's own wards are in the area table, so they are not "outside"; filtered per call because the instance reads the environment.
 export const outsideRows = () => OUTSIDE_NAMES.filter((r) => r.province !== instance().name)
 const finite = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+// What a caller with nobody to forward to is told when the assistant has no grounds to answer.
+const NOT_FORWARDED = 'Tôi chưa có căn cứ để trả lời câu hỏi này.'
 const validTurn = (t) => ['user', 'assistant'].includes(t?.role) && typeof t.content === 'string' && t.content.length <= 500
 
 // The text of each procedure in the chunks as of `asOf`, when the version in force that day is not the one running: the
@@ -73,26 +75,10 @@ function withTexts(chunks, texts) {
   })
 }
 
-export default async function publicRoutes(app, { gw, bffToken, evidence, chat, retrieve, signer, store, catalog: { publishedServices }, now = () => new Date() }) {
-  // Loaded and checked once at start-up (loadEvidence), so every answer is the same object.
-  app.get('/public/evidence', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => evidence)
-
-  app.get('/public/services', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
-    reply.header('Cache-Control', 'no-store')
-    return (await publishedServices(await bffToken())).map(serviceSummary)
-  })
-
-  // Ward picker for the filing form. shortcut: cached for the process lifetime; areas change only with a seed at start-up.
-  let areaList = null
-  app.get('/public/areas', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => {
-    if (areaList) return areaList
-    // Centre coordinates feed the ward map of the Studio; they are already public at /id/area.
-    const rows = (await gw(await bffToken(), '/data/areas?select=code,name,lat,lon')).map(({ code, name, lat, lon }) => ({ code, name, lat: finite(lat), lon: finite(lon) }))
-      .sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))
-    if (rows.length) areaList = rows
-    return rows
-  })
-
+// One answering path for the citizen's /public/ask and the MCP's /internal/mcp/ask, so both pass the same ward lookup, retrieval and citation check.
+// `speech: false` leaves out the signed sentences, which only the web page reads aloud.
+// `refer: false` still answers 'referred' but stores nothing for officers (no citizen is behind the question to follow up with), so the text must not claim it was forwarded.
+export function createAnswerer({ gw, bffToken, chat, retrieve, signer, store, log, now = () => new Date() }) {
   // Public assistant. Ward lookup data and law names are loaded once, after the platform has them.
   let knowledge = null
   // shortcut: cached for the process lifetime; areas and laws change only with a seed at start-up, which runs after the server
@@ -119,12 +105,12 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, chat, 
     } catch (err) {
       // A failed refresh keeps answering from the list already held (it only ever hides more laws); the first load has none to fall back on.
       if (!stale) throw err
-      app.log.warn({ err }, 'law list refresh failed; keeping the previous list')
+      log.warn({ err }, 'law list refresh failed; keeping the previous list')
       return stale
     }
   }
 
-  app.post('/public/ask', { bodyLimit: 2048, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+  return async function answerQuestion(req, { speech = true, refer = true } = {}) {
     const { question, history = [], wardCode } = req.body ?? {}
     if (typeof question !== 'string' || !question.trim() || question.length > 500) throw new HttpError(400, 'Hãy nhập câu hỏi (tối đa 500 ký tự)')
     if (!Array.isArray(history) || history.length > 6 || !history.every(validTurn)) throw new HttpError(400, 'Lịch sử hội thoại không hợp lệ')
@@ -146,19 +132,56 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, chat, 
       return withTexts(chunks, found.texts)
     }
     try {
-      const result = await ask({ question: question.trim(), history, wardCode }, {
+      const asked = await ask({ question: question.trim(), history, wardCode }, {
         index,
         laws,
         chat,
         retrieve: sources,
-        refer: (q) => gw(svc, '/data/referred_questions', { method: 'POST', body: { question: q } }),
+        refer: refer ? (q) => gw(svc, '/data/referred_questions', { method: 'POST', body: { question: q } }) : async () => {},
       })
+      const result = !refer && asked.text === REFERRAL ? { ...asked, text: NOT_FORWARDED } : asked
       const answer = dated ? { ...result, asOf, serviceVersions: found.versions, serviceVersionsUnread: found.unread } : { ...result, asOf }
       // Signed sentences of the text the person sees: the server decides what may be spoken, the browser only asks for it.
-      return result.text ? { ...answer, speech: speechFor(result.text, signer) } : answer
+      return speech && result.text ? { ...answer, speech: speechFor(result.text, signer) } : answer
     } catch (err) {
-      if (err instanceof HttpError && err.status === 503) err.speech = speechFor(err.message, signer) // the busy notice is read aloud too
+      if (speech && err instanceof HttpError && err.status === 503) err.speech = speechFor(err.message, signer) // the busy notice is read aloud too
       throw err
     }
+  }
+}
+
+export default async function publicRoutes(app, { gw, bffToken, evidence, answerQuestion, catalog: { publishedServices }, status }) {
+  // Loaded and checked once at start-up (loadEvidence), so every answer is the same object.
+  app.get('/public/evidence', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => evidence)
+
+  app.get('/public/services', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    return (await publishedServices(await bffToken())).map(serviceSummary)
   })
+
+  // The instance tag of the web shell: which province this instance serves.
+  app.get('/public/instance', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    const { id, shortCode, place } = instance()
+    return { id, code: shortCode, place }
+  })
+
+  // The portal's system status: names and states only, checked at most every 30 seconds whatever the traffic.
+  app.get('/public/status', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    return status.read()
+  })
+
+  // Ward picker for the filing form. shortcut: cached for the process lifetime; areas change only with a seed at start-up.
+  let areaList = null
+  app.get('/public/areas', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => {
+    if (areaList) return areaList
+    // Centre coordinates feed the ward map of the Studio; they are already public at /id/area.
+    const rows = (await gw(await bffToken(), '/data/areas?select=code,name,lat,lon')).map(({ code, name, lat, lon }) => ({ code, name, lat: finite(lat), lon: finite(lon) }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))
+    if (rows.length) areaList = rows
+    return rows
+  })
+
+  app.post('/public/ask', { bodyLimit: 2048, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, (req) => answerQuestion(req))
 }

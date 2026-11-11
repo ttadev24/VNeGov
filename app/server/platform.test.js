@@ -19,7 +19,26 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bffToken, ensureBucket, getFile, putFile, setCredentials } from './platform.js'
+import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose'
+import { bffToken, createClientVerifier, ensureBucket, getFile, putFile, setCredentials } from './platform.js'
+
+test('verifyClient: 401 without or with a bad token, 403 for another client, the payload for vnegov-mcp', async () => {
+  const { publicKey, privateKey } = await generateKeyPair('RS256')
+  const other = await generateKeyPair('RS256')
+  const keys = createLocalJWKSet({ keys: [{ ...(await exportJWK(publicKey)), alg: 'RS256', kid: 'k' }] })
+  const verifyClient = createClientVerifier({ keys, issuer: () => 'http://kc/realms/vnegov' })
+  const sign = (azp, { key = privateKey, iss = 'http://kc/realms/vnegov', exp = '5m' } = {}) =>
+    new SignJWT({ azp }).setProtectedHeader({ alg: 'RS256', kid: 'k' }).setIssuer(iss).setExpirationTime(exp).sign(key)
+  const status = (p) => p.then(() => 200, (e) => e.status)
+  assert.equal(await status(verifyClient(undefined, 'vnegov-mcp')), 401)
+  assert.equal(await status(verifyClient('Basic abc', 'vnegov-mcp')), 401)
+  assert.equal(await status(verifyClient('Bearer junk', 'vnegov-mcp')), 401)
+  assert.equal(await status(verifyClient(`Bearer ${await sign('vnegov-mcp', { key: other.privateKey })}`, 'vnegov-mcp')), 401)
+  assert.equal(await status(verifyClient(`Bearer ${await sign('vnegov-mcp', { iss: 'http://evil' })}`, 'vnegov-mcp')), 401)
+  assert.equal(await status(verifyClient(`Bearer ${await sign('vnegov-mcp', { exp: '-1m' })}`, 'vnegov-mcp')), 401)
+  assert.equal(await status(verifyClient(`Bearer ${await sign('vnegov-bff')}`, 'vnegov-mcp')), 403)
+  assert.equal((await verifyClient(`Bearer ${await sign('vnegov-mcp')}`, 'vnegov-mcp')).azp, 'vnegov-mcp')
+})
 
 test('storage refuses keys with dot, empty or encoded-separator segments before any request', async () => {
   for (const key of ['x/..', './documents%2Fa.pdf', '%2E/documents%2Fa.pdf', 'x/..%2Fdocuments%2Fa.pdf', 'a//b', '', 'a/%E0']) {

@@ -61,7 +61,7 @@ test('the parameter is removed from the address, other parameters and the hash s
 })
 
 test('only the three citizen pages are older-user pages', () => {
-  assert.deepEqual(ELDERLY_PATHS, ['/', '/thu-tuc', '/ho-so'])
+  assert.deepEqual(ELDERLY_PATHS, ['/hoi-dap', '/thu-tuc', '/ho-so'])
   for (const p of ELDERLY_PATHS) assert.equal(isElderlyPath(p), true, p)
-  for (const p of ['/can-bo', '/thiet-ke', '/kho', '/do-thi', '/v', '/id']) assert.equal(isElderlyPath(p), false, p)
+  for (const p of ['/', '/can-bo', '/thiet-ke', '/kho', '/do-thi', '/v', '/id']) assert.equal(isElderlyPath(p), false, p)
 })
