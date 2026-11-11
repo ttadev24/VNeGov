@@ -172,7 +172,7 @@ function EventsTable({ lines }) {
 function StatusStrip({ status }) {
   if (!status) return null
   const [tone, mark, label] = !status.enabled ? ['warn', '!', 'MCP: Không bật'] : status.running === true ? ['ok', '✓', 'MCP đang chạy'] : status.running === false ? ['bad', '✕', 'MCP: Ngừng'] : ['warn', '!', 'MCP: Chưa rõ']
-  return <ul className="chips kho-chips"><Chip tone={tone} mark={mark}>{label}</Chip></ul>
+  return <ul className="chips kho-chips mcp-status"><Chip tone={tone} mark={mark}>{label}</Chip></ul>
 }
 
 export default function McpAccessPage() {
