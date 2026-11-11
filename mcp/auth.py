@@ -41,6 +41,8 @@ RETRY_AFTER = 5
 # A "no" from Keycloak is remembered this long at most (never longer than a "yes").
 NEGATIVE_TTL = 2
 METADATA_TTL = 600
+# Seconds any one request to Keycloak may take, introspection or metadata.
+KEYCLOAK_TIMEOUT = 3
 
 
 class AuthUnavailable(AuthenticationError):
@@ -69,12 +71,13 @@ class IntrospectionCache:
         return hashlib.sha256(token.encode()).hexdigest()
 
     def get(self, token):
-        entry = self._entries.get(self.key(token))
+        key = self.key(token)
+        entry = self._entries.get(key)
         if entry is None:
             return None
         until, data = entry
         if self.clock() >= until:
-            del self._entries[self.key(token)]
+            del self._entries[key]
             return None
         return data
 
@@ -98,7 +101,7 @@ class KeycloakVerifier(TokenVerifier):
     A token that is genuine but lacks the role keeps every scope except `mcp`, so FastMCP answers 403 insufficient_scope.
     """
 
-    def __init__(self, *, jwt, introspection_url, client_secret, http, ttl, clock, timeout=3):
+    def __init__(self, *, jwt, introspection_url, client_secret, http, ttl, clock, timeout=KEYCLOAK_TIMEOUT):
         super().__init__(required_scopes=[SCOPE])
         self.jwt = jwt
         self.introspection_url = introspection_url
@@ -245,7 +248,7 @@ class AuthServerMetadata:
             if self._fresh():
                 return self._doc
             try:
-                res = await self.http.get(self.config.discovery_url, timeout=3)
+                res = await self.http.get(self.config.discovery_url, timeout=KEYCLOAK_TIMEOUT)
                 res.raise_for_status()
                 doc = res.json()
                 if not isinstance(doc, dict) or doc.get('issuer') != self.config.issuer:
