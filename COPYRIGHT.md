@@ -154,7 +154,7 @@ Runs in a worker of the application server to read uploaded PDF and Word procedu
 | Name | Version | License | Description | Url |
 |---|---|---|---|---|
 | Playwright Test (`@playwright/test`) | 1.58.2 | Apache-2.0 | Browser end-to-end test runner of `e2e/` (`scripts/e2e-mcp.sh`); locked by `e2e/package-lock.json` with `playwright` and `playwright-core` 1.58.2 (Apache-2.0) and the optional `fsevents` 2.3.2 (MIT, macOS only) | https://github.com/microsoft/playwright |
-| Chromium headless shell | revision 1208 (Chromium 145.0.7632.6) | BSD-3-Clause | Browser that `npx playwright install --only-shell chromium` downloads for `e2e/`; not stored in this repository. Its `LICENSE.headless_shell` bundles the licenses of Chromium's third-party components | https://www.chromium.org/ |
+| Chromium headless shell | revision 1208 (Google Chrome for Testing 145.0.7632.6) | Source: BSD-3-Clause (Chromium); binary: Google's terms (to be confirmed by a human) | Downloaded by `npx playwright install --only-shell chromium` at test time only, for `e2e/`; not in this repository or any image. The binary is a Google Chrome for Testing build: its `ABOUT` file reads «Google Chrome», «Copyright 2026 Google LLC. All rights reserved.» and «See the Terms of Service at chrome://terms», and its `LICENSE.headless_shell` holds the Chromium BSD-3-Clause license and those of Chromium's third-party components. Whether the binary's terms are open source has not been checked | https://www.chromium.org/ |
 | ESLint | 10.14.0 | MIT | Enforces the `web/` ↔ `server/` import boundary with `no-restricted-imports` (`app/eslint.config.js`, `npm run lint`) | https://github.com/eslint/eslint |
 
 ## Fonts
