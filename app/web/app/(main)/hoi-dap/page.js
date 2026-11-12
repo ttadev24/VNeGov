@@ -29,7 +29,7 @@ import AskFlow from '../../../components/elderly/AskFlow.js'
 import { askHistory, citationHref } from '../../../lib/helpers.js'
 import MicButton from '../../../components/MicButton.js'
 import Character from '../../../components/Character.js'
-import { markVoiceUsed } from '../../../lib/character.js'
+import { markVoiceUsed, moodOf } from '../../../lib/character.js'
 import ReadAloud from '../../../components/ReadAloud.js'
 import { createPlayer } from '../../../lib/player.js'
 import { readMode as loadReadMode, saveReadMode, shouldAutoRead } from '../../../lib/autoRead.js'
@@ -289,7 +289,7 @@ export default function AskPage() {
         {busy && <p className="status" role="status">Đang tìm căn cứ…</p>}
       </div>
 
-      <Character speak={speak} voiceUsed={voiceUsed} micPhase={micPhase} busy={busy} playerState={reading?.state ?? null} getOutput={() => player.current?.output ?? null} />
+      <Character speak={speak} voiceUsed={voiceUsed} micPhase={micPhase} busy={busy} playerState={reading?.state ?? null} getOutput={() => player.current?.output ?? null} mood={moodOf(messages.at(-1))} />
 
       <form className="ask-form hero-ask" onSubmit={(e) => { e.preventDefault(); ask(input) }}>
         <label htmlFor="question">Câu hỏi của bạn</label>

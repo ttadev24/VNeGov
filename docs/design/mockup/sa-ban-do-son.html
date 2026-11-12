@@ -1,0 +1,702 @@
+<!doctype html>
+<!--
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+-->
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VNeGov Sa bàn đỏ son</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --canvas: #f4f5f7; --surface: #ffffff; --surface-2: #eef0f3; --line: #e1e4e9; --line-2: #cbd1d9;
+  --ink: #0f1623; --ink-2: #364152; --ink-3: #5f6b7c;
+  --brand: #c81e1e; --brand-hover: #a91818; --brand-ink: #a51717; --brand-tint: #fcefef; --brand-deep: #7f1010;
+  --gold: #d9a521;
+  --ok: #0c754a; --ok-tint: #e7f4ed; --warn: #8f5509; --warn-tint: #fbf2e2;
+  --stage: #e8ebef;
+  --r-ctl: 8px; --r-card: 12px; --r-hero: 16px; --r-pill: 999px;
+  --font: "Be Vietnam Pro", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --scale: 1;
+  color-scheme: light;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { font-size: calc(100% * var(--scale)); -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--canvas); color: var(--ink); font-family: var(--font); font-size: 1rem; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, ol, ul, figure { margin: 0; }
+ol, ul { padding: 0; list-style: none; }
+a { color: inherit; text-decoration: none; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mono { font-family: var(--mono); font-size: .86em; letter-spacing: -.01em; }
+svg.i { width: 1.1em; height: 1.1em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- Buttons ---------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.75rem; padding: 0 1.1rem; border-radius: var(--r-ctl); border: 1px solid var(--line-2); background: var(--surface); font-weight: 600; font-size: .95rem; transition: background .15s var(--ease), border-color .15s var(--ease); }
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+.btn.primary:hover { background: var(--brand-hover); border-color: var(--brand-hover); }
+.btn.quiet { border-color: transparent; background: transparent; }
+.btn.quiet:hover { background: var(--surface-2); }
+
+/* ---------- Top strip and header ---------- */
+.strip { background: var(--brand-deep); color: #fde8e8; font-size: .8rem; text-align: center; padding: .4rem 1rem; border-bottom: 2px solid var(--gold); }
+.bar { position: sticky; top: 0; z-index: 10; background: rgb(255 255 255 / 92%); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.bar-in { max-width: 1360px; margin: 0 auto; padding: .7rem 1.5rem; display: flex; align-items: center; gap: 2rem; }
+.brand { display: flex; align-items: center; gap: .65rem; }
+.brand svg { width: 2.4rem; height: 2.4rem; }
+.brand b { display: block; font-size: 1.15rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+.brand small { display: block; font-size: .78rem; color: var(--ink-3); font-weight: 500; }
+.nav { display: flex; gap: .25rem; }
+.nav a { padding: .5rem .8rem; border-radius: var(--r-ctl); font-weight: 600; font-size: .93rem; color: var(--ink-2); }
+.nav a:hover { background: var(--surface-2); color: var(--ink); }
+.nav a[aria-current] { color: var(--brand-ink); background: var(--brand-tint); }
+.bar-end { margin-left: auto; display: flex; gap: .5rem; align-items: center; }
+#big[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+/* ---------- Hero ---------- */
+.hero { max-width: 1360px; margin: 0 auto; padding: 2.25rem 1.5rem 2.5rem; display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 2.75rem; align-items: center; }
+.place { display: inline-flex; align-items: center; gap: .45rem; font-size: .9rem; font-weight: 600; color: var(--ink-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-pill); padding: .3rem .8rem .3rem .6rem; }
+.place svg { color: var(--brand); }
+.hero-copy { container-type: inline-size; }
+.hero h1 { margin-top: 1.25rem; font-size: min(12.8cqi, 4rem); /* sized by its column so Chữ lớn never breaks a line */ line-height: 1.03; font-weight: 800; letter-spacing: -.04em; text-wrap: balance; }
+.hero h1 span { display: block; }
+.lede { margin-top: 1.1rem; max-width: 30rem; font-size: 1.1rem; color: var(--ink-2); }
+.search { margin-top: 1.75rem; display: flex; gap: .5rem; padding: .4rem; background: var(--surface); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: 0 1px 2px rgb(15 22 35 / 5%), 0 10px 28px -14px rgb(15 22 35 / 22%); max-width: 34rem; }
+.search:focus-within { border-color: var(--ink); }
+.search label { display: flex; align-items: center; padding-left: .6rem; color: var(--ink-3); }
+.search input { flex: 1; min-width: 0; border: 0; background: none; font-size: 1.05rem; padding: .5rem .25rem; }
+.search input:focus { outline: none; }
+.search input::placeholder { color: var(--ink-3); }
+.popular { margin-top: .9rem; display: flex; flex-wrap: wrap; gap: .5rem; }
+.popular a { font-size: .88rem; font-weight: 500; padding: .35rem .75rem; border-radius: var(--r-pill); background: var(--surface-2); color: var(--ink-2); }
+.popular a:hover { background: var(--line); color: var(--ink); }
+
+/* The sa bàn */
+.saban { position: relative; height: min(74vh, 40rem); min-height: 27rem; border-radius: var(--r-hero); background: var(--stage); border: 1px solid var(--line); overflow: hidden; }
+#scene { position: absolute; inset: 0; }
+#scene canvas { display: block; width: 100%; height: 100%; }
+.tally { position: absolute; top: 1.1rem; left: 1.25rem; pointer-events: none; }
+.tally .num { display: flex; align-items: baseline; gap: .15rem; font-weight: 800; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.tally b { font-size: 3.4rem; line-height: 1; color: var(--brand); }
+.tally .of { font-size: 1.5rem; color: var(--ink-3); }
+.tally p { font-size: .9rem; color: var(--ink-2); font-weight: 500; max-width: 19rem; line-height: 1.4; }
+.rail { position: absolute; left: 1rem; bottom: 1rem; max-width: calc(100% - 10rem); flex-wrap: wrap; display: flex; gap: .25rem; padding: .3rem; background: rgb(255 255 255 / 88%); backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: var(--r-pill); }
+.rail li { display: flex; align-items: center; gap: .4rem; padding: .3rem .7rem .3rem .35rem; border-radius: var(--r-pill); font-size: .84rem; font-weight: 600; color: var(--ink-3); transition: background .25s var(--ease), color .25s var(--ease); white-space: nowrap; }
+.rail .n { display: grid; place-items: center; width: 1.35rem; height: 1.35rem; border-radius: 50%; border: 1.5px solid currentColor; font-size: .72rem; font-variant-numeric: tabular-nums; }
+.rail li[data-s="on"] { background: var(--brand); color: #fff; }
+.rail li[data-s="on"] .n { border-color: #fff; }
+.rail li[data-s="done"] { color: var(--ink); }
+.rail li[data-s="done"] .n { background: var(--ink); border-color: var(--ink); color: #fff; }
+#replay { position: absolute; right: 1rem; bottom: 1rem; min-height: 2.5rem; background: rgb(255 255 255 / 88%); backdrop-filter: blur(8px); }
+.tip { position: absolute; z-index: 2; transform: translate(-50%, calc(-100% - 10px)); pointer-events: none; background: var(--ink); color: #fff; border-radius: var(--r-ctl); padding: .4rem .65rem; font-size: .82rem; line-height: 1.35; white-space: nowrap; opacity: 0; transition: opacity .12s; }
+.tip.on { opacity: 1; }
+.tip b { display: block; font-weight: 700; }
+.tip span { color: #cbd1d9; }
+.inset-label { position: absolute; transform: translate(-75%, 1rem); font-size: .78rem; font-weight: 600; color: var(--ink-3); pointer-events: none; white-space: nowrap; }
+.fallback { position: absolute; inset: 0; }
+
+/* ---------- Role doors ---------- */
+.doors-wrap { max-width: 1360px; margin: 0 auto; padding: 1.5rem 1.5rem 4rem; }
+.doors-wrap > h2 { font-size: 1.6rem; font-weight: 800; letter-spacing: -.03em; margin-bottom: 1.1rem; }
+.doors { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 1rem; }
+.door { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: 1.35rem; display: flex; flex-direction: column; gap: 1.1rem; }
+.door.citizen { grid-row: span 2; }
+.door-h { display: flex; align-items: center; gap: .75rem; }
+.door-h h3 { font-size: 1.2rem; font-weight: 700; letter-spacing: -.02em; }
+.door-h .btn { margin-left: auto; }
+.badge { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 10px; background: var(--surface-2); color: var(--ink-2); }
+.badge svg { width: 1.25rem; height: 1.25rem; }
+
+/* Citizen: ask and track */
+.ask { background: var(--surface-2); border-radius: 10px; padding: 1.1rem; display: grid; gap: .8rem; }
+.q { justify-self: end; max-width: 85%; background: var(--surface); border: 1px solid var(--line); border-radius: 14px 14px 4px 14px; padding: .55rem .85rem; font-size: .95rem; }
+.a { display: grid; gap: .2rem; }
+.a .big { font-size: 2rem; font-weight: 800; letter-spacing: -.035em; line-height: 1.1; }
+.a .src { display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--ink-2); }
+.a .src sup { display: grid; place-items: center; min-width: 1.3rem; height: 1.3rem; border-radius: 6px; background: var(--ink); color: #fff; font-size: .72rem; font-weight: 700; vertical-align: 0; }
+.ask-in { display: flex; gap: .5rem; }
+.ask-in input { flex: 1; min-width: 0; min-height: 2.75rem; border: 1px solid var(--line-2); border-radius: var(--r-ctl); padding: 0 .8rem; background: var(--surface); }
+.track { border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem; display: grid; gap: .75rem; }
+.track-h { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+.track-h b { font-size: 1.05rem; }
+.track-h span { color: var(--ink-3); font-size: .88rem; }
+.segs { display: grid; grid-template-columns: repeat(5, 1fr); gap: .3rem; }
+.segs i { height: .5rem; border-radius: 4px; background: var(--surface-2); }
+.segs i.done { background: var(--ok); }
+.segs i.now { background: var(--ok-tint); box-shadow: inset 0 0 0 2px var(--ok); }
+.track-f { display: flex; justify-content: space-between; font-size: .88rem; color: var(--ink-2); flex-wrap: wrap; gap: .5rem; }
+.track-f strong { color: var(--ok); font-weight: 700; }
+
+/* Ward: queue */
+.queue li { display: flex; align-items: center; gap: .75rem; padding: .65rem 0; border-top: 1px solid var(--line); }
+.queue li:first-child { border-top: 0; padding-top: 0; }
+.queue .id { font-family: var(--mono); font-size: .85rem; color: var(--ink-2); }
+.queue .what { flex: 1; min-width: 0; font-weight: 600; font-size: .95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; gap: .3rem; padding: .2rem .6rem; border-radius: var(--r-pill); font-size: .8rem; font-weight: 600; white-space: nowrap; }
+.chip.late { background: var(--brand); color: #fff; }
+.chip.soon { background: var(--warn-tint); color: var(--warn); }
+.chip.fine { background: var(--surface-2); color: var(--ink-2); }
+
+/* Sở: sign and verify */
+.pkg { display: flex; align-items: center; gap: .9rem; }
+.pkg svg.seal { width: 3.2rem; height: 3.2rem; flex: none; }
+.pkg b { display: block; font-size: 1.02rem; }
+.pkg .mono { color: var(--ink-3); }
+.chain { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.chain li { display: inline-flex; align-items: center; gap: .35rem; font-size: .82rem; font-weight: 600; padding: .3rem .6rem; border-radius: var(--r-pill); background: var(--surface-2); color: var(--ink-3); transition: background .2s, color .2s; }
+.chain li + li::before { content: ""; width: .9rem; height: 1.5px; background: var(--line-2); margin-left: -.75rem; margin-right: .1rem; }
+.chain li.on { background: var(--ok-tint); color: var(--ok); }
+.verify { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+#res { font-size: .9rem; font-weight: 600; color: var(--ink-3); }
+#res.ok { color: var(--ok); }
+
+footer { border-top: 1px solid var(--line); background: var(--surface); }
+footer div { max-width: 1360px; margin: 0 auto; padding: 1.5rem; display: flex; gap: 1rem 2rem; flex-wrap: wrap; justify-content: space-between; font-size: .85rem; color: var(--ink-3); }
+
+/* ---------- Narrow screens ---------- */
+@media (max-width: 1080px) {
+  .nav { display: none; }
+  .hero { grid-template-columns: 1fr; gap: 1.75rem; padding-top: 1.5rem; }
+  .saban { height: 30rem; min-height: 0; }
+  .doors { grid-template-columns: 1fr; }
+  .door.citizen { grid-row: auto; }
+}
+@media (max-width: 560px) {
+  .bar-in, .hero, .doors-wrap { padding-left: 1rem; padding-right: 1rem; }
+  .bar-in { gap: .75rem; }
+  #big span, .brand small { display: none; }
+  .bar-end .btn { white-space: nowrap; padding: 0 .7rem; }
+  .brand svg { width: 2rem; height: 2rem; }
+  .search { flex-wrap: wrap; }
+  .search input { flex-basis: calc(100% - 3rem); }
+  .search .btn { flex: 1; }
+  .saban { height: 28rem; margin: 0 -1rem; border-radius: 0; border-left: 0; border-right: 0; }
+  .tally b { font-size: 2.6rem; }
+  .rail { left: .6rem; right: .6rem; bottom: 3.9rem; max-width: none; justify-content: space-between; border-radius: 14px; }
+  .rail li { padding-right: .45rem; font-size: .76rem; }
+  #replay { right: .6rem; bottom: .6rem; }
+  .door { padding: 1.1rem; }
+  .door-h .btn { padding: 0 .8rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 7V5h11v2M9.5 5v14M7.5 19h4M14 12v-1h7v1M17.5 11v8M16 19h3"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-desk" viewBox="0 0 24 24"><path d="M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6"/></symbol>
+  <symbol id="i-stamp" viewBox="0 0 24 24"><path d="M9 3h6v5l2 4H7l2-4z"/><path d="M4 15h16v3H4zM6 21h12"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-replay" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+</svg>
+
+<div class="strip">Bản thử nghiệm phần mềm nguồn mở. Hồ sơ và số liệu trên trang là dữ liệu thử.</div>
+
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="#" aria-label="VNeGov, trang chủ">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#c81e1e"/><circle cx="20" cy="20" r="14.5" fill="none" stroke="#fff" stroke-width="1.6"/><path d="m13.5 20.5 4.5 4.5 8.5-9.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span><b>VNeGov</b><small>Chính quyền số</small></span>
+    </a>
+    <nav class="nav" aria-label="Chính">
+      <a href="#" aria-current="page">Người dân</a>
+      <a href="#">Xã, phường</a>
+      <a href="#">Sở, Bộ</a>
+      <a href="#">Minh bạch</a>
+    </nav>
+    <div class="bar-end">
+      <button class="btn quiet" id="big" aria-pressed="false" title="Chữ lớn"><svg class="i"><use href="#i-text"/></svg><span>Chữ lớn</span></button>
+      <a class="btn primary" href="#">Đăng nhập</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="hero" aria-labelledby="h-hero">
+    <div class="hero-copy">
+      <p class="place"><svg class="i"><use href="#i-pin"/></svg>TP. Hồ Chí Minh</p>
+      <h1 id="h-hero"><span>Sở ký một lần.</span><span>168 xã, phường</span><span>cùng áp dụng.</span></h1>
+      <p class="lede">Mỗi thủ tục là một gói có chữ ký số. Phường cài về là người dân nộp được ngay.</p>
+      <form class="search" role="search" id="search">
+        <label for="q"><svg class="i"><use href="#i-search"/></svg><span class="vh">Tìm thủ tục</span></label>
+        <input id="q" type="search" placeholder="Bạn cần làm thủ tục gì?" autocomplete="off">
+        <button class="btn primary" type="submit">Tìm thủ tục</button>
+      </form>
+      <ul class="popular" aria-label="Thủ tục hay dùng">
+        <li><a href="#">Đăng ký khai sinh</a></li>
+        <li><a href="#">Chứng thực bản sao</a></li>
+        <li><a href="#">Đăng ký thường trú</a></li>
+      </ul>
+    </div>
+
+    <figure class="saban" id="stage" aria-label="Sa bàn 168 xã, phường của TP. Hồ Chí Minh nhận gói Chứng thực bản sao">
+      <div id="scene"></div>
+      <figcaption class="tally">
+        <span class="num"><b id="count">0</b><span class="of">/168</span></span>
+        <p>xã, phường đã cài gói Chứng thực bản sao</p>
+      </figcaption>
+      <ol class="rail" id="steps" aria-label="Đường đi của gói">
+        <li data-s="on"><span class="n">1</span>Sở soạn</li>
+        <li data-s="off"><span class="n">2</span>Ký số</li>
+        <li data-s="off"><span class="n">3</span>Lên Kho</li>
+        <li data-s="off"><span class="n">4</span>Phường cài</li>
+      </ol>
+      <button class="btn" id="replay"><svg class="i"><use href="#i-replay"/></svg>Xem lại</button>
+      <div class="tip" id="tip" role="status"><b></b><span></span></div>
+      <span class="inset-label" id="inset-label">Đặc khu Côn Đảo</span>
+    </figure>
+  </section>
+
+  <section class="doors-wrap" aria-labelledby="h-doors">
+    <h2 id="h-doors">Mỗi vai một cửa</h2>
+    <div class="doors">
+      <article class="door citizen" aria-labelledby="h-citizen">
+        <div class="door-h">
+          <span class="badge"><svg class="i"><use href="#i-user"/></svg></span>
+          <h3 id="h-citizen">Người dân</h3>
+          <a class="btn primary" href="#">Nộp hồ sơ</a>
+        </div>
+        <div class="ask">
+          <p class="q">Chứng thực bản sao giấy khai sinh hết bao nhiêu?</p>
+          <div class="a">
+            <p class="big">2.000 đồng một trang</p>
+            <a class="src" href="#"><sup>1</sup>Thủ tục 2.000815, mục Lệ phí</a>
+          </div>
+          <form class="ask-in" id="ask-form">
+            <label class="vh" for="ask">Hỏi về thủ tục</label>
+            <input id="ask" placeholder="Hỏi về thủ tục…">
+            <button class="btn" type="button" aria-label="Hỏi bằng giọng nói"><svg class="i"><use href="#i-mic"/></svg></button>
+            <button class="btn primary" type="submit" aria-label="Gửi câu hỏi"><svg class="i"><use href="#i-send"/></svg></button>
+          </form>
+        </div>
+        <div class="track">
+          <div class="track-h"><b>Đăng ký khai sinh</b><span>Phường Sài Gòn</span></div>
+          <div class="segs" role="img" aria-label="Đã xong 3 trên 5 bước"><i class="done"></i><i class="done"></i><i class="done"></i><i class="now"></i><i></i></div>
+          <div class="track-f"><span>Bước 4: Cán bộ ký duyệt</span><strong>Còn 2 ngày làm việc</strong></div>
+        </div>
+      </article>
+
+      <article class="door" aria-labelledby="h-ward">
+        <div class="door-h">
+          <span class="badge"><svg class="i"><use href="#i-desk"/></svg></span>
+          <h3 id="h-ward">Cán bộ xã, phường</h3>
+          <a class="btn" href="#">Mở hàng đợi</a>
+        </div>
+        <ul class="queue">
+          <li><span class="id">HS-2611-0139</span><span class="what">Chứng thực bản sao</span><span class="chip late"><svg class="i"><use href="#i-alert"/></svg>Quá hạn 1 ngày</span></li>
+          <li><span class="id">HS-2611-0142</span><span class="what">Đăng ký khai sinh</span><span class="chip soon"><svg class="i"><use href="#i-clock"/></svg>Còn 1 ngày</span></li>
+          <li><span class="id">HS-2611-0147</span><span class="what">Đăng ký thường trú</span><span class="chip fine">Còn 3 ngày</span></li>
+        </ul>
+      </article>
+
+      <article class="door" aria-labelledby="h-so">
+        <div class="door-h">
+          <span class="badge"><svg class="i"><use href="#i-stamp"/></svg></span>
+          <h3 id="h-so">Sở, Bộ</h3>
+          <a class="btn" href="#">Soạn thủ tục</a>
+        </div>
+        <div class="pkg">
+          <svg class="seal" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24" fill="none" stroke="#c81e1e" stroke-width="2.6"/><circle cx="26" cy="26" r="17" fill="none" stroke="#c81e1e" stroke-width="1.2"/><path d="m18 26.5 5.5 5.5 10.5-11.5" fill="none" stroke="#c81e1e" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <div><b>Chứng thực bản sao</b><span class="mono">2.000815/hcm@1.0.0</span></div>
+        </div>
+        <ol class="chain" id="chain" aria-label="Chuỗi chữ ký">
+          <li>Gốc VNeGov (mô phỏng)</li>
+          <li>CA tỉnh (mô phỏng)</li>
+          <li>Sở Tư pháp (mô phỏng)</li>
+        </ol>
+        <div class="verify">
+          <button class="btn" id="check">Kiểm chữ ký</button>
+          <span id="res" role="status"></span>
+        </div>
+      </article>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div>
+    <span>VNeGov, phần mềm nguồn mở Apache-2.0 của đội HUTECH-FOSS 2026.</span>
+    <span>Mockup: tên 168 xã, phường lấy từ app/data/areas-hcm.csv. Hồ sơ, chữ ký và số liệu là ví dụ.</span>
+  </div>
+</footer>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js" } }
+</script>
+<script type="module">
+const WARDS = [["Phường Phú Lợi",10.9861,106.676],["Phường Thủ Dầu Một",10.969,106.661],["Phường Chánh Hiệp",11.0127,106.64],["Phường Bình Dương",11.0528,106.687],["Phường Phú An",11.0654,106.579],["Xã Trừ Văn Thố",11.3426,106.588],["Xã Bàu Bàng",11.2824,106.623],["Phường Bến Cát",11.1908,106.605],["Phường Long Nguyên",11.1843,106.562],["Phường Chánh Phú Hòa",11.1849,106.67],["Xã Dầu Tiếng",11.3413,106.394],["Xã Minh Thạnh",11.454,106.469],["Xã Long Hòa",11.3287,106.507],["Xã Thanh An",11.2442,106.434],["Phường Tây Nam",11.1836,106.501],["Phường Thới Hòa",11.1021,106.62],["Phường Hòa Lợi",11.0673,106.649],["Xã Phú Giáo",11.3174,106.82],["Xã An Long",11.3269,106.699],["Xã Phước Thành",11.3742,106.756],["Xã Phước Hòa",11.2411,106.773],["Phường Tân Uyên",11.0928,106.808],["Phường Tân Khánh",11.0122,106.726],["Phường Vĩnh Tân",11.1457,106.7],["Phường Bình Cơ",11.153,106.765],["Phường Tân Hiệp",11.0567,106.747],["Phường Tân Đông Hiệp",10.9304,106.774],["Phường Dĩ An",10.9034,106.759],["Phường Đông Hòa",10.8935,106.8],["Phường Thuận An",10.9418,106.679],["Phường Lái Thiêu",10.9091,106.699],["Phường An Phú",10.9593,106.736],["Phường Thuận Giao",10.9635,106.712],["Phường Bình Hòa",10.9036,106.723],["Xã Bắc Tân Uyên",11.1707,106.865],["Xã Thường Tân",11.0962,106.911],["Phường Vũng Tàu",10.3565,107.076],["Phường Tam Thắng",10.3669,107.096],["Phường Rạch Dừa",10.3887,107.109],["Phường Phước Thắng",10.4235,107.162],["Xã Long Sơn",10.4522,107.101],["Phường Bà Rịa",10.4925,107.182],["Phường Tam Long",10.5267,107.214],["Phường Long Hương",10.5,107.15],["Xã Kim Long",10.6694,107.187],["Xã Ngãi Giao",10.6161,107.209],["Xã Xuân Sơn",10.6185,107.331],["Xã Bình Giã",10.6717,107.282],["Xã Châu Đức",10.7336,107.208],["Xã Nghĩa Thành",10.5937,107.275],["Xã Hồ Tràm",10.5221,107.398],["Xã Xuyên Mộc",10.549,107.466],["Xã Bàu Lâm",10.7308,107.418],["Xã Hòa Hội",10.63,107.424],["Xã Hòa Hiệp",10.6991,107.497],["Xã Bình Châu",10.5913,107.532],["Xã Long Điền",10.4676,107.224],["Xã Long Hải",10.4106,107.224],["Xã Đất Đỏ",10.5203,107.304],["Xã Phước Hải",10.4499,107.3],["Phường Phú Mỹ",10.6111,107.046],["Phường Tân Hải",10.5118,107.103],["Phường Tân Phước",10.5329,107.056],["Phường Tân Thành",10.6558,107.133],["Xã Châu Pha",10.5864,107.132],["Đặc khu Côn Đảo",8.6981,106.6115],["Phường Tân Định",10.7917,106.693],["Phường Sài Gòn",10.7805,106.704],["Phường Bến Thành",10.7713,106.694],["Phường Cầu Ông Lãnh",10.7607,106.69],["Phường Thới An",10.8791,106.666],["Phường An Phú Đông",10.8625,106.693],["Phường Tân Thới Hiệp",10.8746,106.64],["Phường Trung Mỹ Tây",10.8601,106.622],["Phường Đông Hưng Thuận",10.8357,106.622],["Phường An Hội Đông",10.8501,106.667],["Phường Gò Vấp",10.8358,106.673],["Phường An Nhơn",10.8427,106.683],["Phường An Hội Tây",10.8389,106.638],["Phường Hạnh Thông",10.8213,106.683],["Phường Thông Tây Hội",10.8417,106.655],["Phường Bình Lợi Trung",10.8273,106.706],["Phường Bình Quới",10.822,106.742],["Phường Bình Thạnh",10.8109,106.705],["Phường Thạnh Mỹ Tây",10.7981,106.718],["Phường Gia Định",10.7983,106.699],["Phường Tân Sơn Hòa",10.806,106.666],["Phường Tân Sơn Nhất",10.8007,106.658],["Phường Bảy Hiền",10.7922,106.649],["Phường Tân Bình",10.8006,106.642],["Phường Tân Hòa",10.7809,106.655],["Phường Tân Sơn",10.8224,106.65],["Phường Tân Sơn Nhì",10.7987,106.63],["Phường Tây Thạnh",10.8108,106.622],["Phường Bình Hưng Hòa",10.8027,106.605],["Phường Phú Thọ Hòa",10.7923,106.621],["Phường Tân Phú",10.7751,106.638],["Phường Phú Thạnh",10.7728,106.627],["Phường Đức Nhuận",10.8055,106.677],["Phường Cầu Kiệu",10.7995,106.689],["Phường Phú Nhuận",10.7943,106.673],["Phường Linh Xuân",10.8609,106.78],["Phường Tam Bình",10.8727,106.733],["Phường Hiệp Bình",10.8431,106.722],["Phường Thủ Đức",10.8426,106.757],["Phường Long Bình",10.8614,106.834],["Phường Tăng Nhơn Phú",10.8433,106.798],["Phường Phước Long",10.8179,106.775],["Phường Long Phước",10.8068,106.85],["Phường Long Trường",10.7934,106.812],["Phường An Khánh",10.7882,106.732],["Phường Bình Trưng",10.795,106.767],["Phường Cát Lái",10.7634,106.773],["Phường Nhiêu Lộc",10.7855,106.676],["Phường Xuân Hòa",10.7818,106.69],["Phường Bàn Cờ",10.7705,106.682],["Phường Hòa Hưng",10.7776,106.67],["Phường Diên Hồng",10.7691,106.662],["Phường Vườn Lài",10.7644,106.675],["Phường Phú Thọ",10.7675,106.654],["Phường Hòa Bình",10.7702,106.645],["Phường Bình Thới",10.7626,106.642],["Phường Minh Phụng",10.7559,106.648],["Phường Xóm Chiếu",10.757,106.717],["Phường Khánh Hội",10.7589,106.704],["Phường Vĩnh Hội",10.7553,106.696],["Phường Chợ Quán",10.7574,106.681],["Phường An Đông",10.7548,106.672],["Phường Chợ Lớn",10.7532,106.659],["Phường Phú Lâm",10.7529,106.63],["Phường Bình Tây",10.7507,106.645],["Phường Bình Phú",10.7388,106.629],["Phường Bình Tiên",10.7425,106.643],["Phường Chánh Hưng",10.7434,106.677],["Phường Phú Định",10.7255,106.631],["Phường Bình Đông",10.7012,106.612],["Xã Tân Nhựt",10.7048,106.562],["Xã Bình Hưng",10.7067,106.66],["Phường Bình Trị Đông",10.7723,106.608],["Phường Bình Tân",10.8059,106.594],["Phường An Lạc",10.736,106.612],["Phường Tân Tạo",10.7388,106.584],["Xã Tân Vĩnh Lộc",10.7912,106.551],["Phường Tân Thuận",10.7553,106.735],["Phường Tân Hưng",10.7372,106.705],["Phường Phú Thuận",10.7272,106.747],["Phường Tân Mỹ",10.715,106.731],["Xã Tân An Hội",10.9633,106.471],["Xã An Nhơn Tây",11.1015,106.483],["Xã Thái Mỹ",10.9898,106.407],["Xã Nhuận Đức",11.0321,106.499],["Xã Phú Hòa Đông",10.9495,106.598],["Xã Bình Mỹ",10.947,106.635],["Xã Củ Chi",10.9518,106.533],["Xã Hóc Môn",10.9021,106.591],["Xã Đông Thạnh",10.9069,106.645],["Xã Xuân Thới Sơn",10.89,106.557],["Xã Bà Điểm",10.8567,106.55],["Xã Vĩnh Lộc",10.8237,106.553],["Xã Bình Lợi",10.754,106.516],["Xã Bình Chánh",10.6662,106.586],["Xã Hưng Long",10.6594,106.645],["Xã Nhà Bè",10.7078,106.699],["Xã Hiệp Phước",10.614,106.757],["Xã Cần Giờ",10.4524,106.908],["Xã Bình Khánh",10.5788,106.887],["Xã An Thới Đông",10.5006,106.808],["Xã Thạnh An",10.5464,106.975]]
+
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+const $ = (s) => document.querySelector(s)
+const countEl = $('#count'), steps = [...document.querySelectorAll('#steps li')]
+
+// ---------- Page interactions ----------
+$('#big').addEventListener('click', (e) => {
+  const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'
+  e.currentTarget.setAttribute('aria-pressed', String(on))
+  document.documentElement.style.setProperty('--scale', on ? '1.25' : '1')
+})
+$('#search').addEventListener('submit', (e) => e.preventDefault())
+$('#ask-form').addEventListener('submit', (e) => e.preventDefault())
+
+$('#check').addEventListener('click', async () => {
+  const res = $('#res'), chain = [...document.querySelectorAll('#chain li')]
+  chain.forEach((li) => li.classList.remove('on'))
+  res.classList.remove('ok'); res.textContent = 'Đang kiểm…'
+  for (const li of chain) {
+    li.classList.add('on')
+    if (!reduce) await li.animate([{ transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'cubic-bezier(.34,1.56,.64,1)' }).finished
+  }
+  res.classList.add('ok'); res.textContent = 'Chữ ký hợp lệ, chưa bị thu hồi'
+})
+
+// ---------- Sa bàn: 168 real wards ----------
+const stage = $('#stage'), host = $('#scene'), tip = $('#tip'), insetLabel = $('#inset-label')
+const clamp01 = (x) => Math.min(Math.max(x, 0), 1)
+const EASE_OUT = (t) => 1 - Math.pow(1 - t, 3)
+const EASE_IN = (t) => t * t * t
+const BACK = (t) => { const c = 1.7; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2) }
+const T_DROP = 0.5, T_LAND = 1.1, T_UP = 1.45, T_KHO = 1.9, T_FLY = 2.5, FLIGHT = 0.9, RISE = 0.45, H = 0.7
+
+// Project lat/lon onto a plane centred on District 1; Côn Đảo sits 230 km offshore, so it moves into an inset.
+const LAT0 = 10.78, LON0 = 106.70, K = 15.5, COS = Math.cos(LAT0 * Math.PI / 180)
+const INSET = { x: 10.2, z: 6.2 } // in the open sea south-east of Vũng Tàu
+const DOC = { x: -6, z: 3.9, rot: 0.22 } // the package sheet sits in the empty land west of the city
+const hash = (s) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return (h >>> 0) / 4294967296 }
+const pts = WARDS.map(([name, lat, lon]) => {
+  const inset = lat < 9.5
+  return { name, x: inset ? INSET.x : (lon - LON0) * COS * K, z: inset ? INSET.z : -(lat - LAT0) * K, h0: 0.16 + hash(name) * 0.32 }
+})
+pts.forEach((p) => { p.d = Math.hypot(p.x - DOC.x, p.z - DOC.z); p.start = T_FLY + (p.d - 3) * 0.07 })
+const T_END = Math.max(...pts.map((p) => p.start)) + FLIGHT + RISE
+
+function setRail(t) {
+  const phase = t < T_DROP ? 0 : t < T_KHO ? 1 : t < T_FLY ? 2 : 3
+  const finished = t >= T_END
+  steps.forEach((li, i) => { li.dataset.s = finished || i < phase ? 'done' : i === phase ? 'on' : 'off' })
+}
+
+function fallback2D() {
+  const c = document.createElement('canvas'); c.className = 'fallback'; host.append(c)
+  const draw = () => {
+    const w = host.clientWidth, h = host.clientHeight, dpr = Math.min(devicePixelRatio, 2)
+    c.width = w * dpr; c.height = h * dpr
+    const g = c.getContext('2d'); g.scale(dpr, dpr)
+    const s = Math.min(w, h) / 25, cx = w / 2 - 3 * s, cy = h / 2
+    g.fillStyle = '#c81e1e'
+    for (const p of pts) { g.beginPath(); g.arc(cx + p.x * s, cy + p.z * s, 3, 0, Math.PI * 2); g.fill() }
+  }
+  draw(); addEventListener('resize', draw)
+  countEl.textContent = String(pts.length); setRail(Infinity); insetLabel.hidden = true
+}
+
+let THREE
+try { THREE = await import('three') } catch (err) { console.error('three.js did not load', err) }
+let renderer
+if (THREE) {
+  try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }) } catch (err) { console.error('WebGL unavailable', err) }
+}
+if (!renderer) fallback2D()
+else {
+  await Promise.all([document.fonts.load('800 40px "Be Vietnam Pro"'), document.fonts.load('500 22px "JetBrains Mono"')]).catch((err) => console.error('font load', err))
+  startScene(renderer)
+}
+
+function canvasTex(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t }
+
+// Deterministic noise so the ink wear looks the same on every load.
+function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
+
+function inkTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 512
+  const g = c.getContext('2d'), R = 256, TAU = Math.PI * 2
+  g.strokeStyle = g.fillStyle = '#c81e1e'
+  g.lineWidth = 16; g.beginPath(); g.arc(R, R, 232, 0, TAU); g.stroke()
+  g.lineWidth = 5; g.beginPath(); g.arc(R, R, 164, 0, TAU); g.stroke()
+  g.font = '800 34px "Be Vietnam Pro", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'
+  const text = 'VNEGOV  •  GÓI THỦ TỤC ĐÃ KÝ SỐ  •  '
+  const chars = [...text], step = TAU / chars.length
+  chars.forEach((ch, i) => { g.save(); g.translate(R, R); g.rotate(i * step); g.translate(0, -198); g.fillText(ch, 0, 0); g.restore() })
+  g.lineWidth = 30; g.lineCap = g.lineJoin = 'round'
+  g.beginPath(); g.moveTo(178, 246); g.lineTo(232, 300); g.lineTo(336, 188); g.stroke()
+  g.font = '700 26px "Be Vietnam Pro", sans-serif'; g.fillText('MÔ PHỎNG', R, 362)
+  // Wear: knock small specks out of the ink so it reads as a real impression.
+  const r = rng(7)
+  g.globalCompositeOperation = 'destination-out'
+  for (let i = 0; i < 1400; i++) {
+    const a = r() * TAU, d = Math.sqrt(r()) * 250
+    g.globalAlpha = 0.25 + r() * 0.6; g.beginPath(); g.arc(R + Math.cos(a) * d, R + Math.sin(a) * d, 0.6 + r() * 2.4, 0, TAU); g.fill()
+  }
+  return canvasTex(c)
+}
+
+function docTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 724
+  const g = c.getContext('2d')
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 512, 724)
+  g.fillStyle = '#5f6b7c'; g.font = '600 22px "Be Vietnam Pro", sans-serif'; g.fillText('Sở Tư pháp (mô phỏng)', 44, 70)
+  g.fillStyle = '#c81e1e'; g.fillRect(44, 88, 64, 4)
+  g.fillStyle = '#0f1623'; g.font = '800 42px "Be Vietnam Pro", sans-serif'; g.fillText('Chứng thực', 44, 150); g.fillText('bản sao', 44, 198)
+  g.fillStyle = '#a51717'; g.font = '500 22px "JetBrains Mono", monospace'; g.fillText('2.000815/hcm@1.0.0', 44, 240)
+  g.fillStyle = '#e1e4e9'
+  const widths = [424, 400, 416, 360, 424, 410, 300, 424, 380]
+  widths.forEach((w, i) => g.fillRect(44, 290 + i * 28, w, 10))
+  g.fillStyle = '#cbd1d9'; g.fillRect(300, 610, 168, 10); g.fillRect(320, 640, 128, 10)
+  return canvasTex(c)
+}
+
+function startScene(renderer) {
+  const n = pts.length
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75))
+  renderer.setClearColor(0x000000, 0)
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFShadowMap
+  host.append(renderer.domElement)
+
+  const scene = new THREE.Scene()
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.5, 200)
+  const CENTER = new THREE.Vector3(3.4, 0, 0.2), NARROW = new THREE.Vector3(2.6, 0, 1.8)
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xd9dee6, 1.9))
+  const sun = new THREE.DirectionalLight(0xffffff, 2.1)
+  sun.position.set(-9, 20, 8); sun.target.position.copy(CENTER)
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 3; sun.shadow.bias = -0.0005
+  // The map spans roughly x -6..13 and z -11..12; the default ±5 shadow frustum would clip it.
+  Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 60 })
+  scene.add(sun, sun.target)
+
+  // Ground: soft shadows plus a survey grid that fades into the panel.
+  const shadowFloor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ opacity: 0.14 }))
+  shadowFloor.rotation.x = -Math.PI / 2; shadowFloor.receiveShadow = true; scene.add(shadowFloor)
+  const grid = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(0x5f6b7c) }, uC: { value: new THREE.Vector2(CENTER.x, CENTER.z) } },
+    vertexShader: `varying vec2 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform vec3 uColor; uniform vec2 uC; varying vec2 vW;
+      void main(){ vec2 c = vW / 2.0; vec2 g = abs(fract(c - 0.5) - 0.5) / fwidth(c); float line = 1.0 - min(min(g.x, g.y), 1.0);
+      float fade = 1.0 - smoothstep(8.0, 20.0, length(vW - uC)); gl_FragColor = vec4(uColor, line * fade * 0.16); }`,
+    transparent: true, depthWrite: false,
+  }))
+  grid.rotation.x = -Math.PI / 2; grid.position.y = 0.001; scene.add(grid)
+
+  // Blocks: one white model per ward; it rises and turns red when its copy lands.
+  const blockGeo = new THREE.BoxGeometry(0.34, 1, 0.34); blockGeo.translate(0, 0.5, 0)
+  const blocks = new THREE.InstancedMesh(blockGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0 }), n)
+  blocks.castShadow = blocks.receiveShadow = true
+  scene.add(blocks)
+  const WHITE = new THREE.Color(0xfdfdfd), RED = new THREE.Color(0xc81e1e), HOT = new THREE.Color(0xff5446), tmpC = new THREE.Color()
+
+  // The package sheet, its impression and the stamp.
+  const docGroup = new THREE.Group(); docGroup.position.set(DOC.x, 0, DOC.z); docGroup.rotation.y = DOC.rot; docGroup.scale.setScalar(1.45); scene.add(docGroup)
+  const paper = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 })
+  const sheet = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.04, 3.4), [paper, paper, new THREE.MeshStandardMaterial({ map: docTexture(), roughness: 0.95 }), paper, paper, paper])
+  sheet.position.y = 0.02; sheet.castShadow = sheet.receiveShadow = true; docGroup.add(sheet)
+  const SEAL_AT = new THREE.Vector3(0.5, 0, 1.05) // over the signature, bottom right of the sheet
+  const ink = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), new THREE.MeshBasicMaterial({ map: inkTexture(), transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }))
+  ink.rotation.x = -Math.PI / 2; ink.position.set(SEAL_AT.x, 0.042, SEAL_AT.z); docGroup.add(ink)
+
+  const stamp = new THREE.Group()
+  const wood = new THREE.MeshStandardMaterial({ color: 0x6e4428, roughness: 0.55 })
+  const rubber = new THREE.MeshStandardMaterial({ color: 0xb81414, roughness: 0.7 })
+  const parts = [
+    [new THREE.CylinderGeometry(0.64, 0.64, 0.14, 64), rubber, 0.07],
+    [new THREE.CylinderGeometry(0.7, 0.7, 0.16, 64), wood, 0.22],
+    [new THREE.CylinderGeometry(0.2, 0.28, 0.75, 32), wood, 0.67],
+    [new THREE.SphereGeometry(0.36, 32, 16), wood, 1.18],
+  ]
+  for (const [geo, mat, y] of parts) { const m = new THREE.Mesh(geo, mat); m.position.y = y; m.castShadow = true; stamp.add(m) }
+  stamp.scale.setScalar(1.45); scene.add(stamp)
+  const sealWorld = docGroup.localToWorld(SEAL_AT.clone())
+
+  // Arcs and travelling copies: from the sheet to each ward.
+  const SEG = 28, from = new THREE.Vector3(DOC.x, 0.35, DOC.z)
+  const arcAt = (p, s, out) => {
+    const hump = 0.8 + p.d * 0.16
+    return out.set(from.x + (p.x - from.x) * s, from.y + (p.h0 + 0.1 - from.y) * s + 4 * hump * s * (1 - s), from.z + (p.z - from.z) * s)
+  }
+  const arcPos = new Float32Array(n * SEG * 2 * 3), arcT = new Float32Array(n * SEG * 2), arcS = new Float32Array(n * SEG * 2)
+  const v = new THREE.Vector3()
+  pts.forEach((p, i) => {
+    for (let k = 0; k < SEG; k++) for (let e = 0; e < 2; e++) {
+      const s = (k + e) / SEG, idx = (i * SEG + k) * 2 + e
+      arcAt(p, s, v); arcPos.set([v.x, v.y, v.z], idx * 3); arcT[idx] = s; arcS[idx] = p.start
+    }
+  })
+  const arcGeo = new THREE.BufferGeometry()
+  arcGeo.setAttribute('position', new THREE.BufferAttribute(arcPos, 3))
+  arcGeo.setAttribute('aT', new THREE.BufferAttribute(arcT, 1))
+  arcGeo.setAttribute('aStart', new THREE.BufferAttribute(arcS, 1))
+  const arcMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uFlight: { value: FLIGHT }, uColor: { value: new THREE.Color(0xc81e1e) } },
+    vertexShader: `attribute float aT; attribute float aStart; uniform float uTime; uniform float uFlight; varying float vA;
+      void main(){ float q = (uTime - aStart) / uFlight; float head = step(aT, q);
+      vA = head * (1.0 - smoothstep(0.0, 0.35, q - aT)) * 0.55;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform vec3 uColor; varying float vA; void main(){ if (vA < 0.01) discard; gl_FragColor = vec4(uColor, vA); }`,
+    transparent: true, depthWrite: false,
+  })
+  scene.add(new THREE.LineSegments(arcGeo, arcMat))
+
+  const flyGeo = new THREE.BufferGeometry()
+  flyGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3))
+  flyGeo.setAttribute('aAlpha', new THREE.BufferAttribute(new Float32Array(n), 1))
+  flyGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 60)
+  const flyers = new THREE.Points(flyGeo, new THREE.ShaderMaterial({
+    uniforms: { uPx: { value: 1 } },
+    vertexShader: `attribute float aAlpha; uniform float uPx; varying float vA;
+      void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = uPx * 210.0 / -mv.z; vA = aAlpha; }`,
+    fragmentShader: `varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); if (d > 0.5 || vA < 0.01) discard;
+      vec3 c = d > 0.36 ? vec3(1.0) : vec3(0.78, 0.118, 0.118); gl_FragColor = vec4(c, vA); }`,
+    transparent: true, depthWrite: false,
+  }))
+  scene.add(flyers)
+
+  // Côn Đảo inset marker.
+  const insetRing = new THREE.Mesh(new THREE.RingGeometry(0.85, 0.9, 64), new THREE.MeshBasicMaterial({ color: 0x98a1ae, side: THREE.DoubleSide }))
+  insetRing.rotation.x = -Math.PI / 2; insetRing.position.set(INSET.x, 0.01, INSET.z); scene.add(insetRing)
+
+  let wide = true
+  function resize() {
+    const w = host.clientWidth, h = host.clientHeight
+    wide = w / h > 1.05
+    renderer.setSize(w, h, false)
+    camera.aspect = w / h
+    camera.fov = wide ? 30 : 38
+    camera.updateProjectionMatrix()
+    flyers.material.uniforms.uPx.value = renderer.getPixelRatio() * (h / 640)
+    if (reduce) frame(T_END + 10)
+  }
+  new ResizeObserver(resize).observe(host)
+
+  const mat = new THREE.Matrix4(), q4 = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3()
+  const pointer = { x: 0, y: 0 }
+  const tops = new Float32Array(n), installed = new Uint8Array(n)
+
+  function frame(t) {
+    setRail(t)
+    // Stamp: comes down, presses, lifts out of the frame.
+    const drop = clamp01((t - T_DROP) / (T_LAND - T_DROP))
+    const lift = EASE_IN(clamp01((t - T_UP) / 0.7))
+    stamp.position.set(sealWorld.x, 9 * (1 - drop * drop) + lift * 16, sealWorld.z)
+    const press = t > T_LAND ? Math.max(0, 1 - (t - T_LAND) / 0.3) : 0
+    stamp.scale.set(1.45 * (1 + press * 0.08), 1.45 * (1 - press * 0.12), 1.45 * (1 + press * 0.08))
+    stamp.rotation.y = DOC.rot
+    stamp.visible = t > T_DROP - 0.05 && lift < 1
+    ink.material.opacity = t < T_LAND ? 0 : Math.min(1, (t - T_LAND) / 0.12) * 0.94
+    const s = 0.94 + 0.06 * EASE_OUT(clamp01((t - T_LAND) / 0.3)); ink.scale.set(s, s, 1)
+    // Lên Kho: the sheet lifts a little before the copies leave.
+    docGroup.position.y = 0.18 * EASE_OUT(clamp01((t - T_KHO) / 0.5))
+
+    arcMat.uniforms.uTime.value = t
+    const fp = flyGeo.attributes
+    let landed = 0
+    pts.forEach((p, i) => {
+      const qn = (t - p.start) / FLIGHT
+      const done = qn >= 1
+      const rise = done ? BACK(clamp01((qn - 1) * FLIGHT / RISE)) : 0
+      if (done) landed++
+      installed[i] = done ? 1 : 0
+      const hgt = p.h0 + rise * H
+      tops[i] = hgt
+      mat.compose(pos.set(p.x, 0, p.z), q4, sc.set(1, hgt, 1)); blocks.setMatrixAt(i, mat)
+      const flash = done ? clamp01(1 - (qn - 1) * FLIGHT / 0.6) : 0
+      tmpC.copy(WHITE).lerp(RED, clamp01(rise)).lerp(HOT, flash * 0.6); blocks.setColorAt(i, tmpC)
+      if (qn > 0 && qn < 1) { arcAt(p, EASE_OUT(qn), v); fp.position.setXYZ(i, v.x, v.y, v.z); fp.aAlpha.array[i] = 1 }
+      else fp.aAlpha.array[i] = 0
+    })
+    blocks.instanceMatrix.needsUpdate = true; blocks.instanceColor.needsUpdate = true
+    blocks.computeBoundingSphere()
+    fp.position.needsUpdate = fp.aAlpha.needsUpdate = true
+    if (countEl.textContent !== String(landed)) countEl.textContent = String(landed)
+
+    // Camera: a slow sway plus a little parallax from the pointer.
+    const az = -0.14 + (reduce ? 0 : Math.sin(t * 0.07) * 0.12) + pointer.x * 0.06
+    const el = (wide ? 0.74 : 0.86) - pointer.y * 0.03
+    const r = wide ? 37 * Math.max(1, 1.22 / camera.aspect) : 47 // back off when the panel gets narrower
+    const C0 = wide ? CENTER : NARROW
+    camera.position.set(C0.x + Math.sin(az) * Math.cos(el) * r, Math.sin(el) * r, C0.z + Math.cos(az) * Math.cos(el) * r)
+    camera.lookAt(C0)
+    renderer.render(scene, camera)
+    placeLabel(insetLabel, INSET.x, 0, INSET.z)
+  }
+
+  const proj = new THREE.Vector3()
+  function placeLabel(el, x, y, z) {
+    proj.set(x, y, z).project(camera)
+    el.style.left = ((proj.x + 1) / 2) * host.clientWidth + 'px'
+    el.style.top = ((1 - proj.y) / 2) * host.clientHeight + 'px'
+  }
+
+  // Hover: name the ward under the pointer.
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2()
+  stage.addEventListener('pointermove', (e) => {
+    const b = host.getBoundingClientRect()
+    pointer.x = ((e.clientX - b.left) / b.width) * 2 - 1; pointer.y = ((e.clientY - b.top) / b.height) * 2 - 1
+    ndc.set(pointer.x, -pointer.y)
+    ray.setFromCamera(ndc, camera)
+    const hit = ray.intersectObject(blocks)[0]
+    if (!hit) return tip.classList.remove('on')
+    const i = hit.instanceId, p = pts[i]
+    tip.querySelector('b').textContent = p.name
+    tip.querySelector('span').textContent = installed[i] ? 'Đã cài 2.000815/hcm@1.0.0' : 'Đang chờ gói'
+    placeLabel(tip, p.x, tops[i] + 0.1, p.z)
+    tip.classList.add('on')
+  })
+  stage.addEventListener('pointerleave', () => { tip.classList.remove('on'); pointer.x = pointer.y = 0; if (reduce) frame(T_END + 10) })
+
+  // Loop: runs only while the sa bàn is on screen and the tab is visible.
+  let t0 = performance.now(), running = false, visible = true
+  const tick = (now) => {
+    if (!running) return
+    frame((now - t0) / 1000)
+    requestAnimationFrame(tick)
+  }
+  const sync = () => {
+    const want = !reduce && visible && !document.hidden
+    if (want && !running) { running = true; requestAnimationFrame(tick) }
+    if (!want) running = false
+  }
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; sync() }).observe(stage)
+  document.addEventListener('visibilitychange', sync)
+  $('#replay').addEventListener('click', () => { t0 = performance.now(); if (reduce) frame(T_END + 10) })
+  $('#replay').hidden = reduce // nothing to replay when motion is off
+  resize()
+  if (reduce) frame(T_END + 10)
+  sync()
+}
+</script>
+</body>
+</html>

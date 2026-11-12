@@ -41,10 +41,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   --warning-50: #fffaf0;  --warning-100: #fff2db; --warning-200: #fde68a;
   --warning-300: #fcd34d; --warning-400: #fbbf24; --warning-500: #f59e0b;
   --warning-600: #d97706; --warning-700: #b45309; --warning-800: #92400e;
+  --gold-500: #d9a521;   /* the rule under the instance strip only */
   --info-50: #f5f6ff;     --info-100: #eaebff;    --info-700: #4f46e5;
-
-  /* 3D character */
-  --character-skin: #eec3a1; /* warm neutral skin of the 3D character only */
 
   /* Roles: components use these; dark mode redefines only these */
   --background: var(--ink-50);      /* page canvas */
@@ -67,6 +65,11 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   --stage-muted: #a9b2c0;
   --stage-seal: var(--brand-400);
   --stage-ok: var(--success-400);
+
+  /* Portal and shell of the sa bàn design (docs/design/2026-11-12-sa-ban-do-son-design.md) */
+  --strip: var(--brand-800);        /* the instance strip above the header */
+  --strip-line: var(--gold-500);    /* its gold rule */
+  --strip-foreground: var(--brand-100);
 
   /* Shape: one documented system */
   --radius-sm: 0.5rem;     /* 8px: buttons, inputs, tiles, step rows */

@@ -76,5 +76,5 @@ test('each account group is named once, then its count in brackets, with no brac
 
 test('the Đồng Nai theme builds on the main one and the main one loads the list before the script', { skip: !inCheckout }, () => {
   assert.match(read('theme/vnegov-dong-nai/login/theme.properties'), /^parent=vnegov$/m)
-  assert.match(read('theme/vnegov/login/theme.properties'), /^scripts=js\/tai-khoan-du-lieu\.js js\/tai-khoan\.js$/m)
+  assert.match(read('theme/vnegov/login/theme.properties'), /^scripts=js\/giao-dien\.js js\/tai-khoan-du-lieu\.js js\/tai-khoan\.js$/m)
 })

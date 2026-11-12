@@ -19,10 +19,9 @@
 // ============================================================================
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { ArrowSquareOut, Books, ChatCircleText, Code, FilePlus, FolderOpen, Graph, Package, PenNib, Scales, ShieldCheck, Tray, Warning } from '@phosphor-icons/react'
+import { ArrowSquareOut, Books, ChatCircleText, Code, FilePlus, FolderOpen, Graph, Package, PenNib, Scales, ShieldCheck, Tray, UserCircle, Warning } from '@phosphor-icons/react'
+import Seal from '../ui/Seal.js'
 import { api, kc, publicApi } from '../../lib/api.js'
-import { MAX_QUESTION } from '../../lib/askParam.js'
 import { appFigures, lawNote, workshopList } from '../../lib/portal.js'
 import { BO_ROLE, SO_ROLE } from '../../lib/roles.js'
 
@@ -30,43 +29,33 @@ const REPO = 'https://github.com/ttadev24/VNeGov'
 const onIdle = (fn) => (globalThis.requestIdleCallback ? { idle: requestIdleCallback(fn) } : { timer: setTimeout(fn, 1) })
 const cancelIdle = (h) => (h.idle ? cancelIdleCallback(h.idle) : clearTimeout(h.timer))
 
-// One tile (DESIGN.md "App bento"): the whole tile is the link through its title; controls inside sit above that link.
-function Tile({ href, icon: Icon, role, name, sub, className = '', children }) {
+// One application inside a door: its name, what it is for, and a figure when its source was read (D39).
+function Entry({ href, icon: Icon, name, sub, n, unit }) {
   return (
-    <div className={`card app-tile ${className}`}>
-      <div className="app-tile-top">
-        <span className="app-tile-ico" aria-hidden="true"><Icon /></span>
-        <span className="role-chip">{role}</span>
+    <li>
+      <Link href={href}>
+        <Icon aria-hidden="true" />
+        <span><b>{name}</b><small>{sub}</small></span>
+        {n !== undefined && <span className="door-fig">{n} <small>{unit}</small></span>}
+      </Link>
+    </li>
+  )
+}
+
+function Door({ id, icon: Icon, title, action, className = '', children }) {
+  return (
+    <article className={`card door ${className}`} aria-labelledby={id}>
+      <div className="door-head">
+        <span className="door-ico" aria-hidden="true"><Icon /></span>
+        <h3 id={id}>{title}</h3>
+        {action}
       </div>
-      <h3><Link className="app-tile-name" href={href}>{name}</Link></h3>
-      {sub && <p className="app-tile-sub">{sub}</p>}
       {children}
-    </div>
+    </article>
   )
 }
 
-const Figure = ({ n, unit }) => (n === undefined ? null : <p className="app-tile-fig"><b>{n}</b>{unit}</p>)
-
-function AskBox() {
-  const router = useRouter()
-  const [question, setQuestion] = useState('')
-  const send = (e) => {
-    e.preventDefault()
-    const text = question.trim()
-    if (text) router.push(`/hoi-dap?hoi=${encodeURIComponent(text)}`)
-  }
-  return (
-    <form className="app-ask" onSubmit={send}>
-      <label htmlFor="portal-ask">Câu hỏi của bạn</label>
-      <div className="app-ask-row">
-        <input id="portal-ask" value={question} maxLength={MAX_QUESTION} autoComplete="off" onChange={(e) => setQuestion(e.target.value)} />
-        <button type="submit" className="btn btn-primary">Hỏi</button>
-      </div>
-    </form>
-  )
-}
-
-/** Every application of VNeGov, for everyone (D32, D33). Figures come from public reads; one that failed is left out. */
+/** Every application of VNeGov, one door per role (S11), for everyone (D32). Figures come from public reads; one that failed is left out. */
 export default function Apps({ services, packages, day }) {
   const [evidence, setEvidence] = useState(null)
   const [note, setNote] = useState(null)
@@ -85,65 +74,56 @@ export default function Apps({ services, packages, day }) {
   const fig = appFigures({ services, packages, evidence })
   const recent = workshopList(packages, day)
   return (
-    <section className="apps" aria-labelledby="h-apps">
-      <h2 id="h-apps" className="section-title">Ứng dụng của VNeGov</h2>
+    <section className="doors" aria-labelledby="h-doors">
+      <h2 id="h-doors" className="section-title">Mỗi vai một cửa</h2>
+      <div className="door-grid">
+        <Door id="h-door-citizen" icon={UserCircle} title="Người dân" className="door-citizen"
+          action={<Link className="btn btn-primary" href="/thu-tuc">Nộp hồ sơ</Link>}>
+          <ul className="door-links">
+            <Entry href="/hoi-dap" icon={ChatCircleText} name="Hỏi đáp thủ tục" sub="Hỏi bằng lời thường, câu trả lời dẫn tới điều luật." />
+            <Entry href="/thu-tuc" icon={FilePlus} name="Thủ tục" sub="Giấy tờ, lệ phí, thời hạn và nộp hồ sơ." n={fig.procedures} unit="thủ tục" />
+            <Entry href="/ho-so" icon={FolderOpen} name="Hồ sơ của tôi" sub="Theo dõi hồ sơ đã nộp. Dùng thử được với tài khoản khách." />
+            <Entry href="/v" icon={ShieldCheck} name="Kiểm giấy ký số" sub="Kiểm chữ ký trên giấy do xã, phường cấp." />
+          </ul>
+        </Door>
 
-      <div className="app-row">
-        <h3 className="app-row-label">Người dân</h3>
-        <div className="app-grid">
-          <Tile className="span-2 app-tile-ask" href="/hoi-dap" icon={ChatCircleText} role="Công khai" name="Hỏi đáp thủ tục" sub="Hỏi bằng lời thường, câu trả lời dẫn tới điều luật.">
-            <AskBox />
-          </Tile>
-          <Tile href="/thu-tuc" icon={FilePlus} role="Công khai" name="Thủ tục" sub="Giấy tờ, lệ phí, thời hạn và nộp hồ sơ.">
-            <Figure n={fig.procedures} unit="thủ tục" />
-          </Tile>
-          <Tile href="/ho-so" icon={FolderOpen} role="Đăng nhập" name="Hồ sơ của tôi" sub="Theo dõi hồ sơ đã nộp. Dùng thử được với tài khoản khách." />
-        </div>
-      </div>
+        <Door id="h-door-ward" icon={Tray} title="Cán bộ xã, phường"
+          action={<Link className="btn" href="/can-bo">Mở hàng đợi</Link>}>
+          <p className="door-text">Xử lý hồ sơ của xã, phường theo hạn: một cửa tiếp nhận, công chức thẩm định, lãnh đạo ký.</p>
+        </Door>
 
-      <div className="app-row">
-        <h3 className="app-row-label">Cán bộ xã, Sở và Bộ</h3>
-        <div className="app-grid">
-          <Tile className="span-2 rows-2" href="/thiet-ke" icon={PenNib} role="Sở" name="Xưởng thủ tục" sub="Soạn thủ tục, ký số và xuất bản thành gói.">
-            {recent && recent.rows.length > 0 && (
-              <ul className="app-recent">
-                {recent.rows.map((p) => <li key={p.code}><span className="mono">{p.code}</span><span>{p.name}</span>{p.version && <span className="ver-chip">bản {p.version}</span>}</li>)}
-              </ul>
-            )}
-            {recent?.empty && <p className="app-tile-sub">{recent.empty}</p>}
-          </Tile>
-          <Tile href="/can-bo" icon={Tray} role="Cán bộ xã" name="Hàng đợi hồ sơ" sub="Xử lý hồ sơ của xã, phường theo hạn." />
-          <Tile href="/kho" icon={Package} role="Sở, Bộ" name="Kho thủ tục" sub="Gói đã ký, cài cho xã, phường.">
-            <Figure n={fig.packages} unit="gói đã ký" />
-          </Tile>
-          <Tile className="span-2" href="/cap-nhat-luat" icon={Scales} role="Sở, Bộ" name="Cập nhật luật" sub="Đối chiếu thủ tục khi luật thay đổi, ký lại gói.">
-            {note && <p className="app-tile-note"><Warning aria-hidden="true" />{note}</p>}
-          </Tile>
-        </div>
-      </div>
-
-      <div className="app-row">
-        <h3 className="app-row-label">Minh bạch và kỹ thuật</h3>
-        <div className="app-grid">
-          <Tile href="/v" icon={ShieldCheck} role="Công khai" name="Kiểm giấy ký số" sub="Kiểm chữ ký trên giấy do xã, phường cấp." />
-          <Tile href="/nguon" icon={Books} role="Công khai" name="Nguồn dữ liệu" sub="Văn bản gốc của mọi số liệu.">
-            <Figure n={fig.sources} unit="văn bản nguồn đã kiểm sha256" />
-          </Tile>
-          <Tile href="/do-thi" icon={Graph} role="Công khai" name="Đồ thị liên kết" sub="Phường, thủ tục và điều luật nối với nhau, tải được dạng JSON-LD." />
-          <div className="card app-tile app-links">
-            <div className="app-tile-top">
-              <span className="app-tile-ico" aria-hidden="true"><Code /></span>
-              <span className="role-chip">Kỹ thuật</span>
-            </div>
-            <h3>Cho nhà phát triển</h3>
-            <ul>
-              <li><a href="/packages/catalog.jsonld">Danh mục gói đã ký</a></li>
-              <li><a href={REPO}>Mã nguồn <ArrowSquareOut aria-label="mở trang ngoài" /></a></li>
-              <li><a href={`${REPO}/blob/main/docs/architecture.md`}>Kiến trúc và ADR <ArrowSquareOut aria-label="mở trang ngoài" /></a></li>
-              <li><a href={kc.createAccountUrl()}>Tài khoản đăng nhập <ArrowSquareOut aria-label="mở trang ngoài" /></a></li>
+        <Door id="h-door-so" icon={PenNib} title="Sở và Bộ"
+          action={<Link className="btn" href="/thiet-ke">Mở Xưởng</Link>}>
+          {recent && recent.rows.length > 0 && (
+            <ul className="door-recent" aria-label="Gói mới nhất">
+              {recent.rows.map((p) => (
+                <li key={p.code}>
+                  <Seal size={36} />
+                  <span><b>{p.name}</b><span className="door-code">{p.code}</span></span>
+                  {p.version && <span className="ver-chip">bản {p.version}</span>}
+                </li>
+              ))}
             </ul>
-          </div>
-        </div>
+          )}
+          {recent?.empty && <p className="door-text">{recent.empty}</p>}
+          <ul className="door-links">
+            <Entry href="/kho" icon={Package} name="Kho thủ tục" sub="Gói đã ký, cài cho xã, phường." n={fig.packages} unit="gói đã ký" />
+            <Entry href="/cap-nhat-luat" icon={Scales} name="Cập nhật luật" sub="Đối chiếu thủ tục khi luật thay đổi, ký lại gói." />
+          </ul>
+          {note && <p className="door-note"><Warning aria-hidden="true" />{note}</p>}
+        </Door>
+      </div>
+
+      <div className="door-open">
+        <h3>Minh bạch và kỹ thuật</h3>
+        <ul>
+          <li><Link href="/nguon"><Books aria-hidden="true" />Nguồn dữ liệu{fig.sources !== undefined && <small>{fig.sources} văn bản đã kiểm sha256</small>}</Link></li>
+          <li><Link href="/do-thi"><Graph aria-hidden="true" />Đồ thị liên kết</Link></li>
+          <li><a href="/packages/catalog.jsonld"><Code aria-hidden="true" />Danh mục gói đã ký</a></li>
+          <li><a href={REPO}>Mã nguồn<ArrowSquareOut aria-label="mở trang ngoài" /></a></li>
+          <li><a href={`${REPO}/blob/main/docs/architecture.md`}>Kiến trúc và ADR<ArrowSquareOut aria-label="mở trang ngoài" /></a></li>
+          <li><a href={kc.createAccountUrl()}>Tài khoản đăng nhập<ArrowSquareOut aria-label="mở trang ngoài" /></a></li>
+        </ul>
       </div>
     </section>
   )

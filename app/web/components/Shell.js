@@ -25,13 +25,13 @@ import { kc, login } from '../lib/api.js'
 import SupportBar from './SupportBar.js'
 import AsOfControl from './AsOfControl.js'
 import { ElderlyContext } from './ElderlyContext.js'
-import { ELDERLY_PATHS, isElderly, isElderlyPath, readElderlyParam, setElderly, withoutElderlyParam } from '../lib/elderly.js'
+import { ELDERLY_PATHS, bigTextPath, isElderly, isElderlyPath, readElderlyParam, setElderly, withoutElderlyParam } from '../lib/elderly.js'
 import { clearChat } from '../lib/intent.js'
 import { restoreDay } from '../lib/viewDay.js'
 import { pathGate, visibleGroups } from '../lib/nav.js'
 import { SignOut } from '@phosphor-icons/react'
-import Sidebar from './shell/Sidebar.js'
 import TopBar from './shell/TopBar.js'
+import InstanceTag from './shell/InstanceTag.js'
 import BottomBar from './shell/BottomBar.js'
 import { isGuest, loadGuest, saveGuest, clearGuest, hoursLeft, initOptions, onRefreshError, takeEndedNotice } from '../lib/guest.js'
 
@@ -123,18 +123,12 @@ export default function Shell({ children }) {
 
   return (
     <div className={bigLayout ? 'shell elderly' : 'shell'}>
-      {!bigLayout && <aside className="shell-side" aria-label="Điều hướng chính"><Sidebar groups={groups} path={path} /></aside>}
       <div className="shell-main">
+      <div className="head-strip"><InstanceTag /></div>
       <AsOfControl />
-      <TopBar groups={groups} path={path} account={account} menu={!bigLayout} />
-
-      {citizenPage && (
-        <div className="elderly-switch">
-          {bigLayout
-            ? <button type="button" className="secondary" onClick={() => switchTo(false)}>Về giao diện thường</button>
-            : <button type="button" className="secondary" onClick={() => switchTo(true)}>Chữ lớn, dễ dùng</button>}
-        </div>
-      )}
+      {/* Chữ lớn is the older-user mode (S4): shown on / and the citizen pages, where it applies; on / it opens Hỏi đáp (D35). */}
+      <TopBar groups={groups} path={path} account={account} menu={!bigLayout}
+        bigText={bigTextPath(path) ? { on: elderly, toggle: () => switchTo(!elderly) } : null} />
 
       {bigLayout && (
         <nav className="big-nav" aria-label="Chức năng">
