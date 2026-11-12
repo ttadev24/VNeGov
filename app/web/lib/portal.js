@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { formatDay } from './asOf.js'
-import { durationText } from './helpers.js'
+import { listOf } from './wardMap.js'
 
 // What the portal at / shows, derived only from public answers (D14, D38). Every function is pure: the page fetches,
 // these decide. A value the page could not read arrives as null and leaves its line or figure out, never a 0.
@@ -63,29 +63,17 @@ export function workshopList(pkgs, day) {
   return { rows, empty }
 }
 
-// 'nd-23-2015/dieu-5' -> 'Điều 5 (nd-23-2015)'; an id of another shape is shown as it is.
-function articleLabel(cite) {
-  const id = typeof cite === 'string' ? cite : cite?.id
-  if (!isText(id)) return null
-  const m = /^(.+)\/dieu-(\d+[a-z]?)$/.exec(id)
-  return m ? `Điều ${m[2]} (${m[1]})` : id
+/** The middle line of the hero title: the wards /public/areas lists, or every ward when it could not be read (S5). */
+export function heroWardLine(areas) {
+  const n = listOf(areas).length
+  return n ? `${n} xã, phường` : 'Mọi xã, phường'
 }
 
-const STATIONS = [['nguon', 'Nguồn quốc gia'], ['xuong', 'Xưởng của Sở'], ['ky-so', 'Ký số'], ['kho', 'Kho thủ tục'], ['xa-phuong', 'Xã, phường cài được']]
-
-/** The five stations of the journey strip; with no package they carry no detail and no seal (DESIGN.md, Journey strip). */
-export function journeyStations(pkg, { publisher, services, wardCount }) {
-  const lines = { nguon: [], xuong: [], 'ky-so': [], kho: [], 'xa-phuong': [] }
-  if (pkg) {
-    const article = articleLabel(pkg.legislation[0])
-    const time = Array.isArray(services) ? services.find((s) => s?.code === pkg.code)?.processingTime : null
-    lines.nguon = [pkg.name, article && `Căn cứ ${article}`]
-    lines.xuong = [publisher, isText(time) && durationText(time)]
-    lines['ky-so'] = [isText(publisher) && `Ký bởi ${publisher}`, isText(pkg.sha256) && `sha256 ${pkg.sha256.slice(0, 12)}…`]
-    lines.kho = [`Hiệu lực từ ${formatDay(pkg.effectiveFrom)}`]
-    lines['xa-phuong'] = [Number.isInteger(wardCount) && wardCount > 0 && `${wardCount} xã, phường`]
-  }
-  return STATIONS.map(([id, name]) => ({ id, name, lines: lines[id].filter(isText), seal: Boolean(pkg) && id === 'ky-so' }))
+/** The names of the first procedures of /public/services for the hero, each with the question it asks; null when unread. */
+export function heroProcedures(services, n = 5) {
+  if (!Array.isArray(services)) return null
+  const named = services.filter((s) => isText(s?.name))
+  return { rows: named.slice(0, n).map((s) => ({ code: s.code, name: s.name, question: `${s.name} cần những giấy tờ gì?` })), total: named.length }
 }
 
 /** The figures of the app tiles: a key is present only when its source was read (D39). */
@@ -122,21 +110,4 @@ export function readTime(iso) {
   const part = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', hourCycle: 'h23' })
     .formatToParts(t).map((p) => [p.type, p.value]))
   return `${part.hour}:${part.minute} ${part.day}/${part.month}`
-}
-
-export const JOURNEY_KEY = 'vnegov.journeyPlayed'
-
-/** The journey strip plays once per browser session (D42); blocked storage means it plays, and never throws. */
-export function journeyPlayed(storage = globalThis.sessionStorage) {
-  try {
-    return storage?.getItem(JOURNEY_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-export function markJourneyPlayed(storage = globalThis.sessionStorage) {
-  try {
-    storage?.setItem(JOURNEY_KEY, '1')
-  } catch { /* it plays again next time */ }
 }

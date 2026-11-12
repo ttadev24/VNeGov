@@ -20,6 +20,8 @@
 export const ELDERLY_KEY = 'vnegov.elderly' // the 3D character reads the same key (lib/character.js)
 export const ELDERLY_PATHS = ['/hoi-dap', '/thu-tuc', '/ho-so'] // the citizen pages that have an older-user layout
 export const isElderlyPath = (path) => ELDERLY_PATHS.includes(path)
+// Where the header offers Chữ lớn (S4): the citizen pages, and / which sends the older-user mode on to Hỏi đáp (D35).
+export const bigTextPath = (path) => path === '/' || isElderlyPath(path)
 
 // Kept on this device only. Blocked storage means the mode is off after a reload; the page that asked for it can still hold it in memory.
 export function isElderly(storage = globalThis.localStorage) {

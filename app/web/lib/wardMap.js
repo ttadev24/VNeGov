@@ -38,7 +38,7 @@ const LOADING = 'Đang đọc danh sách phường…'
 
 const round1 = (n) => Math.round(n * 10) / 10
 
-const listOf = (areas) => (Array.isArray(areas) ? areas.filter((a) => a !== null && typeof a === 'object') : [])
+export const listOf = (areas) => (Array.isArray(areas) ? areas.filter((a) => a !== null && typeof a === 'object') : [])
 
 const isUsable = (a) => typeof a.lat === 'number' && Number.isFinite(a.lat) && typeof a.lon === 'number' && Number.isFinite(a.lon)
 

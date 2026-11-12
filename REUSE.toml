@@ -37,6 +37,12 @@ SPDX-FileCopyrightText = "tranngocminhhieu/vietnamadminunits contributors"
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
+path = ["app/web/public/nhan-vat/*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2020 Microsoft"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
 path = ["app/eval/docs/*.pdf", "app/eval/docs/*.docx", "app/eval/docs/*.png", "app/web/public/mau/*"]
 SPDX-FileCopyrightText = "2026 HUTECH-FOSS 2026"
 SPDX-License-Identifier = "Apache-2.0"

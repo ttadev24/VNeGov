@@ -20,7 +20,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { characterColors, characterState, characterView, chipText, loadCharacterPrefs, rms, saveCharacterChoice, speakingMouth } from '../lib/character.js'
+import { characterState, characterView, chipText, loadCharacterPrefs, rms, saveCharacterChoice, speakingMouth } from '../lib/character.js'
 
 const REDUCED = '(prefers-reduced-motion: reduce)'
 const onIdle = (fn) => (globalThis.requestIdleCallback ? { idle: requestIdleCallback(fn) } : { timer: setTimeout(fn, 1) })
@@ -30,7 +30,7 @@ const cancelIdle = (h) => (h?.idle ? cancelIdleCallback(h.idle) : clearTimeout(h
  * The 3D character beside the answers. A layer on top: without it asking, listening and reading aloud work the same.
  * getOutput() is the player's GainNode (null before the first tap), where an analyser reads how loud the voice is for the mouth.
  */
-export default function Character({ speak, voiceUsed, micPhase, busy, playerState, getOutput }) {
+export default function Character({ speak, voiceUsed, micPhase, busy, playerState, getOutput, mood }) {
   const [prefs, setPrefs] = useState(null) // read after mount: the page is exported static
   const [reducedMotion, setReducedMotion] = useState(false)
   const [webgl, setWebgl] = useState(null)
@@ -57,6 +57,7 @@ export default function Character({ speak, voiceUsed, micPhase, busy, playerStat
     : 'hidden'
 
   useEffect(() => { scene.current?.setState(state) }, [state, ready])
+  useEffect(() => { scene.current?.setMood(mood ?? null) }, [mood, ready])
   useEffect(() => { if (scene.current) (paused ? scene.current.pause() : scene.current.resume()) }, [paused, ready])
 
   useEffect(() => {
@@ -95,12 +96,16 @@ export default function Character({ speak, voiceUsed, micPhase, busy, playerStat
     async function start() {
       const { createCharacter } = await import('../lib/characterScene.js')
       if (gone || !canvas.current) return
+      let created
       try {
-        made = createCharacter(canvas.current, { colors: characterColors(getComputedStyle(document.documentElement)), level })
+        created = await createCharacter(canvas.current, { level })
       } catch {
-        setWebgl(false)
+        // No WebGL, or the model did not load: the card goes and asking works the same.
+        if (!gone) setWebgl(false)
         return
       }
+      if (gone) return created.dispose()
+      made = created
       scene.current = made
       made.setState(live.current.state)
       const size = new ResizeObserver(([e]) => made.resize(e.contentRect.width, e.contentRect.height))
