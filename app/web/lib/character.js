@@ -118,12 +118,22 @@ export function gazeWeights(x, y) {
   }
 }
 
-/** The mouth while reading aloud: open (0 to 1) sets how far, the time in seconds turns it between a, o and e. */
-export function mouthWeights(open, t) {
+// The vowel shapes a syllable can take: how far the jaw drops and which viseme shapes the lips. Every shape names all
+// five visemes so the one before is released.
+const SHAPES = { aa: [0.24, 'aa', 0.45], O: [0.2, 'O', 0.55], E: [0.15, 'E', 0.5], I: [0.1, 'I', 0.5], U: [0.12, 'U', 0.8] }
+export const VOWELS = Object.keys(SHAPES)
+
+/** The mouth while reading aloud: open (0 to 1) sets how far, the vowel of the current syllable sets the shape. */
+export function mouthWeights(open, vowel) {
   const o = unit(open)
-  const ao = 0.5 + 0.5 * Math.sin(t * 9)
-  return { jawOpen: 0.3 * o, viseme_aa: 0.35 * o * ao, viseme_O: 0.3 * o * (1 - ao), viseme_E: 0.2 * o * (0.5 + 0.5 * Math.sin(t * 13 + 1)) }
+  const [jaw, viseme, lips] = SHAPES[vowel] ?? SHAPES.aa
+  const out = { jawOpen: jaw * o }
+  for (const v of VOWELS) out[`viseme_${v}`] = v === viseme ? lips * o : 0
+  return out
 }
+
+/** A syllable starts when the mouth opens again from half shut or less; the scene picks a new vowel there. */
+export const syllableStarts = (prev, open) => prev < 0.5 && open - prev > 0.2
 
 function read(key) {
   try {

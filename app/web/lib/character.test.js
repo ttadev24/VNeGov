@@ -23,7 +23,7 @@ import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { setElderly } from './elderly.js'
-import { characterState, characterView, chipText, faceWeights, gazeWeights, loadCharacterPrefs, markVoiceUsed, moodOf, morphKey, mouthOpen, mouthWeights, rms, saveCharacterChoice, speakingMouth } from './character.js'
+import { characterState, characterView, chipText, faceWeights, gazeWeights, loadCharacterPrefs, markVoiceUsed, moodOf, morphKey, mouthOpen, mouthWeights, syllableStarts, VOWELS, rms, saveCharacterChoice, speakingMouth } from './character.js'
 
 const storage = (init = {}) => {
   const data = { ...init }
@@ -183,20 +183,30 @@ test('the model\u2019s morph names become the ARKit and viseme names the face us
   assert.equal(morphKey('jawOpen'), 'jawOpen')
 })
 
-test('the mouth stays shut in silence and never opens wider than talking needs', () => {
-  for (const w of Object.values(mouthWeights(0, 1.3))) assert.equal(w, 0)
-  for (const t of [0, 0.4, 1.7, 9]) {
-    const w = mouthWeights(1, t)
+test('the mouth stays shut in silence, never opens wider than talking needs, and each vowel has its own shape', () => {
+  for (const v of VOWELS) for (const w of Object.values(mouthWeights(0, v))) assert.equal(w, 0)
+  for (const v of VOWELS) {
+    const w = mouthWeights(1, v)
     assert.ok(w.jawOpen > 0 && w.jawOpen <= 0.35)
-    assert.ok(Object.values(w).every((v) => v >= 0 && v <= 1))
+    assert.ok(Object.values(w).every((x) => x >= 0 && x <= 1))
   }
+  const top = (w) => Object.entries(w).filter(([k]) => k.startsWith('viseme_')).sort((a, b) => b[1] - a[1])[0][0]
+  assert.equal(new Set(VOWELS.map((v) => top(mouthWeights(1, v)))).size, VOWELS.length)
+  assert.ok(mouthWeights(1, 'aa').jawOpen > mouthWeights(1, 'I').jawOpen)
+})
+
+test('a new syllable starts when the mouth opens again from half shut or less', () => {
+  assert.equal(syllableStarts(0.1, 0.5), true)
+  assert.equal(syllableStarts(0.5, 0.8), false)
+  assert.equal(syllableStarts(0.1, 0.2), false)
+  assert.equal(syllableStarts(0.4, 0.7), true)
 })
 
 test('every morph the face drives is in the model file', async () => {
   const glb = await readFile(join(WEB, 'public/nhan-vat/nhan-vat.glb'))
   const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)))
   const inFile = new Set(json.meshes.flatMap((m) => m.extras?.targetNames ?? []).map(morphKey))
-  const used = new Set(['eyeBlinkLeft', 'eyeBlinkRight', ...Object.keys(gazeWeights(1, 1)), ...Object.keys(mouthWeights(1, 0))])
+  const used = new Set(['eyeBlinkLeft', 'eyeBlinkRight', ...Object.keys(gazeWeights(1, 1)), ...VOWELS.flatMap((v) => Object.keys(mouthWeights(1, v)))])
   for (const state of ['idle', 'listening', 'thinking', 'speaking']) for (const mood of [null, 'happy', 'sorry', 'curious']) for (const k of Object.keys(faceWeights({ state, mood }))) used.add(k)
   assert.deepEqual([...used].filter((k) => !inFile.has(k)), [])
 })

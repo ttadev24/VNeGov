@@ -21,7 +21,7 @@ import { ACESFilmicToneMapping, DirectionalLight, Euler, PMREMGenerator, Perspec
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { faceWeights, gazeWeights, morphKey, mouthWeights } from './character.js'
+import { VOWELS, faceWeights, gazeWeights, morphKey, mouthWeights, syllableStarts } from './character.js'
 
 const MODEL = '/nhan-vat/nhan-vat.glb'
 const FRAME_MS = 1000 / 30
@@ -99,6 +99,10 @@ export async function createCharacter(canvas, { level }) {
     }
   }
 
+  const set = (weights) => {
+    for (const [k, v] of Object.entries(weights)) for (const f of faces) if (k in f.index) f.influences[f.index[k]] = v
+  }
+
   let state = 'idle'
   let mood = null
   let nodAt = -1e9
@@ -109,6 +113,8 @@ export async function createCharacter(canvas, { level }) {
   let nextBlink = 2000
   let nextSaccade = 0
   const gaze = { x: 0, y: 0 }
+  let vowel = 'aa'
+  let lastOpen = 0
 
   function draw(now) {
     frame = requestAnimationFrame(draw)
@@ -127,11 +133,14 @@ export async function createCharacter(canvas, { level }) {
     const blink = now >= nextBlink ? Math.sin(Math.min(1, (now - nextBlink) / 150) * Math.PI) : 0
     if (now >= nextBlink + 150) nextBlink = now + 2500 + Math.random() * 3500
     const open = state === 'speaking' ? Math.min(1, Math.max(0, level())) : 0
-    apply({ ...faceWeights({ state, mood }), ...gazeWeights(gaze.x, gaze.y), ...mouthWeights(open, t) })
-    for (const f of faces) for (const k of ['eyeBlinkLeft', 'eyeBlinkRight']) if (k in f.index) f.influences[f.index[k]] = blink
+    if (syllableStarts(lastOpen, open)) vowel = VOWELS[Math.floor(Math.random() * VOWELS.length)]
+    lastOpen = open
+    apply({ ...faceWeights({ state, mood }), ...gazeWeights(gaze.x, gaze.y) })
+    // The mouth already follows the voice frame by frame (speakingMouth); easing it again leaves it half open between syllables.
+    set({ ...mouthWeights(open, vowel), eyeBlinkLeft: blink, eyeBlinkRight: blink })
 
     // Biped head axes: x turns, y tilts, z nods down. A nod follows a reply that pleased.
-    const nod = pose.nod + 0.08 * Math.sin(Math.min(1, (now - nodAt) / 700) * Math.PI) + 0.04 * open * Math.sin(t * 5)
+    const nod = pose.nod + 0.08 * Math.sin(Math.min(1, (now - nodAt) / 700) * Math.PI) + 0.03 * open
     const yaw = Math.sin(t * 0.5) * pose.sway + Math.sin(t * 0.23) * 0.02 + gaze.x * 0.06
     turn('Bip01_Neck', yaw * 0.4, pose.tilt * 0.4, nod * 0.4)
     turn('Bip01_Head', yaw * 0.6, pose.tilt * 0.6, nod * 0.6)
