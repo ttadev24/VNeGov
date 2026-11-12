@@ -19,24 +19,19 @@ SPDX-License-Identifier: Apache-2.0
 For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
 */
-/* Tokens copied from DESIGN.md mục 3: this theme cannot load app/web's stylesheet. */
-.tk-box {
-  --brand-500: #c81e1e; --ink-200: #e5e7eb; --ink-500: #6b7280; --ink-700: #374151; --ink-900: #111827; --cream-50: #fafaf9;
-  margin-top: 1.5rem; padding-top: 1rem; border-top: 2px dashed var(--ink-200); color: var(--ink-900);
-}
-.tk-title { margin: 0 0 .25rem; font-size: 1rem; text-align: center; }
-.tk-hint { margin: 0 0 .75rem; text-align: center; color: var(--ink-700); font-size: .9rem; }
-.tk-search { width: 100%; box-sizing: border-box; padding: .6rem .75rem; border: 2px solid var(--ink-200); border-radius: .5rem; font: inherit; }
-.tk-search:focus-visible, .tk-pick:focus-visible, .tk-group summary:focus-visible { outline: 3px solid var(--brand-500); outline-offset: 2px; }
-.tk-group { margin-top: .5rem; }
-.tk-group summary { cursor: pointer; padding: .5rem 0; font-weight: 600; color: var(--ink-700); }
-.tk-list { list-style: none; margin: 0; padding: 0; }
+/* The demo account list under the form; colours come from css/vnegov.css, loaded before this file. */
+.tk-box { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--vn-line); color: var(--vn-ink); }
+.tk-title { margin: 0 0 4px; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+.tk-hint { margin: 0 0 12px; color: var(--vn-ink-3); font-size: 14px; }
+.tk-search { width: 100%; box-sizing: border-box; min-height: 44px; padding: 0 12px; border: 1px solid var(--vn-line-2); border-radius: 8px; font: inherit; }
+.tk-search:focus-visible, .tk-pick:focus-visible, .tk-group summary:focus-visible { outline: 3px solid var(--vn-ink); outline-offset: 2px; }
+.tk-group { margin-top: 6px; }
+.tk-group summary { cursor: pointer; padding: 8px 0; font-weight: 600; color: var(--vn-ink-2); }
+.tk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .tk-pick {
-  display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: .5rem .75rem; margin-bottom: .25rem;
-  border: 2px solid var(--ink-200); border-bottom-width: 4px; border-radius: .5rem; background: var(--cream-50); font: inherit; text-align: left; cursor: pointer;
+  display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: 8px 12px;
+  border: 1px solid var(--vn-line); border-radius: 8px; background: var(--vn-canvas); font: inherit; text-align: left; cursor: pointer;
 }
-.tk-pick:hover { border-color: var(--brand-500); }
-.tk-pick:active { border-bottom-width: 2px; transform: translateY(2px); }
-.tk-pick span { color: var(--ink-700); font-size: .85rem; }
-/* The list makes the page taller than the window; the stock background would stop at the window's height. */
-html.login-pf, .login-pf body { background-attachment: fixed; background-size: cover; }
+.tk-pick:hover { border-color: var(--vn-red); background: var(--vn-card); }
+.tk-pick strong { font-weight: 600; }
+.tk-pick span { color: var(--vn-ink-3); font-size: 13.5px; }

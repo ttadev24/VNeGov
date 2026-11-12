@@ -20,88 +20,75 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
 */
 @layer screens {
-  /* The portal at / (DESIGN.md section 10, Portal): hero, journey strip, app bento, system status. */
-  .portal { display: grid; gap: 40px; container-type: inline-size; }
-  .sr-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* The portal at / (docs/design/2026-11-12-sa-ban-do-son-design.md): hero with the ask box, one door per role, system status. */
+  .portal { display: grid; gap: 48px; }
   .caption { font-size: 12.5px; font-weight: 500; color: var(--ink-500); }
   .ver-chip { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: var(--radius-pill); background: var(--muted); color: var(--ink-700); font-size: 12px; font-weight: 600; }
-
-  /* Hero */
-  .portal-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px 40px; align-items: end; }
-  .portal-tag { display: inline-flex; gap: 8px; align-items: center; margin: 0 0 14px; font-size: 13px; font-weight: 600; color: var(--ink-700); }
-  .portal-tag::before { content: ""; width: 18px; height: 2px; background: var(--primary); }
-  .portal-hero h1 { margin: 0; max-width: 20ch; font-size: clamp(2rem, 4.2vw, 3.125rem); line-height: 1.08; font-weight: 700; letter-spacing: -0.03em; }
-  .portal-hero h1 em { font-style: normal; color: var(--brand-600); }
-  .portal-lede { margin: 16px 0 0; max-width: 60ch; font-size: 17px; color: var(--ink-700); }
-  .portal-cta { display: flex; gap: 10px; flex-wrap: wrap; }
-
-  /* Journey strip */
-  .journey { display: grid; gap: 20px; padding: 22px 24px 20px; }
-  .journey-skeleton { height: 260px; background: var(--muted); }
-  .journey-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
-  .journey-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
-  .journey-head .btn { margin-left: auto; }
-  .stations { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.5fr); margin: 0; padding: 0; list-style: none; }
-  /* Each station but the last draws the rail to the next one, so the rail ends at the last node. */
-  .station:not(:last-child)::before, .station:not(:last-child)::after { content: ""; position: absolute; top: 27px; left: 56px; right: 0; height: 2px; }
-  .station:not(:last-child)::before { background: var(--border); }
-  .station:not(:last-child)::after { background: var(--primary); transform-origin: left center; }
-  .station { position: relative; display: grid; gap: 10px; align-content: start; min-width: 0; padding-right: 16px; }
-  .station strong { font-size: 14px; font-weight: 600; }
-  .station-lines { display: grid; gap: 1px; font-size: 13px; color: var(--muted-foreground); overflow-wrap: anywhere; }
-  .node { position: relative; z-index: 1; display: grid; place-items: center; width: 56px; height: 56px; }
-  .node > span { display: grid; place-items: center; width: 40px; height: 40px; border: 2px solid var(--primary); border-radius: var(--radius-pill); background: var(--brand-50); color: var(--brand-600); transform: scale(1.06); }
-  .node svg { width: 20px; height: 20px; }
-  .node .node-seal { position: absolute; inset: 0; width: 56px; height: 56px; color: var(--brand-500); transform: rotate(-6deg); }
-  .station-ky-so:has(.node-seal) .node > span { opacity: 0; }
   .vn-seal text { font: 700 11.5px var(--font-body); letter-spacing: .14em; fill: currentColor; }
-  .station-xa-phuong { padding: 8px 12px 8px 8px; border: 1px solid color-mix(in srgb, var(--success-700) 35%, var(--border)); border-radius: var(--radius-sm); background: var(--success-50); grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; }
-  .station-xa-phuong .node { grid-row: span 3; }
-  .journey-map { grid-column: 1 / -1; width: auto; max-width: 100%; height: 120px; justify-self: start; }
-  .journey-map circle { fill: var(--success-700); transform-box: fill-box; transform-origin: center; }
-  .journey-map-inset { fill: none; stroke: var(--border-strong); }
-  .journey-foot { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; padding-top: 14px; border-top: 1px dashed var(--border); font-size: 13.5px; color: var(--ink-700); }
-  .journey-foot p, .journey .caption { margin: 0; }
+  .section-title { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.03em; }
 
-  /* App bento: three rows by role, a 180px label column, a 4-column grid (2 below 1024px, 1 below 720px). */
-  .apps { display: grid; gap: 20px; }
-  .section-title { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
-  .app-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; padding-top: 20px; border-top: 1px solid var(--border); }
-  .app-row-label { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink-700); }
-  .app-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-  .span-2 { grid-column: span 2; }
-  .rows-2 { grid-row: span 2; }
-  .app-tile { position: relative; display: grid; gap: 8px; align-content: start; min-width: 0; padding: 18px; transition: border-color var(--base) var(--ease), transform var(--base) var(--ease); }
-  .app-tile:has(.app-tile-name:hover) { border-color: var(--border-strong); transform: translateY(-1px); }
-  .app-tile-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .app-tile-ico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-sm); background: var(--muted); color: var(--ink-700); }
-  .app-tile-ico svg { width: 20px; height: 20px; }
-  .role-chip { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: var(--radius-pill); background: var(--muted); color: var(--ink-700); font-size: 12px; font-weight: 600; white-space: nowrap; }
-  .app-tile h3 { margin: 0; font-size: 16px; font-weight: 600; }
-  .app-tile-name { color: var(--ink-900); text-decoration: none; }
-  .app-tile-name::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
-  .app-tile-name:focus-visible { outline: none; }
-  .app-tile:has(.app-tile-name:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
-  .app-tile-sub, .app-tile-fig { margin: 0; font-size: 13.5px; color: var(--muted-foreground); }
-  .app-tile-fig b { margin-right: 6px; font-family: var(--font-heading); font-size: clamp(1.5rem, 8cqi, 2rem); font-weight: 700; letter-spacing: -0.03em; color: var(--ink-900); font-variant-numeric: tabular-nums; }
-  .app-tile { container-type: inline-size; }
-  .app-tile-note { display: flex; gap: 6px; align-items: flex-start; margin: auto 0 0; padding: 6px 10px; border-radius: var(--radius-sm); background: var(--warning-50); color: var(--warning-800); font-size: 13px; font-weight: 600; }
-  .app-tile-note svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
-  /* Controls inside a tile sit above its stretched link. */
-  .app-ask, .app-recent, .app-links ul { position: relative; z-index: 1; }
-  .app-ask { display: grid; gap: 6px; margin-top: 4px; }
-  .app-ask label { font-size: 14px; font-weight: 600; color: var(--ink-800); }
-  .app-ask-row { display: flex; gap: 8px; padding: 4px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--card); }
-  .app-ask-row:focus-within { border-color: var(--ring); outline: 3px solid var(--brand-50); }
-  .app-ask input { flex: 1; min-width: 0; height: 40px; padding: 0 8px; border: 0; background: transparent; font: inherit; color: var(--foreground); }
-  .app-ask input:focus { outline: none; }
-  .app-recent { display: grid; margin: 4px 0 0; padding: 0; list-style: none; }
-  .app-recent li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 0; font-size: 13.5px; }
-  .app-recent li + li { border-top: 1px dashed var(--border); }
-  .app-links ul { display: grid; margin: 0; padding: 0; list-style: none; }
-  .app-links a { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; font-size: 13.5px; color: var(--ink-800); }
-  .app-links li + li a { border-top: 1px dashed var(--border); }
-  .app-links a svg { width: 14px; height: 14px; color: var(--ink-500); }
+  /* Hero (S5, S6): the copy and the ask box on the left, the procedures a resident can file on the right. */
+  .portal-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; align-items: center; }
+  .portal-copy { container-type: inline-size; min-width: 0; }
+  .portal-place { display: inline-flex; align-items: center; gap: 7px; margin: 0; padding: 5px 13px 5px 10px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--card); color: var(--ink-700); font-size: 14px; font-weight: 600; }
+  .portal-place svg { width: 16px; height: 16px; color: var(--primary); }
+  /* Sized by its own column, so the three lines never break even in the larger older-user text. */
+  .portal-hero h1 { margin: 20px 0 0; font-size: min(12.8cqi, 4rem); line-height: 1.03; font-weight: 700; letter-spacing: -0.04em; color: var(--ink-900); }
+  .portal-hero h1 span { display: block; }
+  .portal-lede { margin: 18px 0 0; max-width: 30rem; font-size: 18px; color: var(--ink-700); }
+  .portal-ask { display: flex; gap: 8px; max-width: 34rem; margin-top: 28px; padding: 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-card); background: var(--card); box-shadow: var(--shadow-2); }
+  .portal-ask:focus-within { border-color: var(--ink-900); }
+  .portal-ask input { flex: 1; min-width: 0; min-height: 44px; padding: 0 10px; border: 0; background: transparent; font: 400 17px var(--font-body); color: var(--foreground); }
+  .portal-ask input:focus { outline: none; }
+  .portal-ask input::placeholder { color: var(--ink-500); }
+  .portal-procs { min-width: 0; padding: 24px 28px 22px; border: 1px solid var(--border); border-radius: var(--radius-hero); background: var(--card); box-shadow: var(--shadow-1); }
+  .portal-procs[aria-busy] { min-height: 420px; background: var(--muted); box-shadow: none; }
+  .portal-procs h2 { margin: 0 0 4px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink-900); }
+  .portal-procs ul { margin: 0; padding: 0; list-style: none; }
+  .portal-procs li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--border); }
+  .portal-proc-text { display: grid; gap: 3px; min-width: 0; }
+  .portal-proc-text b { font-size: 16px; font-weight: 600; line-height: 1.35; color: var(--ink-900); }
+  .portal-proc-text span { font-size: 13.5px; color: var(--ink-600); }
+  .portal-proc-act { display: flex; flex: none; align-items: center; gap: 14px; }
+  .portal-proc-act a:not(.btn) { color: var(--ink-700); font-size: 14px; font-weight: 500; text-underline-offset: 3px; }
+  .portal-procs-all { display: inline-block; margin-top: 14px; color: var(--brand-700); font-weight: 600; text-underline-offset: 3px; }
+  .portal-procs-note { margin: 10px 0 0; color: var(--ink-600); }
+
+  /* One door per role (S11): the citizen door spans two rows; Minh bạch is one quiet row of links. */
+  .doors { display: grid; gap: 18px; }
+  .door-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; }
+  .door { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 22px; }
+  .door-citizen { grid-row: span 2; }
+  .door-head { display: flex; align-items: center; gap: 12px; }
+  .door-head h3 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
+  .door-head .btn { margin-left: auto; }
+  .door-ico { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: var(--radius-sm); background: var(--muted); color: var(--ink-700); }
+  .door-ico svg { width: 20px; height: 20px; }
+  .door-links { display: grid; margin: 0; padding: 0; list-style: none; }
+  .door-links li + li { border-top: 1px solid var(--border); }
+  .door-links a { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 4px; color: var(--ink-900); text-decoration: none; }
+  .door-links a:hover b { text-decoration: underline; text-underline-offset: 3px; }
+  .door-links a > svg { width: 22px; height: 22px; color: var(--ink-600); }
+  .door-links b { display: block; font-size: 16px; font-weight: 600; }
+  .door-links small { display: block; font-size: 13.5px; color: var(--muted-foreground); }
+  .door-fig { font-size: 26px; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; text-align: right; }
+  .door-fig small { font-size: 12.5px; font-weight: 500; letter-spacing: 0; }
+  .door-text { margin: 0; color: var(--ink-700); }
+  .door-recent { display: grid; margin: 0; padding: 0; list-style: none; }
+  .door-recent li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; }
+  .door-recent li + li { border-top: 1px dashed var(--border); }
+  .door-recent .vn-seal { color: var(--brand-500); }
+  .door-recent b { display: block; font-size: 15px; font-weight: 600; }
+  .door-code { color: var(--ink-500); font-family: var(--font-mono); font-size: 13px; }
+  .door-note { display: flex; gap: 6px; align-items: flex-start; margin: 0; padding: 6px 10px; border-radius: var(--radius-sm); background: var(--warning-50); color: var(--warning-800); font-size: 13px; font-weight: 600; }
+  .door-note svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+  .door-open { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 16px 4px 0; border-top: 1px solid var(--border); }
+  .door-open h3 { margin: 0 8px 0 0; font-size: 15px; font-weight: 700; color: var(--ink-700); }
+  .door-open ul { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; }
+  .door-open a { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-800); font-size: 14.5px; font-weight: 500; text-decoration: none; }
+  .door-open a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .door-open a svg { width: 16px; height: 16px; color: var(--ink-500); }
+  .door-open small { color: var(--ink-500); font-size: 12.5px; }
 
   /* System status */
   .sys-status { display: grid; gap: 14px; }
@@ -126,42 +113,19 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .sys-peers small { font-size: 12.5px; color: var(--muted-foreground); }
   .sys-code { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-pill); background: var(--ink-900); color: var(--card); font-family: var(--font-mono); font-size: 11px; }
 
-  /* The rest state above is the final state. data-play runs the moment of DESIGN.md section 7 from the start: stations
-     every 520ms, the rail growing to them, the seal at Ký số, then the dots from the city centre. */
-  @media (prefers-reduced-motion: no-preference) {
-    .journey[data-play] .station::after { animation: rail-grow 500ms var(--ease) both; animation-delay: calc(var(--i) * 520ms + 260ms); }
-    .journey[data-play] .node > span { animation: station-on 300ms var(--ease-spring) both; animation-delay: calc(var(--i) * 520ms); }
-    .journey[data-play] .station-lines { animation: lines-on 300ms var(--ease) both; animation-delay: calc(var(--i) * 520ms); }
-    .journey[data-play] .node-seal { animation: stamp 450ms var(--ease-spring) both; animation-delay: 1040ms; }
-    .journey[data-play] .journey-map circle { animation: dot-on 400ms var(--ease) both; animation-delay: calc(2080ms + var(--d)); }
-    .journey[data-play] .station-xa-phuong { animation: dest-on 400ms var(--ease) both; animation-delay: 3300ms; }
-  }
-  @keyframes rail-grow { from { transform: scaleX(0); } }
-  @keyframes station-on { from { border-color: var(--border-strong); background: var(--card); color: var(--ink-500); transform: none; } }
-  @keyframes lines-on { from { opacity: .45; } }
-  @keyframes stamp { 0% { opacity: 0; transform: scale(1.6) rotate(-14deg); } 60% { opacity: 1; transform: scale(.94) rotate(-5deg); } to { transform: scale(1) rotate(-6deg); } }
-  @keyframes dot-on { from { opacity: .2; transform: scale(.4); fill: var(--ink-300); } }
-  @keyframes dest-on { from { border-color: var(--border); background: var(--background); } }
-
-  @media (max-width: 1023px) {
-    .portal-hero { grid-template-columns: minmax(0, 1fr); }
-    .app-row { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-    .app-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .rows-2 { grid-row: auto; }
+  @media (max-width: 1079px) {
+    .portal-hero { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+    .door-grid { grid-template-columns: minmax(0, 1fr); }
+    .door-citizen { grid-row: auto; }
     .sys-grid { grid-template-columns: minmax(0, 1fr); }
-    .stations { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-    .station:not(:last-child)::before, .station:not(:last-child)::after { top: 56px; bottom: -8px; left: 27px; right: auto; width: 2px; height: auto; }
-    .station:not(:last-child)::after { transform-origin: center top; }
-    .station { grid-template-columns: 56px minmax(0, 1fr); column-gap: 12px; align-items: center; padding-right: 0; }
-    .station .node { grid-row: span 2; }
   }
-  @media (max-width: 1023px) and (prefers-reduced-motion: no-preference) {
-    .journey[data-play] .station::after { animation-name: rail-grow-v; }
-  }
-  @media (max-width: 719px) {
-    .app-grid { grid-template-columns: minmax(0, 1fr); }
-    .span-2 { grid-column: auto; }
+  @media (max-width: 559px) {
+    .portal-procs { padding: 20px 18px 18px; }
+    .portal-procs li { flex-wrap: wrap; gap: 10px; }
+    .portal-ask { flex-wrap: wrap; }
+    .portal-ask input { flex-basis: 100%; }
+    .portal-ask .btn { flex: 1; }
+    .door { padding: 18px; }
     .sys-services { grid-template-columns: minmax(0, 1fr); }
   }
-  @keyframes rail-grow-v { from { transform: scaleY(0); } }
 }

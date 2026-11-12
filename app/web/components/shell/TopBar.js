@@ -17,17 +17,35 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import InstanceTag from './InstanceTag.js'
+import Link from 'next/link'
+import { TextAa } from '@phosphor-icons/react'
+import HeadNav from './HeadNav.js'
 import NavSearch from './NavSearch.js'
 import MobileSheet from './MobileSheet.js'
 
-// `account` is the sign-in block drawn by Shell, which owns the session.
-export default function TopBar({ groups, path, account, menu }) {
+// The VNeGov mark: a seal ring with a check, the same sign as a valid signature (D13), never an agency's seal.
+const Mark = () => (
+  <svg className="head-mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+    <circle cx="20" cy="20" r="19" />
+    <circle cx="20" cy="20" r="14.5" />
+    <path d="m13.5 20.5 4.5 4.5 8.5-9.5" />
+  </svg>
+)
+
+// The header bar (S3). `account` is the sign-in block drawn by Shell, which owns the session. `bigText` is the older-user
+// switch (S4), present only where that mode applies.
+export default function TopBar({ groups, path, account, menu, bigText }) {
   return (
     <header className="top-bar">
       {menu && <MobileSheet groups={groups} path={path} />}
-      <InstanceTag />
+      <Link className="head-brand" href="/" aria-label="VNeGov, trang chủ"><Mark /><span><b>VNeGov</b><small>Chính quyền số</small></span></Link>
+      {menu && <HeadNav groups={groups} path={path} />}
       <NavSearch pages={groups.flatMap((g) => g.items.map(({ path: p, label }) => ({ path: p, label })))} />
+      {bigText && (
+        <button type="button" className="btn btn-ghost head-big" aria-label="Chữ lớn" aria-pressed={bigText.on} onClick={bigText.toggle}>
+          <TextAa aria-hidden="true" /><span>Chữ lớn</span>
+        </button>
+      )}
       <div className="top-account">{account}</div>
     </header>
   )

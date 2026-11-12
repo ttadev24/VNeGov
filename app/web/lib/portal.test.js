@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { JOURNEY_KEY, appFigures, lawNote, readTime, workshopList, catalogPackages, journeyPlayed, journeyStations, markJourneyPlayed, newestPackages, statusView } from './portal.js'
+import { appFigures, lawNote, readTime, workshopList, catalogPackages, heroWardLine, heroProcedures, newestPackages, statusView } from './portal.js'
 
 // One dataset as app/server/ld.js writes it into /packages/catalog.jsonld.
 const dataset = (code, effectiveFrom, extra = {}) => ({
@@ -43,31 +43,26 @@ test('the newest package is the latest in force on the day viewed, never a futur
   assert.deepEqual(newestPackages(pkgs, '2026-01-01'), [])
 })
 
-test('with no package the journey tells the story without details or seal', () => {
-  const s = journeyStations(null, { publisher: null, services: null, wardCount: null })
-  assert.deepEqual(s.map((x) => x.id), ['nguon', 'xuong', 'ky-so', 'kho', 'xa-phuong'])
-  assert.deepEqual(s.map((x) => x.name), ['Nguồn quốc gia', 'Xưởng của Sở', 'Ký số', 'Kho thủ tục', 'Xã, phường cài được'])
-  assert.ok(s.every((x) => x.lines.length === 0 && !x.seal))
+test('the hero names the number of wards it read, and every ward when it read none', () => {
+  assert.equal(heroWardLine(Array(168).fill({})), '168 xã, phường')
+  assert.equal(heroWardLine(null), 'Mọi xã, phường')
+  assert.equal(heroWardLine([]), 'Mọi xã, phường')
+  // The same count as the map: entries that are not wards are not counted.
+  assert.equal(heroWardLine([{}, null, 'x']), '1 xã, phường')
 })
 
-test('a real package fills every station from public data only', () => {
-  const pkg = pkgs[1]
-  const services = [{ code: '1.000894', processingTime: 'P3D' }]
-  const s = Object.fromEntries(journeyStations(pkg, { publisher: 'Sở Tư pháp TP.HCM', services, wardCount: 168 }).map((x) => [x.id, x]))
-  assert.deepEqual(s.nguon.lines, ['Thủ tục 1.000894', 'Căn cứ Điều 5 (nd-23-2015)'])
-  assert.deepEqual(s.xuong.lines, ['Sở Tư pháp TP.HCM', '3 ngày làm việc'])
-  assert.deepEqual(s['ky-so'].lines, ['Ký bởi Sở Tư pháp TP.HCM', 'sha256 ab12cd34ef56…'])
-  assert.equal(s['ky-so'].seal, true)
-  assert.deepEqual(s.kho.lines, ['Hiệu lực từ 01/09/2026'])
-  assert.deepEqual(s['xa-phuong'].lines, ['168 xã, phường'])
-})
-
-test('a line whose data is missing is left out, never empty', () => {
-  const s = Object.fromEntries(journeyStations({ ...pkgs[1], legislation: [] }, { publisher: null, services: [], wardCount: 0 }).map((x) => [x.id, x]))
-  assert.deepEqual(s.nguon.lines, ['Thủ tục 1.000894'])
-  assert.deepEqual(s.xuong.lines, [])
-  assert.deepEqual(s['ky-so'].lines, ['sha256 ab12cd34ef56…'])
-  assert.deepEqual(s['xa-phuong'].lines, [])
+test('the hero lists the first procedures with their fee, deadline and documents, and says when it read none', () => {
+  const s = (name, extra = {}) => ({ code: name, name, price: 0, processingTime: 'P1D', documentsRequired: [{ name: 'x' }, { name: 'y' }], ...extra })
+  const { rows, total } = heroProcedures([s('A'), s('B', { price: 4000, processingTime: 'P3D' }), s('C'), s('D'), s('E'), s('F')])
+  assert.equal(total, 6)
+  assert.equal(rows.length, 5)
+  assert.deepEqual(rows[0], { code: 'A', name: 'A', facts: 'Miễn phí · giải quyết trong 1 ngày · 2 loại giấy tờ', question: 'A cần những giấy tờ gì?' })
+  assert.equal(rows[1].facts, '4.000 đồng · giải quyết trong 3 ngày · 2 loại giấy tờ')
+  // A fee or a list that is missing is said so, never invented.
+  assert.equal(heroProcedures([s('G', { price: undefined, processingTime: 'PT4H', documentsRequired: undefined })]).rows[0].facts, 'Chưa rõ lệ phí')
+  assert.deepEqual(heroProcedures([{ name: '' }, null, s('H')]).rows.map((r) => r.name), ['H'])
+  assert.equal(heroProcedures(null), null)
+  assert.deepEqual(heroProcedures([]), { rows: [], total: 0 })
 })
 
 test('a figure that cannot be read is absent, a real zero stays', () => {
@@ -84,18 +79,6 @@ test('federation that cannot be read differs from federation not enabled', () =>
   const rows = [{ name: 'Đồng Nai', publisherId: 'dong-nai', state: 'up', lastReadAt: null, signed: true }]
   assert.deepEqual(statusView({ services: [{ id: 'database', name: 'Cơ sở dữ liệu', state: 'up' }], sources: rows }),
     { services: [{ id: 'database', name: 'Cơ sở dữ liệu', state: 'up' }], sources: { kind: 'rows', rows } })
-})
-
-test('the journey plays once per session, and blocked storage never throws', () => {
-  const data = {}
-  const store = { getItem: (k) => data[k] ?? null, setItem: (k, v) => { data[k] = v } }
-  assert.equal(journeyPlayed(store), false)
-  markJourneyPlayed(store)
-  assert.equal(journeyPlayed(store), true)
-  assert.equal(data[JOURNEY_KEY], '1')
-  const broken = { getItem() { throw new Error('blocked') }, setItem() { throw new Error('blocked') } }
-  assert.equal(journeyPlayed(broken), false)
-  assert.doesNotThrow(() => markJourneyPlayed(broken))
 })
 
 test('the law note names the nearest law update that takes effect after the day viewed, and nothing else', () => {

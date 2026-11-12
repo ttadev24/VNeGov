@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ELDERLY_KEY, ELDERLY_PATHS, isElderlyPath, isElderly, setElderly, readElderlyParam, withoutElderlyParam } from './elderly.js'
+import { ELDERLY_KEY, ELDERLY_PATHS, bigTextPath, isElderlyPath, isElderly, setElderly, readElderlyParam, withoutElderlyParam } from './elderly.js'
 
 const storage = (init = {}) => {
   const data = { ...init }
@@ -64,4 +64,6 @@ test('only the three citizen pages are older-user pages', () => {
   assert.deepEqual(ELDERLY_PATHS, ['/hoi-dap', '/thu-tuc', '/ho-so'])
   for (const p of ELDERLY_PATHS) assert.equal(isElderlyPath(p), true, p)
   for (const p of ['/', '/can-bo', '/thiet-ke', '/kho', '/do-thi', '/v', '/id']) assert.equal(isElderlyPath(p), false, p)
+  for (const p of ['/', ...ELDERLY_PATHS]) assert.equal(bigTextPath(p), true, p)
+  for (const p of ['/can-bo', '/thiet-ke', '/kho', '/v']) assert.equal(bigTextPath(p), false, p)
 })

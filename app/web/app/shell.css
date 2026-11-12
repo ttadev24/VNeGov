@@ -21,12 +21,11 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 */
 
 @layer components {
-  /* App shell (DESIGN.md section 5). #app of the old layout centred the page in 72rem; the shell takes the full width. */
+  /* App shell (docs/design/2026-11-12-sa-ban-do-son-design.md S2–S4): instance strip, header bar, content. #app of the old
+     layout centred the page in 72rem; the shell takes the full width. */
   #app:has(> .shell) { max-width: none; margin: 0; padding: 0; }
-  .shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100dvh; }
-  .shell.elderly { grid-template-columns: minmax(0, 1fr); }
-  .shell-side { position: sticky; top: 0; height: 100dvh; overflow-y: auto; border-right: 1px solid var(--border); background: var(--card); }
-  .shell-main { min-width: 0; display: flex; flex-direction: column; }
+  .shell { min-height: 100dvh; }
+  .shell-main { min-width: 0; display: flex; flex-direction: column; min-height: 100dvh; }
   .shell-content { width: 100%; max-width: calc(1180px + 64px); margin: 0 auto; padding: 28px 32px 64px; }
   .shell.elderly .shell-content { max-width: 56rem; }
 
@@ -37,16 +36,40 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .side-label { margin: 0; padding: 0 10px 4px; color: var(--ink-500); font: 600 12px/1.3 var(--font-body); }
   .side-foot { display: grid; gap: 2px; margin: auto 0 0; padding: 0 10px; color: var(--ink-500); font-size: 12px; }
 
+  /* The strip above the header: which instance this is, in the colours of a government portal. */
+  .head-strip { display: flex; justify-content: center; min-height: 8px; padding: 4px 16px; background: var(--strip); border-bottom: 2px solid var(--strip-line); }
+
   .top-bar {
-    position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 24px;
-    background: color-mix(in srgb, var(--background) 86%, transparent); backdrop-filter: var(--blur); border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; min-height: 64px;
+    padding: 10px max(24px, calc((100% - 1180px) / 2)); background: color-mix(in srgb, var(--card) 92%, transparent);
+    backdrop-filter: var(--blur); border-bottom: 1px solid var(--border);
   }
+  .head-brand { display: flex; flex: none; align-items: center; gap: 10px; color: var(--ink-900); text-decoration: none; }
+  .head-brand b { display: block; font: 700 18px/1.1 var(--font-heading); letter-spacing: -0.02em; }
+  .head-brand small { display: block; color: var(--ink-500); font-size: 12.5px; font-weight: 500; }
+  .head-mark { width: 38px; height: 38px; fill: none; stroke: var(--card); }
+  .head-mark circle:first-child { fill: var(--primary); stroke: none; }
+  .head-mark circle + circle { stroke-width: 1.6; }
+  .head-mark path { stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+  .head-nav { display: flex; gap: 2px; margin-left: 16px; }
+  .head-link { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-700); font: 600 15px var(--font-body); text-decoration: none; cursor: pointer; }
+  .head-link svg { width: 14px; height: 14px; }
+  .head-link:hover { background: var(--muted); color: var(--ink-900); }
+  .head-link[aria-current='page'], .head-link[data-here] { background: var(--brand-50); color: var(--brand-700); }
+  .head-menu { z-index: 30; min-width: 220px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); box-shadow: var(--shadow-2); }
+  .head-item { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: var(--radius-sm); outline: none; color: var(--ink-800); font-size: 14.5px; font-weight: 500; text-decoration: none; }
+  .head-item svg { width: 18px; height: 18px; color: var(--ink-500); }
+  .head-item[data-highlighted] { background: var(--muted); color: var(--ink-900); }
+  .head-item[aria-current='page'] { color: var(--brand-700); }
+  .head-item[aria-current='page'] svg { color: var(--brand-600); }
+  .head-big { flex: none; }
+  .head-big[aria-pressed='true'] { background: var(--ink-900); color: var(--card); }
   .top-account { display: flex; align-items: center; gap: 8px; margin-left: auto; min-width: 0; }
   .top-who { font-size: 13px; color: var(--ink-800); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .top-who small { color: var(--ink-500); font-size: 12px; }
   .menu-btn { display: none; }
 
-  .nav-search { position: relative; display: flex; align-items: center; gap: 8px; flex: 1; max-width: 420px; height: 36px; margin-left: auto; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); color: var(--ink-500); }
+  .nav-search { position: relative; display: flex; align-items: center; gap: 8px; flex: 1; max-width: 320px; height: 36px; margin-left: auto; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); color: var(--ink-500); }
   .nav-search:focus-within { border-color: var(--ring); outline: 3px solid var(--brand-50); }
   .nav-search svg { width: 16px; height: 16px; flex-shrink: 0; }
   /* The old element rules of legacy.css style every input; the search field draws its frame on .nav-search instead. */
@@ -68,18 +91,12 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .nav-sheet-close { position: absolute; top: 12px; right: 12px; }
 
   .bottom-bar { display: none; }
-  /* The page-level bars of the old layout, placed in the main column of the shell. */
-  .shell-main > .elderly-switch { width: 100%; max-width: calc(1180px + 64px); margin: 12px auto 0; padding: 0 32px; }
-  .shell:not(.elderly) .support-bar { left: 248px; }
 
   @media (max-width: 1023px) {
-    .shell { grid-template-columns: minmax(0, 1fr); }
-    .shell-side { display: none; }
+    .head-nav { display: none; }
     .menu-btn { display: inline-grid; }
     .top-bar { padding: 8px 16px; }
     .shell-content { padding: 20px 16px 96px; }
-    .shell-main > .elderly-switch { padding: 0 16px; }
-    .shell:not(.elderly) .support-bar { left: 0; }
     .nav-search { max-width: none; }
     .top-who { display: none; }
     .bottom-bar {
@@ -93,6 +110,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .shell:has(.bottom-bar) .support-bar { bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
   }
   @media (max-width: 639px) {
+    .head-brand small, .head-big:not([aria-pressed='true']) span { display: none; }
     .instance-tag small { display: none; }
     .nav-search kbd { display: none; }
     .top-bar { flex-wrap: wrap; }

@@ -19,6 +19,9 @@
 // ============================================================================
 export const MAX_QUESTION = 500
 
+/** The address of Hỏi đáp that asks `question` once (D37). */
+export const askHref = (question) => `/hoi-dap?hoi=${encodeURIComponent(question)}`
+
 /** The question a link brings in ?hoi= (the ask box of the portal): trimmed, cut at MAX_QUESTION, none when empty. */
 export function readAskParam(search) {
   const text = (new URLSearchParams(search).get('hoi') ?? '').trim().slice(0, MAX_QUESTION)
