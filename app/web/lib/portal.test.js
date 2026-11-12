@@ -51,15 +51,12 @@ test('the hero names the number of wards it read, and every ward when it read no
   assert.equal(heroWardLine([{}, null, 'x']), '1 xã, phường')
 })
 
-test('the hero lists the first procedures with their fee, deadline and documents, and says when it read none', () => {
-  const s = (name, extra = {}) => ({ code: name, name, price: 0, processingTime: 'P1D', documentsRequired: [{ name: 'x' }, { name: 'y' }], ...extra })
-  const { rows, total } = heroProcedures([s('A'), s('B', { price: 4000, processingTime: 'P3D' }), s('C'), s('D'), s('E'), s('F')])
+test('the hero lists only the names of the first procedures, each asking what it needs, and says when it read none', () => {
+  const s = (name) => ({ code: name, name, price: 0, processingTime: 'P1D', documentsRequired: [{ name: 'x' }] })
+  const { rows, total } = heroProcedures([s('A'), s('B'), s('C'), s('D'), s('E'), s('F')])
   assert.equal(total, 6)
   assert.equal(rows.length, 5)
-  assert.deepEqual(rows[0], { code: 'A', name: 'A', facts: 'Miễn phí · giải quyết trong 1 ngày · 2 loại giấy tờ', question: 'A cần những giấy tờ gì?' })
-  assert.equal(rows[1].facts, '4.000 đồng · giải quyết trong 3 ngày · 2 loại giấy tờ')
-  // A fee or a list that is missing is said so, never invented.
-  assert.equal(heroProcedures([s('G', { price: undefined, processingTime: 'PT4H', documentsRequired: undefined })]).rows[0].facts, 'Chưa rõ lệ phí')
+  assert.deepEqual(rows[0], { code: 'A', name: 'A', question: 'A cần những giấy tờ gì?' })
   assert.deepEqual(heroProcedures([{ name: '' }, null, s('H')]).rows.map((r) => r.name), ['H'])
   assert.equal(heroProcedures(null), null)
   assert.deepEqual(heroProcedures([]), { rows: [], total: 0 })

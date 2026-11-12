@@ -19,7 +19,6 @@
 // ============================================================================
 import { formatDay } from './asOf.js'
 import { listOf } from './wardMap.js'
-import { serviceTail } from './serviceRow.js'
 
 // What the portal at / shows, derived only from public answers (D14, D38). Every function is pure: the page fetches,
 // these decide. A value the page could not read arrives as null and leaves its line or figure out, never a 0.
@@ -70,15 +69,11 @@ export function heroWardLine(areas) {
   return n ? `${n} xã, phường` : 'Mọi xã, phường'
 }
 
-/** The first procedures of /public/services for the hero panel: fee, deadline and documents in one line; null when unread. */
+/** The names of the first procedures of /public/services for the hero, each with the question it asks; null when unread. */
 export function heroProcedures(services, n = 5) {
   if (!Array.isArray(services)) return null
   const named = services.filter((s) => isText(s?.name))
-  const rows = named.slice(0, n).map((s) => {
-    const docs = Array.isArray(s.documentsRequired) && s.documentsRequired.length ? ` · ${s.documentsRequired.length} loại giấy tờ` : ''
-    return { code: s.code, name: s.name, facts: serviceTail({ ...s, price: Number.isFinite(s.price) ? s.price : null }) + docs, question: `${s.name} cần những giấy tờ gì?` }
-  })
-  return { rows, total: named.length }
+  return { rows: named.slice(0, n).map((s) => ({ code: s.code, name: s.name, question: `${s.name} cần những giấy tờ gì?` })), total: named.length }
 }
 
 /** The figures of the app tiles: a key is present only when its source was read (D39). */

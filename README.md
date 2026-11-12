@@ -232,7 +232,7 @@ Kiểm thử liên thông nhiều instance (`./scripts/test-federation.sh`) dự
 
 | Địa chỉ | Dùng để |
 |---|---|
-| http://localhost:8000 | Ứng dụng: cổng tổng quan (trang chủ: ô hỏi và bảng thủ tục nộp được, mỗi vai một cửa, trạng thái hệ thống), hỏi đáp (`/hoi-dap`), thủ tục, hồ sơ, cán bộ, thiết kế, đồ thị |
+| http://localhost:8000 | Ứng dụng: cổng tổng quan (trang chủ: ô hỏi và danh sách thủ tục có sẵn, mỗi vai một cửa, trạng thái hệ thống), hỏi đáp (`/hoi-dap`), thủ tục, hồ sơ, cán bộ, thiết kế, đồ thị |
 | http://localhost:8000/id/graph.jsonld | Toàn bộ đồ thị dữ liệu liên kết TP.HCM |
 | http://localhost:9080 | Cổng API |
 | http://localhost:8080 | Keycloak: trang đăng nhập; trang quản trị dùng user `admin`, mật khẩu `KEYCLOAK_ADMIN_PASSWORD` trong `.env` |

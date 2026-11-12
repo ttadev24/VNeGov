@@ -21,7 +21,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { MapPin } from '@phosphor-icons/react'
+import { CaretRight, MapPin } from '@phosphor-icons/react'
 import Apps from '../../components/portal/Apps.js'
 import SystemStatus from '../../components/portal/SystemStatus.js'
 import { publicApi } from '../../lib/api.js'
@@ -53,11 +53,11 @@ function HeroAsk() {
 }
 
 // The right of the hero (S6): the procedures a resident can file here, read from /public/services.
-function HeroProcedures({ services, place }) {
+function HeroProcedures({ services }) {
   const list = heroProcedures(services)
   return (
-    <section className="portal-procs" aria-labelledby="h-procs">
-      <h2 id="h-procs">Thủ tục nộp được {place ? `ở ${place}` : 'ở đây'}</h2>
+    <nav className="portal-procs" aria-labelledby="h-procs">
+      <h2 id="h-procs">Thủ tục có sẵn</h2>
       {list === null ? <p className="portal-procs-note">Chưa đọc được danh sách thủ tục.</p>
         : list.total === 0 ? <p className="portal-procs-note">Chưa có thủ tục nào được cài.</p>
         : (
@@ -65,18 +65,14 @@ function HeroProcedures({ services, place }) {
             <ul>
               {list.rows.map((r) => (
                 <li key={r.code ?? r.name}>
-                  <div className="portal-proc-text"><b>{r.name}</b><span>{r.facts}</span></div>
-                  <div className="portal-proc-act">
-                    <Link href={askHref(r.question)}>Hỏi giấy tờ</Link>
-                    <Link className="btn btn-sm" href="/thu-tuc">Nộp hồ sơ</Link>
-                  </div>
+                  <Link href={askHref(r.question)}>{r.name}<CaretRight aria-hidden="true" /></Link>
                 </li>
               ))}
             </ul>
-            <Link className="portal-procs-all" href="/thu-tuc">Xem {list.total} thủ tục</Link>
+            <Link className="portal-procs-all" href="/thu-tuc">Xem cả {list.total} thủ tục</Link>
           </>
         )}
-    </section>
+    </nav>
   )
 }
 
@@ -103,7 +99,7 @@ export default function PortalPage() {
           <p className="portal-lede">Mỗi thủ tục là một gói có chữ ký số. Xã, phường cài về là người dân nộp được ngay.</p>
           <HeroAsk />
         </div>
-        {data ? <HeroProcedures services={data.services} place={place} /> : <div className="portal-procs" aria-busy="true" aria-label="Đang đọc danh sách thủ tục" />}
+        {data ? <HeroProcedures services={data.services} /> : <div className="portal-procs" aria-busy="true" aria-label="Đang đọc danh sách thủ tục" />}
       </section>
       {data && <Apps services={data.services} packages={packages} day={day} />}
       <SystemStatus place={place ?? null} />

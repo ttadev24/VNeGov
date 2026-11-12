@@ -41,18 +41,18 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .portal-ask input { flex: 1; min-width: 0; min-height: 44px; padding: 0 10px; border: 0; background: transparent; font: 400 17px var(--font-body); color: var(--foreground); }
   .portal-ask input:focus { outline: none; }
   .portal-ask input::placeholder { color: var(--ink-500); }
-  .portal-procs { min-width: 0; padding: 24px 28px 22px; border: 1px solid var(--border); border-radius: var(--radius-hero); background: var(--card); box-shadow: var(--shadow-1); }
-  .portal-procs[aria-busy] { min-height: 420px; background: var(--muted); box-shadow: none; }
-  .portal-procs h2 { margin: 0 0 4px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink-900); }
+  /* A short list of names beside the ask box: each name asks what that procedure needs. */
+  .portal-procs { min-width: 0; padding-left: 40px; border-left: 1px solid var(--border); }
+  .portal-procs[aria-busy] { min-height: 300px; }
+  .portal-procs h2 { margin: 0 0 6px; font-size: 15px; font-weight: 600; color: var(--ink-600); }
   .portal-procs ul { margin: 0; padding: 0; list-style: none; }
-  .portal-procs li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--border); }
-  .portal-proc-text { display: grid; gap: 3px; min-width: 0; }
-  .portal-proc-text b { font-size: 16px; font-weight: 600; line-height: 1.35; color: var(--ink-900); }
-  .portal-proc-text span { font-size: 13.5px; color: var(--ink-600); }
-  .portal-proc-act { display: flex; flex: none; align-items: center; gap: 14px; }
-  .portal-proc-act a:not(.btn) { color: var(--ink-700); font-size: 14px; font-weight: 500; text-underline-offset: 3px; }
-  .portal-procs-all { display: inline-block; margin-top: 14px; color: var(--brand-700); font-weight: 600; text-underline-offset: 3px; }
-  .portal-procs-note { margin: 10px 0 0; color: var(--ink-600); }
+  .portal-procs li + li { border-top: 1px solid var(--border); }
+  .portal-procs li a { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 0; color: var(--ink-900); font-size: 18px; font-weight: 600; letter-spacing: -0.01em; text-decoration: none; }
+  .portal-procs li a:hover { color: var(--brand-700); }
+  .portal-procs li a svg { flex: none; width: 18px; height: 18px; color: var(--ink-400); }
+  .portal-procs li a:hover svg { color: var(--brand-700); }
+  .portal-procs-all { display: inline-block; margin-top: 12px; color: var(--brand-700); font-weight: 600; text-underline-offset: 3px; }
+  .portal-procs-note { margin: 0; color: var(--ink-600); }
 
   /* One door per role (S11): the citizen door spans two rows; Minh bạch is one quiet row of links. */
   .doors { display: grid; gap: 18px; }
@@ -115,13 +115,12 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
   @media (max-width: 1079px) {
     .portal-hero { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+    .portal-procs { padding-left: 0; border-left: 0; }
     .door-grid { grid-template-columns: minmax(0, 1fr); }
     .door-citizen { grid-row: auto; }
     .sys-grid { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 559px) {
-    .portal-procs { padding: 20px 18px 18px; }
-    .portal-procs li { flex-wrap: wrap; gap: 10px; }
     .portal-ask { flex-wrap: wrap; }
     .portal-ask input { flex-basis: 100%; }
     .portal-ask .btn { flex: 1; }
