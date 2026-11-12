@@ -372,5 +372,6 @@ URL trong mã QR và gốc URI dữ liệu liên kết lấy từ `PUBLIC_URL` (
 | [0019](adr/0019-yeu-cau-phat-hanh-co-chu-ky.md) | Yêu cầu phát hành có chữ ký của instance tới Nguồn quốc gia |
 | [0020](adr/0020-giao-dien-moi.md) | Giao diện mới bằng CSS thuần theo lớp, Radix và Phosphor; bỏ Fraunces |
 | [0021](adr/0021-mcp-cam-rut.md) | Cổng MCP cắm-rút bằng FastMCP Python: máy chủ tài nguyên OAuth, quyền theo tài khoản, thu hồi trong vài giây |
+| [0022](adr/0022-nhan-vat-rocketbox.md) | Nhân vật 3D là mô hình Rocketbox (MIT) |
 
 ADR 0001, 0003, 0005 và 0006 viết cho ứng dụng "giấy xác nhận sinh viên" trước đây; quyết định công nghệ vẫn giữ, ví dụ trong đó là của bài toán cũ.

@@ -17,83 +17,98 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import {
-  Color, CylinderGeometry, DataTexture, DirectionalLight, Group, HemisphereLight, Mesh, MeshToonMaterial, NearestFilter, PerspectiveCamera,
-  RedFormat, Scene, SphereGeometry, TorusGeometry, WebGLRenderer,
-} from 'three'
+import { ACESFilmicToneMapping, DirectionalLight, Euler, PMREMGenerator, PerspectiveCamera, Quaternion, SRGBColorSpace, Scene, Vector3, WebGLRenderer } from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { faceWeights, gazeWeights, morphKey, mouthWeights } from './character.js'
 
+const MODEL = '/nhan-vat/nhan-vat.glb'
 const FRAME_MS = 1000 / 30
-const EASE = 0.12 // share of the way to the target pose covered each frame
+const EASE = 0.14 // share of the way to the target face and pose covered each frame
 
-// The pose each state leans toward; breathing, blinking and the mouth are added on top.
+// Head motion per state, in radians: tilt to the side, nod down, and how far the idle sway turns the head.
 const POSES = {
-  idle: { tilt: 0, lean: 0, look: 0, sway: 0.05, swaySpeed: 0.5 },
-  listening: { tilt: 0.14, lean: 0.08, look: 0, sway: 0.02, swaySpeed: 0.5 },
-  thinking: { tilt: -0.05, lean: 0, look: 1, sway: 0.16, swaySpeed: 0.8 },
-  speaking: { tilt: 0, lean: 0.03, look: 0, sway: 0.04, swaySpeed: 0.7 },
+  idle: { tilt: 0, nod: 0, sway: 0.05 },
+  listening: { tilt: 0.09, nod: 0.05, sway: 0.02 },
+  thinking: { tilt: -0.05, nod: -0.06, sway: 0.03 },
+  speaking: { tilt: 0, nod: 0.02, sway: 0.04 },
 }
+// The model is rigged in an A-pose; these turn the upper arms down to the sides (Biped local axes, found by probing).
+const ARMS = { Bip01_L_UpperArm: [0, 0.85, -0.1], Bip01_R_UpperArm: [0, -0.85, -0.1] }
 
 /**
- * A head-and-shoulders character drawn from basic shapes with three-step toon shading. Throws when no WebGL context can be made.
+ * The Rocketbox Business_Male_02 character (MIT, docs/adr/0022-nhan-vat-rocketbox.md), head and shoulders.
+ * Rejects when no WebGL context can be made (before downloading the model) or when the model cannot be loaded.
  * level() gives how open the mouth should be, 0 to 1; the mouth stays shut unless the state is speaking.
  */
-export function createCharacter(canvas, { colors, level }) {
+export async function createCharacter(canvas, { level }) {
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true })
   renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2))
   renderer.setClearColor(0x000000, 0)
+  renderer.outputColorSpace = SRGBColorSpace
+  renderer.toneMapping = ACESFilmicToneMapping
 
   const scene = new Scene()
-  const camera = new PerspectiveCamera(28, 1, 0.1, 20)
-  camera.position.set(0, -0.1, 5)
-  camera.lookAt(0, -0.15, 0)
-  scene.add(new HemisphereLight(0xffffff, 0x999999, 1.6))
-  const key = new DirectionalLight(0xffffff, 1.8)
-  key.position.set(-2, 3, 4)
+  const pmrem = new PMREMGenerator(renderer)
+  const environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+  scene.environment = environment
+  const key = new DirectionalLight(0xfff4e8, 1.6)
+  key.position.set(-1, 2, 2.5)
   scene.add(key)
+  const camera = new PerspectiveCamera(20, 1, 0.05, 20)
 
-  const steps = new DataTexture(new Uint8Array([90, 170, 255]), 3, 1, RedFormat)
-  steps.minFilter = NearestFilter
-  steps.magFilter = NearestFilter
-  steps.needsUpdate = true
-  const toon = (color) => new MeshToonMaterial({ color: new Color(color), gradientMap: steps })
-  const mesh = (geometry, material, x = 0, y = 0, z = 0) => {
-    const m = new Mesh(geometry, material)
-    m.position.set(x, y, z)
-    return m
+  let model
+  try {
+    model = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(MODEL)).scene
+  } catch (err) {
+    pmrem.dispose()
+    environment.dispose()
+    renderer.dispose()
+    throw err
   }
-  const skin = toon(colors.skin)
-  const dark = toon(colors.eyes)
+  scene.add(model)
 
-  const body = new Group()
-  scene.add(body)
-  const shoulders = mesh(new SphereGeometry(1, 32, 16), toon(colors.shirt), 0, -1.15)
-  shoulders.scale.set(1.25, 0.62, 0.78)
-  const scarf = mesh(new TorusGeometry(0.3, 0.1, 12, 32), toon(colors.accent), 0, -0.58)
-  scarf.rotation.x = Math.PI / 2
-  body.add(shoulders, scarf, mesh(new CylinderGeometry(0.17, 0.2, 0.32, 16), skin, 0, -0.45))
-
-  const head = new Group()
-  head.position.y = 0.14
-  body.add(head)
-  const face = mesh(new SphereGeometry(0.62, 32, 24), skin)
-  face.scale.set(1, 1.03, 0.95)
-  const hair = mesh(new SphereGeometry(0.66, 32, 24, 0, Math.PI * 2, 0, Math.PI * 0.52), toon(colors.hair), 0, 0.04, -0.04)
-  hair.rotation.x = -0.3
-  const eyes = [-0.21, 0.21].map((x) => {
-    const e = mesh(new SphereGeometry(0.075, 16, 12), dark, x, 0.04, 0.56)
-    e.scale.z = 0.5
-    return e
+  const bones = {}
+  const faces = []
+  model.traverse((o) => {
+    if (o.isBone) bones[o.name] = o
+    if (o.morphTargetDictionary) {
+      faces.push({ influences: o.morphTargetInfluences, index: Object.fromEntries(Object.entries(o.morphTargetDictionary).map(([k, i]) => [morphKey(k), i])) })
+      o.frustumCulled = false // the skinned bounds are those of the bind pose
+    }
   })
-  const mouth = mesh(new SphereGeometry(0.1, 16, 12), dark, 0, -0.25, 0.56)
-  mouth.scale.set(1.3, 0.12, 0.4)
-  head.add(face, hair, ...eyes, mouth, mesh(new SphereGeometry(0.11, 12, 8), skin, -0.6, 0), mesh(new SphereGeometry(0.11, 12, 8), skin, 0.6, 0))
+  const rest = Object.fromEntries(Object.entries(bones).map(([n, b]) => [n, b.quaternion.clone()]))
+  const euler = new Euler()
+  const offset = new Quaternion()
+  // Sets a bone to its rest pose turned by x, y, z radians on its own axes; never accumulates frame to frame.
+  const turn = (name, x, y, z) => {
+    const b = bones[name]
+    if (b) b.quaternion.copy(rest[name]).multiply(offset.setFromEuler(euler.set(x, y, z)))
+  }
+  for (const [name, r] of Object.entries(ARMS)) turn(name, ...r)
+  model.updateMatrixWorld(true)
+  const head = new Vector3()
+  bones.Bip01_Head.getWorldPosition(head)
+
+  const face = {} // the current weight of every shape driven so far, eased toward its target
+  const apply = (target) => {
+    for (const k of new Set([...Object.keys(face), ...Object.keys(target)])) {
+      face[k] = (face[k] ?? 0) + ((target[k] ?? 0) - (face[k] ?? 0)) * EASE
+      for (const f of faces) if (k in f.index) f.influences[f.index[k]] = face[k]
+    }
+  }
 
   let state = 'idle'
+  let mood = null
+  let nodAt = -1e9
   const pose = { ...POSES.idle }
   let frame = 0
   let last = 0
-  let nextBlink = 2500
   let running = false
+  let nextBlink = 2000
+  let nextSaccade = 0
+  const gaze = { x: 0, y: 0 }
 
   function draw(now) {
     frame = requestAnimationFrame(draw)
@@ -103,19 +118,27 @@ export function createCharacter(canvas, { colors, level }) {
     const target = POSES[state]
     for (const k of Object.keys(pose)) pose[k] += (target[k] - pose[k]) * EASE
 
-    body.position.y = Math.sin(t * 1.6) * 0.015
-    shoulders.scale.y = 0.62 + Math.sin(t * 1.6) * 0.008
-    head.rotation.z = pose.tilt
-    head.position.z = pose.lean
-    head.rotation.y = Math.sin(t * pose.swaySpeed) * pose.sway
+    // Small eye jumps around the person in front; thinking looks up and aside.
+    if (now >= nextSaccade) {
+      nextSaccade = now + 700 + Math.random() * 1800
+      gaze.x = state === 'thinking' ? 0.45 : (Math.random() - 0.5) * 0.3
+      gaze.y = state === 'thinking' ? 0.45 : (Math.random() - 0.5) * 0.2
+    }
+    const blink = now >= nextBlink ? Math.sin(Math.min(1, (now - nextBlink) / 150) * Math.PI) : 0
+    if (now >= nextBlink + 150) nextBlink = now + 2500 + Math.random() * 3500
     const open = state === 'speaking' ? Math.min(1, Math.max(0, level())) : 0
-    head.rotation.x = -0.1 * pose.look + Math.sin(t * 4) * 0.03 * open
-    mouth.scale.y = 0.12 + open * 0.75
-    for (const e of eyes) e.position.y = 0.04 + 0.05 * pose.look
+    apply({ ...faceWeights({ state, mood }), ...gazeWeights(gaze.x, gaze.y), ...mouthWeights(open, t) })
+    for (const f of faces) for (const k of ['eyeBlinkLeft', 'eyeBlinkRight']) if (k in f.index) f.influences[f.index[k]] = blink
 
-    const blinking = now >= nextBlink && now < nextBlink + 120
-    if (now >= nextBlink + 120) nextBlink = now + 2500 + Math.random() * 2500
-    for (const e of eyes) e.scale.y = blinking ? 0.1 : 1
+    // Biped head axes: x turns, y tilts, z nods down. A nod follows a reply that pleased.
+    const nod = pose.nod + 0.08 * Math.sin(Math.min(1, (now - nodAt) / 700) * Math.PI) + 0.04 * open * Math.sin(t * 5)
+    const yaw = Math.sin(t * 0.5) * pose.sway + Math.sin(t * 0.23) * 0.02 + gaze.x * 0.06
+    turn('Bip01_Neck', yaw * 0.4, pose.tilt * 0.4, nod * 0.4)
+    turn('Bip01_Head', yaw * 0.6, pose.tilt * 0.6, nod * 0.6)
+    const breath = Math.sin(t * 1.4)
+    turn('Bip01_Spine1', 0, 0, breath * 0.01)
+    turn('Bip01_L_Clavicle', 0, breath * 0.012, 0)
+    turn('Bip01_R_Clavicle', 0, -breath * 0.012, 0)
 
     renderer.render(scene, camera)
   }
@@ -134,10 +157,20 @@ export function createCharacter(canvas, { colors, level }) {
   resume()
   return {
     setState(s) { if (POSES[s]) state = s },
+    setMood(m) {
+      if (m === 'happy' && mood !== 'happy') nodAt = performance.now()
+      mood = m
+    },
     resize(width, height) {
       if (!width || !height) return
       renderer.setSize(width, height, false)
       camera.aspect = width / height
+      // From just above the hair down: to the chin and collar on the small phone stage, to the chest in the wide column.
+      const span = height < 160 ? 0.4 : 0.55
+      const middle = head.y + 0.26 - span / 2
+      const far = span / 2 / Math.tan((camera.fov * Math.PI) / 360)
+      camera.position.set(head.x, middle + 0.03, head.z + far)
+      camera.lookAt(head.x, middle, head.z)
       camera.updateProjectionMatrix()
       renderer.render(scene, camera) // setSize clears the canvas; a paused character must stay on screen
     },
@@ -147,9 +180,14 @@ export function createCharacter(canvas, { colors, level }) {
       pause()
       scene.traverse((o) => {
         o.geometry?.dispose()
-        o.material?.dispose()
+        for (const m of [o.material].flat()) {
+          if (!m) continue
+          for (const v of Object.values(m)) if (v?.isTexture) v.dispose()
+          m.dispose()
+        }
       })
-      steps.dispose()
+      environment.dispose()
+      pmrem.dispose()
       renderer.dispose()
     },
   }

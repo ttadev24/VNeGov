@@ -23,7 +23,7 @@ import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { setElderly } from './elderly.js'
-import { characterColors, characterState, characterView, chipText, loadCharacterPrefs, markVoiceUsed, mouthOpen, rms, saveCharacterChoice, speakingMouth } from './character.js'
+import { characterState, characterView, chipText, faceWeights, gazeWeights, loadCharacterPrefs, markVoiceUsed, moodOf, morphKey, mouthOpen, mouthWeights, rms, saveCharacterChoice, speakingMouth } from './character.js'
 
 const storage = (init = {}) => {
   const data = { ...init }
@@ -70,12 +70,6 @@ test('the mouth closes in silence and opens with sound', () => {
   assert.ok(m < 0.02)
   assert.ok(mouthOpen(0.2, 0) > 0)
   assert.ok(mouthOpen(5, 1) <= 1)
-})
-
-test('colours come from the design tokens', () => {
-  const values = { '--character-skin': ' #eec3a1', '--ink-800': '#1f2937', '--cream-100': '#f5f5f4', '--brand-500': '#c81e1e', '--ink-900': '#111827' }
-  const style = { getPropertyValue: (n) => values[n] ?? '' }
-  assert.deepEqual(characterColors(style), { skin: '#eec3a1', hair: '#1f2937', shirt: '#f5f5f4', accent: '#c81e1e', eyes: '#111827' })
 })
 
 test('choices fall back to the defaults when storage is blocked', () => {
@@ -145,4 +139,64 @@ test('turning the older-user mode on with setElderly is what hides the 3D charac
   assert.equal(characterView({ speak: true, webgl: null, reducedMotion: false, choice: 'on', voiceUsed: true, elderly: loadCharacterPrefs().elderly }), 'hidden')
   setElderly(false)
   assert.equal(loadCharacterPrefs().elderly, false)
+})
+
+test('the mood follows the latest reply: pleased by an answer, sorry when it had to hand over, curious when it asks back', () => {
+  assert.equal(moodOf(undefined), null)
+  assert.equal(moodOf({ role: 'user', text: 'x' }), null)
+  assert.equal(moodOf({ role: 'bot', result: { kind: 'answer' } }), 'happy')
+  assert.equal(moodOf({ role: 'bot', result: { kind: 'referred' } }), 'sorry')
+  assert.equal(moodOf({ role: 'bot', error: 'Lỗi hệ thống' }), 'sorry')
+  assert.equal(moodOf({ role: 'bot', result: { kind: 'choose-ward' } }), 'curious')
+  assert.equal(moodOf({ role: 'bot', result: { kind: 'ask-district' } }), 'curious')
+})
+
+test('the face is friendly at rest, shows the mood when idle or speaking, and listening or thinking win over the mood', () => {
+  const inRange = (w) => Object.values(w).every((v) => v >= 0 && v <= 1)
+  const rest = faceWeights({ state: 'idle', mood: null })
+  assert.ok(rest.mouthSmileLeft > 0 && rest.mouthSmileLeft === rest.mouthSmileRight)
+  const happy = faceWeights({ state: 'idle', mood: 'happy' })
+  assert.ok(happy.mouthSmileLeft > rest.mouthSmileLeft && happy.cheekSquintLeft > 0)
+  const sorry = faceWeights({ state: 'speaking', mood: 'sorry' })
+  assert.ok(sorry.browInnerUp > 0.3 && sorry.mouthFrownLeft > 0 && !sorry.mouthSmileLeft)
+  assert.deepEqual(faceWeights({ state: 'thinking', mood: 'happy' }), faceWeights({ state: 'thinking', mood: null }))
+  assert.deepEqual(faceWeights({ state: 'listening', mood: 'sorry' }), faceWeights({ state: 'listening', mood: null }))
+  for (const state of ['idle', 'listening', 'thinking', 'speaking']) for (const mood of [null, 'happy', 'sorry', 'curious']) assert.ok(inRange(faceWeights({ state, mood })))
+})
+
+test('the eyes look where they are told, from the viewer: right is the left eye looking out', () => {
+  assert.deepEqual(gazeWeights(0, 0), { eyeLookOutLeft: 0, eyeLookInRight: 0, eyeLookInLeft: 0, eyeLookOutRight: 0, eyeLookUpLeft: 0, eyeLookUpRight: 0, eyeLookDownLeft: 0, eyeLookDownRight: 0 })
+  const right = gazeWeights(0.5, 0)
+  assert.equal(right.eyeLookOutLeft, 0.5)
+  assert.equal(right.eyeLookInRight, 0.5)
+  assert.equal(right.eyeLookInLeft, 0)
+  const upLeft = gazeWeights(-2, 0.4)
+  assert.equal(upLeft.eyeLookInLeft, 1)
+  assert.equal(upLeft.eyeLookUpRight, 0.4)
+  assert.equal(upLeft.eyeLookDownLeft, 0)
+})
+
+test('the model\u2019s morph names become the ARKit and viseme names the face uses', () => {
+  assert.equal(morphKey('blendShape1.AK_44_MouthSmileLeft'), 'mouthSmileLeft')
+  assert.equal(morphKey('blendShape1.AA_VI_10_aa'), 'viseme_aa')
+  assert.equal(morphKey('blendShape1.AA_VI_13_O'), 'viseme_O')
+  assert.equal(morphKey('jawOpen'), 'jawOpen')
+})
+
+test('the mouth stays shut in silence and never opens wider than talking needs', () => {
+  for (const w of Object.values(mouthWeights(0, 1.3))) assert.equal(w, 0)
+  for (const t of [0, 0.4, 1.7, 9]) {
+    const w = mouthWeights(1, t)
+    assert.ok(w.jawOpen > 0 && w.jawOpen <= 0.35)
+    assert.ok(Object.values(w).every((v) => v >= 0 && v <= 1))
+  }
+})
+
+test('every morph the face drives is in the model file', async () => {
+  const glb = await readFile(join(WEB, 'public/nhan-vat/nhan-vat.glb'))
+  const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)))
+  const inFile = new Set(json.meshes.flatMap((m) => m.extras?.targetNames ?? []).map(morphKey))
+  const used = new Set(['eyeBlinkLeft', 'eyeBlinkRight', ...Object.keys(gazeWeights(1, 1)), ...Object.keys(mouthWeights(1, 0))])
+  for (const state of ['idle', 'listening', 'thinking', 'speaking']) for (const mood of [null, 'happy', 'sorry', 'curious']) for (const k of Object.keys(faceWeights({ state, mood }))) used.add(k)
+  assert.deepEqual([...used].filter((k) => !inFile.has(k)), [])
 })

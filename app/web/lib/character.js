@@ -72,9 +72,57 @@ export function speakingMouth({ state, contextState, loudness, prev }) {
   return mouthOpen(loudness, prev)
 }
 
-export function characterColors(style) {
-  const v = (name) => style.getPropertyValue(name).trim()
-  return { skin: v('--character-skin'), hair: v('--ink-800'), shirt: v('--cream-100'), accent: v('--brand-500'), eyes: v('--ink-900') }
+/** The mood the latest reply leaves on the face: pleased by an answer, sorry when it handed over or failed, curious when it asks back. */
+export function moodOf(message) {
+  if (message?.role !== 'bot') return null
+  if (message.error || message.result?.kind === 'referred') return 'sorry'
+  if (message.result?.kind === 'answer') return 'happy'
+  if (message.result?.kind === 'choose-ward' || message.result?.kind === 'ask-district') return 'curious'
+  return null
+}
+
+// ARKit blend-shape weights of the 3D character's face. A slight smile at rest; listening opens the eyes and lifts the
+// brows, thinking presses the lips and knits the brows. A mood shows only while idle or speaking. The model's shapes move
+// a few millimetres at full weight, so a face that reads at the size of the card needs weights well above half.
+const SMILE = (v) => ({ mouthSmileLeft: v, mouthSmileRight: v })
+const STATE_FACE = {
+  idle: SMILE(0.3),
+  speaking: SMILE(0.22),
+  listening: { ...SMILE(0.3), browOuterUpLeft: 0.5, browOuterUpRight: 0.5, eyeWideLeft: 0.4, eyeWideRight: 0.4 },
+  thinking: { browInnerUp: 0.55, browDownLeft: 0.3, browDownRight: 0.3, mouthPressLeft: 0.5, mouthPressRight: 0.5 },
+}
+const MOOD_FACE = {
+  happy: { ...SMILE(0.85), cheekSquintLeft: 0.55, cheekSquintRight: 0.55, eyeSquintLeft: 0.3, eyeSquintRight: 0.3 },
+  sorry: { browInnerUp: 0.9, mouthFrownLeft: 0.55, mouthFrownRight: 0.55, mouthPressLeft: 0.35, mouthPressRight: 0.35 },
+  curious: { ...SMILE(0.35), browOuterUpLeft: 0.75, browOuterUpRight: 0.35 },
+}
+
+/** The face for a state and mood, as blend-shape weights from 0 to 1; shapes not named are at 0. */
+export function faceWeights({ state, mood }) {
+  const base = STATE_FACE[state] ?? STATE_FACE.idle
+  const shows = (state === 'idle' || state === 'speaking') && MOOD_FACE[mood]
+  return shows ? { ...MOOD_FACE[mood] } : { ...base }
+}
+
+/** A morph name of the model file (blendShape1.AK_44_MouthSmileLeft, blendShape1.AA_VI_10_aa) as the face names it. */
+export const morphKey = (name) => name.replace(/^blendShape1\./, '').replace(/^AA_VI_\d\d_/, 'viseme_').replace(/^AK_\d\d_(.)/, (_, c) => c.toLowerCase())
+
+const unit = (v) => Math.min(1, Math.max(0, v))
+/** Where the eyes look, x and y from -1 to 1 as the viewer sees it (x > 0: toward the viewer's right, y > 0: up). */
+export function gazeWeights(x, y) {
+  const right = unit(x)
+  const left = unit(-x)
+  return {
+    eyeLookOutLeft: right, eyeLookInRight: right, eyeLookInLeft: left, eyeLookOutRight: left,
+    eyeLookUpLeft: unit(y), eyeLookUpRight: unit(y), eyeLookDownLeft: unit(-y), eyeLookDownRight: unit(-y),
+  }
+}
+
+/** The mouth while reading aloud: open (0 to 1) sets how far, the time in seconds turns it between a, o and e. */
+export function mouthWeights(open, t) {
+  const o = unit(open)
+  const ao = 0.5 + 0.5 * Math.sin(t * 9)
+  return { jawOpen: 0.3 * o, viseme_aa: 0.35 * o * ao, viseme_O: 0.3 * o * (1 - ao), viseme_E: 0.2 * o * (0.5 + 0.5 * Math.sin(t * 13 + 1)) }
 }
 
 function read(key) {
