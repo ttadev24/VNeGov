@@ -20,6 +20,5 @@
 'use client'
 import { createContext, useContext } from 'react'
 
-// True only below the Shell, on one of the three citizen pages, while the older-user mode is on (see lib/elderly.js).
-export const ElderlyContext = createContext(false)
-export const useElderlyMode = () => useContext(ElderlyContext)
+export const LargeTextContext = createContext(false)
+export const useLargeText = () => useContext(LargeTextContext)

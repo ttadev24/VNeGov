@@ -21,7 +21,7 @@
 import { useEffect, useRef } from 'react'
 
 /**
- * One screen of an older-user flow: a large title, the task, and one row of buttons (DESIGN.md "Older-user mode").
+ * One screen of a large-text flow: a large title, the task, and one row of buttons (DESIGN.md section 7, "Chữ lớn").
  * The title takes focus whenever it changes, so a screen reader starts at the new task. Without onNext the screen draws its own
  * forward button, so a screen never has two red buttons.
  */

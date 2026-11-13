@@ -100,7 +100,7 @@ Trên GX10, Traefik (ngoài kho mã) có một router bắt-hết đưa mọi đ
 
 ## Luồng một câu hỏi
 
-Trang Hỏi đáp ở `/hoi-dap`; trang `/` là cổng tổng quan. Ô hỏi ở cổng mở `/hoi-dap?hoi=<câu>`, trang Hỏi đáp hỏi một lần rồi bỏ tham số khỏi địa chỉ. Máy chủ trả 302 cho `/?cao-tuoi=…` sang `/hoi-dap?cao-tuoi=…` để mã QR đã in vẫn mở đúng chế độ người cao tuổi.
+Trang Hỏi đáp ở `/hoi-dap`; trang `/` là cổng tổng quan. Ô hỏi ở cổng mở `/hoi-dap?hoi=<câu>`, trang Hỏi đáp hỏi một lần rồi bỏ tham số khỏi địa chỉ. Máy chủ trả 302 cho `/?chu-lon=…` và `/?cao-tuoi=…` (tên cũ, có trong mã QR đã in) sang `/hoi-dap` cùng tham số để mở đúng chế độ chữ lớn.
 
 1. **Địa danh trước, LLM sau** (`app/server/areas.js`): nhận diện tên phường, xã, quận cũ hoặc mới trong câu hỏi bằng dữ liệu `api.areas` / `api.legacy_areas`. Phường cũ bị chia ⇒ trả danh sách phường mới (`isDefaultNewWard` được đánh dấu) để người dân chọn, không gọi LLM. Tên trùng ⇒ hỏi lại quận, huyện. Địa danh ngoài TP.HCM ⇒ nói rõ ngoài phạm vi.
 2. **Truy xuất** (`rag.js`): embedding `bge-m3` của câu hỏi (đã bỏ tên địa danh) so với `api.chunks` (pgvector): mỗi khoản điều luật, mỗi thủ tục đang xuất bản và đoạn mô tả địa giới là một đoạn; giữ tối đa một đoạn địa giới.

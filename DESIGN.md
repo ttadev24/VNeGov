@@ -198,7 +198,7 @@ Thành phần dùng tên lớp `kebab-case` tiếng Anh. Mọi thành phần có
 - Trạng thái luôn có chữ hoặc biểu tượng đi kèm màu. Thông báo động dùng `role="status"` (lịch sự) hoặc `role="alert"` (lỗi).
 - `prefers-reduced-motion: reduce` tắt chuyển động trang trí và nhấp nháy; thông tin không phụ thuộc chuyển động.
 - Điều hướng bằng bàn phím đi hết mọi chức năng; thứ tự Tab theo thứ tự đọc. Hộp thoại giữ focus bên trong và trả focus về nút mở khi đóng.
-- Nút "Chữ lớn" ở thanh trên công khai; lựa chọn nhớ trên thiết bị, `?cao-tuoi=1` bật, `?cao-tuoi=0` tắt.
+- Nút "Chữ lớn" ở thanh trên công khai; lựa chọn nhớ trên thiết bị, `?chu-lon=1` bật, `?chu-lon=0` tắt (tên cũ `?cao-tuoi=` vẫn được nhận). Ở chế độ này thanh trên, thanh dưới, nút Chữ lớn và nút Cán bộ Sở cũng cao 64px; mỗi màn một việc, micro 132px ở giữa.
 
 ## 8. Bảng kiểm trước khi xong
 

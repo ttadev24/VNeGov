@@ -276,8 +276,9 @@ check "M07 linked data: the old article is in force today and expired as of 2027
 check "M07 linked data: a day that does not parse is refused" 400 \
   "$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: application/ld+json' "$PUB/id/law/luat-ho-tich-2014/dieu-5?asOf=abc")"
 
-check "older-user mode: an old QR at / is sent to Q&A with its flag" "302 $PUB/hoi-dap?cao-tuoi=1" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$PUB/?cao-tuoi=1")"
-check "older-user mode: the Q&A page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/hoi-dap?cao-tuoi=1")"
+check "large-text mode: an old QR at / is sent to Q&A with its flag" "302 $PUB/hoi-dap?cao-tuoi=1" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$PUB/?cao-tuoi=1")"
+check "large-text mode: /?chu-lon=1 is sent to Q&A with its flag" "302 $PUB/hoi-dap?chu-lon=1" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$PUB/?chu-lon=1")"
+check "large-text mode: the Q&A page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/hoi-dap?chu-lon=1")"
 for page in / /hoi-dap /thu-tuc /thiet-ke /do-thi /nguon /id/area/26740; do
   check "page: $page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB$page")"
 done

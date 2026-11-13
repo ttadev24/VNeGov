@@ -22,13 +22,13 @@ import Link from 'next/link'
 import { CheckCircle, DownloadSimple, Question, Circle } from '@phosphor-icons/react'
 import { citeHref, citeLabel, sourceText } from '../../lib/checklistView.js'
 
-const STATUS = {
+export const STATUS = {
   have: { label: 'Đã có', tone: 'ok', Icon: CheckCircle },
   missing: { label: 'Còn thiếu', tone: 'warn', Icon: Circle },
   maybe: { label: 'Có thể cần', tone: 'info', Icon: Question },
 }
 
-const detail = (item) => {
+export const itemDetail = (item) => {
   if (item.status === 'have') return sourceText(item.source)
   if (item.status === 'maybe') return item.condition ?? ''
   return item.docType === 'to-khai' ? 'Điền sẵn từ thông tin bạn đã xác nhận' : 'Chưa có trong phiếu'
@@ -45,7 +45,7 @@ export default function ChecklistItems({ items, onPrefill, prefilling }) {
             <span className="chip check-state" data-tone={tone}><Icon aria-hidden="true" />{label}</span>
             <div className="check-text">
               <b>{item.name}</b>
-              {detail(item) && <span className="check-detail">{detail(item)}</span>}
+              {itemDetail(item) && <span className="check-detail">{itemDetail(item)}</span>}
               {item.basis?.article && <Link className="cite" href={citeHref(item.basis.article)}>{citeLabel(item.basis.article)}</Link>}
             </div>
             {item.docType === 'to-khai' && (

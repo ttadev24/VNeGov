@@ -19,10 +19,11 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { askScreen } from './askScreen.js'
+import { answerPages, askScreen } from './askScreen.js'
 
 const user = { id: 0, role: 'user', text: 'khai sinh' }
 const bot = (result, extra = {}) => ({ id: 1, role: 'bot', question: 'khai sinh', history: [], result, ...extra })
+const screen = (result, extra) => askScreen({ messages: [user, bot(result, extra)], busy: false, composing: false })
 
 test('with no chat yet the first screen asks', () => {
   assert.equal(askScreen({ messages: [], busy: false, composing: false }), 'ask')
@@ -36,13 +37,19 @@ test('a last message from the person with no reply and nothing running goes back
   assert.equal(askScreen({ messages: [user], busy: false, composing: false }), 'ask')
 })
 
-test('the screen follows the kind of the last reply', () => {
-  const screen = (result, extra) => askScreen({ messages: [user, bot(result, extra)], busy: false, composing: false })
-  assert.equal(screen({ kind: 'choose-ward', candidates: [] }), 'ward')
-  assert.equal(screen({ kind: 'ask-district', districts: [] }), 'ward')
+test('clarify maps to the choice screen', () => {
+  assert.equal(screen({ kind: 'clarify', source: 'rule', text: 'Bác đã từng kết hôn chưa?', options: [] }), 'choice')
+  assert.equal(screen({ kind: 'choose-ward', candidates: [] }), 'choice')
+  assert.equal(screen({ kind: 'ask-district', districts: [] }), 'choice')
+})
+
+test('no-basis maps to the ask-officer screen', () => {
+  assert.equal(screen({ kind: 'no-basis', text: 'Chưa có căn cứ' }), 'ask-officer')
+})
+
+test('an answer is the answer screen and a failed request is the error screen', () => {
   assert.equal(screen({ kind: 'answer', text: 'Cần tờ khai.' }), 'answer')
-  assert.equal(screen({ kind: 'no-basis', text: 'Chưa có căn cứ' }), 'refer')
-  assert.equal(screen(undefined, { error: 'Không kết nối được' }), 'refer')
+  assert.equal(screen(undefined, { error: 'Không kết nối được' }), 'error')
 })
 
 test('composing always means the asking screen, even while busy or after an answer', () => {
@@ -51,6 +58,13 @@ test('composing always means the asking screen, even while busy or after an answ
   assert.equal(askScreen({ messages: answered, busy: true, composing: true }), 'ask')
 })
 
-test('a reply kind nobody planned for is not a dead end: it is treated as a referral', () => {
-  assert.equal(askScreen({ messages: [user, bot({ kind: 'something-new' })], busy: false, composing: false }), 'refer')
+test('a reply kind nobody planned for is not a dead end: it offers the officer', () => {
+  assert.equal(screen({ kind: 'something-new' }), 'ask-officer')
+})
+
+test('an answer is shown one block at a time, the text first and the place line with it', () => {
+  const blocks = [{ type: 'place' }, { type: 'facts' }, { type: 'docs' }, { type: 'mystery' }, { type: 'basis' }, { type: 'actions' }]
+  assert.deepEqual(answerPages({ blocks }), ['text', 'facts', 'docs', 'basis', 'actions'])
+  assert.deepEqual(answerPages({ text: 'x' }), ['text'])
+  assert.deepEqual(answerPages(undefined), ['text'])
 })

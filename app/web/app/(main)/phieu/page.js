@@ -24,15 +24,18 @@ import { useRouter } from 'next/navigation'
 import { ArrowSquareOut, FilePlus, Printer } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { useBusy } from '../../../lib/useBusy.js'
-import { addPaper, confirmed, fieldIds, rememberSheet, rememberedSheet, valuesFor } from '../../../lib/paperSession.js'
+import { addPaper, checklistBody, fieldIds, rememberSheet, rememberedSheet, valuesFor } from '../../../lib/paperSession.js'
 import { progressText } from '../../../lib/checklistView.js'
 import ProgressRing from '../../../components/checklist/ProgressRing.js'
 import ChecklistItems from '../../../components/checklist/ChecklistItems.js'
 import ChecklistAside from '../../../components/checklist/ChecklistAside.js'
+import { useLargeText } from '../../../components/LargeTextContext.js'
+import LargeChecklist from '../../../components/large/LargeChecklist.js'
 
 const enc = encodeURIComponent
 
 export default function ChecklistPage() {
+  const large = useLargeText()
   const router = useRouter()
   const { busy, error, run } = useBusy()
   const [start, setStart] = useState(null) // { ma, thuTuc } from the address; null until it is read
@@ -46,8 +49,8 @@ export default function ChecklistPage() {
     setStart({ ma: params.get('ma'), thuTuc: params.get('thu-tuc') })
   }, [])
 
-  // facts stay empty: this page does not know the answers of the conversation, and the sheet then lists what may be needed.
-  const make = (serviceCode) => publicApi('/checklists', { method: 'POST', body: { serviceCode, facts: {}, confirmed: confirmed() } })
+  // The answers and the ward settled in Hỏi đáp go with the request, so the sheet does not ask again what the person already said.
+  const make = (serviceCode) => publicApi('/checklists', { method: 'POST', body: checklistBody(serviceCode) })
 
   async function open() {
     const { ma, thuTuc } = start
@@ -134,6 +137,10 @@ export default function ChecklistPage() {
 
   const view = sheet.checklist
   const complete = view.requiredTotal > 0 && view.requiredDone >= view.requiredTotal
+
+  if (large) {
+    return <LargeChecklist view={view} name={name} code={sheet.code} serviceCode={serviceCode} onPrefill={prefill} prefilling={prefilling} error={error} busy={busy} />
+  }
 
   return (
     <div className="check-page">

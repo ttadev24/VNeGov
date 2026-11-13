@@ -21,8 +21,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { publicApi } from '../../../lib/api.js'
 import { readChat, saveChat } from '../../../lib/intent.js'
-import { useElderlyMode } from '../../../components/ElderlyContext.js'
-import AskFlow from '../../../components/elderly/AskFlow.js'
+import { useLargeText } from '../../../components/LargeTextContext.js'
+import LargeAsk from '../../../components/large/LargeAsk.js'
+import { rememberConversation } from '../../../lib/paperSession.js'
 import { askHistory } from '../../../lib/helpers.js'
 import { choiceView, followUp } from '../../../lib/blocks.js'
 import ReadAloud from '../../../components/ReadAloud.js'
@@ -38,11 +39,9 @@ import { useViewDay } from '../../../lib/useViewDay.js'
 import { MAX_QUESTION, readAskParam } from '../../../lib/askParam.js'
 
 const EXAMPLES = ['Phường cũ của tôi nay là phường nào?', 'Khai sinh cho con cần giấy tờ gì?', 'Chứng thực bản sao ở đâu?']
-// The older-user layout (AskFlow) cannot show a question asked back yet; with the round limit already reached the server answers straight away.
-const NO_CLARIFY = 2
 
 export default function AskPage() {
-  const elderly = useElderlyMode()
+  const large = useLargeText()
   const viewing = useViewDay() // the day viewed (null: today); an answer given for another day says so
   // { id, role: 'user', text, choice? } | { id, role: 'bot', question, history, wardCode?, serviceCode?, facts?, clarifyRounds, askedByVoice, result?, error? }
   const [messages, setMessages] = useState(readChat)
@@ -76,8 +75,8 @@ export default function AskPage() {
     }
   }, [])
 
-  // The older-user mode reads answers aloud by default; a choice the person made before always wins.
-  useEffect(() => { setReadMode(loadReadMode(elderly ? 'always' : 'voice')) }, [elderly])
+  // The large-text mode reads answers aloud by default; a choice the person made before always wins.
+  useEffect(() => { setReadMode(loadReadMode(large ? 'always' : 'voice')) }, [large])
 
   useEffect(() => {
     saveChat(messages)
@@ -105,7 +104,7 @@ export default function AskPage() {
   // `req` is what /public/ask takes: question, history, and when known wardCode, serviceCode, facts and clarifyRounds.
   async function send(req, askedByVoice = false) {
     setBusy(true)
-    const body = { ...req, clarifyRounds: elderly ? NO_CLARIFY : (req.clarifyRounds ?? 0) }
+    const body = { ...req, clarifyRounds: req.clarifyRounds ?? 0 }
     Object.keys(body).forEach((k) => body[k] === undefined && delete body[k])
     const bot = { id: nextId.current++, role: 'bot', ...req, clarifyRounds: req.clarifyRounds ?? 0, askedByVoice }
     try {
@@ -114,6 +113,8 @@ export default function AskPage() {
       bot.error = e.message
     }
     setBusy(false)
+    // What was settled for a procedure goes to the sheet of that procedure (/phieu): option values only, never a value read from a paper.
+    if (bot.result?.serviceCode) rememberConversation({ serviceCode: bot.result.serviceCode, wardCode: bot.result.ward?.code ?? bot.wardCode, facts: bot.facts })
     scrollTo.current = bot.id
     setMessages((list) => [...list, bot])
     // An answer that arrives after the person left the page is not read.
@@ -121,7 +122,7 @@ export default function AskPage() {
   }
 
   // A question brought by the ask box of the home page (?hoi=) is asked once, then dropped from the address so a reload does
-  // not ask it again. The older-user flow has a ward step first, so there it only fills the box.
+  // not ask it again. The large-text flow has its own first screen, so there it only fills the box.
   const brought = useRef(false)
   useEffect(() => {
     if (brought.current) return
@@ -131,7 +132,7 @@ export default function AskPage() {
     const url = new URL(location.href)
     url.searchParams.delete('hoi')
     history.replaceState(history.state, '', url)
-    if (elderly) setInput(question)
+    if (large) setInput(question)
     else ask(question)
   }, []) // once, on arrival
 
@@ -155,13 +156,9 @@ export default function AskPage() {
     setMessages((list) => [...list, { id: nextId.current++, role: 'user', text: option.label, choice: true }])
     return send(followUp(m, option.pick, m.result), m.askedByVoice)
   }
-  // The older-user flow picks a ward or a district without a button label.
-  const chooseWard = (m, code) => !busy && send(followUp(m, { wardCode: code }, m.result), m.askedByVoice)
-  const chooseDistrict = (m, district) => ask(`${m.question} ${district}`, m.askedByVoice)
-
   const isLatest = (m) => m.id === messages.at(-1)?.id && !busy
 
-  // The text of a reply, with the controls to hear it when the server can read it aloud (older-user flow).
+  // The text of a reply, with the controls to hear it when the server can read it aloud (large-text flow).
   function body(m, className) {
     const r = m.result
     const note = asOfNote(r)
@@ -195,10 +192,11 @@ export default function AskPage() {
   const onInput = (text) => { setInput(text); if (!text) heard.current = false }
   const onMicText = (text, final) => { setInput(text); if (final) { heard.current = true; inputRef.current?.focus() } }
 
-  if (elderly) {
+  if (large) {
+    const last = messages.findLast((m) => m.role === 'bot' && m.result?.serviceCode)
     return (
-      <AskFlow a={{ messages, busy, input, setInput, onInput, inputRef, maxQuestion: MAX_QUESTION, micNote, setMicNote, onMicText, onMicTap, body,
-        ask: (text) => ask(text), chooseWard, chooseDistrict }} />
+      <LargeAsk a={{ messages, busy, input, setInput, onInput, inputRef, maxQuestion: MAX_QUESTION, micNote, setMicNote, onMicText, onMicTap, body, reply,
+        ask: (text) => ask(text), choose, serviceCode: last?.result.serviceCode }} />
     )
   }
 

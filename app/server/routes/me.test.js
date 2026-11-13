@@ -76,6 +76,13 @@ test('an old QR at / is sent to /hoi-dap with its parameters', async (t) => {
   assert.equal(res.headers.location, '/hoi-dap?cao-tuoi=1')
 })
 
+test('/?chu-lon is sent to /hoi-dap with its parameters too', async (t) => {
+  const { app } = await fixture(t)
+  const res = await app.inject({ method: 'GET', url: '/?chu-lon=1&x=2' })
+  assert.equal(res.statusCode, 302)
+  assert.equal(res.headers.location, '/hoi-dap?chu-lon=1&x=2')
+})
+
 test('the short code comes from INSTANCE_SHORT_CODE when set', async (t) => {
   t.after(() => { delete process.env.INSTANCE_SHORT_CODE; delete process.env.INSTANCE_ID })
   process.env.INSTANCE_ID = 'dong-nai'

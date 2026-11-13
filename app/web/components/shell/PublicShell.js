@@ -62,21 +62,19 @@ function DataMenu({ item, path }) {
 /**
  * The citizen portal frame (DESIGN.md section 4): top bar on a computer, a bottom bar of four on a phone.
  * `account` is null when signed out, else { name, onLogout }. `bigText` is { on, toggle } where the older-user mode applies.
- * `bigLayout` hides the bottom bar and draws the two large buttons instead.
+ * `bigLayout` is the large-text mode: the same bars, with 64px controls (DESIGN.md section 7).
  */
 export default function PublicShell({ path, account, bigText, bigLayout, children }) {
   return (
-    <div className={bigLayout ? 'shell elderly' : 'shell'}>
+    <div className={bigLayout ? 'shell large-text' : 'shell'}>
       <div className="shell-main">
         <header className="top-bar">
           <Link className="head-brand" href="/" aria-label="VNeGov, trang chủ"><Mark /><span><b>VNeGov</b><small>Chính quyền số</small></span></Link>
-          {!bigLayout && (
-            <nav className="head-nav" aria-label="Điều hướng chính">
-              {PUBLIC_NAV.map((item) => (item.children
-                ? <DataMenu key={item.label} item={item} path={path} />
-                : <Link key={item.href} className="head-link" href={item.href} aria-current={path === item.href ? 'page' : undefined}>{item.label}</Link>))}
-            </nav>
-          )}
+          <nav className="head-nav" aria-label="Điều hướng chính">
+            {PUBLIC_NAV.map((item) => (item.children
+              ? <DataMenu key={item.label} item={item} path={path} />
+              : <Link key={item.href} className="head-link" href={item.href} aria-current={path === item.href ? 'page' : undefined}>{item.label}</Link>))}
+          </nav>
           <div className="top-tools">
             <AsOfControl />
             {bigText && (
@@ -95,22 +93,14 @@ export default function PublicShell({ path, account, bigText, bigLayout, childre
           </div>
         </header>
 
-        {bigLayout && (
-          <nav className="big-nav" aria-label="Chức năng">
-            {PUBLIC_NAV.slice(0, 2).map((item) => <Link key={item.href} href={item.href} aria-current={path === item.href ? 'page' : undefined}>{item.label}</Link>)}
-          </nav>
-        )}
-
         <main className="shell-content">{children}</main>
 
-        {!bigLayout && (
-          <nav className="bottom-bar" aria-label="Điều hướng nhanh">
-            {PUBLIC_NAV.map((item) => {
-              const Icon = NAV_ICONS[item.icon]
-              return <Link key={item.href} href={item.href} aria-current={here(item, path) ? 'page' : undefined}><Icon aria-hidden="true" />{item.label}</Link>
-            })}
-          </nav>
-        )}
+        <nav className="bottom-bar" aria-label="Điều hướng nhanh">
+          {PUBLIC_NAV.map((item) => {
+            const Icon = NAV_ICONS[item.icon]
+            return <Link key={item.href} href={item.href} aria-current={here(item, path) ? 'page' : undefined}><Icon aria-hidden="true" />{item.label}</Link>
+          })}
+        </nav>
       </div>
     </div>
   )

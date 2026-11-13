@@ -19,10 +19,14 @@
 // ============================================================================
 export const GIAY_KEY = 'vnegov.giay'
 export const PHIEU_KEY = 'vnegov.phieu'
+export const HOI_KEY = 'vnegov.hoi'
 
 const MAX_PAPERS = 10
 const MAX_VALUE = 200
 const MAX_KEYS = 30 // the most keys POST /public/forms/:code/prefill accepts
+const MAX_PROCEDURES = 5
+const SERVICE_CODE = /^\d\.\d{6}$/
+const WARD_CODE = /^\d{5}$/
 
 // Values read from a paper live only in this tab's sessionStorage, for the prefilled declaration form. They never reach the server
 // except in the body of that one call, and confirmed() hands the server the types and sources without them.
@@ -75,10 +79,50 @@ export function valuesFor(ids, storage = globalThis.sessionStorage) {
   return Object.fromEntries(Object.entries(values).slice(0, MAX_KEYS))
 }
 
+function loadConversations(storage) {
+  try {
+    const all = JSON.parse(storage?.getItem(HOI_KEY))
+    return all && typeof all === 'object' && !Array.isArray(all) ? all : {}
+  } catch {
+    return {}
+  }
+}
+
+// Option values only (a rule's answer such as "da-ket-hon": true), never a value read from a paper.
+const cleanAnswers = (facts) => Object.fromEntries(Object.entries(facts && typeof facts === 'object' ? facts : {})
+  .filter(([k, v]) => /^[\w.-]{1,40}$/.test(k) && (typeof v === 'boolean' || typeof v === 'number' || (typeof v === 'string' && v.length <= 100)))
+  .slice(0, MAX_KEYS))
+
+/**
+ * Remembers what the conversation in Hỏi đáp settled for a procedure (its ward and the answers to the assistant's questions), so the
+ * sheet for that procedure starts from them. Lives in this tab's sessionStorage only.
+ */
+export function rememberConversation({ serviceCode, wardCode, facts }, storage = globalThis.sessionStorage) {
+  if (!SERVICE_CODE.test(serviceCode ?? '')) return
+  const all = loadConversations(storage)
+  const ward = WARD_CODE.test(wardCode ?? '') ? wardCode : all[serviceCode]?.wardCode
+  const others = Object.entries(all).filter(([code]) => code !== serviceCode)
+  const kept = [...others, [serviceCode, { ...(ward && { wardCode: ward }), facts: cleanAnswers(facts) }]].slice(-MAX_PROCEDURES)
+  try {
+    storage?.setItem(HOI_KEY, JSON.stringify(Object.fromEntries(kept)))
+  } catch { /* private mode or full: the sheet then lists what may be needed */ }
+}
+
+/** { wardCode?, facts } the conversation settled for the procedure; facts is empty when it settled nothing. */
+export function conversationFor(serviceCode, storage = globalThis.sessionStorage) {
+  const hit = loadConversations(storage)[serviceCode]
+  return { ...(WARD_CODE.test(hit?.wardCode ?? '') && { wardCode: hit.wardCode }), facts: cleanAnswers(hit?.facts) }
+}
+
+/** The body of POST /public/checklists: the conversation's answers and ward, and the papers confirmed so far (types and sources, no values). */
+export function checklistBody(serviceCode, storage = globalThis.sessionStorage) {
+  return { serviceCode, ...conversationFor(serviceCode, storage), confirmed: confirmed(storage) }
+}
+
 /** Remembers the sheet this tab made for a procedure and the papers it held, so reopening the page does not make another. */
 export function rememberSheet({ serviceCode, code }, storage = globalThis.sessionStorage) {
   try {
-    storage?.setItem(PHIEU_KEY, JSON.stringify({ serviceCode, code, confirmed: confirmed(storage) }))
+    storage?.setItem(PHIEU_KEY, JSON.stringify({ serviceCode, code, confirmed: confirmed(storage), facts: conversationFor(serviceCode, storage).facts }))
   } catch { /* the page simply makes a new sheet next time */ }
 }
 
@@ -87,6 +131,7 @@ export function rememberedSheet(serviceCode, storage = globalThis.sessionStorage
   try {
     const memo = JSON.parse(storage?.getItem(PHIEU_KEY))
     const same = memo?.serviceCode === serviceCode && typeof memo.code === 'string' && JSON.stringify(memo.confirmed) === JSON.stringify(confirmed(storage))
+      && JSON.stringify(memo.facts ?? {}) === JSON.stringify(conversationFor(serviceCode, storage).facts)
     return same ? memo.code : null
   } catch {
     return null
@@ -97,5 +142,6 @@ export function clear(storage = globalThis.sessionStorage) {
   try {
     storage?.removeItem(GIAY_KEY)
     storage?.removeItem(PHIEU_KEY)
+    storage?.removeItem(HOI_KEY)
   } catch { /* nothing to clear */ }
 }

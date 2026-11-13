@@ -131,10 +131,11 @@ export async function buildApp(deps = {}) {
 
   app.register(fastifyStatic, { root: join(ROOT, 'web/out') })
   // Next.js exports a page beside a folder of the same name, so the static handler alone answers these paths with 404.
-  // Printed older-user QR codes point at /?cao-tuoi=1; Q&A moved to /hoi-dap, so they are sent there before any script runs.
+  // The large-text mode opens at Hỏi đáp: /?chu-lon=1, and the /?cao-tuoi=1 that printed QR codes still carry, are sent there with their query before any script runs.
   app.get('/', (req, reply) => {
     const query = req.raw.url.slice(1)
-    return new URLSearchParams(query).has('cao-tuoi') ? reply.redirect(`/hoi-dap${query}`, 302) : reply.sendFile('index.html')
+    const params = new URLSearchParams(query)
+    return params.has('chu-lon') || params.has('cao-tuoi') ? reply.redirect(`/hoi-dap${query}`, 302) : reply.sendFile('index.html')
   })
   for (const page of ['hoi-dap', 'thu-tuc', 'doc-giay', 'phieu', 'thiet-ke', 'do-thi', 'truy-cap-mcp', 'nguon', 'theo-doi', 'so/dieu-hanh']) app.get(`/${page}`, (_req, reply) => reply.sendFile(`${page}.html`))
   return app

@@ -27,6 +27,8 @@ import { citationHref, fmtDateTime } from '../../../lib/helpers.js'
 import { createPlayer } from '../../../lib/player.js'
 import MicButton from '../../../components/MicButton.js'
 import ReadAloud from '../../../components/ReadAloud.js'
+import { useLargeText } from '../../../components/LargeTextContext.js'
+import LargeTrack from '../../../components/large/LargeTrack.js'
 
 const REFRESH_MS = 30_000
 const MAX_REPLY = 1000
@@ -59,6 +61,7 @@ function Steps({ view }) {
 }
 
 export default function TrackPage() {
+  const large = useLargeText()
   const [code, setCode] = useState('')
   const [shown, setShown] = useState(null) // { code, n }: the code being tracked; n makes a second look-up of the same code run again
   const [view, setView] = useState(null)
@@ -103,7 +106,7 @@ export default function TrackPage() {
   }, [shown])
 
   function lookUp(e) {
-    e.preventDefault()
+    e?.preventDefault()
     const next = code.trim()
     if (!next) return
     setLoading(true)
@@ -114,7 +117,7 @@ export default function TrackPage() {
   }
 
   async function reply(e) {
-    e.preventDefault()
+    e?.preventDefault()
     const body = text.trim()
     if (!body || sending) return
     setSending(true)
@@ -142,6 +145,36 @@ export default function TrackPage() {
 
   const askedMore = view?.status === 'cho-dan' ? [...view.messages].reverse().find((m) => m.from === 'so') : null
   const answer = view?.answer
+
+  const answerPanel = answer && (
+    <div className="bubble bot" role="region" aria-label="Câu trả lời của Sở">
+      <p><SealCheck weight="fill" aria-hidden="true" /> <strong>Đã được Lãnh đạo Sở duyệt</strong></p>
+      <p className="status">{answer.approverLabel}{answer.approvedAt ? ` · ${fmtDateTime(answer.approvedAt)}` : ''}</p>
+      {speak && answer.speech?.length
+        ? <ReadAloud text={answer.text} speech={answer.speech} reading={reading} onRead={startReading} onPause={() => getPlayer().pause()} onResume={() => getPlayer().resume()} onStop={() => getPlayer().stop()} />
+        : <p className="answer">{answer.text}</p>}
+      {answer.citations.length > 0 && (
+        <ul className="chips" aria-label="Căn cứ">
+          {answer.citations.map((c) => (
+            <li key={c.id ?? c.uri}>{citationHref(c.uri) ? <a className="chip" href={citationHref(c.uri)}>{c.label}</a> : <span className="chip">{c.label}</span>}</li>
+          ))}
+        </ul>
+      )}
+      {answer.serviceCode && (
+        <p><Link className="primary" href={`/phieu?thu-tuc=${encodeURIComponent(answer.serviceCode)}`}><ListChecks aria-hidden="true" /> Tính hồ sơ</Link></p>
+      )}
+      <p className="status">Câu trả lời này đã vào kho tri thức, người sau hỏi sẽ nhận ngay.</p>
+    </div>
+  )
+
+  if (large) {
+    const leave = () => { player.current?.stop(); setView(null); setShown(null); setError(''); setReading(null); history.replaceState(null, '', location.pathname) }
+    return (
+      <LargeTrack view={view} steps={view && <Steps view={view} />} answerPanel={answerPanel} askedMore={askedMore} error={error} loading={loading} onReset={leave}
+        lookup={{ code, setCode, submit: lookUp }}
+        reply={{ text, setText, submit: reply, sending, note: micNote, setNote: setMicNote, onHeard: (heard) => setText(heard.slice(0, MAX_REPLY)), max: MAX_REPLY }} />
+    )
+  }
 
   return (
     <section aria-labelledby="h-track">
@@ -186,26 +219,7 @@ export default function TrackPage() {
             </form>
           )}
 
-          {answer && (
-            <div className="bubble bot" role="region" aria-label="Câu trả lời của Sở">
-              <p><SealCheck weight="fill" aria-hidden="true" /> <strong>Đã được Lãnh đạo Sở duyệt</strong></p>
-              <p className="status">{answer.approverLabel}{answer.approvedAt ? ` · ${fmtDateTime(answer.approvedAt)}` : ''}</p>
-              {speak && answer.speech?.length
-                ? <ReadAloud text={answer.text} speech={answer.speech} reading={reading} onRead={startReading} onPause={() => getPlayer().pause()} onResume={() => getPlayer().resume()} onStop={() => getPlayer().stop()} />
-                : <p className="answer">{answer.text}</p>}
-              {answer.citations.length > 0 && (
-                <ul className="chips" aria-label="Căn cứ">
-                  {answer.citations.map((c) => (
-                    <li key={c.id ?? c.uri}>{citationHref(c.uri) ? <a className="chip" href={citationHref(c.uri)}>{c.label}</a> : <span className="chip">{c.label}</span>}</li>
-                  ))}
-                </ul>
-              )}
-              {answer.serviceCode && (
-                <p><Link className="primary" href={`/phieu?thu-tuc=${encodeURIComponent(answer.serviceCode)}`}><ListChecks aria-hidden="true" /> Tính hồ sơ</Link></p>
-              )}
-              <p className="status">Câu trả lời này đã vào kho tri thức, người sau hỏi sẽ nhận ngay.</p>
-            </div>
-          )}
+          {answerPanel}
 
           {view.messages.length > 0 && !askedMore && (
             <ul className="chips" aria-label="Trao đổi với Sở">
