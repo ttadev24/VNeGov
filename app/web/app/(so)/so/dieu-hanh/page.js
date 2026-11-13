@@ -27,6 +27,7 @@ import BarList from '../../../../components/so/BarList.js'
 import Kpi from '../../../../components/so/Kpi.js'
 import LawChangeCard from '../../../../components/so/LawChangeCard.js'
 import LineChart from '../../../../components/so/LineChart.js'
+import { staffMe } from '../../../../lib/staffMe.js'
 
 const WINDOWS = [7, 30]
 const num = (n) => (n ?? 0).toLocaleString('vi-VN')
@@ -120,7 +121,10 @@ export default function DieuHanhPage() {
 
         <section className="card" aria-labelledby="h-led">
           <h2 id="h-led">Sổ duyệt</h2>
-          <button type="button" className="secondary" onClick={verify} disabled={ledger.state === 'busy'}><ShieldCheck aria-hidden="true" /> {ledger.state === 'busy' ? 'Đang đối soát…' : 'Đối soát'}</button>
+          {/* The server lets only the leader verify the ledger (routes/dashboard.js), so nobody else gets a button that always fails. */}
+          {staffMe().isLd
+            ? <button type="button" className="secondary" onClick={verify} disabled={ledger.state === 'busy'}><ShieldCheck aria-hidden="true" /> {ledger.state === 'busy' ? 'Đang đối soát…' : 'Đối soát'}</button>
+            : <p className="doc-meta">Lãnh đạo Sở đối soát sổ.</p>}
           <div role="status" aria-live="polite">
             {ledger.state === 'done' && (ledger.result.ok
               ? <p className="chip" data-tone="ok"><Check aria-hidden="true" />Chuỗi nguyên vẹn, {num(ledger.result.events)} bản ghi</p>
