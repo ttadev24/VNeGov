@@ -131,6 +131,8 @@ services:
       TTS_RETRIES: ${TTS_RETRIES:-2}
       # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
+      # Days a saved preparation checklist (PCB-xxxx-xx) is kept before the hourly purge deletes it.
+      CHECKLIST_TTL_DAYS: ${CHECKLIST_TTL_DAYS:-30}
       OPENBAO_URL: ${OPENBAO_URL:-http://openbao:8200}
       OPENBAO_OWNS_ROOT: ${OPENBAO_OWNS_ROOT:-true}
       # Where verifiers read this instance's revocation lists; the defaults suit a single instance (http://app:8000/...).

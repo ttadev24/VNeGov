@@ -40,6 +40,8 @@ import { seed } from './seed.js'
 import { retrieve, syncChunks } from './rag.js'
 import publicRoutes, { createAnswerer } from './routes/public.js'
 import mcpRoutes from './routes/mcp.js'
+import checklistRoutes from './routes/checklists.js'
+import { purgeChecklists } from './checklists.js'
 import { createMcpAdmin } from './mcpAccess.js'
 import { createMcpEvents } from './mcpEvents.js'
 import voiceRoutes from './routes/voice.js'
@@ -138,6 +140,7 @@ export async function buildApp(deps = {}) {
   const answerQuestion = createAnswerer({ gw, bffToken, chat, retrieve: retrieveChunks, signer, store, log: app.log, now: deps.now })
   const ctx = { evidence, guestLimits: deps.guestLimits ?? guestLimits(), supportLimits: deps.supportLimits ?? supportLimits(), verifyUser, gw, bffToken, putFile, getFile, draftForm, chat, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now, latestUpdates: deps.latestUpdates, lawUpdateJobs: deps.lawUpdateJobs, lawUpdateCaps: deps.lawUpdateCaps, nationalSourceUrl: deps.nationalSourceUrl, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
   app.register(publicRoutes, ctx)
+  app.register(checklistRoutes, ctx)
   app.register(guestRoutes, ctx)
   app.register(mcpRoutes, ctx)
   app.register(supportRoutes, ctx)
@@ -224,6 +227,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
   }
   startPackageTicker(app.packageStore, app.packageSources, app.log, { renew })
+  const purge = async () => {
+    try {
+      await purgeChecklists({ gw: platform.gw, svc: await platform.bffToken(), ttlDays: Number(process.env.CHECKLIST_TTL_DAYS ?? 30) })
+    } catch (err) {
+      app.log.error({ err }, 'checklist purge failed')
+    }
+  }
+  setInterval(purge, 3_600_000).unref()
   startGuestSweeper(() => sweepSupport({ gw: platform.gw, bffToken: platform.bffToken }), app.log, { label: 'support sweep failed' })
   if (app.guestAdmin) startGuestSweeper(() => sweepGuests({ admin: app.guestAdmin, gw: platform.gw, bffToken: platform.bffToken, deleteFile: platform.deleteFile, log: app.log }), app.log)
 }

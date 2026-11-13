@@ -26,6 +26,8 @@ DO $$ BEGIN
   EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN INSERT INTO api.checklists (code, service_code) VALUES ('T-0001', '1.004873'); ASSERT false, 'code is unique';
   EXCEPTION WHEN unique_violation THEN NULL; END;
+  DELETE FROM api.checklists WHERE code = 'T-0001'; ASSERT NOT EXISTS (SELECT 1 FROM api.checklists WHERE code = 'T-0001'), 'the BFF purges expired checklists';
+  INSERT INTO api.checklists (code, service_code) VALUES ('T-0001', '1.004873');
   BEGIN INSERT INTO api.checklists (code) VALUES ('T-0003'); ASSERT false, 'service_code is required';
   EXCEPTION WHEN not_null_violation THEN NULL; END;
 END $$;

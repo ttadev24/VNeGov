@@ -29,6 +29,6 @@ COMMENT ON TABLE api.checklists IS 'Phiếu chuẩn bị hồ sơ: câu trả l�
 
 -- BFF-only: a checklist is reached by its code through the BFF.
 REVOKE ALL ON api.checklists FROM app_user;
-GRANT SELECT, INSERT, UPDATE ON api.checklists TO app_service;
+GRANT SELECT, INSERT, UPDATE, DELETE ON api.checklists TO app_service;
 
 NOTIFY pgrst, 'reload schema';
