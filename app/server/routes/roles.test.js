@@ -24,21 +24,50 @@ import { HttpError } from '../forms.js'
 import { staffAny, cvOnly, ldOnly } from '../roles.js'
 
 const NO_ROLE = 'Tài khoản không có quyền này'
-const GUARDED = ['/api/designer', '/api/mcp/']
+const GUARDED = ['/api/designer', '/api/mcp/', '/api/questions', '/api/approvals', '/api/drafts', '/api/knowledge', '/api/readings', '/api/doc-types', '/api/rules', '/api/dashboard', '/api/ledger']
 
-// Workshop reads: both department roles. Workshop writes: chuyên viên. MCP access: lãnh đạo.
+// Reads (and the rule trials, which change nothing): both department roles. Writes and AI suggestions: chuyên viên.
+// Approving, returning, the approvals queue, the ledger check and MCP access: lãnh đạo.
 const STAFF_ROUTES = [
+  'GET /api/questions',
+  'GET /api/questions/:id',
+  'GET /api/drafts',
+  'GET /api/knowledge',
+  'GET /api/knowledge/:id',
   'GET /api/designer/services',
   'GET /api/designer/articles',
   'GET /api/designer/lookup/:code',
   'GET /api/designer/services/:code/readings',
+  'GET /api/readings/:id/source',
+  'GET /api/doc-types',
+  'GET /api/rules/:code',
+  'POST /api/rules/:code/try',
+  'POST /api/rules/:code/check',
+  'GET /api/dashboard',
+  'GET /api/dashboard/law-changes',
 ]
 const CV_ROUTES = [
+  'POST /api/questions/:id/classify',
+  'POST /api/questions/:id/draft-ai',
+  'PUT /api/questions/:id/draft',
+  'POST /api/questions/:id/ask-citizen',
+  'POST /api/questions/:id/submit',
+  'POST /api/drafts',
+  'PUT /api/drafts/:id',
+  'POST /api/drafts/:id/submit',
+  'POST /api/knowledge/:id/revise',
   'PUT /api/designer/services/:code',
   'POST /api/designer/services/:code/readings',
   'POST /api/designer/services/:code/readings/:id/apply',
+  'POST /api/rules/:code/suggest',
 ]
 const LD_ROUTES = [
+  'POST /api/questions/:id/approve',
+  'POST /api/questions/:id/return',
+  'GET /api/approvals',
+  'POST /api/drafts/:id/approve',
+  'POST /api/drafts/:id/return',
+  'POST /api/ledger/verify',
   'GET /api/mcp/status',
   'GET /api/mcp/access',
   'GET /api/mcp/events',
@@ -68,7 +97,7 @@ async function start(t, roles) {
 const uses = (r, guard) => r.preHandler === guard || (Array.isArray(r.preHandler) && r.preHandler.includes(guard))
 const keys = (routes, guard) => routes.filter((r) => r.method !== 'HEAD' && uses(r, guard)).map((r) => `${r.method} ${r.url}`)
 
-test('every workshop and MCP access route uses one of the three guards', async (t) => {
+test('every department and MCP access route uses one of the three guards', async (t) => {
   const { routes } = await start(t, [])
   assert.ok(routes.length > 0)
   const unguarded = routes.filter((r) => GUARDED.some((p) => r.url.startsWith(p)) && ![staffAny, cvOnly, ldOnly].some((g) => uses(r, g)))
@@ -91,13 +120,13 @@ test('a token without a department role is refused every guarded route', async (
   }
 })
 
-test('chuyen-vien-so reaches the workshop reads and writes and is refused the MCP routes', async (t) => {
+test('chuyen-vien-so reaches the reads and writes and is refused the lãnh đạo routes', async (t) => {
   const { call } = await start(t, ['chuyen-vien-so'])
   for (const key of [...STAFF_ROUTES, ...CV_ROUTES]) assert.notEqual((await call(key)).statusCode, 403, key)
   for (const key of LD_ROUTES) assert.equal((await call(key)).statusCode, 403, key)
 })
 
-test('lanh-dao-so reads the workshop, is refused its writes and reaches the MCP routes', async (t) => {
+test('lanh-dao-so reaches the reads, is refused the writes and reaches the lãnh đạo routes', async (t) => {
   const { call } = await start(t, ['lanh-dao-so'])
   for (const key of STAFF_ROUTES) assert.notEqual((await call(key)).statusCode, 403, key)
   for (const key of CV_ROUTES) assert.equal((await call(key)).statusCode, 403, key)
