@@ -200,29 +200,33 @@ export async function loadQuestion(gw, token, id) {
   return row
 }
 
+const QUESTION_BUSY = 'Câu hỏi đã được xử lý ở bước khác, hãy tải lại'
+const QUESTION_NO_STEP = 'Quy trình của câu hỏi chưa ở bước này'
+
 // The status in the filter makes two requests that arrive together change the row once; the second finds nothing and is refused.
-export async function claim(gw, token, row, from, patch, extra = '') {
-  const changed = await gw(token, `/data/questions?id=eq.${enc(row.id)}&status=eq.${enc(from)}${extra}`, { method: 'PATCH', prefer: 'return=representation', body: patch })
-  if (!changed.length) throw new HttpError(409, 'Câu hỏi đã được xử lý ở bước khác, hãy tải lại')
+// `table` and `busy` let other approval tables (drafts) share the pattern with their own message.
+export async function claim(gw, token, row, from, patch, extra = '', { table = 'questions', busy = QUESTION_BUSY } = {}) {
+  const changed = await gw(token, `/data/${table}?id=eq.${enc(row.id)}&status=eq.${enc(from)}${extra}`, { method: 'PATCH', prefer: 'return=representation', body: patch })
+  if (!changed.length) throw new HttpError(409, busy)
   return changed[0]
 }
 
 // The task is completed after the row moves; if it cannot be completed the row goes back, so the two never disagree.
-export async function moveAndComplete({ gw, token, row, from, patch, taskKey, variables, log, extra }) {
+export async function moveAndComplete({ gw, token, row, from, patch, taskKey, variables, log, extra, table = 'questions', busy, noStep = QUESTION_NO_STEP }) {
   // Taken before the claim: the values the row had, which a failed step puts back.
   const before = { ...Object.fromEntries(Object.keys(patch).map((k) => [k, row[k] ?? null])), status: from }
-  await claim(gw, token, row, from, patch, extra)
+  await claim(gw, token, row, from, patch, extra, { table, busy })
   const find = () => (row.process_instance_id ? findTask({ gw, token, processInstanceId: row.process_instance_id, taskKey }) : null)
   let task = null
   try {
     task = await find()
-    if (!task) throw new HttpError(409, 'Quy trình của câu hỏi chưa ở bước này')
+    if (!task) throw new HttpError(409, noStep)
     await completeTask({ gw, token, id: task.id, variables })
   } catch (err) {
     // A completion that went through but whose answer was lost leaves no task: the move stays, the process has moved too.
     if (task && await find().then((t) => !t, () => false)) return
-    await gw(token, `/data/questions?id=eq.${enc(row.id)}`, { method: 'PATCH', body: before })
-      .catch((e) => log?.error({ err: e, detail: e.detail }, 'could not put the question back'))
+    await gw(token, `/data/${table}?id=eq.${enc(row.id)}`, { method: 'PATCH', body: before })
+      .catch((e) => log?.error({ err: e, detail: e.detail }, `could not put the ${table === 'questions' ? 'question' : 'draft'} back`))
     throw err
   }
 }

@@ -56,8 +56,10 @@ const RULES = (quote) => ({
 const KT_BODY = { title: 'Thời hạn khai sinh', text: 'Đăng ký khai sinh trong 60 ngày.', citations: [{ id: `article:${ARTICLE}` }] }
 
 // A small stateful stand-in for the platform: drafts, the open Flowable tasks, knowledge items and what the approval function would write.
-async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [], racingDrafter } = {}) {
-  const state = { user, drafts: structuredClone(drafts), items: structuredClone(items), services: [...services], tasks: {}, calls: [], completed: [], rpc: [], ledger: [], rules: [], versions: [], publishes: [], syncs: 0, files: [] }
+async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [], racingDrafter, versions = [], failPublish = false, failCompleteOnce = false, failPidPatch = false } = {}) {
+  const state = { user, drafts: structuredClone(drafts), items: structuredClone(items), services: [...services], tasks: {}, calls: [], completed: [], rpc: [], ledger: [], rules: [], versions: [], publishes: [], syncs: 0, files: [], deleted: [] }
+  state.versions = structuredClone(versions)
+  let completeFailed = !failCompleteOnce
   const taskIds = new Map()
   const app = await buildApp({
     logger: false,
@@ -71,7 +73,7 @@ async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [
       state.calls.push({ method, path, body })
       const draft = (id) => state.drafts.find((d) => d.id === id)
       if (path === '/data/drafts' && method === 'POST') {
-        const row = { id: randomUUID(), effective_from: null, approved_by: null, return_reason: null, process_instance_id: null, created_at: NOW.toISOString(), updated_at: NOW.toISOString(), ...structuredClone(body) }
+        const row = { id: randomUUID(), status: 'nhap', effective_from: null, approved_by: null, return_reason: null, process_instance_id: null, created_at: NOW.toISOString(), updated_at: NOW.toISOString(), ...structuredClone(body) }
         state.drafts.push(row)
         return [structuredClone(row)]
       }
@@ -80,6 +82,7 @@ async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [
         const found = draft(/id=eq\.([^&]+)/.exec(path)[1])
         const status = /status=eq\.([^&]+)/.exec(path)?.[1]
         if (!found || (status && found.status !== status)) return []
+        if (failPidPatch && body.process_instance_id) throw new Error('platform down')
         Object.assign(found, body)
         return [structuredClone(found)]
       }
@@ -93,7 +96,17 @@ async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [
         const code = /code=eq\.([^&]+)/.exec(path)[1]
         return state.services.includes(code) ? [{ code, jsonld: structuredClone(SERVICE) }] : []
       }
-      if (path === '/data/services' && method === 'POST') { state.publishes.push(body[0]); if (!state.services.includes(body[0].code)) state.services.push(body[0].code); return null }
+      if (path.startsWith('/data/service_versions?')) {
+        const code = /code=eq\.([^&]+)/.exec(path)[1]
+        const after = /effective_from=gt\.([\d-]+)/.exec(path)[1]
+        const upTo = /effective_from=lte\.([\d-]+)/.exec(path)[1]
+        return structuredClone(state.versions.filter((v) => v.code === code && v.effective_from > after && v.effective_from <= upTo))
+      }
+      if (path === '/data/services' && method === 'POST') {
+        if (failPublish && body[0].status === 'xuat-ban') throw new Error('platform down')
+        state.publishes.push(body[0]); if (!state.services.includes(body[0].code)) state.services.push(body[0].code)
+        return null
+      }
       if (path === '/data/law_articles?select=id') return [{ id: ARTICLE }]
       if (path.startsWith('/data/law_articles?id=in.')) return decodeURIComponent(/id=in\.([^&]+)/.exec(path)[1]).slice(1, -1).split(',').filter((id) => id === ARTICLE).map((id) => ({ id, text: ARTICLE_TEXT }))
       if (path.startsWith('/data/laws')) return LAWS
@@ -134,7 +147,9 @@ async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [
         taskIds.set(id, body.processInstanceId)
         return { data: [{ id }] }
       }
+      if (path.startsWith('/workflow/runtime/process-instances/') && method === 'DELETE') { state.deleted.push(path.split('/').pop()); return null }
       if (path.startsWith('/workflow/runtime/tasks/')) {
+        if (!completeFailed) { completeFailed = true; throw new Error('platform down') }
         const id = decodeURIComponent(path.split('/').pop())
         const pi = taskIds.get(id)
         const decision = body.variables.find((v) => v.name === 'decision')?.value
@@ -174,6 +189,7 @@ test('approving a rule draft writes service_rules and one ledger row', async (t)
   assert.equal(res.json().status, 'da-duyet')
   assert.equal(state.rpc.length, 1)
   assert.equal(state.rpc[0].approved_by, 'lanhdao.so')
+  assert.equal(state.rpc[0].updated_at, state.drafts[0].updated_at, 'the approval names the draft version it checked')
   assert.equal(state.rpc[0].content_hash, contentHash(body))
   assert.deepEqual(state.rules, [{ service_code: 'dv.1', body }])
   assert.deepEqual(state.ledger.map((e) => [e.kind, e.ref, e.drafted_by, e.approved_by]), [['quy-tac', 'dv.1', 'chuyenvien.an', 'lanhdao.so']])
@@ -213,15 +229,93 @@ test('publishing an approved procedure rebuilds its blank form', { skip: !exists
   assert.deepEqual(state.files, ['mau/dv.1.pdf'])
 })
 
-test('a procedure code the province does not have yet goes live before its version row', async (t) => {
+test('a new procedure code effective tomorrow is versioned and stays a draft', async (t) => {
   const { state, call } = await start(t, { services: [] })
   const id = await draftSubmitted(call, state, { kind: 'thu-tuc', ref: 'dv.1', body: SERVICE, effectiveFrom: TOMORROW })
   const res = await call('POST', `/api/drafts/${id}/approve`)
   assert.equal(res.statusCode, 200, res.body)
-  assert.equal(state.publishes.length, 1)
-  assert.equal(state.versions.length, 1)
+  assert.equal(res.json().published, false)
+  // The service row exists only so the version can reference it; citizens read status xuat-ban only.
+  assert.deepEqual(state.publishes.map((p) => [p.code, p.status]), [['dv.1', 'nhap']])
+  assert.deepEqual(state.versions.map((v) => [v.code, v.effective_from]), [['dv.1', TOMORROW]])
   const order = state.calls.map((c) => c.path).filter((p) => p === '/data/services' || p === '/data/rpc/approve_draft')
   assert.deepEqual(order, ['/data/services', '/data/rpc/approve_draft'])
+})
+
+test('a new procedure code effective today is recorded first and published after', async (t) => {
+  const { state, call } = await start(t, { services: [] })
+  const id = await draftSubmitted(call, state, { kind: 'thu-tuc', ref: 'dv.1', body: SERVICE })
+  const res = await call('POST', `/api/drafts/${id}/approve`)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().published, true)
+  assert.deepEqual(state.publishes.map((p) => p.status), ['nhap', 'xuat-ban'])
+  const order = state.calls.map((c) => c.path).filter((p) => p === '/data/services' || p === '/data/rpc/approve_draft')
+  assert.deepEqual(order, ['/data/services', '/data/rpc/approve_draft', '/data/services'])
+})
+
+test('an approval older than the version in force is refused', async (t) => {
+  const inForce = { code: 'dv.1', effective_from: '2026-11-01', jsonld: { v: 'newer' } }
+  const { state, call } = await start(t, { versions: [inForce] })
+  const made = await call('POST', '/api/drafts', { kind: 'thu-tuc', ref: 'dv.1', body: SERVICE, effectiveFrom: '2026-10-01' })
+  const res = await call('POST', `/api/drafts/${made.json().id}/submit`)
+  assert.equal(res.statusCode, 422)
+  assert.match(res.json().errors.join(' '), /phiên bản mới hơn/)
+  assert.equal(state.drafts[0].status, 'nhap')
+  // A draft that got to the leader before the newer version was approved is refused at approval too.
+  const waiting = { id: randomUUID(), kind: 'thu-tuc', ref: 'dv.1', body: SERVICE, effective_from: '2026-10-01', status: 'cho-duyet', drafted_by: 'chuyenvien.an', approved_by: null, return_reason: null, process_instance_id: 'pi-9', updated_at: NOW.toISOString() }
+  state.drafts.push(waiting)
+  state.user = LD
+  const late = await call('POST', `/api/drafts/${waiting.id}/approve`)
+  assert.equal(late.statusCode, 422)
+  assert.deepEqual(state.rpc, [])
+  // A day equal to the version's, or later, is accepted.
+  state.user = CV
+  const same = await call('POST', '/api/drafts', { kind: 'thu-tuc', ref: 'dv.1', body: SERVICE, effectiveFrom: '2026-11-01' })
+  assert.equal((await call('POST', `/api/drafts/${same.json().id}/submit`)).statusCode, 200)
+})
+
+test('a second approve on da-duyet finishes the task and writes no second ledger row', async (t) => {
+  const { state, call } = await start(t, { failCompleteOnce: true })
+  const id = await draftSubmitted(call, state, { kind: 'quy-tac', ref: 'dv.1', body: RULES('Thời hạn đăng ký khai sinh là 60 ngày') })
+  const first = await call('POST', `/api/drafts/${id}/approve`)
+  assert.equal(first.statusCode, 500)
+  assert.equal(state.drafts[0].status, 'da-duyet')
+  assert.equal(state.completed.length, 0)
+  const second = await call('POST', `/api/drafts/${id}/approve`)
+  assert.equal(second.statusCode, 200, second.body)
+  assert.deepEqual(state.completed, [{ id: 'task-pi-1-duyet', decision: 'approve' }])
+  assert.equal(state.rpc.length, 1)
+  assert.equal(state.ledger.length, 1)
+})
+
+test('a failed publish returns published false and keeps the version row', async (t) => {
+  const { state, call } = await start(t, { failPublish: true })
+  const id = await draftSubmitted(call, state, { kind: 'thu-tuc', ref: 'dv.1', body: SERVICE })
+  const res = await call('POST', `/api/drafts/${id}/approve`)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().published, false)
+  assert.equal(state.versions.length, 1)
+  assert.equal(state.ledger.length, 1)
+  assert.equal(state.drafts[0].status, 'da-duyet')
+  assert.equal(state.completed.length, 1)
+})
+
+test('a draft with no recorded process is not ready to approve', async (t) => {
+  const row = { id: randomUUID(), kind: 'quy-tac', ref: 'dv.1', body: RULES('Thời hạn đăng ký khai sinh là 60 ngày'), effective_from: null, status: 'cho-duyet', drafted_by: 'chuyenvien.an', approved_by: null, return_reason: null, process_instance_id: null, updated_at: NOW.toISOString() }
+  const { state, call } = await start(t, { user: LD, drafts: [row] })
+  const res = await call('POST', `/api/drafts/${row.id}/approve`)
+  assert.equal(res.statusCode, 409)
+  assert.match(res.json().message, /chưa sẵn sàng/)
+  assert.deepEqual(state.rpc, [])
+})
+
+test('a process that could not be recorded is cancelled and the draft goes back', async (t) => {
+  const { state, call } = await start(t, { failPidPatch: true })
+  const made = await call('POST', '/api/drafts', { kind: 'quy-tac', ref: 'dv.1', body: RULES('Thời hạn đăng ký khai sinh là 60 ngày') })
+  const res = await call('POST', `/api/drafts/${made.json().id}/submit`)
+  assert.equal(res.statusCode, 500)
+  assert.deepEqual(state.deleted, ['pi-1'])
+  assert.equal(state.drafts[0].status, 'nhap')
 })
 
 test('revising an item replaces the old one', async (t) => {

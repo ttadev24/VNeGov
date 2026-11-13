@@ -44,7 +44,7 @@ test('promote publishes a version whose day has come and leaves future ones', as
       const today = /lte\.([\d-]+)/.exec(path)[1]
       return rows.filter((r) => r.effective_from <= today).sort((x, y) => y.effective_from.localeCompare(x.effective_from))
     }
-    return [{ code: 'a', jsonld: { v: 1 } }, { code: 'b', jsonld: { v: 1 } }]
+    return [{ code: 'a', status: 'xuat-ban', jsonld: { v: 1 } }, { code: 'b', status: 'xuat-ban', jsonld: { v: 1 } }]
   }
   const published = []
   const publishFn = async (svc, jsonld, actor, opts) => { published.push([jsonld, actor, typeof opts.sync]) }
@@ -58,7 +58,7 @@ test('promote publishes a version whose day has come and leaves future ones', as
 test('promotes a due version even if a draft was saved on its effective day', async () => {
   const gw = async (_svc, path) => path.startsWith('/data/service_versions')
     ? [rows[1]]
-    : [{ code: 'a', jsonld: { v: 1 }, draft: { v: 'edit' }, updated_at: '2027-03-01T05:00:00Z' }]
+    : [{ code: 'a', status: 'xuat-ban', jsonld: { v: 1 }, draft: { v: 'edit' }, updated_at: '2027-03-01T05:00:00Z' }]
   const published = []
   const done = await promoteDueVersions({ gw, today: '2027-03-01', publishFn: async (_s, jsonld) => { published.push(jsonld) } })
   assert.deepEqual(done, ['a'])
@@ -66,7 +66,7 @@ test('promotes a due version even if a draft was saved on its effective day', as
 })
 
 test('does not republish when the running jsonld already equals the latest due version', async () => {
-  const gw = async (_svc, path) => path.startsWith('/data/service_versions') ? [rows[1]] : [{ code: 'a', jsonld: { v: 2 } }]
+  const gw = async (_svc, path) => path.startsWith('/data/service_versions') ? [rows[1]] : [{ code: 'a', status: 'xuat-ban', jsonld: { v: 2 } }]
   const published = []
   await promoteDueVersions({ gw, today: '2027-03-10', publishFn: async (...a) => { published.push(a) } })
   assert.deepEqual(published, [])
@@ -75,10 +75,18 @@ test('does not republish when the running jsonld already equals the latest due v
 test('promote logs a failed publish and goes on with the others', async () => {
   const gw = async (_svc, path) => path.startsWith('/data/service_versions')
     ? [{ code: 'a', effective_from: '2027-03-01', jsonld: { v: 2 } }, { code: 'b', effective_from: '2027-03-01', jsonld: { v: 9 } }]
-    : [{ code: 'a', jsonld: { v: 1 } }, { code: 'b', jsonld: { v: 1 } }]
+    : [{ code: 'a', status: 'xuat-ban', jsonld: { v: 1 } }, { code: 'b', status: 'xuat-ban', jsonld: { v: 1 } }]
   const errors = []
   const publishFn = async (_s, jsonld) => { if (jsonld.v === 2) throw new Error('invalid') }
   const done = await promoteDueVersions({ gw, today: '2027-03-01', publishFn, log: { error: (...a) => errors.push(a) } })
   assert.deepEqual(done, ['b'])
   assert.equal(errors.length, 1)
+})
+
+test('a due version of a draft-status service is published', async () => {
+  const gw = async (_svc, path) => path.startsWith('/data/service_versions') ? [rows[1]] : [{ code: 'a', status: 'nhap', jsonld: { v: 2 } }]
+  const published = []
+  const done = await promoteDueVersions({ gw, today: '2027-03-10', publishFn: async (_s, jsonld) => { published.push(jsonld) } })
+  assert.deepEqual(done, ['a'])
+  assert.deepEqual(published, [{ v: 2 }])
 })
