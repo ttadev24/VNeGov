@@ -57,7 +57,7 @@ export default async function checklistRoutes(app, { gw, bffToken }) {
   app.get('/public/checklists/:code/qr.svg', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
     const code = checklistCode(req.params.code)
     // PUBLIC_URL is read per call so a deployment can change it without a rebuild.
-    const svg = await QRCode.toString(`${process.env.PUBLIC_URL ?? 'http://localhost:8000'}/phieu?ma=${code}`, { type: 'svg' })
+    const svg = await QRCode.toString(`${(process.env.PUBLIC_URL || 'http://localhost:8000').replace(/\/+$/, '')}/phieu?ma=${code}`, { type: 'svg' })
     reply.header('Content-Type', 'image/svg+xml').header('Cache-Control', 'no-store')
     return svg
   })

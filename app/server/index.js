@@ -229,9 +229,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
   }
   startPackageTicker(app.packageStore, app.packageSources, app.log, { renew })
+  const ttl = Number(process.env.CHECKLIST_TTL_DAYS)
+  const ttlDays = Number.isFinite(ttl) && ttl > 0 ? ttl : 30
   const purge = async () => {
     try {
-      await purgeChecklists({ gw: platform.gw, svc: await platform.bffToken(), ttlDays: Number(process.env.CHECKLIST_TTL_DAYS ?? 30) })
+      await purgeChecklists({ gw: platform.gw, svc: await platform.bffToken(), ttlDays })
     } catch (err) {
       app.log.error({ err }, 'checklist purge failed')
     }

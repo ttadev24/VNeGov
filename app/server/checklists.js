@@ -23,7 +23,7 @@ import { evaluateChecklist } from './rules.js'
 
 const enc = encodeURIComponent
 const SOURCE = /^(anh-\d{1,2}|tai-xuong)$/
-const FACT_ID = /^[a-z0-9-]{1,40}$/
+const DOC_TYPE = /^[a-z0-9-]{1,40}$/
 const MAX_CONFIRMED = 40
 const ATTEMPTS = 3
 
@@ -32,35 +32,43 @@ export function cleanConfirmed(confirmed) {
   if (!Array.isArray(confirmed) || confirmed.length > MAX_CONFIRMED) throw new HttpError(400, 'Danh sách giấy tờ đã có không hợp lệ')
   return confirmed.filter((c) => {
     const keys = c && typeof c === 'object' ? Object.keys(c) : []
-    return keys.length === 2 && keys.includes('docType') && keys.includes('source') && typeof c.docType === 'string' && FACT_ID.test(c.docType) && typeof c.source === 'string' && SOURCE.test(c.source)
+    return keys.length === 2 && keys.includes('docType') && keys.includes('source') && typeof c.docType === 'string' && DOC_TYPE.test(c.docType) && typeof c.source === 'string' && SOURCE.test(c.source)
   })
 }
 
-// Answers are fixed choices (short ids or true/false), so free text cannot be stored through them.
-export function cleanFacts(facts) {
-  if (!facts || typeof facts !== 'object' || Array.isArray(facts) || Object.keys(facts).length > 40) throw new HttpError(400, 'Câu trả lời không hợp lệ')
-  for (const [id, value] of Object.entries(facts)) {
-    const ok = FACT_ID.test(id) && (typeof value === 'boolean' || (typeof value === 'string' && FACT_ID.test(value)))
-    if (!ok) throw new HttpError(400, 'Câu trả lời không hợp lệ')
+// Answers are kept only if the procedure's rule set declares the fact and the value is one of its options, so an
+// ID number or a name sent as an "answer" is dropped, never stored.
+export function cleanFacts(facts, ruleSet) {
+  if (!facts || typeof facts !== 'object' || Array.isArray(facts)) throw new HttpError(400, 'Câu trả lời không hợp lệ')
+  const kept = {}
+  for (const fact of ruleSet?.facts ?? []) {
+    if (!Object.hasOwn(facts, fact.id)) continue
+    if ((fact.options ?? []).some((o) => o.value === facts[fact.id])) kept[fact.id] = facts[fact.id]
   }
-  return facts
+  return kept
 }
 
-async function compute({ gw, svc, serviceCode, wardCode, facts, confirmed }) {
+async function load({ gw, svc, serviceCode }) {
   const [service] = await gw(svc, `/data/services?code=eq.${enc(serviceCode)}&status=eq.xuat-ban&select=jsonld`)
   if (!service) throw new HttpError(404, 'Không tìm thấy thủ tục')
   const [rules] = await gw(svc, `/data/service_rules?service_code=eq.${enc(serviceCode)}&select=body`)
+  return { service: service.jsonld, ruleSet: rules?.body }
+}
+
+async function compute({ gw, svc, serviceCode, wardCode, facts, confirmed, loaded }) {
+  const { service, ruleSet } = loaded ?? await load({ gw, svc, serviceCode })
   const [area] = wardCode ? await gw(svc, `/data/areas?code=eq.${enc(wardCode)}&select=name`) : []
-  return evaluateChecklist({ service: service.jsonld, ruleSet: rules?.body, facts, confirmed, ward: area?.name })
+  return evaluateChecklist({ service, ruleSet, facts, confirmed, ward: area?.name })
 }
 
 // A duplicate key comes back from the platform as a 409, which gw reports in the error detail.
 const isDuplicate = (err) => /-> 409 /.test(err?.detail ?? '')
 
 export async function createChecklist({ gw, svc, serviceCode, wardCode, facts, confirmed }) {
-  const cleanedFacts = cleanFacts(facts)
   const cleanedConfirmed = cleanConfirmed(confirmed ?? [])
-  const checklist = await compute({ gw, svc, serviceCode, wardCode, facts: cleanedFacts, confirmed: cleanedConfirmed })
+  const loaded = await load({ gw, svc, serviceCode })
+  const cleanedFacts = cleanFacts(facts, loaded.ruleSet)
+  const checklist = await compute({ gw, svc, serviceCode, wardCode, facts: cleanedFacts, confirmed: cleanedConfirmed, loaded })
   const row = { service_code: serviceCode, ward_code: wardCode ?? null, facts: cleanedFacts, confirmed: cleanedConfirmed }
   for (let attempt = 1; ; attempt++) {
     const code = newCode('PCB', [4, 2])

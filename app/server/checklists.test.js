@@ -72,10 +72,22 @@ test('stored row has no personal values', async () => {
   assert.ok(!JSON.stringify(row).includes('123456'))
 })
 
-test('free text answers are refused', async () => {
+test('unknown fact keys are dropped', async () => {
   const { gw, db } = fakeGw()
-  await assert.rejects(createChecklist({ gw, svc: 't', serviceCode: '1.004873', facts: { 'ho-ten': 'Nguyen Van A' }, confirmed: [] }), { status: 400 })
-  assert.equal(db.checklists.length, 0)
+  await createChecklist({ gw, svc: 't', serviceCode: '1.004873', facts: { ...divorced, 'so-cccd': 'nguyen-van-a' }, confirmed: [] })
+  assert.deepEqual(db.checklists[0].facts, divorced)
+})
+
+test('values outside the fact options are dropped', async () => {
+  const { gw, db } = fakeGw()
+  await createChecklist({ gw, svc: 't', serviceCode: '1.004873', facts: { 'tinh-trang-truoc': '012345678901', 'cap-lai': true, 'uy-quyen': 'tu-nop' }, confirmed: [] })
+  assert.deepEqual(db.checklists[0].facts, { 'uy-quyen': 'tu-nop' })
+})
+
+test('a procedure without a rule set stores no facts', async () => {
+  const { gw, db } = fakeGw({ rules: null })
+  await createChecklist({ gw, svc: 't', serviceCode: '1.004873', facts: divorced, confirmed: [] })
+  assert.deepEqual(db.checklists[0].facts, {})
 })
 
 test('a duplicate code is retried up to 3 times', async () => {
