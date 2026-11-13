@@ -36,9 +36,17 @@ test('a question asked on the home page lands on Hỏi đáp; without basis it g
   await expect(page).toHaveURL(/\/hoi-dap$/) // ?hoi= is dropped once read, so a reload does not ask again
   await expect(chat(page).getByText(OUT_OF_SCOPE, { exact: true })).toBeVisible()
 
+  // Without basis the assistant either says so or, when the model asks back (hoi_lai), offers its options; both cards carry
+  // Hỏi cán bộ. An answer card is a wrong outcome: it is in the race only so the test fails at once rather than at the timeout.
   const reply = lastReply(page)
-  await expect(reply.getByText('Chưa có câu trả lời chắc chắn')).toBeVisible({ timeout: LLM_MS })
-  await reply.getByRole('button', { name: 'Hỏi cán bộ' }).click()
+  const noBasis = reply.getByText('Chưa có câu trả lời chắc chắn')
+  const askBack = reply.getByRole('group')
+  const answer = reply.locator('.answer-card')
+  await expect(noBasis.or(askBack).or(answer)).toBeVisible({ timeout: LLM_MS })
+  await expect(answer, 'a question without basis gets no answer card').toHaveCount(0)
+  const branch = (await noBasis.isVisible()) ? 'no-basis' : 'ask-back'
+  test.info().annotations.push({ type: 'outcome', description: branch === 'no-basis' ? 'no basis, then Hỏi cán bộ' : `the model asked back (${await askBack.getAttribute('aria-label')}), then Hỏi cán bộ` })
+  await reply.getByRole('button', { name: 'Hỏi cán bộ', exact: true }).click()
   await expect(reply.getByText('Đã gửi cho Sở', { exact: true })).toBeVisible()
   const code = (await reply.locator('code').textContent()).trim()
   expect(code).toMatch(/^HD-[A-Z0-9]{4}-[A-Z0-9]{4}$/)
