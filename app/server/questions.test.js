@@ -25,7 +25,7 @@ import { submitQuestion, publicView, citizenReply, cleanContext, dueDays } from 
 const NOW = new Date('2026-11-13T02:00:00Z')
 
 // A tiny in-memory stand-in for the platform: only the calls these functions make.
-function platform({ flowable = 'ok', rows = [], messages = [] } = {}) {
+function platform({ flowable = 'ok', rows = [], messages = [], failPatch = false } = {}) {
   const state = { rows, messages, calls: [] }
   const gw = async (_t, path, { method = 'GET', body } = {}) => {
     state.calls.push({ method, path, body })
@@ -41,17 +41,27 @@ function platform({ flowable = 'ok', rows = [], messages = [] } = {}) {
     if (path.startsWith('/data/questions?code=eq.')) return state.rows.filter((r) => r.code === decodeURIComponent(path.split('code=eq.')[1].split('&')[0]))
     if (path.startsWith('/data/questions?id=eq.') && method === 'GET') return state.rows.filter((r) => r.id === path.split('id=eq.')[1].split('&')[0])
     if (path.startsWith('/data/questions?id=eq.') && method === 'PATCH') {
+      if (failPatch) throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'PATCH -> 500' })
       const row = state.rows.find((r) => r.id === path.split('id=eq.')[1].split('&')[0])
       if (path.includes('status=eq.cho-dan') && row.status !== 'cho-dan') return []
       Object.assign(row, body)
       return [row]
     }
+    if (path.startsWith('/workflow/runtime/process-instances/') && method === 'DELETE') return null
     if (path.startsWith('/data/questions?id=eq.') && method === 'DELETE') { state.rows = state.rows.filter((r) => r.id !== path.split('id=eq.')[1]); return null }
     if (path.startsWith('/data/question_messages?') && method === 'GET') {
       const list = state.messages.filter((m) => m.question_id === path.split('question_id=eq.')[1].split('&')[0])
       return path.includes('sender=eq.so') ? list.filter((m) => m.sender === 'so').slice(-1) : list
     }
-    if (path === '/data/question_messages' && method === 'POST') { state.messages.push(body); return [body] }
+    if (path === '/data/question_messages' && method === 'POST') {
+      const saved = { id: state.messages.length + 100, ...body }
+      state.messages.push(saved)
+      return [saved]
+    }
+    if (path.startsWith('/data/question_messages?id=eq.') && method === 'DELETE') {
+      state.messages = state.messages.filter((m) => String(m.id) !== path.split('id=eq.')[1])
+      return null
+    }
     throw new Error(`unexpected ${method} ${path}`)
   }
   return { gw, state }
@@ -152,7 +162,7 @@ test('reply extends the due time by the waiting time', async () => {
   const row = state.rows[0]
   assert.equal(row.status, 'dang-soan')
   assert.equal(row.due_at, '2026-11-15T06:30:00.000Z') // 4.5 hours waited
-  assert.deepEqual(state.messages.at(-1), { question_id: 'q-1', sender: 'dan', body: 'Toà án Pháp, đã ghi chú.', at: '2026-11-13T09:30:00.000Z' })
+  assert.deepEqual(state.messages.at(-1), { id: 101, question_id: 'q-1', sender: 'dan', body: 'Toà án Pháp, đã ghi chú.', at: '2026-11-13T09:30:00.000Z' })
 })
 
 test('reply refuses an empty or oversized text', async () => {
@@ -160,4 +170,35 @@ test('reply refuses an empty or oversized text', async () => {
   for (const text of ['', '   ', 'x'.repeat(1001), 5]) {
     await assert.rejects(citizenReply({ gw, token: 't', code: question.code, text, now: () => NOW }), (e) => e.status === 400)
   }
+})
+
+test('submit stops the started process and removes the row when linking it fails', async () => {
+  const { gw, state } = platform({ failPatch: true })
+  await assert.rejects(submitQuestion({ gw, token: 't', question: 'Một câu hỏi hợp lệ', context: {}, now: () => NOW }), (e) => e.status === 503)
+  assert.ok(state.calls.some((c) => c.method === 'DELETE' && c.path === '/workflow/runtime/process-instances/pi-1'))
+  assert.ok(state.calls.some((c) => c.method === 'DELETE' && c.path.startsWith('/data/questions?id=eq.')))
+})
+
+test('submit still removes the row when stopping the process also fails', async () => {
+  const { gw: inner, state } = platform({ failPatch: true })
+  const gw = (t, path, o = {}) => (path.startsWith('/workflow/runtime/process-instances/') && o.method === 'DELETE' ? Promise.reject(new Error('flowable down')) : inner(t, path, o))
+  const logs = []
+  await assert.rejects(submitQuestion({ gw, token: 't', question: 'Một câu hỏi hợp lệ', context: {}, now: () => NOW, log: { error: (...a) => logs.push(a) } }), (e) => e.status === 503)
+  assert.equal(state.rows.length, 0)
+  assert.ok(logs.length >= 2)
+})
+
+test('reply takes its message back when the status cannot move, so the status never flips without it', async () => {
+  const { gw, state } = platform({ rows: [{ ...question, status: 'cho-dan' }], failPatch: true })
+  await assert.rejects(citizenReply({ gw, token: 't', code: question.code, text: 'Đã ghi chú', now: () => NOW }), (e) => e.status === 502)
+  assert.equal(state.messages.length, 0)
+  assert.equal(state.rows[0].status, 'cho-dan')
+})
+
+test('reply that loses the race keeps no message', async () => {
+  const { gw: inner, state } = platform({ rows: [{ ...question, status: 'cho-dan' }] })
+  // Another reply moves the status between the read and the guarded update.
+  const gw = (t, path, o = {}) => { if (o.method === 'PATCH') state.rows[0].status = 'dang-soan'; return inner(t, path, o) }
+  await assert.rejects(citizenReply({ gw, token: 't', code: question.code, text: 'Đã ghi chú', now: () => NOW }), (e) => e.status === 409)
+  assert.equal(state.messages.length, 0)
 })

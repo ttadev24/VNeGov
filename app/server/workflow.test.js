@@ -85,8 +85,11 @@ test('the shipped processes have the keys and candidate groups the app relies on
   assert.match(vong, /<userTask id="duyet"[^>]*candidateGroups="lanh-dao-so"/)
   assert.match(vong, /<userTask id="soan"[^>]*candidateGroups="chuyen-vien-so"/)
   assert.match(vong, /<endEvent id="da-ket-thuc"/)
+  assert.match(vong, /<exclusiveGateway id="gw-phan-loai" default="f-soan"/)
+  assert.match(vong, /<exclusiveGateway id="decision" default="f-tra-lai"/)
   const duyet = files['duyet-ban-thao.bpmn20.xml']
   assert.match(duyet, /<process id="duyet-ban-thao"/)
+  assert.match(duyet, /<exclusiveGateway id="decision" default="f-tra-lai"/)
   assert.match(duyet, /<userTask id="sua"[^>]*candidateGroups="chuyen-vien-so"/)
 })
 

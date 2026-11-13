@@ -69,11 +69,14 @@ export async function submitQuestion({ gw, token, question, context, now = () =>
     }
   }
   // Without a running process nobody would ever see the question, so the row goes and the citizen is asked to try again.
+  let instanceId = null
   try {
-    const pi = await startProcess({ gw, token, key: PROCESS_KEY, businessKey: made.id, variables: { code: made.code, serviceCode: row.context.serviceCode } })
-    await gw(token, `/data/questions?id=eq.${enc(made.id)}`, { method: 'PATCH', body: { process_instance_id: pi.id } })
+    instanceId = (await startProcess({ gw, token, key: PROCESS_KEY, businessKey: made.id, variables: { code: made.code, serviceCode: row.context.serviceCode } })).id
+    await gw(token, `/data/questions?id=eq.${enc(made.id)}`, { method: 'PATCH', body: { process_instance_id: instanceId } })
   } catch (err) {
     log?.error({ err, detail: err.detail }, 'question not started in Flowable')
+    // A process that started but could not be linked to its row would wait for a question nobody can see.
+    if (instanceId) await gw(token, `/workflow/runtime/process-instances/${enc(instanceId)}`, { method: 'DELETE' }).catch((e) => log?.error({ err: e, detail: e.detail }, 'could not remove the process that was not linked'))
     await gw(token, `/data/questions?id=eq.${enc(made.id)}`, { method: 'DELETE' }).catch((e) => log?.error({ err: e, detail: e.detail }, 'could not remove the question that did not start'))
     throw new HttpError(503, NOT_ACCEPTING)
   }
@@ -126,7 +129,7 @@ export async function publicView({ gw, token, code }) {
 }
 
 // The time the question spent waiting for the citizen is not the department's time, so the due date moves by it.
-export async function citizenReply({ gw, token, code, text, now = () => new Date() }) {
+export async function citizenReply({ gw, token, code, text, now = () => new Date(), log }) {
   const body = typeof text === 'string' ? text.trim() : ''
   if (!body || body.length > 1000) throw new HttpError(400, 'Câu trả lời cần từ 1 đến 1000 ký tự')
   const [row] = await gw(token, `/data/questions?code=eq.${enc(code)}&select=id,status,due_at`)
@@ -135,10 +138,21 @@ export async function citizenReply({ gw, token, code, text, now = () => new Date
   const [asked] = await gw(token, `/data/question_messages?question_id=eq.${enc(row.id)}&sender=eq.so&select=at&order=at.desc,id.desc&limit=1`)
   const at = now()
   const waited = asked ? Math.max(0, at.getTime() - new Date(asked.at).getTime()) : 0
-  // The status in the filter makes a second reply that arrives at the same moment change nothing.
-  const changed = await gw(token, `/data/questions?id=eq.${enc(row.id)}&status=eq.cho-dan`, {
-    method: 'PATCH', prefer: 'return=representation', body: { status: 'dang-soan', due_at: new Date(new Date(row.due_at).getTime() + waited).toISOString() },
-  })
-  if (!changed.length) throw new HttpError(409, 'Sở chưa cần bạn trả lời thêm')
-  await gw(token, '/data/question_messages', { method: 'POST', body: { question_id: row.id, sender: 'dan', body, at: at.toISOString() } })
+  // The message goes in first, so the status never moves without it; if the status cannot move, the message is taken back.
+  const [saved] = await gw(token, '/data/question_messages', { method: 'POST', body: { question_id: row.id, sender: 'dan', body, at: at.toISOString() } })
+  const undo = () => gw(token, `/data/question_messages?id=eq.${enc(saved.id)}`, { method: 'DELETE' })
+  let changed
+  try {
+    // The status in the filter makes a second reply that arrives at the same moment change nothing.
+    changed = await gw(token, `/data/questions?id=eq.${enc(row.id)}&status=eq.cho-dan`, {
+      method: 'PATCH', prefer: 'return=representation', body: { status: 'dang-soan', due_at: new Date(new Date(row.due_at).getTime() + waited).toISOString() },
+    })
+  } catch (err) {
+    await undo().catch((e) => log?.error({ err: e, detail: e.detail }, 'could not take back the reply'))
+    throw err
+  }
+  if (!changed.length) {
+    await undo()
+    throw new HttpError(409, 'Sở chưa cần bạn trả lời thêm')
+  }
 }

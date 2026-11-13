@@ -29,7 +29,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     <sequenceFlow id="f1" sourceRef="start" targetRef="phan-loai"/>
     <userTask id="phan-loai" name="Phân loại câu hỏi" flowable:candidateGroups="chuyen-vien-so"/>
     <sequenceFlow id="f2" sourceRef="phan-loai" targetRef="gw-phan-loai"/>
-    <exclusiveGateway id="gw-phan-loai"/>
+    <exclusiveGateway id="gw-phan-loai" default="f-soan"/>
     <sequenceFlow id="f-dinh-kem" sourceRef="gw-phan-loai" targetRef="da-ket-thuc">
       <conditionExpression xsi:type="tFormalExpression">${action == 'attach' || action == 'merge'}</conditionExpression>
     </sequenceFlow>
@@ -40,7 +40,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     <sequenceFlow id="f3" sourceRef="soan" targetRef="duyet"/>
     <userTask id="duyet" name="Lãnh đạo duyệt câu trả lời" flowable:candidateGroups="lanh-dao-so"/>
     <sequenceFlow id="f4" sourceRef="duyet" targetRef="decision"/>
-    <exclusiveGateway id="decision"/>
+    <exclusiveGateway id="decision" default="f-tra-lai"/>
     <sequenceFlow id="f-duyet" sourceRef="decision" targetRef="da-ket-thuc">
       <conditionExpression xsi:type="tFormalExpression">${decision == 'approve'}</conditionExpression>
     </sequenceFlow>

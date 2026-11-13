@@ -59,7 +59,7 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now })
   app.post('/public/questions/:code/reply', { bodyLimit: 4096, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
     const code = questionCode(req.params.code)
     const svc = await bffToken()
-    await citizenReply({ gw, token: svc, code, text: req.body?.text, now })
+    await citizenReply({ gw, token: svc, code, text: req.body?.text, now, log: req.log })
     reply.header('Cache-Control', 'no-store')
     return publicView({ gw, token: svc, code })
   })

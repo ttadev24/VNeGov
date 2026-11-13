@@ -29,7 +29,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     <sequenceFlow id="f1" sourceRef="start" targetRef="duyet"/>
     <userTask id="duyet" name="Lãnh đạo duyệt bản thảo" flowable:candidateGroups="lanh-dao-so"/>
     <sequenceFlow id="f2" sourceRef="duyet" targetRef="decision"/>
-    <exclusiveGateway id="decision"/>
+    <exclusiveGateway id="decision" default="f-tra-lai"/>
     <sequenceFlow id="f-duyet" sourceRef="decision" targetRef="xong">
       <conditionExpression xsi:type="tFormalExpression">${decision == 'approve'}</conditionExpression>
     </sequenceFlow>
