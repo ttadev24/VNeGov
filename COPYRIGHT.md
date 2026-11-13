@@ -55,7 +55,7 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 | Gipformer 1.5 (68M, int8) | commit `dd9227d` | MIT | Vietnamese speech recognition model (ADR 0016); the four files are checked by `sha256` in `voice/asr/pins/gipformer.sha256` | https://huggingface.co/g-group-ai-lab/gipformer1.5-68M-rnnt |
 | NumPy | 2.3.5 (`asr`), 2.5.4 (`tts`) | BSD-3-Clause | Array library the `asr` service passes audio to sherpa-onnx with, and the `tts` service builds speech with; wheels pinned by hash | https://github.com/numpy/numpy |
 | sherpa-onnx | 2.0.1 (with sherpa-onnx-core 2.0.1) | Apache-2.0 | Runs the Zipformer transducer on CPU inside the `asr` service; wheels pinned by hash in `voice/asr/requirements.txt` | https://github.com/k2-fsa/sherpa-onnx |
-| Python | 3.12.14 (`python:3.12.14-slim-bookworm`) | PSF-2.0 | Base image of the `asr`, `tts` and `mcp` services (a Debian 12 slim image, whose packages carry DFSG-free licenses) | https://hub.docker.com/_/python |
+| Python | 3.12.14 (`python:3.12.14-slim-bookworm`) | PSF-2.0 | Base image of the `asr`, `tts`, `ocr` and `mcp` services (a Debian 12 slim image, whose packages carry DFSG-free licenses) | https://hub.docker.com/_/python |
 | VieNeu-TTS v3 Turbo | commit `61b85e3` | Apache-2.0 | Vietnamese text-to-speech model (48 kHz, ONNX fp32, `onnx_update/`); seven files checked by `sha256` in `voice/tts/pins/models.sha256` | https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo |
 | VieNeu-TTS v3 Nano | commit `aba295e` | Apache-2.0 | Lighter fallback voice model (24 kHz, `TTS_MODEL=nano`); six files checked by `sha256` | https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Nano |
 | MOSS-Audio-Tokenizer-Nano-ONNX | commit `ceff0d0` | Apache-2.0 | Audio codec decoder the Turbo model needs (decode files only); four files checked by `sha256`. The license is the one in the model card metadata, the repository has no LICENSE file | https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX |
@@ -83,6 +83,20 @@ Runs only when `compose.mcp.yml` is in `COMPOSE_FILE`. Python packages are pinne
 | email-validator | 2.3.0 | Unlicense | Email address validation; pulled in by fastmcp through the `email` extra of pydantic | https://github.com/JoshData/python-email-validator |
 | Other transitive packages | see `mcp/LICENSES-DEPENDENCIES.md` | MIT, BSD-3-Clause, BSD-2-Clause, Apache-2.0, ISC, MIT-0, PSF-2.0 | 54 further packages pulled in by fastmcp (pydantic, starlette, uvicorn, authlib, cryptography and others) | https://github.com/ttadev24/VNeGov/blob/main/mcp/LICENSES-DEPENDENCIES.md |
 | pytest (with pluggy, iniconfig) | 9.2.0 (1.7.0, 2.3.1) | MIT | Runs the `mcp` tests in the build stage of `mcp/Dockerfile`; not in the final image | https://github.com/pytest-dev/pytest |
+
+## OCR service (`ocr/`)
+
+Reads lines of text with boxes from images and PDFs. Python packages are pinned with `sha256` hashes in `ocr/requirements.txt` (every wheel pip may pick on linux amd64 and arm64); the two Debian packages are pinned by version in `ocr/Dockerfile`. Licenses were read from the package metadata on PyPI (`License-Expression`, `License` or classifiers), the Debian `copyright` files and the license files inside the wheels, not from memory.
+
+| Name | Version | License | Description | Url |
+|---|---|---|---|---|
+| pypdfium2 | 5.15.2 | BSD-3-Clause, Apache-2.0 (PDFium and its dependencies, per the wheel) | Reads the text layer and boxes of PDF pages and renders scanned pages at 200 dpi | https://github.com/pypdfium2-team/pypdfium2 |
+| pytesseract | 0.3.13 | Apache-2.0 | Python wrapper that calls the Tesseract program | https://github.com/madmaze/pytesseract |
+| tesseract-ocr (Debian) | 5.3.0-2 | Apache-2.0 | Tesseract OCR program, from the Debian 12 (bookworm) repository | https://github.com/tesseract-ocr/tesseract |
+| tesseract-ocr-vie (Debian) | 1:4.1.0-2 | Apache-2.0 | Vietnamese language data (`tessdata_fast`) for Tesseract | https://github.com/tesseract-ocr/tessdata_fast |
+| Pillow | 13.0.0 | MIT-CMU | Opens images, turns them upright by EXIF, passes them to Tesseract | https://github.com/python-pillow/Pillow |
+| packaging | 26.3 | Apache-2.0 OR BSD-2-Clause | Imported by pytesseract | https://github.com/pypa/packaging |
+| Python | 3.12.14 (`python:3.12.14-slim-bookworm`) | PSF-2.0 | Base image of the `ocr` service | https://hub.docker.com/_/python |
 
 ## Application server (Tier 2, runtime npm packages)
 

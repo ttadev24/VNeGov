@@ -31,6 +31,11 @@ import { seed } from './seed.js'
 import { retrieve, syncChunks } from './rag.js'
 import publicRoutes, { createAnswerer } from './routes/public.js'
 import mcpRoutes from './routes/mcp.js'
+import checklistRoutes from './routes/checklists.js'
+import questionRoutes from './routes/questions.js'
+import { deployInBackground } from './workflow.js'
+import formRoutes from './routes/forms.js'
+import { purgeChecklists } from './checklists.js'
 import { createMcpAdmin } from './mcpAccess.js'
 import { createMcpEvents } from './mcpEvents.js'
 import voiceRoutes from './routes/voice.js'
@@ -43,6 +48,7 @@ import { createSigner } from './speechToken.js'
 import idRoutes from './routes/id.js'
 import designerRoutes from './routes/designer.js'
 import readingRoutes from './routes/readings.js'
+import paperRoutes from './routes/papers.js'
 import { vaultFromEnv } from './vault.js'
 import { loadSecrets } from './secrets.js'
 import { createStatus, defaultProbes, offFromEnv } from './status.js'
@@ -51,8 +57,9 @@ import { loadEvidence } from './evidence.js'
 import { readerChat, readerConfig } from './readerLlm.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
-const MAX_UPLOAD = 10 * 1024 * 1024
-const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'text/plain'])
+// The largest raw upload: designer documents and citizens' papers (PAPER_MAX_BYTES, default 10 MiB).
+const MAX_UPLOAD = Math.max(1, Number(process.env.PAPER_MAX_BYTES) || 10 * 1024 * 1024)
+const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain'])
 
 // A speech token holds the words of a sentence, so its URL stays out of the access log.
 export const logRequest = (req) => ({
@@ -108,11 +115,15 @@ export async function buildApp(deps = {}) {
   const answerQuestion = createAnswerer({ gw, bffToken, chat, retrieve: retrieveChunks, signer, log: app.log, now: deps.now })
   const ctx = { evidence, verifyUser, gw, bffToken, putFile, getFile, chat, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
   app.register(publicRoutes, ctx)
+  app.register(checklistRoutes, ctx)
+  app.register(questionRoutes, ctx)
+  app.register(formRoutes, ctx)
   app.register(mcpRoutes, ctx)
   app.register(voiceRoutes, ctx)
   app.register(idRoutes, ctx)
   app.register(designerRoutes, ctx)
   app.register(readingRoutes, ctx)
+  app.register(paperRoutes, ctx)
 
   app.register(fastifyStatic, { root: join(ROOT, 'web/out') })
   // Next.js exports a page beside a folder of the same name, so the static handler alone answers these paths with 404.
@@ -121,7 +132,7 @@ export async function buildApp(deps = {}) {
     const query = req.raw.url.slice(1)
     return new URLSearchParams(query).has('cao-tuoi') ? reply.redirect(`/hoi-dap${query}`, 302) : reply.sendFile('index.html')
   })
-  for (const page of ['hoi-dap', 'thu-tuc', 'thiet-ke', 'do-thi', 'truy-cap-mcp', 'nguon']) app.get(`/${page}`, (_req, reply) => reply.sendFile(`${page}.html`))
+  for (const page of ['hoi-dap', 'thu-tuc', 'thiet-ke', 'do-thi', 'truy-cap-mcp', 'nguon', 'theo-doi']) app.get(`/${page}`, (_req, reply) => reply.sendFile(`${page}.html`))
   return app
 }
 
@@ -133,7 +144,7 @@ async function waitForPlatform(app) {
       platform.setCredentials(secrets)
       app.mcpAdmin = secrets.guestClientSecret ? createMcpAdmin({ secret: secrets.guestClientSecret }) : null
       await platform.ensureBucket()
-      app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken() }), 'knowledge base seeded')
+      app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken(), putFile: platform.putFile }), 'knowledge base seeded')
       return
     } catch (e) {
       if (attempt >= 60) throw e
@@ -165,5 +176,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const app = await buildApp()
   await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
   await waitForPlatform(app)
+  // Not awaited: public pages work while Flowable is down, and the deployment is tried again every 30 seconds.
+  deployInBackground({ gw: platform.gw, bffToken: platform.bffToken, log: app.log })
   warmSpeech(app)
+  const ttl = Number(process.env.CHECKLIST_TTL_DAYS)
+  const ttlDays = Number.isFinite(ttl) && ttl > 0 ? ttl : 30
+  const purge = async () => {
+    try {
+      await purgeChecklists({ gw: platform.gw, svc: await platform.bffToken(), ttlDays })
+    } catch (err) {
+      app.log.error({ err }, 'checklist purge failed')
+    }
+  }
+  setInterval(purge, 3_600_000).unref()
 }

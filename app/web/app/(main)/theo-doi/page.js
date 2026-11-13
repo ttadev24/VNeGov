@@ -1,0 +1,219 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+'use client'
+import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
+import { ArrowUp, Check, ListChecks, MagnifyingGlass, PencilSimple, SealCheck } from '@phosphor-icons/react'
+import { publicApi } from '../../../lib/api.js'
+import { startPolling } from '../../../lib/polling.js'
+import { citationHref, fmtDateTime } from '../../../lib/helpers.js'
+import { createPlayer } from '../../../lib/player.js'
+import MicButton from '../../../components/MicButton.js'
+import ReadAloud from '../../../components/ReadAloud.js'
+
+const REFRESH_MS = 30_000
+const MAX_REPLY = 1000
+const STEP_LABEL = { 'da-gui': 'Đã gửi', soan: 'Chuyên viên Sở đang soạn', duyet: 'Lãnh đạo Sở duyệt', 'da-tra-loi': 'Đã trả lời' }
+const STEP_ICON = { 'da-gui': Check, soan: PencilSimple, duyet: SealCheck, 'da-tra-loi': Check }
+
+// The step the question stands at: the first not done, or none once the answer is out.
+const currentStep = (steps) => steps.find((s) => !s.done)?.key ?? null
+
+function Steps({ view }) {
+  const now = currentStep(view.steps)
+  return (
+    <ol className="step-path" aria-label="Tiến độ câu hỏi">
+      {view.steps.map((s, i) => {
+        const Icon = STEP_ICON[s.key]
+        const state = s.done ? 'done' : s.key === now ? 'now' : 'todo'
+        return (
+          <li key={s.key} className="step-path__item" data-state={state} aria-current={state === 'now' ? 'step' : undefined}>
+            <span className="step-path__seal" aria-hidden="true">{s.done || state === 'now' ? <Icon weight="bold" /> : i + 1}</span>
+            <span className="step-path__name">{STEP_LABEL[s.key]}</span>
+            <span className="step-path__state">
+              {s.done && s.at ? fmtDateTime(s.at) : ''}
+              {state === 'now' && s.key === 'soan' && view.dueAt ? `Dự kiến trả lời trước ${fmtDateTime(view.dueAt)}` : ''}
+            </span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+export default function TrackPage() {
+  const [code, setCode] = useState('')
+  const [shown, setShown] = useState(null) // { code, n }: the code being tracked; n makes a second look-up of the same code run again
+  const [view, setView] = useState(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [text, setText] = useState('')
+  const [sending, setSending] = useState(false)
+  const [micNote, setMicNote] = useState('')
+  const [speak, setSpeak] = useState(false)
+  const [reading, setReading] = useState(null)
+  const player = useRef(null)
+  const getPlayer = () => (player.current ??= createPlayer())
+
+  useEffect(() => {
+    publicApi('/voice').then((v) => setSpeak(Boolean(v.speak)), () => setSpeak(false))
+    const ma = new URLSearchParams(location.search).get('ma')
+    if (ma) {
+      setCode(ma)
+      setShown({ code: ma, n: 0 })
+    }
+    return () => { player.current?.close(); player.current = null }
+  }, [])
+
+  // The page refreshes itself while it is open, so a question the department just answered shows without a reload.
+  useEffect(() => {
+    if (!shown) return undefined
+    let first = true
+    return startPolling(async () => {
+      try {
+        const next = await publicApi(`/questions/${encodeURIComponent(shown.code)}`)
+        setView(next)
+        setError('')
+      } catch (e) {
+        // A wrong code is told once; a later refresh that fails keeps what is on the screen.
+        if (first) { setView(null); setError(e.message) }
+        throw e
+      } finally {
+        first = false
+        setLoading(false)
+      }
+    }, REFRESH_MS)
+  }, [shown])
+
+  function lookUp(e) {
+    e.preventDefault()
+    const next = code.trim()
+    if (!next) return
+    setLoading(true)
+    setError('')
+    setView(null)
+    setShown({ code: next, n: Date.now() })
+    history.replaceState(null, '', `${location.pathname}?ma=${encodeURIComponent(next)}`)
+  }
+
+  async function reply(e) {
+    e.preventDefault()
+    const body = text.trim()
+    if (!body || sending) return
+    setSending(true)
+    setError('')
+    try {
+      setView(await publicApi(`/questions/${encodeURIComponent(view.code)}/reply`, { method: 'POST', body: { text: body } }))
+      setText('')
+      setMicNote('')
+    } catch (err) {
+      setError(err.message)
+    }
+    setSending(false)
+  }
+
+  function startReading() {
+    const p = getPlayer()
+    p.unlock()
+    setReading({ state: 'preparing', index: null, notes: {} })
+    p.play(view.answer.speech, {
+      sentence: (i) => setReading((r) => r && { ...r, index: i }),
+      skip: (i, note) => setReading((r) => r && { ...r, notes: { ...r.notes, [i]: note } }),
+      state: (s) => setReading((r) => r && { ...r, state: s }),
+    })
+  }
+
+  const askedMore = view?.status === 'cho-dan' ? [...view.messages].reverse().find((m) => m.from === 'so') : null
+  const answer = view?.answer
+
+  return (
+    <section aria-labelledby="h-track">
+      <div className="hero">
+        <h2 id="h-track">Theo dõi câu hỏi</h2>
+        <p className="lead">Nhập mã bạn nhận khi gửi câu hỏi cho Sở. Không cần đăng nhập.</p>
+      </div>
+
+      {!view && (
+        <form className="ask-form" onSubmit={lookUp}>
+          <label htmlFor="code">Mã theo dõi</label>
+          <div className="ask-line">
+            <input id="code" value={code} maxLength={20} autoComplete="off" autoCapitalize="characters" placeholder="Ví dụ: HD-4F9K-2M7Q" required onChange={(e) => setCode(e.target.value)} />
+            <button type="submit" className="primary" disabled={loading || !code.trim()}><MagnifyingGlass aria-hidden="true" /> Xem tiến độ</button>
+          </div>
+        </form>
+      )}
+      {loading && <p className="status" role="status">Đang tìm câu hỏi…</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+
+      {view && (
+        <div>
+          <div className="bubble bot">
+            <p className="status">Mã theo dõi</p>
+            <p className="answer"><strong>{view.code}</strong></p>
+            <p>{view.question}</p>
+          </div>
+
+          <Steps view={view} />
+
+          {askedMore && (
+            <form className="bubble bot" onSubmit={reply}>
+              <p><strong>Chuyên viên hỏi thêm</strong></p>
+              <p>{askedMore.text}</p>
+              <label htmlFor="reply">Trả lời chuyên viên</label>
+              <div className="ask-line">
+                <input id="reply" value={text} maxLength={MAX_REPLY} autoComplete="off" placeholder="Trả lời chuyên viên…" required onChange={(e) => setText(e.target.value)} />
+                <MicButton disabled={sending} onStatus={setMicNote} onText={(heard) => setText(heard.slice(0, MAX_REPLY))} />
+                <button type="submit" className="primary" disabled={sending || !text.trim()}><ArrowUp aria-hidden="true" /> Gửi</button>
+              </div>
+              {micNote && <p className="mic-note" role="status">{micNote}</p>}
+            </form>
+          )}
+
+          {answer && (
+            <div className="bubble bot" role="region" aria-label="Câu trả lời của Sở">
+              <p><SealCheck weight="fill" aria-hidden="true" /> <strong>Đã được Lãnh đạo Sở duyệt</strong></p>
+              <p className="status">{answer.approverLabel}{answer.approvedAt ? ` · ${fmtDateTime(answer.approvedAt)}` : ''}</p>
+              {speak && answer.speech?.length
+                ? <ReadAloud text={answer.text} speech={answer.speech} reading={reading} onRead={startReading} onPause={() => getPlayer().pause()} onResume={() => getPlayer().resume()} onStop={() => getPlayer().stop()} />
+                : <p className="answer">{answer.text}</p>}
+              {answer.citations.length > 0 && (
+                <ul className="chips" aria-label="Căn cứ">
+                  {answer.citations.map((c) => (
+                    <li key={c.id ?? c.uri}>{citationHref(c.uri) ? <a className="chip" href={citationHref(c.uri)}>{c.label}</a> : <span className="chip">{c.label}</span>}</li>
+                  ))}
+                </ul>
+              )}
+              {answer.serviceCode && (
+                <p><Link className="primary" href={`/phieu?thu-tuc=${encodeURIComponent(answer.serviceCode)}`}><ListChecks aria-hidden="true" /> Tính hồ sơ</Link></p>
+              )}
+              <p className="status">Câu trả lời này đã vào kho tri thức, người sau hỏi sẽ nhận ngay.</p>
+            </div>
+          )}
+
+          {view.messages.length > 0 && !askedMore && (
+            <ul className="chips" aria-label="Trao đổi với Sở">
+              {view.messages.map((m, i) => <li key={i} className="chip">{m.from === 'so' ? 'Sở' : 'Bạn'}: {m.text}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}

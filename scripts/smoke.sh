@@ -116,4 +116,18 @@ else
   echo "ok   voice: skipped, tts is not running"
 fi
 
+# Document reading is optional (compose.no-ocr.yml); when ocr runs it must be healthy and the portal status must list it.
+ocr_status_url=http://localhost:${APP_PORT:-8000}/public/status
+if docker compose --env-file "$ENV_FILE" ps --status running --services | grep -qx ocr; then
+  health() { docker compose --env-file "$ENV_FILE" ps ocr --format '{{.Health}}'; }
+  for _ in $(seq 20); do [ "$(health)" != starting ] && break; sleep 3; done # a fresh ocr container loads its models first
+  check "ocr: document reading is healthy" healthy "$(health)"
+  ocr_state() { curl -s "$ocr_status_url" | jq -r '.services[] | select(.id == "ocr") | .state'; }
+  for _ in $(seq 10); do [ "$(ocr_state)" = up ] && break; sleep 3; done # the status is cached for 30 seconds
+  check "ocr: the portal status shows it up" up "$(ocr_state)"
+else
+  echo "ok   ocr: skipped, ocr is not running"
+  check "ocr: the portal status lists it" 1 "$(curl -s "$ocr_status_url" | jq '[.services[] | select(.id == "ocr")] | length')"
+fi
+
 exit $fail

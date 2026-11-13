@@ -21,12 +21,13 @@ import { HttpError, refuse } from '../forms.js'
 import { designerAny, designerOnly, publish, CODE, JURISDICTIONS, THU_TUC_KEYS, citationStatus } from '../designer.js'
 import { lawInForce } from '../lawTime.js'
 import { parseAsOf } from '../asOf.js'
+import { storeBlank } from '../toKhai.js'
 
 const enc = encodeURIComponent
 
 const SNAPSHOT_KEYS = ['@type', 'identifier', 'name', ...THU_TUC_KEYS]
 
-export default async function designerRoutes(app, { gw, bffToken, sync, snapshots, now = () => new Date() }) {
+export default async function designerRoutes(app, { gw, bffToken, sync, putFile, snapshots, now = () => new Date() }) {
   app.get('/api/designer/services', designerAny, async () => gw(await bffToken(), '/data/services?select=code,name,status,updated_by,updated_at,jsonld,draft&order=code'))
 
   // Legislation picker: articles in force on ?asOf= (today without it) whose law number, article or title contain every word of q (all of them without q).
@@ -97,6 +98,9 @@ export default async function designerRoutes(app, { gw, bffToken, sync, snapshot
     const svc = await bffToken()
     const [row] = CODE.test(req.params.code) ? await gw(svc, `/data/services?code=eq.${enc(req.params.code)}&select=jsonld,draft`) : []
     if (!row) throw new HttpError(404, 'Không tìm thấy thủ tục')
-    return publish(svc, row.draft ?? row.jsonld, req.user.username, { gw, sync })
+    // The service is already live; a template that could not be stored is rendered again at the next publish.
+    const afterPublish = putFile && ((published) => storeBlank({ service: published, putFile })
+      .catch((err) => req.log.warn({ err, code: published.identifier }, 'blank form not stored')))
+    return publish(svc, row.draft ?? row.jsonld, req.user.username, { gw, sync, afterPublish })
   })
 }

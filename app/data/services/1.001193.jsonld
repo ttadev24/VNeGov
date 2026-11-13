@@ -20,22 +20,32 @@
   "documentsRequired": [
     {
       "name": "Tờ khai đăng ký khai sinh theo mẫu",
+      "key": "to-khai",
+      "docType": "to-khai",
       "required": true
     },
     {
       "name": "Một trong các giấy tờ về việc sinh: Giấy chứng sinh; nếu không có Giấy chứng sinh thì văn bản của người làm chứng xác nhận về việc sinh; nếu không có người làm chứng thì giấy cam đoan về việc sinh. Không phải nộp bản giấy nếu đã nộp bản điện tử Giấy chứng sinh hoặc cơ quan đăng ký hộ tịch khai thác được dữ liệu điện tử có ký số của Giấy chứng sinh",
+      "key": "giay-chung-sinh",
+      "docType": null,
       "required": true
     },
     {
       "name": "Giấy tờ tùy thân (xuất trình bản chính hoặc cung cấp số định danh cá nhân): Hộ chiếu, Thẻ căn cước công dân, Thẻ căn cước, Giấy chứng nhận căn cước hoặc giấy tờ khác có dán ảnh và thông tin cá nhân do cơ quan có thẩm quyền cấp, còn giá trị sử dụng",
+      "key": "can-cuoc",
+      "docType": "can-cuoc",
       "required": true
     },
     {
       "name": "Giấy tờ có giá trị chứng minh thông tin về cư trú (Thẻ Căn cước công dân, Giấy xác nhận thông tin về cư trú, Giấy thông báo số định danh cá nhân và thông tin công dân trong Cơ sở dữ liệu quốc gia về dân cư), chỉ khi không khai thác được thông tin cư trú trong Cơ sở dữ liệu quốc gia về dân cư (Nghị định 104/2022/NĐ-CP Điều 14 khoản 3, 4)",
+      "key": "xac-nhan-cu-tru",
+      "docType": "xac-nhan-cu-tru",
       "required": false
     },
     {
       "name": "Văn bản ủy quyền, nếu ủy quyền cho người khác thực hiện; văn bản phải được chứng thực, trừ khi người được ủy quyền là ông, bà, cha, mẹ, con, vợ, chồng, anh, chị, em ruột của người ủy quyền (Thông tư 04/2020/TT-BTP Điều 2 khoản 1)",
+      "key": "van-ban-uy-quyen",
+      "docType": "van-ban-uy-quyen",
       "required": false
     }
   ],

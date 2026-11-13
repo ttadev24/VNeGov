@@ -19,6 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { validateService, publish, RESERVED, hoursOf, citationStatus } from './designer.js'
 import { loadWorkCalendar } from './workHours.js'
 import { buildApp } from './index.js'
@@ -186,13 +187,23 @@ test('publish writes the service without touching Flowable', async () => {
   assert.deepEqual(row.jsonld, service())
 })
 
+test('publish calls afterPublish with the service once it is stored, and not when invalid', async () => {
+  const { calls, gw, sync } = fakePlatform()
+  const seen = []
+  const afterPublish = async (s) => { seen.push([s.identifier, calls.filter((c) => c.startsWith('POST /data/services')).length]) }
+  await publish('svc', service(), 'quantri', { gw, sync, afterPublish })
+  assert.deepEqual(seen, [['9.000001', 1]])
+  await assert.rejects(publish('svc', service({ name: '' }), 'quantri', { gw, sync, afterPublish }))
+  assert.equal(seen.length, 1)
+})
+
 test('publish of an invalid service writes nothing and lists the errors', async () => {
   const { calls, gw, sync } = fakePlatform()
   await assert.rejects(publish('svc', service({ legislation: [] }), 'quantri', { gw, sync }), (e) => e.status === 400 && e.errors.length === 1)
   assert.deepEqual(writes(calls), [])
 })
 
-async function app(t, roles, rows = [], { snapshots, articles, laws, now } = {}) {
+async function app(t, roles, rows = [], { snapshots, articles, laws, now, putFile } = {}) {
   const env = { ...process.env }
   t.after(() => { process.env = env })
   process.env = { ...env, INSTANCE_ID: 'hcm' }
@@ -204,6 +215,7 @@ async function app(t, roles, rows = [], { snapshots, articles, laws, now } = {})
     sync: fake.sync,
     snapshots,
     now,
+    putFile,
   })
   t.after(() => instance.close())
   const call = (method, url, payload) => instance.inject({ method, url, headers: { authorization: 'Bearer x' }, payload })
@@ -256,6 +268,15 @@ test('publish promotes the draft', async (t) => {
   const row = services.get('9.000001')
   assert.deepEqual([row.status, row.name, row.draft, row.updated_by], ['xuat-ban', edit.name, null, 'quantri'])
   assert.deepEqual(row.jsonld, edit)
+})
+
+test('the publish route stores the blank declaration form of the published service', { skip: !existsSync(process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf') }, async (t) => {
+  const stored = []
+  const putFile = async (key, body, type) => { stored.push([key, type, body.length > 0]) }
+  const { call } = await app(t, ['designer'], [{ code: '9.000001', name: 'Thủ tục thử nghiệm', jsonld: service(), status: 'nhap', draft: null }], { putFile })
+  const res = await call('POST', '/api/designer/services/9.000001/publish')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(stored, [['mau/9.000001.pdf', 'application/pdf', true]])
 })
 
 test('the legislation picker searches articles in force by law number, article and title', async (t) => {

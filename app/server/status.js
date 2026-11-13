@@ -30,17 +30,19 @@ export const SERVICES = [
   { id: 'assistant', name: 'Trợ lý AI' },
   { id: 'asr', name: 'Nhận giọng nói' },
   { id: 'tts', name: 'Đọc to' },
+  { id: 'ocr', name: 'Đọc giấy tờ' },
   { id: 'mcp', name: 'Cổng MCP cho AI ngoài' },
 ]
 
 /** compose.mcp.yml turns the MCP plug-in on; anything but the exact string "true" leaves it off. */
 export const mcpOn = (env = process.env) => env.MCP_ENABLED === 'true'
 
-/** The optional services this instance runs without, set by compose.no-llm.yml and compose.no-voice.yml. */
+/** The optional services this instance runs without, set by compose.no-llm.yml, compose.no-voice.yml and compose.no-ocr.yml. */
 export function offFromEnv(env = process.env) {
   const off = new Set()
   if (env.LLM_ENABLED === 'false') off.add('assistant')
   if (env.VOICE_ENABLED === 'false') ['asr', 'tts'].forEach((id) => off.add(id))
+  if (env.OCR_ENABLED === 'false') off.add('ocr')
   if (!mcpOn(env)) off.add('mcp')
   return off
 }
@@ -60,6 +62,7 @@ export function defaultProbes({ gw, bffToken, asr, tts, fetch = globalThis.fetch
     assistant: () => answers(`${LLM_URL}/models`),
     asr: () => asr.available(),
     tts: () => tts.available(),
+    ocr: () => answers(`${env.OCR_URL ?? 'http://ocr:8000'}/health`),
     mcp: () => answers(`${env.MCP_URL ?? 'http://mcp:3100'}/healthz`),
   }
 }

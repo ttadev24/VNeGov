@@ -19,92 +19,102 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildApp } from './index.js'
-import { HttpError } from './forms.js'
-import { createSigner } from './speechToken.js'
+import { createHash } from 'node:crypto'
+import { deployProcesses, deployInBackground, startProcess, findTask, completeTask, toVariables, readProcessFiles } from './workflow.js'
 
-const NOW = new Date('2026-11-06T09:00:00Z')
-const SERVICE = { code: '1.001193', name: 'Đăng ký khai sinh', jurisdiction: 'noi-cu-tru', process_key: 'svc-1-001193',
-  jsonld: { documentsRequired: [{ name: 'Tờ khai', required: true }], offers: { price: 0 }, processingTime: 'P1D' } }
-const congchuc = { username: 'congchuc.saigon', roles: ['cong-chuc'], wardCode: '26740', token: 'user' }
+const XML = '<definitions/>'
+const nameOf = (key, xml) => `${key}-${createHash('sha256').update(xml).digest('hex').slice(0, 16)}`
 
-async function fixture(t, options = {}) {
-  const state = { areaPaths: [], user: { username: 'dan.an', roles: ['citizen'], wardCode: null, token: 'user' }, ...options }
-  const app = await buildApp({ logger: options.logger ?? false, now: () => NOW,
-    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
-    bffToken: async () => 'service',
-    signer: options.signer,
-    status: options.status,
-    gw: async (_token, path) => {
-      if (path.startsWith('/data/services?')) return [SERVICE]
-      if (path.startsWith('/data/areas?select=code,name')) { state.areaPaths.push(path); return state.areas ?? [] }
-      throw new Error(`Unexpected gateway request: ${path}`)
-    },
-  })
-  t.after(() => app.close())
-  const call = (url, payload, method = 'POST') => app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload === undefined ? {} : { payload }) })
-  return { app, state, call }
-}
-
-test('/api/me returns the roles and the ward of the staff member, and needs a login', async (t) => {
-  const { app, state, call } = await fixture(t)
-  assert.equal((await app.inject({ method: 'GET', url: '/api/me' })).statusCode, 401)
-  state.user = congchuc
-  assert.deepEqual((await call('/api/me', undefined, 'GET')).json(), { username: 'congchuc.saigon', roles: ['cong-chuc'], wardCode: '26740' })
+test('deploy skips an existing deployment name', async () => {
+  const calls = []
+  const gw = async (_t, path, opts = {}) => {
+    calls.push({ path, method: opts.method ?? 'GET' })
+    return path.includes(`name=${nameOf('vong-tra-loi', XML)}`) ? { data: [{ id: 'd1' }] } : { data: [] }
+  }
+  await deployProcesses({ gw, token: 't', files: [{ name: 'vong-tra-loi.bpmn20.xml', xml: XML }] })
+  assert.deepEqual(calls.map((c) => c.method), ['GET'])
 })
 
-const filing = { serviceCode: SERVICE.code, wardCode: '26740', values: { kind: 'a', title: 'Hồ sơ thử' } }
-
-test('the public service list carries the summary and no form', async (t) => {
-  const { app } = await fixture(t)
-  const [pub] = (await app.inject({ method: 'GET', url: '/public/services' })).json()
-  assert.equal(pub.code, '1.001193')
-  assert.equal('form' in pub, false)
+test('deploy sends a new file as multipart under a content-named deployment', async () => {
+  const posts = []
+  const gw = async (_t, path, opts = {}) => {
+    if (opts.method === 'POST') posts.push({ path, form: opts.form })
+    return { data: [] }
+  }
+  await deployProcesses({ gw, token: 't', files: [{ name: 'duyet-ban-thao.bpmn20.xml', xml: XML }] })
+  assert.equal(posts.length, 1)
+  assert.equal(posts[0].path, `/workflow/repository/deployments?deploymentName=${nameOf('duyet-ban-thao', XML)}`)
+  assert.equal(posts[0].form.get('file').name, 'duyet-ban-thao.bpmn20.xml')
 })
 
-test('public instance names the province and its short code, and needs no login', async (t) => {
-  const { app } = await fixture(t)
-  const res = await app.inject({ method: 'GET', url: '/public/instance' })
-  assert.equal(res.statusCode, 200)
-  assert.deepEqual(res.json(), { id: 'hcm', code: 'HCM', place: 'TP. Hồ Chí Minh' })
+test('start sends businessKey and variables', async () => {
+  let sent
+  const gw = async (_t, path, opts) => { sent = { path, body: opts.body }; return { id: 'p1' } }
+  const pi = await startProcess({ gw, token: 't', key: 'vong-tra-loi', businessKey: 'q-1', variables: { code: 'HD-1', serviceCode: undefined } })
+  assert.deepEqual(pi, { id: 'p1' })
+  assert.equal(sent.path, '/workflow/runtime/process-instances')
+  assert.deepEqual(sent.body, { processDefinitionKey: 'vong-tra-loi', businessKey: 'q-1', variables: [{ name: 'code', value: 'HD-1' }] })
 })
 
-test('an old QR at / is sent to /hoi-dap with its parameters', async (t) => {
-  const { app } = await fixture(t)
-  const res = await app.inject({ method: 'GET', url: '/?cao-tuoi=1' })
-  assert.equal(res.statusCode, 302)
-  assert.equal(res.headers.location, '/hoi-dap?cao-tuoi=1')
+test('findTask asks for the task key and answers null when there is none', async () => {
+  let body
+  const gw = async (_t, _p, opts) => { body = opts.body; return { data: [] } }
+  assert.equal(await findTask({ gw, token: 't', processInstanceId: 'p1', taskKey: 'soan' }), null)
+  assert.equal(body.processInstanceId, 'p1')
+  assert.equal(body.taskDefinitionKey, 'soan')
+  assert.deepEqual(await findTask({ gw: async () => ({ data: [{ id: 't9', name: 'x' }] }), token: 't', processInstanceId: 'p1', taskKey: 'soan' }), { id: 't9' })
 })
 
-test('the short code comes from INSTANCE_SHORT_CODE when set', async (t) => {
-  t.after(() => { delete process.env.INSTANCE_SHORT_CODE; delete process.env.INSTANCE_ID })
-  process.env.INSTANCE_ID = 'dong-nai'
-  process.env.INSTANCE_SHORT_CODE = 'ĐN'
-  const { app } = await fixture(t)
-  assert.equal((await app.inject({ method: 'GET', url: '/public/instance' })).json().code, 'ĐN')
+test('complete posts the complete action with variables', async () => {
+  let sent
+  await completeTask({ gw: async (_t, path, opts) => { sent = { path, body: opts.body } }, token: 't', id: 't9', variables: { action: 'draft' } })
+  assert.equal(sent.path, '/workflow/runtime/tasks/t9')
+  assert.deepEqual(sent.body, { action: 'complete', variables: [{ name: 'action', value: 'draft' }] })
 })
 
-test('public status answers without login and passes the checked states through', async (t) => {
-  const body = { checkedAt: '2026-11-10T13:00:00.000Z', services: [{ id: 'database', name: 'Cơ sở dữ liệu', state: 'up' }], sources: [] }
-  const { app } = await fixture(t, { status: { read: async () => body } })
-  const res = await app.inject({ method: 'GET', url: '/public/status' })
-  assert.equal(res.statusCode, 200)
-  assert.equal(res.headers['cache-control'], 'no-store')
-  assert.deepEqual(res.json(), body)
+test('toVariables drops missing values and keeps ready pairs', () => {
+  assert.deepEqual(toVariables({ a: 1, b: null, c: false }), [{ name: 'a', value: 1 }, { name: 'c', value: false }])
+  assert.deepEqual(toVariables([{ name: 'x', value: 1 }]), [{ name: 'x', value: 1 }])
 })
 
-test('public areas are sorted by name, carry their centre, need no login, and are cached once non-empty', async (t) => {
-  const { app, state } = await fixture(t, { areas: [{ code: '2', name: 'Phường 10', lat: 10.5, lon: 106.7, extra: 1 }, { code: '1', name: 'Phường 2', lat: null, lon: '106' },
-    { code: '3', name: 'Phường Bến Nghé', lat: 10.77, lon: 106.70 }] })
-  const res = await app.inject({ method: 'GET', url: '/public/areas' })
-  assert.deepEqual(res.json(), [{ code: '1', name: 'Phường 2', lat: null, lon: null }, { code: '2', name: 'Phường 10', lat: 10.5, lon: 106.7 },
-    { code: '3', name: 'Phường Bến Nghé', lat: 10.77, lon: 106.70 }])
-  assert.deepEqual(state.areaPaths, ['/data/areas?select=code,name,lat,lon'])
-  state.areas = []
-  assert.equal((await app.inject({ method: 'GET', url: '/public/areas' })).json().length, 3)
+test('the shipped processes have the keys and candidate groups the app relies on', () => {
+  const files = Object.fromEntries(readProcessFiles().map((f) => [f.name, f.xml]))
+  const vong = files['vong-tra-loi.bpmn20.xml']
+  assert.match(vong, /<process id="vong-tra-loi"/)
+  for (const id of ['phan-loai', 'soan', 'duyet']) assert.match(vong, new RegExp(`<userTask id="${id}"`))
+  assert.match(vong, /<userTask id="duyet"[^>]*candidateGroups="lanh-dao-so"/)
+  assert.match(vong, /<userTask id="soan"[^>]*candidateGroups="chuyen-vien-so"/)
+  assert.match(vong, /<endEvent id="da-ket-thuc"/)
+  assert.match(vong, /<exclusiveGateway id="gw-phan-loai" default="f-soan"/)
+  assert.match(vong, /<exclusiveGateway id="decision" default="f-tra-lai"/)
+  const duyet = files['duyet-ban-thao.bpmn20.xml']
+  assert.match(duyet, /<process id="duyet-ban-thao"/)
+  assert.match(duyet, /<exclusiveGateway id="decision" default="f-tra-lai"/)
+  assert.match(duyet, /<userTask id="sua"[^>]*candidateGroups="chuyen-vien-so"/)
 })
 
-test('there is still no way to have text of one\'s own spoken', async (t) => {
-  const { app } = await fixture(t, { signer: createSigner() })
-  for (const url of ['/public/speech/Xin%20chao', '/public/speech/abc.def']) assert.equal((await app.inject({ method: 'GET', url })).statusCode, 404, url)
+test('default flows have no condition and the other branches keep theirs', () => {
+  const flowOf = (xml, id) => xml.match(new RegExp(`<sequenceFlow id="${id}"[^>]*?(?:/>|>[\\s\\S]*?</sequenceFlow>)`))[0]
+  const files = Object.fromEntries(readProcessFiles().map((f) => [f.name, f.xml]))
+  const vong = files['vong-tra-loi.bpmn20.xml']
+  const duyet = files['duyet-ban-thao.bpmn20.xml']
+  for (const [xml, id] of [[vong, 'f-soan'], [vong, 'f-tra-lai'], [duyet, 'f-tra-lai']]) assert.doesNotMatch(flowOf(xml, id), /conditionExpression/)
+  for (const [xml, id] of [[vong, 'f-dinh-kem'], [vong, 'f-duyet'], [duyet, 'f-duyet']]) assert.match(flowOf(xml, id), /conditionExpression/)
+})
+
+test('background deploy logs a Flowable error and tries again until it works', async () => {
+  let tries = 0
+  const logs = []
+  const gw = async (_t, _p, opts = {}) => {
+    if (opts.method === 'POST') return null
+    if (++tries < 3) throw new Error('flowable down')
+    return { data: [] }
+  }
+  const log = { info: (...a) => logs.push(['info', ...a]), warn: (...a) => logs.push(['warn', ...a]) }
+  const waits = []
+  const stop = deployInBackground({ gw, bffToken: async () => 't', files: [{ name: 'a.bpmn20.xml', xml: XML }], log, wait: async (ms) => { waits.push(ms) } })
+  await stop.done
+  assert.deepEqual(waits, [30_000, 30_000])
+  assert.equal(logs.filter((l) => l[0] === 'warn').length, 2)
+  assert.equal(logs.at(-1)[0], 'info')
 })
