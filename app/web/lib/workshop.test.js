@@ -174,6 +174,8 @@ test('a fill whose answer has no fee says so instead of counting one', () => {
   const { offers, ...rest } = lookupOf().service
   assert.equal(lookupSummary(lookupOf({ service: rest })).text, 'Điền từ gói quốc gia 1.000894/quoc-gia@1.0.0, 2 giấy tờ, chưa có lệ phí, 2 căn cứ')
   assert.match(lookupSummary(lookupOf()).text, /, 2 giấy tờ, lệ phí, /)
+  const docs = [{ name: 'Tờ khai', required: true }, { name: 'Không được ủy quyền', required: false, 'x:kind': 'note' }]
+  assert.match(lookupSummary(lookupOf({ service: { ...lookupOf().service, documentsRequired: docs } })).text, /, 1 giấy tờ, lệ phí, /, 'a note is not counted as a paper')
 })
 
 test('fillFromLookup keeps the typed code when the answer carries none', () => {
