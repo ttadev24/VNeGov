@@ -68,6 +68,21 @@ ANSWER = {
     ],
     'ward': {'code': '26734', 'name': 'Phường Bến Thành'}, 'serviceCode': '1.000894',
     'speech': ['ký'], 'debug': {'prompt': 'hệ thống'},
+    'blocks': [
+        {'type': 'facts', 'items': [{'key': 'fee', 'label': 'Lệ phí', 'value': 'Miễn lệ phí', 'cite': 2},
+                                    {'key': 'time', 'label': 'Thời hạn giải quyết', 'value': 'Giải quyết ngay'}]},
+        {'type': 'docs', 'items': [{'name': 'Tờ khai', 'required': True},
+                                   {'name': 'Giấy xác nhận cũ', 'required': False, 'condition': 'nếu xin cấp lại'}]},
+        {'type': 'steps', 'items': [{'title': 'Nộp hồ sơ', 'note': 'tại UBND phường'}, {'title': 'Nhận kết quả'}]},
+        {'type': 'basis', 'items': [
+            {'n': 1, 'id': 'area:26734', 'uri': f'{SITE}/id/area/26734', 'label': 'Phường Bến Thành', 'quote': 'trích riêng'},
+            {'n': 2, 'id': 'service:1.000894', 'uri': f'{SITE}/id/service/1.000894', 'label': 'Thủ tục Đăng ký kết hôn', 'quote': 'trích riêng'}]},
+        {'type': 'actions', 'items': [{'kind': 'checklist'}, {'kind': 'ask-officer'}]},
+    ],
+}
+CLARIFY = {
+    'kind': 'clarify', 'source': 'rule', 'text': 'Trước đây bạn đã từng kết hôn chưa?', 'fact': 'tinh-trang-truoc',
+    'options': [{'value': 'chua', 'label': 'Chưa từng'}, {'value': 'ly-hon', 'label': 'Đã ly hôn'}],
 }
 
 
@@ -189,6 +204,40 @@ async def test_hoi_tro_ly_forwards_no_x_forwarded_for_header(server, fake):
     assert out['trich_dan'][1] == {'nhan': 'Thủ tục Đăng ký kết hôn', 'nguon': f'{SITE}/id/service/1.000894'}
 
 
+async def test_hoi_tro_ly_renders_blocks_as_short_plain_text(server):
+    out = await call(server, 'hoi_tro_ly', {'cau_hoi': 'Đăng ký kết hôn cần gì?'})
+    assert out['blocks'] == [
+        'Lệ phí: Miễn lệ phí [2]\nThời hạn giải quyết: Giải quyết ngay',
+        'Giấy tờ cần nộp:\n- Tờ khai\n- Giấy xác nhận cũ (không bắt buộc) (nếu xin cấp lại)',
+        'Các bước:\n1. Nộp hồ sơ: tại UBND phường\n2. Nhận kết quả',
+        'Căn cứ:\n[1] Phường Bến Thành\n[2] Thủ tục Đăng ký kết hôn',
+    ]
+    text = json.dumps(out, ensure_ascii=False)
+    assert 'speech' not in text and 'trích riêng' not in text and 'ask-officer' not in text
+
+
+async def test_hoi_tro_ly_clarify_is_the_question_with_its_options(server, fake):
+    fake.ask_body = CLARIFY
+    out = await call(server, 'hoi_tro_ly', {'cau_hoi': 'Xác nhận tình trạng hôn nhân cần gì?'})
+    assert out['loai'] == 'clarify'
+    assert out['tra_loi'] == 'Trước đây bạn đã từng kết hôn chưa?\nLựa chọn:\n- Chưa từng\n- Đã ly hôn'
+    assert 'blocks' not in out and 'fact' not in json.dumps(out)
+
+
+async def test_hoi_tro_ly_no_basis_has_text_and_no_blocks(server, fake):
+    fake.ask_body = {'kind': 'no-basis', 'text': 'Tôi chưa có căn cứ để trả lời câu này.', 'asOf': '2026-11-13'}
+    out = await call(server, 'hoi_tro_ly', {'cau_hoi': 'Xây nhà cần giấy phép gì?'})
+    assert out['loai'] == 'no-basis' and out['tra_loi'].startswith('Tôi chưa có căn cứ')
+    assert 'blocks' not in out and out['nguon'] == []
+
+
+async def test_blocks_of_the_wrong_shape_are_skipped(server, fake):
+    fake.ask_body = {**ANSWER, 'blocks': ['rác', {'type': 'facts', 'items': 'rác'}, {'type': 'table', 'rows': [['A', 'B'], 'rác', ['C']]},
+                                          {'type': 'steps', 'items': [{'title': {'x': 1}}]}]}
+    out = await call(server, 'hoi_tro_ly', {'cau_hoi': 'Đăng ký kết hôn cần gì?'})
+    assert out['blocks'] == ['Phường/xã cũ thành phường/xã mới:\nA thành B']
+
+
 async def test_hoi_tro_ly_maps_503_to_busy_tool_error(server, fake):
     fake.ask_status, fake.ask_body = 503, {'message': 'Trợ lý đang bận'}
     async with Client(server) as client:
@@ -269,7 +318,7 @@ ALLOWED = {
                     'nguon_goc', 'nguon'},
     'tra_dieu_luat': {'ten', 'noi_dung', 'so_hieu', 'van_ban', 'so_hieu_van_ban', 'hieu_luc_tu', 'hieu_luc_den',
                       'tinh_trang', 'thay_bang', 'nguon_goc', 'nguon'},
-    'hoi_tro_ly': {'loai', 'tra_loi', 'trich_dan', 'nhan', 'nguon', 'phuong', 'ma', 'ten', 'ma_thu_tuc', 'ngay',
+    'hoi_tro_ly': {'loai', 'tra_loi', 'blocks', 'trich_dan', 'nhan', 'nguon', 'phuong', 'ma', 'ten', 'ma_thu_tuc', 'ngay',
                    'lua_chon', 'quan_huyen'},
 }
 
