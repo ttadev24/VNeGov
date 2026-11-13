@@ -22,8 +22,10 @@ import { LLM_MS, MARRIED_BEFORE, askMarriage, chat, lastReply } from './lib/citi
 import { SERVICE, publicApi } from './lib/stack.mjs'
 
 // Design 2026-11-13-luong-moi, section 6.1 (answers in blocks, asking back) and 6.4 (Hỏi cán bộ). Runs at 1280 and 360 px.
-// No spec of this suite and no step of scripts/e2e.sh gets an answer to this question approved, so it stays without basis.
-const OUT_OF_SCOPE = 'Xin giấy phép xây dựng nhà ở riêng lẻ cần hồ sơ gì?'
+// Out of scope for every procedure, in no case of app/eval/assistant-cases.json, scripts/e2e.sh or scripts/seed-demo.py, and
+// stamped per run: nothing approves an answer to it, so it stays without basis, and the questions it leaves in the queue of the
+// Sở are told apart from an evaluation case.
+const OUT_OF_SCOPE = `Xin giấy chứng nhận vệ sinh an toàn thực phẩm cho quán ăn cần gì? (đợt thử ${Date.now().toString(36)})`
 const WIDE = 1024 // app/web/app/screens/ask.css: the basis takes its own column from this width
 
 test('a question asked on the home page lands on Hỏi đáp; without basis it goes to an officer with a tracking code', async ({ page }) => {
