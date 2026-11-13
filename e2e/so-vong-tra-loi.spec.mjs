@@ -28,7 +28,8 @@ import { authFile, sendQuestion, staffApi } from './lib/stack.mjs'
 // question and never an evaluation case.
 const stamp = Date.now().toString(36)
 const QUESTION = `Xin cấp giấy phép lái xe hạng B lần đầu cần hồ sơ gì? (đợt thử ${stamp})`
-const TITLE = `Hồ sơ cấp giấy phép lái xe hạng B lần đầu (kiểm thử ${stamp})`
+const FAMILY = 'Hồ sơ cấp giấy phép lái xe hạng B lần đầu'
+const TITLE = `${FAMILY} (kiểm thử ${stamp})`
 const REASON = 'Cần nói rõ người dân liên hệ cơ quan nào.'
 const ADDED = ' Người dân liên hệ Sở Xây dựng hoặc cơ sở đào tạo lái xe để được hướng dẫn.'
 // What the Chuyên viên writes when the model found no source: no figure, citing a published procedure and an article in force.
@@ -191,7 +192,14 @@ test('a question goes round the Sở with four eyes and the next citizen is answ
     const cited = await citizen.getByRole('link', { name: 'theo trả lời của Sở Tư pháp' }).evaluateAll((as) => as.map((a) => a.getAttribute('href')))
     test.info().annotations.push({ type: 'knowledge', description: `approved ${knowledgeId}; the second answer cites ${cited.join(', ')}` })
     expect(cited.every((h) => /^\/id\/hoi-dap\/KT-\d+$/.test(h))).toBe(true)
-    expect(cited, 'the item just approved is the one cited').toContain(`/id/hoi-dap/${knowledgeId}`)
+    // A database that already ran this spec holds an earlier item for the same question, differing only by its stamp; retrieval
+    // may rank that one first. Only such an earlier item of this question stands in for the one just approved.
+    if (cited.includes(`/id/hoi-dap/${knowledgeId}`)) return
+    const number = (h) => Number(/KT-(\d+)$/.exec(h)[1])
+    for (const href of cited) {
+      const item = await (await citizen.request.get(href, { headers: { Accept: 'application/ld+json' } })).json()
+      expect(item.name.startsWith(`${FAMILY} (`) && number(href) < number(knowledgeId), `${href} is neither ${knowledgeId} nor an earlier item of this question`).toBe(true)
+    }
   })
 })
 
