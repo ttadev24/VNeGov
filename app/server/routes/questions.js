@@ -26,7 +26,7 @@ import { citedLawSlugs } from '../knowledge.js'
 import { cvOnly, ldOnly, staffAny } from '../roles.js'
 import { listDrafts } from '../drafts.js'
 import {
-  submitQuestion, publicView, citizenReply, createSimilar, loadLawMaps, draftWithAi, saveDraft, approveQuestion,
+  submitQuestion, publicView, citizenReply, createSimilar, loadLawMaps, draftWithAi, saveDraft, approveQuestion, itemCitations,
   staffRow, loadQuestion, claim, moveAndComplete, OPEN, STAFF_COLUMNS, NOT_CHECKED,
 } from '../questions.js'
 
@@ -158,7 +158,7 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
       if (!citedLawSlugs(item).every((slug) => laws.has(slug) && lawInForce(laws.get(slug), today))) throw new HttpError(400, 'Mục tri thức này trích luật đã hết hiệu lực, hãy soạn câu trả lời mới')
       const [source] = await gw(svc, `/data/questions?knowledge_id=eq.${enc(item.id)}&draft=not.is.null&select=draft&limit=1`)
       // The citizen reads the answer from the question's draft, so it is copied from the question that was answered with this item.
-      const draft = source?.draft ?? { title: item.title, text: item.answer, citations: (item.citations ?? []).map((c) => ({ id: c.kind === 'law' ? `article:${c.id}` : `service:${c.id}`, uri: '', label: c.id })) }
+      const draft = source?.draft ?? { title: item.title, text: item.answer, citations: await itemCitations({ gw, token: svc, item, laws }) }
       await run({ status: 'da-tra-loi', knowledge_id: item.id, draft, answered_at: now().toISOString() })
     } else if (action === 'merge') {
       const { into } = req.body

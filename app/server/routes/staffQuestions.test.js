@@ -22,6 +22,7 @@ import assert from 'node:assert/strict'
 import { buildApp } from '../index.js'
 import { HttpError } from '../forms.js'
 import { contentHash } from '../knowledge.js'
+import { citation } from '../assistant.js'
 
 const NO_ROLE = 'Tài khoản không có quyền này'
 const ID = '11111111-1111-4111-8111-111111111111'
@@ -125,6 +126,21 @@ test('classify attach answers at once with the existing item', async (t) => {
   assert.equal(state.rows[0].knowledge_id, 'KT-0007')
   assert.equal(state.rows[0].draft.text, 'Trong 60 ngày.')
   assert.deepEqual(state.completed, [{ id: 'task-phan-loai', variables: [{ name: 'action', value: 'attach' }] }])
+})
+
+// A revised item has a new KT id that no question was answered with, so its citations are built as buildDraft builds them.
+test('attaching an item no question was answered with gives citations with a link and a readable label', async (t) => {
+  const item = { id: 'KT-0009', title: 'Thời hạn khai sinh', answer: 'Trong 60 ngày.', citations: [{ kind: 'law', id: 'luat-ho-tich-2014/dieu-16' }, { kind: 'service', id: '1.001193' }] }
+  const { state, call } = await start(t, { items: [item] })
+  assert.equal((await call('POST', `/api/questions/${ID}/classify`, { action: 'attach', knowledgeId: 'KT-0009' })).statusCode, 200)
+  const law = { source_kind: 'article', source_id: 'luat-ho-tich-2014/dieu-16' }
+  const service = { source_kind: 'service', source_id: '1.001193', text: '' }
+  assert.deepEqual(state.rows[0].draft.citations, [
+    { id: 'article:luat-ho-tich-2014/dieu-16', ...citation(law, { laws: new Map(LAWS.map((l) => [l.slug, l])) }) },
+    { id: 'service:1.001193', ...citation(service, { laws: new Map() }) },
+  ])
+  assert.ok(state.rows[0].draft.citations.every((c) => c.uri.includes('/id/')))
+  assert.notEqual(state.rows[0].draft.citations[0].label, 'luat-ho-tich-2014/dieu-16')
 })
 
 test('classify merge points at the open question and draft takes the question for the drafter', async (t) => {

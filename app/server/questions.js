@@ -364,6 +364,19 @@ export async function draftWithAi({ gw, token, row, chat, retrieve, now = new Da
   return { text, citations, checks }
 }
 
+/**
+ * The draft citations of a stored knowledge item, with uri and label built from the stored source as buildDraft builds them. A
+ * source with no stored chunk still gets its uri; its label then falls back to what citation() makes from the id.
+ */
+export async function itemCitations({ gw, token, item, laws }) {
+  const ids = (item.citations ?? []).map((c) => (c.kind === 'law' ? `article:${c.id}` : `service:${c.id}`))
+  const chunks = await Promise.all(ids.map((id) => storedChunks(gw, token)(id)))
+  return ids.map((id, i) => {
+    const { kind, source } = splitId(id)
+    return { id, ...citation(chunks[i][0] ?? { source_kind: kind, source_id: source, text: '' }, { laws }) }
+  })
+}
+
 const draftCitationIds = (list) => {
   if (!Array.isArray(list) || list.length > MAX_CITATIONS || !list.every((c) => splitId(c?.id))) throw new HttpError(400, 'Danh sách căn cứ không hợp lệ')
   return [...new Set(list.map((c) => c.id))]
