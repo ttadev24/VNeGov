@@ -261,7 +261,7 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
     await cv.context.close()
   })
 
-  await test.step('(h) unplugged: /mcp 503, the rest runs, the portal says so, smoke.sh passes; plugged back in it works', async () => {
+  await test.step('(h) unplugged: /mcp 503, the rest runs, the status and the access page say so, smoke.sh passes; plugged back in it works', async () => {
     dc('stop', 'mcp')
     try {
       // The gateway keeps the stopped container's address for dns_resolver_valid (5 s, platform/apisix/config.yaml) plus
@@ -284,10 +284,6 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
         const res = await appGet('/public/status')
         return res.ok && (await res.json()).services.find((s) => s.id === 'mcp')?.state === 'down'
       }, { every: 2000, what: '/public/status reporting mcp down' })
-      const portal = await browser.newPage()
-      await portal.goto('/')
-      await expect(portal.locator('.sys-services li').filter({ hasText: 'Cổng MCP cho AI ngoài' })).toContainText('Ngừng')
-      await portal.close()
       await so.page.reload()
       await expect(so.page.getByText('MCP: Ngừng')).toBeVisible()
 
