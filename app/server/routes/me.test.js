@@ -19,10 +19,10 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildApp } from './index.js'
-import { HttpError } from './forms.js'
-import { createSigner } from './speechToken.js'
-import { spokenSentences } from './speech.js'
+import { buildApp } from '../index.js'
+import { HttpError } from '../forms.js'
+import { createSigner } from '../speechToken.js'
+import { spokenSentences } from '../speech.js'
 
 const NOW = new Date('2026-11-06T09:00:00Z') // Friday 16:00 in Asia/Ho_Chi_Minh
 const DEF = { id: 'dich-vu:1:1', key: 'dich-vu', name: 'Dịch vụ thử' }
