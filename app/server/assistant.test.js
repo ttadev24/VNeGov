@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { ask, validateCitations, citation, HOI_DAP_LABEL, NO_BASIS } from './assistant.js'
+import { ask, validateCitations, citation, HOI_DAP_LABEL, HOI_LAI_TOOL, NO_BASIS } from './assistant.js'
 import { buildAreaIndex, findAreas } from './areas.js'
 import { HttpError } from './forms.js'
 import { outsideRows } from './routes/public.js'
@@ -617,6 +617,16 @@ test('hoi_lai call becomes clarify with 2 to 4 options', async () => {
     const bad = deps({ reply: hoiLai({ question: 'Hỏi?', options }) })
     assert.equal((await ask({ question: 'khai sinh' }, bad)).kind, 'no-basis')
   }
+})
+
+// The model was told nothing of the limits aiClarify enforces, wrote options of a whole sentence, and the citizen got no-basis.
+test('hoi_lai tells the model the limits it is held to, and anything past them still fails closed', async () => {
+  const { question, options } = HOI_LAI_TOOL.function.parameters.properties
+  assert.equal(question.maxLength, 300)
+  assert.deepEqual([options.minItems, options.maxItems, options.items.maxLength], [2, 4, 80])
+  assert.match(HOI_LAI_TOOL.function.description, /tối đa 80 ký tự/)
+  const long = deps({ reply: hoiLai({ question: 'Hỏi?', options: ['ngắn', 'x'.repeat(81)] }) })
+  assert.equal((await ask({ question: 'khai sinh' }, long)).kind, 'no-basis')
 })
 
 test('failed grounding gives no-basis', async () => {

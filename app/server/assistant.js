@@ -166,14 +166,21 @@ export const ANSWER_TOOL = (ids, serviceCodes) => ({
   },
 })
 
+// aiClarify refuses anything past these, so the model is told them in the schema and in words.
+const CLARIFY_QUESTION_MAX = 300
+const CLARIFY_OPTION_MAX = 80
+
 export const HOI_LAI_TOOL = {
   type: 'function',
   function: {
     name: 'hoi_lai',
-    description: 'Hỏi lại người dân khi câu hỏi chưa đủ rõ để trả lời',
+    description: `Hỏi lại người dân khi câu hỏi chưa đủ rõ để trả lời: một câu hỏi ngắn và 2 đến 4 lựa chọn, mỗi lựa chọn là một cụm từ ngắn, tối đa ${CLARIFY_OPTION_MAX} ký tự, không phải một câu hỏi`,
     parameters: {
       type: 'object',
-      properties: { question: { type: 'string' }, options: { type: 'array', minItems: 2, maxItems: 4, items: { type: 'string' } } },
+      properties: {
+        question: { type: 'string', maxLength: CLARIFY_QUESTION_MAX },
+        options: { type: 'array', minItems: 2, maxItems: 4, items: { type: 'string', maxLength: CLARIFY_OPTION_MAX } },
+      },
       required: ['question', 'options'],
     },
   },
@@ -244,8 +251,8 @@ const ruleClarify = (q, serviceCode) => ({
 function aiClarify(message) {
   const { question, options } = toolArgs(message, 'hoi_lai')
   const labels = Array.isArray(options) ? options.map((o) => (typeof o === 'string' ? o.trim() : '')) : []
-  if (typeof question !== 'string' || !question.trim() || question.length > 300) return null
-  if (labels.length < 2 || labels.length > 4 || labels.some((l) => !l || l.length > 80)) return null
+  if (typeof question !== 'string' || !question.trim() || question.length > CLARIFY_QUESTION_MAX) return null
+  if (labels.length < 2 || labels.length > 4 || labels.some((l) => !l || l.length > CLARIFY_OPTION_MAX)) return null
   return { kind: 'clarify', source: 'ai', text: question.trim(), options: labels.map((label) => ({ value: label, label })) }
 }
 
