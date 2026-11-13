@@ -47,12 +47,19 @@ for _ in $(seq 60); do
   sleep 3
 done
 
+# Tier 1 alone (CI) runs no app, and the checks that need it are skipped.
+app_running=$(docker compose --env-file "$ENV_FILE" ps --status running --services | grep -qx app && echo true || echo false)
+
 # The app deploys its two approval processes (app/processes) a moment after it starts, so these are waited for.
 process_count() { curl -s -H "Authorization: Bearer $svc" "$GW/workflow/repository/process-definitions?key=$1&latest=true" | jq -r '.total // 0'; }
-for key in vong-tra-loi duyet-ban-thao; do
-  for _ in $(seq 40); do [ "$(process_count "$key")" -ge 1 ] && break; sleep 3; done
-  check "workflow: the $key process is deployed" 1 "$(process_count "$key")"
-done
+if [ "$app_running" = true ]; then
+  for key in vong-tra-loi duyet-ban-thao; do
+    for _ in $(seq 40); do [ "$(process_count "$key")" -ge 1 ] && break; sleep 3; done
+    check "workflow: the $key process is deployed" 1 "$(process_count "$key")"
+  done
+else
+  echo "ok   workflow: process checks skipped, the app is not running"
+fi
 
 check "gateway: /data without token is rejected" 401 "$(code "$GW/data/")"
 check "gateway: /workflow without token is rejected" 401 "$(code "$GW/workflow/repository/deployments")"
@@ -101,7 +108,7 @@ check "storage: the app identity cannot create another bucket" 403 "$(s3 -o /dev
 s3 -o /dev/null -X DELETE "$S3/attachments/$object"
 
 # The app gets its secrets from OpenBao, so none of them sits in its container environment.
-if docker compose --env-file "$ENV_FILE" ps --status running --services | grep -qx app; then
+if [ "$app_running" = true ]; then
   app_env=$(docker compose --env-file "$ENV_FILE" exec -T app printenv)
   for name in BFF_CLIENT_SECRET GUEST_CLIENT_SECRET S3_ACCESS_KEY S3_SECRET_KEY; do
     check "secrets: $name is not in the app container" 0 "$(grep -c "^$name=" <<<"$app_env" || true)"
@@ -132,12 +139,16 @@ if docker compose --env-file "$ENV_FILE" ps --status running --services | grep -
   health() { docker compose --env-file "$ENV_FILE" ps ocr --format '{{.Health}}'; }
   for _ in $(seq 20); do [ "$(health)" != starting ] && break; sleep 3; done # a fresh ocr container loads its models first
   check "ocr: document reading is healthy" healthy "$(health)"
-  ocr_state() { curl -s "$ocr_status_url" | jq -r '.services[] | select(.id == "ocr") | .state'; }
-  for _ in $(seq 10); do [ "$(ocr_state)" = up ] && break; sleep 3; done # the status is cached for 30 seconds
-  check "ocr: the portal status shows it up" up "$(ocr_state)"
+  if [ "$app_running" = true ]; then
+    ocr_state() { curl -s "$ocr_status_url" | jq -r '.services[] | select(.id == "ocr") | .state'; }
+    for _ in $(seq 10); do [ "$(ocr_state)" = up ] && break; sleep 3; done # the status is cached for 30 seconds
+    check "ocr: the portal status shows it up" up "$(ocr_state)"
+  fi
 else
   echo "ok   ocr: skipped, ocr is not running"
-  check "ocr: the portal status lists it" 1 "$(curl -s "$ocr_status_url" | jq '[.services[] | select(.id == "ocr")] | length')"
+  if [ "$app_running" = true ]; then
+    check "ocr: the portal status lists it" 1 "$(curl -s "$ocr_status_url" | jq '[.services[] | select(.id == "ocr")] | length')"
+  fi
 fi
 
 exit $fail
