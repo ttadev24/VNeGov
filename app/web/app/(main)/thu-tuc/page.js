@@ -28,6 +28,7 @@ import { serviceTail } from '../../../lib/serviceRow.js'
 import FactsBlock from '../../../components/answer/blocks/FactsBlock.js'
 import DocsBlock from '../../../components/answer/blocks/DocsBlock.js'
 import StepsBlock from '../../../components/answer/blocks/StepsBlock.js'
+import ApprovedRules from './ApprovedRules.js'
 
 // The published record of one procedure, as the open-data address serves it.
 async function readRecord(code) {
@@ -101,6 +102,7 @@ function Detail({ summary, record, onRetry }) {
         {docs.length > 0 && <DocsBlock items={docs} />}
         <OpenData code={summary.code} />
       </div>
+      <ApprovedRules code={summary.code} />
       {ld['x:steps']?.length > 0 && <StepsBlock items={ld['x:steps']} />}
       {laws.length > 0 && (
         <section className="blk" aria-labelledby="h-laws">

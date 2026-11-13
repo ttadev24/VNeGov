@@ -19,25 +19,26 @@
 // ============================================================================
 'use client'
 import { useEffect, useRef } from 'react'
+import { PaperPlaneTilt } from '@phosphor-icons/react'
 import { discardQuestion } from '../../../lib/workshop.js'
 import { CitationWarnings } from './Workshop.js'
 
 /**
  * The confirmation takes the place of the buttons, so a question is answered before anything else is pressed. Its
  * opener disappears with it, so focus is moved by hand both ways; and while an action runs the buttons are only
- * aria-disabled, because a disabled button cannot hold focus and «Xuất bản» keeps it through a publish.
+ * aria-disabled, because a disabled button cannot hold focus and «Trình duyệt» keeps it through a submission.
  */
-export function WorkshopFooter({ asking, setAsking, busy, publishNow, close, back, saveDraft, dirty, reading, lookup, warnings, readOnly }) {
+export function WorkshopFooter({ asking, setAsking, busy, submitNow, effective, setEffective, close, back, saveDraft, dirty, reading, lookup, warnings, readOnly }) {
   const foot = useRef(null)
   const safe = useRef(null)
-  const publishButton = useRef(null)
+  const submitButton = useRef(null)
   const backButton = useRef(null)
   const shown = useRef(null)
   useEffect(() => {
     const was = shown.current
     shown.current = asking
     if (asking) safe.current?.focus()
-    else if (was === 'publish' || was === 'discard') (was === 'publish' ? publishButton : backButton).current?.focus()
+    else if (was === 'submit' || was === 'discard') (was === 'submit' ? submitButton : backButton).current?.focus()
     // A lookup question was opened by «Tra mã», in the code slot. It also closes when the code is changed, and then
     // focus stays where the person is typing: it moves only when it was in the footer or has been dropped.
     else if (was) {
@@ -47,9 +48,9 @@ export function WorkshopFooter({ asking, setAsking, busy, publishNow, close, bac
   }, [asking])
   const idle = (action) => () => { if (!busy) action() }
   const off = busy ? { 'aria-disabled': true } : {}
-  // Each question is named: anything that is not the publish question must never show the «Xuất bản» button.
+  // Each question is named: anything that is not the submit question must never show the «Trình duyệt» button.
   const question = asking === 'discard' ? discardQuestion({ dirty, reading })
-    : asking === 'publish' ? { title: 'Xuất bản thủ tục cho người dân?', note: '', keep: 'Hủy' }
+    : asking === 'submit' ? { title: 'Trình duyệt thủ tục cho Lãnh đạo Sở?', note: '', keep: 'Hủy' }
       : lookup?.question ?? null
   // A lookup question with no answer behind it is no question: the buttons stay, nothing is dereferenced.
   const open = Boolean(asking && question)
@@ -71,14 +72,20 @@ export function WorkshopFooter({ asking, setAsking, busy, publishNow, close, bac
           onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { e.preventDefault(); setAsking(null) } }}>
           <p id="h-confirm">{question.title}</p>
           {question.note && <small id="d-confirm-note">{question.note}</small>}
-          {asking === 'publish' && (
-            <small>Bản này thay bản đang dùng; người dân hỏi theo bản mới ngay.</small>
+          {asking === 'submit' && (
+            <>
+              <small>Bản này chỉ thành bản đang dùng sau khi Lãnh đạo Sở duyệt. Cho tới ngày hiệu lực, người dân vẫn hỏi theo bản đang dùng.</small>
+              <div className="field">
+                <label htmlFor="d-effective">Ngày hiệu lực (để trống là ngày duyệt)</label>
+                <input id="d-effective" type="date" value={effective} onChange={(e) => setEffective(e.target.value)} />
+              </div>
+            </>
           )}
-          {/* A warning only: «Xuất bản» below stays pressable (a law not yet in force is no block, design D17). */}
-          {asking === 'publish' && Array.isArray(warnings) && <CitationWarnings lines={warnings} />}
+          {/* A warning only: «Trình duyệt» below stays pressable (a law not yet in force is no block, design D17). */}
+          {asking === 'submit' && Array.isArray(warnings) && <CitationWarnings lines={warnings} />}
           <div className="choices">
             <button ref={safe} type="button" className="secondary" onClick={() => setAsking(null)}>{question.keep ?? 'Tiếp tục sửa'}</button>
-            {asking === 'publish' && <button type="button" className="primary" {...off} onClick={idle(publishNow)}>Xuất bản</button>}
+            {asking === 'submit' && <button type="button" className="primary" {...off} onClick={idle(submitNow)}>Trình duyệt</button>}
             {asking === 'discard' && <button type="button" className="primary" {...off} onClick={idle(close)}>Bỏ thay đổi</button>}
             {(asking === 'fill' || asking === 'open-existing') && <button type="button" className="primary" {...off} onClick={idle(lookup.go)}>{question.go}</button>}
           </div>
@@ -89,8 +96,8 @@ export function WorkshopFooter({ asking, setAsking, busy, publishNow, close, bac
       {!open && (
         <div className="choices">
           {!readOnly && <button type="button" className="secondary" {...off} onClick={idle(() => saveDraft())}>Lưu nháp</button>}
-          {/* Without it the publish question never opens, so the focus return to publishButton above never runs. */}
-          {!readOnly && <button id="d-publish" ref={publishButton} type="button" className="primary" {...off} onClick={idle(() => setAsking('publish'))}>Xuất bản</button>}
+          {/* Without it the submit question never opens, so the focus return to submitButton above never runs. */}
+          {!readOnly && <button id="d-submit" ref={submitButton} type="button" className="primary" {...off} onClick={idle(() => setAsking('submit'))}><PaperPlaneTilt aria-hidden="true" /> Trình duyệt</button>}
         </div>
       )}
     </div>

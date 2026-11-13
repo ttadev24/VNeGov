@@ -178,7 +178,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .workshop-col .order { flex: 1; width: auto; justify-content: end; }
   }
   @media (min-width: 1024px) {
-    .workshop { grid-template-columns: minmax(16rem, 1fr) minmax(24rem, 1.6fr) minmax(16rem, 1fr); }
+    .workshop { grid-template-columns: minmax(16rem, 1fr) minmax(24rem, 1.6fr); }
     /* The hidden columns would still hold their tracks' minimum widths. */
     .workshop[data-reading], .workshop[data-trying] { grid-template-columns: minmax(0, 1fr); }
     /* Only here: below 1024px the trial run is a fourth tab and the columns stay tab panels. */

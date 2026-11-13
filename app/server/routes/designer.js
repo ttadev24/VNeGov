@@ -19,16 +19,15 @@
 // ============================================================================
 import { HttpError, refuse } from '../forms.js'
 import { staffAny, cvOnly } from '../roles.js'
-import { publish, CODE, JURISDICTIONS, THU_TUC_KEYS, citationStatus } from '../designer.js'
+import { CODE, JURISDICTIONS, THU_TUC_KEYS, citationStatus } from '../designer.js'
 import { lawInForce } from '../lawTime.js'
 import { parseAsOf } from '../asOf.js'
-import { storeBlank } from '../toKhai.js'
 
 const enc = encodeURIComponent
 
 const SNAPSHOT_KEYS = ['@type', 'identifier', 'name', ...THU_TUC_KEYS]
 
-export default async function designerRoutes(app, { gw, bffToken, sync, putFile, snapshots, now = () => new Date() }) {
+export default async function designerRoutes(app, { gw, bffToken, snapshots, now = () => new Date() }) {
   app.get('/api/designer/services', { preHandler: staffAny }, async () => gw(await bffToken(), '/data/services?select=code,name,status,updated_by,updated_at,jsonld,draft&order=code'))
 
   // Legislation picker: articles in force on ?asOf= (today without it) whose law number, article or title contain every word of q (all of them without q).
@@ -75,8 +74,8 @@ export default async function designerRoutes(app, { gw, bffToken, sync, putFile,
     }
   })
 
-  // Saves a draft into `draft`; a published version stays live in `jsonld` until the draft is published.
-  // A code never seen before gets a row with status 'nhap'. ?new=1 refuses an existing code. Full validation happens at publish.
+  // Saves a draft into `draft`; a published version stays live in `jsonld` until a submitted draft is approved.
+  // A code never seen before gets a row with status 'nhap'. ?new=1 refuses an existing code. Full validation happens when the draft is submitted for approval.
   app.put('/api/designer/services/:code', { preHandler: cvOnly }, async (req) => {
     const s = req.body
     const { code } = req.params
@@ -93,15 +92,5 @@ export default async function designerRoutes(app, { gw, bffToken, sync, putFile,
     // shortcut: two designers creating the same new code at once — the second insert fails (502); fine for one designer.
     else await gw(svc, '/data/services', { method: 'POST', body: [{ code, name: s.name, jsonld: s, jurisdiction: s['x:jurisdiction'], status: 'nhap', ...edit }] })
     return { code, saved: true }
-  })
-
-  app.post('/api/designer/services/:code/publish', { preHandler: cvOnly }, async (req) => {
-    const svc = await bffToken()
-    const [row] = CODE.test(req.params.code) ? await gw(svc, `/data/services?code=eq.${enc(req.params.code)}&select=jsonld,draft`) : []
-    if (!row) throw new HttpError(404, 'Không tìm thấy thủ tục')
-    // The service is already live; a template that could not be stored is rendered again at the next publish.
-    const afterPublish = putFile && ((published) => storeBlank({ service: published, putFile })
-      .catch((err) => req.log.warn({ err, code: published.identifier }, 'blank form not stored')))
-    return publish(svc, row.draft ?? row.jsonld, req.user.username, { gw, sync, afterPublish })
   })
 }

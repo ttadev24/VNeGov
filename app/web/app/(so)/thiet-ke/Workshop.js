@@ -24,7 +24,6 @@ import { shownTab, tabAfter } from '../../../lib/workshop.js'
 const COLUMNS = [
   { part: 'ingredients', id: 'nguyen-lieu', label: 'Nguyên liệu', title: 'Nguyên liệu' },
   { part: 'build', id: 'thu-tuc', label: 'Thủ tục', title: 'Thủ tục' },
-  { part: 'preview', id: 'xem-truoc', label: 'Xem trước', title: 'Người dân sẽ thấy' },
 ]
 
 const WIDE = '(min-width: 1024px)'
@@ -34,18 +33,18 @@ function watchWide(change) {
   return () => query.removeEventListener('change', change)
 }
 
-/** True from 1024px, where the three columns show side by side instead of as tabs. */
+/** True from 1024px, where the two columns show side by side instead of as tabs. */
 export function useWide() {
   return useSyncExternalStore(watchWide, () => matchMedia(WIDE).matches, () => false)
 }
 
 /**
- * The three columns stay mounted while a document is read and while another tab is shown: they are only hidden, so the
+ * The two columns stay mounted while a document is read and while another tab is shown: they are only hidden, so the
  * lists keep their drag and drop, the half-typed options box and the open history, and the reader's opener is still
  * there to take focus back. A new procedure starts from its raw material, an existing one from the procedure itself.
  */
-export function Workshop({ isNew, reading, reader, reveal, marked, ingredients, build, preview, footer }) {
-  const parts = { ingredients, build, preview }
+export function Workshop({ isNew, reading, reader, reveal, marked, ingredients, build, footer }) {
+  const parts = { ingredients, build }
   const wide = useWide()
   const tabIds = COLUMNS.map((c) => c.id)
   const [picked, setTab] = useState(() => (isNew ? 'nguyen-lieu' : 'thu-tuc'))
@@ -65,7 +64,7 @@ export function Workshop({ isNew, reading, reader, reveal, marked, ingredients, 
     document.getElementById(focusNext)?.focus()
     setFocusNext(null)
   }, [focusNext])
-  // Narrowing the window hides two columns: the one holding focus stays shown, so focus is not dropped to the page.
+  // Narrowing the window hides one column: the one holding focus stays shown, so focus is not dropped to the page.
   useEffect(() => {
     if (wide) return
     const holder = tabIds.find((id) => document.getElementById(`ws-panel-${id}`)?.contains(document.activeElement))
@@ -130,8 +129,8 @@ export function IngredientsColumn({ codeLabel, codeState, code, form, documents 
 }
 
 // The order DESIGN.md gives the Thủ tục column.
-export function BuildColumn({ warning, general, place, form, legislation }) {
-  return <>{warning}{general}{place}{form}{legislation}</>
+export function BuildColumn({ warning, general, place, form, steps, legislation }) {
+  return <>{warning}{general}{place}{form}{steps}{legislation}</>
 }
 
 /** The sentences of citationWarnings as a list: "!" and words in the warning colour, so the colour is not the only signal. */

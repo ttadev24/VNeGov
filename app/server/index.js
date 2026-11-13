@@ -52,6 +52,7 @@ import { createSigner } from './speechToken.js'
 import idRoutes from './routes/id.js'
 import designerRoutes from './routes/designer.js'
 import readingRoutes from './routes/readings.js'
+import ruleRoutes from './routes/rules.js'
 import paperRoutes from './routes/papers.js'
 import dashboardRoutes from './routes/dashboard.js'
 import { vaultFromEnv } from './vault.js'
@@ -130,6 +131,7 @@ export async function buildApp(deps = {}) {
   app.register(idRoutes, ctx)
   app.register(designerRoutes, ctx)
   app.register(readingRoutes, ctx)
+  app.register(ruleRoutes, ctx)
   app.register(paperRoutes, ctx)
   app.register(dashboardRoutes, ctx)
 

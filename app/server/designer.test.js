@@ -19,7 +19,6 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { validateService, publish, RESERVED, hoursOf, citationStatus } from './designer.js'
 import { loadWorkCalendar } from './workHours.js'
 import { buildApp } from './index.js'
@@ -222,24 +221,20 @@ async function app(t, roles, rows = [], { snapshots, articles, laws, now, putFil
   return { call, ...fake }
 }
 
-test('non-designer gets 403 on publish', async (t) => {
+test('non-designer gets 403 on the workshop routes', async (t) => {
   const { call, calls } = await app(t, ['cong-chuc'], [{ code: '9.000001', jsonld: service(), status: 'nhap' }])
-  assert.equal((await call('POST', '/api/designer/services/9.000001/publish')).statusCode, 403)
   assert.equal((await call('GET', '/api/designer/services')).statusCode, 403)
   assert.equal((await call('PUT', '/api/designer/services/9.000001', service())).statusCode, 403)
   assert.deepEqual(calls, [])
 })
 
-test('a new draft is stored as nhap; an invalid publish answers 400 with errors', async (t) => {
+test('a new draft is stored as nhap and a bad draft is refused with 400', async (t) => {
   const { call, services } = await app(t, ['chuyen-vien-so'])
   assert.equal((await call('PUT', '/api/designer/services/9.000001', service({ identifier: 'khac' }))).statusCode, 400)
   const saved = await call('PUT', '/api/designer/services/9.000001', service({ legislation: [] }))
   assert.equal(saved.statusCode, 200, saved.body)
   assert.equal(services.get('9.000001').status, 'nhap')
   assert.equal((await call('PUT', '/api/designer/services/9.000001?new=1', service())).statusCode, 400)
-  const res = await call('POST', '/api/designer/services/9.000001/publish')
-  assert.equal(res.statusCode, 400)
-  assert.ok(res.json().message && res.json().errors.length === 1)
 })
 
 test('saving a draft keeps the published version live', async (t) => {
@@ -257,26 +252,16 @@ test('saving a draft keeps the published version live', async (t) => {
   assert.deepEqual(listed[0].jsonld, live)
 })
 
-test('publish promotes the draft', async (t) => {
+test('there is no direct publish: a draft only goes live through approval', async (t) => {
   const live = service()
   const { call, services } = await app(t, ['chuyen-vien-so'], [{ code: '9.000001', name: live.name, jsonld: live, status: 'xuat-ban', draft: null }])
-  const edit = service({ name: 'Tên mới đã xuất bản' })
+  const edit = service({ name: 'Tên mới đang soạn' })
   await call('PUT', '/api/designer/services/9.000001', edit)
   const res = await call('POST', '/api/designer/services/9.000001/publish')
-  assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json(), { code: '9.000001' })
+  assert.equal(res.statusCode, 404)
   const row = services.get('9.000001')
-  assert.deepEqual([row.status, row.name, row.draft, row.updated_by], ['xuat-ban', edit.name, null, 'quantri'])
-  assert.deepEqual(row.jsonld, edit)
-})
-
-test('the publish route stores the blank declaration form of the published service', { skip: !existsSync(process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf') }, async (t) => {
-  const stored = []
-  const putFile = async (key, body, type) => { stored.push([key, type, body.length > 0]) }
-  const { call } = await app(t, ['designer'], [{ code: '9.000001', name: 'Thủ tục thử nghiệm', jsonld: service(), status: 'nhap', draft: null }], { putFile })
-  const res = await call('POST', '/api/designer/services/9.000001/publish')
-  assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(stored, [['mau/9.000001.pdf', 'application/pdf', true]])
+  assert.deepEqual([row.status, row.name, row.draft], ['xuat-ban', live.name, edit])
+  assert.deepEqual(row.jsonld, live)
 })
 
 test('the legislation picker searches articles in force by law number, article and title', async (t) => {

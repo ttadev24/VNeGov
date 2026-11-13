@@ -34,6 +34,7 @@ const KINDS = new Set(['form'])
 // The first bytes of each format; the content type alone is only what the browser claims.
 const MAGIC = { pdf: Buffer.from('%PDF-'), docx: Buffer.from('PK\x03\x04', 'latin1') }
 const DOC_KIND = { 'application/pdf': 'pdf', [DOCX]: 'docx' }
+const SOURCE_TYPE = { pdf: 'application/pdf', docx: DOCX }
 const NAME_MAX = 120
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -133,7 +134,7 @@ function fileName(header) {
   return name || 'tai-lieu'
 }
 
-export default async function readingRoutes(app, { gw, bffToken, readerChat, readerConfig: config }) {
+export default async function readingRoutes(app, { gw, bffToken, putFile, getFile, readerChat, readerConfig: config }) {
   // Registered here, not in index.js, so the citizen upload route never takes Word files.
   app.addContentTypeParser(DOCX, { parseAs: 'buffer', bodyLimit: MAX_DOC_BYTES }, (_req, body, done) => done(null, body))
 
@@ -180,6 +181,8 @@ export default async function readingRoutes(app, { gw, bffToken, readerChat, rea
         onReset: () => line({ t: 'reset' }),
       })
       if (gone.signal.aborted) return
+      // Named by its hash, so the same file read twice is stored once. The row below points at it by file_sha256.
+      await putFile(`nguon/${doc.sha256}.${docKind}`, body, SOURCE_TYPE[docKind])
       await gw(await bffToken(), '/data/service_readings', {
         method: 'POST',
         prefer: 'return=minimal',
@@ -223,6 +226,31 @@ export default async function readingRoutes(app, { gw, bffToken, readerChat, rea
     const select = [...LIST_COLUMNS, 'applied_by:applied->0->>by'].join(',')
     const rows = await gw(await bffToken(), `/data/service_readings?${where}&select=${select}&order=created_at.desc&limit=${LIST_MAX}`)
     return rows.map((row) => ({ ...Object.fromEntries(LIST_COLUMNS.map((c) => [c, row[c] ?? null])), applied_by: row.applied_by ?? null }))
+  })
+
+  // The original file of a reading, for the officers to compare with what was read. The extension is not stored, so it is
+  // taken from the file name first and the other kind is tried when the file is not there.
+  app.get('/api/readings/:id/source', {
+    preHandler: staffAny,
+    config: { rateLimit: { max: 30, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
+  }, async (req, reply) => {
+    const { id } = req.params
+    const notFound = new HttpError(404, 'Không tìm thấy tệp gốc')
+    if (!UUID.test(id)) throw notFound
+    const [row] = await gw(await bffToken(), `/data/service_readings?id=eq.${enc(id)}&select=file_name,file_sha256`)
+    if (!row?.file_sha256) throw notFound
+    const named = /\.(pdf|docx)$/i.exec(row.file_name ?? '')?.[1].toLowerCase()
+    for (const kind of [...new Set([named, 'pdf', 'docx'].filter(Boolean))]) {
+      let res
+      try {
+        res = await getFile(`nguon/${row.file_sha256}.${kind}`)
+      } catch (err) {
+        if (err instanceof HttpError && err.status === 404) continue
+        throw err
+      }
+      return reply.header('Content-Type', SOURCE_TYPE[kind]).header('Content-Disposition', `attachment; filename*=UTF-8''${enc(row.file_name ?? `tai-lieu.${kind}`)}`).header('Cache-Control', 'no-store').send(Buffer.from(await res.arrayBuffer()))
+    }
+    throw notFound
   })
 
   app.post('/api/designer/services/:code/readings/:id/apply', {

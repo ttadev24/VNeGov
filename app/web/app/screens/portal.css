@@ -67,4 +67,12 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @media (prefers-reduced-motion: reduce) {
     .ticket { transform: none; }
   }
+
+  /* The approved rules on the procedure page (screen 7): plain words, then the article and its quote. */
+  .rule-public-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .rule-public { display: grid; gap: 8px; padding: 16px; background: var(--surface-2); border-radius: var(--r); }
+  .rule-public p { margin: 0; }
+  .rule-public-then { margin: 0; padding-left: 1.25rem; font-size: 15px; }
+  .rule-public-basis { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 13px; color: var(--ink-3); }
+  .rule-public-basis q { flex: 1 1 16rem; quotes: '«' '»'; }
 }

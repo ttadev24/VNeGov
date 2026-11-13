@@ -66,7 +66,15 @@ export function Order({ what, i, last, move, remove }) {
   )
 }
 
-export function DocumentList({ s, move, remove, patch, add }) {
+// A document keeps its key for good: rules refer to it, so renaming the document must not change it.
+export function newDocument(list) {
+  const taken = list.map((d) => d.key)
+  let n = list.length + 1
+  while (taken.includes(`giay-to-${n}`)) n++
+  return { key: `giay-to-${n}`, name: '', docType: null, required: true }
+}
+
+export function DocumentList({ s, docTypes, move, remove, patch, add }) {
   const list = useSortable(move)
   return (
     <>
@@ -79,6 +87,14 @@ export function DocumentList({ s, move, remove, patch, add }) {
               <div className="field grow">
                 <label htmlFor={`doc-${keyOf(d)}`}>Giấy tờ {i + 1}</label>
                 <input id={`doc-${keyOf(d)}`} value={d.name} maxLength={1000} onChange={(e) => patch(i, { name: e.target.value })} />
+              </div>
+              <div className="field">
+                <label htmlFor={`dt-${keyOf(d)}`}>Loại giấy để nhận ảnh</label>
+                {/* Without a type the paper cannot be ticked off from a photo; the checklist then waits for the citizen. */}
+                <select id={`dt-${keyOf(d)}`} value={d.docType ?? ''} onChange={(e) => patch(i, ({ docType: _, ...rest }) => (e.target.value ? { ...rest, docType: e.target.value } : rest))}>
+                  <option value="">Không gắn loại giấy</option>
+                  {docTypes.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}
+                </select>
               </div>
               <label className="check"><input type="checkbox" checked={d.required} onChange={(e) => patch(i, { required: e.target.checked })} /> Bắt buộc</label>
               <Order what="giấy tờ" i={i} last={s.documentsRequired.length - 1} move={move} remove={remove} />
@@ -139,6 +155,40 @@ export function FieldList({ s, move, remove, patch, add }) {
         ))}
       </ol>
       <button type="button" className="secondary" onClick={add}>Thêm trường</button>
+    </fieldset>
+  )
+}
+
+/** The steps a citizen reads on the procedure page: a title and an optional note each, one to ten of them. */
+export function StepList({ s, move, remove, patch, add }) {
+  const list = useSortable(move)
+  const steps = s['x:steps'] ?? []
+  // An emptied note leaves the key out: the server reads a note as text of 0 to 300 characters, and the page shows none then.
+  const setNote = (i, note) => patch(i, ({ note: _, ...rest }) => (note === '' ? rest : { ...rest, note }))
+  return (
+    <fieldset>
+      <legend>Các bước giải quyết</legend>
+      <p className="comment">Người dân đọc các bước này ở trang thủ tục. Bước nào cũng cần tiêu đề; ghi chú là tuỳ chọn.</p>
+      <ol ref={list} className="reorder">
+        {steps.map((st, i) => (
+          <li key={keyOf(st)}>
+            <span className="drag" aria-hidden="true" title="Kéo để sắp xếp">⠿</span>
+            <div className="grid grow">
+              <div className="field wide">
+                <label htmlFor={`st-${keyOf(st)}`}>Tiêu đề bước {i + 1}</label>
+                <input id={`st-${keyOf(st)}`} value={st.title} maxLength={120} onChange={(e) => patch(i, { title: e.target.value })} />
+              </div>
+              <div className="field wide">
+                <label htmlFor={`sn-${keyOf(st)}`}>Ghi chú bước {i + 1} (không bắt buộc)</label>
+                <input id={`sn-${keyOf(st)}`} value={st.note ?? ''} maxLength={300} onChange={(e) => setNote(i, e.target.value)} />
+              </div>
+            </div>
+            <Order what="bước" i={i} last={steps.length - 1} move={move} remove={remove} />
+          </li>
+        ))}
+      </ol>
+      {steps.length === 0 && <p className="comment">Chưa có bước nào. Cần từ 1 đến 10 bước trước khi trình duyệt.</p>}
+      <button type="button" className="secondary" disabled={steps.length >= 10} onClick={add}>Thêm bước</button>
     </fieldset>
   )
 }

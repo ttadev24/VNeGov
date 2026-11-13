@@ -35,7 +35,6 @@ const STAFF_ROUTES = [
 ]
 const CV_ROUTES = [
   'PUT /api/designer/services/:code',
-  'POST /api/designer/services/:code/publish',
   'POST /api/designer/services/:code/readings',
   'POST /api/designer/services/:code/readings/:id/apply',
 ]

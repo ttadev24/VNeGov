@@ -109,6 +109,7 @@ function fakeGateway(tables, { failPost = false } = {}) {
 // The bearer token is the username; "dan" has no department role, everyone else is a chuyên viên.
 async function setup(t, { chat = fakeChat().chat, config = {}, failPost = false, logger = false } = {}) {
   const tables = { service_readings: [] }
+  const files = new Map()
   const app = await buildApp({
     logger,
     verifyUser: async (header) => {
@@ -118,13 +119,18 @@ async function setup(t, { chat = fakeChat().chat, config = {}, failPost = false,
     },
     bffToken: async () => 'service',
     gw: fakeGateway(tables, { failPost }),
+    putFile: async (key, body, type) => { files.set(key, { body, type }) },
+    getFile: async (key) => {
+      if (!files.has(key)) throw new HttpError(404, 'Không tìm thấy tệp')
+      return new Response(files.get(key).body)
+    },
     readerChat: chat,
     readerConfig: { ...readerConfig({}), ...config },
   })
   t.after(() => app.close())
   const read = ({ user = 'quantri', url = URL_FORM, body = QT5, type = DOCX, headers = {} } = {}) =>
     app.inject({ method: 'POST', url, headers: { authorization: `Bearer ${user}`, 'content-type': type, ...headers }, payload: body })
-  return { app, read, rows: tables.service_readings }
+  return { app, read, rows: tables.service_readings, files }
 }
 
 test('a Word form streams its text first, then each item, then done, and records the reading', async (t) => {
@@ -156,6 +162,34 @@ test('a Word form streams its text first, then each item, then done, and records
   // The row keeps each item as it was last sent.
   const last = new Map(rest.map(({ t: _, ...item }) => [item.key, item]))
   assert.deepEqual(row.items, [...last.values()])
+})
+
+test('source file is stored under its sha256 and downloads for any department user', async (t) => {
+  const { app, read, rows, files } = await setup(t)
+  const res = await read({ headers: { 'x-file-name': encodeURIComponent('Quy trình.docx') } })
+  assert.equal(res.statusCode, 200)
+  const [row] = rows
+  assert.deepEqual([...files.keys()], [`nguon/${row.file_sha256}.docx`])
+  assert.equal(files.get(`nguon/${row.file_sha256}.docx`).type, DOCX)
+  assert.ok(files.get(`nguon/${row.file_sha256}.docx`).body.equals(QT5))
+
+  const get = (user, id = row.id) => app.inject({ method: 'GET', url: `/api/readings/${id}/source`, headers: { authorization: `Bearer ${user}` } })
+  const ok = await get('nguoikhac')
+  assert.equal(ok.statusCode, 200)
+  assert.equal(ok.headers['content-type'], DOCX)
+  assert.match(ok.headers['content-disposition'], /^attachment; filename\*=UTF-8''Quy%20tr%C3%ACnh\.docx$/)
+  assert.ok(ok.rawPayload.equals(QT5))
+  assert.equal((await get('dan')).statusCode, 403)
+  assert.equal((await get('nguoikhac', randomUUID())).statusCode, 404)
+  assert.equal((await get('nguoikhac', 'khong-phai-uuid')).statusCode, 404)
+})
+
+test('a reading whose stored file is gone answers 404 instead of an empty download', async (t) => {
+  const { app, read, rows, files } = await setup(t)
+  await read()
+  files.clear()
+  const res = await app.inject({ method: 'GET', url: `/api/readings/${rows[0].id}/source`, headers: { authorization: 'Bearer quantri' } })
+  assert.equal(res.statusCode, 404)
 })
 
 test('a file name header is optional and never longer than 120 characters', async (t) => {

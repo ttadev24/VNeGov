@@ -19,6 +19,7 @@
 // ============================================================================
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ListChecks, Notebook } from '@phosphor-icons/react'
 import { kc, api, login } from '../../../lib/api.js'
 import { fmtDate, moved, domainOf } from '../../../lib/helpers.js'
 import { mergeApplied, readerHttpMessage } from '../../../lib/reader.js'
@@ -26,15 +27,15 @@ import { useBusy } from '../../../lib/useBusy.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { viewedDay } from '../../../lib/viewDay.js'
 import { blank, citationWarnings, fillFromLookup, focusIsFree, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, withCleanCode, withOptional, withoutLookupQuestion } from '../../../lib/workshop.js'
-import { JURISDICTIONS, DocumentList, FieldList, edited, numberOf } from './FormParts.js'
+import { JURISDICTIONS, DocumentList, FieldList, StepList, edited, newDocument, numberOf } from './FormParts.js'
 import { Applied, FIELDS_CHANGED, Provenance, ReadButton, UNIT, appliedElsewhere, readerFor } from './Reading.js'
 import { BuildColumn, CitationWarnings, IngredientsColumn, Workshop } from './Workshop.js'
-import { PreviewColumn } from './Preview.js'
+import RulesTab from './RulesTab.js'
 import { WorkshopFooter } from './WorkshopFooter.js'
-import { PublishResult } from './PublishResult.js'
 import { workshopAccess } from '../../../lib/roles.js'
+import { todayVN } from '../../../lib/asOf.js'
 
-const STATUS = { 'xuat-ban': 'Đã xuất bản', nhap: 'Bản nháp' }
+const STATUS = { 'xuat-ban': 'Đang dùng', nhap: 'Bản nháp' }
 const LOOKUP_MS = 20000
 
 export default function DesignerPage() {
@@ -43,7 +44,7 @@ export default function DesignerPage() {
   const [isNew, setIsNew] = useState(false)
   const [errors, setErrors] = useState([])
   const [notice, setNotice] = useState('')
-  const [asking, setAsking] = useState(null) // 'publish' | 'discard' | 'open-existing' | 'fill': the in-page confirmation being shown
+  const [asking, setAsking] = useState(null) // 'submit' | 'discard' | 'open-existing' | 'fill': the in-page confirmation being shown
   const [saved, setSaved] = useState('') // the service as last opened or saved, to tell unsaved edits
   const [query, setQuery] = useState('')
   const [found, setFound] = useState([])
@@ -55,12 +56,12 @@ export default function DesignerPage() {
   const [asked, setAsked] = useState(null) // { code, lookup, day }: a lookup's answer waiting on the footer question
   const [lookupError, setLookupError] = useState(null) // { code, message }: shown next to the code, not in the page's error box
   const [reveal, setReveal] = useState(null) // { tab, focus }: a tab to show below 1024px, and what to focus there
-  const [published, setPublished] = useState(null) // the code of the last procedure published, for the procedure on screen
+  const [view, setView] = useState('thong-tin') // 'thong-tin' | 'quy-tac': the tab of the procedure on screen
+  const [effective, setEffective] = useState(() => todayVN()) // the effective day asked in the submit question
+  const [docTypes, setDocTypes] = useState([])
   const lookupCall = useRef(null) // the AbortController of the lookup in flight
   const [openings, setOpenings] = useState(0) // counts procedures opened, so each opening moves focus to its heading
   const [lookingUp, setLookingUp] = useState(null) // { code, call }: the lookup in flight, for the slot's «Đang tra mã…» line
-  const publishedHeading = useRef(null)
-  const opened = useRef(0) // counts procedures opened or left, so a publish answer is shown only where it was asked
   const appliedBox = useRef(null)
   const errorBox = useRef(null)
   const [failures, setFailures] = useState(0)
@@ -108,8 +109,8 @@ export default function DesignerPage() {
   const edit = (row) => run('Đang mở…', async () => {
     setOpenings((n) => n + 1)
     stopLookup()
-    opened.current++
-    setPublished(null)
+    setView('thong-tin')
+    setEffective(todayVN())
     // The workshop mounts again on the next open: a reveal left over would pick its tab and focus.
     setReveal(null)
     setLooked(null)
@@ -152,7 +153,7 @@ export default function DesignerPage() {
 
   const saveDraft = (service = s) => run('Đang lưu…', async () => {
     await save(service)
-    setNotice('Đã lưu bản nháp. Bản đã xuất bản (nếu có) vẫn đang được dùng.')
+    setNotice('Đã lưu bản nháp. Bản đang dùng (nếu có) vẫn không đổi.')
     await refreshRows()
   })
 
@@ -168,24 +169,19 @@ export default function DesignerPage() {
     shownDay.current = viewing
     setFound([])
   }, [viewing])
-  const publishNow = () => run('Đang xuất bản…', async () => {
+  // The procedure goes to the Lãnh đạo Sở as a draft of kind thu-tuc; it reaches the citizens only when they approve it.
+  const submitNow = () => run('Đang trình duyệt…', async () => {
     setAsking(null)
-    // A refusal never leaves an earlier success on screen beside its error.
-    setPublished(null)
-    const turn = opened.current
-    const { identifier: code } = await save()
-    const answer = await api(`/designer/services/${encodeURIComponent(code)}/publish`, { method: 'POST' })
-    setNotice(`Đã xuất bản thủ tục ${code}. Người dân có thể hỏi về thủ tục này ngay.`)
-    // The save and the publish are awaited: the person may have left this procedure meanwhile, and the panel is its own.
-    if (typeof answer?.code === 'string' && turn === opened.current) setPublished(answer.code)
-    setRows(await api('/designer/services'))
+    const body = await save()
+    const code = body.identifier
+    const open = (await Promise.all(['nhap', 'tra-ve', 'cho-duyet'].map((status) => api(`/drafts?status=${status}`)))).flat().find((d) => d.kind === 'thu-tuc' && d.ref === code)
+    if (open?.status === 'cho-duyet') throw new Error(`Thủ tục ${code} đã có một bản đang chờ duyệt. Hãy chờ Lãnh đạo Sở duyệt hoặc trả về.`)
+    const send = { body, effectiveFrom: effective || null }
+    const row = open ? await api(`/drafts/${open.id}`, { method: 'PUT', body: send }) : await api('/drafts', { method: 'POST', body: { kind: 'thu-tuc', ref: code, ...send } })
+    await api(`/drafts/${row.id}/submit`, { method: 'POST' })
+    setNotice(`Đã trình duyệt thủ tục ${code}. Lãnh đạo Sở duyệt xong, bản này có hiệu lực ${effective ? `từ ngày ${fmtDate(effective)}` : 'từ ngày duyệt'}.`)
+    await refreshRows()
   })
-  useEffect(() => { if (published) publishedHeading.current?.focus() }, [published])
-  // The heading holding focus goes away with the panel, so focus returns to the button that made it.
-  const closePublished = () => {
-    setPublished(null)
-    ;(document.getElementById('d-publish') ?? heading.current).focus()
-  }
 
   /**
    * The reader's apply runs under the page's busy state, so the list, "Quay lại danh sách" and "Lưu nháp" wait for it.
@@ -245,8 +241,6 @@ export default function DesignerPage() {
   const listFocus = useRef(null)
   function close() {
     stopLookup()
-    opened.current++
-    setPublished(null)
     setReveal(null)
     setLooked(null)
     setAsked(null)
@@ -434,8 +428,18 @@ export default function DesignerPage() {
     run('Đang tải…', async () => {
       list = await api('/designer/services')
       setRows(list)
+      setDocTypes(await api('/doc-types'))
     }).then(() => { if (linked && list) openLinked(linked, list) })
   }, [])
+
+  // Arrow keys move between the two tabs, which wrap; focus follows, as in the Workshop's own tabs.
+  const moveView = (e) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+    e.preventDefault()
+    const next = view === 'thong-tin' ? 'quy-tac' : 'thong-tin'
+    setView(next)
+    e.currentTarget.querySelector(`#pt-${next}`).focus()
+  }
 
   return (
     <section aria-labelledby="h-designer">
@@ -454,10 +458,26 @@ export default function DesignerPage() {
           {busy && <p className="status" role="status">{busy}</p>}
 
           {s ? (
-            // Enter in a field must never publish: submit does nothing; publishing is a button plus a confirmation.
+            // Enter in a field must never submit: the form's submit does nothing; submitting is a button plus a confirmation.
             <form className="sheet designer" onSubmit={(e) => e.preventDefault()}>
               <h3 id="h-procedure" tabIndex={-1}>{isNew ? 'Thủ tục mới' : s.name}</h3>
-              {published && <PublishResult code={published} heading={publishedHeading} onClose={closePublished} />}
+              <div className="proc-tabs" role="tablist" aria-label="Các phần của thủ tục" onKeyDown={moveView}>
+                <button id="pt-thong-tin" type="button" role="tab" aria-selected={view === 'thong-tin'} aria-controls="pp-thong-tin" tabIndex={view === 'thong-tin' ? 0 : -1} onClick={() => setView('thong-tin')}>
+                  <Notebook aria-hidden="true" />Thông tin thủ tục
+                </button>
+                <button id="pt-quy-tac" type="button" role="tab" aria-selected={view === 'quy-tac'} aria-controls="pp-quy-tac" tabIndex={view === 'quy-tac' ? 0 : -1}
+                  onClick={() => setView('quy-tac')}>
+                  <ListChecks aria-hidden="true" />Quy tắc tính hồ sơ
+                </button>
+              </div>
+              <div id="pp-quy-tac" role="tabpanel" aria-labelledby="pt-quy-tac" hidden={view !== 'quy-tac'}>
+                {isNew ? (
+                  <p className="rule-note" role="status">Lưu nháp thủ tục trước. Quy tắc gắn với một thủ tục đã có mã, nên tab này mở sau lần lưu đầu tiên.</p>
+                ) : (
+                  <RulesTab key={s.identifier} code={s.identifier} service={s} readOnly={readOnly} onBack={() => { setView('thong-tin'); back() }} />
+                )}
+              </div>
+              <div id="pp-thong-tin" role="tabpanel" aria-labelledby="pt-thong-tin" hidden={view !== 'thong-tin'}>
               <Workshop isNew={isNew} reading={reading} reveal={reveal} marked={codeSlot.error ? 'nguyen-lieu' : null} reader={reading && readerFor(reading, s, () => openReader(null), applyReading)}
                 ingredients={
                   <IngredientsColumn
@@ -484,7 +504,7 @@ export default function DesignerPage() {
                           <>
                             <p className="slot-line" data-tone={codeSlot.line.state}><span aria-hidden="true">{codeSlot.line.state === 'done' ? '✓' : '!'} </span>{codeSlot.line.text}</p>
                             <CitationWarnings lines={codeWarnings} />
-                            {codeSlot.line.missing.length > 0 && <p className="comment">Xuất bản sẽ bị từ chối cho tới khi các Điều này được nạp vào kho điều luật.</p>}
+                            {codeSlot.line.missing.length > 0 && <p className="comment">Trình duyệt sẽ bị từ chối cho tới khi các Điều này được nạp vào kho điều luật.</p>}
                             {codeSlot.undo && <p className="slot-undo"><button type="button" className="secondary" onClick={undoFill}>Hoàn tác</button></p>}
                           </>
                         )}
@@ -498,7 +518,7 @@ export default function DesignerPage() {
                         <Provenance readings={readings} />
                       </>
                     )}
-                    documents={<DocumentList s={s} {...listActions('documentsRequired')} add={() => changeList('documentsRequired', (list) => [...list, { name: '', required: true }])} />}
+                    documents={<DocumentList s={s} docTypes={docTypes} {...listActions('documentsRequired')} add={() => changeList('documentsRequired', (list) => [...list, newDocument(list)])} />}
                   />
                 }
                 build={
@@ -553,6 +573,9 @@ export default function DesignerPage() {
                     form={
                       <FieldList s={s} {...listActions('x:fields')} add={() => changeList('x:fields', (list) => [...list, { id: '', label: '', type: 'text', required: true }])} />
                     }
+                    steps={
+                      <StepList s={s} {...listActions('x:steps')} add={() => changeList('x:steps', (list) => [...list, { title: '' }])} />
+                    }
                     legislation={
                       <fieldset>
                         <legend>Căn cứ pháp lý</legend>
@@ -588,10 +611,10 @@ export default function DesignerPage() {
                     }
                   />
                 }
-                preview={<PreviewColumn s={s} />}
-                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} warnings={pendingWarnings} readOnly={readOnly}
+                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} submitNow={submitNow} effective={effective} setEffective={setEffective} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} warnings={pendingWarnings} readOnly={readOnly}
                   lookup={{ question: lookupQuestion(asking, asked), go: lookupGo }} />}
               />
+              </div>
             </form>
           ) : (
             <>
@@ -601,7 +624,7 @@ export default function DesignerPage() {
                   <div>
                     <p className="doc-meta">{r.code} · sửa ngày {fmtDate(r.updated_at)} bởi {r.updated_by ?? '—'}</p>
                     <h3>{(r.draft ?? r.jsonld)?.name ?? r.name}</h3>
-                    {r.draft && r.status === 'xuat-ban' && <p className="comment warn">Có bản nháp chưa xuất bản</p>}
+                    {r.draft && r.status === 'xuat-ban' && <p className="comment warn">Có bản nháp chưa được duyệt</p>}
                   </div>
                   <span className="stamp" data-status={r.status === 'xuat-ban' ? 'Đã duyệt' : undefined}>{STATUS[r.status] ?? r.status}</span>
                 </button>

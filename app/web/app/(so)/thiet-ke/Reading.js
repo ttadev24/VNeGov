@@ -18,7 +18,8 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { api } from '../../../lib/api.js'
 import { fmtDateTime } from '../../../lib/helpers.js'
 import { provenanceOf } from '../../../lib/reader.js'
 import { lookupCode } from '../../../lib/workshop.js'
@@ -64,6 +65,29 @@ export function Applied({ applied, box }) {
   )
 }
 
+// The file the reading was made from, kept under its hash, handed back as it was uploaded.
+function SourceFile({ row }) {
+  const [state, setState] = useState({ busy: false, error: '' })
+  async function download() {
+    setState({ busy: true, error: '' })
+    try {
+      const url = URL.createObjectURL(await api(`/readings/${row.id}/source`))
+      const link = Object.assign(document.createElement('a'), { href: url, download: row.file_name })
+      link.click()
+      URL.revokeObjectURL(url)
+      setState({ busy: false, error: '' })
+    } catch (e) {
+      setState({ busy: false, error: e.message })
+    }
+  }
+  return (
+    <>
+      {' '}<button type="button" className="link" disabled={state.busy} onClick={download}>Tệp gốc</button>
+      {state.error && <span className="comment" role="alert"> {state.error}</span>}
+    </>
+  )
+}
+
 const appliedBy = (row) => `${row.applied_by ?? 'không rõ'} lúc ${fmtDateTime(row.applied_at)}`
 
 export function MadeFrom({ rows }) {
@@ -84,6 +108,7 @@ export function Provenance({ readings }) {
           {readings.rows.map((row) => (
             <li key={row.id}>
               {fmtDateTime(row.created_at)}: {READ_KINDS[row.kind] ?? row.kind} «{row.file_name}», {row.pages} trang, {row.applied_at ? `áp dụng bởi ${appliedBy(row)}` : 'chưa áp dụng'}
+              <SourceFile row={row} />
             </li>
           ))}
         </ul>
