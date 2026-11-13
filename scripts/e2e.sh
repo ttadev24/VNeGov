@@ -62,7 +62,7 @@ check "the specialist is not a leader" 0 "$(call chuyenvien.an /me | jq '[.roles
 check "the leader is not a specialist" 0 "$(call lanhdao.so /me | jq '[.roles[] | select(. == "chuyen-vien-so")] | length')"
 check "app API needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$APP/me")"
 check "encoded /api path still needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/%61pi/me")"
-check "encoded upload path still needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: text/plain' -d x "$PUB/%61pi/files")"
+check "encoded upload path still needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: text/plain' -d x "$PUB/%61pi/designer/services/1.004873/readings")"
 check "a leader cannot classify a question" 403 "$(code lanhdao.so /questions/00000000-0000-0000-0000-000000000000/classify -X POST -d '{"action":"draft"}')"
 check "a specialist cannot approve" 403 "$(code chuyenvien.an /questions/00000000-0000-0000-0000-000000000000/approve -X POST -d '{}')"
 gone=$(code chuyenvien.an /designer/services/1.004873/publish -X POST -d '{}')
@@ -171,6 +171,7 @@ import json, re, sys, urllib.request as u
 bad = 0
 for c in json.load(sys.stdin):
     r = json.loads(u.urlopen(u.Request("http://localhost:8080/normalize", json.dumps({"text": c["spoken"]}).encode(), {"Content-Type": "application/json"})).read())["text"]
+    r = re.sub(r"</?en>", "", r)  # sea-g2p marks English stretches with <en> tags; the closing tag is not a slash read aloud
     if "/" in r or (re.search(r"\d+/(\d{4}/)?[A-ZĐ]", c["text"]) and "tháng" in r):
         bad += 1
         print(f'{c["spoken"]!r} -> {r!r}', file=sys.stderr)
