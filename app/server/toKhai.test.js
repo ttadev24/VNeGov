@@ -39,15 +39,16 @@ const textOf = (bytes) => {
 }
 const service = JSON.parse(readFileSync(new URL('../data/services/1.004873.jsonld', import.meta.url), 'utf8'))
 
-test('renders official layout for 1.004873 with the holder name', { skip }, async () => {
+test('renders the 1.004873 layout (draft until the official annex is checked) for 1.004873 with the holder name', { skip }, async () => {
   const layout = await layoutFor(service)
-  assert.equal(layout.draft, undefined)
+  assert.equal(layout.draft, true) // labels not yet checked against the official annex
+  assert.ok(layout.source.checked)
   const text = textOf(await renderToKhai({ service, layout, values: { holderName: 'Nguyễn Văn Á', purpose: 'Đăng ký kết hôn' } }))
   assert.match(text, /CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM/)
   assert.match(text, /Tờ khai cấp Giấy xác nhận tình trạng hôn nhân/)
   assert.match(text, /Nguyễn Văn Á/)
   assert.match(text, /Đăng ký kết hôn/)
-  assert.doesNotMatch(text, /Bản nháp/)
+  assert.ok(text.includes(DRAFT_NOTE))
 })
 
 test('blank template has the labels and no values', { skip }, async () => {

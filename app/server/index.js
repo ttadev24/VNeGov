@@ -29,6 +29,8 @@ import { createCatalog } from './catalog.js'
 import * as agent from './agent.js'
 import { seed } from './seed.js'
 import { retrieve, syncChunks } from './rag.js'
+import { promoteDueVersions, backgroundSync } from './versions.js'
+import { storeBlank } from './toKhai.js'
 import publicRoutes, { createAnswerer } from './routes/public.js'
 import mcpRoutes from './routes/mcp.js'
 import checklistRoutes from './routes/checklists.js'
@@ -49,6 +51,7 @@ import idRoutes from './routes/id.js'
 import designerRoutes from './routes/designer.js'
 import readingRoutes from './routes/readings.js'
 import paperRoutes from './routes/papers.js'
+import dashboardRoutes from './routes/dashboard.js'
 import { vaultFromEnv } from './vault.js'
 import { loadSecrets } from './secrets.js'
 import { createStatus, defaultProbes, offFromEnv } from './status.js'
@@ -113,7 +116,7 @@ export async function buildApp(deps = {}) {
   const signer = deps.signer ?? createSigner()
   const retrieveChunks = deps.retrieve ?? retrieve
   const answerQuestion = createAnswerer({ gw, bffToken, chat, retrieve: retrieveChunks, signer, log: app.log, now: deps.now })
-  const ctx = { evidence, verifyUser, gw, bffToken, putFile, getFile, chat, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
+  const ctx = { evidence, verifyUser, gw, bffToken, putFile, getFile, chat, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, crosswalk: deps.crosswalk, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
   app.register(publicRoutes, ctx)
   app.register(checklistRoutes, ctx)
   app.register(questionRoutes, ctx)
@@ -124,6 +127,7 @@ export async function buildApp(deps = {}) {
   app.register(designerRoutes, ctx)
   app.register(readingRoutes, ctx)
   app.register(paperRoutes, ctx)
+  app.register(dashboardRoutes, ctx)
 
   app.register(fastifyStatic, { root: join(ROOT, 'web/out') })
   // Next.js exports a page beside a folder of the same name, so the static handler alone answers these paths with 404.
@@ -144,7 +148,7 @@ async function waitForPlatform(app) {
       platform.setCredentials(secrets)
       app.mcpAdmin = secrets.guestClientSecret ? createMcpAdmin({ secret: secrets.guestClientSecret }) : null
       await platform.ensureBucket()
-      app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken(), putFile: platform.putFile }), 'knowledge base seeded')
+      app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken(), putFile: platform.putFile, log: app.log }), 'knowledge base seeded')
       return
     } catch (e) {
       if (attempt >= 60) throw e
@@ -189,4 +193,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
   }
   setInterval(purge, 3_600_000).unref()
+  const promote = async () => {
+    try {
+      await promoteDueVersions({ gw: platform.gw, svc: await platform.bffToken(), sync: backgroundSync(app.log), log: app.log, afterPublish: platform.putFile && ((published) => storeBlank({ service: published, putFile: platform.putFile }).catch((err) => app.log.warn({ err, code: published.identifier }, 'blank form not stored'))) })
+    } catch (err) {
+      app.log.error({ err }, 'promoting due procedure versions failed')
+    }
+  }
+  promote()
+  setInterval(promote, 3_600_000).unref()
 }

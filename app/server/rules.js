@@ -17,6 +17,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { quoteIn } from './quoteCheck.js'
+
 const JURISDICTION = { 'noi-cu-tru': 'phường/xã nơi cư trú của người yêu cầu', 'bat-ky': 'bất kỳ phường/xã nào, không phụ thuộc nơi cư trú' }
 
 const known = (facts, id) => facts[id] !== undefined && facts[id] !== null
@@ -148,13 +150,6 @@ export function nextQuestion(ruleSet, facts = {}) {
   return fact ? { id: fact.id, question: fact.question, options: fact.options } : null
 }
 
-const squash = (s) => s.replace(/\s+/g, ' ').trim()
-// Stand-in for quoteCheck.quoteIn until the lanes merge.
-function quotedVerbatim(quote, text) {
-  const q = squash(quote ?? '')
-  return q.length >= 20 && squash(text ?? '').includes(q)
-}
-
 export function validateRuleSet(ruleSet, { service, articles = {}, docTypes } = {}) {
   const errors = []
   const factById = new Map((ruleSet.facts ?? []).map((f) => [f.id, f]))
@@ -183,7 +178,8 @@ export function validateRuleSet(ruleSet, { service, articles = {}, docTypes } = 
     }
     const article = articles[rule.basis?.article]
     if (!article) errors.push(`Quy tắc ${rid}: điều luật "${rule.basis?.article}" không có trong dữ liệu luật`)
-    else if (!quotedVerbatim(rule.basis.quote, article.text)) errors.push(`Quy tắc ${rid}: Đoạn trích không khớp nguyên văn điều luật`)
+    // quoteIn refuses a quote under 20 characters: a shorter one does not locate anything in the article.
+    else if (!quoteIn(rule.basis.quote, article.text).ok) errors.push(`Quy tắc ${rid}: Đoạn trích không khớp nguyên văn điều luật`)
   }
 
   const rules = ruleSet.rules ?? []

@@ -1,0 +1,95 @@
+/*
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+*/
+
+@layer screens {
+  .so-dash { display: grid; gap: 16px; }
+  .so-dash-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; }
+  .so-window { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
+  .so-window button { min-height: 44px; padding: 0 16px; background: var(--card); color: var(--foreground); border: 0; font-weight: 600; cursor: pointer; }
+  .so-window button[aria-pressed="true"] { background: var(--brand-50); color: var(--brand-700); }
+  .so-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .so-wide { grid-column: span 2; }
+  .so-grid > .card { padding: 16px; }
+  .so-grid h2 { font-size: 0.9375rem; margin: 0 0 8px; }
+  .so-grid h2.so-sub { margin-top: 20px; }
+  .so-kpi-k { color: var(--muted-foreground); font-size: 0.8125rem; }
+  .so-kpi-v { display: block; font-size: 2rem; font-weight: 800; line-height: 1.2; }
+  .so-kpi-link { color: inherit; text-decoration: none; }
+  .so-kpi-link:hover .so-kpi-v { color: var(--primary); text-decoration: underline; }
+  .so-kpi-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; display: inline-block; }
+  .so-kpi-d { font-size: 0.8125rem; color: var(--muted-foreground); }
+  .so-kpi-d[data-tone="ok"] { color: var(--success-700); }
+  .so-kpi-d[data-tone="bad"] { color: var(--brand-700); font-weight: 600; }
+  .so-empty { color: var(--muted-foreground); margin: 0; }
+  .so-big { font-size: 1.75rem; font-weight: 800; margin: 0; }
+  .so-big[data-tone="warn"] { color: var(--warning-700); }
+  .so-big[data-tone="ok"] { color: var(--success-700); }
+  .so-missing { margin: 8px 0 0; padding-left: 1.1rem; font-size: 0.8125rem; }
+
+  .so-chart { margin: 0; }
+  .so-chart svg { width: 100%; height: auto; display: block; }
+  .so-axis { stroke: var(--border-strong); stroke-width: 1; }
+  .so-gridline { stroke: var(--border); stroke-width: 1; }
+  .so-tick { fill: var(--ink-600); font-size: 11px; }
+  .so-area { fill: var(--brand-500); opacity: 0.1; }
+  .so-line { stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .so-line-0 { stroke: var(--brand-600); stroke-width: 3; }
+  .so-line-1 { stroke: var(--ink-600); }
+  .so-dot { fill: transparent; stroke: transparent; stroke-width: 2; }
+  .so-dot:hover { fill: var(--card); stroke: var(--brand-600); }
+  .so-dot-1:hover { stroke: var(--ink-600); }
+  .so-legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 0.8125rem; color: var(--ink-700); margin-top: 8px; }
+  .so-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .so-table { margin-top: 8px; font-size: 0.8125rem; }
+  .so-table table { border-collapse: collapse; margin-top: 6px; }
+  .so-table th, .so-table td { padding: 2px 12px 2px 0; text-align: left; font-weight: 400; }
+
+  .so-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .so-bars li { display: grid; grid-template-columns: minmax(0, 11rem) 1fr 3.5rem; align-items: center; gap: 10px; font-size: 0.875rem; }
+  .so-bar-name { color: var(--foreground); overflow-wrap: anywhere; }
+  .so-bar-svg { width: 100%; height: 8px; }
+  .so-bar-track { fill: var(--muted); }
+  .so-bar-fill { fill: var(--brand-500); }
+  .so-bar-v { text-align: right; }
+
+  .so-law-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--warning-700); }
+  .so-law-head b { color: var(--foreground); }
+  .so-law-head .chip { margin-left: auto; padding: 2px 10px; border-radius: var(--radius-pill); background: var(--warning-100); color: var(--warning-800); font-size: 0.8125rem; }
+  .so-law-sub { margin: 4px 0 0; color: var(--muted-foreground); font-size: 0.8125rem; }
+  .so-law-counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
+  .so-law-counts dd { margin: 0; font-size: 1.5rem; font-weight: 800; }
+  .so-law-counts dd a { color: inherit; }
+  .so-law-counts dt { color: var(--muted-foreground); font-size: 0.8125rem; }
+  .so-law-rows { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.8125rem; }
+  .so-law-rows th, .so-law-rows td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--border); }
+
+  .so-dash .chip[data-tone="ok"] { color: var(--success-800); }
+  .so-dash .chip[data-tone="bad"] { color: var(--brand-700); font-weight: 600; }
+
+  @media (max-width: 960px) { .so-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) {
+    .so-grid { grid-template-columns: minmax(0, 1fr); }
+    .so-wide { grid-column: auto; }
+    .so-bars li { grid-template-columns: 1fr 3rem; }
+    .so-bars .so-bar-svg { grid-column: 1 / -1; grid-row: 2; }
+  }
+}

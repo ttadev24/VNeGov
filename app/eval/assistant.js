@@ -20,8 +20,9 @@
 import { readFileSync } from 'node:fs'
 import { gw, bffToken } from '../server/platform.js'
 import { chat } from '../server/agent.js'
-import { retrieve } from '../server/rag.js'
+import { retrieve, buildGraph } from '../server/rag.js'
 import { todayVN } from '../server/lawTime.js'
+import { citedLawSlugs } from '../server/knowledge.js'
 import { buildAreaIndex } from '../server/areas.js'
 import { ask, citationId } from '../server/assistant.js'
 
@@ -35,23 +36,27 @@ const round = (x) => Math.round(x * 100) / 100
 const svc = await bffToken()
 const outsideNames = readFileSync(new URL('../data/areas-vn-names.csv', import.meta.url), 'utf8').trim().split('\n').slice(1)
   .map((line) => { const [name, province] = line.split(','); return { name, province } })
-const [areas, legacy, lawRows, published] = await Promise.all([
+const [areas, legacy, lawRows, published, serviceLinks, items] = await Promise.all([
   gw(svc, '/data/areas?select=code,name'),
   gw(svc, '/data/legacy_areas?select=code,name,district,province,new_code,is_default'),
   gw(svc, '/data/laws?select=slug,number,title,effective_from,effective_to'),
   gw(svc, '/data/services?select=code&status=eq.xuat-ban&order=code'),
+  gw(svc, '/data/services?select=code,legislation:jsonld->legislation&status=eq.xuat-ban'),
+  gw(svc, '/data/knowledge_items?select=id,citations&replaced_by=is.null'),
 ])
+const itemLaws = new Map(items.map((i) => [i.id, citedLawSlugs(i)]))
+const graph = buildGraph(serviceLinks, items)
 const index = buildAreaIndex(legacy, areas, outsideNames)
 const laws = new Map(lawRows.map((l) => [l.slug, l]))
 
-async function run(question, wardCode) {
+async function run(question, wardCode, links = true) {
   let retrieved = []
   const token = await bffToken() // the service token expires within a run
   const deps = {
     index,
     laws,
     chat,
-    retrieve: async (q) => (retrieved = await retrieve(token, q, 6, gw, laws, todayVN())),
+    retrieve: async (q) => (retrieved = await retrieve(token, q, 6, gw, laws, todayVN(), undefined, { itemLaws, graph: links ? graph : undefined })),
     refer: async () => {},
   }
   const t0 = performance.now()
@@ -81,6 +86,7 @@ function judge(c, r, retrieved) {
   if (e.districts) checks.ward = JSON.stringify(r.districts) === JSON.stringify(e.districts)
   if (e.serviceCode && e.kind === 'answer') checks.service = r.serviceCode === e.serviceCode
   if (e.mustCite) checks.mustCite = answer && e.mustCite.every((w) => cites(r, w))
+  if (e.mustCiteKind) checks.mustCiteKind = answer && r.citations?.some((x) => x.id.startsWith(`${e.mustCiteKind}:`))
   return checks
 }
 
@@ -104,6 +110,17 @@ for (const c of cases) {
   say(`${row.ok ? 'ok  ' : 'MISS'} ${c.id} ${c.group.padEnd(15)} ${c.expect.kind} -> ${r.kind}${row.followUp ? ` / follow-up ${row.followUp.kind}` : ''} (${seconds}s)`)
 }
 
+// The cases that need a followed link, answered again without links: the rate before and after link-following.
+const linkCases = cases.filter((c) => ['link', 'knowledge'].includes(c.group))
+const withoutLinks = []
+for (const c of linkCases) {
+  const { result: r, retrieved } = await run(c.question, c.wardCode, false)
+  withoutLinks.push(Object.values(judge(c, r, retrieved)).every(Boolean))
+}
+const linkRows = results.filter((r) => ['link', 'knowledge'].includes(r.group))
+const linkRate = { n: linkCases.length, before: withoutLinks.filter(Boolean).length, after: linkRows.filter((r) => r.ok).length,
+  beforePct: pct(withoutLinks.filter(Boolean).length, linkCases.length), afterPct: pct(linkRows.filter((r) => r.ok).length, linkCases.length) }
+
 const rate = (rows, key) => { const xs = rows.filter((r) => key in r.checks); return { n: xs.length, correct: xs.filter((r) => r.checks[key]).length, pct: pct(xs.filter((r) => r.checks[key]).length, xs.length) } }
 const answers = [...results.filter((r) => 'citationsValid' in r), ...results.flatMap((r) => (r.followUp && 'citationsValid' in r.followUp ? [r.followUp] : []))]
 const answerable = results.filter((r) => r.expect.kind === 'answer')
@@ -126,6 +143,7 @@ const summary = {
   wardAccuracy: rate(results, 'ward'),
   serviceAccuracy: rate(results, 'service'),
   mustCite: rate(results, 'mustCite'),
+  linkFollowing: linkRate,
   validCitationRate: { n: answers.length, valid: answers.filter((a) => a.citationsValid).length, pct: pct(answers.filter((a) => a.citationsValid).length, answers.length) },
   correctReferralRate: { n: refusals.length, correct: refusals.filter((r) => r.checks.kind).length, pct: pct(refusals.filter((r) => r.checks.kind).length, refusals.length) },
   referredWhenAnswerable: { n: answerable.length, referred: answerable.filter((r) => r.kind === 'referred').length, pct: pct(answerable.filter((r) => r.kind === 'referred').length, answerable.length) },
@@ -146,6 +164,7 @@ for (const [g, m] of Object.entries(groups)) line(`  ${g}`, m)
 line('Ward accuracy', summary.wardAccuracy)
 line('Service accuracy', summary.serviceAccuracy)
 line('Must-cite (service+article)', summary.mustCite)
+say(`Link-following (link + knowledge cases): before ${linkRate.before}/${linkRate.n} = ${linkRate.beforePct}%, after ${linkRate.after}/${linkRate.n} = ${linkRate.afterPct}%`)
 line('Valid citations', summary.validCitationRate, 'valid')
 line('Correct referral', summary.correctReferralRate)
 line('Referred when answerable', summary.referredWhenAnswerable, 'referred')

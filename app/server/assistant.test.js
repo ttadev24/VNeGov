@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ask, validateCitations, NO_BASIS } from './assistant.js'
+import { ask, validateCitations, citation, HOI_DAP_LABEL, NO_BASIS } from './assistant.js'
 import { buildAreaIndex, findAreas } from './areas.js'
 import { HttpError } from './forms.js'
 import { outsideRows } from './routes/public.js'
@@ -354,6 +354,106 @@ test('POST /public/ask reads the laws as of the asked day: the old law before 20
   await app.close()
 })
 
+const VERSIONED = '2.000815'
+const versionService = (fee) => ({
+  '@type': 'GovernmentService', identifier: VERSIONED, name: 'Chứng thực bản sao', processingTime: 'P1D', 'x:jurisdiction': 'bat-ky',
+  documentsRequired: [{ name: 'Bản chính', required: true }], offers: { description: fee },
+})
+// Two versions of one procedure in api.service_versions: 1.0.0 runs now, 2.0.0 starts on 2027-03-01.
+const twoVersions = (seen, fail = () => false) => async (path) => {
+  const asOf = /effective_from=lte\.([\d-]+)/.exec(path)[1]
+  seen.push([VERSIONED, asOf])
+  if (fail()) throw new Error('store unreadable')
+  return asOf >= '2027-03-01'
+    ? [{ effective_from: '2027-03-01', jsonld: versionService('Năm nghìn đồng một trang') }]
+    : [{ effective_from: '2026-01-01', jsonld: versionService('Hai nghìn đồng một trang') }]
+}
+
+async function versionApp(t, { stored, versions }) {
+  const { buildApp } = await import('./index.js')
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ embeddings: [[1]] }))
+  const prompts = []
+  const errors = []
+  const app = await buildApp({
+    logger: false,
+    bffToken: async () => 'service',
+    gw: async (_token, path) => {
+      if (path.startsWith('/data/areas')) return [{ code: '26740', name: 'Phường Sài Gòn' }]
+      if (path.startsWith('/data/legacy_areas')) return []
+      if (path.startsWith('/data/laws')) return [{ slug: 'luat-ho-tich-2014', number: '60/2014/QH13', title: 'Luật Hộ tịch', effective_from: '2015-01-01' }]
+      if (path === '/data/rpc/match_chunks') return stored
+      if (path.startsWith('/data/service_versions')) return versions(path)
+      throw new Error(`unexpected ${path}`)
+    },
+    chat: async (messages) => { prompts.push(messages.find((m) => m.role === 'system').content); return { content: '' } },
+    now: () => new Date('2027-02-20T10:00:00+07:00'),
+  })
+  // The route logs through the request's logger, so each request gets one of its own that keeps the errors.
+  app.addHook('onRequest', async (req) => { req.log = Object.assign(Object.create(req.log), { error: (...args) => { errors.push(args) } }) })
+  t.after(() => app.close())
+  const post = async (payload) => {
+    const res = await app.inject({ method: 'POST', url: '/public/ask', payload: { question: 'chứng thực bản sao tốn bao nhiêu?', ...payload } })
+    assert.equal(res.statusCode, 200)
+    return res.json()
+  }
+  return { post, prompt: () => prompts.at(-1), errors }
+}
+const RUNNING_CHUNK = { source_kind: 'service', source_id: VERSIONED, text: 'Thủ tục: Chứng thực bản sao (mã 2.000815).\nLệ phí: Hai nghìn đồng một trang' }
+const ARTICLE_CHUNK = { source_kind: 'article', source_id: 'luat-ho-tich-2014/dieu-16', text: '60/2014/QH13 Điều 16. Thủ tục đăng ký khai sinh' }
+
+test('POST /public/ask for another day gives the procedure text of the version in force that day; today keeps the running text untouched', async (t) => {
+  const seen = []
+  const { post, prompt } = await versionApp(t, { stored: [RUNNING_CHUNK, ARTICLE_CHUNK], versions: twoVersions(seen) })
+
+  const today = await post({})
+  assert.match(prompt(), /Hai nghìn đồng/)
+  assert.equal(today.serviceVersions, undefined)
+  assert.deepEqual(seen, [], 'today never asks the store')
+
+  const later = await post({ asOf: '2027-03-01' })
+  assert.match(prompt(), /Lệ phí: Năm nghìn đồng một trang/)
+  assert.doesNotMatch(prompt(), /Hai nghìn đồng/)
+  assert.match(prompt(), /article:luat-ho-tich-2014\/dieu-16\n60\/2014\/QH13 Điều 16/, 'an article chunk is not touched')
+  assert.deepEqual(later.serviceVersions, [{ code: VERSIONED, effectiveFrom: '2027-03-01' }])
+  assert.deepEqual(seen, [[VERSIONED, '2027-03-01']])
+
+  const running = await post({ asOf: '2027-02-25' })
+  assert.match(prompt(), /Hai nghìn đồng/, 'the version running that day gives its own text')
+  assert.deepEqual(running.serviceVersions, [{ code: VERSIONED, effectiveFrom: '2026-01-01' }])
+})
+
+test('POST /public/ask for another day fails closed: a store that cannot be read keeps the running text and lists no version', async (t) => {
+  const seen = []
+  const { post, prompt, errors } = await versionApp(t, { stored: [RUNNING_CHUNK], versions: twoVersions(seen, () => true) })
+  const answer = await post({ asOf: '2027-03-01' })
+  assert.match(prompt(), /Hai nghìn đồng/)
+  assert.deepEqual(answer.serviceVersions, [])
+  assert.equal(errors.length, 1)
+})
+
+test('POST /public/ask for another day fails closed when the dated version has no text to give', async (t) => {
+  const versions = async () => [{ effective_from: '2027-03-01', jsonld: { name: 'no documents' } }]
+  const { post, prompt } = await versionApp(t, { stored: [RUNNING_CHUNK], versions })
+  const answer = await post({ asOf: '2027-03-01' })
+  assert.match(prompt(), /Hai nghìn đồng/)
+  assert.deepEqual(answer.serviceVersions, [])
+})
+
+test('POST /public/ask for another day asks once per procedure and gives a split procedure as one text of that day', async (t) => {
+  const seen = []
+  const parts = [
+    { source_kind: 'service', source_id: `${VERSIONED}#p1`, text: 'Thủ tục: Chứng thực bản sao (mã 2.000815).\nGiấy tờ cũ' },
+    ARTICLE_CHUNK,
+    { source_kind: 'service', source_id: `${VERSIONED}#p2`, text: 'Thủ tục: Chứng thực bản sao (mã 2.000815).\nLệ phí: Hai nghìn đồng một trang' },
+  ]
+  const { post, prompt } = await versionApp(t, { stored: parts, versions: twoVersions(seen) })
+  await post({ asOf: '2027-03-01' })
+  assert.deepEqual(seen, [[VERSIONED, '2027-03-01']])
+  assert.match(prompt(), /\[1\] service:2\.000815\n/)
+  assert.doesNotMatch(prompt(), /#p\d|Giấy tờ cũ|Hai nghìn đồng/)
+  assert.match(prompt(), /\[2\] article:/)
+})
+
 test('a citation by block number counts as that block id', async () => {
   const r = await ask({ question: 'khai sinh' }, deps({ reply: toolCall({ text: 'Cần tờ khai.', citations: ['1', '[2]'] }) }))
   assert.deepEqual(r.citations.map((c) => c.id), ['article:luat-ho-tich-2014/dieu-16', 'service:1.001193'])
@@ -428,4 +528,44 @@ test('on another instance a TP.HCM ward is outside, on the TP.HCM instance it is
   assert.ok(outsideRows().some((r) => r.name === 'Phường Bến Thành' && r.province === 'TP.HCM'))
   const dongNai = buildAreaIndex([], [], outsideRows())
   assert.deepEqual(findAreas('phường Bến Thành', dongNai), [{ kind: 'outside', name: 'Phường Bến Thành', province: 'TP.HCM' }])
+})
+
+test('POST /public/ask retrieves with the laws cited by each knowledge item', async () => {
+  const { buildApp } = await import('./index.js')
+  const items = [{ id: 'KT-0001', citations: [{ kind: 'law', id: 'luat-moi/dieu-1' }, { kind: 'service', id: '1.001193' }] }]
+  const seen = []
+  const app = await buildApp({
+    logger: false,
+    bffToken: async () => 'service',
+    gw: async (_token, path) => {
+      if (path.startsWith('/data/areas')) return [{ code: '26740', name: 'Phường Sài Gòn' }]
+      if (path.startsWith('/data/legacy_areas')) return []
+      if (path.startsWith('/data/laws')) return [{ slug: 'luat-moi', number: '03/2026/QH16', title: 'Luật Hộ tịch', effective_from: '2027-03-01' }]
+      if (path.startsWith('/data/knowledge_items')) return items
+      throw new Error(`unexpected ${path}`)
+    },
+    retrieve: async (_svc, _q, _k, _gw, _laws, _today, _onUnknown, opts) => { seen.push(opts.itemLaws); return [] },
+    chat: async () => ({ content: '' }),
+  })
+  assert.equal((await app.inject({ method: 'POST', url: '/public/ask', payload: { question: 'khai sinh cần gì?' } })).statusCode, 200)
+  assert.deepEqual([...seen[0]], [['KT-0001', ['luat-moi']]])
+  await app.close()
+})
+
+test('a procedure reached only by a link never becomes the answer\'s serviceCode', async () => {
+  const linked = { source_kind: 'service', source_id: '1.004873', text: 'Thủ tục: Cấp Giấy xác nhận tình trạng hôn nhân (mã 1.004873).', linked: true }
+  const d = deps()
+  d.retrieve = async () => [...chunks, linked]
+  const say = (citations, serviceCode) => {
+    d.chat = async (messages, tools) => { d.tools = tools; return toolCall({ text: 'Cần tờ khai.', citations, serviceCode }) }
+    return ask({ question: 'khai sinh' }, d)
+  }
+  assert.equal((await say(['service:1.004873', 'service:1.001193'], '1.004873')).serviceCode, '1.001193', 'the linked code is replaced by the directly retrieved one')
+  assert.deepEqual(d.tools[0].function.parameters.properties.serviceCode.enum, ['1.001193'], 'the linked code is not offered')
+  assert.equal((await say(['service:1.004873', 'article:luat-ho-tich-2014/dieu-16'])).serviceCode, undefined, 'a linked procedure alone gives none')
+})
+
+test('a knowledge item citation reads "theo trả lời của Sở Tư pháp"', () => {
+  assert.equal(HOI_DAP_LABEL, 'theo trả lời của Sở Tư pháp')
+  assert.equal(citation({ source_kind: 'hoi-dap', source_id: 'KT-0001#p2', text: 'x' }, { laws, index }).label, 'theo trả lời của Sở Tư pháp')
 })

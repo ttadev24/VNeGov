@@ -19,116 +19,109 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { lawImpact } from './lawImpact.js'
+import { readFileSync, readdirSync } from 'node:fs'
+import { lawChangeImpact } from './lawImpact.js'
 
-const FROM = 'luat-ho-tich-2014'
-const TO = 'luat-ho-tich-2026'
-const cite = (n) => `${FROM}/dieu-${n}`
-const crosswalk = {
-  from: FROM,
-  to: TO,
-  rows: [
-    { id: 'ht-5-1', from: { article: 5 } },
-    { id: 'ht-5-2', from: { article: 5 } },
-    { id: 'ht-11-1', from: { article: 11 } },
-    { id: 'ht-16-1', from: { article: 16 } },
-  ],
-}
+const DATA = new URL('../data/', import.meta.url).pathname
+const law = (slug) => JSON.parse(readFileSync(`${DATA}laws/${slug}.json`, 'utf8'))
+const OLD = law('luat-ho-tich-2014')
+const NEW = law('luat-ho-tich-2026')
+const crosswalk = JSON.parse(readFileSync(`${DATA}crosswalk/luat-ho-tich-2014-2026.json`, 'utf8'))
+const laws = [OLD, NEW, law('nd-123-2015')].map((l) => ({ slug: l.slug, effectiveFrom: l.effectiveFrom, effectiveTo: l.effectiveTo }))
+const cite = (n) => `luat-ho-tich-2014/dieu-${n}`
+const TODAY = '2026-11-13'
+
 const services = [
-  { code: '1.001193', name: 'Đăng ký khai sinh', status: 'xuat-ban', draft: null, jsonld: { legislation: [cite(16), cite(5), `${TO}/dieu-3`] } },
-  { code: '2.000815', name: 'Chứng thực bản sao', status: 'xuat-ban', draft: null, jsonld: { legislation: ['nd-23-2015/dieu-5'] } },
+  { identifier: '1.004873', legislation: ['nd-123-2015/dieu-22', cite(5)] },
+  { identifier: '1.001193', legislation: [{ id: cite(16) }, cite(5)] },
+  { identifier: '2.000815', legislation: ['nd-23-2015/dieu-5'] },
 ]
-const packages = [
-  { code: '2.000635', name: 'Trích lục hộ tịch', layer: 'quoc-gia', version: '1.0.0', legislation: [{ id: cite(11), trich: 'x' }, cite(5)] },
-  { code: '1.001193', name: 'Đăng ký khai sinh', layer: 'tinh', version: '1.0.0', legislation: [cite(5)] },
+const rules = [
+  { service: '1.004873', rules: [{ id: 'ly-hon', basis: { article: cite(11) } }, { id: 'vo-chong-chet', basis: { article: 'nd-123-2015/dieu-22' } }] },
+  { service: '1.001193', rules: [{ id: 'nguoi-nuoc-ngoai', basis: { article: cite(16) } }] },
 ]
-const catalogs = [
-  { code: '1.000894', name: 'Đăng ký kết hôn', layer: 'tinh', version: '1.0.0', legislation: [cite(18)] },
-  { code: '2.000635', name: 'Trích lục hộ tịch', layer: 'quoc-gia', version: '1.0.0', legislation: [cite(5)] },
+const items = [
+  { id: 'KT-0001', citations: [{ kind: 'law', id: cite(5) }, { kind: 'law', id: cite(11) }] },
+  { id: 'KT-0002', citations: [{ kind: 'service', id: '1.004873' }] },
+  { id: 'KT-0003', citations: [{ kind: 'law', id: 'nd-123-2015/dieu-22' }] },
 ]
-const base = { fromLaw: FROM, toLaw: TO, crosswalk, services, packages, catalogs, updates: {} }
+const base = { laws, crosswalk, services, rules, items, today: TODAY }
 
-test('lists each affected code once, wherever it lives, with the crosswalk rows of each cited article', () => {
-  const out = lawImpact(base)
-  assert.equal(out.from, FROM)
-  assert.equal(out.to, TO)
-  assert.equal(out.count, 3)
-  assert.deepEqual(out.procedures.map((p) => p.code), ['1.000894', '1.001193', '2.000635'])
-  const khaiSinh = out.procedures.find((p) => p.code === '1.001193')
-  assert.deepEqual(khaiSinh.where, ['dang-chay', 'goi-da-giu'])
-  assert.deepEqual(khaiSinh.cites, [
-    { id: cite(5), article: 5, rows: ['ht-5-1', 'ht-5-2'] },
-    { id: cite(16), article: 16, rows: ['ht-16-1'] },
-  ])
-  const trichLuc = out.procedures.find((p) => p.code === '2.000635')
-  assert.deepEqual(trichLuc.where, ['goi-da-giu', 'danh-muc'])
-  assert.deepEqual(trichLuc.cites.map((c) => c.article), [5, 11])
-  const kethon = out.procedures.find((p) => p.code === '1.000894')
-  assert.deepEqual(kethon.where, ['danh-muc'])
-  assert.deepEqual(kethon.cites, [{ id: cite(18), article: 18, rows: [] }])
+test('Luật Hộ tịch 2026 counts 1.004873 rules and items citing luat-ho-tich-2014', () => {
+  const out = lawChangeImpact(base)
+  assert.equal(out.length, 1)
+  const [change] = out
+  assert.equal(change.fromLaw, 'luat-ho-tich-2014')
+  assert.equal(change.toLaw, 'luat-ho-tich-2026')
+  assert.equal(change.effectiveFrom, '2027-03-01')
+  assert.equal(change.daysLeft, 108)
+  assert.deepEqual(change.services, ['1.001193', '1.004873'])
+  assert.deepEqual(change.rules, ['1.001193/nguoi-nuoc-ngoai', '1.004873/ly-hon'])
+  assert.deepEqual(change.items, ['KT-0001'])
 })
 
-test('a procedure that does not cite the old law is not listed', () => {
-  assert.ok(!lawImpact(base).procedures.some((p) => p.code === '2.000815'))
+test('rows name each citing record and article, with the crosswalk target when there is one', () => {
+  const [change] = lawChangeImpact(base)
+  assert.equal(change.rows.length, 7)
+  const khaiSinh5 = change.rows.find((r) => r.kind === 'service' && r.code === '1.001193' && r.article === 5)
+  assert.ok(khaiSinh5.to.includes(3))
+  assert.ok(khaiSinh5.change.includes('giu-nguyen'))
+  assert.deepEqual(change.rows.find((r) => r.id === 'KT-0001' && r.article === 11).kind, 'item')
+  assert.ok(change.rows.every((r) => Number.isInteger(r.article) && (r.code ?? r.id)))
 })
 
-test('national is true only for a code that has a national package, held or in a source catalog', () => {
-  const by = Object.fromEntries(lawImpact(base).procedures.map((p) => [p.code, p.national]))
-  assert.deepEqual(by, { '1.000894': false, '1.001193': false, '2.000635': true })
-  const fromCatalog = lawImpact({ ...base, packages: [], catalogs: [{ code: '1.001193', name: 'Khai sinh', layer: 'quoc-gia', legislation: [cite(5)] }] })
-  assert.equal(fromCatalog.procedures.find((p) => p.code === '1.001193').national, true)
+test('without a crosswalk the rows have no target and the pair is still found', () => {
+  const [change] = lawChangeImpact({ ...base, crosswalk: null })
+  assert.equal(change.daysLeft, 108)
+  assert.ok(change.rows.every((r) => r.to.length === 0 && r.change.length === 0))
 })
 
-test('a national package that does not cite the old law still makes the code national', () => {
-  const out = lawImpact({ ...base, packages: [...packages, { code: '1.001193', name: 'Khai sinh', layer: 'quoc-gia', legislation: [`${TO}/dieu-3`] }] })
-  assert.equal(out.procedures.find((p) => p.code === '1.001193').national, true)
+test('no change when no future law', () => {
+  assert.deepEqual(lawChangeImpact({ ...base, today: '2027-03-01' }), [])
+  assert.deepEqual(lawChangeImpact({ ...base, laws: laws.filter((l) => l.slug !== 'luat-ho-tich-2026') }), [])
 })
 
-test('a draft counts as ban-nhap and a running service is dang-chay', () => {
-  const rows = [{ code: '1.001193', name: 'Khai sinh', status: 'xuat-ban', jsonld: { legislation: [`${TO}/dieu-3`] }, draft: { legislation: [cite(5)] } }]
-  const out = lawImpact({ ...base, services: rows, packages: [], catalogs: [] })
-  assert.deepEqual(out.procedures.map((p) => [p.code, p.where]), [['1.001193', ['ban-nhap']]])
+test('daysLeft is 1 the day before the new law starts', () => {
+  assert.equal(lawChangeImpact({ ...base, today: '2027-02-28' })[0].daysLeft, 1)
 })
 
-test('status follows the latest update per code and defaults to chua-soan', () => {
-  const updates = { '1.001193': { status: 'nhap' }, '2.000635': { status: 'da-duyet' }, '1.000894': { status: 'da-phat-hanh' } }
-  const by = Object.fromEntries(lawImpact({ ...base, updates }).procedures.map((p) => [p.code, p.status]))
-  assert.deepEqual(by, { '1.000894': 'da-phat-hanh', '1.001193': 'ban-nhap', '2.000635': 'da-duyet' })
-  const none = lawImpact(base).procedures.map((p) => p.status)
-  assert.deepEqual(none, ['chua-soan', 'chua-soan', 'chua-soan'])
-  const odd = lawImpact({ ...base, updates: { '1.001193': { status: 'lạ' }, '2.000635': null } }).procedures.map((p) => p.status)
-  assert.deepEqual(odd, ['chua-soan', 'chua-soan', 'chua-soan'])
-  // A status named like an Object.prototype key is still an unknown status.
-  const proto = lawImpact({ ...base, updates: { '1.001193': { status: 'constructor' }, '2.000635': { status: 'toString' } } }).procedures.map((p) => p.status)
-  assert.deepEqual(proto, ['chua-soan', 'chua-soan', 'chua-soan'])
+test('a pair with nothing citing the old law still shows, with zero counts', () => {
+  const [change] = lawChangeImpact({ ...base, services: [], rules: [], items: [] })
+  assert.deepEqual([change.services, change.rules, change.items, change.rows], [[], [], [], []])
 })
 
-test('an unknown fromLaw gives an empty table, not an error', () => {
-  assert.deepEqual(lawImpact({ ...base, fromLaw: 'khong-co' }), { from: 'khong-co', to: TO, count: 0, procedures: [] })
+test('records of other shapes are ignored without throwing', () => {
+  const odd = lawChangeImpact({
+    ...base,
+    services: [null, 'x', { legislation: [cite(5)] }, { identifier: '9.1', legislation: 'no' }, { identifier: '9.2', legislation: [null, 7, `${'luat-ho-tich-2014'}/phu-luc`, `x/luat-ho-tich-2014/dieu-5`] }],
+    rules: [null, { service: 'x' }, { service: 'x', rules: [null, { id: 'a' }] }],
+    items: [null, { id: 'KT-1' }, { id: 'KT-2', citations: [null, 'x'] }],
+  })
+  assert.deepEqual([odd[0].services, odd[0].rules, odd[0].items], [[], [], []])
 })
 
-test('a crosswalk of another pair of laws gives no rows', () => {
-  const out = lawImpact({ ...base, crosswalk: { from: 'x', to: 'y', rows: crosswalk.rows } })
-  assert.deepEqual(out.procedures.flatMap((p) => p.cites.flatMap((c) => c.rows)), [])
-})
-
-test('entries of other shapes and cites of other laws or articles are ignored without throwing', () => {
-  const odd = [
-    null, 'text', 7, { code: '9.000001', legislation: 'not a list' }, { code: '9.000002' }, { legislation: [cite(5)] },
-    { code: '9.000003', name: 'Lạ', legislation: [null, 7, {}, { id: 5 }, `${FROM}/dieu-x`, `${FROM}/phu-luc`, `${FROM}/dieu-5/khoan-1`, `${FROM}x/dieu-5`, `http://x/${FROM}/dieu-5`] },
-    { code: '9.000004', name: 'Đúng', legislation: [{ id: cite(7), trich: 'a' }, { id: cite(7) }, cite(7)] },
-  ]
-  const out = lawImpact({ ...base, services: [], catalogs: [], packages: odd })
-  assert.deepEqual(out.procedures.map((p) => p.code), ['9.000004'])
-  assert.deepEqual(out.procedures[0].cites, [{ id: cite(7), article: 7, rows: [] }])
+test('a source that is not a list, or a bad day, is an error', () => {
+  assert.throws(() => lawChangeImpact({ ...base, items: null }), TypeError)
+  assert.throws(() => lawChangeImpact({ ...base, rules: {} }), TypeError)
+  assert.throws(() => lawChangeImpact({ ...base, today: '13/11/2026' }), TypeError)
 })
 
 test('the same input in another order gives the same answer', () => {
-  const again = lawImpact({ ...base, services: services.toReversed(), packages: packages.toReversed(), catalogs: catalogs.toReversed() })
-  assert.deepEqual(again, lawImpact(base))
+  const again = lawChangeImpact({ ...base, services: services.toReversed(), rules: rules.toReversed(), items: items.toReversed() })
+  assert.deepEqual(again, lawChangeImpact(base))
 })
 
-test('a source that is not a list is an error, not an empty table', () => {
-  assert.throws(() => lawImpact({ ...base, packages: null }), TypeError)
-  assert.throws(() => lawImpact({ ...base, services: {} }), TypeError)
+test('against the real data files on 2026-11-13: 108 days, only the two Hộ tịch procedures cite the old law', () => {
+  const read = (dir, ext) => readdirSync(`${DATA}${dir}`).filter((f) => f.endsWith(ext)).sort().map((f) => JSON.parse(readFileSync(`${DATA}${dir}/${f}`, 'utf8')))
+  const realLaws = read('laws', '.json')
+  const [change] = lawChangeImpact({ laws: realLaws, crosswalk, services: read('services', '.jsonld'), rules: read('rules', '.json'), items: [], today: TODAY })
+  assert.equal(change.fromLaw, 'luat-ho-tich-2014')
+  assert.equal(change.toLaw, 'luat-ho-tich-2026')
+  assert.equal(change.daysLeft, 108)
+  assert.deepEqual(change.services, ['1.000894', '1.001193'])
+  // 1.004873 cites nd-123-2015 and tt-04-2020-btp, not the 2014 law, so neither it nor its rules are counted.
+  assert.ok(!change.services.includes('1.004873'))
+  assert.deepEqual(change.rules, [])
+  assert.deepEqual(change.items, [])
+  assert.ok(change.rows.every((r) => r.kind === 'service' && Number.isInteger(r.article)))
 })

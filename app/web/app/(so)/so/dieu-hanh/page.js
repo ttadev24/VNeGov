@@ -1,0 +1,133 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+'use client'
+import '../../../screens/dashboard.css'
+import Link from 'next/link'
+import { useCallback, useEffect, useState } from 'react'
+import { Check, ShieldCheck, X } from '@phosphor-icons/react'
+import { api } from '../../../../lib/api.js'
+import BarList from '../../../../components/so/BarList.js'
+import Kpi from '../../../../components/so/Kpi.js'
+import LawChangeCard from '../../../../components/so/LawChangeCard.js'
+import LineChart from '../../../../components/so/LineChart.js'
+
+const WINDOWS = [7, 30]
+const num = (n) => (n ?? 0).toLocaleString('vi-VN')
+const pct = (rate) => (rate === null || rate === undefined ? null : `${Math.round(rate * 100)}%`)
+const message = (e) => e?.message || 'Không rõ lý do'
+
+export default function DieuHanhPage() {
+  const [days, setDays] = useState(7)
+  const [stats, setStats] = useState(null)
+  const [changes, setChanges] = useState(null)
+  const [error, setError] = useState(null)
+  const [ledger, setLedger] = useState({ state: 'idle' })
+
+  const load = useCallback(async (window) => {
+    setError(null)
+    try {
+      const [s, c] = await Promise.all([api(`/dashboard?days=${window}`), api('/dashboard/law-changes')])
+      setStats(s)
+      setChanges(c)
+    } catch (e) {
+      setError(message(e))
+    }
+  }, [])
+  useEffect(() => { load(days) }, [days, load])
+
+  async function verify() {
+    setLedger({ state: 'busy' })
+    try {
+      setLedger({ state: 'done', result: await api('/ledger/verify', { method: 'POST' }) })
+    } catch (e) {
+      setLedger({ state: 'error', message: message(e) })
+    }
+  }
+
+  if (error) {
+    return (
+      <main className="so-dash"><h1>Bảng điều hành</h1>
+        <div className="error"><p>Không tải được số liệu: {error}</p><p><button type="button" className="secondary" onClick={() => load(days)}>Thử lại</button></p></div>
+      </main>
+    )
+  }
+  if (!stats || !changes) return <main className="so-dash"><h1>Bảng điều hành</h1><p className="status">Đang tải…</p></main>
+
+  const out = stats.outcomes
+  const byDay = stats.by_day
+  return (
+    <main className="so-dash">
+      <header className="so-dash-head">
+        <div>
+          <h1>Bảng điều hành</h1>
+          <p className="doc-meta">Số lượt dùng không chứa nội dung câu hỏi hay giấy tờ. Bấm một con số để mở danh sách nguồn.</p>
+        </div>
+        <div role="group" aria-label="Khoảng thời gian" className="so-window">
+          {WINDOWS.map((w) => <button key={w} type="button" aria-pressed={days === w} onClick={() => setDays(w)}>{w} ngày</button>)}
+        </div>
+      </header>
+
+      <div className="so-grid">
+        <Kpi label={`Câu hỏi ${days} ngày`} value={num(stats.asked)} href="/so/hang-viec" note={pct(out['tra-loi-ngay'].rate) ? `trả lời ngay ${pct(out['tra-loi-ngay'].rate)}` : 'chưa có câu hỏi'} tone="ok" />
+        <Kpi label="Chuyển cán bộ" value={num(out['gui-can-bo'].count)} href="/so/hang-viec?status=cho-dan" note={pct(out['gui-can-bo'].rate) ? `${pct(out['gui-can-bo'].rate)} câu hỏi` : undefined} />
+        <Kpi label="Đang chờ Sở" value={num(stats.pending.count)} href="/so/hang-viec" note={`${num(stats.pending.overdue)} quá hạn`} tone={stats.pending.overdue ? 'bad' : undefined} />
+        <Kpi label="Phiếu chuẩn bị đã lập" value={num(stats.checklists.count)} href="/thu-tuc" note={pct(stats.checklists.rate) ? `có dùng ảnh: ${pct(stats.checklists.rate)} (ước lượng, ghép theo thủ tục trong vòng 1 giờ)` : undefined} />
+
+        <section className="card so-wide" aria-labelledby="h-day">
+          <h2 id="h-day">Câu hỏi mỗi ngày</h2>
+          <LineChart
+            title="Câu hỏi mỗi ngày"
+            days={byDay.map((d) => d.day)}
+            series={[{ name: 'Tổng câu hỏi', values: byDay.map((d) => d.asked) }, { name: 'Chuyển cán bộ', values: byDay.map((d) => d.forwarded), dashed: true }]}
+          />
+        </section>
+
+        <section className="card so-wide" aria-labelledby="h-top">
+          <h2 id="h-top">Hỏi nhiều nhất theo thủ tục</h2>
+          <BarList empty="Chưa có câu hỏi gắn với thủ tục nào." rows={stats.top_services.map((s) => ({ key: s.code, label: s.name ?? s.code, value: s.count, href: `/thu-tuc?ma=${encodeURIComponent(s.code)}` }))} />
+          <h2 id="h-ward" className="so-sub">Hỏi nhiều nhất theo phường, xã</h2>
+          <BarList empty="Chưa có câu hỏi gắn với phường, xã nào." rows={stats.top_wards.map((w) => ({ key: w.code, label: w.name ?? w.code, value: w.count, href: '/so/hang-viec' }))} />
+        </section>
+
+        {changes.length === 0
+          ? <section className="card so-wide"><h2>Luật thay đổi</h2><p className="so-empty">Chưa có luật nào sắp thay luật đang dùng.</p></section>
+          : changes.map((c) => <div className="so-wide" key={`${c.fromLaw}-${c.toLaw}`}><LawChangeCard change={c} /></div>)}
+
+        <section className="card" aria-labelledby="h-cov">
+          <h2 id="h-cov">Thủ tục thiếu quy tắc</h2>
+          <p className="so-big" data-tone={stats.coverage.missing.length ? 'warn' : 'ok'}>{stats.coverage.missing.length} / {stats.coverage.services}</p>
+          {stats.coverage.missing.length > 0 && (
+            <ul className="so-missing">{stats.coverage.missing.map((s) => <li key={s.code}><Link href={`/thu-tuc?ma=${encodeURIComponent(s.code)}`}>{s.name}</Link></li>)}</ul>
+          )}
+        </section>
+
+        <section className="card" aria-labelledby="h-led">
+          <h2 id="h-led">Sổ duyệt</h2>
+          <button type="button" className="secondary" onClick={verify} disabled={ledger.state === 'busy'}><ShieldCheck aria-hidden="true" /> {ledger.state === 'busy' ? 'Đang đối soát…' : 'Đối soát'}</button>
+          <div role="status" aria-live="polite">
+            {ledger.state === 'done' && (ledger.result.ok
+              ? <p className="chip" data-tone="ok"><Check aria-hidden="true" />Chuỗi nguyên vẹn, {num(ledger.result.events)} bản ghi</p>
+              : <p className="chip" data-tone="bad"><X aria-hidden="true" />Chuỗi bị đứt tại bản ghi số {ledger.result.first_broken_seq}</p>)}
+            {ledger.state === 'error' && <p className="chip" data-tone="bad"><X aria-hidden="true" />Không đối soát được: {ledger.message}</p>}
+          </div>
+        </section>
+      </div>
+    </main>
+  )
+}

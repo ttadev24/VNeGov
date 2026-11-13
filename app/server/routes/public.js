@@ -25,6 +25,10 @@ import { serviceSummary } from '../catalog.js'
 import { instance } from '../instance.js'
 import { speechFor } from '../speech.js'
 import { parseAsOf } from '../asOf.js'
+import { todayVN } from '../lawTime.js'
+import { serviceText, sourceIdOf, buildGraph } from '../rag.js'
+import { citedLawSlugs } from '../knowledge.js'
+import { versionAt } from '../versions.js'
 
 const csvRows = (file) => readFileSync(new URL(`../../data/${file}`, import.meta.url), 'utf8').trim().split('\n').slice(1).map((line) => line.split(','))
 // areas-vn-names.csv leaves TP.HCM out, so another instance takes the TP.HCM names from areas-hcm.csv, under the default instance name.
@@ -35,30 +39,73 @@ export const outsideRows = () => OUTSIDE_NAMES.filter((r) => r.province !== inst
 const finite = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const validTurn = (t) => ['user', 'assistant'].includes(t?.role) && typeof t.content === 'string' && t.content.length <= 500
 
+// The text of each procedure in the chunks as of `asOf`: the chunks were cut from the running version, which may not be
+// the one in force that day. A version that cannot be read or has no text keeps the running text and is not listed, so
+// the answer never passes that text off as the dated one.
+async function datedTexts(chunks, asOf, readVersion, log) {
+  const codes = [...new Set(chunks.filter((c) => c.source_kind === 'service').map((c) => sourceIdOf(c.source_id)))]
+  const found = await Promise.all(codes.map(async (code) => {
+    try {
+      const version = await readVersion(code, asOf)
+      if (!version) return {}
+      const text = serviceText({ jsonld: version.jsonld })
+      return text ? { code, text, version: { code, effectiveFrom: version.effectiveFrom } } : {}
+    } catch (err) {
+      log.error({ err, code, asOf }, 'procedure version for the asked day unreadable; the running text is kept')
+      return {}
+    }
+  }))
+  return {
+    texts: new Map(found.filter((f) => f.text !== undefined).map((f) => [f.code, f.text])),
+    versions: found.flatMap((f) => (f.version ? [f.version] : [])),
+  }
+}
+
+// A split procedure becomes one chunk holding the whole dated text, in the place of its first part: a part left from the
+// running version would mix two versions in one answer.
+function withTexts(chunks, texts) {
+  const placed = new Set()
+  return chunks.flatMap((c) => {
+    const code = c.source_kind === 'service' ? sourceIdOf(c.source_id) : null
+    if (!texts.has(code)) return [c]
+    if (placed.has(code)) return []
+    placed.add(code)
+    return [{ ...c, source_id: code, text: texts.get(code) }]
+  })
+}
+
 // One answering path for the citizen's /public/ask and the MCP's /internal/mcp/ask, so both pass the same ward lookup, retrieval and citation check.
 // `speech: false` leaves out the signed sentences, which only the web page reads aloud.
 export function createAnswerer({ gw, bffToken, chat, retrieve, signer, log, now = () => new Date() }) {
   // Public assistant. Ward lookup data and law names are loaded once, after the platform has them.
   let knowledge = null
-  // shortcut: cached for the process lifetime; areas and laws change only with a seed at start-up, which runs after the server
-  // listens, so a question can cache the list before the seed adds a law. Retrieval reports a law it does not know, and the
-  // list is then reloaded on a later question, at most once per RELOAD_MS. Reload on designer edits when they can change laws.
+  // The lists (areas, laws, knowledge items, service links) are reloaded on a later question at most once per RELOAD_MS, so a law
+  // the seed adds after the server listens, a new answer or a newly published service reaches retrieval within that time.
   const RELOAD_MS = 30_000
   let loadedAt = 0
-  let unknownLaw = false
   async function loadKnowledge(svc) {
     const at = now().getTime()
-    if (knowledge && !(unknownLaw && at - loadedAt >= RELOAD_MS)) return knowledge
+    if (knowledge && at - loadedAt < RELOAD_MS) return knowledge
     const stale = knowledge
     loadedAt = at
-    unknownLaw = false
     try {
-      const [areas, legacy, laws] = await Promise.all([
+      const [areas, legacy, laws, items, serviceLinks] = await Promise.all([
         gw(svc, '/data/areas?select=code,name'),
         gw(svc, '/data/legacy_areas?select=code,name,district,province,new_code,is_default'),
         gw(svc, '/data/laws?select=slug,number,title,effective_from,effective_to'),
+        // Loaded with the laws, so a new answer and a law ending reach retrieval at the same refresh. Without the list retrieval
+        // drops every knowledge item (fail closed), so a failed read hides answers and never serves one whose law ended.
+        gw(svc, '/data/knowledge_items?select=id,citations&replaced_by=is.null').catch((err) => {
+          log.warn({ err }, 'knowledge item list unreadable; knowledge items are left out of the answers')
+          return null
+        }),
+        gw(svc, '/data/services?select=code,legislation:jsonld->legislation&status=eq.xuat-ban').catch((err) => {
+          log.warn({ err }, 'service links unreadable; retrieval does not follow links')
+          return null
+        }),
       ])
-      const loaded = { index: buildAreaIndex(legacy, areas, outsideRows()), laws: new Map(laws.map((l) => [l.slug, l])) }
+      const itemLaws = new Map((items ?? []).map((i) => [i.id, citedLawSlugs(i)]))
+      const loaded = { index: buildAreaIndex(legacy, areas, outsideRows()), laws: new Map(laws.map((l) => [l.slug, l])), itemLaws, graph: serviceLinks && items ? buildGraph(serviceLinks, items) : stale?.graph }
       if (areas.length && laws.length) knowledge = loaded
       return loaded
     } catch (err) {
@@ -79,9 +126,17 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, log, now 
     // Read before anything is fetched: a bad day is refused, never answered for another day.
     const asOf = parseAsOf(req.body?.asOf, at)
     const svc = await bffToken()
-    const { index, laws } = await loadKnowledge(svc)
+    const { index, laws, itemLaws, graph } = await loadKnowledge(svc)
+    // Today keeps the path it always had: the running procedure is the version in force today.
+    const dated = asOf !== todayVN(at)
+    let found = { versions: [] }
     // Laws not in force on the asked day (today when none is given) are left out of the sources; the day is read per question, never fixed at start-up.
-    const sources = (query) => retrieve(svc, query, 6, gw, laws, asOf, () => { unknownLaw = true })
+    const sources = async (query) => {
+      const chunks = await retrieve(svc, query, 6, gw, laws, asOf, undefined, { itemLaws, graph })
+      if (!dated) return chunks
+      found = await datedTexts(chunks, asOf, (code, day) => versionAt({ gw, svc, code, asOf: day }), req.log)
+      return withTexts(chunks, found.texts)
+    }
     try {
       const asked = await ask({ question: question.trim(), history, wardCode }, {
         index,
@@ -90,7 +145,7 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, log, now 
         retrieve: sources,
       })
       const result = asked
-      const answer = { ...result, asOf }
+      const answer = dated ? { ...result, asOf, serviceVersions: found.versions } : { ...result, asOf }
       // Signed sentences of the text the person sees: the server decides what may be spoken, the browser only asks for it.
       return speech && result.text ? { ...answer, speech: speechFor(result.text, signer) } : answer
     } catch (err) {
