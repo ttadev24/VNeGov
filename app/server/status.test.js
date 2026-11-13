@@ -121,6 +121,18 @@ test('test_mcp_probes_healthz_when_enabled', async () => {
   assert.equal(seen[1].url, 'http://m:9/healthz')
 })
 
+test('test_ocr_probes_health_and_is_off_when_disabled', async () => {
+  const seen = []
+  const fetch = async (url) => { seen.push(url); return { ok: true } }
+  const noop = async () => true
+  const make = (env) => defaultProbes({ gw: noop, bffToken: noop, asr: { available: noop }, tts: { available: noop }, fetch, env })
+  assert.equal(await make({}).ocr(), true)
+  assert.equal(await make({ OCR_URL: 'http://o:9' }).ocr(), true)
+  assert.deepEqual(seen, ['http://ocr:8000/health', 'http://o:9/health'])
+  assert.ok(offFromEnv({ OCR_ENABLED: 'false' }).has('ocr'))
+  assert.ok(!offFromEnv({ OCR_ENABLED: 'true' }).has('ocr'))
+})
+
 test('readOne probes only the named service, within the timeout, and keeps the answer for the cache time', async () => {
   let at = 0
   const probed = []

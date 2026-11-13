@@ -72,6 +72,16 @@ services:
       TTS_THREADS: ${TTS_THREADS:-4}
     mem_limit: ${TTS_MEM_LIMIT:-3g}
 
+  # Document reading (OCR): lines of text with boxes from images and PDFs. RapidOCR on onnxruntime, CPU; OCR_ENGINE=tesseract
+  # uses Tesseract with Vietnamese data instead. Only the Docker network reaches it; compose.no-ocr.yml turns it off.
+  ocr:
+    build: ./ocr
+    environment:
+      OCR_ENGINE: ${OCR_ENGINE:-rapid}
+      OCR_THREADS: ${OCR_THREADS:-4}
+      OCR_MAX_BYTES: ${OCR_MAX_BYTES:-10485760}
+    mem_limit: ${OCR_MEM_LIMIT:-2g}
+
   app:
     # The static export bakes in the Keycloak address, so each instance builds its own image.
     build:
@@ -129,6 +139,7 @@ services:
       # A sentence is read aloud only if speech recognition hears it back within this word error rate, after up to TTS_RETRIES new tries.
       TTS_VERIFY_MAX_WER: ${TTS_VERIFY_MAX_WER:-0.15}
       TTS_RETRIES: ${TTS_RETRIES:-2}
+      OCR_URL: ${OCR_URL:-http://ocr:8000}
       # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
       OPENBAO_URL: ${OPENBAO_URL:-http://openbao:8200}
