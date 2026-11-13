@@ -39,6 +39,11 @@ export default function ProcedurePick({ services, docType, value, onChange, onRe
   }
   const { matched, list } = proceduresFor(services, docType)
   const shown = matched ? list : searchProcedures(list, query)
+  // A choice the search hides is dropped, so the confirm button never sends the paper to a procedure the citizen cannot see.
+  const find = (text) => {
+    setQuery(text)
+    if (value && !searchProcedures(list, text).some((s) => s.code === value)) onChange('')
+  }
   return (
     <fieldset className="proc-pick">
       <legend className="paper-h2">Giấy này dùng cho thủ tục nào?</legend>
@@ -46,7 +51,7 @@ export default function ProcedurePick({ services, docType, value, onChange, onRe
         <>
           <p id="proc-pick-help" className="help-line">Chưa có thủ tục nào ghi loại giấy này trong hồ sơ. Chọn thủ tục bạn đang chuẩn bị.</p>
           <label htmlFor="proc-pick-find" className="proc-pick-label">Tìm thủ tục</label>
-          <input id="proc-pick-find" type="search" value={query} autoComplete="off" aria-describedby="proc-pick-help" onChange={(e) => setQuery(e.target.value)} />
+          <input id="proc-pick-find" type="search" value={query} autoComplete="off" aria-describedby="proc-pick-help" onChange={(e) => find(e.target.value)} />
         </>
       )}
       {shown.length === 0

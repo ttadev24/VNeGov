@@ -209,13 +209,13 @@ Mỗi lượt gọi LLM xếp hàng trong BFF (`llmQueue.js`, `LLM_CONCURRENCY`,
 
 Dịch vụ `ocr` (`ocr/server.py`, chỉ nghe trong mạng Docker, chạy bằng CPU) nhận ảnh JPEG, PNG, WebP hoặc PDF ở `POST /read` và trả các dòng chữ kèm khung `[x, y, w, h]` ([ADR 0023](adr/0023-ocr-khoanh-vung.md)). PDF có lớp chữ thì lấy chữ và toạ độ trực tiếp từ lớp đó (`pypdfium2`); PDF quét thì dựng ảnh 200 dpi rồi đọc bằng Tesseract (dữ liệu `vie`); PDF còn trả thêm `preview`, một ảnh JPEG nhỏ của từng trang để người dân thấy khung trên trang.
 
-`POST /public/papers/read?thuTuc=<mã>` (`routes/papers.js`, `paperReader.js`, `ocr.js`) là phía BFF. Nó đọc tối đa `PAPER_MAX_PAGES` trang và `PAPER_MAX_BYTES` byte, rồi:
+`POST /public/papers/read?thuTuc=<mã>` (`routes/papers.js`, `paperReader.js`, `ocr.js`) là phía BFF; `thuTuc` không bắt buộc (người dân có thể chụp giấy trước khi chọn thủ tục), thiếu thì lượt đọc được đếm với `service_code` rỗng. Nó đọc tối đa `PAPER_MAX_PAGES` trang và `PAPER_MAX_BYTES` byte, rồi:
 
 1. Gọi `ocr` để lấy các dòng.
 2. Gửi cho LLM danh sách dòng đã đánh số và danh sách loại giấy có trong quy tắc của thủ tục đang xét (`app/data/doc-types.json`; mọi loại nếu chưa có thủ tục). **AI chỉ chọn dòng:** nó trả loại giấy và, với mỗi trường, số thứ tự dòng chứa giá trị cùng giá trị.
 3. Máy chủ kiểm giá trị có thật trong dòng đó; không khớp thì bỏ trường. Khung vẽ từ toạ độ của dòng, nên khung không thể chỉ sai chỗ giá trị.
 
-Trang `/doc-giay` hỏi xác nhận loại giấy trước, rồi liệt kê từng trường có số trùng khung trên ảnh, mỗi trường có Sửa; "Xác nhận, thêm vào phiếu" thì giấy đó được tính là đã có. **Riêng tư:** ảnh, văn bản OCR và giá trị trường chỉ tồn tại trong bộ nhớ của lượt gọi; nhật ký chỉ ghi loại giấy, số trường và thời gian xử lý; giá trị đọc được chỉ nằm trong `sessionStorage` của phiên. Có test gửi một giấy mẫu rồi kiểm không có gì mới trong cơ sở dữ liệu (trừ sự kiện không nội dung), SeaweedFS và nhật ký.
+Trang `/doc-giay` hỏi xác nhận loại giấy trước, rồi liệt kê từng trường có số trùng khung trên ảnh, mỗi trường có Sửa; "Xác nhận, thêm vào phiếu" thì giấy đó được tính là đã có. Mở trang không kèm `?thu-tuc=` (nút «Tải giấy tờ», «Chụp» của Hỏi đáp) thì sau các trường trang hỏi «Giấy này dùng cho thủ tục nào?»: các thủ tục có loại giấy đó trong `documentsRequired`, hoặc mọi thủ tục kèm ô tìm khi chưa thủ tục nào ghi loại giấy đó. **Riêng tư:** ảnh, văn bản OCR và giá trị trường chỉ tồn tại trong bộ nhớ của lượt gọi; nhật ký chỉ ghi loại giấy, số trường và thời gian xử lý; giá trị đọc được chỉ nằm trong `sessionStorage` của phiên. Có test gửi một giấy mẫu rồi kiểm không có gì mới trong cơ sở dữ liệu (trừ sự kiện không nội dung), SeaweedFS và nhật ký.
 
 ## Phiếu chuẩn bị
 
