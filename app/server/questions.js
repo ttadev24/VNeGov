@@ -25,13 +25,13 @@ import { toolArgs } from './agent.js'
 import { sourceIdOf } from './rag.js'
 import { approvedHash, citedLawSlugs } from './knowledge.js'
 import { lawInForce, todayVN } from './lawTime.js'
+import { cleanFacts } from './checklists.js'
 
 const enc = encodeURIComponent
 const DAY_MS = 86_400_000
 const ATTEMPTS = 3
 const MIN_QUESTION = 5
 const MAX_QUESTION = 1000
-const MAX_FACTS = 20
 export const APPROVER_LABEL = 'Lãnh đạo Sở Tư pháp'
 export const PROCESS_KEY = 'vong-tra-loi'
 const NOT_ACCEPTING = 'Hệ thống chưa nhận được câu hỏi, bạn thử gửi lại sau ít phút'
@@ -43,26 +43,43 @@ export function dueDays(env = process.env) {
 }
 
 const isDuplicate = (err) => /-> 409 /.test(err?.detail ?? '')
-const scalar = (v) => ['string', 'number', 'boolean'].includes(typeof v) && (typeof v !== 'string' || v.length <= 200)
+const isRecord = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 
-// Only the four known keys survive: whatever else the page sent, and any value read from a paper, is dropped.
-export function cleanContext(context) {
-  const c = context && typeof context === 'object' && !Array.isArray(context) ? context : {}
+/**
+ * Only the four known keys survive: whatever else the page sent, and any value read from a paper, is dropped. Facts are kept
+ * only as answers to the procedure's rule set (`ruleSet`, the body of its service_rules row), as a checklist keeps them:
+ * with no rule set, no fact is kept.
+ */
+export function cleanContext(context, ruleSet) {
+  const c = isRecord(context) ? context : {}
   const out = {}
   if (typeof c.serviceCode === 'string' && /^[\w.-]{1,40}$/.test(c.serviceCode)) out.serviceCode = c.serviceCode
   if (typeof c.wardCode === 'string' && /^\d{5}$/.test(c.wardCode)) out.wardCode = c.wardCode
-  if (c.facts && typeof c.facts === 'object' && !Array.isArray(c.facts)) {
-    const facts = Object.entries(c.facts).filter(([k, v]) => /^[\w-]{1,40}$/.test(k) && scalar(v)).slice(0, MAX_FACTS)
-    if (facts.length) out.facts = Object.fromEntries(facts)
+  if (out.serviceCode && ruleSet && isRecord(c.facts)) {
+    const facts = cleanFacts(c.facts, ruleSet)
+    if (Object.keys(facts).length) out.facts = facts
   }
   if (typeof c.reason === 'string' && c.reason.trim()) out.reason = c.reason.trim().slice(0, 300)
   return out
 }
 
+// A question is worth more than its facts: rules that cannot be read mean no facts are kept, never a lost question.
+async function ruleSetFor(gw, token, serviceCode, log) {
+  if (!serviceCode) return null
+  try {
+    const [rules] = await gw(token, `/data/service_rules?service_code=eq.${enc(serviceCode)}&select=body`)
+    return rules?.body ?? null
+  } catch (err) {
+    log?.warn({ err: err.message, detail: err.detail }, 'rule set not read, the question keeps no facts')
+    return null
+  }
+}
+
 export async function submitQuestion({ gw, token, question, context, now = () => new Date(), log, env = process.env }) {
   const text = typeof question === 'string' ? question.trim() : ''
   if (text.length < MIN_QUESTION || text.length > MAX_QUESTION) throw new HttpError(400, `Câu hỏi cần từ ${MIN_QUESTION} đến ${MAX_QUESTION} ký tự`)
-  const row = { question: text, context: cleanContext(context), status: 'moi', due_at: new Date(now().getTime() + dueDays(env) * DAY_MS).toISOString() }
+  const serviceCode = cleanContext(context).serviceCode
+  const row = { question: text, context: cleanContext(context, await ruleSetFor(gw, token, serviceCode, log)), status: 'moi', due_at: new Date(now().getTime() + dueDays(env) * DAY_MS).toISOString() }
   let made
   for (let attempt = 1; !made; attempt++) {
     const code = newCode('HD', [4, 4])

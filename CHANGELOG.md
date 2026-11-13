@@ -70,6 +70,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Hướng dẫn và kịch bản của luồng cũ: `docs/guides/them-quy-trinh.md` (Xưởng ba cột, trình sửa luồng, Chạy thử), `docs/guides/kiem-chu-ky-pdf.md` (kiểm chữ ký PAdES) và `docs/demo/kich-ban.md` (demo nộp hồ sơ, ba vai, mã QR kiểm chứng); thay bằng [hướng dẫn Chuyên viên Sở](docs/guides/chuyen-vien-so.md), [hướng dẫn Lãnh đạo Sở](docs/guides/lanh-dao-so.md) và [kịch bản demo mới](docs/demo/kich-ban-luong-moi.md).
 
 ### Đã sửa
+- Câu hỏi gửi cán bộ chỉ giữ những sự kiện hoàn cảnh là câu trả lời hợp lệ cho bộ quy tắc của thủ tục (như phiếu chuẩn bị); câu không gắn thủ tục hay thủ tục chưa có quy tắc không giữ sự kiện nào, nên máy chủ không lưu tên hay số giấy tờ gửi kèm dưới dạng sự kiện.
 - Gắn một mục tri thức đã sửa (mã KT mới, chưa câu hỏi nào dùng) vào câu hỏi: căn cứ người hỏi thấy có liên kết và tên dễ đọc («Luật Hộ tịch 2014, Điều 16»), không còn là mã trần không bấm được.
 - Câu hỏi đang chờ người dân trả lời thêm không còn bị tính quá hạn, ở cờ quá hạn của hàng việc và ở số «quá hạn» của Bảng điều hành (migration `024_dashboard_waiting.sql`): đồng hồ dừng trong lúc chờ.
 - Xưởng: Lãnh đạo Sở duyệt một thủ tục, hoặc máy tự xuất bản một bản đến ngày hiệu lực, không còn xoá bản nháp chuyên viên lưu sau khi trình; bản nháp chỉ được xoá khi nó chính là bản vừa xuất bản.

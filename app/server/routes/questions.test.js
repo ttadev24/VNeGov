@@ -37,6 +37,7 @@ async function build({ rows = [ROW], signer, log = [] } = {}) {
     if (method === 'POST') posts.push({ path, body })
     if (path.startsWith('/data/questions?code=eq.')) return rows.filter((r) => r.code === decodeURIComponent(path.split('code=eq.')[1].split('&')[0]))
     if (path.startsWith('/data/question_messages?')) return []
+    if (path.startsWith('/data/service_rules?')) return []
     if (path === '/workflow/runtime/process-instances') return { id: 'pi-1' }
     if (path === '/data/questions' && method === 'POST') return [{ id: 'q-9', ...body }]
     return null

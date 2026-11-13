@@ -25,13 +25,18 @@ import { submitQuestion, publicView, citizenReply, cleanContext, dueDays, staffR
 const NOW = new Date('2026-11-13T02:00:00Z')
 
 // A tiny in-memory stand-in for the platform: only the calls these functions make.
-function platform({ flowable = 'ok', rows = [], messages = [], failPatch = false } = {}) {
+function platform({ flowable = 'ok', rows = [], messages = [], failPatch = false, ruleSets = {}, rulesDown = false } = {}) {
   const state = { rows, messages, calls: [] }
   const gw = async (_t, path, { method = 'GET', body } = {}) => {
     state.calls.push({ method, path, body })
     if (path === '/workflow/runtime/process-instances') {
       if (flowable !== 'ok') throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST -> 500' })
       return { id: 'pi-1' }
+    }
+    if (path.startsWith('/data/service_rules?')) {
+      if (rulesDown) throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'GET -> 500' })
+      const code = decodeURIComponent(/service_code=eq\.([^&]+)/.exec(path)[1])
+      return ruleSets[code] ? [{ body: ruleSets[code] }] : []
     }
     if (path === '/data/questions' && method === 'POST') {
       const row = { id: 'q-1', ...body }
@@ -70,8 +75,10 @@ function platform({ flowable = 'ok', rows = [], messages = [], failPatch = false
 const question = { id: 'q-1', code: 'HD-4F9K-2M0A', question: 'Ly hôn ở nước ngoài thì làm gì?', context: { serviceCode: '1.001' }, status: 'dang-soan',
   due_at: '2026-11-15T02:00:00.000Z', created_at: '2026-11-13T02:00:00.000Z', answered_at: null, draft: null, knowledge_id: null, merged_into: null }
 
+const RULES = { facts: [{ id: 'vo', question: 'Đã có vợ?', options: [{ value: 'co', label: 'Có' }, { value: 'khong', label: 'Không' }] }], rules: [] }
+
 test('submit creates the row, starts the process with the row id and stores the instance', async () => {
-  const { gw, state } = platform()
+  const { gw, state } = platform({ ruleSets: { '1.001': RULES } })
   const made = await submitQuestion({ gw, token: 't', question: '  Ly hôn ở nước ngoài thì làm gì?  ', context: { serviceCode: '1.001', name: 'Nguyễn Văn A', wardCode: '26740', facts: { vo: 'co', ten: 'x'.repeat(300) }, reason: 'khong ro' }, now: () => NOW })
   assert.match(made.code, /^HD-[0-9A-Z]{4}-[0-9A-Z]{4}$/)
   const post = state.calls.find((c) => c.path === '/data/questions' && c.method === 'POST').body
@@ -255,4 +262,25 @@ test('a question waiting for the citizen is not overdue, an open one past its du
   assert.equal(staffRow({ ...late, status: 'cho-dan' }, NOW).overdue, false)
   for (const status of ['moi', 'dang-soan', 'cho-duyet']) assert.equal(staffRow({ ...late, status }, NOW).overdue, true, status)
   assert.equal(staffRow({ ...late, status: 'da-tra-loi' }, NOW).overdue, false)
+})
+
+// Spec 6.2/6.4: only answers to the procedure's own questions are kept, so a name or an ID number sent as a fact is never stored.
+test('submit keeps only facts the procedure\'s rule set declares, with one of their options', async () => {
+  const facts = { vo: 'co', chong: 'co', cccd: '079123456789' }
+  const sent = async (context, options) => {
+    const { gw, state } = platform(options)
+    await submitQuestion({ gw, token: 't', question: 'Ly hôn ở nước ngoài thì làm gì?', context, now: () => NOW })
+    return state.calls.find((c) => c.path === '/data/questions' && c.method === 'POST').body.context
+  }
+  assert.deepEqual(await sent({ serviceCode: '1.001', facts }, { ruleSets: { '1.001': RULES } }), { serviceCode: '1.001', facts: { vo: 'co' } })
+  assert.deepEqual(await sent({ serviceCode: '1.001', facts: { vo: '079123456789' } }, { ruleSets: { '1.001': RULES } }), { serviceCode: '1.001' }, 'a value that is not an option')
+  assert.deepEqual(await sent({ facts }, { ruleSets: { '1.001': RULES } }), {}, 'no procedure, no facts')
+  assert.deepEqual(await sent({ serviceCode: '1.002', facts }, { ruleSets: { '1.001': RULES } }), { serviceCode: '1.002' }, 'a procedure with no rule set')
+  assert.deepEqual(await sent({ serviceCode: '1.001', facts }, { ruleSets: { '1.001': RULES }, rulesDown: true }), { serviceCode: '1.001' }, 'rules that cannot be read keep no facts, the question still goes')
+})
+
+test('context facts are kept only against a rule set', () => {
+  assert.deepEqual(cleanContext({ serviceCode: '1.001', facts: { vo: 'co' } }), { serviceCode: '1.001' })
+  assert.deepEqual(cleanContext({ serviceCode: '1.001', facts: { vo: 'co' } }, RULES), { serviceCode: '1.001', facts: { vo: 'co' } })
+  assert.deepEqual(cleanContext({ serviceCode: '1.001', facts: ['co'] }, RULES), { serviceCode: '1.001' })
 })
