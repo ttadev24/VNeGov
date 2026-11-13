@@ -18,7 +18,9 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { readFileSync } from 'node:fs'
-import { gw, bffToken } from '../server/platform.js'
+import { gw, bffToken, setCredentials } from '../server/platform.js'
+import { vaultFromEnv } from '../server/vault.js'
+import { loadSecrets } from '../server/secrets.js'
 import { chat } from '../server/agent.js'
 import { retrieve, buildGraph } from '../server/rag.js'
 import { todayVN } from '../server/lawTime.js'
@@ -31,6 +33,9 @@ const say = (s = '') => console.error(s)
 const pct = (n, d) => (d ? Math.round((1000 * n) / d) / 10 : null)
 const quantile = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.ceil(q * s.length) - 1)] ?? null }
 const round = (x) => Math.round(x * 100) / 100
+
+// The service token needs the BFF secret, which lives in OpenBao: load it as the server does at start-up.
+setCredentials(await loadSecrets(vaultFromEnv()))
 
 // The same lookups as loadKnowledge() in server/routes/public.js.
 const svc = await bffToken()
