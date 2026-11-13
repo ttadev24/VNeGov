@@ -65,7 +65,7 @@ function Barrier({ gate, checking, checkKey }) {
  * opener disappears with it, so focus is moved by hand both ways; and while an action runs the buttons are only
  * aria-disabled, because a disabled button cannot hold focus and «Xuất bản» keeps it through a publish.
  */
-export function WorkshopFooter({ asking, setAsking, busy, row, publishNow, close, back, saveDraft, dirty, reading, gate, checking, checkKey, lookup, areas, warnings, trying, openTry, mapOpen, setMapOpen, readOnly }) {
+export function WorkshopFooter({ asking, setAsking, busy, publishNow, close, back, saveDraft, dirty, reading, gate, checking, checkKey, lookup, areas, warnings, trying, openTry, mapOpen, setMapOpen, readOnly }) {
   const foot = useRef(null)
   const safe = useRef(null)
   const publishButton = useRef(null)
@@ -110,12 +110,7 @@ export function WorkshopFooter({ asking, setAsking, busy, row, publishNow, close
           <p id="h-confirm">{question.title}</p>
           {question.note && <small id="d-confirm-note">{question.note}</small>}
           {asking === 'publish' && (
-            <small>
-              {row?.package?.foreign
-                ? `Thủ tục đang chạy gói ${row.package.ref} của nhà phát hành khác. Xuất bản sẽ thay gói đó bằng gói của chính đơn vị bạn; `
-                : 'Bản này thay bản đang dùng; '}
-              người dân hỏi và nộp hồ sơ theo bản mới ngay.
-            </small>
+            <small>Bản này thay bản đang dùng; người dân hỏi và nộp hồ sơ theo bản mới ngay.</small>
           )}
           {/* A warning only: «Xuất bản» below stays pressable (a law not yet in force is no block, design D17). */}
           {asking === 'publish' && Array.isArray(warnings) && <CitationWarnings lines={warnings} />}

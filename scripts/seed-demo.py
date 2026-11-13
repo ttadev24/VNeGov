@@ -18,11 +18,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
-"""Seeds a running stack with a realistic month of work: the four procedures published as packages, requests in every
+"""Seeds a running stack with a realistic month of work: the four procedures published, requests in every
 state of the three-role flow (with clocks that are on time, nearly out and overdue), issued and revoked certificates,
 and questions the assistant passed on. Only the standard library; it talks to the same API the browser uses.
 
-    ./scripts/seed-demo.py            # stack of .env (ENV_FILE=.env.hcm for another)
+    ./scripts/seed-demo.py            # stack of .env (ENV_FILE=... for another)
     SEED_FORCE=1 ./scripts/seed-demo.py   # add to a stack that already has requests
 
 The people and numbers are invented: no real citizen data goes into a demo.
@@ -292,14 +292,10 @@ def apply_clock(pid, clock):
     set_deadline(pid, now - timedelta(days=4) if clock == 'qua-han' else now + 10 * MIN)
 
 
-def publish_packages():
-    listing = api('quantri', 'GET', '/packages')['packages']
-    for p in (p for p in listing if p['layer'] == 'quoc-gia' and not p['held']):
-        api('quantri', 'POST', '/packages/pull', {'ref': p['ref']})
-        print(f"ok   lấy gói quốc gia {p['ref']}", flush=True)
+def publish_services():
     for code in ('1.000894', '1.001193', '1.004873', '2.000815'):
         res = api('quantri', 'POST', f'/designer/services/{code}/publish')
-        print(f"ok   xuất bản {code} -> {res['ref']}", flush=True)
+        print(f"ok   xuất bản {code} -> {res['processKey']}", flush=True)
 
 
 def upload_evidence():
@@ -320,7 +316,7 @@ def main():
     if existing and not ENV.get('SEED_FORCE'):
         print(f'Đã có {existing} hồ sơ: không seed thêm. Đặt SEED_FORCE=1 nếu vẫn muốn thêm.')
         return 0
-    publish_packages()
+    publish_services()
     evidence = upload_evidence()
     cases = [(s, w, c, ({**v, 'birth_evidence_file': evidence} if evidence and 'birth_evidence' in v and v['birth_evidence'] == 'Giấy chứng sinh' else v), e, k)
              for s, w, c, v, e, k in CASES]

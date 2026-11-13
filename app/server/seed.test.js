@@ -23,7 +23,6 @@ import { readData, seed, articleId } from './seed.js'
 import { guardErrors, hoursOf } from './layers.js'
 import { loadWorkCalendar } from './workHours.js'
 import { validateService } from './designer.js'
-import { checkNote, claimTokens } from './lawUpdates.js'
 
 const data = readData()
 const articles = new Map(data.laws.flatMap((l) => l.articles.map((a) => [articleId(l.slug, a), a])))
@@ -70,11 +69,15 @@ test('the five-step sample passes the publish guards, with its branch at the sec
   assert.equal(s['x:xacMinh'].buoc, s['x:flow'].filter((step) => step.vai === 'cong-chuc')[1].ma)
 })
 
+// Amounts and deadlines as a procedure's text states them: 8.000, 24 giờ, 03 ngày làm việc, 6 tháng.
+const CLAIMS = /\d{1,3}(\.\d{3})+|\d+ giờ|\d+ (\([^)]*\) )?ngày làm việc|\d+ tháng/g
+
 test('every amount and deadline a service states is in an article it cites', () => {
   for (const s of data.services) {
     const claims = `${s.offers.description} ${s['x:processingTimeNote'] ?? ''}`
-    const citedTexts = s.legislation.map((id) => articles.get(id).text)
-    assert.deepEqual(checkNote({ text: claims, citedTexts, price: s.offers.price }).problems, [], s.identifier)
+    const cited = s.legislation.map((id) => articles.get(id).text).join('\n')
+    for (const token of new Set(claims.match(CLAIMS) ?? [])) assert.ok(cited.includes(token), `${s.identifier}: ${token} is not in a cited article`)
+    if (s.offers.price > 0) assert.ok(cited.includes(s.offers.price.toLocaleString('de-DE')), `${s.identifier}: price is not in a cited article`)
   }
 })
 
@@ -154,46 +157,4 @@ test('SEED_SERVICES=false seeds laws but publishes no service', async () => {
   const gw = async () => []
   await seed({ gw, svc: 'token', readData: () => data, sync: async () => ({}), publish: async () => { published++ }, seedServices: false })
   assert.equal(published, 0)
-})
-
-const nationalOnly = data.nationalOnly.find((x) => x.identifier === '2.000635')
-
-test('2.000635 is national-only: read from national/services, never among the services seed publishes', () => {
-  assert.ok(nationalOnly, 'app/data/national/services/2.000635.jsonld is missing')
-  assert.ok(!data.services.some((x) => x.identifier === '2.000635'))
-})
-
-test('every amount and deadline the national-only procedure states is in an article it cites', () => {
-  const citedTexts = nationalOnly.legislation.map((id) => articles.get(id).text)
-  const claims = `${nationalOnly.offers.description} ${nationalOnly['x:processingTimeNote'] ?? ''}`
-  const tokens = claimTokens(claims)
-  assert.ok(tokens.includes('8.000') && tokens.includes('15 giờ'), `the check found nothing to verify: ${tokens}`)
-  assert.equal(nationalOnly.offers.price, 8000)
-  assert.deepEqual(checkNote({ text: claims, citedTexts, price: 8000 }).problems, [])
-})
-
-test('the national-only procedure cites existing, unreplaced articles and has a required document and a portal source', () => {
-  assert.ok(nationalOnly.legislation.length > 0)
-  for (const id of nationalOnly.legislation) {
-    assert.ok(articles.has(id), `2.000635 cites missing ${id}`)
-    assert.equal(articles.get(id).replacedBy, undefined, id)
-  }
-  assert.ok(nationalOnly.documentsRequired.some((d) => d.required))
-  assert.match(nationalOnly['dcterms:source'], /^https:\/\/([a-z]+\.)?dichvucong\.gov\.vn\//)
-})
-
-test('the fee is described as the civil registry database access fee under TT 281/2016, with no exemption sentence', () => {
-  const text = JSON.stringify(nationalOnly)
-  assert.match(nationalOnly.offers.description, /Phí khai thác, sử dụng thông tin trong cơ sở dữ liệu hộ tịch/)
-  assert.match(nationalOnly.offers.description, /281\/2016\/TT-BTC Điều 4/)
-  assert.ok(nationalOnly.legislation.includes('tt-281-2016-btc/dieu-4'))
-  assert.doesNotMatch(text, /[Mm]iễn/)
-})
-
-test('seed publishes none of the national-only procedures', async () => {
-  const published = []
-  const gw = async (_token, path, opts = {}) => (!opts.method || opts.method === 'GET' ? [] : null)
-  await seed({ gw, svc: 'token', readData: () => data, sync: async () => ({}), publish: async (_svc, service) => { published.push(service.identifier) } })
-  assert.ok(published.length > 0)
-  assert.ok(!published.includes('2.000635'))
 })

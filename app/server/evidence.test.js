@@ -243,12 +243,6 @@ test('the remaining shape rules each refuse a broken copy', () => {
   for (const [edit, message] of cases) assert.throws(() => readEdited(edit), message)
 })
 
-test('the legal basis claim names every article the 2.000635 service cites', () => {
-  const service = readData().nationalOnly.find((s) => s.identifier === '2.000635')
-  const c = real().claims.find((x) => x.subject === '2.000635' && x.field === 'legalBasis')
-  for (const id of service.legislation) assert.ok(c.value.includes(id), `legalBasis does not name ${id}`)
-})
-
 test('every verify point has a heading of its own in docs/du-lieu-can-xac-minh.md', { skip: !existsSync(DOCS) && 'docs/ is outside the Docker build context' }, () => {
   const guide = readFileSync(GUIDE, 'utf8')
   for (const v of real().verify) {

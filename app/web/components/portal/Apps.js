@@ -19,11 +19,9 @@
 // ============================================================================
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowSquareOut, Books, ChatCircleText, Code, FilePlus, Graph, Package, PenNib, Scales, ShieldCheck, UserCircle, Warning } from '@phosphor-icons/react'
-import Seal from '../ui/Seal.js'
-import { api, kc, publicApi } from '../../lib/api.js'
-import { appFigures, lawNote, workshopList } from '../../lib/portal.js'
-import { BO_ROLE, SO_ROLE } from '../../lib/roles.js'
+import { ArrowSquareOut, Books, ChatCircleText, FilePlus, Graph, PenNib, ShieldCheck, UserCircle } from '@phosphor-icons/react'
+import { kc, publicApi } from '../../lib/api.js'
+import { appFigures } from '../../lib/portal.js'
 
 const REPO = 'https://github.com/ttadev24/VNeGov'
 const onIdle = (fn) => (globalThis.requestIdleCallback ? { idle: requestIdleCallback(fn) } : { timer: setTimeout(fn, 1) })
@@ -56,23 +54,16 @@ function Door({ id, icon: Icon, title, action, className = '', children }) {
 }
 
 /** Every application of VNeGov, one door per role (S11), for everyone (D32). Figures come from public reads; one that failed is left out. */
-export default function Apps({ services, packages, day }) {
+export default function Apps({ services }) {
   const [evidence, setEvidence] = useState(null)
-  const [note, setNote] = useState(null)
-  const roles = kc.tokenParsed?.realm_access?.roles ?? []
-  const designer = roles.includes(SO_ROLE) || roles.includes(BO_ROLE)
 
   useEffect(() => {
-    // The 272 KB evidence file and the law updates are read once the first screen is drawn (D39, D40).
-    const handle = onIdle(() => {
-      publicApi('/evidence').then(setEvidence, () => {})
-      if (designer) api('/law-updates').then((rows) => setNote(lawNote(rows, day)), () => {})
-    })
+    // The 272 KB evidence file is read once the first screen is drawn (D39).
+    const handle = onIdle(() => publicApi('/evidence').then(setEvidence, () => {}))
     return () => cancelIdle(handle)
-  }, [designer, day])
+  }, [])
 
-  const fig = appFigures({ services, packages, evidence })
-  const recent = workshopList(packages, day)
+  const fig = appFigures({ services, evidence })
   return (
     <section className="doors" aria-labelledby="h-doors">
       <h2 id="h-doors" className="section-title">Mỗi vai một cửa</h2>
@@ -88,23 +79,7 @@ export default function Apps({ services, packages, day }) {
 
         <Door id="h-door-so" icon={PenNib} title="Sở và Bộ"
           action={<Link className="btn" href="/thiet-ke">Mở Xưởng</Link>}>
-          {recent && recent.rows.length > 0 && (
-            <ul className="door-recent" aria-label="Gói mới nhất">
-              {recent.rows.map((p) => (
-                <li key={p.code}>
-                  <Seal size={36} />
-                  <span><b>{p.name}</b><span className="door-code">{p.code}</span></span>
-                  {p.version && <span className="ver-chip">bản {p.version}</span>}
-                </li>
-              ))}
-            </ul>
-          )}
-          {recent?.empty && <p className="door-text">{recent.empty}</p>}
-          <ul className="door-links">
-            <Entry href="/kho" icon={Package} name="Kho thủ tục" sub="Gói đã ký, cài cho xã, phường." n={fig.packages} unit="gói đã ký" />
-            <Entry href="/cap-nhat-luat" icon={Scales} name="Cập nhật luật" sub="Đối chiếu thủ tục khi luật thay đổi, ký lại gói." />
-          </ul>
-          {note && <p className="door-note"><Warning aria-hidden="true" />{note}</p>}
+          <p className="door-text">Soạn, thử chạy và xuất bản thủ tục trong Xưởng.</p>
         </Door>
       </div>
 
@@ -113,7 +88,6 @@ export default function Apps({ services, packages, day }) {
         <ul>
           <li><Link href="/nguon"><Books aria-hidden="true" />Nguồn dữ liệu{fig.sources !== undefined && <small>{fig.sources} văn bản đã kiểm sha256</small>}</Link></li>
           <li><Link href="/do-thi"><Graph aria-hidden="true" />Đồ thị liên kết</Link></li>
-          <li><a href="/packages/catalog.jsonld"><Code aria-hidden="true" />Danh mục gói đã ký</a></li>
           <li><a href={REPO}>Mã nguồn<ArrowSquareOut aria-label="mở trang ngoài" /></a></li>
           <li><a href={`${REPO}/blob/main/docs/architecture.md`}>Kiến trúc và ADR<ArrowSquareOut aria-label="mở trang ngoài" /></a></li>
           <li><a href={kc.createAccountUrl()}>Tài khoản đăng nhập<ArrowSquareOut aria-label="mở trang ngoài" /></a></li>

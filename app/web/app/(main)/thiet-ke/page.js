@@ -266,9 +266,8 @@ export default function DesignerPage() {
     const turn = opened.current
     const { identifier: code } = await save()
     const answer = await api(`/designer/services/${encodeURIComponent(code)}/publish`, { method: 'POST' })
-    const ref = typeof answer?.ref === 'string' ? answer.ref : null
     const complete = publishRows(answer, null) !== null
-    setNotice(`Đã xuất bản thủ tục ${code}${ref ? ` thành gói ${ref}` : ''}. Người dân có thể hỏi và nộp hồ sơ ngay.${complete ? '' : ' Máy chủ chưa trả đủ tên tệp và sha256 của gói nên chưa hiện bảng kết quả.'}`)
+    setNotice(`Đã xuất bản thủ tục ${code}. Người dân có thể hỏi và nộp hồ sơ ngay.${complete ? '' : ' Máy chủ chưa trả đủ mã thủ tục và quy trình nên chưa hiện bảng kết quả.'}`)
     // The save and the publish are awaited: the person may have left this procedure meanwhile, and the table is its own.
     if (complete && turn === opened.current) setResult(answer)
     setRows(await api('/designer/services'))
@@ -756,7 +755,7 @@ export default function DesignerPage() {
                   />
                 }
                 preview={<PreviewColumn s={s} areas={areas} readOnly={readOnly} />}
-                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} checkKey={checkKey} areas={areas} warnings={pendingWarnings} trying={trying} openTry={openTry} mapOpen={mapOpen} setMapOpen={setMapOpen} readOnly={readOnly}
+                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} checkKey={checkKey} areas={areas} warnings={pendingWarnings} trying={trying} openTry={openTry} mapOpen={mapOpen} setMapOpen={setMapOpen} readOnly={readOnly}
                   lookup={{ question: lookupQuestion(asking, asked), go: lookupGo }} />}
               />
             </form>

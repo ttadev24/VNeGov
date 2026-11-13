@@ -22,11 +22,10 @@ import assert from 'node:assert/strict'
 import { createStatus, SERVICES, defaultProbes, mcpOn, offFromEnv } from './status.js'
 
 const allUp = () => Object.fromEntries(SERVICES.map(({ id }) => [id, async () => true]))
-const noSources = { list: async () => [] }
 
 test('each service is up, down or off, in a fixed order, with its name', async () => {
   const probes = { ...allUp(), files: async () => false, workflow: async () => { throw new Error('ECONNREFUSED flowable:8080') } }
-  const status = createStatus({ probes, sources: noSources, off: new Set(['tts']) })
+  const status = createStatus({ probes, off: new Set(['tts']) })
   const { services } = await status.read()
   assert.deepEqual(services.map((s) => s.id), SERVICES.map((s) => s.id))
   const state = Object.fromEntries(services.map((s) => [s.id, s.state]))
@@ -41,13 +40,13 @@ test('each service is up, down or off, in a fixed order, with its name', async (
 
 test('a service switched off is never probed', async () => {
   let called = false
-  const status = createStatus({ probes: { ...allUp(), assistant: async () => { called = true; return true } }, sources: noSources, off: new Set(['assistant']) })
+  const status = createStatus({ probes: { ...allUp(), assistant: async () => { called = true; return true } }, off: new Set(['assistant']) })
   await status.read()
   assert.equal(called, false)
 })
 
 test('a probe that hangs counts as down after the timeout', async () => {
-  const status = createStatus({ probes: { ...allUp(), secrets: () => new Promise(() => {}) }, sources: noSources, timeoutMs: 20 })
+  const status = createStatus({ probes: { ...allUp(), secrets: () => new Promise(() => {}) }, timeoutMs: 20 })
   const { services } = await status.read()
   assert.equal(services.find((s) => s.id === 'secrets').state, 'down')
 })
@@ -56,7 +55,7 @@ test('the result is kept for the cache time and probes run once for callers that
   let calls = 0
   let at = 1_000
   const probes = { ...allUp(), database: async () => { calls++; return true } }
-  const status = createStatus({ probes, sources: noSources, now: () => at, ttlMs: 30_000 })
+  const status = createStatus({ probes, now: () => at, ttlMs: 30_000 })
   await Promise.all([status.read(), status.read()])
   assert.equal(calls, 1)
   at += 29_999
@@ -65,26 +64,6 @@ test('the result is kept for the cache time and probes run once for callers that
   at += 1
   await status.read()
   assert.equal(calls, 2)
-})
-
-test('federated sources show only enabled ones, with name, last read and signature, never the url or error', async () => {
-  const sources = { list: async () => [
-    { id: 1, name: 'Nguồn quốc gia', url: 'http://source:8300', publisher_id: 'quoc-gia', enabled: true, last_ok_at: '2026-11-10T12:52:00Z', last_error: null, catalog_signed: true },
-    { id: 2, name: 'Đồng Nai', url: 'http://dn:8000', publisher_id: 'dn', enabled: true, last_ok_at: '2026-11-10T12:00:00Z', last_error: 'Không kết nối được tới nguồn', catalog_signed: true },
-    { id: 3, name: 'Tắt', url: 'http://x', publisher_id: 'x', enabled: false, last_ok_at: null, last_error: null, catalog_signed: false },
-  ] }
-  const { sources: out } = await createStatus({ probes: allUp(), sources }).read()
-  assert.deepEqual(out, [
-    { name: 'Nguồn quốc gia', publisherId: 'quoc-gia', state: 'up', lastReadAt: '2026-11-10T12:52:00Z', signed: true },
-    { name: 'Đồng Nai', publisherId: 'dn', state: 'down', lastReadAt: '2026-11-10T12:00:00Z', signed: true },
-  ])
-  assert.doesNotMatch(JSON.stringify(out), /http:|Không kết nối/)
-})
-
-test('sources that cannot be read are null, and the services still answer', async () => {
-  const { services, sources } = await createStatus({ probes: allUp(), sources: { list: async () => { throw new Error('gateway down') } } }).read()
-  assert.equal(sources, null)
-  assert.equal(services.length, SERVICES.length)
 })
 
 test('optional services are off from the environment flags', async () => {
@@ -99,7 +78,7 @@ test('test_mcp_is_off_when_not_enabled', async () => {
   assert.ok(!offFromEnv({ MCP_ENABLED: 'true' }).has('mcp'))
   let probed = false
   const probes = { ...allUp(), mcp: async () => { probed = true; return true } }
-  const { services } = await createStatus({ probes, sources: noSources, off: offFromEnv({}) }).read()
+  const { services } = await createStatus({ probes, off: offFromEnv({}) }).read()
   assert.equal(services.find((s) => s.id === 'mcp').state, 'off')
   assert.equal(probed, false)
 })
@@ -126,7 +105,7 @@ test('readOne probes only the named service, within the timeout, and keeps the a
   const probed = []
   const probes = Object.fromEntries(SERVICES.map(({ id }) => [id, async () => { probed.push(id); return true }]))
   probes.mcp = async () => { probed.push('mcp'); return new Promise(() => {}) }
-  const status = createStatus({ probes, sources: noSources, now: () => at, timeoutMs: 20, ttlMs: 30_000 })
+  const status = createStatus({ probes, now: () => at, timeoutMs: 20, ttlMs: 30_000 })
   assert.deepEqual(await status.readOne('mcp'), { id: 'mcp', name: 'Cổng MCP cho AI ngoài', state: 'down' })
   assert.deepEqual(probed, ['mcp'])
   at = 29_000
@@ -135,7 +114,7 @@ test('readOne probes only the named service, within the timeout, and keeps the a
   at = 31_000
   await status.readOne('mcp')
   assert.deepEqual(probed, ['mcp', 'mcp'])
-  const off = createStatus({ probes, sources: noSources, off: new Set(['mcp']) })
+  const off = createStatus({ probes, off: new Set(['mcp']) })
   assert.equal((await off.readOne('mcp')).state, 'off')
   assert.deepEqual(probed, ['mcp', 'mcp'])
 })

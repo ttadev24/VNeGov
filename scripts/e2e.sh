@@ -20,7 +20,7 @@
 # ============================================================================
 set -euo pipefail
 cd "$(dirname "$0")/.."
-ENV_FILE=${ENV_FILE:-.env} # e.g. ENV_FILE=.env.hcm to test the stack made by init-instance.sh
+ENV_FILE=${ENV_FILE:-.env}
 set -a; . "./$ENV_FILE"; set +a
 
 PUB=http://localhost:${APP_PORT:-8000}
@@ -184,18 +184,9 @@ check "reading: another designer sees none of these readings" 0 "$(call quantri.
 published=$(jq -c --argjson a "$applied" '.["x:flow"] = $a.flow | if $a.xacMinh == null then del(.["x:xacMinh"]) else .["x:xacMinh"] = $a.xacMinh end' <<<"$copy")
 check "reading: the draft with the read flow is saved" true "$(curl -s -X PUT -H "Authorization: Bearer $(token quantri)" -H 'Content-Type: application/json' \
   -d "$published" "$APP/designer/services/$doc_code" | jq .saved)"
-# A refusal shows its message in place of the ref.
+# A refusal shows its message in place of the result.
 released=$(post quantri "/designer/services/$doc_code/publish" '{}')
-check "reading: the copy is published" ref "$(jq -r 'if (.ref // "") != "" then "ref" else .message // "no ref" end' <<<"$released")"
-# The result describes the package it built; without a ref the line above has already failed.
-if [ "$(jq -r '.ref // ""' <<<"$released")" != "" ]; then
-  pkg_file=$(jq -r .file <<<"$released")
-  check "reading: the result names the package file" true "$([[ $pkg_file =~ ^e2e\.doc-doc-${INSTANCE_ID:-hcm}- ]] && echo true || echo false)"
-  check "reading: the result gives the package hash" true "$(jq '.sha256 | test("^sha256:[0-9a-f]{64}$")' <<<"$released")"
-  check "reading: the hash is that of the served package" "$(jq -r .sha256 <<<"$released")" "sha256:$(curl -sf "$PUB/packages/$pkg_file" | sha256sum | cut -d' ' -f1)"
-  check "reading: the result names the signer" true "$(jq '(.signer.cn // "") != ""' <<<"$released")"
-  check "reading: a province's own service is based on no national package" null "$(jq -c .basedOn <<<"$released")"
-fi
+check "reading: the copy is published" published "$(jq -r 'if (.processKey // "") != "" then "published" else .message // "not published" end' <<<"$released")"
 
 # Ward map: one row per new ward of the CSV the instance seeds. A CSV may lack some centres, which the map lists apart,
 # so only a list with no centre at all fails, and a missing centre must come as null, never as an absent key.
@@ -206,25 +197,23 @@ check "areas: a ward without a centre has lat and lon null" true "$(jq 'all(.[];
 # tr: BSD wc pads the count with spaces.
 check "areas: one row per ward of the seeded CSV" "$(tail -n +2 "app/data/${AREAS_FILE:-areas-hcm.csv}" | cut -d, -f5 | sort -u | wc -l | tr -d ' ')" "$(jq length <<<"$areas")"
 
-# Bộ role: reads and tries everything in the workshop and the store, saves and publishes nothing.
+# Bộ role: reads and tries everything in the workshop, saves and publishes nothing.
 check "Bộ: reads the services" 200 "$(code quantri.bo /designer/services)"
 check "Bộ: looks up a code" 200 "$(code quantri.bo /designer/lookup/1.000894)"
 check "Bộ: checks a flow" 200 "$(code quantri.bo /designer/flow-check -X POST -d '{"flow":[],"processingTime":"P1D"}')"
-check "Bộ: reads the installed packages" 200 "$(code quantri.bo /packages/installed)"
 bo_refusal=$(mktemp)
-check "Bộ: saving a draft is refused with the reason" "403 Vai Bộ chỉ xem và chạy thử; lưu, xuất bản, cài gói và sửa nguồn là việc của Sở" \
+check "Bộ: saving a draft is refused with the reason" "403 Vai Bộ chỉ xem và chạy thử; lưu và xuất bản là việc của Sở" \
   "$(curl -s -o "$bo_refusal" -w '%{http_code}' -X PUT -H "Authorization: Bearer $(token quantri.bo)" -H 'Content-Type: application/json' \
     -d "$published" "$APP/designer/services/$doc_code") $(jq -r .message "$bo_refusal")"
 rm -f "$bo_refusal"
 check "Bộ: publishing is refused" 403 "$(code quantri.bo "/designer/services/$doc_code/publish" -X POST -d '{}')"
-check "Bộ: pulling a package is refused" 403 "$(code quantri.bo /packages/pull -X POST -d '{}')"
 check "Bộ: the copy was last changed by the Sở designer" quantri \
   "$(call quantri /designer/services | jq -r --arg code "$doc_code" '.[] | select(.code == $code) | .updated_by')"
 
-# Lookup by code: the national values a new draft starts from, from a held national package or the bundled snapshot.
+# Lookup by code: the values a new draft starts from, from the bundled snapshot.
 lookup=$(call quantri /designer/lookup/1.000894)
 check "lookup: names the service" "Đăng ký kết hôn" "$(jq -r .service.name <<<"$lookup")"
-check "lookup: comes from the national layer" true "$(jq '.source == "national" or .source == "snapshot"' <<<"$lookup")"
+check "lookup: comes from the bundled snapshot" snapshot "$(jq -r .source <<<"$lookup")"
 check "lookup: reports that the province has the code" true "$(jq .existing <<<"$lookup")"
 check "lookup: carries the deadline with verification" P5D "$(jq -r '.service["x:verificationTime"]' <<<"$lookup")"
 check "lookup: every citation is in force" true "$(jq '.citations | length > 0 and all(.status == "ok")' <<<"$lookup")"
@@ -272,7 +261,7 @@ check "M06 picker: no article of the law not yet in force is offered" "0 true" \
 check "M06 picker: an article of a law in force is offered" true "$(picker quantri 'khai sinh' | jq 'any(.id | startswith("luat-ho-tich-2014/"))')"
 # hcm seeds only its four sample procedures, so the code is new there and the draft starts from the bundled snapshot.
 m06_lookup=$(call quantri /designer/lookup/2.000635)
-check "M06 lookup: the data comes from a national package or the snapshot" true "$(jq '.source == "national" or .source == "snapshot"' <<<"$m06_lookup")"
+check "M06 lookup: the data comes from the snapshot" snapshot "$(jq -r .source <<<"$m06_lookup")"
 check "M06 lookup: the fee is 8000" 8000 "$(jq '.service.offers.price' <<<"$m06_lookup")"
 check "M06 lookup: names the certified extract" true "$(jq '.service.name | ascii_downcase | contains("trích lục")' <<<"$m06_lookup")"
 check "M06 lookup: every legal basis is in force" true "$(jq '.citations | length > 0 and all(.status == "ok")' <<<"$m06_lookup")"
@@ -280,82 +269,16 @@ check "M06 lookup: the province does not have the code yet" false "$(jq .existin
 check "M06 lookup: the Bộ role sees the same name and fee" "$(jq -c '[.service.name, .service.offers.price]' <<<"$m06_lookup")" \
   "$(call quantri.bo /designer/lookup/2.000635 | jq -c '[.service.name, .service.offers.price]')"
 
-# M07: laws over time. The Bộ drafts an update from the crosswalk, decides its lines and approves it; the Sở only reads.
-# Updates are never deleted, so each run makes one of its own and the earlier ones only change the impact statuses.
-send() { curl -s -w '\n%{http_code}' -X "$2" -H "Authorization: Bearer $(token "$1")" -H 'Content-Type: application/json' -d "$4" "$APP$3"; } # user method path body: the body, then the status
-status_of_sent() { tail -1 <<<"$1"; }
-body_of_sent() { sed '$d' <<<"$1"; }
-m07_impact=$(call quantri.bo '/law-impact?from=luat-ho-tich-2014&to=luat-ho-tich-2026')
-check "M07 impact: at least two procedures cite the old law, each with its articles" true \
-  "$(jq '.count >= 2 and (.procedures | length) == .count and all(.procedures[]; .cites | length > 0)' <<<"$m07_impact")"
-check "M07 impact: the Sở reads the same procedures" "$(jq -c '[.procedures[].code]' <<<"$m07_impact")" \
-  "$(call quantri '/law-impact?from=luat-ho-tich-2014&to=luat-ho-tich-2026' | jq -c '[.procedures[].code]')"
-lu_body='{"from":"luat-ho-tich-2014","to":"luat-ho-tich-2026","source":"bang-doi-chieu"}'
-check "M07 update: the Sở cannot draft one" 403 "$(code quantri /law-updates -X POST -d "$lu_body")"
-sent=$(send quantri.bo POST /law-updates "$lu_body")
-check "M07 update: the Bộ drafts one from the crosswalk" 201 "$(status_of_sent "$sent")"
-lu=$(body_of_sent "$sent" | jq -r .id)
-lu_view() { call quantri.bo "/law-updates/$lu"; }
-check "M07 update: drafted at once, each line with the old quote and a quote for every new article" "false true" \
-  "$(lu_view | jq -r '"\(.drafting) \(.items | length > 0 and all(.[]; (.proposal.quote_old | length > 0) and all(.proposal.to[]; .quote_new | length > 0)))"')"
-check "M07 publish: refused before approval" 409 "$(code quantri.bo "/law-updates/$lu/publish" -X POST -d '{}')"
-sent=$(send quantri.bo POST "/law-updates/$lu/approve" '{}')
-check "M07 approve: refused while lines are undecided, naming them" "409 true" \
-  "$(status_of_sent "$sent") $(body_of_sent "$sent" | jq '[.errors[] | select(test("dieu-[0-9]+ chưa có quyết định"))] | length > 0')"
-lines=$(lu_view | jq -r '.items[] | "\(.old_article) \(.proposal.to | length)"')
-first=$(awk '$2 > 0 { print $1; exit }' <<<"$lines")
-decide_line() { code "$1" "/law-updates/$lu/items/${2//\//%2F}/decision" -X POST -d "$3"; } # user old-article body
-check "M07 decision: the Sở cannot decide a line" 403 "$(decide_line quantri "$first" '{"action":"chap-nhan"}')"
-# The second decision is written only while the trail still has the one entry it read (the PostgREST guard on its length).
-check "M07 decision: one line refused with a reason, then accepted; both steps kept" "200 200 2 chap-nhan" \
-  "$(decide_line quantri.bo "$first" '{"action":"bac","reason":"Thử bác rồi chấp nhận lại trong e2e"}') $(decide_line quantri.bo "$first" '{"action":"chap-nhan"}') $(lu_view | jq -r --arg o "$first" '.items[] | select(.old_article == $o) | "\(.review | length) \(.decision)"')"
-check "M07 decision: every other line accepted when it has new articles, refused with a reason when not" "" \
-  "$(while read -r old n; do
-      [ "$old" = "$first" ] && continue
-      if [ "$n" -gt 0 ]; then got=$(decide_line quantri.bo "$old" '{"action":"chap-nhan"}'); else got=$(decide_line quantri.bo "$old" '{"action":"bac","reason":"Điều này không còn trong luật mới"}'); fi
-      [ "$got" = 200 ] || echo "$old $got"
-    done <<<"$lines")"
-# 1.001193 has no verification branch, so its note alone decides the check.
-note_of() { send quantri.bo PUT "/law-updates/$lu/notes/1.001193" "$1"; } # body
-sent=$(note_of '{"note_final":"Trả kết quả trong 99 giờ."}')
-check "M07 note: a deadline no cited article holds is named" "200 false true" \
-  "$(status_of_sent "$sent") $(body_of_sent "$sent" | jq -r '"\(.check.ok) \(.check.problems | any(.value == "99 giờ"))"')"
-sent=$(note_of '{"note_final":"Giải quyết ngay sau khi nhận đủ giấy tờ."}')
-check "M07 note: the fixed note passes and both edits are in its trail" "200 true 2" \
-  "$(status_of_sent "$sent") $(body_of_sent "$sent" | jq -r '"\(.check.ok) \(.check_result.trail | length)"')"
-check "M07 approve: the Bộ approves the decided update" "200 da-duyet" \
-  "$(sent=$(send quantri.bo POST "/law-updates/$lu/approve" '{}'); echo "$(status_of_sent "$sent") $(body_of_sent "$sent" | jq -r .status)")"
-check "M07 approve: no line or note changes after approval" "409 409" \
-  "$(decide_line quantri.bo "$first" '{"action":"chap-nhan"}') $(status_of_sent "$(note_of '{"note_final":"Sửa sau khi duyệt."}')")"
-check "M07 publish: the Sở cannot release" 403 "$(code quantri "/law-updates/$lu/publish" -X POST -d '{}')"
-# Without a national source the release is refused. With one (hcm is federated), the procedures the province runs alone
-# are only listed; a run against national procedures would release for real, so it is left to a manual check.
-if [ "$(lu_view | jq -r .caps.nationalSource)" != true ]; then
-  sent=$(send quantri.bo POST "/law-updates/$lu/publish" '{}')
-  check "M07 publish: refused without a national source" "409 true" \
-    "$(status_of_sent "$sent") $(body_of_sent "$sent" | jq '.message | contains("chưa nối Nguồn quốc gia")')"
-elif [ "$(jq '[.procedures[] | select(.national != false)] | length' <<<"$m07_impact")" = 0 ]; then
-  sent=$(send quantri.bo POST "/law-updates/$lu/publish" '{}')
-  check "M07 publish: connected, the procedures the province runs alone are only listed" "200 da-phat-hanh true" \
-    "$(status_of_sent "$sent") $(body_of_sent "$sent" | jq -r '"\(.status) \(.results | length > 0 and all(.[]; .local == true))"')"
-  check "M07 publish: nothing is left to release" 409 "$(code quantri.bo "/law-updates/$lu/publish" -X POST -d '{}')"
-else
-  echo "skip M07 publish: connected to a national source with national procedures (a real release; check by hand)"
-fi
+# M07: laws over time.
 law5() { curl -s -H 'Accept: application/ld+json' "$PUB/id/law/luat-ho-tich-2014/dieu-5${1:-}"; } # [query]
 check "M07 linked data: the old article is in force today and expired as of 2027-03-01" "con-hieu-luc het-hieu-luc" \
   "$(law5 | jq -r '."x:status"') $(law5 '?asOf=2027-03-01' | jq -r '."x:status"')"
 check "M07 linked data: a day that does not parse is refused" 400 \
   "$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: application/ld+json' "$PUB/id/law/luat-ho-tich-2014/dieu-5?asOf=abc")"
-# hcm holds only its sample procedures, so a seeded one stands for 2.000635 here; the dated read is the same.
-check "M07 versions: the version of a procedure on a day comes as JSON" "200 application/json true" \
-  "$(code quantri '/packages/versions?code=1.001193&asOf=2027-03-01') $(curl -s -o /dev/null -w '%{content_type}' -H "Authorization: Bearer $(token quantri)" "$APP/packages/versions?code=1.001193&asOf=2027-03-01" | cut -d';' -f1) $(call quantri '/packages/versions?code=1.001193&asOf=2027-03-01' | jq '.service.name | type == "string"')"
-# Also in the page loop at the end.
-check "M07 page: /cap-nhat-luat opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/cap-nhat-luat")"
 
 check "older-user mode: an old QR at / is sent to Q&A with its flag" "302 $PUB/hoi-dap?cao-tuoi=1" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$PUB/?cao-tuoi=1")"
 check "older-user mode: the Q&A page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/hoi-dap?cao-tuoi=1")"
-for page in / /hoi-dap /thu-tuc /thiet-ke /cap-nhat-luat /do-thi /nguon /id/area/26740; do
+for page in / /hoi-dap /thu-tuc /thiet-ke /do-thi /nguon /id/area/26740; do
   check "page: $page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB$page")"
 done
 

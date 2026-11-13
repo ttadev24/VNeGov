@@ -99,9 +99,9 @@ Dữ liệu `services/` và các ảnh chụp thì bị cấm dẫn điều lu�
 
 `effectiveTo` (tuỳ chọn, `YYYY-MM-DD`) là ngày cuối cùng luật còn hiệu lực, tính cả ngày đó; vắng thì luật chưa có ngày hết. `seed` ghi nó vào `api.laws.effective_to` (migration `010_law_validity.sql`). Hàm thuần `lawInForce(law, today)` và `lawStatus(law, today)` (`server/lawTime.js`) dùng cả hai đầu; sau `effectiveTo` luật bị xử lý như luật chưa hiệu lực ở trợ lý và bộ chọn căn cứ, và căn cứ mang trạng thái `expired` («hết hiệu lực», kèm `effectiveTo`). Hiện chỉ `luat-ho-tich-2014.json` có `effectiveTo: "2027-02-28"`, đọc từ Luật 03/2026/QH16 Điều 29 khoản 2. `nd-123-2015.json` và `nd-120-2025.json` **để trống có chủ ý**: chưa có văn bản nói chúng hết hiệu lực khi nào (`docs/du-lieu-can-xac-minh.md`, `ngay-het-hieu-luc-nd-123-nd-120`). Không thêm `effectiveTo` cho luật khác khi chưa có nguồn.
 
-### Thủ tục chỉ-quốc-gia (`national/services/`)
+### Thủ tục chỉ có ảnh chụp (2.000635)
 
-`national/services/<mã>.jsonld` chứa các thủ tục mà Nguồn quốc gia phát hành nhưng instance tỉnh **không** nạp đại trà. Hiện có `2.000635.jsonld` (Cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh). `seed` chỉ đọc `services/`, nên 2.000635 không tự xuất bản; ở buổi trình diễn, hồi ① tạo nó bằng cách cài lớp quốc gia từ Nguồn quốc gia. `nationalSource.js` đọc `services/` rồi `national/services/`, và `national/releases.json` có một bản phát hành 2.000635 (`1.0.0`, hiệu lực 2026-11-01, như 2.000815). Ảnh chụp tra mã của nó nằm ở `snapshots/services/2.000635.jsonld` (xem mục dưới).
+2.000635 (Cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh) không nằm trong `services/`: bản gốc của nó là `snapshots/services/2.000635.jsonld`. `seed` chỉ đọc `services/`, nên 2.000635 không tự xuất bản; người soạn điền nó vào Xưởng bằng Tra mã (xem mục dưới).
 
 Giá trị của 2.000635 lấy từ văn bản đã đọc được, không quét Cổng dịch vụ công (xem README gốc, «Hạn chế đã biết»):
 
@@ -138,14 +138,14 @@ Các điểm do M06 thêm (nguồn, lý do và chỗ phải sửa của từng �
 
 Bản chép giá trị quốc gia của bốn thủ tục (1.000894, 1.004873, 2.000815 và 2.000635), **chưa thẩm định và không có chữ ký**. Máy chủ đọc chúng một lần lúc khởi động (`server/snapshots.js`) và chỉ dùng khi instance không có gói quốc gia đã giữ: tra mã trả `source: 'snapshot'`, `locked: false`, và trang gắn nhãn «chưa thẩm định». `seed` không xuất bản chúng.
 
-Mỗi tệp chỉ giữ `@type`, `identifier`, `name` và các khoá quốc gia của thủ tục (loại, cơ quan, lệ phí, thời hạn, thời hạn khi xác minh, giấy tờ, căn cứ, nơi nộp, nguồn); tên tệp phải là mã thủ tục. Mọi căn cứ phải có trong `laws/` và chưa bị thay thế. Thủ tục chỉ có ở cấp quốc gia (2.000635) có bản gốc ở `national/services/` chứ không ở `services/`; mọi Điều luật nó dẫn (kể cả TT 281/2016 và TT 85/2019) đã có trong `laws/`.
+Mỗi tệp chỉ giữ `@type`, `identifier`, `name` và các khoá quốc gia của thủ tục (loại, cơ quan, lệ phí, thời hạn, thời hạn khi xác minh, giấy tờ, căn cứ, nơi nộp, nguồn); tên tệp phải là mã thủ tục. Mọi căn cứ phải có trong `laws/` và chưa bị thay thế. Thủ tục chỉ có ảnh chụp (2.000635) không có bản ở `services/`; mọi Điều luật nó dẫn (kể cả TT 281/2016 và TT 85/2019) đã có trong `laws/`.
 
-Các tệp này được chép bằng `jq` (cài `jq` trên máy chạy lệnh), không gõ tay: từ `services/` cho ba thủ tục của TP.HCM, từ `national/services/` cho thủ tục chỉ có ở cấp quốc gia (2.000635; máy chủ nguồn quốc gia đọc cùng tệp đó để phát hành, còn `seed` không đọc thư mục này nên không xuất bản nó). Khi nguồn đổi một khoá quốc gia, test chống lệch trong `server/snapshots.test.js` báo lỗi cho đến khi chép lại:
+Các tệp này được chép bằng `jq` (cài `jq` trên máy chạy lệnh), không gõ tay: từ `services/` cho ba thủ tục của TP.HCM, còn 2.000635 không có bản ở `services/` nên tệp ảnh chụp của nó là bản gốc. Khi nguồn đổi một khoá quốc gia, test chống lệch trong `server/snapshots.test.js` báo lỗi cho đến khi chép lại:
 
 ```sh
 cd app/data
-for c in 1.000894 1.004873 2.000815 2.000635; do
-  src=services; [ -f national/services/$c.jsonld ] && src=national/services
+for c in 1.000894 1.004873 2.000815; do
+  [ -f services/$c.jsonld ] || continue
   jq '{"@type", identifier, name, serviceType, provider, offers, processingTime, "x:processingTimeNote", "x:verificationTime", documentsRequired, legislation, "x:jurisdiction", "dcterms:source"} | with_entries(select(.value != null))' $src/$c.jsonld > snapshots/services/$c.jsonld
 done
 ```
@@ -156,11 +156,7 @@ Bảng đối chiếu Luật Hộ tịch 60/2014/QH13 → 03/2026/QH16, **làm t
 
 Mọi điều được nhắc phải có trong `laws/` và mọi `quote` phải là đoạn con nguyên văn của điều luật đó (so sau khi chuẩn hoá Unicode NFC và khoảng trắng): `server/crosswalk.js` kiểm khi máy chủ khởi động, `server/crosswalk.test.js` kiểm lúc chạy test. Bảng chưa có người có chuyên môn rà; trang `/nguon` hiện nó kèm độ tin cậy từng hàng.
 
-Bảng còn là nguồn thứ nhất của bản nháp cập nhật luật ở `/cap-nhat-luat` (M07): bản nháp «Từ bảng đối chiếu» dựng đề xuất từng điều cũ từ các hàng có `from.article` là điều đó, không cần mô hình (hàng `cho-nghi-dinh` và `bo` cho đích rỗng kèm lời giải thích); bản nháp «AI soạn» được chấm với đáp án là hợp các điều `to` của các hàng đó (`scripts/eval-law-mapping.mjs`). Vì thế sửa bảng này đổi cả đáp án chấm điểm lẫn gợi ý «Dùng gợi ý từ bảng đối chiếu». Hàng `ht-5-3` (thời hạn bản sao trích lục): xem `can-cu-thoi-han-trich-luc` trong `docs/du-lieu-can-xac-minh.md`.
-
-## national/publishers.json
-
-Danh sách instance được phép phát hành bản cập nhật lên Nguồn quốc gia (`POST /releases`, [ADR 0019](../../docs/adr/0019-yeu-cau-phat-hanh-co-chu-ky.md)): mảng `{ id, name }`, hiện `hcm` và `dong-nai`. `id` phải trùng mã nhà phát hành do CA gắn trong chứng thư của instance (URI `urn:vnegov:nha-phat-hanh:<id>`); Nguồn quốc gia không đọc CN. `name` chỉ để hiển thị. **Đây là dữ liệu mô phỏng:** instance có trong danh sách phát hành được mọi thủ tục quốc gia, không giới hạn theo thủ tục hay theo tỉnh sở hữu. Tệp được đóng vào ảnh nên thêm hoặc bớt instance cần build lại ảnh của Nguồn quốc gia. File JSON không chú thích được, nên nằm trong `REUSE.toml`.
+Việc AI ghép điều luật cũ sang điều luật mới được chấm với đáp án là hợp các điều `to` của các hàng có `from.article` là điều đó (`scripts/eval-law-mapping.mjs`). Vì thế sửa bảng này đổi đáp án chấm điểm. Hàng `ht-5-3` (thời hạn bản sao trích lục): xem `can-cu-thoi-han-trich-luc` trong `docs/du-lieu-can-xac-minh.md`.
 
 ## qtnb/hcm-3424.json
 

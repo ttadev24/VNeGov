@@ -29,7 +29,7 @@ const inCheckout = existsSync(new URL('realm-vnegov.json', KC))
 const ROLES = ['citizen', 'mot-cua', 'cong-chuc', 'lanh-dao', 'designer', 'designer-bo']
 
 // The sign-in page lists the accounts from a script; this keeps that list equal to the users the realm file imports.
-for (const [realm, theme] of [['realm-vnegov.json', 'vnegov'], ['realm-dong-nai.json', 'vnegov-dong-nai']]) {
+for (const [realm, theme] of [['realm-vnegov.json', 'vnegov']]) {
   test(`${realm}: the sign-in theme ${theme} lists exactly the realm's demo accounts`, { skip: !inCheckout }, () => {
     const file = JSON.parse(read(realm).replaceAll('${DEMO_USER_PASSWORD}', 'x'))
     assert.equal(file.loginTheme, theme)
@@ -44,11 +44,10 @@ for (const [realm, theme] of [['realm-vnegov.json', 'vnegov'], ['realm-dong-nai.
 
 // tai-khoan.js keeps its own list of role groups and drops an account whose role has none, so a role added to the realm
 // and the account list but not there would leave the account off the page while the test above stays green.
-// The Đồng Nai theme has no tai-khoan.js of its own: it uses the main theme's through parent=vnegov.
 const fakeElement = (tag) => ({ tag, children: [], append (...kids) { this.children.push(...kids) }, setAttribute () {}, addEventListener () {} })
 const shownAccounts = (node) => node.className === 'tk-pick' ? [node.children[0].textContent] : (node.children ?? []).flatMap(shownAccounts)
 
-for (const theme of ['vnegov', 'vnegov-dong-nai']) {
+for (const theme of ['vnegov']) {
   test(`${theme}: the sign-in script groups every role the account lists use`, { skip: !inCheckout }, () => {
     const sandbox = { window: {} }
     vm.runInNewContext(read(`theme/${theme}/login/resources/js/tai-khoan-du-lieu.js`), sandbox)
@@ -74,7 +73,6 @@ test('each account group is named once, then its count in brackets, with no brac
   for (const name of names) assert.match(name, /^[^()]+ \(\d+\)$/)
 })
 
-test('the Đồng Nai theme builds on the main one and the main one loads the list before the script', { skip: !inCheckout }, () => {
-  assert.match(read('theme/vnegov-dong-nai/login/theme.properties'), /^parent=vnegov$/m)
+test('the main theme loads the list before the script', { skip: !inCheckout }, () => {
   assert.match(read('theme/vnegov/login/theme.properties'), /^scripts=js\/giao-dien\.js js\/tai-khoan-du-lieu\.js js\/tai-khoan\.js$/m)
 })

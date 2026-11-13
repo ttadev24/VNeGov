@@ -19,8 +19,6 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildApp } from './index.js'
-import { HttpError } from './forms.js'
 import { lawImpact } from './lawImpact.js'
 
 const FROM = 'luat-ho-tich-2014'
@@ -133,76 +131,4 @@ test('the same input in another order gives the same answer', () => {
 test('a source that is not a list is an error, not an empty table', () => {
   assert.throws(() => lawImpact({ ...base, packages: null }), TypeError)
   assert.throws(() => lawImpact({ ...base, services: {} }), TypeError)
-})
-
-// A fake gateway: rows by table, as the data gateway answers a plain read of the table.
-function fakeGw(tables, fail = null) {
-  return async (_token, path) => {
-    const [, table] = /^\/data\/(\w+)/.exec(path)
-    if (table === fail) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
-    return tables[table] ?? []
-  }
-}
-const LAWS = [{ slug: FROM }, { slug: TO }]
-
-async function start(t, { roles = ['designer'], tables = {}, fail, latestUpdates } = {}) {
-  const app = await buildApp({
-    logger: false,
-    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'u', roles, token: 'user' } },
-    bffToken: async () => 's',
-    gw: fakeGw({ laws: LAWS, services, packages, package_sources: [], ...tables }, fail),
-    latestUpdates,
-  })
-  t.after(() => app.close())
-  return (query) => app.inject({ method: 'GET', url: `/api/law-impact?${query}`, headers: { authorization: 'Bearer x' } })
-}
-const QUERY = `from=${FROM}&to=${TO}`
-
-test('GET /api/law-impact answers Sở and Bộ and refuses a citizen', async (t) => {
-  for (const [roles, status] of [[['designer'], 200], [['designer-bo'], 200], [['citizen'], 403]]) {
-    const call = await start(t, { roles })
-    assert.equal((await call(QUERY)).statusCode, status, roles.join())
-  }
-})
-
-test('the route joins services, held packages and enabled source catalogs', async (t) => {
-  const catalog = { packages: [{ ref: '1.000894/ngoai-abc@1.0.0', version: '1.0.0', layer: 'tinh', name: 'Đăng ký kết hôn', legislation: [cite(18)] }, { ref: 'hỏng', legislation: [cite(5)] }, null] }
-  const off = { enabled: false, catalog: { packages: [{ ref: '9.000009/ngoai-abc@1.0.0', name: 'Tắt', layer: 'tinh', legislation: [cite(5)] }] } }
-  const call = await start(t, { tables: { package_sources: [{ name: 'Nguồn', enabled: true, catalog }, off] } })
-  const res = await call(`${QUERY}&asOf=2027-03-01`)
-  assert.equal(res.statusCode, 200)
-  const body = res.json()
-  assert.equal(body.asOf, '2027-03-01')
-  assert.deepEqual(body.procedures.map((p) => [p.code, p.where, p.status]), [
-    ['1.000894', ['danh-muc'], 'chua-soan'], ['1.001193', ['dang-chay', 'goi-da-giu'], 'chua-soan'], ['2.000635', ['goi-da-giu'], 'chua-soan'],
-  ])
-  // The route uses the real crosswalk of the two Luật Hộ tịch.
-  assert.ok(body.procedures[1].cites[0].rows.length > 0 && body.procedures[1].cites[0].rows.every((id) => id.startsWith('ht-5-')))
-})
-
-test('the route reads update statuses through the injected latestUpdates', async (t) => {
-  const call = await start(t, { latestUpdates: async () => ({ '2.000635': { status: 'da-duyet' } }) })
-  const body = (await call(QUERY)).json()
-  assert.equal(body.procedures.find((p) => p.code === '2.000635').status, 'da-duyet')
-})
-
-test('a bad or unknown slug, and a bad asOf, are refused', async (t) => {
-  const call = await start(t)
-  assert.equal((await call(`from=${FROM}`)).statusCode, 400)
-  assert.equal((await call(`from=${FROM}&to=Luat%20Xau`)).statusCode, 400)
-  assert.equal((await call(`from=${FROM}&from=${TO}&to=${TO}`)).statusCode, 400)
-  assert.equal((await call(`${QUERY}&asOf=2027-02-30`)).statusCode, 400)
-  assert.equal((await call(`from=khong-co&to=${TO}`)).statusCode, 404)
-  assert.equal((await call(`from=${FROM}&to=khong-co`)).statusCode, 404)
-})
-
-test('a source that cannot be read is an error response, never an empty table', async (t) => {
-  for (const table of ['laws', 'services', 'packages', 'package_sources']) {
-    const call = await start(t, { fail: table })
-    const res = await call(QUERY)
-    assert.equal(res.statusCode, 502, table)
-    assert.equal(res.json().procedures, undefined, table)
-  }
-  const call = await start(t, { latestUpdates: async () => { throw new HttpError(503, 'Chưa đọc được') } })
-  assert.equal((await call(QUERY)).statusCode, 503)
 })

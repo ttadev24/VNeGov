@@ -732,10 +732,7 @@ test('lookupQuestion names the source of a fill and what opening an existing row
   assert.equal(lookupQuestion('fill', null), null)
 })
 
-const published = (extra = {}) => ({
-  code: '1.000894', processKey: 'k', ref: '1.000894/hcm@1.0.0', file: '1.000894-hcm-1.0.0.tar.gz', sha256: `sha256:${'a'.repeat(64)}`,
-  basedOn: '1.000894/quoc-gia@1.0.0', signer: { status: 'dau-van-tay', fingerprint: 'ab' }, ...extra,
-})
+const published = (extra = {}) => ({ code: '1.000894', processKey: 'svc-1-000894', ...extra })
 
 test('wardsText names the ward count only when there is one', () => {
   assert.equal(wardsText([{ code: '1' }, { code: '2' }, { code: '3' }]), 'Xuất bản cho 3 phường')
@@ -744,45 +741,26 @@ test('wardsText names the ward count only when there is one', () => {
   for (const none of [[], null, undefined, 'x', {}, { length: 168 }]) assert.equal(wardsText(none), 'Xuất bản')
 })
 
-test('publishRows lists the package, the file with its link, the hash, the base and the wards', () => {
+test('publishRows lists the procedure, its process and the wards', () => {
   assert.deepEqual(publishRows(published(), [{}, {}]), [
-    { label: 'Gói', value: '1.000894/hcm@1.0.0' },
-    { label: 'Tệp', value: '1.000894-hcm-1.0.0.tar.gz', href: '/packages/1.000894-hcm-1.0.0.tar.gz' },
-    { label: 'Mã băm', value: `sha256:${'a'.repeat(64)}` },
-    { label: 'Dựa trên', value: '1.000894/quoc-gia@1.0.0' },
+    { label: 'Thủ tục', value: '1.000894' },
+    { label: 'Quy trình', value: 'svc-1-000894' },
     { label: 'Số phường nhận', value: '2 phường' },
   ])
 })
 
-test('publishRows is null unless the answer carries a file and a sha256', () => {
-  assert.equal(publishRows(published({ sha256: undefined }), []), null)
-  assert.equal(publishRows(published({ sha256: '' }), []), null)
-  assert.equal(publishRows(published({ file: undefined }), []), null)
-  assert.equal(publishRows(published({ sha256: { not: 'a string' } }), []), null)
+test('publishRows is null unless the answer carries a code and a process key', () => {
+  assert.equal(publishRows(published({ processKey: undefined }), []), null)
+  assert.equal(publishRows(published({ processKey: '' }), []), null)
+  assert.equal(publishRows(published({ code: undefined }), []), null)
+  assert.equal(publishRows(published({ code: { not: 'a string' } }), []), null)
   for (const empty of [null, undefined, {}, [], 'ok']) assert.equal(publishRows(empty, []), null)
 })
 
-test('publishRows says so when there is no national base or no ward list', () => {
-  const rows = publishRows(published({ basedOn: null }), null)
-  assert.equal(rows.find((r) => r.label === 'Dựa trên').value, 'Không có lớp quốc gia')
-  assert.equal(rows.find((r) => r.label === 'Số phường nhận').value, 'Chưa đọc được danh sách phường')
+test('publishRows says so when there is no ward list', () => {
+  assert.equal(publishRows(published(), null).find((r) => r.label === 'Số phường nhận').value, 'Chưa đọc được danh sách phường')
   assert.equal(publishRows(published(), []).find((r) => r.label === 'Số phường nhận').value, 'Chưa đọc được danh sách phường')
   assert.equal(publishRows(published(), undefined).find((r) => r.label === 'Số phường nhận').value, 'Đang đọc danh sách phường…')
-  assert.equal(publishRows(published({ ref: undefined }), []).find((r) => r.label === 'Gói').value, '—')
-})
-
-test('publishRows links only a file name that is safe in a path', () => {
-  for (const file of ['../x.tar.gz', 'a/b.tar.gz', 'a b.tar.gz', '1.0.zip', '.tar.gz', 'x.tar.gz?y=1', 'x.tar.gz#', 'javascript:alert(1).tar.gz']) {
-    const row = publishRows(published({ file }), []).find((r) => r.label === 'Tệp')
-    assert.equal(row.value, file)
-    assert.equal(row.href, undefined, file)
-  }
-  assert.equal(publishRows(published({ file: '2.000815-dong-nai-1.0.0.tar.gz' }), []).find((r) => r.label === 'Tệp').href, '/packages/2.000815-dong-nai-1.0.0.tar.gz')
-})
-
-test('publishRows only ever returns strings to render', () => {
-  const rows = publishRows(published({ ref: { a: 1 }, basedOn: { a: 1 } }), [])
-  for (const r of rows) assert.equal(typeof r.value, 'string')
 })
 
 // Same table as DURATION_CASES in app/server/designer.test.js (web/ and server/ may not import each other): change both

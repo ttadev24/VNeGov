@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { CaretRight, MapPin } from '@phosphor-icons/react'
@@ -26,13 +26,10 @@ import Apps from '../../components/portal/Apps.js'
 import SystemStatus from '../../components/portal/SystemStatus.js'
 import { publicApi } from '../../lib/api.js'
 import { MAX_QUESTION, askHref } from '../../lib/askParam.js'
-import { todayVN } from '../../lib/asOf.js'
-import { useViewDay } from '../../lib/useViewDay.js'
-import { catalogPackages, heroProcedures, heroWardLine } from '../../lib/portal.js'
+import { heroProcedures, heroWardLine } from '../../lib/portal.js'
 
 // Each read settles to its value or null: one failed source hides its own lines and figures, never the page.
 const settle = (promise) => promise.then((v) => v, () => null)
-const readCatalog = () => fetch('/packages/catalog.jsonld').then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
 
 // The hero's ask box (S5, D37): the question goes to Hỏi đáp, which asks it once.
 function HeroAsk() {
@@ -77,14 +74,12 @@ function HeroProcedures({ services }) {
 }
 
 export default function PortalPage() {
-  const day = useViewDay() ?? todayVN()
-  const [data, setData] = useState(null) // { instance, services, areas, catalog } once every read settled
+  const [data, setData] = useState(null) // { instance, services, areas } once every read settled
   useEffect(() => {
-    Promise.all([settle(publicApi('/instance')), settle(publicApi('/services')), settle(publicApi('/areas')), settle(readCatalog())])
-      .then(([instance, services, areas, catalog]) => setData({ instance, services, areas, catalog }))
+    Promise.all([settle(publicApi('/instance')), settle(publicApi('/services')), settle(publicApi('/areas'))])
+      .then(([instance, services, areas]) => setData({ instance, services, areas }))
   }, [])
 
-  const packages = useMemo(() => (data?.catalog ? catalogPackages(data.catalog) : null), [data])
   const place = data?.instance?.place
   return (
     <div className="portal">
@@ -96,12 +91,12 @@ export default function PortalPage() {
             <span>{heroWardLine(data?.areas)}</span>
             <span>cùng áp dụng.</span>
           </h1>
-          <p className="portal-lede">Mỗi thủ tục là một gói có chữ ký số. Xã, phường cài về là người dân nộp được ngay.</p>
+          <p className="portal-lede">Hỏi về thủ tục bằng lời thường, câu trả lời dẫn tới điều luật.</p>
           <HeroAsk />
         </div>
         {data ? <HeroProcedures services={data.services} /> : <div className="portal-procs" aria-busy="true" aria-label="Đang đọc danh sách thủ tục" />}
       </section>
-      {data && <Apps services={data.services} packages={packages} day={day} />}
+      {data && <Apps services={data.services} />}
       <SystemStatus place={place ?? null} />
     </div>
   )

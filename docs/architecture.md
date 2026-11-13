@@ -42,7 +42,6 @@ flowchart TB
     DATA["app/data: địa giới, điều luật, thủ tục"]
     SQL["app/sql: areas, laws, services, chunks (pgvector),<br/>requests, documents, document_events,<br/>packages, installations, package_events"]
     TPL["toBpmn: sinh BPMN từ luồng thủ tục"]
-    PKG["Kho gói: packageStore, sources<br/>/kho, /packages/catalog.jsonld"]
     MCP["mcp: FastMCP :3100, sáu công cụ chỉ đọc<br/>(tuỳ chọn, compose.mcp.yml)"]
   end
   subgraph T1["Tầng 1: nền tảng lõi (headless)"]
@@ -72,9 +71,6 @@ flowchart TB
   KC -. "JWKS" .-> PG
   DATA -->|"seed lúc khởi động"| BFF
   TPL -->|"xuất bản thủ tục = triển khai svc-mã"| FL
-  PKG -->|"cài gói = xuất bản thủ tục"| BFF
-  PKG -->|"tệp gói"| S3
-  PKG -. "danh mục và gói của nguồn khác" .-> OTHER["Instance khác, Nguồn quốc gia"]
   SQL --> PG
   AI -->|"/mcp + Bearer (OAuth, PKCE)"| GW
   AI -->|"đăng nhập"| KC
@@ -186,98 +182,18 @@ Trạng thái hệ thống cho cổng ở trang `/` phục vụ ở `GET /public
 
 ## Luật theo thời gian
 
-Phần này nằm ở Tầng 2, trong BFF, cộng một phần ở Nguồn quốc gia. Thiết kế và các quyết định D1 đến D19: [docs/design/2026-11-10-luat-theo-thoi-gian-design.md](design/2026-11-10-luat-theo-thoi-gian-design.md). Tầng 1 không đổi.
+Phần này nằm ở Tầng 2, trong BFF. Thiết kế và các quyết định D1 đến D19: [docs/design/2026-11-10-luat-theo-thoi-gian-design.md](design/2026-11-10-luat-theo-thoi-gian-design.md). Tầng 1 không đổi.
 
-**Ba migration** (`app/sql/`, chạy lại được, chỉ thêm):
-
-| Tệp | Nội dung |
-|---|---|
-| `010_law_validity.sql` | `api.laws.effective_to date`: ngày cuối còn hiệu lực, null là chưa có ngày hết. `seed` ghi `effectiveTo` từ tệp luật |
-| `011_package_service.sql` | `api.packages.service jsonb`: thủ tục đã soạn của gói. Gói quốc gia lưu giá trị quốc gia, gói tỉnh lưu thủ tục đã ghép; hàng giữ từ trước để trống và `versionAt` bỏ qua |
-| `012_law_updates.sql` | `api.law_updates` (luật cũ, luật mới, ngày hiệu lực, trạng thái `nhap`, `da-duyet`, `da-phat-hanh`, nguồn `ai` hay `bang-doi-chieu`, số dòng dự kiến `expected_items`, người duyệt, `published`), `api.law_update_items` (mỗi điều cũ một dòng; `proposal` bất biến bằng trigger, `decision`, `final`, `review` là mảng vết) và `api.law_update_notes` (lời ghi chú từng thủ tục). Chỉ vai `app_service` truy cập được, không xoá hàng |
+**Migration** `010_law_validity.sql`: `api.laws.effective_to date`, ngày cuối còn hiệu lực, null là chưa có ngày hết.
 
 **Các mô-đun.**
 
 | Mô-đun | Việc |
 |---|---|
 | `asOf.js` (và `web/lib/asOf.js`, kiểm tương đương bằng test) | `parseAsOf(value, now)`: ngày hợp lệ trong [2020-01-01, 2040-12-31], trống thì `todayVN`, sai thì 400 |
-| `procedureVersions.js`, `packageStore.versionAt` | `versionAt`: trong các gói đã giữ của mã, chọn gói có `effective_from` lớn nhất không quá `asOf`; gói quốc gia mới hơn bản đang chạy được ghép chỉ đọc với lớp tỉnh |
-| `lawImpact.js`, `GET /api/law-impact` | Bảng tác động: thủ tục trích điều của luật cũ, gộp từ dịch vụ đang chạy, gói đã giữ và danh mục các nguồn. Không đọc `asOf` để lọc |
-| `lawUpdates.js` | Hàm thuần dùng chung với Nguồn quốc gia: `checkQuotes` (máy kiểm nguyên văn), `proposalFromCrosswalk`, `checkNote` (quy tắc số liệu), `decide`, `resultingLegislation` |
-| `lawMapping.js` | `mapArticle`: AI ghép một điều cũ (chọn trước tối đa 5 điều của luật mới, một lần gọi công cụ `ghep`, hỏi lại tối đa một lần khi trả lời sai dạng hay chọn ngoài danh sách); `scoreMapping` chấm với bảng đối chiếu |
-| `lawUpdateJobs.js` | Chạy nền việc soạn bản nháp AI, chèn từng dòng khi mỗi điều xong |
-| `routes/lawUpdates.js` | Các tuyến `/api/law-impact` và `/api/law-updates` (đọc: `designerAny`; ghi và phát hành: `boOnly`) |
-| `releaseRequest.js` | `signRelease` (phía instance) và `verifyRelease` (phía Nguồn quốc gia): ký và kiểm yêu cầu phát hành, [ADR 0019](adr/0019-yeu-cau-phat-hanh-co-chu-ky.md) |
-| `nationalSource.js` | Thêm `POST /releases`: kiểm yêu cầu, dựng gói mới, ký bằng khoá quốc gia, đưa vào danh mục |
-
-**Luồng một bản cập nhật luật.**
-
-```mermaid
-flowchart LR
-  A["Bảng tác động<br/>thủ tục trích luật cũ"] --> B["Soạn bản nháp<br/>bảng đối chiếu hoặc AI"]
-  B --> C["checkQuotes<br/>đoạn trích nguyên văn"]
-  C --> D["Bộ duyệt từng dòng<br/>chấp nhận, sửa, bác"]
-  D --> E["Lời ghi chú từng thủ tục<br/>kiểm số liệu"]
-  E --> F["Duyệt bản cập nhật"]
-  F --> G["Phát hành: instance ký<br/>POST /releases"]
-  G --> H["Nguồn quốc gia kiểm,<br/>dựng và ký gói mới"]
-  H --> I["Danh mục quốc gia<br/>tỉnh nâng cấp từ ngày hiệu lực"]
-  B -. "dòng sai" .-> C
-  G -. "409: chưa nối Nguồn quốc gia" .-> X(["Không gửi gì"])
-```
-
-Đề xuất của AI không bao giờ tự vào bản duyệt: mọi đoạn trích đi qua `checkQuotes` ở lúc soạn và ở lúc người dùng sửa, và Nguồn quốc gia kiểm lại từng đoạn trên kho luật của nó. Phát hành chỉ áp dụng cho thủ tục đã có gói quốc gia; thủ tục tỉnh tự quản lý được liệt kê riêng để tỉnh tự cập nhật trong Xưởng. Tỉnh nhận gói mới qua cơ chế sẵn có (danh mục quốc gia, tab «Cập nhật», nâng cấp hay hẹn từ ngày), không có đường cài tự động. Hồ sơ đang chạy giữ định nghĩa luồng của nó; Flowable không triển khai theo ngày.
-
-**Giới hạn.** Bản phát hành thêm lúc chạy nằm trong bộ nhớ của Nguồn quốc gia (`shortcut` trong `nationalSource.js`) và mất khi nó khởi động lại; danh sách instance được phát hành là tệp `app/data/national/publishers.json` (giả định mô phỏng); `versionAt` chỉ biết gói instance đã giữ.
-
-## Gói thủ tục và Kho
-
-Một thủ tục đóng được thành gói `.tar.gz` ký số, cài sang instance khác như cài một gói phần mềm. Quyết định và các phương án đã loại: [ADR 0013](adr/0013-goi-thu-tuc-mo.md); thiết kế đầy đủ: [docs/design/2026-11-06-goi-thu-tuc-va-kho-design.md](design/2026-11-06-goi-thu-tuc-va-kho-design.md).
-
-**Vị trí trong các tầng.** Toàn bộ nằm ở Tầng 2, trong BFF: `package.js` (đóng, đọc, ký, kiểm gói), `tar.js` (bộ đọc ustar tự viết), `layers.js` (`compose`, `diff`, rào chắn), `packageStore.js` (`install`, nâng cấp, gỡ), `sources.js` (nguồn), `routes/packages.js` (API và `/packages/*`), giao diện `/kho` cho vai `designer` (đầy đủ) và `designer-bo` (chỉ xem và so sánh). Tầng 1 không đổi: gói chỉ đi qua `/data` (PostgREST), `/workflow` (Flowable) và SeaweedFS như một thủ tục xuất bản thường. Khuôn BPMN không nằm trong gói; `install` gọi `publish()` của trình thiết kế (ADR 0010) nên luồng Flowable sinh lúc cài.
-
-**Bảng dữ liệu** (`app/sql/006_packages.sql`, chỉ vai `app_service` truy cập được, người dùng không thấy qua PostgREST):
-
-| Bảng | Nội dung |
-|---|---|
-| `api.trusted_publishers` | Khoá công khai Ed25519 của nhà phát hành ngoài gốc (mã `ngoai-`) đã được tin cậy, kèm dấu vân tay. Nhà phát hành trong cây chứng thư không có dòng ở đây. Tắt hay xoá nguồn không xoá khoá |
-| `api.package_sources` | Nguồn: địa chỉ gốc, bật hoặc tắt, bản đệm danh mục của lần đọc tốt gần nhất, lỗi gần nhất |
-| `api.packages` | Gói đang giữ, khoá chính `(code, publisher_id, version)`; manifest, chữ ký, sha256, tên tệp và khoá trong SeaweedFS (`packages/<tên tệp>`) |
-| `api.installations` | Gói đang chạy của từng thủ tục (`package_ref`), lớp quốc gia đang ghép (`national_ref`), gói trước đó (`previous`), gói hẹn và ngày hẹn (`scheduled`, `scheduled_from`). Thủ tục không có dòng ở đây là thủ tục chưa đóng gói |
-| `api.package_events` | Sổ cài gói chỉ thêm, nối chuỗi băm SHA-256 như `document_events`: `cai`, `hen`, `nang-cap`, `go`, `quay-lai`, `tu-choi`. `api.verify_package_ledger()` duyệt cả chuỗi |
-
-`api.services` giữ nguyên vai trò: dòng ở đó là phiên bản đang chạy, nên danh mục, biểu mẫu và trợ lý không phải sửa.
-
-**Cài một gói.** `install` trong `packageStore.js` là đường duy nhất đưa gói vào chạy (cài mới, nâng cấp, quay lại, tải lên từ máy, xuất bản ở Xưởng). Bảy bước, mỗi bước một dòng NDJSON trên phản hồi của `POST /api/packages/install`:
-
-```mermaid
-flowchart LR
-  A["fetch<br/>lấy gói từ kho hoặc nguồn"] --> B["verify<br/>băm từng tệp, chữ ký"]
-  B --> C["schema<br/>cấu trúc, đúng ref, cài đè, hạ phiên bản"]
-  C --> D["compose<br/>lớp quốc gia + lớp tỉnh"]
-  D --> E["guards<br/>validateService, đoạn trích, tổng giờ"]
-  E --> F["deploy<br/>lưu gói rồi publish"]
-  F --> G["ledger<br/>installations, package_events"]
-  A -. "sai: tu-choi" .-> X(["Không ghi gì vào services và Flowable"])
-  B -.-> X
-  C -.-> X
-  D -.-> X
-  E -.-> X
-```
-
-1. **fetch:** lấy từ `api.packages` nếu đã giữ; nếu không thì thử lần lượt các nguồn đang bật, hoặc nhận tệp tải lên.
-2. **verify:** giải nén trong bộ nhớ (tối đa 10 MB nén, 30 MB sau giải nén; chỉ tệp thường có tên nằm trong danh sách cho phép), kiểm băm từng tệp, kiểm chữ ký bằng khoá của `nha_phat_hanh` trong manifest. Nhà phát hành chưa tin cậy thì từ chối.
-3. **schema:** manifest hợp lệ, mã và phiên bản khớp ref yêu cầu, gói `quoc-gia` không cài trực tiếp, không hạ phiên bản của cùng nhà phát hành, kiểm điều kiện cài đè (thủ tục chưa đóng gói, của nhà phát hành khác hoặc đang có bản nháp ở Xưởng thì trả 409 để người dùng xác nhận), gói có ngày hiệu lực tương lai chỉ nhận khi là nâng cấp.
-4. **compose:** nếu `dua_tren.quoc_gia` có giá trị thì lấy và kiểm gói quốc gia đó theo bước 1 và 2, trên mọi nguồn đang bật; ghép thành bản ghi JSON-LD `GovernmentService`.
-5. **guards:** `validateService`, mọi đoạn trích có nguyên văn trong kho luật của instance, tổng số giờ các bước không vượt thời hạn (một ngày là số giờ của lịch làm việc, mặc định 7,5 giờ; nhánh xác minh không cộng vào tổng đường chính). Khi gói quốc gia đặt `x:verificationTime` thì giờ đường chính cộng giờ nhánh còn không được vượt thời hạn đó (trần của nhánh, xem "Xưởng ba cột").
-6. **deploy:** lưu tệp gói và dòng `api.packages` trước, rồi `publish()` (triển khai Flowable, ghi `services`). Lưu trước để lỗi lưu trữ không để lại thủ tục chạy mà không có gói.
-7. **ledger:** ghi `api.installations` và sự kiện `cai`, `nang-cap` hoặc `quay-lai`. Sau khi báo xong, `syncChunks` chạy nền để cập nhật chỉ mục của trợ lý; lỗi ở đó chỉ ghi log.
-
-Lỗi từ bước 1 đến 5 ghi một sự kiện `tu-choi` kèm lý do. Mỗi mã thủ tục chỉ cài một lần tại một thời điểm (khóa trong bộ nhớ của một tiến trình BFF).
-
-**Nguồn và danh mục.** Nguồn là một địa chỉ HTTP gốc có `/packages/catalog.jsonld` (DCAT trên JSON-LD, `catalogLd` trong `ld.js`) và các tệp `.tar.gz` bên cạnh. Instance nào cũng là một nguồn và phát lại **mọi** gói nó giữ, kể cả gói quốc gia đã lấy về, nên khi Nguồn quốc gia tắt, tỉnh vẫn lấy được lớp nền từ tỉnh bạn và kiểm bằng chuỗi chứng thư của Bộ trong gói. `sources.js` đọc các nguồn song song, mỗi nguồn tối đa 5 giây, chỉ `http` hoặc `https`, không theo chuyển hướng; kết quả tốt lưu vào bản đệm, nguồn lỗi chỉ ghi `last_error` nên một nguồn hỏng không làm trắng thẻ Tìm gói. Danh mục được ký (`/packages/catalog.jsonld.sig`); nguồn ký bằng chuỗi chứng thư hoặc chưa ký được thêm chỉ bằng URL, vì niềm tin nằm ở chữ ký của từng gói; chỉ nguồn `ngoai-` cần đối chiếu dấu vân tay khoá Ed25519 (`scripts/ky-goi-ngoai.sh` ký cho nhà phát hành loại này). Nguồn quốc gia mặc định được thêm lúc khởi động bằng `NATIONAL_SOURCE_URL`. Nguồn quốc gia mô phỏng là dịch vụ riêng dùng lại image `app` (`nationalSource.js`, `compose.source.yml`), các stack nói chuyện với nhau qua mạng Docker `vnegov-federation` ([hướng dẫn](guides/nhieu-instance.md)).
-
-**Nâng cấp theo ngày hiệu lực.** Thẻ Cập nhật liệt kê hai loại bản mới: lớp quốc gia mới của lớp nền đang ghép, và bản mới của nhà phát hành tỉnh đang dùng. Nâng cấp lớp quốc gia là *rebase*: giữ nguyên các tệp lớp tỉnh đang chạy, đổi gói nền sang bản mới và ký thành gói mới của chính instance; rào chắn chạy lại trên tổ hợp mới, fail thì màn hình so sánh báo đỏ và khoá nút Nâng cấp. Ngày nâng cấp không sớm hơn `hieu_luc_tu` của gói; ngày không muộn hơn hôm nay thì chạy ngay, ngày tương lai thì lưu `scheduled`. `applyDue(asOf)` do bộ đếm 60 giây trong BFF gọi (`startPackageTicker`, cùng chỗ với `startWorker`), cùng bộ đếm làm mới danh mục các nguồn mỗi 15 phút; lịch lỗi thử lại tối đa mỗi giờ. Lịch hẹn lớp quốc gia thấp hơn lớp đang ghép (đã nâng cấp thẳng lên bản cao hơn) không bao giờ cài được, nên lần kiểm tra kế tiếp bỏ lịch đó và ghi một sự kiện `tu-choi` nêu lý do thay vì thử lại mãi. Người thiết kế huỷ lịch hẹn bằng nút Huỷ hẹn ở thẻ Đã cài (`POST /api/packages/unschedule`); sổ không có loại sự kiện riêng cho việc huỷ, nên việc huỷ cũng là một `tu-choi` có lý do "Huỷ hẹn nâng cấp từ ngày …". Nâng cấp và quay lại giữ bản nháp ở Xưởng. Hồ sơ đang chạy giữ phiên bản quy trình cũ trên Flowable. Quay lại cài lại gói ở `previous`; gỡ đặt `services.status = 'nhap'`, ghi sự kiện `go`, giữ tệp gói và hồ sơ đã nộp.
+| `quoteCheck.js` | Máy kiểm nguyên văn: `checkQuotes` giữ các đích có đoạn trích nguyên văn trong điều luật, `quoteIn(quote, text, {minChars})` trả `{ok, span}` (đoạn dưới 20 ký tự không tính) |
+| `lawMapping.js` | `mapArticle`: AI ghép một điều cũ sang điều của luật mới; mọi đoạn trích đi qua `checkQuotes` |
+| `lawImpact.js` | Bảng tác động: thủ tục trích điều của luật cũ (sẽ viết lại) |
 
 ## Xưởng ba cột
 
@@ -289,17 +205,16 @@ Trang `/thiet-ke` (vai `designer` làm mọi việc; vai `designer-bo` chỉ xem
 - **Chân trang:** Quay lại danh sách, dòng rào chắn (vùng đọc của chân trang), Lưu nháp, Chạy thử, Xuất bản cho N phường. Ở 390px ba nút không vừa một hàng nên chân trang cao khoảng 170px; chiều cao thật được đo và đặt vào `--foot-h`.
 - Từ 1024px là ba cột; dưới 1024px là ba tab, thêm tab «Chạy thử» khi đang chạy thử. Khi khung đọc tài liệu hay vùng chạy thử mở, nó trải hết chiều rộng và ba cột chỉ bị ẩn, không gỡ khỏi trang; hai vùng này không mở cùng lúc.
 
-**Nhập theo mã.** `GET /api/designer/lookup/:code` (vai `designer` hoặc `designer-bo`, 30 lần mỗi phút mỗi người) trả giá trị quốc gia của một mã để trang điền một bản nháp mới, theo thứ tự nguồn:
+**Nhập theo mã.** `GET /api/designer/lookup/:code` (vai `designer` hoặc `designer-bo`, 30 lần mỗi phút mỗi người) trả giá trị của một mã để trang điền một bản nháp mới, theo thứ tự nguồn:
 
-1. Gói quốc gia đã giữ (`api.packages`, lớp `quoc-gia`, phiên bản cao nhất): `store.lookup` kiểm lại gói bằng `obtainNational` (chuỗi chứng thư, băm) rồi trả nguyên giá trị quốc gia của mọi trường (kể cả `offers`, `legislation`) với `source: 'national'`, `locked: true`, `ref` và `reviewed` (cờ `tham_dinh` của manifest). Kho khoá chữ ký chưa sẵn sàng thì 503 với câu nêu rõ.
-2. Ảnh chụp đi kèm `app/data/snapshots/services/<mã>.jsonld` (`snapshots.js`, đọc một lần lúc khởi động): `source: 'snapshot'`, `locked: false`, `reviewed: false`; không cần chữ ký nên không cần kho khoá. Có bốn thủ tục: ba thủ tục mẫu (1.000894, 1.004873, 2.000815) và 2.000635, thủ tục chỉ-quốc-gia có bản gốc ở `app/data/national/services/`; instance nạp thủ tục mẫu (`SEED_SERVICES=true`, mặc định) đã có hàng cho ba mã mẫu, nên ở đó câu trả lời là `existing: true` và trang mở hàng, còn 2.000635 trả ảnh chụp vì `seed` không xuất bản nó.
-3. Không có cả hai: 404 với câu mời nhập tay hoặc lấy gói quốc gia về ở Kho. Nếu mã đã có hàng trong `api.services` thì trả 200 với `existing: true`, `current` và `status` để trang mở hàng đó; khi không có gói lẫn ảnh chụp thì `source` là `row`.
+1. Ảnh chụp đi kèm `app/data/snapshots/services/<mã>.jsonld` (`snapshots.js`, đọc một lần lúc khởi động): `source: 'snapshot'`, `locked: false`, `reviewed: false`; không cần chữ ký. Có bốn thủ tục: ba thủ tục mẫu (1.000894, 1.004873, 2.000815) và 2.000635, thủ tục chỉ có ảnh chụp. Instance nạp thủ tục mẫu (`SEED_SERVICES=true`, mặc định) đã có hàng cho ba mã mẫu, nên ở đó câu trả lời là `existing: true` và trang mở hàng.
+2. Không có ảnh chụp: 404 với câu mời nhập tay. Nếu mã đã có hàng trong `api.services` thì trả 200 với `existing: true`, `current` và `status` để trang mở hàng đó; khi không có ảnh chụp thì `source` là `row`.
 
-Mỗi căn cứ được đối chiếu với kho điều luật (`citationStatus` trong `layers.js`): `ok`, `missing` hoặc `replaced` (kèm `replacedBy`). Giá trị được chép y nguyên (`fillFromLookup`), nên bản nháp qua được `provinceFiles` mà không báo lỗi khoá. Đường dẫn `/thiet-ke?ma=<mã>` (từ nút «Tạo lớp tỉnh ở Xưởng» của Kho) mở hàng của mã đó, hoặc tra mã đúng một lần cho bản nháp mới.
+Mỗi căn cứ được đối chiếu với kho điều luật (`citationStatus` trong `layers.js`): `ok`, `missing` hoặc `replaced` (kèm `replacedBy`). Giá trị được chép y nguyên (`fillFromLookup`). Đường dẫn `/thiet-ke?ma=<mã>` mở hàng của mã đó, hoặc tra mã đúng một lần cho bản nháp mới.
 
 **Trần của nhánh xác minh.** `flowErrors(flow, processingTime, xacMinh, verificationTime)` trong `layers.js`: khi `x:verificationTime` có mặt, giờ đường chính cộng giờ nhánh không vượt `hours(x:verificationTime)`; lỗi là «Nhánh xác minh X giờ, tối đa Y giờ» với Y là trần trừ giờ đường chính; khi riêng đường chính đã vượt trần thì không còn giờ nào cho nhánh, và lỗi gọi tên đường chính: «Đường chính đã dùng X giờ, vượt thời hạn khi xác minh Z giờ». `flowRules` thêm luật `branch-hours` (chỉ khi có trần) và `POST /api/designer/flow-check` trả thêm `branchHours`, `branchLimitHours`, nên giao diện không chép luật. Xuất bản, cài và nâng cấp gói và áp dụng của khung đọc (422) từ chối luồng vượt trần; `PUT` bản nháp thì không bao giờ từ chối, nên cột giữa hiện đỏ và chân trang báo «Rào chắn chưa qua» thay cho một lỗi lưu. Khoá không có thì nhánh không tính như trước.
 
-**Kết quả xuất bản.** `store.release` và `POST /api/designer/services/:code/publish` trả `{ code, processKey, ref, file, sha256, basedOn, signer }`: tên tệp gói, băm (có tiền tố `sha256:`), gói quốc gia làm nền (hoặc null) và người ký (`chung-thu` kèm chuỗi chứng thư, hoặc `dau-van-tay`, kèm trạng thái thu hồi nếu có). Trang hiện bảng kết quả (`PublishResult.js`, dùng `SignatureBlock` của `components/`) chỉ khi có đủ `file` và `sha256`; số phường lấy từ `/public/areas` của instance.
+**Kết quả xuất bản.** `POST /api/designer/services/:code/publish` trả `{ code, processKey }`. Trang hiện bảng kết quả (`PublishResult.js`) chỉ khi có đủ hai giá trị đó; số phường lấy từ `/public/areas` của instance.
 
 **Bản đồ phường.** `GET /public/areas` trả `{ code, name, lat, lon }` cho mỗi phường (`lat`, `lon` là số, hoặc `null` khi cột rỗng; hình dạng cũ `code`, `name` giữ nguyên nên các trang khác dùng tuyến này không đổi). `WardMap.js` vẽ một SVG chấm thuần, không thêm thư viện, từ `wardDots` (`wardMap.js`): chiếu equirectangular `x = lon · cos(vĩ độ giữa)`, `y = −lat`, khung vừa các chấm; phường có láng giềng gần nhất cách hơn 0,5° (Côn Đảo, cách 1,72°) vẽ trong một ô phụ ghi tên và không tính vào khung chính; mỗi chấm có độ trễ `delayMs` tăng từ tâm ra ngoài để sáng lần lượt một lần trong tối đa 1,2 giây (giảm chuyển động thì hiện ngay trạng thái cuối). SVG là `aria-hidden`; bản thay thế đọc được là dòng đếm, câu «áp cho mọi phường của instance» và bảng tên trong `<details>` (`wardMapLines`). Bản đồ nằm trong `PublishResult` sau khi xuất bản (`phase="da-nhan"`) và, trước đó, hiện tĩnh từ nút «Xem bản đồ phường» của hộp xác nhận xuất bản (`phase="sap-nhan"`), nên xem được cả khi xuất bản không thành công. Nó vẽ **mọi phường của instance**, vì xuất bản áp cho cả instance; chỉ có tâm phường, không có ranh giới. Quyết định thiết kế: [docs/design/2026-11-10-xuong-ban-do-design.md](design/2026-11-10-xuong-ban-do-design.md).
 

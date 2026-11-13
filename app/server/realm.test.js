@@ -26,7 +26,7 @@ const realm = (name) => JSON.parse(readFileSync(new URL(name, KC), 'utf8'))
 // The app image holds only app/: these repo-level checks run from a checkout (CI, `npm test` in app/), not inside the image build.
 const skip = !existsSync(new URL('realm-vnegov.json', KC))
 
-for (const [file, boUser] of [['realm-vnegov.json', 'quantri.bo'], ['realm-dong-nai.json', 'quantri.bo.dongnai']]) {
+for (const [file, boUser] of [['realm-vnegov.json', 'quantri.bo']]) {
   test(`${file}: one Bộ account carries designer-bo and nothing a Sở designer or ward staff has`, { skip }, () => {
     const r = realm(file)
     assert.ok(r.roles.realm.some((role) => role.name === 'designer-bo'), 'realm role designer-bo')

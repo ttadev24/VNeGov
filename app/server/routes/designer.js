@@ -18,10 +18,10 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { HttpError, refuse } from '../forms.js'
-import { designerAny, designerOnly, CODE, JURISDICTIONS, SO_ROLE } from '../designer.js'
+import { designerAny, designerOnly, publish, CODE, JURISDICTIONS } from '../designer.js'
 import { lawInForce } from '../lawTime.js'
 import { parseAsOf } from '../asOf.js'
-import { LOCKED_FIELDS, citationStatus, defaultFlow, hoursOf, flowErrors, flowRules } from '../layers.js'
+import { THU_TUC_KEYS, citationStatus, defaultFlow, hoursOf, flowErrors, flowRules } from '../layers.js'
 
 const enc = encodeURIComponent
 
@@ -30,16 +30,15 @@ const FLOW_CHECK_MAX_TEXT = 200
 const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const tooLong = (record) => isRecord(record) && Object.values(record).some((v) => typeof v === 'string' && v.length > FLOW_CHECK_MAX_TEXT)
 
-export default async function designerRoutes(app, { gw, bffToken, store, now = () => new Date() }) {
+const SNAPSHOT_KEYS = ['@type', 'identifier', 'name', ...THU_TUC_KEYS]
+
+export default async function designerRoutes(app, { gw, bffToken, sync, snapshots, now = () => new Date() }) {
   // The page cannot import server code, so the flow and the deadline in hours come with each row.
   app.get('/api/designer/services', designerAny, async () => {
-    const [rows, packages] = await Promise.all([
-      gw(await bffToken(), '/data/services?select=code,name,status,process_key,updated_by,updated_at,jsonld,draft&order=code'),
-      store.packageInfo(),
-    ])
+    const rows = await gw(await bffToken(), '/data/services?select=code,name,status,process_key,updated_by,updated_at,jsonld,draft&order=code')
     return rows.map((r) => {
       const s = r.draft ?? r.jsonld
-      return { ...r, package: packages.get(r.code) ?? null, flow: s?.['x:flow'] ?? defaultFlow(s?.processingTime), deadlineHours: hoursOf(s?.processingTime) }
+      return { ...r, flow: s?.['x:flow'] ?? defaultFlow(s?.processingTime), deadlineHours: hoursOf(s?.processingTime) }
     })
   })
 
@@ -56,7 +55,7 @@ export default async function designerRoutes(app, { gw, bffToken, store, now = (
     })).filter((a) => words.every((w) => `${a.law} ${a.article} ${a.title}`.toLocaleLowerCase('vi').includes(w))).slice(0, 30)
   })
 
-  // Fills a new draft from a procedure code: the held national package, else the bundled snapshot; needs no network.
+  // Fills a new draft from a procedure code: the bundled snapshot, else the procedure the province already has; needs no network.
   // A code the province already has is reported with its row, which the page opens instead (Q12).
   app.get('/api/designer/lookup/:code', {
     ...designerAny,
@@ -66,24 +65,22 @@ export default async function designerRoutes(app, { gw, bffToken, store, now = (
     if (!CODE.test(code)) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
     const asOf = parseAsOf(req.query.asOf, now())
     const svc = await bffToken()
-    const [national, articles, laws, [row]] = await Promise.all([
-      store.lookup(code),
+    const [articles, laws, [row]] = await Promise.all([
       gw(svc, '/data/law_articles?select=id,law_slug,number,title,replaced_by'),
       gw(svc, '/data/laws?select=slug,number,effective_from,effective_to'),
       gw(svc, `/data/services?code=eq.${enc(code)}&select=status,draft,jsonld`),
     ])
     const current = row && (row.draft ?? row.jsonld)
-    if (!national && !row) {
-      // The Bộ role cannot fetch packages, so it is told who can instead of being sent to the Kho.
-      const next = req.user.roles.includes(SO_ROLE) ? 'Hãy nhập tay, hoặc lấy gói quốc gia về ở Kho.' : 'Hãy nhập tay để xem thử; người của Sở có thể lấy gói quốc gia về ở Kho.'
-      throw new HttpError(404, `Mã ${code} không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. ${next}`)
-    }
-    const found = national ?? { source: 'row', locked: false, ref: null, reviewed: false, service: current }
+    const snapshot = snapshots.get(code)
+    if (!snapshot && !row) throw new HttpError(404, `Mã ${code} không có trong ảnh chụp đi kèm. Hãy nhập tay để xem thử.`)
+    const found = snapshot
+      ? { source: 'snapshot', locked: false, ref: null, reviewed: false, service: Object.fromEntries(SNAPSHOT_KEYS.filter((k) => Object.hasOwn(snapshot, k)).map((k) => [k, structuredClone(snapshot[k])])) }
+      : { source: 'row', locked: false, ref: null, reviewed: false, service: current }
     // A row is validated only at publish, so its legislation may hold anything; only string ids can be matched.
     const legislation = found.service?.legislation
     const ids = Array.isArray(legislation) ? legislation.filter((id) => typeof id === 'string') : []
     return {
-      code, ...found, nationalFields: LOCKED_FIELDS,
+      code, ...found, nationalFields: [],
       citations: citationStatus(ids, articles, laws, asOf),
       existing: Boolean(row), status: row?.status ?? null, ...(row ? { current } : {}),
     }
@@ -113,7 +110,14 @@ export default async function designerRoutes(app, { gw, bffToken, store, now = (
     const svc = await bffToken()
     const [row] = CODE.test(req.params.code) ? await gw(svc, `/data/services?code=eq.${enc(req.params.code)}&select=jsonld,draft`) : []
     if (!row) throw new HttpError(404, 'Không tìm thấy thủ tục')
-    return store.release(row.draft ?? row.jsonld, req.user.username)
+    const service = row.draft ?? row.jsonld
+    // The publish guard on the flow, the same rules flow-check shows the designer before this point.
+    const errors = flowErrors(service['x:flow'] ?? defaultFlow(service.processingTime), service.processingTime, service['x:xacMinh'], service['x:verificationTime'])
+    if (errors.length) throw refuse(errors)
+    const published = await publish(svc, service, req.user.username, { gw, sync: async () => ({}) })
+    // The citizen flow needs only the service row and the deployment, so embeddings never delay the publish.
+    Promise.resolve().then(() => sync({ gw, svc })).catch((err) => req.log.error({ err }, 'chunk sync after publish failed'))
+    return published
   })
 
   // Stateless: validates only what the page sends, so the checklist agrees with what publishing will enforce.

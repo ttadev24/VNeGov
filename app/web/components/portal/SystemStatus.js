@@ -21,7 +21,7 @@ import { useEffect, useState } from 'react'
 import { CheckCircle, Database, FlowArrow, HardDrives, Key, Microphone, MinusCircle, Robot, SignIn, SpeakerHigh, XCircle } from '@phosphor-icons/react'
 import { publicApi } from '../../lib/api.js'
 import { startPolling } from '../../lib/polling.js'
-import { readTime, statusView } from '../../lib/portal.js'
+import { statusView } from '../../lib/portal.js'
 
 const SERVICE_ICONS = { database: Database, login: SignIn, secrets: Key, workflow: FlowArrow, files: HardDrives, assistant: Robot, asr: Microphone, tts: SpeakerHigh }
 // Every state has a word and an icon, never colour alone (DESIGN.md "Status").
@@ -55,25 +55,6 @@ export default function SystemStatus({ place }) {
                 })}
               </ul>
             )}
-          </div>
-          <div className="card sys-card">
-            <h3>Liên thông</h3>
-            {view === undefined ? <div className="sys-skeleton" aria-busy="true" aria-label="Đang đọc trạng thái liên thông" />
-              : view.sources.kind === 'none' ? <p className="sys-empty">Instance này chưa bật nguồn liên thông nào.</p>
-              : view.sources.kind === 'unread' ? <p className="sys-empty">Chưa đọc được trạng thái liên thông.</p>
-              : (
-                <ul className="sys-peers">
-                  {view.sources.rows.map((p) => (
-                    <li key={p.publisherId ?? p.name}>
-                      <span className="sys-code" aria-hidden="true">{(p.publisherId ?? '?').slice(0, 3).toUpperCase()}</span>
-                      <span><strong>{p.name}</strong><small>Đọc lúc {readTime(p.lastReadAt)}, {p.signed ? 'đã kiểm chữ ký' : 'danh mục chưa ký'}</small></span>
-                      {p.state === 'up'
-                        ? <span className="sys-state sys-up"><CheckCircle aria-hidden="true" />Đọc được</span>
-                        : <span className="sys-state sys-down"><XCircle aria-hidden="true" />Không đọc được</span>}
-                    </li>
-                  ))}
-                </ul>
-              )}
           </div>
         </div>
       )}

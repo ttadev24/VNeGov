@@ -36,6 +36,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Công cụ MCP `kiem_chung_giay`: còn năm công cụ chỉ đọc.
 - Biến môi trường `OPENBAO_OWNS_ROOT`, `PKI_CRL_URL`, `PKI_ROOT_CRL_URL`, `TRUST_ROOTS`, `PROVINCE_CA_CERT_FILE`, `BAO_FEDERATION_*`, `BAO_REVOKE_*` và `VERIFY_PDF_MAX_MB`; thư viện `pkijs` và `asn1js`.
 - Gói liên thông không còn ký bằng chuỗi chứng thư (cây chứng thư đã bỏ): chỉ còn gói của nhà phát hành ngoài ký bằng khoá đã ghim dấu vân tay; Nguồn quốc gia không còn nhận yêu cầu phát hành. Phần này bị gỡ hẳn ở các bước sau của đợt đổi luồng.
+- Kho thủ tục và gói thủ tục: không còn trang `/kho`, gói `.tar.gz`, danh mục `/packages/catalog.jsonld`, nguồn quốc gia mô phỏng, chạy nhiều instance liên thông (`compose.source.yml`, `compose.instance.yml`, `compose.ngoai.yml`, `scripts/init-instance.sh`, `scripts/ky-goi-ngoai.sh`, `realm-dong-nai.json` và theme `vnegov-dong-nai`), biến `NATIONAL_SOURCE_URL`, `NATIONAL_RELEASES`, `SOURCE_PORT` và phụ thuộc `yaml`. Xuất bản thủ tục ở Xưởng ghi thẳng thủ tục và triển khai quy trình, không đi qua gói; Tra mã chỉ dùng ảnh chụp đi kèm; `app/data/national/` được bỏ (2.000635 chỉ còn bản ảnh chụp).
+- Trang `/cap-nhat-luat` (bảng tác động, bản nháp cập nhật luật, Bộ duyệt và phát hành lên Nguồn quốc gia) cùng bảng `api.law_updates`. Máy kiểm nguyên văn chuyển sang mô-đun riêng `quoteCheck.js` (thêm `quoteIn`); AI ghép điều luật vẫn dùng nó.
+- Phiên bản thủ tục theo ngày: «Xem như ngày» chỉ còn áp dụng cho luật; trả lời của trợ lý không còn kèm `serviceVersions`.
+- Mục «Liên thông» của «Hệ thống đang chạy» và trường `sources` của `/public/status`.
 
 ### Changed
 - Trợ lý không còn chuyển câu hỏi cho cán bộ: khi không có căn cứ, nó trả `no-basis` với câu «Tôi chưa có căn cứ để trả lời câu này. Bạn có thể gửi câu hỏi cho cán bộ Sở để được trả lời.» (thay cho kiểu trả lời `referred`).

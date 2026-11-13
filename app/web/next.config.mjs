@@ -32,7 +32,7 @@ export default function config(phase) {
     devIndicators: false,
     turbopack: { root: resolve(here, '..') },
     ...(dev && {
-      rewrites: async () => ['api', 'public', 'id', 'packages'].map((p) => ({ source: `/${p}/:path*`, destination: `${process.env.BFF_URL ?? 'http://localhost:8000'}/${p}/:path*` })),
+      rewrites: async () => ['api', 'public', 'id'].map((p) => ({ source: `/${p}/:path*`, destination: `${process.env.BFF_URL ?? 'http://localhost:8000'}/${p}/:path*` })),
     }),
   }
 }

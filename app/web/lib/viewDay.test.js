@@ -83,8 +83,8 @@ test('listeners hear a real change once, and no change when the day stays the sa
 
 test('startCall carries the day for a dated call and the call is cut when the day changes', async () => {
   chooseDay('2027-03-01', memory(), NOW)
-  const call = startCall('/packages', {})
-  assert.equal(call.path, '/packages?asOf=2027-03-01')
+  const call = startCall('/designer/articles', {})
+  assert.equal(call.path, '/designer/articles?asOf=2027-03-01')
   assert.equal(call.options.signal.aborted, false)
   chooseDay('2027-04-01', memory(), NOW)
   assert.equal(call.options.signal.aborted, true)
@@ -109,24 +109,24 @@ test('a call made while the day is today is cut when the person picks another da
 test('the caller signal still stops a dated call, and a stop that was already made is kept', () => {
   chooseDay('2027-03-01', memory(), NOW)
   const mine = new AbortController()
-  const call = startCall('/packages', { signal: mine.signal })
+  const call = startCall('/designer/articles', { signal: mine.signal })
   mine.abort()
   assert.equal(call.options.signal.aborted, true)
   assert.equal(call.cut(), false, 'stopped by the caller, not by the day')
   const stopped = new AbortController()
   stopped.abort(new Error('gone'))
-  assert.equal(startCall('/packages', { signal: stopped.signal }).options.signal.aborted, true)
+  assert.equal(startCall('/designer/articles', { signal: stopped.signal }).options.signal.aborted, true)
 })
 
 test('guarded gives the answer of a call the day did not cut', async () => {
   chooseDay('2027-03-01', memory(), NOW)
-  const call = startCall('/packages', {})
+  const call = startCall('/designer/articles', {})
   assert.equal(await guarded(call, async () => 'answer'), 'answer')
 })
 
 test('guarded throws a superseded error when the day changes while the call is on its way, and never gives the late answer', async () => {
   chooseDay('2027-03-01', memory(), NOW)
-  const call = startCall('/packages', {})
+  const call = startCall('/designer/articles', {})
   let finish
   const late = guarded(call, () => new Promise((resolve) => { finish = resolve }))
   chooseDay('2027-04-01', memory(), NOW)
@@ -136,14 +136,14 @@ test('guarded throws a superseded error when the day changes while the call is o
 
 test('guarded throws superseded even when fetch fails with an ordinary abort error', async () => {
   chooseDay('2027-03-01', memory(), NOW)
-  const call = startCall('/packages', {})
+  const call = startCall('/designer/articles', {})
   const late = guarded(call, async () => { chooseDay(null, memory(), NOW); throw new DOMException('aborted', 'AbortError') })
   await assert.rejects(late, (e) => e.superseded === true)
 })
 
 test('guarded passes any other error through unchanged', async () => {
   chooseDay('2027-03-01', memory(), NOW)
-  const call = startCall('/packages', {})
+  const call = startCall('/designer/articles', {})
   const failure = Object.assign(new Error('Lỗi 500'), { status: 500 })
   await assert.rejects(guarded(call, async () => { throw failure }), (e) => e === failure && e.superseded === undefined)
 })

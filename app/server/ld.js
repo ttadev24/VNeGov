@@ -19,7 +19,6 @@
 // ============================================================================
 
 import { instance } from './instance.js'
-import { formatRef } from './package.js'
 import { lawStatus } from './lawTime.js'
 
 export const CONTEXT = {
@@ -102,46 +101,6 @@ export const articleLd = (article, law, today) => ({
   ...(law.effective_to ? { validThrough: law.effective_to } : {}),
   ...(today ? { 'x:status': STATUS_WORD[lawStatus(law, today)] } : {}),
   ...(article.replaced_by ? { isReplacedBy: articleUri(article.replaced_by) } : {}),
-})
-
-// A catalog is re-dated at the start of each Vietnam day even with no new package, so a quiet publisher never reads as stale;
-// the bytes stay the same within a day and the date only moves forward.
-export const catalogModified = (newestMs, now = new Date()) => {
-  const dayStart = Date.parse(`${now.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })}T00:00:00+07:00`)
-  return new Date(Math.max(newestMs, dayStart)).toISOString()
-}
-
-/**
- * publisher: { id, name, publicKey? } (a key only for an ngoai- signer); modified: catalogModified of the newest package;
- * packages: rows { code, publisher_id, version, layer, name, effective_from, reviewed, based_on, legislation, sha256, manifest_sha256, file,
- * chain?, publisher_key?, publisher_name? }.
- */
-export const catalogLd = ({ publisher, modified, packages }) => ({
-  '@context': { dcat: 'http://www.w3.org/ns/dcat#', dcterms: CONTEXT.dcterms, x: CONTEXT.x },
-  '@type': 'dcat:Catalog',
-  'dcterms:publisher': publisher.name,
-  'x:publisherId': publisher.id,
-  'dcterms:modified': modified,
-  ...(publisher.publicKey ? { 'x:publicKey': publisher.publicKey } : {}),
-  'dcat:dataset': packages.map((p) => ({
-    '@type': 'dcat:Dataset',
-    'dcterms:identifier': p.code,
-    'dcterms:title': p.name,
-    'dcat:version': p.version,
-    'x:ref': formatRef(p.code, p.publisher_id, p.version),
-    'x:publisherId': p.publisher_id,
-    'x:layer': p.layer,
-    'x:effectiveFrom': p.effective_from,
-    'x:reviewed': p.reviewed,
-    'x:basedOn': p.based_on,
-    'x:legislation': p.legislation,
-    'x:sha256': p.sha256,
-    'x:manifestSha256': p.manifest_sha256,
-    ...(p.chain ? { 'x:chain': p.chain } : {}),
-    ...(p.publisher_key ? { 'x:publicKey': p.publisher_key, 'x:publisherName': p.publisher_name } : {}),
-    // Relative on purpose: the catalog is served beside its files, wherever a mirror hosts them.
-    'dcat:distribution': { '@type': 'dcat:Distribution', 'dcat:downloadURL': p.file, 'dcat:mediaType': 'application/gzip' },
-  })),
 })
 
 const withoutContext = ({ '@context': _, ...node }) => node

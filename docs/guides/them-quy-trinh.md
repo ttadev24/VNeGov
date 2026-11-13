@@ -27,8 +27,8 @@ Cần có: hệ thống đang chạy (`./scripts/init-env.sh && docker compose u
 
 | Vai | Tài khoản thử | Làm được gì |
 |---|---|---|
-| **Sở** (`designer`) | `quantri` (`quantri.dongnai` ở instance Đồng Nai) | Mọi việc trong hướng dẫn này: nhập, sửa, **Lưu nháp**, **Xuất bản**, **Đọc từ tài liệu**, và ở Kho thì cài, lấy về, nâng cấp, sửa nguồn |
-| **Bộ** (`designer-bo`) | `quantri.bo` (`quantri.bo.dongnai` ở instance Đồng Nai) | Chỉ xem và chạy thử: mở thủ tục, **Tra mã**, sửa trên màn hình để thử, xem trước, **Xem giấy mẫu**, **Chạy thử**; ở Kho thì tìm, xem và so sánh gói. Không lưu, không xuất bản, không đọc từ tài liệu |
+| **Sở** (`designer`) | `quantri` | Mọi việc trong hướng dẫn này: nhập, sửa, **Lưu nháp**, **Xuất bản**, **Đọc từ tài liệu**, và ở Kho thì cài, lấy về, nâng cấp, sửa nguồn |
+| **Bộ** (`designer-bo`) | `quantri.bo` | Chỉ xem và chạy thử: mở thủ tục, **Tra mã**, sửa trên màn hình để thử, xem trước, **Xem giấy mẫu**, **Chạy thử**; ở Kho thì tìm, xem và so sánh gói. Không lưu, không xuất bản, không đọc từ tài liệu |
 
 Các bước dưới đây đăng nhập bằng `quantri` (Sở) và làm từ đầu đến cuối. Đăng nhập bằng `quantri.bo` thì Xưởng có một dải chữ đầu trang: «Bạn xem Xưởng với vai Bộ: chỉ xem và chạy thử, không lưu hay xuất bản.» (ở Kho là «Bạn xem Kho với vai Bộ: chỉ xem và so sánh gói, không cài, lấy về, nâng cấp hay sửa nguồn.»), và chân trang chỉ còn **Quay lại danh sách** cùng **Chạy thử**. Mỗi bước dưới đây ghi chỗ nào vai Bộ khác. Máy đã cài từ trước khi có vai Bộ phải chạy `./scripts/upgrade-roles.sh` một lần (xem [README](../../README.md#cài-đặt-và-chạy)); không có nó thì `quantri.bo` chưa tồn tại.
 
@@ -57,17 +57,15 @@ Danh sách này lấy từ trang thủ tục trên Cổng Dịch vụ công qu�
 
 ## Nhập theo mã thủ tục
 
-Bước này không bắt buộc và chỉ dùng cho thủ tục mới. Gõ mã vào ô **Mã thủ tục** rồi bấm **Tra mã** (hoặc nhấn Enter trong ô mã). Xưởng tìm giá trị quốc gia của mã đó theo thứ tự:
+Bước này không bắt buộc và chỉ dùng cho thủ tục mới. Gõ mã vào ô **Mã thủ tục** rồi bấm **Tra mã** (hoặc nhấn Enter trong ô mã). Xưởng tìm giá trị của mã đó trong ảnh chụp đi kèm:
 
-1. **Gói quốc gia đã giữ** trong Kho (phiên bản cao nhất): lấy nguyên giá trị quốc gia gồm tên, lĩnh vực, giấy tờ, lệ phí, thời hạn, căn cứ. Gói chưa có nhãn thẩm định thì dòng kết quả thêm "gói chưa thẩm định".
-2. **Ảnh chụp đi kèm** của phần mềm, khi instance không giữ gói quốc gia nào cho mã đó: dòng kết quả ghi "ảnh chụp đi kèm (chưa thẩm định, không chữ ký)". Giá trị trong ảnh chụp không bị khoá, nên cần đối chiếu với nguồn chính thức trước khi xuất bản. Hiện có bốn mã: ba thủ tục mẫu (1.000894, 1.004873, 2.000815) và 2.000635 «Cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh», thủ tục chỉ có ở cấp quốc gia. Instance nạp thủ tục mẫu (`SEED_SERVICES=true`, mặc định) đã có hàng cho ba mã mẫu, nên ở đó tra một trong ba mã chỉ mở hàng có sẵn; điền từ ảnh chụp xảy ra với instance đặt `SEED_SERVICES=false` (như stack Đồng Nai) và với mã chưa có hàng, như 2.000635 (instance mặc định không xuất bản nó). Tra 2.000635 điền tên, lệ phí 8.000 đồng (phí khai thác thông tin cơ sở dữ liệu hộ tịch, TT 281/2016 Điều 4), thời hạn, giấy tờ và bảy căn cứ từ sáu văn bản (Luật Hộ tịch 2014, NĐ 123/2015, NĐ 104/2022, TT 04/2020, TT 281/2016, TT 85/2019), đều qua chốt chặn ngày hiệu lực; dữ liệu và các điểm chưa chắc của nó nằm ở [app/data/README.md](../../app/data/README.md) và trang `/nguon`.
+1. **Ảnh chụp đi kèm** của phần mềm: dòng kết quả ghi "ảnh chụp đi kèm (chưa thẩm định, không chữ ký)". Giá trị trong ảnh chụp không bị khoá, nên cần đối chiếu với nguồn chính thức trước khi xuất bản. Hiện có bốn mã: ba thủ tục mẫu (1.000894, 1.004873, 2.000815) và 2.000635.
 
 Kết quả là một dòng dưới ô mã, ví dụ "Điền từ ảnh chụp đi kèm (chưa thẩm định, không chữ ký), 2 giấy tờ, lệ phí, 8 căn cứ" cho mã 2.000815 trên một instance không nạp thủ tục mẫu, hoặc "Điền từ gói quốc gia <mã>/quoc-gia@<phiên bản>, …" khi instance giữ gói. Nếu có căn cứ chưa nạp vào kho điều luật, dòng này liệt kê "Căn cứ chưa có trong kho điều luật" và **Xuất bản sẽ bị từ chối cho tới khi các Điều này được nạp vào kho** (xem phần "Giới hạn"); căn cứ đã bị thay thế được liệt kê kèm văn bản thay. Các ô khác của bản nháp được điền sẵn; thông báo "Đã điền thủ tục mới từ mã …" nhắc có điều cần xem khi dòng kết quả chưa xanh. Bấm **Hoàn tác** (còn hiện chừng nào bản nháp chưa bị sửa thêm) để về bản nháp trước khi tra.
 
 - **Mã đã có trong danh sách** (kể cả ba thủ tục mẫu trên instance mặc định): Xưởng mở thủ tục đó và nói rõ ("Mã … đã có trong danh sách …, đã mở thủ tục đó thay vì tạo mới"), không ghi đè gì. Nếu bạn đã nhập vài ô, hộp xác nhận ở chân trang hỏi "Mã … đã có. Mở thủ tục đó?" trước khi bỏ các ô đó.
 - **Đã nhập vài ô trước khi tra:** hộp xác nhận hỏi "Thay các ô đã nhập bằng giá trị từ …?" (nút **Thay** hoặc **Hủy**).
-- **Không tìm thấy:** dòng lỗi đỏ ngay dưới ô mã, giữ nguyên câu máy chủ trả ("Mã … không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay, hoặc lấy gói quốc gia về ở Kho."); vai Bộ, vốn không lấy gói về được, đọc "… Hãy nhập tay để xem thử; người của Sở có thể lấy gói quốc gia về ở Kho.". Gói đã giữ mà kho khoá ký chưa sẵn sàng thì báo máy chủ tạm dừng, thử lại sau; ảnh chụp không cần kho khoá.
-- Trong Kho, nút **Tạo lớp tỉnh ở Xưởng** của một gói quốc gia mở Xưởng đúng mã đó (`/thiet-ke?ma=<mã>`) và tra mã một lần. Vai Bộ dùng được **Tra mã**, còn nút **Tạo lớp tỉnh ở Xưởng** chỉ vai Sở thấy.
+- **Không tìm thấy:** dòng lỗi đỏ ngay dưới ô mã, giữ nguyên câu máy chủ trả ("Mã … không có trong ảnh chụp đi kèm. Hãy nhập tay để xem thử.").
 
 Giá trị được chép nguyên văn từ nguồn (không cắt khoảng trắng, không sửa câu), vì lớp tỉnh chỉ được thêm lên lớp quốc gia chứ không đổi giá trị đã khoá.
 
@@ -203,10 +201,8 @@ Xuất bản thành công thì hiện bảng **Đã xuất bản** phía trên c
 
 | Hàng | Ý nghĩa |
 |---|---|
-| Gói | Mã gói vừa đóng (`<mã>/<nhà phát hành>@<phiên bản>`) |
-| Tệp | Tên tệp `.tar.gz`, bấm để tải về |
-| Mã băm | sha256 của gói, để đối chiếu |
-| Dựa trên | Gói quốc gia làm nền, hoặc "Không có lớp quốc gia" |
+| Thủ tục | Mã thủ tục vừa xuất bản |
+| Quy trình | Khoá quy trình vừa triển khai (`svc-<mã>`) |
 | Số phường nhận | Số phường của instance, hoặc "Chưa đọc được danh sách phường" |
 
 Dưới bảng là **bản đồ phường**: mỗi phường của instance là một chấm ở tâm phường (toạ độ lấy từ `lat`, `lon` của `GET /public/areas`), các chấm sáng lần lượt một lần từ giữa ra ngoài trong chừng 1,2 giây (bật giảm chuyển động thì hiện ngay trạng thái cuối). Phường nằm xa hẳn các phường còn lại, như Đặc khu Côn Đảo ở TP.HCM, được vẽ trong một ô phụ ở góc dưới trái, tên ghi bên cạnh ô, và không kéo giãn bản đồ chính; ô phụ không đúng tỉ lệ khoảng cách. Bản đồ luôn có chữ thay thế: dòng «✓ N phường nhận gói» và mục «Danh sách N phường» bấm để mở, một bảng mã và tên phường. Phường thiếu toạ độ không có chấm; dòng «N phường chưa có toạ độ nên không có chấm trên bản đồ; tên có trong bảng «Danh sách M phường» bên dưới.» nêu rõ, và tên của chúng vẫn nằm trong bảng. Dưới bản đồ là khối chữ ký: người ký, chuỗi chứng thư, hạn chứng thư. Bảng chỉ hiện khi máy chủ trả đủ tên tệp và sha256 (không thì thông báo nói thiếu). Bảng ở lại tới khi bấm **Đóng** hoặc mở thủ tục khác.
@@ -220,20 +216,6 @@ Dưới bảng là **bản đồ phường**: mỗi phường của instance là
 
 So tờ khai người dân vừa mở (tab **Thủ tục**, nút **Tạo hồ sơ**) với màn **Nộp hồ sơ** của khung xem trước ở Bước 7: tên, các ô của tờ khai và thứ tự của chúng phải giống nhau. Dòng thời gian các bước với giờ dự kiến chỉ có ở khung xem trước, để người thiết kế thấy luồng.
 
-## Khi luật đổi
-
-Một luật mới thay luật cũ không phải việc của từng tỉnh làm lại từ đầu trong Xưởng. Với thủ tục có gói quốc gia, bản cập nhật đi theo một đường:
-
-1. **Bộ soạn.** Vai Bộ (`quantri.bo` ở bản thử) mở **Cập nhật luật** (`/cap-nhat-luat`). Phần «Tác động» liệt kê các thủ tục trích điều của luật cũ; **Soạn bản cập nhật** dựng bản nháp từ bảng đối chiếu (mặc định) hoặc để AI soạn. Mỗi điều cũ một dòng, hai đoạn trích cũ và mới cạnh nhau; chip «Đã kiểm nguyên văn» nghĩa là máy đã thấy đoạn đó nguyên văn trong điều luật, không phải đã kiểm về ý.
-2. **Bộ duyệt.** Mỗi dòng: **Chấp nhận**, **Sửa** hoặc **Bác** (ghi lý do, ví dụ «chờ nghị định»). Sau đó sửa lời ghi chú thời hạn và mô tả lệ phí của từng thủ tục sao cho mọi số tiền, thời hạn đều có trong một điều được trích; thủ tục chưa qua kiểm số liệu thì chưa duyệt được. **Duyệt bản cập nhật** khi mọi dòng và mọi thủ tục xong.
-3. **Bộ phát hành.** **Phát hành** gửi bản duyệt tới Nguồn quốc gia, ký bằng khoá của instance (ADR 0019). Nguồn quốc gia dựng gói quốc gia phiên bản mới, có hiệu lực từ ngày luật mới có hiệu lực (01/3/2027 với Luật Hộ tịch 2026), và đưa vào danh mục.
-4. **Tỉnh nhận.** Sở thấy gói mới ở tab **Cập nhật** của Kho (danh mục lấy lại mỗi 15 phút; nút làm mới lấy ngay), xem bảng so sánh hai phiên bản (lớp quốc gia đổi, lớp tỉnh của mình giữ nguyên) rồi nâng cấp ngay hoặc hẹn «từ 01/3/2027». Không có gì cài tự động. Đặt «Xem như ngày» sang 01/3/2027 để thấy trợ lý trích luật mới và trang Điều luật cũ báo «Hết hiệu lực».
-
-Thủ tục do tỉnh tự quản lý, không có gói quốc gia (ở TP.HCM: `1.000894`, `1.001193`), có trong bảng tác động và bản nháp nhưng không phát hành. Bộ phận của tỉnh đổi căn cứ của chúng trong Xưởng, ở Bước 6, khi luật mới đã có hiệu lực, dựa vào văn bản căn cứ đã duyệt mà trang liệt kê riêng cho các thủ tục này.
-
-Khi instance không nối Nguồn quốc gia (máy một stack mặc định), bước 1 và 2 vẫn làm được, nhưng **Phát hành** báo 409 «chưa nối Nguồn quốc gia» và nút không hiện. Muốn thử cả đường phát hành, chạy `quoc-gia` cùng `hcm` theo [nhiều-instance](nhieu-instance.md#phát-hành-bản-cập-nhật-luật).
-
-Số liệu thực chứng và giới hạn của bản nháp AI: README, mục «Luật theo thời gian».
 
 ## Giới hạn
 
@@ -243,7 +225,7 @@ Số liệu thực chứng và giới hạn của bản nháp AI: README, mục 
 - Khung xem trước **không nhận thao tác**: bấm, nhập, chọn phường hay **Gửi hồ sơ** trong khung đều không làm gì. Muốn đi thử các bước thì dùng **Chạy thử**; hai nút **Danh sách** và **Nộp hồ sơ** chỉ đổi màn.
 - **Bản đồ phường chỉ có tâm phường**: mỗi phường là một chấm, không có ranh giới (không có nguồn đa giác nào có giấy phép OSI tương thích; dữ liệu OpenStreetMap là ODbL nên không dùng được). Ô phụ của phường ở xa không đúng tỉ lệ khoảng cách.
 - **«Phường nhận» là mọi phường của instance.** Xuất bản áp cho cả instance, không chọn riêng một tập phường được.
-- **Vai Bộ chỉ xem và chạy thử.** Bộ không lưu, không xuất bản, không đọc từ tài liệu, và ở Kho không cài, lấy về, nâng cấp hay sửa nguồn. Bộ **không xuất bản lớp quốc gia**: lớp quốc gia vẫn đến từ Nguồn quốc gia (`app/server/nationalSource.js`), vì instance không giữ khoá ký quốc gia. Bộ cũng không chạy thử được thủ tục mới chưa lưu lần nào, vì chỉ lần lưu đầu mới sinh luồng mặc định. Token đã cấp giữ vai cũ tới khi hết hạn hoặc đăng nhập lại. Chỗ duy nhất vai Bộ ghi là trang `/cap-nhat-luat` (mục «Khi luật đổi» dưới đây).
+- **Vai Bộ chỉ xem và chạy thử.** Bộ không lưu, không xuất bản, không đọc từ tài liệu. Bộ **không xuất bản lớp quốc gia**: lớp quốc gia vẫn đến từ Nguồn quốc gia (`app/server/nationalSource.js`), vì instance không giữ khoá ký quốc gia. Bộ cũng không chạy thử được thủ tục mới chưa lưu lần nào, vì chỉ lần lưu đầu mới sinh luồng mặc định. Token đã cấp giữ vai cũ tới khi hết hạn hoặc đăng nhập lại. Chỗ duy nhất vai Bộ ghi là trang `/cap-nhat-luat` (mục «Khi luật đổi» dưới đây).
 - "Nhập theo mã thủ tục" dùng giá trị quốc gia từ gói đã giữ hoặc từ **ảnh chụp đi kèm chỉ có bốn thủ tục** (1.000894, 1.004873, 2.000815 và 2.000635). Ảnh chụp chưa thẩm định, không chữ ký và không khoá ô nào; máy chỉ chạy một stack không có Nguồn quốc gia thì chỉ tra được bốn mã đó bằng ảnh chụp, mà trên instance mặc định ba mã mẫu đã có hàng nên tra chỉ mở hàng đó; chỉ 2.000635 điền từ ảnh chụp. Mã khác chỉ tra được khi instance giữ gói quốc gia của nó: chưa có script quét Cổng dịch vụ công (điều khoản của Cổng cấm sao chép trái phép), nên chưa có lớp quốc gia cho mọi thủ tục cấp xã.
 - **Căn cứ chưa có hiệu lực chỉ cảnh báo.** Bộ chọn "Tìm Điều luật" không liệt kê Điều của luật chưa có hiệu lực (hôm nay là Luật Hộ tịch 03/2026/QH16, hiệu lực 01/3/2027), nhưng một căn cứ như vậy đến từ "Tra mã" vẫn vào bản nháp, kèm dòng "Căn cứ chưa có hiệu lực: … (từ dd/mm/yyyy)" ở ô Mã thủ tục, ô căn cứ và hộp xác nhận xuất bản; nút **Xuất bản** không bị khoá. Bản nháp đã lưu rồi mở lại không hiện dòng này cho tới khi bấm "Tra mã". Căn cứ thuộc luật đã hết hiệu lực (Luật Hộ tịch 60/2014/QH13 từ 01/3/2027) cũng chỉ cảnh báo, dòng "Căn cứ đã hết hiệu lực từ dd/mm/yyyy". Ngày dùng để so là hôm nay hoặc ngày chọn ở ô «Xem như ngày» ở đầu trang; Xưởng không có bước chuẩn bị bản có hiệu lực từ ngày sau cho thủ tục của tỉnh, tỉnh tự đổi căn cứ khi luật đã có hiệu lực.
 - Căn cứ chưa có trong kho điều luật không nhập được từ giao diện. Thêm một văn bản hoặc Điều mới vào kho là thêm vào `app/data/laws/` (chép nguyên văn từ nguồn chính thức, ghi `sourceUrl` và `checkedAt`) rồi khởi động lại ứng dụng; trình thiết kế không nhập điều luật.

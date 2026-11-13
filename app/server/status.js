@@ -71,10 +71,10 @@ const within = (promise, ms) => {
 }
 
 /**
- * The portal's "Hệ thống đang chạy": each service up, down or off, and the enabled federated sources.
+ * The portal's "Hệ thống đang chạy": each service up, down or off.
  * Only names and states leave the server: no address, version or error text.
  */
-export function createStatus({ probes, sources, off = new Set(), timeoutMs = 2000, ttlMs = 30_000, now = Date.now }) {
+export function createStatus({ probes, off = new Set(), timeoutMs = 2000, ttlMs = 30_000, now = Date.now }) {
   let cached = null
   let at = -Infinity
   let running = null
@@ -86,23 +86,9 @@ export function createStatus({ probes, sources, off = new Set(), timeoutMs = 200
     return { id, name, state: ok ? 'up' : 'down' }
   }
 
-  async function federated() {
-    try {
-      return (await sources.list()).filter((s) => s.enabled).map((s) => ({
-        name: s.name,
-        publisherId: s.publisher_id,
-        state: s.last_ok_at && !s.last_error ? 'up' : 'down',
-        lastReadAt: s.last_ok_at ?? null,
-        signed: Boolean(s.catalog_signed),
-      }))
-    } catch {
-      return null
-    }
-  }
-
   async function check() {
-    const [services, peers] = await Promise.all([Promise.all(SERVICES.map(service)), federated()])
-    return { checkedAt: new Date(now()).toISOString(), services, sources: peers }
+    const services = await Promise.all(SERVICES.map(service))
+    return { checkedAt: new Date(now()).toISOString(), services }
   }
 
   return {

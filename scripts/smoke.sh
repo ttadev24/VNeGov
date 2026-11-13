@@ -20,7 +20,7 @@
 # ============================================================================
 set -euo pipefail
 cd "$(dirname "$0")/.."
-ENV_FILE=${ENV_FILE:-.env} # e.g. ENV_FILE=.env.hcm to test the stack made by init-instance.sh
+ENV_FILE=${ENV_FILE:-.env} # another env file to test a stack started from it
 set -a; . "./$ENV_FILE"; set +a
 
 GW=http://localhost:${GATEWAY_PORT:-9080}

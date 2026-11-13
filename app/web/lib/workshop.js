@@ -373,23 +373,19 @@ export function wardsText(areas) {
 }
 
 const text = (v) => (typeof v === 'string' && v.trim() !== '' ? v : null)
-// Package files are named <code>-<publisher>-<version>.tar.gz; anything else is shown as text, never put in an address.
-const SAFE_PACKAGE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,200}\.tar\.gz$/
 
 /**
- * The rows of the publish result panel, or null when the answer lacks the file or the sha256: an empty or partial answer
- * is never shown as a published package. Every value is a string, so the panel renders text nodes only.
+ * The rows of the publish result panel, or null when the answer lacks the code or the process key: an empty or partial
+ * answer is never shown as a published procedure. Every value is a string, so the panel renders text nodes only.
  */
 export function publishRows(result, areas) {
-  const file = text(result?.file)
-  const sha256 = text(result?.sha256)
-  if (!file || !sha256) return null
+  const code = text(result?.code)
+  const processKey = text(result?.processKey)
+  if (!code || !processKey) return null
   const wards = areas === undefined ? 'Đang đọc danh sách phường…' : Array.isArray(areas) && areas.length > 0 ? `${areas.length} phường` : 'Chưa đọc được danh sách phường'
   return [
-    { label: 'Gói', value: text(result.ref) ?? '—' },
-    { label: 'Tệp', value: file, ...(SAFE_PACKAGE_FILE.test(file) ? { href: `/packages/${file}` } : {}) },
-    { label: 'Mã băm', value: sha256 },
-    { label: 'Dựa trên', value: text(result.basedOn) ?? 'Không có lớp quốc gia' },
+    { label: 'Thủ tục', value: code },
+    { label: 'Quy trình', value: processKey },
     { label: 'Số phường nhận', value: wards },
   ]
 }

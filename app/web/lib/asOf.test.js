@@ -57,8 +57,8 @@ test('formatDay writes dd/mm/yyyy', () => {
 })
 
 test('withAsOf adds asOf once, to a path with or without a query', () => {
-  assert.equal(withAsOf('/packages', '2027-03-01'), '/packages?asOf=2027-03-01')
-  assert.equal(withAsOf('/packages?q=chung%20thuc', '2027-03-01'), '/packages?q=chung%20thuc&asOf=2027-03-01')
+  assert.equal(withAsOf('/designer/articles', '2027-03-01'), '/designer/articles?asOf=2027-03-01')
+  assert.equal(withAsOf('/designer/articles?q=chung%20thuc', '2027-03-01'), '/designer/articles?q=chung%20thuc&asOf=2027-03-01')
 })
 
 test('withAsOf replaces an asOf the path already has, wherever it is, and keeps the other parameters as they were', () => {
@@ -69,7 +69,7 @@ test('withAsOf replaces an asOf the path already has, wherever it is, and keeps 
 })
 
 test('withAsOf leaves the path alone when there is no day', () => {
-  for (const day of [null, undefined, '']) assert.equal(withAsOf('/packages?q=a', day), '/packages?q=a')
+  for (const day of [null, undefined, '']) assert.equal(withAsOf('/designer/articles?q=a', day), '/designer/articles?q=a')
 })
 
 test('readStored gives the stored text, null when empty, and null when the storage throws or is missing', () => {
@@ -95,18 +95,16 @@ test('writeStored stores a day, removes the key for none, and reports false inst
 
 test('dateRequest puts the day on the calls whose answer depends on it, and on no other', () => {
   const day = '2027-03-01'
-  assert.deepEqual(dateRequest('/packages', {}, day), { path: '/packages?asOf=2027-03-01', options: {}, dated: true })
-  assert.equal(dateRequest('/packages?q=a', {}, day).path, '/packages?q=a&asOf=2027-03-01')
+  assert.deepEqual(dateRequest('/designer/articles', {}, day), { path: '/designer/articles?asOf=2027-03-01', options: {}, dated: true })
   assert.equal(dateRequest('/designer/articles?q=x', { method: 'GET' }, day).path, '/designer/articles?q=x&asOf=2027-03-01')
   assert.equal(dateRequest('/designer/lookup/1.000894', {}, day).path, '/designer/lookup/1.000894?asOf=2027-03-01')
-  assert.equal(dateRequest('/law-impact?from=a&to=b', {}, day).path, '/law-impact?from=a&to=b&asOf=2027-03-01')
-  for (const path of ['/law-updates', '/law-updates/u1', '/law-impact-x', '/packages/installed', '/packages/updates', '/packages/compare?a=1&b=2', '/packages/pull', '/designer/services', '/designer/flow-check', '/areas', '/voice', '/services']) {
+  for (const path of ['/designer/articles-x', '/designer/services', '/designer/flow-check', '/areas', '/voice', '/services']) {
     assert.deepEqual(dateRequest(path, {}, day), { path, options: {}, dated: false }, path)
   }
 })
 
 test('dateRequest sends nothing when there is no day, but still marks the call as depending on it', () => {
-  assert.deepEqual(dateRequest('/packages', {}, null), { path: '/packages', options: {}, dated: true })
+  assert.deepEqual(dateRequest('/designer/articles', {}, null), { path: '/designer/articles', options: {}, dated: true })
   assert.deepEqual(dateRequest('/ask', { method: 'POST', body: { question: 'q' } }, null), { path: '/ask', options: { method: 'POST', body: { question: 'q' } }, dated: true })
   assert.deepEqual(dateRequest('/areas', {}, null), { path: '/areas', options: {}, dated: false })
 })

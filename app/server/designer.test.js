@@ -22,13 +22,8 @@ import assert from 'node:assert/strict'
 import { validateService, toBpmn, publish, RESERVED } from './designer.js'
 import { buildApp } from './index.js'
 import { HttpError } from './forms.js'
-import { LOCKED_FIELDS, defaultFlow, nationalFiles } from './layers.js'
-import { generateKeyPairSync, sign } from 'node:crypto'
-import { buildPackage, readPackage, verifyPackage } from './package.js'
-import { signatureOf } from './packageStore.js'
+import { defaultFlow } from './layers.js'
 
-const { privateKey: nationalPrivateKey } = generateKeyPairSync('ed25519')
-const NATIONAL_KEY = { sign: (bytes) => sign(null, bytes, nationalPrivateKey).toString('base64') }
 const ARTICLES = ['luat-ho-tich-2014/dieu-16']
 const ARTICLE_ROWS = [
   { id: 'luat-ho-tich-2014/dieu-16', law_slug: 'luat-ho-tich-2014', number: 16, title: 'Thủ tục đăng ký khai sinh', replaced_by: null, text: 'Điều 16. Thủ tục đăng ký khai sinh' },
@@ -364,34 +359,18 @@ test('toBpmn maps field types', () => {
 })
 
 /**
- * Stateful stand-in for PostgREST + Flowable: services rows, deployments, the latest definition per key, and the
- * package tables a release writes through the store.
+ * Stateful stand-in for PostgREST + Flowable: services rows, deployments and the latest definition per key.
  */
-function fakePlatform(rows = [], { packages = [], installations = [], articles = ARTICLE_ROWS, laws = LAW_ROWS } = {}) {
+function fakePlatform(rows = [], { articles = ARTICLE_ROWS, laws = LAW_ROWS } = {}) {
   const calls = []
   const deployments = []
-  const events = []
   const services = new Map(rows.map((r) => [r.code, r]))
-  const tables = { packages, installations, package_sources: [], trusted_publishers: [] }
-  const keys = { packages: ['code', 'publisher_id', 'version'], installations: ['service_code'] }
   const eq = (params) => params.get('code')?.replace(/^eq\./, '')
-  const matches = (params) => (row) => [...params].every(([k, v]) => !v.startsWith('eq.') || String(row[k]) === v.slice(3))
   const gw = async (_token, path, opts = {}) => {
     const method = opts.method ?? 'GET'
     const [base, query = ''] = path.split('?')
     const params = new URLSearchParams(query)
     calls.push(`${method} ${base}`)
-    const table = base.slice('/data/'.length)
-    if (Object.hasOwn(tables, table)) {
-      if (method === 'GET') return tables[table].filter(matches(params))
-      for (const r of opts.body) {
-        const at = tables[table].findIndex((x) => keys[table].every((k) => x[k] === r[k]))
-        if (at < 0) tables[table].push(r)
-        else tables[table][at] = { ...tables[table][at], ...r }
-      }
-      return null
-    }
-    if (base === '/data/rpc/append_package_event') { events.push(opts.body.p); return null }
     if (base === '/data/law_articles') return articles
     if (base === '/data/laws') return laws
     if (base === '/data/services' && method === 'GET') return [...services.values()].filter((r) => !eq(params) || r.code === eq(params))
@@ -405,7 +384,7 @@ function fakePlatform(rows = [], { packages = [], installations = [], articles =
     if (base === '/workflow/repository/process-definitions') return { data: deployments.length ? [{ deploymentId: deployments.at(-1).id }] : [] }
     throw new Error(`Unexpected gateway request: ${method} ${path}`)
   }
-  return { calls, deployments, events, services, tables, gw, sync: async () => { calls.push('sync'); return {} } }
+  return { calls, deployments, services, gw, sync: async () => { calls.push('sync'); return {} } }
 }
 const writes = (calls) => calls.filter((c) => !c.startsWith('GET'))
 
@@ -430,25 +409,22 @@ test('publish of an invalid service deploys nothing and lists the errors', async
   assert.deepEqual(writes(calls), [])
 })
 
-async function app(t, roles, rows = [], held, { snapshots, articles, laws, now } = {}) {
+async function app(t, roles, rows = [], { snapshots, articles, laws, now } = {}) {
   const env = { ...process.env }
   t.after(() => { process.env = env })
   process.env = { ...env, INSTANCE_ID: 'hcm' }
-  const fake = fakePlatform(rows, { ...held, articles, laws })
-  const files = new Map(Object.entries(held?.files ?? {}))
+  const fake = fakePlatform(rows, { articles, laws })
   const instance = await buildApp({ logger: false,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'quantri', roles, token: 'user' } },
     bffToken: async () => 'service',
     gw: fake.gw,
     sync: fake.sync,
-    putFile: async (key, bytes) => { fake.calls.push(`PUT ${key}`); files.set(key, bytes) },
-    getFile: async (key) => new Response(files.get(key)),
     snapshots,
     now,
   })
   t.after(() => instance.close())
   const call = (method, url, payload) => instance.inject({ method, url, headers: { authorization: 'Bearer x' }, payload })
-  return { call, files, ...fake }
+  return { call, ...fake }
 }
 
 test('non-designer gets 403 on publish', async (t) => {
@@ -506,89 +482,27 @@ test('a draft keeps a flow of any length and the verification branch through sav
 
 test('publish promotes the draft', async (t) => {
   const live = service()
-  const { call, services, deployments, files } = await app(t, ['designer'], [{ code: '9.000001', name: live.name, jsonld: live, status: 'xuat-ban', draft: null }])
+  const { call, services, deployments } = await app(t, ['designer'], [{ code: '9.000001', name: live.name, jsonld: live, status: 'xuat-ban', draft: null }])
   const edit = service({ name: 'Tên mới đã xuất bản' })
   await call('PUT', '/api/designer/services/9.000001', edit)
   const res = await call('POST', '/api/designer/services/9.000001/publish')
   assert.equal(res.statusCode, 200, res.body)
-  // The page shows what was signed, so each value is read back from the stored package itself.
-  const pkg = readPackage(files.get('packages/9.000001-hcm-1.0.0.tar.gz'))
-  const { cn, chain, notAfter } = await verifyPackage(pkg, { rootPems: [fx('goc')] })
-  assert.deepEqual(res.json(), {
-    code: '9.000001', processKey: 'svc-9-000001', ref: '9.000001/hcm@1.0.0', file: '9.000001-hcm-1.0.0.tar.gz', sha256: pkg.sha256, basedOn: null,
-    // No CRL is served to the test app, so the list cannot be read and the signer carries that state.
-    signer: { status: 'chung-thu', cn, chain, notAfter, revocation: { state: 'unknown' } },
-  })
-  assert.match(res.json().sha256, /^sha256:[0-9a-f]{64}$/)
-  assert.ok(cn && Array.isArray(chain) && chain.length > 0)
+  assert.deepEqual(res.json(), { code: '9.000001', processKey: 'svc-9-000001' })
   const row = services.get('9.000001')
   assert.deepEqual([row.status, row.name, row.draft, row.updated_by], ['xuat-ban', edit.name, null, 'quantri'])
   assert.deepEqual(row.jsonld, edit)
   assert.equal(deployments.length, 1)
 })
 
-test('publish signs a package with the instance key and installs it', async (t) => {
-  const { call, files, tables, events } = await app(t, ['designer'], [{ code: '9.000001', name: service().name, jsonld: service(), status: 'nhap', draft: null }])
-  assert.equal((await call('POST', '/api/designer/services/9.000001/publish')).statusCode, 200)
-  assert.ok(files.has('packages/9.000001-hcm-1.0.0.tar.gz'))
-  assert.deepEqual(tables.installations.map((i) => [i.service_code, i.package_ref, i.national_ref]), [['9.000001', '9.000001/hcm@1.0.0', null]])
-  assert.deepEqual(events.map((e) => [e.kind, e.package_ref, e.actor]), [['cai', '9.000001/hcm@1.0.0', 'quantri']])
-  assert.equal((await call('POST', '/api/designer/services/9.000001/publish')).json().ref, '9.000001/hcm@1.1.0')
-})
-
-test('signatureOf turns a verified signer into the publish result shape', () => {
-  assert.deepEqual(signatureOf({ path: 'dau-van-tay', fingerprint: 'ab', publicKey: 'k' }), { status: 'dau-van-tay', fingerprint: 'ab' })
-  assert.deepEqual(signatureOf({ path: 'dau-van-tay', fingerprint: 'ab', revocation: 'unknown' }), { status: 'dau-van-tay', fingerprint: 'ab', revocation: { state: 'unknown' } })
-  const cert = { path: 'chung-thu', cn: 'Sở', chain: ['Sở', 'CA', 'Gốc'], notAfter: '2027-01-01T00:00:00.000Z' }
-  assert.deepEqual(signatureOf(cert), { status: 'chung-thu', cn: 'Sở', chain: ['Sở', 'CA', 'Gốc'], notAfter: '2027-01-01T00:00:00.000Z' })
-  assert.deepEqual(signatureOf({ ...cert, revocation: 'ok' }).revocation, { state: 'ok' })
-})
-
-// A national package for 9.000001 built from service(), held in the store as a pull would leave it.
-async function heldNationalPackage({ version = '1.0.0', reviewed = false, over = {} } = {}) {
-  const bytes = await buildPackage({
-    dinh_dang: 1, ma: '9.000001', ten: service().name, phien_ban: version, lop: 'quoc-gia', nha_phat_hanh: 'quoc-gia',
-    hieu_luc_tu: '2026-01-01', tham_dinh: reviewed, dua_tren: { quoc_gia: null, tinh: null },
-  }, nationalFiles(service(over), ARTICLE_ROWS), NATIONAL_KEY)
-  const file = `9.000001-quoc-gia-${version}.tar.gz`
-  return {
-    packages: [{ code: '9.000001', publisher_id: 'quoc-gia', version, layer: 'quoc-gia', file, sha256: readPackage(bytes).sha256, manifest_sha256: readPackage(bytes).manifestSha256, storage_key: `packages/${file}` }],
-    files: { [`packages/${file}`]: bytes },
-  }
-}
-
-test('a draft that differs from the national layer is offered the national values, and releases once reset', async (t) => {
-  const draft = service({ name: 'Tên do tỉnh tự đặt', processingTime: 'P3D' })
-  const { call, events, tables } = await app(t, ['designer'], [{ code: '9.000001', name: service().name, jsonld: service(), status: 'xuat-ban', draft }], await heldNationalPackage())
-  const [listed] = (await call('GET', '/api/designer/services')).json()
-  assert.deepEqual(listed.package.locked, LOCKED_FIELDS)
-  assert.equal(listed.package.nationalRef, '9.000001/quoc-gia@1.0.0')
-  assert.deepEqual([listed.package.national.name, listed.package.national.processingTime], [service().name, 'P1D'])
-  assert.deepEqual(listed.package.national.documentsRequired, service().documentsRequired)
-  const refusedRes = await call('POST', '/api/designer/services/9.000001/publish')
-  assert.equal(refusedRes.statusCode, 400)
-  assert.deepEqual(refusedRes.json().errors, ['Tên thủ tục do lớp quốc gia quy định, tỉnh không được đổi', 'Thời hạn do lớp quốc gia quy định, tỉnh không được đổi'])
-  assert.deepEqual(events.map((e) => e.kind), ['tu-choi'])
-  const reset = { ...draft, name: listed.package.national.name, processingTime: listed.package.national.processingTime }
-  assert.equal((await call('PUT', '/api/designer/services/9.000001', reset)).statusCode, 200)
-  const res = await call('POST', '/api/designer/services/9.000001/publish')
-  assert.equal(res.statusCode, 200, res.body)
-  assert.equal(res.json().ref, '9.000001/hcm@1.0.0')
-  assert.equal(res.json().basedOn, '9.000001/quoc-gia@1.0.0')
-  assert.deepEqual(tables.installations.map((i) => i.national_ref), ['9.000001/quoc-gia@1.0.0'])
-})
-
-test('the service list carries the package, the flow and the deadline in hours', async (t) => {
+test('the service list carries the flow and the deadline in hours', async (t) => {
   const own = service({ identifier: '9.000002', processingTime: 'P2D', 'x:flow': undefined })
   const { call } = await app(t, ['designer'], [
     { code: '9.000001', name: service().name, jsonld: service(), status: 'xuat-ban', draft: null },
     { code: '9.000002', name: own.name, jsonld: service(), status: 'xuat-ban', draft: own },
-  ], { packages: [{ code: '9.000002', publisher_id: 'quoc-gia', version: '1.0.0', layer: 'quoc-gia' }] })
-  const [plain, based] = (await call('GET', '/api/designer/services')).json()
-  assert.deepEqual([plain.package, plain.flow, plain.deadlineHours], [null, service()['x:flow'], 7.5])
-  // The national package row has no stored file here, so its values cannot be read and are reported as null.
-  assert.deepEqual(based.package, { ref: null, nationalRef: '9.000002/quoc-gia@1.0.0', locked: LOCKED_FIELDS, national: null, foreign: false })
-  assert.deepEqual([based.flow, based.deadlineHours], [defaultFlow('P2D'), 15])
+  ])
+  const [plain, own2] = (await call('GET', '/api/designer/services')).json()
+  assert.deepEqual([plain.flow, plain.deadlineHours], [service()['x:flow'], 7.5])
+  assert.deepEqual([own2.flow, own2.deadlineHours], [defaultFlow('P2D'), 15])
 })
 
 test('the legislation picker searches articles in force by law number, article and title', async (t) => {
@@ -609,7 +523,7 @@ const withFutureLaw = { laws: [...LAW_ROWS, FUTURE_LAW], articles: [...ARTICLE_R
 
 test('the legislation picker leaves out articles of a law not yet in force, and offers them from the effective day', async (t) => {
   let day = '2027-02-28T10:00:00+07:00'
-  const { call } = await app(t, ['designer'], [], undefined, { ...withFutureLaw, now: () => new Date(day) })
+  const { call } = await app(t, ['designer'], [], { ...withFutureLaw, now: () => new Date(day) })
   const ids = async () => (await call('GET', '/api/designer/articles?q=phạm vi')).json().map((a) => a.id)
   assert.deepEqual(await ids(), [])
   day = '2027-03-01T00:00:00+07:00'
@@ -619,7 +533,7 @@ test('the legislation picker leaves out articles of a law not yet in force, and 
 test('lookup reports a citation of a law not yet in force as pending, and ok from the effective day', async (t) => {
   let day = '2027-02-28T10:00:00+07:00'
   const row = { code: '9.000009', name: 'Thủ tục thử', jsonld: service({ identifier: '9.000009', legislation: ['luat-moi/dieu-1'] }), status: 'nhap', draft: null }
-  const { call } = await app(t, ['designer'], [row], undefined, { ...withFutureLaw, now: () => new Date(day) })
+  const { call } = await app(t, ['designer'], [row], { ...withFutureLaw, now: () => new Date(day) })
   const citation = async () => (await lookupOf(call, '9.000009')).json().citations[0]
   assert.deepEqual(await citation(), { id: 'luat-moi/dieu-1', status: 'pending', label: '03/2026/QH16 – Điều 1. Phạm vi điều chỉnh', replacedBy: null, effectiveFrom: '2027-03-01' })
   day = '2027-03-01T00:00:00+07:00'
@@ -631,7 +545,7 @@ const ENDED_ARTICLE = { id: 'luat-cu/dieu-1', law_slug: 'luat-cu', number: 1, ti
 
 test('the legislation picker stops offering the articles of a law after its last day', async (t) => {
   let day = '2027-02-28T23:00:00+07:00'
-  const { call } = await app(t, ['designer'], [], undefined, { laws: [...LAW_ROWS, ENDED_LAW], articles: [...ARTICLE_ROWS, ENDED_ARTICLE], now: () => new Date(day) })
+  const { call } = await app(t, ['designer'], [], { laws: [...LAW_ROWS, ENDED_LAW], articles: [...ARTICLE_ROWS, ENDED_ARTICLE], now: () => new Date(day) })
   const ids = async () => (await call('GET', '/api/designer/articles?q=phạm vi cũ')).json().map((a) => a.id)
   assert.deepEqual(await ids(), ['luat-cu/dieu-1'])
   day = '2027-03-01T00:00:00+07:00'
@@ -641,7 +555,7 @@ test('the legislation picker stops offering the articles of a law after its last
 test('lookup reports a citation of a law that has ended as expired with its last day, and ok on that day', async (t) => {
   let day = '2027-03-01T10:00:00+07:00'
   const row = { code: '9.000009', name: 'Thủ tục thử', jsonld: service({ identifier: '9.000009', legislation: ['luat-cu/dieu-1'] }), status: 'nhap', draft: null }
-  const { call } = await app(t, ['designer'], [row], undefined, { laws: [...LAW_ROWS, ENDED_LAW], articles: [...ARTICLE_ROWS, ENDED_ARTICLE], now: () => new Date(day) })
+  const { call } = await app(t, ['designer'], [row], { laws: [...LAW_ROWS, ENDED_LAW], articles: [...ARTICLE_ROWS, ENDED_ARTICLE], now: () => new Date(day) })
   const citation = async () => (await lookupOf(call, '9.000009')).json().citations[0]
   assert.deepEqual(await citation(), { id: 'luat-cu/dieu-1', status: 'expired', label: '60/2014/QH13 – Điều 1. Phạm vi cũ', replacedBy: null, effectiveTo: '2027-02-28' })
   day = '2027-02-28T10:00:00+07:00'
@@ -649,7 +563,7 @@ test('lookup reports a citation of a law that has ended as expired with its last
 })
 
 test('the legislation picker follows the asked day instead of today', async (t) => {
-  const { call } = await app(t, ['designer'], [], undefined, { laws: [...LAW_ROWS, ENDED_LAW, FUTURE_LAW], articles: [...ARTICLE_ROWS, ENDED_ARTICLE, FUTURE_ARTICLE], now: () => new Date('2027-02-20T10:00:00+07:00') })
+  const { call } = await app(t, ['designer'], [], { laws: [...LAW_ROWS, ENDED_LAW, FUTURE_LAW], articles: [...ARTICLE_ROWS, ENDED_ARTICLE, FUTURE_ARTICLE], now: () => new Date('2027-02-20T10:00:00+07:00') })
   const ids = async (query) => (await call('GET', `/api/designer/articles?q=phạm vi${query}`)).json().map((a) => a.id)
   assert.deepEqual(await ids(''), ['luat-cu/dieu-1'])
   assert.deepEqual(await ids('&asOf=2027-02-28'), ['luat-cu/dieu-1'])
@@ -660,7 +574,7 @@ test('the legislation picker follows the asked day instead of today', async (t) 
 
 test('lookup reads the citations as of the asked day, and refuses a bad day', async (t) => {
   const row = { code: '9.000009', name: 'Thủ tục thử', jsonld: service({ identifier: '9.000009', legislation: ['luat-cu/dieu-1', 'luat-moi/dieu-1'] }), status: 'nhap', draft: null }
-  const { call } = await app(t, ['designer'], [row], undefined, { laws: [...LAW_ROWS, ENDED_LAW, FUTURE_LAW], articles: [...ARTICLE_ROWS, ENDED_ARTICLE, FUTURE_ARTICLE], now: () => new Date('2027-02-20T10:00:00+07:00') })
+  const { call } = await app(t, ['designer'], [row], { laws: [...LAW_ROWS, ENDED_LAW, FUTURE_LAW], articles: [...ARTICLE_ROWS, ENDED_ARTICLE, FUTURE_ARTICLE], now: () => new Date('2027-02-20T10:00:00+07:00') })
   const statuses = async (query) => (await call('GET', `/api/designer/lookup/9.000009${query}`)).json().citations.map((c) => c.status)
   assert.deepEqual(await statuses(''), ['ok', 'pending'])
   assert.deepEqual(await statuses('?asOf=2027-03-01'), ['expired', 'ok'])
@@ -724,14 +638,13 @@ test('flow-check counts the main line into the verification deadline and reports
 })
 
 test('publish refuses a branch over the verification deadline, while saving the draft still works', async (t) => {
-  const { call, events, deployments } = await app(t, ['designer'])
+  const { call, deployments } = await app(t, ['designer'])
   const draft = service({ identifier: '9.000003', 'x:verificationTime': 'P5D', 'x:xacMinh': { vai: 'cong-chuc', so_gio: 31 } })
   const saved = await call('PUT', '/api/designer/services/9.000003?new=1', draft)
   assert.equal(saved.statusCode, 200, saved.body)
   const res = await call('POST', '/api/designer/services/9.000003/publish')
   assert.equal(res.statusCode, 400)
   assert.ok(res.json().errors.includes('Nhánh xác minh 31 giờ, tối đa 30 giờ (thời hạn khi xác minh 37.5 giờ, đường chính đã dùng 7.5 giờ)'), res.body)
-  assert.deepEqual(events.map((e) => e.kind), ['tu-choi'])
   assert.equal(deployments.length, 0)
 })
 
@@ -771,7 +684,7 @@ test('flow-check limits each user to 120 requests a minute', async (t) => {
   assert.equal((await as('user-b')).statusCode, 200)
 })
 
-// A snapshot file holds only the national keys; readSnapshots adds flags the store must not pass on as service keys.
+// A snapshot file holds only the national keys; readSnapshots adds flags the lookup must not pass on as service keys.
 const SNAPSHOT_SERVICE = {
   '@type': 'GovernmentService', identifier: '9.000002', name: 'Thủ tục chỉ có ảnh chụp', offers: service().offers, processingTime: 'P1D',
   documentsRequired: service().documentsRequired, legislation: ['luat-ho-tich-2014/dieu-16'], 'x:jurisdiction': 'noi-cu-tru',
@@ -779,40 +692,8 @@ const SNAPSHOT_SERVICE = {
 const SNAPSHOT_9_000002 = { ...SNAPSHOT_SERVICE, source: 'snapshot', locked: false, reviewed: false }
 const lookupOf = (call, code) => call('GET', `/api/designer/lookup/${encodeURIComponent(code)}`)
 
-test('lookup of a held national package gives its values verbatim, fee and citations included', async (t) => {
-  const { call, events } = await app(t, ['designer'], [], await heldNationalPackage())
-  const res = await lookupOf(call, '9.000001')
-  assert.equal(res.statusCode, 200, res.body)
-  const body = res.json()
-  assert.deepEqual([body.code, body.source, body.ref, body.locked, body.reviewed, body.existing, body.status], ['9.000001', 'national', '9.000001/quoc-gia@1.0.0', true, false, false, null])
-  assert.deepEqual(body.nationalFields, LOCKED_FIELDS)
-  assert.deepEqual(body.service.offers, service().offers)
-  assert.deepEqual(body.service.legislation, ['luat-ho-tich-2014/dieu-16'])
-  for (const f of LOCKED_FIELDS) assert.deepEqual(body.service[f], service()[f], f)
-  assert.deepEqual(body.citations, [{ id: 'luat-ho-tich-2014/dieu-16', status: 'ok', label: '60/2014/QH13 – Điều 16. Thủ tục đăng ký khai sinh', replacedBy: null }])
-  assert.deepEqual(events, [], 'a lookup writes nothing to the ledger')
-})
-
-// Tiêu chí 3 + 5: the page copies the national fields as they came, adds its own form and flow, and the release builds on the package.
-test('a draft filled from a national lookup saves, publishes without a lock error and builds on that package', async (t) => {
-  const { call, tables } = await app(t, ['designer'], [], await heldNationalPackage())
-  const looked = (await lookupOf(call, '9.000001')).json()
-  const draft = { 'x:jurisdiction': 'bat-ky', 'x:fields': service()['x:fields'], 'x:issuesCertificate': false }
-  for (const f of looked.nationalFields) {
-    if (Object.hasOwn(looked.service, f)) draft[f] = looked.service[f]
-    else delete draft[f]
-  }
-  Object.assign(draft, { offers: looked.service.offers, legislation: looked.service.legislation, 'x:flow': defaultFlow(looked.service.processingTime) })
-  const saved = await call('PUT', '/api/designer/services/9.000001?new=1', draft)
-  assert.equal(saved.statusCode, 200, saved.body)
-  const res = await call('POST', '/api/designer/services/9.000001/publish')
-  assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(tables.installations.map((i) => [i.service_code, i.national_ref]), [['9.000001', '9.000001/quoc-gia@1.0.0']])
-  assert.equal(res.json().basedOn, '9.000001/quoc-gia@1.0.0')
-})
-
 test('lookup falls back to the bundled snapshot, unreviewed and unlocked, without the snapshot flags in the service', async (t) => {
-  const { call } = await app(t, ['designer'], [], undefined, { snapshots: new Map([['9.000002', SNAPSHOT_9_000002]]) })
+  const { call } = await app(t, ['designer'], [], { snapshots: new Map([['9.000002', SNAPSHOT_9_000002]]) })
   const res = await lookupOf(call, '9.000002')
   assert.equal(res.statusCode, 200, res.body)
   const body = res.json()
@@ -821,54 +702,22 @@ test('lookup falls back to the bundled snapshot, unreviewed and unlocked, withou
   assert.deepEqual(body.citations.map((c) => [c.id, c.status]), [['luat-ho-tich-2014/dieu-16', 'ok']])
 })
 
-test('lookup reads the highest held national version and reports its review', async (t) => {
-  // 1.2.0 comes first and sorts last as text, so neither the first row nor a text sort gives the highest version.
-  const low = await heldNationalPackage({ version: '1.2.0', reviewed: true, over: { processingTime: 'P2D' } })
-  const high = await heldNationalPackage({ version: '1.10.0' })
-  const held = { packages: [...low.packages, ...high.packages], files: { ...low.files, ...high.files } }
-  const { call } = await app(t, ['designer'], [], held)
-  const body = (await lookupOf(call, '9.000001')).json()
-  assert.deepEqual([body.ref, body.reviewed, body.service.processingTime], ['9.000001/quoc-gia@1.10.0', false, 'P1D'])
-})
-
-test('lookup carries the review of the national package', async (t) => {
-  const { call } = await app(t, ['designer'], [], await heldNationalPackage({ reviewed: true }))
-  assert.equal((await lookupOf(call, '9.000001')).json().reviewed, true)
-})
-
-test('a held package wins over a snapshot of the same code', async (t) => {
-  const snapshots = new Map([['9.000001', { ...SNAPSHOT_9_000002, identifier: '9.000001', name: 'Tên trong ảnh chụp' }]])
-  const { call } = await app(t, ['designer'], [], await heldNationalPackage(), { snapshots })
-  const body = (await lookupOf(call, '9.000001')).json()
-  assert.deepEqual([body.source, body.service.name], ['national', service().name])
-})
-
-test('without the key store a held package answers 503, while a snapshot still answers', async (t) => {
-  const snapshots = new Map([['9.000002', SNAPSHOT_9_000002]])
-  const { call, events } = await app(t, ['designer'], [], await heldNationalPackage(), { snapshots })
-  const res = await lookupOf(call, '9.000001')
-  assert.equal(res.statusCode, 503)
-  assert.equal(res.json().message, 'Kho khoá chưa sẵn sàng nên chưa kiểm được chữ ký của gói quốc gia đã giữ; thử lại sau ít phút')
-  const snap = await lookupOf(call, '9.000002')
-  assert.equal(snap.statusCode, 200, snap.body)
-  assert.equal(snap.json().source, 'snapshot')
-  assert.deepEqual(events, [])
-})
-
 test('a citation the law store lacks is reported missing and the lookup still answers', async (t) => {
-  const { call } = await app(t, ['designer'], [], await heldNationalPackage(), { articles: ARTICLE_ROWS.filter((a) => a.id !== 'luat-ho-tich-2014/dieu-16') })
-  const res = await lookupOf(call, '9.000001')
+  const snapshots = new Map([['9.000002', SNAPSHOT_9_000002]])
+  const { call } = await app(t, ['designer'], [], { snapshots, articles: ARTICLE_ROWS.filter((a) => a.id !== 'luat-ho-tich-2014/dieu-16') })
+  const res = await lookupOf(call, '9.000002')
   assert.equal(res.statusCode, 200, res.body)
   assert.deepEqual(res.json().citations, [{ id: 'luat-ho-tich-2014/dieu-16', status: 'missing', label: null, replacedBy: null }])
   assert.deepEqual(res.json().service.legislation, ['luat-ho-tich-2014/dieu-16'])
 })
 
-test('lookup of a code that already has a row says so, and still gives the values and citations', async (t) => {
-  const draft = service({ name: 'Bản đang soạn' })
-  const { call } = await app(t, ['designer'], [{ code: '9.000001', name: service().name, jsonld: service(), status: 'nhap', draft }], await heldNationalPackage())
-  const body = (await lookupOf(call, '9.000001')).json()
-  assert.deepEqual([body.existing, body.status, body.source], [true, 'nhap', 'national'])
-  assert.equal(body.service.name, service().name)
+test('lookup of a code that has a snapshot and a row says so, gives the snapshot values and citations, and the row as it is', async (t) => {
+  const draft = { ...SNAPSHOT_SERVICE, name: 'Bản đang soạn' }
+  const snapshots = new Map([['9.000002', SNAPSHOT_9_000002]])
+  const { call } = await app(t, ['designer'], [{ code: '9.000002', name: SNAPSHOT_SERVICE.name, jsonld: SNAPSHOT_SERVICE, status: 'nhap', draft }], { snapshots })
+  const body = (await lookupOf(call, '9.000002')).json()
+  assert.deepEqual([body.existing, body.status, body.source], [true, 'nhap', 'snapshot'])
+  assert.equal(body.service.name, SNAPSHOT_SERVICE.name)
   assert.equal(body.citations.length, 1)
   assert.deepEqual(body.current, draft, 'the row as the designer left it, draft first')
 })
@@ -880,14 +729,14 @@ test('lookup of a code that only has a row answers with that row', async (t) => 
     { code: '9.000008', name: 'Thủ tục tự soạn', jsonld: service({ identifier: '9.000008' }), status: 'xuat-ban', draft },
     { code: '9.000007', name: 'Thủ tục cũ', jsonld: service({ identifier: '9.000007', legislation: ['khong-co/dieu-1', 5] }), status: 'nhap', draft: null },
     { code: '9.000006', name: 'Thủ tục lạ', jsonld: service({ identifier: '9.000006', legislation: 'x' }), status: 'nhap', draft: null },
-  ], undefined, { snapshots: new Map() })
+  ], { snapshots: new Map() })
   const res = await lookupOf(call, '9.000008')
   assert.equal(res.statusCode, 200, res.body)
   const body = res.json()
   assert.deepEqual([body.source, body.locked, body.ref, body.reviewed, body.existing, body.status], ['row', false, null, false, true, 'xuat-ban'])
   assert.deepEqual(body.service, draft)
   assert.deepEqual(body.current, draft)
-  assert.deepEqual(body.nationalFields, LOCKED_FIELDS)
+  assert.deepEqual(body.nationalFields, [])
   assert.deepEqual(body.citations.map((c) => [c.id, c.status]), [['luat-ho-tich-2014/dieu-16', 'ok']])
   // A row is not validated until it is published, so only its string ids are matched.
   assert.deepEqual((await lookupOf(call, '9.000007')).json().citations.map((c) => [c.id, c.status]), [['khong-co/dieu-1', 'missing']])
@@ -895,29 +744,17 @@ test('lookup of a code that only has a row answers with that row', async (t) => 
 })
 
 test('lookup of a code found nowhere answers 404, a malformed code 400', async (t) => {
-  const { call, events } = await app(t, ['designer'], [{ code: '9.000008', name: 'Thủ tục tự soạn', jsonld: service(), status: 'nhap', draft: null }], undefined, { snapshots: new Map() })
+  const { call } = await app(t, ['designer'], [{ code: '9.000008', name: 'Thủ tục tự soạn', jsonld: service(), status: 'nhap', draft: null }], { snapshots: new Map() })
   const missing = await lookupOf(call, '9.000009')
   assert.equal(missing.statusCode, 404)
-  assert.equal(missing.json().message, 'Mã 9.000009 không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay, hoặc lấy gói quốc gia về ở Kho.')
+  assert.equal(missing.json().message, 'Mã 9.000009 không có trong ảnh chụp đi kèm. Hãy nhập tay để xem thử.')
   const bad = await lookupOf(call, 'ABC')
   assert.equal(bad.statusCode, 400)
   assert.equal(bad.json().message, 'Mã thủ tục không hợp lệ')
-  assert.deepEqual(events, [])
-})
-
-test('the Bộ role, who cannot fetch packages, is not told to fetch one when a code is found nowhere', async (t) => {
-  for (const [roles, message] of [
-    [['designer-bo'], 'Mã 9.000009 không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay để xem thử; người của Sở có thể lấy gói quốc gia về ở Kho.'],
-    [['designer', 'designer-bo'], 'Mã 9.000009 không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay, hoặc lấy gói quốc gia về ở Kho.'],
-  ]) {
-    const { call } = await app(t, roles, [], undefined, { snapshots: new Map() })
-    const missing = await lookupOf(call, '9.000009')
-    assert.deepEqual([missing.statusCode, missing.json().message], [404, message], roles.join())
-  }
 })
 
 test('lookup answers 401 without a token and 403 for a non-designer', async (t) => {
-  const { call, calls } = await app(t, ['citizen'], [], await heldNationalPackage())
+  const { call, calls } = await app(t, ['citizen'])
   assert.equal((await lookupOf(call, '9.000001')).statusCode, 403)
   assert.equal(calls.length, 0)
   const anon = await buildApp({ logger: false, verifyUser: async (h) => { if (!h) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'a', roles: ['designer'], token: 'x' } }, bffToken: async () => 's', gw: async () => [] })

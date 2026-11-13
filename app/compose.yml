@@ -87,7 +87,6 @@ services:
       INSTANCE_PROVINCE_NAME: ${INSTANCE_PROVINCE_NAME:-Thành phố Hồ Chí Minh}
       INSTANCE_PLACE: ${INSTANCE_PLACE:-TP. Hồ Chí Minh}
       SEED_SERVICES: ${SEED_SERVICES:-true}
-      NATIONAL_SOURCE_URL: ${NATIONAL_SOURCE_URL:-}
       # Behind a reverse proxy: its address range, so rate limits see each visitor's IP (empty: no proxy trusted).
       TRUST_PROXY: ${TRUST_PROXY:-}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}

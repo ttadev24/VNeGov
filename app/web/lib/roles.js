@@ -21,7 +21,6 @@
 export const SO_ROLE = 'designer'
 export const BO_ROLE = 'designer-bo'
 export const BO_WORKSHOP_BANNER = 'Bạn xem Xưởng với vai Bộ: chỉ xem và chạy thử, không lưu hay xuất bản.'
-export const BO_STORE_BANNER = 'Bạn xem Kho với vai Bộ: chỉ xem và so sánh gói, không cài, lấy về, nâng cấp hay sửa nguồn.'
 // A draft gets its default flow from its first save, which the Bộ role cannot make: it is told who can.
 export const BO_NO_FLOW = 'Thủ tục này chưa có luồng; người của Sở cần lưu nháp trước'
 
@@ -30,16 +29,4 @@ export function workshopAccess(roles) {
   if (!Array.isArray(roles)) return null
   if (roles.includes(SO_ROLE)) return 'so'
   return roles.includes(BO_ROLE) ? 'bo' : null
-}
-
-export const LAW_UPDATE_SO_BANNER = 'Bạn xem bản cập nhật với vai Sở: Bộ là người duyệt và phát hành.'
-
-/**
- * Who writes on /cap-nhat-luat: 'bo' wherever the server's boOnly lets the person through (any holder of designer-bo, even
- * one who is also Sở), 'so' for a Sở who only reads, null otherwise.
- */
-export function lawUpdateAccess(roles) {
-  if (!Array.isArray(roles)) return null
-  if (roles.includes(BO_ROLE)) return 'bo'
-  return roles.includes(SO_ROLE) ? 'so' : null
 }

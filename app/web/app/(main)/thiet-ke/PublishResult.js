@@ -21,13 +21,13 @@ import { Fragment } from 'react'
 import { WardMap } from './WardMap.js'
 
 /**
- * What a publish produced: the package, its file, the hash, the wards that receive it. Only drawn
- * from a result that has a file and a sha256 (the page checks with publishRows). It is no live region: the page's
+ * What a publish produced: the procedure, its process and the wards that receive it. Only drawn
+ * from a result that has a code and a process key (the page checks with publishRows). It is no live region: the page's
  * notice already says «Đã xuất bản» once, and focus lands on the heading.
  */
 export function PublishResult({ rows, heading, onClose, areas }) {
-  // Keyed by the package's hash: each new package lights its wards up once, from the start.
-  const sha256 = rows.find((r) => r.label === 'Mã băm')?.value
+  // Keyed by the process key: each new publish lights its wards up once, from the start.
+  const processKey = rows.find((r) => r.label === 'Quy trình')?.value
   return (
     <section className="publish-result" aria-labelledby="h-publish-result">
       <h3 id="h-publish-result" ref={heading} tabIndex={-1}><span aria-hidden="true">✓ </span>Đã xuất bản</h3>
@@ -35,13 +35,11 @@ export function PublishResult({ rows, heading, onClose, areas }) {
         {rows.map((r) => (
           <Fragment key={r.label}>
             <dt>{r.label}</dt>
-            <dd className={r.label === 'Mã băm' ? 'mono' : undefined}>
-              {r.href ? <a href={r.href} download>{r.value}</a> : r.value}
-            </dd>
+            <dd>{r.value}</dd>
           </Fragment>
         ))}
       </dl>
-      <WardMap areas={areas} phase="da-nhan" animate key={sha256} />
+      <WardMap areas={areas} phase="da-nhan" animate key={processKey} />
       <button id="d-publish-result-close" type="button" className="secondary" onClick={onClose}>Đóng</button>
     </section>
   )

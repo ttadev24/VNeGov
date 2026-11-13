@@ -29,7 +29,6 @@ initialize "mounts" {
 }
 
 # The system secrets the app reads at start-up instead of getting them in its container environment (ADR 0014).
-# The national source runs no app, so its OpenBao (compose.source.yml) turns this off.
 initialize "secrets" {
   when = {
     eval_source = "env"

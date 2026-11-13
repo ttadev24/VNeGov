@@ -27,7 +27,6 @@ import { GENERIC_ERROR, HttpError } from './forms.js'
 import * as platform from './platform.js'
 import { createCatalog } from './catalog.js'
 import * as agent from './agent.js'
-import { startPackageTicker } from './workers.js'
 import { seed } from './seed.js'
 import { retrieve, syncChunks } from './rag.js'
 import publicRoutes, { createAnswerer } from './routes/public.js'
@@ -43,15 +42,10 @@ import { BUSY_MESSAGE, mcpGate } from './llmQueue.js'
 import { createSigner } from './speechToken.js'
 import idRoutes from './routes/id.js'
 import designerRoutes from './routes/designer.js'
-import packageRoutes from './routes/packages.js'
 import readingRoutes from './routes/readings.js'
-import lawUpdateRoutes from './routes/lawUpdates.js'
 import { vaultFromEnv } from './vault.js'
 import { loadSecrets } from './secrets.js'
-import { LIMITS } from './package.js'
-import { createSources } from './sources.js'
 import { createStatus, defaultProbes, offFromEnv } from './status.js'
-import { createPackageStore } from './packageStore.js'
 import { SNAPSHOT_DIR, readSnapshots } from './snapshots.js'
 import { loadEvidence } from './evidence.js'
 import { readerChat, readerConfig } from './readerLlm.js'
@@ -86,8 +80,6 @@ export async function buildApp(deps = {}) {
 
   app.addContentTypeParser('audio/wav', { parseAs: 'buffer', bodyLimit: 1_000_000 }, (_req, body, done) => done(null, body))
 
-  app.addContentTypeParser('application/gzip', { parseAs: 'buffer', bodyLimit: LIMITS.archive }, (_req, body, done) => done(null, body))
-
   app.setErrorHandler((err, req, reply) => {
     const status = err.status ?? err.statusCode ?? 500
     if (status >= 500) req.log.error({ err, detail: err.detail }, 'request failed')
@@ -106,27 +98,21 @@ export async function buildApp(deps = {}) {
   app.get('/api/me', async (req) => ({ username: req.user.username, roles: req.user.roles, wardCode: req.user.wardCode }))
 
   const sync = deps.sync ?? syncChunks
-  const sources = createSources({ gw, bffToken, fetch: deps.fetch })
-  const store = deps.store ?? createPackageStore({ gw, bffToken, putFile, getFile, sync, sources, log: app.log, snapshots: deps.snapshots ?? readSnapshots(SNAPSHOT_DIR, app.log) })
-  // Start-up and the package ticker reach these through the app, so they and the routes share one instance.
-  app.decorate('packageStore', store)
-  app.decorate('packageSources', sources)
+  const snapshots = deps.snapshots ?? readSnapshots(SNAPSHOT_DIR, app.log)
   app.decorate('mcpAdmin', deps.mcpAdmin ?? null) // the vnegov-guest client manages the MCP accounts
   // Read and checked here, before listen: a data file of /nguon that does not hold together stops the start, it is not retried.
-  const status = deps.status ?? createStatus({ probes: defaultProbes({ gw, bffToken, asr: deps.asr ?? asr, tts: deps.tts ?? tts }), sources, off: offFromEnv() })
+  const status = deps.status ?? createStatus({ probes: defaultProbes({ gw, bffToken, asr: deps.asr ?? asr, tts: deps.tts ?? tts }), off: offFromEnv() })
   const evidence = loadEvidence({ dir: deps.evidenceDir, now: (deps.now ?? (() => new Date()))() })
   const signer = deps.signer ?? createSigner()
   const retrieveChunks = deps.retrieve ?? retrieve
-  const answerQuestion = createAnswerer({ gw, bffToken, chat, retrieve: retrieveChunks, signer, store, log: app.log, now: deps.now })
-  const ctx = { evidence, verifyUser, gw, bffToken, putFile, getFile, chat, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), sources, store, now: deps.now, latestUpdates: deps.latestUpdates, lawUpdateJobs: deps.lawUpdateJobs, lawUpdateCaps: deps.lawUpdateCaps, nationalSourceUrl: deps.nationalSourceUrl, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
+  const answerQuestion = createAnswerer({ gw, bffToken, chat, retrieve: retrieveChunks, signer, log: app.log, now: deps.now })
+  const ctx = { evidence, verifyUser, gw, bffToken, putFile, getFile, chat, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
   app.register(publicRoutes, ctx)
   app.register(mcpRoutes, ctx)
   app.register(voiceRoutes, ctx)
   app.register(idRoutes, ctx)
   app.register(designerRoutes, ctx)
-  app.register(packageRoutes, ctx)
   app.register(readingRoutes, ctx)
-  app.register(lawUpdateRoutes, ctx)
 
   app.register(fastifyStatic, { root: join(ROOT, 'web/out') })
   // Next.js exports a page beside a folder of the same name, so the static handler alone answers these paths with 404.
@@ -135,7 +121,7 @@ export async function buildApp(deps = {}) {
     const query = req.raw.url.slice(1)
     return new URLSearchParams(query).has('cao-tuoi') ? reply.redirect(`/hoi-dap${query}`, 302) : reply.sendFile('index.html')
   })
-  for (const page of ['hoi-dap', 'thu-tuc', 'thiet-ke', 'do-thi', 'kho', 'cap-nhat-luat', 'truy-cap-mcp', 'nguon']) app.get(`/${page}`, (_req, reply) => reply.sendFile(`${page}.html`))
+  for (const page of ['hoi-dap', 'thu-tuc', 'thiet-ke', 'do-thi', 'truy-cap-mcp', 'nguon']) app.get(`/${page}`, (_req, reply) => reply.sendFile(`${page}.html`))
   return app
 }
 
@@ -148,7 +134,6 @@ async function waitForPlatform(app) {
       app.mcpAdmin = secrets.guestClientSecret ? createMcpAdmin({ secret: secrets.guestClientSecret }) : null
       await platform.ensureBucket()
       app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken() }), 'knowledge base seeded')
-      await app.packageStore.ensureTrust()
       return
     } catch (e) {
       if (attempt >= 60) throw e
@@ -181,5 +166,4 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
   await waitForPlatform(app)
   warmSpeech(app)
-  startPackageTicker(app.packageStore, app.packageSources, app.log)
 }

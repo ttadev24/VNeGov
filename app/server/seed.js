@@ -32,10 +32,7 @@ const readJson = (dir, ext) =>
 export const articleId = (slug, a) => `${slug}/${a.number == null ? a.part : `dieu-${a.number}`}`
 const inList = (ids) => encodeURIComponent(`(${ids.map((id) => `"${id}"`).join(',')})`)
 
-// nationalOnly: procedures the national source publishes that no province instance seeds; seed() never reads them.
-export const readData = () => ({
-  laws: readJson('laws', '.json'), services: readJson('services', '.jsonld'), nationalOnly: readJson('national/services', '.jsonld'),
-})
+export const readData = () => ({ laws: readJson('laws', '.json'), services: readJson('services', '.jsonld') })
 
 /**
  * Upserts laws and articles, publishes the services (deploying their processes), then refreshes the RAG chunks.
