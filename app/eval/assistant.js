@@ -183,6 +183,7 @@ line('Valid citations', summary.validCitationRate, 'valid')
 line('Correct no-basis', summary.correctNoBasisRate)
 line('No basis when answerable', summary.noBasisWhenAnswerable, 'noBasis')
 line('Divided ward follow-up', summary.dividedFollowUp, 'answered')
+say('Rule clarify questions (a procedure asking the citizen a circumstance) are answered with the first option, so answer cases measure the answer path.')
 say(`Seconds per case: mean ${summary.seconds.mean}, p50 ${summary.seconds.p50}, p95 ${summary.seconds.p95}; LLM calls (${summary.seconds.llmCalls}): p50 ${summary.seconds.llmP50}, p95 ${summary.seconds.llmP95}`)
 for (const r of results.filter((x) => !x.ok || x.followUp?.ok === false)) {
   say(`MISS ${r.id}: ${JSON.stringify(r.checks)} kind=${r.kind} ward=${r.ward} svc=${r.serviceCode} cites=${r.citations.join(',')} | ${r.text ?? ''}${r.followUp ? ` | follow-up ${r.followUp.kind}: ${r.followUp.text}` : ''}`)

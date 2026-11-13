@@ -66,7 +66,7 @@ check "encoded upload path still needs a login" 401 "$(curl -s -o /dev/null -w '
 check "a leader cannot classify a question" 403 "$(code lanhdao.so /questions/00000000-0000-0000-0000-000000000000/classify -X POST -d '{"action":"draft"}')"
 check "a specialist cannot approve" 403 "$(code chuyenvien.an /questions/00000000-0000-0000-0000-000000000000/approve -X POST -d '{}')"
 gone=$(code chuyenvien.an /designer/services/1.004873/publish -X POST -d '{}')
-check "the removed publish route is gone" true "$([ "$gone" = 404 ] || [ "$gone" = 405 ] && echo true)"
+check "the removed publish route is gone" 404 "$gone"
 
 check "linked data: legacy ward is replaced" true "$(curl -s -H 'Accept: application/ld+json' "$PUB/id/legacy-area/26740" | jq 'has("isReplacedBy")')"
 check "linked data: new ward lists what it replaces" true "$(curl -s "$PUB/id/area/26740?format=jsonld" | jq '.replaces | any(endswith("/id/legacy-area/26740"))')"
@@ -195,13 +195,13 @@ qid=$(call chuyenvien.an /questions | jq -r --arg c "$qcode" '.[] | select(.code
 check "scenario 2: the specialist sees it as new" moi "$(call chuyenvien.an /questions | jq -r --arg c "$qcode" '.[] | select(.code == $c) | .status')"
 check "scenario 2: classify as draft" dang-soan "$(post chuyenvien.an "/questions/$qid/classify" '{"action":"draft"}' | jq -r .status)"
 ai=$(post chuyenvien.an "/questions/$qid/draft-ai" '{}')
-check "scenario 2: the draft assistant returns sources and checks" true "$(jq 'has("text") and (.citations | type == "array") and has("checks")' <<<"$ai")"
+check "scenario 2: the draft assistant returns sources and checks" true "$(jq '(.text | type == "string") and (.citations | type == "array") and (.checks | keys == ["citations","inForce","numbers"]) and (.checks | all(.[]; type == "boolean"))' <<<"$ai")"
 # The model's own draft is saved when it passes all three checks; otherwise a fixed one grounded in a published procedure stands in,
 # so the rest of the flow is still checked. It has no figures, which the number check would trace to a source.
 if [ "$(jq '.checks | length > 0 and all(.[]; . == true)' <<<"$ai" 2>/dev/null)" = true ]; then
   draft=$(jq -c --arg t "Hộ chiếu phổ thông lần đầu" '{title: $t, text: .text, citations: [.citations[] | {id}]}' <<<"$ai")
 else
-  echo "note draft-ai did not pass its checks; a fixed draft is used"
+  echo "WARN draft-ai did not pass its checks; a fixed draft is used" >&2
   draft=$(jq -nc '{title: "Hộ chiếu phổ thông lần đầu", text: "Hộ chiếu phổ thông không thuộc các thủ tục do phường, xã giải quyết, nên hệ thống này chưa hướng dẫn được. Xin liên hệ cơ quan quản lý xuất nhập cảnh.", citations: [{id: "service:1.001193"}]}')
 fi
 saved=$(put chuyenvien.an "/questions/$qid/draft" "$draft")
@@ -220,16 +220,20 @@ done
 check "scenario 2: the citizen sees the question answered" da-tra-loi "$status"
 # The new item reaches retrieval a moment after the approval (embedding), and the assistant reloads its lists every 30 seconds.
 kt=""
-for _ in $(seq 6); do
-  sleep 20
+for attempt in $(seq 6); do
+  [ "$attempt" -gt 1 ] && sleep 20
   again=$(ask "$(jq -nc --arg q "$question" '{question: $q}')")
   kt=$(jq -r '[.citations[]? | .id | select(startswith("hoi-dap:"))] | first // empty' <<<"$again")
   [ -n "$kt" ] && break
 done
 check "scenario 2: asked again, the answer cites the approved item" true "$(grep -q '^hoi-dap:KT-' <<<"$kt" && echo true)"
 kt_id=${kt#hoi-dap:}
-[ -n "$kt_id" ] || kt_id=$(jq -r '.knowledgeId // empty' <<<"$approved")
-check "scenario 2: the approved item is linked data" 200 "$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: application/ld+json' "$PUB/id/hoi-dap/$kt_id")"
+if [ -n "$kt_id" ]; then
+  check "scenario 2: the approved item is linked data" 200 "$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: application/ld+json' "$PUB/id/hoi-dap/$kt_id")"
+else
+  echo "FAIL scenario 2: the asked-again answer never cited a hoi-dap item after 6 tries, so its page is not checked"
+  fail=1
+fi
 
 # M06: legal data. The Luật Hộ tịch 2026 is in the store but takes effect on 2027-03-01, so nothing may use it as a basis yet.
 evidence=$(curl -s "$PUB/public/evidence")
@@ -278,7 +282,7 @@ check "rules: no login, no rules" 401 "$(curl -s -o /dev/null -w '%{http_code}' 
 
 # Page sweep, after scenario 2 so that the approved item has its page. A browser asks for HTML; the static shell answers.
 check "large-text mode: an old QR at / is sent to Q&A with its flag" "302 $PUB/hoi-dap?cao-tuoi=1" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$PUB/?cao-tuoi=1")"
-for page in / /hoi-dap /thu-tuc /doc-giay /phieu /theo-doi /so/hang-viec /so/duyet /so/tri-thuc /so/dieu-hanh /thiet-ke /truy-cap-mcp /do-thi /nguon /id/area/26740 "/id/hoi-dap/$kt_id"; do
+for page in / /hoi-dap /thu-tuc /doc-giay /phieu /theo-doi /so/hang-viec /so/duyet /so/tri-thuc /so/dieu-hanh /thiet-ke /truy-cap-mcp /do-thi /nguon /id/area/26740 ${kt_id:+"/id/hoi-dap/$kt_id"}; do
   check "page: $page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: text/html' "$PUB$page")"
 done
 
