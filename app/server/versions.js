@@ -1,0 +1,60 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { publish } from './designer.js'
+import { syncChunks } from './rag.js'
+import { todayVN } from './lawTime.js'
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/
+
+// The version of a procedure in force on `asOf`: the row with the latest effective_from not after that day, or null when none started yet.
+export async function versionAt({ gw, svc, code, asOf }) {
+  if (!DATE.test(asOf)) throw new Error('asOf must be YYYY-MM-DD')
+  const rows = await gw(svc, `/data/service_versions?code=eq.${encodeURIComponent(code)}&effective_from=lte.${asOf}&select=jsonld,effective_from&order=effective_from.desc&limit=1`)
+  return rows[0] ? { jsonld: rows[0].jsonld, effectiveFrom: rows[0].effective_from } : null
+}
+
+// Publishes, for each procedure, the latest version whose day has come when it started after the running one was last
+// written, so a version scheduled for the future goes live on its day and an officer's later edit is never overwritten
+// by an older row. Failures are logged per procedure; the others still go.
+export async function promoteDueVersions({ gw, svc, today = todayVN(), sync, log, publishFn = publish }) {
+  const [due, running] = await Promise.all([
+    gw(svc, `/data/service_versions?effective_from=lte.${today}&select=code,effective_from,jsonld&order=effective_from.desc`),
+    gw(svc, '/data/services?select=code,updated_at'),
+  ])
+  const writtenOn = new Map(running.map((r) => [r.code, r.updated_at ? todayVN(new Date(r.updated_at)) : '']))
+  const latest = new Map()
+  for (const row of due) if (!latest.has(row.code)) latest.set(row.code, row)
+  const promoted = []
+  for (const [code, row] of latest) {
+    if (!writtenOn.has(code) || row.effective_from <= writtenOn.get(code)) continue
+    try {
+      await publishFn(svc, row.jsonld, 'phien-ban', { gw, sync })
+      promoted.push(code)
+    } catch (err) {
+      log?.error({ err, code, effectiveFrom: row.effective_from }, 'procedure version could not be promoted')
+    }
+  }
+  return promoted
+}
+
+// A caller that does not wait for the chunk rebuild passes this as `sync`.
+export const backgroundSync = (log) => (args) => {
+  syncChunks(args).catch((err) => log?.error({ err }, 'chunk sync after promoting a version failed'))
+}

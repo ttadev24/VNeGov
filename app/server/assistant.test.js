@@ -368,18 +368,17 @@ const versionService = (fee) => ({
   '@type': 'GovernmentService', identifier: VERSIONED, name: 'Chứng thực bản sao', processingTime: 'P1D', 'x:jurisdiction': 'bat-ky',
   documentsRequired: [{ name: 'Bản chính', required: true }], offers: { description: fee },
 })
-// A store holding two versions of one procedure: 1.0.0 runs now, 2.0.0 starts on 2027-03-01.
-const twoVersions = (seen, fail = () => false) => ({
-  versionAt: async (code, asOf) => {
-    seen.push([code, asOf])
-    if (fail()) throw new Error('store unreadable')
-    return asOf >= '2027-03-01'
-      ? { ref: `${code}/quoc-gia@2.0.0`, layer: 'quoc-gia', effectiveFrom: '2027-03-01', service: versionService('Năm nghìn đồng một trang'), layered: true, running: false }
-      : { ref: `${code}/hcm@1.0.0`, layer: 'tinh', effectiveFrom: '2026-01-01', service: versionService('Hai nghìn đồng một trang'), running: true }
-  },
-})
+// Two versions of one procedure in api.service_versions: 1.0.0 runs now, 2.0.0 starts on 2027-03-01.
+const twoVersions = (seen, fail = () => false) => async (path) => {
+  const asOf = /effective_from=lte\.([\d-]+)/.exec(path)[1]
+  seen.push([VERSIONED, asOf])
+  if (fail()) throw new Error('store unreadable')
+  return asOf >= '2027-03-01'
+    ? [{ effective_from: '2027-03-01', jsonld: versionService('Năm nghìn đồng một trang') }]
+    : [{ effective_from: '2026-01-01', jsonld: versionService('Hai nghìn đồng một trang') }]
+}
 
-async function versionApp(t, { stored, store }) {
+async function versionApp(t, { stored, versions }) {
   const { buildApp } = await import('./index.js')
   t.mock.method(globalThis, 'fetch', async () => Response.json({ embeddings: [[1]] }))
   const prompts = []
@@ -392,10 +391,10 @@ async function versionApp(t, { stored, store }) {
       if (path.startsWith('/data/legacy_areas')) return []
       if (path.startsWith('/data/laws')) return [{ slug: 'luat-ho-tich-2014', number: '60/2014/QH13', title: 'Luật Hộ tịch', effective_from: '2015-01-01' }]
       if (path === '/data/rpc/match_chunks') return stored
+      if (path.startsWith('/data/service_versions')) return versions(path)
       if (path === '/data/referred_questions') return [{}]
       throw new Error(`unexpected ${path}`)
     },
-    store,
     chat: async (messages) => { prompts.push(messages.find((m) => m.role === 'system').content); return { content: '' } },
     now: () => new Date('2027-02-20T10:00:00+07:00'),
   })
@@ -414,42 +413,40 @@ const ARTICLE_CHUNK = { source_kind: 'article', source_id: 'luat-ho-tich-2014/di
 
 test('POST /public/ask for another day gives the procedure text of the version in force that day; today keeps the running text untouched', async (t) => {
   const seen = []
-  const { post, prompt } = await versionApp(t, { stored: [RUNNING_CHUNK, ARTICLE_CHUNK], store: twoVersions(seen) })
+  const { post, prompt } = await versionApp(t, { stored: [RUNNING_CHUNK, ARTICLE_CHUNK], versions: twoVersions(seen) })
 
   const today = await post({})
   assert.match(prompt(), /Hai nghìn đồng/)
   assert.equal(today.serviceVersions, undefined)
-  assert.equal(today.serviceVersionsUnread, undefined)
   assert.deepEqual(seen, [], 'today never asks the store')
 
   const later = await post({ asOf: '2027-03-01' })
   assert.match(prompt(), /Lệ phí: Năm nghìn đồng một trang/)
   assert.doesNotMatch(prompt(), /Hai nghìn đồng/)
   assert.match(prompt(), /article:luat-ho-tich-2014\/dieu-16\n60\/2014\/QH13 Điều 16/, 'an article chunk is not touched')
-  assert.deepEqual(later.serviceVersions, [{ code: VERSIONED, ref: `${VERSIONED}/quoc-gia@2.0.0`, effectiveFrom: '2027-03-01', layered: true }])
-  assert.deepEqual(later.serviceVersionsUnread, [])
+  assert.deepEqual(later.serviceVersions, [{ code: VERSIONED, effectiveFrom: '2027-03-01' }])
   assert.deepEqual(seen, [[VERSIONED, '2027-03-01']])
 
   const running = await post({ asOf: '2027-02-25' })
-  assert.match(prompt(), /Hai nghìn đồng/, 'the version running that day keeps the stored text')
-  assert.deepEqual([running.serviceVersions, running.serviceVersionsUnread], [[], []])
+  assert.match(prompt(), /Hai nghìn đồng/, 'the version running that day gives its own text')
+  assert.deepEqual(running.serviceVersions, [{ code: VERSIONED, effectiveFrom: '2026-01-01' }])
 })
 
-test('POST /public/ask for another day fails closed: a store that cannot be read keeps the running text and says so', async (t) => {
+test('POST /public/ask for another day fails closed: a store that cannot be read keeps the running text and lists no version', async (t) => {
   const seen = []
-  const { post, prompt, errors } = await versionApp(t, { stored: [RUNNING_CHUNK], store: twoVersions(seen, () => true) })
+  const { post, prompt, errors } = await versionApp(t, { stored: [RUNNING_CHUNK], versions: twoVersions(seen, () => true) })
   const answer = await post({ asOf: '2027-03-01' })
   assert.match(prompt(), /Hai nghìn đồng/)
-  assert.deepEqual([answer.serviceVersions, answer.serviceVersionsUnread], [[], [VERSIONED]])
+  assert.deepEqual(answer.serviceVersions, [])
   assert.equal(errors.length, 1)
 })
 
 test('POST /public/ask for another day fails closed when the dated version has no text to give', async (t) => {
-  const store = { versionAt: async () => ({ ref: `${VERSIONED}/quoc-gia@2.0.0`, layer: 'quoc-gia', effectiveFrom: '2027-03-01', service: { name: 'no documents' }, layered: false, running: false }) }
-  const { post, prompt } = await versionApp(t, { stored: [RUNNING_CHUNK], store })
+  const versions = async () => [{ effective_from: '2027-03-01', jsonld: { name: 'no documents' } }]
+  const { post, prompt } = await versionApp(t, { stored: [RUNNING_CHUNK], versions })
   const answer = await post({ asOf: '2027-03-01' })
   assert.match(prompt(), /Hai nghìn đồng/)
-  assert.deepEqual([answer.serviceVersions, answer.serviceVersionsUnread], [[], [VERSIONED]])
+  assert.deepEqual(answer.serviceVersions, [])
 })
 
 test('POST /public/ask for another day asks once per procedure and gives a split procedure as one text of that day', async (t) => {
@@ -459,7 +456,7 @@ test('POST /public/ask for another day asks once per procedure and gives a split
     ARTICLE_CHUNK,
     { source_kind: 'service', source_id: `${VERSIONED}#p2`, text: 'Thủ tục: Chứng thực bản sao (mã 2.000815).\nLệ phí: Hai nghìn đồng một trang' },
   ]
-  const { post, prompt } = await versionApp(t, { stored: parts, store: twoVersions(seen) })
+  const { post, prompt } = await versionApp(t, { stored: parts, versions: twoVersions(seen) })
   await post({ asOf: '2027-03-01' })
   assert.deepEqual(seen, [[VERSIONED, '2027-03-01']])
   assert.match(prompt(), /\[1\] service:2\.000815\n/)
