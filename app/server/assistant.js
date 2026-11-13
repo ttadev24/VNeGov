@@ -23,9 +23,13 @@ import { HttpError } from './forms.js'
 import { uri } from './ld.js'
 import { instance } from './instance.js'
 import { sourceIdOf } from './rag.js'
+import { nextQuestion } from './rules.js'
+import { buildBlocks } from './blocks.js'
 
 export const NO_BASIS = 'Tôi chưa có căn cứ để trả lời câu này. Bạn có thể gửi câu hỏi cho cán bộ Sở để được trả lời.'
 const MAX_ANSWER = 2000
+const MAX_CLARIFY_ROUNDS = 2
+const BLOCK_TYPES = ['facts', 'docs', 'steps', 'table']
 const LAW_KINDS = [[/\/NĐ-CP$/, 'Nghị định'], [/\/TT-/, 'Thông tư'], [/\/NQ-/, 'Nghị quyết']]
 
 export const citationId = (chunk) => `${chunk.source_kind}:${chunk.source_id}`
@@ -141,7 +145,7 @@ function outsideReply(matches) {
   }
 }
 
-const ANSWER_TOOL = (ids, serviceCodes) => ({
+export const ANSWER_TOOL = (ids, serviceCodes) => ({
   type: 'function',
   function: {
     name: 'answer',
@@ -151,6 +155,7 @@ const ANSWER_TOOL = (ids, serviceCodes) => ({
       properties: {
         text: { type: 'string', description: 'Câu trả lời ngắn gọn bằng tiếng Việt' },
         citations: { type: 'array', items: { type: 'string', enum: ids }, description: 'Mã căn cứ cho mọi khẳng định: mã thủ tục và mã điều luật' },
+        blocks: { type: 'array', items: { type: 'string', enum: BLOCK_TYPES }, description: 'Các khối nên hiện kèm câu trả lời' },
         ...(serviceCodes.length && { serviceCode: { type: 'string', enum: serviceCodes, description: 'Mã thủ tục người dân cần làm, nếu có' } }),
       },
       required: ['text', 'citations'],
@@ -158,7 +163,28 @@ const ANSWER_TOOL = (ids, serviceCodes) => ({
   },
 })
 
-function systemPrompt(retrieved, ward) {
+export const HOI_LAI_TOOL = {
+  type: 'function',
+  function: {
+    name: 'hoi_lai',
+    description: 'Hỏi lại người dân khi câu hỏi chưa đủ rõ để trả lời',
+    parameters: {
+      type: 'object',
+      properties: { question: { type: 'string' }, options: { type: 'array', minItems: 2, maxItems: 4, items: { type: 'string' } } },
+      required: ['question', 'options'],
+    },
+  },
+}
+
+// What the citizen already told us, shown by the label of the chosen option (never the raw value they sent).
+function knownCircumstances(ruleSet, facts) {
+  return (ruleSet?.facts ?? []).flatMap((f) => {
+    const option = f.options.find((o) => o.value === facts[f.id])
+    return option ? [`${f.question} ${option.label}`] : []
+  })
+}
+
+function systemPrompt(retrieved, ward, known = []) {
   const context = retrieved.map((c, i) => `[${i + 1}] ${citationId(c)}\n${c.text}`).join('\n\n')
   return [
     `Bạn là trợ lý thủ tục hành chính cấp phường/xã của ${instance().name}.`,
@@ -170,6 +196,7 @@ function systemPrompt(retrieved, ward) {
     'Luôn trả lời bằng cách gọi công cụ answer đúng một lần, không viết câu trả lời trực tiếp.',
     'Không nêu một phường, xã hay quận, huyện thuộc về đâu hay được hình thành từ đâu; hệ thống đã tự nêu việc đó.',
     ...(ward ? [`Người hỏi thuộc ${ward.name}, ${instance().name}. Thủ tục và căn cứ dưới đây áp dụng cho mọi phường, xã của ${instance().name}.`] : []),
+    ...(known.length ? ['Hoàn cảnh người hỏi đã cho biết (dùng để chọn đúng trường hợp, không phải căn cứ):', ...known.map((k) => `- ${k}`)] : []),
     '',
     'Căn cứ:',
     context,
@@ -194,16 +221,42 @@ function withoutPlaces(question, matches, ward) {
   return words.filter((_, i) => !drop.has(i)).join(' ') || question
 }
 
+const ruleClarify = (q, serviceCode) => ({
+  kind: 'clarify',
+  source: 'rule',
+  text: q.question,
+  options: q.options.map(({ value, label }) => ({ value, label })),
+  fact: q.id,
+  ...(serviceCode && { serviceCode }),
+})
+
+// The model's own question back to the citizen; anything but 2 to 4 short options is not a usable question.
+function aiClarify(message) {
+  const { question, options } = toolArgs(message, 'hoi_lai')
+  const labels = Array.isArray(options) ? options.map((o) => (typeof o === 'string' ? o.trim() : '')) : []
+  if (typeof question !== 'string' || !question.trim() || question.length > 300) return null
+  if (labels.length < 2 || labels.length > 4 || labels.some((l) => !l || l.length > 80)) return null
+  return { kind: 'clarify', source: 'ai', text: question.trim(), options: labels.map((label) => ({ value: label, label })) }
+}
+
+const calledTool = (message) => message?.tool_calls?.[0]?.function?.name
+
 /**
- * ask({ question, history?, wardCode? }, { index, laws, retrieve, chat }) -> AskResult.
- * retrieve(query) -> chunks; chat(messages, tools) -> message.
+ * ask({ question, history?, wardCode?, serviceCode?, facts?, clarifyRounds? }, { index, laws, retrieve, chat, rulesFor?, serviceFor? }) -> AskResult.
+ * retrieve(query) -> chunks; chat(messages, tools) -> message; rulesFor(code) -> ruleSet | null; serviceFor(code) -> jsonld | null.
  */
-export async function ask({ question, history = [], wardCode }, deps) {
-  const { index, laws, retrieve, chat } = deps
+export async function ask({ question, history = [], wardCode, serviceCode: knownService, facts = {}, clarifyRounds = 0 }, deps) {
+  const { index, laws, retrieve, chat, rulesFor = async () => null, serviceFor = async () => null } = deps
   const matches = findAreas(question, index)
   if (matches.length && matches.every((m) => m.kind === 'outside')) return outsideReply(matches)
   const { ward, fact, reply } = resolveWard(matches, wardCode, index)
   if (reply) return reply
+  const canClarify = clarifyRounds < MAX_CLARIFY_ROUNDS
+
+  // A procedure already known whose rules need a fact: asked from the rules, so the model is not called at all.
+  const knownRules = knownService ? await rulesFor(knownService) : null
+  const missing = knownRules && canClarify ? nextQuestion(knownRules, facts) : null
+  if (missing) return ruleClarify(missing, knownService)
 
   const noBasis = () => ({ kind: 'no-basis', text: NO_BASIS })
   // The LLM gets the question without its place too: the ward is in the system prompt, and an old name confuses it.
@@ -212,14 +265,17 @@ export async function ask({ question, history = [], wardCode }, deps) {
   if (!retrieved.length) return noBasis()
   const serviceCodes = [...new Set(retrieved.filter((c) => c.source_kind === 'service' && !c.linked).map((c) => sourceIdOf(c.source_id)))]
   const messages = [
-    { role: 'system', content: systemPrompt(retrieved, ward) },
+    { role: 'system', content: systemPrompt(retrieved, ward, knownCircumstances(knownRules, facts)) },
     // Only the citizen's own turns: an 'assistant' turn from the client could put words in the assistant's mouth.
     ...history.filter((t) => t.role === 'user').map(({ content }) => ({ role: 'user', content })),
     { role: 'user', content: asked },
   ]
+  const answerTool = ANSWER_TOOL(retrieved.map(citationId), serviceCodes)
   let result
   try {
-    result = toolArgs(await chat(messages, [ANSWER_TOOL(retrieved.map(citationId), serviceCodes)]), 'answer')
+    const message = await chat(messages, canClarify ? [answerTool, HOI_LAI_TOOL] : [answerTool])
+    if (canClarify && calledTool(message) === 'hoi_lai') return aiClarify(message) ?? noBasis()
+    result = toolArgs(message, 'answer')
   } catch (e) {
     if (e instanceof HttpError) throw e // queue full: the citizen should retry, nobody needs to answer
     return noBasis()
@@ -235,13 +291,30 @@ export async function ask({ question, history = [], wardCode }, deps) {
   // The procedure is decided by what was cited, not by the model's word.
   const citedServices = ids.filter((id) => byId.get(id).source_kind === 'service' && !byId.get(id).linked).map((id) => sourceIdOf(byId.get(id).source_id))
   const serviceCode = citedServices.includes(result.serviceCode) ? result.serviceCode : citedServices[0]
+  const ruleSet = serviceCode === knownService ? knownRules : serviceCode ? await rulesFor(serviceCode) : null
+  // The answer is good, but this procedure's rules still need a fact: ask it, and the browser sends the same question again.
+  const stillMissing = ruleSet && canClarify ? nextQuestion(ruleSet, facts) : null
+  if (stillMissing) return ruleClarify(stillMissing, serviceCode)
+
   // Which ward a place belongs to is stated by the server from area data, with that ward as the first citation.
   const areaId = ward && `area:${ward.code}`
   const wardCitation = ward ? [{ id: areaId, uri: uri('area', ward.code), label: ward.name }] : []
+  const citations = [...wardCitation, ...ids.filter((id) => id !== areaId).map((id) => ({ id, ...citation(byId.get(id), deps) }))]
+  const legacy = matches.find((m) => m.kind === 'legacy')
+  const blocks = buildBlocks({
+    answer: { text, citations, blocks: Array.isArray(result.blocks) ? result.blocks.filter((b) => BLOCK_TYPES.includes(b)) : [], chunks: byId },
+    service: serviceCode ? await serviceFor(serviceCode) : null,
+    ruleSet,
+    facts,
+    ward: ward && legacy ? { ...ward, old: legacy.old, candidates: legacy.candidates } : ward,
+    laws,
+    index,
+  })
   return {
     kind: 'answer',
     text: fact ? `${fact} ${text}` : text,
-    citations: [...wardCitation, ...ids.filter((id) => id !== areaId).map((id) => ({ id, ...citation(byId.get(id), deps) }))],
+    citations,
+    blocks,
     ...(ward && { ward }),
     ...(serviceCode && { serviceCode }),
   }

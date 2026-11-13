@@ -25,6 +25,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 ## [Unreleased]
 
+### Đã thêm
+- `POST /public/ask` trả câu trả lời dạng khối (`blocks`: nơi chốn, số liệu, giấy tờ, các bước, bảng, căn cứ, nút hành động) với số liệu lấy từ dữ liệu thủ tục và quy tắc đã duyệt, và tự hỏi lại (`kind: "clarify"`) khi quy tắc của thủ tục cần một sự kiện chưa biết hoặc câu hỏi mơ hồ, tối đa 2 vòng. Body nhận thêm `serviceCode`, `facts`, `clarifyRounds`. Mỗi câu hỏi được đếm vào `api.usage_events` (chỉ loại, thủ tục, xã).
+
 ### Đã đổi
 - Hai vai của Sở thay vai quản trị Sở và Bộ: `chuyen-vien-so` (soạn trả lời, quy tắc, thủ tục; ghi trong Xưởng) và `lanh-dao-so` (duyệt, điều hành, truy cập AI; xem Xưởng). Tài khoản thử còn `chuyenvien.an`, `chuyenvien.binh`, `lanhdao.so`; trang Truy cập AI chỉ lãnh đạo Sở mở được. `/api/me` trả `{username, name, roles}`. Máy đã cài phải xoá volume của Keycloak để nạp realm mới.
 

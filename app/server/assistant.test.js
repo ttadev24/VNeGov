@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { ask, validateCitations, citation, HOI_DAP_LABEL, NO_BASIS } from './assistant.js'
 import { buildAreaIndex, findAreas } from './areas.js'
@@ -568,4 +569,74 @@ test('a procedure reached only by a link never becomes the answer\'s serviceCode
 test('a knowledge item citation reads "theo trả lời của Sở Tư pháp"', () => {
   assert.equal(HOI_DAP_LABEL, 'theo trả lời của Sở Tư pháp')
   assert.equal(citation({ source_kind: 'hoi-dap', source_id: 'KT-0001#p2', text: 'x' }, { laws, index }).label, 'theo trả lời của Sở Tư pháp')
+})
+
+const marriageRules = JSON.parse(readFileSync(new URL('../data/rules/1.004873.json', import.meta.url), 'utf8'))
+const marriageService = JSON.parse(readFileSync(new URL('../data/services/1.004873.jsonld', import.meta.url), 'utf8'))
+const hoiLai = (args) => ({ tool_calls: [{ function: { name: 'hoi_lai', arguments: JSON.stringify(args) } }] })
+const toolNames = (tools) => tools.map((t) => t.function.name)
+
+test('rule question comes before the LLM', async () => {
+  const d = deps({ chat: async () => { throw new Error('the LLM must not be called') } })
+  d.rulesFor = async (code) => (code === '1.004873' ? marriageRules : null)
+  const r = await ask({ question: 'cần gì?', serviceCode: '1.004873', facts: {} }, d)
+  assert.equal(r.kind, 'clarify')
+  assert.equal(r.source, 'rule')
+  assert.equal(r.fact, 'tinh-trang-truoc')
+  assert.equal(r.serviceCode, '1.004873')
+  assert.deepEqual(r.options.map((o) => o.value), ['chua', 'ly-hon', 'vo-chong-chet'])
+  assert.deepEqual(d.calls.retrieve, [])
+})
+
+test('third clarify is not offered', async () => {
+  const d = deps()
+  d.rulesFor = async () => marriageRules
+  const r = await ask({ question: 'khai sinh', serviceCode: '1.004873', facts: {}, clarifyRounds: 2 }, d)
+  assert.equal(r.kind, 'answer', 'rules are not asked again after two rounds')
+  assert.deepEqual(toolNames(d.calls.chat[0].tools), ['answer'])
+  const first = deps()
+  await ask({ question: 'khai sinh', clarifyRounds: 1 }, first)
+  assert.deepEqual(toolNames(first.calls.chat[0].tools), ['answer', 'hoi_lai'])
+})
+
+test('hoi_lai call becomes clarify with 2 to 4 options', async () => {
+  const good = deps({ reply: hoiLai({ question: 'Bạn muốn khai sinh cho ai?', options: ['Con mới sinh', 'Người lớn đăng ký muộn'] }) })
+  const r = await ask({ question: 'khai sinh' }, good)
+  assert.deepEqual(r, { kind: 'clarify', source: 'ai', text: 'Bạn muốn khai sinh cho ai?', options: [{ value: 'Con mới sinh', label: 'Con mới sinh' }, { value: 'Người lớn đăng ký muộn', label: 'Người lớn đăng ký muộn' }] })
+  for (const options of [['chỉ một'], ['a', 'b', 'c', 'd', 'e']]) {
+    const bad = deps({ reply: hoiLai({ question: 'Hỏi?', options }) })
+    assert.equal((await ask({ question: 'khai sinh' }, bad)).kind, 'no-basis')
+  }
+})
+
+test('failed grounding gives no-basis', async () => {
+  const d = deps({ reply: toolCall({ text: 'Lệ phí là 99.000 đồng.', citations: ['service:1.001193'] }) })
+  assert.deepEqual(await ask({ question: 'khai sinh' }, d), { kind: 'no-basis', text: NO_BASIS })
+})
+
+test('LLM down gives no-basis not a 500', async () => {
+  const d = deps({ chat: async () => { throw new TypeError('fetch failed') } })
+  assert.deepEqual(await ask({ question: 'khai sinh' }, d), { kind: 'no-basis', text: NO_BASIS })
+})
+
+test('a good answer whose rules still lack a fact asks it, with the procedure, instead of answering', async () => {
+  const d = deps({ reply: toolCall({ text: 'Cần tờ khai.', citations: ['service:1.001193'] }) })
+  d.rulesFor = async (code) => (code === '1.001193' ? marriageRules : null)
+  const r = await ask({ question: 'khai sinh' }, d)
+  assert.equal(r.kind, 'clarify')
+  assert.equal(r.source, 'rule')
+  assert.equal(r.serviceCode, '1.001193')
+  const settled = await ask({ question: 'khai sinh', facts: { 'tinh-trang-truoc': 'chua', 'cap-lai': 'khong', 'uy-quyen': 'tu-nop' } }, d)
+  assert.equal(settled.kind, 'answer')
+})
+
+test('answer carries blocks and known circumstances reach the prompt by their label', async () => {
+  const d = deps({ reply: toolCall({ text: 'Cần tờ khai.', citations: ['service:1.001193'], blocks: ['facts', 'bogus'] }) })
+  d.rulesFor = async () => marriageRules
+  d.serviceFor = async () => marriageService
+  const r = await ask({ question: 'khai sinh', serviceCode: '1.004873', facts: { 'tinh-trang-truoc': 'ly-hon', 'cap-lai': 'khong', 'uy-quyen': 'tu-nop' } }, d)
+  assert.equal(r.kind, 'answer')
+  assert.ok(r.blocks.some((b) => b.type === 'facts') && r.blocks.some((b) => b.type === 'actions'))
+  assert.match(d.calls.chat[0].messages[0].content, /Đã ly hôn/)
+  assert.ok(!d.calls.chat[0].messages[0].content.includes('ly-hon'))
 })

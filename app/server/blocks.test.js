@@ -1,0 +1,95 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { buildBlocks } from './blocks.js'
+
+const read = (path) => JSON.parse(readFileSync(new URL(`../data/${path}`, import.meta.url), 'utf8'))
+const service = read('services/1.004873.jsonld')
+const ruleSet = read('rules/1.004873.json')
+const laws = new Map([
+  ['nq-18-2026-hdnd-hcm', { number: '18/2026/NQ-HĐND', title: 'Nghị quyết quy định lệ phí hộ tịch' }],
+  ['nd-123-2015', { number: '123/2015/NĐ-CP', title: 'Nghị định' }],
+])
+const citations = [
+  { id: 'service:1.004873', uri: 'u:service', label: 'Thủ tục Cấp Giấy xác nhận tình trạng hôn nhân' },
+  { id: 'article:nq-18-2026-hdnd-hcm/dieu-1', uri: 'u:nq', label: 'Nghị quyết 18/2026/NQ-HĐND, Điều 1' },
+  { id: 'article:nd-123-2015/dieu-22', uri: 'u:nd', label: 'Nghị định 123/2015/NĐ-CP, Điều 22' },
+]
+const chunks = new Map([
+  ['service:1.004873', { text: 'Thủ tục: Cấp Giấy xác nhận (mã 1.004873).\nLệ phí: 4.000 đồng/bản khi nộp trực tiếp.' }],
+  ['article:nq-18-2026-hdnd-hcm/dieu-1', { text: 'Điều 1. Mức thu lệ phí hộ tịch: 4.000 đồng.' }],
+])
+const answer = (over = {}) => ({ text: 'Lệ phí là 4.000 đồng.', citations, chunks, blocks: [], ...over })
+const of = (blocks, type) => blocks.find((b) => b.type === type)
+
+test('facts block carries 4.000 đ from offers and cites the fee article', () => {
+  const facts = of(buildBlocks({ answer: answer(), service, ruleSet, laws }), 'facts')
+  const fee = facts.items.find((i) => i.key === 'fee')
+  assert.ok(fee.value.startsWith('4.000 đ'))
+  assert.equal(fee.cite, 2)
+  const time = facts.items.find((i) => i.key === 'time')
+  assert.equal(time.cite, 3)
+  assert.equal(facts.items.find((i) => i.key === 'validity').value, '6 tháng kể từ ngày cấp')
+})
+
+test('steps block mirrors x:steps', () => {
+  const steps = of(buildBlocks({ answer: answer(), service, ruleSet, laws }), 'steps')
+  assert.deepEqual(steps.items, service['x:steps'].map(({ title, note }) => ({ title, ...(note && { note }) })))
+})
+
+test('actions always include ask-officer', () => {
+  for (const s of [service, null]) {
+    const actions = of(buildBlocks({ answer: answer({ citations: [] }), service: s, ruleSet, laws }), 'actions')
+    assert.ok(actions.items.some((i) => i.kind === 'ask-officer'))
+  }
+  const withService = of(buildBlocks({ answer: answer(), service, ruleSet, laws }), 'actions').items.map((i) => i.kind)
+  assert.ok(withService.includes('checklist') && withService.includes('upload') && withService.includes('portal'))
+  assert.ok(!of(buildBlocks({ answer: answer(), service: null, laws }), 'actions').items.some((i) => i.kind === 'checklist'))
+})
+
+test('no facts block without a service', () => {
+  const blocks = buildBlocks({ answer: answer({ blocks: ['facts', 'docs', 'steps'] }), service: null, laws })
+  assert.equal(of(blocks, 'facts'), undefined)
+  assert.equal(of(blocks, 'steps'), undefined)
+})
+
+test('basis quote starts at the number the answer states and stops at 240 characters', () => {
+  const long = { text: `${'x'.repeat(300)} 4.000 đồng ${'y'.repeat(400)}` }
+  const basis = of(buildBlocks({ answer: answer({ chunks: new Map([['service:1.004873', long]]) }), service, ruleSet, laws }), 'basis')
+  assert.equal(basis.items.length, 3)
+  assert.ok(basis.items[0].quote.includes('4.000 đồng'))
+  assert.ok(basis.items[0].quote.length <= 240)
+  assert.equal(basis.items[0].n, 1)
+})
+
+test('place and table blocks come from the old ward and its several new wards', () => {
+  const ward = { code: '26740', name: 'Phường Sài Gòn', old: { name: 'Phường Bến Nghé', district: 'Quận 1' }, candidates: [{ code: '26740', name: 'Phường Sài Gòn' }, { code: '30001', name: 'Phường Khác' }] }
+  const blocks = buildBlocks({ answer: answer({ blocks: ['table'] }), service: null, ward, laws })
+  assert.deepEqual(of(blocks, 'place'), { type: 'place', old: 'Phường Bến Nghé', now: 'Phường Sài Gòn' })
+  assert.equal(of(blocks, 'table').rows.length, 2)
+  assert.equal(of(buildBlocks({ answer: answer(), service: null, ward, laws }), 'table'), undefined)
+})
+
+test('docs block marks required and conditional papers', () => {
+  const docs = of(buildBlocks({ answer: answer(), service, ruleSet, laws }), 'docs')
+  assert.ok(docs.items.some((i) => i.required))
+  assert.ok(docs.items.every((i) => typeof i.name === 'string'))
+})
