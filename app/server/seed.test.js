@@ -147,6 +147,15 @@ test('seed publishes the services not edited by a designer, as seed, then syncs 
   assert.deepEqual(counts, { laws: data.laws.length, articles: articles.size, services: 3 })
 })
 
+test('seed logs and goes on when a blank form cannot be stored', { skip: !existsSync(process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf') }, async () => {
+  const gw = async (_token, _path, opts = {}) => (!opts.method || opts.method === 'GET' ? [] : null)
+  const warned = []
+  const log = { warn: (obj, msg) => warned.push([obj.code, msg]) }
+  const counts = await seed({ gw, svc: 'token', readData: () => data, sync: async () => ({}), publish: async () => ({}), putFile: async () => { throw new Error('s3 down') }, log })
+  assert.deepEqual(warned.map((w) => w[0]).sort(), data.services.map((s) => s.identifier).sort())
+  assert.equal(counts.laws, data.laws.length)
+})
+
 test('seed stores one blank declaration form per procedure when given putFile', { skip: !existsSync(process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf') }, async () => {
   const gw = async (_token, _path, opts = {}) => (!opts.method || opts.method === 'GET' ? [] : null)
   const stored = []

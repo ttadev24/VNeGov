@@ -177,7 +177,7 @@ async function waitForPlatform(app) {
       app.guestAdmin = secrets.guestClientSecret ? createGuestAdmin({ secret: secrets.guestClientSecret }) : null
       app.mcpAdmin = secrets.guestClientSecret ? createMcpAdmin({ secret: secrets.guestClientSecret }) : null
       await platform.ensureBucket()
-      app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken(), putFile: platform.putFile }), 'knowledge base seeded')
+      app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken(), putFile: platform.putFile, log: app.log }), 'knowledge base seeded')
       // An OpenBao that is still starting fails here and is retried like the rest of the platform.
       app.pki = await ensurePki(vaultFromEnv(), process.env)
       const ca = new X509Certificate(app.pki.provinceCa.certPem)

@@ -1,20 +1,18 @@
 {
   "code": "1.004873",
+  "draft": true,
+  "source": {
+    "note": "Bố cục chưa phải mẫu chính thức của Thông tư 04/2020/TT-BTP: không tìm được bản đăng của tờ khai trên nguồn chính thống (vbpl.vn trả trang chặn truy cập, caselaw.vn yêu cầu đăng nhập, luatvietnam.vn không thuộc nguồn ưu tiên). Chỉ giữ nhãn lấy từ dữ liệu của kho: quốc hiệu (app/server/documents.js), tên mẫu và nhãn trường (app/data/services/1.004873.jsonld, documentsRequired và x:fields). Khi có bản chính thức, thay bằng nhãn nguyên văn và bỏ draft.",
+    "checked": "2026-11-13"
+  },
   "nationalHeader": true,
   "title": "Tờ khai cấp Giấy xác nhận tình trạng hôn nhân",
   "rows": [
     { "label": "Kính gửi", "field": "@provider" },
-    { "label": "Họ, chữ đệm và tên người yêu cầu", "field": "holderName" },
+    { "label": "Họ, chữ đệm và tên", "field": "holderName" },
     { "label": "Ngày, tháng, năm sinh", "field": "holderBirthDate" },
-    { "label": "Giới tính" },
-    { "label": "Dân tộc" },
-    { "label": "Quốc tịch" },
     { "label": "Số định danh cá nhân", "field": "id_number" },
-    { "label": "Nơi cư trú" },
-    { "label": "Tình trạng hôn nhân" },
     { "label": "Mục đích sử dụng", "field": "purpose" },
-    { "label": "Ghi rõ mục đích khác", "field": "purpose_detail" },
-    { "label": "Cam đoan" },
-    { "label": "Nơi ký" }
+    { "label": "Ghi rõ mục đích khác", "field": "purpose_detail" }
   ]
 }

@@ -26,7 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Added
-- Tờ khai điền sẵn: `POST /public/forms/:code/prefill` trả PDF tờ khai điền các giá trị người dân gửi lên (tối đa 30 trường, mỗi giá trị tối đa 200 ký tự; không lưu, không ghi nhật ký giá trị). Mẫu tờ khai cấp Giấy xác nhận tình trạng hôn nhân (1.004873) có bố cục riêng; thủ tục khác dùng bố cục dựng từ các trường khai báo và ghi «Bản nháp, chép sang mẫu chính thức khi nộp».
+- Tờ khai điền sẵn: `POST /public/forms/:code/prefill` trả PDF tờ khai điền các giá trị người dân gửi lên (tối đa 30 trường, mỗi giá trị tối đa 200 ký tự; không lưu, không ghi nhật ký giá trị). Tờ khai cấp Giấy xác nhận tình trạng hôn nhân (1.004873) có bố cục riêng nhưng chưa đối chiếu được với mẫu chính thức của Thông tư 04/2020/TT-BTP; thủ tục khác dùng bố cục dựng từ các trường khai báo. Cả hai ghi «Bản nháp, chép sang mẫu chính thức khi nộp».
 - Mẫu tờ khai trống mỗi thủ tục được dựng khi khởi động và mỗi lần xuất bản, lưu trong SeaweedFS (`mau/<mã>.pdf`) và tải qua `GET /public/forms/:code/blank`.
 
 ### Changed
