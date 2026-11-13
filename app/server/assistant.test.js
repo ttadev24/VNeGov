@@ -542,3 +542,26 @@ test('on another instance a TP.HCM ward is outside, on the TP.HCM instance it is
   const dongNai = buildAreaIndex([], [], outsideRows())
   assert.deepEqual(findAreas('phường Bến Thành', dongNai), [{ kind: 'outside', name: 'Phường Bến Thành', province: 'TP.HCM' }])
 })
+
+test('POST /public/ask retrieves with the laws cited by each knowledge item', async () => {
+  const { buildApp } = await import('./index.js')
+  const items = [{ id: 'KT-0001', citations: [{ kind: 'law', id: 'luat-moi/dieu-1' }, { kind: 'service', id: '1.001193' }] }]
+  const seen = []
+  const app = await buildApp({
+    logger: false,
+    bffToken: async () => 'service',
+    gw: async (_token, path) => {
+      if (path.startsWith('/data/areas')) return [{ code: '26740', name: 'Phường Sài Gòn' }]
+      if (path.startsWith('/data/legacy_areas')) return []
+      if (path.startsWith('/data/laws')) return [{ slug: 'luat-moi', number: '03/2026/QH16', title: 'Luật Hộ tịch', effective_from: '2027-03-01' }]
+      if (path.startsWith('/data/knowledge_items')) return items
+      if (path === '/data/referred_questions') return [{}]
+      throw new Error(`unexpected ${path}`)
+    },
+    retrieve: async (_svc, _q, _k, _gw, _laws, _today, _onUnknown, opts) => { seen.push(opts.itemLaws); return [] },
+    chat: async () => ({ content: '' }),
+  })
+  assert.equal((await app.inject({ method: 'POST', url: '/public/ask', payload: { question: 'khai sinh cần gì?' } })).statusCode, 200)
+  assert.deepEqual([...seen[0]], [['KT-0001', ['luat-moi']]])
+  await app.close()
+})

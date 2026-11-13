@@ -58,7 +58,7 @@ COMMENT ON TABLE api.services IS 'Thủ tục hành chính cấp xã (JSON-LD Go
 
 CREATE TABLE IF NOT EXISTS api.chunks (
   id bigserial PRIMARY KEY,
-  source_kind text NOT NULL CHECK (source_kind IN ('article', 'service', 'area')),
+  source_kind text NOT NULL CHECK (source_kind IN ('article', 'service', 'area', 'hoi-dap')),
   source_id text NOT NULL,
   text text NOT NULL,
   embedding vector(1024),

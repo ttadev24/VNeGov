@@ -155,7 +155,7 @@ test('retrieve without the law list throws instead of leaking every law', async 
 })
 
 // A fake PostgREST over an in-memory chunks table.
-function fakeGw(initial) {
+function fakeGw(initial, items = []) {
   const chunks = new Map(initial.map((c, i) => [c.id ?? i + 1, { id: i + 1, embedding: null, ...c }]))
   let nextId = 100
   const writes = []
@@ -165,6 +165,7 @@ function fakeGw(initial) {
     if (route === '/data/law_articles') return articles.map((a) => ({ id: a.id, number: a.number ?? null, title: a.title, text: a.text, replaced_by: null, laws: { number: a.law_number } }))
     if (route === '/data/services') return data.services.map((s) => ({ code: s.identifier, jsonld: s }))
     if (route === '/data/areas') return areas.map((a) => ({ code: a.code, name: a.name }))
+    if (route === '/data/knowledge_items') return items
     if (route === '/data/legacy_areas') return areas.flatMap((a) => a.legacy.map((l) => ({ ...l, new_code: a.code })))
     if (method === 'GET') return [...chunks.values()].filter((c) => !query.includes('embedding=is.null') || c.embedding === null).map(({ embedding: _e, ...c }) => c)
     if (method === 'DELETE') { for (const id of decodeURIComponent(query).match(/\d+/g)) chunks.delete(Number(id)); return null }
@@ -230,4 +231,41 @@ test('syncChunks lets a database write error propagate', async (t) => {
     return gw(svc, path, opts)
   }
   await assert.rejects(syncChunks({ gw: failing, svc: 's' }), /PostgREST 500/)
+})
+
+const hoiDap = { id: 'KT-0001', title: 'Làm khai sinh cần gì?', answer: 'Cần giấy chứng sinh.', replaced_by: null }
+
+test('chunkSources makes one hoi-dap chunk per current knowledge item and skips a replaced one', () => {
+  const got = chunkSources({ articles: [], services: [], areas: [], items: [hoiDap, { ...hoiDap, id: 'KT-0002', replaced_by: 'KT-0003' }] })
+  assert.deepEqual(got.map((c) => [c.source_kind, c.source_id]), [['hoi-dap', 'KT-0001']])
+  assert.match(got[0].text, /^Hỏi đáp KT-0001\. Làm khai sinh cần gì\?\nCần giấy chứng sinh\.$/)
+})
+
+test('syncChunks stores knowledge items as hoi-dap chunks', async (t) => {
+  stubEmbed(t)
+  const { gw, chunks } = fakeGw([], [hoiDap])
+  await syncChunks({ gw, svc: 's' })
+  assert.ok([...chunks.values()].some((c) => c.source_kind === 'hoi-dap' && c.source_id === 'KT-0001' && c.embedding))
+})
+
+test('retrieve drops a hoi-dap chunk once its cited law is out of force', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ embeddings: [[1]] }))
+  const row = (source_kind, source_id) => ({ source_kind, source_id, text: 'x', score: 0.5 })
+  const rows = [row('hoi-dap', 'KT-0001'), row('service', 's'), row('hoi-dap', 'KT-0002#p2')]
+  const laws = new Map([['luat-ho-tich-2014', { effective_from: '2015-01-01', effective_to: '2027-02-28' }], ['luat-con', { effective_from: '2015-01-01' }]])
+  const itemLaws = new Map([['KT-0001', ['luat-ho-tich-2014']], ['KT-0002', ['luat-con']]])
+  const ids = async (today, extra = {}) => (await retrieve('svc-token', 'q', 5, async () => rows, laws, today, undefined, { itemLaws, ...extra })).map((c) => c.source_id)
+  assert.deepEqual(await ids('2027-02-28'), ['KT-0001', 's', 'KT-0002#p2'], 'keeps it on the last day')
+  assert.deepEqual(await ids('2027-03-01'), ['s', 'KT-0002#p2'], 'drops it the day after')
+})
+
+test('retrieve drops a hoi-dap chunk whose item or cited law is unknown and reports it', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ embeddings: [[1]] }))
+  const row = (source_kind, source_id) => ({ source_kind, source_id, text: 'x', score: 0.5 })
+  const rows = [row('hoi-dap', 'KT-0001'), row('hoi-dap', 'KT-0002'), row('hoi-dap', 'KT-0003')]
+  const itemLaws = new Map([['KT-0001', ['luat-la']], ['KT-0002', []]])
+  const unknown = []
+  const got = await retrieve('svc-token', 'q', 5, async () => rows, new Map(), '2027-03-01', (x) => unknown.push(x), { itemLaws })
+  assert.deepEqual(got.map((c) => c.source_id), ['KT-0002'], 'an item citing no law has nothing to expire')
+  assert.deepEqual(unknown.sort(), ['KT-0003', 'luat-la'])
 })

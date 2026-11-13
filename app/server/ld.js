@@ -104,6 +104,21 @@ export const articleLd = (article, law, today) => ({
   ...(article.replaced_by ? { isReplacedBy: articleUri(article.replaced_by) } : {}),
 })
 
+// A citation of a knowledge item is {kind: 'law', id: '<slug>/dieu-<n>'} or {kind: 'service', id: '<code>'}.
+const citationUri = (c) => (c.kind === 'law' ? articleUri(c.id) : uri('service', c.id))
+
+/** item: api.knowledge_items row. Only the approving office is named, never the people who drafted or approved. */
+export const knowledgeLd = (item) => ({
+  '@context': CONTEXT,
+  '@id': uri('hoi-dap', item.id),
+  '@type': 'Question',
+  name: item.title,
+  acceptedAnswer: { '@type': 'Answer', text: item.answer, citation: (item.citations ?? []).map(citationUri) },
+  dateCreated: new Date(item.approved_at).toISOString(),
+  'x:approvedBy': 'Lãnh đạo Sở Tư pháp',
+  ...(item.replaced_by ? { isReplacedBy: uri('hoi-dap', item.replaced_by) } : {}),
+})
+
 // A catalog is re-dated at the start of each Vietnam day even with no new package, so a quiet publisher never reads as stale;
 // the bytes stay the same within a day and the date only moves forward.
 export const catalogModified = (newestMs, now = new Date()) => {
@@ -146,8 +161,8 @@ export const catalogLd = ({ publisher, modified, packages }) => ({
 
 const withoutContext = ({ '@context': _, ...node }) => node
 
-/** all: { areas, legacy, services, articles, laws } as stored rows; every list may be empty. */
-export function graphLd({ areas = [], legacy = [], services = [], articles = [], laws = [] }) {
+/** all: { areas, legacy, services, articles, laws, items } as stored rows; every list may be empty. */
+export function graphLd({ areas = [], legacy = [], services = [], articles = [], laws = [], items = [] }) {
   const lawBySlug = new Map(laws.map((l) => [l.slug, l]))
   const legacyByNew = Map.groupBy(legacy, (r) => r.new_code)
   const legacyByCode = Map.groupBy(legacy, (r) => r.code)
@@ -157,6 +172,7 @@ export function graphLd({ areas = [], legacy = [], services = [], articles = [],
     ...[...legacyByCode.values()].map((rows) => legacyAreaLd(rows[0], rows.map((r) => ({ code: r.new_code })))),
     ...services.map(serviceLd),
     ...articles.filter((a) => lawBySlug.has(a.law_slug)).map((a) => articleLd(a, lawBySlug.get(a.law_slug))),
+    ...items.map(knowledgeLd),
   ]
   return { '@context': CONTEXT, '@graph': nodes.map(withoutContext) }
 }

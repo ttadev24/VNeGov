@@ -19,6 +19,7 @@
 // ============================================================================
 import { gw as platformGw } from './platform.js'
 import { lawInForce, todayVN } from './lawTime.js'
+import { itemText } from './knowledge.js'
 
 const OLLAMA = process.env.OLLAMA_URL || (process.env.LLM_URL ?? 'http://ollama:11434/v1').replace(/\/v1$/, '')
 const EMBED_MODEL = process.env.EMBED_MODEL ?? 'bge-m3'
@@ -104,13 +105,15 @@ const toChunks = (source_kind, source_id, text) => {
 export const sourceIdOf = (chunkSourceId) => chunkSourceId.replace(/#p\d+$/, '')
 
 /**
- * articles: {id, number|null, title, text, law_number}[]; services: {code, jsonld}[]; areas: {code, name, legacy: {name, district, province}[]}[].
+ * articles: {id, number|null, title, text, law_number}[]; services: {code, jsonld}[]; areas: {code, name, legacy: {name, district, province}[]}[];
+ * items: knowledge items {id, title, answer, replaced_by}[] (an item with a replacement is left out).
  * A source that fits in MAX_EMBED_CHARS is one chunk with source_id = its id; a longer one becomes parts '<id>#p<n>'.
  */
-export const chunkSources = ({ articles, services, areas }) => [
+export const chunkSources = ({ articles, services, areas, items = [] }) => [
   ...articles.flatMap((a) => toChunks('article', a.id, articleText(a))),
   ...services.flatMap((s) => toChunks('service', s.code, serviceText(s))),
   ...areas.filter((a) => a.legacy.length).flatMap((a) => toChunks('area', a.code, areaText(a))),
+  ...items.filter((i) => !i.replaced_by).flatMap((i) => toChunks('hoi-dap', i.id, itemText(i))),
 ]
 
 /**
@@ -119,13 +122,26 @@ export const chunkSources = ({ articles, services, areas }) => [
  * dropped chunk never takes a slot. A law the caller does not know is dropped (fail closed) and reported to onUnknown(slug),
  * so a caller holding a stale list can reload it. At most one ward chunk is kept: a question naming a place is otherwise
  * answered with wards only (the ward is resolved by lookup).
+ * opts.itemLaws (Map item id -> cited law slugs): a knowledge item ('hoi-dap') is dropped when any law it cites is not in force on `today`.
+ * An item or a cited law the maps do not know is dropped too and reported to onUnknown, like an unknown article law.
  */
-export async function retrieve(svc, query, k, gw, laws, today = todayVN(), onUnknown = () => {}) {
+export async function retrieve(svc, query, k, gw, laws, today = todayVN(), onUnknown = () => {}, opts = {}) {
   if (!(laws instanceof Map)) throw new TypeError('retrieve needs the law list (a Map of slug to law) to leave out laws not in force')
   const [vector] = await embed([query])
   const rows = await gw(svc, '/data/rpc/match_chunks', { method: 'POST', body: { query_embedding: JSON.stringify(vector), k: 3 * k } })
   const unknown = new Set()
+  const { itemLaws } = opts
   const usable = rows.filter((c) => {
+    if (c.source_kind === 'hoi-dap' && itemLaws) {
+      const itemId = sourceIdOf(c.source_id)
+      const cited = itemLaws.get(itemId)
+      if (!cited) { unknown.add(itemId); return false }
+      return cited.every((slug) => {
+        const law = laws.get(slug)
+        if (!law) unknown.add(slug)
+        return law !== undefined && lawInForce(law, today)
+      })
+    }
     if (c.source_kind !== 'article') return true
     const slug = c.source_id.split('/')[0]
     const law = laws.get(slug)
@@ -137,16 +153,19 @@ export async function retrieve(svc, query, k, gw, laws, today = todayVN(), onUnk
 }
 
 async function loadSources(gw, svc) {
-  const [articles, services, areas, legacy] = await Promise.all([
+  const [articles, services, areas, legacy, items] = await Promise.all([
     gw(svc, '/data/law_articles?select=id,number,title,text,laws(number)'),
     gw(svc, '/data/services?select=code,jsonld&status=eq.xuat-ban'),
     gw(svc, '/data/areas?select=code,name'),
     gw(svc, '/data/legacy_areas?select=name,district,province,new_code&order=code'),
+    // Before 019 is applied the table is absent (404): no items, not a failed sync.
+    gw(svc, '/data/knowledge_items?select=id,title,answer,replaced_by').catch((e) => { if (e.status === 404) return []; throw e }),
   ])
   return chunkSources({
     articles: articles.map(({ laws, ...a }) => ({ ...a, law_number: laws.number })),
     services,
     areas: areas.map((a) => ({ ...a, legacy: legacy.filter((l) => l.new_code === a.code) })),
+    items,
   })
 }
 

@@ -20,10 +20,10 @@
 import { HttpError } from '../forms.js'
 import { instance } from '../instance.js'
 import { parseAsOf } from '../asOf.js'
-import { areaLd, legacyAreaLd, serviceLd, articleLd, graphLd, provinceLd } from '../ld.js'
+import { areaLd, legacyAreaLd, serviceLd, articleLd, knowledgeLd, graphLd, provinceLd } from '../ld.js'
 
 // Linked data: /id/... answers JSON-LD to machines and the SPA page to browsers. Public, read-only.
-const ID_PARAM = { code: /^[0-9A-Za-z.-]{1,20}$/, lawSlug: /^[a-z0-9-]{1,80}$/, article: /^(dieu-\d{1,4}|phu-luc(-[a-z0-9]{1,10})?)$/ }
+const ID_PARAM = { code: /^[0-9A-Za-z.-]{1,20}$/, lawSlug: /^[a-z0-9-]{1,80}$/, article: /^(dieu-\d{1,4}|phu-luc(-[a-z0-9]{1,10})?)$/, item: /^KT-\d{4,6}$/ }
 const idLimit = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }
 const wantsLd = (req) => req.query.format === 'jsonld' || String(req.headers.accept ?? '').includes('application/ld+json')
 const sendLd = (reply, node) => reply.type('application/ld+json').send(JSON.stringify(node))
@@ -54,6 +54,10 @@ export default async function idRoutes(app, { gw, bffToken }) {
       const [law] = found ? await optionalRows(`laws?slug=eq.${lawSlug}`) : []
       return law && articleLd(found, law, asOf)
     },
+    '/id/hoi-dap/:item': async ({ item }) => {
+      const [found] = await optionalRows(`knowledge_items?id=eq.${item}`)
+      return found && knowledgeLd(found)
+    },
   }
 
   for (const [path, load] of Object.entries(ID_LOADERS)) {
@@ -67,9 +71,9 @@ export default async function idRoutes(app, { gw, bffToken }) {
   }
 
   app.get('/id/graph.jsonld', idLimit, async (_req, reply) => {
-    const [areas, legacy, services, articles, laws] = await Promise.all([
-      rows('areas'), rows('legacy_areas'), optionalRows('services?status=eq.xuat-ban'), optionalRows('law_articles'), optionalRows('laws'),
+    const [areas, legacy, services, articles, laws, items] = await Promise.all([
+      rows('areas'), rows('legacy_areas'), optionalRows('services?status=eq.xuat-ban'), optionalRows('law_articles'), optionalRows('laws'), optionalRows('knowledge_items'),
     ])
-    return sendLd(reply, graphLd({ areas, legacy, services, articles, laws }))
+    return sendLd(reply, graphLd({ areas, legacy, services, articles, laws, items }))
   })
 }
