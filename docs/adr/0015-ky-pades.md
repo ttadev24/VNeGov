@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0015: Ký giấy kết quả bằng PAdES hai chữ ký, tự dựng CMS bằng pkijs
 
-Trạng thái: chấp nhận
+Trạng thái: Đã thay bởi [ADR 0025](0025-luong-moi.md). Lý do: VNeGov không cấp giấy kết quả nữa (phiếu chuẩn bị không phải hồ sơ nộp), nên ký PAdES, cấp, thu hồi và trang kiểm chứng bị bỏ.
 
 ## Bối cảnh
 

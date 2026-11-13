@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0011: Chạy trên ARM64 (GX10), chọn mô hình và số lượt gọi LLM đồng thời
 
-Trạng thái: chấp nhận. Thay phần chọn mô hình của ADR 0006. Phần chạy trên máy GX10 **chưa được kiểm chứng**: xem mục "Danh sách kiểm tra trên GX10".
+Trạng thái: chấp nhận. Thay phần chọn mô hình của ADR 0006. Phần chạy trên máy GX10 **chưa được kiểm chứng**: xem mục "Danh sách kiểm tra trên GX10". Hàng `nginx` của `compose.ngoai.yml` ở mục 1 không còn: compose đó bị bỏ ở [ADR 0025](0025-luong-moi.md).
 
 ## Bối cảnh
 

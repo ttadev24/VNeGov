@@ -42,7 +42,7 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 | PostgREST | 12.2.3 | MIT | REST API generated from the database schema | https://github.com/PostgREST/postgrest |
 | Flowable REST | 7.1.0 | Apache-2.0 | BPMN workflow engine | https://github.com/flowable/flowable-engine |
 | SeaweedFS | 3.80 | Apache-2.0 | S3-compatible file storage | https://github.com/seaweedfs/seaweedfs |
-| OpenBao | 2.7.2 | MPL-2.0 | Key vault: signing keys, certificate authority, secrets | https://github.com/openbao/openbao |
+| OpenBao | 2.7.2 | MPL-2.0 | Key vault for the application's secrets (`kv/app`), self-unsealing; no signing keys or certificate authority since ADR 0025 | https://github.com/openbao/openbao |
 | curl | 8.11.1 | curl | Copies Keycloak's public keys for PostgREST at start | https://github.com/curl/curl |
 
 ## AI runtime and models (Tier 2)
@@ -109,9 +109,9 @@ Reads lines of text with boxes from images and PDFs. Python packages are pinned 
 | @fastify/rate-limit | 10.3.0 | MIT | Per-IP rate limit of public routes | https://github.com/fastify/fastify-rate-limit |
 | @fastify/websocket | 11.3.7 | MIT | WebSocket route for live speech, `/public/transcribe/live`; brings ws 8.22.1 (MIT) | https://github.com/fastify/fastify-websocket |
 | jose | 6.2.13 | MIT | Verifies Keycloak tokens (JWT) | https://github.com/panva/jose |
-| pdf-lib | 1.17.1 | MIT | Builds the certificate PDF | https://github.com/Hopding/pdf-lib |
+| pdf-lib | 1.17.1 | MIT | Builds the pre-filled declaration (tờ khai) PDF and the blank form of each procedure | https://github.com/Hopding/pdf-lib |
 | @pdf-lib/fontkit | 1.1.1 | MIT | Embeds Vietnamese fonts in the PDF | https://github.com/Hopding/fontkit |
-| qrcode | 1.5.4 | MIT | QR code on the certificate | https://github.com/soldair/node-qrcode |
+| qrcode | 1.5.4 | MIT | QR code on the preparation checklist (`PCB-…`) that opens it again | https://github.com/soldair/node-qrcode |
 
 ## Web client (compiled into the browser bundle)
 
@@ -121,7 +121,7 @@ Reads lines of text with boxes from images and PDFs. Python packages are pinned 
 | React | 19.3.1 | MIT | User interface library | https://github.com/facebook/react |
 | React DOM | 19.3.1 | MIT | React renderer for browsers | https://github.com/facebook/react |
 | keycloak-js | 26.2.4 | Apache-2.0 | Browser login with Keycloak (PKCE) | https://github.com/keycloak/keycloak-js |
-| SortableJS | 1.15.7 | MIT | Drag-and-drop lists in the procedure designer | https://github.com/SortableJS/Sortable |
+| SortableJS | 1.15.7 | MIT | Drag-and-drop ordering of the procedure steps in the workshop | https://github.com/SortableJS/Sortable |
 | Radix UI (`radix-ui`) | 1.8.1 | MIT | Accessible primitives for dialogs, popovers, menus and tabs, unstyled ([ADR 0020](docs/adr/0020-giao-dien-moi.md)); pulls in `@radix-ui/*`, `@floating-ui/*`, `react-remove-scroll` and others, all MIT, and `tslib` (0BSD) | https://github.com/radix-ui/primitives |
 | Phosphor Icons (`@phosphor-icons/react`) | 2.1.10 | MIT | The icon set of the web client | https://github.com/phosphor-icons/react |
 
@@ -163,14 +163,14 @@ Runs in a worker of the application server to read uploaded PDF and Word procedu
 | Name | Version | License | Description | Url |
 |---|---|---|---|---|
 | Playwright Test (`@playwright/test`) | 1.58.2 | Apache-2.0 | Browser end-to-end test runner of `e2e/` (`scripts/e2e-mcp.sh`); locked by `e2e/package-lock.json` with `playwright` and `playwright-core` 1.58.2 (Apache-2.0) and the optional `fsevents` 2.3.2 (MIT, macOS only) | https://github.com/microsoft/playwright |
-| Chromium headless shell | revision 1208 (Google Chrome for Testing 145.0.7632.6) | Source: BSD-3-Clause (Chromium); binary: Google's terms (to be confirmed by a human) | Downloaded by `npx playwright install --only-shell chromium` at test time only, for `e2e/`; not in this repository or any image. The binary is a Google Chrome for Testing build: its `ABOUT` file reads «Google Chrome», «Copyright 2026 Google LLC. All rights reserved.» and «See the Terms of Service at chrome://terms», and its `LICENSE.headless_shell` holds the Chromium BSD-3-Clause license and those of Chromium's third-party components. Whether the binary's terms are open source has not been checked | https://www.chromium.org/ |
+| Chromium headless shell | revision 1208 (Google Chrome for Testing 145.0.7632.6) | Source: BSD-3-Clause (Chromium); binary: Google's terms (to be confirmed by a human) | Downloaded by `npx playwright install --only-shell chromium` at test time only, for `e2e/` and for rendering the sample papers (`scripts/build-sample-papers.mjs`); not in this repository or any image. The binary is a Google Chrome for Testing build: its `ABOUT` file reads «Google Chrome», «Copyright 2026 Google LLC. All rights reserved.» and «See the Terms of Service at chrome://terms», and its `LICENSE.headless_shell` holds the Chromium BSD-3-Clause license and those of Chromium's third-party components. Whether the binary's terms are open source has not been checked | https://www.chromium.org/ |
 | ESLint | 10.14.0 | MIT | Enforces the `web/` ↔ `server/` import boundary with `no-restricted-imports` (`app/eslint.config.js`, `npm run lint`) | https://github.com/eslint/eslint |
 
 ## Fonts
 
 | Name | Version | License | Description | Url |
 |---|---|---|---|---|
-| Noto Serif | commit `31c6198` | OFL-1.1 | Certificate PDF font, downloaded and checked by sha256 in `app/Dockerfile`; also the text font of the sample documents below (subset embedded in each PDF by `scripts/build-reader-pdfs.mjs`) | https://github.com/notofonts/latin-greek-cyrillic |
+| Noto Serif | commit `31c6198` | OFL-1.1 | Declaration (tờ khai) PDF font, downloaded and checked by sha256 in `app/Dockerfile`; also the text font of the sample documents below (subset embedded in each PDF by `scripts/build-reader-pdfs.mjs`) | https://github.com/notofonts/latin-greek-cyrillic |
 | Be Vietnam Pro (`@fontsource/be-vietnam-pro`) | 5.3.0 | OFL-1.1 | Text and heading font of the web client | https://github.com/fontsource/font-files |
 | JetBrains Mono (`@fontsource/jetbrains-mono`) | 5.3.0 | OFL-1.1 | Code font of the web client: procedure codes, case numbers, sha256 | https://github.com/fontsource/font-files |
 
@@ -179,6 +179,8 @@ Runs in a worker of the application server to read uploaded PDF and Word procedu
 | Name | Version | License | Description | Url |
 |---|---|---|---|---|
 | Sample procedure and form documents | generated 2026-11-09 | Apache-2.0 (project files) | `app/eval/docs/*.pdf`, `*.docx`, `*.png` (accuracy measurement and edge cases) and `app/web/public/mau/*.pdf` (downloadable samples in the reader), generated by `scripts/build-reader-pdfs.mjs`, `scripts/build-reader-edge.mjs` and `scripts/build_reader_docx.py` from invented procedures: no third-party content. PDF text is set in Noto Serif (OFL-1.1, see Fonts). The builders are build-time tools, not shipped: the two `.mjs` scripts use pdf-lib and @pdf-lib/fontkit (listed above), `build_reader_docx.py` uses only the Python standard library. Declared in `REUSE.toml` | https://github.com/ttadev24/VNeGov |
+| Sample identity and civil-status papers | generated 2026-11-13 | Apache-2.0 (project files) | `app/data/sample-papers/*.png`, `*.pdf` and `expected.json`: eight kinds of paper (ID card, divorce decision, death certificate, birth certificate, marriage certificate, residence confirmation, earlier marital-status confirmation, authorization), each flat and "photographed" (tilted, blurred, uneven light), plus one scanned two-page PDF. Generated by `scripts/build-sample-papers.mjs` from HTML rendered in the Playwright Chromium above; invented names and numbers, a diagonal "MẪU" mark, no security features, no emblem, no real person's paper. The HTML names DejaVu Serif, so the images carry rendered DejaVu glyphs; the font is not shipped and its license was not re-read here, to be confirmed by a human. Used by `scripts/eval-ocr.sh` and the tests; declared in `REUSE.toml` | https://github.com/ttadev24/VNeGov |
+| Rules, paper kinds and declaration layout | written 2026-11 | Apache-2.0 (project files) | `app/data/rules/1.004873.json` (circumstance facts and "if, then" rules, each citing an article of `app/data/laws/` with a quote that a test checks is verbatim), `app/data/doc-types.json` (paper kinds and the fields to read) and `app/data/forms/1.004873.json` (draft layout of the 1.004873 declaration: national header and the rows of `x:fields`, marked `draft` because the official form could not be compared). Written by the team; no third-party content | https://github.com/ttadev24/VNeGov |
 | vietnamadminunits | commit `7fac8c4` | MIT | Old → new ward mapping (`app/data/areas-*.csv`); license text in `LICENSES/MIT.txt` | https://github.com/tranngocminhhieu/vietnamadminunits |
 | Vietnamese legal documents | in force on 2026-11-04 | Not subject to copyright | Articles in `app/data/laws/`, copied verbatim from official sources (`sourceUrl` in each file); legal normative documents are not protected works under the Law on Intellectual Property, Article 15 | https://vanban.chinhphu.vn |
 | National Public Service Portal procedures | read on 2026-11-04 | Public information | The four procedures in `app/data/services/` (`dcterms:source` in each file) | https://dichvucong.gov.vn |
@@ -189,6 +191,6 @@ Runs in a worker of the application server to read uploaded PDF and Word procedu
 
 ## Transitive npm packages
 
-`app/package-lock.json` locks 160 runtime packages and 210 build-time packages, each with its `license` field. All of them are under licenses compatible with Apache-2.0: MIT, ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0 and OFL-1.1 (fonts).
+`app/package-lock.json` locks 153 runtime packages and 210 build-time packages, each with its `license` field. The runtime packages are under MIT, ISC, BSD-2-Clause, BSD-3-Clause, BSD (`duck`, whose LICENSE text is BSD-2-Clause), BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0, and `jszip`, which offers "MIT OR GPL-3.0-or-later" and is used under MIT. The build-time packages add OFL-1.1 (fonts), CC-BY-4.0 (`caniuse-lite`) and the optional LGPL-3.0-or-later `@img/sharp-libvips-*` named above; none of them is shipped in the application image. All are compatible with Apache-2.0.
 
 ... see copyright information at the header of each source file, and `REUSE.toml` for files that cannot carry a header.
