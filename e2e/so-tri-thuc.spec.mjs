@@ -25,9 +25,10 @@ import { approvedItem, authFile } from './lib/stack.mjs'
 // The item is made through the API first (no LLM), so this file does not depend on so-vong-tra-loi.spec.mjs having run.
 const stamp = Date.now().toString(36)
 const ITEM = {
-  question: 'Đăng ký xe máy mới mua cần những giấy tờ gì?',
-  title: `Đăng ký xe máy mới mua (kiểm thử ${stamp})`,
-  text: 'Đăng ký xe không thuộc các thủ tục do phường, xã giải quyết, nên hệ thống này chưa hướng dẫn được. Xin liên hệ cơ quan công an nơi đăng ký xe.',
+  // In no case of app/eval/assistant-cases.json, scripts/e2e.sh or scripts/seed-demo.py, and stamped per run.
+  question: `Xin phép bắn pháo hoa trong tiệc cưới cần làm gì? (đợt thử ${stamp})`,
+  title: `Xin phép bắn pháo hoa trong tiệc cưới (kiểm thử ${stamp})`,
+  text: 'Việc xin phép bắn pháo hoa không thuộc các thủ tục do phường, xã giải quyết trong hệ thống này. Xin liên hệ cơ quan công an nơi tổ chức.',
   citations: [{ id: 'service:1.001193' }],
 }
 const ADDED = ' Khi đi, mang theo giấy tờ tùy thân.'

@@ -23,13 +23,16 @@ import { authFile, sendQuestion, staffApi } from './lib/stack.mjs'
 
 // Design 2026-11-13-luong-moi, section 7: a citizen's question without basis goes round the Sở (Chuyên viên drafts, Lãnh đạo
 // returns it once, then approves), comes back to the citizen, and the next citizen gets the answer from the knowledge store.
-// The passport question is out of scope for every procedure (app/eval/assistant-cases.json, o02).
-const QUESTION = 'Làm hộ chiếu phổ thông lần đầu mất bao lâu?'
-const TITLE = 'Thời gian làm hộ chiếu phổ thông lần đầu'
+// The driving-licence question is out of scope for every procedure. It is in no case of app/eval/assistant-cases.json,
+// scripts/e2e.sh or scripts/seed-demo.py, and carries the run's stamp, so the item each run approves answers only that run's
+// question and never an evaluation case.
+const stamp = Date.now().toString(36)
+const QUESTION = `Xin cấp giấy phép lái xe hạng B lần đầu cần hồ sơ gì? (đợt thử ${stamp})`
+const TITLE = `Hồ sơ cấp giấy phép lái xe hạng B lần đầu (kiểm thử ${stamp})`
 const REASON = 'Cần nói rõ người dân liên hệ cơ quan nào.'
-const ADDED = ' Người dân liên hệ cơ quan quản lý xuất nhập cảnh để được hướng dẫn.'
+const ADDED = ' Người dân liên hệ Sở Xây dựng hoặc cơ sở đào tạo lái xe để được hướng dẫn.'
 // What the Chuyên viên writes when the model found no source: no figure, citing a published procedure and an article in force.
-const BY_HAND = 'Hộ chiếu phổ thông không thuộc các thủ tục do phường, xã giải quyết, nên hệ thống này chưa hướng dẫn được. Xin liên hệ cơ quan quản lý xuất nhập cảnh.'
+const BY_HAND = 'Cấp giấy phép lái xe không thuộc các thủ tục do phường, xã giải quyết, nên hệ thống này chưa hướng dẫn được. Xin liên hệ cơ quan cấp giấy phép lái xe.'
 const BY_HAND_SERVICE = { code: '1.001193', label: 'Thủ tục Đăng ký khai sinh' }
 const BY_HAND_ARTICLE = { query: '123/2015', label: /Điều 22/ }
 const PASSED = ['Trích dẫn hợp lệ', 'Con số khớp nguồn', 'Căn cứ còn hiệu lực']
@@ -69,8 +72,6 @@ test('a question goes round the Sở with four eyes and the next citizen is answ
   const cv = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
   const ld = await (await browser.newContext({ storageState: authFile('ld') })).newPage()
   let code, id, knowledgeId
-  // On a store that already answers this question (an earlier run, or scripts/e2e.sh), the re-ask may cite the older item.
-  const earlier = (await staffApi('ld', '/knowledge')).some((k) => k.status === 'dang-dung' && /hộ chiếu/i.test(k.title))
 
   await test.step('the citizen asks, has no sure answer, and sends the question to the Sở', async () => {
     await citizen.goto('/hoi-dap')
@@ -189,7 +190,7 @@ test('a question goes round the Sở with four eyes and the next citizen is answ
     const cited = await citizen.getByRole('link', { name: 'theo trả lời của Sở Tư pháp' }).evaluateAll((as) => as.map((a) => a.getAttribute('href')))
     test.info().annotations.push({ type: 'knowledge', description: `approved ${knowledgeId}; the second answer cites ${cited.join(', ')}` })
     expect(cited.every((h) => /^\/id\/hoi-dap\/KT-\d+$/.test(h))).toBe(true)
-    if (!earlier) expect(cited, 'the item just approved is the one cited').toContain(`/id/hoi-dap/${knowledgeId}`)
+    expect(cited, 'the item just approved is the one cited').toContain(`/id/hoi-dap/${knowledgeId}`)
   })
 })
 
