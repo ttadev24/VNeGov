@@ -35,16 +35,25 @@ const inList = (ids) => encodeURIComponent(`(${ids.map((id) => `"${id}"`).join('
 // nationalOnly: procedures the national source publishes that no province instance seeds; seed() never reads them.
 export const readData = () => ({
   laws: readJson('laws', '.json'), services: readJson('services', '.jsonld'), nationalOnly: readJson('national/services', '.jsonld'),
+  rules: readJson('rules', '.json'), docTypes: JSON.parse(readFileSync(join(DATA, 'doc-types.json'), 'utf8')),
 })
 
+/** A procedure version cannot take effect before the laws it cites, so it starts on the latest of their effective days. */
+export function versionStart(service, laws) {
+  const slugs = new Set((service.legislation ?? []).map((id) => id.split('/')[0]))
+  const days = laws.filter((l) => slugs.has(l.slug)).map((l) => l.effectiveFrom).sort()
+  return days.at(-1) ?? null
+}
+
 /**
- * Upserts laws and articles, publishes the services (deploying their processes), then refreshes the RAG chunks.
- * A service a designer has edited (updated_by not 'seed') is left alone.
+ * Upserts laws and articles, publishes the services (deploying their processes), records the seeded rules and one
+ * version per published service, then refreshes the RAG chunks.
+ * A service a designer has edited (updated_by not 'seed') is left alone, and so are rules someone else wrote.
  */
 export async function seed({
   gw, svc, readData: read = readData, sync = syncChunks, publish = publishService, seedServices = process.env.SEED_SERVICES !== 'false',
 }) {
-  const { laws, services } = read()
+  const { laws, services, rules = [] } = read()
   const lawRows = laws.map((l) => ({
     slug: l.slug, number: l.number, title: l.title, issuer: l.issuer,
     effective_from: l.effectiveFrom, effective_to: l.effectiveTo ?? null, checked_at: l.checkedAt, source_url: l.sourceUrl,
@@ -62,10 +71,21 @@ export async function seed({
     await gw(svc, `/data/law_articles?id=in.${inList(stale)}`, { method: 'DELETE' })
   }
 
-  const edited = new Set((await gw(svc, '/data/services?select=code,updated_by'))
-    .filter((r) => r.updated_by !== SEED).map((r) => r.code))
+  const existing = await gw(svc, '/data/services?select=code,updated_by')
+  const edited = new Set(existing.filter((r) => r.updated_by !== SEED).map((r) => r.code))
   const fresh = seedServices ? services.filter((s) => !edited.has(s.identifier)) : []
   // Chunks are refreshed once below, not after each service.
   for (const s of fresh) await publish(svc, s, SEED, { gw, sync: async () => ({}) })
+
+  // Both tables reference api.services, so only a procedure that exists there gets a row.
+  const known = new Set([...existing.map((r) => r.code), ...fresh.map((s) => s.identifier)])
+  const written = new Set((await gw(svc, '/data/service_rules?select=service_code,updated_by'))
+    .filter((r) => r.updated_by !== SEED).map((r) => r.service_code))
+  const ruleRows = rules.filter((r) => known.has(r.service) && !written.has(r.service))
+    .map((r) => ({ service_code: r.service, body: r, updated_by: SEED }))
+  if (ruleRows.length) await gw(svc, '/data/service_rules', { ...upsert, body: ruleRows })
+  const versionRows = fresh.map((s) => ({ code: s.identifier, effective_from: versionStart(s, laws), jsonld: s }))
+    .filter((r) => r.effective_from)
+  if (versionRows.length) await gw(svc, '/data/service_versions', { ...upsert, body: versionRows })
   return { laws: lawRows.length, articles: articleRows.length, services: fresh.length, ...(await sync({ gw, svc })) }
 }
