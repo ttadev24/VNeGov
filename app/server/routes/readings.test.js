@@ -302,9 +302,9 @@ test('requests that cannot be read are refused with an HTTP status before the st
   }
 })
 
-test('the citizen upload route does not take Word files', async (t) => {
+test('the citizen paper-reading route does not take Word files', async (t) => {
   const { app } = await setup(t)
-  const res = await app.inject({ method: 'POST', url: '/api/files', headers: { authorization: 'Bearer dan', 'content-type': DOCX }, payload: QT5 })
+  const res = await app.inject({ method: 'POST', url: '/public/papers/read?thuTuc=2.000528', headers: { 'content-type': DOCX }, payload: QT5 })
   assert.equal(res.statusCode, 415)
 })
 
