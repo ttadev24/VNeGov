@@ -20,9 +20,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readData, seed, articleId } from './seed.js'
-import { guardErrors, hoursOf } from './layers.js'
+import { hoursOf, validateService } from './designer.js'
 import { loadWorkCalendar } from './workHours.js'
-import { validateService } from './designer.js'
 
 const data = readData()
 const articles = new Map(data.laws.flatMap((l) => l.articles.map((a) => [articleId(l.slug, a), a])))
@@ -62,11 +61,22 @@ test('every service has ≥1 required document and a sourceUrl', () => {
   }
 })
 
-test('the five-step sample passes the publish guards, with its branch at the second clerk step', () => {
+test('no service keeps the flow, branch or certificate keys the workshop dropped', () => {
+  for (const s of data.services) {
+    const dropped = Object.keys(s).filter((key) => /^x:(flow|xac|issues)/.test(key))
+    assert.deepEqual(dropped, [], s.identifier)
+  }
+})
+
+test('the marriage-status sample shows its four steps, the third noting that verification time is not counted', () => {
   const s = data.services.find((x) => x.identifier === '1.004873')
-  assert.deepEqual(guardErrors({ service: s, excerpts: [], articles: [] }), [])
-  assert.deepEqual(s['x:flow'].map((step) => step.ma), ['nhan-ho-so', 'kiem-tra', 'tham-dinh', 'trinh-ky', 'ky'])
-  assert.equal(s['x:xacMinh'].buoc, s['x:flow'].filter((step) => step.vai === 'cong-chuc')[1].ma)
+  assert.deepEqual(s['x:steps'], [
+    { title: 'Nộp tờ khai và giấy tờ' },
+    { title: 'Công chức tư pháp - hộ tịch kiểm tra, xác minh' },
+    { title: 'Xác minh nếu cần', note: 'thời gian xác minh không tính vào thời hạn' },
+    { title: 'Nhận Giấy xác nhận tình trạng hôn nhân' },
+  ])
+  assert.equal(s['x:certificateValidityMonths'], 6)
 })
 
 // Amounts and deadlines as a procedure's text states them: 8.000, 24 giờ, 03 ngày làm việc, 6 tháng.

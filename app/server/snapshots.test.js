@@ -23,7 +23,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { THU_TUC_KEYS } from './layers.js'
+import { THU_TUC_KEYS } from './designer.js'
 import { readSnapshots } from './snapshots.js'
 import { readData, articleId } from './seed.js'
 

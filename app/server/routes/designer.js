@@ -18,29 +18,16 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { HttpError, refuse } from '../forms.js'
-import { designerAny, designerOnly, publish, CODE, JURISDICTIONS } from '../designer.js'
+import { designerAny, designerOnly, publish, CODE, JURISDICTIONS, THU_TUC_KEYS, citationStatus } from '../designer.js'
 import { lawInForce } from '../lawTime.js'
 import { parseAsOf } from '../asOf.js'
-import { THU_TUC_KEYS, citationStatus, defaultFlow, hoursOf, flowErrors, flowRules } from '../layers.js'
 
 const enc = encodeURIComponent
-
-const FLOW_CHECK_MAX_STEPS = 50
-const FLOW_CHECK_MAX_TEXT = 200
-const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
-const tooLong = (record) => isRecord(record) && Object.values(record).some((v) => typeof v === 'string' && v.length > FLOW_CHECK_MAX_TEXT)
 
 const SNAPSHOT_KEYS = ['@type', 'identifier', 'name', ...THU_TUC_KEYS]
 
 export default async function designerRoutes(app, { gw, bffToken, sync, snapshots, now = () => new Date() }) {
-  // The page cannot import server code, so the flow and the deadline in hours come with each row.
-  app.get('/api/designer/services', designerAny, async () => {
-    const rows = await gw(await bffToken(), '/data/services?select=code,name,status,process_key,updated_by,updated_at,jsonld,draft&order=code')
-    return rows.map((r) => {
-      const s = r.draft ?? r.jsonld
-      return { ...r, flow: s?.['x:flow'] ?? defaultFlow(s?.processingTime), deadlineHours: hoursOf(s?.processingTime) }
-    })
-  })
+  app.get('/api/designer/services', designerAny, async () => gw(await bffToken(), '/data/services?select=code,name,status,updated_by,updated_at,jsonld,draft&order=code'))
 
   // Legislation picker: articles in force on ?asOf= (today without it) whose law number, article or title contain every word of q (all of them without q).
   // A law that takes effect later is not offered: a service may not cite it yet.
@@ -110,38 +97,6 @@ export default async function designerRoutes(app, { gw, bffToken, sync, snapshot
     const svc = await bffToken()
     const [row] = CODE.test(req.params.code) ? await gw(svc, `/data/services?code=eq.${enc(req.params.code)}&select=jsonld,draft`) : []
     if (!row) throw new HttpError(404, 'Không tìm thấy thủ tục')
-    const service = row.draft ?? row.jsonld
-    // The publish guard on the flow, the same rules flow-check shows the designer before this point.
-    const errors = flowErrors(service['x:flow'] ?? defaultFlow(service.processingTime), service.processingTime, service['x:xacMinh'], service['x:verificationTime'])
-    if (errors.length) throw refuse(errors)
-    const published = await publish(svc, service, req.user.username, { gw, sync: async () => ({}) })
-    // The citizen flow needs only the service row and the deployment, so embeddings never delay the publish.
-    Promise.resolve().then(() => sync({ gw, svc })).catch((err) => req.log.error({ err }, 'chunk sync after publish failed'))
-    return published
-  })
-
-  // Stateless: validates only what the page sends, so the checklist agrees with what publishing will enforce.
-  app.post('/api/designer/flow-check', {
-    ...designerAny,
-    bodyLimit: 32768,
-    config: { rateLimit: { max: 120, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
-  }, async (req) => {
-    if (!isRecord(req.body)) throw refuse(['Thân yêu cầu phải là một đối tượng'], 'Yêu cầu không hợp lệ')
-    const { flow, processingTime, xacMinh, verificationTime } = req.body
-    if (Array.isArray(flow) && flow.length > FLOW_CHECK_MAX_STEPS) throw refuse([`Luồng có tối đa ${FLOW_CHECK_MAX_STEPS} bước`], 'Yêu cầu không hợp lệ')
-    const longText = (v) => typeof v === 'string' && v.length > FLOW_CHECK_MAX_TEXT
-    if (longText(processingTime) || longText(verificationTime) || (Array.isArray(flow) && flow.some(tooLong)) || tooLong(xacMinh)) {
-      throw refuse([`Mỗi chuỗi tối đa ${FLOW_CHECK_MAX_TEXT} ký tự`], 'Yêu cầu không hợp lệ')
-    }
-    const steps = Array.isArray(flow) ? flow : []
-    const totalHours = steps.reduce((n, s) => n + (isRecord(s) && Number.isFinite(s.so_gio) ? s.so_gio : 0), 0)
-    return {
-      errors: flowErrors(flow, processingTime, xacMinh, verificationTime),
-      rules: flowRules(flow, processingTime, xacMinh, verificationTime),
-      totalHours,
-      limitHours: hoursOf(processingTime),
-      branchHours: isRecord(xacMinh) && Number.isFinite(xacMinh.so_gio) ? xacMinh.so_gio : null,
-      branchLimitHours: hoursOf(verificationTime),
-    }
+    return publish(svc, row.draft ?? row.jsonld, req.user.username, { gw, sync })
   })
 }

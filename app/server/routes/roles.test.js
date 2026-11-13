@@ -31,7 +31,6 @@ const READ_ROUTES = [
   'GET /api/designer/services',
   'GET /api/designer/articles',
   'GET /api/designer/lookup/:code',
-  'POST /api/designer/flow-check',
   'GET /api/designer/services/:code/readings',
   'GET /api/mcp/status',
   'GET /api/mcp/access',

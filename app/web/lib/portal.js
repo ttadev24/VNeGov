@@ -17,12 +17,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { listOf } from './wardMap.js'
-
 // What the portal at / shows, derived only from public answers (D14, D38). Every function is pure: the page fetches,
 // these decide. A value the page could not read arrives as null and leaves its line or figure out, never a 0.
 
 const isText = (v) => typeof v === 'string' && v !== ''
+
+/** The wards of /public/areas, or none when the answer is not a list. */
+export const listOf = (areas) => (Array.isArray(areas) ? areas.filter((a) => a !== null && typeof a === 'object') : [])
 
 /** The middle line of the hero title: the wards /public/areas lists, or every ward when it could not be read (S5). */
 export function heroWardLine(areas) {

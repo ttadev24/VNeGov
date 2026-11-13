@@ -25,7 +25,7 @@ test('the hero names the number of wards it read, and every ward when it read no
   assert.equal(heroWardLine(Array(168).fill({})), '168 xã, phường')
   assert.equal(heroWardLine(null), 'Mọi xã, phường')
   assert.equal(heroWardLine([]), 'Mọi xã, phường')
-  // The same count as the map: entries that are not wards are not counted.
+  // Entries that are not wards are not counted.
   assert.equal(heroWardLine([{}, null, 'x']), '1 xã, phường')
 })
 

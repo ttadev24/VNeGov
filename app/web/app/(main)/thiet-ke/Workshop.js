@@ -26,8 +26,6 @@ const COLUMNS = [
   { part: 'build', id: 'thu-tuc', label: 'Thủ tục', title: 'Thủ tục' },
   { part: 'preview', id: 'xem-truoc', label: 'Xem trước', title: 'Người dân sẽ thấy' },
 ]
-// The trial run's tab exists only while the run is open.
-const TRY_TAB = { id: 'chay-thu', label: 'Chạy thử' }
 
 const WIDE = '(min-width: 1024px)'
 function watchWide(change) {
@@ -45,16 +43,12 @@ export function useWide() {
  * The three columns stay mounted while a document is read and while another tab is shown: they are only hidden, so the
  * lists keep their drag and drop, the half-typed options box and the open history, and the reader's opener is still
  * there to take focus back. A new procedure starts from its raw material, an existing one from the procedure itself.
- * The trial run takes the place of the columns from 1024px and is a fourth tab below it; it is mounted in one place
- * only, so crossing 1024px keeps the run.
  */
-export function Workshop({ isNew, reading, reader, reveal, marked, ingredients, build, preview, footer, trying, tryRun }) {
+export function Workshop({ isNew, reading, reader, reveal, marked, ingredients, build, preview, footer }) {
   const parts = { ingredients, build, preview }
   const wide = useWide()
-  const tabs = trying ? [...COLUMNS, TRY_TAB] : COLUMNS
-  const tabIds = tabs.map((c) => c.id)
+  const tabIds = COLUMNS.map((c) => c.id)
   const [picked, setTab] = useState(() => (isNew ? 'nguyen-lieu' : 'thu-tuc'))
-  // Worked out rather than reset by an effect, so closing the run never fights a tab another change has just picked.
   const tab = shownTab(tabIds, picked)
   // The readers open from the Nguyên liệu column, so closing one on a phone must find its opener shown.
   useEffect(() => { if (reading) setTab('nguyen-lieu') }, [reading])
@@ -89,7 +83,7 @@ export function Workshop({ isNew, reading, reader, reveal, marked, ingredients, 
     <>
       {!wide && (
         <div className="workshop-tabs" role="tablist" aria-label="Các phần của thủ tục" hidden={reading !== null} onKeyDown={move}>
-          {tabs.map(({ id, label }) => (
+          {COLUMNS.map(({ id, label }) => (
             <button key={id} id={`ws-tab-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls={`ws-panel-${id}`}
               tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>
               {label}
@@ -99,21 +93,15 @@ export function Workshop({ isNew, reading, reader, reveal, marked, ingredients, 
           ))}
         </div>
       )}
-      <div className="workshop" data-reading={reading ?? undefined} data-trying={trying || undefined}>
+      <div className="workshop" data-reading={reading ?? undefined}>
         {COLUMNS.map(({ part, id, title }) => (
           <section key={id} id={`ws-panel-${id}`} className="workshop-col" {...(wide ? { 'aria-labelledby': `ws-${id}` } : { role: 'tabpanel', 'aria-labelledby': `ws-tab-${id}` })}
-            hidden={reading !== null || (wide && trying) || (!wide && tab !== id)}>
+            hidden={reading !== null || (!wide && tab !== id)}>
             <h3 id={`ws-${id}`}>{title}</h3>
             {parts[part]}
           </section>
         ))}
         {reading !== null && <div className="workshop-reader">{reader}</div>}
-        {trying && (
-          <section id="ws-panel-chay-thu" className="workshop-try" {...(wide ? { 'aria-labelledby': 'h-try' } : { role: 'tabpanel', 'aria-labelledby': 'ws-tab-chay-thu' })}
-            hidden={!wide && tab !== 'chay-thu'}>
-            {tryRun}
-          </section>
-        )}
       </div>
       {footer}
     </>
@@ -129,13 +117,12 @@ function Slot({ title, state, children }) {
   )
 }
 
-// The code slot's title is the code field's own label, so "Mã thủ tục" is neither shown nor read twice. A null `flow`
-// or `form` (the Bộ role, who has no reading) drops the whole card rather than leave a heading over nothing.
-export function IngredientsColumn({ codeLabel, codeState, code, flow, form, documents }) {
+// The code slot's title is the code field's own label, so "Mã thủ tục" is neither shown nor read twice. A null `form`
+// (the Bộ role, who has no reading) drops the whole card rather than leave a heading over nothing.
+export function IngredientsColumn({ codeLabel, codeState, code, form, documents }) {
   return (
     <>
       <Slot title={codeLabel} state={codeState}>{code}</Slot>
-      {flow && <Slot title="Quy trình nội bộ">{flow}</Slot>}
       {form && <Slot title="Mẫu tờ khai">{form}</Slot>}
       {documents}
     </>
@@ -143,8 +130,8 @@ export function IngredientsColumn({ codeLabel, codeState, code, flow, form, docu
 }
 
 // The order DESIGN.md gives the Thủ tục column.
-export function BuildColumn({ warning, general, place, form, flow, legislation }) {
-  return <>{warning}{general}{place}{form}{flow}{legislation}</>
+export function BuildColumn({ warning, general, place, form, legislation }) {
+  return <>{warning}{general}{place}{form}{legislation}</>
 }
 
 /** The sentences of citationWarnings as a list: "!" and words in the warning colour, so the colour is not the only signal. */

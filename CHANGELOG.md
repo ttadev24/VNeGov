@@ -40,8 +40,13 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Trang `/cap-nhat-luat` (bảng tác động, bản nháp cập nhật luật, Bộ duyệt và phát hành lên Nguồn quốc gia) cùng bảng `api.law_updates`. Máy kiểm nguyên văn chuyển sang mô-đun riêng `quoteCheck.js` (thêm `quoteIn`); AI ghép điều luật vẫn dùng nó.
 - Phiên bản thủ tục theo ngày: «Xem như ngày» chỉ còn áp dụng cho luật; trả lời của trợ lý không còn kèm `serviceVersions`.
 - Mục «Liên thông» của «Hệ thống đang chạy» và trường `sources` của `/public/status`.
+- Nhân vật 3D ở Hỏi đáp: không còn `Character.js`, mô hình Rocketbox, ảnh chân dung và thư viện three.js.
+- Xưởng thủ tục: không còn trình sửa luồng, «Chạy thử», giấy mẫu có mã QR, bản đồ phường, kiểm luồng (`POST /api/designer/flow-check`) và kiểu đọc tài liệu «Quy trình»; Xưởng chỉ còn đọc tờ khai. Dữ liệu thủ tục không còn `x:flow`, `x:xacMinh`, `x:issuesCertificate`; trường `x:certificateValidityMonths` vẫn còn để ghi giá trị sử dụng của giấy. Lần đọc quy trình đã lưu từ trước không áp dụng được nữa (HTTP 410).
+- BPMN theo từng thủ tục: không còn `toBpmn`, thư mục `app/processes/` và `scripts/deploy-process.sh`; xuất bản không còn triển khai quy trình vào Flowable.
 
 ### Changed
+- Xuất bản thủ tục chỉ kiểm rồi lưu bản ghi (`status: xuat-ban`, `process_key` để trống), làm mới đoạn trích RAG và trả `{ code }`; phiếu kết quả chỉ ghi «Đã xuất bản <mã>».
+- Các bước người dân thấy của mỗi thủ tục lấy từ trường mới `x:steps` (`{ title, note? }`, 1 đến 10 bước, tiêu đề 1 đến 120 ký tự), viết sẵn trong bốn tệp dữ liệu; `holderName` và `holderBirthDate` là mã trường thường. Trong Xưởng chưa có ô sửa `x:steps`; bản nháp mới chưa xuất bản được cho tới khi có.
 - Trợ lý không còn chuyển câu hỏi cho cán bộ: khi không có căn cứ, nó trả `no-basis` với câu «Tôi chưa có căn cứ để trả lời câu này. Bạn có thể gửi câu hỏi cho cán bộ Sở để được trả lời.» (thay cho kiểu trả lời `referred`).
 - Trang `/` theo thiết kế **Sa bàn đỏ son** ([thiết kế](docs/design/2026-11-12-sa-ban-do-son-design.md), [mockup](docs/design/mockup/sa-ban-do-son.html)): tiêu đề «Sở ký một lần. N xã, phường cùng áp dụng.» với N đọc từ `/public/areas`; ô hỏi lớn gửi sang Hỏi đáp; bên phải là danh sách gọn «Thủ tục có sẵn» (chỉ tên, bấm vào là hỏi trợ lý thủ tục đó cần giấy tờ gì) và liên kết «Xem cả N thủ tục». Bỏ dải hành trình của gói mới nhất.
 - Bento ứng dụng thành **Mỗi vai một cửa**: Người dân, Cán bộ xã, phường, Sở và Bộ (ba gói mới nhất có con dấu), cùng một hàng Minh bạch và kỹ thuật; mọi ứng dụng và số liệu thật vẫn giữ.

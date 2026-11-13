@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BO_NO_FLOW, BO_ROLE, BO_WORKSHOP_BANNER, SO_ROLE, workshopAccess } from './roles.js'
+import { BO_ROLE, BO_WORKSHOP_BANNER, SO_ROLE, workshopAccess } from './roles.js'
 
 // Same cases as app/server/routes/roles.test.js: change both together.
 const ACCESS_CASES = [[['designer'], 'so'], [['designer-bo'], 'bo'], [['designer', 'designer-bo'], 'so'], [['citizen'], null], [[], null]]
@@ -37,7 +37,6 @@ test('the role names are the ones the server uses', () => {
   assert.equal(BO_ROLE, 'designer-bo')
 })
 
-test('the banners say what the Bộ role can and cannot do', () => {
-  assert.equal(BO_WORKSHOP_BANNER, 'Bạn xem Xưởng với vai Bộ: chỉ xem và chạy thử, không lưu hay xuất bản.')
-  assert.equal(BO_NO_FLOW, 'Thủ tục này chưa có luồng; người của Sở cần lưu nháp trước')
+test('the banner says what the Bộ role can and cannot do', () => {
+  assert.equal(BO_WORKSHOP_BANNER, 'Bạn xem Xưởng với vai Bộ: chỉ xem, không lưu hay xuất bản.')
 })

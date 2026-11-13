@@ -27,7 +27,7 @@ const storage = (init = {}) => {
 }
 const broken = { getItem() { throw new Error('blocked') }, setItem() { throw new Error('blocked') }, removeItem() { throw new Error('blocked') } }
 
-test('the flag is the key the 3D character reads, set to 1 or absent', () => {
+test('the flag is stored under one key, set to 1 or absent', () => {
   assert.equal(ELDERLY_KEY, 'vnegov.elderly')
   const s = storage()
   assert.equal(isElderly(s), false)

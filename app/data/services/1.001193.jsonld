@@ -12,6 +12,11 @@
   },
   "processingTime": "P1D",
   "x:processingTimeNote": "Giải quyết ngay sau khi nhận đủ giấy tờ (Luật Hộ tịch Điều 16 khoản 2); trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo (Luật Hộ tịch Điều 5 khoản 3).",
+  "x:steps": [
+    { "title": "Nộp tờ khai và giấy tờ" },
+    { "title": "Công chức tư pháp - hộ tịch kiểm tra hồ sơ", "note": "giải quyết ngay sau khi nhận đủ giấy tờ; nhận hồ sơ sau 15 giờ thì trả kết quả trong ngày làm việc tiếp theo" },
+    { "title": "Nhận kết quả đăng ký khai sinh" }
+  ],
   "documentsRequired": [
     {
       "name": "Tờ khai đăng ký khai sinh theo mẫu",
@@ -110,6 +115,5 @@
       "required": false
     }
   ],
-  "x:issuesCertificate": false,
   "dcterms:source": "https://vpcp.dichvucong.gov.vn/p/home/dvc-tthc-thu-tuc-hanh-chinh-chi-tiet.html?ma_thu_tuc=1774"
 }

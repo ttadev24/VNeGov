@@ -44,7 +44,7 @@ export default function AskFlow({ a }) {
       <Step title="Bạn muốn hỏi gì?" onBack={a.input ? () => a.setInput('') : hasReply ? () => setComposing(false) : undefined} onNext={submit} nextDisabled={a.busy || !a.input.trim()}>
         <div className="step-mic">
           <span className="contents" onClickCapture={a.onMicTap}>
-            <MicButton large disabled={a.busy} onStatus={a.setMicNote} onPhase={a.setMicPhase} onText={a.onMicText} />
+            <MicButton large disabled={a.busy} onStatus={a.setMicNote} onText={a.onMicText} />
           </span>
         </div>
         <div className="field">

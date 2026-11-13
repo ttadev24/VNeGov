@@ -19,8 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BO_NO_FLOW } from './roles.js'
-import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, certificatePreviewBody, citationWarnings, discardQuestion, draftCheckBody, fieldsAsForm, focusIsFree, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, lookupSummary, withCleanCode, withDefaultFlow, withoutLookupQuestion, publishRows, shownTab, tabAfter, wardsText } from './workshop.js'
+import { blank, citationWarnings, discardQuestion, draftDocuments, draftSummary, focusIsFree, isUntouched, fillFromLookup, linkedCode, listCard, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, lookupSummary, shownTab, tabAfter, withCleanCode, withOptional, withoutLookupQuestion, zeroFeeWarning } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -28,352 +27,6 @@ test('blank is a fresh draft each call', () => {
   assert.deepEqual(a['x:fields'], [])
   a['x:fields'].push({})
   assert.deepEqual(blank()['x:fields'], [])
-})
-
-test('each field type maps to its form type', () => {
-  const { form } = fieldsAsForm([
-    { id: 'ten', label: 'Họ tên', type: 'text', required: true },
-    { id: 'tuoi', label: 'Tuổi', type: 'number', required: false },
-    { id: 'ngay', label: 'Ngày', type: 'date', required: true },
-    { id: 'loai', label: 'Loại', type: 'choice', required: true, options: ['a', 'b'] },
-    { id: 'giay', label: 'Giấy', type: 'file', required: false },
-  ])
-  assert.deepEqual(form.map((f) => f.type), ['string', 'long', 'date', 'enum', 'string'])
-  assert.deepEqual(form.map((f) => f.required), [true, false, true, true, false])
-  assert.ok(form.every((f) => f.writable === true))
-  assert.deepEqual(form[0], { id: 'ten', name: 'Họ tên', type: 'string', required: true, writable: true })
-  assert.deepEqual(form[3].enumValues, [{ id: 'a', name: 'a' }, { id: 'b', name: 'b' }])
-  assert.equal('enumValues' in form[0], false)
-})
-
-// web/ may not import server/ (eslint boundary), so the table is copied: change this and FLOWABLE_TYPE in app/server/designer.js together.
-test('the type table matches the server table', () => {
-  assert.deepEqual(FLOWABLE_TYPE, { text: 'string', number: 'long', date: 'date', choice: 'enum', file: 'string' })
-})
-
-test('a type named like an Object.prototype member falls back to string', () => {
-  const { form } = fieldsAsForm(['toString', 'constructor', 'hasOwnProperty', '__proto__'].map((type, i) => ({ id: `f${i}`, label: 'X', type })))
-  assert.deepEqual(form.map((f) => f.type), ['string', 'string', 'string', 'string'])
-})
-
-test('a truthy required that is not true does not make the field required', () => {
-  const { form } = fieldsAsForm([{ id: 'a', label: 'A', type: 'text', required: 'true' }, { id: 'b', label: 'B', type: 'text', required: 1 }])
-  assert.deepEqual(form.map((f) => f.required), [false, false])
-})
-
-test('whitespace-only ids and labels count as empty, others are trimmed', () => {
-  const { form } = fieldsAsForm([{ id: '   ', label: '  ', type: 'text' }, { id: ' ten ', label: ' Họ tên ', type: 'text' }, { id: 7, label: 'Số', type: 'text' }])
-  assert.deepEqual(form.map((f) => [f.id, f.name]), [['truong-1', '(chưa có nhãn)'], ['ten', 'Họ tên'], ['truong-3', 'Số']])
-})
-
-test('duplicate ids get a stable -N suffix and the first keeps its id', () => {
-  const fields = [{ id: 'a', label: 'A', type: 'text' }, { id: 'a', label: 'B', type: 'text' }, { id: 'a', label: 'C', type: 'text' }]
-  assert.deepEqual(fieldsAsForm(fields).form.map((f) => f.id), ['a', 'a-2', 'a-3'])
-  assert.deepEqual(fieldsAsForm(fields).form.map((f) => f.id), ['a', 'a-2', 'a-3'])
-})
-
-test('a generated id never takes the id of a field that typed it', () => {
-  const fields = [{ id: '', label: 'A', type: 'text' }, { id: 'truong-1', label: 'B', type: 'text' }, { id: 'truong-2', label: 'C', type: 'text' }]
-  const ids = fieldsAsForm(fields).form.map((f) => f.id)
-  assert.deepEqual(ids, ['truong-1-2', 'truong-1', 'truong-2'])
-  assert.equal(new Set(ids).size, ids.length)
-})
-
-test('a suffixed id that is already typed is skipped', () => {
-  const fields = [{ id: 'a', label: 'A', type: 'text' }, { id: 'a', label: 'B', type: 'text' }, { id: 'a-2', label: 'C', type: 'text' }]
-  assert.deepEqual(fieldsAsForm(fields).form.map((f) => f.id), ['a', 'a-3', 'a-2'])
-})
-
-test('a duplicate file id does not turn the other field into a file input', () => {
-  const { form, fileFields } = fieldsAsForm([{ id: 'a', label: 'A', type: 'text' }, { id: 'a', label: 'B', type: 'file' }])
-  assert.deepEqual(fileFields, ['a-2'])
-  assert.equal(form.filter((f) => fileFields.includes(f.id)).length, 1)
-})
-
-test('options are trimmed strings, distinct and not empty', () => {
-  const { form } = fieldsAsForm([{ id: 'a', label: 'A', type: 'choice', options: ['x', ' x ', '', '   ', 5, null, { a: 1 }, 'y', 'x'] }])
-  assert.deepEqual(form[0].enumValues, [{ id: 'x', name: 'x' }, { id: 'y', name: 'y' }])
-})
-
-test('options that are not a list give no values', () => {
-  assert.deepEqual(fieldsAsForm([{ id: 'a', label: 'A', type: 'choice', options: 'x' }]).form[0].enumValues, [])
-})
-
-test('only file fields are listed as file fields', () => {
-  const { fileFields } = fieldsAsForm([
-    { id: 'a', label: 'A', type: 'text' },
-    { id: 'b', label: 'B', type: 'file' },
-    { id: 'c', label: 'C', type: 'file' },
-  ])
-  assert.deepEqual(fileFields, ['b', 'c'])
-})
-
-test('empty ids become truong-N by position', () => {
-  const { form } = fieldsAsForm([{ id: '', label: 'A', type: 'text' }, { label: 'B', type: 'text' }, { id: 'x', label: 'X', type: 'text' }])
-  assert.deepEqual(form.map((f) => f.id), ['truong-1', 'truong-2', 'x'])
-})
-
-test('a missing label shows a placeholder, an unknown type is a string', () => {
-  const { form } = fieldsAsForm([{ id: 'a', label: '', type: 'mystery' }, { id: 'b', type: 'text' }])
-  assert.equal(form[0].name, '(chưa có nhãn)')
-  assert.equal(form[0].type, 'string')
-  assert.equal(form[1].name, '(chưa có nhãn)')
-})
-
-test('a choice without options has an empty value list', () => {
-  const { form } = fieldsAsForm([{ id: 'a', label: 'A', type: 'choice' }])
-  assert.deepEqual(form[0].enumValues, [])
-})
-
-test('input that is not an array gives an empty form', () => {
-  for (const bad of [null, undefined, 'x', {}, 3]) assert.deepEqual(fieldsAsForm(bad), { form: [], fileFields: [] })
-})
-
-const STEP = (ma, vai, so_gio = 1) => ({ ma, ten: `Bước ${ma}`, vai, so_gio })
-
-test('hasFlow is true for any draft carrying a flow array, as the server defaults only a missing one', () => {
-  assert.equal(hasFlow({ 'x:flow': [STEP('a', 'mot-cua')] }), true)
-  assert.equal(hasFlow({ 'x:flow': [] }), true)
-  for (const s of [{}, { 'x:flow': null }, { 'x:flow': 'abc' }, null, undefined]) assert.equal(hasFlow(s), false)
-})
-
-test('draftCheckBody sends what flow-check reads, and a verificationTime only when the draft has one', () => {
-  const flow = [STEP('a', 'mot-cua')]
-  const full = draftCheckBody({ processingTime: 'P1D', 'x:flow': flow, 'x:xacMinh': { vai: 'cong-chuc', so_gio: 2 }, 'x:verificationTime': 'P5D' })
-  assert.deepEqual(full, { flow, processingTime: 'P1D', xacMinh: { vai: 'cong-chuc', so_gio: 2 }, verificationTime: 'P5D' })
-  const bare = draftCheckBody({ processingTime: 'P1D' })
-  assert.deepEqual(bare, { flow: [], processingTime: 'P1D', xacMinh: null })
-  assert.equal(Object.hasOwn(bare, 'verificationTime'), false)
-  assert.equal(Object.hasOwn(draftCheckBody({ 'x:verificationTime': undefined }), 'verificationTime'), false)
-  assert.deepEqual(draftCheckBody({ 'x:flow': null, 'x:xacMinh': null }), { flow: [], processingTime: undefined, xacMinh: null })
-  assert.equal(draftCheckBody({ 'x:verificationTime': null }).verificationTime, null)
-  assert.deepEqual(draftCheckBody(null), { flow: [], processingTime: undefined, xacMinh: null })
-})
-
-test('draftCheckBody has the body shape flowCheckBody builds for the reader', async () => {
-  const { flowCheckBody } = await import('./reader.js')
-  const flow = [STEP('a', 'mot-cua'), STEP('b', 'cong-chuc'), STEP('c', 'lanh-dao')]
-  const xacMinh = { vai: 'cong-chuc', so_gio: 2 }
-  const items = flow.map((value) => ({ key: value.ma, kind: 'step', value }))
-  const read = flowCheckBody({ items, decisions: {}, processingTime: 'P1D', xacMinh, verificationTime: 'P5D' })
-  const mine = draftCheckBody({ processingTime: 'P1D', 'x:flow': flow, 'x:xacMinh': xacMinh, 'x:verificationTime': 'P5D' })
-  assert.deepEqual(Object.keys(mine).sort(), Object.keys(read).sort())
-  assert.deepEqual(mine, read)
-})
-
-// 1.000894 as shipped: P1D = 7,5 h, a 7,5 h main line, a verification cap of 5 days = 37,5 h.
-const CHECK = (over = {}) => ({
-  errors: [], rules: [{ id: 'hours', ok: true }, { id: 'branch-hours', ok: true }],
-  totalHours: 7.5, limitHours: 7.5, branchHours: 30, branchLimitHours: 37.5, ...over,
-})
-const DRAFT = { 'x:flow': [STEP('a', 'mot-cua')], 'x:xacMinh': { vai: 'cong-chuc', so_gio: 30 }, 'x:verificationTime': 'P5D' }
-const byId = (lines) => Object.fromEntries(lines.map((l) => [l.id, l]))
-
-test('budgetLines on the shipped procedure: both lines fit, with comma decimals', () => {
-  const lines = budgetLines(CHECK(), DRAFT)
-  assert.deepEqual(lines.map((l) => l.id), ['main', 'branch'])
-  assert.deepEqual(byId(lines).main, { id: 'main', text: 'Đường chính: 7,5 / 7,5 giờ', tone: 'ok', share: 100 })
-  assert.deepEqual(byId(lines).branch, { id: 'branch', text: 'Khi xác minh: 37,5 / 37,5 giờ', tone: 'ok', share: 100 })
-})
-
-test('budgetLines shows a share clamped to 100 and a main line over its deadline as bad', () => {
-  const half = byId(budgetLines(CHECK({ totalHours: 3.75 }), DRAFT))
-  assert.equal(half.main.share, 50)
-  assert.equal(half.main.tone, 'ok')
-  assert.equal(half.main.text, 'Đường chính: 3,75 / 7,5 giờ')
-  const over = byId(budgetLines(CHECK({ totalHours: 15, rules: [{ id: 'hours', ok: false }, { id: 'branch-hours', ok: false }] }), DRAFT))
-  assert.equal(over.main.tone, 'bad')
-  assert.equal(over.main.share, 100)
-  assert.equal(over.main.text, 'Đường chính: 15 / 7,5 giờ')
-})
-
-test('budgetLines marks a branch over the national cap as bad (31 hours)', () => {
-  const check = CHECK({ branchHours: 31, rules: [{ id: 'hours', ok: true }, { id: 'branch-hours', ok: false }] })
-  const branch = byId(budgetLines(check, DRAFT)).branch
-  assert.equal(branch.tone, 'bad')
-  assert.equal(branch.text, 'Khi xác minh: 38,5 / 37,5 giờ')
-  assert.equal(branch.share, 100)
-  assert.equal(byId(budgetLines(check, DRAFT)).main.tone, 'ok', 'the main line is judged on its own')
-})
-
-test('budgetLines never turns the branch green on its own sum when the rule says otherwise, or is missing', () => {
-  const failed = CHECK({ rules: [{ id: 'branch-hours', ok: false }] })
-  assert.equal(byId(budgetLines(failed, DRAFT)).branch.tone, 'bad')
-  const missing = byId(budgetLines(CHECK({ rules: [] }), DRAFT)).branch
-  assert.equal(missing.tone, 'info', 'no rule from the server, no verdict')
-  const wrongSum = byId(budgetLines(CHECK({ branchHours: 40 }), DRAFT)).branch
-  assert.equal(wrongSum.tone, 'bad', 'the sum itself over the cap is bad even if the rule row says ok')
-  assert.equal(byId(budgetLines(CHECK({ rules: undefined }), DRAFT)).branch.tone, 'info')
-})
-
-test('budgetLines before any check is back: two info lines, none ok', () => {
-  for (const check of [null, undefined]) {
-    const lines = budgetLines(check, DRAFT)
-    assert.deepEqual(lines.map((l) => [l.id, l.tone, l.text, l.share]), [['main', 'info', 'Đang kiểm…', null], ['branch', 'info', 'Đang kiểm…', null]])
-  }
-})
-
-test('budgetLines for a draft without a flow is one info line, even with a check in hand', () => {
-  for (const s of [{}, { 'x:flow': null }, null, undefined]) {
-    for (const check of [CHECK(), null]) {
-      assert.deepEqual(budgetLines(check, s), [{ id: 'main', text: 'Luồng mặc định có sau khi lưu nháp', tone: 'info', share: null }])
-    }
-  }
-})
-
-test('budgetLines with no branch says so, and with a branch but no cap shows the extra hours without a verdict', () => {
-  const none = byId(budgetLines(CHECK({ branchHours: null, branchLimitHours: null, rules: [] }), { 'x:flow': [STEP('a', 'mot-cua')] }))
-  assert.deepEqual(none.branch, { id: 'branch', text: 'Không có nhánh xác minh', tone: 'info', share: null })
-  const noCap = byId(budgetLines(CHECK({ branchHours: 12.5, branchLimitHours: null, rules: [{ id: 'hours', ok: true }] }), DRAFT)).branch
-  assert.deepEqual(noCap, { id: 'branch', text: 'Khi xác minh: thêm 12,5 giờ, không tính vào thời hạn đường chính', tone: 'info', share: null })
-})
-
-test('budgetLines: a branch whose hours cannot be read is not a pass', () => {
-  for (const branchHours of [null, Number.NaN, Infinity, 'x']) {
-    const branch = byId(budgetLines(CHECK({ branchHours }), DRAFT)).branch
-    assert.equal(branch.tone, 'info')
-    assert.equal(branch.share, null)
-    assert.doesNotMatch(branch.text, /NaN|Infinity|undefined/)
-  }
-})
-
-test('budgetLines without a readable deadline shows the main hours and no verdict', () => {
-  for (const limitHours of [null, undefined, 0, -1, Number.NaN, Infinity]) {
-    const main = byId(budgetLines(CHECK({ limitHours }), DRAFT)).main
-    assert.deepEqual(main, { id: 'main', text: 'Đường chính: 7,5 giờ; thời hạn chưa quy ra giờ được', tone: 'info', share: null })
-  }
-})
-
-test('budgetLines treats a zero or negative cap like no cap', () => {
-  for (const branchLimitHours of [0, -5, Number.NaN, Infinity, undefined]) {
-    const branch = byId(budgetLines(CHECK({ branchLimitHours }), DRAFT)).branch
-    assert.deepEqual(branch, { id: 'branch', text: 'Khi xác minh: thêm 30 giờ, không tính vào thời hạn đường chính', tone: 'info', share: null })
-  }
-})
-
-test('budgetLines: zero hours, NaN and Infinity totals never read as a passing line', () => {
-  const zero = byId(budgetLines(CHECK({ totalHours: 0, branchHours: 0 }), DRAFT))
-  assert.equal(zero.main.tone, 'info', 'an empty main line is no pass')
-  assert.equal(zero.main.share, 0)
-  assert.equal(zero.main.text, 'Đường chính: 0 / 7,5 giờ')
-  assert.equal(zero.branch.tone, 'info', 'a branch on an empty main line is no pass either')
-  for (const totalHours of [Number.NaN, Infinity, null, undefined, '7,5']) {
-    const lines = budgetLines(CHECK({ totalHours }), DRAFT)
-    for (const line of lines) {
-      assert.notEqual(line.tone, 'ok')
-      assert.doesNotMatch(line.text, /NaN|Infinity|undefined|null/)
-      assert.ok(line.share === null || Number.isFinite(line.share))
-    }
-  }
-})
-
-test('budgetLines copes with a check of the wrong shape', () => {
-  for (const check of [{}, [], 'x', 5]) {
-    for (const line of budgetLines(check, DRAFT)) assert.notEqual(line.tone, 'ok')
-  }
-  for (const check of [[], 'x']) assert.equal(budgetLines(check, DRAFT)[0].text, 'Đang kiểm…')
-  const noRules = { rules: 'x', totalHours: 1, limitHours: 2, branchHours: 1, branchLimitHours: 5 }
-  assert.equal(byId(budgetLines(noRules, DRAFT)).branch.tone, 'info')
-})
-
-// The shape flow-check answers: limitHours is always sent, a number or null.
-const PASSED = { errors: [], rules: [{ id: 'step-count', ok: true }], limitHours: 24 }
-test('gateState is never green without a check for this draft, or with an error', () => {
-  assert.equal(gateState({ check: PASSED, error: null, differs: [], hasFlow: true, processingTime: 'P1D' }).tone, 'ok')
-  assert.deepEqual(gateState({ check: null, error: null, differs: [], hasFlow: true }), { tone: 'info', text: 'Đang kiểm luồng…' })
-  assert.deepEqual(gateState({ check: undefined, error: null, differs: [], hasFlow: true }), { tone: 'info', text: 'Đang kiểm luồng…' })
-  const failed = gateState({ check: PASSED, error: 'Mạng lỗi', differs: [], hasFlow: true })
-  assert.deepEqual(failed, { tone: 'bad', text: 'Chưa kiểm được luồng: Mạng lỗi' })
-  assert.deepEqual(gateState({ check: null, error: 'Mạng lỗi', differs: [], hasFlow: true }), failed)
-  assert.equal(gateState({ check: PASSED, error: new Error('Hết giờ'), differs: [], hasFlow: true }).text, 'Chưa kiểm được luồng: Hết giờ')
-  assert.equal(gateState({ check: PASSED, error: '', differs: [], hasFlow: true }).tone, 'bad', 'an empty message is still an error')
-})
-
-test('without a flow the Bộ role reads that a Sở designer must save; the Sở role keeps its sentence', () => {
-  const bo = { tone: 'info', text: BO_NO_FLOW }
-  for (const check of [null, PASSED]) {
-    assert.deepEqual(gateState({ check, error: null, differs: [], hasFlow: false, readOnly: true }), bo)
-    assert.equal(gateState({ check, error: null, differs: [], hasFlow: false, readOnly: false }).text, 'Luồng mặc định có sau khi lưu nháp')
-    assert.deepEqual(budgetLines(check, {}, { readOnly: true }), [{ id: 'main', text: BO_NO_FLOW, tone: 'info', share: null }])
-    assert.deepEqual(budgetLines(check, {}, { readOnly: false }), budgetLines(check, {}))
-  }
-  assert.deepEqual(gateState({ check: PASSED, error: null, differs: [], hasFlow: true, readOnly: true, processingTime: 'P3D' }),
-    gateState({ check: PASSED, error: null, differs: [], hasFlow: true, processingTime: 'P3D' }))
-})
-
-test('gateState is never bad for a draft without a flow, whatever else it holds', () => {
-  const expected = { tone: 'info', text: 'Luồng mặc định có sau khi lưu nháp' }
-  for (const check of [null, PASSED, { errors: ['x'], rules: [{ id: 'hours', ok: false }] }]) {
-    for (const error of [null, 'lỗi']) {
-      for (const differs of [[], ['a', 'b']]) assert.deepEqual(gateState({ check, error, differs, hasFlow: false }), expected)
-    }
-  }
-})
-
-test('gateState counts what differs from the national layer before the flow errors', () => {
-  const bad = { errors: ['a'], rules: [{ id: 'hours', ok: false }] }
-  assert.deepEqual(gateState({ check: bad, error: null, differs: ['x', 'y', 'z'], hasFlow: true }), { tone: 'bad', text: 'Khác lớp quốc gia: 3 mục' })
-  assert.deepEqual(gateState({ check: PASSED, error: null, differs: ['x'], hasFlow: true }), { tone: 'bad', text: 'Khác lớp quốc gia: 1 mục' })
-})
-
-test('gateState names the flow errors, from the errors or from a rule that failed', () => {
-  assert.deepEqual(gateState({ check: { errors: ['a', 'b'], rules: [] }, error: null, differs: [], hasFlow: true }), { tone: 'bad', text: 'Rào chắn chưa qua: 2 lỗi luồng' })
-  const ruleOnly = gateState({ check: { errors: [], rules: [{ id: 'a', ok: true }, { id: 'branch-hours', ok: false }, { id: 'b', ok: false }] }, error: null, differs: [], hasFlow: true })
-  assert.deepEqual(ruleOnly, { tone: 'bad', text: 'Rào chắn chưa qua: 2 lỗi luồng' })
-  assert.equal(gateState({ check: { errors: ['a'], rules: [{ id: 'a', ok: false }, { id: 'b', ok: false }, { id: 'c', ok: false }] }, error: null, differs: [], hasFlow: true }).text, 'Rào chắn chưa qua: 3 lỗi luồng')
-})
-
-test('gateState passes only a complete check, and tolerates a missing differs', () => {
-  // The deadline is the draft's own processingTime, which the page always passes.
-  assert.deepEqual(gateState({ check: PASSED, error: null, differs: [], hasFlow: true, processingTime: 'P1D' }), { tone: 'ok', text: 'Rào chắn đã qua' })
-  assert.equal(gateState({ check: PASSED, error: null, hasFlow: true, processingTime: 'P1D' }).tone, 'ok')
-  assert.equal(gateState({ check: PASSED, error: null, differs: null, hasFlow: true, processingTime: 'P1D' }).tone, 'ok')
-  for (const check of [{}, { errors: [] }, { rules: [] }, { errors: 'x', rules: [] }, [], 'ok', 7, true]) {
-    assert.equal(gateState({ check, error: null, differs: [], hasFlow: true }).tone, 'info', JSON.stringify(check))
-  }
-  assert.equal(gateState({}).tone, 'info')
-  assert.equal(gateState().tone, 'info')
-})
-
-// Same table as BRANCH_STEP_CASES in app/server/layers.test.js: change both together.
-const MC = 'mot-cua'
-const CC = 'cong-chuc'
-const LD = 'lanh-dao'
-const BRANCH_STEP_CASES = [
-  { name: 'two clerks, two leaders', flow: [['nhan', MC], ['kiem-tra', CC], ['tham-dinh', CC], ['trinh-ky', LD], ['ky', LD], ['tra', MC]], ok: ['kiem-tra', 'tham-dinh'], bad: ['nhan', 'trinh-ky', 'ky', 'tra', 'khong-co'] },
-  { name: 'a clerk after signing', flow: [['nhan', MC], ['xet', CC], ['ky', LD], ['sau', CC]], ok: ['xet'], bad: ['ky', 'sau'] },
-  { name: 'no sign step', flow: [['nhan', MC], ['a', CC], ['b', CC]], ok: ['a', 'b'], bad: ['nhan'] },
-  { name: 'step not named', flow: [['nhan', MC], ['xet', CC], ['ky', LD]], ok: ['xet', undefined, null], bad: [] },
-]
-const stepsOf = (flow) => flow.map(([ma, vai]) => STEP(ma, vai))
-test('branchSteps offers exactly the steps the server accepts for the branch, on the shared cases', () => {
-  for (const { name, flow, ok, bad } of BRANCH_STEP_CASES) {
-    const offered = branchSteps(stepsOf(flow)).map((s) => s.ma)
-    for (const code of ok.filter((c) => typeof c === 'string')) assert.ok(offered.includes(code), `${name}: ${code}`)
-    for (const code of bad) assert.ok(!offered.includes(code), `${name}: ${code}`)
-    assert.deepEqual(offered, ok.filter((c) => typeof c === 'string'), name)
-  }
-})
-
-test('with no step named the branch takes the first clerk step, which branchSteps offers first', () => {
-  for (const { name, flow, ok } of BRANCH_STEP_CASES.filter((c) => c.ok.includes(undefined))) {
-    assert.equal(branchSteps(stepsOf(flow))[0]?.ma, 'xet', name)
-  }
-})
-
-test('branchSteps returns code and name, in flow order', () => {
-  const flow = [{ ma: 'nhan', ten: 'Tiếp nhận', vai: MC }, { ma: 'a', ten: 'Kiểm tra', vai: CC }, { ma: 'b', ten: 'Thẩm định', vai: CC }, { ma: 'ky', ten: 'Ký', vai: LD }]
-  assert.deepEqual(branchSteps(flow), [{ ma: 'a', ten: 'Kiểm tra' }, { ma: 'b', ten: 'Thẩm định' }])
-})
-
-test('branchSteps reads the last leader step, and the first step of a repeated code as the server does', () => {
-  assert.deepEqual(branchSteps(stepsOf([['a', CC], ['b', LD], ['c', CC], ['d', LD], ['e', CC]])).map((s) => s.ma), ['a', 'c'])
-  assert.deepEqual(branchSteps(stepsOf([['a', MC], ['a', CC], ['b', CC]])).map((s) => s.ma), ['b'], 'the server finds code a at the Một cửa step')
-})
-
-test('branchSteps copes with a half-edited or missing flow', () => {
-  for (const flow of [null, undefined, 'x', 5, {}, []]) assert.deepEqual(branchSteps(flow), [])
-  assert.deepEqual(branchSteps([null, 7, { vai: CC }, { ma: '', vai: CC }, { ma: 3, vai: CC }, { ma: 'ok', vai: CC }]), [{ ma: 'ok', ten: '' }])
 })
 
 const TABS = ['nguyen-lieu', 'thu-tuc', 'xem-truoc']
@@ -459,12 +112,12 @@ test('isUntouched is true for the blank draft whatever code was typed, and false
   assert.equal(isUntouched({ ...blank(), 'x:fields': [{ id: 'a' }] }), false)
   assert.equal(isUntouched({ ...blank(), documentsRequired: [{ name: 'x', required: true }] }), false)
   assert.equal(isUntouched({ ...blank(), offers: { ...blank().offers, price: 10 } }), false)
-  assert.equal(isUntouched({ ...blank(), 'x:flow': [] }), false)
+  assert.equal(isUntouched({ ...blank(), 'x:steps': [{ title: 'Nộp hồ sơ' }] }), false)
   assert.equal(isUntouched({ ...blank(), legislation: ['a/b'] }), false)
 })
 
 test('fillFromLookup copies every national value verbatim and keeps the province part of the draft', () => {
-  const draft = { ...blank(), identifier: '1.000894', 'x:fields': [{ id: 'ten', label: 'Họ tên', type: 'text', required: true }], 'x:issuesCertificate': true, 'x:processingTimeNote': 'cũ' }
+  const draft = { ...blank(), identifier: '1.000894', 'x:fields': [{ id: 'ten', label: 'Họ tên', type: 'text', required: true }], 'x:steps': [{ title: 'Nộp hồ sơ' }], 'x:processingTimeNote': 'cũ' }
   const lookup = lookupOf()
   const out = fillFromLookup(draft, lookup)
   assert.deepEqual(out.documentsRequired, lookup.service.documentsRequired)
@@ -476,7 +129,7 @@ test('fillFromLookup copies every national value verbatim and keeps the province
   assert.equal(out.processingTime, 'P1D')
   assert.equal(out['dcterms:source'], 'https://dichvucong.gov.vn')
   assert.deepEqual(out['x:fields'], draft['x:fields'])
-  assert.equal(out['x:issuesCertificate'], true)
+  assert.deepEqual(out['x:steps'], draft['x:steps'])
 })
 
 test('fillFromLookup removes a national key the package does not hold, and carries x:verificationTime when it does', () => {
@@ -732,67 +385,6 @@ test('lookupQuestion names the source of a fill and what opening an existing row
   assert.equal(lookupQuestion('fill', null), null)
 })
 
-const published = (extra = {}) => ({ code: '1.000894', processKey: 'svc-1-000894', ...extra })
-
-test('wardsText names the ward count only when there is one', () => {
-  assert.equal(wardsText([{ code: '1' }, { code: '2' }, { code: '3' }]), 'Xuất bản cho 3 phường')
-  assert.equal(wardsText([{ code: '1' }]), 'Xuất bản cho 1 phường')
-  // An empty list is never «cho 0 phường»: nothing is claimed.
-  for (const none of [[], null, undefined, 'x', {}, { length: 168 }]) assert.equal(wardsText(none), 'Xuất bản')
-})
-
-test('publishRows lists the procedure, its process and the wards', () => {
-  assert.deepEqual(publishRows(published(), [{}, {}]), [
-    { label: 'Thủ tục', value: '1.000894' },
-    { label: 'Quy trình', value: 'svc-1-000894' },
-    { label: 'Số phường nhận', value: '2 phường' },
-  ])
-})
-
-test('publishRows is null unless the answer carries a code and a process key', () => {
-  assert.equal(publishRows(published({ processKey: undefined }), []), null)
-  assert.equal(publishRows(published({ processKey: '' }), []), null)
-  assert.equal(publishRows(published({ code: undefined }), []), null)
-  assert.equal(publishRows(published({ code: { not: 'a string' } }), []), null)
-  for (const empty of [null, undefined, {}, [], 'ok']) assert.equal(publishRows(empty, []), null)
-})
-
-test('publishRows says so when there is no ward list', () => {
-  assert.equal(publishRows(published(), null).find((r) => r.label === 'Số phường nhận').value, 'Chưa đọc được danh sách phường')
-  assert.equal(publishRows(published(), []).find((r) => r.label === 'Số phường nhận').value, 'Chưa đọc được danh sách phường')
-  assert.equal(publishRows(published(), undefined).find((r) => r.label === 'Số phường nhận').value, 'Đang đọc danh sách phường…')
-})
-
-// Same table as DURATION_CASES in app/server/designer.test.js (web/ and server/ may not import each other): change both
-// together. [processingTime, whether the server's DURATION accepts it].
-const DURATION_CASES = [
-  ['P5D', true], ['PT8H', true], ['P1W', true], ['P1DT4H', true], ['P1M', true], ['P1Y', true], ['PT30M', true], ['PT45S', true],
-  ['', false], ['abc', false], ['P', false], ['PT', false], ['P1DT', false], ['p5d', false], [' P5D', false], ['P5D ', false], ['5D', false],
-]
-test('gateState is red only for a deadline the server refuses, and never green for one it cannot convert to hours', () => {
-  const passed = { errors: [], rules: [{ id: 'deadline', ok: true }], totalHours: 8, limitHours: 24, branchHours: null, branchLimitHours: null }
-  assert.equal(gateState({ check: passed, error: null, differs: [], hasFlow: true, processingTime: 'P3D' }).tone, 'ok')
-  for (const [processingTime, valid] of DURATION_CASES) {
-    for (const limitHours of [null, undefined, 0, -8, Number.NaN, '24']) {
-      assert.deepEqual(gateState({ check: { ...passed, limitHours }, error: null, differs: [], hasFlow: true, processingTime }),
-        valid ? { tone: 'info', text: 'Thời hạn giải quyết không quy ra giờ làm việc được, chưa kiểm được số giờ' }
-          : { tone: 'bad', text: 'Thời hạn giải quyết phải theo ISO 8601, ví dụ P3D' }, `${JSON.stringify(processingTime)} ${limitHours}`)
-    }
-    // A deadline the server refuses is red even when the hours were read some other way.
-    if (!valid) assert.equal(gateState({ check: passed, error: null, differs: [], hasFlow: true, processingTime }).tone, 'bad', JSON.stringify(processingTime))
-  }
-  assert.equal(gateState({ check: passed, error: null, differs: [], hasFlow: true, processingTime: undefined }).tone, 'bad')
-  // The cap is only read when the draft carries one: no cap is fine, an unreadable one is not, and it outranks the info.
-  const at = { error: null, differs: [], hasFlow: true, processingTime: 'P3D' }
-  assert.equal(gateState({ ...at, check: passed, capped: false }).tone, 'ok')
-  assert.deepEqual(gateState({ ...at, check: passed, capped: true }), { tone: 'bad', text: 'Thời hạn khi có xác minh chưa quy ra giờ được' })
-  assert.equal(gateState({ ...at, check: { ...passed, limitHours: null }, capped: true, processingTime: 'P1M' }).tone, 'bad')
-  assert.equal(gateState({ ...at, check: { ...passed, branchLimitHours: 40 }, capped: true }).tone, 'ok')
-  assert.equal(gateState({ ...at, check: { ...passed, branchLimitHours: 0 }, capped: true }).tone, 'ok')
-  // What differs from the national layer still comes first.
-  assert.match(gateState({ ...at, check: { ...passed, limitHours: null }, differs: ['name'], processingTime: 'abc' }).text, /^Khác lớp quốc gia/)
-})
-
 test('lookupFailure says the server took too long when the lookup timed out', () => {
   assert.equal(lookupFailure(new DOMException('signal timed out', 'TimeoutError')), 'Máy chủ trả lời quá lâu, thử lại.')
 })
@@ -803,21 +395,6 @@ test('withoutLookupQuestion closes a lookup question and leaves the other questi
   assert.equal(withoutLookupQuestion('publish'), 'publish')
   assert.equal(withoutLookupQuestion('discard'), 'discard')
   assert.equal(withoutLookupQuestion(null), null)
-})
-
-test('withDefaultFlow adds the saved default flow to the draft as it is now, keeping what was typed during the save', () => {
-  const flow = [{ ma: 'tiep-nhan', ten: 'Tiếp nhận', vai: 'mot-cua', so_gio: 8 }]
-  const typed = { ...blank(), identifier: '1.000894', name: 'Gõ trong lúc lưu' }
-  const out = withDefaultFlow(typed, '1.000894', flow)
-  assert.deepEqual(out, { ...typed, 'x:flow': flow })
-  assert.notEqual(out['x:flow'], flow, 'a copy: the list row stays as loaded')
-  // A draft that has its own flow by now, another procedure, or no draft: left exactly as it is.
-  const own = { ...typed, 'x:flow': [] }
-  assert.equal(withDefaultFlow(own, '1.000894', flow), own)
-  const other = { ...blank(), identifier: '2.000815' }
-  assert.equal(withDefaultFlow(other, '1.000894', flow), other)
-  assert.equal(withDefaultFlow(null, '1.000894', flow), null)
-  assert.equal(withDefaultFlow(typed, '1.000894', undefined), typed)
 })
 
 test('withCleanCode files a reading under the code the server accepts, and leaves a clean or invalid code alone', () => {
@@ -841,20 +418,6 @@ test('focusIsFree lets an error move focus only when nobody is using it', () => 
   for (const busy of [el('INPUT', 'd-name'), el('TEXTAREA', 'd-fee'), el('BUTTON', 'ws-tab-thu-tuc'), el('INPUT', 'd-code'), el('BUTTON', 'd-lookup'), el('H3', 'h-other')]) {
     assert.equal(focusIsFree(busy), false, `${busy.tagName}#${busy.id}`)
   }
-})
-
-test('certificatePreviewBody takes the three keys the server reads and keeps their values as typed', () => {
-  const s = { name: ' Cấp giấy ', identifier: 'ab', 'x:certificateValidityMonths': '12', 'x:fields': [{ id: 'a' }], offers: [] }
-  assert.deepEqual(certificatePreviewBody(s), { name: ' Cấp giấy ', identifier: 'ab', 'x:certificateValidityMonths': '12' })
-})
-
-test('certificatePreviewBody leaves a missing key undefined so the server names it', () => {
-  const body = certificatePreviewBody({ name: 'Một tên đủ dài' })
-  assert.equal(body.name, 'Một tên đủ dài')
-  assert.equal(body.identifier, undefined)
-  assert.equal(body['x:certificateValidityMonths'], undefined)
-  assert.deepEqual(Object.keys(body), ['name', 'identifier', 'x:certificateValidityMonths'])
-  assert.doesNotThrow(() => certificatePreviewBody(null))
 })
 
 test('shownTab keeps a tab that is still in the row, and falls back for one that went', () => {
@@ -921,4 +484,86 @@ test('citationWarnings keeps the order of the citations and counts a repeated ar
 test('citationWarnings does not change a summary: a pending citation keeps it from turning ok', () => {
   const citations = [lookupOf().citations[0], pendingCite()]
   assert.equal(lookupSummary(lookupOf({ citations })).tone, 'warn')
+})
+
+test('withOptional sets a key, and removes it for undefined while a key set again keeps its place', () => {
+  const s = { a: 1, b: 2, c: 3 }
+  assert.deepEqual(Object.keys(withOptional(s, 'b', 5)), ['a', 'b', 'c'])
+  assert.equal(withOptional(s, 'b', 5).b, 5)
+  assert.deepEqual(withOptional(s, 'b', undefined), { a: 1, c: 3 })
+  assert.deepEqual(withOptional(s, 'd', 'x'), { a: 1, b: 2, c: 3, d: 'x' })
+  assert.deepEqual(s, { a: 1, b: 2, c: 3 })
+})
+
+test('blank carries an empty step list and no flow, branch or certificate keys', () => {
+  const draft = blank()
+  assert.deepEqual(draft['x:steps'], [])
+  assert.deepEqual(Object.keys(draft).filter((key) => /^x:(flow|xac|issues)/.test(key)), [])
+})
+
+const draft = (extra = {}) => ({ identifier: '1.001193', name: 'Cấp giấy', ...extra })
+
+// Same cases as app/server/catalog.test.js: change both together.
+const SUMMARY_CASES = [
+  [
+    { identifier: '1.001193', name: 'Cấp giấy', offers: { price: 0 }, processingTime: 'P1D', documentsRequired: [{ name: 'Tờ khai' }] },
+    { price: 0, processingTime: 'P1D', documentsRequired: [{ name: 'Tờ khai' }] },
+  ],
+  [{ identifier: '1.001193', name: 'Cấp giấy' }, { price: null, processingTime: null, documentsRequired: [] }],
+  [{ identifier: '1.001193', name: 'Cấp giấy', offers: { price: 50000 } }, { price: 50000, processingTime: null, documentsRequired: [] }],
+]
+
+test('draftSummary: the same price, deadline and documents the server reads off a published service', () => {
+  for (const [s, expected] of SUMMARY_CASES) {
+    const got = draftSummary(s)
+    assert.equal(got.code, s.identifier)
+    assert.equal(got.name, s.name)
+    for (const key of Object.keys(expected)) assert.deepEqual(got[key], expected[key], key)
+  }
+})
+
+test('draftSummary: trims the code and the name, and drops documents with no name', () => {
+  const got = draftSummary({ identifier: ' 1.0 ', name: '  Cấp giấy ', documentsRequired: [{ name: 'Tờ khai' }, { name: '  ' }, { name: '' }, {}, null, { name: 7 }] })
+  assert.equal(got.code, '1.0')
+  assert.equal(got.name, 'Cấp giấy')
+  assert.deepEqual(got.documentsRequired, [{ name: 'Tờ khai' }])
+})
+
+test('draftDocuments: the named documents with their names trimmed, as the list card shows them', () => {
+  const s = { documentsRequired: [{ name: '  Tờ khai ', required: true }, { name: '   ' }, null, { name: 'CCCD  ', required: false }] }
+  assert.deepEqual(draftDocuments(s), [{ name: 'Tờ khai', required: true }, { name: 'CCCD', required: false }])
+  assert.deepEqual(draftDocuments({ documentsRequired: 'x' }), [])
+  assert.equal(listCard({ ...s, identifier: '1.0', name: 'A' }).documents, 'Giấy tờ: Tờ khai; CCCD')
+})
+
+test('draftSummary: a draft of the wrong shape gives empty text, not a throw', () => {
+  assert.deepEqual(draftSummary({ identifier: 5, name: null, documentsRequired: 'x', offers: 'y' }), { code: '', name: '', documentsRequired: [], price: null, processingTime: null })
+})
+
+test('listCard: the citizen row, with "Chưa có mã" for a draft with no code and null for an empty name', () => {
+  const card = listCard(draft({ offers: { price: 0 }, processingTime: 'P5D', documentsRequired: [{ name: 'Tờ khai' }, { name: 'CCCD' }] }))
+  assert.deepEqual(card, { meta: 'Mã 1.001193 · Miễn phí · giải quyết trong 5 ngày', name: 'Cấp giấy', documents: 'Giấy tờ: Tờ khai; CCCD' })
+  const bare = listCard({ identifier: ' ', name: '  ' })
+  assert.ok(bare.meta.startsWith('Chưa có mã · '), bare.meta)
+  assert.equal(bare.meta, 'Chưa có mã · Chưa rõ lệ phí')
+  assert.equal(bare.name, null)
+  assert.equal(bare.documents, null)
+})
+
+test('listCard: a fee field cleared in the form reads as an unknown fee, never as "đồng" alone', () => {
+  for (const price of ['', NaN, undefined, null]) {
+    const card = listCard({ identifier: '1.000894', name: 'X', offers: { price } })
+    assert.match(card.meta, /Chưa rõ lệ phí/)
+    assert.doesNotMatch(card.meta, /^ ?đồng| {2}đồng/)
+  }
+})
+
+test('zeroFeeWarning: only for a price of 0 with no fee description', () => {
+  const sentence = 'Lệ phí đang là 0 và chưa có mô tả, nên người dân sẽ thấy “Miễn phí”.'
+  assert.equal(zeroFeeWarning({ offers: { price: 0, description: '' } }), sentence)
+  assert.equal(zeroFeeWarning({ offers: { price: 0 } }), sentence)
+  assert.equal(zeroFeeWarning({ offers: { price: 0, description: '   ' } }), sentence)
+  assert.equal(zeroFeeWarning({ offers: { price: 0, description: 'Miễn lệ phí' } }), null)
+  assert.equal(zeroFeeWarning({ offers: { price: 50000 } }), null)
+  assert.equal(zeroFeeWarning({}), null)
 })

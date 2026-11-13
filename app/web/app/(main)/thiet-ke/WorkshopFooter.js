@@ -18,54 +18,16 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useRef, useState } from 'react'
-import { discardQuestion, wardsText } from '../../../lib/workshop.js'
-import { heldGate, spokenGate } from '../../../lib/workshopFlow.js'
-import { CHECK_MS } from '../../../lib/useFlowCheck.js'
+import { useEffect, useRef } from 'react'
+import { discardQuestion } from '../../../lib/workshop.js'
 import { CitationWarnings } from './Workshop.js'
-
-const GLYPH = { ok: '✓', bad: '✕', info: '!' }
-// DESIGN: «Đang kiểm luồng…» is spoken only for a check still out 500ms after it was sent, which is CHECK_MS after the last key.
-const SPEAK_CHECKING_MS = CHECK_MS + 500
-
-/**
- * The barrier line, the one polite live region of the workshop. It stays mounted while the confirmation is open, so the
- * state is in view when deciding to publish, and it speaks only when its words change: a red verdict is held while
- * the next check is out instead of turning into «Đang kiểm» on every key (heldGate).
- */
-function Barrier({ gate, checking, checkKey }) {
-  const [shown, setShown] = useState(gate)
-  const line = heldGate({ shown, gate, pending: checking })
-  // Set during render, not in an effect, so a green line never stays on screen for a frame after the draft changed.
-  if (line.tone !== shown.tone || line.text !== shown.text) setShown(line)
-  const [waited, setWaited] = useState(false)
-  // Started again on every edit (a new checkKey): the check goes out only CHECK_MS after the last key, so a wait counted
-  // from the first key would speak «Đang kiểm» while the person is still typing.
-  useEffect(() => {
-    setWaited(false)
-    if (!checking) return undefined
-    const timer = setTimeout(() => setWaited(true), SPEAK_CHECKING_MS)
-    return () => clearTimeout(timer)
-  }, [checking, checkKey])
-  const [spoken, setSpoken] = useState(() => (checking ? '' : line.text))
-  const say = spokenGate({ spoken, line: line.text, pending: checking, waited })
-  if (say !== spoken) setSpoken(say)
-  return (
-    <>
-      <p className="barrier" data-tone={line.tone} aria-hidden="true">
-        <span>{GLYPH[line.tone]} </span>{line.text}
-      </p>
-      <p className="sr-only" role="status">{spoken}</p>
-    </>
-  )
-}
 
 /**
  * The confirmation takes the place of the buttons, so a question is answered before anything else is pressed. Its
  * opener disappears with it, so focus is moved by hand both ways; and while an action runs the buttons are only
  * aria-disabled, because a disabled button cannot hold focus and «Xuất bản» keeps it through a publish.
  */
-export function WorkshopFooter({ asking, setAsking, busy, publishNow, close, back, saveDraft, dirty, reading, gate, checking, checkKey, lookup, areas, warnings, trying, openTry, mapOpen, setMapOpen, readOnly }) {
+export function WorkshopFooter({ asking, setAsking, busy, publishNow, close, back, saveDraft, dirty, reading, lookup, warnings, readOnly }) {
   const foot = useRef(null)
   const safe = useRef(null)
   const publishButton = useRef(null)
@@ -110,15 +72,10 @@ export function WorkshopFooter({ asking, setAsking, busy, publishNow, close, bac
           <p id="h-confirm">{question.title}</p>
           {question.note && <small id="d-confirm-note">{question.note}</small>}
           {asking === 'publish' && (
-            <small>Bản này thay bản đang dùng; người dân hỏi và nộp hồ sơ theo bản mới ngay.</small>
+            <small>Bản này thay bản đang dùng; người dân hỏi theo bản mới ngay.</small>
           )}
           {/* A warning only: «Xuất bản» below stays pressable (a law not yet in force is no block, design D17). */}
           {asking === 'publish' && Array.isArray(warnings) && <CitationWarnings lines={warnings} />}
-          {/* Opens the static map above the tab area, never in the footer: it would cover a phone screen. Focus stays here. */}
-          {asking === 'publish' && Array.isArray(areas) && areas.length > 0 && (
-            <button type="button" className="secondary" aria-expanded={mapOpen} aria-controls={mapOpen ? 'ws-ward-map' : undefined}
-              onClick={() => setMapOpen((o) => !o)}>{mapOpen ? 'Ẩn bản đồ phường' : 'Xem bản đồ phường'}</button>
-          )}
           <div className="choices">
             <button ref={safe} type="button" className="secondary" onClick={() => setAsking(null)}>{question.keep ?? 'Tiếp tục sửa'}</button>
             {asking === 'publish' && <button type="button" className="primary" {...off} onClick={idle(publishNow)}>Xuất bản</button>}
@@ -129,17 +86,11 @@ export function WorkshopFooter({ asking, setAsking, busy, publishNow, close, bac
       ) : (
         <button ref={backButton} type="button" className="link" {...off} onClick={idle(back)}>Quay lại danh sách</button>
       )}
-      {/* The same child slot whether or not the confirmation is open, so React keeps the live region's node. */}
-      <Barrier gate={gate} checking={checking} checkKey={checkKey} />
       {!open && (
         <div className="choices">
           {!readOnly && <button type="button" className="secondary" {...off} onClick={idle(() => saveDraft())}>Lưu nháp</button>}
-          {/* The reading frame and the trial run never open together: the run's button waits for the frame to close. */}
-          {reading === null && (
-            <button id="d-try" type="button" className="secondary" aria-expanded={Boolean(trying)} aria-controls={trying ? 'ws-panel-chay-thu' : undefined} {...off} onClick={idle(openTry)}>Chạy thử</button>
-          )}
           {/* Without it the publish question never opens, so the focus return to publishButton above never runs. */}
-          {!readOnly && <button id="d-publish" ref={publishButton} type="button" className="primary" {...off} onClick={idle(() => setAsking('publish'))}>{wardsText(areas)}</button>}
+          {!readOnly && <button id="d-publish" ref={publishButton} type="button" className="primary" {...off} onClick={idle(() => setAsking('publish'))}>Xuất bản</button>}
         </div>
       )}
     </div>

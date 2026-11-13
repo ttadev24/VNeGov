@@ -17,29 +17,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { Fragment } from 'react'
-import { WardMap } from './WardMap.js'
-
 /**
- * What a publish produced: the procedure, its process and the wards that receive it. Only drawn
- * from a result that has a code and a process key (the page checks with publishRows). It is no live region: the page's
- * notice already says «Đã xuất bản» once, and focus lands on the heading.
+ * What a publish produced: the code of the procedure. It is no live region: the page's notice already says «Đã xuất bản»
+ * once, and focus lands on the heading.
  */
-export function PublishResult({ rows, heading, onClose, areas }) {
-  // Keyed by the process key: each new publish lights its wards up once, from the start.
-  const processKey = rows.find((r) => r.label === 'Quy trình')?.value
+export function PublishResult({ code, heading, onClose }) {
   return (
     <section className="publish-result" aria-labelledby="h-publish-result">
-      <h3 id="h-publish-result" ref={heading} tabIndex={-1}><span aria-hidden="true">✓ </span>Đã xuất bản</h3>
-      <dl className="details">
-        {rows.map((r) => (
-          <Fragment key={r.label}>
-            <dt>{r.label}</dt>
-            <dd>{r.value}</dd>
-          </Fragment>
-        ))}
-      </dl>
-      <WardMap areas={areas} phase="da-nhan" animate key={processKey} />
+      <h3 id="h-publish-result" ref={heading} tabIndex={-1}><span aria-hidden="true">✓ </span>Đã xuất bản {code}</h3>
       <button id="d-publish-result-close" type="button" className="secondary" onClick={onClose}>Đóng</button>
     </section>
   )

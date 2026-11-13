@@ -20,8 +20,7 @@
 'use client'
 import { useEffect, useRef } from 'react'
 import Sortable from 'sortablejs'
-import { FIELD_TYPES, withCertificate } from '../../../lib/helpers.js'
-import { CertificateSample } from './CertificateSample.js'
+import { FIELD_TYPES } from '../../../lib/helpers.js'
 
 export const JURISDICTIONS = { 'noi-cu-tru': 'Phường/xã nơi cư trú', 'bat-ky': 'Bất kỳ phường/xã nào' }
 // What a number box hands back: a number when it can, the raw text while it cannot.
@@ -67,58 +66,16 @@ export function Order({ what, i, last, move, remove }) {
   )
 }
 
-const LOCKED_NOTE = 'Do lớp quốc gia quyết định'
-const LOCKED_LABELS = {
-  identifier: 'Mã thủ tục', name: 'Tên thủ tục', serviceType: 'Lĩnh vực', provider: 'Cơ quan thực hiện', documentsRequired: 'Giấy tờ phải nộp',
-  processingTime: 'Thời hạn giải quyết', 'x:processingTimeNote': 'Ghi chú thời hạn', 'x:verificationTime': 'Thời hạn khi xác minh', 'x:jurisdiction': 'Nơi nộp hồ sơ', 'dcterms:source': 'Nguồn',
-}
-// Locked fields with an input on this form; any other one that differs is reset from the warning above the form.
-export const ON_FORM = ['name', 'serviceType', 'processingTime', 'x:verificationTime', 'x:processingTimeNote', 'x:jurisdiction', 'documentsRequired']
-export const labelOf = (field) => LOCKED_LABELS[field] ?? field
-
-// Deep equality of JSON values, as the server compares a draft with the national layer; key order does not count.
-export function same(a, b) {
-  if (a === b) return true
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null || Array.isArray(a) !== Array.isArray(b)) return false
-  const keysA = Object.keys(a)
-  return keysA.length === Object.keys(b).length && keysA.every((k) => Object.hasOwn(b, k) && same(a[k], b[k]))
-}
-
-export function shown(field, value) {
-  if (value === undefined || value === '') return '(để trống)'
-  if (field === 'x:jurisdiction') return JURISDICTIONS[value] ?? value
-  if (field === 'documentsRequired' && Array.isArray(value)) return value.map((d) => `${d.name}${d.required ? '' : ' (không bắt buộc)'}`).join('; ')
-  return typeof value === 'string' ? value : JSON.stringify(value)
-}
-
-// What a locked input points to with aria-describedby. When the draft differs from the national layer, it shows the
-// national value and a button that puts it back, since the release is refused until then.
-export function Locked({ id, field, offer }) {
-  return (
-    <div id={id}>
-      <p className="comment">{LOCKED_NOTE}</p>
-      {offer && (
-        <p className="comment warn">
-          Giá trị quốc gia: {shown(field, offer.value)}{' '}
-          <button type="button" className="secondary" aria-label={`Dùng giá trị quốc gia cho ${labelOf(field)}`} onClick={offer.reset}>Dùng giá trị quốc gia</button>
-        </p>
-      )}
-    </div>
-  )
-}
-
-// A disabled fieldset disables every control inside it, so the note and its button sit after it. The drag handle is
-// left out so the list cannot be reordered either.
-export function DocumentList({ s, locked, offer, move, remove, patch, add }) {
+export function DocumentList({ s, move, remove, patch, add }) {
   const list = useSortable(move)
   return (
     <>
-      <fieldset disabled={locked} aria-describedby={locked ? 'docs-locked' : undefined}>
+      <fieldset>
         <legend>Giấy tờ phải nộp</legend>
         <ol ref={list} className="reorder">
           {s.documentsRequired.map((d, i) => (
             <li key={keyOf(d)}>
-              {!locked && <span className="drag" aria-hidden="true" title="Kéo để sắp xếp">⠿</span>}
+              <span className="drag" aria-hidden="true" title="Kéo để sắp xếp">⠿</span>
               <div className="field grow">
                 <label htmlFor={`doc-${keyOf(d)}`}>Giấy tờ {i + 1}</label>
                 <input id={`doc-${keyOf(d)}`} value={d.name} maxLength={1000} onChange={(e) => patch(i, { name: e.target.value })} />
@@ -130,14 +87,12 @@ export function DocumentList({ s, locked, offer, move, remove, patch, add }) {
         </ol>
         <button type="button" className="secondary" onClick={add}>Thêm giấy tờ</button>
       </fieldset>
-      {locked && <Locked id="docs-locked" field="documentsRequired" offer={offer} />}
     </>
   )
 }
 
-export function FieldList({ s, setS, move, remove, patch, add }) {
+export function FieldList({ s, move, remove, patch, add }) {
   const list = useSortable(move)
-  const certificate = s['x:issuesCertificate'] === true
   // Applied when the box is left, not on every key, so a space typed inside an option is not trimmed away.
   function setOptions(i, box) {
     const options = box.value.split('\n').map((o) => o.trim()).filter(Boolean)
@@ -152,17 +107,6 @@ export function FieldList({ s, setS, move, remove, patch, add }) {
   return (
     <fieldset>
       <legend>Thông tin người dân khai</legend>
-      <label className="check"><input type="checkbox" checked={certificate} onChange={(e) => { const on = e.target.checked; setS((cur) => withCertificate(cur, on)) }} /> Cấp giấy có mã QR (thêm trường họ tên và ngày sinh người được cấp)</label>
-      {certificate && (
-        <>
-          <div className="field narrow">
-            <label htmlFor="d-months">Giấy có giá trị (tháng)<span className="req" aria-label="bắt buộc">*</span></label>
-            <input id="d-months" value={s['x:certificateValidityMonths'] ?? ''} type="number" min="1" max="120" step="1" required
-              onChange={(e) => { const months = numberOf(e.target.value); setS((cur) => ({ ...cur, 'x:certificateValidityMonths': months })) }} />
-          </div>
-          <CertificateSample s={s} hint="Mở bản PDF mẫu chưa ký, dựng từ tên, mã và số tháng đang nhập." />
-        </>
-      )}
       <ol ref={list} className="reorder">
         {s['x:fields'].map((f, i) => (
           <li key={keyOf(f)}>

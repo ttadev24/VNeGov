@@ -81,7 +81,7 @@ Service file (`<DVC code>.jsonld`, schema.org `GovernmentService`): code, docume
 | Code | Procedure | Jurisdiction |
 |---|---|---|
 | 1.001193 | Đăng ký khai sinh | `noi-cu-tru` |
-| 1.004873 | Cấp Giấy xác nhận tình trạng hôn nhân (issues a certificate, valid 6 months: NĐ 123 Điều 23) | `noi-cu-tru` |
+| 1.004873 | Cấp Giấy xác nhận tình trạng hôn nhân (giấy có giá trị 6 tháng: NĐ 123 Điều 23) | `noi-cu-tru` |
 | 1.000894 | Đăng ký kết hôn | `noi-cu-tru` |
 | 2.000815 | Chứng thực bản sao từ bản chính | `bat-ky` (NĐ 23 Điều 5 khoản 5) |
 

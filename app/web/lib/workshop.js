@@ -17,148 +17,25 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { vnNumber } from './reader.js'
-import { BO_NO_FLOW } from './roles.js'
+import { documentsLine, serviceLine, serviceTail } from './serviceRow.js'
 
 export const blank = () => ({
   '@type': 'GovernmentService', identifier: '', name: '', serviceType: '', provider: 'UBND cấp xã',
   offers: { '@type': 'Offer', price: 0, priceCurrency: 'VND', description: '' },
   processingTime: 'P1D', 'x:processingTimeNote': '', documentsRequired: [{ name: '', required: true }], legislation: [],
-  'x:jurisdiction': 'noi-cu-tru', 'x:fields': [], 'x:issuesCertificate': false,
+  'x:jurisdiction': 'noi-cu-tru', 'x:fields': [], 'x:steps': [],
 })
-
-// Same table as FLOWABLE_TYPE in app/server/designer.js (web/ and server/ may not import each other): change both together.
-export const FLOWABLE_TYPE = { text: 'string', number: 'long', date: 'date', choice: 'enum', file: 'string' }
-
-const trimmed = (v) => (typeof v === 'string' ? v.trim() : '')
-
-// A draft is checked only on save, so mid-edit it can hold repeated ids and options. The form keys, labels and file inputs
-// all go by id: typed ids keep theirs (first one wins), every other field takes the first free `-N` suffix.
-function uniqueIds(xFields) {
-  const typed = xFields.map((f) => trimmed(f?.id))
-  const used = new Set()
-  const kept = typed.map((id) => id !== '' && !used.has(id) && used.add(id))
-  return typed.map((id, i) => {
-    if (kept[i]) return id
-    const base = id || `truong-${i + 1}`
-    let candidate = base
-    for (let n = 2; used.has(candidate); n++) candidate = `${base}-${n}`
-    used.add(candidate)
-    return candidate
-  })
-}
-
-const optionValues = (options) => [...new Set((Array.isArray(options) ? options : []).map(trimmed).filter((o) => o !== ''))]
-
-/** The draft's x:fields in the shape the citizen form reads, so the preview renders the real form component. */
-export function fieldsAsForm(xFields) {
-  if (!Array.isArray(xFields)) return { form: [], fileFields: [] }
-  const ids = uniqueIds(xFields)
-  const form = xFields.map((f, i) => {
-    const type = Object.hasOwn(FLOWABLE_TYPE, f?.type) ? FLOWABLE_TYPE[f.type] : 'string'
-    const item = { id: ids[i], name: trimmed(f?.label) || '(chưa có nhãn)', type, required: f?.required === true, writable: true }
-    if (type === 'enum') item.enumValues = optionValues(f.options).map((o) => ({ id: o, name: o }))
-    return item
-  })
-  const fileFields = xFields.flatMap((f, i) => (f?.type === 'file' ? [ids[i]] : []))
-  return { form, fileFields }
-}
 
 const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-/** The server fills a draft that has no x:flow with the default flow when it releases, so flow-check has nothing to say yet. */
-export const hasFlow = (s) => Array.isArray(s?.['x:flow'])
-
 /**
- * The draft as it is now with the default flow the first save created, for that same procedure only and only while it
- * still has no flow of its own: what was typed while the save was out stays.
+ * The draft with an optional key set, or without the key at all when the value is undefined. A key set again keeps
+ * its place, since unsaved edits are told by comparing the draft's JSON.
  */
-export function withDefaultFlow(cur, code, flow) {
-  if (!cur || cur.identifier !== code || hasFlow(cur) || !Array.isArray(flow)) return cur
-  return { ...cur, 'x:flow': structuredClone(flow) }
-}
-
-/** The body of POST /api/designer/flow-check for a draft: the same keys flowCheckBody builds for a reading. */
-export function draftCheckBody(s) {
-  const body = { flow: s?.['x:flow'] ?? [], processingTime: s?.processingTime, xacMinh: s?.['x:xacMinh'] ?? null }
-  if (s?.['x:verificationTime'] !== undefined) body.verificationTime = s['x:verificationTime']
-  return body
-}
-
-/** The body of POST /api/designer/certificate-preview: the three keys the server reads, as typed, since the server rules on them. */
-export const certificatePreviewBody = (s) => ({ name: s?.name, identifier: s?.identifier, 'x:certificateValidityMonths': s?.['x:certificateValidityMonths'] })
-
-const usable = (n) => typeof n === 'number' && Number.isFinite(n)
-const line = (id, text, tone, share = null) => ({ id, text, tone, share })
-// The default flow comes with the first save; the Bộ role (readOnly) cannot save, so it is told who can.
-const noFlowText = (readOnly) => (readOnly ? BO_NO_FLOW : 'Luồng mặc định có sau khi lưu nháp')
-const percent = (used, limit) => Math.max(0, Math.min(100, (used / limit) * 100))
-
-function branchLine(check, s, total) {
-  if (!isRecord(s['x:xacMinh'])) return line('branch', 'Không có nhánh xác minh', 'info')
-  const extra = check.branchHours
-  if (!usable(extra) || !usable(total)) return line('branch', 'Giờ của nhánh xác minh chưa đọc được', 'info')
-  const cap = check.branchLimitHours
-  if (!usable(cap) || cap <= 0) return line('branch', `Khi xác minh: thêm ${vnNumber(extra)} giờ, không tính vào thời hạn đường chính`, 'info')
-  const text = `Khi xác minh: ${vnNumber(total + extra)} / ${vnNumber(cap)} giờ`
-  const rule = Array.isArray(check.rules) ? check.rules.find((r) => r?.id === 'branch-hours') : undefined
-  const share = percent(total + extra, cap)
-  if (rule?.ok === false || total + extra > cap) return line('branch', text, 'bad', share)
-  // The server judges the cap; without its rule row, or on an empty main line, the sum alone is no pass.
-  return line('branch', text, rule?.ok === true && total > 0 ? 'ok' : 'info', share)
-}
-
-function mainLine(check) {
-  const total = check.totalHours
-  if (!usable(total)) return line('main', 'Đường chính: chưa tính được giờ', 'info')
-  const limit = check.limitHours
-  if (!usable(limit) || limit <= 0) return line('main', `Đường chính: ${vnNumber(total)} giờ; thời hạn chưa quy ra giờ được`, 'info')
-  const text = `Đường chính: ${vnNumber(total)} / ${vnNumber(limit)} giờ`
-  if (total > limit) return line('main', text, 'bad', percent(total, limit))
-  return line('main', text, total > 0 ? 'ok' : 'info', percent(total, limit))
-}
-
-/** The two budget lines of the middle column: the main line against the deadline, the branch against the national cap. */
-export function budgetLines(check, s, { readOnly = false } = {}) {
-  if (!hasFlow(s)) return [line('main', noFlowText(readOnly), 'info')]
-  if (!isRecord(check)) return [line('main', 'Đang kiểm…', 'info'), line('branch', 'Đang kiểm…', 'info')]
-  return [mainLine(check), branchLine(check, s, check.totalHours)]
-}
-
-/**
- * Clerk steps the branch may hang off, as the server's branchErrors accepts them: Công chức, before the last Lãnh đạo
- * step (every one when there is none), and the first step carrying that code, since the server finds the step by code.
- */
-export function branchSteps(flow) {
-  if (!Array.isArray(flow)) return []
-  const sign = flow.findLastIndex((s) => s?.vai === 'lanh-dao')
-  return flow
-    .filter((s, at) => s?.vai === 'cong-chuc' && typeof s.ma === 'string' && s.ma !== '' && (sign < 0 || at < sign) && flow.findIndex((o) => o?.ma === s.ma) === at)
-    .map((s) => ({ ma: s.ma, ten: typeof s.ten === 'string' ? s.ten : '' }))
-}
-
-const failedRules = (check) => check.rules.filter((r) => r?.ok === false).length
-const complete = (check) => isRecord(check) && Array.isArray(check.errors) && Array.isArray(check.rules)
-
-/** The gate over publishing: green only for a complete check of the current draft with nothing left to fix. */
-// The same DURATION as app/server/designer.js (web/ and server/ may not import each other): change both together.
-const DURATION = /^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/
-
-export function gateState({ check, error, differs, hasFlow: flowed, capped = false, processingTime, readOnly = false } = {}) {
-  if (!flowed) return { tone: 'info', text: noFlowText(readOnly) }
-  if (error !== null && error !== undefined && error !== false) {
-    return { tone: 'bad', text: `Chưa kiểm được luồng: ${error instanceof Error ? error.message : error}` }
-  }
-  if (!complete(check)) return { tone: 'info', text: 'Đang kiểm luồng…' }
-  if (Array.isArray(differs) && differs.length > 0) return { tone: 'bad', text: `Khác lớp quốc gia: ${differs.length} mục` }
-  const problems = Math.max(check.errors.length, failedRules(check))
-  if (problems > 0) return { tone: 'bad', text: `Rào chắn chưa qua: ${problems} lỗi luồng` }
-  // The flow rules pass against a deadline they cannot read. Publishing refuses one that is not ISO 8601, and a cap it
-  // cannot convert; a valid deadline in months, years or minutes it accepts, so that one is only unchecked, not refused.
-  if (typeof processingTime !== 'string' || !DURATION.test(processingTime)) return { tone: 'bad', text: 'Thời hạn giải quyết phải theo ISO 8601, ví dụ P3D' }
-  if (capped && !usable(check.branchLimitHours)) return { tone: 'bad', text: 'Thời hạn khi có xác minh chưa quy ra giờ được' }
-  if (!usable(check.limitHours) || check.limitHours <= 0) return { tone: 'info', text: 'Thời hạn giải quyết không quy ra giờ làm việc được, chưa kiểm được số giờ' }
-  return { tone: 'ok', text: 'Rào chắn đã qua' }
+export function withOptional(s, key, value) {
+  if (value !== undefined) return { ...s, [key]: value }
+  const { [key]: _, ...rest } = s
+  return rest
 }
 
 /** The tab a key leads to in a tab row (Tabs pattern: arrows wrap, Home and End jump), or null for any other key. */
@@ -367,25 +244,35 @@ export function lookupFailure(error) {
   return error.status >= 500 ? 'Máy chủ đang bận hoặc tạm dừng, thử lại sau ít phút.' : `Chưa tra được mã (lỗi ${error.status}).`
 }
 
-/** The publish button's words: the real ward count of this instance, or no number when the list is empty or unread. */
-export function wardsText(areas) {
-  return Array.isArray(areas) && areas.length > 0 ? `Xuất bản cho ${areas.length} phường` : 'Xuất bản'
+const text = (v) => (typeof v === 'string' ? v.trim() : '')
+
+/** The documents a draft names, each name trimmed: the list card shows these words. */
+export const draftDocuments = (s) => (Array.isArray(s.documentsRequired) ? s.documentsRequired : [])
+  .filter((d) => text(d?.name) !== '').map((d) => ({ ...d, name: text(d.name) }))
+
+// Same as app/server/catalog.js serviceSummary: change both together. SUMMARY_CASES in both test files hold them to the
+// same answers. A draft may hold anything until it is checked, so a nameless document is dropped here and the other
+// names are trimmed.
+export const draftSummary = (s) => ({
+  code: text(s.identifier),
+  name: text(s.name),
+  documentsRequired: draftDocuments(s),
+  // A cleared fee field leaves '' or NaN in the draft; the citizen would never get that from a published service.
+  price: Number.isFinite(s.offers?.price) ? s.offers.price : null,
+  processingTime: s.processingTime ?? null,
+})
+
+/** The list card the citizen will see: the line above the name, the name (null while empty) and the documents line. */
+export function listCard(s) {
+  const summary = draftSummary(s)
+  return {
+    meta: summary.code ? serviceLine(summary) : `Chưa có mã · ${serviceTail(summary)}`,
+    name: summary.name || null,
+    documents: documentsLine(summary),
+  }
 }
 
-const text = (v) => (typeof v === 'string' && v.trim() !== '' ? v : null)
+const ZERO_FEE = 'Lệ phí đang là 0 và chưa có mô tả, nên người dân sẽ thấy “Miễn phí”.'
 
-/**
- * The rows of the publish result panel, or null when the answer lacks the code or the process key: an empty or partial
- * answer is never shown as a published procedure. Every value is a string, so the panel renders text nodes only.
- */
-export function publishRows(result, areas) {
-  const code = text(result?.code)
-  const processKey = text(result?.processKey)
-  if (!code || !processKey) return null
-  const wards = areas === undefined ? 'Đang đọc danh sách phường…' : Array.isArray(areas) && areas.length > 0 ? `${areas.length} phường` : 'Chưa đọc được danh sách phường'
-  return [
-    { label: 'Thủ tục', value: code },
-    { label: 'Quy trình', value: processKey },
-    { label: 'Số phường nhận', value: wards },
-  ]
-}
+/** The citizen reads a price of 0 as free, so a 0 nobody described is called out under the frame. */
+export const zeroFeeWarning = (s) => (s.offers?.price === 0 && text(s.offers.description) === '' ? ZERO_FEE : null)

@@ -46,40 +46,29 @@ export function ReadButton({ kind, s, open, setOpen }) {
   )
 }
 
-// Keyed by kind: the flow and the form reader share one place on the page, so neither may inherit the other's state.
 export function readerFor(kind, s, onClose, onApply) {
-  const flow = s['x:flow'] ?? []
-  const context = {
-    processingTime: s.processingTime, verificationTime: s['x:verificationTime'], xacMinh: s['x:xacMinh'] ?? null, fields: s['x:fields'],
-    issuesCertificate: s['x:issuesCertificate'] === true, stepCodes: flow.map((step) => step.ma), steps: flow,
-  }
-  return <DocReader key={kind} kind={kind} code={s.identifier} context={context} onClose={onClose} onApply={onApply} />
+  return <DocReader key={kind} code={s.identifier} context={{ fields: s['x:fields'] }} onClose={onClose} onApply={onApply} />
 }
 
 const READ_KINDS = { flow: 'Quy trình', form: 'Tờ khai' }
-const PART = { flow: 'luồng', form: 'danh sách trường' }
-export const UNIT = { flow: 'bước', form: 'trường' }
-export const appliedElsewhere = (kind) => `Màn hình đọc đã đóng trước khi áp dụng xong, nên ${PART[kind]} của bản nháp đang mở không đổi (lần đọc vẫn được ghi là đã áp dụng). Hãy đọc và áp dụng lại nếu cần.`
+export const UNIT = 'trường'
+export const appliedElsewhere = () => 'Màn hình đọc đã đóng trước khi áp dụng xong, nên danh sách trường của bản nháp đang mở không đổi (lần đọc vẫn được ghi là đã áp dụng). Hãy đọc và áp dụng lại nếu cần.'
 export const FIELDS_CHANGED = 'Danh sách trường của bản nháp đã đổi trong lúc áp dụng, nên kết quả không được gộp để khỏi ghi đè thay đổi đó (lần đọc vẫn được ghi là đã áp dụng). Bấm Áp dụng lại để gộp vào danh sách mới.'
-const MADE_FROM = { flow: 'Luồng', form: 'Tờ khai' }
 
 // What the last apply did, focused once the reader closes so the result is heard once and nothing is lost from view.
 export function Applied({ applied, box }) {
-  if (!applied) return null
-  const id = `${applied.kind}-applied`
   return (
-    <div ref={box} className="reader-applied" tabIndex={-1} role="group" aria-labelledby={`${id}-said`} aria-describedby={applied.notes.length ? `${id}-notes` : undefined}>
-      <p id={`${id}-said`}>{applied.said}</p>
-      {applied.notes.length > 0 && <ul id={`${id}-notes`}>{applied.notes.map((note, i) => <li key={i}>{note}</li>)}</ul>}
+    <div ref={box} className="reader-applied" tabIndex={-1} role="group" aria-labelledby="form-applied-said">
+      <p id="form-applied-said">{applied.said}</p>
     </div>
   )
 }
 
 const appliedBy = (row) => `${row.applied_by ?? 'không rõ'} lúc ${fmtDateTime(row.applied_at)}`
 
-export function MadeFrom({ rows, kind }) {
-  const last = provenanceOf(rows, kind)
-  return last && <p className="comment">{MADE_FROM[kind]} do AI đọc từ «{last.file_name}», đã xác nhận bởi {appliedBy(last)}</p>
+export function MadeFrom({ rows }) {
+  const last = provenanceOf(rows)
+  return last && <p className="comment">Tờ khai do AI đọc từ «{last.file_name}», đã xác nhận bởi {appliedBy(last)}</p>
 }
 
 // The audit trail of this designer's readings; it speaks of the reading, not of whether the draft has been saved since.
@@ -88,7 +77,7 @@ export function Provenance({ readings }) {
   if (!readings.rows.length) return null
   return (
     <div className="reader-provenance">
-      <MadeFrom rows={readings.rows} kind="flow" />
+      <MadeFrom rows={readings.rows} />
       <details>
         <summary>Lịch sử đọc tài liệu</summary>
         <ul>

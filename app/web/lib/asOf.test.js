@@ -98,7 +98,7 @@ test('dateRequest puts the day on the calls whose answer depends on it, and on n
   assert.deepEqual(dateRequest('/designer/articles', {}, day), { path: '/designer/articles?asOf=2027-03-01', options: {}, dated: true })
   assert.equal(dateRequest('/designer/articles?q=x', { method: 'GET' }, day).path, '/designer/articles?q=x&asOf=2027-03-01')
   assert.equal(dateRequest('/designer/lookup/1.000894', {}, day).path, '/designer/lookup/1.000894?asOf=2027-03-01')
-  for (const path of ['/designer/articles-x', '/designer/services', '/designer/flow-check', '/areas', '/voice', '/services']) {
+  for (const path of ['/designer/articles-x', '/designer/services', '/areas', '/voice', '/services']) {
     assert.deepEqual(dateRequest(path, {}, day), { path, options: {}, dated: false }, path)
   }
 })

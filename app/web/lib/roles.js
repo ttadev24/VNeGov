@@ -20,9 +20,7 @@
 // Same as app/server/designer.js SO_ROLE/BO_ROLE: change both together.
 export const SO_ROLE = 'designer'
 export const BO_ROLE = 'designer-bo'
-export const BO_WORKSHOP_BANNER = 'Bạn xem Xưởng với vai Bộ: chỉ xem và chạy thử, không lưu hay xuất bản.'
-// A draft gets its default flow from its first save, which the Bộ role cannot make: it is told who can.
-export const BO_NO_FLOW = 'Thủ tục này chưa có luồng; người của Sở cần lưu nháp trước'
+export const BO_WORKSHOP_BANNER = 'Bạn xem Xưởng với vai Bộ: chỉ xem, không lưu hay xuất bản.'
 
 // 'so' wins when both roles are held, as in the server guards; the server stays the authority, this only decides which buttons are drawn.
 export function workshopAccess(roles) {

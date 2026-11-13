@@ -56,25 +56,6 @@ export function moved(list, from, to) {
   return [...rest.slice(0, target), list[from], ...rest.slice(target)]
 }
 
-const HOLDER_FIELDS = [
-  { id: 'holderName', label: 'Họ, chữ đệm và tên', type: 'text', required: true },
-  { id: 'holderBirthDate', label: 'Ngày, tháng, năm sinh', type: 'date', required: true },
-]
-const HOLDER_IDS = HOLDER_FIELDS.map((f) => f.id)
-/**
- * The service with "issues a QR certificate" switched on or off. On: the holder fields the certificate prints are added
- * (first, required) unless present, and a validity is set. Off: both are removed, since holderName/holderBirthDate are reserved then.
- */
-export function withCertificate(service, on) {
-  const fields = service['x:fields'] ?? []
-  if (!on) {
-    const { 'x:certificateValidityMonths': _, ...rest } = service
-    return { ...rest, 'x:issuesCertificate': false, 'x:fields': fields.filter((f) => !HOLDER_IDS.includes(f.id)) }
-  }
-  const missing = HOLDER_FIELDS.filter((h) => !fields.some((f) => f.id === h.id)).map((h) => ({ ...h }))
-  return { ...service, 'x:issuesCertificate': true, 'x:certificateValidityMonths': service['x:certificateValidityMonths'] ?? 12, 'x:fields': [...missing, ...fields] }
-}
-
 const AREA = /\/id\/area\//
 const LEGACY = /\/id\/legacy-area\//
 const MAX_WARDS = 10
@@ -117,7 +98,7 @@ const LD_LABELS = {
   identifier: 'Mã', serviceType: 'Lĩnh vực', provider: 'Cơ quan giải quyết', legislationIdentifier: 'Số hiệu', containedInPlace: 'Thuộc',
   isPartOf: 'Thuộc văn bản', replaces: 'Thay cho (đơn vị cũ)', isReplacedBy: 'Nay là', areaServed: 'Phạm vi', processingTime: 'Thời hạn giải quyết',
   'x:processingTimeNote': 'Ghi chú thời hạn', 'x:verificationTime': 'Thời hạn khi xác minh', offers: 'Lệ phí', documentsRequired: 'Giấy tờ', legislation: 'Căn cứ pháp lý',
-  'x:jurisdiction': 'Nơi nộp', 'x:fields': 'Thông tin cần khai', 'x:issuesCertificate': 'Cấp giấy có mã QR',
+  'x:jurisdiction': 'Nơi nộp', 'x:fields': 'Thông tin cần khai', 'x:steps': 'Các bước giải quyết',
   'x:certificateValidityMonths': 'Giá trị của giấy (tháng)', geo: 'Tọa độ', 'dcterms:valid': 'Hiệu lực', text: 'Nội dung',
   source: 'Nguồn', 'dcterms:source': 'Nguồn', validFrom: 'Có hiệu lực từ', validThrough: 'Còn hiệu lực đến hết ngày',
 }
@@ -134,7 +115,7 @@ function ldValues(v, names) {
     return [href ? { text: names.get(v) ?? href, href } : { text: String(v) }]
   }
   if (v['@id']) return ldValues(v['@id'], new Map([...names, ...(v.name ? [[v['@id'], v.name]] : [])]))
-  const own = [v.name ?? v.label, v.price != null ? `${v.price.toLocaleString('vi-VN')} ${v.priceCurrency ?? ''}`.trim() : null, v.description,
+  const own = [v.name ?? v.label ?? v.title, v.price != null ? `${v.price.toLocaleString('vi-VN')} ${v.priceCurrency ?? ''}`.trim() : null, v.description ?? v.note,
     v.latitude != null ? `${v.latitude}, ${v.longitude}` : null, v.required === true ? 'bắt buộc' : null].filter(Boolean).join(' — ')
   const parent = v.containedInPlace ? ldValues(v.containedInPlace, names).map((p) => p.text).join(', ') : ''
   return [{ text: [own, parent].filter(Boolean).join(', ') }]
@@ -167,18 +148,13 @@ export function durationText(iso) {
 
 const JURISDICTION_TEXT = { 'bat-ky': 'Nộp ở phường, xã nào cũng được', 'noi-cu-tru': 'Nộp ở phường, xã nơi cư trú' }
 const list = (v) => (Array.isArray(v) ? v : null)
-export const ROLES = { 'mot-cua': 'Một cửa', 'cong-chuc': 'Công chức', 'lanh-dao': 'Lãnh đạo' }
 export const FIELD_TYPES = { text: 'Văn bản', number: 'Số', date: 'Ngày', choice: 'Lựa chọn', file: 'Tệp đính kèm' }
-const roleText = (vai) => ROLES[vai] ?? vai
 const FIELD_TEXT = {
   processingTime: durationText,
   offers: (v) => Number.isFinite(v?.price) && `${v.price.toLocaleString('vi-VN')} ${v.priceCurrency === 'VND' ? 'đồng' : v.priceCurrency ?? ''}${v.description ? `: ${v.description}` : ''}`,
   documentsRequired: (v) => list(v)?.map((d) => d?.name).join('; '),
   legislation: (v) => list(v)?.join(', '),
   'x:fields': (v) => list(v) && `${v.length} trường: ${v.map((f) => f?.label).join(', ')}`,
-  'x:flow': (v) => list(v) && `Tổng ${v.reduce((sum, s) => sum + (Number(s?.so_gio) || 0), 0)} giờ qua ${v.length} bước: ${v.map((s) => `${s?.ten}${s?.vai ? ` (${roleText(s.vai)})` : ''} ${s?.so_gio} giờ`).join(', ')}`,
-  'x:xacMinh': (v) => Number.isFinite(v?.so_gio) && `Xác minh ${v.so_gio} giờ, vai ${roleText(v.vai)}, gắn với bước ${v.buoc ?? 'Công chức đầu tiên'}`,
-  'x:issuesCertificate': (v) => (v ? 'Có cấp giấy' : 'Không cấp giấy'),
   'x:certificateValidityMonths': (v) => `${v} tháng`,
   'x:jurisdiction': (v) => JURISDICTION_TEXT[v],
 }

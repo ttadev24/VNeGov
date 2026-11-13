@@ -31,14 +31,11 @@ const FAILED = 'Chưa nhận được giọng nói, bạn hãy gõ câu hỏi'
  * half second, so onText(text, false) fills the question box live; onText(text, true) is the final text. Nothing is sent as a question.
  * Hidden unless the speech service is up; without a secure context (HTTPS or localhost) it shows why the microphone is missing.
  * onStatus gets the line to show under the question box: the state while listening, or why something failed.
- * large is the 96px version of the older-user mode, with its state written under it. onPhase, when given, gets the phase each time it changes (idle | starting | listening | sending), for the 3D character.
+ * large is the 96px version of the older-user mode, with its state written under it.
  */
-export default function MicButton({ onText, onStatus, onPhase, disabled, large = false }) {
+export default function MicButton({ onText, onStatus, disabled, large = false }) {
   const [mode, setMode] = useState('hidden') // hidden | ready
   const [phase, setPhase] = useState('idle') // idle | starting | listening | sending
-  const phaseTo = useRef(onPhase)
-  phaseTo.current = onPhase
-  useEffect(() => { phaseTo.current?.(phase) }, [phase])
   const live = useRef(null) // { ctx, stream, node, ws, tracker, timer }
   const opening = useRef(false) // a tap is waiting for the microphone; a second tap must not open another
   const gone = useRef(false) // the page was left; nothing may record, send or write any more

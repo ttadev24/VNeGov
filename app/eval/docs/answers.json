@@ -83,7 +83,7 @@
   },
   "forms": {
     "tk1-khai-sinh": {
-      "file": "tk1-khai-sinh.pdf", "issuesCertificate": true,
+      "file": "tk1-khai-sinh.pdf",
       "fields": [
         { "id": "hoTenNguoiYeuCau", "label": "Họ, chữ đệm, tên người yêu cầu", "type": "text", "required": true, "keys": ["người yêu cầu"], "not": ["cư trú", "giấy tờ"] },
         { "id": "noiCuTru", "label": "Nơi cư trú", "type": "text", "required": true, "keys": ["cư trú"], "not": ["mẹ", "cha"] },
@@ -114,7 +114,7 @@
       "notes": "Required = marked (*). holderName/holderBirthDate are the child's name and birth date (certificate-issuing procedure)."
     },
     "tk2-ket-hon-hai-cot": {
-      "file": "tk2-ket-hon-hai-cot.docx", "issuesCertificate": true,
+      "file": "tk2-ket-hon-hai-cot.docx",
       "fields": [
         { "id": "hoTenNu", "label": "Họ, chữ đệm, tên (Bên nữ)", "type": "text", "required": true, "keys": ["tên"], "all": ["nữ"], "not": ["ngày"] },
         { "id": "hoTenNam", "label": "Họ, chữ đệm, tên (Bên nam)", "type": "text", "required": true, "keys": ["tên"], "all": ["nam"], "not": ["ngày"] },

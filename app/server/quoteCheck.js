@@ -44,7 +44,7 @@ function collapsed(text) {
 
 /**
  * The span of the article text the quote matches, letting any run of whitespace stand for any other, or null. Callers
- * store the span, not the quote: the excerpt guard (layers.excerptErrors) compares raw text without normalising. A plain
+ * store the span, not the quote: a check that compares raw text without normalising would not find it. A plain
  * substring search on the collapsed text, never a pattern built from the quote: the quote is data, may come from the
  * model at any length, and must not be able to throw or stall the check.
  */
