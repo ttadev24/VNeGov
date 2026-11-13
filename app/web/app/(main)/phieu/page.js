@@ -24,7 +24,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowSquareOut, FilePlus, Printer } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { useBusy } from '../../../lib/useBusy.js'
-import { addPaper, checklistBody, fieldIds, rememberSheet, rememberedSheet, valuesFor } from '../../../lib/paperSession.js'
+import { addPaper, checklistBody, formValues, rememberSheet, rememberedSheet } from '../../../lib/paperSession.js'
 import { progressText } from '../../../lib/checklistView.js'
 import ProgressRing from '../../../components/checklist/ProgressRing.js'
 import ChecklistItems from '../../../components/checklist/ChecklistItems.js'
@@ -42,6 +42,7 @@ export default function ChecklistPage() {
   const [sheet, setSheet] = useState(null) // { code, checklist } as the server computed it
   const [name, setName] = useState('')
   const [prefilling, setPrefilling] = useState(false)
+  const [prefilled, setPrefilled] = useState(false) // confirmed values will fill the form; read from this tab's sessionStorage after mount
   const created = useRef(false) // StrictMode runs effects twice; one visit makes one sheet
 
   useEffect(() => {
@@ -76,6 +77,7 @@ export default function ChecklistPage() {
   }, [start])
 
   const serviceCode = sheet?.checklist.serviceCode
+  useEffect(() => { setPrefilled(Object.keys(formValues()).length > 0) }, [sheet])
   useEffect(() => {
     if (!serviceCode) return
     publicApi('/services').then((list) => setName(list.find((s) => s.code === serviceCode)?.name ?? ''), () => setName(''))
@@ -84,7 +86,7 @@ export default function ChecklistPage() {
   async function prefill() {
     setPrefilling(true)
     await run('Đang tạo tờ khai…', async () => {
-      const pdf = await publicApi(`/forms/${enc(serviceCode)}/prefill`, { method: 'POST', body: { values: valuesFor(fieldIds()) } })
+      const pdf = await publicApi(`/forms/${enc(serviceCode)}/prefill`, { method: 'POST', body: { values: formValues() } })
       const url = URL.createObjectURL(pdf)
       const link = Object.assign(document.createElement('a'), { href: url, download: `to-khai-${serviceCode}.pdf` })
       link.click()
@@ -139,7 +141,7 @@ export default function ChecklistPage() {
   const complete = view.requiredTotal > 0 && view.requiredDone >= view.requiredTotal
 
   if (large) {
-    return <LargeChecklist view={view} name={name} code={sheet.code} serviceCode={serviceCode} speech={sheet.speech} onPrefill={prefill} prefilling={prefilling} error={error} busy={busy} />
+    return <LargeChecklist view={view} name={name} code={sheet.code} serviceCode={serviceCode} speech={sheet.speech} onPrefill={prefill} prefilling={prefilling} prefilled={prefilled} error={error} busy={busy} />
   }
 
   return (
@@ -158,7 +160,7 @@ export default function ChecklistPage() {
 
       <div className="check-grid">
         <div className="check-main">
-          <ChecklistItems items={view.items} onPrefill={prefill} prefilling={prefilling} />
+          <ChecklistItems items={view.items} onPrefill={prefill} prefilling={prefilling} prefilled={prefilled} />
           {view.notes.length > 0 && (
             <ul className="check-notes" aria-label="Lưu ý">
               {view.notes.map((n) => <li key={n.text}>{n.text}</li>)}

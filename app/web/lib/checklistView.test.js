@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { citeHref, citeLabel, deadlineText, progressText, sourceText } from './checklistView.js'
+import { citeHref, citeLabel, deadlineText, formButtonText, itemDetail, progressText, sourceText } from './checklistView.js'
 
 test('sourceText names the photo or the download', () => {
   assert.equal(sourceText('anh-2'), 'Đọc từ ảnh 2')
@@ -58,4 +58,26 @@ test('deadlineText: a duration it cannot read is never shown raw', () => {
   assert.deepEqual(deadlineText({ iso: 'P1M' }), { figure: 'Chưa rõ', note: '' })
   assert.deepEqual(deadlineText(undefined), { figure: 'Chưa rõ', note: '' })
   assert.deepEqual(deadlineText({ text: '  ' }), { figure: 'Chưa rõ', note: '' })
+})
+
+const FORM = { key: 'to-khai', docType: 'to-khai', status: 'missing' }
+
+test('itemDetail: the form is called prefilled only when confirmed values will fill it', () => {
+  assert.equal(itemDetail(FORM, { prefilled: true }), 'Điền sẵn từ thông tin bạn đã xác nhận')
+  const blank = itemDetail(FORM, { prefilled: false })
+  assert.equal(blank, 'Tờ khai tải về để trống. Chụp giấy tờ của bạn trước thì máy điền sẵn tờ khai.')
+  assert.doesNotMatch(itemDetail(FORM), /Điền sẵn từ/)
+})
+
+test('itemDetail: the other rows say where the paper came from, its condition, or that it is missing', () => {
+  assert.equal(itemDetail({ docType: 'can-cuoc', status: 'have', source: 'anh-1' }), 'Đọc từ ảnh 1')
+  assert.equal(itemDetail({ docType: 'to-khai', status: 'have', source: 'tai-xuong' }, { prefilled: false }), 'Tải từ phiếu này')
+  assert.equal(itemDetail({ docType: 'xac-nhan-cu-tru', status: 'maybe', condition: 'chỉ khi không khai thác được' }), 'chỉ khi không khai thác được')
+  assert.equal(itemDetail({ docType: 'can-cuoc', status: 'missing' }), 'Chưa có trong phiếu')
+})
+
+test('formButtonText: "Tải tờ khai" for the blank form, "điền sẵn" only with values', () => {
+  assert.equal(formButtonText({ prefilled: false }), 'Tải tờ khai')
+  assert.equal(formButtonText({ prefilled: true }), 'Tải tờ khai điền sẵn')
+  assert.equal(formButtonText({ prefilled: true, prefilling: true }), 'Đang tạo…')
 })

@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, fieldIds, nextSource, rememberConversation, rememberSheet, rememberedSheet, valuesFor } from './paperSession.js'
+import { GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, fieldIds, formValues, nextSource, rememberConversation, rememberSheet, rememberedSheet, valuesFor } from './paperSession.js'
 
 const memory = () => {
   const data = new Map()
@@ -140,4 +140,14 @@ test('a broken or missing storage reads as empty and never throws', () => {
   assert.deepEqual(confirmed(undefined), [])
   assert.doesNotThrow(() => rememberConversation({ serviceCode: '1.004873', facts: { a: true } }, broken))
   assert.deepEqual(conversationFor('1.004873', broken), { facts: {} })
+})
+
+test('formValues is empty until a paper with values is confirmed: the downloaded form alone has none', () => {
+  const storage = memory()
+  assert.deepEqual(formValues(storage), {})
+  addPaper({ docType: 'to-khai', source: 'tai-xuong' }, storage)
+  assert.deepEqual(formValues(storage), {})
+  addPaper(cccd, storage)
+  assert.deepEqual(formValues(storage), valuesFor(fieldIds(storage), storage))
+  assert.equal(formValues(storage).holderName, 'Trần Thị Bình')
 })

@@ -57,3 +57,20 @@ export function deadlineText(time) {
   const figure = read && read !== time?.iso ? read : ''
   return { figure: figure || (text ? '' : 'Chưa rõ'), note: text }
 }
+
+/**
+ * The line under a paper of the sheet. The declaration form is said to be prefilled only when `prefilled` (confirmed values will
+ * fill it, see paperSession formValues); otherwise the citizen learns it downloads blank and how to get it prefilled.
+ */
+export function itemDetail(item, { prefilled = false } = {}) {
+  if (item.status === 'have') return sourceText(item.source)
+  if (item.status === 'maybe') return item.condition ?? ''
+  if (item.docType !== 'to-khai') return 'Chưa có trong phiếu'
+  return prefilled ? 'Điền sẵn từ thông tin bạn đã xác nhận' : 'Tờ khai tải về để trống. Chụp giấy tờ của bạn trước thì máy điền sẵn tờ khai.'
+}
+
+/** The label of the declaration form's download button. */
+export function formButtonText({ prefilled = false, prefilling = false } = {}) {
+  if (prefilling) return 'Đang tạo…'
+  return prefilled ? 'Tải tờ khai điền sẵn' : 'Tải tờ khai'
+}

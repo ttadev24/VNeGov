@@ -25,8 +25,8 @@ import { fee } from '../../lib/serviceRow.js'
 import { readMode, shouldAutoRead } from '../../lib/autoRead.js'
 import { useSpeech } from '../../lib/useSpeech.js'
 import ReadAloud from '../ReadAloud.js'
-import { STATUS, itemDetail } from '../checklist/ChecklistItems.js'
-import { deadlineText } from '../../lib/checklistView.js'
+import { STATUS } from '../checklist/ChecklistItems.js'
+import { deadlineText, formButtonText, itemDetail } from '../../lib/checklistView.js'
 import Step from './Step.js'
 
 const enc = encodeURIComponent
@@ -35,7 +35,7 @@ const enc = encodeURIComponent
  * The preparation sheet in the large-text mode: one paper on each screen, then a last screen with the fee, the deadline and the
  * code. It shows the same data as /phieu (`view` is the server's checklist), so the two never disagree.
  */
-export default function LargeChecklist({ view, name, code, serviceCode, speech, onPrefill, prefilling, error, busy }) {
+export default function LargeChecklist({ view, name, code, serviceCode, speech, onPrefill, prefilling, prefilled = false, error, busy }) {
   const [page, setPage] = useState(0)
   const voice = useSpeech()
   const readable = voice.speak && speech?.length > 0
@@ -54,7 +54,7 @@ export default function LargeChecklist({ view, name, code, serviceCode, speech, 
 
   if (item) {
     const { label, tone, Icon } = STATUS[item.status] ?? STATUS.missing
-    const detail = itemDetail(item)
+    const detail = itemDetail(item, { prefilled })
     return (
       <Step title={item.name} notice={notice} {...nav}>
         <p className="big-state"><span className="chip" data-tone={tone}><Icon aria-hidden="true" />{label}</span></p>
@@ -62,7 +62,7 @@ export default function LargeChecklist({ view, name, code, serviceCode, speech, 
         {error && <p className="error" role="alert">{error}</p>}
         {item.docType === 'to-khai' && (
           <div className="step-links">
-            <button type="button" className="btn" disabled={prefilling} onClick={onPrefill}><DownloadSimple aria-hidden="true" />{prefilling ? 'Đang tạo…' : 'Tải tờ khai điền sẵn'}</button>
+            <button type="button" className="btn" disabled={prefilling} onClick={onPrefill}><DownloadSimple aria-hidden="true" />{formButtonText({ prefilled, prefilling })}</button>
           </div>
         )}
       </Step>

@@ -75,6 +75,14 @@ test('prefill returns a PDF and writes nothing', { skip: skipFont }, async () =>
   assert.ok(!JSON.stringify(calls.gw).includes('Nguyễn'))
 })
 
+test('prefill with no values returns the blank form as a PDF, which the sheet offers as "Tải tờ khai"', { skip: skipFont }, async () => {
+  const { app } = await build()
+  const res = await post(app, '1.004873', { values: {} })
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.headers['content-type'], 'application/pdf')
+  assert.equal(res.rawPayload.subarray(0, 4).toString(), '%PDF')
+})
+
 test('blank reads mau/<code>.pdf from object storage', async () => {
   const { app, calls } = await build()
   const res = await app.inject({ method: 'GET', url: '/public/forms/1.004873/blank' })

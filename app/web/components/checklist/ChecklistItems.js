@@ -20,7 +20,7 @@
 'use client'
 import Link from 'next/link'
 import { CheckCircle, DownloadSimple, Question, Circle } from '@phosphor-icons/react'
-import { citeHref, citeLabel, sourceText } from '../../lib/checklistView.js'
+import { citeHref, citeLabel, formButtonText, itemDetail } from '../../lib/checklistView.js'
 
 export const STATUS = {
   have: { label: 'Đã có', tone: 'ok', Icon: CheckCircle },
@@ -28,29 +28,27 @@ export const STATUS = {
   maybe: { label: 'Có thể cần', tone: 'info', Icon: Question },
 }
 
-export const itemDetail = (item) => {
-  if (item.status === 'have') return sourceText(item.source)
-  if (item.status === 'maybe') return item.condition ?? ''
-  return item.docType === 'to-khai' ? 'Điền sẵn từ thông tin bạn đã xác nhận' : 'Chưa có trong phiếu'
-}
-
-/** One row for each paper the procedure asks for; the state is a word and a symbol, the colour only repeats it. */
-export default function ChecklistItems({ items, onPrefill, prefilling }) {
+/**
+ * One row for each paper the procedure asks for; the state is a word and a symbol, the colour only repeats it. prefilled says
+ * whether confirmed values will fill the declaration form, so its row never promises a prefilled form that comes out blank.
+ */
+export default function ChecklistItems({ items, onPrefill, prefilling, prefilled = false }) {
   return (
     <ul className="check-items">
       {items.map((item) => {
         const { label, tone, Icon } = STATUS[item.status] ?? STATUS.missing
+        const detail = itemDetail(item, { prefilled })
         return (
           <li key={item.key} className="check-item" data-status={item.status}>
             <span className="chip check-state" data-tone={tone}><Icon aria-hidden="true" />{label}</span>
             <div className="check-text">
               <b>{item.name}</b>
-              {itemDetail(item) && <span className="check-detail">{itemDetail(item)}</span>}
+              {detail && <span className="check-detail">{detail}</span>}
               {item.basis?.article && <Link className="cite" href={citeHref(item.basis.article)}>{citeLabel(item.basis.article)}</Link>}
             </div>
             {item.docType === 'to-khai' && (
               <button type="button" className="btn" disabled={prefilling} onClick={onPrefill}>
-                <DownloadSimple aria-hidden="true" />{prefilling ? 'Đang tạo…' : 'Tải tờ khai điền sẵn'}
+                <DownloadSimple aria-hidden="true" />{formButtonText({ prefilled, prefilling })}
               </button>
             )}
           </li>

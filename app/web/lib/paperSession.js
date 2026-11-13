@@ -79,6 +79,9 @@ export function valuesFor(ids, storage = globalThis.sessionStorage) {
   return Object.fromEntries(Object.entries(values).slice(0, MAX_KEYS))
 }
 
+/** What the declaration form would be prefilled with now; empty when no confirmed paper holds a value, so the form is blank. */
+export const formValues = (storage = globalThis.sessionStorage) => valuesFor(fieldIds(storage), storage)
+
 function loadConversations(storage) {
   try {
     const all = JSON.parse(storage?.getItem(HOI_KEY))
