@@ -66,6 +66,20 @@ test('the sheet names the field ids of its declaration form, never a value, so t
   assert.ok(!('formFields' in db.checklists[0]), 'the stored row does not carry them')
 })
 
+test('a confirmed paper the procedure does not ask for is still on the sheet, under its own list, never dropped', async () => {
+  const { gw } = fakeGw()
+  const confirmed = [{ docType: 'quyet-dinh-ly-hon', source: 'anh-1' }, { docType: 'can-cuoc', source: 'anh-2' }]
+  // Without the "ly-hon" answer rule ly-hon does not add the divorce decision, so no row of 1.004873 takes it.
+  const made = await createChecklist({ gw, svc: 't', serviceCode: '1.004873', facts: {}, confirmed })
+  assert.deepEqual(made.checklist.extraPapers, [{ docType: 'quyet-dinh-ly-hon', name: 'Bản án/Quyết định ly hôn', source: 'anh-1' }])
+  assert.equal(made.checklist.items.find((i) => i.docType === 'can-cuoc').status, 'have')
+  const opened = await loadChecklist({ gw, svc: 't', code: made.code })
+  assert.deepEqual(opened.checklist.extraPapers, made.checklist.extraPapers, 'the code and the QR reopen the same list')
+  // With the answer the decision has its row, so nothing is left over.
+  const divorcedSheet = await createChecklist({ gw, svc: 't', serviceCode: '1.004873', facts: divorced, confirmed })
+  assert.deepEqual(divorcedSheet.checklist.extraPapers, [])
+})
+
 test('stored row has no personal values', async () => {
   const { gw, db } = fakeGw()
   const confirmed = [

@@ -144,6 +144,28 @@ test('with no procedure the paper is read at once, then added to the sheet of th
   await expect(page.getByText('Điền sẵn từ thông tin bạn đã xác nhận')).toHaveCount(0)
 })
 
+test('a paper the picked procedure does not ask for yet stays on the sheet under "Giấy bạn đã thêm"', async ({ page }) => {
+  test.setTimeout(READ_MS + 90_000)
+  // No answer from Hỏi đáp: rule ly-hon of 1.004873 does not add the divorce decision, so no row of the sheet takes it.
+  await page.goto('/doc-giay')
+  await pick(page, paper('quyet-dinh-ly-hon.png'))
+  const kind = page.getByRole('group', { name: /Đây là .*, đúng không\?/ })
+  await expect(kind).toBeVisible({ timeout: READ_MS })
+  await kind.getByRole('button', { name: 'Đúng' }).click()
+  const which = page.getByRole('group', { name: 'Giấy này dùng cho thủ tục nào?' })
+  await which.getByRole('searchbox', { name: 'Tìm thủ tục' }).fill('tinh trang hon nhan')
+  await which.getByRole('radio', { name: /Cấp Giấy xác nhận tình trạng hôn nhân/ }).check()
+  await page.getByRole('button', { name: 'Xác nhận, thêm vào phiếu' }).click()
+
+  await expect(page).toHaveURL(/\/phieu\?ma=PCB-/)
+  const added = page.getByRole('region', { name: 'Giấy bạn đã thêm' })
+  await expect(added).toBeVisible()
+  await expect(added).toContainText('Bản án/Quyết định ly hôn')
+  await expect(added).toContainText('Đọc từ ảnh 1')
+  // It is not counted as one of the procedure's papers.
+  await expect(page.getByRole('listitem').filter({ hasText: 'Đọc từ ảnh 1' }).filter({ has: page.getByText('Đã có') })).toHaveCount(0)
+})
+
 test('"Chụp" with no procedure puts the camera first', async ({ page }) => {
   await page.goto('/doc-giay?chup=1')
   // A browser may not open the camera without a tap on the page; the focused button is then one tap away.

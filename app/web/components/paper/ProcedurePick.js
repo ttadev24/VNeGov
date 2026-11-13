@@ -49,7 +49,7 @@ export default function ProcedurePick({ services, docType, value, onChange, onRe
       <legend className="paper-h2">Giấy này dùng cho thủ tục nào?</legend>
       {!matched && (
         <>
-          <p id="proc-pick-help" className="help-line">Chưa có thủ tục nào ghi loại giấy này trong hồ sơ. Chọn thủ tục bạn đang chuẩn bị.</p>
+          <p id="proc-pick-help" className="help-line">Chưa có thủ tục nào ghi loại giấy này trong hồ sơ. Chọn thủ tục bạn đang chuẩn bị; giấy vẫn hiện trên phiếu, kể cả khi thủ tục chưa cần nó.</p>
           <label htmlFor="proc-pick-find" className="proc-pick-label">Tìm thủ tục</label>
           <input id="proc-pick-find" type="search" value={query} autoComplete="off" aria-describedby="proc-pick-help" onChange={(e) => find(e.target.value)} />
         </>

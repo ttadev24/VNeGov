@@ -17,6 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { readFileSync } from 'node:fs'
 import { HttpError } from './forms.js'
 import { newCode } from './codes.js'
 import { evaluateChecklist } from './rules.js'
@@ -24,6 +25,7 @@ import { portalHref } from './blocks.js'
 import { formFieldIds, layoutFor } from './toKhai.js'
 
 const enc = encodeURIComponent
+const DOC_TYPE_NAMES = new Map(JSON.parse(readFileSync(new URL('../data/doc-types.json', import.meta.url), 'utf8')).map((t) => [t.code, t.name]))
 const SOURCE = /^(anh-\d{1,2}|tai-xuong)$/
 const DOC_TYPE = /^[a-z0-9-]{1,40}$/
 const MAX_CONFIRMED = 40
@@ -64,7 +66,10 @@ async function compute({ gw, svc, serviceCode, wardCode, facts, confirmed, loade
   const checklist = evaluateChecklist({ service, ruleSet, facts, confirmed, ward: area?.name })
   // Field ids only, never a value: the page compares them with the values in its own tab to say "điền sẵn" or a blank form.
   const formFields = formFieldIds(await layoutFor(service))
-  return { ...checklist, summary: checklistSummary(checklist), portalUrl: portalHref(service), formFields }
+  // A paper the citizen confirmed but no row takes (no rule asked for it yet) stays visible instead of vanishing from the sheet.
+  const extraPapers = (confirmed ?? []).filter((c) => !checklist.items.some((i) => i.docType === c.docType))
+    .map((c) => ({ docType: c.docType, name: DOC_TYPE_NAMES.get(c.docType) ?? c.docType, source: c.source }))
+  return { ...checklist, summary: checklistSummary(checklist), portalUrl: portalHref(service), formFields, extraPapers }
 }
 
 /** Two plain sentences for reading the sheet aloud: papers ready and missing (named), and where to file. Only the computed checklist feeds it. */

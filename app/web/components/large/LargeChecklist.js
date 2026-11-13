@@ -26,7 +26,7 @@ import { readMode, shouldAutoRead } from '../../lib/autoRead.js'
 import { useSpeech } from '../../lib/useSpeech.js'
 import ReadAloud from '../ReadAloud.js'
 import { STATUS } from '../checklist/ChecklistItems.js'
-import { deadlineText, formButtonText, itemDetail } from '../../lib/checklistView.js'
+import { deadlineText, formButtonText, itemDetail, sourceText } from '../../lib/checklistView.js'
 import Step from './Step.js'
 
 const enc = encodeURIComponent
@@ -83,6 +83,13 @@ export default function LargeChecklist({ view, name, code, serviceCode, speech, 
         <div><dt>Mã phiếu</dt><dd className="mono">{code}</dd></div>
       </dl>
       {view.notes?.length > 0 && <ul className="step-notes" aria-label="Lưu ý">{view.notes.map((n) => <li key={n.text}>{n.text}</li>)}</ul>}
+      {view.extraPapers?.length > 0 && (
+        <section className="step-extra" aria-labelledby="step-extra-title">
+          <h2 id="step-extra-title">Giấy bạn đã thêm</h2>
+          <p>Phiếu chưa tính các giấy này vì thủ tục chưa cần chúng theo những gì bạn đã trả lời.</p>
+          <ul>{view.extraPapers.map((p) => <li key={p.docType}><b>{p.name}</b><span>{sourceText(p.source)}</span></li>)}</ul>
+        </section>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="step-links">
         {view.portalUrl && <a className="btn" href={view.portalUrl} target="_blank" rel="noopener noreferrer"><ArrowSquareOut aria-hidden="true" />Nộp trên Cổng Dịch vụ công<span className="sr-only"> (mở trang mới)</span></a>}

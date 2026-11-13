@@ -25,7 +25,7 @@ import { ArrowSquareOut, FilePlus, Printer } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import { addPaper, checklistBody, fillsForm, formValues, rememberSheet, rememberedSheet } from '../../../lib/paperSession.js'
-import { progressText } from '../../../lib/checklistView.js'
+import { progressText, sourceText } from '../../../lib/checklistView.js'
 import ProgressRing from '../../../components/checklist/ProgressRing.js'
 import ChecklistItems from '../../../components/checklist/ChecklistItems.js'
 import ChecklistAside from '../../../components/checklist/ChecklistAside.js'
@@ -165,6 +165,13 @@ export default function ChecklistPage() {
             <ul className="check-notes" aria-label="Lưu ý">
               {view.notes.map((n) => <li key={n.text}>{n.text}</li>)}
             </ul>
+          )}
+          {view.extraPapers?.length > 0 && (
+            <section className="check-extra" aria-labelledby="check-extra-title">
+              <h2 id="check-extra-title">Giấy bạn đã thêm</h2>
+              <p>Phiếu chưa tính các giấy này vì thủ tục chưa cần chúng theo những gì bạn đã trả lời.</p>
+              <ul>{view.extraPapers.map((p) => <li key={p.docType}><b>{p.name}</b><span className="check-detail">{sourceText(p.source)}</span></li>)}</ul>
+            </section>
           )}
           {view.missingFacts.length > 0 && (
             <p className="check-more">Phiếu có thể cần thêm giấy tuỳ hoàn cảnh của bạn. <Link href="/hoi-dap">Hỏi đáp</Link> sẽ hỏi lại các điểm còn thiếu.</p>
