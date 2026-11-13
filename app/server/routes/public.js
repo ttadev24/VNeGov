@@ -82,18 +82,15 @@ function withTexts(chunks, texts) {
 export function createAnswerer({ gw, bffToken, chat, retrieve, signer, store, log, now = () => new Date() }) {
   // Public assistant. Ward lookup data and law names are loaded once, after the platform has them.
   let knowledge = null
-  // shortcut: cached for the process lifetime; areas and laws change only with a seed at start-up, which runs after the server
-  // listens, so a question can cache the list before the seed adds a law. Retrieval reports a law it does not know, and the
-  // list is then reloaded on a later question, at most once per RELOAD_MS. Reload on designer edits when they can change laws.
+  // The lists (areas, laws, knowledge items, service links) are reloaded on a later question at most once per RELOAD_MS, so a law
+  // the seed adds after the server listens, a new answer or a newly published service reaches retrieval within that time.
   const RELOAD_MS = 30_000
   let loadedAt = 0
-  let unknownLaw = false
   async function loadKnowledge(svc) {
     const at = now().getTime()
-    if (knowledge && !(unknownLaw && at - loadedAt >= RELOAD_MS)) return knowledge
+    if (knowledge && at - loadedAt < RELOAD_MS) return knowledge
     const stale = knowledge
     loadedAt = at
-    unknownLaw = false
     try {
       const [areas, legacy, laws, items, serviceLinks] = await Promise.all([
         gw(svc, '/data/areas?select=code,name'),
@@ -103,15 +100,15 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, store, lo
         // drops every knowledge item (fail closed), so a failed read hides answers and never serves one whose law ended.
         gw(svc, '/data/knowledge_items?select=id,citations&replaced_by=is.null').catch((err) => {
           log.warn({ err }, 'knowledge item list unreadable; knowledge items are left out of the answers')
-          return []
+          return null
         }),
         gw(svc, '/data/services?select=code,legislation:jsonld->legislation&status=eq.xuat-ban').catch((err) => {
           log.warn({ err }, 'service links unreadable; retrieval does not follow links')
-          return []
+          return null
         }),
       ])
-      const itemLaws = new Map(items.map((i) => [i.id, citedLawSlugs(i)]))
-      const loaded = { index: buildAreaIndex(legacy, areas, outsideRows()), laws: new Map(laws.map((l) => [l.slug, l])), itemLaws, graph: buildGraph(serviceLinks, items) }
+      const itemLaws = new Map((items ?? []).map((i) => [i.id, citedLawSlugs(i)]))
+      const loaded = { index: buildAreaIndex(legacy, areas, outsideRows()), laws: new Map(laws.map((l) => [l.slug, l])), itemLaws, graph: serviceLinks && items ? buildGraph(serviceLinks, items) : stale?.graph }
       if (areas.length && laws.length) knowledge = loaded
       return loaded
     } catch (err) {
@@ -138,7 +135,7 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, store, lo
     let found = { versions: [], unread: [] }
     // Laws not in force on the asked day (today when none is given) are left out of the sources; the day is read per question, never fixed at start-up.
     const sources = async (query) => {
-      const chunks = await retrieve(svc, query, 6, gw, laws, asOf, () => { unknownLaw = true }, { itemLaws, graph })
+      const chunks = await retrieve(svc, query, 6, gw, laws, asOf, undefined, { itemLaws, graph })
       if (!dated) return chunks
       found = await datedTexts(chunks, asOf, store.versionAt, req.log)
       return withTexts(chunks, found.texts)

@@ -346,3 +346,18 @@ test('retrieve adds the linked chunks with their text from api.chunks, one query
   assert.deepEqual(got.map((c) => `${c.source_kind}:${c.source_id}:${c.text}`), ['service:S1:x', 'article:luat-a/dieu-1#p1:dieu 1'])
   assert.equal(calls.filter((p) => p.startsWith('/data/chunks')).length, 1)
 })
+
+test('retrieve with links never returns more than the total, the chosen chunks included', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ embeddings: [[1]] }))
+  const legislation = Array.from({ length: 20 }, (_, i) => `luat-a/dieu-${i + 1}`)
+  const graph = buildGraph([{ code: 'S', legislation }], [])
+  const gw = async (_svc, path) => {
+    if (path.includes('match_chunks')) return [picked('service', 'S', 0.8), picked('area', 'A')]
+    return legislation.map((a) => ({ source_kind: 'article', source_id: a, text: a }))
+  }
+  const got = await retrieve('svc-token', 'q', 6, gw, linkLaws, '2027-01-01', undefined, { graph })
+  assert.equal(got.length, 8)
+  assert.equal((await retrieve('svc-token', 'q', 6, gw, linkLaws, '2027-01-01', undefined, { graph, limitTotal: 4 })).length, 4)
+  assert.equal((await retrieve('svc-token', 'q', 6, gw, linkLaws, '2027-01-01', undefined, { graph, limitTotal: 1 })).length, 2, 'chosen chunks are never cut')
+  assert.ok(got.slice(2).every((c) => c.linked))
+})

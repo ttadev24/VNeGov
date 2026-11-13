@@ -75,6 +75,8 @@ function lawLabel(law, slug) {
   return kind ? `${kind} ${law.number}` : law.number
 }
 
+export const HOI_DAP_LABEL = 'theo trả lời của Sở Tư pháp'
+
 export function citation(chunk, { laws, index }) {
   const id = sourceIdOf(chunk.source_id)
   if (chunk.source_kind === 'article') {
@@ -86,7 +88,7 @@ export function citation(chunk, { laws, index }) {
     const name = /^Thủ tục: (.+?) \(mã /.exec(chunk.text)?.[1] ?? id
     return { uri: uri('service', id), label: `Thủ tục ${name}` }
   }
-  if (chunk.source_kind === 'hoi-dap') return { uri: uri('hoi-dap', id), label: 'theo trả lời của Sở Tư pháp' }
+  if (chunk.source_kind === 'hoi-dap') return { uri: uri('hoi-dap', id), label: HOI_DAP_LABEL }
   return { uri: uri('area', id), label: index?.areas.get(id)?.name ?? id }
 }
 
@@ -208,7 +210,7 @@ export async function ask({ question, history = [], wardCode }, deps) {
   const asked = withoutPlaces(question, matches, ward)
   const retrieved = await retrieve(asked)
   if (!retrieved.length) return referred()
-  const serviceCodes = [...new Set(retrieved.filter((c) => c.source_kind === 'service').map((c) => sourceIdOf(c.source_id)))]
+  const serviceCodes = [...new Set(retrieved.filter((c) => c.source_kind === 'service' && !c.linked).map((c) => sourceIdOf(c.source_id)))]
   const messages = [
     { role: 'system', content: systemPrompt(retrieved, ward) },
     // Only the citizen's own turns: an 'assistant' turn from the client could put words in the assistant's mouth.
@@ -229,8 +231,9 @@ export async function ask({ question, history = [], wardCode }, deps) {
   const byId = new Map(retrieved.map((c) => [citationId(c), c]))
   const ids = [...new Set(cited)]
   if (!grounded(text, ids.map((id) => byId.get(id)))) return referred()
+  // A procedure reached only by a link is context, never the procedure the answer is about.
   // The procedure is decided by what was cited, not by the model's word.
-  const citedServices = ids.filter((id) => byId.get(id).source_kind === 'service').map((id) => sourceIdOf(byId.get(id).source_id))
+  const citedServices = ids.filter((id) => byId.get(id).source_kind === 'service' && !byId.get(id).linked).map((id) => sourceIdOf(byId.get(id).source_id))
   const serviceCode = citedServices.includes(result.serviceCode) ? result.serviceCode : citedServices[0]
   // Which ward a place belongs to is stated by the server from area data, with that ward as the first citation.
   const areaId = ward && `area:${ward.code}`

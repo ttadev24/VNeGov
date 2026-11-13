@@ -138,6 +138,9 @@ export function buildGraph(services, items) {
   return { serviceLaws, articleServices, articleItems, itemLinks }
 }
 
+/** Most chunks retrieve returns when it follows links, the chosen ones included (opts.limitTotal changes it). */
+export const MAX_CHUNKS_TOTAL = 8
+
 const LINK_ORDER = { 'hoi-dap': 0, article: 1, service: 2 }
 
 /**
@@ -145,7 +148,7 @@ const LINK_ORDER = { 'hoi-dap': 0, article: 1, service: 2 }
  * knowledge items citing it, an item to its articles and its service. A target is kept only when its law is in force on
  * `today` (an article of an unknown law, and an item with any such article, is dropped), is not already chosen and is
  * not repeated. Knowledge items come first, then articles, then services, higher origin score first; at most `limit` are
- * returned. A target carries the score of its origin chunk x 0.9 and no text: retrieve fills the text in.
+ * returned. A target carries the score of its origin chunk x 0.9, `linked: true` and no text: retrieve fills the text in.
  */
 export function expandLinks(chosen, graph, { today, laws, limit = 8 }) {
   const inForce = (articleId) => {
@@ -158,7 +161,7 @@ export function expandLinks(chosen, graph, { today, laws, limit = 8 }) {
     const key = `${source_kind}:${source_id}`
     if (have.has(key)) return
     have.add(key)
-    found.push({ source_kind, source_id, score: from.score * 0.9 })
+    found.push({ source_kind, source_id, score: from.score * 0.9, linked: true })
   }
   for (const c of chosen) {
     const id = sourceIdOf(c.source_id)
@@ -230,7 +233,7 @@ export async function retrieve(svc, query, k, gw, laws, today = todayVN(), onUnk
   unknown.forEach(onUnknown)
   const chosen = usable.filter((c, i) => c.source_kind !== 'area' || usable.findIndex((x) => x.source_kind === 'area') === i).slice(0, k)
   if (!opts.graph) return chosen
-  return [...chosen, ...await withText(svc, gw, expandLinks(chosen, opts.graph, { today, laws }))]
+  return [...chosen, ...await withText(svc, gw, expandLinks(chosen, opts.graph, { today, laws, limit: Math.max(0, (opts.limitTotal ?? MAX_CHUNKS_TOTAL) - chosen.length) }))]
 }
 
 async function loadSources(gw, svc) {

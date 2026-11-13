@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ask, validateCitations, REFERRAL } from './assistant.js'
+import { ask, validateCitations, citation, HOI_DAP_LABEL, REFERRAL } from './assistant.js'
 import { buildAreaIndex, findAreas } from './areas.js'
 import { HttpError } from './forms.js'
 import { outsideRows } from './routes/public.js'
@@ -564,4 +564,22 @@ test('POST /public/ask retrieves with the laws cited by each knowledge item', as
   assert.equal((await app.inject({ method: 'POST', url: '/public/ask', payload: { question: 'khai sinh cần gì?' } })).statusCode, 200)
   assert.deepEqual([...seen[0]], [['KT-0001', ['luat-moi']]])
   await app.close()
+})
+
+test('a procedure reached only by a link never becomes the answer\'s serviceCode', async () => {
+  const linked = { source_kind: 'service', source_id: '1.004873', text: 'Thủ tục: Cấp Giấy xác nhận tình trạng hôn nhân (mã 1.004873).', linked: true }
+  const d = deps()
+  d.retrieve = async () => [...chunks, linked]
+  const say = (citations, serviceCode) => {
+    d.chat = async (messages, tools) => { d.tools = tools; return toolCall({ text: 'Cần tờ khai.', citations, serviceCode }) }
+    return ask({ question: 'khai sinh' }, d)
+  }
+  assert.equal((await say(['service:1.004873', 'service:1.001193'], '1.004873')).serviceCode, '1.001193', 'the linked code is replaced by the directly retrieved one')
+  assert.deepEqual(d.tools[0].function.parameters.properties.serviceCode.enum, ['1.001193'], 'the linked code is not offered')
+  assert.equal((await say(['service:1.004873', 'article:luat-ho-tich-2014/dieu-16'])).serviceCode, undefined, 'a linked procedure alone gives none')
+})
+
+test('a knowledge item citation reads "theo trả lời của Sở Tư pháp"', () => {
+  assert.equal(HOI_DAP_LABEL, 'theo trả lời của Sở Tư pháp')
+  assert.equal(citation({ source_kind: 'hoi-dap', source_id: 'KT-0001#p2', text: 'x' }, { laws, index }).label, 'theo trả lời của Sở Tư pháp')
 })
