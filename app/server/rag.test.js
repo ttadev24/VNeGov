@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { embed, chunkSources, retrieve, syncChunks, sourceIdOf, MAX_EMBED_CHARS } from './rag.js'
+import { embed, chunkSources, retrieve, syncChunks, sourceIdOf, expandLinks, buildGraph, MAX_EMBED_CHARS } from './rag.js'
 import { readData, articleId } from './seed.js'
 
 const data = readData()
@@ -275,4 +275,74 @@ test('hoi-dap chunks are dropped when itemLaws is not given', async (t) => {
   const rows = [{ source_kind: 'hoi-dap', source_id: 'KT-0001', text: 'x', score: 0.5 }, { source_kind: 'service', source_id: 's', text: 'x', score: 0.5 }]
   const got = await retrieve('svc-token', 'q', 5, async () => rows, new Map(), '2027-03-01')
   assert.deepEqual(got.map((c) => c.source_id), ['s'])
+})
+
+// Link-following: S1 cites A1 and A2 (law gone on 2027-03-01); item K1 cites A1 and service S1.
+const linkLaws = new Map([['luat-a', { effective_from: '2015-01-01' }], ['luat-het', { effective_from: '2015-01-01', effective_to: '2027-02-28' }]])
+const linkGraph = () => buildGraph(
+  [{ code: 'S1', legislation: ['luat-a/dieu-1', 'luat-het/dieu-2'] }, { code: 'S2', legislation: ['luat-a/dieu-1'] }],
+  [{ id: 'K1', citations: [{ kind: 'law', id: 'luat-a/dieu-1' }, { kind: 'service', id: 'S1' }] }],
+)
+const picked = (source_kind, source_id, score = 0.5) => ({ source_kind, source_id, text: 'x', score })
+
+test('expands a service to its cited articles', () => {
+  const got = expandLinks([picked('service', 'S1', 0.8)], linkGraph(), { today: '2027-01-01', laws: linkLaws })
+  assert.deepEqual(got.map((c) => `${c.source_kind}:${c.source_id}`), ['article:luat-a/dieu-1', 'article:luat-het/dieu-2'])
+  assert.ok(got.every((c) => Math.abs(c.score - 0.72) < 1e-9), 'score is the origin score x 0.9')
+})
+
+test('expands an article to the services and knowledge items citing it, and an item to its articles and service', () => {
+  const g = linkGraph()
+  const fromArticle = expandLinks([picked('article', 'luat-a/dieu-1#p2')], g, { today: '2027-01-01', laws: linkLaws })
+  assert.deepEqual(fromArticle.map((c) => `${c.source_kind}:${c.source_id}`), ['hoi-dap:K1', 'service:S1', 'service:S2'])
+  const fromItem = expandLinks([picked('hoi-dap', 'K1')], g, { today: '2027-01-01', laws: linkLaws })
+  assert.deepEqual(fromItem.map((c) => `${c.source_kind}:${c.source_id}`), ['article:luat-a/dieu-1', 'service:S1'])
+})
+
+test('drops an expired article reached by a link', () => {
+  const got = expandLinks([picked('service', 'S1')], linkGraph(), { today: '2027-03-01', laws: linkLaws })
+  assert.deepEqual(got.map((c) => c.source_id), ['luat-a/dieu-1'])
+  const unknownLaw = expandLinks([picked('service', 'S1')], linkGraph(), { today: '2027-01-01', laws: new Map() })
+  assert.deepEqual(unknownLaw, [], 'an article of a law the list does not know is dropped')
+})
+
+test('drops a knowledge item reached from an article when any article it cites is out of force', () => {
+  const g = buildGraph([], [{ id: 'K2', citations: [{ kind: 'law', id: 'luat-a/dieu-1' }, { kind: 'law', id: 'luat-het/dieu-2' }] }])
+  const via = () => expandLinks([picked('article', 'luat-a/dieu-1')], g, { today: '2027-03-01', laws: linkLaws })
+  assert.deepEqual(via(), [])
+})
+
+test('does not repeat a chunk already chosen', () => {
+  const got = expandLinks([picked('service', 'S1'), picked('article', 'luat-a/dieu-1')], linkGraph(), { today: '2027-01-01', laws: linkLaws })
+  assert.deepEqual(got.map((c) => `${c.source_kind}:${c.source_id}`), ['hoi-dap:K1', 'article:luat-het/dieu-2', 'service:S2'])
+})
+
+test('never exceeds the limit', () => {
+  const legislation = Array.from({ length: 20 }, (_, i) => `luat-a/dieu-${i + 1}`)
+  const g = buildGraph([{ code: 'S', legislation }], [])
+  assert.equal(expandLinks([picked('service', 'S')], g, { today: '2027-01-01', laws: linkLaws }).length, 8)
+  assert.equal(expandLinks([picked('service', 'S')], g, { today: '2027-01-01', laws: linkLaws, limit: 3 }).length, 3)
+})
+
+test('prefers a knowledge item over an article at the same score', () => {
+  const g = buildGraph(
+    [{ code: 'S', legislation: ['luat-a/dieu-5'] }],
+    [{ id: 'K9', citations: [{ kind: 'law', id: 'luat-a/dieu-1' }] }],
+  )
+  // Both chosen chunks score 0.6: the service links to an article, the article to the item.
+  const got = expandLinks([picked('service', 'S', 0.6), picked('article', 'luat-a/dieu-1', 0.6)], g, { today: '2027-01-01', laws: linkLaws, limit: 2 })
+  assert.deepEqual(got.map((c) => `${c.source_kind}:${c.source_id}`), ['hoi-dap:K9', 'article:luat-a/dieu-5'])
+})
+
+test('retrieve adds the linked chunks with their text from api.chunks, one query per kind', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ embeddings: [[1]] }))
+  const calls = []
+  const gw = async (_svc, path) => {
+    calls.push(path)
+    if (path.includes('match_chunks')) return [picked('service', 'S1', 0.8)]
+    return [{ source_kind: 'article', source_id: 'luat-a/dieu-1#p1', text: 'dieu 1' }]
+  }
+  const got = await retrieve('svc-token', 'q', 5, gw, linkLaws, '2027-03-01', undefined, { graph: linkGraph(), itemLaws: new Map() })
+  assert.deepEqual(got.map((c) => `${c.source_kind}:${c.source_id}:${c.text}`), ['service:S1:x', 'article:luat-a/dieu-1#p1:dieu 1'])
+  assert.equal(calls.filter((p) => p.startsWith('/data/chunks')).length, 1)
 })

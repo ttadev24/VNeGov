@@ -26,7 +26,7 @@ import { instance } from '../instance.js'
 import { speechFor } from '../speech.js'
 import { parseAsOf } from '../asOf.js'
 import { todayVN } from '../lawTime.js'
-import { serviceText, sourceIdOf } from '../rag.js'
+import { serviceText, sourceIdOf, buildGraph } from '../rag.js'
 import { citedLawSlugs } from '../knowledge.js'
 
 const csvRows = (file) => readFileSync(new URL(`../../data/${file}`, import.meta.url), 'utf8').trim().split('\n').slice(1).map((line) => line.split(','))
@@ -95,7 +95,7 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, store, lo
     loadedAt = at
     unknownLaw = false
     try {
-      const [areas, legacy, laws, items] = await Promise.all([
+      const [areas, legacy, laws, items, serviceLinks] = await Promise.all([
         gw(svc, '/data/areas?select=code,name'),
         gw(svc, '/data/legacy_areas?select=code,name,district,province,new_code,is_default'),
         gw(svc, '/data/laws?select=slug,number,title,effective_from,effective_to'),
@@ -105,9 +105,13 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, store, lo
           log.warn({ err }, 'knowledge item list unreadable; knowledge items are left out of the answers')
           return []
         }),
+        gw(svc, '/data/services?select=code,legislation:jsonld->legislation&status=eq.xuat-ban').catch((err) => {
+          log.warn({ err }, 'service links unreadable; retrieval does not follow links')
+          return []
+        }),
       ])
       const itemLaws = new Map(items.map((i) => [i.id, citedLawSlugs(i)]))
-      const loaded = { index: buildAreaIndex(legacy, areas, outsideRows()), laws: new Map(laws.map((l) => [l.slug, l])), itemLaws }
+      const loaded = { index: buildAreaIndex(legacy, areas, outsideRows()), laws: new Map(laws.map((l) => [l.slug, l])), itemLaws, graph: buildGraph(serviceLinks, items) }
       if (areas.length && laws.length) knowledge = loaded
       return loaded
     } catch (err) {
@@ -128,13 +132,13 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, store, lo
     // Read before anything is fetched: a bad day is refused, never answered for another day.
     const asOf = parseAsOf(req.body?.asOf, at)
     const svc = await bffToken()
-    const { index, laws, itemLaws } = await loadKnowledge(svc)
+    const { index, laws, itemLaws, graph } = await loadKnowledge(svc)
     // Today keeps the path it always had: the running procedure is the version in force today.
     const dated = asOf !== todayVN(at)
     let found = { versions: [], unread: [] }
     // Laws not in force on the asked day (today when none is given) are left out of the sources; the day is read per question, never fixed at start-up.
     const sources = async (query) => {
-      const chunks = await retrieve(svc, query, 6, gw, laws, asOf, () => { unknownLaw = true }, { itemLaws })
+      const chunks = await retrieve(svc, query, 6, gw, laws, asOf, () => { unknownLaw = true }, { itemLaws, graph })
       if (!dated) return chunks
       found = await datedTexts(chunks, asOf, store.versionAt, req.log)
       return withTexts(chunks, found.texts)

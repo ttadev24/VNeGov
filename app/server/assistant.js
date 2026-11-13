@@ -86,6 +86,7 @@ export function citation(chunk, { laws, index }) {
     const name = /^Thủ tục: (.+?) \(mã /.exec(chunk.text)?.[1] ?? id
     return { uri: uri('service', id), label: `Thủ tục ${name}` }
   }
+  if (chunk.source_kind === 'hoi-dap') return { uri: uri('hoi-dap', id), label: 'theo trả lời của Sở Tư pháp' }
   return { uri: uri('area', id), label: index?.areas.get(id)?.name ?? id }
 }
 
