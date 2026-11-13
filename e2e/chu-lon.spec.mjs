@@ -31,7 +31,8 @@ async function tallEnough(locator) {
   for (const target of await locator.all()) {
     const box = await target.boundingBox()
     const name = (await target.getAttribute('aria-label')) ?? (await target.textContent()).trim()
-    expect(box.height, `"${name}" is ${box.height}px high`).toBeGreaterThanOrEqual(TARGET)
+    // Layout gives fractions (63.9999 px for a 64 px min-height), so the height is compared to the half pixel.
+    expect(box.height, `"${name}" is ${box.height}px high`).toBeGreaterThanOrEqual(TARGET - 0.5)
   }
 }
 
