@@ -1,0 +1,45 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { Check, ChatCircleText, Sparkle, User, UsersThree } from '@phosphor-icons/react'
+import { SOURCE_LABEL } from '../../lib/queue.js'
+import DueChip from './DueChip.js'
+
+// The chip that says where the question stands, beyond the lane it sits in.
+function StateChip({ status }) {
+  if (status === 'cho-dan') return <span className="chip" data-tone="warn"><ChatCircleText aria-hidden="true" />Chờ người dân trả lời</span>
+  if (status === 'cho-duyet') return <span className="chip" data-tone="ok"><Check weight="bold" aria-hidden="true" />Đã trình</span>
+  return null
+}
+
+/** One item of the queue (DESIGN.md section 5). `onOpen` runs on click; `selected` marks the card whose pane is open. */
+export default function QueueCard({ row, now, selected, onOpen }) {
+  return (
+    <button type="button" className="queue-card" aria-current={selected ? 'true' : undefined} onClick={() => onOpen(row)}>
+      <span className="queue-card-title">{row.question}</span>
+      <span className="queue-card-meta">
+        {row.status !== 'cho-dan' && <DueChip dueAt={row.dueAt} now={now} />}
+        <StateChip status={row.status} />
+        <span className="chip">{row.source === 'tro-ly' ? <Sparkle aria-hidden="true" /> : <User aria-hidden="true" />}{SOURCE_LABEL[row.source]}</span>
+        {row.similarCount > 0 && <span className="chip" data-tone="info"><UsersThree aria-hidden="true" />{row.similarCount} câu giống</span>}
+      </span>
+      <span className="queue-card-code">{row.code}</span>
+    </button>
+  )
+}

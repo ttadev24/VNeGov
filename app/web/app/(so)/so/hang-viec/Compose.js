@@ -1,0 +1,232 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+'use client'
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { ArrowCounterClockwise, CaretLeft, ChatCircleText, FloppyDisk, PaperPlaneTilt, Sparkle, Warning } from '@phosphor-icons/react'
+import { api } from '../../../../lib/api.js'
+import { checksPassed } from '../../../../lib/draftChecks.js'
+import { refreshSoCounts } from '../../../../lib/soCounts.js'
+import { staffMe } from '../../../../lib/staffMe.js'
+import { useBusy } from '../../../../lib/useBusy.js'
+import { useNow } from '../../../../lib/useNow.js'
+import CheckChips from '../../../../components/so/CheckChips.js'
+import DraftFields, { draftBody } from '../../../../components/so/DraftFields.js'
+import DueChip from '../../../../components/so/DueChip.js'
+import SourcePanel from '../../../../components/so/SourcePanel.js'
+import ClassifyPane from './ClassifyPane.js'
+
+const MAX_TITLE = 200
+const MAX_ASK = 1000
+const SERVICE_CODE = /^\d\.\d{6}$/
+const SENDER = { so: 'Sở', 'nguoi-dan': 'Người dân' }
+
+const blankDraft = (row) => ({
+  title: row.question.slice(0, MAX_TITLE),
+  text: '',
+  citations: [],
+  ...(SERVICE_CODE.test(row.context?.serviceCode ?? '') ? { serviceCode: row.context.serviceCode } : {}),
+})
+
+const STATE_NOTE = {
+  'cho-dan': 'Đang chờ người dân trả lời câu hỏi thêm. Khi họ trả lời, câu hỏi quay lại hàng việc.',
+  'cho-duyet': 'Đã trình Lãnh đạo Sở, đang chờ duyệt. Bản này chỉ xem.',
+  'da-tra-loi': 'Câu hỏi này đã được trả lời.',
+  'da-gop': 'Câu hỏi này đã được gộp vào câu khác.',
+}
+
+/** Screen 9: the question, the AI draft with its checks, the sources beside it, and the three things the specialist can do with it. */
+export default function Compose({ id }) {
+  const router = useRouter()
+  const now = useNow()
+  const me = staffMe()
+  const { busy, error, run } = useBusy()
+  const [row, setRow] = useState(null)
+  const [loadError, setLoadError] = useState('')
+  const [draft, setDraft] = useState(null)
+  const [checks, setChecks] = useState(null)
+  const [dirty, setDirty] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [fromAi, setFromAi] = useState(false)
+  const [aiNote, setAiNote] = useState('')
+  const [asking, setAsking] = useState(false)
+  const [askText, setAskText] = useState('')
+  const [confirmRedo, setConfirmRedo] = useState(false)
+
+  const editable = row?.status === 'dang-soan' && me.isCv
+
+  const draftWithAi = (base) => run('Đang soạn nháp bằng AI…', async () => {
+    setAiNote('')
+    try {
+      const ai = await api(`/questions/${id}/draft-ai`, { method: 'POST' })
+      setDraft({ ...base, text: ai.text, citations: ai.citations })
+      setChecks(ai.checks)
+      setFromAi(true)
+      setDirty(true)
+    } catch (e) {
+      if (e.superseded) throw e
+      // The assistant failing is not the end: the specialist writes the answer by hand.
+      setAiNote(e.message)
+    }
+  })
+
+  async function load() {
+    setLoadError('')
+    try {
+      const r = await api(`/questions/${id}`)
+      setRow(r)
+      setDirty(false)
+      if (r.draft) {
+        setDraft({ title: r.draft.title, text: r.draft.text, citations: r.draft.citations ?? [], ...(r.draft.serviceCode ? { serviceCode: r.draft.serviceCode } : {}) })
+        setChecks(r.checks)
+        setSaved(true)
+        return
+      }
+      const base = blankDraft(r)
+      setDraft(base)
+      setChecks(null)
+      setSaved(false)
+      if (r.status === 'dang-soan' && staffMe().isCv) draftWithAi(base)
+    } catch (e) {
+      if (!e.superseded) setLoadError(e.message)
+    }
+  }
+  // Read again only when another question is opened; the actions below call load themselves.
+  useEffect(() => { load() }, [id])
+
+  const edit = (next) => {
+    setDraft(next)
+    setDirty(true)
+  }
+
+  async function persist() {
+    const res = await api(`/questions/${id}/draft`, { method: 'PUT', body: draftBody(draft) })
+    setDraft(res.draft)
+    setChecks(res.checks)
+    setDirty(false)
+    setSaved(true)
+    setFromAi(false)
+  }
+
+  const save = () => run('Đang lưu và kiểm…', persist)
+  const submit = () => run('Đang trình Lãnh đạo Sở…', async () => {
+    await api(`/questions/${id}/submit`, { method: 'POST' })
+    refreshSoCounts()
+    router.push('/so/hang-viec')
+  })
+  const ask = () => run('Đang gửi câu hỏi thêm…', async () => {
+    // The question leaves the specialist's hands, so what is typed so far is kept first.
+    if (dirty && draft.text.trim()) await persist()
+    await api(`/questions/${id}/ask-citizen`, { method: 'POST', body: { text: askText.trim() } })
+    setAsking(false)
+    setAskText('')
+    refreshSoCounts()
+    await load()
+  })
+  const redo = () => {
+    setConfirmRedo(false)
+    draftWithAi(draft)
+  }
+
+  if (loadError) {
+    return (
+      <div className="so-page">
+        <h1>Soạn trả lời</h1>
+        <div className="error" role="alert">
+          <p>Không tải được câu hỏi: {loadError}</p>
+          <p><button type="button" className="btn" onClick={load}>Thử lại</button> <Link className="btn" href="/so/hang-viec">Về hàng việc</Link></p>
+        </div>
+      </div>
+    )
+  }
+  if (!row || !draft) return <div className="so-page" aria-busy="true"><h1>Soạn trả lời</h1><span className="skeleton" style={{ '--sk-h': '320px' }} /></div>
+
+  const canSubmit = editable && saved && !dirty && checksPassed(checks)
+  return (
+    <div className="so-page">
+      <header className="so-head">
+        <div>
+          <Link className="so-back" href="/so/hang-viec"><CaretLeft aria-hidden="true" />Hàng việc</Link>
+          <h1>Soạn trả lời</h1>
+          <p className="so-sub"><span className="so-code">{row.code}</span> <DueChip dueAt={row.dueAt} now={now} /></p>
+        </div>
+      </header>
+
+      {row.status === 'moi' ? (
+        <ClassifyPane row={row} canAct={me.isCv} onDone={(action) => (action === 'draft' ? load() : router.push('/so/hang-viec'))} />
+      ) : (
+        <div className="so-cq">
+          <div className="so-compose">
+            <section className="card so-main" aria-labelledby="h-question" aria-busy={Boolean(busy)}>
+              <p className="so-label">Câu hỏi</p>
+              <h2 id="h-question" className="so-question">{row.question}</h2>
+              {row.context.reason && <p className="so-note">Trợ lý chuyển lên vì: {row.context.reason}</p>}
+              {row.returnReason && <p className="so-banner" role="status"><Warning aria-hidden="true" />Lãnh đạo Sở trả về: {row.returnReason}</p>}
+              {STATE_NOTE[row.status] && <p className="so-banner" role="status">{STATE_NOTE[row.status]}</p>}
+              {row.messages.length > 0 && (
+                <ol className="so-thread" aria-label="Trao đổi với người dân">
+                  {row.messages.map((m, i) => <li key={i} className="so-msg" data-from={m.from}><small>{SENDER[m.from] ?? m.from}</small>{m.text}</li>)}
+                </ol>
+              )}
+              <div className="so-chips-row">
+                {fromAi && <span className="chip" data-tone="warn"><Sparkle aria-hidden="true" />Bản nháp AI</span>}
+                <CheckChips checks={checks} />
+              </div>
+              {aiNote && <p className="so-banner" role="status"><Warning aria-hidden="true" />{aiNote}. Hãy tự soạn câu trả lời từ nguồn.</p>}
+              <div role="status" className="so-note">{busy}</div>
+              <DraftFields draft={draft} onChange={edit} readOnly={!editable} />
+              {error && <p className="error" role="alert">{error}</p>}
+              {editable && (
+                <>
+                  {asking && (
+                    <div className="so-field">
+                      <label htmlFor="ask-text">Câu hỏi thêm cho người dân</label>
+                      <textarea id="ask-text" rows={3} maxLength={MAX_ASK} value={askText} onChange={(e) => setAskText(e.target.value)} />
+                      <div className="so-actions-row">
+                        <button type="button" className="btn" disabled={!askText.trim() || Boolean(busy)} onClick={ask}>Gửi cho người dân</button>
+                        <button type="button" className="btn btn-ghost" onClick={() => setAsking(false)}>Hủy</button>
+                      </div>
+                    </div>
+                  )}
+                  {confirmRedo && (
+                    <p className="so-banner" role="alert">
+                      Soạn lại sẽ thay phần bạn đang sửa.
+                      <button type="button" className="btn btn-sm" onClick={redo}>Soạn lại</button>
+                      <button type="button" className="btn btn-sm btn-ghost" onClick={() => setConfirmRedo(false)}>Giữ bản đang sửa</button>
+                    </p>
+                  )}
+                  <div className="so-actions-row">
+                    <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => setAsking(true)}><ChatCircleText aria-hidden="true" />Hỏi thêm người dân</button>
+                    <button type="button" className="btn btn-ghost" disabled={Boolean(busy)} onClick={() => (dirty && draft.text.trim() ? setConfirmRedo(true) : draftWithAi(draft))}><ArrowCounterClockwise aria-hidden="true" />Soạn lại</button>
+                    <button type="button" className="btn" disabled={Boolean(busy) || !dirty || !draft.title.trim() || !draft.text.trim()} onClick={save}><FloppyDisk aria-hidden="true" />Lưu và kiểm</button>
+                    <button type="button" className="btn btn-primary so-push" disabled={Boolean(busy) || !canSubmit} onClick={submit}><PaperPlaneTilt aria-hidden="true" />Trình Lãnh đạo Sở</button>
+                  </div>
+                  {!canSubmit && <p className="so-note">Chỉ trình được khi nháp đã lưu và qua đủ ba phép kiểm.</p>}
+                </>
+              )}
+            </section>
+            <SourcePanel citations={draft.citations} draftText={draft.text} />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
