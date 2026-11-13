@@ -56,6 +56,16 @@ function fakeGw({ rules = read('rules/1.004873.json'), duplicates = 0 } = {}) {
   return { gw, db }
 }
 
+test('the sheet names the field ids of its declaration form, never a value, so the page can tell a prefilled form from a blank one', async () => {
+  const { gw, db } = fakeGw()
+  const made = await createChecklist({ gw, svc: 't', serviceCode: '1.004873', facts: {}, confirmed: [] })
+  // data/forms/1.004873.json: the rows of the official layout, without the agency row (@provider) that is not a citizen value.
+  assert.deepEqual(made.checklist.formFields, ['holderName', 'holderBirthDate', 'id_number', 'purpose', 'purpose_detail'])
+  const opened = await loadChecklist({ gw, svc: 't', code: made.code })
+  assert.deepEqual(opened.checklist.formFields, made.checklist.formFields)
+  assert.ok(!('formFields' in db.checklists[0]), 'the stored row does not carry them')
+})
+
 test('stored row has no personal values', async () => {
   const { gw, db } = fakeGw()
   const confirmed = [

@@ -24,7 +24,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowSquareOut, FilePlus, Printer } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { useBusy } from '../../../lib/useBusy.js'
-import { addPaper, checklistBody, formValues, rememberSheet, rememberedSheet } from '../../../lib/paperSession.js'
+import { addPaper, checklistBody, fillsForm, formValues, rememberSheet, rememberedSheet } from '../../../lib/paperSession.js'
 import { progressText } from '../../../lib/checklistView.js'
 import ProgressRing from '../../../components/checklist/ProgressRing.js'
 import ChecklistItems from '../../../components/checklist/ChecklistItems.js'
@@ -42,7 +42,7 @@ export default function ChecklistPage() {
   const [sheet, setSheet] = useState(null) // { code, checklist } as the server computed it
   const [name, setName] = useState('')
   const [prefilling, setPrefilling] = useState(false)
-  const [prefilled, setPrefilled] = useState(false) // confirmed values will fill the form; read from this tab's sessionStorage after mount
+  const [prefilled, setPrefilled] = useState(false) // a confirmed value lands in this sheet's form; read from this tab's sessionStorage after mount
   const created = useRef(false) // StrictMode runs effects twice; one visit makes one sheet
 
   useEffect(() => {
@@ -77,7 +77,7 @@ export default function ChecklistPage() {
   }, [start])
 
   const serviceCode = sheet?.checklist.serviceCode
-  useEffect(() => { setPrefilled(Object.keys(formValues()).length > 0) }, [sheet])
+  useEffect(() => { setPrefilled(fillsForm(sheet?.checklist.formFields)) }, [sheet])
   useEffect(() => {
     if (!serviceCode) return
     publicApi('/services').then((list) => setName(list.find((s) => s.code === serviceCode)?.name ?? ''), () => setName(''))

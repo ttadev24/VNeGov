@@ -139,6 +139,9 @@ test('with no procedure the paper is read at once, then added to the sheet of th
   await expect(item).toBeVisible()
   await expect(item.getByText('Đã có')).toBeVisible()
   await expect(item).toContainText('Bản án/Quyết định ly hôn')
+  // The decision holds none of the fields of this procedure's form, so the form is offered blank, not as prefilled.
+  await expect(page.getByRole('button', { name: 'Tải tờ khai', exact: true })).toBeVisible()
+  await expect(page.getByText('Điền sẵn từ thông tin bạn đã xác nhận')).toHaveCount(0)
 })
 
 test('"Chụp" with no procedure puts the camera first', async ({ page }) => {

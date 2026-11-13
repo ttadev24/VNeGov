@@ -21,6 +21,7 @@ import { HttpError } from './forms.js'
 import { newCode } from './codes.js'
 import { evaluateChecklist } from './rules.js'
 import { portalHref } from './blocks.js'
+import { formFieldIds, layoutFor } from './toKhai.js'
 
 const enc = encodeURIComponent
 const SOURCE = /^(anh-\d{1,2}|tai-xuong)$/
@@ -61,7 +62,9 @@ async function compute({ gw, svc, serviceCode, wardCode, facts, confirmed, loade
   const [area] = wardCode ? await gw(svc, `/data/areas?code=eq.${enc(wardCode)}&select=name`) : []
   // The link comes from the procedure's own record and is checked as a https dichvucong.gov.vn address; null when it has none.
   const checklist = evaluateChecklist({ service, ruleSet, facts, confirmed, ward: area?.name })
-  return { ...checklist, summary: checklistSummary(checklist), portalUrl: portalHref(service) }
+  // Field ids only, never a value: the page compares them with the values in its own tab to say "điền sẵn" or a blank form.
+  const formFields = formFieldIds(await layoutFor(service))
+  return { ...checklist, summary: checklistSummary(checklist), portalUrl: portalHref(service), formFields }
 }
 
 /** Two plain sentences for reading the sheet aloud: papers ready and missing (named), and where to file. Only the computed checklist feeds it. */

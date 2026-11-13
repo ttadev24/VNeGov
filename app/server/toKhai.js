@@ -76,6 +76,9 @@ export async function layoutFor(service) {
   return (await officialLayout(service.identifier)) ?? genericLayout(service)
 }
 
+/** The value fields of a layout, ids only: what a confirmed paper must hold for the form to come out prefilled. `@` rows are the system's. */
+export const formFieldIds = (layout) => [...new Set(layout.rows.map((r) => r.field).filter((f) => f && !f.startsWith('@')))]
+
 // Control characters would stop the font encoder; a newline in a value is one space on the form.
 const clean = (text) => String(text ?? '').replace(/[\p{C}]/gu, ' ')
 

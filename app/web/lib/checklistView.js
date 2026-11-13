@@ -60,7 +60,7 @@ export function deadlineText(time) {
 
 /**
  * The line under a paper of the sheet. The declaration form is said to be prefilled only when `prefilled` (confirmed values will
- * fill it, see paperSession formValues); otherwise the citizen learns it downloads blank and how to get it prefilled.
+ * fill it, see paperSession fillsForm); otherwise the citizen learns it downloads blank and how to get it prefilled.
  */
 export function itemDetail(item, { prefilled = false } = {}) {
   if (item.status === 'have') return sourceText(item.source)

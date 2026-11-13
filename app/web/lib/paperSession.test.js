@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, fieldIds, formValues, nextSource, rememberConversation, rememberSheet, rememberedSheet, valuesFor } from './paperSession.js'
+import { GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, fieldIds, fillsForm, formValues, nextSource, rememberConversation, rememberSheet, rememberedSheet, valuesFor } from './paperSession.js'
 
 const memory = () => {
   const data = new Map()
@@ -150,4 +150,29 @@ test('formValues is empty until a paper with values is confirmed: the downloaded
   addPaper(cccd, storage)
   assert.deepEqual(formValues(storage), valuesFor(fieldIds(storage), storage))
   assert.equal(formValues(storage).holderName, 'Trần Thị Bình')
+})
+
+const FORM_1004873 = ['holderName', 'holderBirthDate', 'id_number', 'purpose', 'purpose_detail']
+const divorce = { docType: 'quyet-dinh-ly-hon', source: 'anh-1', fields: [{ id: 'issuer', value: 'Tòa án nhân dân Quận 1' }, { id: 'number', value: '47/2024/QĐST-HNGĐ' }, { id: 'partyName', value: 'Nguyễn Văn Mẫu' }] }
+
+test('fillsForm: a divorce decision holds none of the fields of the 1.004873 form, so that form stays blank', () => {
+  const storage = memory()
+  addPaper(divorce, storage)
+  assert.notDeepEqual(formValues(storage), {}) // it has values, just none the form uses
+  assert.equal(fillsForm(FORM_1004873, storage), false)
+})
+
+test('fillsForm: an ID card fills the 1.004873 form; a layout naming `docType.field` is matched too', () => {
+  const storage = memory()
+  addPaper(cccd, storage)
+  assert.equal(fillsForm(FORM_1004873, storage), true)
+  assert.equal(fillsForm(['can-cuoc.holderName'], storage), true)
+})
+
+test('fillsForm: no paper, or a sheet that names no form fields, is never called prefilled', () => {
+  assert.equal(fillsForm(FORM_1004873, memory()), false)
+  const storage = memory()
+  addPaper(cccd, storage)
+  assert.equal(fillsForm(undefined, storage), false)
+  assert.equal(fillsForm([], storage), false)
 })
