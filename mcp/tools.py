@@ -176,14 +176,77 @@ def article_detail(ld):
     })
 
 
+MAX_BLOCK_ITEMS = 20
+
+
+def _items(block):
+    items = block.get('items')
+    return [i for i in items if isinstance(i, dict)][:MAX_BLOCK_ITEMS] if isinstance(items, list) else []
+
+
+def _cite(n):
+    return f' [{n}]' if isinstance(n, int) and not isinstance(n, bool) else ''
+
+
+def _block_text(block):
+    """One answer block as short plain text for an AI client; the buttons of the citizen page (actions) have no text."""
+    kind = _scalar(block.get('type'))
+    items = _items(block)
+    if kind == 'place':
+        old, now = _scalar(block.get('old')), _scalar(block.get('now'))
+        return f'Phường/xã cũ {old} nay là {now}.' if old and now else None
+    if kind == 'facts':
+        lines = [f"{_scalar(i.get('label'))}: {_scalar(i.get('value'))}{_cite(i.get('cite'))}"
+                 for i in items if _scalar(i.get('label')) and _scalar(i.get('value')) is not None]
+        return '\n'.join(lines) or None
+    if kind == 'docs':
+        lines = []
+        for i in items:
+            name = _scalar(i.get('name'))
+            if not name:
+                continue
+            note = _scalar(i.get('condition'))
+            lines.append(f"- {name}{'' if i.get('required') else ' (không bắt buộc)'}{f' ({note})' if note else ''}")
+        return 'Giấy tờ cần nộp:\n' + '\n'.join(lines) if lines else None
+    if kind == 'steps':
+        lines = []
+        for i in items:
+            title, note = _scalar(i.get('title')), _scalar(i.get('note'))
+            if title:
+                lines.append(f"{len(lines) + 1}. {title}{f': {note}' if note else ''}")
+        return 'Các bước:\n' + '\n'.join(lines) if lines else None
+    if kind == 'table':
+        rows = block.get('rows')
+        lines = [f'{_scalar(r[0])} thành {_scalar(r[1])}' for r in (rows if isinstance(rows, list) else [])[:MAX_BLOCK_ITEMS]
+                 if isinstance(r, list) and len(r) == 2 and _scalar(r[0]) and _scalar(r[1])]
+        return 'Phường/xã cũ thành phường/xã mới:\n' + '\n'.join(lines) if lines else None
+    if kind == 'basis':
+        lines = [f"[{i.get('n')}] {_scalar(i.get('label'))}" for i in items if isinstance(i.get('n'), int) and _scalar(i.get('label'))]
+        return 'Căn cứ:\n' + '\n'.join(lines) if lines else None
+    return None
+
+
+def blocks_text(blocks):
+    """The blocks of a BFF answer as a list of short texts, in order; the quote of a basis stays out, as does the speech."""
+    texts = [_block_text(b) for b in blocks if isinstance(b, dict)] if isinstance(blocks, list) else []
+    return [t for t in texts if t]
+
+
 def answer(result):
     result = _dict(result)
     citations = [c for c in result.get('citations') or [] if isinstance(c, dict) and isinstance(c.get('uri'), str)]
     ward = result.get('ward')
     choices = result.get('candidates') or result.get('newCandidates')
+    text = _scalar(result.get('text'))
+    # A question back to the person is the question followed by its options, one per line.
+    options = [_scalar(o.get('label')) for o in result.get('options') or [] if isinstance(o, dict)] if result.get('kind') == 'clarify' else []
+    options = [o for o in options if o]
+    if text and options:
+        text = text + '\nLựa chọn:\n' + '\n'.join(f'- {o}' for o in options)
     return _clean({
         'loai': _scalar(result.get('kind')),
-        'tra_loi': _scalar(result.get('text')),
+        'tra_loi': text,
+        'blocks': blocks_text(result.get('blocks')) or None,
         'trich_dan': [_clean({'nhan': _scalar(c.get('label')), 'nguon': c['uri']}) for c in citations],
         'nguon': [c['uri'] for c in citations],
         'ngay': _scalar(result.get('asOf')),
@@ -252,7 +315,7 @@ def register(mcp, bff, site_url):
         ma_phuong: Annotated[str | None, Field(description='Mã phường/xã 5 chữ số nếu đã biết')] = None,
         ngay: Annotated[str | None, Field(description='Ngày hỏi theo luật đang có hiệu lực, dạng YYYY-MM-DD')] = None,
     ) -> dict:
-        """Hỏi trợ lý VNeGov: câu trả lời chỉ dựa trên dữ liệu đã công bố, mọi khẳng định có trích dẫn đã qua máy kiểm; không trả lời được thì nói rõ là chưa có căn cứ."""
+        """Hỏi trợ lý VNeGov: câu trả lời chỉ dựa trên dữ liệu đã công bố, mọi khẳng định có trích dẫn đã qua máy kiểm; kèm khối thông tin dạng văn bản ngắn (lệ phí, giấy tờ, các bước, căn cứ); không trả lời được thì nói rõ là chưa có căn cứ; cần hỏi lại thì trả câu hỏi và các lựa chọn."""
         body = {'question': text(cau_hoi, 'câu hỏi', 500)}
         if ma_phuong is not None:
             body['wardCode'] = ward_code(ma_phuong)

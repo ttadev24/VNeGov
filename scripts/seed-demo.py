@@ -18,26 +18,30 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
-"""Seeds a running stack with a realistic month of work: the four procedures published, requests in every
-state of the three-role flow (with clocks that are on time, nearly out and overdue), issued and revoked certificates,
-and questions the assistant passed on. Only the standard library; it talks to the same API the browser uses.
+"""Seeds a running stack with illustrative data for the new flow: 12 questions walked to every state by the two
+department accounts, 6 knowledge items that went through draft and four-eyes approval, one rule-set draft waiting for
+approval, overdue questions and 30 days of usage counts. Only the standard library; it talks to the same API the
+browser uses, and to the database only through scripts/seed-demo.sql (usage_events has no write API).
 
-    ./scripts/seed-demo.py            # stack of .env (ENV_FILE=... for another)
-    SEED_FORCE=1 ./scripts/seed-demo.py   # add to a stack that already has requests
+    ./scripts/seed-demo.py                    # stack of .env (ENV_FILE=... for another)
+    SEED_FORCE=1 ./scripts/seed-demo.py       # add to a stack that already has questions or knowledge
 
-The people and numbers are invented: no real citizen data goes into a demo.
+Every question text starts with "[Minh hoạ]". Answers are quotes taken word for word from app/data/laws and
+app/data/services, read at run time, so no legal text and no figure is written here. No asker name or contact is stored.
+The two items that cite Luật Hộ tịch 2014 only show the "gần có hiệu lực" flag on the dashboard while that law ends
+within 120 days, and an approval needs the cited law in force: run the seed before 2027-02-28.
+
+The citizen endpoint allows 5 questions a minute per address, so the script waits SEED_ASK_GAP seconds (default 13)
+between questions and, on HTTP 429, waits and tries again.
 """
 import json
 import os
-import random
+import subprocess
 import sys
-import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -53,10 +57,13 @@ def load_env(path):
     return out
 
 
-ENV = {**load_env(os.path.join(ROOT, os.environ.get('ENV_FILE', '.env'))), **os.environ}
+ENV_FILE = os.environ.get('ENV_FILE', '.env')
+ENV = {**load_env(os.path.join(ROOT, ENV_FILE)), **os.environ}
 APP = f"http://localhost:{ENV.get('APP_PORT', '8000')}"
 KC = f"http://localhost:{ENV.get('KEYCLOAK_PORT', '8080')}/realms/vnegov/protocol/openid-connect/token"
-GW = f"http://localhost:{ENV.get('GATEWAY_PORT', '9080')}"
+ASK_GAP = float(ENV.get('SEED_ASK_GAP', '13'))
+SPECIALIST, LEADER = 'chuyenvien.an', 'lanhdao.so'
+LABEL = '[Minh hoạ] '
 
 
 class SeedError(Exception):
@@ -77,20 +84,18 @@ def http(method, url, body=None, headers=None, raw=None, timeout=180):
         return status, payload.decode(errors='replace')
 
 
-_tokens, _lock = {}, threading.Lock()
+_tokens = {}
 
 
 def token(user):
-    with _lock:
-        hit = _tokens.get(user)
-        if hit and hit[1] > time.time():
-            return hit[0]
-    form = {'grant_type': 'password', 'client_id': 'vnegov-web', 'username': user, 'password': ENV['DEMO_USER_PASSWORD']}
+    hit = _tokens.get(user)
+    if hit and hit[1] > time.time():
+        return hit[0]
+    form = {'grant_type': 'password', 'client_id': 'vnegov-web', 'username': user, 'password': ENV.get('DEMO_USER_PASSWORD', '')}
     status, res = http('POST', KC, raw=urllib.parse.urlencode(form).encode(), headers={'Content-Type': 'application/x-www-form-urlencoded'})
     if status != 200:
         raise SeedError(f'đăng nhập {user} không được (HTTP {status}); kiểm tra DEMO_USER_PASSWORD trong .env')
-    with _lock:
-        _tokens[user] = (res['access_token'], time.time() + res['expires_in'] - 30)
+    _tokens[user] = (res['access_token'], time.time() + res['expires_in'] - 30)
     return res['access_token']
 
 
@@ -98,245 +103,164 @@ def api(user, method, path, body=None, expect=(200,)):
     headers = {'Authorization': f'Bearer {token(user)}', **({'Content-Type': 'application/json'} if body is not None else {})}
     status, res = http(method, f'{APP}/api{path}', body, headers)
     if expect and status not in expect:
-        raise SeedError(f'{user} {method} {path}: HTTP {status} {str(res)[:200]}')
+        raise SeedError(f'{user} {method} {path}: HTTP {status} {str(res)[:300]}')
     return res
 
 
-def bff_token():
-    form = {'grant_type': 'client_credentials', 'client_id': 'vnegov-bff', 'client_secret': ENV['BFF_CLIENT_SECRET']}
-    return http('POST', KC, raw=urllib.parse.urlencode(form).encode(), headers={'Content-Type': 'application/x-www-form-urlencoded'})[1]['access_token']
+# ---- the text of answers: word-for-word quotes from the data files -------------------------------------------------------
+def load_json(*parts):
+    with open(os.path.join(ROOT, 'app', 'data', *parts), encoding='utf8') as f:
+        return json.load(f)
 
 
-def set_deadline(pid, when):
-    status, _ = http('PUT', f'{GW}/workflow/runtime/process-instances/{pid}/variables/deadlineAt',
-                     {'name': 'deadlineAt', 'type': 'string', 'value': when.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')},
-                     {'Authorization': f'Bearer {bff_token()}', 'Content-Type': 'application/json'})
-    if status not in (200, 201):
-        raise SeedError(f'không đặt được hạn của {pid} (HTTP {status})')
+def law_line(slug, number, line):
+    """One line (a clause) of an article, exactly as the law file holds it, with the id that cites the article."""
+    article = next(a for a in load_json('laws', f'{slug}.json')['articles'] if a['number'] == number)
+    return article['text'].split('\n')[line].strip(), f'article:{slug}/dieu-{number}'
 
 
-def wait_task(user, pid, key, timeout=330):
-    end = time.time() + timeout
-    while time.time() < end:
-        for t in api(user, 'GET', '/tasks'):
-            if t['processInstanceId'] == pid and t['taskDefinitionKey'] == key:
-                return t['id']
-        time.sleep(3)
-    raise SeedError(f'hồ sơ {pid} không tới bước {key} sau {timeout} giây')
+def service_fee(code):
+    """The sentence the retrieval chunk of a procedure holds for its fee (app/server/rag.js serviceText)."""
+    return f"Lệ phí: {load_json('services', f'{code}.jsonld')['offers']['description']}", f'service:{code}'
 
 
-def flow_of(pid):
-    status, var = http('GET', f'{GW}/workflow/runtime/process-instances/{pid}/variables/flow', headers={'Authorization': f'Bearer {bff_token()}'})
-    if status != 200:
-        raise SeedError(f'không đọc được luồng của {pid} (HTTP {status})')
-    return json.loads(var['value'])
+def service_time(code):
+    s = load_json('services', f'{code}.jsonld')
+    return f"Thời hạn giải quyết: {s.get('x:processingTimeNote') or s['processingTime']}", f'service:{code}'
 
 
-def decide(user, task, decision, comment=None, **extra):
-    body = {'decision': decision, **({'comment': comment} if comment else {}), **extra}
-    api(user, 'POST', f'/tasks/{task}', body)
+def answer(*parts):
+    """(text, citations) from the (line, id) pairs, one id once."""
+    return '\n'.join(p[0] for p in parts), list(dict.fromkeys(p[1] for p in parts))
 
 
-# ---- people and places (invented) -----------------------------------------------------------------------------------
-WARDS = {
-    '26740': {'name': 'Phường Sài Gòn', 'staff': 'saigon', 'province': '079', 'places': ['Bệnh viện Từ Dũ', 'Bệnh viện Hùng Vương', 'Bệnh viện Nhân dân Gia Định', 'Trạm y tế Phường Sài Gòn']},
-    '25747': {'name': 'Phường Phú Cường', 'staff': 'phucuong', 'province': '074', 'places': ['Bệnh viện Đa khoa Bình Dương', 'Trạm y tế Phường Phú Cường']},
-}
-
-
-def cccd(seed, born, female=False, province='079'):
-    rnd = random.Random(seed)
-    century = {19: 0, 20: 2}[born // 100]
-    return f"{province}{century + (1 if female else 0)}{born % 100:02d}{rnd.randrange(10**6):06d}"
-
-
-def single(name, birth, ident, purpose='Đăng ký kết hôn', detail=None):
-    return {'holderName': name, 'holderBirthDate': birth, 'id_number': ident, 'purpose': purpose, **({'purpose_detail': detail} if detail else {})}
-
-
-def marriage(bride, bb, groom, gb, p='079'):
-    return {'bride_name': bride, 'bride_birth_date': bb, 'bride_id_number': cccd(bride, int(bb[:4]), True, p),
-            'groom_name': groom, 'groom_birth_date': gb, 'groom_id_number': cccd(groom, int(gb[:4]), False, p)}
-
-
-def birth(child, date, sex, place, mother, father, evidence='Giấy chứng sinh', file=None):
-    return {'child_name': child, 'child_birth_date': date, 'child_sex': sex, 'birth_place': place, 'mother_name': mother, 'father_name': father,
-            'birth_evidence': evidence, **({'birth_evidence_file': file} if file else {})}
-
-
-def copies(doc, pages, count):
-    return {'document_name': doc, 'page_count': pages, 'copy_count': count}
-
-
-# ---- the cases: end = where the request stands when the seed stops, clock = ok | sap-het | qua-han ----------------------
-SG, PC = '26740', '25747'
-CASES = [
-    # 1.004873 Giấy xác nhận tình trạng hôn nhân: the one procedure that issues a signed certificate
-    ('1.004873', SG, 'dan.an', single('Nguyễn Thị Lan Anh', '1996-03-14', cccd('lananh', 1996, True)), 'done', None),
-    ('1.004873', SG, 'dan.an', single('Trần Quốc Bảo', '1992-11-02', cccd('quocbao', 1992), 'Mục đích khác', 'Làm thủ tục nhận con nuôi'), 'done', None),
-    ('1.004873', PC, 'dan.binh', single('Lê Hoàng Yến', '1998-07-21', cccd('hoangyen', 1998, True, '074'), detail='Đăng ký kết hôn tại phường nơi cư trú của chồng'), 'done', None),
-    ('1.004873', SG, 'dan.binh', single('Phạm Minh Tuấn', '1990-01-30', cccd('minhtuan', 1990)), 'tra-ket-qua', None),
-    ('1.004873', SG, 'dan.an', single('Võ Thị Hồng Nhung', '1994-09-09', cccd('hongnhung', 1994, True)), 'thu-hoi', None),
-    ('1.004873', SG, 'dan.binh', single('Đặng Văn Khoa', '1995-05-18', cccd('vankhoa', 1995)), 'ky', 'sap-het'),
-    ('1.004873', SG, 'dan.an', single('Bùi Thanh Hà', '1999-12-25', cccd('thanhha', 1999, True)), 'tham-dinh', 'qua-han'),
-    ('1.004873', PC, 'dan.binh', single('Huỳnh Ngọc Mai', '1997-04-08', cccd('ngocmai', 1997, True, '074')), 'bo-sung', None),
-    ('1.004873', SG, 'dan.an', single('Ngô Văn Long', '1991-08-16', cccd('vanlong', 1991)), 'tra-ve-roi-duyet', None),
-    # 1.000894 Đăng ký kết hôn: has a verification branch
-    ('1.000894', SG, 'dan.an', marriage('Nguyễn Phương Thảo', '1997-02-10', 'Trần Đức Minh', '1994-06-22'), 'done', None),
-    ('1.000894', SG, 'dan.binh', marriage('Lý Thị Kim Ngân', '1995-10-05', 'Phan Quang Huy', '1993-03-19'), 'xac-minh', None),
-    ('1.000894', SG, 'dan.an', marriage('Đỗ Ánh Tuyết', '1999-01-27', 'Vũ Hoàng Nam', '1996-12-03'), 'tiep-nhan', 'sap-het'),
-    ('1.000894', PC, 'dan.binh', marriage('Châu Mỹ Linh', '1996-06-30', 'Dương Thanh Sơn', '1992-09-14', '074'), 'tham-dinh', None),
-    ('1.000894', SG, 'dan.an', marriage('Trương Bảo Ngọc', '1998-08-12', 'Hồ Gia Bảo', '1995-04-27'), 'ky', None),
-    ('1.000894', SG, 'dan.binh', marriage('Mai Thị Thu Hà', '2009-05-20', 'Lâm Văn Tài', '1990-02-11'), 'tu-choi', None),
-    # 1.001193 Đăng ký khai sinh
-    ('1.001193', SG, 'dan.an', birth('Nguyễn Gia Hân', '2026-10-03', 'Nữ', 'Bệnh viện Từ Dũ', 'Nguyễn Thị Lan Anh', 'Trần Quốc Bảo'), 'done', None),
-    ('1.001193', SG, 'dan.binh', birth('Phạm Minh Khôi', '2026-10-19', 'Nam', 'Bệnh viện Hùng Vương', 'Lương Thị Mỹ Dung', 'Phạm Minh Tuấn', 'Giấy chứng sinh điện tử (đã có trên hệ thống)'), 'done', None),
-    ('1.001193', SG, 'dan.an', birth('Võ Bảo An', '2026-11-01', 'Nam', 'Bệnh viện Nhân dân Gia Định', 'Võ Thị Hồng Nhung', 'Đoàn Văn Phúc', 'Giấy cam đoan về việc sinh'), 'tham-dinh', 'qua-han'),
-    ('1.001193', PC, 'dan.binh', birth('Lê Thiên Ân', '2026-11-04', 'Nam', 'Bệnh viện Đa khoa Bình Dương', 'Lê Hoàng Yến', 'Nguyễn Thanh Phong'), 'bo-sung-xong', None),
-    ('1.001193', SG, 'dan.an', birth('Đặng Khánh Linh', '2026-11-06', 'Nữ', 'Trạm y tế Phường Sài Gòn', 'Bùi Thị Cẩm Tú', 'Đặng Văn Khoa', 'Văn bản của người làm chứng'), 'tiep-nhan', None),
-    ('1.001193', PC, 'dan.an', birth('Huỳnh Minh Anh', '2026-11-07', 'Nữ', 'Trạm y tế Phường Phú Cường', 'Huỳnh Ngọc Mai', 'Trần Văn Hiếu'), 'tiep-nhan', None),
-    ('1.001193', SG, 'dan.binh', birth('Trần Bảo Châu', '2026-10-27', 'Nữ', 'Bệnh viện Từ Dũ', 'Hoàng Thị Lệ', 'Trần Quốc Việt'), 'ky', 'sap-het'),
-    # 2.000815 Chứng thực bản sao từ bản chính
-    ('2.000815', SG, 'dan.an', copies('Bằng tốt nghiệp đại học', 2, 3), 'done', None),
-    ('2.000815', SG, 'dan.binh', copies('Học bạ trung học phổ thông', 6, 2), 'done', None),
-    ('2.000815', PC, 'dan.binh', copies('Giấy phép lái xe hạng B2', 1, 2), 'done', None),
-    ('2.000815', SG, 'dan.an', copies('Sổ hộ khẩu (bản cũ)', 4, 1), 'tham-dinh', None),
-    ('2.000815', SG, 'dan.binh', copies('Hợp đồng thuê nhà', 8, 4), 'tiep-nhan', 'qua-han'),
-    ('2.000815', PC, 'dan.an', copies('Giấy chứng nhận đăng ký xe máy', 1, 2), 'tra-ket-qua', None),
+# Each item: the citizen's question, the procedure and ward it is about, the title and the (text, citation ids) of the answer.
+HT, HN, ND123 = 'luat-ho-tich-2014', 'luat-hon-nhan-gia-dinh-2014', 'nd-123-2015'
+ITEMS = [
+    # The first two cite Luật Hộ tịch 2014, which ends on 2027-02-28: the dashboard flags them.
+    dict(question='Đăng ký kết hôn nộp ở đâu và nộp những gì?', service='1.000894', ward='26740',
+         title='Nơi đăng ký kết hôn và cách nộp tờ khai', parts=[law_line(HT, 17, 0), law_line(HT, 18, 0)]),
+    dict(question='Đăng ký khai sinh cho con ở đâu?', service='1.001193', ward='26740',
+         title='Nơi đăng ký khai sinh', parts=[law_line(HT, 13, 0), law_line(HT, 16, 0)]),
+    dict(question='Bao nhiêu tuổi thì được đăng ký kết hôn?', service='1.000894', ward='26740',
+         title='Điều kiện về độ tuổi kết hôn', first=[law_line(HN, 8, 0)], parts=[law_line(HN, 8, 0), law_line(HN, 8, 1)],
+         returned='Câu trả lời còn thiếu điều kiện về độ tuổi ở điểm a; đề nghị bổ sung rồi trình lại.'),
+    dict(question='Giấy xác nhận tình trạng hôn nhân dùng được trong bao lâu?', service='1.004873', ward='26740',
+         title='Giá trị sử dụng của Giấy xác nhận tình trạng hôn nhân', parts=[law_line(ND123, 23, 0)]),
+    dict(question='Lệ phí và thời hạn cấp Giấy xác nhận tình trạng hôn nhân là bao nhiêu?', service='1.004873', ward='25747',
+         title='Lệ phí và thời hạn cấp Giấy xác nhận tình trạng hôn nhân', parts=[service_fee('1.004873'), service_time('1.004873')]),
+    dict(question='Chứng thực bản sao từ bản chính tính lệ phí thế nào?', service='2.000815', ward='25747',
+         title='Lệ phí chứng thực bản sao từ bản chính', parts=[service_fee('2.000815')]),
 ]
-
-QUESTIONS = [
-    ('Đăng ký khai sinh ở phường Sài Gòn cần những giấy tờ gì?', '26740'),
-    ('Chứng thực bản sao từ bản chính mất bao lâu và lệ phí bao nhiêu?', '26740'),
-    ('Con tôi sinh ở nước ngoài thì đăng ký khai sinh ở phường nào?', '25747'),
-    ('Tôi muốn xin cấp lại giấy phép xây dựng nhà ở riêng lẻ thì nộp ở đâu?', '26740'),
-    ('Thủ tục ly hôn thuận tình làm ở UBND phường được không?', '26740'),
-]
-
-MIN = timedelta(minutes=1)
-
-
-def run_case(i, case):
-    svc, ward, citizen, values, end, clock = case
-    staff = {r: f"{r.replace('-', '')}.{WARDS[ward]['staff']}" for r in ('motcua', 'congchuc', 'lanhdao')}
-    label = f"#{i + 1:02d} {svc} {WARDS[ward]['name']} -> {end}"
-    filed = api(citizen, 'POST', '/requests', {'serviceCode': svc, 'wardCode': ward, 'values': values})
-    pid = filed['processInstanceId']
-
-    def stop():
-        if clock:
-            apply_clock(pid, clock)
-        print(f'ok   {label}', flush=True)
-
-    # Each procedure has its own steps (3 to 12): the case walks the flow the BFF stored on it. `end` names a stage:
-    # tiep-nhan = the first step, tham-dinh = the first clerk step, ky = the signing step, tra-ket-qua = the hand-over.
-    flow = flow_of(pid)
-    steps = flow['buoc']
-    sign = max(i for i, s in enumerate(steps) if s['vai'] == 'lanh-dao')
-    clerk = next(i for i, s in enumerate(steps) if s['vai'] == 'cong-chuc')
-    after = [s['ma'] for s in steps[sign + 1:]] or ['tra-ket-qua']  # toBpmn adds the hand-over when the flow ends with the signature
-    who = lambda i: staff[steps[i]['vai'].replace('-', '')]
-    task = lambda i: wait_task(who(i), pid, steps[i]['ma'])
-    notes = {0: 'Hồ sơ đủ thành phần, tiếp nhận.', sign - 1: 'Hồ sơ đủ điều kiện, trình lãnh đạo ký.'}
-
-    def forward(first, last):  # moves the case on from step `first` to step `last` and returns that task
-        for i in range(first, last):
-            decide(who(i), task(i), 'chuyen-tiep', notes.get(i))
-        return task(last)
-    if end == 'tiep-nhan':
-        task(0)
-        return stop()
-    review = forward(0, clerk)
-    if end == 'tham-dinh':
-        return stop()
-    if end in ('bo-sung', 'bo-sung-xong'):
-        # Only a clerk step asks for a supplement; the one-stop desk receives and passes on.
-        decide(who(clerk), review, 'tra-lai', 'Bản chụp giấy tờ chưa rõ nét, đề nghị nộp lại bản chụp đủ bốn góc.')
-        if end == 'bo-sung':
-            return stop()
-        api(citizen, 'POST', f"/tasks/{wait_task(citizen, pid, 'supplement')}", {'values': values})
-        task(clerk)
-        return stop()
-    if end == 'tu-choi':
-        decide(who(clerk), review, 'tu-choi', 'Người đăng ký chưa đủ tuổi kết hôn theo Điều 8 Luật Hôn nhân và gia đình 2014.')
-        return stop()
-    if end == 'xac-minh':
-        branch = next(i for i, s in enumerate(steps) if s['ma'] == (flow['xacMinh'].get('buoc') or steps[clerk]['ma']))
-        decide(who(branch), forward(clerk, branch), 'xac-minh', 'Cần xác minh tình trạng hôn nhân của một bên tại nơi cư trú trước đây.')
-        wait_task(staff['congchuc'], pid, 'xac-minh')
-        return stop()
-    signing = forward(clerk, sign)
-    if end == 'ky':
-        return stop()
-    if end in ('tra-ve', 'tra-ve-roi-duyet'):
-        decide(who(sign), signing, 'tra-ve', 'Đề nghị kiểm lại họ tên theo giấy tờ gốc trước khi ký.')
-        again = task(sign - 1)
-        if end == 'tra-ve':
-            return stop()
-        decide(who(sign - 1), again, 'chuyen-tiep', 'Đã đối chiếu họ tên theo giấy tờ gốc, trình ký lại.')
-        signing = task(sign)
-    decide(who(sign), signing, 'duyet')
-    for k, ma in enumerate(after):
-        handover = wait_task(staff['motcua'], pid, ma)
-        if end == 'tra-ket-qua' and k == 0:
-            return stop()
-        decide(staff['motcua'], handover, 'da-tra')
-    if end == 'thu-hoi':
-        doc = next(d for d in api(citizen, 'GET', '/documents') if d['holder_name'] == values['holderName'])
-        api(staff['lanhdao'], 'POST', f"/documents/{doc['id']}/revoke", {'reason': 'Người được xác nhận đã đăng ký kết hôn sau khi giấy được cấp.'})
-    return stop()
+# A question answered by attaching a knowledge item (the third one), a pair merged, and the ones still open.
+Q_ATTACH = dict(question='Con tôi mười chín tuổi thì kết hôn được chưa?', service='1.000894', ward='26740', item=2)
+Q_MERGED = dict(question='Khai tử thì nộp hồ sơ ở đâu?', service=None, ward='26740')
+Q_DRAFTING = dict(question='Đăng ký khai tử cần những giấy tờ gì?', service=None, ward='26740')
+Q_WAITING = dict(question='Tôi cần xin cấp lại bản sao Giấy khai sinh thì làm thế nào?', service='1.001193', ward='25747',
+                 ask='Bạn đã đăng ký khai sinh ở phường hay xã nào trước đây? Sở cần biết để hướng dẫn đúng nơi cấp bản sao.')
+Q_PENDING = dict(question='Miễn lệ phí đăng ký hộ tịch áp dụng cho những ai?', service=None, ward='26740',
+                 title='Đối tượng được miễn lệ phí đăng ký hộ tịch', parts=[law_line(HT, 11, 0), law_line(HT, 11, 1), law_line(HT, 11, 2)])
+Q_NEW = dict(question='Mất Giấy chứng nhận kết hôn thì xin cấp lại thế nào?', service=None, ward='26740')
 
 
-def apply_clock(pid, clock):
-    now = datetime.now(timezone.utc)
-    set_deadline(pid, now - timedelta(days=4) if clock == 'qua-han' else now + 10 * MIN)
+def citizen_ask(q):
+    context = {k: v for k, v in (('serviceCode', q['service']), ('wardCode', q['ward'])) if v}
+    for attempt in range(6):
+        status, res = http('POST', f'{APP}/public/questions', {'question': LABEL + q['question'], 'context': context}, {'Content-Type': 'application/json'})
+        if status == 200:
+            time.sleep(ASK_GAP)
+            return res['code']
+        if status != 429:
+            raise SeedError(f"gửi câu hỏi \"{q['question'][:40]}\": HTTP {status} {str(res)[:200]}")
+        print('wait giới hạn 5 câu mỗi phút, chờ 20 giây', flush=True)
+        time.sleep(20)
+    raise SeedError('cổng nhận câu hỏi vẫn từ chối sau 6 lần thử')
 
 
-def publish_services():
-    for code in ('1.000894', '1.001193', '1.004873', '2.000815'):
-        res = api('quantri', 'POST', f'/designer/services/{code}/publish')
-        print(f"ok   xuất bản {code} -> {res['processKey']}", flush=True)
+def draft_body(title, parts, service):
+    text, ids = answer(*parts)
+    return {'title': title, 'text': text, 'citations': [{'id': i} for i in ids], **({'serviceCode': service} if service else {})}
 
 
-def upload_evidence():
-    status, res = http('POST', f'{APP}/api/files', raw='Giấy chứng sinh (bản mô phỏng cho trình diễn).\n'.encode(),
-                       headers={'Authorization': f"Bearer {token('dan.binh')}", 'Content-Type': 'text/plain', 'X-File-Name': 'giay-chung-sinh-mo-phong.txt'})
-    return res['key'] if status == 200 else None
-
-
-def ask_questions():
-    for question, ward in QUESTIONS:
-        status, _ = http('POST', f'{APP}/public/ask', {'question': question, 'wardCode': ward}, {'Content-Type': 'application/json'})
-        print(f"{'ok  ' if status == 200 else 'skip'} câu hỏi: {question[:50]} (HTTP {status})", flush=True)
-        time.sleep(8)  # the endpoint allows 10 questions a minute
+def save_checked(qid, body):
+    res = api(SPECIALIST, 'PUT', f'/questions/{qid}/draft', body)
+    failed = [name for name, ok in res['checks'].items() if not ok]
+    if failed:
+        raise SeedError(f"nháp \"{body['title']}\" không qua máy kiểm ({', '.join(failed)}): xem lại căn cứ hoặc ngày chạy seed")
 
 
 def main():
-    existing = sum(len(api(u, 'GET', '/requests')) for u in ('dan.an', 'dan.binh'))
+    if not ENV.get('DEMO_USER_PASSWORD') or not ENV.get('APP_PORT', '8000'):
+        raise SeedError('thiếu DEMO_USER_PASSWORD: chạy ./scripts/init-env.sh trước')
+    existing = len(api(SPECIALIST, 'GET', '/questions')) + len(api(SPECIALIST, 'GET', '/knowledge'))
     if existing and not ENV.get('SEED_FORCE'):
-        print(f'Đã có {existing} hồ sơ: không seed thêm. Đặt SEED_FORCE=1 nếu vẫn muốn thêm.')
+        print(f'Đã có {existing} câu hỏi hoặc mục tri thức: không seed thêm. Đặt SEED_FORCE=1 nếu vẫn muốn thêm.')
         return 0
-    publish_services()
-    evidence = upload_evidence()
-    cases = [(s, w, c, ({**v, 'birth_evidence_file': evidence} if evidence and 'birth_evidence' in v and v['birth_evidence'] == 'Giấy chứng sinh' else v), e, k)
-             for s, w, c, v, e, k in CASES]
-    failures = []
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        futures = [(i, pool.submit(run_case, i, case)) for i, case in enumerate(cases)]
-        for i, future in futures:
-            try:
-                future.result()
-            except Exception as err:  # keep going: one bad case must not stop the seed
-                failures.append((i, err))
-                print(f'FAIL #{i + 1:02d}: {err}', flush=True)
-    ask_questions()
+
+    # 1. Twelve questions from citizens, paced for the endpoint's limit.
+    questions = [*ITEMS, Q_ATTACH, Q_MERGED, Q_DRAFTING, Q_WAITING, Q_PENDING, Q_NEW]
+    codes = {}
+    for n, q in enumerate(questions, 1):
+        codes[id(q)] = citizen_ask(q)
+        print(f"ok   câu hỏi {n:02d}/{len(questions)} {codes[id(q)]}", flush=True)
+    queue = {r['code']: r['id'] for r in api(SPECIALIST, 'GET', '/questions')}
+    qid = lambda q: queue[codes[id(q)]]
+
+    # 2. Six answers through draft, check, submit and a second person's approval; one is returned once first.
+    knowledge = []
+    for item in ITEMS:
+        q = qid(item)
+        api(SPECIALIST, 'POST', f'/questions/{q}/classify', {'action': 'draft'})
+        if item.get('returned'):
+            save_checked(q, draft_body(item['title'], item['first'], item['service']))
+            api(SPECIALIST, 'POST', f'/questions/{q}/submit')
+            api(LEADER, 'POST', f'/questions/{q}/return', {'reason': item['returned']})
+        save_checked(q, draft_body(item['title'], item['parts'], item['service']))
+        api(SPECIALIST, 'POST', f'/questions/{q}/submit')
+        knowledge.append(api(LEADER, 'POST', f'/questions/{q}/approve')['knowledgeId'])
+        print(f"ok   đã duyệt {knowledge[-1]}: {item['title']}", flush=True)
+
+    # 3. One question answered with an existing item, one merged into an open one, and the open states.
+    api(SPECIALIST, 'POST', f'/questions/{qid(Q_ATTACH)}/classify', {'action': 'attach', 'knowledgeId': knowledge[Q_ATTACH['item']]})
+    api(SPECIALIST, 'POST', f'/questions/{qid(Q_DRAFTING)}/classify', {'action': 'draft'})
+    api(SPECIALIST, 'POST', f'/questions/{qid(Q_MERGED)}/classify', {'action': 'merge', 'into': qid(Q_DRAFTING)})
+    q = qid(Q_WAITING)
+    api(SPECIALIST, 'POST', f'/questions/{q}/classify', {'action': 'draft'})
+    api(SPECIALIST, 'POST', f'/questions/{q}/ask-citizen', {'text': Q_WAITING['ask']})
+    q = qid(Q_PENDING)
+    api(SPECIALIST, 'POST', f'/questions/{q}/classify', {'action': 'draft'})
+    save_checked(q, draft_body(Q_PENDING['title'], Q_PENDING['parts'], Q_PENDING['service']))
+    api(SPECIALIST, 'POST', f'/questions/{q}/submit')
+    print('ok   các câu hỏi gộp, đang soạn, chờ dân, chờ duyệt, mới', flush=True)
+
+    # 4. One rule-set draft waiting for approval: the rule set in force, put forward again for the leader to decide.
+    rules = load_json('rules', '1.004873.json')
+    draft = api(SPECIALIST, 'POST', '/drafts', {'kind': 'quy-tac', 'ref': '1.004873', 'body': rules})
+    api(SPECIALIST, 'POST', f"/drafts/{draft['id']}/submit")
+    print('ok   bản thảo quy tắc 1.004873 chờ duyệt', flush=True)
+
+    # 5. Overdue questions and 30 days of usage counts.
+    overdue = ','.join([codes[id(Q_DRAFTING)], codes[id(Q_NEW)]])
+    with open(os.path.join(ROOT, 'scripts', 'seed-demo.sql'), encoding='utf8') as sql:
+        done = subprocess.run(
+            ['docker', 'compose', '--env-file', ENV_FILE, 'exec', '-T', 'postgres', 'psql', '-U', 'postgres',
+             '-v', 'ON_ERROR_STOP=1', '-v', f'overdue={overdue}', '-q'],
+            stdin=sql, cwd=ROOT, capture_output=True, text=True)
+    if done.returncode:
+        raise SeedError(f'seed-demo.sql không chạy được: {done.stderr.strip()[:300]}')
+    print('ok   quá hạn và 30 ngày lượt dùng', flush=True)
+
+    open_rows = api(SPECIALIST, 'GET', '/questions')
     by_status = {}
-    for user in ('dan.an', 'dan.binh'):
-        for r in api(user, 'GET', '/requests'):
-            by_status[r['status']] = by_status.get(r['status'], 0) + 1
-    print('Hồ sơ theo trạng thái:', json.dumps(by_status, ensure_ascii=False))
-    print(f'Seed xong: {len(cases) - len(failures)}/{len(cases)} hồ sơ.')
-    return 1 if failures else 0
+    for r in open_rows:
+        by_status[r['status']] = by_status.get(r['status'], 0) + 1
+    flagged = [i for i in api(SPECIALIST, 'GET', '/knowledge?status=gan-co')]
+    print('Câu hỏi đang mở theo trạng thái:', json.dumps(by_status, ensure_ascii=False), '| quá hạn:', sum(1 for r in open_rows if r['overdue']))
+    print(f'Mục tri thức: {len(knowledge)} mới duyệt, {len(flagged)} mang cờ gần có hiệu lực.')
+    if len(flagged) < 2:
+        raise SeedError('Bảng điều hành chưa có đủ 2 mục mang cờ: Luật Hộ tịch 2014 phải hết hiệu lực trong vòng 120 ngày')
+    print('Seed xong. Dữ liệu minh hoạ, không có tên người hỏi.')
+    return 0
 
 
 if __name__ == '__main__':
