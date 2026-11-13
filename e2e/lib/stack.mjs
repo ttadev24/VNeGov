@@ -26,7 +26,8 @@ for (const name of ['APP_PORT', 'DEMO_USER_PASSWORD']) {
   if (!env[name]) throw new Error(`${name} is not set: run ./scripts/e2e-browser.sh`)
 }
 export const APP = `http://localhost:${env.APP_PORT}`
-const ISSUER = `${env.KEYCLOAK_PUBLIC_URL ?? `http://localhost:${env.KEYCLOAK_PORT ?? 8080}`}/realms/vnegov`
+export const KEYCLOAK = env.KEYCLOAK_PUBLIC_URL ?? `http://localhost:${env.KEYCLOAK_PORT ?? 8080}`
+const ISSUER = `${KEYCLOAK}/realms/vnegov`
 export const PASSWORD = env.DEMO_USER_PASSWORD
 export const USERS = { cv: 'chuyenvien.an', ld: 'lanhdao.so' }
 export const SERVICE = '1.004873'
