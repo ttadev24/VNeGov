@@ -39,6 +39,7 @@ import { aiNotesHandler } from './notes.js'
 import { seed } from './seed.js'
 import { retrieve, syncChunks } from './rag.js'
 import { promoteDueVersions, backgroundSync } from './versions.js'
+import { storeBlank } from './toKhai.js'
 import publicRoutes, { createAnswerer } from './routes/public.js'
 import mcpRoutes from './routes/mcp.js'
 import checklistRoutes from './routes/checklists.js'
@@ -244,11 +245,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   setInterval(purge, 3_600_000).unref()
   const promote = async () => {
     try {
-      await promoteDueVersions({ gw: platform.gw, svc: await platform.bffToken(), sync: backgroundSync(app.log), log: app.log })
+      await promoteDueVersions({ gw: platform.gw, svc: await platform.bffToken(), sync: backgroundSync(app.log), log: app.log, afterPublish: platform.putFile && ((published) => storeBlank({ service: published, putFile: platform.putFile }).catch((err) => app.log.warn({ err, code: published.identifier }, 'blank form not stored'))) })
     } catch (err) {
       app.log.error({ err }, 'promoting due procedure versions failed')
     }
   }
+  promote()
   setInterval(promote, 3_600_000).unref()
   startGuestSweeper(() => sweepSupport({ gw: platform.gw, bffToken: platform.bffToken }), app.log, { label: 'support sweep failed' })
   if (app.guestAdmin) startGuestSweeper(() => sweepGuests({ admin: app.guestAdmin, gw: platform.gw, bffToken: platform.bffToken, deleteFile: platform.deleteFile, log: app.log }), app.log)

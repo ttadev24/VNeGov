@@ -17,6 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { isDeepStrictEqual } from 'node:util'
 import { publish } from './designer.js'
 import { syncChunks } from './rag.js'
 import { todayVN } from './lawTime.js'
@@ -30,22 +31,23 @@ export async function versionAt({ gw, svc, code, asOf }) {
   return rows[0] ? { jsonld: rows[0].jsonld, effectiveFrom: rows[0].effective_from } : null
 }
 
-// Publishes, for each procedure, the latest version whose day has come when it started after the running one was last
-// written, so a version scheduled for the future goes live on its day and an officer's later edit is never overwritten
-// by an older row. Failures are logged per procedure; the others still go.
-export async function promoteDueVersions({ gw, svc, today = todayVN(), sync, log, publishFn = publish }) {
+// Publishes, for each procedure, the latest version whose day has come when it differs from the running one. Every
+// approved publish also writes a service_versions row, so the latest due row is always the one that should be live;
+// draft saves only touch the draft column and never change either side of the comparison. Failures are logged per
+// procedure; the others still go.
+export async function promoteDueVersions({ gw, svc, today = todayVN(), sync, log, afterPublish, publishFn = publish }) {
   const [due, running] = await Promise.all([
     gw(svc, `/data/service_versions?effective_from=lte.${today}&select=code,effective_from,jsonld&order=effective_from.desc`),
-    gw(svc, '/data/services?select=code,updated_at'),
+    gw(svc, '/data/services?select=code,jsonld'),
   ])
-  const writtenOn = new Map(running.map((r) => [r.code, r.updated_at ? todayVN(new Date(r.updated_at)) : '']))
+  const live = new Map(running.map((r) => [r.code, r.jsonld]))
   const latest = new Map()
   for (const row of due) if (!latest.has(row.code)) latest.set(row.code, row)
   const promoted = []
   for (const [code, row] of latest) {
-    if (!writtenOn.has(code) || row.effective_from <= writtenOn.get(code)) continue
+    if (!live.has(code) || isDeepStrictEqual(live.get(code), row.jsonld)) continue
     try {
-      await publishFn(svc, row.jsonld, 'phien-ban', { gw, sync })
+      await publishFn(svc, row.jsonld, 'phien-ban', { gw, sync, afterPublish })
       promoted.push(code)
     } catch (err) {
       log?.error({ err, code, effectiveFrom: row.effective_from }, 'procedure version could not be promoted')
