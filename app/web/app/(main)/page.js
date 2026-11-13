@@ -23,7 +23,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Check, MapPin } from '@phosphor-icons/react'
 import { publicApi } from '../../lib/api.js'
-import { askHref } from '../../lib/askParam.js'
+import { NO_ID_NUMBERS, askHref } from '../../lib/askParam.js'
 import { listOf } from '../../lib/portal.js'
 import { fee, days, serviceTail } from '../../lib/serviceRow.js'
 import Composer from '../../components/ask/Composer.js'
@@ -83,7 +83,7 @@ export default function HomePage() {
           {data.place && <p className="chip home-place"><MapPin aria-hidden="true" />{data.place}{data.wards > 0 ? `: ${data.wards} xã, phường` : ''}</p>}
           <h1 id="h-home">Hỏi thủ tục. Chuẩn bị đủ giấy tờ <em>trước khi nộp.</em></h1>
           <p className="home-lede">Trả lời kèm điều luật, đọc giấy tờ bạn chụp và lập phiếu chuẩn bị. Không cần tài khoản.</p>
-          <Composer id="home-q" label="Câu hỏi về thủ tục" large value={question} onChange={setQuestion} onSubmit={go} placeholder="Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn…" />
+          <Composer id="home-q" label="Câu hỏi về thủ tục" large value={question} onChange={setQuestion} onSubmit={go} placeholder="Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn…" help={NO_ID_NUMBERS} />
           <ul className="home-examples" aria-label="Câu hỏi gợi ý">
             {EXAMPLES.map((e) => <li key={e}><button type="button" className="chip ask-example" onClick={() => go(e)}>{e}</button></li>)}
           </ul>
