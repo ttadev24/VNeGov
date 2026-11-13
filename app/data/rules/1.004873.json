@@ -1,0 +1,155 @@
+{
+  "service": "1.004873",
+  "facts": [
+    {
+      "id": "tinh-trang-truoc",
+      "question": "Trước đây bạn đã từng kết hôn chưa?",
+      "options": [
+        {
+          "value": "chua",
+          "label": "Chưa từng"
+        },
+        {
+          "value": "ly-hon",
+          "label": "Đã ly hôn"
+        },
+        {
+          "value": "vo-chong-chet",
+          "label": "Vợ/chồng đã mất"
+        }
+      ]
+    },
+    {
+      "id": "cap-lai",
+      "question": "Bạn xin cấp lại giấy đã được cấp trước đó?",
+      "options": [
+        {
+          "value": "khong",
+          "label": "Không, xin lần đầu cho mục đích này"
+        },
+        {
+          "value": "co",
+          "label": "Có, xin cấp lại"
+        }
+      ]
+    },
+    {
+      "id": "uy-quyen",
+      "question": "Bạn tự đi nộp hay nhờ người khác?",
+      "options": [
+        {
+          "value": "tu-nop",
+          "label": "Tự nộp"
+        },
+        {
+          "value": "uy-quyen",
+          "label": "Nhờ người khác nộp"
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "ly-hon",
+      "when": {
+        "any": [
+          {
+            "fact": "tinh-trang-truoc",
+            "in": [
+              "ly-hon"
+            ]
+          }
+        ]
+      },
+      "then": [
+        {
+          "op": "add-doc",
+          "doc": {
+            "key": "thong-tin-ly-hon",
+            "name": "Thông tin Bản án/Quyết định ly hôn (cơ quan, số, ngày ban hành)",
+            "docType": "quyet-dinh-ly-hon",
+            "required": true
+          }
+        }
+      ],
+      "basis": {
+        "article": "nd-123-2015/dieu-22",
+        "quote": "đã có vợ/đã có chồng nhưng đã ly hôn tại Tòa án nhân dân có thẩm quyền hoặc vợ/chồng đã chết và đã đăng ký khai tử tại cơ quan đăng ký hộ tịch có thẩm quyền thì người yêu cầu có trách nhiệm cung cấp thông tin về giấy tờ (cơ quan cấp/đăng ký, số, ngày tháng năm ban hành Bản án/Quyết định ly hôn/Giấy chứng tử/Trích lục khai tử)"
+      }
+    },
+    {
+      "id": "vo-chong-chet",
+      "when": {
+        "any": [
+          {
+            "fact": "tinh-trang-truoc",
+            "in": [
+              "vo-chong-chet"
+            ]
+          }
+        ]
+      },
+      "then": [
+        {
+          "op": "add-doc",
+          "doc": {
+            "key": "thong-tin-giay-chung-tu",
+            "name": "Thông tin Giấy chứng tử/Trích lục khai tử của vợ/chồng (cơ quan, số, ngày cấp)",
+            "docType": "giay-chung-tu",
+            "required": true
+          }
+        }
+      ],
+      "basis": {
+        "article": "nd-123-2015/dieu-22",
+        "quote": "đã có vợ/đã có chồng nhưng đã ly hôn tại Tòa án nhân dân có thẩm quyền hoặc vợ/chồng đã chết và đã đăng ký khai tử tại cơ quan đăng ký hộ tịch có thẩm quyền thì người yêu cầu có trách nhiệm cung cấp thông tin về giấy tờ (cơ quan cấp/đăng ký, số, ngày tháng năm ban hành Bản án/Quyết định ly hôn/Giấy chứng tử/Trích lục khai tử)"
+      }
+    },
+    {
+      "id": "cap-lai",
+      "when": {
+        "any": [
+          {
+            "fact": "cap-lai",
+            "in": [
+              "co"
+            ]
+          }
+        ]
+      },
+      "then": [
+        {
+          "op": "require-doc",
+          "key": "xac-nhan-hon-nhan-cu"
+        }
+      ],
+      "basis": {
+        "article": "nd-123-2015/dieu-22",
+        "quote": "Trường hợp cá nhân yêu cầu cấp lại Giấy xác nhận tình trạng hôn nhân để sử dụng vào mục đích khác hoặc do Giấy xác nhận tình trạng hôn nhân đã hết thời hạn sử dụng theo quy định tại Điều 23 của Nghị định này, thì phải nộp lại Giấy xác nhận tình trạng hôn nhân đã được cấp trước đó."
+      }
+    },
+    {
+      "id": "uy-quyen",
+      "when": {
+        "any": [
+          {
+            "fact": "uy-quyen",
+            "in": [
+              "uy-quyen"
+            ]
+          }
+        ]
+      },
+      "then": [
+        {
+          "op": "require-doc",
+          "key": "van-ban-uy-quyen"
+        }
+      ],
+      "basis": {
+        "article": "tt-04-2020-btp/dieu-2",
+        "quote": "Việc ủy quyền phải lập thành văn bản, được chứng thực theo quy định của pháp luật. Trường hợp người được ủy quyền là ông, bà, cha, mẹ, con, vợ, chồng, anh, chị, em ruột của người ủy quyền thì văn bản ủy quyền không phải chứng thực."
+      }
+    }
+  ]
+}

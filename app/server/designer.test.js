@@ -421,6 +421,16 @@ test('publish deploys then upserts then embeds, in that order', async () => {
   assert.deepEqual(writes(calls), ['POST /workflow/repository/deployments', 'POST /data/services', 'sync'])
 })
 
+test('publish calls afterPublish with the service once it is stored, and not when invalid', async () => {
+  const { calls, gw, sync } = fakePlatform()
+  const seen = []
+  const afterPublish = async (s) => { seen.push([s.identifier, calls.filter((c) => c.startsWith('POST /data/services')).length]) }
+  await publish('svc', service(), 'quantri', { gw, sync, afterPublish })
+  assert.deepEqual(seen, [['9.000001', 1]])
+  await assert.rejects(publish('svc', service({ name: '' }), 'quantri', { gw, sync, afterPublish }))
+  assert.equal(seen.length, 1)
+})
+
 test('publish skips the deployment only when the latest definition is this BPMN (A, A, B, A)', async () => {
   const { deployments, gw, sync } = fakePlatform()
   const a = service()

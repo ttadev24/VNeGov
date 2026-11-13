@@ -1,0 +1,201 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+const JURISDICTION = { 'noi-cu-tru': 'phường/xã nơi cư trú của người yêu cầu', 'bat-ky': 'bất kỳ phường/xã nào, không phụ thuộc nơi cư trú' }
+
+const known = (facts, id) => facts[id] !== undefined && facts[id] !== null
+
+function condTruth(cond, facts) {
+  if (!known(facts, cond.fact)) return null
+  return cond.in.includes(facts[cond.fact])
+}
+
+// Three-valued: true, false, or null when a needed fact is still unknown.
+function whenTruth(when, facts) {
+  const any = when.any ?? []
+  const all = when.all ?? []
+  const a = any.map((c) => condTruth(c, facts))
+  const l = all.map((c) => condTruth(c, facts))
+  let result = true
+  if (any.length) result = a.includes(true) ? true : a.includes(null) ? null : false
+  if (result === false || !all.length) return result
+  if (l.includes(false)) return false
+  return l.includes(null) || result === null ? null : true
+}
+
+function whenFacts(when) {
+  return [...(when.any ?? []), ...(when.all ?? [])].map((c) => c.fact)
+}
+
+function conditionOf(name) {
+  const tail = name.match(/,\s*((?:chỉ khi|nếu)[^]*)$/i)
+  if (tail) return tail[1].trim()
+  const paren = name.match(/\(([^)]*)\)\s*$/)
+  return paren ? paren[1].trim() : name
+}
+
+function feeOf(offers = {}) {
+  const description = offers.description ?? ''
+  const exempt = description.match(/Miễn[^]*$/)
+  const fee = {
+    amount: offers.price ?? null,
+    currency: offers.priceCurrency ?? 'VND',
+    text: (exempt ? description.slice(0, exempt.index) : description).trim(),
+  }
+  if (exempt) fee.exemptNote = exempt[0].trim()
+  return fee
+}
+
+function validityOf(service) {
+  const months = service['x:certificateValidityMonths']
+  return months ? `${months} tháng kể từ ngày cấp` : undefined
+}
+
+function placeOf(service, ward) {
+  const base = ward ? `${service.provider} ${ward}` : (service.provider ?? '')
+  const code = service['x:jurisdiction']
+  if (!code) return base
+  return `${base} (${JURISDICTION[code] ?? `nơi nộp chưa xác định: ${code}`})`
+}
+
+export function evaluateChecklist({ service, ruleSet, facts = {}, confirmed = [], ward }) {
+  const items = (service.documentsRequired ?? []).map((d) => {
+    const item = { key: d.key, name: d.name, docType: d.docType ?? null, required: d.required ? 'yes' : 'maybe' }
+    if (!d.required) item.condition = conditionOf(d.name)
+    return item
+  })
+  const missingFacts = []
+  const notes = []
+  const citations = [...(service.legislation ?? [])]
+
+  for (const rule of ruleSet?.rules ?? []) {
+    const truth = whenTruth(rule.when, facts)
+    if (truth === null) {
+      for (const id of whenFacts(rule.when)) if (!known(facts, id) && !missingFacts.includes(id)) missingFacts.push(id)
+      continue
+    }
+    if (!truth) continue
+    for (const op of rule.then) {
+      if (op.op === 'add-doc') {
+        const at = items.findIndex((i) => i.key === op.doc.key)
+        const item = { key: op.doc.key, name: op.doc.name, docType: op.doc.docType ?? null, required: 'yes', basis: rule.basis }
+        if (at >= 0) items[at] = item
+        else items.push(item)
+      } else if (op.op === 'require-doc') {
+        const item = items.find((i) => i.key === op.key)
+        if (item) {
+          item.required = 'yes'
+          delete item.condition
+          item.basis = rule.basis
+        }
+      } else if (op.op === 'remove-doc') {
+        const at = items.findIndex((i) => i.key === op.key)
+        if (at >= 0) items.splice(at, 1)
+      } else if (op.op === 'note') {
+        notes.push({ text: op.text, basis: rule.basis })
+      }
+    }
+    if (rule.basis?.article && !citations.includes(rule.basis.article)) citations.push(rule.basis.article)
+  }
+
+  for (const item of items) {
+    const hit = item.docType && confirmed.find((c) => c.docType === item.docType)
+    if (hit) {
+      item.status = 'have'
+      item.source = hit.source
+    } else {
+      item.status = item.required === 'yes' ? 'missing' : 'maybe'
+    }
+  }
+  const required = items.filter((i) => i.required === 'yes')
+
+  const checklist = {
+    serviceCode: service.identifier,
+    items,
+    notes,
+    missingFacts,
+    fee: feeOf(service.offers),
+    time: { iso: service.processingTime, text: service['x:processingTimeNote'] },
+    place: placeOf(service, ward),
+    citations,
+    requiredDone: required.filter((i) => i.status === 'have').length,
+    requiredTotal: required.length,
+  }
+  const validity = validityOf(service)
+  if (validity) checklist.validity = validity
+  return checklist
+}
+
+export function nextQuestion(ruleSet, facts = {}) {
+  const used = new Set((ruleSet?.rules ?? []).flatMap((r) => whenFacts(r.when)))
+  const fact = (ruleSet?.facts ?? []).find((f) => used.has(f.id) && !known(facts, f.id))
+  return fact ? { id: fact.id, question: fact.question, options: fact.options } : null
+}
+
+const squash = (s) => s.replace(/\s+/g, ' ').trim()
+// Stand-in for quoteCheck.quoteIn until the lanes merge.
+function quotedVerbatim(quote, text) {
+  const q = squash(quote ?? '')
+  return q.length >= 20 && squash(text ?? '').includes(q)
+}
+
+export function validateRuleSet(ruleSet, { service, articles = {}, docTypes } = {}) {
+  const errors = []
+  const factById = new Map((ruleSet.facts ?? []).map((f) => [f.id, f]))
+  const keys = new Set((service?.documentsRequired ?? []).map((d) => d.key))
+  const catalog = docTypes ? new Set(docTypes.map((t) => t.code ?? t)) : null
+  const checkDocType = (rid, code) => {
+    if (code && catalog && !catalog.has(code)) errors.push(`Quy tắc ${rid}: loại giấy tờ "${code}" không có trong danh mục`)
+  }
+
+  for (const rule of ruleSet.rules ?? []) {
+    const rid = rule.id
+    for (const cond of [...(rule.when?.any ?? []), ...(rule.when?.all ?? [])]) {
+      const fact = factById.get(cond.fact)
+      if (!fact) {
+        errors.push(`Quy tắc ${rid}: câu hỏi "${cond.fact}" chưa được khai báo`)
+        continue
+      }
+      const values = new Set(fact.options.map((o) => o.value))
+      for (const v of cond.in) if (!values.has(v)) errors.push(`Quy tắc ${rid}: câu hỏi "${cond.fact}" không có lựa chọn "${v}"`)
+    }
+    for (const op of rule.then ?? []) {
+      if (op.op === 'add-doc') checkDocType(rid, op.doc.docType)
+      if ((op.op === 'require-doc' || op.op === 'remove-doc') && !keys.has(op.key)) {
+        errors.push(`Quy tắc ${rid}: giấy tờ "${op.key}" không có trong hồ sơ của thủ tục`)
+      }
+    }
+    const article = articles[rule.basis?.article]
+    if (!article) errors.push(`Quy tắc ${rid}: điều luật "${rule.basis?.article}" không có trong dữ liệu luật`)
+    else if (!quotedVerbatim(rule.basis.quote, article.text)) errors.push(`Quy tắc ${rid}: Đoạn trích không khớp nguyên văn điều luật`)
+  }
+
+  const rules = ruleSet.rules ?? []
+  for (let i = 0; i < rules.length; i++) {
+    for (let j = i + 1; j < rules.length; j++) {
+      if (JSON.stringify(rules[i].when) !== JSON.stringify(rules[j].when)) continue
+      const keysOf = (rule, op) => rule.then.filter((o) => o.op === op).map((o) => o.doc?.key ?? o.key)
+      const clash = (a, b) => keysOf(a, 'add-doc').filter((k) => keysOf(b, 'remove-doc').includes(k))
+      for (const k of [...clash(rules[i], rules[j]), ...clash(rules[j], rules[i])]) {
+        errors.push(`Quy tắc ${rules[i].id} và ${rules[j].id}: cùng điều kiện nhưng một thêm một bỏ giấy tờ "${k}"`)
+      }
+    }
+  }
+  return errors
+}

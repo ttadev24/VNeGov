@@ -1,0 +1,20 @@
+{
+  "code": "1.004873",
+  "nationalHeader": true,
+  "title": "Tờ khai cấp Giấy xác nhận tình trạng hôn nhân",
+  "rows": [
+    { "label": "Kính gửi", "field": "@provider" },
+    { "label": "Họ, chữ đệm và tên người yêu cầu", "field": "holderName" },
+    { "label": "Ngày, tháng, năm sinh", "field": "holderBirthDate" },
+    { "label": "Giới tính" },
+    { "label": "Dân tộc" },
+    { "label": "Quốc tịch" },
+    { "label": "Số định danh cá nhân", "field": "id_number" },
+    { "label": "Nơi cư trú" },
+    { "label": "Tình trạng hôn nhân" },
+    { "label": "Mục đích sử dụng", "field": "purpose" },
+    { "label": "Ghi rõ mục đích khác", "field": "purpose_detail" },
+    { "label": "Cam đoan" },
+    { "label": "Nơi ký" }
+  ]
+}

@@ -1,0 +1,152 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { evaluateChecklist, nextQuestion, validateRuleSet } from './rules.js'
+
+const data = new URL('../data/', import.meta.url)
+const read = (path) => JSON.parse(readFileSync(new URL(path, data), 'utf8'))
+const service = read('services/1.004873.jsonld')
+const ruleSet = read('rules/1.004873.json')
+const docTypes = read('doc-types.json')
+
+function loadArticles() {
+  const articles = {}
+  for (const file of readdirSync(new URL('laws/', data))) {
+    const law = read(`laws/${file}`)
+    for (const a of law.articles) articles[`${law.slug}/dieu-${a.number}`] = a
+  }
+  return articles
+}
+const articles = loadArticles()
+
+const divorced = { 'tinh-trang-truoc': 'ly-hon', 'cap-lai': 'khong', 'uy-quyen': 'tu-nop' }
+
+test('divorced citizen needs the divorce decision', () => {
+  const c = evaluateChecklist({ service, ruleSet, facts: divorced })
+  assert.ok(c.items.some((i) => i.key === 'thong-tin-ly-hon' && i.required === 'yes' && i.status === 'missing'))
+  assert.deepEqual(c.missingFacts, [])
+  assert.equal(c.fee.amount, 4000)
+})
+
+test('unknown fact is reported, rule not applied', () => {
+  const c = evaluateChecklist({ service, ruleSet, facts: { 'cap-lai': 'khong', 'uy-quyen': 'tu-nop' } })
+  assert.deepEqual(c.missingFacts, ['tinh-trang-truoc'])
+  assert.ok(!c.items.some((i) => i.key === 'thong-tin-ly-hon'))
+})
+
+test('confirmed photo ticks the matching item', () => {
+  const c = evaluateChecklist({ service, ruleSet, facts: divorced, confirmed: [{ docType: 'quyet-dinh-ly-hon', source: 'anh-1' }] })
+  const item = c.items.find((i) => i.key === 'thong-tin-ly-hon')
+  assert.equal(item.status, 'have')
+  assert.equal(item.source, 'anh-1')
+})
+
+test('downloaded declaration ticks to-khai', () => {
+  const c = evaluateChecklist({ service, ruleSet, facts: divorced, confirmed: [{ docType: 'to-khai', source: 'tai-xuong' }] })
+  assert.equal(c.items.find((i) => i.key === 'to-khai').status, 'have')
+})
+
+test('residence document stays maybe with its condition', () => {
+  const c = evaluateChecklist({ service, ruleSet, facts: divorced })
+  const item = c.items.find((i) => i.key === 'xac-nhan-cu-tru')
+  assert.equal(item.required, 'maybe')
+  assert.equal(item.status, 'maybe')
+  assert.match(item.condition, /Cơ sở dữ liệu quốc gia về dân cư/)
+})
+
+test('rules raise optional documents to required', () => {
+  const c = evaluateChecklist({ service, ruleSet, facts: { 'tinh-trang-truoc': 'chua', 'cap-lai': 'co', 'uy-quyen': 'uy-quyen' } })
+  for (const key of ['xac-nhan-hon-nhan-cu', 'van-ban-uy-quyen']) {
+    assert.equal(c.items.find((i) => i.key === key).required, 'yes')
+  }
+})
+
+test('requiredDone counts only required items', () => {
+  const c = evaluateChecklist({
+    service,
+    ruleSet,
+    facts: divorced,
+    confirmed: [{ docType: 'can-cuoc', source: 'anh-1' }, { docType: 'xac-nhan-cu-tru', source: 'anh-2' }],
+  })
+  assert.equal(c.requiredTotal, 3)
+  assert.equal(c.requiredDone, 1)
+})
+
+test('fee, time, place and validity come from the service', () => {
+  const c = evaluateChecklist({ service, ruleSet, facts: divorced })
+  assert.equal(c.time.iso, 'P3D')
+  assert.match(c.fee.exemptNote, /^Miễn/)
+  assert.match(c.validity, /^6 tháng/)
+  assert.match(c.place, /UBND cấp xã/)
+  assert.ok(c.citations.includes('nd-123-2015/dieu-22'))
+})
+
+test('place for a bat-ky procedure says any commune', () => {
+  const chungThuc = read('services/2.000815.jsonld')
+  const c = evaluateChecklist({ service: chungThuc, ruleSet: { facts: [], rules: [] }, facts: {} })
+  assert.match(c.place, /bất kỳ phường\/xã nào/)
+  assert.ok(!c.place.includes('nơi cư trú của người yêu cầu'))
+})
+
+test('place names an unmapped jurisdiction instead of dropping it', () => {
+  const c = evaluateChecklist({ service: { ...service, 'x:jurisdiction': 'la' }, ruleSet, facts: {} })
+  assert.match(c.place, /nơi nộp chưa xác định: la/)
+})
+
+test('nextQuestion asks facts in declared order and stops when all known', () => {
+  assert.equal(nextQuestion(ruleSet, {}).id, 'tinh-trang-truoc')
+  assert.equal(nextQuestion(ruleSet, { 'tinh-trang-truoc': 'chua' }).id, 'cap-lai')
+  assert.equal(nextQuestion(ruleSet, { 'tinh-trang-truoc': 'chua', 'cap-lai': 'khong' }).id, 'uy-quyen')
+  assert.equal(nextQuestion(ruleSet, divorced), null)
+})
+
+test('validateRuleSet rejects a paraphrased quote', () => {
+  const bad = structuredClone(ruleSet)
+  bad.rules[0].basis.quote = bad.rules[0].basis.quote.replace('ly hôn', 'chia tay')
+  const errors = validateRuleSet(bad, { service, articles, docTypes })
+  assert.ok(errors.some((e) => e.includes('Đoạn trích không khớp nguyên văn điều luật')))
+})
+
+test('validateRuleSet rejects add and remove of the same key under the same condition', () => {
+  const bad = structuredClone(ruleSet)
+  const twin = structuredClone(bad.rules[0])
+  twin.id = 'ly-hon-bo'
+  twin.then = [{ op: 'remove-doc', key: 'thong-tin-ly-hon' }]
+  bad.rules.push(twin)
+  const errors = validateRuleSet(bad, { service, articles, docTypes })
+  assert.ok(errors.some((e) => e.includes('cùng điều kiện')))
+})
+
+test('validateRuleSet rejects unknown facts, options, keys and doc types', () => {
+  const bad = structuredClone(ruleSet)
+  bad.rules[0].when.any.push({ fact: 'khong-co', in: ['x'] }, { fact: 'cap-lai', in: ['sai'] })
+  bad.rules[0].then[0].doc.docType = 'loai-la'
+  bad.rules[2].then[0].key = 'khong-co-key'
+  const errors = validateRuleSet(bad, { service, articles, docTypes }).join('\n')
+  for (const part of ['"khong-co" chưa được khai báo', 'không có lựa chọn "sai"', '"loai-la"', '"khong-co-key"']) {
+    assert.ok(errors.includes(part), part)
+  }
+})
+
+test('validateRuleSet accepts the seeded 1.004873 rules', () => {
+  assert.deepEqual(validateRuleSet(ruleSet, { service, articles, docTypes }), [])
+})
