@@ -66,6 +66,12 @@ async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loa
         Object.assign(found, body)
         return [structuredClone(found)]
       }
+      if (path.startsWith('/data/questions?merged_into=eq.') && method === 'PATCH') {
+        const from = decodeURIComponent(/merged_into=eq\.([^&]+)/.exec(path)[1])
+        const moved = state.rows.filter((r) => r.merged_into === from)
+        for (const r of moved) Object.assign(r, body)
+        return structuredClone(moved)
+      }
       if (path.startsWith('/data/questions?status=eq.cho-duyet')) return structuredClone(state.rows.filter((r) => r.status === 'cho-duyet'))
       if (path.startsWith('/data/questions?status=')) return structuredClone(state.rows.filter((r) => ['moi', 'dang-soan', 'cho-dan', 'cho-duyet'].includes(r.status)))
       if (path.startsWith('/data/questions?knowledge_id=')) return []
@@ -130,6 +136,26 @@ test('classify merge points at the open question and draft takes the question fo
   assert.equal((await second.call('POST', `/api/questions/${ID}/classify`, { action: 'draft' })).statusCode, 200)
   assert.equal(second.state.rows[0].status, 'dang-soan')
   assert.equal(second.state.rows[0].drafted_by, 'chuyenvien.an')
+})
+
+const THIRD = '33333333-3333-4333-8333-333333333333'
+
+test('merging a question that others were merged into points them at the new main question', async (t) => {
+  const rows = [row(), row({ id: OTHER, code: 'HD-AAAA-BBBB', process_instance_id: 'pi-2' }), row({ id: THIRD, code: 'HD-CCCC-DDDD', status: 'da-gop', merged_into: ID, process_instance_id: 'pi-3' })]
+  const { state, call } = await start(t, { rows })
+  assert.equal((await call('POST', `/api/questions/${ID}/classify`, { action: 'merge', into: OTHER })).statusCode, 200)
+  assert.equal(state.rows[0].merged_into, OTHER)
+  assert.equal(state.rows[2].merged_into, OTHER, 'no chain is left behind')
+  assert.equal(state.rows[2].status, 'da-gop')
+})
+
+test('a question cannot be merged into a question that is itself merged', async (t) => {
+  const rows = [row(), row({ id: OTHER, code: 'HD-AAAA-BBBB', status: 'da-gop', merged_into: THIRD, process_instance_id: 'pi-2' })]
+  const { state, call } = await start(t, { rows })
+  const res = await call('POST', `/api/questions/${ID}/classify`, { action: 'merge', into: OTHER })
+  assert.equal(res.statusCode, 409)
+  assert.equal(state.rows[0].status, 'moi')
+  assert.deepEqual(writes(state.calls), [])
 })
 
 test('attach refuses an item that cites a law no longer in force', async (t) => {

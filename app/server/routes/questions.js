@@ -166,6 +166,10 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
       const target = await loadQuestion(gw, svc, into).catch((err) => { throw err.status === 404 ? new HttpError(400, 'Không tìm thấy câu hỏi để gộp vào') : err })
       if (!OPEN.includes(target.status)) throw new HttpError(409, 'Câu hỏi để gộp vào không còn mở')
       await run({ status: 'da-gop', merged_into: target.id })
+      // Questions merged into this one follow it, so approving the new main question answers them too (approve_answer only
+      // updates the rows merged straight into it). If this fails the citizen still sees the answer: publicView follows chains.
+      await gw(svc, `/data/questions?merged_into=eq.${enc(row.id)}`, { method: 'PATCH', body: { merged_into: target.id } })
+        .catch((err) => req.log.error({ err, detail: err.detail }, 'questions merged into a merged question were not moved'))
     } else {
       throw new HttpError(400, 'Cách phân loại không hợp lệ')
     }

@@ -104,17 +104,31 @@ const answerOf = (row) => {
 }
 
 const VIEW_COLUMNS = 'id,code,question,context,status,due_at,created_at,answered_at,draft,knowledge_id,merged_into'
+const MAX_MERGE_HOPS = 10
+
+/**
+ * The question whose progress and answer a merged question shows. merged_into is followed even after approval: the merged row
+ * then has the main question's status but no draft of its own. A chain is followed to its end; a cycle, a missing row or a chain
+ * too long ends as "being drafted", never as an answer.
+ */
+async function mainQuestion(gw, token, row) {
+  const seen = new Set([row.id])
+  let current = row
+  while (current.merged_into) {
+    if (seen.has(current.merged_into) || seen.size > MAX_MERGE_HOPS) return { ...row, status: 'dang-soan' }
+    seen.add(current.merged_into)
+    const [next] = await gw(token, `/data/questions?id=eq.${enc(current.merged_into)}&select=${VIEW_COLUMNS}`)
+    if (!next) return { ...row, status: 'dang-soan' }
+    current = next
+  }
+  return current.status === 'da-gop' ? { ...row, status: 'dang-soan' } : current
+}
 
 // What the citizen may see. No column that names a person is selected, so none can leak: drafted_by stays in the database.
 export async function publicView({ gw, token, code }) {
   const [row] = await gw(token, `/data/questions?code=eq.${enc(code)}&select=${VIEW_COLUMNS}`)
   if (!row) return null
-  // A question merged into another is answered by that one's answer.
-  let shown = row
-  if (row.status === 'da-gop') {
-    const [target] = row.merged_into ? await gw(token, `/data/questions?id=eq.${enc(row.merged_into)}&select=${VIEW_COLUMNS}`) : []
-    shown = target ?? { ...row, status: 'dang-soan' }
-  }
+  const shown = await mainQuestion(gw, token, row)
   const messages = await gw(token, `/data/question_messages?question_id=eq.${enc(row.id)}&select=sender,body,at&order=at.asc,id.asc`)
   const stage = STAGE[shown.status] ?? 1
   return {

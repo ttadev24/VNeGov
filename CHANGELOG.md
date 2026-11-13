@@ -68,6 +68,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Hướng dẫn và kịch bản của luồng cũ: `docs/guides/them-quy-trinh.md` (Xưởng ba cột, trình sửa luồng, Chạy thử), `docs/guides/kiem-chu-ky-pdf.md` (kiểm chữ ký PAdES) và `docs/demo/kich-ban.md` (demo nộp hồ sơ, ba vai, mã QR kiểm chứng); thay bằng [hướng dẫn Chuyên viên Sở](docs/guides/chuyen-vien-so.md), [hướng dẫn Lãnh đạo Sở](docs/guides/lanh-dao-so.md) và [kịch bản demo mới](docs/demo/kich-ban-luong-moi.md).
 
 ### Đã sửa
+- Trang theo dõi: câu hỏi đã gộp vào câu khác hiện câu trả lời của câu chính sau khi câu chính được duyệt (trước đây báo «Đã trả lời» mà không có câu trả lời); câu gộp nối tiếp nhau cũng đi tới câu trả lời, và khi gộp một câu đã có câu khác gộp vào, các câu đó chuyển theo sang câu chính mới.
 - Hỏi đáp: câu nêu tên phường như «Tôi ở phường Bến Nghé cũ, xin giấy xác nhận tình trạng hôn nhân…» không còn ra «chưa có căn cứ»; trợ lý bỏ luôn các chữ chỉ nơi chốn quanh tên phường («ở», «tại», «thuộc», «cũ», «mới») nên hỏi lại theo quy tắc của thủ tục như câu không nêu phường.
 - Hỏi đáp: khi câu hỏi mơ hồ, trợ lý được báo giới hạn của câu hỏi lại (câu hỏi tối đa 300 ký tự, mỗi lựa chọn tối đa 80 ký tự); câu hỏi lại vượt giới hạn vẫn bị bỏ và thành «chưa có căn cứ».
 - Bảng điều hành: nút «Đối soát» sổ duyệt chỉ hiện với Lãnh đạo Sở, người duy nhất được chạy; Chuyên viên Sở thấy dòng ghi ai đối soát thay vì nút luôn báo lỗi quyền. Trang chỉ còn một vùng nội dung chính (`main`).

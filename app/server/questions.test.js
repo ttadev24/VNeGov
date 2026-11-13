@@ -138,13 +138,47 @@ test('public view answers null for an unknown code', async () => {
   assert.equal(await publicView({ gw, token: 't', code: 'HD-0000-0000' }), null)
 })
 
+// After approve_answer the merged row is da-tra-loi with the main question's knowledge id, but no draft of its own.
 test('a merged question shows the answer of the question it was merged into', async () => {
-  const target = { ...question, id: 'q-2', code: 'HD-AAAA-BBBB', status: 'da-tra-loi', answered_at: '2026-11-14T08:40:00.000Z', draft: { text: 'Trả lời chung.' } }
-  const merged = { ...question, id: 'q-3', code: 'HD-CCCC-DDDD', status: 'da-gop', merged_into: 'q-2' }
+  const target = { ...question, id: 'q-2', code: 'HD-AAAA-BBBB', status: 'da-tra-loi', answered_at: '2026-11-14T08:40:00.000Z', knowledge_id: 'KT-0001', draft: { text: 'Trả lời chung.' } }
+  const merged = { ...question, id: 'q-3', code: 'HD-CCCC-DDDD', status: 'da-tra-loi', answered_at: '2026-11-14T08:40:00.000Z', knowledge_id: 'KT-0001', draft: null, merged_into: 'q-2' }
   const { gw } = platform({ rows: [target, merged] })
   const view = await publicView({ gw, token: 't', code: 'HD-CCCC-DDDD' })
   assert.equal(view.code, 'HD-CCCC-DDDD')
+  assert.equal(view.status, 'da-tra-loi')
   assert.equal(view.answer.text, 'Trả lời chung.')
+  assert.equal(view.answer.knowledgeId, 'KT-0001')
+})
+
+test('a merged question waiting for its main question shows the main question\'s progress', async () => {
+  const target = { ...question, id: 'q-2', code: 'HD-AAAA-BBBB', status: 'cho-duyet', draft: { text: 'bản nháp chưa duyệt' } }
+  const merged = { ...question, id: 'q-3', code: 'HD-CCCC-DDDD', status: 'da-gop', merged_into: 'q-2' }
+  const { gw } = platform({ rows: [target, merged] })
+  const view = await publicView({ gw, token: 't', code: 'HD-CCCC-DDDD' })
+  assert.equal(view.status, 'cho-duyet')
+  assert.equal(view.answer, undefined)
+})
+
+test('a question merged into a merged question follows the chain to the answer', async () => {
+  const main = { ...question, id: 'q-1', code: 'HD-MAIN-0001', status: 'da-tra-loi', answered_at: '2026-11-14T08:40:00.000Z', knowledge_id: 'KT-0001', draft: { text: 'Trả lời chung.' } }
+  const middle = { ...question, id: 'q-2', code: 'HD-MIDL-0002', status: 'da-tra-loi', answered_at: '2026-11-14T08:40:00.000Z', knowledge_id: 'KT-0001', draft: null, merged_into: 'q-1' }
+  const first = { ...question, id: 'q-3', code: 'HD-FRST-0003', status: 'da-gop', draft: null, merged_into: 'q-2' }
+  const { gw } = platform({ rows: [main, middle, first] })
+  const view = await publicView({ gw, token: 't', code: 'HD-FRST-0003' })
+  assert.equal(view.code, 'HD-FRST-0003')
+  assert.equal(view.question, first.question)
+  assert.equal(view.status, 'da-tra-loi')
+  assert.equal(view.answer.text, 'Trả lời chung.')
+})
+
+test('a merge cycle ends without looping and shows the question as being drafted', async () => {
+  const a = { ...question, id: 'q-1', code: 'HD-AAAA-0001', status: 'da-gop', merged_into: 'q-2' }
+  const b = { ...question, id: 'q-2', code: 'HD-BBBB-0002', status: 'da-gop', merged_into: 'q-1' }
+  const { gw, state } = platform({ rows: [a, b] })
+  const view = await publicView({ gw, token: 't', code: 'HD-AAAA-0001' })
+  assert.equal(view.status, 'dang-soan')
+  assert.equal(view.answer, undefined)
+  assert.ok(state.calls.filter((c) => c.path.startsWith('/data/questions?id=eq.')).length <= 2)
 })
 
 test('reply is refused unless waiting for the citizen', async () => {
