@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS api.questions (
   merged_into uuid REFERENCES api.questions(id),
   drafted_by text,
   draft jsonb,
+  checks jsonb,
   return_reason text,
   due_at timestamptz NOT NULL,
   answered_at timestamptz,

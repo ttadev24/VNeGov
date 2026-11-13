@@ -84,7 +84,9 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'events', n, 'first_broken_seq', NULL);
 END $$;
 
--- p: question_id, approved_by, title, answer, citations, service_code (optional), content_hash (sha256 of the JSON-LD the BFF built).
+-- p: question_id, approved_by, title, answer, citations, service_code (optional), content_hash.
+-- content_hash is the SHA-256 of {title, answer, citations, service_code} of the item, keys sorted at every depth (knowledge.js approvedHash);
+-- the KT id and the time are not in it, they sit in the ledger row as ref and at.
 -- Needs api.questions (018). A second approval of the same question returns the existing KT id and writes nothing.
 -- The approver may not be the drafter: ERRCODE P0403 (the BFF answers 409).
 CREATE OR REPLACE FUNCTION api.approve_answer(p jsonb) RETURNS text

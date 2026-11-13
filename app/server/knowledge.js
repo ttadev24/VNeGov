@@ -57,3 +57,10 @@ export function flagItems({ items, laws, today, horizonDays = 120 }) {
   }
   return flagged
 }
+
+/**
+ * The hash the approval ledger stores for an answer: SHA-256 of {title, answer, citations, service_code} as they are stored in
+ * the knowledge item, keys sorted. Nothing the database assigns at approval (the KT id, the time) is in it, so it can be
+ * recomputed from the stored item at any later time.
+ */
+export const approvedHash = ({ title, answer, citations, service_code }) => contentHash({ title, answer, citations, service_code: service_code ?? null })
