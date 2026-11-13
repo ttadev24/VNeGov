@@ -1,0 +1,81 @@
+/*
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+*/
+
+@layer screens {
+  /* The preparation sheet (/phieu), DESIGN.md sections 5 to 7: progress ring, one row for each paper, fee and deadline beside, code and QR. */
+  .check-page { display: grid; gap: 16px; min-width: 0; }
+  .check-head { display: flex; align-items: center; gap: 16px; }
+  .check-head > div { display: grid; justify-items: start; gap: 4px; min-width: 0; }
+  .check-kicker { margin: 0; color: var(--ink-3); font-size: 14px; }
+  .check-status { margin: 0; color: var(--ink-2); font-size: 15px; }
+  .check-page .chip { min-height: 24px; font-size: 13px; font-weight: 600; }
+  .check-page .chip[data-tone='ok'] { background: var(--ok-soft); color: var(--ok); }
+  .check-page .chip[data-tone='warn'] { background: var(--warn-soft); color: var(--warn); }
+  .check-page .chip[data-tone='info'] { background: var(--info-soft); color: var(--info); }
+  .check-empty { margin: 0; font-size: 17px; }
+  .check-open { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .check-open input { flex: 1 1 200px; width: auto; }
+  .check-error-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .check-skeleton { height: 160px; }
+
+  .ring { position: relative; display: inline-grid; place-items: center; flex: none; width: 56px; height: 56px; }
+  .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 6; }
+  .ring-track { stroke: var(--line); }
+  .ring-bar { stroke: var(--accent); stroke-linecap: round; }
+  .ring b { position: relative; font: 700 13px/1 var(--font-body); font-variant-numeric: tabular-nums; }
+
+  .check-grid { display: grid; gap: 16px; min-width: 0; }
+  .check-main { display: grid; align-content: start; gap: 16px; min-width: 0; }
+  .check-items { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .check-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; }
+  .check-item + .check-item { border-top: 1px solid var(--line); }
+  .check-state { flex: none; }
+  .check-text { display: grid; flex: 1 1 200px; justify-items: start; gap: 2px; min-width: 0; font-size: 15px; }
+  .check-detail { color: var(--ink-3); font-size: 13px; }
+  .check-page .cite { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--pill); background: var(--info-soft); color: var(--info); font: 500 13px var(--font-mono); text-decoration: none; }
+  .check-page .cite:hover { border-color: var(--info); }
+  .check-notes { display: grid; gap: 8px; margin: 0; padding: 12px 16px 12px 32px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink-2); font-size: 14px; }
+  .check-more { margin: 0; color: var(--ink-2); font-size: 14px; }
+  .check-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .check-actions .btn-primary { flex: 1 1 240px; }
+
+  .check-aside { display: grid; align-content: start; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); }
+  .check-facts { display: grid; gap: 16px; margin: 0; }
+  .check-facts dt, .check-sub { color: var(--ink-3); font-size: 13px; }
+  .check-facts dd { margin: 0; font-size: 15px; }
+  .check-facts .check-big { font: 700 20px/1.2 var(--font-heading); font-variant-numeric: tabular-nums; }
+  .check-facts .check-sub { font-size: 13px; font-weight: 400; }
+  .check-cites { display: grid; gap: 8px; }
+  .check-cites ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .check-code { display: flex; align-items: center; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .check-code img { flex: none; padding: 6px; border-radius: var(--r-sm); background: var(--surface); }
+  .check-code > div { display: grid; gap: 2px; min-width: 0; }
+  .check-code-text { font-size: 17px; }
+
+  @media (min-width: 1024px) {
+    .check-grid { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: 24px; }
+  }
+  @media print {
+    .top-bar, .bottom-bar, .check-actions, .check-item .btn { display: none; }
+  }
+}

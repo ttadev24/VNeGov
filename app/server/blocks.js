@@ -75,7 +75,7 @@ function quoteOf(chunk, text) {
   return body.slice(0, QUOTE_MAX)
 }
 
-function portalHref(service) {
+export function portalHref(service) {
   for (const url of [service?.['x:portalUrl'], service?.['dcterms:source']]) {
     try {
       const u = new URL(url)

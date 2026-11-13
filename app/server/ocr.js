@@ -36,6 +36,8 @@ export const BLANK = 'Không đọc được chữ trên ảnh'
  * The buffer lives only for this call. Throws HttpError: 503 when reading is switched off or the service does not answer,
  * the service's own 413/415/422 with a Vietnamese message, 422 when no page holds any text.
  */
+const PREVIEW_PREFIX = 'data:image/jpeg;base64,'
+
 export async function readPages(buf, type, { maxPages = 2, signal, fetch: send = globalThis.fetch } = {}) {
   if (process.env.OCR_ENABLED === 'false') throw new HttpError(503, OFF)
   const base = (process.env.OCR_URL || 'http://ocr:8000').replace(/\/+$/, '')
@@ -56,9 +58,11 @@ export async function readPages(buf, type, { maxPages = 2, signal, fetch: send =
   const { pages } = await res.json()
   if (!Array.isArray(pages) || !pages.some((page) => page.lines?.some((line) => line.text?.trim()))) throw new HttpError(422, BLANK)
   return {
-    pages: pages.map(({ width, height, lines }) => ({
+    pages: pages.map(({ width, height, lines, preview }) => ({
       width,
       height,
+      // Only a PDF page has one: a small JPEG so the browser can draw it. Nothing else of the service's answer is passed on.
+      ...(typeof preview === 'string' && preview.startsWith(PREVIEW_PREFIX) && { preview }),
       lines: (lines ?? []).filter((line) => line.text?.trim()).map(({ text, box }) => ({ text, box })),
     })),
   }

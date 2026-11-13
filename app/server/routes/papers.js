@@ -62,6 +62,6 @@ export default async function paperRoutes(app, { gw, bffToken, chat = llmChat, f
       req.log.warn({ err, detail: err.detail }, 'usage event not recorded')
     }
     req.log.info({ docType: paper.docType, fields: paper.fields.length, ms: Math.round(performance.now() - started) }, 'paper read')
-    return { docType: paper.docType, name: paper.name, fields: paper.fields, pages: pages.map(({ width, height }) => ({ width, height })) }
+    return { docType: paper.docType, name: paper.name, fields: paper.fields, pages: pages.map(({ width, height, preview }) => ({ width, height, ...(preview && { preview }) })) }
   })
 }

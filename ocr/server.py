@@ -18,7 +18,9 @@
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
 """Text lines with boxes from images and PDFs over HTTP: GET /health, POST /read?maxPages=2 with the file as the body.
+A PDF page also comes back as `preview`, a small JPEG data URL, so the browser can draw the boxes on it.
 Nothing a citizen uploads is logged or written to a disk: files live in memory for one request, and the temp file Tesseract needs lives in /tmp, which the container mounts as tmpfs (RAM only) on a read-only root."""
+import base64
 import io
 import json
 import os
@@ -38,6 +40,8 @@ DEFAULT_PAGES = 2
 HARD_MAX_PAGES = 10
 PDF_DPI = 200
 MAX_SIDE = 5000  # pixels of a rendered page, so a poster-size PDF does not exhaust memory
+PREVIEW_SIDE = 1400  # longest side of the picture a browser may draw for a PDF page
+PREVIEW_QUALITY = 70
 Image.MAX_IMAGE_PIXELS = 40_000_000  # PIL refuses more than twice this
 
 
@@ -51,6 +55,15 @@ def by_position(lines):
 
 def page_of(image, engine):
     return {"width": image.width, "height": image.height, "lines": by_position(engine.read(image))}
+
+
+def preview_of(image):
+    """A small JPEG of a PDF page as a data URL, made in memory only: a browser cannot draw a PDF page in an <img> by itself."""
+    small = image.convert("RGB")
+    small.thumbnail((PREVIEW_SIDE, PREVIEW_SIDE))
+    buffer = io.BytesIO()
+    small.save(buffer, "JPEG", quality=PREVIEW_QUALITY)
+    return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
 def read_image(data, engine):
@@ -106,9 +119,10 @@ def read_pdf(data, engine, max_pages):
                 lines = text_layer_lines(page, scale)
                 if not lines:  # a scan: no text layer, read the picture of the page
                     image = page.render(scale=scale).to_pil().convert("RGB")
-                    pages.append(page_of(image, engine))
+                    pages.append({**page_of(image, engine), "preview": preview_of(image)})
                 else:
-                    pages.append({"width": round(width * scale), "height": round(height * scale), "lines": by_position(lines)})
+                    shown = page.render(scale=min(scale, PREVIEW_SIDE / max(width, height))).to_pil()
+                    pages.append({"width": round(width * scale), "height": round(height * scale), "lines": by_position(lines), "preview": preview_of(shown)})
             except pdfium.PdfiumError as error:
                 raise Unreadable("cannot read the PDF") from error
             finally:

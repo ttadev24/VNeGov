@@ -51,6 +51,14 @@ test('reads a paper and returns the fields with their boxes', async () => {
   assert.deepEqual(body.pages, [{ width: 800, height: 1000 }])
 })
 
+test('a PDF page keeps its preview in the answer', async () => {
+  const preview = 'data:image/jpeg;base64,/9j/4AAQ'
+  const { app } = await build({ fetch: ocrPages({ ...page([{ text: `Số: ${NUMBER}`, box: [10, 20, 300, 30] }]), preview }) })
+  const res = await post(app, Buffer.from('%PDF'), { 'content-type': 'application/pdf' })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.json().pages, [{ width: 800, height: 1000, preview }])
+})
+
 test('rejects 30 MB with 413', async () => {
   const { app } = await build()
   const res = await post(app, Buffer.alloc(30 * 1024 * 1024))

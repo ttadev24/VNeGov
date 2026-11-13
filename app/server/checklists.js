@@ -20,6 +20,7 @@
 import { HttpError } from './forms.js'
 import { newCode } from './codes.js'
 import { evaluateChecklist } from './rules.js'
+import { portalHref } from './blocks.js'
 
 const enc = encodeURIComponent
 const SOURCE = /^(anh-\d{1,2}|tai-xuong)$/
@@ -58,7 +59,8 @@ async function load({ gw, svc, serviceCode }) {
 async function compute({ gw, svc, serviceCode, wardCode, facts, confirmed, loaded }) {
   const { service, ruleSet } = loaded ?? await load({ gw, svc, serviceCode })
   const [area] = wardCode ? await gw(svc, `/data/areas?code=eq.${enc(wardCode)}&select=name`) : []
-  return evaluateChecklist({ service, ruleSet, facts, confirmed, ward: area?.name })
+  // The link comes from the procedure's own record and is checked as a https dichvucong.gov.vn address; null when it has none.
+  return { ...evaluateChecklist({ service, ruleSet, facts, confirmed, ward: area?.name }), portalUrl: portalHref(service) }
 }
 
 // A duplicate key comes back from the platform as a 409, which gw reports in the error detail.
