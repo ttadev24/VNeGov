@@ -17,7 +17,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
-"""Text engines of the OCR service: each reads a PIL image and returns lines of text with their boxes."""
 import os
 
 
@@ -42,6 +41,7 @@ class TesseractEngine(Engine):
         self._tesseract = pytesseract
 
     def read(self, image):
+        # Tesseract reads from a temp file in /tmp, which compose mounts as tmpfs (RAM only) on a read-only root: no upload reaches a disk.
         data = self._tesseract.image_to_data(image.convert("RGB"), lang=self.LANG, output_type=self._tesseract.Output.DICT)
         lines = {}
         for i, text in enumerate(data["text"]):

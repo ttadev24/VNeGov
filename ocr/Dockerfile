@@ -17,9 +17,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
-# Text recognition service: reads lines of text with boxes from images and PDFs with Tesseract and its Vietnamese data (chosen from an ARM64 measurement, see docs/adr/0023-ocr-khoanh-vung.md).
-# Every Python wheel is pinned by sha256 (requirements.txt); the two Debian packages by version.
-
 FROM python:3.12.14-slim-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr=5.3.0-2 tesseract-ocr-vie=1:4.1.0-2 \
  && rm -rf /var/lib/apt/lists/*

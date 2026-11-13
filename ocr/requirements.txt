@@ -17,9 +17,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
-# Packages of the ocr image with the sha256 of every wheel pip may pick on linux amd64 and arm64, cp312 (pip --require-hashes --only-binary=:all: --no-deps).
-# The two direct packages (pypdfium2, pytesseract) come first; Pillow and packaging are what pytesseract needs.
-# Made from the PyPI file lists of these exact versions; to upgrade, repeat for the new versions.
 pypdfium2==5.15.2 \
     --hash=sha256:dc31aea5b0fb9fefc9b537a65f4113980b2c40798445736a7e6565bc85161e37 \
     --hash=sha256:dd46e93c0c3a73f6cea8489baff6d77a5d0759dd53fbbce0aeb49c91830176fc

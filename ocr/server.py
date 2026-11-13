@@ -17,9 +17,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
-"""Text lines with boxes from images and PDFs over HTTP: GET /health, POST /read?maxPages=2 with the file as the body.
-A PDF page also comes back as `preview`, a small JPEG data URL, so the browser can draw the boxes on it.
-Nothing a citizen uploads is logged or written to a disk: files live in memory for one request, and the temp file Tesseract needs lives in /tmp, which the container mounts as tmpfs (RAM only) on a read-only root."""
 import base64
 import io
 import json
