@@ -28,12 +28,34 @@ const QUESTION = 'Làm hộ chiếu phổ thông lần đầu mất bao lâu?'
 const TITLE = 'Thời gian làm hộ chiếu phổ thông lần đầu'
 const REASON = 'Cần nói rõ người dân liên hệ cơ quan nào.'
 const ADDED = ' Người dân liên hệ cơ quan quản lý xuất nhập cảnh để được hướng dẫn.'
-// A fixed answer with no figure, grounded in a published procedure, as scripts/e2e.sh uses when the model's draft fails its checks.
-const FALLBACK = 'Hộ chiếu phổ thông không thuộc các thủ tục do phường, xã giải quyết, nên hệ thống này chưa hướng dẫn được. Xin liên hệ cơ quan quản lý xuất nhập cảnh.'
-const FALLBACK_SOURCE = 'service:1.001193'
+// What the Chuyên viên writes when the model found no source: no figure, citing a published procedure and an article in force.
+const BY_HAND = 'Hộ chiếu phổ thông không thuộc các thủ tục do phường, xã giải quyết, nên hệ thống này chưa hướng dẫn được. Xin liên hệ cơ quan quản lý xuất nhập cảnh.'
+const BY_HAND_SERVICE = { code: '1.001193', label: 'Thủ tục Đăng ký khai sinh' }
+const BY_HAND_ARTICLE = { query: '123/2015', label: /Điều 22/ }
 const PASSED = ['Trích dẫn hợp lệ', 'Con số khớp nguồn', 'Căn cứ còn hiệu lực']
 
 const checks = (page) => page.getByRole('list', { name: 'Kết quả máy kiểm' }).getByRole('listitem')
+
+/**
+ * The Chuyên viên answers by hand from sources the model did not find: drops what the draft cited, writes the answer, and cites a
+ * procedure and an article through "Thêm căn cứ" (screen 9). Returns the labels of what is cited.
+ */
+async function citeByHand(page) {
+  const chips = page.getByRole('list', { name: 'Căn cứ đã trích' }).getByRole('button', { name: /^Bỏ căn cứ / })
+  while (await chips.count()) await chips.first().click()
+  await expect(page.getByText('Chưa trích căn cứ nào.')).toBeVisible()
+  await page.getByRole('textbox', { name: 'Câu trả lời cho người dân' }).fill(BY_HAND)
+  const add = page.getByRole('group', { name: 'Thêm căn cứ' })
+  await add.getByRole('combobox', { name: 'Hoặc trích một thủ tục đang công bố' }).selectOption(BY_HAND_SERVICE.code)
+  await add.getByRole('button', { name: 'Thêm thủ tục' }).click()
+  await add.getByRole('textbox', { name: /Tìm điều luật/ }).fill(BY_HAND_ARTICLE.query)
+  await add.getByRole('button', { name: 'Tìm' }).click()
+  await add.getByRole('list', { name: 'Kết quả tìm điều luật' }).getByRole('listitem').filter({ hasText: BY_HAND_ARTICLE.label }).first().getByRole('button', { name: 'Chọn' }).click()
+  const cited = page.getByRole('list', { name: 'Căn cứ đã trích' }).getByRole('listitem')
+  await expect(cited).toHaveCount(2)
+  await expect(cited.first()).toContainText(BY_HAND_SERVICE.label)
+  await expect(cited.last()).toContainText(BY_HAND_ARTICLE.label)
+}
 
 async function saveAndCheck(page) {
   await page.getByRole('button', { name: 'Lưu và kiểm' }).click()
@@ -80,11 +102,10 @@ test('a question goes round the Sở with four eyes and the next citizen is answ
     await cv.getByRole('textbox', { name: 'Tiêu đề mục tri thức' }).fill(TITLE)
     await saveAndCheck(cv)
     if (!(await checks(cv).allTextContents()).every((t, i) => t.includes(PASSED[i]))) {
-      // The screen has no way to add a source the model did not find (see the last test of this file), so the fixed draft of
-      // scripts/e2e.sh is saved through the API and the flow goes on in the browser from there.
-      test.info().annotations.push({ type: 'workaround', description: `AI draft failed its checks (${(await checks(cv).allTextContents()).join(' | ')}); fixed draft saved through the API` })
-      await staffApi('cv', `/questions/${id}/draft`, { method: 'PUT', body: { title: TITLE, text: FALLBACK, citations: [{ id: FALLBACK_SOURCE }] } })
-      await cv.reload()
+      // The model found nothing it could cite (a question without basis usually reaches the Sở so): the specialist cites by hand.
+      test.info().annotations.push({ type: 'model', description: `AI draft failed its checks (${(await checks(cv).allTextContents()).join(' | ')}); cited by hand` })
+      await citeByHand(cv)
+      await saveAndCheck(cv)
     }
     await expect(checks(cv)).toHaveText(PASSED.map((t) => new RegExp(t)))
     await cv.getByRole('button', { name: 'Trình Lãnh đạo Sở' }).click()
@@ -172,16 +193,21 @@ test('a question goes round the Sở with four eyes and the next citizen is answ
   })
 })
 
-// Screen 9 lets the Chuyên viên remove a source but not add one, and the checks refuse a draft without a known source, so a
-// question the model found nothing for (the very questions sent to the Sở) cannot be answered from the screen.
-test('the Chuyên viên can add a source the AI did not find', async ({ browser }) => {
+// The model finds nothing to cite for a question without basis, and the checks refuse a draft without a known source, so screen 9
+// must let the specialist add one.
+test('the Chuyên viên can cite a source the AI did not find', async ({ browser }) => {
+  test.setTimeout(LLM_MS + 60_000)
   const { code } = await sendQuestion(QUESTION)
-  const row = (await staffApi('cv', '/questions')).find((q) => q.code === code)
-  await staffApi('cv', `/questions/${row.id}/classify`, { method: 'POST', body: { action: 'draft' } })
-  await staffApi('cv', `/questions/${row.id}/draft`, { method: 'PUT', body: { title: TITLE, text: FALLBACK, citations: [] } })
   const cv = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
-  await cv.goto(`/so/hang-viec?id=${row.id}`)
-  await expect(cv.getByRole('heading', { name: 'Soạn trả lời', level: 1 })).toBeVisible()
-  await expect(cv.getByText('Chưa trích căn cứ nào.')).toBeVisible()
-  await expect(cv.getByRole('textbox', { name: /Tìm điều luật/ }), 'a way to find and add a source').toBeVisible()
+  await cv.goto('/so/hang-viec')
+  await cv.getByRole('region', { name: /^Mới/ }).getByRole('button').filter({ hasText: code }).click()
+  await cv.getByRole('region', { name: QUESTION }).getByRole('button', { name: 'Soạn trả lời mới' }).click()
+  await expect(cv.getByText('Bản nháp AI', { exact: true }).or(cv.getByText('Hãy tự soạn câu trả lời từ nguồn'))).toBeVisible({ timeout: LLM_MS })
+  await cv.getByRole('textbox', { name: 'Tiêu đề mục tri thức' }).fill(TITLE)
+  await citeByHand(cv)
+  await saveAndCheck(cv)
+  await expect(checks(cv)).toHaveText(PASSED.map((t) => new RegExp(t)))
+  // The server rebuilt each label from the id it keeps.
+  await expect(cv.getByRole('list', { name: 'Căn cứ đã trích' }).getByRole('listitem')).toHaveCount(2)
+  await expect(cv.getByRole('button', { name: 'Trình Lãnh đạo Sở' })).toBeEnabled()
 })

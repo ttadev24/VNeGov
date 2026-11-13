@@ -202,7 +202,9 @@ check "scenario 2: the draft assistant returns sources and checks" true "$(jq '(
 if [ "$(jq '.checks | length > 0 and all(.[]; . == true)' <<<"$ai" 2>/dev/null)" = true ]; then
   draft=$(jq -c --arg t "Hộ chiếu phổ thông lần đầu" '{title: $t, text: .text, citations: [.citations[] | {id}]}' <<<"$ai")
 else
-  echo "WARN draft-ai did not pass its checks; a fixed draft is used" >&2
+  # A question without basis usually gets a draft with no source; on screen 9 the specialist cites one by hand ("Thêm căn cứ",
+  # e2e/so-vong-tra-loi.spec.mjs drives it). This script is API-level, so it saves that hand-made draft directly.
+  echo "WARN draft-ai did not pass its checks ($(jq -c '.checks' <<<"$ai"), $(jq '.citations | length' <<<"$ai") sources); a fixed draft citing service:1.001193 is saved through the API, as the specialist would cite it by hand" >&2
   draft=$(jq -nc '{title: "Hộ chiếu phổ thông lần đầu", text: "Hộ chiếu phổ thông không thuộc các thủ tục do phường, xã giải quyết, nên hệ thống này chưa hướng dẫn được. Xin liên hệ cơ quan quản lý xuất nhập cảnh.", citations: [{id: "service:1.001193"}]}')
 fi
 saved=$(put chuyenvien.an "/questions/$qid/draft" "$draft")
