@@ -97,7 +97,8 @@ test('fieldIds: valid, never reserved, fallbacks', () => {
     assert.match(id, /^[a-zA-Z][a-zA-Z0-9_]{1,30}$/)
     assert.ok(!RESERVED.includes(id), id)
   }
-  assert.equal(ids[0], 'holderName2')
+  assert.equal(ids[0], 'holderName', 'holderName is no longer a system field')
+  assert.equal(ids[1], 'initiator2', 'a reserved id gets a number')
   assert.equal(ids[2], 'truong')
   assert.equal(ids[3], 'truong2')
   assert.equal(ids[4], 'truong2024Nam')
