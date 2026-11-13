@@ -37,6 +37,13 @@ const OUTSIDE_NAMES = [...csvRows('areas-vn-names.csv').map(([name, province]) =
 // The instance's own wards are in the area table, so they are not "outside"; filtered per call because the instance reads the environment.
 export const outsideRows = () => OUTSIDE_NAMES.filter((r) => r.province !== instance().name)
 const finite = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+const SERVICE_CODE = /^\d\.\d{6}$/
+const MAX_FACTS = 10
+const MAX_FACT_VALUE = 60
+const FACT_ID = /^[a-z0-9-]{1,40}$/
+const validFacts = (f) => f !== null && typeof f === 'object' && !Array.isArray(f) && Object.keys(f).length <= MAX_FACTS
+  && Object.entries(f).every(([id, v]) => FACT_ID.test(id) && typeof v === 'string' && v.length <= MAX_FACT_VALUE)
+const USAGE_BY_KIND = { answer: 'tra-loi-ngay', 'no-basis': 'khong-can-cu', clarify: 'hoi-lai' }
 const validTurn = (t) => ['user', 'assistant'].includes(t?.role) && typeof t.content === 'string' && t.content.length <= 500
 
 // The text of each procedure in the chunks as of `asOf`: the chunks were cut from the running version, which may not be
@@ -116,11 +123,43 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, log, now 
     }
   }
 
+  // Counts only (kind, procedure, ward), never the question; a failed write must not cost the citizen the answer.
+  async function recordUsage(svc, kinds, { serviceCode, wardCode }) {
+    const rows = kinds.map((kind) => ({ kind, ...(serviceCode && { service_code: serviceCode }), ...(wardCode && { ward_code: wardCode }) }))
+    try {
+      await gw(svc, '/data/usage_events', { method: 'POST', body: rows, prefer: 'return=minimal' })
+    } catch (err) {
+      log.warn({ err, kinds }, 'usage event not recorded')
+    }
+  }
+
+  // Rules and the published procedure of one code, read on demand (a pair of small keyed reads); an unreadable one means no
+  // rule question and no data blocks, so the plain answer still goes out.
+  async function rulesFor(svc, code) {
+    try {
+      return (await gw(svc, `/data/service_rules?service_code=eq.${code}&select=body`))[0]?.body ?? null
+    } catch (err) {
+      log.warn({ err, code }, 'service rules unreadable; the answer is given without rule questions')
+      return null
+    }
+  }
+  async function serviceFor(svc, code) {
+    try {
+      return (await gw(svc, `/data/services?code=eq.${code}&status=eq.xuat-ban&select=jsonld`))[0]?.jsonld ?? null
+    } catch (err) {
+      log.warn({ err, code }, 'procedure unreadable; the answer is given without data blocks')
+      return null
+    }
+  }
+
   return async function answerQuestion(req, { speech = true } = {}) {
-    const { question, history = [], wardCode } = req.body ?? {}
+    const { question, history = [], wardCode, serviceCode, facts = {}, clarifyRounds = 0 } = req.body ?? {}
     if (typeof question !== 'string' || !question.trim() || question.length > 500) throw new HttpError(400, 'Hãy nhập câu hỏi (tối đa 500 ký tự)')
     if (!Array.isArray(history) || history.length > 6 || !history.every(validTurn)) throw new HttpError(400, 'Lịch sử hội thoại không hợp lệ')
     if (wardCode !== undefined && (typeof wardCode !== 'string' || !/^\d{5}$/.test(wardCode))) throw new HttpError(400, 'Mã phường/xã không hợp lệ')
+    if (serviceCode !== undefined && (typeof serviceCode !== 'string' || !SERVICE_CODE.test(serviceCode))) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
+    if (!validFacts(facts)) throw new HttpError(400, 'Thông tin bổ sung không hợp lệ')
+    if (![0, 1, 2].includes(clarifyRounds)) throw new HttpError(400, 'Số lần hỏi lại không hợp lệ')
     // One clock reading for the day asked and for today, so a question near midnight cannot be read as another day.
     const at = now()
     // Read before anything is fetched: a bad day is refused, never answered for another day.
@@ -138,13 +177,18 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, log, now 
       return withTexts(chunks, found.texts)
     }
     try {
-      const asked = await ask({ question: question.trim(), history, wardCode }, {
+      const asked = await ask({ question: question.trim(), history, wardCode, serviceCode, facts, clarifyRounds }, {
         index,
         laws,
         chat,
         retrieve: sources,
+        rulesFor: (code) => rulesFor(svc, code),
+        serviceFor: (code) => serviceFor(svc, code),
       })
       const result = asked
+      // A question counts once, on its first round; a re-sent question after a clarify only adds its own outcome.
+      const kinds = [...(clarifyRounds === 0 ? ['hoi'] : []), ...(USAGE_BY_KIND[result.kind] ? [USAGE_BY_KIND[result.kind]] : [])]
+      if (kinds.length) await recordUsage(svc, kinds, { serviceCode: result.serviceCode ?? serviceCode, wardCode: result.ward?.code ?? wardCode })
       const answer = dated ? { ...result, asOf, serviceVersions: found.versions } : { ...result, asOf }
       // Signed sentences of the text the person sees: the server decides what may be spoken, the browser only asks for it.
       return speech && result.text ? { ...answer, speech: speechFor(result.text, signer) } : answer
@@ -188,5 +232,7 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, answer
     return rows
   })
 
-  app.post('/public/ask', { bodyLimit: 2048, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, (req) => answerQuestion(req))
+  // Largest valid body in UTF-8 bytes (Vietnamese is up to 3 per character): history 6 x 500 x 3 = 9000, question 500 x 3 = 1500,
+  // facts 10 x (40 + 60 x 3) = 2200, plus JSON syntax and the other fields: about 14 KB, so 16 KB.
+  app.post('/public/ask', { bodyLimit: 16384, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, (req) => answerQuestion(req))
 }
