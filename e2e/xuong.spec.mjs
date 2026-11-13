@@ -1,0 +1,143 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { isDeepStrictEqual } from 'node:util'
+import { expect, test } from '@playwright/test'
+import { SERVICE, authFile, staffApi } from './lib/stack.mjs'
+
+// Design 2026-11-13-luong-moi, section 8 and screen 12: the rules of a procedure as NẾU and THÌ blocks with a verbatim quote, a
+// trial box that runs the server's own checklist, and drafts that go to the Lãnh đạo. The rules of 1.004873 end each run as they
+// started (the quote is put back before submitting, and only an unchanged rule set is approved), so Hỏi đáp and the sheet keep
+// their answers. The steps and the save of the procedure tab use another procedure, which no other spec reads.
+const OTHER = '2.000815'
+const DIVORCE_ITEM = 'Thông tin Bản án/Quyết định ly hôn'
+const PARAPHRASE = 'Người đã ly hôn thì phải nộp thêm bản án ly hôn của tòa án cho cán bộ.'
+
+test.use({ storageState: authFile('cv') })
+
+async function openRules(page) {
+  await page.goto(`/thiet-ke?ma=${SERVICE}`)
+  await expect(page.getByRole('heading', { name: 'Cấp Giấy xác nhận tình trạng hôn nhân', level: 3 })).toBeVisible()
+  await page.getByRole('tab', { name: 'Quy tắc tính hồ sơ' }).click()
+  const panel = page.getByRole('tabpanel', { name: 'Quy tắc tính hồ sơ' })
+  await expect(panel.getByRole('navigation', { name: 'Các quy tắc' })).toBeVisible()
+  return panel
+}
+
+// A rule set left waiting by a run that stopped half-way would lock the tab: it is sent back first, through the API.
+test.beforeAll(async () => {
+  const { draft } = await staffApi('cv', `/rules/${SERVICE}`)
+  if (draft?.status === 'cho-duyet') await staffApi('ld', `/drafts/${draft.id}/return`, { method: 'POST', body: { reason: 'Dọn bản của lần kiểm thử trước.' } })
+})
+
+test('the rules tab lists the rules and the questions of 1.004873', async ({ page }) => {
+  const { ruleSet } = await staffApi('cv', `/rules/${SERVICE}`)
+  const panel = await openRules(page)
+  await expect(panel.getByRole('navigation', { name: 'Các quy tắc' }).getByRole('button', { name: /^Quy tắc \d+/ })).toHaveCount(ruleSet.rules.length)
+  const questions = panel.getByRole('group', { name: 'Sự kiện hoàn cảnh' }).getByRole('textbox', { name: 'Câu hỏi hiển thị cho người dân' })
+  await expect(questions).toHaveCount(ruleSet.facts.length)
+  for (const [i, fact] of ruleSet.facts.entries()) await expect(questions.nth(i)).toHaveValue(fact.question)
+  await expect(panel.getByRole('article', { name: `Quy tắc ${ruleSet.rules[0].id}` }).getByText('NẾU')).toBeVisible()
+})
+
+test('"Thử hoàn cảnh" gives the checklist the server computes for the chosen answer', async ({ page }) => {
+  const panel = await openRules(page)
+  const trial = panel.getByRole('region', { name: 'Thử hoàn cảnh' })
+  const items = trial.getByRole('listitem')
+  await expect(items.first()).toBeVisible()
+  await expect(items.filter({ hasText: DIVORCE_ITEM })).toHaveCount(0)
+  await trial.getByRole('group', { name: 'Trước đây bạn đã từng kết hôn chưa?' }).getByRole('button', { name: 'Đã ly hôn' }).click()
+  const added = items.filter({ hasText: DIVORCE_ITEM })
+  await expect(added).toBeVisible()
+  await expect(added).toContainText('Thêm bởi quy tắc')
+})
+
+test('a paraphrased quote is flagged, the verbatim one matches, and the submitted rule set reaches the Lãnh đạo', async ({ page, browser }) => {
+  const { ruleSet: before } = await staffApi('cv', `/rules/${SERVICE}`)
+  const panel = await openRules(page)
+  const rule = panel.getByRole('article', { name: `Quy tắc ${before.rules[0].id}` })
+  const quote = rule.getByRole('textbox', { name: /Đoạn trích nguyên văn/ })
+  const original = before.rules[0].basis.quote
+  await expect(quote).toHaveValue(original)
+  await expect(rule.getByText('Khớp nguyên văn', { exact: true })).toBeVisible()
+
+  await quote.fill(PARAPHRASE)
+  await expect(rule.getByText('Chưa khớp nguyên văn', { exact: true })).toBeVisible()
+  await expect(panel.getByText('Máy kiểm báo, những điều này sẽ chặn khi trình duyệt:')).toBeVisible()
+  await panel.getByRole('button', { name: 'Lưu nháp' }).click()
+  await expect(panel.getByText('Đã lưu bản nháp quy tắc. Người dân vẫn dùng bộ quy tắc đã duyệt.')).toBeVisible()
+  expect((await staffApi('cv', `/rules/${SERVICE}`)).ruleSet, 'a draft does not touch the rules in use').toEqual(before)
+
+  await quote.fill(original)
+  await expect(rule.getByText('Khớp nguyên văn', { exact: true })).toBeVisible()
+  await panel.getByRole('button', { name: 'Trình duyệt' }).click()
+  await expect(panel.getByText('Đã trình duyệt bộ quy tắc. Lãnh đạo Sở sẽ xem và duyệt.')).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Lưu nháp' })).toBeDisabled() // locked while it waits
+
+  const { draft } = await staffApi('cv', `/rules/${SERVICE}`)
+  expect(draft.status).toBe('cho-duyet')
+  const unchanged = isDeepStrictEqual({ facts: draft.body.facts, rules: draft.body.rules }, { facts: before.facts, rules: before.rules })
+
+  const ld = await (await browser.newContext({ storageState: authFile('ld') })).newPage()
+  await ld.goto('/so/duyet')
+  await ld.getByRole('button', { name: /^Quy tắc \d+$/ }).click() // the filter chip of the box
+  await ld.getByRole('button').filter({ hasText: `Bộ quy tắc của thủ tục ${SERVICE}` }).click()
+  const detail = ld.getByRole('region', { name: `Bộ quy tắc của thủ tục ${SERVICE}` })
+  await expect(detail.getByRole('list', { name: 'Quy tắc trong bản thảo' }).getByText(`Quy tắc ${before.rules[0].id}`)).toBeVisible()
+  await expect(detail.getByText(/^Soạn bởi chuyenvien\.an$/)).toBeVisible()
+  // Only the very rule set in use is approved, so the run changes nothing citizens see; anything else goes back.
+  if (unchanged) {
+    await detail.getByRole('button', { name: 'Duyệt và phát hành' }).click()
+    await expect(ld.getByText(`Đã duyệt và phát hành "Bộ quy tắc của thủ tục ${SERVICE}".`)).toBeVisible()
+  } else {
+    await detail.getByRole('button', { name: 'Trả về kèm lý do' }).click()
+    await ld.getByRole('textbox', { name: 'Lý do trả về' }).fill('Bản kiểm thử khác bản đang dùng.')
+    await ld.getByRole('button', { name: 'Trả về', exact: true }).click()
+  }
+  expect(unchanged, 'the submitted rule set is the one in use').toBe(true)
+  expect((await staffApi('cv', `/rules/${SERVICE}`)).ruleSet).toEqual(before)
+})
+
+test('the steps editor of the procedure tab adds a step and moves it up', async ({ page }) => {
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  const steps = page.getByRole('group', { name: 'Các bước giải quyết' })
+  const titles = steps.getByRole('textbox', { name: /^Tiêu đề bước \d+$/ })
+  await expect(titles.first()).toBeVisible()
+  const n = await titles.count()
+  const last = await titles.nth(n - 1).inputValue()
+  await steps.getByRole('button', { name: 'Thêm bước' }).click()
+  await expect(titles).toHaveCount(n + 1)
+  await steps.getByRole('textbox', { name: `Tiêu đề bước ${n + 1}` }).fill('Bước thêm khi kiểm thử')
+  await steps.getByRole('button', { name: `Đưa bước ${n + 1} lên` }).click()
+  await expect(steps.getByRole('textbox', { name: `Tiêu đề bước ${n}` })).toHaveValue('Bước thêm khi kiểm thử')
+  await expect(steps.getByRole('textbox', { name: `Tiêu đề bước ${n + 1}` })).toHaveValue(last)
+  // Not saved: leaving asks first, and nothing of it reaches the record.
+  await page.getByRole('button', { name: 'Quay lại danh sách' }).click()
+  await page.getByRole('alertdialog', { name: 'Bỏ các thay đổi chưa lưu?' }).getByRole('button', { name: 'Bỏ thay đổi' }).click()
+  await expect(page.getByRole('button', { name: 'Thêm thủ tục mới' })).toBeVisible()
+})
+
+test('the procedure tab still saves a draft', async ({ page }) => {
+  await page.goto(`/thiet-ke?ma=${OTHER}`)
+  await expect(page.getByRole('textbox', { name: /^Tên thủ tục/ })).not.toHaveValue('')
+  await page.getByRole('button', { name: 'Lưu nháp', exact: true }).click()
+  await expect(page.getByText('Đã lưu bản nháp. Bản đang dùng (nếu có) vẫn không đổi.')).toBeVisible()
+  await page.goto('/thiet-ke')
+  await expect(page.getByRole('button').filter({ hasText: OTHER }).getByText('Có bản nháp chưa được duyệt')).toBeVisible()
+})
