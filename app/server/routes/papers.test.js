@@ -109,6 +109,7 @@ test('refuses a bad or empty procedure code with 400', async () => {
   const { app } = await build()
   assert.equal((await post(app, Buffer.from('png'), PNG, 'thuTuc=a%20b')).statusCode, 400)
   assert.equal((await post(app, Buffer.from('png'), PNG, 'thuTuc=')).statusCode, 400)
+  assert.equal((await post(app, Buffer.from('png'), PNG, 'thuTuc=1.001193&thuTuc=1.004873')).statusCode, 400, 'a repeated code is not a code')
 })
 
 test('reads a paper with no procedure with no expected type, unless loai names some', async () => {

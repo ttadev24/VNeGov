@@ -47,3 +47,6 @@ export function searchProcedures(list, query) {
     return words.every((w) => text.includes(w))
   })
 }
+
+/** The pick that survives a new search: a procedure the search hides is dropped, so the confirm button never sends the paper to a procedure the citizen cannot see. */
+export const keptChoice = (list, query, value) => (value && searchProcedures(list, query).some((s) => s.code === value) ? value : '')

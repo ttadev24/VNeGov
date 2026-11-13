@@ -20,7 +20,7 @@
 'use client'
 import { useState } from 'react'
 import { ArrowClockwise } from '@phosphor-icons/react'
-import { proceduresFor, searchProcedures } from '../../lib/paperProcedures.js'
+import { keptChoice, proceduresFor, searchProcedures } from '../../lib/paperProcedures.js'
 
 /**
  * Asked only when the paper came before the procedure: which procedure the paper is for. services is the /public/services list,
@@ -39,10 +39,9 @@ export default function ProcedurePick({ services, docType, value, onChange, onRe
   }
   const { matched, list } = proceduresFor(services, docType)
   const shown = matched ? list : searchProcedures(list, query)
-  // A choice the search hides is dropped, so the confirm button never sends the paper to a procedure the citizen cannot see.
   const find = (text) => {
     setQuery(text)
-    if (value && !searchProcedures(list, text).some((s) => s.code === value)) onChange('')
+    if (keptChoice(list, text, value) !== value) onChange('')
   }
   return (
     <fieldset className="proc-pick">

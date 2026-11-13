@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isNote, notesOf, papersOf, proceduresFor, searchProcedures } from './paperProcedures.js'
+import { isNote, keptChoice, notesOf, papersOf, proceduresFor, searchProcedures } from './paperProcedures.js'
 
 const MARRIAGE = { code: '1.000894', name: 'Đăng ký kết hôn', documentsRequired: [{ key: 'to-khai', docType: 'to-khai' }, { key: 'can-cuoc', docType: 'can-cuoc' }] }
 const STATUS = { code: '1.004873', name: 'Cấp Giấy xác nhận tình trạng hôn nhân', documentsRequired: [{ key: 'can-cuoc', docType: 'can-cuoc' }, { key: 'cu-tru', docType: 'xac-nhan-cu-tru' }] }
@@ -72,4 +72,11 @@ test('papersOf and notesOf split documentsRequired, keeping the order', () => {
   assert.deepEqual(notesOf(docs), [NOTE])
   assert.deepEqual(papersOf(undefined), [])
   assert.deepEqual(notesOf(undefined), [])
+})
+
+test('keptChoice: a pick the new search still shows is kept, one it hides is dropped', () => {
+  assert.equal(keptChoice(ALL, 'hon', '1.000894'), '1.000894')
+  assert.equal(keptChoice(ALL, 'chung thuc', '1.000894'), '')
+  assert.equal(keptChoice(ALL, '', '2.000815'), '2.000815')
+  assert.equal(keptChoice(ALL, 'hon', ''), '')
 })
