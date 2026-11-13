@@ -70,6 +70,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Hướng dẫn và kịch bản của luồng cũ: `docs/guides/them-quy-trinh.md` (Xưởng ba cột, trình sửa luồng, Chạy thử), `docs/guides/kiem-chu-ky-pdf.md` (kiểm chữ ký PAdES) và `docs/demo/kich-ban.md` (demo nộp hồ sơ, ba vai, mã QR kiểm chứng); thay bằng [hướng dẫn Chuyên viên Sở](docs/guides/chuyen-vien-so.md), [hướng dẫn Lãnh đạo Sở](docs/guides/lanh-dao-so.md) và [kịch bản demo mới](docs/demo/kich-ban-luong-moi.md).
 
 ### Đã sửa
+- Tải tờ khai từ phiếu chỉ gửi lên máy chủ các giá trị đã xác nhận của đúng những trường tờ khai đó dùng; tờ khai trống không gửi giá trị nào (trước đây mọi giá trị đọc được trong tab đều đi kèm).
 - MCP `xem_thu_tuc`: dòng `documentsRequired` đánh dấu `"x:kind": "note"` (như «Không được ủy quyền…» của 1.000894) không còn nằm trong `giay_to` mà ở khoá mới `luu_y` (danh sách câu); các khoá cũ giữ nguyên.
 - Bảng điều hành: tỉ lệ «phiếu có đọc giấy» tính cả giấy đọc trước khi chọn thủ tục (nút «Tải giấy tờ», «Chụp» của Hỏi đáp, lượt đọc ghi không kèm mã thủ tục) khi phiếu được lập trong vòng một giờ sau lượt đọc đó (migration `025_dashboard_unlinked_reading.sql`).
 - Phiếu chuẩn bị (cả chế độ Chữ lớn): giấy người dân đã xác nhận mà thủ tục chưa cần theo những gì họ đã trả lời (ví dụ quyết định ly hôn khi chưa trả lời «Đã ly hôn») không còn biến mất, mà hiện ở mục «Giấy bạn đã thêm» kèm nguồn («Đọc từ ảnh 1»); phiếu trả thêm `extraPapers` (loại giấy, tên, nguồn, không có giá trị). Màn chọn thủ tục cho giấy đọc trước báo rằng giấy vẫn hiện trên phiếu.

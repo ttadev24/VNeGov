@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, fieldIds, fillsForm, formValues, nextSource, rememberConversation, rememberSheet, rememberedSheet, valuesFor } from './paperSession.js'
+import { GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, fieldIds, fillsForm, formBody, formValues, nextSource, rememberConversation, rememberSheet, rememberedSheet, valuesFor } from './paperSession.js'
 
 const memory = () => {
   const data = new Map()
@@ -175,4 +175,14 @@ test('fillsForm: no paper, or a sheet that names no form fields, is never called
   addPaper(cccd, storage)
   assert.equal(fillsForm(undefined, storage), false)
   assert.equal(fillsForm([], storage), false)
+})
+
+test('formBody sends only the values the form uses: nothing at all for a blank form', () => {
+  const storage = memory()
+  addPaper(divorce, storage)
+  assert.deepEqual(formBody(FORM_1004873, storage), {}) // "Tải tờ khai": the decision's values never leave the tab
+  addPaper(cccd, storage)
+  assert.deepEqual(formBody(FORM_1004873, storage), { holderName: 'Trần Thị Bình', id_number: '079192000123' })
+  assert.deepEqual(formBody(['can-cuoc.holderName'], storage), { 'can-cuoc.holderName': 'Trần Thị Bình' })
+  assert.deepEqual(formBody(undefined, storage), {})
 })

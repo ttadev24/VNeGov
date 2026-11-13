@@ -86,9 +86,13 @@ export const formValues = (storage = globalThis.sessionStorage) => valuesFor(fie
  * Whether a confirmed value lands in the form: `formFields` are the field ids of the sheet's form (the checklist's formFields).
  * A paper whose fields the form does not use (a divorce decision for the 1.004873 form) still leaves the form blank.
  */
-export function fillsForm(formFields, storage = globalThis.sessionStorage) {
+export const fillsForm = (formFields, storage = globalThis.sessionStorage) => Object.keys(formBody(formFields, storage)).length > 0
+
+/** The values POST /public/forms/:code/prefill needs: only those of the form's own fields, so no other read value leaves the tab. */
+export function formBody(formFields, storage = globalThis.sessionStorage) {
   const values = formValues(storage)
-  return Array.isArray(formFields) && formFields.some((f) => Boolean(values[f]))
+  const fields = Array.isArray(formFields) ? formFields : []
+  return Object.fromEntries(fields.filter((f) => values[f]).map((f) => [f, values[f]]))
 }
 
 function loadConversations(storage) {

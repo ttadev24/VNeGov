@@ -24,7 +24,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowSquareOut, FilePlus, Printer } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { useBusy } from '../../../lib/useBusy.js'
-import { addPaper, checklistBody, fillsForm, formValues, rememberSheet, rememberedSheet } from '../../../lib/paperSession.js'
+import { addPaper, checklistBody, fillsForm, formBody, rememberSheet, rememberedSheet } from '../../../lib/paperSession.js'
 import { progressText, sourceText } from '../../../lib/checklistView.js'
 import ProgressRing from '../../../components/checklist/ProgressRing.js'
 import ChecklistItems from '../../../components/checklist/ChecklistItems.js'
@@ -86,7 +86,7 @@ export default function ChecklistPage() {
   async function prefill() {
     setPrefilling(true)
     await run('Đang tạo tờ khai…', async () => {
-      const pdf = await publicApi(`/forms/${enc(serviceCode)}/prefill`, { method: 'POST', body: { values: formValues() } })
+      const pdf = await publicApi(`/forms/${enc(serviceCode)}/prefill`, { method: 'POST', body: { values: formBody(sheet.checklist.formFields) } })
       const url = URL.createObjectURL(pdf)
       const link = Object.assign(document.createElement('a'), { href: url, download: `to-khai-${serviceCode}.pdf` })
       link.click()
