@@ -21,6 +21,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { syncChunks } from './rag.js'
 import { publish as publishService } from './designer.js'
+import { storeBlank } from './toKhai.js'
 
 const DATA = new URL('../data/', import.meta.url).pathname
 const SEED = 'seed'
@@ -51,7 +52,7 @@ export function versionStart(service, laws) {
  * A service a designer has edited (updated_by not 'seed') is left alone, and so are rules someone else wrote.
  */
 export async function seed({
-  gw, svc, readData: read = readData, sync = syncChunks, publish = publishService, seedServices = process.env.SEED_SERVICES !== 'false',
+  gw, svc, readData: read = readData, sync = syncChunks, publish = publishService, seedServices = process.env.SEED_SERVICES !== 'false', putFile,
 }) {
   const { laws, services, rules = [] } = read()
   const lawRows = laws.map((l) => ({
@@ -87,5 +88,7 @@ export async function seed({
   const versionRows = fresh.map((s) => ({ code: s.identifier, effective_from: versionStart(s, laws), jsonld: s }))
     .filter((r) => r.effective_from)
   if (versionRows.length) await gw(svc, '/data/service_versions', { ...upsert, body: versionRows })
+  // Blank declaration forms live in object storage; the bucket exists by now (index.js creates it before seeding).
+  if (putFile) for (const s of seedServices ? services : []) await storeBlank({ service: s, putFile })
   return { laws: lawRows.length, articles: articleRows.length, services: fresh.length, ...(await sync({ gw, svc })) }
 }

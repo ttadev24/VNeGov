@@ -28,6 +28,7 @@ import { cachedPackages } from './sources.js'
 import { chainStatus, formatDateVN, isOutside } from './trust.js'
 import { pemChain, rootOf } from './crl.js'
 import { sourcePdfs } from './legalPdf.js'
+import { storeBlank } from './toKhai.js'
 import { boundedMap, versionAt as versionIn } from './procedureVersions.js'
 
 export const STEPS = ['fetch', 'verify', 'schema', 'compose', 'guards', 'deploy', 'ledger']
@@ -468,7 +469,9 @@ export function createPackageStore({ gw, bffToken, putFile, getFile, sync, sourc
       const published = await step('deploy', async () => {
         if (base) await keep(svc, base, citedIn(base.accepted))
         await keep(svc, source, service.legislation, service)
-        return publish(svc, service, actor, { gw, sync: async () => ({}) })
+        return publish(svc, service, actor, { gw, sync: async () => ({}), afterPublish: putFile && ((published) =>
+          // The service is already live; a template that could not be stored is rendered again at the next publish.
+          storeBlank({ service: published, putFile }).catch((err) => log?.warn({ err, code: published.identifier }, 'blank form not stored'))) })
       })
 
       try {

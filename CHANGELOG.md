@@ -25,6 +25,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 ## [Unreleased]
 
+### Added
+- Tờ khai điền sẵn: `POST /public/forms/:code/prefill` trả PDF tờ khai điền các giá trị người dân gửi lên (tối đa 30 trường, mỗi giá trị tối đa 200 ký tự; không lưu, không ghi nhật ký giá trị). Mẫu tờ khai cấp Giấy xác nhận tình trạng hôn nhân (1.004873) có bố cục riêng; thủ tục khác dùng bố cục dựng từ các trường khai báo và ghi «Bản nháp, chép sang mẫu chính thức khi nộp».
+- Mẫu tờ khai trống mỗi thủ tục được dựng khi khởi động và mỗi lần xuất bản, lưu trong SeaweedFS (`mau/<mã>.pdf`) và tải qua `GET /public/forms/:code/blank`.
+
 ### Changed
 - Trang `/` theo thiết kế **Sa bàn đỏ son** ([thiết kế](docs/design/2026-11-12-sa-ban-do-son-design.md), [mockup](docs/design/mockup/sa-ban-do-son.html)): tiêu đề «Sở ký một lần. N xã, phường cùng áp dụng.» với N đọc từ `/public/areas`; ô hỏi lớn gửi sang Hỏi đáp; bên phải là danh sách gọn «Thủ tục có sẵn» (chỉ tên, bấm vào là hỏi trợ lý thủ tục đó cần giấy tờ gì) và liên kết «Xem cả N thủ tục». Bỏ dải hành trình của gói mới nhất.
 - Bento ứng dụng thành **Mỗi vai một cửa**: Người dân, Cán bộ xã, phường, Sở và Bộ (ba gói mới nhất có con dấu), cùng một hàng Minh bạch và kỹ thuật; mọi ứng dụng và số liệu thật vẫn giữ.

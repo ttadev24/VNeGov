@@ -41,6 +41,7 @@ import { retrieve, syncChunks } from './rag.js'
 import publicRoutes, { createAnswerer } from './routes/public.js'
 import mcpRoutes from './routes/mcp.js'
 import checklistRoutes from './routes/checklists.js'
+import formRoutes from './routes/forms.js'
 import { purgeChecklists } from './checklists.js'
 import { createMcpAdmin } from './mcpAccess.js'
 import { createMcpEvents } from './mcpEvents.js'
@@ -141,6 +142,7 @@ export async function buildApp(deps = {}) {
   const ctx = { evidence, guestLimits: deps.guestLimits ?? guestLimits(), supportLimits: deps.supportLimits ?? supportLimits(), verifyUser, gw, bffToken, putFile, getFile, draftForm, chat, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now, latestUpdates: deps.latestUpdates, lawUpdateJobs: deps.lawUpdateJobs, lawUpdateCaps: deps.lawUpdateCaps, nationalSourceUrl: deps.nationalSourceUrl, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
   app.register(publicRoutes, ctx)
   app.register(checklistRoutes, ctx)
+  app.register(formRoutes, ctx)
   app.register(guestRoutes, ctx)
   app.register(mcpRoutes, ctx)
   app.register(supportRoutes, ctx)
@@ -175,7 +177,7 @@ async function waitForPlatform(app) {
       app.guestAdmin = secrets.guestClientSecret ? createGuestAdmin({ secret: secrets.guestClientSecret }) : null
       app.mcpAdmin = secrets.guestClientSecret ? createMcpAdmin({ secret: secrets.guestClientSecret }) : null
       await platform.ensureBucket()
-      app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken() }), 'knowledge base seeded')
+      app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken(), putFile: platform.putFile }), 'knowledge base seeded')
       // An OpenBao that is still starting fails here and is retried like the rest of the platform.
       app.pki = await ensurePki(vaultFromEnv(), process.env)
       const ca = new X509Certificate(app.pki.provinceCa.certPem)

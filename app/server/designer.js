@@ -238,7 +238,7 @@ ${flowTo('notIssued', 'gwIssued', signStep)}
  * Validates, deploys (unless the same BPMN is already deployed), stores the service as published and refreshes its
  * RAG chunk. Throws HttpError 400 with `errors` when invalid; nothing is written then.
  */
-export async function publish(svc, service, actor, { gw = platformGw, sync = syncChunks } = {}) {
+export async function publish(svc, service, actor, { gw = platformGw, sync = syncChunks, afterPublish } = {}) {
   const [codes, articles] = await Promise.all([gw(svc, '/data/services?select=code'), gw(svc, '/data/law_articles?select=id')])
   const errors = validateService(service, codes.map((r) => r.code).filter((c) => c !== service?.identifier), articles.map((a) => a.id))
   if (errors.length) throw refuse(errors, 'Thủ tục chưa hợp lệ')
@@ -265,5 +265,6 @@ export async function publish(svc, service, actor, { gw = platformGw, sync = syn
     }],
   })
   await sync({ gw, svc })
+  await afterPublish?.(service)
   return { code: service.identifier, processKey: key }
 }

@@ -19,6 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { readData, seed, articleId, versionStart } from './seed.js'
 import { guardErrors, hoursOf } from './layers.js'
 import { loadWorkCalendar } from './workHours.js'
@@ -144,6 +145,15 @@ test('seed publishes the services not edited by a designer, as seed, then syncs 
   const rows = writes.find((w) => w.path.startsWith('/data/law_articles')).body
   assert.ok(rows.some((r) => r.id === 'luat-ho-tich-2014/dieu-16' && r.law_slug === 'luat-ho-tich-2014' && r.number === 16))
   assert.deepEqual(counts, { laws: data.laws.length, articles: articles.size, services: 3 })
+})
+
+test('seed stores one blank declaration form per procedure when given putFile', { skip: !existsSync(process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf') }, async () => {
+  const gw = async (_token, _path, opts = {}) => (!opts.method || opts.method === 'GET' ? [] : null)
+  const stored = []
+  const counts = await seed({ gw, svc: 'token', readData: () => data, sync: async () => ({}), publish: async () => ({}), putFile: async (key, _body, type) => stored.push([key, type]) })
+  assert.deepEqual(stored.map((s) => s[0]).sort(), data.services.map((s) => `mau/${s.identifier}.pdf`).sort())
+  assert.ok(stored.every((s) => s[1] === 'application/pdf'))
+  assert.equal(counts.laws, data.laws.length)
 })
 
 const seedGw = (existingServices, existingRules, writes) => async (_token, path, opts = {}) => {
