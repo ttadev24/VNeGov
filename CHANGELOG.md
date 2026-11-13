@@ -26,6 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Đã đổi
+- Giao diện có hai khung mới theo `DESIGN.md`: cổng công khai (thanh trên: Hỏi đáp, Thủ tục, Theo dõi câu hỏi, Dữ liệu mở, Chữ lớn, nút "Cán bộ Sở"; điện thoại có thanh dưới 4 mục) và khu cán bộ Sở (thanh bên trái, chỉ hiện các trang đúng vai). Bộ màu mới có cả bản tối theo cài đặt của thiết bị. `Xưởng` (`/thiet-ke`) và `Truy cập AI` (`/truy-cap-mcp`) giữ nguyên đường dẫn và nằm trong khu cán bộ; `Điều hành` mở ở `/so/dieu-hanh`. "Xem như ngày" thành nút nhỏ ở thanh trên.
 - Hai vai của Sở thay vai quản trị Sở và Bộ: `chuyen-vien-so` (soạn trả lời, quy tắc, thủ tục; ghi trong Xưởng) và `lanh-dao-so` (duyệt, điều hành, truy cập AI; xem Xưởng). Tài khoản thử còn `chuyenvien.an`, `chuyenvien.binh`, `lanhdao.so`; trang Truy cập AI chỉ lãnh đạo Sở mở được. `/api/me` trả `{username, name, roles}`. Máy đã cài phải xoá volume của Keycloak để nạp realm mới.
 
 ### Đã bỏ

@@ -17,23 +17,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { useEffect, useState } from 'react'
-import { publicApi } from '../../lib/api.js'
-import { instanceLabel } from '../../lib/instanceLabel.js'
+import Shell from '../../components/Shell.js'
 
-export default function InstanceTag() {
-  const [info, setInfo] = useState(null)
-  const [wards, setWards] = useState(null)
-  useEffect(() => {
-    // A failed read leaves the tag out (or without its count): the shell never guesses the province.
-    publicApi('/instance').then(setInfo, () => {})
-    publicApi('/areas').then((list) => setWards(list.length), () => {})
-  }, [])
-  const tag = instanceLabel(info, wards)
-  if (!tag) return null
+export default function SoLayout({ children }) {
   return (
-    <span className="instance-tag" title={`Bạn đang ở instance ${tag.name}`}>
-      <span className="instance-code">{tag.code}</span>{tag.name}{tag.wards && <small>{tag.wards}</small>}
-    </span>
+    <div id="app">
+      <Shell group="so">{children}</Shell>
+    </div>
   )
 }

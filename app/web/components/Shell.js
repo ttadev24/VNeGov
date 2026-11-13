@@ -19,23 +19,18 @@
 // ============================================================================
 'use client'
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { kc, login } from '../lib/api.js'
-import AsOfControl from './AsOfControl.js'
+import { kc } from '../lib/api.js'
 import { ElderlyContext } from './ElderlyContext.js'
-import { ELDERLY_PATHS, bigTextPath, isElderly, isElderlyPath, readElderlyParam, setElderly, withoutElderlyParam } from '../lib/elderly.js'
+import { bigTextPath, isElderly, isElderlyPath, readElderlyParam, setElderly, withoutElderlyParam } from '../lib/elderly.js'
 import { clearChat } from '../lib/intent.js'
 import { restoreDay } from '../lib/viewDay.js'
-import { pathGate, visibleGroups } from '../lib/nav.js'
-import { SignOut } from '@phosphor-icons/react'
-import TopBar from './shell/TopBar.js'
-import InstanceTag from './shell/InstanceTag.js'
-import BottomBar from './shell/BottomBar.js'
+import { pathGate } from '../lib/nav.js'
+import PublicShell from './shell/PublicShell.js'
+import SoShell from './shell/SoShell.js'
+import Gate from './shell/Gate.js'
 
 const ROLE_LABEL = { 'chuyen-vien-so': 'Chuyên viên Sở', 'lanh-dao-so': 'Lãnh đạo Sở' }
-// The older-user layout offers the citizen tasks as large buttons.
-const BIG_NAV = [{ path: '/hoi-dap', label: 'Hỏi đáp' }, { path: '/thu-tuc', label: 'Thủ tục' }]
 
 // check-sso: visitors can ask questions without logging in; a session that already exists is picked up silently.
 let started = null
@@ -50,7 +45,8 @@ function logout() {
   kc.logout({ redirectUri: `${location.origin}/` })
 }
 
-export default function Shell({ children }) {
+/** Sign-in and the older-user mode, then the frame of the group: 'public' for the citizen portal, 'so' for the department. */
+export default function Shell({ group, children }) {
   const path = usePathname()
   const router = useRouter()
   const [state, setState] = useState('starting')
@@ -73,64 +69,30 @@ export default function Shell({ children }) {
   // The portal is too dense for the older-user layout, whose home is the step-by-step Q&A (D35). The server already sends
   // /?cao-tuoi=… there; this covers the mode kept on the device and `next dev`, which has no server in front.
   useEffect(() => {
-    if (elderly && path === '/') router.replace('/hoi-dap')
-  }, [elderly, path, router])
+    if (group === 'public' && elderly && path === '/') router.replace('/hoi-dap')
+  }, [group, elderly, path, router])
 
   if (state === 'starting') return null
   if (state === 'failed') return <p className="error" role="alert">Không kết nối được dịch vụ đăng nhập. Hãy tải lại trang sau ít phút.</p>
 
   const me = kc.tokenParsed
   const roles = me?.realm_access?.roles ?? []
-  const groups = visibleGroups(roles)
-  const gate = pathGate(path, roles, kc.authenticated)
-  const citizenPage = isElderlyPath(path)
-  const bigLayout = elderly && citizenPage
+  const roleLabel = roles.filter((r) => ROLE_LABEL[r]).map((r) => ROLE_LABEL[r]).join(', ') || 'chưa gán vai trò'
+
+  if (group === 'so') {
+    const gate = pathGate(path, roles, kc.authenticated)
+    const account = kc.authenticated ? { name: me.name, roleLabel, onLogout: logout } : null
+    return <SoShell path={path} roles={roles} account={account}>{gate ? <Gate gate={gate} path={path} /> : children}</SoShell>
+  }
+
+  const bigLayout = elderly && isElderlyPath(path)
   const switchTo = (on) => { setElderly(on); setElderlyOn(on) }
-
-  const account = kc.authenticated ? (
-    <>
-      <span className="top-who">{me.name} <small>{roles.filter((r) => ROLE_LABEL[r]).map((r) => ROLE_LABEL[r]).join(', ') || 'chưa gán vai trò'}</small></span>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={logout}><SignOut aria-hidden="true" />Đăng xuất</button>
-    </>
-  ) : (
-    <button type="button" className="btn btn-sm" onClick={() => login()}>Đăng nhập</button>
-  )
-
   return (
-    <div className={bigLayout ? 'shell elderly' : 'shell'}>
-      <div className="shell-main">
-      <div className="head-strip"><InstanceTag /></div>
-      <AsOfControl />
-      {/* Chữ lớn is the older-user mode (S4): shown on / and the citizen pages, where it applies; on / it opens Hỏi đáp (D35). */}
-      <TopBar groups={groups} path={path} account={account} menu={!bigLayout}
-        bigText={bigTextPath(path) ? { on: elderly, toggle: () => switchTo(!elderly) } : null} />
-
-      {bigLayout && (
-        <nav className="big-nav" aria-label="Chức năng">
-          {BIG_NAV.map((r) => <Link key={r.path} href={r.path} aria-current={path === r.path ? 'page' : undefined}>{r.label}</Link>)}
-        </nav>
-      )}
-
-      <main className="shell-content">
-        {gate ? (
-          <section className="gate" aria-labelledby="h-gate">
-            <h2 id="h-gate">{gate.kind === 'login' ? 'Cần đăng nhập' : 'Chưa có quyền mở trang này'}</h2>
-            {gate.kind === 'login' ? (
-              <>
-                <p>Trang này dành cho {gate.who}. Đăng nhập để mở.</p>
-                <button type="button" className="btn btn-primary" onClick={() => login(path)}>Đăng nhập</button>
-              </>
-            ) : (
-              <>
-                <p>Tài khoản của bạn không có vai {gate.who} nên không mở được trang này.</p>
-                <p><Link href="/">Về trang chủ</Link></p>
-              </>
-            )}
-          </section>
-        ) : <ElderlyContext.Provider value={bigLayout}>{children}</ElderlyContext.Provider>}
-      </main>
-      {!bigLayout && citizenPage && <BottomBar path={path} />}
-      </div>
-    </div>
+    <PublicShell path={path} bigLayout={bigLayout}
+      account={kc.authenticated ? { name: me.name, onLogout: logout } : null}
+      // Chữ lớn is the older-user mode (S4): shown on / and the citizen pages, where it applies; on / it opens Hỏi đáp (D35).
+      bigText={bigTextPath(path) ? { on: elderly, toggle: () => switchTo(!elderly) } : null}>
+      <ElderlyContext.Provider value={bigLayout}>{children}</ElderlyContext.Provider>
+    </PublicShell>
   )
 }

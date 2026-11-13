@@ -19,52 +19,70 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CITIZEN_TABS, NAV_GROUPS, pathGate, visibleGroups } from './nav.js'
+import { PUBLIC_NAV, SO_NAV, isSoPath, pathGate, visibleSoNav } from './nav.js'
 import { CV_ROLE, LD_ROLE } from './roles.js'
 
-test('a visitor without a department role sees the citizen and transparency groups', () => {
-  assert.deepEqual(visibleGroups([]).map((g) => g.label), ['Người dân', 'Minh bạch'])
+const hrefs = (items) => items.map((i) => i.href)
+
+test('visibleSoNav hides Chờ duyệt and Truy cập AI from chuyen-vien-so', () => {
+  assert.deepEqual(visibleSoNav([CV_ROLE]).map((i) => i.label), ['Hàng việc', 'Kho tri thức', 'Xưởng', 'Điều hành'])
 })
 
-test('a chuyên viên also sees Sở', () => {
-  assert.deepEqual(visibleGroups([CV_ROLE]).map((g) => g.label), ['Người dân', 'Sở', 'Minh bạch'])
+test('visibleSoNav shows every item to lanh-dao-so and none to a visitor without a department role', () => {
+  assert.deepEqual(hrefs(visibleSoNav([LD_ROLE])), hrefs(SO_NAV))
+  assert.deepEqual(visibleSoNav(['default-roles-vnegov']), [])
+  assert.deepEqual(visibleSoNav([]), [])
 })
 
-test('a role-gated page asks a signed-out person to sign in and tells a signed-in one which role it needs', () => {
-  assert.deepEqual(pathGate('/thiet-ke', [], false), { kind: 'login', who: 'Chuyên viên hoặc lãnh đạo Sở' })
+test('pathGate asks login for /so/hang-viec when signed out', () => {
+  assert.deepEqual(pathGate('/so/hang-viec', [], false), { kind: 'login', who: 'Chuyên viên hoặc lãnh đạo Sở' })
+})
+
+test('pathGate rejects chuyen-vien-so on /so/duyet', () => {
+  assert.deepEqual(pathGate('/so/duyet', [CV_ROLE], true), { kind: 'role', who: 'Lãnh đạo Sở' })
+  assert.deepEqual(pathGate('/so/duyet', [], false), { kind: 'login', who: 'Lãnh đạo Sở' })
+  assert.equal(pathGate('/so/duyet', [LD_ROLE], true), null)
+})
+
+test('the moved pages keep their URLs and their gates', () => {
   assert.deepEqual(pathGate('/thiet-ke', ['default-roles-vnegov'], true), { kind: 'role', who: 'Chuyên viên hoặc lãnh đạo Sở' })
-  assert.equal(pathGate('/thiet-ke', [LD_ROLE], true), null)
   assert.equal(pathGate('/thiet-ke', [CV_ROLE], true), null)
-  assert.equal(pathGate('/', [], false), null)
-  assert.equal(pathGate('/khong-co', [], false), null)
-})
-
-test('the bottom bar holds the citizen pages and every item names a Phosphor icon', () => {
-  assert.deepEqual(CITIZEN_TABS.map((t) => t.path), ['/', '/hoi-dap', '/thu-tuc'])
-  for (const item of NAV_GROUPS.flatMap((g) => g.items)) assert.match(item.icon, /^[A-Z][A-Za-z]+$/, item.path)
-})
-
-test('the MCP access page is listed for lãnh đạo Sở only', () => {
-  const item = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.path === '/truy-cap-mcp')
-  assert.equal(item.label, 'Truy cập AI')
-  assert.equal(NAV_GROUPS.find((g) => g.items.includes(item)).label, 'Sở')
-  const sees = (roles) => visibleGroups(roles).flatMap((g) => g.items).some((i) => i.path === '/truy-cap-mcp')
-  assert.equal(sees([LD_ROLE]), true)
-  assert.equal(sees([CV_ROLE]), false)
-  assert.equal(sees([]), false)
   assert.deepEqual(pathGate('/truy-cap-mcp', [CV_ROLE], true), { kind: 'role', who: 'Lãnh đạo Sở' })
   assert.deepEqual(pathGate('/truy-cap-mcp', [], false), { kind: 'login', who: 'Lãnh đạo Sở' })
   assert.equal(pathGate('/truy-cap-mcp', [LD_ROLE], true), null)
 })
 
-test('every nav item is a page of the web client', async () => {
-  const { existsSync } = await import('node:fs')
-  for (const { path } of NAV_GROUPS.flatMap((g) => g.items)) {
-    assert.ok(existsSync(new URL(`../app/(main)${path === '/' ? '' : path}/page.js`, import.meta.url)), path)
+test('a sub-page takes the gate of its section and an unlisted /so/ page needs a department role', () => {
+  assert.deepEqual(pathGate('/so/duyet/abc', [CV_ROLE], true), { kind: 'role', who: 'Lãnh đạo Sở' })
+  assert.equal(pathGate('/so/hang-viec/abc', [CV_ROLE], true), null)
+  assert.deepEqual(pathGate('/so/chua-co', [], false), { kind: 'login', who: 'Chuyên viên hoặc lãnh đạo Sở' })
+  assert.equal(pathGate('/so/chua-co', [LD_ROLE], true), null)
+})
+
+test('public pages are never gated', () => {
+  for (const path of ['/', '/hoi-dap', '/thu-tuc', '/theo-doi', '/nguon', '/do-thi', '/khong-co', '/soan-thao']) {
+    assert.equal(pathGate(path, [], false), null, path)
+    assert.equal(isSoPath(path), false, path)
   }
 })
 
-test('every nav icon is in the icon map the shell draws from', async () => {
+test('the bottom bar has four entries and every nav item names a Phosphor icon', () => {
+  assert.equal(PUBLIC_NAV.length, 4)
+  assert.deepEqual(hrefs(PUBLIC_NAV.find((i) => i.children).children), ['/nguon', '/do-thi'])
+  for (const item of [...PUBLIC_NAV, ...PUBLIC_NAV.flatMap((i) => i.children ?? []), ...SO_NAV]) assert.match(item.icon, /^[A-Z][A-Za-z]+$/, item.href)
+})
+
+// /so/hang-viec, /so/duyet and /so/tri-thuc are built by the work queue task; their links answer 404 until then.
+const NOT_BUILT_YET = new Set(['/so/hang-viec', '/so/duyet', '/so/tri-thuc'])
+
+test('every nav item is a page of the web client', async () => {
+  const { existsSync } = await import('node:fs')
+  const page = (group, href) => new URL(`../app/${group}${href === '/' ? '' : href}/page.js`, import.meta.url)
+  for (const { href } of PUBLIC_NAV.flatMap((i) => i.children ?? [i])) assert.ok(existsSync(page('(main)', href)), href)
+  for (const { href } of SO_NAV.filter((i) => !NOT_BUILT_YET.has(i.href))) assert.ok(existsSync(page('(so)', href)), href)
+})
+
+test('every nav icon is in the icon map the shells draw from', async () => {
   const { NAV_ICONS } = await import('../components/shell/icons.js')
-  for (const { path, icon } of NAV_GROUPS.flatMap((g) => g.items)) assert.ok(NAV_ICONS[icon], `${path}: ${icon}`)
+  for (const { href, icon } of [...PUBLIC_NAV, ...PUBLIC_NAV.flatMap((i) => i.children ?? []), ...SO_NAV]) assert.ok(NAV_ICONS[icon], `${href}: ${icon}`)
 })

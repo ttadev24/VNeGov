@@ -17,17 +17,27 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+'use client'
 import Link from 'next/link'
-import { CITIZEN_TABS } from '../../lib/nav.js'
-import { NAV_ICONS } from './icons.js'
+import { login } from '../../lib/api.js'
 
-export default function BottomBar({ path }) {
+// Every page of the department says who it is for instead of hiding (D36). The sentence of the second case is checked by
+// e2e/mcp.spec.mjs word for word.
+export default function Gate({ gate, path }) {
   return (
-    <nav className="bottom-bar" aria-label="Điều hướng nhanh">
-      {CITIZEN_TABS.map((t) => {
-        const Icon = NAV_ICONS[t.icon]
-        return <Link key={t.path} href={t.path} aria-current={path === t.path ? 'page' : undefined}><Icon aria-hidden="true" />{t.label}</Link>
-      })}
-    </nav>
+    <section className="gate" aria-labelledby="h-gate">
+      <h2 id="h-gate">{gate.kind === 'login' ? 'Cần đăng nhập' : 'Chưa có quyền mở trang này'}</h2>
+      {gate.kind === 'login' ? (
+        <>
+          <p>Trang này dành cho {gate.who}. Đăng nhập để mở.</p>
+          <button type="button" className="btn btn-primary" onClick={() => login(path)}>Đăng nhập</button>
+        </>
+      ) : (
+        <>
+          <p>Tài khoản của bạn không có vai {gate.who} nên không mở được trang này.</p>
+          <p><Link href="/">Về trang chủ</Link></p>
+        </>
+      )}
+    </section>
   )
 }

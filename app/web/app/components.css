@@ -62,21 +62,4 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .card-soft:hover { border-color: var(--border-strong); }
   .card-quiet { background: var(--muted); border-radius: var(--radius-sm); }
 
-  /* Navigation */
-  .nav-item {
-    position: relative; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 7px 10px;
-    border-radius: var(--radius-sm); color: var(--ink-700); font: 500 14px/1.2 var(--font-body); text-decoration: none;
-    transition: background-color var(--base) var(--ease), color var(--base) var(--ease);
-  }
-  .nav-item svg { width: 18px; height: 18px; flex-shrink: 0; }
-  .nav-item:hover { background: var(--muted); color: var(--ink-900); }
-  .nav-item[aria-current='page'] { background: var(--muted); color: var(--ink-900); font-weight: 600; }
-  .nav-item[aria-current='page']::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; border-radius: var(--radius-pill); background: var(--primary); }
-
-  /* Instance tag */
-  /* The instance tag, drawn in the red strip above the header (S2). */
-  .instance-tag { display: inline-flex; align-items: center; gap: 8px; font: 600 13px/1.2 var(--font-body); color: var(--strip-foreground); white-space: nowrap; }
-  .instance-code { padding: 2px 7px; border-radius: var(--radius-pill); background: var(--strip-line); color: var(--ink-900); font: 500 11px/1.4 var(--font-mono); }
-  .instance-tag small { font-weight: 400; font-size: 12px; }
-
 }

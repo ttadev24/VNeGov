@@ -22,36 +22,46 @@ import { CV_ROLE, LD_ROLE } from './roles.js'
 // Who a role-gated page is for, in the words its sign-in prompt uses.
 const STAFF_WHO = 'Chuyên viên hoặc lãnh đạo Sở'
 const LEADER_WHO = 'Lãnh đạo Sở'
+const STAFF = [CV_ROLE, LD_ROLE]
 
-// The sidebar of DESIGN.md section 5. `icon` is an export name of @phosphor-icons/react; `role` lists who may see the item.
-export const NAV_GROUPS = [
-  { label: 'Người dân', items: [
-    { path: '/', label: 'Tổng quan', icon: 'SquaresFour' },
-    { path: '/hoi-dap', label: 'Hỏi đáp', icon: 'ChatCircleText' },
-    { path: '/thu-tuc', label: 'Thủ tục', icon: 'FilePlus' },
-  ] },
-  { label: 'Sở', items: [
-    { path: '/thiet-ke', label: 'Xưởng thủ tục', icon: 'PenNib', role: [CV_ROLE, LD_ROLE], who: STAFF_WHO },
-    { path: '/truy-cap-mcp', label: 'Truy cập AI', icon: 'PlugsConnected', role: [LD_ROLE], who: LEADER_WHO },
-  ] },
-  { label: 'Minh bạch', items: [
-    { path: '/nguon', label: 'Nguồn dữ liệu', icon: 'Books' },
-    { path: '/do-thi', label: 'Đồ thị liên kết', icon: 'Graph' },
+// The public top bar and the phone's bottom bar (DESIGN.md section 4). `icon` is an export name of @phosphor-icons/react.
+// "Dữ liệu mở" is one entry with a menu on the top bar and a link to its first page on the bottom bar.
+export const PUBLIC_NAV = [
+  { href: '/hoi-dap', label: 'Hỏi đáp', icon: 'ChatCircleText' },
+  { href: '/thu-tuc', label: 'Thủ tục', icon: 'FilePlus' },
+  { href: '/theo-doi', label: 'Theo dõi câu hỏi', icon: 'ListMagnifyingGlass' },
+  { href: '/nguon', label: 'Dữ liệu mở', icon: 'Books', children: [
+    { href: '/nguon', label: 'Nguồn', icon: 'Books' },
+    { href: '/do-thi', label: 'Đồ thị', icon: 'Graph' },
   ] },
 ]
 
-export const CITIZEN_TABS = NAV_GROUPS[0].items
+// The department rail (DESIGN.md section 4). `roles` lists who may open the page; `who` is how the gate names them.
+export const SO_NAV = [
+  { href: '/so/hang-viec', label: 'Hàng việc', icon: 'Tray', roles: STAFF, who: STAFF_WHO },
+  { href: '/so/duyet', label: 'Chờ duyệt', icon: 'SealCheck', roles: [LD_ROLE], who: LEADER_WHO },
+  { href: '/so/tri-thuc', label: 'Kho tri thức', icon: 'BookBookmark', roles: STAFF, who: STAFF_WHO },
+  { href: '/thiet-ke', label: 'Xưởng', icon: 'PenNib', roles: STAFF, who: STAFF_WHO },
+  { href: '/so/dieu-hanh', label: 'Điều hành', icon: 'ChartLineUp', roles: STAFF, who: STAFF_WHO },
+  { href: '/truy-cap-mcp', label: 'Truy cập AI', icon: 'PlugsConnected', roles: [LD_ROLE], who: LEADER_WHO },
+]
 
-const allowed = (item, roles) => !item.role || item.role.some((r) => roles.includes(r))
+const allowed = (item, roles) => item.roles.some((r) => roles.includes(r))
 
-export function visibleGroups(roles) {
-  return NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => allowed(i, roles)) })).filter((g) => g.items.length)
+export function visibleSoNav(roles) {
+  return SO_NAV.filter((item) => allowed(item, roles))
 }
 
-// Every app is listed on the portal (D32), so a role-gated page says who it is for instead of hiding (D36):
-// signed out it asks to sign in, signed in without the role it says which role is missing. null: the page opens.
+const within = (path, href) => path === href || path.startsWith(`${href}/`)
+
+// The department shell wraps these paths (app/(so)): the pages of SO_NAV and anything else under /so/.
+export const isSoPath = (path) => SO_NAV.some((i) => within(path, i.href)) || within(path, '/so')
+
+// Every page of the department says who it is for instead of hiding (D36): signed out it asks to sign in, signed in without
+// the role it names the missing one. null: the page opens. A page under /so/ that SO_NAV does not list yet needs a department role.
 export function pathGate(path, roles, signedIn) {
-  const item = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.path === path)
-  if (!item || allowed(item, roles)) return null
+  if (!isSoPath(path)) return null
+  const item = SO_NAV.find((i) => within(path, i.href)) ?? { roles: STAFF, who: STAFF_WHO }
+  if (allowed(item, roles)) return null
   return { kind: signedIn ? 'role' : 'login', who: item.who }
 }

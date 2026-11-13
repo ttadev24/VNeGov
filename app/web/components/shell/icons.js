@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { Books, ChatCircleText, FilePlus, FolderOpen, Graph, PenNib, PlugsConnected, SquaresFour, Tray } from '@phosphor-icons/react'
+import { BookBookmark, Books, ChartLineUp, ChatCircleText, FilePlus, Graph, ListMagnifyingGlass, PenNib, PlugsConnected, SealCheck, Tray } from '@phosphor-icons/react'
 
 // Named imports keep only these icons in the bundle; nav.js refers to them by name.
-export const NAV_ICONS = { Books, ChatCircleText, FilePlus, FolderOpen, Graph, PenNib, PlugsConnected, SquaresFour, Tray }
+export const NAV_ICONS = { BookBookmark, Books, ChartLineUp, ChatCircleText, FilePlus, Graph, ListMagnifyingGlass, PenNib, PlugsConnected, SealCheck, Tray }

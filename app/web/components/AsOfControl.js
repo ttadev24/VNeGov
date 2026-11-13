@@ -40,7 +40,7 @@ function CalendarIcon() {
   )
 }
 
-/** The «Xem như ngày» strip and, while another day is viewed, the banner that says so on every page. */
+/** The small «Xem như ngày» button for a top bar and, while another day is viewed, the banner that says so on every page. The panel and the banner take a full row of the bar that holds them. */
 export default function AsOfControl() {
   const day = useViewDay()
   const pathname = usePathname()
@@ -112,24 +112,22 @@ export default function AsOfControl() {
 
   return (
     <>
-      <div className="notice-strip">
-        <button ref={toggle} type="button" className="asof-toggle" aria-expanded={open} aria-controls={open ? 'asof-panel' : undefined} onClick={() => setOpen(!open)}>
-          <CalendarIcon /> Xem như ngày
-        </button>
-        {open && (
-          <div id="asof-panel" className="asof-panel" onKeyDown={(e) => e.key === 'Escape' && cancel()}>
-            <label htmlFor="asof-day">Ngày xem</label>
-            <input id="asof-day" type="date" min={FIRST_DAY} max={LAST_DAY} value={shown} aria-invalid={problem ? 'true' : undefined} aria-describedby={problem ? 'asof-error' : undefined}
-              onChange={(e) => pick(e.target.value)} onBlur={settle} onKeyDown={(e) => e.key === 'Enter' && settle()} />
-            <button type="button" className="secondary" onClick={backToToday}>Hôm nay</button>
-            {problem && <p id="asof-error" className="asof-error" role="alert">{problem}</p>}
-          </div>
-        )}
-      </div>
+      <button ref={toggle} type="button" className="asof-toggle" aria-expanded={open} aria-controls={open ? 'asof-panel' : undefined} onClick={() => setOpen(!open)}>
+        <CalendarIcon /> Xem như ngày
+      </button>
+      {open && (
+        <div id="asof-panel" className="asof-panel" onKeyDown={(e) => e.key === 'Escape' && cancel()}>
+          <label htmlFor="asof-day">Ngày xem</label>
+          <input id="asof-day" type="date" min={FIRST_DAY} max={LAST_DAY} value={shown} aria-invalid={problem ? 'true' : undefined} aria-describedby={problem ? 'asof-error' : undefined}
+            onChange={(e) => pick(e.target.value)} onBlur={settle} onKeyDown={(e) => e.key === 'Enter' && settle()} />
+          <button type="button" className="btn btn-sm" onClick={backToToday}>Hôm nay</button>
+          {problem && <p id="asof-error" className="asof-error" role="alert">{problem}</p>}
+        </div>
+      )}
       {banner.day && (
         <div className="asof-banner">
           <p><CalendarIcon /> {banner.fromLink ? linkSentence(banner.day) : sentence(banner.day)}</p>
-          <button type="button" className="secondary" onClick={banner.fromLink ? leaveLinkDay : () => { backToToday(); toggle.current?.focus() }}>Về hôm nay</button>
+          <button type="button" className="btn btn-sm" onClick={banner.fromLink ? leaveLinkDay : () => { backToToday(); toggle.current?.focus() }}>Về hôm nay</button>
         </div>
       )}
       <p className="sr-only" role="status">{said}</p>
