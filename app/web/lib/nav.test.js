@@ -72,14 +72,12 @@ test('the bottom bar has four entries and every nav item names a Phosphor icon',
   for (const item of [...PUBLIC_NAV, ...PUBLIC_NAV.flatMap((i) => i.children ?? []), ...SO_NAV]) assert.match(item.icon, /^[A-Z][A-Za-z]+$/, item.href)
 })
 
-// /so/hang-viec, /so/duyet and /so/tri-thuc are built by the work queue task; their links answer 404 until then.
-const NOT_BUILT_YET = new Set(['/so/hang-viec', '/so/duyet', '/so/tri-thuc'])
 
 test('every nav item is a page of the web client', async () => {
   const { existsSync } = await import('node:fs')
   const page = (group, href) => new URL(`../app/${group}${href === '/' ? '' : href}/page.js`, import.meta.url)
   for (const { href } of PUBLIC_NAV.flatMap((i) => i.children ?? [i])) assert.ok(existsSync(page('(main)', href)), href)
-  for (const { href } of SO_NAV.filter((i) => !NOT_BUILT_YET.has(i.href))) assert.ok(existsSync(page('(so)', href)), href)
+  for (const { href } of SO_NAV) assert.ok(existsSync(page('(so)', href)), href)
 })
 
 test('every nav icon is in the icon map the shells draw from', async () => {

@@ -1,0 +1,61 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { X } from '@phosphor-icons/react'
+
+const MAX_TITLE = 200
+const MAX_TEXT = 2000
+
+/** What the server takes for a draft: citations go by id only, it rebuilds their label and address. */
+export const draftBody = (d) => ({ title: d.title, text: d.text, citations: d.citations.map((c) => ({ id: c.id })), ...(d.serviceCode ? { serviceCode: d.serviceCode } : {}) })
+
+/** The body of an answer: title, text and the sources it cites. `draft` is { title, text, citations }; onChange gets the new one. */
+export default function DraftFields({ draft, onChange, readOnly }) {
+  const set = (patch) => onChange({ ...draft, ...patch })
+  return (
+    <>
+      <div className="so-field">
+        <label htmlFor="draft-title">Tiêu đề mục tri thức</label>
+        <input id="draft-title" value={draft.title} maxLength={MAX_TITLE} readOnly={readOnly} onChange={(e) => set({ title: e.target.value })} />
+      </div>
+      <div className="so-field">
+        <label htmlFor="draft-text">Câu trả lời cho người dân</label>
+        <textarea id="draft-text" rows={10} value={draft.text} maxLength={MAX_TEXT} readOnly={readOnly} onChange={(e) => set({ text: e.target.value })} />
+        <small>{draft.text.length}/{MAX_TEXT} ký tự</small>
+      </div>
+      <div className="so-field">
+        <span className="so-label" id="draft-cites">Căn cứ đã trích</span>
+        {draft.citations.length === 0
+          ? <p className="so-empty">Chưa trích căn cứ nào.</p>
+          : (
+            <ul className="chips" aria-labelledby="draft-cites">
+              {draft.citations.map((c, i) => (
+                <li key={c.id} className="chip so-cite-chip">
+                  <b className="cite" aria-hidden="true">{i + 1}</b>{c.label || c.id}
+                  {!readOnly && (
+                    <button type="button" className="so-chip-x" aria-label={`Bỏ căn cứ ${i + 1}: ${c.label || c.id}`} onClick={() => set({ citations: draft.citations.filter((x) => x.id !== c.id) })}><X aria-hidden="true" /></button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+      </div>
+    </>
+  )
+}

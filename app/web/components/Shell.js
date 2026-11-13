@@ -26,6 +26,8 @@ import { bigTextPath, isElderly, isElderlyPath, readElderlyParam, setElderly, wi
 import { clearChat } from '../lib/intent.js'
 import { restoreDay } from '../lib/viewDay.js'
 import { pathGate } from '../lib/nav.js'
+import { CV_ROLE, LD_ROLE } from '../lib/roles.js'
+import { useSoCounts } from '../lib/useSoCounts.js'
 import PublicShell from './shell/PublicShell.js'
 import SoShell from './shell/SoShell.js'
 import Gate from './shell/Gate.js'
@@ -51,6 +53,13 @@ export default function Shell({ group, children }) {
   const router = useRouter()
   const [state, setState] = useState('starting')
   const [elderly, setElderlyOn] = useState(false)
+  const me = kc.tokenParsed
+  const roles = me?.realm_access?.roles ?? []
+  // The numbers on the rail items; read before the early returns below because a hook cannot come after them.
+  const counts = useSoCounts({
+    staff: group === 'so' && state === 'ready' && kc.authenticated && (roles.includes(CV_ROLE) || roles.includes(LD_ROLE)),
+    leader: roles.includes(LD_ROLE),
+  }, path)
 
   useEffect(() => {
     // The flag is read before the sign-in starts: Shell draws nothing until then, so the page never shows the normal layout first.
@@ -75,14 +84,12 @@ export default function Shell({ group, children }) {
   if (state === 'starting') return null
   if (state === 'failed') return <p className="error" role="alert">Không kết nối được dịch vụ đăng nhập. Hãy tải lại trang sau ít phút.</p>
 
-  const me = kc.tokenParsed
-  const roles = me?.realm_access?.roles ?? []
   const roleLabel = roles.filter((r) => ROLE_LABEL[r]).map((r) => ROLE_LABEL[r]).join(', ') || 'chưa gán vai trò'
 
   if (group === 'so') {
     const gate = pathGate(path, roles, kc.authenticated)
     const account = kc.authenticated ? { name: me.name, roleLabel, onLogout: logout } : null
-    return <SoShell path={path} roles={roles} account={account}>{gate ? <Gate gate={gate} path={path} /> : children}</SoShell>
+    return <SoShell path={path} roles={roles} counts={counts} account={account}>{gate ? <Gate gate={gate} path={path} /> : children}</SoShell>
   }
 
   const bigLayout = elderly && isElderlyPath(path)
