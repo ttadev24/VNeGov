@@ -24,7 +24,7 @@ import { uri } from './ld.js'
 import { instance } from './instance.js'
 import { sourceIdOf } from './rag.js'
 
-export const REFERRAL = 'Tôi chưa có căn cứ để trả lời, đã chuyển câu hỏi cho cán bộ.'
+export const NO_BASIS = 'Tôi chưa có căn cứ để trả lời câu này. Bạn có thể gửi câu hỏi cho cán bộ Sở để được trả lời.'
 const MAX_ANSWER = 2000
 const LAW_KINDS = [[/\/NĐ-CP$/, 'Nghị định'], [/\/TT-/, 'Thông tư'], [/\/NQ-/, 'Nghị quyết']]
 
@@ -192,21 +192,21 @@ function withoutPlaces(question, matches, ward) {
 }
 
 /**
- * ask({ question, history?, wardCode? }, { index, laws, retrieve, chat, refer }) -> AskResult.
- * retrieve(query) -> chunks; chat(messages, tools) -> message; refer(question) stores a referral for officers.
+ * ask({ question, history?, wardCode? }, { index, laws, retrieve, chat }) -> AskResult.
+ * retrieve(query) -> chunks; chat(messages, tools) -> message.
  */
 export async function ask({ question, history = [], wardCode }, deps) {
-  const { index, laws, retrieve, chat, refer } = deps
+  const { index, laws, retrieve, chat } = deps
   const matches = findAreas(question, index)
   if (matches.length && matches.every((m) => m.kind === 'outside')) return outsideReply(matches)
   const { ward, fact, reply } = resolveWard(matches, wardCode, index)
   if (reply) return reply
 
-  const referred = async () => { await refer(question); return { kind: 'referred', text: REFERRAL } }
+  const noBasis = () => ({ kind: 'no-basis', text: NO_BASIS })
   // The LLM gets the question without its place too: the ward is in the system prompt, and an old name confuses it.
   const asked = withoutPlaces(question, matches, ward)
   const retrieved = await retrieve(asked)
-  if (!retrieved.length) return referred()
+  if (!retrieved.length) return noBasis()
   const serviceCodes = [...new Set(retrieved.filter((c) => c.source_kind === 'service').map((c) => sourceIdOf(c.source_id)))]
   const messages = [
     { role: 'system', content: systemPrompt(retrieved, ward) },
@@ -219,15 +219,15 @@ export async function ask({ question, history = [], wardCode }, deps) {
     result = toolArgs(await chat(messages, [ANSWER_TOOL(retrieved.map(citationId), serviceCodes)]), 'answer')
   } catch (e) {
     if (e instanceof HttpError) throw e // queue full: the citizen should retry, nobody needs to answer
-    return referred()
+    return noBasis()
   }
   const text = typeof result.text === 'string' ? result.text.trim() : ''
   const cited = Array.isArray(result.citations) ? result.citations.map((c) => byNumber(c, retrieved)) : result.citations
-  if (!text || text.length > MAX_ANSWER || !validateCitations({ citations: cited }, retrieved)) return referred()
+  if (!text || text.length > MAX_ANSWER || !validateCitations({ citations: cited }, retrieved)) return noBasis()
 
   const byId = new Map(retrieved.map((c) => [citationId(c), c]))
   const ids = [...new Set(cited)]
-  if (!grounded(text, ids.map((id) => byId.get(id)))) return referred()
+  if (!grounded(text, ids.map((id) => byId.get(id)))) return noBasis()
   // The procedure is decided by what was cited, not by the model's word.
   const citedServices = ids.filter((id) => byId.get(id).source_kind === 'service').map((id) => sourceIdOf(byId.get(id).source_id))
   const serviceCode = citedServices.includes(result.serviceCode) ? result.serviceCode : citedServices[0]

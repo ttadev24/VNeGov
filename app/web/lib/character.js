@@ -75,7 +75,7 @@ export function speakingMouth({ state, contextState, loudness, prev }) {
 /** The mood the latest reply leaves on the face: pleased by an answer, sorry when it handed over or failed, curious when it asks back. */
 export function moodOf(message) {
   if (message?.role !== 'bot') return null
-  if (message.error || message.result?.kind === 'referred') return 'sorry'
+  if (message.error || message.result?.kind === 'no-basis') return 'sorry'
   if (message.result?.kind === 'answer') return 'happy'
   if (message.result?.kind === 'choose-ward' || message.result?.kind === 'ask-district') return 'curious'
   return null

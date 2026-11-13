@@ -17,8 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { gw, bffToken } from './platform.js'
-
 const REFRESH_EVERY = 15
 
 // Same chain as startWorker: the next tick is armed only after this one ends, so two never overlap.
@@ -48,56 +46,4 @@ export function startPackageTicker(store, sources, log, { intervalMs = 60000 } =
       clearTimeout(timer)
     },
   }
-}
-
-// Every 5 minutes; like the package ticker, the next run is armed only after this one ends.
-export function startGuestSweeper(sweep, log, { intervalMs = 300000, label = 'guest sweep failed' } = {}) {
-  let timer = null
-  let stopped = false
-  const tick = async () => {
-    try {
-      await sweep()
-    } catch (e) {
-      log.error({ err: e, detail: e.detail }, label)
-    }
-    if (!stopped) timer = setTimeout(tick, intervalMs)
-  }
-  tick()
-  return {
-    stop() {
-      stopped = true
-      clearTimeout(timer)
-    },
-  }
-}
-
-export function startWorker(topic, handler, log) {
-  const workerId = `bff-${process.pid}`
-  const tick = async () => {
-    try {
-      const svc = await bffToken()
-      const jobs = await gw(svc, '/workflow-jobs/acquire/jobs', {
-        method: 'POST',
-        body: { topic, lockDuration: 'PT5M', numberOfTasks: 1, workerId },
-      })
-      for (const job of jobs) {
-        let variables
-        try {
-          const list = await gw(svc, `/workflow/runtime/process-instances/${encodeURIComponent(job.processInstanceId)}/variables`)
-          variables = await handler(job, Object.fromEntries(list.map((v) => [v.name, v.value])))
-        } catch (e) {
-          log.error({ err: e, detail: e.detail, job: job.id, topic }, 'worker failed')
-          variables = [{ name: 'workerError', type: 'string', value: String(e.message).slice(0, 500) }]
-        }
-        await gw(await bffToken(), `/workflow-jobs/acquire/jobs/${job.id}/complete`, {
-          method: 'POST',
-          body: { workerId, variables },
-        })
-      }
-    } catch (e) {
-      log.error({ err: e, detail: e.detail, topic }, 'worker loop')
-    }
-    setTimeout(tick, 3000)
-  }
-  tick()
 }

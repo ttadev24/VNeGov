@@ -19,7 +19,7 @@
 // ============================================================================
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowSquareOut, Books, ChatCircleText, Code, FilePlus, FolderOpen, Graph, Package, PenNib, Scales, ShieldCheck, Tray, UserCircle, Warning } from '@phosphor-icons/react'
+import { ArrowSquareOut, Books, ChatCircleText, Code, FilePlus, Graph, Package, PenNib, Scales, ShieldCheck, UserCircle, Warning } from '@phosphor-icons/react'
 import Seal from '../ui/Seal.js'
 import { api, kc, publicApi } from '../../lib/api.js'
 import { appFigures, lawNote, workshopList } from '../../lib/portal.js'
@@ -78,18 +78,12 @@ export default function Apps({ services, packages, day }) {
       <h2 id="h-doors" className="section-title">Mỗi vai một cửa</h2>
       <div className="door-grid">
         <Door id="h-door-citizen" icon={UserCircle} title="Người dân" className="door-citizen"
-          action={<Link className="btn btn-primary" href="/thu-tuc">Nộp hồ sơ</Link>}>
+          action={<Link className="btn btn-primary" href="/hoi-dap">Đặt câu hỏi</Link>}>
           <ul className="door-links">
             <Entry href="/hoi-dap" icon={ChatCircleText} name="Hỏi đáp thủ tục" sub="Hỏi bằng lời thường, câu trả lời dẫn tới điều luật." />
-            <Entry href="/thu-tuc" icon={FilePlus} name="Thủ tục" sub="Giấy tờ, lệ phí, thời hạn và nộp hồ sơ." n={fig.procedures} unit="thủ tục" />
-            <Entry href="/ho-so" icon={FolderOpen} name="Hồ sơ của tôi" sub="Theo dõi hồ sơ đã nộp. Dùng thử được với tài khoản khách." />
+            <Entry href="/thu-tuc" icon={FilePlus} name="Thủ tục" sub="Giấy tờ, lệ phí và thời hạn của từng thủ tục." n={fig.procedures} unit="thủ tục" />
             <Entry href="/v" icon={ShieldCheck} name="Kiểm giấy ký số" sub="Kiểm chữ ký trên giấy do xã, phường cấp." />
           </ul>
-        </Door>
-
-        <Door id="h-door-ward" icon={Tray} title="Cán bộ xã, phường"
-          action={<Link className="btn" href="/can-bo">Mở hàng đợi</Link>}>
-          <p className="door-text">Xử lý hồ sơ của xã, phường theo hạn: một cửa tiếp nhận, công chức thẩm định, lãnh đạo ký.</p>
         </Door>
 
         <Door id="h-door-so" icon={PenNib} title="Sở và Bộ"

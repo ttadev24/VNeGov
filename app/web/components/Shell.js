@@ -22,7 +22,6 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { kc, login } from '../lib/api.js'
-import SupportBar from './SupportBar.js'
 import AsOfControl from './AsOfControl.js'
 import { ElderlyContext } from './ElderlyContext.js'
 import { ELDERLY_PATHS, bigTextPath, isElderly, isElderlyPath, readElderlyParam, setElderly, withoutElderlyParam } from '../lib/elderly.js'
@@ -33,34 +32,17 @@ import { SignOut } from '@phosphor-icons/react'
 import TopBar from './shell/TopBar.js'
 import InstanceTag from './shell/InstanceTag.js'
 import BottomBar from './shell/BottomBar.js'
-import { isGuest, loadGuest, saveGuest, clearGuest, hoursLeft, initOptions, onRefreshError, takeEndedNotice } from '../lib/guest.js'
 
 const ROLE_LABEL = { citizen: 'Người dân', 'mot-cua': 'Một cửa', 'cong-chuc': 'Công chức', 'lanh-dao': 'Lãnh đạo', designer: 'Quản trị quy trình – Sở', 'designer-bo': 'Quản trị quy trình – Bộ' }
-// The older-user layout offers the three citizen tasks as large buttons.
-const BIG_NAV = [{ path: '/hoi-dap', label: 'Hỏi đáp' }, { path: '/thu-tuc', label: 'Tạo hồ sơ' }, { path: '/ho-so', label: 'Hồ sơ của tôi' }]
+// The older-user layout offers the citizen tasks as large buttons.
+const BIG_NAV = [{ path: '/hoi-dap', label: 'Hỏi đáp' }, { path: '/thu-tuc', label: 'Thủ tục' }]
 
 // check-sso: visitors can ask questions without logging in; a session that already exists is picked up silently.
-// A guest starts from the tokens kept on this device; a guest the server has swept is forgotten and the page reloads signed out.
 let started = null
 function startAuth() {
   if (started) return started
-  const guest = loadGuest()
-  kc.onAuthRefreshSuccess = () => { if (loadGuest()) saveGuest({ ...loadGuest(), token: kc.token, refreshToken: kc.refreshToken, idToken: kc.idToken }) }
-  // keycloak-js clears the refresh token only when Keycloak refuses it (HTTP 400): that, not a network error, means the guest is gone.
-  const refused = () => !kc.refreshToken
-  kc.onAuthRefreshError = () => onRefreshError({ refused: refused() })
-  started = kc.init(initOptions(guest)).catch((e) => {
-    if (!guest || !refused()) throw e // signed-out page with "Không kết nối được dịch vụ đăng nhập"; the session stays for a reload
-    onRefreshError({ refused: true })
-    return new Promise(() => {}) // the page is reloading
-  })
+  started = kc.init({ pkceMethod: 'S256', checkLoginIframe: false, onLoad: 'check-sso', silentCheckSsoRedirectUri: `${location.origin}/silent-check-sso.html` })
   return started
-}
-
-function endGuest() {
-  clearGuest()
-  clearChat()
-  location.assign('/')
 }
 
 function logout() {
@@ -72,7 +54,6 @@ export default function Shell({ children }) {
   const path = usePathname()
   const router = useRouter()
   const [state, setState] = useState('starting')
-  const [ended, setEnded] = useState(false)
   const [elderly, setElderlyOn] = useState(false)
 
   useEffect(() => {
@@ -84,7 +65,6 @@ export default function Shell({ children }) {
       setElderlyOn(asked) // held in memory too: with blocked storage it lasts for this visit
       history.replaceState(history.state, '', withoutElderlyParam(location.href)) // keep the state: Next.js reloads the page when it pops an entry without its own
     }
-    setEnded(takeEndedNotice())
     // Before the sign-in: the pages draw only after it, and their first calls must already carry the day kept for this tab.
     restoreDay()
     startAuth().then(() => setState('ready'), () => setState('failed'))
@@ -107,12 +87,7 @@ export default function Shell({ children }) {
   const bigLayout = elderly && citizenPage
   const switchTo = (on) => { setElderly(on); setElderlyOn(on) }
 
-  const account = kc.authenticated && isGuest(me.preferred_username) ? (
-    <>
-      <span className="top-who">Khách, còn {hoursLeft(loadGuest()?.expiresAt ?? new Date().toISOString())} giờ</span>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={endGuest}>Kết thúc phiên khách</button>
-    </>
-  ) : kc.authenticated ? (
+  const account = kc.authenticated ? (
     <>
       <span className="top-who">{me.name} <small>{roles.filter((r) => ROLE_LABEL[r]).map((r) => ROLE_LABEL[r]).join(', ') || 'chưa gán vai trò'}</small></span>
       <button type="button" className="btn btn-ghost btn-sm" onClick={logout}><SignOut aria-hidden="true" />Đăng xuất</button>
@@ -137,7 +112,6 @@ export default function Shell({ children }) {
       )}
 
       <main className="shell-content">
-        {ended && <p className="status" role="status">Phiên khách đã hết</p>}
         {gate ? (
           <section className="gate" aria-labelledby="h-gate">
             <h2 id="h-gate">{gate.kind === 'login' ? 'Cần đăng nhập' : 'Chưa có quyền mở trang này'}</h2>
@@ -155,7 +129,6 @@ export default function Shell({ children }) {
           </section>
         ) : <ElderlyContext.Provider value={bigLayout}>{children}</ElderlyContext.Provider>}
       </main>
-      {!gate && citizenPage && <SupportBar />}
       {!bigLayout && citizenPage && <BottomBar path={path} />}
       </div>
     </div>

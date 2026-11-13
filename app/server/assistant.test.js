@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ask, validateCitations, REFERRAL } from './assistant.js'
+import { ask, validateCitations, NO_BASIS } from './assistant.js'
 import { buildAreaIndex, findAreas } from './areas.js'
 import { HttpError } from './forms.js'
 import { outsideRows } from './routes/public.js'
@@ -54,14 +54,13 @@ const chunks = [
 const toolCall = (args) => ({ tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify(args) } }] })
 
 function deps({ reply = toolCall({ text: 'Cần tờ khai và giấy chứng sinh [1].', citations: ['article:luat-ho-tich-2014/dieu-16'] }), chat } = {}) {
-  const calls = { retrieve: [], chat: [], refer: [] }
+  const calls = { retrieve: [], chat: [] }
   return {
     calls,
     index,
     laws,
     retrieve: async (q) => { calls.retrieve.push(q); return chunks },
     chat: chat ?? (async (messages, tools) => { calls.chat.push({ messages, tools }); return reply }),
-    refer: async (q) => { calls.refer.push(q) },
   }
 }
 
@@ -140,10 +139,10 @@ test('only the citizen\'s own turns of the history reach the LLM; client-supplie
   assert.ok(!JSON.stringify(d.calls.chat[0].messages).includes('5.000.000'))
 })
 
-test('number not in cited chunks becomes referral', async () => {
+test('number not in cited chunks becomes no-basis', async () => {
   const say = (text, citations) => ask({ question: 'lệ phí khai sinh?' }, deps({ reply: toolCall({ text, citations }) }))
-  assert.equal((await say('Lệ phí là 5.000.000 đồng [1].', ['service:1.001193'])).kind, 'referred')
-  assert.equal((await say('Lệ phí quá hạn 8.000 đồng.', ['article:luat-ho-tich-2014/dieu-16'])).kind, 'referred', 'only cited chunks count')
+  assert.equal((await say('Lệ phí là 5.000.000 đồng [1].', ['service:1.001193'])).kind, 'no-basis')
+  assert.equal((await say('Lệ phí quá hạn 8.000 đồng.', ['article:luat-ho-tich-2014/dieu-16'])).kind, 'no-basis', 'only cited chunks count')
   const ok = await say('Quá hạn thì lệ phí 8000 đồng, giải quyết trong 3 ngày làm việc [2].', ['service:1.001193'])
   assert.equal(ok.kind, 'answer', 'dots and leading zeros are normalised')
   assert.equal((await say('Theo Điều 16, cần tờ khai.', ['article:luat-ho-tich-2014/dieu-16'])).kind, 'answer')
@@ -157,28 +156,26 @@ test('serviceCode comes from the first cited service, never from an uncited one'
 })
 
 for (const [name, reply] of [
-  ['invented citation becomes referral', toolCall({ text: 'Lệ phí 1 triệu [1].', citations: ['article:x/dieu-99'] })],
-  ['answer without citations becomes referral', toolCall({ text: 'Lệ phí 1 triệu.', citations: [] })],
-  ['plain text instead of the tool becomes referral', { content: 'Lệ phí 1 triệu.' }],
+  ['invented citation becomes no-basis', toolCall({ text: 'Lệ phí 1 triệu [1].', citations: ['article:x/dieu-99'] })],
+  ['answer without citations becomes no-basis', toolCall({ text: 'Lệ phí 1 triệu.', citations: [] })],
+  ['plain text instead of the tool becomes no-basis', { content: 'Lệ phí 1 triệu.' }],
 ]) {
   test(name, async () => {
     const d = deps({ reply })
     const r = await ask({ question: 'lệ phí khai sinh bao nhiêu?' }, d)
-    assert.deepEqual(r, { kind: 'referred', text: 'Tôi chưa có căn cứ để trả lời, đã chuyển câu hỏi cho cán bộ.' })
-    assert.deepEqual(d.calls.refer, ['lệ phí khai sinh bao nhiêu?'])
+    assert.deepEqual(r, { kind: 'no-basis', text: NO_BASIS })
+    assert.equal(r.text, 'Tôi chưa có căn cứ để trả lời câu này. Bạn có thể gửi câu hỏi cho cán bộ Sở để được trả lời.')
   })
 }
 
-test('LLM down becomes referral', async () => {
+test('LLM down becomes no-basis', async () => {
   const d = deps({ chat: async () => { throw new Error('LLM HTTP 500') } })
-  assert.equal((await ask({ question: 'khai sinh cần gì?' }, d)).text, REFERRAL)
-  assert.equal(d.calls.refer.length, 1)
+  assert.deepEqual(await ask({ question: 'khai sinh cần gì?' }, d), { kind: 'no-basis', text: NO_BASIS })
 })
 
-test('a full LLM queue is a 503, not a referral', async () => {
+test('a full LLM queue is a 503, not a no-basis answer', async () => {
   const d = deps({ chat: async () => { throw new HttpError(503, 'Hệ thống đang bận, vui lòng thử lại sau ít phút') } })
   await assert.rejects(ask({ question: 'khai sinh cần gì?' }, d), (e) => e.status === 503)
-  assert.equal(d.calls.refer.length, 0)
 })
 
 test('outside HCMC is flagged, not routed', async () => {
@@ -201,17 +198,15 @@ test('validateCitations needs at least one citation, all from the retrieved set'
   assert.equal(validateCitations({}, chunks), false)
 })
 
-test('POST /public/ask validates input, writes referrals with the service token and is rate limited', async () => {
+test('POST /public/ask validates input, answers no-basis and is rate limited', async () => {
   const { buildApp } = await import('./index.js')
-  const writes = []
   const app = await buildApp({
     logger: false,
     bffToken: async () => 'service',
-    gw: async (token, path, opts) => {
+    gw: async (_token, path) => {
       if (path.startsWith('/data/areas')) return [{ code: '26740', name: 'Phường Sài Gòn' }]
       if (path.startsWith('/data/legacy_areas')) return []
       if (path.startsWith('/data/laws')) return [{ slug: 'luat-ho-tich-2014', number: '60/2014/QH13', title: 'Luật Hộ tịch' }]
-      if (path === '/data/referred_questions') { writes.push({ token, ...opts }); return [{}] }
       throw new Error(`unexpected ${path}`)
     },
     retrieve: async () => chunks,
@@ -225,10 +220,9 @@ test('POST /public/ask validates input, writes referrals with the service token 
   assert.equal((await post({ question: 'x'.repeat(400), history: Array(6).fill({ role: 'user', content: 'y'.repeat(300) }) })).statusCode, 413)
   const r = await post({ question: 'khai sinh cần gì?' })
   const { speech, asOf, ...answer } = r.json()
-  assert.deepEqual(answer, { kind: 'referred', text: REFERRAL })
+  assert.deepEqual(answer, { kind: 'no-basis', text: NO_BASIS })
   assert.match(asOf, /^\d{4}-\d{2}-\d{2}$/, 'the answer says which day it was read for')
   assert.equal(speech.length, 1)
-  assert.deepEqual(writes, [{ token: 'service', method: 'POST', body: { question: 'khai sinh cần gì?' } }])
   assert.equal((await post({})).statusCode, 400, '9th call')
   assert.equal((await post({})).statusCode, 400, '10th call')
   assert.equal((await post({ question: 'a' })).statusCode, 429, '11th call in a minute')
@@ -250,7 +244,6 @@ test('POST /public/ask retrieves with the laws and the day of each question, so 
         const row = { slug: 'luat-moi', number: '03/2026/QH16', title: 'Luật Hộ tịch', effective_from: '2027-03-01', effective_to: '2030-12-31' }
         return [path.includes('effective_to') ? row : { ...row, effective_to: undefined }]
       }
-      if (path === '/data/referred_questions') return [{}]
       throw new Error(`unexpected ${path}`)
     },
     retrieve: async (_svc, _query, _k, _gw, laws, today) => { seen.push([laws.get('luat-moi')?.effective_from, today, laws.get('luat-moi')?.effective_to]); return [] },
@@ -279,7 +272,6 @@ test('POST /public/ask reloads the law list when a chunk names a law it does not
       if (path.startsWith('/data/areas')) return [{ code: '26740', name: 'Phường Sài Gòn' }]
       if (path.startsWith('/data/legacy_areas')) return []
       if (path.startsWith('/data/laws')) { lawLoads++; return store }
-      if (path === '/data/referred_questions') return [{}]
       throw new Error(`unexpected ${path}`)
     },
     retrieve: async (_svc, _q, _k, _gw, laws, today, onUnknown) => {
@@ -330,7 +322,6 @@ test('POST /public/ask reads the laws as of the asked day: the old law before 20
         ]
       }
       if (path === '/data/rpc/match_chunks') { matched++; return stored }
-      if (path === '/data/referred_questions') return [{}]
       throw new Error(`unexpected ${path}`)
     },
     chat: async (messages) => { prompts.push(messages.find((m) => m.role === 'system').content); return { content: '' } },
@@ -392,7 +383,6 @@ async function versionApp(t, { stored, store }) {
       if (path.startsWith('/data/legacy_areas')) return []
       if (path.startsWith('/data/laws')) return [{ slug: 'luat-ho-tich-2014', number: '60/2014/QH13', title: 'Luật Hộ tịch', effective_from: '2015-01-01' }]
       if (path === '/data/rpc/match_chunks') return stored
-      if (path === '/data/referred_questions') return [{}]
       throw new Error(`unexpected ${path}`)
     },
     store,
@@ -471,7 +461,7 @@ test('a citation by block number counts as that block id', async () => {
   const r = await ask({ question: 'khai sinh' }, deps({ reply: toolCall({ text: 'Cần tờ khai.', citations: ['1', '[2]'] }) }))
   assert.deepEqual(r.citations.map((c) => c.id), ['article:luat-ho-tich-2014/dieu-16', 'service:1.001193'])
   const bad = await ask({ question: 'khai sinh' }, deps({ reply: toolCall({ text: 'Cần tờ khai.', citations: ['9'] }) }))
-  assert.equal(bad.kind, 'referred')
+  assert.equal(bad.kind, 'no-basis')
 })
 
 test('the server, not the LLM, states which ward a place belongs to', async () => {
@@ -490,15 +480,15 @@ test('the server, not the LLM, states which ward a place belongs to', async () =
 test('a number with a unit must appear with that unit in a cited chunk', async () => {
   const say = (text) => ask({ question: 'lệ phí?' }, deps({ reply: toolCall({ text, citations: ['article:luat-ho-tich-2014/dieu-16', 'service:1.001193'] }) }))
   for (const t of ['Lệ phí 16 triệu đồng.', 'Lệ phí 16tr.', 'Lệ phí 8.000 nghìn.', 'Giải quyết trong 16 ngày.']) {
-    assert.equal((await say(t)).kind, 'referred', t)
+    assert.equal((await say(t)).kind, 'no-basis', t)
   }
   for (const t of ['Lệ phí 8.000đ, giải quyết 3 ngày.', 'Lệ phí 8000 đồng.', 'Theo Điều 16.']) assert.equal((await say(t)).kind, 'answer', t)
 })
 
-test('spelled-out amounts and durations become referral', async () => {
+test('spelled-out amounts and durations become no-basis', async () => {
   const say = (text) => ask({ question: 'lệ phí?' }, deps({ reply: toolCall({ text, citations: ['service:1.001193'] }) }))
   for (const t of ['Lệ phí năm triệu đồng.', 'Giải quyết trong ba ngày.', 'Trong mười lăm ngày.', 'Hai mươi nghìn đồng.', 'Phạt năm tỷ.']) {
-    assert.equal((await say(t)).kind, 'referred', t)
+    assert.equal((await say(t)).kind, 'no-basis', t)
   }
   assert.equal((await say('Cần hai bản sao và tờ khai.')).kind, 'answer', 'a count without a unit is fine')
 })
@@ -510,21 +500,21 @@ test('citation markers are not numbers', async () => {
 
 test('only one- or two-digit brackets are citation markers, so a bracketed amount is still checked', async () => {
   const say = (text) => ask({ question: 'lệ phí?' }, deps({ reply: toolCall({ text, citations: ['service:1.001193'] }) }))
-  assert.equal((await say('Lệ phí [5000000] đồng.')).kind, 'referred')
+  assert.equal((await say('Lệ phí [5000000] đồng.')).kind, 'no-basis')
   assert.equal((await say('Lệ phí 8.000 đồng [12].')).kind, 'answer')
 })
 
 test('VNĐ and VND are đồng when grounding numbers', async () => {
   const say = (text) => ask({ question: 'lệ phí?' }, deps({ reply: toolCall({ text, citations: ['article:luat-ho-tich-2014/dieu-16', 'service:1.001193'] }) }))
   for (const t of ['Lệ phí 8.000 VNĐ.', 'Lệ phí 8000vnd.', 'Lệ phí 8.000 VND.']) assert.equal((await say(t)).kind, 'answer', t)
-  assert.equal((await say('Lệ phí 16 VNĐ.')).kind, 'referred', 'the article number 16 does not ground 16 đồng')
+  assert.equal((await say('Lệ phí 16 VNĐ.')).kind, 'no-basis', 'the article number 16 does not ground 16 đồng')
 })
 
 test('a citation with a wrong part suffix counts as the retrieved part of that source', async () => {
   const say = (citations) => ask({ question: 'khai sinh' }, deps({ reply: toolCall({ text: 'Cần tờ khai.', citations }) }))
   assert.deepEqual((await say(['article:luat-ho-tich-2014/dieu-16#p1'])).citations.map((c) => c.id), ['article:luat-ho-tich-2014/dieu-16'])
   assert.deepEqual((await say(['article:nq-18-2026-hdnd-hcm/phu-luc'])).citations.map((c) => c.id), ['article:nq-18-2026-hdnd-hcm/phu-luc#p2'])
-  assert.equal((await say(['article:luat-ho-tich-2014/dieu-99'])).kind, 'referred')
+  assert.equal((await say(['article:luat-ho-tich-2014/dieu-99'])).kind, 'no-basis')
 })
 
 test('a ward whose province is the instance is not outside, and env changes apply per call', (t) => {

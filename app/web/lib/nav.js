@@ -19,10 +19,8 @@
 // ============================================================================
 import { BO_ROLE, SO_ROLE } from './roles.js'
 
-const WARD_ROLES = ['mot-cua', 'cong-chuc', 'lanh-dao']
 const DESIGNER_ROLES = [SO_ROLE, BO_ROLE]
 // Who a role-gated page is for, in the words its sign-in prompt uses.
-const WARD_WHO = 'cán bộ xã, phường'
 const DESIGNER_WHO = 'Sở hoặc Bộ'
 
 // The sidebar of DESIGN.md section 5. `icon` is an export name of @phosphor-icons/react; `role` lists who may see the item.
@@ -31,10 +29,6 @@ export const NAV_GROUPS = [
     { path: '/', label: 'Tổng quan', icon: 'SquaresFour' },
     { path: '/hoi-dap', label: 'Hỏi đáp', icon: 'ChatCircleText' },
     { path: '/thu-tuc', label: 'Thủ tục', icon: 'FilePlus' },
-    { path: '/ho-so', label: 'Hồ sơ của tôi', icon: 'FolderOpen' },
-  ] },
-  { label: 'Xã, phường', items: [
-    { path: '/can-bo', label: 'Hàng đợi hồ sơ', icon: 'Tray', role: WARD_ROLES, who: WARD_WHO },
   ] },
   { label: 'Sở và Bộ', items: [
     { path: '/thiet-ke', label: 'Xưởng thủ tục', icon: 'PenNib', role: DESIGNER_ROLES, who: DESIGNER_WHO },

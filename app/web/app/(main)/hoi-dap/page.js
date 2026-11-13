@@ -20,10 +20,8 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { kc, publicApi, login } from '../../../lib/api.js'
-import { saveIntent, readChat, saveChat } from '../../../lib/intent.js'
-import { setSupportContext } from '../../../lib/support.js'
+import { kc, publicApi } from '../../../lib/api.js'
+import { readChat, saveChat } from '../../../lib/intent.js'
 import { useElderlyMode } from '../../../components/ElderlyContext.js'
 import AskFlow from '../../../components/elderly/AskFlow.js'
 import { askHistory, citationHref } from '../../../lib/helpers.js'
@@ -42,12 +40,10 @@ const EXAMPLES = ['Đăng ký khai sinh ở phường Bến Nghé cần giấy t
 const EXAMPLE_TILES = [{ domain: 'khai-sinh', icon: '👶', title: 'Khai sinh' }, { domain: 'hon-nhan', icon: '💍', title: 'Hôn nhân' }]
 const SHORTCUTS = [
   { href: '/do-thi', domain: 'phuong', icon: '🏠', title: 'Phường tôi', text: 'Tra phường mới sau sáp nhập' },
-  { href: '/ho-so', domain: 'ho-so', icon: '📂', title: 'Hồ sơ', text: 'Theo dõi hồ sơ đã nộp' },
   { href: '/thu-tuc', domain: 'khac', icon: '📋', title: 'Thủ tục', text: 'Giấy tờ, lệ phí, thời hạn' },
 ]
 
 export default function AskPage() {
-  const router = useRouter()
   const elderly = useElderlyMode()
   const viewing = useViewDay() // the day viewed (null: today); an answer given for another day says so
   const [messages, setMessages] = useState(readChat) // { id, role: 'user', text } | { id, role: 'bot', question, history, result?, error? }
@@ -91,12 +87,6 @@ export default function AskPage() {
     if (scrollTo.current === null) return
     document.getElementById(`m-${scrollTo.current}`)?.scrollIntoView({ block: 'nearest' })
     scrollTo.current = null
-  }, [messages])
-
-  // The support dialog quotes what the person asked and the ward the assistant settled on.
-  useEffect(() => {
-    const ward = [...messages].reverse().find((m) => m.result?.ward?.code)?.result.ward.code
-    setSupportContext({ conversation: messages.filter((m) => m.role === 'user').map((m) => m.text).join('\n'), ...(ward && { wardCode: ward }) })
   }, [messages])
 
   // Vietnamese is addressed by the last word of the given name ("Văn An" -> "An").
@@ -175,12 +165,6 @@ export default function AskPage() {
   }
   const chooseDistrict = (m, district) => ask(`${m.question} ${district}`, m.history, m.askedByVoice)
 
-  function startFiling(m) {
-    saveIntent({ serviceCode: m.result.serviceCode, wardCode: m.result.ward?.code ?? null, conversation: userQuestions().join('\n').slice(-2000) })
-    if (kc.authenticated) router.push('/thu-tuc')
-    else login('/thu-tuc')
-  }
-
   const isLatest = (m) => m.id === messages.at(-1)?.id && !busy
 
   // The text of a reply, with the controls to hear it when the server can read it aloud.
@@ -253,11 +237,10 @@ export default function AskPage() {
               ))}
             </ul>
           )}
-          {r.serviceCode && <button type="button" className="primary" onClick={() => startFiling(m)}>Tạo hồ sơ</button>}
         </>
       )
     }
-    return r.kind === 'referred' ? body(m, 'answer') : null
+    return r.kind === 'no-basis' ? body(m, 'answer') : null
   }
 
   // What the typing box does when the text changes, and when the microphone fills it in: shared by both layouts.
@@ -269,7 +252,7 @@ export default function AskPage() {
   if (elderly) {
     return (
       <AskFlow a={{ messages, busy, input, setInput, onInput, inputRef, maxQuestion: MAX_QUESTION, micNote, setMicNote, setMicPhase, onMicText, onMicTap, body,
-        ask: (text) => ask(text), chooseWard, chooseDistrict, startFiling }} />
+        ask: (text) => ask(text), chooseWard, chooseDistrict }} />
     )
   }
 

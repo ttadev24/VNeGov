@@ -35,8 +35,6 @@ user=$(curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=vnegov-web -d u
   --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
 svc=$(curl -sf "$TOKEN_URL" -d grant_type=client_credentials -d client_id=vnegov-bff \
   --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
-token_of() { curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=vnegov-web -d "username=$1" \
-  --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token; }
 check "identity: user gets a token" true "$([ -n "$user" ] && [ "$user" != null ] && echo true)"
 check "identity: platform service gets a token" true "$([ -n "$svc" ] && [ "$svc" != null ] && echo true)"
 
@@ -57,7 +55,6 @@ check "gateway: user token with forged azp cannot call /workflow" 401 "$(code -H
 check "data: auto API (OpenAPI) via gateway" 200 "$(code -H "Authorization: Bearer $user" "$GW/data/")"
 check "data: platform service token is accepted by PostgREST (role app_service)" 200 \
   "$(code -H "Authorization: Bearer $svc" "$GW/data/")"
-check "identity: one-stop desk staff gets a token" true "$(t=$(token_of motcua.saigon); [ -n "$t" ] && [ "$t" != null ] && echo true)"
 check "workflow: Flowable via gateway (service token)" 200 "$(code -H "Authorization: Bearer $svc" "$GW/workflow/repository/deployments")"
 
 # The MCP plug-in (compose.mcp.yml) is optional. Off, its gateway route cannot resolve the mcp name and answers 503 while the
@@ -81,12 +78,6 @@ app_token=$(printf '{"role_id":"%s","secret_id":"%s"}' "$BAO_APP_ROLE_ID" "$BAO_
 app_bao() { BAO_TOKEN=$app_token docker compose --env-file "$ENV_FILE" exec -T -e BAO_TOKEN -e BAO_ADDR=http://127.0.0.1:8200 openbao bao "$@" 2>&1; }
 check "vault: the app logs in with its AppRole" true "$(app_bao token lookup -format=json | jq '.data.policies | index("vnegov-app") != null')"
 check "vault: the app reads its system secrets from kv/app" "bff_client_secret guest_client_secret s3_access_key s3_secret_key" "$(app_bao read -format=json kv/data/app | jq -r '.data.data | keys | join(" ")')"
-
-# Tier 1 alone (CI) runs no app; with Tier 2 the guest sessions answer.
-if docker compose --env-file "$ENV_FILE" ps --status running --services | grep -qx app; then
-  APP=http://localhost:${APP_PORT:-8000}
-  check "guests: guest sessions are on" true "$(curl -s "$APP/public/guest" | jq .available)"
-fi
 
 # S3 needs the app's signed identity, which reaches the attachments bucket only (docker-compose.yml, storage).
 S3="http://localhost:${S3_PORT:-8333}"

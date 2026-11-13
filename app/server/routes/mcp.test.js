@@ -21,7 +21,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../index.js'
 import { HttpError } from '../forms.js'
-import { REFERRAL } from '../assistant.js'
+import { NO_BASIS } from '../assistant.js'
 import { BO_READ_ONLY } from '../designer.js'
 
 const GOOD = { name: 'Nguyễn An', email: 'an@x.vn', unit: 'Sở A' }
@@ -60,7 +60,7 @@ async function start(t, { roles = ['designer'], admin = fakeAdmin(), events = fa
       return { azp }
     },
     bffToken: async () => 's',
-    gw: async (_t, path) => (path.startsWith('/data/areas') ? [{ code: '26740', name: 'Phường Sài Gòn' }] : path.startsWith('/data/laws') ? [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }] : path.startsWith('/data/referred') ? [{}] : []),
+    gw: async (_t, path) => (path.startsWith('/data/areas') ? [{ code: '26740', name: 'Phường Sài Gòn' }] : path.startsWith('/data/laws') ? [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }] : []),
     retrieve: async () => [],
     mcpAdmin: admin,
     mcpEvents: events,
@@ -237,27 +237,25 @@ test('/internal/mcp/ask answers like /public/ask without speech and goes through
   const res = await post(app, '/internal/mcp/ask', { question: 'Làm giấy khai sinh cần gì?' })
   assert.equal(res.statusCode, 200)
   const body = res.json()
-  assert.equal(body.kind, 'referred')
+  assert.equal(body.kind, 'no-basis')
   assert.ok(body.text && body.asOf)
   assert.ok(!('speech' in body))
   assert.equal(gated, 1)
   assert.equal((await post(app, '/internal/mcp/ask', { question: '' })).statusCode, 400)
 })
 
-test('a referred MCP question is not stored for officers, while the same /public/ask question is', async (t) => {
+test('an MCP question with no basis gets the same no-basis answer as /public/ask, and nothing is stored', async (t) => {
   const paths = []
-  const gw = async (_t, path) => { paths.push(path); return path.startsWith('/data/areas') ? [{ code: '26740', name: 'Phường Sài Gòn' }] : path.startsWith('/data/laws') ? [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }] : path.startsWith('/data/referred') ? [{}] : [] }
+  const gw = async (_t, path) => { paths.push(path); return path.startsWith('/data/areas') ? [{ code: '26740', name: 'Phường Sài Gòn' }] : path.startsWith('/data/laws') ? [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }] : [] }
   const { app } = await start(t, { answerOpts: { gw } })
   const res = await post(app, '/internal/mcp/ask', { question: 'Làm giấy khai sinh cần gì?' })
   assert.equal(res.statusCode, 200)
-  assert.equal(res.json().kind, 'referred')
-  assert.equal(res.json().text, 'Tôi chưa có căn cứ để trả lời câu hỏi này.')
-  assert.ok(!res.json().text.includes('chuyển'))
-  assert.deepEqual(paths.filter((p) => p.startsWith('/data/referred_questions')), [])
+  assert.equal(res.json().kind, 'no-basis')
+  assert.equal(res.json().text, NO_BASIS)
   const citizen = await app.inject({ method: 'POST', url: '/public/ask', payload: { question: 'Làm giấy khai sinh cần gì?' } })
-  assert.equal(citizen.json().kind, 'referred')
-  assert.equal(citizen.json().text, REFERRAL)
-  assert.deepEqual(paths.filter((p) => p.startsWith('/data/referred_questions')), ['/data/referred_questions'])
+  assert.equal(citizen.json().kind, 'no-basis')
+  assert.equal(citizen.json().text, NO_BASIS)
+  assert.deepEqual(paths.filter((p) => p.startsWith('/data/referred_questions')), [])
 })
 
 test('/internal/mcp/ask returns 503 with the busy message when the gate is full, without speech', async (t) => {

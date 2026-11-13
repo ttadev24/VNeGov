@@ -13,9 +13,6 @@
       { "name": "designer-bo", "description": "Quản trị quy trình cấp Bộ: chỉ xem và chạy thử trong Xưởng" }
     ]
   },
-  "groups": [
-    { "name": "khach", "realmRoles": ["citizen"] }
-  ],
   "clients": [
     {
       "clientId": "vnegov-web",
@@ -101,7 +98,7 @@
     },
     {
       "clientId": "vnegov-guest",
-      "description": "Makes and sweeps guest users (CONTEXT.md \"Khách\"): manage-users and view-users of this realm only",
+      "description": "Manages the MCP accounts: manage-users and view-users of this realm only",
       "publicClient": false,
       "secret": "${GUEST_CLIENT_SECRET}",
       "standardFlowEnabled": false,

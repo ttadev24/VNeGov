@@ -67,7 +67,6 @@ echo "e2e-mcp: starting $COMPOSE_PROJECT_NAME (app on $APP_PORT, Keycloak on $KE
 dc up -d --build --wait
 # The app has no healthcheck, so --wait does not cover it.
 for _ in $(seq 60); do curl -sf -o /dev/null "http://localhost:$APP_PORT/public/instance" && break; sleep 2; done
-ENV_FILE=$ENV_FILE ./scripts/upgrade-guest.sh
 ENV_FILE=$ENV_FILE ./scripts/upgrade-mcp.sh
 
 (

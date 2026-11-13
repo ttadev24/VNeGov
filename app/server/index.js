@@ -27,12 +27,7 @@ import { GENERIC_ERROR, HttpError } from './forms.js'
 import * as platform from './platform.js'
 import { createCatalog } from './catalog.js'
 import * as agent from './agent.js'
-import { startPackageTicker, startWorker, startGuestSweeper } from './workers.js'
-import { createGuestAdmin, guestLimits, sweepGuests } from './guests.js'
-import guestRoutes from './routes/guest.js'
-import supportRoutes from './routes/support.js'
-import { supportLimits, sweepSupport } from './support.js'
-import { aiNotesHandler } from './notes.js'
+import { startPackageTicker } from './workers.js'
 import { seed } from './seed.js'
 import { retrieve, syncChunks } from './rag.js'
 import publicRoutes, { createAnswerer } from './routes/public.js'
@@ -43,11 +38,9 @@ import voiceRoutes from './routes/voice.js'
 import { asr } from './voice.js'
 import { tts } from './tts.js'
 import { spokenSentences } from './speech.js'
-import { REFERRAL } from './assistant.js'
+import { NO_BASIS } from './assistant.js'
 import { BUSY_MESSAGE, mcpGate } from './llmQueue.js'
 import { createSigner } from './speechToken.js'
-import requestRoutes from './routes/requests.js'
-import taskRoutes from './routes/tasks.js'
 import idRoutes from './routes/id.js'
 import designerRoutes from './routes/designer.js'
 import packageRoutes from './routes/packages.js'
@@ -78,7 +71,7 @@ export const logRequest = (req) => ({
 
 export async function buildApp(deps = {}) {
   const { verifyUser, verifyClient, bffToken, gw, putFile, getFile } = { ...platform, ...deps }
-  const { draftForm, chat } = { ...agent, ...deps }
+  const { chat } = { ...agent, ...deps }
   // Behind a reverse proxy set TRUST_PROXY to its address range, else every citizen shares the proxy's IP in the rate limits.
   const app = Fastify({ logger: deps.logger ?? { serializers: { req: logRequest } }, trustProxy: process.env.TRUST_PROXY || false, routerOptions: { maxParamLength: 2100 } }) // a speech token is a path segment of up to 2000 characters
   // Tests list every route with its guards; a hook added after buildApp is too late, as awaiting the app loads every plugin.
@@ -118,22 +111,17 @@ export async function buildApp(deps = {}) {
   // Start-up and the package ticker reach these through the app, so they and the routes share one instance.
   app.decorate('packageStore', store)
   app.decorate('packageSources', sources)
-  app.decorate('guestAdmin', deps.guestAdmin ?? null) // set by waitForPlatform when kv/app has the guest client secret
-  app.decorate('mcpAdmin', deps.mcpAdmin ?? null) // the same secret: the vnegov-guest client manages the MCP accounts too
+  app.decorate('mcpAdmin', deps.mcpAdmin ?? null) // the vnegov-guest client manages the MCP accounts
   // Read and checked here, before listen: a data file of /nguon that does not hold together stops the start, it is not retried.
   const status = deps.status ?? createStatus({ probes: defaultProbes({ gw, bffToken, asr: deps.asr ?? asr, tts: deps.tts ?? tts }), sources, off: offFromEnv() })
   const evidence = loadEvidence({ dir: deps.evidenceDir, now: (deps.now ?? (() => new Date()))() })
   const signer = deps.signer ?? createSigner()
   const retrieveChunks = deps.retrieve ?? retrieve
   const answerQuestion = createAnswerer({ gw, bffToken, chat, retrieve: retrieveChunks, signer, store, log: app.log, now: deps.now })
-  const ctx = { evidence, guestLimits: deps.guestLimits ?? guestLimits(), supportLimits: deps.supportLimits ?? supportLimits(), verifyUser, gw, bffToken, putFile, getFile, draftForm, chat, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), sources, store, now: deps.now, latestUpdates: deps.latestUpdates, lawUpdateJobs: deps.lawUpdateJobs, lawUpdateCaps: deps.lawUpdateCaps, nationalSourceUrl: deps.nationalSourceUrl, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
+  const ctx = { evidence, verifyUser, gw, bffToken, putFile, getFile, chat, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), sources, store, now: deps.now, latestUpdates: deps.latestUpdates, lawUpdateJobs: deps.lawUpdateJobs, lawUpdateCaps: deps.lawUpdateCaps, nationalSourceUrl: deps.nationalSourceUrl, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
   app.register(publicRoutes, ctx)
-  app.register(guestRoutes, ctx)
   app.register(mcpRoutes, ctx)
-  app.register(supportRoutes, ctx)
   app.register(voiceRoutes, ctx)
-  app.register(requestRoutes, ctx)
-  app.register(taskRoutes, ctx)
   app.register(idRoutes, ctx)
   app.register(designerRoutes, ctx)
   app.register(packageRoutes, ctx)
@@ -147,7 +135,7 @@ export async function buildApp(deps = {}) {
     const query = req.raw.url.slice(1)
     return new URLSearchParams(query).has('cao-tuoi') ? reply.redirect(`/hoi-dap${query}`, 302) : reply.sendFile('index.html')
   })
-  for (const page of ['hoi-dap', 'thu-tuc', 'ho-so', 'can-bo', 'thiet-ke', 'do-thi', 'kho', 'cap-nhat-luat', 'truy-cap-mcp', 'nguon']) app.get(`/${page}`, (_req, reply) => reply.sendFile(`${page}.html`))
+  for (const page of ['hoi-dap', 'thu-tuc', 'thiet-ke', 'do-thi', 'kho', 'cap-nhat-luat', 'truy-cap-mcp', 'nguon']) app.get(`/${page}`, (_req, reply) => reply.sendFile(`${page}.html`))
   return app
 }
 
@@ -157,7 +145,6 @@ async function waitForPlatform(app) {
       // The system secrets come first: nothing below can call the platform without them.
       const secrets = await loadSecrets(vaultFromEnv())
       platform.setCredentials(secrets)
-      app.guestAdmin = secrets.guestClientSecret ? createGuestAdmin({ secret: secrets.guestClientSecret }) : null
       app.mcpAdmin = secrets.guestClientSecret ? createMcpAdmin({ secret: secrets.guestClientSecret }) : null
       await platform.ensureBucket()
       app.log.info(await seed({ gw: platform.gw, svc: await platform.bffToken() }), 'knowledge base seeded')
@@ -174,7 +161,7 @@ async function waitForPlatform(app) {
 // The two sentences most often heard (no basis to answer, system busy) are made once and kept, so they cost nothing at the counter.
 // Tried again every 30 seconds until both services are up and have said them.
 async function warmSpeech(app) {
-  const fixed = [REFERRAL, BUSY_MESSAGE].flatMap((text) => spokenSentences(text).map(({ spoken }) => spoken))
+  const fixed = [NO_BASIS, BUSY_MESSAGE].flatMap((text) => spokenSentences(text).map(({ spoken }) => spoken))
   for (;;) {
     try {
       if ((await tts.available()) && (await asr.available())) {
@@ -193,9 +180,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const app = await buildApp()
   await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
   await waitForPlatform(app)
-  startWorker('ai-notes', aiNotesHandler(app.log), app.log)
   warmSpeech(app)
   startPackageTicker(app.packageStore, app.packageSources, app.log)
-  startGuestSweeper(() => sweepSupport({ gw: platform.gw, bffToken: platform.bffToken }), app.log, { label: 'support sweep failed' })
-  if (app.guestAdmin) startGuestSweeper(() => sweepGuests({ admin: app.guestAdmin, gw: platform.gw, bffToken: platform.bffToken, deleteFile: platform.deleteFile, log: app.log }), app.log)
 }

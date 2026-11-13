@@ -60,7 +60,7 @@ initialize "secrets" {
           env_var         = "S3_SECRET_KEY"
           require_present = true
         }
-        # Guest accounts (M08); a machine set up before them gets it from scripts/upgrade-guest.sh.
+        # Secret of the vnegov-guest client, which manages the MCP accounts; a machine set up before it gets it from scripts/upgrade-mcp.sh.
         guest_client_secret = {
           eval_source     = "env"
           eval_type       = "string"

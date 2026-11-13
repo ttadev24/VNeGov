@@ -26,12 +26,19 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Đã bỏ
+- Nộp và xử lý hồ sơ: người dân không còn nộp hồ sơ, theo dõi tiến độ hay bổ sung hồ sơ; không còn hàng đợi, đồng hồ hạn, ghi chú của trợ lý AI và các trang `/ho-so`, `/can-bo`.
+- Ba vai ở phường (Một cửa, Công chức, Lãnh đạo) và các màn hình của họ.
+- Tài khoản khách (dùng thử 24 giờ): không còn nhóm `khach`, nút "Dùng thử với tư cách khách" và các biến `GUEST_PER_IP_HOUR`, `GUEST_MAX_ACTIVE`, `GUEST_MAX_CASES`; client `vnegov-guest` và `GUEST_CLIENT_SECRET` ở lại để quản lý tài khoản MCP.
+- Yêu cầu hỗ trợ gọi lại ("Gọi cán bộ hỗ trợ") và biến `SUPPORT_PER_IP_HOUR`; bảng câu hỏi chuyển cán bộ `referred_questions` không còn được tạo mới (bảng cũ trên máy đã cài được giữ nguyên).
+- Biến `WORK_HOURS`, `WORK_DAYS`, `WORK_TZ` không còn cấu hình được từ `.env`.
+- `scripts/upgrade-guest.sh`: phần client `vnegov-guest`, hồ sơ người dùng và `kv/app` chuyển sang `scripts/upgrade-mcp.sh`.
 - Ký số, cấp và thu hồi giấy: không còn PDF có chữ ký PAdES, sổ ghi cấp và thu hồi, cây chứng thư mô phỏng (gốc, CA tỉnh, danh sách thu hồi), trang kiểm chứng `/v/<mã>` và "Kiểm tệp PDF" (`POST /public/verify-pdf`), tuyến `/documents` và mục "Giấy đã cấp" của người dân và cán bộ, `scripts/thu-hoi.sh` và `scripts/goc-ngoai.sh`. OpenBao chỉ còn giữ bí mật ứng dụng ở `kv/app`.
 - Công cụ MCP `kiem_chung_giay`: còn năm công cụ chỉ đọc.
 - Biến môi trường `OPENBAO_OWNS_ROOT`, `PKI_CRL_URL`, `PKI_ROOT_CRL_URL`, `TRUST_ROOTS`, `PROVINCE_CA_CERT_FILE`, `BAO_FEDERATION_*`, `BAO_REVOKE_*` và `VERIFY_PDF_MAX_MB`; thư viện `pkijs` và `asn1js`.
 - Gói liên thông không còn ký bằng chuỗi chứng thư (cây chứng thư đã bỏ): chỉ còn gói của nhà phát hành ngoài ký bằng khoá đã ghim dấu vân tay; Nguồn quốc gia không còn nhận yêu cầu phát hành. Phần này bị gỡ hẳn ở các bước sau của đợt đổi luồng.
 
 ### Changed
+- Trợ lý không còn chuyển câu hỏi cho cán bộ: khi không có căn cứ, nó trả `no-basis` với câu «Tôi chưa có căn cứ để trả lời câu này. Bạn có thể gửi câu hỏi cho cán bộ Sở để được trả lời.» (thay cho kiểu trả lời `referred`).
 - Trang `/` theo thiết kế **Sa bàn đỏ son** ([thiết kế](docs/design/2026-11-12-sa-ban-do-son-design.md), [mockup](docs/design/mockup/sa-ban-do-son.html)): tiêu đề «Sở ký một lần. N xã, phường cùng áp dụng.» với N đọc từ `/public/areas`; ô hỏi lớn gửi sang Hỏi đáp; bên phải là danh sách gọn «Thủ tục có sẵn» (chỉ tên, bấm vào là hỏi trợ lý thủ tục đó cần giấy tờ gì) và liên kết «Xem cả N thủ tục». Bỏ dải hành trình của gói mới nhất.
 - Bento ứng dụng thành **Mỗi vai một cửa**: Người dân, Cán bộ xã, phường, Sở và Bộ (ba gói mới nhất có con dấu), cùng một hàng Minh bạch và kỹ thuật; mọi ứng dụng và số liệu thật vẫn giữ.
 - Trang đăng nhập Keycloak theo cùng thiết kế: theme `vnegov` dựa trên `keycloak.v2` thay cho `keycloak` cũ, trang vừa một màn hình không cuộn: bên trái panel đỏ có con dấu VNeGov và câu nói ai đăng nhập làm được gì, bên phải form cạnh danh sách tài khoản thử (danh sách cuộn trong cột của nó), nút đỏ, chữ tiếng Việt (đăng nhập, lỗi sai mật khẩu, đặt mật khẩu mới, đăng xuất); trang giữ màu sáng cả khi máy bật giao diện tối; danh sách tài khoản thử vẫn giữ. Máy có realm tạo trước khi realm khai báo `loginTheme` cần đặt theme `vnegov` cho realm trong trang quản trị Keycloak.

@@ -25,8 +25,6 @@ import { useStepHistory } from '../../lib/useStepHistory.js'
 import MicButton from '../MicButton.js'
 import Step from './Step.js'
 
-const callOfficer = () => window.dispatchEvent(new Event('vnegov:support'))
-
 /**
  * The older-user version of asking: five screens, one task each (design mục 5.3). The page keeps the assistant's logic and hands it
  * over as `a`; what is on screen is derived from the chat (lib/askScreen.js), so this flow keeps only "the person chose to ask again".
@@ -77,7 +75,7 @@ export default function AskFlow({ a }) {
 
   if (screen === 'answer') {
     return (
-      <Step title="Câu trả lời" onBack={askAgain} backLabel="Hỏi tiếp" onNext={r.serviceCode ? () => a.startFiling(m) : undefined} nextLabel="Tạo hồ sơ">
+      <Step title="Câu trả lời" onBack={askAgain} backLabel="Hỏi tiếp">
         {a.body(m, 'answer')}
         {r.citations?.length > 0 && (
           <details className="basis">
@@ -93,12 +91,10 @@ export default function AskFlow({ a }) {
     )
   }
 
-  // refer: the assistant has no sure answer, or something failed. A person is the way forward.
+  // No basis: the assistant has no sure answer (its text invites the person to send the question to the Sở), or something failed.
   return (
     <Step title="Chưa có câu trả lời chắc chắn" onBack={askAgain} backLabel="Hỏi lại">
       {m?.error ? <p className="error" role="alert">{m.error}</p> : r?.text && a.body(m, 'answer')}
-      <p>Bạn có thể nhờ cán bộ hỗ trợ trực tiếp.</p>
-      <button type="button" className="primary" onClick={callOfficer}>Gọi cán bộ hỗ trợ</button>
     </Step>
   )
 }

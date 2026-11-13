@@ -67,22 +67,13 @@ CREATE TABLE IF NOT EXISTS api.chunks (
 COMMENT ON TABLE api.chunks IS 'Đoạn tri thức và embedding cho trợ lý hỏi đáp';
 CREATE INDEX IF NOT EXISTS chunks_embedding_idx ON api.chunks USING hnsw (embedding vector_cosine_ops);
 
-CREATE TABLE IF NOT EXISTS api.referred_questions (
-  id bigserial PRIMARY KEY,
-  question text NOT NULL,
-  asked_at timestamptz NOT NULL DEFAULT now(),
-  answered boolean NOT NULL DEFAULT false
-);
-COMMENT ON TABLE api.referred_questions IS 'Câu hỏi trợ lý chưa có căn cứ trả lời, chuyển cho cán bộ';
-
 -- Default privileges give app_user full access to new tables; reference data is read-only for users
--- and written only by the BFF (app_service). Chunks and referred questions are BFF-only.
-REVOKE ALL ON api.laws, api.law_articles, api.services, api.chunks, api.referred_questions FROM app_user;
+-- and written only by the BFF (app_service). Chunks are BFF-only.
+REVOKE ALL ON api.laws, api.law_articles, api.services, api.chunks FROM app_user;
 GRANT SELECT ON api.laws, api.law_articles TO app_user;
 GRANT SELECT, INSERT, UPDATE ON api.laws, api.law_articles, api.services, api.chunks TO app_service;
 GRANT DELETE ON api.law_articles, api.chunks TO app_service; -- seed removes articles dropped from the data
-GRANT SELECT, INSERT, UPDATE ON api.referred_questions TO app_service;
-GRANT USAGE ON SEQUENCE api.chunks_id_seq, api.referred_questions_id_seq TO app_service;
+GRANT USAGE ON SEQUENCE api.chunks_id_seq TO app_service;
 
 -- Users see only published procedures and never a pending draft; the BFF sees all of them.
 GRANT SELECT (code, name, jsonld, jurisdiction, status, process_key, updated_by, updated_at) ON api.services TO app_user;

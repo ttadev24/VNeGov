@@ -157,8 +157,8 @@ test('POST /public/ask gives every answer sentences to read, placed in its text'
       assert.equal(typeof signer.verify(token), 'string')
     }
   }
-  const referred = (await ask(app, 'khai sinh cần gì?')).json()
-  assert.deepEqual(referred.speech.map((s) => signer.verify(s.token)), ['Tôi chưa có căn cứ để trả lời, đã chuyển câu hỏi cho cán bộ.'])
+  const noBasis = (await ask(app, 'khai sinh cần gì?')).json()
+  assert.deepEqual(noBasis.speech.map((s) => signer.verify(s.token)), [NO_BASIS])
   await app.close()
 })
 

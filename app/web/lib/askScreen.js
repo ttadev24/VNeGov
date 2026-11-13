@@ -34,7 +34,7 @@ export function askScreen({ messages, busy, composing }) {
       return 'ward'
     case 'answer':
       return 'answer'
-    default: // `referred`, or a kind this page does not know: a person is better than an empty screen
+    default: // `no-basis`, or a kind this page does not know: the apology screen is better than an empty one
       return 'refer'
   }
 }

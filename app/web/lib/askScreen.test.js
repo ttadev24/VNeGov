@@ -41,7 +41,7 @@ test('the screen follows the kind of the last reply', () => {
   assert.equal(screen({ kind: 'choose-ward', candidates: [] }), 'ward')
   assert.equal(screen({ kind: 'ask-district', districts: [] }), 'ward')
   assert.equal(screen({ kind: 'answer', text: 'Cần tờ khai.' }), 'answer')
-  assert.equal(screen({ kind: 'referred', text: 'Chuyển cán bộ' }), 'refer')
+  assert.equal(screen({ kind: 'no-basis', text: 'Chưa có căn cứ' }), 'refer')
   assert.equal(screen(undefined, { error: 'Không kết nối được' }), 'refer')
 })
 

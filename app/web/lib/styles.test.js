@@ -115,8 +115,8 @@ test('every stylesheet of web/app closes its comments and braces', () => {
 })
 
 // components and screens come after legacy, so a new rule on a class an old screen still uses wins over it whatever its
-// specificity. Until a screen is redone, new styles use their own names; the shell only re-places three old bars on purpose.
-const SHELL_OVERRIDES = new Set(['.elderly', '.elderly-switch', '.support-bar'])
+// specificity. Until a screen is redone, new styles use their own names; the shell only re-places old bars on purpose.
+const SHELL_OVERRIDES = new Set(['.elderly', '.elderly-switch'])
 const selectors = (css) => new Set([...strip(css).matchAll(/[.#][a-zA-Z][\w-]*/g)].map((m) => m[0]))
 
 test('new stylesheets style no class or id that legacy.css styles, except the shell overrides', () => {

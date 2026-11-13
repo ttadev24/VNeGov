@@ -17,7 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { isGuest, guestLabel } from './guest.js'
 import { formatDay } from './asOf.js'
 
 const DAY = { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }
@@ -48,25 +47,6 @@ const MAX_HISTORY = 6
 const MAX_TURN = 500
 /** The citizen's earlier questions in the shape /public/ask accepts: at most 6, each at most 500 characters. */
 export const askHistory = (questions) => questions.slice(-MAX_HISTORY).map((content) => ({ role: 'user', content: content.slice(0, MAX_TURN) }))
-
-/**
- * Applies an AI draft to a form: only known, non-file fields, and only values the field would accept
- * (a choice must be one of its options, a date must look like yyyy-mm-dd). Existing values the draft leaves out stay.
- */
-export function mergeDraft(fields, current, draft, fileFields = []) {
-  const accepted = Object.fromEntries(fields.filter((f) => f.writable && !fileFields.includes(f.id)).flatMap((f) => {
-    const v = typeof draft?.[f.id] === 'string' || typeof draft?.[f.id] === 'number' ? String(draft[f.id]).trim() : ''
-    if (!v) return []
-    if (f.type === 'enum' && !(f.enumValues ?? []).some((o) => o.id === v)) return []
-    if (f.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return []
-    if (f.type === 'long' && !/^-?\d{1,15}$/.test(v)) return []
-    return [[f.id, v]]
-  }))
-  return { ...current, ...accepted }
-}
-
-/** Flowable dates arrive as ISO datetimes; a date input wants yyyy-mm-dd. */
-export const dateInputValue = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v) ? v.slice(0, 10) : v)
 
 /** A copy of list with the item at index from moved to index to (both clamped to the list). */
 export function moved(list, from, to) {
@@ -208,11 +188,4 @@ export function valueText(field, value) {
   const text = FIELD_TEXT[field]?.(value)
   if (typeof text === 'string') return text
   return typeof value === 'string' && !FIELD_TEXT[field] ? value : JSON.stringify(value)
-}
-
-// A guest's form starts with a made-up holder, so nobody has to type a real name (design mục 3).
-export function guestPrefill(fields, username) {
-  if (!isGuest(username)) return {}
-  const made = { holderName: guestLabel(username), holderBirthDate: '1990-01-01' }
-  return Object.fromEntries(fields.filter((f) => f.id in made).map((f) => [f.id, made[f.id]]))
 }

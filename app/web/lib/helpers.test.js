@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fmtDate, citationHref, askHistory, mergeDraft, dateInputValue, moved, withCertificate, wardChain, entityRows, domainOf, durationText, valueText, guestPrefill } from './helpers.js'
+import { fmtDate, citationHref, askHistory, moved, withCertificate, wardChain, entityRows, domainOf, durationText, valueText } from './helpers.js'
 
 test('dates show as dd/mm/yyyy in the ward calendar', () => {
   assert.equal(fmtDate('2026-11-04T10:15:00.000+07:00'), '04/11/2026')
@@ -42,28 +42,6 @@ test('history keeps the last 6 questions, cut to 500 characters, all as user tur
   assert.equal(h.length, 6)
   assert.ok(h.every((t) => t.role === 'user' && t.content.length === 500))
   assert.equal(h[0].content[0], '2')
-})
-
-const fields = [
-  { id: 'name', type: 'string', writable: true },
-  { id: 'sex', type: 'enum', writable: true, enumValues: [{ id: 'Nam' }, { id: 'Nữ' }] },
-  { id: 'born', type: 'date', writable: true },
-  { id: 'age', type: 'long', writable: true },
-  { id: 'proof', type: 'string', writable: true },
-  { id: 'wardCode', type: 'string', writable: false },
-]
-
-test('a draft fills only what a field accepts and keeps what the citizen typed', () => {
-  const draft = { name: ' An ', sex: 'Khác', born: '04/11/2026', age: 'ba', proof: 'tep.pdf', wardCode: '1', extra: 'x' }
-  assert.deepEqual(mergeDraft(fields, { age: '30' }, draft, ['proof']), { age: '30', name: 'An' })
-  assert.deepEqual(mergeDraft(fields, {}, { sex: 'Nữ', born: '2026-11-04', age: 7 }), { sex: 'Nữ', born: '2026-11-04', age: '7' })
-  assert.deepEqual(mergeDraft(fields, { name: 'B' }, null), { name: 'B' })
-})
-
-test('date inputs get the day part of an ISO datetime', () => {
-  assert.equal(dateInputValue('2026-11-04T00:00:00.000+0000'), '2026-11-04')
-  assert.equal(dateInputValue('2026-11-04'), '2026-11-04')
-  assert.equal(dateInputValue(undefined), undefined)
 })
 
 test('moved returns a reordered copy and leaves the list alone', () => {
@@ -177,11 +155,4 @@ test('valueText shows each compared field the way a clerk reads it', () => {
   assert.equal(valueText('offers', undefined), 'Không có')
   assert.equal(valueText('x:flow', 'hỏng'), '"hỏng"')
   assert.equal(valueText('offers', { price: 'hai nghìn' }), '{"price":"hai nghìn"}')
-})
-
-test('guestPrefill fills a made-up name and birth date for a guest only', () => {
-  const both = [{ id: 'holderName' }, { id: 'holderBirthDate' }, { id: 'reason' }]
-  assert.deepEqual(guestPrefill(both, 'khach-ab12cd34'), { holderName: 'Khách CD34', holderBirthDate: '1990-01-01' })
-  assert.deepEqual(guestPrefill([{ id: 'holderName' }], 'khach-ab12cd34'), { holderName: 'Khách CD34' })
-  assert.deepEqual(guestPrefill(both, 'dan.an'), {})
 })

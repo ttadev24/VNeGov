@@ -17,28 +17,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { useState } from 'react'
-import { uploadFile } from '../lib/api.js'
-
 const inputType = (f) => ({ long: 'number', date: 'date' })[f.type] ?? 'text'
 // A number box hands back a number when it can, as the form and the server have always received it.
 export const typed = (f, text) => (f.type === 'long' && !Number.isNaN(parseFloat(text)) ? parseFloat(text) : text)
 
 /** The writable fields of a form; setValues takes an updater, like a useState setter. */
 export default function Fields({ fields, fileFields = [], values, setValues }) {
-  const [problems, setProblems] = useState({})
   const set = (id, value) => setValues((current) => ({ ...current, [id]: value }))
-
-  async function upload(event, id) {
-    const file = event.target.files[0]
-    if (!file) return
-    setProblems((p) => ({ ...p, [id]: '' }))
-    try {
-      set(id, await uploadFile(file))
-    } catch (e) {
-      setProblems((p) => ({ ...p, [id]: e.message }))
-    }
-  }
 
   const isFile = (f) => fileFields.includes(f.id)
   return fields.filter((x) => x.writable).map((f) => (
@@ -50,11 +35,8 @@ export default function Fields({ fields, fileFields = [], values, setValues }) {
           {(f.enumValues ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
         </select>
       ) : isFile(f) ? (
-        <>
-          <input id={`f-${f.id}`} type="file" accept=".pdf,.png,.jpg,.jpeg,.txt" required={f.required && !values[f.id]} onChange={(e) => upload(e, f.id)} />
-          {values[f.id] && <small className="hint">Đã tải lên: {values[f.id].split('/').pop()}</small>}
-          {problems[f.id] && <small className="error" role="alert">{problems[f.id]}</small>}
-        </>
+        // The preview draws the field only: a file is never sent or kept.
+        <input id={`f-${f.id}`} type="file" accept=".pdf,.png,.jpg,.jpeg,.txt" disabled />
       ) : (
         <input id={`f-${f.id}`} value={values[f.id] ?? ''} type={inputType(f)} inputMode={f.type === 'long' ? 'numeric' : undefined} required={f.required}
           onChange={(e) => set(f.id, typed(f, e.target.value))} />

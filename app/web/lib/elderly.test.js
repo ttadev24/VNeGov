@@ -56,14 +56,14 @@ test('the parameter is removed from the address, other parameters and the hash s
   assert.equal(withoutElderlyParam('/?a=1&cao-tuoi=1#top'), '/?a=1#top')
   assert.equal(withoutElderlyParam('/?cao-tuoi=1'), '/')
   assert.equal(withoutElderlyParam('/thu-tuc?cao-tuoi=0&b=2'), '/thu-tuc?b=2')
-  assert.equal(withoutElderlyParam('/ho-so#x'), '/ho-so#x')
+  assert.equal(withoutElderlyParam('/thu-tuc#x'), '/thu-tuc#x')
   assert.equal(withoutElderlyParam('http://localhost:8000/?cao-tuoi=1'), 'http://localhost:8000/')
 })
 
-test('only the three citizen pages are older-user pages', () => {
-  assert.deepEqual(ELDERLY_PATHS, ['/hoi-dap', '/thu-tuc', '/ho-so'])
+test('only the two citizen pages are older-user pages', () => {
+  assert.deepEqual(ELDERLY_PATHS, ['/hoi-dap', '/thu-tuc'])
   for (const p of ELDERLY_PATHS) assert.equal(isElderlyPath(p), true, p)
-  for (const p of ['/', '/can-bo', '/thiet-ke', '/kho', '/do-thi', '/v', '/id']) assert.equal(isElderlyPath(p), false, p)
+  for (const p of ['/', '/thiet-ke', '/kho', '/do-thi', '/v', '/id']) assert.equal(isElderlyPath(p), false, p)
   for (const p of ['/', ...ELDERLY_PATHS]) assert.equal(bigTextPath(p), true, p)
-  for (const p of ['/can-bo', '/thiet-ke', '/kho', '/v']) assert.equal(bigTextPath(p), false, p)
+  for (const p of ['/thiet-ke', '/kho', '/v']) assert.equal(bigTextPath(p), false, p)
 })

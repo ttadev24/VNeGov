@@ -38,7 +38,7 @@ for (const [file, boUser] of [['realm-vnegov.json', 'quantri.bo'], ['realm-dong-
     assert.deepEqual(user.credentials, [{ type: 'password', value: '${DEMO_USER_PASSWORD}', temporary: false }])
   })
 
-  test(`${file}: vnegov-guest is a service account that only manages users`, { skip }, () => {
+  test(`${file}: vnegov-guest is a service account that only manages users (the MCP admin)`, { skip }, () => {
     const r = realm(file)
     const guest = r.clients.find((c) => c.clientId === 'vnegov-guest')
     assert.ok(guest, 'client vnegov-guest')
@@ -47,7 +47,6 @@ for (const [file, boUser] of [['realm-vnegov.json', 'quantri.bo'], ['realm-dong-
     const account = r.users.find((u) => u.serviceAccountClientId === 'vnegov-guest')
     assert.deepEqual(account.clientRoles, { 'realm-management': ['manage-users', 'view-users'] })
     assert.ok(!r.users.some((u) => u.serviceAccountClientId === 'vnegov-bff' && u.clientRoles?.['realm-management']), 'vnegov-bff gains no admin role')
-    assert.deepEqual(r.groups?.find((g) => g.name === 'khach')?.realmRoles, ['citizen'], 'guests get citizen through the khach group')
   })
 
   test(`${file}: the user profile keeps attributes it does not declare, such as expires_at`, { skip }, () => {

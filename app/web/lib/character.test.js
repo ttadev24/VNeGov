@@ -145,7 +145,7 @@ test('the mood follows the latest reply: pleased by an answer, sorry when it had
   assert.equal(moodOf(undefined), null)
   assert.equal(moodOf({ role: 'user', text: 'x' }), null)
   assert.equal(moodOf({ role: 'bot', result: { kind: 'answer' } }), 'happy')
-  assert.equal(moodOf({ role: 'bot', result: { kind: 'referred' } }), 'sorry')
+  assert.equal(moodOf({ role: 'bot', result: { kind: 'no-basis' } }), 'sorry')
   assert.equal(moodOf({ role: 'bot', error: 'Lỗi hệ thống' }), 'sorry')
   assert.equal(moodOf({ role: 'bot', result: { kind: 'choose-ward' } }), 'curious')
   assert.equal(moodOf({ role: 'bot', result: { kind: 'ask-district' } }), 'curious')

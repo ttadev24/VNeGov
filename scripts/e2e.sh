@@ -36,12 +36,6 @@ token() {
 call() { curl -s -H "Authorization: Bearer $(token "$1")" "$APP$2"; } # user path
 post() { curl -s -X POST -H "Authorization: Bearer $(token "$1")" -H 'Content-Type: application/json' -d "$3" "$APP$2"; } # user path body
 code() { curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $(token "$1")" -H 'Content-Type: application/json' "${@:3}" "$APP$2"; } # user path curl-args
-# Flowable through the gateway with the BFF's token: reads what the BFF wrote, and moves a deadline to show the clocks.
-wf() { # path curl-args
-  curl -s -H "Authorization: Bearer $(curl -sf "$TOKEN_URL" -d grant_type=client_credentials -d client_id=vnegov-bff \
-    --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)" -H 'Content-Type: application/json' "${@:2}" "$GW/workflow$1"
-}
-
 # The app answers only after the platform is up.
 for _ in $(seq 60); do
   [ "$(code dan.an /me)" = 200 ] && break
@@ -65,24 +59,24 @@ check "linked data: new ward lists what it replaces" true "$(curl -s "$PUB/id/ar
 check "linked data: unknown ward" 404 "$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: application/ld+json' "$PUB/id/area/00000")"
 check "linked data: browser gets the app page" text/html "$(curl -s -o /dev/null -w '%{content_type}' -H 'Accept: text/html' "$PUB/id/area/26740" | cut -d';' -f1)"
 
-# Assistant: a cited answer or a referral are both acceptable here (quality is measured by the eval set).
+# Assistant: a cited answer or a no-basis answer are both acceptable here (quality is measured by the eval set).
 ask=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/ask" \
   -d '{"question":"Tôi ở phường Bến Nghé quận 1, làm giấy khai sinh cho con cần gì?"}')
-check "assistant: cited answer or referral" true "$(jq '(.kind == "answer" and (.citations | length > 0)) or .kind == "referred"' <<<"$ask")"
+check "assistant: cited answer or no-basis" true "$(jq '(.kind == "answer" and (.citations | length > 0)) or .kind == "no-basis"' <<<"$ask")"
 check "assistant: question too long" 400 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
   -d "{\"question\":\"$(printf 'x%.0s' $(seq 501))\"}" "$PUB/public/ask")"
 # M06: asked here, before the 11 calls below use up the minute's 10 questions. The law of 2026 is on the shelf but not yet in force,
-# so the answer may cite other laws or refer the question, and none of its citations may point into that law.
+# so the answer may cite other laws or give no basis, and none of its citations may point into that law.
 m06_ask=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/ask" \
   -d '{"question":"Luật Hộ tịch mới 2026 quy định thời hạn đăng ký hộ tịch thế nào?"}')
-check "M06 assistant: an answer or a referral, and no citation to the law not yet in force" true \
-  "$(jq '(.kind == "answer" or .kind == "referred") and all((.citations // [])[]; .uri | contains("luat-ho-tich-2026") | not)' <<<"$m06_ask")"
+check "M06 assistant: an answer or no basis, and no citation to the law not yet in force" true \
+  "$(jq '(.kind == "answer" or .kind == "no-basis") and all((.citations // [])[]; .uri | contains("luat-ho-tich-2026") | not)' <<<"$m06_ask")"
 # M07: asked as of the day the 2026 law takes effect, the law it replaces is no longer a basis. The answer must carry that
-# day, or a referral without citations would pass without the day being used. Today's side is the M06 check above.
+# day, or a no-basis answer without citations would pass without the day being used. Today's side is the M06 check above.
 m07_ask=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/ask" \
   -d '{"question":"Thời hạn đăng ký khai sinh cho con là bao lâu?","asOf":"2027-03-01"}')
 check "M07 assistant: asked as of 2027-03-01, no citation to the law that expired" true \
-  "$(jq '(.kind == "answer" or .kind == "referred") and .asOf == "2027-03-01" and all((.citations // [])[]; .uri | contains("luat-ho-tich-2014") | not)' <<<"$m07_ask")"
+  "$(jq '(.kind == "answer" or .kind == "no-basis") and .asOf == "2027-03-01" and all((.citations // [])[]; .uri | contains("luat-ho-tich-2014") | not)' <<<"$m07_ask")"
 codes=$(for _ in $(seq 11); do curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' -d '{}' "$PUB/public/ask"; done)
 check "assistant: rate limited within a minute" 429 "$(tail -1 <<<"$codes")"
 
@@ -140,226 +134,8 @@ else
   echo "ok   speech: skipped, reading aloud is off"
 fi
 
-# Filing: dan.an files a birth registration for ward 26740 and sees it being processed.
+# Published procedures are public.
 check "public services: khai sinh is published" 1 "$(curl -s "$PUB/public/services" | jq '[.[] | select(.code == "1.001193")] | length')"
-# Any writable field gets a value of its type; $1 is the text for the text fields.
-values_of() { call dan.an /services | jq -c --arg code "$1" --arg text "$2" '.[] | select(.code == $code) | [.form[] | select(.writable)]
-  | map({key: .id, value: (if .type == "date" then "1990-05-01" elif .type == "enum" then .enumValues[0].id elif .type == "long" then 1 else $text end)}) | from_entries'; }
-check "older-user mode: every field label carries signed speech" true "$(call dan.an /services | jq '.[] | select(.code == "1.001193") | .form | length > 0 and all(.speech | type == "array")')"
-check "older-user mode: text of one's own is never spoken" 404 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/public/speech/Xin%20chao")"
-check "services: form comes with the service" true "$(call dan.an /services | jq '.[] | select(.code == "1.001193") | .form | length > 0')"
-values=$(values_of 1.001193 "Nguyễn Văn An")
-check "filing: unknown ward is refused" 400 "$(code dan.an /requests -X POST -d "{\"serviceCode\":\"1.001193\",\"wardCode\":\"00000\",\"values\":$values}")"
-filed=$(post dan.an /requests "{\"serviceCode\":\"1.001193\",\"wardCode\":\"26740\",\"values\":$values}")
-check "filing: request created" true "$(jq 'has("processInstanceId")' <<<"$filed")"
-pid=$(jq -r .processInstanceId <<<"$filed")
-status_of() { call dan.an /requests | jq -r --arg p "$pid" '.[] | select(.process_instance_id == $p) | .status'; }
-check "filing: appears as dang-xu-ly" dang-xu-ly "$(status_of)"
-
-task_of() { # user taskKey: waits up to 110 s (under the 2-minute AI timer) for the task of this request
-  for _ in $(seq 55); do
-    t=$(call "$1" /tasks | jq -r --arg p "$pid" --arg k "$2" '.[] | select(.processInstanceId == $p and .taskDefinitionKey == $k) | .id')
-    [ -n "$t" ] && { echo "$t"; return; }
-    sleep 2
-  done
-}
-found() { [ -n "$1" ] && echo true || echo false; }
-in_queue() { call "$1" /tasks | jq --arg p "$pid" '[.[] | select(.processInstanceId == $p)] | length'; } # user
-clock_of() { call "$1" /tasks | jq -r --arg p "$pid" '.[] | select(.processInstanceId == $p) | .clock'; } # user
-decide() { code "$1" "/tasks/$2" -X POST -d "$3"; } # user task body
-var() { wf "/runtime/process-instances/$pid/variables/$1" | jq -r "${2:-.value}"; } # name [jq filter]
-set_deadline() { wf "/runtime/process-instances/$pid/variables/deadlineAt" -X PUT -o /dev/null -w '%{http_code}' -d "{\"name\":\"deadlineAt\",\"type\":\"string\",\"value\":\"$1\"}"; }
-# Flowable itself, as the BFF queries it: the task of this request among one role's tasks in one ward.
-flowable_queue() { # role ward
-  wf /query/tasks -X POST -d "{\"candidateGroupIn\":[\"$1\"],\"processInstanceVariables\":[{\"name\":\"wardCode\",\"value\":\"$2\",\"operation\":\"equals\",\"type\":\"string\"}],\"size\":1000}" |
-    jq --arg p "$pid" '[.data[] | select(.processInstanceId == $p)] | length'
-}
-supplement() { # resubmits the citizen's supplement task
-  local t
-  t=$(task_of dan.an supplement)
-  decide dan.an "$t" "{\"values\":$values}"
-}
-
-# Tiếp nhận (Một cửa): the desk of ward 26740 receives it with a clock; nobody else sees it.
-desk=$(task_of motcua.saigon tiep-nhan)
-check "desk: request reaches tiep-nhan" true "$(found "$desk")"
-progress_of() { call dan.an /requests | jq -c --arg p "$pid" '.[] | select(.process_instance_id == $p) | .progress'; }
-check "progress: the first step is where the request stands" 'tiep-nhan:now' "$(progress_of | jq -r '.steps[0] | "\(.ma):\(.state)"')"
-check "progress: a deadline in words, no clock for an officer's name" true "$(progress_of | jq '(.text | startswith("Dự kiến xong trước")) and (tostring | test("motcua|congchuc|lanhdao|mot-cua|cong-chuc|lanh-dao|ai-notes") | not)')"
-check "wrong role: the appraiser does not see tiep-nhan" 0 "$(in_queue congchuc.saigon)"
-check "wrong role: the appraiser cannot open tiep-nhan" 403 "$(code congchuc.saigon "/tasks/$desk")"
-check "wrong role: the citizen cannot open a staff step" 403 "$(code dan.an "/tasks/$desk")"
-check "other ward: the desk of 25747 does not see it" 0 "$(in_queue motcua.phucuong)"
-check "other ward: the desk of 25747 cannot open it" 403 "$(code motcua.phucuong "/tasks/$desk")"
-check "other ward: the desk of 25747 cannot decide it" 403 "$(decide motcua.phucuong "$desk" '{"decision":"chuyen-tiep"}')"
-# Clocks: the deadline is moved inside Flowable only to show the other states, then put back.
-deadline=$(var deadlineAt)
-check "clock: a fresh step is ok" ok "$(clock_of motcua.saigon)"
-check "clock: sap-het within the last working hour" "200 sap-het" "$(set_deadline "$(jq -rn 'now + 600 | todate')") $(clock_of motcua.saigon)"
-check "clock: qua-han once overdue" "200 qua-han true" "$(set_deadline "$(jq -rn 'now - 7 * 86400 | todate')") $(clock_of motcua.saigon) $(call motcua.saigon /tasks | jq --arg p "$pid" '.[] | select(.processInstanceId == $p) | .remainingHours < 0')"
-check "clock: ok again with the real deadline" "200 ok" "$(set_deadline "$deadline") $(clock_of motcua.saigon)"
-check "desk: cannot send it back for supplement (only a clerk step can)" 400 "$(decide motcua.saigon "$desk" '{"decision":"tra-lai","comment":"Thiếu bản chụp giấy chứng sinh"}')"
-check "desk: receives it" 200 "$(decide motcua.saigon "$desk" '{"decision":"chuyen-tiep"}')"
-check "progress: the desk's step is done once it passes the request on" 'tiep-nhan:done' "$(progress_of | jq -r '.steps[0] | "\(.ma):\(.state)"')"
-
-# Thẩm định (Công chức): the AI notes come first; the leader and other wards cannot act on it.
-review=$(task_of congchuc.saigon tham-dinh)
-check "progress: the next step is now, and the AI notes step never shows" 'tham-dinh:now true' "$(progress_of | jq -r '(.steps | map(select(.state == "now")) | .[0] | "\(.ma):\(.state)") + " " + ((.steps | map(.ma) | index("ai-notes")) == null | tostring)')"
-check "appraiser: request reaches tham-dinh" true "$(found "$review")"
-check "appraiser: AI notes are written by the worker" true "$(call congchuc.saigon "/tasks/$review" | jq '.aiNotes | type == "array"')"
-check "appraiser: AI notes all carry a citation" true "$(call congchuc.saigon "/tasks/$review" | jq '.aiNotes | all(.citation.uri | type == "string")')"
-check "flowable: the role and ward query finds the step" 1 "$(flowable_queue cong-chuc 26740)"
-check "flowable: the query of another ward does not" 0 "$(flowable_queue cong-chuc 25747)"
-check "flowable: the query of another role does not" 0 "$(flowable_queue lanh-dao 26740)"
-check "other ward: the appraiser of 25747 does not see it" 0 "$(in_queue congchuc.phucuong)"
-check "other ward: the appraiser of 25747 cannot open it" 403 "$(code congchuc.phucuong "/tasks/$review")"
-check "other ward: the appraiser of 25747 cannot decide it" 403 "$(decide congchuc.phucuong "$review" '{"decision":"chuyen-tiep"}')"
-check "wrong role: the leader cannot appraise" 403 "$(decide lanhdao.saigon "$review" '{"decision":"chuyen-tiep"}')"
-check "appraiser: no verification without the branch" 400 "$(decide congchuc.saigon "$review" '{"decision":"xac-minh"}')"
-check "appraiser: a blank reason is refused" 400 "$(decide congchuc.saigon "$review" '{"decision":"tra-lai","comment":"   "}')"
-check "appraiser: a 501-character reason is refused" 400 "$(decide congchuc.saigon "$review" "{\"decision\":\"tra-lai\",\"comment\":\"$(printf 'x%.0s' $(seq 501))\"}")"
-check "appraiser: return with a reason" 200 "$(decide congchuc.saigon "$review" '{"decision":"tra-lai","comment":"Bổ sung bản chụp giấy chứng sinh"}')"
-check "citizen: resubmits again" 200 "$(supplement)"
-review=$(task_of congchuc.saigon tham-dinh)
-check "supplement asked at tham-dinh comes back through the AI notes" "true 0" "$(found "$review") $(in_queue motcua.saigon)"
-check "appraiser: sends it to the leader" 200 "$(decide congchuc.saigon "$review" '{"decision":"chuyen-tiep"}')"
-check "citizen: not approved before the leader signs" dang-xu-ly "$(status_of)"
-
-# Ký (Lãnh đạo), then Trả kết quả (Một cửa).
-sign=$(task_of lanhdao.saigon ky)
-check "leader: request reaches ky" true "$(found "$sign")"
-check "wrong role: the desk cannot sign" 403 "$(decide motcua.saigon "$sign" '{"decision":"duyet"}')"
-check "leader: signs" 200 "$(decide lanhdao.saigon "$sign" '{"decision":"duyet"}')"
-check "citizen: request approved after ky" da-duyet "$(status_of)"
-check "citizen: old reason is cleared on approval" null "$(call dan.an /requests | jq -r --arg p "$pid" '.[] | select(.process_instance_id == $p) | .comment')"
-handover=$(task_of motcua.saigon tra-ket-qua)
-check "desk: hands the result over" 200 "$(decide motcua.saigon "$handover" '{"decision":"da-tra"}')"
-check "the hand-over ends the case, still approved" "da-duyet true" "$(status_of) $(wf "/history/historic-process-instances/$pid" | jq '.endTime != null')"
-check "referred questions: the desk only" "403 403" "$(code dan.an /referred-questions) $(code congchuc.saigon /referred-questions)"
-check "referred questions: the desk reads them" array "$(call motcua.saigon /referred-questions | jq -r type)"
-
-# Certified copy (2.000815): this sample runs the default three steps and the hand-over.
-values=$(values_of 2.000815 "Giấy khai sinh")
-pid=$(post dan.an /requests "{\"serviceCode\":\"2.000815\",\"wardCode\":\"26740\",\"values\":$values}" | jq -r .processInstanceId)
-check "copy: desk receives it" 200 "$(decide motcua.saigon "$(task_of motcua.saigon tiep-nhan)" '{"decision":"chuyen-tiep"}')"
-check "copy: the appraiser sends it to the leader" 200 "$(decide congchuc.saigon "$(task_of congchuc.saigon tham-dinh)" '{"decision":"chuyen-tiep"}')"
-check "copy: the leader signs" 200 "$(decide lanhdao.saigon "$(task_of lanhdao.saigon ky)" '{"decision":"duyet"}')"
-check "copy: the desk hands it over" 200 "$(decide motcua.saigon "$(task_of motcua.saigon tra-ket-qua)" '{"decision":"da-tra"}')"
-check "copy: the case ends approved" "da-duyet true" \
-  "$(status_of) $(wf "/history/historic-process-instances/$pid" | jq '.endTime != null')"
-
-# Verification branch: marriage registration (1.000894) declares one; its hours are added to the deadline once.
-values=$(values_of 1.000894 "Nguyễn Văn An")
-pid=$(post dan.an /requests "{\"serviceCode\":\"1.000894\",\"wardCode\":\"26740\",\"values\":$values}" | jq -r .processInstanceId)
-check "branch: the flow variable carries the branch" "tiep-nhan tham-dinh ky|30" "$(var flow | jq -r '(.buoc | map(.ma) | join(" ")) + "|" + (.xacMinh.so_gio | tostring)')"
-check "branch: not added yet" "boolean false" "$(var xac_minh_da_cong '"\(.type) \(.value)"')"
-check "branch: desk receives it" 200 "$(decide motcua.saigon "$(task_of motcua.saigon tiep-nhan)" '{"decision":"chuyen-tiep"}')"
-review=$(task_of congchuc.saigon tham-dinh)
-filed_deadline=$(var deadlineAt)
-check "branch: the appraiser asks for verification" 200 "$(decide congchuc.saigon "$review" '{"decision":"xac-minh"}')"
-check "branch: added once" "boolean true" "$(var xac_minh_da_cong '"\(.type) \(.value)"')"
-# 30 working hours are four working days: at least four calendar days later, at most a weekend more.
-check "branch: 30 working hours added to the deadline" true "$(jq -n --arg a "$filed_deadline" --arg b "$(var deadlineAt)" \
-  '((($b[0:19] + "Z") | fromdateiso8601) - (($a[0:19] + "Z") | fromdateiso8601)) as $d | $d >= 4 * 86400 and $d <= 7 * 86400')"
-verify=$(task_of congchuc.saigon xac-minh)
-check "branch: the appraiser gets xac-minh with a clock" "true ok" "$(found "$verify") $(clock_of congchuc.saigon)"
-check "branch: the result is required" 400 "$(decide congchuc.saigon "$verify" '{"decision":"xong"}')"
-check "branch: the desk cannot verify" 403 "$(decide motcua.saigon "$verify" '{"decision":"xong","comment":"x"}')"
-check "branch: verified with a result" 200 "$(decide congchuc.saigon "$verify" '{"decision":"xong","comment":"Đã xác minh tình trạng hôn nhân của hai bên"}')"
-sign=$(task_of lanhdao.saigon ky)
-check "branch: verification goes to ky" true "$(found "$sign")"
-extended=$(var deadlineAt)
-check "branch: the leader sends it back" 200 "$(decide lanhdao.saigon "$sign" '{"decision":"tra-ve","comment":"Ghi rõ nơi xác minh"}')"
-check "branch: a second verification adds nothing" "200 $extended" "$(decide congchuc.saigon "$(task_of congchuc.saigon tham-dinh)" '{"decision":"xac-minh"}') $(var deadlineAt)"
-check "branch: verified again" 200 "$(decide congchuc.saigon "$(task_of congchuc.saigon xac-minh)" '{"decision":"xong","comment":"Đã xác minh tại UBND nơi cư trú"}')"
-check "branch: the leader signs" 200 "$(decide lanhdao.saigon "$(task_of lanhdao.saigon ky)" '{"decision":"duyet"}')"
-check "branch: approved and handed over" "da-duyet 200" "$(status_of) $(decide motcua.saigon "$(task_of motcua.saigon tra-ket-qua)" '{"decision":"da-tra"}')"
-
-# Certificate: the marital status confirmation runs five steps of its own, with one send-back and one supplement on the way;
-# the case is approved only after the leader signs.
-step_view() { call "$1" "/tasks/$2" | jq -r '.name + "|" + ([.form[] | select(.id == "decision") | .enumValues[].id] | join(" "))'; } # user task
-values=$(values_of 1.004873 "Nguyễn Thị Ánh Tuyết")
-pid=$(post dan.an /requests "{\"serviceCode\":\"1.004873\",\"wardCode\":\"26740\",\"values\":$values}" | jq -r .processInstanceId)
-check "five steps: the flow variable carries the steps and the branch" "nhan-ho-so kiem-tra tham-dinh trinh-ky ky|tham-dinh|22.5" \
-  "$(var flow | jq -r '(.buoc | map(.ma) | join(" ")) + "|" + .xacMinh.buoc + "|" + (.xacMinh.so_gio | tostring)')"
-step=$(task_of motcua.saigon nhan-ho-so)
-check "five steps: step 1 has its name and decisions" "Nhận hồ sơ|chuyen-tiep" "$(step_view motcua.saigon "$step")"
-check "five steps: step 1 has no step to go back to" 400 "$(decide motcua.saigon "$step" '{"decision":"tra-ve","comment":"Không có bước trước"}')"
-check "five steps: step 1 moves on" 200 "$(decide motcua.saigon "$step" '{"decision":"chuyen-tiep"}')"
-
-step=$(task_of congchuc.saigon kiem-tra)
-check "five steps: step 2 has its name and decisions" "Kiểm tra|chuyen-tiep tra-ve tra-lai tu-choi" "$(step_view congchuc.saigon "$step")"
-check "five steps: the AI notes belong to the first clerk step" "true array" "$(call congchuc.saigon "/tasks/$step" | jq -r '"\(.notesStep) \(.aiNotes | type)"')"
-check "five steps: step 2 has no branch" 400 "$(decide congchuc.saigon "$step" '{"decision":"xac-minh"}')"
-check "wrong role: the desk cannot open step 2" 403 "$(code motcua.saigon "/tasks/$step")"
-check "wrong role: the leader cannot decide step 2" 403 "$(decide lanhdao.saigon "$step" '{"decision":"chuyen-tiep"}')"
-check "other ward: the appraiser of 25747 cannot decide step 2" 403 "$(decide congchuc.phucuong "$step" '{"decision":"chuyen-tiep"}')"
-check "five steps: step 2 moves on" 200 "$(decide congchuc.saigon "$step" '{"decision":"chuyen-tiep"}')"
-
-step=$(task_of congchuc.saigon tham-dinh)
-check "five steps: step 3 has its name and the branch" "Thẩm định|chuyen-tiep tra-ve tra-lai tu-choi xac-minh" "$(step_view congchuc.saigon "$step")"
-check "five steps: no AI notes at step 3" "false 0" "$(call congchuc.saigon "/tasks/$step" | jq -r '"\(.notesStep) \(.aiNotes | length)"')"
-check "five steps: a middle step sends back with a reason" 200 "$(decide congchuc.saigon "$step" '{"decision":"tra-ve","comment":"Kiểm lại số định danh"}')"
-step=$(task_of congchuc.saigon kiem-tra)
-check "five steps: the step before sees the reason" "Kiểm lại số định danh" "$(call congchuc.saigon "/tasks/$step" | jq -r .returnReason)"
-check "five steps: step 2 moves on again" 200 "$(decide congchuc.saigon "$step" '{"decision":"chuyen-tiep"}')"
-step=$(task_of congchuc.saigon tham-dinh)
-check "supplement: a middle step asks for it" 200 "$(decide congchuc.saigon "$step" '{"decision":"tra-lai","comment":"Bổ sung giấy tờ cư trú"}')"
-check "supplement: the citizen is asked, the step is remembered" "can-bo-sung tham-dinh" "$(status_of) $(var supplementFrom)"
-check "supplement: the citizen resubmits" 200 "$(supplement)"
-step=$(task_of congchuc.saigon tham-dinh)
-check "supplement: it comes back to the middle step that asked" "true 1 0" "$(found "$step") $(in_queue congchuc.saigon) $(in_queue motcua.saigon)"
-check "five steps: step 3 moves on" 200 "$(decide congchuc.saigon "$step" '{"decision":"chuyen-tiep"}')"
-
-step=$(task_of congchuc.saigon trinh-ky)
-check "five steps: step 4 has its name and decisions" "Trình ký|chuyen-tiep tra-ve tra-lai tu-choi" "$(step_view congchuc.saigon "$step")"
-check "five steps: step 4 has no branch" 400 "$(decide congchuc.saigon "$step" '{"decision":"xac-minh"}')"
-check "five steps: step 4 sends it to the leader" 200 "$(decide congchuc.saigon "$step" '{"decision":"chuyen-tiep"}')"
-
-sign=$(task_of lanhdao.saigon ky)
-check "five steps: the sign step has its name and decisions" "Ký|duyet tra-ve" "$(step_view lanhdao.saigon "$sign")"
-check "wrong role: the appraiser cannot sign" 403 "$(decide congchuc.saigon "$sign" '{"decision":"duyet"}')"
-check "other ward: the leader of 25747 cannot sign" 403 "$(decide lanhdao.phucuong "$sign" '{"decision":"duyet"}')"
-deadline=$(var deadlineAt)
-check "certificate: sending back needs a reason" 400 "$(decide lanhdao.saigon "$sign" '{"decision":"tra-ve"}')"
-check "certificate: the leader sends it back with a reason" 200 "$(decide lanhdao.saigon "$sign" '{"decision":"tra-ve","comment":"Kiểm lại ngày sinh"}')"
-step=$(task_of congchuc.saigon trinh-ky)
-check "certificate: sending back reaches the step just before" true "$(found "$step")"
-check "certificate: that step sees the reason" "Kiểm lại ngày sinh" "$(call congchuc.saigon "/tasks/$step" | jq -r .returnReason)"
-check "certificate: sending back keeps the deadline" "$deadline" "$(var deadlineAt)"
-check "certificate: not approved after sending back" dang-xu-ly "$(status_of)"
-check "certificate: step 4 sends it again" 200 "$(decide congchuc.saigon "$step" '{"decision":"chuyen-tiep"}')"
-check "certificate: the leader signs" 200 "$(decide lanhdao.saigon "$(task_of lanhdao.saigon ky)" '{"decision":"duyet"}')"
-check "certificate: the signer is recorded" lanhdao.saigon "$(var signed_by)"
-check "certificate: the hand-over follows the issue" "200 da-duyet" "$(decide motcua.saigon "$(task_of motcua.saigon tra-ket-qua)" '{"decision":"da-tra"}') $(status_of)"
-check "five steps: the case has ended" true "$(wf "/history/historic-process-instances/$pid" | jq '.endTime != null')"
-
-# Five steps, second clerk step: the branch goes on to the step after it, and a send-back from there skips the branch; then the case is rejected.
-pid=$(post dan.an /requests "{\"serviceCode\":\"1.004873\",\"wardCode\":\"26740\",\"values\":$values}" | jq -r .processInstanceId)
-check "long branch: step 1 moves on" 200 "$(decide motcua.saigon "$(task_of motcua.saigon nhan-ho-so)" '{"decision":"chuyen-tiep"}')"
-check "long branch: step 2 moves on" 200 "$(decide congchuc.saigon "$(task_of congchuc.saigon kiem-tra)" '{"decision":"chuyen-tiep"}')"
-review=$(task_of congchuc.saigon tham-dinh)
-filed_deadline=$(var deadlineAt)
-check "long branch: the second clerk step asks for verification" 200 "$(decide congchuc.saigon "$review" '{"decision":"xac-minh"}')"
-# 22.5 working hours are three working days: at least three calendar days later, at most a weekend more.
-check "long branch: 22.5 working hours added once" "boolean true|true" "$(var xac_minh_da_cong '"\(.type) \(.value)"')|$(jq -n --arg a "$filed_deadline" --arg b "$(var deadlineAt)" \
-  '((($b[0:19] + "Z") | fromdateiso8601) - (($a[0:19] + "Z") | fromdateiso8601)) as $d | $d >= 3 * 86400 and $d <= 6 * 86400')"
-verify=$(task_of congchuc.saigon xac-minh)
-check "long branch: the appraiser gets xac-minh with a clock" "true ok" "$(found "$verify") $(clock_of congchuc.saigon)"
-check "long branch: verified with a result" 200 "$(decide congchuc.saigon "$verify" '{"decision":"xong","comment":"Đã xác minh tại UBND nơi thường trú trước đây"}')"
-step=$(task_of congchuc.saigon trinh-ky)
-check "long branch: verification goes to the step after the branch step" true "$(found "$step")"
-check "long branch: that step sends back" 200 "$(decide congchuc.saigon "$step" '{"decision":"tra-ve","comment":"Ghi rõ nơi xác minh"}')"
-review=$(task_of congchuc.saigon tham-dinh)
-check "long branch: the send-back reaches the branch step, not the branch" "true Ghi rõ nơi xác minh" "$(found "$review") $(call congchuc.saigon "/tasks/$review" | jq -r .returnReason)"
-check "rejection: needs a reason" 400 "$(decide congchuc.saigon "$review" '{"decision":"tu-choi"}')"
-check "rejection: the leader cannot reject" 403 "$(decide lanhdao.saigon "$review" '{"decision":"tu-choi","comment":"Không thuộc vai này"}')"
-check "rejection: the clerk rejects with a reason" 200 "$(decide congchuc.saigon "$review" '{"decision":"tu-choi","comment":"Không đủ điều kiện cấp giấy"}')"
-check "rejection: the citizen sees it, the case ends" "tu-choi true" \
-  "$(status_of) $(wf "/history/historic-process-instances/$pid" | jq '.endTime != null')"
-check "rejection: the citizen sees the reason" "Không đủ điều kiện cấp giấy" "$(call dan.an /requests | jq -r --arg p "$pid" '.[] | select(.process_instance_id == $p) | .comment')"
-check "older-user mode: the reason carries signed speech" true "$(call dan.an /requests | jq --arg p "$pid" '.[] | select(.process_instance_id == $p) | (.commentSpeech | length > 0 and all(.token | type == "string"))')"
-
 # M05: a designer reads a procedure document into a copy of the birth registration, applies it and publishes the copy.
 # What the model reads is only checked loosely (eval-reader.sh measures it); the applied steps are set here, not by the model.
 for _ in $(seq 60); do
@@ -574,62 +350,12 @@ check "M07 linked data: a day that does not parse is refused" 400 \
 # hcm holds only its sample procedures, so a seeded one stands for 2.000635 here; the dated read is the same.
 check "M07 versions: the version of a procedure on a day comes as JSON" "200 application/json true" \
   "$(code quantri '/packages/versions?code=1.001193&asOf=2027-03-01') $(curl -s -o /dev/null -w '%{content_type}' -H "Authorization: Bearer $(token quantri)" "$APP/packages/versions?code=1.001193&asOf=2027-03-01" | cut -d';' -f1) $(call quantri '/packages/versions?code=1.001193&asOf=2027-03-01' | jq '.service.name | type == "string"')"
-# Also in the page loop at the end, which a run stopped earlier (Guest accounts) never reaches.
+# Also in the page loop at the end.
 check "M07 page: /cap-nhat-luat opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/cap-nhat-luat")"
-
-# Guest accounts: a session from one click, three cases at most, then the sweep removes everything once it expires.
-claims() { local p; p=$(cut -d. -f2 <<<"$1" | tr '_-' '/+'); while [ $((${#p} % 4)) -ne 0 ]; do p="$p="; done; base64 -d <<<"$p"; } # JWT payload
-guest=$(curl -s -X POST "$PUB/public/guest")
-gtoken=$(jq -r .token <<<"$guest")
-gname=$(claims "$gtoken" | jq -r .preferred_username)
-check "guest: a session is handed out" true "$([[ $gname =~ ^khach-[a-z0-9]{8}$ ]] && echo true || echo false)"
-check "guest: the refresh token is an offline one" Offline "$(claims "$(jq -r .refreshToken <<<"$guest")" | jq -r .typ)"
-check "guest: holds the citizen role" true "$(curl -s -H "Authorization: Bearer $gtoken" "$APP/me" | jq '.roles | index("citizen") != null')"
-gfile() { curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $gtoken" -H 'Content-Type: application/json' \
-  -d "{\"serviceCode\":\"1.004873\",\"wardCode\":\"26740\",\"values\":$(values_of 1.004873 "Khách Thử")}" "$APP/requests"; }
-check "guest: files three cases, the fourth is refused" "200 200 200 409" "$(gfile) $(gfile) $(gfile) $(gfile)"
-gpid=$(curl -s -H "Authorization: Bearer $gtoken" "$APP/requests" | jq -r '.[0].process_instance_id')
-check "guest: the officer queue sees the guest as filer" true "$(call motcua.saigon /tasks | jq --arg g "$gname" 'any(.[]; .initiator == $g)')"
-kcadm() { docker compose exec -T -e KC_PW="$KEYCLOAK_ADMIN_PASSWORD" keycloak sh -c "/opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 --realm master --user admin --password \"\$KC_PW\" >/dev/null && /opt/keycloak/bin/kcadm.sh $1"; }
-gid=$(kcadm "get users -r vnegov -q username=$gname --fields id --format csv --noquotes")
-check "guest: Keycloak kept expires_at" true "$(kcadm "get users/$gid -r vnegov" | jq '.attributes.expires_at[0] | length > 0')"
-kcadm "update users/$gid -r vnegov -s 'attributes.expires_at=[\"2000-01-01T00:00:00Z\"]'"
-swept=$(docker compose exec -T app node --input-type=module -e "
-import * as p from './server/platform.js'
-import { loadSecrets } from './server/secrets.js'
-import { vaultFromEnv } from './server/vault.js'
-import { createGuestAdmin, sweepGuests } from './server/guests.js'
-const s = await loadSecrets(vaultFromEnv())
-p.setCredentials(s)
-const log = { info() {}, error: (o, m) => console.error(m, o.detail ?? o.err?.message) }
-console.log(JSON.stringify(await sweepGuests({ admin: createGuestAdmin({ secret: s.guestClientSecret }), gw: p.gw, bffToken: p.bffToken, deleteFile: p.deleteFile, log })))")
-check "guest: the sweep removes the expired guest" true "$(jq '.removed >= 1 and .failed == 0' <<<"$swept")"
-check "guest: the user is gone" "" "$(kcadm "get users -r vnegov -q username=$gname --fields id --format csv --noquotes")"
-check "guest: the process history is gone" 404 "$(wf "/history/historic-process-instances/$gpid" -o /dev/null -w '%{http_code}')"
-check "guest: the officer queue no longer has the case" false "$(call motcua.saigon /tasks | jq --arg g "$gname" 'any(.[]; .initiator == $g)')"
-
-# Support requests: a citizen calls an officer; only the officers of that ward see it, and the number goes once it is done.
-sup=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/support" -d '{"conversation":"Tôi cần người giúp làm giấy khai sinh","phone":"0912 345 678","wardCode":"26740"}')
-scode=$(jq -r .trackCode <<<"$sup")
-check "support: a track code is handed out" true "$([[ $scode =~ ^[a-z0-9]{16}$ ]] && echo true || echo false)"
-check "support: the sender sees the status and ward, nothing private" "moi Phường Sài Gòn false false" \
-  "$(curl -s "$PUB/public/support/$scode" | jq -r '[.status, .wardName, has("conversation"), has("phone")] | join(" ")')"
-check "support: a malformed code is 404" 404 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/public/support/not-a-code")"
-check "support: a bad phone number is refused" 400 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' "$PUB/public/support" -d '{"phone":"123"}')"
-sid=$(call motcua.saigon /support-requests | jq -r '[.[] | select(.conversation | startswith("Tôi cần người giúp"))][0].id')
-check "support: the desk of the ward sees it" true "$([[ $sid =~ ^[0-9]+$ ]] && echo true || echo false)"
-check "support: the desk of another ward does not" 404 "$(code motcua.phucuong "/support-requests/$sid/accept" -X POST -d '{}')"
-check "support: a citizen cannot take it" 403 "$(code dan.an "/support-requests/$sid/accept" -X POST -d '{}')"
-check "support: the desk takes it" 200 "$(code motcua.saigon "/support-requests/$sid/accept" -X POST -d '{}')"
-check "support: a second desk is too late" 409 "$(code motcua.saigon "/support-requests/$sid/accept" -X POST -d '{}')"
-check "support: the sender sees it taken" da-nhan "$(curl -s "$PUB/public/support/$scode" | jq -r .status)"
-check "support: the desk closes it" 200 "$(code motcua.saigon "/support-requests/$sid/done" -X POST -d '{}')"
-check "support: the phone number is gone once done" null "$(call motcua.saigon /support-requests | jq -r --argjson id "$sid" '.[] | select(.id == $id) | .phone')"
-check "support: the sender sees it done" xong "$(curl -s "$PUB/public/support/$scode" | jq -r .status)"
 
 check "older-user mode: an old QR at / is sent to Q&A with its flag" "302 $PUB/hoi-dap?cao-tuoi=1" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$PUB/?cao-tuoi=1")"
 check "older-user mode: the Q&A page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/hoi-dap?cao-tuoi=1")"
-for page in / /hoi-dap /thu-tuc /ho-so /can-bo /thiet-ke /cap-nhat-luat /do-thi /nguon /id/area/26740; do
+for page in / /hoi-dap /thu-tuc /thiet-ke /cap-nhat-luat /do-thi /nguon /id/area/26740; do
   check "page: $page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB$page")"
 done
 
