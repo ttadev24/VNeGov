@@ -27,6 +27,7 @@ import { clearChat } from '../lib/intent.js'
 import { restoreDay } from '../lib/viewDay.js'
 import { pathGate } from '../lib/nav.js'
 import { CV_ROLE, LD_ROLE } from '../lib/roles.js'
+import { AUTH_WAIT_MS, shellView } from '../lib/shellView.js'
 import { useSoCounts } from '../lib/useSoCounts.js'
 import PublicShell from './shell/PublicShell.js'
 import SoShell from './shell/SoShell.js'
@@ -51,7 +52,8 @@ function logout() {
 export default function Shell({ group, children }) {
   const path = usePathname()
   const router = useRouter()
-  const [state, setState] = useState('starting')
+  const [state, setState] = useState('starting') // the sign-in check: starting | ready | failed
+  const [local, setLocal] = useState(false) // the large-text flag and the viewed day are read
   const [large, setLargeOn] = useState(false)
   const me = kc.tokenParsed
   const roles = me?.realm_access?.roles ?? []
@@ -72,7 +74,11 @@ export default function Shell({ group, children }) {
     }
     // Before the sign-in: the pages draw only after it, and their first calls must already carry the day kept for this tab.
     restoreDay()
+    setLocal(true)
+    // A check that answers late still signs the person in; one that never answers stops holding the Sở pages back.
     startAuth().then(() => setState('ready'), () => setState('failed'))
+    const wait = setTimeout(() => setState((now) => (now === 'starting' ? 'failed' : now)), AUTH_WAIT_MS)
+    return () => clearTimeout(wait)
   }, [])
 
   // The portal is too dense for the large-text layout, whose home is the step-by-step Q&A (D35). The server already sends
@@ -81,8 +87,9 @@ export default function Shell({ group, children }) {
     if (group === 'public' && large && path === '/') router.replace('/hoi-dap')
   }, [group, large, path, router])
 
-  if (state === 'starting') return null
-  if (state === 'failed') return <p className="error" role="alert">Không kết nối được dịch vụ đăng nhập. Hãy tải lại trang sau ít phút.</p>
+  const view = shellView({ group, local, auth: state })
+  if (view === 'blank') return null
+  if (view === 'error') return <p className="error" role="alert">Không kết nối được dịch vụ đăng nhập. Hãy tải lại trang sau ít phút.</p>
 
   const roleLabel = roles.filter((r) => ROLE_LABEL[r]).map((r) => ROLE_LABEL[r]).join(', ') || 'chưa gán vai trò'
 
@@ -96,7 +103,8 @@ export default function Shell({ group, children }) {
   const switchTo = (on) => { setLarge(on); setLargeOn(on) }
   return (
     <PublicShell path={path} bigLayout={bigLayout}
-      account={kc.authenticated ? { name: me.name, onLogout: logout } : null}
+      // Until the check answers, or when it cannot, the person is shown as signed out: "Cán bộ Sở" stays the way in.
+      account={state === 'ready' && kc.authenticated ? { name: me.name, onLogout: logout } : null}
       // Chữ lớn (S4): shown on / and the citizen pages, where it applies; on / it opens Hỏi đáp (D35).
       bigText={bigTextPath(path) ? { on: large, toggle: () => switchTo(!large) } : null}>
       <LargeTextContext.Provider value={bigLayout}>{children}</LargeTextContext.Provider>
