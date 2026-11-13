@@ -31,6 +31,8 @@ export class HttpError extends Error {
 /** A 400 that carries every reason in `errors`, for the page to list them. */
 export const refuse = (errors, message = errors.join('; ')) => Object.assign(new HttpError(400, message), { errors })
 
+export const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+
 // Date parsing rolls 2026-02-30 over to March, so the round trip is what proves the day exists.
 export const isCalendarDate = (text) => {
   const d = /^\d{4}-\d{2}-\d{2}$/.test(text) ? new Date(`${text}T00:00:00Z`) : null

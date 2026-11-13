@@ -17,10 +17,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { isRecord } from './forms.js'
+
 const ARTICLE = /^([a-z0-9-]{1,80})\/dieu-(\d{1,4})$/
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
-const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const list = (name, value) => {
   if (!Array.isArray(value)) throw new TypeError(`lawChangeImpact needs ${name} as a list`)
   return value

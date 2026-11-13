@@ -18,23 +18,21 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { readFileSync } from 'node:fs'
-import { HttpError } from '../forms.js'
+import { HttpError, isRecord } from '../forms.js'
 import { CODE } from '../designer.js'
 import { staffAny, cvOnly } from '../roles.js'
 import { evaluateChecklist, nextQuestion, validateRuleSet } from '../rules.js'
 import { cleanFacts } from '../checklists.js'
 import { quoteIn } from '../quoteCheck.js'
-import { draftView } from '../drafts.js'
+import { ARTICLE_ID, draftView, safeIds } from '../drafts.js'
 import { publicRules } from '../publicRules.js'
 import { suggestRules } from '../ruleSuggest.js'
 
 const enc = encodeURIComponent
-const ARTICLE_ID = /^[\w./-]+$/
 const DRAFT_COLUMNS = 'id,kind,ref,body,effective_from,status,drafted_by,approved_by,return_reason,created_at,updated_at'
 const MALFORMED = 'Bộ quy tắc sai cấu trúc, hãy kiểm tra từng quy tắc'
 const DOC_TYPES = JSON.parse(readFileSync(new URL('../../data/doc-types.json', import.meta.url), 'utf8')).map(({ code, name }) => ({ code, name }))
 
-const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isFact = (f) => isRecord(f) && typeof f.id === 'string' && Array.isArray(f.options) && f.options.every((o) => isRecord(o) && typeof o.value === 'string')
 
 function codeOf(req) {
@@ -59,7 +57,7 @@ async function storedRules(gw, svc, code) {
 }
 
 async function articlesFor(gw, svc, ruleSet) {
-  const ids = [...new Set((ruleSet.rules ?? []).map((r) => r?.basis?.article).filter((id) => typeof id === 'string' && ARTICLE_ID.test(id)))]
+  const ids = safeIds((ruleSet.rules ?? []).map((r) => r?.basis?.article))
   const found = ids.length ? await gw(svc, `/data/law_articles?id=in.${enc(`(${ids.join(',')})`)}&select=id,text`) : []
   return Object.fromEntries(found.map((a) => [a.id, a]))
 }

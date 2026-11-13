@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { HttpError, isCalendarDate } from './forms.js'
+import { HttpError, isCalendarDate, isRecord } from './forms.js'
 import { startProcess, findTask, completeTask, deleteProcess } from './workflow.js'
 import { validateRuleSet } from './rules.js'
 import { validateService, publish, CODE } from './designer.js'
@@ -33,7 +33,7 @@ export const STATUSES = ['nhap', 'cho-duyet', 'tra-ve', 'da-duyet']
 const COLUMNS = 'id,kind,ref,body,effective_from,status,drafted_by,approved_by,return_reason,process_instance_id,created_at,updated_at'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ITEM_ID = /^KT-\d{4,6}$/
-const ARTICLE_ID = /^[\w./-]+$/
+export const ARTICLE_ID = /^[\w./-]+$/
 const SAME_PERSON = 'Người duyệt phải khác người soạn'
 const NOT_FOUND = 'Không tìm thấy bản thảo'
 const CHECK_TEXT = {
@@ -70,7 +70,6 @@ export async function listDrafts({ gw, token, status }) {
   return rows.map(draftView)
 }
 
-const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 
 const unprocessable = (errors) => Object.assign(new HttpError(422, 'Bản thảo chưa qua được phép kiểm'), { errors })
 
@@ -80,7 +79,7 @@ const claimDraft = (gw, token, row, from, patch) => claim(gw, token, row, from, 
 const moveAndCompleteDraft = (args) => moveAndComplete({ ...args, patch: touch(args.patch), ...DRAFT_STEP })
 
 function checkShape(kind, body) {
-  if (!isObject(body)) throw new HttpError(400, 'Nội dung bản thảo không hợp lệ')
+  if (!isRecord(body)) throw new HttpError(400, 'Nội dung bản thảo không hợp lệ')
   if (kind === 'quy-tac' && !Array.isArray(body.rules)) throw new HttpError(400, 'Bộ quy tắc cần có danh sách rules')
   if (kind === 'thu-tuc' && typeof body.identifier !== 'string') throw new HttpError(400, 'Thủ tục cần có mã identifier')
 }
@@ -134,7 +133,7 @@ export async function updateDraft({ gw, token, row, body, effectiveFrom, user, n
   return draftView(saved)
 }
 
-const safeIds = (ids) => [...new Set(ids.filter((id) => typeof id === 'string' && ARTICLE_ID.test(id)))]
+export const safeIds = (ids) => [...new Set(ids.filter((id) => typeof id === 'string' && ARTICLE_ID.test(id)))]
 
 async function ruleErrors({ gw, token, row }) {
   const rules = row.body

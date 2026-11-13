@@ -27,13 +27,13 @@ import { approvalItems, canApprove, GROUPS, KIND_LABEL, ruleRows } from '../../.
 import { refreshSoCounts } from '../../../../lib/soCounts.js'
 import { staffMe } from '../../../../lib/staffMe.js'
 import { useBusy } from '../../../../lib/useBusy.js'
+import { todayVN } from '../../../../lib/asOf.js'
 import { useNow } from '../../../../lib/useNow.js'
 import ApproveEffects from '../../../../components/so/ApproveEffects.js'
 import CheckChips from '../../../../components/so/CheckChips.js'
 import DueChip from '../../../../components/so/DueChip.js'
 import ReturnDialog from '../../../../components/so/ReturnDialog.js'
 
-const todayVN = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
 const draftOf = (item) => (item.kind === 'answer' ? item.draft : item.body)
 
 // The read-only body of what is waiting: an answer's text and sources, a rule set's rules, a procedure's fields.

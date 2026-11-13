@@ -19,13 +19,12 @@
 // ============================================================================
 import { toolArgs } from './agent.js'
 import { validateRuleSet } from './rules.js'
-import { HttpError } from './forms.js'
+import { HttpError, isRecord } from './forms.js'
 
 const MAX_RULES = 3
 const MAX_TEXT = 1000
 const text = (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= MAX_TEXT
 
-const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 
 export const SUGGEST_TOOL = {
   type: 'function',

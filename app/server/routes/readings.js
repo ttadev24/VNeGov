@@ -20,7 +20,7 @@
 import { randomUUID } from 'node:crypto'
 import { PassThrough } from 'node:stream'
 import { isDeepStrictEqual } from 'node:util'
-import { HttpError, refuse } from '../forms.js'
+import { HttpError, isRecord, refuse } from '../forms.js'
 import { CODE, fieldErrors } from '../designer.js'
 import { staffAny, cvOnly } from '../roles.js'
 import { extractText } from '../docText.js'
@@ -45,7 +45,6 @@ const LIST_MAX = 50
 const LIST_COLUMNS = ['id', 'kind', 'file_name', 'pages', 'chars', 'model', 'created_by', 'created_at', 'applied_at']
 const enc = encodeURIComponent
 
-const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isText = (v) => typeof v === 'string'
 // What a designer may change on each kind of item, with its type; the rules on values are fieldErrors.
 const EDITABLE = {

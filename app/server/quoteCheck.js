@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { normalizeQuote } from './crosswalk.js'
+import { isRecord } from './forms.js'
 
 // A model that copies a few words or the whole article has not located anything (D8).
 export const MIN_QUOTE = 20
@@ -25,7 +26,6 @@ const WHOLE_ARTICLE = 0.95
 const NO_MATCH = 'Không ghép được: đoạn trích không có trong điều luật'
 export const NO_TARGET = ['bo', 'cho-nghi-dinh']
 
-const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 
 const SPACE = /\s/
 
