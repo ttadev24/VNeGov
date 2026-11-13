@@ -57,11 +57,26 @@ export const staffApi = async (role, path, options) => call(`${APP}/api${path}`,
 export const publicApi = (path, options) => call(`${APP}/public${path}`, options)
 
 /**
+ * Sends a question to the Sở as "Hỏi cán bộ" does. POST /public/questions takes 5 a minute from one address and the suite sends
+ * more, so a 429 is sent again after a pause, as a citizen would after the notice.
+ */
+export async function sendQuestion(question, context = { reason: 'no-basis' }) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await publicApi('/questions', { method: 'POST', body: { question, context } })
+    } catch (e) {
+      if (!/HTTP 429/.test(e.message) || attempt === 4) throw e
+      await new Promise((r) => setTimeout(r, 15_000))
+    }
+  }
+}
+
+/**
  * An approved knowledge item made through the API, as scripts/e2e.sh scenario 2 does with its fixed draft: no LLM, so a spec
  * that needs one item does not depend on another spec having run first. Returns { code, id, knowledgeId }.
  */
 export async function approvedItem({ question, title, text, citations }) {
-  const { code } = await publicApi('/questions', { method: 'POST', body: { question, context: { reason: 'no-basis' } } })
+  const { code } = await sendQuestion(question)
   const row = (await staffApi('cv', '/questions')).find((q) => q.code === code)
   if (!row) throw new Error(`question ${code} is not in the queue`)
   await staffApi('cv', `/questions/${row.id}/classify`, { method: 'POST', body: { action: 'draft' } })

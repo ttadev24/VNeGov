@@ -18,13 +18,13 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { expect, test } from '@playwright/test'
-import { publicApi } from './lib/stack.mjs'
+import { sendQuestion } from './lib/stack.mjs'
 
 // Design 2026-11-13-luong-moi, section 6.4: the citizen follows a question by its code, without an account.
 // The question is sent as "Hỏi cán bộ" sends it (hoi-dap.spec.mjs presses the button itself).
 test('a question sent to the Sở is found by its code and shows where it stands', async ({ page }) => {
   const question = 'Tôi muốn hỏi thêm về thủ tục chứng thực bản sao, nhờ cán bộ hướng dẫn.'
-  const { code } = await publicApi('/questions', { method: 'POST', body: { question, context: { reason: 'Người dân muốn hỏi cán bộ sau câu trả lời' } } })
+  const { code } = await sendQuestion(question, { reason: 'Người dân muốn hỏi cán bộ sau câu trả lời' })
 
   await page.goto('/theo-doi')
   await page.getByRole('textbox', { name: 'Mã theo dõi' }).fill(code)

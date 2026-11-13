@@ -40,10 +40,13 @@ async function openRules(page) {
   return panel
 }
 
-// A rule set left waiting by a run that stopped half-way would lock the tab: it is sent back first, through the API.
+// A run that stopped half-way may leave a draft: one waiting would lock the tab, one with the paraphrase would open instead of the
+// rules in use. It is sent back and set to the rules in use, through the API, before anything is tested.
 test.beforeAll(async () => {
-  const { draft } = await staffApi('cv', `/rules/${SERVICE}`)
-  if (draft?.status === 'cho-duyet') await staffApi('ld', `/drafts/${draft.id}/return`, { method: 'POST', body: { reason: 'Dọn bản của lần kiểm thử trước.' } })
+  const { draft, ruleSet } = await staffApi('cv', `/rules/${SERVICE}`)
+  if (!draft) return
+  if (draft.status === 'cho-duyet') await staffApi('ld', `/drafts/${draft.id}/return`, { method: 'POST', body: { reason: 'Dọn bản của lần kiểm thử trước.' } })
+  await staffApi('cv', `/drafts/${draft.id}`, { method: 'PUT', body: { body: { ...ruleSet, service: SERVICE } } })
 })
 
 test('the rules tab lists the rules and the questions of 1.004873', async ({ page }) => {

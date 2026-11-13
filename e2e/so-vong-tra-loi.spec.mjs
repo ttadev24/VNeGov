@@ -19,7 +19,7 @@
 // ============================================================================
 import { expect, test } from '@playwright/test'
 import { LLM_MS, ask } from './lib/citizen.mjs'
-import { authFile, publicApi, staffApi } from './lib/stack.mjs'
+import { authFile, sendQuestion, staffApi } from './lib/stack.mjs'
 
 // Design 2026-11-13-luong-moi, section 7: a citizen's question without basis goes round the Sở (Chuyên viên drafts, Lãnh đạo
 // returns it once, then approves), comes back to the citizen, and the next citizen gets the answer from the knowledge store.
@@ -47,6 +47,8 @@ test('a question goes round the Sở with four eyes and the next citizen is answ
   const cv = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
   const ld = await (await browser.newContext({ storageState: authFile('ld') })).newPage()
   let code, id, knowledgeId
+  // On a store that already answers this question (an earlier run, or scripts/e2e.sh), the re-ask may cite the older item.
+  const earlier = (await staffApi('ld', '/knowledge')).some((k) => k.status === 'dang-dung' && /hộ chiếu/i.test(k.title))
 
   await test.step('the citizen asks, has no sure answer, and sends the question to the Sở', async () => {
     await citizen.goto('/hoi-dap')
@@ -166,13 +168,14 @@ test('a question goes round the Sở with four eyes and the next citizen is answ
     const cited = await citizen.getByRole('link', { name: 'theo trả lời của Sở Tư pháp' }).evaluateAll((as) => as.map((a) => a.getAttribute('href')))
     test.info().annotations.push({ type: 'knowledge', description: `approved ${knowledgeId}; the second answer cites ${cited.join(', ')}` })
     expect(cited.every((h) => /^\/id\/hoi-dap\/KT-\d+$/.test(h))).toBe(true)
+    if (!earlier) expect(cited, 'the item just approved is the one cited').toContain(`/id/hoi-dap/${knowledgeId}`)
   })
 })
 
 // Screen 9 lets the Chuyên viên remove a source but not add one, and the checks refuse a draft without a known source, so a
 // question the model found nothing for (the very questions sent to the Sở) cannot be answered from the screen.
 test('the Chuyên viên can add a source the AI did not find', async ({ browser }) => {
-  const { code } = await publicApi('/questions', { method: 'POST', body: { question: QUESTION, context: { reason: 'no-basis' } } })
+  const { code } = await sendQuestion(QUESTION)
   const row = (await staffApi('cv', '/questions')).find((q) => q.code === code)
   await staffApi('cv', `/questions/${row.id}/classify`, { method: 'POST', body: { action: 'draft' } })
   await staffApi('cv', `/questions/${row.id}/draft`, { method: 'PUT', body: { title: TITLE, text: FALLBACK, citations: [] } })
