@@ -44,5 +44,5 @@ Apache-2.0.
 ## Hệ quả
 
 - Flowable chạy với tài khoản quản trị và không có khái niệm người dùng của ta, nên BFF phải kiểm tra quyền trên từng task (`allowedTask`) và cổng chặn mọi token khác `vnegov-bff`.
-- Một số quy ước nằm trong mã BFF chứ không phải Flowable: mã kết thúc `end-approved`/`end-rejected`, biến `initiator`, `aiVerdict`, `decision`. Xem [hướng dẫn thêm quy trình](../guides/them-quy-trinh.md).
+- Một số quy ước nằm trong mã BFF chứ không phải Flowable: mã kết thúc `end-approved`/`end-rejected`, biến `initiator`, `aiVerdict`, `decision`. Xem [hướng dẫn Chuyên viên Sở](../guides/chuyen-vien-so.md).
 - Flowable khởi động chậm (khoảng 1 phút) và dùng cơ sở dữ liệu `flowable` riêng trong cùng PostgreSQL.
