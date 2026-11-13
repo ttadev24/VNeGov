@@ -126,6 +126,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .large-text .head-link, .large-text .top-bar .btn { padding-inline: 16px; }
   .large-text .top-bar .btn svg { width: 24px; height: 24px; }
   .large-text .head-brand b { font-size: 20px; }
+  html:has(.large-text) { scroll-padding-top: 6rem; } /* the bar is about 84px high here; DESIGN.md section 7 asks for its height plus 8px */
   @media (max-width: 1023px) {
     .large-text .bottom-bar a { min-height: 64px; font-size: 13px; }
     .large-text .bottom-bar a svg { width: 24px; height: 24px; }

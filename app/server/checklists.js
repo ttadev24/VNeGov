@@ -60,7 +60,17 @@ async function compute({ gw, svc, serviceCode, wardCode, facts, confirmed, loade
   const { service, ruleSet } = loaded ?? await load({ gw, svc, serviceCode })
   const [area] = wardCode ? await gw(svc, `/data/areas?code=eq.${enc(wardCode)}&select=name`) : []
   // The link comes from the procedure's own record and is checked as a https dichvucong.gov.vn address; null when it has none.
-  return { ...evaluateChecklist({ service, ruleSet, facts, confirmed, ward: area?.name }), portalUrl: portalHref(service) }
+  const checklist = evaluateChecklist({ service, ruleSet, facts, confirmed, ward: area?.name })
+  return { ...checklist, summary: checklistSummary(checklist), portalUrl: portalHref(service) }
+}
+
+/** Two plain sentences for reading the sheet aloud: papers ready and missing (named), and where to file. Only the computed checklist feeds it. */
+export function checklistSummary({ items, requiredDone, requiredTotal, place }) {
+  const missing = items.filter((i) => i.required === 'yes' && i.status !== 'have').map((i) => i.name)
+  const head = requiredTotal === 0 ? 'Thủ tục này không có giấy bắt buộc.'
+    : missing.length === 0 ? `Đã đủ ${requiredTotal} giấy bắt buộc.`
+    : `Đã có ${requiredDone} trên ${requiredTotal} giấy bắt buộc. Còn thiếu: ${missing.join(', ')}.`
+  return place ? `${head} Nộp tại ${place}.` : head
 }
 
 // A duplicate key comes back from the platform as a 409, which gw reports in the error detail.

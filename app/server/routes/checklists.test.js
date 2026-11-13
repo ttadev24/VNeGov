@@ -23,11 +23,12 @@ import Fastify from 'fastify'
 import QRCode from 'qrcode'
 import { HttpError } from '../forms.js'
 import checklistRoutes from './checklists.js'
+import { createSigner } from '../speechToken.js'
 
-async function build(gw) {
+async function build(gw, extra = {}) {
   const app = Fastify()
   app.setErrorHandler((err, _req, reply) => reply.code(err.status ?? err.statusCode ?? 500).send({ message: err instanceof HttpError ? err.message : 'loi' }))
-  await app.register(checklistRoutes, { gw, bffToken: async () => 't' })
+  await app.register(checklistRoutes, { gw, bffToken: async () => 't', ...extra })
   return app
 }
 
@@ -70,4 +71,23 @@ test('create records a lap-phieu usage event and rejects a bad ward', async () =
   assert.equal(res.statusCode, 200)
   assert.match(res.json().code, /^PCB-/)
   assert.deepEqual(posts.find((p) => p.path === '/data/usage_events').body, { kind: 'lap-phieu', service_code: 'S1', ward_code: null })
+})
+
+test('the checklist summary is signed for reading aloud', async () => {
+  const gw = async (_svc, path) => {
+    if (path.startsWith('/data/services')) return [{ jsonld: { identifier: 'S1', provider: 'UBND xã', documentsRequired: [{ key: 'a', name: 'Tờ khai', required: true, docType: 'to-khai' }, { key: 'b', name: 'Giấy tuỳ thân', required: true }] } }]
+    if (path.startsWith('/data/service_rules')) return []
+    if (path.startsWith('/data/checklists')) return [{ service_code: 'S1', ward_code: null, facts: {}, confirmed: [{ docType: 'to-khai', source: 'tai-xuong' }] }]
+    return []
+  }
+  const app = await build(gw, { signer: createSigner() })
+  const res = await app.inject({ url: '/public/checklists/PCB-7K2Q-9M' })
+  assert.equal(res.statusCode, 200)
+  const body = res.json()
+  assert.equal(body.checklist.summary, 'Đã có 1 trên 2 giấy bắt buộc. Còn thiếu: Giấy tuỳ thân. Nộp tại UBND xã.')
+  assert.ok(body.speech.length >= 2)
+  for (const piece of body.speech) assert.equal(typeof piece.token, 'string')
+  // Without a signer the sheet is unchanged: nothing can be read aloud.
+  const quiet = await (await build(gw)).inject({ url: '/public/checklists/PCB-7K2Q-9M' })
+  assert.equal(quiet.json().speech, undefined)
 })

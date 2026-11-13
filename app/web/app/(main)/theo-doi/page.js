@@ -25,6 +25,7 @@ import { publicApi } from '../../../lib/api.js'
 import { startPolling } from '../../../lib/polling.js'
 import { citationHref, fmtDateTime } from '../../../lib/helpers.js'
 import { createPlayer } from '../../../lib/player.js'
+import { readMode, shouldAutoRead } from '../../../lib/autoRead.js'
 import MicButton from '../../../components/MicButton.js'
 import ReadAloud from '../../../components/ReadAloud.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
@@ -142,6 +143,15 @@ export default function TrackPage() {
       state: (s) => setReading((r) => r && { ...r, state: s }),
     })
   }
+
+  // The large-text mode reads the answer of the Sở by itself once, unless automatic reading was turned off.
+  const autoRead = useRef(null)
+  useEffect(() => {
+    const code = view?.code
+    if (!large || !speak || !view?.answer?.speech?.length || autoRead.current === code) return
+    autoRead.current = code
+    if (shouldAutoRead(readMode('always'), false)) startReading()
+  }, [large, speak, view?.code, view?.answer])
 
   const askedMore = view?.status === 'cho-dan' ? [...view.messages].reverse().find((m) => m.from === 'so') : null
   const answer = view?.answer

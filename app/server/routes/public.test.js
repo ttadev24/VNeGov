@@ -81,6 +81,14 @@ test('a rule question is answered as clarify and counted as hoi-lai, without the
   assert.deepEqual(usage[1].map((row) => row.kind), ['hoi-lai'])
 })
 
+test('clarify carries signed speech', async (t) => {
+  const { ask } = await start(t, { chat: async () => { throw new Error('the LLM must not be called') } })
+  const body = (await ask({ question: 'cần gì?', serviceCode: '1.004873' })).json()
+  assert.equal(body.kind, 'clarify')
+  assert.ok(body.speech.length > 0)
+  for (const piece of body.speech) assert.equal(typeof piece.token, 'string')
+})
+
 test('a clarify resend with full history and 10 facts is accepted', async (t) => {
   const { ask } = await start(t, { chat: async () => { throw new Error('the LLM must not be called') } })
   const history = Array.from({ length: 6 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'ệ'.repeat(500) }))

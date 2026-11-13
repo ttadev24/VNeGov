@@ -18,12 +18,14 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ArrowSquareOut, Camera, DownloadSimple } from '@phosphor-icons/react'
 import { durationText } from '../../lib/helpers.js'
 import { fee } from '../../lib/serviceRow.js'
-import { progressText } from '../../lib/checklistView.js'
+import { readMode, shouldAutoRead } from '../../lib/autoRead.js'
+import { useSpeech } from '../../lib/useSpeech.js'
+import ReadAloud from '../ReadAloud.js'
 import { STATUS, itemDetail } from '../checklist/ChecklistItems.js'
 import Step from './Step.js'
 
@@ -33,11 +35,20 @@ const enc = encodeURIComponent
  * The preparation sheet in the large-text mode: one paper on each screen, then a last screen with the fee, the deadline and the
  * code. It shows the same data as /phieu (`view` is the server's checklist), so the two never disagree.
  */
-export default function LargeChecklist({ view, name, code, serviceCode, onPrefill, prefilling, error, busy }) {
+export default function LargeChecklist({ view, name, code, serviceCode, speech, onPrefill, prefilling, error, busy }) {
   const [page, setPage] = useState(0)
+  const voice = useSpeech()
+  const readable = voice.speak && speech?.length > 0
   const total = view.items.length + 1
   const item = view.items[page]
   const last = page === total - 1
+  // The summary screen reads itself once it is reached, unless the person turned automatic reading off; a browser that wants a tap
+  // first shows "Bấm Đọc to để nghe". Leaving the screen silences it.
+  useEffect(() => {
+    if (!last || !readable) return undefined
+    if (shouldAutoRead(readMode('always'), false)) voice.read(speech)
+    return voice.stop
+  }, [last, readable, code])
   const notice = busy || undefined
   const nav = { onBack: page > 0 ? () => setPage(page - 1) : undefined, onNext: last ? undefined : () => setPage(page + 1), position: page + 1, total }
 
@@ -61,7 +72,9 @@ export default function LargeChecklist({ view, name, code, serviceCode, onPrefil
   const { fee: cost, time, place } = view
   return (
     <Step title={name || 'Hồ sơ cần chuẩn bị'} notice={notice} {...nav}>
-      <p className="step-lead">{progressText(view)}</p>
+      {readable
+        ? <ReadAloud text={view.summary} speech={speech} reading={voice.reading} className="step-lead" {...voice.handlers(speech)} />
+        : <p className="step-lead">{view.summary}</p>}
       <dl className="step-facts">
         <div><dt>Lệ phí</dt><dd>{fee({ price: cost?.amount ?? null })}</dd></div>
         <div><dt>Thời hạn</dt><dd>{time?.text || durationText(time?.iso) || 'Chưa rõ'}</dd></div>

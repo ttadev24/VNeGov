@@ -72,6 +72,8 @@ function AnswerPages({ m, a, onAskMore }) {
 
 /** "Gọi cán bộ hỗ trợ": say or type the question, then send it to the Sở (the same Hỏi cán bộ as everywhere, no phone number). */
 function CallScreen({ a, onBack }) {
+  const asked = a.messages.findLast((m) => m.role === 'bot' && m.result?.serviceCode)
+  const ward = asked?.result.ward?.code ?? asked?.wardCode
   const [text, setText] = useState(a.input)
   const [note, setNote] = useState('')
   return (
@@ -87,7 +89,7 @@ function CallScreen({ a, onBack }) {
         <input id="call-input" className="step-input" value={text} maxLength={a.maxQuestion} autoComplete="off" onChange={(e) => setText(e.target.value)} />
       </div>
       {note && <p className="mic-note" role="status">{note}</p>}
-      {text.trim() && <div className="step-links"><OfficerAsk primary question={text.trim()} context={{ reason: CALL_REASON }} /></div>}
+      {text.trim() && <div className="step-links"><OfficerAsk primary question={text.trim()} context={{ ...(asked && { serviceCode: asked.result.serviceCode }), ...(ward && { wardCode: ward }), ...(asked?.facts && { facts: asked.facts }), reason: CALL_REASON }} /></div>}
     </Step>
   )
 }
@@ -143,7 +145,8 @@ export default function LargeAsk({ a }) {
     const choices = choiceView(r)
     return (
       <Step title="Bác chọn giúp" onBack={askAgain} backLabel="Hỏi lại">
-        <ChoiceBlock text={choices.text} options={choices.options} disabled={a.busy} onChoose={(o) => a.choose(m, o)} />
+        {a.body(m, 'blk-choice-q')}
+        <ChoiceBlock quiet text={choices.text} options={choices.options} disabled={a.busy} onChoose={(o) => a.choose(m, o)} />
       </Step>
     )
   }

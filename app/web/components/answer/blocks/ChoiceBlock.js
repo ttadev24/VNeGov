@@ -17,11 +17,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-/** The assistant asking back: the question and one button per answer. Only the latest question can be answered. */
-export default function ChoiceBlock({ text, options, disabled, onChoose }) {
+/**
+ * The assistant asking back: the question and one button per answer. Only the latest question can be answered.
+ * `quiet` leaves the question out when the page already shows it (the large-text screen draws it with the reading controls).
+ */
+export default function ChoiceBlock({ text, options, disabled, onChoose, quiet = false }) {
   return (
     <div className="blk-choice" role="group" aria-label={text}>
-      <p className="blk-choice-q">{text}</p>
+      {!quiet && <p className="blk-choice-q">{text}</p>}
       <div className="blk-choice-options">
         {options.map((o) => (
           <button key={o.key} type="button" className="btn" disabled={disabled} onClick={() => onChoose(o)}>
