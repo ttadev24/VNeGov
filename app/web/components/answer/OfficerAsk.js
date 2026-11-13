@@ -22,7 +22,7 @@ import { useId, useState } from 'react'
 import Link from 'next/link'
 import { ChatCircleDots, Check } from '@phosphor-icons/react'
 import { publicApi } from '../../lib/api.js'
-import { NO_ID_NUMBERS } from '../../lib/askParam.js'
+import { NO_ID_NUMBERS, officerAskProblem } from '../../lib/askParam.js'
 
 /**
  * "Hỏi cán bộ": one tap sends the question to the department (no account, no phone number) and shows the tracking code.
@@ -39,7 +39,8 @@ export default function OfficerAsk({ question, serviceCode, wardCode, facts, rea
       const made = await publicApi('/questions', { method: 'POST', body: { question, context } })
       setState({ phase: 'sent', code: made.code })
     } catch (e) {
-      setState({ phase: 'failed', message: e.message })
+      // A refusal of the question itself (400) does not pass on a retry; a busy or unreachable server may.
+      setState({ phase: 'failed', message: e.message, retry: e.status !== 400 })
     }
   }
   // One polite region stays mounted through every phase, so a screen reader hears sending, sent (with the code) and the error.
@@ -47,6 +48,9 @@ export default function OfficerAsk({ question, serviceCode, wardCode, facts, rea
     : state.phase === 'sent' ? `Đã gửi cho Sở. Mã theo dõi ${state.code}`
     : state.phase === 'failed' ? `Chưa gửi được: ${state.message}` : ''
   const live = <span className="visually-hidden" role="status" aria-live="polite">{announce}</span>
+  // A question the server would refuse is explained here: pressing the button again could never send it.
+  const problem = officerAskProblem(question)
+  if (problem) return <p className="help-line">{problem}</p>
   if (state.phase === 'sent') {
     return (
       <p className="officer-sent">
@@ -64,7 +68,7 @@ export default function OfficerAsk({ question, serviceCode, wardCode, facts, rea
         <ChatCircleDots aria-hidden="true" />{state.phase === 'sending' ? 'Đang gửi…' : 'Hỏi cán bộ'}
       </button>
       {reminder && <p id={helpId} className="help-line">{NO_ID_NUMBERS}</p>}
-      {state.phase === 'failed' && <p className="error">{state.message} Câu hỏi của bạn vẫn còn ở đây, bấm Hỏi cán bộ để thử lại.</p>}
+      {state.phase === 'failed' && <p className="error">{state.message}{state.retry ? ' Câu hỏi của bạn vẫn còn ở đây, bấm Hỏi cán bộ để thử lại.' : ''}</p>}
     </>
   )
 }
