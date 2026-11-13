@@ -30,8 +30,9 @@ export const NO_BASIS = 'Tôi chưa có căn cứ để trả lời câu này. B
 const MAX_ANSWER = 2000
 const MAX_CLARIFY_ROUNDS = 2
 const BLOCK_TYPES = ['facts', 'docs', 'steps', 'table']
-const PLACE_BEFORE = new Set(['o', 'tai', 'thuoc'])
-const PLACE_AFTER = new Set(['cu', 'moi'])
+// With and without diacritics, but never another word that only shares the letters ("tải", "mỗi").
+const PLACE_BEFORE = new Set(['ở', 'o', 'tại', 'tai', 'thuộc', 'thuoc'])
+const PLACE_AFTER = new Set(['cũ', 'cu', 'mới', 'moi'])
 const LAW_KINDS = [[/\/NĐ-CP$/, 'Nghị định'], [/\/TT-/, 'Thông tư'], [/\/NQ-/, 'Nghị quyết']]
 
 export const citationId = (chunk) => `${chunk.source_kind}:${chunk.source_id}`
@@ -222,7 +223,7 @@ function withoutPlaces(question, matches, ward) {
   }
   // "ở", "tại", "thuộc" before a place and "cũ", "mới" after it only placed it: left alone ("Tôi ở cũ, xin…") they read as a
   // question about where the person lives, and the model asks that back instead of answering.
-  const word = (i) => normalise(words[i] ?? '')
+  const word = (i) => (words[i] ?? '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
   for (const i of [...drop]) {
     if (!drop.has(i - 1) && PLACE_BEFORE.has(word(i - 1))) drop.add(i - 1)
     if (!drop.has(i + 1) && PLACE_AFTER.has(word(i + 1))) drop.add(i + 1)

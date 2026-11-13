@@ -94,6 +94,8 @@ test('the words that only placed the place go with it, so the model reads a whol
   assert.equal(await query('Tôi ở phường Bến Nghé cũ, xin giấy xác nhận tình trạng hôn nhân để kết hôn'), 'Tôi xin giấy xác nhận tình trạng hôn nhân để kết hôn')
   assert.equal(await query('Nhà tôi tại phường Sài Gòn mới, khai sinh cần gì?'), 'Nhà tôi khai sinh cần gì?')
   assert.equal(await query('Tôi ở gần chợ, khai sinh cần gì?'), 'Tôi ở gần chợ, khai sinh cần gì?', 'no place, the words stay')
+  assert.equal(await query('toi o phuong Ben Nghe cu xin khai sinh'), 'toi xin khai sinh', 'without diacritics too')
+  assert.equal(await query('Tải mẫu phường Sài Gòn mỗi lần cần gì?'), 'Tải mẫu mỗi lần cần gì?', 'a word that only shares the letters stays')
 })
 
 test('a name that is a new ward and a divided old ward elsewhere offers all three', async () => {
