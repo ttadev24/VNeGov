@@ -43,14 +43,25 @@ export default function ReadPaperPage() {
   const [answer, setAnswer] = useState(null) // 'yes' | 'no' to "is this the kind of paper"
   const cameraInput = useRef(null)
   const fileInput = useRef(null)
+  const cameraButton = useRef(null)
   const urlRef = useRef(null)
+  const wantsCamera = useRef(false) // ?chup=1: the person came from "Chụp" and wants the camera first
 
   useEffect(() => {
     const thuTuc = new URLSearchParams(location.search).get('thu-tuc')
+    wantsCamera.current = new URLSearchParams(location.search).get('chup') === '1'
     setCode(thuTuc && /^[\w.-]{1,40}$/.test(thuTuc) ? thuTuc : '')
     // The object URL holds the photo in memory: let it go when the person leaves.
     return () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current) }
   }, [])
+
+  useEffect(() => {
+    if (!code || !wantsCamera.current) return
+    wantsCamera.current = false
+    // A browser may refuse to open a file picker without a tap on this page; then the focused camera button is one Enter or tap away.
+    cameraButton.current?.focus()
+    cameraInput.current?.click()
+  }, [code])
 
   useEffect(() => {
     if (!code) return
@@ -127,7 +138,7 @@ export default function ReadPaperPage() {
         <section className="paper-pick" aria-label="Chọn ảnh giấy tờ">
           <p>Chụp ảnh hoặc chọn tệp giấy tờ. Máy khoanh những chỗ đọc được để bạn kiểm tra.</p>
           <div className="paper-pick-actions">
-            <button type="button" className="btn btn-primary" onClick={() => cameraInput.current?.click()}><Camera aria-hidden="true" />Chụp ảnh</button>
+            <button ref={cameraButton} type="button" className="btn btn-primary" onClick={() => cameraInput.current?.click()}><Camera aria-hidden="true" />Chụp ảnh</button>
             <button type="button" className="btn" onClick={() => fileInput.current?.click()}><FileArrowUp aria-hidden="true" />Chọn tệp từ máy</button>
             <Link className="btn btn-ghost" href={sheetHref}>Về phiếu chuẩn bị</Link>
           </div>
