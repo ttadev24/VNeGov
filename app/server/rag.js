@@ -180,20 +180,19 @@ export function expandLinks(chosen, graph, { today, laws, limit = 8 }) {
   return found.sort((a, b) => LINK_ORDER[a.source_kind] - LINK_ORDER[b.source_kind] || b.score - a.score).slice(0, limit)
 }
 
-/** Gives each expanded target the text of its chunk (its first part when long), one query per kind; a target without a chunk is dropped. */
+/** Gives each expanded target the text of its chunk (its first part when long), one query per kind, run together; a target without a chunk is dropped. */
 async function withText(svc, gw, targets) {
-  const out = []
-  for (const kind of Object.keys(LINK_ORDER)) {
+  const perKind = await Promise.all(Object.keys(LINK_ORDER).map(async (kind) => {
     const of = targets.filter((t) => t.source_kind === kind)
-    if (!of.length) continue
+    if (!of.length) return []
     const ids = of.flatMap((t) => [`"${t.source_id}"`, `"${t.source_id}#p1"`])
     const rows = await gw(svc, `/data/chunks?source_kind=eq.${kind}&source_id=in.${inList(ids)}&select=source_kind,source_id,text`)
-    for (const t of of) {
+    return of.flatMap((t) => {
       const row = rows.find((r) => r.source_id === t.source_id) ?? rows.find((r) => r.source_id === `${t.source_id}#p1`)
-      if (row) out.push({ ...t, ...row })
-    }
-  }
-  return out
+      return row ? [{ ...t, ...row }] : []
+    })
+  }))
+  return perKind.flat()
 }
 
 /**

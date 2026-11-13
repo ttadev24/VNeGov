@@ -81,9 +81,9 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
 
   // Knowledge items close to the question whose laws all apply today, so an officer never attaches an answer that has gone stale.
   async function suggestedKnowledge(svc, row) {
-    const [vector] = (await similar.vectors([row.question])) ?? []
+    const [vectors, { laws, itemLaws }] = await Promise.all([similar.vectors([row.question]), loadLawMaps(gw, svc)])
+    const [vector] = vectors ?? []
     if (!vector) return []
-    const { laws, itemLaws } = await loadLawMaps(gw, svc)
     const today = todayVN(now())
     const rows = await gw(svc, '/data/rpc/match_chunks', { method: 'POST', body: { query_embedding: JSON.stringify(vector), k: 12 } })
     const best = new Map()
@@ -106,9 +106,10 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
     const { status } = req.query ?? {}
     if (status !== undefined && !OPEN.includes(status)) throw new HttpError(400, 'Trạng thái không hợp lệ')
     const svc = await bffToken()
-    const rows = await openRows(svc, status ? [status] : OPEN)
+    const open = await openRows(svc)
+    const rows = status ? open.filter((r) => r.status === status) : open
     // Closeness is counted among every open question, not only the filtered ones.
-    const counts = await similar.counts(status ? await openRows(svc) : rows)
+    const counts = await similar.counts(open)
     const at = now()
     return rows.map((r) => ({ ...staffRow(r, at), similarCount: counts.get(r.id) ?? 0 }))
   })
@@ -230,8 +231,10 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
   app.get('/api/approvals', { preHandler: ldOnly }, async () => {
     const svc = await bffToken()
     const at = now()
-    const rows = await gw(svc, `/data/questions?status=eq.cho-duyet&select=${STAFF_COLUMNS},drafted_by,draft,checks&order=due_at.asc,created_at.asc`)
-    const drafts = await listDrafts({ gw, token: svc, status: 'cho-duyet' })
+    const [rows, drafts] = await Promise.all([
+      gw(svc, `/data/questions?status=eq.cho-duyet&select=${STAFF_COLUMNS},drafted_by,draft,checks&order=due_at.asc,created_at.asc`),
+      listDrafts({ gw, token: svc, status: 'cho-duyet' }),
+    ])
     return { answers: rows.map((r) => ({ ...staffRow(r, at), draftedBy: r.drafted_by ?? null, draft: r.draft, checks: r.checks })), drafts }
   })
 }
