@@ -31,6 +31,7 @@ const LAWS = [{ slug: 'luat-cu', number: '1/2000/QH10', title: 'Luật cũ', eff
 const CHUNKS = [
   { source_kind: 'article', source_id: 'luat-ho-tich-2014/dieu-16', text: 'Điều 16. Thời hạn đăng ký khai sinh là 60 ngày.' },
   { source_kind: 'article', source_id: 'luat-ho-tich-2014/dieu-16#p1', text: 'Phần hai của điều 16.' },
+  { source_kind: 'hoi-dap', source_id: 'KT-0001#p1', text: 'Đăng ký khai sinh trong 60 ngày.' },
 ]
 const DRAFT = { title: 'Thời hạn khai sinh', text: 'Đăng ký khai sinh trong 60 ngày.', citations: [{ id: 'article:luat-ho-tich-2014/dieu-16', uri: 'http://x/id/law/a', label: 'Luật Hộ tịch, Điều 16' }] }
 const GOOD = { citations: true, numbers: true, inForce: true }
@@ -185,6 +186,24 @@ test('saving a draft runs the checks and records the drafter', async (t) => {
   const forged = await call('PUT', `/api/questions/${ID}/draft`, { ...DRAFT, citations: [{ id: DRAFT.citations[0].id, uri: 'http://evil', label: 'bậy' }] })
   assert.match(forged.json().draft.citations[0].label, /Điều 16/)
   assert.ok(!forged.json().draft.citations[0].uri.includes('evil'))
+})
+
+// A knowledge item keeps law and procedure sources only, so a draft whose sources are all other items would be approved with none.
+test('a draft that cites only other knowledge items does not pass, and approving one with no kept source is refused', async (t) => {
+  const onlyItem = { ...DRAFT, citations: [{ id: 'hoi-dap:KT-0001', uri: 'u', label: 'l' }] }
+  const { call } = await start(t, { rows: [row({ status: 'dang-soan' })] })
+  const saved = await call('PUT', `/api/questions/${ID}/draft`, onlyItem)
+  assert.equal(saved.statusCode, 200)
+  assert.equal(saved.json().checks.citations, false)
+  assert.equal(saved.json().checks.numbers, true, 'the figure is in the cited item, only the basis is missing')
+  const both = await call('PUT', `/api/questions/${ID}/draft`, { ...onlyItem, citations: [...onlyItem.citations, DRAFT.citations[0]] })
+  assert.deepEqual(both.json().checks, GOOD, 'an item may be cited next to the law it rests on')
+
+  const leader = await start(t, { user: LD, rows: [row({ status: 'cho-duyet', draft: onlyItem, checks: GOOD, drafted_by: 'chuyenvien.an' })], tasks: { 'pi-1': 'duyet' } })
+  const res = await leader.call('POST', `/api/questions/${ID}/approve`, {})
+  assert.equal(res.statusCode, 422)
+  assert.match(res.json().message, /điều luật hoặc thủ tục/)
+  assert.deepEqual(leader.state.rpc, [], 'nothing reaches approve_answer')
 })
 
 test('approve by the drafter is 409 before any DB call', async (t) => {

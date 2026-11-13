@@ -281,6 +281,9 @@ export async function loadLawMaps(gw, token) {
   return { laws: new Map(laws.map((l) => [l.slug, l])), itemLaws: new Map(items.map((i) => [i.id, citedLawSlugs(i)])) }
 }
 
+// The sources a knowledge item keeps (approvedContent): a draft must cite at least one of them.
+const KEPT_KINDS = ['article', 'service']
+
 const splitId = (id) => {
   const at = typeof id === 'string' ? id.indexOf(':') : -1
   return at > 0 ? { kind: id.slice(0, at), source: id.slice(at + 1) } : null
@@ -288,8 +291,8 @@ const splitId = (id) => {
 
 /**
  * The three checks that gate a submission. chunksFor(id) -> the text parts of the cited source (empty when it is unknown).
- * citations: every cited source exists and at least one is cited; numbers: every figure of the text is in a cited source;
- * inForce: every cited law applies today.
+ * citations: every cited source exists and at least one is a law or a procedure (the only sources a knowledge item keeps, see
+ * approvedContent); numbers: every figure of the text is in a cited source; inForce: every cited law applies today.
  */
 export async function checkDraft({ text, citations }, { laws, today, chunksFor }) {
   const ids = Array.isArray(citations) ? citations.map((c) => c?.id) : []
@@ -297,7 +300,7 @@ export async function checkDraft({ text, citations }, { laws, today, chunksFor }
   const known = ids.length >= 1 && parts.every((p) => p.length > 0)
   const articleLaws = ids.map(splitId).filter((s) => s?.kind === 'article').map((s) => laws.get(s.source.split('/')[0]))
   return {
-    citations: known,
+    citations: known && ids.some((id) => KEPT_KINDS.includes(splitId(id)?.kind)),
     numbers: known && grounded(text, parts.flat()),
     inForce: articleLaws.every((law) => law !== undefined && lawInForce(law, today)),
   }
@@ -392,9 +395,15 @@ const lawOrServiceCitation = (c) => {
   return kind === 'article' ? { kind: 'law', id: source } : kind === 'service' ? { kind: 'service', id: source } : null
 }
 
-/** The knowledge item the draft becomes: only law and procedure citations are kept, as a knowledge item holds no others. */
+const NO_BASIS_KEPT = 'Câu trả lời cần trích ít nhất một điều luật hoặc thủ tục; mục tri thức không giữ căn cứ là mục tri thức khác'
+
+/**
+ * The knowledge item the draft becomes: only law and procedure citations are kept, as a knowledge item holds no others. A draft
+ * left with none is refused rather than stored without a basis.
+ */
 export function approvedContent(draft) {
   const citations = (draft.citations ?? []).map(lawOrServiceCitation).filter(Boolean)
+  if (!citations.length) throw new HttpError(422, NO_BASIS_KEPT)
   const item = { title: draft.title, answer: draft.text, citations, service_code: draft.serviceCode ?? null }
   return { ...item, content_hash: approvedHash(item) }
 }
