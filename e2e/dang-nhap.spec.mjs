@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { expect, test } from '@playwright/test'
-import { LLM_MS, MARRIAGE, MARRIED_BEFORE, ask } from './lib/citizen.mjs'
+import { LLM_MS, MARRIAGE, ask } from './lib/citizen.mjs'
 import { KEYCLOAK } from './lib/stack.mjs'
 
 // DESIGN.md section 6: a page never goes white because a side service is off. The citizen pages need no login, so they work while
@@ -32,8 +32,10 @@ test('with the login service unreachable, Hỏi đáp still answers and offers t
   await page.goto('/hoi-dap')
   await expect(page.getByRole('heading', { name: 'Hỏi về thủ tục', level: 1 })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Cán bộ Sở' })).toBeVisible()
+  // Any reply of the assistant shows that the page works; what it answers is hoi-dap.spec.mjs's to check.
   const reply = await ask(page, MARRIAGE)
-  await expect(reply.getByRole('group', { name: MARRIED_BEFORE })).toBeVisible()
+  await expect(reply).not.toHaveText(/Chưa trả lời được lúc này/)
+  await expect(reply.getByRole('group').or(reply.getByRole('article')).first()).toBeVisible()
 })
 
 test('with the login service unreachable, the home page and the sheet still open', async ({ page }) => {

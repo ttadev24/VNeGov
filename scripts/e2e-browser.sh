@@ -28,6 +28,11 @@ set -a; . "./$ENV_FILE"; set +a
 export APP_PORT=${APP_PORT:-8000}
 
 for _ in $(seq 60); do curl -sf -o /dev/null "http://localhost:$APP_PORT/public/instance" && break; sleep 2; done
+# Right after a start the model, the voice and OCR report "down" for a while; the flows wait until no service does.
+for _ in $(seq 60); do
+  curl -sf "http://localhost:$APP_PORT/public/status" | jq -e 'all(.services[]; .state != "down")' >/dev/null && break
+  sleep 3
+done
 cd e2e
 npm ci --no-audit --no-fund
 npx playwright install --only-shell chromium
