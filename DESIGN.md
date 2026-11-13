@@ -1,0 +1,323 @@
+<!--
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+-->
+
+
+# DESIGN.md: VNeGov interface
+
+This document is the single source of truth for the interface. Every interface change edits this document first, then the code. Never copy code, logos, mascots, illustrations or content from other products. The document is written in English; UI strings stay in Vietnamese (in quotes) because they are the product's actual text.
+
+The document has two parts. **Part I (sections A to E)** covers who the interface serves, what situation they are in, which steps they go through, and which cycle the team designs in. **Part II (sections 1 to 8)** is the interface system: type, tokens, layout, components, states, accessibility and the checklist. Every rule in Part II must trace back to a need in Part I; a rule that cannot be traced should be reviewed.
+
+# Part I: Design thinking
+
+## A. Personas
+
+The four personas below are **design hypotheses**, built from the OLP 2026 brief, the real 2025 merger of wards and communes in Ho Chi Minh City, and sections 1, 2 and 7 of `docs/design/2026-11-13-luong-moi-design.md`. The team has not interviewed real users; section D lists the validation still to do. The names are only handles for convenience, not real people.
+
+| Persona | Who they are | What they need | What they fear | Device and context |
+|---|---|---|---|---|
+| **Bác Tư**, an elderly citizen | Retired, needs civil-status papers for children and grandchildren, knows the old ward name from before the merger | To know what to bring, where to submit, how much the fee is, and to speak instead of type | Making many trips because a paper is missing; small text; tapping the wrong thing; being asked words they do not understand | Old phone, small screen, unstable network; often a family member sits next to them |
+| **Chị Lan**, a working citizen | Needs to do a procedure during the lunch break, comfortable with a phone | A fast answer with a legal basis, photographing papers to see what is missing, taking the checklist to the Cổng Dịch vụ công (National Public Service Portal) | Wasting time; a submission returned because one paper is missing; leaking an ID card photo | Recent phone, one hand, multitasking |
+| **Anh An**, Department specialist (Chuyên viên Sở) | Officer at the Department of Justice, receives the questions the assistant has no basis for | To see at once which question is about to be overdue, to get an AI draft with sources to edit, to know what the automatic checks still flag before submitting | Giving a wrong legal answer and being held responsible; rewriting from scratch answers that were already asked | Desktop with two monitors, office hours, handles many questions at once |
+| **Chị Nhung**, Department leader (Lãnh đạo Sở) | Final approver, accountable for the published answer | To approve quickly but with confidence: see the basis, see what happens on approval, return with a reason, see what citizens ask most | A wrong answer published under the Department's name; not knowing which answers a coming law change affects | Computer, sometimes approves on a phone between meetings |
+
+One-stop-shop officers at the ward level use the public portal like citizens: they ask on behalf of the person standing at the counter, so everything that holds for Chị Lan must also hold when they read an answer aloud to someone else.
+
+## B. Empathy
+
+A condensed empathy map for both sides. The last line of each side is what the interface must do, and it points to the Part II rule that does it.
+
+**Citizens (Bác Tư, Chị Lan)**
+
+- *Say:* "I am in the old ward, which ward is it now?", "Do I need to bring the divorce paper?", "How much is the fee?"
+- *Think:* Afraid that information online is out of date; not sure the answer is legally correct.
+- *Do:* Ask one long, conversational question; photograph papers with a phone, often tilted and dark; come back after a few days to see whether an officer has replied.
+- *Feel:* Worried about having the file returned; reluctant to ask the officer again; tired of reading legal text.
+- *So the interface:* answers in short blocks, each number with a citation chip (section 5); asks follow-ups at most twice, using choice buttons instead of typing; states plainly that photos are not stored; offers Chữ lớn (Large text), voice input and read-aloud (section 7); never shows a blank page when a service is off (section 6).
+
+**Department officers (Anh An, Chị Nhung)**
+
+- *Say:* "Which law is this?", "Has anyone asked this already?", "If I approve this, what will the citizen see?"
+- *Think:* Legal liability sits with my signature; the AI can make things up.
+- *Do:* Open the work queue at the start of the day and work by deadline; compare excerpts against the source text; return an item when the basis is missing.
+- *Feel:* Pressure from answer deadlines; reluctant to adopt a tool that slows the work.
+- *So the interface:* queue cards carry a deadline clock and a marker bar for the user's own items (section 5); the AI draft always comes with check chips (basis, numbers, validity) and highlighted sources; the drafter does not see the approve button; before approval it shows "three things will happen"; returning requires a reason.
+
+## C. Journeys
+
+Each journey passes through the screens fixed in `screens-v1` (screens 1 to 13). The "Pain point" column is where people are most likely to give up; the "Interface supports with" column is the design commitment at that point.
+
+**Journey 1: Chị Lan prepares a file for a marital status certificate**
+
+| Step | Screen | Chị Lan does | Pain point | Interface supports with |
+|---|---|---|---|---|
+| Ask | Home, Q&A | Types or speaks one sentence with the old ward name | Does not know the new ward name | Accepts the old ward name and shows a "phường cũ, nay là" ("old ward, now") pill |
+| Gets a follow-up | Q&A | Chooses "Đã ly hôn" ("Divorced") | Legal question is hard to understand | Everyday wording, 2 to 4 choice buttons, at most twice; a follow-up the AI writes itself also offers "Hỏi cán bộ", since its choices may all miss |
+| Read the answer | Q&A | Reads the fee, papers to bring, steps | Does not trust the numbers | A strip of figures with citation chips; the original legal passage can be opened |
+| Photograph a paper | Document reading | Photographs the divorce decision | Fears leaking the photo; blurry image | The line "Ảnh chỉ dùng trong phiên này" ("The photo is used only in this session"); numbered red boxes at the exact spot each value was taken from; every field editable |
+| Take the checklist | Preparation checklist (phiếu chuẩn bị) | Downloads the pre-filled declaration form, saves the QR code | Thinks the checklist means the file is already submitted | The line "Phiếu chỉ để chuẩn bị, không thay hồ sơ nộp" ("The checklist is only for preparation, it does not replace the submitted file"); the primary button leads to the Cổng Dịch vụ công page of the right procedure |
+
+**Journey 2: Bác Tư asks a question the assistant has no basis for**
+
+| Step | Screen | Bác Tư does | Pain point | Interface supports with |
+|---|---|---|---|---|
+| Ask by voice | Q&A, Chữ lớn (Large text) | Taps the 132px microphone, speaks | Typing is hard; small text | One task per screen, 64px buttons, reads aloud automatically |
+| No basis | Q&A | Hears "chưa có căn cứ" ("no basis yet") | Feels abandoned | The answer does not guess; it offers "Hỏi cán bộ" ("Ask an officer") with the question pre-filled |
+| Send to an officer | Ask an officer | Receives a tracking code | Forgets the code | A short code appears at once, with a `/theo-doi?ma=` link that opens the question directly |
+| Come back | Tracking | Reopens after two days | Does not know where things stand | A four-step progress indicator with text; the answer carries the mark "Đã được Lãnh đạo Sở duyệt" ("Approved by the Department leader"); read-aloud |
+
+**Journey 3: Anh An and Chị Nhung answer that question**
+
+| Step | Screen | Who | Pain point | Interface supports with |
+|---|---|---|---|---|
+| Triage | Hàng việc (work queue) | Anh An attaches an existing entry, merges, or drafts a new one | Duplicating a question already answered | Knowledge-base entry suggestions and similar questions right in the triage drawer |
+| Draft | Draft an answer | Anh An edits the AI draft, adds a basis the AI could not find | The AI has no source | "Thêm căn cứ" ("Add basis") picks an article of law or a procedure; check chips react at once |
+| Submit | Draft an answer | Anh An taps "Trình Lãnh đạo Sở" ("Submit to the Department leader") | Submitting while the automatic checks still report errors | The button is blocked, with a sentence saying which check has not passed |
+| Approve or return | Awaiting approval | Chị Nhung reads the basis, sees "three things will happen", compares the answer with the AI draft | Approving under their own name an answer someone else has not checked; not knowing how much of it a person wrote | Four eyes: the drafter cannot approve; returning requires a reason of 5 to 500 characters; "Nháp AI" shows the words the specialist added and removed, or a line saying the answer was written by hand |
+| Knowledge grows | Kho tri thức (knowledge base), Điều hành (dashboard) | The next person asks the same question | An approved answer made wrong by a new law | A knowledge entry is flagged automatically when a law it cites is about to expire; the dashboard shows the impact |
+
+## D. Double Diamond process
+
+The team designs the interface in two diamonds, each one opening up and then narrowing down. The table records what was really done in the "new flow" (luồng mới) round (11/2026) and what remains; work not yet done is not recorded as done.
+
+| Phase | Open or narrow | Done | Evidence in the repo |
+|---|---|---|---|
+| **Discover** | Open | Read the OLP 2026 brief; surveyed the existing code; realised the old version redid the work of the Cổng Dịch vụ công and VNeID | Section 1 of the new-flow spec |
+| **Define** | Narrow | Fixed the problem: prepare the file before the Portal, not replace the Portal; wrote the goals, non-goals and anti-goals | Section 2 of the new-flow spec |
+| **Develop** | Open | Drew 13 screens, compared approach A (delete first, rebuild in rounds) with the others; the user chose approach A and approved the screens | `screens-v1`, section 4 of the spec |
+| **Deliver** | Narrow | Worked through 32 tasks, each with a reviewer; ran browser tests on every flow, fixed the defects found, then ran them again | The new-flow plan, `e2e/*.spec.mjs` |
+
+**The loop.** Every experience defect found in the Deliver phase goes back to its own phase and is not patched in place. Examples already met: a question with an old ward name got "chưa có căn cứ" ("no basis yet") (back to Define: asking back must come before answering); the specialist could not add a basis when the AI found none (back to Develop: add "Thêm căn cứ" ("Add basis") to the drafting screen). After the fix, update Part II first, then the code.
+
+**Still to validate** (the next diamond):
+
+1. Test with at least three elderly citizens and three one-stop-shop officers, giving them exactly journeys 1 and 2, and record where they stop or ask.
+2. Test with one specialist and one leader of a Department of Justice on journey 3, and measure the time from opening the work queue to approving.
+3. Check real photographed papers in bad conditions (dark, tilted, blurred) against the sample papers the team printed.
+4. Record the results in this document: if a persona is wrong, fix the persona; if a rule does not ease a pain point, fix the rule.
+
+## E. Experience principles
+
+Five principles drawn from A to D. When two rules in Part II conflict, the earlier principle wins.
+
+1. **Correct first, fast second.** With no basis, say there is no basis and point the way to ask an officer; never guess. Every legal number traces back to its source.
+2. **Ask little, ask at the right time.** Ask back with choice buttons, at most twice, and only when the answer depends on it. Choices from a procedure's rules are complete; choices the AI writes are not, so that follow-up also offers "Hỏi cán bộ".
+3. **Visible privacy.** Citizens are told that their photo is not stored, right where they upload it.
+4. **One screen, one main task.** Each screen has exactly one primary button; in Chữ lớn (Large text) each screen has exactly one task.
+5. **Clear accountability.** Officers always see who drafted, who approved, and what happens on approval; the system blocks one person from drafting and approving the same item.
+
+# Part II: Interface system
+
+## 1. Direction
+
+- **Trust first.** Citizens ask about papers, fees and deadlines. The interface must look solid and clear, not showy. Every number and legal excerpt comes with its source.
+- **Modern, little text.** A single action colour (red `--accent`), neutral backgrounds, moderate corner radius, light shadows. No gradients, no emoji; icons come only from `@phosphor-icons/react`.
+- **Phone first for citizens.** The public portal is designed at 360px: one column, large buttons, a bottom bar with 4 items. Desktop only adds space, not functions.
+- **Desktop first for the Department.** The officer area uses a left sidebar, tables, two columns. A phone can still read and approve, but is not the place to draft.
+- Two interface shells: `PublicShell` (citizens) and `SoShell` (Department officers). The path decides the shell; there is no way into the Department area from the public bar except the "Cán bộ Sở" ("Department officer") button.
+
+## 2. Typography
+
+- Regular text: **Be Vietnam Pro** 400, 500, 600, 700 (800 for large numbers and page titles). Fixed-width text: **JetBrains Mono** 400, 500 (procedure codes, article numbers, file codes).
+- Type scale (px): **12, 13, 14, 15, 17, 20, 24, 34, 52**. No other sizes.
+  - 12: secondary labels, captions. 13: chips, metadata. 14: text in tables and cards. 15: regular text (the base size of `body`). 17: lead text, answers. 20: block titles. 24: page titles. 34 and 52: large numbers (KPI) and the home page title.
+- Line height 1.55 for running text, 1.2 for headings. Headings use `text-wrap: balance`. Numbers in tables and KPIs use `font-variant-numeric: tabular-nums`.
+- **Chữ lớn** (Large text) mode: running text 20px, headings 34px, buttons 64px high; see section 7.
+
+## 3. Tokens
+
+One `:root` block, matching `app/web/app/tokens.css` character for character (`app/web/lib/styles.test.js` compares the token names of this block). Components use only tokens; they never write colours, corner radii or shadows directly. The scales `--ink-N`, `--brand-N`, `--success-N`, `--warning-N`, `--info-N` and the old role group (`--card`, `--border`, `--primary`...) still exist for components not yet redone; they point to the new tokens and will be removed when the last screen is redone. New screens use only the first group: `--bg` to `--r-lg`, `--pill`, `--on-accent`, `--shadow`.
+
+```css
+:root {
+  /* Design tokens of the approved screens (DESIGN.md section 3): light is the default */
+  --bg: #f4f5f7;          /* page canvas */
+  --surface: #ffffff;     /* cards, panels, inputs */
+  --surface-2: #f7f8fa;   /* quiet panels, rail, hover fills */
+  --line: #e3e6eb;        /* hairlines */
+  --line-2: #d3d8df;      /* input and control borders */
+  --ink: #121826;         /* body text */
+  --ink-2: #364152;       /* secondary text */
+  --ink-3: #5f6b7c;       /* hints; 4.5:1 on --surface */
+  --accent: #c81e1e;      /* the one action colour and the seal */
+  --accent-ink: #9b1111;  /* accent as text and hover */
+  --accent-soft: #fdecec;
+  --ok: #0f7a55;     --ok-soft: #dff5ec;
+  --warn: #a65d05;   --warn-soft: #fff3dc;
+  --info: #3c46c9;   --info-soft: #ecedff;
+  --on-accent: #ffffff;   /* text on --accent, --ok and the ink buttons */
+  --shadow: 0 1px 2px rgb(18 24 38 / 6%), 0 12px 32px -14px rgb(18 24 38 / 22%);
+  --r-xs: 4px;  --r-sm: 10px;  --r: 14px;  --r-lg: 20px;  --pill: 999px;
+
+  /* Neutral and status scales: older components still read these; dark mode redefines them (DESIGN.md section 3) */
+  --brand-50: #fdf2f2;  --brand-100: #fde8e8; --brand-200: #fcd2d2;
+  --brand-300: #fba3a3; --brand-400: #f76e6e; --brand-500: #c81e1e;
+  --brand-600: #b81414; --brand-700: #9b1111; --brand-800: #7f1010;
+  --brand-900: #630e0e;
+  --ink-50: #f6f7f9;  --ink-100: #eef0f3; --ink-200: #e1e4e9; --ink-300: #cbd1d9;
+  --ink-400: #98a1ae; /* borders and icons only, never text */
+  --ink-500: #5f6b7c; --ink-600: #485366; --ink-700: #364152;
+  --ink-800: #1f2836; --ink-900: #0f1623;
+  --success-50: #ecfdf5;  --success-100: #d1fae5; --success-200: #a7f3d0;
+  --success-300: #6ee7b7; --success-400: #34d399; --success-500: #10b981;
+  --success-600: #059669; --success-700: #047857; --success-800: #065f46;
+  --warning-50: #fffaf0;  --warning-100: #fff2db; --warning-200: #fde68a;
+  --warning-300: #fcd34d; --warning-400: #fbbf24; --warning-500: #f59e0b;
+  --warning-600: #d97706; --warning-700: #b45309; --warning-800: #92400e;
+  --gold-500: #d9a521;
+  --info-50: #f5f6ff;     --info-100: #eaebff;    --info-700: #4f46e5;
+
+  /* Roles of the older components, now pointing at the tokens above */
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --muted: var(--surface-2);
+  --muted-foreground: var(--ink-3);
+  --border: var(--line);
+  --border-strong: var(--line-2);
+  --primary: var(--accent);
+  --primary-hover: var(--accent-ink);
+  --primary-foreground: var(--on-accent);
+  --ring: var(--accent);
+  --radius-sm: 0.5rem;
+  --radius-card: 0.75rem;
+  --radius-hero: 1rem;
+  --radius-pill: var(--pill);
+  --space: 0.25rem;
+  --shadow-1: 0 1px 2px rgb(15 22 35 / 6%);
+  --shadow-2: var(--shadow);
+  --blur: blur(10px);
+
+  /* Stage: the dark surface of signing moments only */
+  --stage: var(--ink-900);
+  --stage-raised: #18202d;
+  --stage-border: #2a3444;
+  --stage-foreground: var(--ink-100);
+  --stage-muted: #a9b2c0;
+  --stage-seal: var(--brand-400);
+  --stage-ok: var(--success-400);
+
+  /* Portal and shell */
+  --strip: var(--brand-800);
+  --strip-line: var(--gold-500);
+  --strip-foreground: var(--brand-100);
+
+  /* Motion */
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --fast: 100ms;
+  --base: 150ms;
+  --reveal: 450ms;
+
+  /* Fonts */
+  --font-body: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-body);
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+```
+
+The dark set follows the device's `prefers-color-scheme`; there is no toggle. It only redefines values, never names:
+
+```css
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1119;  --surface: #151b26;  --surface-2: #1a2130;  --line: #263042;  --line-2: #334056;
+    --ink: #eef1f6;  --ink-2: #c7cfdb;  --ink-3: #97a2b3;
+    --accent: #f0574f;  --accent-ink: #ffb4ae;  --accent-soft: #3a1717;
+    --ok: #4fd1a0;  --ok-soft: #123227;  --warn: #f2b45c;  --warn-soft: #3a2a10;  --info: #9aa3ff;  --info-soft: #1d2147;
+    --on-accent: #0d1119;
+    --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 16px 40px -16px rgb(0 0 0 / 60%);
+
+    /* The older scales follow the dark canvas, so a component that still reads them stays legible */
+    --ink-50: #0d1119;  --ink-100: #151b26;  --ink-200: #263042;  --ink-300: #334056;
+    --ink-500: #97a2b3;  --ink-600: #a9b3c2;  --ink-700: #c7cfdb;  --ink-800: #e1e6ee;  --ink-900: #eef1f6;
+    --brand-50: #3a1717;  --brand-100: #3a1717;  --brand-200: #5a2323;  --brand-600: #ffb4ae;  --brand-700: #ffb4ae;
+    --success-50: #123227;  --success-100: #123227;  --success-600: #4fd1a0;  --success-700: #4fd1a0;  --success-800: #4fd1a0;
+    --warning-50: #3a2a10;  --warning-100: #3a2a10;  --warning-700: #f2b45c;  --warning-800: #f2b45c;
+    --info-50: #1d2147;  --info-100: #1d2147;  --info-700: #9aa3ff;
+  }
+}
+```
+
+Colour pairs that have been checked: `--ink` on `--bg` and `--surface`; `--ink-2` and `--ink-3` on `--surface`; `--accent-ink` on `--accent-soft`; `--ok`, `--warn`, `--info` on `--surface` and on their own `-soft`.
+
+## 4. Layout
+
+- **Shell.** Public portal: a sticky top bar (64px) and centred content, at most 1180px wide; below 1024px a bottom bar with 4 items is added. Department area: a 248px left sidebar (background `--surface-2`, right border `--line`) and content filling the rest, at most 1280px; below 1024px the sidebar becomes a drawer opened by a menu button.
+- **Grid.** Multiples of 4px (4, 8, 12, 16, 24, 32). Space between blocks is 16px (24px on desktop), between components inside a block 8 or 12px.
+- **Phone edges.** 16px horizontal margin; the top edge of the content is 16px below the top bar; the bottom edge leaves room for the bottom bar plus `env(safe-area-inset-bottom)`.
+- **Breakpoints.** 640px (small two-column), 1024px (shell change). No other breakpoints.
+- Each page has exactly one `h1`. Citizen pages put the question or the task to do at the top; Department pages put the work queue or the table at the top.
+
+## 5. Components
+
+Components use English `kebab-case` class names. Every component has hover, focus and disabled states.
+
+- **Button** (`.btn`): minimum height 44px, radius `--r-sm`, text 15px/600. Primary (`.btn-primary`): background `--accent`, text `--on-accent`; only one primary button per screen. Secondary: border `--line-2`, background `--surface`. Light (`.btn-ghost`): no border. Danger uses an `--accent` border, not a solid fill. A 18px icon sits left of the text and always comes with text, except for the close button.
+- **Chip** (`.chip`): radius `--pill`, 13px/600, background `--surface-2`, border `--line`. Status chips use the pairs `--ok`/`--ok-soft`, `--warn`/`--warn-soft`, `--info`/`--info-soft`, `--accent-ink`/`--accent-soft`; they always carry text, colour only reinforces it.
+- **Citation chip** (`.cite`): a 13px mono chip naming an article of law ("NĐ 123/2015, Điều 22", meaning Decree 123/2015, Article 22); tapping opens the verbatim excerpt. Every legal number in an answer has this chip right after it.
+- **Answer block** (`.answer`): a `--surface` card, border `--line`, radius `--r`, text 17px. Top to bottom: the short answer, the steps, a row of citation chips, the line "Cập nhật theo luật ngày ..." ("Updated per the law of ...") and the read-aloud button. An answer approved by an officer carries the label "Đã duyệt" ("Approved") next to the approver's name.
+- **Field confirmation row** (`.field-confirm`): one row for each field read from a photo: label, editable value, status (read, needs review). A three-column grid `26px 1fr auto`; below 640px the value drops to a second line. Values read from a photo stay in browser memory only and are written nowhere.
+- **Crop frame** (`.crop-frame`): the paper image with a four-corner draggable frame; the drag handles are 44px high, border `--accent` 2px, the area outside the frame covered by `--ink` at 50%. It has the buttons "Chụp lại" ("Retake") and "Dùng vùng này" ("Use this area").
+- **Progress ring** (`.ring`): a 56px ring, 6px stroke, `--accent` over `--line`; a percentage or "k/n" in the centre; always accompanied by a description for screen readers (`role="img"` and `aria-label`).
+- **Queue card** (`.queue-card`): one item needing an officer: type (chip), title, drafter, waiting time, open button. The user's own queue items have a 3px `--accent` bar on the left. The drafter cannot approve their own item: the approve button disappears and an explanatory line replaces it.
+- **Word diff** (`.word-diff`): the submitted answer against the AI draft, word by word, in the 15px text of a card. An added word is `<ins>` on `--ok-soft` with `--ok` text and an underline; a removed word is `<del>` on `--accent-soft` with `--accent-ink` text and a line through; unchanged words have no mark. The marks never rely on colour alone (underline, line through, and the screen reader reads "thêm" and "bỏ" before each change). A line above names the two sides, "Nháp AI" and "bản trình".
+- **Help line** (`.help-line`): one short sentence of guidance next to an input, 13px `--ink-3` (17px in Chữ lớn), tied to the input with `aria-describedby`; no icon, no box.
+- **Rule block** (`.rule-block`): one business rule made of a condition, a result, a basis (citation chip) and a status (draft, awaiting approval, in use). Background `--surface-2`, radius `--r`, no shadow.
+- **KPI** (`.kpi`): label 13px `--ink-3`, number 34px/800 tabular, a change-versus-previous-period line 13px with an arrow and text (up, down). A KPI card can be a link; then the focus ring surrounds the whole card.
+- **Card** (`.card`): `--surface`, border `--line`, radius `--r`, 16px padding; the `--shadow` shadow is only for floating layers (menus, dialogs, drawers).
+
+## 6. States
+
+- **Loading**: a placeholder the same size as the real content (`.skeleton`, background `--line`, slow pulse; off under `prefers-reduced-motion`). Never a lone spinner for a page. A loading region has `aria-busy="true"`.
+- **Empty**: one sentence saying why it is empty and what to do next ("Chưa có câu hỏi nào. Hỏi câu đầu tiên." meaning "There are no questions yet. Ask the first one."), with one button. No illustration.
+- **Error**: `role="alert"`, background `--accent-soft`, text `--accent-ink`; says what broke, whether the user's data is still there, and a "Thử lại" ("Try again") button. Never show a raw error code.
+- **Service off** (model, OCR or voice off): the feature itself gives way to an alternative that works immediately (manual entry, reading the source); the explanation line uses a `--warn` chip. The whole page is never blank because of a secondary service being off.
+- **Not signed in or missing a role** in the Department area: one block in the middle of the page with a title ("Cần đăng nhập", meaning "Sign-in required", or "Chưa có quyền mở trang này", meaning "No permission to open this page"), one sentence saying whom the page is for, and a button or link back to the home page.
+
+## 7. Accessibility
+
+- Minimum text contrast **AA 4.5:1** (large text 3:1; borders and control icons 3:1). `--ink-400` is for borders only, never text.
+- Minimum tap target **44px** in both directions; in **Chữ lớn** (Large text) mode it is **64px** high.
+- **Focus ring**: `outline: 2px solid var(--ring); outline-offset: 2px` on every tappable element; never `outline: none` without a replacement. The sticky bar covers the top of the page, so `scroll-padding-top` equals the bar height plus 8px.
+- **Read-aloud**: answers and steps have a read-aloud button; the sentence being read is highlighted with `--info-soft`. Read-aloud never starts by itself, unless Chữ lớn mode turns on the auto-read option.
+- Status always comes with text or an icon next to the colour. Dynamic announcements use `role="status"` (polite) or `role="alert"` (errors).
+- `prefers-reduced-motion: reduce` turns off decorative motion and pulsing; information never depends on motion.
+- Keyboard navigation reaches every function; Tab order follows reading order. Dialogs keep focus inside and return focus to the opening button when closed.
+- The "Chữ lớn" (Large text) button is in the public top bar; the choice is remembered on the device, `?chu-lon=1` turns it on, `?chu-lon=0` turns it off (the old name `?cao-tuoi=` is still accepted). In this mode the top bar, bottom bar, the Chữ lớn button and the "Cán bộ Sở" ("Department officer") button are also 64px high; one task per screen, a 132px microphone in the centre.
+
+## 8. Checklist before done
+
+Every interface change runs this checklist before it is reported done:
+
+1. Uses only the tokens of section 3; no colour, radius or shadow written directly; both light and dark appearance exist.
+2. Uses only the type sizes of the section 2 scale; Vietnamese text does not lose diacritics at the 1.2 line height.
+3. Check at 360px, 768px and 1280px: no horizontal scroll, no clipped text, the primary button is visible without scrolling.
+4. Every tappable element is at least 44px high (64px in Chữ lớn) and has a clearly visible focus ring.
+5. Text and background pairs meet AA; states do not differ by colour alone.
+6. All four states of section 6 exist: loading, empty, error, service off.
+7. The page can be traversed by keyboard; the screen reader reads the right labels in the right order.
+8. Legal numbers have citation chips; photos uploaded by citizens are written nowhere.
+9. Interface strings are in Vietnamese, with no em-dash and no emoji; icons come only from `@phosphor-icons/react`.
+10. `prefers-reduced-motion` turns motion off; no information lives only in animation.
+11. Walk the journey of section C that this screen belongs to, as the matching persona of section A: the pain point of that step is still eased, and no new step or question was added.
+12. The change does not contradict any principle in section E; if it does, fix Part I or Part II before fixing the code.

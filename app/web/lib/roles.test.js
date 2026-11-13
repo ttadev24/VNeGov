@@ -19,38 +19,20 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BO_NO_FLOW, BO_ROLE, BO_STORE_BANNER, BO_WORKSHOP_BANNER, LAW_UPDATE_SO_BANNER, SO_ROLE, lawUpdateAccess, workshopAccess } from './roles.js'
+import { CV_ROLE, LD_ROLE, workshopAccess } from './roles.js'
 
-// Same cases as app/server/routes/roles.test.js: change both together.
-const ACCESS_CASES = [[['designer'], 'so'], [['designer-bo'], 'bo'], [['designer', 'designer-bo'], 'so'], [['citizen'], null], [[], null]]
+// Same cases as app/server/roles.test.js: change both together.
+const ACCESS_CASES = [[['chuyen-vien-so'], 'cv'], [['lanh-dao-so'], 'ld'], [['chuyen-vien-so', 'lanh-dao-so'], 'cv'], [['default-roles-vnegov'], null], [[], null]]
 
 test('workshopAccess gives the same answer as the server guards for every role set', () => {
   for (const [roles, access] of ACCESS_CASES) assert.equal(workshopAccess(roles), access, JSON.stringify(roles))
 })
 
 test('workshopAccess is null when the roles are missing or not a list', () => {
-  for (const roles of [undefined, null, 'designer', 'designer-bo', { designer: true }]) assert.equal(workshopAccess(roles), null, String(roles))
+  for (const roles of [undefined, null, 'chuyen-vien-so', 'lanh-dao-so', { 'chuyen-vien-so': true }]) assert.equal(workshopAccess(roles), null, String(roles))
 })
 
 test('the role names are the ones the server uses', () => {
-  assert.equal(SO_ROLE, 'designer')
-  assert.equal(BO_ROLE, 'designer-bo')
-})
-
-test('the two banners say what the Bộ role can and cannot do', () => {
-  assert.equal(BO_WORKSHOP_BANNER, 'Bạn xem Xưởng với vai Bộ: chỉ xem và chạy thử, không lưu hay xuất bản.')
-  assert.equal(BO_STORE_BANNER, 'Bạn xem Kho với vai Bộ: chỉ xem và so sánh gói, không cài, lấy về, nâng cấp hay sửa nguồn.')
-  assert.equal(BO_NO_FLOW, 'Thủ tục này chưa có luồng; người của Sở cần lưu nháp trước')
-})
-
-// The server's boOnly lets every holder of designer-bo write a law update, even one who is also Sở (routes/roles.test.js).
-const LAW_UPDATE_CASES = [[['designer'], 'so'], [['designer-bo'], 'bo'], [['designer', 'designer-bo'], 'bo'], [['citizen'], null], [[], null]]
-
-test('lawUpdateAccess writes exactly where boOnly lets the role through', () => {
-  for (const [roles, access] of LAW_UPDATE_CASES) assert.equal(lawUpdateAccess(roles), access, JSON.stringify(roles))
-  for (const roles of [undefined, null, 'designer-bo', { 'designer-bo': true }]) assert.equal(lawUpdateAccess(roles), null, String(roles))
-})
-
-test('the Sở banner of the law update page says who approves and publishes', () => {
-  assert.equal(LAW_UPDATE_SO_BANNER, 'Bạn xem bản cập nhật với vai Sở: Bộ là người duyệt và phát hành.')
+  assert.equal(CV_ROLE, 'chuyen-vien-so')
+  assert.equal(LD_ROLE, 'lanh-dao-so')
 })

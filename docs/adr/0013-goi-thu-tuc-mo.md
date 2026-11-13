@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0013: Gói thủ tục mở, ký số và liên thông kiểu apt
 
-Trạng thái: chấp nhận
+Trạng thái: Đã thay bởi [ADR 0025](0025-luong-moi.md). Lý do: kho gói thủ tục, nguồn quốc gia mô phỏng và liên thông giữa các tỉnh bị bỏ cùng luồng nộp hồ sơ; thủ tục nay lên bản đang dùng bằng bản thảo được duyệt, theo ngày hiệu lực.
 
 ## Bối cảnh
 

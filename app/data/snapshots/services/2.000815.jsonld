@@ -15,10 +15,14 @@
   "documentsRequired": [
     {
       "name": "Bản chính giấy tờ, văn bản làm cơ sở để chứng thực bản sao",
+      "key": "ban-chinh",
+      "docType": null,
       "required": true
     },
     {
       "name": "Bản sao cần chứng thực (nếu chỉ xuất trình bản chính thì cơ quan chụp từ bản chính, trừ khi không có phương tiện chụp)",
+      "key": "ban-sao",
+      "docType": null,
       "required": false
     }
   ],

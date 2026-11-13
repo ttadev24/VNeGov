@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readData } from './seed.js'
@@ -54,11 +54,9 @@ test('no procedure cites an article of a law that is not in force yet', () => {
   const today = todayVN()
   const fromDir = (dir) => {
     const path = join(DATA, dir)
-    // The national copy exists only where the national source is loaded.
-    if (!existsSync(path)) return []
     return readdirSync(path).filter((f) => f.endsWith('.jsonld')).map((f) => JSON.parse(readFileSync(join(path, f), 'utf8')))
   }
-  const services = [...data.services, ...fromDir('snapshots/services'), ...fromDir('national/services')]
+  const services = [...data.services, ...fromDir('snapshots/services')]
   assert.ok(services.length > 0)
   for (const s of services) {
     for (const id of s.legislation ?? []) {

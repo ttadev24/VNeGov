@@ -71,8 +71,7 @@ class Bff:
     """
     Calls to the BFF: public routes without a token, internal routes with a client-credentials token of vnegov-mcp.
     No client address is ever forwarded (spec D11). Every data call shares one budget per minute, below the BFF's
-    per-address limit on most of /public/*, so the MCP says it is busy before the BFF would answer 429. /public/verify/:id
-    allows only 30 a minute, so kiem_chung_giay can still meet a 429, which _send turns into the same busy answer.
+    per-address limit on most of /public/*, so the MCP says it is busy before the BFF would answer 429.
     """
 
     def __init__(self, http, config, clock=time.monotonic):

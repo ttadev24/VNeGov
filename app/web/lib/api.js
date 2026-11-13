@@ -102,12 +102,6 @@ export function publicApi(path, options) {
   return guarded(call, () => request(`/public${call.path}`, call.options))
 }
 
-/** Uploads a file the citizen picked and returns its storage key. */
-export async function uploadFile(file) {
-  const { key } = await api('/files', { method: 'POST', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURI(file.name) } })
-  return key
-}
-
 let graph = null
 /** The whole public knowledge graph (/id/graph.jsonld), fetched once per page load; a failed fetch is retried next time. */
 export function linkedGraph() {

@@ -19,11 +19,10 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readData, seed, articleId } from './seed.js'
-import { guardErrors, hoursOf } from './layers.js'
+import { existsSync } from 'node:fs'
+import { readData, seed, articleId, versionStart } from './seed.js'
+import { hoursOf, validateService } from './designer.js'
 import { loadWorkCalendar } from './workHours.js'
-import { validateService } from './designer.js'
-import { checkNote, claimTokens } from './lawUpdates.js'
 
 const data = readData()
 const articles = new Map(data.laws.flatMap((l) => l.articles.map((a) => [articleId(l.slug, a), a])))
@@ -63,18 +62,33 @@ test('every service has ≥1 required document and a sourceUrl', () => {
   }
 })
 
-test('the five-step sample passes the publish guards, with its branch at the second clerk step', () => {
-  const s = data.services.find((x) => x.identifier === '1.004873')
-  assert.deepEqual(guardErrors({ service: s, excerpts: [], articles: [] }), [])
-  assert.deepEqual(s['x:flow'].map((step) => step.ma), ['nhan-ho-so', 'kiem-tra', 'tham-dinh', 'trinh-ky', 'ky'])
-  assert.equal(s['x:xacMinh'].buoc, s['x:flow'].filter((step) => step.vai === 'cong-chuc')[1].ma)
+test('no service keeps the flow, branch or certificate keys the workshop dropped', () => {
+  for (const s of data.services) {
+    const dropped = Object.keys(s).filter((key) => /^x:(flow|xac|issues)/.test(key))
+    assert.deepEqual(dropped, [], s.identifier)
+  }
 })
+
+test('the marriage-status sample shows its four steps, the third noting that verification time is not counted', () => {
+  const s = data.services.find((x) => x.identifier === '1.004873')
+  assert.deepEqual(s['x:steps'], [
+    { title: 'Nộp tờ khai và giấy tờ' },
+    { title: 'Công chức tư pháp - hộ tịch kiểm tra, xác minh' },
+    { title: 'Xác minh nếu cần', note: 'thời gian xác minh không tính vào thời hạn' },
+    { title: 'Nhận Giấy xác nhận tình trạng hôn nhân' },
+  ])
+  assert.equal(s['x:certificateValidityMonths'], 6)
+})
+
+// Amounts and deadlines as a procedure's text states them: 8.000, 24 giờ, 03 ngày làm việc, 6 tháng.
+const CLAIMS = /\d{1,3}(\.\d{3})+|\d+ giờ|\d+ (\([^)]*\) )?ngày làm việc|\d+ tháng/g
 
 test('every amount and deadline a service states is in an article it cites', () => {
   for (const s of data.services) {
     const claims = `${s.offers.description} ${s['x:processingTimeNote'] ?? ''}`
-    const citedTexts = s.legislation.map((id) => articles.get(id).text)
-    assert.deepEqual(checkNote({ text: claims, citedTexts, price: s.offers.price }).problems, [], s.identifier)
+    const cited = s.legislation.map((id) => articles.get(id).text).join('\n')
+    for (const token of new Set(claims.match(CLAIMS) ?? [])) assert.ok(cited.includes(token), `${s.identifier}: ${token} is not in a cited article`)
+    if (s.offers.price > 0) assert.ok(cited.includes(s.offers.price.toLocaleString('de-DE')), `${s.identifier}: price is not in a cited article`)
   }
 })
 
@@ -126,6 +140,7 @@ test('seed publishes the services not edited by a designer, as seed, then syncs 
   const gw = async (_token, path, opts = {}) => {
     if (!opts.method || opts.method === 'GET') {
       if (path.startsWith('/data/law_articles')) return []
+      if (path.startsWith('/data/service_rules')) return []
       assert.match(path, /^\/data\/services\?select=code,updated_by/)
       return [{ code: '1.001193', updated_by: 'quantri' }, { code: '1.004873', updated_by: 'seed' }]
     }
@@ -145,6 +160,106 @@ test('seed publishes the services not edited by a designer, as seed, then syncs 
   assert.deepEqual(counts, { laws: data.laws.length, articles: articles.size, services: 3 })
 })
 
+test('seed logs and goes on when a blank form cannot be stored', { skip: !existsSync(process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf') }, async () => {
+  const gw = async (_token, _path, opts = {}) => (!opts.method || opts.method === 'GET' ? [] : null)
+  const warned = []
+  const log = { warn: (obj, msg) => warned.push([obj.code, msg]) }
+  const counts = await seed({ gw, svc: 'token', readData: () => data, sync: async () => ({}), publish: async () => ({}), putFile: async () => { throw new Error('s3 down') }, log })
+  assert.deepEqual(warned.map((w) => w[0]).sort(), data.services.map((s) => s.identifier).sort())
+  assert.equal(counts.laws, data.laws.length)
+})
+
+test('seed stores one blank declaration form per procedure when given putFile', { skip: !existsSync(process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf') }, async () => {
+  const gw = async (_token, _path, opts = {}) => (!opts.method || opts.method === 'GET' ? [] : null)
+  const stored = []
+  const counts = await seed({ gw, svc: 'token', readData: () => data, sync: async () => ({}), publish: async () => ({}), putFile: async (key, _body, type) => stored.push([key, type]) })
+  assert.deepEqual(stored.map((s) => s[0]).sort(), data.services.map((s) => `mau/${s.identifier}.pdf`).sort())
+  assert.ok(stored.every((s) => s[1] === 'application/pdf'))
+  assert.equal(counts.laws, data.laws.length)
+})
+
+const seedGw = (existingServices, existingRules, writes) => async (_token, path, opts = {}) => {
+  if (opts.method && opts.method !== 'GET') { writes.push({ path, ...opts }); return null }
+  if (path.startsWith('/data/service_rules')) return existingRules
+  if (path.startsWith('/data/services')) return existingServices
+  return []
+}
+
+test('seed upserts rules only when absent or seeded', async () => {
+  const run = async (existingRules) => {
+    const writes = []
+    await seed({
+      gw: seedGw([], existingRules, writes), svc: 'token', readData: () => data, sync: async () => ({}), publish: async () => ({}),
+    })
+    return writes.find((w) => w.path === '/data/service_rules')
+  }
+  const absent = await run([])
+  assert.equal(absent.method, 'POST')
+  assert.equal(absent.prefer, 'resolution=merge-duplicates')
+  assert.deepEqual(absent.body.map((r) => [r.service_code, r.updated_by, r.body.service]), [['1.004873', 'seed', '1.004873']])
+  assert.ok(await run([{ service_code: '1.004873', updated_by: 'seed' }]))
+  assert.equal(await run([{ service_code: '1.004873', updated_by: 'quantri' }]), undefined)
+})
+
+test('seed writes rules only for procedures that exist in the database', async () => {
+  const writes = []
+  await seed({
+    gw: seedGw([], [], writes), svc: 'token', readData: () => data, sync: async () => ({}), publish: async () => ({}), seedServices: false,
+  })
+  assert.equal(writes.find((w) => w.path === '/data/service_rules'), undefined)
+  assert.equal(writes.find((w) => w.path === '/data/service_versions'), undefined)
+})
+
+test('seed records one service version per procedure, starting on the latest law it cites', async () => {
+  const writes = []
+  const published = []
+  const publish = async (_svc, service) => { published.push(service.identifier); return {} }
+  await seed({ gw: seedGw([{ code: '1.001193', updated_by: 'quantri' }], [], writes), svc: 'token', readData: () => data, sync: async () => ({}), publish })
+  const rows = writes.find((w) => w.path === '/data/service_versions').body
+  assert.deepEqual(rows.map((r) => r.code).sort(), published.sort())
+  assert.ok(!rows.some((r) => r.code === '1.001193'), 'a designer-edited procedure gets no seed version')
+  for (const r of rows) {
+    const service = data.services.find((x) => x.identifier === r.code)
+    const days = service.legislation.map((id) => data.laws.find((l) => l.slug === id.split('/')[0]).effectiveFrom)
+    assert.equal(r.effective_from, days.sort().at(-1), r.code)
+    assert.equal(r.jsonld, service)
+    assert.equal(r.approved_seq, undefined)
+  }
+  assert.equal(rows.find((r) => r.code === '1.000894').effective_from, '2026-06-19')
+})
+
+test('a version never starts before a law the procedure cites', () => {
+  const laws = [{ slug: 'a', effectiveFrom: '2020-01-01' }, { slug: 'b', effectiveFrom: '2026-06-19' }, { slug: 'c', effectiveFrom: '2030-01-01' }]
+  assert.equal(versionStart({ legislation: ['a/dieu-1', 'b/dieu-2', 'b/phu-luc'] }, laws), '2026-06-19')
+  assert.equal(versionStart({ legislation: [] }, laws), null)
+})
+
+test('every document type a procedure or rule names is in the catalog', () => {
+  const codes = new Set(data.docTypes.map((t) => t.code))
+  assert.ok(data.docTypes.every((t) => t.fields.length > 0 && t.fields.every((f) => f.id && f.label)))
+  for (const s of data.services) {
+    const keys = s.documentsRequired.map((d) => d.key)
+    assert.equal(new Set(keys).size, keys.length, `${s.identifier} keys are unique`)
+    for (const d of s.documentsRequired) assert.ok(d.key && (d.docType === null || d.docType === 'to-khai' || codes.has(d.docType)), `${s.identifier} ${d.key}`)
+  }
+  for (const r of data.rules) {
+    const service = data.services.find((s) => s.identifier === r.service)
+    const keys = new Set(service.documentsRequired.map((d) => d.key))
+    for (const rule of r.rules) for (const op of rule.then) {
+      if (op.op === 'add-doc') assert.ok(codes.has(op.doc.docType), `${rule.id} docType`)
+      else assert.ok(keys.has(op.key), `${rule.id} points at a document of the procedure`)
+    }
+  }
+})
+
+test('every seeded rule quotes its article word for word', () => {
+  const squash = (t) => t.replace(/\s+/g, ' ').trim()
+  for (const r of data.rules) for (const rule of r.rules) {
+    assert.ok(articles.has(rule.basis.article), `${rule.id} cites an existing article`)
+    assert.ok(squash(articles.get(rule.basis.article).text).includes(squash(rule.basis.quote)), `${rule.id} quote is in the article`)
+  }
+})
+
 test('every seeded service passes the designer validation', () => {
   for (const s of data.services) assert.deepEqual(validateService(s, [], [...articles.keys()]), [], s.identifier)
 })
@@ -154,46 +269,4 @@ test('SEED_SERVICES=false seeds laws but publishes no service', async () => {
   const gw = async () => []
   await seed({ gw, svc: 'token', readData: () => data, sync: async () => ({}), publish: async () => { published++ }, seedServices: false })
   assert.equal(published, 0)
-})
-
-const nationalOnly = data.nationalOnly.find((x) => x.identifier === '2.000635')
-
-test('2.000635 is national-only: read from national/services, never among the services seed publishes', () => {
-  assert.ok(nationalOnly, 'app/data/national/services/2.000635.jsonld is missing')
-  assert.ok(!data.services.some((x) => x.identifier === '2.000635'))
-})
-
-test('every amount and deadline the national-only procedure states is in an article it cites', () => {
-  const citedTexts = nationalOnly.legislation.map((id) => articles.get(id).text)
-  const claims = `${nationalOnly.offers.description} ${nationalOnly['x:processingTimeNote'] ?? ''}`
-  const tokens = claimTokens(claims)
-  assert.ok(tokens.includes('8.000') && tokens.includes('15 giờ'), `the check found nothing to verify: ${tokens}`)
-  assert.equal(nationalOnly.offers.price, 8000)
-  assert.deepEqual(checkNote({ text: claims, citedTexts, price: 8000 }).problems, [])
-})
-
-test('the national-only procedure cites existing, unreplaced articles and has a required document and a portal source', () => {
-  assert.ok(nationalOnly.legislation.length > 0)
-  for (const id of nationalOnly.legislation) {
-    assert.ok(articles.has(id), `2.000635 cites missing ${id}`)
-    assert.equal(articles.get(id).replacedBy, undefined, id)
-  }
-  assert.ok(nationalOnly.documentsRequired.some((d) => d.required))
-  assert.match(nationalOnly['dcterms:source'], /^https:\/\/([a-z]+\.)?dichvucong\.gov\.vn\//)
-})
-
-test('the fee is described as the civil registry database access fee under TT 281/2016, with no exemption sentence', () => {
-  const text = JSON.stringify(nationalOnly)
-  assert.match(nationalOnly.offers.description, /Phí khai thác, sử dụng thông tin trong cơ sở dữ liệu hộ tịch/)
-  assert.match(nationalOnly.offers.description, /281\/2016\/TT-BTC Điều 4/)
-  assert.ok(nationalOnly.legislation.includes('tt-281-2016-btc/dieu-4'))
-  assert.doesNotMatch(text, /[Mm]iễn/)
-})
-
-test('seed publishes none of the national-only procedures', async () => {
-  const published = []
-  const gw = async (_token, path, opts = {}) => (!opts.method || opts.method === 'GET' ? [] : null)
-  await seed({ gw, svc: 'token', readData: () => data, sync: async () => ({}), publish: async (_svc, service) => { published.push(service.identifier) } })
-  assert.ok(published.length > 0)
-  assert.ok(!published.includes('2.000635'))
 })

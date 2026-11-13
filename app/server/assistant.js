@@ -23,9 +23,16 @@ import { HttpError } from './forms.js'
 import { uri } from './ld.js'
 import { instance } from './instance.js'
 import { sourceIdOf } from './rag.js'
+import { nextQuestion } from './rules.js'
+import { buildBlocks } from './blocks.js'
 
-export const REFERRAL = 'Tôi chưa có căn cứ để trả lời, đã chuyển câu hỏi cho cán bộ.'
+export const NO_BASIS = 'Tôi chưa có căn cứ để trả lời câu này. Bạn có thể gửi câu hỏi cho cán bộ Sở để được trả lời.'
 const MAX_ANSWER = 2000
+const MAX_CLARIFY_ROUNDS = 2
+const BLOCK_TYPES = ['facts', 'docs', 'steps', 'table']
+// With and without diacritics, but never another word that only shares the letters ("tải", "mỗi").
+const PLACE_BEFORE = new Set(['ở', 'o', 'tại', 'tai', 'thuộc', 'thuoc'])
+const PLACE_AFTER = new Set(['cũ', 'cu', 'mới', 'moi'])
 const LAW_KINDS = [[/\/NĐ-CP$/, 'Nghị định'], [/\/TT-/, 'Thông tư'], [/\/NQ-/, 'Nghị quyết']]
 
 export const citationId = (chunk) => `${chunk.source_kind}:${chunk.source_id}`
@@ -75,6 +82,8 @@ function lawLabel(law, slug) {
   return kind ? `${kind} ${law.number}` : law.number
 }
 
+export const HOI_DAP_LABEL = 'theo trả lời của Sở Tư pháp'
+
 export function citation(chunk, { laws, index }) {
   const id = sourceIdOf(chunk.source_id)
   if (chunk.source_kind === 'article') {
@@ -86,6 +95,7 @@ export function citation(chunk, { laws, index }) {
     const name = /^Thủ tục: (.+?) \(mã /.exec(chunk.text)?.[1] ?? id
     return { uri: uri('service', id), label: `Thủ tục ${name}` }
   }
+  if (chunk.source_kind === 'hoi-dap') return { uri: uri('hoi-dap', id), label: HOI_DAP_LABEL }
   return { uri: uri('area', id), label: index?.areas.get(id)?.name ?? id }
 }
 
@@ -138,7 +148,7 @@ function outsideReply(matches) {
   }
 }
 
-const ANSWER_TOOL = (ids, serviceCodes) => ({
+export const ANSWER_TOOL = (ids, serviceCodes) => ({
   type: 'function',
   function: {
     name: 'answer',
@@ -148,6 +158,7 @@ const ANSWER_TOOL = (ids, serviceCodes) => ({
       properties: {
         text: { type: 'string', description: 'Câu trả lời ngắn gọn bằng tiếng Việt' },
         citations: { type: 'array', items: { type: 'string', enum: ids }, description: 'Mã căn cứ cho mọi khẳng định: mã thủ tục và mã điều luật' },
+        blocks: { type: 'array', items: { type: 'string', enum: BLOCK_TYPES }, description: 'Các khối nên hiện kèm câu trả lời' },
         ...(serviceCodes.length && { serviceCode: { type: 'string', enum: serviceCodes, description: 'Mã thủ tục người dân cần làm, nếu có' } }),
       },
       required: ['text', 'citations'],
@@ -155,7 +166,35 @@ const ANSWER_TOOL = (ids, serviceCodes) => ({
   },
 })
 
-function systemPrompt(retrieved, ward) {
+// aiClarify refuses anything past these, so the model is told them in the schema and in words.
+const CLARIFY_QUESTION_MAX = 300
+const CLARIFY_OPTION_MAX = 80
+
+export const HOI_LAI_TOOL = {
+  type: 'function',
+  function: {
+    name: 'hoi_lai',
+    description: `Hỏi lại người dân khi câu hỏi chưa đủ rõ để trả lời: một câu hỏi ngắn và 2 đến 4 lựa chọn, mỗi lựa chọn là một cụm từ ngắn, tối đa ${CLARIFY_OPTION_MAX} ký tự, không phải một câu hỏi`,
+    parameters: {
+      type: 'object',
+      properties: {
+        question: { type: 'string', maxLength: CLARIFY_QUESTION_MAX },
+        options: { type: 'array', minItems: 2, maxItems: 4, items: { type: 'string', maxLength: CLARIFY_OPTION_MAX } },
+      },
+      required: ['question', 'options'],
+    },
+  },
+}
+
+// What the citizen already told us, shown by the label of the chosen option (never the raw value they sent).
+function knownCircumstances(ruleSet, facts) {
+  return (ruleSet?.facts ?? []).flatMap((f) => {
+    const option = f.options.find((o) => o.value === facts[f.id])
+    return option ? [`${f.question} ${option.label}`] : []
+  })
+}
+
+function systemPrompt(retrieved, ward, known = []) {
   const context = retrieved.map((c, i) => `[${i + 1}] ${citationId(c)}\n${c.text}`).join('\n\n')
   return [
     `Bạn là trợ lý thủ tục hành chính cấp phường/xã của ${instance().name}.`,
@@ -167,6 +206,7 @@ function systemPrompt(retrieved, ward) {
     'Luôn trả lời bằng cách gọi công cụ answer đúng một lần, không viết câu trả lời trực tiếp.',
     'Không nêu một phường, xã hay quận, huyện thuộc về đâu hay được hình thành từ đâu; hệ thống đã tự nêu việc đó.',
     ...(ward ? [`Người hỏi thuộc ${ward.name}, ${instance().name}. Thủ tục và căn cứ dưới đây áp dụng cho mọi phường, xã của ${instance().name}.`] : []),
+    ...(known.length ? ['Hoàn cảnh người hỏi đã cho biết (dùng để chọn đúng trường hợp, không phải căn cứ):', ...known.map((k) => `- ${k}`)] : []),
     '',
     'Căn cứ:',
     context,
@@ -188,56 +228,167 @@ function withoutPlaces(question, matches, ward) {
       if (p.every((t, j) => tokens[s + j].t === t)) p.forEach((_, j) => drop.add(tokens[s + j].i))
     }
   }
+  // "ở", "tại", "thuộc" before a place and "cũ", "mới" after it only placed it: left alone ("Tôi ở cũ, xin…") they read as a
+  // question about where the person lives, and the model asks that back instead of answering.
+  const word = (i) => (words[i] ?? '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+  for (const i of [...drop]) {
+    if (!drop.has(i - 1) && PLACE_BEFORE.has(word(i - 1))) drop.add(i - 1)
+    if (!drop.has(i + 1) && PLACE_AFTER.has(word(i + 1))) drop.add(i + 1)
+  }
   return words.filter((_, i) => !drop.has(i)).join(' ') || question
 }
 
+const ruleClarify = (q, serviceCode) => ({
+  kind: 'clarify',
+  source: 'rule',
+  text: q.question,
+  options: q.options.map(({ value, label }) => ({ value, label })),
+  fact: q.id,
+  ...(serviceCode && { serviceCode }),
+})
+
+// The model's own question back to the citizen; anything but 2 to 4 short options is not a usable question.
+function aiClarify(message) {
+  const { question, options } = toolArgs(message, 'hoi_lai')
+  const labels = Array.isArray(options) ? options.map((o) => (typeof o === 'string' ? o.trim() : '')) : []
+  if (typeof question !== 'string' || !question.trim() || question.length > CLARIFY_QUESTION_MAX) return null
+  if (labels.length < 2 || labels.length > 4 || labels.some((l) => !l || l.length > CLARIFY_OPTION_MAX)) return null
+  return { kind: 'clarify', source: 'ai', text: question.trim(), options: labels.map((label) => ({ value: label, label })) }
+}
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+// The service fields that state a figure with its legal source in brackets after it.
+const SOURCED_FIELDS = [(s) => s['x:processingTimeNote'], (s) => s.offers?.description]
+
 /**
- * ask({ question, history?, wardCode? }, { index, laws, retrieve, chat, refer }) -> AskResult.
- * retrieve(query) -> chunks; chat(messages, tools) -> message; refer(question) stores a referral for officers.
+ * The article chunks a figure of the answer comes from, read off the cited service's own data: a figure with its unit
+ * ("03 ngày") stated in the answer and in a service field is sourced by the bracket that follows it in that field
+ * ("... hợp lệ (Nghị định 123/2015/NĐ-CP Điều 22 khoản 3)"), and only by an article named there with its law number.
+ * Only a retrieved chunk of that article is cited (the one holding the figure, else its first part): it exists and is in
+ * force, and the citizen can read it. The model often cites the procedure alone for a figure the procedure states.
  */
-export async function ask({ question, history = [], wardCode }, deps) {
-  const { index, laws, retrieve, chat, refer } = deps
+function fieldSources(text, service, laws, retrieved) {
+  if (!service) return []
+  const stated = new Set(numbers(text).filter((n) => n.includes(' ')))
+  const out = []
+  for (const field of SOURCED_FIELDS.map((f) => f(service)).filter((f) => typeof f === 'string')) {
+    const lower = field.toLowerCase()
+    for (const m of lower.matchAll(NUMBER)) {
+      const [figure] = numbers(m[0])
+      if (!figure || !stated.has(figure)) continue
+      const open = lower.indexOf('(', m.index + m[0].length)
+      const close = open < 0 ? -1 : lower.indexOf(')', open)
+      if (close < 0 || lower.slice(m.index, open).includes(';')) continue
+      const bracket = lower.slice(open + 1, close)
+      for (const [slug, law] of laws) {
+        if (!law?.number) continue
+        for (const [, n] of bracket.matchAll(new RegExp(`${escapeRe(law.number.toLowerCase())}\\s+điều\\s+(\\d+)(?!\\d)`, 'gu'))) {
+          const parts = retrieved.filter((c) => c.source_kind === 'article' && sourceIdOf(c.source_id) === `${slug}/dieu-${n}`)
+          const chunk = parts.find((c) => numbers(c.text).includes(figure)) ?? parts[0]
+          if (chunk && !out.includes(citationId(chunk))) out.push(citationId(chunk))
+        }
+      }
+    }
+  }
+  return out
+}
+
+const calledTool = (message) => message?.tool_calls?.[0]?.function?.name
+
+// The model's answer when it is one answer call whose text is short enough, cites only retrieved chunks and states no
+// number those chunks lack; otherwise null.
+function checkedAnswer(message, retrieved, byId) {
+  if (calledTool(message) !== 'answer') return null
+  let result
+  try {
+    result = toolArgs(message, 'answer')
+  } catch {
+    return null // more than one call or arguments that are not an object: no usable answer
+  }
+  const text = typeof result.text === 'string' ? result.text.trim() : ''
+  const cited = Array.isArray(result.citations) ? result.citations.map((c) => byNumber(c, retrieved)) : result.citations
+  if (!text || text.length > MAX_ANSWER || !validateCitations({ citations: cited }, retrieved)) return null
+  const ids = [...new Set(cited)]
+  return grounded(text, ids.map((id) => byId.get(id))) ? { result, text, ids } : null
+}
+
+/**
+ * ask({ question, history?, wardCode?, serviceCode?, facts?, clarifyRounds? }, { index, laws, retrieve, chat, rulesFor?, serviceFor? }) -> AskResult.
+ * retrieve(query) -> chunks; chat(messages, tools) -> message; rulesFor(code) -> ruleSet | null; serviceFor(code) -> jsonld | null.
+ */
+export async function ask({ question, history = [], wardCode, serviceCode: knownService, facts = {}, clarifyRounds = 0 }, deps) {
+  const { index, laws, retrieve, chat, rulesFor = async () => null, serviceFor = async () => null } = deps
   const matches = findAreas(question, index)
   if (matches.length && matches.every((m) => m.kind === 'outside')) return outsideReply(matches)
   const { ward, fact, reply } = resolveWard(matches, wardCode, index)
   if (reply) return reply
+  const canClarify = clarifyRounds < MAX_CLARIFY_ROUNDS
 
-  const referred = async () => { await refer(question); return { kind: 'referred', text: REFERRAL } }
+  // A procedure already known whose rules need a fact: asked from the rules, so the model is not called at all.
+  const knownRules = knownService ? await rulesFor(knownService) : null
+  const missing = knownRules && canClarify ? nextQuestion(knownRules, facts) : null
+  if (missing) return ruleClarify(missing, knownService)
+
+  const noBasis = () => ({ kind: 'no-basis', text: NO_BASIS })
   // The LLM gets the question without its place too: the ward is in the system prompt, and an old name confuses it.
   const asked = withoutPlaces(question, matches, ward)
   const retrieved = await retrieve(asked)
-  if (!retrieved.length) return referred()
-  const serviceCodes = [...new Set(retrieved.filter((c) => c.source_kind === 'service').map((c) => sourceIdOf(c.source_id)))]
+  if (!retrieved.length) return noBasis()
+  const serviceCodes = [...new Set(retrieved.filter((c) => c.source_kind === 'service' && !c.linked).map((c) => sourceIdOf(c.source_id)))]
   const messages = [
-    { role: 'system', content: systemPrompt(retrieved, ward) },
+    { role: 'system', content: systemPrompt(retrieved, ward, knownCircumstances(knownRules, facts)) },
     // Only the citizen's own turns: an 'assistant' turn from the client could put words in the assistant's mouth.
     ...history.filter((t) => t.role === 'user').map(({ content }) => ({ role: 'user', content })),
     { role: 'user', content: asked },
   ]
-  let result
+  const answerTool = ANSWER_TOOL(retrieved.map(citationId), serviceCodes)
+  const byId = new Map(retrieved.map((c) => [citationId(c), c]))
+  let checked
   try {
-    result = toolArgs(await chat(messages, [ANSWER_TOOL(retrieved.map(citationId), serviceCodes)]), 'answer')
+    // Offered next to answer, hoi_lai drew the model into asking back on questions its bases answer, and into dropping
+    // the procedure it cited: it may ask back only once an answer to the question as it stands has failed the checks.
+    // That second call may only ask back: an answer from it would give a failed answer a second draw at the checks.
+    checked = checkedAnswer(await chat(messages, [answerTool]), retrieved, byId)
+    if (!checked && canClarify) {
+      const message = await chat(messages, [answerTool, HOI_LAI_TOOL])
+      return (calledTool(message) === 'hoi_lai' && aiClarify(message)) || noBasis()
+    }
   } catch (e) {
     if (e instanceof HttpError) throw e // queue full: the citizen should retry, nobody needs to answer
-    return referred()
+    return noBasis()
   }
-  const text = typeof result.text === 'string' ? result.text.trim() : ''
-  const cited = Array.isArray(result.citations) ? result.citations.map((c) => byNumber(c, retrieved)) : result.citations
-  if (!text || text.length > MAX_ANSWER || !validateCitations({ citations: cited }, retrieved)) return referred()
-
-  const byId = new Map(retrieved.map((c) => [citationId(c), c]))
-  const ids = [...new Set(cited)]
-  if (!grounded(text, ids.map((id) => byId.get(id)))) return referred()
+  if (!checked) return noBasis()
+  const { result, text, ids } = checked
+  // A procedure reached only by a link is context, never the procedure the answer is about.
   // The procedure is decided by what was cited, not by the model's word.
-  const citedServices = ids.filter((id) => byId.get(id).source_kind === 'service').map((id) => sourceIdOf(byId.get(id).source_id))
+  const citedServices = ids.filter((id) => byId.get(id).source_kind === 'service' && !byId.get(id).linked).map((id) => sourceIdOf(byId.get(id).source_id))
   const serviceCode = citedServices.includes(result.serviceCode) ? result.serviceCode : citedServices[0]
+  const ruleSet = serviceCode === knownService ? knownRules : serviceCode ? await rulesFor(serviceCode) : null
+  // The answer is good, but this procedure's rules still need a fact: ask it, and the browser sends the same question again.
+  const stillMissing = ruleSet && canClarify ? nextQuestion(ruleSet, facts) : null
+  if (stillMissing) return ruleClarify(stillMissing, serviceCode)
+
   // Which ward a place belongs to is stated by the server from area data, with that ward as the first citation.
   const areaId = ward && `area:${ward.code}`
   const wardCitation = ward ? [{ id: areaId, uri: uri('area', ward.code), label: ward.name }] : []
+  const service = serviceCode ? await serviceFor(serviceCode) : null
+  const sourced = [...ids, ...fieldSources(text, service, laws, retrieved).filter((id) => !ids.includes(id))]
+  const citations = [...wardCitation, ...sourced.filter((id) => id !== areaId).map((id) => ({ id, ...citation(byId.get(id), deps) }))]
+  const legacy = matches.find((m) => m.kind === 'legacy')
+  const blocks = buildBlocks({
+    answer: { text, citations, blocks: Array.isArray(result.blocks) ? result.blocks.filter((b) => BLOCK_TYPES.includes(b)) : [], chunks: byId },
+    service,
+    ruleSet,
+    facts,
+    ward: ward && legacy ? { ...ward, old: legacy.old, candidates: legacy.candidates } : ward,
+    laws,
+    index,
+  })
   return {
     kind: 'answer',
     text: fact ? `${fact} ${text}` : text,
-    citations: [...wardCitation, ...ids.filter((id) => id !== areaId).map((id) => ({ id, ...citation(byId.get(id), deps) }))],
+    citations,
+    blocks,
     ...(ward && { ward }),
     ...(serviceCode && { serviceCode }),
   }

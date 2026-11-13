@@ -30,7 +30,6 @@ from bff import Bff
 pytestmark = pytest.mark.anyio
 
 SITE = 'https://cong.example.test:8443'
-DOC_ID = '0b5e8f0e-3c1d-4f7a-9a51-2f0d8c7e6b11'
 
 AREAS = [
     {'code': '26734', 'name': 'Phường Bến Thành', 'lat': 10.77, 'lon': 106.69, 'population': 99},
@@ -61,11 +60,6 @@ ARTICLE_LD = {
     'source': 'https://vanban.chinhphu.vn/1', 'validFrom': '2016-01-01', 'validThrough': '2027-02-28',
     'x:status': 'con-hieu-luc', 'isReplacedBy': f'{SITE}/id/law/luat-ho-tich-2026/dieu-17',
 }
-VERIFY = {
-    'status': 'hop-le', 'service_name': 'Đăng ký kết hôn', 'ward_name': 'Phường Bến Thành', 'holder': 'Nguyễn V. A.',
-    'issued_at': '2026-11-01T08:00:00+07:00', 'expires_at': '2031-11-01T08:00:00+07:00', 'revoked_at': None,
-    'pdf_sha256': 'ab' * 32, 'trial': False, 'owner': 'nguyen.van.a',
-}
 ANSWER = {
     'kind': 'answer', 'text': 'Đăng ký kết hôn tại UBND phường nơi cư trú.', 'asOf': '2026-11-11',
     'citations': [
@@ -74,6 +68,21 @@ ANSWER = {
     ],
     'ward': {'code': '26734', 'name': 'Phường Bến Thành'}, 'serviceCode': '1.000894',
     'speech': ['ký'], 'debug': {'prompt': 'hệ thống'},
+    'blocks': [
+        {'type': 'facts', 'items': [{'key': 'fee', 'label': 'Lệ phí', 'value': 'Miễn lệ phí', 'cite': 2},
+                                    {'key': 'time', 'label': 'Thời hạn giải quyết', 'value': 'Giải quyết ngay'}]},
+        {'type': 'docs', 'items': [{'name': 'Tờ khai', 'required': True},
+                                   {'name': 'Giấy xác nhận cũ', 'required': False, 'condition': 'nếu xin cấp lại'}]},
+        {'type': 'steps', 'items': [{'title': 'Nộp hồ sơ', 'note': 'tại UBND phường'}, {'title': 'Nhận kết quả'}]},
+        {'type': 'basis', 'items': [
+            {'n': 1, 'id': 'area:26734', 'uri': f'{SITE}/id/area/26734', 'label': 'Phường Bến Thành', 'quote': 'trích riêng'},
+            {'n': 2, 'id': 'service:1.000894', 'uri': f'{SITE}/id/service/1.000894', 'label': 'Thủ tục Đăng ký kết hôn', 'quote': 'trích riêng'}]},
+        {'type': 'actions', 'items': [{'kind': 'checklist'}, {'kind': 'ask-officer'}]},
+    ],
+}
+CLARIFY = {
+    'kind': 'clarify', 'source': 'rule', 'text': 'Trước đây bạn đã từng kết hôn chưa?', 'fact': 'tinh-trang-truoc',
+    'options': [{'value': 'chua', 'label': 'Chưa từng'}, {'value': 'ly-hon', 'label': 'Đã ly hôn'}],
 }
 
 
@@ -104,8 +113,6 @@ class FakeBff:
             return httpx2.Response(200, json=ARTICLE_LD, headers={'content-type': 'application/ld+json'})
         if path.startswith('/id/'):
             return httpx2.Response(404, json={'message': 'Không tìm thấy'})
-        if path == f'/public/verify/{DOC_ID}':
-            return httpx2.Response(200, json=VERIFY)
         if path == '/internal/mcp/ask':
             return httpx2.Response(self.ask_status, json=self.ask_body, headers=self.ask_headers)
         return httpx2.Response(404, json={'message': 'Không tìm thấy'})
@@ -130,11 +137,11 @@ async def call(server, name, args):
     return result.structured_content
 
 
-async def test_six_read_only_tools_with_vietnamese_descriptions(server):
+async def test_five_read_only_tools_with_vietnamese_descriptions(server):
     async with Client(server) as client:
         listed = await client.list_tools()
     assert sorted(t.name for t in listed) == sorted(
-        ['tra_phuong', 'tim_thu_tuc', 'xem_thu_tuc', 'tra_dieu_luat', 'kiem_chung_giay', 'hoi_tro_ly'])
+        ['tra_phuong', 'tim_thu_tuc', 'xem_thu_tuc', 'tra_dieu_luat', 'hoi_tro_ly'])
     for t in listed:
         assert t.annotations.read_only_hint is True
         assert any(ch in t.description for ch in 'ăâđêôơưàáảãạ')
@@ -185,14 +192,6 @@ async def test_tra_dieu_luat_reads_the_article_on_a_day(server, fake):
     assert 'asOf' not in fake.requests[1].url.params
 
 
-async def test_kiem_chung_giay_checks_a_document_without_the_holder(server, fake):
-    out = await call(server, 'kiem_chung_giay', {'ma': DOC_ID})
-    assert fake.requests[0].url.path == f'/public/verify/{DOC_ID}'
-    assert out['tinh_trang'] == 'hop-le'
-    assert out['nguon'] == f'{SITE}/v/{DOC_ID}'
-    assert 'Nguyễn' not in json.dumps(out, ensure_ascii=False)
-
-
 async def test_hoi_tro_ly_forwards_no_x_forwarded_for_header(server, fake):
     out = await call(server, 'hoi_tro_ly', {'cau_hoi': 'Đăng ký kết hôn ở đâu?', 'ma_phuong': '26734', 'ngay': '2026-11-11'})
     req = fake.requests[0]
@@ -203,6 +202,40 @@ async def test_hoi_tro_ly_forwards_no_x_forwarded_for_header(server, fake):
     assert out['tra_loi'].startswith('Đăng ký kết hôn')
     assert out['nguon'] == [f'{SITE}/id/area/26734', f'{SITE}/id/service/1.000894']
     assert out['trich_dan'][1] == {'nhan': 'Thủ tục Đăng ký kết hôn', 'nguon': f'{SITE}/id/service/1.000894'}
+
+
+async def test_hoi_tro_ly_renders_blocks_as_short_plain_text(server):
+    out = await call(server, 'hoi_tro_ly', {'cau_hoi': 'Đăng ký kết hôn cần gì?'})
+    assert out['blocks'] == [
+        'Lệ phí: Miễn lệ phí [2]\nThời hạn giải quyết: Giải quyết ngay',
+        'Giấy tờ cần nộp:\n- Tờ khai\n- Giấy xác nhận cũ (không bắt buộc) (nếu xin cấp lại)',
+        'Các bước:\n1. Nộp hồ sơ: tại UBND phường\n2. Nhận kết quả',
+        'Căn cứ:\n[1] Phường Bến Thành\n[2] Thủ tục Đăng ký kết hôn',
+    ]
+    text = json.dumps(out, ensure_ascii=False)
+    assert 'speech' not in text and 'trích riêng' not in text and 'ask-officer' not in text
+
+
+async def test_hoi_tro_ly_clarify_is_the_question_with_its_options(server, fake):
+    fake.ask_body = CLARIFY
+    out = await call(server, 'hoi_tro_ly', {'cau_hoi': 'Xác nhận tình trạng hôn nhân cần gì?'})
+    assert out['loai'] == 'clarify'
+    assert out['tra_loi'] == 'Trước đây bạn đã từng kết hôn chưa?\nLựa chọn:\n- Chưa từng\n- Đã ly hôn'
+    assert 'blocks' not in out and 'fact' not in json.dumps(out)
+
+
+async def test_hoi_tro_ly_no_basis_has_text_and_no_blocks(server, fake):
+    fake.ask_body = {'kind': 'no-basis', 'text': 'Tôi chưa có căn cứ để trả lời câu này.', 'asOf': '2026-11-13'}
+    out = await call(server, 'hoi_tro_ly', {'cau_hoi': 'Xây nhà cần giấy phép gì?'})
+    assert out['loai'] == 'no-basis' and out['tra_loi'].startswith('Tôi chưa có căn cứ')
+    assert 'blocks' not in out and out['nguon'] == []
+
+
+async def test_blocks_of_the_wrong_shape_are_skipped(server, fake):
+    fake.ask_body = {**ANSWER, 'blocks': ['rác', {'type': 'facts', 'items': 'rác'}, {'type': 'table', 'rows': [['A', 'B'], 'rác', ['C']]},
+                                          {'type': 'steps', 'items': [{'title': {'x': 1}}]}]}
+    out = await call(server, 'hoi_tro_ly', {'cau_hoi': 'Đăng ký kết hôn cần gì?'})
+    assert out['blocks'] == ['Phường/xã cũ thành phường/xã mới:\nA thành B']
 
 
 async def test_hoi_tro_ly_maps_503_to_busy_tool_error(server, fake):
@@ -285,9 +318,7 @@ ALLOWED = {
                     'nguon_goc', 'nguon'},
     'tra_dieu_luat': {'ten', 'noi_dung', 'so_hieu', 'van_ban', 'so_hieu_van_ban', 'hieu_luc_tu', 'hieu_luc_den',
                       'tinh_trang', 'thay_bang', 'nguon_goc', 'nguon'},
-    'kiem_chung_giay': {'tinh_trang', 'thu_tuc', 'phuong', 'ngay_cap', 'het_han', 'thu_hoi_luc', 'pdf_sha256',
-                        'du_lieu_thu', 'nguon'},
-    'hoi_tro_ly': {'loai', 'tra_loi', 'trich_dan', 'nhan', 'nguon', 'phuong', 'ma', 'ten', 'ma_thu_tuc', 'ngay',
+    'hoi_tro_ly': {'loai', 'tra_loi', 'blocks', 'trich_dan', 'nhan', 'nguon', 'phuong', 'ma', 'ten', 'ma_thu_tuc', 'ngay',
                    'lua_chon', 'quan_huyen'},
 }
 
@@ -306,7 +337,6 @@ async def test_tools_never_return_unexpected_fields_of_private_data(server):
         'tim_thu_tuc': {'tu_khoa': 'Đăng ký'},
         'xem_thu_tuc': {'ma': '1.000894'},
         'tra_dieu_luat': {'so_hieu': 'luat-ho-tich-2014', 'dieu': 17},
-        'kiem_chung_giay': {'ma': DOC_ID},
         'hoi_tro_ly': {'cau_hoi': 'Kết hôn?'},
     }
     for name, args in calls.items():
@@ -331,7 +361,6 @@ async def test_tools_never_return_unexpected_fields_of_private_data(server):
     ('tra_dieu_luat', {'so_hieu': 'luat-ho-tich-2014', 'dieu': 17, 'ngay': '2026-13-01'}),
     ('tra_dieu_luat', {'so_hieu': 'luat-ho-tich-2014', 'dieu': 17, 'ngay': '11/11/2026'}),
     ('tra_dieu_luat', {'so_hieu': 'luat-ho-tich-2014', 'dieu': 17, 'ngay': '2026-02-30'}),
-    ('kiem_chung_giay', {'ma': 'not-a-uuid'}),
     ('tim_thu_tuc', {'tu_khoa': ''}),
     ('tim_thu_tuc', {'tu_khoa': 'x' * 101}),
     ('hoi_tro_ly', {'cau_hoi': ''}),

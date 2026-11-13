@@ -19,12 +19,15 @@
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
 set -euo pipefail
-# The MCP plug-in (compose.mcp.yml) needs Keycloak objects the realm file does not hold: the mcp-khach role and group, the
-# mcp client scope, the service client vnegov-mcp and the connector client mcp-claude (design D3, D5, D9). Run it after
-# upgrade-guest.sh; safe to run again, it prints one line per change. deploy-prod.sh runs it when MCP is on.
+# The MCP plug-in (compose.mcp.yml) needs Keycloak and OpenBao objects the first start did not make on a machine installed
+# earlier: the admin client vnegov-guest (it manages the MCP accounts) with its user profile and kv/app secret, the mcp-khach
+# role and group, the mcp client scope, the service client vnegov-mcp and the connector client mcp-claude (design D3, D5, D9).
+# Safe to run again, it prints one line per change. deploy-prod.sh runs it when MCP is on.
 cd "$(dirname "$0")/.."
 ENV_FILE=${ENV_FILE:-.env}
 set -a; . "./$ENV_FILE"; set +a
+# The client secret of vnegov-guest, which the app uses to manage the MCP accounts (it keeps its name for older machines).
+: "${GUEST_CLIENT_SECRET:?run ./scripts/init-env.sh first}"
 : "${MCP_CLIENT_SECRET:?run ./scripts/init-env.sh first}"
 : "${MCP_CONNECTOR_SECRET:?run ./scripts/init-env.sh first}"
 # Same default as compose.mcp.yml: the audience tokens must carry, exactly this string.
@@ -33,15 +36,44 @@ dc() { docker compose --env-file "$ENV_FILE" "$@"; }
 changed=0
 note() { echo "keycloak: $1"; changed=1; }
 
-# As upgrade-guest.sh: secrets reach the container as bare -e names, never on the host command line. kcadm's own chatter
+# Secrets reach the container as bare -e names, never on the host command line. kcadm's own chatter
 # (blank lines, "Created new ...") is dropped from stderr so that only this script's change lines remain; errors still show.
-kc() { KC_PW=$KEYCLOAK_ADMIN_PASSWORD MCP_SECRET=$MCP_CLIENT_SECRET CONNECTOR_SECRET=$MCP_CONNECTOR_SECRET \
-  dc exec -T -e KC_PW -e MCP_SECRET -e CONNECTOR_SECRET keycloak sh -c "$1" 2> >(sed -E '/^(Logging into .*|Created new .*|)$/d' >&2); }
+kc() { KC_PW=$KEYCLOAK_ADMIN_PASSWORD GUEST_SECRET=$GUEST_CLIENT_SECRET MCP_SECRET=$MCP_CLIENT_SECRET CONNECTOR_SECRET=$MCP_CONNECTOR_SECRET \
+  dc exec -T -e KC_PW -e GUEST_SECRET -e MCP_SECRET -e CONNECTOR_SECRET keycloak sh -c "$1" 2> >(sed -E '/^(Logging into .*|Created new .*|)$/d' >&2); }
 kc '/opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 --realm master --user admin --password "$KC_PW" >/dev/null'
 KCADM=/opt/keycloak/bin/kcadm.sh
 get() { kc "$KCADM get $1 -r vnegov"; }
 # Sends stdin as the JSON body: kcadm reads it with -f -.
 put() { kc "$KCADM update $1 -r vnegov -f -"; }
+
+# The admin client vnegov-guest: a service account that manages users, so the app can make the MCP accounts.
+if [ -z "$(kc "$KCADM get clients -r vnegov -q clientId=vnegov-guest --fields id --format csv --noquotes")" ]; then
+  # printf is a shell builtin: the secret goes to kcadm through stdin.
+  kc "printf '{\"clientId\":\"vnegov-guest\",\"publicClient\":false,\"secret\":\"%s\",\"standardFlowEnabled\":false,\"directAccessGrantsEnabled\":false,\"serviceAccountsEnabled\":true}' \"\$GUEST_SECRET\" | $KCADM create clients -r vnegov -f - >/dev/null"
+  note "added client vnegov-guest"
+fi
+# Run every time: a run that stopped after creating the client still ends up complete.
+kc "$KCADM add-roles -r vnegov --uusername service-account-vnegov-guest --cclientid realm-management --rolename manage-users --rolename view-users"
+# Keycloak 26 drops attributes the user profile does not declare; the MCP accounts need theirs kept.
+profile=$(get users/profile)
+if [ "$(jq -r '.unmanagedAttributePolicy // ""' <<<"$profile")" != ADMIN_EDIT ]; then
+  jq '.unmanagedAttributePolicy = "ADMIN_EDIT"' <<<"$profile" | dc exec -T keycloak sh -c "cat > /tmp/profile.json"
+  kc "$KCADM update users/profile -r vnegov -f /tmp/profile.json && rm /tmp/profile.json"
+  note "the user profile keeps unmanaged attributes"
+fi
+
+# OpenBao kv/app, with the app's own AppRole (it may update kv/app). The secret id goes through stdin.
+app_token=$(printf '{"role_id":"%s","secret_id":"%s"}' "$BAO_APP_ROLE_ID" "$BAO_APP_SECRET_ID" |
+  dc exec -T -e BAO_ADDR=http://127.0.0.1:8200 openbao bao write -field=token auth/approle/login -)
+bao() { BAO_TOKEN=$app_token dc exec -T -e BAO_TOKEN -e BAO_ADDR=http://127.0.0.1:8200 openbao bao "$@"; }
+secrets=$(bao read -format=json kv/data/app | jq '.data.data')
+if [ "$(jq -r '.guest_client_secret // ""' <<<"$secrets")" = "" ]; then
+  jq '{data: (. + {guest_client_secret: $ENV.GUEST_CLIENT_SECRET})}' <<<"$secrets" | bao write kv/data/app - >/dev/null
+  echo "openbao: added guest_client_secret to kv/app"
+  # The app reads kv/app at start-up only.
+  if dc ps --status running --services | grep -qx app; then dc restart app >/dev/null && echo "app: restarted"; fi
+  changed=1
+fi
 
 # Role and group: accounts are granted by joining the group, since vnegov-guest cannot read realm roles (design D3).
 if ! get roles | jq -e '.[] | select(.name == "mcp-khach")' >/dev/null; then

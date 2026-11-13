@@ -1,0 +1,41 @@
+/*
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+*/
+
+@layer screens {
+  /* Linked-data graph and entity card. */
+  .graph-scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 1.25rem; box-shadow: var(--shadow-1); }
+  .graph-heading { font: 600 13px var(--font-body); fill: var(--ink-3); letter-spacing: 0.04em; }
+  .graph-edge { fill: none; stroke: var(--line-2); stroke-width: 1.5; }
+  .graph-node rect { fill: var(--surface-2); stroke: var(--line-2); transition: stroke var(--fast); }
+  .graph-node[data-col='0'] rect { fill: var(--surface); stroke: var(--accent); stroke-dasharray: 4 3; }
+  .graph-node[data-col='1'] rect { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+  .graph-node[data-domain] rect { fill: var(--d-bg); stroke: var(--d-accent); }
+  .graph-node text { font: 500 12px var(--font-body); fill: var(--ink); }
+  .graph-node .graph-note { font-size: 10px; fill: var(--ink-3); }
+  .graph-node:hover rect, .graph-node:focus rect { stroke: var(--accent); stroke-width: 2.5; }
+  .graph-node:focus { outline: none; }
+  .entity dd { font-weight: 400; white-space: pre-line; }
+  .xw-line { margin: 0.75rem 0; }
+  @media (max-width: 1023px) {
+    .xw-link { display: inline-flex; align-items: center; min-height: 44px; }
+  }
+}

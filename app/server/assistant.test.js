@@ -18,8 +18,9 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { ask, validateCitations, REFERRAL } from './assistant.js'
+import { ask, validateCitations, citation, HOI_DAP_LABEL, HOI_LAI_TOOL, NO_BASIS } from './assistant.js'
 import { buildAreaIndex, findAreas } from './areas.js'
 import { HttpError } from './forms.js'
 import { outsideRows } from './routes/public.js'
@@ -54,14 +55,13 @@ const chunks = [
 const toolCall = (args) => ({ tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify(args) } }] })
 
 function deps({ reply = toolCall({ text: 'Cần tờ khai và giấy chứng sinh [1].', citations: ['article:luat-ho-tich-2014/dieu-16'] }), chat } = {}) {
-  const calls = { retrieve: [], chat: [], refer: [] }
+  const calls = { retrieve: [], chat: [] }
   return {
     calls,
     index,
     laws,
     retrieve: async (q) => { calls.retrieve.push(q); return chunks },
     chat: chat ?? (async (messages, tools) => { calls.chat.push({ messages, tools }); return reply }),
-    refer: async (q) => { calls.refer.push(q) },
   }
 }
 
@@ -77,15 +77,25 @@ test('divided legacy ward asks to choose', async () => {
   const chosen = await ask({ question: 'Tôi ở phường Hiệp Thành, làm khai sinh cần gì?', wardCode: '25747' }, d)
   assert.equal(chosen.kind, 'answer')
   assert.deepEqual(chosen.ward, { code: '25747', name: 'Phường Thủ Dầu Một' })
-  assert.equal(d.calls.retrieve[0], 'Tôi ở làm khai sinh cần gì?', 'the place is resolved by lookup, so it is not searched for')
+  assert.equal(d.calls.retrieve[0], 'Tôi làm khai sinh cần gì?', 'the place is resolved by lookup, so it is not searched for')
 })
 
 test('place names are left out of the retrieval query, with or without diacritics or abbreviations', async () => {
   const query = async (question) => { const d = deps(); await ask({ question }, d); return d.calls.retrieve[0] }
   assert.equal(await query('phuong Ben Nghe quan 1 xin khai sinh can gi'), 'xin khai sinh can gi')
-  assert.equal(await query('Tôi ở P. Bến Nghé, Q.1: khai sinh cần gì?'), 'Tôi ở khai sinh cần gì?')
+  assert.equal(await query('Tôi ở P. Bến Nghé, Q.1: khai sinh cần gì?'), 'Tôi khai sinh cần gì?')
   assert.equal(await query('Phường Sài Gòn khai sinh'), 'khai sinh')
   assert.equal(await query('khai sinh cần gì'), 'khai sinh cần gì', 'no place, unchanged')
+})
+
+// "Tôi ở cũ, xin…" left the model asking where the person lives instead of answering (design 6.1, scenario 1).
+test('the words that only placed the place go with it, so the model reads a whole sentence', async () => {
+  const query = async (question) => { const d = deps(); await ask({ question }, d); return d.calls.retrieve[0] }
+  assert.equal(await query('Tôi ở phường Bến Nghé cũ, xin giấy xác nhận tình trạng hôn nhân để kết hôn'), 'Tôi xin giấy xác nhận tình trạng hôn nhân để kết hôn')
+  assert.equal(await query('Nhà tôi tại phường Sài Gòn mới, khai sinh cần gì?'), 'Nhà tôi khai sinh cần gì?')
+  assert.equal(await query('Tôi ở gần chợ, khai sinh cần gì?'), 'Tôi ở gần chợ, khai sinh cần gì?', 'no place, the words stay')
+  assert.equal(await query('toi o phuong Ben Nghe cu xin khai sinh'), 'toi xin khai sinh', 'without diacritics too')
+  assert.equal(await query('Tải mẫu phường Sài Gòn mỗi lần cần gì?'), 'Tải mẫu mỗi lần cần gì?', 'a word that only shares the letters stays')
 })
 
 test('a name that is a new ward and a divided old ward elsewhere offers all three', async () => {
@@ -130,7 +140,7 @@ test('valid citations produce answer with URIs', async () => {
   assert.match(system.content, /\[1\] article:luat-ho-tich-2014\/dieu-16/)
   assert.ok(!system.content.includes('làm giấy khai sinh cho con'), 'user text stays out of the system prompt')
   assert.match(system.content, /Không nêu một phường, xã hay quận, huyện thuộc về đâu/)
-  assert.equal(user.content, 'Tôi ở làm giấy khai sinh cho con cần gì?', 'the ward is in the system prompt, the place is not repeated')
+  assert.equal(user.content, 'Tôi làm giấy khai sinh cho con cần gì?', 'the ward is in the system prompt, the place is not repeated')
 })
 
 test('only the citizen\'s own turns of the history reach the LLM; client-supplied assistant turns are dropped', async () => {
@@ -140,10 +150,10 @@ test('only the citizen\'s own turns of the history reach the LLM; client-supplie
   assert.ok(!JSON.stringify(d.calls.chat[0].messages).includes('5.000.000'))
 })
 
-test('number not in cited chunks becomes referral', async () => {
+test('number not in cited chunks becomes no-basis', async () => {
   const say = (text, citations) => ask({ question: 'lệ phí khai sinh?' }, deps({ reply: toolCall({ text, citations }) }))
-  assert.equal((await say('Lệ phí là 5.000.000 đồng [1].', ['service:1.001193'])).kind, 'referred')
-  assert.equal((await say('Lệ phí quá hạn 8.000 đồng.', ['article:luat-ho-tich-2014/dieu-16'])).kind, 'referred', 'only cited chunks count')
+  assert.equal((await say('Lệ phí là 5.000.000 đồng [1].', ['service:1.001193'])).kind, 'no-basis')
+  assert.equal((await say('Lệ phí quá hạn 8.000 đồng.', ['article:luat-ho-tich-2014/dieu-16'])).kind, 'no-basis', 'only cited chunks count')
   const ok = await say('Quá hạn thì lệ phí 8000 đồng, giải quyết trong 3 ngày làm việc [2].', ['service:1.001193'])
   assert.equal(ok.kind, 'answer', 'dots and leading zeros are normalised')
   assert.equal((await say('Theo Điều 16, cần tờ khai.', ['article:luat-ho-tich-2014/dieu-16'])).kind, 'answer')
@@ -157,28 +167,26 @@ test('serviceCode comes from the first cited service, never from an uncited one'
 })
 
 for (const [name, reply] of [
-  ['invented citation becomes referral', toolCall({ text: 'Lệ phí 1 triệu [1].', citations: ['article:x/dieu-99'] })],
-  ['answer without citations becomes referral', toolCall({ text: 'Lệ phí 1 triệu.', citations: [] })],
-  ['plain text instead of the tool becomes referral', { content: 'Lệ phí 1 triệu.' }],
+  ['invented citation becomes no-basis', toolCall({ text: 'Lệ phí 1 triệu [1].', citations: ['article:x/dieu-99'] })],
+  ['answer without citations becomes no-basis', toolCall({ text: 'Lệ phí 1 triệu.', citations: [] })],
+  ['plain text instead of the tool becomes no-basis', { content: 'Lệ phí 1 triệu.' }],
 ]) {
   test(name, async () => {
     const d = deps({ reply })
     const r = await ask({ question: 'lệ phí khai sinh bao nhiêu?' }, d)
-    assert.deepEqual(r, { kind: 'referred', text: 'Tôi chưa có căn cứ để trả lời, đã chuyển câu hỏi cho cán bộ.' })
-    assert.deepEqual(d.calls.refer, ['lệ phí khai sinh bao nhiêu?'])
+    assert.deepEqual(r, { kind: 'no-basis', text: NO_BASIS })
+    assert.equal(r.text, 'Tôi chưa có căn cứ để trả lời câu này. Bạn có thể gửi câu hỏi cho cán bộ Sở để được trả lời.')
   })
 }
 
-test('LLM down becomes referral', async () => {
+test('LLM down becomes no-basis', async () => {
   const d = deps({ chat: async () => { throw new Error('LLM HTTP 500') } })
-  assert.equal((await ask({ question: 'khai sinh cần gì?' }, d)).text, REFERRAL)
-  assert.equal(d.calls.refer.length, 1)
+  assert.deepEqual(await ask({ question: 'khai sinh cần gì?' }, d), { kind: 'no-basis', text: NO_BASIS })
 })
 
-test('a full LLM queue is a 503, not a referral', async () => {
+test('a full LLM queue is a 503, not a no-basis answer', async () => {
   const d = deps({ chat: async () => { throw new HttpError(503, 'Hệ thống đang bận, vui lòng thử lại sau ít phút') } })
   await assert.rejects(ask({ question: 'khai sinh cần gì?' }, d), (e) => e.status === 503)
-  assert.equal(d.calls.refer.length, 0)
 })
 
 test('outside HCMC is flagged, not routed', async () => {
@@ -201,17 +209,15 @@ test('validateCitations needs at least one citation, all from the retrieved set'
   assert.equal(validateCitations({}, chunks), false)
 })
 
-test('POST /public/ask validates input, writes referrals with the service token and is rate limited', async () => {
+test('POST /public/ask validates input, answers no-basis and is rate limited', async () => {
   const { buildApp } = await import('./index.js')
-  const writes = []
   const app = await buildApp({
     logger: false,
     bffToken: async () => 'service',
-    gw: async (token, path, opts) => {
+    gw: async (_token, path) => {
       if (path.startsWith('/data/areas')) return [{ code: '26740', name: 'Phường Sài Gòn' }]
       if (path.startsWith('/data/legacy_areas')) return []
       if (path.startsWith('/data/laws')) return [{ slug: 'luat-ho-tich-2014', number: '60/2014/QH13', title: 'Luật Hộ tịch' }]
-      if (path === '/data/referred_questions') { writes.push({ token, ...opts }); return [{}] }
       throw new Error(`unexpected ${path}`)
     },
     retrieve: async () => chunks,
@@ -222,13 +228,12 @@ test('POST /public/ask validates input, writes referrals with the service token 
     { question: 'a', history: Array(7).fill({ role: 'user', content: 'x' }) }, { question: 'a', history: [{ role: 'system', content: 'x' }] }]) {
     assert.equal((await post(bad)).statusCode, 400, JSON.stringify(bad).slice(0, 60))
   }
-  assert.equal((await post({ question: 'x'.repeat(400), history: Array(6).fill({ role: 'user', content: 'y'.repeat(300) }) })).statusCode, 413)
+  assert.equal((await post({ question: 'x'.repeat(400), history: Array(6).fill({ role: 'user', content: 'y'.repeat(3000) }) })).statusCode, 413, 'a body over 16 KB')
   const r = await post({ question: 'khai sinh cần gì?' })
   const { speech, asOf, ...answer } = r.json()
-  assert.deepEqual(answer, { kind: 'referred', text: REFERRAL })
+  assert.deepEqual(answer, { kind: 'no-basis', text: NO_BASIS })
   assert.match(asOf, /^\d{4}-\d{2}-\d{2}$/, 'the answer says which day it was read for')
-  assert.equal(speech.length, 1)
-  assert.deepEqual(writes, [{ token: 'service', method: 'POST', body: { question: 'khai sinh cần gì?' } }])
+  assert.equal(speech.length, 2, 'one spoken part per sentence of the answer')
   assert.equal((await post({})).statusCode, 400, '9th call')
   assert.equal((await post({})).statusCode, 400, '10th call')
   assert.equal((await post({ question: 'a' })).statusCode, 429, '11th call in a minute')
@@ -250,7 +255,6 @@ test('POST /public/ask retrieves with the laws and the day of each question, so 
         const row = { slug: 'luat-moi', number: '03/2026/QH16', title: 'Luật Hộ tịch', effective_from: '2027-03-01', effective_to: '2030-12-31' }
         return [path.includes('effective_to') ? row : { ...row, effective_to: undefined }]
       }
-      if (path === '/data/referred_questions') return [{}]
       throw new Error(`unexpected ${path}`)
     },
     retrieve: async (_svc, _query, _k, _gw, laws, today) => { seen.push([laws.get('luat-moi')?.effective_from, today, laws.get('luat-moi')?.effective_to]); return [] },
@@ -279,7 +283,6 @@ test('POST /public/ask reloads the law list when a chunk names a law it does not
       if (path.startsWith('/data/areas')) return [{ code: '26740', name: 'Phường Sài Gòn' }]
       if (path.startsWith('/data/legacy_areas')) return []
       if (path.startsWith('/data/laws')) { lawLoads++; return store }
-      if (path === '/data/referred_questions') return [{}]
       throw new Error(`unexpected ${path}`)
     },
     retrieve: async (_svc, _q, _k, _gw, laws, today, onUnknown) => {
@@ -330,7 +333,6 @@ test('POST /public/ask reads the laws as of the asked day: the old law before 20
         ]
       }
       if (path === '/data/rpc/match_chunks') { matched++; return stored }
-      if (path === '/data/referred_questions') return [{}]
       throw new Error(`unexpected ${path}`)
     },
     chat: async (messages) => { prompts.push(messages.find((m) => m.role === 'system').content); return { content: '' } },
@@ -368,18 +370,17 @@ const versionService = (fee) => ({
   '@type': 'GovernmentService', identifier: VERSIONED, name: 'Chứng thực bản sao', processingTime: 'P1D', 'x:jurisdiction': 'bat-ky',
   documentsRequired: [{ name: 'Bản chính', required: true }], offers: { description: fee },
 })
-// A store holding two versions of one procedure: 1.0.0 runs now, 2.0.0 starts on 2027-03-01.
-const twoVersions = (seen, fail = () => false) => ({
-  versionAt: async (code, asOf) => {
-    seen.push([code, asOf])
-    if (fail()) throw new Error('store unreadable')
-    return asOf >= '2027-03-01'
-      ? { ref: `${code}/quoc-gia@2.0.0`, layer: 'quoc-gia', effectiveFrom: '2027-03-01', service: versionService('Năm nghìn đồng một trang'), layered: true, running: false }
-      : { ref: `${code}/hcm@1.0.0`, layer: 'tinh', effectiveFrom: '2026-01-01', service: versionService('Hai nghìn đồng một trang'), running: true }
-  },
-})
+// Two versions of one procedure in api.service_versions: 1.0.0 runs now, 2.0.0 starts on 2027-03-01.
+const twoVersions = (seen, fail = () => false) => async (path) => {
+  const asOf = /effective_from=lte\.([\d-]+)/.exec(path)[1]
+  seen.push([VERSIONED, asOf])
+  if (fail()) throw new Error('store unreadable')
+  return asOf >= '2027-03-01'
+    ? [{ effective_from: '2027-03-01', jsonld: versionService('Năm nghìn đồng một trang') }]
+    : [{ effective_from: '2026-01-01', jsonld: versionService('Hai nghìn đồng một trang') }]
+}
 
-async function versionApp(t, { stored, store }) {
+async function versionApp(t, { stored, versions }) {
   const { buildApp } = await import('./index.js')
   t.mock.method(globalThis, 'fetch', async () => Response.json({ embeddings: [[1]] }))
   const prompts = []
@@ -392,10 +393,9 @@ async function versionApp(t, { stored, store }) {
       if (path.startsWith('/data/legacy_areas')) return []
       if (path.startsWith('/data/laws')) return [{ slug: 'luat-ho-tich-2014', number: '60/2014/QH13', title: 'Luật Hộ tịch', effective_from: '2015-01-01' }]
       if (path === '/data/rpc/match_chunks') return stored
-      if (path === '/data/referred_questions') return [{}]
+      if (path.startsWith('/data/service_versions')) return versions(path)
       throw new Error(`unexpected ${path}`)
     },
-    store,
     chat: async (messages) => { prompts.push(messages.find((m) => m.role === 'system').content); return { content: '' } },
     now: () => new Date('2027-02-20T10:00:00+07:00'),
   })
@@ -414,42 +414,40 @@ const ARTICLE_CHUNK = { source_kind: 'article', source_id: 'luat-ho-tich-2014/di
 
 test('POST /public/ask for another day gives the procedure text of the version in force that day; today keeps the running text untouched', async (t) => {
   const seen = []
-  const { post, prompt } = await versionApp(t, { stored: [RUNNING_CHUNK, ARTICLE_CHUNK], store: twoVersions(seen) })
+  const { post, prompt } = await versionApp(t, { stored: [RUNNING_CHUNK, ARTICLE_CHUNK], versions: twoVersions(seen) })
 
   const today = await post({})
   assert.match(prompt(), /Hai nghìn đồng/)
   assert.equal(today.serviceVersions, undefined)
-  assert.equal(today.serviceVersionsUnread, undefined)
   assert.deepEqual(seen, [], 'today never asks the store')
 
   const later = await post({ asOf: '2027-03-01' })
   assert.match(prompt(), /Lệ phí: Năm nghìn đồng một trang/)
   assert.doesNotMatch(prompt(), /Hai nghìn đồng/)
   assert.match(prompt(), /article:luat-ho-tich-2014\/dieu-16\n60\/2014\/QH13 Điều 16/, 'an article chunk is not touched')
-  assert.deepEqual(later.serviceVersions, [{ code: VERSIONED, ref: `${VERSIONED}/quoc-gia@2.0.0`, effectiveFrom: '2027-03-01', layered: true }])
-  assert.deepEqual(later.serviceVersionsUnread, [])
+  assert.deepEqual(later.serviceVersions, [{ code: VERSIONED, effectiveFrom: '2027-03-01' }])
   assert.deepEqual(seen, [[VERSIONED, '2027-03-01']])
 
   const running = await post({ asOf: '2027-02-25' })
-  assert.match(prompt(), /Hai nghìn đồng/, 'the version running that day keeps the stored text')
-  assert.deepEqual([running.serviceVersions, running.serviceVersionsUnread], [[], []])
+  assert.match(prompt(), /Hai nghìn đồng/, 'the version running that day gives its own text')
+  assert.deepEqual(running.serviceVersions, [{ code: VERSIONED, effectiveFrom: '2026-01-01' }])
 })
 
-test('POST /public/ask for another day fails closed: a store that cannot be read keeps the running text and says so', async (t) => {
+test('POST /public/ask for another day fails closed: a store that cannot be read keeps the running text and lists no version', async (t) => {
   const seen = []
-  const { post, prompt, errors } = await versionApp(t, { stored: [RUNNING_CHUNK], store: twoVersions(seen, () => true) })
+  const { post, prompt, errors } = await versionApp(t, { stored: [RUNNING_CHUNK], versions: twoVersions(seen, () => true) })
   const answer = await post({ asOf: '2027-03-01' })
   assert.match(prompt(), /Hai nghìn đồng/)
-  assert.deepEqual([answer.serviceVersions, answer.serviceVersionsUnread], [[], [VERSIONED]])
+  assert.deepEqual(answer.serviceVersions, [])
   assert.equal(errors.length, 1)
 })
 
 test('POST /public/ask for another day fails closed when the dated version has no text to give', async (t) => {
-  const store = { versionAt: async () => ({ ref: `${VERSIONED}/quoc-gia@2.0.0`, layer: 'quoc-gia', effectiveFrom: '2027-03-01', service: { name: 'no documents' }, layered: false, running: false }) }
-  const { post, prompt } = await versionApp(t, { stored: [RUNNING_CHUNK], store })
+  const versions = async () => [{ effective_from: '2027-03-01', jsonld: { name: 'no documents' } }]
+  const { post, prompt } = await versionApp(t, { stored: [RUNNING_CHUNK], versions })
   const answer = await post({ asOf: '2027-03-01' })
   assert.match(prompt(), /Hai nghìn đồng/)
-  assert.deepEqual([answer.serviceVersions, answer.serviceVersionsUnread], [[], [VERSIONED]])
+  assert.deepEqual(answer.serviceVersions, [])
 })
 
 test('POST /public/ask for another day asks once per procedure and gives a split procedure as one text of that day', async (t) => {
@@ -459,7 +457,7 @@ test('POST /public/ask for another day asks once per procedure and gives a split
     ARTICLE_CHUNK,
     { source_kind: 'service', source_id: `${VERSIONED}#p2`, text: 'Thủ tục: Chứng thực bản sao (mã 2.000815).\nLệ phí: Hai nghìn đồng một trang' },
   ]
-  const { post, prompt } = await versionApp(t, { stored: parts, store: twoVersions(seen) })
+  const { post, prompt } = await versionApp(t, { stored: parts, versions: twoVersions(seen) })
   await post({ asOf: '2027-03-01' })
   assert.deepEqual(seen, [[VERSIONED, '2027-03-01']])
   assert.match(prompt(), /\[1\] service:2\.000815\n/)
@@ -471,7 +469,7 @@ test('a citation by block number counts as that block id', async () => {
   const r = await ask({ question: 'khai sinh' }, deps({ reply: toolCall({ text: 'Cần tờ khai.', citations: ['1', '[2]'] }) }))
   assert.deepEqual(r.citations.map((c) => c.id), ['article:luat-ho-tich-2014/dieu-16', 'service:1.001193'])
   const bad = await ask({ question: 'khai sinh' }, deps({ reply: toolCall({ text: 'Cần tờ khai.', citations: ['9'] }) }))
-  assert.equal(bad.kind, 'referred')
+  assert.equal(bad.kind, 'no-basis')
 })
 
 test('the server, not the LLM, states which ward a place belongs to', async () => {
@@ -490,15 +488,15 @@ test('the server, not the LLM, states which ward a place belongs to', async () =
 test('a number with a unit must appear with that unit in a cited chunk', async () => {
   const say = (text) => ask({ question: 'lệ phí?' }, deps({ reply: toolCall({ text, citations: ['article:luat-ho-tich-2014/dieu-16', 'service:1.001193'] }) }))
   for (const t of ['Lệ phí 16 triệu đồng.', 'Lệ phí 16tr.', 'Lệ phí 8.000 nghìn.', 'Giải quyết trong 16 ngày.']) {
-    assert.equal((await say(t)).kind, 'referred', t)
+    assert.equal((await say(t)).kind, 'no-basis', t)
   }
   for (const t of ['Lệ phí 8.000đ, giải quyết 3 ngày.', 'Lệ phí 8000 đồng.', 'Theo Điều 16.']) assert.equal((await say(t)).kind, 'answer', t)
 })
 
-test('spelled-out amounts and durations become referral', async () => {
+test('spelled-out amounts and durations become no-basis', async () => {
   const say = (text) => ask({ question: 'lệ phí?' }, deps({ reply: toolCall({ text, citations: ['service:1.001193'] }) }))
   for (const t of ['Lệ phí năm triệu đồng.', 'Giải quyết trong ba ngày.', 'Trong mười lăm ngày.', 'Hai mươi nghìn đồng.', 'Phạt năm tỷ.']) {
-    assert.equal((await say(t)).kind, 'referred', t)
+    assert.equal((await say(t)).kind, 'no-basis', t)
   }
   assert.equal((await say('Cần hai bản sao và tờ khai.')).kind, 'answer', 'a count without a unit is fine')
 })
@@ -510,21 +508,21 @@ test('citation markers are not numbers', async () => {
 
 test('only one- or two-digit brackets are citation markers, so a bracketed amount is still checked', async () => {
   const say = (text) => ask({ question: 'lệ phí?' }, deps({ reply: toolCall({ text, citations: ['service:1.001193'] }) }))
-  assert.equal((await say('Lệ phí [5000000] đồng.')).kind, 'referred')
+  assert.equal((await say('Lệ phí [5000000] đồng.')).kind, 'no-basis')
   assert.equal((await say('Lệ phí 8.000 đồng [12].')).kind, 'answer')
 })
 
 test('VNĐ and VND are đồng when grounding numbers', async () => {
   const say = (text) => ask({ question: 'lệ phí?' }, deps({ reply: toolCall({ text, citations: ['article:luat-ho-tich-2014/dieu-16', 'service:1.001193'] }) }))
   for (const t of ['Lệ phí 8.000 VNĐ.', 'Lệ phí 8000vnd.', 'Lệ phí 8.000 VND.']) assert.equal((await say(t)).kind, 'answer', t)
-  assert.equal((await say('Lệ phí 16 VNĐ.')).kind, 'referred', 'the article number 16 does not ground 16 đồng')
+  assert.equal((await say('Lệ phí 16 VNĐ.')).kind, 'no-basis', 'the article number 16 does not ground 16 đồng')
 })
 
 test('a citation with a wrong part suffix counts as the retrieved part of that source', async () => {
   const say = (citations) => ask({ question: 'khai sinh' }, deps({ reply: toolCall({ text: 'Cần tờ khai.', citations }) }))
   assert.deepEqual((await say(['article:luat-ho-tich-2014/dieu-16#p1'])).citations.map((c) => c.id), ['article:luat-ho-tich-2014/dieu-16'])
   assert.deepEqual((await say(['article:nq-18-2026-hdnd-hcm/phu-luc'])).citations.map((c) => c.id), ['article:nq-18-2026-hdnd-hcm/phu-luc#p2'])
-  assert.equal((await say(['article:luat-ho-tich-2014/dieu-99'])).kind, 'referred')
+  assert.equal((await say(['article:luat-ho-tich-2014/dieu-99'])).kind, 'no-basis')
 })
 
 test('a ward whose province is the instance is not outside, and env changes apply per call', (t) => {
@@ -541,4 +539,185 @@ test('on another instance a TP.HCM ward is outside, on the TP.HCM instance it is
   assert.ok(outsideRows().some((r) => r.name === 'Phường Bến Thành' && r.province === 'TP.HCM'))
   const dongNai = buildAreaIndex([], [], outsideRows())
   assert.deepEqual(findAreas('phường Bến Thành', dongNai), [{ kind: 'outside', name: 'Phường Bến Thành', province: 'TP.HCM' }])
+})
+
+test('POST /public/ask retrieves with the laws cited by each knowledge item', async () => {
+  const { buildApp } = await import('./index.js')
+  const items = [{ id: 'KT-0001', citations: [{ kind: 'law', id: 'luat-moi/dieu-1' }, { kind: 'service', id: '1.001193' }] }]
+  const seen = []
+  const app = await buildApp({
+    logger: false,
+    bffToken: async () => 'service',
+    gw: async (_token, path) => {
+      if (path.startsWith('/data/areas')) return [{ code: '26740', name: 'Phường Sài Gòn' }]
+      if (path.startsWith('/data/legacy_areas')) return []
+      if (path.startsWith('/data/laws')) return [{ slug: 'luat-moi', number: '03/2026/QH16', title: 'Luật Hộ tịch', effective_from: '2027-03-01' }]
+      if (path.startsWith('/data/knowledge_items')) return items
+      throw new Error(`unexpected ${path}`)
+    },
+    retrieve: async (_svc, _q, _k, _gw, _laws, _today, _onUnknown, opts) => { seen.push(opts.itemLaws); return [] },
+    chat: async () => ({ content: '' }),
+  })
+  assert.equal((await app.inject({ method: 'POST', url: '/public/ask', payload: { question: 'khai sinh cần gì?' } })).statusCode, 200)
+  assert.deepEqual([...seen[0]], [['KT-0001', ['luat-moi']]])
+  await app.close()
+})
+
+test('a procedure reached only by a link never becomes the answer\'s serviceCode', async () => {
+  const linked = { source_kind: 'service', source_id: '1.004873', text: 'Thủ tục: Cấp Giấy xác nhận tình trạng hôn nhân (mã 1.004873).', linked: true }
+  const d = deps()
+  d.retrieve = async () => [...chunks, linked]
+  const say = (citations, serviceCode) => {
+    d.chat = async (messages, tools) => { d.tools = tools; return toolCall({ text: 'Cần tờ khai.', citations, serviceCode }) }
+    return ask({ question: 'khai sinh' }, d)
+  }
+  assert.equal((await say(['service:1.004873', 'service:1.001193'], '1.004873')).serviceCode, '1.001193', 'the linked code is replaced by the directly retrieved one')
+  assert.deepEqual(d.tools[0].function.parameters.properties.serviceCode.enum, ['1.001193'], 'the linked code is not offered')
+  assert.equal((await say(['service:1.004873', 'article:luat-ho-tich-2014/dieu-16'])).serviceCode, undefined, 'a linked procedure alone gives none')
+})
+
+test('a knowledge item citation reads "theo trả lời của Sở Tư pháp"', () => {
+  assert.equal(HOI_DAP_LABEL, 'theo trả lời của Sở Tư pháp')
+  assert.equal(citation({ source_kind: 'hoi-dap', source_id: 'KT-0001#p2', text: 'x' }, { laws, index }).label, 'theo trả lời của Sở Tư pháp')
+})
+
+const marriageRules = JSON.parse(readFileSync(new URL('../data/rules/1.004873.json', import.meta.url), 'utf8'))
+const marriageService = JSON.parse(readFileSync(new URL('../data/services/1.004873.jsonld', import.meta.url), 'utf8'))
+const hoiLai = (args) => ({ tool_calls: [{ function: { name: 'hoi_lai', arguments: JSON.stringify(args) } }] })
+const toolNames = (tools) => tools.map((t) => t.function.name)
+
+test('rule question comes before the LLM', async () => {
+  const d = deps({ chat: async () => { throw new Error('the LLM must not be called') } })
+  d.rulesFor = async (code) => (code === '1.004873' ? marriageRules : null)
+  const r = await ask({ question: 'cần gì?', serviceCode: '1.004873', facts: {} }, d)
+  assert.equal(r.kind, 'clarify')
+  assert.equal(r.source, 'rule')
+  assert.equal(r.fact, 'tinh-trang-truoc')
+  assert.equal(r.serviceCode, '1.004873')
+  assert.deepEqual(r.options.map((o) => o.value), ['chua', 'ly-hon', 'vo-chong-chet'])
+  assert.deepEqual(d.calls.retrieve, [])
+})
+
+test('third clarify is not offered', async () => {
+  const d = deps()
+  d.rulesFor = async () => marriageRules
+  const r = await ask({ question: 'khai sinh', serviceCode: '1.004873', facts: {}, clarifyRounds: 2 }, d)
+  assert.equal(r.kind, 'answer', 'rules are not asked again after two rounds')
+  assert.deepEqual(toolNames(d.calls.chat[0].tools), ['answer'])
+  const first = deps({ reply: toolCall({ text: 'Không rõ.', citations: [] }) })
+  await ask({ question: 'khai sinh', clarifyRounds: 1 }, first)
+  assert.deepEqual(first.calls.chat.map((c) => toolNames(c.tools)), [['answer'], ['answer', 'hoi_lai']])
+})
+
+// Offered next to answer, hoi_lai made the model ask back on questions its bases answer ("which document?") and drop
+// the procedure it cited: asking back is for a question that cannot be answered as it stands.
+test('the model may ask back only after an answer to the question as asked fails its checks', async () => {
+  const answered = deps()
+  assert.equal((await ask({ question: 'khai sinh' }, answered)).kind, 'answer')
+  assert.deepEqual(answered.calls.chat.map((c) => toolNames(c.tools)), [['answer']])
+  for (const reply of [toolCall({ text: 'Không có căn cứ.', citations: [] }), toolCall({ text: 'Lệ phí là 99.000 đồng.', citations: ['service:1.001193'] }), { content: 'văn bản, không gọi công cụ' }]) {
+    const replies = [reply, hoiLai({ question: 'Bạn muốn khai sinh cho ai?', options: ['Con mới sinh', 'Người lớn'] })]
+    const d = deps({ chat: async (messages, tools) => { d.calls.chat.push({ messages, tools }); return replies.shift() } })
+    const r = await ask({ question: 'khai sinh' }, d)
+    assert.equal(r.kind, 'clarify')
+    assert.equal(r.source, 'ai')
+    assert.deepEqual(d.calls.chat.map((c) => toolNames(c.tools)), [['answer'], ['answer', 'hoi_lai']])
+  }
+  const redraw = [toolCall({ text: 'Lệ phí là 99.000 đồng.', citations: ['service:1.001193'] }), toolCall({ text: 'Cần tờ khai.', citations: ['service:1.001193'] })]
+  const again = deps({ chat: async (messages, tools) => { again.calls.chat.push({ messages, tools }); return redraw.shift() } })
+  assert.deepEqual(await ask({ question: 'khai sinh' }, again), { kind: 'no-basis', text: NO_BASIS }, 'a failed answer gets no second draw')
+  const down = deps({ chat: async (messages, tools) => { down.calls.chat.push({ messages, tools }); throw new TypeError('fetch failed') } })
+  assert.equal((await ask({ question: 'khai sinh' }, down)).kind, 'no-basis')
+  assert.equal(down.calls.chat.length, 1, 'an LLM that is down is not asked again')
+  const last = deps({ reply: toolCall({ text: 'Không có căn cứ.', citations: [] }) })
+  assert.equal((await ask({ question: 'khai sinh', clarifyRounds: 2 }, last)).kind, 'no-basis')
+  assert.equal(last.calls.chat.length, 1, 'after two rounds there is no second call')
+})
+
+test('hoi_lai call becomes clarify with 2 to 4 options', async () => {
+  const good = deps({ reply: hoiLai({ question: 'Bạn muốn khai sinh cho ai?', options: ['Con mới sinh', 'Người lớn đăng ký muộn'] }) })
+  const r = await ask({ question: 'khai sinh' }, good)
+  assert.deepEqual(r, { kind: 'clarify', source: 'ai', text: 'Bạn muốn khai sinh cho ai?', options: [{ value: 'Con mới sinh', label: 'Con mới sinh' }, { value: 'Người lớn đăng ký muộn', label: 'Người lớn đăng ký muộn' }] })
+  for (const options of [['chỉ một'], ['a', 'b', 'c', 'd', 'e']]) {
+    const bad = deps({ reply: hoiLai({ question: 'Hỏi?', options }) })
+    assert.equal((await ask({ question: 'khai sinh' }, bad)).kind, 'no-basis')
+  }
+})
+
+// The model was told nothing of the limits aiClarify enforces, wrote options of a whole sentence, and the citizen got no-basis.
+test('hoi_lai tells the model the limits it is held to, and anything past them still fails closed', async () => {
+  const { question, options } = HOI_LAI_TOOL.function.parameters.properties
+  assert.equal(question.maxLength, 300)
+  assert.deepEqual([options.minItems, options.maxItems, options.items.maxLength], [2, 4, 80])
+  assert.match(HOI_LAI_TOOL.function.description, /tối đa 80 ký tự/)
+  const long = deps({ reply: hoiLai({ question: 'Hỏi?', options: ['ngắn', 'x'.repeat(81)] }) })
+  assert.equal((await ask({ question: 'khai sinh' }, long)).kind, 'no-basis')
+})
+
+test('failed grounding gives no-basis', async () => {
+  const d = deps({ reply: toolCall({ text: 'Lệ phí là 99.000 đồng.', citations: ['service:1.001193'] }) })
+  assert.deepEqual(await ask({ question: 'khai sinh' }, d), { kind: 'no-basis', text: NO_BASIS })
+})
+
+test('LLM down gives no-basis not a 500', async () => {
+  const d = deps({ chat: async () => { throw new TypeError('fetch failed') } })
+  assert.deepEqual(await ask({ question: 'khai sinh' }, d), { kind: 'no-basis', text: NO_BASIS })
+})
+
+test('a good answer whose rules still lack a fact asks it, with the procedure, instead of answering', async () => {
+  const d = deps({ reply: toolCall({ text: 'Cần tờ khai.', citations: ['service:1.001193'] }) })
+  d.rulesFor = async (code) => (code === '1.001193' ? marriageRules : null)
+  const r = await ask({ question: 'khai sinh' }, d)
+  assert.equal(r.kind, 'clarify')
+  assert.equal(r.source, 'rule')
+  assert.equal(r.serviceCode, '1.001193')
+  const settled = await ask({ question: 'khai sinh', facts: { 'tinh-trang-truoc': 'chua', 'cap-lai': 'khong', 'uy-quyen': 'tu-nop' } }, d)
+  assert.equal(settled.kind, 'answer')
+})
+
+test('answer carries blocks and known circumstances reach the prompt by their label', async () => {
+  const d = deps({ reply: toolCall({ text: 'Cần tờ khai.', citations: ['service:1.001193'], blocks: ['facts', 'bogus'] }) })
+  d.rulesFor = async () => marriageRules
+  d.serviceFor = async () => marriageService
+  const r = await ask({ question: 'khai sinh', serviceCode: '1.004873', facts: { 'tinh-trang-truoc': 'ly-hon', 'cap-lai': 'khong', 'uy-quyen': 'tu-nop' } }, d)
+  assert.equal(r.kind, 'answer')
+  assert.ok(r.blocks.some((b) => b.type === 'facts') && r.blocks.some((b) => b.type === 'actions'))
+  assert.match(d.calls.chat[0].messages[0].content, /Đã ly hôn/)
+  assert.ok(!d.calls.chat[0].messages[0].content.includes('ly-hon'))
+})
+
+// p03: the model wrote the processing time and cited only the procedure, though the procedure's own time field names the
+// article it comes from. That source is attached from the data, never guessed.
+const timeChunks = (...articles) => [
+  { source_kind: 'service', source_id: '1.004873#p2', text: 'Thủ tục: Cấp Giấy xác nhận tình trạng hôn nhân (mã 1.004873).\nThời hạn giải quyết: 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ (Nghị định 123/2015/NĐ-CP Điều 22 khoản 3).' },
+  ...articles.map((id) => ({ source_kind: 'article', source_id: id, text: `123/2015/NĐ-CP Điều ${/dieu-(\d+)/.exec(id)[1]}. ...\n3. ... trong thời hạn 03 ngày làm việc ...` })),
+]
+function timeDeps(text, retrieved) {
+  const d = deps({ reply: toolCall({ text, citations: ['service:1.004873#p2'] }) })
+  d.laws = new Map([...laws, ['nd-123-2015', { number: '123/2015/NĐ-CP', title: 'Nghị định 123/2015/NĐ-CP' }]])
+  d.retrieve = async () => retrieved
+  d.serviceFor = async (code) => (code === '1.004873' ? marriageService : null)
+  return d
+}
+const citedIds = (r) => r.citations.map((c) => c.id)
+
+test('a stated processing time carries the article its field cites', async () => {
+  const r = await ask({ question: 'bao lâu có kết quả?' }, timeDeps('Thời hạn giải quyết là 03 ngày làm việc.', timeChunks('nd-123-2015/dieu-22#p2', 'nd-123-2015/dieu-22#p3')))
+  assert.equal(r.kind, 'answer')
+  assert.deepEqual(citedIds(r), ['service:1.004873#p2', 'article:nd-123-2015/dieu-22#p2'])
+  assert.equal(r.citations[1].label, 'Nghị định 123/2015/NĐ-CP, Điều 22')
+  assert.ok(r.blocks.find((b) => b.type === 'basis').items.some((i) => i.id === 'article:nd-123-2015/dieu-22#p2'))
+})
+
+test('no article is added when the figure is not in the answer', async () => {
+  const r = await ask({ question: 'nộp ở đâu?' }, timeDeps('Nộp tại Ủy ban nhân dân cấp xã nơi thường trú.', timeChunks('nd-123-2015/dieu-22')))
+  assert.equal(r.kind, 'answer')
+  assert.deepEqual(citedIds(r), ['service:1.004873#p2'])
+})
+
+test('no article is added that the field text does not name', async () => {
+  // Điều 3 is named only for the clause without a figure, Điều 21 not at all, and Điều 22 was not retrieved.
+  const r = await ask({ question: 'bao lâu có kết quả?' }, timeDeps('Thời hạn giải quyết là 03 ngày làm việc.', timeChunks('nd-123-2015/dieu-21', 'nd-123-2015/dieu-3#p4')))
+  assert.equal(r.kind, 'answer')
+  assert.deepEqual(citedIds(r), ['service:1.004873#p2'])
 })

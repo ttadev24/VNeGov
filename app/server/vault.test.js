@@ -67,7 +67,7 @@ test('read returns null on 404', async () => {
 
 test('write sends {} without a body and returns {} on 204', async () => {
   const { f, calls } = fake(login(), { status: 204, ok: true, json: async () => { throw new Error('no body') } })
-  assert.deepEqual(await make(f).write('pki/root/generate'), {})
+  assert.deepEqual(await make(f).write('kv/data/example'), {})
   assert.equal(calls[1].method, 'POST')
   assert.equal(calls[1].body, '{}')
 })

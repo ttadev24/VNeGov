@@ -39,9 +39,6 @@ add FLOWABLE_BASIC_AUTH "\"Basic $(printf 'rest-admin:%s' "$(get FLOWABLE_ADMIN_
 add OPENBAO_SEAL_KEY "$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
 add BAO_APP_ROLE_ID "$(rand)"
 add BAO_APP_SECRET_ID "$(rand)"
-# Only scripts/thu-hoi.sh uses this AppRole, which can revoke certificates and nothing else.
-add BAO_REVOKE_ROLE_ID "$(rand)"
-add BAO_REVOKE_SECRET_ID "$(rand)"
 # MCP plug-in (compose.mcp.yml): the secret of the MCP service's own client (vnegov-mcp) and the one typed into Claude's connector (mcp-claude).
 add MCP_CLIENT_SECRET "$(rand)"
 add MCP_CONNECTOR_SECRET "$(rand)"

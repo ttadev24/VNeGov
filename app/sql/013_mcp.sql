@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS api.mcp_events (
 CREATE INDEX IF NOT EXISTS mcp_events_at_idx ON api.mcp_events (at DESC);
 COMMENT ON TABLE api.mcp_events IS 'Nhật ký cắm-rút MCP: lượt gọi công cụ và việc cấp, thu hồi quyền; không lưu nội dung câu hỏi, câu trả lời hay tham số';
 
--- BFF-only, like api.law_updates: users never reach it through PostgREST, and rows are never changed or deleted.
+-- BFF-only: users never reach it through PostgREST, and rows are never changed or deleted.
 REVOKE ALL ON api.mcp_events FROM app_user;
 GRANT SELECT, INSERT ON api.mcp_events TO app_service;
 GRANT USAGE ON SEQUENCE api.mcp_events_id_seq TO app_service;

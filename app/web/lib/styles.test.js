@@ -27,11 +27,10 @@ const read = (path) => {
 }
 const globals = read('../app/globals.css')
 const tokens = read('../app/tokens.css')
-const legacy = read('../app/legacy.css')
 const layout = read('../app/layout.js')
 const components = read('../app/components.css')
-const portal = read('../app/portal.css')
 const shell = read('../app/shell.css')
+const SCREENS = readdirSync(new URL('../app/screens/', import.meta.url)).filter((f) => f.endsWith('.css')).map((f) => `screens/${f}`)
 const pkg = read('../../package.json')
 const design = read('../../../DESIGN.md')
 
@@ -45,8 +44,8 @@ const designTokens = () => {
   return [...defined(block)]
 }
 
-test('globals.css declares the layer order first', () => {
-  assert.match(strip(globals).trim(), /^@layer reset, tokens, legacy, base, components, screens;/)
+test('globals.css declares the layer order first, without the retired legacy layer', () => {
+  assert.match(strip(globals).trim(), /^@layer reset, tokens, base, components, screens;/)
 })
 
 // DESIGN.md sits at the repository root, outside the Docker build context of app/: the image build skips this check, CI runs it.
@@ -57,9 +56,18 @@ test('tokens.css declares every token of DESIGN.md section 3', { skip: !design &
   assert.deepEqual(names.filter((n) => !have.has(n)), [])
 })
 
-test('legacy.css redefines no token of tokens.css', () => {
-  const have = defined(tokens)
-  assert.deepEqual([...defined(legacy)].filter((n) => have.has(n)), [])
+// The block of DESIGN.md is the copy people read; the stylesheet must hold it word for word.
+test('tokens.css holds the :root block of DESIGN.md section 3 word for word', { skip: !design && 'DESIGN.md is not in this checkout' }, () => {
+  const block = (design.split('## 3. Tokens')[1] ?? '').split('```css')[1]?.split('```')[0]?.trim() ?? ''
+  assert.ok(block.startsWith(':root {'), 'DESIGN.md token block was not found')
+  assert.ok(tokens.includes(block))
+})
+
+test('the dark theme redefines the tokens of DESIGN.md and adds none', () => {
+  const dark = tokens.split('prefers-color-scheme: dark')[1] ?? ''
+  assert.ok(dark.length > 0, 'no dark theme')
+  const have = defined(tokens.split('prefers-color-scheme: dark')[0])
+  assert.deepEqual([...defined(dark)].filter((n) => !have.has(n)), [])
 })
 
 // Custom properties that components set in a style object, such as style={{ '--dot-ms': '400ms' }}.
@@ -74,14 +82,17 @@ const setByScripts = () => {
   return names
 }
 
-test('every var() used in legacy.css is defined in legacy.css, tokens.css or a component style', () => {
-  const known = new Set([...defined(legacy), ...defined(tokens), ...setByScripts()])
-  assert.deepEqual([...used(legacy)].filter((n) => !known.has(n)), [])
+test('every var() used by a stylesheet is defined in tokens.css, in the stylesheet or by a component style', () => {
+  const sheets = ['base.css', 'components.css', 'shell.css', ...SCREENS.map((f) => f)]
+  const known = new Set([...defined(tokens), ...setByScripts(), ...sheets.flatMap((f) => [...defined(read(`../app/${f}`))])])
+  // Radix sets this one on the popover it positions.
+  known.add('--radix-popover-trigger-width')
+  for (const f of sheets) assert.deepEqual([...used(read(`../app/${f}`))].filter((n) => !known.has(n)), [], f)
 })
 
-test('legacy.css is one @layer legacy block and Fraunces is gone', () => {
-  assert.match(legacy, /^@layer legacy \{/m)
-  assert.doesNotMatch(layout + pkg, /fraunces/i)
+test('legacy.css is gone and Fraunces with it', () => {
+  assert.equal(existsSync(new URL('../app/legacy.css', import.meta.url)), false)
+  assert.doesNotMatch(layout + pkg, /fraunces|legacy\.css/i)
 })
 
 test('components.css is one @layer components block with no literal color, radius or shadow', () => {
@@ -92,12 +103,21 @@ test('components.css is one @layer components block with no literal color, radiu
   assert.doesNotMatch(body, /box-shadow:\s*\d/)
 })
 
-test('portal.css is one @layer screens block with no literal color, radius or shadow', () => {
-  assert.match(portal, /^@layer screens \{/m)
-  const body = strip(portal)
+const noLiterals = (css) => {
+  const body = strip(css)
   assert.doesNotMatch(body, /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
   assert.doesNotMatch(body, /border-radius:\s*\d/)
   assert.doesNotMatch(body, /box-shadow:\s*\d/)
+}
+
+test('every screens/*.css is one @layer screens block with no literal color, radius or shadow', () => {
+  assert.ok(SCREENS.length >= 4, SCREENS.join())
+  for (const f of SCREENS) {
+    const css = read(`../app/${f}`)
+    assert.equal((strip(css).match(/^@layer /gm) ?? []).length, 1, f)
+    assert.match(css, /^@layer screens \{/m, f)
+    noLiterals(css)
+  }
 })
 
 // A stylesheet with an unclosed comment or brace breaks the Next.js build; a cheap check keeps it out of a commit.
@@ -109,23 +129,8 @@ const balanced = (css) => {
 }
 
 test('every stylesheet of web/app closes its comments and braces', () => {
-  for (const file of readdirSync(new URL('../app/', import.meta.url)).filter((f) => f.endsWith('.css'))) {
-    assert.ok(balanced(read(`../app/${file}`)), file)
-  }
-})
-
-// components and screens come after legacy, so a new rule on a class an old screen still uses wins over it whatever its
-// specificity. Until a screen is redone, new styles use their own names; the shell only re-places three old bars on purpose.
-const SHELL_OVERRIDES = new Set(['.elderly', '.elderly-switch', '.support-bar'])
-const selectors = (css) => new Set([...strip(css).matchAll(/[.#][a-zA-Z][\w-]*/g)].map((m) => m[0]))
-
-test('new stylesheets style no class or id that legacy.css styles, except the shell overrides', () => {
-  const old = selectors(legacy)
-  for (const file of ['components.css', 'shell.css', 'portal.css']) {
-    const css = strip(read(`../app/${file}`)).replace(/#app:has\(> \.shell\)/g, '')
-    const clash = [...selectors(css)].filter((s) => old.has(s) && !SHELL_OVERRIDES.has(s) && !/^\.(css|md|com|org|apache)$/.test(s))
-    assert.deepEqual(clash, [], file)
-  }
+  const top = readdirSync(new URL('../app/', import.meta.url)).filter((f) => f.endsWith('.css'))
+  for (const file of [...top, ...SCREENS]) assert.ok(balanced(read(`../app/${file}`)), file)
 })
 
 // The web client is built into static files; its libraries are build-time only, so `npm prune --omit=dev` keeps them out of the image.
@@ -136,11 +141,11 @@ test('the web-only libraries are devDependencies', () => {
   }
 })
 
-// The phone bar lays out one column per citizen tab; a fixed count let a fourth tab wrap to a second row.
-test('the bottom bar has a column for every citizen tab', async () => {
-  const { CITIZEN_TABS } = await import('./nav.js')
+// The phone bar lays out one column per public entry; a fixed count let a fourth tab wrap to a second row.
+test('the bottom bar has a column for every public entry', async () => {
+  const { PUBLIC_NAV } = await import('./nav.js')
   const rule = strip(shell).match(/\.bottom-bar \{[^}]*\}/g).join(' ')
   const fixed = rule.match(/grid-template-columns:\s*repeat\((\d+)/)
-  if (fixed) assert.equal(Number(fixed[1]), CITIZEN_TABS.length)
+  if (fixed) assert.equal(Number(fixed[1]), PUBLIC_NAV.length)
   else assert.match(rule, /grid-auto-flow:\s*column/)
 })

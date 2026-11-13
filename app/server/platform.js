@@ -33,8 +33,7 @@ export async function verifyUser(header) {
   if (!token) throw new HttpError(401, 'Chưa đăng nhập')
   try {
     const { payload } = await jwtVerify(token, jwks, { issuer: process.env.TOKEN_ISSUER })
-    // name and chuc_vu (position) are printed on the certificates this officer approves.
-    return { token, username: payload.preferred_username, name: payload.name ?? null, title: payload.chuc_vu ?? null, roles: payload.realm_access?.roles ?? [], wardCode: payload.ward_code ?? null }
+    return { token, username: payload.preferred_username, name: payload.name ?? null, roles: payload.realm_access?.roles ?? [] }
   } catch {
     throw new HttpError(401, 'Phiên đăng nhập không hợp lệ')
   }
@@ -123,13 +122,6 @@ export async function putFile(key, body, type) {
   checkKey(key)
   const res = await s3Fetch('PUT', `/${BUCKET}/${key}`, { body, type })
   if (!res.ok) throw new Error(`S3 put: HTTP ${res.status}`)
-}
-
-// A file already gone counts as deleted.
-export async function deleteFile(key) {
-  checkKey(key)
-  const res = await s3Fetch('DELETE', `/${BUCKET}/${key}`)
-  if (!res.ok && res.status !== 404) throw new Error(`S3 delete: HTTP ${res.status}`)
 }
 
 export async function getFile(key) {

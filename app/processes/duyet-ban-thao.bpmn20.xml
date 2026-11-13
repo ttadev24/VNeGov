@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+-->
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://vnegov.local/bpmn">
+  <process id="duyet-ban-thao" name="Duyệt bản thảo" isExecutable="true">
+    <startEvent id="start"/>
+    <sequenceFlow id="f1" sourceRef="start" targetRef="duyet"/>
+    <userTask id="duyet" name="Lãnh đạo duyệt bản thảo" flowable:candidateGroups="lanh-dao-so"/>
+    <sequenceFlow id="f2" sourceRef="duyet" targetRef="decision"/>
+    <exclusiveGateway id="decision" default="f-tra-lai"/>
+    <sequenceFlow id="f-duyet" sourceRef="decision" targetRef="xong">
+      <conditionExpression xsi:type="tFormalExpression">${decision == 'approve'}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="f-tra-lai" sourceRef="decision" targetRef="sua"/>
+    <userTask id="sua" name="Chuyên viên sửa bản thảo" flowable:candidateGroups="chuyen-vien-so"/>
+    <sequenceFlow id="f3" sourceRef="sua" targetRef="duyet"/>
+    <endEvent id="xong"/>
+  </process>
+</definitions>

@@ -19,7 +19,6 @@
 // ============================================================================
 
 import { instance } from './instance.js'
-import { formatRef } from './package.js'
 import { lawStatus } from './lawTime.js'
 
 export const CONTEXT = {
@@ -104,50 +103,25 @@ export const articleLd = (article, law, today) => ({
   ...(article.replaced_by ? { isReplacedBy: articleUri(article.replaced_by) } : {}),
 })
 
-// A catalog is re-dated at the start of each Vietnam day even with no new package, so a quiet publisher never reads as stale;
-// the bytes stay the same within a day and the date only moves forward.
-export const catalogModified = (newestMs, now = new Date()) => {
-  const dayStart = Date.parse(`${now.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })}T00:00:00+07:00`)
-  return new Date(Math.max(newestMs, dayStart)).toISOString()
-}
+// A citation of a knowledge item is {kind: 'law', id: '<slug>/dieu-<n>'} or {kind: 'service', id: '<code>'}.
+const citationUri = (c) => (c.kind === 'law' ? articleUri(c.id) : uri('service', c.id))
 
-/**
- * publisher: { id, name, publicKey? } (a key only for an ngoai- signer); modified: catalogModified of the newest package;
- * packages: rows { code, publisher_id, version, layer, name, effective_from, reviewed, based_on, legislation, sha256, manifest_sha256, file,
- * chain?, publisher_key?, publisher_name? }.
- */
-export const catalogLd = ({ publisher, modified, packages }) => ({
-  '@context': { dcat: 'http://www.w3.org/ns/dcat#', dcterms: CONTEXT.dcterms, x: CONTEXT.x },
-  '@type': 'dcat:Catalog',
-  'dcterms:publisher': publisher.name,
-  'x:publisherId': publisher.id,
-  'dcterms:modified': modified,
-  ...(publisher.publicKey ? { 'x:publicKey': publisher.publicKey } : {}),
-  'dcat:dataset': packages.map((p) => ({
-    '@type': 'dcat:Dataset',
-    'dcterms:identifier': p.code,
-    'dcterms:title': p.name,
-    'dcat:version': p.version,
-    'x:ref': formatRef(p.code, p.publisher_id, p.version),
-    'x:publisherId': p.publisher_id,
-    'x:layer': p.layer,
-    'x:effectiveFrom': p.effective_from,
-    'x:reviewed': p.reviewed,
-    'x:basedOn': p.based_on,
-    'x:legislation': p.legislation,
-    'x:sha256': p.sha256,
-    'x:manifestSha256': p.manifest_sha256,
-    ...(p.chain ? { 'x:chain': p.chain } : {}),
-    ...(p.publisher_key ? { 'x:publicKey': p.publisher_key, 'x:publisherName': p.publisher_name } : {}),
-    // Relative on purpose: the catalog is served beside its files, wherever a mirror hosts them.
-    'dcat:distribution': { '@type': 'dcat:Distribution', 'dcat:downloadURL': p.file, 'dcat:mediaType': 'application/gzip' },
-  })),
+/** item: api.knowledge_items row. Only the approving office is named, never the people who drafted or approved. */
+export const knowledgeLd = (item) => ({
+  '@context': CONTEXT,
+  '@id': uri('hoi-dap', item.id),
+  '@type': 'Question',
+  name: item.title,
+  acceptedAnswer: { '@type': 'Answer', text: item.answer, citation: (item.citations ?? []).map(citationUri) },
+  dateCreated: new Date(item.approved_at).toISOString(),
+  'x:approvedBy': 'Lãnh đạo Sở Tư pháp',
+  ...(item.replaced_by ? { isReplacedBy: uri('hoi-dap', item.replaced_by) } : {}),
 })
 
 const withoutContext = ({ '@context': _, ...node }) => node
 
-/** all: { areas, legacy, services, articles, laws } as stored rows; every list may be empty. */
-export function graphLd({ areas = [], legacy = [], services = [], articles = [], laws = [] }) {
+/** all: { areas, legacy, services, articles, laws, items } as stored rows; every list may be empty. */
+export function graphLd({ areas = [], legacy = [], services = [], articles = [], laws = [], items = [] }) {
   const lawBySlug = new Map(laws.map((l) => [l.slug, l]))
   const legacyByNew = Map.groupBy(legacy, (r) => r.new_code)
   const legacyByCode = Map.groupBy(legacy, (r) => r.code)
@@ -157,6 +131,7 @@ export function graphLd({ areas = [], legacy = [], services = [], articles = [],
     ...[...legacyByCode.values()].map((rows) => legacyAreaLd(rows[0], rows.map((r) => ({ code: r.new_code })))),
     ...services.map(serviceLd),
     ...articles.filter((a) => lawBySlug.has(a.law_slug)).map((a) => articleLd(a, lawBySlug.get(a.law_slug))),
+    ...items.map(knowledgeLd),
   ]
   return { '@context': CONTEXT, '@graph': nodes.map(withoutContext) }
 }

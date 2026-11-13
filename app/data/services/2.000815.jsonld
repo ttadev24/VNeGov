@@ -12,13 +12,22 @@
   },
   "processingTime": "P1D",
   "x:processingTimeNote": "Ngay trong ngày tiếp nhận yêu cầu hoặc trong ngày làm việc tiếp theo nếu tiếp nhận sau 15 giờ (Nghị định 23/2015/NĐ-CP Điều 7); có thể kéo dài thêm không quá 02 (hai) ngày làm việc khi yêu cầu nhiều loại bản chính, bản chính nhiều trang, nhiều bản sao hoặc nội dung phức tạp (Điều 21).",
+  "x:steps": [
+    { "title": "Nộp bản chính và bản sao cần chứng thực" },
+    { "title": "Cơ quan chứng thực kiểm tra, đối chiếu bản sao với bản chính", "note": "ngay trong ngày tiếp nhận, hoặc ngày làm việc tiếp theo nếu tiếp nhận sau 15 giờ" },
+    { "title": "Nhận bản sao đã chứng thực", "note": "có thể kéo dài thêm không quá 02 ngày làm việc khi yêu cầu nhiều loại bản chính, nhiều trang, nhiều bản sao hoặc nội dung phức tạp" }
+  ],
   "documentsRequired": [
     {
       "name": "Bản chính giấy tờ, văn bản làm cơ sở để chứng thực bản sao",
+      "key": "ban-chinh",
+      "docType": null,
       "required": true
     },
     {
       "name": "Bản sao cần chứng thực (nếu chỉ xuất trình bản chính thì cơ quan chụp từ bản chính, trừ khi không có phương tiện chụp)",
+      "key": "ban-sao",
+      "docType": null,
       "required": false
     }
   ],
@@ -53,6 +62,5 @@
       "required": true
     }
   ],
-  "x:issuesCertificate": false,
   "dcterms:source": "https://vpcp.dichvucong.gov.vn/p/home/dvc-tthc-thu-tuc-hanh-chinh-chi-tiet.html?ma_thu_tuc=2630"
 }

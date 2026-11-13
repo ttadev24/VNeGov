@@ -26,7 +26,7 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 HUTECH-FOSS 2026"
 
 [[annotations]]
-path = ["**/*.json", "**/*.jsonld", "**/*.csv", ".gitignore", "**/.dockerignore", "**/.gitkeep", "app/server/fixtures/pki/*.pem", "voice/asr/pins/*", "voice/tts/pins/*"]
+path = ["**/*.json", "**/*.jsonld", "**/*.csv", ".gitignore", "**/.dockerignore", "**/.gitkeep", "voice/asr/pins/*", "voice/tts/pins/*", "app/data/sample-papers/*"]
 SPDX-FileCopyrightText = "2026 HUTECH-FOSS 2026"
 SPDX-License-Identifier = "Apache-2.0"
 
@@ -34,12 +34,6 @@ SPDX-License-Identifier = "Apache-2.0"
 path = ["app/data/areas-hcm.csv", "app/data/areas-dong-nai.csv", "app/data/areas-vn-names.csv"]
 precedence = "override"
 SPDX-FileCopyrightText = "tranngocminhhieu/vietnamadminunits contributors"
-SPDX-License-Identifier = "MIT"
-
-[[annotations]]
-path = ["app/web/public/nhan-vat/*"]
-precedence = "override"
-SPDX-FileCopyrightText = "2020 Microsoft"
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
