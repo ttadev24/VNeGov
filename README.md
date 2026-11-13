@@ -174,9 +174,9 @@ docker compose run --rm --no-deps -T -v "$PWD/scripts:/scripts:ro" -v "$PWD/app/
 ```bash
 ./scripts/init-env.sh      # sinh/bổ sung .env (mật khẩu ngẫu nhiên, tự bật GPU nếu Docker dùng được)
 docker compose up -d       # dựng Tầng 1 + Tầng 2
-./scripts/smoke.sh         # kiểm tra các dịch vụ lõi và các quy tắc chặn của cổng
-./scripts/test-sql.sh      # kiểm thử SQL của các bảng và hàm trong app/sql
-./scripts/e2e.sh           # chạy trọn hai kịch bản qua API của ứng dụng (cần mô hình AI)
+./scripts/smoke.sh         # kiểm tra các dịch vụ lõi, hai quy trình Flowable và các quy tắc chặn của cổng
+./scripts/test-sql.sh      # chạy app/sql/tests/*.sql trong container postgres
+./scripts/e2e.sh           # chạy trọn hai kịch bản qua API của ứng dụng (cần mô hình AI và ocr)
 cd app && npm ci && npm test
 ```
 
@@ -195,6 +195,8 @@ Máy đã cài bản trước luồng mới (nộp hồ sơ, ba vai ở phườn
 | http://localhost:8000/id/graph.jsonld | Toàn bộ đồ thị dữ liệu liên kết TP.HCM, gồm cả mục tri thức |
 | http://localhost:9080 | Cổng API |
 | http://localhost:8080 | Keycloak: trang đăng nhập; trang quản trị dùng user `admin`, mật khẩu `KEYCLOAK_ADMIN_PASSWORD` trong `.env` |
+
+Các script đọc `APP_PORT`, `KEYCLOAK_PORT`, `GATEWAY_PORT` từ `.env` và mặc định là 8000, 8080, 9080. Khi ứng dụng được công bố ở cổng khác, đặt các biến đó trong `.env` hoặc dùng tệp khác: `ENV_FILE=.env.hcm ./scripts/e2e.sh` (cùng cách với `smoke.sh` và `test-sql.sh`). Chạy `e2e.sh` hai lần trong một phút sẽ chạm giới hạn 10 câu mỗi phút của `/public/ask`.
 
 Phát triển giao diện: `cd app && npm install && npm run dev` (http://localhost:5173, gọi API qua BFF đang chạy ở :8000; đổi địa chỉ BFF bằng biến `BFF_URL`).
 
