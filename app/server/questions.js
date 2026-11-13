@@ -281,9 +281,6 @@ export async function loadLawMaps(gw, token) {
   return { laws: new Map(laws.map((l) => [l.slug, l])), itemLaws: new Map(items.map((i) => [i.id, citedLawSlugs(i)])) }
 }
 
-// The sources a knowledge item keeps (approvedContent): a draft must cite at least one of them.
-const KEPT_KINDS = ['article', 'service']
-
 const splitId = (id) => {
   const at = typeof id === 'string' ? id.indexOf(':') : -1
   return at > 0 ? { kind: id.slice(0, at), source: id.slice(at + 1) } : null
@@ -300,7 +297,7 @@ export async function checkDraft({ text, citations }, { laws, today, chunksFor }
   const known = ids.length >= 1 && parts.every((p) => p.length > 0)
   const articleLaws = ids.map(splitId).filter((s) => s?.kind === 'article').map((s) => laws.get(s.source.split('/')[0]))
   return {
-    citations: known && ids.some((id) => KEPT_KINDS.includes(splitId(id)?.kind)),
+    citations: known && ids.some((id) => lawOrServiceCitation({ id })),
     numbers: known && grounded(text, parts.flat()),
     inForce: articleLaws.every((law) => law !== undefined && lawInForce(law, today)),
   }
