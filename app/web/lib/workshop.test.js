@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { blank, citationWarnings, discardQuestion, draftDocuments, draftSummary, focusIsFree, isUntouched, fillFromLookup, linkedCode, listCard, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, lookupSummary, shownTab, tabAfter, withCleanCode, withOptional, withoutLookupQuestion, zeroFeeWarning } from './workshop.js'
+import { blank, citationWarnings, discardQuestion, focusIsFree, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, lookupSummary, shownTab, tabAfter, withCleanCode, withOptional, withoutLookupQuestion } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -499,71 +499,4 @@ test('blank carries an empty step list and no flow, branch or certificate keys',
   const draft = blank()
   assert.deepEqual(draft['x:steps'], [])
   assert.deepEqual(Object.keys(draft).filter((key) => /^x:(flow|xac|issues)/.test(key)), [])
-})
-
-const draft = (extra = {}) => ({ identifier: '1.001193', name: 'Cấp giấy', ...extra })
-
-// Same cases as app/server/catalog.test.js: change both together.
-const SUMMARY_CASES = [
-  [
-    { identifier: '1.001193', name: 'Cấp giấy', offers: { price: 0 }, processingTime: 'P1D', documentsRequired: [{ name: 'Tờ khai' }] },
-    { price: 0, processingTime: 'P1D', documentsRequired: [{ name: 'Tờ khai' }] },
-  ],
-  [{ identifier: '1.001193', name: 'Cấp giấy' }, { price: null, processingTime: null, documentsRequired: [] }],
-  [{ identifier: '1.001193', name: 'Cấp giấy', offers: { price: 50000 } }, { price: 50000, processingTime: null, documentsRequired: [] }],
-]
-
-test('draftSummary: the same price, deadline and documents the server reads off a published service', () => {
-  for (const [s, expected] of SUMMARY_CASES) {
-    const got = draftSummary(s)
-    assert.equal(got.code, s.identifier)
-    assert.equal(got.name, s.name)
-    for (const key of Object.keys(expected)) assert.deepEqual(got[key], expected[key], key)
-  }
-})
-
-test('draftSummary: trims the code and the name, and drops documents with no name', () => {
-  const got = draftSummary({ identifier: ' 1.0 ', name: '  Cấp giấy ', documentsRequired: [{ name: 'Tờ khai' }, { name: '  ' }, { name: '' }, {}, null, { name: 7 }] })
-  assert.equal(got.code, '1.0')
-  assert.equal(got.name, 'Cấp giấy')
-  assert.deepEqual(got.documentsRequired, [{ name: 'Tờ khai' }])
-})
-
-test('draftDocuments: the named documents with their names trimmed, as the list card shows them', () => {
-  const s = { documentsRequired: [{ name: '  Tờ khai ', required: true }, { name: '   ' }, null, { name: 'CCCD  ', required: false }] }
-  assert.deepEqual(draftDocuments(s), [{ name: 'Tờ khai', required: true }, { name: 'CCCD', required: false }])
-  assert.deepEqual(draftDocuments({ documentsRequired: 'x' }), [])
-  assert.equal(listCard({ ...s, identifier: '1.0', name: 'A' }).documents, 'Giấy tờ: Tờ khai; CCCD')
-})
-
-test('draftSummary: a draft of the wrong shape gives empty text, not a throw', () => {
-  assert.deepEqual(draftSummary({ identifier: 5, name: null, documentsRequired: 'x', offers: 'y' }), { code: '', name: '', documentsRequired: [], price: null, processingTime: null })
-})
-
-test('listCard: the citizen row, with "Chưa có mã" for a draft with no code and null for an empty name', () => {
-  const card = listCard(draft({ offers: { price: 0 }, processingTime: 'P5D', documentsRequired: [{ name: 'Tờ khai' }, { name: 'CCCD' }] }))
-  assert.deepEqual(card, { meta: 'Mã 1.001193 · Miễn phí · giải quyết trong 5 ngày', name: 'Cấp giấy', documents: 'Giấy tờ: Tờ khai; CCCD' })
-  const bare = listCard({ identifier: ' ', name: '  ' })
-  assert.ok(bare.meta.startsWith('Chưa có mã · '), bare.meta)
-  assert.equal(bare.meta, 'Chưa có mã · Chưa rõ lệ phí')
-  assert.equal(bare.name, null)
-  assert.equal(bare.documents, null)
-})
-
-test('listCard: a fee field cleared in the form reads as an unknown fee, never as "đồng" alone', () => {
-  for (const price of ['', NaN, undefined, null]) {
-    const card = listCard({ identifier: '1.000894', name: 'X', offers: { price } })
-    assert.match(card.meta, /Chưa rõ lệ phí/)
-    assert.doesNotMatch(card.meta, /^ ?đồng| {2}đồng/)
-  }
-})
-
-test('zeroFeeWarning: only for a price of 0 with no fee description', () => {
-  const sentence = 'Lệ phí đang là 0 và chưa có mô tả, nên người dân sẽ thấy “Miễn phí”.'
-  assert.equal(zeroFeeWarning({ offers: { price: 0, description: '' } }), sentence)
-  assert.equal(zeroFeeWarning({ offers: { price: 0 } }), sentence)
-  assert.equal(zeroFeeWarning({ offers: { price: 0, description: '   ' } }), sentence)
-  assert.equal(zeroFeeWarning({ offers: { price: 0, description: 'Miễn lệ phí' } }), null)
-  assert.equal(zeroFeeWarning({ offers: { price: 50000 } }), null)
-  assert.equal(zeroFeeWarning({}), null)
 })

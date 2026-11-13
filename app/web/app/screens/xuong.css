@@ -65,27 +65,12 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .slot-line[data-tone='warn'] { color: var(--warning-700); }
   .slot-line[data-tone='error'] { color: var(--brand-600); }
   .slot-line[data-tone='info'] { color: var(--info-700); }
-  .workshop-slot .slot-list { margin: 0.25rem 0 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
   .workshop-slot .slot-undo { margin: 0.5rem 0 0; }
   /* A warning, never a block: the glyph and the words say it, the colour only repeats them. */
   .citation-warning { list-style: none; margin: 0.35rem 0 0; padding: 0; font-size: 0.875rem; font-weight: 600; color: var(--warning-700); overflow-wrap: anywhere; }
   .citation-warning li + li { margin-top: 0.25rem; }
   /* --screens-h: the screen buttons above the frame, taken off its height so the whole phone still fits the screen. */
   .workshop-col { --screens-h: 2.75rem; }
-  .phone-frame { width: min(100%, 360px); max-height: calc(100dvh - var(--reader-offset) - 6rem); overflow-y: auto; margin-inline: auto; padding: 1.25rem 1rem; background: var(--card); border: 8px solid var(--ink-800); border-radius: var(--radius-hero); overflow-wrap: anywhere; }
-  .phone-screens + .phone-frame { max-height: calc(100dvh - var(--reader-offset) - 6rem - var(--screens-h)); border-top: 0; border-top-left-radius: initial; border-top-right-radius: initial; border-bottom-left-radius: var(--radius-hero); border-bottom-right-radius: var(--radius-hero); }
-  .phone-frame p { margin: 0; }
-  .phone-frame .is-empty { color: var(--ink-3); }
-  .phone-frame .phone-label { margin: 1rem 0 0.4rem; font-size: 0.875rem; font-weight: 700; }
-  .phone-frame .phone-docs { margin: 0; padding-left: 1.25rem; }
-  .phone-frame fieldset.phone-fields { margin: 1.25rem 0 0; padding: 0; border: 0; gap: 1rem 1.25rem; min-width: 0; }
-  .phone-frame .phone-fields + .is-empty { margin-top: 0.5rem; }
-  .phone-frame .grid { grid-template-columns: 1fr; }
-  .phone-frame .assist-row { flex-direction: column; }
-  .phone-frame .assist-row button { padding: 0.6rem; }
-  /* A desktop column can be narrower than a phone: the send button drops below the link rather than breaking its words. */
-  .phone-frame .actions { flex-wrap: wrap; }
-  .phone-frame .actions > button { white-space: nowrap; }
   .workshop-tabs { display: flex; margin-bottom: 1.5rem; border-bottom: 1px solid var(--ink-200); }
   .workshop-tabs[hidden] { display: none; }
   /* Labels stay on one line, so a marked tab does not grow the row: the tabs share the width by their content. */
@@ -101,16 +86,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .workshop-foot > * { min-width: 0; }
   /* aria-disabled, not disabled, so focus can stay on a footer button while an action runs; no hover lift either. */
   .workshop-foot button[aria-disabled='true'] { opacity: 0.5; box-shadow: none; pointer-events: none; }
-  /* The result of a publish, above the tab area. The ✓ in the heading repeats the word «Đã xuất bản»; the green is only a hint. */
-  .publish-result { margin: 0 0 1.5rem; padding: 1rem 1.25rem; background: var(--card); border: 2px solid var(--ink-200); border-left: 6px solid var(--success-600); border-radius: var(--radius-card); }
-  .publish-result h3 { margin: 0; color: var(--success-700); }
-  .branch-row .grid { margin-top: 0.75rem; }
-  /* A phone-wide column: one field per line, so the branch fields and a step's role ("Công chức") are not cut off. */
-  @container (max-width: 26rem) {
-    .branch-row .grid, .flow-step-body { grid-template-columns: minmax(0, 1fr); }
-  }
-  .try-form .grid { margin-top: 0.5rem; }
-  .workshop-col > .certificate-sample { align-items: center; text-align: center; }
   @keyframes kho-shimmer { to { background-position: -200% 0; } }
   .kho-overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 1rem; background: color-mix(in srgb, var(--ink) 55%, transparent); }
   .kho-dialog { width: 100%; max-width: 34rem; max-height: calc(100vh - 2rem); overflow-y: auto; padding: clamp(1.1rem, 3vw, 1.75rem); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-2); animation: pop 240ms var(--ease) both; }
@@ -196,7 +171,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* Fields are read-only until "Sửa"; the browser's grey disabled text would fall below AA. */
   .reader-card :is(input, select, textarea):disabled { opacity: 1; color: var(--ink-800); -webkit-text-fill-color: var(--ink-800); background: var(--ink-100); border-color: var(--ink-200); cursor: default; }
   .reader-card[data-state='dropped'] :is(.reader-name, .reader-title) { text-decoration: line-through; }
-  fieldset.reader-kind .reader-why { flex-basis: 100%; margin: 0; }
   .reader-field-error { margin: 0; color: var(--brand-600); font-size: 0.875rem; font-weight: 600; }
   .reader-flags { display: grid; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
   .reader-flag { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; font-size: 0.875rem; font-weight: 600; overflow-wrap: anywhere; }
@@ -242,8 +216,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .lu-impact tr { margin: 0 0 0.75rem; padding: 0.5rem 0; border: 1px solid var(--border); border-radius: var(--radius-sm); }
     .lu-impact td { padding: 0.25rem 0.85rem; }
     .lu-impact td::before { content: attr(data-label) ': '; font-weight: 700; color: var(--ink-600); }
-    .lu-section summary, .lu-local a { display: flex; align-items: center; min-height: 44px; }
-    .lu-local a { display: inline-flex; }
+    .lu-section summary { display: flex; align-items: center; min-height: 44px; }
   }
 
   /* Xưởng: tabs of a procedure, the rules tab and the trial box (DESIGN.md sections 3, 5 and 7). */

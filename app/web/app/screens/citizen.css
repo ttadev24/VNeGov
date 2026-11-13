@@ -41,7 +41,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .lead { color: var(--ink-3); max-width: 42rem; margin: 0 0 1.25rem; }
   .hint { color: var(--ok); font-size: 0.85rem; }
   /* Buttons. */
-  .primary, .secondary, .assist-row button { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 44px; border-radius: var(--pill); cursor: pointer; font-weight: 600;
+  .primary, .secondary { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 44px; border-radius: var(--pill); cursor: pointer; font-weight: 600;
     transition: transform var(--fast) var(--ease), box-shadow var(--fast) var(--ease), background-color var(--fast) var(--ease), border-color var(--fast) var(--ease); }
   .primary { background: var(--accent); color: var(--on-accent); border: 0; padding: 0.7rem 1.5rem; box-shadow: var(--shadow-1); }
   .primary:hover:not(:disabled) { background: var(--accent-ink); transform: translateY(-1px); box-shadow: var(--shadow); }
@@ -62,7 +62,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .field.wide { grid-column: 1 / -1; }
   .field label { font-size: 0.875rem; font-weight: 600; }
   .field label small { font-weight: 400; color: var(--ink-3); }
-  .assist-row .link { background: none; color: var(--accent-ink); font-weight: 500; }
   .actions .choices { justify-content: end; }
   /* Cards in lists: white tile, a pastel icon by procedure family, a status pill. */
   .row { display: flex; justify-content: space-between; gap: 1rem; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
@@ -82,8 +81,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .row > .deadline { justify-items: end; text-align: right; }
   /* DESIGN.md Figure: sized by the card that holds it, not by the viewport. */
   .row:has(> .deadline), .sheet:has(> .deadline) { container-type: inline-size; }
-  .deadline[data-tone='warn'] .deadline-figure { color: var(--warn); }
-  .deadline[data-tone='danger'] .deadline-figure { color: var(--accent); }
   .deadline small { font-size: 0.8rem; color: var(--ink-3); }
   .sheet > .deadline { margin-bottom: 0.75rem; }
   .revoke { display: grid; gap: 0.5rem; margin-top: 0.75rem; max-width: 32rem; }
@@ -155,20 +152,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* The reading panes stop above the sticky footer; the fallback keeps the calc valid before the footer is measured. */
   .workshop[data-reading] { --reader-offset: calc(4.5rem + var(--foot-h, 0px)); }
   .workshop[data-reading] .workshop-reader { grid-column: 1 / -1; }
-  /* The citizen's card and sheet without the page's border, shadow and outer margin, so they fit 360px. A screen change
-     only swaps the picture, so the card does not rise in as it does on the list page. */
-  .phone-frame .row, .phone-frame .sheet { margin: 0; padding: 0; border: 0; border-radius: initial; box-shadow: none; animation: none; }
-  .phone-frame .sheet[data-domain] { padding-top: 0.75rem; }
-  /* The citizen page's phone layout, which it takes below 640px and 768px, kept at every width: the frame is a phone. */
-  .phone-frame .row { flex-wrap: wrap; }
-  .phone-frame .row > div { flex-basis: calc(100% - 3.6rem); }
-  .phone-frame .row > .primary { width: 100%; }
-  .phone-frame .row[data-domain] > .primary { width: calc(100% - 3.6rem); margin-left: 3.6rem; }
-  .phone-frame .sheet > h3:first-child { font-size: 1.3rem; }
-  .phone-frame .step-path { display: grid; gap: 0.5rem; }
-  .phone-frame .step-path__item { grid-template-columns: 36px 1fr; grid-template-areas: 'seal name' 'seal state'; justify-items: start; text-align: left; padding-top: 0.4rem; }
-  .phone-frame .step-path__item::after { display: none; }
-  .workshop-col > .phone-frame ~ .doc-meta { margin-top: 0.75rem; text-align: center; }
   .workshop-col > .doc-meta[data-tone='warn'] { color: var(--warning-700); font-weight: 600; }
   /* A column is narrower than a phone screen: an item's fields take the first line and its controls the second. */
   @container (max-width: 40rem) {
@@ -182,7 +165,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .workshop[data-reading], .workshop[data-trying] { grid-template-columns: minmax(0, 1fr); }
     /* Only here: below 1024px the trial run is a fourth tab and the columns stay tab panels. */
     .workshop[data-trying] > .workshop-col { display: none; }
-    .workshop[data-trying] .workshop-try { grid-column: 1 / -1; }
   }
   /* The three minimums take 944px; the sheet's 3vw padding beside a scrollbar leaves less than that until about 1060px. */
   @media (min-width: 1024px) and (max-width: 1099px) {
@@ -192,13 +174,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* «Xem bản đồ phường» under the signer line keeps its own width instead of the grid's full row. */
   .workshop-foot .confirm > button { justify-self: start; }
   .workshop-foot .choices { margin-left: auto; justify-content: end; }
-  .publish-result .details { min-width: 0; }
-  .publish-result .details a { display: inline-flex; align-items: center; min-height: 44px; }
-  .publish-result .mono { font-family: var(--font-mono); font-size: 0.85rem; font-weight: 400; user-select: all; }
-  .flow-step .order { margin-left: auto; }
-  .try-run > .doc-meta { margin: 0 0 1rem; }
-  .try-step .ask-line input { max-width: 10rem; }
-  .certificate-sample .doc-meta, .certificate-sample .flow-errors { margin: 0; }
   @media (max-width: 1023px) {
     :root:has(.workshop-foot) { --foot-h: 10.5rem; }
     .workshop-foot .link { display: inline-flex; align-items: center; min-height: 44px; }
@@ -206,31 +181,20 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .workshop :is(.radio, .check) { min-height: 44px; }
     .workshop .chips .chip button, .workshop .order :is(.secondary, .link) {
       display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
-    .workshop .flow-actions .link { display: inline-flex; align-items: center; min-height: 44px; }
-    .workshop .certificate-sample a { display: inline-flex; align-items: center; min-height: 44px; }
-    .workshop .flow-step .drag { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; line-height: 1; }
-    .workshop .flow-step-body { flex-basis: calc(100% - 44px - 1rem); }
-    /* The link beside the barrier line, then the buttons. «Lưu nháp», «Chạy thử» and «Xuất bản cho N phường» do not fit
+    /* The link, then the buttons. «Lưu nháp», «Chạy thử» and «Xuất bản cho N phường» do not fit
        one row at 390px, so the publish button takes the next row, full width; a wider phone keeps them on one. */
     .workshop-foot { gap: 0.5rem 0.75rem; }
     .workshop-foot > .link { flex: 0 0 auto; }
-    .barrier { flex: 1 1 8rem; font-size: 0.875rem; }
     .workshop-foot .choices { flex: 1 1 100%; flex-wrap: wrap; margin-left: 0; }
     .workshop-foot .choices > button { flex: 1 1 auto; white-space: nowrap; padding-inline: 0.8rem; font-size: 0.9375rem; }
-    /* The footer covers the bottom of the same screen, so the frame fits above it. */
-    .phone-frame { max-height: calc(100dvh - var(--reader-offset) - var(--foot-h) - 4rem); }
-    .phone-screens + .phone-frame { max-height: calc(100dvh - var(--reader-offset) - var(--foot-h) - 4rem - var(--screens-h)); }
   }
   .graph { display: block; width: 100%; min-width: 760px; height: auto; }
   .values { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
   @media (max-width: 640px) {
-    .masthead { flex-wrap: wrap; gap: 0.6rem; }
     .who { justify-content: start; text-align: left; font-size: 0.85rem; }
     nav.tabs { width: 100%; }
     .tabs a, .tabs button { padding: 0.5rem 0.85rem; font-size: 0.9rem; }
     .grid { grid-template-columns: 1fr; }
-    .assist-row { flex-direction: column; }
-    .assist-row button { padding: 0.6rem; }
     .row { flex-wrap: wrap; padding: 0.9rem 1rem; }
     .row > div { flex-basis: calc(100% - 3.6rem); }
     .row[data-domain] > :last-child:not(div) { margin-left: 3.6rem; }
@@ -248,31 +212,15 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .actions .choices > * { flex: 1 1 auto; white-space: nowrap; }
   }
   .status:empty { display: none; }
-  .kho-file .doc-meta { margin: 0; }
   .kho-chips { margin-top: 0.5rem; }
   .kho-chip[data-tone='ok'] { background: var(--ok-soft); color: var(--ok); }
   .kho-chip[data-tone='warn'] { background: var(--warn-soft); color: var(--warn); }
   .kho-chip[data-tone='bad'] { background: var(--accent-soft); color: var(--accent); }
-  .kho-toolbar .lead { margin: 0; }
   .kho-chip[data-tone='info'] { background: var(--info-soft); color: var(--info); }
   .row > a.secondary { flex-shrink: 0; text-decoration: none; }
-  .row > .kho-row-actions { flex: 0 0 auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
   @media (max-width: 640px) {
     .row > a.secondary { width: 100%; }
     .row[data-domain] > a.secondary { width: calc(100% - 3.6rem); }
-    .kho-table { border: 0; background: none; }
-    .kho-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-    .kho-table tbody, .kho-table tr, .kho-table th, .kho-table td { display: block; width: auto; }
-    .kho-table tbody tr { margin-bottom: 0.5rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
-    .kho-table tbody th, .kho-table td { border-bottom: 0; }
-    .kho-table tbody th { width: auto; padding-bottom: 0.15rem; }
-    .kho-table td { padding-top: 0.35rem; }
-    .kho-table td::before { content: attr(data-label); display: block; margin-bottom: 0.15rem; font-size: 0.78rem; font-weight: 600; color: var(--ink-3); }
-    .kho-excerpts { grid-template-columns: 1fr; }
-    .kho-upgrade, .kho-upgrade .choices { flex-direction: column; align-items: stretch; }
-    .kho-upgrade input { max-width: none; }
-    .row > .kho-row-actions { flex-basis: 100%; justify-content: flex-start; }
-    .row[data-domain] > .kho-row-actions { margin-left: 3.6rem; flex-basis: calc(100% - 3.6rem); }
   }
   /* Reading aloud: controls under an answer, the lit sentence, the setting next to the question box. */
   .contents { display: contents; }
@@ -283,7 +231,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* Long file names, codes and words from a document break rather than push the screen sideways at 390px. */
   .reader { margin: 0.5rem 0 1.5rem; color: var(--ink-800); overflow-wrap: anywhere; }
   /* The designer form gives each fieldset a divider, spacing and a serif legend; the reader's groups are not sections. */
-  .reader fieldset:is(.reader-kinds, .reader-kind) { display: flex; margin: 0 0 1rem; padding: 0; border: 0; gap: 0.5rem 0.75rem; }
   .reader fieldset.reader-fields { margin: 0; padding: 0; border: 0; gap: 0.5rem 0.75rem; }
   .reader legend { font-family: var(--font-body); font-size: 0.875rem; font-weight: 700; }
   /* DESIGN 9: one focus ring in the reader, over the app's own blue one. */
@@ -326,14 +273,11 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .mic-label { font-weight: 600; color: var(--ink-3); }
   @media (prefers-reduced-motion: no-preference) { .step { animation: rise 120ms var(--ease) both; } }
   .step-mic { display: grid; justify-items: center; padding: 0.5rem 0; }
-  .step-choices { display: grid; gap: 1rem; }
-  .step-choices button { justify-content: flex-start; text-align: left; padding: 0.8rem 1.25rem; }
   .basis summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
   .step-input { width: 100%; min-height: 64px; padding: 0.6rem 1rem; font-size: 1.25rem; border: 2px solid var(--ink-200); border-radius: var(--radius-card); background: var(--surface); }
   .step-input:focus { border-color: var(--accent); outline: 3px solid var(--accent); outline-offset: 2px; }
   .large-text .field label { font-size: 1.25rem; }
   .large-text .note, .large-text .mic-note, .large-text .hint, .large-text .doc-meta, .large-text .read-note { font-size: 17px; }
-  .step-choices button small { display: block; margin-top: 0.15rem; }
   .large-text h3.after { font-size: 1.5rem; margin: 1.5rem 0 0.5rem; }
   .step-path { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
   .step-path__item { display: grid; grid-template-columns: 36px 1fr; grid-template-areas: 'seal name' 'seal state'; column-gap: 0.75rem; align-items: center; min-height: 56px; padding: 0.4rem 0; color: var(--ink-500); }
@@ -368,7 +312,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .nguon-sources a, .nguon-table td a, .nguon-side-title a, .nguon-section .doc-meta > a { display: inline-flex; align-items: center; min-height: 44px; }
     .nguon-clip summary { display: flex; align-items: center; min-height: 44px; }
   }
-  .lu-unreviewed .kho-chips { margin: 0; }
   /* `anywhere` above lets a column shrink to one letter, which broke chips and buttons in two; they keep one line. */
   .lu-impact :is(.chip, button) { white-space: nowrap; overflow-wrap: normal; }
 }

@@ -17,8 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { documentsLine, serviceLine, serviceTail } from './serviceRow.js'
-
 export const blank = () => ({
   '@type': 'GovernmentService', identifier: '', name: '', serviceType: '', provider: 'UBND cấp xã',
   offers: { '@type': 'Offer', price: 0, priceCurrency: 'VND', description: '' },
@@ -243,36 +241,3 @@ export function lookupFailure(error) {
   if (text && !/^Lỗi \d+$/.test(text)) return text
   return error.status >= 500 ? 'Máy chủ đang bận hoặc tạm dừng, thử lại sau ít phút.' : `Chưa tra được mã (lỗi ${error.status}).`
 }
-
-const text = (v) => (typeof v === 'string' ? v.trim() : '')
-
-/** The documents a draft names, each name trimmed: the list card shows these words. */
-export const draftDocuments = (s) => (Array.isArray(s.documentsRequired) ? s.documentsRequired : [])
-  .filter((d) => text(d?.name) !== '').map((d) => ({ ...d, name: text(d.name) }))
-
-// Same as app/server/catalog.js serviceSummary: change both together. SUMMARY_CASES in both test files hold them to the
-// same answers. A draft may hold anything until it is checked, so a nameless document is dropped here and the other
-// names are trimmed.
-export const draftSummary = (s) => ({
-  code: text(s.identifier),
-  name: text(s.name),
-  documentsRequired: draftDocuments(s),
-  // A cleared fee field leaves '' or NaN in the draft; the citizen would never get that from a published service.
-  price: Number.isFinite(s.offers?.price) ? s.offers.price : null,
-  processingTime: s.processingTime ?? null,
-})
-
-/** The list card the citizen will see: the line above the name, the name (null while empty) and the documents line. */
-export function listCard(s) {
-  const summary = draftSummary(s)
-  return {
-    meta: summary.code ? serviceLine(summary) : `Chưa có mã · ${serviceTail(summary)}`,
-    name: summary.name || null,
-    documents: documentsLine(summary),
-  }
-}
-
-const ZERO_FEE = 'Lệ phí đang là 0 và chưa có mô tả, nên người dân sẽ thấy “Miễn phí”.'
-
-/** The citizen reads a price of 0 as free, so a 0 nobody described is called out under the frame. */
-export const zeroFeeWarning = (s) => (s.offers?.price === 0 && text(s.offers.description) === '' ? ZERO_FEE : null)
