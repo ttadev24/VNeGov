@@ -60,6 +60,7 @@ import designerRoutes from './routes/designer.js'
 import packageRoutes from './routes/packages.js'
 import readingRoutes from './routes/readings.js'
 import lawUpdateRoutes from './routes/lawUpdates.js'
+import dashboardRoutes from './routes/dashboard.js'
 import pkiRoutes from './routes/pki.js'
 import { vaultFromEnv } from './vault.js'
 import { loadSecrets } from './secrets.js'
@@ -139,7 +140,7 @@ export async function buildApp(deps = {}) {
   const signer = deps.signer ?? createSigner()
   const retrieveChunks = deps.retrieve ?? retrieve
   const answerQuestion = createAnswerer({ gw, bffToken, chat, retrieve: retrieveChunks, signer, store, log: app.log, now: deps.now })
-  const ctx = { evidence, guestLimits: deps.guestLimits ?? guestLimits(), supportLimits: deps.supportLimits ?? supportLimits(), verifyUser, gw, bffToken, putFile, getFile, draftForm, chat, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now, latestUpdates: deps.latestUpdates, lawUpdateJobs: deps.lawUpdateJobs, lawUpdateCaps: deps.lawUpdateCaps, nationalSourceUrl: deps.nationalSourceUrl, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
+  const ctx = { evidence, guestLimits: deps.guestLimits ?? guestLimits(), supportLimits: deps.supportLimits ?? supportLimits(), verifyUser, gw, bffToken, putFile, getFile, draftForm, chat, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now, crosswalk: deps.crosswalk, latestUpdates: deps.latestUpdates, lawUpdateJobs: deps.lawUpdateJobs, lawUpdateCaps: deps.lawUpdateCaps, nationalSourceUrl: deps.nationalSourceUrl, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
   app.register(publicRoutes, ctx)
   app.register(checklistRoutes, ctx)
   app.register(formRoutes, ctx)
@@ -155,6 +156,7 @@ export async function buildApp(deps = {}) {
   app.register(packageRoutes, ctx)
   app.register(readingRoutes, ctx)
   app.register(lawUpdateRoutes, ctx)
+  app.register(dashboardRoutes, ctx)
   app.register(pkiRoutes, { fetch: deps.fetch })
 
   app.register(fastifyStatic, { root: join(ROOT, 'web/out') })
