@@ -20,131 +20,132 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
 -->
 
-# DESIGN.md: giao diện VNeGov
 
-Tài liệu này là nguồn duy nhất cho giao diện. Mọi thay đổi giao diện sửa tài liệu này trước, rồi mới sửa mã. Không sao chép mã, logo, mascot, hình minh hoạ hay nội dung từ sản phẩm khác.
+# DESIGN.md: VNeGov interface
 
-Tài liệu có hai phần. **Phần I (mục A đến E)** nói giao diện phục vụ ai, họ đang ở hoàn cảnh nào, đi qua những bước nào, và nhóm làm thiết kế theo vòng nào. **Phần II (mục 1 đến 8)** là hệ thống giao diện: chữ, token, bố cục, thành phần, trạng thái, truy cập và bảng kiểm. Mỗi quy tắc ở Phần II phải truy về được một nhu cầu ở Phần I; quy tắc nào không truy được thì xem lại.
+This document is the single source of truth for the interface. Every interface change edits this document first, then the code. Never copy code, logos, mascots, illustrations or content from other products. The document is written in English; UI strings stay in Vietnamese (in quotes) because they are the product's actual text.
 
-# Phần I: Tư duy thiết kế
+The document has two parts. **Part I (sections A to E)** covers who the interface serves, what situation they are in, which steps they go through, and which cycle the team designs in. **Part II (sections 1 to 8)** is the interface system: type, tokens, layout, components, states, accessibility and the checklist. Every rule in Part II must trace back to a need in Part I; a rule that cannot be traced should be reviewed.
 
-## A. Persona
+# Part I: Design thinking
 
-Bốn persona dưới đây là **giả thuyết thiết kế**, dựng từ đề bài OLP 2026, thực tế sáp nhập phường xã ở TP.HCM năm 2025 và mục 1, 2, 7 của `docs/design/2026-11-13-luong-moi-design.md`. Nhóm chưa phỏng vấn người dùng thật; mục D ghi việc kiểm chứng còn phải làm. Tên chỉ để gọi cho dễ, không phải người thật.
+## A. Personas
 
-| Persona | Là ai | Cần gì | Sợ gì | Thiết bị và bối cảnh |
+The four personas below are **design hypotheses**, built from the OLP 2026 brief, the real 2025 merger of wards and communes in Ho Chi Minh City, and sections 1, 2 and 7 of `docs/design/2026-11-13-luong-moi-design.md`. The team has not interviewed real users; section D lists the validation still to do. The names are only handles for convenience, not real people.
+
+| Persona | Who they are | What they need | What they fear | Device and context |
 |---|---|---|---|---|
-| **Bác Tư**, người dân lớn tuổi | Về hưu, cần giấy tờ hộ tịch cho con cháu, quen tên phường cũ trước sáp nhập | Biết phải mang gì, nộp ở đâu, lệ phí bao nhiêu, nói bằng giọng thay vì gõ | Đi lại nhiều lần vì thiếu giấy; chữ nhỏ; bấm nhầm; bị hỏi những từ không hiểu | Điện thoại cũ, màn hình nhỏ, mạng chập chờn; thường có người nhà ngồi cạnh |
-| **Chị Lan**, người dân đi làm | Cần làm thủ tục trong giờ nghỉ trưa, quen dùng điện thoại | Câu trả lời nhanh, có căn cứ, chụp giấy để biết còn thiếu gì, mang phiếu sang Cổng Dịch vụ công | Mất thời gian; nộp hồ sơ bị trả vì thiếu một tờ; lộ ảnh căn cước | Điện thoại đời mới, một tay, vừa làm vừa xem |
-| **Anh An**, Chuyên viên Sở | Cán bộ Sở Tư pháp, nhận các câu trợ lý không có căn cứ | Thấy ngay câu nào sắp quá hạn, có nháp AI kèm nguồn để sửa, biết máy kiểm còn báo gì trước khi trình | Trả lời sai luật rồi chịu trách nhiệm; soạn lại từ đầu những câu đã có người hỏi | Máy tính bàn hai màn hình, giờ hành chính, làm nhiều câu một lúc |
-| **Chị Nhung**, Lãnh đạo Sở | Người duyệt cuối, chịu trách nhiệm câu trả lời công bố | Duyệt nhanh nhưng chắc: thấy căn cứ, thấy việc gì sẽ xảy ra khi duyệt, trả về có lý do; nhìn được dân hỏi gì nhiều | Một câu sai được phát hành dưới tên Sở; không biết luật sắp đổi ảnh hưởng tới câu nào | Máy tính, đôi khi duyệt trên điện thoại giữa các cuộc họp |
+| **Bác Tư**, an elderly citizen | Retired, needs civil-status papers for children and grandchildren, knows the old ward name from before the merger | To know what to bring, where to submit, how much the fee is, and to speak instead of type | Making many trips because a paper is missing; small text; tapping the wrong thing; being asked words they do not understand | Old phone, small screen, unstable network; often a family member sits next to them |
+| **Chị Lan**, a working citizen | Needs to do a procedure during the lunch break, comfortable with a phone | A fast answer with a legal basis, photographing papers to see what is missing, taking the checklist to the Cổng Dịch vụ công (National Public Service Portal) | Wasting time; a submission returned because one paper is missing; leaking an ID card photo | Recent phone, one hand, multitasking |
+| **Anh An**, Department specialist (Chuyên viên Sở) | Officer at the Department of Justice, receives the questions the assistant has no basis for | To see at once which question is about to be overdue, to get an AI draft with sources to edit, to know what the automatic checks still flag before submitting | Giving a wrong legal answer and being held responsible; rewriting from scratch answers that were already asked | Desktop with two monitors, office hours, handles many questions at once |
+| **Chị Nhung**, Department leader (Lãnh đạo Sở) | Final approver, accountable for the published answer | To approve quickly but with confidence: see the basis, see what happens on approval, return with a reason, see what citizens ask most | A wrong answer published under the Department's name; not knowing which answers a coming law change affects | Computer, sometimes approves on a phone between meetings |
 
-Cán bộ một cửa ở phường dùng chung cổng công khai như người dân: họ hỏi thay người đứng trước quầy, nên mọi điều đúng với Chị Lan cũng phải đúng khi họ đọc to cho người khác nghe.
+One-stop-shop officers at the ward level use the public portal like citizens: they ask on behalf of the person standing at the counter, so everything that holds for Chị Lan must also hold when they read an answer aloud to someone else.
 
-## B. Thấu cảm
+## B. Empathy
 
-Bản đồ thấu cảm rút gọn cho hai phía. Mỗi dòng cuối là điều giao diện phải làm, và chỉ ra quy tắc ở Phần II thực hiện nó.
+A condensed empathy map for both sides. The last line of each side is what the interface must do, and it points to the Part II rule that does it.
 
-**Người dân (Bác Tư, Chị Lan)**
+**Citizens (Bác Tư, Chị Lan)**
 
-- *Nói:* "Tôi ở phường cũ, giờ là phường nào?", "Có cần mang giấy ly hôn không?", "Lệ phí bao nhiêu?"
-- *Nghĩ:* Sợ thông tin trên mạng đã cũ; không chắc câu trả lời có đúng luật không.
-- *Làm:* Hỏi một câu dài kiểu nói chuyện; chụp giấy tờ bằng điện thoại, thường nghiêng và tối; quay lại sau vài ngày để xem cán bộ trả lời chưa.
-- *Cảm thấy:* Lo bị trả hồ sơ; ngại hỏi lại cán bộ; mệt khi phải đọc văn bản pháp luật.
-- *Vì vậy giao diện:* trả lời bằng khối ngắn, mỗi con số có chip trích dẫn (mục 5); tự hỏi lại tối đa hai lần bằng nút chọn thay vì bắt gõ; nói rõ ảnh không được lưu; có Chữ lớn, giọng nói và đọc to (mục 7); không bao giờ để trang trắng khi một dịch vụ tắt (mục 6).
+- *Say:* "I am in the old ward, which ward is it now?", "Do I need to bring the divorce paper?", "How much is the fee?"
+- *Think:* Afraid that information online is out of date; not sure the answer is legally correct.
+- *Do:* Ask one long, conversational question; photograph papers with a phone, often tilted and dark; come back after a few days to see whether an officer has replied.
+- *Feel:* Worried about having the file returned; reluctant to ask the officer again; tired of reading legal text.
+- *So the interface:* answers in short blocks, each number with a citation chip (section 5); asks follow-ups at most twice, using choice buttons instead of typing; states plainly that photos are not stored; offers Chữ lớn (Large text), voice input and read-aloud (section 7); never shows a blank page when a service is off (section 6).
 
-**Cán bộ Sở (Anh An, Chị Nhung)**
+**Department officers (Anh An, Chị Nhung)**
 
-- *Nói:* "Câu này luật nào?", "Đã có ai hỏi giống thế chưa?", "Duyệt cái này thì người dân thấy gì?"
-- *Nghĩ:* Trách nhiệm pháp lý nằm ở chữ ký của mình; AI có thể bịa.
-- *Làm:* Mở hàng việc đầu giờ, xử lý theo hạn; đối chiếu đoạn trích với văn bản gốc; trả về khi thiếu căn cứ.
-- *Cảm thấy:* Áp lực hạn trả lời; ngại công cụ mới làm chậm việc.
-- *Vì vậy giao diện:* thẻ hàng việc có đồng hồ hạn và vạch đánh dấu việc của mình (mục 5); nháp AI luôn kèm chip kiểm (căn cứ, con số, hiệu lực) và nguồn tô vàng; người soạn không thấy nút duyệt; trước khi duyệt hiện "ba việc sẽ xảy ra"; trả về bắt buộc có lý do.
+- *Say:* "Which law is this?", "Has anyone asked this already?", "If I approve this, what will the citizen see?"
+- *Think:* Legal liability sits with my signature; the AI can make things up.
+- *Do:* Open the work queue at the start of the day and work by deadline; compare excerpts against the source text; return an item when the basis is missing.
+- *Feel:* Pressure from answer deadlines; reluctant to adopt a tool that slows the work.
+- *So the interface:* queue cards carry a deadline clock and a marker bar for the user's own items (section 5); the AI draft always comes with check chips (basis, numbers, validity) and highlighted sources; the drafter does not see the approve button; before approval it shows "three things will happen"; returning requires a reason.
 
-## C. Hành trình
+## C. Journeys
 
-Mỗi hành trình đi qua các màn đã chốt trong `screens-v1` (màn 1 đến 13). Cột "điểm đau" là chỗ dễ bỏ cuộc nhất; cột "giao diện đỡ bằng" là cam kết thiết kế ở chỗ đó.
+Each journey passes through the screens fixed in `screens-v1` (screens 1 to 13). The "Pain point" column is where people are most likely to give up; the "Interface supports with" column is the design commitment at that point.
 
-**Hành trình 1: Chị Lan chuẩn bị hồ sơ xin giấy xác nhận tình trạng hôn nhân**
+**Journey 1: Chị Lan prepares a file for a marital status certificate**
 
-| Bước | Màn | Chị Lan làm | Điểm đau | Giao diện đỡ bằng |
+| Step | Screen | Chị Lan does | Pain point | Interface supports with |
 |---|---|---|---|---|
-| Hỏi | Trang chủ, Hỏi đáp | Gõ hoặc nói một câu có tên phường cũ | Không biết tên phường mới | Nhận tên phường cũ, hiện viên "phường cũ, nay là" |
-| Được hỏi lại | Hỏi đáp | Chọn "Đã ly hôn" | Câu hỏi pháp lý khó hiểu | Câu hỏi đời thường, 2 đến 4 nút chọn, tối đa hai lần |
-| Đọc trả lời | Hỏi đáp | Xem lệ phí, giấy cần mang, các bước | Không tin con số | Dải số liệu có chip trích dẫn, mở được đoạn luật nguyên văn |
-| Chụp giấy | Đọc giấy tờ | Chụp quyết định ly hôn | Sợ lộ ảnh; ảnh mờ | Dòng "Ảnh chỉ dùng trong phiên này"; khung đỏ đánh số đúng chỗ lấy giá trị; sửa từng ô |
-| Mang phiếu | Phiếu chuẩn bị | Tải tờ khai điền sẵn, lưu mã QR | Tưởng phiếu là đã nộp | Dòng "Phiếu chỉ để chuẩn bị, không thay hồ sơ nộp"; nút chính dẫn sang Cổng Dịch vụ công của đúng thủ tục |
+| Ask | Home, Q&A | Types or speaks one sentence with the old ward name | Does not know the new ward name | Accepts the old ward name and shows a "phường cũ, nay là" ("old ward, now") pill |
+| Gets a follow-up | Q&A | Chooses "Đã ly hôn" ("Divorced") | Legal question is hard to understand | Everyday wording, 2 to 4 choice buttons, at most twice |
+| Read the answer | Q&A | Reads the fee, papers to bring, steps | Does not trust the numbers | A strip of figures with citation chips; the original legal passage can be opened |
+| Photograph a paper | Document reading | Photographs the divorce decision | Fears leaking the photo; blurry image | The line "Ảnh chỉ dùng trong phiên này" ("The photo is used only in this session"); numbered red boxes at the exact spot each value was taken from; every field editable |
+| Take the checklist | Preparation checklist (phiếu chuẩn bị) | Downloads the pre-filled declaration form, saves the QR code | Thinks the checklist means the file is already submitted | The line "Phiếu chỉ để chuẩn bị, không thay hồ sơ nộp" ("The checklist is only for preparation, it does not replace the submitted file"); the primary button leads to the Cổng Dịch vụ công page of the right procedure |
 
-**Hành trình 2: Bác Tư hỏi câu trợ lý chưa có căn cứ**
+**Journey 2: Bác Tư asks a question the assistant has no basis for**
 
-| Bước | Màn | Bác Tư làm | Điểm đau | Giao diện đỡ bằng |
+| Step | Screen | Bác Tư does | Pain point | Interface supports with |
 |---|---|---|---|---|
-| Hỏi bằng giọng | Hỏi đáp, Chữ lớn | Bấm micro 132px, nói | Gõ khó; chữ nhỏ | Mỗi màn một việc, nút 64px, tự đọc to |
-| Không có căn cứ | Hỏi đáp | Nghe "chưa có căn cứ" | Thấy bị bỏ rơi | Câu trả lời không đoán; mời "Hỏi cán bộ" với câu hỏi điền sẵn |
-| Gửi cán bộ | Hỏi cán bộ | Nhận mã theo dõi | Quên mã | Mã ngắn hiện ngay, kèm liên kết `/theo-doi?ma=` mở thẳng câu hỏi |
-| Quay lại | Theo dõi | Mở lại sau hai ngày | Không biết đang ở đâu | Bốn bước tiến độ có chữ; câu trả lời mang dấu "Đã được Lãnh đạo Sở duyệt"; đọc to |
+| Ask by voice | Q&A, Chữ lớn (Large text) | Taps the 132px microphone, speaks | Typing is hard; small text | One task per screen, 64px buttons, reads aloud automatically |
+| No basis | Q&A | Hears "chưa có căn cứ" ("no basis yet") | Feels abandoned | The answer does not guess; it offers "Hỏi cán bộ" ("Ask an officer") with the question pre-filled |
+| Send to an officer | Ask an officer | Receives a tracking code | Forgets the code | A short code appears at once, with a `/theo-doi?ma=` link that opens the question directly |
+| Come back | Tracking | Reopens after two days | Does not know where things stand | A four-step progress indicator with text; the answer carries the mark "Đã được Lãnh đạo Sở duyệt" ("Approved by the Department leader"); read-aloud |
 
-**Hành trình 3: Anh An và Chị Nhung trả lời câu đó**
+**Journey 3: Anh An and Chị Nhung answer that question**
 
-| Bước | Màn | Ai làm | Điểm đau | Giao diện đỡ bằng |
+| Step | Screen | Who | Pain point | Interface supports with |
 |---|---|---|---|---|
-| Phân loại | Hàng việc | Anh An gắn mục đã có, gộp, hoặc soạn mới | Trùng câu đã trả lời | Gợi ý mục tri thức và câu gần giống ngay trong ngăn phân loại |
-| Soạn | Soạn trả lời | Anh An sửa nháp AI, thêm căn cứ AI không tìm được | AI không có nguồn | "Thêm căn cứ" chọn điều luật hoặc thủ tục; chip kiểm báo ngay |
-| Trình | Soạn trả lời | Anh An bấm "Trình Lãnh đạo Sở" | Trình khi máy kiểm còn báo lỗi | Nút bị chặn kèm câu nói rõ kiểm nào chưa qua |
-| Duyệt hoặc trả về | Chờ duyệt | Chị Nhung đọc căn cứ, xem "ba việc sẽ xảy ra" | Duyệt nhầm tên mình cho câu người khác chưa kiểm | Bốn mắt: người soạn không duyệt được; trả về bắt buộc lý do 5 đến 500 ký tự |
-| Tri thức tăng | Kho tri thức, Điều hành | Người sau hỏi cùng câu | Câu đã duyệt bị luật mới làm sai | Mục tri thức tự gắn cờ khi luật nó trích sắp hết hiệu lực; bảng điều hành hiện tác động |
+| Triage | Hàng việc (work queue) | Anh An attaches an existing entry, merges, or drafts a new one | Duplicating a question already answered | Knowledge-base entry suggestions and similar questions right in the triage drawer |
+| Draft | Draft an answer | Anh An edits the AI draft, adds a basis the AI could not find | The AI has no source | "Thêm căn cứ" ("Add basis") picks an article of law or a procedure; check chips react at once |
+| Submit | Draft an answer | Anh An taps "Trình Lãnh đạo Sở" ("Submit to the Department leader") | Submitting while the automatic checks still report errors | The button is blocked, with a sentence saying which check has not passed |
+| Approve or return | Awaiting approval | Chị Nhung reads the basis, sees "three things will happen" | Approving under their own name an answer someone else has not checked | Four eyes: the drafter cannot approve; returning requires a reason of 5 to 500 characters |
+| Knowledge grows | Kho tri thức (knowledge base), Điều hành (dashboard) | The next person asks the same question | An approved answer made wrong by a new law | A knowledge entry is flagged automatically when a law it cites is about to expire; the dashboard shows the impact |
 
-## D. Quy trình Double Diamond
+## D. Double Diamond process
 
-Nhóm làm giao diện theo hai viên kim cương, mỗi viên mở rộng rồi thu hẹp. Bảng ghi việc đã làm thật trong đợt "luồng mới" (11/2026) và việc còn lại; không ghi việc chưa làm như đã làm.
+The team designs the interface in two diamonds, each one opening up and then narrowing down. The table records what was really done in the "new flow" (luồng mới) round (11/2026) and what remains; work not yet done is not recorded as done.
 
-| Pha | Mở hay thu | Đã làm | Bằng chứng trong repo |
+| Phase | Open or narrow | Done | Evidence in the repo |
 |---|---|---|---|
-| **Khám phá** (Discover) | Mở | Đọc đề bài OLP 2026; khảo sát mã hiện có; nhận ra bản cũ làm lại việc của Cổng Dịch vụ công và VNeID | Mục 1 của spec luồng mới |
-| **Xác định** (Define) | Thu | Chốt vấn đề: chuẩn bị hồ sơ trước Cổng, không thay Cổng; viết mục tiêu, không làm, phản mục tiêu | Mục 2 của spec luồng mới |
-| **Phát triển** (Develop) | Mở | Vẽ 13 màn, so cách A (xoá trước, dựng theo đợt) với các cách khác; người dùng chọn cách A và duyệt màn | `screens-v1`, mục 4 của spec |
-| **Chuyển giao** (Deliver) | Thu | Làm theo 32 việc, mỗi việc có người soát; chạy kiểm thử trình duyệt trên mọi luồng, sửa lỗi tìm được rồi chạy lại | Kế hoạch luồng mới, `e2e/*.spec.mjs` |
+| **Discover** | Open | Read the OLP 2026 brief; surveyed the existing code; realised the old version redid the work of the Cổng Dịch vụ công and VNeID | Section 1 of the new-flow spec |
+| **Define** | Narrow | Fixed the problem: prepare the file before the Portal, not replace the Portal; wrote the goals, non-goals and anti-goals | Section 2 of the new-flow spec |
+| **Develop** | Open | Drew 13 screens, compared approach A (delete first, rebuild in rounds) with the others; the user chose approach A and approved the screens | `screens-v1`, section 4 of the spec |
+| **Deliver** | Narrow | Worked through 32 tasks, each with a reviewer; ran browser tests on every flow, fixed the defects found, then ran them again | The new-flow plan, `e2e/*.spec.mjs` |
 
-**Vòng lặp.** Mỗi lỗi trải nghiệm tìm được ở pha Chuyển giao quay về đúng pha của nó, không vá tại chỗ. Ví dụ đã gặp: câu hỏi có tên phường cũ bị trả "chưa có căn cứ" (về Xác định: hỏi lại phải đi trước trả lời); chuyên viên không thêm được căn cứ khi AI không tìm thấy (về Phát triển: thêm "Thêm căn cứ" vào màn soạn). Sửa xong thì cập nhật Phần II trước, rồi mới sửa mã.
+**The loop.** Every experience defect found in the Deliver phase goes back to its own phase and is not patched in place. Examples already met: a question with an old ward name got "chưa có căn cứ" ("no basis yet") (back to Define: asking back must come before answering); the specialist could not add a basis when the AI found none (back to Develop: add "Thêm căn cứ" ("Add basis") to the drafting screen). After the fix, update Part II first, then the code.
 
-**Còn phải kiểm chứng** (vòng kim cương tiếp theo):
+**Still to validate** (the next diamond):
 
-1. Thử với ít nhất ba người dân lớn tuổi và ba cán bộ một cửa thật, giao đúng hành trình 1 và 2, ghi chỗ họ dừng lại hoặc hỏi lại.
-2. Thử với một chuyên viên và một lãnh đạo Sở tư pháp trên hành trình 3, đo thời gian từ lúc mở hàng việc tới lúc duyệt.
-3. Kiểm giấy chụp thật trong điều kiện xấu (tối, nghiêng, nhoè) so với giấy mẫu nhóm in.
-4. Ghi kết quả vào tài liệu này: persona nào sai thì sửa persona, quy tắc nào không đỡ được điểm đau thì sửa quy tắc.
+1. Test with at least three elderly citizens and three one-stop-shop officers, giving them exactly journeys 1 and 2, and record where they stop or ask.
+2. Test with one specialist and one leader of a Department of Justice on journey 3, and measure the time from opening the work queue to approving.
+3. Check real photographed papers in bad conditions (dark, tilted, blurred) against the sample papers the team printed.
+4. Record the results in this document: if a persona is wrong, fix the persona; if a rule does not ease a pain point, fix the rule.
 
-## E. Nguyên tắc trải nghiệm
+## E. Experience principles
 
-Năm nguyên tắc rút từ A đến D. Khi hai quy tắc ở Phần II mâu thuẫn, nguyên tắc đứng trước thắng.
+Five principles drawn from A to D. When two rules in Part II conflict, the earlier principle wins.
 
-1. **Đúng trước, nhanh sau.** Không có căn cứ thì nói không có căn cứ và chỉ đường hỏi cán bộ; không bao giờ đoán. Mỗi con số pháp lý truy về được nguồn.
-2. **Hỏi ít, hỏi đúng lúc.** Hỏi lại bằng nút chọn, tối đa hai lần, chỉ khi câu trả lời phụ thuộc vào điều đó.
-3. **Riêng tư thấy được.** Người dân được nói rõ ảnh của họ không được lưu, ngay tại chỗ họ tải ảnh lên.
-4. **Một màn, một việc chính.** Mỗi màn chỉ một nút chính; ở Chữ lớn, mỗi màn chỉ một việc.
-5. **Trách nhiệm rõ ràng.** Cán bộ luôn thấy ai soạn, ai duyệt, duyệt thì điều gì xảy ra; hệ thống chặn một người tự soạn tự duyệt.
+1. **Correct first, fast second.** With no basis, say there is no basis and point the way to ask an officer; never guess. Every legal number traces back to its source.
+2. **Ask little, ask at the right time.** Ask back with choice buttons, at most twice, and only when the answer depends on it.
+3. **Visible privacy.** Citizens are told that their photo is not stored, right where they upload it.
+4. **One screen, one main task.** Each screen has exactly one primary button; in Chữ lớn (Large text) each screen has exactly one task.
+5. **Clear accountability.** Officers always see who drafted, who approved, and what happens on approval; the system blocks one person from drafting and approving the same item.
 
-# Phần II: Hệ thống giao diện
+# Part II: Interface system
 
-## 1. Định hướng
+## 1. Direction
 
-- **Tin cậy trước tiên.** Người dân hỏi về giấy tờ, lệ phí, thời hạn. Giao diện phải trông chắc chắn, rõ ràng, không phô trương. Mọi con số và đoạn trích pháp lý đều đi kèm nguồn.
-- **Hiện đại, ít chữ.** Một màu hành động duy nhất (đỏ `--accent`), nền trung tính, bo góc vừa phải, đổ bóng nhẹ. Không gradient, không biểu tượng cảm xúc; biểu tượng chỉ từ `@phosphor-icons/react`.
-- **Điện thoại trước cho người dân.** Cổng công khai thiết kế ở 360px: một cột, nút lớn, thanh dưới 4 mục. Máy tính chỉ thêm khoảng trống, không thêm chức năng.
-- **Máy tính trước cho Sở.** Khu cán bộ dùng thanh bên trái, bảng, hai cột. Điện thoại vẫn đọc và duyệt được, nhưng không phải nơi soạn.
-- Hai khung giao diện: `PublicShell` (người dân) và `SoShell` (cán bộ Sở). Đường dẫn quyết định khung; không có đường vào khu Sở từ thanh công khai ngoài nút "Cán bộ Sở".
+- **Trust first.** Citizens ask about papers, fees and deadlines. The interface must look solid and clear, not showy. Every number and legal excerpt comes with its source.
+- **Modern, little text.** A single action colour (red `--accent`), neutral backgrounds, moderate corner radius, light shadows. No gradients, no emoji; icons come only from `@phosphor-icons/react`.
+- **Phone first for citizens.** The public portal is designed at 360px: one column, large buttons, a bottom bar with 4 items. Desktop only adds space, not functions.
+- **Desktop first for the Department.** The officer area uses a left sidebar, tables, two columns. A phone can still read and approve, but is not the place to draft.
+- Two interface shells: `PublicShell` (citizens) and `SoShell` (Department officers). The path decides the shell; there is no way into the Department area from the public bar except the "Cán bộ Sở" ("Department officer") button.
 
-## 2. Chữ
+## 2. Typography
 
-- Chữ thường: **Be Vietnam Pro** 400, 500, 600, 700 (800 cho số lớn và tiêu đề trang). Chữ cố định chiều rộng: **JetBrains Mono** 400, 500 (mã thủ tục, số hiệu điều luật, mã hồ sơ).
-- Thang cỡ chữ (px): **12, 13, 14, 15, 17, 20, 24, 34, 52**. Không dùng cỡ khác.
-  - 12: nhãn phụ, chú thích. 13: chip, siêu dữ liệu. 14: chữ trong bảng và thẻ. 15: chữ thường (cỡ gốc của `body`). 17: chữ dẫn, câu trả lời. 20: tiêu đề khối. 24: tiêu đề trang. 34 và 52: số lớn (KPI) và tiêu đề trang chủ.
-- Dòng cách 1,55 cho chữ chạy, 1,2 cho tiêu đề. Tiêu đề `text-wrap: balance`. Số trong bảng và KPI dùng `font-variant-numeric: tabular-nums`.
-- Chế độ **Chữ lớn**: cỡ chữ chạy 20px, tiêu đề 34px, nút cao 64px; xem mục 7.
+- Regular text: **Be Vietnam Pro** 400, 500, 600, 700 (800 for large numbers and page titles). Fixed-width text: **JetBrains Mono** 400, 500 (procedure codes, article numbers, file codes).
+- Type scale (px): **12, 13, 14, 15, 17, 20, 24, 34, 52**. No other sizes.
+  - 12: secondary labels, captions. 13: chips, metadata. 14: text in tables and cards. 15: regular text (the base size of `body`). 17: lead text, answers. 20: block titles. 24: page titles. 34 and 52: large numbers (KPI) and the home page title.
+- Line height 1.55 for running text, 1.2 for headings. Headings use `text-wrap: balance`. Numbers in tables and KPIs use `font-variant-numeric: tabular-nums`.
+- **Chữ lớn** (Large text) mode: running text 20px, headings 34px, buttons 64px high; see section 7.
 
 ## 3. Tokens
 
-Một khối `:root`, khớp từng ký tự với `app/web/app/tokens.css` (`app/web/lib/styles.test.js` so khớp tên token của khối này). Component chỉ dùng token, không viết màu, bo góc hay bóng thẳng. Các thang `--ink-N`, `--brand-N`, `--success-N`, `--warning-N`, `--info-N` và nhóm vai trò cũ (`--card`, `--border`, `--primary`...) còn tồn tại cho thành phần chưa làm lại; chúng trỏ về token mới và sẽ bị bỏ khi màn cuối được làm lại. Màn mới chỉ dùng nhóm đầu: `--bg` đến `--r-lg`, `--pill`, `--on-accent`, `--shadow`.
+One `:root` block, matching `app/web/app/tokens.css` character for character (`app/web/lib/styles.test.js` compares the token names of this block). Components use only tokens; they never write colours, corner radii or shadows directly. The scales `--ink-N`, `--brand-N`, `--success-N`, `--warning-N`, `--info-N` and the old role group (`--card`, `--border`, `--primary`...) still exist for components not yet redone; they point to the new tokens and will be removed when the last screen is redone. New screens use only the first group: `--bg` to `--r-lg`, `--pill`, `--on-accent`, `--shadow`.
 
 ```css
 :root {
@@ -234,7 +235,7 @@ Một khối `:root`, khớp từng ký tự với `app/web/app/tokens.css` (`ap
 }
 ```
 
-Bộ tối đi theo `prefers-color-scheme` của thiết bị, không có nút chuyển. Chỉ định nghĩa lại giá trị, không đổi tên:
+The dark set follows the device's `prefers-color-scheme`; there is no toggle. It only redefines values, never names:
 
 ```css
 @media (prefers-color-scheme: dark) {
@@ -257,64 +258,64 @@ Bộ tối đi theo `prefers-color-scheme` của thiết bị, không có nút c
 }
 ```
 
-Cặp màu đã kiểm: `--ink` trên `--bg` và `--surface`; `--ink-2` và `--ink-3` trên `--surface`; `--accent-ink` trên `--accent-soft`; `--ok`, `--warn`, `--info` trên `--surface` và trên `-soft` của chính nó.
+Colour pairs that have been checked: `--ink` on `--bg` and `--surface`; `--ink-2` and `--ink-3` on `--surface`; `--accent-ink` on `--accent-soft`; `--ok`, `--warn`, `--info` on `--surface` and on their own `-soft`.
 
-## 4. Bố cục
+## 4. Layout
 
-- **Khung.** Cổng công khai: thanh trên dính (64px) và nội dung giữa, rộng tối đa 1180px; dưới 1024px thêm thanh dưới 4 mục. Khu Sở: thanh bên trái 248px (nền `--surface-2`, viền phải `--line`) và nội dung chiếm phần còn lại, tối đa 1280px; dưới 1024px thanh bên thành ngăn kéo mở bằng nút menu.
-- **Lưới.** Bội số của 4px (4, 8, 12, 16, 24, 32). Khoảng cách giữa khối 16px (24px trên máy tính), giữa thành phần trong khối 8 hoặc 12px.
-- **Mép điện thoại.** Lề ngang 16px; mép trên nội dung cách thanh trên 16px; mép dưới chừa chỗ thanh dưới cộng `env(safe-area-inset-bottom)`.
-- **Điểm gãy.** 640px (hai cột nhỏ), 1024px (đổi khung). Không thêm điểm gãy khác.
-- Mỗi trang có đúng một `h1`. Trang người dân đặt câu hỏi hoặc việc cần làm lên đầu; trang Sở đặt hàng việc hoặc bảng lên đầu.
+- **Shell.** Public portal: a sticky top bar (64px) and centred content, at most 1180px wide; below 1024px a bottom bar with 4 items is added. Department area: a 248px left sidebar (background `--surface-2`, right border `--line`) and content filling the rest, at most 1280px; below 1024px the sidebar becomes a drawer opened by a menu button.
+- **Grid.** Multiples of 4px (4, 8, 12, 16, 24, 32). Space between blocks is 16px (24px on desktop), between components inside a block 8 or 12px.
+- **Phone edges.** 16px horizontal margin; the top edge of the content is 16px below the top bar; the bottom edge leaves room for the bottom bar plus `env(safe-area-inset-bottom)`.
+- **Breakpoints.** 640px (small two-column), 1024px (shell change). No other breakpoints.
+- Each page has exactly one `h1`. Citizen pages put the question or the task to do at the top; Department pages put the work queue or the table at the top.
 
-## 5. Thành phần
+## 5. Components
 
-Thành phần dùng tên lớp `kebab-case` tiếng Anh. Mọi thành phần có đủ trạng thái hover, focus, disabled.
+Components use English `kebab-case` class names. Every component has hover, focus and disabled states.
 
-- **Nút** (`.btn`): cao tối thiểu 44px, bo `--r-sm`, chữ 15px/600. Chính (`.btn-primary`): nền `--accent`, chữ `--on-accent`; mỗi màn chỉ một nút chính. Phụ: viền `--line-2`, nền `--surface`. Nhẹ (`.btn-ghost`): không viền. Nguy hiểm dùng viền `--accent`, không tô đặc. Biểu tượng 18px bên trái chữ, luôn kèm chữ trừ nút đóng.
-- **Chip** (`.chip`): bo `--pill`, 13px/600, nền `--surface-2`, viền `--line`. Chip trạng thái dùng cặp `--ok`/`--ok-soft`, `--warn`/`--warn-soft`, `--info`/`--info-soft`, `--accent-ink`/`--accent-soft`; luôn kèm chữ, màu chỉ nhắc lại.
-- **Chip trích dẫn** (`.cite`): chip chữ mono 13px ghi điều luật ("NĐ 123/2015, Điều 22"); bấm mở đoạn trích nguyên văn. Mọi con số pháp lý trong câu trả lời có chip này đứng ngay sau.
-- **Khối trả lời** (`.answer`): thẻ `--surface`, viền `--line`, bo `--r`, chữ 17px. Từ trên xuống: câu trả lời ngắn, các bước, hàng chip trích dẫn, dòng "Cập nhật theo luật ngày ..." và nút đọc to. Câu trả lời do cán bộ duyệt có nhãn "Đã duyệt" cạnh tên người duyệt.
-- **Ô xác nhận trường** (`.field-confirm`): một hàng cho mỗi trường đọc từ ảnh: nhãn, giá trị sửa được, trạng thái (đã đọc, cần xem lại). Lưới ba cột `26px 1fr auto`; dưới 640px giá trị xuống dòng thứ hai. Giá trị đọc từ ảnh chỉ nằm trong bộ nhớ trình duyệt, không ghi đi đâu.
-- **Khung khoanh vùng** (`.crop-frame`): ảnh giấy tờ với khung kéo thả bốn góc; góc kéo cao 44px, viền `--accent` 2px, vùng ngoài khung phủ `--ink` 50%. Có nút "Chụp lại" và "Dùng vùng này".
-- **Vòng tiến độ** (`.ring`): vòng 56px, nét 6px, màu `--accent` trên `--line`; số phần trăm hoặc "k/n" ở giữa; luôn kèm câu mô tả cho trình đọc màn hình (`role="img"` và `aria-label`).
-- **Thẻ hàng việc** (`.queue-card`): một mục cần cán bộ xử lý: loại việc (chip), tiêu đề, người soạn, thời gian chờ, nút mở. Hàng việc của chính người dùng có vạch trái 3px `--accent`. Người soạn không được tự duyệt: nút duyệt biến mất, thay bằng dòng giải thích.
-- **Khối quy tắc** (`.rule-block`): một quy tắc nghiệp vụ gồm điều kiện, kết quả, căn cứ (chip trích dẫn) và trạng thái (nháp, chờ duyệt, đang dùng). Nền `--surface-2`, bo `--r`, không bóng.
-- **KPI** (`.kpi`): nhãn 13px `--ink-3`, số 34px/800 tabular, dòng đổi so với kỳ trước 13px kèm mũi tên và chữ (tăng, giảm). Thẻ KPI có thể là liên kết; khi đó focus ring bao cả thẻ.
-- **Thẻ** (`.card`): `--surface`, viền `--line`, bo `--r`, đệm 16px; bóng `--shadow` chỉ cho lớp nổi (menu, hộp thoại, ngăn kéo).
+- **Button** (`.btn`): minimum height 44px, radius `--r-sm`, text 15px/600. Primary (`.btn-primary`): background `--accent`, text `--on-accent`; only one primary button per screen. Secondary: border `--line-2`, background `--surface`. Light (`.btn-ghost`): no border. Danger uses an `--accent` border, not a solid fill. A 18px icon sits left of the text and always comes with text, except for the close button.
+- **Chip** (`.chip`): radius `--pill`, 13px/600, background `--surface-2`, border `--line`. Status chips use the pairs `--ok`/`--ok-soft`, `--warn`/`--warn-soft`, `--info`/`--info-soft`, `--accent-ink`/`--accent-soft`; they always carry text, colour only reinforces it.
+- **Citation chip** (`.cite`): a 13px mono chip naming an article of law ("NĐ 123/2015, Điều 22", meaning Decree 123/2015, Article 22); tapping opens the verbatim excerpt. Every legal number in an answer has this chip right after it.
+- **Answer block** (`.answer`): a `--surface` card, border `--line`, radius `--r`, text 17px. Top to bottom: the short answer, the steps, a row of citation chips, the line "Cập nhật theo luật ngày ..." ("Updated per the law of ...") and the read-aloud button. An answer approved by an officer carries the label "Đã duyệt" ("Approved") next to the approver's name.
+- **Field confirmation row** (`.field-confirm`): one row for each field read from a photo: label, editable value, status (read, needs review). A three-column grid `26px 1fr auto`; below 640px the value drops to a second line. Values read from a photo stay in browser memory only and are written nowhere.
+- **Crop frame** (`.crop-frame`): the paper image with a four-corner draggable frame; the drag handles are 44px high, border `--accent` 2px, the area outside the frame covered by `--ink` at 50%. It has the buttons "Chụp lại" ("Retake") and "Dùng vùng này" ("Use this area").
+- **Progress ring** (`.ring`): a 56px ring, 6px stroke, `--accent` over `--line`; a percentage or "k/n" in the centre; always accompanied by a description for screen readers (`role="img"` and `aria-label`).
+- **Queue card** (`.queue-card`): one item needing an officer: type (chip), title, drafter, waiting time, open button. The user's own queue items have a 3px `--accent` bar on the left. The drafter cannot approve their own item: the approve button disappears and an explanatory line replaces it.
+- **Rule block** (`.rule-block`): one business rule made of a condition, a result, a basis (citation chip) and a status (draft, awaiting approval, in use). Background `--surface-2`, radius `--r`, no shadow.
+- **KPI** (`.kpi`): label 13px `--ink-3`, number 34px/800 tabular, a change-versus-previous-period line 13px with an arrow and text (up, down). A KPI card can be a link; then the focus ring surrounds the whole card.
+- **Card** (`.card`): `--surface`, border `--line`, radius `--r`, 16px padding; the `--shadow` shadow is only for floating layers (menus, dialogs, drawers).
 
-## 6. Trạng thái
+## 6. States
 
-- **Đang tải**: khung giữ chỗ cùng kích thước nội dung thật (`.skeleton`, nền `--line`, nhấp nháy chậm; tắt khi `prefers-reduced-motion`). Không dùng vòng quay đơn độc cho trang. Vùng đang tải có `aria-busy="true"`.
-- **Rỗng**: một câu nói rõ vì sao rỗng và việc tiếp theo ("Chưa có câu hỏi nào. Hỏi câu đầu tiên."), kèm một nút. Không minh hoạ.
-- **Lỗi**: `role="alert"`, nền `--accent-soft`, chữ `--accent-ink`, nói điều gì hỏng, dữ liệu của người dùng còn không, và nút "Thử lại". Không hiện mã lỗi thô.
-- **Dịch vụ tắt** (mô hình, OCR hoặc giọng nói tắt): chính tính năng đó nhường chỗ cho cách khác dùng được ngay (nhập tay, đọc nguồn); dòng giải thích dùng chip `--warn`. Cả trang không bao giờ trắng vì một dịch vụ phụ tắt.
-- **Chưa đăng nhập hoặc thiếu vai** ở khu Sở: một khối giữa trang có tiêu đề ("Cần đăng nhập" hoặc "Chưa có quyền mở trang này"), một câu nói trang dành cho ai, một nút hoặc liên kết về trang chủ.
+- **Loading**: a placeholder the same size as the real content (`.skeleton`, background `--line`, slow pulse; off under `prefers-reduced-motion`). Never a lone spinner for a page. A loading region has `aria-busy="true"`.
+- **Empty**: one sentence saying why it is empty and what to do next ("Chưa có câu hỏi nào. Hỏi câu đầu tiên." meaning "There are no questions yet. Ask the first one."), with one button. No illustration.
+- **Error**: `role="alert"`, background `--accent-soft`, text `--accent-ink`; says what broke, whether the user's data is still there, and a "Thử lại" ("Try again") button. Never show a raw error code.
+- **Service off** (model, OCR or voice off): the feature itself gives way to an alternative that works immediately (manual entry, reading the source); the explanation line uses a `--warn` chip. The whole page is never blank because of a secondary service being off.
+- **Not signed in or missing a role** in the Department area: one block in the middle of the page with a title ("Cần đăng nhập", meaning "Sign-in required", or "Chưa có quyền mở trang này", meaning "No permission to open this page"), one sentence saying whom the page is for, and a button or link back to the home page.
 
-## 7. Truy cập
+## 7. Accessibility
 
-- Tương phản chữ tối thiểu **AA 4.5:1** (chữ lớn 3:1; viền và biểu tượng điều khiển 3:1). `--ink-400` chỉ cho viền, không cho chữ.
-- Vùng bấm tối thiểu **44px** cả hai chiều; ở chế độ **Chữ lớn** là **64px** cao.
-- **Focus ring**: `outline: 2px solid var(--ring); outline-offset: 2px` trên mọi phần tử bấm được; không bao giờ `outline: none` mà không thay thế. Thanh dính che đầu trang nên `scroll-padding-top` bằng chiều cao thanh cộng 8px.
-- **Đọc to**: câu trả lời và các bước có nút đọc to; câu đang đọc được tô nền `--info-soft`. Đọc to không bao giờ tự bắt đầu, trừ khi chế độ Chữ lớn bật tuỳ chọn tự đọc.
-- Trạng thái luôn có chữ hoặc biểu tượng đi kèm màu. Thông báo động dùng `role="status"` (lịch sự) hoặc `role="alert"` (lỗi).
-- `prefers-reduced-motion: reduce` tắt chuyển động trang trí và nhấp nháy; thông tin không phụ thuộc chuyển động.
-- Điều hướng bằng bàn phím đi hết mọi chức năng; thứ tự Tab theo thứ tự đọc. Hộp thoại giữ focus bên trong và trả focus về nút mở khi đóng.
-- Nút "Chữ lớn" ở thanh trên công khai; lựa chọn nhớ trên thiết bị, `?chu-lon=1` bật, `?chu-lon=0` tắt (tên cũ `?cao-tuoi=` vẫn được nhận). Ở chế độ này thanh trên, thanh dưới, nút Chữ lớn và nút Cán bộ Sở cũng cao 64px; mỗi màn một việc, micro 132px ở giữa.
+- Minimum text contrast **AA 4.5:1** (large text 3:1; borders and control icons 3:1). `--ink-400` is for borders only, never text.
+- Minimum tap target **44px** in both directions; in **Chữ lớn** (Large text) mode it is **64px** high.
+- **Focus ring**: `outline: 2px solid var(--ring); outline-offset: 2px` on every tappable element; never `outline: none` without a replacement. The sticky bar covers the top of the page, so `scroll-padding-top` equals the bar height plus 8px.
+- **Read-aloud**: answers and steps have a read-aloud button; the sentence being read is highlighted with `--info-soft`. Read-aloud never starts by itself, unless Chữ lớn mode turns on the auto-read option.
+- Status always comes with text or an icon next to the colour. Dynamic announcements use `role="status"` (polite) or `role="alert"` (errors).
+- `prefers-reduced-motion: reduce` turns off decorative motion and pulsing; information never depends on motion.
+- Keyboard navigation reaches every function; Tab order follows reading order. Dialogs keep focus inside and return focus to the opening button when closed.
+- The "Chữ lớn" (Large text) button is in the public top bar; the choice is remembered on the device, `?chu-lon=1` turns it on, `?chu-lon=0` turns it off (the old name `?cao-tuoi=` is still accepted). In this mode the top bar, bottom bar, the Chữ lớn button and the "Cán bộ Sở" ("Department officer") button are also 64px high; one task per screen, a 132px microphone in the centre.
 
-## 8. Bảng kiểm trước khi xong
+## 8. Checklist before done
 
-Mỗi thay đổi giao diện chạy bảng này trước khi báo xong:
+Every interface change runs this checklist before it is reported done:
 
-1. Chỉ dùng token của mục 3; không màu, bo góc, bóng viết thẳng; có cả giao diện sáng và tối.
-2. Chỉ dùng cỡ chữ của thang mục 2; chữ tiếng Việt không bị cắt dấu ở dòng cao 1,2.
-3. Xem ở 360px, 768px và 1280px: không cuộn ngang, không chữ bị cắt, nút chính thấy được không cần cuộn.
-4. Mọi phần tử bấm được cao từ 44px (64px ở Chữ lớn) và có focus ring thấy rõ.
-5. Cặp chữ nền đạt AA; trạng thái không chỉ khác nhau bằng màu.
-6. Có đủ bốn trạng thái của mục 6: đang tải, rỗng, lỗi, dịch vụ tắt.
-7. Đi hết trang bằng bàn phím; trình đọc màn hình đọc đúng nhãn và thứ tự.
-8. Số pháp lý có chip trích dẫn; ảnh người dân tải lên không ghi xuống đâu.
-9. Chuỗi giao diện bằng tiếng Việt, không em-dash, không biểu tượng cảm xúc; biểu tượng chỉ từ `@phosphor-icons/react`.
-10. `prefers-reduced-motion` tắt chuyển động; không có thông tin chỉ nằm trong hoạt hình.
-11. Đi lại hành trình ở mục C mà màn này thuộc về, trong vai persona tương ứng ở mục A: điểm đau của bước đó vẫn được đỡ, không thêm bước hay câu hỏi mới.
-12. Thay đổi không trái nguyên tắc nào ở mục E; nếu trái, sửa Phần I hoặc Phần II trước khi sửa mã.
+1. Uses only the tokens of section 3; no colour, radius or shadow written directly; both light and dark appearance exist.
+2. Uses only the type sizes of the section 2 scale; Vietnamese text does not lose diacritics at the 1.2 line height.
+3. Check at 360px, 768px and 1280px: no horizontal scroll, no clipped text, the primary button is visible without scrolling.
+4. Every tappable element is at least 44px high (64px in Chữ lớn) and has a clearly visible focus ring.
+5. Text and background pairs meet AA; states do not differ by colour alone.
+6. All four states of section 6 exist: loading, empty, error, service off.
+7. The page can be traversed by keyboard; the screen reader reads the right labels in the right order.
+8. Legal numbers have citation chips; photos uploaded by citizens are written nowhere.
+9. Interface strings are in Vietnamese, with no em-dash and no emoji; icons come only from `@phosphor-icons/react`.
+10. `prefers-reduced-motion` turns motion off; no information lives only in animation.
+11. Walk the journey of section C that this screen belongs to, as the matching persona of section A: the pain point of that step is still eased, and no new step or question was added.
+12. The change does not contradict any principle in section E; if it does, fix Part I or Part II before fixing the code.
