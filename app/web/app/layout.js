@@ -33,6 +33,8 @@ import './screens/id.css'
 import './screens/nguon.css'
 import './screens/xuong.css'
 import './screens/citizen.css'
+import './screens/paper.css'
+import './screens/checklist.css'
 
 export const metadata = { title: 'Trình duyệt số · VNeGov', icons: { icon: 'data:,' } }
 

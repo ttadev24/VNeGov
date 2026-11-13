@@ -136,7 +136,7 @@ export async function buildApp(deps = {}) {
     const query = req.raw.url.slice(1)
     return new URLSearchParams(query).has('cao-tuoi') ? reply.redirect(`/hoi-dap${query}`, 302) : reply.sendFile('index.html')
   })
-  for (const page of ['hoi-dap', 'thu-tuc', 'thiet-ke', 'do-thi', 'truy-cap-mcp', 'nguon', 'theo-doi', 'so/dieu-hanh']) app.get(`/${page}`, (_req, reply) => reply.sendFile(`${page}.html`))
+  for (const page of ['hoi-dap', 'thu-tuc', 'doc-giay', 'phieu', 'thiet-ke', 'do-thi', 'truy-cap-mcp', 'nguon', 'theo-doi', 'so/dieu-hanh']) app.get(`/${page}`, (_req, reply) => reply.sendFile(`${page}.html`))
   return app
 }
 
