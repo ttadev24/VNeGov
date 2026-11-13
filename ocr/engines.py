@@ -29,38 +29,6 @@ class Engine:
         raise NotImplementedError
 
 
-class RapidEngine(Engine):
-    name = "rapid"
-
-    def __init__(self, threads):
-        import numpy
-        import onnxruntime
-        from PIL import Image
-        from rapidocr import RapidOCR
-
-        onnxruntime.disable_telemetry_events()  # no usage events from the runtime
-        self._numpy = numpy
-        # Default models (PP-OCRv6 small, shipped inside the pinned wheel, so nothing is downloaded at run time).
-        self._ocr = RapidOCR(params={
-            "Global.log_level": "warning",
-            "EngineConfig.onnxruntime.intra_op_num_threads": threads,
-            "EngineConfig.onnxruntime.inter_op_num_threads": 1,
-        })
-        self.read(Image.new("RGB", (64, 64), "white"))  # load the three models now, not on the first request
-
-    def read(self, image):
-        # RapidOCR takes OpenCV order (BGR).
-        found = self._ocr(self._numpy.asarray(image.convert("RGB"))[:, :, ::-1])
-        if found.txts is None or found.boxes is None:
-            return []
-        lines = []
-        for points, text, score in zip(found.boxes, found.txts, found.scores):
-            xs, ys = [p[0] for p in points], [p[1] for p in points]
-            x, y = int(min(xs)), int(min(ys))
-            lines.append({"text": text, "box": [x, y, int(max(xs)) - x, int(max(ys)) - y], "conf": float(score)})
-        return lines
-
-
 class TesseractEngine(Engine):
     name = "tesseract"
     LANG = "vie"
@@ -93,11 +61,3 @@ class TesseractEngine(Engine):
                 "conf": sum(w[2] for w in words) / len(words) / 100,
             })
         return result
-
-
-def build_engine(name, threads):
-    if name == "rapid":
-        return RapidEngine(threads)
-    if name == "tesseract":
-        return TesseractEngine(threads)
-    raise SystemExit(f"OCR_ENGINE must be rapid or tesseract, got {name!r}")

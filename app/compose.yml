@@ -72,12 +72,10 @@ services:
       TTS_THREADS: ${TTS_THREADS:-4}
     mem_limit: ${TTS_MEM_LIMIT:-3g}
 
-  # Document reading (OCR): lines of text with boxes from images and PDFs. RapidOCR on onnxruntime, CPU; OCR_ENGINE=tesseract
-  # uses Tesseract with Vietnamese data instead. Only the Docker network reaches it; compose.no-ocr.yml turns it off.
+  # Document reading (OCR): lines of text with boxes from images and PDFs. Tesseract with Vietnamese data, CPU. Only the Docker network reaches it; compose.no-ocr.yml turns it off.
   ocr:
     build: ./ocr
     environment:
-      OCR_ENGINE: ${OCR_ENGINE:-rapid}
       OCR_THREADS: ${OCR_THREADS:-4}
       OCR_MAX_BYTES: ${OCR_MAX_BYTES:-10485760}
     mem_limit: ${OCR_MEM_LIMIT:-2g}

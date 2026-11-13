@@ -30,7 +30,7 @@ from urllib.parse import parse_qs, urlsplit
 import pypdfium2 as pdfium
 from PIL import Image, ImageOps
 
-from engines import build_engine
+from engines import TesseractEngine
 
 IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp")
 PDF_TYPE = "application/pdf"
@@ -176,5 +176,5 @@ def make_server(engine, port, max_bytes):
 
 
 if __name__ == "__main__":
-    engine = build_engine(os.environ.get("OCR_ENGINE", "rapid"), int(os.environ.get("OCR_THREADS", "4")))
+    engine = TesseractEngine(int(os.environ.get("OCR_THREADS", "4")))
     make_server(engine, int(os.environ.get("OCR_PORT", "8000")), int(os.environ.get("OCR_MAX_BYTES", str(10 * 1024 * 1024)))).serve_forever()
