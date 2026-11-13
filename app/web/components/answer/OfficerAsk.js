@@ -1,0 +1,58 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+'use client'
+import { useState } from 'react'
+import Link from 'next/link'
+import { ChatCircleDots, Check } from '@phosphor-icons/react'
+import { publicApi } from '../../lib/api.js'
+
+/**
+ * "Hỏi cán bộ": one tap sends the question to the department (no account, no phone number) and shows the tracking code.
+ * context = { serviceCode?, wardCode?, reason? } as /public/questions accepts it.
+ */
+export default function OfficerAsk({ question, context, primary = false }) {
+  const [state, setState] = useState({ phase: 'idle' }) // idle | sending | sent { code } | failed { message }
+  async function send() {
+    setState({ phase: 'sending' })
+    try {
+      const made = await publicApi('/questions', { method: 'POST', body: { question, context } })
+      setState({ phase: 'sent', code: made.code })
+    } catch (e) {
+      setState({ phase: 'failed', message: e.message })
+    }
+  }
+  if (state.phase === 'sent') {
+    return (
+      <p className="officer-sent" role="status">
+        <span className="chip" data-tone="ok"><Check aria-hidden="true" weight="bold" />Đã gửi cho Sở</span>
+        Mã theo dõi <code>{state.code}</code>
+        <Link href="/theo-doi">Theo dõi câu hỏi</Link>
+      </p>
+    )
+  }
+  return (
+    <>
+      <button type="button" className={primary ? 'btn btn-primary' : 'btn btn-ghost'} disabled={state.phase === 'sending'} aria-busy={state.phase === 'sending'} onClick={send}>
+        <ChatCircleDots aria-hidden="true" />{state.phase === 'sending' ? 'Đang gửi…' : 'Hỏi cán bộ'}
+      </button>
+      {state.phase === 'failed' && <p className="error" role="alert">{state.message} Câu hỏi của bạn vẫn còn ở đây, bấm Hỏi cán bộ để thử lại.</p>}
+    </>
+  )
+}

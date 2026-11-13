@@ -27,6 +27,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 ### Đã thêm
 - `POST /public/ask` trả câu trả lời dạng khối (`blocks`: nơi chốn, số liệu, giấy tờ, các bước, bảng, căn cứ, nút hành động) với số liệu lấy từ dữ liệu thủ tục và quy tắc đã duyệt, và tự hỏi lại (`kind: "clarify"`) khi quy tắc của thủ tục cần một sự kiện chưa biết hoặc câu hỏi mơ hồ, tối đa 2 vòng. Body nhận thêm `serviceCode`, `facts`, `clarifyRounds`. Mỗi câu hỏi được đếm vào `api.usage_events` (chỉ loại, thủ tục, xã).
+- Trang chủ mới: ô hỏi lớn (gõ, nói, tải hoặc chụp giấy tờ), phiếu chuẩn bị xem trước dựng từ dữ liệu thật của thủ tục 1.004873 và dải thủ tục hỗ trợ. Hỏi đáp hiển thị câu trả lời thành khối (số liệu kèm chỉ số trích dẫn, giấy tờ, các bước, bảng, căn cứ ở cột phải trên màn rộng, nút hành động); trợ lý hỏi lại bằng nút chọn, câu chưa có căn cứ mời Hỏi cán bộ với câu hỏi điền sẵn và trả về mã theo dõi. Trang Thủ tục có danh sách, tìm kiếm, chi tiết theo `?ma=` và khung Dữ liệu mở với lệnh `curl` lấy JSON-LD.
 
 ### Đã đổi
 - Giao diện có hai khung mới theo `DESIGN.md`: cổng công khai (thanh trên: Hỏi đáp, Thủ tục, Theo dõi câu hỏi, Dữ liệu mở, Chữ lớn, nút "Cán bộ Sở"; điện thoại có thanh dưới 4 mục) và khu cán bộ Sở (thanh bên trái, chỉ hiện các trang đúng vai). Bộ màu mới có cả bản tối theo cài đặt của thiết bị. `Xưởng` (`/thiet-ke`) và `Truy cập AI` (`/truy-cap-mcp`) giữ nguyên đường dẫn và nằm trong khu cán bộ; `Điều hành` mở ở `/so/dieu-hanh`. "Xem như ngày" thành nút nhỏ ở thanh trên.

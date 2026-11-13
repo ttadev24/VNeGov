@@ -28,11 +28,12 @@ import './tokens.css'
 import './base.css'
 import './components.css'
 import './shell.css'
-import './portal.css'
 import './screens/id.css'
 import './screens/nguon.css'
 import './screens/xuong.css'
 import './screens/citizen.css'
+import './screens/ask.css'
+import './screens/portal.css'
 
 export const metadata = { title: 'Trình duyệt số · VNeGov', icons: { icon: 'data:,' } }
 

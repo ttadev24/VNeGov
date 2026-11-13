@@ -47,7 +47,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .primary:hover:not(:disabled) { background: var(--accent-ink); transform: translateY(-1px); box-shadow: var(--shadow); }
   .secondary { background: var(--surface); color: var(--ink); border: 1.5px solid var(--line-2); padding: 0.55rem 1.1rem; font-weight: 500; }
   .secondary:hover:not(:disabled) { border-color: var(--ink-3); background: var(--surface-2); transform: translateY(-1px); }
-  .primary:active:not(:disabled), .secondary:active:not(:disabled), .tile:active { transform: scale(0.97); }
+  .primary:active:not(:disabled), .secondary:active:not(:disabled) { transform: scale(0.97); }
   .secondary.danger { color: var(--accent); border-color: var(--accent); }
   .secondary.danger:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
   .link { background: none; border: 0; color: var(--accent-ink); text-decoration: underline; text-underline-offset: 0.18em; cursor: pointer; padding: 0.25rem 0; font-weight: 500; }
@@ -93,21 +93,15 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .details dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
   .notes { margin: 0.25rem 0 0.5rem; padding-left: 1.1rem; display: grid; gap: 0.45rem; }
   .notes .chip { margin-left: 0.35rem; }
-  /* Chat on the home page. */
+  /* Bubbles and the page head, still used by Theo dõi and the older-user flow. */
   .hero { margin: 0.5rem 0 1.25rem; }
   .hero h2 { font-family: var(--font-body); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); margin: 0 0 0.4rem; }
-  .greeting { font-family: var(--font-body); font-weight: 500; font-size: clamp(2rem, 1.4rem + 3vw, 3.4rem); line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 0.75rem; max-width: 18ch; }
-  .greeting em { font-style: italic; color: var(--accent); }
-  .chat { display: grid; gap: 0.85rem; margin: 0 0 1.25rem; }
-  .chat:empty { display: none; }
   .bubble { margin: 0; padding: 0.8rem 1.1rem; max-width: min(42rem, 92%); border-radius: var(--r-lg); overflow-wrap: anywhere; animation: rise 280ms var(--ease) both; }
   .bubble.me { justify-self: end; background: var(--ink); color: var(--bg); border-bottom-right-radius: 6px; }
   .bubble.bot { background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 6px; box-shadow: var(--shadow-1); display: grid; gap: 0.7rem; justify-items: start; }
   .bubble.bot p { margin: 0; }
   .bubble .error { margin: 0; }
   .answer { white-space: pre-line; }
-  .chat > .status { display: inline-flex; align-items: center; gap: 0.6rem; justify-self: start; margin: 0; padding: 0.65rem 1rem; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); }
-  .chat > .status::before { content: ''; width: 0.5rem; height: 0.5rem; border-radius: var(--pill); background: var(--accent); animation: blink 1s ease-in-out infinite alternate; }
   .tag { margin-left: 0.4rem; font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.55em; border-radius: var(--pill); background: var(--ok-soft); color: var(--ok); }
   /* Citation chips. */
   .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.45rem; }
@@ -124,28 +118,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .mic:hover:not(:disabled) { border-color: var(--accent); }
   .mic.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); animation: blink 1s ease-in-out infinite alternate; }
   .mic-note { margin: 0.4rem 0 0; font-size: 0.875rem; color: var(--ink-3); }
-  /* The home ask box is one rounded bar with the send button inside it. */
-  .hero-ask { background: var(--surface); border-radius: var(--r-lg); padding: 0.9rem 0.9rem 0.9rem 1.1rem; box-shadow: var(--shadow-2); border: 1px solid var(--line); }
-  .hero-ask .ask-line input { border: 0; box-shadow: none; font-size: 1.05rem; background: var(--surface-2); border-radius: var(--pill); padding: 0.65rem 1.1rem; }
-  .hero-ask .ask-line input:focus-visible { outline: none; }
-  .hero-ask:focus-within { box-shadow: var(--shadow-2), 0 0 0 3px var(--accent); }
-  h2.after { margin-top: 2.5rem; }
-  /* Bento shortcut tiles on the empty home page. */
-  .bento { display: grid; gap: 0.75rem; margin-top: 1.25rem; }
-  .examples, .shortcuts { display: grid; gap: 0.75rem; margin: 0; }
-  .examples { grid-template-columns: 1fr; }
-  .shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .shortcuts .tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
-  .bento-label { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); margin: 0.5rem 0 -0.25rem; }
-  .tile { display: grid; align-content: start; gap: 0.3rem; text-align: left; text-decoration: none; min-height: 8rem; padding: 1rem 1.1rem; border: 0; border-radius: var(--r-lg); background: var(--d-bg); color: var(--ink); cursor: pointer;
     box-shadow: inset 0 0 0 1px var(--line); transition: transform 200ms var(--ease), box-shadow 200ms var(--ease); animation: pop 360ms var(--ease) both; }
-  .tile:hover { transform: translateY(-3px); box-shadow: var(--shadow-2); }
-  .tile:focus-visible { outline-offset: 3px; border-radius: var(--r-lg); }
-  .tile-icon { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: var(--r); background: var(--surface); font-size: 1.35rem; margin-bottom: 0.35rem; }
-  .tile b { font-family: var(--font-body); font-weight: 600; font-size: 1.15rem; }
-  .tile .tile-text { color: var(--d-fg); font-size: 0.9rem; line-height: 1.45; }
-  .shortcuts .tile:nth-child(2), .examples .tile:nth-child(3) { animation-delay: 60ms; }
-  .shortcuts .tile:nth-child(3) { animation-delay: 120ms; }
   /* Public verification page (/v/<id>): official, one big verdict. */
   #app.verify { max-width: 34rem; padding-top: 1.5rem; }
   .seal { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1rem; }
@@ -251,11 +224,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   }
   .graph { display: block; width: 100%; min-width: 760px; height: auto; }
   .values { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
-  @media (min-width: 720px) {
-    .examples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .shortcuts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .shortcuts .tile:last-child:nth-child(odd) { grid-column: auto; }
-  }
   @media (max-width: 640px) {
     .masthead { flex-wrap: wrap; gap: 0.6rem; }
     .who { justify-content: start; text-align: left; font-size: 0.85rem; }
@@ -279,7 +247,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .actions { flex-wrap: wrap; }
     .actions .choices { width: 100%; }
     .actions .choices > * { flex: 1 1 auto; white-space: nowrap; }
-    .tile { min-height: 7rem; }
   }
   .status:empty { display: none; }
   .kho-file .doc-meta { margin: 0; }
@@ -347,7 +314,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .reader-card :is(.primary, .secondary, .ghost, .reader-confirmed) { min-height: 36px; padding-top: 0; padding-bottom: 0; }
   }
   .reader-card[data-state='dropped'] :is(.reader-name, .reader-title, .reader-fields input, .reader-fields select, .reader-fields textarea, .reader-fields .check) { color: var(--ink-600); -webkit-text-fill-color: var(--ink-600); }
-  .ask-layout { display: grid; grid-template-columns: minmax(0, 1fr); }
   .elderly { font-size: 1.25rem; line-height: 1.55; }
   .elderly .primary, .elderly .secondary, .elderly button.link { min-height: 56px; font-size: 1.125rem; }
   .elderly .big-nav { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; margin: 0.5rem 0 1.5rem; }

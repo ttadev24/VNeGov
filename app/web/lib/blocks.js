@@ -1,0 +1,116 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { MAX_QUESTION } from './askParam.js'
+
+const PORTAL_HOST = /(^|\.)dichvucong\.gov\.vn$/
+const SERVICE_CODE = /^\d\.\d{6}$/
+
+/** The number written on a citation chip: block numbers start at 1, so anything else has no chip. */
+export const citeLabel = (n) => (Number.isInteger(n) && n >= 1 ? String(n) : null)
+
+/**
+ * Where an action of the actions block goes. ctx = { serviceCode?, question? }.
+ * null means the action has no address: it is a button (read) or it lacks what it needs (no procedure, no portal link).
+ */
+export function actionHref(action, ctx = {}) {
+  switch (action?.kind) {
+    case 'checklist':
+      return SERVICE_CODE.test(ctx.serviceCode ?? '') ? `/phieu?thu-tuc=${encodeURIComponent(ctx.serviceCode)}` : null
+    case 'upload':
+      return '/doc-giay'
+    case 'portal':
+      try {
+        const u = new URL(action.href)
+        return u.protocol === 'https:' && PORTAL_HOST.test(u.hostname) ? u.href : null
+      } catch {
+        return null
+      }
+    case 'ask-officer':
+      return `/theo-doi?hoi=${encodeURIComponent(String(ctx.question ?? '').trim().slice(0, MAX_QUESTION))}`
+    default:
+      return null
+  }
+}
+
+const dots = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+const days = (iso) => /^P(\d+)D$/.exec(iso ?? '')?.[1]
+
+/** The figures strip of a procedure page, read from its JSON-LD record; a figure the record does not hold is left out. */
+export function serviceFacts(ld) {
+  const items = []
+  const price = ld?.offers?.price
+  if (typeof price === 'number') items.push({ key: 'fee', label: 'Lệ phí', value: price === 0 ? 'Miễn phí' : `${dots(price)} ${ld.offers.priceCurrency === 'VND' ? 'đồng' : ld.offers.priceCurrency}`, note: ld.offers.description })
+  const d = days(ld?.processingTime)
+  if (d) items.push({ key: 'time', label: 'Thời hạn giải quyết', value: `${d} ngày làm việc`, note: ld['x:processingTimeNote'] })
+  if (Number.isInteger(ld?.['x:certificateValidityMonths'])) items.push({ key: 'validity', label: 'Giá trị sử dụng', value: `${ld['x:certificateValidityMonths']} tháng` })
+  if (typeof ld?.provider === 'string' && ld.provider) items.push({ key: 'place', label: 'Nơi nộp', value: ld.provider })
+  return items
+}
+
+/** The legislation slugs of a record ("nd-123-2015/dieu-22") as in-app addresses with a readable label. */
+export function lawLinks(ld) {
+  return (Array.isArray(ld?.legislation) ? ld.legislation : []).filter((s) => /^[\w-]+\/[\w-]+$/.test(s)).map((slug) => {
+    const [law, part] = slug.split('/')
+    return { href: `/id/law/${slug}`, label: `${law}, ${part.startsWith('dieu-') ? `Điều ${part.slice(5)}` : 'Phụ lục'}` }
+  })
+}
+
+/** The command of the open-data frame of a procedure page. */
+export const curlCommand = (origin, code) => `curl -H 'Accept: application/ld+json' ${origin}/id/service/${code}`
+
+/**
+ * What the assistant asks back, as a text and its buttons, from a /public/ask result; null for any other result.
+ * Each option's `pick` says what the browser sends when it is chosen: a ward code, a district to add to the question, a fact value
+ * of the procedure's rules, or (the model's own question, which has no fact id) the label itself as an answer.
+ */
+export function choiceView(r) {
+  if (r?.kind === 'clarify') {
+    const pick = r.source === 'rule' ? (o) => ({ fact: r.fact, value: o.value }) : (o) => ({ answer: o.label })
+    return { text: r.text, options: r.options.map((o) => ({ key: o.value, label: o.label, pick: pick(o) })) }
+  }
+  if (r?.kind === 'choose-ward') {
+    return { text: r.text, options: r.candidates.map((c) => ({ key: c.code, label: c.name, isDefault: Boolean(c.isDefault), pick: { wardCode: c.code } })) }
+  }
+  if (r?.kind === 'ask-district') {
+    return {
+      text: r.text,
+      options: [
+        ...r.districts.map((d) => ({ key: `d-${d}`, label: d, pick: { district: d } })),
+        ...(r.newCandidates ?? []).map((c) => ({ key: c.code, label: c.name, pick: { wardCode: c.code } })),
+      ],
+    }
+  }
+  return null
+}
+
+/**
+ * The next /public/ask body after the person picked an option of message `m` (m keeps what its own request carried).
+ * A rule's fact joins `facts` and the procedure is kept; the model's own question is answered by adding the label to the question.
+ * Every pick that asks back again counts one round, so the assistant stops asking after the server's limit.
+ */
+export function followUp(m, pick, result) {
+  // The server takes at most MAX_QUESTION characters; when the added words do not fit, the start of the question gives way.
+  const joined = (extra) => `${m.question} ${extra}`.slice(-MAX_QUESTION)
+  const base = { question: m.question, history: m.history, wardCode: m.wardCode, serviceCode: m.serviceCode, facts: m.facts, clarifyRounds: m.clarifyRounds ?? 0 }
+  if (pick.wardCode) return { ...base, wardCode: pick.wardCode }
+  if (pick.district) return { ...base, question: joined(pick.district) }
+  if (pick.fact) return { ...base, facts: { ...m.facts, [pick.fact]: pick.value }, serviceCode: result.serviceCode ?? m.serviceCode, clarifyRounds: base.clarifyRounds + 1 }
+  return { ...base, question: joined(pick.answer), clarifyRounds: base.clarifyRounds + 1 }
+}

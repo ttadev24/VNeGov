@@ -29,7 +29,6 @@ const globals = read('../app/globals.css')
 const tokens = read('../app/tokens.css')
 const layout = read('../app/layout.js')
 const components = read('../app/components.css')
-const portal = read('../app/portal.css')
 const shell = read('../app/shell.css')
 const SCREENS = readdirSync(new URL('../app/screens/', import.meta.url)).filter((f) => f.endsWith('.css')).map((f) => `screens/${f}`)
 const pkg = read('../../package.json')
@@ -84,7 +83,7 @@ const setByScripts = () => {
 }
 
 test('every var() used by a stylesheet is defined in tokens.css, in the stylesheet or by a component style', () => {
-  const sheets = ['base.css', 'components.css', 'shell.css', 'portal.css', ...SCREENS.map((f) => f)]
+  const sheets = ['base.css', 'components.css', 'shell.css', ...SCREENS.map((f) => f)]
   const known = new Set([...defined(tokens), ...setByScripts(), ...sheets.flatMap((f) => [...defined(read(`../app/${f}`))])])
   // Radix sets this one on the popover it positions.
   known.add('--radix-popover-trigger-width')
@@ -110,11 +109,6 @@ const noLiterals = (css) => {
   assert.doesNotMatch(body, /border-radius:\s*\d/)
   assert.doesNotMatch(body, /box-shadow:\s*\d/)
 }
-
-test('portal.css is one @layer screens block with no literal color, radius or shadow', () => {
-  assert.match(portal, /^@layer screens \{/m)
-  noLiterals(portal)
-})
 
 test('every screens/*.css is one @layer screens block with no literal color, radius or shadow', () => {
   assert.ok(SCREENS.length >= 4, SCREENS.join())
