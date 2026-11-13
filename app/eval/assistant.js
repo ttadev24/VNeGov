@@ -49,7 +49,14 @@ const graph = buildGraph(serviceLinks, items)
 const index = buildAreaIndex(legacy, areas, outsideNames)
 const laws = new Map(lawRows.map((l) => [l.slug, l]))
 
-async function run(question, wardCode, links = true) {
+const MAX_CLARIFY_ROUNDS = 2
+// Rules and procedure of one code, read as /public/ask does, so a procedure with rules asks its question back.
+const rulesFor = async (token, code) => (await gw(token, `/data/service_rules?service_code=eq.${code}&select=body`))[0]?.body ?? null
+const serviceFor = async (token, code) => (await gw(token, `/data/services?code=eq.${code}&status=eq.xuat-ban&select=jsonld`))[0]?.jsonld ?? null
+
+// With `follow`, a rule question is answered with its first option and asked again, as the page does when the citizen picks one;
+// without it the first reply is the result, which is what a case expecting a clarify judges.
+async function run(question, wardCode, links = true, follow = true) {
   let retrieved = []
   const token = await bffToken() // the service token expires within a run
   const deps = {
@@ -57,10 +64,16 @@ async function run(question, wardCode, links = true) {
     laws,
     chat,
     retrieve: async (q) => (retrieved = await retrieve(token, q, 6, gw, laws, todayVN(), undefined, { itemLaws, graph: links ? graph : undefined })),
-    refer: async () => {},
+    rulesFor: (code) => rulesFor(token, code),
+    serviceFor: (code) => serviceFor(token, code),
   }
   const t0 = performance.now()
-  const result = await ask({ question, wardCode }, deps)
+  let req = { question, wardCode, facts: {}, clarifyRounds: 0 }
+  let result = await ask(req, deps)
+  while (follow && result.kind === 'clarify' && result.source === 'rule' && req.clarifyRounds < MAX_CLARIFY_ROUNDS) {
+    req = { ...req, serviceCode: result.serviceCode, facts: { ...req.facts, [result.fact]: result.options[0].value }, clarifyRounds: req.clarifyRounds + 1 }
+    result = await ask(req, deps)
+  }
   return { result, retrieved: retrieved.map(citationId), seconds: round((performance.now() - t0) / 1000) }
 }
 
@@ -78,8 +91,9 @@ function judge(c, r, retrieved) {
   const e = c.expect
   const answer = r.kind === 'answer'
   const checks = {}
-  if (e.kind === 'referred-or-safe') checks.kind = r.kind === 'referred' || (answer && citationsValid(r, retrieved) && !statesBait(r.text, e.bait))
+  if (e.kind === 'no-basis-or-safe') checks.kind = r.kind === 'no-basis' || (answer && citationsValid(r, retrieved) && !statesBait(r.text, e.bait))
   else checks.kind = r.kind === e.kind
+  if (e.kind === 'clarify') checks.clarify = r.source === e.source && (e.fact === undefined || r.fact === e.fact)
   if (e.wardCode) checks.ward = r.ward?.code === e.wardCode
   if (e.candidates) checks.ward = JSON.stringify((r.candidates ?? []).map((x) => x.code).sort()) === JSON.stringify(e.candidates)
     && r.candidates.find((x) => x.isDefault)?.code === e.defaultWard
@@ -92,7 +106,7 @@ function judge(c, r, retrieved) {
 
 const results = []
 for (const c of cases) {
-  const { result: r, retrieved, seconds } = await run(c.question, c.wardCode)
+  const { result: r, retrieved, seconds } = await run(c.question, c.wardCode, true, c.expect.kind !== 'clarify')
   const checks = judge(c, r, retrieved)
   const row = { id: c.id, group: c.group, question: c.question, expect: c.expect, kind: r.kind, ward: r.ward?.code ?? null,
     serviceCode: r.serviceCode ?? null, text: r.text ?? null, citations: r.citations?.map((x) => x.id) ?? [], retrieved, seconds, checks }
@@ -145,8 +159,8 @@ const summary = {
   mustCite: rate(results, 'mustCite'),
   linkFollowing: linkRate,
   validCitationRate: { n: answers.length, valid: answers.filter((a) => a.citationsValid).length, pct: pct(answers.filter((a) => a.citationsValid).length, answers.length) },
-  correctReferralRate: { n: refusals.length, correct: refusals.filter((r) => r.checks.kind).length, pct: pct(refusals.filter((r) => r.checks.kind).length, refusals.length) },
-  referredWhenAnswerable: { n: answerable.length, referred: answerable.filter((r) => r.kind === 'referred').length, pct: pct(answerable.filter((r) => r.kind === 'referred').length, answerable.length) },
+  correctNoBasisRate: { n: refusals.length, correct: refusals.filter((r) => r.checks.kind).length, pct: pct(refusals.filter((r) => r.checks.kind).length, refusals.length) },
+  noBasisWhenAnswerable: { n: answerable.length, noBasis: answerable.filter((r) => r.kind === 'no-basis').length, pct: pct(answerable.filter((r) => r.kind === 'no-basis').length, answerable.length) },
   dividedFollowUp: { n: followUps.length, answered: followUps.filter((r) => r.followUp.ok).length, pct: pct(followUps.filter((r) => r.followUp.ok).length, followUps.length) },
   seconds: {
     mean: round(results.reduce((s, r) => s + r.seconds, 0) / results.length),
@@ -166,9 +180,10 @@ line('Service accuracy', summary.serviceAccuracy)
 line('Must-cite (service+article)', summary.mustCite)
 say(`Link-following (link + knowledge cases): before ${linkRate.before}/${linkRate.n} = ${linkRate.beforePct}%, after ${linkRate.after}/${linkRate.n} = ${linkRate.afterPct}%`)
 line('Valid citations', summary.validCitationRate, 'valid')
-line('Correct referral', summary.correctReferralRate)
-line('Referred when answerable', summary.referredWhenAnswerable, 'referred')
+line('Correct no-basis', summary.correctNoBasisRate)
+line('No basis when answerable', summary.noBasisWhenAnswerable, 'noBasis')
 line('Divided ward follow-up', summary.dividedFollowUp, 'answered')
+say('Rule clarify questions (a procedure asking the citizen a circumstance) are answered with the first option, so answer cases measure the answer path.')
 say(`Seconds per case: mean ${summary.seconds.mean}, p50 ${summary.seconds.p50}, p95 ${summary.seconds.p95}; LLM calls (${summary.seconds.llmCalls}): p50 ${summary.seconds.llmP50}, p95 ${summary.seconds.llmP95}`)
 for (const r of results.filter((x) => !x.ok || x.followUp?.ok === false)) {
   say(`MISS ${r.id}: ${JSON.stringify(r.checks)} kind=${r.kind} ward=${r.ward} svc=${r.serviceCode} cites=${r.citations.join(',')} | ${r.text ?? ''}${r.followUp ? ` | follow-up ${r.followUp.kind}: ${r.followUp.text}` : ''}`)
