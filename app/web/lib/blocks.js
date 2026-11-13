@@ -80,8 +80,10 @@ export const curlCommand = (origin, code) => `curl -H 'Accept: application/ld+js
  */
 export function choiceView(r) {
   if (r?.kind === 'clarify') {
-    const pick = r.source === 'rule' ? (o) => ({ fact: r.fact, value: o.value }) : (o) => ({ answer: o.label })
-    return { text: r.text, options: r.options.map((o) => ({ key: o.value, label: o.label, pick: pick(o) })) }
+    const fromRule = r.source === 'rule'
+    const pick = fromRule ? (o) => ({ fact: r.fact, value: o.value }) : (o) => ({ answer: o.label })
+    // A rule's options cover every case; the model's may all miss, so its question also offers the officer.
+    return { text: r.text, options: r.options.map((o) => ({ key: o.value, label: o.label, pick: pick(o) })), officer: !fromRule }
   }
   if (r?.kind === 'choose-ward') {
     return { text: r.text, options: r.candidates.map((c) => ({ key: c.code, label: c.name, isDefault: Boolean(c.isDefault), pick: { wardCode: c.code } })) }

@@ -32,12 +32,14 @@ import AnswerCard from '../../../components/answer/AnswerCard.js'
 import NoBasisCard from '../../../components/answer/NoBasisCard.js'
 import ErrorCard from '../../../components/answer/ErrorCard.js'
 import ChoiceBlock from '../../../components/answer/blocks/ChoiceBlock.js'
+import OfficerAsk from '../../../components/answer/OfficerAsk.js'
 import { createPlayer } from '../../../lib/player.js'
 import { readMode as loadReadMode, saveReadMode, shouldAutoRead } from '../../../lib/autoRead.js'
 import { formatDay, isValidDay, todayVN } from '../../../lib/asOf.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { MAX_QUESTION, readAskParam } from '../../../lib/askParam.js'
 
+const ASK_BACK_REASON = 'Trợ lý hỏi lại, người dân chọn hỏi cán bộ'
 const EXAMPLES = ['Phường cũ của tôi nay là phường nào?', 'Khai sinh cho con cần giấy tờ gì?', 'Chứng thực bản sao ở đâu?']
 
 export default function AskPage() {
@@ -179,7 +181,14 @@ export default function AskPage() {
     if (m.error) return <ErrorCard message={m.error} question={m.question} canRetry={isLatest(m)} onRetry={() => send({ question: m.question, history: m.history, wardCode: m.wardCode, serviceCode: m.serviceCode, facts: m.facts, clarifyRounds: m.clarifyRounds }, m.askedByVoice)} />
     const r = m.result
     const choices = choiceView(r)
-    if (choices) return <ChoiceBlock text={choices.text} options={choices.options} disabled={!isLatest(m)} onChoose={(o) => choose(m, o)} />
+    if (choices) {
+      return (
+        <>
+          <ChoiceBlock text={choices.text} options={choices.options} disabled={!isLatest(m)} onChoose={(o) => choose(m, o)} />
+          {choices.officer && <div className="blk-actions"><OfficerAsk question={m.question} context={{ ...(m.serviceCode && { serviceCode: m.serviceCode }), ...(m.wardCode && { wardCode: m.wardCode }), ...(m.facts && { facts: m.facts }), reason: ASK_BACK_REASON }} /></div>}
+        </>
+      )
+    }
     if (r.kind === 'answer') {
       const read = speak && r.speech?.length ? { speech: r.speech, reading: readingOf(m), ...handlers(m) } : null
       return <AnswerCard uid={m.id} result={r} question={m.question} facts={m.facts} read={read} asOfNote={asOfNote(r)} />

@@ -71,7 +71,7 @@ Each journey passes through the screens fixed in `screens-v1` (screens 1 to 13).
 | Step | Screen | Chị Lan does | Pain point | Interface supports with |
 |---|---|---|---|---|
 | Ask | Home, Q&A | Types or speaks one sentence with the old ward name | Does not know the new ward name | Accepts the old ward name and shows a "phường cũ, nay là" ("old ward, now") pill |
-| Gets a follow-up | Q&A | Chooses "Đã ly hôn" ("Divorced") | Legal question is hard to understand | Everyday wording, 2 to 4 choice buttons, at most twice |
+| Gets a follow-up | Q&A | Chooses "Đã ly hôn" ("Divorced") | Legal question is hard to understand | Everyday wording, 2 to 4 choice buttons, at most twice; a follow-up the AI writes itself also offers "Hỏi cán bộ", since its choices may all miss |
 | Read the answer | Q&A | Reads the fee, papers to bring, steps | Does not trust the numbers | A strip of figures with citation chips; the original legal passage can be opened |
 | Photograph a paper | Document reading | Photographs the divorce decision | Fears leaking the photo; blurry image | The line "Ảnh chỉ dùng trong phiên này" ("The photo is used only in this session"); numbered red boxes at the exact spot each value was taken from; every field editable |
 | Take the checklist | Preparation checklist (phiếu chuẩn bị) | Downloads the pre-filled declaration form, saves the QR code | Thinks the checklist means the file is already submitted | The line "Phiếu chỉ để chuẩn bị, không thay hồ sơ nộp" ("The checklist is only for preparation, it does not replace the submitted file"); the primary button leads to the Cổng Dịch vụ công page of the right procedure |
@@ -120,7 +120,7 @@ The team designs the interface in two diamonds, each one opening up and then nar
 Five principles drawn from A to D. When two rules in Part II conflict, the earlier principle wins.
 
 1. **Correct first, fast second.** With no basis, say there is no basis and point the way to ask an officer; never guess. Every legal number traces back to its source.
-2. **Ask little, ask at the right time.** Ask back with choice buttons, at most twice, and only when the answer depends on it.
+2. **Ask little, ask at the right time.** Ask back with choice buttons, at most twice, and only when the answer depends on it. Choices from a procedure's rules are complete; choices the AI writes are not, so that follow-up also offers "Hỏi cán bộ".
 3. **Visible privacy.** Citizens are told that their photo is not stored, right where they upload it.
 4. **One screen, one main task.** Each screen has exactly one primary button; in Chữ lớn (Large text) each screen has exactly one task.
 5. **Clear accountability.** Officers always see who drafted, who approved, and what happens on approval; the system blocks one person from drafting and approving the same item.

@@ -72,6 +72,15 @@ test('choiceView turns a rule question into fact picks and the model question in
   assert.equal(choiceView({ kind: 'answer' }), null)
 })
 
+test('choiceView offers the officer next to the model question only', () => {
+  const rule = choiceView({ kind: 'clarify', source: 'rule', text: 'Đã kết hôn chưa?', fact: 'da-ket-hon', options: [{ value: 'khong', label: 'Chưa từng' }] })
+  const ai = choiceView({ kind: 'clarify', source: 'ai', text: 'Bạn muốn làm gì?', options: [{ value: 'Khai sinh', label: 'Khai sinh' }] })
+  const ward = choiceView({ kind: 'choose-ward', text: 't', candidates: [{ code: '26740', name: 'Phường Sài Gòn' }] })
+  assert.equal(ai.officer, true)
+  assert.equal(rule.officer, false)
+  assert.ok(!ward.officer)
+})
+
 test('choiceView lists districts then new wards for ask-district and marks the default ward', () => {
   const district = choiceView({ kind: 'ask-district', text: 't', districts: ['Quận 1'], newCandidates: [{ code: '26740', name: 'Phường Sài Gòn' }] })
   assert.deepEqual(district.options.map((o) => o.pick), [{ district: 'Quận 1' }, { wardCode: '26740' }])
