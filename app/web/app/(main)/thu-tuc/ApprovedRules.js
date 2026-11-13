@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 'use client'
 import { useEffect, useState } from 'react'
 import { publicApi } from '../../../lib/api.js'
@@ -64,7 +65,7 @@ export default function ApprovedRules({ code }) {
         <ul className="rule-public-list">
           {state.rules.map((rule, i) => (
             <li key={i} className="rule-public">
-              <p className="rule-public-when"><b>Nếu</b> {rule.when || 'luôn luôn'}</p>
+              <p className="rule-public-when"><b>{rule.when}</b></p>
               <ul className="rule-public-then">{rule.then.map((t, j) => <li key={j}>{t}</li>)}</ul>
               <Basis basis={rule.basis} />
             </li>

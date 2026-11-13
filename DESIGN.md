@@ -63,7 +63,7 @@ Một khối `:root`, khớp từng ký tự với `app/web/app/tokens.css` (`ap
   --info: #3c46c9;   --info-soft: #ecedff;
   --on-accent: #ffffff;   /* text on --accent, --ok and the ink buttons */
   --shadow: 0 1px 2px rgb(18 24 38 / 6%), 0 12px 32px -14px rgb(18 24 38 / 22%);
-  --r-sm: 10px;  --r: 14px;  --r-lg: 20px;  --pill: 999px;
+  --r-xs: 4px;  --r-sm: 10px;  --r: 14px;  --r-lg: 20px;  --pill: 999px;
 
   /* Neutral and status scales: older components still read these; dark mode redefines them (DESIGN.md section 3) */
   --brand-50: #fdf2f2;  --brand-100: #fde8e8; --brand-200: #fcd2d2;

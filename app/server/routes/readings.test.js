@@ -184,6 +184,14 @@ test('source file is stored under its sha256 and downloads for any department us
   assert.equal((await get('nguoikhac', 'khong-phai-uuid')).statusCode, 404)
 })
 
+test('a source download without an extension in its name is named tai-lieu.<kind>', async (t) => {
+  const { app, read, rows } = await setup(t)
+  await read({ headers: { 'x-file-name': encodeURIComponent('Quy trình') } })
+  const res = await app.inject({ method: 'GET', url: `/api/readings/${rows[0].id}/source`, headers: { authorization: 'Bearer quantri' } })
+  assert.equal(res.statusCode, 200)
+  assert.match(res.headers['content-disposition'], /filename\*=UTF-8''tai-lieu\.docx$/)
+})
+
 test('a reading whose stored file is gone answers 404 instead of an empty download', async (t) => {
   const { app, read, rows, files } = await setup(t)
   await read()
@@ -294,9 +302,9 @@ test('requests that cannot be read are refused with an HTTP status before the st
   }
 })
 
-test('the citizen upload route does not take Word files', async (t) => {
+test('the citizen paper-reading route does not take Word files', async (t) => {
   const { app } = await setup(t)
-  const res = await app.inject({ method: 'POST', url: '/api/files', headers: { authorization: 'Bearer dan', 'content-type': DOCX }, payload: QT5 })
+  const res = await app.inject({ method: 'POST', url: '/public/papers/read?thuTuc=2.000528', headers: { 'content-type': DOCX }, payload: QT5 })
   assert.equal(res.statusCode, 415)
 })
 

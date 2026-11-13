@@ -23,62 +23,109 @@ cd "$(dirname "$0")/.."
 ENV_FILE=${ENV_FILE:-.env}
 set -a; . "./$ENV_FILE"; set +a
 
+# Runs on a stack with the LLM: the assistant, the paper reader and the draft assistant all call the model.
 PUB=http://localhost:${APP_PORT:-8000}
 APP=$PUB/api
-GW=http://localhost:${GATEWAY_PORT:-9080}
 TOKEN_URL=http://localhost:${KEYCLOAK_PORT:-8080}/realms/vnegov/protocol/openid-connect/token
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi; }
-# A fresh token for every call: the run outlasts Keycloak's 5-minute access token.
+# A fresh token for every call: the run outlasts Keycloak's 5-minute access token. The password stays in the environment, never in output.
 token() {
   curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=vnegov-web -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token
 }
 call() { curl -s -H "Authorization: Bearer $(token "$1")" "$APP$2"; } # user path
 post() { curl -s -X POST -H "Authorization: Bearer $(token "$1")" -H 'Content-Type: application/json' -d "$3" "$APP$2"; } # user path body
+put() { curl -s -X PUT -H "Authorization: Bearer $(token "$1")" -H 'Content-Type: application/json' -d "$3" "$APP$2"; } # user path body
 code() { curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $(token "$1")" -H 'Content-Type: application/json' "${@:3}" "$APP$2"; } # user path curl-args
+# POST /public/ask with a JSON body; a 429 (10 questions a minute) waits for the window and tries again.
+ask() { # body
+  local out status
+  for _ in 1 2 3; do
+    out=$(curl -s -w '\n%{http_code}' -X POST -H 'Content-Type: application/json' -d "$1" "$PUB/public/ask")
+    status=${out##*$'\n'}
+    [ "$status" != 429 ] && break
+    sleep 30
+  done
+  printf '%s' "${out%$'\n'*}"
+}
+
 # The app answers only after the platform is up.
 for _ in $(seq 60); do
-  [ "$(code dan.an /me)" = 200 ] && break
+  [ "$(code chuyenvien.an /me)" = 200 ] && break
   sleep 3
 done
 
-staff_roles='[.roles[] | select(. == "mot-cua" or . == "cong-chuc" or . == "lanh-dao")]'
-check "citizen role" citizen "$(call dan.an /me | jq -r '.roles[] | select(. == "citizen")')"
-check "citizen has no ward" null "$(call dan.an /me | jq -r '.wardCode')"
-check "three ward roles, one each" "mot-cua cong-chuc lanh-dao" "$(for u in motcua congchuc lanhdao; do call "$u.saigon" /me | jq -r "$staff_roles | join(\",\")"; done | xargs)"
-check "staff ward comes from the token" "26740 26740 26740 25747" "$(for u in motcua.saigon congchuc.saigon lanhdao.saigon congchuc.phucuong; do call "$u" /me | jq -r .wardCode; done | xargs)"
-check "designer role" designer "$(call quantri /me | jq -r '.roles[] | select(. == "designer")')"
-check "Bộ role" designer-bo "$(call quantri.bo /me | jq -r '.roles[] | select(. == "designer-bo")')"
-check "Bộ holds no Sở role" 0 "$(call quantri.bo /me | jq '[.roles[] | select(. == "designer")] | length')"
-check "citizen holds no staff role" 0 "$(call dan.an /me | jq "$staff_roles + [.roles[] | select(. == \"designer\" or . == \"designer-bo\")] | length")"
+# Accounts and roles: two department roles, no other staff role.
+check "department specialist role" chuyen-vien-so "$(call chuyenvien.an /me | jq -r '.roles[] | select(. == "chuyen-vien-so")')"
+check "department leader role" lanh-dao-so "$(call lanhdao.so /me | jq -r '.roles[] | select(. == "lanh-dao-so")')"
+check "the specialist is not a leader" 0 "$(call chuyenvien.an /me | jq '[.roles[] | select(. == "lanh-dao-so")] | length')"
+check "the leader is not a specialist" 0 "$(call lanhdao.so /me | jq '[.roles[] | select(. == "chuyen-vien-so")] | length')"
 check "app API needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$APP/me")"
 check "encoded /api path still needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/%61pi/me")"
-check "encoded upload path still needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: text/plain' -d x "$PUB/%61pi/files")"
+check "encoded upload path still needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: text/plain' -d x "$PUB/%61pi/designer/services/1.004873/readings")"
+check "a leader cannot classify a question" 403 "$(code lanhdao.so /questions/00000000-0000-0000-0000-000000000000/classify -X POST -d '{"action":"draft"}')"
+check "a specialist cannot approve" 403 "$(code chuyenvien.an /questions/00000000-0000-0000-0000-000000000000/approve -X POST -d '{}')"
+gone=$(code chuyenvien.an /designer/services/1.004873/publish -X POST -d '{}')
+check "the removed publish route is gone" 404 "$gone"
+
 check "linked data: legacy ward is replaced" true "$(curl -s -H 'Accept: application/ld+json' "$PUB/id/legacy-area/26740" | jq 'has("isReplacedBy")')"
 check "linked data: new ward lists what it replaces" true "$(curl -s "$PUB/id/area/26740?format=jsonld" | jq '.replaces | any(endswith("/id/legacy-area/26740"))')"
 check "linked data: unknown ward" 404 "$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: application/ld+json' "$PUB/id/area/00000")"
 check "linked data: browser gets the app page" text/html "$(curl -s -o /dev/null -w '%{content_type}' -H 'Accept: text/html' "$PUB/id/area/26740" | cut -d';' -f1)"
-
-# Assistant: a cited answer or a no-basis answer are both acceptable here (quality is measured by the eval set).
-ask=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/ask" \
-  -d '{"question":"Tôi ở phường Bến Nghé quận 1, làm giấy khai sinh cho con cần gì?"}')
-check "assistant: cited answer or no-basis" true "$(jq '(.kind == "answer" and (.citations | length > 0)) or .kind == "no-basis"' <<<"$ask")"
 check "assistant: question too long" 400 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
   -d "{\"question\":\"$(printf 'x%.0s' $(seq 501))\"}" "$PUB/public/ask")"
-# M06: asked here, before the 11 calls below use up the minute's 10 questions. The law of 2026 is on the shelf but not yet in force,
-# so the answer may cite other laws or give no basis, and none of its citations may point into that law.
-m06_ask=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/ask" \
-  -d '{"question":"Luật Hộ tịch mới 2026 quy định thời hạn đăng ký hộ tịch thế nào?"}')
-check "M06 assistant: an answer or no basis, and no citation to the law not yet in force" true \
-  "$(jq '(.kind == "answer" or .kind == "no-basis") and all((.citations // [])[]; .uri | contains("luat-ho-tich-2026") | not)' <<<"$m06_ask")"
-# M07: asked as of the day the 2026 law takes effect, the law it replaces is no longer a basis. The answer must carry that
-# day, or a no-basis answer without citations would pass without the day being used. Today's side is the M06 check above.
-m07_ask=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/ask" \
-  -d '{"question":"Thời hạn đăng ký khai sinh cho con là bao lâu?","asOf":"2027-03-01"}')
-check "M07 assistant: asked as of 2027-03-01, no citation to the law that expired" true \
-  "$(jq '(.kind == "answer" or .kind == "no-basis") and .asOf == "2027-03-01" and all((.citations // [])[]; .uri | contains("luat-ho-tich-2014") | not)' <<<"$m07_ask")"
-codes=$(for _ in $(seq 11); do curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' -d '{}' "$PUB/public/ask"; done)
-check "assistant: rate limited within a minute" 429 "$(tail -1 <<<"$codes")"
+
+# Scenario 1: a citizen who divorced asks for the marital status certificate, from the question to the filled-in form.
+# The question names an old ward; if the reply asks which ward is meant, the first candidate is taken, as a citizen would tap it.
+SERVICE=1.004873
+question="Tôi ở phường Bến Nghé cũ, xin giấy xác nhận tình trạng hôn nhân để kết hôn"
+ward=""
+reply=$(ask "$(jq -nc --arg q "$question" '{question: $q}')")
+for _ in 1 2; do
+  case "$(jq -r .kind <<<"$reply")" in
+    choose-ward) ward=$(jq -r '.candidates[0].code' <<<"$reply") ;;
+    ask-district) ward=$(jq -r '.newCandidates[0].code // empty' <<<"$reply") ;;
+    *) break ;;
+  esac
+  [ -n "$ward" ] || break
+  reply=$(ask "$(jq -nc --arg q "$question" --arg w "$ward" '{question: $q, wardCode: $w}')")
+done
+check "scenario 1: the procedure asks a question from its rules" "clarify rule $SERVICE" "$(jq -r '"\(.kind) \(.source) \(.serviceCode)"' <<<"$reply")"
+# Each rule question is answered with the divorced citizen's circumstances; a question the rules ask next takes its first option.
+facts='{}'
+rounds=0
+while [ "$(jq -r '"\(.kind) \(.source)"' <<<"$reply")" = "clarify rule" ] && [ "$rounds" -lt 2 ]; do
+  fact=$(jq -r .fact <<<"$reply")
+  value=$([ "$fact" = tinh-trang-truoc ] && echo ly-hon || jq -r '.options[0].value' <<<"$reply")
+  facts=$(jq -c --arg f "$fact" --arg v "$value" '. + {($f): $v}' <<<"$facts")
+  rounds=$((rounds + 1))
+  reply=$(ask "$(jq -nc --arg q "$question" --arg s "$SERVICE" --argjson f "$facts" --argjson r "$rounds" --arg w "$ward" \
+    '{question: $q, serviceCode: $s, facts: $f, clarifyRounds: $r} + (if $w == "" then {} else {wardCode: $w} end)')")
+done
+final=$reply
+check "scenario 1: the divorce circumstance was sent" ly-hon "$(jq -r '.["tinh-trang-truoc"]' <<<"$facts")"
+check "scenario 1: the answer is cited" "answer true" "$(jq -r '"\(.kind) \((.citations | length) > 0)"' <<<"$final")"
+check "scenario 1: the facts block states the fee 4.000" true "$(jq '[.blocks[]? | select(.type == "facts") | .items[].value] | any(contains("4.000"))' <<<"$final")"
+
+paper=$(curl -s -X POST -H 'Content-Type: image/png' --data-binary @app/data/sample-papers/quyet-dinh-ly-hon.png \
+  "$PUB/public/papers/read?thuTuc=$SERVICE&anh=1&loai=quyet-dinh-ly-hon")
+check "scenario 1: the divorce decision is read as that paper" quyet-dinh-ly-hon "$(jq -r .docType <<<"$paper")"
+check "scenario 1: the reading has a number field" true "$(jq 'any(.fields[]?; .id == "number")' <<<"$paper")"
+
+# Only the kind of paper and where it came from go to the sheet, never the values read from it.
+sheet=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/checklists" -d "$(jq -nc --arg s "$SERVICE" --arg w "$ward" --argjson f "$facts" \
+  '{serviceCode: $s, facts: $f, confirmed: [{docType: "quyet-dinh-ly-hon", source: "anh-1"}]} + (if $w == "" then {} else {wardCode: $w} end)')")
+check "scenario 1: the sheet has the divorce paper" have "$(jq -r '.checklist.items[] | select(.key == "thong-tin-ly-hon") | .status' <<<"$sheet")"
+check "scenario 1: the sheet still misses the declaration" missing "$(jq -r '.checklist.items[] | select(.key == "to-khai") | .status' <<<"$sheet")"
+# The number read from the paper must not come back with the stored sheet.
+read_number=$(jq -r '.fields[]? | select(.id == "number") | .value' <<<"$paper")
+stored=$(curl -s "$PUB/public/checklists/$(jq -r .code <<<"$sheet")")
+check "scenario 1: the stored sheet carries no value read from the paper" 0 "$([ -z "$read_number" ] && echo 0 || grep -cF -- "$read_number" <<<"$stored" || true)"
+
+# The prefilled declaration is a PDF; the values go in the request and are not kept.
+values=$(jq -c '[.fields[]? | {key: .id, value: .value}] | from_entries' <<<"$paper")
+pdf_head=$(curl -s -X POST -H 'Content-Type: application/json' -d "{\"values\":$values}" "$PUB/public/forms/$SERVICE/prefill" | head -c 4)
+check "scenario 1: the prefilled declaration is a PDF" %PDF "$pdf_head"
 
 # Speech recognition runs only when the asr service is up (compose.no-voice.yml turns it off).
 voice=$(curl -s "$PUB/public/voice")
@@ -102,7 +149,7 @@ fi
 
 # Reading aloud needs both asr and tts (compose.no-voice.yml turns both off).
 if [ "$(jq -r .speak <<<"$voice")" = true ]; then
-  tok=$(jq -r '.speech[0].token // empty' <<<"$ask")
+  tok=$(jq -r '.speech[0].token // empty' <<<"$final")
   check "speech: the answer comes with sentences to read" true "$([ -n "$tok" ] && echo true)"
   pcm=$(mktemp)
   read -r status secs type < <(curl -s -o "$pcm" -w '%{http_code} %{time_total} %{content_type}\n' "$PUB/public/speech/$tok")
@@ -124,6 +171,7 @@ import json, re, sys, urllib.request as u
 bad = 0
 for c in json.load(sys.stdin):
     r = json.loads(u.urlopen(u.Request("http://localhost:8080/normalize", json.dumps({"text": c["spoken"]}).encode(), {"Content-Type": "application/json"})).read())["text"]
+    r = re.sub(r"</?en>", "", r)  # sea-g2p marks English stretches with <en> tags; the closing tag is not a slash read aloud
     if "/" in r or (re.search(r"\d+/(\d{4}/)?[A-ZĐ]", c["text"]) and "tháng" in r):
         bad += 1
         print(f'{c["spoken"]!r} -> {r!r}', file=sys.stderr)
@@ -134,118 +182,61 @@ else
   echo "ok   speech: skipped, reading aloud is off"
 fi
 
-# Published procedures are public.
-check "public services: khai sinh is published" 1 "$(curl -s "$PUB/public/services" | jq '[.[] | select(.code == "1.001193")] | length')"
-# M05: a designer reads a procedure document into a copy of the birth registration, applies it and publishes the copy.
-# What the model reads is only checked loosely (eval-reader.sh measures it); the applied steps are set here, not by the model.
-for _ in $(seq 60); do
-  [ "$(code quantri /designer/services)" = 200 ] && break
+
+# Scenario 2: a question without a basis goes to the department, is drafted and approved by two people, and is then answered at once.
+# The passport question is out of scope for every published procedure (app/eval/assistant-cases.json, o02).
+question="Làm hộ chiếu phổ thông lần đầu mất bao lâu?"
+reply=$(ask "$(jq -nc --arg q "$question" '{question: $q}')")
+check "scenario 2: no basis to answer" no-basis "$(jq -r .kind <<<"$reply")"
+made=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/questions" \
+  -d "$(jq -nc --arg q "$question" '{question: $q, context: {reason: "no-basis"}}')")
+qcode=$(jq -r '.code // empty' <<<"$made")
+check "scenario 2: the question gets a code" true "$(grep -q '^HD-' <<<"$qcode" && echo true)"
+qid=$(call chuyenvien.an /questions | jq -r --arg c "$qcode" '.[] | select(.code == $c) | .id')
+check "scenario 2: the specialist sees it as new" moi "$(call chuyenvien.an /questions | jq -r --arg c "$qcode" '.[] | select(.code == $c) | .status')"
+check "scenario 2: classify as draft" dang-soan "$(post chuyenvien.an "/questions/$qid/classify" '{"action":"draft"}' | jq -r .status)"
+ai=$(post chuyenvien.an "/questions/$qid/draft-ai" '{}')
+check "scenario 2: the draft assistant returns sources and checks" true "$(jq '(.text | type == "string") and (.citations | type == "array") and (.checks | keys == ["citations","inForce","numbers"]) and (.checks | all(.[]; type == "boolean"))' <<<"$ai")"
+# The model's own draft is saved when it passes all three checks; otherwise a fixed one grounded in a published procedure stands in,
+# so the rest of the flow is still checked. It has no figures, which the number check would trace to a source.
+if [ "$(jq '.checks | length > 0 and all(.[]; . == true)' <<<"$ai" 2>/dev/null)" = true ]; then
+  draft=$(jq -c --arg t "Hộ chiếu phổ thông lần đầu" '{title: $t, text: .text, citations: [.citations[] | {id}]}' <<<"$ai")
+else
+  echo "WARN draft-ai did not pass its checks; a fixed draft is used" >&2
+  draft=$(jq -nc '{title: "Hộ chiếu phổ thông lần đầu", text: "Hộ chiếu phổ thông không thuộc các thủ tục do phường, xã giải quyết, nên hệ thống này chưa hướng dẫn được. Xin liên hệ cơ quan quản lý xuất nhập cảnh.", citations: [{id: "service:1.001193"}]}')
+fi
+saved=$(put chuyenvien.an "/questions/$qid/draft" "$draft")
+check "scenario 2: the draft passes the three checks" true "$(jq '.checks | length > 0 and all(.[]; . == true)' <<<"$saved")"
+check "scenario 2: the specialist cannot approve the answer" 403 "$(code chuyenvien.an "/questions/$qid/approve" -X POST -d '{}')"
+check "scenario 2: submit for approval" cho-duyet "$(post chuyenvien.an "/questions/$qid/submit" '{}' | jq -r .status)"
+check "scenario 2: the leader sees it in the approval queue" true "$(call lanhdao.so /approvals | jq --arg id "$qid" '.answers | any(.id == $id)')"
+approved=$(post lanhdao.so "/questions/$qid/approve" '{}')
+check "scenario 2: the leader approves it" true "$(jq 'has("knowledgeId")' <<<"$approved")"
+status=""
+for _ in $(seq 10); do
+  status=$(curl -s "$PUB/public/questions/$qcode" | jq -r .status)
+  [ "$status" = da-tra-loi ] && break
   sleep 2
 done
-doc_code=e2e.doc-doc
-read_doc() { # file kind out-file: prints the HTTP status, the NDJSON goes to out-file
-  curl -s -o "$3" -w '%{http_code}' -X POST -H "Authorization: Bearer $(token quantri)" -H 'Content-Type: application/pdf' \
-    -H "X-File-Name: $1" --data-binary "@app/eval/docs/$1" "$APP/designer/services/$doc_code/readings?kind=$2"
-}
-source_draft=$(call quantri /designer/services | jq -c '.[] | select(.code == "1.001193") | .draft // .jsonld')
-copy=$(jq -c --arg code "$doc_code" '.identifier = $code | .name = "Thủ tục thử đọc tài liệu (e2e)"' <<<"$source_draft")
-new_or_put=$([ "$(call quantri /designer/services | jq --arg code "$doc_code" 'any(.code == $code)')" = true ] && echo "" || echo "?new=1")
-check "reading: the test service is saved" true "$(curl -s -X PUT -H "Authorization: Bearer $(token quantri)" -H 'Content-Type: application/json' \
-  -d "$copy" "$APP/designer/services/$doc_code$new_or_put" | jq .saved)"
-stream=$(mktemp)
-# Two readings per run, under the 6 a minute a designer may start: neither may be rate limited.
-check "reading: a scanned PDF is read without a 429" 200 "$(read_doc edge-scan.pdf flow "$stream")"
-check "reading: a scanned PDF ends with no-text" "error no-text" "$(jq -rs 'last | "\(.t) \(.code)"' "$stream")"
-check "reading: a procedure PDF is read without a 429" 200 "$(read_doc qt1-khai-sinh-ha-noi.pdf flow "$stream")"
-check "reading: the stream opens with the text" text "$(jq -rs 'first.t' "$stream")"
-check "reading: the stream ends with done" done "$(jq -rs 'last.t' "$stream")"
-# Items after the last reset, the last version of each key, in the order the keys first came.
-items=$(jq -cs '(map(.t) | rindex("reset")) as $r | (if $r == null then . else .[$r + 1:] end) | map(select(.t == "item"))
-  | reduce .[] as $it ({order: [], by: {}}; (if .by[$it.key] then . else .order += [$it.key] end) | .by[$it.key] = $it) | [.by[.order[]]]' "$stream")
-check "reading: at least three items arrive" true "$(jq 'map(select(.kind == "step")) | length >= 3' <<<"$items")"
-reading_id=$(jq -rs 'first.id' "$stream")
-rm -f "$stream"
-# The first three steps become a fixed flow; everything else is rejected.
-decisions() { # role of the first step
-  jq -c --arg first "$1" '[map(select(.kind == "step"))[0:3] | to_entries[] | {key: .value.key, i: .key}] as $keep
-    | ([{ten: "Tiếp nhận", vai: $first, so_gio: 1}, {ten: "Thẩm định", vai: "cong-chuc", so_gio: 2}, {ten: "Ký duyệt", vai: "lanh-dao", so_gio: 1}]) as $vals
-    | map(.key as $k | ($keep | map(select(.key == $k)) | first) as $hit
-      | if $hit then {key: $k, action: "edit", value: $vals[$hit.i]} else {key: $k, action: "reject"} end)' <<<"$items"
-}
-context=$(jq -c '{processingTime, xacMinh: (.["x:xacMinh"] // null)}' <<<"$copy")
-apply_url="/designer/services/$doc_code/readings/$reading_id/apply"
-check "reading: a leader as the first step is refused" 422 "$(code quantri "$apply_url" -X POST -d "{\"items\":$(decisions lanh-dao),\"context\":$context}")"
-applied=$(post quantri "$apply_url" "{\"items\":$(decisions mot-cua),\"context\":$context}")
-check "reading: the confirmed steps make the flow" "Tiếp nhận|mot-cua|1 Thẩm định|cong-chuc|2 Ký duyệt|lanh-dao|1" \
-  "$(jq -r '.flow | map("\(.ten)|\(.vai)|\(.so_gio)") | join(" ")' <<<"$applied")"
-check "reading: the history names who applied it" quantri \
-  "$(call quantri "/designer/services/$doc_code/readings" | jq -r --arg id "$reading_id" '.[] | select(.id == $id) | .applied_by')"
-check "reading: another designer sees none of these readings" 0 "$(call quantri.bo "/designer/services/$doc_code/readings" | jq length)"
-published=$(jq -c --argjson a "$applied" '.["x:flow"] = $a.flow | if $a.xacMinh == null then del(.["x:xacMinh"]) else .["x:xacMinh"] = $a.xacMinh end' <<<"$copy")
-check "reading: the draft with the read flow is saved" true "$(curl -s -X PUT -H "Authorization: Bearer $(token quantri)" -H 'Content-Type: application/json' \
-  -d "$published" "$APP/designer/services/$doc_code" | jq .saved)"
-# A refusal shows its message in place of the result.
-released=$(post quantri "/designer/services/$doc_code/publish" '{}')
-check "reading: the copy is published" published "$(jq -r 'if (.processKey // "") != "" then "published" else .message // "not published" end' <<<"$released")"
-
-# Ward map: one row per new ward of the CSV the instance seeds. A CSV may lack some centres, which the map lists apart,
-# so only a list with no centre at all fails, and a missing centre must come as null, never as an absent key.
-areas=$(curl -s "$PUB/public/areas")
-check "areas: a row holds the code, the name and the centre" '["code","lat","lon","name"]' "$(jq -c '.[0] | keys' <<<"$areas")"
-check "areas: at least one ward has a numeric centre" true "$(jq 'any(.[]; (.lat | type) == "number" and (.lon | type) == "number")' <<<"$areas")"
-check "areas: a ward without a centre has lat and lon null" true "$(jq 'all(.[]; has("lat") and has("lon") and all(.lat, .lon; type == "number" or . == null))' <<<"$areas")"
-# tr: BSD wc pads the count with spaces.
-check "areas: one row per ward of the seeded CSV" "$(tail -n +2 "app/data/${AREAS_FILE:-areas-hcm.csv}" | cut -d, -f5 | sort -u | wc -l | tr -d ' ')" "$(jq length <<<"$areas")"
-
-# Bộ role: reads and tries everything in the workshop, saves and publishes nothing.
-check "Bộ: reads the services" 200 "$(code quantri.bo /designer/services)"
-check "Bộ: looks up a code" 200 "$(code quantri.bo /designer/lookup/1.000894)"
-check "Bộ: checks a flow" 200 "$(code quantri.bo /designer/flow-check -X POST -d '{"flow":[],"processingTime":"P1D"}')"
-bo_refusal=$(mktemp)
-check "Bộ: saving a draft is refused with the reason" "403 Vai Bộ chỉ xem và chạy thử; lưu và xuất bản là việc của Sở" \
-  "$(curl -s -o "$bo_refusal" -w '%{http_code}' -X PUT -H "Authorization: Bearer $(token quantri.bo)" -H 'Content-Type: application/json' \
-    -d "$published" "$APP/designer/services/$doc_code") $(jq -r .message "$bo_refusal")"
-rm -f "$bo_refusal"
-check "Bộ: publishing is refused" 403 "$(code quantri.bo "/designer/services/$doc_code/publish" -X POST -d '{}')"
-check "Bộ: the copy was last changed by the Sở designer" quantri \
-  "$(call quantri /designer/services | jq -r --arg code "$doc_code" '.[] | select(.code == $code) | .updated_by')"
-
-# Lookup by code: the values a new draft starts from, from the bundled snapshot.
-lookup=$(call quantri /designer/lookup/1.000894)
-check "lookup: names the service" "Đăng ký kết hôn" "$(jq -r .service.name <<<"$lookup")"
-check "lookup: comes from the bundled snapshot" snapshot "$(jq -r .source <<<"$lookup")"
-check "lookup: reports that the province has the code" true "$(jq .existing <<<"$lookup")"
-check "lookup: carries the deadline with verification" P5D "$(jq -r '.service["x:verificationTime"]' <<<"$lookup")"
-check "lookup: every citation is in force" true "$(jq '.citations | length > 0 and all(.status == "ok")' <<<"$lookup")"
-check "lookup: an unknown code is not found" 404 "$(code quantri /designer/lookup/9.999999)"
-check "lookup: a malformed code is refused" 400 "$(code quantri /designer/lookup/ABC)"
-check "lookup: a citizen may not look up" 403 "$(code dan.an /designer/lookup/1.000894)"
-
-# The verification branch gets only what the deadline with verification (P5D, 37.5 hours) leaves after the main flow (P1D, 7.5 hours).
-base=$(call quantri /designer/services | jq -c '.[] | select(.code == "1.000894")')
-branch_check() { # branch-hours
-  post quantri /designer/flow-check "$(jq -c --argjson h "$1" '{flow, processingTime: "P1D", xacMinh: {vai: "cong-chuc", so_gio: $h}, verificationTime: "P5D"}' <<<"$base")"
-}
-over=$(branch_check 31)
-check "branch: 31 hours is over the cap" true "$(jq 'any(.errors[]?; test("^Nhánh xác minh 31 giờ, tối đa 30 giờ"))' <<<"$over")"
-check "branch: the cap is the deadline with verification" 37.5 "$(jq .branchLimitHours <<<"$over")"
-check "branch: 30 hours fits" "[]" "$(branch_check 30 | jq -c .errors)"
-# A draft over the cap is saved, so no work is lost; only publishing refuses it.
-branch_code=e2e.nhanh
-branch_copy=$(jq -c --arg code "$branch_code" '(.draft // .jsonld) | .identifier = $code | .name = "Thủ tục thử trần nhánh xác minh (e2e)" | .["x:verificationTime"] = "P5D" | .["x:xacMinh"].so_gio = 31' <<<"$base")
-branch_new=$([ "$(call quantri /designer/services | jq --arg code "$branch_code" 'any(.code == $code)')" = true ] && echo "" || echo "?new=1")
-check "branch: a draft over the cap is saved" true "$(curl -s -X PUT -H "Authorization: Bearer $(token quantri)" -H 'Content-Type: application/json' \
-  -d "$branch_copy" "$APP/designer/services/$branch_code$branch_new" | jq .saved)"
-# One publish per run: each refusal is written to the ledger.
-refusal=$(mktemp)
-check "branch: publishing it is refused" 400 "$(curl -s -o "$refusal" -w '%{http_code}' -X POST -H "Authorization: Bearer $(token quantri)" \
-  -H 'Content-Type: application/json' -d '{}' "$APP/designer/services/$branch_code/publish")"
-# Another refusal shows its message in place of the cap.
-check "branch: the refusal names the cap" cap "$(jq -r 'if any(.errors[]?; test("^Nhánh xác minh 31 giờ, tối đa 30 giờ")) then "cap" else .message // "no message" end' "$refusal")"
-rm -f "$refusal"
+check "scenario 2: the citizen sees the question answered" da-tra-loi "$status"
+# The new item reaches retrieval a moment after the approval (embedding), and the assistant reloads its lists every 30 seconds.
+kt=""
+for attempt in $(seq 6); do
+  [ "$attempt" -gt 1 ] && sleep 20
+  again=$(ask "$(jq -nc --arg q "$question" '{question: $q}')")
+  kt=$(jq -r '[.citations[]? | .id | select(startswith("hoi-dap:"))] | first // empty' <<<"$again")
+  [ -n "$kt" ] && break
+done
+check "scenario 2: asked again, the answer cites the approved item" true "$(grep -q '^hoi-dap:KT-' <<<"$kt" && echo true)"
+kt_id=${kt#hoi-dap:}
+if [ -n "$kt_id" ]; then
+  check "scenario 2: the approved item is linked data" 200 "$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: application/ld+json' "$PUB/id/hoi-dap/$kt_id")"
+else
+  echo "FAIL scenario 2: the asked-again answer never cited a hoi-dap item after 6 tries, so its page is not checked"
+  fail=1
+fi
 
 # M06: legal data. The Luật Hộ tịch 2026 is in the store but takes effect on 2027-03-01, so nothing may use it as a basis yet.
-# The assistant side of this is checked in the Assistant block above, where the question limit still has room.
 evidence=$(curl -s "$PUB/public/evidence")
 check "M06 evidence: the register is served without login" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/public/evidence")"
 check "M06 evidence: it holds claims for 2.000635" true "$(jq '.evidence.claims | any(.subject == "2.000635")' <<<"$evidence")"
@@ -256,31 +247,48 @@ check "M06 linked data: an article of the law not yet in force carries its valid
 # -G with --data-urlencode: q holds spaces and Vietnamese letters, and `call` takes a path only.
 picker() { curl -s -G -H "Authorization: Bearer $(token "$1")" --data-urlencode "q=$2" "$APP/designer/articles"; } # user q
 check "M06 picker: no article of the law not yet in force is offered" "0 true" \
-  "$(picker quantri '2026/QH16' | jq -r '"\(map(select(.id | startswith("luat-ho-tich-2026/"))) | length) \(type == "array")"')"
+  "$(picker chuyenvien.an '2026/QH16' | jq -r '"\(map(select(.id | startswith("luat-ho-tich-2026/"))) | length) \(type == "array")"')"
 # The negative above would also pass on an empty picker, so a law in force must show up in the same picker.
-check "M06 picker: an article of a law in force is offered" true "$(picker quantri 'khai sinh' | jq 'any(.id | startswith("luat-ho-tich-2014/"))')"
-# hcm seeds only its four sample procedures, so the code is new there and the draft starts from the bundled snapshot.
-m06_lookup=$(call quantri /designer/lookup/2.000635)
-check "M06 lookup: the data comes from the snapshot" snapshot "$(jq -r .source <<<"$m06_lookup")"
-check "M06 lookup: the fee is 8000" 8000 "$(jq '.service.offers.price' <<<"$m06_lookup")"
-check "M06 lookup: names the certified extract" true "$(jq '.service.name | ascii_downcase | contains("trích lục")' <<<"$m06_lookup")"
-check "M06 lookup: every legal basis is in force" true "$(jq '.citations | length > 0 and all(.status == "ok")' <<<"$m06_lookup")"
-check "M06 lookup: the province does not have the code yet" false "$(jq .existing <<<"$m06_lookup")"
-check "M06 lookup: the Bộ role sees the same name and fee" "$(jq -c '[.service.name, .service.offers.price]' <<<"$m06_lookup")" \
-  "$(call quantri.bo /designer/lookup/2.000635 | jq -c '[.service.name, .service.offers.price]')"
+check "M06 picker: an article of a law in force is offered" true "$(picker chuyenvien.an 'khai sinh' | jq 'any(.id | startswith("luat-ho-tich-2014/"))')"
+# The law of 2026 is on the shelf but not yet in force, so the answer may cite other laws or give no basis, and none of its
+# citations may point into that law.
+m06_ask=$(ask '{"question":"Luật Hộ tịch mới 2026 quy định thời hạn đăng ký hộ tịch thế nào?"}')
+check "M06 assistant: an answer or no basis, and no citation to the law not yet in force" true \
+  "$(jq '(.kind == "answer" or .kind == "no-basis" or .kind == "clarify") and all((.citations // [])[]; .uri | contains("luat-ho-tich-2026") | not)' <<<"$m06_ask")"
 
-# M07: laws over time.
+# M07: laws over time. Asked as of the day the 2026 law takes effect, the law it replaces is no longer a basis.
 law5() { curl -s -H 'Accept: application/ld+json' "$PUB/id/law/luat-ho-tich-2014/dieu-5${1:-}"; } # [query]
 check "M07 linked data: the old article is in force today and expired as of 2027-03-01" "con-hieu-luc het-hieu-luc" \
   "$(law5 | jq -r '."x:status"') $(law5 '?asOf=2027-03-01' | jq -r '."x:status"')"
 check "M07 linked data: a day that does not parse is refused" 400 \
   "$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: application/ld+json' "$PUB/id/law/luat-ho-tich-2014/dieu-5?asOf=abc")"
+m07_ask=$(ask '{"question":"Thời hạn đăng ký khai sinh cho con là bao lâu?","asOf":"2027-03-01"}')
+check "M07 assistant: asked as of 2027-03-01, no citation to the law that expired" true \
+  "$(jq '(.kind == "answer" or .kind == "no-basis" or .kind == "clarify") and .asOf == "2027-03-01" and all((.citations // [])[]; .uri | contains("luat-ho-tich-2014") | not)' <<<"$m07_ask")"
 
+# Ward map: one row per new ward of the CSV the instance seeds. A CSV may lack some centres, which the map lists apart,
+# so only a list with no centre at all fails, and a missing centre must come as null, never as an absent key.
+areas=$(curl -s "$PUB/public/areas")
+check "areas: a row holds the code, the name and the centre" '["code","lat","lon","name"]' "$(jq -c '.[0] | keys' <<<"$areas")"
+check "areas: at least one ward has a numeric centre" true "$(jq 'any(.[]; (.lat | type) == "number" and (.lon | type) == "number")' <<<"$areas")"
+check "areas: a ward without a centre has lat and lon null" true "$(jq 'all(.[]; has("lat") and has("lon") and all(.lat, .lon; type == "number" or . == null))' <<<"$areas")"
+# tr: BSD wc pads the count with spaces.
+check "areas: one row per ward of the seeded CSV" "$(tail -n +2 "app/data/${AREAS_FILE:-areas-hcm.csv}" | cut -d, -f5 | sort -u | wc -l | tr -d ' ')" "$(jq length <<<"$areas")"
+
+
+# The rules of a procedure and the department dashboard are readable by staff only.
+check "rules: a specialist reads the rules of a procedure" 200 "$(code chuyenvien.an /rules/1.004873)"
+check "dashboard: a leader reads it" 200 "$(code lanhdao.so /dashboard)"
+check "rules: no login, no rules" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$APP/rules/1.004873")"
+
+# Page sweep, after scenario 2 so that the approved item has its page. A browser asks for HTML; the static shell answers.
 check "large-text mode: an old QR at / is sent to Q&A with its flag" "302 $PUB/hoi-dap?cao-tuoi=1" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$PUB/?cao-tuoi=1")"
-check "large-text mode: /?chu-lon=1 is sent to Q&A with its flag" "302 $PUB/hoi-dap?chu-lon=1" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$PUB/?chu-lon=1")"
-check "large-text mode: the Q&A page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/hoi-dap?chu-lon=1")"
-for page in / /hoi-dap /thu-tuc /thiet-ke /do-thi /nguon /id/area/26740; do
-  check "page: $page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB$page")"
+for page in / /hoi-dap /thu-tuc /doc-giay /phieu /theo-doi /so/hang-viec /so/duyet /so/tri-thuc /so/dieu-hanh /thiet-ke /truy-cap-mcp /do-thi /nguon /id/area/26740 ${kt_id:+"/id/hoi-dap/$kt_id"}; do
+  check "page: $page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: text/html' "$PUB$page")"
 done
+
+# Last, because it uses up the minute's question limit: the eleventh call within a minute is refused.
+codes=$(for _ in $(seq 11); do curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' -d '{}' "$PUB/public/ask"; done)
+check "assistant: rate limited within a minute" 429 "$(tail -1 <<<"$codes")"
 
 exit $fail

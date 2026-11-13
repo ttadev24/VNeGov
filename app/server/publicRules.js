@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 const OP_TEXT = {
   'add-doc': (op) => `Thêm giấy tờ: ${op.doc.name}`,
   'require-doc': (op, names) => `Giấy tờ bắt buộc: ${names.get(op.key) ?? op.key}`,
@@ -26,7 +27,7 @@ const OP_TEXT = {
 function conditionText(cond, facts) {
   const fact = facts.get(cond.fact)
   const labels = cond.in.map((v) => fact?.options.find((o) => o.value === v)?.label ?? v)
-  return `${fact?.question ?? cond.fact} ${labels.join(' hoặc ')}`
+  return fact?.question ? `${labels.join(' hoặc ')} (${fact.question})` : labels.join(' hoặc ')
 }
 
 /**
@@ -41,7 +42,7 @@ export function publicRules(service, ruleSet) {
     const any = (rule.when.any ?? []).map((c) => conditionText(c, facts))
     const all = (rule.when.all ?? []).map((c) => conditionText(c, facts))
     return {
-      when: [any.length ? any.join(' hoặc ') : null, ...all].filter(Boolean).join(' và '),
+      when: `Khi: ${[any.length ? any.join(' hoặc ') : null, ...all].filter(Boolean).join(' và ') || 'mọi trường hợp'}`,
       then: rule.then.map((op) => OP_TEXT[op.op]?.(op, names)).filter(Boolean),
       basis: { article: rule.basis.article, quote: rule.basis.quote },
     }

@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 'use client'
 import { useEffect, useId, useRef, useState } from 'react'
 import { FloppyDisk, PaperPlaneTilt, Plus, Sparkle, Trash } from '@phosphor-icons/react'
@@ -27,6 +28,7 @@ import TrySituation from '../../../components/so/TrySituation.js'
 const CHECK_MS = 700
 const STATUS = { nhap: 'Nháp', 'cho-duyet': 'Chờ duyệt', 'tra-ve': 'Trả về', 'da-duyet': 'Đang dùng' }
 const NONE = { status: 'none' }
+const NO_CHECK = { errors: [], quotes: {}, sigs: {}, failed: '' }
 
 const blankSet = (code) => ({ service: code, facts: [], rules: [] })
 // The rule set as the server stores it: the same shape whether it came from a draft or the table.
@@ -117,7 +119,7 @@ export default function RulesTab({ code, service, readOnly, onBack }) {
   const [draft, setDraft] = useState(null)
   const [pick, setPick] = useState(null) // the id of the rule on screen
   const [aiIds, setAiIds] = useState([])
-  const [check, setCheck] = useState({ errors: [], quotes: {} })
+  const [check, setCheck] = useState(NO_CHECK)
   const [docTypes, setDocTypes] = useState([])
   const [labels, setLabels] = useState(new Map())
   const [busy, setBusy] = useState('')
@@ -152,13 +154,18 @@ export default function RulesTab({ code, service, readOnly, onBack }) {
   // The server's word on the quotes, a moment after the last edit to a quote or an article; a slow answer for an older edit is dropped.
   const basisKey = JSON.stringify(work?.rules.map((r) => [r.id, r.basis, r.then, r.when]))
   useEffect(() => {
-    if (!work || work.rules.length === 0 || loaded.status !== 'ready') return undefined
+    if (!work || loaded.status !== 'ready') return undefined
     const ask = ++checkNo.current
+    if (work.rules.length === 0) {
+      setCheck(NO_CHECK)
+      return undefined
+    }
+    // A chip counts only for the quote it was checked for: editing the quote or the article drops it at once.
+    const sigs = Object.fromEntries(work.rules.map((r) => [r.id, JSON.stringify(r.basis)]))
     const timer = setTimeout(() => {
       api(`/rules/${encodeURIComponent(code)}/check`, { method: 'POST', body: { ruleSet: work } }).then(
-        (answer) => { if (ask === checkNo.current) setCheck(answer) },
-        // A failed check leaves the chips as they were: the officer's draft is never blocked by it.
-        () => {},
+        (answer) => { if (ask === checkNo.current) setCheck({ ...answer, sigs, failed: '' }) },
+        (e) => { if (ask === checkNo.current) setCheck({ ...NO_CHECK, failed: e.message }) },
       )
     }, CHECK_MS)
     return () => clearTimeout(timer)
@@ -276,6 +283,7 @@ export default function RulesTab({ code, service, readOnly, onBack }) {
           <ul>{problems.map((p, i) => <li key={i}>{p}</li>)}</ul>
         </div>
       )}
+      {check.failed && <p className="rule-note" role="status">Chưa kiểm được đoạn trích lúc này: {check.failed} Chip "Chưa kiểm" sẽ cập nhật khi kiểm lại được.</p>}
       {check.errors.length > 0 && !problems.length && (
         <div className="rule-error" role="status">
           <p>Máy kiểm báo, những điều này sẽ chặn khi trình duyệt:</p>
@@ -298,7 +306,7 @@ export default function RulesTab({ code, service, readOnly, onBack }) {
         <div className="rules-main">
           {selected ? (
             <RuleEditor rule={selected} facts={work.facts} docs={docs} docTypes={docTypes} disabled={locked} labels={labels} remember={remember}
-              matches={check.quotes[selected.id]} ai={aiIds.includes(selected.id)} onChange={replaceRule} onRemove={removeRule} />
+              matches={check.sigs[selected.id] === JSON.stringify(selected.basis) ? check.quotes[selected.id] : undefined} ai={aiIds.includes(selected.id)} onChange={replaceRule} onRemove={removeRule} />
           ) : (
             <p className="rule-note">Chọn một quy tắc ở bên trái để sửa.</p>
           )}

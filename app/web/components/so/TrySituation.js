@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 'use client'
 import { useEffect, useId, useState } from 'react'
 import { Check, Info, Plus } from '@phosphor-icons/react'

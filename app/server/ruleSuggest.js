@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { toolArgs } from './agent.js'
 import { validateRuleSet } from './rules.js'
 import { HttpError } from './forms.js'
@@ -74,7 +75,8 @@ function cleanProposal(p, article) {
   if (!isRecord(p) || !isRecord(p.when) || !text(p.quote) || !Array.isArray(p.then) || p.then.length === 0) return null
   const any = p.when.any === undefined ? undefined : conditions(p.when.any)
   const all = p.when.all === undefined ? undefined : conditions(p.when.all)
-  if (any === null || all === null || (!any && !all)) return null
+  // Both groups at once is a shape the editor does not offer, and the model's reading of it is a guess.
+  if (any === null || all === null || (!any && !all) || (any && all)) return null
   const then = p.then.map(cleanOp)
   if (then.some((op) => op === null)) return null
   return { when: { ...(any ? { any } : {}), ...(all ? { all } : {}) }, then, basis: { article: article.id, quote: p.quote } }

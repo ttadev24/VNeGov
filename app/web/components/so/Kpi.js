@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import Link from 'next/link'
 
 /** One headline number. With `href` the number opens the list it counts. */

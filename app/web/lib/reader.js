@@ -212,7 +212,7 @@ export function confirmBlock(item, value = item.value) {
 // What each blocking flag points at, judged on the card's value as it is now.
 const BLOCKS = {
   'choice-options': (item, v) => fieldProblem(v)?.on === 'options',
-  'name-expression': (item, v) => Boolean(fieldProblem(v)),
+  'name-expression': (item, v) => hasExpression(v.label) || (Array.isArray(v.options) && v.options.some(hasExpression)),
 }
 /** A flag is blocking (✕) while what it points at stops Xác nhận; every other flag is a warning (!). */
 export const flagBlocks = (flag, item, value) => Boolean(BLOCKS[flag.code]?.(item, value))
