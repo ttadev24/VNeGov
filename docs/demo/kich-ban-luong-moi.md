@@ -59,7 +59,7 @@ Nhân vật: một người ở phường Bến Nghé cũ (Quận 1), đã từn
 
 **1.4 Phiếu chuẩn bị.** Trang `/phieu` hiện phiếu.
 - Vòng tiến độ đếm giấy bắt buộc. Dòng «Thông tin Bản án/Quyết định ly hôn» đã có, ghi «ảnh 1». Dòng **tờ khai** còn thiếu (tờ khai không đọc được từ ảnh). Các giấy «có thể cần» kèm điều kiện (văn bản uỷ quyền chỉ khi nhờ người khác nộp).
-- Bấm **Tải tờ khai điền sẵn** (khi chưa xác nhận giấy nào có thông tin, nút là **Tải tờ khai** và tờ khai tải về để trống): PDF bản nháp điền các giá trị đã xác nhận, ghi «Bản nháp, chép sang mẫu chính thức khi nộp». Nói thẳng: *nhóm chưa tìm được bản đăng của mẫu chính thức để đối chiếu từng nhãn, nên đây là bản nháp, người dân chép sang mẫu chính thức khi nộp*.
+- Dòng tờ khai ghi «Tờ khai tải về để trống…» và nút là **Tải tờ khai**: quyết định ly hôn không có trường nào của tờ khai này (họ tên, ngày sinh, số định danh của người xin giấy). Chụp thêm căn cước thì nút thành **Tải tờ khai điền sẵn**. PDF là bản nháp, ghi «Bản nháp, chép sang mẫu chính thức khi nộp». Nói thẳng: *nhóm chưa tìm được bản đăng của mẫu chính thức để đối chiếu từng nhãn, nên đây là bản nháp, người dân chép sang mẫu chính thức khi nộp*.
 - Phiếu có mã `PCB-XXXX-XX` và mã QR. Quét QR (hoặc mở `/phieu?ma=PCB-…`) để mở lại ở máy khác. Nút chính là **Nộp trên Cổng Dịch vụ công**; phiếu ghi rõ «chỉ để chuẩn bị, không thay hồ sơ nộp».
 
 **1.5 Chứng minh ảnh không được lưu (1 phút, nên có).** Trong một terminal:
