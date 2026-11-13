@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-const JURISDICTION = { 'noi-cu-tru': 'nơi cư trú của người yêu cầu' }
+const JURISDICTION = { 'noi-cu-tru': 'phường/xã nơi cư trú của người yêu cầu', 'bat-ky': 'bất kỳ phường/xã nào, không phụ thuộc nơi cư trú' }
 
 const known = (facts, id) => facts[id] !== undefined && facts[id] !== null
 
@@ -69,8 +69,9 @@ function validityOf(service) {
 
 function placeOf(service, ward) {
   const base = ward ? `${service.provider} ${ward}` : (service.provider ?? '')
-  const where = JURISDICTION[service['x:jurisdiction']]
-  return where ? `${base} (${where})` : base
+  const code = service['x:jurisdiction']
+  if (!code) return base
+  return `${base} (${JURISDICTION[code] ?? `nơi nộp chưa xác định: ${code}`})`
 }
 
 export function evaluateChecklist({ service, ruleSet, facts = {}, confirmed = [], ward }) {

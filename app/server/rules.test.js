@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
@@ -97,6 +98,18 @@ test('fee, time, place and validity come from the service', () => {
   assert.match(c.validity, /^6 tháng/)
   assert.match(c.place, /UBND cấp xã/)
   assert.ok(c.citations.includes('nd-123-2015/dieu-22'))
+})
+
+test('place for a bat-ky procedure says any commune', () => {
+  const chungThuc = read('services/2.000815.jsonld')
+  const c = evaluateChecklist({ service: chungThuc, ruleSet: { facts: [], rules: [] }, facts: {} })
+  assert.match(c.place, /bất kỳ phường\/xã nào/)
+  assert.ok(!c.place.includes('nơi cư trú'))
+})
+
+test('place names an unmapped jurisdiction instead of dropping it', () => {
+  const c = evaluateChecklist({ service: { ...service, 'x:jurisdiction': 'la' }, ruleSet, facts: {} })
+  assert.match(c.place, /la/)
 })
 
 test('nextQuestion asks facts in declared order and stops when all known', () => {
