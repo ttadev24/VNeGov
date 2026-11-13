@@ -28,7 +28,7 @@ import * as platform from './platform.js'
 import { createCatalog } from './catalog.js'
 import * as agent from './agent.js'
 import { seed } from './seed.js'
-import { retrieve, syncChunks } from './rag.js'
+import { embed, retrieve, syncChunks } from './rag.js'
 import { promoteDueVersions, backgroundSync } from './versions.js'
 import { storeBlank } from './toKhai.js'
 import publicRoutes, { createAnswerer } from './routes/public.js'
@@ -116,7 +116,7 @@ export async function buildApp(deps = {}) {
   const signer = deps.signer ?? createSigner()
   const retrieveChunks = deps.retrieve ?? retrieve
   const answerQuestion = createAnswerer({ gw, bffToken, chat, retrieve: retrieveChunks, signer, log: app.log, now: deps.now })
-  const ctx = { evidence, verifyUser, gw, bffToken, putFile, getFile, chat, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, crosswalk: deps.crosswalk, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
+  const ctx = { embed: deps.embed ?? embed, evidence, verifyUser, gw, bffToken, putFile, getFile, chat, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, crosswalk: deps.crosswalk, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
   app.register(publicRoutes, ctx)
   app.register(checklistRoutes, ctx)
   app.register(questionRoutes, ctx)

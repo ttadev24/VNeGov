@@ -20,7 +20,13 @@
 import { HttpError } from '../forms.js'
 import { normalizeCode } from '../codes.js'
 import { speechFor } from '../speech.js'
-import { submitQuestion, publicView, citizenReply } from '../questions.js'
+import { embed as embedTexts, sourceIdOf } from '../rag.js'
+import { lawInForce, todayVN } from '../lawTime.js'
+import { cvOnly, ldOnly, staffAny } from '../roles.js'
+import {
+  submitQuestion, publicView, citizenReply, createSimilar, loadLawMaps, draftWithAi, saveDraft, approveQuestion,
+  staffRow, loadQuestion, claim, moveAndComplete, OPEN, STAFF_COLUMNS, NOT_CHECKED,
+} from '../questions.js'
 
 const NOT_FOUND = 'Không tìm thấy câu hỏi với mã này'
 
@@ -30,7 +36,12 @@ const questionCode = (raw) => {
   return code
 }
 
-export default async function questionRoutes(app, { gw, bffToken, signer, now }) {
+const enc = encodeURIComponent
+const MAX_SUGGESTED = 3
+
+export default async function questionRoutes(app, { gw, bffToken, signer, now = () => new Date(), chat, retrieve, sync, embed = embedTexts }) {
+  const similar = createSimilar({ embed, log: app.log })
+
   // A usage count is not worth losing the citizen's question over.
   async function countUse(req, svc, serviceCode) {
     try {
@@ -62,5 +73,156 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now })
     await citizenReply({ gw, token: svc, code, text: req.body?.text, now, log: req.log })
     reply.header('Cache-Control', 'no-store')
     return publicView({ gw, token: svc, code })
+  })
+
+  // Knowledge items close to the question whose laws all apply today, so an officer never attaches an answer that has gone stale.
+  async function suggestedKnowledge(svc, row) {
+    const [vector] = (await similar.vectors([row.question])) ?? []
+    if (!vector) return []
+    const { laws, itemLaws } = await loadLawMaps(gw, svc)
+    const today = todayVN(now())
+    const rows = await gw(svc, '/data/rpc/match_chunks', { method: 'POST', body: { query_embedding: JSON.stringify(vector), k: 12 } })
+    const best = new Map()
+    for (const c of rows) {
+      if (c.source_kind !== 'hoi-dap') continue
+      const id = sourceIdOf(c.source_id)
+      const cited = itemLaws.get(id)
+      if (!cited || !cited.every((slug) => laws.has(slug) && lawInForce(laws.get(slug), today))) continue
+      if (!best.has(id)) best.set(id, c.score)
+    }
+    const ids = [...best.keys()].slice(0, MAX_SUGGESTED)
+    if (!ids.length) return []
+    const titles = new Map((await gw(svc, `/data/knowledge_items?id=in.${enc(`(${ids.join(',')})`)}&replaced_by=is.null&select=id,title`)).map((i) => [i.id, i.title]))
+    return ids.filter((id) => titles.has(id)).map((id) => ({ id, title: titles.get(id), score: best.get(id) }))
+  }
+
+  const openRows = async (svc, statuses = OPEN) => gw(svc, `/data/questions?status=in.${enc(`(${statuses.join(',')})`)}&select=${STAFF_COLUMNS}&order=due_at.asc,created_at.asc`)
+
+  app.get('/api/questions', { preHandler: staffAny }, async (req) => {
+    const { status } = req.query ?? {}
+    if (status !== undefined && !OPEN.includes(status)) throw new HttpError(400, 'Trạng thái không hợp lệ')
+    const svc = await bffToken()
+    const rows = await openRows(svc, status ? [status] : OPEN)
+    // Closeness is counted among every open question, not only the filtered ones.
+    const counts = await similar.counts(status ? await openRows(svc) : rows)
+    const at = now()
+    return rows.map((r) => ({ ...staffRow(r, at), similarCount: counts.get(r.id) ?? 0 }))
+  })
+
+  app.get('/api/questions/:id', { preHandler: staffAny }, async (req) => {
+    const svc = await bffToken()
+    const row = await loadQuestion(gw, svc, req.params.id)
+    const [messages, open] = await Promise.all([
+      gw(svc, `/data/question_messages?question_id=eq.${enc(row.id)}&select=sender,body,at&order=at.asc,id.asc`),
+      openRows(svc),
+    ])
+    const [knowledge, near] = await Promise.all([
+      suggestedKnowledge(svc, row).catch((err) => { req.log.warn({ err: err.message, detail: err.detail }, 'knowledge suggestions unavailable'); return [] }),
+      similar.near(row, open),
+    ])
+    return {
+      ...staffRow(row, now()),
+      context: row.context ?? {},
+      createdAt: row.created_at,
+      draftedBy: row.drafted_by ?? null,
+      draft: row.draft ?? null,
+      checks: row.checks ?? null,
+      returnReason: row.return_reason ?? null,
+      knowledgeId: row.knowledge_id ?? null,
+      mergedInto: row.merged_into ?? null,
+      messages: messages.map((m) => ({ from: m.sender, text: m.body, at: m.at })),
+      suggestions: { knowledge, similar: near },
+    }
+  })
+
+  app.post('/api/questions/:id/classify', { preHandler: cvOnly, bodyLimit: 4096 }, async (req) => {
+    const svc = await bffToken()
+    const row = await loadQuestion(gw, svc, req.params.id)
+    const { action } = req.body ?? {}
+    if (row.status !== 'moi') throw new HttpError(409, 'Câu hỏi đã được phân loại')
+    const run = (patch) => moveAndComplete({ gw, token: svc, row, from: 'moi', patch, taskKey: 'phan-loai', variables: { action }, log: req.log })
+    if (action === 'draft') {
+      await run({ status: 'dang-soan', drafted_by: req.user.username })
+    } else if (action === 'attach') {
+      const { knowledgeId } = req.body
+      const [item] = typeof knowledgeId === 'string' ? await gw(svc, `/data/knowledge_items?id=eq.${enc(knowledgeId)}&replaced_by=is.null&select=id,title,answer,citations`) : []
+      if (!item) throw new HttpError(400, 'Không tìm thấy mục tri thức còn hiệu lực')
+      const [source] = await gw(svc, `/data/questions?knowledge_id=eq.${enc(item.id)}&draft=not.is.null&select=draft&limit=1`)
+      // The citizen reads the answer from the question's draft, so it is copied from the question that was answered with this item.
+      const draft = source?.draft ?? { title: item.title, text: item.answer, citations: (item.citations ?? []).map((c) => ({ id: c.kind === 'law' ? `article:${c.id}` : `service:${c.id}`, uri: '', label: c.id })) }
+      await run({ status: 'da-tra-loi', knowledge_id: item.id, draft, answered_at: now().toISOString() })
+    } else if (action === 'merge') {
+      const { into } = req.body
+      if (typeof into !== 'string' || into === row.id) throw new HttpError(400, 'Câu hỏi để gộp vào không hợp lệ')
+      const target = await loadQuestion(gw, svc, into).catch((err) => { throw err.status === 404 ? new HttpError(400, 'Không tìm thấy câu hỏi để gộp vào') : err })
+      if (!OPEN.includes(target.status)) throw new HttpError(409, 'Câu hỏi để gộp vào không còn mở')
+      await run({ status: 'da-gop', merged_into: target.id })
+    } else {
+      throw new HttpError(400, 'Cách phân loại không hợp lệ')
+    }
+    return { status: (await loadQuestion(gw, svc, row.id)).status }
+  })
+
+  app.post('/api/questions/:id/draft-ai', { preHandler: cvOnly }, async (req) => {
+    const svc = await bffToken()
+    const row = await loadQuestion(gw, svc, req.params.id)
+    return draftWithAi({ gw, token: svc, row, chat, retrieve, now: now() })
+  })
+
+  app.put('/api/questions/:id/draft', { preHandler: cvOnly, bodyLimit: 32768 }, async (req) => {
+    const svc = await bffToken()
+    const row = await loadQuestion(gw, svc, req.params.id)
+    return saveDraft({ gw, token: svc, row, body: req.body, username: req.user.username, now: now() })
+  })
+
+  app.post('/api/questions/:id/ask-citizen', { preHandler: cvOnly, bodyLimit: 4096 }, async (req) => {
+    const svc = await bffToken()
+    const row = await loadQuestion(gw, svc, req.params.id)
+    const text = typeof req.body?.text === 'string' ? req.body.text.trim() : ''
+    if (!text || text.length > 1000) throw new HttpError(400, 'Câu hỏi thêm cần từ 1 đến 1000 ký tự')
+    if (row.status !== 'dang-soan') throw new HttpError(409, 'Câu hỏi chưa ở bước soạn')
+    // The status moves first: a second request that arrives together is refused before it can add a second message.
+    await claim(gw, svc, row, 'dang-soan', { status: 'cho-dan' })
+    try {
+      await gw(svc, '/data/question_messages', { method: 'POST', body: { question_id: row.id, sender: 'so', body: text, at: now().toISOString() } })
+    } catch (err) {
+      await gw(svc, `/data/questions?id=eq.${enc(row.id)}`, { method: 'PATCH', body: { status: 'dang-soan' } }).catch((e) => req.log.error({ err: e, detail: e.detail }, 'could not put the question back'))
+      throw err
+    }
+    return { status: 'cho-dan' }
+  })
+
+  app.post('/api/questions/:id/submit', { preHandler: cvOnly }, async (req) => {
+    const svc = await bffToken()
+    const row = await loadQuestion(gw, svc, req.params.id)
+    if (row.status !== 'dang-soan') throw new HttpError(409, 'Câu hỏi chưa ở bước soạn')
+    const checks = row.checks
+    if (!row.draft || !checks || typeof checks !== 'object' || !Object.values(checks).length || Object.values(checks).includes(false)) throw new HttpError(422, NOT_CHECKED)
+    await moveAndComplete({ gw, token: svc, row, from: 'dang-soan', patch: { status: 'cho-duyet' }, taskKey: 'soan', variables: {}, log: req.log })
+    return { status: 'cho-duyet' }
+  })
+
+  app.post('/api/questions/:id/approve', { preHandler: ldOnly }, async (req) => {
+    const svc = await bffToken()
+    const row = await loadQuestion(gw, svc, req.params.id)
+    return approveQuestion({ gw, token: svc, row, username: req.user.username, sync, now, log: req.log })
+  })
+
+  app.post('/api/questions/:id/return', { preHandler: ldOnly, bodyLimit: 4096 }, async (req) => {
+    const svc = await bffToken()
+    const row = await loadQuestion(gw, svc, req.params.id)
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : ''
+    if (reason.length < 5 || reason.length > 500) throw new HttpError(400, 'Lý do trả lại cần từ 5 đến 500 ký tự')
+    if (row.status !== 'cho-duyet') throw new HttpError(409, 'Câu hỏi chưa chờ duyệt')
+    await moveAndComplete({ gw, token: svc, row, from: 'cho-duyet', patch: { status: 'dang-soan', return_reason: reason }, taskKey: 'duyet', variables: { decision: 'return' }, log: req.log })
+    return { status: 'dang-soan' }
+  })
+
+  app.get('/api/approvals', { preHandler: ldOnly }, async () => {
+    const svc = await bffToken()
+    const at = now()
+    const rows = await gw(svc, `/data/questions?status=eq.cho-duyet&select=${STAFF_COLUMNS},drafted_by,draft,checks&order=due_at.asc,created_at.asc`)
+    // Drafts of other kinds (rules, procedures) are added to this list by their own tasks.
+    return { answers: rows.map((r) => ({ ...staffRow(r, at), draftedBy: r.drafted_by ?? null, draft: r.draft, checks: r.checks })), drafts: [] }
   })
 }

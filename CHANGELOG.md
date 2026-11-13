@@ -26,6 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Đã thêm
+- Hàng việc của Sở (máy chủ): `GET /api/questions` và `GET /api/questions/:id` (gợi ý mục tri thức và câu hỏi gần giống), phân loại (đính kèm mục đã duyệt, gộp, soạn), `POST draft-ai` (nháp do AI soạn, không ghi), `PUT draft` (lưu kèm ba phép kiểm: căn cứ, số liệu, luật còn hiệu lực), hỏi thêm người dân, gửi duyệt (chặn khi chưa qua máy kiểm), `approve` và `return` của Lãnh đạo Sở (người duyệt phải khác người soạn, chặn ở máy chủ và ở cơ sở dữ liệu), `GET /api/approvals`.
 - `POST /public/ask` trả câu trả lời dạng khối (`blocks`: nơi chốn, số liệu, giấy tờ, các bước, bảng, căn cứ, nút hành động) với số liệu lấy từ dữ liệu thủ tục và quy tắc đã duyệt, và tự hỏi lại (`kind: "clarify"`) khi quy tắc của thủ tục cần một sự kiện chưa biết hoặc câu hỏi mơ hồ, tối đa 2 vòng. Body nhận thêm `serviceCode`, `facts`, `clarifyRounds`. Mỗi câu hỏi được đếm vào `api.usage_events` (chỉ loại, thủ tục, xã).
 
 ### Đã đổi
