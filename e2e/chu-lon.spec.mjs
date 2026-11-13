@@ -1,0 +1,82 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { expect, test } from '@playwright/test'
+import { LLM_MS, MARRIAGE, MARRIED_BEFORE } from './lib/citizen.mjs'
+import { SERVICE, publicApi } from './lib/stack.mjs'
+
+// Design 2026-11-13-luong-moi, section 6.5 and DESIGN.md section 7: one task per screen, every control at least 64 px high,
+// answers read aloud. Runs at 1280 and 360 px.
+const TARGET = 64
+const READ_CONTROLS = /^(Đọc to|Tạm dừng|Tiếp tục|Dừng)$/
+
+async function tallEnough(locator) {
+  expect(await locator.count(), 'there are controls to measure').toBeGreaterThan(0)
+  for (const target of await locator.all()) {
+    const box = await target.boundingBox()
+    const name = (await target.getAttribute('aria-label')) ?? (await target.textContent()).trim()
+    expect(box.height, `"${name}" is ${box.height}px high`).toBeGreaterThanOrEqual(TARGET)
+  }
+}
+
+for (const param of ['chu-lon', 'cao-tuoi']) {
+  test(`/?${param}=1 opens Hỏi đáp in the large-text mode`, async ({ page }) => {
+    await page.goto(`/?${param}=1`)
+    await expect(page).toHaveURL(/\/hoi-dap$/) // the flag is kept on the device and dropped from the address
+    await expect(page.getByRole('heading', { name: 'Bác cần làm giấy tờ gì?' })).toBeVisible()
+    expect(await page.evaluate(() => localStorage.getItem('vnegov.chu-lon'))).toBe('1')
+  })
+}
+
+test('the controls of the first screen are at least 64 px high', async ({ page }) => {
+  await page.goto('/?chu-lon=1')
+  await expect(page.getByRole('heading', { name: 'Bác cần làm giấy tờ gì?' })).toBeVisible()
+  const step = page.getByRole('region', { name: 'Bác cần làm giấy tờ gì?' })
+  await tallEnough(step.getByRole('button'))
+  await tallEnough(step.getByRole('link'))
+  await tallEnough(step.getByRole('textbox', { name: 'Hoặc gõ câu hỏi của bác' }))
+})
+
+test('the screen that asks back, and the summary of the sheet, can be read aloud', async ({ page }) => {
+  test.setTimeout(2 * LLM_MS)
+  test.skip(!(await publicApi('/voice')).speak, 'reading aloud is off on this stack (compose.no-voice.yml)')
+  await page.goto('/?chu-lon=1')
+  await page.getByRole('textbox', { name: 'Hoặc gõ câu hỏi của bác' }).fill(MARRIAGE)
+  await page.getByRole('button', { name: 'Hỏi', exact: true }).click()
+
+  const choice = page.getByRole('region', { name: 'Bác chọn giúp' })
+  await expect(choice).toBeVisible({ timeout: LLM_MS })
+  await expect(choice.getByText(MARRIED_BEFORE)).toBeVisible()
+  await expect(choice.getByRole('button', { name: READ_CONTROLS }).first()).toBeVisible()
+  await tallEnough(choice.getByRole('group', { name: MARRIED_BEFORE }).getByRole('button'))
+  await tallEnough(choice.getByRole('button', { name: READ_CONTROLS }))
+
+  // The sheet one paper per screen, then the summary with the fee, the deadline and the code.
+  await page.goto(`/phieu?thu-tuc=${SERVICE}`)
+  const next = page.getByRole('button', { name: 'Tiếp', exact: true })
+  const code = page.getByRole('term').filter({ hasText: 'Mã phiếu' })
+  await expect(next).toBeVisible()
+  await expect(async () => {
+    if (await code.count() === 0) await next.click()
+    await expect(code).toBeVisible({ timeout: 1000 })
+  }).toPass({ timeout: 30_000 })
+  const summary = page.getByRole('region').filter({ has: code })
+  await expect(summary.getByRole('button', { name: READ_CONTROLS }).first()).toBeVisible()
+  await tallEnough(summary.getByRole('button', { name: READ_CONTROLS }))
+})

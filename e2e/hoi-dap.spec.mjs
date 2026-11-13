@@ -1,0 +1,94 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { expect, test } from '@playwright/test'
+import { LLM_MS, MARRIED_BEFORE, askMarriage, chat, lastReply } from './lib/citizen.mjs'
+import { SERVICE, publicApi } from './lib/stack.mjs'
+
+// Design 2026-11-13-luong-moi, section 6.1 (answers in blocks, asking back) and 6.4 (Hỏi cán bộ). Runs at 1280 and 360 px.
+// No spec of this suite and no step of scripts/e2e.sh gets an answer to this question approved, so it stays without basis.
+const OUT_OF_SCOPE = 'Xin giấy phép xây dựng nhà ở riêng lẻ cần hồ sơ gì?'
+const WIDE = 1024 // app/web/app/screens/ask.css: the basis takes its own column from this width
+
+test('a question asked on the home page lands on Hỏi đáp; without basis it goes to an officer with a tracking code', async ({ page }) => {
+  test.setTimeout(LLM_MS + 60_000)
+  await page.goto('/')
+  await page.getByRole('textbox', { name: 'Câu hỏi về thủ tục' }).fill(OUT_OF_SCOPE)
+  await page.getByRole('textbox', { name: 'Câu hỏi về thủ tục' }).press('Enter')
+  await expect(page).toHaveURL(/\/hoi-dap$/) // ?hoi= is dropped once read, so a reload does not ask again
+  await expect(chat(page).getByText(OUT_OF_SCOPE, { exact: true })).toBeVisible()
+
+  const reply = lastReply(page)
+  await expect(reply.getByText('Chưa có câu trả lời chắc chắn')).toBeVisible({ timeout: LLM_MS })
+  await reply.getByRole('button', { name: 'Hỏi cán bộ' }).click()
+  await expect(reply.getByText('Đã gửi cho Sở', { exact: true })).toBeVisible()
+  const code = (await reply.locator('code').textContent()).trim()
+  expect(code).toMatch(/^HD-[A-Z0-9]{4}-[A-Z0-9]{4}$/)
+  await expect(reply.getByRole('link', { name: 'Theo dõi câu hỏi' })).toHaveAttribute('href', `/theo-doi?ma=${code}`)
+  expect((await publicApi(`/questions/${code}`)).question).toBe(OUT_OF_SCOPE)
+})
+
+test('the marriage-status question asks back from the rules, then answers in blocks from the procedure data', async ({ page }) => {
+  test.setTimeout(3 * LLM_MS)
+  await page.goto('/hoi-dap')
+  const { reply, asked } = await askMarriage(page)
+  expect(asked[0], 'the first question back comes from the rules of 1.004873, not from the model').toBe(MARRIED_BEFORE)
+
+  const card = reply.getByRole('article')
+  await expect(card).toBeVisible()
+  await expect(card.getByText('Phường Bến Nghé nay thuộc Phường Sài Gòn')).toBeVisible() // the server states where the old ward went, from area data
+
+  // The fee of the facts strip is the price of the procedure's own record.
+  const ld = await (await page.request.get(`/id/service/${SERVICE}`, { headers: { Accept: 'application/ld+json' } })).json()
+  const fee = `${ld.offers.price.toLocaleString('vi-VN')} đồng`
+  const facts = card.locator('dl.blk-facts') // the strip is a description list without a name of its own
+  await expect(facts.getByRole('term').filter({ hasText: 'Lệ phí' })).toBeVisible()
+  await expect(facts.getByRole('definition').filter({ hasText: fee })).toBeVisible()
+
+  const docs = card.getByRole('region', { name: 'Giấy tờ cần chuẩn bị' })
+  await expect(docs.getByRole('listitem').first()).toBeVisible()
+  await expect(docs.getByText('Bắt buộc').first()).toBeVisible()
+  const steps = card.getByRole('region', { name: 'Các bước giải quyết' })
+  await expect(steps.getByRole('listitem')).toHaveCount(ld['x:steps'].length)
+
+  const basis = reply.getByRole('complementary', { name: 'Căn cứ' })
+  const links = basis.getByRole('link')
+  await expect(links.first()).toBeVisible()
+  for (const href of await links.evaluateAll((as) => as.map((a) => a.getAttribute('href')))) {
+    expect(href).toMatch(/^\/id\/(law|service|area|hoi-dap)\//)
+    expect((await page.request.get(href, { headers: { Accept: 'text/html' } })).status(), href).toBe(200)
+  }
+
+  await expect(card.getByRole('link', { name: 'Tính hồ sơ của tôi' })).toHaveAttribute('href', `/phieu?thu-tuc=${SERVICE}`)
+  await expect(card.getByRole('link', { name: 'Tải giấy tờ' })).toHaveAttribute('href', '/doc-giay')
+  await expect(card.getByRole('link', { name: 'Cổng Dịch vụ công' })).toHaveAttribute('href', ld['dcterms:source'])
+  await expect(card.getByRole('button', { name: 'Hỏi cán bộ' })).toBeVisible()
+
+  // Section 6.1: blocks stacked on a phone, the basis in its own column on the right of a wide screen.
+  const main = await card.locator('.answer-main').boundingBox() // the column of the blocks has no role
+  const side = await basis.boundingBox()
+  if (page.viewportSize().width >= WIDE) {
+    expect(side.x, 'the basis stands right of the blocks').toBeGreaterThanOrEqual(main.x + main.width)
+    expect(side.y).toBeLessThan(main.y + main.height)
+  } else {
+    expect(side.y, 'the basis follows the blocks').toBeGreaterThanOrEqual(main.y + main.height)
+  }
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow, 'no sideways scroll').toBeLessThanOrEqual(0)
+})
