@@ -73,6 +73,27 @@ Theo nhóm, sau khi chỉnh: phường thường 10/10, phường bị chia 6/6,
 
 **Lưu ý về độ tin cậy:** việc chỉnh được làm trên chính 40 ca này, nên kết quả "sau khi chỉnh" lạc quan hơn so với câu hỏi mới. Mỗi thay đổi đều là quy tắc chung (mục 3), không viết riêng cho ca nào, nhưng bộ đánh giá nhỏ: một ca tương ứng 2,5 điểm phần trăm, và LLM có thể cho kết quả lệch vài ca giữa các lần chạy.
 
+### Đo lại sau luồng mới (13/11/2026)
+
+Lần đo này dùng mã nguồn commit `fe3d87b`. Stack được dựng sạch, chưa có mục tri thức nào. Máy chạy là máy phát triển có GPU RTX 5060 Ti 16 GB. Mô hình không đổi. Tệp kết quả: `assistant-2026-11-13--final2.json`. Bộ ca nay có 47 ca: 40 ca cũ cộng thêm 3 ca `link`, 3 ca `knowledge` và 1 ca `clarify`.
+
+| Nhóm | Đạt |
+|---|---|
+| 40 ca cũ | 34/40 |
+| `link` | 0/3 |
+| `knowledge` | 0/3 |
+| `clarify` | 1/1 |
+| Cả bộ | 35/47 |
+
+Một số chỉ số khác trên cả bộ:
+
+- Trích dẫn hợp lệ: 36/36.
+- Từ chối đúng: 6/6.
+- Chuyển cán bộ khi trả lời được: 1/30.
+- Giây mỗi lần gọi LLM: p50 2,29, p95 5,31.
+
+Năm ca b05, p04, p05, p06, p08 vẫn sai như mục 4. Ca thứ sáu là w04: hỏi lại cùng câu ba lần thì hai lần trả lời đúng, một lần trợ lý hỏi lại loại giấy tờ. Đây là dao động của mô hình, không phải lỗi cố định. Ba ca `knowledge` không đạt vì stack sạch chưa có mục tri thức để trích. Ba ca `link` không đạt vì mô hình 4B không đi theo liên kết. Việc thêm dữ liệu mẫu cho nhóm `knowledge` và thử mô hình lớn hơn được dời sang đợt nâng cấp trợ lý sau.
+
 ## 3. Những gì đã chỉnh và vì sao
 
 Lần chạy đầu cho thấy ba nguyên nhân chính; mỗi thay đổi có kiểm thử đơn vị trong `app/server/*.test.js`.
