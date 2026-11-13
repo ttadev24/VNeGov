@@ -77,15 +77,23 @@ test('divided legacy ward asks to choose', async () => {
   const chosen = await ask({ question: 'Tôi ở phường Hiệp Thành, làm khai sinh cần gì?', wardCode: '25747' }, d)
   assert.equal(chosen.kind, 'answer')
   assert.deepEqual(chosen.ward, { code: '25747', name: 'Phường Thủ Dầu Một' })
-  assert.equal(d.calls.retrieve[0], 'Tôi ở làm khai sinh cần gì?', 'the place is resolved by lookup, so it is not searched for')
+  assert.equal(d.calls.retrieve[0], 'Tôi làm khai sinh cần gì?', 'the place is resolved by lookup, so it is not searched for')
 })
 
 test('place names are left out of the retrieval query, with or without diacritics or abbreviations', async () => {
   const query = async (question) => { const d = deps(); await ask({ question }, d); return d.calls.retrieve[0] }
   assert.equal(await query('phuong Ben Nghe quan 1 xin khai sinh can gi'), 'xin khai sinh can gi')
-  assert.equal(await query('Tôi ở P. Bến Nghé, Q.1: khai sinh cần gì?'), 'Tôi ở khai sinh cần gì?')
+  assert.equal(await query('Tôi ở P. Bến Nghé, Q.1: khai sinh cần gì?'), 'Tôi khai sinh cần gì?')
   assert.equal(await query('Phường Sài Gòn khai sinh'), 'khai sinh')
   assert.equal(await query('khai sinh cần gì'), 'khai sinh cần gì', 'no place, unchanged')
+})
+
+// "Tôi ở cũ, xin…" left the model asking where the person lives instead of answering (design 6.1, scenario 1).
+test('the words that only placed the place go with it, so the model reads a whole sentence', async () => {
+  const query = async (question) => { const d = deps(); await ask({ question }, d); return d.calls.retrieve[0] }
+  assert.equal(await query('Tôi ở phường Bến Nghé cũ, xin giấy xác nhận tình trạng hôn nhân để kết hôn'), 'Tôi xin giấy xác nhận tình trạng hôn nhân để kết hôn')
+  assert.equal(await query('Nhà tôi tại phường Sài Gòn mới, khai sinh cần gì?'), 'Nhà tôi khai sinh cần gì?')
+  assert.equal(await query('Tôi ở gần chợ, khai sinh cần gì?'), 'Tôi ở gần chợ, khai sinh cần gì?', 'no place, the words stay')
 })
 
 test('a name that is a new ward and a divided old ward elsewhere offers all three', async () => {
@@ -130,7 +138,7 @@ test('valid citations produce answer with URIs', async () => {
   assert.match(system.content, /\[1\] article:luat-ho-tich-2014\/dieu-16/)
   assert.ok(!system.content.includes('làm giấy khai sinh cho con'), 'user text stays out of the system prompt')
   assert.match(system.content, /Không nêu một phường, xã hay quận, huyện thuộc về đâu/)
-  assert.equal(user.content, 'Tôi ở làm giấy khai sinh cho con cần gì?', 'the ward is in the system prompt, the place is not repeated')
+  assert.equal(user.content, 'Tôi làm giấy khai sinh cho con cần gì?', 'the ward is in the system prompt, the place is not repeated')
 })
 
 test('only the citizen\'s own turns of the history reach the LLM; client-supplied assistant turns are dropped', async () => {

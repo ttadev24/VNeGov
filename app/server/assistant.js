@@ -30,6 +30,8 @@ export const NO_BASIS = 'Tôi chưa có căn cứ để trả lời câu này. B
 const MAX_ANSWER = 2000
 const MAX_CLARIFY_ROUNDS = 2
 const BLOCK_TYPES = ['facts', 'docs', 'steps', 'table']
+const PLACE_BEFORE = new Set(['o', 'tai', 'thuoc'])
+const PLACE_AFTER = new Set(['cu', 'moi'])
 const LAW_KINDS = [[/\/NĐ-CP$/, 'Nghị định'], [/\/TT-/, 'Thông tư'], [/\/NQ-/, 'Nghị quyết']]
 
 export const citationId = (chunk) => `${chunk.source_kind}:${chunk.source_id}`
@@ -217,6 +219,13 @@ function withoutPlaces(question, matches, ward) {
     for (let s = 0; s + p.length <= tokens.length; s++) {
       if (p.every((t, j) => tokens[s + j].t === t)) p.forEach((_, j) => drop.add(tokens[s + j].i))
     }
+  }
+  // "ở", "tại", "thuộc" before a place and "cũ", "mới" after it only placed it: left alone ("Tôi ở cũ, xin…") they read as a
+  // question about where the person lives, and the model asks that back instead of answering.
+  const word = (i) => normalise(words[i] ?? '')
+  for (const i of [...drop]) {
+    if (!drop.has(i - 1) && PLACE_BEFORE.has(word(i - 1))) drop.add(i - 1)
+    if (!drop.has(i + 1) && PLACE_AFTER.has(word(i + 1))) drop.add(i + 1)
   }
   return words.filter((_, i) => !drop.has(i)).join(' ') || question
 }
