@@ -80,3 +80,12 @@ test('a rule question is answered as clarify and counted as hoi-lai, without the
   assert.equal(again.json().fact, 'cap-lai')
   assert.deepEqual(usage[1].map((row) => row.kind), ['hoi-lai'])
 })
+
+test('a clarify resend with full history and 10 facts is accepted', async (t) => {
+  const { ask } = await start(t, { chat: async () => { throw new Error('the LLM must not be called') } })
+  const history = Array.from({ length: 6 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'ệ'.repeat(500) }))
+  const facts = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`${'a'.repeat(39)}${i}`, 'ệ'.repeat(60)]))
+  const body = { question: 'ệ'.repeat(500), history, serviceCode: '1.004873', facts, clarifyRounds: 1 }
+  assert.ok(Buffer.byteLength(JSON.stringify(body)) > 2048)
+  assert.equal((await ask(body)).statusCode, 200)
+})

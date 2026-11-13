@@ -232,5 +232,7 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, answer
     return rows
   })
 
-  app.post('/public/ask', { bodyLimit: 2048, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, (req) => answerQuestion(req))
+  // Largest valid body in UTF-8 bytes (Vietnamese is up to 3 per character): history 6 x 500 x 3 = 9000, question 500 x 3 = 1500,
+  // facts 10 x (40 + 60 x 3) = 2200, plus JSON syntax and the other fields: about 14 KB, so 16 KB.
+  app.post('/public/ask', { bodyLimit: 16384, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, (req) => answerQuestion(req))
 }
