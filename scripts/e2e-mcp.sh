@@ -73,5 +73,5 @@ ENV_FILE=$ENV_FILE ./scripts/upgrade-mcp.sh
   cd e2e
   npm ci --no-audit --no-fund
   npx playwright install --only-shell chromium
-  ENV_FILE=$ENV_FILE npx playwright test
+  ENV_FILE=$ENV_FILE npx playwright test --project=mcp
 )
