@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { lawChangeImpact } from './lawImpact.js'
 
 const DATA = new URL('../data/', import.meta.url).pathname
@@ -109,4 +109,19 @@ test('a source that is not a list, or a bad day, is an error', () => {
 test('the same input in another order gives the same answer', () => {
   const again = lawChangeImpact({ ...base, services: services.toReversed(), rules: rules.toReversed(), items: items.toReversed() })
   assert.deepEqual(again, lawChangeImpact(base))
+})
+
+test('against the real data files on 2026-11-13: 108 days, only the two Hộ tịch procedures cite the old law', () => {
+  const read = (dir, ext) => readdirSync(`${DATA}${dir}`).filter((f) => f.endsWith(ext)).sort().map((f) => JSON.parse(readFileSync(`${DATA}${dir}/${f}`, 'utf8')))
+  const realLaws = read('laws', '.json')
+  const [change] = lawChangeImpact({ laws: realLaws, crosswalk, services: read('services', '.jsonld'), rules: read('rules', '.json'), items: [], today: TODAY })
+  assert.equal(change.fromLaw, 'luat-ho-tich-2014')
+  assert.equal(change.toLaw, 'luat-ho-tich-2026')
+  assert.equal(change.daysLeft, 108)
+  assert.deepEqual(change.services, ['1.000894', '1.001193'])
+  // 1.004873 cites nd-123-2015 and tt-04-2020-btp, not the 2014 law, so neither it nor its rules are counted.
+  assert.ok(!change.services.includes('1.004873'))
+  assert.deepEqual(change.rules, [])
+  assert.deepEqual(change.items, [])
+  assert.ok(change.rows.every((r) => r.kind === 'service' && Number.isInteger(r.article)))
 })

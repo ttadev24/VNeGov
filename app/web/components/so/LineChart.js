@@ -34,7 +34,9 @@ export default function LineChart({ title, days, series }) {
   const first = series[0]
   return (
     <figure className="so-chart">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title}, ${days.length} ngày, cao nhất ${max}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby="so-chart-t so-chart-d">
+        <title id="so-chart-t">{title}</title>
+        <desc id="so-chart-d">{`${days.length} ngày từ ${label(days[0])} đến ${label(days.at(-1))}, giá trị cao nhất ${max}. ${series.map((s) => s.name).join(', ')}.`}</desc>
         <line x1="0" y1={H - PAD} x2={W} y2={H - PAD} className="so-axis" />
         <line x1="0" y1={y(max)} x2={W} y2={y(max)} className="so-gridline" />
         <text x="0" y={y(max) - 3} className="so-tick">{max.toLocaleString('vi-VN')}</text>

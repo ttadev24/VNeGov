@@ -20,7 +20,7 @@
 import '../../../screens/dashboard.css'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
-import { ShieldCheck } from '@phosphor-icons/react'
+import { Check, ShieldCheck, X } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
 import BarList from '../../../../components/so/BarList.js'
 import Kpi from '../../../../components/so/Kpi.js'
@@ -86,7 +86,7 @@ export default function DieuHanhPage() {
       <div className="so-grid">
         <Kpi label={`Câu hỏi ${days} ngày`} value={num(stats.asked)} href="/so/hang-viec" note={pct(out['tra-loi-ngay'].rate) ? `trả lời ngay ${pct(out['tra-loi-ngay'].rate)}` : 'chưa có câu hỏi'} tone="ok" />
         <Kpi label="Chuyển cán bộ" value={num(out['gui-can-bo'].count)} href="/so/hang-viec?status=cho-dan" note={pct(out['gui-can-bo'].rate) ? `${pct(out['gui-can-bo'].rate)} câu hỏi` : undefined} />
-        <Kpi label="Đang chờ Sở" value={num(stats.pending.count)} href="/so/hang-viec?status=moi" note={`${num(stats.pending.overdue)} quá hạn`} tone={stats.pending.overdue ? 'bad' : undefined} />
+        <Kpi label="Đang chờ Sở" value={num(stats.pending.count)} href="/so/hang-viec" note={`${num(stats.pending.overdue)} quá hạn`} tone={stats.pending.overdue ? 'bad' : undefined} />
         <Kpi label="Phiếu chuẩn bị đã lập" value={num(stats.checklists.count)} href="/thu-tuc" note={pct(stats.checklists.rate) ? `có dùng ảnh: ${pct(stats.checklists.rate)} (ước lượng, ghép theo thủ tục trong vòng 1 giờ)` : undefined} />
 
         <section className="card so-wide" aria-labelledby="h-day">
@@ -122,9 +122,9 @@ export default function DieuHanhPage() {
           <button type="button" className="secondary" onClick={verify} disabled={ledger.state === 'busy'}><ShieldCheck aria-hidden="true" /> {ledger.state === 'busy' ? 'Đang đối soát…' : 'Đối soát'}</button>
           <div role="status" aria-live="polite">
             {ledger.state === 'done' && (ledger.result.ok
-              ? <p className="chip" data-tone="ok"><span aria-hidden="true">✓</span>Chuỗi nguyên vẹn, {num(ledger.result.events)} bản ghi</p>
-              : <p className="chip" data-tone="bad"><span aria-hidden="true">✕</span>Chuỗi bị đứt tại bản ghi số {ledger.result.first_broken_seq}</p>)}
-            {ledger.state === 'error' && <p className="chip" data-tone="bad"><span aria-hidden="true">✕</span>Không đối soát được: {ledger.message}</p>}
+              ? <p className="chip" data-tone="ok"><Check aria-hidden="true" />Chuỗi nguyên vẹn, {num(ledger.result.events)} bản ghi</p>
+              : <p className="chip" data-tone="bad"><X aria-hidden="true" />Chuỗi bị đứt tại bản ghi số {ledger.result.first_broken_seq}</p>)}
+            {ledger.state === 'error' && <p className="chip" data-tone="bad"><X aria-hidden="true" />Không đối soát được: {ledger.message}</p>}
           </div>
         </section>
       </div>
