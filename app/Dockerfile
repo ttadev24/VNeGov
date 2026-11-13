@@ -48,6 +48,7 @@ COPY --from=build /app/web/out ./web/out
 COPY package.json ./
 COPY server ./server
 COPY data ./data
+COPY processes ./processes
 USER node
 EXPOSE 8000
 CMD ["node", "server/index.js"]

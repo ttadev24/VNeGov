@@ -1,0 +1,163 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { HttpError } from './forms.js'
+import { submitQuestion, publicView, citizenReply, cleanContext, dueDays } from './questions.js'
+
+const NOW = new Date('2026-11-13T02:00:00Z')
+
+// A tiny in-memory stand-in for the platform: only the calls these functions make.
+function platform({ flowable = 'ok', rows = [], messages = [] } = {}) {
+  const state = { rows, messages, calls: [] }
+  const gw = async (_t, path, { method = 'GET', body } = {}) => {
+    state.calls.push({ method, path, body })
+    if (path === '/workflow/runtime/process-instances') {
+      if (flowable !== 'ok') throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST -> 500' })
+      return { id: 'pi-1' }
+    }
+    if (path === '/data/questions' && method === 'POST') {
+      const row = { id: 'q-1', ...body }
+      state.rows.push(row)
+      return [row]
+    }
+    if (path.startsWith('/data/questions?code=eq.')) return state.rows.filter((r) => r.code === decodeURIComponent(path.split('code=eq.')[1].split('&')[0]))
+    if (path.startsWith('/data/questions?id=eq.') && method === 'GET') return state.rows.filter((r) => r.id === path.split('id=eq.')[1].split('&')[0])
+    if (path.startsWith('/data/questions?id=eq.') && method === 'PATCH') {
+      const row = state.rows.find((r) => r.id === path.split('id=eq.')[1].split('&')[0])
+      if (path.includes('status=eq.cho-dan') && row.status !== 'cho-dan') return []
+      Object.assign(row, body)
+      return [row]
+    }
+    if (path.startsWith('/data/questions?id=eq.') && method === 'DELETE') { state.rows = state.rows.filter((r) => r.id !== path.split('id=eq.')[1]); return null }
+    if (path.startsWith('/data/question_messages?') && method === 'GET') {
+      const list = state.messages.filter((m) => m.question_id === path.split('question_id=eq.')[1].split('&')[0])
+      return path.includes('sender=eq.so') ? list.filter((m) => m.sender === 'so').slice(-1) : list
+    }
+    if (path === '/data/question_messages' && method === 'POST') { state.messages.push(body); return [body] }
+    throw new Error(`unexpected ${method} ${path}`)
+  }
+  return { gw, state }
+}
+
+const question = { id: 'q-1', code: 'HD-4F9K-2M0A', question: 'Ly hôn ở nước ngoài thì làm gì?', context: { serviceCode: '1.001' }, status: 'dang-soan',
+  due_at: '2026-11-15T02:00:00.000Z', created_at: '2026-11-13T02:00:00.000Z', answered_at: null, draft: null, knowledge_id: null, merged_into: null }
+
+test('submit creates the row, starts the process with the row id and stores the instance', async () => {
+  const { gw, state } = platform()
+  const made = await submitQuestion({ gw, token: 't', question: '  Ly hôn ở nước ngoài thì làm gì?  ', context: { serviceCode: '1.001', name: 'Nguyễn Văn A', wardCode: '26740', facts: { vo: 'co', ten: 'x'.repeat(300) }, reason: 'khong ro' }, now: () => NOW })
+  assert.match(made.code, /^HD-[0-9A-Z]{4}-[0-9A-Z]{4}$/)
+  const post = state.calls.find((c) => c.path === '/data/questions' && c.method === 'POST').body
+  assert.equal(post.question, 'Ly hôn ở nước ngoài thì làm gì?')
+  assert.deepEqual(post.context, { serviceCode: '1.001', wardCode: '26740', facts: { vo: 'co' }, reason: 'khong ro' })
+  assert.equal(post.due_at, '2026-11-15T02:00:00.000Z') // two calendar days
+  const start = state.calls.find((c) => c.path === '/workflow/runtime/process-instances').body
+  assert.equal(start.processDefinitionKey, 'vong-tra-loi')
+  assert.equal(start.businessKey, 'q-1')
+  assert.deepEqual(state.calls.find((c) => c.method === 'PATCH').body, { process_instance_id: 'pi-1' })
+})
+
+test('submit removes the row when Flowable fails', async () => {
+  const { gw, state } = platform({ flowable: 'down' })
+  await assert.rejects(submitQuestion({ gw, token: 't', question: 'Một câu hỏi hợp lệ', context: {}, now: () => NOW }), (e) => e.status === 503)
+  assert.ok(state.calls.some((c) => c.method === 'DELETE' && c.path.startsWith('/data/questions?id=eq.')))
+  assert.equal(state.rows.length, 0)
+})
+
+test('submit refuses a question that is too short or too long', async () => {
+  const { gw } = platform()
+  for (const q of ['ab', '    ', 'x'.repeat(1001), undefined]) {
+    await assert.rejects(submitQuestion({ gw, token: 't', question: q, context: {}, now: () => NOW }), (e) => e.status === 400)
+  }
+})
+
+test('due time follows ANSWER_DUE_DAYS and falls back to two days', () => {
+  assert.equal(dueDays({ ANSWER_DUE_DAYS: '3' }), 3)
+  assert.equal(dueDays({ ANSWER_DUE_DAYS: 'abc' }), 2)
+  assert.equal(dueDays({ ANSWER_DUE_DAYS: '0' }), 2)
+  assert.equal(dueDays({}), 2)
+})
+
+test('context keeps only the four known keys', () => {
+  assert.deepEqual(cleanContext({ name: 'A', cccd: '0123', serviceCode: 'bad code!', wardCode: '123' }), {})
+  assert.deepEqual(cleanContext(['x']), {})
+  assert.deepEqual(cleanContext(null), {})
+})
+
+test('public view hides staff names', async () => {
+  const row = { ...question, status: 'da-tra-loi', answered_at: '2026-11-14T08:40:00.000Z', knowledge_id: 'k-1',
+    draft: { text: 'Cần ghi chú ly hôn trước.', citations: [{ id: 'article:nd-123/22', uri: '/id/x', label: 'NĐ 123/2015 · Điều 22', by: 'chuyenvien.an' }], serviceCode: '1.001' },
+    drafted_by: 'chuyenvien.an', approved_by: 'lanhdao.binh' }
+  const { gw, state } = platform({ rows: [row], messages: [{ question_id: 'q-1', sender: 'so', body: 'Bản án do toà nào cấp?', at: '2026-11-13T05:00:00Z' }] })
+  const view = await publicView({ gw, token: 't', code: row.code })
+  const text = JSON.stringify(view)
+  assert.ok(!text.includes('chuyenvien.an') && !text.includes('lanhdao.binh'))
+  assert.ok(!state.calls.some((c) => /drafted_by|approved_by/.test(c.path)), 'those columns are never selected')
+  assert.equal(view.answer.approverLabel, 'Lãnh đạo Sở Tư pháp')
+  assert.deepEqual(view.answer.citations, [{ id: 'article:nd-123/22', uri: '/id/x', label: 'NĐ 123/2015 · Điều 22' }])
+  assert.deepEqual(view.messages, [{ from: 'so', text: 'Bản án do toà nào cấp?', at: '2026-11-13T05:00:00Z' }])
+  assert.deepEqual(view.steps.map((s) => [s.key, s.done]), [['da-gui', true], ['soan', true], ['duyet', true], ['da-tra-loi', true]])
+})
+
+test('public view of an unanswered question has no answer and an open third step', async () => {
+  const { gw } = platform({ rows: [{ ...question, status: 'cho-duyet', draft: { text: 'bản nháp chưa duyệt' } }] })
+  const view = await publicView({ gw, token: 't', code: question.code })
+  assert.equal(view.answer, undefined)
+  assert.deepEqual(view.steps.map((s) => s.done), [true, true, false, false])
+})
+
+test('public view answers null for an unknown code', async () => {
+  const { gw } = platform()
+  assert.equal(await publicView({ gw, token: 't', code: 'HD-0000-0000' }), null)
+})
+
+test('a merged question shows the answer of the question it was merged into', async () => {
+  const target = { ...question, id: 'q-2', code: 'HD-AAAA-BBBB', status: 'da-tra-loi', answered_at: '2026-11-14T08:40:00.000Z', draft: { text: 'Trả lời chung.' } }
+  const merged = { ...question, id: 'q-3', code: 'HD-CCCC-DDDD', status: 'da-gop', merged_into: 'q-2' }
+  const { gw } = platform({ rows: [target, merged] })
+  const view = await publicView({ gw, token: 't', code: 'HD-CCCC-DDDD' })
+  assert.equal(view.code, 'HD-CCCC-DDDD')
+  assert.equal(view.answer.text, 'Trả lời chung.')
+})
+
+test('reply is refused unless waiting for the citizen', async () => {
+  for (const status of ['moi', 'dang-soan', 'cho-duyet', 'da-tra-loi', 'da-gop']) {
+    const { gw, state } = platform({ rows: [{ ...question, status }] })
+    await assert.rejects(citizenReply({ gw, token: 't', code: question.code, text: 'Đã ghi chú', now: () => NOW }), (e) => e.status === 409)
+    assert.equal(state.messages.length, 0)
+  }
+})
+
+test('reply extends the due time by the waiting time', async () => {
+  const asked = '2026-11-13T05:00:00.000Z'
+  const { gw, state } = platform({ rows: [{ ...question, status: 'cho-dan' }], messages: [{ question_id: 'q-1', sender: 'so', body: 'Bản án do toà nào cấp?', at: asked }] })
+  await citizenReply({ gw, token: 't', code: question.code, text: 'Toà án Pháp, đã ghi chú.', now: () => new Date('2026-11-13T09:30:00Z') })
+  const row = state.rows[0]
+  assert.equal(row.status, 'dang-soan')
+  assert.equal(row.due_at, '2026-11-15T06:30:00.000Z') // 4.5 hours waited
+  assert.deepEqual(state.messages.at(-1), { question_id: 'q-1', sender: 'dan', body: 'Toà án Pháp, đã ghi chú.', at: '2026-11-13T09:30:00.000Z' })
+})
+
+test('reply refuses an empty or oversized text', async () => {
+  const { gw } = platform({ rows: [{ ...question, status: 'cho-dan' }] })
+  for (const text of ['', '   ', 'x'.repeat(1001), 5]) {
+    await assert.rejects(citizenReply({ gw, token: 't', code: question.code, text, now: () => NOW }), (e) => e.status === 400)
+  }
+})

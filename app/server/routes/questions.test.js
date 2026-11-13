@@ -1,0 +1,98 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import Fastify from 'fastify'
+import rateLimit from '@fastify/rate-limit'
+import { HttpError } from '../forms.js'
+import { createSigner } from '../speechToken.js'
+import questionRoutes from './questions.js'
+
+const ROW = { id: 'q-1', code: 'HD-4F9K-2M0A', question: 'Ly hôn ở nước ngoài thì làm gì?', context: {}, status: 'dang-soan',
+  due_at: '2026-11-15T02:00:00.000Z', created_at: '2026-11-13T02:00:00.000Z', answered_at: null, draft: null, knowledge_id: null, merged_into: null }
+
+async function build({ rows = [ROW], signer, log = [] } = {}) {
+  const app = Fastify()
+  await app.register(rateLimit, { global: false })
+  app.setErrorHandler((err, _req, reply) => reply.code(err.status ?? err.statusCode ?? 500).send({ message: err instanceof HttpError ? err.message : 'loi' }))
+  const posts = []
+  const gw = async (_t, path, { method = 'GET', body } = {}) => {
+    if (method === 'POST') posts.push({ path, body })
+    if (path.startsWith('/data/questions?code=eq.')) return rows.filter((r) => r.code === decodeURIComponent(path.split('code=eq.')[1].split('&')[0]))
+    if (path.startsWith('/data/question_messages?')) return []
+    if (path === '/workflow/runtime/process-instances') return { id: 'pi-1' }
+    if (path === '/data/questions' && method === 'POST') return [{ id: 'q-9', ...body }]
+    return null
+  }
+  await app.register(questionRoutes, { gw, bffToken: async () => 't', signer })
+  return { app, posts, log }
+}
+
+test('code with spaces and lowercase finds the question', async () => {
+  const { app } = await build()
+  const res = await app.inject({ url: '/public/questions/hd%204f9k%202mOa' })
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.json().code, 'HD-4F9K-2M0A')
+  assert.equal(res.headers['cache-control'], 'no-store')
+})
+
+test('unknown code gives 404 message', async () => {
+  const { app } = await build()
+  for (const code of ['HD-0000-0000', 'nonsense', 'PCB-7K2Q-9M']) {
+    const res = await app.inject({ url: `/public/questions/${code}` })
+    assert.equal(res.statusCode, 404)
+    assert.equal(res.json().message, 'Không tìm thấy câu hỏi với mã này')
+  }
+})
+
+test('sending a question returns a code and records a gui-can-bo usage event', async () => {
+  const { app, posts } = await build()
+  const res = await app.inject({ method: 'POST', url: '/public/questions', payload: { question: 'Ly hôn ở nước ngoài thì làm gì?', context: { serviceCode: '1.001' } } })
+  assert.equal(res.statusCode, 200)
+  assert.match(res.json().code, /^HD-/)
+  assert.deepEqual(posts.find((p) => p.path === '/data/usage_events').body, { kind: 'gui-can-bo', service_code: '1.001', ward_code: null })
+})
+
+test('a question too short is a 400', async () => {
+  const { app } = await build()
+  const res = await app.inject({ method: 'POST', url: '/public/questions', payload: { question: 'ab' } })
+  assert.equal(res.statusCode, 400)
+})
+
+test('sending questions is limited to 5 a minute', async () => {
+  const { app } = await build()
+  const send = () => app.inject({ method: 'POST', url: '/public/questions', payload: { question: 'Ly hôn ở nước ngoài thì làm gì?' } })
+  for (let i = 0; i < 5; i++) assert.equal((await send()).statusCode, 200)
+  assert.equal((await send()).statusCode, 429)
+})
+
+test('reply on a question that does not wait for the citizen is a 409', async () => {
+  const { app } = await build()
+  const res = await app.inject({ method: 'POST', url: '/public/questions/HD-4F9K-2M0A/reply', payload: { text: 'Đã ghi chú' } })
+  assert.equal(res.statusCode, 409)
+})
+
+test('an approved answer carries signed sentences to read aloud', async () => {
+  const answered = { ...ROW, status: 'da-tra-loi', answered_at: '2026-11-14T08:40:00.000Z', draft: { text: 'Cần ghi chú ly hôn trước. Sau đó xin xác nhận.' } }
+  const { app } = await build({ rows: [answered], signer: createSigner() })
+  const res = await app.inject({ url: '/public/questions/HD-4F9K-2M0A' })
+  assert.ok(res.json().answer.speech.length >= 1)
+  assert.ok(res.json().answer.speech[0].token)
+})

@@ -41,6 +41,8 @@ import { retrieve, syncChunks } from './rag.js'
 import publicRoutes, { createAnswerer } from './routes/public.js'
 import mcpRoutes from './routes/mcp.js'
 import checklistRoutes from './routes/checklists.js'
+import questionRoutes from './routes/questions.js'
+import { deployInBackground } from './workflow.js'
 import formRoutes from './routes/forms.js'
 import { purgeChecklists } from './checklists.js'
 import { createMcpAdmin } from './mcpAccess.js'
@@ -144,6 +146,7 @@ export async function buildApp(deps = {}) {
   const ctx = { evidence, guestLimits: deps.guestLimits ?? guestLimits(), supportLimits: deps.supportLimits ?? supportLimits(), verifyUser, gw, bffToken, putFile, getFile, draftForm, chat, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), sources, store, crl, pki: deps.pki ?? (() => app.pki), now: deps.now, latestUpdates: deps.latestUpdates, lawUpdateJobs: deps.lawUpdateJobs, lawUpdateCaps: deps.lawUpdateCaps, nationalSourceUrl: deps.nationalSourceUrl, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
   app.register(publicRoutes, ctx)
   app.register(checklistRoutes, ctx)
+  app.register(questionRoutes, ctx)
   app.register(formRoutes, ctx)
   app.register(guestRoutes, ctx)
   app.register(mcpRoutes, ctx)
@@ -167,7 +170,7 @@ export async function buildApp(deps = {}) {
     const query = req.raw.url.slice(1)
     return new URLSearchParams(query).has('cao-tuoi') ? reply.redirect(`/hoi-dap${query}`, 302) : reply.sendFile('index.html')
   })
-  for (const page of ['hoi-dap', 'thu-tuc', 'ho-so', 'can-bo', 'thiet-ke', 'do-thi', 'kho', 'cap-nhat-luat', 'truy-cap-mcp', 'nguon']) app.get(`/${page}`, (_req, reply) => reply.sendFile(`${page}.html`))
+  for (const page of ['hoi-dap', 'thu-tuc', 'ho-so', 'can-bo', 'thiet-ke', 'do-thi', 'kho', 'cap-nhat-luat', 'truy-cap-mcp', 'nguon', 'theo-doi']) app.get(`/${page}`, (_req, reply) => reply.sendFile(`${page}.html`))
   return app
 }
 
@@ -220,6 +223,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const app = await buildApp()
   await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
   await waitForPlatform(app)
+  // Not awaited: public pages work while Flowable is down, and the deployment is tried again every 30 seconds.
+  deployInBackground({ gw: platform.gw, bffToken: platform.bffToken, log: app.log })
   startWorker('issue-document', issueHandler(app.log, issueSteps(createDocumentSigner({ vault: vaultFromEnv(), instanceId: process.env.INSTANCE_ID ?? 'hcm', pki: () => app.pki }))), app.log)
   startWorker('ai-notes', aiNotesHandler(app.log), app.log)
   warmSpeech(app)

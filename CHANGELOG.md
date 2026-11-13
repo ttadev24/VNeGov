@@ -26,6 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Added
+- Hỏi cán bộ phía người dân: gửi câu hỏi cho Sở không cần tài khoản (`POST /public/questions`), nhận mã `HD-xxxx-xxxx` và theo dõi ở trang `/theo-doi` (tiến độ bốn bước, lời hỏi thêm của Sở và ô trả lời có micro, câu trả lời mang dấu «Đã được Lãnh đạo Sở duyệt» với căn cứ, nghe đọc và nút Tính hồ sơ; tự làm mới mỗi 30 giây). Câu hỏi khởi động quy trình Flowable `vong-tra-loi` (cùng `duyet-ban-thao`), được triển khai khi khởi động và thử lại mỗi 30 giây nếu Flowable chưa sẵn sàng. Hạn trả lời cấu hình bằng `ANSWER_DUE_DAYS` (mặc định 2 ngày lịch).
 - Tờ khai điền sẵn: `POST /public/forms/:code/prefill` trả PDF tờ khai điền các giá trị người dân gửi lên (tối đa 30 trường, mỗi giá trị tối đa 200 ký tự; không lưu, không ghi nhật ký giá trị). Mẫu tờ khai cấp Giấy xác nhận tình trạng hôn nhân (1.004873) có bố cục riêng; thủ tục khác dùng bố cục dựng từ các trường khai báo và ghi «Bản nháp, chép sang mẫu chính thức khi nộp».
 - Mẫu tờ khai trống mỗi thủ tục được dựng khi khởi động và mỗi lần xuất bản, lưu trong SeaweedFS (`mau/<mã>.pdf`) và tải qua `GET /public/forms/:code/blank`.
 

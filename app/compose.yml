@@ -148,6 +148,8 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
       # Days a saved preparation checklist (PCB-xxxx-xx) is kept before the hourly purge deletes it.
       CHECKLIST_TTL_DAYS: ${CHECKLIST_TTL_DAYS:-30}
+      # Calendar days the department has to answer a citizen's question (HD-xxxx-xxxx).
+      ANSWER_DUE_DAYS: ${ANSWER_DUE_DAYS:-2}
       OPENBAO_URL: ${OPENBAO_URL:-http://openbao:8200}
       OPENBAO_OWNS_ROOT: ${OPENBAO_OWNS_ROOT:-true}
       # Where verifiers read this instance's revocation lists; the defaults suit a single instance (http://app:8000/...).
