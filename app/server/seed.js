@@ -52,7 +52,7 @@ export function versionStart(service, laws) {
  * A service a designer has edited (updated_by not 'seed') is left alone, and so are rules someone else wrote.
  */
 export async function seed({
-  gw, svc, readData: read = readData, sync = syncChunks, publish = publishService, seedServices = process.env.SEED_SERVICES !== 'false', putFile, log,
+  gw, svc, readData: read = readData, sync = syncChunks, publish = publishService, seedServices = process.env.SEED_SERVICES !== 'false', putFile, log = console,
 }) {
   const { laws, services, rules = [] } = read()
   const lawRows = laws.map((l) => ({
@@ -92,7 +92,7 @@ export async function seed({
   // A template that cannot be stored must not stop the start: the next publish renders it again.
   if (putFile) {
     for (const s of seedServices ? services : []) {
-      await storeBlank({ service: s, putFile }).catch((err) => log?.warn({ err, code: s.identifier }, 'blank form not stored'))
+      await storeBlank({ service: s, putFile }).catch((err) => log.warn({ err, code: s.identifier }, 'blank form not stored'))
     }
   }
   return { laws: lawRows.length, articles: articleRows.length, services: fresh.length, ...(await sync({ gw, svc })) }

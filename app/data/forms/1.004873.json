@@ -2,7 +2,7 @@
   "code": "1.004873",
   "draft": true,
   "source": {
-    "note": "Bố cục chưa phải mẫu chính thức của Thông tư 04/2020/TT-BTP: không tìm được bản đăng của tờ khai trên nguồn chính thống (vbpl.vn trả trang chặn truy cập, caselaw.vn yêu cầu đăng nhập, luatvietnam.vn không thuộc nguồn ưu tiên). Chỉ giữ nhãn lấy từ dữ liệu của kho: quốc hiệu (app/server/documents.js), tên mẫu và nhãn trường (app/data/services/1.004873.jsonld, documentsRequired và x:fields). Khi có bản chính thức, thay bằng nhãn nguyên văn và bỏ draft.",
+    "note": "Bố cục chưa phải mẫu chính thức của Thông tư 04/2020/TT-BTP: không tìm được bản đăng của tờ khai trên nguồn chính thống (vbpl.vn trả trang chặn truy cập, caselaw.vn yêu cầu đăng nhập, luatvietnam.vn không thuộc nguồn ưu tiên). Chỉ giữ nhãn lấy từ dữ liệu của kho: quốc hiệu (app/server/documents.js), tên mẫu (app/data/services/1.004873.jsonld, documentsRequired, bỏ hậu tố «theo mẫu») và nhãn trường (x:fields cùng tệp). Riêng «Kính gửi» không có trong dữ liệu của kho: giữ như lời đề gửi thông thường và chưa được kiểm chứng. Khi có bản chính thức, thay bằng nhãn nguyên văn và bỏ draft.",
     "checked": "2026-11-13"
   },
   "nationalHeader": true,
