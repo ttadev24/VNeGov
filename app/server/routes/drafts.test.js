@@ -56,7 +56,7 @@ const RULES = (quote) => ({
 const KT_BODY = { title: 'Thời hạn khai sinh', text: 'Đăng ký khai sinh trong 60 ngày.', citations: [{ id: `article:${ARTICLE}` }] }
 
 // A small stateful stand-in for the platform: drafts, the open Flowable tasks, knowledge items and what the approval function would write.
-async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [], racingDrafter, versions = [], failPublish = false, failCompleteOnce = false, failPidPatch = false } = {}) {
+async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [], racingDrafter, versions = [], failPublish = false, failCompleteOnce = false, failPidPatch = false, serviceDraft = null } = {}) {
   const state = { user, drafts: structuredClone(drafts), items: structuredClone(items), services: [...services], tasks: {}, calls: [], completed: [], rpc: [], ledger: [], rules: [], versions: [], publishes: [], syncs: 0, files: [], deleted: [] }
   state.versions = structuredClone(versions)
   let completeFailed = !failCompleteOnce
@@ -94,7 +94,7 @@ async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [
       if (path === '/data/services?select=code') return state.services.map((code) => ({ code }))
       if (path.startsWith('/data/services?code=eq.')) {
         const code = /code=eq\.([^&]+)/.exec(path)[1]
-        return state.services.includes(code) ? [{ code, jsonld: structuredClone(SERVICE) }] : []
+        return state.services.includes(code) ? [{ code, jsonld: structuredClone(SERVICE), draft: structuredClone(serviceDraft) }] : []
       }
       if (path.startsWith('/data/service_versions?')) {
         const code = /code=eq\.([^&]+)/.exec(path)[1]
@@ -219,6 +219,24 @@ test('a procedure draft with no day is versioned for today and published', async
   assert.equal(state.publishes.length, 1)
   assert.equal(state.publishes[0].updated_by, 'lanhdao.so')
   assert.equal(res.json().published, true)
+})
+
+test('approving a procedure keeps a Xưởng draft saved after it was submitted', async (t) => {
+  const later = { ...SERVICE, name: 'Đăng ký khai sinh (bản sửa tiếp)' }
+  const { state, call } = await start(t, { serviceDraft: later })
+  const id = await draftSubmitted(call, state, { kind: 'thu-tuc', ref: 'dv.1', body: SERVICE })
+  const res = await call('POST', `/api/drafts/${id}/approve`)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(state.publishes.length, 1)
+  assert.deepEqual(state.publishes[0].jsonld, SERVICE)
+  assert.ok(!('draft' in state.publishes[0]), 'the newer draft is left as it is')
+})
+
+test('approving a procedure clears the Xưởng draft when it is the body approved', async (t) => {
+  const { state, call } = await start(t, { serviceDraft: SERVICE })
+  const id = await draftSubmitted(call, state, { kind: 'thu-tuc', ref: 'dv.1', body: SERVICE })
+  assert.equal((await call('POST', `/api/drafts/${id}/approve`)).statusCode, 200)
+  assert.equal(state.publishes[0].draft, null)
 })
 
 // The same font the toKhai tests need; without it the form cannot be rendered.

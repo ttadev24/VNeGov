@@ -22,6 +22,7 @@ import assert from 'node:assert/strict'
 import { validateService, publish, RESERVED, hoursOf, citationStatus } from './designer.js'
 import { loadWorkCalendar } from './workHours.js'
 import { buildApp } from './index.js'
+import { promoteDueVersions } from './versions.js'
 import { HttpError } from './forms.js'
 
 const ARTICLES = ['luat-ho-tich-2014/dieu-16']
@@ -184,6 +185,30 @@ test('publish writes the service without touching Flowable', async () => {
   const row = services.get('9.000001')
   assert.deepEqual([row.status, row.process_key, row.draft, row.updated_by, row.jurisdiction], ['xuat-ban', null, null, 'quantri', 'noi-cu-tru'])
   assert.deepEqual(row.jsonld, service())
+})
+
+// Approval and the hourly promotion publish later, done by someone else: an edit the officer saved meanwhile must survive.
+test('publish keeps a draft saved after the published body, and clears one equal to it', async () => {
+  const later = service({ name: 'Bản sửa tiếp sau khi trình' })
+  const { services, gw, sync } = fakePlatform([{ code: '9.000001', name: 'Cũ', jsonld: service({ name: 'Bản cũ' }), status: 'xuat-ban', draft: later }])
+  await publish('svc', service(), 'lanhdao.so', { gw, sync })
+  assert.deepEqual(services.get('9.000001').jsonld, service())
+  assert.deepEqual(services.get('9.000001').draft, later)
+
+  const same = fakePlatform([{ code: '9.000001', name: 'Cũ', jsonld: service({ name: 'Bản cũ' }), status: 'xuat-ban', draft: structuredClone(service()) }])
+  await publish('svc', service(), 'lanhdao.so', { gw: same.gw, sync: same.sync })
+  assert.equal(same.services.get('9.000001').draft, null)
+})
+
+test('a draft saved after a dated version was approved survives its promotion', async () => {
+  const later = service({ name: 'Bản sửa tiếp sau khi trình' })
+  const { services, gw: inner, sync } = fakePlatform([{ code: '9.000001', name: 'Cũ', jsonld: service({ name: 'Bản cũ' }), status: 'xuat-ban', draft: later }])
+  const gw = async (token, path, opts) => (path.startsWith('/data/service_versions')
+    ? [{ code: '9.000001', effective_from: '2027-03-01', jsonld: service() }]
+    : inner(token, path, opts))
+  assert.deepEqual(await promoteDueVersions({ gw, svc: 'svc', today: '2027-03-01', sync }), ['9.000001'])
+  assert.deepEqual(services.get('9.000001').jsonld, service())
+  assert.deepEqual(services.get('9.000001').draft, later)
 })
 
 test('publish calls afterPublish with the service once it is stored, and not when invalid', async () => {

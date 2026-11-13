@@ -17,6 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { isDeepStrictEqual } from 'node:util'
 import { refuse } from './forms.js'
 import { lawStatus, todayVN } from './lawTime.js'
 import { loadWorkCalendar } from './workHours.js'
@@ -123,18 +124,23 @@ export function citationStatus(ids, articles, laws, today = todayVN()) {
 
 /**
  * Validates, stores the service as published and refreshes its RAG chunk. Throws HttpError 400 with `errors` when
- * invalid; nothing is written then.
+ * invalid; nothing is written then. The Xưởng draft is cleared only when it is the body published: approval and the
+ * promotion of a dated version publish later, and an edit the officer saved meanwhile stays.
  */
 export async function publish(svc, service, actor, { gw = platformGw, sync = syncChunks, afterPublish } = {}) {
   const [codes, articles] = await Promise.all([gw(svc, '/data/services?select=code'), gw(svc, '/data/law_articles?select=id')])
   const errors = validateService(service, codes.map((r) => r.code).filter((c) => c !== service?.identifier), articles.map((a) => a.id))
   if (errors.length) throw refuse(errors, 'Thủ tục chưa hợp lệ')
 
+  const [current] = await gw(svc, `/data/services?code=eq.${encodeURIComponent(service.identifier)}&select=draft`)
+  const draft = current?.draft ?? null
+  // Leaving the column out of the upsert keeps the stored draft.
+  const clearDraft = draft === null || isDeepStrictEqual(draft, service)
   await gw(svc, '/data/services', {
     method: 'POST', prefer: 'resolution=merge-duplicates',
     body: [{
       code: service.identifier, name: service.name, jsonld: service, jurisdiction: service['x:jurisdiction'],
-      status: 'xuat-ban', process_key: null, draft: null, updated_by: actor, updated_at: new Date().toISOString(),
+      status: 'xuat-ban', process_key: null, ...(clearDraft ? { draft: null } : {}), updated_by: actor, updated_at: new Date().toISOString(),
     }],
   })
   await sync({ gw, svc })
