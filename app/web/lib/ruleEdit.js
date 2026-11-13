@@ -40,7 +40,15 @@ export const whenMode = (rule) => (rule.when.all?.length && !rule.when.any?.leng
 export const conditionsOf = (rule) => rule.when[whenMode(rule)] ?? []
 
 // The group being edited is replaced; the other one (a rule from a data file may hold both) is kept as it is.
-const withConditions = (rule, mode, list) => ({ ...rule, when: { ...rule.when, [mode]: list } })
+// The other group stays only while it holds conditions, so an emptied group does not linger beside the one being edited.
+function withConditions(rule, mode, list) {
+  const when = {}
+  for (const group of ['any', 'all']) {
+    if (group === mode) when[group] = list
+    else if (rule.when[group]?.length) when[group] = rule.when[group]
+  }
+  return { ...rule, when }
+}
 
 /** The group the editor does not touch when a rule holds both: { mode, list }, or null. */
 export function otherGroup(rule) {
@@ -61,7 +69,11 @@ export function addCondition(rule, fact) {
 }
 
 /** Without its last condition a rule keeps `when` as an empty list, which the checker reads as "always applies". */
-export const removeCondition = (rule, index) => withConditions(rule, whenMode(rule), conditionsOf(rule).filter((_, i) => i !== index))
+export function removeCondition(rule, index) {
+  const list = conditionsOf(rule)
+  if (index < 0 || index >= list.length) return rule
+  return withConditions(rule, whenMode(rule), list.filter((_, i) => i !== index))
+}
 
 export function setCondition(rule, index, change) {
   return withConditions(rule, whenMode(rule), conditionsOf(rule).map((c, i) => (i === index ? { ...c, ...change } : c)))
