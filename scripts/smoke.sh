@@ -75,39 +75,17 @@ fi
 
 bao() { docker compose --env-file "$ENV_FILE" exec -T openbao wget -qO- "http://127.0.0.1:8200/v1/$1"; }
 check "vault: OpenBao is initialized and unsealed" "true false" "$(bao sys/health | jq -r '"\(.initialized) \(.sealed)"')"
-# A province has no root of its own: its CA is signed by the national instance.
-# Read as app/server/pki.js and OpenBao do: false, f, 0 in any case.
-case $(printf '%s' "${OPENBAO_OWNS_ROOT:-true}" | tr '[:upper:]' '[:lower:]') in false|f|0) owns_root=false ;; *) owns_root=true ;; esac
-if [ "$owns_root" = true ]; then
-  check "vault: root CA is the simulated VNeGov root" true \
-    "$(bao pki-root/ca/pem | openssl x509 -noout -subject -nameopt utf8,sep_comma_plus | grep -q 'Gốc VNeGov (mô phỏng)' && echo true)"
-else
-  echo "ok   vault: root CA skipped, the national instance holds it"
-fi
-
 # The app's own AppRole: the secret goes through stdin and the token through the environment, never argv.
 app_token=$(printf '{"role_id":"%s","secret_id":"%s"}' "$BAO_APP_ROLE_ID" "$BAO_APP_SECRET_ID" |
   docker compose --env-file "$ENV_FILE" exec -T -e BAO_ADDR=http://127.0.0.1:8200 openbao bao write -field=token auth/approle/login -)
 app_bao() { BAO_TOKEN=$app_token docker compose --env-file "$ENV_FILE" exec -T -e BAO_TOKEN -e BAO_ADDR=http://127.0.0.1:8200 openbao bao "$@" 2>&1; }
 check "vault: the app logs in with its AppRole" true "$(app_bao token lookup -format=json | jq '.data.policies | index("vnegov-app") != null')"
-denied() { local out; out=$(app_bao write "$1" common_name=x) || true; grep -q 'Code: 403' <<<"$out" && echo 403 || echo allowed; }
-check "vault: the app cannot have a key issued out of OpenBao" 403 "$(denied pki-tinh/issue/vnegov-la)"
-check "vault: the app cannot sign past the role's names" 403 "$(denied pki-tinh/sign-verbatim)"
 check "vault: the app reads its system secrets from kv/app" "bff_client_secret guest_client_secret s3_access_key s3_secret_key" "$(app_bao read -format=json kv/data/app | jq -r '.data.data | keys | join(" ")')"
 
-# Tier 1 alone (CI) runs no app; with Tier 2 the catalog is signed once the app has built its certificate tree, which answers 503 until then.
+# Tier 1 alone (CI) runs no app; with Tier 2 the guest sessions answer.
 if docker compose --env-file "$ENV_FILE" ps --status running --services | grep -qx app; then
   APP=http://localhost:${APP_PORT:-8000}
-  catalog_dir=$(mktemp -d)
-  for _ in $(seq 60); do
-    [ "$(curl -s -o "$catalog_dir/sig" -w '%{http_code}' "$APP/packages/catalog.jsonld.sig")" = 200 ] && break
-    sleep 3
-  done
-  check "packages: the catalog signature answers 200" 200 "$(curl -s -o "$catalog_dir/sig" -w '%{http_code}' "$APP/packages/catalog.jsonld.sig")"
-  curl -s -o "$catalog_dir/catalog" "$APP/packages/catalog.jsonld"
   check "guests: guest sessions are on" true "$(curl -s "$APP/public/guest" | jq .available)"
-  check "packages: the signature covers the exact catalog bytes" "$(sha256sum "$catalog_dir/catalog" | awk '{print $1}')" "$(jq -r .sha256 "$catalog_dir/sig")"
-  rm -rf "$catalog_dir"
 fi
 
 # S3 needs the app's signed identity, which reaches the attachments bucket only (docker-compose.yml, storage).

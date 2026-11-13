@@ -19,7 +19,6 @@
 // ============================================================================
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { fmtDate } from '../../../lib/helpers.js'
 import { discardQuestion, wardsText } from '../../../lib/workshop.js'
 import { heldGate, spokenGate } from '../../../lib/workshopFlow.js'
 import { CHECK_MS } from '../../../lib/useFlowCheck.js'
@@ -66,7 +65,7 @@ function Barrier({ gate, checking, checkKey }) {
  * opener disappears with it, so focus is moved by hand both ways; and while an action runs the buttons are only
  * aria-disabled, because a disabled button cannot hold focus and «Xuất bản» keeps it through a publish.
  */
-export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNow, close, back, saveDraft, dirty, reading, gate, checking, checkKey, lookup, areas, warnings, trying, openTry, mapOpen, setMapOpen, readOnly }) {
+export function WorkshopFooter({ asking, setAsking, busy, row, publishNow, close, back, saveDraft, dirty, reading, gate, checking, checkKey, lookup, areas, warnings, trying, openTry, mapOpen, setMapOpen, readOnly }) {
   const foot = useRef(null)
   const safe = useRef(null)
   const publishButton = useRef(null)
@@ -116,13 +115,6 @@ export function WorkshopFooter({ asking, setAsking, busy, row, signer, publishNo
                 ? `Thủ tục đang chạy gói ${row.package.ref} của nhà phát hành khác. Xuất bản sẽ thay gói đó bằng gói của chính đơn vị bạn; `
                 : 'Bản này thay bản đang dùng; '}
               người dân hỏi và nộp hồ sơ theo bản mới ngay.
-            </small>
-          )}
-          {asking === 'publish' && signer !== null && (
-            <small role="status">
-              {signer && !signer.reason
-                ? `Sẽ ký bằng: ${signer.cn}, chứng thư đến ${fmtDate(signer.notAfter)}`
-                : `Chưa đọc được chứng thư ký${signer?.reason ? `: ${signer.reason}` : ''}`}
             </small>
           )}
           {/* A warning only: «Xuất bản» below stays pressable (a law not yet in force is no block, design D17). */}

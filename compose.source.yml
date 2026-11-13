@@ -24,8 +24,6 @@ services:
     environment:
       NATIONAL_RELEASES: ${NATIONAL_RELEASES:-data/national/releases.json}
       OPENBAO_URL: http://openbao-quoc-gia:8200
-      # The address written into every certificate this root issues; provinces keep a copy of the list.
-      PKI_ROOT_CRL_URL: http://quoc-gia:8000/pki/crl/goc.crl
       BAO_APP_ROLE_ID: ${BAO_APP_ROLE_ID:?run scripts/init-instance.sh}
       BAO_APP_SECRET_ID: ${BAO_APP_SECRET_ID:?run scripts/init-instance.sh}
     ports:
@@ -47,14 +45,7 @@ services:
       OPENBAO_SEAL_KEY: ${OPENBAO_SEAL_KEY:?run scripts/init-instance.sh}
       BAO_APP_ROLE_ID: ${BAO_APP_ROLE_ID:?run scripts/init-instance.sh}
       BAO_APP_SECRET_ID: ${BAO_APP_SECRET_ID:?run scripts/init-instance.sh}
-      OPENBAO_OWNS_ROOT: "true"
       OPENBAO_APP_SECRETS: "false"
-      BAO_REVOKE_ROLE_ID: ${BAO_REVOKE_ROLE_ID:?run scripts/init-instance.sh}
-      BAO_REVOKE_SECRET_ID: ${BAO_REVOKE_SECRET_ID:?run scripts/init-instance.sh}
-      BAO_FEDERATION_ROLE_ID_HCM: ${BAO_FEDERATION_ROLE_ID_HCM:?run scripts/init-instance.sh}
-      BAO_FEDERATION_SECRET_ID_HCM: ${BAO_FEDERATION_SECRET_ID_HCM:?run scripts/init-instance.sh}
-      BAO_FEDERATION_ROLE_ID_DONG_NAI: ${BAO_FEDERATION_ROLE_ID_DONG_NAI:?run scripts/init-instance.sh}
-      BAO_FEDERATION_SECRET_ID_DONG_NAI: ${BAO_FEDERATION_SECRET_ID_DONG_NAI:?run scripts/init-instance.sh}
     volumes:
       - ./platform/openbao:/openbao/config:ro
       - openbao:/openbao/file

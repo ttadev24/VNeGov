@@ -393,9 +393,3 @@ export function publishRows(result, areas) {
     { label: 'Số phường nhận', value: wards },
   ]
 }
-
-/** Whether the signer of a publish answer has what SignatureBlock reads; it throws on a missing chain. */
-export function signatureShown(signer) {
-  if (signer?.status === 'dau-van-tay') return text(signer.fingerprint) !== null
-  return signer?.status === 'chung-thu' && text(signer.cn) !== null && Array.isArray(signer.chain)
-}

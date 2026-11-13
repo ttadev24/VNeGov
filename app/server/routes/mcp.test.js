@@ -225,7 +225,7 @@ test('/internal/mcp/events refuses wrongly typed or oversized values with 400 an
 
 test('/internal/mcp/events accepts each of the six tools and the minimal body', async (t) => {
   const { app, events } = await start(t)
-  for (const tool of ['tra_phuong', 'tim_thu_tuc', 'xem_thu_tuc', 'tra_dieu_luat', 'kiem_chung_giay', 'hoi_tro_ly']) {
+  for (const tool of ['tra_phuong', 'tim_thu_tuc', 'xem_thu_tuc', 'tra_dieu_luat', 'hoi_tro_ly']) {
     assert.equal((await post(app, '/internal/mcp/events', { tool, ok: false })).statusCode, 204, tool)
   }
   assert.equal(events.recorded.length, 6)

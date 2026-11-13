@@ -92,7 +92,6 @@ services:
       WORK_DAYS: ${WORK_DAYS:-1-5}
       WORK_TZ: ${WORK_TZ:-Asia/Ho_Chi_Minh}
       NATIONAL_SOURCE_URL: ${NATIONAL_SOURCE_URL:-}
-      VERIFY_PDF_MAX_MB: ${VERIFY_PDF_MAX_MB:-5}
       # Behind a reverse proxy: its address range, so rate limits see each visitor's IP (empty: no proxy trusted).
       TRUST_PROXY: ${TRUST_PROXY:-}
       # Guest accounts (README "Tài khoản khách").
@@ -129,22 +128,11 @@ services:
       # A sentence is read aloud only if speech recognition hears it back within this word error rate, after up to TTS_RETRIES new tries.
       TTS_VERIFY_MAX_WER: ${TTS_VERIFY_MAX_WER:-0.15}
       TTS_RETRIES: ${TTS_RETRIES:-2}
-      # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.
+      # Printed in QR codes; set to the laptop's LAN address so phones can scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
       OPENBAO_URL: ${OPENBAO_URL:-http://openbao:8200}
-      OPENBAO_OWNS_ROOT: ${OPENBAO_OWNS_ROOT:-true}
-      # Where verifiers read this instance's revocation lists; the defaults suit a single instance (http://app:8000/...).
-      PKI_CRL_URL: ${PKI_CRL_URL:-}
-      PKI_ROOT_CRL_URL: ${PKI_ROOT_CRL_URL:-}
       BAO_APP_ROLE_ID: ${BAO_APP_ROLE_ID:?run scripts/init-env.sh}
       BAO_APP_SECRET_ID: ${BAO_APP_SECRET_ID:?run scripts/init-env.sh}
-      TRUST_ROOTS: ${TRUST_ROOTS:-}
-      BAO_FEDERATION_URL: ${BAO_FEDERATION_URL:-}
-      BAO_FEDERATION_ROLE_ID: ${BAO_FEDERATION_ROLE_ID:-}
-      BAO_FEDERATION_SECRET_ID: ${BAO_FEDERATION_SECRET_ID:-}
-    volumes:
-      # Certificate of this province's CA signed by a root outside VNeGov (docs/guides/thay-goc-tin-cay.md); empty when unused.
-      - ${PROVINCE_CA_CERT_FILE:-/dev/null}:/run/province-ca.pem:ro
     ports:
       - "${APP_PORT:-8000}:8000"
     depends_on:

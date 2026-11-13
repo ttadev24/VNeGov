@@ -34,7 +34,7 @@ const MCP = env.MCP_PUBLIC_URL
 const ISSUER = `${env.KEYCLOAK_PUBLIC_URL ?? `http://localhost:${env.KEYCLOAK_PORT}`}/realms/vnegov`
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const CONNECTOR = { clientId: 'mcp-claude', clientSecret: env.MCP_CONNECTOR_SECRET }
-const TOOLS = ['hoi_tro_ly', 'kiem_chung_giay', 'tim_thu_tuc', 'tra_dieu_luat', 'tra_phuong', 'xem_thu_tuc']
+const TOOLS = ['hoi_tro_ly', 'tim_thu_tuc', 'tra_dieu_luat', 'tra_phuong', 'xem_thu_tuc']
 const REVOKE_LIMIT_MS = 6000 // design D4: the 5-second introspection cache plus the revoke itself
 const UNPLUG_LIMIT_MS = 13_000 // 5 + 4 + 3 s, see step (i)
 
@@ -79,7 +79,7 @@ async function shot(page, name) {
   await page.setViewportSize({ width: 1280, height: 900 })
 }
 
-/** The checks of criterion 1 with a working token: six tools, sourced answers, a graceful hoi_tro_ly without an LLM. */
+/** The checks of criterion 1 with a working token: five tools, sourced answers, a graceful hoi_tro_ly without an LLM. */
 async function plugsIn(token) {
   const init = await rpc(MCP, token, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'vnegov-e2e', version: '1' } })
   expect(init.status, answer(init)).toBe(200)

@@ -17,25 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import Verification from './Verification.js'
-
-export const metadata = { title: 'Kiểm tra giấy xác nhận · VNeGov', robots: { index: false } }
-
-export default function VerifyPage() {
-  return (
-    <main id="app" className="verify">
-      <div className="verify-card">
-        <div className="seal">
-          <span className="seal-mark" aria-hidden="true">★</span>
-          <div>
-            <p className="kicker">Kiểm tra tính xác thực</p>
-            <h1>Giấy xác nhận của Ủy ban nhân dân phường/xã</h1>
-          </div>
-        </div>
-        <Verification />
-        <noscript><p className="error">Trang này cần bật JavaScript để kiểm tra giấy.</p></noscript>
-      </div>
-      <p className="verify-foot">Trang tra cứu công khai, không cần đăng nhập. Thông tin đối chiếu với sổ ghi giấy tờ của phường/xã.</p>
-    </main>
-  )
+// Every status is a word and a symbol: colour alone is not enough.
+export function Chip({ tone, mark, children }) {
+  return <li className="chip kho-chip" data-tone={tone}><span aria-hidden="true">{mark}</span>{children}</li>
 }

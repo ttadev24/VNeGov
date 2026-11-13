@@ -23,7 +23,7 @@ import { publicApi } from '../../lib/api.js'
 import { startPolling } from '../../lib/polling.js'
 import { readTime, statusView } from '../../lib/portal.js'
 
-const SERVICE_ICONS = { database: Database, login: SignIn, signing: Key, workflow: FlowArrow, files: HardDrives, assistant: Robot, asr: Microphone, tts: SpeakerHigh }
+const SERVICE_ICONS = { database: Database, login: SignIn, secrets: Key, workflow: FlowArrow, files: HardDrives, assistant: Robot, asr: Microphone, tts: SpeakerHigh }
 // Every state has a word and an icon, never colour alone (DESIGN.md "Status").
 const STATES = { up: ['Đang chạy', CheckCircle], off: ['Không bật', MinusCircle], down: ['Ngừng', XCircle] }
 

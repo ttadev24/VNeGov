@@ -20,7 +20,7 @@
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { kc, api, login, publicApi } from '../../../lib/api.js'
-import { fmtDate, moved, domainOf } from '../../../lib/helpers.js'
+import { moved, domainOf } from '../../../lib/helpers.js'
 import { mergeApplied, provenanceOf, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
@@ -50,7 +50,6 @@ export default function DesignerPage() {
   const [errors, setErrors] = useState([])
   const [notice, setNotice] = useState('')
   const [asking, setAsking] = useState(null) // 'publish' | 'discard' | 'open-existing' | 'fill': the in-page confirmation being shown
-  const [signer, setSigner] = useState(null) // the certificate a release is signed with: null while loading, false when unreadable
   const [saved, setSaved] = useState('') // the service as last opened or saved, to tell unsaved edits
   const [query, setQuery] = useState('')
   const [found, setFound] = useState([])
@@ -241,14 +240,6 @@ export default function DesignerPage() {
     }
   }
 
-  // Read each time the publish question opens, so a renewed certificate shows up without reloading the page.
-  useEffect(() => {
-    if (asking !== 'publish') return
-    let live = true
-    setSigner(null)
-    api('/packages/signer').then((r) => live && setSigner(r), () => live && setSigner(false))
-    return () => { live = false }
-  }, [asking])
   // The static map belongs to the publish question: Hủy, Esc, a publish or leaving closes it with the question.
   useEffect(() => { if (asking !== 'publish') setMapOpen(false) }, [asking])
   // The articles offered were those in force on the day then viewed; after a change of day they are no longer an offer.
@@ -586,7 +577,7 @@ export default function DesignerPage() {
             // Enter in a field must never publish: submit does nothing; publishing is a button plus a confirmation.
             <form className="sheet designer" onSubmit={(e) => e.preventDefault()}>
               <h3 id="h-procedure" tabIndex={-1}>{isNew ? 'Thủ tục mới' : s.name}</h3>
-              {result && <PublishResult rows={publishRows(result, areas)} signer={result.signer} heading={resultHeading} onClose={closeResult} areas={areas} />}
+              {result && <PublishResult rows={publishRows(result, areas)} heading={resultHeading} onClose={closeResult} areas={areas} />}
               {/* Also gated on the question: the effect that closes the map runs after paint, a frame too late. */}
               {mapOpen && asking === 'publish' && (
                 // Esc here is Esc in the confirmation it belongs to; the footer then returns focus to «Xuất bản».
@@ -765,7 +756,7 @@ export default function DesignerPage() {
                   />
                 }
                 preview={<PreviewColumn s={s} areas={areas} readOnly={readOnly} />}
-                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} signer={signer} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} checkKey={checkKey} areas={areas} warnings={pendingWarnings} trying={trying} openTry={openTry} mapOpen={mapOpen} setMapOpen={setMapOpen} readOnly={readOnly}
+                footer={<WorkshopFooter asking={asking} setAsking={setAsking} busy={busy} row={row} publishNow={publishNow} close={close} back={back} saveDraft={saveDraft} dirty={dirty} reading={reading} gate={gate} checking={checking} checkKey={checkKey} areas={areas} warnings={pendingWarnings} trying={trying} openTry={openTry} mapOpen={mapOpen} setMapOpen={setMapOpen} readOnly={readOnly}
                   lookup={{ question: lookupQuestion(asking, asked), go: lookupGo }} />}
               />
             </form>

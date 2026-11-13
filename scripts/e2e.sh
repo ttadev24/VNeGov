@@ -60,10 +60,6 @@ check "citizen holds no staff role" 0 "$(call dan.an /me | jq "$staff_roles + [.
 check "app API needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$APP/me")"
 check "encoded /api path still needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/%61pi/me")"
 check "encoded upload path still needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: text/plain' -d x "$PUB/%61pi/files")"
-check "citizen cannot revoke" 403 "$(code dan.an "/documents/$(cat /proc/sys/kernel/random/uuid)/revoke" -X POST -d '{"reason":"x"}')"
-check "verify: unknown id" khong-ton-tai "$(curl -s "$PUB/public/verify/$(cat /proc/sys/kernel/random/uuid)" | jq -r .status)"
-check "verify: malformed id" khong-ton-tai "$(curl -s "$PUB/public/verify/not-a-uuid" | jq -r .status)"
-check "verify page is served without login" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/v/$(cat /proc/sys/kernel/random/uuid)")"
 check "linked data: legacy ward is replaced" true "$(curl -s -H 'Accept: application/ld+json' "$PUB/id/legacy-area/26740" | jq 'has("isReplacedBy")')"
 check "linked data: new ward lists what it replaces" true "$(curl -s "$PUB/id/area/26740?format=jsonld" | jq '.replaces | any(endswith("/id/legacy-area/26740"))')"
 check "linked data: unknown ward" 404 "$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: application/ld+json' "$PUB/id/area/00000")"
@@ -242,16 +238,15 @@ check "the hand-over ends the case, still approved" "da-duyet true" "$(status_of
 check "referred questions: the desk only" "403 403" "$(code dan.an /referred-questions) $(code congchuc.saigon /referred-questions)"
 check "referred questions: the desk reads them" array "$(call motcua.saigon /referred-questions | jq -r type)"
 
-# Certified copy (2.000815): this sample runs the default three steps and the hand-over, and issues no document.
+# Certified copy (2.000815): this sample runs the default three steps and the hand-over.
 values=$(values_of 2.000815 "Giấy khai sinh")
-documents=$(call dan.an /documents | jq length)
 pid=$(post dan.an /requests "{\"serviceCode\":\"2.000815\",\"wardCode\":\"26740\",\"values\":$values}" | jq -r .processInstanceId)
 check "copy: desk receives it" 200 "$(decide motcua.saigon "$(task_of motcua.saigon tiep-nhan)" '{"decision":"chuyen-tiep"}')"
 check "copy: the appraiser sends it to the leader" 200 "$(decide congchuc.saigon "$(task_of congchuc.saigon tham-dinh)" '{"decision":"chuyen-tiep"}')"
 check "copy: the leader signs" 200 "$(decide lanhdao.saigon "$(task_of lanhdao.saigon ky)" '{"decision":"duyet"}')"
 check "copy: the desk hands it over" 200 "$(decide motcua.saigon "$(task_of motcua.saigon tra-ket-qua)" '{"decision":"da-tra"}')"
-check "copy: the case ends approved without a document" "da-duyet true $documents" \
-  "$(status_of) $(wf "/history/historic-process-instances/$pid" | jq '.endTime != null') $(call dan.an /documents | jq length)"
+check "copy: the case ends approved" "da-duyet true" \
+  "$(status_of) $(wf "/history/historic-process-instances/$pid" | jq '.endTime != null')"
 
 # Verification branch: marriage registration (1.000894) declares one; its hours are added to the deadline once.
 values=$(values_of 1.000894 "Nguyễn Văn An")
@@ -281,10 +276,9 @@ check "branch: the leader signs" 200 "$(decide lanhdao.saigon "$(task_of lanhdao
 check "branch: approved and handed over" "da-duyet 200" "$(status_of) $(decide motcua.saigon "$(task_of motcua.saigon tra-ket-qua)" '{"decision":"da-tra"}')"
 
 # Certificate: the marital status confirmation runs five steps of its own, with one send-back and one supplement on the way;
-# the certificate is issued only after the leader signs, then verified by its QR link.
+# the case is approved only after the leader signs.
 step_view() { call "$1" "/tasks/$2" | jq -r '.name + "|" + ([.form[] | select(.id == "decision") | .enumValues[].id] | join(" "))'; } # user task
 values=$(values_of 1.004873 "Nguyễn Thị Ánh Tuyết")
-before=$(call dan.an /documents | jq -r '.[0].id // ""')
 pid=$(post dan.an /requests "{\"serviceCode\":\"1.004873\",\"wardCode\":\"26740\",\"values\":$values}" | jq -r .processInstanceId)
 check "five steps: the flow variable carries the steps and the branch" "nhan-ho-so kiem-tra tham-dinh trinh-ky ky|tham-dinh|22.5" \
   "$(var flow | jq -r '(.buoc | map(.ma) | join(" ")) + "|" + .xacMinh.buoc + "|" + (.xacMinh.so_gio | tostring)')"
@@ -321,7 +315,6 @@ step=$(task_of congchuc.saigon trinh-ky)
 check "five steps: step 4 has its name and decisions" "Trình ký|chuyen-tiep tra-ve tra-lai tu-choi" "$(step_view congchuc.saigon "$step")"
 check "five steps: step 4 has no branch" 400 "$(decide congchuc.saigon "$step" '{"decision":"xac-minh"}')"
 check "five steps: step 4 sends it to the leader" 200 "$(decide congchuc.saigon "$step" '{"decision":"chuyen-tiep"}')"
-check "certificate: nothing is issued before ky" "$before" "$(call dan.an /documents | jq -r '.[0].id // ""')"
 
 sign=$(task_of lanhdao.saigon ky)
 check "five steps: the sign step has its name and decisions" "Ký|duyet tra-ve" "$(step_view lanhdao.saigon "$sign")"
@@ -334,55 +327,14 @@ step=$(task_of congchuc.saigon trinh-ky)
 check "certificate: sending back reaches the step just before" true "$(found "$step")"
 check "certificate: that step sees the reason" "Kiểm lại ngày sinh" "$(call congchuc.saigon "/tasks/$step" | jq -r .returnReason)"
 check "certificate: sending back keeps the deadline" "$deadline" "$(var deadlineAt)"
-check "certificate: not issued, not approved after sending back" "$before dang-xu-ly" "$(call dan.an /documents | jq -r '.[0].id // ""') $(status_of)"
+check "certificate: not approved after sending back" dang-xu-ly "$(status_of)"
 check "certificate: step 4 sends it again" 200 "$(decide congchuc.saigon "$step" '{"decision":"chuyen-tiep"}')"
 check "certificate: the leader signs" 200 "$(decide lanhdao.saigon "$(task_of lanhdao.saigon ky)" '{"decision":"duyet"}')"
 check "certificate: the signer is recorded" lanhdao.saigon "$(var signed_by)"
-check "certificate: the signer's name and title come from the token" "Hùng Nguyễn|Chủ tịch Ủy ban nhân dân" "$(var signed_by_name)|$(var signed_by_title)"
-doc=""
-for _ in $(seq 30); do
-  doc=$(call dan.an /documents | jq -r '.[0].id // ""')
-  [ "$doc" != "$before" ] && break
-  sleep 2
-done
-check "certificate: citizen sees the issued document" true "$([ -n "$doc" ] && [ "$doc" != "$before" ] && echo true || echo false)"
 check "certificate: the hand-over follows the issue" "200 da-duyet" "$(decide motcua.saigon "$(task_of motcua.saigon tra-ket-qua)" '{"decision":"da-tra"}') $(status_of)"
 check "five steps: the case has ended" true "$(wf "/history/historic-process-instances/$pid" | jq '.endTime != null')"
-seen_by() { for u in "$@"; do call "$u" /documents | jq --arg d "$doc" '[.[] | select(.id == $d)] | length'; done | xargs; }
-check "certificate: the three roles of the ward see it" "1 1 1" "$(seen_by motcua.saigon congchuc.saigon lanhdao.saigon)"
-check "certificate: staff of another ward do not" "0 0 0" "$(seen_by motcua.phucuong congchuc.phucuong lanhdao.phucuong)"
-check "certificate: another citizen does not" 0 "$(seen_by dan.binh)"
-check "certificate: PDF is served to the citizen" application/pdf "$(curl -s -o /dev/null -w '%{content_type}' -H "Authorization: Bearer $(token dan.an)" "$APP/documents/$doc/pdf")"
-# M03: the PDF carries the approver's and then the ward's signature and checks out by its signatures alone.
-pdf=$(mktemp); bad=$(mktemp); trap 'rm -f "$pdf" "$bad"' EXIT
-curl -s -H "Authorization: Bearer $(token dan.an)" "$APP/documents/$doc/pdf" -o "$pdf"
-verify_pdf() { curl -s -X POST -H 'Content-Type: application/pdf' --data-binary "@$1" "$PUB/public/verify-pdf"; }
-sig=$(verify_pdf "$pdf")
-check "signature: both signatures are valid" hop-le "$(jq -r .verdict <<<"$sig")"
-check "signature: the person signs first, then the ward" "nguoi-ky|co-quan" "$(jq -r '[.signatures[].role] | join("|")' <<<"$sig")"
-check "signature: the person is the leader by name" "Hùng Nguyễn" "$(jq -r '.signatures[0].name' <<<"$sig")"
-check "signature: the agency is the ward" "UBND Phường Sài Gòn" "$(jq -r '.signatures[1].name' <<<"$sig")"
-check "signature: both come from the province CA" "CA TP.HCM (mô phỏng)" "$(jq -r '[.signatures[].caName] | unique | join("|")' <<<"$sig")"
-check "signature: the simulated root is named" "Gốc tin cậy mô phỏng" "$(jq -r .label <<<"$sig")"
-cp "$pdf" "$bad"; printf '\377' | dd of="$bad" bs=1 seek=100 conv=notrunc 2>/dev/null # one byte, inside the first signed range
-check "signature: one changed byte is not valid" khong-hop-le "$(jq -r .verdict <<<"$(verify_pdf "$bad")")"
-check "signature: a file that is not a PDF is refused" 400 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/pdf' --data-binary 'not a pdf' "$PUB/public/verify-pdf")"
-v=$(curl -s "$PUB/public/verify/$doc")
-check "verify: hop-le" hop-le "$(jq -r .status <<<"$v")"
-check "verify: holder is abbreviated" "Nguyễn T. Á. T." "$(jq -r .holder <<<"$v")"
-check "verify: ward and service names" "Phường Sài Gòn|Cấp Giấy xác nhận tình trạng hôn nhân" "$(jq -r '[.ward_name, .service_name] | join("|")' <<<"$v")"
-check "verify: no full name or birth date" false "$(jq 'tostring | contains("Tuyết") or contains("1990")' <<<"$v")"
-# jq reads the date: `date -d` is GNU-only and fails on macOS.
-check "verify: valid about six months" true "$(jq --argjson now "$(date +%s)" '(.expires_at[0:19] + "Z" | fromdateiso8601) > $now + 170 * 86400' <<<"$v")"
-check "revoke: the desk and the appraiser are refused" "403 403" "$(for u in motcua.saigon congchuc.saigon; do echo "$(code "$u" "/documents/$doc/revoke" -X POST -d '{"reason":"thử"}')"; done | xargs)"
-check "revoke: the leader of another ward is refused" 404 "$(code lanhdao.phucuong "/documents/$doc/revoke" -X POST -d '{"reason":"thử"}')"
-check "revoke: the leader of the ward" 200 "$(code lanhdao.saigon "/documents/$doc/revoke" -X POST -d '{"reason":"Kiểm thử e2e"}')"
-v=$(curl -s "$PUB/public/verify/$doc")
-check "verify: da-thu-hoi after revoke" da-thu-hoi "$(jq -r .status <<<"$v")"
-check "verify: revoked time is shown" true "$(jq '.revoked_at != null' <<<"$v")"
 
 # Five steps, second clerk step: the branch goes on to the step after it, and a send-back from there skips the branch; then the case is rejected.
-documents=$(call dan.an /documents | jq length)
 pid=$(post dan.an /requests "{\"serviceCode\":\"1.004873\",\"wardCode\":\"26740\",\"values\":$values}" | jq -r .processInstanceId)
 check "long branch: step 1 moves on" 200 "$(decide motcua.saigon "$(task_of motcua.saigon nhan-ho-so)" '{"decision":"chuyen-tiep"}')"
 check "long branch: step 2 moves on" 200 "$(decide congchuc.saigon "$(task_of congchuc.saigon kiem-tra)" '{"decision":"chuyen-tiep"}')"
@@ -403,25 +355,10 @@ check "long branch: the send-back reaches the branch step, not the branch" "true
 check "rejection: needs a reason" 400 "$(decide congchuc.saigon "$review" '{"decision":"tu-choi"}')"
 check "rejection: the leader cannot reject" 403 "$(decide lanhdao.saigon "$review" '{"decision":"tu-choi","comment":"Không thuộc vai này"}')"
 check "rejection: the clerk rejects with a reason" 200 "$(decide congchuc.saigon "$review" '{"decision":"tu-choi","comment":"Không đủ điều kiện cấp giấy"}')"
-check "rejection: the citizen sees it, the case ends, nothing is issued" "tu-choi true $documents" \
-  "$(status_of) $(wf "/history/historic-process-instances/$pid" | jq '.endTime != null') $(call dan.an /documents | jq length)"
+check "rejection: the citizen sees it, the case ends" "tu-choi true" \
+  "$(status_of) $(wf "/history/historic-process-instances/$pid" | jq '.endTime != null')"
 check "rejection: the citizen sees the reason" "Không đủ điều kiện cấp giấy" "$(call dan.an /requests | jq -r --arg p "$pid" '.[] | select(.process_instance_id == $p) | .comment')"
 check "older-user mode: the reason carries signed speech" true "$(call dan.an /requests | jq --arg p "$pid" '.[] | select(.process_instance_id == $p) | (.commentSpeech | length > 0 and all(.token | type == "string"))')"
-
-# Certificate tree: the province CA chains to the simulated root, and a restart keeps the same CA.
-pki_dir=$(mktemp -d)
-trap 'rm -rf "$pki_dir"' EXIT
-curl -sf "$PUB/pki/goc.crt" -o "$pki_dir/goc.pem"
-curl -sf "$PUB/pki/tinh.crt" -o "$pki_dir/tinh.pem"
-check "pki: province CA chains to the root" OK "$(openssl verify -CAfile "$pki_dir/goc.pem" "$pki_dir/tinh.pem" | awk '{print $2}')"
-check "pki: root is the simulated one" true "$(openssl x509 -in "$pki_dir/goc.pem" -noout -subject -nameopt utf8,sep_comma_plus | grep -q 'Gốc VNeGov (mô phỏng)' && echo true || echo false)"
-serial_before=$(openssl x509 -in "$pki_dir/tinh.pem" -noout -serial)
-docker compose restart app >/dev/null 2>&1
-for _ in $(seq 60); do
-  [ "$(curl -s -o "$pki_dir/tinh2.pem" -w '%{http_code}' "$PUB/pki/tinh.crt")" = 200 ] && break
-  sleep 2
-done
-check "pki: province CA is kept across a restart" "$serial_before" "$(openssl x509 -in "$pki_dir/tinh2.pem" -noout -serial)"
 
 # M05: a designer reads a procedure document into a copy of the birth registration, applies it and publishes the copy.
 # What the model reads is only checked loosely (eval-reader.sh measures it); the applied steps are set here, not by the model.
@@ -497,8 +434,6 @@ check "areas: one row per ward of the seeded CSV" "$(tail -n +2 "app/data/${AREA
 check "Bộ: reads the services" 200 "$(code quantri.bo /designer/services)"
 check "Bộ: looks up a code" 200 "$(code quantri.bo /designer/lookup/1.000894)"
 check "Bộ: checks a flow" 200 "$(code quantri.bo /designer/flow-check -X POST -d '{"flow":[],"processingTime":"P1D"}')"
-check "Bộ: previews a certificate" 200 "$(code quantri.bo /designer/certificate-preview -X POST \
-  -d '{"name":"Chứng thực bản sao từ bản chính","identifier":"2.000815","x:certificateValidityMonths":6}')"
 check "Bộ: reads the installed packages" 200 "$(code quantri.bo /packages/installed)"
 bo_refusal=$(mktemp)
 check "Bộ: saving a draft is refused with the reason" "403 Vai Bộ chỉ xem và chạy thử; lưu, xuất bản, cài gói và sửa nguồn là việc của Sở" \
@@ -543,30 +478,6 @@ check "branch: publishing it is refused" 400 "$(curl -s -o "$refusal" -w '%{http
 # Another refusal shows its message in place of the cap.
 check "branch: the refusal names the cap" cap "$(jq -r 'if any(.errors[]?; test("^Nhánh xác minh 31 giờ, tối đa 30 giờ")) then "cap" else .message // "no message" end' "$refusal")"
 rm -f "$refusal"
-
-# Sample certificate: the designer's unsigned preview needs no OpenBao and writes nothing.
-sample=$(mktemp)
-sample_of() { # body
-  curl -s -o "$sample" -w '%{http_code} %{content_type}' -X POST -H "Authorization: Bearer $(token quantri)" \
-    -H 'Content-Type: application/json' -d "$1" "$APP/designer/certificate-preview"
-}
-sample_says() { [[ $(pdftotext "$sample" - | tr -s '[:space:]' ' ') == *"$1"* ]] && echo true || echo false; } # text
-check "certificate preview: the designer gets a PDF" "200 application/pdf" \
-  "$(sample_of '{"name":"Chứng thực bản sao từ bản chính","identifier":"2.000815","x:certificateValidityMonths":6}')"
-check "certificate preview: the file is a PDF" %PDF- "$(head -c 5 "$sample")"
-if command -v pdftotext >/dev/null; then
-  check "certificate preview: it says it is not a real certificate" true "$(sample_says 'BẢN XEM TRƯỚC – KHÔNG PHẢI GIẤY THẬT')"
-  check "certificate preview: a service without its own wording gets the generic title" true "$(sample_says 'GIẤY KẾT QUẢ GIẢI QUYẾT THỦ TỤC HÀNH CHÍNH')"
-  check "certificate preview: 1.004873 keeps its own title" "200 application/pdf true" \
-    "$(sample_of '{"name":"Cấp Giấy xác nhận tình trạng hôn nhân","identifier":"1.004873","x:certificateValidityMonths":6}') $(sample_says 'GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN')"
-else
-  echo "ok   certificate preview: text check skipped, pdftotext is not installed"
-fi
-rm -f "$sample"
-check "certificate preview: zero months is refused" 400 "$(code quantri /designer/certificate-preview -X POST \
-  -d '{"name":"Chứng thực bản sao từ bản chính","identifier":"2.000815","x:certificateValidityMonths":0}')"
-check "certificate preview: a citizen may not use it" 403 "$(code dan.an /designer/certificate-preview -X POST \
-  -d '{"name":"Chứng thực bản sao từ bản chính","identifier":"2.000815","x:certificateValidityMonths":6}')"
 
 # M06: legal data. The Luật Hộ tịch 2026 is in the store but takes effect on 2027-03-01, so nothing may use it as a basis yet.
 # The assistant side of this is checked in the Assistant block above, where the question limit still has room.
@@ -718,7 +629,7 @@ check "support: the sender sees it done" xong "$(curl -s "$PUB/public/support/$s
 
 check "older-user mode: an old QR at / is sent to Q&A with its flag" "302 $PUB/hoi-dap?cao-tuoi=1" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$PUB/?cao-tuoi=1")"
 check "older-user mode: the Q&A page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/hoi-dap?cao-tuoi=1")"
-for page in / /hoi-dap /thu-tuc /ho-so /can-bo /thiet-ke /cap-nhat-luat /do-thi /nguon /id/area/26740 /v/khong-co; do
+for page in / /hoi-dap /thu-tuc /ho-so /can-bo /thiet-ke /cap-nhat-luat /do-thi /nguon /id/area/26740; do
   check "page: $page opens" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB$page")"
 done
 

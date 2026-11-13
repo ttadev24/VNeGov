@@ -23,16 +23,14 @@ import { kc, api, publicApi, login } from '../../../lib/api.js'
 import { fmtDate, fmtDateTime, citationHref, domainOf } from '../../../lib/helpers.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import { startPolling } from '../../../lib/polling.js'
-import Documents from '../../../components/Documents.js'
 import DeadlineClock from '../../../components/DeadlineClock.js'
 import { isGuest } from '../../../lib/guest.js'
 
-// Questions go to the one-stop desk only; the queue and the documents to all three roles.
+// Questions go to the one-stop desk only; the queue to all three roles.
 const TABS = [
   { name: 'queue', label: 'Hồ sơ chờ xử lý' },
   { name: 'questions', label: 'Câu hỏi chuyển đến', role: 'mot-cua' },
   { name: 'support', label: 'Yêu cầu hỗ trợ', role: 'mot-cua' },
-  { name: 'documents', label: 'Giấy đã cấp' },
 ]
 // The step's own forward action is its one red button; `xac-minh` replaces `chuyen-tiep` when the civil servant ticks the box.
 const PRIMARY = ['chuyen-tiep', 'xac-minh', 'xong', 'duyet', 'da-tra']
@@ -257,8 +255,6 @@ export default function WardStaffPage() {
               ))}
             </>
           )}
-
-          {tab === 'documents' && <Documents staff canRevoke={roles.includes('lanh-dao')} />}
         </>
       )}
     </section>

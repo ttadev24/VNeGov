@@ -27,7 +27,7 @@ from fastmcp.exceptions import ToolError
 from pydantic import Field
 
 ASK = 'hoi_tro_ly'
-NAMES = ('tra_phuong', 'tim_thu_tuc', 'xem_thu_tuc', 'tra_dieu_luat', 'kiem_chung_giay', ASK)
+NAMES = ('tra_phuong', 'tim_thu_tuc', 'xem_thu_tuc', 'tra_dieu_luat', ASK)
 READ_ONLY = {'readOnlyHint': True}
 MAX_RESULTS = 10
 
@@ -35,7 +35,6 @@ SERVICE_CODE = re.compile(r'^[0-9A-Za-z]+(\.[0-9A-Za-z]+)*$')
 WARD_CODE = re.compile(r'^\d{5}$')
 LAW_SLUG = re.compile(r'^[a-z0-9]+(-[a-z0-9]+)*$')
 DAY = re.compile(r'^\d{4}-\d{2}-\d{2}$')
-UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', re.IGNORECASE)
 
 
 class InvalidInput(ToolError):
@@ -77,12 +76,6 @@ def day(value):
     if not 2020 <= parsed.year <= 2040:
         raise InvalidInput(message)
     return value
-
-
-def document_id(value):
-    if not isinstance(value, str) or not UUID.match(value):
-        raise InvalidInput('Mã giấy không hợp lệ: cần mã in trên giấy (dạng UUID).')
-    return value.lower()
 
 
 def text(value, what, max_length):
@@ -183,22 +176,6 @@ def article_detail(ld):
     })
 
 
-def verification(result, page):
-    """What the public check page shows, without the holder's name: a stranger's AI has no need of it."""
-    result = _dict(result)
-    return _clean({
-        'tinh_trang': _scalar(result.get('status')),
-        'thu_tuc': _scalar(result.get('service_name')),
-        'phuong': _scalar(result.get('ward_name')),
-        'ngay_cap': _scalar(result.get('issued_at')),
-        'het_han': _scalar(result.get('expires_at')),
-        'thu_hoi_luc': _scalar(result.get('revoked_at')),
-        'pdf_sha256': _scalar(result.get('pdf_sha256')),
-        'du_lieu_thu': _scalar(result.get('trial')),
-        'nguon': page,
-    })
-
-
 def answer(result):
     result = _dict(result)
     citations = [c for c in result.get('citations') or [] if isinstance(c, dict) and isinstance(c.get('uri'), str)]
@@ -268,14 +245,6 @@ def register(mcp, bff, site_url):
         slug, number = law_slug(so_hieu), article_number(dieu)
         params = {'asOf': day(ngay)} if ngay is not None else None
         return article_detail(await bff.get(f'/id/law/{slug}/dieu-{number}', params=params, accept='application/ld+json'))
-
-    @mcp.tool(annotations=READ_ONLY)
-    async def kiem_chung_giay(
-        ma: Annotated[str, Field(description='Mã giấy in trên giấy tờ do VNeGov cấp (dạng UUID)')],
-    ) -> dict:
-        """Kiểm chứng một giấy tờ do VNeGov cấp còn hợp lệ, đã hết hạn hay đã bị thu hồi; không trả thông tin người được cấp."""
-        doc = document_id(ma)
-        return verification(await bff.get(f'/public/verify/{doc}'), f'{site_url}/v/{doc}')
 
     @mcp.tool(annotations=READ_ONLY)
     async def hoi_tro_ly(

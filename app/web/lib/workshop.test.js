@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BO_NO_FLOW } from './roles.js'
-import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, certificatePreviewBody, citationWarnings, discardQuestion, draftCheckBody, fieldsAsForm, focusIsFree, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, lookupSummary, withCleanCode, withDefaultFlow, withoutLookupQuestion, publishRows, signatureShown, shownTab, tabAfter, wardsText } from './workshop.js'
+import { FLOWABLE_TYPE, blank, branchSteps, budgetLines, certificatePreviewBody, citationWarnings, discardQuestion, draftCheckBody, fieldsAsForm, focusIsFree, gateState, hasFlow, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, lookupSummary, withCleanCode, withDefaultFlow, withoutLookupQuestion, publishRows, shownTab, tabAfter, wardsText } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -623,8 +623,8 @@ test('linkedCode reads ?ma= with the lookup cleaning and ignores anything the se
 })
 
 test('lookupFailure keeps the server sentence and puts plain Vietnamese where there is none', () => {
-  const pki = 'Kho khoá chưa sẵn sàng nên chưa kiểm được chữ ký của gói quốc gia đã giữ; thử lại sau ít phút'
-  assert.equal(lookupFailure(Object.assign(new Error(pki), { status: 503 })), pki)
+  const notReady = 'Kho khoá chưa sẵn sàng nên chưa kiểm được chữ ký của gói quốc gia đã giữ; thử lại sau ít phút'
+  assert.equal(lookupFailure(Object.assign(new Error(notReady), { status: 503 })), notReady)
   const absent = 'Mã 9.9 không có trong gói quốc gia đã giữ hay ảnh chụp đi kèm. Hãy nhập tay, hoặc lấy gói quốc gia về ở Kho.'
   assert.equal(lookupFailure(Object.assign(new Error(absent), { status: 404 })), absent)
   // A 404 that is not "not found" (a held package whose file is gone) still says what the server said.
@@ -783,13 +783,6 @@ test('publishRows links only a file name that is safe in a path', () => {
 test('publishRows only ever returns strings to render', () => {
   const rows = publishRows(published({ ref: { a: 1 }, basedOn: { a: 1 } }), [])
   for (const r of rows) assert.equal(typeof r.value, 'string')
-})
-
-test('signatureShown accepts only the two shapes SignatureBlock can draw', () => {
-  assert.equal(signatureShown({ status: 'dau-van-tay', fingerprint: 'ab' }), true)
-  assert.equal(signatureShown({ status: 'chung-thu', cn: 'Sở', chain: ['Sở', 'Gốc'], notAfter: '2027-01-01' }), true)
-  for (const bad of [null, undefined, {}, 'x', { status: 'dau-van-tay' }, { status: 'chung-thu', cn: 'Sở' }, { status: 'chung-thu', chain: ['a'] },
-    { status: 'chung-thu', cn: 'Sở', chain: 'a' }, { status: 'khac', fingerprint: 'ab' }]) assert.equal(signatureShown(bad), false)
 })
 
 // Same table as DURATION_CASES in app/server/designer.test.js (web/ and server/ may not import each other): change both

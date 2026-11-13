@@ -122,7 +122,7 @@ services:
     ports:
       - "127.0.0.1:${S3_PORT:-8333}:8333"
 
-  # Key vault (ADR 0014): signing keys, simulated certificate authority, secrets.
+  # Key vault (ADR 0014): the app's secrets (kv/app).
   # Unseals itself with the static key from .env and configures itself on first start.
   openbao:
     image: openbao/openbao:2.7.2
@@ -131,10 +131,7 @@ services:
       OPENBAO_SEAL_KEY: ${OPENBAO_SEAL_KEY:?run scripts/init-env.sh}
       BAO_APP_ROLE_ID: ${BAO_APP_ROLE_ID:?run scripts/init-env.sh}
       BAO_APP_SECRET_ID: ${BAO_APP_SECRET_ID:?run scripts/init-env.sh}
-      OPENBAO_OWNS_ROOT: ${OPENBAO_OWNS_ROOT:-true}
       OPENBAO_APP_SECRETS: "true"
-      BAO_REVOKE_ROLE_ID: ${BAO_REVOKE_ROLE_ID:?run scripts/init-env.sh}
-      BAO_REVOKE_SECRET_ID: ${BAO_REVOKE_SECRET_ID:?run scripts/init-env.sh}
       # Written to kv/app on the first start only (platform/openbao/init.hcl); the app reads them from there.
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?run scripts/init-env.sh}

@@ -22,8 +22,6 @@ services:
     environment:
       # On the federation network "openbao" also names the national OpenBao.
       OPENBAO_URL: http://openbao-${INSTANCE_ID:-hcm}:8200
-      # Other instances read this instance's revocation list here, over the federation network.
-      PKI_CRL_URL: http://app-${INSTANCE_ID:-hcm}:8000/pki/crl/tinh.crl
     networks:
       default: {}
       federation:

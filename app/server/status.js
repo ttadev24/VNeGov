@@ -24,7 +24,7 @@ import { fileStoreReady } from './platform.js'
 export const SERVICES = [
   { id: 'database', name: 'Cơ sở dữ liệu' },
   { id: 'login', name: 'Đăng nhập' },
-  { id: 'signing', name: 'Khoá ký số' },
+  { id: 'secrets', name: 'Kho bí mật' },
   { id: 'workflow', name: 'Luồng xử lý hồ sơ' },
   { id: 'files', name: 'Kho tệp' },
   { id: 'assistant', name: 'Trợ lý AI' },
@@ -53,8 +53,8 @@ export function defaultProbes({ gw, bffToken, asr, tts, fetch = globalThis.fetch
   return {
     database: async () => Array.isArray(await gw(await bffToken(), '/data/areas?select=code&limit=1')),
     login: () => answers(`${keycloak}/realms/vnegov/.well-known/openid-configuration`),
-    // 200 only when initialised, unsealed and active: a sealed vault cannot sign.
-    signing: () => answers(`${openbao}/v1/sys/health`),
+    // 200 only when initialised, unsealed and active: a sealed vault cannot serve kv/app.
+    secrets: () => answers(`${openbao}/v1/sys/health`),
     workflow: async () => Boolean(await gw(await bffToken(), '/workflow/management/engine')),
     files: () => fileStoreReady(),
     assistant: () => answers(`${LLM_URL}/models`),

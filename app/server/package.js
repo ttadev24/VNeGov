@@ -22,9 +22,10 @@ import { parse, stringify } from 'yaml'
 import { CODE } from './designer.js'
 import { HttpError, isCalendarDate } from './forms.js'
 import { packTar, unpackTar } from './tar.js'
-import { isOutside, verifyChainSigned } from './trust.js'
 
 export const LIMITS = { archive: 10485760, unpacked: 31457280 }
+export const isOutside = (id) => id.startsWith('ngoai-')
+
 export const NATIONAL = { id: 'quoc-gia', name: 'Bộ Tư pháp (mô phỏng)' }
 
 const PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex')
@@ -191,15 +192,10 @@ export function verifySignature(pkg, publicKeyB64) {
   if (!verify(null, pkg.manifestBytes, publicKey, signature)) fail()
 }
 
-export async function verifyPackage(pkg, { rootPems, trustedKey, now, checkExpiry }) {
+export async function verifyPackage(pkg, { trustedKey }) {
   const id = pkg.manifest.nha_phat_hanh
-  if (pkg.chainPem) {
-    return verifyChainSigned({
-      bytes: pkg.manifestBytes, signature: pkg.signature, chainPem: pkg.chainPem, publisherId: id, rootPems, now, checkExpiry,
-    })
-  }
-  if (!isOutside(id)) {
-    throw new HttpError(400, `Mã «${id}» thuộc cây chứng thư; nhà phát hành ngoài gốc phải dùng mã bắt đầu bằng ngoai-.`)
+  if (pkg.chainPem || !isOutside(id)) {
+    throw new HttpError(400, `Gói của «${id}» ký bằng chuỗi chứng thư, không còn được hỗ trợ; nhà phát hành phải dùng mã bắt đầu bằng ngoai-.`)
   }
   const publicKey = await trustedKey(id)
   if (!publicKey) {
@@ -207,4 +203,18 @@ export async function verifyPackage(pkg, { rootPems, trustedKey, now, checkExpir
   }
   verifySignature(pkg, publicKey)
   return { path: 'dau-van-tay', publicKey, fingerprint: fingerprintOf(publicKey) }
+}
+
+const vnParts = (iso) => Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+}).formatToParts(new Date(iso)).map((p) => [p.type, p.value]))
+
+export function formatDateVN(iso) {
+  const p = vnParts(iso)
+  return `${p.day}/${p.month}/${p.year}`
+}
+
+export function formatDateTimeVN(iso) {
+  const p = vnParts(iso)
+  return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`
 }

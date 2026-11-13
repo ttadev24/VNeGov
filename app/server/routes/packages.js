@@ -17,15 +17,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { createHash } from 'node:crypto'
 import { PassThrough, Readable } from 'node:stream'
 import { GENERIC_ERROR, HttpError, isCalendarDate } from '../forms.js'
 import { CODE, designerAny, designerOnly } from '../designer.js'
 import { instance } from '../instance.js'
 import { parseAsOf } from '../asOf.js'
 import { catalogLd, catalogModified } from '../ld.js'
-import { parseRef } from '../package.js'
-import { chainStatus, formatDateVN } from '../trust.js'
+import { formatDateVN, parseRef } from '../package.js'
 
 const enc = encodeURIComponent
 const PUBLIC_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute' } }
@@ -54,7 +52,7 @@ function dateFrom(value) {
   return date
 }
 
-export default async function packageRoutes(app, { gw, bffToken, getFile, store, sources, pki }) {
+export default async function packageRoutes(app, { gw, bffToken, getFile, store, sources }) {
   // Built once per request and sent as this exact string, so the bytes that are hashed are the bytes the client gets.
   async function catalogBytes() {
     const me = instance()
@@ -76,17 +74,6 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
   app.get('/packages/catalog.jsonld', { config: PUBLIC_LIMIT }, async (_req, reply) =>
     reply.type('application/ld+json').send(await catalogBytes()))
 
-  // Signing is a call to OpenBao, so only a changed catalog or a renewed signer signs again.
-  let last = { sha256: null, signer: null, signature: null }
-  app.get('/packages/catalog.jsonld.sig', { config: PUBLIC_LIMIT }, async () => {
-    const ready = pki?.()
-    if (!ready) throw new HttpError(503, 'Kho khoá chưa sẵn sàng, chưa ký được danh mục.')
-    const bytes = Buffer.from(await catalogBytes())
-    const sha256 = createHash('sha256').update(bytes).digest('hex')
-    if (last.sha256 !== sha256 || last.signer !== ready.signer) last = { sha256, signer: ready.signer, signature: await ready.signer.sign(bytes) }
-    return { sha256, signature: last.signature, chain: ready.signer.chainPem }
-  })
-
   // The name is only ever a lookup value in the packages table; storage is reached by the stored key, never by this string.
   app.get('/packages/:file', { config: PUBLIC_LIMIT }, async (req, reply) => {
     const [row] = await gw(await bffToken(), `/data/packages?file=eq.${enc(req.params.file)}&select=storage_key`)
@@ -100,13 +87,6 @@ export default async function packageRoutes(app, { gw, bffToken, getFile, store,
   app.get('/api/packages', designerAny, async (req) => {
     const me = instance()
     return { instance: { id: me.id, name: me.publisherName }, packages: await store.available(req.query.q, parseAsOf(req.query.asOf)) }
-  })
-
-  app.get('/api/packages/signer', designerAny, () => {
-    const ready = pki?.()
-    if (!ready) throw new HttpError(503, 'Kho khoá chưa sẵn sàng, thử lại sau ít phút')
-    const st = chainStatus({ chainPem: ready.signer.chainPem, publisherId: instance().id, rootPems: ready.rootPems })
-    return st.ok ? { cn: st.cn, notAfter: st.notAfter, chain: st.chain } : { cn: ready.signer.cn, notAfter: ready.signer.notAfter, chain: [], reason: st.reason }
   })
 
   app.get('/api/packages/installed', designerAny, () => store.installed())

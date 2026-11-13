@@ -19,7 +19,7 @@
 // ============================================================================
 'use client'
 import { useEffect, useMemo, useState } from 'react'
-import { Chip } from '../../../components/SignatureBlock.js'
+import { Chip } from '../../../components/ui/Chip.js'
 import { evidenceView, searchProcesses, toneMark } from '../../../lib/evidence.js'
 
 const SECTIONS = [

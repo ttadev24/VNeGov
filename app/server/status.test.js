@@ -47,9 +47,9 @@ test('a service switched off is never probed', async () => {
 })
 
 test('a probe that hangs counts as down after the timeout', async () => {
-  const status = createStatus({ probes: { ...allUp(), signing: () => new Promise(() => {}) }, sources: noSources, timeoutMs: 20 })
+  const status = createStatus({ probes: { ...allUp(), secrets: () => new Promise(() => {}) }, sources: noSources, timeoutMs: 20 })
   const { services } = await status.read()
-  assert.equal(services.find((s) => s.id === 'signing').state, 'down')
+  assert.equal(services.find((s) => s.id === 'secrets').state, 'down')
 })
 
 test('the result is kept for the cache time and probes run once for callers that arrive together', async () => {

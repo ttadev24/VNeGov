@@ -18,8 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { HttpError, refuse } from '../forms.js'
-import { designerAny, designerOnly, basicProblems, CODE, JURISDICTIONS, SO_ROLE } from '../designer.js'
-import { previewCertificate } from '../issuing.js'
+import { designerAny, designerOnly, CODE, JURISDICTIONS, SO_ROLE } from '../designer.js'
 import { lawInForce } from '../lawTime.js'
 import { parseAsOf } from '../asOf.js'
 import { LOCKED_FIELDS, citationStatus, defaultFlow, hoursOf, flowErrors, flowRules } from '../layers.js'
@@ -29,7 +28,6 @@ const enc = encodeURIComponent
 const FLOW_CHECK_MAX_STEPS = 50
 const FLOW_CHECK_MAX_TEXT = 200
 const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
-const PREVIEW_MAX_BODY = 4096
 const tooLong = (record) => isRecord(record) && Object.values(record).some((v) => typeof v === 'string' && v.length > FLOW_CHECK_MAX_TEXT)
 
 export default async function designerRoutes(app, { gw, bffToken, store, now = () => new Date() }) {
@@ -141,24 +139,5 @@ export default async function designerRoutes(app, { gw, bffToken, store, now = (
       branchHours: isRecord(xacMinh) && Number.isFinite(xacMinh.so_gio) ? xacMinh.so_gio : null,
       branchLimitHours: hoursOf(verificationTime),
     }
-  })
-
-  // Stateless and unsigned: renders what issue() would print for this draft, without a ledger row, a stored file or
-  // OpenBao. The ward and the holder are fixed samples, never read from the body.
-  app.post('/api/designer/certificate-preview', {
-    ...designerAny,
-    bodyLimit: PREVIEW_MAX_BODY,
-    config: { rateLimit: { max: 20, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
-  }, async (req, reply) => {
-    if (!isRecord(req.body)) throw refuse(['Thân yêu cầu phải là một đối tượng'], 'Chưa dựng được giấy mẫu')
-    const { name, identifier, 'x:certificateValidityMonths': months } = req.body
-    // The rules validateService applies at publish.
-    const errors = Object.values(basicProblems({ identifier, name, months })).filter(Boolean)
-    if (errors.length) throw refuse(errors, 'Chưa dựng được giấy mẫu')
-    const bytes = await previewCertificate({ name, identifier, months })
-    // nosniff like /api/files in routes/documents.js; inline (not attachment) because the page opens the sample in a tab.
-    return reply.header('Content-Type', 'application/pdf').header('Cache-Control', 'no-store')
-      .header('X-Content-Type-Options', 'nosniff').header('Content-Disposition', 'inline; filename="giay-mau.pdf"')
-      .send(Buffer.from(bytes))
   })
 }

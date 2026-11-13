@@ -208,12 +208,11 @@ export default async function lawUpdateRoutes(app, opts) {
   const { gw, bffToken, evidence, sources, store, chat, now = () => new Date() } = opts
   const jobs = opts.lawUpdateJobs ?? createJobs({ log: app.log })
   const doFetch = opts.fetch ?? fetch
-  const pki = opts.pki ?? (() => null)
+  const releaseSigner = opts.releaseSigner ?? null
   // Read on every call, like packageStore: the address is configuration, not state of this module.
   const nationalUrl = () => sourceUrl(opts.nationalSourceUrl ?? process.env.NATIONAL_SOURCE_URL)
-  // R4: the page offers «Phát hành» only when a release can be signed and sent, by a publisher whose chain the national
-  // source can follow; an instance with a root of its own signs with a chain no other instance trusts. Only a boolean leaves.
-  const connected = () => Boolean(nationalUrl() && pki()?.signer && pki()?.federated === true)
+  // R4: the page offers «Phát hành» only when a release can be signed and sent. Only a boolean leaves.
+  const connected = () => Boolean(nationalUrl() && releaseSigner)
   const caps = opts.lawUpdateCaps ?? (async () => ({ nationalSource: connected() }))
   const at = () => now().toISOString()
 
@@ -610,7 +609,7 @@ export default async function lawUpdateRoutes(app, opts) {
   app.post('/api/law-updates/:id/publish', { ...boOnly, config: limited(10) }, async (req) => locked(req.params.id, async () => {
     if (!connected()) throw new HttpError(409, NOT_CONNECTED)
     const url = nationalUrl()
-    const { signer } = pki()
+    const signer = releaseSigner
     const svc = await bffToken()
     const update = await readUpdate(svc, req.params.id)
     if (update.status === 'nhap') throw new HttpError(409, 'Bản cập nhật chưa được duyệt nên chưa phát hành được')

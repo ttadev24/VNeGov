@@ -24,7 +24,7 @@ import { api, kc, login, publicApi } from '../../../lib/api.js'
 import { fmtDate, fmtDateTime } from '../../../lib/helpers.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { LAW_UPDATE_SO_BANNER, lawUpdateAccess } from '../../../lib/roles.js'
-import { Chip } from '../../../components/SignatureBlock.js'
+import { Chip } from '../../../components/ui/Chip.js'
 import {
   MAX_TARGETS, canApprove, crosswalkSuggestion, draftingProgress, editStart, impactView, isDetail, itemView, lawLabel, lawLabels,
   problemText, publishState, reasonError, scoreLabel, textError, trailView, wrongAiLine,

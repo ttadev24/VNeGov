@@ -23,8 +23,7 @@ import { join, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parse } from 'yaml'
 import { catalogLd } from './ld.js'
-import { PUBLISHER, buildPackage, fileNameOf, keyFromSeed, readPackage, refOf } from './package.js'
-import { isOutside } from './trust.js'
+import { PUBLISHER, buildPackage, fileNameOf, isOutside, keyFromSeed, readPackage, refOf } from './package.js'
 
 const META = new Set(['manifest.yaml', 'manifest.sig', 'manifest.chain.pem'])
 const NAME_MAX = 200

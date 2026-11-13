@@ -25,6 +25,12 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 ## [Unreleased]
 
+### Đã bỏ
+- Ký số, cấp và thu hồi giấy: không còn PDF có chữ ký PAdES, sổ ghi cấp và thu hồi, cây chứng thư mô phỏng (gốc, CA tỉnh, danh sách thu hồi), trang kiểm chứng `/v/<mã>` và "Kiểm tệp PDF" (`POST /public/verify-pdf`), tuyến `/documents` và mục "Giấy đã cấp" của người dân và cán bộ, `scripts/thu-hoi.sh` và `scripts/goc-ngoai.sh`. OpenBao chỉ còn giữ bí mật ứng dụng ở `kv/app`.
+- Công cụ MCP `kiem_chung_giay`: còn năm công cụ chỉ đọc.
+- Biến môi trường `OPENBAO_OWNS_ROOT`, `PKI_CRL_URL`, `PKI_ROOT_CRL_URL`, `TRUST_ROOTS`, `PROVINCE_CA_CERT_FILE`, `BAO_FEDERATION_*`, `BAO_REVOKE_*` và `VERIFY_PDF_MAX_MB`; thư viện `pkijs` và `asn1js`.
+- Gói liên thông không còn ký bằng chuỗi chứng thư (cây chứng thư đã bỏ): chỉ còn gói của nhà phát hành ngoài ký bằng khoá đã ghim dấu vân tay; Nguồn quốc gia không còn nhận yêu cầu phát hành. Phần này bị gỡ hẳn ở các bước sau của đợt đổi luồng.
+
 ### Changed
 - Trang `/` theo thiết kế **Sa bàn đỏ son** ([thiết kế](docs/design/2026-11-12-sa-ban-do-son-design.md), [mockup](docs/design/mockup/sa-ban-do-son.html)): tiêu đề «Sở ký một lần. N xã, phường cùng áp dụng.» với N đọc từ `/public/areas`; ô hỏi lớn gửi sang Hỏi đáp; bên phải là danh sách gọn «Thủ tục có sẵn» (chỉ tên, bấm vào là hỏi trợ lý thủ tục đó cần giấy tờ gì) và liên kết «Xem cả N thủ tục». Bỏ dải hành trình của gói mới nhất.
 - Bento ứng dụng thành **Mỗi vai một cửa**: Người dân, Cán bộ xã, phường, Sở và Bộ (ba gói mới nhất có con dấu), cùng một hàng Minh bạch và kỹ thuật; mọi ứng dụng và số liệu thật vẫn giữ.

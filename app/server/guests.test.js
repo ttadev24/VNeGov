@@ -143,14 +143,10 @@ function sweepWorld({ users, fail = {}, pids, supportFor = [] }) {
     calls.push(`${method} ${path}`)
     const key = `${method} ${path}`
     if (fail[key]) throw fail[key]
-    if (path.startsWith('/data/documents?owner=eq.khach-old11111')) return [{ id: 'doc-1' }]
-    if (path.startsWith('/data/documents')) return []
-    if (path === '/data/rpc/revoke_document') return null
     if (path === '/data/rpc/guest_requests') return body.p.owner === 'khach-old11111' ? (pids ?? ['p1']) : []
     if (path.startsWith('/workflow/history/historic-variable-instances')) return { data: [
       { variable: { name: 'idCard', value: '1b4e28ba-2fa1-11d2-883f-0016d3cca427/cmnd.pdf' } },
       { variable: { name: 'holderName', value: 'Khách 1111' } },
-      { variable: { name: 'documentId', value: 'doc-1' } },
       { variable: { name: 'initiator', value: path.includes('p-other') ? 'dan.an' : 'khach-old11111' } },
     ] }
     if (path === '/data/rpc/purge_guest_requests') return 1
@@ -171,16 +167,13 @@ test('the sweep leaves guests that are still valid alone', async () => {
   assert.deepEqual(w.calls, [])
 })
 
-test('an expired guest is swept in order: certificates, files, process, history, rows, user', async () => {
+test('an expired guest is swept in order: files, process, history, rows, user', async () => {
   const w = sweepWorld({ users: [OLD, FRESH] })
   assert.deepEqual(await w.run(), { removed: 1, failed: 0 })
   assert.deepEqual(w.calls, [
-    'GET /data/documents?owner=eq.khach-old11111&select=id',
-    'POST /data/rpc/revoke_document',
     'POST /data/rpc/guest_requests',
     'GET /workflow/history/historic-variable-instances?processInstanceId=p1&size=100',
     'deleteFile 1b4e28ba-2fa1-11d2-883f-0016d3cca427/cmnd.pdf',
-    'deleteFile documents/doc-1.pdf',
     'DELETE /workflow/runtime/process-instances/p1',
     'DELETE /workflow/history/historic-process-instances/p1',
     'POST /data/rpc/purge_guest_requests',
@@ -193,12 +186,6 @@ test('404 counts as done', async () => {
   const w = sweepWorld({ users: [OLD], fail: { 'DELETE /workflow/runtime/process-instances/p1': new HttpError(404, 'gone') } })
   assert.deepEqual(await w.run(), { removed: 1, failed: 0 })
   assert.deepEqual(w.removed, ['u-old'])
-})
-
-test('a certificate already revoked counts as done', async () => {
-  const err = Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /data/rpc/revoke_document -> 400 Giấy doc-1 đã bị thu hồi' })
-  const w = sweepWorld({ users: [OLD], fail: { 'POST /data/rpc/revoke_document': err } })
-  assert.deepEqual(await w.run(), { removed: 1, failed: 0 })
 })
 
 test('a failure keeps the user for the next run', async () => {

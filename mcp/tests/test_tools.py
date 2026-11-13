@@ -30,7 +30,6 @@ from bff import Bff
 pytestmark = pytest.mark.anyio
 
 SITE = 'https://cong.example.test:8443'
-DOC_ID = '0b5e8f0e-3c1d-4f7a-9a51-2f0d8c7e6b11'
 
 AREAS = [
     {'code': '26734', 'name': 'Phường Bến Thành', 'lat': 10.77, 'lon': 106.69, 'population': 99},
@@ -60,11 +59,6 @@ ARTICLE_LD = {
     'isPartOf': {'@type': 'Legislation', 'name': 'Luật Hộ tịch', 'legislationIdentifier': '60/2014/QH13', 'url': 'https://vanban.chinhphu.vn/1'},
     'source': 'https://vanban.chinhphu.vn/1', 'validFrom': '2016-01-01', 'validThrough': '2027-02-28',
     'x:status': 'con-hieu-luc', 'isReplacedBy': f'{SITE}/id/law/luat-ho-tich-2026/dieu-17',
-}
-VERIFY = {
-    'status': 'hop-le', 'service_name': 'Đăng ký kết hôn', 'ward_name': 'Phường Bến Thành', 'holder': 'Nguyễn V. A.',
-    'issued_at': '2026-11-01T08:00:00+07:00', 'expires_at': '2031-11-01T08:00:00+07:00', 'revoked_at': None,
-    'pdf_sha256': 'ab' * 32, 'trial': False, 'owner': 'nguyen.van.a',
 }
 ANSWER = {
     'kind': 'answer', 'text': 'Đăng ký kết hôn tại UBND phường nơi cư trú.', 'asOf': '2026-11-11',
@@ -104,8 +98,6 @@ class FakeBff:
             return httpx2.Response(200, json=ARTICLE_LD, headers={'content-type': 'application/ld+json'})
         if path.startswith('/id/'):
             return httpx2.Response(404, json={'message': 'Không tìm thấy'})
-        if path == f'/public/verify/{DOC_ID}':
-            return httpx2.Response(200, json=VERIFY)
         if path == '/internal/mcp/ask':
             return httpx2.Response(self.ask_status, json=self.ask_body, headers=self.ask_headers)
         return httpx2.Response(404, json={'message': 'Không tìm thấy'})
@@ -130,11 +122,11 @@ async def call(server, name, args):
     return result.structured_content
 
 
-async def test_six_read_only_tools_with_vietnamese_descriptions(server):
+async def test_five_read_only_tools_with_vietnamese_descriptions(server):
     async with Client(server) as client:
         listed = await client.list_tools()
     assert sorted(t.name for t in listed) == sorted(
-        ['tra_phuong', 'tim_thu_tuc', 'xem_thu_tuc', 'tra_dieu_luat', 'kiem_chung_giay', 'hoi_tro_ly'])
+        ['tra_phuong', 'tim_thu_tuc', 'xem_thu_tuc', 'tra_dieu_luat', 'hoi_tro_ly'])
     for t in listed:
         assert t.annotations.read_only_hint is True
         assert any(ch in t.description for ch in 'ăâđêôơưàáảãạ')
@@ -183,14 +175,6 @@ async def test_tra_dieu_luat_reads_the_article_on_a_day(server, fake):
     assert out['thay_bang'] == f'{SITE}/id/law/luat-ho-tich-2026/dieu-17'
     await call(server, 'tra_dieu_luat', {'so_hieu': 'luat-ho-tich-2014', 'dieu': 17})
     assert 'asOf' not in fake.requests[1].url.params
-
-
-async def test_kiem_chung_giay_checks_a_document_without_the_holder(server, fake):
-    out = await call(server, 'kiem_chung_giay', {'ma': DOC_ID})
-    assert fake.requests[0].url.path == f'/public/verify/{DOC_ID}'
-    assert out['tinh_trang'] == 'hop-le'
-    assert out['nguon'] == f'{SITE}/v/{DOC_ID}'
-    assert 'Nguyễn' not in json.dumps(out, ensure_ascii=False)
 
 
 async def test_hoi_tro_ly_forwards_no_x_forwarded_for_header(server, fake):
@@ -285,8 +269,6 @@ ALLOWED = {
                     'nguon_goc', 'nguon'},
     'tra_dieu_luat': {'ten', 'noi_dung', 'so_hieu', 'van_ban', 'so_hieu_van_ban', 'hieu_luc_tu', 'hieu_luc_den',
                       'tinh_trang', 'thay_bang', 'nguon_goc', 'nguon'},
-    'kiem_chung_giay': {'tinh_trang', 'thu_tuc', 'phuong', 'ngay_cap', 'het_han', 'thu_hoi_luc', 'pdf_sha256',
-                        'du_lieu_thu', 'nguon'},
     'hoi_tro_ly': {'loai', 'tra_loi', 'trich_dan', 'nhan', 'nguon', 'phuong', 'ma', 'ten', 'ma_thu_tuc', 'ngay',
                    'lua_chon', 'quan_huyen'},
 }
@@ -306,7 +288,6 @@ async def test_tools_never_return_unexpected_fields_of_private_data(server):
         'tim_thu_tuc': {'tu_khoa': 'Đăng ký'},
         'xem_thu_tuc': {'ma': '1.000894'},
         'tra_dieu_luat': {'so_hieu': 'luat-ho-tich-2014', 'dieu': 17},
-        'kiem_chung_giay': {'ma': DOC_ID},
         'hoi_tro_ly': {'cau_hoi': 'Kết hôn?'},
     }
     for name, args in calls.items():
@@ -331,7 +312,6 @@ async def test_tools_never_return_unexpected_fields_of_private_data(server):
     ('tra_dieu_luat', {'so_hieu': 'luat-ho-tich-2014', 'dieu': 17, 'ngay': '2026-13-01'}),
     ('tra_dieu_luat', {'so_hieu': 'luat-ho-tich-2014', 'dieu': 17, 'ngay': '11/11/2026'}),
     ('tra_dieu_luat', {'so_hieu': 'luat-ho-tich-2014', 'dieu': 17, 'ngay': '2026-02-30'}),
-    ('kiem_chung_giay', {'ma': 'not-a-uuid'}),
     ('tim_thu_tuc', {'tu_khoa': ''}),
     ('tim_thu_tuc', {'tu_khoa': 'x' * 101}),
     ('hoi_tro_ly', {'cau_hoi': ''}),

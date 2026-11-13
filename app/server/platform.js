@@ -33,8 +33,7 @@ export async function verifyUser(header) {
   if (!token) throw new HttpError(401, 'Chưa đăng nhập')
   try {
     const { payload } = await jwtVerify(token, jwks, { issuer: process.env.TOKEN_ISSUER })
-    // name and chuc_vu (position) are printed on the certificates this officer approves.
-    return { token, username: payload.preferred_username, name: payload.name ?? null, title: payload.chuc_vu ?? null, roles: payload.realm_access?.roles ?? [], wardCode: payload.ward_code ?? null }
+    return { token, username: payload.preferred_username, name: payload.name ?? null, roles: payload.realm_access?.roles ?? [], wardCode: payload.ward_code ?? null }
   } catch {
     throw new HttpError(401, 'Phiên đăng nhập không hợp lệ')
   }

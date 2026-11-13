@@ -23,7 +23,7 @@ import { createPortal } from 'react-dom'
 import { api, kc, login } from '../../../lib/api.js'
 import { fmtDateTime } from '../../../lib/helpers.js'
 import { startPolling } from '../../../lib/polling.js'
-import { Chip } from '../../../components/SignatureBlock.js'
+import { Chip } from '../../../components/ui/Chip.js'
 import { canWrite, connectSteps, shapeAccess, shapeEvents, validateGrantForm } from '../../../lib/mcpAccess.js'
 
 const POLL_MS = 10000

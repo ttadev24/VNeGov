@@ -24,7 +24,6 @@ import { kc, api, publicApi, login } from '../../../lib/api.js'
 import { fmtDate, dateInputValue, domainOf } from '../../../lib/helpers.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import Fields from '../../../components/Fields.js'
-import Documents from '../../../components/Documents.js'
 import { isGuest } from '../../../lib/guest.js'
 import { STATUS_LABEL as STATUS } from '../../../lib/mineSteps.js'
 import { useElderlyMode } from '../../../components/ElderlyContext.js'
@@ -127,9 +126,6 @@ export default function MyRequestsPage() {
                   <span className="stamp" data-status={STATUS[r.status]}>{STATUS[r.status] ?? r.status}</span>
                 </article>
               ))}
-
-              <h2 className="after">Giấy tờ đã cấp</h2>
-              <Documents trial={guest} />
             </>
           )}
         </>

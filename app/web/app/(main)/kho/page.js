@@ -28,7 +28,7 @@ import { useViewDay } from '../../../lib/useViewDay.js'
 import { BO_STORE_BANNER, workshopAccess } from '../../../lib/roles.js'
 import Compare from './Compare.js'
 import InstallDialog from './InstallDialog.js'
-import { Chip, RevocationChip, SignerConfirm } from '../../../components/SignatureBlock.js'
+import { Chip } from '../../../components/ui/Chip.js'
 import { FingerprintCheck, TrustDialog } from './TrustDialog.js'
 
 const TABS = [['find', 'Tìm gói'], ['installed', 'Đã cài'], ['updates', 'Cập nhật'], ['sources', 'Nguồn']]
@@ -67,7 +67,6 @@ function PackageRow({ p, busy, readOnly, onInstall, onPull, onTrust }) {
         {p.provinces > 0 && <p className="doc-meta">Có ít nhất {p.provinces} tỉnh trong các nguồn bạn biết</p>}
         <ul className="chips kho-chips">
           <Chip tone={sigTone} mark={sigMark}>{sigText}</Chip>
-          <RevocationChip signature={p.signature} />
           {p.reviewed ? <Chip tone="ok" mark="✓">Đã thẩm định</Chip> : <Chip tone="warn" mark="!">Chưa thẩm định</Chip>}
           {p.legalOk && <Chip tone="ok" mark="✓">Căn cứ còn hiệu lực</Chip>}
           {p.legalReplaced && <Chip tone="bad" mark="✕">Có căn cứ đã thay thế</Chip>}
@@ -433,7 +432,6 @@ export default function Kho() {
   const [fileError, setFileError] = useState('')
   const [confirming, setConfirming] = useState(null)
   const [trusting, setTrusting] = useState(null)
-  const [signing, setSigning] = useState(null)
   const [installed, setInstalled] = useState(null)
   const [updates, setUpdates] = useState(null)
   const [comparing, setComparing] = useState(null)
@@ -558,7 +556,7 @@ export default function Kho() {
           {tab === 'find' && (
             <FindTab catalog={catalog} query={query} setQuery={setQuery} busy={!!busy} readOnly={readOnly} failed={!!error} goSources={go('sources')}
               search={() => run('Đang tìm…', () => loadCatalog(query.trim()))} retry={retry}
-              onInstall={(p) => { setNotice(''); setFileError(''); setSigning({ p, verb: 'Cài gói' }) }} onPull={(p) => { setNotice(''); setSigning({ p, verb: 'Lấy về' }) }} onTrust={(p) => { setNotice(''); setTrusting({ p }) }} onFile={pickFile} fileError={fileError} />
+              onInstall={(p) => { setNotice(''); setFileError(''); setInstalling(p) }} onPull={(p) => { setNotice(''); pull(p) }} onTrust={(p) => { setNotice(''); setTrusting({ p }) }} onFile={pickFile} fileError={fileError} />
           )}
           {tab === 'installed' && (
             <InstalledTab installed={installed} failed={!!error} retry={retry} goFind={go('find')} busy={!!busy} readOnly={readOnly}
@@ -574,8 +572,6 @@ export default function Kho() {
           {tab === 'sources' && <SourcesTab sources={sources} failed={!!error} retry={retry} busy={!!busy} readOnly={readOnly} run={run} reload={reload} setNotice={setNotice} />}
 
           {installing && <InstallDialog key={installing.file?.name ?? installing.ref} pkg={installing.file ? undefined : installing} file={installing.file} onClose={closeInstall} />}
-          {signing && <SignerConfirm p={signing.p} verb={signing.verb} onClose={() => setSigning(null)}
-            onConfirm={() => { const { p, verb } = signing; setSigning(null); if (verb === 'Lấy về') pull(p); else setInstalling(p) }} />}
           {trusting && <TrustDialog key={trusting.p.ref} p={trusting.p} onClose={closeTrust} />}
           {confirming && <ConfirmDialog key={`${confirming.action} ${confirming.p.service_code}`} action={confirming.action} p={confirming.p} onClose={closeConfirm} />}
         </>

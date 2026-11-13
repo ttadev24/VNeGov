@@ -84,6 +84,10 @@ CREATE TABLE IF NOT EXISTS api.package_events (
 );
 COMMENT ON TABLE api.package_events IS 'Sổ cài gói, chỉ thêm, nối chuỗi băm SHA-256';
 
+CREATE OR REPLACE FUNCTION api.forbid_change() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'append-only: % on api.% is not allowed', TG_OP, TG_TABLE_NAME;
+END $$;
 DROP TRIGGER IF EXISTS append_only ON api.package_events;
 CREATE TRIGGER append_only BEFORE UPDATE OR DELETE ON api.package_events FOR EACH ROW EXECUTE FUNCTION api.forbid_change();
 DROP TRIGGER IF EXISTS append_only_truncate ON api.package_events;

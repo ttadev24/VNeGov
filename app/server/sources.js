@@ -20,8 +20,7 @@
 import { createHash } from 'node:crypto'
 import { HttpError } from './forms.js'
 import { instance } from './instance.js'
-import { LIMITS, PUBLISHER, fingerprintOf, parseRef, verifySignature } from './package.js'
-import { formatDateTimeVN, isOutside, verifyChainSigned } from './trust.js'
+import { LIMITS, PUBLISHER, fingerprintOf, formatDateTimeVN, isOutside, parseRef, verifySignature } from './package.js'
 
 const UNREACHABLE = 'Không kết nối được'
 const INVALID = 'Danh mục không hợp lệ'
@@ -127,7 +126,7 @@ function parseSig(bytes) {
   return sig
 }
 
-export function createSources({ gw, bffToken, fetch = globalThis.fetch, pki = () => null }) {
+export function createSources({ gw, bffToken, fetch = globalThis.fetch }) {
   // Everything that comes back is untrusted: the body is cut off at `limit` while streaming and no exception text leaves this function.
   // `missing` answers a 404 instead of failing; any other refusal is still a source that cannot be reached.
   async function fetchBytes(url, { limit, totalMs, tooBig, missing }) {
@@ -161,14 +160,7 @@ export function createSources({ gw, bffToken, fetch = globalThis.fetch, pki = ()
 
   function verifyCatalog(bytes, sig, publisher) {
     if (sig.sha256 !== createHash('sha256').update(bytes).digest('hex')) throw new HttpError(502, 'Danh mục và chữ ký không khớp')
-    if (sig.chain) {
-      const ready = pki()
-      if (!ready) throw new HttpError(503, 'Kho khoá chưa sẵn sàng, thử lại sau ít phút')
-      const { path, cn, chain, notAfter } = verifyChainSigned({
-        bytes, signature: sig.signature, chainPem: sig.chain, publisherId: publisher.id, rootPems: ready.rootPems, what: 'Danh mục',
-      })
-      return { path, cn, chain, notAfter }
-    }
+    if (sig.chain) throw new HttpError(400, chainRequired(publisher.id))
     if (!isOutside(publisher.id)) throw outsideOnly(publisher.id)
     try {
       verifySignature({ manifestBytes: bytes, signature: sig.signature }, publisher.publicKey)

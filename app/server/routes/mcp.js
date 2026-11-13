@@ -25,7 +25,7 @@ const CLIENT = 'vnegov-mcp'
 const CONNECTOR_CLIENT = 'mcp-claude'
 const NOT_ENABLED = 'MCP chưa bật'
 const NO_ADMIN = 'Chưa cấu hình quản lý quyền MCP'
-const TOOLS = new Set(['tra_phuong', 'tim_thu_tuc', 'xem_thu_tuc', 'tra_dieu_luat', 'kiem_chung_giay', 'hoi_tro_ly', 'other'])
+const TOOLS = new Set(['tra_phuong', 'tim_thu_tuc', 'xem_thu_tuc', 'tra_dieu_luat', 'hoi_tro_ly', 'other'])
 const CONTROL = /\p{Cc}/u
 const ID = /^[\w-]{1,64}$/
 

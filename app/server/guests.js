@@ -101,7 +101,6 @@ export function createGuestAdmin({ secret, fetch = globalThis.fetch, keycloak = 
 }
 
 const UPLOAD_KEY = /^[0-9a-f-]{36}\/[^/]+$/ // keys made by POST /api/files
-const REVOKE_REASON = 'dữ liệu thử hết hạn'
 const enc = encodeURIComponent
 const done404 = (e) => { if (e?.status !== 404) throw e }
 
@@ -110,10 +109,6 @@ async function sweepOne(user, { gw, bffToken, deleteFile }) {
   if (!isGuest(user.username)) throw new Error(`${user.username} is not a guest`) // every delete below is keyed by this name
   const svc = await bffToken()
   const owner = { p: { owner: user.username } }
-  for (const doc of await gw(svc, `/data/documents?owner=eq.${enc(user.username)}&select=id`)) {
-    await gw(svc, '/data/rpc/revoke_document', { method: 'POST', body: { p: { id: doc.id, reason: REVOKE_REASON, actor: 'he-thong' } } })
-      .catch((e) => { if (!String(e.detail ?? e.message).includes('đã bị thu hồi')) throw e })
-  }
   for (const pid of await gw(svc, '/data/rpc/guest_requests', { method: 'POST', body: owner })) {
     // File keys are random, so the process variables are the only record of them: delete files before the process.
     const vars = (await gw(svc, `/workflow/history/historic-variable-instances?processInstanceId=${enc(pid)}&size=100`).catch((e) => { done404(e); return { data: [] } })).data
@@ -121,7 +116,6 @@ async function sweepOne(user, { gw, bffToken, deleteFile }) {
     if (!vars.some(({ variable: v }) => v.name === 'initiator' && v.value === user.username)) continue
     for (const { variable: v } of vars) {
       if (typeof v.value === 'string' && UPLOAD_KEY.test(v.value)) await deleteFile(v.value)
-      if (v.name === 'documentId' && typeof v.value === 'string' && v.value) await deleteFile(`documents/${v.value}.pdf`)
     }
     await gw(svc, `/workflow/runtime/process-instances/${enc(pid)}`, { method: 'DELETE' }).catch(done404)
     await gw(svc, `/workflow/history/historic-process-instances/${enc(pid)}`, { method: 'DELETE' }).catch(done404)

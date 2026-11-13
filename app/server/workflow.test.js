@@ -93,7 +93,6 @@ async function fixture(t, options = {}) {
       if (path.startsWith('/workflow/runtime/tasks?')) return { data: state.runtimeTasks ?? [state.task] }
       if (path === '/workflow/query/tasks') return { data: state.queryTasks ?? [] }
       if (path.startsWith('/data/document_list')) return state.documents ?? []
-      if (path === '/data/rpc/verify_document') return { status: 'khong-ton-tai' }
       if (path === '/data/rpc/revoke_document') return null
       if (path.startsWith('/data/referred_questions?id=eq.')) return state.referred.filter((q) => path.includes(`id=eq.${q.id}&`))
       if (path.startsWith('/data/referred_questions?')) return state.referred
@@ -245,7 +244,7 @@ test('citizen sees only own requests, with status and staff comment', async (t) 
   assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'tu-choi')
   state.variablesByProcess.p1 = { initiator: 'dan.an' }
   assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'can-bo-sung')
-  // A failed issue takes the approval back (issuing.js notIssued) and the case waits at ky again.
+  // A failed issue takes the approval back (the BPMN notIssued flow) and the case waits at ky again.
   state.task = { ...state.task, taskDefinitionKey: 'ky' }
   state.variablesByProcess.p1 = { initiator: 'dan.an', result: '', issueError: 'Lỗi hệ thống khi cấp giấy, vui lòng duyệt lại' }
   assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].status, 'dang-xu-ly')
@@ -566,7 +565,7 @@ test('a return for supplement comes only from a clerk step, names that step, and
   assert.equal((await call('/api/tasks/t1', { decision: 'duyet' })).statusCode, 200)
   assert.deepEqual(state.writes.pop().body.variables.map((v) => [v.name, v.value]),
     [['decision', 'duyet'], ['comment', ''], ['ky_by', 'lanhdao.saigon'], ['result', 'duyet'], ['signed_by', 'lanhdao.saigon'],
-      ['signed_by_name', 'lanhdao.saigon'], ['signed_by_title', '']])
+      ['signed_by_name', 'lanhdao.saigon']])
 })
 
 test('a send-back from the signing step clears the issue error, so a later visit does not show it', async (t) => {
@@ -735,17 +734,17 @@ test('only signing writes signed_by, and only the signing step and a refusal tou
   }
 })
 
-test('approving writes the signer name and title from the token, the username when the token has no name, over any earlier value', async (t) => {
+test('approving writes the signer name from the token, the username when the token has no name, over any earlier value', async (t) => {
   const { state, call } = await fixture(t)
-  const leftover = { signed_by_name: 'Người khác', signed_by_title: 'Chức vụ cũ' }
-  atStep(state, 'ky-duyet', { ...lanhdao, name: 'Phạm Hoa', title: 'Chủ tịch' }, { flow: fiveSteps(), ...leftover })
+  const leftover = { signed_by_name: 'Người khác' }
+  atStep(state, 'ky-duyet', { ...lanhdao, name: 'Phạm Hoa' }, { flow: fiveSteps(), ...leftover })
   assert.equal((await call('/api/tasks/t1', { decision: 'duyet' })).statusCode, 200)
   let v = lastSent(state)
-  assert.deepEqual([v.signed_by, v.signed_by_name, v.signed_by_title], ['lanhdao.saigon', 'Phạm Hoa', 'Chủ tịch'])
+  assert.deepEqual([v.signed_by, v.signed_by_name], ['lanhdao.saigon', 'Phạm Hoa'])
   atStep(state, 'ky-duyet', lanhdao, leftover)
   assert.equal((await call('/api/tasks/t1', { decision: 'duyet' })).statusCode, 200)
   v = lastSent(state)
-  assert.deepEqual([v.signed_by, v.signed_by_name, v.signed_by_title], ['lanhdao.saigon', 'lanhdao.saigon', ''])
+  assert.deepEqual([v.signed_by, v.signed_by_name], ['lanhdao.saigon', 'lanhdao.saigon'])
   // Only approving names the signer; no other step writes a name or a title.
   atStep(state, 'tham-tra', congchuc)
   assert.equal((await call('/api/tasks/t1', { decision: 'chuyen-tiep' })).statusCode, 200)
