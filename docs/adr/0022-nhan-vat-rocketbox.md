@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0022: Nhân vật 3D là mô hình Rocketbox (MIT)
 
-Trạng thái: chấp nhận. Thay phần "nhân vật dựng bằng code" của [ADR 0017](0017-nhan-vat-3d.md); các phần còn lại của ADR 0017 (three.js dùng trực tiếp, bốn trạng thái, nạp trễ, tự tắt) giữ nguyên.
+Trạng thái: Đã thay bởi [ADR 0025](0025-luong-moi.md). Lý do: nhân vật 3D bị bỏ hẳn, mô hình Rocketbox và ảnh chân dung bị xoá khỏi kho.
 
 ## Bối cảnh
 

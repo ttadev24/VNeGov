@@ -1,0 +1,25 @@
+[
+  {"code": "can-cuoc", "name": "Căn cước/Căn cước công dân", "fields": [
+    {"id": "holderName", "label": "Họ và tên"}, {"id": "id_number", "label": "Số định danh"},
+    {"id": "holderBirthDate", "label": "Ngày sinh"}, {"id": "issuedAt", "label": "Ngày cấp"}]},
+  {"code": "quyet-dinh-ly-hon", "name": "Bản án/Quyết định ly hôn", "fields": [
+    {"id": "issuer", "label": "Cơ quan ban hành"}, {"id": "number", "label": "Số"},
+    {"id": "issuedAt", "label": "Ngày ban hành"}, {"id": "partyName", "label": "Người yêu cầu"}]},
+  {"code": "giay-chung-tu", "name": "Giấy chứng tử/Trích lục khai tử", "fields": [
+    {"id": "issuer", "label": "Cơ quan cấp/đăng ký"}, {"id": "number", "label": "Số"},
+    {"id": "issuedAt", "label": "Ngày cấp"}, {"id": "deceasedName", "label": "Người đã mất"}]},
+  {"code": "giay-khai-sinh", "name": "Giấy khai sinh", "fields": [
+    {"id": "holderName", "label": "Họ và tên"}, {"id": "holderBirthDate", "label": "Ngày sinh"},
+    {"id": "number", "label": "Số"}, {"id": "issuer", "label": "Cơ quan đăng ký"}]},
+  {"code": "giay-chung-nhan-ket-hon", "name": "Giấy chứng nhận kết hôn", "fields": [
+    {"id": "husbandName", "label": "Họ và tên chồng"}, {"id": "wifeName", "label": "Họ và tên vợ"},
+    {"id": "number", "label": "Số"}, {"id": "issuedAt", "label": "Ngày cấp"}]},
+  {"code": "xac-nhan-cu-tru", "name": "Giấy xác nhận thông tin về cư trú", "fields": [
+    {"id": "holderName", "label": "Họ và tên"}, {"id": "address", "label": "Nơi cư trú"},
+    {"id": "issuedAt", "label": "Ngày cấp"}]},
+  {"code": "xac-nhan-hon-nhan-cu", "name": "Giấy xác nhận tình trạng hôn nhân đã cấp", "fields": [
+    {"id": "holderName", "label": "Họ và tên"}, {"id": "issuedAt", "label": "Ngày cấp"}]},
+  {"code": "van-ban-uy-quyen", "name": "Văn bản ủy quyền", "fields": [
+    {"id": "principal", "label": "Người ủy quyền"}, {"id": "agent", "label": "Người được ủy quyền"},
+    {"id": "issuedAt", "label": "Ngày lập"}]}
+]

@@ -1,0 +1,147 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+export const GIAY_KEY = 'vnegov.giay'
+export const PHIEU_KEY = 'vnegov.phieu'
+export const HOI_KEY = 'vnegov.hoi'
+
+const MAX_PAPERS = 10
+const MAX_VALUE = 200
+const MAX_KEYS = 30 // the most keys POST /public/forms/:code/prefill accepts
+const MAX_PROCEDURES = 5
+const SERVICE_CODE = /^\d\.\d{6}$/
+const WARD_CODE = /^\d{5}$/
+
+// Values read from a paper live only in this tab's sessionStorage, for the prefilled declaration form. They never reach the server
+// except in the body of that one call, and confirmed() hands the server the types and sources without them.
+function load(storage) {
+  try {
+    const papers = JSON.parse(storage?.getItem(GIAY_KEY))
+    return Array.isArray(papers) ? papers : []
+  } catch {
+    return []
+  }
+}
+
+function save(papers, storage) {
+  try {
+    storage?.setItem(GIAY_KEY, JSON.stringify(papers))
+  } catch { /* private mode or full: the form is simply not prefilled */ }
+}
+
+const cleanFields = (fields) => (Array.isArray(fields) ? fields : [])
+  .filter((f) => typeof f?.id === 'string' && typeof f.value === 'string' && f.value.trim())
+  .map((f) => ({ id: f.id, value: f.value.trim().slice(0, MAX_VALUE) }))
+
+/** Remembers one confirmed paper; a second paper of the same type replaces the first. */
+export function addPaper({ docType, source, fields = [] }, storage = globalThis.sessionStorage) {
+  const kept = load(storage).filter((p) => p.docType !== docType)
+  save([...kept, { docType, source, fields: cleanFields(fields) }].slice(-MAX_PAPERS), storage)
+}
+
+/** What POST /public/checklists may receive: type and source only, never a value. */
+export const confirmed = (storage = globalThis.sessionStorage) => load(storage).map(({ docType, source }) => ({ docType, source }))
+
+/** The source label of the next photo: anh-1, anh-2... */
+export const nextSource = (storage = globalThis.sessionStorage) => `anh-${load(storage).filter((p) => /^anh-\d+$/.test(p.source)).length + 1}`
+
+/** Ids of every field read so far: the declaration form takes the ones it knows. */
+export const fieldIds = (storage = globalThis.sessionStorage) => [...new Set(load(storage).flatMap((p) => p.fields.map((f) => f.id)))]
+
+/**
+ * The values for the declaration form: a requested field id takes the value of the first paper that has that id, and every
+ * field is also offered as `docType.field` for layouts that name the paper (can-cuoc.holderName).
+ */
+export function valuesFor(ids, storage = globalThis.sessionStorage) {
+  const papers = load(storage)
+  const values = {}
+  for (const id of ids) {
+    const hit = papers.flatMap((p) => p.fields).find((f) => f.id === id)
+    if (hit) values[id] = hit.value
+  }
+  for (const p of papers) for (const f of p.fields) values[`${p.docType}.${f.id}`] = f.value
+  return Object.fromEntries(Object.entries(values).slice(0, MAX_KEYS))
+}
+
+function loadConversations(storage) {
+  try {
+    const all = JSON.parse(storage?.getItem(HOI_KEY))
+    return all && typeof all === 'object' && !Array.isArray(all) ? all : {}
+  } catch {
+    return {}
+  }
+}
+
+// Option values only (a rule's answer such as "da-ket-hon": true), never a value read from a paper.
+const cleanAnswers = (facts) => Object.fromEntries(Object.entries(facts && typeof facts === 'object' ? facts : {})
+  .filter(([k, v]) => /^[\w.-]{1,40}$/.test(k) && (typeof v === 'boolean' || typeof v === 'number' || (typeof v === 'string' && v.length <= 100)))
+  .slice(0, MAX_KEYS))
+
+/**
+ * Remembers what the conversation in Hỏi đáp settled for a procedure (its ward and the answers to the assistant's questions), so the
+ * sheet for that procedure starts from them. Lives in this tab's sessionStorage only.
+ */
+export function rememberConversation({ serviceCode, wardCode, facts }, storage = globalThis.sessionStorage) {
+  if (!SERVICE_CODE.test(serviceCode ?? '')) return
+  const all = loadConversations(storage)
+  const ward = WARD_CODE.test(wardCode ?? '') ? wardCode : all[serviceCode]?.wardCode
+  const others = Object.entries(all).filter(([code]) => code !== serviceCode)
+  const kept = [...others, [serviceCode, { ...(ward && { wardCode: ward }), facts: cleanAnswers(facts) }]].slice(-MAX_PROCEDURES)
+  try {
+    storage?.setItem(HOI_KEY, JSON.stringify(Object.fromEntries(kept)))
+  } catch { /* private mode or full: the sheet then lists what may be needed */ }
+}
+
+/** { wardCode?, facts } the conversation settled for the procedure; facts is empty when it settled nothing. */
+export function conversationFor(serviceCode, storage = globalThis.sessionStorage) {
+  const hit = loadConversations(storage)[serviceCode]
+  return { ...(WARD_CODE.test(hit?.wardCode ?? '') && { wardCode: hit.wardCode }), facts: cleanAnswers(hit?.facts) }
+}
+
+/** The body of POST /public/checklists: the conversation's answers and ward, and the papers confirmed so far (types and sources, no values). */
+export function checklistBody(serviceCode, storage = globalThis.sessionStorage) {
+  return { serviceCode, ...conversationFor(serviceCode, storage), confirmed: confirmed(storage) }
+}
+
+/** Remembers the sheet this tab made for a procedure and the papers it held, so reopening the page does not make another. */
+export function rememberSheet({ serviceCode, code }, storage = globalThis.sessionStorage) {
+  try {
+    storage?.setItem(PHIEU_KEY, JSON.stringify({ serviceCode, code, confirmed: confirmed(storage), facts: conversationFor(serviceCode, storage).facts }))
+  } catch { /* the page simply makes a new sheet next time */ }
+}
+
+/** The code of the sheet made earlier in this tab for the same procedure with the same papers; null when anything differs. */
+export function rememberedSheet(serviceCode, storage = globalThis.sessionStorage) {
+  try {
+    const memo = JSON.parse(storage?.getItem(PHIEU_KEY))
+    const same = memo?.serviceCode === serviceCode && typeof memo.code === 'string' && JSON.stringify(memo.confirmed) === JSON.stringify(confirmed(storage))
+      && JSON.stringify(memo.facts ?? {}) === JSON.stringify(conversationFor(serviceCode, storage).facts)
+    return same ? memo.code : null
+  } catch {
+    return null
+  }
+}
+
+export function clear(storage = globalThis.sessionStorage) {
+  try {
+    storage?.removeItem(GIAY_KEY)
+    storage?.removeItem(PHIEU_KEY)
+    storage?.removeItem(HOI_KEY)
+  } catch { /* nothing to clear */ }
+}

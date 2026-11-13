@@ -25,7 +25,7 @@ import { entityRows } from '../../../lib/helpers.js'
 import { withAsOf } from '../../../lib/asOf.js'
 import { bannerDay, crosswalkLinks, crosswalkView, legalChip, replacementLead, statusDay } from '../../../lib/lawStatus.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
-import { Chip } from '../../../components/SignatureBlock.js'
+import { Chip } from '../../../components/ui/Chip.js'
 
 const TYPES = { AdministrativeArea: 'Đơn vị hành chính', GovernmentService: 'Thủ tục hành chính', Legislation: 'Văn bản pháp luật' }
 

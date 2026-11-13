@@ -17,24 +17,32 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+const PAGED = ['facts', 'docs', 'steps', 'table', 'basis', 'actions']
+
 /**
- * Which of the five screens of the older-user asking flow to show: ask | ward | searching | answer | refer.
+ * Which screen of the large-text asking flow to show: ask | searching | choice | answer | ask-officer | error.
  * It is derived from the chat, so the flow keeps no second copy of what the assistant said. `composing` is the person's choice
  * to ask again ("Hỏi tiếp", or Back from a reply) and wins over everything.
+ * The assistant asking back (a rule's question, the model's, a ward, a district) is the one choice screen; a question it cannot
+ * answer (`no-basis`) is the screen that offers the officer.
  */
 export function askScreen({ messages, busy, composing }) {
   if (composing) return 'ask'
   if (busy) return 'searching'
   const last = messages.at(-1)
   if (last?.role !== 'bot') return 'ask'
-  if (last.error) return 'refer'
+  if (last.error) return 'error'
   switch (last.result?.kind) {
+    case 'clarify':
     case 'choose-ward':
     case 'ask-district':
-      return 'ward'
+      return 'choice'
     case 'answer':
       return 'answer'
-    default: // `referred`, or a kind this page does not know: a person is better than an empty screen
-      return 'refer'
+    default: // `no-basis`, or a kind this page does not know: offering the officer is better than an empty screen
+      return 'ask-officer'
   }
 }
+
+/** The screens of an answer, one block each: the short text (with the place line) first, then the blocks the server built, in its order. */
+export const answerPages = (result) => ['text', ...(Array.isArray(result?.blocks) ? result.blocks : []).map((b) => b.type).filter((t) => PAGED.includes(t))]

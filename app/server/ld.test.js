@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { buildApp } from './index.js'
 import { HttpError } from './forms.js'
-import { CONTEXT, uri, areaLd, legacyAreaLd, serviceLd, articleLd, graphLd, provinceLd, catalogLd } from './ld.js'
+import { CONTEXT, uri, areaLd, legacyAreaLd, serviceLd, articleLd, graphLd, provinceLd } from './ld.js'
 
 const PUBLIC = process.env.PUBLIC_URL ?? 'http://localhost:8000'
 const legacyRow = (code, new_code) => ({ code, name: 'Phường Hiệp Thành', district: 'Thành phố Thủ Dầu Một', province: 'Tỉnh Bình Dương', new_code, is_default: true })
@@ -190,6 +190,32 @@ test('the law route refuses a bad asOf with 400 and does not fall back to today'
   }
 })
 
+test('GET /id/hoi-dap/KT-0001 returns ld+json', async (t) => {
+  const item = { id: 'KT-0001', title: 'Khai sinh cần gì?', answer: 'Giấy chứng sinh.', citations: [{ kind: 'law', id: 'luat-ho-tich-2014/dieu-16' }], drafted_by: 'a', approved_by: 'b', approved_at: '2027-02-01T03:00:00Z', replaced_by: null }
+  const app = await buildApp({ logger: false, bffToken: async () => 'service',
+    gw: async (_token, path) => {
+      if (path === '/data/knowledge_items?id=eq.KT-0001') return [item]
+      if (path.startsWith('/data/knowledge_items')) return []
+      throw new HttpError(404, 'relation does not exist')
+    } })
+  t.after(() => app.close())
+  const get = (url) => app.inject({ method: 'GET', url, headers: { accept: 'application/ld+json' } })
+  const res = await get('/id/hoi-dap/KT-0001')
+  assert.equal(res.statusCode, 200)
+  assert.match(res.headers['content-type'], /^application\/ld\+json/)
+  assert.equal(res.json()['@id'], `${PUBLIC}/id/hoi-dap/KT-0001`)
+  assert.equal(res.json()['@type'], 'Question')
+  assert.equal(res.json().acceptedAnswer.citation[0], `${PUBLIC}/id/law/luat-ho-tich-2014/dieu-16`)
+  assert.equal((await get('/id/hoi-dap/KT-0002')).statusCode, 404)
+  assert.equal((await get('/id/hoi-dap/KT-1')).statusCode, 404, 'malformed id')
+  assert.ok((await get('/id/graph.jsonld')).statusCode, 'graph route still answers')
+})
+
+test('graphLd carries knowledge items', () => {
+  const item = { id: 'KT-0001', title: 't', answer: 'a', citations: [], approved_at: '2027-02-01T03:00:00Z' }
+  assert.ok(graphLd({ items: [item] })['@graph'].some((n) => n['@id'] === uri('hoi-dap', 'KT-0001') && n['@type'] === 'Question'))
+})
+
 test('graph route is JSON-LD without the Accept header', async (t) => {
   const get = await fixture(t)
   const res = await get('/id/graph.jsonld')
@@ -210,33 +236,4 @@ test('service and province follow the instance', (t) => {
   t.after(() => { delete process.env.INSTANCE_PROVINCE_CODE; delete process.env.INSTANCE_PROVINCE_NAME })
   assert.match(serviceLd({ code: 'x', jsonld: {} }).areaServed['@id'], /\/id\/area\/75$/)
   assert.equal(provinceLd().name, 'Tỉnh Đồng Nai')
-})
-
-test('catalog uses DCAT with a relative download URL', () => {
-  const publisher = { id: 'hcm', name: 'Sở TP.HCM' }
-  const row = {
-    code: '2.000815', publisher_id: 'hcm', version: '1.0.0', layer: 'tinh', name: 'Chứng thực bản sao', effective_from: '2026-11-01', reviewed: true,
-    based_on: { quoc_gia: '2.000815/quoc-gia@1.0.0', tinh: null }, legislation: [{ id: 'nd-23-2015/dieu-5', trich: 'Điều 5' }],
-    sha256: 'sha256:abc', file: '2.000815-hcm-1.0.0.tar.gz',
-  }
-  const c = catalogLd({ publisher, modified: '2026-11-01T00:00:00.000Z', packages: [{ ...row, manifest_sha256: 'sha256:m', chain: 'PEM' }] })
-  assert.equal(c['dcterms:modified'], '2026-11-01T00:00:00.000Z')
-  assert.equal(c['@type'], 'dcat:Catalog')
-  assert.equal(c['x:publicKey'], undefined)
-  assert.equal(catalogLd({ publisher: { ...publisher, publicKey: 'k' }, modified: 'm', packages: [] })['x:publicKey'], 'k')
-  assert.equal(c['x:publisherId'], 'hcm')
-  assert.equal(c['dcterms:publisher'], publisher.name)
-  assert.equal(c['@context'].dcat, 'http://www.w3.org/ns/dcat#')
-  const d = c['dcat:dataset'][0]
-  assert.equal(d['@type'], 'dcat:Dataset')
-  assert.equal(d['dcat:version'], '1.0.0')
-  assert.equal(d['x:ref'], '2.000815/hcm@1.0.0')
-  assert.equal(d['x:layer'], 'tinh')
-  assert.equal(d['x:effectiveFrom'], '2026-11-01')
-  assert.equal(d['x:reviewed'], true)
-  assert.deepEqual(d['x:basedOn'], row.based_on)
-  assert.deepEqual(d['x:legislation'], row.legislation)
-  assert.equal(d['x:sha256'], 'sha256:abc')
-  assert.deepEqual([d['x:manifestSha256'], d['x:chain']], ['sha256:m', 'PEM'])
-  assert.equal(d['dcat:distribution']['dcat:downloadURL'], '2.000815-hcm-1.0.0.tar.gz')
 })

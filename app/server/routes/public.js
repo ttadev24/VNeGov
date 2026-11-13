@@ -19,14 +19,16 @@
 // ============================================================================
 import { readFileSync } from 'node:fs'
 import { HttpError } from '../forms.js'
-import { ask, REFERRAL } from '../assistant.js'
+import { ask } from '../assistant.js'
 import { buildAreaIndex } from '../areas.js'
 import { serviceSummary } from '../catalog.js'
 import { instance } from '../instance.js'
 import { speechFor } from '../speech.js'
 import { parseAsOf } from '../asOf.js'
 import { todayVN } from '../lawTime.js'
-import { serviceText, sourceIdOf } from '../rag.js'
+import { serviceText, sourceIdOf, buildGraph } from '../rag.js'
+import { citedLawSlugs } from '../knowledge.js'
+import { versionAt } from '../versions.js'
 
 const csvRows = (file) => readFileSync(new URL(`../../data/${file}`, import.meta.url), 'utf8').trim().split('\n').slice(1).map((line) => line.split(','))
 // areas-vn-names.csv leaves TP.HCM out, so another instance takes the TP.HCM names from areas-hcm.csv, under the default instance name.
@@ -35,30 +37,34 @@ const OUTSIDE_NAMES = [...csvRows('areas-vn-names.csv').map(([name, province]) =
 // The instance's own wards are in the area table, so they are not "outside"; filtered per call because the instance reads the environment.
 export const outsideRows = () => OUTSIDE_NAMES.filter((r) => r.province !== instance().name)
 const finite = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-// What a caller with nobody to forward to is told when the assistant has no grounds to answer.
-const NOT_FORWARDED = 'Tôi chưa có căn cứ để trả lời câu hỏi này.'
+const SERVICE_CODE = /^\d\.\d{6}$/
+const MAX_FACTS = 10
+const MAX_FACT_VALUE = 60
+const FACT_ID = /^[a-z0-9-]{1,40}$/
+const validFacts = (f) => f !== null && typeof f === 'object' && !Array.isArray(f) && Object.keys(f).length <= MAX_FACTS
+  && Object.entries(f).every(([id, v]) => FACT_ID.test(id) && typeof v === 'string' && v.length <= MAX_FACT_VALUE)
+const USAGE_BY_KIND = { answer: 'tra-loi-ngay', 'no-basis': 'khong-can-cu', clarify: 'hoi-lai' }
 const validTurn = (t) => ['user', 'assistant'].includes(t?.role) && typeof t.content === 'string' && t.content.length <= 500
 
-// The text of each procedure in the chunks as of `asOf`, when the version in force that day is not the one running: the
-// chunks were cut from the running version. A version that cannot be read or has no text keeps the running text, and its
-// code is listed as unread so the answer never passes that text off as the dated one.
-async function datedTexts(chunks, asOf, versionAt, log) {
+// The text of each procedure in the chunks as of `asOf`: the chunks were cut from the running version, which may not be
+// the one in force that day. A version that cannot be read or has no text keeps the running text and is not listed, so
+// the answer never passes that text off as the dated one.
+async function datedTexts(chunks, asOf, readVersion, log) {
   const codes = [...new Set(chunks.filter((c) => c.source_kind === 'service').map((c) => sourceIdOf(c.source_id)))]
   const found = await Promise.all(codes.map(async (code) => {
     try {
-      const version = await versionAt(code, asOf)
-      if (!version || version.running) return { code }
-      const { ref, effectiveFrom, layered } = version
-      return { code, text: serviceText({ jsonld: version.service }), version: { code, ref, effectiveFrom, ...(layered === undefined ? {} : { layered }) } }
+      const version = await readVersion(code, asOf)
+      if (!version) return {}
+      const text = serviceText({ jsonld: version.jsonld })
+      return text ? { code, text, version: { code, effectiveFrom: version.effectiveFrom } } : {}
     } catch (err) {
       log.error({ err, code, asOf }, 'procedure version for the asked day unreadable; the running text is kept')
-      return { code, unread: true }
+      return {}
     }
   }))
   return {
     texts: new Map(found.filter((f) => f.text !== undefined).map((f) => [f.code, f.text])),
     versions: found.flatMap((f) => (f.version ? [f.version] : [])),
-    unread: found.filter((f) => f.unread).map((f) => f.code),
   }
 }
 
@@ -77,29 +83,36 @@ function withTexts(chunks, texts) {
 
 // One answering path for the citizen's /public/ask and the MCP's /internal/mcp/ask, so both pass the same ward lookup, retrieval and citation check.
 // `speech: false` leaves out the signed sentences, which only the web page reads aloud.
-// `refer: false` still answers 'referred' but stores nothing for officers (no citizen is behind the question to follow up with), so the text must not claim it was forwarded.
-export function createAnswerer({ gw, bffToken, chat, retrieve, signer, store, log, now = () => new Date() }) {
+export function createAnswerer({ gw, bffToken, chat, retrieve, signer, log, now = () => new Date() }) {
   // Public assistant. Ward lookup data and law names are loaded once, after the platform has them.
   let knowledge = null
-  // shortcut: cached for the process lifetime; areas and laws change only with a seed at start-up, which runs after the server
-  // listens, so a question can cache the list before the seed adds a law. Retrieval reports a law it does not know, and the
-  // list is then reloaded on a later question, at most once per RELOAD_MS. Reload on designer edits when they can change laws.
+  // The lists (areas, laws, knowledge items, service links) are reloaded on a later question at most once per RELOAD_MS, so a law
+  // the seed adds after the server listens, a new answer or a newly published service reaches retrieval within that time.
   const RELOAD_MS = 30_000
   let loadedAt = 0
-  let unknownLaw = false
   async function loadKnowledge(svc) {
     const at = now().getTime()
-    if (knowledge && !(unknownLaw && at - loadedAt >= RELOAD_MS)) return knowledge
+    if (knowledge && at - loadedAt < RELOAD_MS) return knowledge
     const stale = knowledge
     loadedAt = at
-    unknownLaw = false
     try {
-      const [areas, legacy, laws] = await Promise.all([
+      const [areas, legacy, laws, items, serviceLinks] = await Promise.all([
         gw(svc, '/data/areas?select=code,name'),
         gw(svc, '/data/legacy_areas?select=code,name,district,province,new_code,is_default'),
         gw(svc, '/data/laws?select=slug,number,title,effective_from,effective_to'),
+        // Loaded with the laws, so a new answer and a law ending reach retrieval at the same refresh. Without the list retrieval
+        // drops every knowledge item (fail closed), so a failed read hides answers and never serves one whose law ended.
+        gw(svc, '/data/knowledge_items?select=id,citations&replaced_by=is.null').catch((err) => {
+          log.warn({ err }, 'knowledge item list unreadable; knowledge items are left out of the answers')
+          return null
+        }),
+        gw(svc, '/data/services?select=code,legislation:jsonld->legislation&status=eq.xuat-ban').catch((err) => {
+          log.warn({ err }, 'service links unreadable; retrieval does not follow links')
+          return null
+        }),
       ])
-      const loaded = { index: buildAreaIndex(legacy, areas, outsideRows()), laws: new Map(laws.map((l) => [l.slug, l])) }
+      const itemLaws = new Map((items ?? []).map((i) => [i.id, citedLawSlugs(i)]))
+      const loaded = { index: buildAreaIndex(legacy, areas, outsideRows()), laws: new Map(laws.map((l) => [l.slug, l])), itemLaws, graph: serviceLinks && items ? buildGraph(serviceLinks, items) : stale?.graph }
       if (areas.length && laws.length) knowledge = loaded
       return loaded
     } catch (err) {
@@ -110,37 +123,73 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, store, lo
     }
   }
 
-  return async function answerQuestion(req, { speech = true, refer = true } = {}) {
-    const { question, history = [], wardCode } = req.body ?? {}
+  // Counts only (kind, procedure, ward), never the question; a failed write must not cost the citizen the answer.
+  async function recordUsage(svc, kinds, { serviceCode, wardCode }) {
+    const rows = kinds.map((kind) => ({ kind, ...(serviceCode && { service_code: serviceCode }), ...(wardCode && { ward_code: wardCode }) }))
+    try {
+      await gw(svc, '/data/usage_events', { method: 'POST', body: rows, prefer: 'return=minimal' })
+    } catch (err) {
+      log.warn({ err, kinds }, 'usage event not recorded')
+    }
+  }
+
+  // Rules and the published procedure of one code, read on demand (a pair of small keyed reads); an unreadable one means no
+  // rule question and no data blocks, so the plain answer still goes out.
+  async function rulesFor(svc, code) {
+    try {
+      return (await gw(svc, `/data/service_rules?service_code=eq.${code}&select=body`))[0]?.body ?? null
+    } catch (err) {
+      log.warn({ err, code }, 'service rules unreadable; the answer is given without rule questions')
+      return null
+    }
+  }
+  async function serviceFor(svc, code) {
+    try {
+      return (await gw(svc, `/data/services?code=eq.${code}&status=eq.xuat-ban&select=jsonld`))[0]?.jsonld ?? null
+    } catch (err) {
+      log.warn({ err, code }, 'procedure unreadable; the answer is given without data blocks')
+      return null
+    }
+  }
+
+  return async function answerQuestion(req, { speech = true } = {}) {
+    const { question, history = [], wardCode, serviceCode, facts = {}, clarifyRounds = 0 } = req.body ?? {}
     if (typeof question !== 'string' || !question.trim() || question.length > 500) throw new HttpError(400, 'Hãy nhập câu hỏi (tối đa 500 ký tự)')
     if (!Array.isArray(history) || history.length > 6 || !history.every(validTurn)) throw new HttpError(400, 'Lịch sử hội thoại không hợp lệ')
     if (wardCode !== undefined && (typeof wardCode !== 'string' || !/^\d{5}$/.test(wardCode))) throw new HttpError(400, 'Mã phường/xã không hợp lệ')
+    if (serviceCode !== undefined && (typeof serviceCode !== 'string' || !SERVICE_CODE.test(serviceCode))) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
+    if (!validFacts(facts)) throw new HttpError(400, 'Thông tin bổ sung không hợp lệ')
+    if (![0, 1, 2].includes(clarifyRounds)) throw new HttpError(400, 'Số lần hỏi lại không hợp lệ')
     // One clock reading for the day asked and for today, so a question near midnight cannot be read as another day.
     const at = now()
     // Read before anything is fetched: a bad day is refused, never answered for another day.
     const asOf = parseAsOf(req.body?.asOf, at)
     const svc = await bffToken()
-    const { index, laws } = await loadKnowledge(svc)
+    const { index, laws, itemLaws, graph } = await loadKnowledge(svc)
     // Today keeps the path it always had: the running procedure is the version in force today.
     const dated = asOf !== todayVN(at)
-    let found = { versions: [], unread: [] }
+    let found = { versions: [] }
     // Laws not in force on the asked day (today when none is given) are left out of the sources; the day is read per question, never fixed at start-up.
     const sources = async (query) => {
-      const chunks = await retrieve(svc, query, 6, gw, laws, asOf, () => { unknownLaw = true })
+      const chunks = await retrieve(svc, query, 6, gw, laws, asOf, undefined, { itemLaws, graph })
       if (!dated) return chunks
-      found = await datedTexts(chunks, asOf, store.versionAt, req.log)
+      found = await datedTexts(chunks, asOf, (code, day) => versionAt({ gw, svc, code, asOf: day }), req.log)
       return withTexts(chunks, found.texts)
     }
     try {
-      const asked = await ask({ question: question.trim(), history, wardCode }, {
+      const asked = await ask({ question: question.trim(), history, wardCode, serviceCode, facts, clarifyRounds }, {
         index,
         laws,
         chat,
         retrieve: sources,
-        refer: refer ? (q) => gw(svc, '/data/referred_questions', { method: 'POST', body: { question: q } }) : async () => {},
+        rulesFor: (code) => rulesFor(svc, code),
+        serviceFor: (code) => serviceFor(svc, code),
       })
-      const result = !refer && asked.text === REFERRAL ? { ...asked, text: NOT_FORWARDED } : asked
-      const answer = dated ? { ...result, asOf, serviceVersions: found.versions, serviceVersionsUnread: found.unread } : { ...result, asOf }
+      const result = asked
+      // A question counts once, on its first round; a re-sent question after a clarify only adds its own outcome.
+      const kinds = [...(clarifyRounds === 0 ? ['hoi'] : []), ...(USAGE_BY_KIND[result.kind] ? [USAGE_BY_KIND[result.kind]] : [])]
+      if (kinds.length) await recordUsage(svc, kinds, { serviceCode: result.serviceCode ?? serviceCode, wardCode: result.ward?.code ?? wardCode })
+      const answer = dated ? { ...result, asOf, serviceVersions: found.versions } : { ...result, asOf }
       // Signed sentences of the text the person sees: the server decides what may be spoken, the browser only asks for it.
       return speech && result.text ? { ...answer, speech: speechFor(result.text, signer) } : answer
     } catch (err) {
@@ -183,5 +232,7 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, answer
     return rows
   })
 
-  app.post('/public/ask', { bodyLimit: 2048, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, (req) => answerQuestion(req))
+  // Largest valid body in UTF-8 bytes (Vietnamese is up to 3 per character): history 6 x 500 x 3 = 9000, question 500 x 3 = 1500,
+  // facts 10 x (40 + 60 x 3) = 2200, plus JSON syntax and the other fields: about 14 KB, so 16 KB.
+  app.post('/public/ask', { bodyLimit: 16384, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, (req) => answerQuestion(req))
 }

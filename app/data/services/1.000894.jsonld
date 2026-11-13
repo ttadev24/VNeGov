@@ -13,22 +13,35 @@
   "processingTime": "P1D",
   "x:processingTimeNote": "Giải quyết ngay sau khi nhận đủ giấy tờ (Luật Hộ tịch Điều 18 khoản 2); trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo (Luật Hộ tịch Điều 5 khoản 3). Trường hợp cần xác minh điều kiện kết hôn của hai bên nam, nữ thì thời hạn giải quyết không quá 05 ngày làm việc (Luật Hộ tịch Điều 18 khoản 2).",
   "x:verificationTime": "P5D",
-  "x:xacMinh": { "vai": "cong-chuc", "so_gio": 30 },
+  "x:steps": [
+    { "title": "Nộp tờ khai và giấy tờ" },
+    { "title": "Công chức tư pháp - hộ tịch kiểm tra hồ sơ", "note": "giải quyết ngay sau khi nhận đủ giấy tờ" },
+    { "title": "Xác minh nếu cần", "note": "cần xác minh điều kiện kết hôn thì thời hạn giải quyết không quá 05 ngày làm việc" },
+    { "title": "Nhận kết quả đăng ký kết hôn" }
+  ],
   "documentsRequired": [
     {
       "name": "Tờ khai đăng ký kết hôn theo mẫu, có đủ thông tin của hai bên nam, nữ (hai bên có thể khai chung một Tờ khai)",
+      "key": "to-khai",
+      "docType": "to-khai",
       "required": true
     },
     {
       "name": "Giấy tờ tùy thân (xuất trình bản chính hoặc cung cấp số định danh cá nhân): Hộ chiếu, Thẻ căn cước công dân, Thẻ căn cước, Giấy chứng nhận căn cước hoặc giấy tờ khác có dán ảnh và thông tin cá nhân do cơ quan có thẩm quyền cấp, còn giá trị sử dụng (của hai bên)",
+      "key": "can-cuoc",
+      "docType": "can-cuoc",
       "required": true
     },
     {
       "name": "Giấy tờ có giá trị chứng minh thông tin về cư trú (Thẻ Căn cước công dân, Giấy xác nhận thông tin về cư trú, Giấy thông báo số định danh cá nhân và thông tin công dân trong Cơ sở dữ liệu quốc gia về dân cư), chỉ khi không khai thác được thông tin cư trú trong Cơ sở dữ liệu quốc gia về dân cư (Nghị định 104/2022/NĐ-CP Điều 14 khoản 3, 4)",
+      "key": "xac-nhan-cu-tru",
+      "docType": "xac-nhan-cu-tru",
       "required": false
     },
     {
       "name": "Không được ủy quyền; một bên có thể trực tiếp nộp hồ sơ, không phải có văn bản ủy quyền của bên còn lại (Thông tư 04/2020/TT-BTP Điều 2 khoản 1). Hai bên cùng có mặt khi đăng ký kết hôn (Luật Hộ tịch Điều 18 khoản 1)",
+      "key": "khong-uy-quyen",
+      "docType": null,
       "required": false
     }
   ],
@@ -84,6 +97,5 @@
       "required": true
     }
   ],
-  "x:issuesCertificate": false,
   "dcterms:source": "https://vpcp.dichvucong.gov.vn/p/home/dvc-tthc-thu-tuc-hanh-chinh-chi-tiet.html?ma_thu_tuc=1325"
 }

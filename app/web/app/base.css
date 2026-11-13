@@ -27,6 +27,30 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   img, svg, video { max-width: 100%; }
 }
 
+/* Element rules of the old stylesheet that every page still relies on; first, so the rules below win a tie. */
+@layer base {
+  #app { max-width: 72rem; margin: 0 auto; padding: 0 1rem 5rem; }
+  h1, h2, h3 { font-family: var(--font-body); font-weight: 600; margin: 0; line-height: 1.2; letter-spacing: -0.01em; }
+  h1 { font-size: 1.3rem; }
+  h2 { font-size: clamp(1.6rem, 1.25rem + 1.4vw, 2.2rem); margin-bottom: 1rem; }
+  h3 { font-size: 1.15rem; }
+  a { color: var(--accent-ink); text-underline-offset: 0.18em; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
+  input, select, textarea { width: 100%; min-height: 44px; padding: 0.6rem 0.85rem; border: 1.5px solid var(--line-2); border-radius: var(--r); background: var(--surface);
+    transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
+  input:hover, select:hover, textarea:hover { border-color: var(--ink-400); }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  input[type='file'] { padding: 0.45rem; background: var(--surface-2); border-style: dashed; cursor: pointer; }
+  input[type='file']::file-selector-button { font: inherit; font-weight: 600; border: 0; border-radius: var(--pill); padding: 0.4rem 0.9rem; margin-right: 0.75rem; background: var(--ink); color: var(--bg); cursor: pointer; }
+  textarea { resize: vertical; }
+  ::placeholder { color: var(--ink-3); }
+  summary { cursor: pointer; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+
 @layer base {
   html { scroll-padding-top: 4.5rem; }
   body {

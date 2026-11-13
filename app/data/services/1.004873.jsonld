@@ -12,33 +12,41 @@
   },
   "processingTime": "P3D",
   "x:processingTimeNote": "03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ (Nghị định 123/2015/NĐ-CP Điều 22 khoản 3); trường hợp phải xác minh thì thời gian gửi văn bản yêu cầu và trả lời kết quả không tính vào thời hạn (Nghị định 123/2015/NĐ-CP Điều 3 khoản 4).",
-  "x:flow": [
-    { "ma": "nhan-ho-so", "ten": "Nhận hồ sơ", "vai": "mot-cua", "so_gio": 2 },
-    { "ma": "kiem-tra", "ten": "Kiểm tra", "vai": "cong-chuc", "so_gio": 6 },
-    { "ma": "tham-dinh", "ten": "Thẩm định", "vai": "cong-chuc", "so_gio": 8 },
-    { "ma": "trinh-ky", "ten": "Trình ký", "vai": "cong-chuc", "so_gio": 3 },
-    { "ma": "ky", "ten": "Ký", "vai": "lanh-dao", "so_gio": 3.5 }
+  "x:steps": [
+    { "title": "Nộp tờ khai và giấy tờ" },
+    { "title": "Công chức tư pháp - hộ tịch kiểm tra, xác minh" },
+    { "title": "Xác minh nếu cần", "note": "thời gian xác minh không tính vào thời hạn" },
+    { "title": "Nhận Giấy xác nhận tình trạng hôn nhân" }
   ],
-  "x:xacMinh": { "buoc": "tham-dinh", "vai": "cong-chuc", "so_gio": 22.5 },
   "documentsRequired": [
     {
       "name": "Tờ khai cấp Giấy xác nhận tình trạng hôn nhân theo mẫu",
+      "key": "to-khai",
+      "docType": "to-khai",
       "required": true
     },
     {
       "name": "Giấy tờ tùy thân (xuất trình bản chính hoặc cung cấp số định danh cá nhân): Hộ chiếu, Thẻ căn cước công dân, Thẻ căn cước, Giấy chứng nhận căn cước hoặc giấy tờ khác có dán ảnh và thông tin cá nhân do cơ quan có thẩm quyền cấp, còn giá trị sử dụng",
+      "key": "can-cuoc",
+      "docType": "can-cuoc",
       "required": true
     },
     {
       "name": "Giấy tờ có giá trị chứng minh thông tin về cư trú (Thẻ Căn cước công dân, Giấy xác nhận thông tin về cư trú, Giấy thông báo số định danh cá nhân và thông tin công dân trong Cơ sở dữ liệu quốc gia về dân cư), chỉ khi không khai thác được thông tin cư trú trong Cơ sở dữ liệu quốc gia về dân cư (Nghị định 104/2022/NĐ-CP Điều 14 khoản 3, 4)",
+      "key": "xac-nhan-cu-tru",
+      "docType": "xac-nhan-cu-tru",
       "required": false
     },
     {
       "name": "Giấy xác nhận tình trạng hôn nhân đã được cấp trước đó, nếu yêu cầu cấp lại",
+      "key": "xac-nhan-hon-nhan-cu",
+      "docType": "xac-nhan-hon-nhan-cu",
       "required": false
     },
     {
       "name": "Văn bản ủy quyền, nếu ủy quyền cho người khác thực hiện; văn bản phải được chứng thực, trừ khi người được ủy quyền là ông, bà, cha, mẹ, con, vợ, chồng, anh, chị, em ruột của người ủy quyền (Thông tư 04/2020/TT-BTP Điều 2 khoản 1)",
+      "key": "van-ban-uy-quyen",
+      "docType": "van-ban-uy-quyen",
       "required": false
     }
   ],
@@ -93,7 +101,6 @@
       "required": false
     }
   ],
-  "x:issuesCertificate": true,
   "x:certificateValidityMonths": 6,
   "dcterms:source": "https://vpcp.dichvucong.gov.vn/p/home/dvc-tthc-thu-tuc-hanh-chinh-chi-tiet.html?ma_thu_tuc=6807"
 }

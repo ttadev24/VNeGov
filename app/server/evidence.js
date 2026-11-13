@@ -22,6 +22,7 @@ import { join } from 'node:path'
 import { articleId, readData } from './seed.js'
 import { normalizeQuote, readCrosswalk } from './crosswalk.js'
 import { readProvinces, readQtnb } from './qtnb.js'
+import { isRecord } from './forms.js'
 
 export const EVIDENCE_DIR = new URL('../data/evidence/', import.meta.url).pathname
 const FILE = 'evidence.json'
@@ -33,7 +34,6 @@ const SHA256 = /^[0-9a-f]{64}$/
 const LAW_LOCATOR = /^([a-z0-9-]+)\/(?:dieu-(\d+)|phu-luc)$/
 
 const isText = (s) => typeof s === 'string' && s.trim() !== ''
-const isObject = (o) => o !== null && typeof o === 'object' && !Array.isArray(o)
 const isDate = (s) => {
   if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false
   const d = new Date(`${s}T00:00:00Z`)
@@ -61,7 +61,7 @@ function documentError(d) {
 // unchecked quote. Khoản and điểm go in the note. Only a claim about the whole law (an absence, a count) points at the
 // law itself, and then it quotes nothing.
 function sourceError(s, docs, laws) {
-  if (!isObject(s)) return 'a source must be an object'
+  if (!isRecord(s)) return 'a source must be an object'
   if (!docs.has(s.doc)) return `unknown document '${s.doc}'`
   if (!isText(s.locator)) return 'a source needs a locator'
   if (s.quote !== null && !isText(s.quote)) return 'quote must be a non-empty string or null'
@@ -95,7 +95,7 @@ function claimError(c, docs, laws) {
   }
   if (!Array.isArray(c.conflicts)) return 'conflicts must be an array'
   for (const x of c.conflicts) {
-    if (!isObject(x) || !isText(x.value)) return 'a conflict needs a doc and a value'
+    if (!isRecord(x) || !isText(x.value)) return 'a conflict needs a doc and a value'
     if (!docs.has(x.doc)) return `unknown document '${x.doc}'`
   }
   if (c.conflicts.length && c.check === 'khop-van-ban-goc') return 'a claim with conflicts cannot be khop-van-ban-goc'
@@ -129,7 +129,7 @@ function verifyError(v, docs) {
 function eachWithId(list, kind, seen, check) {
   if (!Array.isArray(list) || !list.length) throw new Error(`evidence: ${kind} must be a non-empty array`)
   list.forEach((item, i) => {
-    if (!isObject(item)) throw new Error(`evidence ${kind} #${i}: must be an object`)
+    if (!isRecord(item)) throw new Error(`evidence ${kind} #${i}: must be an object`)
     const id = isText(item.id) ? item.id : `#${i}`
     if (!isText(item.id)) throw new Error(`evidence ${kind} ${id}: needs an id`)
     if (seen.has(id)) throw new Error(`evidence ${kind} ${id}: duplicate id`)
@@ -152,7 +152,7 @@ export function readEvidence({ dir = EVIDENCE_DIR, laws, qtnb }) {
   } catch (e) {
     throw new Error(`evidence ${FILE} cannot be read: ${e.message}`, { cause: e })
   }
-  if (!isObject(data)) throw new Error('evidence: the file must hold an object')
+  if (!isRecord(data)) throw new Error('evidence: the file must hold an object')
   const bySlug = new Map(laws.map((l) => [l.slug, l]))
   const seen = new Set()
   eachWithId(data.documents, 'document', seen, documentError)

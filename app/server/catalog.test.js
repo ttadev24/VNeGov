@@ -19,13 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { canStart, serviceSummary } from './catalog.js'
-
-test('canStart: open process, matching group, no matching group', () => {
-  assert.equal(canStart([], ['citizen']), true)
-  assert.equal(canStart([{ type: 'candidate', group: 'mot-cua' }], ['mot-cua']), true)
-  assert.equal(canStart([{ type: 'candidate', group: 'mot-cua' }], ['citizen']), false)
-})
+import { serviceSummary } from './catalog.js'
 
 // Same cases as app/web/lib/phonePreview.test.js: change both together.
 const SUMMARY_CASES = [

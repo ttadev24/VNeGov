@@ -22,7 +22,7 @@ import Shell from '../../components/Shell.js'
 export default function MainLayout({ children }) {
   return (
     <div id="app">
-      <Shell>{children}</Shell>
+      <Shell group="public">{children}</Shell>
     </div>
   )
 }

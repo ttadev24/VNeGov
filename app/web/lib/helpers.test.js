@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fmtDate, citationHref, askHistory, mergeDraft, dateInputValue, moved, withCertificate, wardChain, entityRows, domainOf, durationText, valueText, guestPrefill } from './helpers.js'
+import { fmtDate, citationHref, askHistory, moved, FIELD_TYPES, wardChain, entityRows, domainOf, durationText, valueText } from './helpers.js'
 
 test('dates show as dd/mm/yyyy in the ward calendar', () => {
   assert.equal(fmtDate('2026-11-04T10:15:00.000+07:00'), '04/11/2026')
@@ -44,28 +44,6 @@ test('history keeps the last 6 questions, cut to 500 characters, all as user tur
   assert.equal(h[0].content[0], '2')
 })
 
-const fields = [
-  { id: 'name', type: 'string', writable: true },
-  { id: 'sex', type: 'enum', writable: true, enumValues: [{ id: 'Nam' }, { id: 'Nữ' }] },
-  { id: 'born', type: 'date', writable: true },
-  { id: 'age', type: 'long', writable: true },
-  { id: 'proof', type: 'string', writable: true },
-  { id: 'wardCode', type: 'string', writable: false },
-]
-
-test('a draft fills only what a field accepts and keeps what the citizen typed', () => {
-  const draft = { name: ' An ', sex: 'Khác', born: '04/11/2026', age: 'ba', proof: 'tep.pdf', wardCode: '1', extra: 'x' }
-  assert.deepEqual(mergeDraft(fields, { age: '30' }, draft, ['proof']), { age: '30', name: 'An' })
-  assert.deepEqual(mergeDraft(fields, {}, { sex: 'Nữ', born: '2026-11-04', age: 7 }), { sex: 'Nữ', born: '2026-11-04', age: '7' })
-  assert.deepEqual(mergeDraft(fields, { name: 'B' }, null), { name: 'B' })
-})
-
-test('date inputs get the day part of an ISO datetime', () => {
-  assert.equal(dateInputValue('2026-11-04T00:00:00.000+0000'), '2026-11-04')
-  assert.equal(dateInputValue('2026-11-04'), '2026-11-04')
-  assert.equal(dateInputValue(undefined), undefined)
-})
-
 test('moved returns a reordered copy and leaves the list alone', () => {
   const list = ['a', 'b', 'c']
   assert.deepEqual(moved(list, 0, 2), ['b', 'c', 'a'])
@@ -75,16 +53,9 @@ test('moved returns a reordered copy and leaves the list alone', () => {
   assert.deepEqual(list, ['a', 'b', 'c'])
 })
 
-test('the QR certificate toggle adds the holder fields once and removes them when off', () => {
-  const base = { name: 'X', 'x:issuesCertificate': false, 'x:fields': [{ id: 'purpose', type: 'text' }] }
-  const on = withCertificate(base, true)
-  assert.deepEqual(on['x:fields'].map((f) => [f.id, f.type, f.required]), [['holderName', 'text', true], ['holderBirthDate', 'date', true], ['purpose', 'text', undefined]])
-  assert.equal(on['x:certificateValidityMonths'], 12)
-  assert.equal(withCertificate(on, true)['x:fields'].length, 3)
-  const off = withCertificate(on, false)
-  assert.deepEqual(off['x:fields'], base['x:fields'])
-  assert.equal('x:certificateValidityMonths' in off, false)
-  assert.equal(base['x:fields'].length, 1)
+// Same list as FIELD_TYPES in app/server/designer.js (web/ and server/ may not import each other): change both together.
+test('the field types are the ones the server accepts', () => {
+  assert.deepEqual(Object.keys(FIELD_TYPES), ['text', 'number', 'date', 'choice', 'file'])
 })
 
 const ID = 'http://h/id'
@@ -117,7 +88,7 @@ test('a linked-data node becomes labelled rows; only /id/ URIs become links', ()
     '@context': {}, '@id': `${ID}/legacy-area/25747`, '@type': 'AdministrativeArea', name: 'Phường Phú Cường', identifier: '25747',
     containedInPlace: { name: 'Thành phố Thủ Dầu Một', containedInPlace: { name: 'Tỉnh Bình Dương' } },
     isReplacedBy: [`${ID}/area/25747`, `${ID}/area/1`], source: 'https://vbpl.vn/x', offers: { price: 2000, priceCurrency: 'VND', description: 'Theo trang' },
-    'x:issuesCertificate': true, empty: [],
+    'x:certificateValidityMonths': 6, 'x:steps': [{ title: 'Nộp hồ sơ', note: 'trong ngày' }, { title: 'Nhận kết quả' }], empty: [],
   }, names)
   assert.deepEqual(rows, [
     { label: 'Mã', values: [{ text: '25747' }] },
@@ -125,7 +96,8 @@ test('a linked-data node becomes labelled rows; only /id/ URIs become links', ()
     { label: 'Nay là', values: [{ text: 'Phường Thủ Dầu Một', href: '/id/area/25747' }, { text: '/id/area/1', href: '/id/area/1' }] },
     { label: 'Nguồn', values: [{ text: 'https://vbpl.vn/x' }] },
     { label: 'Lệ phí', values: [{ text: `${(2000).toLocaleString('vi-VN')} VND — Theo trang` }] },
-    { label: 'Cấp giấy có mã QR', values: [{ text: 'Có' }] },
+    { label: 'Giá trị của giấy (tháng)', values: [{ text: '6' }] },
+    { label: 'Các bước giải quyết', values: [{ text: 'Nộp hồ sơ — trong ngày' }, { text: 'Nhận kết quả' }] },
   ])
 })
 
@@ -164,24 +136,10 @@ test('valueText shows each compared field the way a clerk reads it', () => {
   assert.equal(valueText('documentsRequired', [{ name: 'Bản chính' }, { name: 'Bản sao' }]), 'Bản chính; Bản sao')
   assert.equal(valueText('legislation', ['a/dieu-1', 'b/dieu-2']), 'a/dieu-1, b/dieu-2')
   assert.equal(valueText('x:fields', [{ label: 'Họ tên' }, { label: 'Số trang' }]), '2 trường: Họ tên, Số trang')
-  assert.equal(valueText('x:flow', [{ ten: 'Tiếp nhận', so_gio: 2 }, { ten: 'Ký', so_gio: 1 }]), 'Tổng 3 giờ qua 2 bước: Tiếp nhận 2 giờ, Ký 1 giờ')
-  assert.equal(valueText('x:flow', [{ ten: 'Ký', vai: 'lanh-dao', so_gio: 1 }, { ten: 'Trả', vai: 'mot-cua', so_gio: 0 }]), 'Tổng 1 giờ qua 2 bước: Ký (Lãnh đạo) 1 giờ, Trả (Một cửa) 0 giờ')
-  assert.equal(valueText('x:xacMinh', { buoc: 'tham-dinh', vai: 'cong-chuc', so_gio: 22.5 }), 'Xác minh 22.5 giờ, vai Công chức, gắn với bước tham-dinh')
-  assert.equal(valueText('x:xacMinh', { vai: 'cong-chuc', so_gio: 8 }), 'Xác minh 8 giờ, vai Công chức, gắn với bước Công chức đầu tiên')
-  assert.equal(valueText('x:xacMinh', { so_gio: 'hỏng' }), '{"so_gio":"hỏng"}')
-  assert.equal(valueText('x:issuesCertificate', false), 'Không cấp giấy')
   assert.equal(valueText('x:certificateValidityMonths', 12), '12 tháng')
   assert.equal(valueText('x:jurisdiction', 'bat-ky'), 'Nộp ở phường, xã nào cũng được')
   assert.equal(valueText('name', 'Chứng thực'), 'Chứng thực')
   assert.equal(valueText('provider', { name: 'UBND' }), '{"name":"UBND"}')
   assert.equal(valueText('offers', undefined), 'Không có')
-  assert.equal(valueText('x:flow', 'hỏng'), '"hỏng"')
   assert.equal(valueText('offers', { price: 'hai nghìn' }), '{"price":"hai nghìn"}')
-})
-
-test('guestPrefill fills a made-up name and birth date for a guest only', () => {
-  const both = [{ id: 'holderName' }, { id: 'holderBirthDate' }, { id: 'reason' }]
-  assert.deepEqual(guestPrefill(both, 'khach-ab12cd34'), { holderName: 'Khách CD34', holderBirthDate: '1990-01-01' })
-  assert.deepEqual(guestPrefill([{ id: 'holderName' }], 'khach-ab12cd34'), { holderName: 'Khách CD34' })
-  assert.deepEqual(guestPrefill(both, 'dan.an'), {})
 })

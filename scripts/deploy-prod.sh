@@ -23,12 +23,11 @@ cd "$(dirname "$0")/.."
 [ -f .env ] || { echo "No .env here; run ./scripts/init-env.sh first." >&2; exit 1; }
 
 # Never "down -v": Keycloak imports its realm and OpenBao writes kv/app on the first start only, so a
-# change to either reaches a running machine through a script like upgrade-guest.sh below, or by hand.
+# change to either reaches a running machine through a script like upgrade-mcp.sh below, or by hand.
 # Adds only the keys a newer release needs (for example GUEST_CLIENT_SECRET); existing values stay.
 ./scripts/init-env.sh
 docker compose up -d --build
-# Keycloak and OpenBao read new clients and secrets on the first start only; this adds them to a running machine.
-./scripts/upgrade-guest.sh
+# Keycloak and OpenBao read new clients and secrets on the first start only; upgrade-mcp.sh adds the MCP ones to a running machine.
 # The MCP plug-in is on when compose.mcp.yml is listed (the environment wins over .env, as for docker compose).
 case ":${COMPOSE_FILE:-$(sed -n 's/^COMPOSE_FILE=//p' .env)}:" in
   *:compose.mcp.yml:*) ./scripts/upgrade-mcp.sh ;;

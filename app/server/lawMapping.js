@@ -19,7 +19,7 @@
 // ============================================================================
 import { chat as agentChat, toolArgs } from './agent.js'
 import { HttpError } from './forms.js'
-import { checkQuotes, NO_TARGET } from './lawUpdates.js'
+import { checkQuotes, NO_TARGET } from './quoteCheck.js'
 
 const SHORTLIST_SIZE = 5
 const SHORTLIST_CHARS = 6000

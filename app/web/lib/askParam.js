@@ -19,6 +19,20 @@
 // ============================================================================
 export const MAX_QUESTION = 500
 
+// The shortest question an officer receives: POST /public/questions and the CHECK on api.questions.question (018) refuse
+// anything shorter, while the assistant answers even one word.
+export const MIN_OFFICER_QUESTION = 5
+
+/** Why `question` cannot be sent to an officer as it is, or '' when it can. */
+export function officerAskProblem(question) {
+  return String(question ?? '').trim().length < MIN_OFFICER_QUESTION
+    ? `Câu hỏi gửi cán bộ cần ít nhất ${MIN_OFFICER_QUESTION} ký tự. Hãy hỏi lại rõ hơn, rồi bấm Hỏi cán bộ.`
+    : ''
+}
+
+/** Shown wherever a citizen types a question that may reach an officer: the question is stored and read by staff (spec 6.4). */
+export const NO_ID_NUMBERS = 'Không ghi số căn cước, số giấy tờ hay số điện thoại vào câu hỏi.'
+
 /** The address of Hỏi đáp that asks `question` once (D37). */
 export const askHref = (question) => `/hoi-dap?hoi=${encodeURIComponent(question)}`
 

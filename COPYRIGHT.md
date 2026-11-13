@@ -42,9 +42,8 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 | PostgREST | 12.2.3 | MIT | REST API generated from the database schema | https://github.com/PostgREST/postgrest |
 | Flowable REST | 7.1.0 | Apache-2.0 | BPMN workflow engine | https://github.com/flowable/flowable-engine |
 | SeaweedFS | 3.80 | Apache-2.0 | S3-compatible file storage | https://github.com/seaweedfs/seaweedfs |
-| OpenBao | 2.7.2 | MPL-2.0 | Key vault: signing keys, certificate authority, secrets | https://github.com/openbao/openbao |
+| OpenBao | 2.7.2 | MPL-2.0 | Key vault for the application's secrets (`kv/app`), self-unsealing; no signing keys or certificate authority since ADR 0025 | https://github.com/openbao/openbao |
 | curl | 8.11.1 | curl | Copies Keycloak's public keys for PostgREST at start | https://github.com/curl/curl |
-| nginx | 1.30.6 (`1.30.6-alpine`) | BSD-2-Clause | Static web server for an outside publisher's signed packages, only in `compose.ngoai.yml` for `scripts/test-federation.sh` | https://github.com/nginx/nginx |
 
 ## AI runtime and models (Tier 2)
 
@@ -56,7 +55,7 @@ VNeGov uses the software, models, fonts and data listed below (collectively, "Th
 | Gipformer 1.5 (68M, int8) | commit `dd9227d` | MIT | Vietnamese speech recognition model (ADR 0016); the four files are checked by `sha256` in `voice/asr/pins/gipformer.sha256` | https://huggingface.co/g-group-ai-lab/gipformer1.5-68M-rnnt |
 | NumPy | 2.3.5 (`asr`), 2.5.4 (`tts`) | BSD-3-Clause | Array library the `asr` service passes audio to sherpa-onnx with, and the `tts` service builds speech with; wheels pinned by hash | https://github.com/numpy/numpy |
 | sherpa-onnx | 2.0.1 (with sherpa-onnx-core 2.0.1) | Apache-2.0 | Runs the Zipformer transducer on CPU inside the `asr` service; wheels pinned by hash in `voice/asr/requirements.txt` | https://github.com/k2-fsa/sherpa-onnx |
-| Python | 3.12.14 (`python:3.12.14-slim-bookworm`) | PSF-2.0 | Base image of the `asr`, `tts` and `mcp` services (a Debian 12 slim image, whose packages carry DFSG-free licenses) | https://hub.docker.com/_/python |
+| Python | 3.12.14 (`python:3.12.14-slim-bookworm`) | PSF-2.0 | Base image of the `asr`, `tts`, `ocr` and `mcp` services (a Debian 12 slim image, whose packages carry DFSG-free licenses) | https://hub.docker.com/_/python |
 | VieNeu-TTS v3 Turbo | commit `61b85e3` | Apache-2.0 | Vietnamese text-to-speech model (48 kHz, ONNX fp32, `onnx_update/`); seven files checked by `sha256` in `voice/tts/pins/models.sha256` | https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo |
 | VieNeu-TTS v3 Nano | commit `aba295e` | Apache-2.0 | Lighter fallback voice model (24 kHz, `TTS_MODEL=nano`); six files checked by `sha256` | https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Nano |
 | MOSS-Audio-Tokenizer-Nano-ONNX | commit `ceff0d0` | Apache-2.0 | Audio codec decoder the Turbo model needs (decode files only); four files checked by `sha256`. The license is the one in the model card metadata, the repository has no LICENSE file | https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX |
@@ -85,6 +84,20 @@ Runs only when `compose.mcp.yml` is in `COMPOSE_FILE`. Python packages are pinne
 | Other transitive packages | see `mcp/LICENSES-DEPENDENCIES.md` | MIT, BSD-3-Clause, BSD-2-Clause, Apache-2.0, ISC, MIT-0, PSF-2.0 | 54 further packages pulled in by fastmcp (pydantic, starlette, uvicorn, authlib, cryptography and others) | https://github.com/ttadev24/VNeGov/blob/main/mcp/LICENSES-DEPENDENCIES.md |
 | pytest (with pluggy, iniconfig) | 9.2.0 (1.7.0, 2.3.1) | MIT | Runs the `mcp` tests in the build stage of `mcp/Dockerfile`; not in the final image | https://github.com/pytest-dev/pytest |
 
+## OCR service (`ocr/`)
+
+Reads lines of text with boxes from images and PDFs. Python packages are pinned with `sha256` hashes in `ocr/requirements.txt` (every wheel pip may pick on linux amd64 and arm64); the two Debian packages are pinned by version in `ocr/Dockerfile`. Licenses were read from the package metadata on PyPI (`License-Expression`, `License` or classifiers), the Debian `copyright` files and the license files inside the wheels, not from memory.
+
+| Name | Version | License | Description | Url |
+|---|---|---|---|---|
+| pypdfium2 | 5.15.2 | BSD-3-Clause, Apache-2.0 (PDFium and its dependencies, per the wheel) | Reads the text layer and boxes of PDF pages and renders scanned pages at 200 dpi | https://github.com/pypdfium2-team/pypdfium2 |
+| pytesseract | 0.3.13 | Apache-2.0 | Python wrapper that calls the Tesseract program | https://github.com/madmaze/pytesseract |
+| tesseract-ocr (Debian) | 5.3.0-2 | Apache-2.0 | Tesseract OCR program, from the Debian 12 (bookworm) repository | https://github.com/tesseract-ocr/tesseract |
+| tesseract-ocr-vie (Debian) | 1:4.1.0-2 | Apache-2.0 | Vietnamese language data (`tessdata_fast`) for Tesseract | https://github.com/tesseract-ocr/tessdata_fast |
+| Pillow | 13.0.0 | MIT-CMU | Opens images, turns them upright by EXIF, passes them to Tesseract | https://github.com/python-pillow/Pillow |
+| packaging | 26.3 | Apache-2.0 OR BSD-2-Clause | Imported by pytesseract | https://github.com/pypa/packaging |
+| Python | 3.12.14 (`python:3.12.14-slim-bookworm`) | PSF-2.0 | Base image of the `ocr` service | https://hub.docker.com/_/python |
+
 ## Application server (Tier 2, runtime npm packages)
 
 | Name | Version | License | Description | Url |
@@ -96,12 +109,9 @@ Runs only when `compose.mcp.yml` is in `COMPOSE_FILE`. Python packages are pinne
 | @fastify/rate-limit | 10.3.0 | MIT | Per-IP rate limit of public routes | https://github.com/fastify/fastify-rate-limit |
 | @fastify/websocket | 11.3.7 | MIT | WebSocket route for live speech, `/public/transcribe/live`; brings ws 8.22.1 (MIT) | https://github.com/fastify/fastify-websocket |
 | jose | 6.2.13 | MIT | Verifies Keycloak tokens (JWT) | https://github.com/panva/jose |
-| pdf-lib | 1.17.1 | MIT | Builds the certificate PDF | https://github.com/Hopding/pdf-lib |
+| pdf-lib | 1.17.1 | MIT | Builds the pre-filled declaration (tờ khai) PDF and the blank form of each procedure | https://github.com/Hopding/pdf-lib |
 | @pdf-lib/fontkit | 1.1.1 | MIT | Embeds Vietnamese fonts in the PDF | https://github.com/Hopding/fontkit |
-| qrcode | 1.5.4 | MIT | QR code on the certificate | https://github.com/soldair/node-qrcode |
-| pkijs | 4.0.1 | BSD-3-Clause | Builds the CMS (CAdES) of the PDF signatures and reads the ones in an uploaded PDF | https://github.com/PeculiarVentures/PKI.js |
-| asn1js | 4.0.0 | BSD-3-Clause | ASN.1 encoding for pkijs and the signed attributes | https://github.com/PeculiarVentures/ASN1.js |
-| yaml | 2.9.1 | ISC | Reads and writes the YAML files of procedure packages | https://github.com/eemeli/yaml |
+| qrcode | 1.5.4 | MIT | QR code on the preparation checklist (`PCB-…`) that opens it again | https://github.com/soldair/node-qrcode |
 
 ## Web client (compiled into the browser bundle)
 
@@ -111,8 +121,7 @@ Runs only when `compose.mcp.yml` is in `COMPOSE_FILE`. Python packages are pinne
 | React | 19.3.1 | MIT | User interface library | https://github.com/facebook/react |
 | React DOM | 19.3.1 | MIT | React renderer for browsers | https://github.com/facebook/react |
 | keycloak-js | 26.2.4 | Apache-2.0 | Browser login with Keycloak (PKCE) | https://github.com/keycloak/keycloak-js |
-| SortableJS | 1.15.7 | MIT | Drag-and-drop lists in the procedure designer | https://github.com/SortableJS/Sortable |
-| three.js | 0.187.0 | MIT | Draws the 3D character on the question page; loaded only after the first use of voice | https://github.com/mrdoob/three.js |
+| SortableJS | 1.15.7 | MIT | Drag-and-drop ordering of the procedure steps in the workshop | https://github.com/SortableJS/Sortable |
 | Radix UI (`radix-ui`) | 1.8.1 | MIT | Accessible primitives for dialogs, popovers, menus and tabs, unstyled ([ADR 0020](docs/adr/0020-giao-dien-moi.md)); pulls in `@radix-ui/*`, `@floating-ui/*`, `react-remove-scroll` and others, all MIT, and `tslib` (0BSD) | https://github.com/radix-ui/primitives |
 | Phosphor Icons (`@phosphor-icons/react`) | 2.1.10 | MIT | The icon set of the web client | https://github.com/phosphor-icons/react |
 
@@ -154,33 +163,35 @@ Runs in a worker of the application server to read uploaded PDF and Word procedu
 | Name | Version | License | Description | Url |
 |---|---|---|---|---|
 | Playwright Test (`@playwright/test`) | 1.58.2 | Apache-2.0 | Browser end-to-end test runner of `e2e/` (`scripts/e2e-mcp.sh`); locked by `e2e/package-lock.json` with `playwright` and `playwright-core` 1.58.2 (Apache-2.0) and the optional `fsevents` 2.3.2 (MIT, macOS only) | https://github.com/microsoft/playwright |
-| Chromium headless shell | revision 1208 (Google Chrome for Testing 145.0.7632.6) | Source: BSD-3-Clause (Chromium); binary: Google's terms (to be confirmed by a human) | Downloaded by `npx playwright install --only-shell chromium` at test time only, for `e2e/`; not in this repository or any image. The binary is a Google Chrome for Testing build: its `ABOUT` file reads «Google Chrome», «Copyright 2026 Google LLC. All rights reserved.» and «See the Terms of Service at chrome://terms», and its `LICENSE.headless_shell` holds the Chromium BSD-3-Clause license and those of Chromium's third-party components. Whether the binary's terms are open source has not been checked | https://www.chromium.org/ |
+| Chromium headless shell | revision 1208, downloaded by `@playwright/test` 1.58.2 | Not stated by the npm packages: `@playwright/test`, `playwright` and `playwright-core` 1.58.2 are Apache-2.0 in `e2e/package-lock.json`, but they only download the browser. The terms of the downloaded binary are to be confirmed by a human | Downloaded by `npx playwright install --only-shell chromium` at test time only, for `e2e/` and for rendering the sample papers (`scripts/build-sample-papers.mjs`); not in this repository or any image | https://playwright.dev/ |
 | ESLint | 10.14.0 | MIT | Enforces the `web/` ↔ `server/` import boundary with `no-restricted-imports` (`app/eslint.config.js`, `npm run lint`) | https://github.com/eslint/eslint |
 
 ## Fonts
 
 | Name | Version | License | Description | Url |
 |---|---|---|---|---|
-| Noto Serif | commit `31c6198` | OFL-1.1 | Certificate PDF font, downloaded and checked by sha256 in `app/Dockerfile`; also the text font of the sample documents below (subset embedded in each PDF by `scripts/build-reader-pdfs.mjs`) | https://github.com/notofonts/latin-greek-cyrillic |
+| Noto Serif | commit `31c6198` | OFL-1.1 | Declaration (tờ khai) PDF font, downloaded and checked by sha256 in `app/Dockerfile`; also the text font of the sample documents below (subset embedded in each PDF by `scripts/build-reader-pdfs.mjs`) | https://github.com/notofonts/latin-greek-cyrillic |
 | Be Vietnam Pro (`@fontsource/be-vietnam-pro`) | 5.3.0 | OFL-1.1 | Text and heading font of the web client | https://github.com/fontsource/font-files |
 | JetBrains Mono (`@fontsource/jetbrains-mono`) | 5.3.0 | OFL-1.1 | Code font of the web client: procedure codes, case numbers, sha256 | https://github.com/fontsource/font-files |
+| DejaVu Serif, DejaVu Sans (`fonts-dejavu-core` on Debian) | 2.37-8 (the package on the machine where this row was checked; the machine that rendered the sample papers was not recorded) | Bitstream Vera license (Bitstream copyright 2003; DejaVu's own changes are public domain), per `/usr/share/doc/fonts-dejavu-core/copyright` | Glyphs of the sample papers only: `scripts/build-sample-papers.mjs` names them in CSS and the browser takes them from the system. No font file is in the repository or an image. Permissive font license that forbids selling the font by itself and requires renaming modified fonts; not an OSI-listed license, which is acceptable here because only rendered pixels are kept | https://dejavu-fonts.github.io/ |
 
 ## Data
 
 | Name | Version | License | Description | Url |
 |---|---|---|---|---|
 | Sample procedure and form documents | generated 2026-11-09 | Apache-2.0 (project files) | `app/eval/docs/*.pdf`, `*.docx`, `*.png` (accuracy measurement and edge cases) and `app/web/public/mau/*.pdf` (downloadable samples in the reader), generated by `scripts/build-reader-pdfs.mjs`, `scripts/build-reader-edge.mjs` and `scripts/build_reader_docx.py` from invented procedures: no third-party content. PDF text is set in Noto Serif (OFL-1.1, see Fonts). The builders are build-time tools, not shipped: the two `.mjs` scripts use pdf-lib and @pdf-lib/fontkit (listed above), `build_reader_docx.py` uses only the Python standard library. Declared in `REUSE.toml` | https://github.com/ttadev24/VNeGov |
+| Sample identity and civil-status papers | generated 2026-11-13 | Apache-2.0 (project files) | `app/data/sample-papers/*.png`, `*.pdf` and `expected.json`: eight kinds of paper (ID card, divorce decision, death certificate, birth certificate, marriage certificate, residence confirmation, earlier marital-status confirmation, authorization), each flat and "photographed" (tilted, blurred, uneven light), plus one scanned two-page PDF. Generated by `scripts/build-sample-papers.mjs` from HTML rendered in the Playwright Chromium above; invented names and numbers, a diagonal "MẪU" mark, no security features, no emblem, no real person's paper. The HTML names DejaVu Serif and DejaVu Sans (system fonts of the machine that renders it, not shipped; see Fonts), so the images carry rendered DejaVu glyphs. Used by `scripts/eval-ocr.sh` and the tests; declared in `REUSE.toml` | https://github.com/ttadev24/VNeGov |
+| Rules, paper kinds and declaration layout | written 2026-11 | Apache-2.0 (project files) | `app/data/rules/1.004873.json` (circumstance facts and "if, then" rules, each citing an article of `app/data/laws/` with a quote that a test checks is verbatim), `app/data/doc-types.json` (paper kinds and the fields to read) and `app/data/forms/1.004873.json` (draft layout of the 1.004873 declaration: national header and the rows of `x:fields`, marked `draft` because the official form could not be compared). Written by the team; no third-party content | https://github.com/ttadev24/VNeGov |
 | vietnamadminunits | commit `7fac8c4` | MIT | Old → new ward mapping (`app/data/areas-*.csv`); license text in `LICENSES/MIT.txt` | https://github.com/tranngocminhhieu/vietnamadminunits |
-| Microsoft Rocketbox, `Business_Male_02` | commit `0943055` | MIT | The 3D character of the question page: `app/web/public/nhan-vat/nhan-vat.glb`, converted from the FBX with FBX2glTF 0.13.1 (BSD-3-Clause) and `@gltf-transform/core` 4.5.1 with `meshoptimizer` 1.3.0 (MIT), build-time tools not shipped, and `chan-dung.webp`, a still rendered from it ([ADR 0022](docs/adr/0022-nhan-vat-rocketbox.md)); license text in `LICENSES/MIT.txt` | https://github.com/microsoft/Microsoft-Rocketbox |
 | Vietnamese legal documents | in force on 2026-11-04 | Not subject to copyright | Articles in `app/data/laws/`, copied verbatim from official sources (`sourceUrl` in each file); legal normative documents are not protected works under the Law on Intellectual Property, Article 15 | https://vanban.chinhphu.vn |
 | National Public Service Portal procedures | read on 2026-11-04 | Public information | The four procedures in `app/data/services/` (`dcterms:source` in each file) | https://dichvucong.gov.vn |
 | Vietnamese legal documents added by M06 | read on 2026-11-10 | Not subject to copyright | Luật Hộ tịch 03/2026/QH16 (30 articles, in force from 2027-03-01), Thông tư 281/2016/TT-BTC (Articles 4 and 5) and Thông tư 85/2019/TT-BTC (Article 5, original 2019 text) in `app/data/laws/`, copied verbatim from the Công báo (`sourceUrl` in each file); quotes of these and of other official documents in `app/data/evidence/` and `app/data/crosswalk/`. Legal normative documents are not protected works under the Law on Intellectual Property, Article 15 clause 2 | https://congbao.chinhphu.vn |
-| National Public Service Portal procedure 2.000635 | read on 2026-11-10 | Public information | `app/data/national/services/2.000635.jsonld` and its snapshot in `app/data/snapshots/services/` (`dcterms:source`). Values come from the published documents (Thông tư 281/2016/TT-BTC, Luật Hộ tịch 2014, Quyết định 85/QĐ-BTP); the portal terms forbid unauthorised copying of whole data messages and give no documented API, so one page of each portal was read for this procedure and no scraper was used. Short quotes of both portals are kept in `app/data/evidence/evidence.json` to show where they disagree | https://vpcp.dichvucong.gov.vn https://dichvucong.gov.vn |
+| National Public Service Portal procedure 2.000635 | read on 2026-11-10 | Public information | its snapshot `app/data/snapshots/services/2.000635.jsonld` (`dcterms:source`). Values come from the published documents (Thông tư 281/2016/TT-BTC, Luật Hộ tịch 2014, Quyết định 85/QĐ-BTP); the portal terms forbid unauthorised copying of whole data messages and give no documented API, so one page of each portal was read for this procedure and no scraper was used. Short quotes of both portals are kept in `app/data/evidence/evidence.json` to show where they disagree | https://vpcp.dichvucong.gov.vn https://dichvucong.gov.vn |
 | Internal processes of Ho Chi Minh City | Decision 3424/QĐ-UBND of 2025-12-25, read on 2026-11-10 | No licence stated; the source asks to be named when the information is republished | `app/data/qtnb/hcm-3424.json` and the HCMC row of `app/data/qtnb/2.000635-cac-tinh.json`, built by `scripts/build-qtnb.py` from the Word files attached to the decision (package `QmPvnDkEFU2ii8u-3424.rar`, sha256 `b145e4a96817c78f6583ce9d0bdeea625d224be078b3eb426219d69349790fdc`). Source: Văn phòng Ủy ban nhân dân Thành phố Hồ Chí Minh (vpub.hochiminhcity.gov.vn). | https://vpub.hochiminhcity.gov.vn/portal/pages/2026-1-7/Quyet-dinh-so-3424-QD-UBND-ngay-25-12-2025-cua-UBNq8s6cee5qfza.aspx |
 | Internal processes of other provinces | read on 2026-11-10 | No licence stated; the source is named with its address and sha256 | Steps of procedure 2.000635 in `app/data/qtnb/2.000635-cac-tinh.json`, quoted from Hà Nội (Quyết định 387/QĐ-TTPVHCC), Cao Bằng (Quyết định 40/QĐ-UBND), Lạng Sơn (Quyết định 1452/QĐ-UBND), An Giang (Thông báo 21/TB-TTHCC of xã Thạnh Đông, a secondary source) and Huế (Quyết định 1367/QĐ-UBND); `document.url` and `document.sha256` in each entry. No document was found for Đồng Nai | https://datafiles.hanoi.gov.vn/gov-hni/8123/VanBan/2026/4/6/387%20PL%2005.pdf https://storage-vnportal.vnpt.vn/cbg-ubnd/4971/VanbanPhapquy/Ph%E1%BB%A5%20l%E1%BB%A5c%20II%20Quy%20tr%C3%ACnh%20n%E1%BB%99i%20b%E1%BB%99%20gi%E1%BA%A3i%20quy%E1%BA%BFt%20lv%20h%E1%BB%99%20t%E1%BB%8Bch-%20qu%E1%BB%91c%20t%E1%BB%8Bch-%20nu%C3%B4i%20con%20nu%C3%B4i.pdf https://tandoan.langson.gov.vn/upload/105814/20250723/III__Phu_luc_II__QT_Noi_bo_b79e6.pdf https://thanhdong.angiang.gov.vn/sites/default/files/2026/08/filedinhkembaiviet/21-tb-cong-khai-tthc-theo-qd-3727-qd-ubnd.pdf https://hue.gov.vn/Portals/0/Uploads/VBPL/Nam2025/Thang5/00.00.H57-1367-QD-UBND-2025-PL4_signed.pdf |
 
 ## Transitive npm packages
 
-`app/package-lock.json` locks 160 runtime packages and 210 build-time packages, each with its `license` field. All of them are under licenses compatible with Apache-2.0: MIT, ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0 and OFL-1.1 (fonts).
+`app/package-lock.json` locks 153 runtime packages and 210 build-time packages, each with its `license` field. The runtime packages are under MIT, ISC, BSD-2-Clause, BSD-3-Clause, BSD (`duck`, whose LICENSE text is BSD-2-Clause), BlueOak-1.0.0, 0BSD, Zlib (`pako`: MIT AND Zlib), Apache-2.0, and `jszip`, which offers "MIT OR GPL-3.0-or-later" and is used under MIT. The build-time packages add OFL-1.1 (fonts), CC-BY-4.0 (`caniuse-lite`) and the optional LGPL-3.0-or-later `@img/sharp-libvips-*` named above; none of them is shipped in the application image. All are compatible with Apache-2.0.
 
 ... see copyright information at the header of each source file, and `REUSE.toml` for files that cannot carry a header.

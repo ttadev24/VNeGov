@@ -72,6 +72,17 @@ services:
       TTS_THREADS: ${TTS_THREADS:-4}
     mem_limit: ${TTS_MEM_LIMIT:-3g}
 
+  # Document reading (OCR): lines of text with boxes from images and PDFs. Tesseract with Vietnamese data, CPU. Only the Docker network reaches it; compose.no-ocr.yml turns it off.
+  ocr:
+    build: ./ocr
+    environment:
+      OCR_THREADS: ${OCR_THREADS:-4}
+      OCR_MAX_BYTES: ${OCR_MAX_BYTES:-10485760}
+    mem_limit: ${OCR_MEM_LIMIT:-2g}
+    # Uploads never reach a disk: Tesseract writes the image to a temp file, which then lives only in RAM.
+    read_only: true
+    tmpfs: [/tmp]
+
   app:
     # The static export bakes in the Keycloak address, so each instance builds its own image.
     build:
@@ -87,19 +98,8 @@ services:
       INSTANCE_PROVINCE_NAME: ${INSTANCE_PROVINCE_NAME:-Thành phố Hồ Chí Minh}
       INSTANCE_PLACE: ${INSTANCE_PLACE:-TP. Hồ Chí Minh}
       SEED_SERVICES: ${SEED_SERVICES:-true}
-      # Working calendar for deadline clocks; same defaults as loadWorkCalendar (app/server/workHours.js).
-      WORK_HOURS: ${WORK_HOURS:-07:30-11:30,13:30-17:00}
-      WORK_DAYS: ${WORK_DAYS:-1-5}
-      WORK_TZ: ${WORK_TZ:-Asia/Ho_Chi_Minh}
-      NATIONAL_SOURCE_URL: ${NATIONAL_SOURCE_URL:-}
-      VERIFY_PDF_MAX_MB: ${VERIFY_PDF_MAX_MB:-5}
       # Behind a reverse proxy: its address range, so rate limits see each visitor's IP (empty: no proxy trusted).
       TRUST_PROXY: ${TRUST_PROXY:-}
-      # Guest accounts (README "Tài khoản khách").
-      GUEST_PER_IP_HOUR: ${GUEST_PER_IP_HOUR:-60}
-      GUEST_MAX_ACTIVE: ${GUEST_MAX_ACTIVE:-500}
-      GUEST_MAX_CASES: ${GUEST_MAX_CASES:-3}
-      SUPPORT_PER_IP_HOUR: ${SUPPORT_PER_IP_HOUR:-60}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
       EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
@@ -129,22 +129,19 @@ services:
       # A sentence is read aloud only if speech recognition hears it back within this word error rate, after up to TTS_RETRIES new tries.
       TTS_VERIFY_MAX_WER: ${TTS_VERIFY_MAX_WER:-0.15}
       TTS_RETRIES: ${TTS_RETRIES:-2}
-      # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.
+      OCR_URL: ${OCR_URL:-http://ocr:8000}
+      OCR_ENABLED: ${OCR_ENABLED:-true}
+      PAPER_MAX_BYTES: ${PAPER_MAX_BYTES:-10485760}
+      PAPER_MAX_PAGES: ${PAPER_MAX_PAGES:-2}
+      # Printed in QR codes; set to the laptop's LAN address so phones can scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
+      # Days a saved preparation checklist (PCB-xxxx-xx) is kept before the hourly purge deletes it.
+      CHECKLIST_TTL_DAYS: ${CHECKLIST_TTL_DAYS:-30}
+      # Calendar days the department has to answer a citizen's question (HD-xxxx-xxxx).
+      ANSWER_DUE_DAYS: ${ANSWER_DUE_DAYS:-2}
       OPENBAO_URL: ${OPENBAO_URL:-http://openbao:8200}
-      OPENBAO_OWNS_ROOT: ${OPENBAO_OWNS_ROOT:-true}
-      # Where verifiers read this instance's revocation lists; the defaults suit a single instance (http://app:8000/...).
-      PKI_CRL_URL: ${PKI_CRL_URL:-}
-      PKI_ROOT_CRL_URL: ${PKI_ROOT_CRL_URL:-}
       BAO_APP_ROLE_ID: ${BAO_APP_ROLE_ID:?run scripts/init-env.sh}
       BAO_APP_SECRET_ID: ${BAO_APP_SECRET_ID:?run scripts/init-env.sh}
-      TRUST_ROOTS: ${TRUST_ROOTS:-}
-      BAO_FEDERATION_URL: ${BAO_FEDERATION_URL:-}
-      BAO_FEDERATION_ROLE_ID: ${BAO_FEDERATION_ROLE_ID:-}
-      BAO_FEDERATION_SECRET_ID: ${BAO_FEDERATION_SECRET_ID:-}
-    volumes:
-      # Certificate of this province's CA signed by a root outside VNeGov (docs/guides/thay-goc-tin-cay.md); empty when unused.
-      - ${PROVINCE_CA_CERT_FILE:-/dev/null}:/run/province-ca.pem:ro
     ports:
       - "${APP_PORT:-8000}:8000"
     depends_on:

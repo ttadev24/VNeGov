@@ -21,11 +21,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defineConfig } from '@playwright/test'
 
-// One scenario whose steps build on each other (scripts/e2e-mcp.sh sets the stack's ports in the environment).
+// Two suites share this config. `mcp` is one scenario on its own stack without LLM (scripts/e2e-mcp.sh); the others are the
+// browser flows against a running stack with the LLM (scripts/e2e-browser.sh). Both scripts set the stack's ports in the environment.
+const BROWSER = ['**/*.spec.mjs']
+const NOT_BROWSER = ['**/mcp.spec.mjs']
+
 export default defineConfig({
   testDir: '.',
-  testMatch: '*.spec.mjs',
-  workers: 1,
+  workers: 1, // one stack, per-IP rate limits and one LLM queue: the flows run one after another
   retries: 0,
   timeout: 10 * 60_000,
   expect: { timeout: 15_000 }, // the screen reads its lists again every 10 seconds
@@ -40,4 +43,24 @@ export default defineConfig({
     navigationTimeout: 30_000,
     trace: 'retain-on-failure',
   },
+  projects: [
+    { name: 'mcp', testMatch: NOT_BROWSER },
+    { name: 'setup', testMatch: '**/auth.setup.mjs' },
+    {
+      name: 'desktop',
+      testMatch: BROWSER,
+      testIgnore: NOT_BROWSER,
+      dependencies: ['setup'],
+      timeout: 6 * 60_000,
+      use: { viewport: { width: 1280, height: 900 } },
+    },
+    // A phone runs only the screens whose layout changes with the width; the rest would only spend the question limit twice.
+    {
+      name: 'phone',
+      testMatch: ['**/hoi-dap.spec.mjs', '**/chu-lon.spec.mjs'],
+      dependencies: ['setup'],
+      timeout: 6 * 60_000,
+      use: { viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true },
+    },
+  ],
 })

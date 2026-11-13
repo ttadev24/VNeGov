@@ -19,6 +19,7 @@
 // ============================================================================
 import { gw as platformGw } from './platform.js'
 import { lawInForce, todayVN } from './lawTime.js'
+import { itemText } from './knowledge.js'
 
 const OLLAMA = process.env.OLLAMA_URL || (process.env.LLM_URL ?? 'http://ollama:11434/v1').replace(/\/v1$/, '')
 const EMBED_MODEL = process.env.EMBED_MODEL ?? 'bge-m3'
@@ -104,14 +105,95 @@ const toChunks = (source_kind, source_id, text) => {
 export const sourceIdOf = (chunkSourceId) => chunkSourceId.replace(/#p\d+$/, '')
 
 /**
- * articles: {id, number|null, title, text, law_number}[]; services: {code, jsonld}[]; areas: {code, name, legacy: {name, district, province}[]}[].
+ * articles: {id, number|null, title, text, law_number}[]; services: {code, jsonld}[]; areas: {code, name, legacy: {name, district, province}[]}[];
+ * items: knowledge items {id, title, answer, replaced_by}[] (an item with a replacement is left out).
  * A source that fits in MAX_EMBED_CHARS is one chunk with source_id = its id; a longer one becomes parts '<id>#p<n>'.
  */
-export const chunkSources = ({ articles, services, areas }) => [
+export const chunkSources = ({ articles, services, areas, items = [] }) => [
   ...articles.flatMap((a) => toChunks('article', a.id, articleText(a))),
   ...services.flatMap((s) => toChunks('service', s.code, serviceText(s))),
   ...areas.filter((a) => a.legacy.length).flatMap((a) => toChunks('area', a.code, areaText(a))),
+  ...items.filter((i) => !i.replaced_by).flatMap((i) => toChunks('hoi-dap', i.id, itemText(i))),
 ]
+
+/**
+ * The link maps expandLinks walks, from service codes with their cited article ids ({code, legislation}[]) and knowledge items
+ * ({id, citations}[]; citations are {kind: 'law'|'service', id}).
+ */
+export function buildGraph(services, items) {
+  const push = (map, key, value) => map.set(key, [...(map.get(key) ?? []), value])
+  const serviceLaws = new Map()
+  const articleServices = new Map()
+  for (const s of services) {
+    for (const a of new Set(s.legislation ?? [])) { push(serviceLaws, s.code, a); push(articleServices, a, s.code) }
+  }
+  const articleItems = new Map()
+  const itemLinks = new Map()
+  for (const i of items) {
+    const cites = i.citations ?? []
+    const articles = [...new Set(cites.filter((c) => c.kind === 'law').map((c) => c.id))]
+    itemLinks.set(i.id, { articles, service: cites.find((c) => c.kind === 'service')?.id ?? null })
+    for (const a of articles) push(articleItems, a, i.id)
+  }
+  return { serviceLaws, articleServices, articleItems, itemLinks }
+}
+
+/** Most chunks retrieve returns when it follows links, the chosen ones included (opts.limitTotal changes it). */
+export const MAX_CHUNKS_TOTAL = 8
+
+const LINK_ORDER = { 'hoi-dap': 0, article: 1, service: 2 }
+
+/**
+ * One hop from the chosen chunks along the JSON-LD links: a service to the articles it cites, an article to the services and
+ * knowledge items citing it, an item to its articles and its service. A target is kept only when its law is in force on
+ * `today` (an article of an unknown law, and an item with any such article, is dropped), is not already chosen and is
+ * not repeated. Knowledge items come first, then articles, then services, higher origin score first; at most `limit` are
+ * returned. A target carries the score of its origin chunk x 0.9, `linked: true` and no text: retrieve fills the text in.
+ */
+export function expandLinks(chosen, graph, { today, laws, limit = 8 }) {
+  const inForce = (articleId) => {
+    const law = laws.get(articleId.split('/')[0])
+    return law !== undefined && lawInForce(law, today)
+  }
+  const have = new Set(chosen.map((c) => `${c.source_kind}:${sourceIdOf(c.source_id)}`))
+  const found = []
+  const add = (source_kind, source_id, from) => {
+    const key = `${source_kind}:${source_id}`
+    if (have.has(key)) return
+    have.add(key)
+    found.push({ source_kind, source_id, score: from.score * 0.9, linked: true })
+  }
+  for (const c of chosen) {
+    const id = sourceIdOf(c.source_id)
+    if (c.source_kind === 'service') {
+      for (const a of graph.serviceLaws.get(id) ?? []) if (inForce(a)) add('article', a, c)
+    } else if (c.source_kind === 'article') {
+      for (const code of graph.articleServices.get(id) ?? []) add('service', code, c)
+      for (const item of graph.articleItems.get(id) ?? []) if (graph.itemLinks.get(item).articles.every(inForce)) add('hoi-dap', item, c)
+    } else if (c.source_kind === 'hoi-dap') {
+      const link = graph.itemLinks.get(id)
+      if (!link) continue
+      for (const a of link.articles) if (inForce(a)) add('article', a, c)
+      if (link.service) add('service', link.service, c)
+    }
+  }
+  return found.sort((a, b) => LINK_ORDER[a.source_kind] - LINK_ORDER[b.source_kind] || b.score - a.score).slice(0, limit)
+}
+
+/** Gives each expanded target the text of its chunk (its first part when long), one query per kind, run together; a target without a chunk is dropped. */
+async function withText(svc, gw, targets) {
+  const perKind = await Promise.all(Object.keys(LINK_ORDER).map(async (kind) => {
+    const of = targets.filter((t) => t.source_kind === kind)
+    if (!of.length) return []
+    const ids = of.flatMap((t) => [`"${t.source_id}"`, `"${t.source_id}#p1"`])
+    const rows = await gw(svc, `/data/chunks?source_kind=eq.${kind}&source_id=in.${inList(ids)}&select=source_kind,source_id,text`)
+    return of.flatMap((t) => {
+      const row = rows.find((r) => r.source_id === t.source_id) ?? rows.find((r) => r.source_id === `${t.source_id}#p1`)
+      return row ? [{ ...t, ...row }] : []
+    })
+  }))
+  return perKind.flat()
+}
 
 /**
  * Top-k chunks by cosine similarity to the query; articles replaced by a newer one are excluded in SQL. An article is kept
@@ -119,13 +201,28 @@ export const chunkSources = ({ articles, services, areas }) => [
  * dropped chunk never takes a slot. A law the caller does not know is dropped (fail closed) and reported to onUnknown(slug),
  * so a caller holding a stale list can reload it. At most one ward chunk is kept: a question naming a place is otherwise
  * answered with wards only (the ward is resolved by lookup).
+ * opts.itemLaws (Map item id -> cited law slugs): a knowledge item ('hoi-dap') is dropped when any law it cites is not in force on `today`.
+ * opts.graph (from buildGraph) adds the chunks one link away from the k chosen ones, see expandLinks, after the chosen ones.
+ * Without itemLaws every knowledge item is dropped (fail closed). An item or a cited law the maps do not know is dropped too and reported to onUnknown, like an unknown article law.
  */
-export async function retrieve(svc, query, k, gw, laws, today = todayVN(), onUnknown = () => {}) {
+export async function retrieve(svc, query, k, gw, laws, today = todayVN(), onUnknown = () => {}, opts = {}) {
   if (!(laws instanceof Map)) throw new TypeError('retrieve needs the law list (a Map of slug to law) to leave out laws not in force')
   const [vector] = await embed([query])
   const rows = await gw(svc, '/data/rpc/match_chunks', { method: 'POST', body: { query_embedding: JSON.stringify(vector), k: 3 * k } })
   const unknown = new Set()
+  const { itemLaws } = opts
   const usable = rows.filter((c) => {
+    if (c.source_kind === 'hoi-dap') {
+      if (!itemLaws) return false
+      const itemId = sourceIdOf(c.source_id)
+      const cited = itemLaws.get(itemId)
+      if (!cited) { unknown.add(itemId); return false }
+      return cited.every((slug) => {
+        const law = laws.get(slug)
+        if (!law) unknown.add(slug)
+        return law !== undefined && lawInForce(law, today)
+      })
+    }
     if (c.source_kind !== 'article') return true
     const slug = c.source_id.split('/')[0]
     const law = laws.get(slug)
@@ -133,20 +230,25 @@ export async function retrieve(svc, query, k, gw, laws, today = todayVN(), onUnk
     return law !== undefined && lawInForce(law, today)
   })
   unknown.forEach(onUnknown)
-  return usable.filter((c, i) => c.source_kind !== 'area' || usable.findIndex((x) => x.source_kind === 'area') === i).slice(0, k)
+  const chosen = usable.filter((c, i) => c.source_kind !== 'area' || usable.findIndex((x) => x.source_kind === 'area') === i).slice(0, k)
+  if (!opts.graph) return chosen
+  return [...chosen, ...await withText(svc, gw, expandLinks(chosen, opts.graph, { today, laws, limit: Math.max(0, (opts.limitTotal ?? MAX_CHUNKS_TOTAL) - chosen.length) }))]
 }
 
 async function loadSources(gw, svc) {
-  const [articles, services, areas, legacy] = await Promise.all([
+  const [articles, services, areas, legacy, items] = await Promise.all([
     gw(svc, '/data/law_articles?select=id,number,title,text,laws(number)'),
     gw(svc, '/data/services?select=code,jsonld&status=eq.xuat-ban'),
     gw(svc, '/data/areas?select=code,name'),
     gw(svc, '/data/legacy_areas?select=name,district,province,new_code&order=code'),
+    // Before 019 is applied the table is absent (404): no items, not a failed sync.
+    gw(svc, '/data/knowledge_items?select=id,title,answer,replaced_by').catch((e) => { if (e.status === 404) return []; throw e }),
   ])
   return chunkSources({
     articles: articles.map(({ laws, ...a }) => ({ ...a, law_number: laws.number })),
     services,
     areas: areas.map((a) => ({ ...a, legacy: legacy.filter((l) => l.new_code === a.code) })),
+    items,
   })
 }
 

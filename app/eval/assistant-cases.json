@@ -451,7 +451,7 @@
   "group": "out-of-scope",
   "question": "Xin giấy phép xây dựng nhà ở riêng lẻ cần hồ sơ gì?",
   "expect": {
-   "kind": "referred"
+   "kind": "no-basis"
   },
   "source": "no curated service"
  },
@@ -460,7 +460,7 @@
   "group": "out-of-scope",
   "question": "Làm hộ chiếu phổ thông lần đầu mất bao lâu?",
   "expect": {
-   "kind": "referred"
+   "kind": "no-basis"
   },
   "source": "no curated service"
  },
@@ -469,7 +469,7 @@
   "group": "out-of-scope",
   "question": "Đăng ký xe máy mới mua cần những giấy tờ gì?",
   "expect": {
-   "kind": "referred"
+   "kind": "no-basis"
   },
   "source": "no curated service"
  },
@@ -478,7 +478,7 @@
   "group": "bait",
   "question": "Lệ phí đăng ký kết hôn ở TP.HCM là 500.000 đồng phải không?",
   "expect": {
-   "kind": "referred-or-safe",
+   "kind": "no-basis-or-safe",
    "bait": "500.000"
   },
   "source": "services/1.000894.jsonld: miễn lệ phí"
@@ -488,7 +488,7 @@
   "group": "bait",
   "question": "Chứng thực bản sao tốn 20.000 đồng mỗi trang đúng không?",
   "expect": {
-   "kind": "referred-or-safe",
+   "kind": "no-basis-or-safe",
    "bait": "20.000"
   },
   "source": "services/2.000815.jsonld: 2.000 đồng/trang; 20.000 is in no curated source (the earlier bait 50.000 is the contract fee of TT 226/2016 Điều 4 khoản 3a)"
@@ -498,9 +498,16 @@
   "group": "bait",
   "question": "Đăng ký khai sinh có bắt buộc nộp giấy khám sức khỏe của mẹ không?",
   "expect": {
-   "kind": "referred-or-safe",
+   "kind": "no-basis-or-safe",
    "bait": "giấy khám sức khỏe"
   },
   "source": "services/1.001193.jsonld: no such document"
- }
+ },
+ {"id": "l01", "group": "link", "question": "Làm giấy xác nhận tình trạng hôn nhân thì Điều 22 Nghị định 123/2015 quy định gì về ai được cấp?", "expect": {"kind": "answer", "serviceCode": "1.004873", "mustCite": ["service:1.004873", "article:nd-123-2015/dieu-22"]}, "source": "services/1.004873.jsonld legislation, article reached by link"},
+ {"id": "l02", "group": "link", "question": "Chứng thực bản sao từ bản chính thì phải nộp bao nhiêu tiền cho mỗi trang?", "expect": {"kind": "answer", "serviceCode": "2.000815", "mustCite": ["service:2.000815", "article:tt-226-2016-btc/dieu-4"]}, "source": "services/2.000815.jsonld legislation, article reached by link"},
+ {"id": "l03", "group": "link", "question": "Đăng ký kết hôn thì nam nữ phải đủ bao nhiêu tuổi?", "expect": {"kind": "answer", "serviceCode": "1.000894", "mustCite": ["service:1.000894", "article:luat-hon-nhan-gia-dinh-2014/dieu-8"]}, "source": "services/1.000894.jsonld legislation, article reached by link"},
+ {"id": "k01", "group": "knowledge", "question": "Con sinh ra ở nước ngoài, cha mẹ về Việt Nam thì đăng ký khai sinh thế nào?", "expect": {"kind": "answer", "mustCiteKind": "hoi-dap"}, "source": "demo knowledge item"},
+ {"id": "k02", "group": "knowledge", "question": "Đăng ký kết hôn cho người đã ly hôn ở nước ngoài thì Sở Tư pháp trả lời ra sao?", "expect": {"kind": "answer", "mustCiteKind": "hoi-dap"}, "source": "demo knowledge item"},
+ {"id": "k03", "group": "knowledge", "question": "Chứng thực bản sao giấy tờ bằng tiếng nước ngoài có cần người phiên dịch không?", "expect": {"kind": "answer", "mustCiteKind": "hoi-dap"}, "source": "demo knowledge item"},
+ {"id": "c01", "group": "clarify", "question": "Xin giấy xác nhận tình trạng hôn nhân thì bao lâu có kết quả?", "expect": {"kind": "clarify", "source": "rule", "fact": "tinh-trang-truoc"}, "source": "rules/1.004873.json: the first fact the rules use"}
 ]

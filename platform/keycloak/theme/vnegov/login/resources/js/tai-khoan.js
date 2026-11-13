@@ -21,12 +21,8 @@
 // Text only goes in through textContent, so a name can never become markup.
 const render = () => {
   const ROLES = [
-    ['citizen', 'Người dân'],
-    ['mot-cua', 'Một cửa'],
-    ['cong-chuc', 'Công chức chuyên môn'],
-    ['lanh-dao', 'Lãnh đạo UBND phường'],
-    ['designer', 'Quản trị nghiệp vụ – Sở'],
-    ['designer-bo', 'Quản trị nghiệp vụ – Bộ'],
+    ['chuyen-vien-so', 'Chuyên viên Sở'],
+    ['lanh-dao-so', 'Lãnh đạo Sở'],
   ]
   const accounts = window.VNEGOV_ACCOUNTS ?? []
   const host = document.getElementById('kc-form') ?? document.getElementById('kc-content-wrapper')

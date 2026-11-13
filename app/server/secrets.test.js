@@ -35,7 +35,7 @@ test('a missing secret is named in the error, never its value', async () => {
   await assert.rejects(loadSecrets(vaultWith(null)), /bff_client_secret/)
 })
 
-test('the guest client secret is read when kv/app has it, and is optional', async () => {
+test('the vnegov-guest client secret is read when kv/app has it, and is optional', async () => {
   assert.equal((await loadSecrets(vaultWith({ ...FULL, guest_client_secret: 'g' }))).guestClientSecret, 'g')
   assert.equal((await loadSecrets(vaultWith(FULL))).guestClientSecret, null)
   await assert.rejects(loadSecrets(vaultWith({ s3_access_key: 'key', s3_secret_key: 'secret', guest_client_secret: 'g' })), /bff_client_secret/)

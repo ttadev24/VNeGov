@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_QUESTION, readAskParam } from './askParam.js'
+import { MAX_QUESTION, MIN_OFFICER_QUESTION, NO_ID_NUMBERS, officerAskProblem, readAskParam } from './askParam.js'
 
 test('the question in ?hoi= is trimmed, capped at 500 and empty means none', () => {
   assert.equal(readAskParam('?hoi=%20Khai%20sinh%20'), 'Khai sinh')
@@ -27,4 +27,18 @@ test('the question in ?hoi= is trimmed, capped at 500 and empty means none', () 
   assert.equal(readAskParam(''), null)
   assert.equal(MAX_QUESTION, 500)
   assert.equal(readAskParam('?hoi=' + 'a'.repeat(600)).length, MAX_QUESTION)
+})
+
+test('the reminder names the numbers not to type, in one sentence with no em-dash', () => {
+  for (const word of ['căn cước', 'giấy tờ', 'điện thoại']) assert.ok(NO_ID_NUMBERS.includes(word), word)
+  assert.match(NO_ID_NUMBERS, /^[^.]+\.$/)
+  assert.doesNotMatch(NO_ID_NUMBERS, /\u2014/)
+})
+
+// The same bound as POST /public/questions and the CHECK on api.questions.question (018): 5 characters once trimmed.
+test('a question too short for an officer is explained instead of sent', () => {
+  assert.equal(MIN_OFFICER_QUESTION, 5)
+  assert.equal(officerAskProblem('Ly hôn'), '')
+  assert.equal(officerAskProblem('  abcde  '), '')
+  for (const q of ['abcd', '  ab  ', '', undefined]) assert.match(officerAskProblem(q), /ít nhất 5 ký tự/)
 })

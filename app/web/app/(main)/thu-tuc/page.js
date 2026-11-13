@@ -18,186 +18,204 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { kc, api, publicApi, login } from '../../../lib/api.js'
-import { readIntent, saveIntent, clearIntent } from '../../../lib/intent.js'
-import { mergeDraft, domainOf, guestPrefill } from '../../../lib/helpers.js'
-import { becomeGuest, isGuest } from '../../../lib/guest.js'
-import { setSupportContext } from '../../../lib/support.js'
-import { useElderlyMode } from '../../../components/ElderlyContext.js'
-import FilingFlow from '../../../components/elderly/FilingFlow.js'
-import { useBusy } from '../../../lib/useBusy.js'
-import Fields from '../../../components/Fields.js'
-import { serviceLine, documentsLine, fee, days } from '../../../lib/serviceRow.js'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
+import { ArrowSquareOut, CaretLeft, Copy, ListChecks, MagnifyingGlass } from '@phosphor-icons/react'
+import { publicApi } from '../../../lib/api.js'
+import { actionHref, curlCommand, lawLinks, serviceFacts } from '../../../lib/blocks.js'
+import { serviceTail } from '../../../lib/serviceRow.js'
+import FactsBlock from '../../../components/answer/blocks/FactsBlock.js'
+import DocsBlock from '../../../components/answer/blocks/DocsBlock.js'
+import StepsBlock from '../../../components/answer/blocks/StepsBlock.js'
+import ApprovedRules from './ApprovedRules.js'
 
-export default function ServicesPage() {
-  const router = useRouter()
-  const elderly = useElderlyMode()
-  const [sent, setSent] = useState(false) // the older-user flow stays on its "sent" screen instead of leaving for /ho-so
-  const [services, setServices] = useState([])
-  const [areas, setAreas] = useState([])
-  const [selected, setSelected] = useState(null)
-  const [values, setValues] = useState({})
-  const typed = useRef(values) // what the form holds now, for code that resumes after a slow request
-  typed.current = values
-  const [wardCode, setWardCode] = useState('')
-  const [story, setStory] = useState('')
-  const [note, setNote] = useState('')
-  const { busy, error, run: track } = useBusy()
-  const [guestOk, setGuestOk] = useState(false) // the BFF can make guests
-  const [asking, setAsking] = useState(null) // the procedure whose row offers guest or sign-in
-  const guest = kc.authenticated && isGuest(kc.tokenParsed?.preferred_username)
+// The published record of one procedure, as the open-data address serves it.
+async function readRecord(code) {
+  const res = await fetch(`/id/service/${encodeURIComponent(code)}`, { headers: { Accept: 'application/ld+json' } })
+  if (!res.ok) throw new Error(res.status === 404 ? 'Không tìm thấy thủ tục này.' : 'Chưa đọc được thủ tục này.')
+  return res.json()
+}
 
-  const wardName = areas.find((a) => a.code === wardCode)?.name ?? ''
-  useEffect(() => { if (wardCode) setSupportContext({ wardCode }) }, [wardCode]) // the support dialog starts from the ward chosen here
-  const run = (label, fn) => {
-    setNote('')
-    return track(label, fn)
-  }
-
-  async function draft(service, text) {
-    const { values: filled } = await api('/requests/draft', { method: 'POST', body: { serviceCode: service.code, conversation: text } })
-    const current = typed.current // the citizen can keep typing while the assistant works
-    const merged = mergeDraft(service.form, current, filled, service.fileFields)
-    setNote(Object.keys(merged).length > Object.keys(current).length ? 'Trợ lý đã điền sẵn một số ô. Hãy kiểm tra lại trước khi gửi.' : 'Trợ lý chưa tìm được thông tin để điền sẵn.')
-    setValues(merged)
-  }
-
-  // The older-user flow can step back to the list; choosing the same procedure again must not wipe what was filled in.
-  const lastOpened = useRef(null)
-  async function open(service, intent = {}) {
-    const resume = elderly && !intent.serviceCode && lastOpened.current === service.code
-    lastOpened.current = service.code
-    const text = intent.conversation ?? ''
-    setSelected(service)
-    if (!resume) {
-      setValues(guest ? guestPrefill(service.form, kc.tokenParsed.preferred_username) : {})
-      setWardCode(intent.wardCode ?? '')
-      setStory(text)
+function OpenData({ code }) {
+  const [copied, setCopied] = useState('')
+  const command = curlCommand(location.origin, code)
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(command)
+      setCopied('Đã sao chép lệnh.')
+    } catch {
+      setCopied('Trình duyệt không cho sao chép; hãy chọn và chép lệnh bằng tay.')
     }
-    if (!areas.length) setAreas(await publicApi('/areas'))
-    // A failed draft is not a failed filing: the citizen can still type the form.
-    if (!resume && text.trim()) await draft(service, text).catch((e) => setNote(`Không điền sẵn được (${e.message}). Bạn có thể tự nhập.`))
   }
+  return (
+    <section className="proc-open" aria-labelledby="h-open">
+      <h3 id="h-open" className="blk-title">Dữ liệu mở</h3>
+      <p className="proc-hint">Máy đọc được bản ghi này ở địa chỉ riêng của thủ tục.</p>
+      <pre className="code" tabIndex={0}><code>{command}</code></pre>
+      <button type="button" className="btn btn-sm" onClick={copy}><Copy aria-hidden="true" />Sao chép lệnh</button>
+      <p className="proc-hint" role="status">{copied}</p>
+    </section>
+  )
+}
 
-  const intentFor = (service) => ({ serviceCode: service.code, wardCode: null, conversation: '' })
-
-  function choose(service) {
-    if (kc.authenticated) return run('Đang mở biểu mẫu…', () => open(service))
-    if (guestOk) return setAsking(service.code)
-    return signIn(service)
-  }
-
-  function signIn(service) {
-    if (service) saveIntent(intentFor(service))
-    return login('/thu-tuc')
-  }
-
-  // The page reloads into the guest session; the intent opens the chosen form after it.
-  const tryAsGuest = (service) => run('Đang tạo phiên khách…', () => becomeGuest(() => { if (service) saveIntent(intentFor(service)) }))
-
-  const submit = (e) => {
-    e?.preventDefault()
-    return run('Đang gửi hồ sơ…', async () => {
-      await api('/requests', { method: 'POST', body: { serviceCode: selected.code, wardCode, values } })
-      clearIntent()
-      lastOpened.current = null // the next filing starts empty
-      if (elderly) setSent(true)
-      else router.push('/ho-so')
-    })
-  }
-
-  useEffect(() => {
-    run('Đang tải…', async () => {
-      // The intent is only meant for the visit that follows a login; a visitor who got here without one starts fresh.
-      const intent = kc.authenticated ? readIntent() : null
-      if (!kc.authenticated) setGuestOk((await publicApi('/guest').catch(() => null))?.available === true)
-      const list = kc.authenticated ? await api('/services') : await publicApi('/services')
-      setServices(list)
-      const wanted = intent && list.find((s) => s.code === intent.serviceCode)
-      clearIntent()
-      if (wanted) await open(wanted, intent)
-    })
-  }, [])
-
-  if (elderly) {
+function Detail({ summary, record, onRetry }) {
+  const { status, ld, message } = record
+  if (status === 'loading') {
     return (
-      <FilingFlow f={{ authenticated: kc.authenticated, services, selected, setSelected, values, setValues, wardCode, setWardCode, areas, story, setStory, note, busy, error,
-        run, choose, signIn, draft, submit, sent, fee, days }} />
+      <div aria-busy="true" aria-label="Đang đọc thủ tục">
+        <div className="skeleton" style={{ '--sk-w': '60%' }} />
+        <div className="skeleton" style={{ '--sk-w': '100%', '--sk-h': '96px' }} />
+        <div className="skeleton" style={{ '--sk-w': '100%', '--sk-h': '160px' }} />
+      </div>
     )
   }
+  if (status === 'error') {
+    return (
+      <div className="notice-card" data-tone="error" role="alert">
+        <p className="notice-title">Chưa đọc được thủ tục</p>
+        <p>{message} Danh sách thủ tục vẫn dùng được.</p>
+        <div className="blk-actions"><button type="button" className="btn btn-primary" onClick={onRetry}>Thử lại</button></div>
+      </div>
+    )
+  }
+  const facts = serviceFacts(ld)
+  const docs = (ld.documentsRequired ?? []).map((d) => ({ name: d.name, required: d.required !== false, ...(d.condition && { condition: d.condition }) }))
+  const laws = lawLinks(ld)
+  const portal = actionHref({ kind: 'portal', href: ld['dcterms:source'] })
+  return (
+    <article className="proc-detail-body">
+      <header className="proc-head">
+        <div>
+          <p className="proc-code">{summary.code}</p>
+          <h2>{summary.name}</h2>
+        </div>
+        <Link className="btn btn-primary" href={actionHref({ kind: 'checklist' }, { serviceCode: summary.code })}><ListChecks aria-hidden="true" />Tính hồ sơ của tôi</Link>
+      </header>
+      {facts.length > 0 && <FactsBlock items={facts} uid="proc" />}
+      {facts.some((f) => f.note) && (
+        <ul className="proc-notes">
+          {facts.filter((f) => f.note).map((f) => <li key={f.key}><b>{f.label}:</b> {f.note}</li>)}
+        </ul>
+      )}
+      <div className="proc-cols">
+        {docs.length > 0 && <DocsBlock items={docs} />}
+        <OpenData code={summary.code} />
+      </div>
+      <ApprovedRules code={summary.code} />
+      {ld['x:steps']?.length > 0 && <StepsBlock items={ld['x:steps']} />}
+      {laws.length > 0 && (
+        <section className="blk" aria-labelledby="h-laws">
+          <h3 id="h-laws" className="blk-title">Căn cứ pháp lý</h3>
+          <ul className="law-links">{laws.map((l) => <li key={l.href}><a className="cite-link" href={l.href}>{l.label}</a></li>)}</ul>
+        </section>
+      )}
+      {portal && <p><a className="btn" href={portal} target="_blank" rel="noopener noreferrer"><ArrowSquareOut aria-hidden="true" />Mở trên Cổng Dịch vụ công</a></p>}
+    </article>
+  )
+}
+
+function Procedures() {
+  const ma = useSearchParams().get('ma')
+  const [list, setList] = useState({ status: 'loading' }) // loading | ready { services } | error { message }
+  const [find, setFind] = useState('')
+  const [record, setRecord] = useState({ status: 'loading' })
+  const [again, setAgain] = useState(0) // bumped by "Thử lại" so the same code is read once more
+
+  const loadList = useCallback(() => {
+    setList({ status: 'loading' })
+    publicApi('/services').then((services) => setList({ status: 'ready', services }), (e) => setList({ status: 'error', message: e.message }))
+  }, [])
+  useEffect(loadList, [loadList])
+
+  const services = list.status === 'ready' ? list.services : []
+  const active = services.find((s) => s.code === ma) ?? (ma ? null : services[0] ?? null)
+
+  useEffect(() => {
+    if (!active) return undefined
+    let current = true
+    setRecord({ status: 'loading' })
+    readRecord(active.code).then((ld) => current && setRecord({ status: 'ready', ld }), (e) => current && setRecord({ status: 'error', message: e.message }))
+    return () => { current = false }
+  }, [active?.code, again])
+
+  const shown = useMemo(() => {
+    const q = find.trim().toLowerCase()
+    return q ? services.filter((s) => s.name.toLowerCase().includes(q) || s.code.includes(q)) : services
+  }, [services, find])
 
   return (
-    <section aria-labelledby="h-services">
-      <h2 id="h-services">Thủ tục</h2>
-      {error && <p className="error" role="alert">{error}</p>}
-      {busy && <p className="status" role="status">{busy}</p>}
+    <section className="proc-page" aria-labelledby="h-proc">
+      <h1 id="h-proc">Thủ tục</h1>
+      <p className="ask-lead">Lệ phí, thời hạn và giấy tờ đọc từ bản ghi đã công bố của từng thủ tục.</p>
 
-      {!selected ? (
-        <>
-          {!services.length && !busy && <p>Chưa có thủ tục nào được công bố.</p>}
-          {services.length > 0 && !kc.authenticated && !guestOk && <p className="lead">Bạn có thể xem thủ tục không cần đăng nhập; nộp hồ sơ cần đăng nhập.</p>}
-          {services.length > 0 && !kc.authenticated && guestOk && (
-            <div className="guest-box">
-              <p>Bạn có thể xem thủ tục không cần đăng nhập. Muốn nộp thử một hồ sơ:</p>
-              <div className="actions">
-                <button type="button" className="primary" disabled={!!busy} onClick={() => tryAsGuest()}>Dùng thử với tư cách khách</button>
-                <button type="button" className="link" onClick={() => signIn()}>Đăng nhập</button>
-              </div>
-              <p className="note">Không nhập thông tin thật; hồ sơ tự xóa sau 24 giờ.</p>
+      {list.status === 'error' && (
+        <div className="notice-card" data-tone="error" role="alert">
+          <p className="notice-title">Chưa đọc được danh sách thủ tục</p>
+          <p>{list.message} Bạn vẫn hỏi đáp được.</p>
+          <div className="blk-actions">
+            <button type="button" className="btn btn-primary" onClick={loadList}>Thử lại</button>
+            <Link className="btn" href="/hoi-dap">Hỏi đáp</Link>
+          </div>
+        </div>
+      )}
+
+      {list.status === 'loading' && (
+        <div className="proc-layout" aria-busy="true" aria-label="Đang đọc danh sách thủ tục">
+          <div className="proc-list">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ '--sk-h': '44px' }} />)}</div>
+          <div className="proc-detail"><div className="skeleton" style={{ '--sk-w': '60%' }} /><div className="skeleton" style={{ '--sk-h': '160px' }} /></div>
+        </div>
+      )}
+
+      {list.status === 'ready' && services.length === 0 && (
+        <div className="ask-empty">
+          <p>Chưa có thủ tục nào được công bố. Bạn vẫn có thể hỏi đáp.</p>
+          <Link className="btn btn-primary" href="/hoi-dap">Hỏi đáp</Link>
+        </div>
+      )}
+
+      {list.status === 'ready' && services.length > 0 && (
+        <div className="proc-layout" data-picked={ma ? '' : undefined}>
+          <nav className="proc-list" aria-label="Danh sách thủ tục">
+            <div className="proc-search">
+              <MagnifyingGlass aria-hidden="true" />
+              <label htmlFor="proc-find" className="visually-hidden">Tìm thủ tục</label>
+              <input id="proc-find" type="search" value={find} placeholder="Tìm thủ tục" autoComplete="off" onChange={(e) => setFind(e.target.value)} />
             </div>
-          )}
-          {services.map((s) => (
-            <article key={s.code} className="row" data-domain={domainOf(s.code, s.name)}>
-              <div>
-                <p className="doc-meta">{serviceLine(s)}</p>
-                <h3>{s.name}</h3>
-                {documentsLine(s) && <p className="ai">{documentsLine(s)}</p>}
-              </div>
-              {asking === s.code ? (
-                <div className="actions">
-                  <button type="button" className="primary" disabled={!!busy} onClick={() => tryAsGuest(s)}>Dùng thử với tư cách khách</button>
-                  <button type="button" className="link" onClick={() => signIn(s)}>Đăng nhập</button>
+            {shown.length === 0 && <p className="proc-hint">Không có thủ tục nào khớp “{find.trim()}”.</p>}
+            <ul>
+              {shown.map((s) => (
+                <li key={s.code}>
+                  <Link href={`/thu-tuc?ma=${encodeURIComponent(s.code)}`} aria-current={active?.code === s.code ? 'page' : undefined}>
+                    <b>{s.name}</b>
+                    <small>{s.code} · {serviceTail(s)}</small>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div className="proc-detail">
+            <Link className="btn btn-ghost proc-back" href="/thu-tuc"><CaretLeft aria-hidden="true" />Tất cả thủ tục</Link>
+            {active
+              ? <Detail summary={active} record={record} onRetry={() => setAgain((n) => n + 1)} />
+              : (
+                <div className="notice-card">
+                  <p className="notice-title">Không tìm thấy thủ tục này</p>
+                  <p>Mã thủ tục trong địa chỉ không có trong danh sách đã công bố.</p>
+                  <div className="blk-actions"><Link className="btn btn-primary" href="/thu-tuc">Xem tất cả thủ tục</Link></div>
                 </div>
-              ) : (
-                <button type="button" className="primary" disabled={!!busy} onClick={() => choose(s)}>{kc.authenticated ? 'Tạo hồ sơ' : 'Đăng nhập để tạo hồ sơ'}</button>
               )}
-            </article>
-          ))}
-        </>
-      ) : (
-        <form className="sheet" data-domain={domainOf(selected.code, selected.name)} onSubmit={submit}>
-          <h3>{selected.name}</h3>
-          {note && <p className="status" role="status">{note}</p>}
-          {guest && <p className="note">Không nhập thông tin thật; hồ sơ tự xóa sau 24 giờ.</p>}
-
-          <div className="assist">
-            <label htmlFor="story">Kể ngắn gọn việc cần làm, trợ lý sẽ điền sẵn giúp bạn</label>
-            <div className="assist-row">
-              <textarea id="story" value={story} rows={2} maxLength={2000} onChange={(e) => setStory(e.target.value)} />
-              <button type="button" disabled={!!busy || !story.trim()} onClick={() => run('Trợ lý đang điền…', () => draft(selected, story))}>Điền sẵn</button>
-            </div>
           </div>
-
-          <div className="grid">
-            <div className="field wide">
-              <label htmlFor="ward">Phường/xã nộp hồ sơ<span className="req" aria-label="bắt buộc">*</span></label>
-              <select id="ward" value={wardCode} required onChange={(e) => setWardCode(e.target.value)}>
-                <option value="" disabled>Chọn phường/xã…</option>
-                {areas.map((a) => <option key={a.code} value={a.code}>{a.name}</option>)}
-              </select>
-              {wardName && <small className="hint">Hồ sơ sẽ gửi đến cán bộ của {wardName}.</small>}
-            </div>
-            <Fields values={values} setValues={setValues} fields={selected.form} fileFields={selected.fileFields} />
-          </div>
-
-          <div className="actions">
-            <button type="button" className="link" onClick={() => setSelected(null)}>Quay lại danh sách</button>
-            <button type="submit" className="primary" disabled={!!busy}>Gửi hồ sơ</button>
-          </div>
-        </form>
+        </div>
       )}
     </section>
+  )
+}
+
+export default function ProceduresPage() {
+  return (
+    <Suspense fallback={null}>
+      <Procedures />
+    </Suspense>
   )
 }

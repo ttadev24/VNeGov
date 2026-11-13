@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # Kết nối AI của đơn vị ngoài qua MCP
 
-VNeGov có một máy chủ MCP chỉ đọc (dịch vụ `mcp`, [ADR 0021](../adr/0021-mcp-cam-rut.md)) để trợ lý AI của một đơn vị bên ngoài (Claude, ChatGPT) tra phường, tìm và xem thủ tục, đọc điều luật, kiểm chứng giấy và hỏi trợ lý của VNeGov, kèm địa chỉ nguồn `/id/…` để trích dẫn. Sáu công cụ: `tra_phuong`, `tim_thu_tuc`, `xem_thu_tuc`, `tra_dieu_luat`, `kiem_chung_giay`, `hoi_tro_ly`. Không có công cụ ghi, không công cụ nào trả hồ sơ hay dữ liệu cá nhân.
+VNeGov có một máy chủ MCP chỉ đọc (dịch vụ `mcp`, [ADR 0021](../adr/0021-mcp-cam-rut.md)) để trợ lý AI của một đơn vị bên ngoài (Claude, ChatGPT) tra phường, tìm và xem thủ tục, đọc điều luật và hỏi trợ lý của VNeGov, kèm địa chỉ nguồn `/id/…` để trích dẫn. Năm công cụ: `tra_phuong`, `tim_thu_tuc`, `xem_thu_tuc`, `tra_dieu_luat`, `hoi_tro_ly`. Không có công cụ ghi, không công cụ nào trả hồ sơ hay dữ liệu cá nhân.
 
 MCP **tắt theo mặc định**: lệnh cài trong README không dựng nó. Mọi lệnh dưới đây chạy từ gốc kho mã, trên máy đã có stack chạy bằng `.env`.
 
@@ -66,7 +66,7 @@ Dịch vụ `mcp` còn đọc `KEYCLOAK_PUBLIC_URL` (issuer công khai của tok
 
 ## 3. Cấp và thu hồi quyền
 
-Đăng nhập bằng tài khoản Sở (`quantri`), mở **Truy cập AI** (`/truy-cap-mcp`, nhóm «Sở và Bộ»). Tài khoản Bộ (`quantri.bo`) chỉ xem danh sách và nhật ký.
+Đăng nhập bằng tài khoản Lãnh đạo Sở (`lanhdao.so`), mở **Truy cập AI** (`/truy-cap-mcp`). Chuyên viên Sở (`chuyenvien.an`, `chuyenvien.binh`) không mở được trang này và API từ chối họ: mọi tuyến `/api/mcp/*` chỉ dành cho vai `lanh-dao-so`.
 
 - **Kết nối**: địa chỉ máy chủ MCP, ID client và các bước cho đơn vị.
 - **Cấp quyền mới**: nhập Họ tên, Email (tối đa 96 ký tự), Đơn vị, bấm **Cấp quyền**. Hệ thống tạo tài khoản `mcp.<email>` trong nhóm `mcp-khach` và hiện mật khẩu tạm **một lần** («Chỉ hiện một lần»). Bấm **Sao chép**, gửi cho người dùng qua kênh riêng, rồi bấm **Đã lưu, ẩn đi**; sau đó không xem lại được. Người dùng phải đổi mật khẩu ở lần đăng nhập đầu. Lần đăng nhập đầu chỉ hỏi đổi mật khẩu tạm: hệ thống đã ghi sẵn họ (từ đầu của Họ tên) và tên, nên Keycloak không hỏi thêm thông tin tài khoản.
@@ -162,8 +162,8 @@ Lưu ý: router bắt-hết cũng đưa `/internal/mcp/*` của ứng dụng ra 
 
 ## 8. Hạn mức và giới hạn đã biết
 
-- Theo tài khoản: 30 lệnh mỗi phút, `hoi_tro_ly` 6 mỗi phút; tổng 50 lệnh mỗi phút tới BFF cho mọi tài khoản cộng lại. Quá hạn thì công cụ trả «Hệ thống đang bận. Thử lại sau N giây (Retry-After: N).». `kiem_chung_giay` còn chịu hạn 30 lượt mỗi phút của `/public/verify/:id` trên BFF: vượt hạn đó thì công cụ cũng trả «Hệ thống đang bận». APISIX thêm 120 lượt mỗi 60 giây và thân tối đa 64 KB. Hạn của APISIX chỉ là lớp chặn sơ bộ: khoá đếm ghép địa chỉ kết nối với tiêu đề `X-Forwarded-For` do bên gọi tự gửi, nên ai đổi tiêu đề đó mỗi lượt là được ô đếm mới (sau Traefik, địa chỉ kết nối là của Traefik). Giới hạn thật là các hạn theo tài khoản ở trên, vì chúng tính theo token đã kiểm. `tools/list` không bị giới hạn theo tài khoản.
-- `hoi_tro_ly` của mọi tài khoản MCP chiếm tối đa một khe LLM và 5 lượt chờ, nên người dân trên web vẫn được phục vụ. Mỗi câu hỏi độc lập (không nhận lịch sử hội thoại). Câu hỏi qua MCP không được lưu và không chuyển tới cán bộ: câu nào trợ lý không trả lời được nhận loại `referred` với câu «Tôi chưa có căn cứ để trả lời câu hỏi này.» (không nói là đã chuyển cho cán bộ, vì không có gì được chuyển).
+- Theo tài khoản: 30 lệnh mỗi phút, `hoi_tro_ly` 6 mỗi phút; tổng 50 lệnh mỗi phút tới BFF cho mọi tài khoản cộng lại. Quá hạn thì công cụ trả «Hệ thống đang bận. Thử lại sau N giây (Retry-After: N).». APISIX thêm 120 lượt mỗi 60 giây và thân tối đa 64 KB. Hạn của APISIX chỉ là lớp chặn sơ bộ: khoá đếm ghép địa chỉ kết nối với tiêu đề `X-Forwarded-For` do bên gọi tự gửi, nên ai đổi tiêu đề đó mỗi lượt là được ô đếm mới (sau Traefik, địa chỉ kết nối là của Traefik). Giới hạn thật là các hạn theo tài khoản ở trên, vì chúng tính theo token đã kiểm. `tools/list` không bị giới hạn theo tài khoản.
+- `hoi_tro_ly` của mọi tài khoản MCP chiếm tối đa một khe LLM và 5 lượt chờ, nên người dân trên web vẫn được phục vụ. Mỗi câu hỏi độc lập (không nhận lịch sử hội thoại). Câu hỏi qua MCP không được lưu và không tạo yêu cầu cho Sở: câu nào trợ lý không trả lời được nhận loại `no-basis` với câu «Tôi chưa có căn cứ để trả lời câu này. Bạn có thể gửi câu hỏi cho cán bộ Sở để được trả lời.» (câu mời dành cho người dùng cuối; công cụ không gửi gì tới Sở). Câu mà trợ lý hỏi lại nhận loại `clarify` kèm các lựa chọn, và câu trả lời có thêm `blocks` dạng văn bản ngắn.
 - Keycloak ngừng thì MCP trả 503 `temporarily_unavailable` cho mọi lệnh (đóng khi lỗi); BFF ngừng thì công cụ trả lỗi và nhật ký có thể thiếu dòng.
 - Thu hồi có hiệu lực sau tối đa `MCP_INTROSPECT_TTL_SECONDS` (5 giây) cộng thời gian Keycloak xử lý; đo được dưới 6 giây.
 - Nhật ký `api.mcp_events` tăng theo thời gian, chưa có dọn nền.
@@ -174,7 +174,7 @@ Lưu ý: router bắt-hết cũng đưa `/internal/mcp/*` của ứng dụng ra 
 ./scripts/e2e-mcp.sh
 ```
 
-Script dựng một stack riêng (không mô hình AI, không giọng nói, cổng 8100, 8180, 9180), không đụng `.env`: cấp quyền trên giao diện, đăng nhập OAuth có trình duyệt (Playwright, Chromium headless shell), gọi công cụ, thu hồi, cấp lại, kiểm vai Bộ và người dân, rút và cắm lại, rồi gỡ stack. In `e2e-mcp: PASS` khi đạt. Cần Docker, Node và npm; lần đầu tải Chromium headless shell.
+Script dựng một stack riêng (không mô hình AI, không giọng nói, cổng 8100, 8180, 9180), không đụng `.env`: cấp quyền trên giao diện, đăng nhập OAuth có trình duyệt (Playwright, Chromium headless shell), gọi công cụ, thu hồi, cấp lại, kiểm Chuyên viên Sở bị chặn ở trang và ở API, rút và cắm lại, rồi gỡ stack. In `e2e-mcp: PASS` khi đạt. Cần Docker, Node và npm; lần đầu tải Chromium headless shell.
 
 ## Chưa kiểm
 

@@ -17,7 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-const INTENT = 'filing-intent'
 const CHAT = 'chat'
 
 function read(key) {
@@ -34,14 +33,11 @@ function write(key, value) {
   } catch { /* private mode or full: the page simply forgets */ }
 }
 
-export const readIntent = () => read(INTENT)
-export const saveIntent = (intent) => write(INTENT, intent)
 function remove(key) {
   try {
     sessionStorage.removeItem(key)
   } catch { /* nothing to clear */ }
 }
-export const clearIntent = () => remove(INTENT)
 /** On logout: the next person at the same browser must not see this conversation. */
 export const clearChat = () => remove(CHAT)
 

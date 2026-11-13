@@ -24,23 +24,25 @@ import { fileStoreReady } from './platform.js'
 export const SERVICES = [
   { id: 'database', name: 'Cơ sở dữ liệu' },
   { id: 'login', name: 'Đăng nhập' },
-  { id: 'signing', name: 'Khoá ký số' },
+  { id: 'secrets', name: 'Kho bí mật' },
   { id: 'workflow', name: 'Luồng xử lý hồ sơ' },
   { id: 'files', name: 'Kho tệp' },
   { id: 'assistant', name: 'Trợ lý AI' },
   { id: 'asr', name: 'Nhận giọng nói' },
   { id: 'tts', name: 'Đọc to' },
+  { id: 'ocr', name: 'Đọc giấy tờ' },
   { id: 'mcp', name: 'Cổng MCP cho AI ngoài' },
 ]
 
 /** compose.mcp.yml turns the MCP plug-in on; anything but the exact string "true" leaves it off. */
 export const mcpOn = (env = process.env) => env.MCP_ENABLED === 'true'
 
-/** The optional services this instance runs without, set by compose.no-llm.yml and compose.no-voice.yml. */
+/** The optional services this instance runs without, set by compose.no-llm.yml, compose.no-voice.yml and compose.no-ocr.yml. */
 export function offFromEnv(env = process.env) {
   const off = new Set()
   if (env.LLM_ENABLED === 'false') off.add('assistant')
   if (env.VOICE_ENABLED === 'false') ['asr', 'tts'].forEach((id) => off.add(id))
+  if (env.OCR_ENABLED === 'false') off.add('ocr')
   if (!mcpOn(env)) off.add('mcp')
   return off
 }
@@ -53,13 +55,14 @@ export function defaultProbes({ gw, bffToken, asr, tts, fetch = globalThis.fetch
   return {
     database: async () => Array.isArray(await gw(await bffToken(), '/data/areas?select=code&limit=1')),
     login: () => answers(`${keycloak}/realms/vnegov/.well-known/openid-configuration`),
-    // 200 only when initialised, unsealed and active: a sealed vault cannot sign.
-    signing: () => answers(`${openbao}/v1/sys/health`),
+    // 200 only when initialised, unsealed and active: a sealed vault cannot serve kv/app.
+    secrets: () => answers(`${openbao}/v1/sys/health`),
     workflow: async () => Boolean(await gw(await bffToken(), '/workflow/management/engine')),
     files: () => fileStoreReady(),
     assistant: () => answers(`${LLM_URL}/models`),
     asr: () => asr.available(),
     tts: () => tts.available(),
+    ocr: () => answers(`${env.OCR_URL ?? 'http://ocr:8000'}/health`),
     mcp: () => answers(`${env.MCP_URL ?? 'http://mcp:3100'}/healthz`),
   }
 }
@@ -71,10 +74,10 @@ const within = (promise, ms) => {
 }
 
 /**
- * The portal's "Hệ thống đang chạy": each service up, down or off, and the enabled federated sources.
+ * The portal's "Hệ thống đang chạy": each service up, down or off.
  * Only names and states leave the server: no address, version or error text.
  */
-export function createStatus({ probes, sources, off = new Set(), timeoutMs = 2000, ttlMs = 30_000, now = Date.now }) {
+export function createStatus({ probes, off = new Set(), timeoutMs = 2000, ttlMs = 30_000, now = Date.now }) {
   let cached = null
   let at = -Infinity
   let running = null
@@ -86,23 +89,9 @@ export function createStatus({ probes, sources, off = new Set(), timeoutMs = 200
     return { id, name, state: ok ? 'up' : 'down' }
   }
 
-  async function federated() {
-    try {
-      return (await sources.list()).filter((s) => s.enabled).map((s) => ({
-        name: s.name,
-        publisherId: s.publisher_id,
-        state: s.last_ok_at && !s.last_error ? 'up' : 'down',
-        lastReadAt: s.last_ok_at ?? null,
-        signed: Boolean(s.catalog_signed),
-      }))
-    } catch {
-      return null
-    }
-  }
-
   async function check() {
-    const [services, peers] = await Promise.all([Promise.all(SERVICES.map(service)), federated()])
-    return { checkedAt: new Date(now()).toISOString(), services, sources: peers }
+    const services = await Promise.all(SERVICES.map(service))
+    return { checkedAt: new Date(now()).toISOString(), services }
   }
 
   return {
