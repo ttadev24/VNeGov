@@ -1,0 +1,371 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { buildApp } from '../index.js'
+import { HttpError } from '../forms.js'
+import { contentHash, approvedHash } from '../knowledge.js'
+
+const NOW = new Date('2026-11-13T05:00:00Z')
+const TODAY = '2026-11-13'
+const TOMORROW = '2026-11-14'
+const ARTICLE = 'luat-ho-tich-2014/dieu-16'
+const ARTICLE_TEXT = 'Điều 16. Thời hạn đăng ký khai sinh là 60 ngày. Người đi đăng ký khai sinh phải nộp tờ khai.'
+const LAWS = [
+  { slug: 'luat-cu', number: '1/2000/QH10', title: 'Luật cũ', effective_from: '2000-01-01', effective_to: '2020-12-31' },
+  { slug: 'luat-ho-tich-2014', number: '60/2014/QH13', title: 'Luật Hộ tịch', effective_from: '2016-01-01', effective_to: null },
+]
+const CHUNKS = [
+  { source_kind: 'article', source_id: ARTICLE, text: ARTICLE_TEXT },
+  { source_kind: 'article', source_id: `${ARTICLE}#p1`, text: 'Phần hai của điều 16.' },
+]
+
+const staff = (username, role) => ({ username, name: username, roles: [role], token: 'user' })
+const CV = staff('chuyenvien.an', 'chuyen-vien-so')
+const LD = staff('lanhdao.so', 'lanh-dao-so')
+
+const SERVICE = {
+  identifier: 'dv.1', name: 'Đăng ký khai sinh', documentsRequired: [{ key: 'to-khai', name: 'Tờ khai', required: true }],
+  legislation: [ARTICLE], 'x:fields': [], 'x:steps': [{ title: 'Nộp hồ sơ' }], 'x:jurisdiction': 'bat-ky',
+  processingTime: 'P3D', offers: { price: 0, description: 'Miễn lệ phí' },
+}
+const RULES = (quote) => ({
+  service: 'dv.1',
+  facts: [{ id: 'cu-tru', question: 'Nơi cư trú?', options: [{ value: 'trong', label: 'Trong tỉnh' }, { value: 'ngoai', label: 'Ngoài tỉnh' }] }],
+  rules: [{ id: 'r1', when: { any: [{ fact: 'cu-tru', in: ['ngoai'] }] }, then: [{ op: 'note', text: 'Mang theo giấy xác nhận cư trú' }], basis: { article: ARTICLE, quote } }],
+})
+const KT_BODY = { title: 'Thời hạn khai sinh', text: 'Đăng ký khai sinh trong 60 ngày.', citations: [{ id: `article:${ARTICLE}` }] }
+
+// A small stateful stand-in for the platform: drafts, the open Flowable tasks, knowledge items and what the approval function would write.
+async function start(t, { user = CV, items = [], services = ['dv.1'], drafts = [], racingDrafter } = {}) {
+  const state = { user, drafts: structuredClone(drafts), items: structuredClone(items), services: [...services], tasks: {}, calls: [], completed: [], rpc: [], ledger: [], rules: [], versions: [], publishes: [], syncs: 0, files: [] }
+  const taskIds = new Map()
+  const app = await buildApp({
+    logger: false,
+    now: () => NOW,
+    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
+    bffToken: async () => 's',
+    embed: async (texts) => texts.map(() => [1, 0]),
+    sync: async () => { state.syncs += 1 },
+    putFile: async (name) => { state.files.push(name) },
+    gw: async (_token, path, { method = 'GET', body } = {}) => {
+      state.calls.push({ method, path, body })
+      const draft = (id) => state.drafts.find((d) => d.id === id)
+      if (path === '/data/drafts' && method === 'POST') {
+        const row = { id: randomUUID(), effective_from: null, approved_by: null, return_reason: null, process_instance_id: null, created_at: NOW.toISOString(), updated_at: NOW.toISOString(), ...structuredClone(body) }
+        state.drafts.push(row)
+        return [structuredClone(row)]
+      }
+      if (path.startsWith('/data/drafts?id=eq.') && method === 'GET') return structuredClone(state.drafts.filter((d) => d.id === /id=eq\.([^&]+)/.exec(path)[1]))
+      if (path.startsWith('/data/drafts?id=eq.') && method === 'PATCH') {
+        const found = draft(/id=eq\.([^&]+)/.exec(path)[1])
+        const status = /status=eq\.([^&]+)/.exec(path)?.[1]
+        if (!found || (status && found.status !== status)) return []
+        Object.assign(found, body)
+        return [structuredClone(found)]
+      }
+      if (path.startsWith('/data/drafts?select=')) {
+        const status = /status=eq\.([^&]+)/.exec(path)?.[1]
+        return structuredClone(state.drafts.filter((d) => !status || d.status === status))
+      }
+      if (path.startsWith('/data/questions')) return []
+      if (path === '/data/services?select=code') return state.services.map((code) => ({ code }))
+      if (path.startsWith('/data/services?code=eq.')) {
+        const code = /code=eq\.([^&]+)/.exec(path)[1]
+        return state.services.includes(code) ? [{ code, jsonld: structuredClone(SERVICE) }] : []
+      }
+      if (path === '/data/services' && method === 'POST') { state.publishes.push(body[0]); if (!state.services.includes(body[0].code)) state.services.push(body[0].code); return null }
+      if (path === '/data/law_articles?select=id') return [{ id: ARTICLE }]
+      if (path.startsWith('/data/law_articles?id=in.')) return decodeURIComponent(/id=in\.([^&]+)/.exec(path)[1]).slice(1, -1).split(',').filter((id) => id === ARTICLE).map((id) => ({ id, text: ARTICLE_TEXT }))
+      if (path.startsWith('/data/laws')) return LAWS
+      if (path.startsWith('/data/knowledge_items')) {
+        const id = /[?&]id=eq\.([^&]+)/.exec(path)?.[1]
+        return structuredClone(state.items.filter((i) => !id || i.id === id))
+      }
+      if (path.startsWith('/data/chunks?')) {
+        const wanted = decodeURIComponent(/source_id=like\.([^&]+)/.exec(path)[1]).slice(0, -1)
+        return CHUNKS.filter((c) => c.source_id.startsWith(wanted))
+      }
+      if (path === '/data/rpc/approve_draft') {
+        state.rpc.push(body.p)
+        const d = draft(body.p.draft_id)
+        if ((racingDrafter ?? d.drafted_by) === body.p.approved_by) throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /data/rpc/approve_draft -> 400 {"code":"P0403"}' })
+        let ref = d.ref
+        if (d.kind === 'quy-tac') state.rules.push({ service_code: d.ref, body: d.body })
+        if (d.kind === 'tri-thuc') {
+          ref = 'KT-0008'
+          state.items.find((i) => i.id === d.ref).replaced_by = ref
+          state.items.push({ id: ref, title: d.body.title, answer: d.body.text, citations: body.p.citations, service_code: null, drafted_by: d.drafted_by, approved_by: body.p.approved_by, approved_at: NOW.toISOString(), replaced_by: null })
+        }
+        const seq = state.ledger.push({ kind: d.kind, ref, content_hash: body.p.content_hash, drafted_by: d.drafted_by, approved_by: body.p.approved_by })
+        const effective_from = d.kind === 'thu-tuc' ? d.effective_from ?? body.p.today : null
+        if (d.kind === 'thu-tuc') state.versions.push({ code: d.ref, effective_from, jsonld: d.body, approved_seq: seq })
+        Object.assign(d, { status: 'da-duyet', approved_by: body.p.approved_by })
+        return { ref, seq, effective_from }
+      }
+      if (path === '/workflow/runtime/process-instances') {
+        const id = `pi-${Object.keys(state.tasks).length + 1}`
+        state.tasks[id] = 'duyet'
+        return { id }
+      }
+      if (path === '/workflow/query/tasks') {
+        const key = state.tasks[body.processInstanceId]
+        if (key !== body.taskDefinitionKey) return { data: [] }
+        const id = `task-${body.processInstanceId}-${key}`
+        taskIds.set(id, body.processInstanceId)
+        return { data: [{ id }] }
+      }
+      if (path.startsWith('/workflow/runtime/tasks/')) {
+        const id = decodeURIComponent(path.split('/').pop())
+        const pi = taskIds.get(id)
+        const decision = body.variables.find((v) => v.name === 'decision')?.value
+        state.completed.push({ id, decision })
+        state.tasks[pi] = state.tasks[pi] === 'sua' ? 'duyet' : decision === 'return' ? 'sua' : null
+        return null
+      }
+      throw new Error(`Unexpected gateway request: ${method} ${path}`)
+    },
+  })
+  t.after(() => app.close())
+  const call = (method, url, payload) => app.inject({ method, url, headers: { authorization: 'Bearer x' }, ...(payload === undefined ? {} : { payload }) })
+  return { state, call }
+}
+
+const writes = (calls) => calls.filter((c) => c.method !== 'GET')
+
+async function draftSubmitted(call, state, payload) {
+  const made = await call('POST', '/api/drafts', payload)
+  assert.equal(made.statusCode, 200, made.body)
+  const id = made.json().id
+  const sent = await call('POST', `/api/drafts/${id}/submit`)
+  assert.equal(sent.statusCode, 200, sent.body)
+  state.user = LD
+  return id
+}
+
+test('approving a rule draft writes service_rules and one ledger row', async (t) => {
+  const { state, call } = await start(t)
+  const body = RULES('Thời hạn đăng ký khai sinh là 60 ngày')
+  const id = await draftSubmitted(call, state, { kind: 'quy-tac', ref: 'dv.1', body })
+  assert.equal(state.drafts[0].status, 'cho-duyet')
+  assert.equal(state.drafts[0].process_instance_id, 'pi-1')
+
+  const res = await call('POST', `/api/drafts/${id}/approve`)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().status, 'da-duyet')
+  assert.equal(state.rpc.length, 1)
+  assert.equal(state.rpc[0].approved_by, 'lanhdao.so')
+  assert.equal(state.rpc[0].content_hash, contentHash(body))
+  assert.deepEqual(state.rules, [{ service_code: 'dv.1', body }])
+  assert.deepEqual(state.ledger.map((e) => [e.kind, e.ref, e.drafted_by, e.approved_by]), [['quy-tac', 'dv.1', 'chuyenvien.an', 'lanhdao.so']])
+  assert.deepEqual(state.completed, [{ id: 'task-pi-1-duyet', decision: 'approve' }])
+  // The rule table and the ledger are written by the database function, never by a direct BFF write.
+  assert.deepEqual(writes(state.calls).map((c) => `${c.method} ${c.path.split('?')[0]}`).filter((p) => /service_rules|approval_events/.test(p)), [])
+})
+
+test('procedure draft effective tomorrow is versioned but not published', async (t) => {
+  const { state, call } = await start(t)
+  const id = await draftSubmitted(call, state, { kind: 'thu-tuc', ref: 'dv.1', body: SERVICE, effectiveFrom: TOMORROW })
+  const res = await call('POST', `/api/drafts/${id}/approve`)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), { status: 'da-duyet', ref: 'dv.1', effectiveFrom: TOMORROW, published: false })
+  assert.equal(state.rpc[0].today, TODAY)
+  assert.deepEqual(state.versions.map((v) => [v.code, v.effective_from]), [['dv.1', TOMORROW]])
+  assert.deepEqual(state.publishes, [])
+  assert.equal(state.ledger.length, 1)
+})
+
+test('a procedure draft with no day is versioned for today and published', async (t) => {
+  const { state, call } = await start(t)
+  const id = await draftSubmitted(call, state, { kind: 'thu-tuc', ref: 'dv.1', body: SERVICE })
+  const res = await call('POST', `/api/drafts/${id}/approve`)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(state.versions.map((v) => [v.code, v.effective_from]), [['dv.1', TODAY]])
+  assert.equal(state.publishes.length, 1)
+  assert.equal(state.publishes[0].updated_by, 'lanhdao.so')
+  assert.equal(res.json().published, true)
+})
+
+// The same font the toKhai tests need; without it the form cannot be rendered.
+test('publishing an approved procedure rebuilds its blank form', { skip: !existsSync(process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf') }, async (t) => {
+  const { state, call } = await start(t)
+  const id = await draftSubmitted(call, state, { kind: 'thu-tuc', ref: 'dv.1', body: SERVICE })
+  assert.equal((await call('POST', `/api/drafts/${id}/approve`)).statusCode, 200)
+  assert.deepEqual(state.files, ['mau/dv.1.pdf'])
+})
+
+test('a procedure code the province does not have yet goes live before its version row', async (t) => {
+  const { state, call } = await start(t, { services: [] })
+  const id = await draftSubmitted(call, state, { kind: 'thu-tuc', ref: 'dv.1', body: SERVICE, effectiveFrom: TOMORROW })
+  const res = await call('POST', `/api/drafts/${id}/approve`)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(state.publishes.length, 1)
+  assert.equal(state.versions.length, 1)
+  const order = state.calls.map((c) => c.path).filter((p) => p === '/data/services' || p === '/data/rpc/approve_draft')
+  assert.deepEqual(order, ['/data/services', '/data/rpc/approve_draft'])
+})
+
+test('revising an item replaces the old one', async (t) => {
+  const item = { id: 'KT-0007', title: 'Thời hạn khai sinh', answer: 'Trong 60 ngày.', citations: [{ kind: 'law', id: ARTICLE }], service_code: null, drafted_by: 'a', approved_by: 'b', approved_at: '2026-10-01T00:00:00Z', replaced_by: null }
+  const { state, call } = await start(t, { items: [item] })
+  const revised = await call('POST', '/api/knowledge/KT-0007/revise')
+  assert.equal(revised.statusCode, 200, revised.body)
+  const { id, body } = revised.json()
+  assert.equal(body.text, 'Trong 60 ngày.')
+  assert.deepEqual(body.citations.map((c) => c.id), [`article:${ARTICLE}`])
+
+  const saved = await call('PUT', `/api/drafts/${id}`, { body: KT_BODY })
+  assert.equal(saved.statusCode, 200, saved.body)
+  // The page sent only an id: the label and uri are rebuilt on the server.
+  assert.match(saved.json().body.citations[0].label, /Luật Hộ tịch 2014, Điều 16/)
+  assert.equal((await call('POST', `/api/drafts/${id}/submit`)).statusCode, 200)
+  state.user = LD
+  const res = await call('POST', `/api/drafts/${id}/approve`)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().ref, 'KT-0008')
+  assert.deepEqual(state.rpc[0].citations, [{ kind: 'law', id: ARTICLE }])
+  assert.equal(state.rpc[0].content_hash, approvedHash({ title: KT_BODY.title, answer: KT_BODY.text, citations: [{ kind: 'law', id: ARTICLE }], service_code: null }))
+  assert.equal(state.ledger[0].ref, 'KT-0008')
+  assert.equal(state.syncs, 1)
+
+  const replaced = (await call('GET', '/api/knowledge?status=da-thay')).json()
+  assert.deepEqual(replaced.map((i) => [i.id, i.replacedBy]), [['KT-0007', 'KT-0008']])
+  assert.deepEqual((await call('GET', '/api/knowledge?status=dang-dung')).json().map((i) => i.id), ['KT-0008'])
+  // The replaced item cannot be revised again.
+  state.user = CV
+  assert.equal((await call('POST', '/api/knowledge/KT-0007/revise')).statusCode, 409)
+})
+
+test('submitting a rule set with a paraphrased quote is 422', async (t) => {
+  const { state, call } = await start(t)
+  const made = await call('POST', '/api/drafts', { kind: 'quy-tac', ref: 'dv.1', body: RULES('Người dân phải đăng ký khai sinh trong vòng hai tháng') })
+  const { id } = made.json()
+  const res = await call('POST', `/api/drafts/${id}/submit`)
+  assert.equal(res.statusCode, 422)
+  assert.match(res.json().errors.join(' '), /không khớp nguyên văn/)
+  assert.equal(state.drafts[0].status, 'nhap')
+  assert.deepEqual(state.tasks, {})
+})
+
+test('submitting a knowledge revision whose figure is not in its sources is 422', async (t) => {
+  const item = { id: 'KT-0007', title: 'Hỏi', answer: 'Đáp', citations: [{ kind: 'law', id: ARTICLE }], service_code: null, drafted_by: 'a', approved_by: 'b', approved_at: '2026-10-01T00:00:00Z', replaced_by: null }
+  const { state, call } = await start(t, { items: [item] })
+  const made = await call('POST', '/api/drafts', { kind: 'tri-thuc', ref: 'KT-0007', body: { ...KT_BODY, text: 'Đăng ký khai sinh trong 90 ngày.' } })
+  assert.equal(made.statusCode, 200, made.body)
+  const res = await call('POST', `/api/drafts/${made.json().id}/submit`)
+  assert.equal(res.statusCode, 422)
+  assert.match(res.json().errors[0], /số liệu/)
+  assert.equal(state.drafts[0].status, 'nhap')
+})
+
+test('an unknown citation id in a knowledge draft is 400', async (t) => {
+  const item = { id: 'KT-0007', title: 'Hỏi', answer: 'Đáp', citations: [], service_code: null, drafted_by: 'a', approved_by: 'b', approved_at: '2026-10-01T00:00:00Z', replaced_by: null }
+  const { call } = await start(t, { items: [item] })
+  const res = await call('POST', '/api/drafts', { kind: 'tri-thuc', ref: 'KT-0007', body: { ...KT_BODY, citations: [{ id: 'article:khong-co/dieu-1' }] } })
+  assert.equal(res.statusCode, 400)
+})
+
+test('the drafter cannot approve (409)', async (t) => {
+  const mine = { id: randomUUID(), kind: 'quy-tac', ref: 'dv.1', body: RULES('Thời hạn đăng ký khai sinh là 60 ngày'), effective_from: null, status: 'cho-duyet', drafted_by: 'lanhdao.so', approved_by: null, return_reason: null, process_instance_id: 'pi-9' }
+  const { state, call } = await start(t, { user: LD, drafts: [mine] })
+  const res = await call('POST', `/api/drafts/${mine.id}/approve`)
+  assert.equal(res.statusCode, 409)
+  assert.equal(res.json().message, 'Người duyệt phải khác người soạn')
+  assert.deepEqual(writes(state.calls), [])
+  assert.deepEqual(state.rpc, [])
+})
+
+test('a database refusal of the same person is also 409', async (t) => {
+  // The drafter changed between the BFF read and the call; the database check is the second layer.
+  const row = { id: randomUUID(), kind: 'quy-tac', ref: 'dv.1', body: RULES('Thời hạn đăng ký khai sinh là 60 ngày'), effective_from: null, status: 'cho-duyet', drafted_by: 'khac', approved_by: null, return_reason: null, process_instance_id: 'pi-9' }
+  const { state, call } = await start(t, { user: LD, drafts: [row], racingDrafter: 'lanhdao.so' })
+  const res = await call('POST', `/api/drafts/${row.id}/approve`)
+  assert.equal(res.statusCode, 409)
+  assert.equal(res.json().message, 'Người duyệt phải khác người soạn')
+  assert.equal(state.completed.length, 0)
+})
+
+test('a return sends the draft back to its drafter, and the resubmission goes to the same process', async (t) => {
+  const { state, call } = await start(t)
+  const id = await draftSubmitted(call, state, { kind: 'quy-tac', ref: 'dv.1', body: RULES('Thời hạn đăng ký khai sinh là 60 ngày') })
+  assert.equal((await call('POST', `/api/drafts/${id}/return`, { reason: 'ok' })).statusCode, 400)
+  const back = await call('POST', `/api/drafts/${id}/return`, { reason: 'Thiếu căn cứ cho trường hợp ngoài tỉnh' })
+  assert.deepEqual(back.json(), { status: 'tra-ve' })
+  assert.equal(state.drafts[0].return_reason, 'Thiếu căn cứ cho trường hợp ngoài tỉnh')
+  assert.deepEqual(state.completed.at(-1), { id: 'task-pi-1-duyet', decision: 'return' })
+
+  state.user = CV
+  const edited = await call('PUT', `/api/drafts/${id}`, { body: RULES('Người đi đăng ký khai sinh phải nộp tờ khai') })
+  assert.equal(edited.statusCode, 200, edited.body)
+  const again = await call('POST', `/api/drafts/${id}/submit`)
+  assert.deepEqual(again.json(), { status: 'cho-duyet' })
+  assert.equal(state.drafts[0].process_instance_id, 'pi-1')
+  assert.deepEqual(state.completed.at(-1), { id: 'task-pi-1-sua', decision: undefined })
+  assert.equal(Object.keys(state.tasks).length, 1)
+})
+
+test('a draft that is waiting or approved cannot be edited', async (t) => {
+  const { state, call } = await start(t)
+  const id = await draftSubmitted(call, state, { kind: 'quy-tac', ref: 'dv.1', body: RULES('Thời hạn đăng ký khai sinh là 60 ngày') })
+  state.user = CV
+  assert.equal((await call('PUT', `/api/drafts/${id}`, { body: RULES('Thời hạn đăng ký khai sinh là 60 ngày') })).statusCode, 409)
+})
+
+test('the approvals list carries drafts waiting for the leader', async (t) => {
+  const { state, call } = await start(t)
+  await draftSubmitted(call, state, { kind: 'quy-tac', ref: 'dv.1', body: RULES('Thời hạn đăng ký khai sinh là 60 ngày') })
+  const res = await call('GET', '/api/approvals')
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.json().drafts.map((d) => [d.kind, d.ref, d.status, d.draftedBy]), [['quy-tac', 'dv.1', 'cho-duyet', 'chuyenvien.an']])
+  assert.equal(res.json().drafts[0].process_instance_id, undefined)
+})
+
+test('roles guard the draft routes', async (t) => {
+  const { state, call } = await start(t)
+  state.user = LD
+  assert.equal((await call('POST', '/api/drafts', { kind: 'quy-tac', ref: 'dv.1', body: { rules: [] } })).statusCode, 403)
+  state.user = CV
+  const id = (await call('POST', '/api/drafts', { kind: 'quy-tac', ref: 'dv.1', body: { rules: [] } })).json().id
+  assert.equal((await call('POST', `/api/drafts/${id}/approve`)).statusCode, 403)
+  assert.equal((await call('POST', `/api/drafts/${id}/return`, { reason: 'Không đủ căn cứ' })).statusCode, 403)
+  assert.equal((await call('GET', '/api/drafts?status=nhap')).statusCode, 200)
+  assert.equal((await call('GET', '/api/drafts?status=la')).statusCode, 400)
+  assert.equal((await call('POST', '/api/drafts', { kind: 'khac', ref: 'dv.1', body: {} })).statusCode, 400)
+  assert.equal((await call('POST', '/api/drafts', { kind: 'thu-tuc', ref: 'dv.1', body: SERVICE, effectiveFrom: '2026-02-30' })).statusCode, 400)
+})
+
+test('the knowledge list flags items citing a law that has ended, and shows one JSON-LD document', async (t) => {
+  const items = [
+    { id: 'KT-0001', title: 'Cũ', answer: 'Theo luật cũ.', citations: [{ kind: 'law', id: 'luat-cu/dieu-1' }], service_code: null, drafted_by: 'a', approved_by: 'b', approved_at: '2026-10-01T00:00:00Z', replaced_by: null },
+    { id: 'KT-0002', title: 'Mới', answer: 'Theo luật mới.', citations: [{ kind: 'law', id: ARTICLE }], service_code: null, drafted_by: 'a', approved_by: 'b', approved_at: '2026-10-02T00:00:00Z', replaced_by: null },
+  ]
+  const { call } = await start(t, { items })
+  const flagged = (await call('GET', '/api/knowledge?status=gan-co')).json()
+  assert.deepEqual(flagged.map((i) => [i.id, i.flag.lawSlug]), [['KT-0001', 'luat-cu']])
+  assert.deepEqual((await call('GET', '/api/knowledge?status=dang-dung')).json().map((i) => i.id), ['KT-0002'])
+  assert.equal((await call('GET', '/api/knowledge?status=la')).statusCode, 400)
+  const one = (await call('GET', '/api/knowledge/KT-0002')).json()
+  assert.equal(one.jsonld['@type'], 'Question')
+  assert.equal(one.status, 'dang-dung')
+  assert.equal((await call('GET', '/api/knowledge/KT-0099')).statusCode, 404)
+  assert.equal((await call('GET', '/api/knowledge/xyz')).statusCode, 404)
+})

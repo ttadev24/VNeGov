@@ -350,9 +350,11 @@ const draftCitationIds = (list) => {
   return [...new Set(list.map((c) => c.id))]
 }
 
-/** Saves the officer's draft with its checks, and makes the officer its drafter: the one who must not approve it. */
-export async function saveDraft({ gw, token, row, body, username, now = new Date() }) {
-  if (row.status !== 'dang-soan') throw new HttpError(409, 'Câu hỏi chưa ở bước soạn')
+/**
+ * Validates a draft body from the page and builds the draft with its checks. Citation uri and label are made here from the
+ * id, never taken from the page; an id with no stored source is refused. Shared by question answers and knowledge revisions.
+ */
+export async function buildDraft({ gw, token, body, now = new Date() }) {
   const title = typeof body?.title === 'string' ? body.title.trim() : ''
   const text = typeof body?.text === 'string' ? body.text.trim() : ''
   if (!title || title.length > MAX_TITLE) throw new HttpError(400, `Tiêu đề cần từ 1 đến ${MAX_TITLE} ký tự`)
@@ -365,12 +367,18 @@ export async function saveDraft({ gw, token, row, body, username, now = new Date
     if (!found) throw new HttpError(400, 'Không tìm thấy thủ tục này')
   }
   const { laws } = await loadLawMaps(gw, token)
-  // uri and label are made here from the id, never taken from the page; an id with no stored source is refused.
   const found = new Map(await Promise.all(ids.map(async (id) => [id, await storedChunks(gw, token)(id)])))
   if ([...found.values()].some((chunks) => !chunks.length)) throw new HttpError(400, 'Có căn cứ không tồn tại trong kho')
   const citations = ids.map((id) => ({ id, ...citation(found.get(id)[0], { laws }) }))
   const checks = await checkDraft({ text, citations }, { laws, today: todayVN(now), chunksFor: async (id) => found.get(id) })
   const draft = { title, text, citations, ...(serviceCode ? { serviceCode } : {}) }
+  return { draft, checks }
+}
+
+/** Saves the officer's draft with its checks, and makes the officer its drafter: the one who must not approve it. */
+export async function saveDraft({ gw, token, row, body, username, now = new Date() }) {
+  if (row.status !== 'dang-soan') throw new HttpError(409, 'Câu hỏi chưa ở bước soạn')
+  const { draft, checks } = await buildDraft({ gw, token, body, now })
   await claim(gw, token, row, 'dang-soan', { draft, checks, drafted_by: username })
   return { draft, checks }
 }

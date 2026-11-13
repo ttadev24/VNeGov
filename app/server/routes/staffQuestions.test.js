@@ -73,6 +73,7 @@ async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loa
       if (path.startsWith('/data/knowledge_items?id=eq.')) return items.filter((i) => i.id === path.split('id=eq.')[1].split('&')[0])
       if (path.startsWith('/data/knowledge_items')) return items
       if (path.startsWith('/data/laws')) return LAWS
+      if (path.startsWith('/data/drafts')) return []
       if (path.startsWith('/data/services?code=eq.')) return []
       if (path.startsWith('/data/chunks?')) {
         const wanted = decodeURIComponent(/source_id=like\.([^&]+)/.exec(path)[1]).slice(0, -1)

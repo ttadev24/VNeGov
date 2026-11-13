@@ -24,6 +24,7 @@ import { embed as embedTexts, sourceIdOf } from '../rag.js'
 import { lawInForce, todayVN } from '../lawTime.js'
 import { citedLawSlugs } from '../knowledge.js'
 import { cvOnly, ldOnly, staffAny } from '../roles.js'
+import { listDrafts } from '../drafts.js'
 import {
   submitQuestion, publicView, citizenReply, createSimilar, loadLawMaps, draftWithAi, saveDraft, approveQuestion,
   staffRow, loadQuestion, claim, moveAndComplete, OPEN, STAFF_COLUMNS, NOT_CHECKED,
@@ -230,7 +231,7 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
     const svc = await bffToken()
     const at = now()
     const rows = await gw(svc, `/data/questions?status=eq.cho-duyet&select=${STAFF_COLUMNS},drafted_by,draft,checks&order=due_at.asc,created_at.asc`)
-    // Drafts of other kinds (rules, procedures) are added to this list by their own tasks.
-    return { answers: rows.map((r) => ({ ...staffRow(r, at), draftedBy: r.drafted_by ?? null, draft: r.draft, checks: r.checks })), drafts: [] }
+    const drafts = await listDrafts({ gw, token: svc, status: 'cho-duyet' })
+    return { answers: rows.map((r) => ({ ...staffRow(r, at), draftedBy: r.drafted_by ?? null, draft: r.draft, checks: r.checks })), drafts }
   })
 }

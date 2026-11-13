@@ -1,0 +1,285 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { HttpError, isCalendarDate } from './forms.js'
+import { startProcess, findTask, completeTask } from './workflow.js'
+import { validateRuleSet } from './rules.js'
+import { validateService, publish, CODE } from './designer.js'
+import { buildDraft, approvedContent } from './questions.js'
+import { contentHash } from './knowledge.js'
+import { todayVN } from './lawTime.js'
+import { storeBlank } from './toKhai.js'
+
+const enc = encodeURIComponent
+export const PROCESS_KEY = 'duyet-ban-thao'
+export const KINDS = ['quy-tac', 'thu-tuc', 'tri-thuc']
+export const STATUSES = ['nhap', 'cho-duyet', 'tra-ve', 'da-duyet']
+const COLUMNS = 'id,kind,ref,body,effective_from,status,drafted_by,approved_by,return_reason,process_instance_id,created_at,updated_at'
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const ITEM_ID = /^KT-\d{4,6}$/
+const ARTICLE_ID = /^[\w./-]+$/
+const SAME_PERSON = 'Người duyệt phải khác người soạn'
+const NOT_FOUND = 'Không tìm thấy bản thảo'
+const CHECK_TEXT = {
+  citations: 'Căn cứ chưa đủ hoặc có căn cứ không có trong kho',
+  numbers: 'Có số liệu không nằm trong căn cứ đã trích',
+  inForce: 'Có căn cứ trích luật đã hết hiệu lực',
+}
+
+/** What the page sees of a draft row; the workflow instance id stays on the server. */
+export const draftView = (row) => ({
+  id: row.id,
+  kind: row.kind,
+  ref: row.ref,
+  body: row.body,
+  effectiveFrom: row.effective_from ?? null,
+  status: row.status,
+  draftedBy: row.drafted_by,
+  approvedBy: row.approved_by ?? null,
+  returnReason: row.return_reason ?? null,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+})
+
+export async function loadDraft(gw, token, id) {
+  if (!UUID.test(id)) throw new HttpError(404, NOT_FOUND)
+  const [row] = await gw(token, `/data/drafts?id=eq.${enc(id)}&select=${COLUMNS}`)
+  if (!row) throw new HttpError(404, NOT_FOUND)
+  return row
+}
+
+export async function listDrafts({ gw, token, status }) {
+  const filter = status ? `&status=eq.${enc(status)}` : ''
+  const rows = await gw(token, `/data/drafts?select=${COLUMNS}${filter}&order=updated_at.desc`)
+  return rows.map(draftView)
+}
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+
+const unprocessable = (errors) => Object.assign(new HttpError(422, 'Bản thảo chưa qua được phép kiểm'), { errors })
+
+// The status in the filter makes two requests that arrive together change the row once; the second finds nothing and is refused.
+async function claimDraft(gw, token, row, from, patch) {
+  const changed = await gw(token, `/data/drafts?id=eq.${enc(row.id)}&status=eq.${enc(from)}`, { method: 'PATCH', prefer: 'return=representation', body: { ...patch, updated_at: new Date().toISOString() } })
+  if (!changed.length) throw new HttpError(409, 'Bản thảo đã được xử lý ở bước khác, hãy tải lại')
+  return changed[0]
+}
+
+// Same order as the question flow: the row moves first, the task is completed second, and a failed completion puts the row back.
+async function moveAndCompleteDraft({ gw, token, row, from, patch, taskKey, variables, log }) {
+  const before = { ...Object.fromEntries(Object.keys(patch).map((k) => [k, row[k] ?? null])), status: from }
+  await claimDraft(gw, token, row, from, patch)
+  const find = () => findTask({ gw, token, processInstanceId: row.process_instance_id, taskKey })
+  let task = null
+  try {
+    task = await find()
+    if (!task) throw new HttpError(409, 'Quy trình của bản thảo chưa ở bước này')
+    await completeTask({ gw, token, id: task.id, variables })
+  } catch (err) {
+    // A completion that went through but whose answer was lost leaves no task: the move stays, the process has moved too.
+    if (task && await find().then((t) => !t, () => false)) return
+    await gw(token, `/data/drafts?id=eq.${enc(row.id)}`, { method: 'PATCH', body: before })
+      .catch((e) => log?.error({ err: e, detail: e.detail }, 'could not put the draft back'))
+    throw err
+  }
+}
+
+function checkShape(kind, body) {
+  if (!isObject(body)) throw new HttpError(400, 'Nội dung bản thảo không hợp lệ')
+  if (kind === 'quy-tac' && !Array.isArray(body.rules)) throw new HttpError(400, 'Bộ quy tắc cần có danh sách rules')
+  if (kind === 'thu-tuc' && typeof body.identifier !== 'string') throw new HttpError(400, 'Thủ tục cần có mã identifier')
+}
+
+function checkRef(kind, ref) {
+  if (kind === 'tri-thuc' ? !ITEM_ID.test(ref ?? '') : !CODE.test(ref ?? '')) throw new HttpError(400, kind === 'tri-thuc' ? 'Mã mục tri thức không hợp lệ' : 'Mã thủ tục không hợp lệ')
+}
+
+async function revisableItem(gw, token, id) {
+  const [item] = await gw(token, `/data/knowledge_items?id=eq.${enc(id)}&select=id,title,answer,citations,service_code,replaced_by`)
+  if (!item) throw new HttpError(404, 'Không tìm thấy mục tri thức')
+  if (item.replaced_by) throw new HttpError(409, `Mục tri thức này đã được thay bằng ${item.replaced_by}`)
+  return item
+}
+
+const insertDraft = async (gw, token, fields) => {
+  const [row] = await gw(token, '/data/drafts', { method: 'POST', prefer: 'return=representation', body: { status: 'nhap', ...fields } })
+  return draftView(row)
+}
+
+export async function createDraft({ gw, token, kind, ref, body, effectiveFrom, user, now = new Date() }) {
+  if (!KINDS.includes(kind)) throw new HttpError(400, 'Loại bản thảo không hợp lệ')
+  checkRef(kind, ref)
+  checkShape(kind, body)
+  if (effectiveFrom != null && !isCalendarDate(effectiveFrom)) throw new HttpError(400, 'Ngày hiệu lực không hợp lệ')
+  let stored = body
+  if (kind === 'tri-thuc') {
+    await revisableItem(gw, token, ref)
+    stored = (await buildDraft({ gw, token, body, now })).draft
+  }
+  return insertDraft(gw, token, { kind, ref, body: stored, effective_from: kind === 'thu-tuc' ? effectiveFrom ?? null : null, drafted_by: user.username })
+}
+
+/** A new tri-thuc draft that starts from the item as it is stored; the officer edits it, the checks run at submit. */
+export async function reviseItem({ gw, token, id, user }) {
+  const item = await revisableItem(gw, token, id)
+  const citations = (item.citations ?? []).map((c) => ({ id: c.kind === 'law' ? `article:${c.id}` : `service:${c.id}`, uri: '', label: c.id }))
+  const body = { title: item.title, text: item.answer, citations, ...(item.service_code ? { serviceCode: item.service_code } : {}) }
+  return insertDraft(gw, token, { kind: 'tri-thuc', ref: item.id, body, drafted_by: user.username })
+}
+
+/** Saves the body and makes the saver the drafter: the one who must not approve it. */
+export async function updateDraft({ gw, token, row, body, effectiveFrom, user, now = new Date() }) {
+  if (!['nhap', 'tra-ve'].includes(row.status)) throw new HttpError(409, 'Bản thảo đang chờ duyệt hoặc đã duyệt, không sửa được')
+  checkShape(row.kind, body)
+  if (effectiveFrom != null && !isCalendarDate(effectiveFrom)) throw new HttpError(400, 'Ngày hiệu lực không hợp lệ')
+  const stored = row.kind === 'tri-thuc' ? (await buildDraft({ gw, token, body, now })).draft : body
+  const patch = { body: stored, drafted_by: user.username }
+  if (row.kind === 'thu-tuc') patch.effective_from = effectiveFrom ?? null
+  const saved = await claimDraft(gw, token, row, row.status, patch)
+  return draftView(saved)
+}
+
+const safeIds = (ids) => [...new Set(ids.filter((id) => typeof id === 'string' && ARTICLE_ID.test(id)))]
+
+async function ruleErrors({ gw, token, row }) {
+  const rules = row.body
+  const errors = []
+  const [service] = await gw(token, `/data/services?code=eq.${enc(row.ref)}&select=jsonld`)
+  if (!service) return [`Không tìm thấy thủ tục ${row.ref}`]
+  if (rules.service !== undefined && rules.service !== row.ref) errors.push(`Bộ quy tắc ghi thủ tục ${rules.service}, không khớp ${row.ref}`)
+  const ids = safeIds((rules.rules ?? []).map((r) => r?.basis?.article))
+  const found = ids.length ? await gw(token, `/data/law_articles?id=in.${enc(`(${ids.join(',')})`)}&select=id,text`) : []
+  const articles = Object.fromEntries(found.map((a) => [a.id, a]))
+  try {
+    errors.push(...validateRuleSet(rules, { service: service.jsonld, articles }))
+  } catch (err) {
+    // A rule missing a part the checker reads (a fact without options, an add-doc without doc) is a malformed set, not a server fault.
+    if (!(err instanceof TypeError)) throw err
+    errors.push('Bộ quy tắc sai cấu trúc, hãy kiểm tra từng quy tắc')
+  }
+  return errors
+}
+
+async function serviceErrors({ gw, token, row }) {
+  const [codes, articles] = await Promise.all([gw(token, '/data/services?select=code'), gw(token, '/data/law_articles?select=id')])
+  const errors = validateService(row.body, codes.map((r) => r.code).filter((c) => c !== row.ref), articles.map((a) => a.id))
+  if (row.body.identifier !== row.ref) errors.push(`Mã thủ tục trong nội dung (${row.body.identifier}) không khớp ${row.ref}`)
+  return errors
+}
+
+async function knowledgeErrors({ gw, token, row, now }) {
+  const item = await revisableItem(gw, token, row.ref).catch((err) => { if (err instanceof HttpError) return err; throw err })
+  if (item instanceof HttpError) return [item.message]
+  let built
+  try {
+    built = await buildDraft({ gw, token, body: row.body, now })
+  } catch (err) {
+    if (err instanceof HttpError && err.status === 400) return [err.message]
+    throw err
+  }
+  return Object.entries(built.checks).filter(([, ok]) => !ok).map(([name]) => CHECK_TEXT[name] ?? name)
+}
+
+/** The checks that gate a submission and an approval, one list of Vietnamese messages; empty when the draft may go on. */
+export const draftErrors = ({ gw, token, row, now }) => ({ 'quy-tac': ruleErrors, 'thu-tuc': serviceErrors, 'tri-thuc': knowledgeErrors })[row.kind]({ gw, token, row, now })
+
+export async function submitDraft({ gw, token, row, user, now = new Date(), log }) {
+  if (!['nhap', 'tra-ve'].includes(row.status)) throw new HttpError(409, 'Bản thảo chưa ở bước soạn')
+  const errors = await draftErrors({ gw, token, row, now })
+  if (errors.length) throw unprocessable(errors)
+  if (row.status === 'tra-ve' && row.process_instance_id) {
+    await moveAndCompleteDraft({ gw, token, row, from: 'tra-ve', patch: { status: 'cho-duyet' }, taskKey: 'sua', variables: {}, log })
+    return { status: 'cho-duyet' }
+  }
+  await claimDraft(gw, token, row, row.status, { status: 'cho-duyet' })
+  try {
+    const { id } = await startProcess({ gw, token, key: PROCESS_KEY, businessKey: row.id, variables: { kind: row.kind, ref: row.ref, draftedBy: user.username } })
+    await gw(token, `/data/drafts?id=eq.${enc(row.id)}`, { method: 'PATCH', body: { process_instance_id: id } })
+  } catch (err) {
+    await gw(token, `/data/drafts?id=eq.${enc(row.id)}`, { method: 'PATCH', body: { status: row.status } })
+      .catch((e) => log?.error({ err: e, detail: e.detail }, 'could not put the draft back'))
+    throw err
+  }
+  return { status: 'cho-duyet' }
+}
+
+export async function returnDraft({ gw, token, row, reason, log }) {
+  const why = typeof reason === 'string' ? reason.trim() : ''
+  if (why.length < 5 || why.length > 500) throw new HttpError(400, 'Lý do trả lại cần từ 5 đến 500 ký tự')
+  if (row.status !== 'cho-duyet') throw new HttpError(409, 'Bản thảo chưa chờ duyệt')
+  await moveAndCompleteDraft({ gw, token, row, from: 'cho-duyet', patch: { status: 'tra-ve', return_reason: why }, taskKey: 'duyet', variables: { decision: 'return' }, log })
+  return { status: 'tra-ve' }
+}
+
+// What the ledger stores: the hash of the content that goes live, not of the draft envelope.
+const ledgerHash = (row) => (row.kind === 'tri-thuc' ? approvedContent(row.body).content_hash : contentHash(row.body))
+
+/**
+ * Approves a draft: four eyes (409) before any write, the checks again (422), then one database call that applies the
+ * change and writes the ledger row, then what only the BFF can do (publish a procedure, rebuild retrieval chunks), and last
+ * the Flowable task. A second call on an approved draft only finishes a task a first call left open.
+ */
+export async function approveDraft({ gw, token, row, user, now = new Date(), sync, putFile, log }) {
+  if (row.drafted_by === user.username) throw new HttpError(409, SAME_PERSON)
+  const finishTask = async () => {
+    const task = row.process_instance_id ? await findTask({ gw, token, processInstanceId: row.process_instance_id, taskKey: 'duyet' }) : null
+    if (task) await completeTask({ gw, token, id: task.id, variables: { decision: 'approve' } })
+  }
+  if (row.status === 'da-duyet') {
+    await finishTask()
+    return { status: 'da-duyet' }
+  }
+  if (row.status !== 'cho-duyet') throw new HttpError(409, 'Bản thảo chưa chờ duyệt')
+  const errors = await draftErrors({ gw, token, row, now })
+  if (errors.length) throw unprocessable(errors)
+
+  const today = todayVN(now)
+  const effectiveFrom = row.kind === 'thu-tuc' ? row.effective_from ?? today : null
+  const afterPublish = putFile && ((published) => storeBlank({ service: published, putFile })
+    .catch((err) => log?.warn({ err, code: published.identifier }, 'blank form not stored')))
+  const goLive = () => publish(token, row.body, user.username, { gw, sync, afterPublish })
+  // A procedure code the province has never had cannot own a version row (it references api.services), so it goes live first, whatever its day.
+  const isNew = row.kind === 'thu-tuc' && !(await gw(token, `/data/services?code=eq.${enc(row.ref)}&select=code`)).length
+  if (isNew) await goLive()
+
+  let result
+  try {
+    result = await gw(token, '/data/rpc/approve_draft', { method: 'POST', body: { p: {
+      draft_id: row.id, approved_by: user.username, today, content_hash: ledgerHash(row),
+      ...(row.kind === 'tri-thuc' ? { citations: approvedContent(row.body).citations } : {}),
+    } } })
+  } catch (err) {
+    if (/P0403/.test(err.detail ?? '')) throw new HttpError(409, SAME_PERSON)
+    if (/P0409/.test(err.detail ?? '')) throw new HttpError(409, 'Bản thảo hoặc mục tri thức đã thay đổi, hãy tải lại')
+    throw err
+  }
+
+  let published = null
+  if (row.kind === 'thu-tuc') {
+    published = isNew
+    if (!isNew && effectiveFrom <= today) {
+      // The approval is already recorded; the hourly promotion of due versions publishes it if this fails.
+      published = await goLive().then(() => true, (err) => { log?.error({ err, detail: err.detail, code: row.ref }, 'approved procedure not published, the next promotion retries'); return false })
+    }
+  }
+  // The new item reaches retrieval a moment later; the approval does not wait for the embedding model.
+  if (row.kind === 'tri-thuc') (async () => sync({ gw, svc: token }))().catch((err) => log?.error({ err }, 'chunk sync after a knowledge revision failed'))
+  await finishTask()
+  return { status: 'da-duyet', ref: result.ref, ...(row.kind === 'thu-tuc' ? { effectiveFrom, published } : {}) }
+}
