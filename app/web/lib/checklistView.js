@@ -17,6 +17,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { durationText } from './helpers.js'
+
 /** "anh-2" -> "Đọc từ ảnh 2"; "tai-xuong" -> "Tải từ phiếu này". */
 export function sourceText(source) {
   const photo = /^anh-(\d+)$/.exec(source ?? '')
@@ -39,4 +41,19 @@ export const citeHref = (slug) => `/id/law/${slug}`
 export function progressText({ requiredDone, requiredTotal }) {
   if (!requiredTotal) return 'Không có giấy bắt buộc'
   return requiredDone >= requiredTotal ? `Đủ ${requiredTotal} giấy bắt buộc` : `Đã có ${requiredDone} trên ${requiredTotal} giấy bắt buộc`
+}
+
+const SHORT_DEADLINE = 40
+
+/**
+ * The deadline of a sheet as a short figure and the legal note under it. `time` is the checklist's { iso, text }; text is the
+ * procedure's x:processingTimeNote, often several sentences, so only a short one is the figure itself. An ISO duration the
+ * page cannot read is never shown raw.
+ */
+export function deadlineText(time) {
+  const text = (time?.text ?? '').trim()
+  if (text && text.length <= SHORT_DEADLINE) return { figure: text, note: '' }
+  const read = durationText(time?.iso)
+  const figure = read && read !== time?.iso ? read : ''
+  return { figure: figure || (text ? '' : 'Chưa rõ'), note: text }
 }

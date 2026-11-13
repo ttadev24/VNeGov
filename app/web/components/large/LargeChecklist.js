@@ -21,12 +21,12 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ArrowSquareOut, Camera, DownloadSimple } from '@phosphor-icons/react'
-import { durationText } from '../../lib/helpers.js'
 import { fee } from '../../lib/serviceRow.js'
 import { readMode, shouldAutoRead } from '../../lib/autoRead.js'
 import { useSpeech } from '../../lib/useSpeech.js'
 import ReadAloud from '../ReadAloud.js'
 import { STATUS, itemDetail } from '../checklist/ChecklistItems.js'
+import { deadlineText } from '../../lib/checklistView.js'
 import Step from './Step.js'
 
 const enc = encodeURIComponent
@@ -70,6 +70,7 @@ export default function LargeChecklist({ view, name, code, serviceCode, speech, 
   }
 
   const { fee: cost, time, place } = view
+  const deadline = deadlineText(time)
   return (
     <Step title={name || 'Hồ sơ cần chuẩn bị'} notice={notice} {...nav}>
       {readable
@@ -77,7 +78,7 @@ export default function LargeChecklist({ view, name, code, serviceCode, speech, 
         : <p className="step-lead">{view.summary}</p>}
       <dl className="step-facts">
         <div><dt>Lệ phí</dt><dd>{fee({ price: cost?.amount ?? null })}</dd></div>
-        <div><dt>Thời hạn</dt><dd>{time?.text || durationText(time?.iso) || 'Chưa rõ'}</dd></div>
+        <div><dt>Thời hạn</dt>{deadline.figure && <dd>{deadline.figure}</dd>}{deadline.note && <dd className="step-note">{deadline.note}</dd>}</div>
         <div><dt>Nơi nộp</dt><dd>{place || 'Chưa rõ'}</dd></div>
         <div><dt>Mã phiếu</dt><dd className="mono">{code}</dd></div>
       </dl>
