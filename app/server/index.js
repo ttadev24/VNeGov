@@ -95,7 +95,7 @@ export async function buildApp(deps = {}) {
     if (req.routeOptions.url?.startsWith('/api/') || req.url.startsWith('/api/')) req.user = await verifyUser(req.headers.authorization)
   })
 
-  app.get('/api/me', async (req) => ({ username: req.user.username, roles: req.user.roles, wardCode: req.user.wardCode }))
+  app.get('/api/me', async (req) => ({ username: req.user.username, name: req.user.name, roles: req.user.roles }))
 
   const sync = deps.sync ?? syncChunks
   const snapshots = deps.snapshots ?? readSnapshots(SNAPSHOT_DIR, app.log)

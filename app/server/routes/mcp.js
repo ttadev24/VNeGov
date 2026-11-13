@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { HttpError } from '../forms.js'
-import { designerAny, designerOnly } from '../designer.js'
+import { ldOnly } from '../roles.js'
 import { mcpOn } from '../status.js'
 
 const CLIENT = 'vnegov-mcp'
@@ -75,14 +75,14 @@ export default async function mcpRoutes(app, { mcpEvents, verifyClient, answerQu
   }
   const validId = (id) => { if (!ID.test(id)) throw new HttpError(404, 'Không tìm thấy tài khoản MCP') }
 
-  app.get('/api/mcp/status', designerAny, async (_req, reply) => {
+  app.get('/api/mcp/status', { preHandler: ldOnly }, async (_req, reply) => {
     reply.header('Cache-Control', 'no-store')
     const enabled = mcpEnabled()
     const state = enabled ? (await status.readOne('mcp')).state : 'off'
     return { enabled, running: state === 'up' ? true : state === 'down' ? false : null, publicUrl: process.env.MCP_PUBLIC_URL || null, clientId: CONNECTOR_CLIENT }
   })
 
-  app.get('/api/mcp/access', designerAny, async (req, reply) => {
+  app.get('/api/mcp/access', { preHandler: ldOnly }, async (req, reply) => {
     reply.header('Cache-Control', 'no-store')
     if (!mcpEnabled()) return { items: [] }
     const counted = async () => {
@@ -104,7 +104,7 @@ export default async function mcpRoutes(app, { mcpEvents, verifyClient, answerQu
     }
   })
 
-  app.post('/api/mcp/access', { ...designerOnly, bodyLimit: 2048 }, async (req, reply) => {
+  app.post('/api/mcp/access', { preHandler: ldOnly, bodyLimit: 2048 }, async (req, reply) => {
     reply.header('Cache-Control', 'no-store')
     needEnabled()
     const made = await admin().create(req.body)
@@ -114,7 +114,7 @@ export default async function mcpRoutes(app, { mcpEvents, verifyClient, answerQu
   })
 
   for (const action of ['grant', 'revoke']) {
-    app.post(`/api/mcp/access/:id/${action}`, designerOnly, async (req, reply) => {
+    app.post(`/api/mcp/access/:id/${action}`, { preHandler: ldOnly }, async (req, reply) => {
       reply.header('Cache-Control', 'no-store')
       needEnabled()
       validId(req.params.id)
@@ -124,7 +124,7 @@ export default async function mcpRoutes(app, { mcpEvents, verifyClient, answerQu
     })
   }
 
-  app.get('/api/mcp/events', designerAny, async (req, reply) => {
+  app.get('/api/mcp/events', { preHandler: ldOnly }, async (req, reply) => {
     reply.header('Cache-Control', 'no-store')
     return { items: await mcpEvents.recent(req.query?.limit) }
   })

@@ -19,24 +19,20 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BO_ROLE, BO_WORKSHOP_BANNER, SO_ROLE, workshopAccess } from './roles.js'
+import { CV_ROLE, LD_ROLE, workshopAccess } from './roles.js'
 
-// Same cases as app/server/routes/roles.test.js: change both together.
-const ACCESS_CASES = [[['designer'], 'so'], [['designer-bo'], 'bo'], [['designer', 'designer-bo'], 'so'], [['citizen'], null], [[], null]]
+// Same cases as app/server/roles.test.js: change both together.
+const ACCESS_CASES = [[['chuyen-vien-so'], 'cv'], [['lanh-dao-so'], 'ld'], [['chuyen-vien-so', 'lanh-dao-so'], 'cv'], [['default-roles-vnegov'], null], [[], null]]
 
 test('workshopAccess gives the same answer as the server guards for every role set', () => {
   for (const [roles, access] of ACCESS_CASES) assert.equal(workshopAccess(roles), access, JSON.stringify(roles))
 })
 
 test('workshopAccess is null when the roles are missing or not a list', () => {
-  for (const roles of [undefined, null, 'designer', 'designer-bo', { designer: true }]) assert.equal(workshopAccess(roles), null, String(roles))
+  for (const roles of [undefined, null, 'chuyen-vien-so', 'lanh-dao-so', { 'chuyen-vien-so': true }]) assert.equal(workshopAccess(roles), null, String(roles))
 })
 
 test('the role names are the ones the server uses', () => {
-  assert.equal(SO_ROLE, 'designer')
-  assert.equal(BO_ROLE, 'designer-bo')
-})
-
-test('the banner says what the Bộ role can and cannot do', () => {
-  assert.equal(BO_WORKSHOP_BANNER, 'Bạn xem Xưởng với vai Bộ: chỉ xem, không lưu hay xuất bản.')
+  assert.equal(CV_ROLE, 'chuyen-vien-so')
+  assert.equal(LD_ROLE, 'lanh-dao-so')
 })

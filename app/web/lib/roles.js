@@ -17,14 +17,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-// Same as app/server/designer.js SO_ROLE/BO_ROLE: change both together.
-export const SO_ROLE = 'designer'
-export const BO_ROLE = 'designer-bo'
-export const BO_WORKSHOP_BANNER = 'Bạn xem Xưởng với vai Bộ: chỉ xem, không lưu hay xuất bản.'
+// Same as app/server/roles.js CV/LD: change both together.
+export const CV_ROLE = 'chuyen-vien-so'
+export const LD_ROLE = 'lanh-dao-so'
 
-// 'so' wins when both roles are held, as in the server guards; the server stays the authority, this only decides which buttons are drawn.
+// 'cv' wins when both roles are held, as in the server guards; the server stays the authority, this only decides which buttons are drawn.
 export function workshopAccess(roles) {
   if (!Array.isArray(roles)) return null
-  if (roles.includes(SO_ROLE)) return 'so'
-  return roles.includes(BO_ROLE) ? 'bo' : null
+  if (roles.includes(CV_ROLE)) return 'cv'
+  return roles.includes(LD_ROLE) ? 'ld' : null
 }

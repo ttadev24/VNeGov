@@ -106,7 +106,7 @@ function fakeGateway(tables, { failPost = false } = {}) {
   return gw
 }
 
-// The bearer token is the username; "dan" is a citizen, everyone else a designer.
+// The bearer token is the username; "dan" has no department role, everyone else is a chuyên viên.
 async function setup(t, { chat = fakeChat().chat, config = {}, failPost = false, logger = false } = {}) {
   const tables = { service_readings: [] }
   const app = await buildApp({
@@ -114,7 +114,7 @@ async function setup(t, { chat = fakeChat().chat, config = {}, failPost = false,
     verifyUser: async (header) => {
       if (!header) throw new HttpError(401, 'Chưa đăng nhập')
       const username = header.replace('Bearer ', '')
-      return { username, roles: username === 'dan' ? ['citizen'] : ['designer'], token: 'user' }
+      return { username, roles: username === 'dan' ? [] : ['chuyen-vien-so'], token: 'user' }
     },
     bffToken: async () => 'service',
     gw: fakeGateway(tables, { failPost }),

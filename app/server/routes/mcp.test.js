@@ -22,7 +22,6 @@ import assert from 'node:assert/strict'
 import { buildApp } from '../index.js'
 import { HttpError } from '../forms.js'
 import { NO_BASIS } from '../assistant.js'
-import { BO_READ_ONLY } from '../designer.js'
 
 const GOOD = { name: 'Nguyễn An', email: 'an@x.vn', unit: 'Sở A' }
 const ITEM = { id: 'u1', username: 'mcp.an@x.vn', name: 'Nguyễn An', email: 'an@x.vn', unit: 'Sở A', enabled: true, granted: true }
@@ -49,7 +48,7 @@ function fakeEvents(over = {}) {
   }
 }
 
-async function start(t, { roles = ['designer'], admin = fakeAdmin(), events = fakeEvents(), enabled = true, answerOpts = {}, status, azp = 'vnegov-mcp', gate } = {}) {
+async function start(t, { roles = ['lanh-dao-so'], admin = fakeAdmin(), events = fakeEvents(), enabled = true, answerOpts = {}, status, azp = 'vnegov-mcp', gate } = {}) {
   const asked = []
   const app = await buildApp({
     logger: false,
@@ -144,21 +143,21 @@ test('grant and revoke return the updated item and log one event of their kind w
   assert.equal((await api('POST', '/api/mcp/access/..%2Fusers/grant')).statusCode, 404)
 })
 
-test('the Bộ and a citizen cannot write; the Bộ can read, a citizen cannot', async (t) => {
-  const writes = [['POST', '/api/mcp/access', GOOD], ['POST', '/api/mcp/access/u1/grant'], ['POST', '/api/mcp/access/u1/revoke']]
+test('only lanh-dao-so reaches the MCP routes; chuyen-vien-so and a token without roles get 403', async (t) => {
+  const all = [['POST', '/api/mcp/access', GOOD], ['POST', '/api/mcp/access/u1/grant'], ['POST', '/api/mcp/access/u1/revoke']]
   const reads = ['/api/mcp/status', '/api/mcp/access', '/api/mcp/events']
-  const bo = await start(t, { roles: ['designer-bo'] })
-  for (const [m, u, p] of writes) {
-    const res = await bo.api(m, u, p ?? {})
-    assert.equal(res.statusCode, 403, u)
-    assert.equal(res.json().message, BO_READ_ONLY)
+  const refused = []
+  for (const roles of [['chuyen-vien-so'], []]) {
+    const denied = await start(t, { roles })
+    refused.push(denied)
+    for (const [m, u, p] of all) {
+      const res = await denied.api(m, u, p ?? {})
+      assert.equal(res.statusCode, 403, u)
+      assert.equal(res.json().message, 'Tài khoản không có quyền này')
+    }
+    for (const u of reads) assert.equal((await denied.api('GET', u)).statusCode, 403, u)
   }
-  for (const u of reads) assert.equal((await bo.api('GET', u)).statusCode, 200, u)
-  const citizen = await start(t, { roles: ['citizen'] })
-  for (const [m, u, p] of writes) assert.equal((await citizen.api(m, u, p ?? {})).statusCode, 403, u)
-  for (const u of reads) assert.equal((await citizen.api('GET', u)).statusCode, 403, u)
-  assert.deepEqual(bo.admin.calls, [])
-  assert.deepEqual(citizen.admin.calls, [])
+  for (const denied of refused) assert.deepEqual(denied.admin.calls, [])
 })
 
 test('writes answer 409 when MCP is not enabled, and the list is empty instead of 404', async (t) => {

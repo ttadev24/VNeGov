@@ -219,7 +219,7 @@ test('non-designer gets 403 on publish', async (t) => {
 })
 
 test('a new draft is stored as nhap; an invalid publish answers 400 with errors', async (t) => {
-  const { call, services } = await app(t, ['designer'])
+  const { call, services } = await app(t, ['chuyen-vien-so'])
   assert.equal((await call('PUT', '/api/designer/services/9.000001', service({ identifier: 'khac' }))).statusCode, 400)
   const saved = await call('PUT', '/api/designer/services/9.000001', service({ legislation: [] }))
   assert.equal(saved.statusCode, 200, saved.body)
@@ -232,7 +232,7 @@ test('a new draft is stored as nhap; an invalid publish answers 400 with errors'
 
 test('saving a draft keeps the published version live', async (t) => {
   const live = service()
-  const { call, services } = await app(t, ['designer'], [{ code: '9.000001', name: live.name, jsonld: live, status: 'xuat-ban', draft: null }])
+  const { call, services } = await app(t, ['chuyen-vien-so'], [{ code: '9.000001', name: live.name, jsonld: live, status: 'xuat-ban', draft: null }])
   const edit = service({ name: 'Tên mới đang soạn' })
   assert.equal((await call('PUT', '/api/designer/services/9.000001', edit)).statusCode, 200)
   const row = services.get('9.000001')
@@ -247,7 +247,7 @@ test('saving a draft keeps the published version live', async (t) => {
 
 test('publish promotes the draft', async (t) => {
   const live = service()
-  const { call, services } = await app(t, ['designer'], [{ code: '9.000001', name: live.name, jsonld: live, status: 'xuat-ban', draft: null }])
+  const { call, services } = await app(t, ['chuyen-vien-so'], [{ code: '9.000001', name: live.name, jsonld: live, status: 'xuat-ban', draft: null }])
   const edit = service({ name: 'Tên mới đã xuất bản' })
   await call('PUT', '/api/designer/services/9.000001', edit)
   const res = await call('POST', '/api/designer/services/9.000001/publish')
@@ -259,7 +259,7 @@ test('publish promotes the draft', async (t) => {
 })
 
 test('the legislation picker searches articles in force by law number, article and title', async (t) => {
-  const { call } = await app(t, ['designer'])
+  const { call } = await app(t, ['chuyen-vien-so'])
   const found = (q) => call('GET', `/api/designer/articles?q=${encodeURIComponent(q)}`).then((r) => r.json().map((a) => a.id))
   assert.deepEqual(await found('khai sinh'), ['luat-ho-tich-2014/dieu-16'])
   assert.deepEqual(await found('60/2014 điều 16'), ['luat-ho-tich-2014/dieu-16'])
@@ -276,7 +276,7 @@ const withFutureLaw = { laws: [...LAW_ROWS, FUTURE_LAW], articles: [...ARTICLE_R
 
 test('the legislation picker leaves out articles of a law not yet in force, and offers them from the effective day', async (t) => {
   let day = '2027-02-28T10:00:00+07:00'
-  const { call } = await app(t, ['designer'], [], { ...withFutureLaw, now: () => new Date(day) })
+  const { call } = await app(t, ['chuyen-vien-so'], [], { ...withFutureLaw, now: () => new Date(day) })
   const ids = async () => (await call('GET', '/api/designer/articles?q=phạm vi')).json().map((a) => a.id)
   assert.deepEqual(await ids(), [])
   day = '2027-03-01T00:00:00+07:00'
@@ -286,7 +286,7 @@ test('the legislation picker leaves out articles of a law not yet in force, and 
 test('lookup reports a citation of a law not yet in force as pending, and ok from the effective day', async (t) => {
   let day = '2027-02-28T10:00:00+07:00'
   const row = { code: '9.000009', name: 'Thủ tục thử', jsonld: service({ identifier: '9.000009', legislation: ['luat-moi/dieu-1'] }), status: 'nhap', draft: null }
-  const { call } = await app(t, ['designer'], [row], { ...withFutureLaw, now: () => new Date(day) })
+  const { call } = await app(t, ['chuyen-vien-so'], [row], { ...withFutureLaw, now: () => new Date(day) })
   const citation = async () => (await lookupOf(call, '9.000009')).json().citations[0]
   assert.deepEqual(await citation(), { id: 'luat-moi/dieu-1', status: 'pending', label: '03/2026/QH16 – Điều 1. Phạm vi điều chỉnh', replacedBy: null, effectiveFrom: '2027-03-01' })
   day = '2027-03-01T00:00:00+07:00'
@@ -298,7 +298,7 @@ const ENDED_ARTICLE = { id: 'luat-cu/dieu-1', law_slug: 'luat-cu', number: 1, ti
 
 test('the legislation picker stops offering the articles of a law after its last day', async (t) => {
   let day = '2027-02-28T23:00:00+07:00'
-  const { call } = await app(t, ['designer'], [], { laws: [...LAW_ROWS, ENDED_LAW], articles: [...ARTICLE_ROWS, ENDED_ARTICLE], now: () => new Date(day) })
+  const { call } = await app(t, ['chuyen-vien-so'], [], { laws: [...LAW_ROWS, ENDED_LAW], articles: [...ARTICLE_ROWS, ENDED_ARTICLE], now: () => new Date(day) })
   const ids = async () => (await call('GET', '/api/designer/articles?q=phạm vi cũ')).json().map((a) => a.id)
   assert.deepEqual(await ids(), ['luat-cu/dieu-1'])
   day = '2027-03-01T00:00:00+07:00'
@@ -308,7 +308,7 @@ test('the legislation picker stops offering the articles of a law after its last
 test('lookup reports a citation of a law that has ended as expired with its last day, and ok on that day', async (t) => {
   let day = '2027-03-01T10:00:00+07:00'
   const row = { code: '9.000009', name: 'Thủ tục thử', jsonld: service({ identifier: '9.000009', legislation: ['luat-cu/dieu-1'] }), status: 'nhap', draft: null }
-  const { call } = await app(t, ['designer'], [row], { laws: [...LAW_ROWS, ENDED_LAW], articles: [...ARTICLE_ROWS, ENDED_ARTICLE], now: () => new Date(day) })
+  const { call } = await app(t, ['chuyen-vien-so'], [row], { laws: [...LAW_ROWS, ENDED_LAW], articles: [...ARTICLE_ROWS, ENDED_ARTICLE], now: () => new Date(day) })
   const citation = async () => (await lookupOf(call, '9.000009')).json().citations[0]
   assert.deepEqual(await citation(), { id: 'luat-cu/dieu-1', status: 'expired', label: '60/2014/QH13 – Điều 1. Phạm vi cũ', replacedBy: null, effectiveTo: '2027-02-28' })
   day = '2027-02-28T10:00:00+07:00'
@@ -316,7 +316,7 @@ test('lookup reports a citation of a law that has ended as expired with its last
 })
 
 test('the legislation picker follows the asked day instead of today', async (t) => {
-  const { call } = await app(t, ['designer'], [], { laws: [...LAW_ROWS, ENDED_LAW, FUTURE_LAW], articles: [...ARTICLE_ROWS, ENDED_ARTICLE, FUTURE_ARTICLE], now: () => new Date('2027-02-20T10:00:00+07:00') })
+  const { call } = await app(t, ['chuyen-vien-so'], [], { laws: [...LAW_ROWS, ENDED_LAW, FUTURE_LAW], articles: [...ARTICLE_ROWS, ENDED_ARTICLE, FUTURE_ARTICLE], now: () => new Date('2027-02-20T10:00:00+07:00') })
   const ids = async (query) => (await call('GET', `/api/designer/articles?q=phạm vi${query}`)).json().map((a) => a.id)
   assert.deepEqual(await ids(''), ['luat-cu/dieu-1'])
   assert.deepEqual(await ids('&asOf=2027-02-28'), ['luat-cu/dieu-1'])
@@ -327,7 +327,7 @@ test('the legislation picker follows the asked day instead of today', async (t) 
 
 test('lookup reads the citations as of the asked day, and refuses a bad day', async (t) => {
   const row = { code: '9.000009', name: 'Thủ tục thử', jsonld: service({ identifier: '9.000009', legislation: ['luat-cu/dieu-1', 'luat-moi/dieu-1'] }), status: 'nhap', draft: null }
-  const { call } = await app(t, ['designer'], [row], { laws: [...LAW_ROWS, ENDED_LAW, FUTURE_LAW], articles: [...ARTICLE_ROWS, ENDED_ARTICLE, FUTURE_ARTICLE], now: () => new Date('2027-02-20T10:00:00+07:00') })
+  const { call } = await app(t, ['chuyen-vien-so'], [row], { laws: [...LAW_ROWS, ENDED_LAW, FUTURE_LAW], articles: [...ARTICLE_ROWS, ENDED_ARTICLE, FUTURE_ARTICLE], now: () => new Date('2027-02-20T10:00:00+07:00') })
   const statuses = async (query) => (await call('GET', `/api/designer/lookup/9.000009${query}`)).json().citations.map((c) => c.status)
   assert.deepEqual(await statuses(''), ['ok', 'pending'])
   assert.deepEqual(await statuses('?asOf=2027-03-01'), ['expired', 'ok'])
@@ -350,7 +350,7 @@ const SNAPSHOT_9_000002 = { ...SNAPSHOT_SERVICE, source: 'snapshot', locked: fal
 const lookupOf = (call, code) => call('GET', `/api/designer/lookup/${encodeURIComponent(code)}`)
 
 test('lookup falls back to the bundled snapshot, unreviewed and unlocked, without the snapshot flags in the service', async (t) => {
-  const { call } = await app(t, ['designer'], [], { snapshots: new Map([['9.000002', SNAPSHOT_9_000002]]) })
+  const { call } = await app(t, ['chuyen-vien-so'], [], { snapshots: new Map([['9.000002', SNAPSHOT_9_000002]]) })
   const res = await lookupOf(call, '9.000002')
   assert.equal(res.statusCode, 200, res.body)
   const body = res.json()
@@ -361,7 +361,7 @@ test('lookup falls back to the bundled snapshot, unreviewed and unlocked, withou
 
 test('a citation the law store lacks is reported missing and the lookup still answers', async (t) => {
   const snapshots = new Map([['9.000002', SNAPSHOT_9_000002]])
-  const { call } = await app(t, ['designer'], [], { snapshots, articles: ARTICLE_ROWS.filter((a) => a.id !== 'luat-ho-tich-2014/dieu-16') })
+  const { call } = await app(t, ['chuyen-vien-so'], [], { snapshots, articles: ARTICLE_ROWS.filter((a) => a.id !== 'luat-ho-tich-2014/dieu-16') })
   const res = await lookupOf(call, '9.000002')
   assert.equal(res.statusCode, 200, res.body)
   assert.deepEqual(res.json().citations, [{ id: 'luat-ho-tich-2014/dieu-16', status: 'missing', label: null, replacedBy: null }])
@@ -371,7 +371,7 @@ test('a citation the law store lacks is reported missing and the lookup still an
 test('lookup of a code that has a snapshot and a row says so, gives the snapshot values and citations, and the row as it is', async (t) => {
   const draft = { ...SNAPSHOT_SERVICE, name: 'Bản đang soạn' }
   const snapshots = new Map([['9.000002', SNAPSHOT_9_000002]])
-  const { call } = await app(t, ['designer'], [{ code: '9.000002', name: SNAPSHOT_SERVICE.name, jsonld: SNAPSHOT_SERVICE, status: 'nhap', draft }], { snapshots })
+  const { call } = await app(t, ['chuyen-vien-so'], [{ code: '9.000002', name: SNAPSHOT_SERVICE.name, jsonld: SNAPSHOT_SERVICE, status: 'nhap', draft }], { snapshots })
   const body = (await lookupOf(call, '9.000002')).json()
   assert.deepEqual([body.existing, body.status, body.source], [true, 'nhap', 'snapshot'])
   assert.equal(body.service.name, SNAPSHOT_SERVICE.name)
@@ -382,7 +382,7 @@ test('lookup of a code that has a snapshot and a row says so, gives the snapshot
 // Q12: a code the province already has opens that row, even with no national values to fill from.
 test('lookup of a code that only has a row answers with that row', async (t) => {
   const draft = service({ identifier: '9.000008', name: 'Bản nháp tự soạn' })
-  const { call } = await app(t, ['designer'], [
+  const { call } = await app(t, ['chuyen-vien-so'], [
     { code: '9.000008', name: 'Thủ tục tự soạn', jsonld: service({ identifier: '9.000008' }), status: 'xuat-ban', draft },
     { code: '9.000007', name: 'Thủ tục cũ', jsonld: service({ identifier: '9.000007', legislation: ['khong-co/dieu-1', 5] }), status: 'nhap', draft: null },
     { code: '9.000006', name: 'Thủ tục lạ', jsonld: service({ identifier: '9.000006', legislation: 'x' }), status: 'nhap', draft: null },
@@ -401,7 +401,7 @@ test('lookup of a code that only has a row answers with that row', async (t) => 
 })
 
 test('lookup of a code found nowhere answers 404, a malformed code 400', async (t) => {
-  const { call } = await app(t, ['designer'], [{ code: '9.000008', name: 'Thủ tục tự soạn', jsonld: service(), status: 'nhap', draft: null }], { snapshots: new Map() })
+  const { call } = await app(t, ['chuyen-vien-so'], [{ code: '9.000008', name: 'Thủ tục tự soạn', jsonld: service(), status: 'nhap', draft: null }], { snapshots: new Map() })
   const missing = await lookupOf(call, '9.000009')
   assert.equal(missing.statusCode, 404)
   assert.equal(missing.json().message, 'Mã 9.000009 không có trong ảnh chụp đi kèm. Hãy nhập tay để xem thử.')
@@ -411,17 +411,17 @@ test('lookup of a code found nowhere answers 404, a malformed code 400', async (
 })
 
 test('lookup answers 401 without a token and 403 for a non-designer', async (t) => {
-  const { call, calls } = await app(t, ['citizen'])
+  const { call, calls } = await app(t, [])
   assert.equal((await lookupOf(call, '9.000001')).statusCode, 403)
   assert.equal(calls.length, 0)
-  const anon = await buildApp({ logger: false, verifyUser: async (h) => { if (!h) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'a', roles: ['designer'], token: 'x' } }, bffToken: async () => 's', gw: async () => [] })
+  const anon = await buildApp({ logger: false, verifyUser: async (h) => { if (!h) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'a', roles: ['chuyen-vien-so'], token: 'x' } }, bffToken: async () => 's', gw: async () => [] })
   t.after(() => anon.close())
   assert.equal((await anon.inject({ method: 'GET', url: '/api/designer/lookup/1.000894' })).statusCode, 401)
 })
 
 test('lookup limits each user to 30 requests a minute', async (t) => {
   const instance = await buildApp({ logger: false,
-    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: header.slice(7), roles: ['designer'], token: 'user' } },
+    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: header.slice(7), roles: ['chuyen-vien-so'], token: 'user' } },
     bffToken: async () => 'service',
     gw: async () => [],
   })
@@ -457,7 +457,7 @@ const CODE_CASES = [
   ['1.000894/x', null],
 ]
 test('lookup accepts every code the page sends and refuses what the page would not send', async (t) => {
-  const { call } = await app(t, ['designer'])
+  const { call } = await app(t, ['chuyen-vien-so'])
   for (const [raw, cleaned] of CODE_CASES) {
     const res = await lookupOf(call, cleaned ?? raw)
     if (cleaned === null) {

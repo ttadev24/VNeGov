@@ -21,7 +21,8 @@ import { randomUUID } from 'node:crypto'
 import { PassThrough } from 'node:stream'
 import { isDeepStrictEqual } from 'node:util'
 import { HttpError, refuse } from '../forms.js'
-import { CODE, designerAny, designerOnly, fieldErrors } from '../designer.js'
+import { CODE, fieldErrors } from '../designer.js'
+import { staffAny, cvOnly } from '../roles.js'
 import { extractText } from '../docText.js'
 import { readDocument } from '../docReader.js'
 import { cleanText, fieldIds, hasExpression } from '../readerChecks.js'
@@ -141,7 +142,7 @@ export default async function readingRoutes(app, { gw, bffToken, readerChat, rea
 
   app.post('/api/designer/services/:code/readings', {
     bodyLimit: MAX_DOC_BYTES,
-    ...designerOnly,
+    preHandler: cvOnly,
     config: { rateLimit: { max: 6, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
   }, async (req, reply) => {
     const { code } = req.params
@@ -212,7 +213,7 @@ export default async function readingRoutes(app, { gw, bffToken, readerChat, rea
   })
   // A designer sees only their own readings, as apply only takes their own.
   app.get('/api/designer/services/:code/readings', {
-    ...designerAny,
+    preHandler: staffAny,
     config: { rateLimit: { max: 60, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
   }, async (req) => {
     const { code } = req.params
@@ -225,7 +226,7 @@ export default async function readingRoutes(app, { gw, bffToken, readerChat, rea
   })
 
   app.post('/api/designer/services/:code/readings/:id/apply', {
-    ...designerOnly,
+    preHandler: cvOnly,
     config: { rateLimit: { max: 20, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
   }, async (req) => {
     const { code, id } = req.params

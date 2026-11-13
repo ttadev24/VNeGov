@@ -27,7 +27,7 @@ import { Chip } from '../../../components/ui/Chip.js'
 import { canWrite, connectSteps, shapeAccess, shapeEvents, validateGrantForm } from '../../../lib/mcpAccess.js'
 
 const POLL_MS = 10000
-const SO_ONLY = 'Bạn xem truy cập AI với vai Bộ: chỉ xem danh sách và nhật ký, không cấp hay thu hồi quyền.'
+const LD_ONLY = 'Chỉ tài khoản lãnh đạo Sở được xem và cấp quyền truy cập AI.'
 const ACTIONS = {
   revoke: { button: 'Thu hồi', title: 'Thu hồi quyền', ask: 'Thu hồi quyền của', effect: 'Tài khoản này sẽ bị đăng xuất và không gọi được MCP nữa; token đang dùng ngừng hiệu lực trong vài giây.', done: 'Đã thu hồi quyền của' },
   grant: { button: 'Cấp lại', title: 'Cấp lại quyền', ask: 'Cấp lại quyền cho', effect: 'Tài khoản này đăng nhập lại được và gọi MCP như trước.', done: 'Đã cấp lại quyền cho' },
@@ -264,10 +264,10 @@ export default function McpAccessPage() {
     <section aria-labelledby="h-mcp">
       <h2 id="h-mcp">Truy cập AI</h2>
       {!kc.authenticated ? (
-        <p>Đăng nhập bằng tài khoản Sở hoặc Bộ. <button type="button" className="link" onClick={() => login()}>Đăng nhập</button></p>
+        <p>Đăng nhập bằng tài khoản lãnh đạo Sở. <button type="button" className="link" onClick={() => login()}>Đăng nhập</button></p>
       ) : (
         <>
-          {!write && <p className="role-banner"><span aria-hidden="true">i </span>{SO_ONLY}</p>}
+          {!write && <p className="role-banner"><span aria-hidden="true">i </span>{LD_ONLY}</p>}
           <StatusStrip status={status} />
           {messages.length > 0 && (
             <div ref={errorBox} className="error" role="alert" tabIndex={-1}>

@@ -33,7 +33,7 @@ import TopBar from './shell/TopBar.js'
 import InstanceTag from './shell/InstanceTag.js'
 import BottomBar from './shell/BottomBar.js'
 
-const ROLE_LABEL = { citizen: 'Người dân', 'mot-cua': 'Một cửa', 'cong-chuc': 'Công chức', 'lanh-dao': 'Lãnh đạo', designer: 'Quản trị quy trình – Sở', 'designer-bo': 'Quản trị quy trình – Bộ' }
+const ROLE_LABEL = { 'chuyen-vien-so': 'Chuyên viên Sở', 'lanh-dao-so': 'Lãnh đạo Sở' }
 // The older-user layout offers the citizen tasks as large buttons.
 const BIG_NAV = [{ path: '/hoi-dap', label: 'Hỏi đáp' }, { path: '/thu-tuc', label: 'Thủ tục' }]
 

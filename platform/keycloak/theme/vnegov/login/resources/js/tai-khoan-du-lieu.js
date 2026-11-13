@@ -19,14 +19,7 @@
 // ============================================================================
 // Demo accounts of realm-vnegov.json; app/server/loginTheme.test.js keeps this list equal to the realm file.
 window.VNEGOV_ACCOUNTS = [
-  { username: 'dan.an', name: 'Nguyễn Văn An', role: 'citizen', place: null },
-  { username: 'dan.binh', name: 'Trần Thị Bình', role: 'citizen', place: null },
-  { username: 'motcua.saigon', name: 'Phạm Hoa', role: 'mot-cua', place: 'Phường Sài Gòn' },
-  { username: 'congchuc.saigon', name: 'Trần Hà', role: 'cong-chuc', place: 'Phường Sài Gòn' },
-  { username: 'lanhdao.saigon', name: 'Nguyễn Hùng', role: 'lanh-dao', place: 'Phường Sài Gòn' },
-  { username: 'motcua.phucuong', name: 'Lê Lan', role: 'mot-cua', place: 'Phường Phú Cường' },
-  { username: 'congchuc.phucuong', name: 'Đỗ Mai', role: 'cong-chuc', place: 'Phường Phú Cường' },
-  { username: 'lanhdao.phucuong', name: 'Vũ Dũng', role: 'lanh-dao', place: 'Phường Phú Cường' },
-  { username: 'quantri', name: 'Võ Minh', role: 'designer', place: null },
-  { username: 'quantri.bo', name: 'Ngô Lan', role: 'designer-bo', place: null },
+  { username: 'chuyenvien.an', name: 'Phạm Quốc An', role: 'chuyen-vien-so', place: null },
+  { username: 'chuyenvien.binh', name: 'Lê Thu Bình', role: 'chuyen-vien-so', place: null },
+  { username: 'lanhdao.so', name: 'Đặng Hồng Nhung', role: 'lanh-dao-so', place: null },
 ]

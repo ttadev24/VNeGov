@@ -31,7 +31,7 @@ check() { # name expected actual
 }
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
-user=$(curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=vnegov-web -d username=dan.an \
+user=$(curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=vnegov-web -d username=chuyenvien.an \
   --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
 svc=$(curl -sf "$TOKEN_URL" -d grant_type=client_credentials -d client_id=vnegov-bff \
   --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
