@@ -19,6 +19,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { HttpError } from '../forms.js'
+import { NO_BASIS } from '../assistant.js'
 
 test('the request log does not keep the words of a speech token', async () => {
   const { logRequest } = await import('../index.js')
@@ -158,7 +159,9 @@ test('POST /public/ask gives every answer sentences to read, placed in its text'
     }
   }
   const noBasis = (await ask(app, 'khai sinh cần gì?')).json()
-  assert.deepEqual(noBasis.speech.map((s) => signer.verify(s.token)), [NO_BASIS])
+  const parts = noBasis.speech.map((s) => signer.verify(s.token))
+  assert.equal(parts.length, 2, 'one part per sentence')
+  assert.equal(parts.join(' '), NO_BASIS)
   await app.close()
 })
 

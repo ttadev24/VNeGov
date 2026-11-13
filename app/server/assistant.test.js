@@ -218,12 +218,12 @@ test('POST /public/ask validates input, answers no-basis and is rate limited', a
     { question: 'a', history: Array(7).fill({ role: 'user', content: 'x' }) }, { question: 'a', history: [{ role: 'system', content: 'x' }] }]) {
     assert.equal((await post(bad)).statusCode, 400, JSON.stringify(bad).slice(0, 60))
   }
-  assert.equal((await post({ question: 'x'.repeat(400), history: Array(6).fill({ role: 'user', content: 'y'.repeat(300) }) })).statusCode, 413)
+  assert.equal((await post({ question: 'x'.repeat(400), history: Array(6).fill({ role: 'user', content: 'y'.repeat(3000) }) })).statusCode, 413, 'a body over 16 KB')
   const r = await post({ question: 'khai sinh cần gì?' })
   const { speech, asOf, ...answer } = r.json()
   assert.deepEqual(answer, { kind: 'no-basis', text: NO_BASIS })
   assert.match(asOf, /^\d{4}-\d{2}-\d{2}$/, 'the answer says which day it was read for')
-  assert.equal(speech.length, 1)
+  assert.equal(speech.length, 2, 'one spoken part per sentence of the answer')
   assert.equal((await post({})).statusCode, 400, '9th call')
   assert.equal((await post({})).statusCode, 400, '10th call')
   assert.equal((await post({ question: 'a' })).statusCode, 429, '11th call in a minute')
