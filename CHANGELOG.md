@@ -228,6 +228,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - `scripts/deploy-prod.sh` tạo lại container `gateway` trước `smoke.sh`, nên tuyến mới trong `platform/apisix/*.yaml` có hiệu lực ngay sau `git pull` thay vì trả 404; cổng ngừng vài giây mỗi lần triển khai.
 - Trợ lý không còn hỏi lại những câu căn cứ đã trả lời được (ví dụ "loại giấy tờ nào" khi hỏi chứng thực bản sao) và không còn bỏ mã thủ tục khỏi trích dẫn: AI trả lời trước, chỉ hỏi lại khi câu trả lời đó không qua máy kiểm.
 - Khi câu trả lời nêu thời hạn hoặc lệ phí lấy từ dữ liệu thủ tục, trợ lý trích kèm Điều luật mà chính trường dữ liệu đó ghi là nguồn (ví dụ "03 ngày làm việc" kèm Điều 22 Nghị định 123/2015/NĐ-CP), chỉ khi Điều đó có trong các đoạn đã truy xuất.
+- "Soạn nháp bằng AI" của Chuyên viên không còn báo lỗi 502 với câu hỏi ngoài thẩm quyền: khi mô hình viết lời gọi công cụ thành chữ (`answer{…}`, `answer({…})` hoặc `<tool_call>…</tool_call>`), máy chủ đọc nó như lời gọi đó, chỉ với công cụ đã đưa và JSON đầy đủ; mọi kiểm tra sau đó giữ nguyên.
 
 ### Security
 - Tên bước trong luồng không được chứa `${` hoặc `#{`. Flowable tính tên user task như một biểu thức, nên một gói hoặc bản nháp có tên bước như vậy có thể ghi đè biến của quy trình; rào chắn nay từ chối ngay khi cài hoặc phát hành.

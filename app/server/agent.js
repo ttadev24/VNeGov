@@ -37,7 +37,50 @@ async function post(messages, tools, { temperature = 0.2, seed } = {}) {
     signal: AbortSignal.timeout(60_000),
   })
   if (!res.ok) throw new Error(`LLM HTTP ${res.status}`)
-  return (await res.json()).choices[0].message
+  return withTextToolCall((await res.json()).choices[0].message, tools)
+}
+
+const TOOL_CALL_TAG = /^<tool_call>([\s\S]*)<\/tool_call>$/
+const NAMED_CALL = /^([A-Za-z_][A-Za-z0-9_]*)(\(?)([\s\S]*?)(\)?)$/
+
+const jsonObject = (text) => {
+  try {
+    const value = JSON.parse(text)
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : null
+  } catch {
+    return null // not one whole JSON object: not a call
+  }
+}
+
+/**
+ * qwen3:4b-instruct sometimes writes its tool call as the message text and sends no tool_calls: `answer{…}`,
+ * `answer({…})` or `<tool_call>{"name": …, "arguments": {…}}</tool_call>`, and nothing else around it. Such a text
+ * becomes that one call when its name is one of the offered tools and its arguments are one whole JSON object; any
+ * other text stays text, so a caller that wanted a tool call still refuses it. The arguments then go through the
+ * caller's own checks, unchanged.
+ */
+function withTextToolCall(message, tools) {
+  if (message?.tool_calls?.length || typeof message?.content !== 'string' || !tools?.length) return message
+  const offered = new Set(tools.map((t) => t.function?.name))
+  const content = message.content.trim()
+  let call = null
+  const tagged = TOOL_CALL_TAG.exec(content)
+  if (tagged) {
+    const value = jsonObject(tagged[1].trim())
+    const keys = value ? Object.keys(value).sort().join() : ''
+    if (keys === 'arguments,name' && typeof value.name === 'string' && jsonObject(JSON.stringify(value.arguments))) {
+      call = { name: value.name, args: value.arguments }
+    }
+  } else {
+    const named = NAMED_CALL.exec(content)
+    // An opening bracket needs its closing one, and neither may stand alone.
+    if (named && named[2].length === named[4].length) {
+      const args = jsonObject(named[3])
+      if (args) call = { name: named[1], args }
+    }
+  }
+  if (!call || !offered.has(call.name)) return message
+  return { ...message, content: '', tool_calls: [{ type: 'function', function: { name: call.name, arguments: JSON.stringify(call.args) } }] }
 }
 
 export const args = (call) => {

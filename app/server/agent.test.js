@@ -47,3 +47,64 @@ test('chat sends temperature 0.2 and no seed by default, and the sampling option
   assert.deepEqual(bodies.map((b) => [b.temperature, b.seed]), [[0.2, undefined], [0, 7]])
   assert.equal(bodies[1].signal, undefined)
 })
+
+// Recorded from qwen3:4b-instruct on draft-ai for out-of-scope questions (11 of 15 runs): the tool call came back as the
+// message text, with no tool_calls.
+const RECORDED = [
+  'answer{"text":"Không có thông tin về thủ tục đăng ký xe máy mới mua trong các căn cứ đã cung cấp.","citations":[]}',
+  'answer({"text":"Câu hỏi của bạn liên quan đến việc cấp giấy phép lái xe hạng B lần đầu, nhưng không có căn cứ nào.","citations":[]})',
+  '<tool_call>\n{"name": "answer", "arguments": {"text": "Không có căn cứ.", "citations": []}}\n</tool_call>',
+]
+const tool = (name) => ({ type: 'function', function: { name, parameters: { type: 'object' } } })
+async function replyWith(t, content, tools) {
+  t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content } }] })))
+  return agent.chat([{ role: 'user', content: 'x' }], tools)
+}
+
+test('a tool call written as text is read as that call, only for a tool that was offered', async (t) => {
+  for (const content of RECORDED) {
+    const message = await replyWith(t, content, [tool('answer'), tool('hoi_lai')])
+    assert.equal(agent.toolArgs(message, 'answer').citations.length, 0, content)
+    assert.match(agent.toolArgs(message, 'answer').text, /căn cứ/)
+    t.mock.restoreAll()
+    for (const tools of [[tool('hoi_lai')], [], undefined]) {
+      const refused = await replyWith(t, content, tools)
+      assert.equal(refused.tool_calls, undefined, 'not offered')
+      assert.throws(() => agent.toolArgs(refused, 'answer'), /Invalid AI tool call/)
+      t.mock.restoreAll()
+    }
+  }
+})
+
+test('a tool call written as text under a name that was not offered is refused', async (t) => {
+  for (const content of ['tra_loi{"text":"x","citations":[]}', '<tool_call>{"name": "tra_loi", "arguments": {"text": "x"}}</tool_call>']) {
+    const message = await replyWith(t, content, [tool('answer')])
+    assert.equal(message.tool_calls, undefined)
+    assert.throws(() => agent.toolArgs(message, 'answer'), /Invalid AI tool call/)
+    t.mock.restoreAll()
+  }
+})
+
+test('a tool call written as text with partial or trailing JSON is refused', async (t) => {
+  for (const content of [
+    'answer{"text":"x","citations":[',
+    'answer({"text":"x","citations":[]}',
+    'answer{"text":"x","citations":[]} và thêm chữ',
+    'Đây là câu trả lời: answer{"text":"x","citations":[]}',
+    'answer["x"]',
+    '<tool_call>{"name": "answer", "arguments": {"text": "x"}</tool_call>',
+    '<tool_call>{"name": "answer", "arguments": "x"}</tool_call>',
+  ]) {
+    const message = await replyWith(t, content, [tool('answer')])
+    assert.equal(message.tool_calls, undefined, content)
+    t.mock.restoreAll()
+  }
+})
+
+test('a real tool call and plain text are passed on unchanged', async (t) => {
+  const call = { role: 'assistant', content: '', tool_calls: [{ function: { name: 'answer', arguments: '{"text":"x","citations":[]}' } }] }
+  t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ choices: [{ message: call }] })))
+  assert.deepEqual(await agent.chat([{ role: 'user', content: 'x' }], [tool('answer')]), call)
+  t.mock.restoreAll()
+  assert.deepEqual(await replyWith(t, 'Bạn vui lòng chỉ rõ thủ tục nào.', [tool('answer')]), { role: 'assistant', content: 'Bạn vui lòng chỉ rõ thủ tục nào.' })
+})
