@@ -33,7 +33,7 @@ export default function ActionsBlock({ items, question, serviceCode, wardCode, f
   return (
     <div className="blk-actions">
       {items.map((a) => {
-        if (a.kind === 'ask-officer') return <OfficerAsk key={a.kind} question={question} context={{ ...(serviceCode && { serviceCode }), ...(wardCode && { wardCode }), ...(facts && { facts }), reason: REASON }} />
+        if (a.kind === 'ask-officer') return <OfficerAsk key={a.kind} question={question} serviceCode={serviceCode} wardCode={wardCode} facts={facts} reason={REASON} />
         const href = actionHref(a, ctx)
         if (!href) return null
         if (a.kind === 'checklist') return <Link key={a.kind} className="btn btn-primary" href={href}><ListChecks aria-hidden="true" />Tính hồ sơ của tôi</Link>

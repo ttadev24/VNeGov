@@ -28,7 +28,7 @@ export default function NoBasisCard({ text, question, serviceCode, wardCode, fac
     <article className="notice-card">
       <p className="notice-title"><Question aria-hidden="true" weight="bold" />Chưa có câu trả lời chắc chắn</p>
       <p>{text}</p>
-      <div className="blk-actions"><OfficerAsk primary question={question} context={{ ...(serviceCode && { serviceCode }), ...(wardCode && { wardCode }), ...(facts && { facts }), reason: REASON }} /></div>
+      <div className="blk-actions"><OfficerAsk primary question={question} serviceCode={serviceCode} wardCode={wardCode} facts={facts} reason={REASON} /></div>
     </article>
   )
 }

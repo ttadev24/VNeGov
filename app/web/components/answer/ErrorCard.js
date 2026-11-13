@@ -33,7 +33,7 @@ export default function ErrorCard({ message, question, onRetry, canRetry }) {
       <p className="notice-keep">Câu hỏi của bạn vẫn được giữ.</p>
       <div className="blk-actions">
         <button type="button" className="btn btn-primary" disabled={!canRetry} onClick={onRetry}>Thử lại</button>
-        <OfficerAsk question={question} context={{ reason: 'Trợ lý không trả lời được' }} />
+        <OfficerAsk question={question} reason="Trợ lý không trả lời được" />
         <Link className="btn btn-ghost" href="/thu-tuc"><ListMagnifyingGlass aria-hidden="true" />Xem thủ tục</Link>
       </div>
     </article>

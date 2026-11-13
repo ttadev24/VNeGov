@@ -25,9 +25,10 @@ import { publicApi } from '../../lib/api.js'
 
 /**
  * "Hỏi cán bộ": one tap sends the question to the department (no account, no phone number) and shows the tracking code.
- * context = { serviceCode?, wardCode?, facts?, reason? } as /public/questions accepts it.
+ * serviceCode, wardCode and facts are left out of the context when empty; the context is what /public/questions accepts.
  */
-export default function OfficerAsk({ question, context, primary = false }) {
+export default function OfficerAsk({ question, serviceCode, wardCode, facts, reason, primary = false }) {
+  const context = { ...(serviceCode && { serviceCode }), ...(wardCode && { wardCode }), ...(facts && { facts }), reason }
   const [state, setState] = useState({ phase: 'idle' }) // idle | sending | sent { code } | failed { message }
   async function send() {
     setState({ phase: 'sending' })

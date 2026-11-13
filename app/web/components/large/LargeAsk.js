@@ -89,7 +89,7 @@ function CallScreen({ a, onBack }) {
         <input id="call-input" className="step-input" value={text} maxLength={a.maxQuestion} autoComplete="off" onChange={(e) => setText(e.target.value)} />
       </div>
       {note && <p className="mic-note" role="status">{note}</p>}
-      {text.trim() && <div className="step-links"><OfficerAsk primary question={text.trim()} context={{ ...(asked && { serviceCode: asked.result.serviceCode }), ...(ward && { wardCode: ward }), ...(asked?.facts && { facts: asked.facts }), reason: CALL_REASON }} /></div>}
+      {text.trim() && <div className="step-links"><OfficerAsk primary question={text.trim()} serviceCode={asked?.result.serviceCode} wardCode={ward} facts={asked?.facts} reason={CALL_REASON} /></div>}
     </Step>
   )
 }
