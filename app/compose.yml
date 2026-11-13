@@ -141,6 +141,9 @@ services:
       TTS_VERIFY_MAX_WER: ${TTS_VERIFY_MAX_WER:-0.15}
       TTS_RETRIES: ${TTS_RETRIES:-2}
       OCR_URL: ${OCR_URL:-http://ocr:8000}
+      OCR_ENABLED: ${OCR_ENABLED:-true}
+      PAPER_MAX_BYTES: ${PAPER_MAX_BYTES:-10485760}
+      PAPER_MAX_PAGES: ${PAPER_MAX_PAGES:-2}
       # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
       # Days a saved preparation checklist (PCB-xxxx-xx) is kept before the hourly purge deletes it.

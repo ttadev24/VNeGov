@@ -59,6 +59,7 @@ import idRoutes from './routes/id.js'
 import designerRoutes from './routes/designer.js'
 import packageRoutes from './routes/packages.js'
 import readingRoutes from './routes/readings.js'
+import paperRoutes from './routes/papers.js'
 import lawUpdateRoutes from './routes/lawUpdates.js'
 import pkiRoutes from './routes/pki.js'
 import { vaultFromEnv } from './vault.js'
@@ -74,8 +75,9 @@ import { loadEvidence } from './evidence.js'
 import { readerChat, readerConfig } from './readerLlm.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
-const MAX_UPLOAD = 10 * 1024 * 1024
-const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'text/plain'])
+// The largest raw upload: designer documents and citizens' papers (PAPER_MAX_BYTES, default 10 MiB).
+const MAX_UPLOAD = Math.max(1, Number(process.env.PAPER_MAX_BYTES) || 10 * 1024 * 1024)
+const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain'])
 
 // A speech token holds the words of a sentence, so its URL stays out of the access log.
 export const logRequest = (req) => ({
@@ -154,6 +156,7 @@ export async function buildApp(deps = {}) {
   app.register(designerRoutes, ctx)
   app.register(packageRoutes, ctx)
   app.register(readingRoutes, ctx)
+  app.register(paperRoutes, ctx)
   app.register(lawUpdateRoutes, ctx)
   app.register(pkiRoutes, { fetch: deps.fetch })
 
