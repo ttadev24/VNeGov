@@ -256,6 +256,43 @@ function aiClarify(message) {
   return { kind: 'clarify', source: 'ai', text: question.trim(), options: labels.map((label) => ({ value: label, label })) }
 }
 
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+// The service fields that state a figure with its legal source in brackets after it.
+const SOURCED_FIELDS = [(s) => s['x:processingTimeNote'], (s) => s.offers?.description]
+
+/**
+ * The article chunks a figure of the answer comes from, read off the cited service's own data: a figure with its unit
+ * ("03 ngày") stated in the answer and in a service field is sourced by the bracket that follows it in that field
+ * ("... hợp lệ (Nghị định 123/2015/NĐ-CP Điều 22 khoản 3)"), and only by an article named there with its law number.
+ * Only a retrieved chunk of that article is cited (the one holding the figure, else its first part): it exists and is in
+ * force, and the citizen can read it. The model often cites the procedure alone for a figure the procedure states.
+ */
+function fieldSources(text, service, laws, retrieved) {
+  if (!service) return []
+  const stated = new Set(numbers(text).filter((n) => n.includes(' ')))
+  const out = []
+  for (const field of SOURCED_FIELDS.map((f) => f(service)).filter((f) => typeof f === 'string')) {
+    const lower = field.toLowerCase()
+    for (const m of lower.matchAll(NUMBER)) {
+      const [figure] = numbers(m[0])
+      if (!figure || !stated.has(figure)) continue
+      const open = lower.indexOf('(', m.index + m[0].length)
+      const close = open < 0 ? -1 : lower.indexOf(')', open)
+      if (close < 0 || lower.slice(m.index, open).includes(';')) continue
+      const bracket = lower.slice(open + 1, close)
+      for (const [slug, law] of laws) {
+        if (!law?.number) continue
+        for (const [, n] of bracket.matchAll(new RegExp(`${escapeRe(law.number.toLowerCase())}\\s+điều\\s+(\\d+)(?!\\d)`, 'gu'))) {
+          const parts = retrieved.filter((c) => c.source_kind === 'article' && sourceIdOf(c.source_id) === `${slug}/dieu-${n}`)
+          const chunk = parts.find((c) => numbers(c.text).includes(figure)) ?? parts[0]
+          if (chunk && !out.includes(citationId(chunk))) out.push(citationId(chunk))
+        }
+      }
+    }
+  }
+  return out
+}
+
 const calledTool = (message) => message?.tool_calls?.[0]?.function?.name
 
 // The model's answer when it is one answer call whose text is short enough, cites only retrieved chunks and states no
@@ -334,11 +371,13 @@ export async function ask({ question, history = [], wardCode, serviceCode: known
   // Which ward a place belongs to is stated by the server from area data, with that ward as the first citation.
   const areaId = ward && `area:${ward.code}`
   const wardCitation = ward ? [{ id: areaId, uri: uri('area', ward.code), label: ward.name }] : []
-  const citations = [...wardCitation, ...ids.filter((id) => id !== areaId).map((id) => ({ id, ...citation(byId.get(id), deps) }))]
+  const service = serviceCode ? await serviceFor(serviceCode) : null
+  const sourced = [...ids, ...fieldSources(text, service, laws, retrieved).filter((id) => !ids.includes(id))]
+  const citations = [...wardCitation, ...sourced.filter((id) => id !== areaId).map((id) => ({ id, ...citation(byId.get(id), deps) }))]
   const legacy = matches.find((m) => m.kind === 'legacy')
   const blocks = buildBlocks({
     answer: { text, citations, blocks: Array.isArray(result.blocks) ? result.blocks.filter((b) => BLOCK_TYPES.includes(b)) : [], chunks: byId },
-    service: serviceCode ? await serviceFor(serviceCode) : null,
+    service,
     ruleSet,
     facts,
     ward: ward && legacy ? { ...ward, old: legacy.old, candidates: legacy.candidates } : ward,

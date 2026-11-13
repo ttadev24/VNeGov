@@ -685,3 +685,39 @@ test('answer carries blocks and known circumstances reach the prompt by their la
   assert.match(d.calls.chat[0].messages[0].content, /Đã ly hôn/)
   assert.ok(!d.calls.chat[0].messages[0].content.includes('ly-hon'))
 })
+
+// p03: the model wrote the processing time and cited only the procedure, though the procedure's own time field names the
+// article it comes from. That source is attached from the data, never guessed.
+const timeChunks = (...articles) => [
+  { source_kind: 'service', source_id: '1.004873#p2', text: 'Thủ tục: Cấp Giấy xác nhận tình trạng hôn nhân (mã 1.004873).\nThời hạn giải quyết: 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ (Nghị định 123/2015/NĐ-CP Điều 22 khoản 3).' },
+  ...articles.map((id) => ({ source_kind: 'article', source_id: id, text: `123/2015/NĐ-CP Điều ${/dieu-(\d+)/.exec(id)[1]}. ...\n3. ... trong thời hạn 03 ngày làm việc ...` })),
+]
+function timeDeps(text, retrieved) {
+  const d = deps({ reply: toolCall({ text, citations: ['service:1.004873#p2'] }) })
+  d.laws = new Map([...laws, ['nd-123-2015', { number: '123/2015/NĐ-CP', title: 'Nghị định 123/2015/NĐ-CP' }]])
+  d.retrieve = async () => retrieved
+  d.serviceFor = async (code) => (code === '1.004873' ? marriageService : null)
+  return d
+}
+const citedIds = (r) => r.citations.map((c) => c.id)
+
+test('a stated processing time carries the article its field cites', async () => {
+  const r = await ask({ question: 'bao lâu có kết quả?' }, timeDeps('Thời hạn giải quyết là 03 ngày làm việc.', timeChunks('nd-123-2015/dieu-22#p2', 'nd-123-2015/dieu-22#p3')))
+  assert.equal(r.kind, 'answer')
+  assert.deepEqual(citedIds(r), ['service:1.004873#p2', 'article:nd-123-2015/dieu-22#p2'])
+  assert.equal(r.citations[1].label, 'Nghị định 123/2015/NĐ-CP, Điều 22')
+  assert.ok(r.blocks.find((b) => b.type === 'basis').items.some((i) => i.id === 'article:nd-123-2015/dieu-22#p2'))
+})
+
+test('no article is added when the figure is not in the answer', async () => {
+  const r = await ask({ question: 'nộp ở đâu?' }, timeDeps('Nộp tại Ủy ban nhân dân cấp xã nơi thường trú.', timeChunks('nd-123-2015/dieu-22')))
+  assert.equal(r.kind, 'answer')
+  assert.deepEqual(citedIds(r), ['service:1.004873#p2'])
+})
+
+test('no article is added that the field text does not name', async () => {
+  // Điều 3 is named only for the clause without a figure, Điều 21 not at all, and Điều 22 was not retrieved.
+  const r = await ask({ question: 'bao lâu có kết quả?' }, timeDeps('Thời hạn giải quyết là 03 ngày làm việc.', timeChunks('nd-123-2015/dieu-21', 'nd-123-2015/dieu-3#p4')))
+  assert.equal(r.kind, 'answer')
+  assert.deepEqual(citedIds(r), ['service:1.004873#p2'])
+})
