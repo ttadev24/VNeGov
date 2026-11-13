@@ -24,6 +24,108 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 Tài liệu này là nguồn duy nhất cho giao diện. Mọi thay đổi giao diện sửa tài liệu này trước, rồi mới sửa mã. Không sao chép mã, logo, mascot, hình minh hoạ hay nội dung từ sản phẩm khác.
 
+Tài liệu có hai phần. **Phần I (mục A đến E)** nói giao diện phục vụ ai, họ đang ở hoàn cảnh nào, đi qua những bước nào, và nhóm làm thiết kế theo vòng nào. **Phần II (mục 1 đến 8)** là hệ thống giao diện: chữ, token, bố cục, thành phần, trạng thái, truy cập và bảng kiểm. Mỗi quy tắc ở Phần II phải truy về được một nhu cầu ở Phần I; quy tắc nào không truy được thì xem lại.
+
+# Phần I: Tư duy thiết kế
+
+## A. Persona
+
+Bốn persona dưới đây là **giả thuyết thiết kế**, dựng từ đề bài OLP 2026, thực tế sáp nhập phường xã ở TP.HCM năm 2025 và mục 1, 2, 7 của `docs/design/2026-11-13-luong-moi-design.md`. Nhóm chưa phỏng vấn người dùng thật; mục D ghi việc kiểm chứng còn phải làm. Tên chỉ để gọi cho dễ, không phải người thật.
+
+| Persona | Là ai | Cần gì | Sợ gì | Thiết bị và bối cảnh |
+|---|---|---|---|---|
+| **Bác Tư**, người dân lớn tuổi | Về hưu, cần giấy tờ hộ tịch cho con cháu, quen tên phường cũ trước sáp nhập | Biết phải mang gì, nộp ở đâu, lệ phí bao nhiêu, nói bằng giọng thay vì gõ | Đi lại nhiều lần vì thiếu giấy; chữ nhỏ; bấm nhầm; bị hỏi những từ không hiểu | Điện thoại cũ, màn hình nhỏ, mạng chập chờn; thường có người nhà ngồi cạnh |
+| **Chị Lan**, người dân đi làm | Cần làm thủ tục trong giờ nghỉ trưa, quen dùng điện thoại | Câu trả lời nhanh, có căn cứ, chụp giấy để biết còn thiếu gì, mang phiếu sang Cổng Dịch vụ công | Mất thời gian; nộp hồ sơ bị trả vì thiếu một tờ; lộ ảnh căn cước | Điện thoại đời mới, một tay, vừa làm vừa xem |
+| **Anh An**, Chuyên viên Sở | Cán bộ Sở Tư pháp, nhận các câu trợ lý không có căn cứ | Thấy ngay câu nào sắp quá hạn, có nháp AI kèm nguồn để sửa, biết máy kiểm còn báo gì trước khi trình | Trả lời sai luật rồi chịu trách nhiệm; soạn lại từ đầu những câu đã có người hỏi | Máy tính bàn hai màn hình, giờ hành chính, làm nhiều câu một lúc |
+| **Chị Nhung**, Lãnh đạo Sở | Người duyệt cuối, chịu trách nhiệm câu trả lời công bố | Duyệt nhanh nhưng chắc: thấy căn cứ, thấy việc gì sẽ xảy ra khi duyệt, trả về có lý do; nhìn được dân hỏi gì nhiều | Một câu sai được phát hành dưới tên Sở; không biết luật sắp đổi ảnh hưởng tới câu nào | Máy tính, đôi khi duyệt trên điện thoại giữa các cuộc họp |
+
+Cán bộ một cửa ở phường dùng chung cổng công khai như người dân: họ hỏi thay người đứng trước quầy, nên mọi điều đúng với Chị Lan cũng phải đúng khi họ đọc to cho người khác nghe.
+
+## B. Thấu cảm
+
+Bản đồ thấu cảm rút gọn cho hai phía. Mỗi dòng cuối là điều giao diện phải làm, và chỉ ra quy tắc ở Phần II thực hiện nó.
+
+**Người dân (Bác Tư, Chị Lan)**
+
+- *Nói:* "Tôi ở phường cũ, giờ là phường nào?", "Có cần mang giấy ly hôn không?", "Lệ phí bao nhiêu?"
+- *Nghĩ:* Sợ thông tin trên mạng đã cũ; không chắc câu trả lời có đúng luật không.
+- *Làm:* Hỏi một câu dài kiểu nói chuyện; chụp giấy tờ bằng điện thoại, thường nghiêng và tối; quay lại sau vài ngày để xem cán bộ trả lời chưa.
+- *Cảm thấy:* Lo bị trả hồ sơ; ngại hỏi lại cán bộ; mệt khi phải đọc văn bản pháp luật.
+- *Vì vậy giao diện:* trả lời bằng khối ngắn, mỗi con số có chip trích dẫn (mục 5); tự hỏi lại tối đa hai lần bằng nút chọn thay vì bắt gõ; nói rõ ảnh không được lưu; có Chữ lớn, giọng nói và đọc to (mục 7); không bao giờ để trang trắng khi một dịch vụ tắt (mục 6).
+
+**Cán bộ Sở (Anh An, Chị Nhung)**
+
+- *Nói:* "Câu này luật nào?", "Đã có ai hỏi giống thế chưa?", "Duyệt cái này thì người dân thấy gì?"
+- *Nghĩ:* Trách nhiệm pháp lý nằm ở chữ ký của mình; AI có thể bịa.
+- *Làm:* Mở hàng việc đầu giờ, xử lý theo hạn; đối chiếu đoạn trích với văn bản gốc; trả về khi thiếu căn cứ.
+- *Cảm thấy:* Áp lực hạn trả lời; ngại công cụ mới làm chậm việc.
+- *Vì vậy giao diện:* thẻ hàng việc có đồng hồ hạn và vạch đánh dấu việc của mình (mục 5); nháp AI luôn kèm chip kiểm (căn cứ, con số, hiệu lực) và nguồn tô vàng; người soạn không thấy nút duyệt; trước khi duyệt hiện "ba việc sẽ xảy ra"; trả về bắt buộc có lý do.
+
+## C. Hành trình
+
+Mỗi hành trình đi qua các màn đã chốt trong `screens-v1` (màn 1 đến 13). Cột "điểm đau" là chỗ dễ bỏ cuộc nhất; cột "giao diện đỡ bằng" là cam kết thiết kế ở chỗ đó.
+
+**Hành trình 1: Chị Lan chuẩn bị hồ sơ xin giấy xác nhận tình trạng hôn nhân**
+
+| Bước | Màn | Chị Lan làm | Điểm đau | Giao diện đỡ bằng |
+|---|---|---|---|---|
+| Hỏi | Trang chủ, Hỏi đáp | Gõ hoặc nói một câu có tên phường cũ | Không biết tên phường mới | Nhận tên phường cũ, hiện viên "phường cũ, nay là" |
+| Được hỏi lại | Hỏi đáp | Chọn "Đã ly hôn" | Câu hỏi pháp lý khó hiểu | Câu hỏi đời thường, 2 đến 4 nút chọn, tối đa hai lần |
+| Đọc trả lời | Hỏi đáp | Xem lệ phí, giấy cần mang, các bước | Không tin con số | Dải số liệu có chip trích dẫn, mở được đoạn luật nguyên văn |
+| Chụp giấy | Đọc giấy tờ | Chụp quyết định ly hôn | Sợ lộ ảnh; ảnh mờ | Dòng "Ảnh chỉ dùng trong phiên này"; khung đỏ đánh số đúng chỗ lấy giá trị; sửa từng ô |
+| Mang phiếu | Phiếu chuẩn bị | Tải tờ khai điền sẵn, lưu mã QR | Tưởng phiếu là đã nộp | Dòng "Phiếu chỉ để chuẩn bị, không thay hồ sơ nộp"; nút chính dẫn sang Cổng Dịch vụ công của đúng thủ tục |
+
+**Hành trình 2: Bác Tư hỏi câu trợ lý chưa có căn cứ**
+
+| Bước | Màn | Bác Tư làm | Điểm đau | Giao diện đỡ bằng |
+|---|---|---|---|---|
+| Hỏi bằng giọng | Hỏi đáp, Chữ lớn | Bấm micro 132px, nói | Gõ khó; chữ nhỏ | Mỗi màn một việc, nút 64px, tự đọc to |
+| Không có căn cứ | Hỏi đáp | Nghe "chưa có căn cứ" | Thấy bị bỏ rơi | Câu trả lời không đoán; mời "Hỏi cán bộ" với câu hỏi điền sẵn |
+| Gửi cán bộ | Hỏi cán bộ | Nhận mã theo dõi | Quên mã | Mã ngắn hiện ngay, kèm liên kết `/theo-doi?ma=` mở thẳng câu hỏi |
+| Quay lại | Theo dõi | Mở lại sau hai ngày | Không biết đang ở đâu | Bốn bước tiến độ có chữ; câu trả lời mang dấu "Đã được Lãnh đạo Sở duyệt"; đọc to |
+
+**Hành trình 3: Anh An và Chị Nhung trả lời câu đó**
+
+| Bước | Màn | Ai làm | Điểm đau | Giao diện đỡ bằng |
+|---|---|---|---|---|
+| Phân loại | Hàng việc | Anh An gắn mục đã có, gộp, hoặc soạn mới | Trùng câu đã trả lời | Gợi ý mục tri thức và câu gần giống ngay trong ngăn phân loại |
+| Soạn | Soạn trả lời | Anh An sửa nháp AI, thêm căn cứ AI không tìm được | AI không có nguồn | "Thêm căn cứ" chọn điều luật hoặc thủ tục; chip kiểm báo ngay |
+| Trình | Soạn trả lời | Anh An bấm "Trình Lãnh đạo Sở" | Trình khi máy kiểm còn báo lỗi | Nút bị chặn kèm câu nói rõ kiểm nào chưa qua |
+| Duyệt hoặc trả về | Chờ duyệt | Chị Nhung đọc căn cứ, xem "ba việc sẽ xảy ra" | Duyệt nhầm tên mình cho câu người khác chưa kiểm | Bốn mắt: người soạn không duyệt được; trả về bắt buộc lý do 5 đến 500 ký tự |
+| Tri thức tăng | Kho tri thức, Điều hành | Người sau hỏi cùng câu | Câu đã duyệt bị luật mới làm sai | Mục tri thức tự gắn cờ khi luật nó trích sắp hết hiệu lực; bảng điều hành hiện tác động |
+
+## D. Quy trình Double Diamond
+
+Nhóm làm giao diện theo hai viên kim cương, mỗi viên mở rộng rồi thu hẹp. Bảng ghi việc đã làm thật trong đợt "luồng mới" (11/2026) và việc còn lại; không ghi việc chưa làm như đã làm.
+
+| Pha | Mở hay thu | Đã làm | Bằng chứng trong repo |
+|---|---|---|---|
+| **Khám phá** (Discover) | Mở | Đọc đề bài OLP 2026; khảo sát mã hiện có; nhận ra bản cũ làm lại việc của Cổng Dịch vụ công và VNeID | Mục 1 của spec luồng mới |
+| **Xác định** (Define) | Thu | Chốt vấn đề: chuẩn bị hồ sơ trước Cổng, không thay Cổng; viết mục tiêu, không làm, phản mục tiêu | Mục 2 của spec luồng mới |
+| **Phát triển** (Develop) | Mở | Vẽ 13 màn, so cách A (xoá trước, dựng theo đợt) với các cách khác; người dùng chọn cách A và duyệt màn | `screens-v1`, mục 4 của spec |
+| **Chuyển giao** (Deliver) | Thu | Làm theo 32 việc, mỗi việc có người soát; chạy kiểm thử trình duyệt trên mọi luồng, sửa lỗi tìm được rồi chạy lại | Kế hoạch luồng mới, `e2e/*.spec.mjs` |
+
+**Vòng lặp.** Mỗi lỗi trải nghiệm tìm được ở pha Chuyển giao quay về đúng pha của nó, không vá tại chỗ. Ví dụ đã gặp: câu hỏi có tên phường cũ bị trả "chưa có căn cứ" (về Xác định: hỏi lại phải đi trước trả lời); chuyên viên không thêm được căn cứ khi AI không tìm thấy (về Phát triển: thêm "Thêm căn cứ" vào màn soạn). Sửa xong thì cập nhật Phần II trước, rồi mới sửa mã.
+
+**Còn phải kiểm chứng** (vòng kim cương tiếp theo):
+
+1. Thử với ít nhất ba người dân lớn tuổi và ba cán bộ một cửa thật, giao đúng hành trình 1 và 2, ghi chỗ họ dừng lại hoặc hỏi lại.
+2. Thử với một chuyên viên và một lãnh đạo Sở tư pháp trên hành trình 3, đo thời gian từ lúc mở hàng việc tới lúc duyệt.
+3. Kiểm giấy chụp thật trong điều kiện xấu (tối, nghiêng, nhoè) so với giấy mẫu nhóm in.
+4. Ghi kết quả vào tài liệu này: persona nào sai thì sửa persona, quy tắc nào không đỡ được điểm đau thì sửa quy tắc.
+
+## E. Nguyên tắc trải nghiệm
+
+Năm nguyên tắc rút từ A đến D. Khi hai quy tắc ở Phần II mâu thuẫn, nguyên tắc đứng trước thắng.
+
+1. **Đúng trước, nhanh sau.** Không có căn cứ thì nói không có căn cứ và chỉ đường hỏi cán bộ; không bao giờ đoán. Mỗi con số pháp lý truy về được nguồn.
+2. **Hỏi ít, hỏi đúng lúc.** Hỏi lại bằng nút chọn, tối đa hai lần, chỉ khi câu trả lời phụ thuộc vào điều đó.
+3. **Riêng tư thấy được.** Người dân được nói rõ ảnh của họ không được lưu, ngay tại chỗ họ tải ảnh lên.
+4. **Một màn, một việc chính.** Mỗi màn chỉ một nút chính; ở Chữ lớn, mỗi màn chỉ một việc.
+5. **Trách nhiệm rõ ràng.** Cán bộ luôn thấy ai soạn, ai duyệt, duyệt thì điều gì xảy ra; hệ thống chặn một người tự soạn tự duyệt.
+
+# Phần II: Hệ thống giao diện
+
 ## 1. Định hướng
 
 - **Tin cậy trước tiên.** Người dân hỏi về giấy tờ, lệ phí, thời hạn. Giao diện phải trông chắc chắn, rõ ràng, không phô trương. Mọi con số và đoạn trích pháp lý đều đi kèm nguồn.
@@ -214,3 +316,5 @@ Mỗi thay đổi giao diện chạy bảng này trước khi báo xong:
 8. Số pháp lý có chip trích dẫn; ảnh người dân tải lên không ghi xuống đâu.
 9. Chuỗi giao diện bằng tiếng Việt, không em-dash, không biểu tượng cảm xúc; biểu tượng chỉ từ `@phosphor-icons/react`.
 10. `prefers-reduced-motion` tắt chuyển động; không có thông tin chỉ nằm trong hoạt hình.
+11. Đi lại hành trình ở mục C mà màn này thuộc về, trong vai persona tương ứng ở mục A: điểm đau của bước đó vẫn được đỡ, không thêm bước hay câu hỏi mới.
+12. Thay đổi không trái nguyên tắc nào ở mục E; nếu trái, sửa Phần I hoặc Phần II trước khi sửa mã.
