@@ -258,6 +258,23 @@ function aiClarify(message) {
 
 const calledTool = (message) => message?.tool_calls?.[0]?.function?.name
 
+// The model's answer when it is one answer call whose text is short enough, cites only retrieved chunks and states no
+// number those chunks lack; otherwise null.
+function checkedAnswer(message, retrieved, byId) {
+  if (calledTool(message) !== 'answer') return null
+  let result
+  try {
+    result = toolArgs(message, 'answer')
+  } catch {
+    return null // more than one call or arguments that are not an object: no usable answer
+  }
+  const text = typeof result.text === 'string' ? result.text.trim() : ''
+  const cited = Array.isArray(result.citations) ? result.citations.map((c) => byNumber(c, retrieved)) : result.citations
+  if (!text || text.length > MAX_ANSWER || !validateCitations({ citations: cited }, retrieved)) return null
+  const ids = [...new Set(cited)]
+  return grounded(text, ids.map((id) => byId.get(id))) ? { result, text, ids } : null
+}
+
 /**
  * ask({ question, history?, wardCode?, serviceCode?, facts?, clarifyRounds? }, { index, laws, retrieve, chat, rulesFor?, serviceFor? }) -> AskResult.
  * retrieve(query) -> chunks; chat(messages, tools) -> message; rulesFor(code) -> ruleSet | null; serviceFor(code) -> jsonld | null.
@@ -288,22 +305,23 @@ export async function ask({ question, history = [], wardCode, serviceCode: known
     { role: 'user', content: asked },
   ]
   const answerTool = ANSWER_TOOL(retrieved.map(citationId), serviceCodes)
-  let result
+  const byId = new Map(retrieved.map((c) => [citationId(c), c]))
+  let checked
   try {
-    const message = await chat(messages, canClarify ? [answerTool, HOI_LAI_TOOL] : [answerTool])
-    if (canClarify && calledTool(message) === 'hoi_lai') return aiClarify(message) ?? noBasis()
-    result = toolArgs(message, 'answer')
+    // Offered next to answer, hoi_lai drew the model into asking back on questions its bases answer, and into dropping
+    // the procedure it cited: it may ask back only once an answer to the question as it stands has failed the checks.
+    // That second call may only ask back: an answer from it would give a failed answer a second draw at the checks.
+    checked = checkedAnswer(await chat(messages, [answerTool]), retrieved, byId)
+    if (!checked && canClarify) {
+      const message = await chat(messages, [answerTool, HOI_LAI_TOOL])
+      return (calledTool(message) === 'hoi_lai' && aiClarify(message)) || noBasis()
+    }
   } catch (e) {
     if (e instanceof HttpError) throw e // queue full: the citizen should retry, nobody needs to answer
     return noBasis()
   }
-  const text = typeof result.text === 'string' ? result.text.trim() : ''
-  const cited = Array.isArray(result.citations) ? result.citations.map((c) => byNumber(c, retrieved)) : result.citations
-  if (!text || text.length > MAX_ANSWER || !validateCitations({ citations: cited }, retrieved)) return noBasis()
-
-  const byId = new Map(retrieved.map((c) => [citationId(c), c]))
-  const ids = [...new Set(cited)]
-  if (!grounded(text, ids.map((id) => byId.get(id)))) return noBasis()
+  if (!checked) return noBasis()
+  const { result, text, ids } = checked
   // A procedure reached only by a link is context, never the procedure the answer is about.
   // The procedure is decided by what was cited, not by the model's word.
   const citedServices = ids.filter((id) => byId.get(id).source_kind === 'service' && !byId.get(id).linked).map((id) => sourceIdOf(byId.get(id).source_id))

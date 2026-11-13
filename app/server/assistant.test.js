@@ -604,9 +604,34 @@ test('third clarify is not offered', async () => {
   const r = await ask({ question: 'khai sinh', serviceCode: '1.004873', facts: {}, clarifyRounds: 2 }, d)
   assert.equal(r.kind, 'answer', 'rules are not asked again after two rounds')
   assert.deepEqual(toolNames(d.calls.chat[0].tools), ['answer'])
-  const first = deps()
+  const first = deps({ reply: toolCall({ text: 'Không rõ.', citations: [] }) })
   await ask({ question: 'khai sinh', clarifyRounds: 1 }, first)
-  assert.deepEqual(toolNames(first.calls.chat[0].tools), ['answer', 'hoi_lai'])
+  assert.deepEqual(first.calls.chat.map((c) => toolNames(c.tools)), [['answer'], ['answer', 'hoi_lai']])
+})
+
+// Offered next to answer, hoi_lai made the model ask back on questions its bases answer ("which document?") and drop
+// the procedure it cited: asking back is for a question that cannot be answered as it stands.
+test('the model may ask back only after an answer to the question as asked fails its checks', async () => {
+  const answered = deps()
+  assert.equal((await ask({ question: 'khai sinh' }, answered)).kind, 'answer')
+  assert.deepEqual(answered.calls.chat.map((c) => toolNames(c.tools)), [['answer']])
+  for (const reply of [toolCall({ text: 'Không có căn cứ.', citations: [] }), toolCall({ text: 'Lệ phí là 99.000 đồng.', citations: ['service:1.001193'] }), { content: 'văn bản, không gọi công cụ' }]) {
+    const replies = [reply, hoiLai({ question: 'Bạn muốn khai sinh cho ai?', options: ['Con mới sinh', 'Người lớn'] })]
+    const d = deps({ chat: async (messages, tools) => { d.calls.chat.push({ messages, tools }); return replies.shift() } })
+    const r = await ask({ question: 'khai sinh' }, d)
+    assert.equal(r.kind, 'clarify')
+    assert.equal(r.source, 'ai')
+    assert.deepEqual(d.calls.chat.map((c) => toolNames(c.tools)), [['answer'], ['answer', 'hoi_lai']])
+  }
+  const redraw = [toolCall({ text: 'Lệ phí là 99.000 đồng.', citations: ['service:1.001193'] }), toolCall({ text: 'Cần tờ khai.', citations: ['service:1.001193'] })]
+  const again = deps({ chat: async (messages, tools) => { again.calls.chat.push({ messages, tools }); return redraw.shift() } })
+  assert.deepEqual(await ask({ question: 'khai sinh' }, again), { kind: 'no-basis', text: NO_BASIS }, 'a failed answer gets no second draw')
+  const down = deps({ chat: async (messages, tools) => { down.calls.chat.push({ messages, tools }); throw new TypeError('fetch failed') } })
+  assert.equal((await ask({ question: 'khai sinh' }, down)).kind, 'no-basis')
+  assert.equal(down.calls.chat.length, 1, 'an LLM that is down is not asked again')
+  const last = deps({ reply: toolCall({ text: 'Không có căn cứ.', citations: [] }) })
+  assert.equal((await ask({ question: 'khai sinh', clarifyRounds: 2 }, last)).kind, 'no-basis')
+  assert.equal(last.calls.chat.length, 1, 'after two rounds there is no second call')
 })
 
 test('hoi_lai call becomes clarify with 2 to 4 options', async () => {
