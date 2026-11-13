@@ -43,7 +43,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .head-mark circle + circle { stroke-width: 1.6; }
   .head-mark path { stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
   .head-nav { display: flex; gap: 2px; margin-left: 16px; }
-  .head-link { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-2); font: 600 15px var(--font-body); text-decoration: none; cursor: pointer; }
+  .head-link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-2); font: 600 15px var(--font-body); text-decoration: none; cursor: pointer; }
   .head-link svg { width: 14px; height: 14px; }
   .head-link:hover { background: var(--surface-2); color: var(--ink); }
   .head-link[aria-current='page'], .head-link[data-here] { background: var(--accent-soft); color: var(--accent-ink); }
@@ -57,7 +57,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
   /* Buttons of the right end share the bar's row; the date panel and its banner take a row of their own (AsOfControl). */
   .top-tools { display: contents; }
-  .asof-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-left: auto; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--pill); background: var(--surface-2); color: var(--ink-2); font: 600 13px var(--font-body); cursor: pointer; transition: background-color var(--base) var(--ease); }
+  .asof-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-left: auto; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--pill); background: var(--surface-2); color: var(--ink-2); font: 600 13px var(--font-body); cursor: pointer; transition: background-color var(--base) var(--ease); }
   .asof-toggle:hover { background: var(--line); }
   .asof-icon { flex-shrink: 0; }
   .asof-panel, .asof-banner { order: 9; flex-basis: 100%; }
@@ -72,6 +72,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .nav-sheet-close { position: absolute; top: 12px; right: 12px; }
 
   .bottom-bar { display: none; }
+
+  /* DESIGN.md section 7: every control of the frames is at least 44px high at every width (.btn is 40px and .btn-sm 32px on a computer). */
+  .top-bar .btn, .so-shell .btn, .nav-sheet .btn, .asof-panel input { min-height: 44px; }
+  .so-bar .icon-btn, .nav-sheet .icon-btn { width: 44px; height: 44px; }
 
   /* Department: a left rail with the pages this person may open (DESIGN.md section 4). */
   .so-shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100dvh; }
@@ -116,7 +120,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .so-menu { display: inline-grid; }
     .so-bar { padding: 8px 16px 0; }
     .so-content { padding: 12px 16px 64px; }
-    .asof-toggle, .head-item { min-height: 44px; }
   }
   @media (max-width: 639px) {
     .head-brand small, .head-big:not([aria-pressed='true']) span { display: none; }
