@@ -31,8 +31,9 @@ async function sweep(page, path) {
   const seen = watch(page)
   const res = await page.goto(path)
   expect(res.status(), path).toBe(200)
-  await expect(page.locator('main').first()).toBeVisible() // the frame drew: sign-in settled and the page rendered
+  await expect(page.getByRole('main').first()).toBeVisible() // the frame drew: sign-in settled and the page rendered
   await page.waitForLoadState('networkidle') // the page's own first calls have answered
+  await expect(page.getByRole('main'), `one main landmark on ${path}`).toHaveCount(1)
   expect(seen.console, `console errors on ${path}`).toEqual([])
   expect(seen.errors, `uncaught errors on ${path}`).toEqual([])
   expect(seen.requests, `failed same-origin requests on ${path}`).toEqual([])

@@ -64,17 +64,17 @@ export default function DieuHanhPage() {
 
   if (error) {
     return (
-      <main className="so-dash"><h1>Bảng điều hành</h1>
+      <div className="so-dash"><h1>Bảng điều hành</h1>
         <div className="error"><p>Không tải được số liệu: {error}</p><p><button type="button" className="secondary" onClick={() => load(days)}>Thử lại</button></p></div>
-      </main>
+      </div>
     )
   }
-  if (!stats || !changes) return <main className="so-dash"><h1>Bảng điều hành</h1><p className="status">Đang tải…</p></main>
+  if (!stats || !changes) return <div className="so-dash"><h1>Bảng điều hành</h1><p className="status">Đang tải…</p></div>
 
   const out = stats.outcomes
   const byDay = stats.by_day
   return (
-    <main className="so-dash">
+    <div className="so-dash">
       <header className="so-dash-head">
         <div>
           <h1>Bảng điều hành</h1>
@@ -133,6 +133,6 @@ export default function DieuHanhPage() {
           </div>
         </section>
       </div>
-    </main>
+    </div>
   )
 }
