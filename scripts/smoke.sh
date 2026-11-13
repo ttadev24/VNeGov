@@ -33,15 +33,25 @@ code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
 user=$(curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=vnegov-web -d username=chuyenvien.an \
   --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
+head_user=$(curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=vnegov-web -d username=lanhdao.so \
+  --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
 svc=$(curl -sf "$TOKEN_URL" -d grant_type=client_credentials -d client_id=vnegov-bff \
   --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
 check "identity: user gets a token" true "$([ -n "$user" ] && [ "$user" != null ] && echo true)"
+check "identity: the department leader gets a token" true "$([ -n "$head_user" ] && [ "$head_user" != null ] && echo true)"
 check "identity: platform service gets a token" true "$([ -n "$svc" ] && [ "$svc" != null ] && echo true)"
 
 # Flowable needs about a minute after `docker compose up`.
 for _ in $(seq 60); do
   [ "$(code -H "Authorization: Bearer $svc" "$GW/workflow/repository/deployments")" = 200 ] && break
   sleep 3
+done
+
+# The app deploys its two approval processes (app/processes) a moment after it starts, so these are waited for.
+process_count() { curl -s -H "Authorization: Bearer $svc" "$GW/workflow/repository/process-definitions?key=$1&latest=true" | jq -r '.total // 0'; }
+for key in vong-tra-loi duyet-ban-thao; do
+  for _ in $(seq 40); do [ "$(process_count "$key")" -ge 1 ] && break; sleep 3; done
+  check "workflow: the $key process is deployed" 1 "$(process_count "$key")"
 done
 
 check "gateway: /data without token is rejected" 401 "$(code "$GW/data/")"
