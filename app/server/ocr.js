@@ -55,7 +55,8 @@ export async function readPages(buf, type, { maxPages = 2, signal, fetch: send =
   }
   if (REFUSALS[res.status]) throw new HttpError(res.status, REFUSALS[res.status])
   if (!res.ok) throw Object.assign(new HttpError(503, OFF), { detail: `OCR HTTP ${res.status}` })
-  const { pages } = await res.json()
+  // A parse error would quote the start of the body, which is recognized text from the citizen's paper.
+  const { pages } = await res.json().catch(() => { throw Object.assign(new HttpError(503, OFF), { detail: 'OCR body is not JSON' }) })
   if (!Array.isArray(pages) || !pages.some((page) => page.lines?.some((line) => line.text?.trim()))) throw new HttpError(422, BLANK)
   return {
     pages: pages.map(({ width, height, lines, preview }) => ({

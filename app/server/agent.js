@@ -37,7 +37,9 @@ async function post(messages, tools, { temperature = 0.2, seed } = {}) {
     signal: AbortSignal.timeout(60_000),
   })
   if (!res.ok) throw new Error(`LLM HTTP ${res.status}`)
-  return withTextToolCall((await res.json()).choices[0].message, tools)
+  // A parse error would quote the start of the body, which can be model output or the OCR text it was given.
+  const body = await res.json().catch(() => { throw new Error(`LLM HTTP ${res.status}, body is not JSON`) })
+  return withTextToolCall(body.choices[0].message, tools)
 }
 
 const TOOL_CALL_TAG = /^<tool_call>([\s\S]*)<\/tool_call>$/

@@ -77,3 +77,14 @@ test('OCR_ENABLED=false gives 503 without calling the service', async () => {
     else process.env.OCR_ENABLED = before
   }
 })
+
+// The error handler logs a 5xx error with its message; a JSON parse error would quote the recognized text.
+test('a service answer that is not JSON gives 503 and quotes none of it', async () => {
+  const fetch = async () => new Response('Họ tên: Nguyễn Văn Bình, số 079123456789', { status: 200 })
+  await assert.rejects(readPages(Buffer.from('x'), 'image/png', { fetch }), (err) => {
+    assert.ok(err instanceof HttpError)
+    assert.equal(err.status, 503)
+    assert.ok(!JSON.stringify({ ...err, message: err.message, stack: err.stack }).includes('Họ tên'))
+    return true
+  })
+})

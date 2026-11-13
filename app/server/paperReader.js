@@ -85,7 +85,9 @@ export async function readPaper({ pages, docTypes, expected = null, chat }) {
     message = await chat(messages(lines, docTypes, expected), [PAPER_TOOL(docTypes, lines.map((l) => l.id))], { temperature: 0 })
   } catch (err) {
     if (err instanceof HttpError) throw err // the queue is full: keep its message
-    throw Object.assign(new HttpError(503, 'Trợ lý AI đang không khả dụng'), { detail: err.message })
+    // The error handler logs detail. Only an HTTP status or the error class goes there: a message may quote the model's answer.
+    const status = /^LLM HTTP \d{3}$/.test(err?.message ?? '') ? err.message : err?.name ?? 'Error'
+    throw Object.assign(new HttpError(503, 'Trợ lý AI đang không khả dụng'), { detail: status })
   }
   let result
   try {

@@ -87,3 +87,17 @@ test('a broken tool call gives 422 and a failed model gives 503', async () => {
   await assert.rejects(readPaper({ pages, docTypes, chat: async () => ({ content: 'xin chào' }) }), (err) => err.status === 422)
   await assert.rejects(readPaper({ pages, docTypes, chat: async () => { throw new Error('LLM HTTP 500') } }), (err) => err.status === 503)
 })
+
+// The error handler logs `detail` of a 5xx; a JSON parse error quotes the start of the body, which could be model or OCR text.
+test('a failed model call puts only the error class or the HTTP status into detail, never the body', async () => {
+  const body = 'Họ tên: Nguyễn Văn Bình, số 079123456789'
+  const parse = async () => { JSON.parse(body) }
+  await assert.rejects(readPaper({ pages, docTypes, chat: parse }), (err) => {
+    assert.equal(err.status, 503)
+    assert.equal(err.detail, 'SyntaxError')
+    assert.ok(!JSON.stringify({ ...err, message: err.message }).includes('Họ tên'))
+    return true
+  })
+  await assert.rejects(readPaper({ pages, docTypes, chat: async () => { throw new Error('LLM HTTP 500') } }), (err) => err.detail === 'LLM HTTP 500')
+  await assert.rejects(readPaper({ pages, docTypes, chat: async () => { throw new Error(`model said ${body}`) } }), (err) => err.detail === 'Error')
+})

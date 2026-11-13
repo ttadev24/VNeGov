@@ -108,3 +108,13 @@ test('a real tool call and plain text are passed on unchanged', async (t) => {
   t.mock.restoreAll()
   assert.deepEqual(await replyWith(t, 'Bạn vui lòng chỉ rõ thủ tục nào.', [tool('answer')]), { role: 'assistant', content: 'Bạn vui lòng chỉ rõ thủ tục nào.' })
 })
+
+test('a body that is not JSON fails without quoting the body', async (t) => {
+  const body = 'Họ tên: Nguyễn Văn Bình, số 079123456789'
+  t.mock.method(globalThis, 'fetch', async () => new Response(body, { status: 200 }))
+  await assert.rejects(agent.chat([{ role: 'user', content: 'x' }]), (err) => {
+    // A parse error quotes only the first characters, so the start of the body is what to look for.
+    assert.ok(!String(err.message).includes('Họ tên'), err.message)
+    return true
+  })
+})
