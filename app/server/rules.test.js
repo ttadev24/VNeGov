@@ -104,12 +104,12 @@ test('place for a bat-ky procedure says any commune', () => {
   const chungThuc = read('services/2.000815.jsonld')
   const c = evaluateChecklist({ service: chungThuc, ruleSet: { facts: [], rules: [] }, facts: {} })
   assert.match(c.place, /bất kỳ phường\/xã nào/)
-  assert.ok(!c.place.includes('nơi cư trú'))
+  assert.ok(!c.place.includes('nơi cư trú của người yêu cầu'))
 })
 
 test('place names an unmapped jurisdiction instead of dropping it', () => {
   const c = evaluateChecklist({ service: { ...service, 'x:jurisdiction': 'la' }, ruleSet, facts: {} })
-  assert.match(c.place, /la/)
+  assert.match(c.place, /nơi nộp chưa xác định: la/)
 })
 
 test('nextQuestion asks facts in declared order and stops when all known', () => {
