@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0019: Yêu cầu phát hành có chữ ký của instance tới Nguồn quốc gia
 
-Trạng thái: chấp nhận
+Trạng thái: Đã thay bởi [ADR 0025](0025-luong-moi.md). Lý do: không còn Nguồn quốc gia mô phỏng để gửi yêu cầu phát hành, và cập nhật luật nay là bản thảo trong Xưởng đi qua Lãnh đạo Sở duyệt.
 
 ## Bối cảnh
 

@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0017: Nhân vật 3D dựng bằng code với three.js
 
-Trạng thái: chấp nhận; phần "nhân vật dựng bằng code" được thay bằng [ADR 0022](0022-nhan-vat-rocketbox.md)
+Trạng thái: Đã thay bởi [ADR 0025](0025-luong-moi.md). Lý do: nhân vật 3D bị bỏ hẳn cùng thư viện three.js; trước đó [ADR 0022](0022-nhan-vat-rocketbox.md) đã thay phần "nhân vật dựng bằng code".
 
 ## Bối cảnh
 

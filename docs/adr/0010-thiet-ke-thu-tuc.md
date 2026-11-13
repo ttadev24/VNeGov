@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0010: Trình thiết kế thủ tục sinh luồng Flowable từ một mẫu BPMN
 
-Trạng thái: chấp nhận
+Trạng thái: chấp nhận. Phần luồng (sinh một quy trình Flowable `svc-<mã>` từ mẫu BPMN và xuất bản thẳng) Đã thay bởi [ADR 0025](0025-luong-moi.md): hồ sơ nộp ở phường bị bỏ, Flowable chạy hai quy trình cố định ([ADR 0027](0027-vong-tra-loi-flowable.md)) và thủ tục chỉ lên bản đang dùng sau khi Lãnh đạo Sở duyệt. Phần thông tin thủ tục, giấy tờ, căn cứ và rào chắn xuất bản vẫn đúng.
 
 ## Bối cảnh
 

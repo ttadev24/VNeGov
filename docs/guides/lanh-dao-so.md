@@ -1,0 +1,102 @@
+<!--
+============================================================================
+VNeGov — Chính Quyền Số
+Copyright (C) 2026  HUTECH-FOSS 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SPDX-License-Identifier: Apache-2.0
+For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+-->
+# Hướng dẫn cho Lãnh đạo Sở
+
+Tài liệu này dành cho vai **Lãnh đạo Sở** (`lanh-dao-so`). Bạn là người duyệt cuối cùng của mọi thứ Sở nói ra với người dân qua VNeGov: câu trả lời cho câu hỏi trợ lý không có căn cứ, bản cập nhật tri thức, quy tắc tính hồ sơ và thông tin thủ tục. Bạn cũng xem điều hành và cấp quyền cho trợ lý AI của đơn vị ngoài. Phần của Chuyên viên ở [chuyen-vien-so.md](chuyen-vien-so.md).
+
+Tài khoản thử: `lanhdao.so`, mật khẩu là `DEMO_USER_PASSWORD` trong `.env`. Bấm **Cán bộ Sở** ở góc trên bên phải của cổng để đăng nhập. Thanh bên có sáu mục: **Hàng việc**, **Chờ duyệt**, **Kho tri thức**, **Xưởng**, **Điều hành** và **Truy cập AI**.
+
+## Nguyên tắc bốn mắt
+
+**Người duyệt phải khác người soạn**, và đây là chốt của hệ thống chứ không chỉ của giao diện: máy chủ từ chối (409) và cơ sở dữ liệu cũng chặn. Vì vậy:
+
+- Một bản thảo bạn tự lưu cuối cùng thì bạn không duyệt được; nút **Duyệt và phát hành** được thay bằng một dòng giải thích.
+- Chỉ Chuyên viên Sở lưu và gửi duyệt; chỉ bạn duyệt. Giữ hai vai trên hai tài khoản khác nhau. Một tài khoản mang cả hai vai làm yếu bốn mắt: người đó có thể sửa nháp của người khác rồi tự duyệt, và cơ sở dữ liệu không phân biệt được ([ADR 0027](../adr/0027-vong-tra-loi-flowable.md)).
+- Trả về luôn kèm lý do. Duyệt luôn để lại một dòng trong sổ chỉ thêm.
+
+## 1. Chờ duyệt
+
+Trang `/so/duyet` gom mọi thứ đang chờ bạn vào một danh sách. Bộ lọc ở đầu trang chia theo loại: **Tất cả**, **Câu trả lời**, **Quy tắc**, **Thủ tục** (bản sửa tri thức nằm cùng nhóm câu trả lời). Mỗi mục ghi loại, người soạn và thời gian chờ.
+
+Chọn một mục để đọc. Bạn thấy:
+
+- **Nội dung** sắp được công bố: câu trả lời (kèm câu hỏi dạng chung), bộ quy tắc (kết quả và căn cứ của từng quy tắc), hoặc thông tin thủ tục (JSON-LD mở được trong khung gập).
+- **Trạng thái các phép kiểm** của máy: trích dẫn hợp lệ, con số khớp nguồn, điều luật còn hiệu lực. Máy kiểm chạy lại khi bạn bấm Duyệt; nếu không qua, mục không được duyệt và hiện danh sách lỗi.
+- **Căn cứ**: các chip điều luật và thủ tục đã trích; mở ra để đọc đoạn nguồn.
+- **Ba việc sẽ xảy ra khi bấm Duyệt**, tuỳ loại. Với câu trả lời: nó thành một mục tri thức có địa chỉ cố định (trợ lý dùng từ lần hỏi sau), người hỏi nhận ngay câu trả lời qua mã theo dõi, và một dòng sổ được ghi. Với quy tắc: bộ quy tắc của thủ tục có hiệu lực thay bộ đang dùng, câu trả lời và phiếu dùng quy tắc mới, và ghi sổ. Với thủ tục: thành một bản theo ngày hiệu lực (xuất bản ngay nếu đã đến ngày, chưa đến thì máy tự xuất bản đúng ngày), và ghi sổ.
+
+Hai nút:
+
+- **Duyệt và phát hành.** Trong một giao dịch: lưu câu trả lời cho mọi câu hỏi gắn với nó (kể cả các câu đã gộp vào), tạo mục tri thức, ghi một dòng sổ. Sau đó, chạy nền, trợ lý cập nhật chỉ mục.
+- **Trả về kèm lý do.** Hộp thoại **Lý do trả về** yêu cầu từ 5 đến 500 ký tự. Bản thảo quay lại Chuyên viên kèm lý do. Viết điều cụ thể cần sửa; Chuyên viên thấy nguyên văn lý do trên đầu màn soạn.
+
+Lưu ý khi duyệt:
+
+- **Đọc căn cứ, không chỉ dải chip.** Máy kiểm bảo đảm đoạn trích có nguyên văn trong điều luật và con số có trong nguồn; nó **không** bảo đảm câu trả lời đúng nghĩa, hay quy tắc đúng hoàn cảnh. Đó là việc của bạn.
+- **Luật sắp đổi.** Nếu căn cứ sắp hết hiệu lực, mục được duyệt vẫn dùng được đến ngày đó, rồi bị gắn cờ và ngừng được trích. Nghĩ trước xem có cần Chuyên viên soạn bản cập nhật không.
+- **Bản thảo thủ tục có ngày hiệu lực ở tương lai** không thay bản đang dùng ngay. Nếu đã có bản mới hơn đang hiệu lực, hệ thống từ chối duyệt (409) và Chuyên viên phải làm lại.
+- **Câu trả lời cho người dân sẽ mang dấu «đã được Lãnh đạo Sở duyệt».** Đừng duyệt thứ bạn chưa chịu trách nhiệm.
+
+## 2. Hàng việc và Kho tri thức
+
+Bạn xem được **Hàng việc** (`/so/hang-viec`) nhưng không phân loại hay soạn: các nút đó dành cho Chuyên viên, bạn chỉ thấy ghi chú chỉ-đọc. Dùng nó để biết câu nào đang quá hạn và ai đang giữ.
+
+**Kho tri thức** (`/so/tri-thuc`) cho xem mọi mục `KT-NNNN`, bộ lọc **Đang dùng**, **Gắn cờ**, **Đã thay**, địa chỉ cố định `/id/hoi-dap/KT-NNNN` và JSON-LD của từng mục. Soạn bản cập nhật là việc của Chuyên viên; khi họ trình, bản sửa vào hàng Chờ duyệt của bạn.
+
+## 3. Điều hành
+
+Trang `/so/dieu-hanh` có nút chọn **7 ngày** hoặc **30 ngày**. Nó cho thấy:
+
+- **Số câu hỏi theo ngày** và tỉ lệ **trả lời ngay** so với **không có căn cứ** (chuyển cán bộ).
+- **Câu đang chờ Sở** và **quá hạn**.
+- **Phiếu chuẩn bị đã lập** và tỉ lệ có dùng ảnh giấy tờ.
+- **Thủ tục** và **phường** được hỏi nhiều nhất.
+- **Thủ tục thiếu quy tắc**: ba thủ tục mẫu ngoài `1.004873` hiện chưa có bộ quy tắc.
+- **Luật thay đổi**: đếm ngược tới ngày hiệu lực của luật mới, số thủ tục, quy tắc và mục tri thức bị ảnh hưởng, và bảng tác động khi mở ra. Dựa trên bảng đối chiếu làm tay Luật Hộ tịch 2014 sang 2026.
+
+Mọi con số bấm vào ra danh sách nguồn. Số liệu chỉ đếm (loại sự kiện, thủ tục, phường, thời điểm, kết quả), không chứa nội dung câu hỏi của người dân. Trên stack có dữ liệu minh hoạ (`./scripts/seed-demo.py`), phần lớn con số là minh hoạ và được ghi rõ ở README.
+
+### Đối soát sổ
+
+Nút **Đối soát** (chỉ bạn bấm được) chạy `verify_ledger`: đi lại toàn bộ chuỗi băm của sổ duyệt chỉ thêm. Kết quả là «Chuỗi nguyên vẹn, N bản ghi» hoặc «Chuỗi bị đứt tại bản ghi số K». Chuỗi đứt nghĩa là dữ liệu của một lần duyệt đã bị sửa sau khi ghi: coi đó là sự cố, đừng bỏ qua, và báo theo [SECURITY.md](../../SECURITY.md). Giới hạn: sổ phát hiện việc sửa nhưng không phát hiện việc cắt phần đuôi chuỗi, và quản trị viên cơ sở dữ liệu có thể dựng lại cả chuỗi ([ADR 0028](../adr/0028-tri-thuc-json-ld.md)).
+
+## 4. Truy cập AI (MCP)
+
+Trang `/truy-cap-mcp` chỉ dành cho bạn. Nó cấp và thu hồi quyền cho trợ lý AI của một đơn vị ngoài (Claude, ChatGPT) dùng năm công cụ chỉ đọc của VNeGov: tra phường, tìm thủ tục, xem thủ tục, đọc điều luật và hỏi trợ lý. Công cụ không ghi gì và không trả hồ sơ hay dữ liệu cá nhân. Chuyên viên không mở được trang này và API từ chối họ.
+
+- **Cấp quyền mới:** nhập Họ tên, Email, Đơn vị, bấm **Cấp quyền**; mật khẩu tạm chỉ hiện một lần, hãy sao chép và gửi qua kênh riêng.
+- **Thu hồi:** có hiệu lực trong vài giây (đo được dưới 6 giây).
+- **Nhật ký** 100 dòng gần nhất: ai gọi công cụ nào, kết quả, thời gian; không lưu câu hỏi hay tham số.
+
+MCP tắt theo mặc định; trang ẩn khi chưa bật. Bật, cấu hình và các điều chưa kiểm: [mcp-ket-noi.md](mcp-ket-noi.md).
+
+## 5. Xưởng
+
+Bạn mở được **Xưởng** (`/thiet-ke`) nhưng chỉ xem: các tuyến ghi dành cho Chuyên viên. Khi Chuyên viên bấm **Trình duyệt**, bản thảo thủ tục hoặc quy tắc xuất hiện ở Chờ duyệt.
+
+## Khi gặp sự cố
+
+- **Nút Duyệt bị thay bằng một dòng giải thích:** tài khoản của bạn cũng là người lưu cuối cùng của bản thảo đó, tức là tài khoản đang mang cả hai vai. Dùng một tài khoản Lãnh đạo khác để duyệt.
+- **Duyệt báo bản thảo đã đổi:** Chuyên viên vừa lưu lại sau khi bạn mở. Mở lại danh sách và đọc bản mới.
+- **Duyệt báo lỗi kèm danh sách:** máy kiểm tìm thấy đoạn trích không nguyên văn, con số không có trong nguồn, hoặc luật hết hiệu lực. Trả về kèm lý do, chưa duyệt.
+- **«Hệ thống đang bận»:** hàng đợi mô hình đầy. Duyệt không cần mô hình, nhưng bước cập nhật chỉ mục sau đó có thể chậm.
+- **Trang báo thiếu vai:** tài khoản chưa có `lanh-dao-so`.

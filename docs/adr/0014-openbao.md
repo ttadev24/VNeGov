@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0014: OpenBao giữ khoá ký, CA mô phỏng và bí mật
 
-Trạng thái: chấp nhận
+Trạng thái: chấp nhận, đã thu hẹp bởi [ADR 0025](0025-luong-moi.md). Phần khoá ký, CA mô phỏng, transit, gốc tin cậy, liên bang và thu hồi bị bỏ cùng ký số; OpenBao ở lại để giữ bí mật của ứng dụng ở `kv/app`, tự mở khoá và tự cấu hình như mô tả dưới đây.
 
 ## Bối cảnh
 
