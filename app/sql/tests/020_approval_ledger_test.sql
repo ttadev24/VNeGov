@@ -21,6 +21,7 @@ BEGIN;
 INSERT INTO api.questions (id, code, question, status, drafted_by, draft, due_at) VALUES
   ('00000000-0000-4000-8000-000000000001', 'HD-TEST-0001', 'Làm khai sinh cần gì?', 'cho-duyet', 'chuyen.vien', '{}', now() + interval '2 days'),
   ('00000000-0000-4000-8000-000000000003', 'HD-TEST-0003', 'Khai sinh cần giấy tờ gì?', 'moi', NULL, NULL, now() + interval '2 days'),
+  ('00000000-0000-4000-8000-000000000004', 'HD-TEST-0004', 'Câu hỏi còn mới', 'moi', NULL, NULL, now() + interval '2 days'),
   ('00000000-0000-4000-8000-000000000002', 'HD-TEST-0002', 'Câu hỏi tự duyệt', 'cho-duyet', 'chuyen.vien', '{}', now() + interval '2 days');
 UPDATE api.questions SET merged_into = '00000000-0000-4000-8000-000000000001', status = 'da-gop' WHERE code = 'HD-TEST-0003';
 
@@ -44,6 +45,10 @@ DO $$ DECLARE a text; b text; n bigint; BEGIN
       'title', 'x', 'answer', 'x', 'citations', '[]'::jsonb, 'content_hash', repeat('c', 64)));
     ASSERT false, 'self approval raises P0403';
   EXCEPTION WHEN SQLSTATE 'P0403' THEN NULL; END;
+  BEGIN PERFORM api.approve_answer(jsonb_build_object('question_id', '00000000-0000-4000-8000-000000000004', 'approved_by', 'lanh.dao',
+      'title', 'x', 'answer', 'x', 'citations', '[]'::jsonb, 'content_hash', repeat('d', 64)));
+    ASSERT false, 'a question that was never awaiting approval raises';
+  EXCEPTION WHEN raise_exception THEN NULL; END;
   ASSERT (SELECT status FROM api.questions WHERE code = 'HD-TEST-0002') = 'cho-duyet', 'a refused approval changes nothing';
   ASSERT (SELECT count(*) FROM api.approval_events) = n + 1, 'a refused approval writes no event';
 END $$;

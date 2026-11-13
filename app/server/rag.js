@@ -123,7 +123,7 @@ export const chunkSources = ({ articles, services, areas, items = [] }) => [
  * so a caller holding a stale list can reload it. At most one ward chunk is kept: a question naming a place is otherwise
  * answered with wards only (the ward is resolved by lookup).
  * opts.itemLaws (Map item id -> cited law slugs): a knowledge item ('hoi-dap') is dropped when any law it cites is not in force on `today`.
- * An item or a cited law the maps do not know is dropped too and reported to onUnknown, like an unknown article law.
+ * Without itemLaws every knowledge item is dropped (fail closed). An item or a cited law the maps do not know is dropped too and reported to onUnknown, like an unknown article law.
  */
 export async function retrieve(svc, query, k, gw, laws, today = todayVN(), onUnknown = () => {}, opts = {}) {
   if (!(laws instanceof Map)) throw new TypeError('retrieve needs the law list (a Map of slug to law) to leave out laws not in force')
@@ -132,7 +132,8 @@ export async function retrieve(svc, query, k, gw, laws, today = todayVN(), onUnk
   const unknown = new Set()
   const { itemLaws } = opts
   const usable = rows.filter((c) => {
-    if (c.source_kind === 'hoi-dap' && itemLaws) {
+    if (c.source_kind === 'hoi-dap') {
+      if (!itemLaws) return false
       const itemId = sourceIdOf(c.source_id)
       const cited = itemLaws.get(itemId)
       if (!cited) { unknown.add(itemId); return false }

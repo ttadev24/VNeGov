@@ -269,3 +269,10 @@ test('retrieve drops a hoi-dap chunk whose item or cited law is unknown and repo
   assert.deepEqual(got.map((c) => c.source_id), ['KT-0002'], 'an item citing no law has nothing to expire')
   assert.deepEqual(unknown.sort(), ['KT-0003', 'luat-la'])
 })
+
+test('hoi-dap chunks are dropped when itemLaws is not given', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ embeddings: [[1]] }))
+  const rows = [{ source_kind: 'hoi-dap', source_id: 'KT-0001', text: 'x', score: 0.5 }, { source_kind: 'service', source_id: 's', text: 'x', score: 0.5 }]
+  const got = await retrieve('svc-token', 'q', 5, async () => rows, new Map(), '2027-03-01')
+  assert.deepEqual(got.map((c) => c.source_id), ['s'])
+})

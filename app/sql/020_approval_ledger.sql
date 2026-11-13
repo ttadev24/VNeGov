@@ -99,6 +99,9 @@ BEGIN
     RAISE EXCEPTION 'Không tìm thấy câu hỏi %', p ->> 'question_id';
   END IF;
   IF q.status <> 'cho-duyet' THEN
+    IF q.knowledge_id IS NULL THEN
+      RAISE EXCEPTION 'Câu hỏi % chưa ở trạng thái chờ duyệt', p ->> 'question_id';
+    END IF;
     RETURN q.knowledge_id;
   END IF;
   IF q.drafted_by = p ->> 'approved_by' THEN
