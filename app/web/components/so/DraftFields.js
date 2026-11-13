@@ -18,6 +18,8 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { X } from '@phosphor-icons/react'
+import { addCitation, removeCitation } from '../../lib/draftCitations.js'
+import CiteAdder from './CiteAdder.js'
 
 const MAX_TITLE = 200
 const MAX_TEXT = 2000
@@ -49,12 +51,13 @@ export default function DraftFields({ draft, onChange, readOnly }) {
                 <li key={c.id} className="chip so-cite-chip">
                   <b className="cite" aria-hidden="true">{i + 1}</b>{c.label || c.id}
                   {!readOnly && (
-                    <button type="button" className="so-chip-x" aria-label={`Bỏ căn cứ ${i + 1}: ${c.label || c.id}`} onClick={() => set({ citations: draft.citations.filter((x) => x.id !== c.id) })}><X aria-hidden="true" /></button>
+                    <button type="button" className="so-chip-x" aria-label={`Bỏ căn cứ ${i + 1}: ${c.label || c.id}`} onClick={() => set({ citations: removeCitation(draft.citations, c.id) })}><X aria-hidden="true" /></button>
                   )}
                 </li>
               ))}
             </ul>
           )}
+        {!readOnly && <CiteAdder onAdd={(c) => set({ citations: addCitation(draft.citations, c) })} />}
       </div>
     </>
   )

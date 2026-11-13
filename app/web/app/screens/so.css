@@ -100,6 +100,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .so-chip-x:hover { background: var(--line); color: var(--ink); }
   .so-chip-x:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   .so-chip-x svg { width: 14px; height: 14px; }
+  .so-cite-add { display: grid; gap: 12px; margin-top: 8px; padding: 12px; border: 1px dashed var(--line-2); border-radius: var(--r-sm); }
+  .so-cite-add .rule-search select { flex: 1; min-width: 0; }
 
   /* Sources: the quoted part is marked */
   .so-sources { display: grid; gap: 12px; align-content: start; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); }
