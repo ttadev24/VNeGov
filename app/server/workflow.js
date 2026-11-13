@@ -79,6 +79,11 @@ export async function startProcess({ gw, token, key, businessKey, variables }) {
   return { id: pi.id }
 }
 
+/** Ends a process instance that was started but could not be recorded, so it leaves no open task behind. */
+export async function deleteProcess({ gw, token, id }) {
+  await gw(token, `/workflow/runtime/process-instances/${enc(id)}`, { method: 'DELETE' })
+}
+
 export async function findTask({ gw, token, processInstanceId, taskKey }) {
   const found = await gw(token, '/workflow/query/tasks', { method: 'POST', body: { processInstanceId, taskDefinitionKey: taskKey, size: 1 } })
   const task = found.data[0]

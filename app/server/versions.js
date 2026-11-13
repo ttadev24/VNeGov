@@ -31,21 +31,23 @@ export async function versionAt({ gw, svc, code, asOf }) {
   return rows[0] ? { jsonld: rows[0].jsonld, effectiveFrom: rows[0].effective_from } : null
 }
 
-// Publishes, for each procedure, the latest version whose day has come when it differs from the running one. Every
+// Publishes, for each procedure, the latest version whose day has come when it differs from the running one or the service is not yet published. Every
 // approved publish also writes a service_versions row, so the latest due row is always the one that should be live;
 // draft saves only touch the draft column and never change either side of the comparison. Failures are logged per
 // procedure; the others still go.
 export async function promoteDueVersions({ gw, svc, today = todayVN(), sync, log, afterPublish, publishFn = publish }) {
   const [due, running] = await Promise.all([
     gw(svc, `/data/service_versions?effective_from=lte.${today}&select=code,effective_from,jsonld&order=effective_from.desc`),
-    gw(svc, '/data/services?select=code,jsonld'),
+    gw(svc, '/data/services?select=code,jsonld,status'),
   ])
-  const live = new Map(running.map((r) => [r.code, r.jsonld]))
+  const live = new Map(running.map((r) => [r.code, r]))
   const latest = new Map()
   for (const row of due) if (!latest.has(row.code)) latest.set(row.code, row)
   const promoted = []
   for (const [code, row] of latest) {
-    if (!live.has(code) || isDeepStrictEqual(live.get(code), row.jsonld)) continue
+    const current = live.get(code)
+    // A row still in draft status is not served to citizens even when its jsonld already equals the due version.
+    if (!current || (current.status === 'xuat-ban' && isDeepStrictEqual(current.jsonld, row.jsonld))) continue
     try {
       await publishFn(svc, row.jsonld, 'phien-ban', { gw, sync, afterPublish })
       promoted.push(code)

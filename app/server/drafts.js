@@ -18,10 +18,10 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { HttpError, isCalendarDate } from './forms.js'
-import { startProcess, findTask, completeTask } from './workflow.js'
+import { startProcess, findTask, completeTask, deleteProcess } from './workflow.js'
 import { validateRuleSet } from './rules.js'
 import { validateService, publish, CODE } from './designer.js'
-import { buildDraft, approvedContent } from './questions.js'
+import { buildDraft, approvedContent, claim, moveAndComplete } from './questions.js'
 import { contentHash } from './knowledge.js'
 import { todayVN } from './lawTime.js'
 import { storeBlank } from './toKhai.js'
@@ -74,31 +74,10 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 
 const unprocessable = (errors) => Object.assign(new HttpError(422, 'Bản thảo chưa qua được phép kiểm'), { errors })
 
-// The status in the filter makes two requests that arrive together change the row once; the second finds nothing and is refused.
-async function claimDraft(gw, token, row, from, patch) {
-  const changed = await gw(token, `/data/drafts?id=eq.${enc(row.id)}&status=eq.${enc(from)}`, { method: 'PATCH', prefer: 'return=representation', body: { ...patch, updated_at: new Date().toISOString() } })
-  if (!changed.length) throw new HttpError(409, 'Bản thảo đã được xử lý ở bước khác, hãy tải lại')
-  return changed[0]
-}
-
-// Same order as the question flow: the row moves first, the task is completed second, and a failed completion puts the row back.
-async function moveAndCompleteDraft({ gw, token, row, from, patch, taskKey, variables, log }) {
-  const before = { ...Object.fromEntries(Object.keys(patch).map((k) => [k, row[k] ?? null])), status: from }
-  await claimDraft(gw, token, row, from, patch)
-  const find = () => findTask({ gw, token, processInstanceId: row.process_instance_id, taskKey })
-  let task = null
-  try {
-    task = await find()
-    if (!task) throw new HttpError(409, 'Quy trình của bản thảo chưa ở bước này')
-    await completeTask({ gw, token, id: task.id, variables })
-  } catch (err) {
-    // A completion that went through but whose answer was lost leaves no task: the move stays, the process has moved too.
-    if (task && await find().then((t) => !t, () => false)) return
-    await gw(token, `/data/drafts?id=eq.${enc(row.id)}`, { method: 'PATCH', body: before })
-      .catch((e) => log?.error({ err: e, detail: e.detail }, 'could not put the draft back'))
-    throw err
-  }
-}
+const DRAFT_STEP = { table: 'drafts', busy: 'Bản thảo đã được xử lý ở bước khác, hãy tải lại', noStep: 'Quy trình của bản thảo chưa ở bước này' }
+const touch = (patch) => ({ ...patch, updated_at: new Date().toISOString() })
+const claimDraft = (gw, token, row, from, patch) => claim(gw, token, row, from, touch(patch), '', DRAFT_STEP)
+const moveAndCompleteDraft = (args) => moveAndComplete({ ...args, patch: touch(args.patch), ...DRAFT_STEP })
 
 function checkShape(kind, body) {
   if (!isObject(body)) throw new HttpError(400, 'Nội dung bản thảo không hợp lệ')
@@ -118,7 +97,7 @@ async function revisableItem(gw, token, id) {
 }
 
 const insertDraft = async (gw, token, fields) => {
-  const [row] = await gw(token, '/data/drafts', { method: 'POST', prefer: 'return=representation', body: { status: 'nhap', ...fields } })
+  const [row] = await gw(token, '/data/drafts', { method: 'POST', prefer: 'return=representation', body: fields })
   return draftView(row)
 }
 
@@ -176,10 +155,15 @@ async function ruleErrors({ gw, token, row }) {
   return errors
 }
 
-async function serviceErrors({ gw, token, row }) {
+async function serviceErrors({ gw, token, row, now }) {
   const [codes, articles] = await Promise.all([gw(token, '/data/services?select=code'), gw(token, '/data/law_articles?select=id')])
   const errors = validateService(row.body, codes.map((r) => r.code).filter((c) => c !== row.ref), articles.map((a) => a.id))
   if (row.body.identifier !== row.ref) errors.push(`Mã thủ tục trong nội dung (${row.body.identifier}) không khớp ${row.ref}`)
+  // A version already in force and dated after this draft would hide it at the next promotion, so the draft is refused instead of silently undone.
+  const today = todayVN(now)
+  const day = row.effective_from ?? today
+  const [newer] = await gw(token, `/data/service_versions?code=eq.${enc(row.ref)}&effective_from=gt.${day}&effective_from=lte.${today}&select=effective_from&order=effective_from.desc&limit=1`)
+  if (newer) errors.push(`Đã có phiên bản mới hơn của thủ tục này đang có hiệu lực từ ${newer.effective_from}; bản thảo ghi ngày hiệu lực ${day} sẽ không bao giờ được áp dụng. Hãy đặt ngày hiệu lực sau ngày đó`)
   return errors
 }
 
@@ -208,10 +192,13 @@ export async function submitDraft({ gw, token, row, user, now = new Date(), log 
     return { status: 'cho-duyet' }
   }
   await claimDraft(gw, token, row, row.status, { status: 'cho-duyet' })
+  let started = null
   try {
-    const { id } = await startProcess({ gw, token, key: PROCESS_KEY, businessKey: row.id, variables: { kind: row.kind, ref: row.ref, draftedBy: user.username } })
-    await gw(token, `/data/drafts?id=eq.${enc(row.id)}`, { method: 'PATCH', body: { process_instance_id: id } })
+    started = await startProcess({ gw, token, key: PROCESS_KEY, businessKey: row.id, variables: { kind: row.kind, ref: row.ref, draftedBy: user.username } })
+    await gw(token, `/data/drafts?id=eq.${enc(row.id)}`, { method: 'PATCH', body: { process_instance_id: started.id } })
   } catch (err) {
+    // An instance whose id could not be recorded would sit with an open task nobody can find.
+    if (started) await deleteProcess({ gw, token, id: started.id }).catch((e) => log?.error({ err: e, detail: e.detail }, 'could not cancel the process of a draft'))
     await gw(token, `/data/drafts?id=eq.${enc(row.id)}`, { method: 'PATCH', body: { status: row.status } })
       .catch((e) => log?.error({ err: e, detail: e.detail }, 'could not put the draft back'))
     throw err
@@ -246,6 +233,8 @@ export async function approveDraft({ gw, token, row, user, now = new Date(), syn
     return { status: 'da-duyet' }
   }
   if (row.status !== 'cho-duyet') throw new HttpError(409, 'Bản thảo chưa chờ duyệt')
+  // A submission whose process could not be recorded yet: approving now would leave its task open.
+  if (!row.process_instance_id) throw new HttpError(409, 'Bản thảo chưa sẵn sàng để duyệt, thử lại sau ít giây')
   const errors = await draftErrors({ gw, token, row, now })
   if (errors.length) throw unprocessable(errors)
 
@@ -254,14 +243,15 @@ export async function approveDraft({ gw, token, row, user, now = new Date(), syn
   const afterPublish = putFile && ((published) => storeBlank({ service: published, putFile })
     .catch((err) => log?.warn({ err, code: published.identifier }, 'blank form not stored')))
   const goLive = () => publish(token, row.body, user.username, { gw, sync, afterPublish })
-  // A procedure code the province has never had cannot own a version row (it references api.services), so it goes live first, whatever its day.
-  const isNew = row.kind === 'thu-tuc' && !(await gw(token, `/data/services?code=eq.${enc(row.ref)}&select=code`)).length
-  if (isNew) await goLive()
+  // A version row references api.services, so a code the province has never had gets its row first, as a draft ('nhap', which citizens never read), the way the designer's first save does.
+  if (row.kind === 'thu-tuc' && !(await gw(token, `/data/services?code=eq.${enc(row.ref)}&select=code`)).length) {
+    await gw(token, '/data/services', { method: 'POST', body: [{ code: row.ref, name: row.body.name, jsonld: row.body, jurisdiction: row.body['x:jurisdiction'], status: 'nhap', updated_by: user.username, updated_at: new Date().toISOString() }] })
+  }
 
   let result
   try {
     result = await gw(token, '/data/rpc/approve_draft', { method: 'POST', body: { p: {
-      draft_id: row.id, approved_by: user.username, today, content_hash: ledgerHash(row),
+      draft_id: row.id, approved_by: user.username, updated_at: row.updated_at, today, content_hash: ledgerHash(row),
       ...(row.kind === 'tri-thuc' ? { citations: approvedContent(row.body).citations } : {}),
     } } })
   } catch (err) {
@@ -272,8 +262,8 @@ export async function approveDraft({ gw, token, row, user, now = new Date(), syn
 
   let published = null
   if (row.kind === 'thu-tuc') {
-    published = isNew
-    if (!isNew && effectiveFrom <= today) {
+    published = false
+    if (effectiveFrom <= today) {
       // The approval is already recorded; the hourly promotion of due versions publishes it if this fails.
       published = await goLive().then(() => true, (err) => { log?.error({ err, detail: err.detail, code: row.ref }, 'approved procedure not published, the next promotion retries'); return false })
     }

@@ -40,9 +40,10 @@ COMMENT ON TABLE api.drafts IS 'Bản thảo chờ Lãnh đạo Sở duyệt (qu
 CREATE INDEX IF NOT EXISTS drafts_status_idx ON api.drafts (status, updated_at);
 
 -- Applies an approved draft and writes its ledger row in one transaction. The BFF checks the content first; this is the
--- second layer. p: draft_id, approved_by, content_hash, today (YYYY-MM-DD, the Vietnam date, used when a procedure draft
--- has no effective_from). Returns {ref, seq, effective_from}: ref is the new KT id for tri-thuc, else the draft's ref.
--- Errors: P0403 the approver is the drafter (BFF answers 409); P0409 the draft is not awaiting approval, or the item was replaced meanwhile.
+-- second layer. p: draft_id, approved_by, content_hash, updated_at (the draft's updated_at as the BFF read and hashed it), today
+-- (YYYY-MM-DD, the Vietnam date, used when a procedure draft has no effective_from). Returns {ref, seq, effective_from}: ref is the new KT id for tri-thuc, else the draft's ref.
+-- Errors: P0403 the approver is the drafter (BFF answers 409); P0409 the draft is not awaiting approval, was edited after the BFF
+-- read it, a newer procedure version is already in force, or the item was replaced meanwhile.
 CREATE OR REPLACE FUNCTION api.approve_draft(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
@@ -63,7 +64,18 @@ BEGIN
   IF d.drafted_by = p ->> 'approved_by' THEN
     RAISE EXCEPTION 'Người duyệt không được là người soạn' USING ERRCODE = 'P0403';
   END IF;
+  -- The body the BFF checked, hashed and (for a procedure) published is the body applied here.
+  IF d.updated_at IS DISTINCT FROM (p ->> 'updated_at')::timestamptz THEN
+    RAISE EXCEPTION 'Bản thảo % đã được sửa sau khi đọc', d.id USING ERRCODE = 'P0409';
+  END IF;
   out_ref := d.ref;
+  IF d.kind = 'thu-tuc' THEN
+    from_day := coalesce(d.effective_from, (p ->> 'today')::date);
+    -- A version that is already in force and newer would hide this one at the next promotion.
+    IF EXISTS (SELECT 1 FROM api.service_versions v WHERE v.code = d.ref AND v.effective_from > from_day AND v.effective_from <= (p ->> 'today')::date) THEN
+      RAISE EXCEPTION 'Đã có phiên bản mới hơn của thủ tục % đang có hiệu lực', d.ref USING ERRCODE = 'P0409';
+    END IF;
+  END IF;
 
   IF d.kind = 'quy-tac' THEN
     INSERT INTO api.service_rules (service_code, body, updated_by, updated_at)
@@ -87,7 +99,6 @@ BEGIN
     'drafted_by', d.drafted_by, 'approved_by', p ->> 'approved_by', 'at', ts));
 
   IF d.kind = 'thu-tuc' THEN
-    from_day := coalesce(d.effective_from, (p ->> 'today')::date);
     INSERT INTO api.service_versions (code, effective_from, jsonld, approved_seq)
     VALUES (d.ref, from_day, d.body, out_seq)
     ON CONFLICT (code, effective_from) DO UPDATE SET jsonld = excluded.jsonld, approved_seq = excluded.approved_seq;
@@ -99,7 +110,10 @@ END $$;
 
 -- BFF-only, like the other ledgers. The BFF moves a draft between nhap, cho-duyet and tra-ve; only approve_draft sets da-duyet and approved_by.
 REVOKE ALL ON api.drafts FROM app_user;
-GRANT SELECT, INSERT ON api.drafts TO app_service;
+-- A new draft is always 'nhap' with no approver (column defaults); the BFF cannot insert a row that is already approved.
+REVOKE INSERT ON api.drafts FROM app_service;
+GRANT SELECT ON api.drafts TO app_service;
+GRANT INSERT (kind, ref, body, effective_from, drafted_by) ON api.drafts TO app_service;
 GRANT UPDATE (body, effective_from, status, drafted_by, return_reason, process_instance_id, updated_at) ON api.drafts TO app_service;
 REVOKE EXECUTE ON FUNCTION api.approve_draft(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION api.approve_draft(jsonb) TO app_service;
