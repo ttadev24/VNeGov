@@ -22,6 +22,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { Camera, ListChecks, PhoneCall } from '@phosphor-icons/react'
 import { answerPages, askScreen } from '../../lib/askScreen.js'
+import { NO_ID_NUMBERS } from '../../lib/askParam.js'
 import { choiceView } from '../../lib/blocks.js'
 import { useStepHistory } from '../../lib/useStepHistory.js'
 import MicButton from '../MicButton.js'
@@ -86,10 +87,11 @@ function CallScreen({ a, onBack }) {
       </div>
       <div className="field">
         <label htmlFor="call-input">Câu hỏi gửi cán bộ</label>
-        <input id="call-input" className="step-input" value={text} maxLength={a.maxQuestion} autoComplete="off" onChange={(e) => setText(e.target.value)} />
+        <input id="call-input" className="step-input" value={text} maxLength={a.maxQuestion} autoComplete="off" aria-describedby="call-input-help" onChange={(e) => setText(e.target.value)} />
+        <p id="call-input-help" className="help-line">{NO_ID_NUMBERS}</p>
       </div>
       {note && <p className="mic-note" role="status">{note}</p>}
-      {text.trim() && <div className="step-links"><OfficerAsk primary question={text.trim()} serviceCode={asked?.result.serviceCode} wardCode={ward} facts={asked?.facts} reason={CALL_REASON} /></div>}
+      {text.trim() && <div className="step-links"><OfficerAsk primary question={text.trim()} serviceCode={asked?.result.serviceCode} wardCode={ward} facts={asked?.facts} reason={CALL_REASON} reminder={false} /></div>}
     </Step>
   )
 }
@@ -125,7 +127,8 @@ export default function LargeAsk({ a }) {
         </div>
         <div className="field">
           <label htmlFor="ask-input">Hoặc gõ câu hỏi của bác</label>
-          <input id="ask-input" className="step-input" ref={a.inputRef} value={a.input} maxLength={a.maxQuestion} autoComplete="off" onChange={(e) => a.onInput(e.target.value)} />
+          <input id="ask-input" className="step-input" ref={a.inputRef} value={a.input} maxLength={a.maxQuestion} autoComplete="off" aria-describedby="ask-input-help" onChange={(e) => a.onInput(e.target.value)} />
+          <p id="ask-input-help" className="help-line">{NO_ID_NUMBERS}</p>
         </div>
         {a.micNote && <p className="mic-note" role="status">{a.micNote}</p>}
         <div className="step-links">

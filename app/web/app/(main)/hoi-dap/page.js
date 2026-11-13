@@ -37,7 +37,7 @@ import { createPlayer } from '../../../lib/player.js'
 import { readMode as loadReadMode, saveReadMode, shouldAutoRead } from '../../../lib/autoRead.js'
 import { formatDay, isValidDay, todayVN } from '../../../lib/asOf.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
-import { MAX_QUESTION, readAskParam } from '../../../lib/askParam.js'
+import { MAX_QUESTION, NO_ID_NUMBERS, readAskParam } from '../../../lib/askParam.js'
 
 const ASK_BACK_REASON = 'Trợ lý hỏi lại, người dân chọn hỏi cán bộ'
 const EXAMPLES = ['Phường cũ của tôi nay là phường nào?', 'Khai sinh cho con cần giấy tờ gì?', 'Chứng thực bản sao ở đâu?']
@@ -236,7 +236,7 @@ export default function AskPage() {
       </div>
 
       <Composer id="question" label="Câu hỏi của bạn" value={input} busy={busy} inputRef={inputRef} placeholder="Ví dụ: Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn"
-        onChange={onInput} onSubmit={ask} onHeard={() => { heard.current = true }} onMicTap={onMicTap} />
+        onChange={onInput} onSubmit={ask} onHeard={() => { heard.current = true }} onMicTap={onMicTap} help={NO_ID_NUMBERS} />
       {speak && (
         <label className="read-mode">
           Tự đọc:

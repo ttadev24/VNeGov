@@ -62,4 +62,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .card-soft:hover { border-color: var(--border-strong); }
   .card-quiet { background: var(--muted); border-radius: var(--radius-sm); }
 
+  /* Help line (DESIGN.md section 5) */
+  .help-line { margin: 0; color: var(--ink-3); font-size: 13px; line-height: 1.55; }
+
 }

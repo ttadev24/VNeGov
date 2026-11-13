@@ -19,6 +19,9 @@
 // ============================================================================
 export const MAX_QUESTION = 500
 
+/** Shown wherever a citizen types a question that may reach an officer: the question is stored and read by staff (spec 6.4). */
+export const NO_ID_NUMBERS = 'Không ghi số căn cước, số giấy tờ hay số điện thoại vào câu hỏi.'
+
 /** The address of Hỏi đáp that asks `question` once (D37). */
 export const askHref = (question) => `/hoi-dap?hoi=${encodeURIComponent(question)}`
 

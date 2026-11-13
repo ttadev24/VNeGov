@@ -18,16 +18,19 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import Link from 'next/link'
 import { ChatCircleDots, Check } from '@phosphor-icons/react'
 import { publicApi } from '../../lib/api.js'
+import { NO_ID_NUMBERS } from '../../lib/askParam.js'
 
 /**
  * "Hỏi cán bộ": one tap sends the question to the department (no account, no phone number) and shows the tracking code.
  * serviceCode, wardCode and facts are left out of the context when empty; the context is what /public/questions accepts.
+ * reminder false leaves out the line about ID numbers, for a screen that already shows it at its input.
  */
-export default function OfficerAsk({ question, serviceCode, wardCode, facts, reason, primary = false }) {
+export default function OfficerAsk({ question, serviceCode, wardCode, facts, reason, primary = false, reminder = true }) {
+  const helpId = useId()
   const context = { ...(serviceCode && { serviceCode }), ...(wardCode && { wardCode }), ...(facts && { facts }), reason }
   const [state, setState] = useState({ phase: 'idle' }) // idle | sending | sent { code } | failed { message }
   async function send() {
@@ -57,9 +60,10 @@ export default function OfficerAsk({ question, serviceCode, wardCode, facts, rea
   return (
     <>
       {live}
-      <button type="button" className={primary ? 'btn btn-primary' : 'btn btn-ghost'} disabled={state.phase === 'sending'} aria-busy={state.phase === 'sending'} onClick={send}>
+      <button type="button" className={primary ? 'btn btn-primary' : 'btn btn-ghost'} disabled={state.phase === 'sending'} aria-busy={state.phase === 'sending'} aria-describedby={reminder ? helpId : undefined} onClick={send}>
         <ChatCircleDots aria-hidden="true" />{state.phase === 'sending' ? 'Đang gửi…' : 'Hỏi cán bộ'}
       </button>
+      {reminder && <p id={helpId} className="help-line">{NO_ID_NUMBERS}</p>}
       {state.phase === 'failed' && <p className="error">{state.message} Câu hỏi của bạn vẫn còn ở đây, bấm Hỏi cán bộ để thử lại.</p>}
     </>
   )

@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_QUESTION, readAskParam } from './askParam.js'
+import { MAX_QUESTION, NO_ID_NUMBERS, readAskParam } from './askParam.js'
 
 test('the question in ?hoi= is trimmed, capped at 500 and empty means none', () => {
   assert.equal(readAskParam('?hoi=%20Khai%20sinh%20'), 'Khai sinh')
@@ -27,4 +27,10 @@ test('the question in ?hoi= is trimmed, capped at 500 and empty means none', () 
   assert.equal(readAskParam(''), null)
   assert.equal(MAX_QUESTION, 500)
   assert.equal(readAskParam('?hoi=' + 'a'.repeat(600)).length, MAX_QUESTION)
+})
+
+test('the reminder names the numbers not to type, in one sentence with no em-dash', () => {
+  for (const word of ['căn cước', 'giấy tờ', 'điện thoại']) assert.ok(NO_ID_NUMBERS.includes(word), word)
+  assert.match(NO_ID_NUMBERS, /^[^.]+\.$/)
+  assert.doesNotMatch(NO_ID_NUMBERS, /\u2014/)
 })

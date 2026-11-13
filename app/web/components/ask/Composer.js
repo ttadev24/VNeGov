@@ -27,9 +27,10 @@ import { MAX_QUESTION } from '../../lib/askParam.js'
 /**
  * The question box: text, the microphone, and the two doors to a paper (upload and camera both open /doc-giay; nothing is read here).
  * onChange gets the text; onHeard tells the page the text came from the microphone; onMicTap runs on a tap of the microphone
- * (the page stops any reading and unlocks sound inside the tap). inputRef lets the page focus the box.
+ * (the page stops any reading and unlocks sound inside the tap). inputRef lets the page focus the box. help is a line of guidance
+ * under the box, read with it by a screen reader.
  */
-export default function Composer({ id, label, value, onChange, onSubmit, onHeard, onMicTap, inputRef, busy = false, large = false, placeholder = '' }) {
+export default function Composer({ id, label, value, onChange, onSubmit, onHeard, onMicTap, inputRef, busy = false, large = false, placeholder = '', help = '' }) {
   const own = useRef(null)
   const ref = inputRef ?? own
   const [micNote, setMicNote] = useState('')
@@ -44,6 +45,7 @@ export default function Composer({ id, label, value, onChange, onSubmit, onHeard
         value={value}
         maxLength={MAX_QUESTION}
         placeholder={placeholder}
+        aria-describedby={help ? `${id}-help` : undefined}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (ready) onSubmit(value) } }}
       />
@@ -57,6 +59,7 @@ export default function Composer({ id, label, value, onChange, onSubmit, onHeard
           <button type="submit" className="btn btn-primary composer-send" disabled={!ready} aria-label="Gửi câu hỏi"><ArrowUp aria-hidden="true" weight="bold" /></button>
         </span>
       </div>
+      {help && <p id={`${id}-help`} className="help-line">{help}</p>}
       {micNote && <p className="mic-note" role="status">{micNote}</p>}
     </form>
   )
