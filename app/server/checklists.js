@@ -59,13 +59,23 @@ async function load({ gw, svc, serviceCode }) {
   return { service: service.jsonld, ruleSet: rules?.body }
 }
 
-async function compute({ gw, svc, serviceCode, wardCode, facts, confirmed, loaded }) {
+// The form is secondary to the sheet: a layout file that cannot be read gives a blank form, not a failed sheet.
+async function formFieldsOf(service, layoutOf, log) {
+  try {
+    return formFieldIds(await layoutOf(service))
+  } catch (err) {
+    log?.warn({ err, code: service.identifier }, 'declaration form layout not read; the sheet offers the blank form')
+    return []
+  }
+}
+
+async function compute({ gw, svc, serviceCode, wardCode, facts, confirmed, loaded, layoutOf = layoutFor, log }) {
   const { service, ruleSet } = loaded ?? await load({ gw, svc, serviceCode })
   const [area] = wardCode ? await gw(svc, `/data/areas?code=eq.${enc(wardCode)}&select=name`) : []
   // The link comes from the procedure's own record and is checked as a https dichvucong.gov.vn address; null when it has none.
   const checklist = evaluateChecklist({ service, ruleSet, facts, confirmed, ward: area?.name })
   // Field ids only, never a value: the page compares them with the values in its own tab to say "điền sẵn" or a blank form.
-  const formFields = formFieldIds(await layoutFor(service))
+  const formFields = await formFieldsOf(service, layoutOf, log)
   // A paper the citizen confirmed but no row takes (no rule asked for it yet) stays visible instead of vanishing from the sheet.
   const extraPapers = (confirmed ?? []).filter((c) => !checklist.items.some((i) => i.docType === c.docType))
     .map((c) => ({ docType: c.docType, name: DOC_TYPE_NAMES.get(c.docType) ?? c.docType, source: c.source }))
@@ -84,11 +94,11 @@ export function checklistSummary({ items, requiredDone, requiredTotal, place }) 
 // A duplicate key comes back from the platform as a 409, which gw reports in the error detail.
 const isDuplicate = (err) => /-> 409 /.test(err?.detail ?? '')
 
-export async function createChecklist({ gw, svc, serviceCode, wardCode, facts, confirmed }) {
+export async function createChecklist({ gw, svc, serviceCode, wardCode, facts, confirmed, layoutOf, log }) {
   const cleanedConfirmed = cleanConfirmed(confirmed ?? [])
   const loaded = await load({ gw, svc, serviceCode })
   const cleanedFacts = cleanFacts(facts, loaded.ruleSet)
-  const checklist = await compute({ gw, svc, serviceCode, wardCode, facts: cleanedFacts, confirmed: cleanedConfirmed, loaded })
+  const checklist = await compute({ gw, svc, serviceCode, wardCode, facts: cleanedFacts, confirmed: cleanedConfirmed, loaded, layoutOf, log })
   const row = { service_code: serviceCode, ward_code: wardCode ?? null, facts: cleanedFacts, confirmed: cleanedConfirmed }
   for (let attempt = 1; ; attempt++) {
     const code = newCode('PCB', [4, 2])
@@ -102,11 +112,11 @@ export async function createChecklist({ gw, svc, serviceCode, wardCode, facts, c
 }
 
 // Recomputed from the procedure and rules in force now, so a stored sheet never shows an out-of-date list.
-export async function loadChecklist({ gw, svc, code }) {
+export async function loadChecklist({ gw, svc, code, layoutOf, log }) {
   const [row] = await gw(svc, `/data/checklists?code=eq.${enc(code)}&select=service_code,ward_code,facts,confirmed`)
   if (!row) return null
   try {
-    const checklist = await compute({ gw, svc, serviceCode: row.service_code, wardCode: row.ward_code, facts: row.facts, confirmed: row.confirmed })
+    const checklist = await compute({ gw, svc, serviceCode: row.service_code, wardCode: row.ward_code, facts: row.facts, confirmed: row.confirmed, layoutOf, log })
     return { code, checklist }
   } catch (err) {
     // The procedure was withdrawn since the sheet was saved: the sheet is gone for the citizen too.

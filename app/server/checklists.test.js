@@ -80,6 +80,21 @@ test('a confirmed paper the procedure does not ask for is still on the sheet, un
   assert.deepEqual(divorcedSheet.checklist.extraPapers, [])
 })
 
+test('a form layout that cannot be read leaves the sheet working, with a blank form and a warning', async () => {
+  const { gw } = fakeGw()
+  const warned = []
+  const log = { warn: (obj, msg) => warned.push({ obj, msg }) }
+  const layoutOf = async () => { throw new SyntaxError('Unexpected token in data/forms/1.004873.json') }
+  const made = await createChecklist({ gw, svc: 't', serviceCode: '1.004873', facts: {}, confirmed: [], layoutOf, log })
+  assert.deepEqual(made.checklist.formFields, [])
+  assert.ok(made.checklist.items.length > 0)
+  assert.equal(warned.length, 1)
+  assert.equal(warned[0].obj.code, '1.004873')
+  const opened = await loadChecklist({ gw, svc: 't', code: made.code, layoutOf, log })
+  assert.deepEqual(opened.checklist.formFields, [])
+  assert.equal(warned.length, 2)
+})
+
 test('stored row has no personal values', async () => {
   const { gw, db } = fakeGw()
   const confirmed = [
