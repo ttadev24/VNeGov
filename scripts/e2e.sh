@@ -184,8 +184,9 @@ fi
 
 
 # Scenario 2: a question without a basis goes to the department, is drafted and approved by two people, and is then answered at once.
-# The passport question is out of scope for every published procedure (app/eval/assistant-cases.json, o02).
-question="Làm hộ chiếu phổ thông lần đầu mất bao lâu?"
+# The company-registration question is out of scope for every published procedure. It is no case of app/eval/assistant-cases.json
+# and carries the run's stamp, so the item this scenario approves answers only this run's question, never an evaluation case.
+question="Thành lập doanh nghiệp tư nhân cần những giấy tờ gì? (đợt thử $(date +%s))"
 reply=$(ask "$(jq -nc --arg q "$question" '{question: $q}')")
 check "scenario 2: no basis to answer" no-basis "$(jq -r .kind <<<"$reply")"
 made=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/questions" \
@@ -200,12 +201,12 @@ check "scenario 2: the draft assistant returns sources and checks" true "$(jq '(
 # The model's own draft is saved when it passes all three checks; otherwise a fixed one grounded in a published procedure stands in,
 # so the rest of the flow is still checked. It has no figures, which the number check would trace to a source.
 if [ "$(jq '.checks | length > 0 and all(.[]; . == true)' <<<"$ai" 2>/dev/null)" = true ]; then
-  draft=$(jq -c --arg t "Hộ chiếu phổ thông lần đầu" '{title: $t, text: .text, citations: [.citations[] | {id}]}' <<<"$ai")
+  draft=$(jq -c --arg t "Giấy tờ thành lập doanh nghiệp tư nhân" '{title: $t, text: .text, citations: [.citations[] | {id}]}' <<<"$ai")
 else
   # A question without basis usually gets a draft with no source; on screen 9 the specialist cites one by hand ("Thêm căn cứ",
   # e2e/so-vong-tra-loi.spec.mjs drives it). This script is API-level, so it saves that hand-made draft directly.
   echo "WARN draft-ai did not pass its checks ($(jq -c '.checks' <<<"$ai"), $(jq '.citations | length' <<<"$ai") sources); a fixed draft citing service:1.001193 is saved through the API, as the specialist would cite it by hand" >&2
-  draft=$(jq -nc '{title: "Hộ chiếu phổ thông lần đầu", text: "Hộ chiếu phổ thông không thuộc các thủ tục do phường, xã giải quyết, nên hệ thống này chưa hướng dẫn được. Xin liên hệ cơ quan quản lý xuất nhập cảnh.", citations: [{id: "service:1.001193"}]}')
+  draft=$(jq -nc '{title: "Giấy tờ thành lập doanh nghiệp tư nhân", text: "Thành lập doanh nghiệp không thuộc các thủ tục do phường, xã giải quyết, nên hệ thống này chưa hướng dẫn được. Xin liên hệ cơ quan đăng ký kinh doanh.", citations: [{id: "service:1.001193"}]}')
 fi
 saved=$(put chuyenvien.an "/questions/$qid/draft" "$draft")
 check "scenario 2: the draft passes the three checks" true "$(jq '.checks | length > 0 and all(.[]; . == true)' <<<"$saved")"
