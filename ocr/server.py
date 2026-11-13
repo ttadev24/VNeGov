@@ -18,10 +18,11 @@
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
 """Text lines with boxes from images and PDFs over HTTP: GET /health, POST /read?maxPages=2 with the file as the body.
-Nothing a citizen uploads is written to disk or logged: files live in memory for the length of one request."""
+Nothing a citizen uploads is logged or written to a disk: files live in memory for one request, and the temp file Tesseract needs lives in /tmp, which the container mounts as tmpfs (RAM only) on a read-only root."""
 import io
 import json
 import os
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -159,6 +160,9 @@ def make_handler(engine, max_bytes):
                     pages = read_pdf(data, engine, min(max_pages, HARD_MAX_PAGES)) if kind == PDF_TYPE else read_image(data, engine)
             except Unreadable as error:
                 return self.reply(422, {"error": str(error)})
+            except Exception as error:  # the message could hold recognized text, so only the class name is logged
+                print(f"ocr: {type(error).__name__} while reading", file=sys.stderr, flush=True)
+                return self.reply(500, {"error": "the file could not be read"})
             self.reply(200, {"engine": engine.name, "pages": pages})
 
         def log_message(self, *_):  # one line per request would drown the compose logs
