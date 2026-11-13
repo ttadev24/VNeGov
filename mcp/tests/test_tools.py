@@ -253,6 +253,20 @@ async def test_bff_busy_answers_carry_retry_after(server, fake, status, headers,
             await client.call_tool('hoi_tro_ly', {'cau_hoi': 'Khai sinh cần gì?'})
 
 
+async def test_xem_thu_tuc_lists_a_note_of_the_procedure_as_a_note_not_a_paper(server, fake):
+    note = 'Không được ủy quyền; một bên có thể trực tiếp nộp hồ sơ'
+    fake.overrides['/id/service/1.000894'] = {**SERVICE_LD, 'documentsRequired': [
+        {'name': 'Tờ khai', 'required': True}, {'name': note, 'required': False, 'x:kind': 'note'}]}
+    out = await call(server, 'xem_thu_tuc', {'ma': '1.000894'})
+    assert out['giay_to'] == [{'ten': 'Tờ khai', 'bat_buoc': True}]
+    assert out['luu_y'] == [note]
+
+
+async def test_xem_thu_tuc_without_a_note_has_no_luu_y(server, fake):
+    out = await call(server, 'xem_thu_tuc', {'ma': '1.000894'})
+    assert 'luu_y' not in out
+
+
 async def test_nested_values_are_reduced_to_allowed_fields(server, fake):
     fake.overrides['/id/service/1.000894'] = {**SERVICE_LD, 'provider': {
         '@type': 'GovernmentOrganization', 'name': 'UBND cấp xã', 'email': 'can-bo-1@example.test'}}
@@ -314,7 +328,7 @@ ALLOWED = {
     'tra_phuong': {'ket_qua', 'ma', 'ten', 'nguon'},
     'tim_thu_tuc': {'ket_qua', 'ma', 'ten', 'tham_quyen', 'le_phi', 'thoi_han', 'nguon'},
     'xem_thu_tuc': {'ma', 'ten', 'linh_vuc', 'co_quan', 'le_phi', 'so_tien', 'don_vi', 'ghi_chu', 'thoi_han',
-                    'ghi_chu_thoi_han', 'thoi_gian_xac_minh', 'giay_to', 'bat_buoc', 'can_cu', 'tham_quyen', 'cap_giay',
+                    'ghi_chu_thoi_han', 'thoi_gian_xac_minh', 'giay_to', 'bat_buoc', 'luu_y', 'can_cu', 'tham_quyen', 'cap_giay',
                     'nguon_goc', 'nguon'},
     'tra_dieu_luat': {'ten', 'noi_dung', 'so_hieu', 'van_ban', 'so_hieu_van_ban', 'hieu_luc_tu', 'hieu_luc_den',
                       'tinh_trang', 'thay_bang', 'nguon_goc', 'nguon'},
