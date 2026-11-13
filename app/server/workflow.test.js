@@ -93,6 +93,15 @@ test('the shipped processes have the keys and candidate groups the app relies on
   assert.match(duyet, /<userTask id="sua"[^>]*candidateGroups="chuyen-vien-so"/)
 })
 
+test('default flows have no condition and the other branches keep theirs', () => {
+  const flowOf = (xml, id) => xml.match(new RegExp(`<sequenceFlow id="${id}"[^>]*?(?:/>|>[\\s\\S]*?</sequenceFlow>)`))[0]
+  const files = Object.fromEntries(readProcessFiles().map((f) => [f.name, f.xml]))
+  const vong = files['vong-tra-loi.bpmn20.xml']
+  const duyet = files['duyet-ban-thao.bpmn20.xml']
+  for (const [xml, id] of [[vong, 'f-soan'], [vong, 'f-tra-lai'], [duyet, 'f-tra-lai']]) assert.doesNotMatch(flowOf(xml, id), /conditionExpression/)
+  for (const [xml, id] of [[vong, 'f-dinh-kem'], [vong, 'f-duyet'], [duyet, 'f-duyet']]) assert.match(flowOf(xml, id), /conditionExpression/)
+})
+
 test('background deploy logs a Flowable error and tries again until it works', async () => {
   let tries = 0
   const logs = []

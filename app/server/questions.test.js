@@ -202,3 +202,15 @@ test('reply that loses the race keeps no message', async () => {
   await assert.rejects(citizenReply({ gw, token: 't', code: question.code, text: 'Đã ghi chú', now: () => NOW }), (e) => e.status === 409)
   assert.equal(state.messages.length, 0)
 })
+
+test('reply that loses the race still answers 409 when taking the message back fails', async () => {
+  const { gw: inner, state } = platform({ rows: [{ ...question, status: 'cho-dan' }] })
+  const gw = (t, path, o = {}) => {
+    if (o.method === 'PATCH') state.rows[0].status = 'dang-soan'
+    if (o.method === 'DELETE' && path.startsWith('/data/question_messages?')) return Promise.reject(new Error('db down'))
+    return inner(t, path, o)
+  }
+  const logs = []
+  await assert.rejects(citizenReply({ gw, token: 't', code: question.code, text: 'Đã ghi chú', now: () => NOW, log: { error: (...a) => logs.push(a) } }), (e) => e.status === 409)
+  assert.equal(logs.length, 1)
+})

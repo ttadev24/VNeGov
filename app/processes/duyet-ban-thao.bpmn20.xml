@@ -33,9 +33,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     <sequenceFlow id="f-duyet" sourceRef="decision" targetRef="xong">
       <conditionExpression xsi:type="tFormalExpression">${decision == 'approve'}</conditionExpression>
     </sequenceFlow>
-    <sequenceFlow id="f-tra-lai" sourceRef="decision" targetRef="sua">
-      <conditionExpression xsi:type="tFormalExpression">${decision == 'return'}</conditionExpression>
-    </sequenceFlow>
+    <sequenceFlow id="f-tra-lai" sourceRef="decision" targetRef="sua"/>
     <userTask id="sua" name="Chuyên viên sửa bản thảo" flowable:candidateGroups="chuyen-vien-so"/>
     <sequenceFlow id="f3" sourceRef="sua" targetRef="duyet"/>
     <endEvent id="xong"/>

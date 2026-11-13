@@ -152,7 +152,7 @@ export async function citizenReply({ gw, token, code, text, now = () => new Date
     throw err
   }
   if (!changed.length) {
-    await undo()
+    await undo().catch((e) => log?.error({ err: e, detail: e.detail }, 'could not take back the reply'))
     throw new HttpError(409, 'Sở chưa cần bạn trả lời thêm')
   }
 }

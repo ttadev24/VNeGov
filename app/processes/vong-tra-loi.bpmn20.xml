@@ -33,9 +33,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     <sequenceFlow id="f-dinh-kem" sourceRef="gw-phan-loai" targetRef="da-ket-thuc">
       <conditionExpression xsi:type="tFormalExpression">${action == 'attach' || action == 'merge'}</conditionExpression>
     </sequenceFlow>
-    <sequenceFlow id="f-soan" sourceRef="gw-phan-loai" targetRef="soan">
-      <conditionExpression xsi:type="tFormalExpression">${action == 'draft'}</conditionExpression>
-    </sequenceFlow>
+    <sequenceFlow id="f-soan" sourceRef="gw-phan-loai" targetRef="soan"/>
     <userTask id="soan" name="Soạn câu trả lời" flowable:candidateGroups="chuyen-vien-so"/>
     <sequenceFlow id="f3" sourceRef="soan" targetRef="duyet"/>
     <userTask id="duyet" name="Lãnh đạo duyệt câu trả lời" flowable:candidateGroups="lanh-dao-so"/>
@@ -44,9 +42,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     <sequenceFlow id="f-duyet" sourceRef="decision" targetRef="da-ket-thuc">
       <conditionExpression xsi:type="tFormalExpression">${decision == 'approve'}</conditionExpression>
     </sequenceFlow>
-    <sequenceFlow id="f-tra-lai" sourceRef="decision" targetRef="soan">
-      <conditionExpression xsi:type="tFormalExpression">${decision == 'return'}</conditionExpression>
-    </sequenceFlow>
+    <sequenceFlow id="f-tra-lai" sourceRef="decision" targetRef="soan"/>
     <endEvent id="da-ket-thuc"/>
   </process>
 </definitions>
