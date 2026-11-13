@@ -196,6 +196,12 @@ check "scenario 2: the question gets a code" true "$(grep -q '^HD-' <<<"$qcode" 
 qid=$(call chuyenvien.an /questions | jq -r --arg c "$qcode" '.[] | select(.code == $c) | .id')
 check "scenario 2: the specialist sees it as new" moi "$(call chuyenvien.an /questions | jq -r --arg c "$qcode" '.[] | select(.code == $c) | .status')"
 check "scenario 2: classify as draft" dang-soan "$(post chuyenvien.an "/questions/$qid/classify" '{"action":"draft"}' | jq -r .status)"
+# A second citizen asks the same in other words; the specialist merges it into the main question, so the one approval answers both.
+merged_q="Thành lập doanh nghiệp tư nhân cần những giấy tờ gì nhỉ? (đợt thử $(date +%s))"
+mcode=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/questions" \
+  -d "$(jq -nc --arg q "$merged_q" '{question: $q, context: {reason: "no-basis"}}')" | jq -r '.code // empty')
+mid=$(call chuyenvien.an /questions | jq -r --arg c "$mcode" '.[] | select(.code == $c) | .id')
+check "scenario 2: a second question is merged into the main one" da-gop "$(post chuyenvien.an "/questions/$mid/classify" "$(jq -nc --arg into "$qid" '{action: "merge", into: $into}')" | jq -r .status)"
 ai=$(post chuyenvien.an "/questions/$qid/draft-ai" '{}')
 check "scenario 2: the draft assistant returns sources and checks" true "$(jq '(.text | type == "string") and (.citations | type == "array") and (.checks | keys == ["citations","inForce","numbers"]) and (.checks | all(.[]; type == "boolean"))' <<<"$ai")"
 # The model's own draft is saved when it passes all three checks; otherwise a fixed one grounded in a published procedure stands in,
@@ -222,6 +228,10 @@ for _ in $(seq 10); do
   sleep 2
 done
 check "scenario 2: the citizen sees the question answered" da-tra-loi "$status"
+main_text=$(curl -s "$PUB/public/questions/$qcode" | jq -r '.answer.text // empty')
+merged=$(curl -s "$PUB/public/questions/$mcode")
+check "scenario 2: the merged question shows as answered" da-tra-loi "$(jq -r .status <<<"$merged")"
+check "scenario 2: the merged question shows the main answer" true "$(jq --arg t "$main_text" '($t != "") and .answer.text == $t' <<<"$merged")"
 # The new item reaches retrieval a moment after the approval (embedding), and the assistant reloads its lists every 30 seconds.
 kt=""
 for attempt in $(seq 6); do
