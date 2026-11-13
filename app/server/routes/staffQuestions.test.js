@@ -16,16 +16,18 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../index.js'
 import { HttpError } from '../forms.js'
+import { contentHash } from '../knowledge.js'
 
 const NO_ROLE = 'Tài khoản không có quyền này'
 const ID = '11111111-1111-4111-8111-111111111111'
 const OTHER = '22222222-2222-4222-8222-222222222222'
 const NOW = new Date('2026-11-13T05:00:00Z')
-const LAWS = [{ slug: 'luat-ho-tich-2014', number: '60/2014/QH13', title: 'Luật Hộ tịch', effective_from: '2016-01-01', effective_to: null }]
+const LAWS = [{ slug: 'luat-cu', number: '1/2000/QH10', title: 'Luật cũ', effective_from: '2000-01-01', effective_to: '2020-12-31' }, { slug: 'luat-ho-tich-2014', number: '60/2014/QH13', title: 'Luật Hộ tịch', effective_from: '2016-01-01', effective_to: null }]
 const CHUNKS = [
   { source_kind: 'article', source_id: 'luat-ho-tich-2014/dieu-16', text: 'Điều 16. Thời hạn đăng ký khai sinh là 60 ngày.' },
   { source_kind: 'article', source_id: 'luat-ho-tich-2014/dieu-16#p1', text: 'Phần hai của điều 16.' },
@@ -55,16 +57,16 @@ async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loa
     gw: async (_token, path, { method = 'GET', body } = {}) => {
       state.calls.push({ method, path, body })
       const byId = (id) => state.rows.find((r) => r.id === id)
-      if (path.startsWith('/data/questions?id=eq.') && method === 'GET') return state.rows.filter((r) => r.id === decodeURIComponent(path.split('id=eq.')[1].split('&')[0]))
+      if (path.startsWith('/data/questions?id=eq.') && method === 'GET') return structuredClone(state.rows.filter((r) => r.id === decodeURIComponent(path.split('id=eq.')[1].split('&')[0])))
       if (path.startsWith('/data/questions?id=eq.') && method === 'PATCH') {
         const [, id, status] = /id=eq\.([^&]+)(?:&status=eq\.([^&]+))?/.exec(path)
         const found = byId(decodeURIComponent(id))
         if (!found || (status && found.status !== decodeURIComponent(status))) return []
         Object.assign(found, body)
-        return [found]
+        return [structuredClone(found)]
       }
-      if (path.startsWith('/data/questions?status=eq.cho-duyet')) return state.rows.filter((r) => r.status === 'cho-duyet')
-      if (path.startsWith('/data/questions?status=')) return state.rows.filter((r) => ['moi', 'dang-soan', 'cho-dan', 'cho-duyet'].includes(r.status))
+      if (path.startsWith('/data/questions?status=eq.cho-duyet')) return structuredClone(state.rows.filter((r) => r.status === 'cho-duyet'))
+      if (path.startsWith('/data/questions?status=')) return structuredClone(state.rows.filter((r) => ['moi', 'dang-soan', 'cho-dan', 'cho-duyet'].includes(r.status)))
       if (path.startsWith('/data/questions?knowledge_id=')) return []
       if (path.startsWith('/data/question_messages') && method === 'POST') { state.messages.push(body); return [body] }
       if (path.startsWith('/data/question_messages')) return []
@@ -128,6 +130,15 @@ test('classify merge points at the open question and draft takes the question fo
   assert.equal(second.state.rows[0].drafted_by, 'chuyenvien.an')
 })
 
+test('attach refuses an item that cites a law no longer in force', async (t) => {
+  const item = { id: 'KT-0008', title: 'Cũ', answer: 'Trong 30 ngày.', citations: [{ kind: 'law', id: 'luat-cu/dieu-1' }] }
+  const { state, call } = await start(t, { items: [item] })
+  const res = await call('POST', `/api/questions/${ID}/classify`, { action: 'attach', knowledgeId: 'KT-0008' })
+  assert.equal(res.statusCode, 400)
+  assert.match(res.json().message, /hết hiệu lực/)
+  assert.deepEqual(writes(state.calls), [])
+})
+
 test('classify refuses an item that does not exist and writes nothing', async (t) => {
   const { state, call } = await start(t)
   const res = await call('POST', `/api/questions/${ID}/classify`, { action: 'attach', knowledgeId: 'KT-9999' })
@@ -168,8 +179,11 @@ test('saving a draft runs the checks and records the drafter', async (t) => {
   assert.deepEqual(state.rows[0].checks, GOOD)
   const bad = await call('PUT', `/api/questions/${ID}/draft`, { ...DRAFT, text: 'Đăng ký khai sinh trong 90 ngày.' })
   assert.equal(bad.json().checks.numbers, false)
-  const noLaw = await call('PUT', `/api/questions/${ID}/draft`, { ...DRAFT, citations: [{ id: 'article:luat-la/dieu-1', uri: 'u', label: 'l' }] })
-  assert.equal(noLaw.json().checks.citations, false)
+  const noSource = await call('PUT', `/api/questions/${ID}/draft`, { ...DRAFT, citations: [{ id: 'article:luat-la/dieu-1', uri: 'u', label: 'l' }] })
+  assert.equal(noSource.statusCode, 400)
+  const forged = await call('PUT', `/api/questions/${ID}/draft`, { ...DRAFT, citations: [{ id: DRAFT.citations[0].id, uri: 'http://evil', label: 'bậy' }] })
+  assert.match(forged.json().draft.citations[0].label, /Điều 16/)
+  assert.ok(!forged.json().draft.citations[0].uri.includes('evil'))
 })
 
 test('approve by the drafter is 409 before any DB call', async (t) => {
@@ -201,6 +215,14 @@ test('the database refusing the same person is also 409', async (t) => {
   assert.equal(res.statusCode, 409)
   assert.equal(res.json().message, 'Người duyệt phải khác người soạn')
   assert.deepEqual(state.completed, [])
+})
+
+test('content_hash is reproducible from the stored item', async (t) => {
+  const { state, call } = await start(t, { user: LD, rows: [row({ status: 'cho-duyet', draft: { ...DRAFT, serviceCode: '1.001193' }, checks: GOOD, drafted_by: 'chuyenvien.an' })], tasks: { 'pi-1': 'duyet' } })
+  await call('POST', `/api/questions/${ID}/approve`, {})
+  const { title, answer, citations, service_code, content_hash } = state.rpc[0]
+  assert.equal(content_hash, contentHash({ service_code, citations, answer, title }))
+  assert.deepEqual(Object.keys(state.rpc[0]).sort(), ['answer', 'approved_by', 'citations', 'content_hash', 'question_id', 'service_code', 'title'])
 })
 
 test('return needs a reason', async (t) => {

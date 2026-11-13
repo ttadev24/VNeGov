@@ -22,6 +22,7 @@ import { normalizeCode } from '../codes.js'
 import { speechFor } from '../speech.js'
 import { embed as embedTexts, sourceIdOf } from '../rag.js'
 import { lawInForce, todayVN } from '../lawTime.js'
+import { citedLawSlugs } from '../knowledge.js'
 import { cvOnly, ldOnly, staffAny } from '../roles.js'
 import {
   submitQuestion, publicView, citizenReply, createSimilar, loadLawMaps, draftWithAi, saveDraft, approveQuestion,
@@ -38,6 +39,8 @@ const questionCode = (raw) => {
 
 const enc = encodeURIComponent
 const MAX_SUGGESTED = 3
+// The claim itself requires the stored checks to have passed, so a failing draft saved a moment earlier cannot be submitted.
+const PASSED = '&checks->>citations=eq.true&checks->>numbers=eq.true&checks->>inForce=eq.true'
 
 export default async function questionRoutes(app, { gw, bffToken, signer, now = () => new Date(), chat, retrieve, sync, embed = embedTexts }) {
   const similar = createSimilar({ embed, log: app.log })
@@ -147,6 +150,10 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
       const { knowledgeId } = req.body
       const [item] = typeof knowledgeId === 'string' ? await gw(svc, `/data/knowledge_items?id=eq.${enc(knowledgeId)}&replaced_by=is.null&select=id,title,answer,citations`) : []
       if (!item) throw new HttpError(400, 'Không tìm thấy mục tri thức còn hiệu lực')
+      // Fail closed, as retrieval does: an item whose cited law no longer applies is not attached.
+      const { laws } = await loadLawMaps(gw, svc)
+      const today = todayVN(now())
+      if (!citedLawSlugs(item).every((slug) => laws.has(slug) && lawInForce(laws.get(slug), today))) throw new HttpError(400, 'Mục tri thức này trích luật đã hết hiệu lực, hãy soạn câu trả lời mới')
       const [source] = await gw(svc, `/data/questions?knowledge_id=eq.${enc(item.id)}&draft=not.is.null&select=draft&limit=1`)
       // The citizen reads the answer from the question's draft, so it is copied from the question that was answered with this item.
       const draft = source?.draft ?? { title: item.title, text: item.answer, citations: (item.citations ?? []).map((c) => ({ id: c.kind === 'law' ? `article:${c.id}` : `service:${c.id}`, uri: '', label: c.id })) }
@@ -166,6 +173,7 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
   app.post('/api/questions/:id/draft-ai', { preHandler: cvOnly }, async (req) => {
     const svc = await bffToken()
     const row = await loadQuestion(gw, svc, req.params.id)
+    if (row.status !== 'dang-soan') throw new HttpError(409, 'Câu hỏi chưa ở bước soạn')
     return draftWithAi({ gw, token: svc, row, chat, retrieve, now: now() })
   })
 
@@ -198,14 +206,14 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
     if (row.status !== 'dang-soan') throw new HttpError(409, 'Câu hỏi chưa ở bước soạn')
     const checks = row.checks
     if (!row.draft || !checks || typeof checks !== 'object' || !Object.values(checks).length || Object.values(checks).includes(false)) throw new HttpError(422, NOT_CHECKED)
-    await moveAndComplete({ gw, token: svc, row, from: 'dang-soan', patch: { status: 'cho-duyet' }, taskKey: 'soan', variables: {}, log: req.log })
+    await moveAndComplete({ gw, token: svc, row, from: 'dang-soan', patch: { status: 'cho-duyet' }, extra: PASSED, taskKey: 'soan', variables: {}, log: req.log })
     return { status: 'cho-duyet' }
   })
 
   app.post('/api/questions/:id/approve', { preHandler: ldOnly }, async (req) => {
     const svc = await bffToken()
     const row = await loadQuestion(gw, svc, req.params.id)
-    return approveQuestion({ gw, token: svc, row, username: req.user.username, sync, now, log: req.log })
+    return approveQuestion({ gw, token: svc, row, username: req.user.username, sync, log: req.log })
   })
 
   app.post('/api/questions/:id/return', { preHandler: ldOnly, bodyLimit: 4096 }, async (req) => {

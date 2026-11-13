@@ -23,7 +23,7 @@ import { startProcess, findTask, completeTask } from './workflow.js'
 import { ANSWER_TOOL, byNumber, citation, citationId, grounded } from './assistant.js'
 import { toolArgs } from './agent.js'
 import { sourceIdOf } from './rag.js'
-import { citedLawSlugs, contentHash, knowledgeLd } from './knowledge.js'
+import { approvedHash, citedLawSlugs } from './knowledge.js'
 import { lawInForce, todayVN } from './lawTime.js'
 
 const enc = encodeURIComponent
@@ -201,21 +201,27 @@ export async function loadQuestion(gw, token, id) {
 }
 
 // The status in the filter makes two requests that arrive together change the row once; the second finds nothing and is refused.
-export async function claim(gw, token, row, from, patch) {
-  const changed = await gw(token, `/data/questions?id=eq.${enc(row.id)}&status=eq.${enc(from)}`, { method: 'PATCH', prefer: 'return=representation', body: patch })
+export async function claim(gw, token, row, from, patch, extra = '') {
+  const changed = await gw(token, `/data/questions?id=eq.${enc(row.id)}&status=eq.${enc(from)}${extra}`, { method: 'PATCH', prefer: 'return=representation', body: patch })
   if (!changed.length) throw new HttpError(409, 'Câu hỏi đã được xử lý ở bước khác, hãy tải lại')
   return changed[0]
 }
 
 // The task is completed after the row moves; if it cannot be completed the row goes back, so the two never disagree.
-export async function moveAndComplete({ gw, token, row, from, patch, taskKey, variables, log }) {
-  await claim(gw, token, row, from, patch)
+export async function moveAndComplete({ gw, token, row, from, patch, taskKey, variables, log, extra }) {
+  // Taken before the claim: the values the row had, which a failed step puts back.
+  const before = { ...Object.fromEntries(Object.keys(patch).map((k) => [k, row[k] ?? null])), status: from }
+  await claim(gw, token, row, from, patch, extra)
+  const find = () => (row.process_instance_id ? findTask({ gw, token, processInstanceId: row.process_instance_id, taskKey }) : null)
+  let task = null
   try {
-    const task = row.process_instance_id ? await findTask({ gw, token, processInstanceId: row.process_instance_id, taskKey }) : null
+    task = await find()
     if (!task) throw new HttpError(409, 'Quy trình của câu hỏi chưa ở bước này')
     await completeTask({ gw, token, id: task.id, variables })
   } catch (err) {
-    await gw(token, `/data/questions?id=eq.${enc(row.id)}`, { method: 'PATCH', body: { ...Object.fromEntries(Object.keys(patch).map((k) => [k, row[k] ?? null])), status: from } })
+    // A completion that went through but whose answer was lost leaves no task: the move stays, the process has moved too.
+    if (task && await find().then((t) => !t, () => false)) return
+    await gw(token, `/data/questions?id=eq.${enc(row.id)}`, { method: 'PATCH', body: before })
       .catch((e) => log?.error({ err: e, detail: e.detail }, 'could not put the question back'))
     throw err
   }
@@ -339,12 +345,9 @@ export async function draftWithAi({ gw, token, row, chat, retrieve, now = new Da
   return { text, citations, checks }
 }
 
-const draftCitations = (list) => {
-  if (!Array.isArray(list) || list.length > MAX_CITATIONS) throw new HttpError(400, 'Danh sách căn cứ không hợp lệ')
-  return list.map((c) => {
-    if (!splitId(c?.id) || typeof c.uri !== 'string' || typeof c.label !== 'string') throw new HttpError(400, 'Danh sách căn cứ không hợp lệ')
-    return { id: c.id, uri: c.uri.slice(0, 300), label: c.label.slice(0, 300) }
-  })
+const draftCitationIds = (list) => {
+  if (!Array.isArray(list) || list.length > MAX_CITATIONS || !list.every((c) => splitId(c?.id))) throw new HttpError(400, 'Danh sách căn cứ không hợp lệ')
+  return [...new Set(list.map((c) => c.id))]
 }
 
 /** Saves the officer's draft with its checks, and makes the officer its drafter: the one who must not approve it. */
@@ -354,7 +357,7 @@ export async function saveDraft({ gw, token, row, body, username, now = new Date
   const text = typeof body?.text === 'string' ? body.text.trim() : ''
   if (!title || title.length > MAX_TITLE) throw new HttpError(400, `Tiêu đề cần từ 1 đến ${MAX_TITLE} ký tự`)
   if (!text || text.length > MAX_ANSWER) throw new HttpError(400, `Câu trả lời cần từ 1 đến ${MAX_ANSWER} ký tự`)
-  const citations = draftCitations(body.citations)
+  const ids = draftCitationIds(body.citations)
   const serviceCode = body.serviceCode ?? undefined
   if (serviceCode !== undefined) {
     if (typeof serviceCode !== 'string' || !SERVICE_CODE.test(serviceCode)) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
@@ -362,7 +365,11 @@ export async function saveDraft({ gw, token, row, body, username, now = new Date
     if (!found) throw new HttpError(400, 'Không tìm thấy thủ tục này')
   }
   const { laws } = await loadLawMaps(gw, token)
-  const checks = await checkDraft({ text, citations }, { laws, today: todayVN(now), chunksFor: storedChunks(gw, token) })
+  // uri and label are made here from the id, never taken from the page; an id with no stored source is refused.
+  const found = new Map(await Promise.all(ids.map(async (id) => [id, await storedChunks(gw, token)(id)])))
+  if ([...found.values()].some((chunks) => !chunks.length)) throw new HttpError(400, 'Có căn cứ không tồn tại trong kho')
+  const citations = ids.map((id) => ({ id, ...citation(found.get(id)[0], { laws }) }))
+  const checks = await checkDraft({ text, citations }, { laws, today: todayVN(now), chunksFor: async (id) => found.get(id) })
   const draft = { title, text, citations, ...(serviceCode ? { serviceCode } : {}) }
   await claim(gw, token, row, 'dang-soan', { draft, checks, drafted_by: username })
   return { draft, checks }
@@ -374,13 +381,13 @@ const lawOrServiceCitation = (c) => {
 }
 
 /** The knowledge item the draft becomes: only law and procedure citations are kept, as a knowledge item holds no others. */
-export function approvedContent(draft, { code, at }) {
+export function approvedContent(draft) {
   const citations = (draft.citations ?? []).map(lawOrServiceCitation).filter(Boolean)
-  const ld = knowledgeLd({ id: code, title: draft.title, answer: draft.text, citations, approved_at: at })
-  return { title: draft.title, answer: draft.text, citations, service_code: draft.serviceCode ?? null, content_hash: contentHash(ld) }
+  const item = { title: draft.title, answer: draft.text, citations, service_code: draft.serviceCode ?? null }
+  return { ...item, content_hash: approvedHash(item) }
 }
 
-export async function approveQuestion({ gw, token, row, username, sync, now = () => new Date(), log }) {
+export async function approveQuestion({ gw, token, row, username, sync, log }) {
   // Checked before anything is written or called; the database refuses it too (P0403), the BFF gives the clear message first.
   if (row.drafted_by && row.drafted_by === username) throw new HttpError(409, SAME_PERSON)
   if (row.status !== 'cho-duyet' && !(row.status === 'da-tra-loi' && row.knowledge_id)) throw new HttpError(409, 'Câu hỏi chưa chờ duyệt')
@@ -388,15 +395,15 @@ export async function approveQuestion({ gw, token, row, username, sync, now = ()
   if (!draft?.title || !draft?.text) throw new HttpError(409, 'Câu hỏi chưa có câu trả lời để duyệt')
   let knowledgeId
   try {
-    knowledgeId = await gw(token, '/data/rpc/approve_answer', { method: 'POST', body: { p: { question_id: row.id, approved_by: username, ...approvedContent(draft, { code: row.code, at: now().toISOString() }) } } })
+    knowledgeId = await gw(token, '/data/rpc/approve_answer', { method: 'POST', body: { p: { question_id: row.id, approved_by: username, ...approvedContent(draft) } } })
   } catch (err) {
     if (/P0403/.test(err.detail ?? '')) throw new HttpError(409, SAME_PERSON)
     throw err
   }
+  // Only the first approval makes an item; the new item reaches retrieval a moment later, the approval does not wait for the embedding model.
+  if (row.status === 'cho-duyet') (async () => sync({ gw, svc: token }))().catch((err) => log?.error({ err }, 'chunk sync after an approval failed'))
   // A second approval finds no open task and completes nothing; a first one whose task step failed is finished by the retry.
   const task = row.process_instance_id ? await findTask({ gw, token, processInstanceId: row.process_instance_id, taskKey: 'duyet' }) : null
   if (task) await completeTask({ gw, token, id: task.id, variables: { decision: 'approve' } })
-  // The new item reaches retrieval a moment later; the approval does not wait for the embedding model.
-  ;(async () => sync({ gw, svc: token }))().catch((err) => log?.error({ err }, 'chunk sync after an approval failed'))
   return { knowledgeId }
 }
