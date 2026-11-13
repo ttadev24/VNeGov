@@ -304,7 +304,8 @@ test('lanh-dao-so cannot classify (403)', async (t) => {
   assert.deepEqual(state.calls, [])
 })
 
-test('draft-ai never writes', async (t) => {
+// The one write is the AI text, kept so the leader sees what the officer changed; the draft and its checks stay the officer's to save.
+test('draft-ai stores only the AI text on the question', async (t) => {
   const chunk = { source_kind: 'article', source_id: 'luat-ho-tich-2014/dieu-16', text: CHUNKS[0].text }
   const chat = async () => ({ tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify({ text: 'Đăng ký khai sinh trong 60 ngày.', citations: ['article:luat-ho-tich-2014/dieu-16'] }) } }] })
   const { state, call } = await start(t, { rows: [row({ status: 'dang-soan' })], chat, retrieve: async () => [chunk] })
@@ -314,7 +315,10 @@ test('draft-ai never writes', async (t) => {
   assert.equal(body.text, 'Đăng ký khai sinh trong 60 ngày.')
   assert.deepEqual(body.citations.map((c) => c.id), ['article:luat-ho-tich-2014/dieu-16'])
   assert.deepEqual(body.checks, GOOD)
-  assert.deepEqual(writes(state.calls), [])
+  assert.deepEqual(Object.keys(body).sort(), ['checks', 'citations', 'text'], 'the response is the draft, nothing more')
+  assert.deepEqual(writes(state.calls).map((c) => [c.method, c.path, c.body]), [['PATCH', `/data/questions?id=eq.${ID}&status=eq.dang-soan`, { ai_draft: 'Đăng ký khai sinh trong 60 ngày.' }]])
+  assert.equal(state.rows[0].ai_draft, 'Đăng ký khai sinh trong 60 ngày.')
+  assert.equal(state.rows[0].draft, null)
 })
 
 test('ask-citizen sends a message from the department and waits for the citizen', async (t) => {
@@ -361,5 +365,13 @@ test('approvals list the questions waiting for the leader, with no drafts yet', 
   const res = await call('GET', '/api/approvals')
   assert.equal(res.statusCode, 200)
   assert.equal(res.json().answers[0].draftedBy, 'chuyenvien.an')
+  assert.equal(res.json().answers[0].aiDraft, null, 'an answer written by hand has no AI draft')
   assert.deepEqual(res.json().drafts, [])
+})
+
+test('approvals carry the AI draft next to the answer submitted', async (t) => {
+  const { call } = await start(t, { user: LD, rows: [row({ status: 'cho-duyet', draft: DRAFT, checks: GOOD, drafted_by: 'chuyenvien.an', ai_draft: 'Khai sinh trong 60 ngày.' })] })
+  const res = await call('GET', '/api/approvals')
+  assert.equal(res.json().answers[0].aiDraft, 'Khai sinh trong 60 ngày.')
+  assert.equal(res.json().answers[0].draft.text, DRAFT.text)
 })

@@ -180,7 +180,11 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
     const svc = await bffToken()
     const row = await loadQuestion(gw, svc, req.params.id)
     if (row.status !== 'dang-soan') throw new HttpError(409, 'Câu hỏi chưa ở bước soạn')
-    return draftWithAi({ gw, token: svc, row, chat, retrieve, now: now() })
+    const draft = await draftWithAi({ gw, token: svc, row, chat, retrieve, now: now() })
+    // Kept so the leader sees what the officer changed from it. A failed write fails the request: an answer must never be
+    // shown to the leader as written by hand when the AI wrote it.
+    if (draft.text) await claim(gw, svc, row, 'dang-soan', { ai_draft: draft.text })
+    return draft
   })
 
   app.put('/api/questions/:id/draft', { preHandler: cvOnly, bodyLimit: 32768 }, async (req) => {
@@ -236,9 +240,9 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
     const svc = await bffToken()
     const at = now()
     const [rows, drafts] = await Promise.all([
-      gw(svc, `/data/questions?status=eq.cho-duyet&select=${STAFF_COLUMNS},drafted_by,draft,checks&order=due_at.asc,created_at.asc`),
+      gw(svc, `/data/questions?status=eq.cho-duyet&select=${STAFF_COLUMNS},drafted_by,draft,checks,ai_draft&order=due_at.asc,created_at.asc`),
       listDrafts({ gw, token: svc, status: 'cho-duyet' }),
     ])
-    return { answers: rows.map((r) => ({ ...staffRow(r, at), draftedBy: r.drafted_by ?? null, draft: r.draft, checks: r.checks })), drafts }
+    return { answers: rows.map((r) => ({ ...staffRow(r, at), draftedBy: r.drafted_by ?? null, draft: r.draft, checks: r.checks, aiDraft: r.ai_draft ?? null })), drafts }
   })
 }

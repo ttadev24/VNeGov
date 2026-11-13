@@ -40,6 +40,13 @@ test('answers, rules, procedures and revisions share one list, each with the pat
   assert.equal(items[2].title, 'Cấp giấy (1.004873)')
 })
 
+test('an answer carries its AI draft, or null when the officer wrote it by hand', () => {
+  const [byHand] = approvalItems({ answers })
+  assert.equal(byHand.aiDraft, null)
+  const [fromAi] = approvalItems({ answers: [{ ...answers[0], aiDraft: 'Nháp của máy' }] })
+  assert.equal(fromAi.aiDraft, 'Nháp của máy')
+})
+
 test('the drafter cannot approve their own item', () => {
   const [first] = approvalItems({ answers })
   assert.equal(canApprove(first, 'an'), false)

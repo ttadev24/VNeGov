@@ -42,6 +42,7 @@ export function approvalItems({ answers = [], drafts = [] }) {
     ...answers.map((a) => ({
       key: `q:${a.id}`, kind: 'answer', group: 'answer', id: a.id, path: `/questions/${a.id}`, code: a.code, question: a.question,
       title: a.draft?.title ?? a.question, draft: a.draft, checks: a.checks, draftedBy: a.draftedBy, dueAt: a.dueAt, overdue: a.overdue,
+      aiDraft: a.aiDraft ?? null,
     })),
     ...drafts.map((d) => {
       const kind = DRAFT_KIND[d.kind] ?? 'revision'

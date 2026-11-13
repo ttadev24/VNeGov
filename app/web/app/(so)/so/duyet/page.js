@@ -30,6 +30,7 @@ import { useBusy } from '../../../../lib/useBusy.js'
 import { todayVN } from '../../../../lib/asOf.js'
 import { useNow } from '../../../../lib/useNow.js'
 import ApproveEffects from '../../../../components/so/ApproveEffects.js'
+import AiDraftDiff from '../../../../components/so/AiDraftDiff.js'
 import CheckChips from '../../../../components/so/CheckChips.js'
 import DueChip from '../../../../components/so/DueChip.js'
 import ReturnDialog from '../../../../components/so/ReturnDialog.js'
@@ -46,6 +47,7 @@ function Body({ item }) {
         <ul className="chips" aria-label="Căn cứ đã trích">
           {(d?.citations ?? []).map((c, i) => <li key={c.id} className="chip"><b className="cite" aria-hidden="true">{i + 1}</b>{c.label || c.id}</li>)}
         </ul>
+        {item.kind === 'answer' && <AiDraftDiff aiDraft={item.aiDraft} text={d?.text} />}
         {item.kind === 'answer'
           ? <CheckChips checks={item.checks} />
           : <p className="so-note"><Info aria-hidden="true" />Máy kiểm chạy lại khi bấm Duyệt; nếu không qua, mục này không được phát hành.</p>}
