@@ -20,6 +20,7 @@
 import { gw as platformGw } from './platform.js'
 import { lawInForce, todayVN } from './lawTime.js'
 import { itemText } from './knowledge.js'
+import { isNote } from './rules.js'
 
 const OLLAMA = process.env.OLLAMA_URL || (process.env.LLM_URL ?? 'http://ollama:11434/v1').replace(/\/v1$/, '')
 const EMBED_MODEL = process.env.EMBED_MODEL ?? 'bge-m3'
@@ -56,10 +57,12 @@ const articleText = (a) => {
 }
 
 export function serviceText({ jsonld: s }) {
-  const docs = s.documentsRequired.map((d) => `- ${d.name}${d.required ? '' : ' (không bắt buộc)'}`).join('\n')
+  const docs = s.documentsRequired.filter((d) => !isNote(d)).map((d) => `- ${d.name}${d.required ? '' : ' (không bắt buộc)'}`).join('\n')
+  const notes = s.documentsRequired.filter(isNote).map((d) => `- ${d.name}`).join('\n')
   return [
     `Thủ tục: ${s.name} (mã ${s.identifier}).`,
     `Giấy tờ cần có:\n${docs}`,
+    ...(notes ? [`Lưu ý:\n${notes}`] : []),
     `Lệ phí: ${s.offers.description}`,
     `Thời hạn giải quyết: ${s['x:processingTimeNote'] ?? s.processingTime}`,
     `Nơi nộp: ${FILING[s['x:jurisdiction']]}.`,

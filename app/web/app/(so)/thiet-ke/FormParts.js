@@ -21,6 +21,7 @@
 import { useEffect, useRef } from 'react'
 import Sortable from 'sortablejs'
 import { FIELD_TYPES } from '../../../lib/helpers.js'
+import { isNote } from '../../../lib/paperProcedures.js'
 
 export const JURISDICTIONS = { 'noi-cu-tru': 'Phường/xã nơi cư trú', 'bat-ky': 'Bất kỳ phường/xã nào' }
 // What a number box hands back: a number when it can, the raw text while it cannot.
@@ -85,18 +86,19 @@ export function DocumentList({ s, docTypes, move, remove, patch, add }) {
             <li key={keyOf(d)}>
               <span className="drag" aria-hidden="true" title="Kéo để sắp xếp">⠿</span>
               <div className="field grow">
-                <label htmlFor={`doc-${keyOf(d)}`}>Giấy tờ {i + 1}</label>
-                <input id={`doc-${keyOf(d)}`} value={d.name} maxLength={1000} onChange={(e) => patch(i, { name: e.target.value })} />
+                <label htmlFor={`doc-${keyOf(d)}`}>{isNote(d) ? `Lưu ý (dòng ${i + 1})` : `Giấy tờ ${i + 1}`}</label>
+                <input id={`doc-${keyOf(d)}`} value={d.name} maxLength={1000} onChange={(e) => patch(i, { name: e.target.value })} aria-describedby={isNote(d) ? `note-${keyOf(d)}` : undefined} />
+                {isNote(d) && <p id={`note-${keyOf(d)}`} className="help-line">Dòng này là lưu ý, không phải giấy tờ: phiếu chuẩn bị hiện nó ở mục Lưu ý.</p>}
               </div>
-              <div className="field">
+              {!isNote(d) && <div className="field">
                 <label htmlFor={`dt-${keyOf(d)}`}>Loại giấy để nhận ảnh</label>
                 {/* Without a type the paper cannot be ticked off from a photo; the checklist then waits for the citizen. */}
                 <select id={`dt-${keyOf(d)}`} value={d.docType ?? ''} onChange={(e) => patch(i, ({ docType: _, ...rest }) => (e.target.value ? { ...rest, docType: e.target.value } : rest))}>
                   <option value="">Không gắn loại giấy</option>
                   {docTypes.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}
                 </select>
-              </div>
-              <label className="check"><input type="checkbox" checked={d.required} onChange={(e) => patch(i, { required: e.target.checked })} /> Bắt buộc</label>
+              </div>}
+              {!isNote(d) && <label className="check"><input type="checkbox" checked={d.required} onChange={(e) => patch(i, { required: e.target.checked })} /> Bắt buộc</label>}
               <Order what="giấy tờ" i={i} last={s.documentsRequired.length - 1} move={move} remove={remove} />
             </li>
           ))}

@@ -82,6 +82,7 @@ export default function LargeChecklist({ view, name, code, serviceCode, speech, 
         <div><dt>Nơi nộp</dt><dd>{place || 'Chưa rõ'}</dd></div>
         <div><dt>Mã phiếu</dt><dd className="mono">{code}</dd></div>
       </dl>
+      {view.notes?.length > 0 && <ul className="step-notes" aria-label="Lưu ý">{view.notes.map((n) => <li key={n.text}>{n.text}</li>)}</ul>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="step-links">
         {view.portalUrl && <a className="btn" href={view.portalUrl} target="_blank" rel="noopener noreferrer"><ArrowSquareOut aria-hidden="true" />Nộp trên Cổng Dịch vụ công<span className="sr-only"> (mở trang mới)</span></a>}

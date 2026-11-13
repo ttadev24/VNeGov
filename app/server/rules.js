@@ -76,14 +76,18 @@ function placeOf(service, ward) {
   return `${base} (${JURISDICTION[code] ?? `nơi nộp chưa xác định: ${code}`})`
 }
 
+/** A documentsRequired entry that is a note to read ("x:kind": "note"), not a paper to bring. A paper without a type is still a paper. */
+export const isNote = (d) => d?.['x:kind'] === 'note'
+
 export function evaluateChecklist({ service, ruleSet, facts = {}, confirmed = [], ward }) {
-  const items = (service.documentsRequired ?? []).map((d) => {
+  const docs = service.documentsRequired ?? []
+  const items = docs.filter((d) => !isNote(d)).map((d) => {
     const item = { key: d.key, name: d.name, docType: d.docType ?? null, required: d.required ? 'yes' : 'maybe' }
     if (!d.required) item.condition = conditionOf(d.name)
     return item
   })
   const missingFacts = []
-  const notes = []
+  const notes = docs.filter(isNote).map((d) => ({ text: d.name, ...(d.basis && { basis: d.basis }) }))
   const citations = [...(service.legislation ?? [])]
 
   for (const rule of ruleSet?.rules ?? []) {
@@ -153,7 +157,7 @@ export function nextQuestion(ruleSet, facts = {}) {
 export function validateRuleSet(ruleSet, { service, articles = {}, docTypes } = {}) {
   const errors = []
   const factById = new Map((ruleSet.facts ?? []).map((f) => [f.id, f]))
-  const keys = new Set((service?.documentsRequired ?? []).map((d) => d.key))
+  const keys = new Set((service?.documentsRequired ?? []).filter((d) => !isNote(d)).map((d) => d.key))
   const catalog = docTypes ? new Set(docTypes.map((t) => t.code ?? t)) : null
   const checkDocType = (rid, code) => {
     if (code && catalog && !catalog.has(code)) errors.push(`Quy tắc ${rid}: loại giấy tờ "${code}" không có trong danh mục`)

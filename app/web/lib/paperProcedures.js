@@ -17,16 +17,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-const docsOf = (service) => (Array.isArray(service?.documentsRequired) ? service.documentsRequired : [])
+/** A documentsRequired entry that is a note to read ("x:kind": "note"), not a paper to bring. A paper without a type is still a paper. */
+export const isNote = (d) => d?.['x:kind'] === 'note'
+const list = (docs) => (Array.isArray(docs) ? docs : [])
+/** The papers of a documentsRequired list, without its notes. */
+export const papersOf = (docs) => list(docs).filter((d) => !isNote(d))
+/** The notes of a documentsRequired list. */
+export const notesOf = (docs) => list(docs).filter(isNote)
+const docsOf = (service) => papersOf(service?.documentsRequired)
 
 /**
  * The published procedures a paper of `docType` is asked for, from the /public/services summaries. When none asks for it (or the
  * type is unknown) every procedure comes back with matched false, so the citizen can still pick one.
  */
 export function proceduresFor(services, docType) {
-  const list = Array.isArray(services) ? services : []
-  const matched = docType ? list.filter((s) => docsOf(s).some((d) => d?.docType === docType)) : []
-  return matched.length ? { matched: true, list: matched } : { matched: false, list }
+  const all = Array.isArray(services) ? services : []
+  const matched = docType ? all.filter((s) => docsOf(s).some((d) => d?.docType === docType)) : []
+  return matched.length ? { matched: true, list: matched } : { matched: false, list: all }
 }
 
 // Elderly citizens often type without diacritics: "ket hon" finds "kết hôn".

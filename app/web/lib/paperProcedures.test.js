@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { proceduresFor, searchProcedures } from './paperProcedures.js'
+import { isNote, notesOf, papersOf, proceduresFor, searchProcedures } from './paperProcedures.js'
 
 const MARRIAGE = { code: '1.000894', name: 'Đăng ký kết hôn', documentsRequired: [{ key: 'to-khai', docType: 'to-khai' }, { key: 'can-cuoc', docType: 'can-cuoc' }] }
 const STATUS = { code: '1.004873', name: 'Cấp Giấy xác nhận tình trạng hôn nhân', documentsRequired: [{ key: 'can-cuoc', docType: 'can-cuoc' }, { key: 'cu-tru', docType: 'xac-nhan-cu-tru' }] }
@@ -55,4 +55,21 @@ test('searchProcedures: every word must be in the name or the code, with or with
 test('searchProcedures: an empty or blank query keeps the whole list', () => {
   assert.deepEqual(searchProcedures(ALL, ''), ALL)
   assert.deepEqual(searchProcedures(ALL, '   '), ALL)
+})
+
+const NOTE = { key: 'khong-uy-quyen', name: 'Không được ủy quyền', docType: null, required: false, 'x:kind': 'note' }
+const UNTYPED = { key: 'ban-chinh', name: 'Bản chính', docType: null, required: true }
+
+test('isNote: only the explicit marker makes a note; a paper without a type stays a paper', () => {
+  assert.equal(isNote(NOTE), true)
+  assert.equal(isNote(UNTYPED), false)
+  assert.equal(isNote(undefined), false)
+})
+
+test('papersOf and notesOf split documentsRequired, keeping the order', () => {
+  const docs = [MARRIAGE.documentsRequired[0], NOTE, UNTYPED]
+  assert.deepEqual(papersOf(docs), [MARRIAGE.documentsRequired[0], UNTYPED])
+  assert.deepEqual(notesOf(docs), [NOTE])
+  assert.deepEqual(papersOf(undefined), [])
+  assert.deepEqual(notesOf(undefined), [])
 })

@@ -38,6 +38,8 @@ test('serviceLine: the code, the fee and the days, as the citizen page has alway
 test('documentsLine: the names joined by a semicolon, or null with none', () => {
   assert.equal(documentsLine({ documentsRequired: [{ name: 'Tờ khai' }, { name: 'CCCD' }] }), 'Giấy tờ: Tờ khai; CCCD')
   assert.equal(documentsLine({ documentsRequired: [] }), null)
+  assert.equal(documentsLine({ documentsRequired: [{ name: 'Tờ khai' }, { name: 'Không được ủy quyền', 'x:kind': 'note' }] }), 'Giấy tờ: Tờ khai')
+  assert.equal(documentsLine({ documentsRequired: [{ name: 'Không được ủy quyền', 'x:kind': 'note' }] }), null)
 })
 
 test('fee and days: the older-user list reads them directly', () => {
