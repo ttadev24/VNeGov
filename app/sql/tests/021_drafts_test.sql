@@ -48,7 +48,7 @@ DO $$ DECLARE r jsonb; n bigint; kid text; BEGIN
     'content_hash', repeat('b', 64), 'today', '2026-11-13'));
   ASSERT (r ->> 'effective_from')::date = '2099-01-01', 'a dated procedure keeps its day';
   ASSERT (SELECT jsonld ->> 'v' FROM api.service_versions WHERE code = 't.dr' AND effective_from = '2099-01-01') = '2', 'the version row is written';
-  ASSERT (SELECT approved_seq FROM api.service_versions WHERE code = 't.dr') = (r ->> 'seq')::bigint, 'the version points at its ledger row';
+  ASSERT (SELECT approved_seq FROM api.service_versions WHERE code = 't.dr' AND effective_from = '2099-01-01') = (r ->> 'seq')::bigint, 'the version points at its ledger row';
   ASSERT (SELECT jsonld ->> 'v' FROM api.services WHERE code = 't.dr') = '0', 'the database function never publishes; the BFF does';
 
   r := api.approve_draft(jsonb_build_object('draft_id', '00000000-0000-4000-8000-000000000a03', 'updated_at', (SELECT updated_at::text FROM api.drafts WHERE id = '00000000-0000-4000-8000-000000000a03'), 'approved_by', 'lanh.dao',
