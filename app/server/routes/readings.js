@@ -248,7 +248,9 @@ export default async function readingRoutes(app, { gw, bffToken, putFile, getFil
         if (err instanceof HttpError && err.status === 404) continue
         throw err
       }
-      return reply.header('Content-Type', SOURCE_TYPE[kind]).header('Content-Disposition', `attachment; filename*=UTF-8''${enc(row.file_name ?? `tai-lieu.${kind}`)}`).header('Cache-Control', 'no-store').send(Buffer.from(await res.arrayBuffer()))
+      // The name as uploaded when it ends in an extension; the upload route's fallback "tai-lieu" has none.
+      const name = /\.[A-Za-z0-9]{1,5}$/.test(row.file_name ?? '') ? row.file_name : `tai-lieu.${kind}`
+      return reply.header('Content-Type', SOURCE_TYPE[kind]).header('Content-Disposition', `attachment; filename*=UTF-8''${enc(name)}`).header('Cache-Control', 'no-store').send(Buffer.from(await res.arrayBuffer()))
     }
     throw notFound
   })

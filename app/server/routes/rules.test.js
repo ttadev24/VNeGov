@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../index.js'
@@ -163,7 +164,7 @@ test('the public facts route shows rules in plain words and hides rule ids', asy
   assert.equal(res.statusCode, 200, res.body)
   assert.deepEqual(res.json(), {
     facts: [{ id: 'tinh-trang', question: 'Trước đây bạn đã kết hôn chưa?', options: [{ value: 'chua', label: 'Chưa từng' }, { value: 'ly-hon', label: 'Đã ly hôn' }] }],
-    rules: [{ when: 'Trước đây bạn đã kết hôn chưa? Đã ly hôn', then: ['Thêm giấy tờ: Giấy chứng minh ly hôn'], basis: { article: ARTICLE.id, quote: QUOTE } }],
+    rules: [{ when: 'Khi: Đã ly hôn (Trước đây bạn đã kết hôn chưa?)', then: ['Thêm giấy tờ: Giấy chứng minh ly hôn'], basis: { article: ARTICLE.id, quote: QUOTE } }],
   })
   assert.ok(!res.body.includes('"ly-hon","when"') && !res.body.includes('"id":"ly-hon"'), 'the rule id stays on the server')
 })

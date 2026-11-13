@@ -16,11 +16,12 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 'use client'
 import { useId, useState } from 'react'
 import { Check, MagnifyingGlass, Plus, Trash, Warning } from '@phosphor-icons/react'
 import { api } from '../../lib/api.js'
-import { OPS, addCondition, addThen, conditionsOf, keyFromName, newOp, removeCondition, removeThen, setBasis, setConditionFact, setMode, setThen, toggleConditionValue, whenMode } from '../../lib/ruleEdit.js'
+import { OPS, addCondition, addThen, conditionsOf, otherGroup, keyFromName, newOp, removeCondition, removeThen, setBasis, setConditionFact, setMode, setThen, toggleConditionValue, whenMode } from '../../lib/ruleEdit.js'
 
 const labelOf = (fact, value) => fact?.options.find((o) => o.value === value)?.label ?? value
 
@@ -68,6 +69,7 @@ function Conditions({ rule, facts, disabled, onChange, uid }) {
   const mode = whenMode(rule)
   const list = conditionsOf(rule)
   const word = mode === 'all' ? 'và' : 'hoặc'
+  const other = otherGroup(rule)
   return (
     <div className="rule-row">
       <span className="rule-kw">NẾU</span>
@@ -78,7 +80,7 @@ function Conditions({ rule, facts, disabled, onChange, uid }) {
           return (
             <li key={`${cond.fact}-${i}`} className="rule-cond">
               {i > 0 && (
-                <button type="button" className="rule-join" disabled={disabled} aria-label={`Các điều kiện đang nối bằng "${word}". Bấm để đổi sang "${mode === 'all' ? 'hoặc' : 'và'}"`}
+                <button type="button" className="rule-join" disabled={disabled || other !== null} aria-label={`Các điều kiện đang nối bằng "${word}". Bấm để đổi sang "${mode === 'all' ? 'hoặc' : 'và'}"`}
                   onClick={() => onChange(setMode(rule, mode === 'all' ? 'any' : 'all'))}>{word}</button>
               )}
               <label className="sr-only" htmlFor={`${uid}-f${i}`}>Sự kiện của điều kiện {i + 1}</label>
@@ -104,6 +106,17 @@ function Conditions({ rule, facts, disabled, onChange, uid }) {
       </ul>
       <button type="button" className="btn btn-sm" disabled={disabled || facts.length === 0} aria-describedby={facts.length === 0 ? `${uid}-nofact` : undefined}
         onClick={() => onChange(addCondition(rule, facts[0]))}><Plus aria-hidden="true" />Thêm điều kiện</button>
+      {other && (
+        <div className="rule-other">
+          <p className="rule-note">Quy tắc này còn một nhóm điều kiện nối bằng "{other.mode === 'all' ? 'và' : 'hoặc'}", cả nhóm phải đúng cùng lúc với nhóm trên. Nhóm này chỉ xem được ở đây, được giữ nguyên khi lưu.</p>
+          <ul className="rule-list">
+            {other.list.map((c, i) => {
+              const fact = facts.find((f) => f.id === c.fact)
+              return <li key={i} className="rule-cond"><span className="chip">{fact?.question ?? c.fact}: {c.in.map((v) => labelOf(fact, v)).join(', ')}</span></li>
+            })}
+          </ul>
+        </div>
+      )}
       {facts.length === 0 && <small id={`${uid}-nofact`} className="rule-note">Khai báo ít nhất một sự kiện ở mục Sự kiện hoàn cảnh trước.</small>}
     </div>
   )

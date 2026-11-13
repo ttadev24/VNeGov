@@ -172,10 +172,11 @@ export default function DesignerPage() {
   // The procedure goes to the Lãnh đạo Sở as a draft of kind thu-tuc; it reaches the citizens only when they approve it.
   const submitNow = () => run('Đang trình duyệt…', async () => {
     setAsking(null)
-    const body = await save()
-    const code = body.identifier
-    const open = (await Promise.all(['nhap', 'tra-ve', 'cho-duyet'].map((status) => api(`/drafts?status=${status}`)))).flat().find((d) => d.kind === 'thu-tuc' && d.ref === code)
+    const code = s.identifier.trim()
+    // Refused before anything is saved: a draft under review cannot be replaced.
+    const open = (await api('/drafts')).find((d) => d.kind === 'thu-tuc' && d.ref === code && d.status !== 'da-duyet')
     if (open?.status === 'cho-duyet') throw new Error(`Thủ tục ${code} đã có một bản đang chờ duyệt. Hãy chờ Lãnh đạo Sở duyệt hoặc trả về.`)
+    const body = await save()
     const send = { body, effectiveFrom: effective || null }
     const row = open ? await api(`/drafts/${open.id}`, { method: 'PUT', body: send }) : await api('/drafts', { method: 'POST', body: { kind: 'thu-tuc', ref: code, ...send } })
     await api(`/drafts/${row.id}/submit`, { method: 'POST' })

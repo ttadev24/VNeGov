@@ -16,10 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
-// Pure edits of one rule of a procedure's rule set, shaped as server/rules.js reads it:
-// { id, when: { any?: [{ fact, in: [value] }], all?: [...] }, then: [op], basis: { article, quote } }.
-// Every function returns a new rule and leaves its argument alone, so React state is never mutated.
-
+// ============================================================================
 export const OPS = {
   'add-doc': 'Thêm giấy tờ',
   'require-doc': 'Đổi thành bắt buộc',
@@ -42,10 +39,20 @@ export const whenMode = (rule) => (rule.when.all?.length && !rule.when.any?.leng
 
 export const conditionsOf = (rule) => rule.when[whenMode(rule)] ?? []
 
-const withConditions = (rule, mode, list) => ({ ...rule, when: { [mode]: list } })
+// The group being edited is replaced; the other one (a rule from a data file may hold both) is kept as it is.
+const withConditions = (rule, mode, list) => ({ ...rule, when: { ...rule.when, [mode]: list } })
 
-/** The rule's conditions joined by the other word: HOẶC becomes VÀ and back. The conditions themselves stay. */
-export const setMode = (rule, mode) => withConditions(rule, mode, conditionsOf(rule))
+/** The group the editor does not touch when a rule holds both: { mode, list }, or null. */
+export function otherGroup(rule) {
+  const other = whenMode(rule) === 'any' ? 'all' : 'any'
+  return rule.when[other]?.length ? { mode: other, list: rule.when[other] } : null
+}
+
+/** The rule's conditions joined by the other word: HOẶC becomes VÀ and back. Refused (rule unchanged) while the other group holds conditions. */
+export function setMode(rule, mode) {
+  if (otherGroup(rule) || mode === whenMode(rule)) return rule
+  return { ...rule, when: { [mode]: conditionsOf(rule) } }
+}
 
 /** Adds a condition on `fact` ({ id, options }) that holds for its first option; the officer then picks the values. */
 export function addCondition(rule, fact) {

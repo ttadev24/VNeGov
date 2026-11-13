@@ -16,9 +16,10 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addCondition, addFact, localProblems, factInUse, optionsFromLines, removeFact, setFact, addThen, conditionsOf, emptyRule, keyFromName, newOp, nextRuleId, removeCondition, removeThen, setBasis, setConditionFact, setMode, setThen, toggleConditionValue, whenMode } from './ruleEdit.js'
+import { otherGroup, addCondition, addFact, localProblems, factInUse, optionsFromLines, removeFact, setFact, addThen, conditionsOf, emptyRule, keyFromName, newOp, nextRuleId, removeCondition, removeThen, setBasis, setConditionFact, setMode, setThen, toggleConditionValue, whenMode } from './ruleEdit.js'
 
 const FACT = { id: 'tinh-trang', options: [{ value: 'chua' }, { value: 'ly-hon' }, { value: 'chet' }] }
 const OTHER = { id: 'cap-lai', options: [{ value: 'khong' }, { value: 'co' }] }
@@ -127,4 +128,16 @@ test('localProblems names each gap once, by the position of the rule', () => {
   ])
   const full = setBasis(addThen(rule, newOp('note')), { article: 'a/dieu-1', quote: 'x' })
   assert.deepEqual(localProblems({ facts: [], rules: [full] }), ['Quy tắc 1: ghi chú còn trống'])
+})
+
+test('editing one condition group keeps the other', () => {
+  const both = { ...emptyRule('r1'), when: { any: [{ fact: 'a', in: ['x'] }], all: [{ fact: 'b', in: ['y'] }] } }
+  const added = addCondition(both, FACT)
+  assert.deepEqual(added.when.all, [{ fact: 'b', in: ['y'] }])
+  assert.equal(added.when.any.length, 2)
+  assert.deepEqual(removeCondition(both, 0).when, { any: [], all: [{ fact: 'b', in: ['y'] }] })
+  assert.deepEqual(toggleConditionValue(both, 0, 'z').when.all, both.when.all)
+  assert.deepEqual(otherGroup(both), { mode: 'all', list: [{ fact: 'b', in: ['y'] }] })
+  assert.equal(setMode(both, 'all'), both, 'moving would merge the groups, so it is refused')
+  assert.equal(otherGroup(emptyRule('r2')), null)
 })

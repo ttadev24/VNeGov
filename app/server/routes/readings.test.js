@@ -184,6 +184,14 @@ test('source file is stored under its sha256 and downloads for any department us
   assert.equal((await get('nguoikhac', 'khong-phai-uuid')).statusCode, 404)
 })
 
+test('a source download without an extension in its name is named tai-lieu.<kind>', async (t) => {
+  const { app, read, rows } = await setup(t)
+  await read({ headers: { 'x-file-name': encodeURIComponent('Quy trình') } })
+  const res = await app.inject({ method: 'GET', url: `/api/readings/${rows[0].id}/source`, headers: { authorization: 'Bearer quantri' } })
+  assert.equal(res.statusCode, 200)
+  assert.match(res.headers['content-disposition'], /filename\*=UTF-8''tai-lieu\.docx$/)
+})
+
 test('a reading whose stored file is gone answers 404 instead of an empty download', async (t) => {
   const { app, read, rows, files } = await setup(t)
   await read()

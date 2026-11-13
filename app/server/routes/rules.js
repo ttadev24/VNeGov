@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { readFileSync } from 'node:fs'
 import { HttpError } from '../forms.js'
 import { CODE } from '../designer.js'
