@@ -17,11 +17,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { BO_ROLE, SO_ROLE } from './roles.js'
+import { CV_ROLE, LD_ROLE } from './roles.js'
 
-const DESIGNER_ROLES = [SO_ROLE, BO_ROLE]
 // Who a role-gated page is for, in the words its sign-in prompt uses.
-const DESIGNER_WHO = 'Sở hoặc Bộ'
+const STAFF_WHO = 'Chuyên viên hoặc lãnh đạo Sở'
+const LEADER_WHO = 'Lãnh đạo Sở'
 
 // The sidebar of DESIGN.md section 5. `icon` is an export name of @phosphor-icons/react; `role` lists who may see the item.
 export const NAV_GROUPS = [
@@ -30,9 +30,9 @@ export const NAV_GROUPS = [
     { path: '/hoi-dap', label: 'Hỏi đáp', icon: 'ChatCircleText' },
     { path: '/thu-tuc', label: 'Thủ tục', icon: 'FilePlus' },
   ] },
-  { label: 'Sở và Bộ', items: [
-    { path: '/thiet-ke', label: 'Xưởng thủ tục', icon: 'PenNib', role: DESIGNER_ROLES, who: DESIGNER_WHO },
-    { path: '/truy-cap-mcp', label: 'Truy cập AI', icon: 'PlugsConnected', role: DESIGNER_ROLES, who: DESIGNER_WHO },
+  { label: 'Sở', items: [
+    { path: '/thiet-ke', label: 'Xưởng thủ tục', icon: 'PenNib', role: [CV_ROLE, LD_ROLE], who: STAFF_WHO },
+    { path: '/truy-cap-mcp', label: 'Truy cập AI', icon: 'PlugsConnected', role: [LD_ROLE], who: LEADER_WHO },
   ] },
   { label: 'Minh bạch', items: [
     { path: '/nguon', label: 'Nguồn dữ liệu', icon: 'Books' },

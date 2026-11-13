@@ -18,7 +18,8 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { HttpError, refuse } from '../forms.js'
-import { designerAny, designerOnly, publish, CODE, JURISDICTIONS, THU_TUC_KEYS, citationStatus } from '../designer.js'
+import { staffAny, cvOnly } from '../roles.js'
+import { publish, CODE, JURISDICTIONS, THU_TUC_KEYS, citationStatus } from '../designer.js'
 import { lawInForce } from '../lawTime.js'
 import { parseAsOf } from '../asOf.js'
 import { storeBlank } from '../toKhai.js'
@@ -28,11 +29,11 @@ const enc = encodeURIComponent
 const SNAPSHOT_KEYS = ['@type', 'identifier', 'name', ...THU_TUC_KEYS]
 
 export default async function designerRoutes(app, { gw, bffToken, sync, putFile, snapshots, now = () => new Date() }) {
-  app.get('/api/designer/services', designerAny, async () => gw(await bffToken(), '/data/services?select=code,name,status,updated_by,updated_at,jsonld,draft&order=code'))
+  app.get('/api/designer/services', { preHandler: staffAny }, async () => gw(await bffToken(), '/data/services?select=code,name,status,updated_by,updated_at,jsonld,draft&order=code'))
 
   // Legislation picker: articles in force on ?asOf= (today without it) whose law number, article or title contain every word of q (all of them without q).
   // A law that takes effect later is not offered: a service may not cite it yet.
-  app.get('/api/designer/articles', designerAny, async (req) => {
+  app.get('/api/designer/articles', { preHandler: staffAny }, async (req) => {
     const asOf = parseAsOf(req.query.asOf, now())
     const svc = await bffToken()
     const [articles, laws] = await Promise.all([gw(svc, '/data/law_articles?select=id,law_slug,number,title,replaced_by&order=id'), gw(svc, '/data/laws?select=slug,number,effective_from,effective_to')])
@@ -46,7 +47,7 @@ export default async function designerRoutes(app, { gw, bffToken, sync, putFile,
   // Fills a new draft from a procedure code: the bundled snapshot, else the procedure the province already has; needs no network.
   // A code the province already has is reported with its row, which the page opens instead (Q12).
   app.get('/api/designer/lookup/:code', {
-    ...designerAny,
+    preHandler: staffAny,
     config: { rateLimit: { max: 30, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } },
   }, async (req) => {
     const { code } = req.params
@@ -76,7 +77,7 @@ export default async function designerRoutes(app, { gw, bffToken, sync, putFile,
 
   // Saves a draft into `draft`; a published version stays live in `jsonld` until the draft is published.
   // A code never seen before gets a row with status 'nhap'. ?new=1 refuses an existing code. Full validation happens at publish.
-  app.put('/api/designer/services/:code', designerOnly, async (req) => {
+  app.put('/api/designer/services/:code', { preHandler: cvOnly }, async (req) => {
     const s = req.body
     const { code } = req.params
     const svc = await bffToken()
@@ -94,7 +95,7 @@ export default async function designerRoutes(app, { gw, bffToken, sync, putFile,
     return { code, saved: true }
   })
 
-  app.post('/api/designer/services/:code/publish', designerOnly, async (req) => {
+  app.post('/api/designer/services/:code/publish', { preHandler: cvOnly }, async (req) => {
     const svc = await bffToken()
     const [row] = CODE.test(req.params.code) ? await gw(svc, `/data/services?code=eq.${enc(req.params.code)}&select=jsonld,draft`) : []
     if (!row) throw new HttpError(404, 'Không tìm thấy thủ tục')

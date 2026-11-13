@@ -39,11 +39,10 @@ test('calls24h reads as a count in words', () => {
   assert.equal(callsLabel('7'), 'Chưa có lệnh gọi')
 })
 
-test('only the Sở role writes on this screen', () => {
-  assert.equal(canWrite(['designer']), true)
-  assert.equal(canWrite(['designer', 'designer-bo']), true)
-  assert.equal(canWrite(['designer-bo']), false)
-  assert.equal(canWrite(['citizen']), false)
+test('only the lãnh đạo role writes on this screen', () => {
+  assert.equal(canWrite(['lanh-dao-so']), true)
+  assert.equal(canWrite(['chuyen-vien-so', 'lanh-dao-so']), true)
+  assert.equal(canWrite(['chuyen-vien-so']), false)
   assert.equal(canWrite([]), false)
   assert.equal(canWrite(undefined), false)
 })

@@ -26,16 +26,31 @@ const realm = (name) => JSON.parse(readFileSync(new URL(name, KC), 'utf8'))
 // The app image holds only app/: these repo-level checks run from a checkout (CI, `npm test` in app/), not inside the image build.
 const skip = !existsSync(new URL('realm-vnegov.json', KC))
 
-for (const [file, boUser] of [['realm-vnegov.json', 'quantri.bo']]) {
-  test(`${file}: one Bộ account carries designer-bo and nothing a Sở designer or ward staff has`, { skip }, () => {
+for (const file of ['realm-vnegov.json']) {
+  test(`${file}: exactly two business roles and three demo users, none with a ward`, { skip }, () => {
     const r = realm(file)
-    assert.ok(r.roles.realm.some((role) => role.name === 'designer-bo'), 'realm role designer-bo')
-    const bo = r.users.filter((u) => u.realmRoles?.includes('designer-bo'))
-    assert.deepEqual(bo.map((u) => u.username), [boUser])
-    const [user] = bo
-    assert.ok(!user.realmRoles.includes('designer'), 'a Bộ account is not a Sở designer')
-    assert.equal(user.attributes?.ward_code, undefined)
-    assert.deepEqual(user.credentials, [{ type: 'password', value: '${DEMO_USER_PASSWORD}', temporary: false }])
+    assert.deepEqual(r.roles.realm.map((role) => role.name), ['chuyen-vien-so', 'lanh-dao-so'])
+    assert.deepEqual(r.roles.realm.map((role) => role.description), [
+      'Chuyên viên Sở: soạn trả lời, quy tắc, thủ tục',
+      'Lãnh đạo Sở: duyệt, điều hành, truy cập AI',
+    ])
+    const people = r.users.filter((u) => !u.serviceAccountClientId)
+    assert.deepEqual(people.map((u) => [u.username, u.lastName, u.firstName, u.realmRoles.filter((x) => !x.startsWith('default-'))]), [
+      ['chuyenvien.an', 'Phạm', 'Quốc An', ['chuyen-vien-so']],
+      ['chuyenvien.binh', 'Lê', 'Thu Bình', ['chuyen-vien-so']],
+      ['lanhdao.so', 'Đặng', 'Hồng Nhung', ['lanh-dao-so']],
+    ])
+    for (const u of people) {
+      assert.equal(u.attributes?.ward_code, undefined, u.username)
+      assert.equal(u.attributes?.chuc_vu, undefined, u.username)
+      assert.deepEqual(u.credentials, [{ type: 'password', value: '${DEMO_USER_PASSWORD}', temporary: false }])
+    }
+    assert.equal(r.groups, undefined)
+  })
+
+  test(`${file}: no client maps ward_code or chuc_vu into a token`, { skip }, () => {
+    const mappers = realm(file).clients.flatMap((c) => c.protocolMappers ?? []).map((m) => m.config['claim.name'])
+    assert.deepEqual(mappers.filter((n) => n === 'ward_code' || n === 'chuc_vu'), [])
   })
 
   test(`${file}: vnegov-guest is a service account that only manages users (the MCP admin)`, { skip }, () => {

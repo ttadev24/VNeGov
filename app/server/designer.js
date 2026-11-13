@@ -17,31 +17,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { HttpError, refuse } from './forms.js'
+import { refuse } from './forms.js'
 import { lawStatus, todayVN } from './lawTime.js'
 import { loadWorkCalendar } from './workHours.js'
 import { gw as platformGw } from './platform.js'
 import { syncChunks } from './rag.js'
-
-export const SO_ROLE = 'designer'
-export const BO_ROLE = 'designer-bo'
-export const BO_READ_ONLY = 'Vai Bộ chỉ xem; lưu và xuất bản là việc của Sở'
-const NO_DESIGNER = 'Chỉ người thiết kế thủ tục được dùng chức năng này'
-const isSo = (roles) => roles.includes(SO_ROLE)
-
-// Rows are read with the service token, so these guards are the access rule. Every write route of the Xưởng and the Kho
-// is Sở-only (spec D14).
-/** Route options for write endpoints: the Sở role only; a Bộ designer is told why. */
-export const designerOnly = { preHandler: async (req) => {
-  const { roles } = req.user
-  if (isSo(roles)) return
-  throw new HttpError(403, roles.includes(BO_ROLE) ? BO_READ_ONLY : NO_DESIGNER)
-} }
-/** Route options for read endpoints: the Sở or the Bộ role. */
-export const designerAny = { preHandler: async (req) => {
-  const { roles } = req.user
-  if (!isSo(roles) && !roles.includes(BO_ROLE)) throw new HttpError(403, NO_DESIGNER)
-} }
 
 /** Ids a service field may not use. */
 export const RESERVED = ['initiator', 'wardCode', 'serviceCode', 'decision', 'comment', 'issued', 'documentId', 'workerError', 'aiNotes', 'signed_by', 'signed_by_name', 'signed_by_title', 'issueError', 'flow', 'deadlineAt', 'xac_minh_da_cong', 'supplementFrom', 'result']

@@ -21,30 +21,38 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../index.js'
 import { HttpError } from '../forms.js'
-import { BO_READ_ONLY, designerAny, designerOnly } from '../designer.js'
+import { staffAny, cvOnly, ldOnly } from '../roles.js'
 
-const NO_ROLE = 'Chỉ người thiết kế thủ tục được dùng chức năng này'
+const NO_ROLE = 'Tài khoản không có quyền này'
 const GUARDED = ['/api/designer', '/api/mcp/']
 
-// The first row of the table in docs/design/2026-11-10-xuong-ban-do-design.md, section 5.
-const READ_ROUTES = [
+// Workshop reads: both department roles. Workshop writes: chuyên viên. MCP access: lãnh đạo.
+const STAFF_ROUTES = [
   'GET /api/designer/services',
   'GET /api/designer/articles',
   'GET /api/designer/lookup/:code',
   'GET /api/designer/services/:code/readings',
+]
+const CV_ROUTES = [
+  'PUT /api/designer/services/:code',
+  'POST /api/designer/services/:code/publish',
+  'POST /api/designer/services/:code/readings',
+  'POST /api/designer/services/:code/readings/:id/apply',
+]
+const LD_ROUTES = [
   'GET /api/mcp/status',
   'GET /api/mcp/access',
   'GET /api/mcp/events',
+  'POST /api/mcp/access',
+  'POST /api/mcp/access/:id/grant',
+  'POST /api/mcp/access/:id/revoke',
 ]
-
-// Same as app/web/lib/roles.test.js: change both together.
-const ACCESS_CASES = [[['designer'], 'so'], [['designer-bo'], 'bo'], [['designer', 'designer-bo'], 'so'], [['citizen'], null], [[], null]]
 
 async function start(t, roles) {
   const routes = []
   const app = await buildApp({
     logger: false,
-    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'quantri.bo', roles, token: 'user' } },
+    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'chuyenvien.an', roles, token: 'user' } },
     bffToken: async () => 's',
     gw: async () => [],
     onRoute: (r) => routes.push(r),
@@ -52,65 +60,47 @@ async function start(t, roles) {
   t.after(() => app.close())
   const call = (key) => {
     const [method, url] = key.split(' ')
-    const path = url.replace(':code', '9.000001')
+    const path = url.replace(':code', '9.000001').replace(':id', 'u1')
     return app.inject({ method, url: path, headers: { authorization: 'Bearer x' }, ...(method === 'GET' ? {} : { payload: {} }) })
   }
   return { routes, call }
 }
 
-const uses = (r, guard) => r.preHandler === guard.preHandler || (Array.isArray(r.preHandler) && r.preHandler.includes(guard.preHandler))
+const uses = (r, guard) => r.preHandler === guard || (Array.isArray(r.preHandler) && r.preHandler.includes(guard))
 const keys = (routes, guard) => routes.filter((r) => r.method !== 'HEAD' && uses(r, guard)).map((r) => `${r.method} ${r.url}`)
 
-test('every workshop and MCP access route uses one of the two guards', async (t) => {
-  const { routes } = await start(t, ['designer'])
+test('every workshop and MCP access route uses one of the three guards', async (t) => {
+  const { routes } = await start(t, [])
   assert.ok(routes.length > 0)
-  const unguarded = routes.filter((r) => GUARDED.some((p) => r.url.startsWith(p)) && ![designerOnly, designerAny].some((g) => uses(r, g)))
+  const unguarded = routes.filter((r) => GUARDED.some((p) => r.url.startsWith(p)) && ![staffAny, cvOnly, ldOnly].some((g) => uses(r, g)))
   assert.deepEqual(unguarded.map((r) => `${r.method} ${r.url}`), [])
 })
 
-test('the read and try routes are exactly the designerAny ones', async (t) => {
-  const { routes } = await start(t, ['designer'])
-  assert.deepEqual(new Set(keys(routes, designerAny)), new Set(READ_ROUTES))
+test('the route table matches the guards', async (t) => {
+  const { routes } = await start(t, [])
+  assert.deepEqual(new Set(keys(routes, staffAny)), new Set(STAFF_ROUTES))
+  assert.deepEqual(new Set(keys(routes, cvOnly)), new Set(CV_ROUTES))
+  assert.deepEqual(new Set(keys(routes, ldOnly)), new Set(LD_ROUTES))
 })
 
-test('a Bộ designer is refused every write route with its own sentence', async (t) => {
-  const { routes, call } = await start(t, ['designer-bo'])
-  const writes = keys(routes, designerOnly)
-  assert.ok(writes.length > 0)
-  for (const key of writes) {
+test('a token without a department role is refused every guarded route', async (t) => {
+  const { call } = await start(t, [])
+  for (const key of [...STAFF_ROUTES, ...CV_ROUTES, ...LD_ROUTES]) {
     const res = await call(key)
     assert.equal(res.statusCode, 403, key)
-    assert.equal(res.json().message, BO_READ_ONLY, key)
+    assert.equal(res.json().message, NO_ROLE, key)
   }
 })
 
-test('a Bộ designer reaches every read route', async (t) => {
-  const { call } = await start(t, ['designer-bo'])
-  for (const key of READ_ROUTES) {
-    const { statusCode } = await call(key)
-    assert.ok(statusCode !== 403 && statusCode !== 401, `${key} answered ${statusCode}`)
-  }
+test('chuyen-vien-so reaches the workshop reads and writes and is refused the MCP routes', async (t) => {
+  const { call } = await start(t, ['chuyen-vien-so'])
+  for (const key of [...STAFF_ROUTES, ...CV_ROUTES]) assert.notEqual((await call(key)).statusCode, 403, key)
+  for (const key of LD_ROUTES) assert.equal((await call(key)).statusCode, 403, key)
 })
 
-test('ACCESS_CASES: designerAny lets Sở and Bộ in, designerOnly only Sở', async () => {
-  const passes = async (guard, roles) => {
-    try {
-      await guard.preHandler({ user: { roles } })
-      return { ok: true }
-    } catch (e) {
-      assert.equal(e.status, 403)
-      return { ok: false, message: e.message }
-    }
-  }
-  for (const [roles, access] of ACCESS_CASES) {
-    const any = await passes(designerAny, roles)
-    const only = await passes(designerOnly, roles)
-    assert.equal(any.ok, access !== null, `designerAny ${roles}`)
-    assert.equal(only.ok, access === 'so', `designerOnly ${roles}`)
-    if (access === null) {
-      assert.equal(any.message, NO_ROLE)
-      assert.equal(only.message, NO_ROLE)
-    }
-    if (access === 'bo') assert.equal(only.message, BO_READ_ONLY)
-  }
+test('lanh-dao-so reads the workshop, is refused its writes and reaches the MCP routes', async (t) => {
+  const { call } = await start(t, ['lanh-dao-so'])
+  for (const key of STAFF_ROUTES) assert.notEqual((await call(key)).statusCode, 403, key)
+  for (const key of CV_ROUTES) assert.equal((await call(key)).statusCode, 403, key)
+  for (const key of LD_ROUTES) assert.notEqual((await call(key)).statusCode, 403, key)
 })

@@ -26,7 +26,7 @@ const KC = new URL('../../platform/keycloak/', import.meta.url)
 const read = (path) => readFileSync(new URL(path, KC), 'utf8')
 // The app image holds only app/, so this repo-level check runs from a checkout (CI, `npm test` in app/) and not inside the image build.
 const inCheckout = existsSync(new URL('realm-vnegov.json', KC))
-const ROLES = ['citizen', 'mot-cua', 'cong-chuc', 'lanh-dao', 'designer', 'designer-bo']
+const ROLES = ['chuyen-vien-so', 'lanh-dao-so']
 
 // The sign-in page lists the accounts from a script; this keeps that list equal to the users the realm file imports.
 for (const [realm, theme] of [['realm-vnegov.json', 'vnegov']]) {
@@ -69,7 +69,7 @@ test('each account group is named once, then its count in brackets, with no brac
   sandbox.document = { readyState: 'complete', getElementById: (id) => id === 'kc-form' ? { after: (node) => { box = node } } : null, createElement: fakeElement }
   vm.runInNewContext(read('theme/vnegov/login/resources/js/tai-khoan.js'), sandbox)
   const names = summaries(box)
-  assert.ok(names.includes('Quản trị nghiệp vụ – Bộ (1)'), names.join(' | '))
+  assert.ok(names.includes('Chuyên viên Sở (2)'), names.join(' | '))
   for (const name of names) assert.match(name, /^[^()]+ \(\d+\)$/)
 })
 

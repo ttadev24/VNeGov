@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { SO_ROLE } from './roles.js'
+import { LD_ROLE } from './roles.js'
 
 // Same limits as validateGrant in app/server/mcpAccess.js: the server stays the authority, this only spares a round trip.
 const MAX_TEXT = 80
@@ -26,8 +26,8 @@ const EMAIL = /^[^\s@<>\p{Cc}]+@[^\s@<>\p{Cc}]+\.[^\s@<>\p{Cc}]+$/u
 const UNSAFE = /[\p{Cc}<>]/u
 const NONE = 'Chưa có lệnh gọi'
 
-/** Only the Sở role writes here; the Bộ role reads the same lists. */
-export const canWrite = (roles) => Array.isArray(roles) && roles.includes(SO_ROLE)
+/** Only the lãnh đạo role reaches this screen, and it may write. */
+export const canWrite = (roles) => Array.isArray(roles) && roles.includes(LD_ROLE)
 
 /** The chip of an account: a disabled account is «Vô hiệu» whatever its group says. */
 export function statusChip(row) {

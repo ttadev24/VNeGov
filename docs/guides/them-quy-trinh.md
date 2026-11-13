@@ -30,7 +30,7 @@ Cần có: hệ thống đang chạy (`./scripts/init-env.sh && docker compose u
 | **Sở** (`designer`) | `quantri` | Mọi việc trong hướng dẫn này: nhập, sửa, **Lưu nháp**, **Xuất bản**, **Đọc từ tài liệu**, và ở Kho thì cài, lấy về, nâng cấp, sửa nguồn |
 | **Bộ** (`designer-bo`) | `quantri.bo` | Chỉ xem và chạy thử: mở thủ tục, **Tra mã**, sửa trên màn hình để thử, xem trước, **Xem giấy mẫu**, **Chạy thử**; ở Kho thì tìm, xem và so sánh gói. Không lưu, không xuất bản, không đọc từ tài liệu |
 
-Các bước dưới đây đăng nhập bằng `quantri` (Sở) và làm từ đầu đến cuối. Đăng nhập bằng `quantri.bo` thì Xưởng có một dải chữ đầu trang: «Bạn xem Xưởng với vai Bộ: chỉ xem và chạy thử, không lưu hay xuất bản.» (ở Kho là «Bạn xem Kho với vai Bộ: chỉ xem và so sánh gói, không cài, lấy về, nâng cấp hay sửa nguồn.»), và chân trang chỉ còn **Quay lại danh sách** cùng **Chạy thử**. Mỗi bước dưới đây ghi chỗ nào vai Bộ khác. Máy đã cài từ trước khi có vai Bộ phải chạy `./scripts/upgrade-roles.sh` một lần (xem [README](../../README.md#cài-đặt-và-chạy)); không có nó thì `quantri.bo` chưa tồn tại.
+Các bước dưới đây đăng nhập bằng `chuyenvien.an` (chuyên viên Sở) và làm từ đầu đến cuối. Đăng nhập bằng `lanhdao.so` thì Xưởng chỉ xem: không có nút lưu, xuất bản hay đọc từ tài liệu.
 
 ## Bước 1. Mở Xưởng
 

@@ -32,7 +32,7 @@ import { BuildColumn, CitationWarnings, IngredientsColumn, Workshop } from './Wo
 import { PreviewColumn } from './Preview.js'
 import { WorkshopFooter } from './WorkshopFooter.js'
 import { PublishResult } from './PublishResult.js'
-import { BO_WORKSHOP_BANNER, workshopAccess } from '../../../lib/roles.js'
+import { workshopAccess } from '../../../lib/roles.js'
 
 const STATUS = { 'xuat-ban': 'Đã xuất bản', nhap: 'Bản nháp' }
 const LOOKUP_MS = 20000
@@ -69,7 +69,7 @@ export default function DesignerPage() {
   const latest = useRef({ s, isNew, reading })
   useLayoutEffect(() => { latest.current = { s, isNew, reading } })
   // The Bộ role only reads; the server refuses its writes, so the buttons that write are not drawn.
-  const readOnly = workshopAccess(kc.tokenParsed?.realm_access?.roles) === 'bo'
+  const readOnly = workshopAccess(kc.tokenParsed?.realm_access?.roles) === 'ld'
   const { busy, error, run: track } = useBusy((e) => {
     setErrors(e.errors ?? [])
     setFailures((n) => n + 1)
@@ -440,7 +440,6 @@ export default function DesignerPage() {
   return (
     <section aria-labelledby="h-designer">
       <h2 id="h-designer" ref={heading} tabIndex={-1}>Thiết kế thủ tục</h2>
-      {readOnly && <p className="role-banner"><span aria-hidden="true">i </span>{BO_WORKSHOP_BANNER}</p>}
       {!kc.authenticated ? (
         <p>Đăng nhập bằng tài khoản quản trị quy trình. <button type="button" className="link" onClick={() => login(`${location.pathname}${location.search}`)}>Đăng nhập</button></p>
       ) : (

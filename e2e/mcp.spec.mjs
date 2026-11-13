@@ -36,7 +36,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const CONNECTOR = { clientId: 'mcp-claude', clientSecret: env.MCP_CONNECTOR_SECRET }
 const TOOLS = ['hoi_tro_ly', 'tim_thu_tuc', 'tra_dieu_luat', 'tra_phuong', 'xem_thu_tuc']
 const REVOKE_LIMIT_MS = 6000 // design D4: the 5-second introspection cache plus the revoke itself
-const UNPLUG_LIMIT_MS = 13_000 // 5 + 4 + 3 s, see step (i)
+const UNPLUG_LIMIT_MS = 13_000 // 5 + 4 + 3 s, see step (h)
 
 // One account per run, so a stack kept with KEEP=1 can run the scenario again.
 const stamp = Date.now().toString(36)
@@ -108,8 +108,8 @@ async function plugsIn(token) {
 test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ browser }) => {
   let so, tempPassword, as, first, second
 
-  await test.step('(a) Sở grants access and sees the temporary password once', async () => {
-    so = await webLogin(browser, 'quantri')
+  await test.step('(a) the Sở leader grants access and sees the temporary password once', async () => {
+    so = await webLogin(browser, 'lanhdao.so')
     const page = so.page
     await expect(page.getByRole('heading', { name: 'Truy cập AI', level: 2 })).toBeVisible()
     await expect(page.getByText('MCP đang chạy')).toBeVisible()
@@ -133,7 +133,7 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
     await page.reload()
     await expect(page.getByRole('row').filter({ hasText: grantee.name })).toBeVisible()
     expect(await page.content()).not.toContain(tempPassword)
-    const listed = await (await appGet('/api/mcp/access', await directToken('quantri'))).text()
+    const listed = await (await appGet('/api/mcp/access', await directToken('lanhdao.so'))).text()
     expect(listed).not.toContain(tempPassword)
   })
 
@@ -187,17 +187,17 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
     for (const tool of ['tim_thu_tuc', 'tra_phuong', 'hoi_tro_ly']) {
       await expect(log.getByRole('row').filter({ hasText: `Gọi công cụ ${tool}` }).filter({ hasText: username }).first()).toBeVisible()
     }
-    await expect(log.getByRole('row').filter({ hasText: 'Tạo tài khoản' }).filter({ hasText: username }).first()).toContainText('Bởi quantri')
+    await expect(log.getByRole('row').filter({ hasText: 'Tạo tài khoản' }).filter({ hasText: username }).first()).toContainText('Bởi lanhdao.so')
     const shown = await log.textContent()
     for (const arg of ['kết hôn', 'Sài Gòn', ASK_MARK]) expect(shown).not.toContain(arg)
-    const events = await (await appGet('/api/mcp/events?limit=200', await directToken('quantri'))).text()
+    const events = await (await appGet('/api/mcp/events?limit=200', await directToken('lanhdao.so'))).text()
     for (const arg of ['kết hôn', 'Sài Gòn', ASK_MARK, tempPassword]) expect(events).not.toContain(arg)
     const row = page.getByRole('row').filter({ hasText: grantee.name })
     await expect(row).not.toContainText('Chưa có lệnh gọi')
     await shot(page, 'truy-cap-mcp-so')
   })
 
-  await test.step('(e) Sở revokes: the same access token is refused within 6 s, the refresh token is dead', async () => {
+  await test.step('(e) the Sở leader revokes: the same access token is refused within 6 s, the refresh token is dead', async () => {
     const page = so.page
     await page.getByRole('button', { name: `Thu hồi ${grantee.name}` }).click()
     const dialog = page.getByRole('dialog', { name: 'Thu hồi quyền' })
@@ -228,7 +228,7 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
     await expect(page.getByRole('row').filter({ hasText: grantee.name })).toContainText('Đã thu hồi')
   })
 
-  await test.step('(f) Sở grants again: a fresh login works, the old token stays refused', async () => {
+  await test.step('(f) the Sở leader grants again: a fresh login works, the old token stays refused', async () => {
     const page = so.page
     await page.getByRole('button', { name: `Cấp lại ${grantee.name}` }).click()
     const dialog = page.getByRole('dialog', { name: 'Cấp lại quyền' })
@@ -245,34 +245,23 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
     expect((await rpc(MCP, first.accessToken, 'tools/list', {})).status).toBe(401)
   })
 
-  await test.step('(g) Bộ sees the read-only banner and no write button', async () => {
-    const bo = await webLogin(browser, 'quantri.bo')
-    const page = bo.page
-    await expect(page.getByText('Bạn xem truy cập AI với vai Bộ: chỉ xem danh sách và nhật ký, không cấp hay thu hồi quyền.')).toBeVisible()
-    await expect(page.getByRole('row').filter({ hasText: grantee.name })).toContainText('Đang cấp')
-    await expect(page.getByRole('heading', { name: 'Cấp quyền mới' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /^(Cấp quyền|Thu hồi|Cấp lại)/ })).toHaveCount(0)
-    await expect(page.getByRole('columnheader', { name: 'Thao tác' })).toHaveCount(0)
-    const token = await directToken('quantri.bo')
-    const write = await fetch(`${APP}/api/mcp/access`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Bộ thử', email: `bo.${stamp}@e2e.vnegov.local`, unit: 'Bộ' }) })
-    expect(write.status).toBe(403)
-    await shot(page, 'truy-cap-mcp-bo')
-    await bo.context.close()
-  })
-
-  await test.step('(h) a citizen is stopped at the gate', async () => {
-    const citizen = await webLogin(browser, 'dan.an')
-    const page = citizen.page
+  await test.step('(g) a chuyên viên is stopped at the gate and refused by the API', async () => {
+    const cv = await webLogin(browser, 'chuyenvien.an')
+    const page = cv.page
     await expect(page.getByRole('heading', { name: 'Chưa có quyền mở trang này' })).toBeVisible()
-    await expect(page.getByText('Tài khoản của bạn không có vai Sở hoặc Bộ nên không mở được trang này.')).toBeVisible()
+    await expect(page.getByText('Tài khoản của bạn không có vai Lãnh đạo Sở nên không mở được trang này.')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Truy cập AI', level: 2 })).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Truy cập AI' })).toHaveCount(0)
-    expect((await appGet('/api/mcp/access', await directToken('dan.an'))).status).toBe(403)
-    await citizen.context.close()
+    const token = await directToken('chuyenvien.an')
+    expect((await appGet('/api/mcp/access', token)).status).toBe(403)
+    const write = await fetch(`${APP}/api/mcp/access`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Chuyên viên thử', email: `cv.${stamp}@e2e.vnegov.local`, unit: 'Sở' }) })
+    expect(write.status).toBe(403)
+    await shot(page, 'truy-cap-mcp-chuyen-vien')
+    await cv.context.close()
   })
 
-  await test.step('(i) unplugged: /mcp 503, the rest runs, the portal says so, smoke.sh passes; plugged back in it works', async () => {
+  await test.step('(h) unplugged: /mcp 503, the rest runs, the portal says so, smoke.sh passes; plugged back in it works', async () => {
     dc('stop', 'mcp')
     try {
       // The gateway keeps the stopped container's address for dns_resolver_valid (5 s, platform/apisix/config.yaml) plus
@@ -288,7 +277,7 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
       expect(codes.filter((c) => c !== 503 && c !== 504)).toEqual([])
       for (let i = 0; i < 5; i++) expect((await fetch(MCP, { method: 'POST', body: '{}' })).status).toBe(503)
 
-      expect((await appGet('/api/me', await directToken('quantri'))).status).toBe(200)
+      expect((await appGet('/api/me', await directToken('lanhdao.so'))).status).toBe(200)
       expect((await appGet('/public/instance')).status).toBe(200)
       // The status is cached for 30 seconds (app/server/status.js).
       await within(40_000, async () => {

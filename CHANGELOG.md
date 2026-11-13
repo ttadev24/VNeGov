@@ -25,7 +25,11 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 ## [Unreleased]
 
+### Đã đổi
+- Hai vai của Sở thay vai quản trị Sở và Bộ: `chuyen-vien-so` (soạn trả lời, quy tắc, thủ tục; ghi trong Xưởng) và `lanh-dao-so` (duyệt, điều hành, truy cập AI; xem Xưởng). Tài khoản thử còn `chuyenvien.an`, `chuyenvien.binh`, `lanhdao.so`; trang Truy cập AI chỉ lãnh đạo Sở mở được. `/api/me` trả `{username, name, roles}`. Máy đã cài phải xoá volume của Keycloak để nạp realm mới.
+
 ### Đã bỏ
+- Vai `designer`, `designer-bo`, `citizen` và các tài khoản thử cũ (`dan.*`, `motcua.*`, `congchuc.*`, `lanhdao.saigon`, `lanhdao.phucuong`, `quantri`, `quantri.bo`); claim `ward_code`, `chuc_vu`; `scripts/upgrade-roles.sh`.
 - Nộp và xử lý hồ sơ: người dân không còn nộp hồ sơ, theo dõi tiến độ hay bổ sung hồ sơ; không còn hàng đợi, đồng hồ hạn, ghi chú của trợ lý AI và các trang `/ho-so`, `/can-bo`.
 - Ba vai ở phường (Một cửa, Công chức, Lãnh đạo) và các màn hình của họ.
 - Tài khoản khách (dùng thử 24 giờ): không còn nhóm `khach`, nút "Dùng thử với tư cách khách" và các biến `GUEST_PER_IP_HOUR`, `GUEST_MAX_ACTIVE`, `GUEST_MAX_CASES`; client `vnegov-guest` và `GUEST_CLIENT_SECRET` ở lại để quản lý tài khoản MCP.

@@ -112,7 +112,7 @@ Kiến trúc đầy đủ, luồng token và luồng một hồ sơ: [docs/archi
 
 Cán bộ thiết kế không phải gõ lại một quy trình hay tờ khai đã có trên giấy: tải lên tệp PDF (có lớp chữ) hoặc Word `.docx`, tối đa 10 MB và 50 trang, AI đọc ra các bước (vai, số giờ) hoặc các trường tờ khai, và cán bộ đối chiếu từng mục với chữ gốc trước khi áp dụng. Chưa có gì vào bản nháp cho tới khi một người xác nhận.
 
-1. Đăng nhập `quantri` (vai Sở; vai Bộ `quantri.bo` không có nút này), mở **Thiết kế thủ tục**, mở một thủ tục (hoặc **Thêm thủ tục mới**). Ở cột **Nguyên liệu**, ô **Quy trình nội bộ** hoặc ô **Mẫu tờ khai** có nút **Đọc từ tài liệu**; bấm nút đó.
+1. Đăng nhập `chuyenvien.an` (vai chuyên viên; `lanhdao.so` chỉ xem, không có nút này), mở **Thiết kế thủ tục**, mở một thủ tục (hoặc **Thêm thủ tục mới**). Ở cột **Nguyên liệu**, ô **Quy trình nội bộ** hoặc ô **Mẫu tờ khai** có nút **Đọc từ tài liệu**; bấm nút đó.
 2. Chọn **Quy trình** hoặc **Tờ khai**, kéo tệp vào hoặc bấm **Chọn tệp**, rồi bấm **Đọc quy trình** (hoặc **Đọc tờ khai**). Chưa có tài liệu thì dùng liên kết **Tải tài liệu mẫu** ở cuối màn hình; hai tệp mẫu cũng nằm ở `app/web/public/mau/`.
 3. Chữ gốc hiện bên trái theo trang, các thẻ AI đọc hiện bên phải ngay khi đến. Chọn một thẻ thì đoạn gốc tương ứng sáng lên; mỗi thẻ ghi mức khớp (khớp nguyên văn, ghép từ nhiều dòng, không thấy trong văn bản) và các cờ cần xem.
 4. Với từng thẻ bấm **Xác nhận**, **Sửa** hoặc **Bỏ** (**Hoàn tác** để lấy lại). Thẻ có cờ phải được xác nhận bằng chính nút của nó.
@@ -191,7 +191,7 @@ Tắt nhận giọng nói và đọc to (máy yếu, hoặc không cần micro v
 Tắt dịch vụ đọc giấy tờ `ocr` (máy yếu): thêm `:compose.no-ocr.yml` vào cuối `COMPOSE_FILE` trong `.env`. Ứng dụng vẫn chạy, phần «Hệ thống đang chạy» ở trang `/` ghi «Không bật». Bật lại: `docker compose --profile ocr up -d ocr`.
 Máy đã có `.env` từ trước: chạy lại `./scripts/init-env.sh` một lần trước `docker compose up -d`. Lệnh chỉ thêm biến còn thiếu (như `OPENBAO_SEAL_KEY`, `BAO_APP_ROLE_ID`) và giữ nguyên mọi giá trị bạn đã có. Hạt khoá ký gói và khoá công khai của Bộ còn sót trong `.env` cũ thì vô hại, không ai đọc nữa: gói nay ký bằng khoá trong OpenBao.
 Máy cài trước khi có MCP: khi bật `compose.mcp.yml`, sau `docker compose up -d` chạy `./scripts/upgrade-mcp.sh` (thêm client `vnegov-guest` vào Keycloak, `guest_client_secret` vào OpenBao và các đối tượng MCP, giữ nguyên người dùng; chạy lại bao nhiêu lần cũng được). `scripts/deploy-prod.sh` tự chạy `init-env.sh`, rồi chạy script này khi MCP bật.
-Máy cài trước khi có vai Bộ: Keycloak chỉ nạp realm ở lần khởi động đầu, nên vai `designer-bo` và tài khoản `quantri.bo` không tự xuất hiện. Sau `docker compose up -d`, chạy **một lần** từ gốc kho `./scripts/upgrade-roles.sh` (stack khác: `ENV_FILE=.env.hcm ./scripts/upgrade-roles.sh`). Cần stack đang chạy (dịch vụ `keycloak` đã lên), `.env` (hoặc tệp `ENV_FILE`) có `DEMO_USER_PASSWORD` và `KEYCLOAK_ADMIN_PASSWORD`, và `jq` trên máy. Script đọc tài khoản Bộ từ `REALM_FILE` (mặc định `./platform/keycloak/realm-vnegov.json`; `.env.dong-nai` đặt tệp Đồng Nai), thêm vai và từng tài khoản còn thiếu, gán vai, rồi in những gì đã làm hoặc `Bộ/Sở roles already set up`; giữ nguyên người dùng và hồ sơ, chạy lại bao nhiêu lần cũng được, và dừng với lỗi rõ khi Keycloak không trả lời. `scripts/deploy-prod.sh` **không** tự chạy script này. Token đã cấp giữ vai cũ tới khi hết hạn hoặc đăng nhập lại.
+Máy đã cài bản có ba vai ở phường và hai vai quản trị: Keycloak chỉ nạp realm ở lần khởi động đầu, nên hai vai `chuyen-vien-so`, `lanh-dao-so` và ba tài khoản thử mới không tự xuất hiện. Xoá volume của Keycloak (hoặc cả stack, như mục trên) rồi chạy lại `docker compose up -d`.
 
 | Địa chỉ | Dùng để |
 |---|---|
@@ -217,13 +217,8 @@ Mật khẩu của mọi tài khoản thử là giá trị `DEMO_USER_PASSWORD` 
 
 | User | Vai trò |
 |---|---|
-| `dan.an` (Nguyễn Văn An), `dan.binh` (Trần Thị Bình) | Người dân (`citizen`) |
-| `motcua.saigon`, `congchuc.saigon`, `lanhdao.saigon` | Ba vai của Phường Sài Gòn (`mot-cua`, `cong-chuc`, `lanh-dao`; `ward_code` 26740) |
-| `motcua.phucuong`, `congchuc.phucuong`, `lanhdao.phucuong` | Ba vai của Phường Thủ Dầu Một (`ward_code` 25747; tên tài khoản giữ tên phường cũ Phú Cường) |
-| `quantri` | Quản trị nghiệp vụ cấp Sở: dùng trình thiết kế đầy đủ, lưu và xuất bản (`designer`) |
-| `quantri.bo` | Quản trị nghiệp vụ cấp Bộ, chỉ xem và chạy thử ở Xưởng (`designer-bo`) |
-
-Muốn thấy một hồ sơ đi hết luồng: nộp bằng `dan.an`, rồi lần lượt đăng nhập `motcua.saigon`, `congchuc.saigon`, `lanhdao.saigon` (và `motcua.saigon` lần nữa để trả kết quả).
+| `chuyenvien.an` (Phạm Quốc An), `chuyenvien.binh` (Lê Thu Bình) | Chuyên viên Sở (`chuyen-vien-so`): soạn trả lời, quy tắc, thủ tục; ghi trong Xưởng |
+| `lanhdao.so` (Đặng Hồng Nhung) | Lãnh đạo Sở (`lanh-dao-so`): duyệt, điều hành, truy cập AI; xem Xưởng, không ghi |
 
 Hỏi đáp, danh mục, trang dữ liệu liên kết và trang kiểm chứng không cần đăng nhập.
 
@@ -280,7 +275,7 @@ Bộ 40 câu hỏi có đáp án chuẩn viết từ dữ liệu đã tuyển ch
 | `.env`: `SEED_SERVICES` | `true` (mặc định) nạp 4 thủ tục mẫu lúc khởi động; `false` vẫn nạp kho điều luật nhưng không có sẵn thủ tục |
 | `.env`: `APP_PORT`, `KEYCLOAK_PORT`, `GATEWAY_PORT`, `S3_PORT`, `APP_PUBLIC_URL`, `KEYCLOAK_PUBLIC_URL`, `REALM_FILE`, `AREAS_FILE`, `COMPOSE_PROJECT_NAME` | Cổng, địa chỉ công khai, tệp realm và tệp địa giới, chỉ cần đổi khi chạy nhiều instance trên một máy. Mặc định `8000`, `8080`, `9080`, `8333`, `http://localhost:8000`, `http://localhost:8080`, `./platform/keycloak/realm-vnegov.json`, `areas-hcm.csv`, `vnegov`. Xem [docs/guides/nhieu-instance.md](docs/guides/nhieu-instance.md) |
 | `.env`: `MCP_PUBLIC_URL`, `MCP_CLIENT_SECRET`, `MCP_CONNECTOR_SECRET`, `MCP_ALLOW_DCR`, `MCP_INTROSPECT_TTL_SECONDS`, `MCP_RATE_PER_MIN`, `MCP_ASK_PER_MIN`, `MCP_BFF_PER_MIN`, `MCP_LLM_CONCURRENCY`, `MCP_LLM_MAX_WAITING` | Máy chủ MCP (chỉ khi `compose.mcp.yml` nằm trong `COMPOSE_FILE`): địa chỉ công khai của `/mcp` (audience của token), hai bí mật client (`init-env.sh` sinh), đăng ký client động cho ChatGPT (`false`), số giây nhớ introspection (`5`), hạn mức theo tài khoản (`30`, `hoi_tro_ly` `6`), tổng tới BFF (`50`) và khe LLM của MCP (`1`, chờ `5`). Xem [hướng dẫn](docs/guides/mcp-ket-noi.md#2-biến-trong-env) |
-| `platform/keycloak/realm-vnegov.json` | Realm `vnegov`, client, vai trò `citizen`/`mot-cua`/`cong-chuc`/`lanh-dao`/`designer` (Sở)/`designer-bo` (Bộ), user thử |
+| `platform/keycloak/realm-vnegov.json` | Realm `vnegov`, client, hai vai `chuyen-vien-so`/`lanh-dao-so`, ba user thử |
 | `app/data/` | Địa giới, điều luật, thủ tục (nạp mỗi lần ứng dụng khởi động, upsert; thủ tục do trình thiết kế sửa được giữ nguyên) |
 | `app/server/designer.js` | Sinh BPMN (`toBpmn`): mỗi thủ tục xuất bản sinh một quy trình `svc-<mã>` từ luồng của thủ tục |
 | `app/sql/*.sql` | Bảng của Tầng 2, chạy mỗi lần `up` (an toàn khi chạy lại) |
@@ -385,5 +380,4 @@ Mã nguồn: Apache License 2.0, xem [LICENSE](LICENSE). Danh sách đầy đủ
 - Bản đồ phường, vai Bộ và Sở:
   - **Bản đồ chỉ có tâm phường.** Mỗi phường là một chấm tại toạ độ trong `app/data/areas-*.csv` (`lat`, `lon` ở `GET /public/areas`), không có ranh giới phường: dữ liệu đa giác từ OpenStreetMap là ODbL nên không dùng được, và chưa có nguồn khác có giấy phép OSI tương thích. Phường ở rất xa (Đặc khu Côn Đảo) nằm trong một ô phụ không đúng tỉ lệ khoảng cách; phường thiếu toạ độ không có chấm nhưng có tên trong bảng.
   - **«Phường nhận» là mọi phường của instance.** Xuất bản áp cho cả instance; chưa chọn riêng một tập phường.
-  - **Bộ chỉ xem và chạy thử.** Vai `designer-bo` không lưu, không xuất bản, không đọc từ tài liệu (mọi tuyến ghi là của vai Sở, một test liệt kê đủ tuyến giữ điều đó). Bộ **không xuất bản lớp quốc gia**: lớp quốc gia vẫn đến qua Nguồn quốc gia (`app/server/nationalSource.js`, mô phỏng), vì instance không giữ khoá ký quốc gia. Bộ không chạy thử được thủ tục mới chưa lưu lần nào, vì luồng mặc định chỉ sinh khi Sở lưu nháp.
-  - **Máy cài trước khi có vai Bộ phải chạy `./scripts/upgrade-roles.sh` một lần** (mục "Cài đặt và chạy"); `deploy-prod.sh` không tự chạy. Chưa chạy thì chưa có tài khoản Bộ trên máy đó.
+  - **Lãnh đạo Sở xem Xưởng, không ghi.** Vai `lanh-dao-so` không lưu, không xuất bản, không đọc từ tài liệu (mọi tuyến ghi của Xưởng là của `chuyen-vien-so`, một test liệt kê đủ tuyến giữ điều đó).

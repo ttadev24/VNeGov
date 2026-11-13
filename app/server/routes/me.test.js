@@ -26,10 +26,10 @@ import { createSigner } from '../speechToken.js'
 const NOW = new Date('2026-11-06T09:00:00Z')
 const SERVICE = { code: '1.001193', name: 'Đăng ký khai sinh', jurisdiction: 'noi-cu-tru', process_key: 'svc-1-001193',
   jsonld: { documentsRequired: [{ name: 'Tờ khai', required: true }], offers: { price: 0 }, processingTime: 'P1D' } }
-const congchuc = { username: 'congchuc.saigon', roles: ['cong-chuc'], wardCode: '26740', token: 'user' }
+const chuyenVien = { username: 'chuyenvien.an', name: 'Phạm Quốc An', roles: ['chuyen-vien-so'], token: 'user' }
 
 async function fixture(t, options = {}) {
-  const state = { areaPaths: [], user: { username: 'dan.an', roles: ['citizen'], wardCode: null, token: 'user' }, ...options }
+  const state = { areaPaths: [], user: { username: 'lanhdao.so', name: 'Đặng Hồng Nhung', roles: ['lanh-dao-so'], token: 'user' }, ...options }
   const app = await buildApp({ logger: options.logger ?? false, now: () => NOW,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
     bffToken: async () => 'service',
@@ -46,11 +46,11 @@ async function fixture(t, options = {}) {
   return { app, state, call }
 }
 
-test('/api/me returns the roles and the ward of the staff member, and needs a login', async (t) => {
+test('/api/me returns the name and the roles of the staff member, and needs a login', async (t) => {
   const { app, state, call } = await fixture(t)
   assert.equal((await app.inject({ method: 'GET', url: '/api/me' })).statusCode, 401)
-  state.user = congchuc
-  assert.deepEqual((await call('/api/me', undefined, 'GET')).json(), { username: 'congchuc.saigon', roles: ['cong-chuc'], wardCode: '26740' })
+  state.user = chuyenVien
+  assert.deepEqual((await call('/api/me', undefined, 'GET')).json(), { username: 'chuyenvien.an', name: 'Phạm Quốc An', roles: ['chuyen-vien-so'] })
 })
 
 const filing = { serviceCode: SERVICE.code, wardCode: '26740', values: { kind: 'a', title: 'Hồ sơ thử' } }
