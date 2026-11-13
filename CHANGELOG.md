@@ -70,6 +70,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Hướng dẫn và kịch bản của luồng cũ: `docs/guides/them-quy-trinh.md` (Xưởng ba cột, trình sửa luồng, Chạy thử), `docs/guides/kiem-chu-ky-pdf.md` (kiểm chữ ký PAdES) và `docs/demo/kich-ban.md` (demo nộp hồ sơ, ba vai, mã QR kiểm chứng); thay bằng [hướng dẫn Chuyên viên Sở](docs/guides/chuyen-vien-so.md), [hướng dẫn Lãnh đạo Sở](docs/guides/lanh-dao-so.md) và [kịch bản demo mới](docs/demo/kich-ban-luong-moi.md).
 
 ### Đã sửa
+- Câu hỏi đang chờ người dân trả lời thêm không còn bị tính quá hạn, ở cờ quá hạn của hàng việc và ở số «quá hạn» của Bảng điều hành (migration `024_dashboard_waiting.sql`): đồng hồ dừng trong lúc chờ.
 - Xưởng: Lãnh đạo Sở duyệt một thủ tục, hoặc máy tự xuất bản một bản đến ngày hiệu lực, không còn xoá bản nháp chuyên viên lưu sau khi trình; bản nháp chỉ được xoá khi nó chính là bản vừa xuất bản.
 - Trang theo dõi: câu hỏi đã gộp vào câu khác hiện câu trả lời của câu chính sau khi câu chính được duyệt (trước đây báo «Đã trả lời» mà không có câu trả lời); câu gộp nối tiếp nhau cũng đi tới câu trả lời, và khi gộp một câu đã có câu khác gộp vào, các câu đó chuyển theo sang câu chính mới.
 - Hỏi đáp: câu nêu tên phường như «Tôi ở phường Bến Nghé cũ, xin giấy xác nhận tình trạng hôn nhân…» không còn ra «chưa có căn cứ»; trợ lý bỏ luôn các chữ chỉ nơi chốn quanh tên phường («ở», «tại», «thuộc», «cũ», «mới») nên hỏi lại theo quy tắc của thủ tục như câu không nêu phường.

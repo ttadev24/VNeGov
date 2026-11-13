@@ -202,7 +202,8 @@ export const staffRow = (row, now) => ({
   question: row.question,
   status: row.status,
   dueAt: row.due_at,
-  overdue: isOpen(row) && new Date(row.due_at).getTime() < now.getTime(),
+  // The clock stops while the department waits for the citizen (spec 7.2): the reply moves due_at by the time waited.
+  overdue: isOpen(row) && row.status !== 'cho-dan' && new Date(row.due_at).getTime() < now.getTime(),
   // A question the assistant handed over carries the reason it had no basis to answer; one typed on the page does not.
   source: row.context?.reason ? 'tro-ly' : 'nguoi-dan',
 })

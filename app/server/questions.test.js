@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { HttpError } from './forms.js'
-import { submitQuestion, publicView, citizenReply, cleanContext, dueDays } from './questions.js'
+import { submitQuestion, publicView, citizenReply, cleanContext, dueDays, staffRow } from './questions.js'
 
 const NOW = new Date('2026-11-13T02:00:00Z')
 
@@ -247,4 +247,12 @@ test('reply that loses the race still answers 409 when taking the message back f
   const logs = []
   await assert.rejects(citizenReply({ gw, token: 't', code: question.code, text: 'Đã ghi chú', now: () => NOW, log: { error: (...a) => logs.push(a) } }), (e) => e.status === 409)
   assert.equal(logs.length, 1)
+})
+
+// Spec 7.2: the clock stops while the department waits for the citizen, and the reply moves due_at by the time waited.
+test('a question waiting for the citizen is not overdue, an open one past its due time is', () => {
+  const late = { ...question, due_at: '2026-11-12T00:00:00.000Z' }
+  assert.equal(staffRow({ ...late, status: 'cho-dan' }, NOW).overdue, false)
+  for (const status of ['moi', 'dang-soan', 'cho-duyet']) assert.equal(staffRow({ ...late, status }, NOW).overdue, true, status)
+  assert.equal(staffRow({ ...late, status: 'da-tra-loi' }, NOW).overdue, false)
 })
