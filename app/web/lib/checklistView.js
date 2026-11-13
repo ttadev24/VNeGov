@@ -17,19 +17,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-/**
- * The sheet with the papers of this tab laid over it. The server rebuilds a saved sheet from what it stored when the sheet was made,
- * so a declaration form downloaded afterwards is ticked here, in the browser, without storing anything.
- */
-export function withConfirmed(checklist, confirmed) {
-  const items = checklist.items.map((item) => {
-    const hit = item.status !== 'have' && item.docType && confirmed.find((c) => c.docType === item.docType)
-    return hit ? { ...item, status: 'have', source: hit.source } : item
-  })
-  const required = items.filter((i) => i.required === 'yes')
-  return { ...checklist, items, requiredDone: required.filter((i) => i.status === 'have').length, requiredTotal: required.length }
-}
-
 /** "anh-2" -> "Đọc từ ảnh 2"; "tai-xuong" -> "Tải từ phiếu này". */
 export function sourceText(source) {
   const photo = /^anh-(\d+)$/.exec(source ?? '')

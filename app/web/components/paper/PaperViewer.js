@@ -22,25 +22,29 @@
 const validBox = (box) => Array.isArray(box) && box.length === 4 && box.every(Number.isFinite)
 
 /**
- * The photo with a frame round each field read from it. A frame is placed by its share of the page size, so it follows the photo
- * at any width; its number is the number of the field in the list beside it. The frames only point: the list is where a person reads and corrects.
+ * The pages of the paper, each with a frame round every field read from it. `sheets` is [{ src, page }]: a photo has one sheet and the
+ * object URL of the file; a PDF has one sheet per page and the small picture the reader sent back. A frame is placed by its share of the
+ * page size, so it follows the picture at any width; its number is the number of the field in the list beside it.
+ * The frames only point: the list is where a person reads and corrects.
  */
-export default function PaperViewer({ src, page, fields }) {
+export default function PaperViewer({ sheets, fields }) {
   return (
-    <figure className="paper-view">
-      <div className="paper-sheet">
-        <img src={src} alt="Ảnh giấy tờ bạn vừa chọn" />
-        {page && fields.map((f, i) => (validBox(f.box) && f.page === 1 ? (
-          <div
-            key={f.id}
-            className="paper-box"
-            aria-hidden="true"
-            style={{ left: `${(f.box[0] / page.width) * 100}%`, top: `${(f.box[1] / page.height) * 100}%`, width: `${(f.box[2] / page.width) * 100}%`, height: `${(f.box[3] / page.height) * 100}%` }}
-          >
-            <i>{i + 1}</i>
-          </div>
-        ) : null))}
-      </div>
-    </figure>
+    <div className="paper-view">
+      {sheets.map(({ src, page }, n) => (
+        <figure key={src} className="paper-sheet">
+          <img src={src} alt={sheets.length > 1 ? `Trang ${n + 1} của giấy tờ` : 'Giấy tờ bạn vừa chọn'} />
+          {page && fields.map((f, i) => (validBox(f.box) && f.page === n + 1 ? (
+            <div
+              key={f.id}
+              className="paper-box"
+              aria-hidden="true"
+              style={{ left: `${(f.box[0] / page.width) * 100}%`, top: `${(f.box[1] / page.height) * 100}%`, width: `${(f.box[2] / page.width) * 100}%`, height: `${(f.box[3] / page.height) * 100}%` }}
+            >
+              <i>{i + 1}</i>
+            </div>
+          ) : null))}
+        </figure>
+      ))}
+    </div>
   )
 }

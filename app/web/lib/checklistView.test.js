@@ -19,39 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { citeHref, citeLabel, progressText, sourceText, withConfirmed } from './checklistView.js'
-
-const sheet = () => ({
-  items: [
-    { key: 'to-khai', docType: 'to-khai', required: 'yes', status: 'missing' },
-    { key: 'can-cuoc', docType: 'can-cuoc', required: 'yes', status: 'have', source: 'anh-1' },
-    { key: 'cu-tru', docType: 'xac-nhan-cu-tru', required: 'maybe', status: 'maybe' },
-    { key: 'khac', docType: null, required: 'yes', status: 'missing' },
-  ],
-  requiredDone: 1,
-  requiredTotal: 3,
-})
-
-test('withConfirmed ticks the item of a downloaded declaration and recounts', () => {
-  const view = withConfirmed(sheet(), [{ docType: 'to-khai', source: 'tai-xuong' }])
-  assert.equal(view.items[0].status, 'have')
-  assert.equal(view.items[0].source, 'tai-xuong')
-  assert.equal(view.requiredDone, 2)
-  assert.equal(view.requiredTotal, 3)
-})
-
-test('withConfirmed keeps what the server already ticked and leaves papers that match nothing', () => {
-  const view = withConfirmed(sheet(), [{ docType: 'can-cuoc', source: 'anh-9' }, { docType: 'giay-lạ', source: 'anh-3' }])
-  assert.equal(view.items[1].source, 'anh-1')
-  assert.equal(view.items[3].status, 'missing')
-  assert.equal(view.requiredDone, 1)
-})
-
-test('withConfirmed does not change the sheet it was given', () => {
-  const original = sheet()
-  withConfirmed(original, [{ docType: 'to-khai', source: 'tai-xuong' }])
-  assert.equal(original.items[0].status, 'missing')
-})
+import { citeHref, citeLabel, progressText, sourceText } from './checklistView.js'
 
 test('sourceText names the photo or the download', () => {
   assert.equal(sourceText('anh-2'), 'Đọc từ ảnh 2')

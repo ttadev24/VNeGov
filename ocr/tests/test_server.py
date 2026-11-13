@@ -17,6 +17,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # For more information, visit: https://github.com/ttadev24/VNeGov
 # ============================================================================
+import base64
 import io
 import json
 import sys
@@ -166,6 +167,23 @@ def test_pdf_without_text_layer_is_rendered_and_read(start):
     assert status == 200
     assert engine.seen == [(round(612 * 200 / 72), round(792 * 200 / 72))]
     assert body["pages"][0]["lines"][0]["text"] == "scanned"
+
+
+def test_pdf_pages_carry_a_jpeg_preview_no_larger_than_1400px(start):
+    for lines in (["with a text layer"], []):  # a text page and a scan are both drawn
+        status, body = post(start(FakeEngine([{"text": "x", "box": [1, 2, 3, 4], "conf": 0.8}])), minimal_pdf(lines), "application/pdf")
+        assert status == 200
+        preview = body["pages"][0]["preview"]
+        assert preview.startswith("data:image/jpeg;base64,")
+        image = Image.open(io.BytesIO(base64.b64decode(preview.split(",", 1)[1])))
+        assert image.format == "JPEG" and max(image.size) <= 1400
+        # boxes stay in the size of the rendered page, the preview is a smaller picture of the same page
+        assert body["pages"][0]["width"] == round(612 * 200 / 72)
+
+
+def test_an_image_has_no_preview(start):
+    _, body = post(start(FakeEngine([])), png(), "image/png")
+    assert "preview" not in body["pages"][0]
 
 
 def test_max_pages_limits_the_pages_read(start):

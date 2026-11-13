@@ -38,8 +38,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .paper-pick-actions, .paper-error-actions, .confirm-actions, .type-choices { display: flex; flex-wrap: wrap; gap: 8px; }
 
   .paper-grid { display: grid; gap: 16px; min-width: 0; }
-  .paper-view { margin: 0; display: grid; justify-items: center; padding: 24px 12px 12px; border-radius: var(--r); background: var(--surface-2); border: 1px solid var(--line); }
-  .paper-sheet { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
+  .paper-view { display: grid; gap: 12px; justify-items: center; padding: 24px 12px 12px; border-radius: var(--r); background: var(--surface-2); border: 1px solid var(--line); }
+  .paper-sheet { position: relative; margin: 0; display: inline-block; max-width: 100%; line-height: 0; }
   .paper-sheet img { display: block; max-width: 100%; height: auto; border-radius: var(--r-sm); }
   .paper-box { position: absolute; box-sizing: border-box; border: 2px solid var(--accent); border-radius: var(--r-sm); pointer-events: none; }
   .paper-box i { position: absolute; top: -12px; left: -2px; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; border-radius: var(--pill); background: var(--accent); color: var(--on-accent); font: 700 12px/1 var(--font-body); }
@@ -80,6 +80,5 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   }
   @media (min-width: 1024px) {
     .paper-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 24px; }
-    .paper-view { position: sticky; top: 80px; }
   }
 }

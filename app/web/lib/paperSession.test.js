@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { GIAY_KEY, addPaper, clear, confirmed, fieldIds, nextSource, valuesFor } from './paperSession.js'
+import { GIAY_KEY, PHIEU_KEY, addPaper, clear, confirmed, fieldIds, nextSource, rememberSheet, rememberedSheet, valuesFor } from './paperSession.js'
 
 const memory = () => {
   const data = new Map()
@@ -73,6 +73,24 @@ test('clear empties the session', () => {
   assert.equal(s.data.has(GIAY_KEY), false)
   assert.deepEqual(confirmed(s), [])
   assert.deepEqual(valuesFor(['holderName'], s), {})
+})
+
+test('a sheet is reused only for the same procedure and the same papers', () => {
+  const s = memory()
+  addPaper(cccd, s)
+  rememberSheet({ serviceCode: '1.004873', code: 'PCB-AAAA-BB' }, s)
+  assert.equal(rememberedSheet('1.004873', s), 'PCB-AAAA-BB')
+  assert.equal(rememberedSheet('1.001193', s), null)
+  addPaper({ docType: 'to-khai', source: 'tai-xuong' }, s)
+  assert.equal(rememberedSheet('1.004873', s), null)
+  assert.doesNotMatch(s.getItem(PHIEU_KEY), /Bình|holderName/)
+})
+
+test('clear also forgets the remembered sheet', () => {
+  const s = memory()
+  rememberSheet({ serviceCode: '1.004873', code: 'PCB-AAAA-BB' }, s)
+  clear(s)
+  assert.equal(rememberedSheet('1.004873', s), null)
 })
 
 test('a broken or missing storage reads as empty and never throws', () => {

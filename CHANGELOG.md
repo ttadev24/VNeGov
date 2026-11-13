@@ -26,7 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 ## [Unreleased]
 
 ### Đã thêm
-- Trang `/doc-giay` đọc ảnh giấy tờ: khoanh khung đỏ đánh số trên ảnh, hỏi lại loại giấy, cho sửa từng trường rồi mới thêm vào phiếu; ảnh và giá trị đọc chỉ nằm trong bộ nhớ trình duyệt của phiên. Trang `/phieu` hiện phiếu chuẩn bị (vòng tiến độ, từng giấy đã có hoặc còn thiếu, lệ phí, thời hạn, mã và QR), tải tờ khai điền sẵn và nộp trên Cổng Dịch vụ công.
+- Trang `/doc-giay` đọc ảnh giấy tờ: khoanh khung đỏ đánh số trên ảnh, hỏi lại loại giấy, cho sửa từng trường rồi mới thêm vào phiếu; nhận cả ảnh lẫn tệp PDF (dịch vụ OCR trả thêm `preview`, ảnh JPEG nhỏ của từng trang PDF, chỉ giữ trong bộ nhớ); ảnh và giá trị đọc chỉ nằm trong bộ nhớ trình duyệt của phiên. Trang `/phieu` hiện phiếu chuẩn bị (vòng tiến độ, từng giấy đã có hoặc còn thiếu, lệ phí, thời hạn, mã và QR), tải tờ khai điền sẵn (phiếu được lập lại cùng tờ khai, mã và QR khớp với màn hình) và nút nộp mở đúng liên kết Cổng Dịch vụ công của thủ tục (`portalUrl` trong phản hồi phiếu); mở lại `/phieu?thu-tuc=` trong cùng tab dùng lại phiếu cũ.
 - `POST /public/ask` trả câu trả lời dạng khối (`blocks`: nơi chốn, số liệu, giấy tờ, các bước, bảng, căn cứ, nút hành động) với số liệu lấy từ dữ liệu thủ tục và quy tắc đã duyệt, và tự hỏi lại (`kind: "clarify"`) khi quy tắc của thủ tục cần một sự kiện chưa biết hoặc câu hỏi mơ hồ, tối đa 2 vòng. Body nhận thêm `serviceCode`, `facts`, `clarifyRounds`. Mỗi câu hỏi được đếm vào `api.usage_events` (chỉ loại, thủ tục, xã).
 
 ### Đã đổi

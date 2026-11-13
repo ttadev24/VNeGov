@@ -37,6 +37,14 @@ test('sends the raw file with its type and maxPages, and returns text with boxes
   assert.deepEqual(out, { pages: [page([{ text: 'Số: 1', box: [1, 2, 3, 4] }])] })
 })
 
+test('passes a JPEG preview of a PDF page on and drops anything else that is not one', async () => {
+  const preview = 'data:image/jpeg;base64,/9j/4AAQ'
+  const fetch = answer(200, { pages: [{ ...page([{ text: 'a', box: [1, 2, 3, 4] }]), preview }, { ...page([{ text: 'b', box: [1, 2, 3, 4] }]), preview: 'http://evil.example/x.jpg' }] })
+  const out = await readPages(Buffer.from('x'), 'application/pdf', { fetch })
+  assert.equal(out.pages[0].preview, preview)
+  assert.equal('preview' in out.pages[1], false)
+})
+
 test('turns 413, 415 and 422 from the service into Vietnamese HttpErrors with the same code', async () => {
   for (const status of [413, 415, 422]) {
     await assert.rejects(readPages(Buffer.from('x'), 'image/png', { fetch: answer(status, { error: 'english detail' }) }), (err) => {

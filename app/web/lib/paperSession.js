@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 export const GIAY_KEY = 'vnegov.giay'
+export const PHIEU_KEY = 'vnegov.phieu'
 
 const MAX_PAPERS = 10
 const MAX_VALUE = 200
@@ -74,8 +75,27 @@ export function valuesFor(ids, storage = globalThis.sessionStorage) {
   return Object.fromEntries(Object.entries(values).slice(0, MAX_KEYS))
 }
 
+/** Remembers the sheet this tab made for a procedure and the papers it held, so reopening the page does not make another. */
+export function rememberSheet({ serviceCode, code }, storage = globalThis.sessionStorage) {
+  try {
+    storage?.setItem(PHIEU_KEY, JSON.stringify({ serviceCode, code, confirmed: confirmed(storage) }))
+  } catch { /* the page simply makes a new sheet next time */ }
+}
+
+/** The code of the sheet made earlier in this tab for the same procedure with the same papers; null when anything differs. */
+export function rememberedSheet(serviceCode, storage = globalThis.sessionStorage) {
+  try {
+    const memo = JSON.parse(storage?.getItem(PHIEU_KEY))
+    const same = memo?.serviceCode === serviceCode && typeof memo.code === 'string' && JSON.stringify(memo.confirmed) === JSON.stringify(confirmed(storage))
+    return same ? memo.code : null
+  } catch {
+    return null
+  }
+}
+
 export function clear(storage = globalThis.sessionStorage) {
   try {
     storage?.removeItem(GIAY_KEY)
+    storage?.removeItem(PHIEU_KEY)
   } catch { /* nothing to clear */ }
 }

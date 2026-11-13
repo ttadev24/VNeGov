@@ -72,6 +72,15 @@ test('stored row has no personal values', async () => {
   assert.ok(!JSON.stringify(row).includes('123456'))
 })
 
+test('the sheet carries the procedure\'s own portal link, https dichvucong.gov.vn only', async () => {
+  const { gw } = fakeGw()
+  const made = await createChecklist({ gw, svc: 't', serviceCode: '1.004873', facts: {}, confirmed: [] })
+  assert.equal(made.checklist.portalUrl, jsonld['dcterms:source'])
+  assert.match(made.checklist.portalUrl, /^https:\/\/[\w.]*dichvucong\.gov\.vn\//)
+  const opened = await loadChecklist({ gw, svc: 't', code: made.code })
+  assert.equal(opened.checklist.portalUrl, made.checklist.portalUrl)
+})
+
 test('unknown fact keys are dropped', async () => {
   const { gw, db } = fakeGw()
   await createChecklist({ gw, svc: 't', serviceCode: '1.004873', facts: { ...divorced, 'so-cccd': 'nguyen-van-a' }, confirmed: [] })

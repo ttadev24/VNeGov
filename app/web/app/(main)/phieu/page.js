@@ -24,13 +24,12 @@ import { useRouter } from 'next/navigation'
 import { ArrowSquareOut, FilePlus, Printer } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { useBusy } from '../../../lib/useBusy.js'
-import { addPaper, confirmed, fieldIds, valuesFor } from '../../../lib/paperSession.js'
-import { progressText, withConfirmed } from '../../../lib/checklistView.js'
+import { addPaper, confirmed, fieldIds, rememberSheet, rememberedSheet, valuesFor } from '../../../lib/paperSession.js'
+import { progressText } from '../../../lib/checklistView.js'
 import ProgressRing from '../../../components/checklist/ProgressRing.js'
 import ChecklistItems from '../../../components/checklist/ChecklistItems.js'
 import ChecklistAside from '../../../components/checklist/ChecklistAside.js'
 
-const PORTAL_URL = 'https://dichvucong.gov.vn'
 const enc = encodeURIComponent
 
 export default function ChecklistPage() {
@@ -38,7 +37,6 @@ export default function ChecklistPage() {
   const { busy, error, run } = useBusy()
   const [start, setStart] = useState(null) // { ma, thuTuc } from the address; null until it is read
   const [sheet, setSheet] = useState(null) // { code, checklist } as the server computed it
-  const [papers, setPapers] = useState([]) // [{ docType, source }] of this tab: laid over the sheet
   const [name, setName] = useState('')
   const [prefilling, setPrefilling] = useState(false)
   const created = useRef(false) // StrictMode runs effects twice; one visit makes one sheet
@@ -48,18 +46,23 @@ export default function ChecklistPage() {
     setStart({ ma: params.get('ma'), thuTuc: params.get('thu-tuc') })
   }, [])
 
+  // facts stay empty: this page does not know the answers of the conversation, and the sheet then lists what may be needed.
+  const make = (serviceCode) => publicApi('/checklists', { method: 'POST', body: { serviceCode, facts: {}, confirmed: confirmed() } })
+
   async function open() {
     const { ma, thuTuc } = start
     await run('Đang mở phiếu…', async () => {
       if (ma) {
         setSheet(await publicApi(`/checklists/${enc(ma)}`))
-      } else {
-        // facts stay empty: this page does not know the answers of the conversation, and the sheet then lists what may be needed.
-        const made = await publicApi('/checklists', { method: 'POST', body: { serviceCode: thuTuc, facts: {}, confirmed: confirmed() } })
-        setSheet(made)
-        router.replace(`/phieu?ma=${made.code}`)
+        return
       }
-      setPapers(confirmed())
+      // Coming back to the same procedure with the same papers reopens this tab's sheet instead of making another.
+      const earlier = rememberedSheet(thuTuc)
+      const reused = earlier && await publicApi(`/checklists/${enc(earlier)}`).catch(() => null)
+      const found = reused || await make(thuTuc)
+      rememberSheet({ serviceCode: thuTuc, code: found.code })
+      setSheet(found)
+      router.replace(`/phieu?ma=${found.code}`)
     })
   }
 
@@ -84,7 +87,11 @@ export default function ChecklistPage() {
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
       addPaper({ docType: 'to-khai', source: 'tai-xuong' })
-      setPapers(confirmed())
+      // The server holds the papers of a sheet, so the sheet is made again with the form in it: the screen, the QR and the printout then agree.
+      const made = await make(serviceCode)
+      rememberSheet({ serviceCode, code: made.code })
+      setSheet(made)
+      router.replace(`/phieu?ma=${made.code}`)
     })
     setPrefilling(false)
   }
@@ -125,7 +132,7 @@ export default function ChecklistPage() {
     )
   }
 
-  const view = withConfirmed(sheet.checklist, papers)
+  const view = sheet.checklist
   const complete = view.requiredTotal > 0 && view.requiredDone >= view.requiredTotal
 
   return (
@@ -153,8 +160,9 @@ export default function ChecklistPage() {
           {view.missingFacts.length > 0 && (
             <p className="check-more">Phiếu có thể cần thêm giấy tuỳ hoàn cảnh của bạn. <Link href="/hoi-dap">Hỏi đáp</Link> sẽ hỏi lại các điểm còn thiếu.</p>
           )}
+          {!view.portalUrl && <p className="check-more">Hãy tra cứu thủ tục này trên Cổng Dịch vụ công để nộp hồ sơ.</p>}
           <div className="check-actions">
-            <a className="btn btn-primary" href={PORTAL_URL} target="_blank" rel="noopener noreferrer"><ArrowSquareOut aria-hidden="true" />Nộp trên Cổng Dịch vụ công<span className="sr-only"> (mở trang mới)</span></a>
+            {view.portalUrl && <a className="btn btn-primary" href={view.portalUrl} target="_blank" rel="noopener noreferrer"><ArrowSquareOut aria-hidden="true" />Nộp trên Cổng Dịch vụ công<span className="sr-only"> (mở trang mới)</span></a>}
             <Link className="btn" href={`/doc-giay?thu-tuc=${enc(serviceCode)}`}><FilePlus aria-hidden="true" />Thêm ảnh giấy tờ</Link>
             <button type="button" className="btn btn-ghost" onClick={() => window.print()}><Printer aria-hidden="true" />In phiếu</button>
           </div>
