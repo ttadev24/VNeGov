@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { expect, test } from '@playwright/test'
-import { LLM_MS, MARRIED_BEFORE, askMarriage, chat, lastReply } from './lib/citizen.mjs'
+import { LLM_MS, MARRIED_BEFORE, ask, askMarriage, chat, lastReply } from './lib/citizen.mjs'
 import { SERVICE, publicApi } from './lib/stack.mjs'
 
 // Design 2026-11-13-luong-moi, section 6.1 (answers in blocks, asking back) and 6.4 (Hỏi cán bộ). Runs at 1280 and 360 px.
@@ -52,6 +52,58 @@ test('a question asked on the home page lands on Hỏi đáp; without basis it g
   expect(code).toMatch(/^HD-[A-Z0-9]{4}-[A-Z0-9]{4}$/)
   await expect(reply.getByRole('link', { name: 'Theo dõi câu hỏi' })).toHaveAttribute('href', `/theo-doi?ma=${code}`)
   expect((await publicApi(`/questions/${code}`)).question).toBe(OUT_OF_SCOPE)
+})
+
+// The model asks back on its own (hoi_lai) only now and then, so the reply is fixed here: the first POST /public/ask is answered
+// with what aiClarify and routes/public.js send, and every other call, Hỏi cán bộ's /public/questions among them, reaches the stack.
+// `speech` is left out: its sentences are signed by the server, and without them the page shows the text without reading it.
+const todayVN = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+const AI_ASK_BACK = {
+  kind: 'clarify',
+  source: 'ai',
+  text: 'Bạn hỏi về thủ tục nào? (kiểm thử)',
+  options: [{ value: 'A (kiểm thử)', label: 'A (kiểm thử)' }, { value: 'B (kiểm thử)', label: 'B (kiểm thử)' }],
+}
+const RULE_ASK_BACK = {
+  kind: 'clarify',
+  source: 'rule',
+  text: MARRIED_BEFORE,
+  options: [{ value: 'chua', label: 'Chưa từng' }, { value: 'ly-hon', label: 'Đã ly hôn' }, { value: 'vo-chong-chet', label: 'Vợ/chồng đã mất' }],
+  fact: 'tinh-trang-truoc',
+  serviceCode: SERVICE,
+}
+const askReturns = (page, body) => page.route('**/public/ask', async (route) => {
+  if (route.request().method() !== 'POST') return route.fallback()
+  await route.fulfill({ json: { ...body, asOf: todayVN() } })
+}, { times: 1 })
+
+test('the assistant\'s own ask-back offers Hỏi cán bộ, which sends the question to the Sở with a tracking code', async ({ page }) => {
+  const question = `Tôi cần hỏi một thủ tục chưa rõ tên (kiểm thử ${Math.floor(Date.now() / 1000)})`
+  await askReturns(page, AI_ASK_BACK)
+  await page.goto('/hoi-dap')
+  const reply = await ask(page, question)
+
+  const options = reply.getByRole('group', { name: AI_ASK_BACK.text })
+  await expect(options.getByRole('button')).toHaveText(AI_ASK_BACK.options.map((o) => o.label))
+  await reply.getByRole('button', { name: 'Hỏi cán bộ', exact: true }).click()
+  await expect(reply.getByText('Đã gửi cho Sở', { exact: true })).toBeVisible()
+  const code = (await reply.locator('code').textContent()).trim()
+  expect(code).toMatch(/^HD-[A-Z0-9]{4}-[A-Z0-9]{4}$/)
+  await expect(reply.getByRole('link', { name: 'Theo dõi câu hỏi' })).toHaveAttribute('href', `/theo-doi?ma=${code}`)
+  expect((await publicApi(`/questions/${code}`)).question).toBe(question)
+
+  await page.goto(`/theo-doi?ma=${code}`)
+  await expect(page.getByText(code, { exact: true })).toBeVisible()
+  await expect(page.getByText(question)).toBeVisible()
+})
+
+// A rule's options cover every case, so its question back offers no officer.
+test('an ask-back from the rules of a procedure offers no Hỏi cán bộ', async ({ page }) => {
+  await askReturns(page, RULE_ASK_BACK)
+  await page.goto('/hoi-dap')
+  const reply = await ask(page, `Tôi xin giấy xác nhận tình trạng hôn nhân (kiểm thử ${Math.floor(Date.now() / 1000)})`)
+  await expect(reply.getByRole('group', { name: MARRIED_BEFORE }).getByRole('button')).toHaveText(RULE_ASK_BACK.options.map((o) => o.label))
+  await expect(reply.getByRole('button', { name: 'Hỏi cán bộ', exact: true })).toHaveCount(0)
 })
 
 test('the marriage-status question asks back from the rules, then answers in blocks from the procedure data', async ({ page }) => {
