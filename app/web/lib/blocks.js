@@ -26,7 +26,7 @@ const SERVICE_CODE = /^\d\.\d{6}$/
 export const citeLabel = (n) => (Number.isInteger(n) && n >= 1 ? String(n) : null)
 
 /**
- * Where an action of the actions block goes. ctx = { serviceCode?, question? }.
+ * Where an action of the actions block goes. ctx = { serviceCode? }.
  * null means the action has no address: it is a button (read) or it lacks what it needs (no procedure, no portal link).
  */
 export function actionHref(action, ctx = {}) {
@@ -42,8 +42,6 @@ export function actionHref(action, ctx = {}) {
       } catch {
         return null
       }
-    case 'ask-officer':
-      return `/theo-doi?hoi=${encodeURIComponent(String(ctx.question ?? '').trim().slice(0, MAX_QUESTION))}`
     default:
       return null
   }

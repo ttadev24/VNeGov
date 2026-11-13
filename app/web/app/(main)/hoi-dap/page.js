@@ -185,9 +185,9 @@ export default function AskPage() {
     if (choices) return <ChoiceBlock text={choices.text} options={choices.options} disabled={!isLatest(m)} onChoose={(o) => choose(m, o)} />
     if (r.kind === 'answer') {
       const read = speak && r.speech?.length ? { speech: r.speech, reading: readingOf(m), ...handlers(m) } : null
-      return <AnswerCard uid={m.id} result={r} question={m.question} read={read} asOfNote={asOfNote(r)} />
+      return <AnswerCard uid={m.id} result={r} question={m.question} facts={m.facts} read={read} asOfNote={asOfNote(r)} />
     }
-    if (r.kind === 'no-basis') return <NoBasisCard text={r.text} question={m.question} />
+    if (r.kind === 'no-basis') return <NoBasisCard text={r.text} question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} />
     return null
   }
 

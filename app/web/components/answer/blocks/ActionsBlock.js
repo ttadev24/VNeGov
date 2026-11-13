@@ -22,16 +22,18 @@ import { ArrowSquareOut, ListChecks, Paperclip } from '@phosphor-icons/react'
 import { actionHref } from '../../../lib/blocks.js'
 import OfficerAsk from '../OfficerAsk.js'
 
+const REASON = 'Người dân muốn hỏi cán bộ sau câu trả lời'
+
 /**
  * The row of next steps the server chose. Reading aloud is the bar under the answer text, so the `read` action draws nothing here.
  * An action whose address is missing (no procedure, no portal link) is left out rather than drawn dead.
  */
-export default function ActionsBlock({ items, question, serviceCode, wardCode }) {
-  const ctx = { serviceCode, question }
+export default function ActionsBlock({ items, question, serviceCode, wardCode, facts }) {
+  const ctx = { serviceCode }
   return (
     <div className="blk-actions">
       {items.map((a) => {
-        if (a.kind === 'ask-officer') return <OfficerAsk key={a.kind} question={question} context={{ ...(serviceCode && { serviceCode }), ...(wardCode && { wardCode }) }} />
+        if (a.kind === 'ask-officer') return <OfficerAsk key={a.kind} question={question} context={{ ...(serviceCode && { serviceCode }), ...(wardCode && { wardCode }), ...(facts && { facts }), reason: REASON }} />
         const href = actionHref(a, ctx)
         if (!href) return null
         if (a.kind === 'checklist') return <Link key={a.kind} className="btn btn-primary" href={href}><ListChecks aria-hidden="true" />Tính hồ sơ của tôi</Link>

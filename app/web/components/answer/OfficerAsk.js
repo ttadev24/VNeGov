@@ -25,7 +25,7 @@ import { publicApi } from '../../lib/api.js'
 
 /**
  * "Hỏi cán bộ": one tap sends the question to the department (no account, no phone number) and shows the tracking code.
- * context = { serviceCode?, wardCode?, reason? } as /public/questions accepts it.
+ * context = { serviceCode?, wardCode?, facts?, reason? } as /public/questions accepts it.
  */
 export default function OfficerAsk({ question, context, primary = false }) {
   const [state, setState] = useState({ phase: 'idle' }) // idle | sending | sent { code } | failed { message }
@@ -38,21 +38,28 @@ export default function OfficerAsk({ question, context, primary = false }) {
       setState({ phase: 'failed', message: e.message })
     }
   }
+  // One polite region stays mounted through every phase, so a screen reader hears sending, sent (with the code) and the error.
+  const announce = state.phase === 'sending' ? 'Đang gửi câu hỏi cho Sở'
+    : state.phase === 'sent' ? `Đã gửi cho Sở. Mã theo dõi ${state.code}`
+    : state.phase === 'failed' ? `Chưa gửi được: ${state.message}` : ''
+  const live = <span className="visually-hidden" role="status" aria-live="polite">{announce}</span>
   if (state.phase === 'sent') {
     return (
-      <p className="officer-sent" role="status">
+      <p className="officer-sent">
+        {live}
         <span className="chip" data-tone="ok"><Check aria-hidden="true" weight="bold" />Đã gửi cho Sở</span>
         Mã theo dõi <code>{state.code}</code>
-        <Link href="/theo-doi">Theo dõi câu hỏi</Link>
+        <Link href={`/theo-doi?ma=${encodeURIComponent(state.code)}`}>Theo dõi câu hỏi</Link>
       </p>
     )
   }
   return (
     <>
+      {live}
       <button type="button" className={primary ? 'btn btn-primary' : 'btn btn-ghost'} disabled={state.phase === 'sending'} aria-busy={state.phase === 'sending'} onClick={send}>
         <ChatCircleDots aria-hidden="true" />{state.phase === 'sending' ? 'Đang gửi…' : 'Hỏi cán bộ'}
       </button>
-      {state.phase === 'failed' && <p className="error" role="alert">{state.message} Câu hỏi của bạn vẫn còn ở đây, bấm Hỏi cán bộ để thử lại.</p>}
+      {state.phase === 'failed' && <p className="error">{state.message} Câu hỏi của bạn vẫn còn ở đây, bấm Hỏi cán bộ để thử lại.</p>}
     </>
   )
 }

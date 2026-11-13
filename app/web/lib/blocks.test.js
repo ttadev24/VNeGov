@@ -28,10 +28,6 @@ test('actionHref checklist goes to /phieu?thu-tuc=<code>', () => {
   assert.equal(actionHref({ kind: 'checklist' }, { serviceCode: '../x' }), null)
 })
 
-test('actionHref ask-officer carries the question', () => {
-  assert.equal(actionHref({ kind: 'ask-officer' }, { question: ' Ly hôn ở nước ngoài? ' }), `/theo-doi?hoi=${encodeURIComponent('Ly hôn ở nước ngoài?')}`)
-})
-
 test('actionHref upload goes to /doc-giay and read has no address', () => {
   assert.equal(actionHref({ kind: 'upload' }), '/doc-giay')
   assert.equal(actionHref({ kind: 'read' }), null)

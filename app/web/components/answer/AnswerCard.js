@@ -39,7 +39,7 @@ const BODY = {
  * built, in its order. On a wide screen the basis stands in a column on the right (CSS); on a phone it follows the blocks.
  * `read` is { speech, reading, onRead, onPause, onResume, onStop } when the server can read aloud, else null.
  */
-export default function AnswerCard({ uid, result, question, read, asOfNote }) {
+export default function AnswerCard({ uid, result, question, facts, read, asOfNote }) {
   const blocks = Array.isArray(result.blocks) ? result.blocks : []
   const basis = blocks.find((b) => b.type === 'basis')
   const actions = blocks.find((b) => b.type === 'actions')
@@ -54,7 +54,7 @@ export default function AnswerCard({ uid, result, question, read, asOfNote }) {
           : <p className="answer-text">{result.text}</p>}
         {body.map((b) => BODY[b.type](b, { uid }))}
         {asOfNote && <p className="asof-note">{asOfNote}</p>}
-        {actions && <ActionsBlock items={actions.items} question={question} serviceCode={result.serviceCode} wardCode={result.ward?.code} />}
+        {actions && <ActionsBlock items={actions.items} question={question} serviceCode={result.serviceCode} wardCode={result.ward?.code} facts={facts} />}
       </div>
       {basis && <BasisBlock items={basis.items} uid={uid} />}
     </article>

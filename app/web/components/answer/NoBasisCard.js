@@ -23,12 +23,12 @@ import OfficerAsk from './OfficerAsk.js'
 const REASON = 'Trợ lý chưa có căn cứ để trả lời'
 
 /** The assistant has no sure answer: say so and offer the officer, with the question already filled in. */
-export default function NoBasisCard({ text, question }) {
+export default function NoBasisCard({ text, question, serviceCode, wardCode, facts }) {
   return (
     <article className="notice-card">
       <p className="notice-title"><Question aria-hidden="true" weight="bold" />Chưa có câu trả lời chắc chắn</p>
       <p>{text}</p>
-      <div className="blk-actions"><OfficerAsk primary question={question} context={{ reason: REASON }} /></div>
+      <div className="blk-actions"><OfficerAsk primary question={question} context={{ ...(serviceCode && { serviceCode }), ...(wardCode && { wardCode }), ...(facts && { facts }), reason: REASON }} /></div>
     </article>
   )
 }
