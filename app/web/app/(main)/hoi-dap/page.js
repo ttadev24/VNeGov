@@ -25,7 +25,7 @@ import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeAsk from '../../../components/large/LargeAsk.js'
 import { rememberConversation } from '../../../lib/paperSession.js'
 import { askHistory } from '../../../lib/helpers.js'
-import { ASK_BACK_REASON, choiceView, followUp, replyView } from '../../../lib/blocks.js'
+import { ASK_BACK_REASON, choiceView, followUp, latestAnswerId, replyView } from '../../../lib/blocks.js'
 import ReadAloud from '../../../components/ReadAloud.js'
 import Composer from '../../../components/ask/Composer.js'
 import AnswerCard from '../../../components/answer/AnswerCard.js'
@@ -34,6 +34,7 @@ import GreetingCard from '../../../components/answer/GreetingCard.js'
 import ErrorCard from '../../../components/answer/ErrorCard.js'
 import ChoiceBlock from '../../../components/answer/blocks/ChoiceBlock.js'
 import OfficerAsk from '../../../components/answer/OfficerAsk.js'
+import AsOfControl from '../../../components/AsOfControl.js'
 import { createPlayer } from '../../../lib/player.js'
 import { readMode as loadReadMode, saveReadMode, shouldAutoRead } from '../../../lib/autoRead.js'
 import { formatDay, isValidDay, todayVN } from '../../../lib/asOf.js'
@@ -195,7 +196,7 @@ export default function AskPage() {
     }
     if (r.kind === 'answer') {
       const read = speak && r.speech?.length ? { speech: r.speech, reading: readingOf(m), ...handlers(m) } : null
-      return <AnswerCard uid={m.id} result={r} question={m.question} facts={m.facts} read={read} asOfNote={asOfNote(r)} />
+      return <AnswerCard uid={m.id} result={r} question={m.question} facts={m.facts} read={read} asOfNote={asOfNote(r)} latest={m.id === latestAnswerId(messages)} />
     }
     const view = replyView(r)
     // A suggestion is a new question, not an answer to this one.
@@ -221,7 +222,10 @@ export default function AskPage() {
 
   return (
     <section className="ask-page" aria-labelledby="h-ask">
-      <h1 id="h-ask">Hỏi về thủ tục</h1>
+      <div className="ask-head">
+        <h1 id="h-ask">Hỏi về thủ tục</h1>
+        <AsOfControl />
+      </div>
       <p className="ask-lead">Hỏi bằng lời của bạn, nêu tên phường hoặc xã nếu có. Câu trả lời nào cũng kèm điều luật; câu chưa có căn cứ sẽ chuyển cho cán bộ.</p>
 
       <div className="ask-chat" role="log" aria-live="polite" aria-label="Cuộc trò chuyện" aria-busy={busy}>

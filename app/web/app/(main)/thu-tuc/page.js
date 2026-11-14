@@ -30,6 +30,8 @@ import FactsBlock from '../../../components/answer/blocks/FactsBlock.js'
 import DocsBlock from '../../../components/answer/blocks/DocsBlock.js'
 import StepsBlock from '../../../components/answer/blocks/StepsBlock.js'
 import ApprovedRules from './ApprovedRules.js'
+import CiteLink from '../../../components/ui/CiteLink.js'
+import { useLawLabels } from '../../../lib/useLawLabels.js'
 
 // The published record of one procedure, as the open-data address serves it.
 async function readRecord(code) {
@@ -62,6 +64,7 @@ function OpenData({ code }) {
 
 function Detail({ summary, record, onRetry }) {
   const { status, ld, message } = record
+  const labels = useLawLabels()
   if (status === 'loading') {
     return (
       <div aria-busy="true" aria-label="Đang đọc thủ tục">
@@ -92,7 +95,7 @@ function Detail({ summary, record, onRetry }) {
           <p className="proc-code">{summary.code}</p>
           <h2>{summary.name}</h2>
         </div>
-        <Link className="btn btn-primary" href={actionHref({ kind: 'checklist' }, { serviceCode: summary.code })}><ListChecks aria-hidden="true" />Tính hồ sơ của tôi</Link>
+        <Link className="btn btn-primary" href={actionHref({ kind: 'checklist' }, { serviceCode: summary.code })}><ListChecks aria-hidden="true" />Lập phiếu chuẩn bị</Link>
       </header>
       {facts.length > 0 && <FactsBlock items={facts} uid="proc" />}
       {(facts.some((f) => f.note) || notes.length > 0) && (
@@ -110,7 +113,7 @@ function Detail({ summary, record, onRetry }) {
       {laws.length > 0 && (
         <section className="blk" aria-labelledby="h-laws">
           <h3 id="h-laws" className="blk-title">Căn cứ pháp lý</h3>
-          <ul className="law-links">{laws.map((l) => <li key={l.href}><a className="cite-link" href={l.href}>{l.label}</a></li>)}</ul>
+          <ul className="law-links">{laws.map((l) => <li key={l.href}><CiteLink slug={l.href.replace('/id/law/', '')} labels={labels} /></li>)}</ul>
         </section>
       )}
       {portal && <p><a className="btn" href={portal} target="_blank" rel="noopener noreferrer"><ArrowSquareOut aria-hidden="true" />Mở trên Cổng Dịch vụ công</a></p>}

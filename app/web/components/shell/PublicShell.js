@@ -23,7 +23,7 @@ import { DropdownMenu } from 'radix-ui'
 import { CaretDown, SignOut, TextAa } from '@phosphor-icons/react'
 import { PUBLIC_NAV } from '../../lib/nav.js'
 import { login } from '../../lib/api.js'
-import AsOfControl from '../AsOfControl.js'
+import AsOfBanner from './AsOfBanner.js'
 import { NAV_ICONS } from './icons.js'
 
 // The VNeGov mark: a seal ring with a check, the same sign as a valid signature, never an agency's seal.
@@ -60,7 +60,8 @@ function DataMenu({ item, path }) {
 }
 
 /**
- * The citizen portal frame (DESIGN.md section 4): top bar on a computer, a bottom bar of four on a phone.
+ * The citizen portal frame (DESIGN.md section 4): a top bar of one 64px row at every width, with a bottom bar of four on a phone,
+ * and the strip that names the viewed day under the top bar.
  * `account` is null when signed out, else { name, onLogout }. `bigText` is { on, toggle } where the older-user mode applies.
  * `bigLayout` is the large-text mode: the same bars, with 64px controls (DESIGN.md section 7).
  */
@@ -76,7 +77,6 @@ export default function PublicShell({ path, account, bigText, bigLayout, childre
               : <Link key={item.href} className="head-link" href={item.href} aria-current={path === item.href ? 'page' : undefined}>{item.label}</Link>))}
           </nav>
           <div className="top-tools">
-            <AsOfControl />
             {bigText && (
               <button type="button" className="btn btn-ghost head-big" aria-label="Chữ lớn" aria-pressed={bigText.on} onClick={bigText.toggle}>
                 <TextAa aria-hidden="true" /><span>Chữ lớn</span>
@@ -85,20 +85,21 @@ export default function PublicShell({ path, account, bigText, bigLayout, childre
             {account ? (
               <>
                 <Link className="btn btn-sm" href="/so/hang-viec">Vào khu Sở</Link>
-                <button type="button" className="btn btn-ghost btn-sm" aria-label={`Đăng xuất ${account.name}`} onClick={account.onLogout}><SignOut aria-hidden="true" />Đăng xuất</button>
+                <button type="button" className="btn btn-ghost btn-sm head-logout" aria-label={`Đăng xuất ${account.name}`} onClick={account.onLogout}><SignOut aria-hidden="true" />Đăng xuất</button>
               </>
             ) : (
               <button type="button" className="btn btn-sm" onClick={() => login('/so/hang-viec')}>Cán bộ Sở</button>
             )}
           </div>
         </header>
+        <AsOfBanner />
 
         <main className="shell-content">{children}</main>
 
         <nav className="bottom-bar" aria-label="Điều hướng nhanh">
           {PUBLIC_NAV.map((item) => {
             const Icon = NAV_ICONS[item.icon]
-            return <Link key={item.href} href={item.href} aria-current={here(item, path) ? 'page' : undefined}><Icon aria-hidden="true" />{item.label}</Link>
+            return <Link key={item.href} href={item.href} aria-label={item.label} aria-current={here(item, path) ? 'page' : undefined}><Icon aria-hidden="true" />{item.short ?? item.label}</Link>
           })}
         </nav>
       </div>

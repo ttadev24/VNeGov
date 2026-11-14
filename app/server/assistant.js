@@ -151,7 +151,8 @@ export function renumberMarkers(text, retrieved, citations) {
   })
 }
 
-function lawLabel(law, slug) {
+/** The reader's name of a law: "Luật Hộ tịch 2014", "Nghị định 123/2015/NĐ-CP"; the slug when the law is not loaded. */
+export function lawLabel(law, slug) {
   if (!law) return slug
   if (/\/QH\d+$/.test(law.number)) return `${law.title} ${law.number.split('/')[1]}`
   const kind = LAW_KINDS.find(([re]) => re.test(law.number))?.[1]

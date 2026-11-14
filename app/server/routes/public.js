@@ -19,7 +19,7 @@
 // ============================================================================
 import { readFileSync } from 'node:fs'
 import { HttpError } from '../forms.js'
-import { ask } from '../assistant.js'
+import { ask, lawLabel } from '../assistant.js'
 import { buildAreaIndex } from '../areas.js'
 import { serviceSummary } from '../catalog.js'
 import { instance } from '../instance.js'
@@ -257,6 +257,20 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, answer
       .sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))
     if (rows.length) areaList = rows
     return rows
+  })
+
+  // The reader's names of the loaded laws, for the citation chips of the web (DESIGN.md section 5); the same lawLabel as the
+  // assistant's citations. Read again at most once a minute, so a law the seed adds shows its name within that time.
+  const LAWS_MS = 60_000
+  let lawNames = null
+  let lawsAt = 0
+  app.get('/public/laws', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
+    reply.header('Cache-Control', 'public, max-age=60')
+    if (lawNames && Date.now() - lawsAt < LAWS_MS) return lawNames
+    const rows = await gw(await bffToken(), '/data/laws?select=slug,number,title')
+    lawNames = rows.map((law) => ({ slug: law.slug, label: lawLabel(law, law.slug) }))
+    lawsAt = Date.now()
+    return lawNames
   })
 
   // Largest valid body in UTF-8 bytes (Vietnamese is up to 3 per character): history 6 x 500 x 3 = 9000, question 500 x 3 = 1500,

@@ -17,14 +17,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import Link from 'next/link'
 import { fee } from '../../lib/serviceRow.js'
-import { citeHref, citeLabel, deadlineText } from '../../lib/checklistView.js'
+import { deadlineText } from '../../lib/checklistView.js'
+import { useLawLabels } from '../../lib/useLawLabels.js'
+import CiteLink from '../ui/CiteLink.js'
 
 /** Fee, deadline and place of the sheet, with the articles they rest on, and the code and QR that reopen it. */
 export default function ChecklistAside({ checklist, code }) {
   const { fee: cost, time, place, validity, citations = [] } = checklist
   const deadline = deadlineText(time)
+  const labels = useLawLabels()
   return (
     <aside className="check-aside" aria-label="Lệ phí, thời hạn và mã phiếu">
       <dl className="check-facts">
@@ -36,7 +38,7 @@ export default function ChecklistAside({ checklist, code }) {
       {citations.length > 0 && (
         <div className="check-cites">
           <span className="check-sub">Căn cứ</span>
-          <ul>{citations.map((slug) => <li key={slug}><Link className="cite" href={citeHref(slug)}>{citeLabel(slug)}</Link></li>)}</ul>
+          <ul>{citations.map((slug) => <li key={slug}><CiteLink slug={slug} labels={labels} /></li>)}</ul>
         </div>
       )}
       <div className="check-code">

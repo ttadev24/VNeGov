@@ -32,6 +32,8 @@ import { useSoCounts } from '../lib/useSoCounts.js'
 import PublicShell from './shell/PublicShell.js'
 import SoShell from './shell/SoShell.js'
 import Gate from './shell/Gate.js'
+import Skeleton from './ui/Skeleton.js'
+import ErrorBlock from './ui/ErrorBlock.js'
 
 const ROLE_LABEL = { 'chuyen-vien-so': 'Chuyên viên Sở', 'lanh-dao-so': 'Lãnh đạo Sở' }
 
@@ -88,8 +90,8 @@ export default function Shell({ group, children }) {
   }, [group, large, path, router])
 
   const view = shellView({ group, local, auth: state })
-  if (view === 'blank') return null
-  if (view === 'error') return <p className="error" role="alert">Không kết nối được dịch vụ đăng nhập. Hãy tải lại trang sau ít phút.</p>
+  if (view === 'blank') return <div className="shell-wait" aria-busy="true" aria-label="Đang mở trang"><Skeleton lines={3} /></div>
+  if (view === 'error') return <div className="shell-wait"><ErrorBlock message="Không kết nối được dịch vụ đăng nhập." kept="Thử lại sau ít phút; câu hỏi và phiếu đã lưu vẫn còn." onRetry={() => location.reload()} /></div>
 
   const roleLabel = roles.filter((r) => ROLE_LABEL[r]).map((r) => ROLE_LABEL[r]).join(', ') || 'chưa gán vai trò'
 

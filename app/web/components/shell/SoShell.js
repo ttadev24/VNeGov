@@ -24,6 +24,7 @@ import { Dialog } from 'radix-ui'
 import { List, SignOut, X } from '@phosphor-icons/react'
 import { visibleSoNav } from '../../lib/nav.js'
 import AsOfControl from '../AsOfControl.js'
+import AsOfBanner from './AsOfBanner.js'
 import { NAV_ICONS } from './icons.js'
 
 const within = (path, href) => path === href || path.startsWith(`${href}/`)
@@ -65,7 +66,7 @@ export default function SoShell({ path, roles, counts, account, children }) {
   return (
     <div className="so-shell">
       <aside className="so-rail"><Rail path={path} roles={roles} counts={counts} account={account} /></aside>
-      <div className="so-main">
+      <div className="so-shell-main">
         <div className="so-bar">
           <Dialog.Root open={open} onOpenChange={setOpen}>
             <Dialog.Trigger asChild>
@@ -83,6 +84,7 @@ export default function SoShell({ path, roles, counts, account, children }) {
             </Dialog.Portal>
           </Dialog.Root>
           <AsOfControl />
+          <AsOfBanner />
         </div>
         <main className="so-content">{children}</main>
       </div>

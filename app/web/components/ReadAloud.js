@@ -53,10 +53,10 @@ export function ReadBar({ total, reading, onRead, onPause, onResume, onStop }) {
   if (!total) return null
   return (
     <div className="read-bar">
-      {(state === 'idle' || state === 'blocked') && <button type="button" className="secondary" onClick={onRead}>{SPEAKER} Đọc to</button>}
-      {state === 'playing' && <button type="button" className="secondary" onClick={onPause}>{PAUSE} Tạm dừng</button>}
-      {state === 'paused' && <button type="button" className="secondary" onClick={onResume}>{PLAY} Tiếp tục</button>}
-      {(state === 'preparing' || state === 'playing' || state === 'paused') && <button type="button" className="secondary" onClick={onStop}>{STOP} Dừng</button>}
+      {(state === 'idle' || state === 'blocked') && <button type="button" className="btn" onClick={onRead}>{SPEAKER} Đọc to</button>}
+      {state === 'playing' && <button type="button" className="btn" onClick={onPause}>{PAUSE} Tạm dừng</button>}
+      {state === 'paused' && <button type="button" className="btn" onClick={onResume}>{PLAY} Tiếp tục</button>}
+      {(state === 'preparing' || state === 'playing' || state === 'paused') && <button type="button" className="btn" onClick={onStop}>{STOP} Dừng</button>}
       {state === 'preparing' && <span className="read-state">Đang chuẩn bị giọng đọc…</span>}
       {(state === 'playing' || state === 'paused') && <span className="read-state">{state === 'paused' ? 'Tạm dừng, ' : ''}Đang đọc câu {(reading.index ?? 0) + 1}/{total}</span>}
       {state === 'blocked' && <span className="read-state">Bấm Đọc to để nghe</span>}

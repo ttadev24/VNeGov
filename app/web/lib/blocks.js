@@ -158,6 +158,9 @@ export function lawLinks(ld) {
 export const curlCommand = (origin, code) => `curl -H 'Accept: application/ld+json' ${origin}/id/service/${code}`
 
 /** Why a question reaches the officer from the model's own question back (choiceView's `officer`), in both modes of Hỏi đáp. */
+/** The id of the newest answer of the chat, or null: only it keeps "Lập phiếu chuẩn bị" as the primary button (DESIGN.md section 5). */
+export const latestAnswerId = (messages) => messages.findLast((m) => m.role === 'bot' && m.result?.kind === 'answer')?.id ?? null
+
 export const ASK_BACK_REASON = 'Trợ lý hỏi lại, người dân chọn hỏi cán bộ'
 
 /**

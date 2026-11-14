@@ -30,6 +30,7 @@ import MicButton from '../../../components/MicButton.js'
 import ReadAloud from '../../../components/ReadAloud.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeTrack from '../../../components/large/LargeTrack.js'
+import Skeleton from '../../../components/ui/Skeleton.js'
 
 const REFRESH_MS = 30_000
 const MAX_REPLY = 1000
@@ -171,7 +172,7 @@ export default function TrackPage() {
         </ul>
       )}
       {answer.serviceCode && (
-        <p><Link className="primary" href={`/phieu?thu-tuc=${encodeURIComponent(answer.serviceCode)}`}><ListChecks aria-hidden="true" /> Tính hồ sơ</Link></p>
+        <p><Link className="btn btn-primary" href={`/phieu?thu-tuc=${encodeURIComponent(answer.serviceCode)}`}><ListChecks aria-hidden="true" />Lập phiếu chuẩn bị</Link></p>
       )}
       <p className="status">Câu trả lời này đã vào kho tri thức, người sau hỏi sẽ nhận ngay.</p>
     </div>
@@ -189,7 +190,7 @@ export default function TrackPage() {
   return (
     <section aria-labelledby="h-track">
       <div className="hero">
-        <h2 id="h-track">Theo dõi câu hỏi</h2>
+        <h1 id="h-track">Theo dõi câu hỏi</h1>
         <p className="lead">Nhập mã bạn nhận khi gửi câu hỏi cho Sở. Không cần đăng nhập.</p>
       </div>
 
@@ -198,11 +199,11 @@ export default function TrackPage() {
           <label htmlFor="code">Mã theo dõi</label>
           <div className="ask-line">
             <input id="code" value={code} maxLength={20} autoComplete="off" autoCapitalize="characters" placeholder="Ví dụ: HD-4F9K-2M7Q" required onChange={(e) => setCode(e.target.value)} />
-            <button type="submit" className="primary" disabled={loading || !code.trim()}><MagnifyingGlass aria-hidden="true" /> Xem tiến độ</button>
+            <button type="submit" className="btn btn-primary" disabled={loading || !code.trim()}><MagnifyingGlass aria-hidden="true" /> Xem tiến độ</button>
           </div>
         </form>
       )}
-      {loading && <p className="status" role="status">Đang tìm câu hỏi…</p>}
+      {loading && <div aria-busy="true" aria-label="Đang tìm câu hỏi"><Skeleton lines={2} /></div>}
       {error && <p className="error" role="alert">{error}</p>}
 
       {view && (
@@ -223,7 +224,7 @@ export default function TrackPage() {
               <div className="ask-line">
                 <input id="reply" value={text} maxLength={MAX_REPLY} autoComplete="off" placeholder="Trả lời chuyên viên…" required onChange={(e) => setText(e.target.value)} />
                 <MicButton disabled={sending} onStatus={setMicNote} onText={(heard) => setText(heard.slice(0, MAX_REPLY))} />
-                <button type="submit" className="primary" disabled={sending || !text.trim()}><ArrowUp aria-hidden="true" /> Gửi</button>
+                <button type="submit" className="btn btn-primary" disabled={sending || !text.trim()}><ArrowUp aria-hidden="true" /> Gửi</button>
               </div>
               {micNote && <p className="mic-note" role="status">{micNote}</p>}
             </form>

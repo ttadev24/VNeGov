@@ -27,15 +27,11 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .check-head > div { display: grid; justify-items: start; gap: 4px; min-width: 0; }
   .check-kicker { margin: 0; color: var(--ink-3); font-size: 14px; }
   .check-status { margin: 0; color: var(--ink-2); font-size: 15px; }
-  .check-page .chip { min-height: 24px; font-size: 13px; font-weight: 600; }
-  .check-page .chip[data-tone='ok'] { background: var(--ok-soft); color: var(--ok); }
-  .check-page .chip[data-tone='warn'] { background: var(--warn-soft); color: var(--warn); }
-  .check-page .chip[data-tone='info'] { background: var(--info-soft); color: var(--info); }
   .check-empty { margin: 0; font-size: 17px; }
   .check-open { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .check-open input { flex: 1 1 200px; width: auto; }
   .check-error-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-  .check-skeleton { height: 160px; }
+  .check-skeleton { --sk-h: 160px; border-radius: var(--r); }
 
   .ring { position: relative; display: inline-grid; place-items: center; flex: none; width: 56px; height: 56px; }
   .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
@@ -52,8 +48,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .check-state { flex: none; }
   .check-text { display: grid; flex: 1 1 200px; justify-items: start; gap: 2px; min-width: 0; font-size: 15px; }
   .check-detail { color: var(--ink-3); font-size: 13px; }
-  .check-page .cite { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--pill); background: var(--info-soft); color: var(--info); font: 500 13px var(--font-mono); text-decoration: none; }
-  .check-page .cite:hover { border-color: var(--info); }
   .check-extra { display: grid; gap: 8px; padding: 12px 16px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink-2); }
   .check-extra h2 { margin: 0; color: var(--ink); font: 700 17px/1.2 var(--font-heading); }
   .check-extra p { margin: 0; font-size: 14px; }

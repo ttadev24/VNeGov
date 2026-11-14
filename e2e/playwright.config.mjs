@@ -57,7 +57,7 @@ export default defineConfig({
     // A phone runs only the screens whose layout changes with the width; the rest would only spend the question limit twice.
     {
       name: 'phone',
-      testMatch: ['**/hoi-dap.spec.mjs', '**/chu-lon.spec.mjs'],
+      testMatch: ['**/hoi-dap.spec.mjs', '**/chu-lon.spec.mjs', '**/khung.spec.mjs'],
       dependencies: ['setup'],
       timeout: 6 * 60_000,
       use: { viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true },

@@ -26,6 +26,7 @@ import { withAsOf } from '../../../lib/asOf.js'
 import { bannerDay, crosswalkLinks, crosswalkView, legalChip, replacementLead, statusDay } from '../../../lib/lawStatus.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { Chip } from '../../../components/ui/Chip.js'
+import Skeleton from '../../../components/ui/Skeleton.js'
 
 const TYPES = { AdministrativeArea: 'Đơn vị hành chính', GovernmentService: 'Thủ tục hành chính', Legislation: 'Văn bản pháp luật' }
 
@@ -49,7 +50,7 @@ function Corresponding({ lead, view, links, retry }) {
     return (
       <div className="error" role="alert">
         <p>Không tải được bảng đối chiếu nên chưa hiện được điều tương ứng.</p>
-        <button type="button" className="secondary" onClick={retry}>Thử lại</button>
+        <button type="button" className="btn" onClick={retry}>Thử lại</button>
       </div>
     )
   }
@@ -135,16 +136,16 @@ export default function EntityPage() {
   return (
     <section aria-labelledby="h-entity">
       {busy ? (
-        <p className="status" role="status">Đang tải…</p>
+        <div aria-busy="true" aria-label="Đang tải dữ liệu liên kết"><Skeleton lines={4} /></div>
       ) : error ? (
         <>
-          <h2 id="h-entity">{error}</h2>
+          <h1 id="h-entity">{error}</h1>
           <p>Không có dữ liệu liên kết tại {path}. <Link href="/do-thi">Xem đồ thị</Link></p>
         </>
       ) : (
         <article className="sheet">
           <p className="kicker">{type}</p>
-          <h2 id="h-entity">{node.name ?? path}</h2>
+          <h1 id="h-entity">{node.name ?? path}</h1>
           {isLaw && (
             <>
               <ul className="chips kho-chips">

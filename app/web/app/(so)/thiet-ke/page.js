@@ -426,7 +426,7 @@ export default function DesignerPage() {
     const linked = linkedCode(location.search)
     if (new URLSearchParams(location.search).has('ma')) history.replaceState(null, '', location.pathname)
     let list = null
-    run('Đang tải…', async () => {
+    run('Đang tải danh sách thủ tục…', async () => {
       list = await api('/designer/services')
       setRows(list)
       setDocTypes(await api('/doc-types'))
@@ -444,9 +444,9 @@ export default function DesignerPage() {
 
   return (
     <section aria-labelledby="h-designer">
-      <h2 id="h-designer" ref={heading} tabIndex={-1}>Thiết kế thủ tục</h2>
+      <h1 id="h-designer" ref={heading} tabIndex={-1}>Thiết kế thủ tục</h1>
       {!kc.authenticated ? (
-        <p>Đăng nhập bằng tài khoản quản trị quy trình. <button type="button" className="link" onClick={() => login(`${location.pathname}${location.search}`)}>Đăng nhập</button></p>
+        <p>Đăng nhập bằng tài khoản quản trị quy trình. <button type="button" className="btn btn-ghost" onClick={() => login(`${location.pathname}${location.search}`)}>Đăng nhập</button></p>
       ) : (
         <>
           {(error || errors.length > 0) && (
@@ -492,7 +492,7 @@ export default function DesignerPage() {
                             aria-describedby={isNew && !codeNow ? 'd-code-hint' : undefined} onChange={(e) => typeCode(e.target.value)}
                             onKeyDown={(e) => { if (e.key === 'Enter' && isNew) { e.preventDefault(); askCode() } }} />
                           {isNew && (
-                            <button id="d-lookup" type="button" className="secondary" disabled={!codeNow} aria-disabled={busy ? true : undefined}
+                            <button id="d-lookup" type="button" className="btn" disabled={!codeNow} aria-disabled={busy ? true : undefined}
                               aria-describedby={codeNow ? undefined : 'd-code-hint'} onClick={askCode}>Tra mã</button>
                           )}
                         </div>
@@ -506,7 +506,7 @@ export default function DesignerPage() {
                             <p className="slot-line" data-tone={codeSlot.line.state}><span aria-hidden="true">{codeSlot.line.state === 'done' ? '✓' : '!'} </span>{codeSlot.line.text}</p>
                             <CitationWarnings lines={codeWarnings} />
                             {codeSlot.line.missing.length > 0 && <p className="comment">Trình duyệt sẽ bị từ chối cho tới khi các Điều này được nạp vào kho điều luật.</p>}
-                            {codeSlot.undo && <p className="slot-undo"><button type="button" className="secondary" onClick={undoFill}>Hoàn tác</button></p>}
+                            {codeSlot.undo && <p className="slot-undo"><button type="button" className="btn" onClick={undoFill}>Hoàn tác</button></p>}
                           </>
                         )}
                       </>
@@ -584,7 +584,7 @@ export default function DesignerPage() {
                           {s.legislation.map((id) => (
                             <li key={id} className="chip">
                               {articleLabels.get(id) ?? id}{' '}
-                              <button type="button" className="link danger" aria-label={`Bỏ căn cứ ${articleLabels.get(id) ?? id}`} onClick={() => changeList('legislation', (list) => list.filter((x) => x !== id))}>×</button>
+                              <button type="button" className="btn btn-danger" aria-label={`Bỏ căn cứ ${articleLabels.get(id) ?? id}`} onClick={() => changeList('legislation', (list) => list.filter((x) => x !== id))}>×</button>
                             </li>
                           ))}
                         </ul>
@@ -593,7 +593,7 @@ export default function DesignerPage() {
                           <label htmlFor="d-law">Tìm Điều luật (số văn bản, số Điều hoặc tiêu đề)</label>
                           <div className="ask-line">
                             <input id="d-law" value={query} maxLength={100} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search() } }} />
-                            <button type="button" className="secondary" disabled={!!busy} onClick={search}>Tìm</button>
+                            <button type="button" className="btn" disabled={!!busy} onClick={search}>Tìm</button>
                           </div>
                         </div>
                         {found.length > 0 && (
@@ -601,7 +601,7 @@ export default function DesignerPage() {
                             {found.map((a) => (
                               <li key={a.id}>
                                 <span>{a.law} – {a.article}. {a.title}</span>
-                                <button type="button" className="secondary" disabled={s.legislation.includes(a.id)} onClick={() => addArticle(a.id)}>
+                                <button type="button" className="btn" disabled={s.legislation.includes(a.id)} onClick={() => addArticle(a.id)}>
                                   {s.legislation.includes(a.id) ? 'Đã chọn' : 'Thêm'}
                                 </button>
                               </li>
@@ -619,7 +619,7 @@ export default function DesignerPage() {
             </form>
           ) : (
             <>
-              <p><button type="button" className="primary" onClick={() => edit(null)}>Thêm thủ tục mới</button></p>
+              <p><button type="button" className="btn btn-primary" onClick={() => edit(null)}>Thêm thủ tục mới</button></p>
               {rows.map((r) => (
                 <button key={r.code} id={`d-row-${r.code}`} type="button" className="row as-button" data-domain={domainOf(r.code, (r.draft ?? r.jsonld)?.name ?? r.name)} disabled={!!busy} onClick={() => edit(r)}>
                   <div>

@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MAX_QUESTION } from './askParam.js'
-import { actionHref, answerView, checklistHref, choiceView, citeLabel, citedBasis, curlCommand, factsLine, followUp, lawLinks, replyView, serviceFacts } from './blocks.js'
+import { actionHref, answerView, checklistHref, choiceView, citeLabel, citedBasis, curlCommand, factsLine, followUp, latestAnswerId, lawLinks, replyView, serviceFacts } from './blocks.js'
 
 test('actionHref checklist goes to /phieu?thu-tuc=<code>', () => {
   assert.equal(actionHref({ kind: 'checklist' }, { serviceCode: '1.004873' }), '/phieu?thu-tuc=1.004873')
@@ -353,4 +353,13 @@ test('answerView: a procedure answer has two chips at most when it cites nothing
   assert.equal(view.basisFold, true)
   assert.equal(view.docs.length, 4)
   assert.deepEqual(view.line, [{ key: 'papers', label: 'Hồ sơ', value: '3 giấy bắt buộc' }])
+})
+
+// DESIGN.md section 5, Button: in the chat only the newest answer keeps "Lập phiếu chuẩn bị" as the primary button.
+test('latestAnswerId names the newest answer of the chat, whatever came after it', () => {
+  const answer = (id) => ({ id, role: 'bot', result: { kind: 'answer', text: 'x' } })
+  const messages = [{ id: 0, role: 'user' }, answer(1), { id: 2, role: 'user' }, answer(3), answer(5), { id: 6, role: 'bot', result: { kind: 'greeting' } }]
+  assert.equal(latestAnswerId(messages), 5)
+  assert.deepEqual(messages.filter((m) => m.result?.kind === 'answer').map((m) => m.id === latestAnswerId(messages)), [false, false, true])
+  assert.equal(latestAnswerId([{ id: 0, role: 'user' }]), null)
 })

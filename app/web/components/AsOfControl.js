@@ -19,9 +19,8 @@
 // ============================================================================
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { usePathname } from 'next/navigation'
-import { FIRST_DAY, LAST_DAY, formatDay, isValidDay, todayVN, withoutAsOf } from '../lib/asOf.js'
-import { bannerDay } from '../lib/lawStatus.js'
+import { CalendarBlank } from '@phosphor-icons/react'
+import { FIRST_DAY, LAST_DAY, formatDay, isValidDay, todayVN } from '../lib/asOf.js'
 import { chooseDay } from '../lib/viewDay.js'
 import { useViewDay } from '../lib/useViewDay.js'
 
@@ -29,25 +28,10 @@ import { useViewDay } from '../lib/useViewDay.js'
 const TYPING_PAUSE_MS = 700
 const RANGE_ERROR = `Ngày không hợp lệ. Chọn ngày từ ${formatDay(FIRST_DAY)} đến ${formatDay(LAST_DAY)}.`
 const sentence = (day) => `Đang xem như ngày ${formatDay(day)}. Dữ liệu và câu trả lời theo ngày này.`
-const linkSentence = (day) => `Đang xem như ngày ${formatDay(day)} (theo đường dẫn). Dữ liệu và câu trả lời theo ngày này.`
 
-function CalendarIcon() {
-  return (
-    <svg className="asof-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
-      <rect x="3" y="4.5" width="14" height="12" rx="2" />
-      <path d="M3 8.5h14M7 3v3M13 3v3" />
-    </svg>
-  )
-}
-
-/** The small «Xem như ngày» button for a top bar and, while another day is viewed, the banner that says so on every page. The panel and the banner take a full row of the bar that holds them. */
+/** The small «Xem như ngày» button and its date panel; the panel takes a full row of the flex row that holds them. AsOfBanner names the day chosen. */
 export default function AsOfControl() {
   const day = useViewDay()
-  const pathname = usePathname()
-  // Read after mount and on each page change: the address is not known when the page is built.
-  const [search, setSearch] = useState('')
-  useEffect(() => setSearch(location.search), [pathname])
-  const banner = bannerDay(pathname, search, day)
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState(null) // what the box holds while typing; null shows the viewed day (or today)
   const [problem, setProblem] = useState('')
@@ -93,12 +77,6 @@ export default function AsOfControl() {
     setSaid('Đã về xem theo ngày hôm nay.')
   }
 
-  // A day from the address is left by leaving that address: the stored day goes too, and the page is read again for today.
-  function leaveLinkDay() {
-    chooseDay(null)
-    location.replace(withoutAsOf(`${location.pathname}${location.search}`))
-  }
-
   // Escape cancels: the typed day is dropped, not taken, and the viewed day stays as it was.
   const cancel = () => {
     clearTimeout(waiting.current)
@@ -113,7 +91,7 @@ export default function AsOfControl() {
   return (
     <>
       <button ref={toggle} type="button" className="asof-toggle" aria-expanded={open} aria-controls={open ? 'asof-panel' : undefined} onClick={() => setOpen(!open)}>
-        <CalendarIcon /> Xem như ngày
+        <CalendarBlank className="asof-icon" aria-hidden="true" /> Xem như ngày
       </button>
       {open && (
         <div id="asof-panel" className="asof-panel" onKeyDown={(e) => e.key === 'Escape' && cancel()}>
@@ -122,12 +100,6 @@ export default function AsOfControl() {
             onChange={(e) => pick(e.target.value)} onBlur={settle} onKeyDown={(e) => e.key === 'Enter' && settle()} />
           <button type="button" className="btn btn-sm" onClick={backToToday}>Hôm nay</button>
           {problem && <p id="asof-error" className="asof-error" role="alert">{problem}</p>}
-        </div>
-      )}
-      {banner.day && (
-        <div className="asof-banner">
-          <p><CalendarIcon /> {banner.fromLink ? linkSentence(banner.day) : sentence(banner.day)}</p>
-          <button type="button" className="btn btn-sm" onClick={banner.fromLink ? leaveLinkDay : () => { backToToday(); toggle.current?.focus() }}>Về hôm nay</button>
         </div>
       )}
       <p className="sr-only" role="status">{said}</p>

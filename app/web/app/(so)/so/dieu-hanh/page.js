@@ -28,6 +28,8 @@ import Kpi from '../../../../components/so/Kpi.js'
 import LawChangeCard from '../../../../components/so/LawChangeCard.js'
 import LineChart from '../../../../components/so/LineChart.js'
 import { staffMe } from '../../../../lib/staffMe.js'
+import Skeleton from '../../../../components/ui/Skeleton.js'
+import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 
 const WINDOWS = [7, 30]
 const num = (n) => (n ?? 0).toLocaleString('vi-VN')
@@ -65,11 +67,11 @@ export default function DieuHanhPage() {
   if (error) {
     return (
       <div className="so-dash"><h1>Bảng điều hành</h1>
-        <div className="error"><p>Không tải được số liệu: {error}</p><p><button type="button" className="secondary" onClick={() => load(days)}>Thử lại</button></p></div>
+        <ErrorBlock message="Không tải được số liệu của bảng điều hành." kept="Số liệu vẫn được ghi đủ, chỉ chưa hiện được." onRetry={() => load(days)} />
       </div>
     )
   }
-  if (!stats || !changes) return <div className="so-dash"><h1>Bảng điều hành</h1><p className="status">Đang tải…</p></div>
+  if (!stats || !changes) return <div className="so-dash"><h1>Bảng điều hành</h1><div aria-busy="true" aria-label="Đang tải số liệu"><Skeleton lines={3} height={96} /></div></div>
 
   const out = stats.outcomes
   const byDay = stats.by_day
@@ -123,7 +125,7 @@ export default function DieuHanhPage() {
           <h2 id="h-led">Sổ duyệt</h2>
           {/* The server lets only the leader verify the ledger (routes/dashboard.js), so nobody else gets a button that always fails. */}
           {staffMe().isLd
-            ? <button type="button" className="secondary" onClick={verify} disabled={ledger.state === 'busy'}><ShieldCheck aria-hidden="true" /> {ledger.state === 'busy' ? 'Đang đối soát…' : 'Đối soát'}</button>
+            ? <button type="button" className="btn" onClick={verify} disabled={ledger.state === 'busy'}><ShieldCheck aria-hidden="true" /> {ledger.state === 'busy' ? 'Đang đối soát…' : 'Đối soát'}</button>
             : <p className="doc-meta">Lãnh đạo Sở đối soát sổ.</p>}
           <div role="status" aria-live="polite">
             {ledger.state === 'done' && (ledger.result.ok

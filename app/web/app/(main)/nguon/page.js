@@ -21,6 +21,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Chip } from '../../../components/ui/Chip.js'
 import { evidenceView, searchProcesses, toneMark } from '../../../lib/evidence.js'
+import Skeleton from '../../../components/ui/Skeleton.js'
 
 const SECTIONS = [
   ['bang-chung', 'Bằng chứng'],
@@ -85,12 +86,12 @@ function Section({ id, title, lead, view, retry, first, children }) {
       <h3 id={`h-${id}`} tabIndex={first ? -1 : undefined}>{title}</h3>
       <p className="lead">{lead}</p>
       {view.status === 'ready' && children(view.sections)}
-      {view.status === 'loading' && <p className="status">Đang tải…</p>}
+      {view.status === 'loading' && <div aria-busy="true" aria-label={`Đang tải ${title}`}><Skeleton lines={3} /></div>}
       {view.status === 'empty' && <p className="status">Chưa có dữ liệu để hiển thị.</p>}
       {view.status === 'error' && (
         <>
           <p className="error">{FAILED}</p>
-          {first && <button type="button" className="secondary" onClick={() => { document.getElementById(`h-${id}`).focus(); retry() }}>Thử lại</button>}
+          {first && <button type="button" className="btn" onClick={() => { document.getElementById(`h-${id}`).focus(); retry() }}>Thử lại</button>}
         </>
       )}
     </section>
@@ -344,7 +345,7 @@ export default function SourcesPage() {
   const shared = { view, retry }
   return (
     <section aria-labelledby="h-nguon">
-      <h2 id="h-nguon">Nguồn dữ liệu</h2>
+      <h1 id="h-nguon">Nguồn dữ liệu</h1>
       <p className="nguon-banner"><span aria-hidden="true">!</span> Chưa có người có chuyên môn pháp lý rà dữ liệu này.</p>
       <p className="lead">Trang này cho thấy dữ liệu pháp lý của VNeGov lấy từ đâu và đã được đối chiếu đến mức nào. Mỗi khẳng định đi kèm văn bản gốc để bạn tự kiểm tra.</p>
       {view.status === 'error' && <p className="error" role="alert">Không tải được dữ liệu nguồn. Hãy thử lại sau ít phút.</p>}

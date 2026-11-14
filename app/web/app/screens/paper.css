@@ -28,10 +28,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .paper-page .btn, .check-page .btn { height: auto; min-height: 44px; }
   .paper-page .btn[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
   .paper-page .btn-primary:disabled { background: var(--line-2); border-color: var(--line-2); color: var(--ink-2); opacity: 1; }
-  .paper-page .chip { min-height: 24px; font-size: 13px; font-weight: 600; }
-  .paper-page .chip[data-tone='ok'] { background: var(--ok-soft); color: var(--ok); }
-  .paper-page .chip[data-tone='warn'] { background: var(--warn-soft); color: var(--warn); }
-  .paper-page .chip[data-tone='info'] { background: var(--info-soft); color: var(--info); }
 
   .paper-pick, .paper-empty { display: grid; justify-items: start; gap: 12px; padding: 24px 16px; border: 1px dashed var(--line-2); border-radius: var(--r); background: var(--surface); }
   .paper-pick p, .paper-empty { margin: 0; font-size: 17px; }
@@ -47,8 +43,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .paper-side { display: grid; align-content: start; gap: 16px; min-width: 0; }
   .paper-status { margin: 0; color: var(--ink-2); font-size: 15px; }
   .paper-h2 { margin: 0; font: 700 20px/1.2 var(--font-heading); }
-  .paper-skeleton, .check-skeleton { height: 120px; border-radius: var(--r); background: var(--line); animation: paper-pulse 1.6s var(--ease) infinite; }
-  @keyframes paper-pulse { 50% { opacity: 0.55; } }
+  .paper-skeleton { --sk-h: 120px; border-radius: var(--r); }
   .paper-error, .check-error { display: grid; gap: 12px; padding: 16px; border-radius: var(--r); background: var(--accent-soft); color: var(--accent-ink); }
   .paper-error p, .check-error p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 15px; }
   .check-error { margin: 0; }

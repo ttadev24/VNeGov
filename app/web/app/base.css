@@ -31,9 +31,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 @layer base {
   #app { max-width: 72rem; margin: 0 auto; padding: 0 1rem 5rem; }
   h1, h2, h3 { font-family: var(--font-body); font-weight: 600; margin: 0; line-height: 1.2; letter-spacing: -0.01em; }
-  h1 { font-size: 1.3rem; }
-  h2 { font-size: clamp(1.6rem, 1.25rem + 1.4vw, 2.2rem); margin-bottom: 1rem; }
-  h3 { font-size: 1.15rem; }
+  /* DESIGN.md section 2: page title 24px, block title 20px, sub-title 17px. */
+  h1 { font-size: 24px; }
+  h2 { font-size: 20px; margin-bottom: 1rem; }
+  h3 { font-size: 17px; }
   a { color: var(--accent-ink); text-underline-offset: 0.18em; }
   button, input, select, textarea { font: inherit; color: inherit; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
