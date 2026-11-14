@@ -20,6 +20,7 @@
 import { MAX_QUESTION } from './askParam.js'
 import { deadlineText } from './checklistView.js'
 import { durationText } from './helpers.js'
+import { isDontKnow, isGreeting, namesWardKind } from './conversation.js'
 
 const PORTAL_HOST = /(^|\.)dichvucong\.gov\.vn$/
 const SERVICE_CODE = /^\d\.\d{6}$/
@@ -155,16 +156,18 @@ export const curlCommand = (origin, code) => `curl -H 'Accept: application/ld+js
  * What the assistant asks back, as a text and its buttons, from a /public/ask result; null for any other result.
  * Each option's `pick` says what the browser sends when it is chosen: a ward code, a district to add to the question, a fact value
  * of the procedure's rules, or (the model's own question, which has no fact id) the label itself as an answer.
+ * Every question back also takes a typed reply (`freeText`), for a case no button covers; the question for the old ward's name
+ * (`ask-ward`) has no buttons at all.
  */
 export function choiceView(r) {
   if (r?.kind === 'clarify') {
     const fromRule = r.source === 'rule'
     const pick = fromRule ? (o) => ({ fact: r.fact, value: o.value }) : (o) => ({ answer: o.label })
     // A rule's options cover every case; the model's may all miss, so its question also offers the officer.
-    return { text: r.text, options: r.options.map((o) => ({ key: o.value, label: o.label, pick: pick(o) })), officer: !fromRule }
+    return { text: r.text, options: r.options.map((o) => ({ key: o.value, label: o.label, pick: pick(o) })), officer: !fromRule, freeText: true }
   }
   if (r?.kind === 'choose-ward') {
-    return { text: r.text, options: r.candidates.map((c) => ({ key: c.code, label: c.name, isDefault: Boolean(c.isDefault), pick: { wardCode: c.code } })) }
+    return { text: r.text, options: r.candidates.map((c) => ({ key: c.code, label: c.name, isDefault: Boolean(c.isDefault), pick: { wardCode: c.code } })), freeText: true }
   }
   if (r?.kind === 'ask-district') {
     return {
@@ -173,22 +176,76 @@ export function choiceView(r) {
         ...r.districts.map((d) => ({ key: `d-${d}`, label: d, pick: { district: d } })),
         ...(r.newCandidates ?? []).map((c) => ({ key: c.code, label: c.name, pick: { wardCode: c.code } })),
       ],
+      freeText: true,
     }
   }
+  if (r?.kind === 'ask-ward') return { text: r.text, options: [], freeText: true }
   return null
 }
 
+const WARD_QUESTIONS = new Set(['ask-district', 'choose-ward', 'ask-ward'])
+
+// A typed reply to a ward question, as the server's findAreas reads it: a ward named without its kind word gets "Phường"; the
+// district question waits for a district, so a bare number there is a district ("3" for Quận 3) and a bare name is found as it is.
+function placeReply(text, kind) {
+  if (namesWardKind(text)) return text
+  if (kind === 'ask-district') return /^\d+$/.test(text) ? `Quận ${text}` : text
+  return `Phường ${text}`
+}
+
 /**
- * The next /public/ask body after the person picked an option of message `m` (m keeps what its own request carried).
- * A rule's fact joins `facts` and the procedure is kept; the model's own question is answered by adding the label to the question.
- * Every pick that asks back again counts one round, so the assistant stops asking after the server's limit.
+ * The next /public/ask body after the person picked an option of message `m` (m keeps what its own request carried), or typed a
+ * reply (`pick.text`). A rule's fact joins `facts` and the procedure is kept; the model's own question, and a typed reply, are
+ * answered by adding the words to the question. Every pick that asks back again counts one round, so the assistant stops asking
+ * after the server's limit; a ward or district does not.
+ * A reply to a ward question says so (`replyTo: 'ward'`), so the server reads "không nhớ" as the answer it is. A greeting, and
+ * "không nhớ" to a ward question, go on their own: the server answers them itself, and the old question would hide them.
  */
 export function followUp(m, pick, result) {
   // The server takes at most MAX_QUESTION characters; when the added words do not fit, the start of the question gives way.
   const joined = (extra) => `${m.question} ${extra}`.slice(-MAX_QUESTION)
-  const base = { question: m.question, history: m.history, wardCode: m.wardCode, serviceCode: m.serviceCode, facts: m.facts, clarifyRounds: m.clarifyRounds ?? 0 }
+  const ward = WARD_QUESTIONS.has(result?.kind)
+  const base = { question: m.question, history: m.history, wardCode: m.wardCode, serviceCode: m.serviceCode, facts: m.facts, clarifyRounds: m.clarifyRounds ?? 0, ...(ward && { replyTo: 'ward' }) }
+  const round = base.clarifyRounds + 1
   if (pick.wardCode) return { ...base, wardCode: pick.wardCode }
   if (pick.district) return { ...base, question: joined(pick.district) }
-  if (pick.fact) return { ...base, facts: { ...m.facts, [pick.fact]: pick.value }, serviceCode: result.serviceCode ?? m.serviceCode, clarifyRounds: base.clarifyRounds + 1 }
-  return { ...base, question: joined(pick.answer), clarifyRounds: base.clarifyRounds + 1 }
+  if (pick.fact) return { ...base, facts: { ...m.facts, [pick.fact]: pick.value }, serviceCode: result.serviceCode ?? m.serviceCode, clarifyRounds: round }
+  if (typeof pick.text === 'string') {
+    const text = pick.text.trim()
+    if (isGreeting(text) || (ward && isDontKnow(text))) return { ...base, question: text }
+    if (ward) return { ...base, question: joined(placeReply(text, result.kind)) }
+    return { ...base, question: joined(text), clarifyRounds: round }
+  }
+  return { ...base, question: joined(pick.answer), clarifyRounds: round }
+}
+
+// Two to four questions to tap, from the server's suggestions ({ question, source }); a blank or repeated one is dropped.
+function suggestedQuestions(list) {
+  const out = []
+  for (const s of Array.isArray(list) ? list : []) {
+    const q = typeof s?.question === 'string' ? s.question.trim() : ''
+    if (q && !out.includes(q)) out.push(q)
+  }
+  return out.slice(0, 4)
+}
+
+// Only an address inside the site: the links of a reply open pages of VNeGov, never another site.
+const pageLinks = (list) => (Array.isArray(list) ? list : [])
+  .filter((l) => typeof l?.label === 'string' && l.label.trim() && typeof l.href === 'string' && /^\/(?!\/)/.test(l.href))
+  .map((l) => ({ label: l.label.trim(), href: l.href }))
+
+/**
+ * What the page draws for a reply that is neither an answer nor a question back, from a /public/ask result; null for those.
+ * A greeting and the way out of a ward question ("không nhớ", `ward-help`) are one card: a sentence, questions to tap and links.
+ * No basis is its sentence, the general note when there is one, and questions to tap. An older reply has none of the extras.
+ */
+export function replyView(r) {
+  if (r?.kind === 'greeting' || r?.kind === 'ward-help') {
+    return { kind: 'greeting', text: r.text, suggestions: suggestedQuestions(r.suggestions), links: pageLinks(r.links) }
+  }
+  if (r?.kind === 'no-basis') {
+    const note = typeof r.note === 'string' && r.note.trim() ? r.note.trim() : null
+    return { kind: 'no-basis', text: r.text, suggestions: suggestedQuestions(r.suggestions), note }
+  }
+  return null
 }

@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MAX_QUESTION } from './askParam.js'
-import { actionHref, answerView, choiceView, citeLabel, citedBasis, curlCommand, factsLine, followUp, lawLinks, serviceFacts } from './blocks.js'
+import { actionHref, answerView, choiceView, citeLabel, citedBasis, curlCommand, factsLine, followUp, lawLinks, replyView, serviceFacts } from './blocks.js'
 
 test('actionHref checklist goes to /phieu?thu-tuc=<code>', () => {
   assert.equal(actionHref({ kind: 'checklist' }, { serviceCode: '1.004873' }), '/phieu?thu-tuc=1.004873')
@@ -108,6 +108,92 @@ test('followUp keeps the question within the length the server accepts', () => {
   const next = followUp(m, { answer: 'Khai sinh' }, {}).question
   assert.equal(next.length, MAX_QUESTION)
   assert.ok(next.endsWith('Khai sinh'))
+})
+
+test('choiceView asks for the old ward with a text box and no buttons, and every question back has the text box', () => {
+  assert.deepEqual(choiceView({ kind: 'ask-ward', text: 'Phường/xã cũ của bạn tên là gì?' }), { text: 'Phường/xã cũ của bạn tên là gì?', options: [], freeText: true })
+  const rule = choiceView({ kind: 'clarify', source: 'rule', text: 't', fact: 'f', options: [{ value: 'a', label: 'A' }] })
+  const ai = choiceView({ kind: 'clarify', source: 'ai', text: 't', options: [{ value: 'A', label: 'A' }] })
+  const ward = choiceView({ kind: 'choose-ward', text: 't', candidates: [{ code: '26740', name: 'Phường Sài Gòn' }] })
+  const district = choiceView({ kind: 'ask-district', text: 't', districts: ['Quận 1'] })
+  for (const v of [rule, ai, ward, district]) assert.equal(v.freeText, true)
+})
+
+const ASKED = { question: 'Phường cũ của tôi nay là phường nào?', history: [], clarifyRounds: 0 }
+
+test('followUp sends a typed reply to a ward question with the question and replyTo ward, at no round', () => {
+  const next = followUp(ASKED, { text: 'Phường 7' }, { kind: 'ask-ward' })
+  assert.equal(next.question, 'Phường cũ của tôi nay là phường nào? Phường 7')
+  assert.equal(next.replyTo, 'ward')
+  assert.equal(next.clarifyRounds, 0)
+  for (const kind of ['choose-ward', 'ask-district']) assert.equal(followUp(ASKED, { text: 'Quận 3' }, { kind }).replyTo, 'ward', kind)
+})
+
+test('followUp marks every pick in reply to a ward question, and never copies replyTo from the message', () => {
+  assert.equal(followUp(ASKED, { wardCode: '26740' }, { kind: 'choose-ward' }).replyTo, 'ward')
+  assert.equal(followUp(ASKED, { district: 'Quận 3' }, { kind: 'ask-district' }).replyTo, 'ward')
+  const after = { ...ASKED, replyTo: 'ward' }
+  assert.equal('replyTo' in followUp(after, { answer: 'Khai sinh' }, { kind: 'clarify', source: 'ai' }), false)
+})
+
+test('followUp adds a typed reply to any other question back as an answer, with no replyTo, and counts a round', () => {
+  const m = { question: 'Tôi cần giấy', history: [], clarifyRounds: 0 }
+  for (const result of [{ kind: 'clarify', source: 'ai' }, { kind: 'clarify', source: 'rule' }, { kind: 'answer' }]) {
+    const next = followUp(m, { text: '  Khai sinh cho con  ' }, result)
+    assert.equal(next.question, 'Tôi cần giấy Khai sinh cho con', result.kind)
+    assert.equal('replyTo' in next, false, result.kind)
+    assert.equal(next.clarifyRounds, 1, result.kind)
+  }
+})
+
+test('followUp sends a greeting, or "không nhớ" to a ward question, on its own so the server answers the turn itself', () => {
+  assert.deepEqual(followUp(ASKED, { text: 'Không nhớ' }, { kind: 'ask-ward' }), { ...ASKED, wardCode: undefined, serviceCode: undefined, facts: undefined, question: 'Không nhớ', replyTo: 'ward' })
+  assert.equal(followUp(ASKED, { text: 'tôi không biết' }, { kind: 'choose-ward' }).question, 'tôi không biết')
+  assert.equal(followUp(ASKED, { text: 'Xin chào' }, { kind: 'ask-district' }).question, 'Xin chào')
+  const chat = followUp({ question: 'Tôi cần giấy', history: [], clarifyRounds: 1 }, { text: 'cảm ơn' }, { kind: 'clarify', source: 'ai' })
+  assert.equal(chat.question, 'cảm ơn')
+  assert.equal('replyTo' in chat, false)
+  // Outside a ward question "không biết" answers the model's question: it goes with the question, as an option would.
+  assert.equal(followUp({ question: 'Tôi cần giấy', history: [], clarifyRounds: 0 }, { text: 'Không biết' }, { kind: 'clarify', source: 'ai' }).question, 'Tôi cần giấy Không biết')
+})
+
+test('followUp writes the kind word before a ward named without it, so the server can find the ward', () => {
+  const asked = (text, kind = 'ask-ward') => followUp(ASKED, { text }, { kind }).question.slice(ASKED.question.length + 1)
+  assert.equal(asked('Bến Nghé'), 'Phường Bến Nghé')
+  assert.equal(asked('7'), 'Phường 7')
+  assert.equal(asked('Sài Gòn', 'choose-ward'), 'Phường Sài Gòn')
+  for (const text of ['Phường Bến Nghé', 'phuong ben nghe', 'P.7', 'p7', 'Xã Tân Thông Hội', 'Thị trấn Củ Chi', 'Quận 1', 'huyện Củ Chi']) assert.equal(asked(text), text)
+  // The district question waits for a district: a bare number is one ("3" for Quận 3); a bare name is found as written.
+  assert.equal(asked('3', 'ask-district'), 'Quận 3')
+  assert.equal(asked('Bình Thạnh', 'ask-district'), 'Bình Thạnh')
+  assert.equal(asked('Quận 3', 'ask-district'), 'Quận 3')
+})
+
+test('followUp keeps a typed reply within the length the server accepts', () => {
+  const m = { question: 'a'.repeat(MAX_QUESTION), history: [], clarifyRounds: 0 }
+  const next = followUp(m, { text: 'Bến Nghé' }, { kind: 'ask-ward' }).question
+  assert.equal(next.length, MAX_QUESTION)
+  assert.ok(next.endsWith('Phường Bến Nghé'))
+})
+
+test('replyView reads a greeting, a ward help and a no-basis reply, with their suggestions, links and note', () => {
+  const suggestions = [{ question: 'Khai sinh cần gì?', source: 'service:1.000001' }, { question: 'Kết hôn ở đâu?', source: 'KT-0001' }]
+  assert.deepEqual(replyView({ kind: 'greeting', text: 'Xin chào!', suggestions, model: null }), { kind: 'greeting', text: 'Xin chào!', suggestions: suggestions.map((s) => s.question), links: [] })
+  assert.deepEqual(replyView({ kind: 'ward-help', text: 'Không sao.', links: [{ label: 'Xem bản đồ phường mới', href: '/do-thi' }] }),
+    { kind: 'greeting', text: 'Không sao.', suggestions: [], links: [{ label: 'Xem bản đồ phường mới', href: '/do-thi' }] })
+  assert.deepEqual(replyView({ kind: 'no-basis', text: 'Chưa có căn cứ.', suggestions, note: 'Mang theo giấy tờ tùy thân.' }),
+    { kind: 'no-basis', text: 'Chưa có căn cứ.', suggestions: suggestions.map((s) => s.question), note: 'Mang theo giấy tờ tùy thân.' })
+  for (const kind of ['answer', 'clarify', 'ask-ward', undefined]) assert.equal(replyView({ kind, text: 't' }), null, kind)
+})
+
+test('replyView reads an older reply without suggestions, links or note, and drops what it cannot show', () => {
+  assert.deepEqual(replyView({ kind: 'no-basis', text: 'Chưa có căn cứ.' }), { kind: 'no-basis', text: 'Chưa có căn cứ.', suggestions: [], note: null })
+  assert.deepEqual(replyView({ kind: 'greeting', text: 'Xin chào!' }), { kind: 'greeting', text: 'Xin chào!', suggestions: [], links: [] })
+  const odd = replyView({ kind: 'greeting', text: 'x', suggestions: [{ question: ' ' }, null, { question: 'A?' }, { question: 'A?' }, 'B?', { question: 'C?' }, { question: 'D?' }, { question: 'E?' }],
+    links: [{ label: 'Ngoài', href: 'https://example.com' }, { label: 'Hai gạch', href: '//example.com' }, { label: '', href: '/do-thi' }, { label: 'Bản đồ', href: '/do-thi' }] })
+  assert.deepEqual(odd.suggestions, ['A?', 'C?', 'D?', 'E?'])
+  assert.deepEqual(odd.links, [{ label: 'Bản đồ', href: '/do-thi' }])
+  assert.equal(replyView({ kind: 'no-basis', text: 't', note: '   ' }).note, null)
 })
 
 const LONG_NOTE = 'Ngay trong ngày tiếp nhận yêu cầu, trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo (Điều 18 Luật Hộ tịch 2014).'

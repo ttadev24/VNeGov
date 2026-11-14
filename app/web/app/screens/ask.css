@@ -63,6 +63,22 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .officer-sent { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; font-size: 14px; }
   .officer-sent code { font: 500 14px var(--font-mono); }
   .officer-sent a { display: inline-flex; align-items: center; min-height: 44px; }
+  /* No-basis note (DESIGN.md section 5): the model's general note under its label, never styled like an answer. */
+  .nobasis-note { display: grid; gap: 8px; justify-items: start; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); }
+  .nobasis-note .chip { font-size: 13px; font-weight: 600; white-space: normal; }
+  .notice-card .nobasis-note p { font-size: 14px; }
+  /* Greeting and suggestion chips (DESIGN.md section 5): a tap on a chip asks that question as a new one. */
+  .greeting-card { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .greeting-text { margin: 0; font-size: 17px; }
+  .greeting-links { display: flex; flex-wrap: wrap; gap: 8px; }
+  .greeting-links .btn { min-height: 44px; }
+  .suggest-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .suggest-chip { min-height: 44px; padding: 8px 16px; cursor: pointer; font: 500 14px/1.55 var(--font-body); color: var(--ink); text-align: left; white-space: normal; }
+  .suggest-chip:hover:not(:disabled) { border-color: var(--accent); }
+  .suggest-chip:disabled { color: var(--ink-3); cursor: default; }
+  /* Hỏi cán bộ under the question box: its sent line and error take the whole row. */
+  .composer-officer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .composer-officer .error { flex-basis: 100%; margin: 0; }
 
   /* Answer card (DESIGN.md section 5): the short answer and its chips, one facts line, folded groups, the actions; one column. */
   .answer-card { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
@@ -157,6 +173,11 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .blk-choice-options { display: flex; flex-wrap: wrap; gap: 8px; }
   .blk-choice-options .btn { height: auto; min-height: 44px; padding-block: 8px; white-space: normal; text-align: left; }
   .blk-choice-options .btn:disabled { opacity: 1; background: var(--surface-2); color: var(--ink-3); border-style: dashed; }
+  .blk-choice-type { display: grid; gap: 4px; }
+  .blk-choice-type label { font-size: 14px; color: var(--ink-2); }
+  .blk-choice-type-row { display: flex; align-items: center; gap: 8px; }
+  .blk-choice-type-row input { flex: 1; min-width: 0; }
+  .blk-choice-type-row .composer-send { flex: none; min-height: 44px; }
 
   /* Procedures (Thủ tục) */
   .proc-page { display: grid; gap: 16px; padding-top: 16px; }
