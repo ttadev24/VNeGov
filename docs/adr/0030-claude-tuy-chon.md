@@ -33,7 +33,7 @@ Trợ lý hỏi đáp chạy `qwen3:4b-instruct` qua Ollama trên máy của đ�
 
 **Phạm vi hẹp.** Chỉ trả lời hỏi đáp (kể cả `hoi_tro_ly` qua MCP) và nháp AI của chuyên viên dùng nhà cung cấp đã chọn. Đọc giấy tờ, đối chiếu luật và gợi ý quy tắc gọi `localChat()`, luôn là Ollama: giấy tờ của người dân không rời máy, và dữ liệu đã lưu giữ một nguồn gốc biết rõ.
 
-**Ẩn dữ liệu cá nhân trước khi gửi.** Câu hỏi và lịch sử đi qua `redact()` (`app/server/redact.js`): mọi dãy từ 9 chữ số trở lên (số định danh, CMND/CCCD, kể cả nhiều số viết liền nhau), số điện thoại Việt Nam và email thành `[đã ẩn]`; chỉ số tiền viết dấu chấm như `100.000.000` được giữ. Lời nhắc hệ thống chỉ chứa đoạn căn cứ công khai nên gửi nguyên văn. Không log nội dung gửi đi; lỗi chỉ log lớp lỗi và mã trạng thái.
+**Ẩn dữ liệu cá nhân trước khi gửi.** Câu hỏi và lịch sử đi qua `redact()` (`app/server/redact.js`): mọi dãy có từ 9 chữ số trở lên, kể cả số điện thoại và nhiều số viết liền nhau (giữa hai chữ số có thể có tới 3 dấu cách, chấm, gạch ngang, gạch dưới hoặc ngoặc, ví dụ `271.234.567`, `0901 234 567`, `(028) 3829 1234`), và email thành `[đã ẩn]`. Chỉ giữ số tiền viết dấu chấm theo nhóm ba chữ số và có chữ `đồng`, `đ`, `VNĐ` hoặc `VND` ngay sau, như `100.000.000 đồng`. Lời nhắc hệ thống chỉ chứa đoạn căn cứ công khai nên gửi nguyên văn. Không log nội dung gửi đi; lỗi chỉ log lớp lỗi và mã trạng thái.
 
 **Không bao giờ để người dân thấy lỗi.** Lỗi phía Anthropic (mạng, 429, 5xx, quá 60 giây) thì lượt đó được trả lời lại bằng Ollama. Client Anthropic không tự thử lại (`maxRetries: 0`) để lượt dự phòng bắt đầu ngay. Mọi máy kiểm chạy y hệt trên kết quả, bất kể mô hình nào trả lời. Kết quả mang `model`, tên mô hình thực sự đã trả lời.
 

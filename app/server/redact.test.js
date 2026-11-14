@@ -42,6 +42,21 @@ test('numbers written next to each other are hidden together, never let through 
   }
 })
 
+test('numbers split by dots, parentheses, underscores or several spaces are hidden', () => {
+  for (const [text, out] of [
+    ['CMND 271.234.567', 'CMND [đã ẩn]'],
+    ['gọi (028) 3829 1234', 'gọi [đã ẩn]'],
+    ['gọi 0901  234 567', 'gọi [đã ẩn]'],
+    ['gọi 0901_234_567', 'gọi [đã ẩn]'],
+  ]) assert.equal(redact(text), out, text)
+})
+
+test('a dotted amount stays only when a currency word follows it', () => {
+  for (const text of ['Phạt 100.000.000 đồng', 'Phạt 100.000.000đ', 'Phạt 100.000.000 VNĐ', 'Phạt 100.000.000 vnd']) assert.equal(redact(text), text)
+  assert.equal(redact('Phạt 100.000.000 đi'), 'Phạt [đã ẩn] đi')
+  assert.equal(redact('Số 100.000.000'), 'Số [đã ẩn]')
+})
+
 test('codes, articles, amounts and dates of public legal text stay', () => {
   for (const text of ['Thủ tục 1.004873', 'Mục KT-0012', 'Điều 18 Luật Hộ tịch', 'Lệ phí 100.000 đồng', 'Phạt 100.000.000 đồng', 'QĐ 3424/QĐ-UBND', 'ngày 05.10.2026', 'năm 2014', '2 bản sao', '12345678']) {
     assert.equal(redact(text), text)

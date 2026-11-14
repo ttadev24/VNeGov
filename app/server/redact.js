@@ -19,17 +19,20 @@
 // ============================================================================
 const HIDDEN = '[đã ẩn]'
 const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu
-// A run of digits with single spaces, dots or hyphens between them, as people write numbers: "0901 234 567", "090.123.4567".
-const DIGIT_RUN = /\+?\d(?:[ .-]?\d)*/g
-const PHONE_START = /^(?:\+84|0)/
+// A run of digits with up to three spaces, dots, hyphens, underscores or brackets between them, as people write numbers:
+// "0901 234 567", "090.123.4567", "(028) 3829 1234", "0901_234_567".
+const DIGIT_RUN = /[+(]?\d(?:[ \t._()-]{0,3}\d)*/g
+const PHONE_START = /^(?:\+84|\(?0)/
 const AMOUNT = /^\d{1,3}(?:\.\d{3})+$/
+const CURRENCY_NEXT = /^\s*(?:vnđ|vnd|đồng|đ)(?!\p{L})/iu
 
 // 9 or more digits is an identity card or personal number, a phone number, or several numbers written side by side; all
-// are hidden. Only a run that is wholly a dotted amount ("100.000.000 đồng") stays. Codes, article numbers and dates
-// have fewer digits.
-function hideNumber(run) {
+// are hidden. Only a dotted amount followed by a currency word ("100.000.000 đồng") stays. Codes, article numbers and
+// dates have fewer digits.
+function hideNumber(run, offset, text) {
   if (run.replace(/\D/g, '').length < 9) return run
-  return AMOUNT.test(run) && !PHONE_START.test(run) ? run : HIDDEN
+  const amount = AMOUNT.test(run) && !PHONE_START.test(run) && CURRENCY_NEXT.test(text.slice(offset + run.length))
+  return amount ? run : HIDDEN
 }
 
 /** Hides e-mail addresses, identity numbers and phone numbers in text bound for a model outside this machine. */
