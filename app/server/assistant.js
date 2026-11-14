@@ -107,6 +107,26 @@ export function byNumber(cite, retrieved) {
   return chunk ? citationId(chunk) : cite
 }
 
+/**
+ * The model writes [n] with n the number of a retrieved block, but the citizen sees the basis, numbered by `citations` (the ward
+ * first when there is one). Each marker is rewritten to the basis numbers of its blocks, in order; a marker that names no basis
+ * line is dropped with the space before it, so the text and the chips under it always agree.
+ */
+export function renumberMarkers(text, retrieved, citations) {
+  const basisOf = new Map(citations.map((c, i) => [c.id, i + 1]))
+  return text.replace(new RegExp(`\\s*(${MARKERS.source})`, 'g'), (whole, marker) => {
+    const ns = new Set()
+    for (const part of marker.slice(1, -1).split(',')) {
+      const [from, to = from] = part.split(/[–-]/).map((x) => Number(x.trim()))
+      for (let k = from; k <= to; k++) {
+        const n = retrieved[k - 1] && basisOf.get(citationId(retrieved[k - 1]))
+        if (n) ns.add(n)
+      }
+    }
+    return ns.size ? `${whole.slice(0, whole.length - marker.length)}[${[...ns].sort((a, b) => a - b).join(', ')}]` : ''
+  })
+}
+
 function lawLabel(law, slug) {
   if (!law) return slug
   if (/\/QH\d+$/.test(law.number)) return `${law.title} ${law.number.split('/')[1]}`
@@ -496,6 +516,7 @@ async function reply({ question, history = [], wardCode, serviceCode: knownServi
   const service = serviceCode ? await serviceFor(serviceCode) : null
   const sourced = [...ids, ...fieldSources(text, service, laws, retrieved).filter((id) => !ids.includes(id))]
   const citations = [...wardCitation, ...sourced.filter((id) => id !== areaId).map((id) => ({ id, ...citation(byId.get(id), deps) }))]
+  const shown = renumberMarkers(text, retrieved, citations)
   const legacy = matches.find((m) => m.kind === 'legacy')
   const blocks = buildBlocks({
     answer: { text, citations, blocks: Array.isArray(result.blocks) ? result.blocks.filter((b) => BLOCK_TYPES.includes(b)) : [], chunks: byId },
@@ -508,7 +529,7 @@ async function reply({ question, history = [], wardCode, serviceCode: knownServi
   })
   return {
     kind: 'answer',
-    text: fact ? `${fact} ${text}` : text,
+    text: fact ? `${fact} ${shown}` : shown,
     citations,
     blocks,
     ...(ward && { ward }),

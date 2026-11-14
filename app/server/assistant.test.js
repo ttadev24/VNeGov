@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { ask, validateCitations, citation, checkNote, HOI_DAP_LABEL, HOI_LAI_TOOL, NO_BASIS, THAM_KHAO_TOOL } from './assistant.js'
+import { ask, validateCitations, citation, checkNote, renumberMarkers, HOI_DAP_LABEL, HOI_LAI_TOOL, NO_BASIS, THAM_KHAO_TOOL } from './assistant.js'
 import { sampleQuestions, suggestFrom } from './suggestions.js'
 import { buildAreaIndex, findAreas } from './areas.js'
 import { HttpError } from './forms.js'
@@ -134,7 +134,8 @@ test('valid citations produce answer with URIs', async () => {
   assert.equal(r.kind, 'answer')
   assert.deepEqual(r.ward, { code: '26740', name: 'Phường Sài Gòn' })
   assert.equal(r.serviceCode, '1.001193')
-  assert.equal(r.text, 'Phường Bến Nghé (Quận 1) nay thuộc Phường Sài Gòn. Cần tờ khai [1]; lệ phí theo phụ lục [3].')
+  // The model's [1] is retrieved block 1 (dieu-16), which is basis line 2 after the ward; its [3] (phu-luc#p2) stays line 3.
+  assert.equal(r.text, 'Phường Bến Nghé (Quận 1) nay thuộc Phường Sài Gòn. Cần tờ khai [2]; lệ phí theo phụ lục [3].')
   assert.deepEqual(r.citations, [
     { id: 'area:26740', uri: 'https://mc.example/id/area/26740', label: 'Phường Sài Gòn' },
     { id: 'article:luat-ho-tich-2014/dieu-16', uri: 'https://mc.example/id/law/luat-ho-tich-2014/dieu-16', label: 'Luật Hộ tịch 2014, Điều 16' },
@@ -490,6 +491,25 @@ test('the server, not the LLM, states which ward a place belongs to', async () =
   assert.ok(fresh.text.startsWith('Bạn đang hỏi về Phường Sài Gòn. '))
   const none = await ask({ question: 'khai sinh cần gì' }, deps())
   assert.equal(none.text, 'Cần tờ khai và giấy chứng sinh [1].', 'no ward, no prefix')
+})
+
+test('the [n] of the answer are rewritten from retrieved block numbers to basis numbers, so a chip opens the line the model meant', async () => {
+  // Retrieved block 1 is dieu-16; with a resolved ward the basis starts with the ward, so dieu-16 is basis line 2.
+  const d = deps({ reply: toolCall({ text: 'Cần tờ khai [1] và giấy chứng sinh [1, 3] [9].', citations: ['article:luat-ho-tich-2014/dieu-16'] }) })
+  const r = await ask({ question: 'phường Sài Gòn khai sinh' }, d)
+  assert.equal(r.citations[0].id, 'area:26740')
+  assert.equal(r.text, 'Bạn đang hỏi về Phường Sài Gòn. Cần tờ khai [2] và giấy chứng sinh [2].')
+  const basis = r.blocks.find((b) => b.type === 'basis').items
+  assert.equal(basis.find((c) => c.n === 2).id, 'article:luat-ho-tich-2014/dieu-16')
+})
+
+test('renumberMarkers maps each block number to its basis line, keeps a range, and drops a marker that names no line', () => {
+  const retrieved = chunks
+  const citations = [{ id: 'area:26740' }, { id: 'service:1.001193' }, { id: 'article:luat-ho-tich-2014/dieu-16' }]
+  assert.equal(renumberMarkers('Phí [2], tờ khai [1].', retrieved, citations), 'Phí [2], tờ khai [3].')
+  assert.equal(renumberMarkers('Xem [1-2] và [2–1].', retrieved, citations), 'Xem [2, 3] và.')
+  assert.equal(renumberMarkers('Theo [3] [9].', retrieved, citations), 'Theo.')
+  assert.equal(renumberMarkers('Lệ phí [5000000] đồng.', retrieved, citations), 'Lệ phí [5000000] đồng.')
 })
 
 test('a number with a unit must appear with that unit in a cited chunk', async () => {
