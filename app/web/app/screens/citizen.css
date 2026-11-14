@@ -181,7 +181,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .row > .btn-primary { width: 100%; }
     .row[data-domain] > .btn-primary { width: calc(100% - 3.6rem); }
     .row > .deadline { justify-items: start; text-align: left; }
-    .kicker { letter-spacing: 0.06em; }
     .reorder > li { flex-wrap: wrap; }
     .order { width: 100%; justify-content: end; }
     .details { grid-template-columns: 1fr; gap: 0.15rem; }

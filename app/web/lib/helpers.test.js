@@ -82,7 +82,7 @@ test('a new ward name shows the legacy wards it replaces; unknown names show not
   assert.deepEqual(wardChain(GRAPH, '').columns, [[], [], [], []])
 })
 
-test('a linked-data node becomes labelled rows; only /id/ URIs become links', () => {
+test('a linked-data node becomes labelled rows; /id/ URIs become in-app links and a web source a link out', () => {
   const names = new Map([[`${ID}/area/25747`, 'Phường Thủ Dầu Một']])
   const rows = entityRows({
     '@context': {}, '@id': `${ID}/legacy-area/25747`, '@type': 'AdministrativeArea', name: 'Phường Phú Cường', identifier: '25747',
@@ -94,10 +94,10 @@ test('a linked-data node becomes labelled rows; only /id/ URIs become links', ()
     { label: 'Mã', values: [{ text: '25747' }] },
     { label: 'Thuộc', values: [{ text: 'Thành phố Thủ Dầu Một, Tỉnh Bình Dương' }] },
     { label: 'Nay là', values: [{ text: 'Phường Thủ Dầu Một', href: '/id/area/25747' }, { text: '/id/area/1', href: '/id/area/1' }] },
-    { label: 'Nguồn', values: [{ text: 'https://vbpl.vn/x' }] },
-    { label: 'Lệ phí', values: [{ text: `${(2000).toLocaleString('vi-VN')} VND — Theo trang` }] },
+    { label: 'Nguồn', values: [{ text: 'https://vbpl.vn/x', href: 'https://vbpl.vn/x', external: true }] },
+    { label: 'Lệ phí', values: [{ text: `${(2000).toLocaleString('vi-VN')} VND: Theo trang` }] },
     { label: 'Giá trị của giấy (tháng)', values: [{ text: '6' }] },
-    { label: 'Các bước giải quyết', values: [{ text: 'Nộp hồ sơ — trong ngày' }, { text: 'Nhận kết quả' }] },
+    { label: 'Các bước giải quyết', values: [{ text: 'Nộp hồ sơ: trong ngày' }, { text: 'Nhận kết quả' }] },
   ])
 })
 

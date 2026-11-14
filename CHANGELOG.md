@@ -68,6 +68,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Đọc giấy tờ: dòng «Ảnh chỉ dùng trong phiên này, tự xoá khi bạn rời trang» hiện ngay ở màn chọn ảnh, trước khi tải lên; khung chọn ảnh viền liền như các thẻ khác, nút chính bị khoá trông như ở mọi trang.
 - Trang chủ: nút chính là «Hỏi» của ô hỏi; bỏ phiếu xem trước nghiêng, chữ đỏ trong tiêu đề và thẻ thủ tục tô đỏ; phiếu xem trước là thẻ phẳng không bóng; lỗi tải danh sách thủ tục và danh sách trống dùng khối lỗi và khối trống chung.
 - Thủ tục: khối «Dữ liệu mở» và lệnh `curl` chuyển vào nhóm thu gọn ở cuối trang; các bước giải quyết là danh sách đánh số như thẻ câu trả lời; lỗi và danh sách trống dùng khối lỗi, khối trống chung.
+- Trang dữ liệu liên kết `/id/*`: có nút «Quay lại trang trước» về phiếu hoặc câu trả lời đã mở chip căn cứ; nội dung điều luật chữ thường thay cho chữ đậm; địa chỉ nguồn là liên kết mở trang mới; bỏ nhãn loại phía trên tiêu đề và gạch ngang dài trong giá trị (lệ phí, các bước, trường khai).
 
 ### Đã bỏ
 - Xuất bản thẳng ở Xưởng: `POST /api/designer/services/:code/publish`, nút "Xuất bản", bảng kết quả xuất bản và cột xem trước khung điện thoại; thủ tục chỉ lên bản đang dùng sau khi Lãnh đạo Sở duyệt.
