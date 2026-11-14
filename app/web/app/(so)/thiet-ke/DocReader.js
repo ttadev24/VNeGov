@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
+import { Check, X } from '@phosphor-icons/react'
 import { useEffect, useId, useReducer, useRef, useState } from 'react'
 import { api, apiStream } from '../../../lib/api.js'
 import {
@@ -63,8 +64,8 @@ function Drop({ file, choose, error, onRead, zone }) {
         <input ref={picker} type="file" accept=".pdf,.docx" className="sr-only" tabIndex={-1} aria-hidden="true"
           onChange={(e) => { take(e.target.files); e.target.value = '' }} />
       </div>
-      <p id="reader-drop-error" className="reader-error" role="alert">{error && <><span aria-hidden="true">✕</span> {error}</>}</p>
-      {file && <p><button type="button" className="btn btn-primary" onClick={onRead}>Đọc tờ khai</button></p>}
+      <p id="reader-drop-error" className="reader-error" role="alert">{error && <><X aria-hidden="true" /> {error}</>}</p>
+      {file && <p><button type="button" className="btn" onClick={onRead}>Đọc tờ khai</button></p>}
       <p className="reader-samples">
         <a href="/mau/to-khai-khai-sinh-mau.pdf" download>Tải tài liệu mẫu: tờ khai</a>
       </p>
@@ -394,14 +395,14 @@ export default function DocReader({ code, context, onClose, onApply }) {
             {state.status !== 'error' && !(done && !count) && (
               // Not live: the polite line outside the panes says the start, each card and the end, even while this pane is hidden.
               <p className="reader-strip" data-done={state.status === 'done' || undefined}>
-                <span aria-hidden="true" className={state.status === 'done' ? undefined : 'reader-dot'}>{state.status === 'done' ? '✓' : ''}</span>
+                {state.status === 'done' && <Check aria-hidden="true" />}
                 <span>{state.status === 'done' ? `Đã đọc xong ${count} ${UNIT}` : 'AI đang đọc…'}</span>
                 {state.status !== 'done' && count > 0 && <span className="reader-count">Đã đọc {count} {UNIT}</span>}
               </p>
             )}
             {state.status === 'error' && (
               <div className="error" role="alert">
-                <p><span aria-hidden="true">✕</span> {state.error.message}</p>
+                <p><X aria-hidden="true" /> {state.error.message}</p>
                 <p className="choices">
                   <button type="button" className="btn" onClick={read}>Thử lại</button>
                   <button type="button" className="btn btn-ghost" onClick={again}>Chọn tệp khác</button>
@@ -443,7 +444,7 @@ export default function DocReader({ code, context, onClose, onApply }) {
                 </p>
                 {applyError && (
                   <div className="error" role="alert">
-                    <p><span aria-hidden="true">✕</span> {applyError.message}</p>
+                    <p><X aria-hidden="true" /> {applyError.message}</p>
                     {applyError.list.length > 0 && <ul>{applyError.list.map((e, i) => <li key={i}>{e}</li>)}</ul>}
                   </div>
                 )}

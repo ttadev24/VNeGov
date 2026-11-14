@@ -131,7 +131,7 @@ export default function RulesTab({ code, service, readOnly, onBack }) {
   const checkNo = useRef(0)
   const problemBox = useRef(null)
 
-  const remember = (list) => setLabels((cur) => new Map([...cur, ...list.map((a) => [a.id, `${a.law} – ${a.article}. ${a.title}`])]))
+  const remember = (list) => setLabels((cur) => new Map([...cur, ...list.map((a) => [a.id, `${a.law}, ${a.article}. ${a.title}`])]))
   const locked = readOnly || draft?.status === 'cho-duyet'
   const dirty = work !== null && JSON.stringify(work) !== saved
 
@@ -271,7 +271,7 @@ export default function RulesTab({ code, service, readOnly, onBack }) {
           <p id="rt-leave">Bộ quy tắc có thay đổi chưa lưu. Bỏ thay đổi và quay lại danh sách?</p>
           <div className="rules-actions">
             <button type="button" className="btn" autoFocus onClick={() => setLeaving(false)}>Tiếp tục sửa</button>
-            <button type="button" className="btn btn-primary" onClick={onBack}>Bỏ thay đổi</button>
+            <button type="button" className="btn btn-danger" onClick={onBack}>Bỏ thay đổi</button>
           </div>
         </div>
       )}

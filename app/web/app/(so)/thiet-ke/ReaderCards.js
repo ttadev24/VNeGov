@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
+import { Check, Warning, X } from '@phosphor-icons/react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { FIELD_TYPES } from '../../../lib/helpers.js'
 import { QUOTE, cardKey, confirmBlock, fieldProblem, flagBlocks, toSave, suggestedValue } from '../../../lib/reader.js'
@@ -121,14 +122,14 @@ function keysOf({ card, item, who, ready, blocked, onConfirm, onReject, onMove, 
   }
 }
 
-// The level follows the flag's effect on the value shown (DESIGN 6): ✕ while it stops Xác nhận, ! otherwise.
+// The level follows the flag's effect on the value shown (DESIGN 6): the X icon while it stops Xác nhận, the warning icon otherwise.
 function Flags({ item, value, card, ready, dropped }) {
   if (!item.flags.length) return null
   return (
     <ul className="reader-flags">
       {item.flags.map((flag, i) => (
         <li key={`${flag.code}-${i}`} className="reader-flag" data-level={flagBlocks(flag, item, value) ? 'block' : 'warn'}>
-          <span aria-hidden="true">{flagBlocks(flag, item, value) ? '✕' : '!'}</span>
+          <span aria-hidden="true">{flagBlocks(flag, item, value) ? <X /> : <Warning />}</span>
           <span id={`${card.id}-flag-${i}`}>{flag.message}</span>
           {ready && !dropped && flag.suggest && (
             <button type="button" className="btn" tabIndex={card.tab} aria-describedby={`${card.id}-flag-${i}`} onClick={() => card.suggest(flag)}>
@@ -146,11 +147,11 @@ function Chips({ id, item, value, state }) {
   const blocking = item.flags.some((f) => flagBlocks(f, item, value))
   return (
     <p id={id} className="reader-chips">
-      {state === 'dropped' && <Chip tone="off" glyph="✕">Đã bỏ</Chip>}
-      {state === 'confirmed' && <Chip tone="ok" glyph="✓">Đã xác nhận</Chip>}
-      {(state === 'rest' || state === 'editing') && <Chip tone="warn" glyph="!">Do AI đọc</Chip>}
+      {state === 'dropped' && <Chip tone="off" glyph={<X />}>Đã bỏ</Chip>}
+      {state === 'confirmed' && <Chip tone="ok" glyph={<Check />}>Đã xác nhận</Chip>}
+      {(state === 'rest' || state === 'editing') && <Chip tone="warn" glyph={<Warning />}>Do AI đọc</Chip>}
       {level && <Chip tone={level.tone} glyph={level.icon}>{level.label}</Chip>}
-      {item.flags.length > 0 && <Chip tone={blocking ? 'bad' : 'warn'} glyph={blocking ? '✕' : '!'}>{item.flags.length} cờ cần xem</Chip>}
+      {item.flags.length > 0 && <Chip tone={blocking ? 'bad' : 'warn'} glyph={blocking ? <X /> : <Warning />}>{item.flags.length} cờ cần xem</Chip>}
     </p>
   )
 }
@@ -193,18 +194,18 @@ function Actions({ card, who, canSave, confirmBlocked, onConfirm, onSave, onReje
   if (state === 'editing') {
     return (
       <p className="reader-actions">
-        <button type="button" className="btn btn-primary" tabIndex={card.tab} disabled={!canSave} onClick={() => { onSave(); card.end() }}>Lưu{of}</button>
+        <button type="button" className="btn" tabIndex={card.tab} disabled={!canSave} onClick={() => { onSave(); card.end() }}>Lưu{of}</button>
         <button type="button" className="btn btn-ghost" tabIndex={card.tab} onClick={card.end}>Hủy{of}</button>
       </p>
     )
   }
   return (
     <>
-      {card.pending && <p id={`${card.id}-pending`} className="reader-pending"><span aria-hidden="true">!</span> {PENDING}</p>}
+      {card.pending && <p id={`${card.id}-pending`} className="reader-pending"><Warning aria-hidden="true" /> {PENDING}</p>}
       <p className="reader-actions">
         {state === 'confirmed'
           // A status, not an unavailable control: it keeps full opacity and is not a button.
-          ? <span className="reader-confirmed">Đã xác nhận <span aria-hidden="true">✓</span></span>
+          ? <span className="reader-confirmed">Đã xác nhận <Check aria-hidden="true" /></span>
           : <ConfirmButton card={card} who={who} blocked={confirmBlocked} onConfirm={onConfirm} />}
         <button ref={refs.edit} type="button" className="btn" tabIndex={card.tab} onClick={card.resume}>Sửa{of}</button>
         <button ref={refs.reject} type="button" className="btn btn-ghost" tabIndex={card.tab} onClick={() => { card.focusLater('undo'); onReject() }}>Bỏ{of}</button>
@@ -270,7 +271,7 @@ export function FieldCard({
         </label>
         {showOptions && (
           <div className="field wide">
-            <label htmlFor={`${card.id}-options`}>Các lựa chọn (mỗi dòng một lựa chọn, 2–20)</label>
+            <label htmlFor={`${card.id}-options`}>Các lựa chọn (mỗi dòng một lựa chọn, 2 đến 20)</label>
             {/* The draft follows each key, so Lưu is never disabled by text not yet applied; the box itself is tidied when
                 left, like the form's own list, so a space typed inside an option is not trimmed away. */}
             <textarea key={locked ? `rest-${(shown.options ?? []).join('\n')}` : `edit-${card.round}`} id={`${card.id}-options`} rows={3}

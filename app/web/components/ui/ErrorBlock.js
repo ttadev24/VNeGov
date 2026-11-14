@@ -20,11 +20,15 @@
 'use client'
 import { ArrowClockwise } from '@phosphor-icons/react'
 
-/** The error state of DESIGN.md section 6: what broke (the caller's words, never a raw code), that the data is still there, "Thử lại". */
-export default function ErrorBlock({ message, kept = 'Dữ liệu của bạn vẫn còn.', onRetry }) {
+/**
+ * The error state of DESIGN.md section 6: what broke (the caller's words, never a raw code), that the data is still there, "Thử lại".
+ * `children` holds detail that belongs to the same alert, such as the list of checks that failed.
+ */
+export default function ErrorBlock({ message, kept = 'Dữ liệu của bạn vẫn còn.', onRetry, children }) {
   return (
     <div className="error-block" role="alert">
       <p>{message}</p>
+      {children}
       {kept && <p>{kept}</p>}
       <button type="button" className="btn" onClick={onRetry}><ArrowClockwise aria-hidden="true" />Thử lại</button>
     </div>

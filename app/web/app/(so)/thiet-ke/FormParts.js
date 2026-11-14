@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
+import { ArrowDown, ArrowUp, DotsSixVertical } from '@phosphor-icons/react'
 import { useEffect, useRef } from 'react'
 import Sortable from 'sortablejs'
 import { FIELD_TYPES } from '../../../lib/helpers.js'
@@ -60,8 +61,8 @@ export function useSortable(onMove) {
 export function Order({ what, i, last, move, remove }) {
   return (
     <span className="order">
-      <button type="button" className="btn" disabled={i === 0} aria-label={`Đưa ${what} ${i + 1} lên`} onClick={() => move(i, i - 1)}>↑</button>
-      <button type="button" className="btn" disabled={i === last} aria-label={`Đưa ${what} ${i + 1} xuống`} onClick={() => move(i, i + 1)}>↓</button>
+      <button type="button" className="btn" disabled={i === 0} aria-label={`Đưa ${what} ${i + 1} lên`} onClick={() => move(i, i - 1)}><ArrowUp aria-hidden="true" /></button>
+      <button type="button" className="btn" disabled={i === last} aria-label={`Đưa ${what} ${i + 1} xuống`} onClick={() => move(i, i + 1)}><ArrowDown aria-hidden="true" /></button>
       <button type="button" className="btn btn-danger" aria-label={`Xóa ${what} ${i + 1}`} onClick={() => remove(i)}>Xóa</button>
     </span>
   )
@@ -84,7 +85,7 @@ export function DocumentList({ s, docTypes, move, remove, patch, add }) {
         <ol ref={list} className="reorder">
           {s.documentsRequired.map((d, i) => (
             <li key={keyOf(d)}>
-              <span className="drag" aria-hidden="true" title="Kéo để sắp xếp">⠿</span>
+              <span className="drag" aria-hidden="true" title="Kéo để sắp xếp"><DotsSixVertical /></span>
               <div className="field grow">
                 <label htmlFor={`doc-${keyOf(d)}`}>{isNote(d) ? `Lưu ý (dòng ${i + 1})` : `Giấy tờ ${i + 1}`}</label>
                 <input id={`doc-${keyOf(d)}`} value={d.name} maxLength={1000} onChange={(e) => patch(i, { name: e.target.value })} aria-describedby={isNote(d) ? `note-${keyOf(d)}` : undefined} />
@@ -128,7 +129,7 @@ export function FieldList({ s, move, remove, patch, add }) {
       <ol ref={list} className="reorder">
         {s['x:fields'].map((f, i) => (
           <li key={keyOf(f)}>
-            <span className="drag" aria-hidden="true" title="Kéo để sắp xếp">⠿</span>
+            <span className="drag" aria-hidden="true" title="Kéo để sắp xếp"><DotsSixVertical /></span>
             <div className="grid grow">
               <div className="field">
                 <label htmlFor={`fl-${keyOf(f)}`}>Nhãn trường {i + 1}</label>
@@ -147,7 +148,7 @@ export function FieldList({ s, move, remove, patch, add }) {
               <label className="check"><input type="checkbox" checked={f.required} onChange={(e) => patch(i, { required: e.target.checked })} /> Bắt buộc</label>
               {f.type === 'choice' && (
                 <div className="field wide">
-                  <label htmlFor={`fo-${keyOf(f)}`}>Các lựa chọn (mỗi dòng một lựa chọn, 2–20)</label>
+                  <label htmlFor={`fo-${keyOf(f)}`}>Các lựa chọn (mỗi dòng một lựa chọn, 2 đến 20)</label>
                   <textarea id={`fo-${keyOf(f)}`} defaultValue={(f.options ?? []).join('\n')} rows={3} onBlur={(e) => setOptions(i, e.target)} />
                 </div>
               )}
@@ -174,7 +175,7 @@ export function StepList({ s, move, remove, patch, add }) {
       <ol ref={list} className="reorder">
         {steps.map((st, i) => (
           <li key={keyOf(st)}>
-            <span className="drag" aria-hidden="true" title="Kéo để sắp xếp">⠿</span>
+            <span className="drag" aria-hidden="true" title="Kéo để sắp xếp"><DotsSixVertical /></span>
             <div className="grid grow">
               <div className="field wide">
                 <label htmlFor={`st-${keyOf(st)}`}>Tiêu đề bước {i + 1}</label>
