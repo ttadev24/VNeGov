@@ -101,7 +101,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .so-user { display: grid; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
   .so-user p { display: grid; margin: 0; font-size: 13px; }
   .so-user small { color: var(--ink-3); font-size: 12px; }
-  .so-main { min-width: 0; display: flex; flex-direction: column; }
+  .so-shell-main { min-width: 0; display: flex; flex-direction: column; }
   .so-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 32px 0; }
   .so-menu { display: none; }
   .so-content { width: 100%; max-width: 1312px; margin: 0 auto; padding: 12px 32px 64px; }

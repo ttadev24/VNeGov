@@ -18,7 +18,6 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import '../../../screens/so.css'
 import { Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Board from './Board.js'

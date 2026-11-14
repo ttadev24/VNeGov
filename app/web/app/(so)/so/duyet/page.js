@@ -18,7 +18,6 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import '../../../screens/so.css'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ArrowUUpLeft, Info, SealCheck } from '@phosphor-icons/react'

@@ -18,6 +18,8 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import Shell from '../../components/Shell.js'
+// One stylesheet for every Department page, loaded with the area, not with whichever page is opened first.
+import '../screens/so.css'
 
 export default function SoLayout({ children }) {
   return (

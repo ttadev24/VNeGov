@@ -323,3 +323,18 @@ test('base.css sets the three heading sizes of the type scale', () => {
   assert.match(shared, /line-height:\s*1\.2/)
   assert.match(shared, /text-wrap:\s*balance/)
 })
+
+// The Department's column of SoShell and its stylesheet: the shell's class is its own, and so.css loads once for the whole area,
+// so the margins do not depend on which page was opened first.
+test('the column of SoShell has a class no screen stylesheet redefines', () => {
+  assert.match(read('../components/shell/SoShell.js'), /className="so-shell-main"/)
+  assert.ok(rules(shell, '.so-shell-main').length > 0)
+  for (const f of SCREENS) for (const s of selectors(read(`../app/${f}`))) assert.doesNotMatch(s, /\.so-shell-main\b/, `${f}: ${s}`)
+})
+
+test('so.css is imported once, by the layout of the Department area', () => {
+  assert.match(read('../app/(so)/layout.js'), /import '\.\.\/screens\/so\.css'/)
+  for (const [file, src] of webScripts().filter(([f]) => f.includes('(so)/') && !f.endsWith('(so)/layout.js'))) {
+    assert.doesNotMatch(src, /screens\/so\.css/, file)
+  }
+})

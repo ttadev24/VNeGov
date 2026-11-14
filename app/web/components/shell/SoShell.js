@@ -66,7 +66,7 @@ export default function SoShell({ path, roles, counts, account, children }) {
   return (
     <div className="so-shell">
       <aside className="so-rail"><Rail path={path} roles={roles} counts={counts} account={account} /></aside>
-      <div className="so-main">
+      <div className="so-shell-main">
         <div className="so-bar">
           <Dialog.Root open={open} onOpenChange={setOpen}>
             <Dialog.Trigger asChild>
