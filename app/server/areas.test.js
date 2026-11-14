@@ -231,3 +231,27 @@ test('no ward name in the area data starts with one of those words', () => {
   }
   assert.ok(names > 1000, `${names} names read`)
 })
+
+// The real area data, as the answerer loads it (outside names included).
+const hcmCsv = readFileSync(new URL('../data/areas-hcm.csv', import.meta.url), 'utf8').trim().split('\n').slice(1).map((l) => l.split(','))
+const vnCsv = readFileSync(new URL('../data/areas-vn-names.csv', import.meta.url), 'utf8').trim().split('\n').slice(1).map((l) => l.split(','))
+const realIndex = buildAreaIndex(
+  hcmCsv.map((r) => ({ code: r[0], name: r[1], district: r[2], province: r[3], new_code: r[4], is_default: r[7] === 'true' })),
+  [...new Map(hcmCsv.map((r) => [r[4], { code: r[4], name: r[5] }])).values()],
+  vnCsv.map(([name, province]) => ({ name, province })))
+
+test('"cũ" or "mới" between the kind word and a ward name is read as if it were not there', () => {
+  const [old] = findAreas('Phường cũ Bến Nghé, làm khai sinh ở đâu?', realIndex)
+  assert.equal(old?.old?.code, '26740')
+  assert.equal(findAreas('xã cũ Tân Thông Hội', realIndex)[0]?.old?.code, '27556')
+  assert.equal(findAreas('phường cũ ben nghe', realIndex)[0]?.old?.code, '26740', 'a name typed without diacritics')
+  assert.equal(findAreas('P. cũ Bến Nghé', realIndex)[0]?.old?.code, '26740')
+  assert.deepEqual(findAreas('phường mới Sài Gòn', realIndex).map((m) => m.kind === 'new' && m.area.code), ['26740'])
+})
+
+test('"cũ" or "mới" followed by ordinary words still names no ward', () => {
+  for (const t of ['Phường cũ của tôi nay là phường nào?', 'Xã cũ chỉ đổi tên thôi à?', 'xã mới thành lập năm nào?', 'phường mới nào nhận hồ sơ?',
+    'Phường cũ nay là phường nào?']) {
+    assert.deepEqual(findAreas(t, realIndex), [], t)
+  }
+})

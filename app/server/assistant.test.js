@@ -1067,10 +1067,14 @@ test('a question only about which ward an old ward is now is answered from the a
 test('a ward with a procedure question still goes to the model, with the ward fact in front', async () => {
   const d = deps()
   d.index = realIndex
-  await ask({ question: 'Phường cũ Bến Nghé, làm khai sinh ở đâu?' }, d)
-  const r = await ask({ question: 'Phường Bến Nghé cũ quận 1, làm khai sinh ở đâu?' }, d)
+  for (const question of ['Phường cũ Bến Nghé, làm khai sinh ở đâu?', 'Phường Bến Nghé cũ quận 1, làm khai sinh ở đâu?']) {
+    const r = await ask({ question }, d)
+    assert.match(r.text, /^Phường Bến Nghé \(Quận 1\) nay thuộc Phường Sài Gòn\. /, question)
+  }
   assert.equal(d.calls.chat.length, 2)
-  assert.match(r.text, /^Phường Bến Nghé \(Quận 1\) nay thuộc Phường Sài Gòn\. /)
+  const t = talkDeps()
+  t.index = realIndex
+  assert.equal((await ask({ question: 'Phường cũ của tôi nay là phường nào?' }, t)).kind, 'ask-ward', '"của" is not a name')
   const choose = await ask({ question: 'Phường Hiệp Thành cũ nay là phường nào?' }, talkDeps())
   assert.equal(choose.kind, 'choose-ward', 'a divided ward still offers its new wards')
 })

@@ -41,8 +41,31 @@ function split(name) {
 // diacritics go "cũ chỉ" is "Củ Chi" and "mình thành" is "Minh Thạnh". The kind word before them names no place, so it
 // goes: dropping the words instead would leave "xã thành…" to match "Xã Thanh". Text without diacritics is matched as typed.
 export const PLACE_WORDS = 'cũ|mới|mình|tôi|của|này|nào|đó|ấy|kia|bạn|em'
-const AFTER_KIND = new RegExp(`(?<![\\p{L}\\p{N}])(?:phường|xã|thị trấn|đặc khu|p\\.|x\\.|tt\\.)((?:\\s+(?:${PLACE_WORDS}))+)(?![\\p{L}\\p{N}])`, 'giu')
-const withoutPlaceWords = (text) => text.normalize('NFC').replace(AFTER_KIND, '$1')
+const AFTER_KIND = new RegExp(`(?<![\\p{L}\\p{N}])(phường|xã|thị trấn|đặc khu|p\\.|x\\.|tt\\.)((?:\\s+(?:${PLACE_WORDS}))+)(?![\\p{L}\\p{N}])`, 'giu')
+const OLD_OR_NEW = new Set(['cũ', 'mới'])
+
+// A word typed without diacritics fits any spelling; one typed with them must be the name's own ("thành" is not "Thanh").
+const fits = (typed, own) => typed !== undefined && (normalise(typed) === typed.toLowerCase() || typed.toLowerCase() === own.toLowerCase())
+
+// A ward name of this kind starts the text, written as the area data writes it or without diacritics.
+function nameStarts(kind, text, index) {
+  const typed = text.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  const rest = typed.map(normalise).join(' ')
+  for (const idx of [index.byKind.get(kind), index.outside?.get(kind)]) {
+    const key = longestKey(idx, rest)
+    if (!key) continue
+    const entry = idx.entries.get(key)
+    const names = entry.name ? [entry.name] : [...entry.news.map((a) => a.name), ...[...entry.olds.values()].map((g) => g.old.name)]
+    const n = key.split(' ').length
+    if (names.some((name) => name.normalize('NFC').split(/\s+/).slice(-n).every((own, i) => fits(typed[i], own)))) return true
+  }
+  return false
+}
+
+// "Phường cũ Bến Nghé" and "phường mới Sài Gòn" name the ward that follows: the one word goes and the kind stays. Any other
+// run of those words leaves only the words.
+const withoutPlaceWords = (text, index) => text.normalize('NFC').replace(AFTER_KIND, (all, kind, run, offset, whole) =>
+  (OLD_OR_NEW.has(run.trim().toLowerCase()) && nameStarts(normalise(kind), whole.slice(offset + all.length), index) ? kind : run))
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const hasWord = (text, phrase) => new RegExp(`(^| )${escapeRegex(phrase)}( |$)`).test(text)
@@ -160,7 +183,7 @@ function outsideMatch(entry, after, index) {
  * or followed by a province outside HCMC. A district may stand before or after its ward.
  */
 export function findAreas(text, index) {
-  const norm = normalise(withoutPlaceWords(text))
+  const norm = normalise(withoutPlaceWords(text, index))
   const found = []
   const add = (match) => { if (!found.some((f) => JSON.stringify(f) === JSON.stringify(match))) found.push(match) }
   const re = new RegExp(`\\b(${KINDS}) `, 'g')
