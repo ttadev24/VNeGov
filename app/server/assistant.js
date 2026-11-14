@@ -69,11 +69,14 @@ export function grounded(text, citedChunks) {
 }
 
 const NOTE_MAX = 600
-// A law named by its kind and a number or a name ("Điều 18", "khoản 2", "Luật Hộ tịch"), a kind of instrument written as
-// one ("theo Quyết định của UBND") or a law number ("123/2015/NĐ-CP"); "điều kiện", "quy định của pháp luật" are none.
+// Read on the lowercased note, since models write law names in any case: an article or clause by number ("Điều 18"), any
+// luật but "pháp luật", any nghị định, nghị quyết or thông tư, a quyết định cited as one ("quyết định số 12", "theo
+// quyết định") and a law number ("123/2015/NĐ-CP"). "điều kiện", "tài khoản VNeID", "tự quyết định" are none.
 const LEGAL_REFERENCE = [
-  /(?<![\p{L}\p{N}])(?:[Đđ]iều|[Kk]hoản|[Ll]uật|[Nn]ghị định|[Nn]ghị quyết|[Tt]hông tư|[Qq]uyết định)\s+(?:\p{N}|\p{Lu})/u,
-  /(?<![\p{L}\p{N}])(?:Luật|Nghị định|Nghị quyết|Thông tư|Quyết định)(?![\p{L}\p{N}])/u,
+  /(?<![\p{L}\p{N}])(?:điều|khoản)\s+\d/u,
+  /(?<![\p{L}\p{N}])(?<!pháp )luật(?![\p{L}\p{N}])/u,
+  /(?<![\p{L}\p{N}])(?:nghị định|nghị quyết|thông tư)(?![\p{L}\p{N}])/u,
+  /(?<![\p{L}\p{N}])(?:quyết định\s+(?:số|\d)|(?:theo|căn cứ)\s+quyết định)/u,
   /\d+\/\d{4}\//,
 ]
 const MONEY_OR_TIME = new Set(['đồng', 'triệu', 'nghìn', 'tỷ', 'giờ', 'ngày', 'tháng', 'năm'])
@@ -90,7 +93,7 @@ export function checkNote(text) {
   const note = text.normalize('NFC').trim()
   if (!note || note.length > NOTE_MAX) return null
   const lower = note.toLowerCase()
-  if (LEGAL_REFERENCE.some((re) => re.test(note)) || PROCEDURE_CODE.test(note) || OTHER_DURATION.test(lower)) return null
+  if (LEGAL_REFERENCE.some((re) => re.test(lower)) || PROCEDURE_CODE.test(note) || OTHER_DURATION.test(lower)) return null
   if (SPELLED_AMOUNT.test(lower) || numbers(note).some((n) => MONEY_OR_TIME.has(n.split(' ')[1]))) return null
   return note
 }
@@ -306,7 +309,13 @@ const ruleClarify = (q, serviceCode) => ({
 // The model's own question back to the citizen; anything but 2 to 4 short options is not a usable question, and the
 // procedures it made up are dropped from them before they are counted again.
 function aiClarify(message, catalog) {
-  const { question, options } = toolArgs(message, 'hoi_lai')
+  let call
+  try {
+    call = toolArgs(message, 'hoi_lai')
+  } catch {
+    return null // more than one call or arguments that are not an object: no usable question
+  }
+  const { question, options } = call
   const labels = Array.isArray(options) ? options.map((o) => (typeof o === 'string' ? o.trim() : '')) : []
   if (typeof question !== 'string' || !question.trim() || question.length > CLARIFY_QUESTION_MAX) return null
   if (labels.length < 2 || labels.length > 4 || labels.some((l) => !l || l.length > CLARIFY_OPTION_MAX)) return null

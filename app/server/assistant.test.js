@@ -820,6 +820,10 @@ test('a general note passes only without legal references, amounts, durations or
   for (const text of ['Giải quyết trong 5 ngày làm việc.', 'Chờ 3 ngày.', 'Khoảng 2 tháng.', 'Trong 24 giờ.', 'Hạn 1 năm.',
     'Thường giải quyết trong ngày làm việc tiếp theo.', 'Trong năm ngày.']) assert.equal(checkNote(text), null, text)
   assert.equal(checkNote('Đây là thủ tục 1.000894.'), null)
+  for (const text of ['Theo luật hộ tịch, bạn nộp ở phường.', 'Theo nghị định về hộ tịch thì nộp ở phường.', 'Làm theo thông tư hướng dẫn.',
+    'THEO ĐIỀU 18 LUẬT HỘ TỊCH.', 'Xem quyết định số 12 của UBND.', 'Căn cứ quyết định của UBND thành phố.']) assert.equal(checkNote(text), null, text)
+  for (const text of ['Đăng nhập bằng tài khoản VNeID.', 'Làm theo pháp luật Việt Nam, hỏi cán bộ phường.', 'Nộp ở đâu là bạn tự quyết định.'])
+    assert.equal(checkNote(text), text, text)
   assert.equal(checkNote('x'.repeat(601)), null)
   assert.equal(checkNote('x'.repeat(600)), 'x'.repeat(600))
   for (const text of ['', '   ', 42, null, undefined]) assert.equal(checkNote(text), null, String(text))
@@ -873,6 +877,14 @@ test('options the model made up are dropped, and with fewer than two left the ci
   const kept = await ask({ question: 'khai sinh' }, turns([failed('m'), { ...mixed, model: 'm' }]))
   assert.deepEqual(kept, { kind: 'clarify', source: 'ai', text: 'Bạn muốn khai sinh cho ai?', model: 'm',
     options: [{ value: 'Con mới sinh', label: 'Con mới sinh' }, { value: 'Người lớn', label: 'Người lớn' }] })
+})
+
+test('a malformed question back still says which model replied', async () => {
+  const two = { tool_calls: [hoiLai({ question: 'Hỏi?', options: ['Con mới sinh', 'Người lớn'] }).tool_calls[0], thamKhao(NOTE).tool_calls[0]], model: 'm' }
+  const notJson = { tool_calls: [{ function: { name: 'hoi_lai', arguments: '{không phải JSON' } }], model: 'm' }
+  for (const reply of [two, notJson]) {
+    assert.deepEqual(await ask({ question: 'Xây nhà cần giấy phép gì?' }, turns([failed('m'), reply])), noBasisFor('Xây nhà cần giấy phép gì?', 'm'))
+  }
 })
 
 test('every result says which model answered, and null when no model ran', async () => {
