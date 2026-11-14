@@ -121,17 +121,23 @@ test('choiceView asks for the old ward with a text box and no buttons, and every
 
 const ASKED = { question: 'Phường cũ của tôi nay là phường nào?', history: [], clarifyRounds: 0 }
 
-test('followUp sends a typed reply to a ward question with the question and replyTo ward, at no round', () => {
-  const next = followUp(ASKED, { text: 'Phường 7' }, { kind: 'ask-ward' })
+test('followUp sends a typed reply to a ward question with the question, replyTo ward and the bare reply, at no round', () => {
+  const next = followUp(ASKED, { text: '  Phường 7 ' }, { kind: 'ask-ward' })
   assert.equal(next.question, 'Phường cũ của tôi nay là phường nào? Phường 7')
   assert.equal(next.replyTo, 'ward')
+  assert.equal(next.wardReply, 'Phường 7')
   assert.equal(next.clarifyRounds, 0)
-  for (const kind of ['choose-ward', 'ask-district']) assert.equal(followUp(ASKED, { text: 'Quận 3' }, { kind }).replyTo, 'ward', kind)
+  for (const kind of ['choose-ward', 'ask-district']) {
+    const reply = followUp(ASKED, { text: 'Quận 3' }, { kind })
+    assert.equal(reply.replyTo, 'ward', kind)
+    assert.equal(reply.wardReply, 'Quận 3', kind)
+  }
 })
 
 test('followUp marks every pick in reply to a ward question, and never copies replyTo from the message', () => {
   assert.equal(followUp(ASKED, { wardCode: '26740' }, { kind: 'choose-ward' }).replyTo, 'ward')
   assert.equal(followUp(ASKED, { district: 'Quận 3' }, { kind: 'ask-district' }).replyTo, 'ward')
+  assert.equal('wardReply' in followUp(ASKED, { wardCode: '26740' }, { kind: 'choose-ward' }), false, 'a button carries no typed reply')
   const after = { ...ASKED, replyTo: 'ward' }
   assert.equal('replyTo' in followUp(after, { answer: 'Khai sinh' }, { kind: 'clarify', source: 'ai' }), false)
 })
@@ -142,8 +148,15 @@ test('followUp adds a typed reply to any other question back as an answer, with 
     const next = followUp(m, { text: '  Khai sinh cho con  ' }, result)
     assert.equal(next.question, 'Tôi cần giấy Khai sinh cho con', result.kind)
     assert.equal('replyTo' in next, false, result.kind)
+    assert.equal('wardReply' in next, false, result.kind)
     assert.equal(next.clarifyRounds, 1, result.kind)
   }
+})
+
+test('followUp keeps the procedure of a rule question for a typed reply, as for a picked fact', () => {
+  const m = { question: 'Xin giấy xác nhận độc thân', history: [], clarifyRounds: 0 }
+  assert.equal(followUp(m, { text: 'Tôi đã ly hôn' }, { kind: 'clarify', source: 'rule', serviceCode: '1.004873' }).serviceCode, '1.004873')
+  assert.equal(followUp({ ...m, serviceCode: '1.000001' }, { text: 'Tôi đã ly hôn' }, { kind: 'clarify', source: 'ai' }).serviceCode, '1.000001')
 })
 
 test('followUp sends a greeting, or "không nhớ" to a ward question, on its own so the server answers the turn itself', () => {
@@ -157,23 +170,26 @@ test('followUp sends a greeting, or "không nhớ" to a ward question, on its ow
   assert.equal(followUp({ question: 'Tôi cần giấy', history: [], clarifyRounds: 0 }, { text: 'Không biết' }, { kind: 'clarify', source: 'ai' }).question, 'Tôi cần giấy Không biết')
 })
 
-test('followUp writes the kind word before a ward named without it, so the server can find the ward', () => {
-  const asked = (text, kind = 'ask-ward') => followUp(ASKED, { text }, { kind }).question.slice(ASKED.question.length + 1)
-  assert.equal(asked('Bến Nghé'), 'Phường Bến Nghé')
-  assert.equal(asked('7'), 'Phường 7')
-  assert.equal(asked('Sài Gòn', 'choose-ward'), 'Phường Sài Gòn')
-  for (const text of ['Phường Bến Nghé', 'phuong ben nghe', 'P.7', 'p7', 'Xã Tân Thông Hội', 'Thị trấn Củ Chi', 'Quận 1', 'huyện Củ Chi']) assert.equal(asked(text), text)
-  // The district question waits for a district: a bare number is one ("3" for Quận 3); a bare name is found as written.
-  assert.equal(asked('3', 'ask-district'), 'Quận 3')
-  assert.equal(asked('Bình Thạnh', 'ask-district'), 'Bình Thạnh')
-  assert.equal(asked('Quận 3', 'ask-district'), 'Quận 3')
+test('followUp adds a typed ward as written, so a xã or thị trấn named without its kind word is not made a phường', () => {
+  const asked = (text, kind = 'ask-ward') => followUp(ASKED, { text }, { kind })
+  for (const text of ['Bến Nghé', '7', 'Tân Thông Hội', 'Củ Chi', 'Phường Bến Nghé', 'P.7', 'Xã Tân Thông Hội']) {
+    const next = asked(text)
+    assert.equal(next.question, `${ASKED.question} ${text}`, text)
+    assert.equal(next.wardReply, text, text)
+  }
+  assert.equal(asked('Sài Gòn', 'choose-ward').question, `${ASKED.question} Sài Gòn`)
+  // The district question waits for a district: a bare number is one ("5" for Quận 5); the server still gets the reply as typed.
+  assert.equal(asked('5', 'ask-district').question, `${ASKED.question} Quận 5`)
+  assert.equal(asked('5', 'ask-district').wardReply, '5')
+  assert.equal(asked('Bình Thạnh', 'ask-district').question, `${ASKED.question} Bình Thạnh`)
+  assert.equal(asked('Quận 3', 'ask-district').question, `${ASKED.question} Quận 3`)
 })
 
 test('followUp keeps a typed reply within the length the server accepts', () => {
   const m = { question: 'a'.repeat(MAX_QUESTION), history: [], clarifyRounds: 0 }
   const next = followUp(m, { text: 'Bến Nghé' }, { kind: 'ask-ward' }).question
   assert.equal(next.length, MAX_QUESTION)
-  assert.ok(next.endsWith('Phường Bến Nghé'))
+  assert.ok(next.endsWith(' Bến Nghé'))
 })
 
 test('replyView reads a greeting, a ward help and a no-basis reply, with their suggestions, links and note', () => {

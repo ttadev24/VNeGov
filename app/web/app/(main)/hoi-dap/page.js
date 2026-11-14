@@ -165,7 +165,8 @@ export default function AskPage() {
     return send(followUp(m, pick, m.result), m.askedByVoice)
   }
   const choose = (m, option) => respond(m, option.label, option.pick)
-  const typed = (m, text) => respond(m, text, { text })
+  // The typed box goes away with the question it answered, so the focus moves to the question box rather than to the page.
+  const typed = (m, text) => { inputRef.current?.focus(); return respond(m, text, { text }) }
   const isLatest = (m) => m.id === messages.at(-1)?.id && !busy
 
   // The text of a reply, with the controls to hear it when the server can read it aloud (large-text flow).
@@ -186,7 +187,7 @@ export default function AskPage() {
   const handlers = (m) => ({ onRead: () => startReading(m), onPause: () => getPlayer().pause(), onResume: () => getPlayer().resume(), onStop: () => getPlayer().stop() })
 
   function reply(m) {
-    if (m.error) return <ErrorCard message={m.error} question={m.question} canRetry={isLatest(m)} onRetry={() => send({ question: m.question, history: m.history, wardCode: m.wardCode, serviceCode: m.serviceCode, facts: m.facts, clarifyRounds: m.clarifyRounds, replyTo: m.replyTo }, m.askedByVoice)} />
+    if (m.error) return <ErrorCard message={m.error} question={m.question} canRetry={isLatest(m)} onRetry={() => send({ question: m.question, history: m.history, wardCode: m.wardCode, serviceCode: m.serviceCode, facts: m.facts, clarifyRounds: m.clarifyRounds, replyTo: m.replyTo, wardReply: m.wardReply }, m.askedByVoice)} />
     const r = m.result
     const choices = choiceView(r)
     if (choices) {

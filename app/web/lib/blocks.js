@@ -20,7 +20,7 @@
 import { MAX_QUESTION } from './askParam.js'
 import { deadlineText } from './checklistView.js'
 import { durationText } from './helpers.js'
-import { isDontKnow, isGreeting, namesWardKind } from './conversation.js'
+import { isDontKnow, isGreeting } from './conversation.js'
 
 const PORTAL_HOST = /(^|\.)dichvucong\.gov\.vn$/
 const SERVICE_CODE = /^\d\.\d{6}$/
@@ -185,21 +185,18 @@ export function choiceView(r) {
 
 const WARD_QUESTIONS = new Set(['ask-district', 'choose-ward', 'ask-ward'])
 
-// A typed reply to a ward question, as the server's findAreas reads it: a ward named without its kind word gets "Phường"; the
-// district question waits for a district, so a bare number there is a district ("3" for Quận 3) and a bare name is found as it is.
-function placeReply(text, kind) {
-  if (namesWardKind(text)) return text
-  if (kind === 'ask-district') return /^\d+$/.test(text) ? `Quận ${text}` : text
-  return `Phường ${text}`
-}
+// The district question waits for a district, so a bare number there is one ("5" for Quận 5). A ward is added as typed: it may
+// be a xã or a thị trấn, and the server tries the kind words itself on `wardReply`.
+const districtReply = (text, kind) => (kind === 'ask-district' && /^\d+$/.test(text) ? `Quận ${text}` : text)
 
 /**
  * The next /public/ask body after the person picked an option of message `m` (m keeps what its own request carried), or typed a
  * reply (`pick.text`). A rule's fact joins `facts` and the procedure is kept; the model's own question, and a typed reply, are
  * answered by adding the words to the question. Every pick that asks back again counts one round, so the assistant stops asking
  * after the server's limit; a ward or district does not.
- * A reply to a ward question says so (`replyTo: 'ward'`), so the server reads "không nhớ" as the answer it is. A greeting, and
- * "không nhớ" to a ward question, go on their own: the server answers them itself, and the old question would hide them.
+ * A reply to a ward question says so (`replyTo: 'ward'`), so the server reads "không nhớ" as the answer it is; a typed one also
+ * goes alone as `wardReply`, for the server to read as a place name. A greeting, and "không nhớ" to a ward question, go on their
+ * own: the server answers them itself, and the old question would hide them.
  */
 export function followUp(m, pick, result) {
   // The server takes at most MAX_QUESTION characters; when the added words do not fit, the start of the question gives way.
@@ -213,8 +210,8 @@ export function followUp(m, pick, result) {
   if (typeof pick.text === 'string') {
     const text = pick.text.trim()
     if (isGreeting(text) || (ward && isDontKnow(text))) return { ...base, question: text }
-    if (ward) return { ...base, question: joined(placeReply(text, result.kind)) }
-    return { ...base, question: joined(text), clarifyRounds: round }
+    if (ward) return { ...base, question: joined(districtReply(text, result.kind)), wardReply: text }
+    return { ...base, question: joined(text), serviceCode: result?.serviceCode ?? m.serviceCode, clarifyRounds: round }
   }
   return { ...base, question: joined(pick.answer), clarifyRounds: round }
 }
