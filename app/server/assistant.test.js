@@ -1129,3 +1129,8 @@ test('a reply whose name only looks like a kind word without diacritics ("Xà Ba
   assert.deepEqual(r.ward, { code: '26596', name: 'Xã Châu Đức' })
   assert.equal(r.model, null)
 })
+
+test('a general note that gives hours written with h is dropped, while words with an h are kept', () => {
+  for (const text of ['Thường có kết quả trong 24h.', 'Nộp trước 17h để nhận trong ngày.', 'Chờ khoảng 48 h.']) assert.equal(checkNote(text), null, text)
+  for (const text of ['Hỏi cán bộ phường để được hướng dẫn.', 'Mang theo CCCD và hộ khẩu.']) assert.equal(checkNote(text), text, text)
+})

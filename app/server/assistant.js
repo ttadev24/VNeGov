@@ -89,6 +89,8 @@ const DURATION_UNITS = 'giờ|tiếng|ngày|hôm|tuần|tháng|năm|phút'
 // Note only, on the lowercased note: a note has no basis, so it states no figure a cited answer could have grounded.
 const NOTE_FIGURES = [
   /\d\s*(?:tuần|phút|hôm|tiếng)(?![\p{L}\p{N}])|ngày làm việc/u,
+  // Hours written with h: "24h", "trước 17h", "48 h".
+  /\d\s*h(?![\p{L}\p{N}])/u,
   // "một tuần", "nửa tháng", "mười lăm phút", "vài ngày"
   new RegExp(`(?<![\\p{L}])(?:(?:${SPELLED}|nửa|vài|mấy|dăm)\\s+)+(?:${DURATION_UNITS})(?![\\p{L}])`, 'u'),
   // A fee stated by any number, with a unit or not ("Lệ phí 100.000.", "lệ phí là hai trăm"), in the same sentence.
