@@ -377,3 +377,13 @@ test('every animation and transition of components.css and ask.css waits for pre
 test('no page names the checklist action by an old name', () => {
   for (const [file, src] of webScripts()) assert.doesNotMatch(src, /Tính hồ sơ|Xem giấy cần mang/, file)
 })
+
+// DESIGN.md sections 4 and 7: signed in and in Chữ lớn the public bar still fits one row, and the sticky bar never covers a target.
+test('in Chữ lớn the public bar drops sign-out and keeps the menu words on one line', () => {
+  assert.match(rules(shell, '.large-text .head-logout').join(' '), /display:\s*none/)
+  assert.match(rules(shell, '.large-text .head-link').join(' '), /white-space:\s*nowrap/)
+})
+
+test('in Chữ lớn scroll-padding-top is the 65px bar plus 8px', () => {
+  assert.match(rules(shell, 'html:has(.large-text)').join(' '), /scroll-padding-top:\s*73px/)
+})

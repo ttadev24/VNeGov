@@ -202,3 +202,42 @@ test.describe('at 1280x800 the drafting screen keeps its submit button in view',
     await expect(submit).toBeInViewport({ ratio: 1 })
   })
 })
+
+// Signed in and in Chữ lớn the bar holds "Vào khu Sở" as well; it stays one row with no sideways scroll at every width.
+test.describe('signed in, in Chữ lớn', () => {
+  test.use({ storageState: authFile('cv') })
+  for (const width of [320, 360, 640, 1024, 1280]) {
+    test(`the top bar is one row at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 })
+      await page.addInitScript((key) => localStorage.setItem(key, '1'), LARGE_KEY)
+      await page.goto('/thu-tuc')
+      await expect(page.locator('.top-bar').getByRole('link', { name: 'Vào khu Sở' })).toBeVisible()
+      const m = await page.evaluate(() => ({
+        top: document.querySelector('.top-bar').getBoundingClientRect().height,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth,
+      }))
+      // 64px controls and the bar's 1px line (DESIGN.md section 7).
+      expect(m.top, `top bar is ${m.top}px high`).toBeLessThanOrEqual(65.5)
+      expect(m.scrollWidth, 'no horizontal scroll').toBeLessThanOrEqual(m.innerWidth)
+    })
+  }
+})
+
+// "Về hôm nay" removes the strip with the button in it: the focus goes to the page, and a second return in the same visit is
+// announced again, because the notice is cleared when a new day is chosen.
+test('"Về hôm nay" moves the focus to the page and is announced every time', async ({ page }) => {
+  await page.goto('/hoi-dap')
+  const notice = page.getByRole('status').filter({ hasText: 'Đã về xem theo ngày hôm nay.' })
+  for (let round = 0; round < 2; round++) {
+    await page.getByRole('button', { name: 'Xem như ngày' }).click()
+    await page.getByLabel('Ngày xem').fill(DAY)
+    await page.getByLabel('Ngày xem').press('Enter')
+    await expect(page.locator('.asof-banner')).toContainText(SHOWN)
+    await expect(notice).toHaveCount(0)
+    await page.locator('.asof-banner').getByRole('button', { name: 'Về hôm nay' }).click()
+    await expect(page.locator('.asof-banner')).toHaveCount(0)
+    await expect(notice).toHaveCount(1)
+    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('MAIN')
+  }
+})
