@@ -85,7 +85,7 @@ export default function GraphPage() {
         <label htmlFor="ward-name">Tên phường/xã</label>
         <div className="ask-line">
           <input id="ward-name" value={query} maxLength={100} required autoComplete="off" onChange={(e) => setQuery(e.target.value)} />
-          <button type="submit" className="primary" disabled={busy || !query.trim()}>Xem</button>
+          <button type="submit" className="btn btn-primary" disabled={busy || !query.trim()}>Xem</button>
         </div>
       </form>
       <p><a href="/id/graph.jsonld" download="graph.jsonld">Tải JSON-LD</a> (toàn bộ đồ thị, dùng lại được theo schema.org)</p>

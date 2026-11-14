@@ -65,7 +65,7 @@ export default function DieuHanhPage() {
   if (error) {
     return (
       <div className="so-dash"><h1>Bảng điều hành</h1>
-        <div className="error"><p>Không tải được số liệu: {error}</p><p><button type="button" className="secondary" onClick={() => load(days)}>Thử lại</button></p></div>
+        <div className="error"><p>Không tải được số liệu: {error}</p><p><button type="button" className="btn" onClick={() => load(days)}>Thử lại</button></p></div>
       </div>
     )
   }
@@ -123,7 +123,7 @@ export default function DieuHanhPage() {
           <h2 id="h-led">Sổ duyệt</h2>
           {/* The server lets only the leader verify the ledger (routes/dashboard.js), so nobody else gets a button that always fails. */}
           {staffMe().isLd
-            ? <button type="button" className="secondary" onClick={verify} disabled={ledger.state === 'busy'}><ShieldCheck aria-hidden="true" /> {ledger.state === 'busy' ? 'Đang đối soát…' : 'Đối soát'}</button>
+            ? <button type="button" className="btn" onClick={verify} disabled={ledger.state === 'busy'}><ShieldCheck aria-hidden="true" /> {ledger.state === 'busy' ? 'Đang đối soát…' : 'Đối soát'}</button>
             : <p className="doc-meta">Lãnh đạo Sở đối soát sổ.</p>}
           <div role="status" aria-live="polite">
             {ledger.state === 'done' && (ledger.result.ok

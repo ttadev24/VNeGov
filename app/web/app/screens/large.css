@@ -23,7 +23,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 @layer screens {
   /* Chữ lớn (DESIGN.md sections 2 and 7): body text 20px, titles 34px, every control 64px high, one task on each screen (screen 6).
      The one-screen frame, the steps and the path of a question are in citizen.css; this file holds what the new flows add. */
-  .large-text .btn { height: auto; min-height: 64px; padding-block: 8px; padding-inline: 20px; white-space: normal; text-align: left; line-height: 1.3; border-radius: var(--r); font-size: 20px; }
+  .large-text .btn { height: auto; min-height: 64px; padding-block: 8px; padding-inline: 20px; white-space: normal; text-align: left; line-height: 1.3; border-radius: var(--r-sm); font-size: 20px; }
   .large-text .btn svg { width: 24px; height: 24px; }
   /* The top bar keeps one row down to 320px (DESIGN.md section 4): under 640px its two buttons take 17px text and 12px sides. */
   @media (max-width: 639px) {

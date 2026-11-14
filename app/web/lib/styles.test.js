@@ -175,3 +175,64 @@ test('every font size of shell.css is on the type scale', () => {
   assert.ok(sizes.length > 10, 'no font sizes found')
   assert.deepEqual(sizes.filter((n) => !SCALE.includes(n)), [])
 })
+
+// DESIGN.md section 5, Button: one button system, drawn by components.css only.
+const TOP_SHEETS = readdirSync(new URL('../app/', import.meta.url)).filter((f) => f.endsWith('.css'))
+const ALL_SHEETS = [...TOP_SHEETS, ...SCREENS]
+const selectors = (css) => [...strip(css).matchAll(/([^{}]+)\{/g)].map((m) => m[1].trim()).filter((s) => !s.startsWith('@'))
+const webScripts = () => ['../app/', '../components/'].flatMap((dir) => readdirSync(new URL(dir, import.meta.url), { recursive: true })
+  .filter((f) => f.endsWith('.js') && !f.endsWith('.test.js')).map((f) => [dir + f, read(dir + f)]))
+// The class words a component writes: every string literal inside a className attribute, split on spaces.
+const classWords = (src) => {
+  const words = []
+  for (const m of src.matchAll(/className=/g)) {
+    let i = m.index + 'className='.length
+    let expr
+    if (src[i] === '"' || src[i] === "'") expr = src.slice(i, src.indexOf(src[i], i + 1) + 1)
+    else if (src[i] === '{') {
+      let depth = 0
+      const start = i
+      for (; i < src.length; i++) {
+        if (src[i] === '{') depth++
+        else if (src[i] === '}' && --depth === 0) break
+      }
+      expr = src.slice(start, i + 1)
+    } else continue
+    for (const s of expr.matchAll(/'([^']*)'|"([^"]*)"|`([^`]*)`/g)) {
+      words.push(...(s[1] ?? s[2] ?? s[3]).replace(/\$\{[^}]*\}/g, ' ').split(/\s+/).filter(Boolean))
+    }
+  }
+  return words
+}
+const OLD_BUTTONS = ['primary', 'secondary', 'link', 'ghost']
+
+test('.btn is 44px high with the small radius and 15px/600 text', () => {
+  const body = rules(components, '.btn').join(' ')
+  assert.match(body, /min-height:\s*44px/)
+  assert.match(body, /border-radius:\s*var\(--r-sm\)/)
+  assert.match(body, /font:\s*600 15px/)
+})
+
+test('the danger button is an accent outline and there is no success button', () => {
+  const body = rules(components, '.btn-danger').join(' ')
+  assert.match(body, /border-color:\s*var\(--accent\)/)
+  assert.doesNotMatch(body, /background:\s*var\(--accent\)/)
+  for (const f of ALL_SHEETS) assert.doesNotMatch(strip(read(`../app/${f}`)), /\.btn-success/, f)
+})
+
+test('no stylesheet draws a button with the old classes', () => {
+  const old = new RegExp(`\\.(${OLD_BUTTONS.join('|')})(?![\\w-])`)
+  for (const f of ALL_SHEETS) for (const s of selectors(read(`../app/${f}`))) assert.doesNotMatch(s, old, `${f}: ${s}`)
+})
+
+test('no component writes the old button classes', () => {
+  for (const [file, src] of webScripts()) {
+    assert.deepEqual(classWords(src).filter((w) => OLD_BUTTONS.includes(w)), [], file)
+  }
+})
+
+test('a button in Chữ lớn is 64px high and keeps the small radius', () => {
+  const body = rules(read('../app/screens/large.css'), '.large-text .btn').join(' ')
+  assert.match(body, /min-height:\s*64px/)
+  assert.match(body, /border-radius:\s*var\(--r-sm\)/)
+})

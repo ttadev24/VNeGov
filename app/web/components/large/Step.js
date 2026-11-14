@@ -36,8 +36,8 @@ export default function Step({ title, position, total, onBack, backLabel = 'Quay
       <div className="step-body">{children}</div>
       {(onBack || onNext) && (
         <div className="step-actions">
-          {onBack ? <button type="button" className="secondary" onClick={onBack}>{backLabel}</button> : <span />}
-          {onNext && <button type="button" className="primary" disabled={nextDisabled} onClick={onNext}>{nextLabel}</button>}
+          {onBack ? <button type="button" className="btn" onClick={onBack}>{backLabel}</button> : <span />}
+          {onNext && <button type="button" className="btn btn-primary" disabled={nextDisabled} onClick={onNext}>{nextLabel}</button>}
         </div>
       )}
     </section>

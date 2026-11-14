@@ -171,7 +171,7 @@ export default function TrackPage() {
         </ul>
       )}
       {answer.serviceCode && (
-        <p><Link className="primary" href={`/phieu?thu-tuc=${encodeURIComponent(answer.serviceCode)}`}><ListChecks aria-hidden="true" /> Tính hồ sơ</Link></p>
+        <p><Link className="btn btn-primary" href={`/phieu?thu-tuc=${encodeURIComponent(answer.serviceCode)}`}><ListChecks aria-hidden="true" /> Tính hồ sơ</Link></p>
       )}
       <p className="status">Câu trả lời này đã vào kho tri thức, người sau hỏi sẽ nhận ngay.</p>
     </div>
@@ -198,7 +198,7 @@ export default function TrackPage() {
           <label htmlFor="code">Mã theo dõi</label>
           <div className="ask-line">
             <input id="code" value={code} maxLength={20} autoComplete="off" autoCapitalize="characters" placeholder="Ví dụ: HD-4F9K-2M7Q" required onChange={(e) => setCode(e.target.value)} />
-            <button type="submit" className="primary" disabled={loading || !code.trim()}><MagnifyingGlass aria-hidden="true" /> Xem tiến độ</button>
+            <button type="submit" className="btn btn-primary" disabled={loading || !code.trim()}><MagnifyingGlass aria-hidden="true" /> Xem tiến độ</button>
           </div>
         </form>
       )}
@@ -223,7 +223,7 @@ export default function TrackPage() {
               <div className="ask-line">
                 <input id="reply" value={text} maxLength={MAX_REPLY} autoComplete="off" placeholder="Trả lời chuyên viên…" required onChange={(e) => setText(e.target.value)} />
                 <MicButton disabled={sending} onStatus={setMicNote} onText={(heard) => setText(heard.slice(0, MAX_REPLY))} />
-                <button type="submit" className="primary" disabled={sending || !text.trim()}><ArrowUp aria-hidden="true" /> Gửi</button>
+                <button type="submit" className="btn btn-primary" disabled={sending || !text.trim()}><ArrowUp aria-hidden="true" /> Gửi</button>
               </div>
               {micNote && <p className="mic-note" role="status">{micNote}</p>}
             </form>

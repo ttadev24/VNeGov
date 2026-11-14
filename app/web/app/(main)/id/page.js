@@ -49,7 +49,7 @@ function Corresponding({ lead, view, links, retry }) {
     return (
       <div className="error" role="alert">
         <p>Không tải được bảng đối chiếu nên chưa hiện được điều tương ứng.</p>
-        <button type="button" className="secondary" onClick={retry}>Thử lại</button>
+        <button type="button" className="btn" onClick={retry}>Thử lại</button>
       </div>
     )
   }

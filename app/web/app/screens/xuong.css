@@ -156,9 +156,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .reader-empty { display: grid; justify-items: start; gap: 0.75rem; padding: 1.25rem; background: var(--ink-100); border-radius: var(--radius-card); }
   .reader-empty p { margin: 0; }
   /* Comparing: each card beside its source lines (DESIGN.md section 6, Source comparison). */
-  .ghost { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 1rem; background: none; border: 0; border-radius: var(--radius-card);
-    color: var(--ink-700); font-weight: 700; cursor: pointer; transition: background-color var(--base) var(--ease); }
-  .ghost:hover:not(:disabled) { background: var(--ink-100); }
   article.reader-card { border-bottom-width: 5px; transition: border-color var(--base) var(--ease); }
   article.reader-card[aria-current='true'] { border-color: var(--brand-500); }
   article.reader-card:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
@@ -283,7 +280,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .try-items li[data-added='yes'] .try-dot { background: var(--accent); color: var(--on-accent); }
   .try-dot svg { width: 14px; height: 14px; }
   .try-notes { font-size: 15px; }
-  .reader-provenance .link { display: inline-flex; align-items: center; min-height: 44px; }
   @media (min-width: 1024px) {
     .rules-grid { grid-template-columns: 15rem minmax(0, 1fr) 19rem; }
     .try-panel { position: sticky; top: 16px; }

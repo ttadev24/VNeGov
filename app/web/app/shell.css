@@ -78,8 +78,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
   .bottom-bar { display: none; }
 
-  /* DESIGN.md section 7: every control of the frames is at least 44px high at every width (.btn is 40px and .btn-sm 32px on a computer). */
-  .top-bar .btn, .so-shell .btn, .nav-sheet .btn, .asof-panel input, .asof-banner .btn { min-height: 44px; }
+  /* DESIGN.md section 7: every control of the frames is at least 44px high at every width. */
+  .asof-panel input { min-height: 44px; }
   .so-bar .icon-btn, .nav-sheet .icon-btn { width: 44px; height: 44px; }
 
   /* Department: a left rail with the pages this person may open (DESIGN.md section 4). */

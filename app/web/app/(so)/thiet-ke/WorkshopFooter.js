@@ -84,20 +84,20 @@ export function WorkshopFooter({ asking, setAsking, busy, submitNow, effective, 
           {/* A warning only: «Trình duyệt» below stays pressable (a law not yet in force is no block, design D17). */}
           {asking === 'submit' && Array.isArray(warnings) && <CitationWarnings lines={warnings} />}
           <div className="choices">
-            <button ref={safe} type="button" className="secondary" onClick={() => setAsking(null)}>{question.keep ?? 'Tiếp tục sửa'}</button>
-            {asking === 'submit' && <button type="button" className="primary" {...off} onClick={idle(submitNow)}>Trình duyệt</button>}
-            {asking === 'discard' && <button type="button" className="primary" {...off} onClick={idle(close)}>Bỏ thay đổi</button>}
-            {(asking === 'fill' || asking === 'open-existing') && <button type="button" className="primary" {...off} onClick={idle(lookup.go)}>{question.go}</button>}
+            <button ref={safe} type="button" className="btn" onClick={() => setAsking(null)}>{question.keep ?? 'Tiếp tục sửa'}</button>
+            {asking === 'submit' && <button type="button" className="btn btn-primary" {...off} onClick={idle(submitNow)}>Trình duyệt</button>}
+            {asking === 'discard' && <button type="button" className="btn btn-primary" {...off} onClick={idle(close)}>Bỏ thay đổi</button>}
+            {(asking === 'fill' || asking === 'open-existing') && <button type="button" className="btn btn-primary" {...off} onClick={idle(lookup.go)}>{question.go}</button>}
           </div>
         </div>
       ) : (
-        <button ref={backButton} type="button" className="link" {...off} onClick={idle(back)}>Quay lại danh sách</button>
+        <button ref={backButton} type="button" className="btn btn-ghost" {...off} onClick={idle(back)}>Quay lại danh sách</button>
       )}
       {!open && (
         <div className="choices">
-          {!readOnly && <button type="button" className="secondary" {...off} onClick={idle(() => saveDraft())}>Lưu nháp</button>}
+          {!readOnly && <button type="button" className="btn" {...off} onClick={idle(() => saveDraft())}>Lưu nháp</button>}
           {/* Without it the submit question never opens, so the focus return to submitButton above never runs. */}
-          {!readOnly && <button id="d-submit" ref={submitButton} type="button" className="primary" {...off} onClick={idle(() => setAsking('submit'))}><PaperPlaneTilt aria-hidden="true" /> Trình duyệt</button>}
+          {!readOnly && <button id="d-submit" ref={submitButton} type="button" className="btn btn-primary" {...off} onClick={idle(() => setAsking('submit'))}><PaperPlaneTilt aria-hidden="true" /> Trình duyệt</button>}
         </div>
       )}
     </div>

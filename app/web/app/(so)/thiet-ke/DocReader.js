@@ -58,13 +58,13 @@ function Drop({ file, choose, error, onRead, zone }) {
         <p id="reader-drop-say" className="reader-say">
           {over ? 'Thả tệp để đọc' : file ? `Đã chọn: ${file.name}` : 'Kéo tệp tờ khai vào đây'}
         </p>
-        <button type="button" className="secondary" onClick={open}>{file ? 'Chọn tệp khác' : 'Chọn tệp'}</button>
+        <button type="button" className="btn" onClick={open}>{file ? 'Chọn tệp khác' : 'Chọn tệp'}</button>
         <p id="reader-drop-limit" className="reader-limit">PDF có lớp chữ hoặc Word .docx, tối đa 10 MB, 50 trang</p>
         <input ref={picker} type="file" accept=".pdf,.docx" className="sr-only" tabIndex={-1} aria-hidden="true"
           onChange={(e) => { take(e.target.files); e.target.value = '' }} />
       </div>
       <p id="reader-drop-error" className="reader-error" role="alert">{error && <><span aria-hidden="true">✕</span> {error}</>}</p>
-      {file && <p><button type="button" className="primary" onClick={onRead}>Đọc tờ khai</button></p>}
+      {file && <p><button type="button" className="btn btn-primary" onClick={onRead}>Đọc tờ khai</button></p>}
       <p className="reader-samples">
         <a href="/mau/to-khai-khai-sinh-mau.pdf" download>Tải tài liệu mẫu: tờ khai</a>
       </p>
@@ -365,7 +365,7 @@ export default function DocReader({ code, context, onClose, onApply }) {
     <section className="reader" aria-labelledby="reader-title">
       <div className="reader-head">
         <h4 id="reader-title" ref={heading} tabIndex={-1}>Đọc từ tài liệu</h4>
-        <button type="button" className="link" onClick={close}>Đóng</button>
+        <button type="button" className="btn btn-ghost" onClick={close}>Đóng</button>
       </div>
       {/* Outside the panes, so a card or a notice is still heard while its pane is hidden on a narrow screen; and in the
           page before the reading starts, because a live region inserted with its text already in it is often not read. */}
@@ -379,7 +379,7 @@ export default function DocReader({ code, context, onClose, onApply }) {
             {picked && (
               // Sticky, so the way back stays in reach once the text has scrolled to the lines; hidden from 1024px.
               <p className="reader-back">
-                <button ref={back} type="button" className="ghost" onClick={backToCard}>
+                <button ref={back} type="button" className="btn btn-ghost" onClick={backToCard}>
                   Về thẻ<span className="sr-only"> {UNIT} {numbers[pickedAt]}</span>
                 </button>
               </p>
@@ -403,8 +403,8 @@ export default function DocReader({ code, context, onClose, onApply }) {
               <div className="error" role="alert">
                 <p><span aria-hidden="true">✕</span> {state.error.message}</p>
                 <p className="choices">
-                  <button type="button" className="secondary" onClick={read}>Thử lại</button>
-                  <button type="button" className="link" onClick={again}>Chọn tệp khác</button>
+                  <button type="button" className="btn" onClick={read}>Thử lại</button>
+                  <button type="button" className="btn btn-ghost" onClick={again}>Chọn tệp khác</button>
                 </p>
               </div>
             )}
@@ -421,13 +421,13 @@ export default function DocReader({ code, context, onClose, onApply }) {
             {state.status === 'done' && !count && (
               <div className="reader-empty">
                 <p>{emptySentence({ unit: UNIT })}.</p>
-                <button type="button" className="secondary" onClick={again}>Thử tệp khác</button>
+                <button type="button" className="btn" onClick={again}>Thử tệp khác</button>
               </div>
             )}
             {applies && (
               <div className="reader-apply">
                 <p className="reader-actions">
-                  <button type="button" className="secondary" aria-disabled={!bulk || applying || undefined} aria-describedby={bulk && !applying ? undefined : 'reader-bulk-why'} onClick={confirmAll}>
+                  <button type="button" className="btn" aria-disabled={!bulk || applying || undefined} aria-describedby={bulk && !applying ? undefined : 'reader-bulk-why'} onClick={confirmAll}>
                     Xác nhận các mục khớp và không có cờ
                   </button>
                   {(!bulk || applying) && (
@@ -436,7 +436,7 @@ export default function DocReader({ code, context, onClose, onApply }) {
                 </p>
                 {context.fields.length > 0 && <p className="reader-replace">Gộp vào {context.fields.length} trường hiện có: trường mới thêm vào cuối</p>}
                 <p className="reader-actions">
-                  <button type="button" className="primary" aria-disabled={!gate.ok || undefined} aria-describedby={gate.ok ? undefined : 'reader-apply-why'} onClick={apply}>
+                  <button type="button" className="btn btn-primary" aria-disabled={!gate.ok || undefined} aria-describedby={gate.ok ? undefined : 'reader-apply-why'} onClick={apply}>
                     Áp dụng {keptCount} {UNIT} vào bản nháp
                   </button>
                   {!gate.ok && <span id="reader-apply-why" className="reader-why">{gate.reason}</span>}

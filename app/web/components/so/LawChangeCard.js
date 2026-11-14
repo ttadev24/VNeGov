@@ -48,7 +48,7 @@ export default function LawChangeCard({ change }) {
           <div key={name}><dd><Link href={href}>{n}</Link></dd><dt>{name}</dt></div>
         ))}
       </dl>
-      <button type="button" className="secondary" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Ẩn bảng tác động' : 'Xem bảng tác động'}</button>
+      <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Ẩn bảng tác động' : 'Xem bảng tác động'}</button>
       {open && (
         change.rows.length === 0 ? <p className="so-empty">Chưa có thủ tục, quy tắc hay mục tri thức nào trích luật cũ.</p> : (
           <table className="so-law-rows">

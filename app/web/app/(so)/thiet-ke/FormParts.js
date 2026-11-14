@@ -60,9 +60,9 @@ export function useSortable(onMove) {
 export function Order({ what, i, last, move, remove }) {
   return (
     <span className="order">
-      <button type="button" className="secondary" disabled={i === 0} aria-label={`Đưa ${what} ${i + 1} lên`} onClick={() => move(i, i - 1)}>↑</button>
-      <button type="button" className="secondary" disabled={i === last} aria-label={`Đưa ${what} ${i + 1} xuống`} onClick={() => move(i, i + 1)}>↓</button>
-      <button type="button" className="link danger" aria-label={`Xóa ${what} ${i + 1}`} onClick={() => remove(i)}>Xóa</button>
+      <button type="button" className="btn" disabled={i === 0} aria-label={`Đưa ${what} ${i + 1} lên`} onClick={() => move(i, i - 1)}>↑</button>
+      <button type="button" className="btn" disabled={i === last} aria-label={`Đưa ${what} ${i + 1} xuống`} onClick={() => move(i, i + 1)}>↓</button>
+      <button type="button" className="btn btn-danger" aria-label={`Xóa ${what} ${i + 1}`} onClick={() => remove(i)}>Xóa</button>
     </span>
   )
 }
@@ -103,7 +103,7 @@ export function DocumentList({ s, docTypes, move, remove, patch, add }) {
             </li>
           ))}
         </ol>
-        <button type="button" className="secondary" onClick={add}>Thêm giấy tờ</button>
+        <button type="button" className="btn" onClick={add}>Thêm giấy tờ</button>
       </fieldset>
     </>
   )
@@ -156,7 +156,7 @@ export function FieldList({ s, move, remove, patch, add }) {
           </li>
         ))}
       </ol>
-      <button type="button" className="secondary" onClick={add}>Thêm trường</button>
+      <button type="button" className="btn" onClick={add}>Thêm trường</button>
     </fieldset>
   )
 }
@@ -190,7 +190,7 @@ export function StepList({ s, move, remove, patch, add }) {
         ))}
       </ol>
       {steps.length === 0 && <p className="comment">Chưa có bước nào. Cần từ 1 đến 10 bước trước khi trình duyệt.</p>}
-      <button type="button" className="secondary" disabled={steps.length >= 10} onClick={add}>Thêm bước</button>
+      <button type="button" className="btn" disabled={steps.length >= 10} onClick={add}>Thêm bước</button>
     </fieldset>
   )
 }

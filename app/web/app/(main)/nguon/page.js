@@ -90,7 +90,7 @@ function Section({ id, title, lead, view, retry, first, children }) {
       {view.status === 'error' && (
         <>
           <p className="error">{FAILED}</p>
-          {first && <button type="button" className="secondary" onClick={() => { document.getElementById(`h-${id}`).focus(); retry() }}>Thử lại</button>}
+          {first && <button type="button" className="btn" onClick={() => { document.getElementById(`h-${id}`).focus(); retry() }}>Thử lại</button>}
         </>
       )}
     </section>
