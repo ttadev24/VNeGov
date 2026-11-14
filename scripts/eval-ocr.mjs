@@ -49,7 +49,7 @@ const samples = JSON.parse(fs.readFileSync(path.join(DIR, 'expected.json'), 'utf
 if (READ_PAPER) {
   const { readPages } = await import('../app/server/ocr.js')
   const { readPaper } = await import('../app/server/paperReader.js')
-  const { chat } = await import('../app/server/agent.js')
+  const { localChat: chat } = await import('../app/server/agent.js')
   const docTypes = JSON.parse(fs.readFileSync(path.join(ROOT, 'app/data/doc-types.json'), 'utf8'))
   const rows = []
   for (const sample of samples) {

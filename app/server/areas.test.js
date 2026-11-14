@@ -19,7 +19,8 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildAreaIndex, findAreas } from './areas.js'
+import { readFileSync } from 'node:fs'
+import { buildAreaIndex, findAreas, normalise, PLACE_WORDS } from './areas.js'
 
 const areas = [
   { code: '26740', name: 'Phường Sài Gòn' },
@@ -196,4 +197,61 @@ test('a district written without its prefix resolves when it fits one district',
   assert.equal(findAreas('phường Phú Cường, Gò Vấp', idx)[0].old.code, '601')
   assert.equal(findAreas('phường Phú Cường', idx)[0].kind, 'ambiguous')
   assert.equal(findAreas('phường Phú Cường Thủ Dầu', idx)[0].kind, 'ambiguous', 'whole words only')
+})
+
+// Diacritics are dropped before matching, so "xã cũ chỉ" read as "Xã Củ Chi" and "xã mình thành" as "Xã Minh Thạnh".
+const fillerIndex = buildAreaIndex([], [
+  ...areas, { code: '27553', name: 'Xã Củ Chi' }, { code: '25780', name: 'Xã Minh Thạnh' }, { code: '27238', name: 'Phường Minh Phụng' },
+], [{ name: 'Xã Thanh', province: 'Quảng Trị' }])
+
+test('a word that says whose or which ward, written with its diacritics, is never read as the start of a name', () => {
+  for (const t of ['Phường cũ của tôi nay là phường nào?', 'Xã cũ chỉ đổi tên thôi à?', 'xã mình thành lập năm nào?',
+    'phường mình phụng dưỡng cha mẹ già được không?', 'Phường của tôi giờ thuộc đâu?', 'xã mới nào nhận hồ sơ?']) {
+    assert.deepEqual(findAreas(t, fillerIndex), [], t)
+  }
+})
+
+test('text without diacritics keeps matching the names those words look like', () => {
+  assert.equal(findAreas('xa cu chi', fillerIndex)[0]?.area?.code, '27553')
+  assert.equal(findAreas('Xã Củ Chi', fillerIndex)[0]?.area?.code, '27553')
+  assert.equal(findAreas('xã Minh Thạnh', fillerIndex)[0]?.area?.code, '25780')
+})
+
+test('no ward name in the area data starts with one of those words', () => {
+  const words = new Set(PLACE_WORDS.split('|'))
+  // A word without diacritics ("em", "kia") matches a name however the name is written.
+  const plain = new Set([...words].filter((w) => normalise(w) === w))
+  let names = 0
+  for (const file of ['areas-hcm.csv', 'areas-dong-nai.csv', 'areas-vn-names.csv']) {
+    const csv = readFileSync(new URL(`../data/${file}`, import.meta.url), 'utf8')
+    for (const [, kind, first] of csv.normalize('NFC').matchAll(/(?:^|,)(Phường|Xã|Thị trấn|Đặc khu) ([^ ,\n]+)/gmu)) {
+      names++
+      assert.ok(!words.has(first.toLowerCase()) && !plain.has(normalise(first)), `${file}: ${kind} ${first}`)
+    }
+  }
+  assert.ok(names > 1000, `${names} names read`)
+})
+
+// The real area data, as the answerer loads it (outside names included).
+const hcmCsv = readFileSync(new URL('../data/areas-hcm.csv', import.meta.url), 'utf8').trim().split('\n').slice(1).map((l) => l.split(','))
+const vnCsv = readFileSync(new URL('../data/areas-vn-names.csv', import.meta.url), 'utf8').trim().split('\n').slice(1).map((l) => l.split(','))
+const realIndex = buildAreaIndex(
+  hcmCsv.map((r) => ({ code: r[0], name: r[1], district: r[2], province: r[3], new_code: r[4], is_default: r[7] === 'true' })),
+  [...new Map(hcmCsv.map((r) => [r[4], { code: r[4], name: r[5] }])).values()],
+  vnCsv.map(([name, province]) => ({ name, province })))
+
+test('"cũ" or "mới" between the kind word and a ward name is read as if it were not there', () => {
+  const [old] = findAreas('Phường cũ Bến Nghé, làm khai sinh ở đâu?', realIndex)
+  assert.equal(old?.old?.code, '26740')
+  assert.equal(findAreas('xã cũ Tân Thông Hội', realIndex)[0]?.old?.code, '27556')
+  assert.equal(findAreas('phường cũ ben nghe', realIndex)[0]?.old?.code, '26740', 'a name typed without diacritics')
+  assert.equal(findAreas('P. cũ Bến Nghé', realIndex)[0]?.old?.code, '26740')
+  assert.deepEqual(findAreas('phường mới Sài Gòn', realIndex).map((m) => m.kind === 'new' && m.area.code), ['26740'])
+})
+
+test('"cũ" or "mới" followed by ordinary words still names no ward', () => {
+  for (const t of ['Phường cũ của tôi nay là phường nào?', 'Xã cũ chỉ đổi tên thôi à?', 'xã mới thành lập năm nào?', 'phường mới nào nhận hồ sơ?',
+    'Phường cũ nay là phường nào?']) {
+    assert.deepEqual(findAreas(t, realIndex), [], t)
+  }
 })

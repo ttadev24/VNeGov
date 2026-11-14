@@ -78,7 +78,7 @@ export const logRequest = (req) => ({
 
 export async function buildApp(deps = {}) {
   const { verifyUser, verifyClient, bffToken, gw, putFile, getFile } = { ...platform, ...deps }
-  const { chat } = { ...agent, ...deps }
+  const { chat, localChat, providerInfo } = { ...agent, ...deps }
   // Behind a reverse proxy set TRUST_PROXY to its address range, else every citizen shares the proxy's IP in the rate limits.
   const app = Fastify({ logger: deps.logger ?? { serializers: { req: logRequest } }, trustProxy: process.env.TRUST_PROXY || false, routerOptions: { maxParamLength: 2100 } }) // a speech token is a path segment of up to 2000 characters
   // Tests list every route with its guards; a hook added after buildApp is too late, as awaiting the app loads every plugin.
@@ -119,7 +119,7 @@ export async function buildApp(deps = {}) {
   const signer = deps.signer ?? createSigner()
   const retrieveChunks = deps.retrieve ?? retrieve
   const answerQuestion = createAnswerer({ gw, bffToken, chat, retrieve: retrieveChunks, signer, log: app.log, now: deps.now })
-  const ctx = { embed: deps.embed ?? embed, evidence, verifyUser, gw, bffToken, putFile, getFile, chat, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, crosswalk: deps.crosswalk, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
+  const ctx = { embed: deps.embed ?? embed, evidence, verifyUser, gw, bffToken, putFile, getFile, chat, localChat, providerInfo, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, crosswalk: deps.crosswalk, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
   app.register(publicRoutes, ctx)
   app.register(checklistRoutes, ctx)
   app.register(questionRoutes, ctx)

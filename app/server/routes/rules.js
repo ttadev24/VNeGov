@@ -62,7 +62,7 @@ async function articlesFor(gw, svc, ruleSet) {
   return Object.fromEntries(found.map((a) => [a.id, a]))
 }
 
-export default async function ruleRoutes(app, { gw, bffToken, chat }) {
+export default async function ruleRoutes(app, { gw, bffToken, localChat }) {
   // Only code lists the officer picks from: not a secret, but the Xưởng is the only place that shows it.
   app.get('/api/doc-types', { preHandler: staffAny }, async () => DOC_TYPES)
 
@@ -124,7 +124,8 @@ export default async function ruleRoutes(app, { gw, bffToken, chat }) {
     const [article] = await gw(svc, `/data/law_articles?id=eq.${enc(id)}&select=id,text`)
     if (!article) throw new HttpError(404, 'Không tìm thấy điều luật')
     const current = req.body?.ruleSet === undefined ? await storedRules(gw, svc, code) : ruleSetOf(req.body.ruleSet)
-    const rules = await suggestRules({ chat, article, facts: current?.facts ?? [], service: row.jsonld })
+    // The local model, like law mapping, so every stored suggestion has the same known origin.
+    const rules = await suggestRules({ chat: localChat, article, facts: current?.facts ?? [], service: row.jsonld })
     return { rules }
   })
 

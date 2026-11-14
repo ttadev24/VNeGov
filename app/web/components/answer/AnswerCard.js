@@ -17,46 +17,60 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+'use client'
+import { useState } from 'react'
 import ReadAloud from '../ReadAloud.js'
 import PlacePill from './blocks/PlacePill.js'
-import FactsBlock from './blocks/FactsBlock.js'
 import DocsBlock from './blocks/DocsBlock.js'
 import StepsBlock from './blocks/StepsBlock.js'
 import TableBlock from './blocks/TableBlock.js'
 import BasisBlock from './blocks/BasisBlock.js'
-import ActionsBlock from './blocks/ActionsBlock.js'
-
-const BODY = {
-  place: (b) => <PlacePill key="place" old={b.old} now={b.now} />,
-  facts: (b, { uid }) => <FactsBlock key="facts" items={b.items} uid={uid} />,
-  docs: (b) => <DocsBlock key="docs" items={b.items} />,
-  steps: (b) => <StepsBlock key="steps" items={b.items} />,
-  table: (b) => <TableBlock key="table" columns={b.columns} rows={b.rows} />,
-}
+import Disclosure from './Disclosure.js'
+import FactsLine from './FactsLine.js'
+import AnswerActions from './AnswerActions.js'
+import { CiteChip, CiteQuote } from './CiteChip.js'
+import { answerView } from '../../lib/blocks.js'
 
 /**
- * The reply to a question as one card (DESIGN.md section 5): the short answer with its reading controls, then the blocks the server
- * built, in its order. On a wide screen the basis stands in a column on the right (CSS); on a phone it follows the blocks.
+ * The reply to a question as one compact card (DESIGN.md section 5, Answer card): the short answer and its citation chips, one line
+ * of figures, the papers, steps and basis folded, then the actions. A chip opens its excerpt right under the row it sits in.
+ * answerView decides which chips stand under the answer and when the basis is folded, so that every basis line can be reached.
  * `read` is { speech, reading, onRead, onPause, onResume, onStop } when the server can read aloud, else null.
  */
 export default function AnswerCard({ uid, result, question, facts, read, asOfNote }) {
+  const [open, setOpen] = useState(null) // { n, row } of the excerpt being shown; row is 'text' or 'facts'
   const blocks = Array.isArray(result.blocks) ? result.blocks : []
-  const basis = blocks.find((b) => b.type === 'basis')
-  const actions = blocks.find((b) => b.type === 'actions')
-  const place = blocks.filter((b) => b.type === 'place')
-  const body = blocks.filter((b) => BODY[b.type] && b.type !== 'place')
+  const { basis, chips, docs, steps, line, basisFold } = answerView(result)
+  const quoteId = (row) => `cite-${uid}-${row}`
+  const toggle = (row) => (n) => setOpen((o) => (o?.n === n && o.row === row ? null : { n, row }))
+  const quote = (row) => {
+    const item = open?.row === row && basis.find((c) => c.n === open.n)
+    return item ? <CiteQuote id={quoteId(row)} item={item} /> : null
+  }
   return (
-    <article className="answer-card" data-wide={basis ? '' : undefined}>
-      <div className="answer-main">
-        {place.map((b) => BODY.place(b))}
-        {read
-          ? <ReadAloud text={result.text} speech={read.speech} reading={read.reading} className="answer-text" onRead={read.onRead} onPause={read.onPause} onResume={read.onResume} onStop={read.onStop} />
-          : <p className="answer-text">{result.text}</p>}
-        {body.map((b) => BODY[b.type](b, { uid }))}
-        {asOfNote && <p className="asof-note">{asOfNote}</p>}
-        {actions && <ActionsBlock items={actions.items} question={question} serviceCode={result.serviceCode} wardCode={result.ward?.code} facts={facts} />}
-      </div>
-      {basis && <BasisBlock items={basis.items} uid={uid} />}
+    <article className="answer-card">
+      {blocks.filter((b) => b.type === 'place').map((b) => <PlacePill key="place" old={b.old} now={b.now} />)}
+      {read
+        ? <ReadAloud text={result.text} speech={read.speech} reading={read.reading} className="answer-text" bar={false} />
+        : <p className="answer-text">{result.text}</p>}
+      {chips.length > 0 && (
+        <div className="answer-cites">
+          {chips.map((c) => <CiteChip key={c.id} n={c.n} open={open?.row === 'text' && open.n === c.n} controls={quoteId('text')} onToggle={toggle('text')} />)}
+        </div>
+      )}
+      {quote('text')}
+      {blocks.filter((b) => b.type === 'table').map((b) => <TableBlock key="table" columns={b.columns} rows={b.rows} />)}
+      {line.length > 0 && <FactsLine items={line} openCite={open?.row === 'facts' ? open.n : null} quoteId={quoteId('facts')} onToggle={toggle('facts')} />}
+      {quote('facts')}
+      {(docs.length > 0 || steps.length > 0 || basisFold) && (
+        <div className="answer-folds">
+          {docs.length > 0 && <Disclosure title="Giấy tờ cần chuẩn bị" count={docs.length}><DocsBlock items={docs} bare /></Disclosure>}
+          {steps.length > 0 && <Disclosure title="Các bước" count={steps.length}><StepsBlock items={steps} bare /></Disclosure>}
+          {basisFold && <Disclosure title="Căn cứ pháp lý" count={basis.length}><BasisBlock items={basis} uid={uid} bare /></Disclosure>}
+        </div>
+      )}
+      {asOfNote && <p className="asof-note">{asOfNote}</p>}
+      <AnswerActions items={blocks.find((b) => b.type === 'actions')?.items ?? []} read={read} speechTotal={read?.speech?.length ?? 0} question={question} serviceCode={result.serviceCode} wardCode={result.ward?.code} facts={facts} />
     </article>
   )
 }

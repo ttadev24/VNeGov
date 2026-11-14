@@ -17,16 +17,77 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import Anthropic from '@anthropic-ai/sdk'
 import { enqueue } from './llmQueue.js'
+import { anthropicChat } from './llmAnthropic.js'
+import { redact } from './redact.js'
+import { todayVN } from './lawTime.js'
 
 export const LLM_URL = process.env.LLM_URL ?? 'http://ollama:11434/v1'
 const MODEL = process.env.LLM_MODEL ?? 'qwen3:4b-instruct'
+const DAILY_CALLS = 2000
+
+if (process.env.LLM_PROVIDER === 'anthropic' && !process.env.ANTHROPIC_API_KEY) {
+  console.warn('LLM_PROVIDER=anthropic but ANTHROPIC_API_KEY is empty: the assistant answers with Ollama')
+}
 
 /**
- * Every LLM call waits its turn in the shared queue (see llmQueue.js). options.temperature (default 0.2) and options.seed
- * are sent; other options are not.
+ * Every Ollama call waits its turn in the shared queue (see llmQueue.js). options.temperature (default 0.2) and
+ * options.seed are sent; other options are not. For the flows whose data must stay on this machine: paper reading, law
+ * mapping and rule suggestions.
  */
-export const chat = (messages, tools, options) => enqueue(() => post(messages, tools, options))
+export const localChat = (messages, tools, options) => enqueue(() => post(messages, tools, options))
+
+// The provider variables are read per call, as LLM_REASONING_EFFORT is.
+const useAnthropic = () => process.env.LLM_PROVIDER === 'anthropic' && Boolean(process.env.ANTHROPIC_API_KEY)
+const anthropicModel = () => process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5'
+
+/** The provider and model chat answers with when nothing goes wrong. */
+export const providerInfo = () => (useAnthropic() ? { provider: 'anthropic', model: anthropicModel() } : { provider: 'ollama', model: MODEL })
+
+let client = null
+let count = { day: '', calls: 0 }
+
+/** Tests only: replaces the Anthropic client (null: build it from the key again) and starts a new daily count. */
+export function useAnthropicClient(fake) {
+  client = fake
+  count = { day: '', calls: 0 }
+}
+
+const dailyLimit = () => {
+  const n = Number.parseInt(process.env.ANTHROPIC_DAILY_CALLS, 10)
+  return Number.isInteger(n) && n >= 0 ? n : DAILY_CALLS
+}
+
+// Counted in memory, so a restart starts the day again; the day turns at midnight in Vietnam.
+function takeCall() {
+  const day = todayVN()
+  if (count.day !== day) count = { day, calls: 0 }
+  if (count.calls >= dailyLimit()) return false
+  count.calls++
+  return true
+}
+
+const redacted = (messages) => messages.map((m) => (m.role === 'system' || typeof m.content !== 'string' ? m : { ...m, content: redact(m.content) }))
+
+/**
+ * The assistant's model: Claude when LLM_PROVIDER=anthropic, a key is set and today's ANTHROPIC_DAILY_CALLS are not used
+ * up, else Ollama through localChat. Claude gets the user turns redacted and the system message (public legal text) as
+ * it is; it does not wait in the GPU queue, and any error answers the same turn with Ollama. The message carries the
+ * model that answered.
+ */
+export async function chat(messages, tools, options) {
+  if (!useAnthropic() || !takeCall()) return localChat(messages, tools, options)
+  // No retries and a short bound: a failed or hung call falls back to Ollama at once, well inside the MCP's 70 s wait.
+  client ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 20_000, maxRetries: 0 })
+  try {
+    return await anthropicChat(redacted(messages), tools, { client, model: anthropicModel() })
+  } catch (err) {
+    // The error message can quote the request, so only its class and status are logged.
+    console.warn(`Anthropic call failed (${err?.constructor?.name ?? 'Error'}${err?.status ? ` ${err.status}` : ''}): this turn answers with Ollama`)
+    return localChat(messages, tools, options)
+  }
+}
 
 async function post(messages, tools, { temperature = 0.2, seed } = {}) {
   const res = await fetch(`${LLM_URL}/chat/completions`, {
@@ -39,7 +100,7 @@ async function post(messages, tools, { temperature = 0.2, seed } = {}) {
   if (!res.ok) throw new Error(`LLM HTTP ${res.status}`)
   // A parse error would quote the start of the body, which can be model output or the OCR text it was given.
   const body = await res.json().catch(() => { throw new Error(`LLM HTTP ${res.status}, body is not JSON`) })
-  return withTextToolCall(body.choices[0].message, tools)
+  return { ...withTextToolCall(body.choices[0].message, tools), model: MODEL }
 }
 
 const TOOL_CALL_TAG = /^<tool_call>([\s\S]*)<\/tool_call>$/

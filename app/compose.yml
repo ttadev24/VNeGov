@@ -102,6 +102,12 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
+      # Optional Claude for the assistant's answers (ADR 0030); with no key the assistant stays on Ollama.
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-5-5}
+      # Claude calls a day (counted in memory, reset at midnight in Vietnam); past it the turn uses Ollama.
+      ANTHROPIC_DAILY_CALLS: ${ANTHROPIC_DAILY_CALLS:-2000}
       EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
       # LLM calls the BFF sends at once; more than OLLAMA_NUM_PARALLEL only queue inside Ollama, where the 60 s timeout runs.
       LLM_CONCURRENCY: ${LLM_CONCURRENCY:-1}

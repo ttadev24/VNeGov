@@ -124,8 +124,11 @@ check "scenario 1: the stored sheet carries no value read from the paper" 0 "$([
 
 # The prefilled declaration is a PDF; the values go in the request and are not kept.
 values=$(jq -c '[.fields[]? | {key: .id, value: .value}] | from_entries' <<<"$paper")
-pdf_head=$(curl -s -X POST -H 'Content-Type: application/json' -d "{\"values\":$values}" "$PUB/public/forms/$SERVICE/prefill" | head -c 4)
-check "scenario 1: the prefilled declaration is a PDF" %PDF "$pdf_head"
+# Saved to a file first: piping into `head -c 4` closes the pipe early, and curl then fails with exit 23 under pipefail.
+pdf=$(mktemp)
+curl -s -o "$pdf" -X POST -H 'Content-Type: application/json' -d "{\"values\":$values}" "$PUB/public/forms/$SERVICE/prefill"
+check "scenario 1: the prefilled declaration is a PDF" %PDF "$(head -c 4 "$pdf")"
+rm -f "$pdf"
 
 # Speech recognition runs only when the asr service is up (compose.no-voice.yml turns it off).
 voice=$(curl -s "$PUB/public/voice")

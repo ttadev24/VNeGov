@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { readFileSync } from 'node:fs'
-import { chat } from '../app/server/agent.js'
+import { localChat as chat } from '../app/server/agent.js'
 import { readCrosswalk } from '../app/server/crosswalk.js'
 import { todayVN } from '../app/server/lawTime.js'
 import { mapArticle, scoreMapping, formatTable } from '../app/server/lawMapping.js'

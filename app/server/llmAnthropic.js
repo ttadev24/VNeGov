@@ -1,0 +1,42 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+const toAnthropicTool = ({ function: { name, description, parameters } }) => ({ name, ...(description ? { description } : {}), input_schema: parameters })
+
+/**
+ * One Messages API call for OpenAI-style messages and tools; the reply comes back in the OpenAI shape agent.js returns
+ * for Ollama, with the model that answered. System messages become the system parameter. No temperature, top_p or seed:
+ * Claude Haiku 5.5 refuses values other than its defaults.
+ */
+export async function anthropicChat(messages, tools, { client, model }) {
+  const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n')
+  const request = {
+    model,
+    max_tokens: 4096,
+    ...(system ? { system } : {}),
+    messages: messages.filter((m) => m.role !== 'system').map(({ role, content }) => ({ role, content })),
+    ...(tools?.length ? { tools: tools.map(toAnthropicTool), tool_choice: { type: 'auto' } } : {}),
+    output_config: { effort: 'low' },
+  }
+  const response = await client.messages.create(request)
+  const content = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('')
+  const calls = response.content.filter((b) => b.type === 'tool_use')
+    .map((b) => ({ type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input) } }))
+  return { role: 'assistant', content, ...(calls.length ? { tool_calls: calls } : {}), model: response.model ?? model }
+}

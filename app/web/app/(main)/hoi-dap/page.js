@@ -25,11 +25,12 @@ import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeAsk from '../../../components/large/LargeAsk.js'
 import { rememberConversation } from '../../../lib/paperSession.js'
 import { askHistory } from '../../../lib/helpers.js'
-import { choiceView, followUp } from '../../../lib/blocks.js'
+import { ASK_BACK_REASON, choiceView, followUp, replyView } from '../../../lib/blocks.js'
 import ReadAloud from '../../../components/ReadAloud.js'
 import Composer from '../../../components/ask/Composer.js'
 import AnswerCard from '../../../components/answer/AnswerCard.js'
 import NoBasisCard from '../../../components/answer/NoBasisCard.js'
+import GreetingCard from '../../../components/answer/GreetingCard.js'
 import ErrorCard from '../../../components/answer/ErrorCard.js'
 import ChoiceBlock from '../../../components/answer/blocks/ChoiceBlock.js'
 import OfficerAsk from '../../../components/answer/OfficerAsk.js'
@@ -39,7 +40,7 @@ import { formatDay, isValidDay, todayVN } from '../../../lib/asOf.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { MAX_QUESTION, NO_ID_NUMBERS, readAskParam } from '../../../lib/askParam.js'
 
-const ASK_BACK_REASON = 'Trợ lý hỏi lại, người dân chọn hỏi cán bộ'
+const CLAUDE_NOTICE = 'Trợ lý đang dùng mô hình Claude (Anthropic); câu hỏi đã được ẩn số giấy tờ trước khi gửi.'
 const EXAMPLES = ['Phường cũ của tôi nay là phường nào?', 'Khai sinh cho con cần giấy tờ gì?', 'Chứng thực bản sao ở đâu?']
 
 export default function AskPage() {
@@ -51,6 +52,7 @@ export default function AskPage() {
   const [busy, setBusy] = useState(false)
   const [micNote, setMicNote] = useState('')
   const [speak, setSpeak] = useState(false) // the server can read answers aloud: both tts and asr are up
+  const [provider, setProvider] = useState(null) // who answers: 'ollama' or 'anthropic', once /public/assistant has said
   const [readMode, setReadMode] = useState('voice')
   const [reading, setReading] = useState(null) // { id, state, index, notes } of the one answer being read
   const player = useRef(null)
@@ -67,6 +69,8 @@ export default function AskPage() {
   useEffect(() => {
     mounted.current = true
     publicApi('/voice').then((v) => setSpeak(Boolean(v.speak)), () => setSpeak(false))
+    // Without the answer the page says nothing about the model; the failure is still logged.
+    publicApi('/assistant').then((a) => setProvider(a.provider), (e) => console.error('hoi-dap: /public/assistant', e))
     const onKey = (e) => e.key === 'Escape' && player.current?.stop()
     document.addEventListener('keydown', onKey)
     return () => {
@@ -150,14 +154,18 @@ export default function AskPage() {
     return send({ question, history }, byVoice)
   }
 
-  // The person pressed one of the buttons the assistant offered: the button's label is shown as their reply, and the same question goes again with it.
-  function choose(m, option) {
+  // The person answered the assistant's question back, with a button or typed words: the answer is shown as their reply, and the
+  // same question goes again with it (followUp). An answer is not a question, so it stays out of the history sent to the server.
+  function respond(m, text, pick) {
     if (busy) return
     getPlayer().unlock()
     getPlayer().stop()
-    setMessages((list) => [...list, { id: nextId.current++, role: 'user', text: option.label, choice: true }])
-    return send(followUp(m, option.pick, m.result), m.askedByVoice)
+    setMessages((list) => [...list, { id: nextId.current++, role: 'user', text, choice: true }])
+    return send(followUp(m, pick, m.result), m.askedByVoice)
   }
+  const choose = (m, option) => respond(m, option.label, option.pick)
+  // The typed box goes away with the question it answered, so the focus moves to the question box rather than to the page.
+  const typed = (m, text) => { inputRef.current?.focus(); return respond(m, text, { text }) }
   const isLatest = (m) => m.id === messages.at(-1)?.id && !busy
 
   // The text of a reply, with the controls to hear it when the server can read it aloud (large-text flow).
@@ -178,14 +186,14 @@ export default function AskPage() {
   const handlers = (m) => ({ onRead: () => startReading(m), onPause: () => getPlayer().pause(), onResume: () => getPlayer().resume(), onStop: () => getPlayer().stop() })
 
   function reply(m) {
-    if (m.error) return <ErrorCard message={m.error} question={m.question} canRetry={isLatest(m)} onRetry={() => send({ question: m.question, history: m.history, wardCode: m.wardCode, serviceCode: m.serviceCode, facts: m.facts, clarifyRounds: m.clarifyRounds }, m.askedByVoice)} />
+    if (m.error) return <ErrorCard message={m.error} question={m.question} canRetry={isLatest(m)} onRetry={() => send({ question: m.question, history: m.history, wardCode: m.wardCode, serviceCode: m.serviceCode, facts: m.facts, clarifyRounds: m.clarifyRounds, replyTo: m.replyTo, wardReply: m.wardReply }, m.askedByVoice)} />
     const r = m.result
     const choices = choiceView(r)
     if (choices) {
       return (
         <>
-          <ChoiceBlock text={choices.text} options={choices.options} disabled={!isLatest(m)} onChoose={(o) => choose(m, o)} />
-          {choices.officer && <div className="blk-actions"><OfficerAsk question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} reason={ASK_BACK_REASON} /></div>}
+          <ChoiceBlock text={choices.text} options={choices.options} disabled={!isLatest(m)} onChoose={(o) => choose(m, o)} onType={choices.freeText ? (text) => typed(m, text) : undefined} />
+          {choices.officer && <div className="blk-actions"><OfficerAsk question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} reason={ASK_BACK_REASON} reminder={false} /></div>}
         </>
       )
     }
@@ -193,7 +201,13 @@ export default function AskPage() {
       const read = speak && r.speech?.length ? { speech: r.speech, reading: readingOf(m), ...handlers(m) } : null
       return <AnswerCard uid={m.id} result={r} question={m.question} facts={m.facts} read={read} asOfNote={asOfNote(r)} />
     }
-    if (r.kind === 'no-basis') return <NoBasisCard text={r.text} question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} />
+    const view = replyView(r)
+    // A suggestion is a new question, not an answer to this one.
+    const askNew = (q) => ask(q, false)
+    if (view?.kind === 'greeting') return <GreetingCard text={view.text} suggestions={view.suggestions} links={view.links} onAsk={askNew} disabled={busy} />
+    if (view?.kind === 'no-basis') {
+      return <NoBasisCard text={view.text} note={view.note} suggestions={view.suggestions} onAsk={askNew} disabled={busy} question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} />
+    }
     return null
   }
 
@@ -205,7 +219,7 @@ export default function AskPage() {
     const last = messages.findLast((m) => m.role === 'bot' && m.result?.serviceCode)
     return (
       <LargeAsk a={{ messages, busy, input, setInput, onInput, inputRef, maxQuestion: MAX_QUESTION, micNote, setMicNote, onMicText, onMicTap, body, reply,
-        ask: (text) => ask(text), choose, serviceCode: last?.result.serviceCode }} />
+        ask: (text) => ask(text), choose, typed, serviceCode: last?.result.serviceCode }} />
     )
   }
 
@@ -236,7 +250,8 @@ export default function AskPage() {
       </div>
 
       <Composer id="question" label="Câu hỏi của bạn" value={input} busy={busy} inputRef={inputRef} placeholder="Ví dụ: Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn"
-        onChange={onInput} onSubmit={ask} onHeard={() => { heard.current = true }} onMicTap={onMicTap} help={NO_ID_NUMBERS} />
+        onChange={onInput} onSubmit={ask} onHeard={() => { heard.current = true }} onMicTap={onMicTap} help={NO_ID_NUMBERS}
+        notice={provider === 'anthropic' ? CLAUDE_NOTICE : ''} officer />
       {speak && (
         <label className="read-mode">
           Tự đọc:

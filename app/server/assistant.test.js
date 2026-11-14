@@ -20,7 +20,8 @@
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { ask, validateCitations, citation, HOI_DAP_LABEL, HOI_LAI_TOOL, NO_BASIS } from './assistant.js'
+import { ask, validateCitations, citation, checkNote, renumberMarkers, HOI_DAP_LABEL, HOI_LAI_TOOL, NO_BASIS, THAM_KHAO_TOOL } from './assistant.js'
+import { sampleQuestions, suggestFrom } from './suggestions.js'
 import { buildAreaIndex, findAreas } from './areas.js'
 import { HttpError } from './forms.js'
 import { outsideRows } from './routes/public.js'
@@ -53,6 +54,10 @@ const chunks = [
   { source_kind: 'area', source_id: '26740', text: 'Phường Sài Gòn được hình thành từ: Phường Bến Nghé (Quận 1, Thành phố Hồ Chí Minh).' },
 ]
 const toolCall = (args) => ({ tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify(args) } }] })
+const published = [{ code: '1.001193', name: 'Đăng ký khai sinh' }, { code: '1.000894', name: 'Đăng ký kết hôn' },
+  { code: '1.004873', name: 'Cấp Giấy xác nhận tình trạng hôn nhân' }, { code: '1.000656', name: 'Đăng ký khai tử' }]
+// No basis, as ask gives it for a question over the test chunks: the suggestions those chunks and the published list give.
+const noBasisFor = (question, model = null) => ({ kind: 'no-basis', text: NO_BASIS, suggestions: suggestFrom(chunks, published, question), model })
 
 function deps({ reply = toolCall({ text: 'Cần tờ khai và giấy chứng sinh [1].', citations: ['article:luat-ho-tich-2014/dieu-16'] }), chat } = {}) {
   const calls = { retrieve: [], chat: [] }
@@ -62,6 +67,7 @@ function deps({ reply = toolCall({ text: 'Cần tờ khai và giấy chứng sin
     laws,
     retrieve: async (q) => { calls.retrieve.push(q); return chunks },
     chat: chat ?? (async (messages, tools) => { calls.chat.push({ messages, tools }); return reply }),
+    catalog: async () => published,
   }
 }
 
@@ -108,12 +114,12 @@ test('a name that is a new ward and a divided old ward elsewhere offers all thre
 
 test('ambiguous name asks for district', async () => {
   const r = await ask({ question: 'phường 7 làm khai sinh' }, deps())
-  assert.deepEqual(r, { kind: 'ask-district', name: 'Phường 7', districts: ['Quận 3', 'Quận 5'], newCandidates: [], text: 'Có nhiều “Phường 7”. Bạn hỏi về quận/huyện nào: Quận 3, Quận 5?' })
+  assert.deepEqual(r, { kind: 'ask-district', name: 'Phường 7', districts: ['Quận 3', 'Quận 5'], newCandidates: [], text: 'Có nhiều “Phường 7”. Bạn hỏi về quận/huyện nào: Quận 3, Quận 5?', model: null })
 })
 
 test('a name that is a new ward and an ambiguous old ward asks the district and offers the new ward', async () => {
   const r = await ask({ question: 'phường Tân Mỹ làm khai sinh' }, deps())
-  assert.deepEqual(r, { kind: 'ask-district', name: 'Phường Tân Mỹ', districts: ['Quận 7', 'Quận 8'], newCandidates: [{ code: '30003', name: 'Phường Tân Mỹ' }], text: 'Có nhiều “Phường Tân Mỹ”. Bạn hỏi về quận/huyện nào: Quận 7, Quận 8? Phường mới cùng tên: Phường Tân Mỹ.' })
+  assert.deepEqual(r, { kind: 'ask-district', name: 'Phường Tân Mỹ', districts: ['Quận 7', 'Quận 8'], newCandidates: [{ code: '30003', name: 'Phường Tân Mỹ' }], text: 'Có nhiều “Phường Tân Mỹ”. Bạn hỏi về quận/huyện nào: Quận 7, Quận 8? Phường mới cùng tên: Phường Tân Mỹ.', model: null })
 })
 
 test('valid citations produce answer with URIs', async () => {
@@ -128,7 +134,8 @@ test('valid citations produce answer with URIs', async () => {
   assert.equal(r.kind, 'answer')
   assert.deepEqual(r.ward, { code: '26740', name: 'Phường Sài Gòn' })
   assert.equal(r.serviceCode, '1.001193')
-  assert.equal(r.text, 'Phường Bến Nghé (Quận 1) nay thuộc Phường Sài Gòn. Cần tờ khai [1]; lệ phí theo phụ lục [3].')
+  // The model's [1] is retrieved block 1 (dieu-16), which is basis line 2 after the ward; its [3] (phu-luc#p2) stays line 3.
+  assert.equal(r.text, 'Phường Bến Nghé (Quận 1) nay thuộc Phường Sài Gòn. Cần tờ khai [2]; lệ phí theo phụ lục [3].')
   assert.deepEqual(r.citations, [
     { id: 'area:26740', uri: 'https://mc.example/id/area/26740', label: 'Phường Sài Gòn' },
     { id: 'article:luat-ho-tich-2014/dieu-16', uri: 'https://mc.example/id/law/luat-ho-tich-2014/dieu-16', label: 'Luật Hộ tịch 2014, Điều 16' },
@@ -174,14 +181,14 @@ for (const [name, reply] of [
   test(name, async () => {
     const d = deps({ reply })
     const r = await ask({ question: 'lệ phí khai sinh bao nhiêu?' }, d)
-    assert.deepEqual(r, { kind: 'no-basis', text: NO_BASIS })
+    assert.deepEqual(r, noBasisFor('lệ phí khai sinh bao nhiêu?'))
     assert.equal(r.text, 'Tôi chưa có căn cứ để trả lời câu này. Bạn có thể gửi câu hỏi cho cán bộ Sở để được trả lời.')
   })
 }
 
 test('LLM down becomes no-basis', async () => {
   const d = deps({ chat: async () => { throw new Error('LLM HTTP 500') } })
-  assert.deepEqual(await ask({ question: 'khai sinh cần gì?' }, d), { kind: 'no-basis', text: NO_BASIS })
+  assert.deepEqual(await ask({ question: 'khai sinh cần gì?' }, d), noBasisFor('khai sinh cần gì?'))
 })
 
 test('a full LLM queue is a 503, not a no-basis answer', async () => {
@@ -218,6 +225,7 @@ test('POST /public/ask validates input, answers no-basis and is rate limited', a
       if (path.startsWith('/data/areas')) return [{ code: '26740', name: 'Phường Sài Gòn' }]
       if (path.startsWith('/data/legacy_areas')) return []
       if (path.startsWith('/data/laws')) return [{ slug: 'luat-ho-tich-2014', number: '60/2014/QH13', title: 'Luật Hộ tịch' }]
+      if (path === '/data/services?select=code,name&status=eq.xuat-ban&order=code') return published
       throw new Error(`unexpected ${path}`)
     },
     retrieve: async () => chunks,
@@ -231,7 +239,7 @@ test('POST /public/ask validates input, answers no-basis and is rate limited', a
   assert.equal((await post({ question: 'x'.repeat(400), history: Array(6).fill({ role: 'user', content: 'y'.repeat(3000) }) })).statusCode, 413, 'a body over 16 KB')
   const r = await post({ question: 'khai sinh cần gì?' })
   const { speech, asOf, ...answer } = r.json()
-  assert.deepEqual(answer, { kind: 'no-basis', text: NO_BASIS })
+  assert.deepEqual(answer, noBasisFor('khai sinh cần gì?'), 'the suggestions are made from the published procedures')
   assert.match(asOf, /^\d{4}-\d{2}-\d{2}$/, 'the answer says which day it was read for')
   assert.equal(speech.length, 2, 'one spoken part per sentence of the answer')
   assert.equal((await post({})).statusCode, 400, '9th call')
@@ -485,6 +493,25 @@ test('the server, not the LLM, states which ward a place belongs to', async () =
   assert.equal(none.text, 'Cần tờ khai và giấy chứng sinh [1].', 'no ward, no prefix')
 })
 
+test('the [n] of the answer are rewritten from retrieved block numbers to basis numbers, so a chip opens the line the model meant', async () => {
+  // Retrieved block 1 is dieu-16; with a resolved ward the basis starts with the ward, so dieu-16 is basis line 2.
+  const d = deps({ reply: toolCall({ text: 'Cần tờ khai [1] và giấy chứng sinh [1, 3] [9].', citations: ['article:luat-ho-tich-2014/dieu-16'] }) })
+  const r = await ask({ question: 'phường Sài Gòn khai sinh' }, d)
+  assert.equal(r.citations[0].id, 'area:26740')
+  assert.equal(r.text, 'Bạn đang hỏi về Phường Sài Gòn. Cần tờ khai [2] và giấy chứng sinh [2].')
+  const basis = r.blocks.find((b) => b.type === 'basis').items
+  assert.equal(basis.find((c) => c.n === 2).id, 'article:luat-ho-tich-2014/dieu-16')
+})
+
+test('renumberMarkers maps each block number to its basis line, keeps a range, and drops a marker that names no line', () => {
+  const retrieved = chunks
+  const citations = [{ id: 'area:26740' }, { id: 'service:1.001193' }, { id: 'article:luat-ho-tich-2014/dieu-16' }]
+  assert.equal(renumberMarkers('Phí [2], tờ khai [1].', retrieved, citations), 'Phí [2], tờ khai [3].')
+  assert.equal(renumberMarkers('Xem [1-2] và [2–1].', retrieved, citations), 'Xem [2, 3] và.')
+  assert.equal(renumberMarkers('Theo [3] [9].', retrieved, citations), 'Theo.')
+  assert.equal(renumberMarkers('Lệ phí [5000000] đồng.', retrieved, citations), 'Lệ phí [5000000] đồng.')
+})
+
 test('a number with a unit must appear with that unit in a cited chunk', async () => {
   const say = (text) => ask({ question: 'lệ phí?' }, deps({ reply: toolCall({ text, citations: ['article:luat-ho-tich-2014/dieu-16', 'service:1.001193'] }) }))
   for (const t of ['Lệ phí 16 triệu đồng.', 'Lệ phí 16tr.', 'Lệ phí 8.000 nghìn.', 'Giải quyết trong 16 ngày.']) {
@@ -606,7 +633,7 @@ test('third clarify is not offered', async () => {
   assert.deepEqual(toolNames(d.calls.chat[0].tools), ['answer'])
   const first = deps({ reply: toolCall({ text: 'Không rõ.', citations: [] }) })
   await ask({ question: 'khai sinh', clarifyRounds: 1 }, first)
-  assert.deepEqual(first.calls.chat.map((c) => toolNames(c.tools)), [['answer'], ['answer', 'hoi_lai']])
+  assert.deepEqual(first.calls.chat.map((c) => toolNames(c.tools)), [['answer'], ['hoi_lai', 'tham_khao']])
 })
 
 // Offered next to answer, hoi_lai made the model ask back on questions its bases answer ("which document?") and drop
@@ -621,11 +648,11 @@ test('the model may ask back only after an answer to the question as asked fails
     const r = await ask({ question: 'khai sinh' }, d)
     assert.equal(r.kind, 'clarify')
     assert.equal(r.source, 'ai')
-    assert.deepEqual(d.calls.chat.map((c) => toolNames(c.tools)), [['answer'], ['answer', 'hoi_lai']])
+    assert.deepEqual(d.calls.chat.map((c) => toolNames(c.tools)), [['answer'], ['hoi_lai', 'tham_khao']])
   }
   const redraw = [toolCall({ text: 'Lệ phí là 99.000 đồng.', citations: ['service:1.001193'] }), toolCall({ text: 'Cần tờ khai.', citations: ['service:1.001193'] })]
   const again = deps({ chat: async (messages, tools) => { again.calls.chat.push({ messages, tools }); return redraw.shift() } })
-  assert.deepEqual(await ask({ question: 'khai sinh' }, again), { kind: 'no-basis', text: NO_BASIS }, 'a failed answer gets no second draw')
+  assert.deepEqual(await ask({ question: 'khai sinh' }, again), noBasisFor('khai sinh'), 'a failed answer gets no second draw')
   const down = deps({ chat: async (messages, tools) => { down.calls.chat.push({ messages, tools }); throw new TypeError('fetch failed') } })
   assert.equal((await ask({ question: 'khai sinh' }, down)).kind, 'no-basis')
   assert.equal(down.calls.chat.length, 1, 'an LLM that is down is not asked again')
@@ -637,7 +664,7 @@ test('the model may ask back only after an answer to the question as asked fails
 test('hoi_lai call becomes clarify with 2 to 4 options', async () => {
   const good = deps({ reply: hoiLai({ question: 'Bạn muốn khai sinh cho ai?', options: ['Con mới sinh', 'Người lớn đăng ký muộn'] }) })
   const r = await ask({ question: 'khai sinh' }, good)
-  assert.deepEqual(r, { kind: 'clarify', source: 'ai', text: 'Bạn muốn khai sinh cho ai?', options: [{ value: 'Con mới sinh', label: 'Con mới sinh' }, { value: 'Người lớn đăng ký muộn', label: 'Người lớn đăng ký muộn' }] })
+  assert.deepEqual(r, { kind: 'clarify', source: 'ai', text: 'Bạn muốn khai sinh cho ai?', options: [{ value: 'Con mới sinh', label: 'Con mới sinh' }, { value: 'Người lớn đăng ký muộn', label: 'Người lớn đăng ký muộn' }], model: null })
   for (const options of [['chỉ một'], ['a', 'b', 'c', 'd', 'e']]) {
     const bad = deps({ reply: hoiLai({ question: 'Hỏi?', options }) })
     assert.equal((await ask({ question: 'khai sinh' }, bad)).kind, 'no-basis')
@@ -656,12 +683,12 @@ test('hoi_lai tells the model the limits it is held to, and anything past them s
 
 test('failed grounding gives no-basis', async () => {
   const d = deps({ reply: toolCall({ text: 'Lệ phí là 99.000 đồng.', citations: ['service:1.001193'] }) })
-  assert.deepEqual(await ask({ question: 'khai sinh' }, d), { kind: 'no-basis', text: NO_BASIS })
+  assert.deepEqual(await ask({ question: 'khai sinh' }, d), noBasisFor('khai sinh'))
 })
 
 test('LLM down gives no-basis not a 500', async () => {
   const d = deps({ chat: async () => { throw new TypeError('fetch failed') } })
-  assert.deepEqual(await ask({ question: 'khai sinh' }, d), { kind: 'no-basis', text: NO_BASIS })
+  assert.deepEqual(await ask({ question: 'khai sinh' }, d), noBasisFor('khai sinh'))
 })
 
 test('a good answer whose rules still lack a fact asks it, with the procedure, instead of answering', async () => {
@@ -720,4 +747,390 @@ test('no article is added that the field text does not name', async () => {
   const r = await ask({ question: 'bao lâu có kết quả?' }, timeDeps('Thời hạn giải quyết là 03 ngày làm việc.', timeChunks('nd-123-2015/dieu-21', 'nd-123-2015/dieu-3#p4')))
   assert.equal(r.kind, 'answer')
   assert.deepEqual(citedIds(r), ['service:1.004873#p2'])
+})
+
+// A conversation turn that is not a question: answered from the server's own words, never by retrieval or the model.
+function talkDeps() {
+  const d = deps({ chat: async () => { throw new Error('the LLM must not be called') } })
+  d.retrieve = async () => { throw new Error('nothing to retrieve') }
+  d.catalog = async () => published
+  return d
+}
+
+test('a greeting is answered with what the assistant does and sample questions from published procedures', async () => {
+  for (const question of ['hi', 'xin chào', 'chào bạn', 'cảm ơn', 'bạn là ai']) {
+    const r = await ask({ question, history: [{ role: 'user', content: 'Phường cũ của tôi nay là phường nào?' }] }, talkDeps())
+    assert.equal(r.kind, 'greeting', question)
+    assert.ok(r.text.length > 0)
+    assert.ok(r.suggestions.length >= 3 && r.suggestions.length <= 4)
+    for (const s of r.suggestions) assert.ok(published.some((p) => s.source === `service:${p.code}`), s.source)
+  }
+})
+
+test('the greeting text never points at samples that are not there, and thanks get a thank-you reply', async () => {
+  const d = talkDeps()
+  const hello = await ask({ question: 'xin chào' }, d)
+  assert.match(hello.text, /^Xin chào!/)
+  assert.doesNotMatch(hello.text, /:\s*$/, 'a sentence that reads well aloud on its own')
+  d.catalog = async () => []
+  const bare = await ask({ question: 'xin chào' }, d)
+  assert.deepEqual(bare.suggestions, [])
+  assert.doesNotMatch(bare.text, /ví dụ|mẫu|:\s*$/)
+  const thanks = await ask({ question: 'cảm ơn bạn nhiều' }, talkDeps())
+  assert.equal(thanks.kind, 'greeting')
+  assert.match(thanks.text, /^Không có gì ạ!/)
+})
+
+test('a known ward is not asked for again', async () => {
+  const r = await ask({ question: 'Phường cũ của tôi nay là phường nào?', wardCode: '26740' }, deps())
+  assert.notEqual(r.kind, 'ask-ward')
+  assert.deepEqual(r.ward, { code: '26740', name: 'Phường Sài Gòn' })
+})
+
+// Prod: the model asked back "Phường cũ của bạn thuộc quận nào?" (Quận 1/3/5/10) and, given "Quận 10", named Phường Vườn Lài.
+test('a question about what one\'s old ward is now, without naming it, asks for the ward and never reaches the model', async () => {
+  for (const question of ['Phường cũ của tôi nay là phường nào?', 'Phường cũ của tôi nay là phường nào? Quận 10']) {
+    const r = await ask({ question, clarifyRounds: question.endsWith('10') ? 1 : 0 }, talkDeps())
+    assert.deepEqual(r, { kind: 'ask-ward', text: 'Phường/xã cũ của bạn tên là gì? Ví dụ: Phường Bến Nghé, Quận 1.', model: null }, question)
+  }
+})
+
+test('"Không nhớ" in reply to a ward question offers the ward map and a way on without the ward', async () => {
+  for (const question of ['Không nhớ', 'tôi không biết']) {
+    const r = await ask({ question, replyTo: 'ward' }, talkDeps())
+    assert.equal(r.kind, 'ward-help', question)
+    assert.ok(r.text.length > 0 && !r.text.includes('?'), 'not the same question again')
+    assert.deepEqual(r.links, [{ label: 'Xem bản đồ phường mới', href: '/do-thi' }])
+  }
+})
+
+test('"Không nhớ" that answers no ward question is a question like any other', async () => {
+  const r = await ask({ question: 'Không nhớ' }, deps())
+  assert.notEqual(r.kind, 'ward-help')
+})
+
+test('a ward named in a question is still resolved as before', async () => {
+  const d = deps()
+  const r = await ask({ question: 'Tôi ở phường Bến Nghé quận 1, khai sinh cần gì?' }, d)
+  assert.equal(r.kind, 'answer')
+  assert.deepEqual(r.ward, { code: '26740', name: 'Phường Sài Gòn' })
+  assert.deepEqual((await ask({ question: 'Tôi ở phường Bến Nghé quận 1' }, deps())).ward, { code: '26740', name: 'Phường Sài Gòn' })
+  const named = await ask({ question: 'Phường Bến Nghé nay là phường nào?' }, deps())
+  assert.notEqual(named.kind, 'ask-ward')
+  assert.deepEqual(named.ward, { code: '26740', name: 'Phường Sài Gòn' })
+})
+
+const thamKhao = (text) => ({ tool_calls: [{ function: { name: 'tham_khao', arguments: JSON.stringify({ text }) } }] })
+const NOTE = 'Bạn nên hỏi UBND phường và mang 2 bản sao.'
+const failed = (model) => ({ ...toolCall({ text: 'Không có căn cứ.', citations: [] }), model })
+// One reply per call, in order, each call recorded.
+function turns(replies) {
+  const d = deps({ chat: async (messages, tools) => { d.calls.chat.push({ messages, tools }); return replies.shift() } })
+  return d
+}
+
+test('a general note passes only without legal references, amounts, durations or procedure codes, and within 600 characters', () => {
+  assert.equal(checkNote('Bạn nên hỏi UBND phường và mang 2 bản sao.'), 'Bạn nên hỏi UBND phường và mang 2 bản sao.')
+  assert.equal(checkNote('  Đủ điều kiện thì làm theo quy định của pháp luật, hỏi cán bộ.  '), 'Đủ điều kiện thì làm theo quy định của pháp luật, hỏi cán bộ.')
+  for (const text of ['Làm theo Điều 18 Luật Hộ tịch.', 'Xem khoản 2 của điều này.', 'Theo Luật Hộ tịch, bạn nộp ở phường.',
+    'Theo Nghị định 123/2015/NĐ-CP thì nộp ở phường.', 'Theo Thông tư 04 thì cần tờ khai.', 'Theo Quyết định của UBND thì nộp ở phường.',
+    'Nghị quyết của HĐND quy định mức thu.', 'Mức thu theo 18/2026/NQ-HĐND.']) assert.equal(checkNote(text), null, text)
+  for (const text of ['Lệ phí 100.000 đồng.', 'Lệ phí 50.000đ.', 'Khoảng 100.000 VNĐ.', 'Mất 5 triệu.', 'Lệ phí năm mươi nghìn đồng.'])
+    assert.equal(checkNote(text), null, text)
+  for (const text of ['Giải quyết trong 5 ngày làm việc.', 'Chờ 3 ngày.', 'Khoảng 2 tháng.', 'Trong 24 giờ.', 'Hạn 1 năm.',
+    'Thường giải quyết trong ngày làm việc tiếp theo.', 'Trong năm ngày.']) assert.equal(checkNote(text), null, text)
+  assert.equal(checkNote('Đây là thủ tục 1.000894.'), null)
+  for (const text of ['Theo luật hộ tịch, bạn nộp ở phường.', 'Theo nghị định về hộ tịch thì nộp ở phường.', 'Làm theo thông tư hướng dẫn.',
+    'THEO ĐIỀU 18 LUẬT HỘ TỊCH.', 'Xem quyết định số 12 của UBND.', 'Căn cứ quyết định của UBND thành phố.']) assert.equal(checkNote(text), null, text)
+  for (const text of ['Đăng nhập bằng tài khoản VNeID.', 'Làm theo pháp luật Việt Nam, hỏi cán bộ phường.', 'Nộp ở đâu là bạn tự quyết định.'])
+    assert.equal(checkNote(text), text, text)
+  assert.equal(checkNote('x'.repeat(601)), null)
+  assert.equal(checkNote('x'.repeat(600)), 'x'.repeat(600))
+  for (const text of ['', '   ', 42, null, undefined]) assert.equal(checkNote(text), null, String(text))
+})
+
+// Each family the review found passing; a note fails closed, so a doubtful form drops it whole.
+test('a general note also drops abbreviations, spelled numbers, fees, durations, ages, dates, links and phone numbers', () => {
+  const families = {
+    abbreviations: ['Theo NĐ 123 thì nộp ở phường.', 'Theo NĐ-CP hướng dẫn, nộp ở phường.', 'Theo TT 04 thì cần tờ khai.', 'Theo QĐ 12 của UBND.',
+      'Nghị quyết NQ 18 quy định.', 'Theo BLDS, bạn cần đủ tuổi.', 'Theo BLHS thì bị phạt.', 'Xem Đ.18 nhé.', 'Xem Đ. 18 nhé.'],
+    spelledArticle: ['Xem khoản hai Điều mười tám.', 'Theo điều mười tám thì nộp ở phường.'],
+    otherInstruments: ['Theo Hiến pháp.', 'Theo pháp lệnh về phí.', 'Theo công văn của Sở.', 'Theo chỉ thị của UBND.'],
+    feeNumbers: ['Lệ phí 100.000.', 'Lệ phí là 100.000 mỗi lần.', 'Phí 20 một bản.', 'Mức thu 8000 cho mỗi bản.', 'Lệ phí là hai trăm.'],
+    foreignMoney: ['Lệ phí 5 USD.', 'Khoảng 10 EUR.', 'Khoảng $5.', 'Khoảng 5 đô la.'],
+    durations: ['Mất khoảng một tuần.', 'Mất khoảng nửa tháng.', 'Mất hai tuần.', 'Mất mười lăm phút.', 'Mất 5 hôm.', 'Mất vài ngày.', 'Chờ ba tiếng.'],
+    ages: ['Nam từ đủ 20 tuổi thì được kết hôn.', 'Trẻ dưới 6 tuổi được miễn.'],
+    percent: ['Giảm 50% lệ phí.'],
+    free: ['Thủ tục này miễn phí.', 'Được miễn lệ phí.', 'Không mất lệ phí.', 'Chẳng mất phí gì.'],
+    dates: ['Có hiệu lực từ ngày 1/7/2025.', 'Từ 01/07/2025 thì nộp ở phường.'],
+    links: ['Nộp tại https://dichvucong.gov.vn/abc.', 'Xem http://x.vn.', 'Vào www.dichvucong.gov.vn để nộp.'],
+    phones: ['Gọi 1900 1234 để hỏi.', 'Gọi 028 3829 1234.', 'Gọi 0901234567.', 'Gọi 090.123.4567.'],
+    codes: ['Mã thủ tục 1.00894.', 'Mã 1.0089 nhé.', 'Thủ tục 2.000815 nhé.'],
+  }
+  for (const [family, texts] of Object.entries(families)) for (const text of texts) assert.equal(checkNote(text), null, `${family}: ${text}`)
+  for (const text of ['Bạn nên hỏi UBND phường và mang 2 bản sao.', 'Bạn nên mang giấy tờ tùy thân và hỏi cán bộ Tư pháp.',
+    'Bạn có thể hỏi trên Cổng Dịch vụ công.', 'Trong buổi sáng, bạn hỏi cán bộ.',
+    'Đăng nhập bằng tài khoản VNeID rồi hỏi cán bộ.', 'Đi đến UBND phường, hỏi bộ phận một cửa.'])
+    assert.equal(checkNote(text), text, text)
+})
+
+test('tham_khao tells the model the limits its note is held to', () => {
+  assert.equal(THAM_KHAO_TOOL.function.name, 'tham_khao')
+  const { text } = THAM_KHAO_TOOL.function.parameters.properties
+  assert.equal(text.type, 'string')
+  assert.equal(text.maxLength, 600)
+  assert.deepEqual(THAM_KHAO_TOOL.function.parameters.required, ['text'])
+  assert.match(THAM_KHAO_TOOL.function.description, /600 ký tự/)
+  assert.match(THAM_KHAO_TOOL.function.description, /điều luật.*số tiền.*thời hạn.*mã thủ tục/)
+})
+
+test('a question with no basis gets questions it can answer and the general note the model wrote', async () => {
+  const question = 'Xây nhà cần giấy phép gì?'
+  const d = turns([failed('mo-hinh-gia'), { ...thamKhao(NOTE), model: 'mo-hinh-gia' }])
+  const r = await ask({ question }, d)
+  assert.deepEqual(r, { ...noBasisFor(question, 'mo-hinh-gia'), note: NOTE })
+  assert.ok(r.suggestions.length >= 2 && r.suggestions.length <= 4, JSON.stringify(r.suggestions))
+  for (const s of r.suggestions) assert.ok(published.some((p) => s.source === `service:${p.code}`), s.source)
+  assert.deepEqual(d.calls.chat.map((c) => toolNames(c.tools)), [['answer'], ['hoi_lai', 'tham_khao']])
+})
+
+test('the second call offers no answer tool and its prompt asks for hoi_lai or tham_khao, not answer', async () => {
+  const d = turns([failed(), thamKhao(NOTE)])
+  await ask({ question: 'Xây nhà cần giấy phép gì?' }, d)
+  const [first, second] = d.calls.chat.map((c) => c.messages[0].content)
+  assert.match(first, /gọi công cụ answer/)
+  assert.doesNotMatch(second, /answer/)
+  assert.match(second, /hoi_lai/)
+  assert.match(second, /tham_khao/)
+  assert.match(second, /600 ký tự/)
+  assert.match(first, /không dùng hiểu biết ngoài căn cứ/, 'the answer keeps its rule')
+  assert.doesNotMatch(second, /không dùng hiểu biết ngoài căn cứ|chuẩn bị gì/, 'a general note is not an answer from the bases')
+  assert.match(second, /Tham khảo, chưa có căn cứ pháp lý/)
+  assert.match(second, /UBND phường\/xã, Cổng Dịch vụ công/)
+  assert.match(THAM_KHAO_TOOL.function.description, /chỉ là hướng dẫn chung.*Tham khảo, chưa có căn cứ pháp lý/)
+  assert.doesNotMatch(THAM_KHAO_TOOL.function.description, /chuẩn bị gì/)
+  assert.match(second, /\[1\] article:luat-ho-tich-2014\/dieu-16/, 'the same bases')
+  assert.deepEqual(d.calls.chat[1].messages.slice(1), d.calls.chat[0].messages.slice(1), 'the same turns')
+})
+
+test('a note that fails its check is dropped whole; the suggestions stay', async () => {
+  for (const text of ['Theo Điều 18 Luật Hộ tịch, nộp ở phường.', 'Lệ phí 100.000 đồng.', 'x'.repeat(601)]) {
+    const r = await ask({ question: 'Xây nhà cần giấy phép gì?' }, turns([failed('m'), { ...thamKhao(text), model: 'm' }]))
+    assert.deepEqual(r, noBasisFor('Xây nhà cần giấy phép gì?', 'm'), text)
+  }
+})
+
+test('options the model made up are dropped, and with fewer than two left the citizen gets suggestions, not a question', async () => {
+  const invented = hoiLai({ question: 'Bạn cần giấy phép nào?', options: ['Cấp giấy phép xây dựng', 'Xin giấy phép sửa nhà', 'Đăng ký khai sinh'] })
+  const r = await ask({ question: 'Xây nhà cần giấy phép gì?' }, turns([failed('m'), { ...invented, model: 'm' }]))
+  assert.deepEqual(r, noBasisFor('Xây nhà cần giấy phép gì?', 'm'))
+  const mixed = hoiLai({ question: 'Bạn muốn khai sinh cho ai?', options: ['Cấp giấy khai sinh quốc tế', 'Con mới sinh', 'Người lớn'] })
+  const kept = await ask({ question: 'khai sinh' }, turns([failed('m'), { ...mixed, model: 'm' }]))
+  assert.deepEqual(kept, { kind: 'clarify', source: 'ai', text: 'Bạn muốn khai sinh cho ai?', model: 'm',
+    options: [{ value: 'Con mới sinh', label: 'Con mới sinh' }, { value: 'Người lớn', label: 'Người lớn' }] })
+})
+
+test('the model down on the second call still says which model ran the first', async () => {
+  let n = 0
+  const d = deps({ chat: async () => { if (n++ === 0) return failed('m1'); throw new TypeError('fetch failed') } })
+  assert.deepEqual(await ask({ question: 'Xây nhà cần giấy phép gì?' }, d), noBasisFor('Xây nhà cần giấy phép gì?', 'm1'))
+})
+
+test('a malformed question back still says which model replied', async () => {
+  const two = { tool_calls: [hoiLai({ question: 'Hỏi?', options: ['Con mới sinh', 'Người lớn'] }).tool_calls[0], thamKhao(NOTE).tool_calls[0]], model: 'm' }
+  const notJson = { tool_calls: [{ function: { name: 'hoi_lai', arguments: '{không phải JSON' } }], model: 'm' }
+  for (const reply of [two, notJson]) {
+    assert.deepEqual(await ask({ question: 'Xây nhà cần giấy phép gì?' }, turns([failed('m'), reply])), noBasisFor('Xây nhà cần giấy phép gì?', 'm'))
+  }
+})
+
+test('every result says which model answered, and null when no model ran', async () => {
+  const answered = await ask({ question: 'khai sinh' }, deps({ reply: { ...toolCall({ text: 'Cần tờ khai.', citations: ['service:1.001193'] }), model: 'mo-hinh-gia' } }))
+  assert.equal(answered.kind, 'answer')
+  assert.equal(answered.model, 'mo-hinh-gia')
+  const fallback = await ask({ question: 'Xây nhà?' }, turns([failed('claude-haiku-5-5'), { ...thamKhao(NOTE), model: 'qwen3:4b-instruct' }]))
+  assert.equal(fallback.model, 'qwen3:4b-instruct', 'the model of the call that gave the result')
+  const none = [
+    await ask({ question: 'xin chào' }, talkDeps()),
+    await ask({ question: 'Phường cũ của tôi nay là phường nào?' }, talkDeps()),
+    await ask({ question: 'Không nhớ', replyTo: 'ward' }, talkDeps()),
+    await ask({ question: 'phường Hiệp Thành khai sinh' }, deps()),
+    await ask({ question: 'phường 7 làm khai sinh' }, deps()),
+    await ask({ question: 'Tôi ở phường Phúc Xá, Hà Nội, làm khai sinh ở đâu?' }, deps()),
+    await ask({ question: 'khai sinh cần gì?' }, deps({ chat: async () => { throw new Error('LLM HTTP 500') } })),
+  ]
+  const rules = deps({ chat: async () => { throw new Error('the LLM must not be called') } })
+  rules.rulesFor = async (code) => (code === '1.004873' ? marriageRules : null)
+  none.push(await ask({ question: 'cần gì?', serviceCode: '1.004873', facts: {} }, rules))
+  for (const r of none) assert.equal(r.model, null, r.kind)
+  const missing = deps({ reply: { ...toolCall({ text: 'Cần tờ khai.', citations: ['service:1.001193'] }), model: 'mo-hinh-gia' } })
+  missing.rulesFor = async (code) => (code === '1.001193' ? marriageRules : null)
+  const asked = await ask({ question: 'khai sinh' }, missing)
+  assert.equal(asked.source, 'rule')
+  assert.equal(asked.model, 'mo-hinh-gia', 'the model answered; the rules then asked for a fact')
+})
+
+test('nothing retrieved still suggests the sample questions of the published procedures', async () => {
+  const d = deps()
+  d.retrieve = async () => []
+  assert.deepEqual(await ask({ question: 'Xây nhà cần giấy phép gì?' }, d),
+    { kind: 'no-basis', text: NO_BASIS, suggestions: sampleQuestions(published), model: null })
+  assert.equal(d.calls.chat.length, 0)
+})
+
+// After ask-ward the web sends the citizen's bare reply as wardReply; it may name a phường, a xã or a thị trấn.
+const hcmRows = readFileSync(new URL('../data/areas-hcm.csv', import.meta.url), 'utf8').trim().split('\n').slice(1).map((l) => l.split(','))
+const realIndex = buildAreaIndex(
+  hcmRows.map((r) => ({ code: r[0], name: r[1], district: r[2], province: r[3], new_code: r[4], is_default: r[7] === 'true' })),
+  [...new Map(hcmRows.map((r) => [r[4], { code: r[4], name: r[5] }])).values()], outsideRows())
+const WARD_QUESTION = 'Phường cũ của tôi nay là phường nào?'
+const wardReply = async (reply, extra = { replyTo: 'ward' }) => {
+  const d = deps()
+  d.index = realIndex
+  return ask({ question: `${WARD_QUESTION} ${reply}`, wardReply: reply, ...extra }, d)
+}
+
+test('a bare reply naming an old xã resolves to its new xã', async () => {
+  const r = await wardReply('Tân Thông Hội')
+  assert.equal(r.kind, 'answer')
+  assert.deepEqual(r.ward, { code: '27553', name: 'Xã Củ Chi' })
+})
+
+test('a bare reply that is a xã and an old thị trấn offers both readings, never the ward question again', async () => {
+  const r = await wardReply('Củ Chi')
+  assert.equal(r.kind, 'choose-ward')
+  assert.deepEqual(r.candidates.map((c) => c.code).sort(), ['27496', '27553'])
+})
+
+test('a bare ward reply resolves, with or without a leading ở, tại, thuộc or là', async () => {
+  for (const reply of ['Bến Nghé', 'ở Bến Nghé', 'tại Bến Nghé', 'là phường Bến Nghé', 'Bến Nghé quận 1']) {
+    const r = await wardReply(reply)
+    assert.deepEqual(r.ward, { code: '26740', name: 'Phường Sài Gòn' }, reply)
+  }
+  assert.equal((await wardReply('12')).kind, 'ask-district', 'a bare number is a numbered phường')
+})
+
+test('a reply that names no ward gives the way out, never the same question twice', async () => {
+  for (const reply of ['abc', 'nhà tôi gần chợ']) {
+    const r = await wardReply(reply)
+    assert.equal(r.kind, 'ward-help', reply)
+  }
+})
+
+test('without replyTo, wardReply is ignored', async () => {
+  const r = await wardReply('Bến Nghé', {})
+  assert.equal(r.ward, undefined)
+  assert.notEqual(r.kind, 'ward-help')
+})
+
+test('the bare reply is resolved by lookup, so it is left out of the retrieval query like a ward named in the question', async () => {
+  const d = deps()
+  d.index = realIndex
+  await ask({ question: 'Phường cũ của tôi làm khai sinh cần gì? ở Bến Nghé', wardReply: 'ở Bến Nghé', replyTo: 'ward' }, d)
+  assert.equal(d.calls.retrieve[0], 'Phường cũ của tôi làm khai sinh cần gì?')
+})
+
+// The web sends every typed reply after ask-ward, choose-ward or ask-district as wardReply; after ask-district a bare
+// number goes into the question as "Quận N" while wardReply stays "5".
+test('a typed reply to ask-district is the district, so the ward named in the question is kept', async () => {
+  const d = deps()
+  d.index = realIndex
+  const r = await ask({ question: 'phường 7 làm khai sinh Quận 5', wardReply: '5', replyTo: 'ward' }, d)
+  assert.deepEqual(r.ward, { code: '27316', name: 'Phường An Đông' })
+})
+
+test('a typed reply to choose-ward naming one of the offered wards picks it', async () => {
+  const d = deps()
+  d.index = realIndex
+  const question = 'Tôi ở phường Hiệp Thành thành phố Thủ Dầu Một, khai sinh cần gì?'
+  assert.equal((await ask({ question }, d)).kind, 'choose-ward')
+  const r = await ask({ question: `${question} Phú Lợi`, wardReply: 'Phú Lợi', replyTo: 'ward' }, d)
+  assert.deepEqual(r.ward, { code: '25750', name: 'Phường Phú Lợi' })
+})
+
+// Live with Claude Haiku: the ward was resolved, yet the stripped "… nay là phường nào?" went to the model, whose prompt bars
+// it from saying where a ward belongs, and it asked back every time. The area data answers this question on its own.
+test('a question only about which ward an old ward is now is answered from the area data, without the model', async () => {
+  const d = talkDeps()
+  d.index = realIndex
+  for (const body of [{ question: 'Phường cũ của tôi nay là phường nào? Bến Nghé', replyTo: 'ward', wardReply: 'Bến Nghé' },
+    { question: 'Phường Bến Nghé cũ của tôi nay là phường nào?' }, { question: 'Phường Bến Nghé nay thuộc phường nào vậy?' },
+    { question: 'Phường cũ Bến Nghé nay là phường nào?' }]) {
+    const r = await ask(body, d)
+    assert.equal(r.kind, 'answer', body.question)
+    assert.equal(r.text, 'Phường Bến Nghé (Quận 1) nay thuộc Phường Sài Gòn.', body.question)
+    assert.deepEqual(r.ward, { code: '26740', name: 'Phường Sài Gòn' })
+    assert.deepEqual(r.citations.map((c) => c.id), ['area:26740'])
+    assert.equal(r.model, null)
+  }
+})
+
+test('a ward with a procedure question still goes to the model, with the ward fact in front', async () => {
+  const d = deps()
+  d.index = realIndex
+  for (const question of ['Phường cũ Bến Nghé, làm khai sinh ở đâu?', 'Phường Bến Nghé cũ quận 1, làm khai sinh ở đâu?']) {
+    const r = await ask({ question }, d)
+    assert.match(r.text, /^Phường Bến Nghé \(Quận 1\) nay thuộc Phường Sài Gòn\. /, question)
+  }
+  assert.equal(d.calls.chat.length, 2)
+  const t = talkDeps()
+  t.index = realIndex
+  assert.equal((await ask({ question: 'Phường cũ của tôi nay là phường nào?' }, t)).kind, 'ask-ward', '"của" is not a name')
+  const choose = await ask({ question: 'Phường Hiệp Thành cũ nay là phường nào?' }, talkDeps())
+  assert.equal(choose.kind, 'choose-ward', 'a divided ward still offers its new wards')
+})
+
+// After a typed ward reply the citizen taps a ward or a district; the web sends that typed reply again with the tap.
+const tapped = async (body) => {
+  const d = talkDeps()
+  d.index = realIndex
+  return ask({ replyTo: 'ward', ...body }, d)
+}
+
+test('a ward tapped after a typed reply is that ward, answered from the area data', async () => {
+  const r = await tapped({ question: `${WARD_QUESTION} Phú Thọ`, wardReply: 'Phú Thọ', wardCode: '25747' })
+  assert.equal(r.kind, 'answer')
+  assert.deepEqual(r.ward, { code: '25747', name: 'Phường Thủ Dầu Một' })
+  assert.equal(r.text, 'Phường Phú Thọ (Thành phố Thủ Dầu Một) nay thuộc Phường Thủ Dầu Một.')
+  assert.equal(r.model, null)
+})
+
+test('a district tapped after a typed reply narrows the reply to the ward of that district', async () => {
+  const r = await tapped({ question: `${WARD_QUESTION} 7 Quận 5`, wardReply: '7' })
+  assert.equal(r.kind, 'answer')
+  assert.deepEqual(r.ward, { code: '27316', name: 'Phường An Đông' })
+  assert.equal(r.model, null)
+  const divided = await tapped({ question: `${WARD_QUESTION} 7 Quận 8`, wardReply: '7' })
+  assert.equal(divided.kind, 'choose-ward')
+  assert.deepEqual(divided.candidates.map((c) => c.code).sort(), ['27424', '27619'])
+  const chosen = await tapped({ question: `${WARD_QUESTION} 7 Quận 8`, wardReply: '7', wardCode: '27619' })
+  assert.deepEqual(chosen.ward, { code: '27619', name: 'Xã Bình Hưng' })
+  const named = await tapped({ question: `${WARD_QUESTION} Phú Mỹ Quận 7`, wardReply: 'Phú Mỹ' })
+  assert.equal(named.kind, 'choose-ward', 'never the way out for a ward the data knows')
+})
+
+test('a district tapped after a reply read as several kinds keeps only the reading in that district', async () => {
+  const first = await tapped({ question: `${WARD_QUESTION} Tân Hưng`, wardReply: 'Tân Hưng' })
+  assert.equal(first.kind, 'ask-district')
+  const r = await tapped({ question: `${WARD_QUESTION} Tân Hưng Huyện Bàu Bàng`, wardReply: 'Tân Hưng' })
+  assert.deepEqual(r.ward, { code: '25813', name: 'Phường Bến Cát' })
+  assert.equal(r.model, null)
+})
+
+test('a numbered reply is found apart from the number of the district tapped after it', async () => {
+  for (const [reply, district, code] of [['1', 'Quận 10', '27190'], ['5', 'Quận 5', '27316']]) {
+    const r = await tapped({ question: `${WARD_QUESTION} ${reply} ${district}`, wardReply: reply })
+    assert.deepEqual(r.ward?.code, code, `${reply} ${district}`)
+  }
+})
+
+test('a reply whose name only looks like a kind word without diacritics ("Xà Bang") is still read as a name', async () => {
+  const r = await tapped({ question: `${WARD_QUESTION} Xà Bang`, wardReply: 'Xà Bang' })
+  assert.deepEqual(r.ward, { code: '26596', name: 'Xã Châu Đức' })
+  assert.equal(r.model, null)
+})
+
+test('a general note that gives hours written with h is dropped, while words with an h are kept', () => {
+  for (const text of ['Thường có kết quả trong 24h.', 'Nộp trước 17h để nhận trong ngày.', 'Chờ khoảng 48 h.']) assert.equal(checkNote(text), null, text)
+  for (const text of ['Hỏi cán bộ phường để được hướng dẫn.', 'Mang theo CCCD và hộ khẩu.']) assert.equal(checkNote(text), text, text)
 })
