@@ -94,6 +94,22 @@ Một số chỉ số khác trên cả bộ:
 
 Năm ca b05, p04, p05, p06, p08 vẫn sai như mục 4. Ca thứ sáu là w04: hỏi lại cùng câu ba lần thì hai lần trả lời đúng, một lần trợ lý hỏi lại loại giấy tờ. Đây là dao động của mô hình, không phải lỗi cố định. Ba ca `knowledge` không đạt vì stack sạch chưa có mục tri thức để trích. Ba ca `link` không đạt vì mô hình 4B không đi theo liên kết. Việc thêm dữ liệu mẫu cho nhóm `knowledge` và thử mô hình lớn hơn được dời sang đợt nâng cấp trợ lý sau.
 
+### Nhóm `conversation` và mô hình đã trả lời
+
+Nhóm `conversation` (8 ca, `v01`–`v08`) đo phần hội thoại quanh câu hỏi thủ tục. Các ca chỉ kiểm `kind` và nguồn của gợi ý, không kiểm câu chữ, nên không phụ thuộc mô hình:
+
+| Ca | Câu hỏi | Kỳ vọng |
+|---|---|---|
+| `v01`, `v02` | "hi", "xin chào" | `greeting`, có ít nhất 2 câu hỏi gợi ý |
+| `v03` | "Phường cũ của tôi nay là phường nào?" | `ask-ward`, không chọn phường nào |
+| `v04` | "Không nhớ", gửi kèm `replyTo: 'ward'` | `ward-help`, có ít nhất một liên kết |
+| `v05`, `v06` | Hai câu ngoài phạm vi (giấy phép kinh doanh, thuế thu nhập cá nhân) | `no-basis`, có ít nhất 2 gợi ý |
+| `v07`, `v08` | "Tôi cần làm giấy tờ", "Thủ tục gì cũng được" | `clarify` hoặc `no-basis` (có ít nhất 2 gợi ý) |
+
+Mỗi gợi ý phải có nguồn là một thủ tục đã xuất bản (`service:<mã>`) hoặc một mục tri thức (`KT-…`). Nếu `no-basis` có `note` thì `note` phải qua `checkNote` (không điều luật, số tiền, thời hạn hay mã thủ tục).
+
+Mỗi dòng kết quả có trường `model`: tên mô hình quyết định kết quả, hoặc `null` khi không mô hình nào chạy (chào, hỏi phường, câu hỏi từ quy tắc). Cuối lần chạy, bộ đánh giá in mỗi mô hình một dòng `Mô hình đã trả lời: <tên> x <số lượt>`, và tệp JSON có `summary.answeredBy`, `summary.provider`, `summary.model`. Lần chạy với Claude có thể ghi tên khác `summary.model` cho một số lượt: lượt quá `ANTHROPIC_DAILY_CALLS` hoặc gặp lỗi phía Anthropic dùng Ollama, nên đọc `answeredBy` để biết mô hình nào đã trả lời.
+
 ## 3. Những gì đã chỉnh và vì sao
 
 Lần chạy đầu cho thấy ba nguyên nhân chính; mỗi thay đổi có kiểm thử đơn vị trong `app/server/*.test.js`.
@@ -136,4 +152,18 @@ scripts/eval-assistant.sh            # kết quả: app/eval/results/assistant-<
 scripts/eval-assistant.sh nhan-moi   # kết quả: app/eval/results/assistant-<ngày>-nhan-moi.json
 ```
 
-Bảng tổng hợp và các ca sai in ra màn hình; tệp JSON chứa từng ca (câu trả lời, trích dẫn, các đoạn đã truy xuất, thời gian) cùng tên mô hình, ngày chạy và commit (`-dirty` khi mã nguồn khác commit; các lần `run2`–`run4` chạy trên mã nguồn sau đó được commit thành `36647a0`). Đổi mô hình bằng biến `LLM_MODEL` / `EMBED_MODEL` trong `.env`. Mỗi lần chạy mất khoảng 8 phút trên máy phát triển nêu trên.
+Bảng tổng hợp và các ca sai in ra màn hình; tệp JSON chứa từng ca (câu trả lời, trích dẫn, các đoạn đã truy xuất, thời gian) cùng tên mô hình, ngày chạy và commit (`-dirty` khi mã nguồn khác commit; các lần `run2`–`run4` chạy trên mã nguồn sau đó được commit thành `36647a0`). Đổi mô hình bằng biến `LLM_MODEL` / `EMBED_MODEL` trong `.env`.
+
+Chọn nhà cung cấp bằng biến môi trường `LLM_PROVIDER` đặt ngay trước lệnh (biến trong shell được ưu tiên hơn `.env`). Chạy với Ollama (mô hình `qwen3:4b-instruct`, mốc so sánh):
+
+```bash
+LLM_PROVIDER=ollama scripts/eval-assistant.sh ollama
+```
+
+Chạy với Claude cần `ANTHROPIC_API_KEY` đã có trong `.env` (lượt này gửi câu hỏi đã làm sạch và đoạn căn cứ công khai sang Anthropic, và tốn một khoản nhỏ tiền API):
+
+```bash
+LLM_PROVIDER=anthropic scripts/eval-assistant.sh anthropic
+```
+
+Hai lệnh ghi `app/eval/results/assistant-<ngày>-ollama.json` và `assistant-<ngày>-anthropic.json`. Kiểm `answeredBy` trong tệp kết quả để chắc chắn lượt Anthropic thật sự do Claude trả lời. Mỗi lần chạy mất khoảng 8 phút trên máy phát triển nêu trên.

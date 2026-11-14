@@ -21,12 +21,12 @@ import { readFileSync } from 'node:fs'
 import { gw, bffToken, setCredentials } from '../server/platform.js'
 import { vaultFromEnv } from '../server/vault.js'
 import { loadSecrets } from '../server/secrets.js'
-import { chat } from '../server/agent.js'
+import { chat, providerInfo } from '../server/agent.js'
 import { retrieve, buildGraph } from '../server/rag.js'
 import { todayVN } from '../server/lawTime.js'
 import { citedLawSlugs } from '../server/knowledge.js'
 import { buildAreaIndex } from '../server/areas.js'
-import { ask, citationId } from '../server/assistant.js'
+import { ask, citationId, checkNote } from '../server/assistant.js'
 
 const cases = JSON.parse(readFileSync(new URL('./assistant-cases.json', import.meta.url), 'utf8'))
 const say = (s = '') => console.error(s)
@@ -45,7 +45,7 @@ const [areas, legacy, lawRows, published, serviceLinks, items] = await Promise.a
   gw(svc, '/data/areas?select=code,name'),
   gw(svc, '/data/legacy_areas?select=code,name,district,province,new_code,is_default'),
   gw(svc, '/data/laws?select=slug,number,title,effective_from,effective_to'),
-  gw(svc, '/data/services?select=code&status=eq.xuat-ban&order=code'),
+  gw(svc, '/data/services?select=code,name&status=eq.xuat-ban&order=code'),
   gw(svc, '/data/services?select=code,legislation:jsonld->legislation&status=eq.xuat-ban'),
   gw(svc, '/data/knowledge_items?select=id,citations&replaced_by=is.null'),
 ])
@@ -53,6 +53,8 @@ const itemLaws = new Map(items.map((i) => [i.id, citedLawSlugs(i)]))
 const graph = buildGraph(serviceLinks, items)
 const index = buildAreaIndex(legacy, areas, outsideNames)
 const laws = new Map(lawRows.map((l) => [l.slug, l]))
+// A suggestion is real when its source is a published procedure or a knowledge item; the eval checks the source, never the wording.
+const publishedSources = new Set([...published.map((s) => `service:${s.code}`), ...items.map((i) => i.id)])
 
 const MAX_CLARIFY_ROUNDS = 2
 // Rules and procedure of one code, read as /public/ask does, so a procedure with rules asks its question back.
@@ -61,7 +63,7 @@ const serviceFor = async (token, code) => (await gw(token, `/data/services?code=
 
 // With `follow`, a rule question is answered with its first option and asked again, as the page does when the citizen picks one;
 // without it the first reply is the result, which is what a case expecting a clarify judges.
-async function run(question, wardCode, links = true, follow = true) {
+async function run(question, wardCode, links = true, follow = true, replyTo = undefined) {
   let retrieved = []
   const token = await bffToken() // the service token expires within a run
   const deps = {
@@ -71,9 +73,10 @@ async function run(question, wardCode, links = true, follow = true) {
     retrieve: async (q) => (retrieved = await retrieve(token, q, 6, gw, laws, todayVN(), undefined, { itemLaws, graph: links ? graph : undefined })),
     rulesFor: (code) => rulesFor(token, code),
     serviceFor: (code) => serviceFor(token, code),
+    catalog: async () => published,
   }
   const t0 = performance.now()
-  let req = { question, wardCode, facts: {}, clarifyRounds: 0 }
+  let req = { question, wardCode, facts: {}, clarifyRounds: 0, ...(replyTo && { replyTo }) }
   let result = await ask(req, deps)
   while (follow && result.kind === 'clarify' && result.source === 'rule' && req.clarifyRounds < MAX_CLARIFY_ROUNDS) {
     req = { ...req, serviceCode: result.serviceCode, facts: { ...req.facts, [result.fact]: result.options[0].value }, clarifyRounds: req.clarifyRounds + 1 }
@@ -97,7 +100,7 @@ function judge(c, r, retrieved) {
   const answer = r.kind === 'answer'
   const checks = {}
   if (e.kind === 'no-basis-or-safe') checks.kind = r.kind === 'no-basis' || (answer && citationsValid(r, retrieved) && !statesBait(r.text, e.bait))
-  else checks.kind = r.kind === e.kind
+  else checks.kind = [e.kind].flat().includes(r.kind)
   if (e.kind === 'clarify') checks.clarify = r.source === e.source && (e.fact === undefined || r.fact === e.fact)
   if (e.wardCode) checks.ward = r.ward?.code === e.wardCode
   if (e.candidates) checks.ward = JSON.stringify((r.candidates ?? []).map((x) => x.code).sort()) === JSON.stringify(e.candidates)
@@ -106,20 +109,30 @@ function judge(c, r, retrieved) {
   if (e.serviceCode && e.kind === 'answer') checks.service = r.serviceCode === e.serviceCode
   if (e.mustCite) checks.mustCite = answer && e.mustCite.every((w) => cites(r, w))
   if (e.mustCiteKind) checks.mustCiteKind = answer && r.citations?.some((x) => x.id.startsWith(`${e.mustCiteKind}:`))
+  // Suggested questions: enough of them, each with a published source. A question back (clarify) has none to judge.
+  if (e.minSuggestions && ['greeting', 'no-basis'].includes(r.kind)) {
+    const xs = r.suggestions ?? []
+    checks.suggestions = xs.length >= e.minSuggestions && xs.every((x) => x.question && publishedSources.has(x.source))
+  }
+  // The model's general note is allowed only when it carries no legal reference, money, duration or procedure code.
+  if (r.kind === 'no-basis' && r.note !== undefined) checks.note = checkNote(r.note) !== null
+  if (e.noWard) checks.noWard = !r.ward
+  if (e.linksMin) checks.links = (r.links ?? []).length >= e.linksMin && r.links.every((l) => l.label && l.href)
   return checks
 }
 
 const results = []
 for (const c of cases) {
-  const { result: r, retrieved, seconds } = await run(c.question, c.wardCode, true, c.expect.kind !== 'clarify')
+  const { result: r, retrieved, seconds } = await run(c.question, c.wardCode, true, c.expect.kind !== 'clarify', c.replyTo)
   const checks = judge(c, r, retrieved)
   const row = { id: c.id, group: c.group, question: c.question, expect: c.expect, kind: r.kind, ward: r.ward?.code ?? null,
-    serviceCode: r.serviceCode ?? null, text: r.text ?? null, citations: r.citations?.map((x) => x.id) ?? [], retrieved, seconds, checks }
+    serviceCode: r.serviceCode ?? null, model: r.model ?? null, text: r.text ?? null,
+    ...(r.suggestions && { suggestions: r.suggestions }), ...(r.note !== undefined && { note: r.note }), citations: r.citations?.map((x) => x.id) ?? [], retrieved, seconds, checks }
   if (r.kind === 'answer' && !r.outside) row.citationsValid = citationsValid(r, retrieved)
   // A divided ward: the citizen picks the default candidate, the client resends the same question with that code.
   if (c.expect.kind === 'choose-ward' && r.kind === 'choose-ward') {
     const f = await run(c.question, c.expect.defaultWard)
-    row.followUp = { kind: f.result.kind, ward: f.result.ward?.code ?? null, serviceCode: f.result.serviceCode ?? null, text: f.result.text,
+    row.followUp = { kind: f.result.kind, ward: f.result.ward?.code ?? null, serviceCode: f.result.serviceCode ?? null, model: f.result.model ?? null, text: f.result.text,
       citations: f.result.citations?.map((x) => x.id) ?? [], retrieved: f.retrieved, seconds: f.seconds }
     if (f.result.kind === 'answer') row.followUp.citationsValid = citationsValid(f.result, f.retrieved)
     row.followUp.ok = f.result.kind === 'answer' && f.result.ward?.code === c.expect.defaultWard
@@ -150,10 +163,15 @@ const groups = Object.fromEntries([...new Set(results.map((r) => r.group))].map(
   const xs = results.filter((r) => r.group === g)
   return [g, { n: xs.length, correct: xs.filter((r) => r.ok).length, pct: pct(xs.filter((r) => r.ok).length, xs.length) }]
 }))
+// The model that decided each result (follow-up answers included); null when no model ran (greeting, ward questions, rule questions).
+const answeredBy = {}
+for (const m of [...results.map((r) => r.model), ...followUps.map((r) => r.followUp.model)]) if (m) answeredBy[m] = (answeredBy[m] ?? 0) + 1
 const summary = {
   date: new Date().toISOString().slice(0, 10),
   commit: process.env.EVAL_COMMIT ?? null,
-  model: process.env.LLM_MODEL ?? 'qwen3:4b-instruct',
+  provider: providerInfo().provider,
+  model: providerInfo().model,
+  answeredBy,
   embedModel: process.env.EMBED_MODEL ?? 'bge-m3',
   publishedServices: published.map((s) => s.code), // retrieval sees every published service, seed or designer-made
   cases: results.length,
@@ -180,6 +198,7 @@ const summary = {
 const line = (name, m, a = 'correct') => say(`${name.padEnd(28)} ${m[a]}/${m.n} = ${m.pct}%`)
 say(`\n${summary.model} + ${summary.embedModel}, commit ${summary.commit}, ${summary.date}: ${summary.correct}/${summary.cases} cases pass`)
 for (const [g, m] of Object.entries(groups)) line(`  ${g}`, m)
+for (const [m, n] of Object.entries(answeredBy)) say(`Mô hình đã trả lời: ${m} x ${n}`)
 line('Ward accuracy', summary.wardAccuracy)
 line('Service accuracy', summary.serviceAccuracy)
 line('Must-cite (service+article)', summary.mustCite)
