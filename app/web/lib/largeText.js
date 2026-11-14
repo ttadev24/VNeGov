@@ -18,10 +18,11 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 export const LARGE_KEY = 'vnegov.chu-lon'
-// The citizen pages the mode applies to. Hỏi đáp, the sheet and the tracking page draw their own one-task screens; the other two
-// keep their layout with 64px buttons and larger text, and keep the button that turns the mode off.
-export const LARGE_PATHS = ['/hoi-dap', '/thu-tuc', '/doc-giay', '/phieu', '/theo-doi']
-export const isLargePath = (path) => LARGE_PATHS.includes(path)
+// The citizen pages the mode applies to. Hỏi đáp, the sheet and the tracking page draw their own one-task screens; the others,
+// and the law pages under /id/ a citation chip opens, keep their layout with 64px buttons and larger text, and keep the button
+// that turns the mode off (DESIGN.md section 7).
+export const LARGE_PATHS = ['/hoi-dap', '/thu-tuc', '/doc-giay', '/phieu', '/theo-doi', '/nguon', '/do-thi']
+export const isLargePath = (path) => LARGE_PATHS.includes(path) || path.startsWith('/id/')
 export const bigTextPath = (path) => path === '/' || isLargePath(path)
 
 export function isLarge(storage = globalThis.localStorage) {

@@ -25,6 +25,7 @@ import { fmtDateTime } from '../../../lib/helpers.js'
 import { startPolling } from '../../../lib/polling.js'
 import { Chip } from '../../../components/ui/Chip.js'
 import { canWrite, connectSteps, shapeAccess, shapeEvents, validateGrantForm } from '../../../lib/mcpAccess.js'
+import Skeleton from '../../../components/ui/Skeleton.js'
 
 const POLL_MS = 10000
 const LD_ONLY = 'Chỉ tài khoản lãnh đạo Sở được xem và cấp quyền truy cập AI.'
@@ -60,8 +61,8 @@ function ConfirmDialog({ action, row, running, onCancel, onConfirm }) {
         <p>{text.ask} {row.name} ({row.email})?</p>
         <p className="doc-meta">{text.effect}</p>
         <div className="actions">
-          <button type="button" className="secondary" disabled={running} onClick={onCancel}>Huỷ</button>
-          <button type="button" className={action === 'revoke' ? 'primary danger' : 'primary'} disabled={running} onClick={onConfirm}>{running ? 'Đang xử lý…' : text.button}</button>
+          <button type="button" className="btn" disabled={running} onClick={onCancel}>Huỷ</button>
+          <button type="button" className={action === 'revoke' ? 'btn btn-danger' : 'btn btn-primary'} disabled={running} onClick={onConfirm}>{running ? 'Đang xử lý…' : text.button}</button>
         </div>
       </div>
     </div>,
@@ -85,8 +86,8 @@ function TempPassword({ issued, onDismiss }) {
       <p className="nguon-quote"><code>{issued.password}</code></p>
       <p><strong>Chỉ hiện một lần.</strong> Gửi cho người dùng qua kênh riêng; họ phải đổi mật khẩu khi đăng nhập lần đầu. Đóng khung này là không xem lại được.</p>
       <div className="choices">
-        <button type="button" className="secondary" onClick={copy}>Sao chép</button>
-        <button type="button" className="primary" onClick={onDismiss}>Đã lưu, ẩn đi</button>
+        <button type="button" className="btn" onClick={copy}>Sao chép</button>
+        <button type="button" className="btn btn-primary" onClick={onDismiss}>Đã lưu, ẩn đi</button>
       </div>
       {copied && <p className="doc-meta">{copied}</p>}
     </div>
@@ -117,7 +118,7 @@ function GrantForm({ busy, onCreate }) {
       {field('name', 'Họ tên', 'text', 'off')}
       {field('email', 'Email', 'email', 'off')}
       {field('unit', 'Đơn vị', 'text', 'off')}
-      <p><button type="submit" className="primary" disabled={busy}>Cấp quyền</button></p>
+      <p><button type="submit" className="btn btn-primary" disabled={busy}>Cấp quyền</button></p>
     </form>
   )
 }
@@ -140,7 +141,7 @@ function AccessTable({ rows, write, busy, onAsk }) {
             {write && (
               <td data-label="Thao tác">
                 {r.action
-                  ? <button type="button" className={r.action === 'revoke' ? 'secondary danger' : 'secondary'} disabled={busy} onClick={() => onAsk(r.action, r)}>{ACTIONS[r.action].button}<span className="sr-only"> {r.name}</span></button>
+                  ? <button type="button" className={r.action === 'revoke' ? 'btn btn-danger' : 'btn'} disabled={busy} onClick={() => onAsk(r.action, r)}>{ACTIONS[r.action].button}<span className="sr-only"> {r.name}</span></button>
                   : <span className="doc-meta">Không có</span>}
               </td>
             )}
@@ -262,9 +263,9 @@ export default function McpAccessPage() {
 
   return (
     <section aria-labelledby="h-mcp">
-      <h2 id="h-mcp">Truy cập AI</h2>
+      <h1 id="h-mcp">Truy cập AI</h1>
       {!kc.authenticated ? (
-        <p>Đăng nhập bằng tài khoản lãnh đạo Sở. <button type="button" className="link" onClick={() => login()}>Đăng nhập</button></p>
+        <p>Đăng nhập bằng tài khoản lãnh đạo Sở. <button type="button" className="btn btn-ghost" onClick={() => login()}>Đăng nhập</button></p>
       ) : (
         <>
           {!write && <p className="role-banner"><span aria-hidden="true">i </span>{LD_ONLY}</p>}
@@ -292,13 +293,13 @@ export default function McpAccessPage() {
 
           <section className="lu-section" aria-labelledby="h-mcp-access">
             <h3 id="h-mcp-access">Quyền đã cấp</h3>
-            {rows ? <AccessTable rows={rows} write={write} busy={busy} onAsk={(action, row) => setPending({ action, row })} /> : !readError && <p className="status">Đang tải…</p>}
+            {rows ? <AccessTable rows={rows} write={write} busy={busy} onAsk={(action, row) => setPending({ action, row })} /> : !readError && <div aria-busy="true" aria-label="Đang tải quyền đã cấp"><Skeleton lines={3} height={44} /></div>}
           </section>
 
           <section className="lu-section" aria-labelledby="h-mcp-log">
             <h3 id="h-mcp-log">Nhật ký gần nhất</h3>
             <p className="doc-meta">100 dòng gần nhất. Nhật ký chỉ ghi công cụ, kết quả và thời gian; không ghi câu hỏi hay câu trả lời.</p>
-            {lines ? <EventsTable lines={lines} /> : !readError && <p className="status">Đang tải…</p>}
+            {lines ? <EventsTable lines={lines} /> : !readError && <div aria-busy="true" aria-label="Đang tải nhật ký"><Skeleton lines={3} height={44} /></div>}
           </section>
 
           {pending && <ConfirmDialog action={pending.action} row={pending.row} running={busy} onCancel={() => setPending(null)} onConfirm={confirm} />}

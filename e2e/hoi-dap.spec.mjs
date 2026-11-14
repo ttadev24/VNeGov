@@ -236,3 +236,47 @@ test('a question without basis offers questions the assistant can answer, and a 
   test.info().annotations.push({ type: 'suggestion', description: `${picked}${asked.length ? `, asked back: ${asked.join(' / ')}` : ''}` })
   await expect(answer.locator('.answer-card'), 'a suggested question has a basis').toBeVisible()
 })
+
+// DESIGN.md section 5, Motion: a new answer fades and rises in, and not at all under prefers-reduced-motion.
+for (const [motion, expected] of [['no-preference', 'answer-in'], ['reduce', 'none']]) {
+  test.describe(`with prefers-reduced-motion: ${motion}`, () => {
+    test(`a new answer has the animation ${expected}`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: motion })
+      await askReturns(page, AI_ASK_BACK)
+      await page.goto('/hoi-dap')
+      const reply = await ask(page, `Câu hỏi đo chuyển động (kiểm thử ${Date.now()})`)
+      expect(await reply.evaluate((el) => getComputedStyle(el).animationName)).toBe(expected)
+    })
+  })
+}
+
+// DESIGN.md section 5, Button: one primary button in the chat, on the newest answer; the ask box sends with "Hỏi", a secondary
+// button, and the typed reply to a question asked back with "Gửi".
+const PROCEDURE_ANSWER = {
+  kind: 'answer',
+  text: 'Bạn mang tờ khai và giấy tờ tùy thân tới UBND phường nơi cư trú (kiểm thử).',
+  serviceCode: SERVICE,
+  citations: [],
+  blocks: [{ type: 'actions', items: [{ kind: 'checklist' }, { kind: 'ask-officer' }] }],
+}
+
+test('only the newest answer keeps "Lập phiếu chuẩn bị" as the primary button', async ({ page }) => {
+  await page.goto('/hoi-dap')
+  const send = page.locator('.composer').getByRole('button', { name: 'Hỏi', exact: true })
+  await expect(send).toHaveText('Hỏi')
+  await expect(send).not.toHaveClass(/btn-primary/)
+  await askReturns(page, PROCEDURE_ANSWER)
+  await ask(page, `Câu hỏi thứ nhất (kiểm thử ${Date.now()})`)
+  await askReturns(page, PROCEDURE_ANSWER)
+  const newest = await ask(page, `Câu hỏi thứ hai (kiểm thử ${Date.now()})`)
+  const primary = chat(page).locator('.btn-primary')
+  await expect(primary).toHaveCount(1)
+  await expect(newest.locator('.btn-primary')).toHaveText('Lập phiếu chuẩn bị')
+})
+
+test('the typed reply to a question asked back is sent with "Gửi"', async ({ page }) => {
+  await askReturns(page, AI_ASK_BACK)
+  await page.goto('/hoi-dap')
+  const reply = await ask(page, `Câu hỏi được hỏi lại (kiểm thử ${Date.now()})`)
+  await expect(reply.locator('.blk-choice-type').getByRole('button', { name: 'Gửi', exact: true })).toBeVisible()
+})

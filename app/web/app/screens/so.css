@@ -38,10 +38,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .so-push { margin-left: auto; }
 
   /* Chips and banners: the words carry the state, the tone repeats it (DESIGN.md section 5). */
-  .so-page .chip { min-height: 24px; font-size: 13px; font-weight: 600; }
-  .so-page .chip svg { flex: none; width: 14px; height: 14px; }
-  .so-page .chip[data-tone='late'] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
-  .so-page .chip[data-tone='info'] { background: var(--info-soft); border-color: var(--info); color: var(--info); }
   .so-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 12px; border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink); font-size: 14px; line-height: 1.55; }
   .so-banner[hidden] { display: none; }
   .so-banner svg { flex: none; width: 18px; height: 18px; color: var(--warn); }

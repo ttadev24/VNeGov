@@ -18,7 +18,6 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import '../../../screens/so.css'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ArrowUUpLeft, Info, SealCheck } from '@phosphor-icons/react'
@@ -34,6 +33,8 @@ import AiDraftDiff from '../../../../components/so/AiDraftDiff.js'
 import CheckChips from '../../../../components/so/CheckChips.js'
 import DueChip from '../../../../components/so/DueChip.js'
 import ReturnDialog from '../../../../components/so/ReturnDialog.js'
+import Skeleton from '../../../../components/ui/Skeleton.js'
+import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 
 const draftOf = (item) => (item.kind === 'answer' ? item.draft : item.body)
 
@@ -159,12 +160,9 @@ export default function DuyetPage() {
       </header>
       <p className="so-banner" role="status" hidden={!notice}>{notice}</p>
       {error && (
-        <div className="error" role="alert">
-          <p>Không tải được danh sách chờ duyệt: {error}. Các bản thảo vẫn còn nguyên.</p>
-          <p><button type="button" className="btn" onClick={load}>Thử lại</button></p>
-        </div>
+        <ErrorBlock message="Không tải được danh sách chờ duyệt." kept="Các bản thảo vẫn còn nguyên." onRetry={load} />
       )}
-      {!data && !error && <div aria-busy="true" aria-label="Đang tải"><span className="skeleton" style={{ '--sk-h': '240px' }} /></div>}
+      {!data && !error && <div aria-busy="true" aria-label="Đang tải danh sách chờ duyệt"><Skeleton lines={3} height={80} /></div>}
       {data && items.length === 0 && (
         <div className="card so-blank">
           <p>Không có gì chờ duyệt. Khi chuyên viên trình, mục đó hiện ở đây.</p>

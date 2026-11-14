@@ -21,6 +21,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { linkedGraph } from '../../../lib/api.js'
 import { citationHref, wardChain, domainOf } from '../../../lib/helpers.js'
+import Skeleton from '../../../components/ui/Skeleton.js'
 
 const HEADINGS = ['Phường/xã cũ', 'Phường/xã mới', 'Thủ tục', 'Điều luật']
 const COL_W = 210
@@ -79,18 +80,18 @@ export default function GraphPage() {
 
   return (
     <section aria-labelledby="h-graph">
-      <h2 id="h-graph">Đồ thị: từ phường cũ đến căn cứ pháp lý</h2>
+      <h1 id="h-graph">Đồ thị: từ phường cũ đến căn cứ pháp lý</h1>
       <p className="lead">Nhập tên phường/xã cũ hoặc mới. Sơ đồ đi từ đơn vị cũ, qua phường/xã mới, đến các thủ tục áp dụng và Điều luật làm căn cứ.</p>
       <form className="ask-form" onSubmit={show}>
         <label htmlFor="ward-name">Tên phường/xã</label>
         <div className="ask-line">
           <input id="ward-name" value={query} maxLength={100} required autoComplete="off" onChange={(e) => setQuery(e.target.value)} />
-          <button type="submit" className="primary" disabled={busy || !query.trim()}>Xem</button>
+          <button type="submit" className="btn btn-primary" disabled={busy || !query.trim()}>Xem</button>
         </div>
       </form>
       <p><a href="/id/graph.jsonld" download="graph.jsonld">Tải JSON-LD</a> (toàn bộ đồ thị, dùng lại được theo schema.org)</p>
       {error && <p className="error" role="alert">{error}</p>}
-      {busy && <p className="status" role="status">Đang tải đồ thị…</p>}
+      {busy && <div aria-busy="true" aria-label="Đang tải đồ thị"><Skeleton lines={1} height={320} /></div>}
       {empty ? (
         <p role="status">Không tìm thấy phường/xã nào tên “{shown}”.</p>
       ) : layout && (

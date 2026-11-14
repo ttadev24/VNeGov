@@ -48,7 +48,7 @@ Nhân vật: một người ở phường Bến Nghé cũ (Quận 1), đã từn
 **1.2 Trả lời dạng khối.** Chọn «Đã ly hôn».
 - Câu trả lời hiện thành khối: số liệu chính (lệ phí 4.000 đồng, thời hạn giải quyết, giá trị sử dụng 6 tháng kể từ ngày cấp, nơi nộp), danh sách giấy tờ, trong đó có **Thông tin Bản án/Quyết định ly hôn** (do quy tắc thêm vào vì người dùng đã ly hôn), các bước giải quyết, căn cứ và hàng nút hành động.
 - Chỉ vào một con số và chỉ số trích dẫn cạnh nó, rồi xuống khối **Căn cứ**: đoạn luật nguyên văn mà con số lấy từ đó (lệ phí: Nghị quyết 18/2026/NQ-HĐND, Điều 1 và Phụ lục). Nói: *AI chọn loại khối, còn số liệu do máy chủ lấy từ dữ liệu thủ tục; AI không viết số*.
-- Chỉ ra hàng nút: **Tính hồ sơ của tôi**, **Tải giấy tờ**, **Cổng Dịch vụ công**, Đọc to, **Hỏi cán bộ**. Bấm **Đọc to** (nếu `tts` và `asr` đang chạy) để nghe câu trả lời.
+- Chỉ ra hàng nút: **Lập phiếu chuẩn bị**, **Tải giấy tờ**, **Cổng Dịch vụ công**, Đọc to, **Hỏi cán bộ**. Bấm **Đọc to** (nếu `tts` và `asr` đang chạy) để nghe câu trả lời.
 
 **1.3 Đọc giấy tờ.** Bấm **Tải giấy tờ** (trang `/doc-giay`) và chọn `quyet-dinh-ly-hon.png`.
 - Màn đọc hỏi xác nhận loại giấy («Bản án/Quyết định ly hôn»: **Đúng** hoặc **Không phải**), rồi liệt kê từng trường có số trùng với khung đỏ đánh số trên ảnh: cơ quan, số (47/2024/QĐST-HNGĐ), ngày ban hành (19/06/2024), tên một bên.

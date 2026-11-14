@@ -69,3 +69,29 @@ for (const { path, role, ready } of darkPages) {
     })
   })
 }
+
+// DESIGN.md section 4: every page has exactly one h1, the citizen pages in Chữ lớn as well.
+const ONE_H1 = ['/', '/hoi-dap', '/thu-tuc', '/doc-giay', '/theo-doi', '/nguon', '/do-thi', '/id/law/luat-ho-tich-2014/dieu-16']
+const ONE_H1_LARGE = ['/hoi-dap', '/theo-doi']
+const ONE_H1_STAFF = ['/so/hang-viec', '/so/dieu-hanh', '/thiet-ke', '/truy-cap-mcp']
+
+async function oneH1(page, path) {
+  await page.goto(path)
+  await expect(page.getByRole('main').first()).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  await expect(page.locator('h1'), `one h1 on ${path}`).toHaveCount(1)
+}
+
+test.describe('one h1 on each page', () => {
+  for (const path of ONE_H1) test(`${path} has one h1`, async ({ page }) => oneH1(page, path))
+})
+
+test.describe('one h1 on each page in Chữ lớn', () => {
+  test.beforeEach(async ({ page }) => page.addInitScript(() => localStorage.setItem('vnegov.chu-lon', '1')))
+  for (const path of ONE_H1_LARGE) test(`${path} has one h1 in Chữ lớn`, async ({ page }) => oneH1(page, path))
+})
+
+test.describe('one h1 on each page of the Sở', () => {
+  test.use({ storageState: authFile('ld') })
+  for (const path of ONE_H1_STAFF) test(`${path} has one h1`, async ({ page }) => oneH1(page, path))
+})

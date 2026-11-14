@@ -29,7 +29,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .composer[data-size='lg'] textarea { min-height: 84px; }
   .composer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .composer-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-  .composer-send { width: 44px; padding: 0; border-radius: var(--pill); }
+  .composer-send { flex: none; }
   .composer .mic-note { margin: 0; }
   /* DESIGN.md section 7: every control is 44px high, also the small buttons on a computer. */
   .ask-page .btn, .proc-page .btn, .home .btn, .composer .btn, .blk-actions .btn { min-height: 44px; }
@@ -37,6 +37,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* Hỏi đáp */
   .ask-page { display: grid; gap: 16px; padding-top: 16px; }
   .ask-page h1, .proc-page h1 { font-size: 24px; font-weight: 800; }
+  /* The title shares its row with "Xem như ngày" (AsOfControl), whose panel wraps under them. */
+  .ask-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
   .ask-lead { margin: 0; max-width: 640px; color: var(--ink-3); }
   .ask-chat { display: grid; gap: 16px; }
   .msg { margin: 0; min-width: 0; overflow-wrap: anywhere; }
@@ -51,10 +53,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .asof-note { margin: 0; font-size: 13px; color: var(--ink-3); }
 
   /* Waiting and fallbacks (DESIGN.md section 6) */
-  .skeleton { width: var(--sk-w, 100%); height: var(--sk-h, 16px); border-radius: var(--r-sm); background: var(--line); animation: sk-pulse 1.6s ease-in-out infinite alternate; }
-  .skeleton + .skeleton { margin-top: 8px; }
-  @keyframes sk-pulse { from { opacity: 1; } to { opacity: 0.45; } }
-  @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
   .notice-card { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
   .notice-card p { margin: 0; }
   .notice-card[data-tone='error'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
@@ -103,11 +101,20 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .fold summary { display: flex; align-items: center; gap: 8px; min-height: 44px; list-style: none; font-size: 15px; font-weight: 600; }
   .fold summary::-webkit-details-marker { display: none; }
   .fold summary:hover .fold-title { text-decoration: underline; }
-  .fold-caret { flex: none; width: 16px; height: 16px; color: var(--ink-3); transition: transform var(--fast) var(--ease); }
+  .fold-caret { flex: none; width: 16px; height: 16px; color: var(--ink-3); }
   .fold[open] .fold-caret { transform: rotate(90deg); }
   .fold-title { flex: 1; min-width: 0; }
   .fold-count { font-size: 13px; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
   .fold-body { padding: 4px 0 16px 24px; }
+  /* Motion (DESIGN.md section 5): a new answer fades and rises in, an opened group slides open, the caret turns; never under
+     prefers-reduced-motion. backwards, so no transform stays on the answer once it has arrived. */
+  @media (prefers-reduced-motion: no-preference) {
+    .msg.ai { animation: answer-in var(--reveal) var(--ease) backwards; }
+    .fold[open] .fold-body { animation: fold-in var(--base) var(--ease) backwards; }
+    .fold-caret { transition: transform var(--fast) var(--ease); }
+  }
+  @keyframes answer-in { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes fold-in { from { opacity: 0; transform: translateY(-4px); } }
   .step-list { display: grid; margin: 0; padding: 0; list-style: none; }
   .step-list li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 4px 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
   .step-list li:last-child { border-bottom: 0; }
@@ -144,8 +151,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .blk-doc-name { overflow-wrap: anywhere; }
   .blk-doc-text small { font-size: 13px; color: var(--ink-3); }
   .chip.blk-doc-tag { font-size: 12px; }
-  .chip[data-tone='ok'] { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
-  .chip[data-tone='warn'] { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
 
   .blk-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
   .blk-steps li { display: grid; gap: 4px; align-content: start; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); font-size: 14px; }
@@ -204,8 +209,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .proc-open { display: grid; gap: 8px; justify-items: start; min-width: 0; }
   .proc-open pre { width: 100%; margin: 0; padding: 12px; overflow-x: auto; border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid var(--line); font: 400 13px/1.55 var(--font-mono); }
   .law-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-  .cite-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: var(--pill); background: var(--info-soft); color: var(--info); font: 500 13px var(--font-mono); text-decoration: none; }
-  .cite-link:hover { background: var(--info); color: var(--on-accent); }
 
   @media (min-width: 640px) {
     .answer-card { padding: 24px; }

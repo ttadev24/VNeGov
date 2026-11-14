@@ -57,7 +57,7 @@ function TypedReply({ label, describedBy, onSend }) {
       <label htmlFor={id}>{label}</label>
       <span className="blk-choice-type-row">
         <input id={id} type="text" value={text} maxLength={MAX_QUESTION} autoComplete="off" aria-describedby={describedBy} onChange={(e) => setText(e.target.value)} />
-        <button type="submit" className="btn composer-send" disabled={!ready} aria-label="Gửi câu trả lời"><ArrowUp aria-hidden="true" weight="bold" /></button>
+        <button type="submit" className="btn composer-send" disabled={!ready}><ArrowUp aria-hidden="true" weight="bold" />Gửi</button>
       </span>
     </form>
   )

@@ -131,7 +131,7 @@ function Flags({ item, value, card, ready, dropped }) {
           <span aria-hidden="true">{flagBlocks(flag, item, value) ? '✕' : '!'}</span>
           <span id={`${card.id}-flag-${i}`}>{flag.message}</span>
           {ready && !dropped && flag.suggest && (
-            <button type="button" className="secondary" tabIndex={card.tab} aria-describedby={`${card.id}-flag-${i}`} onClick={() => card.suggest(flag)}>
+            <button type="button" className="btn" tabIndex={card.tab} aria-describedby={`${card.id}-flag-${i}`} onClick={() => card.suggest(flag)}>
               Dùng giá trị đề xuất
             </button>
           )}
@@ -165,7 +165,7 @@ function Excerpt({ id, item, where, card, who, onSeek }) {
       </p>
       {item.span && (
         <p className="reader-seek">
-          <button type="button" className="ghost" tabIndex={card.tab} onClick={onSeek}>Xem trong văn bản<span className="sr-only"> {who}</span></button>
+          <button type="button" className="btn btn-ghost" tabIndex={card.tab} onClick={onSeek}>Xem trong văn bản<span className="sr-only"> {who}</span></button>
         </p>
       )}
     </>
@@ -176,11 +176,11 @@ function ConfirmButton({ card, who, blocked, onConfirm }) {
   const label = <>Xác nhận<span className="sr-only"> {who}</span></>
   // An unsaved draft is never replaced by the value it was correcting: Xác nhận reopens it instead.
   if (card.pending) {
-    return <button type="button" className="secondary" tabIndex={card.tab} aria-describedby={`${card.id}-pending`} onClick={card.resume}>{label}</button>
+    return <button type="button" className="btn" tabIndex={card.tab} aria-describedby={`${card.id}-pending`} onClick={card.resume}>{label}</button>
   }
   // aria-disabled, not disabled: the button stays in the Tab order so its reason is heard.
-  if (blocked) return <button type="button" className="secondary" tabIndex={card.tab} aria-disabled="true" aria-describedby={`${card.id}-why`}>{label}</button>
-  return <button type="button" className="secondary" tabIndex={card.tab} onClick={() => { card.focusLater('edit'); onConfirm() }}>{label}</button>
+  if (blocked) return <button type="button" className="btn" tabIndex={card.tab} aria-disabled="true" aria-describedby={`${card.id}-why`}>{label}</button>
+  return <button type="button" className="btn" tabIndex={card.tab} onClick={() => { card.focusLater('edit'); onConfirm() }}>{label}</button>
 }
 
 /** Xác nhận, Sửa and Bỏ at rest; Lưu (the card's only primary) and Hủy while editing; Hoàn tác once dropped. */
@@ -188,13 +188,13 @@ function Actions({ card, who, canSave, confirmBlocked, onConfirm, onSave, onReje
   const { refs, state } = card
   const of = <span className="sr-only"> {who}</span>
   if (state === 'dropped') {
-    return <p className="reader-actions"><button ref={refs.undo} type="button" className="ghost" tabIndex={card.tab} onClick={() => { card.focusLater('reject'); onUndo() }}>Hoàn tác{of}</button></p>
+    return <p className="reader-actions"><button ref={refs.undo} type="button" className="btn btn-ghost" tabIndex={card.tab} onClick={() => { card.focusLater('reject'); onUndo() }}>Hoàn tác{of}</button></p>
   }
   if (state === 'editing') {
     return (
       <p className="reader-actions">
-        <button type="button" className="primary" tabIndex={card.tab} disabled={!canSave} onClick={() => { onSave(); card.end() }}>Lưu{of}</button>
-        <button type="button" className="ghost" tabIndex={card.tab} onClick={card.end}>Hủy{of}</button>
+        <button type="button" className="btn btn-primary" tabIndex={card.tab} disabled={!canSave} onClick={() => { onSave(); card.end() }}>Lưu{of}</button>
+        <button type="button" className="btn btn-ghost" tabIndex={card.tab} onClick={card.end}>Hủy{of}</button>
       </p>
     )
   }
@@ -206,8 +206,8 @@ function Actions({ card, who, canSave, confirmBlocked, onConfirm, onSave, onReje
           // A status, not an unavailable control: it keeps full opacity and is not a button.
           ? <span className="reader-confirmed">Đã xác nhận <span aria-hidden="true">✓</span></span>
           : <ConfirmButton card={card} who={who} blocked={confirmBlocked} onConfirm={onConfirm} />}
-        <button ref={refs.edit} type="button" className="secondary" tabIndex={card.tab} onClick={card.resume}>Sửa{of}</button>
-        <button ref={refs.reject} type="button" className="ghost" tabIndex={card.tab} onClick={() => { card.focusLater('undo'); onReject() }}>Bỏ{of}</button>
+        <button ref={refs.edit} type="button" className="btn" tabIndex={card.tab} onClick={card.resume}>Sửa{of}</button>
+        <button ref={refs.reject} type="button" className="btn btn-ghost" tabIndex={card.tab} onClick={() => { card.focusLater('undo'); onReject() }}>Bỏ{of}</button>
         {confirmBlocked && state === 'rest' && !card.pending && <span id={`${card.id}-why`} className="reader-why">{confirmBlocked}</span>}
       </p>
     </>

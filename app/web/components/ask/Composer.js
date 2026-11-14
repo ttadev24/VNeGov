@@ -76,7 +76,7 @@ export default function Composer({ id, label, value, onChange, onSubmit, onHeard
           <span className="contents" onClickCapture={onMicTap}>
             <MicButton disabled={busy} onStatus={setMicNote} onText={(text, final) => { onChange(text); if (final) { onHeard?.(); ref.current?.focus() } }} />
           </span>
-          <button type="submit" className="btn btn-primary composer-send" disabled={!ready} aria-label="Gửi câu hỏi"><ArrowUp aria-hidden="true" weight="bold" /></button>
+          <button type="submit" className="btn composer-send" disabled={!ready}><ArrowUp aria-hidden="true" weight="bold" />Hỏi</button>
         </span>
       </div>
       {officer && <span className="visually-hidden" role="status" aria-live="polite">{announce}</span>}

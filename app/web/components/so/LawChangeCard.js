@@ -22,14 +22,16 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { Scales } from '@phosphor-icons/react'
 import { fmtDate } from '../../lib/helpers.js'
+import { citeLabel } from '../../lib/checklistView.js'
+import { useLawLabels } from '../../lib/useLawLabels.js'
 
 const KIND = { service: 'Thủ tục', rule: 'Quy tắc', item: 'Mục tri thức' }
 const hrefOf = (r) => (r.kind === 'item' ? '/so/tri-thuc?status=gan-co' : `/thu-tuc?ma=${encodeURIComponent((r.code ?? '').split('/')[0])}`)
-const lawName = (slug) => slug.replace(/-/g, ' ')
 
 /** One law that replaces another: days left and what it touches. Every count opens the rows behind it. */
 export default function LawChangeCard({ change }) {
   const [open, setOpen] = useState(false)
+  const labels = useLawLabels()
   const counts = [
     ['thủ tục', change.services.length, '/thu-tuc'],
     ['quy tắc', change.rules.length, '/thu-tuc'],
@@ -39,16 +41,16 @@ export default function LawChangeCard({ change }) {
     <div className="card so-law">
       <div className="so-law-head">
         <Scales size={22} aria-hidden="true" />
-        <b>{lawName(change.toLaw)} có hiệu lực {fmtDate(change.effectiveFrom)}</b>
+        <b>{citeLabel(change.toLaw, labels)} có hiệu lực {fmtDate(change.effectiveFrom)}</b>
         <span className="chip" data-tone="warn">còn {change.daysLeft} ngày</span>
       </div>
-      <p className="so-law-sub">Thay {lawName(change.fromLaw)}</p>
+      <p className="so-law-sub">Thay {citeLabel(change.fromLaw, labels)}</p>
       <dl className="so-law-counts">
         {counts.map(([name, n, href]) => (
           <div key={name}><dd><Link href={href}>{n}</Link></dd><dt>{name}</dt></div>
         ))}
       </dl>
-      <button type="button" className="secondary" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Ẩn bảng tác động' : 'Xem bảng tác động'}</button>
+      <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Ẩn bảng tác động' : 'Xem bảng tác động'}</button>
       {open && (
         change.rows.length === 0 ? <p className="so-empty">Chưa có thủ tục, quy tắc hay mục tri thức nào trích luật cũ.</p> : (
           <table className="so-law-rows">

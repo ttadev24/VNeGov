@@ -18,9 +18,10 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import Link from 'next/link'
 import { CheckCircle, DownloadSimple, Question, Circle } from '@phosphor-icons/react'
-import { citeHref, citeLabel, formButtonText, itemDetail } from '../../lib/checklistView.js'
+import { formButtonText, itemDetail } from '../../lib/checklistView.js'
+import { useLawLabels } from '../../lib/useLawLabels.js'
+import CiteLink from '../ui/CiteLink.js'
 
 export const STATUS = {
   have: { label: 'Đã có', tone: 'ok', Icon: CheckCircle },
@@ -33,6 +34,7 @@ export const STATUS = {
  * whether confirmed values will fill the declaration form, so its row never promises a prefilled form that comes out blank.
  */
 export default function ChecklistItems({ items, onPrefill, prefilling, prefilled = false }) {
+  const labels = useLawLabels()
   return (
     <ul className="check-items">
       {items.map((item) => {
@@ -44,7 +46,7 @@ export default function ChecklistItems({ items, onPrefill, prefilling, prefilled
             <div className="check-text">
               <b>{item.name}</b>
               {detail && <span className="check-detail">{detail}</span>}
-              {item.basis?.article && <Link className="cite" href={citeHref(item.basis.article)}>{citeLabel(item.basis.article)}</Link>}
+              {item.basis?.article && <CiteLink slug={item.basis.article} labels={labels} />}
             </div>
             {item.docType === 'to-khai' && (
               <button type="button" className="btn" disabled={prefilling} onClick={onPrefill}>

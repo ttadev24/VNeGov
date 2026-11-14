@@ -26,7 +26,7 @@ import { login } from '../../lib/api.js'
 export default function Gate({ gate, path }) {
   return (
     <section className="gate" aria-labelledby="h-gate">
-      <h2 id="h-gate">{gate.kind === 'login' ? 'Cần đăng nhập' : 'Chưa có quyền mở trang này'}</h2>
+      <h1 id="h-gate">{gate.kind === 'login' ? 'Cần đăng nhập' : 'Chưa có quyền mở trang này'}</h1>
       {gate.kind === 'login' ? (
         <>
           <p>Trang này dành cho {gate.who}. Đăng nhập để mở.</p>

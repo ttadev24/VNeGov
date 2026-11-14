@@ -111,7 +111,7 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
   await test.step('(a) the Sở leader grants access and sees the temporary password once', async () => {
     so = await webLogin(browser, 'lanhdao.so')
     const page = so.page
-    await expect(page.getByRole('heading', { name: 'Truy cập AI', level: 2 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Truy cập AI', level: 1 })).toBeVisible()
     await expect(page.getByText('MCP đang chạy')).toBeVisible()
     await expect(page.getByText(`Địa chỉ máy chủ MCP: ${MCP}`)).toBeVisible()
     await page.getByLabel('Họ tên').fill(grantee.name)
@@ -250,7 +250,7 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
     const page = cv.page
     await expect(page.getByRole('heading', { name: 'Chưa có quyền mở trang này' })).toBeVisible()
     await expect(page.getByText('Tài khoản của bạn không có vai Lãnh đạo Sở nên không mở được trang này.')).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Truy cập AI', level: 2 })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Truy cập AI', level: 1 })).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Truy cập AI' })).toHaveCount(0)
     const token = await directToken('chuyenvien.an')
     expect((await appGet('/api/mcp/access', token)).status).toBe(403)

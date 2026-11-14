@@ -40,7 +40,7 @@ export function ReadButton({ kind, s, open, setOpen }) {
   const ready = lookupCode(s.identifier) !== null
   return (
     <p className="read-from">
-      <button ref={opener} type="button" className="secondary" disabled={!ready || open !== null} aria-describedby={ready ? undefined : `read-from-${kind}`}
+      <button ref={opener} type="button" className="btn" disabled={!ready || open !== null} aria-describedby={ready ? undefined : `read-from-${kind}`}
         onClick={() => setOpen(kind)}>Đọc từ tài liệu</button>
       {!ready && <small id={`read-from-${kind}`} className="comment">Nhập mã thủ tục trước khi đọc tài liệu</small>}
     </p>
@@ -82,7 +82,7 @@ function SourceFile({ row }) {
   }
   return (
     <>
-      {' '}<button type="button" className="link" disabled={state.busy} onClick={download}>Tệp gốc</button>
+      {' '}<button type="button" className="btn btn-ghost" disabled={state.busy} onClick={download}>Tệp gốc</button>
       {state.error && <span className="comment" role="alert"> {state.error}</span>}
     </>
   )

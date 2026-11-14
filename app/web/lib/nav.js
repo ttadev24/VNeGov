@@ -25,11 +25,12 @@ const LEADER_WHO = 'Lãnh đạo Sở'
 const STAFF = [CV_ROLE, LD_ROLE]
 
 // The public top bar and the phone's bottom bar (DESIGN.md section 4). `icon` is an export name of @phosphor-icons/react.
-// "Dữ liệu mở" is one entry with a menu on the top bar and a link to its first page on the bottom bar.
+// "Dữ liệu mở" is one entry with a menu on the top bar and a link to its first page on the bottom bar. `short` is the word the
+// bottom bar shows when the label would wrap there at 360px.
 export const PUBLIC_NAV = [
   { href: '/hoi-dap', label: 'Hỏi đáp', icon: 'ChatCircleText' },
   { href: '/thu-tuc', label: 'Thủ tục', icon: 'FilePlus' },
-  { href: '/theo-doi', label: 'Theo dõi câu hỏi', icon: 'ListMagnifyingGlass' },
+  { href: '/theo-doi', label: 'Theo dõi câu hỏi', short: 'Theo dõi', icon: 'ListMagnifyingGlass' },
   { href: '/nguon', label: 'Dữ liệu mở', icon: 'Books', children: [
     { href: '/nguon', label: 'Nguồn', icon: 'Books' },
     { href: '/do-thi', label: 'Đồ thị', icon: 'Graph' },

@@ -31,6 +31,7 @@ import ChecklistItems from '../../../components/checklist/ChecklistItems.js'
 import ChecklistAside from '../../../components/checklist/ChecklistAside.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeChecklist from '../../../components/large/LargeChecklist.js'
+import ActionBar from '../../../components/ui/ActionBar.js'
 
 const enc = encodeURIComponent
 
@@ -178,7 +179,7 @@ export default function ChecklistPage() {
           )}
           {!view.portalUrl && <p className="check-more">Hãy tra cứu thủ tục này trên Cổng Dịch vụ công để nộp hồ sơ.</p>}
           <div className="check-actions">
-            {view.portalUrl && <a className="btn btn-primary" href={view.portalUrl} target="_blank" rel="noopener noreferrer"><ArrowSquareOut aria-hidden="true" />Nộp trên Cổng Dịch vụ công<span className="sr-only"> (mở trang mới)</span></a>}
+            {view.portalUrl && <ActionBar><a className="btn btn-primary" href={view.portalUrl} target="_blank" rel="noopener noreferrer"><ArrowSquareOut aria-hidden="true" />Nộp trên Cổng Dịch vụ công<span className="sr-only"> (mở trang mới)</span></a></ActionBar>}
             <Link className="btn" href={`/doc-giay?thu-tuc=${enc(serviceCode)}`}><FilePlus aria-hidden="true" />Thêm ảnh giấy tờ</Link>
             <button type="button" className="btn btn-ghost" onClick={() => window.print()}><Printer aria-hidden="true" />In phiếu</button>
           </div>

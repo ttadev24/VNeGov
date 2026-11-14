@@ -1,0 +1,26 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import Link from 'next/link'
+import { citeHref, citeLabel } from '../../lib/checklistView.js'
+
+/** A cited law or article as a chip that opens its page (DESIGN.md section 5, Citation chip); labels come from useLawLabels. */
+export default function CiteLink({ slug, labels }) {
+  return <Link className="cite-link" href={citeHref(slug)} prefetch={false}>{citeLabel(slug, labels)}</Link>
+}

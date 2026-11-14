@@ -149,3 +149,231 @@ test('the bottom bar has a column for every public entry', async () => {
   if (fixed) assert.equal(Number(fixed[1]), PUBLIC_NAV.length)
   else assert.match(rule, /grid-auto-flow:\s*column/)
 })
+
+// DESIGN.md sections 2, 4 and 7: the public bar is one row, its type is on the scale, and "Chữ lớn" keeps its words on a phone.
+const SCALE = [12, 13, 14, 15, 17, 20, 24, 34, 52]
+const rules = (css, selector) => [...strip(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].split(',').some((s) => s.trim() === selector)).map((m) => m[2])
+
+test('the public top bar never wraps to a second row', () => {
+  const bar = rules(shell, '.top-bar')
+  assert.ok(bar.length > 0, '.top-bar rule not found')
+  for (const body of bar) assert.doesNotMatch(body, /flex-wrap:\s*wrap/)
+})
+
+test('the menu items of the top bar keep the shared focus ring', () => {
+  for (const body of rules(shell, '.head-item')) assert.doesNotMatch(body, /outline:\s*none/)
+})
+
+test('the "Chữ lớn" label is never hidden', () => {
+  for (const m of strip(shell).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (/display:\s*none/.test(m[2])) assert.doesNotMatch(m[1], /head-big/, m[1].trim())
+  }
+})
+
+test('every font size of shell.css is on the type scale', () => {
+  const sizes = [...strip(shell).matchAll(/font(?:-size)?:[^;}]*?(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]))
+  assert.ok(sizes.length > 10, 'no font sizes found')
+  assert.deepEqual(sizes.filter((n) => !SCALE.includes(n)), [])
+})
+
+// DESIGN.md section 5, Button: one button system, drawn by components.css only.
+const TOP_SHEETS = readdirSync(new URL('../app/', import.meta.url)).filter((f) => f.endsWith('.css'))
+const ALL_SHEETS = [...TOP_SHEETS, ...SCREENS]
+const selectors = (css) => [...strip(css).matchAll(/([^{}]+)\{/g)].map((m) => m[1].trim()).filter((s) => !s.startsWith('@'))
+const webScripts = () => ['../app/', '../components/'].flatMap((dir) => readdirSync(new URL(dir, import.meta.url), { recursive: true })
+  .filter((f) => f.endsWith('.js') && !f.endsWith('.test.js')).map((f) => [dir + f, read(dir + f)]))
+// The class words a component writes: every string literal inside a className attribute, split on spaces.
+const classWords = (src) => {
+  const words = []
+  for (const m of src.matchAll(/className=/g)) {
+    let i = m.index + 'className='.length
+    let expr
+    if (src[i] === '"' || src[i] === "'") expr = src.slice(i, src.indexOf(src[i], i + 1) + 1)
+    else if (src[i] === '{') {
+      let depth = 0
+      const start = i
+      for (; i < src.length; i++) {
+        if (src[i] === '{') depth++
+        else if (src[i] === '}' && --depth === 0) break
+      }
+      expr = src.slice(start, i + 1)
+    } else continue
+    for (const s of expr.matchAll(/'([^']*)'|"([^"]*)"|`([^`]*)`/g)) {
+      words.push(...(s[1] ?? s[2] ?? s[3]).replace(/\$\{[^}]*\}/g, ' ').split(/\s+/).filter(Boolean))
+    }
+  }
+  return words
+}
+const OLD_BUTTONS = ['primary', 'secondary', 'link', 'ghost']
+
+test('.btn is 44px high with the small radius and 15px/600 text', () => {
+  const body = rules(components, '.btn').join(' ')
+  assert.match(body, /min-height:\s*44px/)
+  assert.match(body, /border-radius:\s*var\(--r-sm\)/)
+  assert.match(body, /font:\s*600 15px/)
+})
+
+test('the danger button is an accent outline and there is no success button', () => {
+  const body = rules(components, '.btn-danger').join(' ')
+  assert.match(body, /border-color:\s*var\(--accent\)/)
+  assert.doesNotMatch(body, /background:\s*var\(--accent\)/)
+  for (const f of ALL_SHEETS) assert.doesNotMatch(strip(read(`../app/${f}`)), /\.btn-success/, f)
+})
+
+test('no stylesheet draws a button with the old classes', () => {
+  const old = new RegExp(`\\.(${OLD_BUTTONS.join('|')})(?![\\w-])`)
+  for (const f of ALL_SHEETS) for (const s of selectors(read(`../app/${f}`))) assert.doesNotMatch(s, old, `${f}: ${s}`)
+})
+
+test('no component writes the old button classes', () => {
+  for (const [file, src] of webScripts()) {
+    assert.deepEqual(classWords(src).filter((w) => OLD_BUTTONS.includes(w)), [], file)
+  }
+})
+
+test('a button in Chữ lớn is 64px high and keeps the small radius', () => {
+  const body = rules(read('../app/screens/large.css'), '.large-text .btn').join(' ')
+  assert.match(body, /min-height:\s*64px/)
+  assert.match(body, /border-radius:\s*var\(--r-sm\)/)
+})
+
+// DESIGN.md sections 3 and 5: one radius scale; cards and chips are drawn once, in components.css.
+test('a card has the card radius and no shadow', () => {
+  const body = rules(components, '.card').join(' ')
+  assert.match(body, /border-radius:\s*var\(--r\)/)
+  assert.doesNotMatch(body, /box-shadow/)
+})
+
+test('a chip is a 13px/600 pill', () => {
+  const body = rules(components, '.chip').join(' ')
+  assert.match(body, /font:\s*600 13px/)
+  assert.match(body, /border-radius:\s*var\(--pill\)/)
+})
+
+test('the retired radius aliases are gone', () => {
+  for (const f of ALL_SHEETS) assert.doesNotMatch(strip(read(`../app/${f}`)), /--radius-(sm|card|hero)\b/, f)
+})
+
+test('the chip tones are defined in components.css only', () => {
+  const tone = /(^|[\s,(>+~])\.(kho-)?chip\[data-tone/
+  for (const f of ALL_SHEETS.filter((f) => f !== 'components.css')) {
+    for (const s of selectors(read(`../app/${f}`))) assert.doesNotMatch(s, tone, `${f}: ${s}`)
+  }
+  assert.ok(selectors(components).some((s) => /\.chip\[data-tone='ok'\]/.test(s)))
+})
+
+test('a citation link is drawn once, in components.css, with a 44px tap target', () => {
+  assert.match(rules(components, '.cite-link').join(' '), /min-height:\s*44px/)
+  for (const f of ALL_SHEETS.filter((f) => f !== 'components.css')) {
+    for (const s of selectors(read(`../app/${f}`))) assert.doesNotMatch(s, /^\.cite-link|\.check-page \.cite\b/, `${f}: ${s}`)
+  }
+})
+
+// DESIGN.md section 6: one loading placeholder, one error block, one empty block.
+// The css without the blocks of one @media query, so a test can read what applies outside it.
+const withoutMedia = (css, query) => {
+  let out = strip(css)
+  for (let at = out.indexOf(query); at !== -1; at = out.indexOf(query)) {
+    const start = out.lastIndexOf('@media', at)
+    let i = out.indexOf('{', at)
+    for (let depth = 0; i < out.length; i++) {
+      if (out[i] === '{') depth++
+      else if (out[i] === '}' && --depth === 0) break
+    }
+    out = out.slice(0, start) + out.slice(i + 1)
+  }
+  return out
+}
+const keyframes = (css) => [...strip(css).matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1])
+
+test('one keyframes animates every loading placeholder, and none is a gradient', () => {
+  const all = ALL_SHEETS.map((f) => read(`../app/${f}`)).join('\n')
+  assert.deepEqual(keyframes(all).filter((k) => /skeleton|shimmer|sk-|paper-pulse/.test(k)), ['skeleton-pulse'])
+  for (const m of strip(all).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (/skeleton|\[data-state='loading'\]/.test(m[1])) {
+      assert.doesNotMatch(m[2], /gradient/, m[1].trim())
+      for (const a of m[2].matchAll(/animation:\s*([\w-]+)/g)) assert.equal(a[1], 'skeleton-pulse', m[1].trim())
+    }
+  }
+})
+
+test('the placeholder is a block and pulses only when motion is welcome', () => {
+  assert.match(rules(components, '.skeleton').join(' '), /display:\s*block/)
+  const still = withoutMedia(components, 'prefers-reduced-motion: no-preference')
+  for (const body of rules(still, '.skeleton')) assert.doesNotMatch(body, /animation/)
+  assert.match(strip(components), /prefers-reduced-motion: no-preference\)\s*\{[^@]*\.skeleton\s*\{[^}]*animation:\s*skeleton-pulse/)
+})
+
+test('the error block reads as an alert in the accent pair', () => {
+  const body = rules(components, '.error-block').join(' ')
+  assert.match(body, /background:\s*var\(--accent-soft\)/)
+  assert.match(body, /color:\s*var\(--accent-ink\)/)
+})
+
+test('no page writes "Đang tải…" in place of a placeholder', () => {
+  for (const [file, src] of webScripts()) assert.doesNotMatch(src, /['"]Đang tải…['"]|>\s*Đang tải…\s*</, file)
+})
+
+// DESIGN.md section 2: page titles 24px, block titles 20px, sub-titles 17px, at the 1.2 heading line height, balanced.
+test('base.css sets the three heading sizes of the type scale', () => {
+  const base = read('../app/base.css')
+  const size = (tag) => rules(base, tag).join(' ').match(/font-size:\s*([\d.]+)px/)?.[1]
+  assert.deepEqual(['h1', 'h2', 'h3'].map(size), ['24', '20', '17'])
+  const shared = rules(base, 'h1').join(' ')
+  assert.match(shared, /line-height:\s*1\.2/)
+  assert.match(shared, /text-wrap:\s*balance/)
+})
+
+// The Department's column of SoShell and its stylesheet: the shell's class is its own, and so.css loads once for the whole area,
+// so the margins do not depend on which page was opened first.
+test('the column of SoShell has a class no screen stylesheet redefines', () => {
+  assert.match(read('../components/shell/SoShell.js'), /className="so-shell-main"/)
+  assert.ok(rules(shell, '.so-shell-main').length > 0)
+  for (const f of SCREENS) for (const s of selectors(read(`../app/${f}`))) assert.doesNotMatch(s, /\.so-shell-main\b/, `${f}: ${s}`)
+})
+
+test('so.css is imported once, by the layout of the Department area', () => {
+  assert.match(read('../app/(so)/layout.js'), /import '\.\.\/screens\/so\.css'/)
+  for (const [file, src] of webScripts().filter(([f]) => f.includes('(so)/') && !f.endsWith('(so)/layout.js'))) {
+    assert.doesNotMatch(src, /screens\/so\.css/, file)
+  }
+})
+
+// DESIGN.md section 5, Motion: four places only, transform and opacity only, and all of it off under prefers-reduced-motion.
+const ask = read('../app/screens/ask.css')
+const motionBlock = (css) => [...strip(css).matchAll(/@media \(prefers-reduced-motion: no-preference\)\s*\{([\s\S]*?\})\s*\}/g)].map((m) => m[1]).join('\n')
+const frames = (css, name) => strip(css).match(new RegExp(`@keyframes ${name}\\s*\\{([\\s\\S]*?\\})\\s*\\}`))?.[1] ?? ''
+const LAYOUT_PROPS = /(^|[\s;{])(top|left|right|bottom|width|height|margin[\w-]*|padding[\w-]*)\s*:/
+
+test('a new answer fades and rises in with the reveal timing', () => {
+  const body = rules(motionBlock(ask), '.msg.ai').join(' ')
+  const m = body.match(/animation:\s*([\w-]+)\s+var\(--reveal\)\s+var\(--ease\)/)
+  assert.ok(m, `.msg.ai animation: ${body}`)
+  const kf = frames(ask, m[1])
+  assert.match(kf, /opacity/)
+  assert.match(kf, /transform/)
+  assert.doesNotMatch(kf, LAYOUT_PROPS)
+})
+
+test('an opened folded group comes in with the base timing, by opacity and transform only', () => {
+  const body = rules(motionBlock(ask), '.fold[open] .fold-body').join(' ')
+  const m = body.match(/animation:\s*([\w-]+)\s+var\(--base\)\s+var\(--ease\)/)
+  assert.ok(m, `.fold[open] .fold-body animation: ${body}`)
+  assert.doesNotMatch(frames(ask, m[1]), LAYOUT_PROPS)
+})
+
+test('a pressed button moves a little', () => {
+  assert.match(strip(components), /\.btn:active(:not\(:disabled\))?\s*\{[^}]*transform:/)
+})
+
+test('every animation and transition of components.css and ask.css waits for prefers-reduced-motion: no-preference', () => {
+  for (const [name, css] of [['components.css', components], ['screens/ask.css', ask]]) {
+    const still = withoutMedia(css, 'prefers-reduced-motion: no-preference')
+    assert.doesNotMatch(still, /(^|[\s;{])(animation|transition)\s*:/, name)
+  }
+})
+
+// DESIGN.md section 5, Button: one action has one name, "Lập phiếu chuẩn bị".
+test('no page names the checklist action by an old name', () => {
+  for (const [file, src] of webScripts()) assert.doesNotMatch(src, /Tính hồ sơ|Xem giấy cần mang/, file)
+})

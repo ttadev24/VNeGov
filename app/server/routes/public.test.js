@@ -27,7 +27,7 @@ const CHUNK = { source_kind: 'service', source_id: '1.004873', text: 'Thủ tụ
 const answerCall = { tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify({ text: 'Cần tờ khai.', citations: ['service:1.004873'] }) } }] }
 
 // A fake platform: the lists the answerer loads, the rules of one procedure, and a usage_events table that can be made to fail.
-async function start(t, { usageFails = false, ruleBody = rules, chat = async () => answerCall, catalogFails = false } = {}) {
+async function start(t, { usageFails = false, ruleBody = rules, chat = async () => answerCall, catalogFails = false, laws = [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }] } = {}) {
   const usage = []
   const app = await buildApp({
     logger: false,
@@ -40,7 +40,7 @@ async function start(t, { usageFails = false, ruleBody = rules, chat = async () 
       }
       if (path.startsWith('/data/areas')) return [{ code: '26740', name: 'Phường Sài Gòn' }]
       if (path.startsWith('/data/legacy_areas')) return []
-      if (path.startsWith('/data/laws')) return [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }]
+      if (path.startsWith('/data/laws')) return laws
       if (path.startsWith('/data/service_rules')) return ruleBody ? [{ body: ruleBody }] : []
       if (path.startsWith('/data/services?select=code,name&') && catalogFails) throw new Error('read refused')
       if (path.startsWith('/data/services?select=code,name&')) return [{ code: '1.004873', name: 'Cấp Giấy xác nhận tình trạng hôn nhân' }, { code: '1.001193', name: 'Đăng ký khai sinh' }, { code: '1.000894', name: 'Đăng ký kết hôn' }]
@@ -140,4 +140,26 @@ test('a clarify resend with full history and 10 facts is accepted', async (t) =>
   const body = { question: 'ệ'.repeat(500), history, serviceCode: '1.004873', facts, clarifyRounds: 1 }
   assert.ok(Buffer.byteLength(JSON.stringify(body)) > 2048)
   assert.equal((await ask(body)).statusCode, 200)
+})
+
+// DESIGN.md section 5, Citation chip: the web names a cited law with the label the assistant gives it.
+test('GET /public/laws names every loaded law as a person reads it', async (t) => {
+  const laws = [
+    { slug: 'luat-ho-tich-2014', number: '60/2014/QH13', title: 'Luật Hộ tịch' },
+    { slug: 'nd-123-2015', number: '123/2015/NĐ-CP', title: 'Nghị định quy định chi tiết Luật Hộ tịch' },
+  ]
+  const { app } = await start(t, { laws })
+  const r = await app.inject({ method: 'GET', url: '/public/laws' })
+  assert.equal(r.statusCode, 200)
+  assert.deepEqual(r.json(), [
+    { slug: 'luat-ho-tich-2014', label: 'Luật Hộ tịch 2014' },
+    { slug: 'nd-123-2015', label: 'Nghị định 123/2015/NĐ-CP' },
+  ])
+})
+
+test('GET /public/laws is an empty list when no law is loaded', async (t) => {
+  const { app } = await start(t, { laws: [] })
+  const r = await app.inject({ method: 'GET', url: '/public/laws' })
+  assert.equal(r.statusCode, 200)
+  assert.deepEqual(r.json(), [])
 })

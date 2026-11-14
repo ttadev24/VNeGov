@@ -26,12 +26,23 @@ export function sourceText(source) {
   return source === 'tai-xuong' ? 'Tải từ phiếu này' : ''
 }
 
-/** "nd-123-2015/dieu-22" -> "ND-123-2015, Điều 22": the slug of a law article as a person reads it. */
-export function citeLabel(slug) {
+const SHORT_KINDS = { nd: 'NĐ', tt: 'TT', nq: 'NQ' }
+
+/** "nd-123-2015" -> "NĐ 123/2015": the short name a decree, circular or resolution has without the loaded labels; else the slug. */
+function shortLaw(law) {
+  const m = /^(nd|tt|nq)-(\d+)-(\d{4})(?:-|$)/.exec(law)
+  return m ? `${SHORT_KINDS[m[1]]} ${m[2]}/${m[3]}` : law
+}
+
+/**
+ * "luat-ho-tich-2014/dieu-18" -> "Luật Hộ tịch 2014, Điều 18": a cited law or article as a person reads it (DESIGN.md section 5).
+ * The name comes from labels (GET /public/laws, see useLawLabels); without it, the short form of shortLaw.
+ */
+export function citeLabel(slug, labels) {
   const [law, part] = String(slug).split('/')
   const article = /^dieu-(\d+)$/.exec(part ?? '')
   const tail = article ? `Điều ${article[1]}` : part === 'phu-luc' ? 'Phụ lục' : part
-  return `${law.toUpperCase()}${tail ? `, ${tail}` : ''}`
+  return `${labels?.get(law) ?? shortLaw(law)}${tail ? `, ${tail}` : ''}`
 }
 
 /** Where the cited article is opened: the linked-data page of the law. */
