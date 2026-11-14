@@ -18,6 +18,8 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { MAX_QUESTION } from './askParam.js'
+import { deadlineText } from './checklistView.js'
+import { durationText } from './helpers.js'
 
 const PORTAL_HOST = /(^|\.)dichvucong\.gov\.vn$/
 const SERVICE_CODE = /^\d\.\d{6}$/
@@ -60,6 +62,41 @@ export function serviceFacts(ld) {
   if (Number.isInteger(ld?.['x:certificateValidityMonths'])) items.push({ key: 'validity', label: 'Giá trị sử dụng', value: `${ld['x:certificateValidityMonths']} tháng` })
   if (typeof ld?.provider === 'string' && ld.provider) items.push({ key: 'place', label: 'Nơi nộp', value: ld.provider })
   return items
+}
+
+const DURATION_LIKE = /^P[\dYMWDTHS.]+$/
+
+// The server sends the deadline as { value, iso?, text? }; an older reply has only value, which is the note or else the ISO duration.
+function shortDeadline(item) {
+  const iso = item.iso ?? (DURATION_LIKE.test(item.value ?? '') ? item.value : undefined)
+  const text = item.iso !== undefined ? item.text : iso ? undefined : item.value
+  // Nothing readable: the line leaves the deadline out rather than say "Chưa rõ" as the sheet does.
+  if (!text?.trim() && durationText(iso) === (iso ?? '')) return ''
+  return deadlineText({ iso, text }).figure
+}
+
+function shortFee(item) {
+  if (item.amount === 0 || item.value === '0 đồng') return 'Miễn phí'
+  // The same at-most-40-characters rule as the deadline: a long fee note stays in the basis.
+  return deadlineText({ text: item.value }).figure
+}
+
+/**
+ * The one line of figures under a short answer (DESIGN.md section 5, Facts line): fee, deadline as a short figure and the number
+ * of papers always needed. A figure that is missing, or only a long legal note, is left out; a figure's citation goes with it.
+ */
+export function factsLine(blocks) {
+  const list = Array.isArray(blocks) ? blocks : []
+  const items = list.find((b) => b.type === 'facts')?.items ?? []
+  const line = []
+  const push = (key, label, value, cite) => { if (value) line.push({ key, label, value, ...(citeLabel(cite) && { cite }) }) }
+  const fee = items.find((f) => f.key === 'fee')
+  if (fee) push('fee', 'Lệ phí', shortFee(fee), fee.cite)
+  const time = items.find((f) => f.key === 'time')
+  if (time) push('time', 'Thời hạn', shortDeadline(time), time.cite)
+  const papers = (list.find((b) => b.type === 'docs')?.items ?? []).filter((d) => d.required).length
+  push('papers', 'Hồ sơ', papers ? `${papers} giấy` : '')
+  return line
 }
 
 /** The legislation slugs of a record ("nd-123-2015/dieu-22") as in-app addresses with a readable label. */

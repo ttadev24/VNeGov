@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MAX_QUESTION } from './askParam.js'
-import { actionHref, choiceView, citeLabel, curlCommand, followUp, lawLinks, serviceFacts } from './blocks.js'
+import { actionHref, choiceView, citeLabel, curlCommand, factsLine, followUp, lawLinks, serviceFacts } from './blocks.js'
 
 test('actionHref checklist goes to /phieu?thu-tuc=<code>', () => {
   assert.equal(actionHref({ kind: 'checklist' }, { serviceCode: '1.004873' }), '/phieu?thu-tuc=1.004873')
@@ -108,4 +108,45 @@ test('followUp keeps the question within the length the server accepts', () => {
   const next = followUp(m, { answer: 'Khai sinh' }, {}).question
   assert.equal(next.length, MAX_QUESTION)
   assert.ok(next.endsWith('Khai sinh'))
+})
+
+const LONG_NOTE = 'Ngay trong ngày tiếp nhận yêu cầu, trường hợp nhận hồ sơ sau 15 giờ mà không giải quyết được ngay thì trả kết quả trong ngày làm việc tiếp theo (Điều 18 Luật Hộ tịch 2014).'
+const PAPERS = { type: 'docs', items: [{ name: 'Tờ khai', required: true }, { name: 'Căn cước', required: true }, { name: 'Giấy xác nhận tình trạng hôn nhân', required: true }, { name: 'Trích lục ly hôn', required: false }] }
+
+test('factsLine: a zero fee is Miễn phí, the deadline is its short figure, the papers are counted', () => {
+  const facts = { type: 'facts', items: [
+    { key: 'fee', label: 'Lệ phí', value: '0 đồng', amount: 0 },
+    { key: 'time', label: 'Thời hạn giải quyết', value: LONG_NOTE, iso: 'P1D', text: LONG_NOTE, cite: 2 },
+    { key: 'place', label: 'Nơi nộp', value: 'UBND cấp xã' },
+  ] }
+  assert.deepEqual(factsLine([facts, PAPERS]), [
+    { key: 'fee', label: 'Lệ phí', value: 'Miễn phí' },
+    { key: 'time', label: 'Thời hạn', value: '1 ngày làm việc', cite: 2 },
+    { key: 'papers', label: 'Hồ sơ', value: '3 giấy' },
+  ])
+})
+
+test('factsLine: a fee with an amount keeps its value, a short deadline text is the figure itself', () => {
+  const facts = { type: 'facts', items: [
+    { key: 'fee', label: 'Lệ phí', value: '8.000 đồng', amount: 8000, cite: 1 },
+    { key: 'time', label: 'Thời hạn giải quyết', value: '03 ngày làm việc', iso: 'P3D', text: '03 ngày làm việc' },
+  ] }
+  assert.deepEqual(factsLine([facts]), [
+    { key: 'fee', label: 'Lệ phí', value: '8.000 đồng', cite: 1 },
+    { key: 'time', label: 'Thời hạn', value: '03 ngày làm việc' },
+  ])
+})
+
+test('factsLine: without the ISO field it reads the value, and a long note it cannot shorten is left out', () => {
+  const iso = { type: 'facts', items: [{ key: 'fee', label: 'Lệ phí', value: '0 đồng' }, { key: 'time', label: 'Thời hạn giải quyết', value: 'P5D' }] }
+  assert.deepEqual(factsLine([iso]), [{ key: 'fee', label: 'Lệ phí', value: 'Miễn phí' }, { key: 'time', label: 'Thời hạn', value: '5 ngày làm việc' }])
+  const note = { type: 'facts', items: [{ key: 'time', label: 'Thời hạn giải quyết', value: LONG_NOTE }, { key: 'fee', label: 'Lệ phí', value: LONG_NOTE }] }
+  assert.deepEqual(factsLine([note]), [])
+  assert.deepEqual(factsLine([{ type: 'facts', items: [{ key: 'time', label: 'Thời hạn giải quyết', value: 'P1M' }] }]), [])
+})
+
+test('factsLine is empty for an answer without a procedure', () => {
+  assert.deepEqual(factsLine([{ type: 'place', old: 'Phường Bến Nghé', now: 'Phường Sài Gòn' }, { type: 'basis', items: [] }]), [])
+  assert.deepEqual(factsLine(undefined), [])
+  assert.deepEqual(factsLine([{ type: 'docs', items: [{ name: 'Trích lục', required: false }] }]), [])
 })

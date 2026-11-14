@@ -19,23 +19,30 @@
 // ============================================================================
 import { Check, GitBranch } from '@phosphor-icons/react'
 
-/** The papers: a tick for those always needed, a branch for those that depend on the person's case; the words say it too. */
-export default function DocsBlock({ items }) {
+/**
+ * The papers: a tick for those always needed, a branch for those that depend on the person's case; the words say it too.
+ * `bare` draws the list alone, for a folded group that already names it.
+ */
+export default function DocsBlock({ items, bare = false }) {
+  const list = (
+    <ul className="blk-docs">
+      {items.map((d, i) => (
+        <li key={`${i}-${d.name}`} data-need={d.required ? 'yes' : 'maybe'}>
+          <span className="blk-dot" aria-hidden="true">{d.required ? <Check weight="bold" /> : <GitBranch weight="bold" />}</span>
+          <span className="blk-doc-text">
+            <span className="blk-doc-name">{d.name}</span>
+            <span className="chip blk-doc-tag">{d.required ? 'Bắt buộc' : 'Tuỳ trường hợp'}</span>
+            {d.condition && <small>{d.condition}</small>}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+  if (bare) return list
   return (
     <section className="blk" aria-label="Giấy tờ cần chuẩn bị">
       <h3 className="blk-title">Giấy tờ</h3>
-      <ul className="blk-docs">
-        {items.map((d, i) => (
-          <li key={`${i}-${d.name}`} data-need={d.required ? 'yes' : 'maybe'}>
-            <span className="blk-dot" aria-hidden="true">{d.required ? <Check weight="bold" /> : <GitBranch weight="bold" />}</span>
-            <span className="blk-doc-text">
-              <span className="blk-doc-name">{d.name}</span>
-              <span className="chip blk-doc-tag">{d.required ? 'Bắt buộc' : 'Tuỳ trường hợp'}</span>
-              {d.condition && <small>{d.condition}</small>}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {list}
     </section>
   )
 }
