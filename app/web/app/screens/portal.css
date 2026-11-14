@@ -49,16 +49,34 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .ticket-facts dd { margin: 0; font-size: 20px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
   .ticket-note { margin: 0; font-size: 13px; color: var(--ink-3); }
 
-  .home-procs { display: grid; gap: 12px; }
-  .home-procs h2 { margin: 0; font-size: 17px; font-weight: 700; color: var(--ink-2); }
+  .home-procs, .home-steps, .home-trust { display: grid; gap: 16px; }
+  .home-procs h2, .home-steps h2, .home-trust h2 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.2; }
   .proc-strip { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; padding: 0; list-style: none; }
-  .proc-card { display: grid; gap: 4px; align-content: start; min-height: 88px; padding: 16px; color: var(--ink); text-decoration: none; }
-  .proc-card b { font-size: 15px; }
+  .proc-strip > li { display: grid; }
+  .proc-card { display: flex; flex-direction: column; gap: 4px; min-height: 120px; padding: 16px; color: var(--ink); text-decoration: none; }
+  .proc-card b { flex: 1; font-size: 15px; line-height: 1.35; }
   .proc-card small { font-size: 13px; color: var(--ink-3); }
-  .proc-card .proc-code { font: 500 12px var(--font-mono); color: var(--ink-3); }
+  .proc-card .proc-code { margin-top: 4px; font: 500 12px var(--font-mono); color: var(--ink-3); }
+
+  /* Cách dùng: a real sequence, so the numbers stay. Each ring sits on a dashed line that runs across the steps. */
+  .step-line { display: grid; gap: 28px; margin: 16px 0 0; padding: 0; list-style: none; }
+  .step-line li { position: relative; display: grid; gap: 4px; padding-top: 28px; border-top: 2px dashed var(--line-2); }
+  .step-ring { position: absolute; top: -15px; left: 0; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--pill); border: 2px solid var(--ink-3); background: var(--bg); font-size: 13px; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .step-line b { font-size: 17px; font-weight: 700; line-height: 1.3; }
+  .step-line p { margin: 0; max-width: 34ch; font-size: 15px; color: var(--ink-3); }
+
+  /* Vì sao tin được: three facts in one panel, rows divided by a rule, not three separate cards. */
+  .trust-rows { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .trust-rows li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 16px; padding: 16px; }
+  .trust-rows li + li { border-top: 1px solid var(--line); }
+  .trust-rows svg { width: 24px; height: 24px; color: var(--ok); }
+  .trust-rows b { font-size: 15px; font-weight: 700; }
+  .trust-rows p { margin: 4px 0 0; max-width: 60ch; font-size: 15px; color: var(--ink-3); }
 
   @media (min-width: 640px) {
     .proc-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .step-line { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
+    .trust-rows li { padding: 20px 24px; }
   }
   @media (min-width: 1024px) {
     .home { gap: 40px; padding-top: 32px; }
