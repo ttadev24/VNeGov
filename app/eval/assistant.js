@@ -63,7 +63,7 @@ const serviceFor = async (token, code) => (await gw(token, `/data/services?code=
 
 // With `follow`, a rule question is answered with its first option and asked again, as the page does when the citizen picks one;
 // without it the first reply is the result, which is what a case expecting a clarify judges.
-async function run(question, wardCode, links = true, follow = true, replyTo = undefined) {
+async function run(question, wardCode, links = true, follow = true, replyTo = undefined, prior = {}) {
   let retrieved = []
   const token = await bffToken() // the service token expires within a run
   const deps = {
@@ -76,13 +76,29 @@ async function run(question, wardCode, links = true, follow = true, replyTo = un
     catalog: async () => published,
   }
   const t0 = performance.now()
-  let req = { question, wardCode, facts: {}, clarifyRounds: 0, ...(replyTo && { replyTo }) }
+  let req = { question, wardCode: wardCode ?? prior.wardCode, facts: { ...prior.facts }, clarifyRounds: 0, ...(prior.history && { history: prior.history }), ...(prior.prevServiceCode && { prevServiceCode: prior.prevServiceCode }), ...(replyTo && { replyTo }) }
   let result = await ask(req, deps)
   while (follow && result.kind === 'clarify' && result.source === 'rule' && req.clarifyRounds < MAX_CLARIFY_ROUNDS) {
     req = { ...req, serviceCode: result.serviceCode, facts: { ...req.facts, [result.fact]: result.options[0].value }, clarifyRounds: req.clarifyRounds + 1 }
     result = await ask(req, deps)
   }
-  return { result, retrieved: retrieved.map(citationId), seconds: round((performance.now() - t0) / 1000) }
+  return { result, retrieved: retrieved.map(citationId), seconds: round((performance.now() - t0) / 1000), facts: req.facts }
+}
+
+// A case with `history` (the citizen's earlier questions) asks them one after another, carrying what the page carries: the ward,
+// the facts, the last procedure as a hint and the answers as assistant turns. Only the last question is judged.
+async function converse(c, links) {
+  let prior = {}
+  for (const question of c.history ?? []) {
+    const { result, facts } = await run(question, c.wardCode, links, true, undefined, prior)
+    prior = {
+      history: [...(prior.history ?? []), { role: 'user', content: question }, ...(result.text ? [{ role: 'assistant', content: result.text }] : [])],
+      wardCode: result.ward?.code ?? prior.wardCode,
+      facts,
+      prevServiceCode: result.serviceCode ?? prior.prevServiceCode,
+    }
+  }
+  return run(c.question, c.wardCode, links, c.expect.kind !== 'clarify', c.replyTo, prior)
 }
 
 // Every citation is a retrieved chunk, or the ward the server itself states.
@@ -123,7 +139,7 @@ function judge(c, r, retrieved) {
 
 const results = []
 for (const c of cases) {
-  const { result: r, retrieved, seconds } = await run(c.question, c.wardCode, true, c.expect.kind !== 'clarify', c.replyTo)
+  const { result: r, retrieved, seconds } = await converse(c, true)
   const checks = judge(c, r, retrieved)
   const row = { id: c.id, group: c.group, question: c.question, expect: c.expect, kind: r.kind, ward: r.ward?.code ?? null,
     serviceCode: r.serviceCode ?? null, model: r.model ?? null, text: r.text ?? null,
@@ -146,7 +162,7 @@ for (const c of cases) {
 const linkCases = cases.filter((c) => ['link', 'knowledge'].includes(c.group))
 const withoutLinks = []
 for (const c of linkCases) {
-  const { result: r, retrieved } = await run(c.question, c.wardCode, false)
+  const { result: r, retrieved } = await converse(c, false)
   withoutLinks.push(Object.values(judge(c, r, retrieved)).every(Boolean))
 }
 const linkRows = results.filter((r) => ['link', 'knowledge'].includes(r.group))
