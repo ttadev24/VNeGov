@@ -116,7 +116,7 @@ const PAPERS = { type: 'docs', items: [{ name: 'Tờ khai', required: true }, { 
 test('factsLine: a zero fee is Miễn phí, the deadline is its short figure, the papers are counted', () => {
   const facts = { type: 'facts', items: [
     { key: 'fee', label: 'Lệ phí', value: '0 đồng', amount: 0 },
-    { key: 'time', label: 'Thời hạn giải quyết', value: LONG_NOTE, iso: 'P1D', text: LONG_NOTE, cite: 2 },
+    { key: 'time', label: 'Thời hạn giải quyết', value: LONG_NOTE, iso: 'P1D', cite: 2 },
     { key: 'place', label: 'Nơi nộp', value: 'UBND cấp xã' },
   ] }
   assert.deepEqual(factsLine([facts, PAPERS]), [
@@ -129,7 +129,7 @@ test('factsLine: a zero fee is Miễn phí, the deadline is its short figure, th
 test('factsLine: a fee with an amount keeps its value, a short deadline text is the figure itself', () => {
   const facts = { type: 'facts', items: [
     { key: 'fee', label: 'Lệ phí', value: '8.000 đồng', amount: 8000, cite: 1 },
-    { key: 'time', label: 'Thời hạn giải quyết', value: '03 ngày làm việc', iso: 'P3D', text: '03 ngày làm việc' },
+    { key: 'time', label: 'Thời hạn giải quyết', value: '03 ngày làm việc', iso: 'P3D' },
   ] }
   assert.deepEqual(factsLine([facts]), [
     { key: 'fee', label: 'Lệ phí', value: '8.000 đồng', cite: 1 },
@@ -143,6 +143,15 @@ test('factsLine: without the ISO field it reads the value, and a long note it ca
   const note = { type: 'facts', items: [{ key: 'time', label: 'Thời hạn giải quyết', value: LONG_NOTE }, { key: 'fee', label: 'Lệ phí', value: LONG_NOTE }] }
   assert.deepEqual(factsLine([note]), [])
   assert.deepEqual(factsLine([{ type: 'facts', items: [{ key: 'time', label: 'Thời hạn giải quyết', value: 'P1M' }] }]), [])
+})
+
+test('factsLine reads the facts block as the server sends it: value and iso, no text', () => {
+  const long = { type: 'facts', items: [{ key: 'time', label: 'Thời hạn giải quyết', value: LONG_NOTE, iso: 'P1D' }] }
+  assert.deepEqual(factsLine([long]), [{ key: 'time', label: 'Thời hạn', value: '1 ngày làm việc' }])
+  const short = { type: 'facts', items: [{ key: 'time', label: 'Thời hạn giải quyết', value: '03 ngày làm việc', iso: 'P3D' }] }
+  assert.deepEqual(factsLine([short]), [{ key: 'time', label: 'Thời hạn', value: '03 ngày làm việc' }])
+  const isoOnly = { type: 'facts', items: [{ key: 'time', label: 'Thời hạn giải quyết', value: 'P2D', iso: 'P2D' }] }
+  assert.deepEqual(factsLine([isoOnly]), [{ key: 'time', label: 'Thời hạn', value: '2 ngày làm việc' }])
 })
 
 test('factsLine is empty for an answer without a procedure', () => {

@@ -66,10 +66,11 @@ export function serviceFacts(ld) {
 
 const DURATION_LIKE = /^P[\dYMWDTHS.]+$/
 
-// The server sends the deadline as { value, iso?, text? }; an older reply has only value, which is the note or else the ISO duration.
+// The server sends the deadline as { value, iso? }: value is the procedure's note, or the ISO duration when it has none.
+// An older reply lacks iso, so a value shaped like a duration is read as one.
 function shortDeadline(item) {
   const iso = item.iso ?? (DURATION_LIKE.test(item.value ?? '') ? item.value : undefined)
-  const text = item.iso !== undefined ? item.text : iso ? undefined : item.value
+  const text = item.value !== iso ? item.value : undefined
   // Nothing readable: the line leaves the deadline out rather than say "Chưa rõ" as the sheet does.
   if (!text?.trim() && durationText(iso) === (iso ?? '')) return ''
   return deadlineText({ iso, text }).figure
