@@ -24,7 +24,8 @@ import { normalise } from './areas.js'
 const GREETING = {
   core: ['hi', 'hello', 'helo', 'hey', 'alo', 'xin chao', 'chao', 'cam on', 'thanks', 'thank you', 'ban la ai', 'tro ly la ai', 'em la ai',
     'ban lam duoc gi', 'ban giup duoc gi'],
-  filler: ['ban', 'tro ly', 'em', 'anh', 'chi', 'a', 'nhe', 'nha', 'nhieu', 'rat', 'vay', 'the', 'oi', 'buoi sang', 'buoi chieu', 'buoi toi', 'moi nguoi'],
+  filler: ['ban', 'tro ly', 'em', 'anh', 'chi', 'a', 'nhe', 'nha', 'nhieu', 'rat', 'vay', 'the', 'oi', 'buoi sang', 'buoi chieu', 'buoi toi', 'moi nguoi',
+    'xin', 'vang', 'da'],
   maxWords: 8,
 }
 const DONT_KNOW = {
@@ -58,18 +59,49 @@ function onlyOf(text, { core, filler, maxWords }) {
 /** A short turn that only greets, thanks or asks who the assistant is. */
 export const isGreeting = (text) => onlyOf(text, GREETING)
 
+const THANKS = /(^| )(cam on|thanks|thank you)( |$)/
+
+/** A greeting that thanks the assistant. */
+export const isThanks = (text) => isGreeting(text) && THANKS.test(normalise(text))
+
 /** A reply that only says the person does not remember or know. */
 export const isDontKnow = (text) => onlyOf(text, DONT_KNOW)
 
 const KIND = '(?:phuong|xa|thi tran)'
-// The person's own or former ward ("phường cũ", "xã mình"), or the 2025 merger itself.
-const OWN_OR_OLD = new RegExp(`(^| )${KIND} (cu|cua toi|cua minh|cua em|toi|minh|em|nha toi)( |$)|(^| )(truoc day|truoc kia|sap nhap|sap xep)( |$)`)
+// The person's own or former ward ("phường cũ", "xã mình").
+const OWN_WARD = new RegExp(`(^| )${KIND} (cu|cua toi|cua minh|cua em|toi|minh|em|nha toi)( |$)`)
+// "Nhà tôi" is about one's own ward only when the change is asked about too: "Nhà tôi làm khai sinh ở phường nào?" is not.
+const HOME = /(^| )nha (toi|minh)( |$)/
+const CHANGE = /(^| )(sap nhap|sap xep|truoc day|truoc kia|nay la|nay thuoc|bay gio|hien nay)( |$)/
 // Asking which ward it is now ("phường nào", "phường mới nào", "giờ thuộc đâu").
 const WHICH = new RegExp(`(^| )${KIND}( (moi|cu))? nao( |$)|(^| )(nay|bay gio|hien nay|hien tai|gio) (thuoc|la|o) (dau|gi)( |$)`)
 
-/** A question about which ward one's own or old ward is now that names no ward of the instance (matches from findAreas). */
-export function asksWardChange(text, matches) {
+// The ward names of the instance of two words or more, without the kind word. One word ("Thạnh") or a number is also an
+// ordinary word once diacritics go, so it never counts as a name written without its kind word.
+const nameKeys = new WeakMap()
+function namesOf(index) {
+  if (!nameKeys.has(index)) {
+    const keys = [...index.byKind.values()].flatMap((k) => k.keys).filter((k) => k.includes(' '))
+    nameKeys.set(index, { keys: new Set(keys), longest: Math.max(0, ...keys.map((k) => k.split(' ').length)) })
+  }
+  return nameKeys.get(index)
+}
+function namesAWard(norm, index) {
+  const { keys, longest } = namesOf(index)
+  const words = norm.split(' ')
+  for (let i = 0; i < words.length; i++) {
+    for (let n = 2; n <= longest && i + n <= words.length; n++) if (keys.has(words.slice(i, i + n).join(' '))) return true
+  }
+  return false
+}
+
+/**
+ * A question about which ward one's own or old ward is now that names no ward of the instance: neither one findAreas
+ * found (matches) nor a name written without its kind word ("Phường cũ của tôi là Bến Nghé, nay là phường nào?").
+ */
+export function asksWardChange(text, matches, index) {
   if (matches.some((m) => m.kind !== 'outside')) return false
   const norm = normalise(text)
-  return OWN_OR_OLD.test(norm) && WHICH.test(norm)
+  const own = OWN_WARD.test(norm) || (HOME.test(norm) && CHANGE.test(norm))
+  return own && WHICH.test(norm) && !namesAWard(norm, index)
 }

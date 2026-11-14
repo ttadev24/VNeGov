@@ -20,11 +20,18 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { asksWardChange, isDontKnow, isGreeting } from './conversation.js'
+import { asksWardChange, isDontKnow, isGreeting, isThanks } from './conversation.js'
+import { buildAreaIndex, findAreas } from './areas.js'
+
+const index = buildAreaIndex([
+  { code: '26734', name: 'Phường Bến Nghé', district: 'Quận 1', province: 'Thành phố Hồ Chí Minh', new_code: '26740', is_default: true },
+  { code: '27184', name: 'Phường 1', district: 'Quận 10', province: 'Thành phố Hồ Chí Minh', new_code: '27190', is_default: true },
+], [{ code: '26740', name: 'Phường Sài Gòn' }, { code: '27190', name: 'Phường Vườn Lài' }, { code: '30009', name: 'Xã Thạnh' }])
+const asks = (t) => asksWardChange(t, findAreas(t, index), index)
 
 test('a short greeting, thanks or question about the assistant is a greeting', () => {
   for (const t of ['hi', 'Hi!', 'hello', 'xin chào', 'Xin chào bạn', 'chào bạn', 'Chào trợ lý ạ', 'chao ban', 'cảm ơn', 'Cảm ơn bạn nhiều nhé',
-    'cám ơn', 'thanks', 'bạn là ai', 'Bạn là ai?', 'trợ lý là ai vậy', 'bạn làm được gì?', 'alo']) {
+    'cám ơn', 'thanks', 'bạn là ai', 'Bạn là ai?', 'trợ lý là ai vậy', 'bạn làm được gì?', 'alo', 'xin cảm ơn', 'vâng cảm ơn', 'Dạ, cảm ơn ạ']) {
     assert.equal(isGreeting(t), true, t)
   }
 })
@@ -34,6 +41,11 @@ test('a question that only starts with a greeting is not a greeting', () => {
     'khai sinh', 'Không nhớ', '']) {
     assert.equal(isGreeting(t), false, t)
   }
+})
+
+test('thanks are told apart from other greetings', () => {
+  for (const t of ['cảm ơn', 'Xin cảm ơn bạn nhiều', 'dạ cám ơn', 'thanks', 'chào bạn, cảm ơn nhé']) assert.equal(isThanks(t), true, t)
+  for (const t of ['xin chào', 'hi', 'bạn là ai', 'cảm ơn, còn lệ phí bao nhiêu?']) assert.equal(isThanks(t), false, t)
 })
 
 test('saying one does not remember or know is recognised, with or without diacritics', () => {
@@ -52,16 +64,36 @@ test('a question that mentions not knowing something else is not a "do not remem
 test('a question about what one\'s old ward is now, without naming it, asks for the ward', () => {
   for (const t of ['Phường cũ của tôi nay là phường nào?', 'Phường cũ của tôi nay là phường nào? Quận 10', 'xã mình nay là xã nào?',
     'phuong cu cua toi nay la phuong nao', 'Phường của tôi sau sáp nhập là phường nào?', 'Phường tôi bây giờ thuộc phường mới nào?',
-    'Phường cũ của tôi giờ thuộc đâu?']) {
-    assert.equal(asksWardChange(t, []), true, t)
+    'Phường cũ của tôi giờ thuộc đâu?', 'Nhà tôi sau sáp nhập thuộc phường nào?']) {
+    assert.equal(asks(t), true, t)
   }
 })
 
 test('a ward named, or a question that is not about the ward changing, does not ask for the ward', () => {
   const named = [{ kind: 'legacy', old: { code: '26734', name: 'Phường Bến Nghé' }, candidates: [] }]
-  assert.equal(asksWardChange('Phường Bến Nghé nay là phường nào?', named), false)
+  assert.equal(asksWardChange('Phường Bến Nghé nay là phường nào?', named, index), false)
   for (const t of ['Phường tôi làm khai sinh ở đâu?', 'Khai sinh nộp ở phường nào?', 'Thủ tục này nộp ở phường nào?',
-    'Tôi ở phường cũ, khai sinh cần gì?', 'đăng ký kết hôn cần gì']) {
-    assert.equal(asksWardChange(t, []), false, t)
+    'Tôi ở phường cũ, khai sinh cần gì?', 'đăng ký kết hôn cần gì', 'Nhà tôi làm khai sinh ở phường nào?']) {
+    assert.equal(asks(t), false, t)
+  }
+})
+
+// The web appends the citizen's reply to the question, so a bare "Bến Nghé" after ask-ward must not ask again.
+test('a ward name written without its kind word counts as naming the ward', () => {
+  for (const t of ['Phường cũ của tôi là Bến Nghé, nay là phường nào?', 'Phường cũ Bến Nghé nay là phường nào?',
+    'Phường cũ của tôi nay là phường nào? Bến Nghé', 'Phường cũ của tôi nay là phường nào? ben nghe']) {
+    assert.equal(asks(t), false, t)
+  }
+})
+
+test('a one-word or numbered name is not taken as named, since it is also an ordinary word', () => {
+  for (const t of ['Phường cũ của tôi nay thuộc phường nào? Thạnh lắm', 'Phường cũ của tôi số 1 nay là phường nào?']) {
+    assert.equal(asks(t), true, t)
+  }
+})
+
+test('the merger alone, without one\'s own or old ward, is a general question', () => {
+  for (const t of ['Sau sáp nhập, khai sinh nộp ở phường nào?', 'Sau sắp xếp thì đăng ký kết hôn ở phường nào?']) {
+    assert.equal(asks(t), false, t)
   }
 })

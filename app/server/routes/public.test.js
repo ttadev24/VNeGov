@@ -102,8 +102,9 @@ test('a greeting still goes out, without samples, when the procedure list cannot
 })
 
 test('replyTo "ward" turns "Không nhớ" into the way out; any other replyTo is ignored, not refused', async (t) => {
-  const { ask } = await start(t, { ruleBody: null })
+  const { ask, usage } = await start(t, { ruleBody: null })
   assert.equal((await ask({ question: 'Không nhớ', replyTo: 'ward' })).json().kind, 'ward-help')
+  assert.deepEqual(usage, [], 'the reply to the assistant\'s own ward question is not a question')
   for (const replyTo of ['x', 5, { a: 1 }, null]) {
     const r = await ask({ question: 'Không nhớ', replyTo })
     assert.equal(r.statusCode, 200, JSON.stringify(replyTo))

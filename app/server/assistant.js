@@ -25,7 +25,7 @@ import { instance } from './instance.js'
 import { sourceIdOf } from './rag.js'
 import { nextQuestion } from './rules.js'
 import { buildBlocks } from './blocks.js'
-import { asksWardChange, isDontKnow, isGreeting } from './conversation.js'
+import { asksWardChange, isDontKnow, isGreeting, isThanks } from './conversation.js'
 import { sampleQuestions } from './suggestions.js'
 
 export const NO_BASIS = 'Tôi chưa có căn cứ để trả lời câu này. Bạn có thể gửi câu hỏi cho cán bộ Sở để được trả lời.'
@@ -299,11 +299,15 @@ export const ASK_WARD = 'Phường/xã cũ của bạn tên là gì? Ví dụ: P
 const WARD_HELP = 'Không sao. Bạn có thể xem bản đồ phường mới để tìm nơi mình ở, hoặc hỏi tiếp mà không cần tên phường: '
   + 'thủ tục cấp phường/xã nộp tại UBND phường/xã nơi bạn đang cư trú.'
 
-const greeting = async (catalog) => ({
-  kind: 'greeting',
-  text: `Xin chào! Tôi là trợ lý thủ tục hành chính cấp phường/xã của ${instance().name}: tôi trả lời giấy tờ cần mang, lệ phí, thời hạn và nơi nộp, kèm căn cứ pháp lý, và tra phường/xã mới sau sắp xếp. Bạn có thể hỏi, ví dụ:`,
-  suggestions: sampleQuestions(await catalog()),
-})
+// Every sentence stands on its own, so the text reads well aloud and with or without the samples under it.
+async function greeting(question, catalog) {
+  const suggestions = sampleQuestions(await catalog())
+  const opening = isThanks(question)
+    ? 'Không có gì ạ! Bạn cần hỏi thêm thủ tục nào thì cứ hỏi tôi.'
+    : `Xin chào! Tôi là trợ lý thủ tục hành chính cấp phường/xã của ${instance().name}. Tôi trả lời giấy tờ cần mang, lệ phí, thời hạn và nơi nộp, kèm căn cứ pháp lý, và tra phường/xã mới sau sắp xếp.`
+  const next = suggestions.length ? ' Bạn có thể chọn một câu hỏi bên dưới.' : isThanks(question) ? '' : ' Bạn cứ gõ câu hỏi của mình.'
+  return { kind: 'greeting', text: `${opening}${next}`, suggestions }
+}
 
 const calledTool = (message) => message?.tool_calls?.[0]?.function?.name
 
@@ -332,12 +336,13 @@ function checkedAnswer(message, retrieved, byId) {
 export async function ask({ question, history = [], wardCode, serviceCode: knownService, facts = {}, clarifyRounds = 0, replyTo }, deps) {
   const { index, laws, retrieve, chat, rulesFor = async () => null, serviceFor = async () => null, catalog = async () => [] } = deps
   // Turns that are not questions are answered before retrieval: with the history in view the model asked a ward question back.
-  if (isGreeting(question)) return greeting(catalog)
+  if (isGreeting(question)) return greeting(question, catalog)
   if (replyTo === 'ward' && isDontKnow(question)) return { kind: 'ward-help', text: WARD_HELP, links: [{ label: 'Xem bản đồ phường mới', href: '/do-thi' }] }
   const matches = findAreas(question, index)
   if (matches.length && matches.every((m) => m.kind === 'outside')) return outsideReply(matches)
   // Without a ward named, retrieval found ward chunks and the model picked a ward from them: the name must come from the citizen.
-  if (asksWardChange(question, matches)) return { kind: 'ask-ward', text: ASK_WARD }
+  // A ward already chosen is known: it is not asked for again.
+  if (!index.areas.has(wardCode) && asksWardChange(question, matches, index)) return { kind: 'ask-ward', text: ASK_WARD }
   const { ward, fact, reply } = resolveWard(matches, wardCode, index)
   if (reply) return reply
   const canClarify = clarifyRounds < MAX_CLARIFY_ROUNDS

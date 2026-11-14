@@ -742,6 +742,26 @@ test('a greeting is answered with what the assistant does and sample questions f
   }
 })
 
+test('the greeting text never points at samples that are not there, and thanks get a thank-you reply', async () => {
+  const d = talkDeps()
+  const hello = await ask({ question: 'xin chào' }, d)
+  assert.match(hello.text, /^Xin chào!/)
+  assert.doesNotMatch(hello.text, /:\s*$/, 'a sentence that reads well aloud on its own')
+  d.catalog = async () => []
+  const bare = await ask({ question: 'xin chào' }, d)
+  assert.deepEqual(bare.suggestions, [])
+  assert.doesNotMatch(bare.text, /ví dụ|mẫu|:\s*$/)
+  const thanks = await ask({ question: 'cảm ơn bạn nhiều' }, talkDeps())
+  assert.equal(thanks.kind, 'greeting')
+  assert.match(thanks.text, /^Không có gì ạ!/)
+})
+
+test('a known ward is not asked for again', async () => {
+  const r = await ask({ question: 'Phường cũ của tôi nay là phường nào?', wardCode: '26740' }, deps())
+  assert.notEqual(r.kind, 'ask-ward')
+  assert.deepEqual(r.ward, { code: '26740', name: 'Phường Sài Gòn' })
+})
+
 // Prod: the model asked back "Phường cũ của bạn thuộc quận nào?" (Quận 1/3/5/10) and, given "Quận 10", named Phường Vườn Lài.
 test('a question about what one\'s old ward is now, without naming it, asks for the ward and never reaches the model', async () => {
   for (const question of ['Phường cũ của tôi nay là phường nào?', 'Phường cũ của tôi nay là phường nào? Quận 10']) {
