@@ -29,11 +29,12 @@ import Disclosure from './Disclosure.js'
 import FactsLine from './FactsLine.js'
 import AnswerActions from './AnswerActions.js'
 import { CiteChip, CiteQuote } from './CiteChip.js'
-import { factsLine } from '../../lib/blocks.js'
+import { citedBasis, factsLine } from '../../lib/blocks.js'
 
 /**
  * The reply to a question as one compact card (DESIGN.md section 5, Answer card): the short answer and its citation chips, one line
- * of figures, the papers, steps and basis folded, then the actions. A chip opens its excerpt right under the row it sits in.
+ * of figures, the papers, steps and basis folded, then the actions. A chip opens its excerpt right under the row it sits in; under
+ * the answer stand only the chips of the lines it cites (citedBasis), and the folded basis lists them all.
  * An answer without a procedure (which ward an old ward is now) is the sentence, its chips and the ward table only.
  * `read` is { speech, reading, onRead, onPause, onResume, onStop } when the server can read aloud, else null.
  */
@@ -60,7 +61,7 @@ export default function AnswerCard({ uid, result, question, facts, read, asOfNot
         : <p className="answer-text">{result.text}</p>}
       {basis.length > 0 && (
         <div className="answer-cites">
-          {basis.map((c) => <CiteChip key={c.id} n={c.n} open={open?.row === 'text' && open.n === c.n} controls={quoteId('text')} onToggle={toggle('text')} />)}
+          {citedBasis(result.text, basis).map((c) => <CiteChip key={c.id} n={c.n} open={open?.row === 'text' && open.n === c.n} controls={quoteId('text')} onToggle={toggle('text')} />)}
         </div>
       )}
       {quote('text')}

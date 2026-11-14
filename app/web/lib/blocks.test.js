@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MAX_QUESTION } from './askParam.js'
-import { actionHref, choiceView, citeLabel, curlCommand, factsLine, followUp, lawLinks, serviceFacts } from './blocks.js'
+import { actionHref, choiceView, citeLabel, citedBasis, curlCommand, factsLine, followUp, lawLinks, serviceFacts } from './blocks.js'
 
 test('actionHref checklist goes to /phieu?thu-tuc=<code>', () => {
   assert.equal(actionHref({ kind: 'checklist' }, { serviceCode: '1.004873' }), '/phieu?thu-tuc=1.004873')
@@ -122,7 +122,7 @@ test('factsLine: a zero fee is Miễn phí, the deadline is its short figure, th
   assert.deepEqual(factsLine([facts, PAPERS]), [
     { key: 'fee', label: 'Lệ phí', value: 'Miễn phí' },
     { key: 'time', label: 'Thời hạn', value: '1 ngày làm việc', cite: 2 },
-    { key: 'papers', label: 'Hồ sơ', value: '3 giấy' },
+    { key: 'papers', label: 'Hồ sơ', value: '3 giấy bắt buộc' },
   ])
 })
 
@@ -168,4 +168,25 @@ test('factsLine is empty for an answer without a procedure', () => {
   assert.deepEqual(factsLine([{ type: 'place', old: 'Phường Bến Nghé', now: 'Phường Sài Gòn' }, { type: 'basis', items: [] }]), [])
   assert.deepEqual(factsLine(undefined), [])
   assert.deepEqual(factsLine([{ type: 'docs', items: [{ name: 'Trích lục', required: false }] }]), [])
+})
+
+const BASIS = [1, 2, 3, 4, 5].map((n) => ({ n, id: `c${n}` }))
+const ns = (items) => items.map((c) => c.n)
+
+test('citedBasis keeps the basis lines the answer cites with [n], in basis order and once each', () => {
+  assert.deepEqual(ns(citedBasis('Lệ phí 4.000 đồng [3]. Nộp tại UBND [1], xem thêm [3].', BASIS)), [1, 3])
+  assert.deepEqual(ns(citedBasis('Theo [1, 2] và [4–5].', BASIS)), [1, 2, 4, 5])
+  assert.deepEqual(ns(citedBasis('Xem [2-4].', BASIS)), [2, 3, 4])
+})
+
+test('citedBasis ignores numbers that name no basis line and amounts in brackets', () => {
+  assert.deepEqual(ns(citedBasis('Theo [9] và [2].', BASIS)), [2])
+  assert.deepEqual(ns(citedBasis('Phí [5000000] đồng [1].', BASIS)), [1])
+})
+
+test('citedBasis shows the first two lines when the answer cites none', () => {
+  assert.deepEqual(ns(citedBasis('Phường Bến Nghé nay thuộc Phường Sài Gòn.', BASIS)), [1, 2])
+  assert.deepEqual(ns(citedBasis('Theo [9].', BASIS)), [1, 2])
+  assert.deepEqual(ns(citedBasis(undefined, [{ n: 1, id: 'a' }])), [1])
+  assert.deepEqual(citedBasis('x', []), [])
 })

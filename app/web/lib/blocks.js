@@ -96,8 +96,29 @@ export function factsLine(blocks) {
   const time = items.find((f) => f.key === 'time')
   if (time) push('time', 'Thời hạn', shortDeadline(time), time.cite)
   const papers = (list.find((b) => b.type === 'docs')?.items ?? []).filter((d) => d.required).length
-  push('papers', 'Hồ sơ', papers ? `${papers} giấy` : '')
+  // Named "bắt buộc": the papers group counts every paper, those that depend on the case included.
+  push('papers', 'Hồ sơ', papers ? `${papers} giấy bắt buộc` : '')
   return line
+}
+
+// "[2]", "[1, 3]" or "[2-4]" in an answer; one or two digits only, so "[5000000]" is an amount, not a marker.
+const MARKER = /\[\s*(\d{1,2}(?:\s*[,–-]\s*\d{1,2})*)\s*\]/g
+const UNCITED_CHIPS = 2
+
+/**
+ * The basis lines whose chips stand under the answer: those the text cites with [n], in basis order; when it cites none of them,
+ * the first two. Every line still shows in the "Căn cứ pháp lý" group.
+ */
+export function citedBasis(text, basis) {
+  const cited = new Set()
+  for (const [, inner] of String(text ?? '').matchAll(MARKER)) {
+    for (const part of inner.split(',')) {
+      const [from, to = from] = part.split(/[–-]/).map((x) => Number(x.trim()))
+      for (let n = from; n <= to; n++) cited.add(n)
+    }
+  }
+  const hit = basis.filter((c) => cited.has(c.n))
+  return hit.length ? hit : basis.slice(0, UNCITED_CHIPS)
 }
 
 /** The legislation slugs of a record ("nd-123-2015/dieu-22") as in-app addresses with a readable label. */
