@@ -35,8 +35,9 @@ import { OFFICER_IDLE, officerRow, officerStep } from '../../lib/officerBox.js'
  * officer adds "Hỏi cán bộ", which sends the text in the box to the Sở as the person typed it; a text too short for an officer,
  * a greeting or a question already sent shows no button. The tracking code stays until the next question is sent, whatever
  * happens to the box (lib/officerBox.js). The ID-number reminder is the help line, so the button does not repeat it.
+ * primary makes "Hỏi" the screen's primary button, where no answer can hold one (the home page).
  */
-export default function Composer({ id, label, value, onChange, onSubmit, onHeard, onMicTap, inputRef, busy = false, large = false, placeholder = '', help = '', officer = false }) {
+export default function Composer({ id, label, value, onChange, onSubmit, onHeard, onMicTap, inputRef, busy = false, large = false, placeholder = '', help = '', officer = false, primary = false }) {
   const own = useRef(null)
   const ref = inputRef ?? own
   const [micNote, setMicNote] = useState('')
@@ -76,7 +77,7 @@ export default function Composer({ id, label, value, onChange, onSubmit, onHeard
           <span className="contents" onClickCapture={onMicTap}>
             <MicButton disabled={busy} onStatus={setMicNote} onText={(text, final) => { onChange(text); if (final) { onHeard?.(); ref.current?.focus() } }} />
           </span>
-          <button type="submit" className="btn composer-send" disabled={!ready}><ArrowUp aria-hidden="true" weight="bold" />Hỏi</button>
+          <button type="submit" className={primary ? 'btn btn-primary composer-send' : 'btn composer-send'} disabled={!ready}><ArrowUp aria-hidden="true" weight="bold" />Hỏi</button>
         </span>
       </div>
       {officer && <span className="visually-hidden" role="status" aria-live="polite">{announce}</span>}

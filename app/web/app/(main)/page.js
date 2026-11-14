@@ -28,6 +28,8 @@ import { listOf } from '../../lib/portal.js'
 import { fee, days, serviceTail } from '../../lib/serviceRow.js'
 import { papersOf } from '../../lib/paperProcedures.js'
 import Composer from '../../components/ask/Composer.js'
+import ErrorBlock from '../../components/ui/ErrorBlock.js'
+import EmptyBlock from '../../components/ui/EmptyBlock.js'
 
 // The procedure whose prepared sheet the home page previews: its data is the real record, nothing is created.
 const PREVIEW_CODE = '1.004873'
@@ -83,9 +85,9 @@ export default function HomePage() {
       <section className="home-hero" aria-labelledby="h-home">
         <div className="home-copy">
           {data.place && <p className="chip home-place"><MapPin aria-hidden="true" />{data.place}{data.wards > 0 ? `: ${data.wards} xã, phường` : ''}</p>}
-          <h1 id="h-home">Hỏi thủ tục. Chuẩn bị đủ giấy tờ <em>trước khi nộp.</em></h1>
+          <h1 id="h-home">Hỏi thủ tục. Chuẩn bị đủ giấy tờ trước khi nộp.</h1>
           <p className="home-lede">Trả lời kèm điều luật, đọc giấy tờ bạn chụp và lập phiếu chuẩn bị. Không cần tài khoản.</p>
-          <Composer id="home-q" label="Câu hỏi về thủ tục" large value={question} onChange={setQuestion} onSubmit={go} placeholder="Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn…" help={NO_ID_NUMBERS} />
+          <Composer id="home-q" label="Câu hỏi về thủ tục" large value={question} onChange={setQuestion} onSubmit={go} placeholder="Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn…" help={NO_ID_NUMBERS} primary />
           <ul className="home-examples" aria-label="Câu hỏi gợi ý">
             {EXAMPLES.map((e) => <li key={e}><button type="button" className="chip ask-example" onClick={() => go(e)}>{e}</button></li>)}
           </ul>
@@ -98,23 +100,16 @@ export default function HomePage() {
         <h2 id="h-procs">Thủ tục hỗ trợ</h2>
         {data.status === 'loading' && <div className="proc-strip" aria-busy="true" aria-label="Đang đọc danh sách thủ tục">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ '--sk-h': '88px' }} />)}</div>}
         {data.status === 'error' && (
-          <div className="notice-card" data-tone="error" role="alert">
-            <p className="notice-title">Chưa đọc được danh sách thủ tục</p>
-            <p>Bạn vẫn hỏi được ở ô phía trên.</p>
-            <div className="blk-actions"><button type="button" className="btn btn-primary" onClick={load}>Thử lại</button></div>
-          </div>
+          <ErrorBlock message="Chưa đọc được danh sách thủ tục." kept="Bạn vẫn hỏi được ở ô phía trên." onRetry={load} />
         )}
         {data.status === 'ready' && services.length === 0 && (
-          <div className="ask-empty">
-            <p>Chưa có thủ tục nào được công bố. Bạn vẫn có thể hỏi đáp.</p>
-            <Link className="btn btn-primary" href="/hoi-dap">Hỏi đáp</Link>
-          </div>
+          <EmptyBlock text="Chưa có thủ tục nào được công bố. Bạn vẫn có thể hỏi đáp." action={{ href: '/hoi-dap', label: 'Hỏi đáp' }} />
         )}
         {services.length > 0 && (
           <ul className="proc-strip">
             {services.slice(0, 4).map((s) => (
               <li key={s.code}>
-                <Link className="card proc-card" href={`/thu-tuc?ma=${encodeURIComponent(s.code)}`} data-lead={s.code === PREVIEW_CODE ? '' : undefined}>
+                <Link className="card proc-card" href={`/thu-tuc?ma=${encodeURIComponent(s.code)}`}>
                   <b>{s.name}</b>
                   <small>{serviceTail(s)}</small>
                   <span className="proc-code">{s.code}</span>
