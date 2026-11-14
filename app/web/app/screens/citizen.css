@@ -61,7 +61,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .comment.warn { color: var(--accent); }
   .row .btn-primary { flex-shrink: 0; }
   /* DESIGN.md card: 2px ring, heavier bottom edge. */
-  .sheet .note { color: var(--ink-3); font-size: 0.85rem; }
+  .sheet .note { color: var(--ink-3); font-size: 14px; }
   .pending { flex-shrink: 0; font-size: 0.85rem; font-weight: 600; color: var(--accent-ink); padding: 0.4rem 0.9rem; border-radius: var(--pill); background: var(--accent-soft); }
   .pending::after { content: ' →' / ''; display: inline-block; transition: transform var(--fast) var(--ease); }
   .as-button:hover .pending::after { transform: translateX(3px); }
@@ -74,7 +74,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .revoke { display: grid; gap: 0.5rem; margin-top: 0.75rem; max-width: 32rem; }
   .revoke label { font-size: 0.85rem; font-weight: 600; }
   .details { display: grid; grid-template-columns: max-content 1fr; gap: 0.55rem 1.5rem; margin: 1rem 0 1.25rem; }
-  .details dt { color: var(--ink-3); font-size: 0.9rem; }
+  .details dt { color: var(--ink-3); font-size: 14px; }
   .details dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
   .notes { margin: 0.25rem 0 0.5rem; padding-left: 1.1rem; display: grid; gap: 0.45rem; }
   .notes .chip { margin-left: 0.35rem; }
