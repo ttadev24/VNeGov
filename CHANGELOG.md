@@ -47,6 +47,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Tuyến công khai mới `GET /public/laws` trả `[{ slug, label }]`, tên đọc được của mọi luật đã nạp (cùng cách đặt tên với căn cứ của trợ lý, ví dụ «Luật Hộ tịch 2014»).
 
 ### Đã đổi
+- Màn soạn trả lời của Sở: không còn hiện mã lý do thô («no-basis»), lý do chuyển lên ghi bằng lời; lỗi khi lưu, trình hay hỏi thêm có «Thử lại» đúng việc vừa làm và báo phần đang soạn vẫn còn; khung chờ tải dùng chung; ghi chú nguồn không chỉ dựa vào màu.
 - Truy cập AI (`/truy-cap-mcp`): bảng quyền đã cấp lên đầu trang, cách kết nối cho người vận hành nằm trong nhóm thu gọn ở cuối; bảng có tiêu đề cho trình đọc màn hình; danh sách trống có một nút «Cấp quyền mới»; lỗi tải có «Thử lại»; chip trạng thái dùng biểu tượng Phosphor và cách đều phần dưới.
 - Điều hành (`/so/dieu-hanh`): số KPI 34px chữ số đều, cả thẻ là vùng bấm và mang vòng focus; biểu đồ và thanh dùng màu trung tính, nhãn trục không bị cắt và từ 12px, chú thích không ngắt từng chữ; nút «7 ngày / 30 ngày» có dấu tích chứ không chỉ đổi màu; liên kết cao 44px; chỉ còn hai mốc 640 và 1024px.
 - Xưởng (`/thiet-ke`): danh sách thủ tục là các thẻ có nút «Mở» và chip trạng thái không chấm trang trí, không còn ghi tên tài khoản người sửa; biểu tượng lấy từ Phosphor thay cho ký tự ✕ ✓ ! ↑ ↓; «Bỏ thay đổi» là nút viền đỏ; nhãn «Nếu»/«Thì» không viết hoa toàn bộ; cỡ chữ theo thang, không còn gạch ngang dài.

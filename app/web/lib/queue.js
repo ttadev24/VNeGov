@@ -28,5 +28,12 @@ export const lanesOf = (rows) => LANES.map((lane) => ({ ...lane, rows: rows.filt
 
 export const SOURCE_LABEL = { 'tro-ly': 'Trợ lý thiếu căn cứ', 'nguoi-dan': 'Người dân hỏi' }
 
+const REASON_CODE = { 'no-basis': 'Trợ lý chưa có căn cứ để trả lời' }
+/** Why the assistant handed a question up, in words: a known code is named, an unknown bare code is left out (DESIGN.md section 6). */
+export const reasonText = (reason) => {
+  if (typeof reason !== 'string' || !reason.trim()) return ''
+  return REASON_CODE[reason] ?? (/^[a-z0-9-]+$/.test(reason) ? '' : reason)
+}
+
 // The statuses the API accepts in ?status=, with the name of the lane they belong to.
 export const STATUS_FILTER = { moi: 'Mới', 'dang-soan': 'Đang soạn', 'cho-dan': 'Chờ người dân trả lời', 'cho-duyet': 'Chờ duyệt' }

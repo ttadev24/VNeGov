@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { lanesOf } from './queue.js'
+import { lanesOf, reasonText } from './queue.js'
 
 const row = (id, status) => ({ id, status })
 
@@ -30,4 +30,12 @@ test('questions go to the lane of their status; waiting for the citizen stays in
 
 test('a status no lane knows is dropped, not shown in the wrong lane', () => {
   assert.deepEqual(lanesOf([row('x', 'da-tra-loi')]).flatMap((l) => l.rows), [])
+})
+
+test('the reason a question was handed up is shown in words, never as a raw code', () => {
+  assert.equal(reasonText('no-basis'), 'Trợ lý chưa có căn cứ để trả lời')
+  assert.equal(reasonText('Người dân muốn hỏi cán bộ sau câu trả lời'), 'Người dân muốn hỏi cán bộ sau câu trả lời')
+  assert.equal(reasonText('some-new-code'), '')
+  assert.equal(reasonText(''), '')
+  assert.equal(reasonText(undefined), '')
 })
