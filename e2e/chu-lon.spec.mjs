@@ -63,7 +63,8 @@ test('the screen that asks back, and the summary of the sheet, can be read aloud
 
   const choice = page.getByRole('region', { name: 'Bác chọn giúp' })
   await expect(choice).toBeVisible({ timeout: LLM_MS })
-  await expect(choice.getByText(MARRIED_BEFORE)).toBeVisible()
+  // The question is in the page twice: shown with its reading controls, and hidden as the description of the typed box.
+  await expect(choice.getByText(MARRIED_BEFORE).filter({ visible: true })).toBeVisible()
   await expect(choice.getByRole('button', { name: READ_CONTROLS }).first()).toBeVisible()
   await tallEnough(choice.getByRole('group', { name: MARRIED_BEFORE }).getByRole('button'))
   await tallEnough(choice.getByRole('button', { name: READ_CONTROLS }))

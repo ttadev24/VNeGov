@@ -59,12 +59,60 @@ export async function ask(page, question) {
   return nextReply(page, before)
 }
 
+// The options of a question asked back. Chromium gives the folds of an answer card (<details>) the role group as well, so the
+// group is looked for inside the question's own block.
+export const askBack = (reply) => reply.locator('.blk-choice').getByRole('group')
+
 /** Taps `option` (its label, or its position) of the question the latest reply asks back, and returns the reply after it. */
 export async function choose(page, option) {
   const before = await replies(page).count()
-  const options = lastReply(page).getByRole('group').getByRole('button')
+  const options = askBack(lastReply(page)).getByRole('button')
   await (typeof option === 'number' ? options.nth(option) : options.filter({ hasText: option })).click()
   return nextReply(page, before)
+}
+
+/** Types `text` in the box under the question the latest reply asks back, sends it, and returns the reply after it. */
+export async function typeReply(page, text) {
+  const before = await replies(page).count()
+  await lastReply(page).getByRole('textbox', { name: 'Hoặc gõ câu trả lời' }).fill(text)
+  await lastReply(page).getByRole('button', { name: 'Gửi câu trả lời' }).click()
+  return nextReply(page, before)
+}
+
+/** Taps the suggested question `question` of the latest reply (or the first one), and returns the reply to it. */
+export async function suggest(page, question) {
+  const before = await replies(page).count()
+  const chips = lastReply(page).getByRole('list', { name: 'Câu hỏi gợi ý' }).getByRole('button')
+  await (question ? chips.filter({ hasText: question }) : chips.first()).click()
+  return nextReply(page, before)
+}
+
+// A folded group of an answer card ("Giấy tờ cần chuẩn bị", "Các bước", "Căn cứ pháp lý"); its summary holds the title and count.
+export const fold = (card, title) => card.locator('details.fold').filter({ has: card.page().locator('summary .fold-title', { hasText: title }) })
+
+/** Opens the fold `title` of an answer card when it is closed, and returns it. */
+export async function openFold(card, title) {
+  const group = fold(card, title)
+  if (await group.getAttribute('open') === null) await group.locator('summary').click()
+  await expect(group).toHaveAttribute('open', '')
+  return group
+}
+
+/**
+ * The basis links of the answer card in `reply`, as { name, href }. The basis is in the fold "Căn cứ pháp lý" when the card has
+ * one; without it (an answer with no procedure whose every line has a chip) each line's link shows only once its chip is open.
+ */
+export async function basisLinks(reply) {
+  const card = reply.locator('.answer-card')
+  const read = (links) => links.evaluateAll((as) => as.map((a) => ({ name: a.textContent.trim(), href: a.getAttribute('href') })))
+  if (await fold(card, 'Căn cứ pháp lý').count()) return read((await openFold(card, 'Căn cứ pháp lý')).getByRole('link'))
+  const out = []
+  for (const chip of await card.locator('.answer-cites').getByRole('button', { name: /^Căn cứ số \d+$/ }).all()) {
+    await chip.click()
+    await expect(chip).toHaveAttribute('aria-expanded', 'true')
+    out.push(...await read(card.locator('.cite-quote').getByRole('link')))
+  }
+  return out
 }
 
 /**
@@ -75,7 +123,7 @@ export async function askMarriage(page) {
   let reply = await ask(page, MARRIAGE)
   const asked = []
   for (let round = 0; round < 3; round++) {
-    const group = reply.getByRole('group')
+    const group = askBack(reply)
     if (await group.count() === 0) break
     const question = await group.getAttribute('aria-label')
     asked.push(question)

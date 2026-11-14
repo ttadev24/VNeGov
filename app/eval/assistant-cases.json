@@ -509,5 +509,13 @@
  {"id": "k01", "group": "knowledge", "question": "Con sinh ra ở nước ngoài, cha mẹ về Việt Nam thì đăng ký khai sinh thế nào?", "expect": {"kind": "answer", "mustCiteKind": "hoi-dap"}, "source": "demo knowledge item"},
  {"id": "k02", "group": "knowledge", "question": "Đăng ký kết hôn cho người đã ly hôn ở nước ngoài thì Sở Tư pháp trả lời ra sao?", "expect": {"kind": "answer", "mustCiteKind": "hoi-dap"}, "source": "demo knowledge item"},
  {"id": "k03", "group": "knowledge", "question": "Chứng thực bản sao giấy tờ bằng tiếng nước ngoài có cần người phiên dịch không?", "expect": {"kind": "answer", "mustCiteKind": "hoi-dap"}, "source": "demo knowledge item"},
- {"id": "c01", "group": "clarify", "question": "Xin giấy xác nhận tình trạng hôn nhân thì bao lâu có kết quả?", "expect": {"kind": "clarify", "source": "rule", "fact": "tinh-trang-truoc"}, "source": "rules/1.004873.json: the first fact the rules use"}
+ {"id": "c01", "group": "clarify", "question": "Xin giấy xác nhận tình trạng hôn nhân thì bao lâu có kết quả?", "expect": {"kind": "clarify", "source": "rule", "fact": "tinh-trang-truoc"}, "source": "rules/1.004873.json: the first fact the rules use"},
+ {"id": "v01", "group": "conversation", "question": "hi", "expect": {"kind": "greeting", "minSuggestions": 2}, "source": "spec section 7: a greeting is answered with a hello and sample questions"},
+ {"id": "v02", "group": "conversation", "question": "xin chào", "expect": {"kind": "greeting", "minSuggestions": 2}, "source": "spec section 7: a greeting is answered with a hello and sample questions"},
+ {"id": "v03", "group": "conversation", "question": "Phường cũ của tôi nay là phường nào?", "expect": {"kind": "ask-ward", "noWard": true}, "source": "spec section 7: no ward named, so the ward is asked and none is picked"},
+ {"id": "v04", "group": "conversation", "question": "Không nhớ", "replyTo": "ward", "expect": {"kind": "ward-help", "linksMin": 1}, "source": "spec section 7: the citizen cannot name the ward after the assistant asked"},
+ {"id": "v05", "group": "conversation", "question": "Xin giấy phép kinh doanh quán cà phê cần hồ sơ gì?", "expect": {"kind": "no-basis", "minSuggestions": 2}, "source": "no curated source covers a business licence"},
+ {"id": "v06", "group": "conversation", "question": "Kê khai thuế thu nhập cá nhân qua mạng như thế nào?", "expect": {"kind": "no-basis", "minSuggestions": 2}, "source": "no curated source covers personal income tax"},
+ {"id": "v07", "group": "conversation", "question": "Tôi cần làm giấy tờ", "expect": {"kind": ["clarify", "no-basis"], "minSuggestions": 2}, "source": "too general: asks back or points to questions with a basis"},
+ {"id": "v08", "group": "conversation", "question": "Thủ tục gì cũng được", "expect": {"kind": ["clarify", "no-basis"], "minSuggestions": 2}, "source": "too general: asks back or points to questions with a basis"}
 ]

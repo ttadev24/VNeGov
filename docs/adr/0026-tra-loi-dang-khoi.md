@@ -39,7 +39,7 @@ Các loại khối: `place` (nhãn địa danh, "Bến Nghé nay thuộc Phườ
 
 **Không có căn cứ thì không hiện gì và mời hỏi cán bộ.** Máy kiểm không đạt thì kết quả là `no-basis` với câu "Tôi chưa có căn cứ để trả lời câu này. Bạn có thể gửi câu hỏi cho cán bộ Sở để được trả lời." Trợ lý không còn tự ghi lặng câu hỏi vào bảng không ai đọc; người dân bấm "Hỏi cán bộ" ([ADR 0027](0027-vong-tra-loi-flowable.md)).
 
-**Số liệu sử dụng.** Mỗi câu hỏi ghi một sự kiện không có nội dung vào `api.usage_events` (loại sự kiện, thủ tục, phường, thời điểm, kết quả `tra-loi-ngay`, `khong-can-cu` hoặc `hoi-lai`). Lượt gửi lại sau khi chọn đáp án hỏi lại (`clarifyRounds > 0`) không đếm lần nữa, vì đó cùng một câu hỏi.
+**Số liệu sử dụng.** Mỗi câu hỏi ghi một sự kiện không có nội dung vào `api.usage_events` (loại sự kiện, thủ tục, phường, thời điểm, kết quả `tra-loi-ngay`, `khong-can-cu` hoặc `hoi-lai`). Lượt gửi lại sau khi chọn đáp án hỏi lại (`clarifyRounds > 0`) không đếm lần nữa, vì đó cùng một câu hỏi. Lời chào (`greeting`) và câu «không nhớ» trả lời câu hỏi phường của trợ lý (`ward-help`) không phải câu hỏi, nên không ghi `hoi`.
 
 ## Hệ quả
 

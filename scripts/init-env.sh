@@ -48,6 +48,11 @@ add LLM_MODEL qwen3:4b-instruct
 add EMBED_MODEL bge-m3
 add OLLAMA_NUM_PARALLEL 1
 add LLM_CONCURRENCY 1
+# Optional Claude for the assistant (ADR 0030): off until LLM_PROVIDER=anthropic and a key are set.
+add LLM_PROVIDER ollama
+grep -q '^ANTHROPIC_API_KEY=' .env || echo 'ANTHROPIC_API_KEY=' >> .env
+add ANTHROPIC_MODEL claude-haiku-5-5
+add ANTHROPIC_DAILY_CALLS 2000
 
 # Tier 1 + Tier 2; run the model on the GPU when Docker can use one.
 gpu=""

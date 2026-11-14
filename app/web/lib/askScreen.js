@@ -17,14 +17,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-const PAGED = ['facts', 'docs', 'steps', 'table', 'basis', 'actions']
+import { checklistHref } from './blocks.js'
 
 /**
- * Which screen of the large-text asking flow to show: ask | searching | choice | answer | ask-officer | error.
+ * Which screen of the large-text asking flow to show: ask | searching | choice | answer | greeting | ask-officer | error.
  * It is derived from the chat, so the flow keeps no second copy of what the assistant said. `composing` is the person's choice
  * to ask again ("Hỏi tiếp", or Back from a reply) and wins over everything.
- * The assistant asking back (a rule's question, the model's, a ward, a district) is the one choice screen; a question it cannot
- * answer (`no-basis`) is the screen that offers the officer.
+ * The assistant asking back (a rule's question, the model's, a ward, a district, the old ward's name) is the one choice screen; a
+ * hello and the way out of a ward question are the greeting; a question it cannot answer (`no-basis`) is the screen that offers
+ * the officer.
  */
 export function askScreen({ messages, busy, composing }) {
   if (composing) return 'ask'
@@ -36,7 +37,11 @@ export function askScreen({ messages, busy, composing }) {
     case 'clarify':
     case 'choose-ward':
     case 'ask-district':
+    case 'ask-ward':
       return 'choice'
+    case 'greeting':
+    case 'ward-help':
+      return 'greeting'
     case 'answer':
       return 'answer'
     default: // `no-basis`, or a kind this page does not know: offering the officer is better than an empty screen
@@ -44,5 +49,10 @@ export function askScreen({ messages, busy, composing }) {
   }
 }
 
-/** The screens of an answer, one block each: the short text (with the place line) first, then the blocks the server built, in its order. */
-export const answerPages = (result) => ['text', ...(Array.isArray(result?.blocks) ? result.blocks : []).map((b) => b.type).filter((t) => PAGED.includes(t))]
+/**
+ * The answer card has its own primary button, "Lập phiếu chuẩn bị", when it offers the checklist of a procedure (AnswerActions);
+ * otherwise the screen's "Hỏi tiếp" is the primary, so a screen always has one.
+ */
+export const opensChecklist = (result) => Boolean(
+  checklistHref((Array.isArray(result?.blocks) ? result.blocks : []).find((b) => b.type === 'actions')?.items, result?.serviceCode),
+)

@@ -19,15 +19,28 @@
 // ============================================================================
 import { Question } from '@phosphor-icons/react'
 import OfficerAsk from './OfficerAsk.js'
+import SuggestionChips from './SuggestionChips.js'
 
 const REASON = 'Trợ lý chưa có căn cứ để trả lời'
+const NOTE_LABEL = 'Tham khảo, chưa có căn cứ pháp lý. Hãy hỏi cán bộ để chắc chắn.'
 
-/** The assistant has no sure answer: say so and offer the officer, with the question already filled in. */
-export default function NoBasisCard({ text, question, serviceCode, wardCode, facts }) {
+/**
+ * The assistant has no sure answer (DESIGN.md section 5, No-basis card): it says so, shows its general note under a label that it
+ * is no legal basis, offers questions it can answer (a tap asks one) and the officer, with the question already filled in.
+ * Without onAsk the questions are not offered (a screen that has nowhere to ask them).
+ */
+export default function NoBasisCard({ text, question, serviceCode, wardCode, facts, note = null, suggestions = [], onAsk, disabled = false }) {
   return (
     <article className="notice-card">
       <p className="notice-title"><Question aria-hidden="true" weight="bold" />Chưa có câu trả lời chắc chắn</p>
       <p>{text}</p>
+      {note && (
+        <div className="nobasis-note">
+          <span className="chip" data-tone="warn">{NOTE_LABEL}</span>
+          <p>{note}</p>
+        </div>
+      )}
+      {onAsk && <SuggestionChips questions={suggestions} onAsk={onAsk} disabled={disabled} />}
       <div className="blk-actions"><OfficerAsk primary question={question} serviceCode={serviceCode} wardCode={wardCode} facts={facts} reason={REASON} /></div>
     </article>
   )

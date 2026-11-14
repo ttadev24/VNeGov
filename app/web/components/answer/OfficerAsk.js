@@ -24,6 +24,18 @@ import { ChatCircleDots, Check } from '@phosphor-icons/react'
 import { publicApi } from '../../lib/api.js'
 import { NO_ID_NUMBERS, officerAskProblem } from '../../lib/askParam.js'
 
+/** The line after a question reached the Sở: its tracking code and where to follow it. children go first (a live region). */
+export function OfficerSent({ code, children }) {
+  return (
+    <p className="officer-sent">
+      {children}
+      <span className="chip" data-tone="ok"><Check aria-hidden="true" weight="bold" />Đã gửi cho Sở</span>
+      Mã theo dõi <code>{code}</code>
+      <Link href={`/theo-doi?ma=${encodeURIComponent(code)}`}>Theo dõi câu hỏi</Link>
+    </p>
+  )
+}
+
 /**
  * "Hỏi cán bộ": one tap sends the question to the department (no account, no phone number) and shows the tracking code.
  * serviceCode, wardCode and facts are left out of the context when empty; the context is what /public/questions accepts.
@@ -51,16 +63,7 @@ export default function OfficerAsk({ question, serviceCode, wardCode, facts, rea
   // A question the server would refuse is explained here: pressing the button again could never send it.
   const problem = officerAskProblem(question)
   if (problem) return <p className="help-line">{problem}</p>
-  if (state.phase === 'sent') {
-    return (
-      <p className="officer-sent">
-        {live}
-        <span className="chip" data-tone="ok"><Check aria-hidden="true" weight="bold" />Đã gửi cho Sở</span>
-        Mã theo dõi <code>{state.code}</code>
-        <Link href={`/theo-doi?ma=${encodeURIComponent(state.code)}`}>Theo dõi câu hỏi</Link>
-      </p>
-    )
-  }
+  if (state.phase === 'sent') return <OfficerSent code={state.code}>{live}</OfficerSent>
   return (
     <>
       {live}

@@ -63,11 +63,62 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .officer-sent { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; font-size: 14px; }
   .officer-sent code { font: 500 14px var(--font-mono); }
   .officer-sent a { display: inline-flex; align-items: center; min-height: 44px; }
+  /* No-basis note (DESIGN.md section 5): the model's general note under its label, never styled like an answer. */
+  .nobasis-note { display: grid; gap: 8px; justify-items: start; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); }
+  .nobasis-note .chip { font-size: 13px; font-weight: 600; white-space: normal; }
+  .notice-card .nobasis-note p { font-size: 14px; }
+  /* Greeting and suggestion chips (DESIGN.md section 5): a tap on a chip asks that question as a new one. */
+  .greeting-card { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .greeting-text { margin: 0; font-size: 17px; }
+  .greeting-links { display: flex; flex-wrap: wrap; gap: 8px; }
+  .greeting-links .btn { min-height: 44px; }
+  .suggest-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .suggest-chip { min-height: 44px; padding: 8px 16px; cursor: pointer; font: 500 14px/1.55 var(--font-body); color: var(--ink); text-align: left; white-space: normal; }
+  .suggest-chip:hover:not(:disabled) { border-color: var(--accent); }
+  .suggest-chip:disabled { color: var(--ink-3); cursor: default; }
+  /* Hỏi cán bộ under the question box: its sent line and error take the whole row. */
+  .composer-officer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .composer-officer .error { flex-basis: 100%; margin: 0; }
 
-  /* Answer card (DESIGN.md section 5): short answer, blocks, basis; the basis takes a right column on a wide screen. */
-  .answer-card { display: grid; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-  .answer-main { display: grid; gap: 16px; min-width: 0; align-content: start; }
+  /* Answer card (DESIGN.md section 5): the short answer and its chips, one facts line, folded groups, the actions; one column. */
+  .answer-card { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
   .answer-text { margin: 0; font-size: 17px; white-space: pre-line; }
+  .answer-cites { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -4px; }
+  .answer-cites .cite, .facts-line .cite { margin-left: 0; }
+  button.cite { border: 0; cursor: pointer; }
+  button.cite::after { content: ''; position: absolute; inset: -10px; }
+  button.cite:hover, button.cite[aria-expanded='true'] { background: var(--info); color: var(--on-accent); }
+  .cite-quote { display: grid; gap: 4px; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); font-size: 14px; }
+  .cite-quote-law { font-weight: 600; }
+  .cite-quote-law a { display: inline-flex; align-items: center; min-height: 24px; overflow-wrap: anywhere; }
+  .cite-quote q { font-size: 13px; color: var(--ink-2); }
+
+  .facts-line { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; font-size: 14px; }
+  .facts-line div { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+  .facts-line dt { color: var(--ink-3); }
+  .facts-line dd { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+  .answer-folds { border-top: 1px solid var(--line); }
+  .fold { border-bottom: 1px solid var(--line); }
+  .fold summary { display: flex; align-items: center; gap: 8px; min-height: 44px; list-style: none; font-size: 15px; font-weight: 600; }
+  .fold summary::-webkit-details-marker { display: none; }
+  .fold summary:hover .fold-title { text-decoration: underline; }
+  .fold-caret { flex: none; width: 16px; height: 16px; color: var(--ink-3); transition: transform var(--fast) var(--ease); }
+  .fold[open] .fold-caret { transform: rotate(90deg); }
+  .fold-title { flex: 1; min-width: 0; }
+  .fold-count { font-size: 13px; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .fold-body { padding: 4px 0 16px 24px; }
+  .step-list { display: grid; margin: 0; padding: 0; list-style: none; }
+  .step-list li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 4px 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .step-list li:last-child { border-bottom: 0; }
+  .step-list small { grid-column: 2; font-size: 13px; color: var(--ink-3); }
+  .fold .blk-basis[data-bare] { padding: 0; background: none; }
+
+  .answer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
+  .answer-actions .btn { min-height: 44px; }
+  .answer-actions .read-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .answer-actions .btn-ghost { padding-inline: 8px; font-size: 14px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; color: var(--ink-2); }
+  .answer-actions .error, .answer-actions .officer-sent { flex-basis: 100%; margin: 0; }
   .place-pill { justify-self: start; display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 4px 12px; border: 1px solid var(--line); border-radius: var(--pill); background: var(--surface-2); font-size: 14px; }
   .place-pill svg { flex: none; width: 16px; height: 16px; color: var(--accent-ink); }
   .blk { display: grid; gap: 8px; min-width: 0; }
@@ -122,6 +173,11 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .blk-choice-options { display: flex; flex-wrap: wrap; gap: 8px; }
   .blk-choice-options .btn { height: auto; min-height: 44px; padding-block: 8px; white-space: normal; text-align: left; }
   .blk-choice-options .btn:disabled { opacity: 1; background: var(--surface-2); color: var(--ink-3); border-style: dashed; }
+  .blk-choice-type { display: grid; gap: 4px; }
+  .blk-choice-type label { font-size: 14px; color: var(--ink-2); }
+  .blk-choice-type-row { display: flex; align-items: center; gap: 8px; }
+  .blk-choice-type-row input { flex: 1; min-width: 0; }
+  .blk-choice-type-row .composer-send { flex: none; min-height: 44px; }
 
   /* Procedures (Thủ tục) */
   .proc-page { display: grid; gap: 16px; padding-top: 16px; }
@@ -152,13 +208,13 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .cite-link:hover { background: var(--info); color: var(--on-accent); }
 
   @media (min-width: 640px) {
+    .answer-card { padding: 24px; }
+    .facts-line { column-gap: 12px; }
+    .facts-line div + div::before { content: '·'; margin-right: 8px; color: var(--ink-3); }
     .proc-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (min-width: 1024px) {
     .ask-page, .proc-page { padding-top: 24px; }
-    .answer-card { padding: 24px; }
-    .answer-card[data-wide] { grid-template-columns: minmax(0, 1fr) 304px; gap: 24px; }
-    .answer-card[data-wide] .blk-basis { grid-column: 2; grid-row: 1; }
     .proc-layout { grid-template-columns: 296px minmax(0, 1fr); gap: 24px; }
     .proc-back { display: none; }
     .proc-detail-body { padding: 24px; }

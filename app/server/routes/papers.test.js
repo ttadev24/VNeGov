@@ -36,7 +36,8 @@ async function build({ fetch = ocrPages(page([{ text: `Số: ${NUMBER}`, box: [1
   // The parsers index.js registers for raw uploads.
   app.addContentTypeParser(['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain'], { parseAs: 'buffer', bodyLimit: LIMIT }, (_req, body, done) => done(null, body))
   app.setErrorHandler((err, _req, reply) => reply.code(err.status ?? err.statusCode ?? 500).send({ message: err instanceof HttpError ? err.message : 'loi' }))
-  await app.register(paperRoutes, { gw: async (...call) => { calls.push(call) }, bffToken: async () => 't', chat, fetch })
+  // Papers use the local model; the assistant's chat fails the test if it is reached.
+  await app.register(paperRoutes, { gw: async (...call) => { calls.push(call) }, bffToken: async () => 't', chat: async () => { throw new Error('the assistant chat was used') }, localChat: chat, fetch })
   return { app, calls }
 }
 const post = (app, payload, headers = PNG, query = 'thuTuc=1.001193') => app.inject({ method: 'POST', url: `/public/papers/read?${query}`, headers, payload })

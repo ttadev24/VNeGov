@@ -19,7 +19,11 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import Anthropic from '@anthropic-ai/sdk'
 import * as agent from './agent.js'
+
+const LLM_MODEL = process.env.LLM_MODEL ?? 'qwen3:4b-instruct'
 
 test('LLM_REASONING_EFFORT is sent when set and left out otherwise', async (t) => {
   const bodies = []
@@ -104,9 +108,9 @@ test('a tool call written as text with partial or trailing JSON is refused', asy
 test('a real tool call and plain text are passed on unchanged', async (t) => {
   const call = { role: 'assistant', content: '', tool_calls: [{ function: { name: 'answer', arguments: '{"text":"x","citations":[]}' } }] }
   t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ choices: [{ message: call }] })))
-  assert.deepEqual(await agent.chat([{ role: 'user', content: 'x' }], [tool('answer')]), call)
+  assert.deepEqual(await agent.chat([{ role: 'user', content: 'x' }], [tool('answer')]), { ...call, model: LLM_MODEL })
   t.mock.restoreAll()
-  assert.deepEqual(await replyWith(t, 'Bạn vui lòng chỉ rõ thủ tục nào.', [tool('answer')]), { role: 'assistant', content: 'Bạn vui lòng chỉ rõ thủ tục nào.' })
+  assert.deepEqual(await replyWith(t, 'Bạn vui lòng chỉ rõ thủ tục nào.', [tool('answer')]), { role: 'assistant', content: 'Bạn vui lòng chỉ rõ thủ tục nào.', model: LLM_MODEL })
 })
 
 test('a body that is not JSON fails without quoting the body', async (t) => {
@@ -117,4 +121,133 @@ test('a body that is not JSON fails without quoting the body', async (t) => {
     assert.ok(!String(err.message).includes('Họ tên'), err.message)
     return true
   })
+})
+
+const PROVIDER_ENV = ['LLM_PROVIDER', 'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL', 'ANTHROPIC_DAILY_CALLS']
+
+// Sets the provider variables for one test and gives it a fake Anthropic client; npm test never reaches the network.
+function useProvider(t, env, create = async () => ({ model: 'claude-haiku-5-5', content: [{ type: 'text', text: 'từ Claude' }] })) {
+  const was = Object.fromEntries(PROVIDER_ENV.map((k) => [k, process.env[k]]))
+  t.after(() => {
+    for (const [k, v] of Object.entries(was)) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
+    agent.useAnthropicClient(null)
+  })
+  for (const k of PROVIDER_ENV) delete process.env[k]
+  Object.assign(process.env, env)
+  const sent = []
+  agent.useAnthropicClient({ messages: { create: async (body) => { sent.push(body); return create(body) } } })
+  return sent
+}
+const ollamaSays = (t, content = 'từ Ollama') => {
+  const bodies = []
+  t.mock.method(globalThis, 'fetch', async (_url, opts) => {
+    bodies.push(JSON.parse(opts.body))
+    return new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content } }] }))
+  })
+  return bodies
+}
+const ANTHROPIC = { LLM_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'test-key' }
+
+test('with LLM_PROVIDER=anthropic and a key, chat asks Claude with the question and history redacted', async (t) => {
+  const sent = useProvider(t, ANTHROPIC)
+  const bodies = ollamaSays(t)
+  const message = await agent.chat([
+    { role: 'system', content: 'Căn cứ [1] service:1.004873' },
+    { role: 'user', content: 'Tôi tên Bình, CCCD 079123456789' },
+    { role: 'user', content: 'Gọi 0901234567 hoặc mail binh@example.vn' },
+  ], [tool('answer')])
+  assert.equal(message.content, 'từ Claude')
+  assert.equal(message.model, 'claude-haiku-5-5')
+  assert.equal(bodies.length, 0, 'Ollama is not called')
+  const out = JSON.stringify(sent)
+  for (const secret of ['079123456789', '0901234567', 'binh@example.vn']) assert.ok(!out.includes(secret), secret)
+  assert.equal(sent[0].system, 'Căn cứ [1] service:1.004873')
+  assert.deepEqual(sent[0].messages.map((m) => m.content), ['Tôi tên Bình, CCCD [đã ẩn]', 'Gọi [đã ẩn] hoặc mail [đã ẩn]'])
+  assert.equal(sent[0].model, 'claude-haiku-5-5')
+})
+
+test('ANTHROPIC_MODEL names the Claude model', async (t) => {
+  const sent = useProvider(t, { ...ANTHROPIC, ANTHROPIC_MODEL: 'claude-sonnet-5-5' }, async () => ({ content: [{ type: 'text', text: 'x' }] }))
+  const message = await agent.chat([{ role: 'user', content: 'x' }])
+  assert.equal(sent[0].model, 'claude-sonnet-5-5')
+  assert.equal(message.model, 'claude-sonnet-5-5')
+  assert.deepEqual(agent.providerInfo(), { provider: 'anthropic', model: 'claude-sonnet-5-5' })
+})
+
+test('a Claude error answers the same turn with Ollama and logs only the error class and status', async (t) => {
+  const errors = [
+    new Anthropic.RateLimitError(429, { type: 'error', error: { type: 'rate_limit_error', message: 'CCCD 079123456789' } }, 'CCCD 079123456789', new Headers()),
+    new Anthropic.APIError(500, undefined, 'boom', new Headers()),
+    new Anthropic.APIConnectionTimeoutError(),
+    new Anthropic.APIConnectionError({ message: 'offline' }),
+  ]
+  for (const err of errors) {
+    const sent = useProvider(t, ANTHROPIC, async () => { throw err })
+    const warnings = []
+    t.mock.method(console, 'warn', (...line) => warnings.push(line.join(' ')))
+    const bodies = ollamaSays(t)
+    const messages = [{ role: 'system', content: 'S' }, { role: 'user', content: 'CCCD 079123456789' }]
+    const message = await agent.chat(messages, [tool('answer')], { temperature: 0 })
+    assert.equal(sent.length, 1)
+    assert.equal(message.content, 'từ Ollama')
+    assert.equal(message.model, LLM_MODEL)
+    assert.deepEqual(bodies[0].messages, messages, 'Ollama, on this machine, gets the turn as it was asked')
+    assert.equal(bodies[0].temperature, 0)
+    assert.equal(warnings.length, 1)
+    assert.ok(warnings[0].includes(err.constructor.name), warnings[0])
+    if (err.status) assert.ok(warnings[0].includes(String(err.status)), warnings[0])
+    assert.ok(!warnings[0].includes('079123456789') && !warnings[0].includes('boom') && !warnings[0].includes('offline'), warnings[0])
+    t.mock.restoreAll()
+  }
+})
+
+test('without a key, or with another provider, chat uses Ollama and never Claude', async (t) => {
+  for (const env of [{ LLM_PROVIDER: 'anthropic' }, { LLM_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: '' }, { ANTHROPIC_API_KEY: 'test-key' }, { LLM_PROVIDER: 'ollama', ANTHROPIC_API_KEY: 'test-key' }]) {
+    const sent = useProvider(t, env)
+    ollamaSays(t)
+    const message = await agent.chat([{ role: 'user', content: 'x' }])
+    assert.equal(sent.length, 0, JSON.stringify(env))
+    assert.equal(message.model, LLM_MODEL)
+    assert.deepEqual(agent.providerInfo(), { provider: 'ollama', model: LLM_MODEL })
+    t.mock.restoreAll()
+  }
+})
+
+test('past ANTHROPIC_DAILY_CALLS a turn uses Ollama, and the count starts again on the next day in Vietnam', async (t) => {
+  const sent = useProvider(t, { ...ANTHROPIC, ANTHROPIC_DAILY_CALLS: '2' })
+  ollamaSays(t)
+  // 16:59 UTC is 23:59 in Vietnam; 17:00 UTC is already the next day there.
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-14T16:59:00Z') })
+  const models = []
+  for (let i = 0; i < 3; i++) models.push((await agent.chat([{ role: 'user', content: 'x' }])).model)
+  t.mock.timers.setTime(new Date('2026-11-14T17:00:00Z').getTime())
+  models.push((await agent.chat([{ role: 'user', content: 'x' }])).model)
+  assert.deepEqual(models, ['claude-haiku-5-5', 'claude-haiku-5-5', LLM_MODEL, 'claude-haiku-5-5'])
+  assert.equal(sent.length, 3)
+})
+
+test('ANTHROPIC_DAILY_CALLS defaults to 2000 when empty or not a number', async (t) => {
+  for (const value of ['', 'nhiều']) {
+    const sent = useProvider(t, { ...ANTHROPIC, ANTHROPIC_DAILY_CALLS: value })
+    await agent.chat([{ role: 'user', content: 'x' }])
+    assert.equal(sent.length, 1, JSON.stringify(value))
+  }
+})
+
+test('localChat always uses Ollama, whatever the provider', async (t) => {
+  const sent = useProvider(t, ANTHROPIC)
+  const bodies = ollamaSays(t)
+  const message = await agent.localChat([{ role: 'user', content: 'Số 079123456789' }], [tool('answer')], { temperature: 0, seed: 7 })
+  assert.equal(sent.length, 0)
+  assert.equal(message.model, LLM_MODEL)
+  assert.deepEqual([bodies[0].temperature, bodies[0].seed, bodies[0].messages[0].content], [0, 7, 'Số 079123456789'])
+})
+
+test('LLM_PROVIDER=anthropic without a key warns once at start-up', () => {
+  const env = { ...process.env, LLM_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: '' }
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', "await import('./agent.js')"], { cwd: import.meta.dirname, env, encoding: 'utf8' })
+  assert.equal(run.status, 0, run.stderr)
+  assert.match(run.stderr, /ANTHROPIC_API_KEY/)
+  const quiet = spawnSync(process.execPath, ['--input-type=module', '-e', "await import('./agent.js')"], { cwd: import.meta.dirname, env: { ...env, LLM_PROVIDER: 'ollama' }, encoding: 'utf8' })
+  assert.equal(quiet.stderr, '')
 })

@@ -43,6 +43,8 @@ const MAX_FACT_VALUE = 60
 const FACT_ID = /^[a-z0-9-]{1,40}$/
 const validFacts = (f) => f !== null && typeof f === 'object' && !Array.isArray(f) && Object.keys(f).length <= MAX_FACTS
   && Object.entries(f).every(([id, v]) => FACT_ID.test(id) && typeof v === 'string' && v.length <= MAX_FACT_VALUE)
+const MAX_WARD_REPLY = 100
+const NOT_QUESTIONS = new Set(['greeting', 'ward-help'])
 const USAGE_BY_KIND = { answer: 'tra-loi-ngay', 'no-basis': 'khong-can-cu', clarify: 'hoi-lai' }
 const validTurn = (t) => ['user', 'assistant'].includes(t?.role) && typeof t.content === 'string' && t.content.length <= 500
 
@@ -152,6 +154,17 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, log, now 
     }
   }
 
+  // Published procedure names for suggested questions and for checking the model's options, read only for a greeting, a
+  // question with no basis or a question back; unreadable means no procedure is suggested or offered.
+  async function catalog(svc) {
+    try {
+      return await gw(svc, '/data/services?select=code,name&status=eq.xuat-ban&order=code')
+    } catch (err) {
+      log.warn({ err }, 'procedure list unreadable; the reply goes out without procedures to suggest')
+      return []
+    }
+  }
+
   return async function answerQuestion(req, { speech = true } = {}) {
     const { question, history = [], wardCode, serviceCode, facts = {}, clarifyRounds = 0 } = req.body ?? {}
     if (typeof question !== 'string' || !question.trim() || question.length > 500) throw new HttpError(400, 'Hãy nhập câu hỏi (tối đa 500 ký tự)')
@@ -160,6 +173,11 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, log, now 
     if (serviceCode !== undefined && (typeof serviceCode !== 'string' || !SERVICE_CODE.test(serviceCode))) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
     if (!validFacts(facts)) throw new HttpError(400, 'Thông tin bổ sung không hợp lệ')
     if (![0, 1, 2].includes(clarifyRounds)) throw new HttpError(400, 'Số lần hỏi lại không hợp lệ')
+    // Only 'ward' means anything; any other value is dropped, so an old or odd client still gets an answer.
+    const replyTo = req.body?.replyTo === 'ward' ? 'ward' : undefined
+    // The bare reply to the ward question, read only with replyTo 'ward'; anything else is dropped the same way.
+    const reply = typeof req.body?.wardReply === 'string' ? req.body.wardReply.trim() : ''
+    const wardReply = replyTo && reply && reply.length <= MAX_WARD_REPLY ? reply : undefined
     // One clock reading for the day asked and for today, so a question near midnight cannot be read as another day.
     const at = now()
     // Read before anything is fetched: a bad day is refused, never answered for another day.
@@ -177,17 +195,20 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, log, now 
       return withTexts(chunks, found.texts)
     }
     try {
-      const asked = await ask({ question: question.trim(), history, wardCode, serviceCode, facts, clarifyRounds }, {
+      const asked = await ask({ question: question.trim(), history, wardCode, serviceCode, facts, clarifyRounds, replyTo, wardReply }, {
         index,
         laws,
         chat,
         retrieve: sources,
         rulesFor: (code) => rulesFor(svc, code),
         serviceFor: (code) => serviceFor(svc, code),
+        catalog: () => catalog(svc),
       })
       const result = asked
       // A question counts once, on its first round; a re-sent question after a clarify only adds its own outcome.
-      const kinds = [...(clarifyRounds === 0 ? ['hoi'] : []), ...(USAGE_BY_KIND[result.kind] ? [USAGE_BY_KIND[result.kind]] : [])]
+      // A greeting is not a question, and "không nhớ" answers the assistant's own question about the ward.
+      const counted = clarifyRounds === 0 && !NOT_QUESTIONS.has(result.kind)
+      const kinds = [...(counted ? ['hoi'] : []), ...(USAGE_BY_KIND[result.kind] ? [USAGE_BY_KIND[result.kind]] : [])]
       if (kinds.length) await recordUsage(svc, kinds, { serviceCode: result.serviceCode ?? serviceCode, wardCode: result.ward?.code ?? wardCode })
       const answer = dated ? { ...result, asOf, serviceVersions: found.versions } : { ...result, asOf }
       // Signed sentences of the text the person sees: the server decides what may be spoken, the browser only asks for it.
@@ -199,7 +220,7 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, log, now 
   }
 }
 
-export default async function publicRoutes(app, { gw, bffToken, evidence, answerQuestion, catalog: { publishedServices }, status }) {
+export default async function publicRoutes(app, { gw, bffToken, evidence, answerQuestion, catalog: { publishedServices }, status, providerInfo }) {
   // Loaded and checked once at start-up (loadEvidence), so every answer is the same object.
   app.get('/public/evidence', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => evidence)
 
@@ -219,6 +240,12 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, answer
   app.get('/public/status', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
     reply.header('Cache-Control', 'no-store')
     return status.read()
+  })
+
+  // Which provider and model the assistant answers with, so the page can say when questions go to Claude.
+  app.get('/public/assistant', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    return providerInfo()
   })
 
   // Ward picker for the filing form. shortcut: cached for the process lifetime; areas change only with a seed at start-up.

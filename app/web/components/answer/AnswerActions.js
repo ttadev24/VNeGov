@@ -1,0 +1,42 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { ListChecks } from '@phosphor-icons/react'
+import Link from 'next/link'
+import { ReadBar } from '../ReadAloud.js'
+import { checklistHref } from '../../lib/blocks.js'
+import OfficerAsk from './OfficerAsk.js'
+
+const REASON = 'Người dân muốn hỏi cán bộ sau câu trả lời'
+
+/**
+ * The actions row of the answer card: "Lập phiếu chuẩn bị" when the answer has a procedure, the read-aloud buttons when the server
+ * can read, and "Hỏi cán bộ" as a small link. The ID-number reminder is at the input, so it is not repeated here.
+ */
+export default function AnswerActions({ items, read, speechTotal, question, serviceCode, wardCode, facts }) {
+  const has = (kind) => items.some((a) => a.kind === kind)
+  const checklist = checklistHref(items, serviceCode)
+  return (
+    <div className="answer-actions">
+      {checklist && <Link className="btn btn-primary" href={checklist}><ListChecks aria-hidden="true" />Lập phiếu chuẩn bị</Link>}
+      {read && <ReadBar total={speechTotal} reading={read.reading} onRead={read.onRead} onPause={read.onPause} onResume={read.onResume} onStop={read.onStop} />}
+      {has('ask-officer') && <OfficerAsk question={question} serviceCode={serviceCode} wardCode={wardCode} facts={facts} reason={REASON} reminder={false} />}
+    </div>
+  )
+}

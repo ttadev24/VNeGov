@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { chat as agentChat, toolArgs } from './agent.js'
+import { localChat, toolArgs } from './agent.js'
 import { HttpError } from './forms.js'
 import { checkQuotes, NO_TARGET } from './quoteCheck.js'
 
@@ -227,7 +227,7 @@ async function attempt(chat, messages, signal, allowed) {
  * @param {() => number} [input.now] milliseconds clock for `seconds`
  * @returns {Promise<object>} proposal {source: 'ai', to, quote_old, note, checks, model, seconds, error?}
  */
-export async function mapArticle({ oldArticle, newArticles, chat = agentChat, signal, model = MODEL, now = () => performance.now() }) {
+export async function mapArticle({ oldArticle, newArticles, chat = localChat, signal, model = MODEL, now = () => performance.now() }) {
   const started = now()
   const seconds = () => Math.round((now() - started) / 10) / 100
   const failed = (error) => ({ source: 'ai', to: [], quote_old: '', note: '', checks: { old: false, new: [] }, error, model, seconds: seconds() })

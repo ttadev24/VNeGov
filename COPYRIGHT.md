@@ -112,6 +112,14 @@ Reads lines of text with boxes from images and PDFs. Python packages are pinned 
 | pdf-lib | 1.17.1 | MIT | Builds the pre-filled declaration (tờ khai) PDF and the blank form of each procedure | https://github.com/Hopding/pdf-lib |
 | @pdf-lib/fontkit | 1.1.1 | MIT | Embeds Vietnamese fonts in the PDF | https://github.com/Hopding/fontkit |
 | qrcode | 1.5.4 | MIT | QR code on the preparation checklist (`PCB-…`) that opens it again | https://github.com/soldair/node-qrcode |
+| Anthropic TypeScript SDK (`@anthropic-ai/sdk`) | 1.8.0 | Apache-2.0 (versions before 1.0.0 were MIT, see the package's `LICENSE-MIT`) | Calls Claude for the assistant only when `LLM_PROVIDER=anthropic` and a key are set (ADR 0030). Claude itself is a hosted Anthropic service, not shipped and not open source; the default install never calls it | https://github.com/anthropics/anthropic-sdk-typescript |
+| @opentelemetry/api | 1.10.0 | Apache-2.0 | Tracing API; pulled in by `@anthropic-ai/sdk` | https://github.com/open-telemetry/opentelemetry-js |
+| json-schema-to-ts | 3.1.1 | MIT | JSON Schema type helpers; pulled in by `@anthropic-ai/sdk` | https://github.com/ThomasAribart/json-schema-to-ts |
+| ts-algebra | 2.0.0 | MIT | Type helpers; pulled in by `json-schema-to-ts` | https://github.com/ThomasAribart/ts-algebra |
+| @babel/runtime | 7.29.14 | MIT | Babel runtime helpers; pulled in by `json-schema-to-ts` | https://github.com/babel/babel |
+| standardwebhooks | 1.1.1 | MIT (package.json; the package has no LICENSE file) | Webhook signature checks; pulled in by `@anthropic-ai/sdk`, unused here | https://github.com/standard-webhooks/standard-webhooks |
+| @stablelib/base64 | 1.0.1 | MIT | Base64 codec; pulled in by `standardwebhooks` | https://github.com/StableLib/stablelib |
+| fast-sha256 | 1.3.0 | Unlicense | SHA-256; pulled in by `standardwebhooks` | https://github.com/dchest/fast-sha256-js |
 
 ## Web client (compiled into the browser bundle)
 

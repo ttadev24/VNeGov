@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { expect, test } from '@playwright/test'
-import { LLM_MS, MARRIED_BEFORE, ask, askMarriage, chat, lastReply } from './lib/citizen.mjs'
+import { LLM_MS, MARRIED_BEFORE, ask, askBack, askMarriage, basisLinks, chat, choose, fold, lastReply, openFold, suggest, typeReply } from './lib/citizen.mjs'
 import { SERVICE, publicApi } from './lib/stack.mjs'
 
 // Design 2026-11-13-luong-moi, section 6.1 (answers in blocks, asking back) and 6.4 (Hỏi cán bộ). Runs at 1280 and 360 px.
@@ -26,7 +26,6 @@ import { SERVICE, publicApi } from './lib/stack.mjs'
 // stamped per run: nothing approves an answer to it, so it stays without basis, and the questions it leaves in the queue of the
 // Sở are told apart from an evaluation case.
 const OUT_OF_SCOPE = `Xin giấy chứng nhận vệ sinh an toàn thực phẩm cho quán ăn cần gì? (đợt thử ${Date.now().toString(36)})`
-const WIDE = 1024 // app/web/app/screens/ask.css: the basis takes its own column from this width
 
 test('a question asked on the home page lands on Hỏi đáp; without basis it goes to an officer with a tracking code', async ({ page }) => {
   test.setTimeout(LLM_MS + 60_000)
@@ -40,12 +39,12 @@ test('a question asked on the home page lands on Hỏi đáp; without basis it g
   // Hỏi cán bộ. An answer card is a wrong outcome: it is in the race only so the test fails at once rather than at the timeout.
   const reply = lastReply(page)
   const noBasis = reply.getByText('Chưa có câu trả lời chắc chắn')
-  const askBack = reply.getByRole('group')
+  const asked = askBack(reply)
   const answer = reply.locator('.answer-card')
-  await expect(noBasis.or(askBack).or(answer)).toBeVisible({ timeout: LLM_MS })
+  await expect(noBasis.or(asked).or(answer)).toBeVisible({ timeout: LLM_MS })
   await expect(answer, 'a question without basis gets no answer card').toHaveCount(0)
   const branch = (await noBasis.isVisible()) ? 'no-basis' : 'ask-back'
-  test.info().annotations.push({ type: 'outcome', description: branch === 'no-basis' ? 'no basis, then Hỏi cán bộ' : `the model asked back (${await askBack.getAttribute('aria-label')}), then Hỏi cán bộ` })
+  test.info().annotations.push({ type: 'outcome', description: branch === 'no-basis' ? 'no basis, then Hỏi cán bộ' : `the model asked back (${await asked.getAttribute('aria-label')}), then Hỏi cán bộ` })
   await reply.getByRole('button', { name: 'Hỏi cán bộ', exact: true }).click()
   await expect(reply.getByText('Đã gửi cho Sở', { exact: true })).toBeVisible()
   const code = (await reply.locator('code').textContent()).trim()
@@ -116,41 +115,124 @@ test('the marriage-status question asks back from the rules, then answers in blo
   await expect(card).toBeVisible()
   await expect(card.getByText('Phường Bến Nghé nay thuộc Phường Sài Gòn')).toBeVisible() // the server states where the old ward went, from area data
 
-  // The fee of the facts strip is the price of the procedure's own record.
+  // The fee of the facts line is the price of the procedure's own record; a zero fee reads "Miễn phí".
   const ld = await (await page.request.get(`/id/service/${SERVICE}`, { headers: { Accept: 'application/ld+json' } })).json()
-  const fee = `${ld.offers.price.toLocaleString('vi-VN')} đồng`
-  const facts = card.locator('dl.blk-facts') // the strip is a description list without a name of its own
+  const fee = ld.offers.price ? `${ld.offers.price.toLocaleString('vi-VN')} đồng` : 'Miễn phí'
+  const facts = card.locator('dl.facts-line') // the line is a description list without a name of its own
   await expect(facts.getByRole('term').filter({ hasText: 'Lệ phí' })).toBeVisible()
   await expect(facts.getByRole('definition').filter({ hasText: fee })).toBeVisible()
 
-  const docs = card.getByRole('region', { name: 'Giấy tờ cần chuẩn bị' })
+  // Papers, steps and basis are folded at first, each with its count; opened, they show what the procedure's record lists.
+  await expect(fold(card, 'Giấy tờ cần chuẩn bị').getByRole('listitem').first(), 'the papers are folded at first').toBeHidden()
+  const docs = await openFold(card, 'Giấy tờ cần chuẩn bị')
   await expect(docs.getByRole('listitem').first()).toBeVisible()
-  await expect(docs.getByText('Bắt buộc').first()).toBeVisible()
-  const steps = card.getByRole('region', { name: 'Các bước giải quyết' })
+  await expect(docs.getByText('Bắt buộc', { exact: true }).first()).toBeVisible()
+  await expect(docs.locator('summary .fold-count')).toHaveText(`${await docs.getByRole('listitem').count()} mục`)
+  const steps = await openFold(card, 'Các bước')
   await expect(steps.getByRole('listitem')).toHaveCount(ld['x:steps'].length)
+  await expect(steps.locator('summary .fold-count')).toHaveText(`${ld['x:steps'].length} mục`)
 
-  const basis = reply.getByRole('complementary', { name: 'Căn cứ' })
-  const links = basis.getByRole('link')
-  await expect(links.first()).toBeVisible()
-  for (const href of await links.evaluateAll((as) => as.map((a) => a.getAttribute('href')))) {
+  const links = await basisLinks(reply)
+  expect(links.length, 'the basis has links').toBeGreaterThan(0)
+  for (const { href } of links) {
     expect(href).toMatch(/^\/id\/(law|service|area|hoi-dap)\//)
     expect((await page.request.get(href, { headers: { Accept: 'text/html' } })).status(), href).toBe(200)
   }
+  // A chip under the answer opens the excerpt of its basis line in place, with the link to the law.
+  const chip = card.locator('.answer-cites').getByRole('button', { name: /^Căn cứ số \d+$/ }).first()
+  await chip.click()
+  await expect(chip).toHaveAttribute('aria-expanded', 'true')
+  await expect(card.locator('.cite-quote').getByRole('link')).toHaveAttribute('href', /^\/id\//)
 
-  await expect(card.getByRole('link', { name: 'Tính hồ sơ của tôi' })).toHaveAttribute('href', `/phieu?thu-tuc=${SERVICE}`)
-  await expect(card.getByRole('link', { name: 'Tải giấy tờ' })).toHaveAttribute('href', '/doc-giay')
-  await expect(card.getByRole('link', { name: 'Cổng Dịch vụ công' })).toHaveAttribute('href', ld['dcterms:source'])
+  await expect(card.getByRole('link', { name: 'Lập phiếu chuẩn bị' })).toHaveAttribute('href', `/phieu?thu-tuc=${SERVICE}`)
+  // The paper upload is at the question box, and the portal is left to the procedure's page: neither is in the card any more.
+  await expect(card.getByRole('link', { name: 'Tải giấy tờ' })).toHaveCount(0)
+  await expect(page.locator('.composer').getByRole('link', { name: 'Tải giấy tờ' })).toHaveAttribute('href', '/doc-giay')
+  await expect(card.getByRole('link', { name: 'Cổng Dịch vụ công' })).toHaveCount(0)
   await expect(card.getByRole('button', { name: 'Hỏi cán bộ' })).toBeVisible()
 
-  // Section 6.1: blocks stacked on a phone, the basis in its own column on the right of a wide screen.
-  const main = await card.locator('.answer-main').boundingBox() // the column of the blocks has no role
-  const side = await basis.boundingBox()
-  if (page.viewportSize().width >= WIDE) {
-    expect(side.x, 'the basis stands right of the blocks').toBeGreaterThanOrEqual(main.x + main.width)
-    expect(side.y).toBeLessThan(main.y + main.height)
-  } else {
-    expect(side.y, 'the basis follows the blocks').toBeGreaterThanOrEqual(main.y + main.height)
-  }
+  // DESIGN.md section 5, Answer card: one column at every width, the folds under the answer.
+  const text = await card.locator('.answer-text').boundingBox()
+  const folds = await card.locator('.answer-folds').boundingBox()
+  expect(folds.y, 'the folds follow the answer').toBeGreaterThanOrEqual(text.y + text.height)
+  expect(Math.abs(folds.x - text.x), 'the folds stand in the column of the answer').toBeLessThanOrEqual(1)
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow, 'no sideways scroll').toBeLessThanOrEqual(0)
+})
+
+// The reply to a hello answers no question: it offers questions to tap, and neither it nor the question box offers the officer.
+test('a hello gets a greeting with questions to tap, and Hỏi cán bộ only at a question long enough for an officer', async ({ page }) => {
+  test.setTimeout(LLM_MS + 60_000)
+  await page.goto('/hoi-dap')
+  const reply = await ask(page, 'hi')
+  const card = reply.locator('article.greeting-card')
+  await expect(card).toBeVisible()
+  const chips = card.getByRole('list', { name: 'Câu hỏi gợi ý' }).getByRole('button')
+  await expect(chips.first()).toBeVisible()
+  expect(await chips.count(), 'the greeting offers questions to tap').toBeGreaterThanOrEqual(2)
+
+  // Hỏi cán bộ is not repeated under every message: not under a greeting, and in the question box only for a real question.
+  const officer = page.getByRole('button', { name: 'Hỏi cán bộ', exact: true })
+  await expect(officer).toHaveCount(0)
+  const box = page.getByRole('textbox', { name: 'Câu hỏi của bạn' })
+  await box.fill('chào')
+  await expect(officer).toHaveCount(0)
+  await box.fill('Tôi cần hỏi về thủ tục chứng thực')
+  await expect(page.locator('.composer').getByRole('button', { name: 'Hỏi cán bộ', exact: true })).toBeVisible()
+  await expect(officer, 'one Hỏi cán bộ on the page, at the question box').toHaveCount(1)
+})
+
+// The server asks for the old ward's name when the question needs it (ask-ward): there are no buttons, only the box to type it.
+test('asked which new ward an old one became, the assistant asks the old name, and the typed name gives the new ward', async ({ page }) => {
+  test.setTimeout(2 * LLM_MS + 60_000)
+  await page.goto('/hoi-dap')
+  const asked = await ask(page, 'Phường cũ của tôi nay là phường nào?')
+  await expect(asked.getByRole('textbox', { name: 'Hoặc gõ câu trả lời' })).toBeVisible()
+  await expect(askBack(asked), 'the old name has no buttons').toHaveCount(0)
+  await expect(asked.getByRole('button', { name: 'Hỏi cán bộ', exact: true }), 'no officer under a ward question').toHaveCount(0)
+
+  const answer = await typeReply(page, 'Bến Nghé')
+  await expect(chat(page).locator('.msg.me').last()).toHaveText('Bến Nghé') // the typed reply stands in the chat as typed
+  const card = answer.locator('.answer-card')
+  await expect(card, 'the typed old name gets an answer, not the ward question again').toBeVisible()
+  await expect(card).toContainText('Phường Sài Gòn') // Bến Nghé (Quận 1) is now part of Phường Sài Gòn, from area data
+})
+
+test('a ward the citizen does not remember gets the way to the map of the new wards', async ({ page }) => {
+  test.setTimeout(2 * LLM_MS + 60_000)
+  await page.goto('/hoi-dap')
+  await ask(page, 'Phường cũ của tôi nay là phường nào?')
+  const help = await typeReply(page, 'không nhớ')
+  await expect(help.getByRole('link', { name: 'Xem bản đồ phường mới' })).toHaveAttribute('href', '/do-thi')
+  await expect(help.getByRole('button', { name: 'Hỏi cán bộ', exact: true })).toHaveCount(0)
+})
+
+// Out of scope for every procedure and stamped as a test, like OUT_OF_SCOPE: the Sở never approves an answer to it.
+const NO_BASIS_QUESTION = `Cách chăm sóc cá koi trong hồ kính ở nhà thế nào? (kiểm thử ${Date.now().toString(36)})`
+
+test('a question without basis offers questions the assistant can answer, and a tap on one is answered', async ({ page }) => {
+  test.setTimeout(2 * LLM_MS + 60_000)
+  await page.goto('/hoi-dap')
+  const reply = await ask(page, NO_BASIS_QUESTION)
+  await expect(reply.getByText('Chưa có câu trả lời chắc chắn')).toBeVisible()
+  await expect(reply.getByRole('button', { name: 'Hỏi cán bộ', exact: true })).toBeVisible()
+  // The model may add a general note; it is then marked as no legal basis.
+  const note = reply.locator('.nobasis-note')
+  test.info().annotations.push({ type: 'note', description: (await note.count()) ? 'with a general note' : 'without a note' })
+  if (await note.count()) await expect(note.getByText('Tham khảo, chưa có căn cứ pháp lý.', { exact: false })).toBeVisible()
+
+  const chips = reply.getByRole('list', { name: 'Câu hỏi gợi ý' }).getByRole('button')
+  await expect(chips.first()).toBeVisible()
+  expect(await chips.count(), 'two questions at least').toBeGreaterThanOrEqual(2)
+  const picked = (await chips.first().textContent()).trim()
+  let answer = await suggest(page, picked)
+  await expect(chat(page).locator('.msg.me').last()).toHaveText(picked) // asked as a new question of the citizen
+  // A procedure with rules asks the citizen's case first (the marriage status one does); its first option is taken.
+  const asked = []
+  for (let round = 0; round < 3 && await askBack(answer).count(); round++) {
+    asked.push(await askBack(answer).getAttribute('aria-label'))
+    answer = await choose(page, 0)
+  }
+  test.info().annotations.push({ type: 'suggestion', description: `${picked}${asked.length ? `, asked back: ${asked.join(' / ')}` : ''}` })
+  await expect(answer.locator('.answer-card'), 'a suggested question has a basis').toBeVisible()
 })

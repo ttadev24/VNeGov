@@ -48,7 +48,9 @@ async function start(t, { user = staff('chuyen-vien-so'), chat, published = true
     logger: false,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return user },
     bffToken: async () => 's',
-    chat,
+    // Rule suggestions use the local model; the assistant's chat fails the test if it is reached.
+    chat: async () => { throw new Error('the assistant chat was used') },
+    localChat: chat,
     gw: async (_token, path) => {
       calls.push(path)
       if (path.startsWith('/data/services?code=eq.')) {

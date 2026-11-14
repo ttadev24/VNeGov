@@ -21,11 +21,13 @@ import { ShieldCheck } from '@phosphor-icons/react'
 import { citationHref } from '../../../lib/helpers.js'
 import { citeLabel } from '../../../lib/blocks.js'
 
-/** The legal basis: each line has the number of its chip, the law (a link to the source) and the passage the figure comes from. */
-export default function BasisBlock({ items, uid }) {
-  return (
-    <aside className="blk-basis" aria-label="Căn cứ">
-      <h3 className="blk-title">Căn cứ</h3>
+/**
+ * The legal basis: each line has the number of its chip, the law (a link to the source) and the passage the figure comes from.
+ * `bare` draws the lines and the note alone, for a folded group that already names them.
+ */
+export default function BasisBlock({ items, uid, bare = false }) {
+  const body = (
+    <>
       <ol>
         {items.map((c) => {
           const href = citationHref(c.uri)
@@ -41,6 +43,13 @@ export default function BasisBlock({ items, uid }) {
         })}
       </ol>
       <p className="blk-note"><ShieldCheck aria-hidden="true" />Mọi con số đã được máy đối chiếu với căn cứ</p>
+    </>
+  )
+  if (bare) return <div className="blk-basis" data-bare="">{body}</div>
+  return (
+    <aside className="blk-basis" aria-label="Căn cứ">
+      <h3 className="blk-title">Căn cứ</h3>
+      {body}
     </aside>
   )
 }

@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { expect, test } from '@playwright/test'
-import { LLM_MS, ask } from './lib/citizen.mjs'
+import { LLM_MS, ask, basisLinks } from './lib/citizen.mjs'
 import { authFile, sendQuestion, staffApi } from './lib/stack.mjs'
 
 // Design 2026-11-13-luong-moi, section 7: a citizen's question without basis goes round the Sở (Chuyên viên drafts, Lãnh đạo
@@ -183,13 +183,15 @@ test('a question goes round the Sở with four eyes and the next citizen is answ
 
   await test.step('asked again, the assistant answers from the knowledge store and says it is the Sở\'s answer', async () => {
     // The item reaches retrieval a moment after the approval (embedding), and the assistant reloads its lists every 30 seconds.
+    let cited = []
     await expect(async () => {
       await citizen.evaluate(() => sessionStorage.clear())
       await citizen.goto('/hoi-dap')
       const reply = await ask(citizen, QUESTION)
-      await expect(reply.getByRole('complementary', { name: 'Căn cứ' }).getByRole('link', { name: 'theo trả lời của Sở Tư pháp' }).first()).toBeVisible({ timeout: 1000 })
+      await expect(reply.locator('.answer-card')).toBeVisible({ timeout: 1000 })
+      cited = (await basisLinks(reply)).filter((l) => l.name.includes('theo trả lời của Sở Tư pháp')).map((l) => l.href)
+      expect(cited.length, 'the answer cites the Sở\'s answer').toBeGreaterThan(0)
     }).toPass({ intervals: [20_000], timeout: 5 * 60_000 })
-    const cited = await citizen.getByRole('link', { name: 'theo trả lời của Sở Tư pháp' }).evaluateAll((as) => as.map((a) => a.getAttribute('href')))
     test.info().annotations.push({ type: 'knowledge', description: `approved ${knowledgeId}; the second answer cites ${cited.join(', ')}` })
     expect(cited.every((h) => /^\/id\/hoi-dap\/KT-\d+$/.test(h))).toBe(true)
     // A database that already ran this spec holds an earlier item for the same question, differing only by its stamp; retrieval

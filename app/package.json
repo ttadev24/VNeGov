@@ -13,6 +13,7 @@
     "test": "node --test server/*.test.js server/routes/*.test.js web/lib/*.test.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.8.0",
     "@fastify/rate-limit": "10.3.0",
     "@fastify/static": "^10.1.7",
     "@fastify/websocket": "11.3.7",
