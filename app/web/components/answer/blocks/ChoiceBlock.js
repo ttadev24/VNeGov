@@ -42,7 +42,7 @@ export default function ChoiceBlock({ text, options, disabled, onChoose, onType,
           ))}
         </div>
       )}
-      {onType && !disabled && <TypedReply label={options.length ? 'Hoặc gõ câu trả lời' : 'Gõ câu trả lời'} describedBy={quiet ? undefined : questionId} onSend={onType} />}
+      {onType && !disabled && <TypedReply label="Hoặc gõ câu trả lời" describedBy={quiet ? undefined : questionId} onSend={onType} />}
     </div>
   )
 }
