@@ -372,3 +372,8 @@ test('every animation and transition of components.css and ask.css waits for pre
     assert.doesNotMatch(still, /(^|[\s;{])(animation|transition)\s*:/, name)
   }
 })
+
+// DESIGN.md section 5, Button: one action has one name, "Lập phiếu chuẩn bị".
+test('no page names the checklist action by an old name', () => {
+  for (const [file, src] of webScripts()) assert.doesNotMatch(src, /Tính hồ sơ|Xem giấy cần mang/, file)
+})

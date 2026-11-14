@@ -96,7 +96,7 @@ export default function LargeAsk({ a }) {
         {a.micNote && <p className="mic-note" role="status">{a.micNote}</p>}
         <div className="step-links">
           <Link className="btn" href={code ? `/doc-giay?thu-tuc=${encodeURIComponent(code)}&chup=1` : '/doc-giay?chup=1'}><Camera aria-hidden="true" />Chụp giấy tờ</Link>
-          <Link className="btn" href={code ? `/phieu?thu-tuc=${encodeURIComponent(code)}` : '/thu-tuc'}><ListChecks aria-hidden="true" />Xem giấy cần mang</Link>
+          <Link className="btn" href={code ? `/phieu?thu-tuc=${encodeURIComponent(code)}` : '/thu-tuc'}><ListChecks aria-hidden="true" />Lập phiếu chuẩn bị</Link>
           <button type="button" className="btn" onClick={() => setCalling(true)}><PhoneCall aria-hidden="true" />Gọi cán bộ hỗ trợ</button>
         </div>
       </Step>

@@ -95,7 +95,7 @@ function Detail({ summary, record, onRetry }) {
           <p className="proc-code">{summary.code}</p>
           <h2>{summary.name}</h2>
         </div>
-        <Link className="btn btn-primary" href={actionHref({ kind: 'checklist' }, { serviceCode: summary.code })}><ListChecks aria-hidden="true" />Tính hồ sơ của tôi</Link>
+        <Link className="btn btn-primary" href={actionHref({ kind: 'checklist' }, { serviceCode: summary.code })}><ListChecks aria-hidden="true" />Lập phiếu chuẩn bị</Link>
       </header>
       {facts.length > 0 && <FactsBlock items={facts} uid="proc" />}
       {(facts.some((f) => f.note) || notes.length > 0) && (

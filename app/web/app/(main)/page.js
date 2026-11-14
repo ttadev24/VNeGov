@@ -56,7 +56,7 @@ function Ticket({ service }) {
         <div><dt>Lệ phí</dt><dd>{fee(service)}</dd></div>
         {time && <div><dt>Thời hạn</dt><dd>{time} ngày làm việc</dd></div>}
       </dl>
-      <p className="ticket-note">Phiếu của bạn được lập ở bước Tính hồ sơ, theo hoàn cảnh bạn chọn.</p>
+      <p className="ticket-note">Phiếu của bạn được lập ở bước Lập phiếu chuẩn bị, theo hoàn cảnh bạn chọn.</p>
     </aside>
   )
 }

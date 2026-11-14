@@ -29,7 +29,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .composer[data-size='lg'] textarea { min-height: 84px; }
   .composer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .composer-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-  .composer-send { width: 44px; padding: 0; border-radius: var(--pill); }
+  .composer-send { flex: none; }
   .composer .mic-note { margin: 0; }
   /* DESIGN.md section 7: every control is 44px high, also the small buttons on a computer. */
   .ask-page .btn, .proc-page .btn, .home .btn, .composer .btn, .blk-actions .btn { min-height: 44px; }

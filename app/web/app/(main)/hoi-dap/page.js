@@ -25,7 +25,7 @@ import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeAsk from '../../../components/large/LargeAsk.js'
 import { rememberConversation } from '../../../lib/paperSession.js'
 import { askHistory } from '../../../lib/helpers.js'
-import { ASK_BACK_REASON, choiceView, followUp, replyView } from '../../../lib/blocks.js'
+import { ASK_BACK_REASON, choiceView, followUp, latestAnswerId, replyView } from '../../../lib/blocks.js'
 import ReadAloud from '../../../components/ReadAloud.js'
 import Composer from '../../../components/ask/Composer.js'
 import AnswerCard from '../../../components/answer/AnswerCard.js'
@@ -196,7 +196,7 @@ export default function AskPage() {
     }
     if (r.kind === 'answer') {
       const read = speak && r.speech?.length ? { speech: r.speech, reading: readingOf(m), ...handlers(m) } : null
-      return <AnswerCard uid={m.id} result={r} question={m.question} facts={m.facts} read={read} asOfNote={asOfNote(r)} />
+      return <AnswerCard uid={m.id} result={r} question={m.question} facts={m.facts} read={read} asOfNote={asOfNote(r)} latest={m.id === latestAnswerId(messages)} />
     }
     const view = replyView(r)
     // A suggestion is a new question, not an answer to this one.

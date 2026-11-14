@@ -55,7 +55,7 @@ async function nextReply(page, before) {
 export async function ask(page, question) {
   const before = await replies(page).count()
   await page.getByRole('textbox', { name: 'Câu hỏi của bạn' }).fill(question)
-  await page.getByRole('button', { name: 'Gửi câu hỏi' }).click()
+  await page.locator('.composer').getByRole('button', { name: 'Hỏi', exact: true }).click()
   return nextReply(page, before)
 }
 
@@ -75,7 +75,7 @@ export async function choose(page, option) {
 export async function typeReply(page, text) {
   const before = await replies(page).count()
   await lastReply(page).getByRole('textbox', { name: 'Hoặc gõ câu trả lời' }).fill(text)
-  await lastReply(page).getByRole('button', { name: 'Gửi câu trả lời' }).click()
+  await lastReply(page).locator('.blk-choice-type').getByRole('button', { name: 'Gửi', exact: true }).click()
   return nextReply(page, before)
 }
 

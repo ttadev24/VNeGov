@@ -172,7 +172,7 @@ export default function TrackPage() {
         </ul>
       )}
       {answer.serviceCode && (
-        <p><Link className="btn btn-primary" href={`/phieu?thu-tuc=${encodeURIComponent(answer.serviceCode)}`}><ListChecks aria-hidden="true" /> Tính hồ sơ</Link></p>
+        <p><Link className="btn btn-primary" href={`/phieu?thu-tuc=${encodeURIComponent(answer.serviceCode)}`}><ListChecks aria-hidden="true" />Lập phiếu chuẩn bị</Link></p>
       )}
       <p className="status">Câu trả lời này đã vào kho tri thức, người sau hỏi sẽ nhận ngay.</p>
     </div>
