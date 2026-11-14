@@ -21,7 +21,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Check, MapPin } from '@phosphor-icons/react'
+import { Check, Lock, MapPin, Scales, UserCheck } from '@phosphor-icons/react'
 import { publicApi } from '../../lib/api.js'
 import { NO_ID_NUMBERS, askHref } from '../../lib/askParam.js'
 import { listOf } from '../../lib/portal.js'
@@ -34,6 +34,16 @@ import EmptyBlock from '../../components/ui/EmptyBlock.js'
 // The procedure whose prepared sheet the home page previews: its data is the real record, nothing is created.
 const PREVIEW_CODE = '1.004873'
 const EXAMPLES = ['Phường cũ của tôi nay là phường nào?', 'Khai sinh cho con cần gì?', 'Chứng thực bản sao ở đâu?']
+const STEPS = [
+  { title: 'Hỏi bằng lời của bạn', text: 'Gõ, nói hoặc chụp giấy tờ. Chỗ nào còn thiếu, trợ lý hỏi lại, không đoán.' },
+  { title: 'Xem căn cứ', text: 'Mỗi con số kèm điều luật. Bấm vào là thấy nguyên văn đoạn luật đó.' },
+  { title: 'Lập phiếu chuẩn bị', text: 'Danh sách giấy cần mang, lệ phí và thời hạn. Mang đi nộp trên Cổng Dịch vụ công.' },
+]
+const TRUST = [
+  { Icon: Scales, title: 'Câu trả lời nào cũng có căn cứ', text: 'Máy đối chiếu từng con số với văn bản luật trước khi hiện ra cho bạn.' },
+  { Icon: UserCheck, title: 'Chưa chắc thì chuyển cho cán bộ', text: 'Câu ngoài dữ liệu do chuyên viên Sở Tư pháp soạn, lãnh đạo Sở duyệt rồi mới trả lời.' },
+  { Icon: Lock, title: 'Giấy tờ bạn chụp không được lưu', text: 'Ảnh chỉ được đọc trong phiên này. Không cần tạo tài khoản.' },
+]
 const settle = (promise) => promise.then((v) => v, () => null)
 
 // What the sheet of a procedure will list, from the public summary of that procedure.
@@ -47,8 +57,8 @@ function Ticket({ service }) {
       <h2>{service.name}</h2>
       <p className="ticket-count"><span className="chip" data-tone="ok">{required.length} giấy tờ bắt buộc</span></p>
       <ul className="ticket-docs">
-        {papers.slice(0, 4).map((d) => (
-          <li key={d.key ?? d.name}>
+        {papers.slice(0, 4).map((d, i) => (
+          <li key={d.key ?? d.name} style={{ '--i': i }}>
             <span className="blk-dot" aria-hidden="true" data-need={d.required !== false ? 'yes' : 'maybe'}>{d.required !== false && <Check weight="bold" />}</span>
             <span>{d.name}</span>
           </li>
@@ -93,7 +103,7 @@ export default function HomePage() {
           </ul>
         </div>
         {data.status === 'loading' && <div className="ticket" aria-busy="true" aria-label="Đang đọc phiếu xem trước"><div className="skeleton" style={{ '--sk-w': '40%' }} /><div className="skeleton" style={{ '--sk-w': '80%' }} /><div className="skeleton" style={{ '--sk-h': '120px' }} /></div>}
-        {preview && <Ticket service={preview} />}
+        {preview && <Ticket key={preview.code} service={preview} />}
       </section>
 
       <section className="home-procs" aria-labelledby="h-procs">
@@ -119,6 +129,31 @@ export default function HomePage() {
           </ul>
         )}
         {services.length > 4 && <p><Link href="/thu-tuc">Xem cả {services.length} thủ tục</Link></p>}
+      </section>
+
+      <section className="home-steps" aria-labelledby="h-steps">
+        <h2 id="h-steps">Cách dùng</h2>
+        <ol className="step-line">
+          {STEPS.map((s, i) => (
+            <li key={s.title}>
+              <span className="step-ring" aria-hidden="true">{i + 1}</span>
+              <b>{s.title}</b>
+              <p>{s.text}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="home-trust" aria-labelledby="h-trust">
+        <h2 id="h-trust">Vì sao tin được</h2>
+        <ul className="trust-rows">
+          {TRUST.map(({ Icon, title, text }) => (
+            <li key={title}>
+              <Icon aria-hidden="true" weight="bold" />
+              <div><b>{title}</b><p>{text}</p></div>
+            </li>
+          ))}
+        </ul>
       </section>
     </div>
   )
