@@ -1054,7 +1054,8 @@ test('a question only about which ward an old ward is now is answered from the a
   const d = talkDeps()
   d.index = realIndex
   for (const body of [{ question: 'Phường cũ của tôi nay là phường nào? Bến Nghé', replyTo: 'ward', wardReply: 'Bến Nghé' },
-    { question: 'Phường Bến Nghé cũ của tôi nay là phường nào?' }, { question: 'Phường Bến Nghé nay thuộc phường nào vậy?' }]) {
+    { question: 'Phường Bến Nghé cũ của tôi nay là phường nào?' }, { question: 'Phường Bến Nghé nay thuộc phường nào vậy?' },
+    { question: 'Phường cũ Bến Nghé nay là phường nào?' }]) {
     const r = await ask(body, d)
     assert.equal(r.kind, 'answer', body.question)
     assert.equal(r.text, 'Phường Bến Nghé (Quận 1) nay thuộc Phường Sài Gòn.', body.question)

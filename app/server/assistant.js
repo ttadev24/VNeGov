@@ -319,6 +319,8 @@ function systemPrompt(retrieved, ward, known = [], rules = ANSWER_RULES) {
   ].join('\n')
 }
 
+const KIND_FIRST = /^(phuong|xa|thi tran|dac khu) (.+)$/
+
 // The ward is resolved by lookup and stated by the server; searching for place names only finds ward chunks and
 // pushes the laws and procedures out, and an old name confuses the LLM ("not in HCMC"). Drops the words of every HCMC
 // place found, in any spelling findAreas accepts.
@@ -328,6 +330,8 @@ function withoutPlaces(question, matches, ward) {
   const phrases = [ward?.name, ...matches.flatMap((m) => (m.kind === 'new' ? [m.area.name]
     : m.kind === 'legacy' ? [m.old.name, m.old.district] : []))].filter(Boolean).map(normalise)
     .concat(matches.filter((m) => m.kind === 'legacy').map((m) => bareDistrict(m.old.district)).filter(Boolean))
+    // findAreas reads "Phường cũ Bến Nghé" and "phường mới Sài Gòn" as the ward, so they go too.
+    .flatMap((p) => { const m = KIND_FIRST.exec(p); return m ? [p, `${m[1]} cu ${m[2]}`, `${m[1]} moi ${m[2]}`] : [p] })
   const drop = new Set()
   for (const p of phrases.map((x) => x.split(' '))) {
     for (let s = 0; s + p.length <= tokens.length; s++) {
