@@ -22,13 +22,14 @@ const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu
 // A run of digits with single spaces, dots or hyphens between them, as people write numbers: "0901 234 567", "090.123.4567".
 const DIGIT_RUN = /\+?\d(?:[ .-]?\d)*/g
 const PHONE_START = /^(?:\+84|0)/
+const AMOUNT = /^\d{1,3}(?:\.\d{3})+$/
 
-// 9 to 12 digits is an identity card or personal number, or a phone number; a dotted run that does not start like a phone
-// number is an amount ("100.000.000 đồng") and stays, as do codes, article numbers and dates, which have fewer digits.
+// 9 or more digits is an identity card or personal number, a phone number, or several numbers written side by side; all
+// are hidden. Only a run that is wholly a dotted amount ("100.000.000 đồng") stays. Codes, article numbers and dates
+// have fewer digits.
 function hideNumber(run) {
-  const digits = run.replace(/\D/g, '').length
-  if (digits < 9 || digits > 12) return run
-  return PHONE_START.test(run) || !run.includes('.') ? HIDDEN : run
+  if (run.replace(/\D/g, '').length < 9) return run
+  return AMOUNT.test(run) && !PHONE_START.test(run) ? run : HIDDEN
 }
 
 /** Hides e-mail addresses, identity numbers and phone numbers in text bound for a model outside this machine. */

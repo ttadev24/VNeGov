@@ -35,6 +35,13 @@ test('spaced, dotted and +84 forms are hidden too', () => {
   }
 })
 
+test('numbers written next to each other are hidden together, never let through for being too long', () => {
+  for (const text of ['CCCD 079123456789 0901234567', 'gọi 0901234567 0912345678', 'năm 1990 079123456789', 'thủ tục 2.000528 0901234567', 'số 0791234567890', 'phí 100.000 0901234567']) {
+    const out = redact(text)
+    assert.ok(!/\d/.test(out) && out.endsWith('[đã ẩn]'), `${text} -> ${out}`)
+  }
+})
+
 test('codes, articles, amounts and dates of public legal text stay', () => {
   for (const text of ['Thủ tục 1.004873', 'Mục KT-0012', 'Điều 18 Luật Hộ tịch', 'Lệ phí 100.000 đồng', 'Phạt 100.000.000 đồng', 'QĐ 3424/QĐ-UBND', 'ngày 05.10.2026', 'năm 2014', '2 bản sao', '12345678']) {
     assert.equal(redact(text), text)
