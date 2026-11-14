@@ -132,7 +132,9 @@ async function aboveBottomBar(page, button) {
 async function endNotUnderBar(page) {
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   const m = await page.evaluate(() => {
-    const leaves = [...document.querySelectorAll('main *')].filter((el) => !el.closest('.action-bar') && el.children.length === 0 && el.getClientRects().length > 0)
+    // The body of a closed fold is not drawn, though Chrome still reports boxes for it; only what is drawn counts.
+    const hidden = (el) => el.closest('details:not([open])') && !el.closest('summary')
+    const leaves = [...document.querySelectorAll('main *')].filter((el) => !el.closest('.action-bar') && !hidden(el) && el.children.length === 0 && el.getClientRects().length > 0)
     return { bar: document.querySelector('.action-bar').getBoundingClientRect().top, end: Math.max(...leaves.map((el) => el.getBoundingClientRect().bottom)) }
   })
   expect(m.end, `the content ends at ${m.end}px, the action bar starts at ${m.bar}px`).toBeLessThanOrEqual(m.bar + 0.5)
