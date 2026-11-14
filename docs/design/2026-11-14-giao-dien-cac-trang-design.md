@@ -45,7 +45,7 @@ Bản audit đầy đủ (từng trang, file:dòng, ảnh chụp ba khổ × sá
 - Làm cả trang người dân và trang của Sở.
 
 **Không làm**
-- Không đổi đường dẫn, không đổi nhãn điều hướng chính (trừ chữ ngắn ở thanh dưới, mục 5.15), không đổi API hay dữ liệu (trừ trường thêm ở mục 5.13).
+- Không đổi đường dẫn, không đổi nhãn điều hướng chính (trừ chữ ngắn ở thanh dưới, mục 5.15), không đổi API hay dữ liệu (trừ trường thêm ở mục 5.13 và tuyến đọc ở mục 5.18).
 - Không đổi cấu trúc thông tin của trang (giữ bố cục; chỉ sắp lại trong trang khi audit chỉ ra nút chính bị khuất).
 - Không thêm thư viện mới (Tailwind, Motion…): giữ CSS thuần và token sẵn có; icon chỉ từ `@phosphor-icons/react`.
 - Không cắt chữ câu trả lời trên giao diện (độ dài do prompt máy chủ lo).
@@ -99,6 +99,8 @@ Nhóm chưa chốt các điểm dưới đây; người viết chọn, nhóm xem
 15. **Thanh dưới một dòng.** Mục "Theo dõi câu hỏi" hiện chữ ngắn "Theo dõi" ở thanh dưới, tên đầy đủ trong `aria-label`; thanh trên và các nơi khác giữ tên đầy đủ.
 16. **Chữ lớn ở `/nguon`, `/do-thi`, `/id/*`.** Chỉ có nút bật và cỡ chữ, cỡ nút của Chữ lớn (chữ 20px, nút 64px); không chia thành từng màn một việc.
 17. **Câu trả lời của Sở ở `/theo-doi`.** Dùng lại các thành phần chung (chip căn cứ, nhóm thu gọn) để trình bày, không dùng `AnswerCard`.
+
+18. **Nhãn chip căn cứ cần tên luật có dấu**, mà nhiều trang chỉ có slug. Thêm tuyến đọc `GET /public/laws` trả `[{ slug, label }]` (nhãn tạo bởi cùng hàm `lawLabel` của trợ lý), chỉ thêm, không đổi tuyến cũ. Web tải một lần mỗi phiên; không tải được thì dùng dạng ngắn từ slug cho nghị định, thông tư, nghị quyết.
 
 ## 6. Ba đợt
 
