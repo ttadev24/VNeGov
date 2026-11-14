@@ -190,7 +190,7 @@ export default function TrackPage() {
   return (
     <section aria-labelledby="h-track">
       <div className="hero">
-        <h2 id="h-track">Theo dõi câu hỏi</h2>
+        <h1 id="h-track">Theo dõi câu hỏi</h1>
         <p className="lead">Nhập mã bạn nhận khi gửi câu hỏi cho Sở. Không cần đăng nhập.</p>
       </div>
 

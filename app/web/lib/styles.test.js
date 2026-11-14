@@ -313,3 +313,13 @@ test('the error block reads as an alert in the accent pair', () => {
 test('no page writes "Đang tải…" in place of a placeholder', () => {
   for (const [file, src] of webScripts()) assert.doesNotMatch(src, /['"]Đang tải…['"]|>\s*Đang tải…\s*</, file)
 })
+
+// DESIGN.md section 2: page titles 24px, block titles 20px, sub-titles 17px, at the 1.2 heading line height, balanced.
+test('base.css sets the three heading sizes of the type scale', () => {
+  const base = read('../app/base.css')
+  const size = (tag) => rules(base, tag).join(' ').match(/font-size:\s*([\d.]+)px/)?.[1]
+  assert.deepEqual(['h1', 'h2', 'h3'].map(size), ['24', '20', '17'])
+  const shared = rules(base, 'h1').join(' ')
+  assert.match(shared, /line-height:\s*1\.2/)
+  assert.match(shared, /text-wrap:\s*balance/)
+})

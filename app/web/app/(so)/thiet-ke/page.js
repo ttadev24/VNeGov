@@ -444,7 +444,7 @@ export default function DesignerPage() {
 
   return (
     <section aria-labelledby="h-designer">
-      <h2 id="h-designer" ref={heading} tabIndex={-1}>Thiết kế thủ tục</h2>
+      <h1 id="h-designer" ref={heading} tabIndex={-1}>Thiết kế thủ tục</h1>
       {!kc.authenticated ? (
         <p>Đăng nhập bằng tài khoản quản trị quy trình. <button type="button" className="btn btn-ghost" onClick={() => login(`${location.pathname}${location.search}`)}>Đăng nhập</button></p>
       ) : (

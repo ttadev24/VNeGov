@@ -139,13 +139,13 @@ export default function EntityPage() {
         <div aria-busy="true" aria-label="Đang tải dữ liệu liên kết"><Skeleton lines={4} /></div>
       ) : error ? (
         <>
-          <h2 id="h-entity">{error}</h2>
+          <h1 id="h-entity">{error}</h1>
           <p>Không có dữ liệu liên kết tại {path}. <Link href="/do-thi">Xem đồ thị</Link></p>
         </>
       ) : (
         <article className="sheet">
           <p className="kicker">{type}</p>
-          <h2 id="h-entity">{node.name ?? path}</h2>
+          <h1 id="h-entity">{node.name ?? path}</h1>
           {isLaw && (
             <>
               <ul className="chips kho-chips">

@@ -31,7 +31,7 @@ export default function Step({ title, position, total, onBack, backLabel = 'Quay
   return (
     <section className="step" aria-labelledby="step-title">
       {total > 0 && <p className="step-position">Bước {position} trên {total}</p>}
-      <h2 id="step-title" ref={heading} tabIndex={-1}>{title}</h2>
+      <h1 id="step-title" ref={heading} tabIndex={-1}>{title}</h1>
       {notice && <p className="status" role="status" aria-live="polite">{notice}</p>}
       <div className="step-body">{children}</div>
       {(onBack || onNext) && (

@@ -345,7 +345,7 @@ export default function SourcesPage() {
   const shared = { view, retry }
   return (
     <section aria-labelledby="h-nguon">
-      <h2 id="h-nguon">Nguồn dữ liệu</h2>
+      <h1 id="h-nguon">Nguồn dữ liệu</h1>
       <p className="nguon-banner"><span aria-hidden="true">!</span> Chưa có người có chuyên môn pháp lý rà dữ liệu này.</p>
       <p className="lead">Trang này cho thấy dữ liệu pháp lý của VNeGov lấy từ đâu và đã được đối chiếu đến mức nào. Mỗi khẳng định đi kèm văn bản gốc để bạn tự kiểm tra.</p>
       {view.status === 'error' && <p className="error" role="alert">Không tải được dữ liệu nguồn. Hãy thử lại sau ít phút.</p>}

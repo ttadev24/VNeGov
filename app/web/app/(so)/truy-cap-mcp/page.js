@@ -263,7 +263,7 @@ export default function McpAccessPage() {
 
   return (
     <section aria-labelledby="h-mcp">
-      <h2 id="h-mcp">Truy cập AI</h2>
+      <h1 id="h-mcp">Truy cập AI</h1>
       {!kc.authenticated ? (
         <p>Đăng nhập bằng tài khoản lãnh đạo Sở. <button type="button" className="btn btn-ghost" onClick={() => login()}>Đăng nhập</button></p>
       ) : (

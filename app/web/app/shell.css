@@ -108,7 +108,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
   /* The sign-in or missing-role notice that stands in for a department page. */
   .gate { display: grid; gap: 12px; max-width: 36rem; margin: 48px auto; padding: 24px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-  .gate h2 { margin: 0; font-size: 1.25rem; }
+  .gate h1 { margin: 0; }
   .gate p { margin: 0; }
 
   @media (max-width: 1023px) {

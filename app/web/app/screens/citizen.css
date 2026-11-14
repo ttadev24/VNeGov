@@ -80,7 +80,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .notes .chip { margin-left: 0.35rem; }
   /* Bubbles and the page head, still used by Theo dõi and the older-user flow. */
   .hero { margin: 0.5rem 0 1.25rem; }
-  .hero h2 { font-family: var(--font-body); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); margin: 0 0 0.4rem; }
+  .hero h1 { margin: 0 0 0.4rem; }
   .bubble { margin: 0; padding: 0.8rem 1.1rem; max-width: min(42rem, 92%); border-radius: var(--r-lg); overflow-wrap: anywhere; animation: rise 280ms var(--ease) both; }
   .bubble.me { justify-self: end; background: var(--ink); color: var(--bg); border-bottom-right-radius: 6px; }
   .bubble.bot { background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 6px; box-shadow: var(--shadow-1); display: grid; gap: 0.7rem; justify-items: start; }
@@ -242,7 +242,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .reader-card[data-state='dropped'] :is(.reader-name, .reader-title, .reader-fields input, .reader-fields select, .reader-fields textarea, .reader-fields .check) { color: var(--ink-600); -webkit-text-fill-color: var(--ink-600); }
   .large-text { font-size: 1.25rem; line-height: 1.55; }
   @media (prefers-reduced-motion: reduce) { .large-text *, .large-text *::before, .large-text *::after { animation: none !important; transition: none !important; } }
-  .step h2 { margin: 0 0 1rem; font-size: 34px; line-height: 1.2; font-weight: 700; outline: none; }
+  .step h1 { margin: 0 0 1rem; font-size: 34px; line-height: 1.2; font-weight: 700; outline: none; }
   .step-position { margin: 0 0 0.35rem; color: var(--ink-3); font-weight: 600; }
   .step-body { display: grid; gap: 1.25rem; }
   .step-actions { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1.75rem; }

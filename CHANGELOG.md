@@ -57,6 +57,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Mọi nút dùng một kiểu theo `DESIGN.md`: cao ít nhất 44px (64px ở Chữ lớn), chữ 15px đậm, bo góc nhỏ; nút chính nền đỏ, nút phụ viền xám nền trắng, nút nhẹ không viền, nút xoá viền đỏ không tô nền. Bỏ nút viên thuốc cũ ở Theo dõi, Dữ liệu mở, Xưởng, Truy cập AI, Điều hành và Chữ lớn.
 - Chip căn cứ ở Phiếu chuẩn bị, quy tắc và căn cứ của trang Thủ tục, mục tri thức và thẻ luật ở Điều hành ghi tên luật như người đọc («Luật Hộ tịch 2014, Điều 18», «NĐ 123/2015, Điều 22») thay cho mã viết hoa («ND-123-2015»); không tải được tên luật thì nghị định, thông tư, nghị quyết dùng dạng ngắn. Chip cao ít nhất 44px và cùng một kiểu ở mọi trang.
 - Trạng thái tải, trống và lỗi giống nhau ở mọi trang: khi tải là khung chờ đúng cỡ nội dung (không còn chữ «Đang tải…», không nhấp nháy khi thiết bị tắt chuyển động), khi lỗi là một khối báo lỗi nói điều gì hỏng, dữ liệu vẫn còn và nút «Thử lại» (không hiện mã lỗi thô) ở Chờ duyệt, Kho tri thức, Điều hành và lúc không kết nối được dịch vụ đăng nhập.
+- Mỗi trang có đúng một tiêu đề chính (`h1`), cỡ chữ tiêu đề theo thang 24, 20, 17px: thêm ở Theo dõi câu hỏi (bỏ nhãn nhỏ viết hoa màu đỏ), Dữ liệu mở, Đồ thị, các trang `/id/`, Xưởng, Truy cập AI, khối «Cần đăng nhập» và từng màn của Chữ lớn.
 
 ### Đã bỏ
 - Xuất bản thẳng ở Xưởng: `POST /api/designer/services/:code/publish`, nút "Xuất bản", bảng kết quả xuất bản và cột xem trước khung điện thoại; thủ tục chỉ lên bản đang dùng sau khi Lãnh đạo Sở duyệt.
