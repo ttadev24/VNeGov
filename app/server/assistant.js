@@ -25,6 +25,8 @@ import { instance } from './instance.js'
 import { sourceIdOf } from './rag.js'
 import { nextQuestion } from './rules.js'
 import { buildBlocks } from './blocks.js'
+import { asksWardChange, isDontKnow, isGreeting } from './conversation.js'
+import { sampleQuestions } from './suggestions.js'
 
 export const NO_BASIS = 'Tôi chưa có căn cứ để trả lời câu này. Bạn có thể gửi câu hỏi cho cán bộ Sở để được trả lời.'
 const MAX_ANSWER = 2000
@@ -293,6 +295,16 @@ function fieldSources(text, service, laws, retrieved) {
   return out
 }
 
+export const ASK_WARD = 'Phường/xã cũ của bạn tên là gì? Ví dụ: Phường Bến Nghé, Quận 1.'
+const WARD_HELP = 'Không sao. Bạn có thể xem bản đồ phường mới để tìm nơi mình ở, hoặc hỏi tiếp mà không cần tên phường: '
+  + 'thủ tục cấp phường/xã nộp tại UBND phường/xã nơi bạn đang cư trú.'
+
+const greeting = async (catalog) => ({
+  kind: 'greeting',
+  text: `Xin chào! Tôi là trợ lý thủ tục hành chính cấp phường/xã của ${instance().name}: tôi trả lời giấy tờ cần mang, lệ phí, thời hạn và nơi nộp, kèm căn cứ pháp lý, và tra phường/xã mới sau sắp xếp. Bạn có thể hỏi, ví dụ:`,
+  suggestions: sampleQuestions(await catalog()),
+})
+
 const calledTool = (message) => message?.tool_calls?.[0]?.function?.name
 
 // The model's answer when it is one answer call whose text is short enough, cites only retrieved chunks and states no
@@ -313,13 +325,19 @@ function checkedAnswer(message, retrieved, byId) {
 }
 
 /**
- * ask({ question, history?, wardCode?, serviceCode?, facts?, clarifyRounds? }, { index, laws, retrieve, chat, rulesFor?, serviceFor? }) -> AskResult.
- * retrieve(query) -> chunks; chat(messages, tools) -> message; rulesFor(code) -> ruleSet | null; serviceFor(code) -> jsonld | null.
+ * ask({ question, history?, wardCode?, serviceCode?, facts?, clarifyRounds?, replyTo? }, { index, laws, retrieve, chat, rulesFor?, serviceFor?, catalog? }) -> AskResult.
+ * retrieve(query) -> chunks; chat(messages, tools) -> message; rulesFor(code) -> ruleSet | null; serviceFor(code) -> jsonld | null;
+ * catalog() -> published procedures {code, name}[]. replyTo 'ward': the turn answers the assistant's question about the ward.
  */
-export async function ask({ question, history = [], wardCode, serviceCode: knownService, facts = {}, clarifyRounds = 0 }, deps) {
-  const { index, laws, retrieve, chat, rulesFor = async () => null, serviceFor = async () => null } = deps
+export async function ask({ question, history = [], wardCode, serviceCode: knownService, facts = {}, clarifyRounds = 0, replyTo }, deps) {
+  const { index, laws, retrieve, chat, rulesFor = async () => null, serviceFor = async () => null, catalog = async () => [] } = deps
+  // Turns that are not questions are answered before retrieval: with the history in view the model asked a ward question back.
+  if (isGreeting(question)) return greeting(catalog)
+  if (replyTo === 'ward' && isDontKnow(question)) return { kind: 'ward-help', text: WARD_HELP, links: [{ label: 'Xem bản đồ phường mới', href: '/do-thi' }] }
   const matches = findAreas(question, index)
   if (matches.length && matches.every((m) => m.kind === 'outside')) return outsideReply(matches)
+  // Without a ward named, retrieval found ward chunks and the model picked a ward from them: the name must come from the citizen.
+  if (asksWardChange(question, matches)) return { kind: 'ask-ward', text: ASK_WARD }
   const { ward, fact, reply } = resolveWard(matches, wardCode, index)
   if (reply) return reply
   const canClarify = clarifyRounds < MAX_CLARIFY_ROUNDS

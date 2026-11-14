@@ -27,7 +27,7 @@ const CHUNK = { source_kind: 'service', source_id: '1.004873', text: 'Thủ tụ
 const answerCall = { tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify({ text: 'Cần tờ khai.', citations: ['service:1.004873'] }) } }] }
 
 // A fake platform: the lists the answerer loads, the rules of one procedure, and a usage_events table that can be made to fail.
-async function start(t, { usageFails = false, ruleBody = rules, chat = async () => answerCall } = {}) {
+async function start(t, { usageFails = false, ruleBody = rules, chat = async () => answerCall, catalogFails = false } = {}) {
   const usage = []
   const app = await buildApp({
     logger: false,
@@ -42,6 +42,8 @@ async function start(t, { usageFails = false, ruleBody = rules, chat = async () 
       if (path.startsWith('/data/legacy_areas')) return []
       if (path.startsWith('/data/laws')) return [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }]
       if (path.startsWith('/data/service_rules')) return ruleBody ? [{ body: ruleBody }] : []
+      if (path.startsWith('/data/services?select=code,name&') && catalogFails) throw new Error('read refused')
+      if (path.startsWith('/data/services?select=code,name&')) return [{ code: '1.004873', name: 'Cấp Giấy xác nhận tình trạng hôn nhân' }, { code: '1.001193', name: 'Đăng ký khai sinh' }, { code: '1.000894', name: 'Đăng ký kết hôn' }]
       return []
     },
     retrieve: async () => [CHUNK],
@@ -79,6 +81,34 @@ test('a rule question is answered as clarify and counted as hoi-lai, without the
   const again = await ask({ question: 'cần gì?', serviceCode: '1.004873', facts: { 'tinh-trang-truoc': 'chua' }, clarifyRounds: 1 })
   assert.equal(again.json().fact, 'cap-lai')
   assert.deepEqual(usage[1].map((row) => row.kind), ['hoi-lai'])
+})
+
+test('a greeting is answered without the model and is not counted as a question', async (t) => {
+  const { ask, usage } = await start(t, { chat: async () => { throw new Error('the LLM must not be called') } })
+  const r = await ask({ question: 'xin chào' })
+  assert.equal(r.statusCode, 200)
+  assert.equal(r.json().kind, 'greeting')
+  assert.deepEqual(r.json().suggestions.map((s) => s.source).sort(), ['service:1.000894', 'service:1.001193', 'service:1.004873'])
+  assert.ok(r.json().speech.length > 0)
+  assert.deepEqual(usage, [])
+})
+
+test('a greeting still goes out, without samples, when the procedure list cannot be read', async (t) => {
+  const { ask } = await start(t, { catalogFails: true })
+  const r = await ask({ question: 'xin chào' })
+  assert.equal(r.statusCode, 200)
+  assert.equal(r.json().kind, 'greeting')
+  assert.deepEqual(r.json().suggestions, [])
+})
+
+test('replyTo "ward" turns "Không nhớ" into the way out; any other replyTo is ignored, not refused', async (t) => {
+  const { ask } = await start(t, { ruleBody: null })
+  assert.equal((await ask({ question: 'Không nhớ', replyTo: 'ward' })).json().kind, 'ward-help')
+  for (const replyTo of ['x', 5, { a: 1 }, null]) {
+    const r = await ask({ question: 'Không nhớ', replyTo })
+    assert.equal(r.statusCode, 200, JSON.stringify(replyTo))
+    assert.notEqual(r.json().kind, 'ward-help', JSON.stringify(replyTo))
+  }
 })
 
 test('clarify carries signed speech', async (t) => {

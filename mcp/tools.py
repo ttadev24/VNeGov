@@ -249,6 +249,7 @@ def answer(result):
     # A question back to the person is the question followed by its options, one per line.
     options = [_scalar(o.get('label')) for o in result.get('options') or [] if isinstance(o, dict)] if result.get('kind') == 'clarify' else []
     options = [o for o in options if o]
+    suggestions = [_scalar(_dict(s).get('question')) for s in result.get('suggestions') or []] if isinstance(result.get('suggestions'), list) else []
     if text and options:
         text = text + '\nLựa chọn:\n' + '\n'.join(f'- {o}' for o in options)
     return _clean({
@@ -262,6 +263,7 @@ def answer(result):
         'ma_thu_tuc': _scalar(result.get('serviceCode')),
         'lua_chon': [_place(c) for c in choices if isinstance(c, dict)] if isinstance(choices, list) else None,
         'quan_huyen': _strings(result.get('districts')) or None,
+        'goi_y': _strings(suggestions) or None,
     })
 
 

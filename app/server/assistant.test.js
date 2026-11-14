@@ -721,3 +721,55 @@ test('no article is added that the field text does not name', async () => {
   assert.equal(r.kind, 'answer')
   assert.deepEqual(citedIds(r), ['service:1.004873#p2'])
 })
+
+const published = [{ code: '1.001193', name: 'Đăng ký khai sinh' }, { code: '1.000894', name: 'Đăng ký kết hôn' },
+  { code: '1.004873', name: 'Cấp Giấy xác nhận tình trạng hôn nhân' }, { code: '1.000656', name: 'Đăng ký khai tử' }]
+// A conversation turn that is not a question: answered from the server's own words, never by retrieval or the model.
+function talkDeps() {
+  const d = deps({ chat: async () => { throw new Error('the LLM must not be called') } })
+  d.retrieve = async () => { throw new Error('nothing to retrieve') }
+  d.catalog = async () => published
+  return d
+}
+
+test('a greeting is answered with what the assistant does and sample questions from published procedures', async () => {
+  for (const question of ['hi', 'xin chào', 'chào bạn', 'cảm ơn', 'bạn là ai']) {
+    const r = await ask({ question, history: [{ role: 'user', content: 'Phường cũ của tôi nay là phường nào?' }] }, talkDeps())
+    assert.equal(r.kind, 'greeting', question)
+    assert.ok(r.text.length > 0)
+    assert.ok(r.suggestions.length >= 3 && r.suggestions.length <= 4)
+    for (const s of r.suggestions) assert.ok(published.some((p) => s.source === `service:${p.code}`), s.source)
+  }
+})
+
+// Prod: the model asked back "Phường cũ của bạn thuộc quận nào?" (Quận 1/3/5/10) and, given "Quận 10", named Phường Vườn Lài.
+test('a question about what one\'s old ward is now, without naming it, asks for the ward and never reaches the model', async () => {
+  for (const question of ['Phường cũ của tôi nay là phường nào?', 'Phường cũ của tôi nay là phường nào? Quận 10']) {
+    const r = await ask({ question, clarifyRounds: question.endsWith('10') ? 1 : 0 }, talkDeps())
+    assert.deepEqual(r, { kind: 'ask-ward', text: 'Phường/xã cũ của bạn tên là gì? Ví dụ: Phường Bến Nghé, Quận 1.' }, question)
+  }
+})
+
+test('"Không nhớ" in reply to a ward question offers the ward map and a way on without the ward', async () => {
+  for (const question of ['Không nhớ', 'tôi không biết']) {
+    const r = await ask({ question, replyTo: 'ward' }, talkDeps())
+    assert.equal(r.kind, 'ward-help', question)
+    assert.ok(r.text.length > 0 && !r.text.includes('?'), 'not the same question again')
+    assert.deepEqual(r.links, [{ label: 'Xem bản đồ phường mới', href: '/do-thi' }])
+  }
+})
+
+test('"Không nhớ" that answers no ward question is a question like any other', async () => {
+  const r = await ask({ question: 'Không nhớ' }, deps())
+  assert.notEqual(r.kind, 'ward-help')
+})
+
+test('a ward named in a question is still resolved as before', async () => {
+  const d = deps()
+  const r = await ask({ question: 'Tôi ở phường Bến Nghé quận 1, khai sinh cần gì?' }, d)
+  assert.equal(r.kind, 'answer')
+  assert.deepEqual(r.ward, { code: '26740', name: 'Phường Sài Gòn' })
+  const named = await ask({ question: 'Phường Bến Nghé nay là phường nào?' }, deps())
+  assert.notEqual(named.kind, 'ask-ward')
+  assert.deepEqual(named.ward, { code: '26740', name: 'Phường Sài Gòn' })
+})

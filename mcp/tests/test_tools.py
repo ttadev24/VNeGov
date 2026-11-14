@@ -224,6 +224,25 @@ async def test_hoi_tro_ly_clarify_is_the_question_with_its_options(server, fake)
     assert 'blocks' not in out and 'fact' not in json.dumps(out)
 
 
+async def test_hoi_tro_ly_greeting_is_its_text_with_the_sample_questions(server, fake):
+    fake.ask_body = {'kind': 'greeting', 'text': 'Xin chào! Tôi trả lời câu hỏi về thủ tục.', 'asOf': '2026-11-14', 'suggestions': [
+        {'question': 'Đăng ký khai sinh cần giấy tờ gì?', 'source': 'service:1.001193'}, {'question': {'x': 1}}, 'rác',
+        {'question': 'Đăng ký kết hôn mất bao lâu?', 'source': 'service:1.000894'}]}
+    out = await call(server, 'hoi_tro_ly', {'cau_hoi': 'xin chào'})
+    assert out['loai'] == 'greeting' and out['tra_loi'] == 'Xin chào! Tôi trả lời câu hỏi về thủ tục.'
+    assert out['goi_y'] == ['Đăng ký khai sinh cần giấy tờ gì?', 'Đăng ký kết hôn mất bao lâu?']
+
+
+async def test_hoi_tro_ly_ask_ward_and_ward_help_are_their_text(server, fake):
+    fake.ask_body = {'kind': 'ask-ward', 'text': 'Phường/xã cũ của bạn tên là gì? Ví dụ: Phường Bến Nghé, Quận 1.'}
+    out = await call(server, 'hoi_tro_ly', {'cau_hoi': 'Phường cũ của tôi nay là phường nào?'})
+    assert out['loai'] == 'ask-ward' and out['tra_loi'].startswith('Phường/xã cũ của bạn tên là gì?')
+    assert 'goi_y' not in out
+    fake.ask_body = {'kind': 'ward-help', 'text': 'Bạn có thể xem bản đồ phường mới.', 'links': [{'label': 'Xem bản đồ phường mới', 'href': '/do-thi'}]}
+    out = await call(server, 'hoi_tro_ly', {'cau_hoi': 'Không nhớ'})
+    assert out['loai'] == 'ward-help' and out['tra_loi'] == 'Bạn có thể xem bản đồ phường mới.'
+
+
 async def test_hoi_tro_ly_no_basis_has_text_and_no_blocks(server, fake):
     fake.ask_body = {'kind': 'no-basis', 'text': 'Tôi chưa có căn cứ để trả lời câu này.', 'asOf': '2026-11-13'}
     out = await call(server, 'hoi_tro_ly', {'cau_hoi': 'Xây nhà cần giấy phép gì?'})

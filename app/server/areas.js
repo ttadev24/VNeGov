@@ -37,6 +37,13 @@ function split(name) {
   return m ? { kind: m[1], key: m[2] } : null
 }
 
+// Words that say whose or which place it is. Written with their diacritics none of them starts a ward name, but once the
+// diacritics go "cũ chỉ" is "Củ Chi" and "mình thành" is "Minh Thạnh". The kind word before them names no place, so it
+// goes: dropping the words instead would leave "xã thành…" to match "Xã Thanh". Text without diacritics is matched as typed.
+export const PLACE_WORDS = 'cũ|mới|mình|tôi|của|này|nào|đó|ấy|kia|bạn|em'
+const AFTER_KIND = new RegExp(`(?<![\\p{L}\\p{N}])(?:phường|xã|thị trấn|đặc khu|p\\.|x\\.|tt\\.)((?:\\s+(?:${PLACE_WORDS}))+)(?![\\p{L}\\p{N}])`, 'giu')
+const withoutPlaceWords = (text) => text.normalize('NFC').replace(AFTER_KIND, '$1')
+
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const hasWord = (text, phrase) => new RegExp(`(^| )${escapeRegex(phrase)}( |$)`).test(text)
 
@@ -153,7 +160,7 @@ function outsideMatch(entry, after, index) {
  * or followed by a province outside HCMC. A district may stand before or after its ward.
  */
 export function findAreas(text, index) {
-  const norm = normalise(text)
+  const norm = normalise(withoutPlaceWords(text))
   const found = []
   const add = (match) => { if (!found.some((f) => JSON.stringify(f) === JSON.stringify(match))) found.push(match) }
   const re = new RegExp(`\\b(${KINDS}) `, 'g')
