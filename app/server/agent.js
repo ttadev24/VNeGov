@@ -78,8 +78,8 @@ const redacted = (messages) => messages.map((m) => (m.role === 'system' || typeo
  */
 export async function chat(messages, tools, options) {
   if (!useAnthropic() || !takeCall()) return localChat(messages, tools, options)
-  // No retries and a bound like Ollama's: a failed call falls back at once instead of making the citizen wait.
-  client ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 60_000, maxRetries: 0 })
+  // No retries and a short bound: a failed or hung call falls back to Ollama at once, well inside the MCP's 70 s wait.
+  client ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 20_000, maxRetries: 0 })
   try {
     return await anthropicChat(redacted(messages), tools, { client, model: anthropicModel() })
   } catch (err) {

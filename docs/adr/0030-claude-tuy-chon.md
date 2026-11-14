@@ -35,7 +35,7 @@ Trợ lý hỏi đáp chạy `qwen3:4b-instruct` qua Ollama trên máy của đ�
 
 **Ẩn dữ liệu cá nhân trước khi gửi.** Câu hỏi và lịch sử đi qua `redact()` (`app/server/redact.js`): mọi dãy có từ 9 chữ số trở lên, kể cả số điện thoại và nhiều số viết liền nhau (giữa hai chữ số có thể có tới 3 dấu cách, chấm, gạch ngang, gạch dưới hoặc ngoặc, ví dụ `271.234.567`, `0901 234 567`, `(028) 3829 1234`), và email thành `[đã ẩn]`. Chỉ giữ số tiền viết dấu chấm theo nhóm ba chữ số và có chữ `đồng`, `đ`, `VNĐ` hoặc `VND` ngay sau, như `100.000.000 đồng`. Lời nhắc hệ thống chỉ chứa đoạn căn cứ công khai nên gửi nguyên văn. Không log nội dung gửi đi; lỗi chỉ log lớp lỗi và mã trạng thái.
 
-**Không bao giờ để người dân thấy lỗi.** Lỗi phía Anthropic (mạng, 429, 5xx, quá 60 giây) thì lượt đó được trả lời lại bằng Ollama. Client Anthropic không tự thử lại (`maxRetries: 0`) để lượt dự phòng bắt đầu ngay. Mọi máy kiểm chạy y hệt trên kết quả, bất kể mô hình nào trả lời. Kết quả mang `model`, tên mô hình thực sự đã trả lời.
+**Không bao giờ để người dân thấy lỗi.** Lỗi phía Anthropic (mạng, 429, 5xx, quá 20 giây) thì lượt đó được trả lời lại bằng Ollama. Client Anthropic không tự thử lại (`maxRetries: 0`) để lượt dự phòng bắt đầu ngay. Mọi máy kiểm chạy y hệt trên kết quả, bất kể mô hình nào trả lời. Kết quả mang `model`, tên mô hình thực sự đã trả lời.
 
 **Trần chi phí.** Ngoài giới hạn mỗi IP của `/public/ask`, `ANTHROPIC_DAILY_CALLS` (mặc định 2000) giới hạn số lượt gọi Claude mỗi ngày, đếm trong bộ nhớ và đặt lại lúc 0 giờ giờ Việt Nam. Vượt trần thì lượt đó dùng Ollama. Lời gọi Claude không xếp hàng trong `llmQueue`, vì hàng đợi đó chỉ để chia GPU.
 
