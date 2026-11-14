@@ -94,3 +94,12 @@ test('docs block marks required and conditional papers', () => {
   assert.ok(docs.items.some((i) => i.required))
   assert.ok(docs.items.every((i) => typeof i.name === 'string'))
 })
+
+test('docs block lists the papers of 1.000894 and leaves out its note', () => {
+  const marriage = read('services/1.000894.jsonld')
+  const docs = of(buildBlocks({ answer: answer({ citations: [] }), service: marriage, laws }), 'docs')
+  const note = marriage.documentsRequired.find((d) => d['x:kind'] === 'note')
+  assert.ok(note)
+  assert.equal(docs.items.length, marriage.documentsRequired.length - 1)
+  assert.ok(docs.items.every((i) => i.name !== note.name))
+})

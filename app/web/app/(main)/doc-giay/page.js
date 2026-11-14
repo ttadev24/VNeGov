@@ -28,6 +28,7 @@ import { addPaper, nextSource } from '../../../lib/paperSession.js'
 import PaperViewer from '../../../components/paper/PaperViewer.js'
 import FieldList from '../../../components/paper/FieldList.js'
 import ConfirmBar, { TypeQuestion } from '../../../components/paper/ConfirmBar.js'
+import ProcedurePick from '../../../components/paper/ProcedurePick.js'
 
 const FILE_TYPES = 'image/jpeg,image/png,image/webp,application/pdf'
 
@@ -36,7 +37,8 @@ export default function ReadPaperPage() {
   const [down, setDown] = useState(false) // the reading service is off: the page offers the other way
   const { busy, error, run } = useBusy((e) => setDown(e.status === 503))
   const [code, setCode] = useState(null) // the procedure the sheet is for, from ?thu-tuc=; null until the address is read, '' when it names none
-  const [service, setService] = useState(null)
+  const [services, setServices] = useState(null) // the published procedures; null while loading, { error } when they could not be read
+  const [chosen, setChosen] = useState('') // with no ?thu-tuc=, the procedure the citizen picks for the paper
   const [photo, setPhoto] = useState(null) // { url, file } of the chosen file; url is the photo itself, null for a PDF (its pages come back as pictures)
   const [paper, setPaper] = useState(null) // { docType, name, fields, pages } as the server read it
   const [values, setValues] = useState({})
@@ -56,17 +58,20 @@ export default function ReadPaperPage() {
   }, [])
 
   useEffect(() => {
-    if (!code || !wantsCamera.current) return
+    if (code === null || !wantsCamera.current) return
     wantsCamera.current = false
     // A browser may refuse to open a file picker without a tap on this page; then the focused camera button is one Enter or tap away.
     cameraButton.current?.focus()
     cameraInput.current?.click()
   }, [code])
 
-  useEffect(() => {
-    if (!code) return
-    publicApi('/services').then((list) => setService(list.find((s) => s.code === code) ?? null), () => setService(null))
-  }, [code])
+  // With a procedure the list names it; without one it is what the citizen picks from after the reading.
+  const loadServices = () => {
+    setServices(null)
+    publicApi('/services').then(setServices, (e) => setServices({ error: e.message }))
+  }
+  useEffect(loadServices, [])
+  const service = code && Array.isArray(services) ? services.find((s) => s.code === code) ?? null : null
 
   const reset = () => {
     if (urlRef.current) URL.revokeObjectURL(urlRef.current)
@@ -75,13 +80,14 @@ export default function ReadPaperPage() {
     setPaper(null)
     setValues({})
     setAnswer(null)
+    setChosen('')
     setDown(false)
   }
 
   async function read(file) {
     const expected = [...new Set((service?.documentsRequired ?? []).map((d) => d.docType).filter((t) => t && t !== 'to-khai'))]
     const number = nextSource().slice('anh-'.length)
-    const query = new URLSearchParams({ thuTuc: code, anh: number, ...(expected.length && { loai: expected.join(',') }) })
+    const query = new URLSearchParams({ ...(code && { thuTuc: code }), anh: number, ...(expected.length && { loai: expected.join(',') }) })
     await run('Đang đọc giấy tờ…', async () => {
       setDown(false)
       const result = await publicApi(`/papers/read?${query}`, { method: 'POST', body: file, headers: { 'Content-Type': file.type } })
@@ -101,9 +107,10 @@ export default function ReadPaperPage() {
     read(file)
   }
 
+  const target = code || chosen
   function confirm() {
     addPaper({ docType: paper.docType, source: nextSource(), fields: paper.fields.map((f) => ({ id: f.id, value: values[f.id] ?? '' })) })
-    router.push(`/phieu?thu-tuc=${encodeURIComponent(code)}`)
+    router.push(`/phieu?thu-tuc=${encodeURIComponent(target)}`)
   }
 
   // A photo is drawn from its own object URL; each page of a PDF from the small picture the reader sent back.
@@ -111,18 +118,10 @@ export default function ReadPaperPage() {
     ? [{ src: photo.url, page: paper?.pages[0] ?? null }]
     : (paper?.pages ?? []).filter((p) => p.preview).map((p) => ({ src: p.preview, page: p }))
   const original = Object.fromEntries((paper?.fields ?? []).map((f) => [f.id, f.value]))
-  const sheetHref = code ? `/phieu?thu-tuc=${encodeURIComponent(code)}` : '/thu-tuc'
+  // Without a procedure there is no sheet yet to go back to: the way back is Hỏi đáp, where the paper buttons are.
+  const back = code ? <Link className="btn btn-ghost" href={`/phieu?thu-tuc=${encodeURIComponent(code)}`}>Về phiếu chuẩn bị</Link> : <Link className="btn btn-ghost" href="/hoi-dap">Về Hỏi đáp</Link>
 
   if (code === null) return <div className="paper-page" aria-busy="true"><div className="skeleton paper-skeleton" /></div>
-  if (code === '') {
-    return (
-      <div className="paper-page">
-        <h1>Đọc giấy tờ</h1>
-        <p className="paper-empty">Chưa biết bạn đang chuẩn bị hồ sơ cho thủ tục nào. Hãy chọn thủ tục trước, rồi quay lại đây để chụp giấy tờ.</p>
-        <Link className="btn btn-primary" href="/thu-tuc">Chọn thủ tục</Link>
-      </div>
-    )
-  }
 
   return (
     <div className="paper-page">
@@ -140,7 +139,7 @@ export default function ReadPaperPage() {
           <div className="paper-pick-actions">
             <button ref={cameraButton} type="button" className="btn btn-primary" onClick={() => cameraInput.current?.click()}><Camera aria-hidden="true" />Chụp ảnh</button>
             <button type="button" className="btn" onClick={() => fileInput.current?.click()}><FileArrowUp aria-hidden="true" />Chọn tệp từ máy</button>
-            <Link className="btn btn-ghost" href={sheetHref}>Về phiếu chuẩn bị</Link>
+            {back}
           </div>
           <p className="paper-hint">Nhận ảnh JPEG, PNG, WebP hoặc tệp PDF dưới 10 MB.</p>
         </section>
@@ -161,7 +160,7 @@ export default function ReadPaperPage() {
                 <div className="paper-error-actions">
                   <button type="button" className="btn" onClick={() => read(photo.file)}><ArrowClockwise aria-hidden="true" />Thử lại</button>
                   <button type="button" className="btn btn-ghost" onClick={reset}>Chọn tệp khác</button>
-                  <Link className="btn btn-ghost" href={sheetHref}>Về phiếu chuẩn bị</Link>
+                  {back}
                 </div>
               </div>
             )}
@@ -179,9 +178,10 @@ export default function ReadPaperPage() {
                   <>
                     <h2 className="paper-h2">Máy đọc được</h2>
                     <FieldList fields={paper.fields} values={values} original={original} onChange={(id, v) => setValues((cur) => ({ ...cur, [id]: v }))} />
+                    {!code && <ProcedurePick services={services} docType={paper.docType} value={chosen} onChange={setChosen} onRetry={loadServices} />}
                   </>
                 )}
-                <ConfirmBar ready={answer === 'yes'} onConfirm={confirm} extra={<button type="button" className="btn btn-ghost" onClick={reset}>Tệp khác</button>} />
+                <ConfirmBar ready={answer === 'yes' && Boolean(target)} onConfirm={confirm} extra={<button type="button" className="btn btn-ghost" onClick={reset}>Tệp khác</button>} />
               </>
             )}
           </div>

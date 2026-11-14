@@ -17,6 +17,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
+import { papersOf } from './paperProcedures.js'
+
 export const blank = () => ({
   '@type': 'GovernmentService', identifier: '', name: '', serviceType: '', provider: 'UBND cấp xã',
   offers: { '@type': 'Offer', price: 0, priceCurrency: 'VND', description: '' },
@@ -115,7 +117,7 @@ export function lookupSummary(lookup) {
   const missing = citations.filter((c) => c.status === 'missing').map(nameOf)
   const replaced = citations.filter((c) => c.status === 'replaced').map((c) => ({ ...nameOf(c), replacedBy: c.replacedBy }))
   const head = source === 'national' ? `Điền từ gói quốc gia ${lookup.ref}` : 'Điền từ ảnh chụp đi kèm (chưa thẩm định, không chữ ký)'
-  const documents = Array.isArray(lookup.service?.documentsRequired) ? lookup.service.documentsRequired.length : 0
+  const documents = papersOf(lookup.service?.documentsRequired).length
   const fee = isRecord(lookup.service?.offers) ? 'lệ phí' : 'chưa có lệ phí'
   let text = `${head}, ${documents} giấy tờ, ${fee}, ${citations.length > 0 ? `${citations.length} căn cứ` : 'không có căn cứ nào'}`
   if (missing.length > 0) text += `; ${missing.length} căn cứ chưa có trong kho điều luật`

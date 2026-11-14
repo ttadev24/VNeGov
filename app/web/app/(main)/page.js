@@ -26,6 +26,7 @@ import { publicApi } from '../../lib/api.js'
 import { NO_ID_NUMBERS, askHref } from '../../lib/askParam.js'
 import { listOf } from '../../lib/portal.js'
 import { fee, days, serviceTail } from '../../lib/serviceRow.js'
+import { papersOf } from '../../lib/paperProcedures.js'
 import Composer from '../../components/ask/Composer.js'
 
 // The procedure whose prepared sheet the home page previews: its data is the real record, nothing is created.
@@ -35,7 +36,8 @@ const settle = (promise) => promise.then((v) => v, () => null)
 
 // What the sheet of a procedure will list, from the public summary of that procedure.
 function Ticket({ service }) {
-  const required = service.documentsRequired.filter((d) => d.required !== false)
+  const papers = papersOf(service.documentsRequired)
+  const required = papers.filter((d) => d.required !== false)
   const time = days(service.processingTime)
   return (
     <aside className="ticket" aria-label="Phiếu chuẩn bị xem trước">
@@ -43,7 +45,7 @@ function Ticket({ service }) {
       <h2>{service.name}</h2>
       <p className="ticket-count"><span className="chip" data-tone="ok">{required.length} giấy tờ bắt buộc</span></p>
       <ul className="ticket-docs">
-        {service.documentsRequired.slice(0, 4).map((d) => (
+        {papers.slice(0, 4).map((d) => (
           <li key={d.key ?? d.name}>
             <span className="blk-dot" aria-hidden="true" data-need={d.required !== false ? 'yes' : 'maybe'}>{d.required !== false && <Check weight="bold" />}</span>
             <span>{d.name}</span>

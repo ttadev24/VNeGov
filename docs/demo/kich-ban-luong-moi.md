@@ -54,11 +54,12 @@ Nhân vật: một người ở phường Bến Nghé cũ (Quận 1), đã từn
 - Màn đọc hỏi xác nhận loại giấy («Bản án/Quyết định ly hôn»: **Đúng** hoặc **Không phải**), rồi liệt kê từng trường có số trùng với khung đỏ đánh số trên ảnh: cơ quan, số (47/2024/QĐST-HNGĐ), ngày ban hành (19/06/2024), tên một bên.
 - Nói: *AI chỉ chọn dòng chữ; máy chủ kiểm giá trị có thật nằm trong dòng đó, và khung vẽ từ toạ độ của dòng nên không thể chỉ sai chỗ*. Tesseract đọc đúng khoảng 85% trường trên giấy mẫu, nên thường có một ô sai: bấm **Sửa** ở ô đó để minh hoạ rằng người dân luôn là người xác nhận. Thử `quyet-dinh-ly-hon-nghieng.png` để cho thấy giấy chụp nghiêng đọc kém hơn.
 - Màn ghi rõ: ảnh chỉ dùng trong phiên này, tự xoá khi rời trang, không lưu vào hệ thống.
+- Màn đọc chưa biết thủ tục (nút **Tải giấy tờ** không mang mã thủ tục), nên hỏi «Giấy này dùng cho thủ tục nào?». Chưa thủ tục nào ghi quyết định ly hôn trong hồ sơ gốc (giấy này do quy tắc thêm vào), nên màn liệt kê mọi thủ tục kèm ô **Tìm thủ tục**: gõ «tình trạng hôn nhân», chọn **Cấp Giấy xác nhận tình trạng hôn nhân**.
 - Bấm **Xác nhận, thêm vào phiếu**.
 
 **1.4 Phiếu chuẩn bị.** Trang `/phieu` hiện phiếu.
 - Vòng tiến độ đếm giấy bắt buộc. Dòng «Thông tin Bản án/Quyết định ly hôn» đã có, ghi «ảnh 1». Dòng **tờ khai** còn thiếu (tờ khai không đọc được từ ảnh). Các giấy «có thể cần» kèm điều kiện (văn bản uỷ quyền chỉ khi nhờ người khác nộp).
-- Bấm **Tải tờ khai điền sẵn**: PDF bản nháp điền các giá trị đã xác nhận, ghi «Bản nháp, chép sang mẫu chính thức khi nộp». Nói thẳng: *nhóm chưa tìm được bản đăng của mẫu chính thức để đối chiếu từng nhãn, nên đây là bản nháp, người dân chép sang mẫu chính thức khi nộp*.
+- Dòng tờ khai ghi «Tờ khai tải về để trống…» và nút là **Tải tờ khai**: quyết định ly hôn không có trường nào của tờ khai này (họ tên, ngày sinh, số định danh của người xin giấy). Chụp thêm căn cước thì nút thành **Tải tờ khai điền sẵn**. PDF là bản nháp, ghi «Bản nháp, chép sang mẫu chính thức khi nộp». Nói thẳng: *nhóm chưa tìm được bản đăng của mẫu chính thức để đối chiếu từng nhãn, nên đây là bản nháp, người dân chép sang mẫu chính thức khi nộp*.
 - Phiếu có mã `PCB-XXXX-XX` và mã QR. Quét QR (hoặc mở `/phieu?ma=PCB-…`) để mở lại ở máy khác. Nút chính là **Nộp trên Cổng Dịch vụ công**; phiếu ghi rõ «chỉ để chuẩn bị, không thay hồ sơ nộp».
 
 **1.5 Chứng minh ảnh không được lưu (1 phút, nên có).** Trong một terminal:

@@ -21,12 +21,12 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ArrowSquareOut, Camera, DownloadSimple } from '@phosphor-icons/react'
-import { durationText } from '../../lib/helpers.js'
 import { fee } from '../../lib/serviceRow.js'
 import { readMode, shouldAutoRead } from '../../lib/autoRead.js'
 import { useSpeech } from '../../lib/useSpeech.js'
 import ReadAloud from '../ReadAloud.js'
-import { STATUS, itemDetail } from '../checklist/ChecklistItems.js'
+import { STATUS } from '../checklist/ChecklistItems.js'
+import { deadlineText, formButtonText, itemDetail, sourceText } from '../../lib/checklistView.js'
 import Step from './Step.js'
 
 const enc = encodeURIComponent
@@ -35,7 +35,7 @@ const enc = encodeURIComponent
  * The preparation sheet in the large-text mode: one paper on each screen, then a last screen with the fee, the deadline and the
  * code. It shows the same data as /phieu (`view` is the server's checklist), so the two never disagree.
  */
-export default function LargeChecklist({ view, name, code, serviceCode, speech, onPrefill, prefilling, error, busy }) {
+export default function LargeChecklist({ view, name, code, serviceCode, speech, onPrefill, prefilling, prefilled = false, error, busy }) {
   const [page, setPage] = useState(0)
   const voice = useSpeech()
   const readable = voice.speak && speech?.length > 0
@@ -54,7 +54,7 @@ export default function LargeChecklist({ view, name, code, serviceCode, speech, 
 
   if (item) {
     const { label, tone, Icon } = STATUS[item.status] ?? STATUS.missing
-    const detail = itemDetail(item)
+    const detail = itemDetail(item, { prefilled })
     return (
       <Step title={item.name} notice={notice} {...nav}>
         <p className="big-state"><span className="chip" data-tone={tone}><Icon aria-hidden="true" />{label}</span></p>
@@ -62,7 +62,7 @@ export default function LargeChecklist({ view, name, code, serviceCode, speech, 
         {error && <p className="error" role="alert">{error}</p>}
         {item.docType === 'to-khai' && (
           <div className="step-links">
-            <button type="button" className="btn" disabled={prefilling} onClick={onPrefill}><DownloadSimple aria-hidden="true" />{prefilling ? 'Đang tạo…' : 'Tải tờ khai điền sẵn'}</button>
+            <button type="button" className="btn" disabled={prefilling} onClick={onPrefill}><DownloadSimple aria-hidden="true" />{formButtonText({ prefilled, prefilling })}</button>
           </div>
         )}
       </Step>
@@ -70,6 +70,7 @@ export default function LargeChecklist({ view, name, code, serviceCode, speech, 
   }
 
   const { fee: cost, time, place } = view
+  const deadline = deadlineText(time)
   return (
     <Step title={name || 'Hồ sơ cần chuẩn bị'} notice={notice} {...nav}>
       {readable
@@ -77,10 +78,18 @@ export default function LargeChecklist({ view, name, code, serviceCode, speech, 
         : <p className="step-lead">{view.summary}</p>}
       <dl className="step-facts">
         <div><dt>Lệ phí</dt><dd>{fee({ price: cost?.amount ?? null })}</dd></div>
-        <div><dt>Thời hạn</dt><dd>{time?.text || durationText(time?.iso) || 'Chưa rõ'}</dd></div>
+        <div><dt>Thời hạn</dt>{deadline.figure && <dd>{deadline.figure}</dd>}{deadline.note && <dd className="step-note">{deadline.note}</dd>}</div>
         <div><dt>Nơi nộp</dt><dd>{place || 'Chưa rõ'}</dd></div>
         <div><dt>Mã phiếu</dt><dd className="mono">{code}</dd></div>
       </dl>
+      {view.notes?.length > 0 && <ul className="step-notes" aria-label="Lưu ý">{view.notes.map((n) => <li key={n.text}>{n.text}</li>)}</ul>}
+      {view.extraPapers?.length > 0 && (
+        <section className="step-extra" aria-labelledby="step-extra-title">
+          <h2 id="step-extra-title">Giấy bạn đã thêm</h2>
+          <p>Phiếu chưa tính các giấy này vì thủ tục chưa cần chúng theo những gì bạn đã trả lời.</p>
+          <ul>{view.extraPapers.map((p) => <li key={p.docType}><b>{p.name}</b><span>{sourceText(p.source)}</span></li>)}</ul>
+        </section>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="step-links">
         {view.portalUrl && <a className="btn" href={view.portalUrl} target="_blank" rel="noopener noreferrer"><ArrowSquareOut aria-hidden="true" />Nộp trên Cổng Dịch vụ công<span className="sr-only"> (mở trang mới)</span></a>}

@@ -43,7 +43,8 @@ export default async function paperRoutes(app, { gw, bffToken, chat = llmChat, f
     if (!PAPER_TYPES.includes(type) || !Buffer.isBuffer(req.body)) throw new HttpError(415, 'Chỉ đọc được ảnh JPEG, PNG, WebP hoặc tệp PDF')
     if (!req.body.length) throw new HttpError(400, 'Chưa có tệp để đọc')
     const { thuTuc, anh, loai } = req.query
-    if (typeof thuTuc !== 'string' || !SERVICE_CODE.test(thuTuc)) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
+    // A citizen may read a paper before choosing a procedure; a code that is given must still be a valid one.
+    if (thuTuc !== undefined && (typeof thuTuc !== 'string' || !SERVICE_CODE.test(thuTuc))) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
     if (anh !== undefined && !/^[1-9]\d?$/.test(anh)) throw new HttpError(400, 'Số thứ tự ảnh không hợp lệ')
     const known = new Set(docTypes.map((t) => t.code))
     const expected = typeof loai === 'string' ? loai.split(',').filter((c) => known.has(c)) : []
@@ -57,7 +58,7 @@ export default async function paperRoutes(app, { gw, bffToken, chat = llmChat, f
     const svc = await bffToken()
     try {
       // Counts that a paper was read, nothing of what it said.
-      await gw(svc, '/data/usage_events', { method: 'POST', body: { kind: 'doc-giay', service_code: thuTuc, ward_code: null } })
+      await gw(svc, '/data/usage_events', { method: 'POST', body: { kind: 'doc-giay', service_code: thuTuc ?? null, ward_code: null } })
     } catch (err) {
       req.log.warn({ err, detail: err.detail }, 'usage event not recorded')
     }

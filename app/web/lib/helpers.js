@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { formatDay } from './asOf.js'
+import { isNote } from './paperProcedures.js'
 
 const DAY = { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }
 /** ISO date or datetime -> dd/mm/yyyy (the ward's calendar day); '' when missing or invalid. */
@@ -152,7 +153,7 @@ export const FIELD_TYPES = { text: 'Văn bản', number: 'Số', date: 'Ngày', 
 const FIELD_TEXT = {
   processingTime: durationText,
   offers: (v) => Number.isFinite(v?.price) && `${v.price.toLocaleString('vi-VN')} ${v.priceCurrency === 'VND' ? 'đồng' : v.priceCurrency ?? ''}${v.description ? `: ${v.description}` : ''}`,
-  documentsRequired: (v) => list(v)?.map((d) => d?.name).join('; '),
+  documentsRequired: (v) => list(v)?.map((d) => (isNote(d) ? `Lưu ý: ${d.name}` : d?.name)).join('; '),
   legislation: (v) => list(v)?.join(', '),
   'x:fields': (v) => list(v) && `${v.length} trường: ${v.map((f) => f?.label).join(', ')}`,
   'x:certificateValidityMonths': (v) => `${v} tháng`,

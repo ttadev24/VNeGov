@@ -21,6 +21,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { FloppyDisk, PaperPlaneTilt, Plus, Sparkle, Trash } from '@phosphor-icons/react'
 import { api } from '../../../lib/api.js'
+import { papersOf } from '../../../lib/paperProcedures.js'
 import { addFact, emptyRule, factInUse, localProblems, nextRuleId, optionsFromLines, removeFact, setFact } from '../../../lib/ruleEdit.js'
 import RuleEditor, { ArticlePicker } from '../../../components/so/RuleEditor.js'
 import TrySituation from '../../../components/so/TrySituation.js'
@@ -174,7 +175,8 @@ export default function RulesTab({ code, service, readOnly, onBack }) {
   useEffect(() => { if (problems.length) problemBox.current?.focus() }, [problems])
 
   const change = (next) => { setNotice(''); setProblems([]); setWork(next) }
-  const docs = service.documentsRequired ?? []
+  // A rule can only require or remove a paper; a note of the procedure is not one (server/rules.js validateRuleSet).
+  const docs = papersOf(service.documentsRequired)
   const selected = work?.rules.find((r) => r.id === pick) ?? null
 
   const addRule = (base) => {
