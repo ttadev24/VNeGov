@@ -29,17 +29,31 @@ import { staffMe } from '../../../../lib/staffMe.js'
 import { refreshSoCounts } from '../../../../lib/soCounts.js'
 import QueueCard from '../../../../components/so/QueueCard.js'
 import ClassifyPane from './ClassifyPane.js'
+import Skeleton from '../../../../components/ui/Skeleton.js'
+import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
+import EmptyBlock from '../../../../components/ui/EmptyBlock.js'
 
 const matches = (row, query) => !query || `${row.question} ${row.code}`.toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi'))
 
-function Lanes({ lanes, now, selectedId, onOpen }) {
+// On a phone the three lanes are one column: the filter picks the lane shown (DESIGN.md section 5, Queue card).
+function LaneFilter({ lanes, shown, onShow }) {
+  return (
+    <div className="so-filters so-lane-filter" role="group" aria-label="Lọc theo trạng thái">
+      {lanes.map((lane) => (
+        <button key={lane.key} type="button" className="so-filter" aria-pressed={shown === lane.key} onClick={() => onShow(lane.key)}>{lane.title} ({lane.rows.length})</button>
+      ))}
+    </div>
+  )
+}
+
+function Lanes({ lanes, now, me, shown, selectedId, onOpen }) {
   return (
     <div className="so-lanes">
       {lanes.map((lane) => (
-        <section key={lane.key} className="so-lane" aria-labelledby={`lane-${lane.key}`}>
+        <section key={lane.key} className="so-lane" data-shown={shown === lane.key ? '' : undefined} aria-labelledby={`lane-${lane.key}`}>
           <h2 id={`lane-${lane.key}`}>{lane.title} <span>{lane.rows.length}</span></h2>
           {lane.rows.length === 0 && <p className="so-empty">{lane.empty}</p>}
-          {lane.rows.map((row) => <QueueCard key={row.id} row={row} now={now} selected={row.id === selectedId} onOpen={onOpen} />)}
+          {lane.rows.map((row) => <QueueCard key={row.id} row={row} now={now} me={me} selected={row.id === selectedId} onOpen={onOpen} />)}
         </section>
       ))}
     </div>
@@ -58,6 +72,7 @@ export default function Board() {
   const [error, setError] = useState('')
   const [selected, setSelected] = useState(null)
   const [query, setQuery] = useState('')
+  const [shown, setShown] = useState(LANES[0].key)
 
   const load = useCallback(async () => {
     setError('')
@@ -98,28 +113,23 @@ export default function Board() {
           <Link className="btn btn-sm btn-ghost" href="/so/hang-viec"><X aria-hidden="true" />Bỏ lọc</Link>
         </p>
       )}
-      {error && (
-        <div className="error" role="alert">
-          <p>Không tải được hàng việc: {error}. Dữ liệu của bạn vẫn còn nguyên.</p>
-          <p><button type="button" className="btn" onClick={load}>Thử lại</button></p>
-        </div>
-      )}
+      {error && <ErrorBlock message="Không tải được hàng việc." onRetry={load} />}
       {!rows && !error && (
         <div className="so-lanes" aria-busy="true" aria-label="Đang tải hàng việc">
-          {LANES.map((l) => <div key={l.key} className="so-lane"><span className="skeleton" style={{ '--sk-h': '84px' }} /><span className="skeleton" style={{ '--sk-h': '84px' }} /></div>)}
+          {LANES.map((l) => <div key={l.key} className="so-lane" data-shown={l.key === shown ? '' : undefined}><Skeleton lines={2} height={84} /></div>)}
         </div>
       )}
       {rows && rows.length === 0 && (
-        <div className="card so-blank">
-          <p>Chưa có câu hỏi nào cần Sở xử lý. Câu hỏi người dân gửi sẽ hiện ở đây.</p>
-          <button type="button" className="btn" onClick={() => { load(); refreshSoCounts() }}>Tải lại</button>
-        </div>
+        <EmptyBlock text="Chưa có câu hỏi nào cần Sở xử lý. Câu hỏi người dân gửi sẽ hiện ở đây." action={{ label: 'Tải lại', onClick: () => { load(); refreshSoCounts() } }} />
       )}
       {rows && rows.length > 0 && (
         <div className="so-cq">
           <div className="so-board">
             {pane && <ClassifyPane key={pane.id} row={pane} canAct={me.isCv} onDone={classified} />}
-            <Lanes lanes={lanes} now={now} selectedId={pane?.id} onOpen={open} />
+            <div className="so-lanes-wrap">
+              <LaneFilter lanes={lanes} shown={shown} onShow={setShown} />
+              <Lanes lanes={lanes} now={now} me={me.username} shown={shown} selectedId={pane?.id} onOpen={open} />
+            </div>
           </div>
         </div>
       )}

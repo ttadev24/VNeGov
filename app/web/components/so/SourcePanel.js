@@ -59,7 +59,7 @@ export default function SourcePanel({ citations, draftText }) {
       {citations.length === 0
         ? <p className="so-empty">Nháp chưa trích nguồn nào. Máy kiểm sẽ không cho trình khi chưa có căn cứ.</p>
         : <ol className="so-source-list">{citations.map((c, i) => <Source key={c.id} number={i + 1} citation={c} draftText={draftText} />)}</ol>}
-      <p className="so-note"><Info aria-hidden="true" />Đoạn nào AI không dùng thì không được trích. Phần tô vàng là phần nháp nhắc lại từ nguồn.</p>
+      <p className="so-note"><Info aria-hidden="true" />Đoạn nào AI không dùng thì không được trích. Phần được tô và gạch dưới là phần nháp nhắc lại từ nguồn.</p>
     </aside>
   )
 }

@@ -29,6 +29,8 @@ import { useBusy } from '../../../../lib/useBusy.js'
 import DraftFields, { draftBody } from '../../../../components/so/DraftFields.js'
 import SourcePanel from '../../../../components/so/SourcePanel.js'
 import ActionBar from '../../../../components/ui/ActionBar.js'
+import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
+import Skeleton from '../../../../components/ui/Skeleton.js'
 
 const EDITABLE = ['nhap', 'tra-ve']
 const STATE_NOTE = { 'cho-duyet': 'Đã trình Lãnh đạo Sở, đang chờ duyệt. Bản này chỉ xem.', 'da-duyet': 'Bản này đã được duyệt.' }
@@ -67,6 +69,9 @@ export default function Revision({ id }) {
     setDraft(fromBody(saved.body))
     setDirty(false)
   }
+  // The last action, so an error can offer "Thử lại" for exactly that action.
+  const [last, setLast] = useState(null)
+  const again = (fn) => () => { setLast(() => fn); fn() }
   const save = () => run('Đang lưu…', async () => {
     setProblems([])
     await persist()
@@ -83,11 +88,12 @@ export default function Revision({ id }) {
     return (
       <div className="so-page">
         <h1>Soạn bản cập nhật</h1>
-        <div className="error" role="alert"><p>Không tải được bản thảo: {loadError}</p><p><button type="button" className="btn" onClick={load}>Thử lại</button> <Link className="btn" href="/so/tri-thuc">Về kho tri thức</Link></p></div>
+        <ErrorBlock message="Không tải được bản thảo này." kept="Bản thảo vẫn được lưu trên máy chủ." onRetry={load} />
+        <p><Link className="btn" href="/so/tri-thuc">Về kho tri thức</Link></p>
       </div>
     )
   }
-  if (!row || !draft) return <div className="so-page" aria-busy="true"><h1>Soạn bản cập nhật</h1><span className="skeleton" style={{ '--sk-h': '320px' }} /></div>
+  if (!row || !draft) return <div className="so-page" aria-busy="true"><h1>Soạn bản cập nhật</h1><Skeleton lines={1} height={320} /></div>
   if (row.kind !== 'tri-thuc') {
     return <div className="so-page"><h1>Soạn bản cập nhật</h1><p className="so-banner">Bản thảo này là {row.kind === 'quy-tac' ? 'bộ quy tắc' : 'thủ tục'}, soạn trong <Link href="/thiet-ke">Xưởng</Link>.</p></div>
   }
@@ -110,17 +116,16 @@ export default function Revision({ id }) {
             {STATE_NOTE[row.status] && <p className="so-banner" role="status">{STATE_NOTE[row.status]}</p>}
             <DraftFields draft={draft} onChange={(next) => { setDraft(next); setDirty(true) }} readOnly={!editable} />
             {error && (
-              <div className="error" role="alert">
-                <p>{error}</p>
+              <ErrorBlock message={error} kept="Phần bạn đang soạn vẫn còn trên màn hình." onRetry={() => last?.()}>
                 {problems.length > 0 && <ul>{problems.map((p, i) => <li key={i}>{p}</li>)}</ul>}
-              </div>
+              </ErrorBlock>
             )}
             <div role="status" className="so-note">{busy}</div>
             {editable && (
               <ActionBar always>
                 <div className="so-actions-row">
-                  <button type="button" className="btn" disabled={Boolean(busy) || !dirty || !complete} onClick={save}><FloppyDisk aria-hidden="true" />Lưu nháp</button>
-                  <button type="button" className="btn btn-primary so-push" disabled={Boolean(busy) || !complete} onClick={submit}><PaperPlaneTilt aria-hidden="true" />Trình Lãnh đạo Sở</button>
+                  <button type="button" className="btn" disabled={Boolean(busy) || !dirty || !complete} onClick={again(save)}><FloppyDisk aria-hidden="true" />Lưu nháp</button>
+                  <button type="button" className="btn btn-primary so-push" disabled={Boolean(busy) || !complete} onClick={again(submit)}><PaperPlaneTilt aria-hidden="true" />Trình Lãnh đạo Sở</button>
                 </div>
               </ActionBar>
             )}

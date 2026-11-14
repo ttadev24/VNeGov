@@ -19,7 +19,6 @@
 // ============================================================================
 'use client'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
 import { ArrowUUpLeft, Info, SealCheck } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
 import { approvalItems, canApprove, GROUPS, KIND_LABEL, ruleRows } from '../../../../lib/approvals.js'
@@ -35,6 +34,7 @@ import DueChip from '../../../../components/so/DueChip.js'
 import ReturnDialog from '../../../../components/so/ReturnDialog.js'
 import Skeleton from '../../../../components/ui/Skeleton.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
+import EmptyBlock from '../../../../components/ui/EmptyBlock.js'
 
 const draftOf = (item) => (item.kind === 'answer' ? item.draft : item.body)
 
@@ -99,16 +99,15 @@ function Detail({ item, me, onChanged }) {
 
   return (
     <section className="card so-pane so-detail" aria-labelledby="h-detail" aria-busy={Boolean(busy)}>
-      <p><span className="chip" data-tone={item.kind === 'answer' ? 'late' : 'info'}>{KIND_LABEL[item.kind]}</span> <span className="chip">Soạn bởi {item.draftedBy ?? 'chưa rõ'}</span></p>
+      <ul className="chips"><li className="chip">{KIND_LABEL[item.kind]}</li><li className="chip">Soạn bởi {item.draftedBy ?? 'chưa rõ'}</li></ul>
       <h2 id="h-detail" className="so-question">{item.title}</h2>
       {item.question && item.question !== item.title && <p className="so-note">Câu hỏi: {item.question}</p>}
       <Body item={item} />
       <ApproveEffects item={item} today={todayVN()} />
       {error && (
-        <div className="error" role="alert">
-          <p>Chưa duyệt được: {error}</p>
+        <ErrorBlock message={`Chưa duyệt được: ${error}`} kept="Bản trình vẫn chờ duyệt, chưa có gì được phát hành." onRetry={approve}>
           {problems.length > 0 && <ul>{problems.map((p, i) => <li key={i}>{p}</li>)}</ul>}
-        </div>
+        </ErrorBlock>
       )}
       <div role="status" className="so-note">{busy}</div>
       <div className="so-actions-row">
@@ -164,10 +163,7 @@ export default function DuyetPage() {
       )}
       {!data && !error && <div aria-busy="true" aria-label="Đang tải danh sách chờ duyệt"><Skeleton lines={3} height={80} /></div>}
       {data && items.length === 0 && (
-        <div className="card so-blank">
-          <p>Không có gì chờ duyệt. Khi chuyên viên trình, mục đó hiện ở đây.</p>
-          <Link className="btn" href="/so/hang-viec">Mở hàng việc</Link>
-        </div>
+        <EmptyBlock text="Không có gì chờ duyệt. Khi chuyên viên trình, mục đó hiện ở đây." action={{ href: '/so/hang-viec', label: 'Mở hàng việc' }} />
       )}
       {data && items.length > 0 && (
         <div className="so-cq">
@@ -184,7 +180,7 @@ export default function DuyetPage() {
                 <button key={item.key} type="button" className="queue-card" aria-current={item.key === selected?.key ? 'true' : undefined} onClick={() => setSelectedKey(item.key)}>
                   <span className="queue-card-title">{item.title}</span>
                   <span className="queue-card-meta">
-                    <span className="chip" data-tone={item.kind === 'answer' ? 'late' : 'info'}>{KIND_LABEL[item.kind]}</span>
+                    <span className="chip">{KIND_LABEL[item.kind]}</span>
                     <span className="chip">{item.draftedBy ?? 'chưa rõ người soạn'}</span>
                     {item.dueAt && <DueChip dueAt={item.dueAt} now={now} />}
                   </span>

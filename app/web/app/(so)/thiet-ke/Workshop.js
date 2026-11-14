@@ -18,6 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
+import { Warning, X } from '@phosphor-icons/react'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { shownTab, tabAfter } from '../../../lib/workshop.js'
 
@@ -87,7 +88,7 @@ export function Workshop({ isNew, reading, reader, reveal, marked, ingredients, 
               tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>
               {label}
               {/* A tab whose content holds an error the person did not see: the mark stays until the error goes. */}
-              {marked === id && <span className="tab-mark"><span aria-hidden="true"> ✕</span><span className="sr-only"> có lỗi</span></span>}
+              {marked === id && <span className="tab-mark"> <X aria-hidden="true" /><span className="sr-only"> có lỗi</span></span>}
             </button>
           ))}
         </div>
@@ -136,5 +137,5 @@ export function BuildColumn({ warning, general, place, form, steps, legislation 
 /** The sentences of citationWarnings as a list: "!" and words in the warning colour, so the colour is not the only signal. */
 export function CitationWarnings({ lines }) {
   if (lines.length === 0) return null
-  return <ul className="citation-warning">{lines.map((text) => <li key={text}><span aria-hidden="true">! </span>{text}</li>)}</ul>
+  return <ul className="citation-warning">{lines.map((text) => <li key={text}><Warning aria-hidden="true" /> {text}</li>)}</ul>
 }

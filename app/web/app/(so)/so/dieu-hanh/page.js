@@ -83,7 +83,7 @@ export default function DieuHanhPage() {
           <p className="doc-meta">Số lượt dùng không chứa nội dung câu hỏi hay giấy tờ. Bấm một con số để mở danh sách nguồn.</p>
         </div>
         <div role="group" aria-label="Khoảng thời gian" className="so-window">
-          {WINDOWS.map((w) => <button key={w} type="button" aria-pressed={days === w} onClick={() => setDays(w)}>{w} ngày</button>)}
+          {WINDOWS.map((w) => <button key={w} type="button" aria-pressed={days === w} onClick={() => setDays(w)}>{days === w && <Check aria-hidden="true" />}{w} ngày</button>)}
         </div>
       </header>
 

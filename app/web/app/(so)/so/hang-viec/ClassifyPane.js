@@ -23,7 +23,9 @@ import { Link as LinkIcon, ArrowsMerge, Sparkle } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
 import { useBusy } from '../../../../lib/useBusy.js'
 import { refreshSoCounts } from '../../../../lib/soCounts.js'
-import { SOURCE_LABEL } from '../../../../lib/queue.js'
+import { SOURCE_LABEL, reasonText } from '../../../../lib/queue.js'
+import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
+import Skeleton from '../../../../components/ui/Skeleton.js'
 
 /**
  * The right pane of a new question (screen 8): why it came, the nearest approved answers and similar open questions, and the three
@@ -45,22 +47,26 @@ export default function ClassifyPane({ row, canAct, onDone }) {
   }, [row.id])
   useEffect(() => { load() }, [load])
 
-  const act = (label, body) => run(label, async () => {
-    await api(`/questions/${row.id}/classify`, { method: 'POST', body })
-    refreshSoCounts()
-    onDone(body.action)
-  })
+  const [last, setLast] = useState(null)
+  const act = (label, body) => {
+    setLast({ label, body })
+    return run(label, async () => {
+      await api(`/questions/${row.id}/classify`, { method: 'POST', body })
+      refreshSoCounts()
+      onDone(body.action)
+    })
+  }
 
   return (
     <section className="card so-pane" aria-labelledby="h-pane" aria-busy={!detail && !loadError}>
       <p className="so-code">{row.code}</p>
       <h2 id="h-pane" className="so-question">{row.question}</h2>
       <p className="so-note">{SOURCE_LABEL[row.source]}.</p>
-      {loadError && <p className="error" role="alert">Không tải được chi tiết: {loadError} <button type="button" className="btn btn-sm" onClick={load}>Thử lại</button></p>}
-      {!detail && !loadError && <span className="skeleton" style={{ '--sk-h': '96px' }} />}
+      {loadError && <ErrorBlock message="Không tải được gợi ý cho câu hỏi này." kept="Câu hỏi vẫn ở hàng việc." onRetry={load} />}
+      {!detail && !loadError && <Skeleton lines={1} height={96} />}
       {detail && (
         <>
-          {detail.context.reason && <p className="so-note">Trợ lý chuyển lên vì: {detail.context.reason}</p>}
+          {reasonText(detail.context.reason) && row.source !== 'tro-ly' && <p className="so-note">Lý do chuyển lên: {reasonText(detail.context.reason)}</p>}
           {detail.context.wardCode && <p className="so-note">Phường, xã mã {detail.context.wardCode}</p>}
           <h3>Mục tri thức gần nhất</h3>
           {detail.suggestions.knowledge.length === 0
@@ -90,7 +96,7 @@ export default function ClassifyPane({ row, canAct, onDone }) {
           )}
         </>
       )}
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && <ErrorBlock message={error} kept="Câu hỏi chưa đổi gì." onRetry={() => last && act(last.label, last.body)} />}
       <div role="status" className="so-note">{busy}</div>
       {canAct
         ? <button type="button" className="btn btn-primary" disabled={Boolean(busy)} onClick={() => act('Đang mở bản soạn…', { action: 'draft' })}><Sparkle aria-hidden="true" />Soạn trả lời mới</button>

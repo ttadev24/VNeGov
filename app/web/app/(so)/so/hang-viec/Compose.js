@@ -34,6 +34,9 @@ import DueChip from '../../../../components/so/DueChip.js'
 import SourcePanel from '../../../../components/so/SourcePanel.js'
 import ClassifyPane from './ClassifyPane.js'
 import ActionBar from '../../../../components/ui/ActionBar.js'
+import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
+import Skeleton from '../../../../components/ui/Skeleton.js'
+import { reasonText } from '../../../../lib/queue.js'
 
 const MAX_TITLE = 200
 const MAX_ASK = 1000
@@ -127,6 +130,9 @@ export default function Compose({ id }) {
     setFromAi(false)
   }
 
+  // The last action, so an error can offer "Thử lại" for exactly that action.
+  const [last, setLast] = useState(null)
+  const again = (fn) => () => { setLast(() => fn); fn() }
   const save = () => run('Đang lưu và kiểm…', persist)
   const submit = () => run('Đang trình Lãnh đạo Sở…', async () => {
     await api(`/questions/${id}/submit`, { method: 'POST' })
@@ -151,14 +157,12 @@ export default function Compose({ id }) {
     return (
       <div className="so-page">
         <h1>Soạn trả lời</h1>
-        <div className="error" role="alert">
-          <p>Không tải được câu hỏi: {loadError}</p>
-          <p><button type="button" className="btn" onClick={load}>Thử lại</button> <Link className="btn" href="/so/hang-viec">Về hàng việc</Link></p>
-        </div>
+        <ErrorBlock message="Không tải được câu hỏi này." kept="Câu hỏi và bản nháp vẫn được lưu trên máy chủ." onRetry={load} />
+        <p><Link className="btn" href="/so/hang-viec">Về hàng việc</Link></p>
       </div>
     )
   }
-  if (!row || !draft) return <div className="so-page" aria-busy="true"><h1>Soạn trả lời</h1><span className="skeleton" style={{ '--sk-h': '320px' }} /></div>
+  if (!row || !draft) return <div className="so-page" aria-busy="true"><h1>Soạn trả lời</h1><Skeleton lines={1} height={320} /></div>
 
   const canSubmit = editable && saved && !dirty && checksPassed(checks)
   return (
@@ -179,7 +183,7 @@ export default function Compose({ id }) {
             <section className="card so-main" aria-labelledby="h-question" aria-busy={Boolean(busy)}>
               <p className="so-label">Câu hỏi</p>
               <h2 id="h-question" className="so-question">{row.question}</h2>
-              {row.context.reason && <p className="so-note">Trợ lý chuyển lên vì: {row.context.reason}</p>}
+              {reasonText(row.context.reason) && <p className="so-note">Lý do chuyển lên: {reasonText(row.context.reason)}</p>}
               {row.returnReason && <p className="so-banner" role="status"><Warning aria-hidden="true" />Lãnh đạo Sở trả về: {row.returnReason}</p>}
               {STATE_NOTE[row.status] && <p className="so-banner" role="status">{STATE_NOTE[row.status]}</p>}
               {row.messages.length > 0 && (
@@ -194,7 +198,7 @@ export default function Compose({ id }) {
               {aiNote && <p className="so-banner" role="status"><Warning aria-hidden="true" />{aiNote}. Hãy tự soạn câu trả lời từ nguồn.</p>}
               <div role="status" className="so-note">{busy}</div>
               <DraftFields draft={draft} onChange={edit} readOnly={!editable} />
-              {error && <p className="error" role="alert">{error}</p>}
+              {error && <ErrorBlock message={error} kept="Phần bạn đang soạn vẫn còn trên màn hình." onRetry={() => last?.()} />}
               {editable && (
                 <>
                   {asking && (
@@ -202,7 +206,7 @@ export default function Compose({ id }) {
                       <label htmlFor="ask-text">Câu hỏi thêm cho người dân</label>
                       <textarea id="ask-text" rows={3} maxLength={MAX_ASK} value={askText} onChange={(e) => setAskText(e.target.value)} />
                       <div className="so-actions-row">
-                        <button type="button" className="btn" disabled={!askText.trim() || Boolean(busy)} onClick={ask}>Gửi cho người dân</button>
+                        <button type="button" className="btn" disabled={!askText.trim() || Boolean(busy)} onClick={again(ask)}>Gửi cho người dân</button>
                         <button type="button" className="btn btn-ghost" onClick={() => setAsking(false)}>Hủy</button>
                       </div>
                     </div>
@@ -218,8 +222,8 @@ export default function Compose({ id }) {
                     <div className="so-actions-row">
                       <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => setAsking(true)}><ChatCircleText aria-hidden="true" />Hỏi thêm người dân</button>
                       <button type="button" className="btn btn-ghost" disabled={Boolean(busy)} onClick={() => (dirty && draft.text.trim() ? setConfirmRedo(true) : draftWithAi(draft))}><ArrowCounterClockwise aria-hidden="true" />Soạn lại</button>
-                      <button type="button" className="btn" disabled={Boolean(busy) || !dirty || !draft.title.trim() || !draft.text.trim()} onClick={save}><FloppyDisk aria-hidden="true" />Lưu và kiểm</button>
-                      <button type="button" className="btn btn-primary so-push" disabled={Boolean(busy) || !canSubmit} onClick={submit}><PaperPlaneTilt aria-hidden="true" />Trình Lãnh đạo Sở</button>
+                      <button type="button" className="btn" disabled={Boolean(busy) || !dirty || !draft.title.trim() || !draft.text.trim()} onClick={again(save)}><FloppyDisk aria-hidden="true" />Lưu và kiểm</button>
+                      <button type="button" className="btn btn-primary so-push" disabled={Boolean(busy) || !canSubmit} onClick={again(submit)}><PaperPlaneTilt aria-hidden="true" />Trình Lãnh đạo Sở</button>
                     </div>
                   </ActionBar>
                   {!canSubmit && <p className="so-note">Chỉ trình được khi nháp đã lưu và qua đủ ba phép kiểm.</p>}

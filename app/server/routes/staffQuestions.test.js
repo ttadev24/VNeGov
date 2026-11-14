@@ -364,6 +364,15 @@ test('the queue lists open questions with source and overdue flag, for both staf
   assert.equal((await call('GET', '/api/questions?status=bad')).statusCode, 400)
 })
 
+test('the queue names the drafter and when the question came, so a card can show them', async (t) => {
+  const rows = [row({ status: 'dang-soan', drafted_by: 'chuyenvien.an' }), row({ id: OTHER, code: 'HD-AAAA-BBBB' })]
+  const { call } = await start(t, { rows })
+  const list = (await call('GET', '/api/questions')).json()
+  assert.equal(list[0].draftedBy, 'chuyenvien.an')
+  assert.equal(list[0].createdAt, '2026-11-13T02:00:00.000Z')
+  assert.equal(list[1].draftedBy, null)
+})
+
 test('the detail holds messages and suggestions', async (t) => {
   const { call } = await start(t, { rows: [row(), row({ id: OTHER, code: 'HD-AAAA-BBBB' })] })
   const res = await call('GET', `/api/questions/${ID}`)

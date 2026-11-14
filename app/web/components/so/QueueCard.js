@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { Check, ChatCircleText, Sparkle, User, UsersThree } from '@phosphor-icons/react'
-import { SOURCE_LABEL } from '../../lib/queue.js'
+import { SOURCE_LABEL, waitLabel } from '../../lib/queue.js'
 import DueChip from './DueChip.js'
 
 // The chip that says where the question stands, beyond the lane it sits in.
@@ -28,18 +28,27 @@ function StateChip({ status }) {
   return null
 }
 
-/** One item of the queue (DESIGN.md section 5). `onOpen` runs on click; `selected` marks the card whose pane is open. */
-export default function QueueCard({ row, now, selected, onOpen }) {
+/**
+ * One item of the queue (DESIGN.md section 5, Queue card): the title, who drafts it and how long it has waited, then its chips on
+ * one row. `mine` (the signed-in officer drafts it) draws the 3px bar; `selected` marks the card whose pane is open.
+ */
+export default function QueueCard({ row, now, me, selected, onOpen }) {
+  const mine = Boolean(me && row.draftedBy && row.draftedBy === me)
+  const drafter = row.draftedBy ? (mine ? 'Bạn soạn' : `Người soạn: ${row.draftedBy}`) : 'Chưa có người soạn'
   return (
-    <button type="button" className="queue-card" aria-current={selected ? 'true' : undefined} onClick={() => onOpen(row)}>
+    <button type="button" className="queue-card" data-mine={mine ? '' : undefined} aria-current={selected ? 'true' : undefined} onClick={() => onOpen(row)}>
       <span className="queue-card-title">{row.question}</span>
+      <span className="queue-card-line">
+        <span className="queue-card-code">{row.code}</span>
+        <span>{drafter}</span>
+        {waitLabel(row.createdAt, now) && <span>{waitLabel(row.createdAt, now)}</span>}
+        <span className="queue-card-source">{row.source === 'tro-ly' ? <Sparkle aria-hidden="true" /> : <User aria-hidden="true" />}{SOURCE_LABEL[row.source]}</span>
+      </span>
       <span className="queue-card-meta">
         {row.status !== 'cho-dan' && <DueChip dueAt={row.dueAt} now={now} />}
         <StateChip status={row.status} />
-        <span className="chip">{row.source === 'tro-ly' ? <Sparkle aria-hidden="true" /> : <User aria-hidden="true" />}{SOURCE_LABEL[row.source]}</span>
         {row.similarCount > 0 && <span className="chip" data-tone="info"><UsersThree aria-hidden="true" />{row.similarCount} câu giống</span>}
       </span>
-      <span className="queue-card-code">{row.code}</span>
     </button>
   )
 }

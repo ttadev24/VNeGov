@@ -113,6 +113,7 @@ test('MCP plug-in: grant, plug in, revoke, re-grant, roles, unplug', async ({ br
     const page = so.page
     await expect(page.getByRole('heading', { name: 'Truy cập AI', level: 1 })).toBeVisible()
     await expect(page.getByText('MCP đang chạy')).toBeVisible()
+    await page.getByText('Cách kết nối cho đơn vị').click() // the operator's setup is folded under the tables
     await expect(page.getByText(`Địa chỉ máy chủ MCP: ${MCP}`)).toBeVisible()
     await page.getByLabel('Họ tên').fill(grantee.name)
     await page.getByLabel('Email').fill(grantee.email)

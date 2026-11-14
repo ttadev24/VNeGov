@@ -35,12 +35,13 @@ export default function LineChart({ title, days, series }) {
   const first = series[0]
   return (
     <figure className="so-chart">
+      {/* The labels are HTML, not SVG text: the SVG scales with the card, and a label inside it shrank below 12px and was clipped. */}
+      <div className="so-ticks" aria-hidden="true"><span>{max.toLocaleString('vi-VN')}</span></div>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby="so-chart-t so-chart-d">
         <title id="so-chart-t">{title}</title>
         <desc id="so-chart-d">{`${days.length} ngày từ ${label(days[0])} đến ${label(days.at(-1))}, giá trị cao nhất ${max}. ${series.map((s) => s.name).join(', ')}.`}</desc>
         <line x1="0" y1={H - PAD} x2={W} y2={H - PAD} className="so-axis" />
         <line x1="0" y1={y(max)} x2={W} y2={y(max)} className="so-gridline" />
-        <text x="0" y={y(max) - 3} className="so-tick">{max.toLocaleString('vi-VN')}</text>
         {first && <polygon points={`${x(0)},${H - PAD} ${points(first.values)} ${x(days.length - 1)},${H - PAD}`} className="so-area" />}
         {series.map((s, k) => (
           <polyline key={s.name} points={points(s.values)} fill="none" className={`so-line so-line-${k}`} strokeDasharray={s.dashed ? '5 5' : undefined} />
@@ -48,9 +49,8 @@ export default function LineChart({ title, days, series }) {
         {series.map((s, k) => s.values.map((v, i) => (
           <circle key={`${s.name}-${i}`} cx={x(i)} cy={y(v)} r="4" className={`so-dot so-dot-${k}`}><title>{`${s.name}, ${label(days[i])}: ${v.toLocaleString('vi-VN')}`}</title></circle>
         )))}
-        <text x={x(0)} y={H} className="so-tick" textAnchor="start">{label(days[0])}</text>
-        <text x={x(days.length - 1)} y={H} className="so-tick" textAnchor="end">{label(days.at(-1))}</text>
       </svg>
+      <div className="so-ticks" aria-hidden="true"><span>{label(days[0])}</span><span>{label(days.at(-1))}</span></div>
       <figcaption className="so-legend">
         {series.map((s, k) => (
           <span key={s.name}><svg width="22" height="8" aria-hidden="true"><line x1="0" y1="4" x2="22" y2="4" className={`so-line so-line-${k}`} strokeDasharray={s.dashed ? '5 5' : undefined} /></svg>{s.name}</span>
