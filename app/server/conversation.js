@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 
-import { normalise } from './areas.js'
+import { bareDistrict, normalise } from './areas.js'
 
 // Each list is normalised (no diacritics); a phrase in `core` must be there, the `filler` words may stand around it.
 const GREETING = {
@@ -68,8 +68,8 @@ export const isThanks = (text) => isGreeting(text) && THANKS.test(normalise(text
 export const isDontKnow = (text) => onlyOf(text, DONT_KNOW)
 
 const KIND = '(?:phuong|xa|thi tran)'
-// The person's own or former ward ("phường cũ", "xã mình").
-const OWN_WARD = new RegExp(`(^| )${KIND} (cu|cua toi|cua minh|cua em|toi|minh|em|nha toi)( |$)`)
+// The person's own or former ward ("phường cũ", "phường trước đây", "xã mình").
+const OWN_WARD = new RegExp(`(^| )${KIND} (cu|truoc day|truoc kia|cua toi|cua minh|cua em|toi|minh|em|nha toi)( |$)`)
 // "Nhà tôi" is about one's own ward only when the change is asked about too: "Nhà tôi làm khai sinh ở phường nào?" is not.
 const HOME = /(^| )nha (toi|minh)( |$)/
 const CHANGE = /(^| )(sap nhap|sap xep|truoc day|truoc kia|nay la|nay thuoc|bay gio|hien nay)( |$)/
@@ -77,19 +77,24 @@ const CHANGE = /(^| )(sap nhap|sap xep|truoc day|truoc kia|nay la|nay thuoc|bay 
 const WHICH = new RegExp(`(^| )${KIND}( (moi|cu))? nao( |$)|(^| )(nay|bay gio|hien nay|hien tai|gio) (thuoc|la|o) (dau|gi)( |$)`)
 
 // The ward names of the instance of two words or more, without the kind word. One word ("Thạnh") or a number is also an
-// ordinary word once diacritics go, so it never counts as a name written without its kind word.
+// ordinary word once diacritics go, so it never counts as a name written without its kind word. Neither does the bare name
+// of an old district ("Gò Vấp" for Quận Gò Vấp), even when a new ward has the same name: it says where the old ward was.
 const nameKeys = new WeakMap()
 function namesOf(index) {
   if (!nameKeys.has(index)) {
-    const keys = [...index.byKind.values()].flatMap((k) => k.keys).filter((k) => k.includes(' '))
+    const districts = new Set(index.districts.map(bareDistrict).filter(Boolean))
+    const keys = [...index.byKind.values()].flatMap((k) => k.keys).filter((k) => k.includes(' ') && !districts.has(k))
     nameKeys.set(index, { keys: new Set(keys), longest: Math.max(0, ...keys.map((k) => k.split(' ').length)) })
   }
   return nameKeys.get(index)
 }
+// A name right after "quận", "huyện", "thành phố" or "thị xã" is a district's.
+const DISTRICT_BEFORE = / (quan|huyen|thanh pho|thi xa)$/
 function namesAWard(norm, index) {
   const { keys, longest } = namesOf(index)
   const words = norm.split(' ')
   for (let i = 0; i < words.length; i++) {
+    if (DISTRICT_BEFORE.test(` ${words.slice(Math.max(0, i - 2), i).join(' ')}`)) continue
     for (let n = 2; n <= longest && i + n <= words.length; n++) if (keys.has(words.slice(i, i + n).join(' '))) return true
   }
   return false

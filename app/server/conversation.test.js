@@ -19,9 +19,11 @@
 // ============================================================================
 
 import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { asksWardChange, isDontKnow, isGreeting, isThanks } from './conversation.js'
 import { buildAreaIndex, findAreas } from './areas.js'
+import { outsideRows } from './routes/public.js'
 
 const index = buildAreaIndex([
   { code: '26734', name: 'Phường Bến Nghé', district: 'Quận 1', province: 'Thành phố Hồ Chí Minh', new_code: '26740', is_default: true },
@@ -95,5 +97,35 @@ test('a one-word or numbered name is not taken as named, since it is also an ord
 test('the merger alone, without one\'s own or old ward, is a general question', () => {
   for (const t of ['Sau sáp nhập, khai sinh nộp ở phường nào?', 'Sau sắp xếp thì đăng ký kết hôn ở phường nào?']) {
     assert.equal(asks(t), false, t)
+  }
+})
+
+test('a name written right after quận, huyện, thành phố or thị xã is a district, not the ward', () => {
+  for (const t of ['Phường cũ của tôi ở quận Sài Gòn nay là phường nào?', 'Phường cũ của tôi ở thành phố Vườn Lài nay là phường nào?']) {
+    assert.equal(asks(t), true, t)
+  }
+  assert.equal(asks('Phường cũ của tôi ở Sài Gòn nay là phường nào?'), false, 'without a district word it names the ward')
+})
+
+// The real area data: 27 old districts have a bare name that is also a new ward ("Quận Gò Vấp" and "Phường Gò Vấp").
+const csv = readFileSync(new URL('../data/areas-hcm.csv', import.meta.url), 'utf8').trim().split('\n').slice(1).map((l) => l.split(','))
+const realIndex = buildAreaIndex(
+  csv.map((r) => ({ code: r[0], name: r[1], district: r[2], province: r[3], new_code: r[4], is_default: r[7] === 'true' })),
+  [...new Map(csv.map((r) => [r[4], { code: r[4], name: r[5] }])).values()], outsideRows())
+const asksReal = (t) => asksWardChange(t, findAreas(t, realIndex), realIndex)
+
+test('an old district named with the question is where the ward was, not the ward, so the ward is still asked for', () => {
+  for (const t of ['Phường cũ của tôi ở Gò Vấp nay là phường nào?', 'Phường cũ của tôi ở quận Bình Thạnh nay là phường nào?',
+    'Phường cũ của tôi thuộc Tân Bình, nay là phường nào?', 'Xã cũ của tôi ở huyện Củ Chi nay là xã nào?',
+    'Phường cũ của tôi nay là phường nào? Quận Gò Vấp', 'Phường cũ của tôi nay là phường nào? Bình Thạnh',
+    'Phường cũ của tôi nay là phường nào?', 'Phường trước đây của tôi nay là phường nào?']) {
+    assert.equal(asksReal(t), true, t)
+  }
+})
+
+test('with the real data, a ward named with or without its kind word is not asked for', () => {
+  for (const t of ['Phường cũ của tôi là Bến Nghé, nay là phường nào?', 'Phường cũ của tôi nay là phường nào? Bến Nghé',
+    'Phường cũ của tôi nay là phường nào? Phường Gò Vấp']) {
+    assert.equal(asksReal(t), false, t)
   }
 })

@@ -302,10 +302,11 @@ const WARD_HELP = 'Không sao. Bạn có thể xem bản đồ phường mới �
 // Every sentence stands on its own, so the text reads well aloud and with or without the samples under it.
 async function greeting(question, catalog) {
   const suggestions = sampleQuestions(await catalog())
-  const opening = isThanks(question)
+  const thanks = isThanks(question)
+  const opening = thanks
     ? 'Không có gì ạ! Bạn cần hỏi thêm thủ tục nào thì cứ hỏi tôi.'
     : `Xin chào! Tôi là trợ lý thủ tục hành chính cấp phường/xã của ${instance().name}. Tôi trả lời giấy tờ cần mang, lệ phí, thời hạn và nơi nộp, kèm căn cứ pháp lý, và tra phường/xã mới sau sắp xếp.`
-  const next = suggestions.length ? ' Bạn có thể chọn một câu hỏi bên dưới.' : isThanks(question) ? '' : ' Bạn cứ gõ câu hỏi của mình.'
+  const next = suggestions.length ? ' Bạn có thể chọn một câu hỏi bên dưới.' : thanks ? '' : ' Bạn cứ gõ câu hỏi của mình.'
   return { kind: 'greeting', text: `${opening}${next}`, suggestions }
 }
 
