@@ -206,7 +206,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* Reading aloud: controls under an answer, the lit sentence, the setting next to the question box. */
   .contents { display: contents; }
   mark.reading { background: var(--info-50); color: inherit; border-bottom: 2px solid var(--info-700); border-radius: var(--r-sm); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
-  .read-mode { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; font-size: 0.9rem; color: var(--ink-3); font-weight: 600; }
+  .read-mode { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; color: var(--ink-3); font-weight: 600; }
   .read-mode select { width: auto; min-width: 12rem; }
   /* Long file names, codes and words from a document break rather than push the screen sideways at 390px. */
   .reader { margin: 0.5rem 0 1.5rem; color: var(--ink-800); overflow-wrap: anywhere; }
@@ -245,7 +245,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .step h1 { margin: 0 0 1rem; font-size: 34px; line-height: 1.2; font-weight: 700; outline: none; }
   .step-position { margin: 0 0 0.35rem; color: var(--ink-3); font-weight: 600; }
   .step-body { display: grid; gap: 1.25rem; }
-  .step-actions { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1.75rem; }
+  .step-actions { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 24px; }
   .step-actions .btn-primary { margin-left: auto; }
   .mic-wrap { display: inline-grid; justify-items: center; gap: 0.5rem; }
   .mic-large { width: 132px; height: 132px; }
@@ -254,7 +254,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @media (prefers-reduced-motion: no-preference) { .step { animation: rise 120ms var(--ease) backwards; } }
   .step-mic { display: grid; justify-items: center; padding: 0.5rem 0; }
   .basis summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
-  .step-input { width: 100%; min-height: 64px; padding: 0.6rem 1rem; font-size: 1.25rem; border: 2px solid var(--ink-200); border-radius: var(--r); background: var(--surface); }
+  .step-input { width: 100%; min-height: 64px; padding: 0.6rem 1rem; font-size: 1.25rem; border: 2px solid var(--line-2); border-radius: var(--r); background: var(--surface); }
   .step-input:focus { border-color: var(--accent); outline: 3px solid var(--accent); outline-offset: 2px; }
   .large-text .field label { font-size: 1.25rem; }
   .large-text .note, .large-text .mic-note, .large-text .hint, .large-text .doc-meta, .large-text .read-note { font-size: 17px; }

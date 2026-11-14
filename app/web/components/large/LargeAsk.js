@@ -29,6 +29,7 @@ import MicButton from '../MicButton.js'
 import ChoiceBlock from '../answer/blocks/ChoiceBlock.js'
 import NoBasisCard from '../answer/NoBasisCard.js'
 import OfficerAsk from '../answer/OfficerAsk.js'
+import Skeleton from '../ui/Skeleton.js'
 import Step from './Step.js'
 
 const CALL_REASON = 'Người dân gọi cán bộ hỗ trợ ở chế độ chữ lớn'
@@ -80,9 +81,15 @@ export default function LargeAsk({ a }) {
   if (screen === 'ask') {
     const hasReply = a.messages.some((x) => x.role === 'bot')
     const code = a.serviceCode
+    const links = (
+      <div className="step-links step-after">
+        <Link className="btn" href={code ? `/doc-giay?thu-tuc=${encodeURIComponent(code)}&chup=1` : '/doc-giay?chup=1'}><Camera aria-hidden="true" />Chụp giấy tờ</Link>
+        <Link className="btn" href={code ? `/phieu?thu-tuc=${encodeURIComponent(code)}` : '/thu-tuc'}><ListChecks aria-hidden="true" />Lập phiếu chuẩn bị</Link>
+        <button type="button" className="btn" onClick={() => setCalling(true)}><PhoneCall aria-hidden="true" />Gọi cán bộ hỗ trợ</button>
+      </div>
+    )
     return (
-      <Step title="Bác cần làm giấy tờ gì?" onBack={a.input ? () => a.setInput('') : hasReply ? () => setComposing(false) : undefined} onNext={submit} nextLabel="Hỏi" nextDisabled={a.busy || !a.input.trim()}>
-        <p className="step-lead">Bấm nút micro và nói, hoặc chọn bên dưới.</p>
+      <Step title="Bác cần làm giấy tờ gì?" onBack={a.input ? () => a.setInput('') : hasReply ? () => setComposing(false) : undefined} onNext={submit} nextLabel="Hỏi" nextDisabled={a.busy || !a.input.trim()} after={links}>
         <div className="step-mic">
           <span className="contents" onClickCapture={a.onMicTap}>
             <MicButton large disabled={a.busy} onStatus={a.setMicNote} onText={a.onMicText} />
@@ -94,17 +101,17 @@ export default function LargeAsk({ a }) {
           <p id="ask-input-help" className="help-line">{NO_ID_NUMBERS}</p>
         </div>
         {a.micNote && <p className="mic-note" role="status">{a.micNote}</p>}
-        <div className="step-links">
-          <Link className="btn" href={code ? `/doc-giay?thu-tuc=${encodeURIComponent(code)}&chup=1` : '/doc-giay?chup=1'}><Camera aria-hidden="true" />Chụp giấy tờ</Link>
-          <Link className="btn" href={code ? `/phieu?thu-tuc=${encodeURIComponent(code)}` : '/thu-tuc'}><ListChecks aria-hidden="true" />Lập phiếu chuẩn bị</Link>
-          <button type="button" className="btn" onClick={() => setCalling(true)}><PhoneCall aria-hidden="true" />Gọi cán bộ hỗ trợ</button>
-        </div>
       </Step>
     )
   }
 
   if (screen === 'searching') {
-    return <Step title="Đang tìm căn cứ…"><p className="status" role="status">Xin bác chờ một chút.</p></Step>
+    return (
+      <Step title="Đang tìm căn cứ">
+        <div aria-busy="true"><Skeleton lines={4} height={24} /></div>
+        <p className="status" role="status">Xin bác chờ một chút.</p>
+      </Step>
+    )
   }
 
   if (screen === 'choice') {

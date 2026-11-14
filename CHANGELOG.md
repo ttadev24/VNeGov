@@ -61,6 +61,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Nút chính của màn dài luôn trong tầm nhìn: trên điện thoại, «Nộp trên Cổng Dịch vụ công» của Phiếu chuẩn bị (cả Chữ lớn) và «Lập phiếu chuẩn bị» của câu trả lời ở Chữ lớn nằm trên một thanh dính đáy, ngay trên thanh dưới và vùng an toàn của máy; màn soạn trả lời và màn soạn bản cập nhật tri thức của Sở giữ «Lưu», «Trình Lãnh đạo Sở» ở đáy màn ở mọi khổ. Nội dung cuối trang không bị thanh che.
 - Chuyển động nhẹ ở bốn chỗ theo `DESIGN.md`: câu trả lời mới hiện dần và nhích lên, nhóm thu gọn mở mượt, nút lún nhẹ khi bấm, khung chờ nhấp nháy chậm; chỉ đổi độ mờ và vị trí, tắt hết khi thiết bị đặt giảm chuyển động.
 - Hỏi đáp chỉ còn một nút chính trong khung chat: «Lập phiếu chuẩn bị» của câu trả lời mới nhất; câu trả lời cũ hơn giữ nút đó dạng nút phụ. Nút gửi của ô hỏi ghi «Hỏi» và là nút phụ, nút gửi của ô «Hoặc gõ câu trả lời» ghi «Gửi». Hành động lập phiếu mang một tên «Lập phiếu chuẩn bị» ở mọi nơi (trước là «Tính hồ sơ của tôi» ở trang Thủ tục, «Tính hồ sơ» ở Theo dõi câu hỏi, «Xem giấy cần mang» ở Chữ lớn).
+- Hỏi đáp: ở màn đầu trên điện thoại 360×740, nút «Hỏi» nằm trong tầm nhìn cả ở chế độ thường và Chữ lớn; ở Chữ lớn ba nút phụ («Chụp giấy tờ», «Lập phiếu chuẩn bị», «Gọi cán bộ hỗ trợ») chuyển xuống dưới nút «Hỏi», và khi đang tìm căn cứ là khung chờ thay cho dòng chữ.
 
 ### Đã bỏ
 - Xuất bản thẳng ở Xưởng: `POST /api/designer/services/:code/publish`, nút "Xuất bản", bảng kết quả xuất bản và cột xem trước khung điện thoại; thủ tục chỉ lên bản đang dùng sau khi Lãnh đạo Sở duyệt.
