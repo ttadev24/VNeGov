@@ -22,17 +22,18 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 @layer screens {
   /* Linked-data graph and entity card. */
-  .graph-scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 1.25rem; }
+  .graph-page { padding-top: 16px; }
+  .graph-download { display: inline-flex; align-items: center; min-height: 44px; }
+  .graph-scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; }
   .graph-heading { font: 600 13px var(--font-body); fill: var(--ink-3); letter-spacing: 0.04em; }
   .graph-edge { fill: none; stroke: var(--line-2); stroke-width: 1.5; }
   .graph-node rect { fill: var(--surface-2); stroke: var(--line-2); transition: stroke var(--fast); }
-  .graph-node[data-col='0'] rect { fill: var(--surface); stroke: var(--accent); stroke-dasharray: 4 3; }
-  .graph-node[data-col='1'] rect { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
-  .graph-node[data-domain] rect { fill: var(--d-bg); stroke: var(--d-accent); }
-  .graph-node text { font: 500 12px var(--font-body); fill: var(--ink); }
-  .graph-node .graph-note { font-size: 10px; fill: var(--ink-3); }
-  .graph-node:hover rect, .graph-node:focus rect { stroke: var(--accent); stroke-width: 2.5; }
-  .graph-node:focus { outline: none; }
+  /* Neutral nodes (one accent colour, DESIGN.md section 3): the old unit dashed, the new one with a darker line. */
+  .graph-node[data-col='0'] rect { fill: var(--surface); stroke-dasharray: 4 3; }
+  .graph-node[data-col='1'] rect { fill: var(--surface); stroke: var(--ink-3); stroke-width: 2; }
+  .graph-node text { font: 500 13px var(--font-body); fill: var(--ink); }
+  .graph-node .graph-note { font-size: 12px; fill: var(--ink-3); }
+  .graph-node:hover rect { stroke: var(--ink-2); stroke-width: 2; }
   .entity-page { display: grid; gap: 16px; padding-top: 16px; justify-items: start; }
   .entity-page > * { max-width: 100%; }
   .entity-page .sheet { justify-self: stretch; }

@@ -27,7 +27,8 @@ const CHECKS = {
   'chua-doi-chieu-duoc': { label: 'Chưa đối chiếu được', tone: 'muted' },
 }
 const UNCHECKED = CHECKS['chua-doi-chieu-duoc']
-const MARKS = { ok: '✓', warn: '!', muted: '–' }
+// The muted mark is a ring, not a dash: a dash in visible text reads as punctuation (DESIGN.md section 2).
+const MARKS = { ok: '✓', warn: '!', muted: '○' }
 const FIELDS = {
   name: 'Tên thủ tục', agency: 'Cơ quan thực hiện', deadline: 'Thời hạn', fee: 'Phí, lệ phí', feeExemption: 'Diện miễn phí, lệ phí',
   documents: 'Thành phần hồ sơ', legalBasis: 'Căn cứ pháp lý', jurisdiction: 'Nơi nộp hồ sơ', internalProcess: 'Quy trình nội bộ',

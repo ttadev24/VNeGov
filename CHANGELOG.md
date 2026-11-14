@@ -69,6 +69,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Trang chủ: nút chính là «Hỏi» của ô hỏi; bỏ phiếu xem trước nghiêng, chữ đỏ trong tiêu đề và thẻ thủ tục tô đỏ; phiếu xem trước là thẻ phẳng không bóng; lỗi tải danh sách thủ tục và danh sách trống dùng khối lỗi và khối trống chung.
 - Thủ tục: khối «Dữ liệu mở» và lệnh `curl` chuyển vào nhóm thu gọn ở cuối trang; các bước giải quyết là danh sách đánh số như thẻ câu trả lời; lỗi và danh sách trống dùng khối lỗi, khối trống chung.
 - Trang dữ liệu liên kết `/id/*`: có nút «Quay lại trang trước» về phiếu hoặc câu trả lời đã mở chip căn cứ; nội dung điều luật chữ thường thay cho chữ đậm; địa chỉ nguồn là liên kết mở trang mới; bỏ nhãn loại phía trên tiêu đề và gạch ngang dài trong giá trị (lệ phí, các bước, trường khai).
+- Nguồn dữ liệu và Đồ thị: bỏ nhãn chữ hoa phía trên khối, mũi tên và gạch ngang trong chữ hiển thị (chip mức đối chiếu dùng dấu vòng thay gạch ngang); tiêu đề các phần theo thứ bậc h2, h3; cỡ chữ theo thang của `DESIGN.md`; mọi liên kết nguồn cao 44px ở mọi bề rộng; nút trong đồ thị cao 44px, màu trung tính, xếp từ trên xuống thay vì căn giữa; lỗi có «Thử lại».
 
 ### Đã bỏ
 - Xuất bản thẳng ở Xưởng: `POST /api/designer/services/:code/publish`, nút "Xuất bản", bảng kết quả xuất bản và cột xem trước khung điện thoại; thủ tục chỉ lên bản đang dùng sau khi Lãnh đạo Sở duyệt.

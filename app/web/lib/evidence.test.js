@@ -58,8 +58,8 @@ test('the check chip says its level in words and tone; an unknown level is muted
 test('every tone has a glyph, so colour is never the only signal', () => {
   assert.equal(toneMark('ok'), '✓')
   assert.equal(toneMark('warn'), '!')
-  assert.equal(toneMark('muted'), '–')
-  assert.equal(toneMark('anything else'), '–')
+  assert.equal(toneMark('muted'), '○')
+  assert.equal(toneMark('anything else'), '○')
 })
 
 test('hours use the decimal comma', () => {

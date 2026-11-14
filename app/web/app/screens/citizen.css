@@ -56,7 +56,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .row > div { flex: 1; min-width: 0; }
   .row.done { background: var(--surface-2); }
   .row h3 { margin: 0.1rem 0 0.15rem; }
-  .doc-meta { margin: 0; font-size: 0.82rem; color: var(--ink-3); }
+  .doc-meta { margin: 0; font-size: 13px; color: var(--ink-3); }
   .ai, .comment { margin: 0.4rem 0 0; font-size: 0.9rem; color: var(--ink-3); }
   .comment.warn { color: var(--accent); }
   .row .btn-primary { flex-shrink: 0; }
@@ -101,7 +101,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .seal { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1rem; }
   .verify h1 { font-size: clamp(1.35rem, 1.1rem + 1.4vw, 1.75rem); }
   .verify .details { font-size: 1.05rem; grid-template-columns: 1fr; gap: 0; margin: 0 0 1.25rem; }
-  .verify .details dt { padding-top: 0.7rem; font-size: 0.82rem; }
+  .verify .details dt { padding-top: 12px; font-size: 13px; }
   .verify .details dd { padding-bottom: 0.7rem; border-bottom: 1px solid var(--line); }
   .verify .details dd:last-child { border-bottom: 0; }
   .drop { align-content: center; transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease); }
@@ -168,7 +168,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .workshop-foot .choices { flex: 1 1 100%; flex-wrap: wrap; margin-left: 0; }
     .workshop-foot .choices > button { flex: 1 1 auto; white-space: nowrap; padding-inline: 0.8rem; font-size: 0.9375rem; }
   }
-  .graph { display: block; width: 100%; min-width: 760px; height: auto; }
+  .graph { display: block; width: 100%; height: auto; }
   .values { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
   @media (max-width: 640px) {
     .who { justify-content: start; text-align: left; font-size: 0.85rem; }
@@ -297,14 +297,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .track-thread li { display: grid; gap: 2px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
   .track-thread b { font-size: 13px; color: var(--ink-3); }
   @media (min-width: 1024px) { .track-page { padding-top: 24px; } }
-  .nguon-quote { margin: 0.35rem 0 0; padding: 0.6rem 0.9rem; border-left: 3px solid var(--ink-300); border-radius: var(--r-sm); background: var(--ink-50); color: var(--ink-800); white-space: pre-line; overflow-wrap: anywhere; }
+  .nguon-quote { margin: 4px 0 0; padding: 8px 12px; border-left: 3px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink); white-space: pre-line; overflow-wrap: anywhere; }
   .nguon-table .chips { margin: 0; }
   .nguon-search .doc-meta { margin: 0; }
-  @media (max-width: 1023px) {
-    .nguon-nav a { min-height: 44px; }
-    .nguon-sources a, .nguon-table td a, .nguon-side-title a, .nguon-section .doc-meta > a { display: inline-flex; align-items: center; min-height: 44px; }
-    .nguon-clip summary { display: flex; align-items: center; min-height: 44px; }
-  }
   /* `anywhere` above lets a column shrink to one letter, which broke chips and buttons in two; they keep one line. */
   .lu-impact :is(.chip, button) { white-space: nowrap; overflow-wrap: normal; }
 }

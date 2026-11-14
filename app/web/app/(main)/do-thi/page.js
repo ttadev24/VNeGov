@@ -20,16 +20,18 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
 import { linkedGraph } from '../../../lib/api.js'
-import { citationHref, wardChain, domainOf } from '../../../lib/helpers.js'
+import { citationHref, wardChain } from '../../../lib/helpers.js'
 import Skeleton from '../../../components/ui/Skeleton.js'
+import ErrorBlock from '../../../components/ui/ErrorBlock.js'
 
 const HEADINGS = ['Phường/xã cũ', 'Phường/xã mới', 'Thủ tục', 'Điều luật']
 const COL_W = 210
 const GAP = 60
-const ROW_H = 46
-const NODE_H = 36
+// A node is a 44px target (DESIGN.md section 7): the drawing is never shrunk below its own width, it scrolls sideways instead.
+const ROW_H = 56
+const NODE_H = 44
 const TOP = 30
-const MAX_CHARS = 30
+const MAX_CHARS = 26
 const short = (s) => (s.length > MAX_CHARS ? `${s.slice(0, MAX_CHARS - 1)}…` : s)
 
 function layoutOf(chain) {
@@ -38,9 +40,8 @@ function layoutOf(chain) {
   const height = TOP + rows * ROW_H
   const at = new Map()
   const columns = chain.columns.map((col, c) => {
-    const top = TOP + ((rows - col.length) * ROW_H) / 2
     return col.map((n, r) => {
-      const node = { ...n, x: c * (COL_W + GAP), y: top + r * ROW_H, href: citationHref(n.id) }
+      const node = { ...n, x: c * (COL_W + GAP), y: TOP + r * ROW_H, href: citationHref(n.id) }
       at.set(n.id, node)
       return node
     })
@@ -79,7 +80,7 @@ export default function GraphPage() {
   const empty = chain && !chain.columns[1].length
 
   return (
-    <section aria-labelledby="h-graph">
+    <section className="graph-page" aria-labelledby="h-graph">
       <h1 id="h-graph">Đồ thị: từ phường cũ đến căn cứ pháp lý</h1>
       <p className="lead">Nhập tên phường/xã cũ hoặc mới. Sơ đồ đi từ đơn vị cũ, qua phường/xã mới, đến các thủ tục áp dụng và Điều luật làm căn cứ.</p>
       <form className="ask-form" onSubmit={show}>
@@ -89,22 +90,22 @@ export default function GraphPage() {
           <button type="submit" className="btn btn-primary" disabled={busy || !query.trim()}>Xem</button>
         </div>
       </form>
-      <p><a href="/id/graph.jsonld" download="graph.jsonld">Tải JSON-LD</a> (toàn bộ đồ thị, dùng lại được theo schema.org)</p>
-      {error && <p className="error" role="alert">{error}</p>}
+      <p><a className="graph-download" href="/id/graph.jsonld" download="graph.jsonld">Tải JSON-LD</a> (toàn bộ đồ thị, dùng lại được theo schema.org)</p>
+      {error && <ErrorBlock message={error} kept="Tên bạn nhập vẫn còn trong ô." onRetry={show} />}
       {busy && <div aria-busy="true" aria-label="Đang tải đồ thị"><Skeleton lines={1} height={320} /></div>}
       {empty ? (
         <p role="status">Không tìm thấy phường/xã nào tên “{shown}”.</p>
       ) : layout && (
         <div className="graph-scroll">
-          <svg viewBox={`0 0 ${layout.width} ${layout.height}`} className="graph" role="group" aria-label="Sơ đồ liên kết">
+          <svg viewBox={`0 0 ${layout.width} ${layout.height}`} className="graph" style={{ minWidth: layout.width }} role="group" aria-label="Sơ đồ liên kết">
             {HEADINGS.map((h, c) => <text key={h} className="graph-heading" x={c * (COL_W + GAP)} y="16">{h}</text>)}
             {layout.edges.map((d, i) => <path key={i} d={d} className="graph-edge" />)}
             {layout.columns.map((col, c) => col.map((n) => (
-              <a key={n.id} href={n.href ?? undefined} className="graph-node" data-col={c} data-domain={c === 2 ? domainOf(null, n.name) : undefined}>
+              <a key={n.id} href={n.href ?? undefined} className="graph-node" data-col={c}>
                 <title>{`${n.name}${n.note ? ` (${n.note})` : ''}`}</title>
                 <rect x={n.x} y={n.y} width={COL_W} height={NODE_H} rx="10" />
-                <text x={n.x + 8} y={n.y + 15}>{short(n.name)}</text>
-                {n.note && <text className="graph-note" x={n.x + 8} y={n.y + 29}>{short(n.note)}</text>}
+                <text x={n.x + 8} y={n.y + (n.note ? 18 : 27)}>{short(n.name)}</text>
+                {n.note && <text className="graph-note" x={n.x + 8} y={n.y + 35}>{short(n.note)}</text>}
               </a>
             )))}
           </svg>
