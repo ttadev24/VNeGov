@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MAX_QUESTION } from './askParam.js'
-import { actionHref, choiceView, citeLabel, citedBasis, curlCommand, factsLine, followUp, lawLinks, serviceFacts } from './blocks.js'
+import { actionHref, answerView, choiceView, citeLabel, citedBasis, curlCommand, factsLine, followUp, lawLinks, serviceFacts } from './blocks.js'
 
 test('actionHref checklist goes to /phieu?thu-tuc=<code>', () => {
   assert.equal(actionHref({ kind: 'checklist' }, { serviceCode: '1.004873' }), '/phieu?thu-tuc=1.004873')
@@ -159,7 +159,7 @@ const NOTE_1_004873 = '03 ngày làm việc kể từ ngày nhận đủ hồ s�
 test('factsLine reads the deadline of 1.004873 from the server facts block', () => {
   const facts = { type: 'facts', items: [
     { key: 'fee', label: 'Lệ phí', value: '4.000 đồng', amount: 4000, cite: 2 },
-    { key: 'time', label: 'Thời hạn giải quyết', value: NOTE_1_004873, iso: 'P3D', text: NOTE_1_004873, cite: 3 },
+    { key: 'time', label: 'Thời hạn giải quyết', value: NOTE_1_004873, iso: 'P3D', cite: 3 },
   ] }
   assert.deepEqual(factsLine([facts]).find((f) => f.key === 'time'), { key: 'time', label: 'Thời hạn', value: '3 ngày làm việc', cite: 3 })
 })
@@ -189,4 +189,35 @@ test('citedBasis shows the first two lines when the answer cites none', () => {
   assert.deepEqual(ns(citedBasis('Theo [9].', BASIS)), [1, 2])
   assert.deepEqual(ns(citedBasis(undefined, [{ n: 1, id: 'a' }])), [1])
   assert.deepEqual(citedBasis('x', []), [])
+})
+
+test('citedBasis takes a limit for an answer that cites nothing', () => {
+  assert.deepEqual(ns(citedBasis('Phường Bến Nghé nay thuộc Phường Sài Gòn.', BASIS, 1)), [1])
+  assert.deepEqual(ns(citedBasis('Theo [3].', BASIS, 1)), [3])
+})
+
+const basisBlock = (count) => ({ type: 'basis', items: BASIS.slice(0, count) })
+
+test('answerView: a ward lookup has one chip and folds the other basis lines so every one stays reachable', () => {
+  const one = answerView({ text: 'Phường Bến Nghé nay thuộc Phường Sài Gòn.', blocks: [basisBlock(1)] })
+  assert.deepEqual(ns(one.chips), [1])
+  assert.equal(one.basisFold, false)
+  assert.deepEqual(one.line, [])
+  const three = answerView({ text: 'Phường Bến Nghé nay thuộc Phường Sài Gòn.', blocks: [basisBlock(3)] })
+  assert.deepEqual(ns(three.chips), [1])
+  assert.equal(three.basisFold, true)
+})
+
+test('answerView: without a procedure the basis folds only when a line has no chip', () => {
+  assert.equal(answerView({ text: 'Theo [1] và [2].', blocks: [basisBlock(2)] }).basisFold, false)
+  assert.equal(answerView({ text: 'Theo [2].', blocks: [basisBlock(2)] }).basisFold, true)
+  assert.equal(answerView({ text: 'Không có căn cứ.', blocks: [] }).basisFold, false)
+})
+
+test('answerView: a procedure answer has two chips at most when it cites nothing, its facts line and the basis folded', () => {
+  const view = answerView({ text: 'Đăng ký kết hôn.', serviceCode: '1.000894', blocks: [basisBlock(5), PAPERS] })
+  assert.deepEqual(ns(view.chips), [1, 2])
+  assert.equal(view.basisFold, true)
+  assert.equal(view.docs.length, 4)
+  assert.deepEqual(view.line, [{ key: 'papers', label: 'Hồ sơ', value: '3 giấy bắt buộc' }])
 })

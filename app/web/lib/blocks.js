@@ -103,13 +103,11 @@ export function factsLine(blocks) {
 
 // "[2]", "[1, 3]" or "[2-4]" in an answer; one or two digits only, so "[5000000]" is an amount, not a marker.
 const MARKER = /\[\s*(\d{1,2}(?:\s*[,–-]\s*\d{1,2})*)\s*\]/g
-const UNCITED_CHIPS = 2
-
 /**
  * The basis lines whose chips stand under the answer: those the text cites with [n], in basis order; when it cites none of them,
- * the first two. Every line still shows in the "Căn cứ pháp lý" group.
+ * the first `uncited` lines.
  */
-export function citedBasis(text, basis) {
+export function citedBasis(text, basis, uncited = 2) {
   const cited = new Set()
   for (const [, inner] of String(text ?? '').matchAll(MARKER)) {
     for (const part of inner.split(',')) {
@@ -118,7 +116,28 @@ export function citedBasis(text, basis) {
     }
   }
   const hit = basis.filter((c) => cited.has(c.n))
-  return hit.length ? hit : basis.slice(0, UNCITED_CHIPS)
+  return hit.length ? hit : basis.slice(0, uncited)
+}
+
+/**
+ * What the answer card draws from a /public/ask answer (DESIGN.md section 5, Answer card). A procedure answer gets its facts line
+ * and the basis folded, and two chips at most when the text cites nothing; an answer without one (a ward lookup) gets one chip.
+ * The basis is folded whenever a line has no chip, so every line can be reached.
+ */
+export function answerView(result) {
+  const blocks = Array.isArray(result?.blocks) ? result.blocks : []
+  const items = (type) => blocks.find((b) => b.type === type)?.items ?? []
+  const basis = items('basis')
+  const procedure = Boolean(result?.serviceCode)
+  const chips = citedBasis(result?.text, basis, procedure ? 2 : 1)
+  return {
+    basis,
+    chips,
+    docs: items('docs'),
+    steps: items('steps'),
+    line: procedure ? factsLine(blocks) : [],
+    basisFold: basis.length > 0 && (procedure || chips.length < basis.length),
+  }
 }
 
 /** The legislation slugs of a record ("nd-123-2015/dieu-22") as in-app addresses with a readable label. */

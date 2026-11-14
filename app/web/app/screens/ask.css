@@ -73,6 +73,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   button.cite::after { content: ''; position: absolute; inset: -10px; }
   button.cite:hover, button.cite[aria-expanded='true'] { background: var(--info); color: var(--on-accent); }
   .cite-quote { display: grid; gap: 4px; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); font-size: 14px; }
+  .cite-quote-law { font-weight: 600; }
   .cite-quote-law a { display: inline-flex; align-items: center; min-height: 24px; overflow-wrap: anywhere; }
   .cite-quote q { font-size: 13px; color: var(--ink-2); }
 
@@ -91,10 +92,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .fold-title { flex: 1; min-width: 0; }
   .fold-count { font-size: 13px; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
   .fold-body { padding: 4px 0 16px 24px; }
-  .fold .blk-steps { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .fold .blk-steps li { grid-template-columns: 24px minmax(0, 1fr); gap: 4px 8px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: unset; }
-  .fold .blk-steps li:last-child { border-bottom: 0; }
-  .fold .blk-steps small { grid-column: 2; }
+  .step-list { display: grid; margin: 0; padding: 0; list-style: none; }
+  .step-list li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 4px 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .step-list li:last-child { border-bottom: 0; }
+  .step-list small { grid-column: 2; font-size: 13px; color: var(--ink-3); }
   .fold .blk-basis[data-bare] { padding: 0; background: none; }
 
   .answer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }

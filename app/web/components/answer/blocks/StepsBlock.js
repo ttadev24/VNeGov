@@ -19,11 +19,11 @@
 // ============================================================================
 /**
  * The steps of the procedure in order; a step may carry a note ("không tính vào hạn").
- * `bare` draws the list alone, for a folded group that already names it.
+ * `bare` draws the list alone in one column (`.step-list`), for a folded group that already names it.
  */
 export default function StepsBlock({ items, bare = false }) {
   const list = (
-    <ol className="blk-steps">
+    <ol className={bare ? 'step-list' : 'blk-steps'}>
       {items.map((s, i) => (
         <li key={`${i}-${s.title}`}>
           <span className="blk-step-n" aria-hidden="true">{i + 1}</span>

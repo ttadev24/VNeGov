@@ -30,12 +30,12 @@ export function CiteChip({ n, open, controls, onToggle }) {
   )
 }
 
-/** The law of a basis line (a link to the source) and its verbatim excerpt, opened under the chip that names it. */
+/** The number and law of a basis line (a link to the source) and its verbatim excerpt, opened under the chip that names it. */
 export function CiteQuote({ id, item }) {
   const href = citationHref(item.uri)
   return (
     <div id={id} className="cite-quote">
-      <span className="cite-quote-law">{href ? <a href={href}>{item.label}</a> : item.label}</span>
+      <span className="cite-quote-law">Căn cứ {item.n}: {href ? <a href={href}>{item.label}</a> : item.label}</span>
       {item.quote && <q>{item.quote}</q>}
     </div>
   )

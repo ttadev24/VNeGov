@@ -29,24 +29,18 @@ import Disclosure from './Disclosure.js'
 import FactsLine from './FactsLine.js'
 import AnswerActions from './AnswerActions.js'
 import { CiteChip, CiteQuote } from './CiteChip.js'
-import { citedBasis, factsLine } from '../../lib/blocks.js'
+import { answerView } from '../../lib/blocks.js'
 
 /**
  * The reply to a question as one compact card (DESIGN.md section 5, Answer card): the short answer and its citation chips, one line
- * of figures, the papers, steps and basis folded, then the actions. A chip opens its excerpt right under the row it sits in; under
- * the answer stand only the chips of the lines it cites (citedBasis), and the folded basis lists them all.
- * An answer without a procedure (which ward an old ward is now) is the sentence, its chips and the ward table only.
+ * of figures, the papers, steps and basis folded, then the actions. A chip opens its excerpt right under the row it sits in.
+ * answerView decides which chips stand under the answer and when the basis is folded, so that every basis line can be reached.
  * `read` is { speech, reading, onRead, onPause, onResume, onStop } when the server can read aloud, else null.
  */
 export default function AnswerCard({ uid, result, question, facts, read, asOfNote }) {
   const [open, setOpen] = useState(null) // { n, row } of the excerpt being shown; row is 'text' or 'facts'
   const blocks = Array.isArray(result.blocks) ? result.blocks : []
-  const of = (type) => blocks.find((b) => b.type === type)
-  const basis = of('basis')?.items ?? []
-  const docs = of('docs')?.items ?? []
-  const steps = of('steps')?.items ?? []
-  const procedure = Boolean(result.serviceCode)
-  const line = procedure ? factsLine(blocks) : []
+  const { basis, chips, docs, steps, line, basisFold } = answerView(result)
   const quoteId = (row) => `cite-${uid}-${row}`
   const toggle = (row) => (n) => setOpen((o) => (o?.n === n && o.row === row ? null : { n, row }))
   const quote = (row) => {
@@ -59,24 +53,24 @@ export default function AnswerCard({ uid, result, question, facts, read, asOfNot
       {read
         ? <ReadAloud text={result.text} speech={read.speech} reading={read.reading} className="answer-text" bar={false} />
         : <p className="answer-text">{result.text}</p>}
-      {basis.length > 0 && (
+      {chips.length > 0 && (
         <div className="answer-cites">
-          {citedBasis(result.text, basis).map((c) => <CiteChip key={c.id} n={c.n} open={open?.row === 'text' && open.n === c.n} controls={quoteId('text')} onToggle={toggle('text')} />)}
+          {chips.map((c) => <CiteChip key={c.id} n={c.n} open={open?.row === 'text' && open.n === c.n} controls={quoteId('text')} onToggle={toggle('text')} />)}
         </div>
       )}
       {quote('text')}
       {blocks.filter((b) => b.type === 'table').map((b) => <TableBlock key="table" columns={b.columns} rows={b.rows} />)}
       {line.length > 0 && <FactsLine items={line} openCite={open?.row === 'facts' ? open.n : null} quoteId={quoteId('facts')} onToggle={toggle('facts')} />}
       {quote('facts')}
-      {(docs.length > 0 || steps.length > 0 || (procedure && basis.length > 0)) && (
+      {(docs.length > 0 || steps.length > 0 || basisFold) && (
         <div className="answer-folds">
           {docs.length > 0 && <Disclosure title="Giấy tờ cần chuẩn bị" count={docs.length}><DocsBlock items={docs} bare /></Disclosure>}
           {steps.length > 0 && <Disclosure title="Các bước" count={steps.length}><StepsBlock items={steps} bare /></Disclosure>}
-          {procedure && basis.length > 0 && <Disclosure title="Căn cứ pháp lý" count={basis.length}><BasisBlock items={basis} uid={uid} bare /></Disclosure>}
+          {basisFold && <Disclosure title="Căn cứ pháp lý" count={basis.length}><BasisBlock items={basis} uid={uid} bare /></Disclosure>}
         </div>
       )}
       {asOfNote && <p className="asof-note">{asOfNote}</p>}
-      <AnswerActions items={of('actions')?.items ?? []} read={read} speechTotal={read?.speech?.length ?? 0} question={question} serviceCode={result.serviceCode} wardCode={result.ward?.code} facts={facts} />
+      <AnswerActions items={blocks.find((b) => b.type === 'actions')?.items ?? []} read={read} speechTotal={read?.speech?.length ?? 0} question={question} serviceCode={result.serviceCode} wardCode={result.ward?.code} facts={facts} />
     </article>
   )
 }
