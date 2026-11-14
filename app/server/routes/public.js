@@ -153,12 +153,13 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, log, now 
     }
   }
 
-  // Published procedure names for the greeting's sample questions, read only when someone greets; unreadable means no samples.
+  // Published procedure names for suggested questions and for checking the model's options, read only for a greeting, a
+  // question with no basis or a question back; unreadable means no procedure is suggested or offered.
   async function catalog(svc) {
     try {
       return await gw(svc, '/data/services?select=code,name&status=eq.xuat-ban&order=code')
     } catch (err) {
-      log.warn({ err }, 'procedure list unreadable; the greeting goes out without sample questions')
+      log.warn({ err }, 'procedure list unreadable; the reply goes out without procedures to suggest')
       return []
     }
   }

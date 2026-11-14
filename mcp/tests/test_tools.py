@@ -250,6 +250,25 @@ async def test_hoi_tro_ly_no_basis_has_text_and_no_blocks(server, fake):
     assert 'blocks' not in out and out['nguon'] == []
 
 
+async def test_hoi_tro_ly_no_basis_suggests_questions_and_labels_the_note_as_no_legal_basis(server, fake):
+    fake.ask_body = {'kind': 'no-basis', 'text': 'Tôi chưa có căn cứ để trả lời câu này.', 'asOf': '2026-11-14', 'model': 'qwen3:4b-instruct',
+                     'note': 'Bạn nên hỏi UBND phường và mang 2 bản sao.', 'suggestions': [
+                         {'question': 'Đăng ký khai sinh cần giấy tờ gì?', 'source': 'service:1.001193'},
+                         {'question': 'Cho tôi biết nơi đăng ký khai sinh?', 'source': 'KT-0002'}]}
+    out = await call(server, 'hoi_tro_ly', {'cau_hoi': 'Xây nhà cần giấy phép gì?'})
+    assert out['loai'] == 'no-basis' and out['tra_loi'].startswith('Tôi chưa có căn cứ')
+    assert out['goi_y'] == ['Đăng ký khai sinh cần giấy tờ gì?', 'Cho tôi biết nơi đăng ký khai sinh?']
+    assert out['tham_khao'] == 'Tham khảo, chưa có căn cứ pháp lý: Bạn nên hỏi UBND phường và mang 2 bản sao.'
+    assert out['nguon'] == [] and 'model' not in out
+
+
+async def test_hoi_tro_ly_has_no_note_when_the_answer_has_none_or_it_is_not_text(server, fake):
+    fake.ask_body = {'kind': 'no-basis', 'text': 'Tôi chưa có căn cứ.', 'note': {'x': 1}}
+    assert 'tham_khao' not in await call(server, 'hoi_tro_ly', {'cau_hoi': 'Xây nhà cần giấy phép gì?'})
+    fake.ask_body = {**ANSWER, 'note': 'Ghi chú lạc.'}
+    assert 'tham_khao' not in await call(server, 'hoi_tro_ly', {'cau_hoi': 'Đăng ký kết hôn cần gì?'})
+
+
 async def test_blocks_of_the_wrong_shape_are_skipped(server, fake):
     fake.ask_body = {**ANSWER, 'blocks': ['rác', {'type': 'facts', 'items': 'rác'}, {'type': 'table', 'rows': [['A', 'B'], 'rác', ['C']]},
                                           {'type': 'steps', 'items': [{'title': {'x': 1}}]}]}

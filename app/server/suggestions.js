@@ -18,6 +18,8 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 
+import { sourceIdOf } from './rag.js'
+
 // Each sample asks something every published procedure states (documents, time, place, fee), so the answer has a basis.
 const TEMPLATES = [(name) => `${name} cần giấy tờ gì?`, (name) => `${name} mất bao lâu?`, (name) => `${name} nộp ở đâu?`,
   (name) => `${name} tốn bao nhiêu tiền?`]
@@ -28,4 +30,68 @@ export function sampleQuestions(catalog) {
     .sort((a, b) => a.name.length - b.name.length || a.code.localeCompare(b.code))
     .slice(0, TEMPLATES.length)
     .map((s, i) => ({ question: TEMPLATES[i](s.name.trim()), source: `service:${s.code}` }))
+}
+
+const MAX_SUGGESTIONS = 4
+// Without diacritics or punctuation, so "dang ky khai sinh" is the same question as "Đăng ký khai sinh?".
+const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+const ITEM_TITLE = /^Hỏi đáp (\S+)\. (.+)/
+const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1)
+
+// A procedure chunk is asked about by its published name (a later part or a dated text may lack the header); a knowledge
+// item by the title its first part opens with, as a question when it is not one already.
+function retrievedQuestion(chunk, names, i) {
+  const id = sourceIdOf(chunk.source_id)
+  if (chunk.source_kind === 'service') {
+    const name = names.get(id)
+    return name ? { question: TEMPLATES[i % TEMPLATES.length](name), source: `service:${id}` } : null
+  }
+  if (chunk.source_kind !== 'hoi-dap' || chunk.source_id !== id) return null
+  const title = ITEM_TITLE.exec(chunk.text ?? '')?.[2]?.trim()
+  if (!title) return null
+  return { question: title.endsWith('?') ? title : `Cho tôi biết ${lowerFirst(title)}?`, source: id }
+}
+
+/**
+ * retrieved: the chunks found for the question; catalog: published procedures {code, name}[] -> two to four questions
+ * the assistant has a published basis for, each with its source ('service:<code>' or the knowledge item id): the
+ * procedures and knowledge items retrieved, topped up with the sample questions when fewer than two, never the question
+ * just asked. Fewer only when not even the samples give two (the procedure list could not be read).
+ */
+export function suggestFrom(retrieved, catalog, question) {
+  const names = new Map(catalog.filter((s) => typeof s?.code === 'string' && typeof s.name === 'string' && s.name.trim())
+    .map((s) => [s.code, s.name.trim()]))
+  const out = []
+  const seen = new Set([fold(question)])
+  const add = (s) => {
+    if (!s || out.length >= MAX_SUGGESTIONS || seen.has(fold(s.question)) || out.some((o) => o.source === s.source)) return
+    seen.add(fold(s.question))
+    out.push(s)
+  }
+  for (const chunk of retrieved) add(retrievedQuestion(chunk, names, out.length))
+  if (out.length < 2) for (const s of sampleQuestions(catalog)) add(s)
+  return out
+}
+
+// The words a procedure name starts with; an option starting with one names a procedure ("Cấp …", "Đăng ký …").
+const PROCEDURE_VERBS = ['cấp', 'đăng ký', 'chứng thực', 'thay đổi', 'xác nhận', 'xin', 'thủ tục', 'cải chính', 'trích lục', 'ghi chú',
+  'công nhận', 'liên thông', 'giải quyết']
+// With its diacritics: "Cặp song sinh" is no "Cấp".
+const startsWithVerb = (option) => {
+  const text = option.normalize('NFC').toLowerCase()
+  return PROCEDURE_VERBS.some((v) => text === v || text.startsWith(`${v} `))
+}
+
+/**
+ * The model's options without the procedures it made up: an option that reads like a procedure name is kept only when it
+ * is a published one, by its whole name or the start of it ("Thủ tục " before the name allowed); a circumstance such as
+ * "Đã ly hôn" is kept.
+ */
+export function dropInventedOptions(options, catalog) {
+  const names = catalog.filter((s) => typeof s?.name === 'string').map((s) => fold(s.name)).filter(Boolean)
+  return options.filter((option) => {
+    if (!startsWithVerb(option)) return true
+    const asked = fold(option).replace(/^thu tuc /, '')
+    return names.some((n) => n === asked || n.startsWith(`${asked} `))
+  })
 }

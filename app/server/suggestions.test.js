@@ -20,7 +20,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { sampleQuestions } from './suggestions.js'
+import { dropInventedOptions, sampleQuestions, suggestFrom } from './suggestions.js'
 
 const catalog = [
   { code: '1.004873', name: 'Cấp Giấy xác nhận tình trạng hôn nhân' },
@@ -53,4 +53,61 @@ test('fewer procedures give fewer questions, and rows without a code or name are
   assert.deepEqual(sampleQuestions([]), [])
   assert.deepEqual(sampleQuestions([{ code: '1.001193', name: 'Đăng ký khai sinh' }, { code: '1.1' }, { name: 'X' }, null]),
     [{ question: 'Đăng ký khai sinh cần giấy tờ gì?', source: 'service:1.001193' }])
+})
+
+const service = (code, part = '') => ({ source_kind: 'service', source_id: `${code}${part}`, text: `Thủ tục: x (mã ${code}).` })
+const item = (id, title) => ({ source_kind: 'hoi-dap', source_id: id, text: `Hỏi đáp ${id}. ${title}\nTrả lời.` })
+const article = { source_kind: 'article', source_id: 'luat-ho-tich-2014/dieu-16', text: '60/2014/QH13 Điều 16.' }
+const area = { source_kind: 'area', source_id: '26740', text: 'Phường Sài Gòn được hình thành từ…' }
+
+test('suggestions come from the retrieved procedures and knowledge items, each with its published source, once each', () => {
+  const out = suggestFrom([article, service('1.001193'), service('1.001193', '#p2'), item('KT-0002', 'Nơi đăng ký khai sinh'), area,
+    service('1.000894')], catalog, 'Xây nhà cần giấy phép gì?')
+  assert.deepEqual(out, [
+    { question: 'Đăng ký khai sinh cần giấy tờ gì?', source: 'service:1.001193' },
+    { question: 'Cho tôi biết nơi đăng ký khai sinh?', source: 'KT-0002' },
+    { question: 'Đăng ký kết hôn nộp ở đâu?', source: 'service:1.000894' },
+  ])
+})
+
+test('a procedure not in the published list is never suggested, and a knowledge item part without its title is skipped', () => {
+  const out = suggestFrom([service('9.999999'), { ...item('KT-0003', 'x'), source_id: 'KT-0003#p2', text: 'phần sau' }, service('1.001193')],
+    catalog, 'abc')
+  assert.ok(!out.some((s) => s.source === 'service:9.999999' || s.source === 'KT-0003'), JSON.stringify(out))
+  assert.equal(out[0].source, 'service:1.001193')
+})
+
+test('the question just asked is not suggested back, with or without diacritics', () => {
+  const out = suggestFrom([service('1.001193'), service('1.000894')], catalog, 'dang ky khai sinh can giay to gi')
+  assert.ok(!out.some((s) => s.question === 'Đăng ký khai sinh cần giấy tờ gì?'), JSON.stringify(out))
+  assert.ok(out.some((s) => s.source === 'service:1.000894'), JSON.stringify(out))
+})
+
+test('fewer than two from the retrieved parts are topped up with the sample questions, up to four, without repeats', () => {
+  const out = suggestFrom([article, service('1.001193')], catalog, 'Xây nhà cần giấy phép gì?')
+  assert.equal(out.length, 4)
+  assert.deepEqual(out[0], { question: 'Đăng ký khai sinh cần giấy tờ gì?', source: 'service:1.001193' })
+  assert.equal(new Set(out.map((s) => s.source)).size, 4)
+  assert.equal(new Set(out.map((s) => s.question)).size, 4)
+  assert.deepEqual(suggestFrom([], catalog, 'x'), sampleQuestions(catalog))
+})
+
+test('two to four suggestions, and no more than there are published sources when the list cannot be read', () => {
+  const many = [...catalog.map((c) => service(c.code)), item('KT-0001', 'Điều kiện về độ tuổi kết hôn')]
+  assert.equal(suggestFrom(many, catalog, 'x').length, 4)
+  assert.deepEqual(suggestFrom([service('1.001193')], [], 'x'), [])
+  assert.deepEqual(suggestFrom([item('KT-0001', 'Điều kiện về độ tuổi kết hôn?')], [], 'x'),
+    [{ question: 'Điều kiện về độ tuổi kết hôn?', source: 'KT-0001' }])
+})
+
+test('an option that reads like a procedure name stays only when it is a published procedure', () => {
+  assert.deepEqual(dropInventedOptions(['Cấp giấy chứng nhận vệ sinh', 'Đăng ký khai sinh'], catalog), ['Đăng ký khai sinh'])
+  assert.deepEqual(dropInventedOptions(['Thủ tục đăng ký kết hôn', 'Xin giấy phép xây dựng', 'Chứng thực bản sao từ bản chính'], catalog),
+    ['Thủ tục đăng ký kết hôn', 'Chứng thực bản sao từ bản chính'], 'a leading "Thủ tục" and a shortened long name still match')
+  assert.deepEqual(dropInventedOptions(['Thay đổi hộ tịch', 'Xác nhận cư trú', 'Trích lục bản án'], catalog), [])
+})
+
+test('short circumstance phrases are kept, and a word that only shares the letters of a procedure verb is no verb', () => {
+  assert.deepEqual(dropInventedOptions(['Đã ly hôn', 'Có con chung', 'Chưa từng kết hôn'], catalog), ['Đã ly hôn', 'Có con chung', 'Chưa từng kết hôn'])
+  assert.deepEqual(dropInventedOptions(['Cặp song sinh', 'Con mới sinh'], []), ['Cặp song sinh', 'Con mới sinh'])
 })
