@@ -485,14 +485,20 @@ async function reply({ question, history = [], wardCode, serviceCode: knownServi
   // Turns that are not questions are answered before retrieval: with the history in view the model asked a ward question back.
   if (isGreeting(question)) return greeting(question, catalog)
   if (replyTo === 'ward' && isDontKnow(question)) return WARD_HELP_REPLY
+  const inQuestion = findAreas(question, index)
   const fromReply = replyTo === 'ward' && wardReply ? replyMatches(wardReply, index) : []
-  const matches = fromReply.length ? fromReply : findAreas(question, index)
+  // A question that already names a ward was answered by choose-ward or ask-district: the reply is the district (it is in
+  // the question) or one of the offered wards. Only a question without a ward takes its ward from the reply.
+  const namedInQuestion = inQuestion.some((m) => m.kind !== 'outside')
+  const usedReply = !namedInQuestion && fromReply.length > 0
+  const matches = usedReply ? fromReply : inQuestion
+  const picked = namedInQuestion ? fromReply.find((m) => m.kind === 'new')?.area.code : undefined
   if (matches.length && matches.every((m) => m.kind === 'outside')) return outsideReply(matches)
   // Without a ward named, retrieval found ward chunks and the model picked a ward from them: the name must come from the citizen.
   // A ward already chosen is known: it is not asked for again. Nor is the same question asked twice: a reply that names
   // no ward gets the way out instead.
   if (!index.areas.has(wardCode) && asksWardChange(question, matches, index)) return replyTo === 'ward' ? WARD_HELP_REPLY : { kind: 'ask-ward', text: ASK_WARD }
-  const { ward, fact, reply } = resolveWard(matches, wardCode, index, { anyKind: fromReply.length > 0 })
+  const { ward, fact, reply } = resolveWard(matches, wardCode ?? picked, index, { anyKind: usedReply })
   if (reply) return reply
   const canClarify = clarifyRounds < MAX_CLARIFY_ROUNDS
 
@@ -508,7 +514,7 @@ async function reply({ question, history = [], wardCode, serviceCode: knownServi
     ({ kind: 'no-basis', text: NO_BASIS, suggestions: suggestFrom(found, await publishedList(), question), ...(note && { note }), model })
   // The LLM gets the question without its place too: the ward is in the system prompt, and an old name confuses it.
   // A ward reply appended to the question was resolved by lookup too, so it leaves the query with the rest of the place.
-  const said = fromReply.length && question.endsWith(wardReply) ? question.slice(0, -wardReply.length).trim() || question : question
+  const said = usedReply && question.endsWith(wardReply) ? question.slice(0, -wardReply.length).trim() || question : question
   const asked = withoutPlaces(said, matches, ward)
   const retrieved = await retrieve(asked)
   if (!retrieved.length) return noBasis(retrieved)

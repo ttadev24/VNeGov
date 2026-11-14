@@ -1029,3 +1029,21 @@ test('the bare reply is resolved by lookup, so it is left out of the retrieval q
   await ask({ question: `${WARD_QUESTION} ở Bến Nghé`, wardReply: 'ở Bến Nghé', replyTo: 'ward' }, d)
   assert.equal(d.calls.retrieve[0], WARD_QUESTION)
 })
+
+// The web sends every typed reply after ask-ward, choose-ward or ask-district as wardReply; after ask-district a bare
+// number goes into the question as "Quận N" while wardReply stays "5".
+test('a typed reply to ask-district is the district, so the ward named in the question is kept', async () => {
+  const d = deps()
+  d.index = realIndex
+  const r = await ask({ question: 'phường 7 làm khai sinh Quận 5', wardReply: '5', replyTo: 'ward' }, d)
+  assert.deepEqual(r.ward, { code: '27316', name: 'Phường An Đông' })
+})
+
+test('a typed reply to choose-ward naming one of the offered wards picks it', async () => {
+  const d = deps()
+  d.index = realIndex
+  const question = 'Tôi ở phường Hiệp Thành thành phố Thủ Dầu Một, khai sinh cần gì?'
+  assert.equal((await ask({ question }, d)).kind, 'choose-ward')
+  const r = await ask({ question: `${question} Phú Lợi`, wardReply: 'Phú Lợi', replyTo: 'ward' }, d)
+  assert.deepEqual(r.ward, { code: '25750', name: 'Phường Phú Lợi' })
+})
