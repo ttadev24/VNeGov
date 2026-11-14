@@ -36,6 +36,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .so-blank { display: grid; justify-items: start; gap: 12px; padding: 16px; }
   .so-blank p { margin: 0; }
   .so-push { margin-left: auto; }
+  .so-link { display: inline-flex; align-items: center; min-height: 44px; font-family: var(--font-mono); font-size: 13px; overflow-wrap: anywhere; }
 
   /* Chips and banners: the words carry the state, the tone repeats it (DESIGN.md section 5). */
   .so-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 12px; border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink); font-size: 14px; line-height: 1.55; }

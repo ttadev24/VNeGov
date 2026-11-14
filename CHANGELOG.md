@@ -47,6 +47,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Tuyến công khai mới `GET /public/laws` trả `[{ slug, label }]`, tên đọc được của mọi luật đã nạp (cùng cách đặt tên với căn cứ của trợ lý, ví dụ «Luật Hộ tịch 2014»).
 
 ### Đã đổi
+- Kho tri thức (`/so/tri-thuc`): căn cứ của mục hiện bằng chip đọc được («Luật Hộ tịch 2014, Điều 16», «Thủ tục 1.000894») thay mã thô; «Soạn bản cập nhật» nằm trên thanh nút dính đáy nên luôn thấy; kho trống có nút «Mở hàng việc»; lỗi khi tạo, lưu hay trình bản cập nhật có «Thử lại»; địa chỉ cố định cao 44px.
 - Chờ duyệt (`/so/duyet`): thẻ «Ba việc sẽ xảy ra» có khoảng đệm và biểu tượng màu trung tính; chip loại mục không dùng màu đỏ; lỗi khi duyệt có «Thử lại» và báo bản trình vẫn chờ, chưa phát hành gì; danh sách trống dùng khối chung.
 - Hàng việc của Sở: thẻ câu hỏi ghi người soạn và thời gian đã chờ (`GET /api/questions` thêm `draftedBy`, `createdAt`), vạch đỏ 3px đánh dấu việc của chính mình, thẻ đang chọn nền xám viền đậm; nguồn câu hỏi thành một dòng chữ nên thẻ thấp hơn; trên điện thoại ba làn gộp một cột kèm bộ lọc theo trạng thái; tải, trống, lỗi dùng khối chung.
 - Màn soạn trả lời của Sở: không còn hiện mã lý do thô («no-basis»), lý do chuyển lên ghi bằng lời; lỗi khi lưu, trình hay hỏi thêm có «Thử lại» đúng việc vừa làm và báo phần đang soạn vẫn còn; khung chờ tải dùng chung; ghi chú nguồn không chỉ dựa vào màu.

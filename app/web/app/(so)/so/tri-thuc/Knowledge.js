@@ -19,6 +19,7 @@
 // ============================================================================
 'use client'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Flag, MagnifyingGlass, PencilSimpleLine } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
@@ -30,6 +31,8 @@ import { useLawLabels } from '../../../../lib/useLawLabels.js'
 import CiteLink from '../../../../components/ui/CiteLink.js'
 import Skeleton from '../../../../components/ui/Skeleton.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
+import EmptyBlock from '../../../../components/ui/EmptyBlock.js'
+import ActionBar from '../../../../components/ui/ActionBar.js'
 
 const FILTERS = [
   { key: 'all', label: 'Tất cả' },
@@ -42,6 +45,13 @@ function StatusChip({ item }) {
   if (item.status === 'gan-co') return <span className="chip" data-tone="warn"><Flag aria-hidden="true" />Luật hết hiệu lực {fmtDate(item.flag?.effectiveTo)}</span>
   if (item.status === 'da-thay') return <span className="chip">Đã thay bằng {item.replacedBy}</span>
   return <span className="chip" data-tone="ok">Đang dùng</span>
+}
+
+// A knowledge item keeps law citations (kind "law", an article slug) and procedure citations (kind "service", a code).
+function Citation({ c, labels }) {
+  if (c.kind === 'law' || c.kind === 'article') return <CiteLink slug={c.id} labels={labels} />
+  if (c.kind === 'service') return <Link className="cite-link" href={`/thu-tuc?ma=${encodeURIComponent(c.id)}`} prefetch={false}>Thủ tục {c.id}</Link>
+  return <span className="chip">{c.id}</span>
 }
 
 function Detail({ id, canRevise }) {
@@ -79,22 +89,22 @@ function Detail({ id, canRevise }) {
       )}
       <p className="so-answer-text">{item.answer}</p>
       <ul className="chips" aria-label="Căn cứ">
-        {(item.citations ?? []).map((c) => (c.kind === 'article'
-          ? <li key={`${c.kind}:${c.id}`}><CiteLink slug={c.id} labels={labels} /></li>
-          : <li key={`${c.kind}:${c.id}`} className="chip">{c.id}</li>))}
+        {(item.citations ?? []).map((c) => <li key={`${c.kind}:${c.id}`}><Citation c={c} labels={labels} /></li>)}
       </ul>
       <p className="so-note">Soạn: {item.draftedBy ?? 'chưa rõ'}. Duyệt: {item.approvedBy ?? 'chưa rõ'}, {fmtDate(item.approvedAt)}.</p>
-      <p className="so-note">Địa chỉ cố định: <a href={`/id/hoi-dap/${item.id}`}>/id/hoi-dap/{item.id}</a></p>
+      <p className="so-note">Địa chỉ cố định: <a className="so-link" href={`/id/hoi-dap/${item.id}`}>/id/hoi-dap/{item.id}</a></p>
       <details className="so-details">
         <summary>JSON-LD của mục này</summary>
         <pre className="so-pre" tabIndex={0}>{JSON.stringify(item.jsonld, null, 2)}</pre>
       </details>
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && <ErrorBlock message={`Chưa tạo được bản cập nhật: ${error}`} kept="Mục tri thức vẫn như cũ." onRetry={revise} />}
       <div role="status" className="so-note">{busy}</div>
-      {canRevise && (
-        <button type="button" className="btn btn-primary" disabled={Boolean(busy) || item.status === 'da-thay'} onClick={revise}><PencilSimpleLine aria-hidden="true" />Soạn bản cập nhật</button>
-      )}
       {item.status === 'da-thay' && <p className="so-note">Mục đã được thay bằng {item.replacedBy}; hãy soạn bản cập nhật từ mục mới.</p>}
+      {canRevise && (
+        <ActionBar always>
+          <button type="button" className="btn btn-primary" disabled={Boolean(busy) || item.status === 'da-thay'} onClick={revise}><PencilSimpleLine aria-hidden="true" />Soạn bản cập nhật</button>
+        </ActionBar>
+      )}
     </section>
   )
 }
@@ -141,7 +151,7 @@ export default function Knowledge() {
         <ErrorBlock message="Không tải được kho tri thức." kept="Các mục đã duyệt vẫn còn nguyên." onRetry={load} />
       )}
       {!items && !error && <div aria-busy="true" aria-label="Đang tải kho tri thức"><Skeleton lines={3} height={80} /></div>}
-      {items && items.length === 0 && <div className="card so-blank"><p>Kho chưa có mục nào. Mục đầu tiên xuất hiện khi Lãnh đạo Sở duyệt một câu trả lời.</p></div>}
+      {items && items.length === 0 && <EmptyBlock text="Kho chưa có mục nào. Mục đầu tiên xuất hiện khi Lãnh đạo Sở duyệt một câu trả lời." action={{ href: '/so/hang-viec', label: 'Mở hàng việc' }} />}
       {items && items.length > 0 && (
         <div className="so-cq">
           <div className="so-kb">
