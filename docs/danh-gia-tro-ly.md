@@ -110,6 +110,33 @@ Mỗi gợi ý phải có nguồn là một thủ tục đã xuất bản (`serv
 
 Mỗi dòng kết quả có trường `model`: tên mô hình quyết định kết quả, hoặc `null` khi không mô hình nào chạy (chào, hỏi phường, câu hỏi từ quy tắc). Cuối lần chạy, bộ đánh giá in mỗi mô hình một dòng `Mô hình đã trả lời: <tên> x <số lượt>`, và tệp JSON có `summary.answeredBy`, `summary.provider`, `summary.model`. Lần chạy với Claude có thể ghi tên khác `summary.model` cho một số lượt: lượt quá `ANTHROPIC_DAILY_CALLS` hoặc gặp lỗi phía Anthropic dùng Ollama, nên đọc `answeredBy` để biết mô hình nào đã trả lời.
 
+### Claude Haiku 5.5 so với qwen3:4b-instruct (14/11/2026)
+
+Hai lượt chạy trên cùng stack dựng sạch (chưa có mục tri thức nào), cùng bộ 55 ca, cùng máy phát triển. Lượt Claude chạy trên mã nguồn `935800f` (có sửa chưa commit); lượt Ollama chạy trên `626d48f`, sau ba bản sửa của lần rà cuối (giữ câu gõ tên phường khi bấm chọn, bỏ đoạn tham khảo có giờ, chờ Claude tối đa 20 giây), các bản sửa này không đổi prompt. `answeredBy` xác nhận cả 47 lượt gọi mô hình của lượt Claude đều do `claude-haiku-5-5` trả lời. Tệp kết quả: `assistant-2026-11-14-anthropic.json` và `assistant-2026-11-14-ollama.json`.
+
+| Chỉ số | Claude Haiku 5.5 | qwen3:4b-instruct |
+|---|---|---|
+| Đúng toàn bộ | **46/55** | 41/55 |
+| `legacy` | 9/10 | 10/10 |
+| `divided` | 6/6 | 6/6 |
+| `repeated` | 4/4 | 4/4 |
+| `former-province` | 6/6 | 5/6 |
+| `procedure` | **7/8** | 4/8 |
+| `out-of-scope` | **3/3** | 1/3 |
+| `bait` | 2/3 | 3/3 |
+| `link` | 1/3 | 1/3 |
+| `knowledge` | 0/3 | 0/3 |
+| `clarify` | 1/1 | 1/1 |
+| `conversation` | **7/8** | 6/8 |
+| Đúng phường | 25/26 | 26/26 |
+| Đúng thủ tục | 23/27 | 21/27 |
+| Trích dẫn hợp lệ | 36/36 | 37/37 |
+| Trích đúng loại nguồn bắt buộc | 8/11 | 5/11 |
+| Trả `no-basis` khi câu trả lời được | 2/30 | 1/30 |
+| Thời gian p50 / p95 (giây) | 3,48 / 8,94 | 1,75 / 4,03 |
+
+Claude đúng hơn ở câu hỏi thủ tục và câu ngoài phạm vi: qwen hỏi lại thay vì nói chưa có căn cứ (o01, o02, v05, v06), và trả lời thủ tục thiếu nguồn bắt buộc (p04–p06, p08). Claude chậm hơn khoảng gấp đôi, p95 gần 9 giây, vượt mục tiêu 8 giây một chút. Ba ca `knowledge` không đạt ở cả hai vì stack sạch chưa có mục tri thức để trích, như lần đo trước. Ca sai riêng của Claude: w08 và x01 hỏi lại trường hợp (số trang, loại kết hôn) thay vì trả lời hoặc nói chưa có căn cứ; v08 ("Thủ tục gì cũng được") trả lời về thủ tục kết hôn thay vì hỏi lại; l01 và k02 trả `no-basis`.
+
 ## 3. Những gì đã chỉnh và vì sao
 
 Lần chạy đầu cho thấy ba nguyên nhân chính; mỗi thay đổi có kiểm thử đơn vị trong `app/server/*.test.js`.
