@@ -36,7 +36,8 @@
       "name": "Không được ủy quyền; một bên có thể trực tiếp nộp hồ sơ, không phải có văn bản ủy quyền của bên còn lại (Thông tư 04/2020/TT-BTP Điều 2 khoản 1). Hai bên cùng có mặt khi đăng ký kết hôn (Luật Hộ tịch Điều 18 khoản 1)",
       "key": "khong-uy-quyen",
       "docType": null,
-      "required": false
+      "required": false,
+      "x:kind": "note"
     }
   ],
   "legislation": [

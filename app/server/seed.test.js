@@ -252,6 +252,17 @@ test('every document type a procedure or rule names is in the catalog', () => {
   }
 })
 
+test('a note among the papers is marked x:kind note, has no paper type and is not required', () => {
+  for (const s of data.services) for (const d of s.documentsRequired) {
+    if (d['x:kind'] === undefined) continue
+    assert.equal(d['x:kind'], 'note', `${s.identifier} ${d.key}`)
+    assert.equal(d.docType, null, `${s.identifier} ${d.key}`)
+    assert.equal(d.required, false, `${s.identifier} ${d.key}`)
+  }
+  const marriage = data.services.find((s) => s.identifier === '1.000894')
+  assert.equal(marriage.documentsRequired.find((d) => d.key === 'khong-uy-quyen')['x:kind'], 'note')
+})
+
 test('every seeded rule quotes its article word for word', () => {
   const squash = (t) => t.replace(/\s+/g, ' ').trim()
   for (const r of data.rules) for (const rule of r.rules) {

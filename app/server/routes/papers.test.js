@@ -105,10 +105,36 @@ test('OCR disabled gives 503 "Chưa bật đọc giấy tờ"', async () => {
   }
 })
 
-test('refuses a missing or bad procedure code with 400', async () => {
+test('refuses a bad or empty procedure code with 400', async () => {
   const { app } = await build()
-  assert.equal((await post(app, Buffer.from('png'), PNG, 'anh=1')).statusCode, 400)
   assert.equal((await post(app, Buffer.from('png'), PNG, 'thuTuc=a%20b')).statusCode, 400)
+  assert.equal((await post(app, Buffer.from('png'), PNG, 'thuTuc=')).statusCode, 400)
+  assert.equal((await post(app, Buffer.from('png'), PNG, 'thuTuc=1.001193&thuTuc=1.004873')).statusCode, 400, 'a repeated code is not a code')
+})
+
+test('reads a paper with no procedure with no expected type, unless loai names some', async () => {
+  const asked = []
+  const chat = async (req) => { asked.push(JSON.stringify(req)); return modelSays() }
+  const { app } = await build({ chat })
+  const res = await post(app, Buffer.from('png'), PNG, 'anh=1')
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.json().docType, 'quyet-dinh-ly-hon')
+  // With no procedure and no loai the model gets the whole catalogue and no hint of which paper is expected.
+  assert.match(asked[0], /giay-chung-tu/)
+  assert.doesNotMatch(asked[0], /Giấy tờ đang cần/)
+  asked.length = 0
+  assert.equal((await post(app, Buffer.from('png'), PNG, 'loai=quyet-dinh-ly-hon')).statusCode, 200)
+  assert.match(asked[0], /Giấy tờ đang cần thường là một trong: quyet-dinh-ly-hon\./)
+})
+
+test('a paper read with no procedure is counted with service_code null and nothing it said', async () => {
+  const { app, calls } = await build()
+  const res = await post(app, Buffer.from('png'), PNG, 'anh=1')
+  assert.equal(res.statusCode, 200)
+  assert.equal(calls.length, 1)
+  const [, path, init] = calls[0]
+  assert.equal(path, '/data/usage_events')
+  assert.deepEqual(init.body, { kind: 'doc-giay', service_code: null, ward_code: null })
 })
 
 test('nothing is written: the fake gw sees only one POST to /data/usage_events and its body has no field values', async () => {

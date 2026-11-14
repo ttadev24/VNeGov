@@ -21,7 +21,7 @@ import { existsSync, mkdtempSync, writeFileSync, rmSync, readFileSync } from 'no
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { renderToKhai, genericLayout, layoutFor, storeBlank, DRAFT_NOTE } from './toKhai.js'
+import { renderToKhai, formFieldIds, genericLayout, layoutFor, storeBlank, DRAFT_NOTE } from './toKhai.js'
 
 const fontPath = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 const skipFont = existsSync(fontPath) ? false : `no Vietnamese font: set FONT_PATH and FONT_BOLD_PATH (tried ${fontPath})`
@@ -83,4 +83,10 @@ test('storeBlank puts mau/<code>.pdf as application/pdf', { skip: skipFont }, as
   assert.equal(calls[0][0], 'mau/1.004873.pdf')
   assert.equal(calls[0][2], 'application/pdf')
   assert.equal(calls[0][1].subarray(0, 4).toString(), '%PDF')
+})
+
+test('formFieldIds: the citizen fields of a layout, without the agency row and without repeats', async () => {
+  const marriage = JSON.parse(readFileSync(new URL('../data/services/1.000894.jsonld', import.meta.url), 'utf8'))
+  assert.deepEqual(formFieldIds(genericLayout(marriage)), marriage['x:fields'].map((f) => f.id))
+  assert.deepEqual(formFieldIds({ rows: [{ label: 'Kính gửi', field: '@provider' }, { label: 'A', field: 'a' }, { label: 'B' }, { label: 'A lại', field: 'a' }] }), ['a'])
 })

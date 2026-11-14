@@ -25,6 +25,7 @@ import { ArrowSquareOut, CaretLeft, Copy, ListChecks, MagnifyingGlass } from '@p
 import { publicApi } from '../../../lib/api.js'
 import { actionHref, curlCommand, lawLinks, serviceFacts } from '../../../lib/blocks.js'
 import { serviceTail } from '../../../lib/serviceRow.js'
+import { notesOf, papersOf } from '../../../lib/paperProcedures.js'
 import FactsBlock from '../../../components/answer/blocks/FactsBlock.js'
 import DocsBlock from '../../../components/answer/blocks/DocsBlock.js'
 import StepsBlock from '../../../components/answer/blocks/StepsBlock.js'
@@ -80,7 +81,8 @@ function Detail({ summary, record, onRetry }) {
     )
   }
   const facts = serviceFacts(ld)
-  const docs = (ld.documentsRequired ?? []).map((d) => ({ name: d.name, required: d.required !== false, ...(d.condition && { condition: d.condition }) }))
+  const docs = papersOf(ld.documentsRequired).map((d) => ({ name: d.name, required: d.required !== false, ...(d.condition && { condition: d.condition }) }))
+  const notes = notesOf(ld.documentsRequired)
   const laws = lawLinks(ld)
   const portal = actionHref({ kind: 'portal', href: ld['dcterms:source'] })
   return (
@@ -93,9 +95,10 @@ function Detail({ summary, record, onRetry }) {
         <Link className="btn btn-primary" href={actionHref({ kind: 'checklist' }, { serviceCode: summary.code })}><ListChecks aria-hidden="true" />Tính hồ sơ của tôi</Link>
       </header>
       {facts.length > 0 && <FactsBlock items={facts} uid="proc" />}
-      {facts.some((f) => f.note) && (
+      {(facts.some((f) => f.note) || notes.length > 0) && (
         <ul className="proc-notes">
           {facts.filter((f) => f.note).map((f) => <li key={f.key}><b>{f.label}:</b> {f.note}</li>)}
+          {notes.map((n) => <li key={n.key ?? n.name}><b>Lưu ý:</b> {n.name}</li>)}
         </ul>
       )}
       <div className="proc-cols">

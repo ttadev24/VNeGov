@@ -69,6 +69,17 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .field-tools { display: flex; align-items: center; gap: 8px; }
   .field-edit { padding: 0 12px; }
 
+  .proc-pick { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+  .proc-pick legend { margin-bottom: 4px; padding: 0; }
+  .proc-pick-label { font-size: 14px; font-weight: 600; }
+  .proc-pick-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .proc-pick-option { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: 15px; cursor: pointer; }
+  .proc-pick-option:hover { border-color: var(--line-2); }
+  .proc-pick-option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+  .proc-pick-option input { flex: none; width: 20px; height: 20px; min-height: 20px; margin: 0; padding: 0; accent-color: var(--accent); }
+  .proc-pick-code { color: var(--ink-3); font-size: 13px; }
+  .proc-pick-option:has(input:checked) .proc-pick-code { color: var(--accent-ink); }
+
   .confirm-bar { display: grid; gap: 12px; padding-top: 8px; }
   .paper-note { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink-2); font-size: 14px; }
   .paper-note svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }

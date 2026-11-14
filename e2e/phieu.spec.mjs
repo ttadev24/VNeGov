@@ -60,15 +60,20 @@ test('a sheet opened for a procedure gets a code, a ring, its papers and a QR th
   await other.close()
 })
 
-test('the prefilled declaration downloads as a PDF and the sheet is made again with it', async ({ page }) => {
+test('with no paper confirmed the declaration downloads blank as "Tải tờ khai", and the sheet is made again with it', async ({ page }) => {
   await page.goto(`/phieu?thu-tuc=${SERVICE}`)
   await expect(page).toHaveURL(CODE)
   const before = new URL(page.url()).searchParams.get('ma')
-  const form = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Tải tờ khai điền sẵn' }) })
+  const button = page.getByRole('button', { name: 'Tải tờ khai', exact: true })
+  const form = page.getByRole('listitem').filter({ has: button })
   await expect(form.getByText('Còn thiếu')).toBeVisible()
+  // Nothing was confirmed, so nothing may promise a prefilled form.
+  await expect(form.getByText('Tờ khai tải về để trống. Chụp giấy tờ của bạn trước thì máy điền sẵn tờ khai.')).toBeVisible()
+  await expect(page.getByText('Điền sẵn từ thông tin bạn đã xác nhận')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Tải tờ khai điền sẵn' })).toHaveCount(0)
 
   const download = page.waitForEvent('download')
-  await form.getByRole('button', { name: 'Tải tờ khai điền sẵn' }).click()
+  await button.click()
   const file = await (await download).path()
   expect((await readFile(file)).subarray(0, 4).toString('latin1')).toBe('%PDF')
 
@@ -76,6 +81,34 @@ test('the prefilled declaration downloads as a PDF and the sheet is made again w
   expect(new URL(page.url()).searchParams.get('ma')).toMatch(CODE)
   await expect(form.getByText('Đã có')).toBeVisible()
   await expect(form.getByText('Tải từ phiếu này')).toBeVisible()
+  await expect(button).toBeVisible() // still blank: the downloaded form holds no value
+})
+
+test('a confirmed paper with values turns the form into "Tải tờ khai điền sẵn"', async ({ page }) => {
+  // A paper as /doc-giay leaves it in this tab after "Xác nhận"; the values are made up.
+  const giay = [{ docType: 'can-cuoc', source: 'anh-1', fields: [{ id: 'holderName', value: 'Nguyễn Văn Mẫu' }] }]
+  await page.addInitScript((papers) => { if (!sessionStorage.getItem('vnegov.giay')) sessionStorage.setItem('vnegov.giay', JSON.stringify(papers)) }, giay)
+  await page.goto(`/phieu?thu-tuc=${SERVICE}`)
+  await expect(page).toHaveURL(CODE)
+  const form = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Tải tờ khai điền sẵn' }) })
+  await expect(form.getByText('Điền sẵn từ thông tin bạn đã xác nhận')).toBeVisible()
+})
+
+test('the deadline is a short figure with the legal note under it, and a note of the procedure is not a paper', async ({ page }) => {
+  const ld = await serviceRecord(page, '1.000894')
+  const note = ld.documentsRequired.find((d) => d['x:kind'] === 'note')
+  expect(note, '1.000894 marks its note').toBeTruthy()
+  await page.goto('/phieu?thu-tuc=1.000894')
+  await expect(page).toHaveURL(CODE)
+
+  const deadline = page.locator('.check-facts > div').filter({ has: page.getByText('Thời hạn', { exact: true }) })
+  await expect(deadline.locator('.check-big')).toHaveText('1 ngày làm việc')
+  await expect(deadline.locator('.check-sub')).toHaveText(ld['x:processingTimeNote'])
+
+  const notes = page.getByRole('list', { name: 'Lưu ý' })
+  await expect(notes).toContainText(note.name)
+  const papers = page.getByRole('listitem').filter({ has: page.getByText(/^(Đã có|Còn thiếu|Có thể cần)$/) })
+  await expect(papers.filter({ hasText: note.name })).toHaveCount(0)
 })
 
 test('the portal button follows the procedure\'s own portal link, and is left out when it has none', async ({ page }) => {

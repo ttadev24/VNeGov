@@ -134,6 +134,8 @@ test('valueText shows each compared field the way a clerk reads it', () => {
   assert.equal(valueText('offers', { price: 2000, priceCurrency: 'VND', description: 'Một trang' }), '2.000 đồng: Một trang')
   assert.equal(valueText('offers', { price: 0, priceCurrency: 'VND' }), '0 đồng')
   assert.equal(valueText('documentsRequired', [{ name: 'Bản chính' }, { name: 'Bản sao' }]), 'Bản chính; Bản sao')
+  // A note is shown as one, so marking a row as a note shows up as a change on the comparison screen.
+  assert.equal(valueText('documentsRequired', [{ name: 'Tờ khai' }, { name: 'Không được ủy quyền', 'x:kind': 'note' }]), 'Tờ khai; Lưu ý: Không được ủy quyền')
   assert.equal(valueText('legislation', ['a/dieu-1', 'b/dieu-2']), 'a/dieu-1, b/dieu-2')
   assert.equal(valueText('x:fields', [{ label: 'Họ tên' }, { label: 'Số trang' }]), '2 trường: Họ tên, Số trang')
   assert.equal(valueText('x:certificateValidityMonths', 12), '12 tháng')

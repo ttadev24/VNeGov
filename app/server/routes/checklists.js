@@ -40,7 +40,7 @@ export default async function checklistRoutes(app, { gw, bffToken, signer }) {
     if (typeof serviceCode !== 'string' || !/^[\w.-]{1,40}$/.test(serviceCode)) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
     if (wardCode !== undefined && (typeof wardCode !== 'string' || !/^\d{5}$/.test(wardCode))) throw new HttpError(400, 'Mã phường/xã không hợp lệ')
     const svc = await bffToken()
-    const made = await createChecklist({ gw, svc, serviceCode, wardCode, facts, confirmed })
+    const made = await createChecklist({ gw, svc, serviceCode, wardCode, facts, confirmed, log: req.log })
     try {
       await gw(svc, '/data/usage_events', { method: 'POST', body: { kind: 'lap-phieu', service_code: serviceCode, ward_code: wardCode ?? null } })
     } catch (err) {
@@ -52,7 +52,7 @@ export default async function checklistRoutes(app, { gw, bffToken, signer }) {
 
   app.get('/public/checklists/:code', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
     const code = checklistCode(req.params.code)
-    const found = await loadChecklist({ gw, svc: await bffToken(), code })
+    const found = await loadChecklist({ gw, svc: await bffToken(), code, log: req.log })
     if (!found) throw new HttpError(404, NOT_FOUND)
     reply.header('Cache-Control', 'no-store')
     return spoken(found)

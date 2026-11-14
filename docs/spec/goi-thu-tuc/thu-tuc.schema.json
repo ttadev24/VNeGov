@@ -15,7 +15,11 @@
       "items": {
         "type": "object",
         "required": ["name", "required"],
-        "properties": { "name": { "type": "string" }, "required": { "type": "boolean" } }
+        "properties": {
+          "name": { "type": "string" },
+          "required": { "type": "boolean" },
+          "x:kind": { "const": "note", "description": "Dòng là lưu ý, không phải giấy tờ: phiếu chuẩn bị hiện nó ở mục Lưu ý; vắng thì dòng là giấy tờ" }
+        }
       }
     },
     "offers": { "$ref": "#/$defs/offer" },

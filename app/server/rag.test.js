@@ -71,6 +71,16 @@ test('service chunk states documents, fee, deadline and where to file', () => {
   assert.ok(text.includes('(không bắt buộc)'))
 })
 
+test('a note of the procedure is a "Lưu ý" of its chunk, not a paper to bring', () => {
+  const text = sources.filter((c) => sourceIdOf(c.source_id) === '1.000894').map((c) => c.text).join('\n')
+  const note = data.services.find((s) => s.identifier === '1.000894').documentsRequired.find((d) => d['x:kind'] === 'note')
+  assert.ok(note, 'the 1.000894 data marks its note')
+  const papers = text.slice(text.indexOf('Giấy tờ cần có:'), text.indexOf('Lưu ý:'))
+  assert.ok(papers.includes('Tờ khai đăng ký kết hôn'))
+  assert.ok(!papers.includes(note.name), 'the note is not listed among the papers')
+  assert.ok(text.includes(`Lưu ý:\n- ${note.name}`))
+})
+
 test('ward chunk lists the old units it came from', () => {
   const text = sources.find((c) => c.source_kind === 'area').text
   assert.equal(text, 'Phường Phú Lợi được hình thành từ: Phường Hiệp Thành (Thành phố Thủ Dầu Một, Tỉnh Bình Dương).')

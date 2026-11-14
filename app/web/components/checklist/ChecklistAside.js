@@ -18,18 +18,18 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import Link from 'next/link'
-import { durationText } from '../../lib/helpers.js'
 import { fee } from '../../lib/serviceRow.js'
-import { citeHref, citeLabel } from '../../lib/checklistView.js'
+import { citeHref, citeLabel, deadlineText } from '../../lib/checklistView.js'
 
 /** Fee, deadline and place of the sheet, with the articles they rest on, and the code and QR that reopen it. */
 export default function ChecklistAside({ checklist, code }) {
   const { fee: cost, time, place, validity, citations = [] } = checklist
+  const deadline = deadlineText(time)
   return (
     <aside className="check-aside" aria-label="Lệ phí, thời hạn và mã phiếu">
       <dl className="check-facts">
         <div><dt>Lệ phí</dt><dd className="check-big">{fee({ price: cost?.amount ?? null })}</dd>{cost?.exemptNote && <dd className="check-sub">{cost.exemptNote}</dd>}</div>
-        <div><dt>Thời hạn</dt><dd className="check-big">{time?.text || durationText(time?.iso) || 'Chưa rõ'}</dd></div>
+        <div><dt>Thời hạn</dt>{deadline.figure && <dd className="check-big">{deadline.figure}</dd>}{deadline.note && <dd className="check-sub">{deadline.note}</dd>}</div>
         <div><dt>Nơi nộp</dt><dd>{place || 'Chưa rõ'}</dd></div>
         {validity && <div><dt>Giá trị sử dụng</dt><dd>{validity}</dd></div>}
       </dl>

@@ -135,9 +135,16 @@ def _place(item):
     return _clean({'ma': _scalar(item.get('code')), 'ten': _scalar(item.get('name'))})
 
 
+def _is_note(d):
+    """A documentsRequired entry marked "x:kind": "note" is a note to read, not a paper to bring."""
+    return d.get('x:kind') == 'note'
+
+
 def service_detail(ld):
     """The public facts of a procedure; internal workflow fields (form fields, verification roles) stay out."""
     ld, offers = _dict(ld), _dict(_dict(ld).get('offers'))
+    docs = [d for d in ld.get('documentsRequired') or [] if isinstance(d, dict)]
+    notes = [n for n in (_scalar(d.get('name')) for d in docs if _is_note(d)) if n is not None]
     return _clean({
         'ma': _scalar(ld.get('identifier')),
         'ten': _scalar(ld.get('name')),
@@ -149,7 +156,8 @@ def service_detail(ld):
         'ghi_chu_thoi_han': _scalar(ld.get('x:processingTimeNote')),
         'thoi_gian_xac_minh': _scalar(ld.get('x:verificationTime')),
         'giay_to': [_clean({'ten': _scalar(d.get('name')), 'bat_buoc': _scalar(d.get('required'))})
-                    for d in ld.get('documentsRequired') or [] if isinstance(d, dict)],
+                    for d in docs if not _is_note(d)],
+        'luu_y': notes or None,
         'can_cu': _strings(ld.get('legislation')),
         'tham_quyen': _scalar(ld.get('x:jurisdiction')),
         'cap_giay': _scalar(ld.get('x:issuesCertificate')),

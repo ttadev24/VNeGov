@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
-import { evaluateChecklist, nextQuestion, validateRuleSet } from './rules.js'
+import { evaluateChecklist, isNote, nextQuestion, validateRuleSet } from './rules.js'
 
 const data = new URL('../data/', import.meta.url)
 const read = (path) => JSON.parse(readFileSync(new URL(path, data), 'utf8'))
@@ -149,4 +149,43 @@ test('validateRuleSet rejects unknown facts, options, keys and doc types', () =>
 
 test('validateRuleSet accepts the seeded 1.004873 rules', () => {
   assert.deepEqual(validateRuleSet(ruleSet, { service, articles, docTypes }), [])
+})
+
+const marriage = read('services/1.000894.jsonld')
+const NOTE_KEY = 'khong-uy-quyen'
+
+test('a documentsRequired entry marked x:kind note is a note of the sheet, not a paper', () => {
+  const entry = marriage.documentsRequired.find((d) => d.key === NOTE_KEY)
+  assert.equal(isNote(entry), true)
+  const c = evaluateChecklist({ service: marriage })
+  assert.equal(c.items.find((i) => i.key === NOTE_KEY), undefined)
+  assert.deepEqual(c.items.map((i) => i.key), ['to-khai', 'can-cuoc', 'xac-nhan-cu-tru'])
+  assert.deepEqual(c.notes, [{ text: entry.name }])
+  assert.equal(c.requiredTotal, 2)
+})
+
+test('a note keeps its basis when it has one, and comes before the notes of the rules', () => {
+  const svc = { ...marriage, documentsRequired: [
+    { key: 'to-khai', name: 'Tờ khai', docType: 'to-khai', required: true },
+    { key: 'luu-y', name: 'Hai bên cùng có mặt', docType: null, required: false, 'x:kind': 'note', basis: { article: 'luat-ho-tich-2014/dieu-18' } },
+  ] }
+  const rules = { facts: [], rules: [{ id: 'r1', when: {}, then: [{ op: 'note', text: 'Ghi chú của quy tắc' }], basis: { article: 'a/dieu-1' } }] }
+  const c = evaluateChecklist({ service: svc, ruleSet: rules })
+  assert.deepEqual(c.items.map((i) => i.key), ['to-khai'])
+  assert.deepEqual(c.notes, [
+    { text: 'Hai bên cùng có mặt', basis: { article: 'luat-ho-tich-2014/dieu-18' } },
+    { text: 'Ghi chú của quy tắc', basis: { article: 'a/dieu-1' } },
+  ])
+})
+
+test('isNote is true only for the explicit marker, never for a paper without a type', () => {
+  assert.equal(isNote({ key: 'ban-chinh', docType: null, required: true }), false)
+  assert.equal(isNote({ key: 'x', 'x:kind': 'paper' }), false)
+  assert.equal(isNote(undefined), false)
+})
+
+test('validateRuleSet refuses a rule that requires or removes a note', () => {
+  const rules = { facts: [], rules: [{ id: 'r1', when: {}, then: [{ op: 'require-doc', key: NOTE_KEY }], basis: { article: 'none' } }] }
+  const errors = validateRuleSet(rules, { service: marriage, articles: {} })
+  assert.ok(errors.includes(`Quy tắc r1: giấy tờ "${NOTE_KEY}" không có trong hồ sơ của thủ tục`), errors.join('\n'))
 })
