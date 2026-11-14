@@ -31,12 +31,12 @@ import { OFFICER_IDLE, officerRow, officerStep } from '../../lib/officerBox.js'
  * The question box: text, the microphone, and the two doors to a paper (upload and camera both open /doc-giay; nothing is read here).
  * onChange gets the text; onHeard tells the page the text came from the microphone; onMicTap runs on a tap of the microphone
  * (the page stops any reading and unlocks sound inside the tap). inputRef lets the page focus the box. help is a line of guidance
- * under the box, read with it by a screen reader; notice is one more line under it (which model answers).
+ * under the box, read with it by a screen reader.
  * officer adds "Hỏi cán bộ", which sends the text in the box to the Sở as the person typed it; a text too short for an officer,
  * a greeting or a question already sent shows no button. The tracking code stays until the next question is sent, whatever
  * happens to the box (lib/officerBox.js). The ID-number reminder is the help line, so the button does not repeat it.
  */
-export default function Composer({ id, label, value, onChange, onSubmit, onHeard, onMicTap, inputRef, busy = false, large = false, placeholder = '', help = '', notice = '', officer = false }) {
+export default function Composer({ id, label, value, onChange, onSubmit, onHeard, onMicTap, inputRef, busy = false, large = false, placeholder = '', help = '', officer = false }) {
   const own = useRef(null)
   const ref = inputRef ?? own
   const [micNote, setMicNote] = useState('')
@@ -65,7 +65,7 @@ export default function Composer({ id, label, value, onChange, onSubmit, onHeard
         value={value}
         maxLength={MAX_QUESTION}
         placeholder={placeholder}
-        aria-describedby={[help && `${id}-help`, notice && `${id}-notice`].filter(Boolean).join(' ') || undefined}
+        aria-describedby={help ? `${id}-help` : undefined}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (ready) onSubmit(value) } }}
       />
@@ -92,7 +92,6 @@ export default function Composer({ id, label, value, onChange, onSubmit, onHeard
         </div>
       )}
       {help && <p id={`${id}-help`} className="help-line">{help}</p>}
-      {notice && <p id={`${id}-notice`} className="help-line">{notice}</p>}
       {micNote && <p className="mic-note" role="status">{micNote}</p>}
     </form>
   )
