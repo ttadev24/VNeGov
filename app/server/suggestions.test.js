@@ -104,7 +104,25 @@ test('an option that reads like a procedure name stays only when it is a publish
   assert.deepEqual(dropInventedOptions(['Cấp giấy chứng nhận vệ sinh', 'Đăng ký khai sinh'], catalog), ['Đăng ký khai sinh'])
   assert.deepEqual(dropInventedOptions(['Thủ tục đăng ký kết hôn', 'Xin giấy phép xây dựng', 'Chứng thực bản sao từ bản chính'], catalog),
     ['Thủ tục đăng ký kết hôn', 'Chứng thực bản sao từ bản chính'], 'a leading "Thủ tục" and a shortened long name still match')
-  assert.deepEqual(dropInventedOptions(['Thay đổi hộ tịch', 'Xác nhận cư trú', 'Trích lục bản án'], catalog), [])
+  assert.deepEqual(dropInventedOptions(['Cấp giấy chứng nhận vệ sinh', 'Xin cấp giấy phép xây dựng', 'Chứng thực chữ ký'], catalog), [])
+})
+
+// The spec's procedure words only (Cấp, Đăng ký, Xin, Thủ tục) and Chứng thực; "Xin" only before a paper or a procedure word.
+test('only the procedure words of the spec mark an option as a procedure; other phrases are kept', () => {
+  const kept = ['Thay đổi hộ tịch', 'Xác nhận cư trú', 'Trích lục bản án', 'Xin việc', 'Xin visa', 'Xác nhận để vay vốn', 'Mua bán nhà đất']
+  assert.deepEqual(dropInventedOptions(kept, catalog), kept)
+})
+
+test('a paper asked for or made out is matched by the paper: "Xin giấy …" and "Xác nhận …" find "Cấp Giấy …"', () => {
+  assert.deepEqual(dropInventedOptions(['Xin giấy xác nhận tình trạng hôn nhân', 'Xác nhận tình trạng hôn nhân', 'Làm giấy xác nhận tình trạng hôn nhân'], catalog),
+    ['Xin giấy xác nhận tình trạng hôn nhân', 'Xác nhận tình trạng hôn nhân', 'Làm giấy xác nhận tình trạng hôn nhân'])
+  assert.deepEqual(dropInventedOptions(['Xin xác nhận độc thân', 'Cấp giấy xác nhận độc thân'], catalog), [])
+})
+
+test('a published name with a qualifier after it is kept; words before the name are not', () => {
+  assert.deepEqual(dropInventedOptions(['Đăng ký khai sinh cho con', 'Đăng ký khai sinh quá hạn', 'Đăng ký kết hôn với người nước ngoài'], catalog),
+    ['Đăng ký khai sinh cho con', 'Đăng ký khai sinh quá hạn', 'Đăng ký kết hôn với người nước ngoài'])
+  assert.deepEqual(dropInventedOptions(['Đăng ký lại khai sinh', 'Đăng ký khai sinhh'], catalog), [])
 })
 
 test('short circumstance phrases are kept, and a word that only shares the letters of a procedure verb is no verb', () => {

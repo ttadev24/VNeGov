@@ -849,6 +849,31 @@ test('a general note passes only without legal references, amounts, durations or
   for (const text of ['', '   ', 42, null, undefined]) assert.equal(checkNote(text), null, String(text))
 })
 
+// Each family the review found passing; a note fails closed, so a doubtful form drops it whole.
+test('a general note also drops abbreviations, spelled numbers, fees, durations, ages, dates, links and phone numbers', () => {
+  const families = {
+    abbreviations: ['Theo NĐ 123 thì nộp ở phường.', 'Theo NĐ-CP hướng dẫn, nộp ở phường.', 'Theo TT 04 thì cần tờ khai.', 'Theo QĐ 12 của UBND.',
+      'Nghị quyết NQ 18 quy định.', 'Theo BLDS, bạn cần đủ tuổi.', 'Theo BLHS thì bị phạt.', 'Xem Đ.18 nhé.', 'Xem Đ. 18 nhé.'],
+    spelledArticle: ['Xem khoản hai Điều mười tám.', 'Theo điều mười tám thì nộp ở phường.'],
+    otherInstruments: ['Theo Hiến pháp.', 'Theo pháp lệnh về phí.', 'Theo công văn của Sở.', 'Theo chỉ thị của UBND.'],
+    feeNumbers: ['Lệ phí 100.000.', 'Lệ phí là 100.000 mỗi lần.', 'Phí 20 một bản.', 'Mức thu 8000 cho mỗi bản.', 'Lệ phí là hai trăm.'],
+    foreignMoney: ['Lệ phí 5 USD.', 'Khoảng 10 EUR.', 'Khoảng $5.', 'Khoảng 5 đô la.'],
+    durations: ['Mất khoảng một tuần.', 'Mất khoảng nửa tháng.', 'Mất hai tuần.', 'Mất mười lăm phút.', 'Mất 5 hôm.', 'Mất vài ngày.', 'Chờ ba tiếng.'],
+    ages: ['Nam từ đủ 20 tuổi thì được kết hôn.', 'Trẻ dưới 6 tuổi được miễn.'],
+    percent: ['Giảm 50% lệ phí.'],
+    free: ['Thủ tục này miễn phí.', 'Được miễn lệ phí.', 'Không mất lệ phí.', 'Chẳng mất phí gì.'],
+    dates: ['Có hiệu lực từ ngày 1/7/2025.', 'Từ 01/07/2025 thì nộp ở phường.'],
+    links: ['Nộp tại https://dichvucong.gov.vn/abc.', 'Xem http://x.vn.', 'Vào www.dichvucong.gov.vn để nộp.'],
+    phones: ['Gọi 1900 1234 để hỏi.', 'Gọi 028 3829 1234.', 'Gọi 0901234567.', 'Gọi 090.123.4567.'],
+    codes: ['Mã thủ tục 1.00894.', 'Mã 1.0089 nhé.', 'Thủ tục 2.000815 nhé.'],
+  }
+  for (const [family, texts] of Object.entries(families)) for (const text of texts) assert.equal(checkNote(text), null, `${family}: ${text}`)
+  for (const text of ['Bạn nên hỏi UBND phường và mang 2 bản sao.', 'Bạn nên mang giấy tờ tùy thân và hỏi cán bộ Tư pháp.',
+    'Bạn có thể hỏi trên Cổng Dịch vụ công.', 'Trong buổi sáng, bạn hỏi cán bộ.',
+    'Đăng nhập bằng tài khoản VNeID rồi hỏi cán bộ.', 'Đi đến UBND phường, hỏi bộ phận một cửa.'])
+    assert.equal(checkNote(text), text, text)
+})
+
 test('tham_khao tells the model the limits its note is held to', () => {
   assert.equal(THAM_KHAO_TOOL.function.name, 'tham_khao')
   const { text } = THAM_KHAO_TOOL.function.parameters.properties
@@ -878,6 +903,12 @@ test('the second call offers no answer tool and its prompt asks for hoi_lai or t
   assert.match(second, /hoi_lai/)
   assert.match(second, /tham_khao/)
   assert.match(second, /600 ký tự/)
+  assert.match(first, /không dùng hiểu biết ngoài căn cứ/, 'the answer keeps its rule')
+  assert.doesNotMatch(second, /không dùng hiểu biết ngoài căn cứ|chuẩn bị gì/, 'a general note is not an answer from the bases')
+  assert.match(second, /Tham khảo, chưa có căn cứ pháp lý/)
+  assert.match(second, /UBND phường\/xã, Cổng Dịch vụ công/)
+  assert.match(THAM_KHAO_TOOL.function.description, /chỉ là hướng dẫn chung.*Tham khảo, chưa có căn cứ pháp lý/)
+  assert.doesNotMatch(THAM_KHAO_TOOL.function.description, /chuẩn bị gì/)
   assert.match(second, /\[1\] article:luat-ho-tich-2014\/dieu-16/, 'the same bases')
   assert.deepEqual(d.calls.chat[1].messages.slice(1), d.calls.chat[0].messages.slice(1), 'the same turns')
 })
@@ -897,6 +928,12 @@ test('options the model made up are dropped, and with fewer than two left the ci
   const kept = await ask({ question: 'khai sinh' }, turns([failed('m'), { ...mixed, model: 'm' }]))
   assert.deepEqual(kept, { kind: 'clarify', source: 'ai', text: 'Bạn muốn khai sinh cho ai?', model: 'm',
     options: [{ value: 'Con mới sinh', label: 'Con mới sinh' }, { value: 'Người lớn', label: 'Người lớn' }] })
+})
+
+test('the model down on the second call still says which model ran the first', async () => {
+  let n = 0
+  const d = deps({ chat: async () => { if (n++ === 0) return failed('m1'); throw new TypeError('fetch failed') } })
+  assert.deepEqual(await ask({ question: 'Xây nhà cần giấy phép gì?' }, d), noBasisFor('Xây nhà cần giấy phép gì?', 'm1'))
 })
 
 test('a malformed question back still says which model replied', async () => {

@@ -73,25 +73,24 @@ export function suggestFrom(retrieved, catalog, question) {
   return out
 }
 
-// The words a procedure name starts with; an option starting with one names a procedure ("Cấp …", "Đăng ký …").
-const PROCEDURE_VERBS = ['cấp', 'đăng ký', 'chứng thực', 'thay đổi', 'xác nhận', 'xin', 'thủ tục', 'cải chính', 'trích lục', 'ghi chú',
-  'công nhận', 'liên thông', 'giải quyết']
+// The words of the spec a procedure name starts with ("Cấp …", "Đăng ký …", "Thủ tục …") and "Chứng thực …"; "Xin …" only
+// before a paper or one of those words, so "Xin việc" or "Xin visa" is a circumstance.
+const PROCEDURE_START = /^(?:cấp|đăng ký|chứng thực|thủ tục|xin (?:giấy|cấp|đăng ký|chứng thực|thủ tục|xác nhận))(?: |$)/u
 // With its diacritics: "Cặp song sinh" is no "Cấp".
-const startsWithVerb = (option) => {
-  const text = option.normalize('NFC').toLowerCase()
-  return PROCEDURE_VERBS.some((v) => text === v || text.startsWith(`${v} `))
-}
+const startsLikeProcedure = (option) => PROCEDURE_START.test(option.normalize('NFC').toLowerCase())
+// The paper itself, without how it is asked for: "Xin giấy xác nhận …", "Cấp Giấy xác nhận …" and "Xác nhận …" are one paper.
+const paper = (name) => fold(name).replace(/^(?:(?:xin|lam|thu tuc|cap) )*(?:giay )?/, '')
 
 /**
  * The model's options without the procedures it made up: an option that reads like a procedure name is kept only when it
- * is a published one, by its whole name or the start of it ("Thủ tục " before the name allowed); a circumstance such as
- * "Đã ly hôn" is kept.
+ * is a published one, by the whole paper, the start of it (a long name shortened) or the name with a qualifier after it
+ * ("Đăng ký khai sinh cho con"); a circumstance such as "Đã ly hôn" is kept.
  */
 export function dropInventedOptions(options, catalog) {
-  const names = catalog.filter((s) => typeof s?.name === 'string').map((s) => fold(s.name)).filter(Boolean)
+  const names = catalog.filter((s) => typeof s?.name === 'string').map((s) => paper(s.name)).filter(Boolean)
   return options.filter((option) => {
-    if (!startsWithVerb(option)) return true
-    const asked = fold(option).replace(/^thu tuc /, '')
-    return names.some((n) => n === asked || n.startsWith(`${asked} `))
+    if (!startsLikeProcedure(option)) return true
+    const asked = paper(option)
+    return Boolean(asked) && names.some((n) => n === asked || n.startsWith(`${asked} `) || asked.startsWith(`${n} `))
   })
 }
