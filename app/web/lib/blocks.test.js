@@ -151,6 +151,28 @@ test('followUp marks every pick in reply to a ward question, and never copies re
   assert.equal('replyTo' in followUp(after, { answer: 'Khai sinh' }, { kind: 'clarify', source: 'ai' }), false)
 })
 
+// The ward a typed reply named is what the server reads the choice or the district against, so a button after it keeps it.
+test('followUp keeps a typed ward reply on the ward or district picked after it', () => {
+  const typed = followUp(ASKED, { text: '7' }, { kind: 'ask-ward' })
+  const ward = followUp(typed, { wardCode: '27139' }, { kind: 'choose-ward' })
+  assert.equal(ward.wardReply, '7')
+  assert.equal(ward.replyTo, 'ward')
+  assert.equal(ward.wardCode, '27139')
+  const district = followUp(typed, { district: 'Quận 3' }, { kind: 'ask-district' })
+  assert.equal(district.wardReply, '7')
+  assert.equal(district.question, 'Phường cũ của tôi nay là phường nào? 7 Quận 3')
+  const newWard = followUp(typed, { wardCode: '26740' }, { kind: 'ask-district' })
+  assert.equal(newWard.wardReply, '7')
+})
+
+test('followUp keeps the typed ward when the district is typed too, so the district does not replace it', () => {
+  const typed = followUp(ASKED, { text: '7' }, { kind: 'ask-ward' })
+  const district = followUp(typed, { text: '3' }, { kind: 'ask-district' })
+  assert.equal(district.question, 'Phường cũ của tôi nay là phường nào? 7 Quận 3')
+  assert.equal(district.wardReply, '7')
+  assert.equal(followUp(typed, { text: 'Không nhớ' }, { kind: 'ask-district' }).wardReply, undefined, '"không nhớ" still goes alone')
+})
+
 test('followUp adds a typed reply to any other question back as an answer, with no replyTo, and counts a round', () => {
   const m = { question: 'Tôi cần giấy', history: [], clarifyRounds: 0 }
   for (const result of [{ kind: 'clarify', source: 'ai' }, { kind: 'clarify', source: 'rule' }, { kind: 'answer' }]) {

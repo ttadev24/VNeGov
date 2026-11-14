@@ -212,13 +212,16 @@ export function followUp(m, pick, result) {
   const ward = WARD_QUESTIONS.has(result?.kind)
   const base = { question: m.question, history: m.history, wardCode: m.wardCode, serviceCode: m.serviceCode, facts: m.facts, clarifyRounds: m.clarifyRounds ?? 0, ...(ward && { replyTo: 'ward' }) }
   const round = base.clarifyRounds + 1
-  if (pick.wardCode) return { ...base, wardCode: pick.wardCode }
-  if (pick.district) return { ...base, question: joined(pick.district) }
+  // The server reads a ward or district picked after a typed ward reply against that reply, so it goes along.
+  const typed = ward && m.wardReply ? { wardReply: m.wardReply } : {}
+  if (pick.wardCode) return { ...base, ...typed, wardCode: pick.wardCode }
+  if (pick.district) return { ...base, ...typed, question: joined(pick.district) }
   if (pick.fact) return { ...base, facts: { ...m.facts, [pick.fact]: pick.value }, serviceCode: result.serviceCode ?? m.serviceCode, clarifyRounds: round }
   if (typeof pick.text === 'string') {
     const text = pick.text.trim()
     if (isGreeting(text) || (ward && isDontKnow(text))) return { ...base, question: text }
-    if (ward) return { ...base, question: joined(districtReply(text, result.kind)), wardReply: text }
+    // A district typed after a typed ward joins the question; the ward stays the reply.
+    if (ward) return { ...base, question: joined(districtReply(text, result.kind)), wardReply: result.kind === 'ask-district' && m.wardReply ? m.wardReply : text }
     return { ...base, question: joined(text), serviceCode: result?.serviceCode ?? m.serviceCode, clarifyRounds: round }
   }
   return { ...base, question: joined(pick.answer), clarifyRounds: round }

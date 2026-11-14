@@ -1079,3 +1079,53 @@ test('a ward with a procedure question still goes to the model, with the ward fa
   const choose = await ask({ question: 'Phường Hiệp Thành cũ nay là phường nào?' }, talkDeps())
   assert.equal(choose.kind, 'choose-ward', 'a divided ward still offers its new wards')
 })
+
+// After a typed ward reply the citizen taps a ward or a district; the web sends that typed reply again with the tap.
+const tapped = async (body) => {
+  const d = talkDeps()
+  d.index = realIndex
+  return ask({ replyTo: 'ward', ...body }, d)
+}
+
+test('a ward tapped after a typed reply is that ward, answered from the area data', async () => {
+  const r = await tapped({ question: `${WARD_QUESTION} Phú Thọ`, wardReply: 'Phú Thọ', wardCode: '25747' })
+  assert.equal(r.kind, 'answer')
+  assert.deepEqual(r.ward, { code: '25747', name: 'Phường Thủ Dầu Một' })
+  assert.equal(r.text, 'Phường Phú Thọ (Thành phố Thủ Dầu Một) nay thuộc Phường Thủ Dầu Một.')
+  assert.equal(r.model, null)
+})
+
+test('a district tapped after a typed reply narrows the reply to the ward of that district', async () => {
+  const r = await tapped({ question: `${WARD_QUESTION} 7 Quận 5`, wardReply: '7' })
+  assert.equal(r.kind, 'answer')
+  assert.deepEqual(r.ward, { code: '27316', name: 'Phường An Đông' })
+  assert.equal(r.model, null)
+  const divided = await tapped({ question: `${WARD_QUESTION} 7 Quận 8`, wardReply: '7' })
+  assert.equal(divided.kind, 'choose-ward')
+  assert.deepEqual(divided.candidates.map((c) => c.code).sort(), ['27424', '27619'])
+  const chosen = await tapped({ question: `${WARD_QUESTION} 7 Quận 8`, wardReply: '7', wardCode: '27619' })
+  assert.deepEqual(chosen.ward, { code: '27619', name: 'Xã Bình Hưng' })
+  const named = await tapped({ question: `${WARD_QUESTION} Phú Mỹ Quận 7`, wardReply: 'Phú Mỹ' })
+  assert.equal(named.kind, 'choose-ward', 'never the way out for a ward the data knows')
+})
+
+test('a district tapped after a reply read as several kinds keeps only the reading in that district', async () => {
+  const first = await tapped({ question: `${WARD_QUESTION} Tân Hưng`, wardReply: 'Tân Hưng' })
+  assert.equal(first.kind, 'ask-district')
+  const r = await tapped({ question: `${WARD_QUESTION} Tân Hưng Huyện Bàu Bàng`, wardReply: 'Tân Hưng' })
+  assert.deepEqual(r.ward, { code: '25813', name: 'Phường Bến Cát' })
+  assert.equal(r.model, null)
+})
+
+test('a numbered reply is found apart from the number of the district tapped after it', async () => {
+  for (const [reply, district, code] of [['1', 'Quận 10', '27190'], ['5', 'Quận 5', '27316']]) {
+    const r = await tapped({ question: `${WARD_QUESTION} ${reply} ${district}`, wardReply: reply })
+    assert.deepEqual(r.ward?.code, code, `${reply} ${district}`)
+  }
+})
+
+test('a reply whose name only looks like a kind word without diacritics ("Xà Bang") is still read as a name', async () => {
+  const r = await tapped({ question: `${WARD_QUESTION} Xà Bang`, wardReply: 'Xà Bang' })
+  assert.deepEqual(r.ward, { code: '26596', name: 'Xã Châu Đức' })
+  assert.equal(r.model, null)
+})

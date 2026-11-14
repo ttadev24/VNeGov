@@ -469,19 +469,35 @@ export async function ask(params, deps) {
 }
 
 const PLACE_LEAD = /^(ở|o|tại|tai|thuộc|thuoc|là|la)\s+/iu
-const WARD_KIND = /(^| )(phuong|xa|thi tran|dac khu)( |$)/
+// Read on the reply as typed: without its diacritics "Xà Bang" would start with the kind word "xa".
+const WARD_KIND = /(?<![\p{L}\p{N}])(phường|xã|thị trấn|đặc khu|p\.|x\.|tt\.)(?![\p{L}\p{N}])/iu
 const WARD_HELP_REPLY = { kind: 'ward-help', text: WARD_HELP, links: [{ label: 'Xem bản đồ phường mới', href: '/do-thi' }] }
 
 /**
  * The places a bare reply to the ward question names: as written when it has its kind word, else read as a phường, a xã
  * and a thị trấn ("Tân Thông Hội" is a xã, "12" a numbered phường). Places of the instance first, then places outside it.
+ * text: the reply as typed (`reply`) followed by any district added to the question after it.
  */
-function replyMatches(text, index) {
+function replyMatches(text, reply, index) {
   const bare = text.replace(PLACE_LEAD, '')
-  const found = WARD_KIND.test(normalise(bare)) ? [findAreas(bare, index)] : ['phường', 'xã', 'thị trấn'].map((k) => findAreas(`${k} ${bare}`, index))
+  const found = WARD_KIND.test(bare.normalize('NFC')) ? [findAreas(bare, index)] : ['phường', 'xã', 'thị trấn'].map((k) => findAreas(`${k} ${bare}`, index))
   const all = found.flat()
   const hcm = all.filter((m) => m.kind !== 'outside')
-  return hcm.length ? hcm : all
+  // A district added after the reply settles which kind was meant: "Tân Hưng" then "Huyện Bàu Bàng" is the xã there, not the
+  // phường. Only the added words count: "Củ Chi" is a district's name too, yet names no district.
+  const words = ` ${normalise(text.slice(reply.length))} `
+  const named = (d) => [normalise(d), bareDistrict(d)].some((n) => n && words.includes(` ${n} `))
+  const inDistrict = hcm.filter((m) => m.kind === 'legacy' && named(m.old.district))
+  return inDistrict.length ? inDistrict : hcm.length ? hcm : all
+}
+
+const DISTRICT_END = /(^| )(quan|huyen|thanh pho|thi xa)$/
+// Where the reply stands in the question: its last whole-word place that is not the number of a district added after it
+// ("7" in "… 7 Quận 7"), or -1.
+function replyIn(question, reply) {
+  const at = [...question.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(reply)}(?![\\p{L}\\p{N}])`, 'giu'))]
+    .map((m) => m.index).filter((i) => !DISTRICT_END.test(normalise(question.slice(0, i))))
+  return at.length ? at.at(-1) : -1
 }
 
 const wardCitations = (ward) => [{ id: `area:${ward.code}`, uri: uri('area', ward.code), label: ward.name }]
@@ -492,7 +508,10 @@ async function reply({ question, history = [], wardCode, serviceCode: knownServi
   if (isGreeting(question)) return greeting(question, catalog)
   if (replyTo === 'ward' && isDontKnow(question)) return WARD_HELP_REPLY
   const inQuestion = findAreas(question, index)
-  const fromReply = replyTo === 'ward' && wardReply ? replyMatches(wardReply, index) : []
+  // Words after the reply in the question are a district tapped or typed after it ("7" then "Quận 5"): they narrow the reply.
+  const replyAt = wardReply ? replyIn(question, wardReply) : -1
+  const replyText = replyAt < 0 ? wardReply : question.slice(replyAt)
+  const fromReply = replyTo === 'ward' && wardReply ? replyMatches(replyText, wardReply, index) : []
   // A question that already names a ward was answered by choose-ward or ask-district: the reply is the district (it is in
   // the question) or one of the offered wards. Only a question without a ward takes its ward from the reply.
   const namedInQuestion = inQuestion.some((m) => m.kind !== 'outside')
@@ -508,7 +527,7 @@ async function reply({ question, history = [], wardCode, serviceCode: knownServi
   if (reply) return reply
   // The LLM gets the question without its place too: the ward is in the system prompt, and an old name confuses it.
   // A ward reply appended to the question was resolved by lookup too, so it leaves the query with the rest of the place.
-  const said = usedReply && question.endsWith(wardReply) ? question.slice(0, -wardReply.length).trim() || question : question
+  const said = usedReply && replyAt >= 0 ? question.slice(0, replyAt).trim() || question : question
   const asked = withoutPlaces(said, matches, ward)
   const legacy = matches.find((m) => m.kind === 'legacy')
   const placed = ward && legacy ? { ...ward, old: legacy.old, candidates: legacy.candidates } : ward
