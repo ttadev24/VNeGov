@@ -40,7 +40,6 @@ import { formatDay, isValidDay, todayVN } from '../../../lib/asOf.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { MAX_QUESTION, NO_ID_NUMBERS, readAskParam } from '../../../lib/askParam.js'
 
-const CLAUDE_NOTICE = 'Trợ lý đang dùng mô hình Claude (Anthropic); câu hỏi đã được ẩn số giấy tờ trước khi gửi.'
 const EXAMPLES = ['Phường cũ của tôi nay là phường nào?', 'Khai sinh cho con cần giấy tờ gì?', 'Chứng thực bản sao ở đâu?']
 
 export default function AskPage() {
@@ -52,7 +51,6 @@ export default function AskPage() {
   const [busy, setBusy] = useState(false)
   const [micNote, setMicNote] = useState('')
   const [speak, setSpeak] = useState(false) // the server can read answers aloud: both tts and asr are up
-  const [provider, setProvider] = useState(null) // who answers: 'ollama' or 'anthropic', once /public/assistant has said
   const [readMode, setReadMode] = useState('voice')
   const [reading, setReading] = useState(null) // { id, state, index, notes } of the one answer being read
   const player = useRef(null)
@@ -69,8 +67,6 @@ export default function AskPage() {
   useEffect(() => {
     mounted.current = true
     publicApi('/voice').then((v) => setSpeak(Boolean(v.speak)), () => setSpeak(false))
-    // Without the answer the page says nothing about the model; the failure is still logged.
-    publicApi('/assistant').then((a) => setProvider(a.provider), (e) => console.error('hoi-dap: /public/assistant', e))
     const onKey = (e) => e.key === 'Escape' && player.current?.stop()
     document.addEventListener('keydown', onKey)
     return () => {
@@ -251,7 +247,7 @@ export default function AskPage() {
 
       <Composer id="question" label="Câu hỏi của bạn" value={input} busy={busy} inputRef={inputRef} placeholder="Ví dụ: Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn"
         onChange={onInput} onSubmit={ask} onHeard={() => { heard.current = true }} onMicTap={onMicTap} help={NO_ID_NUMBERS}
-        notice={provider === 'anthropic' ? CLAUDE_NOTICE : ''} officer />
+        officer />
       {speak && (
         <label className="read-mode">
           Tự đọc:
