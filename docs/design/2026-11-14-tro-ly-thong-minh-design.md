@@ -55,7 +55,7 @@ Khi demo thật (ban giám khảo 7–9/12/2026) người dùng muốn câu tr�
 ## 3. Ràng buộc
 
 - Mọi quy tắc của `CLAUDE.md`: header Apache ở mọi tệp mới, tài liệu tiếng Việt, cấu hình chỉ qua `.env`/biến môi trường có mặc định, dependency OSI và cập nhật `COPYRIGHT.md` + README "Giấy phép" cùng thay đổi, công nghệ mới có ADR, giao diện theo `DESIGN.md` (sửa `DESIGN.md` trước).
-- `@anthropic-ai/sdk` (MIT) là dependency mới, người dùng đã đồng ý dùng Haiku 5.5. Gọi Claude qua SDK chính thức, không qua lớp giả lập OpenAI.
+- `@anthropic-ai/sdk` (Apache-2.0 theo metadata npm 1.8.0; kiểm lại bằng tệp LICENSE gốc khi thêm) là dependency mới, người dùng đã đồng ý dùng Haiku 5.5. Gọi Claude qua SDK chính thức, không qua lớp giả lập OpenAI.
 - Claude API là dịch vụ đóng nên chỉ là **tuỳ chọn**: mặc định `ollama`, thiếu key thì chạy như hiện nay; README ghi rõ.
 - API key người dùng tự đặt vào `.env` (`ANTHROPIC_API_KEY`). Không đọc, in, ghi hay commit key. `scripts/init-env.sh` thêm khoá rỗng nếu chưa có, không sinh giá trị.
 - Riêng tư: chỉ câu hỏi (đã làm sạch) và các đoạn căn cứ công khai được gửi sang Anthropic. **Đọc giấy tờ (`paperReader`) luôn dùng Ollama**, bất kể `LLM_PROVIDER`.
