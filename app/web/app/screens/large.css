@@ -69,6 +69,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .large-text .bubble { font-size: 20px; }
   .large-text .bubble a { display: inline-flex; align-items: center; min-height: 64px; }
   .large-text .read-bar { display: flex; flex-wrap: wrap; gap: 12px; }
+  .large-text .read-state { align-self: center; font-size: 17px; }
   .large-text .basis summary { min-height: 64px; }
 
   /* The compact cards of Hỏi đáp on a large-text screen (DESIGN.md section 7, Asking in Chữ lớn): 20px text, 17px labels and
