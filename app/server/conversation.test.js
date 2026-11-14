@@ -21,7 +21,7 @@
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { asksWardChange, isDontKnow, isGreeting, isThanks } from './conversation.js'
+import { asksWardChange, isDontKnow, isGreeting, isThanks, onlyAsksWhichWard } from './conversation.js'
 import { buildAreaIndex, findAreas } from './areas.js'
 import { outsideRows } from './routes/public.js'
 
@@ -136,5 +136,20 @@ test('with the real data, a ward named with or without its kind word is not aske
   for (const t of ['Phường cũ của tôi là Bến Nghé, nay là phường nào?', 'Phường cũ của tôi nay là phường nào? Bến Nghé',
     'Phường cũ của tôi nay là phường nào? Phường Gò Vấp']) {
     assert.equal(asksReal(t), false, t)
+  }
+})
+
+// Read on the question with its places already taken out (withoutPlaces).
+test('a question left with only "which ward is it now" asks nothing the area data cannot answer', () => {
+  for (const t of ['Phường cũ của tôi nay là phường nào?', 'của tôi nay là phường nào?', 'nay thuộc phường nào vậy?', 'bây giờ là phường gì ạ',
+    'sau sáp nhập thuộc xã nào', 'Phường cũ của tôi giờ thuộc đâu?', 'đổi thành phường nào rồi?']) {
+    assert.equal(onlyAsksWhichWard(t), true, t)
+  }
+})
+
+test('a question that asks anything else besides the ward is not only a ward question', () => {
+  for (const t of ['làm khai sinh ở đâu?', 'nay là phường nào, làm khai sinh ở đâu?', 'phường nào cấp giấy xác nhận tình trạng hôn nhân?',
+    'của tôi nay là phường nào? lệ phí bao nhiêu', 'cần giấy tờ gì', 'phường cũ', '']) {
+    assert.equal(onlyAsksWhichWard(t), false, t)
   }
 })

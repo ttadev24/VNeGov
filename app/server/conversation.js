@@ -67,6 +67,18 @@ export const isThanks = (text) => isGreeting(text) && THANKS.test(normalise(text
 /** A reply that only says the person does not remember or know. */
 export const isDontKnow = (text) => onlyOf(text, DONT_KNOW)
 
+// What is left of a ward question once its places are taken out: which ward it is now, and nothing else.
+const WHICH_WARD = {
+  core: ['nao', 'gi', 'dau'],
+  filler: ['phuong', 'xa', 'thi tran', 'cu', 'moi', 'cua', 'toi', 'minh', 'em', 'nha', 'nay', 'la', 'thuoc', 'bay gio', 'gio', 'hien nay',
+    'hien tai', 'sau', 'sap nhap', 'sap xep', 'truoc day', 'truoc kia', 'o', 'tai', 'ten', 'doi', 'thanh', 'roi', 'vay', 'a', 'the', 'thi', 'da',
+    'ban', 'oi', 'nhe', 'nhi', 'ha'],
+  maxWords: 14,
+}
+
+/** The question, with its places already taken out, only asks which ward the place is now: the area data answers it. */
+export const onlyAsksWhichWard = (text) => onlyOf(text, WHICH_WARD)
+
 const KIND = '(?:phuong|xa|thi tran)'
 // The person's own or former ward ("phường cũ", "phường trước đây", "xã mình").
 const OWN_WARD = new RegExp(`(^| )${KIND} (cu|truoc day|truoc kia|cua toi|cua minh|cua em|toi|minh|em|nha toi)( |$)`)

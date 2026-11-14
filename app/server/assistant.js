@@ -25,7 +25,7 @@ import { instance } from './instance.js'
 import { sourceIdOf } from './rag.js'
 import { nextQuestion } from './rules.js'
 import { buildBlocks } from './blocks.js'
-import { asksWardChange, isDontKnow, isGreeting, isThanks } from './conversation.js'
+import { asksWardChange, isDontKnow, isGreeting, isThanks, onlyAsksWhichWard } from './conversation.js'
 import { dropInventedOptions, sampleQuestions, suggestFrom } from './suggestions.js'
 
 export const NO_BASIS = 'Tôi chưa có căn cứ để trả lời câu này. Bạn có thể gửi câu hỏi cho cán bộ Sở để được trả lời.'
@@ -480,6 +480,8 @@ function replyMatches(text, index) {
   return hcm.length ? hcm : all
 }
 
+const wardCitations = (ward) => [{ id: `area:${ward.code}`, uri: uri('area', ward.code), label: ward.name }]
+
 async function reply({ question, history = [], wardCode, serviceCode: knownService, facts = {}, clarifyRounds = 0, replyTo, wardReply }, deps) {
   const { index, laws, retrieve, chat, rulesFor = async () => null, serviceFor = async () => null, catalog = async () => [] } = deps
   // Turns that are not questions are answered before retrieval: with the history in view the model asked a ward question back.
@@ -500,6 +502,19 @@ async function reply({ question, history = [], wardCode, serviceCode: knownServi
   if (!index.areas.has(wardCode) && asksWardChange(question, matches, index)) return replyTo === 'ward' ? WARD_HELP_REPLY : { kind: 'ask-ward', text: ASK_WARD }
   const { ward, fact, reply } = resolveWard(matches, wardCode ?? picked, index, { anyKind: usedReply })
   if (reply) return reply
+  // The LLM gets the question without its place too: the ward is in the system prompt, and an old name confuses it.
+  // A ward reply appended to the question was resolved by lookup too, so it leaves the query with the rest of the place.
+  const said = usedReply && question.endsWith(wardReply) ? question.slice(0, -wardReply.length).trim() || question : question
+  const asked = withoutPlaces(said, matches, ward)
+  const legacy = matches.find((m) => m.kind === 'legacy')
+  const placed = ward && legacy ? { ...ward, old: legacy.old, candidates: legacy.candidates } : ward
+  // Which ward a named place is now is stated from the area data alone. Sent on, "… nay là phường nào?" reached a model
+  // told never to say where a ward belongs, and it asked back every time.
+  if (ward && matches.some((m) => m.kind !== 'outside') && onlyAsksWhichWard(asked)) {
+    const citations = wardCitations(ward)
+    const blocks = buildBlocks({ answer: { text: fact, citations, blocks: [], chunks: new Map() }, ward: placed, facts, laws, index })
+    return { kind: 'answer', text: fact, citations, blocks, ward, model: null }
+  }
   const canClarify = clarifyRounds < MAX_CLARIFY_ROUNDS
 
   // A procedure already known whose rules need a fact: asked from the rules, so the model is not called at all.
@@ -512,10 +527,6 @@ async function reply({ question, history = [], wardCode, serviceCode: knownServi
   // No basis still points somewhere: questions with a published basis, made by the server, never by the model.
   const noBasis = async (found, model = null, note = null) =>
     ({ kind: 'no-basis', text: NO_BASIS, suggestions: suggestFrom(found, await publishedList(), question), ...(note && { note }), model })
-  // The LLM gets the question without its place too: the ward is in the system prompt, and an old name confuses it.
-  // A ward reply appended to the question was resolved by lookup too, so it leaves the query with the rest of the place.
-  const said = usedReply && question.endsWith(wardReply) ? question.slice(0, -wardReply.length).trim() || question : question
-  const asked = withoutPlaces(said, matches, ward)
   const retrieved = await retrieve(asked)
   if (!retrieved.length) return noBasis(retrieved)
   const serviceCodes = [...new Set(retrieved.filter((c) => c.source_kind === 'service' && !c.linked).map((c) => sourceIdOf(c.source_id)))]
@@ -565,18 +576,17 @@ async function reply({ question, history = [], wardCode, serviceCode: knownServi
 
   // Which ward a place belongs to is stated by the server from area data, with that ward as the first citation.
   const areaId = ward && `area:${ward.code}`
-  const wardCitation = ward ? [{ id: areaId, uri: uri('area', ward.code), label: ward.name }] : []
+  const wardCitation = ward ? wardCitations(ward) : []
   const service = serviceCode ? await serviceFor(serviceCode) : null
   const sourced = [...ids, ...fieldSources(text, service, laws, retrieved).filter((id) => !ids.includes(id))]
   const citations = [...wardCitation, ...sourced.filter((id) => id !== areaId).map((id) => ({ id, ...citation(byId.get(id), deps) }))]
   const shown = renumberMarkers(text, retrieved, citations)
-  const legacy = matches.find((m) => m.kind === 'legacy')
   const blocks = buildBlocks({
     answer: { text, citations, blocks: Array.isArray(result.blocks) ? result.blocks.filter((b) => BLOCK_TYPES.includes(b)) : [], chunks: byId },
     service,
     ruleSet,
     facts,
-    ward: ward && legacy ? { ...ward, old: legacy.old, candidates: legacy.candidates } : ward,
+    ward: placed,
     laws,
     index,
   })

@@ -1026,8 +1026,8 @@ test('without replyTo, wardReply is ignored', async () => {
 test('the bare reply is resolved by lookup, so it is left out of the retrieval query like a ward named in the question', async () => {
   const d = deps()
   d.index = realIndex
-  await ask({ question: `${WARD_QUESTION} ở Bến Nghé`, wardReply: 'ở Bến Nghé', replyTo: 'ward' }, d)
-  assert.equal(d.calls.retrieve[0], WARD_QUESTION)
+  await ask({ question: 'Phường cũ của tôi làm khai sinh cần gì? ở Bến Nghé', wardReply: 'ở Bến Nghé', replyTo: 'ward' }, d)
+  assert.equal(d.calls.retrieve[0], 'Phường cũ của tôi làm khai sinh cần gì?')
 })
 
 // The web sends every typed reply after ask-ward, choose-ward or ask-district as wardReply; after ask-district a bare
@@ -1046,4 +1046,31 @@ test('a typed reply to choose-ward naming one of the offered wards picks it', as
   assert.equal((await ask({ question }, d)).kind, 'choose-ward')
   const r = await ask({ question: `${question} Phú Lợi`, wardReply: 'Phú Lợi', replyTo: 'ward' }, d)
   assert.deepEqual(r.ward, { code: '25750', name: 'Phường Phú Lợi' })
+})
+
+// Live with Claude Haiku: the ward was resolved, yet the stripped "… nay là phường nào?" went to the model, whose prompt bars
+// it from saying where a ward belongs, and it asked back every time. The area data answers this question on its own.
+test('a question only about which ward an old ward is now is answered from the area data, without the model', async () => {
+  const d = talkDeps()
+  d.index = realIndex
+  for (const body of [{ question: 'Phường cũ của tôi nay là phường nào? Bến Nghé', replyTo: 'ward', wardReply: 'Bến Nghé' },
+    { question: 'Phường Bến Nghé cũ của tôi nay là phường nào?' }, { question: 'Phường Bến Nghé nay thuộc phường nào vậy?' }]) {
+    const r = await ask(body, d)
+    assert.equal(r.kind, 'answer', body.question)
+    assert.equal(r.text, 'Phường Bến Nghé (Quận 1) nay thuộc Phường Sài Gòn.', body.question)
+    assert.deepEqual(r.ward, { code: '26740', name: 'Phường Sài Gòn' })
+    assert.deepEqual(r.citations.map((c) => c.id), ['area:26740'])
+    assert.equal(r.model, null)
+  }
+})
+
+test('a ward with a procedure question still goes to the model, with the ward fact in front', async () => {
+  const d = deps()
+  d.index = realIndex
+  await ask({ question: 'Phường cũ Bến Nghé, làm khai sinh ở đâu?' }, d)
+  const r = await ask({ question: 'Phường Bến Nghé cũ quận 1, làm khai sinh ở đâu?' }, d)
+  assert.equal(d.calls.chat.length, 2)
+  assert.match(r.text, /^Phường Bến Nghé \(Quận 1\) nay thuộc Phường Sài Gòn\. /)
+  const choose = await ask({ question: 'Phường Hiệp Thành cũ nay là phường nào?' }, talkDeps())
+  assert.equal(choose.kind, 'choose-ward', 'a divided ward still offers its new wards')
 })
