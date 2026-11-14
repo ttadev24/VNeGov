@@ -27,10 +27,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .check-head > div { display: grid; justify-items: start; gap: 4px; min-width: 0; }
   .check-kicker { margin: 0; color: var(--ink-3); font-size: 14px; }
   .check-status { margin: 0; color: var(--ink-2); font-size: 15px; }
-  .check-page .chip { min-height: 24px; font-size: 13px; font-weight: 600; }
-  .check-page .chip[data-tone='ok'] { background: var(--ok-soft); color: var(--ok); }
-  .check-page .chip[data-tone='warn'] { background: var(--warn-soft); color: var(--warn); }
-  .check-page .chip[data-tone='info'] { background: var(--info-soft); color: var(--info); }
   .check-empty { margin: 0; font-size: 17px; }
   .check-open { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .check-open input { flex: 1 1 200px; width: auto; }

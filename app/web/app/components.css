@@ -43,7 +43,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .btn-sm { padding: 0 12px; }
   .icon-btn {
     display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0;
-    border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); color: var(--ink-700); cursor: pointer;
+    border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--card); color: var(--ink-700); cursor: pointer;
     transition: background-color var(--base) var(--ease);
   }
   .icon-btn:hover { background: var(--muted); }
@@ -53,12 +53,26 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   }
 
   /* Cards */
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow-1); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
   a.card { color: inherit; text-decoration: none; transition: border-color var(--base) var(--ease), transform var(--base) var(--ease); }
   a.card:hover { border-color: var(--border-strong); transform: translateY(-1px); }
-  .card-soft { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-sm); transition: border-color var(--base) var(--ease); }
+  .card-soft { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-sm); transition: border-color var(--base) var(--ease); }
   .card-soft:hover { border-color: var(--border-strong); }
-  .card-quiet { background: var(--muted); border-radius: var(--radius-sm); }
+  .card-quiet { background: var(--muted); border-radius: var(--r-sm); }
+
+  /* Chip (DESIGN.md section 5): one pill; a status tone always comes with its words. */
+  .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 2px 12px;
+    border: 1px solid var(--line); border-radius: var(--pill); background: var(--surface-2); color: var(--ink);
+    font: 600 13px/1.3 var(--font-body); text-decoration: none;
+  }
+  .chip svg { flex: none; width: 14px; height: 14px; }
+  .chip[data-tone='ok'] { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+  .chip[data-tone='warn'] { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+  .chip[data-tone='info'] { background: var(--info-soft); border-color: var(--info); color: var(--info); }
+  .chip:is([data-tone='bad'], [data-tone='late']) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+  .chip[data-tone='muted'] { background: var(--surface); border-color: var(--line-2); color: var(--ink-2); }
 
   /* Help line (DESIGN.md section 5) */
   .help-line { margin: 0; color: var(--ink-3); font-size: 13px; line-height: 1.55; }

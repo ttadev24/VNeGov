@@ -23,7 +23,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 @layer screens {
   .so-dash { display: grid; gap: 16px; }
   .so-dash-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; }
-  .so-window { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
+  .so-window { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--r-sm); overflow: hidden; }
   .so-window button { min-height: 44px; padding: 0 16px; background: var(--card); color: var(--foreground); border: 0; font-weight: 600; cursor: pointer; }
   .so-window button[aria-pressed="true"] { background: var(--brand-50); color: var(--brand-700); }
   .so-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
@@ -82,8 +82,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .so-law-rows { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.8125rem; }
   .so-law-rows th, .so-law-rows td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--border); }
 
-  .so-dash .chip[data-tone="ok"] { color: var(--success-800); }
-  .so-dash .chip[data-tone="bad"] { color: var(--brand-700); font-weight: 600; }
 
   @media (max-width: 960px) { .so-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 560px) {

@@ -236,3 +236,28 @@ test('a button in Chữ lớn is 64px high and keeps the small radius', () => {
   assert.match(body, /min-height:\s*64px/)
   assert.match(body, /border-radius:\s*var\(--r-sm\)/)
 })
+
+// DESIGN.md sections 3 and 5: one radius scale; cards and chips are drawn once, in components.css.
+test('a card has the card radius and no shadow', () => {
+  const body = rules(components, '.card').join(' ')
+  assert.match(body, /border-radius:\s*var\(--r\)/)
+  assert.doesNotMatch(body, /box-shadow/)
+})
+
+test('a chip is a 13px/600 pill', () => {
+  const body = rules(components, '.chip').join(' ')
+  assert.match(body, /font:\s*600 13px/)
+  assert.match(body, /border-radius:\s*var\(--pill\)/)
+})
+
+test('the retired radius aliases are gone', () => {
+  for (const f of ALL_SHEETS) assert.doesNotMatch(strip(read(`../app/${f}`)), /--radius-(sm|card|hero)\b/, f)
+})
+
+test('the chip tones are defined in components.css only', () => {
+  const tone = /(^|[\s,(>+~])\.(kho-)?chip\[data-tone/
+  for (const f of ALL_SHEETS.filter((f) => f !== 'components.css')) {
+    for (const s of selectors(read(`../app/${f}`))) assert.doesNotMatch(s, tone, `${f}: ${s}`)
+  }
+  assert.ok(selectors(components).some((s) => /\.chip\[data-tone='ok'\]/.test(s)))
+})

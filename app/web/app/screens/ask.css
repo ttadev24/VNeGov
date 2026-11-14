@@ -146,8 +146,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .blk-doc-name { overflow-wrap: anywhere; }
   .blk-doc-text small { font-size: 13px; color: var(--ink-3); }
   .chip.blk-doc-tag { font-size: 12px; }
-  .chip[data-tone='ok'] { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
-  .chip[data-tone='warn'] { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
 
   .blk-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
   .blk-steps li { display: grid; gap: 4px; align-content: start; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); font-size: 14px; }

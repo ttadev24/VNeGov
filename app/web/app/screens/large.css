@@ -52,9 +52,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .big-state { margin: 0; }
   .large-text .big-state .chip { min-height: 44px; padding-inline: 16px; font-size: 20px; }
   .large-text .big-state .chip svg { width: 24px; height: 24px; }
-  .large-text .big-state .chip[data-tone='ok'] { background: var(--ok-soft); color: var(--ok); }
-  .large-text .big-state .chip[data-tone='warn'] { background: var(--warn-soft); color: var(--warn); }
-  .large-text .big-state .chip[data-tone='info'] { background: var(--info-soft); color: var(--info); }
 
   /* The assistant asking back: the question large, one full-width button for each answer. */
   .large-text .blk-choice { padding: 20px; }

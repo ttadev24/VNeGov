@@ -147,7 +147,7 @@ Five principles drawn from A to D. When two rules in Part II conflict, the earli
 
 ## 3. Tokens
 
-One `:root` block, matching `app/web/app/tokens.css` character for character (`app/web/lib/styles.test.js` compares the token names of this block). Components use only tokens; they never write colours, corner radii or shadows directly. The scales `--ink-N`, `--brand-N`, `--success-N`, `--warning-N`, `--info-N` and the old role group (`--card`, `--border`, `--primary`...) still exist for components not yet redone; they point to the new tokens and will be removed when the last screen is redone. New screens use only the first group: `--bg` to `--r-lg`, `--pill`, `--on-accent`, `--shadow`. The legacy aliases `--radius-sm`, `--radius-card` and `--radius-hero` are retired: components use `--r-sm`, `--r` and `--pill`. The block below still lists them until `tokens.css` drops them in the same change as this block.
+One `:root` block, matching `app/web/app/tokens.css` character for character (`app/web/lib/styles.test.js` compares the token names of this block). Components use only tokens; they never write colours, corner radii or shadows directly. The scales `--ink-N`, `--brand-N`, `--success-N`, `--warning-N`, `--info-N` and the old role group (`--card`, `--border`, `--primary`...) still exist for components not yet redone; they point to the new tokens and will be removed when the last screen is redone. New screens use only the first group: `--bg` to `--r-lg`, `--pill`, `--on-accent`, `--shadow`. The legacy aliases `--radius-sm`, `--radius-card` and `--radius-hero` are retired: components use `--r-sm`, `--r`, `--r-lg` and `--pill`.
 
 ```css
 :root {
@@ -200,9 +200,6 @@ One `:root` block, matching `app/web/app/tokens.css` character for character (`a
   --primary-hover: var(--accent-ink);
   --primary-foreground: var(--on-accent);
   --ring: var(--accent);
-  --radius-sm: 0.5rem;
-  --radius-card: 0.75rem;
-  --radius-hero: 1rem;
   --radius-pill: var(--pill);
   --space: 0.25rem;
   --shadow-1: 0 1px 2px rgb(15 22 35 / 6%);

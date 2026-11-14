@@ -71,9 +71,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   --primary-hover: var(--accent-ink);
   --primary-foreground: var(--on-accent);
   --ring: var(--accent);
-  --radius-sm: 0.5rem;
-  --radius-card: 0.75rem;
-  --radius-hero: 1rem;
   --radius-pill: var(--pill);
   --space: 0.25rem;
   --shadow-1: 0 1px 2px rgb(15 22 35 / 6%);

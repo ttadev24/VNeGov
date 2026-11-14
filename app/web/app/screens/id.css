@@ -22,7 +22,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 @layer screens {
   /* Linked-data graph and entity card. */
-  .graph-scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 1.25rem; box-shadow: var(--shadow-1); }
+  .graph-scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 1.25rem; }
   .graph-heading { font: 600 13px var(--font-body); fill: var(--ink-3); letter-spacing: 0.04em; }
   .graph-edge { fill: none; stroke: var(--line-2); stroke-width: 1.5; }
   .graph-node rect { fill: var(--surface-2); stroke: var(--line-2); transition: stroke var(--fast); }

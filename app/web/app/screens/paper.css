@@ -28,10 +28,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .paper-page .btn, .check-page .btn { height: auto; min-height: 44px; }
   .paper-page .btn[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
   .paper-page .btn-primary:disabled { background: var(--line-2); border-color: var(--line-2); color: var(--ink-2); opacity: 1; }
-  .paper-page .chip { min-height: 24px; font-size: 13px; font-weight: 600; }
-  .paper-page .chip[data-tone='ok'] { background: var(--ok-soft); color: var(--ok); }
-  .paper-page .chip[data-tone='warn'] { background: var(--warn-soft); color: var(--warn); }
-  .paper-page .chip[data-tone='info'] { background: var(--info-soft); color: var(--info); }
 
   .paper-pick, .paper-empty { display: grid; justify-items: start; gap: 12px; padding: 24px 16px; border: 1px dashed var(--line-2); border-radius: var(--r); background: var(--surface); }
   .paper-pick p, .paper-empty { margin: 0; font-size: 17px; }
