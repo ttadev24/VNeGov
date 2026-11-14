@@ -149,3 +149,29 @@ test('the bottom bar has a column for every public entry', async () => {
   if (fixed) assert.equal(Number(fixed[1]), PUBLIC_NAV.length)
   else assert.match(rule, /grid-auto-flow:\s*column/)
 })
+
+// DESIGN.md sections 2, 4 and 7: the public bar is one row, its type is on the scale, and "Chữ lớn" keeps its words on a phone.
+const SCALE = [12, 13, 14, 15, 17, 20, 24, 34, 52]
+const rules = (css, selector) => [...strip(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].split(',').some((s) => s.trim() === selector)).map((m) => m[2])
+
+test('the public top bar never wraps to a second row', () => {
+  const bar = rules(shell, '.top-bar')
+  assert.ok(bar.length > 0, '.top-bar rule not found')
+  for (const body of bar) assert.doesNotMatch(body, /flex-wrap:\s*wrap/)
+})
+
+test('the menu items of the top bar keep the shared focus ring', () => {
+  for (const body of rules(shell, '.head-item')) assert.doesNotMatch(body, /outline:\s*none/)
+})
+
+test('the "Chữ lớn" label is never hidden', () => {
+  for (const m of strip(shell).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (/display:\s*none/.test(m[2])) assert.doesNotMatch(m[1], /head-big/, m[1].trim())
+  }
+})
+
+test('every font size of shell.css is on the type scale', () => {
+  const sizes = [...strip(shell).matchAll(/font(?:-size)?:[^;}]*?(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]))
+  assert.ok(sizes.length > 10, 'no font sizes found')
+  assert.deepEqual(sizes.filter((n) => !SCALE.includes(n)), [])
+})

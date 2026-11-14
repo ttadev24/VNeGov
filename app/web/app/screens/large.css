@@ -25,6 +25,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
      The one-screen frame, the steps and the path of a question are in citizen.css; this file holds what the new flows add. */
   .large-text .btn { height: auto; min-height: 64px; padding-block: 8px; padding-inline: 20px; white-space: normal; text-align: left; line-height: 1.3; border-radius: var(--r); font-size: 20px; }
   .large-text .btn svg { width: 24px; height: 24px; }
+  /* The top bar keeps one row down to 320px (DESIGN.md section 4): under 640px its two buttons take 17px text and 12px sides. */
+  @media (max-width: 639px) {
+    .large-text .top-bar .btn { padding-inline: 12px; font-size: 17px; }
+  }
   .large-text .proc-pick-option, .large-text .proc-pick input[type='search'] { min-height: 64px; font-size: 20px; }
   .large-text .proc-pick-label, .large-text .proc-pick-code { font-size: 17px; }
   .large-text :is(a.chip, a.cite) { display: inline-flex; align-items: center; min-height: 64px; font-size: 17px; }

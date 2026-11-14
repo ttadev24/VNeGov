@@ -73,6 +73,11 @@ test('the bottom bar has four entries and every nav item names a Phosphor icon',
 })
 
 
+test('only Theo dõi câu hỏi has a short name, for the phone bar', () => {
+  assert.equal(PUBLIC_NAV.find((n) => n.href === '/theo-doi').short, 'Theo dõi')
+  for (const item of PUBLIC_NAV.filter((n) => n.href !== '/theo-doi')) assert.equal('short' in item, false, item.href)
+})
+
 test('every nav item is a page of the web client', async () => {
   const { existsSync } = await import('node:fs')
   const page = (group, href) => new URL(`../app/${group}${href === '/' ? '' : href}/page.js`, import.meta.url)

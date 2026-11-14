@@ -37,6 +37,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* Hỏi đáp */
   .ask-page { display: grid; gap: 16px; padding-top: 16px; }
   .ask-page h1, .proc-page h1 { font-size: 24px; font-weight: 800; }
+  /* The title shares its row with "Xem như ngày" (AsOfControl), whose panel wraps under them. */
+  .ask-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
   .ask-lead { margin: 0; max-width: 640px; color: var(--ink-3); }
   .ask-chat { display: grid; gap: 16px; }
   .msg { margin: 0; min-width: 0; overflow-wrap: anywhere; }
