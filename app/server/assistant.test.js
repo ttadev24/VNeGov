@@ -150,23 +150,25 @@ test('valid citations produce answer with URIs', async () => {
   assert.equal(user.content, 'Tôi làm giấy khai sinh cho con cần gì?', 'the ward is in the system prompt, the place is not repeated')
 })
 
-test('history turns reach the LLM alternating user and assistant, ending with the current question', async () => {
+test('history reaches the LLM as context inside one user message, ending with the question to answer', async () => {
   const d = deps()
-  const history = [{ role: 'user', content: 'khai sinh cần gì' }, { role: 'user', content: 'lệ phí?' }, { role: 'assistant', content: 'Lệ phí là 8.000 đồng.' }, { role: 'assistant', content: 'Thời hạn 3 ngày.' }]
+  const history = [{ role: 'user', content: 'khai sinh cần gì' }, { role: 'assistant', content: 'Lệ phí là 8.000 đồng.' }]
   await ask({ question: 'còn lệ phí?', history }, d)
   const { messages } = d.calls.chat[0]
-  assert.deepEqual(messages.map((m) => m.role), ['system', 'user', 'assistant', 'user'])
-  assert.equal(messages[1].content, 'khai sinh cần gì\nlệ phí?')
-  assert.equal(messages[2].content, 'Lệ phí là 8.000 đồng.\nThời hạn 3 ngày.')
-  assert.match(messages[0].content, /chỉ trả lời tin nhắn cuối cùng/)
+  // Earlier answers as chat turns drew the model into writing text instead of calling answer.
+  assert.deepEqual(messages.map((m) => m.role), ['system', 'user'])
+  assert.equal(messages[1].content, 'Hội thoại trước (chỉ là ngữ cảnh):\nNgười dân: khai sinh cần gì\nTrợ lý: Lệ phí là 8.000 đồng.\n\nCâu hỏi cần trả lời: còn lệ phí?')
+  assert.match(messages[0].content, /chỉ trả lời câu hỏi cần trả lời/)
 })
 
-test('an assistant turn of the history is cut to 500 characters and a leading one is dropped', async () => {
+test('without history the user message is the question alone; an assistant turn is cut to 500 characters', async () => {
+  const plain = deps()
+  await ask({ question: 'còn lệ phí?' }, plain)
+  assert.equal(plain.calls.chat[0].messages[1].content, 'còn lệ phí?')
+  assert.doesNotMatch(plain.calls.chat[0].messages[0].content, /hội thoại trước/, 'a lone question gets the prompt it always had')
   const d = deps()
-  await ask({ question: 'còn lệ phí?', history: [{ role: 'assistant', content: 'mở đầu' }, { role: 'user', content: 'khai sinh' }, { role: 'assistant', content: 'x'.repeat(900) }] }, d)
-  const { messages } = d.calls.chat[0]
-  assert.deepEqual(messages.map((m) => m.role), ['system', 'user', 'assistant', 'user'])
-  assert.equal(messages[2].content.length, 500)
+  await ask({ question: 'còn lệ phí?', history: [{ role: 'user', content: 'khai sinh' }, { role: 'assistant', content: 'x'.repeat(900) }] }, d)
+  assert.ok(d.calls.chat[0].messages[1].content.includes(`Trợ lý: ${'x'.repeat(500)}\n`))
 })
 
 test('a short follow-up is retrieved together with the previous question, a long new topic alone', async () => {
