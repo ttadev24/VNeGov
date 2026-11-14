@@ -43,6 +43,7 @@ const MAX_FACT_VALUE = 60
 const FACT_ID = /^[a-z0-9-]{1,40}$/
 const validFacts = (f) => f !== null && typeof f === 'object' && !Array.isArray(f) && Object.keys(f).length <= MAX_FACTS
   && Object.entries(f).every(([id, v]) => FACT_ID.test(id) && typeof v === 'string' && v.length <= MAX_FACT_VALUE)
+const MAX_WARD_REPLY = 100
 const NOT_QUESTIONS = new Set(['greeting', 'ward-help'])
 const USAGE_BY_KIND = { answer: 'tra-loi-ngay', 'no-basis': 'khong-can-cu', clarify: 'hoi-lai' }
 const validTurn = (t) => ['user', 'assistant'].includes(t?.role) && typeof t.content === 'string' && t.content.length <= 500
@@ -174,6 +175,9 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, log, now 
     if (![0, 1, 2].includes(clarifyRounds)) throw new HttpError(400, 'Số lần hỏi lại không hợp lệ')
     // Only 'ward' means anything; any other value is dropped, so an old or odd client still gets an answer.
     const replyTo = req.body?.replyTo === 'ward' ? 'ward' : undefined
+    // The bare reply to the ward question, read only with replyTo 'ward'; anything else is dropped the same way.
+    const reply = typeof req.body?.wardReply === 'string' ? req.body.wardReply.trim() : ''
+    const wardReply = replyTo && reply && reply.length <= MAX_WARD_REPLY ? reply : undefined
     // One clock reading for the day asked and for today, so a question near midnight cannot be read as another day.
     const at = now()
     // Read before anything is fetched: a bad day is refused, never answered for another day.
@@ -191,7 +195,7 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, log, now 
       return withTexts(chunks, found.texts)
     }
     try {
-      const asked = await ask({ question: question.trim(), history, wardCode, serviceCode, facts, clarifyRounds, replyTo }, {
+      const asked = await ask({ question: question.trim(), history, wardCode, serviceCode, facts, clarifyRounds, replyTo, wardReply }, {
         index,
         laws,
         chat,

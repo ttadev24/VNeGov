@@ -179,14 +179,15 @@ const nameOf = (m) => normalise(m.kind === 'new' ? m.area.name : m.kind === 'leg
  * Turns place matches into a ward, or a question back to the citizen. A name that is both a new ward and an old ward
  * elsewhere offers every reading in one choice; one that also has an ambiguous old reading asks for the district first.
  */
-function resolveWard(matches, wardCode, index) {
+function resolveWard(matches, wardCode, index, { anyKind = false } = {}) {
   const settled = (code, name, fact) => ({ ward: { code, name }, fact })
   const hcm = matches.filter((m) => m.kind !== 'outside')
   if (!hcm.length) {
     const area = index.areas.get(wardCode)
     return area ? settled(area.code, area.name, `Bạn đang hỏi về ${area.name}.`) : {}
   }
-  const same = hcm.filter((m) => nameOf(m) === nameOf(hcm[0]))
+  // A bare reply ("Củ Chi") is read as every kind at once, so its readings may differ in kind and are all offered.
+  const same = anyKind ? hcm : hcm.filter((m) => nameOf(m) === nameOf(hcm[0]))
   // Each candidate keeps the sentence that says, from the area data, why it is a candidate.
   const options = []
   for (const m of same) {
@@ -463,17 +464,35 @@ export async function ask(params, deps) {
   return 'model' in result ? result : { ...result, model: null }
 }
 
-async function reply({ question, history = [], wardCode, serviceCode: knownService, facts = {}, clarifyRounds = 0, replyTo }, deps) {
+const PLACE_LEAD = /^(ở|o|tại|tai|thuộc|thuoc|là|la)\s+/iu
+const WARD_KIND = /(^| )(phuong|xa|thi tran|dac khu)( |$)/
+const WARD_HELP_REPLY = { kind: 'ward-help', text: WARD_HELP, links: [{ label: 'Xem bản đồ phường mới', href: '/do-thi' }] }
+
+/**
+ * The places a bare reply to the ward question names: as written when it has its kind word, else read as a phường, a xã
+ * and a thị trấn ("Tân Thông Hội" is a xã, "12" a numbered phường). Places of the instance first, then places outside it.
+ */
+function replyMatches(text, index) {
+  const bare = text.replace(PLACE_LEAD, '')
+  const found = WARD_KIND.test(normalise(bare)) ? [findAreas(bare, index)] : ['phường', 'xã', 'thị trấn'].map((k) => findAreas(`${k} ${bare}`, index))
+  const all = found.flat()
+  const hcm = all.filter((m) => m.kind !== 'outside')
+  return hcm.length ? hcm : all
+}
+
+async function reply({ question, history = [], wardCode, serviceCode: knownService, facts = {}, clarifyRounds = 0, replyTo, wardReply }, deps) {
   const { index, laws, retrieve, chat, rulesFor = async () => null, serviceFor = async () => null, catalog = async () => [] } = deps
   // Turns that are not questions are answered before retrieval: with the history in view the model asked a ward question back.
   if (isGreeting(question)) return greeting(question, catalog)
-  if (replyTo === 'ward' && isDontKnow(question)) return { kind: 'ward-help', text: WARD_HELP, links: [{ label: 'Xem bản đồ phường mới', href: '/do-thi' }] }
-  const matches = findAreas(question, index)
+  if (replyTo === 'ward' && isDontKnow(question)) return WARD_HELP_REPLY
+  const fromReply = replyTo === 'ward' && wardReply ? replyMatches(wardReply, index) : []
+  const matches = fromReply.length ? fromReply : findAreas(question, index)
   if (matches.length && matches.every((m) => m.kind === 'outside')) return outsideReply(matches)
   // Without a ward named, retrieval found ward chunks and the model picked a ward from them: the name must come from the citizen.
-  // A ward already chosen is known: it is not asked for again.
-  if (!index.areas.has(wardCode) && asksWardChange(question, matches, index)) return { kind: 'ask-ward', text: ASK_WARD }
-  const { ward, fact, reply } = resolveWard(matches, wardCode, index)
+  // A ward already chosen is known: it is not asked for again. Nor is the same question asked twice: a reply that names
+  // no ward gets the way out instead.
+  if (!index.areas.has(wardCode) && asksWardChange(question, matches, index)) return replyTo === 'ward' ? WARD_HELP_REPLY : { kind: 'ask-ward', text: ASK_WARD }
+  const { ward, fact, reply } = resolveWard(matches, wardCode, index, { anyKind: fromReply.length > 0 })
   if (reply) return reply
   const canClarify = clarifyRounds < MAX_CLARIFY_ROUNDS
 
@@ -488,7 +507,9 @@ async function reply({ question, history = [], wardCode, serviceCode: knownServi
   const noBasis = async (found, model = null, note = null) =>
     ({ kind: 'no-basis', text: NO_BASIS, suggestions: suggestFrom(found, await publishedList(), question), ...(note && { note }), model })
   // The LLM gets the question without its place too: the ward is in the system prompt, and an old name confuses it.
-  const asked = withoutPlaces(question, matches, ward)
+  // A ward reply appended to the question was resolved by lookup too, so it leaves the query with the rest of the place.
+  const said = fromReply.length && question.endsWith(wardReply) ? question.slice(0, -wardReply.length).trim() || question : question
+  const asked = withoutPlaces(said, matches, ward)
   const retrieved = await retrieve(asked)
   if (!retrieved.length) return noBasis(retrieved)
   const serviceCodes = [...new Set(retrieved.filter((c) => c.source_kind === 'service' && !c.linked).map((c) => sourceIdOf(c.source_id)))]

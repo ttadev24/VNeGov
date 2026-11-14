@@ -112,6 +112,19 @@ test('replyTo "ward" turns "Không nhớ" into the way out; any other replyTo is
   }
 })
 
+test('wardReply counts only as a string of at most 100 characters next to replyTo "ward"', async (t) => {
+  const { ask } = await start(t, { ruleBody: null })
+  const question = 'Phường cũ của tôi nay là phường nào? Sài Gòn'
+  const ward = async (body) => (await ask({ question, ...body })).json().ward
+  assert.deepEqual(await ward({ replyTo: 'ward', wardReply: '  Sài Gòn  ' }), { code: '26740', name: 'Phường Sài Gòn' })
+  for (const body of [{ wardReply: 'Sài Gòn' }, { replyTo: 'ward', wardReply: 5 }, { replyTo: 'ward', wardReply: ['Sài Gòn'] },
+    { replyTo: 'ward', wardReply: `Sài Gòn ${'a'.repeat(100)}` }]) {
+    const r = await ask({ question, ...body })
+    assert.equal(r.statusCode, 200, JSON.stringify(body))
+    assert.equal(r.json().ward, undefined, JSON.stringify(body))
+  }
+})
+
 test('clarify carries signed speech', async (t) => {
   const { ask } = await start(t, { chat: async () => { throw new Error('the LLM must not be called') } })
   const body = (await ask({ question: 'cần gì?', serviceCode: '1.004873' })).json()

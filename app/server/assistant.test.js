@@ -977,3 +977,55 @@ test('nothing retrieved still suggests the sample questions of the published pro
     { kind: 'no-basis', text: NO_BASIS, suggestions: sampleQuestions(published), model: null })
   assert.equal(d.calls.chat.length, 0)
 })
+
+// After ask-ward the web sends the citizen's bare reply as wardReply; it may name a phường, a xã or a thị trấn.
+const hcmRows = readFileSync(new URL('../data/areas-hcm.csv', import.meta.url), 'utf8').trim().split('\n').slice(1).map((l) => l.split(','))
+const realIndex = buildAreaIndex(
+  hcmRows.map((r) => ({ code: r[0], name: r[1], district: r[2], province: r[3], new_code: r[4], is_default: r[7] === 'true' })),
+  [...new Map(hcmRows.map((r) => [r[4], { code: r[4], name: r[5] }])).values()], outsideRows())
+const WARD_QUESTION = 'Phường cũ của tôi nay là phường nào?'
+const wardReply = async (reply, extra = { replyTo: 'ward' }) => {
+  const d = deps()
+  d.index = realIndex
+  return ask({ question: `${WARD_QUESTION} ${reply}`, wardReply: reply, ...extra }, d)
+}
+
+test('a bare reply naming an old xã resolves to its new xã', async () => {
+  const r = await wardReply('Tân Thông Hội')
+  assert.equal(r.kind, 'answer')
+  assert.deepEqual(r.ward, { code: '27553', name: 'Xã Củ Chi' })
+})
+
+test('a bare reply that is a xã and an old thị trấn offers both readings, never the ward question again', async () => {
+  const r = await wardReply('Củ Chi')
+  assert.equal(r.kind, 'choose-ward')
+  assert.deepEqual(r.candidates.map((c) => c.code).sort(), ['27496', '27553'])
+})
+
+test('a bare ward reply resolves, with or without a leading ở, tại, thuộc or là', async () => {
+  for (const reply of ['Bến Nghé', 'ở Bến Nghé', 'tại Bến Nghé', 'là phường Bến Nghé', 'Bến Nghé quận 1']) {
+    const r = await wardReply(reply)
+    assert.deepEqual(r.ward, { code: '26740', name: 'Phường Sài Gòn' }, reply)
+  }
+  assert.equal((await wardReply('12')).kind, 'ask-district', 'a bare number is a numbered phường')
+})
+
+test('a reply that names no ward gives the way out, never the same question twice', async () => {
+  for (const reply of ['abc', 'nhà tôi gần chợ']) {
+    const r = await wardReply(reply)
+    assert.equal(r.kind, 'ward-help', reply)
+  }
+})
+
+test('without replyTo, wardReply is ignored', async () => {
+  const r = await wardReply('Bến Nghé', {})
+  assert.equal(r.ward, undefined)
+  assert.notEqual(r.kind, 'ward-help')
+})
+
+test('the bare reply is resolved by lookup, so it is left out of the retrieval query like a ward named in the question', async () => {
+  const d = deps()
+  d.index = realIndex
+  await ask({ question: `${WARD_QUESTION} ở Bến Nghé`, wardReply: 'ở Bến Nghé', replyTo: 'ward' }, d)
+  assert.equal(d.calls.retrieve[0], WARD_QUESTION)
+})
