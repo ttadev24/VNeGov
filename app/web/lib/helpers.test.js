@@ -37,11 +37,24 @@ test('citations link to the hash route of an /id/ path only', () => {
   assert.equal(citationHref(undefined), null)
 })
 
-test('history keeps the last 6 questions, cut to 500 characters, all as user turns', () => {
-  const h = askHistory(Array.from({ length: 8 }, (_, i) => `${i}`.padEnd(600, 'x')))
-  assert.equal(h.length, 6)
-  assert.ok(h.every((t) => t.role === 'user' && t.content.length === 500))
-  assert.equal(h[0].content[0], '2')
+test('history keeps the last 6 turns: typed questions as user turns, signed answers as assistant tokens', () => {
+  const messages = [
+    { role: 'user', text: 'x'.repeat(600) },
+    { role: 'bot', result: { kind: 'answer', turn: 'tok1' } },
+    { role: 'user', text: 'Có', choice: true },
+    { role: 'bot', result: { kind: 'clarify' } },
+    { role: 'bot', error: 'lỗi' },
+    { role: 'user', text: 'hai' },
+    { role: 'bot', result: { kind: 'answer', turn: 'tok2' } },
+  ]
+  assert.deepEqual(askHistory(messages), [
+    { role: 'user', content: 'x'.repeat(500) },
+    { role: 'assistant', token: 'tok1' },
+    { role: 'user', content: 'hai' },
+    { role: 'assistant', token: 'tok2' },
+  ])
+  const many = Array.from({ length: 8 }, (_, i) => ({ role: 'user', text: `${i}` }))
+  assert.deepEqual(askHistory(many).map((t) => t.content), ['2', '3', '4', '5', '6', '7'])
 })
 
 test('moved returns a reordered copy and leaves the list alone', () => {

@@ -27,7 +27,7 @@ const MAX_TOKEN = 2000
  * (no endpoint turns text from the browser into speech). A token is base64url({ t: words, e: expiry }) + "." + its HMAC-SHA256.
  * The default key is random per process: after a restart old tokens fail and the person asks again.
  */
-export function createSigner({ key = randomBytes(32), now = Date.now, ttlMs = DAY_MS } = {}) {
+export function createSigner({ key = randomBytes(32), now = Date.now, ttlMs = DAY_MS, maxToken = MAX_TOKEN } = {}) {
   const mac = (body) => createHmac('sha256', key).update(body).digest()
   return {
     sign(spoken) {
@@ -36,7 +36,7 @@ export function createSigner({ key = randomBytes(32), now = Date.now, ttlMs = DA
     },
     /** The words, or null for anything forged, altered, expired or not a token at all. */
     verify(token) {
-      if (typeof token !== 'string' || token.length > MAX_TOKEN) return null
+      if (typeof token !== 'string' || token.length > maxToken) return null
       const parts = token.split('.')
       if (parts.length !== 2) return null
       const given = Buffer.from(parts[1], 'base64url')

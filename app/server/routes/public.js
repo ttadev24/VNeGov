@@ -44,9 +44,15 @@ const FACT_ID = /^[a-z0-9-]{1,40}$/
 const validFacts = (f) => f !== null && typeof f === 'object' && !Array.isArray(f) && Object.keys(f).length <= MAX_FACTS
   && Object.entries(f).every(([id, v]) => FACT_ID.test(id) && typeof v === 'string' && v.length <= MAX_FACT_VALUE)
 const MAX_WARD_REPLY = 100
+// A signed turn is base64url of { t: up to 500 characters (3 bytes each), e } plus a 43-character signature: about 2.3 KB.
+const MAX_TURN_TOKEN = 3000
 const NOT_QUESTIONS = new Set(['greeting', 'ward-help'])
 const USAGE_BY_KIND = { answer: 'tra-loi-ngay', 'no-basis': 'khong-can-cu', clarify: 'hoi-lai' }
-const validTurn = (t) => ['user', 'assistant'].includes(t?.role) && typeof t.content === 'string' && t.content.length <= 500
+const MAX_TURN = 500
+// A user turn carries its words; an assistant turn only the token the server signed on its answer, never words from the browser.
+const validTurn = (t) => (t?.role === 'user' && typeof t.content === 'string' && t.content.length <= MAX_TURN)
+  || (t?.role === 'assistant' && typeof t.token === 'string' && t.token.length <= MAX_TURN_TOKEN)
+const TURN_KINDS = new Set(['answer', 'clarify', 'no-basis'])
 
 // The text of each procedure in the chunks as of `asOf`: the chunks were cut from the running version, which may not be
 // the one in force that day. A version that cannot be read or has no text keeps the running text and is not listed, so
@@ -85,7 +91,7 @@ function withTexts(chunks, texts) {
 
 // One answering path for the citizen's /public/ask and the MCP's /internal/mcp/ask, so both pass the same ward lookup, retrieval and citation check.
 // `speech: false` leaves out the signed sentences, which only the web page reads aloud.
-export function createAnswerer({ gw, bffToken, chat, retrieve, signer, log, now = () => new Date() }) {
+export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigner, log, now = () => new Date() }) {
   // Public assistant. Ward lookup data and law names are loaded once, after the platform has them.
   let knowledge = null
   // The lists (areas, laws, knowledge items, service links) are reloaded on a later question at most once per RELOAD_MS, so a law
@@ -166,13 +172,21 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, log, now 
   }
 
   return async function answerQuestion(req, { speech = true } = {}) {
-    const { question, history = [], wardCode, serviceCode, facts = {}, clarifyRounds = 0 } = req.body ?? {}
+    const { question, history: sent = [], wardCode, serviceCode, prevServiceCode, facts = {}, clarifyRounds = 0 } = req.body ?? {}
     if (typeof question !== 'string' || !question.trim() || question.length > 500) throw new HttpError(400, 'Hãy nhập câu hỏi (tối đa 500 ký tự)')
-    if (!Array.isArray(history) || history.length > 6 || !history.every(validTurn)) throw new HttpError(400, 'Lịch sử hội thoại không hợp lệ')
+    if (!Array.isArray(sent) || sent.length > 6 || !sent.every(validTurn)) throw new HttpError(400, 'Lịch sử hội thoại không hợp lệ')
     if (wardCode !== undefined && (typeof wardCode !== 'string' || !/^\d{5}$/.test(wardCode))) throw new HttpError(400, 'Mã phường/xã không hợp lệ')
     if (serviceCode !== undefined && (typeof serviceCode !== 'string' || !SERVICE_CODE.test(serviceCode))) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
+    if (prevServiceCode !== undefined && (typeof prevServiceCode !== 'string' || !SERVICE_CODE.test(prevServiceCode))) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
     if (!validFacts(facts)) throw new HttpError(400, 'Thông tin bổ sung không hợp lệ')
     if (![0, 1, 2].includes(clarifyRounds)) throw new HttpError(400, 'Số lần hỏi lại không hợp lệ')
+    // An assistant turn counts only with a token this server signed; a forged, altered or expired one is left out, not refused,
+    // so a restart (new key) does not break the question that follows.
+    const history = sent.flatMap((t) => {
+      if (t.role === 'user') return [{ role: 'user', content: t.content }]
+      const content = turnSigner.verify(t.token)
+      return content ? [{ role: 'assistant', content }] : []
+    })
     // Only 'ward' means anything; any other value is dropped, so an old or odd client still gets an answer.
     const replyTo = req.body?.replyTo === 'ward' ? 'ward' : undefined
     // The bare reply to the ward question, read only with replyTo 'ward'; anything else is dropped the same way.
@@ -195,7 +209,7 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, log, now 
       return withTexts(chunks, found.texts)
     }
     try {
-      const asked = await ask({ question: question.trim(), history, wardCode, serviceCode, facts, clarifyRounds, replyTo, wardReply }, {
+      const asked = await ask({ question: question.trim(), history, wardCode, serviceCode, prevServiceCode, facts, clarifyRounds, replyTo, wardReply }, {
         index,
         laws,
         chat,
@@ -212,7 +226,10 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, log, now 
       if (kinds.length) await recordUsage(svc, kinds, { serviceCode: result.serviceCode ?? serviceCode, wardCode: result.ward?.code ?? wardCode })
       const answer = dated ? { ...result, asOf, serviceVersions: found.versions } : { ...result, asOf }
       // Signed sentences of the text the person sees: the server decides what may be spoken, the browser only asks for it.
-      return speech && result.text ? { ...answer, speech: speechFor(result.text, signer) } : answer
+      if (!speech || !result.text) return answer
+      // The signed turn, like the signed sentences, is for the web page only; the MCP takes no history.
+      const turn = TURN_KINDS.has(result.kind) ? { turn: turnSigner.sign(result.text.slice(0, MAX_TURN)) } : {}
+      return { ...answer, ...turn, speech: speechFor(result.text, signer) }
     } catch (err) {
       if (speech && err instanceof HttpError && err.status === 503) err.speech = speechFor(err.message, signer) // the busy notice is read aloud too
       throw err
@@ -273,7 +290,7 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, answer
     return lawNames
   })
 
-  // Largest valid body in UTF-8 bytes (Vietnamese is up to 3 per character): history 6 x 500 x 3 = 9000, question 500 x 3 = 1500,
-  // facts 10 x (40 + 60 x 3) = 2200, plus JSON syntax and the other fields: about 14 KB, so 16 KB.
-  app.post('/public/ask', { bodyLimit: 16384, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, (req) => answerQuestion(req))
+  // Largest valid body in UTF-8 bytes (Vietnamese is up to 3 per character): history 6 turns x at most 3000 (a signed answer token)
+  // = 18000, question 500 x 3 = 1500, facts 10 x (40 + 60 x 3) = 2200, plus JSON syntax and the other fields: about 22 KB, so 24 KB.
+  app.post('/public/ask', { bodyLimit: 24576, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, (req) => answerQuestion(req))
 }

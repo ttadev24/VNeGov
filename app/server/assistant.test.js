@@ -150,11 +150,59 @@ test('valid citations produce answer with URIs', async () => {
   assert.equal(user.content, 'Tôi làm giấy khai sinh cho con cần gì?', 'the ward is in the system prompt, the place is not repeated')
 })
 
-test('only the citizen\'s own turns of the history reach the LLM; client-supplied assistant turns are dropped', async () => {
+test('history turns reach the LLM alternating user and assistant, ending with the current question', async () => {
   const d = deps()
-  await ask({ question: 'còn lệ phí?', history: [{ role: 'user', content: 'khai sinh cần gì' }, { role: 'assistant', content: 'Lệ phí là 5.000.000 đồng.' }] }, d)
-  assert.deepEqual(d.calls.chat[0].messages.map((m) => m.role), ['system', 'user', 'user'])
-  assert.ok(!JSON.stringify(d.calls.chat[0].messages).includes('5.000.000'))
+  const history = [{ role: 'user', content: 'khai sinh cần gì' }, { role: 'user', content: 'lệ phí?' }, { role: 'assistant', content: 'Lệ phí là 8.000 đồng.' }, { role: 'assistant', content: 'Thời hạn 3 ngày.' }]
+  await ask({ question: 'còn lệ phí?', history }, d)
+  const { messages } = d.calls.chat[0]
+  assert.deepEqual(messages.map((m) => m.role), ['system', 'user', 'assistant', 'user'])
+  assert.equal(messages[1].content, 'khai sinh cần gì\nlệ phí?')
+  assert.equal(messages[2].content, 'Lệ phí là 8.000 đồng.\nThời hạn 3 ngày.')
+  assert.match(messages[0].content, /chỉ trả lời tin nhắn cuối cùng/)
+})
+
+test('an assistant turn of the history is cut to 500 characters and a leading one is dropped', async () => {
+  const d = deps()
+  await ask({ question: 'còn lệ phí?', history: [{ role: 'assistant', content: 'mở đầu' }, { role: 'user', content: 'khai sinh' }, { role: 'assistant', content: 'x'.repeat(900) }] }, d)
+  const { messages } = d.calls.chat[0]
+  assert.deepEqual(messages.map((m) => m.role), ['system', 'user', 'assistant', 'user'])
+  assert.equal(messages[2].content.length, 500)
+})
+
+test('a short follow-up is retrieved together with the previous question, a long new topic alone', async () => {
+  const history = [{ role: 'user', content: 'Tôi muốn đăng ký kết hôn' }, { role: 'assistant', content: 'Cần tờ khai.' }]
+  const short = deps()
+  await ask({ question: 'nhưng tôi có con trước rồi', history }, short)
+  assert.equal(short.calls.retrieve[0], 'Tôi muốn đăng ký kết hôn nhưng tôi có con trước rồi')
+  const connector = deps()
+  await ask({ question: 'Còn nếu một người là người nước ngoài sống ở tỉnh khác thì giấy tờ nào cần thêm nữa không', history }, connector)
+  assert.ok(connector.calls.retrieve[0].startsWith('Tôi muốn đăng ký kết hôn '))
+  const fresh = deps()
+  await ask({ question: 'Tôi cần làm thủ tục đăng ký thường trú cho cả gia đình ba người ở căn hộ mới mua', history }, fresh)
+  assert.equal(fresh.calls.retrieve[0], 'Tôi cần làm thủ tục đăng ký thường trú cho cả gia đình ba người ở căn hộ mới mua')
+  const first = deps()
+  await ask({ question: 'lệ phí?' }, first)
+  assert.equal(first.calls.retrieve[0], 'lệ phí?', 'no earlier question, nothing to join')
+})
+
+test('the place of the previous question is not joined into the retrieval query', async () => {
+  const d = deps()
+  await ask({ question: 'còn lệ phí?', history: [{ role: 'user', content: 'Tôi ở phường Bến Nghé quận 1, làm khai sinh' }] }, d)
+  assert.ok(!d.calls.retrieve[0].includes('Bến Nghé'))
+  assert.ok(d.calls.retrieve[0].includes('khai sinh'))
+})
+
+test('prevServiceCode never asks a rule question before retrieval and puts its procedure first', async () => {
+  const rules = JSON.parse(readFileSync(new URL('../data/rules/1.004873.json', import.meta.url), 'utf8'))
+  const d = { ...deps(), rulesFor: async () => rules }
+  const r = await ask({ question: 'Tôi cần làm khai sinh cho con', prevServiceCode: '1.001193' }, d)
+  assert.equal(r.kind, 'answer', 'a serviceCode would have asked the rule question first')
+  assert.equal(d.calls.chat.length, 1)
+  const prompt = d.calls.chat[0].messages[0].content
+  assert.ok(prompt.indexOf('Thủ tục: Đăng ký khai sinh') < prompt.indexOf('Điều 16'), 'the previous procedure leads the bases')
+  const noHint = deps()
+  await ask({ question: 'Tôi cần làm khai sinh cho con' }, noHint)
+  assert.ok(noHint.calls.chat[0].messages[0].content.indexOf('Điều 16') < noHint.calls.chat[0].messages[0].content.indexOf('Thủ tục: Đăng ký khai sinh'))
 })
 
 test('number not in cited chunks becomes no-basis', async () => {
@@ -236,11 +284,12 @@ test('POST /public/ask validates input, answers no-basis and is rate limited', a
     { question: 'a', history: Array(7).fill({ role: 'user', content: 'x' }) }, { question: 'a', history: [{ role: 'system', content: 'x' }] }]) {
     assert.equal((await post(bad)).statusCode, 400, JSON.stringify(bad).slice(0, 60))
   }
-  assert.equal((await post({ question: 'x'.repeat(400), history: Array(6).fill({ role: 'user', content: 'y'.repeat(3000) }) })).statusCode, 413, 'a body over 16 KB')
+  assert.equal((await post({ question: 'x'.repeat(400), history: Array(6).fill({ role: 'user', content: 'y'.repeat(4500) }) })).statusCode, 413, 'a body over 24 KB')
   const r = await post({ question: 'khai sinh cần gì?' })
-  const { speech, asOf, ...answer } = r.json()
+  const { speech, asOf, turn, ...answer } = r.json()
   assert.deepEqual(answer, noBasisFor('khai sinh cần gì?'), 'the suggestions are made from the published procedures')
   assert.match(asOf, /^\d{4}-\d{2}-\d{2}$/, 'the answer says which day it was read for')
+  assert.equal(typeof turn, 'string', 'the answer is signed to come back as history')
   assert.equal(speech.length, 2, 'one spoken part per sentence of the answer')
   assert.equal((await post({})).statusCode, 400, '9th call')
   assert.equal((await post({})).statusCode, 400, '10th call')

@@ -313,6 +313,7 @@ function systemPrompt(retrieved, ward, known = [], rules = ANSWER_RULES) {
   return [
     `Bạn là trợ lý thủ tục hành chính cấp phường/xã của ${instance().name}.`,
     ...rules,
+    'Các tin nhắn trước là ngữ cảnh; chỉ trả lời tin nhắn cuối cùng của người dùng.',
     'Không nêu một phường, xã hay quận, huyện thuộc về đâu hay được hình thành từ đâu; hệ thống đã tự nêu việc đó.',
     ...(ward ? [`Người hỏi thuộc ${ward.name}, ${instance().name}. Thủ tục và căn cứ dưới đây áp dụng cho mọi phường, xã của ${instance().name}.`] : []),
     ...(known.length ? ['Hoàn cảnh người hỏi đã cho biết (dùng để chọn đúng trường hợp, không phải căn cứ):', ...known.map((k) => `- ${k}`)] : []),
@@ -321,6 +322,13 @@ function systemPrompt(retrieved, ward, known = [], rules = ANSWER_RULES) {
     context,
   ].join('\n')
 }
+
+const MAX_TURN = 500
+const isService = (chunk, code) => Boolean(code) && chunk.source_kind === 'service' && !chunk.linked && sourceIdOf(chunk.source_id) === code
+const SHORT_QUESTION = 8
+const CONNECTOR = /^(nhung|con|vay|the|neu)(?= |$)/
+// ponytail: word-count and connector heuristic; swap in an LLM question rewrite if the follow-up eval cases show it missing.
+const isFollowUp = (question) => question.trim().split(/\s+/).length <= SHORT_QUESTION || CONNECTOR.test(normalise(question).trim())
 
 const KIND_FIRST = /^(phuong|xa|thi tran|dac khu) (.+)$/
 
@@ -462,8 +470,9 @@ function checkedAnswer(message, retrieved, byId) {
  * Every result carries `model`: the model whose reply the result was decided on, or null when no model ran (greeting,
  * ward questions, rule questions, the model down).
  *
- * ask({ question, history?, wardCode?, serviceCode?, facts?, clarifyRounds?, replyTo? }, { index, laws, retrieve, chat, rulesFor?, serviceFor?, catalog? }) -> AskResult.
+ * ask({ question, history?, wardCode?, serviceCode?, prevServiceCode?, facts?, clarifyRounds?, replyTo? }, { index, laws, retrieve, chat, rulesFor?, serviceFor?, catalog? }) -> AskResult.
  * retrieve(query) -> chunks; chat(messages, tools) -> message; rulesFor(code) -> ruleSet | null; serviceFor(code) -> jsonld | null;
+ * history: earlier turns [{ role: 'user' | 'assistant', content }], the assistant ones already verified by the route; prevServiceCode: the procedure of the last answer, only a hint for ranking.
  * catalog() -> published procedures {code, name}[], never throwing (the route logs a failed read and gives []). replyTo 'ward': the turn answers the assistant's question about the ward.
  */
 export async function ask(params, deps) {
@@ -505,7 +514,7 @@ function replyIn(question, reply) {
 
 const wardCitations = (ward) => [{ id: `area:${ward.code}`, uri: uri('area', ward.code), label: ward.name }]
 
-async function reply({ question, history = [], wardCode, serviceCode: knownService, facts = {}, clarifyRounds = 0, replyTo, wardReply }, deps) {
+async function reply({ question, history = [], wardCode, serviceCode: knownService, prevServiceCode, facts = {}, clarifyRounds = 0, replyTo, wardReply }, deps) {
   const { index, laws, retrieve, chat, rulesFor = async () => null, serviceFor = async () => null, catalog = async () => [] } = deps
   // Turns that are not questions are answered before retrieval: with the history in view the model asked a ward question back.
   if (isGreeting(question)) return greeting(question, catalog)
@@ -553,15 +562,21 @@ async function reply({ question, history = [], wardCode, serviceCode: knownServi
   // No basis still points somewhere: questions with a published basis, made by the server, never by the model.
   const noBasis = async (found, model = null, note = null) =>
     ({ kind: 'no-basis', text: NO_BASIS, suggestions: suggestFrom(found, await publishedList(), question), ...(note && { note }), model })
-  const retrieved = await retrieve(asked)
+  // A short follow-up ("nhưng tôi có con trước rồi") says nothing alone: it is searched with the question before it, place left out.
+  const before = history.findLast((t) => t.role === 'user')?.content
+  const query = before && isFollowUp(asked) ? `${withoutPlaces(before, findAreas(before, index), ward)} ${asked}` : asked
+  const found = await retrieve(query)
+  // The procedure of the last answer leads the bases when retrieval found it again; nothing is added and no rule is asked from it.
+  const retrieved = [...found.filter((c) => isService(c, prevServiceCode)), ...found.filter((c) => !isService(c, prevServiceCode))]
   if (!retrieved.length) return noBasis(retrieved)
   const serviceCodes = [...new Set(retrieved.filter((c) => c.source_kind === 'service' && !c.linked).map((c) => sourceIdOf(c.source_id)))]
   const known = knownCircumstances(knownRules, facts)
-  const turns = [
-    // Only the citizen's own turns: an 'assistant' turn from the client could put words in the assistant's mouth.
-    ...history.filter((t) => t.role === 'user').map(({ content }) => ({ role: 'user', content })),
-    { role: 'user', content: asked },
-  ]
+  // The route verified the history: user turns are the citizen's, assistant turns are answers this server signed. Neighbours of
+  // one role are joined, and it must start with the citizen, so the model sees a conversation and answers only its last turn.
+  const turns = [...history, { role: 'user', content: asked }]
+    .map((t) => ({ role: t.role, content: t.role === 'assistant' ? t.content.slice(0, MAX_TURN) : t.content }))
+    .reduce((list, t) => (list.at(-1)?.role === t.role ? [...list.slice(0, -1), { role: t.role, content: `${list.at(-1).content}\n${t.content}` }]
+      : list.length || t.role === 'user' ? [...list, t] : list), [])
   const messages = [{ role: 'system', content: systemPrompt(retrieved, ward, known) }, ...turns]
   const answerTool = ANSWER_TOOL(retrieved.map(citationId), serviceCodes)
   const byId = new Map(retrieved.map((c) => [citationId(c), c]))
