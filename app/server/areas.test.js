@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { buildAreaIndex, findAreas, PLACE_WORDS } from './areas.js'
+import { buildAreaIndex, findAreas, normalise, PLACE_WORDS } from './areas.js'
 
 const areas = [
   { code: '26740', name: 'Phường Sài Gòn' },
@@ -219,10 +219,15 @@ test('text without diacritics keeps matching the names those words look like', (
 
 test('no ward name in the area data starts with one of those words', () => {
   const words = new Set(PLACE_WORDS.split('|'))
+  // A word without diacritics ("em", "kia") matches a name however the name is written.
+  const plain = new Set([...words].filter((w) => normalise(w) === w))
+  let names = 0
   for (const file of ['areas-hcm.csv', 'areas-dong-nai.csv', 'areas-vn-names.csv']) {
     const csv = readFileSync(new URL(`../data/${file}`, import.meta.url), 'utf8')
     for (const [, kind, first] of csv.normalize('NFC').matchAll(/(?:^|,)(Phường|Xã|Thị trấn|Đặc khu) ([^ ,\n]+)/gmu)) {
-      assert.ok(!words.has(first.toLowerCase()), `${file}: ${kind} ${first}`)
+      names++
+      assert.ok(!words.has(first.toLowerCase()) && !plain.has(normalise(first)), `${file}: ${kind} ${first}`)
     }
   }
+  assert.ok(names > 1000, `${names} names read`)
 })

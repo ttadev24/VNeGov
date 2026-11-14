@@ -769,6 +769,7 @@ test('a ward named in a question is still resolved as before', async () => {
   const r = await ask({ question: 'Tôi ở phường Bến Nghé quận 1, khai sinh cần gì?' }, d)
   assert.equal(r.kind, 'answer')
   assert.deepEqual(r.ward, { code: '26740', name: 'Phường Sài Gòn' })
+  assert.deepEqual((await ask({ question: 'Tôi ở phường Bến Nghé quận 1' }, deps())).ward, { code: '26740', name: 'Phường Sài Gòn' })
   const named = await ask({ question: 'Phường Bến Nghé nay là phường nào?' }, deps())
   assert.notEqual(named.kind, 'ask-ward')
   assert.deepEqual(named.ward, { code: '26740', name: 'Phường Sài Gòn' })
