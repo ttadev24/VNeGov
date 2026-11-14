@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { answerPages, askScreen } from './askScreen.js'
+import { askScreen, opensChecklist } from './askScreen.js'
 
 const user = { id: 0, role: 'user', text: 'khai sinh' }
 const bot = (result, extra = {}) => ({ id: 1, role: 'bot', question: 'khai sinh', history: [], result, ...extra })
@@ -43,6 +43,15 @@ test('clarify maps to the choice screen', () => {
   assert.equal(screen({ kind: 'ask-district', districts: [] }), 'choice')
 })
 
+test('the question for the old ward\'s name is a choice screen too: it is answered in the typed box', () => {
+  assert.equal(screen({ kind: 'ask-ward', text: 'Phường cũ của bác tên gì?' }), 'choice')
+})
+
+test('a greeting, and the way out of a ward question, are the greeting screen', () => {
+  assert.equal(screen({ kind: 'greeting', text: 'Chào bác', suggestions: [] }), 'greeting')
+  assert.equal(screen({ kind: 'ward-help', text: 'Bác xem bản đồ', links: [] }), 'greeting')
+})
+
 test('no-basis maps to the ask-officer screen', () => {
   assert.equal(screen({ kind: 'no-basis', text: 'Chưa có căn cứ' }), 'ask-officer')
 })
@@ -62,9 +71,12 @@ test('a reply kind nobody planned for is not a dead end: it offers the officer',
   assert.equal(screen({ kind: 'something-new' }), 'ask-officer')
 })
 
-test('an answer is shown one block at a time, the text first and the place line with it', () => {
-  const blocks = [{ type: 'place' }, { type: 'facts' }, { type: 'docs' }, { type: 'mystery' }, { type: 'basis' }, { type: 'actions' }]
-  assert.deepEqual(answerPages({ blocks }), ['text', 'facts', 'docs', 'basis', 'actions'])
-  assert.deepEqual(answerPages({ text: 'x' }), ['text'])
-  assert.deepEqual(answerPages(undefined), ['text'])
+test('an answer opens the sheet only when it offers the checklist for a real procedure code', () => {
+  const actions = (...kinds) => ({ type: 'actions', items: kinds.map((kind) => ({ kind })) })
+  assert.equal(opensChecklist({ serviceCode: '1.001193', blocks: [actions('checklist', 'ask-officer')] }), true)
+  assert.equal(opensChecklist({ serviceCode: '1.001193', blocks: [actions('ask-officer')] }), false)
+  assert.equal(opensChecklist({ blocks: [actions('checklist')] }), false) // a ward lookup has no procedure
+  assert.equal(opensChecklist({ serviceCode: '../x', blocks: [actions('checklist')] }), false)
+  assert.equal(opensChecklist({ serviceCode: '1.001193' }), false)
+  assert.equal(opensChecklist(undefined), false)
 })

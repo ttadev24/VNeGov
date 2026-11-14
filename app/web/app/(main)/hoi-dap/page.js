@@ -219,7 +219,7 @@ export default function AskPage() {
     const last = messages.findLast((m) => m.role === 'bot' && m.result?.serviceCode)
     return (
       <LargeAsk a={{ messages, busy, input, setInput, onInput, inputRef, maxQuestion: MAX_QUESTION, micNote, setMicNote, onMicText, onMicTap, body, reply,
-        ask: (text) => ask(text), choose, serviceCode: last?.result.serviceCode }} />
+        ask: (text) => ask(text), choose, typed, serviceCode: last?.result.serviceCode }} />
     )
   }
 

@@ -21,55 +21,18 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { Camera, ListChecks, PhoneCall } from '@phosphor-icons/react'
-import { answerPages, askScreen } from '../../lib/askScreen.js'
+import { askScreen, opensChecklist } from '../../lib/askScreen.js'
 import { NO_ID_NUMBERS } from '../../lib/askParam.js'
 import { choiceView } from '../../lib/blocks.js'
 import { useStepHistory } from '../../lib/useStepHistory.js'
 import MicButton from '../MicButton.js'
 import ChoiceBlock from '../answer/blocks/ChoiceBlock.js'
-import PlacePill from '../answer/blocks/PlacePill.js'
-import FactsBlock from '../answer/blocks/FactsBlock.js'
-import DocsBlock from '../answer/blocks/DocsBlock.js'
-import StepsBlock from '../answer/blocks/StepsBlock.js'
-import TableBlock from '../answer/blocks/TableBlock.js'
-import BasisBlock from '../answer/blocks/BasisBlock.js'
-import ActionsBlock from '../answer/blocks/ActionsBlock.js'
 import NoBasisCard from '../answer/NoBasisCard.js'
 import OfficerAsk from '../answer/OfficerAsk.js'
 import Step from './Step.js'
 
-const TITLE = { text: 'Câu trả lời', facts: 'Số liệu cần biết', docs: 'Giấy tờ cần mang', steps: 'Các bước làm', table: 'Bảng tóm tắt', basis: 'Căn cứ pháp lý', actions: 'Việc tiếp theo' }
 const CALL_REASON = 'Người dân gọi cán bộ hỗ trợ ở chế độ chữ lớn'
-
-/** One screen of an answer: its short text, or one of the blocks the server built. */
-function AnswerPage({ m, a, kind }) {
-  const r = m.result
-  const block = (type) => r.blocks.find((b) => b.type === type)
-  if (kind === 'text') return <>{r.blocks?.filter((b) => b.type === 'place').map((b, i) => <PlacePill key={i} old={b.old} now={b.now} />)}{a.body(m, 'answer')}</>
-  const b = block(kind)
-  switch (kind) {
-    case 'facts': return <FactsBlock items={b.items} uid={m.id} />
-    case 'docs': return <DocsBlock items={b.items} />
-    case 'steps': return <StepsBlock items={b.items} />
-    case 'table': return <TableBlock columns={b.columns} rows={b.rows} />
-    case 'basis': return <BasisBlock items={b.items} uid={m.id} />
-    default: return <ActionsBlock items={b.items} question={m.question} serviceCode={r.serviceCode} wardCode={r.ward?.code ?? m.wardCode} facts={m.facts} />
-  }
-}
-
-/** The answer one block at a time. The page is keyed by the message, so a new answer starts at its first screen. */
-function AnswerPages({ m, a, onAskMore }) {
-  const [page, setPage] = useState(0)
-  const pages = answerPages(m.result)
-  const last = page === pages.length - 1
-  return (
-    <Step title={TITLE[pages[page]]} position={page + 1} total={pages.length > 1 ? pages.length : 0}
-      onBack={page > 0 ? () => setPage(page - 1) : onAskMore} backLabel={page > 0 ? 'Quay lại' : 'Hỏi tiếp'}
-      onNext={pages.length > 1 ? (last ? onAskMore : () => setPage(page + 1)) : undefined} nextLabel={last ? 'Hỏi tiếp' : 'Tiếp'}>
-      <AnswerPage m={m} a={a} kind={pages[page]} />
-    </Step>
-  )
-}
+const ASK_BACK_REASON = 'Trợ lý hỏi lại, người dân chọn hỏi cán bộ'
 
 /** "Gọi cán bộ hỗ trợ": say or type the question, then send it to the Sở (the same Hỏi cán bộ as everywhere, no phone number). */
 function CallScreen({ a, onBack }) {
@@ -97,9 +60,9 @@ function CallScreen({ a, onBack }) {
 }
 
 /**
- * Asking in the large-text mode: one task on each screen (design mục 6.5, màn 6). The page keeps the assistant's logic and hands it
- * over as `a`; what is on screen is derived from the chat (lib/askScreen.js), so this flow keeps only "the person chose to ask
- * again" and "the person chose to call an officer".
+ * Asking in the large-text mode: one task on each screen (DESIGN.md section 7, Asking in Chữ lớn). The page keeps the assistant's
+ * logic and hands it over as `a`; what is on screen is derived from the chat (lib/askScreen.js), so this flow keeps only "the person
+ * chose to ask again" and "the person chose to call an officer".
  */
 export default function LargeAsk({ a }) {
   const [composing, setComposing] = useState(false)
@@ -147,23 +110,38 @@ export default function LargeAsk({ a }) {
   if (screen === 'choice') {
     const choices = choiceView(r)
     return (
-      <Step title="Bác chọn giúp" onBack={askAgain} backLabel="Hỏi lại">
+      <Step title={choices.options.length ? 'Bác chọn giúp' : 'Bác trả lời giúp'} onBack={askAgain} backLabel="Hỏi lại">
         {a.body(m, 'blk-choice-q')}
-        <ChoiceBlock quiet text={choices.text} options={choices.options} disabled={a.busy} onChoose={(o) => a.choose(m, o)} />
+        <ChoiceBlock quiet text={choices.text} options={choices.options} disabled={a.busy} onChoose={(o) => a.choose(m, o)} onType={(text) => a.typed(m, text)} />
+        {choices.officer && <div className="step-links"><OfficerAsk question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} reason={ASK_BACK_REASON} reminder={false} /></div>}
       </Step>
     )
   }
 
-  if (screen === 'answer') return <AnswerPages key={m.id} m={m} a={a} onAskMore={askAgain} />
+  // The answer, the greeting and the no-basis reply are the cards of the normal mode (a.reply), each on one screen. A card without
+  // its own primary button gets the screen's "Hỏi tiếp" as the primary.
+  if (screen === 'answer') {
+    const own = opensChecklist(r)
+    return (
+      <Step title="Câu trả lời" onBack={own ? askAgain : undefined} backLabel="Hỏi tiếp" onNext={own ? undefined : askAgain} nextLabel="Hỏi tiếp">
+        {a.reply(m)}
+      </Step>
+    )
+  }
+
+  if (screen === 'greeting') {
+    return <Step title={r.kind === 'ward-help' ? 'Tìm phường mới' : 'Chào bác'} onNext={askAgain} nextLabel="Hỏi câu khác">{a.reply(m)}</Step>
+  }
 
   if (screen === 'error') {
     return <Step title="Chưa hỏi được" onBack={askAgain} backLabel="Hỏi lại">{a.reply(m)}</Step>
   }
 
-  // No basis: the assistant has no sure answer, so the screen offers the officer with the question already filled in.
+  // No basis: the assistant has no sure answer, so the screen offers the officer with the question already filled in. A reply kind
+  // this page does not know has no card of its own, so it gets the same card from its text.
   return (
     <Step title="Hỏi cán bộ giúp bác" onBack={askAgain} backLabel="Hỏi lại">
-      <NoBasisCard text={r?.text} question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} />
+      {a.reply(m) ?? <NoBasisCard text={r?.text} question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} />}
     </Step>
   )
 }
