@@ -47,8 +47,8 @@ function Ticket({ service }) {
       <h2>{service.name}</h2>
       <p className="ticket-count"><span className="chip" data-tone="ok">{required.length} giấy tờ bắt buộc</span></p>
       <ul className="ticket-docs">
-        {papers.slice(0, 4).map((d) => (
-          <li key={d.key ?? d.name}>
+        {papers.slice(0, 4).map((d, i) => (
+          <li key={d.key ?? d.name} style={{ '--i': i }}>
             <span className="blk-dot" aria-hidden="true" data-need={d.required !== false ? 'yes' : 'maybe'}>{d.required !== false && <Check weight="bold" />}</span>
             <span>{d.name}</span>
           </li>
@@ -93,7 +93,7 @@ export default function HomePage() {
           </ul>
         </div>
         {data.status === 'loading' && <div className="ticket" aria-busy="true" aria-label="Đang đọc phiếu xem trước"><div className="skeleton" style={{ '--sk-w': '40%' }} /><div className="skeleton" style={{ '--sk-w': '80%' }} /><div className="skeleton" style={{ '--sk-h': '120px' }} /></div>}
-        {preview && <Ticket service={preview} />}
+        {preview && <Ticket key={preview.code} service={preview} />}
       </section>
 
       <section className="home-procs" aria-labelledby="h-procs">
