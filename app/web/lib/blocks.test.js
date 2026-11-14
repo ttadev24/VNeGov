@@ -154,6 +154,16 @@ test('factsLine reads the facts block as the server sends it: value and iso, no 
   assert.deepEqual(factsLine([isoOnly]), [{ key: 'time', label: 'Thời hạn', value: '2 ngày làm việc' }])
 })
 
+// The facts block of 1.004873 exactly as server/blocks.test.js pins it ("facts block also sends the raw deadline and fee").
+const NOTE_1_004873 = '03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ (Nghị định 123/2015/NĐ-CP Điều 22 khoản 3); trường hợp phải xác minh thì thời gian gửi văn bản yêu cầu và trả lời kết quả không tính vào thời hạn (Nghị định 123/2015/NĐ-CP Điều 3 khoản 4).'
+test('factsLine reads the deadline of 1.004873 from the server facts block', () => {
+  const facts = { type: 'facts', items: [
+    { key: 'fee', label: 'Lệ phí', value: '4.000 đồng', amount: 4000, cite: 2 },
+    { key: 'time', label: 'Thời hạn giải quyết', value: NOTE_1_004873, iso: 'P3D', text: NOTE_1_004873, cite: 3 },
+  ] }
+  assert.deepEqual(factsLine([facts]).find((f) => f.key === 'time'), { key: 'time', label: 'Thời hạn', value: '3 ngày làm việc', cite: 3 })
+})
+
 test('factsLine is empty for an answer without a procedure', () => {
   assert.deepEqual(factsLine([{ type: 'place', old: 'Phường Bến Nghé', now: 'Phường Sài Gòn' }, { type: 'basis', items: [] }]), [])
   assert.deepEqual(factsLine(undefined), [])

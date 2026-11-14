@@ -40,6 +40,7 @@ const chunks = new Map([
 ])
 const answer = (over = {}) => ({ text: 'Lệ phí là 4.000 đồng.', citations, chunks, blocks: [], ...over })
 const of = (blocks, type) => blocks.find((b) => b.type === type)
+const NOTE_1_004873 = '03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ (Nghị định 123/2015/NĐ-CP Điều 22 khoản 3); trường hợp phải xác minh thì thời gian gửi văn bản yêu cầu và trả lời kết quả không tính vào thời hạn (Nghị định 123/2015/NĐ-CP Điều 3 khoản 4).'
 
 test('facts block carries 4.000 đ from offers and cites the fee article', () => {
   const facts = of(buildBlocks({ answer: answer(), service, ruleSet, laws }), 'facts')
@@ -57,7 +58,11 @@ test('facts block also sends the raw deadline and fee, and keeps value as before
   assert.equal(fee.amount, service.offers.price)
   const time = facts.items.find((i) => i.key === 'time')
   assert.equal(time.iso, service.processingTime)
+  assert.equal(time.text, service['x:processingTimeNote'])
   assert.equal(time.value, service['x:processingTimeNote'] ?? service.processingTime)
+  // The same item, word for word, is the input of web/lib/blocks.test.js "factsLine reads the deadline of 1.004873"
+  // (web/ and server/ may not import each other, so the contract is pinned on both sides).
+  assert.deepEqual(time, { key: 'time', label: 'Thời hạn giải quyết', value: NOTE_1_004873, iso: 'P3D', text: NOTE_1_004873, cite: 3 })
   const free = of(buildBlocks({ answer: answer(), service: { ...service, offers: { ...service.offers, price: 0 } }, ruleSet, laws }), 'facts')
   assert.equal(free.items.find((i) => i.key === 'fee').amount, 0)
 })

@@ -53,8 +53,8 @@ function factsBlock(checklist, citations, laws) {
   const timeText = time.text ?? time.iso
   if (timeText) {
     const cite = citeFor(time.text ?? '', citations, laws)
-    // iso is the raw duration, so the browser can show a short figure when value is a long legal note.
-    items.push({ key: 'time', label: 'Thời hạn giải quyết', value: timeText, ...(time.iso && { iso: time.iso }), ...(cite && { cite }) })
+    // iso and text are the raw duration and note, so the browser can show a short figure when value is a long legal note.
+    items.push({ key: 'time', label: 'Thời hạn giải quyết', value: timeText, ...(time.iso && { iso: time.iso }), ...(time.text && { text: time.text }), ...(cite && { cite }) })
   }
   if (checklist.validity) items.push({ key: 'validity', label: 'Giá trị sử dụng', value: checklist.validity })
   if (checklist.place) items.push({ key: 'place', label: 'Nơi nộp', value: checklist.place })
