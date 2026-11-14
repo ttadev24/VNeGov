@@ -88,9 +88,6 @@ export default function AskPage() {
     scrollTo.current = null
   }, [messages])
 
-  // The questions the person typed; the buttons they pressed are not questions and stay out of the history sent to the server.
-  const userQuestions = () => messages.filter((m) => m.role === 'user' && !m.choice).map((m) => m.text)
-
   const patchReading = (id, patch) => setReading((r) => (r?.id === id ? { ...r, ...patch } : r))
 
   function startReading(m) {
@@ -104,7 +101,7 @@ export default function AskPage() {
     })
   }
 
-  // `req` is what /public/ask takes: question, history, and when known wardCode, serviceCode, facts and clarifyRounds.
+  // `req` is what /public/ask takes: question, history, and when known wardCode, serviceCode, prevServiceCode, facts and clarifyRounds.
   async function send(req, askedByVoice = false) {
     setBusy(true)
     const body = { ...req, clarifyRounds: req.clarifyRounds ?? 0 }
@@ -145,10 +142,13 @@ export default function AskPage() {
     getPlayer().unlock() // inside the tap: Safari plays only after a gesture
     getPlayer().stop()
     heard.current = false
-    const history = askHistory(userQuestions())
+    // A new question keeps what the last answer settled: the ward and the person's circumstances. The procedure is only a hint
+    // (prevServiceCode): the new question may be about another one, so it never starts that procedure's rule questions.
+    const prev = messages.findLast((m) => m.role === 'bot' && m.result)
+    const history = askHistory(messages)
     setMessages((list) => [...list, { id: nextId.current++, role: 'user', text: question }])
     setInput('')
-    return send({ question, history }, byVoice)
+    return send({ question, history, wardCode: prev?.result.ward?.code ?? prev?.wardCode, facts: prev?.facts, prevServiceCode: prev?.result.serviceCode ?? prev?.serviceCode ?? prev?.prevServiceCode }, byVoice)
   }
 
   // The person answered the assistant's question back, with a button or typed words: the answer is shown as their reply, and the
@@ -183,7 +183,7 @@ export default function AskPage() {
   const handlers = (m) => ({ onRead: () => startReading(m), onPause: () => getPlayer().pause(), onResume: () => getPlayer().resume(), onStop: () => getPlayer().stop() })
 
   function reply(m) {
-    if (m.error) return <ErrorCard message={m.error} question={m.question} canRetry={isLatest(m)} onRetry={() => send({ question: m.question, history: m.history, wardCode: m.wardCode, serviceCode: m.serviceCode, facts: m.facts, clarifyRounds: m.clarifyRounds, replyTo: m.replyTo, wardReply: m.wardReply }, m.askedByVoice)} />
+    if (m.error) return <ErrorCard message={m.error} question={m.question} canRetry={isLatest(m)} onRetry={() => send({ question: m.question, history: m.history, wardCode: m.wardCode, serviceCode: m.serviceCode, prevServiceCode: m.prevServiceCode, facts: m.facts, clarifyRounds: m.clarifyRounds, replyTo: m.replyTo, wardReply: m.wardReply }, m.askedByVoice)} />
     const r = m.result
     const choices = choiceView(r)
     if (choices) {

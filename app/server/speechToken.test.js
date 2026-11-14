@@ -78,3 +78,10 @@ test('speechFor signs the words to say, not the text on screen', () => {
 test('speechFor leaves out a piece with nothing to say', () => {
   assert.deepEqual(speechFor('[1]. Có.', createSigner({ key })).map(({ start, end }) => [start, end]), [[5, 8]])
 })
+
+test('the longest token a signer takes is an option', () => {
+  const long = 'ệ'.repeat(600)
+  assert.equal(createSigner({ key }).verify(sign(long)), null, 'over the default length')
+  const s = createSigner({ key, maxToken: 8000 })
+  assert.equal(s.verify(s.sign(long)), long)
+})
