@@ -27,9 +27,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .paper-sub, .paper-hint { margin: 4px 0 0; color: var(--ink-3); font-size: 14px; }
   .paper-page .btn, .check-page .btn { height: auto; min-height: 44px; }
   .paper-page .btn[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
-  .paper-page .btn-primary:disabled { background: var(--line-2); border-color: var(--line-2); color: var(--ink-2); opacity: 1; }
 
-  .paper-pick, .paper-empty { display: grid; justify-items: start; gap: 12px; padding: 24px 16px; border: 1px dashed var(--line-2); border-radius: var(--r); background: var(--surface); }
+  .paper-pick, .paper-empty { display: grid; justify-items: start; gap: 12px; padding: 24px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
   .paper-pick p, .paper-empty { margin: 0; font-size: 17px; }
   .paper-pick-actions, .paper-error-actions, .confirm-actions, .type-choices { display: flex; flex-wrap: wrap; gap: 8px; }
 
@@ -77,6 +76,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
   .confirm-bar { display: grid; gap: 12px; padding-top: 8px; }
   .paper-note { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink-2); font-size: 14px; }
+  .paper-pick .paper-note { font-size: 15px; }
   .paper-note svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }
   .confirm-actions .btn-primary { flex: 1 1 220px; }
 

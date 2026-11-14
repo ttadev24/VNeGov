@@ -31,6 +31,10 @@ import ReadAloud from '../../../components/ReadAloud.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeTrack from '../../../components/large/LargeTrack.js'
 import Skeleton from '../../../components/ui/Skeleton.js'
+import ErrorBlock from '../../../components/ui/ErrorBlock.js'
+import CiteLink from '../../../components/ui/CiteLink.js'
+import Disclosure from '../../../components/answer/Disclosure.js'
+import { useLawLabels } from '../../../lib/useLawLabels.js'
 
 const REFRESH_MS = 30_000
 const MAX_REPLY = 1000
@@ -39,6 +43,14 @@ const STEP_ICON = { 'da-gui': Check, soan: PencilSimple, duyet: SealCheck, 'da-t
 
 // The step the question stands at: the first not done, or none once the answer is out.
 const currentStep = (steps) => steps.find((s) => !s.done)?.key ?? null
+
+// A cited article opens its page; a source outside /id/ is named only.
+function Citation({ c, labels }) {
+  const href = citationHref(c.uri)
+  if (href?.startsWith('/id/law/')) return <CiteLink slug={href.slice('/id/law/'.length)} labels={labels} />
+  if (href) return <Link className="cite-link" href={href} prefetch={false}>{c.label}</Link>
+  return <span className="chip">{c.label}</span>
+}
 
 function Steps({ view }) {
   const now = currentStep(view.steps)
@@ -64,6 +76,7 @@ function Steps({ view }) {
 
 export default function TrackPage() {
   const large = useLargeText()
+  const labels = useLawLabels()
   const [code, setCode] = useState('')
   const [shown, setShown] = useState(null) // { code, n }: the code being tracked; n makes a second look-up of the same code run again
   const [view, setView] = useState(null)
@@ -158,23 +171,25 @@ export default function TrackPage() {
   const answer = view?.answer
 
   const answerPanel = answer && (
-    <div className="bubble bot" role="region" aria-label="Câu trả lời của Sở">
-      <p><SealCheck weight="fill" aria-hidden="true" /> <strong>Đã được Lãnh đạo Sở duyệt</strong></p>
-      <p className="status">{answer.approverLabel}{answer.approvedAt ? ` · ${fmtDateTime(answer.approvedAt)}` : ''}</p>
+    <div className="card track-answer" role="region" aria-label="Câu trả lời của Sở">
+      <p className="track-approved">
+        <span className="chip" data-tone="ok"><SealCheck weight="fill" aria-hidden="true" />Đã được Lãnh đạo Sở duyệt</span>
+        <span className="track-meta">{answer.approverLabel}{answer.approvedAt ? `, ${fmtDateTime(answer.approvedAt)}` : ''}</span>
+      </p>
       {speak && answer.speech?.length
-        ? <ReadAloud text={answer.text} speech={answer.speech} reading={reading} onRead={startReading} onPause={() => getPlayer().pause()} onResume={() => getPlayer().resume()} onStop={() => getPlayer().stop()} />
-        : <p className="answer">{answer.text}</p>}
+        ? <ReadAloud text={answer.text} speech={answer.speech} reading={reading} className="track-text" onRead={startReading} onPause={() => getPlayer().pause()} onResume={() => getPlayer().resume()} onStop={() => getPlayer().stop()} />
+        : <p className="track-text">{answer.text}</p>}
       {answer.citations.length > 0 && (
-        <ul className="chips" aria-label="Căn cứ">
-          {answer.citations.map((c) => (
-            <li key={c.id ?? c.uri}>{citationHref(c.uri) ? <a className="chip" href={citationHref(c.uri)}>{c.label}</a> : <span className="chip">{c.label}</span>}</li>
-          ))}
-        </ul>
+        <Disclosure title="Căn cứ pháp lý" count={answer.citations.length}>
+          <ul className="track-cites" aria-label="Căn cứ">
+            {answer.citations.map((c) => <li key={c.id ?? c.uri}><Citation c={c} labels={labels} /></li>)}
+          </ul>
+        </Disclosure>
       )}
       {answer.serviceCode && (
-        <p><Link className="btn btn-primary" href={`/phieu?thu-tuc=${encodeURIComponent(answer.serviceCode)}`}><ListChecks aria-hidden="true" />Lập phiếu chuẩn bị</Link></p>
+        <div><Link className="btn btn-primary" href={`/phieu?thu-tuc=${encodeURIComponent(answer.serviceCode)}`}><ListChecks aria-hidden="true" />Lập phiếu chuẩn bị</Link></div>
       )}
-      <p className="status">Câu trả lời này đã vào kho tri thức, người sau hỏi sẽ nhận ngay.</p>
+      <p className="track-meta">Câu trả lời này đã vào kho tri thức, người sau hỏi sẽ nhận ngay.</p>
     </div>
   )
 
@@ -187,57 +202,62 @@ export default function TrackPage() {
     )
   }
 
+  // A failed look-up leaves the code in its box; a failed reply leaves the typed answer in its box.
+  const errorBlock = error && <ErrorBlock message={error} kept={view ? 'Câu trả lời của bạn vẫn còn trong ô.' : 'Mã bạn nhập vẫn còn trong ô.'} onRetry={view ? reply : lookUp} />
+
   return (
-    <section aria-labelledby="h-track">
-      <div className="hero">
-        <h1 id="h-track">Theo dõi câu hỏi</h1>
-        <p className="lead">Nhập mã bạn nhận khi gửi câu hỏi cho Sở. Không cần đăng nhập.</p>
-      </div>
+    <section className="track-page" aria-labelledby="h-track">
+      <h1 id="h-track">Theo dõi câu hỏi</h1>
+      <p className="track-lead">Nhập mã bạn nhận khi gửi câu hỏi cho Sở. Không cần đăng nhập.</p>
 
       {!view && (
-        <form className="ask-form" onSubmit={lookUp}>
+        <form className="track-form" onSubmit={lookUp}>
           <label htmlFor="code">Mã theo dõi</label>
-          <div className="ask-line">
-            <input id="code" value={code} maxLength={20} autoComplete="off" autoCapitalize="characters" placeholder="Ví dụ: HD-4F9K-2M7Q" required onChange={(e) => setCode(e.target.value)} />
-            <button type="submit" className="btn btn-primary" disabled={loading || !code.trim()}><MagnifyingGlass aria-hidden="true" /> Xem tiến độ</button>
+          <div className="track-line">
+            <input id="code" className="mono" value={code} maxLength={20} autoComplete="off" autoCapitalize="characters" placeholder="HD-4F9K-2M7Q" required onChange={(e) => setCode(e.target.value)} />
+            <button type="submit" className="btn btn-primary" disabled={loading || !code.trim()}><MagnifyingGlass aria-hidden="true" />Xem tiến độ</button>
           </div>
         </form>
       )}
-      {loading && <div aria-busy="true" aria-label="Đang tìm câu hỏi"><Skeleton lines={2} /></div>}
-      {error && <p className="error" role="alert">{error}</p>}
+      {loading && <div aria-busy="true" aria-label="Đang tìm câu hỏi"><Skeleton lines={3} /></div>}
+      {!view && errorBlock}
 
       {view && (
-        <div>
-          <div className="bubble bot">
-            <p className="status">Mã theo dõi</p>
-            <p className="answer"><strong>{view.code}</strong></p>
+        <>
+          <div className="card track-question">
+            <span className="track-meta">Mã theo dõi</span>
+            <b className="mono track-code">{view.code}</b>
             <p>{view.question}</p>
           </div>
 
           <Steps view={view} />
 
           {askedMore && (
-            <form className="bubble bot" onSubmit={reply}>
-              <p><strong>Chuyên viên hỏi thêm</strong></p>
+            <form className="card track-more" onSubmit={reply}>
+              <h2>Chuyên viên hỏi thêm</h2>
               <p>{askedMore.text}</p>
               <label htmlFor="reply">Trả lời chuyên viên</label>
-              <div className="ask-line">
-                <input id="reply" value={text} maxLength={MAX_REPLY} autoComplete="off" placeholder="Trả lời chuyên viên…" required onChange={(e) => setText(e.target.value)} />
+              <div className="track-line">
+                <input id="reply" value={text} maxLength={MAX_REPLY} autoComplete="off" required onChange={(e) => setText(e.target.value)} />
                 <MicButton disabled={sending} onStatus={setMicNote} onText={(heard) => setText(heard.slice(0, MAX_REPLY))} />
-                <button type="submit" className="btn btn-primary" disabled={sending || !text.trim()}><ArrowUp aria-hidden="true" /> Gửi</button>
+                <button type="submit" className="btn btn-primary" disabled={sending || !text.trim()}><ArrowUp aria-hidden="true" />Gửi</button>
               </div>
               {micNote && <p className="mic-note" role="status">{micNote}</p>}
             </form>
           )}
+          {errorBlock}
 
           {answerPanel}
 
           {view.messages.length > 0 && !askedMore && (
-            <ul className="chips" aria-label="Trao đổi với Sở">
-              {view.messages.map((m, i) => <li key={i} className="chip">{m.from === 'so' ? 'Sở' : 'Bạn'}: {m.text}</li>)}
-            </ul>
+            <section className="track-thread" aria-labelledby="h-thread">
+              <h2 id="h-thread">Trao đổi với Sở</h2>
+              <ul aria-labelledby="h-thread">
+                {view.messages.map((m, i) => <li key={i}><b>{m.from === 'so' ? 'Sở' : 'Bạn'}</b><p>{m.text}</p></li>)}
+              </ul>
+            </section>
           )}
-        </div>
+        </>
       )}
     </section>
   )

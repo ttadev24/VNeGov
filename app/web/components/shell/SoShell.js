@@ -19,7 +19,7 @@
 // ============================================================================
 'use client'
 import Link from 'next/link'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Dialog } from 'radix-ui'
 import { List, SignOut, X } from '@phosphor-icons/react'
 import { visibleSoNav } from '../../lib/nav.js'
@@ -63,6 +63,7 @@ function Rail({ path, roles, counts, account, onNavigate }) {
  */
 export default function SoShell({ path, roles, counts, account, children }) {
   const [open, setOpen] = useState(false)
+  const main = useRef(null)
   return (
     <div className="so-shell">
       <aside className="so-rail"><Rail path={path} roles={roles} counts={counts} account={account} /></aside>
@@ -84,9 +85,9 @@ export default function SoShell({ path, roles, counts, account, children }) {
             </Dialog.Portal>
           </Dialog.Root>
           <AsOfControl />
-          <AsOfBanner />
+          <AsOfBanner focusRef={main} />
         </div>
-        <main className="so-content">{children}</main>
+        <main ref={main} className="so-content" tabIndex={-1}>{children}</main>
       </div>
     </div>
   )

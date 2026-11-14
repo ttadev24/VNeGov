@@ -31,6 +31,9 @@ import DocsBlock from '../../../components/answer/blocks/DocsBlock.js'
 import StepsBlock from '../../../components/answer/blocks/StepsBlock.js'
 import ApprovedRules from './ApprovedRules.js'
 import CiteLink from '../../../components/ui/CiteLink.js'
+import ErrorBlock from '../../../components/ui/ErrorBlock.js'
+import EmptyBlock from '../../../components/ui/EmptyBlock.js'
+import Disclosure from '../../../components/answer/Disclosure.js'
 import { useLawLabels } from '../../../lib/useLawLabels.js'
 
 // The published record of one procedure, as the open-data address serves it.
@@ -52,13 +55,14 @@ function OpenData({ code }) {
     }
   }
   return (
-    <section className="proc-open" aria-labelledby="h-open">
-      <h3 id="h-open" className="blk-title">Dữ liệu mở</h3>
-      <p className="proc-hint">Máy đọc được bản ghi này ở địa chỉ riêng của thủ tục.</p>
-      <pre className="code" tabIndex={0}><code>{command}</code></pre>
-      <button type="button" className="btn btn-sm" onClick={copy}><Copy aria-hidden="true" />Sao chép lệnh</button>
-      <p className="proc-hint" role="status">{copied}</p>
-    </section>
+    <Disclosure title="Dữ liệu mở">
+      <div className="proc-open">
+        <p className="proc-hint">Máy đọc được bản ghi này ở địa chỉ riêng của thủ tục.</p>
+        <pre className="code" tabIndex={0}><code>{command}</code></pre>
+        <button type="button" className="btn btn-sm" onClick={copy}><Copy aria-hidden="true" />Sao chép lệnh</button>
+        <p className="proc-hint" role="status">{copied}</p>
+      </div>
+    </Disclosure>
   )
 }
 
@@ -76,11 +80,7 @@ function Detail({ summary, record, onRetry }) {
   }
   if (status === 'error') {
     return (
-      <div className="notice-card" data-tone="error" role="alert">
-        <p className="notice-title">Chưa đọc được thủ tục</p>
-        <p>{message} Danh sách thủ tục vẫn dùng được.</p>
-        <div className="blk-actions"><button type="button" className="btn btn-primary" onClick={onRetry}>Thử lại</button></div>
-      </div>
+      <ErrorBlock message={message} kept="Danh sách thủ tục vẫn dùng được." onRetry={onRetry} />
     )
   }
   const facts = serviceFacts(ld)
@@ -104,10 +104,7 @@ function Detail({ summary, record, onRetry }) {
           {notes.map((n) => <li key={n.key ?? n.name}><b>Lưu ý:</b> {n.name}</li>)}
         </ul>
       )}
-      <div className="proc-cols">
-        {docs.length > 0 && <DocsBlock items={docs} />}
-        <OpenData code={summary.code} />
-      </div>
+      {docs.length > 0 && <DocsBlock items={docs} />}
       <ApprovedRules code={summary.code} />
       {ld['x:steps']?.length > 0 && <StepsBlock items={ld['x:steps']} />}
       {laws.length > 0 && (
@@ -117,6 +114,8 @@ function Detail({ summary, record, onRetry }) {
         </section>
       )}
       {portal && <p><a className="btn" href={portal} target="_blank" rel="noopener noreferrer"><ArrowSquareOut aria-hidden="true" />Mở trên Cổng Dịch vụ công</a></p>}
+      {/* For developers, not for the person preparing papers: folded at the end. */}
+      <OpenData code={summary.code} />
     </article>
   )
 }
@@ -156,14 +155,7 @@ function Procedures() {
       <p className="ask-lead">Lệ phí, thời hạn và giấy tờ đọc từ bản ghi đã công bố của từng thủ tục.</p>
 
       {list.status === 'error' && (
-        <div className="notice-card" data-tone="error" role="alert">
-          <p className="notice-title">Chưa đọc được danh sách thủ tục</p>
-          <p>{list.message} Bạn vẫn hỏi đáp được.</p>
-          <div className="blk-actions">
-            <button type="button" className="btn btn-primary" onClick={loadList}>Thử lại</button>
-            <Link className="btn" href="/hoi-dap">Hỏi đáp</Link>
-          </div>
-        </div>
+        <ErrorBlock message={`Chưa đọc được danh sách thủ tục. ${list.message}`} kept="Bạn vẫn hỏi đáp được." onRetry={loadList} />
       )}
 
       {list.status === 'loading' && (
@@ -174,10 +166,7 @@ function Procedures() {
       )}
 
       {list.status === 'ready' && services.length === 0 && (
-        <div className="ask-empty">
-          <p>Chưa có thủ tục nào được công bố. Bạn vẫn có thể hỏi đáp.</p>
-          <Link className="btn btn-primary" href="/hoi-dap">Hỏi đáp</Link>
-        </div>
+        <EmptyBlock text="Chưa có thủ tục nào được công bố. Bạn vẫn có thể hỏi đáp." action={{ href: '/hoi-dap', label: 'Hỏi đáp' }} />
       )}
 
       {list.status === 'ready' && services.length > 0 && (

@@ -26,6 +26,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .check-head { display: flex; align-items: center; gap: 16px; }
   .check-head > div { display: grid; justify-items: start; gap: 4px; min-width: 0; }
   .check-kicker { margin: 0; color: var(--ink-3); font-size: 14px; }
+  .check-promise { margin: 0; color: var(--ink-2); font-size: 15px; }
   .check-status { margin: 0; color: var(--ink-2); font-size: 15px; }
   .check-empty { margin: 0; font-size: 17px; }
   .check-open { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -64,9 +65,11 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .check-facts dt, .check-sub { color: var(--ink-3); font-size: 13px; }
   .check-facts dd { margin: 0; font-size: 15px; }
   .check-facts .check-big { font: 700 20px/1.2 var(--font-heading); font-variant-numeric: tabular-nums; }
-  .check-facts .check-sub { font-size: 13px; font-weight: 400; }
-  .check-cites { display: grid; gap: 8px; }
-  .check-cites ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .check-aside .fold-body { display: grid; gap: 12px; padding-left: 0; }
+  .check-legal { display: grid; gap: 8px; margin: 0; }
+  .check-legal dt { color: var(--ink-2); font-size: 13px; font-weight: 600; }
+  .check-legal dd { margin: 0; }
+  .check-cites { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
   .check-code { display: flex; align-items: center; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); }
   .check-code img { flex: none; padding: 6px; border-radius: var(--r-sm); background: var(--surface); }
   .check-code > div { display: grid; gap: 2px; min-width: 0; }
