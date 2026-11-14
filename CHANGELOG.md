@@ -63,6 +63,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Hỏi đáp chỉ còn một nút chính trong khung chat: «Lập phiếu chuẩn bị» của câu trả lời mới nhất; câu trả lời cũ hơn giữ nút đó dạng nút phụ. Nút gửi của ô hỏi ghi «Hỏi» và là nút phụ, nút gửi của ô «Hoặc gõ câu trả lời» ghi «Gửi». Hành động lập phiếu mang một tên «Lập phiếu chuẩn bị» ở mọi nơi (trước là «Tính hồ sơ của tôi» ở trang Thủ tục, «Tính hồ sơ» ở Theo dõi câu hỏi, «Xem giấy cần mang» ở Chữ lớn).
 - Hỏi đáp: ở màn đầu trên điện thoại 360×740, nút «Hỏi» nằm trong tầm nhìn cả ở chế độ thường và Chữ lớn; ở Chữ lớn ba nút phụ («Chụp giấy tờ», «Lập phiếu chuẩn bị», «Gọi cán bộ hỗ trợ») chuyển xuống dưới nút «Hỏi», và khi đang tìm căn cứ là khung chờ thay cho dòng chữ.
 - Phiếu chuẩn bị: nút «Nộp trên Cổng Dịch vụ công» nằm ngay dưới tiêu đề (trên điện thoại vẫn ở thanh dính đáy, ở Chữ lớn là nút chính của màn cuối); dòng «Phiếu chỉ để chuẩn bị, không thay hồ sơ nộp» nằm dưới tên thủ tục; ghi chú pháp lý về lệ phí, thời hạn và chip căn cứ gom vào nhóm thu gọn «Ghi chú và căn cứ».
+- Khi đã đăng nhập và bật Chữ lớn, thanh trên vẫn một dòng ở 640px và 1024px (bỏ nút Đăng xuất khỏi thanh công khai, đăng xuất trong khu Sở); «Về hôm nay» đưa con trỏ bàn phím về nội dung trang và lần nào cũng được đọc cho trình đọc màn hình.
 
 ### Đã bỏ
 - Xuất bản thẳng ở Xưởng: `POST /api/designer/services/:code/publish`, nút "Xuất bản", bảng kết quả xuất bản và cột xem trước khung điện thoại; thủ tục chỉ lên bản đang dùng sau khi Lãnh đạo Sở duyệt.

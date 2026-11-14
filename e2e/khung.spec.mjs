@@ -230,7 +230,8 @@ test('"Về hôm nay" moves the focus to the page and is announced every time', 
   await page.goto('/hoi-dap')
   const notice = page.getByRole('status').filter({ hasText: 'Đã về xem theo ngày hôm nay.' })
   for (let round = 0; round < 2; round++) {
-    await page.getByRole('button', { name: 'Xem như ngày' }).click()
+    // The panel stays open after a day is picked; the toggle would close it.
+    if (!(await page.getByLabel('Ngày xem').isVisible())) await page.getByRole('button', { name: 'Xem như ngày' }).click()
     await page.getByLabel('Ngày xem').fill(DAY)
     await page.getByLabel('Ngày xem').press('Enter')
     await expect(page.locator('.asof-banner')).toContainText(SHOWN)
