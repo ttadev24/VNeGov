@@ -21,32 +21,36 @@ import { fee } from '../../lib/serviceRow.js'
 import { deadlineText } from '../../lib/checklistView.js'
 import { useLawLabels } from '../../lib/useLawLabels.js'
 import CiteLink from '../ui/CiteLink.js'
+import Disclosure from '../answer/Disclosure.js'
 
-/** Fee, deadline and place of the sheet, with the articles they rest on, and the code and QR that reopen it. */
+/**
+ * Fee, deadline and place of the sheet, and the code and QR that reopen it. The legal notes of the fee and the deadline and the
+ * articles they rest on are long, so they wait in one folded group under the figures.
+ */
 export default function ChecklistAside({ checklist, code }) {
   const { fee: cost, time, place, validity, citations = [] } = checklist
   const deadline = deadlineText(time)
   const labels = useLawLabels()
+  const notes = [['Lệ phí', cost?.exemptNote], ['Thời hạn', deadline.note]].filter(([, text]) => text)
   return (
     <aside className="check-aside" aria-label="Lệ phí, thời hạn và mã phiếu">
       <dl className="check-facts">
-        <div><dt>Lệ phí</dt><dd className="check-big">{fee({ price: cost?.amount ?? null })}</dd>{cost?.exemptNote && <dd className="check-sub">{cost.exemptNote}</dd>}</div>
-        <div><dt>Thời hạn</dt>{deadline.figure && <dd className="check-big">{deadline.figure}</dd>}{deadline.note && <dd className="check-sub">{deadline.note}</dd>}</div>
+        <div><dt>Lệ phí</dt><dd className="check-big">{fee({ price: cost?.amount ?? null })}</dd></div>
+        <div><dt>Thời hạn</dt>{deadline.figure ? <dd className="check-big">{deadline.figure}</dd> : <dd>{deadline.note ? 'Xem ghi chú bên dưới' : 'Chưa rõ'}</dd>}</div>
         <div><dt>Nơi nộp</dt><dd>{place || 'Chưa rõ'}</dd></div>
         {validity && <div><dt>Giá trị sử dụng</dt><dd>{validity}</dd></div>}
       </dl>
-      {citations.length > 0 && (
-        <div className="check-cites">
-          <span className="check-sub">Căn cứ</span>
-          <ul>{citations.map((slug) => <li key={slug}><CiteLink slug={slug} labels={labels} /></li>)}</ul>
-        </div>
+      {notes.length + citations.length > 0 && (
+        <Disclosure title="Ghi chú và căn cứ" count={notes.length + citations.length}>
+          {notes.length > 0 && <dl className="check-legal">{notes.map(([term, text]) => <div key={term}><dt>{term}</dt><dd className="check-sub">{text}</dd></div>)}</dl>}
+          {citations.length > 0 && <ul className="check-cites">{citations.map((slug) => <li key={slug}><CiteLink slug={slug} labels={labels} /></li>)}</ul>}
+        </Disclosure>
       )}
       <div className="check-code">
         <img src={`/public/checklists/${encodeURIComponent(code)}/qr.svg`} alt={`Mã QR mở lại phiếu ${code}`} width="96" height="96" />
         <div>
           <span className="check-sub">Mã phiếu</span>
           <b className="mono check-code-text">{code}</b>
-          <span className="check-sub">Phiếu chỉ để chuẩn bị, không thay hồ sơ nộp</span>
         </div>
       </div>
     </aside>

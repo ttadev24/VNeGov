@@ -152,9 +152,17 @@ export default function ChecklistPage() {
         <div>
           <p className="check-kicker">Phiếu chuẩn bị</p>
           <h1>{name || 'Hồ sơ cần chuẩn bị'}</h1>
+          <p className="check-promise">Phiếu chỉ để chuẩn bị, không thay hồ sơ nộp.</p>
           <span className="chip" data-tone={complete ? 'ok' : 'warn'}>{progressText(view)}</span>
         </div>
       </header>
+
+      {/* Above the papers: the portal is where the sheet leads, so on a wide screen it is in the first view (on a phone the bar holds it). */}
+      <div className="check-actions">
+        {view.portalUrl && <ActionBar><a className="btn btn-primary" href={view.portalUrl} target="_blank" rel="noopener noreferrer"><ArrowSquareOut aria-hidden="true" />Nộp trên Cổng Dịch vụ công<span className="sr-only"> (mở trang mới)</span></a></ActionBar>}
+        <Link className="btn" href={`/doc-giay?thu-tuc=${enc(serviceCode)}`}><FilePlus aria-hidden="true" />Thêm ảnh giấy tờ</Link>
+        <button type="button" className="btn btn-ghost" onClick={() => window.print()}><Printer aria-hidden="true" />In phiếu</button>
+      </div>
 
       {error && <p className="check-error" role="alert">{error}</p>}
       {busy && <p className="check-status" role="status">{busy}</p>}
@@ -178,11 +186,6 @@ export default function ChecklistPage() {
             <p className="check-more">Phiếu có thể cần thêm giấy tuỳ hoàn cảnh của bạn. <Link href="/hoi-dap">Hỏi đáp</Link> sẽ hỏi lại các điểm còn thiếu.</p>
           )}
           {!view.portalUrl && <p className="check-more">Hãy tra cứu thủ tục này trên Cổng Dịch vụ công để nộp hồ sơ.</p>}
-          <div className="check-actions">
-            {view.portalUrl && <ActionBar><a className="btn btn-primary" href={view.portalUrl} target="_blank" rel="noopener noreferrer"><ArrowSquareOut aria-hidden="true" />Nộp trên Cổng Dịch vụ công<span className="sr-only"> (mở trang mới)</span></a></ActionBar>}
-            <Link className="btn" href={`/doc-giay?thu-tuc=${enc(serviceCode)}`}><FilePlus aria-hidden="true" />Thêm ảnh giấy tờ</Link>
-            <button type="button" className="btn btn-ghost" onClick={() => window.print()}><Printer aria-hidden="true" />In phiếu</button>
-          </div>
         </div>
         <ChecklistAside checklist={view} code={sheet.code} />
       </div>

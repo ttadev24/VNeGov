@@ -103,7 +103,10 @@ test('the deadline is a short figure with the legal note under it, and a note of
 
   const deadline = page.locator('.check-facts > div').filter({ has: page.getByText('Thời hạn', { exact: true }) })
   await expect(deadline.locator('.check-big')).toHaveText('1 ngày làm việc')
-  await expect(deadline.locator('.check-sub')).toHaveText(ld['x:processingTimeNote'])
+  // The legal note waits in the folded group under the figures.
+  await page.locator('.check-aside summary').filter({ hasText: 'Ghi chú và căn cứ' }).click()
+  const legal = page.locator('.check-legal > div').filter({ has: page.getByText('Thời hạn', { exact: true }) })
+  await expect(legal.locator('.check-sub')).toHaveText(ld['x:processingTimeNote'])
 
   const notes = page.getByRole('list', { name: 'Lưu ý' })
   await expect(notes).toContainText(note.name)
