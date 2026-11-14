@@ -15,6 +15,8 @@
 // limitations under the License.
 //
 // SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import Link from 'next/link'
 import { MapTrifold } from '@phosphor-icons/react'
 import SuggestionChips from './SuggestionChips.js'

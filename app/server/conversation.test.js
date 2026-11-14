@@ -45,6 +45,15 @@ test('a question that only starts with a greeting is not a greeting', () => {
   }
 })
 
+// app/web/lib/conversation.js keeps a copy of these lists and asserts the same cases.
+const shared = JSON.parse(readFileSync(new URL('../test-fixtures/conversation-cases.json', import.meta.url), 'utf8'))
+test('the cases shared with the browser copy read the same here', () => {
+  for (const [name, fn] of Object.entries({ isGreeting, isDontKnow })) {
+    for (const t of shared[name].true) assert.equal(fn(t), true, `${name}(${JSON.stringify(t)})`)
+    for (const t of shared[name].false) assert.equal(fn(t), false, `${name}(${JSON.stringify(t)})`)
+  }
+})
+
 test('thanks are told apart from other greetings', () => {
   for (const t of ['cảm ơn', 'Xin cảm ơn bạn nhiều', 'dạ cám ơn', 'thanks', 'chào bạn, cảm ơn nhé']) assert.equal(isThanks(t), true, t)
   for (const t of ['xin chào', 'hi', 'bạn là ai', 'cảm ơn, còn lệ phí bao nhiêu?']) assert.equal(isThanks(t), false, t)

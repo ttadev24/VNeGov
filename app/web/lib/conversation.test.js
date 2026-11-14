@@ -15,35 +15,19 @@
 // limitations under the License.
 //
 // SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { isDontKnow, isGreeting, namesWardKind } from './conversation.js'
+import { isDontKnow, isGreeting } from './conversation.js'
 
 // The same cases as app/server/conversation.test.js: the browser must read a turn as the server does.
-test('a turn that only greets, thanks or asks who the assistant is, is a greeting', () => {
-  for (const t of ['hi', 'Hi!', 'hello', 'xin chào', 'Xin chào bạn', 'chào bạn', 'Chào trợ lý ạ', 'chao ban', 'cảm ơn', 'Cảm ơn bạn nhiều nhé',
-    'cám ơn', 'thanks', 'bạn là ai', 'Bạn là ai?', 'trợ lý là ai vậy', 'bạn làm được gì?', 'alo', 'xin cảm ơn', 'vâng cảm ơn', 'Dạ, cảm ơn ạ']) {
-    assert.equal(isGreeting(t), true, t)
-  }
-  for (const t of ['Chào bạn, khai sinh cần gì?', 'hi, đăng ký kết hôn ở đâu', 'cảm ơn, còn lệ phí bao nhiêu?', 'bạn', 'trợ lý',
-    'khai sinh', 'Không nhớ', '']) {
-    assert.equal(isGreeting(t), false, t)
-  }
-})
+const cases = JSON.parse(readFileSync(new URL('../../test-fixtures/conversation-cases.json', import.meta.url), 'utf8'))
 
-test('a reply that only says the person does not remember or know is a dont-know', () => {
-  for (const t of ['Không nhớ', 'không nhớ ạ', 'khong nho', 'Tôi không nhớ tên phường cũ', 'không biết', 'Mình cũng không biết nữa',
-    'chưa biết', 'không rõ', 'quên rồi', 'Tôi quên mất rồi', 'ko nhớ', 'k biết', 'hông nhớ']) {
-    assert.equal(isDontKnow(t), true, t)
+test('greetings and dont-know replies are read as the server reads them', () => {
+  for (const [name, fn] of Object.entries({ isGreeting, isDontKnow })) {
+    for (const t of cases[name].true) assert.equal(fn(t), true, `${name}(${JSON.stringify(t)})`)
+    for (const t of cases[name].false) assert.equal(fn(t), false, `${name}(${JSON.stringify(t)})`)
   }
-  for (const t of ['Không biết khai sinh cần gì?', 'tôi không nhớ số căn cước thì làm lại thế nào', 'không biết nộp ở đâu', 'nhớ rồi', 'Phường Bến Nghé', '']) {
-    assert.equal(isDontKnow(t), false, t)
-  }
-})
-
-test('a reply names the kind of its place with or without diacritics, and as the server abbreviates it', () => {
-  for (const text of ['Phường Bến Nghé', 'phuong 7', 'P.7', 'p7', 'P 7', 'Xã Tân Thông Hội', 'xa Tan Thong Hoi', 'X. Tân Thông Hội', 'Thị trấn Củ Chi', 'TT. Củ Chi', 'Quận 1', 'Q.3', 'huyện Củ Chi', 'H. Củ Chi']) {
-    assert.ok(namesWardKind(text), text)
-  }
-  for (const text of ['Bến Nghé', '7', 'Phú Mỹ', 'Phước Long']) assert.ok(!namesWardKind(text), text)
 })

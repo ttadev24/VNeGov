@@ -15,6 +15,8 @@
 // limitations under the License.
 //
 // SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 /**
  * Questions the assistant has a published basis for, as chips (DESIGN.md section 5, Suggestion chips): a tap asks that question
  * at once, as a new question. disabled while a question is on its way.

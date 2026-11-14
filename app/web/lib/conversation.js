@@ -15,9 +15,8 @@
 // limitations under the License.
 //
 // SPDX-License-Identifier: Apache-2.0
-
-// Mirrored from app/server/conversation.js and areas.js (web/ and server/ do not import each other): the browser has to read a
-// typed reply as the server will, so that a reply the server answers on its own is sent on its own.
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 const ABBREVIATIONS = { p: 'phuong', q: 'quan', x: 'xa', tt: 'thi tran', h: 'huyen', tp: 'thanh pho' }
 
 function normalise(s) {
@@ -63,8 +62,3 @@ export const isGreeting = (text) => onlyOf(text, GREETING)
 
 /** A reply that only says the person does not remember or know. */
 export const isDontKnow = (text) => onlyOf(text, DONT_KNOW)
-
-const PLACE_KIND = /^(phuong|xa|thi tran|thi xa|quan|huyen|thanh pho)( |$)/
-
-/** The reply starts with the kind of its place ("Phường", "xa", "P.7", "Q.3"), as the server needs to find it. */
-export const namesWardKind = (text) => PLACE_KIND.test(normalise(text))
