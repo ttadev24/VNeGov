@@ -100,6 +100,23 @@ test('public status answers without login and passes the checked states through'
   assert.deepEqual(res.json(), body)
 })
 
+test('public assistant names the provider and model the assistant answers with, without login', async (t) => {
+  const keys = ['LLM_PROVIDER', 'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL']
+  const was = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
+  t.after(() => { for (const [k, v] of Object.entries(was)) { if (v === undefined) delete process.env[k]; else process.env[k] = v } })
+  for (const k of keys) delete process.env[k]
+  const { app } = await fixture(t)
+  const read = () => app.inject({ method: 'GET', url: '/public/assistant' })
+  const res = await read()
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.headers['cache-control'], 'no-store')
+  assert.deepEqual(res.json(), { provider: 'ollama', model: process.env.LLM_MODEL ?? 'qwen3:4b-instruct' })
+  process.env.LLM_PROVIDER = 'anthropic'
+  assert.equal((await read()).json().provider, 'ollama', 'no key: Ollama')
+  process.env.ANTHROPIC_API_KEY = 'test-key'
+  assert.deepEqual((await read()).json(), { provider: 'anthropic', model: 'claude-haiku-5-5' })
+})
+
 test('public areas are sorted by name, carry their centre, need no login, and are cached once non-empty', async (t) => {
   const { app, state } = await fixture(t, { areas: [{ code: '2', name: 'Phường 10', lat: 10.5, lon: 106.7, extra: 1 }, { code: '1', name: 'Phường 2', lat: null, lon: '106' },
     { code: '3', name: 'Phường Bến Nghé', lat: 10.77, lon: 106.70 }] })

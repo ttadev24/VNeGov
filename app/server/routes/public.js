@@ -199,7 +199,7 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, log, now 
   }
 }
 
-export default async function publicRoutes(app, { gw, bffToken, evidence, answerQuestion, catalog: { publishedServices }, status }) {
+export default async function publicRoutes(app, { gw, bffToken, evidence, answerQuestion, catalog: { publishedServices }, status, providerInfo }) {
   // Loaded and checked once at start-up (loadEvidence), so every answer is the same object.
   app.get('/public/evidence', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => evidence)
 
@@ -219,6 +219,12 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, answer
   app.get('/public/status', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
     reply.header('Cache-Control', 'no-store')
     return status.read()
+  })
+
+  // Which provider and model the assistant answers with, so the page can say when questions go to Claude.
+  app.get('/public/assistant', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    return providerInfo()
   })
 
   // Ward picker for the filing form. shortcut: cached for the process lifetime; areas change only with a seed at start-up.

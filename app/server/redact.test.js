@@ -1,0 +1,42 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { redact } from './redact.js'
+
+test('identity numbers, phone numbers and e-mail addresses are hidden', () => {
+  const text = redact('Số CCCD 079123456789, gọi 0901234567, mail a@b.vn')
+  for (const secret of ['079123456789', '0901234567', 'a@b.vn']) assert.ok(!text.includes(secret), text)
+  assert.match(text, /\[đã ẩn\]/)
+  assert.equal(text, 'Số CCCD [đã ẩn], gọi [đã ẩn], mail [đã ẩn]')
+})
+
+test('spaced, dotted and +84 forms are hidden too', () => {
+  for (const secret of ['0901 234 567', '090.123.4567', '+84 901 234 567', '+84901234567', '028 3829 1234', '079 123 456 789', '123456789', 'nguyen.van.binh@gmail.com']) {
+    const text = redact(`Của tôi: ${secret}.`)
+    assert.equal(text, 'Của tôi: [đã ẩn].', secret)
+  }
+})
+
+test('codes, articles, amounts and dates of public legal text stay', () => {
+  for (const text of ['Thủ tục 1.004873', 'Mục KT-0012', 'Điều 18 Luật Hộ tịch', 'Lệ phí 100.000 đồng', 'Phạt 100.000.000 đồng', 'QĐ 3424/QĐ-UBND', 'ngày 05.10.2026', 'năm 2014', '2 bản sao', '12345678']) {
+    assert.equal(redact(text), text)
+  }
+})

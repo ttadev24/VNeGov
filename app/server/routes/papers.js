@@ -19,7 +19,7 @@
 // ============================================================================
 import { readFileSync } from 'node:fs'
 import { HttpError } from '../forms.js'
-import { chat as llmChat } from '../agent.js'
+import { localChat as agentLocalChat } from '../agent.js'
 import { PAPER_TYPES, readPages } from '../ocr.js'
 import { readPaper } from '../paperReader.js'
 
@@ -36,7 +36,8 @@ function refusal(err, _req, reply) {
   reply.send(err)
 }
 
-export default async function paperRoutes(app, { gw, bffToken, chat = llmChat, fetch }) {
+// Papers are read with the local model only: what a citizen's paper says never leaves this machine.
+export default async function paperRoutes(app, { gw, bffToken, localChat = agentLocalChat, fetch }) {
   app.post('/public/papers/read', { bodyLimit: Math.max(1, Number(process.env.PAPER_MAX_BYTES) || 10 * 1024 * 1024), errorHandler: refusal, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
     const started = performance.now()
     const type = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase()
@@ -53,7 +54,7 @@ export default async function paperRoutes(app, { gw, bffToken, chat = llmChat, f
     // One page more than allowed: the service stops at maxPages, so only this tells a longer file from one that just fits.
     const { pages } = await readPages(req.body, type, { maxPages: limit + 1, fetch })
     if (pages.length > limit) throw tooLong(limit)
-    const paper = await readPaper({ pages, docTypes, expected: expected.length ? expected : null, chat })
+    const paper = await readPaper({ pages, docTypes, expected: expected.length ? expected : null, chat: localChat })
 
     const svc = await bffToken()
     try {
