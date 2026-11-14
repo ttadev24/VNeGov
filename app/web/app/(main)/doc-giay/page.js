@@ -21,7 +21,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowClockwise, Camera, FileArrowUp, Warning } from '@phosphor-icons/react'
+import { ArrowClockwise, Camera, FileArrowUp, Lock, Warning } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import { addPaper, nextSource } from '../../../lib/paperSession.js'
@@ -136,6 +136,7 @@ export default function ReadPaperPage() {
       {!photo && (
         <section className="paper-pick" aria-label="Chọn ảnh giấy tờ">
           <p>Chụp ảnh hoặc chọn tệp giấy tờ. Máy khoanh những chỗ đọc được để bạn kiểm tra.</p>
+          <p className="paper-note"><Lock aria-hidden="true" />Ảnh chỉ dùng trong phiên này, tự xoá khi bạn rời trang, không lưu vào hệ thống.</p>
           <div className="paper-pick-actions">
             <button ref={cameraButton} type="button" className="btn btn-primary" onClick={() => cameraInput.current?.click()}><Camera aria-hidden="true" />Chụp ảnh</button>
             <button type="button" className="btn" onClick={() => fileInput.current?.click()}><FileArrowUp aria-hidden="true" />Chọn tệp từ máy</button>

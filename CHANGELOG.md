@@ -65,6 +65,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Phiếu chuẩn bị: nút «Nộp trên Cổng Dịch vụ công» nằm ngay dưới tiêu đề (trên điện thoại vẫn ở thanh dính đáy, ở Chữ lớn là nút chính của màn cuối); dòng «Phiếu chỉ để chuẩn bị, không thay hồ sơ nộp» nằm dưới tên thủ tục; ghi chú pháp lý về lệ phí, thời hạn và chip căn cứ gom vào nhóm thu gọn «Ghi chú và căn cứ».
 - Khi đã đăng nhập và bật Chữ lớn, thanh trên vẫn một dòng ở 640px và 1024px (bỏ nút Đăng xuất khỏi thanh công khai, đăng xuất trong khu Sở); «Về hôm nay» đưa con trỏ bàn phím về nội dung trang và lần nào cũng được đọc cho trình đọc màn hình.
 - Theo dõi câu hỏi dựng lại theo `DESIGN.md`: bước đang xử lý tô màu thông tin (không dùng màu đỏ), mã sai hiện khối lỗi kèm «Thử lại», câu trả lời đã duyệt của Sở là một thẻ có chip «Đã được Lãnh đạo Sở duyệt» và căn cứ gom trong nhóm thu gọn «Căn cứ pháp lý» (chip ghi tên luật), trao đổi với Sở là danh sách tin thay cho các chip.
+- Đọc giấy tờ: dòng «Ảnh chỉ dùng trong phiên này, tự xoá khi bạn rời trang» hiện ngay ở màn chọn ảnh, trước khi tải lên; khung chọn ảnh viền liền như các thẻ khác, nút chính bị khoá trông như ở mọi trang.
 
 ### Đã bỏ
 - Xuất bản thẳng ở Xưởng: `POST /api/designer/services/:code/publish`, nút "Xuất bản", bảng kết quả xuất bản và cột xem trước khung điện thoại; thủ tục chỉ lên bản đang dùng sau khi Lãnh đạo Sở duyệt.
