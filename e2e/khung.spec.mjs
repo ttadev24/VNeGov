@@ -132,7 +132,9 @@ async function aboveBottomBar(page, button) {
 async function endNotUnderBar(page) {
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   const m = await page.evaluate(() => {
-    const leaves = [...document.querySelectorAll('main *')].filter((el) => !el.closest('.action-bar') && el.children.length === 0 && el.getClientRects().length > 0)
+    // The body of a closed fold is not drawn, though Chrome still reports boxes for it; only what is drawn counts.
+    const hidden = (el) => el.closest('details:not([open])') && !el.closest('summary')
+    const leaves = [...document.querySelectorAll('main *')].filter((el) => !el.closest('.action-bar') && !hidden(el) && el.children.length === 0 && el.getClientRects().length > 0)
     return { bar: document.querySelector('.action-bar').getBoundingClientRect().top, end: Math.max(...leaves.map((el) => el.getBoundingClientRect().bottom)) }
   })
   expect(m.end, `the content ends at ${m.end}px, the action bar starts at ${m.bar}px`).toBeLessThanOrEqual(m.bar + 0.5)
@@ -201,4 +203,44 @@ test.describe('at 1280x800 the drafting screen keeps its submit button in view',
     await expect(submit).toBeVisible()
     await expect(submit).toBeInViewport({ ratio: 1 })
   })
+})
+
+// Signed in and in Chữ lớn the bar holds "Vào khu Sở" as well; it stays one row with no sideways scroll at every width.
+test.describe('signed in, in Chữ lớn', () => {
+  test.use({ storageState: authFile('cv') })
+  for (const width of [320, 360, 640, 1024, 1280]) {
+    test(`the top bar is one row at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 })
+      await page.addInitScript((key) => localStorage.setItem(key, '1'), LARGE_KEY)
+      await page.goto('/thu-tuc')
+      await expect(page.locator('.top-bar').getByRole('link', { name: 'Vào khu Sở' })).toBeVisible()
+      const m = await page.evaluate(() => ({
+        top: document.querySelector('.top-bar').getBoundingClientRect().height,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth,
+      }))
+      // 64px controls and the bar's 1px line (DESIGN.md section 7).
+      expect(m.top, `top bar is ${m.top}px high`).toBeLessThanOrEqual(65.5)
+      expect(m.scrollWidth, 'no horizontal scroll').toBeLessThanOrEqual(m.innerWidth)
+    })
+  }
+})
+
+// "Về hôm nay" removes the strip with the button in it: the focus goes to the page, and a second return in the same visit is
+// announced again, because the notice is cleared when a new day is chosen.
+test('"Về hôm nay" moves the focus to the page and is announced every time', async ({ page }) => {
+  await page.goto('/hoi-dap')
+  const notice = page.getByRole('status').filter({ hasText: 'Đã về xem theo ngày hôm nay.' })
+  for (let round = 0; round < 2; round++) {
+    // The panel stays open after a day is picked; the toggle would close it.
+    if (!(await page.getByLabel('Ngày xem').isVisible())) await page.getByRole('button', { name: 'Xem như ngày' }).click()
+    await page.getByLabel('Ngày xem').fill(DAY)
+    await page.getByLabel('Ngày xem').press('Enter')
+    await expect(page.locator('.asof-banner')).toContainText(SHOWN)
+    await expect(notice).toHaveCount(0)
+    await page.locator('.asof-banner').getByRole('button', { name: 'Về hôm nay' }).click()
+    await expect(page.locator('.asof-banner')).toHaveCount(0)
+    await expect(notice).toHaveCount(1)
+    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('MAIN')
+  }
 })

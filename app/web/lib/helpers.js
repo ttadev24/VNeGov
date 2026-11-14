@@ -113,18 +113,22 @@ function ldValues(v, names) {
   if (typeof v === 'boolean') return [{ text: v ? 'Có' : 'Không' }]
   if (typeof v !== 'object') {
     const href = citationHref(String(v))
-    return [href ? { text: names.get(v) ?? href, href } : { text: String(v) }]
+    if (href) return [{ text: names.get(v) ?? href, href }]
+    // A source outside the graph (the gazette, the national portal) is a link that leaves the site.
+    return [/^https?:\/\//.test(String(v)) ? { text: String(v), href: String(v), external: true } : { text: String(v) }]
   }
   if (v['@id']) return ldValues(v['@id'], new Map([...names, ...(v.name ? [[v['@id'], v.name]] : [])]))
-  const own = [v.name ?? v.label ?? v.title, v.price != null ? `${v.price.toLocaleString('vi-VN')} ${v.priceCurrency ?? ''}`.trim() : null, v.description ?? v.note,
-    v.latitude != null ? `${v.latitude}, ${v.longitude}` : null, v.required === true ? 'bắt buộc' : null].filter(Boolean).join(' — ')
+  const [head, ...rest] = [v.name ?? v.label ?? v.title, v.price != null ? `${v.price.toLocaleString('vi-VN')} ${v.priceCurrency ?? ''}`.trim() : null, v.description ?? v.note,
+    v.latitude != null ? `${v.latitude}, ${v.longitude}` : null, v.required === true ? 'bắt buộc' : null].filter(Boolean)
+  // No dash in visible text (DESIGN.md section 2): the name, then what is said about it.
+  const own = rest.length ? `${head}: ${rest.join(', ')}` : head ?? ''
   const parent = v.containedInPlace ? ldValues(v.containedInPlace, names).map((p) => p.text).join(', ') : ''
   return [{ text: [own, parent].filter(Boolean).join(', ') }]
 }
 
 /**
  * A linked-data node as rows for a readable card: [{ label, values: [{ text, href? }] }], in the node's key order.
- * Links are built only for /id/ URIs (as in-app paths); names maps a URI to a display name.
+ * /id/ URIs become in-app paths and http(s) sources links out (`external`); names maps a URI to a display name.
  */
 export const entityRows = (node, names = new Map()) => Object.entries(node ?? {})
   .filter(([k]) => !LD_SKIP.has(k))

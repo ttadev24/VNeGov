@@ -77,6 +77,7 @@ export default function LargeChecklist({ view, name, code, serviceCode, speech, 
       {readable
         ? <ReadAloud text={view.summary} speech={speech} reading={voice.reading} className="step-lead" {...voice.handlers(speech)} />
         : <p className="step-lead">{view.summary}</p>}
+      <p className="step-lead">Phiếu chỉ để chuẩn bị, không thay hồ sơ nộp.</p>
       <dl className="step-facts">
         <div><dt>Lệ phí</dt><dd>{fee({ price: cost?.amount ?? null })}</dd></div>
         <div><dt>Thời hạn</dt>{deadline.figure && <dd>{deadline.figure}</dd>}{deadline.note && <dd className="step-note">{deadline.note}</dd>}</div>
@@ -93,7 +94,7 @@ export default function LargeChecklist({ view, name, code, serviceCode, speech, 
       )}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="step-links">
-        {view.portalUrl && <ActionBar><a className="btn" href={view.portalUrl} target="_blank" rel="noopener noreferrer"><ArrowSquareOut aria-hidden="true" />Nộp trên Cổng Dịch vụ công<span className="sr-only"> (mở trang mới)</span></a></ActionBar>}
+        {view.portalUrl && <ActionBar><a className="btn btn-primary" href={view.portalUrl} target="_blank" rel="noopener noreferrer"><ArrowSquareOut aria-hidden="true" />Nộp trên Cổng Dịch vụ công<span className="sr-only"> (mở trang mới)</span></a></ActionBar>}
         <Link className="btn" href={`/doc-giay?thu-tuc=${enc(serviceCode)}&chup=1`}><Camera aria-hidden="true" />Chụp thêm giấy tờ</Link>
       </div>
     </Step>

@@ -28,12 +28,11 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .home-copy > * { max-width: 100%; }
   .home-copy .composer { width: 100%; }
   .home-place { gap: 8px; font-size: 13px; }
-  .home-place svg { width: 16px; height: 16px; color: var(--accent-ink); }
+  .home-place svg { width: 16px; height: 16px; color: var(--ink-3); }
   .home h1 { margin: 0; font-size: 34px; font-weight: 800; line-height: 1.2; }
-  .home h1 em { font-style: normal; color: var(--accent-ink); }
   .home-lede { margin: 0; max-width: 520px; font-size: 17px; color: var(--ink-3); }
 
-  .ticket { display: grid; gap: 12px; align-content: start; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow); }
+  .ticket { display: grid; gap: 12px; align-content: start; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
   .ticket h2 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.2; }
   .ticket-kicker { margin: 0; font-size: 12px; font-weight: 600; color: var(--ink-3); }
   .ticket-count { margin: 0; }
@@ -52,7 +51,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .proc-card b { font-size: 15px; }
   .proc-card small { font-size: 13px; color: var(--ink-3); }
   .proc-card .proc-code { font: 500 12px var(--font-mono); color: var(--ink-3); }
-  .proc-card[data-lead] { background: var(--accent-soft); border-color: var(--accent); }
 
   @media (min-width: 640px) {
     .proc-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -61,11 +59,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .home { gap: 40px; padding-top: 32px; }
     .home-hero { grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 40px; }
     .home h1 { font-size: 52px; }
-    .ticket { padding: 24px; transform: rotate(1deg); }
+    .ticket { padding: 24px; }
     .proc-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .ticket { transform: none; }
   }
 
   /* The approved rules on the procedure page (screen 7): plain words, then the article and its quote. */

@@ -20,6 +20,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { CaretLeft } from '@phosphor-icons/react'
 import { linkedGraph } from '../../../lib/api.js'
 import { entityRows } from '../../../lib/helpers.js'
 import { withAsOf } from '../../../lib/asOf.js'
@@ -27,6 +28,7 @@ import { bannerDay, crosswalkLinks, crosswalkView, legalChip, replacementLead, s
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { Chip } from '../../../components/ui/Chip.js'
 import Skeleton from '../../../components/ui/Skeleton.js'
+import ErrorBlock from '../../../components/ui/ErrorBlock.js'
 
 const TYPES = { AdministrativeArea: 'Đơn vị hành chính', GovernmentService: 'Thủ tục hành chính', Legislation: 'Văn bản pháp luật' }
 
@@ -48,10 +50,7 @@ async function fetchCrosswalk(signal) {
 function Corresponding({ lead, view, links, retry }) {
   if (view.status === 'error') {
     return (
-      <div className="error" role="alert">
-        <p>Không tải được bảng đối chiếu nên chưa hiện được điều tương ứng.</p>
-        <button type="button" className="btn" onClick={retry}>Thử lại</button>
-      </div>
+      <ErrorBlock message="Không tải được bảng đối chiếu nên chưa hiện được điều tương ứng." kept={null} onRetry={retry} />
     )
   }
   if (view.status !== 'ready') return <p className="status">Đang tìm điều tương ứng…</p>
@@ -104,7 +103,7 @@ export default function EntityPage() {
       const graph = await linkedGraph().catch(() => null)
       if (gone.signal.aborted) return
       setNames(new Map((graph?.['@graph'] ?? []).filter((n) => n.name)
-        .map((n) => [n['@id'], n.isPartOf?.legislationIdentifier ? `${n.isPartOf.legislationIdentifier} – ${n.name}` : n.name])))
+        .map((n) => [n['@id'], n.isPartOf?.legislationIdentifier ? `${n.isPartOf.legislationIdentifier}, ${n.name}` : n.name])))
     }
     load()
     return () => gone.abort()
@@ -133,8 +132,16 @@ export default function EntityPage() {
   const articleId = path.replace(/^\/id\/law\//, '').replace(/\/+$/, '')
   const type = [node?.['@type']].flat().map((t) => TYPES[t] ?? t).join(', ')
 
+  // A citation chip opens this page from a sheet or an answer; going back returns there with its state.
+  const [canGoBack, setCanGoBack] = useState(false)
+  useEffect(() => setCanGoBack(history.length > 1), [])
+  const back = canGoBack
+    ? <button type="button" className="btn btn-ghost entity-back" onClick={() => history.back()}><CaretLeft aria-hidden="true" />Quay lại trang trước</button>
+    : <Link className="btn btn-ghost entity-back" href="/hoi-dap"><CaretLeft aria-hidden="true" />Về Hỏi đáp</Link>
+
   return (
-    <section aria-labelledby="h-entity">
+    <section className="entity-page" aria-labelledby="h-entity">
+      {back}
       {busy ? (
         <div aria-busy="true" aria-label="Đang tải dữ liệu liên kết"><Skeleton lines={4} /></div>
       ) : error ? (
@@ -144,8 +151,8 @@ export default function EntityPage() {
         </>
       ) : (
         <article className="sheet">
-          <p className="kicker">{type}</p>
           <h1 id="h-entity">{node.name ?? path}</h1>
+          {type && <p className="entity-type">{type}</p>}
           {isLaw && (
             <>
               <ul className="chips kho-chips">
@@ -163,7 +170,7 @@ export default function EntityPage() {
               <dt key={`t-${i}`}>{r.label}</dt>,
               <dd key={`d-${i}`}>
                 <ul className="values">
-                  {r.values.map((v, j) => <li key={j}>{v.href ? <a href={v.href}>{v.text}</a> : v.text}</li>)}
+                  {r.values.map((v, j) => <li key={j}>{v.external ? <a href={v.href} target="_blank" rel="noopener noreferrer">{v.text}<span className="sr-only"> (mở trang mới)</span></a> : v.href ? <a href={v.href}>{v.text}</a> : v.text}</li>)}
                 </ul>
               </dd>,
             ])}

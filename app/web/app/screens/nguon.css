@@ -21,54 +21,58 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 */
 
 @layer screens {
-  /* DESIGN.md "Sources page" (/nguon). Pairs: warning-700 on warning-50, ink-800 on cream-50 and warning-50, success-700 on success-50. */
-  .nguon-banner { display: flex; gap: 0.5rem; align-items: baseline; margin: 0 0 1rem; padding: 0.75rem 1rem; border: 2px solid var(--warning-300); border-radius: var(--r); background: var(--warning-50); color: var(--warning-700); font-weight: 700; }
-  .nguon-nav { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1.5rem; }
-  .nguon-nav a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 1rem; border: 2px solid var(--ink-200); border-radius: var(--radius-pill); background: var(--card); color: var(--ink-800); font-weight: 700; text-decoration: none; }
-  .nguon-nav a:hover { border-color: var(--brand-300); }
+  /* DESIGN.md "Sources page" (/nguon): the warn pair for the banner, one type scale, 44px targets at every width. */
+  .nguon-page { padding-top: 16px; }
+  .nguon-page h1 { margin: 0 0 16px; }
+  .nguon-banner { display: flex; gap: 8px; align-items: baseline; margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--warn); border-radius: var(--r); background: var(--warn-soft); color: var(--warn); font-weight: 700; }
+  .nguon-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 24px; }
+  .nguon-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--line-2); border-radius: var(--pill); background: var(--surface); color: var(--ink); font-size: 15px; font-weight: 600; text-decoration: none; }
+  .nguon-nav a:hover { border-color: var(--ink-3); }
   .nguon-nav a:focus-visible, .nguon-scroll:focus-visible, .nguon-province > summary:focus-visible, .nguon-clip summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-  .nguon-section { margin: 0 0 2.5rem; }
-  .nguon-section > h3 { font-size: clamp(1.4rem, 1.2rem + 0.8vw, 1.75rem); }
-  .nguon-section h4 { margin: 1.5rem 0 0.5rem; font-size: 1.1rem; }
-  .nguon-section h5 { margin: 0 0 0.25rem; font-size: 1rem; }
-  .nguon-list { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+  .nguon-section { margin: 0 0 40px; }
+  .nguon-section > h2 { margin: 0 0 8px; font-size: 20px; }
+  .nguon-section h3 { margin: 24px 0 8px; font-size: 17px; }
+  .nguon-section h4 { margin: 0 0 4px; font-size: 15px; }
+  .nguon-list { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .nguon-list > li { min-width: 0; }
-  .nguon-card { padding: 1rem 1.25rem; border: 1px solid var(--border); border-radius: var(--r); background: var(--card); min-width: 0; }
-  .nguon-card h4 { margin: 0 0 0.5rem; }
+  .nguon-card { padding: 16px 20px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); min-width: 0; }
+  .nguon-card h3 { margin: 0 0 8px; }
   .nguon-text, .nguon-table td, .nguon-table th, .nguon-dl dd { white-space: pre-line; overflow-wrap: anywhere; }
-  .nguon-claim .nguon-text { margin: 0.5rem 0; }
-  .nguon-chips { margin: 0.25rem 0 0.5rem; }
-  .nguon-label { margin: 1rem 0 0.25rem; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-600); }
-  .nguon-sources { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+  .nguon-claim .nguon-text { margin: 8px 0; }
+  .nguon-chips { margin: 4px 0 8px; }
+  .nguon-label { margin: 16px 0 4px; font-size: 13px; font-weight: 600; color: var(--ink-3); }
+  .nguon-sources { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
   .nguon-sources a { overflow-wrap: anywhere; }
-  .nguon-sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+  .nguon-sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .nguon-sides > * { min-width: 0; }
-  .nguon-other { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
-  .nguon-other li { padding: 0.6rem 0.9rem; border-radius: var(--r-sm); background: var(--warning-50); color: var(--ink-800); }
-  .nguon-side-title { margin: 0 0 0.15rem; font-size: 0.875rem; font-weight: 700; color: var(--ink-600); }
-  .nguon-hint { margin: 0.5rem 0 0.25rem; }
-  .nguon-scroll { overflow-x: auto; margin: 0 0 1rem; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--card); }
-  .nguon-table { width: 100%; min-width: 34rem; border-collapse: collapse; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
-  .nguon-table caption { padding: 0.5rem 0.85rem; text-align: left; font-weight: 700; color: var(--ink-800); }
-  .nguon-table th, .nguon-table td { text-align: left; vertical-align: top; padding: 0.6rem 0.85rem; border-top: 1px solid var(--border); }
-  .nguon-table thead th { font-size: 0.82rem; color: var(--ink-600); background: var(--ink-50); }
+  .nguon-other { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .nguon-other li { padding: 8px 12px; border-radius: var(--r-sm); background: var(--warn-soft); color: var(--ink); }
+  .nguon-side-title { margin: 0 0 4px; font-size: 14px; font-weight: 700; color: var(--ink-2); }
+  .nguon-hint { margin: 8px 0 4px; }
+  .nguon-scroll { overflow-x: auto; margin: 0 0 16px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+  .nguon-table { width: 100%; min-width: 34rem; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .nguon-table caption { padding: 8px 12px; text-align: left; font-weight: 700; color: var(--ink); }
+  .nguon-table th, .nguon-table td { text-align: left; vertical-align: top; padding: 8px 12px; border-top: 1px solid var(--line); }
+  .nguon-table thead th { font-size: 13px; color: var(--ink-2); background: var(--surface-2); }
   .nguon-table tbody th { font-weight: 700; }
   .nguon-table .nguon-no { white-space: nowrap; }
-  .nguon-gap { font-weight: 700; color: var(--warning-700); }
-  .nguon-province { border: 1px solid var(--border); border-radius: var(--r); background: var(--card); padding: 0 1.25rem; }
-  .nguon-province[open] { padding-bottom: 0.75rem; }
+  .nguon-gap { font-weight: 700; color: var(--warn); }
+  .nguon-province { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); padding: 0 20px; }
+  .nguon-province[open] { padding-bottom: 12px; }
   .nguon-province > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 700; }
-  .nguon-province[open] > summary { margin-bottom: 0.25rem; }
-  .nguon-clip summary { cursor: pointer; list-style: none; }
+  .nguon-province[open] > summary { margin-bottom: 4px; }
+  .nguon-clip summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; list-style: none; }
   .nguon-clip summary::-webkit-details-marker { display: none; }
-  .nguon-clip summary u { color: var(--brand-600); font-weight: 700; }
+  .nguon-clip summary u { color: var(--accent-ink); font-weight: 700; }
   .nguon-clip[open] .nguon-closed, .nguon-clip:not([open]) .nguon-opened { display: none; }
-  .nguon-clip[open] > .nguon-text { display: block; margin-top: 0.25rem; }
-  .nguon-dl { margin: 0.5rem 0 1rem; }
-  .nguon-search { display: grid; gap: 0.35rem; max-width: 28rem; margin: 0.75rem 0 1rem; }
-  .nguon-search label { font-size: 0.875rem; font-weight: 700; color: var(--ink-700); }
-  @media (min-width: 768px) {
-    .nguon-sides { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+  .nguon-clip[open] > .nguon-text { display: block; margin-top: 4px; }
+  .nguon-dl { margin: 8px 0 16px; }
+  .nguon-search { display: grid; gap: 4px; max-width: 28rem; margin: 12px 0 16px; }
+  .nguon-search label { font-size: 14px; font-weight: 700; color: var(--ink-2); }
+  /* Every source link is a 44px target (DESIGN.md section 7), on a desktop too. */
+  .nguon-sources a, .nguon-table td a, .nguon-side-title a, .nguon-section .doc-meta > a { display: inline-flex; align-items: center; min-height: 44px; }
+  @media (min-width: 640px) {
+    .nguon-sides { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
   }
   @media (min-width: 1024px) {
     .nguon-hint { display: none; }

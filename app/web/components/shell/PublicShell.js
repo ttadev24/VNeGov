@@ -20,6 +20,7 @@
 'use client'
 import Link from 'next/link'
 import { DropdownMenu } from 'radix-ui'
+import { useRef } from 'react'
 import { CaretDown, SignOut, TextAa } from '@phosphor-icons/react'
 import { PUBLIC_NAV } from '../../lib/nav.js'
 import { login } from '../../lib/api.js'
@@ -66,6 +67,7 @@ function DataMenu({ item, path }) {
  * `bigLayout` is the large-text mode: the same bars, with 64px controls (DESIGN.md section 7).
  */
 export default function PublicShell({ path, account, bigText, bigLayout, children }) {
+  const main = useRef(null)
   return (
     <div className={bigLayout ? 'shell large-text' : 'shell'}>
       <div className="shell-main">
@@ -92,9 +94,9 @@ export default function PublicShell({ path, account, bigText, bigLayout, childre
             )}
           </div>
         </header>
-        <AsOfBanner />
+        <AsOfBanner focusRef={main} />
 
-        <main className="shell-content">{children}</main>
+        <main ref={main} className="shell-content" tabIndex={-1}>{children}</main>
 
         <nav className="bottom-bar" aria-label="Điều hướng nhanh">
           {PUBLIC_NAV.map((item) => {

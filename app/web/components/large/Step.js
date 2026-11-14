@@ -23,9 +23,10 @@ import { useEffect, useRef } from 'react'
 /**
  * One screen of a large-text flow: a large title, the task, and one row of buttons (DESIGN.md section 7, "Chữ lớn").
  * The title takes focus whenever it changes, so a screen reader starts at the new task. Without onNext the screen draws its own
- * forward button, so a screen never has two red buttons.
+ * forward button, so a screen never has two red buttons. `after` goes below the buttons: the other ways out of a screen, which
+ * must not push its primary button below a phone's first screen.
  */
-export default function Step({ title, position, total, onBack, backLabel = 'Quay lại', onNext, nextLabel = 'Tiếp', nextDisabled = false, notice, children }) {
+export default function Step({ title, position, total, onBack, backLabel = 'Quay lại', onNext, nextLabel = 'Tiếp', nextDisabled = false, notice, after, children }) {
   const heading = useRef(null)
   useEffect(() => { heading.current?.focus() }, [title])
   return (
@@ -40,6 +41,7 @@ export default function Step({ title, position, total, onBack, backLabel = 'Quay
           {onNext && <button type="button" className="btn btn-primary" disabled={nextDisabled} onClick={onNext}>{nextLabel}</button>}
         </div>
       )}
+      {after}
     </section>
   )
 }
