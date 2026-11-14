@@ -67,6 +67,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Theo dõi câu hỏi dựng lại theo `DESIGN.md`: bước đang xử lý tô màu thông tin (không dùng màu đỏ), mã sai hiện khối lỗi kèm «Thử lại», câu trả lời đã duyệt của Sở là một thẻ có chip «Đã được Lãnh đạo Sở duyệt» và căn cứ gom trong nhóm thu gọn «Căn cứ pháp lý» (chip ghi tên luật), trao đổi với Sở là danh sách tin thay cho các chip.
 - Đọc giấy tờ: dòng «Ảnh chỉ dùng trong phiên này, tự xoá khi bạn rời trang» hiện ngay ở màn chọn ảnh, trước khi tải lên; khung chọn ảnh viền liền như các thẻ khác, nút chính bị khoá trông như ở mọi trang.
 - Trang chủ: nút chính là «Hỏi» của ô hỏi; bỏ phiếu xem trước nghiêng, chữ đỏ trong tiêu đề và thẻ thủ tục tô đỏ; phiếu xem trước là thẻ phẳng không bóng; lỗi tải danh sách thủ tục và danh sách trống dùng khối lỗi và khối trống chung.
+- Thủ tục: khối «Dữ liệu mở» và lệnh `curl` chuyển vào nhóm thu gọn ở cuối trang; các bước giải quyết là danh sách đánh số như thẻ câu trả lời; lỗi và danh sách trống dùng khối lỗi, khối trống chung.
 
 ### Đã bỏ
 - Xuất bản thẳng ở Xưởng: `POST /api/designer/services/:code/publish`, nút "Xuất bản", bảng kết quả xuất bản và cột xem trước khung điện thoại; thủ tục chỉ lên bản đang dùng sau khi Lãnh đạo Sở duyệt.

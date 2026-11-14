@@ -152,10 +152,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .blk-doc-text small { font-size: 13px; color: var(--ink-3); }
   .chip.blk-doc-tag { font-size: 12px; }
 
-  .blk-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
-  .blk-steps li { display: grid; gap: 4px; align-content: start; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); font-size: 14px; }
   .blk-step-n { font: 600 13px var(--font-mono); color: var(--ink-3); }
-  .blk-steps small { font-size: 13px; color: var(--ink-3); }
 
   .blk-table { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-sm); }
   .blk-table table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -205,7 +202,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .proc-head h2 { margin: 4px 0 0; font-size: 24px; font-weight: 800; }
   .proc-code { margin: 0; font: 500 13px var(--font-mono); color: var(--ink-3); }
   .proc-notes { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--ink-2); }
-  .proc-cols { display: grid; gap: 16px; align-items: start; }
   .proc-open { display: grid; gap: 8px; justify-items: start; min-width: 0; }
   .proc-open pre { width: 100%; margin: 0; padding: 12px; overflow-x: auto; border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid var(--line); font: 400 13px/1.55 var(--font-mono); }
   .law-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -214,7 +210,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .answer-card { padding: 24px; }
     .facts-line { column-gap: 12px; }
     .facts-line div + div::before { content: '·'; margin-right: 8px; color: var(--ink-3); }
-    .proc-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (min-width: 1024px) {
     .ask-page, .proc-page { padding-top: 24px; }

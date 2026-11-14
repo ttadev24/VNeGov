@@ -19,14 +19,17 @@
 // ============================================================================
 import { CaretRight } from '@phosphor-icons/react'
 
-/** A folded group of the answer card (DESIGN.md section 5, Folded group): a native details row with its title and count, closed at first. */
+/**
+ * A folded group (DESIGN.md section 5, Folded group): a native details row with its title and count, closed at first. A group
+ * that holds one thing rather than a list has no count.
+ */
 export default function Disclosure({ title, count, children }) {
   return (
     <details className="fold">
       <summary>
         <CaretRight className="fold-caret" aria-hidden="true" weight="bold" />
         <span className="fold-title">{title}</span>
-        <span className="fold-count">{count}<span className="visually-hidden"> mục</span></span>
+        {count != null && <span className="fold-count">{count}<span className="visually-hidden"> mục</span></span>}
       </summary>
       <div className="fold-body">{children}</div>
     </details>
