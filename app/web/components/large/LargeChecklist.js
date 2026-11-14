@@ -28,6 +28,7 @@ import ReadAloud from '../ReadAloud.js'
 import { STATUS } from '../checklist/ChecklistItems.js'
 import { deadlineText, formButtonText, itemDetail, sourceText } from '../../lib/checklistView.js'
 import Step from './Step.js'
+import ActionBar from '../ui/ActionBar.js'
 
 const enc = encodeURIComponent
 
@@ -92,7 +93,7 @@ export default function LargeChecklist({ view, name, code, serviceCode, speech, 
       )}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="step-links">
-        {view.portalUrl && <a className="btn" href={view.portalUrl} target="_blank" rel="noopener noreferrer"><ArrowSquareOut aria-hidden="true" />Nộp trên Cổng Dịch vụ công<span className="sr-only"> (mở trang mới)</span></a>}
+        {view.portalUrl && <ActionBar><a className="btn" href={view.portalUrl} target="_blank" rel="noopener noreferrer"><ArrowSquareOut aria-hidden="true" />Nộp trên Cổng Dịch vụ công<span className="sr-only"> (mở trang mới)</span></a></ActionBar>}
         <Link className="btn" href={`/doc-giay?thu-tuc=${enc(serviceCode)}&chup=1`}><Camera aria-hidden="true" />Chụp thêm giấy tờ</Link>
       </div>
     </Step>

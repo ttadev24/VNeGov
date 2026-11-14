@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { expect, test } from '@playwright/test'
-import { SERVICE } from './lib/stack.mjs'
+import { SERVICE, authFile, sendQuestion } from './lib/stack.mjs'
 
 // DESIGN.md section 4 (Shell) and section 5 (As-of banner): the public top bar is one 64 px row down to 320 px, the phone bar
 // one row, and the day chosen in "Xem như ngày" shows as a strip under the bar on every citizen page.
@@ -114,4 +114,91 @@ test('a day from the address is left by leaving the address', async ({ page }) =
   await banner.getByRole('button', { name: 'Về hôm nay' }).click()
   await expect(page).toHaveURL(new RegExp(`${LAW}$`))
   await expect(banner).toHaveCount(0)
+})
+
+// DESIGN.md section 5, Action bar: the main button of a long screen stays in view, above the phone bar, and the end of the
+// content can still be scrolled out from under the bar.
+const PORTAL = 'Nộp trên Cổng Dịch vụ công'
+const LARGE_KEY = 'vnegov.chu-lon'
+
+async function aboveBottomBar(page, button) {
+  await expect(button).toBeVisible()
+  const box = await button.boundingBox()
+  const barTop = await page.evaluate(() => document.querySelector('.bottom-bar').getBoundingClientRect().top)
+  expect(box.y, 'the button is on the screen').toBeGreaterThanOrEqual(0)
+  expect(box.y + box.height, `the button ends at ${box.y + box.height}px, the phone bar starts at ${barTop}px`).toBeLessThanOrEqual(barTop + 0.5)
+}
+
+async function endNotUnderBar(page) {
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  const m = await page.evaluate(() => {
+    const leaves = [...document.querySelectorAll('main *')].filter((el) => !el.closest('.action-bar') && el.children.length === 0 && el.getClientRects().length > 0)
+    return { bar: document.querySelector('.action-bar').getBoundingClientRect().top, end: Math.max(...leaves.map((el) => el.getBoundingClientRect().bottom)) }
+  })
+  expect(m.end, `the content ends at ${m.end}px, the action bar starts at ${m.bar}px`).toBeLessThanOrEqual(m.bar + 0.5)
+}
+
+// The checklist one paper per screen in Chữ lớn: "Tiếp" until the summary with the code.
+async function largeSummary(page) {
+  const next = page.getByRole('button', { name: 'Tiếp', exact: true })
+  const code = page.getByRole('term').filter({ hasText: 'Mã phiếu' })
+  await expect(next).toBeVisible()
+  await expect(async () => {
+    if (await code.count() === 0) await next.click()
+    await expect(code).toBeVisible({ timeout: 1000 })
+  }).toPass({ timeout: 30_000 })
+}
+
+const ANSWER = {
+  kind: 'answer',
+  text: 'Bác mang tờ khai và giấy tờ tùy thân tới UBND phường nơi cư trú (kiểm thử).',
+  serviceCode: SERVICE,
+  citations: [],
+  blocks: [{ type: 'actions', items: [{ kind: 'checklist' }, { kind: 'ask-officer' }] }],
+}
+
+test.describe('at 360x740 the main button stays above the phone bar', () => {
+  test.use({ viewport: { width: 360, height: 740 } })
+
+  test('on the checklist', async ({ page }) => {
+    await page.goto(`/phieu?thu-tuc=${SERVICE}`)
+    await expect(page).toHaveURL(/\/phieu\?ma=PCB-/)
+    await aboveBottomBar(page, page.getByRole('link', { name: PORTAL }))
+    await endNotUnderBar(page)
+  })
+
+  test('on the checklist in Chữ lớn', async ({ page }) => {
+    await page.addInitScript((key) => localStorage.setItem(key, '1'), LARGE_KEY)
+    await page.goto(`/phieu?thu-tuc=${SERVICE}`)
+    await largeSummary(page)
+    await aboveBottomBar(page, page.getByRole('link', { name: PORTAL }))
+    await endNotUnderBar(page)
+  })
+
+  test('on the answer in Chữ lớn', async ({ page }) => {
+    await page.addInitScript((key) => localStorage.setItem(key, '1'), LARGE_KEY)
+    await page.route('**/public/ask', (route) => (route.request().method() === 'POST' ? route.fulfill({ json: ANSWER }) : route.fallback()), { times: 1 })
+    await page.goto('/hoi-dap')
+    await page.getByRole('textbox', { name: 'Hoặc gõ câu hỏi của bác' }).fill('Tôi cần giấy xác nhận tình trạng hôn nhân (kiểm thử)')
+    await page.getByRole('button', { name: 'Hỏi', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Câu trả lời', level: 1 })).toBeVisible()
+    await aboveBottomBar(page, page.getByRole('link', { name: 'Lập phiếu chuẩn bị' }))
+    await endNotUnderBar(page)
+  })
+})
+
+test.describe('at 1280x800 the drafting screen keeps its submit button in view', () => {
+  test.use({ viewport: { width: 1280, height: 800 }, storageState: authFile('cv') })
+
+  test('"Trình Lãnh đạo Sở" is on the screen of a new draft', async ({ page }) => {
+    test.skip(test.info().project.name === 'phone', 'a computer screen; the phone project would only send one more question')
+    const { code } = await sendQuestion(`Câu hỏi đo thanh nút của màn soạn (kiểm thử ${Date.now()})`)
+    await page.goto('/so/hang-viec')
+    await page.getByRole('region', { name: /^Mới/ }).getByRole('button').filter({ hasText: code }).click()
+    await page.getByRole('button', { name: 'Soạn trả lời mới' }).click()
+    await expect(page.getByRole('heading', { name: 'Soạn trả lời', level: 1 })).toBeVisible()
+    const submit = page.getByRole('button', { name: 'Trình Lãnh đạo Sở' })
+    await expect(submit).toBeVisible()
+    await expect(submit).toBeInViewport({ ratio: 1 })
+  })
 })

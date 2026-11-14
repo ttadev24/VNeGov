@@ -250,7 +250,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .mic-wrap { display: inline-grid; justify-items: center; gap: 0.5rem; }
   .mic-large { width: 132px; height: 132px; }
   .mic-label { font-weight: 600; color: var(--ink-3); }
-  @media (prefers-reduced-motion: no-preference) { .step { animation: rise 120ms var(--ease) both; } }
+  /* backwards, not both: a transform kept after the entrance would trap the fixed action bar inside the step. */
+  @media (prefers-reduced-motion: no-preference) { .step { animation: rise 120ms var(--ease) backwards; } }
   .step-mic { display: grid; justify-items: center; padding: 0.5rem 0; }
   .basis summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
   .step-input { width: 100%; min-height: 64px; padding: 0.6rem 1rem; font-size: 1.25rem; border: 2px solid var(--ink-200); border-radius: var(--r); background: var(--surface); }

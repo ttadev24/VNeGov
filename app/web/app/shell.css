@@ -116,6 +116,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .top-bar { padding: 0 16px; gap: 8px; }
     .shell-main > .asof-banner { padding-inline: 16px; }
     .shell-content { padding: 20px 16px 96px; }
+    /* The phone bar's height with the safe area under it, and the room an action bar takes (DESIGN.md section 5, Action bar). */
+    .shell { --bottom-bar-h: calc(58px + env(safe-area-inset-bottom, 0px)); --bar-safe: 0px; --action-bar-h: 72px; }
+    .shell-content:has(.action-bar) { padding-bottom: calc(96px + var(--action-bar-h)); }
+    .so-content:has(.action-bar) { --action-bar-h: 72px; padding-bottom: calc(64px + var(--action-bar-h)); }
     .bottom-bar {
       position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
       padding: 4px max(8px, env(safe-area-inset-right, 0px)) calc(4px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
@@ -141,6 +145,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .large-text .bottom-bar a { min-height: 64px; font-size: 13px; }
     .large-text .bottom-bar a svg { width: 24px; height: 24px; }
     .shell.large-text .shell-content { padding-bottom: 120px; }
+    .shell.large-text { --bottom-bar-h: calc(74px + env(safe-area-inset-bottom, 0px)); --action-bar-h: 92px; }
+    .shell.large-text .shell-content:has(.action-bar) { padding-bottom: calc(120px + var(--action-bar-h)); }
   }
   /* Under 640px the row holds the mark, "Chữ lớn" with its words and the way to the Department; the wordmark, and the sign-out
      the Department rail also offers, would push it past 320px. */

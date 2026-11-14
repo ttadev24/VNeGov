@@ -22,6 +22,8 @@ import Link from 'next/link'
 import { ReadBar } from '../ReadAloud.js'
 import { checklistHref } from '../../lib/blocks.js'
 import OfficerAsk from './OfficerAsk.js'
+import ActionBar from '../ui/ActionBar.js'
+import { useLargeText } from '../LargeTextContext.js'
 
 const REASON = 'Người dân muốn hỏi cán bộ sau câu trả lời'
 
@@ -32,9 +34,12 @@ const REASON = 'Người dân muốn hỏi cán bộ sau câu trả lời'
 export default function AnswerActions({ items, read, speechTotal, question, serviceCode, wardCode, facts }) {
   const has = (kind) => items.some((a) => a.kind === kind)
   const checklist = checklistHref(items, serviceCode)
+  // In Chữ lớn the answer fills the phone screen, so its main button rides in the action bar (DESIGN.md section 5).
+  const large = useLargeText()
+  const primary = checklist && <Link className="btn btn-primary" href={checklist}><ListChecks aria-hidden="true" />Lập phiếu chuẩn bị</Link>
   return (
     <div className="answer-actions">
-      {checklist && <Link className="btn btn-primary" href={checklist}><ListChecks aria-hidden="true" />Lập phiếu chuẩn bị</Link>}
+      {primary && (large ? <ActionBar>{primary}</ActionBar> : primary)}
       {read && <ReadBar total={speechTotal} reading={read.reading} onRead={read.onRead} onPause={read.onPause} onResume={read.onResume} onStop={read.onStop} />}
       {has('ask-officer') && <OfficerAsk question={question} serviceCode={serviceCode} wardCode={wardCode} facts={facts} reason={REASON} reminder={false} />}
     </div>

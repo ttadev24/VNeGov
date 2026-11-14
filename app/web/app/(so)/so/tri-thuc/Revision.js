@@ -28,6 +28,7 @@ import { staffMe } from '../../../../lib/staffMe.js'
 import { useBusy } from '../../../../lib/useBusy.js'
 import DraftFields, { draftBody } from '../../../../components/so/DraftFields.js'
 import SourcePanel from '../../../../components/so/SourcePanel.js'
+import ActionBar from '../../../../components/ui/ActionBar.js'
 
 const EDITABLE = ['nhap', 'tra-ve']
 const STATE_NOTE = { 'cho-duyet': 'Đã trình Lãnh đạo Sở, đang chờ duyệt. Bản này chỉ xem.', 'da-duyet': 'Bản này đã được duyệt.' }
@@ -116,10 +117,12 @@ export default function Revision({ id }) {
             )}
             <div role="status" className="so-note">{busy}</div>
             {editable && (
-              <div className="so-actions-row">
-                <button type="button" className="btn" disabled={Boolean(busy) || !dirty || !complete} onClick={save}><FloppyDisk aria-hidden="true" />Lưu nháp</button>
-                <button type="button" className="btn btn-primary so-push" disabled={Boolean(busy) || !complete} onClick={submit}><PaperPlaneTilt aria-hidden="true" />Trình Lãnh đạo Sở</button>
-              </div>
+              <ActionBar always>
+                <div className="so-actions-row">
+                  <button type="button" className="btn" disabled={Boolean(busy) || !dirty || !complete} onClick={save}><FloppyDisk aria-hidden="true" />Lưu nháp</button>
+                  <button type="button" className="btn btn-primary so-push" disabled={Boolean(busy) || !complete} onClick={submit}><PaperPlaneTilt aria-hidden="true" />Trình Lãnh đạo Sở</button>
+                </div>
+              </ActionBar>
             )}
           </section>
           <SourcePanel citations={draft.citations} draftText={draft.text} />

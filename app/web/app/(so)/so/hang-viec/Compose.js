@@ -33,6 +33,7 @@ import DraftFields, { draftBody } from '../../../../components/so/DraftFields.js
 import DueChip from '../../../../components/so/DueChip.js'
 import SourcePanel from '../../../../components/so/SourcePanel.js'
 import ClassifyPane from './ClassifyPane.js'
+import ActionBar from '../../../../components/ui/ActionBar.js'
 
 const MAX_TITLE = 200
 const MAX_ASK = 1000
@@ -213,12 +214,14 @@ export default function Compose({ id }) {
                       <button type="button" className="btn btn-sm btn-ghost" onClick={() => setConfirmRedo(false)}>Giữ bản đang sửa</button>
                     </p>
                   )}
-                  <div className="so-actions-row">
-                    <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => setAsking(true)}><ChatCircleText aria-hidden="true" />Hỏi thêm người dân</button>
-                    <button type="button" className="btn btn-ghost" disabled={Boolean(busy)} onClick={() => (dirty && draft.text.trim() ? setConfirmRedo(true) : draftWithAi(draft))}><ArrowCounterClockwise aria-hidden="true" />Soạn lại</button>
-                    <button type="button" className="btn" disabled={Boolean(busy) || !dirty || !draft.title.trim() || !draft.text.trim()} onClick={save}><FloppyDisk aria-hidden="true" />Lưu và kiểm</button>
-                    <button type="button" className="btn btn-primary so-push" disabled={Boolean(busy) || !canSubmit} onClick={submit}><PaperPlaneTilt aria-hidden="true" />Trình Lãnh đạo Sở</button>
-                  </div>
+                  <ActionBar always>
+                    <div className="so-actions-row">
+                      <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => setAsking(true)}><ChatCircleText aria-hidden="true" />Hỏi thêm người dân</button>
+                      <button type="button" className="btn btn-ghost" disabled={Boolean(busy)} onClick={() => (dirty && draft.text.trim() ? setConfirmRedo(true) : draftWithAi(draft))}><ArrowCounterClockwise aria-hidden="true" />Soạn lại</button>
+                      <button type="button" className="btn" disabled={Boolean(busy) || !dirty || !draft.title.trim() || !draft.text.trim()} onClick={save}><FloppyDisk aria-hidden="true" />Lưu và kiểm</button>
+                      <button type="button" className="btn btn-primary so-push" disabled={Boolean(busy) || !canSubmit} onClick={submit}><PaperPlaneTilt aria-hidden="true" />Trình Lãnh đạo Sở</button>
+                    </div>
+                  </ActionBar>
                   {!canSubmit && <p className="so-note">Chỉ trình được khi nháp đã lưu và qua đủ ba phép kiểm.</p>}
                 </>
               )}
