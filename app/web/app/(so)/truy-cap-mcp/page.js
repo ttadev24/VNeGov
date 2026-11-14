@@ -25,6 +25,7 @@ import { fmtDateTime } from '../../../lib/helpers.js'
 import { startPolling } from '../../../lib/polling.js'
 import { Chip } from '../../../components/ui/Chip.js'
 import { canWrite, connectSteps, shapeAccess, shapeEvents, validateGrantForm } from '../../../lib/mcpAccess.js'
+import Skeleton from '../../../components/ui/Skeleton.js'
 
 const POLL_MS = 10000
 const LD_ONLY = 'Chỉ tài khoản lãnh đạo Sở được xem và cấp quyền truy cập AI.'
@@ -292,13 +293,13 @@ export default function McpAccessPage() {
 
           <section className="lu-section" aria-labelledby="h-mcp-access">
             <h3 id="h-mcp-access">Quyền đã cấp</h3>
-            {rows ? <AccessTable rows={rows} write={write} busy={busy} onAsk={(action, row) => setPending({ action, row })} /> : !readError && <p className="status">Đang tải…</p>}
+            {rows ? <AccessTable rows={rows} write={write} busy={busy} onAsk={(action, row) => setPending({ action, row })} /> : !readError && <div aria-busy="true" aria-label="Đang tải quyền đã cấp"><Skeleton lines={3} height={44} /></div>}
           </section>
 
           <section className="lu-section" aria-labelledby="h-mcp-log">
             <h3 id="h-mcp-log">Nhật ký gần nhất</h3>
             <p className="doc-meta">100 dòng gần nhất. Nhật ký chỉ ghi công cụ, kết quả và thời gian; không ghi câu hỏi hay câu trả lời.</p>
-            {lines ? <EventsTable lines={lines} /> : !readError && <p className="status">Đang tải…</p>}
+            {lines ? <EventsTable lines={lines} /> : !readError && <div aria-busy="true" aria-label="Đang tải nhật ký"><Skeleton lines={3} height={44} /></div>}
           </section>
 
           {pending && <ConfirmDialog action={pending.action} row={pending.row} running={busy} onCancel={() => setPending(null)} onConfirm={confirm} />}

@@ -43,8 +43,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .paper-side { display: grid; align-content: start; gap: 16px; min-width: 0; }
   .paper-status { margin: 0; color: var(--ink-2); font-size: 15px; }
   .paper-h2 { margin: 0; font: 700 20px/1.2 var(--font-heading); }
-  .paper-skeleton, .check-skeleton { height: 120px; border-radius: var(--r); background: var(--line); animation: paper-pulse 1.6s var(--ease) infinite; }
-  @keyframes paper-pulse { 50% { opacity: 0.55; } }
+  .paper-skeleton { --sk-h: 120px; border-radius: var(--r); }
   .paper-error, .check-error { display: grid; gap: 12px; padding: 16px; border-radius: var(--r); background: var(--accent-soft); color: var(--accent-ink); }
   .paper-error p, .check-error p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 15px; }
   .check-error { margin: 0; }

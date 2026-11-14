@@ -30,6 +30,7 @@ import MicButton from '../../../components/MicButton.js'
 import ReadAloud from '../../../components/ReadAloud.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeTrack from '../../../components/large/LargeTrack.js'
+import Skeleton from '../../../components/ui/Skeleton.js'
 
 const REFRESH_MS = 30_000
 const MAX_REPLY = 1000
@@ -202,7 +203,7 @@ export default function TrackPage() {
           </div>
         </form>
       )}
-      {loading && <p className="status" role="status">Đang tìm câu hỏi…</p>}
+      {loading && <div aria-busy="true" aria-label="Đang tìm câu hỏi"><Skeleton lines={2} /></div>}
       {error && <p className="error" role="alert">{error}</p>}
 
       {view && (

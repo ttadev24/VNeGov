@@ -28,6 +28,8 @@ import { useBusy } from '../../../../lib/useBusy.js'
 import { citeLabel } from '../../../../lib/checklistView.js'
 import { useLawLabels } from '../../../../lib/useLawLabels.js'
 import CiteLink from '../../../../components/ui/CiteLink.js'
+import Skeleton from '../../../../components/ui/Skeleton.js'
+import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 
 const FILTERS = [
   { key: 'all', label: 'Tất cả' },
@@ -65,8 +67,8 @@ function Detail({ id, canRevise }) {
     router.push(`/so/tri-thuc?soan=${draft.id}`)
   })
 
-  if (loadError) return <div className="error" role="alert"><p>Không tải được mục này: {loadError}</p><p><button type="button" className="btn" onClick={load}>Thử lại</button></p></div>
-  if (!item) return <section className="card so-pane" aria-busy="true" aria-label="Đang tải"><span className="skeleton" style={{ '--sk-h': '200px' }} /></section>
+  if (loadError) return <ErrorBlock message="Không tải được mục này." kept="Mục tri thức vẫn còn nguyên." onRetry={load} />
+  if (!item) return <section className="card so-pane" aria-busy="true" aria-label="Đang tải mục tri thức"><Skeleton lines={4} /></section>
   return (
     <section className="card so-pane" aria-labelledby="h-item">
       <p className="so-code">{item.id}</p>
@@ -136,12 +138,9 @@ export default function Knowledge() {
         </div>
       </header>
       {error && (
-        <div className="error" role="alert">
-          <p>Không tải được kho tri thức: {error}. Các mục đã duyệt vẫn còn nguyên.</p>
-          <p><button type="button" className="btn" onClick={load}>Thử lại</button></p>
-        </div>
+        <ErrorBlock message="Không tải được kho tri thức." kept="Các mục đã duyệt vẫn còn nguyên." onRetry={load} />
       )}
-      {!items && !error && <div aria-busy="true" aria-label="Đang tải"><span className="skeleton" style={{ '--sk-h': '240px' }} /></div>}
+      {!items && !error && <div aria-busy="true" aria-label="Đang tải kho tri thức"><Skeleton lines={3} height={80} /></div>}
       {items && items.length === 0 && <div className="card so-blank"><p>Kho chưa có mục nào. Mục đầu tiên xuất hiện khi Lãnh đạo Sở duyệt một câu trả lời.</p></div>}
       {items && items.length > 0 && (
         <div className="so-cq">

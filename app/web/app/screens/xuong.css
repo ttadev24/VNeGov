@@ -86,7 +86,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .workshop-foot > * { min-width: 0; }
   /* aria-disabled, not disabled, so focus can stay on a footer button while an action runs; no hover lift either. */
   .workshop-foot button[aria-disabled='true'] { opacity: 0.5; box-shadow: none; pointer-events: none; }
-  @keyframes kho-shimmer { to { background-position: -200% 0; } }
   .kho-overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 1rem; background: color-mix(in srgb, var(--ink) 55%, transparent); }
   .kho-dialog { width: 100%; max-width: 34rem; max-height: calc(100vh - 2rem); overflow-y: auto; padding: clamp(1.1rem, 3vw, 1.75rem); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-2); animation: pop 240ms var(--ease) both; }
   .kho-dialog:focus { outline: none; }
@@ -140,7 +139,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @media (pointer: coarse) { .reader-keys { display: none; } }
   .reader-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
   .reader-card { display: flex; align-items: flex-start; gap: 0.75rem; padding: 1rem 1.25rem; background: var(--card); border: 2px solid var(--ink-200); border-radius: var(--r); animation: settle 600ms var(--ease) both; }
-  .reader-card[data-state='loading'] { min-height: 5.5rem; background: linear-gradient(90deg, var(--ink-100), var(--card), var(--ink-100)); background-size: 200% 100%; animation: kho-shimmer 1.4s linear infinite; }
+  .reader-card[data-state='loading'] { min-height: 5.5rem; background: var(--surface-2); }
+  @media (prefers-reduced-motion: no-preference) {
+    .reader-card[data-state='loading'] { animation: skeleton-pulse 1.6s var(--ease) infinite alternate; }
+  }
   .reader-num { flex-shrink: 0; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--pill); background: var(--ink-100); color: var(--ink-800); font-weight: 700; }
   /* A 40px tile would take a quarter of a 390px card (after the base rules, which it overrides). */
   @media (max-width: 1023px) {

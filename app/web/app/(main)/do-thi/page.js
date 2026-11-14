@@ -21,6 +21,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { linkedGraph } from '../../../lib/api.js'
 import { citationHref, wardChain, domainOf } from '../../../lib/helpers.js'
+import Skeleton from '../../../components/ui/Skeleton.js'
 
 const HEADINGS = ['Phường/xã cũ', 'Phường/xã mới', 'Thủ tục', 'Điều luật']
 const COL_W = 210
@@ -90,7 +91,7 @@ export default function GraphPage() {
       </form>
       <p><a href="/id/graph.jsonld" download="graph.jsonld">Tải JSON-LD</a> (toàn bộ đồ thị, dùng lại được theo schema.org)</p>
       {error && <p className="error" role="alert">{error}</p>}
-      {busy && <p className="status" role="status">Đang tải đồ thị…</p>}
+      {busy && <div aria-busy="true" aria-label="Đang tải đồ thị"><Skeleton lines={1} height={320} /></div>}
       {empty ? (
         <p role="status">Không tìm thấy phường/xã nào tên “{shown}”.</p>
       ) : layout && (

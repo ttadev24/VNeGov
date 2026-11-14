@@ -78,6 +78,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
   .bottom-bar { display: none; }
 
+  /* The page while the sign-in check runs, or when it failed (DESIGN.md section 6). */
+  .shell-wait { max-width: 36rem; margin: 48px auto; padding: 0 16px; }
+
   /* DESIGN.md section 7: every control of the frames is at least 44px high at every width. */
   .asof-panel input { min-height: 44px; }
   .so-bar .icon-btn, .nav-sheet .icon-btn { width: 44px; height: 44px; }

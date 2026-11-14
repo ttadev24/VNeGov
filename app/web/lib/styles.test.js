@@ -268,3 +268,48 @@ test('a citation link is drawn once, in components.css, with a 44px tap target',
     for (const s of selectors(read(`../app/${f}`))) assert.doesNotMatch(s, /^\.cite-link|\.check-page \.cite\b/, `${f}: ${s}`)
   }
 })
+
+// DESIGN.md section 6: one loading placeholder, one error block, one empty block.
+// The css without the blocks of one @media query, so a test can read what applies outside it.
+const withoutMedia = (css, query) => {
+  let out = strip(css)
+  for (let at = out.indexOf(query); at !== -1; at = out.indexOf(query)) {
+    const start = out.lastIndexOf('@media', at)
+    let i = out.indexOf('{', at)
+    for (let depth = 0; i < out.length; i++) {
+      if (out[i] === '{') depth++
+      else if (out[i] === '}' && --depth === 0) break
+    }
+    out = out.slice(0, start) + out.slice(i + 1)
+  }
+  return out
+}
+const keyframes = (css) => [...strip(css).matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1])
+
+test('one keyframes animates every loading placeholder, and none is a gradient', () => {
+  const all = ALL_SHEETS.map((f) => read(`../app/${f}`)).join('\n')
+  assert.deepEqual(keyframes(all).filter((k) => /skeleton|shimmer|sk-|paper-pulse/.test(k)), ['skeleton-pulse'])
+  for (const m of strip(all).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (/skeleton|\[data-state='loading'\]/.test(m[1])) {
+      assert.doesNotMatch(m[2], /gradient/, m[1].trim())
+      for (const a of m[2].matchAll(/animation:\s*([\w-]+)/g)) assert.equal(a[1], 'skeleton-pulse', m[1].trim())
+    }
+  }
+})
+
+test('the placeholder is a block and pulses only when motion is welcome', () => {
+  assert.match(rules(components, '.skeleton').join(' '), /display:\s*block/)
+  const still = withoutMedia(components, 'prefers-reduced-motion: no-preference')
+  for (const body of rules(still, '.skeleton')) assert.doesNotMatch(body, /animation/)
+  assert.match(strip(components), /prefers-reduced-motion: no-preference\)\s*\{[^@]*\.skeleton\s*\{[^}]*animation:\s*skeleton-pulse/)
+})
+
+test('the error block reads as an alert in the accent pair', () => {
+  const body = rules(components, '.error-block').join(' ')
+  assert.match(body, /background:\s*var\(--accent-soft\)/)
+  assert.match(body, /color:\s*var\(--accent-ink\)/)
+})
+
+test('no page writes "Đang tải…" in place of a placeholder', () => {
+  for (const [file, src] of webScripts()) assert.doesNotMatch(src, /['"]Đang tải…['"]|>\s*Đang tải…\s*</, file)
+})

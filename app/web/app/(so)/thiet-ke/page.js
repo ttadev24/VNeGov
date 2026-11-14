@@ -426,7 +426,7 @@ export default function DesignerPage() {
     const linked = linkedCode(location.search)
     if (new URLSearchParams(location.search).has('ma')) history.replaceState(null, '', location.pathname)
     let list = null
-    run('Đang tải…', async () => {
+    run('Đang tải danh sách thủ tục…', async () => {
       list = await api('/designer/services')
       setRows(list)
       setDocTypes(await api('/doc-types'))

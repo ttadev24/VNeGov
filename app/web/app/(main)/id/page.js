@@ -26,6 +26,7 @@ import { withAsOf } from '../../../lib/asOf.js'
 import { bannerDay, crosswalkLinks, crosswalkView, legalChip, replacementLead, statusDay } from '../../../lib/lawStatus.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { Chip } from '../../../components/ui/Chip.js'
+import Skeleton from '../../../components/ui/Skeleton.js'
 
 const TYPES = { AdministrativeArea: 'Đơn vị hành chính', GovernmentService: 'Thủ tục hành chính', Legislation: 'Văn bản pháp luật' }
 
@@ -135,7 +136,7 @@ export default function EntityPage() {
   return (
     <section aria-labelledby="h-entity">
       {busy ? (
-        <p className="status" role="status">Đang tải…</p>
+        <div aria-busy="true" aria-label="Đang tải dữ liệu liên kết"><Skeleton lines={4} /></div>
       ) : error ? (
         <>
           <h2 id="h-entity">{error}</h2>

@@ -53,10 +53,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .asof-note { margin: 0; font-size: 13px; color: var(--ink-3); }
 
   /* Waiting and fallbacks (DESIGN.md section 6) */
-  .skeleton { width: var(--sk-w, 100%); height: var(--sk-h, 16px); border-radius: var(--r-sm); background: var(--line); animation: sk-pulse 1.6s ease-in-out infinite alternate; }
-  .skeleton + .skeleton { margin-top: 8px; }
-  @keyframes sk-pulse { from { opacity: 1; } to { opacity: 0.45; } }
-  @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
   .notice-card { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
   .notice-card p { margin: 0; }
   .notice-card[data-tone='error'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }

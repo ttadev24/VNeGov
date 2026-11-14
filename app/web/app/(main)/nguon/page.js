@@ -21,6 +21,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Chip } from '../../../components/ui/Chip.js'
 import { evidenceView, searchProcesses, toneMark } from '../../../lib/evidence.js'
+import Skeleton from '../../../components/ui/Skeleton.js'
 
 const SECTIONS = [
   ['bang-chung', 'Bằng chứng'],
@@ -85,7 +86,7 @@ function Section({ id, title, lead, view, retry, first, children }) {
       <h3 id={`h-${id}`} tabIndex={first ? -1 : undefined}>{title}</h3>
       <p className="lead">{lead}</p>
       {view.status === 'ready' && children(view.sections)}
-      {view.status === 'loading' && <p className="status">Đang tải…</p>}
+      {view.status === 'loading' && <div aria-busy="true" aria-label={`Đang tải ${title}`}><Skeleton lines={3} /></div>}
       {view.status === 'empty' && <p className="status">Chưa có dữ liệu để hiển thị.</p>}
       {view.status === 'error' && (
         <>
