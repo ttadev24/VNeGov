@@ -50,6 +50,11 @@ export function actionHref(action, ctx = {}) {
   }
 }
 
+/** The address of "Lập phiếu chuẩn bị" for an answer's actions, or null when the answer offers no checklist of a real procedure. */
+export const checklistHref = (items, serviceCode) => (
+  Array.isArray(items) && items.some((a) => a.kind === 'checklist') ? actionHref({ kind: 'checklist' }, { serviceCode }) : null
+)
+
 const dots = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
 const days = (iso) => /^P(\d+)D$/.exec(iso ?? '')?.[1]
 
@@ -151,6 +156,9 @@ export function lawLinks(ld) {
 
 /** The command of the open-data frame of a procedure page. */
 export const curlCommand = (origin, code) => `curl -H 'Accept: application/ld+json' ${origin}/id/service/${code}`
+
+/** Why a question reaches the officer from the model's own question back (choiceView's `officer`), in both modes of Hỏi đáp. */
+export const ASK_BACK_REASON = 'Trợ lý hỏi lại, người dân chọn hỏi cán bộ'
 
 /**
  * What the assistant asks back, as a text and its buttons, from a /public/ask result; null for any other result.

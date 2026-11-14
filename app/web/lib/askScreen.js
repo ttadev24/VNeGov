@@ -17,7 +17,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { actionHref } from './blocks.js'
+import { checklistHref } from './blocks.js'
 
 /**
  * Which screen of the large-text asking flow to show: ask | searching | choice | answer | greeting | ask-officer | error.
@@ -54,6 +54,5 @@ export function askScreen({ messages, busy, composing }) {
  * otherwise the screen's "Hỏi tiếp" is the primary, so a screen always has one.
  */
 export const opensChecklist = (result) => Boolean(
-  (Array.isArray(result?.blocks) ? result.blocks : []).find((b) => b.type === 'actions')?.items?.some((a) => a.kind === 'checklist')
-  && actionHref({ kind: 'checklist' }, { serviceCode: result.serviceCode }),
+  checklistHref((Array.isArray(result?.blocks) ? result.blocks : []).find((b) => b.type === 'actions')?.items, result?.serviceCode),
 )

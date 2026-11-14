@@ -18,12 +18,12 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import Link from 'next/link'
 import { Camera, ListChecks, PhoneCall } from '@phosphor-icons/react'
 import { askScreen, opensChecklist } from '../../lib/askScreen.js'
 import { NO_ID_NUMBERS } from '../../lib/askParam.js'
-import { choiceView } from '../../lib/blocks.js'
+import { ASK_BACK_REASON, choiceView } from '../../lib/blocks.js'
 import { useStepHistory } from '../../lib/useStepHistory.js'
 import MicButton from '../MicButton.js'
 import ChoiceBlock from '../answer/blocks/ChoiceBlock.js'
@@ -32,7 +32,6 @@ import OfficerAsk from '../answer/OfficerAsk.js'
 import Step from './Step.js'
 
 const CALL_REASON = 'Người dân gọi cán bộ hỗ trợ ở chế độ chữ lớn'
-const ASK_BACK_REASON = 'Trợ lý hỏi lại, người dân chọn hỏi cán bộ'
 
 /** "Gọi cán bộ hỗ trợ": say or type the question, then send it to the Sở (the same Hỏi cán bộ as everywhere, no phone number). */
 function CallScreen({ a, onBack }) {
@@ -67,6 +66,7 @@ function CallScreen({ a, onBack }) {
 export default function LargeAsk({ a }) {
   const [composing, setComposing] = useState(false)
   const [calling, setCalling] = useState(false)
+  const questionId = useId()
   const screen = askScreen({ messages: a.messages, busy: a.busy, composing })
   const m = a.messages.at(-1)
   const r = m?.result
@@ -112,7 +112,10 @@ export default function LargeAsk({ a }) {
     return (
       <Step title={choices.options.length ? 'Bác chọn giúp' : 'Bác trả lời giúp'} onBack={askAgain} backLabel="Hỏi lại">
         {a.body(m, 'blk-choice-q')}
-        <ChoiceBlock quiet text={choices.text} options={choices.options} disabled={a.busy} onChoose={(o) => a.choose(m, o)} onType={(text) => a.typed(m, text)} />
+        {/* The question once more, hidden, for the typed box to be described by: the shown one carries the reading controls. */}
+        <span id={questionId} hidden>{choices.text}</span>
+        <ChoiceBlock quiet text={choices.text} options={choices.options} disabled={a.busy} onChoose={(o) => a.choose(m, o)}
+          onType={choices.freeText ? (text) => a.typed(m, text) : undefined} describedBy={questionId} />
         {choices.officer && <div className="step-links"><OfficerAsk question={m.question} serviceCode={m.serviceCode} wardCode={m.wardCode} facts={m.facts} reason={ASK_BACK_REASON} reminder={false} /></div>}
       </Step>
     )

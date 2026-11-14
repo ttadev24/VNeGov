@@ -20,12 +20,21 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MAX_QUESTION } from './askParam.js'
-import { actionHref, answerView, choiceView, citeLabel, citedBasis, curlCommand, factsLine, followUp, lawLinks, replyView, serviceFacts } from './blocks.js'
+import { actionHref, answerView, checklistHref, choiceView, citeLabel, citedBasis, curlCommand, factsLine, followUp, lawLinks, replyView, serviceFacts } from './blocks.js'
 
 test('actionHref checklist goes to /phieu?thu-tuc=<code>', () => {
   assert.equal(actionHref({ kind: 'checklist' }, { serviceCode: '1.004873' }), '/phieu?thu-tuc=1.004873')
   assert.equal(actionHref({ kind: 'checklist' }, {}), null)
   assert.equal(actionHref({ kind: 'checklist' }, { serviceCode: '../x' }), null)
+})
+
+test('checklistHref opens the sheet only when the actions offer the checklist for a real procedure code', () => {
+  const items = (...kinds) => kinds.map((kind) => ({ kind }))
+  assert.equal(checklistHref(items('checklist', 'ask-officer'), '1.004873'), '/phieu?thu-tuc=1.004873')
+  assert.equal(checklistHref(items('ask-officer'), '1.004873'), null)
+  assert.equal(checklistHref(items('checklist'), undefined), null)
+  assert.equal(checklistHref(items('checklist'), '../x'), null)
+  assert.equal(checklistHref(undefined, '1.004873'), null)
 })
 
 test('actionHref upload goes to /doc-giay and read has no address', () => {

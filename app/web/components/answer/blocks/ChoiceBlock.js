@@ -25,10 +25,11 @@ import { MAX_QUESTION } from '../../../lib/askParam.js'
 /**
  * The assistant asking back: the question, one button per answer and, when onType is given, a box to type the answer no button
  * covers (DESIGN.md section 5, Asking back). Only the latest question can be answered, so a past one shows no box.
- * `quiet` leaves the question out when the page already shows it (the large-text screen draws it with the reading controls).
+ * `quiet` leaves the question out when the page already shows it (the large-text screen draws it with the reading controls); that
+ * page then names the element holding the question in `describedBy`, so the typed box is still read with it.
  * The group holds the answer buttons only; a question without buttons (the old ward's name) is the box alone.
  */
-export default function ChoiceBlock({ text, options, disabled, onChoose, onType, quiet = false }) {
+export default function ChoiceBlock({ text, options, disabled, onChoose, onType, quiet = false, describedBy }) {
   const questionId = useId()
   return (
     <div className="blk-choice">
@@ -42,7 +43,7 @@ export default function ChoiceBlock({ text, options, disabled, onChoose, onType,
           ))}
         </div>
       )}
-      {onType && !disabled && <TypedReply label="Hoặc gõ câu trả lời" describedBy={quiet ? undefined : questionId} onSend={onType} />}
+      {onType && !disabled && <TypedReply label="Hoặc gõ câu trả lời" describedBy={quiet ? describedBy : questionId} onSend={onType} />}
     </div>
   )
 }

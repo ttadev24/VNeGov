@@ -20,7 +20,7 @@
 import { ListChecks } from '@phosphor-icons/react'
 import Link from 'next/link'
 import { ReadBar } from '../ReadAloud.js'
-import { actionHref } from '../../lib/blocks.js'
+import { checklistHref } from '../../lib/blocks.js'
 import OfficerAsk from './OfficerAsk.js'
 
 const REASON = 'Người dân muốn hỏi cán bộ sau câu trả lời'
@@ -31,7 +31,7 @@ const REASON = 'Người dân muốn hỏi cán bộ sau câu trả lời'
  */
 export default function AnswerActions({ items, read, speechTotal, question, serviceCode, wardCode, facts }) {
   const has = (kind) => items.some((a) => a.kind === kind)
-  const checklist = has('checklist') ? actionHref({ kind: 'checklist' }, { serviceCode }) : null
+  const checklist = checklistHref(items, serviceCode)
   return (
     <div className="answer-actions">
       {checklist && <Link className="btn btn-primary" href={checklist}><ListChecks aria-hidden="true" />Lập phiếu chuẩn bị</Link>}

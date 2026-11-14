@@ -25,7 +25,7 @@ import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeAsk from '../../../components/large/LargeAsk.js'
 import { rememberConversation } from '../../../lib/paperSession.js'
 import { askHistory } from '../../../lib/helpers.js'
-import { choiceView, followUp, replyView } from '../../../lib/blocks.js'
+import { ASK_BACK_REASON, choiceView, followUp, replyView } from '../../../lib/blocks.js'
 import ReadAloud from '../../../components/ReadAloud.js'
 import Composer from '../../../components/ask/Composer.js'
 import AnswerCard from '../../../components/answer/AnswerCard.js'
@@ -40,7 +40,6 @@ import { formatDay, isValidDay, todayVN } from '../../../lib/asOf.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
 import { MAX_QUESTION, NO_ID_NUMBERS, readAskParam } from '../../../lib/askParam.js'
 
-const ASK_BACK_REASON = 'Trợ lý hỏi lại, người dân chọn hỏi cán bộ'
 const CLAUDE_NOTICE = 'Trợ lý đang dùng mô hình Claude (Anthropic); câu hỏi đã được ẩn số giấy tờ trước khi gửi.'
 const EXAMPLES = ['Phường cũ của tôi nay là phường nào?', 'Khai sinh cho con cần giấy tờ gì?', 'Chứng thực bản sao ở đâu?']
 
