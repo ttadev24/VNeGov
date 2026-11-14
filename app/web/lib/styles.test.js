@@ -338,3 +338,37 @@ test('so.css is imported once, by the layout of the Department area', () => {
     assert.doesNotMatch(src, /screens\/so\.css/, file)
   }
 })
+
+// DESIGN.md section 5, Motion: four places only, transform and opacity only, and all of it off under prefers-reduced-motion.
+const ask = read('../app/screens/ask.css')
+const motionBlock = (css) => [...strip(css).matchAll(/@media \(prefers-reduced-motion: no-preference\)\s*\{([\s\S]*?\})\s*\}/g)].map((m) => m[1]).join('\n')
+const frames = (css, name) => strip(css).match(new RegExp(`@keyframes ${name}\\s*\\{([\\s\\S]*?\\})\\s*\\}`))?.[1] ?? ''
+const LAYOUT_PROPS = /(^|[\s;{])(top|left|right|bottom|width|height|margin[\w-]*|padding[\w-]*)\s*:/
+
+test('a new answer fades and rises in with the reveal timing', () => {
+  const body = rules(motionBlock(ask), '.msg.ai').join(' ')
+  const m = body.match(/animation:\s*([\w-]+)\s+var\(--reveal\)\s+var\(--ease\)/)
+  assert.ok(m, `.msg.ai animation: ${body}`)
+  const kf = frames(ask, m[1])
+  assert.match(kf, /opacity/)
+  assert.match(kf, /transform/)
+  assert.doesNotMatch(kf, LAYOUT_PROPS)
+})
+
+test('an opened folded group comes in with the base timing, by opacity and transform only', () => {
+  const body = rules(motionBlock(ask), '.fold[open] .fold-body').join(' ')
+  const m = body.match(/animation:\s*([\w-]+)\s+var\(--base\)\s+var\(--ease\)/)
+  assert.ok(m, `.fold[open] .fold-body animation: ${body}`)
+  assert.doesNotMatch(frames(ask, m[1]), LAYOUT_PROPS)
+})
+
+test('a pressed button moves a little', () => {
+  assert.match(strip(components), /\.btn:active(:not\(:disabled\))?\s*\{[^}]*transform:/)
+})
+
+test('every animation and transition of components.css and ask.css waits for prefers-reduced-motion: no-preference', () => {
+  for (const [name, css] of [['components.css', components], ['screens/ask.css', ask]]) {
+    const still = withoutMedia(css, 'prefers-reduced-motion: no-preference')
+    assert.doesNotMatch(still, /(^|[\s;{])(animation|transition)\s*:/, name)
+  }
+})

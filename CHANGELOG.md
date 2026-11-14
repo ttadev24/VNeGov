@@ -59,6 +59,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 - Trạng thái tải, trống và lỗi giống nhau ở mọi trang: khi tải là khung chờ đúng cỡ nội dung (không còn chữ «Đang tải…», không nhấp nháy khi thiết bị tắt chuyển động), khi lỗi là một khối báo lỗi nói điều gì hỏng, dữ liệu vẫn còn và nút «Thử lại» (không hiện mã lỗi thô) ở Chờ duyệt, Kho tri thức, Điều hành và lúc không kết nối được dịch vụ đăng nhập.
 - Mỗi trang có đúng một tiêu đề chính (`h1`), cỡ chữ tiêu đề theo thang 24, 20, 17px: thêm ở Theo dõi câu hỏi (bỏ nhãn nhỏ viết hoa màu đỏ), Dữ liệu mở, Đồ thị, các trang `/id/`, Xưởng, Truy cập AI, khối «Cần đăng nhập» và từng màn của Chữ lớn.
 - Nút chính của màn dài luôn trong tầm nhìn: trên điện thoại, «Nộp trên Cổng Dịch vụ công» của Phiếu chuẩn bị (cả Chữ lớn) và «Lập phiếu chuẩn bị» của câu trả lời ở Chữ lớn nằm trên một thanh dính đáy, ngay trên thanh dưới và vùng an toàn của máy; màn soạn trả lời và màn soạn bản cập nhật tri thức của Sở giữ «Lưu», «Trình Lãnh đạo Sở» ở đáy màn ở mọi khổ. Nội dung cuối trang không bị thanh che.
+- Chuyển động nhẹ ở bốn chỗ theo `DESIGN.md`: câu trả lời mới hiện dần và nhích lên, nhóm thu gọn mở mượt, nút lún nhẹ khi bấm, khung chờ nhấp nháy chậm; chỉ đổi độ mờ và vị trí, tắt hết khi thiết bị đặt giảm chuyển động.
 
 ### Đã bỏ
 - Xuất bản thẳng ở Xưởng: `POST /api/designer/services/:code/publish`, nút "Xuất bản", bảng kết quả xuất bản và cột xem trước khung điện thoại; thủ tục chỉ lên bản đang dùng sau khi Lãnh đạo Sở duyệt.

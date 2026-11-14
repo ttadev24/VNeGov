@@ -101,11 +101,20 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .fold summary { display: flex; align-items: center; gap: 8px; min-height: 44px; list-style: none; font-size: 15px; font-weight: 600; }
   .fold summary::-webkit-details-marker { display: none; }
   .fold summary:hover .fold-title { text-decoration: underline; }
-  .fold-caret { flex: none; width: 16px; height: 16px; color: var(--ink-3); transition: transform var(--fast) var(--ease); }
+  .fold-caret { flex: none; width: 16px; height: 16px; color: var(--ink-3); }
   .fold[open] .fold-caret { transform: rotate(90deg); }
   .fold-title { flex: 1; min-width: 0; }
   .fold-count { font-size: 13px; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
   .fold-body { padding: 4px 0 16px 24px; }
+  /* Motion (DESIGN.md section 5): a new answer fades and rises in, an opened group slides open, the caret turns; never under
+     prefers-reduced-motion. backwards, so no transform stays on the answer once it has arrived. */
+  @media (prefers-reduced-motion: no-preference) {
+    .msg.ai { animation: answer-in var(--reveal) var(--ease) backwards; }
+    .fold[open] .fold-body { animation: fold-in var(--base) var(--ease) backwards; }
+    .fold-caret { transition: transform var(--fast) var(--ease); }
+  }
+  @keyframes answer-in { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes fold-in { from { opacity: 0; transform: translateY(-4px); } }
   .step-list { display: grid; margin: 0; padding: 0; list-style: none; }
   .step-list li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 4px 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
   .step-list li:last-child { border-bottom: 0; }

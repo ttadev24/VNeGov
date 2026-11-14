@@ -236,3 +236,16 @@ test('a question without basis offers questions the assistant can answer, and a 
   test.info().annotations.push({ type: 'suggestion', description: `${picked}${asked.length ? `, asked back: ${asked.join(' / ')}` : ''}` })
   await expect(answer.locator('.answer-card'), 'a suggested question has a basis').toBeVisible()
 })
+
+// DESIGN.md section 5, Motion: a new answer fades and rises in, and not at all under prefers-reduced-motion.
+for (const [motion, expected] of [['no-preference', 'answer-in'], ['reduce', 'none']]) {
+  test.describe(`with prefers-reduced-motion: ${motion}`, () => {
+    test(`a new answer has the animation ${expected}`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: motion })
+      await askReturns(page, AI_ASK_BACK)
+      await page.goto('/hoi-dap')
+      const reply = await ask(page, `Câu hỏi đo chuyển động (kiểm thử ${Date.now()})`)
+      expect(await reply.evaluate((el) => getComputedStyle(el).animationName)).toBe(expected)
+    })
+  })
+}
