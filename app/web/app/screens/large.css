@@ -68,8 +68,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .large-text .blk-actions .btn { justify-content: flex-start; }
   .large-text .officer-sent { display: grid; gap: 8px; font-size: 20px; }
   .large-text .officer-sent a { display: inline-flex; align-items: center; min-height: 64px; }
-  .large-text .bubble { font-size: 20px; }
-  .large-text .bubble a { display: inline-flex; align-items: center; min-height: 64px; }
+  .large-text .track-answer, .large-text .track-text { font-size: 20px; }
   .large-text .read-bar { display: flex; flex-wrap: wrap; gap: 12px; }
   .large-text .read-state { align-self: center; font-size: 17px; }
   .large-text .basis summary { min-height: 64px; }
