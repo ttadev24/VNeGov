@@ -51,6 +51,17 @@ test('facts block carries 4.000 đ from offers and cites the fee article', () =>
   assert.equal(facts.items.find((i) => i.key === 'validity').value, '6 tháng kể từ ngày cấp')
 })
 
+test('facts block also sends the raw deadline and fee, and keeps value as before', () => {
+  const facts = of(buildBlocks({ answer: answer(), service, ruleSet, laws }), 'facts')
+  const fee = facts.items.find((i) => i.key === 'fee')
+  assert.equal(fee.amount, service.offers.price)
+  const time = facts.items.find((i) => i.key === 'time')
+  assert.equal(time.iso, service.processingTime)
+  assert.equal(time.value, service['x:processingTimeNote'] ?? service.processingTime)
+  const free = of(buildBlocks({ answer: answer(), service: { ...service, offers: { ...service.offers, price: 0 } }, ruleSet, laws }), 'facts')
+  assert.equal(free.items.find((i) => i.key === 'fee').amount, 0)
+})
+
 test('steps block mirrors x:steps', () => {
   const steps = of(buildBlocks({ answer: answer(), service, ruleSet, laws }), 'steps')
   assert.deepEqual(steps.items, service['x:steps'].map(({ title, note }) => ({ title, ...(note && { note }) })))

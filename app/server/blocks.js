@@ -48,12 +48,13 @@ function factsBlock(checklist, citations, laws) {
   if (fee.amount !== null || fee.text) {
     const value = fee.amount !== null ? `${dots(fee.amount)} ${fee.currency === 'VND' ? 'đồng' : fee.currency}` : fee.text
     const cite = citeFor(fee.text, citations, laws)
-    items.push({ key: 'fee', label: 'Lệ phí', value, ...(cite && { cite }) })
+    items.push({ key: 'fee', label: 'Lệ phí', value, ...(fee.amount !== null && { amount: fee.amount }), ...(cite && { cite }) })
   }
   const timeText = time.text ?? time.iso
   if (timeText) {
     const cite = citeFor(time.text ?? '', citations, laws)
-    items.push({ key: 'time', label: 'Thời hạn giải quyết', value: timeText, ...(cite && { cite }) })
+    // iso is the raw duration, so the browser can show a short figure when value is a long legal note.
+    items.push({ key: 'time', label: 'Thời hạn giải quyết', value: timeText, ...(time.iso && { iso: time.iso }), ...(cite && { cite }) })
   }
   if (checklist.validity) items.push({ key: 'validity', label: 'Giá trị sử dụng', value: checklist.validity })
   if (checklist.place) items.push({ key: 'place', label: 'Nơi nộp', value: checklist.place })
