@@ -159,13 +159,14 @@ test('history reaches the LLM as context inside one user message, ending with th
   assert.deepEqual(messages.map((m) => m.role), ['system', 'user'])
   assert.equal(messages[1].content, 'Hội thoại trước (chỉ là ngữ cảnh):\nNgười dân: khai sinh cần gì\nTrợ lý: Lệ phí là 8.000 đồng.\n\nCâu hỏi cần trả lời: còn lệ phí?')
   assert.match(messages[0].content, /chỉ trả lời câu hỏi cần trả lời/)
+  assert.match(messages[0].content, /Không trình bày một quy định chung như thể nó xảy ra vì hoàn cảnh đó/)
 })
 
 test('without history the user message is the question alone; an assistant turn is cut to 500 characters', async () => {
   const plain = deps()
   await ask({ question: 'còn lệ phí?' }, plain)
   assert.equal(plain.calls.chat[0].messages[1].content, 'còn lệ phí?')
-  assert.doesNotMatch(plain.calls.chat[0].messages[0].content, /hội thoại trước/, 'a lone question gets the prompt it always had')
+  assert.doesNotMatch(plain.calls.chat[0].messages[0].content, /hội thoại trước|hoàn cảnh của mình/, 'a lone question gets the prompt it always had')
   const d = deps()
   await ask({ question: 'còn lệ phí?', history: [{ role: 'user', content: 'khai sinh' }, { role: 'assistant', content: 'x'.repeat(900) }] }, d)
   assert.ok(d.calls.chat[0].messages[1].content.includes(`Trợ lý: ${'x'.repeat(500)}\n`))
@@ -542,6 +543,9 @@ test('the server, not the LLM, states which ward a place belongs to', async () =
   assert.ok(fresh.text.startsWith('Bạn đang hỏi về Phường Sài Gòn. '))
   const none = await ask({ question: 'khai sinh cần gì' }, deps())
   assert.equal(none.text, 'Cần tờ khai và giấy chứng sinh [1].', 'no ward, no prefix')
+  const later = await ask({ question: 'còn lệ phí?', wardCode: '26740', history: [{ role: 'user', content: 'khai sinh' }, { role: 'assistant', content: 'Cần tờ khai.' }] }, deps())
+  assert.equal(later.text, 'Cần tờ khai và giấy chứng sinh [2].', 'a follow-up does not say the ward again')
+  assert.equal(later.ward.code, '26740')
 })
 
 test('the [n] of the answer are rewritten from retrieved block numbers to basis numbers, so a chip opens the line the model meant', async () => {
