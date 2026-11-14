@@ -28,8 +28,8 @@ test('sourceText names the photo or the download', () => {
 })
 
 test('citeLabel and citeHref turn an article slug into a label and a link', () => {
-  assert.equal(citeLabel('nd-123-2015/dieu-22'), 'ND-123-2015, Điều 22')
-  assert.equal(citeLabel('nq-18-2026-hdnd-hcm/phu-luc'), 'NQ-18-2026-HDND-HCM, Phụ lục')
+  assert.equal(citeLabel('nd-123-2015/dieu-22'), 'NĐ 123/2015, Điều 22')
+  assert.equal(citeLabel('nq-18-2026-hdnd-hcm/phu-luc'), 'NQ 18/2026, Phụ lục')
   assert.equal(citeHref('nd-123-2015/dieu-22'), '/id/law/nd-123-2015/dieu-22')
 })
 
@@ -80,4 +80,15 @@ test('formButtonText: "Tải tờ khai" for the blank form, "điền sẵn" only
   assert.equal(formButtonText({ prefilled: false }), 'Tải tờ khai')
   assert.equal(formButtonText({ prefilled: true }), 'Tải tờ khai điền sẵn')
   assert.equal(formButtonText({ prefilled: true, prefilling: true }), 'Đang tạo…')
+})
+
+// DESIGN.md section 5, Citation chip: the reader's name of the law, never the slug in capitals.
+test('citeLabel names the law from the loaded labels, else in the short form of a decree, circular or resolution', () => {
+  const labels = new Map([['luat-ho-tich-2014', 'Luật Hộ tịch 2014']])
+  assert.equal(citeLabel('luat-ho-tich-2014/dieu-18', labels), 'Luật Hộ tịch 2014, Điều 18')
+  assert.equal(citeLabel('tt-04-2020-btp/phu-luc'), 'TT 04/2020, Phụ lục')
+  assert.equal(citeLabel('nd-123-2015'), 'NĐ 123/2015')
+  assert.equal(citeLabel('luat-ho-tich-2014/dieu-18'), 'luat-ho-tich-2014, Điều 18')
+  assert.equal(citeLabel('nd-123-2015/dieu-22', new Map()), 'NĐ 123/2015, Điều 22')
+  for (const slug of ['nd-123-2015/dieu-22', 'luat-ho-tich-2014/dieu-1', 'tt-04-2020-btp']) assert.doesNotMatch(citeLabel(slug), /ND-|[A-Z]{2}-/)
 })

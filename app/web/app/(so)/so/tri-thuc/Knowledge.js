@@ -25,6 +25,9 @@ import { api } from '../../../../lib/api.js'
 import { fmtDate } from '../../../../lib/helpers.js'
 import { staffMe } from '../../../../lib/staffMe.js'
 import { useBusy } from '../../../../lib/useBusy.js'
+import { citeLabel } from '../../../../lib/checklistView.js'
+import { useLawLabels } from '../../../../lib/useLawLabels.js'
+import CiteLink from '../../../../components/ui/CiteLink.js'
 
 const FILTERS = [
   { key: 'all', label: 'Tất cả' },
@@ -41,6 +44,7 @@ function StatusChip({ item }) {
 
 function Detail({ id, canRevise }) {
   const router = useRouter()
+  const labels = useLawLabels()
   const { busy, error, run } = useBusy()
   const [item, setItem] = useState(null)
   const [loadError, setLoadError] = useState('')
@@ -69,11 +73,13 @@ function Detail({ id, canRevise }) {
       <h2 id="h-item" className="so-question">{item.title}</h2>
       <p><StatusChip item={item} /></p>
       {item.status === 'gan-co' && (
-        <p className="so-banner">Mục này trích {item.flag.lawSlug}, hết hiệu lực {fmtDate(item.flag.effectiveTo)}. Từ ngày đó trợ lý không trích mục này cho tới khi có bản cập nhật.</p>
+        <p className="so-banner">Mục này trích {citeLabel(item.flag.lawSlug, labels)}, hết hiệu lực {fmtDate(item.flag.effectiveTo)}. Từ ngày đó trợ lý không trích mục này cho tới khi có bản cập nhật.</p>
       )}
       <p className="so-answer-text">{item.answer}</p>
       <ul className="chips" aria-label="Căn cứ">
-        {(item.citations ?? []).map((c) => <li key={`${c.kind}:${c.id}`} className="chip">{c.id}</li>)}
+        {(item.citations ?? []).map((c) => (c.kind === 'article'
+          ? <li key={`${c.kind}:${c.id}`}><CiteLink slug={c.id} labels={labels} /></li>
+          : <li key={`${c.kind}:${c.id}`} className="chip">{c.id}</li>))}
       </ul>
       <p className="so-note">Soạn: {item.draftedBy ?? 'chưa rõ'}. Duyệt: {item.approvedBy ?? 'chưa rõ'}, {fmtDate(item.approvedAt)}.</p>
       <p className="so-note">Địa chỉ cố định: <a href={`/id/hoi-dap/${item.id}`}>/id/hoi-dap/{item.id}</a></p>

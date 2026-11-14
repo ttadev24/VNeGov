@@ -20,13 +20,13 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { publicApi } from '../../../lib/api.js'
-import { lawLinks } from '../../../lib/blocks.js'
+import { useLawLabels } from '../../../lib/useLawLabels.js'
+import CiteLink from '../../../components/ui/CiteLink.js'
 
-function Basis({ basis }) {
-  const link = lawLinks({ legislation: [basis.article] })[0]
+function Basis({ basis, labels }) {
   return (
     <p className="rule-public-basis">
-      {link ? <a className="cite-link" href={link.href}>{link.label}</a> : <span className="cite-link">{basis.article}</span>}
+      <CiteLink slug={basis.article} labels={labels} />
       <q>{basis.quote}</q>
     </p>
   )
@@ -39,6 +39,7 @@ function Basis({ basis }) {
 export default function ApprovedRules({ code }) {
   const [state, setState] = useState({ status: 'loading' }) // loading | ready { rules } | error { message }
   const [again, setAgain] = useState(0)
+  const labels = useLawLabels()
   useEffect(() => {
     let live = true
     setState({ status: 'loading' })
@@ -67,7 +68,7 @@ export default function ApprovedRules({ code }) {
             <li key={i} className="rule-public">
               <p className="rule-public-when"><b>{rule.when}</b></p>
               <ul className="rule-public-then">{rule.then.map((t, j) => <li key={j}>{t}</li>)}</ul>
-              <Basis basis={rule.basis} />
+              <Basis basis={rule.basis} labels={labels} />
             </li>
           ))}
         </ul>

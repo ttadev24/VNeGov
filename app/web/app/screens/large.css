@@ -31,7 +31,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   }
   .large-text .proc-pick-option, .large-text .proc-pick input[type='search'] { min-height: 64px; font-size: 20px; }
   .large-text .proc-pick-label, .large-text .proc-pick-code { font-size: 17px; }
-  .large-text :is(a.chip, a.cite) { display: inline-flex; align-items: center; min-height: 64px; font-size: 17px; }
+  .large-text :is(a.chip, a.cite, .cite-link) { display: inline-flex; align-items: center; min-height: 64px; font-size: 17px; }
 
   .step-lead { margin: 0; font-size: 20px; line-height: 1.55; }
   .step-links { display: grid; gap: 12px; }

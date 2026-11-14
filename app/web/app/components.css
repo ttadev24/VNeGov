@@ -74,6 +74,13 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .chip:is([data-tone='bad'], [data-tone='late']) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
   .chip[data-tone='muted'] { background: var(--surface); border-color: var(--line-2); color: var(--ink-2); }
 
+  /* Citation link (DESIGN.md section 5, Citation chip): a cited law or article that opens its page, 44px tap target. */
+  .cite-link {
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--pill);
+    background: var(--info-soft); color: var(--info); font: 500 13px/1.3 var(--font-mono); text-decoration: none; overflow-wrap: anywhere;
+  }
+  .cite-link:hover { border-color: var(--info); }
+
   /* Help line (DESIGN.md section 5) */
   .help-line { margin: 0; color: var(--ink-3); font-size: 13px; line-height: 1.55; }
 

@@ -35,7 +35,7 @@ export default function CiteAdder({ onAdd }) {
   const [services, setServices] = useState(null) // null while loading, then the published procedures
   const [servicesError, setServicesError] = useState('')
   const [code, setCode] = useState('')
-  const remember = (list) => setLabels((cur) => new Map([...cur, ...list.map((a) => [a.id, `${a.law} – ${a.article}. ${a.title}`])]))
+  const remember = (list) => setLabels((cur) => new Map([...cur, ...list.map((a) => [a.id, `${a.law}, ${a.article}. ${a.title}`])]))
 
   useEffect(() => {
     publicApi('/services').then(setServices, (e) => { if (!e.superseded) setServicesError(e.message) })

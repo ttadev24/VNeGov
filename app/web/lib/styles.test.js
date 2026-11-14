@@ -261,3 +261,10 @@ test('the chip tones are defined in components.css only', () => {
   }
   assert.ok(selectors(components).some((s) => /\.chip\[data-tone='ok'\]/.test(s)))
 })
+
+test('a citation link is drawn once, in components.css, with a 44px tap target', () => {
+  assert.match(rules(components, '.cite-link').join(' '), /min-height:\s*44px/)
+  for (const f of ALL_SHEETS.filter((f) => f !== 'components.css')) {
+    for (const s of selectors(read(`../app/${f}`))) assert.doesNotMatch(s, /^\.cite-link|\.check-page \.cite\b/, `${f}: ${s}`)
+  }
+})

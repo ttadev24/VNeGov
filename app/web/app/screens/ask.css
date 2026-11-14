@@ -204,8 +204,6 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .proc-open { display: grid; gap: 8px; justify-items: start; min-width: 0; }
   .proc-open pre { width: 100%; margin: 0; padding: 12px; overflow-x: auto; border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid var(--line); font: 400 13px/1.55 var(--font-mono); }
   .law-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-  .cite-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: var(--pill); background: var(--info-soft); color: var(--info); font: 500 13px var(--font-mono); text-decoration: none; }
-  .cite-link:hover { background: var(--info); color: var(--on-accent); }
 
   @media (min-width: 640px) {
     .answer-card { padding: 24px; }
