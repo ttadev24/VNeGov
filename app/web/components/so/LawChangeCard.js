@@ -50,10 +50,11 @@ export default function LawChangeCard({ change }) {
           <div key={name}><dd><Link href={href}>{n}</Link></dd><dt>{name}</dt></div>
         ))}
       </dl>
-      <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Ẩn bảng tác động' : 'Xem bảng tác động'}</button>
+      <button type="button" className="btn btn-sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Ẩn bảng tác động' : 'Xem bảng tác động'}</button>
       {open && (
         change.rows.length === 0 ? <p className="so-empty">Chưa có thủ tục, quy tắc hay mục tri thức nào trích luật cũ.</p> : (
           <table className="so-law-rows">
+            <caption className="sr-only">Bảng tác động khi {citeLabel(change.toLaw, labels)} thay {citeLabel(change.fromLaw, labels)}</caption>
             <thead><tr><th scope="col">Loại</th><th scope="col">Mã</th><th scope="col">Điều cũ</th><th scope="col">Điều mới</th></tr></thead>
             <tbody>
               {change.rows.map((r) => (
