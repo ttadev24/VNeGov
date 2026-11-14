@@ -19,9 +19,9 @@
 // ============================================================================
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ListChecks, Notebook } from '@phosphor-icons/react'
+import { Check, ListChecks, Notebook, Warning, X } from '@phosphor-icons/react'
 import { kc, api, login } from '../../../lib/api.js'
-import { fmtDate, moved, domainOf } from '../../../lib/helpers.js'
+import { fmtDate, moved } from '../../../lib/helpers.js'
 import { mergeApplied, readerHttpMessage } from '../../../lib/reader.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import { useViewDay } from '../../../lib/useViewDay.js'
@@ -31,6 +31,7 @@ import { JURISDICTIONS, DocumentList, FieldList, StepList, edited, newDocument, 
 import { Applied, FIELDS_CHANGED, Provenance, ReadButton, UNIT, appliedElsewhere, readerFor } from './Reading.js'
 import { BuildColumn, CitationWarnings, IngredientsColumn, Workshop } from './Workshop.js'
 import RulesTab from './RulesTab.js'
+import Skeleton from '../../../components/ui/Skeleton.js'
 import { WorkshopFooter } from './WorkshopFooter.js'
 import { workshopAccess } from '../../../lib/roles.js'
 import { todayVN } from '../../../lib/asOf.js'
@@ -104,7 +105,7 @@ export default function DesignerPage() {
     )
   }
 
-  const rememberArticles = (list) => setArticleLabels((labels) => new Map([...labels, ...list.map((a) => [a.id, `${a.law} – ${a.article}. ${a.title}`])]))
+  const rememberArticles = (list) => setArticleLabels((labels) => new Map([...labels, ...list.map((a) => [a.id, `${a.law}, ${a.article}. ${a.title}`])]))
 
   const edit = (row) => run('Đang mở…', async () => {
     setOpenings((n) => n + 1)
@@ -499,11 +500,11 @@ export default function DesignerPage() {
                         {isNew && !codeNow && <small id="d-code-hint" className="comment">Nhập mã dạng 1.000894</small>}
                         {lookingUp?.code === codeNow && <p className="slot-line" data-tone="info">Đang tra mã…</p>}
                         {codeSlot.error && (
-                          <p id="d-lookup-error" className="slot-line" data-tone="error" role="alert"><span aria-hidden="true">✕ </span>{codeSlot.error}</p>
+                          <p id="d-lookup-error" className="slot-line" data-tone="error" role="alert"><X aria-hidden="true" /> {codeSlot.error}</p>
                         )}
                         {codeSlot.line && (
                           <>
-                            <p className="slot-line" data-tone={codeSlot.line.state}><span aria-hidden="true">{codeSlot.line.state === 'done' ? '✓' : '!'} </span>{codeSlot.line.text}</p>
+                            <p className="slot-line" data-tone={codeSlot.line.state}>{codeSlot.line.state === 'done' ? <Check aria-hidden="true" /> : <Warning aria-hidden="true" />} {codeSlot.line.text}</p>
                             <CitationWarnings lines={codeWarnings} />
                             {codeSlot.line.missing.length > 0 && <p className="comment">Trình duyệt sẽ bị từ chối cho tới khi các Điều này được nạp vào kho điều luật.</p>}
                             {codeSlot.undo && <p className="slot-undo"><button type="button" className="btn" onClick={undoFill}>Hoàn tác</button></p>}
@@ -584,7 +585,7 @@ export default function DesignerPage() {
                           {s.legislation.map((id) => (
                             <li key={id} className="chip">
                               {articleLabels.get(id) ?? id}{' '}
-                              <button type="button" className="btn btn-danger" aria-label={`Bỏ căn cứ ${articleLabels.get(id) ?? id}`} onClick={() => changeList('legislation', (list) => list.filter((x) => x !== id))}>×</button>
+                              <button type="button" className="btn btn-ghost btn-sm" aria-label={`Bỏ căn cứ ${articleLabels.get(id) ?? id}`} onClick={() => changeList('legislation', (list) => list.filter((x) => x !== id))}><X aria-hidden="true" /></button>
                             </li>
                           ))}
                         </ul>
@@ -600,7 +601,7 @@ export default function DesignerPage() {
                           <ul className="picker" aria-label="Kết quả tìm Điều luật">
                             {found.map((a) => (
                               <li key={a.id}>
-                                <span>{a.law} – {a.article}. {a.title}</span>
+                                <span>{a.law}, {a.article}. {a.title}</span>
                                 <button type="button" className="btn" disabled={s.legislation.includes(a.id)} onClick={() => addArticle(a.id)}>
                                   {s.legislation.includes(a.id) ? 'Đã chọn' : 'Thêm'}
                                 </button>
@@ -620,16 +621,25 @@ export default function DesignerPage() {
           ) : (
             <>
               <p><button type="button" className="btn btn-primary" onClick={() => edit(null)}>Thêm thủ tục mới</button></p>
-              {rows.map((r) => (
-                <button key={r.code} id={`d-row-${r.code}`} type="button" className="row as-button" data-domain={domainOf(r.code, (r.draft ?? r.jsonld)?.name ?? r.name)} disabled={!!busy} onClick={() => edit(r)}>
-                  <div>
-                    <p className="doc-meta">{r.code} · sửa ngày {fmtDate(r.updated_at)} bởi {r.updated_by ?? '—'}</p>
-                    <h3>{(r.draft ?? r.jsonld)?.name ?? r.name}</h3>
-                    {r.draft && r.status === 'xuat-ban' && <p className="comment warn">Có bản nháp chưa được duyệt</p>}
-                  </div>
-                  <span className="stamp" data-status={r.status === 'xuat-ban' ? 'Đã duyệt' : undefined}>{STATUS[r.status] ?? r.status}</span>
-                </button>
-              ))}
+              {busy && rows.length === 0 && <div aria-busy="true"><Skeleton lines={3} height={88} /></div>}
+              <ul className="xw-list" aria-label="Các thủ tục">
+                {rows.map((r) => {
+                  const name = (r.draft ?? r.jsonld)?.name ?? r.name
+                  return (
+                    <li key={r.code} className="card xw-row">
+                      <div className="xw-row-body">
+                        <p className="doc-meta">{r.code} · sửa ngày {fmtDate(r.updated_at)}</p>
+                        <h2 className="xw-row-name">{name}</h2>
+                        <ul className="chips">
+                          <li className="chip" data-tone={r.status === 'xuat-ban' ? 'ok' : 'muted'}>{STATUS[r.status] ?? r.status}</li>
+                          {r.draft && r.status === 'xuat-ban' && <li className="chip" data-tone="warn">Có bản nháp chưa được duyệt</li>}
+                        </ul>
+                      </div>
+                      <button id={`d-row-${r.code}`} type="button" className="btn btn-sm" aria-label={`Mở ${name}`} disabled={!!busy} onClick={() => edit(r)}>Mở</button>
+                    </li>
+                  )
+                })}
+              </ul>
             </>
           )}
         </>

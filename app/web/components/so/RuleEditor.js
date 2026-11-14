@@ -72,7 +72,7 @@ function Conditions({ rule, facts, disabled, onChange, uid }) {
   const other = otherGroup(rule)
   return (
     <div className="rule-row">
-      <span className="rule-kw">NẾU</span>
+      <span className="rule-kw">Nếu</span>
       {list.length === 0 && <span className="rule-always">Không có điều kiện: quy tắc luôn áp dụng.</span>}
       <ul className="rule-list">
         {list.map((cond, i) => {
@@ -151,7 +151,7 @@ function Actions({ rule, docs, docTypes, disabled, onChange, uid }) {
   const taken = [...docs.map((d) => d.key), ...rule.then.filter((o) => o.op === 'add-doc').map((o) => o.doc.key)].filter(Boolean)
   return (
     <div className="rule-row">
-      <span className="rule-kw">THÌ</span>
+      <span className="rule-kw">Thì</span>
       {rule.then.length === 0 && <span className="rule-always">Chưa có việc nào.</span>}
       <ul className="rule-list">
         {rule.then.map((op, i) => (

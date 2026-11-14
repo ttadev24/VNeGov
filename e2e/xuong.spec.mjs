@@ -56,7 +56,7 @@ test('the rules tab lists the rules and the questions of 1.004873', async ({ pag
   const questions = panel.getByRole('group', { name: 'Sự kiện hoàn cảnh' }).getByRole('textbox', { name: 'Câu hỏi hiển thị cho người dân' })
   await expect(questions).toHaveCount(ruleSet.facts.length)
   for (const [i, fact] of ruleSet.facts.entries()) await expect(questions.nth(i)).toHaveValue(fact.question)
-  await expect(panel.getByRole('article', { name: `Quy tắc ${ruleSet.rules[0].id}` }).getByText('NẾU')).toBeVisible()
+  await expect(panel.getByRole('article', { name: `Quy tắc ${ruleSet.rules[0].id}` }).getByText('Nếu', { exact: true })).toBeVisible()
 })
 
 test('"Thử hoàn cảnh" gives the checklist the server computes for the chosen answer', async ({ page }) => {
@@ -142,5 +142,5 @@ test('the procedure tab still saves a draft', async ({ page }) => {
   await page.getByRole('button', { name: 'Lưu nháp', exact: true }).click()
   await expect(page.getByText('Đã lưu bản nháp. Bản đang dùng (nếu có) vẫn không đổi.')).toBeVisible()
   await page.goto('/thiet-ke')
-  await expect(page.getByRole('button').filter({ hasText: OTHER }).getByText('Có bản nháp chưa được duyệt')).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: OTHER }).getByText('Có bản nháp chưa được duyệt')).toBeVisible()
 })
