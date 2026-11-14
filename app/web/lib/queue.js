@@ -35,5 +35,15 @@ export const reasonText = (reason) => {
   return REASON_CODE[reason] ?? (/^[a-z0-9-]+$/.test(reason) ? '' : reason)
 }
 
+const HOUR = 3600 * 1000
+/** How long a question has waited since it came, for the queue card: hours on the first day, then days. */
+export const waitLabel = (createdAt, now) => {
+  const waited = now.getTime() - new Date(createdAt).getTime()
+  if (!createdAt || Number.isNaN(waited)) return ''
+  if (waited < HOUR) return 'Chờ dưới 1 giờ'
+  if (waited < 24 * HOUR) return `Chờ ${Math.floor(waited / HOUR)} giờ`
+  return `Chờ ${Math.floor(waited / (24 * HOUR))} ngày`
+}
+
 // The statuses the API accepts in ?status=, with the name of the lane they belong to.
 export const STATUS_FILTER = { moi: 'Mới', 'dang-soan': 'Đang soạn', 'cho-dan': 'Chờ người dân trả lời', 'cho-duyet': 'Chờ duyệt' }

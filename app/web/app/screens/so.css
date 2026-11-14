@@ -52,7 +52,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @container (min-width: 960px) {
     .so-board { grid-template-columns: minmax(0, 1fr) 340px; }
     .so-board > .so-pane { grid-column: 2; grid-row: 1; position: sticky; top: 16px; }
-    .so-board > .so-lanes { grid-column: 1; grid-row: 1; }
+    .so-board > .so-lanes-wrap { grid-column: 1; grid-row: 1; }
     .so-compose { grid-template-columns: minmax(0, 1fr) 360px; }
     .so-approve { grid-template-columns: 300px minmax(0, 1fr); }
     .so-kb { grid-template-columns: minmax(0, 1fr) 400px; }
@@ -62,14 +62,29 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .so-search { position: relative; flex: 1 1 240px; max-width: 360px; }
   .so-search svg { position: absolute; left: 12px; top: 50%; translate: 0 -50%; width: 18px; height: 18px; color: var(--ink-3); pointer-events: none; }
   .so-search input { padding-left: 40px; }
-  .so-lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: start; }
+  .so-lanes-wrap { display: grid; gap: 12px; }
+  .so-lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; align-items: start; }
+  .so-lane-filter { display: none; }
+  @media (max-width: 639px) {
+    .so-lane-filter { display: flex; }
+    .so-lanes { grid-template-columns: minmax(0, 1fr); }
+    .so-lane:not([data-shown]) { display: none; }
+  }
   .so-lane { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); }
   .so-lane h2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 4px; font-size: 15px; font-weight: 700; }
   .so-lane h2 span { color: var(--ink-3); font-size: 13px; font-weight: 600; }
-  .queue-card { display: grid; gap: 8px; width: 100%; min-height: 44px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: 400 14px/1.4 var(--font-body); text-align: left; cursor: pointer; transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease); }
+  .queue-card { display: grid; gap: 8px; width: 100%; min-height: 44px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: 400 14px/1.4 var(--font-body); text-align: left; cursor: pointer; }
   .queue-card:hover { border-color: var(--line-2); background: var(--surface-2); }
   .queue-card:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-  .queue-card[aria-current='true'] { border-color: var(--accent); border-left-width: 3px; }
+  .queue-card[data-mine] { border-left: 3px solid var(--accent); }
+  .queue-card[aria-current='true'] { border-color: var(--ink-3); background: var(--surface-2); }
+  .queue-card[data-mine][aria-current='true'] { border-left-color: var(--accent); }
+  .queue-card-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--ink-3); font-size: 13px; }
+  .queue-card-source { display: inline-flex; align-items: center; gap: 4px; }
+  .queue-card-source svg { width: 14px; height: 14px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .queue-card { transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease); }
+  }
   .queue-card-title { font-weight: 600; overflow-wrap: anywhere; }
   .queue-card-meta { display: flex; flex-wrap: wrap; gap: 6px; }
   .queue-card-code { color: var(--ink-3); font-family: var(--font-mono); font-size: 12px; }

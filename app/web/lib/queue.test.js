@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { lanesOf, reasonText } from './queue.js'
+import { lanesOf, reasonText, waitLabel } from './queue.js'
 
 const row = (id, status) => ({ id, status })
 
@@ -38,4 +38,13 @@ test('the reason a question was handed up is shown in words, never as a raw code
   assert.equal(reasonText('some-new-code'), '')
   assert.equal(reasonText(''), '')
   assert.equal(reasonText(undefined), '')
+})
+
+test('the waiting time counts from when the question came, in hours then days', () => {
+  const now = new Date('2026-11-14T10:00:00Z')
+  assert.equal(waitLabel('2026-11-14T09:30:00Z', now), 'Chờ dưới 1 giờ')
+  assert.equal(waitLabel('2026-11-14T07:00:00Z', now), 'Chờ 3 giờ')
+  assert.equal(waitLabel('2026-11-12T09:00:00Z', now), 'Chờ 2 ngày')
+  assert.equal(waitLabel(undefined, now), '')
+  assert.equal(waitLabel('không phải ngày', now), '')
 })

@@ -100,7 +100,7 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
     return ids.filter((id) => titles.has(id)).map((id) => ({ id, title: titles.get(id), score: best.get(id) }))
   }
 
-  const openRows = async (svc, statuses = OPEN) => gw(svc, `/data/questions?status=in.${enc(`(${statuses.join(',')})`)}&select=${STAFF_COLUMNS}&order=due_at.asc,created_at.asc`)
+  const openRows = async (svc, statuses = OPEN) => gw(svc, `/data/questions?status=in.${enc(`(${statuses.join(',')})`)}&select=${STAFF_COLUMNS},drafted_by&order=due_at.asc,created_at.asc`)
 
   app.get('/api/questions', { preHandler: staffAny }, async (req) => {
     const { status } = req.query ?? {}
@@ -111,7 +111,8 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
     // Closeness is counted among every open question, not only the filtered ones.
     const counts = await similar.counts(open)
     const at = now()
-    return rows.map((r) => ({ ...staffRow(r, at), similarCount: counts.get(r.id) ?? 0 }))
+    // The queue card names the drafter and counts the waiting time from when the question came (DESIGN.md section 5, Queue card).
+    return rows.map((r) => ({ ...staffRow(r, at), similarCount: counts.get(r.id) ?? 0, draftedBy: r.drafted_by ?? null, createdAt: r.created_at }))
   })
 
   app.get('/api/questions/:id', { preHandler: staffAny }, async (req) => {
