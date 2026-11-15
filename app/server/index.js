@@ -118,7 +118,9 @@ export async function buildApp(deps = {}) {
   const evidence = loadEvidence({ dir: deps.evidenceDir, now: (deps.now ?? (() => new Date()))() })
   const signer = deps.signer ?? createSigner()
   const retrieveChunks = deps.retrieve ?? retrieve
-  const answerQuestion = createAnswerer({ gw, bffToken, chat, retrieve: retrieveChunks, signer, log: app.log, now: deps.now })
+  // Signs the assistant's answers so they can come back as history: a different key from the speech one, and tokens long enough for a whole answer.
+  const turnSigner = deps.turnSigner ?? createSigner({ maxToken: 8000 })
+  const answerQuestion = createAnswerer({ gw, bffToken, chat, retrieve: retrieveChunks, signer, turnSigner, log: app.log, now: deps.now })
   const ctx = { embed: deps.embed ?? embed, evidence, verifyUser, gw, bffToken, putFile, getFile, chat, localChat, providerInfo, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, crosswalk: deps.crosswalk, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
   app.register(publicRoutes, ctx)
   app.register(checklistRoutes, ctx)

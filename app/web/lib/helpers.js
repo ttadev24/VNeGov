@@ -46,8 +46,14 @@ export function citationHref(uri) {
 
 const MAX_HISTORY = 6
 const MAX_TURN = 500
-/** The citizen's earlier questions in the shape /public/ask accepts: at most 6, each at most 500 characters. */
-export const askHistory = (questions) => questions.slice(-MAX_HISTORY).map((content) => ({ role: 'user', content: content.slice(0, MAX_TURN) }))
+/**
+ * The earlier turns in the shape /public/ask accepts, from the chat messages: the questions the person typed (not the buttons they
+ * pressed) as user turns, and each answer the server signed as an assistant token; at most 6, a question cut to 500 characters.
+ */
+export const askHistory = (messages) => messages
+  .flatMap((m) => (m.role === 'user' && !m.choice ? [{ role: 'user', content: m.text.slice(0, MAX_TURN) }]
+    : m.role === 'bot' && m.result?.turn ? [{ role: 'assistant', token: m.result.turn }] : []))
+  .slice(-MAX_HISTORY)
 
 /** A copy of list with the item at index from moved to index to (both clamped to the list). */
 export function moved(list, from, to) {

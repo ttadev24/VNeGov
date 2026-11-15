@@ -44,6 +44,6 @@ Các loại khối: `place` (nhãn địa danh, "Bến Nghé nay thuộc Phườ
 ## Hệ quả
 
 - Hình dạng JSON của khối là hợp đồng giữa BFF và web (`app/web/components/answer/blocks/`); thêm loại khối phải sửa cả hai bên.
-- Giới hạn thân yêu cầu của `POST /public/ask` là 16 KB để đủ lịch sử ngắn và các sự kiện đã trả lời.
+- Giới hạn thân yêu cầu của `POST /public/ask` là 24 KB để đủ lịch sử ngắn (kể cả câu trả lời đã ký) và các sự kiện đã trả lời.
 - MCP `hoi_tro_ly` dùng chung `answerQuestion` và trả thêm `blocks` dạng văn bản ngắn, không có lời đọc ([ADR 0021](0021-mcp-cam-rut.md)).
 - Mô hình 4B thường chỉ trích một nguồn: khi không trích thủ tục thì không có khối số liệu, giấy tờ và nút Tính hồ sơ cho câu đó. Đây là hạn chế đã biết trong README, chưa đo lại ở luồng mới.
