@@ -64,8 +64,11 @@ function Rail({ path, roles, counts, account, onNavigate }) {
 export default function SoShell({ path, roles, counts, account, children }) {
   const [open, setOpen] = useState(false)
   const main = useRef(null)
+  // Below 1024px the rail is a drawer, so the bar names the page the officer is on.
+  const current = visibleSoNav(roles).find((item) => within(path, item.href))
   return (
     <div className="so-shell">
+      <a className="skip-link" href="#so-main">Bỏ qua đến nội dung</a>
       <aside className="so-rail"><Rail path={path} roles={roles} counts={counts} account={account} /></aside>
       <div className="so-shell-main">
         <div className="so-bar">
@@ -84,10 +87,11 @@ export default function SoShell({ path, roles, counts, account, children }) {
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>
+          {current && <span className="so-bar-title">{current.label}</span>}
           <AsOfControl />
           <AsOfBanner focusRef={main} />
         </div>
-        <main ref={main} className="so-content" tabIndex={-1}>{children}</main>
+        <main ref={main} id="so-main" className="so-content" tabIndex={-1}>{children}</main>
       </div>
     </div>
   )
