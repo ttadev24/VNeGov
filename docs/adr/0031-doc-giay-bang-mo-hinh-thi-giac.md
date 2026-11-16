@@ -18,6 +18,7 @@ limitations under the License.
 SPDX-License-Identifier: Apache-2.0
 For more information, visit: https://github.com/ttadev24/VNeGov
 ============================================================================
+-->
 # ADR 0031: Đọc giấy tờ bằng mô hình thị giác là tuỳ chọn
 
 Trạng thái: chấp nhận. Sửa phạm vi của [ADR 0030](0030-claude-tuy-chon.md) và bổ sung [ADR 0023](0023-ocr-khoanh-vung.md). Thiết kế: [docs/design/2026-11-16-chat-anh-giay-to-design.md](../design/2026-11-16-chat-anh-giay-to-design.md), mục 6.1.
