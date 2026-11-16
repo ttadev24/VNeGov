@@ -30,8 +30,9 @@ const stripMarks = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').replaceAll('
 const empty = (value) => value === undefined || value === null || norm(value) === ''
 
 // Administrative papers often print a date in words after the place it was signed: "Thái Bình, ngày 20 tháng 09 năm 2019".
-// Matched on the text without marks, so "ngay 20 thang 9 nam 2019" counts too; the date must end the value.
-const WORDS_DATE = /(?:^|[\s,])ngay\s+(\d{1,2})\s+thang\s+(\d{1,2})\s+nam\s+(\d{4})$/
+// "ngày" may be left out when the label already says it ("Ngày cấp: 15 tháng 06 năm 2008"). Matched on the text without
+// marks, so "ngay 20 thang 9 nam 2019" counts too; the date must end the value.
+const WORDS_DATE = /(?:^|[\s,])(?:ngay\s+)?(\d{1,2})\s+thang\s+(\d{1,2})\s+nam\s+(\d{4})$/
 
 // One reading of a date for both the format check and the cross-check: 1-2 digit day and month, "/", "-" or "." between,
 // or the words form above. Returns dd/mm/yyyy for a date that exists (30/02/2020 has the right shape and is still wrong),

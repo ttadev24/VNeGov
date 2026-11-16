@@ -191,10 +191,10 @@ test('fieldIssues takes 1-2 digit days and months and the separators / - .', () 
 })
 
 test('fieldIssues takes a date written in words, with a place before it and with or without marks, and still refuses one that does not exist', () => {
-  for (const date of ['ngày 15 tháng 6 năm 2025', 'Thái Bình, ngày 20 tháng 09 năm 2019', 'Ngày  5  tháng 3  năm 2024.', 'ngay 15 thang 6 nam 2025', 'TP. Hồ Chí Minh, ngày 01 tháng 01 năm 2000']) {
+  for (const date of ['ngày 15 tháng 6 năm 2025', 'Thái Bình, ngày 20 tháng 09 năm 2019', 'Ngày  5  tháng 3  năm 2024.', 'ngay 15 thang 6 nam 2025', 'TP. Hồ Chí Minh, ngày 01 tháng 01 năm 2000', '15 tháng 06 năm 2008', 'Hà Nội, 15 tháng 6 năm 2025']) {
     assert.deepEqual(fieldIssues(reading('anh-1', 'van-bang', [f('issuedAt', date)]), catalog), [], date)
   }
-  for (const date of ['ngày 30 tháng 02 năm 2020', 'ngày 15 tháng 13 năm 2025', 'ngày 15 tháng 6', 'tháng 6 năm 2025', 'ngày 15 tháng 6 năm 2025 và ngày 1 tháng 1 năm 2026x']) {
+  for (const date of ['ngày 30 tháng 02 năm 2020', 'ngày 15 tháng 13 năm 2025', 'ngày 15 tháng 6', 'tháng 6 năm 2025', '31 tháng 4 năm 2025', 'ngày15 tháng 6 năm 2025', 'ngày 15 tháng 6 năm 2025 và ngày 1 tháng 1 năm 2026x']) {
     assert.deepEqual(fieldIssues(reading('anh-1', 'van-bang', [f('issuedAt', date)]), catalog).map((i) => i.fieldId), ['issuedAt'], date)
   }
 })
