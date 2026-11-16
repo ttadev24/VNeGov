@@ -24,6 +24,7 @@ import { readFileSync } from 'node:fs'
 import nodemailer from 'nodemailer'
 import { HttpError } from '../forms.js'
 import { createMailer } from '../mail.js'
+import { gw as platformGw } from '../platform.js'
 
 const ID = '11111111-1111-4111-8111-111111111111'
 const NOW = new Date('2026-11-13T09:30:00Z')
@@ -413,5 +414,34 @@ test('a refused put-back logs no address', async (t) => {
     assert.ok(failed, `${name}: the put-back is logged`)
     assert.ok(failed.includes('-> 400'), `${name}: the log still says which write failed and how`)
     assert.ok(!failed.includes(ADDRESS), `${name}: no address in the put-back log`)
+  }
+})
+
+// The real gateway client behind the routes: a write to a question that the database refuses and nothing catches reaches the
+// error handler, whose log then holds the method, the path and the status, never the row the database quoted.
+test('an uncaught refused write to a question reaches the error log without the address', async (t) => {
+  for (const status of [400, 500]) {
+    const lines = []
+    t.mock.method(globalThis, 'fetch', async (url, { method }) => {
+      const path = new URL(url).pathname
+      if (method === 'GET' && path === '/data/questions') return Response.json([row({ status: 'moi', notify_email: ADDRESS })])
+      if (method === 'GET' && path === '/data/question_messages') return Response.json([])
+      if (method === 'POST' && path === '/data/question_messages') return Response.json([{ id: 1 }], { status: 201 })
+      if (method === 'DELETE' && path === '/data/question_messages') return new Response(null, { status: 204 })
+      if (method === 'PATCH' && path === '/data/questions') return new Response(`{"message":"violates check constraint","details":"Failing row contains (${ID}, ${ADDRESS})."}`, { status })
+      return new Response('not here', { status: 404 })
+    })
+    const app = await buildApp({
+      logger: { level: 'trace', stream: { write: (line) => lines.push(line) } },
+      env: {}, now: () => NOW, gw: platformGw, bffToken: async () => 's', embed: async (texts) => texts.map(() => [1, 0]), sync: async () => {},
+      verifyUser: async () => CV,
+    })
+    t.after(() => app.close())
+    const res = await app.inject({ method: 'POST', url: '/public/questions/HD-4F9K-2M0A/reply', payload: { text: 'Tôi đã ly hôn năm 2020' } })
+    assert.equal(res.statusCode, 502, `platform ${status}`)
+    const failed = lines.find((l) => l.includes('request failed'))
+    assert.ok(failed?.includes(`-> ${status}`), `platform ${status}: the log says which write failed and how`)
+    assert.ok(!lines.join('').includes(ADDRESS), `platform ${status}: no address in the log`)
+    t.mock.restoreAll()
   }
 })

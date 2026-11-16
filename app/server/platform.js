@@ -75,6 +75,10 @@ export function setCredentials({ bffClientSecret, s3AccessKey, s3SecretKey }) {
 const need = (name) => credentials[name] ?? (() => { throw new Error('Bí mật hệ thống chưa được nạp từ OpenBao') })()
 export const bffToken = async () => serviceToken('vnegov-bff', need('bffClientSecret'))
 
+// A refused write to a question may quote the row in the answer (a check constraint's "Failing row contains (...)"), address
+// included, and the error log would carry it: the detail of those writes keeps only the method, the path and the status.
+const writesQuestion = (method, path) => method !== 'GET' && /^\/data\/questions(\?|$)/.test(path)
+
 export async function gw(token, path, { method = 'GET', body, form, prefer } = {}) {
   const headers = { Authorization: `Bearer ${token}` }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
@@ -88,7 +92,7 @@ export async function gw(token, path, { method = 'GET', body, form, prefer } = {
   const text = await res.text()
   if (!res.ok) {
     const err = new HttpError(res.status === 404 || res.status === 403 ? res.status : 502, 'Nền tảng từ chối yêu cầu')
-    err.detail = `${method} ${path} -> ${res.status} ${text.slice(0, 300)}`
+    err.detail = `${method} ${path} -> ${res.status}${writesQuestion(method, path) ? '' : ` ${text.slice(0, 300)}`}`
     throw err
   }
   return text ? JSON.parse(text) : null

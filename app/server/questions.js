@@ -45,7 +45,7 @@ export function dueDays(env = process.env) {
   return Number.isFinite(n) && n > 0 ? n : 2
 }
 
-const isDuplicate = (err) => /-> 409 /.test(err?.detail ?? '')
+const isDuplicate = (err) => /-> 409\b/.test(err?.detail ?? '')
 // A refused write of a row with the address may quote that row in the platform's answer, which the error log would carry: only the
 // method, the path and the status are kept.
 export const withoutBody = (err) => {

@@ -113,6 +113,23 @@ test('a move claims the row only on the process instance it was read with', asyn
   assert.ok(!state.calls.some((c) => c.path.startsWith('/workflow/')), 'no step of the old instance is touched')
 })
 
+// gw ends the detail of a refused write to a question at the status, so a code that is taken is still read as one and tried again.
+test('a code already taken is tried again with a new one', async () => {
+  const { gw: inner, state } = platform()
+  let refusals = 1
+  const gw = async (t, path, options = {}) => {
+    if (path === '/data/questions' && options.method === 'POST' && refusals-- > 0) {
+      state.calls.push({ method: 'POST', path, body: options.body })
+      throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /data/questions -> 409' })
+    }
+    return inner(t, path, options)
+  }
+  const made = await submitQuestion({ gw, token: 't', question: 'Ly hôn ở nước ngoài thì làm gì?', context: {}, now: () => NOW })
+  const tried = state.calls.filter((c) => c.path === '/data/questions' && c.method === 'POST').map((c) => c.body.code)
+  assert.equal(tried.length, 2)
+  assert.equal(made.code, tried[1])
+})
+
 test('submit removes the row when Flowable fails', async () => {
   const { gw, state } = platform({ flowable: 'down' })
   await assert.rejects(submitQuestion({ gw, token: 't', question: 'Một câu hỏi hợp lệ', context: {}, now: () => NOW }), (e) => e.status === 503)
