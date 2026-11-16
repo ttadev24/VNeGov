@@ -311,3 +311,22 @@ test('reply answers from the server checks with the assistant model, writes noth
   assert.match(logged, /"warnings":0/)
   assert.ok(!logged.includes(ID_NUMBER) && !logged.includes('PHƯỢNG') && !logged.includes('độc thân'), 'a value reached the log')
 })
+
+test('reply refuses a body past 64 KB with 413 in Vietnamese and takes one past 32 KB', async () => {
+  const { app } = await build()
+  const big = { readings: [{ ...cardReading(), fields: [{ id: 'holderName', value: 'a'.repeat(70_000), checked: true }] }] }
+  const res = await postReply(app, big)
+  assert.equal(res.statusCode, 413)
+  assert.match(res.json().message, /quá lớn/)
+  // Ten papers of 20 fields each at 190 characters: past the old 32 KB, within 64 KB.
+  const fields = Array.from({ length: 20 }, (_, i) => ({ id: `f${i}`, value: 'b'.repeat(190), checked: true }))
+  const wide = { readings: Array.from({ length: 10 }, (_, i) => ({ ...cardReading(`anh-${i + 1}`), fields })) }
+  assert.ok(JSON.stringify(wide).length > 32768 && JSON.stringify(wide).length < 65536)
+  assert.equal((await postReply(app, wide)).statusCode, 200)
+})
+
+test('reply refuses a reading with 21 fields with 400', async () => {
+  const { app } = await build()
+  const fields = Array.from({ length: 21 }, (_, i) => ({ id: `f${i}`, value: 'x', checked: true }))
+  assert.equal((await postReply(app, { readings: [{ ...cardReading(), fields }] })).statusCode, 400)
+})

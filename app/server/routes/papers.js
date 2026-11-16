@@ -34,7 +34,7 @@ const REPLY_SERVICE_CODE = /^\d\.\d{6}$/
 const MAX_MESSAGE = 500
 const MAX_READINGS = 10
 const MAX_VALUE = 200
-const MAX_FIELDS = 40
+const MAX_FIELDS = 20
 const SOURCE = /^[\w-]{1,20}$/
 const FIELD_ID = /^[\w.-]{1,64}$/
 
@@ -51,6 +51,12 @@ const tooLong = (limit) => new HttpError(413, `Giấy tờ dài quá ${limit} tr
 function refusal(err, _req, reply) {
   if (err.code === 'FST_ERR_CTP_BODY_TOO_LARGE') err = new HttpError(413, 'Tệp quá lớn, hãy chụp lại nhỏ hơn hoặc chọn tệp dưới 10 MB')
   else if (err.code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE') err = new HttpError(415, 'Chỉ đọc được ảnh JPEG, PNG, WebP hoặc tệp PDF')
+  reply.send(err)
+}
+
+// The reply's body is readings, not a file, so past the limit it asks for fewer papers rather than a smaller photo.
+function replyRefusal(err, _req, reply) {
+  if (err.code === 'FST_ERR_CTP_BODY_TOO_LARGE') err = new HttpError(413, 'Nội dung gửi lên quá lớn, hãy gửi ít giấy tờ hơn trong một lượt')
   reply.send(err)
 }
 
@@ -86,7 +92,7 @@ export default async function paperRoutes(app, { gw, bffToken, chat = agentChat,
   }
 
   // The readings of this turn come back from the browser: types and fields, never a photo. Nothing of them is stored.
-  app.post('/public/papers/reply', { bodyLimit: 32768, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+  app.post('/public/papers/reply', { bodyLimit: 65536, errorHandler: replyRefusal, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
     const started = performance.now()
     const { message = '', readings, serviceCode } = req.body ?? {}
     if (typeof message !== 'string' || message.length > MAX_MESSAGE) throw new HttpError(400, `Lời nhắn tối đa ${MAX_MESSAGE} ký tự`)

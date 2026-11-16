@@ -139,3 +139,51 @@ test('suggestions past 80 characters, past four, or naming a fee are dropped', a
   const r = await reply({ chat: replies({ text: 'Đây là căn cước của bạn.', suggestions: ['Một?', long, 'Lệ phí 50.000 đồng phải không?', 'Hai?', 'Ba?', 'Bốn?', 'Năm?'] }) })
   assert.deepEqual(r.suggestions, ['Một?', 'Hai?', 'Ba?', 'Bốn?'])
 })
+
+const DEFAULT = 'Tôi đã đọc 1 giấy. Bạn muốn làm gì tiếp với giấy này?'
+
+test('a lead naming money, a deadline or a law number is replaced, a clean one is kept', async () => {
+  for (const said of ['Phí là 50.000đ', 'phí 50.000đ.', 'Lệ phí 50.000 VNĐ.', 'Bạn nộp 50 nghìn', 'Kết quả có sau 15 ngày làm việc.', 'Chờ 2 tháng nhé', 'Theo Điều 16 bạn cần nộp tờ khai.', 'Theo khoản 2 thì cần thêm giấy.']) {
+    assert.equal((await reply({ chat: replies({ text: said }) })).text, DEFAULT, said)
+  }
+  for (const said of ['Số căn cước cần đủ 12 chữ số.', 'Tôi đã đọc 2 giấy.', 'Giấy khai sinh ghi ngày sinh 14/03/1985.']) {
+    assert.equal((await reply({ chat: replies({ text: said }) })).text, said, said)
+  }
+})
+
+test('a lead past 300 characters is replaced, one of 300 is kept', async () => {
+  const of = (n) => 'Đây là căn cước của bạn'.padEnd(n - 1, ' a').concat('.')
+  assert.equal(of(300).length, 300)
+  assert.equal((await reply({ chat: replies({ text: of(300) }) })).text, of(300))
+  assert.equal((await reply({ chat: replies({ text: of(301) }) })).text, DEFAULT)
+})
+
+test('suggestions naming a deadline or a law number are dropped, the defaults survive the guard', async () => {
+  const r = await reply({ chat: replies({ text: 'Đây là căn cước của bạn.', suggestions: ['Mất 15 ngày làm việc à?', 'Khoản 2 nói gì?', 'Phí 50.000đ phải không?', 'Một?', 'Hai?'] }) })
+  assert.deepEqual(r.suggestions, ['Một?', 'Hai?'])
+  const fallback = await reply({ serviceCode: '1.004873', chat: async () => { throw new Error('down') } })
+  assert.ok(fallback.suggestions.includes('Làm thủ tục Cấp Giấy xác nhận tình trạng hôn nhân cần những giấy gì?'))
+  assert.ok(fallback.suggestions.includes('Căn cước này dùng làm được thủ tục gì?'))
+})
+
+test('the page serviceCode is offered first, kept unless the model picks another, and dropped when unpublished', async () => {
+  let tools, system
+  const pick = (args) => async (messages, offered) => { tools = offered; system = messages[0].content; return replies(args)() }
+  // 2.000815 is published but asks for no can-cuoc: only the page can bring it.
+  const kept = await reply({ serviceCode: '2.000815', chat: pick({ text: 'Đây là căn cước của bạn.' }) })
+  assert.equal(tools[0].function.parameters.properties.serviceCode.enum[0], '2.000815')
+  assert.match(system, /2\.000815/)
+  assert.equal(kept.serviceCode, '2.000815')
+  assert.deepEqual(actions(kept.blocks), ['checklist', 'upload'])
+  assert.equal((await reply({ serviceCode: '2.000815', chat: async () => { throw new Error('down') } })).serviceCode, '2.000815')
+  assert.equal((await reply({ serviceCode: '2.000815', chat: pick({ text: 'Đây là căn cước của bạn.', serviceCode: '1.004873' }) })).serviceCode, '1.004873')
+
+  await reply({ serviceCode: '1.004873', chat: pick({ text: 'Đây là căn cước của bạn.' }) })
+  const codes = tools[0].function.parameters.properties.serviceCode.enum
+  assert.equal(codes.filter((c) => c === '1.004873').length, 1, 'a page code that is a candidate is offered once')
+
+  const unpublished = await reply({ serviceCode: '9.999999', chat: pick({ text: 'Đây là căn cước của bạn.' }) })
+  assert.ok(!tools[0].function.parameters.properties.serviceCode.enum.includes('9.999999'))
+  assert.equal(unpublished.serviceCode, undefined)
+  assert.deepEqual(actions(unpublished.blocks), ['upload'])
+})

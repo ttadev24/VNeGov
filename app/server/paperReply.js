@@ -26,8 +26,10 @@ const TOOL_NAME = 'paper_reply'
 const MAX_SUGGESTIONS = 4
 const MIN_SUGGESTIONS = 2
 const SUGGESTION_MAX = 80
-// A lead that names an amount of money or a law article is the model stating what only the grounded path may state.
-const STATES_LAW_OR_FEE = /\d[\d.]*\s*(đồng|đ|VNĐ|VND)\b|Điều\s+\d+/i
+const LEAD_MAX = 300
+// Money, a deadline or a law number is the model stating what only the grounded path may state. Unicode-aware, since an
+// ASCII \b after "đ" lets "50.000đ." through; a date such as 14/03/1985 has no unit after its digits and passes.
+const STATES_LAW_OR_FEE = /\d[\d.,]*\s*(đồng|đ|VNĐ|VND|nghìn|ngàn|triệu)(?!\p{L})|Điều\s+\d+|khoản\s+\d+|\d+\s*(ngày|tháng|năm)(\s+làm\s+việc)?(?!\p{L})/iu
 const NOTHING_READ = 'Tôi chưa đọc được thông tin trên giấy. Bạn chụp lại rõ hơn nhé.'
 
 export const REPLY_TOOL = (serviceCodes) => ({
@@ -140,7 +142,7 @@ export async function replyToPapers({ message = '', readings, serviceCode, servi
       const checks = [...issues, ...mismatches].map((x) => x.text).concat(places.map((p) => `Địa danh cũ: ${p.old}, nay thuộc ${p.now}.`))
       const answer = toolArgs(await chat(prompt({ message, readings, catalog, checks, options }), [REPLY_TOOL(options.map((o) => o.code))]), TOOL_NAME)
       const said = typeof answer.text === 'string' ? tidy(answer.text) : ''
-      if (said && !STATES_LAW_OR_FEE.test(said)) text = said
+      if (said && said.length <= LEAD_MAX && !STATES_LAW_OR_FEE.test(said)) text = said
       if (options.some((o) => o.code === answer.serviceCode)) code = answer.serviceCode
       suggestions = cleanSuggestions(answer.suggestions)
     } catch (err) {
