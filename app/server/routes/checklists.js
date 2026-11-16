@@ -145,10 +145,11 @@ export default async function checklistRoutes(app, { gw, bffToken, signer, catal
     const svc = await bffToken()
     const found = await loadChecklist({ gw, svc, code, catalog: await catalogFor(svc, { required: false, log: req.log }), ttlDays: checklistTtlDays(), log: req.log })
     if (!found) throw new HttpError(404, NOT_FOUND)
-    if (!budget.take(code)) throw new HttpError(429, MAIL_NO_QUOTA)
     const { serviceCode } = found.checklist
     const [service] = await catalog.publishedServices(svc, `&code=eq.${encodeURIComponent(serviceCode)}`)
     const message = sheetMail({ code, name: service?.name ?? serviceCode, checklist: found.checklist, expiresAt: found.expiresAt, publicUrl: (process.env.PUBLIC_URL || 'http://localhost:8000').replace(/\/+$/, '') })
+    // Taken right before the send, so only a send can use it up (and two at once cannot both pass); a failed send gives it back.
+    if (!budget.take(code)) throw new HttpError(429, MAIL_NO_QUOTA)
     try {
       await mailerOf().send({ to, ...message })
     } catch (err) {

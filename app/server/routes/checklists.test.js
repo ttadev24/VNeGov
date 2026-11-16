@@ -279,6 +279,20 @@ test('a failing mail server gives 502 and the address reaches neither the answer
   assert.deepEqual(budget.released, ['PCB-7K2Q-9M'], 'a failed send gives its unit of the allowance back')
 })
 
+test('a procedure lookup that fails takes nothing from the allowance', async () => {
+  const { gw } = sheetGw()
+  const mailer = fakeMailer()
+  const budget = open()
+  let taken = 0
+  budget.take = () => { taken += 1; return true }
+  // The catalogue answers the page's own reads but not the lookup of the procedure's name for the mail.
+  const catalog = { publishedServices: async (_svc, filter) => { if (filter) throw new Error('down'); return [] } }
+  const res = await email(await build(gw, { env: ON, mailer, budget, catalog }), { email: ADDRESS })
+  assert.equal(res.statusCode, 500)
+  assert.equal(taken, 0)
+  assert.equal(mailer.sent.length, 0)
+})
+
 test('a mail that went out keeps its unit of the allowance', async () => {
   const { gw } = sheetGw()
   const budget = open()
