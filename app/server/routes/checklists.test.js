@@ -21,6 +21,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import Fastify from 'fastify'
 import QRCode from 'qrcode'
+import rateLimit from '@fastify/rate-limit'
 import { HttpError } from '../forms.js'
 import checklistRoutes from './checklists.js'
 import { createSigner } from '../speechToken.js'
@@ -210,21 +211,22 @@ test('values sent for the checks reach neither a gateway write nor the log', asy
 })
 
 const ADDRESS = 'lan.nguyen@example.test'
-const ON = { SMTP_HOST: 'smtp.example.test' }
+const ON = { SMTP_HOST: 'smtp.example.test', MAIL_FROM: 'no-reply@example.test' }
 const email = (app, payload, code = 'PCB-7K2Q-9M') => app.inject({ method: 'POST', url: `/public/checklists/${code}/email`, payload })
 // A mailer that records what it is asked to send, or fails with a message that names the address like a real SMTP error would.
 const fakeMailer = (fail) => {
   const sent = []
-  return { sent, send: async (message) => { sent.push(message); if (fail) throw Object.assign(new Error(`550 rejected ${message.to}`), { name: 'SmtpError' }) } }
+  return { sent, send: async (message) => { sent.push(message); if (fail) throw Object.assign(new Error(`550 rejected ${message.to}`), { name: 'SmtpError', code: 'EENVELOPE', responseCode: 550 }) } }
 }
-const open = () => ({ take: () => true })
+// Records which sheets gave a unit of the allowance back.
+const open = () => ({ take: () => true, released: [], release(code) { this.released.push(code) } })
 
 test('sending is refused with 503 when the server has no SMTP host', async () => {
   const { gw } = sheetGw()
   const mailer = fakeMailer()
   const res = await email(await build(gw, { env: {}, mailer, budget: open() }), { email: ADDRESS })
   assert.equal(res.statusCode, 503)
-  assert.equal(res.json().message, 'Máy chủ chưa bật gửi email')
+  assert.equal(res.json().message, 'Máy chủ chưa bật gửi email.')
   assert.equal(mailer.sent.length, 0)
 })
 
@@ -235,7 +237,7 @@ test('a bad address gives 400 and the mailer is not called', async () => {
   for (const payload of [{}, { email: 'lan' }, { email: 'a@b.c, d@e.f' }, { email: `a@b.c\nBcc: x@y.z` }, undefined]) {
     const res = await email(app, payload)
     assert.equal(res.statusCode, 400)
-    assert.equal(res.json().message, 'Địa chỉ email không hợp lệ')
+    assert.equal(res.json().message, 'Địa chỉ email không hợp lệ.')
   }
   assert.equal(mailer.sent.length, 0)
 })
@@ -257,20 +259,42 @@ test('an exhausted allowance gives 429 and nothing is sent', async () => {
   const mailer = fakeMailer()
   const res = await email(await build(gw, { env: ON, mailer, budget: { take: () => false } }), { email: ADDRESS })
   assert.equal(res.statusCode, 429)
-  assert.equal(res.json().message, 'Hôm nay chưa gửi thư được, hãy in phiếu hoặc lưu mã')
+  assert.equal(res.json().message, 'Hôm nay chưa gửi thư được, hãy in phiếu hoặc lưu mã.')
   assert.equal(mailer.sent.length, 0)
 })
 
 test('a failing mail server gives 502 and the address reaches neither the answer, the gateway nor the log', async () => {
   const { gw, writes } = sheetGw()
   const lines = []
-  const app = await build(gw, { env: ON, mailer: fakeMailer(true), budget: open() }, { logger: { level: 'trace', stream: { write: (line) => lines.push(line) } } })
+  const budget = open()
+  const app = await build(gw, { env: ON, mailer: fakeMailer(true), budget }, { logger: { level: 'trace', stream: { write: (line) => lines.push(line) } } })
   const res = await email(app, { email: ADDRESS })
   assert.equal(res.statusCode, 502)
-  assert.equal(res.json().message, 'Chưa gửi được thư lúc này, hãy thử lại hoặc in phiếu')
+  assert.equal(res.json().message, 'Chưa gửi được thư lúc này, hãy thử lại hoặc in phiếu.')
   assert.ok(lines.length > 0, 'the log was captured')
   for (const text of [res.body, JSON.stringify(writes), lines.join('')]) assert.ok(!text.includes(ADDRESS))
   assert.ok(lines.join('').includes('"sent":false'))
+  // The class, the SMTP code and the reply code say why it failed; none of them carries the address.
+  assert.ok(lines.join('').includes('"errName":"SmtpError"') && lines.join('').includes('"errCode":"EENVELOPE"') && lines.join('').includes('"errResponseCode":550'))
+  assert.deepEqual(budget.released, ['PCB-7K2Q-9M'], 'a failed send gives its unit of the allowance back')
+})
+
+test('a mail that went out keeps its unit of the allowance', async () => {
+  const { gw } = sheetGw()
+  const budget = open()
+  await email(await build(gw, { env: ON, mailer: fakeMailer(), budget }), { email: ADDRESS })
+  assert.deepEqual(budget.released, [])
+})
+
+test('the mail route allows five requests an hour from one address', async () => {
+  const { gw } = sheetGw()
+  const app = Fastify()
+  app.setErrorHandler((err, _req, reply) => reply.code(err.status ?? err.statusCode ?? 500).send({ message: err instanceof HttpError ? err.message : 'loi' }))
+  await app.register(rateLimit, { global: false })
+  await app.register(checklistRoutes, { gw, bffToken: async () => 't', env: ON, mailer: fakeMailer(), budget: open() })
+  const codes = []
+  for (let i = 0; i < 6; i += 1) codes.push((await email(app, { email: ADDRESS })).statusCode)
+  assert.deepEqual(codes, [200, 200, 200, 200, 200, 429])
 })
 
 test('a mail that goes out gives { sent: true }, one usage event, and keeps the address out of every record', async () => {

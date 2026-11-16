@@ -33,10 +33,11 @@ const MAX_READINGS = 10
 const MAX_KEYS = 40
 const KEY = /^[\w.-]{1,64}$/
 const BODY_LIMIT = 65536
-const MAIL_OFF = 'Máy chủ chưa bật gửi email'
-const MAIL_ADDRESS = 'Địa chỉ email không hợp lệ'
-const MAIL_NO_QUOTA = 'Hôm nay chưa gửi thư được, hãy in phiếu hoặc lưu mã'
-const MAIL_FAILED = 'Chưa gửi được thư lúc này, hãy thử lại hoặc in phiếu'
+// The page shows these as they are, so each is a whole sentence.
+const MAIL_OFF = 'Máy chủ chưa bật gửi email.'
+const MAIL_ADDRESS = 'Địa chỉ email không hợp lệ.'
+const MAIL_NO_QUOTA = 'Hôm nay chưa gửi thư được, hãy in phiếu hoặc lưu mã.'
+const MAIL_FAILED = 'Chưa gửi được thư lúc này, hãy thử lại hoặc in phiếu.'
 
 const checklistCode = (raw) => {
   const code = normalizeCode(raw)
@@ -135,7 +136,8 @@ export default async function checklistRoutes(app, { gw, bffToken, signer, catal
   })
 
   // The address lives only in this handler: it goes to the mailer and is never logged, stored or put in an error.
-  app.post('/public/checklists/:code/email', { bodyLimit: 1024, config: { rateLimit: { max: 3, timeWindow: '1 minute' } } }, async (req, reply) => {
+  // Five an hour from one address: a per-minute limit would still let one address send thousands a day, past MAIL_DAILY_MAX.
+  app.post('/public/checklists/:code/email', { bodyLimit: 1024, config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req, reply) => {
     if (!mailOn(env)) throw new HttpError(503, MAIL_OFF)
     const to = req.body?.email
     if (!validAddress(to)) throw new HttpError(400, MAIL_ADDRESS)
@@ -150,8 +152,9 @@ export default async function checklistRoutes(app, { gw, bffToken, signer, catal
     try {
       await mailerOf().send({ to, ...message })
     } catch (err) {
-      // Only the class of the error: its message may quote the address.
-      req.log.warn({ sent: false, errClass: err?.name }, 'checklist mail not sent')
+      budget.release(code)
+      // Not the message, which may quote the address: the class, the SMTP code and the server's reply code say what went wrong.
+      req.log.warn({ sent: false, errName: err?.name, errCode: err?.code, errResponseCode: err?.responseCode }, 'checklist mail not sent')
       throw new HttpError(502, MAIL_FAILED)
     }
     req.log.info({ sent: true }, 'checklist mail sent')
