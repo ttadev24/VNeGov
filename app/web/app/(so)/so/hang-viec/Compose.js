@@ -23,6 +23,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowCounterClockwise, CaretLeft, ChatCircleText, FloppyDisk, PaperPlaneTilt, Sparkle, Warning } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
+import { startPolling } from '../../../../lib/polling.js'
 import { checkItems, checksPassed } from '../../../../lib/draftChecks.js'
 import { refreshSoCounts } from '../../../../lib/soCounts.js'
 import { staffMe } from '../../../../lib/staffMe.js'
@@ -44,6 +45,7 @@ const MAX_TITLE = 200
 const SERVICE_CODE = /^\d\.\d{6}$/
 // The clarification stage has its own pane in place of the draft (DESIGN.md section 5, Clarify pane).
 const CLARIFY = ['lam-ro', 'cho-dan']
+const WAIT_REFRESH_MS = 5_000
 
 const blankDraft = (row) => ({
   title: row.question.slice(0, MAX_TITLE),
@@ -130,6 +132,18 @@ export default function Compose({ id }) {
   }
   // Read again only when another question is opened; the actions below call load themselves.
   useEffect(() => { load() }, [id])
+  // While the citizen is asked, the open question reads itself again so the reply shows in the pane as it arrives. Only the row
+  // is replaced, so the Clarify pane keeps what the officer is typing; a question that left the stage loads in full. A failed
+  // read leaves the screen as it is for the next tick to retry.
+  useEffect(() => {
+    if (row?.status !== 'cho-dan') return undefined
+    return startPolling(async () => {
+      if (document.visibilityState !== 'visible') return
+      const next = await api(`/questions/${id}`)
+      if (CLARIFY.includes(next.status)) setRow(next)
+      else await load()
+    }, WAIT_REFRESH_MS, { immediate: false })
+  }, [row?.status, id])
 
   const edit = (next) => {
     setDraft(next)
@@ -157,7 +171,12 @@ export default function Compose({ id }) {
   const toClarify = () => run('Đang chuyển sang làm rõ…', async () => {
     // The question leaves drafting, so what is typed so far is kept first.
     if (dirty && draft.text.trim()) await persist()
-    await api(`/questions/${id}/clarify`, { method: 'POST' })
+    try {
+      await api(`/questions/${id}/clarify`, { method: 'POST' })
+    } catch (e) {
+      // The question moved on elsewhere: retrying cannot help, the screen shows where it stands now.
+      if (e.status !== 409) throw e
+    }
     refreshSoCounts()
     await load()
   })

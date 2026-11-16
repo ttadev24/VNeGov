@@ -60,6 +60,17 @@ test('the pane says when the reminder goes and when the wait ends, or that the w
   assert.equal(waitNote({ status: 'lam-ro', remindAt: null, expiresAt: null, waitExpired: false }), '')
 })
 
+test('a question back with the officer says the citizen answered when the newest message is theirs, otherwise nothing', () => {
+  const plain = { status: 'lam-ro', remindAt: null, expiresAt: null, waitExpired: false }
+  assert.equal(waitNote({ ...plain, messages: [so, dan] }), 'Người dân đã trả lời.')
+  assert.equal(waitNote({ ...plain, messages: [dan] }), 'Người dân đã trả lời.')
+  assert.equal(waitNote({ ...plain, messages: [so, dan, so] }), '')
+  assert.equal(waitNote({ ...plain, messages: [] }), '')
+  assert.equal(waitNote({ ...plain, waitExpired: true, messages: [so] }), 'Người dân chưa trả lời trong hạn chờ.')
+  // While the department waits, the waiting sentence leads even if the citizen wrote before the newest question.
+  assert.equal(waitNote({ ...plain, status: 'cho-dan', messages: [dan, so] }), 'Đang chờ người dân trả lời.')
+})
+
 test('the choices typed are split on lines, or on commas when on one line, without blanks or repeats, at most four', () => {
   assert.deepEqual(optionLabels('Có, Không,, Có'), ['Có', 'Không'])
   assert.deepEqual(optionLabels('Lần đầu\nCấp lại'), ['Lần đầu', 'Cấp lại'])

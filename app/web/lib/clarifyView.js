@@ -28,8 +28,11 @@ export const clarifyPrimary = ({ draftText }) => (typeof draftText === 'string' 
 /** The server closes only a question whose citizen let the wait run out; any other state answers 409. */
 export const canClose = ({ status, waitExpired }) => status === 'lam-ro' && Boolean(waitExpired)
 
-/** The sentence that says who holds the question while the department waits, or that the wait ran out; '' otherwise. */
-export function waitNote({ status, remindAt, expiresAt, waitExpired }) {
+/**
+ * The state line of the pane: who holds the question while the department waits, that the wait ran out, or that the citizen
+ * answered (the newest message is theirs); '' for a question in lam-ro with nothing new from the citizen.
+ */
+export function waitNote({ status, remindAt, expiresAt, waitExpired, messages }) {
   if (status === 'cho-dan') {
     const remind = fmtDate(remindAt)
     const expires = fmtDate(expiresAt)
@@ -38,6 +41,7 @@ export function waitNote({ status, remindAt, expiresAt, waitExpired }) {
       : 'Đang chờ người dân trả lời.'
   }
   if (status === 'lam-ro' && waitExpired) return 'Người dân chưa trả lời trong hạn chờ.'
+  if (status === 'lam-ro' && messages?.at(-1)?.from === 'dan') return 'Người dân đã trả lời.'
   return ''
 }
 

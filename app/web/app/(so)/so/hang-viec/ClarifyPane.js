@@ -18,7 +18,7 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Dialog } from 'radix-ui'
 import { CheckCircle, EnvelopeSimple, PaperPlaneTilt, Sparkle, Warning, X, XCircle } from '@phosphor-icons/react'
 import { api, publicApi } from '../../../../lib/api.js'
@@ -144,6 +144,8 @@ export default function ClarifyPane({ row, me, onChanged }) {
   const [closing, setClosing] = useState(false)
   // The last action, kept by name so "Thử lại" runs this render's version of it: a retried send posts the text as it is now.
   const [last, setLast] = useState(null)
+  const [moved, setMoved] = useState(false)
+  const textRef = useRef(null)
 
   const labels = rule ? [] : optionLabels(optionsText)
   const problem = rule ? '' : optionProblem(labels)
@@ -162,8 +164,21 @@ export default function ClarifyPane({ row, me, onChanged }) {
     setOptionsText(s.options.join('\n'))
     setRule(null)
   }
+  // A 409 means the question moved on elsewhere (another officer, the citizen, the sweep): retrying cannot help, so the screen
+  // reads the question again and says so. Returns false when that happened.
+  async function call(path, options) {
+    try {
+      await api(path, options)
+      return true
+    } catch (e) {
+      if (e.status !== 409) throw e
+      setMoved(true)
+      await onChanged(row.status)
+      return false
+    }
+  }
   const pickService = (code) => run('Đang đổi thủ tục…', async () => {
-    await api(`/questions/${row.id}/service`, { method: 'PUT', body: { serviceCode: code } })
+    if (!await call(`/questions/${row.id}/service`, { method: 'PUT', body: { serviceCode: code } })) return
     // The fact a used rule suggestion named belongs to the procedure that was there before.
     setRule(null)
     await onChanged(row.status)
@@ -175,33 +190,40 @@ export default function ClarifyPane({ row, me, onChanged }) {
       setAi({ ...AI_IDLE, state: suggestions.length ? 'ready' : 'none', list: suggestions })
     } catch (e) {
       if (e.superseded) setAi(AI_IDLE)
-      else if (e.status === 503) setAi({ ...AI_IDLE, state: 'off' })
+      else if (e.status === 409) {
+        setAi(AI_IDLE)
+        setMoved(true)
+        await onChanged(row.status)
+      } else if (e.status === 503) setAi({ ...AI_IDLE, state: 'off' })
       else setAi({ ...AI_IDLE, state: 'error', error: e.message })
     }
   }
   const send = () => run('Đang gửi cho người dân…', async () => {
     const body = rule ? { text: text.trim(), factId: rule.factId } : { text: text.trim(), ...(labels.length ? { options: labels } : {}) }
-    await api(`/questions/${row.id}/ask-citizen`, { method: 'POST', body })
+    if (!await call(`/questions/${row.id}/ask-citizen`, { method: 'POST', body })) return
     setText('')
     setOptionsText('')
     setRule(null)
     setAi(AI_IDLE)
     refreshSoCounts()
     await onChanged('cho-dan')
+    // Ready for the next message: the officer can still write while the citizen is asked.
+    textRef.current?.focus()
   })
   const clear = () => run('Đang mở bản soạn…', async () => {
-    await api(`/questions/${row.id}/clear`, { method: 'POST' })
+    if (!await call(`/questions/${row.id}/clear`, { method: 'POST' })) return
     refreshSoCounts()
     await onChanged('dang-soan')
   })
   const perform = (action) => {
     setLast(action)
+    setMoved(false)
     if (action.kind === 'send') send()
     else if (action.kind === 'clear') clear()
     else pickService(action.code)
   }
   const close = async (reason) => {
-    await api(`/questions/${row.id}/close`, { method: 'POST', body: { reason } })
+    if (!await call(`/questions/${row.id}/close`, { method: 'POST', body: { reason } })) return
     refreshSoCounts()
     await onChanged('da-dong')
   }
@@ -242,7 +264,7 @@ export default function ClarifyPane({ row, me, onChanged }) {
 
           <div className="so-field">
             <label htmlFor={`${uid}-t`}>Câu hỏi cho người dân</label>
-            <textarea id={`${uid}-t`} rows={3} maxLength={MAX_MESSAGE} value={text} onChange={(e) => setText(e.target.value)} />
+            <textarea ref={textRef} id={`${uid}-t`} rows={3} maxLength={MAX_MESSAGE} value={text} onChange={(e) => setText(e.target.value)} />
           </div>
           {rule
             ? (
@@ -261,6 +283,7 @@ export default function ClarifyPane({ row, me, onChanged }) {
                 {labels.length > 1 && <ul className="clarify-options" aria-label="Người dân sẽ thấy các lựa chọn">{labels.map((l) => <li key={l} className="chip">{l}</li>)}</ul>}
               </div>
             )}
+          {moved && <p className="so-note" role="status">Câu hỏi vừa đổi ở nơi khác nên màn đã tải lại. Hãy xem lại rồi làm tiếp.</p>}
           {error && <ErrorBlock message={error} kept="Câu bạn đang gõ vẫn còn trên màn hình." onRetry={() => last && perform(last)} />}
           <div role="status" className="so-note">{busy}</div>
           <div className="so-actions-row">
