@@ -28,7 +28,7 @@ import questionRoutes from './questions.js'
 const ROW = { id: 'q-1', code: 'HD-4F9K-2M0A', question: 'Ly hôn ở nước ngoài thì làm gì?', context: {}, status: 'dang-soan',
   due_at: '2026-11-15T02:00:00.000Z', created_at: '2026-11-13T02:00:00.000Z', answered_at: null, draft: null, knowledge_id: null, merged_into: null }
 
-async function build({ rows = [ROW], signer, log = [], env } = {}) {
+async function build({ rows = [ROW], messages = [], signer, log = [], env } = {}) {
   const app = Fastify()
   await app.register(rateLimit, { global: false })
   app.setErrorHandler((err, _req, reply) => reply.code(err.status ?? err.statusCode ?? 500).send({ message: err instanceof HttpError ? err.message : 'loi' }))
@@ -36,7 +36,7 @@ async function build({ rows = [ROW], signer, log = [], env } = {}) {
   const gw = async (_t, path, { method = 'GET', body } = {}) => {
     if (method === 'POST') posts.push({ path, body })
     if (path.startsWith('/data/questions?code=eq.')) return rows.filter((r) => r.code === decodeURIComponent(path.split('code=eq.')[1].split('&')[0]))
-    if (path.startsWith('/data/question_messages?')) return []
+    if (path.startsWith('/data/question_messages?')) return messages
     if (path.startsWith('/data/service_rules?')) return []
     if (path === '/workflow/runtime/process-instances') return { id: 'pi-1' }
     if (path === '/data/questions' && method === 'POST') return [{ id: 'q-9', ...body }]
@@ -104,6 +104,21 @@ test('an approved answer carries signed sentences to read aloud', async () => {
   const res = await app.inject({ url: '/public/questions/HD-4F9K-2M0A' })
   assert.ok(res.json().answer.speech.length >= 1)
   assert.ok(res.json().answer.speech[0].token)
+})
+
+// Chữ lớn reads the Sở's question aloud on the holder screen; every route that returns the view signs it, so saving an address does
+// not take the reading away.
+test('the question the Sở waits on carries signed sentences to read aloud', async () => {
+  const waiting = { ...ROW, status: 'cho-dan' }
+  const asked = [{ sender: 'so', body: 'Bác đăng ký kết hôn ở đâu? Ở Việt Nam hay ở nước ngoài?', at: '2026-11-14T08:00:00.000Z', options: null }]
+  const { app } = await build({ rows: [waiting], messages: asked, signer: createSigner() })
+  const read = await app.inject({ url: '/public/questions/HD-4F9K-2M0A' })
+  assert.equal(read.json().holder, 'cho-ban')
+  assert.ok(read.json().ask.speech.length >= 1)
+  assert.ok(read.json().ask.speech[0].token)
+  const off = await app.inject({ method: 'DELETE', url: '/public/questions/HD-4F9K-2M0A/email' })
+  assert.equal(off.statusCode, 200)
+  assert.ok(off.json().ask.speech[0].token)
 })
 
 test('the address sent with a question is dropped without SMTP and refused when bad with SMTP', async () => {

@@ -64,6 +64,13 @@ export default async function questionRoutes(app, {
   env = process.env, mailer = createMailer({ env }), budget = mailBudget({ dailyMax: dailyMax(env) }),
 }) {
   const similar = createSimilar({ embed, log: app.log })
+  // The server decides what may be spoken; the browser only asks for it. The answer, and the Sở's question while it waits for the
+  // citizen, which Chữ lớn reads aloud; every route that returns the view signs them, so no reply takes the reading away.
+  const spoken = (view) => {
+    if (!view || !signer) return view
+    const sign = (part) => ({ ...part, speech: speechFor(part.text, signer) })
+    return { ...view, ...(view.answer && { answer: sign(view.answer) }), ...(view.ask && { ask: sign(view.ask) }) }
+  }
 
   // A usage count is not worth losing the citizen's question over.
   async function countUse(req, svc, serviceCode) {
@@ -88,8 +95,7 @@ export default async function questionRoutes(app, {
     const view = await publicView({ gw, token: await bffToken(), code: questionCode(req.params.code), env })
     if (!view) throw new HttpError(404, NOT_FOUND)
     reply.header('Cache-Control', 'no-store')
-    // The server decides what may be spoken; the browser only asks for it.
-    return view.answer && signer ? { ...view, answer: { ...view.answer, speech: speechFor(view.answer.text, signer) } } : view
+    return spoken(view)
   })
 
   app.post('/public/questions/:code/reply', { bodyLimit: 4096, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
@@ -97,7 +103,7 @@ export default async function questionRoutes(app, {
     const svc = await bffToken()
     await citizenMessage({ gw, token: svc, code, text: req.body?.text, choice: req.body?.choice, now, log: req.log })
     reply.header('Cache-Control', 'no-store')
-    return publicView({ gw, token: svc, code, env })
+    return spoken(await publicView({ gw, token: svc, code, env }))
   })
 
   // The address lives only in the body and the notify_email column: never in a path, a log or an answer, which says only whether
@@ -107,7 +113,7 @@ export default async function questionRoutes(app, {
     const svc = await bffToken()
     await setNotifyEmail({ gw, token: svc, code, email: req.body?.email, mailer, budget, env, log: req.log })
     reply.header('Cache-Control', 'no-store')
-    return publicView({ gw, token: svc, code, env })
+    return spoken(await publicView({ gw, token: svc, code, env }))
   })
 
   app.delete('/public/questions/:code/email', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req, reply) => {
@@ -115,7 +121,7 @@ export default async function questionRoutes(app, {
     const svc = await bffToken()
     await clearNotifyEmail({ gw, token: svc, code })
     reply.header('Cache-Control', 'no-store')
-    return publicView({ gw, token: svc, code, env })
+    return spoken(await publicView({ gw, token: svc, code, env }))
   })
 
   // Knowledge items close to the question whose laws all apply today, so an officer never attaches an answer that has gone stale.

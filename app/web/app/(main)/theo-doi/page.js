@@ -92,7 +92,7 @@ export default function TrackPage() {
   const [replyError, setReplyError] = useState(null) // { message, retry, body }: the holder card's last send that failed
   const [micNote, setMicNote] = useState('')
   const [speak, setSpeak] = useState(false)
-  const [reading, setReading] = useState(null)
+  const [reading, setReading] = useState(null) // { of: 'answer' | 'ask', state, index, notes }: what is read aloud, and how far
   const player = useRef(null)
   const getPlayer = () => (player.current ??= createPlayer())
   // The view on screen, for the news of the next load; stamp grows with every change the citizen makes, so a refresh that left
@@ -266,11 +266,12 @@ export default function TrackPage() {
     }
   }
 
-  function startReading() {
+  // One player for the answer and, in Chữ lớn, the Sở's question: starting one stops the other.
+  function startReading(speech = view.answer.speech, of = 'answer') {
     const p = getPlayer()
     p.unlock()
-    setReading({ state: 'preparing', index: null, notes: {} })
-    p.play(view.answer.speech, {
+    setReading({ of, state: 'preparing', index: null, notes: {} })
+    p.play(speech, {
       sentence: (i) => setReading((r) => r && { ...r, index: i }),
       skip: (i, note) => setReading((r) => r && { ...r, notes: { ...r.notes, [i]: note } }),
       state: (s) => setReading((r) => r && { ...r, state: s }),
@@ -300,7 +301,7 @@ export default function TrackPage() {
         <span className="track-meta">{answered.approverLabel}{answered.approvedAt ? `, ${fmtDateTime(answered.approvedAt)}` : ''}</span>
       </p>
       {speak && answered.speech?.length
-        ? <ReadAloud text={answered.text} speech={answered.speech} reading={reading} className="track-text" onRead={startReading} onPause={() => getPlayer().pause()} onResume={() => getPlayer().resume()} onStop={() => getPlayer().stop()} />
+        ? <ReadAloud text={answered.text} speech={answered.speech} reading={reading?.of === 'answer' ? reading : null} className="track-text" onRead={() => startReading()} onPause={() => getPlayer().pause()} onResume={() => getPlayer().resume()} onStop={() => getPlayer().stop()} />
         : <p className="track-text">{answered.text}</p>}
       {answered.citations.length > 0 && (
         <Disclosure title="Căn cứ pháp lý" count={answered.citations.length}>
@@ -318,16 +319,20 @@ export default function TrackPage() {
 
   // One polite region for what changed between two loads: the Sở's new messages and a change of holder, each said once.
   const status = <p className="visually-hidden" role="status">{news}</p>
+  const recentList = <RecentCodes codes={recent} onOpen={open} onForget={() => { forgetCodes(); setRecent([]) }} />
 
   if (large) {
-    // Until Chữ lớn gets its own screens (holder card, choices, exchange, e-mail), it shows the Sở's question with the typed box.
-    const askedMore = view?.holder === 'cho-ban' && view.ask ? view.ask : null
+    const askSpeech = speak && view?.ask?.speech?.length ? view.ask.speech : null
+    const askReader = askSpeech && {
+      speech: askSpeech, reading: reading?.of === 'ask' ? reading : null, onRead: () => startReading(askSpeech, 'ask'),
+      onPause: () => getPlayer().pause(), onResume: () => getPlayer().resume(), onStop: () => getPlayer().stop(),
+    }
     return (
       <>
         {status}
-        <LargeTrack view={view} steps={view && <TrackSteps view={view} />} answerPanel={answerPanel} askedMore={askedMore} error={error || replyError?.message || ''} loading={loading} onReset={leave}
-          lookup={{ code, setCode, submit: lookUp }}
-          reply={{ text, setText, submit: sendText, sending, note: micNote, setNote: setMicNote, onHeard: (heard) => setText(heard.slice(0, MAX_REPLY)), max: MAX_REPLY }} />
+        <LargeTrack view={view} answerPanel={answerPanel} recent={!loading && recentList} error={error} loading={loading} onReset={leave}
+          lookup={{ code, setCode, submit: lookUp }} reply={reply} askReader={askReader} stopReading={() => player.current?.stop()}
+          thread={{ send: (typed) => post({ text: typed }), sending, onHandOver: handOver }} mail={mail} />
       </>
     )
   }
@@ -349,7 +354,7 @@ export default function TrackPage() {
           </form>
           {loading && <div aria-busy="true" aria-label="Đang tìm câu hỏi"><Skeleton lines={3} /></div>}
           {error && <ErrorBlock message={error} kept="Mã bạn nhập vẫn còn trong ô." onRetry={lookUp} />}
-          {!loading && <RecentCodes codes={recent} onOpen={open} onForget={() => { forgetCodes(); setRecent([]) }} />}
+          {!loading && recentList}
         </>
       )}
 
