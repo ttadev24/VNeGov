@@ -42,6 +42,31 @@ test('fieldIssues flags 30/02/2020 and an 11-digit id number', () => {
   assert.deepEqual(fieldIssues(reading('anh-1', 'can-cuoc', [f('issuedAt', '29/02/2021')]), catalog).map((i) => i.fieldId), ['issuedAt'])
 })
 
+test('fieldIssues checks every field the catalogue types as a date, and no expiry, which may read "Không thời hạn"', () => {
+  const issues = fieldIssues(reading('anh-1', 'ho-chieu', [f('holderBirthDate', '31/04/1990'), f('issuedAt', '2020'), f('expiresAt', 'Không thời hạn')]), catalog)
+  assert.deepEqual(issues.map((i) => i.fieldId), ['holderBirthDate', 'issuedAt'])
+  assert.deepEqual(fieldIssues(reading('anh-1', 'giay-chung-tu', [f('deathDate', '30/02/2023')]), catalog).map((i) => i.fieldId), ['deathDate'])
+  assert.deepEqual(fieldIssues(reading('anh-1', 'van-bang', [f('graduationYear', '2008'), f('issuedAt', '15/07/2008')]), catalog), [], 'a year alone is no date field')
+  const dates = docTypes.flatMap((t) => t.fields.filter((d) => d.type === 'date').map((d) => d.id))
+  assert.ok(dates.includes('holderBirthDate') && dates.includes('issuedAt'), 'the old date fields are typed in the catalogue too')
+  assert.ok(!dates.includes('expiresAt'))
+})
+
+test('the catalogue keeps every old field id and reads both sides of a căn cước', () => {
+  const ids = (code) => docTypes.find((t) => t.code === code).fields.map((d) => d.id)
+  const old = {
+    'can-cuoc': ['holderName', 'id_number', 'holderBirthDate', 'issuedAt'], 'quyet-dinh-ly-hon': ['issuer', 'number', 'issuedAt', 'partyName'],
+    'giay-chung-tu': ['issuer', 'number', 'issuedAt', 'deceasedName'], 'giay-khai-sinh': ['holderName', 'holderBirthDate', 'number', 'issuer'],
+    'giay-chung-nhan-ket-hon': ['husbandName', 'wifeName', 'number', 'issuedAt'], 'xac-nhan-cu-tru': ['holderName', 'address', 'issuedAt'],
+    'xac-nhan-hon-nhan-cu': ['holderName', 'issuedAt'], 'van-ban-uy-quyen': ['principal', 'agent', 'issuedAt'],
+  }
+  for (const [code, list] of Object.entries(old)) assert.deepEqual(ids(code).slice(0, list.length), list, code)
+  for (const id of ['holderSex', 'nationality', 'hometown', 'residence', 'expiresAt', 'issuer']) assert.ok(ids('can-cuoc').includes(id), id)
+  for (const code of ['giay-phep-lai-xe', 'ho-chieu', 'so-ho-khau', 'giay-chung-nhan-quyen-su-dung-dat', 'van-bang', 'the-bao-hiem-y-te']) assert.ok(ids(code).length >= 5, code)
+  // /public/papers/reply and /public/ask take at most 20 fields of a paper.
+  assert.ok(docTypes.every((t) => t.fields.length <= 20 && new Set(t.fields.map((d) => d.id)).size === t.fields.length))
+})
+
 test('fieldIssues flags an empty required field on the 1.004873 form', () => {
   const issues = fieldIssues(reading('anh-1', 'to-khai-1.004873', formFields.filter((x) => x.id !== 'id_number').concat(f('purpose_detail', ''))), catalog)
   assert.deepEqual(issues.map((i) => [i.kind, i.fieldId, i.label]), [['missing', 'id_number', 'Số định danh cá nhân']])

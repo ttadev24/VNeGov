@@ -22,7 +22,6 @@ import { norm } from './paperReader.js'
 import { findAreas } from './areas.js'
 import { FORM_PREFIX } from './paperCatalog.js'
 
-const DATE_IDS = new Set(['holderBirthDate', 'issuedAt'])
 const MAX_CANDIDATES = 5
 const RECHECK = ' (cần kiểm lại ảnh)'
 
@@ -56,7 +55,8 @@ export function fieldIssues(reading, catalog) {
   for (const f of reading.fields ?? []) {
     if (empty(f.value)) continue
     const def = labels.get(f.id) ?? { id: f.id, label: f.id }
-    if ((def.type === 'date' || DATE_IDS.has(f.id)) && !parseDate(f.value)) {
+    // Dates are typed in doc-types.json and in a form's x:fields; an expiry stays text, since a card may read "Không thời hạn".
+    if (def.type === 'date' && !parseDate(f.value)) {
       issue('format', def, `${def.label}: "${norm(f.value)}" không phải ngày có thật theo dạng dd/mm/yyyy.`)
     }
     if (f.id === 'id_number' && !/^\d{12}$/.test(idDigits(f.value))) {
