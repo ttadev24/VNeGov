@@ -17,14 +17,24 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { HttpError } from '../forms.js'
-import { localChat as agentLocalChat } from '../agent.js'
+import { localChat as agentLocalChat, visionChat as agentVisionChat, paperProvider as agentPaperProvider } from '../agent.js'
 import { PAPER_TYPES, readPages } from '../ocr.js'
 import { readPaper } from '../paperReader.js'
+import { paperCatalog } from '../paperCatalog.js'
+import { readWithVision } from '../paperVision.js'
 
 const docTypes = JSON.parse(readFileSync(new URL('../../data/doc-types.json', import.meta.url), 'utf8'))
+// The procedures whose declaration form this system prints, so a photo of one can be read field by field.
+const formCodes = readdirSync(new URL('../../data/forms/', import.meta.url)).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -'.json'.length))
 const SERVICE_CODE = /^[\w.-]{1,40}$/
+
+export const NOT_PAPER = 'Ảnh này không phải giấy tờ, nên tôi không đọc thông tin gì trên ảnh.'
+export const UNREADABLE = 'Tôi chưa đọc được chữ trên giấy này. Bạn chụp lại thẳng, đủ sáng, không loá rồi gửi lại nhé.'
+export const UNKNOWN = 'Tôi chưa nhận ra đây là giấy tờ nào. Bạn chụp lại rõ hơn hoặc chọn tệp khác nhé.'
+// The sentence readPaper throws when the text model picks no type from the catalogue.
+const UNRECOGNIZED = 'Chưa nhận ra loại giấy tờ này'
 
 const maxPages = () => Math.max(1, Number(process.env.PAPER_MAX_PAGES) || 2)
 const tooLong = (limit) => new HttpError(413, `Giấy tờ dài quá ${limit} trang, hãy chọn tệp ngắn hơn`)
@@ -36,8 +46,26 @@ function refusal(err, _req, reply) {
   reply.send(err)
 }
 
-// Papers are read with the local model only: what a citizen's paper says never leaves this machine.
-export default async function paperRoutes(app, { gw, bffToken, localChat = agentLocalChat, fetch }) {
+// The line ids and the vision model's say-so stay on the server: the browser only learns whether a field was found on a line.
+const publicField = ({ lineId, ...field }) => field
+const hasText = (pages) => pages.some((p) => p.lines.length)
+
+/**
+ * With PAPER_PROVIDER=anthropic the photo goes to a vision model whose answer is checked against the OCR lines (ADR 0031);
+ * when that gives nothing, or the provider is local, the text is read with the local model, from the pages already read.
+ */
+export default async function paperRoutes(app, { gw, bffToken, localChat = agentLocalChat, visionChat = agentVisionChat, paperProvider = agentPaperProvider, catalog, fetch }) {
+  // The forms depend on the published procedures, so they are read per request and only when the vision model will see them.
+  async function visionCatalog() {
+    try {
+      const rows = await catalog.publishedServices(await bffToken())
+      return paperCatalog(docTypes, rows.map((r) => r.jsonld), formCodes)
+    } catch (err) {
+      app.log.warn({ err, detail: err.detail }, 'paper forms not offered to the vision model')
+      return docTypes
+    }
+  }
+
   app.post('/public/papers/read', { bodyLimit: Math.max(1, Number(process.env.PAPER_MAX_BYTES) || 10 * 1024 * 1024), errorHandler: refusal, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
     const started = performance.now()
     const type = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase()
@@ -51,11 +79,35 @@ export default async function paperRoutes(app, { gw, bffToken, localChat = agent
     const expected = typeof loai === 'string' ? loai.split(',').filter((c) => known.has(c)) : []
 
     const limit = maxPages()
+    const cloud = paperProvider() === 'anthropic'
     // One page more than allowed: the service stops at maxPages, so only this tells a longer file from one that just fits.
-    const { pages } = await readPages(req.body, type, { maxPages: limit + 1, fetch })
+    // A blank page is always let through: a vision model can still read handwriting or say it is not a paper, and the local path answers `unreadable` itself.
+    const { pages } = await readPages(req.body, type, { maxPages: limit + 1, fetch, allowBlank: true })
     if (pages.length > limit) throw tooLong(limit)
-    const paper = await readPaper({ pages, docTypes, expected: expected.length ? expected : null, chat: localChat })
 
+    let reading = null
+    let provider = 'local'
+    if (cloud) {
+      reading = await readWithVision({ buf: req.body, type, pages, docTypes: await visionCatalog(), chat: visionChat })
+      if (reading) provider = 'anthropic'
+    }
+    // Only one OCR call per request: the local reader works on the pages already read.
+    if (!reading) reading = await readLocally({ pages, expected: expected.length ? expected : null, localChat })
+    return answer(req, started, { reading, pages, provider, thuTuc })
+  })
+
+  async function readLocally({ pages, expected, localChat }) {
+    if (!hasText(pages)) return { kind: 'unreadable' }
+    try {
+      const paper = await readPaper({ pages, docTypes, expected, chat: localChat })
+      return { kind: 'paper', docType: paper.docType, name: paper.name, fields: paper.fields.map((f) => ({ ...f, checked: true })) }
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 422 && err.message === UNRECOGNIZED) return { kind: 'not-paper', unknown: true }
+      throw err
+    }
+  }
+
+  async function answer(req, started, { reading, pages, provider, thuTuc }) {
     const svc = await bffToken()
     try {
       // Counts that a paper was read, nothing of what it said.
@@ -63,7 +115,15 @@ export default async function paperRoutes(app, { gw, bffToken, localChat = agent
     } catch (err) {
       req.log.warn({ err, detail: err.detail }, 'usage event not recorded')
     }
-    req.log.info({ docType: paper.docType, fields: paper.fields.length, ms: Math.round(performance.now() - started) }, 'paper read')
-    return { docType: paper.docType, name: paper.name, fields: paper.fields, pages: pages.map(({ width, height, preview }) => ({ width, height, ...(preview && { preview }) })) }
-  })
+    const fields = reading.fields?.map(publicField)
+    req.log.info({ docType: reading.docType, fields: fields?.length ?? 0, checked: fields?.filter((f) => f.checked).length ?? 0, provider, ms: Math.round(performance.now() - started) }, 'paper read')
+    const shown = pages.map(({ width, height, preview }) => ({ width, height, ...(preview && { preview }) }))
+    if (reading.kind !== 'paper') return { kind: reading.kind, message: messageFor(reading), pages: shown, provider }
+    return { kind: 'paper', docType: reading.docType, name: reading.name, ...(reading.summary && { summary: reading.summary }), fields, pages: shown, provider }
+  }
+}
+
+function messageFor(reading) {
+  if (reading.kind === 'unreadable') return UNREADABLE
+  return reading.unknown ? UNKNOWN : NOT_PAPER
 }
