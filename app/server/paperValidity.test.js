@@ -37,6 +37,9 @@ test('expiryOf compares the printed date with today in Vietnam; the day itself s
 
 test('expiryOf tells a type that prints no expiry from one whose expiry was not read, unreadable or without limit', () => {
   assert.equal(expiryOf({ docType: 'van-bang', fields: [{ id: 'holderName', value: 'A' }] }, NOW).state, 'not-printed')
+  for (const docType of ['giay-khai-sinh', 'giay-chung-nhan-ket-hon', 'giay-chung-nhan-quyen-su-dung-dat']) assert.equal(expiryOf({ docType, fields: [] }, NOW).state, 'not-printed', docType)
+  // A term set by law or counted from the day of issue is not printed as a date: the server cannot say, the corpus may.
+  for (const docType of ['xac-nhan-hon-nhan-cu', 'xac-nhan-cu-tru', 'so-ho-khau', 'to-khai-1.004873']) assert.equal(expiryOf({ docType, fields: [] }, NOW).state, 'unknown', docType)
   assert.equal(expiryOf(card(), NOW).state, 'not-read')
   assert.equal(expiryOf(card('  '), NOW).state, 'not-read')
   assert.equal(expiryOf(card('Không thời hạn'), NOW).state, 'no-limit')
@@ -49,7 +52,8 @@ test('expiryOf finds a generic paper\'s expiry by its printed label', () => {
   assert.deepEqual(expiryOf(generic('Giấy phép có giá trị đến', '01/01/2020'), NOW), { state: 'expired', label: 'Giấy phép có giá trị đến', date: '01/01/2020', today: '16/11/2026' })
   assert.equal(expiryOf(generic('Ngày hết hạn', '01/01/2030'), NOW).state, 'valid')
   assert.equal(expiryOf(generic('Hiệu lực đến', '01/01/2030'), NOW).state, 'valid')
-  assert.equal(expiryOf(generic('Ngày cấp', '01/01/2030'), NOW).state, 'not-printed')
+  for (const label of ['Hạn sử dụng', 'Giá trị đến ngày', 'Thời hạn', 'Có giá trị tới', 'Hết hiệu lực ngày']) assert.equal(expiryOf(generic(label, '01/01/2020'), NOW).state, 'expired', label)
+  assert.equal(expiryOf(generic('Ngày cấp', '01/01/2030'), NOW).state, 'unknown', 'no expiry line found is not "prints none"')
 })
 
 test('validityAnswer says per paper what is printed and ends with what the server does not decide', () => {
@@ -59,10 +63,30 @@ test('validityAnswer says per paper what is printed and ends with what the serve
     { name: 'Bằng tốt nghiệp/Văn bằng', docType: 'van-bang', fields: [] },
   ], NOW)
   assert.match(text, /^Căn cước\/Căn cước công dân: trên giấy ghi Có giá trị đến 15\/03\/2031, hôm nay 16\/11\/2026 vẫn còn hạn\./)
-  assert.match(text, /Hộ chiếu: trên giấy ghi Có giá trị đến 15\/03\/2021, đã hết hạn từ ngày đó\./)
+  assert.match(text, /Hộ chiếu: trên giấy ghi Có giá trị đến 15\/03\/2021, nay đã quá ngày đó nên giấy đã hết hạn\./)
   assert.match(text, /Bằng tốt nghiệp\/Văn bằng: trên giấy không ghi thời hạn sử dụng\./)
   assert.ok(text.endsWith(VALIDITY_NOTE))
   assert.doesNotMatch(text, /hợp lệ|đầy đủ/)
+})
+
+test('validityAnswer answers only the papers it can, and nothing when it can answer none', () => {
+  const status = { name: 'Giấy xác nhận tình trạng hôn nhân đã cấp', docType: 'xac-nhan-hon-nhan-cu', fields: [] }
+  assert.equal(validityAnswer([status], NOW), null)
+  const mixed = validityAnswer([status, { name: 'Căn cước/Căn cước công dân', ...card('15/03/2031') }], NOW)
+  assert.match(mixed, /^Căn cước\/Căn cước công dân: /)
+  assert.doesNotMatch(mixed, /tình trạng hôn nhân/)
+})
+
+test('expiryOf reads a date standing inside the value, or in ISO form', () => {
+  assert.equal(expiryOf(card('Có giá trị đến 14/03/2030'), NOW).date, '14/03/2030')
+  assert.equal(expiryOf(card('2030-03-14'), NOW).date, '14/03/2030')
+  assert.equal(expiryOf(card('đến ngày 14 tháng 3 năm 2030'), NOW).date, '14/03/2030')
+})
+
+test('validityAnswer hides a number in a generic paper\'s printed title or label', () => {
+  const text = validityAnswer([{ name: 'Giấy phép số 079123456789', docType: 'giay-to-khac', fields: [{ id: 'f1', label: 'Có giá trị đến (số 079123456789)', value: '01/01/2030' }] }], NOW)
+  assert.doesNotMatch(text, /079123456789/)
+  assert.match(text, /01\/01\/2030/)
 })
 
 test('validityAnswer never echoes a value other than a date', () => {
@@ -76,7 +100,7 @@ test('validityAnswer never echoes a value other than a date', () => {
 test('expiredIssues warns about a paper whose printed expiry is before today, and nothing else', () => {
   const catalog = catalogOf([])
   const issues = expiredIssues([{ source: 'anh-1', ...card('15/03/2021') }, { source: 'anh-2', ...card('15/03/2031') }, { source: 'anh-3', ...card('Không thời hạn') }], catalog, NOW)
-  assert.deepEqual(issues, [{ kind: 'expired', source: 'anh-1', docType: 'can-cuoc', fieldId: 'expiresAt', label: 'Có giá trị đến', text: 'Căn cước đã hết hạn từ 15/03/2021.' }])
+  assert.deepEqual(issues, [{ kind: 'expired', source: 'anh-1', docType: 'can-cuoc', fieldId: 'expiresAt', label: 'Có giá trị đến', text: 'Căn cước chỉ có giá trị đến 15/03/2021, nay đã hết hạn.' }])
   const generic = { source: 'anh-4', docType: 'giay-to-khac', name: 'Giấy phép kinh doanh', fields: [{ id: 'f1', label: 'Có giá trị đến', value: '01/01/2020' }] }
-  assert.equal(expiredIssues([generic], catalog, NOW)[0].text, 'Giấy phép kinh doanh đã hết hạn từ 01/01/2020.')
+  assert.equal(expiredIssues([generic], catalog, NOW)[0].text, 'Giấy phép kinh doanh chỉ có giá trị đến 01/01/2020, nay đã hết hạn.')
 })

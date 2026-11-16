@@ -267,6 +267,6 @@ test('replyToPapers warns about a paper whose printed expiry is past', async () 
   const expired = { ...card, fields: [...card.fields, f('expiresAt', '14/03/2021')] }
   const r = await reply({ readings: [expired], now: new Date('2026-11-16T03:00:00Z') })
   const issues = r.blocks.find((b) => b.type === 'paper-issues').items
-  assert.deepEqual(issues.map((i) => i.text), ['Căn cước đã hết hạn từ 14/03/2021.'])
+  assert.deepEqual(issues.map((i) => i.text), ['Căn cước chỉ có giá trị đến 14/03/2021, nay đã hết hạn.'])
   assert.equal(r.text, 'Tôi đã đọc 1 giấy và thấy 1 chỗ cần xem lại.')
 })

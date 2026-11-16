@@ -543,6 +543,8 @@ async function paperAnswer(question, papers, facts, deps) {
   const answer = (text) => ({ text, citations: [], blocks: [], chunks: new Map() })
   if (asksValidity(question)) {
     const text = validityAnswer(papers, now())
+    // No paper the server can speak for: the question takes the grounded path, the papers' names in its search.
+    if (!text) return null
     return { kind: 'answer', text, citations: [], blocks: buildBlocks({ answer: answer(text), facts, laws, index }), model: null }
   }
   if (!asksProcedure(question)) return null
