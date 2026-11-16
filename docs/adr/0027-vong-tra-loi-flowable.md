@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # ADR 0027: Vòng trả lời của Sở chạy trên Flowable, bốn mắt chặn ở cơ sở dữ liệu
 
-Trạng thái: chấp nhận. Giữ nguyên lựa chọn Flowable của [ADR 0005](0005-flowable.md); thay việc sinh BPMN theo từng thủ tục của [ADR 0010](0010-thiet-ke-thu-tuc.md).
+Trạng thái: chấp nhận. Giữ nguyên lựa chọn Flowable của [ADR 0005](0005-flowable.md); thay việc sinh BPMN theo từng thủ tục của [ADR 0010](0010-thiet-ke-thu-tuc.md). Phần "trạng thái chờ người dân nằm ở bảng" đã được [ADR 0033](0033-chang-lam-ro-trong-flowable.md) thay: chặng Làm rõ có bước riêng trong quy trình.
 
 ## Bối cảnh
 
@@ -38,7 +38,7 @@ Câu hỏi trợ lý không trả lời được phải đến tay người có 
 
 **Hai vai** `chuyen-vien-so` và `lanh-dao-so` của Keycloak, ba cổng ở `app/server/roles.js`: `staffAny`, `cvOnly` (soạn, lưu, gửi duyệt) và `ldOnly` (duyệt, trả về, đối soát sổ, quản trị MCP). Test `routes/roles.test.js` liệt kê các tuyến của Xưởng (`/api/designer`) và của MCP (`/api/mcp/`) với cổng của chúng; các tuyến câu hỏi, bản thảo, quy tắc, kho tri thức và điều hành dùng cùng ba cổng.
 
-**Trạng thái câu hỏi** (`api.questions.status`): `moi`, `dang-soan`, `cho-dan` (chuyên viên hỏi thêm người dân; câu trả lời của người dân vào `api.question_messages`), `cho-duyet`, `da-tra-loi`, `da-gop`. Trạng thái chờ người dân nằm ở bảng, không phải ở quy trình: tiến trình Flowable đứng ở bước Soạn trong lúc chờ. Chuyển trạng thái là một PATCH có điều kiện trên trạng thái cũ (`claim`), nên hai yêu cầu đến cùng lúc thì một bên nhận 409.
+**Trạng thái câu hỏi** (`api.questions.status`): `moi`, `dang-soan`, `cho-dan` (chuyên viên hỏi thêm người dân; câu trả lời của người dân vào `api.question_messages`), `cho-duyet`, `da-tra-loi`, `da-gop`. Trạng thái chờ người dân nằm ở bảng, không phải ở quy trình: tiến trình Flowable đứng ở bước Soạn trong lúc chờ. (Đã thay bởi [ADR 0033](0033-chang-lam-ro-trong-flowable.md).) Chuyển trạng thái là một PATCH có điều kiện trên trạng thái cũ (`claim`), nên hai yêu cầu đến cùng lúc thì một bên nhận 409.
 
 **Bốn mắt hai lớp.** BFF trả 409 khi người duyệt trùng người soạn; hàm SQL `approve_answer` và `approve_draft` ném lỗi `P0403` và các bảng `api.knowledge_items`, `api.drafts` và `api.approval_events` có `CHECK (drafted_by <> approved_by)` (hoặc tương đương cho bản thảo). Một lỗi ở BFF không thể bỏ qua lớp cơ sở dữ liệu.
 
