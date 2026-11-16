@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import nodemailer from 'nodemailer'
 import { HttpError } from './forms.js'
 import { createMailer, mailBudget } from './mail.js'
-import { submitQuestion, publicView, cleanContext, dueDays, staffRow, draftWithAi, setNotifyEmail, clearNotifyEmail } from './questions.js'
+import { submitQuestion, publicView, cleanContext, dueDays, staffRow, draftWithAi, setNotifyEmail, clearNotifyEmail, moveAndComplete } from './questions.js'
 
 const NOW = new Date('2026-11-13T02:00:00Z')
 
@@ -56,6 +56,7 @@ function platform({ flowable = 'ok', rows = [], messages = [], failPatch = false
       if (q.has('mails') && q.get('mails') !== `eq.${JSON.stringify(row.mails ?? [])}`) return []
       if (q.has('email_changes') && q.get('email_changes') !== `eq.${row.email_changes ?? 0}`) return []
       if (q.get('notify_email') === 'not.is.null' && !row.notify_email) return []
+      if (q.has('process_instance_id') && q.get('process_instance_id') !== `eq.${row.process_instance_id}`) return []
       Object.assign(row, body)
       return [row]
     }
@@ -98,6 +99,18 @@ test('submit creates the row, starts the process with the row id and stores the 
   assert.equal(start.processDefinitionKey, 'vong-tra-loi')
   assert.equal(start.businessKey, 'q-1')
   assert.deepEqual(state.calls.find((c) => c.method === 'PATCH').body, { process_instance_id: 'pi-1' })
+})
+
+// A migration may move the row to a new instance between the officer's read and the claim: the step of the old instance is then
+// not completed for it, so the row never points at an instance that sits at an earlier step.
+test('a move claims the row only on the process instance it was read with', async () => {
+  const { gw, state } = platform({ rows: [{ ...question, status: 'moi', process_instance_id: 'pi-2' }] })
+  const read = { ...question, status: 'moi', process_instance_id: 'pi-1' }
+  await assert.rejects(moveAndComplete({ gw, token: 't', row: read, from: 'moi', patch: { status: 'dang-soan' }, taskKey: 'phan-loai', variables: { action: 'draft' } }),
+    (e) => e.status === 409)
+  assert.equal(state.rows[0].status, 'moi')
+  assert.ok(state.calls.find((c) => c.method === 'PATCH').path.includes('process_instance_id=eq.pi-1'))
+  assert.ok(!state.calls.some((c) => c.path.startsWith('/workflow/')), 'no step of the old instance is touched')
 })
 
 test('submit removes the row when Flowable fails', async () => {

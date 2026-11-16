@@ -321,9 +321,11 @@ const QUESTION_BUSY = 'Câu hỏi đã được xử lý ở bước khác, hãy
 const QUESTION_NO_STEP = 'Quy trình của câu hỏi chưa ở bước này'
 
 // The status in the filter makes two requests that arrive together change the row once; the second finds nothing and is refused.
-// `table` and `busy` let other approval tables (drafts) share the pattern with their own message.
+// `table` and `busy` let other approval tables (drafts) share the pattern with their own message. The instance in the filter keeps
+// a row that a migration moved to a new instance meanwhile from being moved on for a step of the old one.
 export async function claim(gw, token, row, from, patch, extra = '', { table = 'questions', busy = QUESTION_BUSY } = {}) {
-  const changed = await gw(token, `/data/${table}?id=eq.${enc(row.id)}&status=eq.${enc(from)}${extra}`, { method: 'PATCH', prefer: 'return=representation', body: patch })
+  const instance = row.process_instance_id ? `&process_instance_id=eq.${enc(row.process_instance_id)}` : ''
+  const changed = await gw(token, `/data/${table}?id=eq.${enc(row.id)}&status=eq.${enc(from)}${instance}${extra}`, { method: 'PATCH', prefer: 'return=representation', body: patch })
   if (!changed.length) throw new HttpError(409, busy)
   return changed[0]
 }

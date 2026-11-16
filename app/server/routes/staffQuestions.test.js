@@ -339,7 +339,7 @@ test('draft-ai stores only the AI text on the question', async (t) => {
   assert.deepEqual(body.citations.map((c) => c.id), ['article:luat-ho-tich-2014/dieu-16'])
   assert.deepEqual(body.checks, GOOD)
   assert.deepEqual(Object.keys(body).sort(), ['checks', 'citations', 'text'], 'the response is the draft, nothing more')
-  assert.deepEqual(writes(state.calls).map((c) => [c.method, c.path, c.body]), [['PATCH', `/data/questions?id=eq.${ID}&status=eq.dang-soan`, { ai_draft: 'Đăng ký khai sinh trong 60 ngày.' }]])
+  assert.deepEqual(writes(state.calls).map((c) => [c.method, c.path, c.body]), [['PATCH', `/data/questions?id=eq.${ID}&status=eq.dang-soan&process_instance_id=eq.pi-1`, { ai_draft: 'Đăng ký khai sinh trong 60 ngày.' }]])
   assert.equal(state.rows[0].ai_draft, 'Đăng ký khai sinh trong 60 ngày.')
   assert.equal(state.rows[0].draft, null)
 })
