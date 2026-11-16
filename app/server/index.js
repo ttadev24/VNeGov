@@ -41,6 +41,7 @@ import knowledgeRoutes from './routes/knowledge.js'
 import { deployInBackground } from './workflow.js'
 import formRoutes from './routes/forms.js'
 import { checklistTtlDays, purgeChecklists } from './checklists.js'
+import { oneAtATime, sweepQuestions, sweepSeconds } from './questionSweep.js'
 import { createMcpAdmin } from './mcpAccess.js'
 import { createMcpEvents } from './mcpEvents.js'
 import voiceRoutes from './routes/voice.js'
@@ -126,6 +127,7 @@ export async function buildApp(deps = {}) {
   // One mailer and one count of the day's mails for the checklist and the question routes: MAIL_DAILY_MAX is for both together.
   const env = deps.env ?? process.env
   const mail = { env, mailer: deps.mailer ?? createMailer({ env }), budget: deps.budget ?? mailBudget({ dailyMax: dailyMax(env) }) }
+  app.decorate('mail', mail) // the question sweep sends with the same mailer and the same count of the day
   const ctx = { ...mail, embed: deps.embed ?? embed, evidence, verifyUser, gw, bffToken, putFile, getFile, chat, localChat, visionChat, providerInfo, paperProvider, paperMaxFiles, retrieve: retrieveChunks, asr: deps.asr ?? asr, tts: deps.tts ?? tts, signer, sync, catalog: createCatalog(gw), snapshots, now: deps.now, crosswalk: deps.crosswalk, fetch: deps.fetch, readerChat: deps.readerChat ?? readerChat, readerConfig: deps.readerConfig ?? readerConfig(), status, answerQuestion, areaIndex: answerQuestion.areaIndex, verifyClient, mcpGate: deps.mcpGate ?? mcpGate, mcpEvents: deps.mcpEvents ?? createMcpEvents({ gw, bffToken }), mcpEnabled: deps.mcpEnabled }
   app.register(publicRoutes, ctx)
   app.register(checklistRoutes, ctx)
@@ -206,6 +208,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
   }
   setInterval(purge, 3_600_000).unref()
+  const sweep = oneAtATime(async () => {
+    const done = await sweepQuestions({ gw: platform.gw, token: await platform.bffToken(), mailer: app.mail.mailer, budget: app.mail.budget, env: app.mail.env, log: app.log })
+    if (Object.values(done).some(Boolean)) app.log.info(done, 'question sweep')
+  }, app.log)
+  setInterval(sweep, sweepSeconds() * 1000).unref()
   const promote = async () => {
     try {
       await promoteDueVersions({ gw: platform.gw, svc: await platform.bffToken(), sync: backgroundSync(app.log), log: app.log, afterPublish: platform.putFile && ((published) => storeBlank({ service: published, putFile: platform.putFile }).catch((err) => app.log.warn({ err, code: published.identifier }, 'blank form not stored'))) })

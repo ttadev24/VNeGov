@@ -142,6 +142,16 @@ test('public view hides staff names', async () => {
   assert.deepEqual(view.steps.map((s) => [s.key, s.state]), [['da-gui', 'done'], ['lam-ro', 'done'], ['soan', 'done'], ['duyet', 'done'], ['da-tra-loi', 'done']])
 })
 
+test('the Làm rõ step stays once the exchange of a closed question is purged', async () => {
+  const row = { ...question, status: 'da-tra-loi', wait_no: 1, answered_at: '2026-11-14T08:40:00.000Z', draft: { text: 'Trả lời.' } }
+  const { gw, state } = platform({ rows: [row], messages: [] })
+  const view = await publicView({ gw, token: 't', code: row.code })
+  assert.deepEqual(view.steps.map((s) => [s.key, s.state]), [['da-gui', 'done'], ['lam-ro', 'done'], ['soan', 'done'], ['duyet', 'done'], ['da-tra-loi', 'done']])
+  assert.ok(state.calls[0].path.split('select=')[1].split(',').includes('wait_no'), 'the row is read with its wait count')
+  const never = await publicView({ gw: platform({ rows: [{ ...row, wait_no: 0 }] }).gw, token: 't', code: row.code })
+  assert.ok(!never.steps.some((s) => s.key === 'lam-ro'), 'a question never asked about has no Làm rõ step')
+})
+
 test('public view of an unanswered question has no answer and is on the approval step', async () => {
   const { gw } = platform({ rows: [{ ...question, status: 'cho-duyet', draft: { text: 'bản nháp chưa duyệt' } }] })
   const view = await publicView({ gw, token: 't', code: question.code })

@@ -143,7 +143,7 @@ const answerOf = (row) => {
 
 const MAIN_COLUMNS = 'id,code,question,context,status,due_at,created_at,answered_at,draft,knowledge_id,merged_into,closed_reason,closed_at'
 // Only the citizen's own row is read with its address, to say whether mail is on; the main question's address is never read here.
-const VIEW_COLUMNS = `${MAIN_COLUMNS},notify_email`
+const VIEW_COLUMNS = `${MAIN_COLUMNS},notify_email,wait_no`
 const MAX_MERGE_HOPS = 10
 
 /**
@@ -151,7 +151,7 @@ const MAX_MERGE_HOPS = 10
  * then has the main question's status but no draft of its own. A chain is followed to its end; a cycle, a missing row or a chain
  * too long ends as "being drafted", never as an answer.
  */
-async function mainQuestion(gw, token, row) {
+export async function mainQuestion(gw, token, row) {
   const seen = new Set([row.id])
   let current = row
   while (current.merged_into) {
@@ -174,14 +174,15 @@ const optionsOf = (m) => (Array.isArray(m.options) && m.options.length ? m.optio
 
 /**
  * The steps the citizen sees. Làm rõ is one of them only once the question has been in that stage; a closed question ends on
- * da-dong, with the steps it never reached left to do.
+ * da-dong, with the steps it never reached left to do. A count of waits says so after the exchange is purged; a message from the
+ * department says so for a question asked before the count existed.
  */
 function stepsOf(row, shown, asked) {
   const reached = REACHED[shown.status] ?? 2
   const closed = shown.status === 'da-dong'
   const state = (at) => (closed ? 'todo' : reached > at ? 'done' : reached === at ? 'now' : 'todo')
   const withAt = (step, at) => (step.state !== 'todo' && at ? { ...step, at } : step)
-  const clarify = asked || IN_CLARIFY.includes(shown.status)
+  const clarify = (row.wait_no ?? 0) > 0 || Boolean(asked) || IN_CLARIFY.includes(shown.status)
   const last = closed ? withAt({ key: 'da-dong', state: 'done' }, shown.closed_at) : withAt({ key: 'da-tra-loi', state: reached >= 4 ? 'done' : 'todo' }, shown.answered_at)
   return [
     { key: 'da-gui', state: 'done', at: row.created_at },

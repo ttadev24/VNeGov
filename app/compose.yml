@@ -156,6 +156,12 @@ services:
       MAIL_DAILY_MAX: ${MAIL_DAILY_MAX:-200}
       # Calendar days the department has to answer a citizen's question (HD-xxxx-xxxx).
       ANSWER_DUE_DAYS: ${ANSWER_DUE_DAYS:-2}
+      # Clarifying with the citizen (ADR 0033): ISO 8601 durations of a wait, read when the wait starts.
+      CLARIFY_REMIND_AFTER: ${CLARIFY_REMIND_AFTER:-P2D}
+      CLARIFY_WAIT_LIMIT: ${CLARIFY_WAIT_LIMIT:-P7D}
+      # Seconds between two sweeps of the questions, and days the messages of a closed question are kept.
+      QUESTION_SWEEP_SECONDS: ${QUESTION_SWEEP_SECONDS:-60}
+      QUESTION_MESSAGES_TTL_DAYS: ${QUESTION_MESSAGES_TTL_DAYS:-30}
       OPENBAO_URL: ${OPENBAO_URL:-http://openbao:8200}
       BAO_APP_ROLE_ID: ${BAO_APP_ROLE_ID:?run scripts/init-env.sh}
       BAO_APP_SECRET_ID: ${BAO_APP_SECRET_ID:?run scripts/init-env.sh}
