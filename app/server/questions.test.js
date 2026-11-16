@@ -372,7 +372,7 @@ test('with SMTP a bad address is a 400 before any question is made', async () =>
   assert.ok(!state.calls.some((c) => c.method === 'POST'))
 })
 
-test('with SMTP a good address is stored and gets the mail that the question was received', async () => {
+test('with SMTP a good address is stored and gets the mail that the question was received', { timeout: 2000 }, async () => {
   const { gw, state } = platform()
   const { sent, mailed, mail } = capture()
   const made = await submitQuestion({ gw, token: 't', question: 'Ly hôn ở nước ngoài thì làm gì?', context: {}, email: ` ${ADDRESS} `, now: () => NOW, env: SMTP, ...mail })
@@ -401,7 +401,7 @@ test('submitting with an address and setting one answer without waiting for the 
   assert.equal(state.rows[0].notify_email, 'lan@example.com')
 })
 
-test('an address can be changed three times, each new one gets a received mail, and the fourth change is a 429', async () => {
+test('an address can be changed three times, each new one gets a received mail, and the fourth change is a 429', { timeout: 2000 }, async () => {
   const { gw, state } = platform({ rows: [{ ...question, notify_email: ADDRESS, email_changes: 0, mails: [{ kind: 'nhan', wait: 0 }] }] })
   const { sent, mailed, mail } = capture()
   for (const n of [1, 2, 3]) {

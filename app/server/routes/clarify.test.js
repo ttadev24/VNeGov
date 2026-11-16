@@ -263,7 +263,7 @@ function capture() {
 }
 const settled = () => new Promise((resolve) => setImmediate(resolve))
 
-test('the first message of a wait mails the citizen the question and its options; a second message in the wait does not', async (t) => {
+test('the first message of a wait mails the citizen the question and its options; a second message in the wait does not', { timeout: 2000 }, async (t) => {
   const { sent, mailed, mailer } = capture()
   const { state, call } = await start(t, { rows: [row({ notify_email: ADDRESS })], env: SMTP, mailer })
   const res = await call('POST', `/api/questions/${ID}/ask-citizen`, { text: 'Trước đây bạn đã từng kết hôn chưa?', factId: 'tinh-trang' })
@@ -288,7 +288,7 @@ test('the department\'s message answers without waiting for the mail to the citi
   assert.deepEqual(state.rows[0].mails, [{ kind: 'hoi-them', wait: 1 }])
 })
 
-test('a mail that cannot be sent does not stop the department\'s message, and the log has no address', async (t) => {
+test('a mail that cannot be sent does not stop the department\'s message, and the log has no address', { timeout: 2000 }, async (t) => {
   const lines = []
   // The failure is logged after the request has answered; the test waits for that line.
   let logged
@@ -300,10 +300,11 @@ test('a mail that cannot be sent does not stop the department\'s message, and th
   assert.deepEqual(res.json(), { status: 'cho-dan' })
   assert.equal(state.rows[0].status, 'cho-dan')
   await failureLogged
+  assert.ok(lines.join('').includes('"kind":"hoi-them","sent":false'))
   assert.ok(!lines.join('').includes(ADDRESS))
 })
 
-test('the track page sets, changes and removes the address, and only says whether there is one', async (t) => {
+test('the track page sets, changes and removes the address, and only says whether there is one', { timeout: 2000 }, async (t) => {
   const { sent, mailed, mailer } = capture()
   const { state, app } = await start(t, { rows: [row()], env: SMTP, mailer })
   const put = (email) => app.inject({ method: 'PUT', url: '/public/questions/hd-4f9k-2m0a/email', payload: { email } })
