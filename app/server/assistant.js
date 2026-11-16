@@ -27,6 +27,8 @@ import { nextQuestion } from './rules.js'
 import { buildBlocks } from './blocks.js'
 import { asksWardChange, isDontKnow, isGreeting, isThanks, onlyAsksWhichWard } from './conversation.js'
 import { dropInventedOptions, sampleQuestions, suggestFrom } from './suggestions.js'
+import { aboutPapers, asksProcedure, asksValidity, procedureAnswer, refersToPapers } from './paperQuestions.js'
+import { validityAnswer } from './paperValidity.js'
 
 export const NO_BASIS = 'Tôi chưa có căn cứ để trả lời câu này. Bạn có thể gửi câu hỏi cho cán bộ Sở để được trả lời.'
 const MAX_ANSWER = 2000
@@ -482,8 +484,10 @@ function checkedAnswer(message, retrieved, byId) {
  * ask({ question, history?, wardCode?, serviceCode?, prevServiceCode?, facts?, clarifyRounds?, replyTo?, papers? }, { index, laws, retrieve, chat, rulesFor?, serviceFor?, catalog? }) -> AskResult.
  * retrieve(query) -> chunks; chat(messages, tools) -> message; rulesFor(code) -> ruleSet | null; serviceFor(code) -> jsonld | null;
  * history: earlier turns [{ role: 'user' | 'assistant', content }], the assistant ones already verified by the route; prevServiceCode: the procedure of the last answer, only a hint for ranking.
- * papers: [{ name, fields: [{ label, value }] }], the papers already read in the chat, named by the route; only context for the model.
+ * papers: [{ name, docType, fields: [{ id, label, value }] }], the papers read in the chat, named by the route: context for the model,
+ * and what the server answers from itself when the question asks whether they still hold or what they are for.
  * catalog() -> published procedures {code, name}[], never throwing (the route logs a failed read and gives []). replyTo 'ward': the turn answers the assistant's question about the ward.
+ * paperServices() -> published procedures as JSON-LD, never throwing; now() -> the clock a paper's expiry is read against.
  */
 export async function ask(params, deps) {
   const result = await reply(params, deps)
@@ -532,11 +536,34 @@ function replyIn(question, reply) {
 
 const wardCitations = (ward) => [{ id: `area:${ward.code}`, uri: uri('area', ward.code), label: ward.name }]
 
+// Whether a paper still holds and what it is for: the corpus has no answer to either, the paper and the catalogue do. Built by
+// the server, so no model states it; null for any other question.
+async function paperAnswer(question, papers, facts, deps) {
+  const { laws, index, now = () => new Date(), paperServices = async () => [], serviceFor = async () => null } = deps
+  const answer = (text) => ({ text, citations: [], blocks: [], chunks: new Map() })
+  if (asksValidity(question)) {
+    const text = validityAnswer(papers, now())
+    return { kind: 'answer', text, citations: [], blocks: buildBlocks({ answer: answer(text), facts, laws, index }), model: null }
+  }
+  if (!asksProcedure(question)) return null
+  const { text, codes } = procedureAnswer(papers, await paperServices())
+  // Only a single procedure is the answer's: with more, the citizen picks one from the sentence.
+  const serviceCode = codes.length === 1 ? codes[0] : undefined
+  const service = serviceCode ? await serviceFor(serviceCode) : null
+  return { kind: 'answer', text, citations: [], blocks: buildBlocks({ answer: answer(text), service, facts, laws, index }), ...(serviceCode && { serviceCode }), model: null }
+}
+
+// The papers' type names, added to the search of a question that points at them: a generic paper's printed title is the
+// citizen's own words, so only catalogue names are searched.
+const paperNames = (papers) => [...new Set(papers.filter((p) => p.docType !== 'giay-to-khac').map((p) => p.name))]
+
 async function reply({ question, history = [], wardCode, serviceCode: knownService, prevServiceCode, facts = {}, clarifyRounds = 0, replyTo, wardReply, papers = [] }, deps) {
   const { index, laws, retrieve, chat, rulesFor = async () => null, serviceFor = async () => null, catalog = async () => [] } = deps
   // Turns that are not questions are answered before retrieval: with the history in view the model asked a ward question back.
   if (isGreeting(question)) return greeting(question, catalog)
   if (replyTo === 'ward' && isDontKnow(question)) return WARD_HELP_REPLY
+  const fromPapers = !replyTo && aboutPapers(question, papers) ? await paperAnswer(question, papers, facts, deps) : null
+  if (fromPapers) return fromPapers
   const inQuestion = findAreas(question, index)
   // Words after the reply in the question are a district tapped or typed after it ("7" then "Quận 5"): they narrow the reply.
   const replyAt = wardReply ? replyIn(question, wardReply) : -1
@@ -586,7 +613,8 @@ async function reply({ question, history = [], wardCode, serviceCode: knownServi
   const before = history.findLast((t) => t.role === 'user')?.content
   const followUp = Boolean(before) && isFollowUp(asked)
   const query = followUp ? `${withoutPlaces(before, findAreas(before, index), ward)} ${asked}` : asked
-  const found = await retrieve(query)
+  const names = paperNames(papers)
+  const found = await retrieve(names.length && (refersToPapers(asked) || isFollowUp(asked)) ? `${query} ${names.join(' ')}` : query)
   // The procedure of the last answer leads the bases when retrieval found it again; nothing is added and no rule is asked from it.
   const retrieved = [...found.filter((c) => isService(c, prevServiceCode)), ...found.filter((c) => !isService(c, prevServiceCode))]
   if (!retrieved.length) return noBasis(retrieved)

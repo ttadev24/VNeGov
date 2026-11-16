@@ -188,10 +188,21 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
     }
   }
 
+  // Published procedures as JSON-LD, read only for "what is this paper for": unreadable means no procedure is named for it.
+  async function paperServices(svc) {
+    try {
+      return (await gw(svc, '/data/services?select=jsonld&status=eq.xuat-ban&order=code')).map((r) => r.jsonld)
+    } catch (err) {
+      log.warn({ err }, 'procedure list unreadable; a paper is answered as asked for by no procedure')
+      return []
+    }
+  }
+
   // The papers as the model reads them: the catalogue's name and field labels in place of the codes. A field the catalogue does not
   // list, or with nothing in it, is left out. A declaration whose procedure is no longer published is left out too: the tab kept it
   // from before, and the question is still answered with the other papers. A generic paper has no catalogue entry to name it, so
-  // it keeps the printed title and labels the browser sent, whitespace collapsed like the values.
+  // it keeps the printed title and labels the browser sent, whitespace collapsed like the values. The type and field ids stay,
+  // so the server can find a paper's printed expiry and the procedures that ask for it.
   async function namedPapers(svc, sent) {
     const forms = [...new Set(sent.map((p) => p.docType).filter((c) => c.startsWith(FORM_PREFIX)).map((c) => c.slice(FORM_PREFIX.length)))]
     const services = (await Promise.all(forms.map((code) => serviceFor(svc, code)))).filter(Boolean)
@@ -204,9 +215,9 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
       const fields = p.fields.flatMap((f) => {
         const label = type.generic ? oneLine(f.label) : type.fields.find((d) => d.id === f.id)?.label
         const text = oneLine(f.value)
-        return label && text ? [{ label, value: text }] : []
+        return label && text ? [{ id: f.id, label, value: text }] : []
       })
-      return [{ name: type.generic ? oneLine(p.name) : type.name, fields }]
+      return [{ name: type.generic ? oneLine(p.name) : type.name, docType: p.docType, fields }]
     })
   }
 
@@ -259,6 +270,8 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
         rulesFor: (code) => rulesFor(svc, code),
         serviceFor: (code) => serviceFor(svc, code),
         catalog: () => catalog(svc),
+        paperServices: () => paperServices(svc),
+        now: () => at,
       })
       const result = asked
       // A question counts once, on its first round; a re-sent question after a clarify only adds its own outcome.

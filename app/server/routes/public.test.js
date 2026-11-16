@@ -28,7 +28,7 @@ const CHUNK = { source_kind: 'service', source_id: '1.004873', text: 'Thủ tụ
 const answerCall = { tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify({ text: 'Cần tờ khai.', citations: ['service:1.004873'] }) } }] }
 
 // A fake platform: the lists the answerer loads, the rules of one procedure, and a usage_events table that can be made to fail.
-async function start(t, { usageFails = false, ruleBody = rules, chat = async () => answerCall, catalogFails = false, form = null, laws = [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }], turnSigner } = {}) {
+async function start(t, { usageFails = false, ruleBody = rules, chat = async () => answerCall, catalogFails = false, form = null, laws = [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }], turnSigner, services = [] } = {}) {
   const usage = []
   const app = await buildApp({
     logger: false,
@@ -44,6 +44,8 @@ async function start(t, { usageFails = false, ruleBody = rules, chat = async () 
       if (path.startsWith('/data/laws')) return laws
       if (path.startsWith('/data/service_rules')) return ruleBody ? [{ body: ruleBody }] : []
       if (path.startsWith('/data/services?code=eq.')) return form ? [{ jsonld: form }] : []
+      if (path.startsWith('/data/services?select=jsonld&') && catalogFails) throw new Error('read refused')
+      if (path.startsWith('/data/services?select=jsonld&')) return services.map((jsonld) => ({ jsonld }))
       if (path.startsWith('/data/services?select=code,name&') && catalogFails) throw new Error('read refused')
       if (path.startsWith('/data/services?select=code,name&')) return [{ code: '1.004873', name: 'Cấp Giấy xác nhận tình trạng hôn nhân' }, { code: '1.001193', name: 'Đăng ký khai sinh' }, { code: '1.000894', name: 'Đăng ký kết hôn' }]
       return []
@@ -218,11 +220,43 @@ test('ask names a generic paper by the title and labels the browser kept, as use
   const diploma = { docType: 'giay-to-khac', name: 'Bằng tốt nghiệp\ntrung học phổ thông', fields: [{ id: 'f1', label: 'Họ và  tên', value: 'TRẦN THỊ BÍCH PHƯỢNG' }, { id: 'f2', label: 'Xếp loại', value: '  ' }] }
   const seen = []
   const { ask } = await start(t, { ruleBody: null, chat: async (messages) => { seen.push(messages); return answerCall } })
-  assert.equal((await ask({ question: 'bằng này dùng làm gì?', papers: [diploma] })).statusCode, 200)
+  assert.equal((await ask({ question: 'bằng này cần kèm giấy gì nữa?', papers: [diploma] })).statusCode, 200)
   const user = seen[0].find((m) => m.role === 'user').content
   assert.match(user, /- Bằng tốt nghiệp trung học phổ thông\n {2}Họ và tên: TRẦN THỊ BÍCH PHƯỢNG$/)
   assert.ok(!user.includes('Xếp loại') && !user.includes('Giấy tờ khác'))
   assert.ok(!seen[0].find((m) => m.role === 'system').content.includes('Bằng tốt nghiệp'))
+})
+
+const DIPLOMA = { docType: 'van-bang', fields: [{ id: 'holderName', value: 'PHAN GIA BẢO' }] }
+const OLD_STATUS = { docType: 'xac-nhan-hon-nhan-cu', fields: [{ id: 'holderName', value: 'LÊ VĂN AN' }] }
+const servicesLd = ['1.000894', '1.004873'].map((code) => JSON.parse(readFileSync(new URL(`../../data/services/${code}.jsonld`, import.meta.url), 'utf8')))
+
+test('ask answers whether the papers still hold by itself, as a signed answer that can come back as history', async (t) => {
+  const seen = []
+  const turnSigner = createSigner({ maxToken: 8000 })
+  const { ask, usage } = await start(t, { ruleBody: null, turnSigner, chat: async (messages) => { seen.push(messages); return answerCall } })
+  const r = await ask({ question: 'giấy tờ của tôi còn hiệu lực không', papers: [DIPLOMA] })
+  assert.equal(r.statusCode, 200)
+  const body = r.json()
+  assert.equal(body.kind, 'answer')
+  assert.match(body.text, /^Bằng tốt nghiệp\/Văn bằng: trên giấy không ghi thời hạn sử dụng\./)
+  assert.doesNotMatch(body.text, /PHAN GIA BẢO/)
+  assert.equal(turnSigner.verify(body.turn), body.text)
+  assert.equal(seen.length, 0, 'no model call')
+  assert.deepEqual(usage[0].map((row) => row.kind), ['hoi', 'tra-loi-ngay'])
+})
+
+test('ask answers what a paper is for from the published procedures, and says so when none asks for it', async (t) => {
+  const { ask } = await start(t, { ruleBody: null, services: servicesLd })
+  const one = (await ask({ question: 'giấy này để làm gì', papers: [OLD_STATUS] })).json()
+  assert.match(one.text, /^Trong các thủ tục đang có, Giấy xác nhận tình trạng hôn nhân đã cấp được yêu cầu khi làm: /)
+  assert.equal(one.serviceCode, '1.004873')
+  const none = (await ask({ question: 'giấy này dùng để làm gì?', papers: [DIPLOMA] })).json()
+  assert.match(none.text, /^Chưa thủ tục nào đang có trên hệ thống yêu cầu Bằng tốt nghiệp\/Văn bằng\./)
+  const down = await start(t, { ruleBody: null, services: servicesLd, catalogFails: true })
+  const unread = await down.ask({ question: 'giấy này để làm gì', papers: [OLD_STATUS] })
+  assert.equal(unread.statusCode, 200, 'an unreadable list answers as if no procedure asked for the paper')
+  assert.match(unread.json().text, /^Chưa thủ tục nào/)
 })
 
 test('ask refuses a generic paper without its title or labels, or with them too long', async (t) => {
