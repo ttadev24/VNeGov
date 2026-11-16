@@ -56,6 +56,10 @@ add ANTHROPIC_DAILY_CALLS 2000
 # Who reads paper photos (ADR 0031): local (Tesseract + Ollama) until PAPER_PROVIDER=anthropic and a key are set.
 add PAPER_PROVIDER local
 add PAPER_MAX_FILES 4
+# Optional e-mail of a checklist (ADR 0032): off until SMTP_HOST is set. Empty values are written once and left to the operator.
+for name in SMTP_HOST SMTP_USER SMTP_PASS MAIL_FROM; do grep -q "^$name=" .env || echo "$name=" >> .env; done
+add SMTP_PORT 587
+add MAIL_DAILY_MAX 200
 
 # Tier 1 + Tier 2; run the model on the GPU when Docker can use one.
 gpu=""

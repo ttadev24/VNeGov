@@ -98,3 +98,23 @@ test('a call that does not depend on the day survives a change of day', async (t
   release()
   assert.deepEqual(await pending, { ok: true })
 })
+
+test('a 429 with the message the server wrote for it is shown as written', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => json({ message: 'Hôm nay chưa gửi thư được, hãy in phiếu hoặc lưu mã.' }, 429))
+  await assert.rejects(publicApi('/checklists/PCB-AAAA-BB/email', { method: 'POST', body: { email: 'a@b.vn' } }), (e) => e.status === 429 && e.message === 'Hôm nay chưa gửi thư được, hãy in phiếu hoặc lưu mã.')
+})
+
+test('the rate limiter 429, or one with no message, keeps the "too fast" text', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => json({ message: 'Rate limit exceeded, retry in 1 minute' }, 429))
+  await assert.rejects(publicApi('/ask', { method: 'POST', body: { question: 'q' } }), (e) => e.status === 429 && e.message === 'Bạn hỏi hơi nhanh, vui lòng đợi một phút.')
+  t.mock.method(globalThis, 'fetch', async () => new Response('slow down', { status: 429 }))
+  await assert.rejects(publicApi('/ask', { method: 'POST', body: { question: 'q' } }), (e) => e.message === 'Bạn hỏi hơi nhanh, vui lòng đợi một phút.')
+})
+
+test('publicApi sends PATCH with a JSON body', async (t) => {
+  const seen = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => { seen.push({ url, method: options.method, body: options.body }); return json({ code: 'PCB-AAAA-BB' }) })
+  chooseDay(null, memory())
+  await publicApi('/checklists/PCB-AAAA-BB', { method: 'PATCH', body: { seen: true } })
+  assert.deepEqual(seen[0], { url: '/public/checklists/PCB-AAAA-BB', method: 'PATCH', body: '{"seen":true}' })
+})
