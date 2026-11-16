@@ -28,8 +28,9 @@ const MAX_PROCEDURES = 5
 const SERVICE_CODE = /^\d\.\d{6}$/
 const WARD_CODE = /^\d{5}$/
 
-// Values read from a paper live only in this tab's sessionStorage, for the prefilled declaration form. They never reach the server
-// except in the body of that one call, and confirmed() hands the server the types and sources without them.
+// Values read from a paper live only in this tab's sessionStorage. They reach the server only in the body of a call that needs them,
+// and are stored nowhere there: the prefilled declaration form, a follow-up question (followUpPapers) and the checks of a later
+// turn of photos (earlierPapers). confirmed() hands the server the types and sources without them.
 function load(storage) {
   try {
     const papers = JSON.parse(storage?.getItem(GIAY_KEY))
