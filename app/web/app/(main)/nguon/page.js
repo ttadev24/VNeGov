@@ -18,18 +18,23 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowRight, CaretRight, Warning } from '@phosphor-icons/react'
 import { Chip } from '../../../components/ui/Chip.js'
-import { evidenceView, searchProcesses, toneMark } from '../../../lib/evidence.js'
+import Disclosure from '../../../components/answer/Disclosure.js'
+import {
+  claimFilters, crosswalkFilters, evidenceView, filterClaimGroups, filterCrosswalk, pageSummary, searchProcesses, toneMark,
+} from '../../../lib/evidence.js'
 import ErrorBlock from '../../../components/ui/ErrorBlock.js'
 import Skeleton from '../../../components/ui/Skeleton.js'
 
 const SECTIONS = [
-  ['bang-chung', 'Bằng chứng'],
-  ['doi-chieu', 'Đối chiếu Luật 2014 và 2026'],
-  ['quy-trinh', 'Quy trình nội bộ'],
-  ['can-xac-minh', 'Cần xác minh'],
+  { id: 'bang-chung', label: 'Bằng chứng', short: 'Bằng chứng' },
+  { id: 'doi-chieu', label: 'Đối chiếu Luật 2014 và 2026', short: 'Đối chiếu luật' },
+  { id: 'quy-trinh', label: 'Quy trình nội bộ', short: 'Quy trình' },
+  { id: 'can-xac-minh', label: 'Cần xác minh', short: 'Cần xác minh' },
 ]
+const ALL = 'all'
 const FAILED = 'Không tải được dữ liệu của phần này. Hãy thử lại sau ít phút.'
 
 // A request that failed, answered with something else than JSON, or answered in a shape the page cannot show, all end as
@@ -70,7 +75,117 @@ function useEvidence() {
   return [view, () => setAttempt((n) => n + 1)]
 }
 
-const Mark = ({ tone }) => <span aria-hidden="true">{toneMark(tone)}</span>
+// Of these elements, the last that crosses a band near the top of the window is the one being read: when the end of one part and
+// the heading of the next are both in the band, the reader has moved on. An observer, not a scroll listener (DESIGN.md, Sources
+// page). With `keep`, the last part read stays marked while the band falls between two of them.
+function useInView(ids, keep) {
+  const [active, setActive] = useState(keep ? ids[0] : null)
+  const key = ids.join(' ')
+  useEffect(() => {
+    if (!key) return undefined
+    const els = key.split(' ').map((id) => document.getElementById(id)).filter(Boolean)
+    const seen = new Map()
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) seen.set(e.target, e.isIntersecting)
+      const last = els.findLast((el) => seen.get(el))
+      if (last) setActive(last.id)
+      else if (!keep) setActive(null)
+    }, { rootMargin: '-96px 0px -60% 0px' })
+    for (const el of els) io.observe(el)
+    return () => io.disconnect()
+  }, [key, keep])
+  return active
+}
+
+function contentsOf(sections, groups) {
+  if (!sections) return SECTIONS.map((s) => ({ ...s, count: null, children: [] }))
+  const counts = { 'bang-chung': groups.reduce((n, g) => n + g.claims.length, 0), 'doi-chieu': sections.crosswalk.length, 'quy-trinh': null, 'can-xac-minh': sections.verify.length }
+  const children = {
+    'bang-chung': groups.map((g) => ({ id: g.anchor, label: g.label, count: g.claims.length })),
+    'quy-trinh': [
+      { id: 'quy-trinh-tinh', label: 'So sánh giữa các tỉnh', count: sections.provinces.length },
+      { id: 'quy-trinh-hcm', label: 'Quy trình của TP.HCM', count: sections.hcm.processes.length },
+    ],
+  }
+  return SECTIONS.map((s) => ({ ...s, count: counts[s.id], children: children[s.id] ?? [] }))
+}
+
+const Count = ({ n }) => (n == null ? null : <span className="nguon-toc-count">{n}</span>)
+
+function Contents({ items }) {
+  const top = useInView(items.map((i) => i.id), true)
+  const sub = useInView(items.flatMap((i) => i.children.map((c) => c.id)), false)
+  const row = useRef(null)
+  // Below 1024px the contents are one row of pills that scrolls inside itself: keep the pill of the part being read in view.
+  useEffect(() => {
+    const list = row.current
+    const pill = list?.querySelector(':scope > li > a[aria-current]')
+    if (list && pill && list.scrollWidth > list.clientWidth) list.scrollTo({ left: pill.offsetLeft - 16 })
+  }, [top])
+  return (
+    <nav className="nguon-toc" aria-label="Mục lục">
+      <p className="nguon-toc-title" aria-hidden="true">Mục lục</p>
+      <ol className="nguon-toc-list" ref={row}>
+        {items.map((i) => {
+          const here = top === i.id
+          const child = here ? i.children.find((c) => c.id === sub) : undefined
+          return (
+            <li key={i.id}>
+              <a href={`#${i.id}`} aria-current={here ? 'location' : undefined}>
+                <span className="nguon-toc-long">{i.label}</span>
+                <span className="nguon-toc-short">{i.short}</span>
+                <Count n={i.count} />
+              </a>
+              {i.children.length > 0 && (
+                <ol className="nguon-toc-sub">
+                  {i.children.map((c) => (
+                    <li key={c.id}>
+                      <a href={`#${c.id}`} aria-current={child === c ? 'true' : undefined}><span>{c.label}</span><Count n={c.count} /></a>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+    </nav>
+  )
+}
+
+function Summary({ view }) {
+  if (view.status === 'loading') return <div className="nguon-summary-wait" aria-busy="true" aria-label="Đang tải tóm tắt"><Skeleton lines={1} height={104} /></div>
+  if (view.status !== 'ready') return null
+  return (
+    <ul className="nguon-summary" aria-label="Tóm tắt">
+      {pageSummary(view.sections).map((t) => (
+        <li key={t.id}>
+          <a className="nguon-tile" href={`#${t.id}`}>
+            <span className="nguon-tile-count">{t.count}</span>
+            <span className="nguon-tile-label">{t.label}</span>
+            <span className="nguon-tile-detail">{t.detail}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Filters({ label, filters, value, onChange, shown, noun }) {
+  const total = filters[0].count
+  return (
+    <div className="nguon-filters">
+      <div className="nguon-filter" role="group" aria-label={label}>
+        {filters.map((f) => (
+          <button key={f.key} type="button" aria-pressed={value === f.key} onClick={() => onChange(f.key)}>
+            {f.label}<span className="nguon-filter-count">{f.count}</span>
+          </button>
+        ))}
+      </div>
+      <p className="doc-meta" role="status">{shown === total ? `Đang hiện cả ${total} ${noun}.` : `Đang hiện ${shown} trên ${total} ${noun}.`}</p>
+    </div>
+  )
+}
 
 function External({ doc, children }) {
   return (
@@ -97,82 +212,109 @@ function Section({ id, title, lead, view, first, children }) {
 function Claim({ c }) {
   return (
     <li className="nguon-card nguon-claim">
-      <h4>{c.fieldLabel}</h4>
-      <ul className="chips nguon-chips"><Chip tone={c.chip.tone} mark={toneMark(c.chip.tone)}>{c.chip.label}</Chip></ul>
-      <p className="nguon-text">{c.value}</p>
-      <p className="nguon-label">Nguồn</p>
-      <ul className="nguon-sources">
-        {c.sources.map((s, i) => (
-          <li key={i}>
-            <External doc={s} />
-            <span className="doc-meta"> · {s.locator} · đọc ngày {s.retrievedAt}</span>
-            {s.quote === null
-              ? <p className="doc-meta">Không trích nguyên văn: khẳng định về cả văn bản.</p>
-              : <blockquote className="nguon-quote">{s.quote}</blockquote>}
-          </li>
-        ))}
-      </ul>
+      <div className="nguon-card-head">
+        <h4>{c.fieldLabel}</h4>
+        <ul className="chips"><Chip tone={c.chip.tone} mark={toneMark(c.chip.tone)}>{c.chip.label}</Chip></ul>
+      </div>
+      <p className="nguon-value">{c.value}</p>
       {c.conflicts.length > 0 && (
-        <>
+        <div className="nguon-conflict">
           <p className="nguon-label">Các nguồn nói khác</p>
-          <div className="nguon-sides">
-            <div>
-              <p className="nguon-side-title">Giá trị của ta</p>
-              <p className="nguon-text">{c.value}</p>
-            </div>
-            <ul className="nguon-other">
-              {c.conflicts.map((x, i) => (
-                <li key={i}>
-                  <p className="nguon-side-title"><External doc={x} /></p>
-                  <p className="nguon-text">{x.value}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </>
+          <ul className="nguon-other">
+            {c.conflicts.map((x, i) => (
+              <li key={i}>
+                <p className="nguon-side-title"><External doc={x} /></p>
+                <p className="nguon-text">{x.value}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {c.note && <p className="doc-meta nguon-text">{c.note}</p>}
+      <Disclosure title="Nguồn" count={c.sources.length}>
+        <ul className="nguon-sources">
+          {c.sources.map((s, i) => (
+            <li key={i}>
+              <External doc={s} />
+              <p className="doc-meta">{s.locator}, đọc ngày {s.retrievedAt}</p>
+              {s.quote === null
+                ? <p className="doc-meta">Không trích nguyên văn: khẳng định về cả văn bản.</p>
+                : <blockquote className="nguon-quote">{s.quote}</blockquote>}
+            </li>
+          ))}
+        </ul>
+      </Disclosure>
     </li>
   )
 }
 
-function Evidence({ groups }) {
-  return groups.map((g) => (
-    <div key={g.subject}>
-      <h3 title={g.title}>{g.label}</h3>
-      <ul className="nguon-list">{g.claims.map((c) => <Claim key={c.id} c={c} />)}</ul>
-    </div>
-  ))
+function Evidence({ all, groups, filter, onFilter }) {
+  const filters = useMemo(() => claimFilters(all), [all])
+  const shown = groups.reduce((n, g) => n + g.claims.length, 0)
+  return (
+    <>
+      <Filters label="Lọc theo mức đối chiếu" filters={filters} value={filter} onChange={onFilter} shown={shown} noun="khẳng định" />
+      {groups.map((g) => (
+        <div key={g.subject} id={g.anchor} className="nguon-anchor">
+          <h3 title={g.title}>{g.label}</h3>
+          <ul className="nguon-list">{g.claims.map((c) => <Claim key={c.id} c={c} />)}</ul>
+        </div>
+      ))}
+    </>
+  )
 }
 
-function Crosswalk({ rows }) {
+const Quote = ({ title, quote }) => (
+  <div>
+    <p className="nguon-side-title">{title}</p>
+    <blockquote className="nguon-quote">{quote}</blockquote>
+  </div>
+)
+
+function CrosswalkRow({ r }) {
   return (
-    <ul className="nguon-list">
-      {rows.map((r) => (
-        <li key={r.id} className="nguon-card nguon-xw">
-          <ul className="chips nguon-chips">
-            <Chip tone="muted" mark="↔">{r.change.label}</Chip>
-            <Chip tone={r.confidence.tone} mark={toneMark(r.confidence.tone)}>{r.confidence.label}</Chip>
-          </ul>
+    <li className="nguon-card nguon-xw">
+      <div className="nguon-card-head">
+        <p className="nguon-xw-path">
+          <span>Luật 2014, Điều <span className="nguon-mono">{r.from.article}</span></span>
+          {r.to.length > 0 && (
+            <>
+              <ArrowRight className="nguon-xw-arrow" aria-hidden="true" weight="bold" />
+              <span className="sr-only">thành</span>
+              <span>Luật 2026, Điều <span className="nguon-mono">{r.to.map((t) => t.article).join(', ')}</span></span>
+            </>
+          )}
+        </p>
+        <ul className="chips">
+          <Chip tone="muted" mark="↔">{r.change.label}</Chip>
+          <Chip tone={r.confidence.tone} mark={toneMark(r.confidence.tone)}>{r.confidence.label}</Chip>
+        </ul>
+      </div>
+      {r.same
+        ? <Quote title="Cả hai luật" quote={r.from.quote} />
+        : (
           <div className="nguon-sides">
+            <div><Quote title={`Luật 2014, Điều ${r.from.article}`} quote={r.from.quote} /></div>
             <div>
-              <p className="nguon-side-title">Luật 2014, Điều {r.from.article}</p>
-              <blockquote className="nguon-quote">{r.from.quote}</blockquote>
-            </div>
-            <div>
-              {r.to.map((t, i) => (
-                <div key={i}>
-                  <p className="nguon-side-title">Luật 2026, Điều {t.article}</p>
-                  <blockquote className="nguon-quote">{t.quote}</blockquote>
-                </div>
-              ))}
+              {r.to.map((t, i) => <Quote key={i} title={`Luật 2026, Điều ${t.article}`} quote={t.quote} />)}
               {!r.to.length && <p className="nguon-side-title">{r.change.key === 'bo' ? 'Luật 2026 không còn quy định này.' : 'Bảng này không chỉ ra điều tương ứng của Luật 2026.'}</p>}
             </div>
           </div>
-          {r.note && <p className="doc-meta nguon-text">{r.note}</p>}
-        </li>
-      ))}
-    </ul>
+        )}
+      {r.note && <p className="doc-meta nguon-text">{r.note}</p>}
+    </li>
+  )
+}
+
+function Crosswalk({ rows }) {
+  const [filter, setFilter] = useState(ALL)
+  const filters = useMemo(() => crosswalkFilters(rows), [rows])
+  const shown = filterCrosswalk(rows, filter)
+  return (
+    <>
+      <Filters label="Lọc theo loại thay đổi" filters={filters} value={filter} onChange={setFilter} shown={shown.length} noun="điều" />
+      <ul className="nguon-list">{shown.map((r) => <CrosswalkRow key={r.id} r={r} />)}</ul>
+    </>
   )
 }
 
@@ -223,15 +365,26 @@ function StepsTable({ steps, label }) {
 
 const Total = ({ total }) => <>{total.text}{total.by && <span className="doc-meta"> ({total.by})</span>}</>
 
+// A province or a TP.HCM process opens like a folded group: the row names it, with its document and size beside the name.
+function FoldRow({ title, meta }) {
+  return (
+    <summary>
+      <CaretRight className="fold-caret" aria-hidden="true" weight="bold" />
+      <span className="nguon-row-title">{title}</span>
+      <span className="nguon-row-meta">{meta}</span>
+    </summary>
+  )
+}
+
 function Province({ p }) {
   return (
     <li>
       <details className="nguon-province" open={!p.found || undefined}>
-        <summary>{p.name}: {p.statusText}</summary>
+        <FoldRow title={p.name} meta={p.found ? `${p.document.number}, ${p.stepCount} bước` : p.statusText} />
         {p.found && (
           <>
             <p className="doc-meta">
-              <External doc={p.document}>{p.document.number}</External> · {p.document.issuer} · ngày {p.document.date}
+              <External doc={p.document}>{p.document.number}</External> · {p.document.issuer}, ngày {p.document.date}
             </p>
             <StepsTable steps={p.steps} label={`Các bước của ${p.name}`} />
           </>
@@ -245,8 +398,9 @@ function Province({ p }) {
 function Comparison({ rows }) {
   const label = 'So sánh quy trình nội bộ của thủ tục 2.000635 giữa các tỉnh'
   return (
-    <>
-      <h3>Thủ tục 2.000635 giữa các tỉnh</h3>
+    <div id="quy-trinh-tinh" className="nguon-anchor">
+      <h3>So sánh giữa các tỉnh</h3>
+      <p className="doc-meta">Cùng thủ tục 2.000635, mỗi tỉnh theo văn bản của mình.</p>
       <Scroll label={label}>
         <table className="nguon-table">
           <caption>{label}</caption>
@@ -258,7 +412,7 @@ function Comparison({ rows }) {
                 <td>{r.found ? <External doc={r.document}>{r.document.number}</External> : <span className="nguon-gap">không tìm thấy văn bản</span>}</td>
                 <td>
                   {r.restructure
-                    ? <ul className="chips nguon-chips"><Chip tone={r.restructure.tone} mark={toneMark(r.restructure.tone)}>{r.restructure.label}</Chip></ul>
+                    ? <ul className="chips"><Chip tone={r.restructure.tone} mark={toneMark(r.restructure.tone)}>{r.restructure.label}</Chip></ul>
                     : !r.found && <span className="nguon-text">Chưa có số liệu</span>}
                 </td>
                 <td>{r.found ? r.stepCount : <span className="nguon-text">Chưa có số liệu</span>}</td>
@@ -268,8 +422,9 @@ function Comparison({ rows }) {
           </tbody>
         </table>
       </Scroll>
-      <ul className="nguon-list">{rows.map((p) => <Province key={p.id} p={p} />)}</ul>
-    </>
+      <p className="nguon-label">Các bước của từng tỉnh</p>
+      <ul className="nguon-list nguon-folds">{rows.map((p) => <Province key={p.id} p={p} />)}</ul>
+    </div>
   )
 }
 
@@ -279,7 +434,7 @@ function Process({ p }) {
   return (
     <li>
       <details className="nguon-province" onToggle={(e) => setOpen(e.currentTarget.open)}>
-        <summary>{p.stt} · {p.code} · {p.name}</summary>
+        <FoldRow title={p.name} meta={`${p.stt}, mã ${p.code}`} />
         {open && (
           <>
             <dl className="details nguon-dl">
@@ -306,9 +461,9 @@ function Hcm({ hcm }) {
   const [query, setQuery] = useState('')
   const found = useMemo(() => searchProcesses(hcm.processes, query), [hcm, query])
   return (
-    <>
-      <h3>Quy trình của TP.HCM (QĐ 3424)</h3>
-      <p className="doc-meta"><External doc={hcm.source}>{hcm.source.number}</External> · {hcm.source.issuer} · ngày {hcm.source.date}</p>
+    <div id="quy-trinh-hcm" className="nguon-anchor">
+      <h3>Quy trình của TP.HCM</h3>
+      <p className="doc-meta"><External doc={hcm.source}>{hcm.source.number}</External> · {hcm.source.issuer}, ngày {hcm.source.date}</p>
       <div className="nguon-search">
         <label htmlFor="nguon-q">Tìm quy trình</label>
         <input id="nguon-q" type="search" value={query} autoComplete="off" maxLength={100} onChange={(e) => setQuery(e.target.value)} />
@@ -316,55 +471,64 @@ function Hcm({ hcm }) {
           {found.length ? `Tìm thấy ${found.length} trên ${hcm.processes.length} quy trình.` : `Không có quy trình nào khớp “${query.trim()}”.`}
         </p>
       </div>
-      {found.length > 0 && <ul className="nguon-list">{found.map((p) => <Process key={`${p.stt}-${p.code}`} p={p} />)}</ul>}
-    </>
+      {found.length > 0 && <ul className="nguon-list nguon-folds">{found.map((p) => <Process key={`${p.stt}-${p.code}`} p={p} />)}</ul>}
+    </div>
   )
 }
 
 function Verify({ items }) {
   return (
-    <ul className="nguon-list">
-      {items.map((v) => (
+    <ol className="nguon-list nguon-verify">
+      {items.map((v, i) => (
         <li key={v.id} className="nguon-card">
-          <h3>{v.question}</h3>
-          <p className="nguon-text"><strong>Vì sao:</strong> {v.why}</p>
-          <p className="nguon-label">Nguồn</p>
-          <ul className="nguon-sources">{v.sources.map((d, i) => <li key={i}><External doc={d} /></li>)}</ul>
+          <span className="nguon-verify-no" aria-hidden="true">{i + 1}</span>
+          <div>
+            <h3>{v.question}</h3>
+            <p className="nguon-text"><strong>Vì sao:</strong> {v.why}</p>
+            <p className="nguon-label">Nguồn</p>
+            <ul className="nguon-sources">{v.sources.map((d, j) => <li key={j}><External doc={d} /></li>)}</ul>
+          </div>
         </li>
       ))}
-    </ul>
+    </ol>
   )
 }
 
 export default function SourcesPage() {
   const [view, retry] = useEvidence()
+  const [claimFilter, setClaimFilter] = useState(ALL)
+  const sections = view.status === 'ready' ? view.sections : null
+  const groups = useMemo(() => (sections ? filterClaimGroups(sections.claimGroups, claimFilter) : []), [sections, claimFilter])
   const shared = { view }
   return (
-    <section className="nguon-page" aria-labelledby="h-nguon">
-      <h1 id="h-nguon">Nguồn dữ liệu</h1>
-      <p className="nguon-banner"><span aria-hidden="true">!</span> Chưa có người có chuyên môn pháp lý rà dữ liệu này.</p>
-      <p className="lead">Trang này cho thấy dữ liệu pháp lý của VNeGov lấy từ đâu và đã được đối chiếu đến mức nào. Mỗi khẳng định đi kèm văn bản gốc để bạn tự kiểm tra.</p>
-      {view.status === 'error' && <ErrorBlock message="Không tải được dữ liệu nguồn." kept={null} onRetry={() => { document.getElementById('h-bang-chung')?.focus(); retry() }} />}
-      <nav className="nguon-nav" aria-label="Các phần của trang">
-        {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
-      </nav>
-      <Section id="bang-chung" title="Bằng chứng" lead="Từng khẳng định về thủ tục và luật, mức đã đối chiếu và văn bản nguyên văn làm căn cứ." first {...shared}>
-        {(s) => <Evidence groups={s.claimGroups} />}
-      </Section>
-      <Section id="doi-chieu" title="Đối chiếu Luật 2014 và 2026" lead="Điều của Luật Hộ tịch 2014 và điều tương ứng của Luật Hộ tịch 2026, kèm loại thay đổi." {...shared}>
-        {(s) => <Crosswalk rows={s.crosswalk} />}
-      </Section>
-      <Section id="quy-trinh" title="Quy trình nội bộ" lead="Quy trình nội bộ giải quyết thủ tục 2.000635 ở các tỉnh, và các quy trình của TP.HCM." {...shared}>
-        {(s) => (
-          <>
-            <Comparison rows={s.provinces} />
-            <Hcm hcm={s.hcm} />
-          </>
-        )}
-      </Section>
-      <Section id="can-xac-minh" title="Cần xác minh" lead="Những điểm chỉ người có chuyên môn pháp lý mới kết luận được." {...shared}>
-        {(s) => <Verify items={s.verify} />}
-      </Section>
-    </section>
+    <div className="nguon-page">
+      <div className="nguon-head">
+        <h1 id="h-nguon">Nguồn dữ liệu</h1>
+        <p className="nguon-banner"><Warning aria-hidden="true" weight="bold" /> Chưa có người có chuyên môn pháp lý rà dữ liệu này.</p>
+        <p className="lead">Dữ liệu pháp lý của VNeGov lấy từ đâu và đã đối chiếu đến đâu. Mỗi khẳng định đi kèm văn bản gốc để bạn tự kiểm tra.</p>
+        {view.status === 'error' && <ErrorBlock message="Không tải được dữ liệu nguồn." kept={null} onRetry={() => { document.getElementById('h-bang-chung')?.focus(); retry() }} />}
+        <Summary view={view} />
+      </div>
+      <Contents items={contentsOf(sections, groups)} />
+      <div className="nguon-body">
+        <Section id="bang-chung" title="Bằng chứng" lead="Từng khẳng định về thủ tục và luật, mức đã đối chiếu và văn bản nguyên văn làm căn cứ." first {...shared}>
+          {(s) => <Evidence all={s.claimGroups} groups={groups} filter={claimFilter} onFilter={setClaimFilter} />}
+        </Section>
+        <Section id="doi-chieu" title="Đối chiếu Luật 2014 và 2026" lead="Điều của Luật Hộ tịch 2014 và điều tương ứng của Luật Hộ tịch 2026, kèm loại thay đổi." {...shared}>
+          {(s) => <Crosswalk rows={s.crosswalk} />}
+        </Section>
+        <Section id="quy-trinh" title="Quy trình nội bộ" lead="Quy trình nội bộ giải quyết thủ tục 2.000635 ở các tỉnh, và các quy trình của TP.HCM." {...shared}>
+          {(s) => (
+            <>
+              <Comparison rows={s.provinces} />
+              <Hcm hcm={s.hcm} />
+            </>
+          )}
+        </Section>
+        <Section id="can-xac-minh" title="Cần xác minh" lead="Những điểm chỉ người có chuyên môn pháp lý mới kết luận được." {...shared}>
+          {(s) => <Verify items={s.verify} />}
+        </Section>
+      </div>
+    </div>
   )
 }

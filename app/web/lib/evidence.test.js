@@ -20,7 +20,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { checkChip, toneMark, hoursText, clipText, searchProcesses, compareRows, crosswalkRows, evidenceView } from './evidence.js'
+import {
+  checkChip, toneMark, hoursText, clipText, searchProcesses, compareRows, crosswalkRows, evidenceView,
+  claimFilters, filterClaimGroups, crosswalkFilters, filterCrosswalk, pageSummary,
+} from './evidence.js'
 
 const data = (path) => JSON.parse(readFileSync(new URL(`../../data/${path}`, import.meta.url), 'utf8'))
 
@@ -257,4 +260,64 @@ test('a TP.HCM process keeps its branches, with a total in hours or days, or non
   assert.ok(totals.some((t) => /giờ$/.test(t)))
   assert.ok(totals.includes('Không có tổng'))
   assert.ok(list.some((p) => p.branches.some((b) => b.name === null)))
+})
+
+test('claim filters count each check level present, «Tất cả» first, in the order of the levels', () => {
+  const groups = evidenceView(realPayload()).sections.claimGroups
+  assert.deepEqual(claimFilters(groups).map((f) => [f.key, f.label, f.count]), [
+    ['all', 'Tất cả', 18], ['khop-van-ban-goc', 'Khớp văn bản gốc', 8], ['cac-nguon-lech-nhau', 'Các nguồn lệch nhau', 6], ['chua-doi-chieu-duoc', 'Chưa đối chiếu được', 4],
+  ])
+  const onlyOk = [{ subject: 's', claims: [{ check: 'khop-van-ban-goc' }] }]
+  assert.deepEqual(claimFilters(onlyOk).map((f) => f.key), ['all', 'khop-van-ban-goc'])
+})
+
+test('a claim of an unknown level is counted and filtered as not checked, never as matching', () => {
+  const v = evidenceView({ ...small(), evidence: { ...small().evidence, claims: [claim({ check: 'la' })] } })
+  const [c] = v.sections.claimGroups[0].claims
+  assert.equal(c.check, 'chua-doi-chieu-duoc')
+  assert.equal(filterClaimGroups(v.sections.claimGroups, 'khop-van-ban-goc').length, 0)
+})
+
+test('filtering claims keeps only the groups that still hold one, in their order', () => {
+  const groups = evidenceView(realPayload()).sections.claimGroups
+  assert.equal(filterClaimGroups(groups, 'all'), groups)
+  const warn = filterClaimGroups(groups, 'cac-nguon-lech-nhau')
+  assert.equal(warn.flatMap((g) => g.claims).length, 6)
+  assert.ok(warn.every((g) => g.claims.length > 0 && g.claims.every((c) => c.check === 'cac-nguon-lech-nhau')))
+  const order = groups.map((g) => g.subject)
+  assert.deepEqual(warn.map((g) => g.subject), order.filter((s) => warn.some((g) => g.subject === s)))
+})
+
+test('claim groups carry an anchor under #bang-chung, unique and made of plain letters', () => {
+  const groups = evidenceView(realPayload()).sections.claimGroups
+  assert.equal(groups[0].anchor, 'bang-chung-2-000635')
+  assert.ok(groups.every((g) => /^bang-chung-[a-z0-9-]+$/.test(g.anchor)))
+  assert.equal(new Set(groups.map((g) => g.anchor)).size, groups.length)
+})
+
+test('crosswalk filters list the kinds present, the most frequent first, after «Tất cả»', () => {
+  const rows = crosswalkRows(data('crosswalk/luat-ho-tich-2014-2026.json'))
+  const filters = crosswalkFilters(rows)
+  assert.deepEqual(filters[0], { key: 'all', label: 'Tất cả', count: 26 })
+  assert.deepEqual(filters[1], { key: 'doi-noi-dung', label: 'Đổi nội dung', count: 15 })
+  assert.equal(filters.reduce((n, f) => (f.key === 'all' ? n : n + f.count), 0), 26)
+  assert.ok(filters.slice(1).every((f, i, a) => i === 0 || a[i - 1].count >= f.count))
+  assert.equal(filterCrosswalk(rows, 'all'), rows)
+  assert.ok(filterCrosswalk(rows, 'bo').every((r) => r.change.key === 'bo'))
+})
+
+test('a crosswalk row is the same text only when its one target quote equals its source', () => {
+  const rows = crosswalkRows(data('crosswalk/luat-ho-tich-2014-2026.json'))
+  assert.deepEqual(rows.filter((r) => r.same).map((r) => r.id), ['ht-5-1', 'ht-5-2', 'ht-5-7'])
+  const [two] = crosswalkRows({ rows: [{ id: 'r', from: { article: 1, quote: 'a' }, to: [{ article: 2, quote: 'a' }, { article: 3, quote: 'a' }], change: 'gop', confidence: 'cao', note: '' }] })
+  assert.equal(two.same, false)
+})
+
+test('the summary counts each section from the data', () => {
+  const s = pageSummary(evidenceView(realPayload()).sections)
+  assert.deepEqual(s.map((t) => [t.id, t.count]), [['bang-chung', 18], ['doi-chieu', 26], ['quy-trinh', 7], ['can-xac-minh', 15]])
+  assert.equal(s[0].detail, '8 khớp văn bản gốc, 6 nguồn lệch nhau, 4 chưa đối chiếu được')
+  assert.equal(s[1].detail, '15 đổi nội dung, 3 bỏ, 3 giữ nguyên')
+  assert.equal(s[2].detail, '6 có văn bản, 55 quy trình của TP.HCM')
+  assert.ok(s.every((t) => t.label && t.detail && !/[—–]/.test(t.detail)))
 })
