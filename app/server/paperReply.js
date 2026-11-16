@@ -22,6 +22,8 @@ import { toolArgs } from './agent.js'
 import { norm } from './paperReader.js'
 import { inSentence } from './paperCatalog.js'
 import { fieldIssues, crossCheck, oldPlaces, procedureCandidates, sourceLabel } from './paperChecks.js'
+import { expiredIssues, printsExpiry } from './paperValidity.js'
+import { asksValidity } from './paperQuestions.js'
 
 const TOOL_NAME = 'paper_reply'
 const MAX_SUGGESTIONS = 4
@@ -31,6 +33,13 @@ const LEAD_MAX = 300
 // Money, a deadline or a law number is the model stating what only the grounded path may state. Unicode-aware, since an
 // ASCII \b after "đ" lets "50.000đ." through; a date such as 14/03/1985 has no unit after its digits and passes.
 const STATES_LAW_OR_FEE = /\d[\d.,]*\s*(đồng|đ|VNĐ|VND|nghìn|ngàn|triệu)(?!\p{L})|Điều\s+\d+|khoản\s+\d+|\d+\s*(ngày|tháng|năm)(\s+làm\s+việc)?(?!\p{L})/iu
+// A date copied from the paper ("cấp ngày 20 tháng 09 năm 2019") is no deadline, yet its "20 tháng" reads as one: dates are taken
+// out before the test. A duration ("6 tháng", "30 ngày") has no year after it, so it is still caught.
+const DATES = /(?<!\p{L})((ngày\s+)?\d{1,2}\s+)?(tháng\s+\d{1,2}\s+)?năm\s+\d{4}(?!\p{N})|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}/giu
+const statesLawOrFee = (text) => STATES_LAW_OR_FEE.test(text.normalize('NFC').replace(DATES, ' '))
+// The same rule as the page's asksSomething (web/lib/paperTurn.js): the page then asks the message as a question of its own.
+const ASKS = /\?|(?<!\p{L})(gì|nào|(?<!bản\s)sao|đâu|bao nhiêu|bao giờ|mấy|có phải|được không)(?!\p{L})|(?<!\p{L})(không|chưa)(\s+(á|ạ|à|vậy|nhỉ|nhé|hả|hở|ha|chứ|thế))*[\s.!]*$/iu
+const asksSomething = (text) => ASKS.test(text.normalize('NFC').trim())
 const NOTHING_READ = 'Tôi chưa đọc được thông tin trên giấy. Bạn chụp lại rõ hơn nhé.'
 
 export const REPLY_TOOL = (serviceCodes) => ({
@@ -69,7 +78,7 @@ function cleanSuggestions(list) {
   const kept = (Array.isArray(list) ? list : [])
     .filter((s) => typeof s === 'string')
     .map(tidy)
-    .filter((s) => s && s.length <= SUGGESTION_MAX && !STATES_LAW_OR_FEE.test(s))
+    .filter((s) => s && s.length <= SUGGESTION_MAX && !statesLawOrFee(s))
   return [...new Set(kept)].slice(0, MAX_SUGGESTIONS)
 }
 
@@ -91,6 +100,18 @@ function defaultSuggestions({ read, catalog, warned, places, service }) {
   return cleanSuggestions(out)
 }
 
+// The questions about a paper the server answers itself (/public/ask): whether it still holds, when it prints its expiry or the
+// citizen asked, and what it is for. A form has neither.
+function serverSuggestions(read, catalog, message) {
+  const asked = asksValidity(message)
+  return cleanSuggestions(read.flatMap((r) => {
+    const type = typeOf(catalog, r.docType)
+    if (!type || type.form) return []
+    const name = type.generic ? 'Giấy' : type.name.split('/')[0]
+    return [...(asked || printsExpiry(r) ? [`${name} này còn hạn không?`] : []), `${name} này dùng làm được thủ tục gì?`]
+  }))
+}
+
 function prompt({ message, readings, catalog, checks, options }) {
   const listed = options.length ? options.map((o) => `- ${o.code}: ${o.name}`).join('\n') : '(không có)'
   const papers = readings.map((r) => {
@@ -106,7 +127,11 @@ function prompt({ message, readings, catalog, checks, options }) {
       role: 'system',
       content:
         'Bạn là trợ lý thủ tục hành chính. Người dân vừa gửi ảnh giấy tờ; máy chủ đã đọc và kiểm các giấy, kết quả nằm trong tin nhắn của người dân. ' +
-        'Hãy gọi công cụ paper_reply. text là một hoặc hai câu ngắn dẫn vào kết quả: có lời nhắn thì làm theo lời nhắn, không có thì tóm tắt các giấy đã đọc và hỏi người dân muốn làm gì tiếp. ' +
+        'Hãy gọi công cụ paper_reply. ' +
+        // Only a flag reaches the system prompt, never the message: a question in it is answered by the server right after this reply.
+        (asksSomething(message)
+          ? 'Lời nhắn có một câu hỏi; máy chủ sẽ trả lời câu hỏi đó ngay sau, nên text là một hoặc hai câu ngắn chỉ tóm tắt các giấy đã đọc, không trả lời câu hỏi. '
+          : 'text là một hoặc hai câu ngắn dẫn vào kết quả: có lời nhắn thì làm theo lời nhắn, không có thì tóm tắt các giấy đã đọc và hỏi người dân muốn làm gì tiếp. ') +
         'Không nêu lệ phí, số tiền, thời hạn hay điều luật nào; không chép lại số giấy tờ; chỉ nói về kết quả kiểm đã có, không tự kết luận giấy đã đầy đủ hay hợp lệ. ' +
         'serviceCode chỉ chọn một mã trong danh sách thủ tục dưới đây khi lời nhắn hoặc loại giấy hợp với thủ tục đó; không hợp thì bỏ trống. ' +
         `suggestions là 2 đến 4 câu hỏi ngắn người dân có thể hỏi tiếp, mỗi câu dưới ${SUGGESTION_MAX} ký tự, không chứa số tiền, thời hạn hay điều luật.\n` +
@@ -126,11 +151,13 @@ function prompt({ message, readings, catalog, checks, options }) {
  * law, so the lead may not state one. readings are this turn's SessionReadings and earlier the papers confirmed before it, which
  * only the checks across papers see; catalog is paperCatalog()'s; services are JSON-LD;
  * index is the area lookup, or null when it cannot be loaded. serviceCode is the procedure the citizen came from, if any.
+ * now is the clock a printed expiry is read against. note, when given, gets { lead: 'model' | 'default', dropped? } for the log line,
+ * dropped being why the model's lead was not used: 'empty', 'warned', 'long' or 'law-or-fee'.
  */
-export async function replyToPapers({ message = '', readings, earlier = [], serviceCode, services, catalog, index, chat, log }) {
+export async function replyToPapers({ message = '', readings, earlier = [], serviceCode, services, catalog, index, chat, log, now = new Date(), note = {} }) {
   // A paper with nothing read has no cell known to be empty: checking it would call every required cell missing.
   const read = readings.filter(hasFields)
-  const issues = read.flatMap((r) => fieldIssues(r, catalog))
+  const issues = [...read.flatMap((r) => fieldIssues(r, catalog)), ...expiredIssues(read, catalog, now)]
   // Each of this turn's papers against every other paper of the session; two papers from before were checked on their own turn.
   const turn = new Set(read.map((r) => r.source))
   const mismatches = crossCheck([...read, ...earlier.filter(hasFields)]).filter((m) => turn.has(m.a.source) || turn.has(m.b.source))
@@ -142,6 +169,7 @@ export async function replyToPapers({ message = '', readings, earlier = [], serv
   const warned = issues.length + mismatches.length > 0
 
   let text = lead
+  note.lead = 'default'
   let code = given?.identifier
   let suggestions = []
   // Nothing read means nothing for the model to lead into, and the one true sentence is the server's.
@@ -151,7 +179,12 @@ export async function replyToPapers({ message = '', readings, earlier = [], serv
       const answer = toolArgs(await chat(prompt({ message, readings, catalog, checks, options }), [REPLY_TOOL(options.map((o) => o.code))]), TOOL_NAME)
       const said = typeof answer.text === 'string' ? tidy(answer.text) : ''
       // With a warning found, only the server's count may lead: a model sentence could still call the papers complete.
-      if (!warned && said && said.length <= LEAD_MAX && !STATES_LAW_OR_FEE.test(said)) text = said
+      const dropped = !said ? 'empty' : warned ? 'warned' : said.length > LEAD_MAX ? 'long' : statesLawOrFee(said) ? 'law-or-fee' : null
+      if (dropped) note.dropped = dropped
+      else {
+        text = said
+        note.lead = 'model'
+      }
       if (options.some((o) => o.code === answer.serviceCode)) code = answer.serviceCode
       suggestions = cleanSuggestions(answer.suggestions)
     } catch (err) {
@@ -159,6 +192,7 @@ export async function replyToPapers({ message = '', readings, earlier = [], serv
       log?.warn({ error: err?.constructor?.name ?? 'Error' }, 'paper reply written without the model')
     }
   }
+  suggestions = [...new Set([...serverSuggestions(read, catalog, message), ...suggestions])].slice(0, MAX_SUGGESTIONS)
   if (suggestions.length < MIN_SUGGESTIONS) {
     const service = services.find((s) => s.identifier === code)
     const defaults = defaultSuggestions({ read, catalog, warned, places, service })
