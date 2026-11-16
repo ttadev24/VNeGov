@@ -158,24 +158,35 @@ export function checklistBody(serviceCode, storage = globalThis.sessionStorage) 
   return { serviceCode, ...conversationFor(serviceCode, storage), confirmed: confirmed(storage) }
 }
 
-/** Remembers the sheet this tab made for a procedure and the papers it held, so reopening the page does not make another. */
-export function rememberSheet({ serviceCode, code }, storage = globalThis.sessionStorage) {
+/** The body of a call that makes or updates a sheet: the checklist request plus the papers with their values, which the server checks and does not keep. */
+export const sheetBody = (serviceCode, storage = globalThis.sessionStorage) => ({ ...checklistBody(serviceCode, storage), papers: earlierPapers(storage) })
+
+// { [serviceCode]: code }, oldest procedure first. A memo of the earlier shape (an object holding serviceCode and code) has no
+// procedure-code keys, so it reads as empty.
+function loadSheets(storage) {
   try {
-    storage?.setItem(PHIEU_KEY, JSON.stringify({ serviceCode, code, confirmed: confirmed(storage), facts: conversationFor(serviceCode, storage).facts }))
+    const memo = JSON.parse(storage?.getItem(PHIEU_KEY))
+    if (!memo || typeof memo !== 'object' || Array.isArray(memo)) return {}
+    return Object.fromEntries(Object.entries(memo).filter(([service, code]) => SERVICE_CODE.test(service) && typeof code === 'string'))
+  } catch {
+    return {}
+  }
+}
+
+/** Remembers the code of the sheet this tab made for a procedure, so reopening the page updates it instead of making another. Keeps the last five procedures. */
+export function rememberSheet({ serviceCode, code }, storage = globalThis.sessionStorage) {
+  if (!SERVICE_CODE.test(serviceCode ?? '') || typeof code !== 'string') return
+  const others = Object.entries(loadSheets(storage)).filter(([service]) => service !== serviceCode)
+  try {
+    storage?.setItem(PHIEU_KEY, JSON.stringify(Object.fromEntries([...others, [serviceCode, code]].slice(-MAX_PROCEDURES))))
   } catch { /* the page simply makes a new sheet next time */ }
 }
 
-/** The code of the sheet made earlier in this tab for the same procedure with the same papers; null when anything differs. */
-export function rememberedSheet(serviceCode, storage = globalThis.sessionStorage) {
-  try {
-    const memo = JSON.parse(storage?.getItem(PHIEU_KEY))
-    const same = memo?.serviceCode === serviceCode && typeof memo.code === 'string' && JSON.stringify(memo.confirmed) === JSON.stringify(confirmed(storage))
-      && JSON.stringify(memo.facts ?? {}) === JSON.stringify(conversationFor(serviceCode, storage).facts)
-    return same ? memo.code : null
-  } catch {
-    return null
-  }
-}
+/** The code of the sheet this tab made for the procedure, whatever papers it holds now (the page updates it); null when none. */
+export const rememberedSheet = (serviceCode, storage = globalThis.sessionStorage) => loadSheets(storage)[serviceCode] ?? null
+
+/** The procedure this tab made the sheet `code` for; null for a code it does not remember (a mailed link opened here). */
+export const rememberedProcedure = (code, storage = globalThis.sessionStorage) => Object.entries(loadSheets(storage)).find(([, c]) => c === code)?.[0] ?? null
 
 export function clear(storage = globalThis.sessionStorage) {
   try {

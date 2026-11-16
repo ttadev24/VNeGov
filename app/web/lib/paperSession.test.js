@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, earlierPapers, fieldIds, fillsForm, followUpPapers, formBody, formValues, nextSource, rememberConversation, rememberSheet, rememberedSheet, valuesFor } from './paperSession.js'
+import { GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, earlierPapers, fieldIds, fillsForm, followUpPapers, formBody, formValues, nextSource, rememberConversation, rememberSheet, rememberedProcedure, rememberedSheet, sheetBody, valuesFor } from './paperSession.js'
 
 const memory = () => {
   const data = new Map()
@@ -75,15 +75,60 @@ test('clear empties the session', () => {
   assert.deepEqual(valuesFor(['holderName'], s), {})
 })
 
-test('a sheet is reused only for the same procedure and the same papers', () => {
+test('the sheet body carries the confirmed papers with their values for the checks', () => {
   const s = memory()
   addPaper(cccd, s)
+  rememberConversation({ serviceCode: '1.004873', wardCode: '26740', facts: { a: true } }, s)
+  assert.deepEqual(sheetBody('1.004873', s), {
+    ...checklistBody('1.004873', s),
+    papers: [{ source: 'anh-1', docType: 'can-cuoc', fields: cccd.fields }],
+  })
+  assert.deepEqual(sheetBody('1.001193', memory()).papers, [])
+})
+
+test('a tab remembers one sheet per procedure whatever papers it holds', () => {
+  const s = memory()
   rememberSheet({ serviceCode: '1.004873', code: 'PCB-AAAA-BB' }, s)
   assert.equal(rememberedSheet('1.004873', s), 'PCB-AAAA-BB')
   assert.equal(rememberedSheet('1.001193', s), null)
+  addPaper(cccd, s)
   addPaper({ docType: 'to-khai', source: 'tai-xuong' }, s)
+  rememberConversation({ serviceCode: '1.004873', facts: { a: true } }, s)
+  assert.equal(rememberedSheet('1.004873', s), 'PCB-AAAA-BB')
+  rememberSheet({ serviceCode: '1.004873', code: 'PCB-CCCC-DD' }, s)
+  assert.equal(rememberedSheet('1.004873', s), 'PCB-CCCC-DD')
+  assert.doesNotMatch(s.getItem(PHIEU_KEY), /Bình|holderName|079192000123/)
+})
+
+test('the procedure of a remembered code is found', () => {
+  const s = memory()
+  rememberSheet({ serviceCode: '1.004873', code: 'PCB-AAAA-BB' }, s)
+  rememberSheet({ serviceCode: '1.001193', code: 'PCB-CCCC-DD' }, s)
+  assert.equal(rememberedProcedure('PCB-AAAA-BB', s), '1.004873')
+  assert.equal(rememberedProcedure('PCB-CCCC-DD', s), '1.001193')
+  assert.equal(rememberedProcedure('PCB-ZZZZ-ZZ', s), null)
+  assert.equal(rememberedProcedure(null, s), null)
+})
+
+test('an old memo is read as no sheet', () => {
+  const s = memory()
+  s.setItem(PHIEU_KEY, JSON.stringify({ serviceCode: '1.004873', code: 'PCB-AAAA-BB', confirmed: [], facts: {} }))
   assert.equal(rememberedSheet('1.004873', s), null)
-  assert.doesNotMatch(s.getItem(PHIEU_KEY), /Bình|holderName/)
+  assert.equal(rememberedProcedure('PCB-AAAA-BB', s), null)
+  rememberSheet({ serviceCode: '1.001193', code: 'PCB-CCCC-DD' }, s)
+  assert.deepEqual(JSON.parse(s.getItem(PHIEU_KEY)), { '1.001193': 'PCB-CCCC-DD' })
+})
+
+test('only the last five procedures are kept', () => {
+  const s = memory()
+  for (let i = 1; i <= 6; i++) rememberSheet({ serviceCode: `1.00000${i}`, code: `PCB-000${i}-AA` }, s)
+  assert.equal(rememberedSheet('1.000001', s), null)
+  assert.equal(rememberedSheet('1.000006', s), 'PCB-0006-AA')
+  assert.equal(Object.keys(JSON.parse(s.getItem(PHIEU_KEY))).length, 5)
+  rememberSheet({ serviceCode: '1.000002', code: 'PCB-0002-BB' }, s)
+  rememberSheet({ serviceCode: '1.000007', code: 'PCB-0007-AA' }, s)
+  assert.equal(rememberedSheet('1.000002', s), 'PCB-0002-BB', 'a procedure made again counts as the latest')
+  assert.equal(rememberedSheet('1.000003', s), null)
 })
 
 test('facts from the conversation reach the checklist request', () => {
@@ -108,14 +153,6 @@ test('the conversation keeps only option values and a valid ward, and a later an
   assert.deepEqual(conversationFor('1.004873', s), { wardCode: '26740', facts: { b: false } })
   rememberConversation({ serviceCode: 'not-a-code', facts: { c: true } }, s)
   assert.equal(JSON.stringify(JSON.parse(s.getItem(HOI_KEY))).includes('not-a-code'), false)
-})
-
-test('a sheet is not reused after the conversation changed its facts', () => {
-  const s = memory()
-  rememberSheet({ serviceCode: '1.004873', code: 'PCB-AAAA-BB' }, s)
-  assert.equal(rememberedSheet('1.004873', s), 'PCB-AAAA-BB')
-  rememberConversation({ serviceCode: '1.004873', facts: { a: true } }, s)
-  assert.equal(rememberedSheet('1.004873', s), null)
 })
 
 test('clear also forgets the conversation', () => {

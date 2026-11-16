@@ -24,7 +24,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowSquareOut, FilePlus, Printer } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { useBusy } from '../../../lib/useBusy.js'
-import { addPaper, checklistBody, fillsForm, formBody, rememberSheet, rememberedSheet } from '../../../lib/paperSession.js'
+import { addPaper, fillsForm, formBody, rememberSheet, rememberedProcedure, rememberedSheet, sheetBody } from '../../../lib/paperSession.js'
 import { progressText, sourceText } from '../../../lib/checklistView.js'
 import ProgressRing from '../../../components/checklist/ProgressRing.js'
 import ChecklistItems from '../../../components/checklist/ChecklistItems.js'
@@ -51,25 +51,42 @@ export default function ChecklistPage() {
     setStart({ ma: params.get('ma'), thuTuc: params.get('thu-tuc') })
   }, [])
 
-  // The answers and the ward settled in Hỏi đáp go with the request, so the sheet does not ask again what the person already said.
-  const make = (serviceCode) => publicApi('/checklists', { method: 'POST', body: checklistBody(serviceCode) })
+  const patch = (code, body) => publicApi(`/checklists/${enc(code)}`, { method: 'PATCH', body })
+
+  // One code serves the whole life of a sheet: a procedure this tab already made a sheet for updates that sheet with the answers
+  // and papers held now, and only a procedure with none (or a sheet that expired) makes a new one. Values read from papers travel
+  // in the body of these calls only.
+  async function sync(serviceCode, code) {
+    let found = null
+    if (code) {
+      const { serviceCode: _, ...changes } = sheetBody(serviceCode)
+      found = await patch(code, changes).catch((e) => { if (e.status !== 404) throw e; return null })
+    }
+    found ??= await publicApi('/checklists', { method: 'POST', body: sheetBody(serviceCode) })
+    rememberSheet({ serviceCode, code: found.code })
+    setSheet(found)
+    if (found.code !== start?.ma) router.replace(`/phieu?ma=${found.code}`)
+  }
 
   async function open() {
     const { ma, thuTuc } = start
     await run('Đang mở phiếu…', async () => {
-      if (ma) {
-        setSheet(await publicApi(`/checklists/${enc(ma)}`))
-        return
-      }
-      // Coming back to the same procedure with the same papers reopens this tab's sheet instead of making another.
-      const earlier = rememberedSheet(thuTuc)
-      const reused = earlier && await publicApi(`/checklists/${enc(earlier)}`).catch(() => null)
-      const found = reused || await make(thuTuc)
-      rememberSheet({ serviceCode: thuTuc, code: found.code })
-      setSheet(found)
-      router.replace(`/phieu?ma=${found.code}`)
+      // A code this tab made: update it, so coming back (Back after confirming a paper in Hỏi đáp) shows the new papers.
+      // Any other code (a mailed link, another device) is only read: opening it never changes the sheet.
+      const own = ma && rememberedProcedure(ma)
+      if (own) return sync(own, ma)
+      if (ma) return setSheet(await publicApi(`/checklists/${enc(ma)}`))
+      return sync(thuTuc, rememberedSheet(thuTuc))
     })
   }
+
+  // A change of the sheet itself: the server answers with the sheet as it is now.
+  const change = (label, body) => run(label, async () => setSheet(await patch(sheet.code, body)))
+  const tick = (key) => change('Đang cập nhật phiếu…', { tick: [key] })
+  const untick = (key) => change('Đang cập nhật phiếu…', { untick: [key] })
+  const markSeen = () => change('Đang cập nhật phiếu…', { seen: true })
+  // Resolves { sent: true }; rejects with the server's own message, which the component shows next to its form.
+  const sendMail = (email) => publicApi(`/checklists/${enc(sheet.code)}/email`, { method: 'POST', body: { email } })
 
   useEffect(() => {
     if (!start || created.current || !(start.ma || start.thuTuc)) return
@@ -93,11 +110,8 @@ export default function ChecklistPage() {
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
       addPaper({ docType: 'to-khai', source: 'tai-xuong' })
-      // The server holds the papers of a sheet, so the sheet is made again with the form in it: the screen, the QR and the printout then agree.
-      const made = await make(serviceCode)
-      rememberSheet({ serviceCode, code: made.code })
-      setSheet(made)
-      router.replace(`/phieu?ma=${made.code}`)
+      // The form joins the same sheet as a paper, so the screen, the QR and the printout agree.
+      await sync(serviceCode, sheet.code)
     })
     setPrefilling(false)
   }
