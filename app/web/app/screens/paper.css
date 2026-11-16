@@ -21,70 +21,64 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 */
 
 @layer screens {
-  /* Reading a paper (/doc-giay), DESIGN.md sections 5 to 7: the photo with numbered frames, the fields to confirm and the one primary action. */
-  .paper-page { display: grid; gap: 16px; min-width: 0; }
-  .paper-head h1, .check-page h1 { margin: 0; font: 800 24px/1.2 var(--font-heading); text-wrap: balance; }
-  .paper-sub, .paper-hint { margin: 4px 0 0; color: var(--ink-3); font-size: 14px; }
-  .paper-page .btn, .check-page .btn { height: auto; min-height: 44px; }
-  .paper-page .btn[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+  /* Papers in the chat (DESIGN.md section 5): one card per photo with its numbered frames, the fields to check and confirm,
+     and the warnings of the reply. The checklist page shares the title and button rules. */
+  .check-page h1 { margin: 0; font: 800 24px/1.2 var(--font-heading); text-wrap: balance; }
+  .check-page .btn, .paper-card .btn { height: auto; min-height: 44px; }
 
-  .paper-pick, .paper-empty { display: grid; justify-items: start; gap: 12px; padding: 24px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-  .paper-pick p, .paper-empty { margin: 0; font-size: 17px; }
-  .paper-pick-actions, .paper-error-actions, .confirm-actions, .type-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+  .paper-turn { display: grid; gap: 12px; min-width: 0; }
+  .paper-card { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .paper-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+  .paper-card-name { margin: 0; font: 700 17px/1.2 var(--font-heading); text-wrap: balance; }
+  .paper-card-source { margin: 0; color: var(--ink-3); font-size: 13px; }
+  .paper-card-message { margin: 0; font-size: 15px; }
+  .paper-card-grid { display: grid; gap: 16px; min-width: 0; }
+  .paper-card-side { display: grid; align-content: start; gap: 12px; min-width: 0; }
+  .paper-card-actions, .paper-error-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .paper-card-actions .chip { min-height: 44px; }
+  .paper-card-actions .chip svg { flex: none; width: 16px; height: 16px; }
 
-  .paper-grid { display: grid; gap: 16px; min-width: 0; }
   .paper-view { display: grid; gap: 12px; justify-items: center; padding: 24px 12px 12px; border-radius: var(--r); background: var(--surface-2); border: 1px solid var(--line); }
   .paper-sheet { position: relative; margin: 0; display: inline-block; max-width: 100%; line-height: 0; }
   .paper-sheet img { display: block; max-width: 100%; height: auto; border-radius: var(--r-sm); }
   .paper-box { position: absolute; box-sizing: border-box; border: 2px solid var(--accent); border-radius: var(--r-sm); pointer-events: none; }
   .paper-box i { position: absolute; top: -12px; left: -2px; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; border-radius: var(--pill); background: var(--accent); color: var(--on-accent); font: 700 12px/1 var(--font-body); }
 
-  .paper-side { display: grid; align-content: start; gap: 16px; min-width: 0; }
   .paper-status { margin: 0; color: var(--ink-2); font-size: 15px; }
-  .paper-h2 { margin: 0; font: 700 20px/1.2 var(--font-heading); }
-  .paper-skeleton { --sk-h: 120px; border-radius: var(--r); }
   .paper-error, .check-error { display: grid; gap: 12px; padding: 16px; border-radius: var(--r); background: var(--accent-soft); color: var(--accent-ink); }
   .paper-error p, .check-error p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 15px; }
   .check-error { margin: 0; }
   .paper-error svg, .paper-error .chip { flex: none; }
-  .paper-wrong { display: grid; justify-items: start; gap: 12px; padding: 16px; border-radius: var(--r); background: var(--warn-soft); color: var(--warn); }
-  .paper-wrong p { margin: 0; font-size: 15px; }
   .paper-none { margin: 0; padding: 16px; border-radius: var(--r); background: var(--surface-2); color: var(--ink-2); font-size: 15px; }
-
-  .type-question { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-  .type-question p { margin: 0; font-size: 17px; }
 
   .field-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
   .field-confirm { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+  /* A field only the AI read is lit, so the citizen looks at it before confirming; its chip says so in words. */
+  .field-confirm[data-state='ai'] { border-color: var(--warn); background: var(--warn-soft); }
+  .field-confirm[data-state='ai'] .field-label { color: var(--ink-2); }
   .field-num { display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--pill); background: var(--accent); color: var(--on-accent); font: 700 13px/1 var(--font-body); }
   .field-body { display: grid; gap: 2px; min-width: 0; }
   .field-label { color: var(--ink-3); font-size: 13px; }
   .field-value { overflow-wrap: anywhere; font-size: 15px; font-weight: 600; }
-  .field-tools { display: flex; align-items: center; gap: 8px; }
+  .field-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .field-state { white-space: normal; }
   .field-edit { padding: 0 12px; }
 
-  .proc-pick { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
-  .proc-pick legend { margin-bottom: 4px; padding: 0; }
-  .proc-pick-label { font-size: 14px; font-weight: 600; }
-  .proc-pick-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-  .proc-pick-option { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: 15px; cursor: pointer; }
-  .proc-pick-option:hover { border-color: var(--line-2); }
-  .proc-pick-option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
-  .proc-pick-option input { flex: none; width: 20px; height: 20px; min-height: 20px; margin: 0; padding: 0; accent-color: var(--accent); }
-  .proc-pick-code { color: var(--ink-3); font-size: 13px; }
-  .proc-pick-option:has(input:checked) .proc-pick-code { color: var(--accent-ink); }
-
-  .confirm-bar { display: grid; gap: 12px; padding-top: 8px; }
   .paper-note { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink-2); font-size: 14px; }
-  .paper-pick .paper-note { font-size: 15px; }
   .paper-note svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }
-  .confirm-actions .btn-primary { flex: 1 1 220px; }
+
+  /* Paper warnings of the reply card: one row per check the server found, words first, colour only underlines them. */
+  .paper-issues { display: grid; gap: 8px; }
+  .paper-issues-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 600; }
+  .paper-issues-title svg { flex: none; width: 18px; height: 18px; color: var(--warn); }
+  .paper-issues ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .paper-issues li { padding: 8px 12px; border-left: 3px solid var(--warn); border-radius: var(--r-sm); background: var(--warn-soft); color: var(--ink); font-size: 14px; }
 
   @media (max-width: 639px) {
     .field-confirm { grid-template-columns: 26px 1fr; }
     .field-tools { grid-column: 2; justify-content: space-between; }
   }
   @media (min-width: 1024px) {
-    .paper-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 24px; }
+    .paper-card-grid:has(.paper-view) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 24px; }
   }
 }

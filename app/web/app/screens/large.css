@@ -29,8 +29,10 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   @media (max-width: 639px) {
     .large-text .top-bar .btn { padding-inline: 12px; font-size: 17px; }
   }
-  .large-text .proc-pick-option, .large-text .proc-pick input[type='search'] { min-height: 64px; font-size: 20px; }
-  .large-text .proc-pick-label, .large-text .proc-pick-code { font-size: 17px; }
+  /* Papers in the chat on the screen "Giấy bác vừa gửi": running text 20px, labels 17px (DESIGN.md section 5). */
+  .large-text :is(.paper-card-name, .paper-card-message, .paper-status, .field-value, .paper-issues li, .paper-error p) { font-size: 20px; }
+  .large-text :is(.paper-card-source, .field-label, .field-state, .paper-issues-title, .paper-note) { font-size: 17px; }
+  .large-text .paper-card-actions .chip { min-height: 64px; }
   .large-text :is(a.chip, a.cite, .cite-link) { display: inline-flex; align-items: center; min-height: 64px; font-size: 17px; }
 
   .step-lead { margin: 0; font-size: 20px; line-height: 1.55; }
