@@ -24,7 +24,7 @@ import { VISION_TOOL, checkReading, readWithVision } from './paperVision.js'
 
 const docTypes = [
   { code: 'can-cuoc', name: 'Căn cước', fields: [{ id: 'holderName', label: 'Họ và tên' }, { id: 'id_number', label: 'Số định danh' }] },
-  { code: 'to-khai-1.004873', name: 'Tờ khai Cấp Giấy xác nhận tình trạng hôn nhân', form: '1.004873', fields: [{ id: 'purpose', label: 'Mục đích sử dụng', type: 'choice', required: true }] },
+  { code: 'to-khai-1.004873', name: 'Tờ khai cấp Giấy xác nhận tình trạng hôn nhân', form: '1.004873', fields: [{ id: 'purpose', label: 'Mục đích sử dụng', type: 'choice', required: true }] },
 ]
 const pages = [{ width: 800, height: 1000, lines: [
   { text: 'Họ và tên: NGUYỄN VĂN BÌNH', box: [10, 20, 300, 30] },

@@ -203,7 +203,7 @@ test('ask names a declaration form from its published procedure, and refuses one
   const { ask } = await start(t, { ruleBody: null, form, chat: async (messages) => { seen.push(messages); return answerCall } })
   assert.equal((await ask({ question: 'cần gì?', papers: [paper] })).statusCode, 200)
   const user = seen[0].find((m) => m.role === 'user').content
-  assert.match(user, /- Tờ khai Cấp Giấy xác nhận tình trạng hôn nhân\n  Họ và tên người khai: LÊ VĂN AN$/)
+  assert.match(user, /- Tờ khai cấp Giấy xác nhận tình trạng hôn nhân\n  Họ và tên người khai: LÊ VĂN AN$/)
   assert.ok(!user.includes('bị bỏ'))
   const unpublished = await start(t, { ruleBody: null })
   assert.equal((await unpublished.ask({ question: 'cần gì?', papers: [paper] })).statusCode, 400)

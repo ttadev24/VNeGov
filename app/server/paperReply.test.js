@@ -174,7 +174,7 @@ test('suggestions naming a deadline or a law number are dropped, the defaults su
   const r = await reply({ chat: replies({ text: 'Đây là căn cước của bạn.', suggestions: ['Mất 15 ngày làm việc à?', 'Khoản 2 nói gì?', 'Phí 50.000đ phải không?', 'Một?', 'Hai?'] }) })
   assert.deepEqual(r.suggestions, ['Một?', 'Hai?'])
   const fallback = await reply({ serviceCode: '1.004873', chat: async () => { throw new Error('down') } })
-  assert.ok(fallback.suggestions.includes('Làm thủ tục Cấp Giấy xác nhận tình trạng hôn nhân cần những giấy gì?'))
+  assert.ok(fallback.suggestions.includes('Làm thủ tục cấp Giấy xác nhận tình trạng hôn nhân cần những giấy gì?'))
   assert.ok(fallback.suggestions.includes('Căn cước này dùng làm được thủ tục gì?'))
 })
 

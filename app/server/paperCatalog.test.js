@@ -31,7 +31,7 @@ test('paperCatalog adds the 1.004873 form with its required fields', () => {
   assert.deepEqual(catalog.slice(0, docTypes.length), docTypes, 'the base catalog stays first and unchanged')
   assert.equal(catalog.length, docTypes.length + 1, 'only a procedure with a form layout gets a form entry')
   const form = catalog.at(-1)
-  assert.deepEqual({ code: form.code, name: form.name, form: form.form }, { code: 'to-khai-1.004873', name: `Tờ khai ${service.name}`, form: '1.004873' })
+  assert.deepEqual({ code: form.code, name: form.name, form: form.form }, { code: 'to-khai-1.004873', name: 'Tờ khai cấp Giấy xác nhận tình trạng hôn nhân', form: '1.004873' }, 'the procedure name reads on in lower case')
   const holderName = form.fields.find((f) => f.id === 'holderName')
   assert.deepEqual(holderName, { id: 'holderName', label: 'Họ, chữ đệm và tên', type: 'text', required: true })
   assert.equal(form.fields.find((f) => f.id === 'purpose_detail').required, false)

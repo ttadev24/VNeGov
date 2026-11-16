@@ -20,6 +20,7 @@
 
 import { toolArgs } from './agent.js'
 import { norm } from './paperReader.js'
+import { inSentence } from './paperCatalog.js'
 import { fieldIssues, crossCheck, oldPlaces, procedureCandidates, sourceLabel } from './paperChecks.js'
 
 const TOOL_NAME = 'paper_reply'
@@ -82,7 +83,7 @@ function defaultSuggestions({ read, catalog, warned, places, service }) {
   }
   if (warned) out.push('Giấy tờ ghi sai hoặc lệch nhau thì phải làm sao?')
   if (places.length) out.push('Phường mới của tôi nộp hồ sơ ở đâu?')
-  if (service) out.push(`Làm thủ tục ${service.name} cần những giấy gì?`)
+  if (service) out.push(`Làm thủ tục ${inSentence(service.name)} cần những giấy gì?`)
   if (!read.length) out.push('Chụp giấy tờ thế nào để đọc được rõ?')
   out.push('Tôi cần chuẩn bị những giấy gì?')
   return cleanSuggestions(out)
