@@ -110,5 +110,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .large-text .blk-choice-type { gap: 8px; }
   .large-text .blk-choice-type label { font-size: 20px; }
   .large-text .blk-choice-type-row input { min-height: 64px; font-size: 20px; }
+  .large-text .officer-mail label { font-size: 17px; }
+  .large-text .officer-mail input { min-height: 64px; font-size: 20px; }
   .large-text .blk-choice-type-row .composer-send { flex: none; min-width: 64px; min-height: 64px; justify-content: center; }
 }

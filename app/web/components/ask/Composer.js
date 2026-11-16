@@ -18,14 +18,16 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowUp, Camera, ChatCircleDots, FilePdf, Lock, Paperclip, X } from '@phosphor-icons/react'
 import MicButton from '../MicButton.js'
-import { OfficerSent } from '../answer/OfficerAsk.js'
+import { OfficerEmail, OfficerSent, questionBody } from '../answer/OfficerAsk.js'
 import { publicApi } from '../../lib/api.js'
 import { MAX_QUESTION } from '../../lib/askParam.js'
 import { OFFICER_IDLE, officerRow, officerStep } from '../../lib/officerBox.js'
+import { rememberCode } from '../../lib/recentCodes.js'
+import { useMailOn } from '../../lib/useMailOn.js'
 
 /**
  * The question box: text, the microphone, and the two doors to a paper (DESIGN.md section 5, Papers in the chat).
@@ -38,7 +40,8 @@ import { OFFICER_IDLE, officerRow, officerStep } from '../../lib/officerBox.js'
  * under the box, read with it by a screen reader.
  * officer adds "Hỏi cán bộ", which sends the text in the box to the Sở as the person typed it; a text too short for an officer,
  * a greeting or a question already sent shows no button. The tracking code stays until the next question is sent, whatever
- * happens to the box (lib/officerBox.js). The ID-number reminder is the help line, so the button does not repeat it.
+ * happens to the box (lib/officerBox.js). The ID-number reminder is the help line, so the button does not repeat it. When the
+ * server sends e-mail, an optional address box stands with the button and goes with the question; Enter in it sends nothing.
  * primary makes "Hỏi" the screen's primary button, where no answer can hold one (the home page).
  */
 export default function Composer({ id, label, value, onChange, onSubmit, onHeard, onMicTap, inputRef, busy = false, large = false, placeholder = '', help = '', officer = false, primary = false, attach }) {
@@ -50,10 +53,15 @@ export default function Composer({ id, label, value, onChange, onSubmit, onHeard
   const ready = (typed !== '' || files.length > 0) && !busy
   const [toOfficer, setToOfficer] = useState(OFFICER_IDLE)
   const row = officerRow(typed, toOfficer)
+  const mailId = useId()
+  const mailOn = useMailOn(officer)
+  const [email, setEmail] = useState('')
   async function askOfficer(question) {
     setToOfficer((s) => officerStep(s, { type: 'send', question }))
     try {
-      const made = await publicApi('/questions', { method: 'POST', body: { question, context: {} } })
+      const made = await publicApi('/questions', { method: 'POST', body: questionBody(question, {}, email) })
+      rememberCode(made.code, new Date().toISOString())
+      setEmail('')
       setToOfficer((s) => officerStep(s, { type: 'sent', question, code: made.code }))
     } catch (e) {
       setToOfficer((s) => officerStep(s, { type: 'failed', message: e.message, status: e.status }))
@@ -113,6 +121,7 @@ export default function Composer({ id, label, value, onChange, onSubmit, onHeard
       {officer && (row.button || row.sending || row.sent || row.error) && (
         <div className="composer-officer">
           {row.sent && <OfficerSent code={row.sent.code} />}
+          {mailOn && (row.button || row.sending) && <OfficerEmail id={mailId} value={email} onChange={setEmail} disabled={row.sending} />}
           {(row.button || row.sending) && (
             <button type="button" className="btn btn-ghost" disabled={row.sending} aria-busy={row.sending} onClick={() => askOfficer(typed)}>
               <ChatCircleDots aria-hidden="true" />{row.sending ? 'Đang gửi…' : 'Hỏi cán bộ'}
