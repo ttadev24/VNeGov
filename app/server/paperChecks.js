@@ -44,7 +44,7 @@ const WORDS_DATE = /(?:^|[\s,])(?:ngay\s+)?(\d{1,2})\s+thang\s+(\d{1,2})\s+nam\s
 // One reading of a date for both the format check and the cross-check: 1-2 digit day and month, "/", "-" or "." between,
 // or the words form above. Returns dd/mm/yyyy for a date that exists (30/02/2020 has the right shape and is still wrong),
 // otherwise null.
-function parseDate(value) {
+export function parseDate(value) {
   const text = norm(value)
   const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(text) ?? WORDS_DATE.exec(stripMarks(text.toLowerCase()))
   if (!m) return null

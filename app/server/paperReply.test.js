@@ -159,7 +159,8 @@ test('with a warning found, the lead is the server\'s own, never the model\'s wo
 test('suggestions past 80 characters, past four, or naming a fee are dropped', async () => {
   const long = 'Câu hỏi này dài quá tám mươi ký tự nên không được giữ lại trong danh sách gợi ý của lượt này'
   const r = await reply({ chat: replies({ text: 'Đây là căn cước của bạn.', suggestions: ['Một?', long, 'Lệ phí 50.000 đồng phải không?', 'Hai?', 'Ba?', 'Bốn?', 'Năm?'] }) })
-  assert.deepEqual(r.suggestions, ['Một?', 'Hai?', 'Ba?', 'Bốn?'])
+  // The server's own question about the card leads (it can answer it), then the model's that pass the guard.
+  assert.deepEqual(r.suggestions, ['Căn cước này dùng làm được thủ tục gì?', 'Một?', 'Hai?', 'Ba?'])
 })
 
 const DEFAULT = 'Tôi đã đọc 1 giấy. Bạn muốn làm gì tiếp với giấy này?'
@@ -182,7 +183,7 @@ test('a lead past 300 characters is replaced, one of 300 is kept', async () => {
 
 test('suggestions naming a deadline or a law number are dropped, the defaults survive the guard', async () => {
   const r = await reply({ chat: replies({ text: 'Đây là căn cước của bạn.', suggestions: ['Mất 15 ngày làm việc à?', 'Khoản 2 nói gì?', 'Phí 50.000đ phải không?', 'Một?', 'Hai?'] }) })
-  assert.deepEqual(r.suggestions, ['Một?', 'Hai?'])
+  assert.deepEqual(r.suggestions, ['Căn cước này dùng làm được thủ tục gì?', 'Một?', 'Hai?'])
   const fallback = await reply({ serviceCode: '1.004873', chat: async () => { throw new Error('down') } })
   assert.ok(fallback.suggestions.includes('Làm thủ tục cấp Giấy xác nhận tình trạng hôn nhân cần những giấy gì?'))
   assert.ok(fallback.suggestions.includes('Căn cước này dùng làm được thủ tục gì?'))
@@ -219,4 +220,56 @@ test('a generic paper reaches the model under its printed title and labels, and 
   assert.ok(!user.includes('f1') && !user.includes('Giấy tờ khác'))
   assert.ok(out.suggestions.includes('Giấy này dùng làm được thủ tục gì?'))
   assert.ok(!out.suggestions.some((q) => q.includes('Giấy tờ khác')))
+})
+
+test('replyToPapers keeps a lead that quotes a date from the paper, and still drops a deadline or a fee', async () => {
+  for (const said of ['Đây là bằng tốt nghiệp cấp ngày 20 tháng 09 năm 2019.', 'Giấy ghi Thái Bình, 20 tháng 9 năm 2019.', 'Bằng cấp tháng 9 năm 2019, tốt nghiệp năm 2019.', 'Căn cước cấp ngày 02/08/2022.',
+    'Giấy cấp ngày 20 tháng 9, năm 2019.', 'Bằng cấp tháng 09/2019.']) {
+    assert.equal((await reply({ chat: replies({ text: said }) })).text, said, said)
+  }
+  for (const said of ['Giấy này có giá trị 6 tháng.', 'Hồ sơ giải quyết trong 30 ngày.', 'Trả kết quả sau 15 ngày làm việc.', 'Lệ phí 50.000đ.', 'Theo Điều 5, bạn cần nộp tờ khai.']) {
+    assert.equal((await reply({ chat: replies({ text: said }) })).text, 'Tôi đã đọc 1 giấy. Bạn muốn làm gì tiếp với giấy này?', said)
+  }
+})
+
+test('replyToPapers says whether the lead is the model\'s and why one was dropped, never the text', async () => {
+  const outcome = async (chat, over = {}) => { const note = {}; await reply({ chat, note, ...over }); return note }
+  assert.deepEqual(await outcome(replies({ text: 'Đây là căn cước của bạn.' })), { lead: 'model' })
+  assert.deepEqual(await outcome(replies({ text: 'x'.repeat(301) })), { lead: 'default', dropped: 'long' })
+  assert.deepEqual(await outcome(replies({ text: 'Lệ phí 50.000 đồng.' })), { lead: 'default', dropped: 'law-or-fee' })
+  assert.deepEqual(await outcome(replies({ text: '  ' })), { lead: 'default', dropped: 'empty' })
+  const bad = { ...card, fields: [...card.fields, f('issuedAt', '30/02/2020')] }
+  assert.deepEqual(await outcome(replies({ text: 'Đây là căn cước của bạn.' }), { readings: [bad] }), { lead: 'default', dropped: 'warned' })
+})
+
+test('replyToPapers tells the model to only sum up the papers when the message asks a question the server answers next', async () => {
+  const seen = []
+  const chat = async (messages) => { seen.push(messages); return replies({ text: 'Đây là căn cước của bạn.' })() }
+  await reply({ message: 'giấy tờ của tôi còn hiệu lực không', chat })
+  await reply({ message: 'đây là căn cước của tôi', chat })
+  await reply({ message: 'giay nay con han ko', chat })
+  const [asked, told, plain] = seen.map((m) => m.find((x) => x.role === 'system').content)
+  assert.match(asked, /không trả lời câu hỏi/)
+  assert.doesNotMatch(told, /không trả lời câu hỏi/)
+  assert.match(plain, /không trả lời câu hỏi/, 'a question typed without marks is one too')
+  assert.ok(!asked.includes('hiệu lực'), 'the message stays out of the system prompt')
+})
+
+test('replyToPapers puts the questions the server can answer first, then the model\'s', async () => {
+  const valid = { ...card, fields: [...card.fields, f('expiresAt', '14/03/2030')] }
+  const r = await reply({ readings: [valid], chat: replies({ text: 'Đây là căn cước của bạn.', suggestions: ['Tôi cần thêm giấy gì?', 'Câu khác?', 'Câu nữa?'] }) })
+  assert.deepEqual(r.suggestions, ['Căn cước này còn hạn không?', 'Căn cước này dùng làm được thủ tục gì?', 'Tôi cần thêm giấy gì?', 'Câu khác?'])
+  const diploma = { source: 'anh-1', docType: 'van-bang', fields: [f('holderName', 'PHAN GIA BẢO')] }
+  const asked = await reply({ readings: [diploma], message: 'giấy này còn hạn không', chat: replies({ text: 'Đây là bằng tốt nghiệp.' }) })
+  assert.deepEqual(asked.suggestions.slice(0, 2), ['Bằng tốt nghiệp này còn hạn không?', 'Bằng tốt nghiệp này dùng làm được thủ tục gì?'])
+  const quiet = await reply({ readings: [diploma], chat: replies({ text: 'Đây là bằng tốt nghiệp.' }) })
+  assert.ok(!quiet.suggestions.includes('Bằng tốt nghiệp này còn hạn không?'), 'a diploma prints no expiry and nobody asked')
+})
+
+test('replyToPapers warns about a paper whose printed expiry is past', async () => {
+  const expired = { ...card, fields: [...card.fields, f('expiresAt', '14/03/2021')] }
+  const r = await reply({ readings: [expired], now: new Date('2026-11-16T03:00:00Z') })
+  const issues = r.blocks.find((b) => b.type === 'paper-issues').items
+  assert.deepEqual(issues.map((i) => i.text), ['Căn cước chỉ có giá trị đến 14/03/2021, nay đã hết hạn.'])
+  assert.equal(r.text, 'Tôi đã đọc 1 giấy và thấy 1 chỗ cần xem lại.')
 })
