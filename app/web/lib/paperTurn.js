@@ -110,16 +110,20 @@ export const storedType = (docType) => (docType.startsWith('to-khai-') ? 'to-kha
 
 /**
  * A paper card's reading as the citizen corrected it, with its source: a changed value is theirs, so it no longer counts as
- * matched to a line of the photo. `item` is { source, reading, values }.
+ * matched to a line of the photo. `item` is { source, reading, values }. A photo that is no paper, or unreadable, has no fields
+ * and passes through as it came.
  */
-export const corrected = (item) => ({
-  ...item.reading,
-  source: item.source,
-  fields: item.reading.fields.map((f) => {
-    const value = item.values?.[f.id] ?? f.value
-    return { ...f, value, checked: f.checked === true && value === f.value }
-  }),
-})
+export function corrected(item) {
+  if (!Array.isArray(item.reading?.fields)) return { ...item.reading, source: item.source }
+  return {
+    ...item.reading,
+    source: item.source,
+    fields: item.reading.fields.map((f) => {
+      const value = item.values?.[f.id] ?? f.value
+      return { ...f, value, checked: f.checked === true && value === f.value }
+    }),
+  }
+}
 
 const FORM_PREFIX = 'to-khai-'
 

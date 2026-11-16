@@ -186,6 +186,13 @@ test('corrected takes the citizen\'s values and a changed value no longer counts
   ])
 })
 
+test('corrected passes a photo that is no paper, or unreadable, through with its source and no reply body comes of it', () => {
+  const none = [{ kind: 'not-paper', message: 'Ảnh này không phải giấy tờ.' }, { kind: 'unreadable', message: 'Chưa đọc được.' }]
+  const items = none.map((r, i) => corrected({ source: `anh-${i + 1}`, reading: r, values: undefined }))
+  assert.deepEqual(items, [{ ...none[0], source: 'anh-1' }, { ...none[1], source: 'anh-2' }])
+  assert.equal(replyBody({ items }), null)
+})
+
 const failure = (status, message) => Object.assign(new Error(message), status === undefined ? {} : { status })
 
 test('readFailure: the reader off is the service-off state, a lost line can be tried again, a refusal keeps its own words', () => {

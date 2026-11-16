@@ -269,6 +269,19 @@ export default function AskPage() {
     setAttached([])
     setRefused([])
     setBusy(true)
+    try {
+      await readAndReply(turnId, { items, message, serviceCode })
+    } catch (e) {
+      // A fault of this page, not of a file: the turn still ends, says so, and no card is left reading.
+      setMessages((list) => list.map((m) => (m.id === turnId
+        ? { ...m, replying: false, replyError: replyFailure(e), items: m.items.map((i) => (i.state === 'reading' ? { ...i, state: 'error', ...readFailure(e) } : i)) }
+        : m)))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function readAndReply(turnId, { items, message, serviceCode }) {
     const kinds = await loai(serviceCode)
     const readOne = async (item) => {
       const n = sourceNumber(item.source)
@@ -289,7 +302,6 @@ export default function AskPage() {
     // The reply checks the papers as they are now: a card corrected while the next file was still read counts with its correction.
     const read = results.filter((r) => r.reading).map((r) => corrected({ source: r.file.source, reading: r.reading, values: edits.current.get(r.file.key) }))
     await replyTo(turnId, { message, items: read, serviceCode })
-    setBusy(false)
   }
 
   // The server's checks and reply for what was read. With no paper among the photos there is nothing to check: no call, and
@@ -310,8 +322,13 @@ export default function AskPage() {
   async function retryReply(m) {
     if (busy) return
     setBusy(true)
-    await replyTo(m.id, { message: m.message, items: m.items.filter((i) => i.state === 'paper').map(corrected), serviceCode: m.serviceCode })
-    setBusy(false)
+    try {
+      await replyTo(m.id, { message: m.message, items: m.items.filter((i) => i.state === 'paper').map(corrected), serviceCode: m.serviceCode })
+    } catch (e) {
+      patchTurn(m.id, { replying: false, replyError: replyFailure(e) })
+    } finally {
+      setBusy(false)
+    }
   }
 
   // A correction on a confirmed card is kept for the sheet at once: the paper of the same type is saved again over the old values.
