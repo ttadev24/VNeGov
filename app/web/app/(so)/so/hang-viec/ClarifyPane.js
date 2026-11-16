@@ -142,8 +142,8 @@ export default function ClarifyPane({ row, me, onChanged }) {
   const [rule, setRule] = useState(null)
   const [ai, setAi] = useState(AI_IDLE)
   const [closing, setClosing] = useState(false)
+  // The last action, kept by name so "Thử lại" runs this render's version of it: a retried send posts the text as it is now.
   const [last, setLast] = useState(null)
-  const again = (fn) => () => { setLast(() => fn); fn() }
 
   const labels = rule ? [] : optionLabels(optionsText)
   const problem = rule ? '' : optionProblem(labels)
@@ -194,6 +194,12 @@ export default function ClarifyPane({ row, me, onChanged }) {
     refreshSoCounts()
     await onChanged('dang-soan')
   })
+  const perform = (action) => {
+    setLast(action)
+    if (action.kind === 'send') send()
+    else if (action.kind === 'clear') clear()
+    else pickService(action.code)
+  }
   const close = async (reason) => {
     await api(`/questions/${row.id}/close`, { method: 'POST', body: { reason } })
     refreshSoCounts()
@@ -211,7 +217,7 @@ export default function ClarifyPane({ row, me, onChanged }) {
       {reasonText(row.context?.reason) && <p className="so-note">Lý do chuyển lên: {reasonText(row.context.reason)}</p>}
       {note && <p className="so-banner" role="status">{note}</p>}
       {row.notifies && <p className="so-note"><EnvelopeSimple aria-hidden="true" />Người dân nhận thông báo qua email</p>}
-      <ServicePicker code={serviceCode} canAct={canAct} disabled={Boolean(busy)} onPick={pickService} />
+      <ServicePicker code={serviceCode} canAct={canAct} disabled={Boolean(busy)} onPick={(code) => perform({ kind: 'service', code })} />
       <Exchange messages={row.messages} facts={row.facts} title="Trao đổi với người dân" />
 
       {canAct && (
@@ -255,13 +261,13 @@ export default function ClarifyPane({ row, me, onChanged }) {
                 {labels.length > 1 && <ul className="clarify-options" aria-label="Người dân sẽ thấy các lựa chọn">{labels.map((l) => <li key={l} className="chip">{l}</li>)}</ul>}
               </div>
             )}
-          {error && <ErrorBlock message={error} kept="Câu bạn đang gõ vẫn còn trên màn hình." onRetry={() => last?.()} />}
+          {error && <ErrorBlock message={error} kept="Câu bạn đang gõ vẫn còn trên màn hình." onRetry={() => last && perform(last)} />}
           <div role="status" className="so-note">{busy}</div>
           <div className="so-actions-row">
-            <button type="button" className={primary === 'send' ? 'btn btn-primary' : 'btn'} disabled={Boolean(busy) || !text.trim() || Boolean(problem)} onClick={again(send)}>
+            <button type="button" className={primary === 'send' ? 'btn btn-primary' : 'btn'} disabled={Boolean(busy) || !text.trim() || Boolean(problem)} onClick={() => perform({ kind: 'send' })}>
               <PaperPlaneTilt aria-hidden="true" />Gửi cho người dân
             </button>
-            <button type="button" className={primary === 'clear' ? 'btn btn-primary' : 'btn'} disabled={Boolean(busy)} onClick={again(clear)}>
+            <button type="button" className={primary === 'clear' ? 'btn btn-primary' : 'btn'} disabled={Boolean(busy)} onClick={() => perform({ kind: 'clear' })}>
               <CheckCircle aria-hidden="true" />Đã rõ, soạn trả lời
             </button>
             {canClose(row) && (
