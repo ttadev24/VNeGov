@@ -123,6 +123,21 @@ test('crossCheck flags Phượng against Phuong as near', () => {
   assert.equal(out[0].unchecked, false)
 })
 
+test('crossCheck takes the name and birth date of a generic paper from its "Họ và tên" and "Ngày sinh" labels', () => {
+  const generic = (fields) => ({ source: 'anh-2', docType: 'giay-to-khac', name: 'Bằng tốt nghiệp', fields })
+  const out = crossCheck([
+    reading('anh-1', 'can-cuoc', [f('holderName', 'TRẦN THỊ BÍCH PHƯỢNG'), f('holderBirthDate', '14/03/1985')]),
+    generic([{ id: 'f1', label: 'Họ và tên', value: 'TRAN THI BICH PHUONG', checked: true }, { id: 'f2', label: 'ngày sinh', value: '15/03/1985', checked: true }]),
+  ])
+  assert.deepEqual(out.map((m) => [m.fieldId, m.b.source, m.b.docType]), [['holderName', 'anh-2', 'giay-to-khac'], ['holderBirthDate', 'anh-2', 'giay-to-khac']])
+  const other = crossCheck([
+    reading('anh-1', 'can-cuoc', [f('holderName', 'TRẦN THỊ BÍCH PHƯỢNG')]),
+    generic([{ id: 'f1', label: 'Họ tên người nộp', value: 'TRAN THI BICH PHUONG', checked: true }, { id: 'f2', label: 'Họ tên', value: 'TRẦN THỊ BÍCH PHƯỢNG', checked: true }]),
+  ])
+  assert.deepEqual(other, [], 'only a label that is the holder\'s name counts, "Họ tên" matching exactly')
+  assert.deepEqual(fieldIssues(generic([{ id: 'f1', label: 'Ngày cấp', value: 'ngày 05 tháng 3 năm 2024', checked: true }]), catalog), [], 'a generic paper has no format rules')
+})
+
 test('crossCheck says nothing for a parent and a child', () => {
   assert.deepEqual(crossCheck([
     reading('anh-1', 'can-cuoc', [f('holderName', 'TRẦN VĂN HÙNG'), f('holderBirthDate', '01/01/1960')]),

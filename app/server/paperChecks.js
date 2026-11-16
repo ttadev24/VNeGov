@@ -20,7 +20,7 @@
 
 import { norm } from './paperReader.js'
 import { findAreas } from './areas.js'
-import { FORM_PREFIX } from './paperCatalog.js'
+import { FORM_PREFIX, GENERIC } from './paperCatalog.js'
 
 const MAX_CANDIDATES = 5
 const RECHECK = ' (cần kiểm lại ảnh)'
@@ -98,8 +98,17 @@ const dateKey = (value) => parseDate(value) ?? lower(value)
 /** How a sentence names the photo a paper came from: anh-2 is "ảnh 2". */
 export const sourceLabel = (source) => String(source).replace(/^anh-/, 'ảnh ')
 
+// On a paper of no catalogue type the holder is the field printed "Họ và tên" or "Họ tên", and the birth date "Ngày sinh".
+const HOLDER_LABEL = /^họ (và )?tên$/u
+const BIRTH_LABEL = /^ngày sinh$/u
+
 // The people a paper was issued to: one on most papers, two on a marriage certificate (no birth date there).
 function holders(reading) {
+  if (reading.docType === GENERIC.code) {
+    const labelled = (re) => (reading.fields ?? []).find((f) => re.test(lower(f.label ?? '')) && !empty(f.value))
+    const name = labelled(HOLDER_LABEL)
+    return name ? [{ source: reading.source, docType: reading.docType, name, birth: labelled(BIRTH_LABEL) }] : []
+  }
   const get = (id) => (reading.fields ?? []).find((f) => f.id === id && !empty(f.value))
   const birth = get('holderBirthDate')
   const out = []
