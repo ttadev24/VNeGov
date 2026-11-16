@@ -44,3 +44,6 @@ export function paperCatalog(docTypes, services, formCodes) {
     }))
   return [...docTypes, ...forms]
 }
+
+/** paperCatalog() of the procedures given, with the document types and form layouts this system ships. */
+export const catalogOf = (services) => paperCatalog(DOC_TYPES, services, FORM_CODES)

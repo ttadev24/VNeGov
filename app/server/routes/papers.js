@@ -21,7 +21,7 @@ import { HttpError } from '../forms.js'
 import { chat as agentChat, localChat as agentLocalChat, visionChat as agentVisionChat, paperProvider as agentPaperProvider } from '../agent.js'
 import { PAPER_TYPES, readPages } from '../ocr.js'
 import { readPaper } from '../paperReader.js'
-import { DOC_TYPES as docTypes, FORM_CODES as formCodes, paperCatalog } from '../paperCatalog.js'
+import { DOC_TYPES as docTypes, catalogOf } from '../paperCatalog.js'
 import { validReading } from '../paperChecks.js'
 import { readWithVision } from '../paperVision.js'
 import { replyToPapers } from '../paperReply.js'
@@ -83,7 +83,7 @@ export default async function paperRoutes(app, { gw, bffToken, chat = agentChat,
       throw new HttpError(503, CHECKS_DOWN)
     }
   }
-  const visionCatalog = async () => paperCatalog(docTypes, await publishedServices(), formCodes)
+  const visionCatalog = async () => catalogOf(await publishedServices())
 
   // Without the ward lookup the reply still goes out, only without old-place labels.
   async function places(log) {
@@ -105,7 +105,7 @@ export default async function paperRoutes(app, { gw, bffToken, chat = agentChat,
     if (!readings.every(validReading) || !earlier.every(validReading)) throw new HttpError(400, 'Giấy đã đọc không hợp lệ')
     if (serviceCode !== undefined && (typeof serviceCode !== 'string' || !REPLY_SERVICE_CODE.test(serviceCode))) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
     const services = await replyServices()
-    const papers = paperCatalog(docTypes, services, formCodes)
+    const papers = catalogOf(services)
     if (!readings.every((r) => papers.some((t) => t.code === r.docType))) throw new HttpError(400, 'Loại giấy tờ không hợp lệ')
     const clean = ({ source, docType, fields }) => ({ source, docType, fields: fields.map(({ id, value, checked }) => ({ id, value, checked: checked !== false })) })
     // The papers confirmed before come from the tab: one whose type is gone (a withdrawn form) is left out, and this turn's copy of a source wins.
