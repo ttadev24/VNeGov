@@ -122,6 +122,18 @@ read_number=$(jq -r '.fields[]? | select(.id == "number") | .value' <<<"$paper")
 stored=$(curl -s "$PUB/public/checklists/$(jq -r .code <<<"$sheet")")
 check "scenario 1: the stored sheet carries no value read from the paper" 0 "$([ -z "$read_number" ] && echo 0 || grep -cF -- "$read_number" <<<"$stored" || true)"
 
+# One code serves the whole life of a sheet: adding the downloaded declaration updates it in place, and the sheet states its next step and how long it is kept.
+sheet_code=$(jq -r .code <<<"$sheet")
+check "scenario 1: the new sheet says what to do next" true "$(jq '(.checklist.next.step // "") != ""' <<<"$sheet")"
+check "scenario 1: the new sheet says until when it is kept" true "$(jq '(.expiresAt // "") != ""' <<<"$sheet")"
+updated=$(curl -s -X PATCH -H 'Content-Type: application/json' "$PUB/public/checklists/$sheet_code" -d '{"confirmed":[{"docType":"to-khai","source":"tai-xuong"}]}')
+check "scenario 1: the sheet keeps its code after the declaration is added" "$sheet_code" "$(jq -r .code <<<"$updated")"
+check "scenario 1: the declaration counts as in hand" have "$(jq -r '.checklist.items[] | select(.key == "to-khai") | .status' <<<"$updated")"
+check "scenario 1: the updated sheet still says what to do next" true "$(jq '(.checklist.next.step // "") != ""' <<<"$updated")"
+check "scenario 1: the updated sheet still says until when it is kept" true "$(jq '(.expiresAt // "") != ""' <<<"$updated")"
+check "scenario 1: ticking a paper the sheet does not have is refused" 400 \
+  "$(curl -s -o /dev/null -w '%{http_code}' -X PATCH -H 'Content-Type: application/json' "$PUB/public/checklists/$sheet_code" -d '{"tick":["khong-co"]}')"
+
 # The prefilled declaration is a PDF; the values go in the request and are not kept.
 values=$(jq -c '[.fields[]? | {key: .id, value: .value}] | from_entries' <<<"$paper")
 # Saved to a file first: piping into `head -c 4` closes the pipe early, and curl then fails with exit 23 under pipefail.

@@ -71,7 +71,8 @@ test('a photo of a divorce decision sent in Hỏi đáp is framed, corrected, co
   const reads = []
   page.on('request', (r) => {
     const url = new URL(r.url())
-    if (r.method() === 'POST' && url.pathname === '/public/checklists') sheets.push(r.postDataJSON())
+    // Making a sheet and updating it in place (PATCH of its code) carry the same body.
+    if (['POST', 'PATCH'].includes(r.method()) && /^\/public\/checklists(\/[^/]+)?$/.test(url.pathname)) sheets.push(r.postDataJSON())
     if (r.method() === 'POST' && url.pathname === '/public/papers/read') reads.push(url)
   })
 
@@ -116,12 +117,14 @@ test('a photo of a divorce decision sent in Hỏi đáp is framed, corrected, co
   await expect(item).toBeVisible()
   await expect(item.getByText('Đã có')).toBeVisible()
 
-  // Privacy: the sheet request names the kind and the source only, and localStorage holds none of the values.
+  // Privacy: `confirmed` names the kind and the source only (the values travel in `papers`, to be checked and not kept), the stored
+  // sheet holds none of the values, and localStorage holds none either.
   expect(sheets.length).toBeGreaterThan(0)
   for (const body of sheets) {
-    for (const c of body.confirmed) expect(Object.keys(c).sort()).toEqual(['docType', 'source'])
-    for (const value of [...read, 'Giá trị đã sửa thử']) expect(JSON.stringify(body)).not.toContain(value)
+    for (const c of body.confirmed ?? []) expect(Object.keys(c).sort()).toEqual(['docType', 'source'])
   }
+  const stored = await (await page.request.get(`/public/checklists/${new URL(page.url()).searchParams.get('ma')}`)).text()
+  for (const value of [...read, 'Giá trị đã sửa thử']) expect(stored).not.toContain(value)
   const local = await page.evaluate(() => JSON.stringify({ ...localStorage }))
   for (const value of [...read, 'Giá trị đã sửa thử']) expect(local).not.toContain(value)
   const session = await page.evaluate(() => sessionStorage.getItem('vnegov.giay'))
