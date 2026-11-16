@@ -78,12 +78,15 @@ if (VISION) {
       const { pages } = await readPages(buf, type, { maxPages: 2, allowBlank: true })
       const reading = await readWithVision({ buf, type, pages, docTypes: catalog })
       row.fellBack = reading === null // no key budget left, a model error or an answer that was not one valid reading
-      const got = new Map((reading?.fields ?? []).map((f) => [f.id, f]))
+      // A paper of no catalogue type has server-made ids (f1, f2...), so its expected fields are keyed by the label printed.
+      const key = sample.docType === 'giay-to-khac' ? (f) => norm(f.label) : (f) => f.id
+      const got = new Map((reading?.fields ?? []).map((f) => [key(f), f]))
       row.kindRight = reading?.kind === kindOf(sample) && (kindOf(sample) !== 'paper' || reading.docType === sample.docType)
       row.checked = [...got.values()].filter((f) => f.checked).length
       for (const [id, value] of Object.entries(sample.fields)) {
-        if (!got.has(id)) row.missed.push(id)
-        else if (norm(got.get(id).value) === norm(value)) row.right++
+        const field = got.get(sample.docType === 'giay-to-khac' ? norm(id) : id)
+        if (!field) row.missed.push(id)
+        else if (norm(field.value) === norm(value)) row.right++
         else row.wrong.push(id)
       }
     } catch (err) {

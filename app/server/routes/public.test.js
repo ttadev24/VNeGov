@@ -214,6 +214,26 @@ test('ask names a declaration form from its published procedure, and leaves out 
   assert.match(asked, /Họ và tên: TRẦN THỊ BÍCH PHƯỢNG/)
 })
 
+test('ask names a generic paper by the title and labels the browser kept, as user content only', async (t) => {
+  const diploma = { docType: 'giay-to-khac', name: 'Bằng tốt nghiệp\ntrung học phổ thông', fields: [{ id: 'f1', label: 'Họ và  tên', value: 'TRẦN THỊ BÍCH PHƯỢNG' }, { id: 'f2', label: 'Xếp loại', value: '  ' }] }
+  const seen = []
+  const { ask } = await start(t, { ruleBody: null, chat: async (messages) => { seen.push(messages); return answerCall } })
+  assert.equal((await ask({ question: 'bằng này dùng làm gì?', papers: [diploma] })).statusCode, 200)
+  const user = seen[0].find((m) => m.role === 'user').content
+  assert.match(user, /- Bằng tốt nghiệp trung học phổ thông\n {2}Họ và tên: TRẦN THỊ BÍCH PHƯỢNG$/)
+  assert.ok(!user.includes('Xếp loại') && !user.includes('Giấy tờ khác'))
+  assert.ok(!seen[0].find((m) => m.role === 'system').content.includes('Bằng tốt nghiệp'))
+})
+
+test('ask refuses a generic paper without its title or labels, or with them too long', async (t) => {
+  const { ask } = await start(t, { ruleBody: null })
+  const paper = (over) => ({ docType: 'giay-to-khac', name: 'Biên lai', fields: [{ id: 'f1', label: 'Số', value: '1' }], ...over })
+  for (const bad of [paper({ name: undefined }), paper({ name: ' ' }), paper({ name: 'a'.repeat(121) }), paper({ fields: [{ id: 'f1', value: '1' }] }), paper({ fields: [{ id: 'f1', label: 'a'.repeat(81), value: '1' }] }), paper({ fields: [{ id: 'f1', label: 3, value: '1' }] })]) {
+    assert.equal((await ask({ question: 'cần gì?', papers: [bad] })).statusCode, 400, JSON.stringify(bad).slice(0, 90))
+  }
+  assert.equal((await ask({ question: 'cần gì?', papers: [paper()] })).statusCode, 200)
+})
+
 test('ask refuses a paper of unknown type', async (t) => {
   const { ask } = await start(t, { ruleBody: null })
   const r = await ask({ question: 'cần gì?', papers: [{ docType: 'khong-co', fields: [] }] })

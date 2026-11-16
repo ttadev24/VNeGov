@@ -79,6 +79,8 @@ function defaultSuggestions({ read, catalog, warned, places, service }) {
   for (const r of read) {
     const type = typeOf(catalog, r.docType)
     if (type?.form) out.push('Sửa lại tờ khai này thế nào?')
+    // A printed title can be long and is the citizen's own paper: the question stays general.
+    else if (type?.generic) out.push('Giấy này dùng làm được thủ tục gì?')
     else if (type) out.push(`${type.name.split('/')[0]} này dùng làm được thủ tục gì?`)
   }
   if (warned) out.push('Giấy tờ ghi sai hoặc lệch nhau thì phải làm sao?')
@@ -93,9 +95,11 @@ function prompt({ message, readings, catalog, checks, options }) {
   const listed = options.length ? options.map((o) => `- ${o.code}: ${o.name}`).join('\n') : '(không có)'
   const papers = readings.map((r) => {
     const type = typeOf(catalog, r.docType)
+    // A generic paper is named by its printed title and labels; a catalogue paper only ever by the catalogue's.
     const labels = new Map((type?.fields ?? []).map((f) => [f.id, f.label]))
-    const fields = (r.fields ?? []).filter((f) => norm(f.value ?? '')).map((f) => `${labels.get(f.id) ?? f.id}: ${norm(f.value)}${f.checked === false ? ' (AI đọc)' : ''}`)
-    return `- ${sourceLabel(r.source)}, ${type?.name ?? r.docType}: ${fields.length ? fields.join('; ') : 'chưa đọc được trường nào'}`
+    const label = (f) => (type?.generic ? f.label : labels.get(f.id)) ?? f.id
+    const fields = (r.fields ?? []).filter((f) => norm(f.value ?? '')).map((f) => `${label(f)}: ${norm(f.value)}${f.checked === false ? ' (AI đọc)' : ''}`)
+    return `- ${sourceLabel(r.source)}, ${(type?.generic && r.name) || type?.name || r.docType}: ${fields.length ? fields.join('; ') : 'chưa đọc được trường nào'}`
   })
   return [
     {

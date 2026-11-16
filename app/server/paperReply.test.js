@@ -209,3 +209,14 @@ test('the page serviceCode is offered first, kept unless the model picks another
   assert.equal(unpublished.serviceCode, undefined)
   assert.deepEqual(actions(unpublished.blocks), ['upload'])
 })
+
+test('a generic paper reaches the model under its printed title and labels, and its default question names no type', async () => {
+  const diploma = { source: 'anh-2', docType: 'giay-to-khac', name: 'Bằng tốt nghiệp trung học phổ thông', fields: [{ id: 'f1', label: 'Họ và tên', value: 'TRẦN THỊ BÍCH PHƯỢNG', checked: true }, { id: 'f2', label: 'Xếp loại', value: 'Khá', checked: false }] }
+  let user
+  const chat = async (messages) => { user = messages[1].content; return replies({ text: 'Tôi đã đọc bằng của bạn.' })() }
+  const out = await reply({ readings: [diploma], chat })
+  assert.match(user, /ảnh 2, Bằng tốt nghiệp trung học phổ thông: Họ và tên: TRẦN THỊ BÍCH PHƯỢNG; Xếp loại: Khá \(AI đọc\)/)
+  assert.ok(!user.includes('f1') && !user.includes('Giấy tờ khác'))
+  assert.ok(out.suggestions.includes('Giấy này dùng làm được thủ tục gì?'))
+  assert.ok(!out.suggestions.some((q) => q.includes('Giấy tờ khác')))
+})

@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { paperCatalog } from './paperCatalog.js'
+import { GENERIC, paperCatalog } from './paperCatalog.js'
 
 const read = (path) => JSON.parse(readFileSync(new URL(`../data/${path}`, import.meta.url), 'utf8'))
 const docTypes = read('doc-types.json')
@@ -29,10 +29,17 @@ const service = read('services/1.004873.jsonld')
 test('paperCatalog adds the 1.004873 form with its required fields', () => {
   const catalog = paperCatalog(docTypes, [service, read('services/1.000894.jsonld')], ['1.004873'])
   assert.deepEqual(catalog.slice(0, docTypes.length), docTypes, 'the base catalog stays first and unchanged')
-  assert.equal(catalog.length, docTypes.length + 1, 'only a procedure with a form layout gets a form entry')
-  const form = catalog.at(-1)
+  assert.equal(catalog.length, docTypes.length + 2, 'only a procedure with a form layout gets a form entry, then the generic type')
+  const form = catalog.at(-2)
   assert.deepEqual({ code: form.code, name: form.name, form: form.form }, { code: 'to-khai-1.004873', name: 'Tờ khai cấp Giấy xác nhận tình trạng hôn nhân', form: '1.004873' }, 'the procedure name reads on in lower case')
   const holderName = form.fields.find((f) => f.id === 'holderName')
   assert.deepEqual(holderName, { id: 'holderName', label: 'Họ, chữ đệm và tên', type: 'text', required: true })
   assert.equal(form.fields.find((f) => f.id === 'purpose_detail').required, false)
+})
+
+test('paperCatalog ends with the generic type for any other paper, which doc-types.json, and so the rule designer, never lists', () => {
+  const catalog = paperCatalog(docTypes, [], [])
+  assert.deepEqual(catalog.at(-1), GENERIC)
+  assert.deepEqual({ code: GENERIC.code, name: GENERIC.name, fields: GENERIC.fields }, { code: 'giay-to-khac', name: 'Giấy tờ khác', fields: [] })
+  assert.equal(docTypes.some((t) => t.code === GENERIC.code), false)
 })
