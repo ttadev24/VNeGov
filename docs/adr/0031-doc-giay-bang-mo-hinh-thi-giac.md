@@ -42,23 +42,27 @@ ADR 0030 cho trợ lý dùng Claude nhưng giữ việc đọc giấy tờ ở m
 - Ảnh và giá trị đọc được không ghi đĩa, không vào SeaweedFS, nhật ký hay RAG. Trên website chỉ có một dòng chung, không nêu tên mô hình, và chỉ hiện khi `GET /public/assistant` trả `paperCloud: true`.
 - Đường `local` không đọc được chữ viết tay và nhận ra ảnh không phải giấy tờ kém hơn; đường này trả lời "không đọc được chữ trên ảnh" hoặc "chưa nhận ra đây là giấy tờ nào" thay vì đoán.
 - Lượt đọc ảnh tính vào `ANTHROPIC_DAILY_CALLS` cùng lượt hỏi đáp.
+- **Giới hạn ảnh của Anthropic.** Theo trang [Vision](https://platform.claude.com/docs/en/build-with-claude/vision) (đọc ngày 16/11/2026), Claude API nhận mỗi ảnh tối đa 10 MB **sau khi mã hoá base64** và tối đa 8000×8000 px; ảnh lớn hơn độ phân giải gốc của mô hình (cạnh dài 2576 px với các mô hình từ Claude 4.7 trở đi) được Anthropic thu nhỏ trước khi đọc. Máy chủ nhận tệp tới `PAPER_MAX_BYTES` (mặc định 10 MiB) và gửi nguyên tệp, không thu nhỏ; base64 làm tệp lớn thêm khoảng một phần ba, nên một ảnh trên khoảng 7,5 MB bị Anthropic từ chối và được đọc bằng đường `local` như mọi lỗi khác. Người dân không thấy lỗi, chỉ mất chất lượng của đường `anthropic` cho ảnh đó. Ảnh chụp bằng điện thoại thường dưới mức này; trang PDF đi dưới dạng ảnh xem trước JPEG do dịch vụ `ocr` dựng nên nhỏ hơn nhiều.
+- **Đổi mô hình.** `visionChat()` buộc gọi công cụ bằng `tool_choice: { type: 'tool' }`. Theo hướng dẫn chuyển mô hình của Anthropic, Claude Haiku 5.5 (`claude-haiku-5-5`, mặc định) nhận cách này, kể cả khi bật suy nghĩ, nhưng khi đó trả lời bắt đầu ngay bằng lời gọi công cụ, không có bước suy nghĩ. Claude Opus 5.5 và Claude Sonnet 5.5 trả lỗi 400 cho `tool_choice` loại `tool` hay `any`. Vì vậy nếu đặt `ANTHROPIC_MODEL` sang một trong hai mô hình đó, mọi ảnh sẽ lặng lẽ đọc bằng đường `local` (nhật ký ghi `Anthropic paper call failed (BadRequestError 400)`). Muốn dùng các mô hình đó cần đổi `visionChat()` sang `tool_choice: { type: 'auto' }` kèm lời nhắc gọi công cụ và đo lại.
 
 ## Kết quả đánh giá
 
-**Chưa đo. Các số dưới đây được điền sau lần chạy đánh giá cuối của nhánh này; không có số nào được ước lượng hay chép từ nơi khác.**
+Đo ngày 16/11/2026 trên commit `2098fe8`, trước khi máy chủ đổi sang khớp giá trị theo nguyên từ của dòng OCR (một giá trị chỉ là mảnh của một số hay một từ dài hơn không còn được tính là «đã kiểm»). Số trường «đã kiểm» của lần đo sau có thể thấp hơn một chút.
 
 Bộ mẫu là `app/data/sample-papers/` (giấy giả do `scripts/build-sample-papers.mjs` dựng). Ngoài 17 tệp của ADR 0023, bộ mẫu có bốn tệp cho bốn kịch bản demo (`giay-khai-sinh-lech.png`, `xac-nhan-cu-tru-dia-danh-cu.png`, `to-khai-1.004873-thieu.png`, `khong-phai-giay.png`) và một chỗ giữ sẵn cho tờ khai viết tay `to-khai-1.004873-viet-tay.jpg` (khoá `pending` trong `expected.json`: nhóm tự in, điền tay bằng tên và số giả rồi chụp; `eval-ocr.mjs` bỏ qua mục này và nhắc trên stderr).
 
 Cách đo:
 
-- Đường `local`: `OCR_URL=... LLM_URL=... LLM_MODEL=... node scripts/eval-ocr.mjs --read-paper`. Chỉ chạy trên các giấy có loại trong `doc-types.json`.
-- Đường `anthropic`: `OCR_URL=... ANTHROPIC_API_KEY=... ANTHROPIC_DAILY_CALLS=100 node scripts/eval-ocr.mjs --vision`. Chạy trên mọi mẫu (cả tờ khai và ảnh không phải giấy tờ), ghi số trường đúng, số trường «đã kiểm» (khớp một dòng OCR) và độ trễ trung bình mỗi tệp. Lệnh này gửi các ảnh mẫu tới Anthropic.
+- Đường `local`: `OCR_URL=... LLM_URL=... LLM_MODEL=... node scripts/eval-ocr.mjs --read-paper`, với `qwen3:4b-instruct` và Tesseract. Chỉ chạy trên các giấy có loại trong `doc-types.json`.
+- Đường `anthropic`: `OCR_URL=... ANTHROPIC_API_KEY=... ANTHROPIC_DAILY_CALLS=100 node scripts/eval-ocr.mjs --vision`, với `claude-haiku-5-5`. Chạy trên mọi mẫu (cả tờ khai và ảnh không phải giấy tờ). Lệnh này gửi các ảnh mẫu tới Anthropic.
 
 | | `local` (`--read-paper`) | `anthropic` (`--vision`) |
 |---|---|---|
-| Số trường đúng / tổng | _điền sau lần chạy cuối_ | _điền sau lần chạy cuối_ |
-| Số trường «đã kiểm» | _điền sau lần chạy cuối_ | _điền sau lần chạy cuối_ |
-| Độ trễ trung bình mỗi tệp | _điền sau lần chạy cuối_ | _điền sau lần chạy cuối_ |
-| Nhận đúng ảnh không phải giấy tờ | không đo (đường này trả «chưa đọc được chữ») | _điền sau lần chạy cuối_ |
+| Nhận đúng loại (`typeAccuracy` với `local`; `kindAccuracy` với `anthropic`: đúng là giấy tờ hay không và, với giấy tờ, đúng mã loại giấy) | 94,7% | 100% |
+| Trường đúng | 19,4% (45 trường sai) | 100% (70/70) |
+| Số trường «đã kiểm» (khớp một dòng OCR, có khung) | không đo riêng (đường này chỉ giữ trường khớp dòng) | 61/70 |
+| Độ trễ trung bình mỗi tệp | không đo | 2,54 giây |
+| Số tệp phải đọc lại bằng đường `local` | không áp dụng | 0 |
+| Nhận đúng ảnh không phải giấy tờ | không đo (đường này trả «chưa đọc được chữ») | đúng (`khong-phai-giay.png` nằm trong `kindAccuracy`) |
 
-Nếu máy chạy cuối không có khoá Anthropic, cột `anthropic` phải ghi rõ «chưa đo đường `anthropic`» thay vì để trống.
+Cùng lệnh `--read-paper` chạy trên mã của `main` cho 100% nhận đúng loại, 21,7% trường đúng, 41 trường sai. Độ chính xác trường thấp của đường `local` đã có sẵn trên `main`; phần giảm nhỏ đến từ các giấy mẫu mới thêm. Con số 85% trong ADR 0023 là độ chính xác ký tự của OCR, không phải độ chính xác trường của bộ đọc giấy, nên không so được với các số trên.
