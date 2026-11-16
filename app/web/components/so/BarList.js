@@ -19,7 +19,7 @@
 // ============================================================================
 import Link from 'next/link'
 
-/** Horizontal bars, longest first; each row opens its source list. Bar length is the value over the largest value. */
+/** Horizontal bars, longest first; a row with `href` opens its source list. Bar length is the value over the largest value. */
 export default function BarList({ rows, empty }) {
   if (!rows.length) return <p className="so-empty">{empty}</p>
   const max = Math.max(...rows.map((r) => r.value), 1)
@@ -27,7 +27,7 @@ export default function BarList({ rows, empty }) {
     <ol className="so-bars">
       {rows.map((r) => (
         <li key={r.key}>
-          <Link href={r.href} className="so-bar-name">{r.label}</Link>
+          {r.href ? <Link href={r.href} className="so-bar-name">{r.label}</Link> : <span className="so-bar-name">{r.label}</span>}
           <svg className="so-bar-svg" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
             <rect x="0" y="0" width="100" height="8" rx="2" className="so-bar-track" />
             <rect x="0" y="0" width={Math.max((r.value / max) * 100, 1.5)} height="8" rx="2" className="so-bar-fill" />
