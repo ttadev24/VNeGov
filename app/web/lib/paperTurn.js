@@ -73,15 +73,23 @@ const filled = (fields) => (Array.isArray(fields) ? fields : [])
  * The body of POST /public/papers/reply. `items` are the turn's readings, each with the `source` label (anh-1...) added.
  * Returns null when no reading is a paper: the server answers 400 to an empty `readings`, so the caller skips the call then.
  * A paper whose fields are all empty is kept, so the server can say nothing was read and ask for a retake.
+ * `earlier` are the papers confirmed before (paperSession.earlierPapers()): sent for the checks across papers, once per source,
+ * none that is a paper of this turn or has no filled field, and only as many as keep the two lists within ten papers.
  * Never carries a box, the pages or the image.
  */
-export function replyBody({ message = '', items = [], serviceCode } = {}) {
+export function replyBody({ message = '', items = [], serviceCode, earlier = [] } = {}) {
   const readings = (Array.isArray(items) ? items : []).filter(isPaper).slice(0, MAX_READINGS)
     .map((item) => ({ source: item.source, docType: item.docType, fields: filled(item.fields) }))
   if (readings.length === 0) return null
+  const seen = new Set(readings.map((r) => r.source))
+  const before = (Array.isArray(earlier) ? earlier : []).filter(isPaper)
+    .map((p) => ({ source: p.source, docType: p.docType, fields: filled(p.fields).map(({ id, value }) => ({ id, value })) }))
+    .filter((p) => p.fields.length > 0 && !seen.has(p.source) && seen.add(p.source))
+    .slice(0, MAX_READINGS - readings.length)
   return {
     message: String(message ?? '').trim().slice(0, MAX_MESSAGE),
     readings,
+    ...(before.length && { earlier: before }),
     ...(SERVICE_CODE.test(serviceCode ?? '') && { serviceCode }),
   }
 }

@@ -24,7 +24,7 @@ import { publicApi } from '../../../lib/api.js'
 import { readChat, saveChat } from '../../../lib/intent.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeAsk from '../../../components/large/LargeAsk.js'
-import { addPaper, confirmed, followUpPapers, rememberConversation } from '../../../lib/paperSession.js'
+import { addPaper, confirmed, earlierPapers, followUpPapers, rememberConversation } from '../../../lib/paperSession.js'
 import { askPapers, chatToSave, confirmedPaper, corrected, expectedTypes, pickFiles, readAll, readFailure, replyBody, replyFailure, settled, takeSource } from '../../../lib/paperTurn.js'
 import { askHistory } from '../../../lib/helpers.js'
 import { ASK_BACK_REASON, choiceView, followUp, latestAnswerId, replyView } from '../../../lib/blocks.js'
@@ -305,9 +305,9 @@ export default function AskPage() {
   }
 
   // The server's checks and reply for what was read. With no paper among the photos there is nothing to check: no call, and
-  // the cards' own sentences are the reply.
+  // the cards' own sentences are the reply. The papers confirmed before go along, so this turn's are checked against them too.
   async function replyTo(turnId, { message, items, serviceCode }) {
-    const body = replyBody({ message, items, serviceCode })
+    const body = replyBody({ message, items, serviceCode, earlier: earlierPapers() })
     if (!body) return
     patchTurn(turnId, { replying: true, replyError: undefined })
     try {

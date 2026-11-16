@@ -341,6 +341,20 @@ test('reply refuses a body past 64 KB with 413 in Vietnamese and takes one past 
   assert.equal((await postReply(app, wide)).statusCode, 200)
 })
 
+test('reply checks the turn against the papers confirmed before, drops one of an unknown type and keeps ten papers in all', async () => {
+  const { app } = await build({ assistant: replySays({ text: 'Đây là giấy của bạn.' }) })
+  const older = (source, date, docType = 'giay-khai-sinh') => ({ source, docType, fields: [{ id: 'holderName', value: 'TRẦN THỊ BÍCH PHƯỢNG' }, { id: 'holderBirthDate', value: date }] })
+  const turn = { ...cardReading('anh-3'), fields: [...cardReading('anh-3').fields, { id: 'holderBirthDate', value: '14/03/1985', checked: true }] }
+  const res = await postReply(app, { readings: [turn], earlier: [older('anh-1', '15/03/1985'), older('anh-2', '15/03/1985', 'khong-co'), older('anh-3', '01/01/2000')] })
+  assert.equal(res.statusCode, 200)
+  const items = res.json().blocks.find((b) => b.type === 'paper-issues').items
+  assert.deepEqual(items.map((i) => [i.a.source, i.b.source]), [['anh-3', 'anh-1']], 'the unknown type is dropped and the turn\'s own anh-3 wins')
+  assert.equal((await postReply(app, { readings: [turn], earlier: Array.from({ length: 10 }, (_, i) => older(`anh-${i + 10}`, '15/03/1985')) })).statusCode, 400, 'eleven papers in all')
+  for (const earlier of ['x', [{ source: 'anh-1', docType: 'can-cuoc', fields: 'x' }], [null]]) {
+    assert.equal((await postReply(app, { readings: [turn], earlier })).statusCode, 400, JSON.stringify(earlier))
+  }
+})
+
 test('reply refuses a reading with 21 fields with 400', async () => {
   const { app } = await build()
   const fields = Array.from({ length: 21 }, (_, i) => ({ id: `f${i}`, value: 'x', checked: true }))

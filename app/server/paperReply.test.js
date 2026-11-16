@@ -128,6 +128,16 @@ test('the server checks become issue and place blocks, and the default lead coun
   assert.equal(r.text, 'Tôi đã đọc 3 giấy và thấy 1 chỗ cần xem lại.')
 })
 
+test('a paper of this turn is checked against the papers confirmed before, which are not read again', async () => {
+  const birth = (source, date) => ({ source, docType: 'giay-khai-sinh', fields: [f('holderName', 'TRẦN THỊ BÍCH PHƯỢNG'), f('holderBirthDate', date)] })
+  const earlier = [birth('anh-1', '15/03/1985'), birth('anh-2', '16/03/1985')]
+  const r = await reply({ readings: [{ ...card, source: 'anh-3' }], earlier, chat: async () => { throw new Error('down') } })
+  const items = r.blocks.find((b) => b.type === 'paper-issues').items
+  // anh-3 against each paper from before; the two from before differ too, but that was told on their own turn.
+  assert.deepEqual(items.map((i) => [i.fieldId, i.a.source, i.b.source]), [['holderBirthDate', 'anh-3', 'anh-1'], ['holderBirthDate', 'anh-3', 'anh-2']])
+  assert.equal(r.text, 'Tôi đã đọc 1 giấy và thấy 2 chỗ cần xem lại.', 'the papers from before are not counted as read')
+})
+
 test('defaultLead tells no fields, warnings and none apart', () => {
   assert.equal(defaultLead({ readings: [{ docType: 'can-cuoc', fields: [f('holderName', ' ')] }], issues: [], mismatches: [] }), 'Tôi chưa đọc được thông tin trên giấy. Bạn chụp lại rõ hơn nhé.')
   assert.equal(defaultLead({ readings: [card, card], issues: [{}], mismatches: [{}, {}] }), 'Tôi đã đọc 2 giấy và thấy 3 chỗ cần xem lại.')

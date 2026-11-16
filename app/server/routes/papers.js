@@ -101,18 +101,22 @@ export default async function paperRoutes(app, { gw, bffToken, chat = agentChat,
   // The readings of this turn come back from the browser: types and fields, never a photo. Nothing of them is stored.
   app.post('/public/papers/reply', { bodyLimit: 65536, errorHandler: replyRefusal, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
     const started = performance.now()
-    const { message = '', readings, serviceCode } = req.body ?? {}
+    const { message = '', readings, earlier = [], serviceCode } = req.body ?? {}
     if (typeof message !== 'string' || message.length > MAX_MESSAGE) throw new HttpError(400, `Lời nhắn tối đa ${MAX_MESSAGE} ký tự`)
     if (!Array.isArray(readings) || !readings.length || readings.length > MAX_READINGS) throw new HttpError(400, `Cần từ 1 đến ${MAX_READINGS} giấy đã đọc`)
-    if (!readings.every(validReading)) throw new HttpError(400, 'Giấy đã đọc không hợp lệ')
+    if (!Array.isArray(earlier) || readings.length + earlier.length > MAX_READINGS) throw new HttpError(400, `Cần từ 1 đến ${MAX_READINGS} giấy đã đọc`)
+    if (!readings.every(validReading) || !earlier.every(validReading)) throw new HttpError(400, 'Giấy đã đọc không hợp lệ')
     if (serviceCode !== undefined && (typeof serviceCode !== 'string' || !REPLY_SERVICE_CODE.test(serviceCode))) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
     const services = await replyServices()
     const papers = paperCatalog(docTypes, services, formCodes)
     if (!readings.every((r) => papers.some((t) => t.code === r.docType))) throw new HttpError(400, 'Loại giấy tờ không hợp lệ')
-    const clean = readings.map(({ source, docType, fields }) => ({ source, docType, fields: fields.map(({ id, value, checked }) => ({ id, value, checked: checked !== false })) }))
-    const reply = await replyToPapers({ message: message.trim(), readings: clean, serviceCode, services, catalog: papers, index: await places(req.log), chat, log: req.log })
+    const clean = ({ source, docType, fields }) => ({ source, docType, fields: fields.map(({ id, value, checked }) => ({ id, value, checked: checked !== false })) })
+    // The papers confirmed before come from the tab: one whose type is gone (a withdrawn form) is left out, and this turn's copy of a source wins.
+    const turn = new Set(readings.map((r) => r.source))
+    const before = earlier.filter((r) => papers.some((t) => t.code === r.docType) && !turn.has(r.source) && turn.add(r.source)).map(clean)
+    const reply = await replyToPapers({ message: message.trim(), readings: readings.map(clean), earlier: before, serviceCode, services, catalog: papers, index: await places(req.log), chat, log: req.log })
     const warnings = reply.blocks.find((b) => b.type === 'paper-issues')?.items.length ?? 0
-    req.log.info({ papers: clean.length, warnings, ms: Math.round(performance.now() - started) }, 'paper reply')
+    req.log.info({ papers: readings.length, earlier: before.length, warnings, ms: Math.round(performance.now() - started) }, 'paper reply')
     return reply
   })
 

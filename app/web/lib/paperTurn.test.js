@@ -111,6 +111,23 @@ test('replyBody carries no box and no not-paper reading', () => {
   assert.doesNotMatch(JSON.stringify(body), /box|pages|label|page"/)
 })
 
+test('replyBody adds the papers confirmed before, for the checks across papers: not this turn\'s, once each, ten papers in all', () => {
+  const name = (value) => [{ id: 'holderName', value }]
+  const earlier = [
+    { source: 'anh-1', docType: 'giay-khai-sinh', fields: name('Trần Thị Bình') },
+    { source: 'anh-1', docType: 'giay-khai-sinh', fields: name('Trần Thị Bình') },
+    { source: 'anh-3', docType: 'can-cuoc', fields: name('Cũ') },
+    { source: 'anh-4', docType: 'can-cuoc', fields: [] },
+  ]
+  const body = replyBody({ items: [paper('anh-3', name('Mới'))], earlier })
+  assert.deepEqual(body.earlier, [{ source: 'anh-1', docType: 'giay-khai-sinh', fields: [{ id: 'holderName', value: 'Trần Thị Bình' }] }])
+  assert.deepEqual(body.readings.map((r) => r.source), ['anh-3'])
+  const many = Array.from({ length: 12 }, (_, i) => ({ source: `anh-${i + 20}`, docType: 'can-cuoc', fields: name('An') }))
+  const items = Array.from({ length: 3 }, (_, i) => paper(`anh-${i + 1}`, name('An')))
+  assert.equal(replyBody({ items, earlier: many }).earlier.length, 7)
+  assert.equal('earlier' in replyBody({ items }), false, 'no key without a paper from before')
+})
+
 test('replyBody returns null when no reading is a paper, so the caller skips the call', () => {
   assert.equal(replyBody({ message: 'hi', items: [{ kind: 'not-paper', source: 'anh-1' }] }), null)
   assert.equal(replyBody({ message: 'hi', items: [] }), null)

@@ -119,14 +119,17 @@ function prompt({ message, readings, catalog, checks, options }) {
 /**
  * The answer to a turn of paper photos (spec 6.4, "đường riêng"): the blocks come from the server checks, the model only
  * writes the lead, may choose one of the candidate procedures and offers suggestions. Never grounded: nothing here cites a
- * law, so the lead may not state one. readings are SessionReadings; catalog is paperCatalog()'s; services are JSON-LD;
+ * law, so the lead may not state one. readings are this turn's SessionReadings and earlier the papers confirmed before it, which
+ * only the checks across papers see; catalog is paperCatalog()'s; services are JSON-LD;
  * index is the area lookup, or null when it cannot be loaded. serviceCode is the procedure the citizen came from, if any.
  */
-export async function replyToPapers({ message = '', readings, serviceCode, services, catalog, index, chat, log }) {
+export async function replyToPapers({ message = '', readings, earlier = [], serviceCode, services, catalog, index, chat, log }) {
   // A paper with nothing read has no cell known to be empty: checking it would call every required cell missing.
   const read = readings.filter(hasFields)
   const issues = read.flatMap((r) => fieldIssues(r, catalog))
-  const mismatches = crossCheck(read)
+  // Each of this turn's papers against every other paper of the session; two papers from before were checked on their own turn.
+  const turn = new Set(read.map((r) => r.source))
+  const mismatches = crossCheck([...read, ...earlier.filter(hasFields)]).filter((m) => turn.has(m.a.source) || turn.has(m.b.source))
   const places = index ? oldPlaces(read, index) : []
   const given = services.find((s) => s.identifier === serviceCode)
   const candidates = procedureCandidates(read, services)

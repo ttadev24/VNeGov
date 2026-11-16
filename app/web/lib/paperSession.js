@@ -63,9 +63,18 @@ export function addPaper({ docType, source, fields = [], form }, storage = globa
  * The confirmed papers as a follow-up question in Hỏi đáp carries them (types and fields): a form goes back under the type it was
  * read as (to-khai-<code>), which is the type /public/ask knows; a form kept without its code is left out.
  */
-export const followUpPapers = (storage = globalThis.sessionStorage) => load(storage).flatMap((p) => {
-  if (p.docType !== 'to-khai') return [{ docType: p.docType, fields: p.fields }]
-  return SERVICE_CODE.test(p.form ?? '') ? [{ docType: `to-khai-${p.form}`, fields: p.fields }] : []
+export const followUpPapers = (storage = globalThis.sessionStorage) => earlierPapers(storage).map(({ docType, fields }) => ({ docType, fields }))
+
+// The type a confirmed paper was read as; null for a form kept without its code.
+const readAs = (p) => (p.docType !== 'to-khai' ? p.docType : SERVICE_CODE.test(p.form ?? '') ? `to-khai-${p.form}` : null)
+
+/**
+ * The confirmed papers as POST /public/papers/reply takes them from before the turn (source, type and fields), so a paper of this
+ * turn is checked against them too. A form goes back under the type it was read as; a form kept without its code is left out.
+ */
+export const earlierPapers = (storage = globalThis.sessionStorage) => load(storage).flatMap((p) => {
+  const docType = readAs(p)
+  return docType ? [{ source: p.source, docType, fields: p.fields }] : []
 })
 
 /** What POST /public/checklists may receive: type and source only, never a value. */
