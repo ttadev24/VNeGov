@@ -15,12 +15,14 @@
   "documentsRequired": [
     {
       "name": "Tờ khai cấp Giấy xác nhận tình trạng hôn nhân theo mẫu",
+      "x:shortName": "Tờ khai cấp Giấy xác nhận tình trạng hôn nhân",
       "key": "to-khai",
       "docType": "to-khai",
       "required": true
     },
     {
       "name": "Giấy tờ tùy thân (xuất trình bản chính hoặc cung cấp số định danh cá nhân): Hộ chiếu, Thẻ căn cước công dân, Thẻ căn cước, Giấy chứng nhận căn cước hoặc giấy tờ khác có dán ảnh và thông tin cá nhân do cơ quan có thẩm quyền cấp, còn giá trị sử dụng",
+      "x:shortName": "Căn cước của người yêu cầu (bản chính)",
       "key": "can-cuoc",
       "docType": "can-cuoc",
       "required": true
@@ -33,6 +35,7 @@
     },
     {
       "name": "Giấy xác nhận tình trạng hôn nhân đã được cấp trước đó, nếu yêu cầu cấp lại",
+      "x:shortName": "Giấy xác nhận tình trạng hôn nhân đã cấp trước đó",
       "key": "xac-nhan-hon-nhan-cu",
       "docType": "xac-nhan-hon-nhan-cu",
       "required": false
