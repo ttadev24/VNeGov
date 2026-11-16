@@ -74,8 +74,13 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .so-search { position: relative; flex: 1 1 240px; max-width: 360px; }
   .so-search svg { position: absolute; left: 12px; top: 50%; translate: 0 -50%; width: 18px; height: 18px; color: var(--ink-3); pointer-events: none; }
   .so-search input { padding-left: 40px; }
-  .so-lanes-wrap { display: grid; gap: 12px; }
-  .so-lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; align-items: start; }
+  /* The four lanes: one column on a phone, 2 by 2 from 640px, side by side once the lanes themselves have 1100px (the classify
+     pane open beside them counts, as for the Xưởng columns). */
+  .so-lanes-wrap { container: lanes / inline-size; display: grid; gap: 12px; }
+  .so-lanes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+  @container lanes (min-width: 1100px) {
+    .so-lanes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
   /* Two classes, so the lane filter stays hidden from 640px although .so-filters comes later in this file. */
   .so-filters.so-lane-filter { display: none; }
   @media (max-width: 639px) {
@@ -164,6 +169,21 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .so-msg { display: grid; gap: 2px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); font-size: 14px; line-height: 1.5; }
   .so-msg[data-from='so'] { background: var(--info-soft); }
   .so-msg small { color: var(--ink-3); font-size: 12px; font-weight: 600; }
+  .queue-table-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+
+  /* The Clarify pane: the question, its procedure, the exchange, the suggestions and the compose box in one column (DESIGN.md
+     section 5, Clarify pane and Suggestion). */
+  .clarify-pane { display: grid; gap: 12px; align-content: start; padding: 16px; }
+  .clarify-pane h3, .clarify-exchange h3 { margin: 0; font-size: 15px; font-weight: 700; }
+  .clarify-pane .so-sub { margin: 0; }
+  .clarify-pane p:has(> .btn) { margin: 0; }
+  .clarify-pane .so-field textarea { min-height: 96px; }
+  .clarify-pane .so-field textarea[rows='2'] { min-height: 72px; }
+  .clarify-exchange, .clarify-suggestions { display: grid; gap: 8px; }
+  .clarify-exchange .so-msg small time { font-variant-numeric: tabular-nums; }
+  .clarify-options { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
+  .clarify-suggest { display: grid; justify-items: start; gap: 8px; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); font-size: 14px; line-height: 1.55; }
+  .clarify-suggest p { margin: 0; overflow-wrap: anywhere; }
   .so-cite-chip { padding-right: 4px; }
   .so-cite-chip .cite { margin: 0 4px 0 0; }
   .so-chip-x { position: relative; display: inline-grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: var(--pill); background: transparent; color: var(--ink-3); cursor: pointer; }

@@ -45,6 +45,9 @@ const questionCode = (raw) => {
 const enc = encodeURIComponent
 const MAX_SUGGESTED = 3
 
+// A stored message as staff read it: who wrote, the text, when, and the choices the department offered.
+const messageView = (m) => ({ from: m.sender, text: m.body, at: m.at, ...(Array.isArray(m.options) && m.options.length ? { options: m.options } : {}) })
+
 // When the reminder goes and when the wait ends, counted from the start of the wait; only a waiting question has them.
 const waitClock = (row) => {
   if (row.status !== 'cho-dan' || !row.waiting_since) return { remindAt: null, expiresAt: null }
@@ -175,7 +178,7 @@ export default async function questionRoutes(app, {
       returnReason: row.return_reason ?? null,
       knowledgeId: row.knowledge_id ?? null,
       mergedInto: row.merged_into ?? null,
-      messages: messages.map((m) => ({ from: m.sender, text: m.body, at: m.at, ...(Array.isArray(m.options) && m.options.length ? { options: m.options } : {}) })),
+      messages: messages.map(messageView),
       suggestions: { knowledge, similar: near },
     }
   })
@@ -270,14 +273,30 @@ export default async function questionRoutes(app, {
     return { status: 'dang-soan' }
   })
 
-  app.get('/api/approvals', { preHandler: ldOnly }, async () => {
+  app.get('/api/approvals', { preHandler: ldOnly }, async (req) => {
     const svc = await bffToken()
     const at = now()
     const [rows, drafts] = await Promise.all([
       gw(svc, `/data/questions?status=eq.cho-duyet&select=${STAFF_COLUMNS},drafted_by,draft,checks,ai_draft&order=due_at.asc,created_at.asc`),
       listDrafts({ gw, token: svc, status: 'cho-duyet' }),
     ])
-    const asked = await lastAskedAt(gw, svc, rows)
-    return { answers: rows.map((r) => ({ ...staffRow(r, at, asked.get(r.id)), draftedBy: r.drafted_by ?? null, draft: r.draft, checks: r.checks, aiDraft: r.ai_draft ?? null })), drafts }
+    // The leader reads what the answer rests on: the exchange with the citizen (one read for every answer) and the facts it set.
+    const codes = [...new Set(rows.map((r) => r.context?.serviceCode).filter(Boolean))]
+    const [asked, messages, ruleSets] = await Promise.all([
+      lastAskedAt(gw, svc, rows),
+      rows.length
+        ? gw(svc, `/data/question_messages?question_id=in.${enc(`(${rows.map((r) => r.id).join(',')})`)}&select=question_id,sender,body,at,options&order=at.asc,id.asc`)
+        : [],
+      Promise.all(codes.map(async (code) => [code, await ruleSetFor(gw, svc, code, req.log)])).then((pairs) => new Map(pairs)),
+    ])
+    return {
+      answers: rows.map((r) => ({
+        ...staffRow(r, at, asked.get(r.id)),
+        draftedBy: r.drafted_by ?? null, draft: r.draft, checks: r.checks, aiDraft: r.ai_draft ?? null,
+        messages: messages.filter((m) => m.question_id === r.id).map(messageView),
+        facts: readableFacts(r.context?.facts, ruleSets.get(r.context?.serviceCode) ?? null),
+      })),
+      drafts,
+    }
   })
 }

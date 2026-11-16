@@ -33,15 +33,17 @@ import DraftFields, { draftBody } from '../../../../components/so/DraftFields.js
 import DraftSkeleton from '../../../../components/so/DraftSkeleton.js'
 import DueChip from '../../../../components/so/DueChip.js'
 import SourcePanel from '../../../../components/so/SourcePanel.js'
+import Exchange from '../../../../components/so/Exchange.js'
+import ClarifyPane from './ClarifyPane.js'
 import ClassifyPane from './ClassifyPane.js'
 import ActionBar from '../../../../components/ui/ActionBar.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
 import { reasonText } from '../../../../lib/queue.js'
 
 const MAX_TITLE = 200
-const MAX_ASK = 1000
 const SERVICE_CODE = /^\d\.\d{6}$/
-const SENDER = { so: 'Sở', 'nguoi-dan': 'Người dân' }
+// The clarification stage has its own pane in place of the draft (DESIGN.md section 5, Clarify pane).
+const CLARIFY = ['lam-ro', 'cho-dan']
 
 const blankDraft = (row) => ({
   title: row.question.slice(0, MAX_TITLE),
@@ -51,7 +53,6 @@ const blankDraft = (row) => ({
 })
 
 const STATE_NOTE = {
-  'cho-dan': 'Đang chờ người dân trả lời câu hỏi thêm. Khi họ trả lời, câu hỏi quay lại hàng việc.',
   'cho-duyet': 'Đã trình Lãnh đạo Sở, đang chờ duyệt. Bản này chỉ xem.',
   'da-tra-loi': 'Câu hỏi này đã được trả lời.',
   'da-gop': 'Câu hỏi này đã được gộp vào câu khác.',
@@ -84,8 +85,6 @@ export default function Compose({ id }) {
   const [fromAi, setFromAi] = useState(false)
   const [aiOff, setAiOff] = useState(false)
   const [aiDrafting, setAiDrafting] = useState(false)
-  const [asking, setAsking] = useState(false)
-  const [askText, setAskText] = useState('')
   const [confirmRedo, setConfirmRedo] = useState(false)
 
   const editable = row?.status === 'dang-soan' && me.isCv
@@ -155,15 +154,15 @@ export default function Compose({ id }) {
     refreshSoCounts()
     router.push('/so/hang-viec')
   })
-  const ask = () => run('Đang gửi câu hỏi thêm…', async () => {
-    // The question leaves the specialist's hands, so what is typed so far is kept first.
+  const toClarify = () => run('Đang chuyển sang làm rõ…', async () => {
+    // The question leaves drafting, so what is typed so far is kept first.
     if (dirty && draft.text.trim()) await persist()
-    await api(`/questions/${id}/ask-citizen`, { method: 'POST', body: { text: askText.trim() } })
-    setAsking(false)
-    setAskText('')
+    await api(`/questions/${id}/clarify`, { method: 'POST' })
     refreshSoCounts()
     await load()
   })
+  // A closed question has nothing left to do here; any other move shows the question in its new state.
+  const clarified = (status) => (status === 'da-dong' ? router.push('/so/hang-viec') : load())
   const redo = () => {
     setConfirmRedo(false)
     draftWithAi(draft)
@@ -184,20 +183,23 @@ export default function Compose({ id }) {
 
   const canSubmit = editable && saved && !dirty && checksPassed(checks)
   const blocked = canSubmit ? '' : blockedText({ draft, dirty, saved, checks })
-  const askButton = <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => setAsking(true)}><ChatCircleText aria-hidden="true" />Hỏi thêm người dân</button>
+  const clarifyButton = <button type="button" className="btn" disabled={Boolean(busy)} onClick={again(toClarify)}><ChatCircleText aria-hidden="true" />Cần làm rõ</button>
   const redoButton = <button type="button" className="btn btn-ghost" disabled={Boolean(busy)} onClick={askRedo}><ArrowCounterClockwise aria-hidden="true" />Soạn lại</button>
   return (
     <div className="so-page">
       <header className="so-head">
         <div>
           <Link className="so-back" href="/so/hang-viec"><CaretLeft aria-hidden="true" />Hàng việc</Link>
-          <h1>Soạn trả lời</h1>
-          <p className="so-sub"><span className="so-code">{row.code}</span> <DueChip dueAt={row.dueAt} now={now} /></p>
+          <h1>{CLARIFY.includes(row.status) ? 'Làm rõ với người dân' : 'Soạn trả lời'}</h1>
+          {/* The Clarify pane carries the code and the deadline itself. */}
+          {!CLARIFY.includes(row.status) && <p className="so-sub"><span className="so-code">{row.code}</span> <DueChip dueAt={row.dueAt} now={now} /></p>}
         </div>
       </header>
 
       {row.status === 'moi' ? (
-        <ClassifyPane row={row} canAct={me.isCv} onDone={(action) => (action === 'draft' ? load() : router.push('/so/hang-viec'))} />
+        <ClassifyPane row={row} canAct={me.isCv} onDone={(action) => (action === 'draft' || action === 'clarify' ? load() : router.push('/so/hang-viec'))} />
+      ) : CLARIFY.includes(row.status) ? (
+        <ClarifyPane row={row} me={me} onChanged={clarified} />
       ) : (
         <div className="so-cq">
           <div className="so-compose">
@@ -207,11 +209,7 @@ export default function Compose({ id }) {
               {reasonText(row.context.reason) && <p className="so-note">Lý do chuyển lên: {reasonText(row.context.reason)}</p>}
               {row.returnReason && <p className="so-banner" role="status"><Warning aria-hidden="true" />Lãnh đạo Sở trả về: {row.returnReason}</p>}
               {STATE_NOTE[row.status] && <p className="so-banner" role="status">{STATE_NOTE[row.status]}</p>}
-              {row.messages.length > 0 && (
-                <ol className="so-thread" aria-label="Trao đổi với người dân">
-                  {row.messages.map((m, i) => <li key={i} className="so-msg" data-from={m.from}><small>{SENDER[m.from] ?? m.from}</small>{m.text}</li>)}
-                </ol>
-              )}
+              {(row.messages.length > 0 || row.facts?.length > 0) && <Exchange messages={row.messages} facts={row.facts} title="Trao đổi với người dân" />}
               <div className="so-chips-row">
                 {fromAi && <span className="chip" data-tone="warn"><Sparkle aria-hidden="true" />Bản nháp AI</span>}
                 <CheckChips checks={checks} />
@@ -222,18 +220,8 @@ export default function Compose({ id }) {
               <DraftFields draft={draft} onChange={edit} readOnly={!editable} loading={aiDrafting} />
               {editable && (
                 <>
-                  {asking && (
-                    <div className="so-field">
-                      <label htmlFor="ask-text">Câu hỏi thêm cho người dân</label>
-                      <textarea id="ask-text" rows={3} maxLength={MAX_ASK} value={askText} onChange={(e) => setAskText(e.target.value)} />
-                      <div className="so-actions-row">
-                        <button type="button" className="btn" disabled={!askText.trim() || Boolean(busy)} onClick={again(ask)}>Gửi cho người dân</button>
-                        <button type="button" className="btn btn-ghost" onClick={() => setAsking(false)}>Hủy</button>
-                      </div>
-                    </div>
-                  )}
                   {/* Below 640px the bar keeps only the two buttons that finish the draft; the other two wait here. */}
-                  <div className="so-actions-row so-card-more">{askButton}{redoButton}</div>
+                  <div className="so-actions-row so-card-more">{clarifyButton}{redoButton}</div>
                   <ActionBar always>
                     <div className="so-actbar">
                       {error && <ErrorBlock message={error} kept="Phần bạn đang soạn vẫn còn trên màn hình." onRetry={() => last?.()} />}
@@ -245,7 +233,7 @@ export default function Compose({ id }) {
                         </p>
                       )}
                       <div className="so-actions-row so-actbar-row">
-                        <span className="so-actbar-more">{askButton}{redoButton}</span>
+                        <span className="so-actbar-more">{clarifyButton}{redoButton}</span>
                         <button type="button" className="btn" disabled={Boolean(busy) || !dirty || !draft.title.trim() || !draft.text.trim()} onClick={again(save)}><FloppyDisk aria-hidden="true" />Lưu và kiểm</button>
                         {blocked && <p id={noteId} className="so-actbar-note">{blocked}</p>}
                         <button type="button" className="btn btn-primary so-push" disabled={Boolean(busy) || !canSubmit} aria-describedby={blocked ? noteId : undefined} onClick={again(submit)}><PaperPlaneTilt aria-hidden="true" />Trình Lãnh đạo Sở</button>

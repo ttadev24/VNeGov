@@ -20,7 +20,7 @@
 // The badges on the department rail: the officer's open work, and for the leader the answers and drafts waiting for approval.
 export const REFRESH_EVENT = 'so:refresh'
 
-const OWN_STATUSES = ['moi', 'dang-soan']
+const OWN_STATUSES = ['moi', 'lam-ro', 'dang-soan']
 
 /** questions: GET /api/questions; approvals: GET /api/approvals, or null for someone who may not see it. -> { [href]: number } */
 export function countsFrom(questions, approvals) {

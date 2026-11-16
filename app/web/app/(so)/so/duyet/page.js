@@ -33,6 +33,8 @@ import { useNow } from '../../../../lib/useNow.js'
 import ApproveEffects from '../../../../components/so/ApproveEffects.js'
 import AiDraftDiff from '../../../../components/so/AiDraftDiff.js'
 import CheckChips from '../../../../components/so/CheckChips.js'
+import Exchange from '../../../../components/so/Exchange.js'
+import Disclosure from '../../../../components/answer/Disclosure.js'
 import CiteExcerpts from '../../../../components/so/CiteExcerpts.js'
 import DueChip from '../../../../components/so/DueChip.js'
 import { Bar } from '../../../../components/so/DraftSkeleton.js'
@@ -137,6 +139,12 @@ function Detail({ item, me, reveal, listRef, onChanged }) {
       <h2 id="h-detail" ref={headingRef} tabIndex={-1} className="so-question">{item.title}</h2>
       {item.question && item.question !== item.title && <p className="so-note">Câu hỏi: {item.question}</p>}
       <Body item={item} />
+      {/* What the answer rests on, read-only and folded: the leader opens it when she wants to know (DESIGN.md section C). */}
+      {item.kind === 'answer' && (item.messages.length > 0 || item.facts.length > 0) && (
+        <Disclosure title="Trao đổi với người dân" count={item.messages.length}>
+          <Exchange messages={item.messages} facts={item.facts} />
+        </Disclosure>
+      )}
       <ApproveEffects item={item} today={todayVN()} />
       {error && (
         <ErrorBlock message={`Chưa duyệt được: ${error}`} kept="Bản trình vẫn chờ duyệt, chưa có gì được phát hành." onRetry={approve}>

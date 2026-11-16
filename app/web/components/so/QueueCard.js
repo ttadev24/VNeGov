@@ -17,14 +17,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { Check, ChatCircleText, Sparkle, User, UsersThree } from '@phosphor-icons/react'
-import { SOURCE_LABEL, waitLabel } from '../../lib/queue.js'
+import { ChatCircleText, Check, ClockCountdown, Sparkle, User, UsersThree } from '@phosphor-icons/react'
+import { rowNote, SOURCE_LABEL, waitLabel, wroteNote } from '../../lib/queue.js'
 import DueChip from './DueChip.js'
 
 // The chip that says where the question stands, beyond the lane it sits in.
-function StateChip({ status }) {
-  if (status === 'cho-dan') return <span className="chip" data-tone="warn"><ChatCircleText aria-hidden="true" />Chờ người dân trả lời</span>
-  if (status === 'cho-duyet') return <span className="chip" data-tone="ok"><Check weight="bold" aria-hidden="true" />Đã trình</span>
+function StateChip({ row }) {
+  const note = rowNote(row)
+  if (note === 'Người dân đã trả lời') return <span className="chip" data-tone="info"><ChatCircleText aria-hidden="true" />{note}</span>
+  if (note === 'Hết hạn chờ') return <span className="chip" data-tone="warn"><ClockCountdown aria-hidden="true" />{note}</span>
+  if (note) return <span className="chip" data-tone="warn"><ChatCircleText aria-hidden="true" />{note}</span>
+  if (wroteNote(row)) return <span className="chip"><ChatCircleText aria-hidden="true" />{wroteNote(row)}</span>
+  if (row.status === 'cho-duyet') return <span className="chip" data-tone="ok"><Check weight="bold" aria-hidden="true" />Đã trình</span>
   return null
 }
 
@@ -46,7 +50,7 @@ export default function QueueCard({ row, now, me, selected, onOpen }) {
       </span>
       <span className="queue-card-meta">
         {row.status !== 'cho-dan' && <DueChip dueAt={row.dueAt} now={now} />}
-        <StateChip status={row.status} />
+        <StateChip row={row} />
         {row.similarCount > 0 && <span className="chip" data-tone="info"><UsersThree aria-hidden="true" />{row.similarCount} câu giống</span>}
       </span>
     </button>
