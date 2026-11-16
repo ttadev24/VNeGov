@@ -20,8 +20,9 @@
 import { cvOnly } from '../roles.js'
 import { loadQuestion } from '../questions.js'
 import { enterClarify, markClear, closeQuestion } from '../clarify.js'
+import { aiSuggestions, setService } from '../clarifySuggest.js'
 
-export default async function clarifyRoutes(app, { gw, bffToken, now = () => new Date() }) {
+export default async function clarifyRoutes(app, { gw, bffToken, chat, retrieve, now = () => new Date() }) {
   app.post('/api/questions/:id/clarify', { preHandler: cvOnly }, async (req) => {
     const svc = await bffToken()
     const row = await loadQuestion(gw, svc, req.params.id)
@@ -38,5 +39,18 @@ export default async function clarifyRoutes(app, { gw, bffToken, now = () => new
     const svc = await bffToken()
     const row = await loadQuestion(gw, svc, req.params.id)
     return closeQuestion({ gw, token: svc, row, reason: req.body?.reason, now, log: req.log })
+  })
+
+  app.post('/api/questions/:id/suggest-ai', { preHandler: cvOnly }, async (req) => {
+    const svc = await bffToken()
+    const row = await loadQuestion(gw, svc, req.params.id)
+    const messages = await gw(svc, `/data/question_messages?question_id=eq.${encodeURIComponent(row.id)}&select=sender,body&order=at.asc,id.asc`)
+    return { suggestions: await aiSuggestions({ row, messages, chat, retrieve, gw, token: svc, now: now() }) }
+  })
+
+  app.put('/api/questions/:id/service', { preHandler: cvOnly, bodyLimit: 4096 }, async (req) => {
+    const svc = await bffToken()
+    const row = await loadQuestion(gw, svc, req.params.id)
+    return setService({ gw, token: svc, row, serviceCode: req.body?.serviceCode })
   })
 }

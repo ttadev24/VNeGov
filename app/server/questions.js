@@ -63,6 +63,12 @@ export function cleanContext(context, ruleSet) {
   return out
 }
 
+// The facts as the officer reads them: the rule question and the label of the answer, in the rule set's order.
+export const readableFacts = (facts, ruleSet) => (ruleSet?.facts ?? []).flatMap((f) => {
+  const option = facts && Object.hasOwn(facts, f.id) ? (f.options ?? []).find((o) => o.value === facts[f.id]) : null
+  return option ? [{ id: f.id, question: f.question, label: option.label }] : []
+})
+
 // A question is worth more than its facts: rules that cannot be read mean no facts are kept, never a lost question.
 export async function ruleSetFor(gw, token, serviceCode, log) {
   if (!serviceCode) return null
@@ -371,19 +377,35 @@ const staffSystemPrompt = (retrieved) => [
   retrieved.map((c, i) => `[${i + 1}] ${citationId(c)}\n${c.text}`).join('\n\n'),
 ].join('\n')
 
+// The question, then what the Làm rõ stage brought: each fact as "question: label" and the citizen's own messages.
+async function clarifiedQuestion(gw, token, row) {
+  const [ruleSet, replies] = await Promise.all([
+    ruleSetFor(gw, token, row.context?.serviceCode),
+    gw(token, `/data/question_messages?question_id=eq.${enc(row.id)}&sender=eq.dan&select=body&order=at.asc,id.asc`),
+  ])
+  const facts = readableFacts(row.context?.facts, ruleSet).map((f) => `${f.question}: ${f.label}`)
+  const said = replies.map((m) => m.body)
+  return [
+    row.question,
+    ...(facts.length ? ['', 'Điều đã làm rõ với người dân:', ...facts] : []),
+    ...(said.length ? ['', 'Người dân nói thêm:', ...said] : []),
+  ].join('\n')
+}
+
 /**
  * A draft for the officer to edit: the assistant's own sources, model and checks, without the question back to the citizen.
- * Nothing is written. A draft that fails a check is still returned, with that check false, so the officer sees why.
+ * What was clarified goes in the user turn, which chat() redacts, never in the system prompt. Nothing is written. A draft that
+ * fails a check is still returned, with that check false, so the officer sees why.
  */
 export async function draftWithAi({ gw, token, row, chat, retrieve, now = new Date() }) {
   const today = todayVN(now)
-  const { laws, itemLaws } = await loadLawMaps(gw, token)
-  const retrieved = await retrieve(token, row.question, 6, gw, laws, today, undefined, { itemLaws })
+  const [{ laws, itemLaws }, question] = await Promise.all([loadLawMaps(gw, token), clarifiedQuestion(gw, token, row)])
+  const retrieved = await retrieve(token, question, 6, gw, laws, today, undefined, { itemLaws })
   if (!retrieved.length) throw new HttpError(422, 'Chưa tìm được căn cứ để soạn nháp, hãy tự soạn')
   const serviceCodes = [...new Set(retrieved.filter((c) => c.source_kind === 'service' && !c.linked).map((c) => sourceIdOf(c.source_id)))]
   let result
   try {
-    result = toolArgs(await chat([{ role: 'system', content: staffSystemPrompt(retrieved) }, { role: 'user', content: row.question }], [ANSWER_TOOL(retrieved.map(citationId), serviceCodes)]), 'answer')
+    result = toolArgs(await chat([{ role: 'system', content: staffSystemPrompt(retrieved) }, { role: 'user', content: question }], [ANSWER_TOOL(retrieved.map(citationId), serviceCodes)]), 'answer')
   } catch (err) {
     if (err instanceof HttpError) throw err
     throw new HttpError(502, 'Máy chưa soạn được nháp, hãy tự soạn')

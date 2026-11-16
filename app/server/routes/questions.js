@@ -27,9 +27,10 @@ import { cvOnly, ldOnly, staffAny } from '../roles.js'
 import { listDrafts } from '../drafts.js'
 import {
   submitQuestion, publicView, createSimilar, loadLawMaps, draftWithAi, saveDraft, approveQuestion, itemCitations,
-  staffRow, lastAskedAt, loadQuestion, claim, moveAndComplete, ruleSetFor, OPEN, STAFF_COLUMNS, NOT_CHECKED,
+  staffRow, lastAskedAt, loadQuestion, claim, moveAndComplete, ruleSetFor, readableFacts, OPEN, STAFF_COLUMNS, NOT_CHECKED,
 } from '../questions.js'
 import { enterClarify, askCitizen, citizenMessage, clarifyClock, durationMs } from '../clarify.js'
+import { ruleSuggestion } from '../clarifySuggest.js'
 
 const NOT_FOUND = 'Không tìm thấy câu hỏi với mã này'
 
@@ -49,12 +50,6 @@ const waitClock = (row) => {
   const { remindAfter, waitLimit } = clarifyClock()
   return { remindAt: new Date(since + durationMs(remindAfter)).toISOString(), expiresAt: new Date(since + durationMs(waitLimit)).toISOString() }
 }
-
-// The facts as the officer reads them: the rule question and the label of the answer, in the rule set's order.
-const readableFacts = (facts, ruleSet) => (ruleSet?.facts ?? []).flatMap((f) => {
-  const option = facts && Object.hasOwn(facts, f.id) ? (f.options ?? []).find((o) => o.value === facts[f.id]) : null
-  return option ? [{ id: f.id, question: f.question, label: option.label }] : []
-})
 
 // The claim itself requires the stored checks to have passed, so a failing draft saved a moment earlier cannot be submitted.
 const PASSED = '&checks->>citations=eq.true&checks->>numbers=eq.true&checks->>inForce=eq.true'
@@ -148,6 +143,7 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
       ...staffRow(row, now(), messages.filter((m) => m.sender === 'so').at(-1)?.at),
       ...waitClock(row),
       facts: readableFacts(row.context?.facts, ruleSet),
+      suggestion: ruleSuggestion({ ruleSet, facts: row.context?.facts }),
       context: row.context ?? {},
       createdAt: row.created_at,
       draftedBy: row.drafted_by ?? null,

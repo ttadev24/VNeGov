@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { HttpError } from './forms.js'
-import { submitQuestion, publicView, cleanContext, dueDays, staffRow } from './questions.js'
+import { submitQuestion, publicView, cleanContext, dueDays, staffRow, draftWithAi } from './questions.js'
 
 const NOW = new Date('2026-11-13T02:00:00Z')
 
@@ -56,8 +56,10 @@ function platform({ flowable = 'ok', rows = [], messages = [], failPatch = false
     if (path.startsWith('/data/questions?id=eq.') && method === 'DELETE') { state.rows = state.rows.filter((r) => r.id !== path.split('id=eq.')[1]); return null }
     if (path.startsWith('/data/question_messages?') && method === 'GET') {
       const list = state.messages.filter((m) => m.question_id === path.split('question_id=eq.')[1].split('&')[0])
+      if (path.includes('sender=eq.dan')) return list.filter((m) => m.sender === 'dan')
       return path.includes('sender=eq.so') ? list.filter((m) => m.sender === 'so').slice(-1) : list
     }
+    if (path.startsWith('/data/laws') || path.startsWith('/data/knowledge_items')) return []
     if (path === '/data/question_messages' && method === 'POST') {
       const saved = { id: state.messages.length + 100, ...body }
       state.messages.push(saved)
@@ -243,4 +245,29 @@ test('context facts are kept only against a rule set', () => {
   assert.deepEqual(cleanContext({ serviceCode: '1.001', facts: { vo: 'co' } }), { serviceCode: '1.001' })
   assert.deepEqual(cleanContext({ serviceCode: '1.001', facts: { vo: 'co' } }, RULES), { serviceCode: '1.001', facts: { vo: 'co' } })
   assert.deepEqual(cleanContext({ serviceCode: '1.001', facts: ['co'] }, RULES), { serviceCode: '1.001' })
+})
+
+test('the staff draft is asked with the facts and the citizen\'s replies', async () => {
+  const row = { ...question, context: { serviceCode: '1.001', facts: { vo: 'khong' } } }
+  const messages = [
+    { question_id: 'q-1', sender: 'so', body: 'Bạn đã có vợ chưa?', at: '2026-11-13T03:00:00.000Z' },
+    { question_id: 'q-1', sender: 'dan', body: 'Tôi đăng ký kết hôn ở Hàn Quốc năm 2019', at: '2026-11-13T04:00:00.000Z' },
+    ...[1, 2, 3, 4, 5].map((n) => ({ question_id: 'q-1', sender: 'dan', body: `Trả lời số ${n}`, at: `2026-11-13T05:0${n}:00.000Z` })),
+  ]
+  const { gw } = platform({ rows: [row], messages, ruleSets: { '1.001': RULES } })
+  const chunk = { source_kind: 'article', source_id: 'luat-ho-tich-2014/dieu-37', text: 'Ghi vào Sổ hộ tịch việc ly hôn đã được giải quyết ở nước ngoài.' }
+  let query = null
+  let sent = null
+  const retrieve = async (_t, q) => { query = q; return [chunk] }
+  const chat = async (m) => { sent = m; return { tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify({ text: 'Bạn ghi chú ly hôn.', citations: ['article:luat-ho-tich-2014/dieu-37'] }) } }] } }
+  await draftWithAi({ gw, token: 's', row, chat, retrieve, now: NOW })
+  const user = sent.find((m) => m.role === 'user').content
+  for (const text of [query, user]) {
+    assert.ok(text.startsWith(row.question), 'the question comes first')
+    assert.ok(text.includes('Đã có vợ?: Không'), 'the fact as "question: label"')
+    assert.ok(text.includes('Tôi đăng ký kết hôn ở Hàn Quốc năm 2019'), 'the citizen\'s first reply, before five more')
+    assert.ok(text.includes('Trả lời số 5'), 'the citizen\'s last reply')
+    assert.ok(!text.includes('Bạn đã có vợ chưa?'), 'only the citizen\'s messages')
+  }
+  assert.ok(!sent.find((m) => m.role === 'system').content.includes('Hàn Quốc'), 'nothing the citizen wrote goes in the system prompt')
 })

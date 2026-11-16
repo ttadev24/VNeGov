@@ -20,6 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../index.js'
+import { readFileSync } from 'node:fs'
 import { HttpError } from '../forms.js'
 
 const ID = '11111111-1111-4111-8111-111111111111'
@@ -27,6 +28,8 @@ const NOW = new Date('2026-11-13T09:30:00Z')
 const ASKED = '2026-11-13T05:00:00.000Z'
 const RULES = { facts: [{ id: 'tinh-trang', question: 'Trước đây bạn đã từng kết hôn chưa?', options: [{ value: 'chua', label: 'Chưa từng' }, { value: 'ly-hon', label: 'Đã ly hôn' }] }], rules: [] }
 const GOOD = { citations: true, numbers: true, inForce: true }
+const MARRIAGE = JSON.parse(readFileSync(new URL('../../data/rules/1.004873.json', import.meta.url), 'utf8'))
+const PUBLISHED = ['1.001', '1.004873']
 
 const staff = (username, role) => ({ username, name: username, roles: [role], token: 'user' })
 const CV = staff('chuyenvien.an', 'chuyen-vien-so')
@@ -37,7 +40,7 @@ const row = (extra = {}) => ({ id: ID, code: 'HD-4F9K-2M0A', question: 'Tôi c�
   waiting_since: null, wait_no: 0, wait_expired: false, citizen_wrote_at: null, notify_email: null, closed_reason: null, closed_at: null, ...extra })
 
 // The platform behind the routes: one question, its messages, the rule set of 1.001 and the open Flowable step.
-async function start(t, { user = CV, rows = [row()], task = 'lam-ro', messages = [] } = {}) {
+async function start(t, { user = CV, rows = [row()], task = 'lam-ro', messages = [], ruleSets = { '1.001': RULES }, chat, retrieve } = {}) {
   const state = { user, rows, task, messages, completed: [], calls: [] }
   const eq = (path, key) => { const m = new RegExp(`[?&]${key}=eq\\.([^&]+)`).exec(path); return m && decodeURIComponent(m[1]) }
   const app = await buildApp({
@@ -47,6 +50,8 @@ async function start(t, { user = CV, rows = [row()], task = 'lam-ro', messages =
     bffToken: async () => 's',
     embed: async (texts) => texts.map(() => [1, 0]),
     sync: async () => {},
+    chat,
+    retrieve,
     gw: async (_token, path, { method = 'GET', body } = {}) => {
       state.calls.push({ method, path, body })
       if (path.startsWith('/data/questions?')) {
@@ -61,7 +66,8 @@ async function start(t, { user = CV, rows = [row()], task = 'lam-ro', messages =
         return structuredClone(path.includes('order=at.asc') ? [...asked].sort((a, b) => a.at.localeCompare(b.at)) : asked)
       }
       if (path.startsWith('/data/question_messages')) return structuredClone(path.includes('sender=eq.so') ? state.messages.filter((m) => m.sender === 'so').slice(-1) : state.messages)
-      if (path.startsWith('/data/service_rules?')) return eq(path, 'service_code') === '1.001' ? [{ body: RULES }] : []
+      if (path.startsWith('/data/service_rules?')) return ruleSets[eq(path, 'service_code')] ? [{ body: ruleSets[eq(path, 'service_code')] }] : []
+      if (path.startsWith('/data/services?')) return path.includes('status=eq.xuat-ban') && PUBLISHED.includes(eq(path, 'code')) ? [{ code: eq(path, 'code'), name: 'Thủ tục', jsonld: {} }] : []
       if (path.startsWith('/data/laws') || path.startsWith('/data/knowledge_items') || path.startsWith('/data/drafts')) return []
       if (path === '/data/rpc/match_chunks') return []
       if (path === '/workflow/query/tasks') return { data: state.task && (!body.taskDefinitionKey || body.taskDefinitionKey === state.task) ? [{ id: `task-${state.task}`, taskDefinitionKey: state.task }] : [] }
@@ -78,10 +84,11 @@ async function start(t, { user = CV, rows = [row()], task = 'lam-ro', messages =
   return { state, call, app }
 }
 
-test('lanh-dao-so cannot clarify, ask, clear or close (403)', async (t) => {
+test('lanh-dao-so cannot clarify, ask, clear, close, get suggestions or choose the procedure (403)', async (t) => {
   const { state, call } = await start(t, { user: LD })
-  for (const [path, payload] of [['clarify', {}], ['ask-citizen', { text: 'Bạn đã ly hôn chưa?' }], ['clear', {}], ['close', { reason: 'Người dân không bổ sung thông tin' }]]) {
-    const res = await call('POST', `/api/questions/${ID}/${path}`, payload)
+  for (const [method, path, payload] of [['POST', 'clarify', {}], ['POST', 'ask-citizen', { text: 'Bạn đã ly hôn chưa?' }], ['POST', 'clear', {}], ['POST', 'close', { reason: 'Người dân không bổ sung thông tin' }],
+    ['POST', 'suggest-ai', {}], ['PUT', 'service', { serviceCode: '1.004873' }]]) {
+    const res = await call(method, `/api/questions/${ID}/${path}`, payload)
     assert.equal(res.statusCode, 403, path)
   }
   assert.deepEqual(state.calls, [])
@@ -183,4 +190,41 @@ test('the queue counts a citizen message as new only after the department\'s lat
   const none = await start(t, { rows: [row()], messages: structuredClone(messages) })
   assert.equal((await none.call('GET', '/api/questions')).json()[0].citizenWrote, false)
   assert.ok(!none.state.calls.some((c) => c.path.includes('question_id=in.')), 'no lookup when no citizen wrote')
+})
+
+test('the detail suggests the next rule question, and none for a question without a procedure', async (t) => {
+  const { call } = await start(t, { rows: [row({ context: { serviceCode: '1.004873', facts: { 'tinh-trang-truoc': 'chua' } } })], ruleSets: { '1.004873': MARRIAGE } })
+  const { suggestion } = (await call('GET', `/api/questions/${ID}`)).json()
+  assert.equal(suggestion.factId, 'cap-lai')
+  assert.equal(suggestion.text, 'Bạn xin cấp lại giấy đã được cấp trước đó?')
+  assert.deepEqual(suggestion.options.map((o) => o.value), ['khong', 'co'])
+
+  const plain = await start(t, { rows: [row({ context: {} })] })
+  const res = await plain.call('GET', `/api/questions/${ID}`)
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.json().suggestion, null)
+  // Without a procedure the question is still clarified: the officer writes the question.
+  assert.deepEqual((await plain.call('POST', `/api/questions/${ID}/ask-citizen`, { text: 'Bạn đăng ký kết hôn ở đâu?', options: ['Trong nước', 'Nước ngoài'] })).json(), { status: 'cho-dan' })
+})
+
+test('suggest-ai answers the model\'s suggestions in the Làm rõ stage only', async (t) => {
+  const chat = async () => ({ tool_calls: [{ function: { name: 'goi_y_cau_hoi', arguments: JSON.stringify({ suggestions: [{ text: 'Bạn kết hôn ở nước nào?', options: ['Việt Nam', 'Nước ngoài'] }] }) } }] })
+  const retrieve = async () => []
+  const { call } = await start(t, { chat, retrieve, messages: [{ question_id: ID, sender: 'dan', body: 'Tôi kết hôn năm 2019', at: ASKED }] })
+  const res = await call('POST', `/api/questions/${ID}/suggest-ai`, {})
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.json(), { suggestions: [{ text: 'Bạn kết hôn ở nước nào?', options: ['Việt Nam', 'Nước ngoài'] }] })
+
+  const drafting = await start(t, { chat, retrieve, rows: [row({ status: 'dang-soan' })], task: 'soan' })
+  assert.equal((await drafting.call('POST', `/api/questions/${ID}/suggest-ai`, {})).statusCode, 409)
+})
+
+test('choosing the procedure writes it with the facts its rules declare', async (t) => {
+  const { state, call } = await start(t, { rows: [row({ context: { facts: { 'tinh-trang': 'chua' } } })], ruleSets: { '1.001': RULES, '1.004873': MARRIAGE } })
+  const res = await call('PUT', `/api/questions/${ID}/service`, { serviceCode: '1.004873' })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.json(), { serviceCode: '1.004873' })
+  assert.deepEqual(state.rows[0].context, { serviceCode: '1.004873' })
+  assert.equal((await call('PUT', `/api/questions/${ID}/service`, { serviceCode: '1.999999' })).statusCode, 400)
+  assert.equal(state.rows[0].context.serviceCode, '1.004873')
 })
