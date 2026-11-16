@@ -16,6 +16,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
 
 import { norm } from './paperReader.js'
 import { findAreas } from './areas.js'
@@ -29,16 +30,18 @@ const lower = (s) => norm(s).toLowerCase()
 const stripMarks = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd')
 const empty = (value) => value === undefined || value === null || norm(value) === ''
 
-// A date that exists: 30/02/2020 has the right shape and is still wrong.
-function validDate(value) {
-  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(value).trim())
-  if (!m) return false
+// One reading of a date for both the format check and the cross-check: 1-2 digit day and month, "/", "-" or "." between.
+// Returns dd/mm/yyyy for a date that exists (30/02/2020 has the right shape and is still wrong), otherwise null.
+function parseDate(value) {
+  const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(norm(value))
+  if (!m) return null
   const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])]
   const date = new Date(Date.UTC(y, mo - 1, d))
-  return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d
+  const real = date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d
+  return real ? `${m[1].padStart(2, '0')}/${m[2].padStart(2, '0')}/${m[3]}` : null
 }
 
-const idDigits = (value) => String(value).replace(/\s+/g, '')
+const idDigits = (value) => norm(value).replace(/\s+/g, '')
 
 /**
  * Format and missing-field warnings for one reading, from rules the server owns. catalog is paperCatalog()'s result.
@@ -53,7 +56,7 @@ export function fieldIssues(reading, catalog) {
   for (const f of reading.fields ?? []) {
     if (empty(f.value)) continue
     const def = labels.get(f.id) ?? { id: f.id, label: f.id }
-    if ((def.type === 'date' || DATE_IDS.has(f.id)) && !validDate(f.value)) {
+    if ((def.type === 'date' || DATE_IDS.has(f.id)) && !parseDate(f.value)) {
       issue('format', def, `${def.label}: "${norm(f.value)}" không phải ngày có thật theo dạng dd/mm/yyyy.`)
     }
     if (f.id === 'id_number' && !/^\d{12}$/.test(idDigits(f.value))) {
@@ -89,11 +92,8 @@ export function sameHolder(a, b) {
   return stripMarks(x) === stripMarks(y) || distance(x, y) <= 2 ? 'near' : 'different'
 }
 
-// 5/3/1985 and 05/03/1985 are one date; anything else is compared as written.
-function dateKey(value) {
-  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(norm(value))
-  return m ? `${m[1].padStart(2, '0')}/${m[2].padStart(2, '0')}/${m[3]}` : lower(value)
-}
+// 5/3/1985 and 05/03/1985 are one date; a value that is no date is compared as written.
+const dateKey = (value) => parseDate(value) ?? lower(value)
 
 const label = (source) => String(source).replace(/^anh-/, 'ảnh ')
 
@@ -144,8 +144,11 @@ export function oldPlaces(readings, index) {
     for (const f of reading.fields ?? []) {
       if (empty(f.value)) continue
       if (!(f.id === 'address' || f.id === 'issuer' || /(phường|xã) /iu.test(f.value))) continue
-      for (const m of findAreas(String(f.value), index)) {
+      const found = findAreas(String(f.value), index)
+      for (const m of found) {
         if (m.kind !== 'legacy') continue
+        // Same name as a current ward and no district to tell them apart: the lookup never guesses, so neither do we.
+        if (found.some((o) => o.kind === 'new' && o.area.name === m.old.name)) continue
         const old = `${m.old.name} (${m.old.district})`
         const now = m.candidates.map((c) => c.name).join(', ')
         places.set(`${old}|${now}`, { old, now })
@@ -157,8 +160,8 @@ export function oldPlaces(readings, index) {
 
 /** Up to 5 procedures whose required papers include a type read here, or whose form was read. services are JSON-LD objects. */
 export function procedureCandidates(readings, services) {
-  const types = new Set(readings.map((r) => r.docType))
-  const forms = new Set([...types].filter((t) => t?.startsWith(FORM_PREFIX)).map((t) => t.slice(FORM_PREFIX.length)))
+  const types = new Set(readings.map((r) => r.docType).filter(Boolean))
+  const forms = new Set([...types].filter((t) => t && t.startsWith(FORM_PREFIX)).map((t) => t.slice(FORM_PREFIX.length)))
   return services
     .map((s) => ({ s, hits: new Set([...(s.documentsRequired ?? []).map((d) => d.docType).filter((t) => types.has(t)), ...(forms.has(s.identifier) ? [FORM_PREFIX + s.identifier] : [])]).size }))
     .filter((x) => x.hits > 0)

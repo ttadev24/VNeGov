@@ -16,6 +16,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
@@ -129,6 +131,35 @@ test('oldPlaces labels Phường Bến Nghé, Quận 1 as now Phường Sài Gò
   assert.deepEqual(oldPlaces([reading('anh-1', 'can-cuoc', [f('number', 'Bến Nghé')])], index), [])
 })
 
+test('oldPlaces does not guess when a name is both a current and a former ward', () => {
+  const address = reading('anh-1', 'xac-nhan-cu-tru', [f('address', '12 Lê Lợi, Phường Phú Thọ, TP Hồ Chí Minh')])
+  assert.deepEqual(oldPlaces([address], index), [])
+})
+
+test('fieldIssues checks the value as the message shows it, without stray punctuation', () => {
+  assert.deepEqual(fieldIssues(reading('anh-1', 'can-cuoc', [f('id_number', '079185001234.')]), catalog), [])
+  assert.deepEqual(fieldIssues(reading('anh-1', 'can-cuoc', [f('issuedAt', '14/03/2020,')]), catalog), [])
+})
+
+test('fieldIssues takes 1-2 digit days and months and the separators / - .', () => {
+  for (const date of ['5/3/1985', '14-03-1985', '14.03.1985', '05/03/1985']) {
+    assert.deepEqual(fieldIssues(reading('anh-1', 'can-cuoc', [f('holderBirthDate', date)]), catalog), [], date)
+  }
+  for (const date of ['30/02/2020', '31-04-2020', '14/03/85', '14/13/1985', '0/3/1985']) {
+    assert.deepEqual(fieldIssues(reading('anh-1', 'can-cuoc', [f('holderBirthDate', date)]), catalog).map((i) => i.fieldId), ['holderBirthDate'], date)
+  }
+})
+
+test('crossCheck reads dates the way fieldIssues does', () => {
+  const pair = (a, b) => crossCheck([
+    reading('anh-1', 'can-cuoc', [f('holderName', 'A B'), f('holderBirthDate', a)]),
+    reading('anh-2', 'giay-khai-sinh', [f('holderName', 'A B'), f('holderBirthDate', b)]),
+  ])
+  assert.deepEqual(pair('14-03-1985', '14/03/1985'), [])
+  assert.deepEqual(pair('14.03.1985', '14/3/1985'), [])
+  assert.equal(pair('14-03-1985', '14/03/1986').length, 1)
+})
+
 test('procedureCandidates lists 1.004873 for a can-cuoc', () => {
   // 1.004873 requires can-cuoc in app/data/services.
   const out = procedureCandidates([reading('anh-1', 'can-cuoc', [])], services.filter((s) => ['1.004873', '1.000894'].includes(s.identifier)))
@@ -137,4 +168,5 @@ test('procedureCandidates lists 1.004873 for a can-cuoc', () => {
   assert.deepEqual(procedureCandidates([reading('anh-1', 'to-khai-1.004873', [])], services).map((c) => c.code), ['1.004873'])
   assert.ok(procedureCandidates([reading('anh-1', 'can-cuoc', [])], services).length <= 5)
   assert.deepEqual(procedureCandidates([reading('anh-1', 'khong-co', [])], services), [])
+  assert.deepEqual(procedureCandidates([{ source: 'anh-1', fields: [] }], [{ identifier: 'x', name: 'X', documentsRequired: [{ name: 'n' }] }]), [], 'no docType matches nothing')
 })
