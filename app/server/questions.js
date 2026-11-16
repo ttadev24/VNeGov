@@ -48,7 +48,7 @@ export function dueDays(env = process.env) {
 const isDuplicate = (err) => /-> 409 /.test(err?.detail ?? '')
 // A refused write of a row with the address may quote that row in the platform's answer, which the error log would carry: only the
 // method, the path and the status are kept.
-const withoutBody = (err) => {
+export const withoutBody = (err) => {
   if (typeof err?.detail === 'string') err.detail = err.detail.replace(/(-> \d+) [\s\S]*$/, '$1')
   return err
 }
@@ -354,7 +354,7 @@ export async function moveAndComplete({ gw, token, row, from, patch, taskKey, va
     // A completion that went through but whose answer was lost leaves no task: the move stays, the process has moved too.
     if (task && await find().then((t) => !t, () => false)) return
     await gw(token, `/data/${table}?id=eq.${enc(row.id)}`, { method: 'PATCH', body: before })
-      .catch((e) => log?.error({ err: e, detail: e.detail }, `could not put the ${table === 'questions' ? 'question' : 'draft'} back`))
+      .catch((e) => log?.error({ err: withoutBody(e), detail: e.detail }, `could not put the ${table === 'questions' ? 'question' : 'draft'} back`))
     throw err
   }
 }

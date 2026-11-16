@@ -20,7 +20,7 @@
 import { HttpError } from './forms.js'
 import { findTask, completeTask, activeTaskKey } from './workflow.js'
 import { cleanFacts } from './checklists.js'
-import { claim, moveAndComplete, ruleSetFor } from './questions.js'
+import { claim, moveAndComplete, ruleSetFor, withoutBody } from './questions.js'
 import { publicUrlOf, sendOnce } from './questionMail.js'
 
 const enc = encodeURIComponent
@@ -75,7 +75,7 @@ const shiftedDue = (row, at) => {
 }
 
 const putBack = (gw, token, row, before, log) => gw(token, `/data/questions?id=eq.${enc(row.id)}`, { method: 'PATCH', body: before })
-  .catch((e) => log?.error({ err: e, detail: e.detail }, 'could not put the question back'))
+  .catch((e) => log?.error({ err: withoutBody(e), detail: e.detail }, 'could not put the question back'))
 
 /**
  * Completes the cho-nguoi-dan step. Its interrupting timer may already have ended the wait in Flowable before the sweep saw it:
@@ -163,7 +163,7 @@ export async function askCitizen({ gw, token, row, text, options, factId, ruleSe
     question_id: row.id, sender: 'so', body, at: at.toISOString(), options: chosen.options.length ? chosen.options : null, fact_id: chosen.factId,
   } })
   const undo = () => gw(token, `/data/question_messages?id=eq.${enc(saved.id)}`, { method: 'DELETE' })
-    .catch((e) => log?.error({ err: e, detail: e.detail }, 'could not take back the message'))
+    .catch((e) => log?.error({ err: withoutBody(e), detail: e.detail }, 'could not take back the message'))
   const waitNo = row.wait_no ?? 0
   const startsWait = row.status === 'lam-ro'
   try {
@@ -232,7 +232,7 @@ export async function citizenMessage({ gw, token, code, text, choice, now = () =
   const at = now()
   const [saved] = await gw(token, '/data/question_messages', { method: 'POST', body: { question_id: row.id, sender: 'dan', body, at: at.toISOString() } })
   const undo = () => gw(token, `/data/question_messages?id=eq.${enc(saved.id)}`, { method: 'DELETE' })
-    .catch((e) => log?.error({ err: e, detail: e.detail }, 'could not take back the reply'))
+    .catch((e) => log?.error({ err: withoutBody(e), detail: e.detail }, 'could not take back the reply'))
   try {
     // A wait that ended between the read and the write (the citizen's other tab, the sweep, the officer) is read once more:
     // the message then lands in the status the question has now.

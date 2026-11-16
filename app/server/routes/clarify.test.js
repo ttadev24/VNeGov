@@ -383,3 +383,35 @@ test('a refused write of the address logs no address', async (t) => {
     assert.ok(!lines.join('').includes(ADDRESS), `${method} ${url}: no address in the log`)
   }
 })
+
+// A step that fails puts the row or the message back; a refused put-back is logged, and that log keeps only the method, the path
+// and the status, as the row may hold the address.
+test('a refused put-back logs no address', async (t) => {
+  const failsStep = (m, p) => p.startsWith('/workflow/runtime/tasks/')
+  const asked = { question_id: ID, sender: 'so', body: 'Bạn đã ly hôn chưa?', at: ASKED, options: null, fact_id: null }
+  // [name, start options, request, the refused writes, the log line of the put-back]
+  const cases = [
+    ['move back (questions.js)', { rows: [row({ status: 'moi', notify_email: ADDRESS })], task: 'phan-loai' },
+      { method: 'POST', url: `/api/questions/${ID}/classify`, payload: { action: 'clarify' } },
+      (m, p) => failsStep(m, p) || (m === 'PATCH' && !p.includes('status=')), 'could not put the question back'],
+    ['wait back (clarify.js putBack)', { rows: [row({ status: 'cho-dan', waiting_since: ASKED, wait_no: 1, notify_email: ADDRESS })], task: 'cho-nguoi-dan', messages: [asked] },
+      { method: 'POST', url: '/public/questions/HD-4F9K-2M0A/reply', payload: { text: 'Tôi đã ly hôn năm 2020' } },
+      (m, p) => failsStep(m, p) || (m === 'PATCH' && !p.includes('status=')) || (m === 'DELETE' && p.startsWith('/data/question_messages')), 'could not put the question back'],
+    ['ask taken back (clarify.js)', { rows: [row({ notify_email: ADDRESS })] },
+      { method: 'POST', url: `/api/questions/${ID}/ask-citizen`, payload: { text: 'Bạn đã ly hôn chưa?' } },
+      (m, p) => failsStep(m, p) || (m === 'DELETE' && p.startsWith('/data/question_messages')), 'could not take back the message'],
+    ['reply taken back (clarify.js)', { rows: [row({ status: 'moi', notify_email: ADDRESS })], task: 'phan-loai' },
+      { method: 'POST', url: '/public/questions/HD-4F9K-2M0A/reply', payload: { text: 'Tôi đã ly hôn năm 2020' } },
+      (m, p) => (m === 'PATCH' && p.includes('status=eq.moi')) || (m === 'DELETE' && p.startsWith('/data/question_messages')), 'could not take back the reply'],
+  ]
+  for (const [name, options, request, refuse, message] of cases) {
+    const lines = []
+    const { app } = await start(t, { ...options, env: SMTP, mailer: capture().mailer, refuse, logger: { level: 'trace', stream: { write: (line) => lines.push(line) } } })
+    const res = await app.inject({ ...request, headers: { authorization: 'Bearer x' } })
+    assert.equal(res.statusCode, 502, name)
+    const failed = lines.find((l) => l.includes(message))
+    assert.ok(failed, `${name}: the put-back is logged`)
+    assert.ok(failed.includes('-> 400'), `${name}: the log still says which write failed and how`)
+    assert.ok(!failed.includes(ADDRESS), `${name}: no address in the put-back log`)
+  }
+})
