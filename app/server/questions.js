@@ -449,6 +449,34 @@ const staffSystemPrompt = (retrieved) => [
   retrieved.map((c, i) => `[${i + 1}] ${citationId(c)}\n${c.text}`).join('\n\n'),
 ].join('\n')
 
+export const PROMPT_MAX = 8000
+const LEFT_OUT = '(Một số tin ở giữa đã được lược bớt.)'
+const sizeOf = (lines) => lines.reduce((n, l) => n + l.length + 1, 0)
+
+/**
+ * The text a model reads about a question, within about PROMPT_MAX characters, as the model is paid per token. `head` (the question,
+ * the facts) always stays, and so do the line at `first` (the citizen's first message; -1 for none) and the newest line. Lines
+ * between them go first, the oldest first, and each gap is said. A line is dropped whole, never cut: half a number could slip past
+ * the redaction that reads the text after.
+ */
+export function fitExchange(head, lines, { first = -1, max = PROMPT_MAX } = {}) {
+  if (sizeOf(head) + sizeOf(lines) <= max) return [...head, ...lines].join('\n')
+  const kept = new Set(first >= 0 && first < lines.length ? [first, lines.length - 1] : [lines.length - 1])
+  let room = max - sizeOf(head) - sizeOf([...kept].map((i) => lines[i])) - 2 * (LEFT_OUT.length + 1)
+  for (let i = lines.length - 2; i >= 0; i--) {
+    if (kept.has(i)) continue
+    if (lines[i].length + 1 > room) break
+    kept.add(i)
+    room -= lines[i].length + 1
+  }
+  const out = [...head]
+  lines.forEach((line, i) => {
+    if (kept.has(i)) out.push(line)
+    else if (i === 0 || kept.has(i - 1)) out.push(LEFT_OUT)
+  })
+  return out.join('\n')
+}
+
 // The question, then what the Làm rõ stage brought: each fact as "question: label" and the citizen's own messages.
 async function clarifiedQuestion(gw, token, row) {
   const [ruleSet, replies] = await Promise.all([
@@ -457,11 +485,8 @@ async function clarifiedQuestion(gw, token, row) {
   ])
   const facts = readableFacts(row.context?.facts, ruleSet).map((f) => `${f.question}: ${f.label}`)
   const said = replies.map((m) => m.body)
-  return [
-    row.question,
-    ...(facts.length ? ['', 'Điều đã làm rõ với người dân:', ...facts] : []),
-    ...(said.length ? ['', 'Người dân nói thêm:', ...said] : []),
-  ].join('\n')
+  const head = [row.question, ...(facts.length ? ['', 'Điều đã làm rõ với người dân:', ...facts] : []), ...(said.length ? ['', 'Người dân nói thêm:'] : [])]
+  return fitExchange(head, said, { first: 0 })
 }
 
 /**

@@ -302,6 +302,33 @@ test('the staff draft is asked with the facts and the citizen\'s replies', async
   assert.ok(!sent.find((m) => m.role === 'system').content.includes('Hàn Quốc'), 'nothing the citizen wrote goes in the system prompt')
 })
 
+// Prod pays the model per token: a long thread is cut to about 8000 characters, dropping whole messages from the middle.
+test('the staff draft of a long thread keeps the question, the facts, the first and the newest replies within 8000 characters', async () => {
+  const row = { ...question, context: { serviceCode: '1.001', facts: { vo: 'khong' } } }
+  const long = (n) => `Trả lời số ${n} ${'x'.repeat(980)}`
+  const messages = [
+    { question_id: 'q-1', sender: 'so', body: 'Bạn đã có vợ chưa?', at: '2026-11-13T03:00:00.000Z' },
+    ...Array.from({ length: 30 }, (_, i) => ({ question_id: 'q-1', sender: 'dan', body: long(i + 1), at: `2026-11-13T04:${String(i).padStart(2, '0')}:00.000Z` })),
+  ]
+  const { gw } = platform({ rows: [row], messages, ruleSets: { '1.001': RULES } })
+  const chunk = { source_kind: 'article', source_id: 'luat-ho-tich-2014/dieu-37', text: 'Ghi vào Sổ hộ tịch việc ly hôn đã được giải quyết ở nước ngoài.' }
+  let query = null
+  let sent = null
+  const retrieve = async (_t, q) => { query = q; return [chunk] }
+  const chat = async (m) => { sent = m; return { tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify({ text: 'Bạn ghi chú ly hôn.', citations: ['article:luat-ho-tich-2014/dieu-37'] }) } }] } }
+  await draftWithAi({ gw, token: 's', row, chat, retrieve, now: NOW })
+  const user = sent.find((m) => m.role === 'user').content
+  for (const text of [query, user]) {
+    assert.ok(text.length <= 8000, `${text.length} characters`)
+    assert.ok(text.startsWith(row.question), 'the question comes first')
+    assert.ok(text.includes('Đã có vợ?: Không'), 'the facts')
+    assert.ok(text.includes(long(1)), 'the first reply, whole')
+    assert.ok(text.includes(long(30)) && text.includes(long(29)), 'the newest replies, whole')
+    assert.ok(!text.includes('Trả lời số 10 '), 'a reply from the middle is left out')
+    assert.ok(text.includes('(Một số tin ở giữa đã được lược bớt.)'), 'and the gap is said')
+  }
+})
+
 const SMTP = { SMTP_HOST: 'smtp.example.test', MAIL_FROM: 'no-reply@example.test' }
 const ADDRESS = 'nguoidan@example.com'
 

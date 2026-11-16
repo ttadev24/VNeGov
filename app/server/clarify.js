@@ -26,6 +26,8 @@ import { publicUrlOf, sendOnce } from './questionMail.js'
 const enc = encodeURIComponent
 const MAX_MESSAGE = 1000
 const MAX_LABEL = 80
+// Every message goes to the model each time an officer asks the AI to draft or suggest, so one question takes this many at most.
+export const MAX_CITIZEN_MESSAGES = 30
 const MIN_REASON = 10
 const MAX_REASON = 500
 const DEFAULT_CLOCK = { remindAfter: 'P2D', waitLimit: 'P7D' }
@@ -35,6 +37,7 @@ const DURATION = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/
 // Statuses in which the citizen may write; in cho-dan the message is the answer the department waits for.
 const WRITABLE = ['moi', 'lam-ro', 'cho-dan', 'dang-soan']
 const NO_MESSAGES = 'Câu hỏi này không còn nhận tin'
+const ENOUGH_MESSAGES = `Câu hỏi đã nhận đủ ${MAX_CITIZEN_MESSAGES} tin của bạn, Sở sẽ đọc những tin bạn đã gửi`
 const NOT_IN_STAGE = 'Câu hỏi chưa ở chặng Làm rõ'
 const NOT_DRAFTING = 'Câu hỏi chưa ở bước soạn'
 const CLOSE_ONLY_EXPIRED = 'Chỉ đóng được khi người dân đã hết hạn trả lời'
@@ -212,6 +215,8 @@ export async function citizenMessage({ gw, token, code, text, choice, now = () =
   let row = await readRow(gw, token, code)
   if (!row) throw new HttpError(404, 'Không tìm thấy câu hỏi với mã này')
   if (!WRITABLE.includes(row.status)) throw new HttpError(409, NO_MESSAGES)
+  const said = await gw(token, `/data/question_messages?question_id=eq.${enc(row.id)}&sender=eq.dan&select=id&limit=${MAX_CITIZEN_MESSAGES}`)
+  if (said.length >= MAX_CITIZEN_MESSAGES) throw new HttpError(409, ENOUGH_MESSAGES)
   let body = typedBody
   let fact = null
   if (picked) {

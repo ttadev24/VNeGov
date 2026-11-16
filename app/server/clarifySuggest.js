@@ -24,7 +24,7 @@ import { redact } from './redact.js'
 import { toolArgs } from './agent.js'
 import { citationId } from './assistant.js'
 import { todayVN } from './lawTime.js'
-import { claim, cleanContext, loadLawMaps } from './questions.js'
+import { claim, cleanContext, fitExchange, loadLawMaps } from './questions.js'
 
 const enc = encodeURIComponent
 const SERVICE_CODE = /^[\w.-]{1,40}$/
@@ -81,11 +81,13 @@ const suggestPrompt = (retrieved) => [
 
 const SPEAKER = { so: 'Sở', dan: 'Người dân' }
 
-// Only the citizen's words and the department's messages go here, so this one text is redacted before any model reads it.
-const exchangeText = (row, messages) => [
-  `Câu hỏi của người dân: ${row.question}`,
-  ...(messages.length ? ['', 'Cuộc trao đổi:', ...messages.map((m) => `${SPEAKER[m.sender] ?? 'Người dân'}: ${m.body}`)] : []),
-].join('\n')
+// Only the citizen's words and the department's messages go here, so this one text is redacted before any model reads it. A long
+// exchange keeps the citizen's first message and the newest ones.
+const exchangeText = (row, messages) => fitExchange(
+  [`Câu hỏi của người dân: ${row.question}`, ...(messages.length ? ['', 'Cuộc trao đổi:'] : [])],
+  messages.map((m) => `${SPEAKER[m.sender] ?? 'Người dân'}: ${m.body}`),
+  { first: messages.findIndex((m) => m.sender === 'dan') },
+)
 
 // A suggestion askCitizen would refuse is dropped rather than shown.
 function cleanSuggestion(s) {

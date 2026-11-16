@@ -117,6 +117,25 @@ test('the model reads the question and the exchange with identity numbers hidden
   assert.ok(text.includes(question().question))
 })
 
+test('the model reads a long exchange cut to 8000 characters: the question, the first citizen message and the newest ones', async () => {
+  const { gw } = platform()
+  let sent = null
+  let query = null
+  const chat = async (messages) => { sent = messages; return suggestCall([]) }
+  const long = (who, n) => ({ sender: who, body: `Tin số ${n} ${'x'.repeat(980)}` })
+  const messages = [long('so', 0), ...Array.from({ length: 30 }, (_, i) => long(i % 2 ? 'so' : 'dan', i + 1))]
+  await aiSuggestions({ row: question(), messages, chat, retrieve: async (_t, q) => { query = q; return [CHUNK] }, gw, token: 's', now: NOW })
+  const user = sent.find((m) => m.role === 'user').content
+  for (const text of [query, user]) {
+    assert.ok(text.length <= 8000, `${text.length} characters`)
+    assert.ok(text.startsWith(`Câu hỏi của người dân: ${question().question}`))
+    assert.ok(text.includes(`Người dân: ${long('dan', 1).body}`), 'the first citizen message, whole')
+    assert.ok(text.includes(`Sở: ${long('so', 30).body}`) && text.includes(`Người dân: ${long('dan', 29).body}`), 'the newest messages, whole')
+    assert.ok(!text.includes('Tin số 0 ') && !text.includes('Tin số 10 '), 'older messages are left out')
+    assert.ok(text.includes('(Một số tin ở giữa đã được lược bớt.)'))
+  }
+})
+
 test('choosing a procedure without rules leaves no facts', async () => {
   const row = question({ context: { serviceCode: '1.004873', facts: { 'tinh-trang-truoc': 'ly-hon' } } })
   const { gw, state } = platform({ rows: [row] })

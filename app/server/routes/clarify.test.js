@@ -74,7 +74,10 @@ async function start(t, { user = CV, rows = [row()], task = 'lam-ro', messages =
         const asked = state.messages.filter((m) => ids.includes(m.question_id) && (!path.includes('sender=eq.so') || m.sender === 'so'))
         return structuredClone(path.includes('order=at.asc') ? [...asked].sort((a, b) => a.at.localeCompare(b.at)) : asked)
       }
-      if (path.startsWith('/data/question_messages')) return structuredClone(path.includes('sender=eq.so') ? state.messages.filter((m) => m.sender === 'so').slice(-1) : state.messages)
+      if (path.startsWith('/data/question_messages')) {
+        if (path.includes('sender=eq.dan')) return structuredClone(state.messages.filter((m) => m.sender === 'dan'))
+        return structuredClone(path.includes('sender=eq.so') ? state.messages.filter((m) => m.sender === 'so').slice(-1) : state.messages)
+      }
       if (path.startsWith('/data/service_rules?')) return ruleSets[eq(path, 'service_code')] ? [{ body: ruleSets[eq(path, 'service_code')] }] : []
       if (path.startsWith('/data/services?')) return path.includes('status=eq.xuat-ban') && PUBLISHED.includes(eq(path, 'code')) ? [{ code: eq(path, 'code'), name: 'Thủ tục', jsonld: {} }] : []
       if (path.startsWith('/data/laws') || path.startsWith('/data/knowledge_items') || path.startsWith('/data/drafts')) return []

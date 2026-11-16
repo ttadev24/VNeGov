@@ -287,6 +287,20 @@ test('a question no longer takes messages once it waits for approval, is answere
   }
 })
 
+// Every message goes to the model each time an officer asks the AI, so one question takes at most 30 from the citizen.
+test('a question takes at most 30 messages from the citizen; the next is a 409 and is not kept', async () => {
+  const said = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, question_id: 'q-1', sender: 'dan', body: `Tin ${i + 1}`, at: NOW.toISOString() }))
+  const asked = { id: 99, question_id: 'q-1', sender: 'so', body: 'Bạn đã ly hôn chưa?', at: NOW.toISOString() }
+  for (const status of ['moi', 'lam-ro', 'dang-soan']) {
+    const { gw, state } = platform({ rows: [question({ status })], messages: [asked, ...said.slice(0, 29)] })
+    await reply(gw)
+    assert.equal(state.messages.filter((m) => m.sender === 'dan').length, 30, `${status}: the 30th is kept`)
+    await assert.rejects(reply(gw), rejectsWith(409, 'Câu hỏi đã nhận đủ 30 tin của bạn, Sở sẽ đọc những tin bạn đã gửi'), status)
+    assert.equal(state.messages.filter((m) => m.sender === 'dan').length, 30, `${status}: the 31st is not kept`)
+    assert.equal(state.rows[0].status, status)
+  }
+})
+
 test('a message needs exactly one of text and choice, and text of 1 to 1000 characters', async () => {
   const { gw, state } = platform({ rows: [waiting()], messages: [ruleAsk], tasks: { 'pi-1': 'cho-nguoi-dan' } })
   for (const body of [{ text: 'Đã ly hôn', choice: 'ly-hon' }, { text: undefined }, { text: '' }, { text: '   ' }, { text: 'x'.repeat(1001) }, { text: 5 }]) {
