@@ -46,6 +46,12 @@ export function dueDays(env = process.env) {
 }
 
 const isDuplicate = (err) => /-> 409 /.test(err?.detail ?? '')
+// A refused write of a row with the address may quote that row in the platform's answer, which the error log would carry: only the
+// method, the path and the status are kept.
+const withoutBody = (err) => {
+  if (typeof err?.detail === 'string') err.detail = err.detail.replace(/(-> \d+) [\s\S]*$/, '$1')
+  return err
+}
 const isRecord = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 
 /**
@@ -110,7 +116,7 @@ export async function submitQuestion({ gw, token, question, context, email, now 
       const [created] = await gw(token, '/data/questions', { method: 'POST', body: { code, ...row } })
       made = { ...created, code }
     } catch (err) {
-      if (!isDuplicate(err) || attempt === ATTEMPTS) throw err
+      if (!isDuplicate(err) || attempt === ATTEMPTS) throw withoutBody(err)
     }
   }
   // Without a running process nobody would ever see the question, so the row goes and the citizen is asked to try again.
@@ -255,7 +261,7 @@ export async function setNotifyEmail({ gw, token, code, email, mailer, budget, e
   if (changes >= MAX_EMAIL_CHANGES) throw new HttpError(429, TOO_MANY_CHANGES)
   const [saved] = await gw(token, `/data/questions?id=eq.${enc(row.id)}&status=eq.${enc(row.status)}&email_changes=eq.${changes}`, {
     method: 'PATCH', prefer: 'return=representation', body: { notify_email: address, email_changes: changes + 1 },
-  })
+  }).catch((err) => { throw withoutBody(err) })
   if (!saved) throw new HttpError(409, QUESTION_BUSY)
   void sendOnce({ gw, token, row: { ...row, ...saved }, kind: 'nhan', wait: changes + 1, mailer, budget, publicUrl: publicUrlOf(env), env, log })
 }
@@ -264,6 +270,7 @@ export async function setNotifyEmail({ gw, token, code, email, mailer, budget, e
 export async function clearNotifyEmail({ gw, token, code }) {
   const row = await emailRow(gw, token, code)
   await gw(token, `/data/questions?id=eq.${enc(row.id)}&notify_email=not.is.null`, { method: 'PATCH', body: { notify_email: null } })
+    .catch((err) => { throw withoutBody(err) })
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

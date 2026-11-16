@@ -42,7 +42,7 @@ const row = (extra = {}) => ({ id: ID, code: 'HD-4F9K-2M0A', question: 'Tôi c�
   waiting_since: null, wait_no: 0, wait_expired: false, citizen_wrote_at: null, notify_email: null, email_changes: 0, mails: [], closed_reason: null, closed_at: null, ...extra })
 
 // The platform behind the routes: one question, its messages, the rule set of 1.001 and the open Flowable step.
-async function start(t, { user = CV, rows = [row()], task = 'lam-ro', messages = [], ruleSets = { '1.001': RULES }, chat, retrieve, env, mailer, logger = false } = {}) {
+async function start(t, { user = CV, rows = [row()], task = 'lam-ro', messages = [], ruleSets = { '1.001': RULES }, chat, retrieve, env, mailer, logger = false, refuse = () => false } = {}) {
   const state = { user, rows, task, messages, completed: [], calls: [] }
   const eq = (path, key) => { const m = new RegExp(`[?&]${key}=eq\\.([^&]+)`).exec(path); return m && decodeURIComponent(m[1]) }
   // The guards of the mail mark and of an address change, applied as PostgREST would.
@@ -61,6 +61,8 @@ async function start(t, { user = CV, rows = [row()], task = 'lam-ro', messages =
     retrieve,
     gw: async (_token, path, { method = 'GET', body } = {}) => {
       state.calls.push({ method, path, body })
+      // A write the database refuses, answered as platform.js answers it: the detail quotes the start of the body PostgREST sent.
+      if (refuse(method, path)) throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: `${method} ${path} -> 400 {"message":"new row violates check constraint","details":"Failing row contains (${JSON.stringify(body)})."}` })
       if (path.startsWith('/data/questions?')) {
         const found = state.rows.filter((r) => ['id', 'code', 'status', 'wait_no', 'email_changes'].every((k) => eq(path, k) === null || String(r[k]) === eq(path, k)) && guarded(path, r))
         if (method === 'PATCH') found.forEach((r) => Object.assign(r, body))
@@ -347,4 +349,24 @@ test('the assistant flags and the track page say whether the server sends mail',
   assert.equal((await off.app.inject({ url: '/public/assistant' })).json().mailOn, false)
   assert.equal((await off.app.inject({ url: '/public/questions/HD-4F9K-2M0A' })).json().canEmail, false)
   assert.equal((await off.app.inject({ method: 'PUT', url: '/public/questions/HD-4F9K-2M0A/email', payload: { email: ADDRESS } })).statusCode, 503)
+})
+
+// A refused write may quote the row it was given, address included; the log of the failed request keeps only the method, the path
+// and the status.
+test('a refused write of the address logs no address', async (t) => {
+  const cases = [
+    ['POST', '/public/questions', { question: 'Tôi cần giấy xác nhận tình trạng hôn nhân', email: ADDRESS }, (m, p) => m === 'POST' && p === '/data/questions'],
+    ['PUT', '/public/questions/HD-4F9K-2M0A/email', { email: ADDRESS }, (m, p) => m === 'PATCH' && p.includes('email_changes=')],
+    ['DELETE', '/public/questions/HD-4F9K-2M0A/email', undefined, (m, p) => m === 'PATCH' && p.includes('notify_email=not.is.null')],
+  ]
+  for (const [method, url, payload, refuse] of cases) {
+    const lines = []
+    const { app } = await start(t, { rows: [row({ notify_email: ADDRESS })], env: SMTP, mailer: capture().mailer, refuse, logger: { level: 'trace', stream: { write: (line) => lines.push(line) } } })
+    const res = await app.inject({ method, url, ...(payload ? { payload } : {}) })
+    assert.equal(res.statusCode, 502, url)
+    const failed = lines.find((l) => l.includes('request failed'))
+    assert.ok(failed, `${method} ${url}: the failure is logged`)
+    assert.ok(failed.includes('-> 400'), `${method} ${url}: the log still says which write failed and how`)
+    assert.ok(!lines.join('').includes(ADDRESS), `${method} ${url}: no address in the log`)
+  }
 })
