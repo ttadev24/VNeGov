@@ -111,14 +111,19 @@ test('an approved answer carries signed sentences to read aloud', async () => {
 test('the question the Sở waits on carries signed sentences to read aloud', async () => {
   const waiting = { ...ROW, status: 'cho-dan' }
   const asked = [{ sender: 'so', body: 'Bác đăng ký kết hôn ở đâu? Ở Việt Nam hay ở nước ngoài?', at: '2026-11-14T08:00:00.000Z', options: null }]
-  const { app } = await build({ rows: [waiting], messages: asked, signer: createSigner() })
+  const signer = createSigner()
+  const { app } = await build({ rows: [waiting], messages: asked, signer })
   const read = await app.inject({ url: '/public/questions/HD-4F9K-2M0A' })
   assert.equal(read.json().holder, 'cho-ban')
-  assert.ok(read.json().ask.speech.length >= 1)
-  assert.ok(read.json().ask.speech[0].token)
+  const [first] = read.json().ask.speech
+  // The token says what the server wrote, and what it wrote is the Sở's own message, from its first word.
+  const words = signer.verify(first.token)
+  assert.ok(words, 'the token verifies with the server key')
+  assert.ok(asked[0].body.startsWith(words), words)
+  assert.equal(asked[0].body.slice(first.start, first.end).trim(), words)
   const off = await app.inject({ method: 'DELETE', url: '/public/questions/HD-4F9K-2M0A/email' })
   assert.equal(off.statusCode, 200)
-  assert.ok(off.json().ask.speech[0].token)
+  assert.ok(asked[0].body.startsWith(signer.verify(off.json().ask.speech[0].token)))
 })
 
 test('the address sent with a question is dropped without SMTP and refused when bad with SMTP', async () => {

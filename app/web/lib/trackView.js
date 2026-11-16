@@ -26,15 +26,16 @@ export const STEP_LABEL = {
 /** The help line under every box the citizen writes to the Sở in. */
 export const REPLY_REMINDER = 'Không ghi số căn cước, số giấy tờ hay số điện thoại.'
 
+// Each sentence takes the word for the citizen: "bạn", or "bác" in Chữ lớn.
 const HOLDER_TEXT = {
-  'so-nhan': 'Sở đã nhận câu hỏi',
-  'cho-ban': 'Sở đang chờ bạn trả lời',
-  'so-doc': 'Chuyên viên Sở đang đọc câu trả lời của bạn',
-  'so-soan': 'Chuyên viên Sở đang soạn',
-  'so-duyet': 'Lãnh đạo Sở đang duyệt',
-  'da-tra-loi': 'Đã có câu trả lời',
-  'da-dong': 'Sở đã đóng câu hỏi',
-  'gop-lam-ro': 'Sở đang làm rõ một câu hỏi giống câu của bạn',
+  'so-nhan': () => 'Sở đã nhận câu hỏi',
+  'cho-ban': (you) => `Sở đang chờ ${you} trả lời`,
+  'so-doc': (you) => `Chuyên viên Sở đang đọc câu trả lời của ${you}`,
+  'so-soan': () => 'Chuyên viên Sở đang soạn',
+  'so-duyet': () => 'Lãnh đạo Sở đang duyệt',
+  'da-tra-loi': () => 'Đã có câu trả lời',
+  'da-dong': () => 'Sở đã đóng câu hỏi',
+  'gop-lam-ro': (you) => `Sở đang làm rõ một câu hỏi giống câu của ${you}`,
 }
 // The colour of the card's bar; the sentence always says the same in words.
 const HOLDER_TONE = { 'cho-ban': 'warn', 'so-doc': 'info', 'so-soan': 'info', 'so-duyet': 'info', 'gop-lam-ro': 'info', 'da-tra-loi': 'ok' }
@@ -44,11 +45,15 @@ const REFRESH_MS = 5000
 // A holder the page does not know yet reads as being drafted, as the server does for a status it cannot place.
 const holderOf = (view) => (view?.holder in HOLDER_TEXT ? view.holder : 'so-soan')
 
-/** The one sentence saying who holds the question now; while the Sở drafts, with the time it expects to answer by. */
-export function holderText(view) {
+/**
+ * The one sentence saying who holds the question now; while the Sở drafts, with the time it expects to answer by. `you` is how the
+ * sentence names the citizen.
+ */
+export function holderText(view, you = 'bạn') {
   const holder = holderOf(view)
+  const said = HOLDER_TEXT[holder](you)
   const due = holder === 'so-soan' ? fmtDateTime(view.dueAt) : ''
-  return due ? `${HOLDER_TEXT[holder]}, dự kiến trả lời trước ${due}` : HOLDER_TEXT[holder]
+  return due ? `${said}, dự kiến trả lời trước ${due}` : said
 }
 
 /** 'warn' | 'info' | 'ok' | undefined (neutral) for the bar of the holder card. */

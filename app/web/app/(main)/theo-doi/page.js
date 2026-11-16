@@ -287,6 +287,17 @@ export default function TrackPage() {
     if (shouldAutoRead(readMode('always'), false)) startReading()
   }, [large, speak, view?.code, view?.answer])
 
+  // Each new question of the Sở is read once in the same way: the code with the question's text marks it as read.
+  const autoReadAsk = useRef(null)
+  useEffect(() => {
+    const speech = view?.ask?.speech
+    if (!large || !speak || !speech?.length) return
+    const asked = `${view.code}\n${view.ask.text}`
+    if (autoReadAsk.current === asked) return
+    autoReadAsk.current = asked
+    if (shouldAutoRead(readMode('always'), false)) startReading(speech, 'ask')
+  }, [large, speak, view?.code, view?.ask?.text])
+
   const reply = {
     text, setText, sendText, choose: (value) => answer({ choice: value }), sending, error: replyError,
     retry: () => replyError && answer(replyError.body), note: micNote, setNote: setMicNote, headingRef: holderHeading, boxRef: replyBox,

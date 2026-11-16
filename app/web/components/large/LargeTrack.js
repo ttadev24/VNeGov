@@ -89,14 +89,14 @@ export default function LargeTrack({ view, answerPanel, recent, lookup, reply, t
     ...(next && { onNext: () => go(next), nextLabel: NEXT_LABEL[next] }),
   }
   const question = <p className="step-rule"><span className="mono">{view.code}</span>: {view.question}</p>
-  const holderLine = <p className="step-lead">{holderText(view)}</p>
+  const holderLine = <p className="step-lead">{holderText(view, 'bác')}</p>
 
   if (shown === 'holder' && waiting) {
     const options = view.ask?.options ?? []
     // The answer's "Gửi" is the screen's primary; the way on to the progress stays, as a secondary button under it.
     const onward = next && <div className="step-links step-after"><button type="button" className="btn" onClick={() => go(next)}>{NEXT_LABEL[next]}</button></div>
     return (
-      <Step key={shown} {...nav} title={holderText(view)} onNext={reply.sendText} nextLabel="Gửi" nextDisabled={reply.sending || !reply.text.trim()} after={onward}>
+      <Step key={shown} {...nav} title={holderText(view, 'bác')} onNext={reply.sendText} nextLabel="Gửi" nextDisabled={reply.sending || !reply.text.trim()} after={onward}>
         {question}
         {view.ask && (askReader
           ? <ReadAloud text={view.ask.text} speech={askReader.speech} reading={askReader.reading} className="track-ask" onRead={askReader.onRead} onPause={askReader.onPause} onResume={askReader.onResume} onStop={askReader.onStop} />
@@ -124,7 +124,7 @@ export default function LargeTrack({ view, answerPanel, recent, lookup, reply, t
 
   if (shown === 'holder') {
     return (
-      <Step key={shown} {...nav} title={holderText(view)}>
+      <Step key={shown} {...nav} title={holderText(view, 'bác')}>
         {question}
         {/* A reply refused because the question moved on is still said once the box is gone. */}
         <SendError error={reply.error} kept="" onRetry={reply.retry} />
@@ -154,7 +154,7 @@ export default function LargeTrack({ view, answerPanel, recent, lookup, reply, t
 
   // The answer panel and the closed state carry their own primary button.
   return (
-    <Step key={shown} {...nav} title={holderText(view)}>
+    <Step key={shown} {...nav} title={holderText(view, 'bác')}>
       {question}
       {view.answer ? answerPanel : (
         <>

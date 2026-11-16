@@ -36,6 +36,16 @@ test('the holder card says in one sentence who holds the question, for every hol
   assert.equal(said('gop-lam-ro'), 'Sở đang làm rõ một câu hỏi giống câu của bạn')
 })
 
+test('Chữ lớn addresses the citizen as bác in the sentences that speak to them, and only there', () => {
+  const said = (holder) => holderText({ holder }, 'bác')
+  assert.equal(said('cho-ban'), 'Sở đang chờ bác trả lời')
+  assert.equal(said('so-doc'), 'Chuyên viên Sở đang đọc câu trả lời của bác')
+  assert.equal(said('gop-lam-ro'), 'Sở đang làm rõ một câu hỏi giống câu của bác')
+  assert.equal(said('so-nhan'), 'Sở đã nhận câu hỏi')
+  assert.equal(said('da-dong'), 'Sở đã đóng câu hỏi')
+  assert.equal(holderText({ holder: 'so-soan', dueAt: '2026-11-18T17:30:00Z' }, 'bác'), 'Chuyên viên Sở đang soạn, dự kiến trả lời trước 19/11/2026 00:30')
+})
+
 test('while the Sở drafts, the sentence carries the expected day and hour, in Việt Nam time', () => {
   // 17:30 UTC is 00:30 the next day in Việt Nam.
   assert.equal(holderText({ holder: 'so-soan', dueAt: '2026-11-18T17:30:00Z' }), 'Chuyên viên Sở đang soạn, dự kiến trả lời trước 19/11/2026 00:30')
