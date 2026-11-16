@@ -20,7 +20,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Camera, DownloadSimple, EnvelopeSimple, Printer } from '@phosphor-icons/react'
+import { Camera, DownloadSimple, EnvelopeSimple } from '@phosphor-icons/react'
 import { fee } from '../../lib/serviceRow.js'
 import { readMode, shouldAutoRead } from '../../lib/autoRead.js'
 import { useSpeech } from '../../lib/useSpeech.js'
@@ -144,8 +144,7 @@ export default function LargeChecklist({ view, name, code, serviceCode, speech, 
           </form>
         )}
         {canEmail && <div role="status">{mail.sentTo && <p className="step-lead">{`Đã gửi tới ${mail.sentTo}. Chưa thấy thư thì xem hộp thư rác.`}</p>}</div>}
-        {canEmail && mail.failure && <p className="error" role="alert">{mail.failure} Bạn có thể thử lại hoặc bấm In phiếu.</p>}
-        <button type="button" className="btn btn-ghost" onClick={() => window.print()}><Printer aria-hidden="true" />In phiếu</button>
+        {canEmail && mail.failure && <p className="error" role="alert">{mail.failure}</p>}
       </div>
     </Step>
   )
