@@ -27,6 +27,7 @@ const enc = encodeURIComponent
 const MAX_MESSAGE = 1000
 const MAX_LABEL = 80
 // Every message goes to the model each time an officer asks the AI to draft or suggest, so one question takes this many at most.
+// The answer to an open question of the Sở (cho-dan) is taken past it: each such wait is started by an officer, so they stay few.
 export const MAX_CITIZEN_MESSAGES = 30
 const MIN_REASON = 10
 const MAX_REASON = 500
@@ -215,8 +216,10 @@ export async function citizenMessage({ gw, token, code, text, choice, now = () =
   let row = await readRow(gw, token, code)
   if (!row) throw new HttpError(404, 'Không tìm thấy câu hỏi với mã này')
   if (!WRITABLE.includes(row.status)) throw new HttpError(409, NO_MESSAGES)
-  const said = await gw(token, `/data/question_messages?question_id=eq.${enc(row.id)}&sender=eq.dan&select=id&limit=${MAX_CITIZEN_MESSAGES}`)
-  if (said.length >= MAX_CITIZEN_MESSAGES) throw new HttpError(409, ENOUGH_MESSAGES)
+  if (row.status !== 'cho-dan') {
+    const said = await gw(token, `/data/question_messages?question_id=eq.${enc(row.id)}&sender=eq.dan&select=id&limit=${MAX_CITIZEN_MESSAGES}`)
+    if (said.length >= MAX_CITIZEN_MESSAGES) throw new HttpError(409, ENOUGH_MESSAGES)
+  }
   let body = typedBody
   let fact = null
   if (picked) {

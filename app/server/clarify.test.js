@@ -301,6 +301,17 @@ test('a question takes at most 30 messages from the citizen; the next is a 409 a
   }
 })
 
+// Each wait is started by an officer, so the answer to the Sở's open question is taken past the cap; a note outside a wait is not.
+test('past 30 messages the citizen can still answer the question the Sở waits on, but not write a note after it', async () => {
+  const said = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, question_id: 'q-1', sender: 'dan', body: `Tin ${i + 1}`, at: NOW.toISOString() }))
+  const { gw, state } = platform({ rows: [waiting()], messages: [...said, ruleAsk], tasks: { 'pi-1': 'cho-nguoi-dan' } })
+  await reply(gw)
+  assert.equal(state.rows[0].status, 'lam-ro', 'the answer ends the wait')
+  assert.equal(state.messages.filter((m) => m.sender === 'dan').length, 31)
+  await assert.rejects(reply(gw), rejectsWith(409, 'Câu hỏi đã nhận đủ 30 tin của bạn, Sở sẽ đọc những tin bạn đã gửi'))
+  assert.equal(state.messages.filter((m) => m.sender === 'dan').length, 31, 'the note after the answer is not kept')
+})
+
 test('a message needs exactly one of text and choice, and text of 1 to 1000 characters', async () => {
   const { gw, state } = platform({ rows: [waiting()], messages: [ruleAsk], tasks: { 'pi-1': 'cho-nguoi-dan' } })
   for (const body of [{ text: 'Đã ly hôn', choice: 'ly-hon' }, { text: undefined }, { text: '' }, { text: '   ' }, { text: 'x'.repeat(1001) }, { text: 5 }]) {
