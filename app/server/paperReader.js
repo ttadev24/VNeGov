@@ -27,16 +27,20 @@ const VALUE_MAX = 200
 export const norm = (text) =>
   String(text).normalize('NFC').replace(/\s+/g, ' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').trim()
 
-// A letter, a mark or a digit, or one of . , / - between two of them, continues a word: "12" is no word of "0123456789", nor
-// "125/2024" of "125/2024/QĐST-HNGĐ", nor "Hà" of "Hàng". Unicode classes, since an ASCII \b ends a word at every Vietnamese letter.
-const BEFORE = '(?<![\\p{L}\\p{M}\\p{N}]|[\\p{L}\\p{M}\\p{N}][.,/-])'
-const AFTER = '(?![\\p{L}\\p{M}\\p{N}]|[.,/-][\\p{L}\\p{M}\\p{N}])'
+// A letter, a mark or a digit continues a word, so does / or - between two of them, and . or , between two digits: "12" is no
+// word of "0123456789", nor "125/2024" of "125/2024/QĐST-HNGĐ", nor "000" of "1.000.000", nor "Hà" of "Hàng"; "Bến Nghé" is one
+// of "P.Bến Nghé". Unicode classes, since an ASCII \b ends a word at every Vietnamese letter.
+const WORD = '[\\p{L}\\p{M}\\p{N}]'
+const DIGIT = /^\p{N}$/u
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** Whether the line holds the value as whole words, after norm() on both: what lets a value be checked and get the line's box. */
 export function onLine(line, value) {
   const wanted = norm(value)
-  return wanted !== '' && new RegExp(BEFORE + escape(wanted) + AFTER, 'u').test(norm(line))
+  if (wanted === '') return false
+  const before = `(?<!${WORD}|${WORD}[/-]${DIGIT.test(wanted.at(0)) ? '|\\p{N}[.,]' : ''})`
+  const after = `(?!${WORD}|[/-]${WORD}${DIGIT.test(wanted.at(-1)) ? '|[.,]\\p{N}' : ''})`
+  return new RegExp(before + escape(wanted) + after, 'u').test(norm(line))
 }
 
 /** Gives each line an id the model can cite: p<page>-l<n>, both counted from 1. */

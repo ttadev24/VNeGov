@@ -77,6 +77,16 @@ test('onLine takes a value only as whole words of the line, never a piece of a l
   assert.equal(onLine('Họ tên: Nguyễn Văn Bình', 'Văn Bì'), false)
 })
 
+test('onLine reads a dot or comma between letters as the end of a word, and between digits as part of a number', () => {
+  assert.equal(onLine('Nơi sinh: TP.Hồ Chí Minh', 'Hồ Chí Minh'), true)
+  assert.equal(onLine('Nơi cấp: UBND P.Bến Nghé', 'Bến Nghé'), true)
+  assert.equal(onLine('Địa chỉ: 12 Lê Lợi,Phường Sài Gòn', 'Phường Sài Gòn'), true)
+  assert.equal(onLine('Lệ phí: 1.000.000', '000'), false)
+  assert.equal(onLine('Số: 079.185.001234', '079.185'), false)
+  assert.equal(onLine('Tỷ lệ 12,5', '12'), false)
+  assert.equal(onLine('1.Họ và tên: An', 'Họ và tên'), true, 'a numbered line still gives its words')
+})
+
 test('onLine is Unicode-aware: a Vietnamese letter ends no word, and a decomposed value matches its composed line', () => {
   assert.equal(onLine('Phường Hàng Bạc', 'Hà'), false, 'an ASCII word boundary would find "Hà" in "Hàng"')
   assert.equal(onLine('Quê quán: Hà Nội', 'Hà'), true)
