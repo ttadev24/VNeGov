@@ -170,7 +170,7 @@ One `:root` block, matching `app/web/app/tokens.css` character for character (`a
   --shadow: 0 1px 2px rgb(18 24 38 / 6%), 0 12px 32px -14px rgb(18 24 38 / 22%);
   --r-xs: 4px;  --r-sm: 10px;  --r: 14px;  --r-lg: 20px;  --pill: 999px;
 
-  /* Neutral and status scales: older components still read these; dark mode redefines them (DESIGN.md section 3) */
+  /* Neutral and status scales: older components still read these (DESIGN.md section 3) */
   --brand-50: #fdf2f2;  --brand-100: #fde8e8; --brand-200: #fcd2d2;
   --brand-300: #fba3a3; --brand-400: #f76e6e; --brand-500: #c81e1e;
   --brand-600: #b81414; --brand-700: #9b1111; --brand-800: #7f1010;
@@ -234,28 +234,7 @@ One `:root` block, matching `app/web/app/tokens.css` character for character (`a
 }
 ```
 
-The dark set follows the device's `prefers-color-scheme`; there is no toggle. It only redefines values, never names:
-
-```css
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0d1119;  --surface: #151b26;  --surface-2: #1a2130;  --line: #263042;  --line-2: #334056;
-    --ink: #eef1f6;  --ink-2: #c7cfdb;  --ink-3: #97a2b3;
-    --accent: #f0574f;  --accent-ink: #ffb4ae;  --accent-soft: #3a1717;
-    --ok: #4fd1a0;  --ok-soft: #123227;  --warn: #f2b45c;  --warn-soft: #3a2a10;  --info: #9aa3ff;  --info-soft: #1d2147;
-    --on-accent: #0d1119;
-    --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 16px 40px -16px rgb(0 0 0 / 60%);
-
-    /* The older scales follow the dark canvas, so a component that still reads them stays legible */
-    --ink-50: #0d1119;  --ink-100: #151b26;  --ink-200: #263042;  --ink-300: #334056;
-    --ink-500: #97a2b3;  --ink-600: #a9b3c2;  --ink-700: #c7cfdb;  --ink-800: #e1e6ee;  --ink-900: #eef1f6;
-    --brand-50: #3a1717;  --brand-100: #3a1717;  --brand-200: #5a2323;  --brand-600: #ffb4ae;  --brand-700: #ffb4ae;
-    --success-50: #123227;  --success-100: #123227;  --success-600: #4fd1a0;  --success-700: #4fd1a0;  --success-800: #4fd1a0;
-    --warning-50: #3a2a10;  --warning-100: #3a2a10;  --warning-700: #f2b45c;  --warning-800: #f2b45c;
-    --info-50: #1d2147;  --info-100: #1d2147;  --info-700: #9aa3ff;
-  }
-}
-```
+The interface has one light theme, at every width and whatever the device's `prefers-color-scheme`: no stylesheet defines a dark set and there is no toggle.
 
 Colour pairs that have been checked: `--ink` on `--bg` and `--surface`; `--ink-2` and `--ink-3` on `--surface`; `--accent-ink` on `--accent-soft`; `--ok`, `--warn`, `--info` on `--surface` and on their own `-soft`.
 
@@ -345,7 +324,7 @@ Components use English `kebab-case` class names. Every component has hover, focu
 
 Every interface change runs this checklist before it is reported done:
 
-1. Uses only the tokens of section 3; no colour, radius or shadow written directly; both light and dark appearance exist.
+1. Uses only the tokens of section 3; no colour, radius or shadow written directly; the page stays in the light theme when the device is set to dark.
 2. Uses only the type sizes of the section 2 scale; Vietnamese text does not lose diacritics at the 1.2 line height.
 3. Check at 360px, 768px and 1280px: no horizontal scroll, no clipped text, the primary button is visible without scrolling.
 4. Every tappable element is at least 44px high (64px in Chữ lớn) and has a clearly visible focus ring.
