@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import nodemailer from 'nodemailer'
 import { HttpError } from './forms.js'
 import { createMailer, mailBudget } from './mail.js'
-import { submitQuestion, publicView, cleanContext, dueDays, staffRow, draftWithAi, setNotifyEmail, clearNotifyEmail, moveAndComplete } from './questions.js'
+import { submitQuestion, publicView, cleanContext, dueDays, staffRow, draftWithAi, setNotifyEmail, clearNotifyEmail, moveAndComplete, fitExchange } from './questions.js'
 
 const NOW = new Date('2026-11-13T02:00:00Z')
 
@@ -327,6 +327,12 @@ test('the staff draft of a long thread keeps the question, the facts, the first 
     assert.ok(!text.includes('Trả lời số 10 '), 'a reply from the middle is left out')
     assert.ok(text.includes('(Một số tin ở giữa đã được lược bớt.)'), 'and the gap is said')
   }
+})
+
+test('a head longer than the limit with no messages is cut to the limit', () => {
+  const head = ['x'.repeat(30), 'y'.repeat(30)]
+  assert.equal(fitExchange(head, [], { max: 40 }), head.join('\n').slice(0, 40))
+  assert.equal(fitExchange(['ngắn'], [], { max: 40 }), 'ngắn')
 })
 
 const SMTP = { SMTP_HOST: 'smtp.example.test', MAIL_FROM: 'no-reply@example.test' }

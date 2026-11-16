@@ -458,10 +458,12 @@ const sizeOf = (lines) => lines.reduce((n, l) => n + l.length + 1, 0)
  * The text a model reads about a question, within about PROMPT_MAX characters, as the model is paid per token. `head` (the question,
  * the facts) always stays, and so do the line at `first` (the citizen's first message; -1 for none) and the newest line. Lines
  * between them go first, the oldest first, and each gap is said. A line is dropped whole, never cut: half a number could slip past
- * the redaction that reads the text after.
+ * the redaction that reads the text after. Only a head over the limit with no line to drop is cut.
  */
 export function fitExchange(head, lines, { first = -1, max = PROMPT_MAX } = {}) {
   if (sizeOf(head) + sizeOf(lines) <= max) return [...head, ...lines].join('\n')
+  // Nothing to drop: the head alone is over the limit, so it is cut there.
+  if (!lines.length) return head.join('\n').slice(0, max)
   const kept = new Set(first >= 0 && first < lines.length ? [first, lines.length - 1] : [lines.length - 1])
   let room = max - sizeOf(head) - sizeOf([...kept].map((i) => lines[i])) - 2 * (LEFT_OUT.length + 1)
   for (let i = lines.length - 2; i >= 0; i--) {
