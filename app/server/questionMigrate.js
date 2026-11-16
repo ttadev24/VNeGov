@@ -24,7 +24,8 @@ import { clarifyClock } from './clarify.js'
 const enc = encodeURIComponent
 // The question's text and address are not read: nothing here needs them, and nothing read can reach a log.
 const COLUMNS = 'id,code,status,context,process_instance_id,waiting_since,wait_no'
-const MOVABLE = ['moi', 'dang-soan', 'cho-dan', 'cho-duyet']
+// lam-ro is here for a question taken into Làm rõ while the app started, before the new definition was deployed.
+const MOVABLE = ['moi', 'lam-ro', 'dang-soan', 'cho-dan', 'cho-duyet']
 // Not the error itself: a platform error may quote the row it refused.
 const failure = (err) => ({ errName: err?.name, status: err?.status })
 
@@ -32,6 +33,7 @@ const failure = (err) => ({ errName: err?.name, status: err?.status })
 // variables of the steps before it.
 const stepsTo = (status, env) => ({
   moi: [],
+  'lam-ro': [['phan-loai', { action: 'clarify' }]],
   'dang-soan': [['phan-loai', { action: 'draft' }]],
   'cho-dan': [['phan-loai', { action: 'clarify' }], ['lam-ro', { outcome: 'ask', ...clarifyClock(env), remindDue: false, waitExpired: false }]],
   'cho-duyet': [['phan-loai', { action: 'draft' }], ['soan', { next: 'submit' }]],

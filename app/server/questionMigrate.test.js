@@ -199,6 +199,17 @@ test('a waiting question keeps the unanswered message of the department and take
   assert.equal(state.messages.length, 2)
 })
 
+test('a question taken into Làm rõ on the old definition, while the app was starting, waits at lam-ro with its row as it was', async () => {
+  // The old definition has no clarify branch: the officer's step took its process to soan.
+  const row = question({ status: 'lam-ro', drafted_by: 'chuyenvien.an' })
+  const { gw, state } = platform({ rows: [structuredClone(row)], instances: { 'pi-1': { def: OLD, task: 'soan' } } })
+  assert.deepEqual(await migrate(gw), { moved: 1, skipped: 0 })
+  assert.deepEqual(state.completed, [{ pid: 'pi-100', key: 'phan-loai', variables: { action: 'clarify' } }])
+  assert.equal(state.instances['pi-100'].task, 'lam-ro')
+  assert.deepEqual(state.rows[0], { ...row, process_instance_id: 'pi-100' })
+  assert.deepEqual(state.deleted, ['pi-1'])
+})
+
 test('a question already on the latest definition is left alone', async () => {
   const row = question({ status: 'dang-soan' })
   const { gw, state } = platform({ rows: [structuredClone(row)], instances: { 'pi-1': { def: LATEST, task: 'soan' } } })
