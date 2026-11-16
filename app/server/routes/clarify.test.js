@@ -1,0 +1,162 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { buildApp } from '../index.js'
+import { HttpError } from '../forms.js'
+
+const ID = '11111111-1111-4111-8111-111111111111'
+const NOW = new Date('2026-11-13T09:30:00Z')
+const ASKED = '2026-11-13T05:00:00.000Z'
+const RULES = { facts: [{ id: 'tinh-trang', question: 'Trước đây bạn đã từng kết hôn chưa?', options: [{ value: 'chua', label: 'Chưa từng' }, { value: 'ly-hon', label: 'Đã ly hôn' }] }], rules: [] }
+const GOOD = { citations: true, numbers: true, inForce: true }
+
+const staff = (username, role) => ({ username, name: username, roles: [role], token: 'user' })
+const CV = staff('chuyenvien.an', 'chuyen-vien-so')
+const LD = staff('lanhdao.so', 'lanh-dao-so')
+
+const row = (extra = {}) => ({ id: ID, code: 'HD-4F9K-2M0A', question: 'Tôi cần giấy xác nhận tình trạng hôn nhân', context: { serviceCode: '1.001' }, status: 'lam-ro', process_instance_id: 'pi-1',
+  due_at: '2026-11-15T02:00:00.000Z', created_at: '2026-11-13T02:00:00.000Z', drafted_by: 'chuyenvien.an', draft: null, checks: null, knowledge_id: null, merged_into: null, answered_at: null,
+  waiting_since: null, wait_no: 0, wait_expired: false, citizen_wrote_at: null, notify_email: null, closed_reason: null, closed_at: null, ...extra })
+
+// The platform behind the routes: one question, its messages, the rule set of 1.001 and the open Flowable step.
+async function start(t, { user = CV, rows = [row()], task = 'lam-ro', messages = [] } = {}) {
+  const state = { user, rows, task, messages, completed: [], calls: [] }
+  const eq = (path, key) => { const m = new RegExp(`[?&]${key}=eq\\.([^&]+)`).exec(path); return m && decodeURIComponent(m[1]) }
+  const app = await buildApp({
+    logger: false,
+    now: () => NOW,
+    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
+    bffToken: async () => 's',
+    embed: async (texts) => texts.map(() => [1, 0]),
+    sync: async () => {},
+    gw: async (_token, path, { method = 'GET', body } = {}) => {
+      state.calls.push({ method, path, body })
+      if (path.startsWith('/data/questions?')) {
+        const found = state.rows.filter((r) => ['id', 'code', 'status', 'wait_no'].every((k) => eq(path, k) === null || String(r[k]) === eq(path, k)))
+        if (method === 'PATCH') found.forEach((r) => Object.assign(r, body))
+        return structuredClone(found)
+      }
+      if (path.startsWith('/data/question_messages') && method === 'POST') { const saved = { id: state.messages.length + 1, ...body }; state.messages.push(saved); return [saved] }
+      if (path.startsWith('/data/question_messages')) return structuredClone(path.includes('sender=eq.so') ? state.messages.filter((m) => m.sender === 'so').slice(-1) : state.messages)
+      if (path.startsWith('/data/service_rules?')) return eq(path, 'service_code') === '1.001' ? [{ body: RULES }] : []
+      if (path.startsWith('/data/laws') || path.startsWith('/data/knowledge_items') || path.startsWith('/data/drafts')) return []
+      if (path === '/data/rpc/match_chunks') return []
+      if (path === '/workflow/query/tasks') return { data: state.task && (!body.taskDefinitionKey || body.taskDefinitionKey === state.task) ? [{ id: `task-${state.task}`, taskDefinitionKey: state.task }] : [] }
+      if (path.startsWith('/workflow/runtime/tasks/')) {
+        state.completed.push({ id: path.split('/').pop(), variables: Object.fromEntries(body.variables.map((v) => [v.name, v.value])) })
+        state.task = null
+        return null
+      }
+      throw new Error(`Unexpected gateway request: ${method} ${path}`)
+    },
+  })
+  t.after(() => app.close())
+  const call = (method, url, payload) => app.inject({ method, url, headers: { authorization: 'Bearer x' }, ...(payload === undefined ? {} : { payload }) })
+  return { state, call, app }
+}
+
+test('lanh-dao-so cannot clarify, ask, clear or close (403)', async (t) => {
+  const { state, call } = await start(t, { user: LD })
+  for (const [path, payload] of [['clarify', {}], ['ask-citizen', { text: 'Bạn đã ly hôn chưa?' }], ['clear', {}], ['close', { reason: 'Người dân không bổ sung thông tin' }]]) {
+    const res = await call('POST', `/api/questions/${ID}/${path}`, payload)
+    assert.equal(res.statusCode, 403, path)
+  }
+  assert.deepEqual(state.calls, [])
+})
+
+test('a reply that sends both text and a choice is a 400', async (t) => {
+  const { state, app } = await start(t, { rows: [row({ status: 'cho-dan', waiting_since: ASKED, wait_no: 1 })], task: 'cho-nguoi-dan' })
+  const res = await app.inject({ method: 'POST', url: '/public/questions/HD-4F9K-2M0A/reply', payload: { text: 'Đã ly hôn', choice: 'ly-hon' } })
+  assert.equal(res.statusCode, 400)
+  assert.deepEqual(state.messages, [])
+})
+
+test('a reply by choice answers with the new public view', async (t) => {
+  const asked = { question_id: ID, sender: 'so', body: RULES.facts[0].question, at: ASKED, options: RULES.facts[0].options, fact_id: 'tinh-trang' }
+  const { state, app } = await start(t, { rows: [row({ status: 'cho-dan', waiting_since: ASKED, wait_no: 1 })], task: 'cho-nguoi-dan', messages: [asked] })
+  const res = await app.inject({ method: 'POST', url: '/public/questions/hd-4f9k-2m0a/reply', payload: { choice: 'ly-hon' } })
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.headers['cache-control'], 'no-store')
+  assert.equal(res.json().holder, 'so-doc')
+  assert.equal(res.json().messages.at(-1).text, 'Đã ly hôn')
+  assert.deepEqual(state.rows[0].context.facts, { 'tinh-trang': 'ly-hon' })
+})
+
+test('classify with clarify moves the question to lam-ro', async (t) => {
+  const { state, call } = await start(t, { rows: [row({ status: 'moi', drafted_by: null })], task: 'phan-loai' })
+  const res = await call('POST', `/api/questions/${ID}/classify`, { action: 'clarify' })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.json(), { status: 'lam-ro' })
+  assert.equal(state.rows[0].drafted_by, 'chuyenvien.an')
+  assert.deepEqual(state.completed, [{ id: 'task-phan-loai', variables: { action: 'clarify' } }])
+})
+
+test('submit sends next submit to Flowable', async (t) => {
+  const draft = { title: 'T', text: 'Văn bản', citations: [{ id: 'article:luat/dieu-1', uri: 'u', label: 'l' }] }
+  const { state, call } = await start(t, { rows: [row({ status: 'dang-soan', draft, checks: GOOD })], task: 'soan' })
+  assert.equal((await call('POST', `/api/questions/${ID}/submit`, {})).statusCode, 200)
+  assert.equal(state.rows[0].status, 'cho-duyet')
+  assert.deepEqual(state.completed, [{ id: 'task-soan', variables: { next: 'submit' } }])
+})
+
+test('clarify, ask with a rule question, clear and close go through the routes', async (t) => {
+  const drafting = await start(t, { rows: [row({ status: 'dang-soan' })], task: 'soan' })
+  assert.deepEqual((await drafting.call('POST', `/api/questions/${ID}/clarify`, {})).json(), { status: 'lam-ro' })
+  assert.deepEqual(drafting.state.completed, [{ id: 'task-soan', variables: { next: 'clarify' } }])
+
+  const asking = await start(t)
+  const asked = await asking.call('POST', `/api/questions/${ID}/ask-citizen`, { text: 'Trước đây bạn đã từng kết hôn chưa?', factId: 'tinh-trang', options: ['Khác', 'Lạ'] })
+  assert.deepEqual(asked.json(), { status: 'cho-dan' })
+  assert.deepEqual(asking.state.messages[0].options, RULES.facts[0].options)
+  assert.equal(asking.state.completed[0].variables.outcome, 'ask')
+
+  const clearing = await start(t)
+  assert.deepEqual((await clearing.call('POST', `/api/questions/${ID}/clear`, {})).json(), { status: 'dang-soan' })
+
+  const closing = await start(t, { rows: [row({ wait_expired: true, wait_no: 1 })] })
+  assert.equal((await closing.call('POST', `/api/questions/${ID}/close`, { reason: 'ngắn' })).statusCode, 400)
+  assert.deepEqual((await closing.call('POST', `/api/questions/${ID}/close`, { reason: 'Người dân không bổ sung thông tin' })).json(), { status: 'da-dong' })
+  assert.equal(closing.state.rows[0].closed_reason, 'Người dân không bổ sung thông tin')
+})
+
+test('the detail carries the wait clock, readable facts, the options and no email address', async (t) => {
+  const asked = { question_id: ID, sender: 'so', body: RULES.facts[0].question, at: ASKED, options: RULES.facts[0].options, fact_id: 'tinh-trang' }
+  const waiting = row({ status: 'cho-dan', waiting_since: ASKED, wait_no: 1, context: { serviceCode: '1.001', facts: { 'tinh-trang': 'ly-hon' } }, notify_email: 'nguoidan@example.com' })
+  const { call } = await start(t, { rows: [waiting], task: 'cho-nguoi-dan', messages: [asked] })
+  const res = await call('GET', `/api/questions/${ID}`)
+  assert.equal(res.statusCode, 200)
+  const body = res.json()
+  assert.deepEqual(body.messages, [{ from: 'so', text: asked.body, at: ASKED, options: RULES.facts[0].options }])
+  assert.deepEqual(body.facts, [{ id: 'tinh-trang', question: 'Trước đây bạn đã từng kết hôn chưa?', label: 'Đã ly hôn' }])
+  assert.equal(body.remindAt, '2026-11-15T05:00:00.000Z')
+  assert.equal(body.expiresAt, '2026-11-20T05:00:00.000Z')
+  assert.equal(body.waitExpired, false)
+  assert.equal(body.notifies, true)
+  assert.ok(!JSON.stringify(body).includes('nguoidan@example.com'))
+
+  const { call: other } = await start(t, { rows: [row({ wait_expired: true, citizen_wrote_at: NOW.toISOString() })], messages: [asked] })
+  const held = (await other('GET', `/api/questions/${ID}`)).json()
+  assert.equal(held.remindAt, null)
+  assert.equal(held.expiresAt, null)
+  assert.equal(held.waitExpired, true)
+  assert.equal(held.citizenWrote, true)
+  assert.deepEqual(held.facts, [])
+})

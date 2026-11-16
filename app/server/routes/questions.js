@@ -26,9 +26,10 @@ import { citedLawSlugs } from '../knowledge.js'
 import { cvOnly, ldOnly, staffAny } from '../roles.js'
 import { listDrafts } from '../drafts.js'
 import {
-  submitQuestion, publicView, citizenReply, createSimilar, loadLawMaps, draftWithAi, saveDraft, approveQuestion, itemCitations,
-  staffRow, loadQuestion, claim, moveAndComplete, OPEN, STAFF_COLUMNS, NOT_CHECKED,
+  submitQuestion, publicView, createSimilar, loadLawMaps, draftWithAi, saveDraft, approveQuestion, itemCitations,
+  staffRow, lastAskedAt, loadQuestion, claim, moveAndComplete, ruleSetFor, OPEN, STAFF_COLUMNS, NOT_CHECKED,
 } from '../questions.js'
+import { enterClarify, askCitizen, citizenMessage, clarifyClock, durationMs } from '../clarify.js'
 
 const NOT_FOUND = 'Không tìm thấy câu hỏi với mã này'
 
@@ -40,6 +41,21 @@ const questionCode = (raw) => {
 
 const enc = encodeURIComponent
 const MAX_SUGGESTED = 3
+
+// When the reminder goes and when the wait ends, counted from the start of the wait; only a waiting question has them.
+const waitClock = (row) => {
+  if (row.status !== 'cho-dan' || !row.waiting_since) return { remindAt: null, expiresAt: null }
+  const since = new Date(row.waiting_since).getTime()
+  const { remindAfter, waitLimit } = clarifyClock()
+  return { remindAt: new Date(since + durationMs(remindAfter)).toISOString(), expiresAt: new Date(since + durationMs(waitLimit)).toISOString() }
+}
+
+// The facts as the officer reads them: the rule question and the label of the answer, in the rule set's order.
+const readableFacts = (facts, ruleSet) => (ruleSet?.facts ?? []).flatMap((f) => {
+  const option = facts && Object.hasOwn(facts, f.id) ? (f.options ?? []).find((o) => o.value === facts[f.id]) : null
+  return option ? [{ id: f.id, question: f.question, label: option.label }] : []
+})
+
 // The claim itself requires the stored checks to have passed, so a failing draft saved a moment earlier cannot be submitted.
 const PASSED = '&checks->>citations=eq.true&checks->>numbers=eq.true&checks->>inForce=eq.true'
 
@@ -74,7 +90,7 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
   app.post('/public/questions/:code/reply', { bodyLimit: 4096, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
     const code = questionCode(req.params.code)
     const svc = await bffToken()
-    await citizenReply({ gw, token: svc, code, text: req.body?.text, now, log: req.log })
+    await citizenMessage({ gw, token: svc, code, text: req.body?.text, choice: req.body?.choice, now, log: req.log })
     reply.header('Cache-Control', 'no-store')
     return publicView({ gw, token: svc, code })
   })
@@ -111,23 +127,27 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
     // Closeness is counted among every open question, not only the filtered ones.
     const counts = await similar.counts(open)
     const at = now()
+    const asked = await lastAskedAt(gw, svc, rows)
     // The queue card names the drafter and counts the waiting time from when the question came (DESIGN.md section 5, Queue card).
-    return rows.map((r) => ({ ...staffRow(r, at), similarCount: counts.get(r.id) ?? 0, draftedBy: r.drafted_by ?? null, createdAt: r.created_at }))
+    return rows.map((r) => ({ ...staffRow(r, at, asked.get(r.id)), similarCount: counts.get(r.id) ?? 0, draftedBy: r.drafted_by ?? null, createdAt: r.created_at }))
   })
 
   app.get('/api/questions/:id', { preHandler: staffAny }, async (req) => {
     const svc = await bffToken()
     const row = await loadQuestion(gw, svc, req.params.id)
     const [messages, open] = await Promise.all([
-      gw(svc, `/data/question_messages?question_id=eq.${enc(row.id)}&select=sender,body,at&order=at.asc,id.asc`),
+      gw(svc, `/data/question_messages?question_id=eq.${enc(row.id)}&select=sender,body,at,options&order=at.asc,id.asc`),
       openRows(svc),
     ])
-    const [knowledge, near] = await Promise.all([
+    const [knowledge, near, ruleSet] = await Promise.all([
       suggestedKnowledge(svc, row).catch((err) => { req.log.warn({ err: err.message, detail: err.detail }, 'knowledge suggestions unavailable'); return [] }),
       similar.near(row, open),
+      ruleSetFor(gw, svc, row.context?.serviceCode, req.log),
     ])
     return {
-      ...staffRow(row, now()),
+      ...staffRow(row, now(), messages.filter((m) => m.sender === 'so').at(-1)?.at),
+      ...waitClock(row),
+      facts: readableFacts(row.context?.facts, ruleSet),
       context: row.context ?? {},
       createdAt: row.created_at,
       draftedBy: row.drafted_by ?? null,
@@ -136,7 +156,7 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
       returnReason: row.return_reason ?? null,
       knowledgeId: row.knowledge_id ?? null,
       mergedInto: row.merged_into ?? null,
-      messages: messages.map((m) => ({ from: m.sender, text: m.body, at: m.at })),
+      messages: messages.map((m) => ({ from: m.sender, text: m.body, at: m.at, ...(Array.isArray(m.options) && m.options.length ? { options: m.options } : {}) })),
       suggestions: { knowledge, similar: near },
     }
   })
@@ -161,6 +181,8 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
       // The citizen reads the answer from the question's draft, so it is copied from the question that was answered with this item.
       const draft = source?.draft ?? { title: item.title, text: item.answer, citations: await itemCitations({ gw, token: svc, item, laws }) }
       await run({ status: 'da-tra-loi', knowledge_id: item.id, draft, answered_at: now().toISOString() })
+    } else if (action === 'clarify') {
+      await enterClarify({ gw, token: svc, row, username: req.user.username, from: 'moi', log: req.log })
     } else if (action === 'merge') {
       const { into } = req.body
       if (typeof into !== 'string' || into === row.id) throw new HttpError(400, 'Câu hỏi để gộp vào không hợp lệ')
@@ -197,18 +219,10 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
   app.post('/api/questions/:id/ask-citizen', { preHandler: cvOnly, bodyLimit: 4096 }, async (req) => {
     const svc = await bffToken()
     const row = await loadQuestion(gw, svc, req.params.id)
-    const text = typeof req.body?.text === 'string' ? req.body.text.trim() : ''
-    if (!text || text.length > 1000) throw new HttpError(400, 'Câu hỏi thêm cần từ 1 đến 1000 ký tự')
-    if (row.status !== 'dang-soan') throw new HttpError(409, 'Câu hỏi chưa ở bước soạn')
-    // The status moves first: a second request that arrives together is refused before it can add a second message.
-    await claim(gw, svc, row, 'dang-soan', { status: 'cho-dan' })
-    try {
-      await gw(svc, '/data/question_messages', { method: 'POST', body: { question_id: row.id, sender: 'so', body: text, at: now().toISOString() } })
-    } catch (err) {
-      await gw(svc, `/data/questions?id=eq.${enc(row.id)}`, { method: 'PATCH', body: { status: 'dang-soan' } }).catch((e) => req.log.error({ err: e, detail: e.detail }, 'could not put the question back'))
-      throw err
-    }
-    return { status: 'cho-dan' }
+    const { text, options, factId } = req.body ?? {}
+    // Only a rule question needs the rule set: its options are taken from there.
+    const ruleSet = factId === undefined || factId === null ? null : await ruleSetFor(gw, svc, row.context?.serviceCode, req.log)
+    return askCitizen({ gw, token: svc, row, text, options, factId, ruleSet, now, log: req.log })
   })
 
   app.post('/api/questions/:id/submit', { preHandler: cvOnly }, async (req) => {
@@ -217,7 +231,7 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
     if (row.status !== 'dang-soan') throw new HttpError(409, 'Câu hỏi chưa ở bước soạn')
     const checks = row.checks
     if (!row.draft || !checks || typeof checks !== 'object' || !Object.values(checks).length || Object.values(checks).includes(false)) throw new HttpError(422, NOT_CHECKED)
-    await moveAndComplete({ gw, token: svc, row, from: 'dang-soan', patch: { status: 'cho-duyet' }, extra: PASSED, taskKey: 'soan', variables: {}, log: req.log })
+    await moveAndComplete({ gw, token: svc, row, from: 'dang-soan', patch: { status: 'cho-duyet' }, extra: PASSED, taskKey: 'soan', variables: { next: 'submit' }, log: req.log })
     return { status: 'cho-duyet' }
   })
 
@@ -244,6 +258,7 @@ export default async function questionRoutes(app, { gw, bffToken, signer, now = 
       gw(svc, `/data/questions?status=eq.cho-duyet&select=${STAFF_COLUMNS},drafted_by,draft,checks,ai_draft&order=due_at.asc,created_at.asc`),
       listDrafts({ gw, token: svc, status: 'cho-duyet' }),
     ])
-    return { answers: rows.map((r) => ({ ...staffRow(r, at), draftedBy: r.drafted_by ?? null, draft: r.draft, checks: r.checks, aiDraft: r.ai_draft ?? null })), drafts }
+    const asked = await lastAskedAt(gw, svc, rows)
+    return { answers: rows.map((r) => ({ ...staffRow(r, at, asked.get(r.id)), draftedBy: r.drafted_by ?? null, draft: r.draft, checks: r.checks, aiDraft: r.ai_draft ?? null })), drafts }
   })
 }

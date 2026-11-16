@@ -74,7 +74,7 @@ async function start(t, { user = CV, rows = [row()], tasks = { 'pi-1': 'phan-loa
         return structuredClone(moved)
       }
       if (path.startsWith('/data/questions?status=eq.cho-duyet')) return structuredClone(state.rows.filter((r) => r.status === 'cho-duyet'))
-      if (path.startsWith('/data/questions?status=')) return structuredClone(state.rows.filter((r) => ['moi', 'dang-soan', 'cho-dan', 'cho-duyet'].includes(r.status)))
+      if (path.startsWith('/data/questions?status=')) return structuredClone(state.rows.filter((r) => ['moi', 'dang-soan', 'lam-ro', 'cho-dan', 'cho-duyet'].includes(r.status)))
       if (path.startsWith('/data/questions?knowledge_id=')) return []
       if (path.startsWith('/data/question_messages') && method === 'POST') { state.messages.push(body); return [body] }
       if (path.startsWith('/data/question_messages')) return []
@@ -338,13 +338,25 @@ test('draft-ai stores only the AI text on the question', async (t) => {
 })
 
 test('ask-citizen sends a message from the department and waits for the citizen', async (t) => {
-  const { state, call } = await start(t, { rows: [row({ status: 'dang-soan' })], tasks: { 'pi-1': 'soan' } })
+  const { state, call } = await start(t, { rows: [row({ status: 'lam-ro', wait_no: 0, wait_expired: false })], tasks: { 'pi-1': 'lam-ro' } })
   assert.equal((await call('POST', `/api/questions/${ID}/ask-citizen`, { text: '  Bạn đã có giấy chứng sinh chưa?  ' })).statusCode, 200)
   assert.equal(state.rows[0].status, 'cho-dan')
   assert.equal(state.messages[0].sender, 'so')
   assert.equal(state.messages[0].body, 'Bạn đã có giấy chứng sinh chưa?')
-  assert.equal((await call('POST', `/api/questions/${ID}/ask-citizen`, { text: 'Lần hai' })).statusCode, 409)
-  assert.equal(state.messages.length, 1)
+  // A second message during the wait is added without starting the wait again.
+  assert.equal((await call('POST', `/api/questions/${ID}/ask-citizen`, { text: 'Lần hai' })).statusCode, 200)
+  assert.equal(state.messages.length, 2)
+  assert.equal(state.rows[0].wait_no, 1)
+  assert.equal(state.completed.length, 1)
+  assert.equal(state.completed[0].id, 'task-lam-ro')
+})
+
+test('ask-citizen is refused while drafting: the officer clarifies first', async (t) => {
+  const { state, call } = await start(t, { rows: [row({ status: 'dang-soan' })], tasks: { 'pi-1': 'soan' } })
+  assert.equal((await call('POST', `/api/questions/${ID}/ask-citizen`, { text: 'Bạn đã có giấy chứng sinh chưa?' })).statusCode, 409)
+  assert.equal(state.rows[0].status, 'dang-soan')
+  assert.deepEqual(state.messages, [])
+  assert.deepEqual(state.completed, [])
 })
 
 test('the queue lists open questions with source and overdue flag, for both staff roles', async (t) => {

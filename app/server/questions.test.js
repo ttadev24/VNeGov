@@ -20,7 +20,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { HttpError } from './forms.js'
-import { submitQuestion, publicView, citizenReply, cleanContext, dueDays, staffRow } from './questions.js'
+import { submitQuestion, publicView, cleanContext, dueDays, staffRow } from './questions.js'
 
 const NOW = new Date('2026-11-13T02:00:00Z')
 
@@ -130,14 +130,14 @@ test('public view hides staff names', async () => {
   assert.equal(view.answer.approverLabel, 'Lãnh đạo Sở Tư pháp')
   assert.deepEqual(view.answer.citations, [{ id: 'article:nd-123/22', uri: '/id/x', label: 'NĐ 123/2015 · Điều 22' }])
   assert.deepEqual(view.messages, [{ from: 'so', text: 'Bản án do toà nào cấp?', at: '2026-11-13T05:00:00Z' }])
-  assert.deepEqual(view.steps.map((s) => [s.key, s.done]), [['da-gui', true], ['soan', true], ['duyet', true], ['da-tra-loi', true]])
+  assert.deepEqual(view.steps.map((s) => [s.key, s.state]), [['da-gui', 'done'], ['lam-ro', 'done'], ['soan', 'done'], ['duyet', 'done'], ['da-tra-loi', 'done']])
 })
 
-test('public view of an unanswered question has no answer and an open third step', async () => {
+test('public view of an unanswered question has no answer and is on the approval step', async () => {
   const { gw } = platform({ rows: [{ ...question, status: 'cho-duyet', draft: { text: 'bản nháp chưa duyệt' } }] })
   const view = await publicView({ gw, token: 't', code: question.code })
   assert.equal(view.answer, undefined)
-  assert.deepEqual(view.steps.map((s) => s.done), [true, true, false, false])
+  assert.deepEqual(view.steps.map((s) => s.state), ['done', 'done', 'now', 'todo'])
 })
 
 test('public view answers null for an unknown code', async () => {
@@ -188,31 +188,6 @@ test('a merge cycle ends without looping and shows the question as being drafted
   assert.ok(state.calls.filter((c) => c.path.startsWith('/data/questions?id=eq.')).length <= 2)
 })
 
-test('reply is refused unless waiting for the citizen', async () => {
-  for (const status of ['moi', 'dang-soan', 'cho-duyet', 'da-tra-loi', 'da-gop']) {
-    const { gw, state } = platform({ rows: [{ ...question, status }] })
-    await assert.rejects(citizenReply({ gw, token: 't', code: question.code, text: 'Đã ghi chú', now: () => NOW }), (e) => e.status === 409)
-    assert.equal(state.messages.length, 0)
-  }
-})
-
-test('reply extends the due time by the waiting time', async () => {
-  const asked = '2026-11-13T05:00:00.000Z'
-  const { gw, state } = platform({ rows: [{ ...question, status: 'cho-dan' }], messages: [{ question_id: 'q-1', sender: 'so', body: 'Bản án do toà nào cấp?', at: asked }] })
-  await citizenReply({ gw, token: 't', code: question.code, text: 'Toà án Pháp, đã ghi chú.', now: () => new Date('2026-11-13T09:30:00Z') })
-  const row = state.rows[0]
-  assert.equal(row.status, 'dang-soan')
-  assert.equal(row.due_at, '2026-11-15T06:30:00.000Z') // 4.5 hours waited
-  assert.deepEqual(state.messages.at(-1), { id: 101, question_id: 'q-1', sender: 'dan', body: 'Toà án Pháp, đã ghi chú.', at: '2026-11-13T09:30:00.000Z' })
-})
-
-test('reply refuses an empty or oversized text', async () => {
-  const { gw } = platform({ rows: [{ ...question, status: 'cho-dan' }] })
-  for (const text of ['', '   ', 'x'.repeat(1001), 5]) {
-    await assert.rejects(citizenReply({ gw, token: 't', code: question.code, text, now: () => NOW }), (e) => e.status === 400)
-  }
-})
-
 test('submit stops the started process and removes the row when linking it fails', async () => {
   const { gw, state } = platform({ failPatch: true })
   await assert.rejects(submitQuestion({ gw, token: 't', question: 'Một câu hỏi hợp lệ', context: {}, now: () => NOW }), (e) => e.status === 503)
@@ -229,39 +204,24 @@ test('submit still removes the row when stopping the process also fails', async 
   assert.ok(logs.length >= 2)
 })
 
-test('reply takes its message back when the status cannot move, so the status never flips without it', async () => {
-  const { gw, state } = platform({ rows: [{ ...question, status: 'cho-dan' }], failPatch: true })
-  await assert.rejects(citizenReply({ gw, token: 't', code: question.code, text: 'Đã ghi chú', now: () => NOW }), (e) => e.status === 502)
-  assert.equal(state.messages.length, 0)
-  assert.equal(state.rows[0].status, 'cho-dan')
-})
-
-test('reply that loses the race keeps no message', async () => {
-  const { gw: inner, state } = platform({ rows: [{ ...question, status: 'cho-dan' }] })
-  // Another reply moves the status between the read and the guarded update.
-  const gw = (t, path, o = {}) => { if (o.method === 'PATCH') state.rows[0].status = 'dang-soan'; return inner(t, path, o) }
-  await assert.rejects(citizenReply({ gw, token: 't', code: question.code, text: 'Đã ghi chú', now: () => NOW }), (e) => e.status === 409)
-  assert.equal(state.messages.length, 0)
-})
-
-test('reply that loses the race still answers 409 when taking the message back fails', async () => {
-  const { gw: inner, state } = platform({ rows: [{ ...question, status: 'cho-dan' }] })
-  const gw = (t, path, o = {}) => {
-    if (o.method === 'PATCH') state.rows[0].status = 'dang-soan'
-    if (o.method === 'DELETE' && path.startsWith('/data/question_messages?')) return Promise.reject(new Error('db down'))
-    return inner(t, path, o)
-  }
-  const logs = []
-  await assert.rejects(citizenReply({ gw, token: 't', code: question.code, text: 'Đã ghi chú', now: () => NOW, log: { error: (...a) => logs.push(a) } }), (e) => e.status === 409)
-  assert.equal(logs.length, 1)
-})
-
 // Spec 7.2: the clock stops while the department waits for the citizen, and the reply moves due_at by the time waited.
 test('a question waiting for the citizen is not overdue, an open one past its due time is', () => {
   const late = { ...question, due_at: '2026-11-12T00:00:00.000Z' }
   assert.equal(staffRow({ ...late, status: 'cho-dan' }, NOW).overdue, false)
-  for (const status of ['moi', 'dang-soan', 'cho-duyet']) assert.equal(staffRow({ ...late, status }, NOW).overdue, true, status)
-  assert.equal(staffRow({ ...late, status: 'da-tra-loi' }, NOW).overdue, false)
+  for (const status of ['moi', 'dang-soan', 'lam-ro', 'cho-duyet']) assert.equal(staffRow({ ...late, status }, NOW).overdue, true, status)
+  for (const status of ['da-tra-loi', 'da-dong']) assert.equal(staffRow({ ...late, status }, NOW).overdue, false, status)
+})
+
+test('a staff row marks an expired wait, a citizen message newer than the department\'s, and mail without the address', () => {
+  const row = { ...question, status: 'lam-ro', wait_expired: true, citizen_wrote_at: '2026-11-13T06:00:00.000Z', notify_email: 'nguoidan@example.com' }
+  const shown = staffRow(row, NOW, '2026-11-13T05:00:00.000Z')
+  assert.equal(shown.waitExpired, true)
+  assert.equal(shown.citizenWrote, true)
+  assert.equal(shown.notifies, true)
+  assert.ok(!JSON.stringify(shown).includes('nguoidan@example.com'))
+  assert.equal(staffRow(row, NOW, '2026-11-13T07:00:00.000Z').citizenWrote, false, 'the department wrote after')
+  assert.equal(staffRow(row, NOW).citizenWrote, true, 'the department never wrote')
+  assert.deepEqual([staffRow(question, NOW).waitExpired, staffRow(question, NOW).citizenWrote, staffRow(question, NOW).notifies], [false, false, false])
 })
 
 // Spec 6.2/6.4: only answers to the procedure's own questions are kept, so a name or an ID number sent as a fact is never stored.

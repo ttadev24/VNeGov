@@ -84,8 +84,8 @@ test('sending questions is limited to 5 a minute', async () => {
   assert.equal((await send()).statusCode, 429)
 })
 
-test('reply on a question that does not wait for the citizen is a 409', async () => {
-  const { app } = await build()
+test('reply on a question that no longer takes messages is a 409', async () => {
+  const { app } = await build({ rows: [{ ...ROW, status: 'cho-duyet' }] })
   const res = await app.inject({ method: 'POST', url: '/public/questions/HD-4F9K-2M0A/reply', payload: { text: 'Đã ghi chú' } })
   assert.equal(res.statusCode, 409)
 })

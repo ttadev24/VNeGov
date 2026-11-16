@@ -35,6 +35,7 @@ import publicRoutes, { createAnswerer } from './routes/public.js'
 import mcpRoutes from './routes/mcp.js'
 import checklistRoutes from './routes/checklists.js'
 import questionRoutes from './routes/questions.js'
+import clarifyRoutes from './routes/clarify.js'
 import draftRoutes from './routes/drafts.js'
 import knowledgeRoutes from './routes/knowledge.js'
 import { deployInBackground } from './workflow.js'
@@ -125,6 +126,7 @@ export async function buildApp(deps = {}) {
   app.register(publicRoutes, ctx)
   app.register(checklistRoutes, ctx)
   app.register(questionRoutes, ctx)
+  app.register(clarifyRoutes, ctx)
   app.register(draftRoutes, ctx)
   app.register(knowledgeRoutes, ctx)
   app.register(formRoutes, ctx)
