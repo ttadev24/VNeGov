@@ -22,12 +22,18 @@
 // Usage: OCR_URL=http://127.0.0.1:18000 node scripts/eval-ocr.mjs [samples-dir]   Output: one JSON object on stdout.
 // With --read-paper it runs the whole paper reader instead (OCR, then the model of LLM_URL/LLM_MODEL picks the lines) and scores the type and
 // the fields it returns against expected.json: OCR_URL=... LLM_URL=... LLM_MODEL=... node scripts/eval-ocr.mjs --read-paper [samples-dir]
+// With --vision it runs the reader of PAPER_PROVIDER=anthropic (Claude sees the photo, the server checks the answer against the OCR lines)
+// on every sample and prints the right fields, the checked fields and the mean seconds per file. It needs ANTHROPIC_API_KEY and sends the
+// sample photos to Anthropic; ANTHROPIC_DAILY_CALLS must be at least the number of samples (default 50 may stop the run early):
+// OCR_URL=... ANTHROPIC_API_KEY=... ANTHROPIC_DAILY_CALLS=100 node scripts/eval-ocr.mjs --vision [samples-dir]
+// Samples marked "pending" in expected.json (photographed by the team) are skipped with a reminder on stderr.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const READ_PAPER = process.argv.includes('--read-paper')
+const VISION = process.argv.includes('--vision')
 const DIR = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) || path.join(ROOT, 'app/data/sample-papers'))
 const URL_BASE = process.env.OCR_URL || 'http://127.0.0.1:8000'
 const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.pdf': 'application/pdf' }
@@ -44,13 +50,72 @@ async function read(file) {
   return { seconds, ...(await res.json()) }
 }
 
-const samples = JSON.parse(fs.readFileSync(path.join(DIR, 'expected.json'), 'utf8'))
+const all = JSON.parse(fs.readFileSync(path.join(DIR, 'expected.json'), 'utf8'))
+for (const sample of all.filter((s) => s.pending)) console.error(`pending: ${sample.file} is not in ${path.relative(ROOT, DIR)} yet; the team photographs it (design 2026-11-16, section 6.7)`)
+const kindOf = (sample) => sample.kind ?? 'paper'
+const readable = all.filter((s) => !s.pending)
+
+if (VISION) {
+  if (!process.env.ANTHROPIC_API_KEY) {
+    console.error('--vision needs ANTHROPIC_API_KEY (and sends the sample photos to Anthropic)')
+    process.exit(2)
+  }
+  process.env.PAPER_PROVIDER = 'anthropic'
+  const { readPages } = await import('../app/server/ocr.js')
+  const { readWithVision } = await import('../app/server/paperVision.js')
+  const { paperCatalog } = await import('../app/server/paperCatalog.js')
+  const docTypes = JSON.parse(fs.readFileSync(path.join(ROOT, 'app/data/doc-types.json'), 'utf8'))
+  const services = fs.readdirSync(path.join(ROOT, 'app/data/services')).filter((f) => f.endsWith('.jsonld')).map((f) => JSON.parse(fs.readFileSync(path.join(ROOT, 'app/data/services', f), 'utf8')))
+  const formCodes = fs.readdirSync(path.join(ROOT, 'app/data/forms')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -'.json'.length))
+  const catalog = paperCatalog(docTypes, services, formCodes)
+  const rows = []
+  for (const sample of readable) {
+    const row = { file: sample.file, kind: kindOf(sample), kindRight: false, fields: Object.keys(sample.fields).length, right: 0, checked: 0, wrong: [], missed: [], fellBack: false }
+    const started = performance.now()
+    try {
+      const type = TYPES[path.extname(sample.file)]
+      const buf = fs.readFileSync(path.join(DIR, sample.file))
+      const { pages } = await readPages(buf, type, { maxPages: 2, allowBlank: true })
+      const reading = await readWithVision({ buf, type, pages, docTypes: catalog })
+      row.fellBack = reading === null // no key budget left, a model error or an answer that was not one valid reading
+      const got = new Map((reading?.fields ?? []).map((f) => [f.id, f]))
+      row.kindRight = reading?.kind === kindOf(sample) && (kindOf(sample) !== 'paper' || reading.docType === sample.docType)
+      row.checked = [...got.values()].filter((f) => f.checked).length
+      for (const [id, value] of Object.entries(sample.fields)) {
+        if (!got.has(id)) row.missed.push(id)
+        else if (norm(got.get(id).value) === norm(value)) row.right++
+        else row.wrong.push(id)
+      }
+    } catch (err) {
+      row.error = err.message
+      row.missed = Object.keys(sample.fields)
+    }
+    row.seconds = Math.round((performance.now() - started) / 10) / 100
+    rows.push(row)
+  }
+  const total = sum(rows, 'fields')
+  console.log(JSON.stringify({
+    mode: 'vision',
+    model: process.env.ANTHROPIC_MODEL ?? 'claude-haiku-5-5',
+    kindAccuracy: Math.round((1000 * rows.filter((r) => r.kindRight).length) / rows.length) / 10,
+    fieldAccuracy: Math.round((1000 * sum(rows, 'right')) / total) / 10,
+    rightFields: sum(rows, 'right'),
+    checkedFields: sum(rows, 'checked'),
+    totalFields: total,
+    meanSeconds: Math.round((100 * sum(rows, 'seconds')) / rows.length) / 100,
+    fellBack: rows.filter((r) => r.fellBack).length,
+    files: rows,
+  }, null, 2))
+  process.exit(0)
+}
 
 if (READ_PAPER) {
   const { readPages } = await import('../app/server/ocr.js')
   const { readPaper } = await import('../app/server/paperReader.js')
   const { localChat: chat } = await import('../app/server/agent.js')
   const docTypes = JSON.parse(fs.readFileSync(path.join(ROOT, 'app/data/doc-types.json'), 'utf8'))
+  // The local reader only knows the kinds of doc-types.json: a declaration form and a photo that is no paper are for --vision.
+  const samples = readable.filter((s) => kindOf(s) === 'paper' && docTypes.some((t) => t.code === s.docType))
   const rows = []
   for (const sample of samples) {
     const started = performance.now()
@@ -85,6 +150,7 @@ if (READ_PAPER) {
   process.exit(0)
 }
 
+const samples = readable.filter((s) => kindOf(s) === 'paper')
 await read(samples[0].file) // warm-up: the first request pays for lazy allocations
 const files = []
 for (const sample of samples) {

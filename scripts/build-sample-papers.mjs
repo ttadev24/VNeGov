@@ -96,6 +96,44 @@ const PAPERS = [
     extra: ['Nội dung ủy quyền: nộp hồ sơ và nhận kết quả thủ tục mẫu.', 'Thời hạn ủy quyền: 03 tháng.'],
   },
 ]
+// Papers for the four demo scenarios of the chat (design 2026-11-16-chat-anh-giay-to, section 6.7). `file` is the name without
+// the extension; they are shot flat only, since the tilted twins of their types already exist.
+const SCENARIO_PAPERS = [
+  {
+    // The same person as can-cuoc, one year apart in the birth date: the server reports the difference.
+    file: 'giay-khai-sinh-lech',
+    docType: 'giay-khai-sinh',
+    title: 'GIẤY KHAI SINH (MẪU)',
+    issuer: 'Ủy ban nhân dân mẫu',
+    fields: { holderName: 'TRẦN THỊ BÍCH PHƯỢNG', holderBirthDate: '14/03/1986', number: '0071/1986', issuer: 'Ủy ban nhân dân Xã Thử Nghiệm' },
+    labels: { holderName: 'Họ và tên', holderBirthDate: 'Ngày sinh', number: 'Số', issuer: 'Cơ quan đăng ký' },
+    extra: ['Giới tính: Nữ', 'Dân tộc: Kinh', 'Họ tên mẹ: Lê Thị Hoa', 'Họ tên cha: Trần Văn Bình'],
+  },
+  {
+    // A ward that no longer exists: the reply tells which ward it became. Short, so the address stays on one line for the OCR.
+    file: 'xac-nhan-cu-tru-dia-danh-cu',
+    docType: 'xac-nhan-cu-tru',
+    title: 'GIẤY XÁC NHẬN THÔNG TIN VỀ CƯ TRÚ (MẪU)',
+    issuer: 'Công an phường mẫu',
+    fields: { holderName: 'ĐỖ MINH KHƯƠNG', address: 'Phường Bến Nghé, Quận 1', issuedAt: '30/05/2025' },
+    labels: { holderName: 'Họ và tên', address: 'Nơi cư trú', issuedAt: 'Ngày cấp' },
+    extra: ['Hình thức cư trú: Thường trú', 'Giấy này có giá trị 30 ngày kể từ ngày cấp.'],
+  },
+]
+// The printed declaration of 1.004873 (layout in app/data/forms/), as a citizen filled it in: one required cell left empty
+// (id_number) and a birth date that has the shape of a date and does not exist.
+const FORM = {
+  file: 'to-khai-1.004873-thieu',
+  docType: 'to-khai-1.004873',
+  layout: '1.004873',
+  filled: { holderName: 'NGUYỄN THỊ MINH THƯ', holderBirthDate: '30/02/1990', purpose: 'Đăng ký kết hôn' },
+}
+// A landscape drawn in CSS: no text and no paper, to check that the reader says "not a paper".
+const NOT_PAPER = { file: 'khong-phai-giay' }
+// The handwritten declaration is photographed by the team (the design forbids adding a handwriting font): its place is kept
+// in expected.json so that the evaluation reminds the team.
+const PENDING = { file: 'to-khai-1.004873-viet-tay.jpg', docType: 'to-khai-1.004873', kind: 'paper', pending: true, fields: {} }
+
 // The 2-page scan: the certificate of one type plus a second page that carries the rest of the form.
 const PDF_TYPE = 'giay-chung-nhan-ket-hon'
 
@@ -127,6 +165,38 @@ function backHtml(p) {
   </style><div class="page"><h2>Trang 2 - Ghi chú và thay đổi (MẪU)</h2>
   <p>Mục thay đổi, cải chính: không có.</p><p>Số trang: 2 / 2. Số sổ mẫu: 0042.</p><p>Cán bộ lập bản mẫu: Ngô Thị Cẩm Tú.</p>
   <p>Ghi chú: giấy này chỉ dùng để thử phần mềm, không phải giấy tờ thật của ${esc(p.issuer)}.</p></div><div class="mau">MẪU</div>`
+}
+
+function formHtml(form, layout) {
+  const rows = layout.rows
+    .map((r) => {
+      const value = r.field === '@provider' ? 'UBND cấp xã' : form.filled[r.field] ?? ''
+      return `<div class="row"><span class="k">${esc(r.label)}</span><span class="v">${esc(value)}</span></div>`
+    })
+    .join('')
+  return `<!doctype html><meta charset="utf-8"><style>
+    body{margin:0;width:900px;height:1270px;background:#f6f1e3;font-family:'DejaVu Serif',serif;color:#1d1d1d;position:relative;overflow:hidden}
+    .page{padding:90px 80px}
+    .nat{text-align:center;font-weight:bold;font-size:21px;margin:0 0 8px}
+    h1{text-align:center;font-size:29px;line-height:1.35;margin:50px 0 60px}
+    .row{display:flex;align-items:flex-end;margin:0 0 38px;font-size:23px}
+    .k{width:300px;color:#333}.v{flex:1;border-bottom:1px solid #888;font-weight:bold;min-height:32px;padding-bottom:3px}
+    .note{margin-top:60px;font-size:20px;color:#333}
+    .mau{position:absolute;left:0;right:0;top:470px;text-align:center;font:bold 330px 'DejaVu Sans',sans-serif;color:rgba(200,30,30,.17);transform:rotate(-30deg);pointer-events:none}
+  </style><div class="page"><p class="nat">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</p><p class="nat">Độc lập - Tự do - Hạnh phúc</p>
+  <h1>${esc(layout.title.toUpperCase())} (MẪU)</h1>${rows}<p class="note">Tờ khai mẫu do máy in, điền tên và số giả, không có giá trị.</p></div><div class="mau">MẪU</div>`
+}
+
+function landscapeHtml() {
+  return `<!doctype html><meta charset="utf-8"><style>
+    body{margin:0;width:1100px;height:800px;position:relative;overflow:hidden;background:linear-gradient(#8ec5ee 0%,#d8ecf8 62%)}
+    .sun{position:absolute;left:760px;top:90px;width:130px;height:130px;border-radius:50%;background:#ffd45c;box-shadow:0 0 60px 20px rgba(255,212,92,.5)}
+    .m1,.m2{position:absolute;bottom:230px;background:#6d7f93}
+    .m1{left:80px;width:560px;height:340px;clip-path:polygon(0 100%,50% 0,100% 100%)}
+    .m2{left:420px;width:620px;height:260px;background:#8b9cae;clip-path:polygon(0 100%,45% 0,100% 100%)}
+    .hill{position:absolute;left:-100px;right:-100px;bottom:-120px;height:420px;border-radius:50%;background:#5fa15a}
+    .lake{position:absolute;left:0;right:0;bottom:0;height:130px;background:linear-gradient(#4f93c4,#2f6f9f)}
+  </style><div class="sun"></div><div class="m1"></div><div class="m2"></div><div class="hill"></div><div class="lake"></div>`
 }
 
 // A phone photo of the paper lying on a desk: tilt, blur, uneven light, a shadow.
@@ -167,6 +237,17 @@ await page.setContent(`<!doctype html><style>@page{size:900px 1270px;margin:0}bo
 await page.pdf({ path: path.join(OUT, `${PDF_TYPE}-2-trang.pdf`), width: '900px', height: '1270px', printBackground: true })
 fs.rmSync(path.join(OUT, 'trang-2.tmp.png'))
 expected.push({ file: `${PDF_TYPE}-2-trang.pdf`, docType: PDF_TYPE, fields: pdfPaper.fields })
+
+for (const p of SCENARIO_PAPERS) {
+  await shoot(paperHtml(p), { width: 900, height: 1270 }, `${p.file}.png`)
+  expected.push({ file: `${p.file}.png`, docType: p.docType, kind: 'paper', fields: p.fields })
+}
+const layout = JSON.parse(fs.readFileSync(path.join(ROOT, 'app/data/forms', `${FORM.layout}.json`), 'utf8'))
+await shoot(formHtml(FORM, layout), { width: 900, height: 1270 }, `${FORM.file}.png`)
+expected.push({ file: `${FORM.file}.png`, docType: FORM.docType, kind: 'paper', fields: FORM.filled })
+await shoot(landscapeHtml(), { width: 1100, height: 800 }, `${NOT_PAPER.file}.png`)
+expected.push({ file: `${NOT_PAPER.file}.png`, kind: 'not-paper', fields: {} })
+expected.push(PENDING)
 
 fs.writeFileSync(path.join(OUT, 'expected.json'), JSON.stringify(expected, null, 2) + '\n')
 await browser.close()

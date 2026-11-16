@@ -145,9 +145,11 @@ test('the marriage-status question asks back from the rules, then answers in blo
   await expect(card.locator('.cite-quote').getByRole('link')).toHaveAttribute('href', /^\/id\//)
 
   await expect(card.getByRole('link', { name: 'Lập phiếu chuẩn bị' })).toHaveAttribute('href', `/phieu?thu-tuc=${SERVICE}`)
-  // The paper upload is at the question box, and the portal is left to the procedure's page: neither is in the card any more.
+  // The paper upload is at the question box, as a button that opens the file picker in place, and the portal is left to the
+  // procedure's page: neither is in the card any more.
   await expect(card.getByRole('link', { name: 'Tải giấy tờ' })).toHaveCount(0)
-  await expect(page.locator('.composer').getByRole('link', { name: 'Tải giấy tờ' })).toHaveAttribute('href', '/doc-giay')
+  await expect(page.locator('.composer').getByRole('button', { name: 'Tải giấy tờ' })).toBeVisible()
+  await expect(page.locator('.composer').getByRole('link', { name: 'Tải giấy tờ' })).toHaveCount(0)
   await expect(card.getByRole('link', { name: 'Cổng Dịch vụ công' })).toHaveCount(0)
   await expect(card.getByRole('button', { name: 'Hỏi cán bộ' })).toBeVisible()
 

@@ -160,5 +160,48 @@
       "number": "112/KH-2021",
       "issuedAt": "07/04/2021"
     }
+  },
+  {
+    "file": "giay-khai-sinh-lech.png",
+    "docType": "giay-khai-sinh",
+    "kind": "paper",
+    "fields": {
+      "holderName": "TRẦN THỊ BÍCH PHƯỢNG",
+      "holderBirthDate": "14/03/1986",
+      "number": "0071/1986",
+      "issuer": "Ủy ban nhân dân Xã Thử Nghiệm"
+    }
+  },
+  {
+    "file": "xac-nhan-cu-tru-dia-danh-cu.png",
+    "docType": "xac-nhan-cu-tru",
+    "kind": "paper",
+    "fields": {
+      "holderName": "ĐỖ MINH KHƯƠNG",
+      "address": "Phường Bến Nghé, Quận 1",
+      "issuedAt": "30/05/2025"
+    }
+  },
+  {
+    "file": "to-khai-1.004873-thieu.png",
+    "docType": "to-khai-1.004873",
+    "kind": "paper",
+    "fields": {
+      "holderName": "NGUYỄN THỊ MINH THƯ",
+      "holderBirthDate": "30/02/1990",
+      "purpose": "Đăng ký kết hôn"
+    }
+  },
+  {
+    "file": "khong-phai-giay.png",
+    "kind": "not-paper",
+    "fields": {}
+  },
+  {
+    "file": "to-khai-1.004873-viet-tay.jpg",
+    "docType": "to-khai-1.004873",
+    "kind": "paper",
+    "pending": true,
+    "fields": {}
   }
 ]
