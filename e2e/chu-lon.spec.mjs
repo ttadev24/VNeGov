@@ -54,6 +54,23 @@ test('the controls of the first screen are at least 64 px high', async ({ page }
   await tallEnough(step.getByRole('textbox', { name: 'Hoặc gõ câu hỏi của bác' }))
 })
 
+test('the sheet opens on its next step, and the controls of that screen and of a paper screen are at least 64 px high', async ({ page }) => {
+  await page.goto('/?chu-lon=1')
+  await expect(page.getByRole('heading', { name: 'Bác cần làm giấy tờ gì?' })).toBeVisible()
+  await page.goto(`/phieu?thu-tuc=${SERVICE}`)
+  const step = page.locator('section.step')
+  // A new sheet has no paper: the first screen is the next step, with its own button and the portal link.
+  await expect(page.getByText(/^Bước 1 trên \d+$/)).toBeVisible()
+  await expect(step.getByRole('heading', { level: 1, name: /^Chuẩn bị: / })).toBeVisible()
+  await tallEnough(step.getByRole('button'))
+  await tallEnough(step.getByRole('link'))
+  await step.getByRole('button', { name: 'Tiếp', exact: true }).click()
+  // Then one screen for each paper, with the tick by hand.
+  await expect(page.getByText(/^Bước 2 trên \d+$/)).toBeVisible()
+  await expect(step.getByRole('button', { name: 'Tôi có sẵn' })).toBeVisible()
+  await tallEnough(step.getByRole('button'))
+})
+
 test('the screen that asks back, and the summary of the sheet, can be read aloud', async ({ page }) => {
   test.setTimeout(2 * LLM_MS)
   test.skip(!(await publicApi('/voice')).speak, 'reading aloud is off on this stack (compose.no-voice.yml)')

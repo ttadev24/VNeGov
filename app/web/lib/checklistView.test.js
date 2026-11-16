@@ -19,11 +19,12 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { citeHref, citeLabel, deadlineText, formButtonText, itemDetail, progressText, sourceText } from './checklistView.js'
+import { citeHref, citeLabel, deadlineText, expiryText, formButtonText, itemDetail, nextAction, progressText, sourceText } from './checklistView.js'
 
 test('sourceText names the photo or the download', () => {
   assert.equal(sourceText('anh-2'), 'Đọc từ ảnh 2')
   assert.equal(sourceText('tai-xuong'), 'Tải từ phiếu này')
+  assert.equal(sourceText('tu-danh-dau'), 'Bạn tự đánh dấu')
   assert.equal(sourceText(undefined), '')
 })
 
@@ -69,11 +70,12 @@ test('itemDetail: the form is called prefilled only when confirmed values will f
   assert.doesNotMatch(itemDetail(FORM), /Điền sẵn từ/)
 })
 
-test('itemDetail: the other rows say where the paper came from, its condition, or that it is missing', () => {
+test('itemDetail: the other rows say where the paper came from or its condition; a missing paper says nothing, the chip says it', () => {
   assert.equal(itemDetail({ docType: 'can-cuoc', status: 'have', source: 'anh-1' }), 'Đọc từ ảnh 1')
   assert.equal(itemDetail({ docType: 'to-khai', status: 'have', source: 'tai-xuong' }, { prefilled: false }), 'Tải từ phiếu này')
   assert.equal(itemDetail({ docType: 'xac-nhan-cu-tru', status: 'maybe', condition: 'chỉ khi không khai thác được' }), 'chỉ khi không khai thác được')
-  assert.equal(itemDetail({ docType: 'can-cuoc', status: 'missing' }), 'Chưa có trong phiếu')
+  assert.equal(itemDetail({ docType: 'can-cuoc', status: 'missing' }), '')
+  assert.equal(itemDetail({ docType: 'can-cuoc', status: 'have', source: 'tu-danh-dau' }), 'Bạn tự đánh dấu')
 })
 
 test('formButtonText: "Tải tờ khai" for the blank form, "điền sẵn" only with values', () => {
@@ -91,4 +93,41 @@ test('citeLabel names the law from the loaded labels, else in the short form of 
   assert.equal(citeLabel('luat-ho-tich-2014/dieu-18'), 'luat-ho-tich-2014, Điều 18')
   assert.equal(citeLabel('nd-123-2015/dieu-22', new Map()), 'NĐ 123/2015, Điều 22')
   for (const slug of ['nd-123-2015/dieu-22', 'luat-ho-tich-2014/dieu-1', 'tt-04-2020-btp']) assert.doesNotMatch(citeLabel(slug), /ND-|[A-Z]{2}-/)
+})
+
+const CHAT = '/hoi-dap?dinh-kem=1&thu-tuc=1.000689'
+
+test('nextAction: a warning or a missing paper that can be photographed leads to the chat', () => {
+  assert.deepEqual(nextAction({ action: 'retake' }, { serviceCode: '1.000689' }), { label: 'Chụp lại giấy tờ', kind: 'link', href: CHAT })
+  assert.deepEqual(nextAction({ action: 'photo' }, { serviceCode: '1.000689' }), { label: 'Chụp giấy tờ', kind: 'link', href: CHAT })
+})
+
+test('nextAction: the code of the procedure is escaped in the address', () => {
+  assert.equal(nextAction({ action: 'photo' }, { serviceCode: 'a b' }).href, '/hoi-dap?dinh-kem=1&thu-tuc=a%20b')
+})
+
+test('nextAction: a paper without a category is ticked by hand', () => {
+  assert.deepEqual(nextAction({ action: 'tick' }, { serviceCode: '1.000689' }), { label: 'Tôi có sẵn', kind: 'button' })
+})
+
+test('nextAction: the form button is the download button, prefilled or busy as it is', () => {
+  assert.deepEqual(nextAction({ action: 'form' }, {}), { label: 'Tải tờ khai', kind: 'button' })
+  assert.equal(nextAction({ action: 'form' }, { prefilled: true }).label, 'Tải tờ khai điền sẵn')
+  assert.equal(nextAction({ action: 'form' }, { prefilled: true, prefilling: true }).label, 'Đang tạo…')
+})
+
+test('nextAction: the last step opens the portal', () => {
+  assert.deepEqual(nextAction({ action: 'portal' }, { portalUrl: 'https://dichvucong.gov.vn/x' }), { label: 'Nộp trên Cổng Dịch vụ công', kind: 'link', href: 'https://dichvucong.gov.vn/x' })
+})
+
+test('nextAction: no action, no button', () => {
+  assert.equal(nextAction({ action: null }, { serviceCode: '1.000689' }), null)
+  assert.equal(nextAction(undefined, {}), null)
+})
+
+test('expiryText: the day the sheet is kept until, on the Vietnamese calendar', () => {
+  assert.equal(expiryText('2026-12-16T03:00:00Z'), 'giữ đến 16/12/2026')
+  assert.equal(expiryText('2026-12-16T18:00:00Z'), 'giữ đến 17/12/2026')
+  assert.equal(expiryText('x'), '')
+  assert.equal(expiryText(undefined), '')
 })

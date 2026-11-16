@@ -24,16 +24,16 @@ import CiteLink from '../ui/CiteLink.js'
 import Disclosure from '../answer/Disclosure.js'
 
 /**
- * Fee, deadline and place of the sheet, and the code and QR that reopen it. The legal notes of the fee and the deadline and the
+ * Fee, deadline and place of the sheet (the code and the QR are KeepSheet's). The legal notes of the fee and the deadline and the
  * articles they rest on are long, so they wait in one folded group under the figures.
  */
-export default function ChecklistAside({ checklist, code }) {
+export default function ChecklistAside({ checklist }) {
   const { fee: cost, time, place, validity, citations = [] } = checklist
   const deadline = deadlineText(time)
   const labels = useLawLabels()
   const notes = [['Lệ phí', cost?.exemptNote], ['Thời hạn', deadline.note]].filter(([, text]) => text)
   return (
-    <aside className="check-aside" aria-label="Lệ phí, thời hạn và mã phiếu">
+    <aside className="check-aside" aria-label="Lệ phí, thời hạn và nơi nộp">
       <dl className="check-facts">
         <div><dt>Lệ phí</dt><dd className="check-big">{fee({ price: cost?.amount ?? null })}</dd></div>
         <div><dt>Thời hạn</dt>{deadline.figure ? <dd className="check-big">{deadline.figure}</dd> : <dd>{deadline.note ? 'Xem ghi chú bên dưới' : 'Chưa rõ'}</dd>}</div>
@@ -46,13 +46,6 @@ export default function ChecklistAside({ checklist, code }) {
           {citations.length > 0 && <ul className="check-cites">{citations.map((slug) => <li key={slug}><CiteLink slug={slug} labels={labels} /></li>)}</ul>}
         </Disclosure>
       )}
-      <div className="check-code">
-        <img src={`/public/checklists/${encodeURIComponent(code)}/qr.svg`} alt={`Mã QR mở lại phiếu ${code}`} width="96" height="96" />
-        <div>
-          <span className="check-sub">Mã phiếu</span>
-          <b className="mono check-code-text">{code}</b>
-        </div>
-      </div>
     </aside>
   )
 }

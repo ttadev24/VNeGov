@@ -19,11 +19,13 @@
 // ============================================================================
 import { durationText } from './helpers.js'
 
-/** "anh-2" -> "Đọc từ ảnh 2"; "tai-xuong" -> "Tải từ phiếu này". */
+const SOURCE_TEXT = { 'tai-xuong': 'Tải từ phiếu này', 'tu-danh-dau': 'Bạn tự đánh dấu' }
+
+/** "anh-2" -> "Đọc từ ảnh 2"; "tai-xuong" -> "Tải từ phiếu này"; "tu-danh-dau" -> "Bạn tự đánh dấu". */
 export function sourceText(source) {
   const photo = /^anh-(\d+)$/.exec(source ?? '')
   if (photo) return `Đọc từ ảnh ${photo[1]}`
-  return source === 'tai-xuong' ? 'Tải từ phiếu này' : ''
+  return SOURCE_TEXT[source] ?? ''
 }
 
 const SHORT_KINDS = { nd: 'NĐ', tt: 'TT', nq: 'NQ' }
@@ -70,13 +72,13 @@ export function deadlineText(time) {
 }
 
 /**
- * The line under a paper of the sheet. The declaration form is said to be prefilled only when `prefilled` (confirmed values will
+ * The line under a paper of the sheet; a paper that is missing says nothing, its chip already does. The declaration form is said to be prefilled only when `prefilled` (confirmed values will
  * fill it, see paperSession fillsForm); otherwise the citizen learns it downloads blank and how to get it prefilled.
  */
 export function itemDetail(item, { prefilled = false } = {}) {
   if (item.status === 'have') return sourceText(item.source)
   if (item.status === 'maybe') return item.condition ?? ''
-  if (item.docType !== 'to-khai') return 'Chưa có trong phiếu'
+  if (item.docType !== 'to-khai') return ''
   return prefilled ? 'Điền sẵn từ thông tin bạn đã xác nhận' : 'Tờ khai tải về để trống. Chụp giấy tờ của bạn trước thì máy điền sẵn tờ khai.'
 }
 
@@ -84,4 +86,28 @@ export function itemDetail(item, { prefilled = false } = {}) {
 export function formButtonText({ prefilled = false, prefilling = false } = {}) {
   if (prefilling) return 'Đang tạo…'
   return prefilled ? 'Tải tờ khai điền sẵn' : 'Tải tờ khai'
+}
+
+/**
+ * The main button of the Next step card (DESIGN.md section 5): what it says and whether it opens a page (`link`) or does
+ * something here (`button`). null when the step has no button, such as a procedure with no portal link at the last step.
+ */
+export function nextAction(next, { serviceCode = '', portalUrl = '', prefilled = false, prefilling = false } = {}) {
+  const chat = `/hoi-dap?dinh-kem=1&thu-tuc=${encodeURIComponent(serviceCode)}`
+  switch (next?.action) {
+    case 'retake': return { label: 'Chụp lại giấy tờ', kind: 'link', href: chat }
+    case 'photo': return { label: 'Chụp giấy tờ', kind: 'link', href: chat }
+    case 'tick': return { label: 'Tôi có sẵn', kind: 'button' }
+    case 'form': return { label: formButtonText({ prefilled, prefilling }), kind: 'button' }
+    case 'portal': return { label: 'Nộp trên Cổng Dịch vụ công', kind: 'link', href: portalUrl }
+    default: return null
+  }
+}
+
+const EXPIRY_DAY = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' })
+
+/** "2026-12-16T03:00:00Z" -> "giữ đến 16/12/2026" on the Vietnamese calendar; a value that is no date gives ''. */
+export function expiryText(iso) {
+  const at = new Date(iso ?? NaN)
+  return Number.isNaN(at.getTime()) ? '' : `giữ đến ${EXPIRY_DAY.format(at)}`
 }

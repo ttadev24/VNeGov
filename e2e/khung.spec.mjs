@@ -117,7 +117,8 @@ test('a day from the address is left by leaving the address', async ({ page }) =
 })
 
 // DESIGN.md section 5, Action bar: the main button of a long screen stays in view, above the phone bar, and the end of the
-// content can still be scrolled out from under the bar.
+// content can still be scrolled out from under the bar. On the sheet the main button is the one of its next step (the portal only
+// takes that place at the last step, and in Chữ lớn at the summary screen).
 const PORTAL = 'Nộp trên Cổng Dịch vụ công'
 const LARGE_KEY = 'vnegov.chu-lon'
 
@@ -140,7 +141,7 @@ async function endNotUnderBar(page) {
   expect(m.end, `the content ends at ${m.end}px, the action bar starts at ${m.bar}px`).toBeLessThanOrEqual(m.bar + 0.5)
 }
 
-// The checklist one paper per screen in Chữ lớn: "Tiếp" until the summary with the code.
+// The checklist in Chữ lớn: the next step, then one paper per screen, and "Tiếp" until the summary with the code.
 async function largeSummary(page) {
   const next = page.getByRole('button', { name: 'Tiếp', exact: true })
   const code = page.getByRole('term').filter({ hasText: 'Mã phiếu' })
@@ -165,7 +166,11 @@ test.describe('at 360x740 the main button stays above the phone bar', () => {
   test('on the checklist', async ({ page }) => {
     await page.goto(`/phieu?thu-tuc=${SERVICE}`)
     await expect(page).toHaveURL(/\/phieu\?ma=PCB-/)
-    await aboveBottomBar(page, page.getByRole('link', { name: PORTAL }))
+    // A new sheet has no paper, so its next step is "Chụp giấy tờ"; the portal link is a plain button beside it.
+    const bar = page.locator('.action-bar')
+    await expect(bar.locator('.btn-primary')).toHaveCount(1)
+    await aboveBottomBar(page, bar.locator('.btn-primary'))
+    await expect(page.getByRole('link', { name: PORTAL })).not.toHaveClass(/btn-primary/)
     await endNotUnderBar(page)
   })
 

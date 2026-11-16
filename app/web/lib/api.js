@@ -31,11 +31,14 @@ export const kc = new Keycloak({
 export const login = (path = location.pathname) => kc.login({ redirectUri: `${location.origin}${path}` })
 
 const RATE_LIMITED = 'Bạn hỏi hơi nhanh, vui lòng đợi một phút.'
+// The rate limiter's own 429 says this; any other 429 message is one a route wrote for the person (the e-mail quota).
+const LIMITER_MESSAGE = /^Rate limit exceeded/
 
 // What a non-2xx answer becomes: an Error with the server's message, status and list of problems.
 async function failure(res) {
   const body = await res.json().catch(() => null)
-  const message = res.status === 429 ? RATE_LIMITED : body?.message ?? `Lỗi ${res.status}`
+  const ours = typeof body?.message === 'string' && !(res.status === 429 && LIMITER_MESSAGE.test(body.message))
+  const message = res.status === 429 && !ours ? RATE_LIMITED : body?.message ?? `Lỗi ${res.status}`
   // The designer's validation answers a list of problems; anything else has none.
   const errors = Array.isArray(body?.errors) ? body.errors.filter((e) => typeof e === 'string') : []
   // A 409 with overwrite is a question the page may ask the user and send again; other 409s are plain refusals.
