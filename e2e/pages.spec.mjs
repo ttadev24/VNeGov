@@ -23,7 +23,8 @@ import { expect, test } from '@playwright/test'
 import { authFile, lowContrast, watch } from './lib/stack.mjs'
 
 // Every page the server serves (app/server/index.js, the static list), plus the portal, a linked-data page and the sources.
-const PAGES = ['/', '/hoi-dap', '/thu-tuc', '/doc-giay', '/phieu', '/thiet-ke', '/do-thi', '/truy-cap-mcp', '/nguon', '/theo-doi',
+// /doc-giay only sends the old link on to Hỏi đáp; doc-giay.spec.mjs checks where it lands.
+const PAGES = ['/', '/hoi-dap', '/thu-tuc', '/phieu', '/thiet-ke', '/do-thi', '/truy-cap-mcp', '/nguon', '/theo-doi',
   '/so/dieu-hanh', '/so/hang-viec', '/so/duyet', '/so/tri-thuc', '/id/area/26740']
 const STAFF_PAGES = PAGES.filter((p) => p.startsWith('/so/') || p === '/thiet-ke' || p === '/truy-cap-mcp')
 
@@ -73,7 +74,7 @@ for (const { path, role, ready } of lightPages) {
 }
 
 // DESIGN.md section 4: every page has exactly one h1, the citizen pages in Chữ lớn as well.
-const ONE_H1 = ['/', '/hoi-dap', '/thu-tuc', '/doc-giay', '/theo-doi', '/nguon', '/do-thi', '/id/law/luat-ho-tich-2014/dieu-16']
+const ONE_H1 = ['/', '/hoi-dap', '/thu-tuc', '/theo-doi', '/nguon', '/do-thi', '/id/law/luat-ho-tich-2014/dieu-16']
 const ONE_H1_LARGE = ['/hoi-dap', '/theo-doi']
 const ONE_H1_STAFF = ['/so/hang-viec', '/so/dieu-hanh', '/thiet-ke', '/truy-cap-mcp']
 

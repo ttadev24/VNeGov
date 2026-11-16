@@ -108,6 +108,9 @@ services:
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-5-5}
       # Claude calls a day (counted in memory, reset at midnight in Vietnam); past it the turn uses Ollama.
       ANTHROPIC_DAILY_CALLS: ${ANTHROPIC_DAILY_CALLS:-2000}
+      # Who reads the photos of papers (ADR 0031): local, or anthropic with the key above; files one chat turn takes.
+      PAPER_PROVIDER: ${PAPER_PROVIDER:-local}
+      PAPER_MAX_FILES: ${PAPER_MAX_FILES:-4}
       EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
       # LLM calls the BFF sends at once; more than OLLAMA_NUM_PARALLEL only queue inside Ollama, where the 60 s timeout runs.
       LLM_CONCURRENCY: ${LLM_CONCURRENCY:-1}

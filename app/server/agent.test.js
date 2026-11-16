@@ -123,7 +123,7 @@ test('a body that is not JSON fails without quoting the body', async (t) => {
   })
 })
 
-const PROVIDER_ENV = ['LLM_PROVIDER', 'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL', 'ANTHROPIC_DAILY_CALLS']
+const PROVIDER_ENV = ['LLM_PROVIDER', 'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL', 'ANTHROPIC_DAILY_CALLS', 'PAPER_PROVIDER', 'PAPER_MAX_FILES']
 
 // Sets the provider variables for one test and gives it a fake Anthropic client; npm test never reaches the network.
 function useProvider(t, env, create = async () => ({ model: 'claude-haiku-5-5', content: [{ type: 'text', text: 'từ Claude' }] })) {
@@ -241,6 +241,87 @@ test('localChat always uses Ollama, whatever the provider', async (t) => {
   assert.equal(sent.length, 0)
   assert.equal(message.model, LLM_MODEL)
   assert.deepEqual([bodies[0].temperature, bodies[0].seed, bodies[0].messages[0].content], [0, 7, 'Số 079123456789'])
+})
+
+const PAPER_CLOUD = { PAPER_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'test-key' }
+const PAPER_TOOL = tool('paper_read')
+const PHOTO = { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } }, { type: 'text', text: 'Đọc giấy này' }] }
+
+test('paperProvider is anthropic only with PAPER_PROVIDER=anthropic and a key, read on every call', async (t) => {
+  for (const [env, want] of [[{}, 'local'], [{ PAPER_PROVIDER: 'local', ANTHROPIC_API_KEY: 'k' }, 'local'], [{ PAPER_PROVIDER: 'anthropic' }, 'local'],
+    [{ PAPER_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: '' }, 'local'], [{ ANTHROPIC_API_KEY: 'k' }, 'local'], [PAPER_CLOUD, 'anthropic'],
+    [{ ...PAPER_CLOUD, LLM_PROVIDER: 'ollama' }, 'anthropic']]) {
+    useProvider(t, env)
+    assert.equal(agent.paperProvider(), want, JSON.stringify(env))
+  }
+})
+
+test('paperMaxFiles defaults to 4 and takes a positive whole PAPER_MAX_FILES', async (t) => {
+  for (const [value, want] of [[undefined, 4], ['', 4], ['nhiều', 4], ['0', 4], ['-1', 4], ['2.5', 4], ['6', 6]]) {
+    useProvider(t, value === undefined ? {} : { PAPER_MAX_FILES: value })
+    assert.equal(agent.paperMaxFiles(), want, String(value))
+  }
+})
+
+test('visionChat returns null when PAPER_PROVIDER is local', async (t) => {
+  const sent = useProvider(t, { ANTHROPIC_API_KEY: 'test-key', PAPER_PROVIDER: 'local' })
+  assert.equal(await agent.visionChat([PHOTO], [PAPER_TOOL], { toolName: 'paper_read' }), null)
+  assert.equal(sent.length, 0)
+})
+
+test('visionChat returns null without a key', async (t) => {
+  const sent = useProvider(t, { PAPER_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: '' })
+  assert.equal(await agent.visionChat([PHOTO], [PAPER_TOOL], { toolName: 'paper_read' }), null)
+  assert.equal(sent.length, 0)
+})
+
+test('visionChat returns null when the daily calls are used up', async (t) => {
+  const sent = useProvider(t, { ...PAPER_CLOUD, ANTHROPIC_DAILY_CALLS: '0' })
+  assert.equal(await agent.visionChat([PHOTO], [PAPER_TOOL], { toolName: 'paper_read' }), null)
+  assert.equal(sent.length, 0)
+})
+
+test('visionChat shares the daily count with chat', async (t) => {
+  const sent = useProvider(t, { ...PAPER_CLOUD, LLM_PROVIDER: 'anthropic', ANTHROPIC_DAILY_CALLS: '2' })
+  ollamaSays(t)
+  await agent.chat([{ role: 'user', content: 'x' }])
+  assert.ok(await agent.visionChat([PHOTO], [PAPER_TOOL], { toolName: 'paper_read' }))
+  assert.equal(await agent.visionChat([PHOTO], [PAPER_TOOL], { toolName: 'paper_read' }), null)
+  assert.equal(sent.length, 2)
+})
+
+test('visionChat returns null when Claude throws, logging only the error class and status', async (t) => {
+  useProvider(t, PAPER_CLOUD, async () => { throw Object.assign(new Error('CCCD 079123456789'), { status: 529 }) })
+  const warnings = []
+  t.mock.method(console, 'warn', (...line) => warnings.push(line.join(' ')))
+  assert.equal(await agent.visionChat([PHOTO], [PAPER_TOOL], { toolName: 'paper_read' }), null)
+  assert.equal(warnings.length, 1)
+  assert.ok(warnings[0].includes('529') && warnings[0].includes('Error'), warnings[0])
+  assert.ok(!warnings[0].includes('079123456789'), warnings[0])
+})
+
+test('visionChat forces the tool and sends the image blocks and the text untouched', async (t) => {
+  const sent = useProvider(t, PAPER_CLOUD, async () => ({ model: 'claude-haiku-5-5', content: [{ type: 'tool_use', id: 't', name: 'paper_read', input: { kind: 'paper' } }] }))
+  const bodies = ollamaSays(t)
+  const message = await agent.visionChat([{ role: 'system', content: 'S' }, PHOTO], [PAPER_TOOL], { toolName: 'paper_read' })
+  assert.deepEqual(sent[0].tool_choice, { type: 'tool', name: 'paper_read' })
+  assert.deepEqual(sent[0].messages, [PHOTO], 'the image block is not redacted or rebuilt')
+  assert.equal(sent[0].system, 'S')
+  assert.equal(message.tool_calls[0].function.name, 'paper_read')
+  assert.equal(message.model, 'claude-haiku-5-5')
+  assert.equal(bodies.length, 0, 'Ollama is not called')
+})
+
+test('visionChat without a toolName throws instead of leaving the tool to the model', async (t) => {
+  const sent = useProvider(t, PAPER_CLOUD)
+  await assert.rejects(agent.visionChat([PHOTO], [PAPER_TOOL], {}), TypeError)
+  assert.equal(sent.length, 0)
+})
+
+test('visionChat does not redact the text of the turn', async (t) => {
+  const sent = useProvider(t, PAPER_CLOUD)
+  await agent.visionChat([{ role: 'user', content: [{ type: 'text', text: 'Số 079123456789' }] }], [PAPER_TOOL], { toolName: 'paper_read' })
+  assert.equal(sent[0].messages[0].content[0].text, 'Số 079123456789')
 })
 
 test('LLM_PROVIDER=anthropic without a key warns once at start-up', () => {

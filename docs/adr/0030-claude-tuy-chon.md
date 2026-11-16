@@ -31,7 +31,7 @@ Trợ lý hỏi đáp chạy `qwen3:4b-instruct` qua Ollama trên máy của đ�
 
 **Tuỳ chọn, mặc định tắt.** `LLM_PROVIDER` mặc định là `ollama`. Chỉ khi `LLM_PROVIDER=anthropic` và có `ANTHROPIC_API_KEY` thì `chat()` của `app/server/agent.js` gọi Claude (`ANTHROPIC_MODEL`, mặc định `claude-haiku-5-5`) qua `@anthropic-ai/sdk` (Apache-2.0). Đặt `anthropic` mà thiếu khoá thì máy chủ cảnh báo một lần lúc khởi động và chạy như `ollama`.
 
-**Phạm vi hẹp.** Chỉ trả lời hỏi đáp (kể cả `hoi_tro_ly` qua MCP) và nháp AI của chuyên viên dùng nhà cung cấp đã chọn. Đọc giấy tờ, đối chiếu luật và gợi ý quy tắc gọi `localChat()`, luôn là Ollama: giấy tờ của người dân không rời máy, và dữ liệu đã lưu giữ một nguồn gốc biết rõ.
+**Phạm vi hẹp.** Chỉ trả lời hỏi đáp (kể cả `hoi_tro_ly` qua MCP) và nháp AI của chuyên viên dùng nhà cung cấp đã chọn. Đối chiếu luật và gợi ý quy tắc gọi `localChat()`, luôn là Ollama: dữ liệu đã lưu giữ một nguồn gốc biết rõ. Đọc giấy tờ ban đầu cũng luôn là Ollama, nhưng [ADR 0031](0031-doc-giay-bang-mo-hinh-thi-giac.md) cho đơn vị chọn gửi ảnh tới Claude bằng `PAPER_PROVIDER=anthropic`; mặc định vẫn là nội bộ.
 
 **Ẩn dữ liệu cá nhân trước khi gửi.** Câu hỏi và lịch sử đi qua `redact()` (`app/server/redact.js`): mọi dãy có từ 9 chữ số trở lên, kể cả số điện thoại và nhiều số viết liền nhau (giữa hai chữ số có thể có tới 3 dấu cách, chấm, gạch ngang, gạch dưới hoặc ngoặc, ví dụ `271.234.567`, `0901 234 567`, `(028) 3829 1234`), và email thành `[đã ẩn]`. Chỉ giữ số tiền viết dấu chấm theo nhóm ba chữ số và có chữ `đồng`, `đ`, `VNĐ` hoặc `VND` ngay sau, như `100.000.000 đồng`. Lời nhắc hệ thống chỉ chứa đoạn căn cứ công khai nên gửi nguyên văn. Không log nội dung gửi đi; lỗi chỉ log lớp lỗi và mã trạng thái.
 

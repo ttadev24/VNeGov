@@ -37,7 +37,8 @@ export function actionHref(action, ctx = {}) {
     case 'checklist':
       return SERVICE_CODE.test(ctx.serviceCode ?? '') ? `/phieu?thu-tuc=${encodeURIComponent(ctx.serviceCode)}` : null
     case 'upload':
-      return '/doc-giay'
+      // The chat takes the photos now; /doc-giay only redirects here for old links.
+      return `/hoi-dap?dinh-kem=1${SERVICE_CODE.test(ctx.serviceCode ?? '') ? `&thu-tuc=${encodeURIComponent(ctx.serviceCode)}` : ''}`
     case 'portal':
       try {
         const u = new URL(action.href)

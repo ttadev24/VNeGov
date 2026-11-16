@@ -53,6 +53,9 @@ add LLM_PROVIDER ollama
 grep -q '^ANTHROPIC_API_KEY=' .env || echo 'ANTHROPIC_API_KEY=' >> .env
 add ANTHROPIC_MODEL claude-haiku-5-5
 add ANTHROPIC_DAILY_CALLS 2000
+# Who reads paper photos (ADR 0031): local (Tesseract + Ollama) until PAPER_PROVIDER=anthropic and a key are set.
+add PAPER_PROVIDER local
+add PAPER_MAX_FILES 4
 
 # Tier 1 + Tier 2; run the model on the GPU when Docker can use one.
 gpu=""

@@ -130,6 +130,26 @@ curl -s -o "$pdf" -X POST -H 'Content-Type: application/json' -d "{\"values\":$v
 check "scenario 1: the prefilled declaration is a PDF" %PDF "$(head -c 4 "$pdf")"
 rm -f "$pdf"
 
+# Photos of papers in the chat (design 2026-11-16-chat-anh-giay-to, section 6.7), on the local path: Tesseract reads the lines, the local
+# model picks them, the server checks the readings and writes the reply. Handwriting, telling a paper from a picture by sight and
+# the intent of the message are checked only on PAPER_PROVIDER=anthropic, by hand (scripts/eval-ocr.mjs --vision).
+read_paper() { curl -s -X POST -H 'Content-Type: image/png' --data-binary @"app/data/sample-papers/$1" "$PUB/public/papers/read?anh=$2"; } # file number
+as_reading() { jq -c --arg s "anh-$2" '{source: $s, docType: .docType, fields: [.fields[]? | {id, value, checked: (.checked != false)}]}' <<<"$1"; } # reading number
+paper_reply() { curl -s -X POST -H 'Content-Type: application/json' -d "$(jq -nc --argjson r "$1" '{message: "", readings: $r}')" "$PUB/public/papers/reply"; } # readings
+
+id_card=$(read_paper can-cuoc.png 1)
+check "photos: the ID card has a field checked against a line" true "$(jq '[.fields[]? | select(.checked)] | length > 0' <<<"$id_card")"
+birth=$(read_paper giay-khai-sinh-lech.png 2)
+mismatch=$(paper_reply "[$(as_reading "$id_card" 1), $(as_reading "$birth" 2)]")
+check "photos: an ID card and a birth certificate that differ in the birth date raise a warning" true \
+  "$(jq 'any(.blocks[]? | select(.type == "paper-issues") | .items[]?; .fieldId == "holderBirthDate")' <<<"$mismatch")"
+residence=$(read_paper xac-nhan-cu-tru-dia-danh-cu.png 1)
+place=$(paper_reply "[$(as_reading "$residence" 1)]")
+check "photos: an old ward in a residence paper is labelled with the ward it became" true \
+  "$(jq 'any(.blocks[]? | select(.type == "place"); .now | contains("Sài Gòn"))' <<<"$place")"
+landscape=$(read_paper khong-phai-giay.png 1)
+check "photos: a picture with no text is not read as a paper" true "$(jq '.kind != "paper"' <<<"$landscape")"
+
 # Speech recognition runs only when the asr service is up (compose.no-voice.yml turns it off).
 voice=$(curl -s "$PUB/public/voice")
 if [ "$(jq -r .asr <<<"$voice")" = true ]; then

@@ -28,8 +28,9 @@ const MAX_PROCEDURES = 5
 const SERVICE_CODE = /^\d\.\d{6}$/
 const WARD_CODE = /^\d{5}$/
 
-// Values read from a paper live only in this tab's sessionStorage, for the prefilled declaration form. They never reach the server
-// except in the body of that one call, and confirmed() hands the server the types and sources without them.
+// Values read from a paper live only in this tab's sessionStorage. They reach the server only in the body of a call that needs them,
+// and are stored nowhere there: the prefilled declaration form, a follow-up question (followUpPapers) and the checks of a later
+// turn of photos (earlierPapers). confirmed() hands the server the types and sources without them.
 function load(storage) {
   try {
     const papers = JSON.parse(storage?.getItem(GIAY_KEY))
@@ -49,11 +50,33 @@ const cleanFields = (fields) => (Array.isArray(fields) ? fields : [])
   .filter((f) => typeof f?.id === 'string' && typeof f.value === 'string' && f.value.trim())
   .map((f) => ({ id: f.id, value: f.value.trim().slice(0, MAX_VALUE) }))
 
-/** Remembers one confirmed paper; a second paper of the same type replaces the first. */
-export function addPaper({ docType, source, fields = [] }, storage = globalThis.sessionStorage) {
+/**
+ * Remembers one confirmed paper; a second paper of the same type replaces the first. A declaration form is kept as `to-khai`,
+ * the name of its row on the sheet, with `form`, the code of the procedure it was read as, so a follow-up question can name it.
+ */
+export function addPaper({ docType, source, fields = [], form }, storage = globalThis.sessionStorage) {
   const kept = load(storage).filter((p) => p.docType !== docType)
-  save([...kept, { docType, source, fields: cleanFields(fields) }].slice(-MAX_PAPERS), storage)
+  const code = docType === 'to-khai' && SERVICE_CODE.test(form ?? '') ? { form } : {}
+  save([...kept, { docType, source, ...code, fields: cleanFields(fields) }].slice(-MAX_PAPERS), storage)
 }
+
+/**
+ * The confirmed papers as a follow-up question in Hỏi đáp carries them (types and fields): a form goes back under the type it was
+ * read as (to-khai-<code>), which is the type /public/ask knows; a form kept without its code is left out.
+ */
+export const followUpPapers = (storage = globalThis.sessionStorage) => earlierPapers(storage).map(({ docType, fields }) => ({ docType, fields }))
+
+// The type a confirmed paper was read as; null for a form kept without its code.
+const readAs = (p) => (p.docType !== 'to-khai' ? p.docType : SERVICE_CODE.test(p.form ?? '') ? `to-khai-${p.form}` : null)
+
+/**
+ * The confirmed papers as POST /public/papers/reply takes them from before the turn (source, type and fields), so a paper of this
+ * turn is checked against them too. A form goes back under the type it was read as; a form kept without its code is left out.
+ */
+export const earlierPapers = (storage = globalThis.sessionStorage) => load(storage).flatMap((p) => {
+  const docType = readAs(p)
+  return docType ? [{ source: p.source, docType, fields: p.fields }] : []
+})
 
 /** What POST /public/checklists may receive: type and source only, never a value. */
 export const confirmed = (storage = globalThis.sessionStorage) => load(storage).map(({ docType, source }) => ({ docType, source }))

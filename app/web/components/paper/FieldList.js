@@ -19,11 +19,20 @@
 // ============================================================================
 'use client'
 import { useRef, useState } from 'react'
-import { Check, PencilSimple } from '@phosphor-icons/react'
+import { Check, PencilSimple, Warning } from '@phosphor-icons/react'
 
 const MAX_VALUE = 200
+const STATES = {
+  edited: { tone: 'info', icon: <PencilSimple aria-hidden="true" />, text: 'Đã sửa' },
+  checked: { tone: 'ok', icon: <Check aria-hidden="true" />, text: 'Đã kiểm' },
+  ai: { tone: 'warn', icon: <Warning aria-hidden="true" />, text: 'AI đọc, hãy kiểm tra lại' },
+}
 
-/** One row for each field read from the photo: its number, label, a value that can be corrected in place, and whether it was changed. */
+/**
+ * One row for each field read from the photo: its number, label, a value that can be corrected in place, and its state.
+ * A field matched to a line of the photo (checked) is "Đã kiểm"; any other was read by the AI alone, so its row is lit for the
+ * citizen to look at before confirming. A corrected value is the citizen's own and says so.
+ */
 export default function FieldList({ fields, values, original, onChange }) {
   const [editing, setEditing] = useState(null)
   const inputs = useRef({})
@@ -40,8 +49,9 @@ export default function FieldList({ fields, values, original, onChange }) {
     <ol className="field-list" aria-label="Thông tin đọc được">
       {fields.map((f, i) => {
         const changed = values[f.id] !== original[f.id]
+        const state = changed ? 'edited' : f.checked === true ? 'checked' : 'ai'
         return (
-          <li key={f.id} className="field-confirm">
+          <li key={f.id} className="field-confirm" data-state={state}>
             <span className="field-num" aria-hidden="true">{i + 1}</span>
             <div className="field-body">
               <span className="field-label">{f.label}</span>
@@ -60,8 +70,8 @@ export default function FieldList({ fields, values, original, onChange }) {
               )}
             </div>
             <div className="field-tools">
-              <span className="chip field-state" data-tone={changed ? 'info' : 'ok'}>
-                {changed ? <PencilSimple aria-hidden="true" /> : <Check aria-hidden="true" />}{changed ? 'Đã sửa' : 'Đã đọc'}
+              <span className="chip field-state" data-tone={STATES[state].tone}>
+                {STATES[state].icon}{STATES[state].text}
               </span>
               {/* onMouseDown keeps the click from being eaten by the input's blur */}
               <button type="button" className="btn btn-ghost field-edit" aria-label={`${editing === f.id ? 'Xong' : 'Sửa'} ${f.label}`} onMouseDown={(e) => e.preventDefault()} onClick={() => (editing === f.id ? setEditing(null) : edit(f.id))}>

@@ -28,7 +28,7 @@ const CHUNK = { source_kind: 'service', source_id: '1.004873', text: 'Thủ tụ
 const answerCall = { tool_calls: [{ function: { name: 'answer', arguments: JSON.stringify({ text: 'Cần tờ khai.', citations: ['service:1.004873'] }) } }] }
 
 // A fake platform: the lists the answerer loads, the rules of one procedure, and a usage_events table that can be made to fail.
-async function start(t, { usageFails = false, ruleBody = rules, chat = async () => answerCall, catalogFails = false, laws = [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }], turnSigner } = {}) {
+async function start(t, { usageFails = false, ruleBody = rules, chat = async () => answerCall, catalogFails = false, form = null, laws = [{ slug: 'x', number: '1/2000/QH10', title: 'Luật' }], turnSigner } = {}) {
   const usage = []
   const app = await buildApp({
     logger: false,
@@ -43,6 +43,7 @@ async function start(t, { usageFails = false, ruleBody = rules, chat = async () 
       if (path.startsWith('/data/legacy_areas')) return []
       if (path.startsWith('/data/laws')) return laws
       if (path.startsWith('/data/service_rules')) return ruleBody ? [{ body: ruleBody }] : []
+      if (path.startsWith('/data/services?code=eq.')) return form ? [{ jsonld: form }] : []
       if (path.startsWith('/data/services?select=code,name&') && catalogFails) throw new Error('read refused')
       if (path.startsWith('/data/services?select=code,name&')) return [{ code: '1.004873', name: 'Cấp Giấy xác nhận tình trạng hôn nhân' }, { code: '1.001193', name: 'Đăng ký khai sinh' }, { code: '1.000894', name: 'Đăng ký kết hôn' }]
       return []
@@ -179,6 +180,62 @@ test('prevServiceCode is checked like serviceCode and does not ask a rule questi
   const r = await ask({ question: 'cần gì?', prevServiceCode: '1.004873' })
   assert.equal(r.statusCode, 200)
   assert.equal(r.json().kind, 'answer')
+})
+
+const CCCD = { docType: 'can-cuoc', fields: [{ id: 'holderName', value: 'TRẦN THỊ BÍCH PHƯỢNG' }, { id: 'holderBirthDate', value: '12/03/1990' }] }
+
+test('ask passes the papers read in the chat to the model as user content, with the names the catalogue gives', async (t) => {
+  const seen = []
+  const { ask } = await start(t, { ruleBody: null, chat: async (messages) => { seen.push(messages); return answerCall } })
+  const r = await ask({ question: 'vậy tôi cần thêm giấy gì?', papers: [CCCD] })
+  assert.equal(r.statusCode, 200)
+  const user = seen[0].find((m) => m.role === 'user').content
+  assert.match(user, /Giấy tờ người dân đã gửi:/)
+  assert.match(user, /Căn cước/)
+  assert.match(user, /Họ và tên: TRẦN THỊ BÍCH PHƯỢNG/)
+  assert.ok(!seen[0].find((m) => m.role === 'system').content.includes('TRẦN THỊ BÍCH PHƯỢNG'))
+})
+
+test('ask names a declaration form from its published procedure, and leaves out one whose procedure is not published', async (t) => {
+  const form = { identifier: '1.004873', name: 'Cấp Giấy xác nhận tình trạng hôn nhân', 'x:fields': [{ id: 'fullName', label: 'Họ và tên người khai', type: 'text', required: true }] }
+  const paper = { docType: 'to-khai-1.004873', fields: [{ id: 'fullName', value: 'LÊ VĂN\nAN' }, { id: 'ghost', value: 'bị bỏ' }, { id: 'fullName', value: '  ' }] }
+  const seen = []
+  const { ask } = await start(t, { ruleBody: null, form, chat: async (messages) => { seen.push(messages); return answerCall } })
+  assert.equal((await ask({ question: 'cần gì?', papers: [paper] })).statusCode, 200)
+  const user = seen[0].find((m) => m.role === 'user').content
+  assert.match(user, /- Tờ khai cấp Giấy xác nhận tình trạng hôn nhân\n  Họ và tên người khai: LÊ VĂN AN$/)
+  assert.ok(!user.includes('bị bỏ'))
+  // A form kept in the tab while its procedure was withdrawn: the question is still answered, with the other papers.
+  const later = []
+  const unpublished = await start(t, { ruleBody: null, chat: async (messages) => { later.push(messages); return answerCall } })
+  assert.equal((await unpublished.ask({ question: 'cần gì?', papers: [paper, CCCD] })).statusCode, 200)
+  const asked = later[0].find((m) => m.role === 'user').content
+  assert.ok(!asked.includes('Tờ khai') && !asked.includes('LÊ VĂN AN'), 'the unpublished form is left out')
+  assert.match(asked, /Họ và tên: TRẦN THỊ BÍCH PHƯỢNG/)
+})
+
+test('ask refuses a paper of unknown type', async (t) => {
+  const { ask } = await start(t, { ruleBody: null })
+  const r = await ask({ question: 'cần gì?', papers: [{ docType: 'khong-co', fields: [] }] })
+  assert.equal(r.statusCode, 400)
+  assert.match(r.json().message, /Giấy tờ/)
+  assert.equal((await ask({ question: 'cần gì?', papers: [{ docType: 'to-khai-9.999999', fields: [] }] })).statusCode, 400, 'a declaration of a procedure with no form')
+})
+
+test('ask refuses papers that are malformed or too many', async (t) => {
+  const { ask } = await start(t, { ruleBody: null })
+  const bad = [
+    'x',
+    Array.from({ length: 11 }, () => CCCD),
+    [{ docType: 'can-cuoc', fields: 'x' }],
+    [{ docType: 'can-cuoc', fields: [{ id: 'holderName', value: 'x'.repeat(201) }] }],
+    [{ docType: 'can-cuoc', fields: [{ id: 'holderName', value: 5 }] }],
+    [{ docType: 'can-cuoc', fields: [{ id: 'bad id!', value: 'x' }] }],
+    [{ docType: 'can-cuoc', fields: Array.from({ length: 21 }, () => ({ id: 'holderName', value: 'x' })) }],
+    [null],
+  ]
+  for (const papers of bad) assert.equal((await ask({ question: 'cần gì?', papers })).statusCode, 400, JSON.stringify(papers).slice(0, 60))
+  assert.equal((await ask({ question: 'cần gì?', papers: Array.from({ length: 10 }, () => CCCD) })).statusCode, 200)
 })
 
 // DESIGN.md section 5, Citation chip: the web names a cited law with the label the assistant gives it.

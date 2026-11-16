@@ -66,3 +66,17 @@ test('a reply with text only has no tool_calls, and the configured model stands 
   const message = await anthropicChat([{ role: 'user', content: 'x' }], [TOOL], { client, model: 'claude-haiku-5-5' })
   assert.deepEqual(message, { role: 'assistant', content: 'Bạn hỏi thủ tục nào?', model: 'claude-haiku-5-5' })
 })
+
+test('toolChoice forces that tool, and array content (image blocks) goes through whole', async () => {
+  const client = fakeClient({ model: 'claude-haiku-5-5', content: [{ type: 'text', text: 'ok' }] })
+  const content = [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } }, { type: 'text', text: 'Đọc' }]
+  await anthropicChat([{ role: 'user', content }], [TOOL], { client, model: 'claude-haiku-5-5', toolChoice: 'answer' })
+  assert.deepEqual(client.sent[0].tool_choice, { type: 'tool', name: 'answer' })
+  assert.deepEqual(client.sent[0].messages, [{ role: 'user', content }])
+})
+
+test('toolChoice without tools sends no tool_choice', async () => {
+  const client = fakeClient({ model: 'claude-haiku-5-5', content: [{ type: 'text', text: 'ok' }] })
+  await anthropicChat([{ role: 'user', content: 'x' }], [], { client, model: 'claude-haiku-5-5', toolChoice: 'answer' })
+  assert.ok(!('tool_choice' in client.sent[0]))
+})
