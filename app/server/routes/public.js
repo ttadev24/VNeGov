@@ -171,7 +171,7 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
     }
   }
 
-  return async function answerQuestion(req, { speech = true } = {}) {
+  async function answerQuestion(req, { speech = true } = {}) {
     const { question, history: sent = [], wardCode, serviceCode, prevServiceCode, facts = {}, clarifyRounds = 0 } = req.body ?? {}
     if (typeof question !== 'string' || !question.trim() || question.length > 500) throw new HttpError(400, 'Hãy nhập câu hỏi (tối đa 500 ký tự)')
     if (!Array.isArray(sent) || sent.length > 6 || !sent.every(validTurn)) throw new HttpError(400, 'Lịch sử hội thoại không hợp lệ')
@@ -235,6 +235,9 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
       throw err
     }
   }
+  // The paper reply labels old wards with this same cached lookup rather than reading the areas a second way.
+  answerQuestion.areaIndex = async () => (await loadKnowledge(await bffToken())).index
+  return answerQuestion
 }
 
 export default async function publicRoutes(app, { gw, bffToken, evidence, answerQuestion, catalog: { publishedServices }, status, providerInfo, paperProvider, paperMaxFiles }) {

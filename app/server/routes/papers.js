@@ -19,16 +19,24 @@
 // ============================================================================
 import { readFileSync, readdirSync } from 'node:fs'
 import { HttpError } from '../forms.js'
-import { localChat as agentLocalChat, visionChat as agentVisionChat, paperProvider as agentPaperProvider } from '../agent.js'
+import { chat as agentChat, localChat as agentLocalChat, visionChat as agentVisionChat, paperProvider as agentPaperProvider } from '../agent.js'
 import { PAPER_TYPES, readPages } from '../ocr.js'
 import { readPaper } from '../paperReader.js'
 import { paperCatalog } from '../paperCatalog.js'
 import { readWithVision } from '../paperVision.js'
+import { replyToPapers } from '../paperReply.js'
 
 const docTypes = JSON.parse(readFileSync(new URL('../../data/doc-types.json', import.meta.url), 'utf8'))
 // The procedures whose declaration form this system prints, so a photo of one can be read field by field.
 const formCodes = readdirSync(new URL('../../data/forms/', import.meta.url)).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -'.json'.length))
 const SERVICE_CODE = /^[\w.-]{1,40}$/
+const REPLY_SERVICE_CODE = /^\d\.\d{6}$/
+const MAX_MESSAGE = 500
+const MAX_READINGS = 10
+const MAX_VALUE = 200
+const MAX_FIELDS = 40
+const SOURCE = /^[\w-]{1,20}$/
+const FIELD_ID = /^[\w.-]{1,64}$/
 
 export const NOT_PAPER = 'Ảnh này không phải giấy tờ, nên tôi không đọc thông tin gì trên ảnh.'
 export const UNREADABLE = 'Tôi chưa đọc được chữ trên giấy này. Bạn chụp lại thẳng, đủ sáng, không loá rồi gửi lại nhé.'
@@ -54,17 +62,46 @@ const hasText = (pages) => pages.some((p) => p.lines.length)
  * With PAPER_PROVIDER=anthropic the photo goes to a vision model whose answer is checked against the OCR lines (ADR 0031);
  * when that gives nothing, or the provider is local, the text is read with the local model, from the pages already read.
  */
-export default async function paperRoutes(app, { gw, bffToken, localChat = agentLocalChat, visionChat = agentVisionChat, paperProvider = agentPaperProvider, catalog, fetch }) {
-  // The forms depend on the published procedures, so they are read per request and only when the vision model will see them.
-  async function visionCatalog() {
+export default async function paperRoutes(app, { gw, bffToken, chat = agentChat, localChat = agentLocalChat, visionChat = agentVisionChat, paperProvider = agentPaperProvider, catalog, areaIndex, fetch }) {
+  // The forms depend on the published procedures, so they are read per request and only when a reader or the reply needs them.
+  // Unreadable, the papers are read and checked without forms and no procedure is offered.
+  async function publishedServices() {
     try {
-      const rows = await catalog.publishedServices(await bffToken())
-      return paperCatalog(docTypes, rows.map((r) => r.jsonld), formCodes)
+      return (await catalog.publishedServices(await bffToken())).map((r) => r.jsonld)
     } catch (err) {
-      app.log.warn({ err, detail: err.detail }, 'paper forms not offered to the vision model')
-      return docTypes
+      app.log.warn({ err, detail: err.detail }, 'published procedures unreadable; papers are handled without their forms')
+      return []
     }
   }
+  const visionCatalog = async () => paperCatalog(docTypes, await publishedServices(), formCodes)
+
+  // Without the ward lookup the reply still goes out, only without old-place labels.
+  async function places(log) {
+    try {
+      return (await areaIndex?.()) ?? null
+    } catch (err) {
+      log.warn({ err, detail: err.detail }, 'ward lookup unreadable; the paper reply has no place labels')
+      return null
+    }
+  }
+
+  // The readings of this turn come back from the browser: types and fields, never a photo. Nothing of them is stored.
+  app.post('/public/papers/reply', { bodyLimit: 32768, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    const started = performance.now()
+    const { message = '', readings, serviceCode } = req.body ?? {}
+    if (typeof message !== 'string' || message.length > MAX_MESSAGE) throw new HttpError(400, `Lời nhắn tối đa ${MAX_MESSAGE} ký tự`)
+    if (!Array.isArray(readings) || !readings.length || readings.length > MAX_READINGS) throw new HttpError(400, `Cần từ 1 đến ${MAX_READINGS} giấy đã đọc`)
+    if (!readings.every(validReading)) throw new HttpError(400, 'Giấy đã đọc không hợp lệ')
+    if (serviceCode !== undefined && (typeof serviceCode !== 'string' || !REPLY_SERVICE_CODE.test(serviceCode))) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
+    const services = await publishedServices()
+    const papers = paperCatalog(docTypes, services, formCodes)
+    if (!readings.every((r) => papers.some((t) => t.code === r.docType))) throw new HttpError(400, 'Loại giấy tờ không hợp lệ')
+    const clean = readings.map(({ source, docType, fields }) => ({ source, docType, fields: fields.map(({ id, value, checked }) => ({ id, value, checked: checked !== false })) }))
+    const reply = await replyToPapers({ message: message.trim(), readings: clean, serviceCode, services, catalog: papers, index: await places(req.log), chat, log: req.log })
+    const warnings = reply.blocks.find((b) => b.type === 'paper-issues')?.items.length ?? 0
+    req.log.info({ papers: clean.length, warnings, ms: Math.round(performance.now() - started) }, 'paper reply')
+    return reply
+  })
 
   app.post('/public/papers/read', { bodyLimit: Math.max(1, Number(process.env.PAPER_MAX_BYTES) || 10 * 1024 * 1024), errorHandler: refusal, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
     const started = performance.now()
@@ -126,4 +163,10 @@ export default async function paperRoutes(app, { gw, bffToken, localChat = agent
 function messageFor(reading) {
   if (reading.kind === 'unreadable') return UNREADABLE
   return reading.unknown ? UNKNOWN : NOT_PAPER
+}
+
+function validReading(r) {
+  if (!r || typeof r !== 'object' || typeof r.docType !== 'string' || typeof r.source !== 'string' || !SOURCE.test(r.source)) return false
+  if (!Array.isArray(r.fields) || r.fields.length > MAX_FIELDS) return false
+  return r.fields.every((f) => f && typeof f.id === 'string' && FIELD_ID.test(f.id) && typeof f.value === 'string' && f.value.length <= MAX_VALUE && (f.checked === undefined || typeof f.checked === 'boolean'))
 }

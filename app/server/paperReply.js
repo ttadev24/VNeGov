@@ -1,0 +1,163 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+
+import { toolArgs } from './agent.js'
+import { norm } from './paperReader.js'
+import { fieldIssues, crossCheck, oldPlaces, procedureCandidates } from './paperChecks.js'
+
+const TOOL_NAME = 'paper_reply'
+const MAX_SUGGESTIONS = 4
+const MIN_SUGGESTIONS = 2
+const SUGGESTION_MAX = 80
+// A lead that names an amount of money or a law article is the model stating what only the grounded path may state.
+const STATES_LAW_OR_FEE = /\d[\d.]*\s*(đồng|đ|VNĐ|VND)\b|Điều\s+\d+/i
+const NOTHING_READ = 'Tôi chưa đọc được thông tin trên giấy. Bạn chụp lại rõ hơn nhé.'
+
+export const REPLY_TOOL = (serviceCodes) => ({
+  type: 'function',
+  function: {
+    name: TOOL_NAME,
+    description: 'Viết lời dẫn ngắn cho kết quả đọc giấy tờ, chọn thủ tục trong danh sách nếu hợp, và gợi ý câu hỏi tiếp theo',
+    parameters: {
+      type: 'object',
+      properties: {
+        text: { type: 'string' },
+        // An empty enum is not a valid schema: with no candidate there is nothing to choose.
+        ...(serviceCodes.length ? { serviceCode: { type: 'string', enum: serviceCodes } } : {}),
+        suggestions: { type: 'array', maxItems: MAX_SUGGESTIONS, items: { type: 'string', maxLength: SUGGESTION_MAX } },
+      },
+      required: ['text'],
+    },
+  },
+})
+
+// The model's sentences keep their end punctuation, which norm() would strip.
+const tidy = (text) => text.normalize('NFC').replace(/\s+/g, ' ').trim()
+const hasFields = (reading) => (reading.fields ?? []).some((f) => norm(f.value ?? ''))
+
+/** The lead the server can stand behind when the model gives none, or one it may not give. */
+export function defaultLead({ readings, issues, mismatches }) {
+  const n = readings.filter(hasFields).length
+  if (!n) return NOTHING_READ
+  const m = issues.length + mismatches.length
+  return m ? `Tôi đã đọc ${n} giấy và thấy ${m} chỗ cần xem lại.` : `Tôi đã đọc ${n} giấy. Bạn muốn làm gì tiếp với giấy này?`
+}
+
+const typeOf = (catalog, code) => catalog.find((t) => t.code === code)
+const label = (source) => String(source).replace(/^anh-/, 'ảnh ')
+
+function cleanSuggestions(list) {
+  const kept = (Array.isArray(list) ? list : [])
+    .filter((s) => typeof s === 'string')
+    .map(tidy)
+    .filter((s) => s && s.length <= SUGGESTION_MAX && !STATES_LAW_OR_FEE.test(s))
+  return [...new Set(kept)].slice(0, MAX_SUGGESTIONS)
+}
+
+// Questions the citizen may ask next, from what was read and found; each one goes to /public/ask like a typed question.
+function defaultSuggestions({ read, catalog, warned, places, service }) {
+  const out = []
+  for (const r of read) {
+    const type = typeOf(catalog, r.docType)
+    if (type?.form) out.push('Sửa lại tờ khai này thế nào?')
+    else if (type) out.push(`${type.name.split('/')[0]} này dùng làm được thủ tục gì?`)
+  }
+  if (warned) out.push('Giấy tờ ghi sai hoặc lệch nhau thì phải làm sao?')
+  if (places.length) out.push('Phường mới của tôi nộp hồ sơ ở đâu?')
+  if (service) out.push(`Làm thủ tục ${service.name} cần những giấy gì?`)
+  if (!read.length) out.push('Chụp giấy tờ thế nào để đọc được rõ?')
+  out.push('Tôi cần chuẩn bị những giấy gì?')
+  return cleanSuggestions(out)
+}
+
+function prompt({ message, readings, catalog, checks, options }) {
+  const listed = options.length ? options.map((o) => `- ${o.code}: ${o.name}`).join('\n') : '(không có)'
+  const papers = readings.map((r) => {
+    const type = typeOf(catalog, r.docType)
+    const labels = new Map((type?.fields ?? []).map((f) => [f.id, f.label]))
+    const fields = (r.fields ?? []).filter((f) => norm(f.value ?? '')).map((f) => `${labels.get(f.id) ?? f.id}: ${norm(f.value)}${f.checked === false ? ' (AI đọc)' : ''}`)
+    return `- ${label(r.source)}, ${type?.name ?? r.docType}: ${fields.length ? fields.join('; ') : 'chưa đọc được trường nào'}`
+  })
+  return [
+    {
+      role: 'system',
+      content:
+        'Bạn là trợ lý thủ tục hành chính. Người dân vừa gửi ảnh giấy tờ; máy chủ đã đọc và kiểm các giấy, kết quả nằm trong tin nhắn của người dân. ' +
+        'Hãy gọi công cụ paper_reply. text là một hoặc hai câu ngắn dẫn vào kết quả: có lời nhắn thì làm theo lời nhắn, không có thì tóm tắt các giấy đã đọc và hỏi người dân muốn làm gì tiếp. ' +
+        'Không nêu lệ phí, số tiền, thời hạn hay điều luật nào; không chép lại số giấy tờ; chỉ nói về kết quả kiểm đã có, không tự kết luận giấy đã đầy đủ hay hợp lệ. ' +
+        'serviceCode chỉ chọn một mã trong danh sách thủ tục dưới đây khi lời nhắn hoặc loại giấy hợp với thủ tục đó; không hợp thì bỏ trống. ' +
+        `suggestions là 2 đến 4 câu hỏi ngắn người dân có thể hỏi tiếp, mỗi câu dưới ${SUGGESTION_MAX} ký tự, không chứa số tiền, thời hạn hay điều luật.\n` +
+        `Các thủ tục có thể chọn:\n${listed}`,
+    },
+    // Values ride in the user turn, the only kind chat() redacts before Claude sees it.
+    {
+      role: 'user',
+      content: `Lời nhắn của người dân: ${message || '(không có)'}\nGiấy đã đọc:\n${papers.join('\n')}\nKết quả kiểm:\n${checks.length ? checks.map((c) => `- ${c}`).join('\n') : '- Không thấy chỗ nào cần xem lại.'}`,
+    },
+  ]
+}
+
+/**
+ * The answer to a turn of paper photos (spec 6.4, "đường riêng"): the blocks come from the server checks, the model only
+ * writes the lead, may choose one of the candidate procedures and offers suggestions. Never grounded: nothing here cites a
+ * law, so the lead may not state one. readings are SessionReadings; catalog is paperCatalog()'s; services are JSON-LD;
+ * index is the area lookup, or null when it cannot be loaded. serviceCode is the procedure the citizen came from, if any.
+ */
+export async function replyToPapers({ message = '', readings, serviceCode, services, catalog, index, chat, log }) {
+  // A paper with nothing read has no cell known to be empty: checking it would call every required cell missing.
+  const read = readings.filter(hasFields)
+  const issues = read.flatMap((r) => fieldIssues(r, catalog))
+  const mismatches = crossCheck(read)
+  const places = index ? oldPlaces(read, index) : []
+  const given = services.find((s) => s.identifier === serviceCode)
+  const candidates = procedureCandidates(read, services)
+  const options = given && !candidates.some((c) => c.code === given.identifier) ? [{ code: given.identifier, name: given.name }, ...candidates] : candidates
+  const lead = defaultLead({ readings, issues, mismatches })
+
+  let text = lead
+  let code = given?.identifier
+  let suggestions = []
+  // Nothing read means nothing for the model to lead into, and the one true sentence is the server's.
+  if (read.length) {
+    try {
+      const checks = [...issues, ...mismatches].map((x) => x.text).concat(places.map((p) => `Địa danh cũ: ${p.old}, nay thuộc ${p.now}.`))
+      const answer = toolArgs(await chat(prompt({ message, readings, catalog, checks, options }), [REPLY_TOOL(options.map((o) => o.code))]), TOOL_NAME)
+      const said = typeof answer.text === 'string' ? tidy(answer.text) : ''
+      if (said && !STATES_LAW_OR_FEE.test(said)) text = said
+      if (options.some((o) => o.code === answer.serviceCode)) code = answer.serviceCode
+      suggestions = cleanSuggestions(answer.suggestions)
+    } catch (err) {
+      // Only the class: a JSON parse error quotes the model's text, which can repeat a value from the paper.
+      log?.warn({ error: err?.constructor?.name ?? 'Error' }, 'paper reply written without the model')
+    }
+  }
+  if (suggestions.length < MIN_SUGGESTIONS) {
+    const service = services.find((s) => s.identifier === code)
+    const defaults = defaultSuggestions({ read, catalog, warned: issues.length + mismatches.length > 0, places, service })
+    suggestions = [...new Set([...suggestions, ...defaults])].slice(0, MAX_SUGGESTIONS)
+  }
+
+  const blocks = []
+  const found = [...issues, ...mismatches]
+  if (found.length) blocks.push({ type: 'paper-issues', items: found })
+  for (const p of places) blocks.push({ type: 'place', old: p.old, now: p.now })
+  blocks.push({ type: 'actions', items: [...(code ? [{ kind: 'checklist' }] : []), { kind: 'upload' }] })
+  return { text, ...(code && { serviceCode: code }), blocks, suggestions }
+}

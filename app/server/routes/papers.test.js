@@ -33,14 +33,14 @@ const modelSays = async () => ({ tool_calls: [{ function: { name: 'doc_fields', 
 const visionSays = (args) => async () => ({ tool_calls: [{ function: { name: 'paper_read', arguments: JSON.stringify(args) } }] })
 const noServices = { publishedServices: async () => [] }
 
-async function build({ fetch = ocrPages(page([{ text: `Số: ${NUMBER}`, box: [10, 20, 300, 30] }])), chat = modelSays, visionChat = async () => assert.fail('the vision model must not be called'), provider = 'local', catalog = noServices, logger = false } = {}) {
+async function build({ fetch = ocrPages(page([{ text: `Số: ${NUMBER}`, box: [10, 20, 300, 30] }])), chat = modelSays, visionChat = async () => assert.fail('the vision model must not be called'), provider = 'local', catalog = noServices, logger = false, assistant = async () => { throw new Error('the assistant chat was used') }, areaIndex = async () => null } = {}) {
   const calls = []
   const app = Fastify({ logger })
   // The parsers index.js registers for raw uploads.
   app.addContentTypeParser(['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain'], { parseAs: 'buffer', bodyLimit: LIMIT }, (_req, body, done) => done(null, body))
   app.setErrorHandler((err, _req, reply) => reply.code(err.status ?? err.statusCode ?? 500).send({ message: err instanceof HttpError ? err.message : 'loi' }))
   // Papers use the local model; the assistant's chat fails the test if it is reached.
-  await app.register(paperRoutes, { gw: async (...call) => { calls.push(call) }, bffToken: async () => 't', chat: async () => { throw new Error('the assistant chat was used') }, localChat: chat, visionChat, paperProvider: () => provider, catalog, fetch })
+  await app.register(paperRoutes, { gw: async (...call) => { calls.push(call) }, bffToken: async () => 't', chat: assistant, localChat: chat, areaIndex, visionChat, paperProvider: () => provider, catalog, fetch })
   return { app, calls }
 }
 const post = (app, payload, headers = PNG, query = 'thuTuc=1.001193') => app.inject({ method: 'POST', url: `/public/papers/read?${query}`, headers, payload })
@@ -260,4 +260,54 @@ test('nothing is written: the fake gw sees only one POST to /data/usage_events a
   assert.deepEqual(init.body, { kind: 'doc-giay', service_code: '1.001193', ward_code: null })
   const sent = JSON.stringify(init.body)
   for (const secret of [NUMBER, '125', 'Số:', 'quyet-dinh-ly-hon']) assert.ok(!sent.includes(secret), `the usage event holds ${secret}`)
+})
+
+const ID_NUMBER = '079185001234'
+const cardReading = (source = 'anh-1') => ({ source, docType: 'can-cuoc', fields: [{ id: 'holderName', value: 'TRẦN THỊ BÍCH PHƯỢNG', checked: true }, { id: 'id_number', value: ID_NUMBER, checked: false }] })
+const postReply = (app, payload) => app.inject({ method: 'POST', url: '/public/papers/reply', payload })
+const replySays = (args) => async () => ({ tool_calls: [{ function: { name: 'paper_reply', arguments: JSON.stringify(args) } }] })
+
+test('reply refuses an unknown docType with 400', async () => {
+  const { app } = await build()
+  const res = await postReply(app, { message: '', readings: [{ ...cardReading(), docType: 'khong-co' }] })
+  assert.equal(res.statusCode, 400)
+  assert.match(res.json().message, /Loại giấy/)
+})
+
+test('reply refuses 11 readings with 400', async () => {
+  const { app } = await build()
+  const res = await postReply(app, { readings: Array.from({ length: 11 }, (_, i) => cardReading(`anh-${i + 1}`)) })
+  assert.equal(res.statusCode, 400)
+})
+
+test('reply refuses a long message, a long value or a bad procedure code with 400', async () => {
+  const { app } = await build()
+  for (const body of [
+    { message: 'a'.repeat(501), readings: [cardReading()] },
+    { readings: [{ ...cardReading(), fields: [{ id: 'holderName', value: 'a'.repeat(201), checked: true }] }] },
+    { readings: [cardReading()], serviceCode: '1.0048' },
+    { readings: [] },
+  ]) assert.equal((await postReply(app, body)).statusCode, 400, JSON.stringify(body).slice(0, 80))
+})
+
+test('reply answers from the server checks with the assistant model, writes nothing and logs no value', async () => {
+  const lines = []
+  const logger = { level: 'info', stream: { write: (line) => lines.push(line) } }
+  const service = { identifier: '1.004873', name: 'Cấp Giấy xác nhận tình trạng hôn nhân', documentsRequired: [{ name: 'Căn cước', docType: 'can-cuoc' }] }
+  const catalog = { publishedServices: async () => [{ code: '1.004873', jsonld: service }] }
+  const assistant = replySays({ text: 'Tôi đã đọc căn cước của bạn.', serviceCode: '1.004873', suggestions: ['Căn cước này dùng làm được thủ tục gì?', 'Tôi cần thêm giấy gì?'] })
+  const { app, calls } = await build({ logger, catalog, assistant })
+  const res = await postReply(app, { message: 'Tôi muốn xin xác nhận độc thân', readings: [cardReading(), { source: 'anh-2', docType: 'to-khai-1.004873', fields: [] }] })
+  assert.equal(res.statusCode, 200)
+  const body = res.json()
+  assert.equal(body.text, 'Tôi đã đọc căn cước của bạn.')
+  assert.equal(body.serviceCode, '1.004873')
+  assert.deepEqual(body.blocks.at(-1), { type: 'actions', items: [{ kind: 'checklist' }, { kind: 'upload' }] })
+  assert.equal(body.suggestions.length, 2)
+  assert.equal(calls.length, 0, 'a reply writes nothing, not even a usage event')
+  const logged = lines.join('')
+  assert.match(logged, /paper reply/)
+  assert.match(logged, /"papers":2/)
+  assert.match(logged, /"warnings":0/)
+  assert.ok(!logged.includes(ID_NUMBER) && !logged.includes('PHƯỢNG') && !logged.includes('độc thân'), 'a value reached the log')
 })
