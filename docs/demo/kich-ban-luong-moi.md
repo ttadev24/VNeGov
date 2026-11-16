@@ -57,9 +57,9 @@ Nhân vật: một người ở phường Bến Nghé cũ (Quận 1), đã từn
 - Bấm **Xác nhận, thêm vào phiếu** trên thẻ; thẻ đổi thành «Đã thêm vào phiếu». Dưới thẻ, trợ lý trả lời ngắn kèm các câu hỏi gợi ý và nút **Lập phiếu chuẩn bị**.
 
 **1.4 Phiếu chuẩn bị.** Bấm **Lập phiếu chuẩn bị** dưới câu trả lời; trang `/phieu` hiện phiếu.
-- Vòng tiến độ đếm giấy bắt buộc. Dòng «Thông tin Bản án/Quyết định ly hôn» đã có, ghi «ảnh 1». Dòng **tờ khai** còn thiếu (tờ khai không đọc được từ ảnh). Các giấy «có thể cần» kèm điều kiện (văn bản uỷ quyền chỉ khi nhờ người khác nộp).
+- Vòng tiến độ đếm giấy bắt buộc. Dòng «Thông tin Bản án/Quyết định ly hôn» đã có, ghi «ảnh 1». Dòng **tờ khai** ghi «Chưa có» (tờ khai không đọc được từ ảnh). Khối **Việc tiếp theo** ở đầu phiếu nói việc kế tiếp bằng một câu và một nút chính; bấm **Tôi có sẵn** ở một dòng để tự đánh dấu giấy đã có, **Bỏ đánh dấu** để lấy lại. Các giấy «có thể cần» kèm điều kiện (văn bản uỷ quyền chỉ khi nhờ người khác nộp).
 - Dòng tờ khai ghi «Tờ khai tải về để trống…» và nút là **Tải tờ khai**: quyết định ly hôn không có trường nào của tờ khai này (họ tên, ngày sinh, số định danh của người xin giấy). Chụp thêm căn cước thì nút thành **Tải tờ khai điền sẵn**. PDF là bản nháp, ghi «Bản nháp, chép sang mẫu chính thức khi nộp». Nói thẳng: *nhóm chưa tìm được bản đăng của mẫu chính thức để đối chiếu từng nhãn, nên đây là bản nháp, người dân chép sang mẫu chính thức khi nộp*.
-- Phiếu có mã `PCB-XXXX-XX` và mã QR. Quét QR (hoặc mở `/phieu?ma=PCB-…`) để mở lại ở máy khác. Nút chính là **Nộp trên Cổng Dịch vụ công**; phiếu ghi rõ «chỉ để chuẩn bị, không thay hồ sơ nộp».
+- Phiếu có mã `PCB-XXXX-XX` và mã QR. Quét QR (hoặc mở `/phieu?ma=PCB-…`) để mở lại ở máy khác. Phiếu ghi «giữ đến» ngày nào và, khi máy chủ có SMTP, có nút **Gửi vào email**. **Nộp trên Cổng Dịch vụ công** là nút phụ cho tới khi đủ giấy, lúc đó thành nút chính; phiếu ghi rõ «chỉ để chuẩn bị, không thay hồ sơ nộp».
 
 **1.5 Chứng minh ảnh không được lưu (1 phút, nên có).** Trong một terminal:
 
@@ -67,7 +67,7 @@ Nhân vật: một người ở phường Bến Nghé cũ (Quận 1), đã từn
 docker compose exec -T postgres psql -U postgres -c "select code, service_code, facts, confirmed from api.checklists order by created_at desc limit 1"
 ```
 
-Dòng mới nhất chỉ có mã thủ tục, sự kiện hoàn cảnh và `confirmed` gồm loại giấy với nhãn nguồn («anh-1»): không có tên «LÊ HOÀNG NGUYÊN», không có số quyết định, không có ảnh. Nói: *phiếu tự xoá sau `CHECKLIST_TTL_DAYS` ngày*.
+Dòng mới nhất chỉ có mã thủ tục, sự kiện hoàn cảnh và `confirmed` gồm loại giấy với nhãn nguồn («anh-1»): không có tên «LÊ HOÀNG NGUYÊN», không có số quyết định, không có ảnh. Nói: *phiếu tự xoá sau `CHECKLIST_TTL_DAYS` ngày kể từ lần cập nhật cuối*.
 
 **1.6 Chế độ chữ lớn (30 giây, tuỳ chọn).** Bấm **Chữ lớn** để cho thấy giao diện từng bước cho người lớn tuổi: nút cao 64px, micro ở giữa, câu trả lời tự đọc to.
 
