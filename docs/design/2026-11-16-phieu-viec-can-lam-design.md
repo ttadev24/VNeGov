@@ -21,7 +21,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 -->
 # Phiếu chuẩn bị thành phiếu việc cần làm, có gửi qua email
 
-Ngày: 16/11/2026. Trạng thái: chờ duyệt. Làm trên nhánh mới từ `main` (sau PR #94).
+Ngày: 16/11/2026. Trạng thái: đã duyệt (16/11/2026). Làm trên nhánh mới từ `main` (sau PR #94).
 
 ## 1. Vì sao
 
