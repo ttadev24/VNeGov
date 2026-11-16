@@ -187,6 +187,7 @@ test('the citizen\'s answer during a wait hands the question back to the officer
   const row = state.rows[0]
   assert.equal(row.status, 'lam-ro')
   assert.equal(row.waiting_since, null)
+  assert.equal(row.citizen_wrote_at, NOW.toISOString(), 'the queue reads the answer as the citizen writing after the department')
   assert.deepEqual(state.completed.map((c) => c.key), ['cho-nguoi-dan'])
   assert.equal(state.tasks['pi-1'], 'lam-ro')
   assert.deepEqual(state.messages.at(-1), { id: 100, question_id: 'q-1', sender: 'dan', body: 'Tôi đã ly hôn năm 2020', at: NOW.toISOString() })

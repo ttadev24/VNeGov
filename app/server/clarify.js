@@ -227,7 +227,7 @@ export async function citizenMessage({ gw, token, code, text, choice, now = () =
       const context = fact ? await contextWithFact({ gw, token, row, ...fact, log }) : null
       const withFact = context ? { context } : {}
       if (row.status === 'cho-dan') {
-        if (await leaveWait({ gw, token, row, at, patch: { wait_expired: false, ...withFact }, log })) return
+        if (await leaveWait({ gw, token, row, at, patch: { wait_expired: false, citizen_wrote_at: at.toISOString(), ...withFact }, log })) return
         continue
       }
       const changed = await gw(token, `/data/questions?id=eq.${enc(row.id)}&status=eq.${enc(row.status)}`, {

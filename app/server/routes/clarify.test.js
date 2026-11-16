@@ -55,6 +55,11 @@ async function start(t, { user = CV, rows = [row()], task = 'lam-ro', messages =
         return structuredClone(found)
       }
       if (path.startsWith('/data/question_messages') && method === 'POST') { const saved = { id: state.messages.length + 1, ...body }; state.messages.push(saved); return [saved] }
+      if (path.startsWith('/data/question_messages?question_id=in.')) {
+        const ids = decodeURIComponent(/question_id=in\.\(([^)]*)\)/.exec(decodeURIComponent(path))[1]).split(',')
+        const asked = state.messages.filter((m) => ids.includes(m.question_id) && (!path.includes('sender=eq.so') || m.sender === 'so'))
+        return structuredClone(path.includes('order=at.asc') ? [...asked].sort((a, b) => a.at.localeCompare(b.at)) : asked)
+      }
       if (path.startsWith('/data/question_messages')) return structuredClone(path.includes('sender=eq.so') ? state.messages.filter((m) => m.sender === 'so').slice(-1) : state.messages)
       if (path.startsWith('/data/service_rules?')) return eq(path, 'service_code') === '1.001' ? [{ body: RULES }] : []
       if (path.startsWith('/data/laws') || path.startsWith('/data/knowledge_items') || path.startsWith('/data/drafts')) return []
@@ -159,4 +164,23 @@ test('the detail carries the wait clock, readable facts, the options and no emai
   assert.equal(held.waitExpired, true)
   assert.equal(held.citizenWrote, true)
   assert.deepEqual(held.facts, [])
+})
+
+test('the queue counts a citizen message as new only after the department\'s latest message', async (t) => {
+  // Stored out of time order, so only the query's ordering can pick the latest.
+  const messages = [
+    { question_id: ID, sender: 'so', body: 'Câu hỏi thứ hai', at: '2026-11-13T08:00:00.000Z', options: null, fact_id: null },
+    { question_id: ID, sender: 'so', body: 'Câu hỏi thứ nhất', at: '2026-11-13T05:00:00.000Z', options: null, fact_id: null },
+  ]
+  const before = await start(t, { rows: [row({ citizen_wrote_at: '2026-11-13T06:00:00.000Z' })], messages: structuredClone(messages) })
+  const [stale] = (await before.call('GET', '/api/questions')).json()
+  assert.equal(stale.citizenWrote, false, 'written after the first message but before the second')
+  assert.ok(before.state.calls.some((c) => c.path.startsWith('/data/question_messages?question_id=in.') && c.path.includes('sender=eq.so')))
+
+  const after = await start(t, { rows: [row({ citizen_wrote_at: '2026-11-13T09:00:00.000Z' })], messages: structuredClone(messages) })
+  assert.equal((await after.call('GET', '/api/questions')).json()[0].citizenWrote, true)
+
+  const none = await start(t, { rows: [row()], messages: structuredClone(messages) })
+  assert.equal((await none.call('GET', '/api/questions')).json()[0].citizenWrote, false)
+  assert.ok(!none.state.calls.some((c) => c.path.includes('question_id=in.')), 'no lookup when no citizen wrote')
 })
