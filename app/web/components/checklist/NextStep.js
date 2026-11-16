@@ -38,15 +38,7 @@ export default function NextStep({ next, serviceCode, portalUrl, onPrefill, onTi
       {next.hint && <p className="help-line">{next.hint}</p>}
       {next.step === 'submit' && !portalUrl && <p className="help-line">Hãy tra cứu thủ tục này trên Cổng Dịch vụ công.</p>}
       <div className="check-next-actions">
-        {action && (
-          <ActionBar>
-            {action.kind === 'button' && (
-              <button type="button" className="btn btn-primary" disabled={busy || prefilling} onClick={next.action === 'tick' ? () => onTick(next.key) : onPrefill}>{action.label}</button>
-            )}
-            {action.kind === 'link' && atPortal && <PortalLink href={action.href} primary />}
-            {action.kind === 'link' && !atPortal && <Link className="btn btn-primary" href={action.href}>{action.label}</Link>}
-          </ActionBar>
-        )}
+        {action && <ActionBar><NextButton next={next} action={action} onPrefill={onPrefill} onTick={onTick} prefilling={prefilling} busy={busy} /></ActionBar>}
         {next.step === 'review' && <button type="button" className="btn" disabled={busy} onClick={onSeen}>Tôi đã xem lại</button>}
         {portalUrl && !atPortal && <PortalLink href={portalUrl} />}
       </div>
@@ -54,7 +46,16 @@ export default function NextStep({ next, serviceCode, portalUrl, onPrefill, onTi
   )
 }
 
-function PortalLink({ href, primary }) {
+/** The primary button of the step: the one `nextAction` describes. Chữ lớn draws the same button, so it lives here. */
+export function NextButton({ next, action, onPrefill, onTick, prefilling = false, busy = false }) {
+  if (action.kind === 'button') {
+    return <button type="button" className="btn btn-primary" disabled={busy || prefilling} onClick={next.action === 'tick' ? () => onTick(next.key) : onPrefill}>{action.label}</button>
+  }
+  if (next.action === 'portal') return <PortalLink href={action.href} primary />
+  return <Link className="btn btn-primary" href={action.href}>{action.label}</Link>
+}
+
+export function PortalLink({ href, primary }) {
   return (
     <a className={primary ? 'btn btn-primary' : 'btn'} href={href} target="_blank" rel="noopener noreferrer">
       <ArrowSquareOut aria-hidden="true" />Nộp trên Cổng Dịch vụ công<span className="sr-only"> (mở trang mới)</span>

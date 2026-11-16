@@ -18,9 +18,9 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useEffect, useRef, useState } from 'react'
 import { EnvelopeSimple, Printer } from '@phosphor-icons/react'
 import { expiryText } from '../../lib/checklistView.js'
+import { useMailSend } from '../../lib/useMailSend.js'
 
 /**
  * The last block of the sheet (DESIGN.md section 5, Keep the sheet): the QR and the code that reopen it, how long it is kept,
@@ -28,33 +28,8 @@ import { expiryText } from '../../lib/checklistView.js'
  * sentence for the citizen; the address lives only in this form and in the sentence that says where the mail went.
  */
 export default function KeepSheet({ code, expiresAt, canEmail = false, onSend, busy = false }) {
-  const [open, setOpen] = useState(false)
-  const [email, setEmail] = useState('')
-  const [sending, setSending] = useState(false)
-  const [sentTo, setSentTo] = useState('')
-  const [failure, setFailure] = useState('')
-  const input = useRef(null)
+  const { open, setOpen, email, setEmail, sending, sentTo, failure, input, send } = useMailSend(onSend)
   const expiry = expiryText(expiresAt)
-
-  useEffect(() => { if (open) input.current?.focus() }, [open])
-
-  async function send(event) {
-    event.preventDefault()
-    const address = email.trim()
-    setSending(true)
-    setSentTo('')
-    setFailure('')
-    try {
-      await onSend(address)
-      setSentTo(address)
-      setEmail('')
-      setOpen(false)
-    } catch (e) {
-      setFailure(e.message)
-    } finally {
-      setSending(false)
-    }
-  }
 
   return (
     <section className="check-keep" aria-labelledby="check-keep-title">

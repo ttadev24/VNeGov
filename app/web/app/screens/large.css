@@ -36,7 +36,9 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .large-text :is(a.chip, a.cite, .cite-link) { display: inline-flex; align-items: center; min-height: 64px; font-size: 17px; }
 
   .step-lead { margin: 0; font-size: 20px; line-height: 1.55; }
+  .step-rule { margin: 0; color: var(--ink-3); font-size: 17px; line-height: 1.55; }
   .step-links { display: grid; gap: 12px; }
+  .step-mail { display: grid; gap: 12px; }
   .step-links .btn { justify-content: flex-start; }
   .step-after { margin-top: 16px; }
   .step-links .officer-sent { margin: 0; }

@@ -159,7 +159,7 @@ export default function ChecklistPage() {
   const complete = view.requiredTotal > 0 && view.requiredDone >= view.requiredTotal
 
   if (large) {
-    return <LargeChecklist view={view} name={name} code={sheet.code} serviceCode={serviceCode} speech={sheet.speech} onPrefill={prefill} prefilling={prefilling} prefilled={prefilled} error={error} busy={busy} />
+    return <LargeChecklist view={view} name={name} code={sheet.code} serviceCode={serviceCode} speech={sheet.speech} expiresAt={sheet.expiresAt} canEmail={Boolean(sheet.canEmail)} onPrefill={prefill} prefilling={prefilling} prefilled={prefilled} onTick={tick} onUntick={untick} onSeen={markSeen} onSend={sendMail} error={error} busy={busy} />
   }
 
   return (
