@@ -54,6 +54,8 @@ class Malformed extends Error {}
 const need = (ok, what) => {
   if (!ok) throw new Malformed(what)
 }
+const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/đ/g, 'd')
+const slug = (s) => fold(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 const isObject = (o) => o !== null && typeof o === 'object' && !Array.isArray(o)
 const isText = (s) => typeof s === 'string' && s.trim() !== ''
 const isHttps = (s) => typeof s === 'string' && /^https:\/\/\S+$/.test(s)
@@ -114,7 +116,8 @@ function claimOf(c, docs) {
     need(conflicts.length === 0, `claim ${c.id}: matches the original but has conflicts`)
     need(c.sources.every((s) => docs.get(s.doc).textLayer === true), `claim ${c.id}: matches the original but rests on a document with no checked text layer`)
   }
-  return { id: c.id, subject: c.subject, field: c.field, fieldLabel: FIELDS[c.field] ?? c.field, value: c.value, chip: checkChip(c.check), sources, conflicts, note: c.note }
+  const check = CHECKS[c.check] ? c.check : 'chua-doi-chieu-duoc'
+  return { id: c.id, subject: c.subject, field: c.field, fieldLabel: FIELDS[c.field] ?? c.field, value: c.value, check, chip: checkChip(check), sources, conflicts, note: c.note }
 }
 
 // A document's title can run to a whole sentence: the heading is its type and number, with the title for the tooltip.
@@ -133,7 +136,7 @@ function claimGroupsOf(claims, docs) {
   for (const raw of claims) {
     const claim = claimOf(raw, docs)
     if (!groups.has(claim.subject)) {
-      groups.set(claim.subject, { subject: claim.subject, ...groupHeading(claim.subject, docs.get(claim.subject)), claims: [] })
+      groups.set(claim.subject, { subject: claim.subject, anchor: `bang-chung-${slug(claim.subject)}`, ...groupHeading(claim.subject, docs.get(claim.subject)), claims: [] })
     }
     groups.get(claim.subject).claims.push(claim)
   }
@@ -166,6 +169,7 @@ export function crosswalkRows(crosswalk) {
       from: sideOf(r.from, `crosswalk ${r.id}: from`),
       to: r.to.map((t, i) => sideOf(t, `crosswalk ${r.id}: to[${i}]`)),
       change: { key: String(r.change), label: CHANGES[r.change] ?? 'Chưa phân loại' },
+      same: r.to.length === 1 && r.to[0].quote === r.from.quote,
       confidence: { ...(CONFIDENCES[r.confidence] ?? { label: 'Chưa rõ độ tin cậy', tone: 'muted' }) },
       note: r.note,
     }
@@ -238,7 +242,6 @@ function hcmOf(qtnb) {
   return { source: { number: s.number, date: fmtDate(s.date), issuer: s.issuer, url: s.url }, processes }
 }
 
-const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/đ/g, 'd')
 
 /**
  * The TP.HCM processes whose number, code or name hold every word of the query, whatever the accents and case.
@@ -277,4 +280,50 @@ export function evidenceView(payload) {
     if (!(e instanceof Malformed)) throw e
     return { status: 'error', sections: null, reason: e.message }
   }
+}
+
+const ALL = 'all'
+const countOf = (items, keyOf) => items.reduce((m, x) => m.set(keyOf(x), (m.get(keyOf(x)) ?? 0) + 1), new Map())
+
+/** The check-level filter of Bằng chứng: «Tất cả», then each level that has a claim, in the order of the levels. */
+export function claimFilters(groups) {
+  const claims = groups.flatMap((g) => g.claims)
+  const counts = countOf(claims, (c) => c.check)
+  return [
+    { key: ALL, label: 'Tất cả', count: claims.length },
+    ...Object.entries(CHECKS).filter(([key]) => counts.has(key)).map(([key, { label }]) => ({ key, label, count: counts.get(key) })),
+  ]
+}
+
+/** The claim groups that still hold a claim of that level; «all» gives the groups back as they are. */
+export function filterClaimGroups(groups, key) {
+  if (key === ALL) return groups
+  return groups.map((g) => ({ ...g, claims: g.claims.filter((c) => c.check === key) })).filter((g) => g.claims.length > 0)
+}
+
+const byCountThenLabel = (a, b) => b.count - a.count || a.label.localeCompare(b.label, 'vi')
+
+/** The change filter of Đối chiếu: «Tất cả», then each kind of change present, the most frequent first. */
+export function crosswalkFilters(rows) {
+  const kinds = new Map()
+  for (const r of rows) kinds.set(r.change.key, { key: r.change.key, label: r.change.label, count: (kinds.get(r.change.key)?.count ?? 0) + 1 })
+  return [{ key: ALL, label: 'Tất cả', count: rows.length }, ...[...kinds.values()].sort(byCountThenLabel)]
+}
+
+export const filterCrosswalk = (rows, key) => (key === ALL ? rows : rows.filter((r) => r.change.key === key))
+
+const lower = (label) => label.charAt(0).toLowerCase() + label.slice(1)
+const SHORT_CHECK = { 'khop-van-ban-goc': 'khớp văn bản gốc', 'cac-nguon-lech-nhau': 'nguồn lệch nhau', 'chua-doi-chieu-duoc': 'chưa đối chiếu được' }
+
+/** One tile per section for the top of /nguon: its count and one line of what it holds, both counted from the data. */
+export function pageSummary(sections) {
+  const claims = claimFilters(sections.claimGroups).slice(1)
+  const kinds = crosswalkFilters(sections.crosswalk).slice(1, 4)
+  const found = sections.provinces.filter((p) => p.found).length
+  return [
+    { id: 'bang-chung', count: claims.reduce((n, f) => n + f.count, 0), label: 'Khẳng định có nguồn', detail: claims.map((f) => `${f.count} ${SHORT_CHECK[f.key]}`).join(', ') },
+    { id: 'doi-chieu', count: sections.crosswalk.length, label: 'Điều luật đối chiếu', detail: kinds.map((f) => `${f.count} ${lower(f.label)}`).join(', ') },
+    { id: 'quy-trinh', count: sections.provinces.length, label: 'Tỉnh so sánh quy trình', detail: `${found} có văn bản, ${sections.hcm.processes.length} quy trình của TP.HCM` },
+    { id: 'can-xac-minh', count: sections.verify.length, label: 'Điểm cần xác minh', detail: 'Chỉ người có chuyên môn pháp lý kết luận được' },
+  ]
 }
