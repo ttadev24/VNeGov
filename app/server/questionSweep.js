@@ -145,7 +145,11 @@ async function closedBefore(gw, token, cutoff) {
   return [...closed, ...answered, ...merged.filter((r) => ended.has(r.merged_into))].map((r) => r.id)
 }
 
-async function purgeMessages({ gw, token, env, now }) {
+/**
+ * Deletes the messages of the questions closed more than QUESTION_MESSAGES_TTL_DAYS ago; the questions, their answers and the
+ * knowledge items stay. Runs from the hourly purge (spec 6.7), not from the sweep. Returns how many messages went.
+ */
+export async function purgeQuestionMessages({ gw, token, env = process.env, now = () => new Date() }) {
   const cutoff = new Date(now().getTime() - messagesTtlDays(env) * DAY).toISOString()
   let purged = 0
   for (const ids of chunks(await closedBefore(gw, token, cutoff))) {
@@ -156,11 +160,11 @@ async function purgeMessages({ gw, token, env, now }) {
 }
 
 /**
- * The periodic sweep of the questions: reminders and expired waits from the clocks in Flowable, the last mail of closed questions,
- * and the purge of old exchanges. One question that fails is logged with its code and does not stop the others.
+ * The periodic sweep of the questions: reminders and expired waits from the clocks in Flowable, and the last mail of closed
+ * questions. One question that fails is logged with its code and does not stop the others.
  */
 export async function sweepQuestions({ gw, token, mailer, budget, env = process.env, publicUrl = publicUrlOf(env), now = () => new Date(), log }) {
-  const result = { reminded: 0, expired: 0, finalMails: 0, purged: 0 }
+  const result = { reminded: 0, expired: 0, finalMails: 0 }
   const each = async (rows, work) => {
     for (const row of rows) {
       try {
@@ -190,9 +194,6 @@ export async function sweepQuestions({ gw, token, mailer, budget, env = process.
     await each(rows, async (row) => {
       if (await lastMail({ ...deps, row })) result.finalMails += 1
     })
-  })
-  await step('purge', async () => {
-    result.purged = await purgeMessages({ gw, token, env, now })
   })
   return result
 }

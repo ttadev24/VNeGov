@@ -41,7 +41,7 @@ import knowledgeRoutes from './routes/knowledge.js'
 import { deployInBackground } from './workflow.js'
 import formRoutes from './routes/forms.js'
 import { checklistTtlDays, purgeChecklists } from './checklists.js'
-import { oneAtATime, sweepQuestions, sweepSeconds } from './questionSweep.js'
+import { oneAtATime, purgeQuestionMessages, sweepQuestions, sweepSeconds } from './questionSweep.js'
 import { createMcpAdmin } from './mcpAccess.js'
 import { createMcpEvents } from './mcpEvents.js'
 import voiceRoutes from './routes/voice.js'
@@ -205,6 +205,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       await purgeChecklists({ gw: platform.gw, svc: await platform.bffToken(), ttlDays: checklistTtlDays() })
     } catch (err) {
       app.log.error({ err }, 'checklist purge failed')
+    }
+    try {
+      await purgeQuestionMessages({ gw: platform.gw, token: await platform.bffToken() })
+    } catch (err) {
+      // Not the error itself: a platform error may quote the rows it refused.
+      app.log.error({ errName: err?.name, status: err?.status }, 'question message purge failed')
     }
   }
   setInterval(purge, 3_600_000).unref()

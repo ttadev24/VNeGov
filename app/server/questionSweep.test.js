@@ -21,7 +21,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import nodemailer from 'nodemailer'
 import { createMailer, mailBudget } from './mail.js'
-import { messagesTtlDays, oneAtATime, sweepQuestions, sweepSeconds } from './questionSweep.js'
+import { messagesTtlDays, oneAtATime, purgeQuestionMessages, sweepQuestions, sweepSeconds } from './questionSweep.js'
 
 const ON = { SMTP_HOST: 'smtp.example.test', MAIL_FROM: 'no-reply@example.test' }
 const URL_BASE = 'http://example.test'
@@ -152,7 +152,7 @@ test('a new wait read before its step completes is neither expired nor reminded 
   assert.equal(state.questions[0].status, 'cho-dan')
   assert.equal(state.questions[0].wait_expired, false)
   assert.equal(sent.length, 0)
-  assert.deepEqual(result, { reminded: 0, expired: 0, finalMails: 0, purged: 0 })
+  assert.deepEqual(result, { reminded: 0, expired: 0, finalMails: 0 })
 })
 
 test('a failed mail does not stop the next question, and a restart sends no second mail', async () => {
@@ -308,13 +308,24 @@ test('messages of a question closed longer than the limit are deleted, the quest
   const msg = (id, qid) => ({ id, question_id: qid, sender: 'dan', body: 'tin', at: START })
   const messages = [msg(1, 'a'), msg(2, 'a'), msg(3, 'b'), msg(4, 'c'), msg(5, 'd'), msg(6, 'e')]
   const { gw, state } = world({ questions, messages })
-  const result = await sweep(gw, { now, mailer: outbox().mailer })
+  assert.equal(await purgeQuestionMessages({ gw, token: 't', env: {}, now: () => now }), 4)
   assert.deepEqual(state.messages.map((m) => m.id), [3, 4])
   assert.equal(state.questions.length, 5)
-  assert.equal(result.purged, 4)
   const shorter = world({ questions, messages })
-  await sweep(shorter.gw, { now, mailer: outbox().mailer, env: { ...ON, QUESTION_MESSAGES_TTL_DAYS: '3' } })
+  await purgeQuestionMessages({ gw: shorter.gw, token: 't', env: { QUESTION_MESSAGES_TTL_DAYS: '3' }, now: () => now })
   assert.deepEqual(shorter.state.messages.map((m) => m.id), [4])
+})
+
+// Spec 6.7: the exchange is purged by the hourly purge, next to the checklists, not by the sweep that runs every minute.
+test('the sweep leaves the exchanges of closed questions to the hourly purge', async () => {
+  const old = new Date(at(40 * DAY).getTime() - 31 * DAY).toISOString()
+  const { gw, state } = world({
+    questions: [closed('a', { status: 'da-dong', closed_at: old, closed_reason: 'x'.repeat(12), notify_email: null })],
+    messages: [{ id: 1, question_id: 'a', sender: 'dan', body: 'tin', at: START }],
+  })
+  await sweep(gw, { now: at(40 * DAY), mailer: outbox().mailer })
+  assert.equal(state.messages.length, 1)
+  assert.ok(!state.calls.some((c) => c.path.startsWith('/data/question_messages')))
 })
 
 test('nothing is mailed and nothing breaks without SMTP', async () => {
@@ -327,7 +338,7 @@ test('nothing is mailed and nothing breaks without SMTP', async () => {
   const { sent, mailer } = outbox()
   const result = await sweep(gw, { now: at(7 * DAY + 10_000), mailer, env: {} })
   assert.equal(sent.length, 0)
-  assert.deepEqual(result, { reminded: 0, expired: 1, finalMails: 0, purged: 0 })
+  assert.deepEqual(result, { reminded: 0, expired: 1, finalMails: 0 })
   assert.equal(state.questions.find((r) => r.id === 'b').status, 'lam-ro')
   assert.equal(state.questions.find((r) => r.id === 'c').notify_email, null, 'past 24 hours the address goes even with mail off')
   assert.equal(state.questions.find((r) => r.id === 'd').notify_email, 'd@example.test')

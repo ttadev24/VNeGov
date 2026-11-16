@@ -77,6 +77,7 @@ Các đường khác, cùng stack:
 - Hạn chờ chạy trong Flowable: BFF khởi động lại hay dừng một lúc không làm mất đồng hồ. Việc đồng hồ nằm trong cơ sở dữ liệu của Flowable, nên khi Flowable dừng, việc đến hạn trong lúc dừng sẽ chạy khi Flowable lên lại (suy từ cách Flowable lưu việc, chưa đo).
 - Thời lượng được tính khi câu hỏi vào `cho-nguoi-dan`. Chuyên viên gửi thêm tin trong lúc chờ không đi qua quy trình nên không làm đồng hồ chạy lại, đúng thiết kế. Đổi `CLARIFY_WAIT_LIMIT` chỉ áp cho các lần chờ bắt đầu sau đó.
 - Câu hỏi đang mở trên định nghĩa cũ không có hai bước này; BFF đưa chúng sang định nghĩa mới lúc khởi động (`latestDefinitionId`, `definitionIdOf`).
+- Thư cuối (đã có câu trả lời, đã đóng) được ghi dấu trước khi gửi. BFF khởi động lại giữa lúc ghi dấu và lúc gửi thì thư đó mất, việc đối soát không gửi lại: đã chọn mất một thư hơn là gửi hai thư.
 - Một bước người dùng không có nhóm (`cho-nguoi-dan`) không hiện trong hàng việc nào của cán bộ; chỉ BFF hoàn thành nó.
 
 ## Phương án đã bỏ
