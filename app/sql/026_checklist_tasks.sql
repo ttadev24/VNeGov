@@ -16,6 +16,7 @@
 --
 -- SPDX-License-Identifier: Apache-2.0
 -- For more information, visit: https://github.com/ttadev24/VNeGov
+-- ============================================================================
 -- Manual ticks, warnings and the last update of a checklist (015), and the 'gui-phieu-email' usage kind (016).
 -- Ticks and warnings are line keys and rule ids only; nothing read from a paper and no address is stored.
 ALTER TABLE api.checklists ADD COLUMN IF NOT EXISTS ticked jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(ticked) = 'array');

@@ -16,6 +16,7 @@
 --
 -- SPDX-License-Identifier: Apache-2.0
 -- For more information, visit: https://github.com/ttadev24/VNeGov
+-- ============================================================================
 BEGIN;
 SET LOCAL ROLE app_service;
 INSERT INTO api.checklists (code, service_code) VALUES ('T-0001', '1.004873');
