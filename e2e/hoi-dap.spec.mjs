@@ -395,3 +395,24 @@ test('"giấy này để làm gì" with a photo is answered about the paper, and
   const local = await page.evaluate(() => JSON.stringify({ ...localStorage }))
   expect(local, 'nothing read from the photo reaches localStorage').not.toContain('PHAN GIA BẢO')
 })
+
+test('in Chữ lớn the words sent with a photo are asked when the citizen leaves the paper screen with "Hỏi tiếp"', async ({ page }) => {
+  test.setTimeout(ANSWER_MS + 2 * 150_000)
+  await page.goto('/?chu-lon=1')
+  const asking = page.getByRole('region', { name: 'Bác cần làm giấy tờ gì?' })
+  await asking.getByRole('textbox', { name: 'Hoặc gõ câu hỏi của bác' }).fill('giấy này để làm gì')
+  const chooser = page.waitForEvent('filechooser')
+  await asking.getByRole('button', { name: 'Chụp giấy tờ' }).click()
+  await (await chooser).setFiles(paper('van-bang.png'))
+  const papers = page.getByRole('region', { name: 'Giấy bác vừa gửi' })
+  await expect(papers.getByRole('heading', { name: 'Bằng tốt nghiệp/Văn bằng' })).toBeVisible({ timeout: READ_MS })
+  await expect(papers.locator('.paper-reply')).toBeVisible({ timeout: REPLY_MS })
+  // The cards stay to be confirmed: nothing is asked until the citizen moves on.
+  await expect(papers.getByRole('button', { name: 'Xác nhận, thêm vào phiếu' })).toBeVisible()
+  await papers.getByRole('button', { name: 'Hỏi tiếp' }).click()
+  await expect(async () => {
+    const failed = page.getByRole('region', { name: 'Chưa hỏi được' })
+    if (await failed.getByText(RATE_LIMITED).count()) await failed.getByRole('button', { name: 'Thử lại' }).click()
+    await expect(page.getByRole('region', { name: 'Câu trả lời' })).toContainText('Chưa thủ tục nào đang có trên hệ thống yêu cầu Bằng tốt nghiệp/Văn bằng', { timeout: LLM_MS })
+  }).toPass({ intervals: [20_000], timeout: 150_000 + LLM_MS })
+})
