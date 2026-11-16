@@ -24,7 +24,7 @@
 // the fields it returns against expected.json: OCR_URL=... LLM_URL=... LLM_MODEL=... node scripts/eval-ocr.mjs --read-paper [samples-dir]
 // With --vision it runs the reader of PAPER_PROVIDER=anthropic (Claude sees the photo, the server checks the answer against the OCR lines)
 // on every sample and prints the right fields, the checked fields and the mean seconds per file. It needs ANTHROPIC_API_KEY and sends the
-// sample photos to Anthropic; ANTHROPIC_DAILY_CALLS must be at least the number of samples (default 50 may stop the run early):
+// sample photos to Anthropic; ANTHROPIC_DAILY_CALLS (default 2000, counted in this process) must be at least the number of samples:
 // OCR_URL=... ANTHROPIC_API_KEY=... ANTHROPIC_DAILY_CALLS=100 node scripts/eval-ocr.mjs --vision [samples-dir]
 // Samples marked "pending" in expected.json (photographed by the team) are skipped with a reminder on stderr.
 import fs from 'node:fs'
