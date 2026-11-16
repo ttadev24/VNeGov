@@ -434,6 +434,17 @@ test('the sweep moving the question between the read and the answer\'s write: th
   assert.equal(state.messages.length, 1)
 })
 
+test('an answer that read an earlier wait answers the wait the question is in now, with its own start', async () => {
+  // The officer cleared and asked again between the citizen's read and write: wait 2 started at 08:30.
+  let moved = false
+  const { gw, state } = platform({ rows: [waiting()], tasks: { 'pi-1': 'cho-nguoi-dan' }, on: ({ method, path, state: s }) => {
+    if (!moved && method === 'PATCH' && path.includes('status=eq.cho-dan')) { moved = true; Object.assign(s.rows[0], { wait_no: 2, waiting_since: '2026-11-13T08:30:00.000Z' }) }
+  } })
+  await reply(gw)
+  assert.equal(state.rows[0].status, 'lam-ro')
+  assert.equal(state.rows[0].due_at, '2026-11-15T03:00:00.000Z') // the one hour of wait 2
+})
+
 test('a late reply removes the expired mark, so the question can no longer be closed', async () => {
   const { gw, state } = platform({ rows: [waiting()], tasks: { 'pi-1': 'lam-ro' } })
   await expireWait({ gw, token: 't', row: waiting(), now: () => NOW })

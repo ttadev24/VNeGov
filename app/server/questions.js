@@ -117,7 +117,9 @@ const answerOf = (row) => {
   }
 }
 
-const VIEW_COLUMNS = 'id,code,question,context,status,due_at,created_at,answered_at,draft,knowledge_id,merged_into,closed_reason,closed_at,notify_email'
+const MAIN_COLUMNS = 'id,code,question,context,status,due_at,created_at,answered_at,draft,knowledge_id,merged_into,closed_reason,closed_at'
+// Only the citizen's own row is read with its address, to say whether mail is on; the main question's address is never read here.
+const VIEW_COLUMNS = `${MAIN_COLUMNS},notify_email`
 const MAX_MERGE_HOPS = 10
 
 /**
@@ -131,7 +133,7 @@ async function mainQuestion(gw, token, row) {
   while (current.merged_into) {
     if (seen.has(current.merged_into) || seen.size > MAX_MERGE_HOPS) return { ...row, status: 'dang-soan' }
     seen.add(current.merged_into)
-    const [next] = await gw(token, `/data/questions?id=eq.${enc(current.merged_into)}&select=${VIEW_COLUMNS}`)
+    const [next] = await gw(token, `/data/questions?id=eq.${enc(current.merged_into)}&select=${MAIN_COLUMNS}`)
     if (!next) return { ...row, status: 'dang-soan' }
     current = next
   }
