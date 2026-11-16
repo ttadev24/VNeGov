@@ -21,18 +21,20 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 */
 
 @layer screens {
-  .so-dash { display: grid; gap: 16px; }
+  .so-dash { display: grid; gap: 24px; }
   .so-dash-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; }
   .so-window { display: inline-flex; border: 1px solid var(--line-2); border-radius: var(--r-sm); overflow: hidden; }
-  .so-window button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; background: var(--surface); color: var(--ink-2); border: 0; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .so-window button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; background: var(--surface); color: var(--ink-2); border: 0; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
   .so-window button + button { border-left: 1px solid var(--line-2); }
   .so-window button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   .so-window button[aria-pressed="true"] { background: var(--surface-2); color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink-3); }
-  .so-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .so-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
   .so-wide { grid-column: span 2; }
+  .so-full { grid-column: 1 / -1; }
   .so-grid > .card { padding: 16px; }
-  .so-grid h2 { font-size: 15px; margin: 0 0 8px; }
-  .so-grid h2.so-sub { margin-top: 20px; }
+  .so-grid h2 { margin: 0 0 12px; font-size: 20px; font-weight: 700; line-height: 1.2; text-wrap: balance; }
+  /* The empty state sits inside its card, so it drops its own frame. */
+  .so-grid .empty-block { padding: 0; border: 0; }
   .so-kpi-k { color: var(--ink-3); font-size: 13px; }
   .so-kpi { position: relative; }
   .so-kpi-v { display: block; font-size: 34px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
@@ -50,8 +52,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .so-big { font-size: 24px; font-weight: 800; margin: 0; }
   .so-big[data-tone="warn"] { color: var(--warn); }
   .so-big[data-tone="ok"] { color: var(--ok); }
-  .so-missing { margin: 8px 0 0; padding-left: 1.1rem; font-size: 14px; }
-  .so-missing a, .so-bar-name, .so-law-counts dd a, .so-law-rows a { display: inline-flex; align-items: center; min-height: 44px; }
+  .so-missing { margin: 8px 0 0; padding-left: 20px; font-size: 14px; }
+  .so-missing a, .so-bar-name, .so-law-counts dd a { display: inline-flex; align-items: center; min-height: 44px; }
   .so-table summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
 
   .so-chart { margin: 0; }
@@ -66,38 +68,41 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .so-dot:hover { fill: var(--surface); stroke: var(--ink-2); }
   .so-dot-1:hover { stroke: var(--ink-3); }
   .so-legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--ink-2); margin-top: 8px; }
-  .so-legend span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .so-legend span { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
   .so-ticks { display: flex; justify-content: space-between; color: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
   .so-table { margin-top: 8px; font-size: 13px; }
-  .so-table table { border-collapse: collapse; margin-top: 6px; }
-  .so-table th, .so-table td { padding: 2px 12px 2px 0; text-align: left; font-weight: 400; }
+  .so-table table { border-collapse: collapse; margin-top: 8px; }
+  .so-table th, .so-table td { padding: 4px 12px 4px 0; text-align: left; font-weight: 400; }
 
-  .so-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-  .so-bars li { display: grid; grid-template-columns: minmax(0, 11rem) 1fr 3.5rem; align-items: center; gap: 10px; font-size: 14px; }
+  .so-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  /* The name takes two fifths of the row, so a long procedure name wraps to two lines, not four. */
+  .so-bars li { display: grid; grid-template-columns: minmax(0, 2fr) 3fr auto; align-items: center; gap: 12px; font-size: 14px; }
   .so-bar-name { color: var(--ink); overflow-wrap: anywhere; }
   .so-bar-svg { width: 100%; height: 8px; }
   .so-bar-track { fill: var(--line); }
   .so-bar-fill { fill: var(--ink-2); }
-  .so-bar-v { text-align: right; }
+  .so-bar-v { min-width: 32px; text-align: right; font-variant-numeric: tabular-nums; }
 
   .so-law-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; color: var(--warn); }
   .so-law { padding: 16px; }
   .so-law-head b { color: var(--ink); }
   .so-law-head .chip { margin-left: auto; }
   .so-law-sub { margin: 4px 0 0; color: var(--ink-3); font-size: 13px; }
-  .so-law-counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
-  .so-law-counts dd { margin: 0; font-size: 24px; font-weight: 800; }
+  .so-law-counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 16px 0; }
+  /* Every figure takes the 44px of the one that is a link, so the three stay on one line. */
+  .so-law-counts dd { display: flex; align-items: center; min-height: 44px; margin: 0; font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
   .so-law-counts dd a { color: inherit; }
   .so-law-counts dt { color: var(--ink-3); font-size: 13px; }
-  .so-law-rows { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
-  .so-law-rows th, .so-law-rows td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--line); }
+  .so-law-table { margin-top: 12px; }
 
-
-  @media (max-width: 1023px) { .so-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 1023px) {
+    .so-dash, .so-grid { gap: 16px; }
+    .so-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
   @media (max-width: 639px) {
     .so-grid { grid-template-columns: minmax(0, 1fr); }
     .so-wide { grid-column: auto; }
-    .so-bars li { grid-template-columns: 1fr 3rem; }
+    .so-bars li { grid-template-columns: minmax(0, 1fr) auto; }
     .so-bars .so-bar-svg { grid-column: 1 / -1; grid-row: 2; }
   }
 }

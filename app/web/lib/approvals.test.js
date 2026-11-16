@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { approvalItems, canApprove, effectsFor, reasonProblem, ruleRows } from './approvals.js'
+import { approvalItems, canApprove, effectsFor, procedureRows, reasonProblem, ruleRows } from './approvals.js'
 
 const answers = [{ id: 'q1', code: 'HD-4F9K-2M', question: 'Hỏi gì?', draft: { title: 'Tiêu đề', text: 'x' }, checks: { citations: true }, draftedBy: 'an', dueAt: '2026-11-14T00:00:00Z' }]
 const drafts = [
@@ -81,6 +81,47 @@ test('a return reason needs 5 to 500 characters once trimmed', () => {
 
 test('a rule set is read as one row per rule with its results and its basis', () => {
   const rows = ruleRows({ rules: [{ id: 'ly-hon', when: {}, then: [{ op: 'add-doc', doc: { key: 'a', name: 'Bản án ly hôn' } }, { op: 'note', text: 'Nộp bản sao' }], basis: { article: 'nd-123-2015/dieu-22', quote: 'đã ly hôn' } }] })
-  assert.deepEqual(rows, [{ id: 'ly-hon', results: ['Thêm giấy tờ: Bản án ly hôn', 'Ghi chú: Nộp bản sao'], article: 'nd-123-2015/dieu-22', quote: 'đã ly hôn' }])
+  assert.deepEqual(rows, [{ id: 'ly-hon', when: '', results: ['Thêm giấy tờ: Bản án ly hôn', 'Ghi chú: Nộp bản sao'], article: 'nd-123-2015/dieu-22', quote: 'đã ly hôn' }])
   assert.deepEqual(ruleRows(undefined), [])
+})
+
+test('a rule names its condition in the words of the question the citizen answers', () => {
+  const facts = [
+    { id: 'tinh-trang', question: 'Trước đây bạn đã từng kết hôn chưa?', options: [{ value: 'ly-hon', label: 'Đã ly hôn' }, { value: 'chet', label: 'Vợ/chồng đã mất' }] },
+    { id: 'uy-quyen', question: 'Bạn tự đi nộp hay nhờ người khác?', options: [{ value: 'uy-quyen', label: 'Nhờ người khác nộp' }] },
+  ]
+  const [any] = ruleRows({ facts, rules: [{ id: 'a', when: { any: [{ fact: 'tinh-trang', in: ['ly-hon', 'chet'] }] }, then: [] }] })
+  assert.equal(any.when, 'Trước đây bạn đã từng kết hôn chưa? Đã ly hôn hoặc Vợ/chồng đã mất')
+  const [all] = ruleRows({ facts, rules: [{ id: 'b', when: { all: [{ fact: 'tinh-trang', in: ['ly-hon'] }, { fact: 'uy-quyen', in: ['uy-quyen'] }] }, then: [] }] })
+  assert.equal(all.when, 'Trước đây bạn đã từng kết hôn chưa? Đã ly hôn; và Bạn tự đi nộp hay nhờ người khác? Nhờ người khác nộp')
+  // A fact the set does not describe is still shown, by its id and raw values.
+  const [unknown] = ruleRows({ rules: [{ id: 'c', when: { any: [{ fact: 'lạ', in: ['x'] }] }, then: [] }] })
+  assert.equal(unknown.when, 'lạ: x')
+})
+
+test('answers come first by deadline, the most overdue first; drafts without one follow, the longest waiting first', () => {
+  const items = approvalItems({
+    answers: [
+      { id: 'late', question: 'b', dueAt: '2026-11-20T00:00:00Z' },
+      { id: 'soon', question: 'a', dueAt: '2026-11-10T00:00:00Z' },
+    ],
+    drafts: [
+      { id: 'new', kind: 'quy-tac', ref: '1', updatedAt: '2026-11-15T00:00:00Z' },
+      { id: 'old', kind: 'thu-tuc', ref: '2', updatedAt: '2026-11-01T00:00:00Z' },
+    ],
+  })
+  assert.deepEqual(items.map((i) => i.id), ['soon', 'late', 'old', 'new'])
+})
+
+test('a procedure draft reads as name, code, fee, deadline and the day it takes effect', () => {
+  const body = { name: 'Đăng ký khai sinh', identifier: '1.001193', offers: { price: 0, priceCurrency: 'VND' }, processingTime: 'P1D' }
+  assert.deepEqual(procedureRows(body, '2027-03-01'), [
+    { label: 'Tên thủ tục', value: 'Đăng ký khai sinh' },
+    { label: 'Mã thủ tục', value: '1.001193' },
+    { label: 'Lệ phí', value: 'Miễn phí' },
+    { label: 'Thời hạn giải quyết', value: '1 ngày làm việc' },
+    { label: 'Hiệu lực từ', value: '01/03/2027' },
+  ])
+  const bare = procedureRows({}, null)
+  assert.deepEqual(bare.map((r) => r.value), ['Chưa ghi', 'Chưa ghi', 'Chưa ghi', 'Chưa ghi', 'Ngày duyệt'])
 })

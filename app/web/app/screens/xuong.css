@@ -22,18 +22,17 @@ For more information, visit: https://github.com/ttadev24/VNeGov
 
 @layer screens {
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
-  @keyframes pop { from { opacity: 0; transform: scale(0.94); } }
   /* DESIGN.md .role-banner: why the Bộ role sees no writing buttons in the Xưởng and the Kho; not a live region. */
   .role-banner { margin: 0 0 1rem; padding: 0.75rem 1rem; background: var(--info-soft); color: var(--info); border-radius: var(--r); }
   .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.25rem; margin-top: 1.25rem; }
-  .req { color: var(--accent); margin-left: 0.15em; }
+  .req { color: var(--accent); margin-left: 4px; }
   .actions { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-top: 1.75rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
-  .reorder { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
-  .reorder > li { display: flex; gap: 0.75rem; align-items: start; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r); padding: 0.85rem; }
+  .reorder { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .reorder > li { display: flex; gap: 12px; align-items: start; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r); padding: 12px; }
   .reorder .grow { flex: 1; min-width: 0; }
-  .drag { cursor: grab; font-size: 20px; line-height: 2.6rem; color: var(--ink-3); user-select: none; touch-action: none; }
+  .drag { cursor: grab; font-size: 20px; line-height: 44px; color: var(--ink-3); user-select: none; touch-action: none; }
   .picker { list-style: none; margin: 0; padding: 0; max-height: 18rem; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-  .picker li { display: flex; justify-content: space-between; gap: 0.75rem; align-items: center; padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .picker li { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 14px; }
   .picker li:last-child { border-bottom: 0; }
   .workshop-col { min-width: 0; container-type: inline-size; }
   .workshop-col > h3 { margin-bottom: 1rem; }
@@ -51,7 +50,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .slot-line[data-tone='info'] { color: var(--info); }
   .workshop-slot .slot-undo { margin: 0.5rem 0 0; }
   /* A warning, never a block: the glyph and the words say it, the colour only repeats them. */
-  .citation-warning { list-style: none; margin: 0.35rem 0 0; padding: 0; font-size: 14px; font-weight: 600; color: var(--warn); overflow-wrap: anywhere; }
+  .citation-warning { list-style: none; margin: 4px 0 0; padding: 0; font-size: 14px; font-weight: 600; color: var(--warn); overflow-wrap: anywhere; }
   .citation-warning li + li { margin-top: 0.25rem; }
   /* --screens-h: the screen buttons above the frame, taken off its height so the whole phone still fits the screen. */
   .workshop-col { --screens-h: 2.75rem; }
@@ -65,13 +64,14 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* --foot-h is the footer's measured height, set on :root by the footer; these values only hold until it is measured. */
   :root:has(.workshop-foot) { --foot-h: 5rem; scroll-padding-bottom: calc(var(--foot-h) + 1rem); }
   /* Above the reader's sticky page labels and "Về thẻ", below the sticky nav. */
-  .workshop-foot { position: sticky; bottom: 0; z-index: 5; min-height: 56px; margin-top: 1.75rem; padding: 0.5rem 0; display: flex; align-items: center;
-    flex-wrap: wrap; gap: 0.5rem 1rem; background: var(--surface); border-top: 1px solid var(--line); }
+  /* DESIGN.md Action bar: both tabs of a procedure end in this one bar, at every width. */
+  .workshop-foot { position: sticky; bottom: 0; z-index: 5; min-height: 56px; margin-top: 24px; padding: 12px 0; display: flex; align-items: center;
+    flex-wrap: wrap; gap: 8px 16px; background: var(--surface); border-top: 1px solid var(--line); }
   .workshop-foot > * { min-width: 0; }
+  /* The result of the last action, beside its button; empty, it takes no room but stays a live region. */
+  .foot-status { flex: 1 1 auto; margin: 0; color: var(--ink-2); font-size: 14px; overflow-wrap: anywhere; }
   /* aria-disabled, not disabled, so focus can stay on a footer button while an action runs; no hover lift either. */
   .workshop-foot button[aria-disabled='true'] { opacity: 0.5; box-shadow: none; pointer-events: none; }
-  .kho-overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 1rem; background: color-mix(in srgb, var(--ink) 55%, transparent); }
-  .kho-dialog { width: 100%; max-width: 34rem; max-height: calc(100vh - 2rem); overflow-y: auto; padding: clamp(1.1rem, 3vw, 1.75rem); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow); }
   .read-aloud { display: grid; gap: 0.7rem; justify-items: start; }
   .read-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
   .read-state { font-size: 14px; color: var(--ink-3); }
@@ -79,7 +79,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   /* Reading a document (DESIGN.md section 6, Source comparison). */
   .read-from { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0.5rem 0 1rem; }
   .reader-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1rem; }
-  .reader-head h4 { margin: 0; font-size: 17px; }
+  .reader-head h3 { margin: 0; font-size: 17px; }
   .reader-drop { display: grid; justify-items: center; gap: 0.75rem; padding: 40px; text-align: center; background: var(--surface); border: 2px dashed var(--line); border-radius: var(--r-lg); }
   .reader-drop[data-over] { border-color: var(--accent); background: var(--accent-soft); }
   .reader-drop:focus-visible { border-radius: var(--r-lg); }
@@ -88,22 +88,22 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .reader-error { margin: 0.5rem 0 0; color: var(--accent-ink); font-weight: 600; }
   .reader-error:empty { display: none; }
   .reader-samples { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 1rem 0 0; font-size: 14px; }
-  .reader-samples a { color: var(--accent-ink); text-decoration: underline; }
+  .reader-samples a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-ink); text-decoration: underline; }
   /* --reader-offset comes from .workshop, which holds this frame. */
   .reader-split { display: grid; gap: 24px; }
   .reader-pane { min-width: 0; }
   .reader-split [role='tablist'] { display: flex; border-bottom: 1px solid var(--line); }
-  .reader-split [role='tab'], .workshop-tabs [role='tab'] { flex: 1; min-height: 44px; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; font-weight: 800; color: var(--ink-2); cursor: pointer; }
+  .reader-split [role='tab'], .workshop-tabs [role='tab'] { flex: 1; min-height: 44px; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
   .reader-split [role='tab'][aria-selected='true'], .workshop-tabs [role='tab'][aria-selected='true'] { color: var(--accent-ink); border-bottom-color: var(--accent); }
   /* Clears the sticky "Trang N" label when a lit line is scrolled into view; before the narrow rule, which adds the nav. */
   .reader-line { scroll-margin-top: 2.25rem; }
   /* "Về thẻ" and "Xem trong văn bản" exist for the tabbed layout only. */
   .reader-back, .reader-seek { display: none; margin: 0; }
   .reader-source { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow: clip; }
-  .reader-page { position: sticky; top: 0; z-index: 1; margin: 0; padding: 0.35rem 1rem; background: var(--surface-2); font-size: 13px; font-weight: 700; color: var(--ink-2); }
-  .reader-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 0.75rem; padding: 0.2rem 1rem 0.2rem 0.5rem; border-left: 3px solid transparent; overflow-wrap: anywhere; }
+  .reader-page { position: sticky; top: 0; z-index: 1; margin: 0; padding: 4px 16px; background: var(--surface-2); font-size: 13px; font-weight: 700; color: var(--ink-2); }
+  .reader-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 4px 16px 4px 8px; border-left: 3px solid transparent; overflow-wrap: anywhere; }
   .reader-n { font-family: var(--font-mono); font-size: 14px; line-height: 1.6rem; color: var(--ink-3); text-align: right; user-select: none; }
-  .reader-line { width: 100%; text-align: left; background: none; border-top: 0; border-right: 0; border-bottom: 0; cursor: pointer; font: inherit; color: inherit; }
+  .reader-line { width: 100%; min-height: 44px; align-content: center; text-align: left; background: none; border-top: 0; border-right: 0; border-bottom: 0; cursor: pointer; font: inherit; color: inherit; }
   .reader-line[data-tone='ok'] { background: var(--ok-soft); border-left-color: var(--ok); }
   .reader-line[data-tone='warn'] { background: var(--warn-soft); border-left-color: var(--warn); }
   .reader-line[data-tone='bad'] { background: var(--accent-soft); border-left-color: var(--accent-ink); }
@@ -119,9 +119,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .reader-card { display: flex; align-items: flex-start; gap: 0.75rem; padding: 1rem 1.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
   .reader-card[data-state='loading'] { min-height: 5.5rem; background: var(--surface-2); }
   @media (prefers-reduced-motion: no-preference) {
-    .reader-card { animation: rise var(--reveal) var(--ease) backwards; }
     .reader-card[data-state='loading'] { animation: skeleton-pulse 1.6s var(--ease) infinite alternate; }
-    .kho-dialog { animation: pop var(--base) var(--ease) backwards; }
     article.reader-card { transition: border-color var(--base) var(--ease); }
     .reader-drop { transition: border-color var(--base) var(--ease), background-color var(--base) var(--ease); }
     .reader-split [role='tab'], .workshop-tabs [role='tab'] { transition: color var(--base) var(--ease), border-color var(--base) var(--ease); }
@@ -132,30 +130,24 @@ For more information, visit: https://github.com/ttadev24/VNeGov
     .reader-card { gap: 0.5rem; }
     .reader-num { width: 32px; height: 32px; }
   }
-  .reader-card-body { display: grid; gap: 0.4rem; justify-items: start; min-width: 0; }
+  .reader-card-body { display: grid; gap: 8px; justify-items: start; min-width: 0; }
   .reader-title { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
-  .reader-chip { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.15rem 0.75rem; border-radius: var(--pill); font-size: 13px; font-weight: 600; }
-  .reader-chip[data-tone='ok'] { background: var(--ok-soft); color: var(--ok); box-shadow: inset 0 0 0 2px var(--ok); }
-  .reader-chip[data-tone='warn'] { background: var(--warn-soft); color: var(--warn); box-shadow: inset 0 0 0 2px var(--warn); }
-  .reader-chip[data-tone='bad'] { background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 0 0 0 2px var(--accent); }
-  .reader-empty { display: grid; justify-items: start; gap: 0.75rem; padding: 1.25rem; background: var(--surface-2); border-radius: var(--r); }
+  .reader-empty { display: grid; justify-items: start; gap: 12px; padding: 20px; background: var(--surface-2); border-radius: var(--r); }
   .reader-empty p { margin: 0; }
   /* Comparing: each card beside its source lines (DESIGN.md section 6, Source comparison). */
-  
   article.reader-card[aria-current='true'] { border-color: var(--ink-3); background: var(--surface-2); }
   article.reader-card:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-  article.reader-card .reader-card-body { flex: 1; justify-items: stretch; gap: 0.6rem; }
+  article.reader-card .reader-card-body { flex: 1; justify-items: stretch; gap: 8px; }
   .reader-name { font-weight: 700; }
-  .reader-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; }
-  .reader-chip[data-tone='off'] { background: var(--surface-2); color: var(--ink-2); box-shadow: inset 0 0 0 2px var(--line); }
+  .reader-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
   .reader-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.5rem 0.75rem; min-width: 0; margin: 0; padding: 0; border: 0; }
-  .reader-fields legend { padding: 0; margin-bottom: 0.35rem; font-size: 14px; font-weight: 700; }
+  .reader-fields legend { padding: 0; margin-bottom: 4px; font-size: 14px; font-weight: 700; }
   /* Fields are read-only until "Sửa"; the browser's grey disabled text would fall below AA. */
   .reader-card :is(input, select, textarea):disabled { opacity: 1; color: var(--ink); -webkit-text-fill-color: var(--ink); background: var(--surface-2); border-color: var(--line); cursor: default; }
   .reader-card[data-state='dropped'] :is(.reader-name, .reader-title) { text-decoration: line-through; }
   .reader-field-error { margin: 0; color: var(--accent-ink); font-size: 14px; font-weight: 600; }
-  .reader-flags { display: grid; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
-  .reader-flag { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  .reader-flags { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .reader-flag { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
   .reader-flag[data-level='warn'] { color: var(--warn); }
   /* The sentence shrinks before it wraps under the glyph; only the suggestion button moves to its own line. */
   .reader-flag > span:nth-child(2) { flex: 1 1 12rem; min-width: 0; }
@@ -163,7 +155,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .reader-excerpt { margin: 0; font-size: 14px; color: var(--ink-2); overflow-wrap: anywhere; }
   .reader-ref { white-space: nowrap; font-weight: 600; }
   .reader-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.25rem 0 0; }
-  .reader-confirmed { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 44px; padding: 0 1.1rem; border: 1.5px solid var(--line); border-radius: var(--pill); color: var(--ok); font-weight: 700; }
+  .reader-confirmed { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--pill); color: var(--ok); font-weight: 700; }
   .reader-why { font-size: 14px; color: var(--ink-2); }
   .reader-pending { margin: 0; font-size: 14px; font-weight: 600; color: var(--warn); }
   .reader-card button[aria-disabled='true'], .reader-card button[aria-disabled='true']:hover { opacity: 0.5; cursor: not-allowed; transform: none; }
@@ -172,36 +164,13 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .reader-apply button[aria-disabled='true'], .reader-apply button[aria-disabled='true']:hover { opacity: 0.5; cursor: not-allowed; transform: none; }
   .reader-applied { margin: 0.5rem 0 1rem; padding: 0.75rem 1rem; background: var(--ok-soft); color: var(--ok); border-radius: var(--r); font-weight: 600; }
   .reader-applied p, .reader-applied ul { margin: 0; }
-  .reader-applied ul { margin-top: 0.35rem; padding-left: 1.25rem; font-weight: 400; color: var(--ink); }
+  .reader-applied ul { margin-top: 4px; padding-left: 1.25rem; font-weight: 400; color: var(--ink); }
   .reader-applied:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .reader-provenance { margin-top: 0.75rem; overflow-wrap: anywhere; }
-  .reader-provenance details { margin-top: 0.4rem; font-size: 14px; }
-  .reader-provenance summary { cursor: pointer; font-weight: 700; color: var(--accent-ink); }
-  .reader-provenance ul { margin: 0.4rem 0 0; padding-left: 1.25rem; }
-  /* DESIGN.md Law update review (/cap-nhat-luat). */
-  .lu-section { margin: 0 0 2.5rem; min-width: 0; }
-  .lu-section > h2 { margin: 0 0 12px; font-size: 20px; }
-  .lu-section .fold { border-top: 1px solid var(--line); }
-  .lu-section h4 { margin: 0 0 0.35rem; font-size: 17px; }
-  .lu-section h5 { margin: 0.5rem 0 0.25rem; font-size: 15px; }
-  .lu-impact { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); }
-  .lu-impact th, .lu-impact td { text-align: left; vertical-align: top; padding: 0.6rem 0.85rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-  .lu-impact thead th { font-size: 13px; color: var(--ink); background: var(--surface-2); }
-  .mcp-status { margin: 12px 0 24px; }
+  .reader-provenance details { margin-top: 8px; font-size: 14px; }
+  .reader-provenance summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 700; color: var(--accent-ink); }
+  .reader-provenance ul { margin: 8px 0 0; padding-left: 20px; }
   .role-banner svg { vertical-align: -3px; }
-  .lu-editor { display: grid; gap: 0.5rem; margin: 0.75rem 0; padding: 0.75rem 1rem; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-  .lu-editor fieldset { display: grid; gap: 0.5rem; margin: 0; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: var(--r-sm); min-width: 0; }
-  .lu-editor label { font-size: 14px; font-weight: 700; color: var(--ink-2); }
-  .lu-field-error { margin: 0; color: var(--accent-ink); font-weight: 600; }
-  /* Below 1024px the impact table becomes one card per procedure, and every control and summary is a 44px target. */
-  @media (max-width: 1023px) {
-    .lu-impact, .lu-impact tbody, .lu-impact tr, .lu-impact td { display: block; border: 0; }
-    .lu-impact thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-    .lu-impact tr { margin: 0 0 0.75rem; padding: 0.5rem 0; border: 1px solid var(--line); border-radius: var(--r-sm); }
-    .lu-impact td { padding: 0.25rem 0.85rem; }
-    .lu-impact td::before { content: attr(data-label) ': '; font-weight: 700; color: var(--ink-2); }
-    .lu-section summary { display: flex; align-items: center; min-height: 44px; }
-  }
 
   /* Xưởng: tabs of a procedure, the rules tab and the trial box (DESIGN.md sections 3, 5 and 7). */
   .proc-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 16px; padding: 4px; width: fit-content; max-width: 100%; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); }
@@ -210,7 +179,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .proc-tabs button[aria-selected='true'] { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-2); }
   .proc-tabs button svg { width: 18px; height: 18px; flex-shrink: 0; }
   .proc-tabs button:focus-visible, .rules-nav-item:focus-visible, .rule-choice:focus-visible, .rule-join:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-  .rules-tab { display: grid; gap: 16px; }
+  /* The tab is its own container: its columns follow the room it has, which the sidebar and the window share. */
+  .rules-tab { container-type: inline-size; display: grid; gap: 16px; }
   .rules-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
   .rules-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
   .rules-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
@@ -219,15 +189,18 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .rules-nav-item:hover { background: var(--surface); }
   .rules-nav-item[aria-current='true'] { background: var(--surface); border-color: var(--line-2); color: var(--ink); }
   .rules-main { display: grid; gap: 16px; min-width: 0; }
-  .rule-block { display: grid; gap: 16px; padding: 16px; background: var(--surface-2); border-radius: var(--r); }
+  /* Scoped: so.css draws the approval page's compact .rule-block, which would otherwise win on load order. */
+  .rules-tab .rule-block { display: grid; gap: 16px; padding: 16px; background: var(--surface-2); border-radius: var(--r); font-size: 15px; line-height: 1.55; }
+  /* so.css indents every list of its .rule-block; the lists of the editor are rows of controls, not bullets. */
+  .rules-tab .rule-block ul { padding-left: 0; }
   .rule-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; }
-  .rule-kw { flex-shrink: 0; padding: 4px 12px; border-radius: var(--pill); background: var(--accent-soft); color: var(--accent-ink); font-size: 13px; font-weight: 700; }
-  .rule-list { display: grid; flex: 1 1 18rem; gap: 12px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+  .rule-kw { flex-shrink: 0; padding: 4px 12px; border: 1px solid var(--line-2); border-radius: var(--pill); background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 700; }
+  .rules-tab .rule-list { display: grid; flex: 1 1 18rem; gap: 12px; margin: 0; padding: 0; list-style: none; min-width: 0; }
   .rule-cond, .rule-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .rule-token { min-height: 44px; max-width: 100%; padding: 8px 12px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 15px; }
   .rule-muted { color: var(--ink-3); font-size: 15px; }
   .rule-values, .try-choices { display: flex; flex-wrap: wrap; gap: 8px; }
-  .rule-choice { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 16px; border: 1px solid var(--line-2); border-radius: var(--pill); background: var(--surface); color: var(--ink); font: inherit; font-size: 15px; cursor: pointer; }
+  .rule-choice { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px; border: 1px solid var(--line-2); border-radius: var(--pill); background: var(--surface); color: var(--ink); font: inherit; font-size: 15px; cursor: pointer; }
   .rule-choice:hover:not(:disabled) { background: var(--surface-2); }
   .rule-choice[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
   .rule-choice:disabled { opacity: 0.55; cursor: default; }
@@ -238,17 +211,22 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .rule-note svg { width: 16px; height: 16px; margin-right: 4px; vertical-align: -3px; }
   .rule-op-fields { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 14rem; }
   .rule-basis { display: grid; gap: 12px; }
-  .rule-basis h4, .try-panel h4, .rule-suggest h4 { margin: 0; font-size: 15px; }
+  .rule-basis h3, .try-panel h3, .rule-suggest h3 { margin: 0; font-size: 15px; }
   .rule-cited { margin: 0; }
   .rule-quote { width: 100%; font-size: 15px; line-height: 1.5; }
   .rule-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
   .rule-chips .chip svg { width: 14px; height: 14px; }
-  .rule-cite { display: inline-flex; align-items: center; padding: 4px 12px; border-radius: var(--pill); background: var(--surface); border: 1px solid var(--line); font-family: var(--font-mono); font-size: 13px; font-weight: 600; text-decoration: none; color: var(--ink); overflow-wrap: anywhere; }
+    /* DESIGN.md Citation chip: the article named in the mono chip; its title follows as plain text. */
+  .rule-cite { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 12px; border-radius: var(--pill); background: var(--info-soft); color: var(--info); font: 500 13px/1.3 var(--font-mono); overflow-wrap: anywhere; }
+  .rule-cite-title { color: var(--ink-2); font-size: 14px; }
   .rule-picker { display: grid; gap: 8px; }
   .rule-search { display: flex; gap: 8px; }
   .rule-search input { flex: 1; min-width: 0; }
   .rule-found { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-  .rule-found li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: 15px; }
+  .rule-found li:not(.rule-proposal) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: 15px; }
+  .rule-found .rule-proposal { display: grid; justify-items: start; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: 15px; }
+  .rule-proposal p { margin: 0; }
+  .rule-proposal .rule-kw { display: inline-block; margin-right: 8px; }
   .rule-error { padding: 12px 16px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-ink); }
   .rule-error p { margin: 0 0 8px; }
   .rule-error ul { margin: 0 0 8px; padding-left: 1.25rem; }
@@ -261,16 +239,28 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .try-items li { display: flex; gap: 8px; align-items: flex-start; font-size: 15px; }
   .try-items small { display: block; color: var(--ink-3); font-size: 13px; }
   .try-dot { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 24px; height: 24px; border-radius: var(--pill); background: var(--ok-soft); color: var(--ok); }
-  .try-items li[data-added='yes'] .try-dot { background: var(--accent); color: var(--on-accent); }
+  .try-items li[data-added='yes'] .try-dot { background: var(--info-soft); color: var(--info); }
   .try-dot svg { width: 14px; height: 14px; }
   .try-notes { font-size: 15px; }
-  @media (min-width: 1024px) {
+  /* One column under 640px, the trial box last; then the list beside the editor with the trial box under both; three columns
+     only once the editor still has room for a NẾU row (about 1100px of tab). */
+  .rules-grid > .skeleton { margin: 0; }
+  @container (min-width: 640px) {
+    .rules-grid { grid-template-columns: 13rem minmax(0, 1fr); }
+    .rules-grid > :nth-child(3) { grid-column: 1 / -1; }
+  }
+  @container (min-width: 1100px) {
     .rules-grid { grid-template-columns: 15rem minmax(0, 1fr) 19rem; }
-    .try-panel { position: sticky; top: 16px; }
+    .rules-grid > :nth-child(3) { grid-column: auto; }
+    .rules-grid > .try-panel { position: sticky; top: 16px; }
   }
-  @media (max-width: 1023px) {
-    .rules-grid > .try-panel { order: -1; }
-  }
+  /* A deadline: the number and its unit side by side, the unit's name kept whole. */
+  .duration { display: flex; flex-wrap: wrap; gap: 8px; }
+  .duration input { flex: 1 1 6rem; min-width: 0; }
+  .duration select { flex: 1 1 10rem; width: auto; min-width: 0; }
+  .field-more summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+  .field-more summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .field-more .field { margin-top: 8px; }
 
   /* Xưởng list: one card per procedure, its status a chip, opened by its own button (DESIGN.md section 5, Card). */
   .xw-list { display: grid; gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; }

@@ -49,22 +49,24 @@ test.describe('signed in as the Lãnh đạo, who may open every page of the S�
   for (const path of STAFF_PAGES) test(`${path} opens cleanly`, async ({ page }) => sweep(page, path))
 })
 
-// Dark mode: the text keeps WCAG AA contrast against what is behind it. Screenshots go to SHOTS when it is set.
-const darkPages = [
+// One light theme (DESIGN.md section 3): a device set to dark still gets the light canvas, and the text keeps WCAG AA contrast
+// against what is behind it. Screenshots go to SHOTS when it is set.
+const lightPages = [
   { path: '/hoi-dap', role: null, ready: (page) => page.getByRole('heading', { name: 'Hỏi về thủ tục', level: 1 }) },
   { path: '/so/hang-viec', role: 'cv', ready: (page) => page.getByRole('heading', { name: 'Hàng việc', level: 1 }) },
 ]
-for (const { path, role, ready } of darkPages) {
-  test.describe(`dark mode ${path}`, () => {
+for (const { path, role, ready } of lightPages) {
+  test.describe(`light theme ${path}`, () => {
     test.use({ colorScheme: 'dark', ...(role && { storageState: authFile(role) }) })
-    test(`${path} is readable in dark mode`, async ({ page }) => {
+    test(`${path} stays light and readable on a device set to dark`, async ({ page }) => {
       await page.goto(path)
       await expect(ready(page)).toBeVisible()
       await page.waitForLoadState('networkidle')
       expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(true)
+      expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(244, 245, 247)')
       if (process.env.SHOTS) {
         mkdirSync(process.env.SHOTS, { recursive: true })
-        await page.screenshot({ path: join(process.env.SHOTS, `dark${path.replaceAll('/', '-')}.png`), fullPage: true })
+        await page.screenshot({ path: join(process.env.SHOTS, `light${path.replaceAll('/', '-')}.png`), fullPage: true })
       }
       expect(await page.evaluate(lowContrast), 'text under AA contrast').toEqual([])
     })

@@ -45,5 +45,34 @@ export const waitLabel = (createdAt, now) => {
   return `Chờ ${Math.floor(waited / (24 * HOUR))} ngày`
 }
 
+const time = (iso) => {
+  const t = new Date(iso).getTime()
+  return Number.isNaN(t) ? Infinity : t
+}
+/**
+ * The order of the queue table: the earliest deadline first, so the most overdue leads. A question waiting for the citizen has no
+ * clock and goes last; a question without a deadline goes after those with one. Equal deadlines keep the oldest question first.
+ */
+export const byDue = (rows) => [...rows].sort((a, b) =>
+  (a.status === 'cho-dan') - (b.status === 'cho-dan') || time(a.dueAt) - time(b.dueAt) || time(a.createdAt) - time(b.createdAt))
+
 // The statuses the API accepts in ?status=, with the name of the lane they belong to.
 export const STATUS_FILTER = { moi: 'Mới', 'dang-soan': 'Đang soạn', 'cho-dan': 'Chờ người dân trả lời', 'cho-duyet': 'Chờ duyệt' }
+
+const VIEW_KEY = 'vnegov.queueView'
+export const VIEWS = ['bang', 'cot'] // the table, the lanes of cards
+/** How "Hàng việc" is shown, remembered in this browser only; the table until the officer picks the lanes (or when storage is blocked). */
+export function queueView(storage = globalThis.localStorage) {
+  try {
+    const saved = storage?.getItem(VIEW_KEY)
+    return VIEWS.includes(saved) ? saved : VIEWS[0]
+  } catch {
+    return VIEWS[0]
+  }
+}
+
+export function saveQueueView(view, storage = globalThis.localStorage) {
+  try {
+    storage?.setItem(VIEW_KEY, view)
+  } catch { /* the choice lasts until the page closes */ }
+}

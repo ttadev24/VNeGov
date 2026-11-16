@@ -27,10 +27,10 @@ import { refreshSoCounts } from '../../../../lib/soCounts.js'
 import { staffMe } from '../../../../lib/staffMe.js'
 import { useBusy } from '../../../../lib/useBusy.js'
 import DraftFields, { draftBody } from '../../../../components/so/DraftFields.js'
+import DraftSkeleton from '../../../../components/so/DraftSkeleton.js'
 import SourcePanel from '../../../../components/so/SourcePanel.js'
 import ActionBar from '../../../../components/ui/ActionBar.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
-import Skeleton from '../../../../components/ui/Skeleton.js'
 
 const EDITABLE = ['nhap', 'tra-ve']
 const STATE_NOTE = { 'cho-duyet': 'Đã trình Lãnh đạo Sở, đang chờ duyệt. Bản này chỉ xem.', 'da-duyet': 'Bản này đã được duyệt.' }
@@ -93,7 +93,7 @@ export default function Revision({ id }) {
       </div>
     )
   }
-  if (!row || !draft) return <div className="so-page" aria-busy="true"><h1>Soạn bản cập nhật</h1><Skeleton lines={1} height={320} /></div>
+  if (!row || !draft) return <div className="so-page" aria-busy="true"><h1>Soạn bản cập nhật</h1><DraftSkeleton /></div>
   if (row.kind !== 'tri-thuc') {
     return <div className="so-page"><h1>Soạn bản cập nhật</h1><p className="so-banner">Bản thảo này là {row.kind === 'quy-tac' ? 'bộ quy tắc' : 'thủ tục'}, soạn trong <Link href="/thiet-ke">Xưởng</Link>.</p></div>
   }

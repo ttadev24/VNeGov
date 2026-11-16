@@ -34,8 +34,9 @@ function stateOf(decision, editing) {
   return decision.action === 'reject' ? 'dropped' : 'confirmed'
 }
 
+// The shared chip (DESIGN.md section 5): a dropped card's chip is the quiet one.
 function Chip({ tone, glyph, children }) {
-  return <span className="reader-chip" data-tone={tone}><span aria-hidden="true">{glyph}</span> {children}</span>
+  return <span className="chip" data-tone={tone === 'off' ? 'muted' : tone}><span aria-hidden="true">{glyph}</span> {children}</span>
 }
 
 /**

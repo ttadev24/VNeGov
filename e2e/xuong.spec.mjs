@@ -33,7 +33,7 @@ test.use({ storageState: authFile('cv') })
 
 async function openRules(page) {
   await page.goto(`/thiet-ke?ma=${SERVICE}`)
-  await expect(page.getByRole('heading', { name: 'Cấp Giấy xác nhận tình trạng hôn nhân', level: 3 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Cấp Giấy xác nhận tình trạng hôn nhân', level: 2 })).toBeVisible()
   await page.getByRole('tab', { name: 'Quy tắc tính hồ sơ' }).click()
   const panel = page.getByRole('tabpanel', { name: 'Quy tắc tính hồ sơ' })
   await expect(panel.getByRole('navigation', { name: 'Các quy tắc' })).toBeVisible()
@@ -56,7 +56,8 @@ test('the rules tab lists the rules and the questions of 1.004873', async ({ pag
   const questions = panel.getByRole('group', { name: 'Sự kiện hoàn cảnh' }).getByRole('textbox', { name: 'Câu hỏi hiển thị cho người dân' })
   await expect(questions).toHaveCount(ruleSet.facts.length)
   for (const [i, fact] of ruleSet.facts.entries()) await expect(questions.nth(i)).toHaveValue(fact.question)
-  await expect(panel.getByRole('article', { name: `Quy tắc ${ruleSet.rules[0].id}` }).getByText('Nếu', { exact: true })).toBeVisible()
+  // The editor names the rule by its place in the list, as the list beside it does.
+  await expect(panel.getByRole('article', { name: 'Quy tắc 1', exact: true }).getByText('Nếu', { exact: true })).toBeVisible()
 })
 
 test('"Thử hoàn cảnh" gives the checklist the server computes for the chosen answer', async ({ page }) => {
@@ -74,7 +75,7 @@ test('"Thử hoàn cảnh" gives the checklist the server computes for the chose
 test('a paraphrased quote is flagged, the verbatim one matches, and the submitted rule set reaches the Lãnh đạo', async ({ page, browser }) => {
   const { ruleSet: before } = await staffApi('cv', `/rules/${SERVICE}`)
   const panel = await openRules(page)
-  const rule = panel.getByRole('article', { name: `Quy tắc ${before.rules[0].id}` })
+  const rule = panel.getByRole('article', { name: 'Quy tắc 1', exact: true })
   const quote = rule.getByRole('textbox', { name: /Đoạn trích nguyên văn/ })
   const original = before.rules[0].basis.quote
   await expect(quote).toHaveValue(original)

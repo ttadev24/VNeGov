@@ -21,13 +21,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { MagnifyingGlass, X } from '@phosphor-icons/react'
+import { Kanban, MagnifyingGlass, Table, X } from '@phosphor-icons/react'
 import { api } from '../../../../lib/api.js'
-import { LANES, lanesOf, STATUS_FILTER } from '../../../../lib/queue.js'
+import { byDue, LANES, lanesOf, queueView, saveQueueView, STATUS_FILTER } from '../../../../lib/queue.js'
 import { useNow } from '../../../../lib/useNow.js'
 import { staffMe } from '../../../../lib/staffMe.js'
 import { refreshSoCounts } from '../../../../lib/soCounts.js'
 import QueueCard from '../../../../components/so/QueueCard.js'
+import QueueTable from '../../../../components/so/QueueTable.js'
 import ClassifyPane from './ClassifyPane.js'
 import Skeleton from '../../../../components/ui/Skeleton.js'
 import ErrorBlock from '../../../../components/ui/ErrorBlock.js'
@@ -46,6 +47,27 @@ function LaneFilter({ lanes, shown, onShow }) {
   )
 }
 
+// The table shows every lane at once, or the one the officer picked (DESIGN.md section 5, Queue table).
+function StatusFilter({ lanes, shown, onShow }) {
+  const options = [{ key: 'all', title: 'Tất cả', count: lanes.reduce((n, l) => n + l.rows.length, 0) }, ...lanes.map((l) => ({ key: l.key, title: l.title, count: l.rows.length }))]
+  return (
+    <div className="so-filters" role="group" aria-label="Lọc theo trạng thái">
+      {options.map((o) => (
+        <button key={o.key} type="button" className="so-filter" aria-pressed={shown === o.key} onClick={() => onShow(o.key)}>{o.title} ({o.count})</button>
+      ))}
+    </div>
+  )
+}
+
+function ViewSwitch({ view, onView }) {
+  return (
+    <div className="so-view" role="group" aria-label="Cách hiển thị">
+      <button type="button" aria-pressed={view === 'bang'} onClick={() => onView('bang')}><Table aria-hidden="true" />Bảng</button>
+      <button type="button" aria-pressed={view === 'cot'} onClick={() => onView('cot')}><Kanban aria-hidden="true" />Cột</button>
+    </div>
+  )
+}
+
 function Lanes({ lanes, now, me, shown, selectedId, onOpen }) {
   return (
     <div className="so-lanes">
@@ -60,7 +82,7 @@ function Lanes({ lanes, now, me, shown, selectedId, onOpen }) {
   )
 }
 
-/** Screen 8: three columns by status, the clock on each card, and a pane that opens on a new question with its ways to deal with it. */
+/** Screen 8: the queue as one table sorted by deadline (the default) or three columns by status, the clock on each card, and a pane that opens on a new question with its ways to deal with it. */
 export default function Board() {
   const router = useRouter()
   const params = useSearchParams()
@@ -73,6 +95,11 @@ export default function Board() {
   const [selected, setSelected] = useState(null)
   const [query, setQuery] = useState('')
   const [shown, setShown] = useState(LANES[0].key)
+  const [filter, setFilter] = useState('all')
+  // The saved view is read after the first paint, so the prerendered page and the browser agree.
+  const [view, setView] = useState('bang')
+  useEffect(() => { setView(queueView()) }, [])
+  const pickView = (next) => { setView(next); saveQueueView(next) }
 
   const load = useCallback(async () => {
     setError('')
@@ -85,6 +112,8 @@ export default function Board() {
   useEffect(() => { load() }, [load])
 
   const lanes = useMemo(() => lanesOf((rows ?? []).filter((r) => matches(r, query))), [rows, query])
+  const tableRows = useMemo(() => byDue(filter === 'all' ? lanes.flatMap((l) => l.rows) : lanes.find((l) => l.key === filter).rows), [lanes, filter])
+  const tableEmpty = query.trim() ? 'Không có câu hỏi nào khớp với từ đang tìm.' : (LANES.find((l) => l.key === filter)?.empty ?? 'Không có câu hỏi nào.')
   const open = (row) => (row.status === 'moi' ? setSelected(row) : router.push(`/so/hang-viec?id=${row.id}`))
   // A question that has gone (classified by someone else, or answered) leaves the pane with it.
   const pane = selected && rows?.find((r) => r.id === selected.id && r.status === 'moi')
@@ -114,7 +143,10 @@ export default function Board() {
         </p>
       )}
       {error && <ErrorBlock message="Không tải được hàng việc." onRetry={load} />}
-      {!rows && !error && (
+      {!rows && !error && view === 'bang' && (
+        <div className="queue-table-wrap" aria-busy="true" aria-label="Đang tải hàng việc"><Skeleton lines={4} height={56} /></div>
+      )}
+      {!rows && !error && view === 'cot' && (
         <div className="so-lanes" aria-busy="true" aria-label="Đang tải hàng việc">
           {LANES.map((l) => <div key={l.key} className="so-lane" data-shown={l.key === shown ? '' : undefined}><Skeleton lines={2} height={84} /></div>)}
         </div>
@@ -124,11 +156,18 @@ export default function Board() {
       )}
       {rows && rows.length > 0 && (
         <div className="so-cq">
+          <div className="so-toolbar">
+            {view === 'bang'
+              ? <StatusFilter lanes={lanes} shown={filter} onShow={setFilter} />
+              : <LaneFilter lanes={lanes} shown={shown} onShow={setShown} />}
+            <ViewSwitch view={view} onView={pickView} />
+          </div>
           <div className="so-board">
             {pane && <ClassifyPane key={pane.id} row={pane} canAct={me.isCv} onDone={classified} />}
             <div className="so-lanes-wrap">
-              <LaneFilter lanes={lanes} shown={shown} onShow={setShown} />
-              <Lanes lanes={lanes} now={now} me={me.username} shown={shown} selectedId={pane?.id} onOpen={open} />
+              {view === 'bang'
+                ? <QueueTable rows={tableRows} now={now} me={me.username} selectedId={pane?.id} onOpen={open} empty={tableEmpty} />
+                : <Lanes lanes={lanes} now={now} me={me.username} shown={shown} selectedId={pane?.id} onOpen={open} />}
             </div>
           </div>
         </div>

@@ -21,7 +21,7 @@
 set -euo pipefail
 # The browser flows of the citizen and the Sở (e2e/*.spec.mjs but mcp.spec.mjs) against the running stack of ENV_FILE, with the
 # LLM, OCR and voice. Arguments go to Playwright, e.g. `./scripts/e2e-browser.sh hoi-dap.spec.mjs`. SHOTS=<dir> also saves
-# screenshots of the dark-mode check there. Traces of failed tests go to the system temp folder, never into the checkout.
+# screenshots of the light-theme check there. Traces of failed tests go to the system temp folder, never into the checkout.
 cd "$(dirname "$0")/.."
 ENV_FILE=${ENV_FILE:-.env}
 set -a; . "./$ENV_FILE"; set +a
