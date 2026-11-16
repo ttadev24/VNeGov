@@ -57,6 +57,10 @@ if [ "$app_running" = true ]; then
     for _ in $(seq 40); do [ "$(process_count "$key")" -ge 1 ] && break; sleep 3; done
     check "workflow: the $key process is deployed" 1 "$(process_count "$key")"
   done
+  # The latest answer loop is the one with the Làm rõ stage: its two user tasks, the officer's and the citizen's.
+  loop=$(curl -s -H "Authorization: Bearer $svc" "$GW/workflow/repository/process-definitions?key=vong-tra-loi&latest=true" | jq -r '.data[0].id // empty')
+  check "workflow: the latest vong-tra-loi has the lam-ro and cho-nguoi-dan steps" 2 \
+    "$(curl -s -H "Authorization: Bearer $svc" "$GW/workflow/repository/process-definitions/$loop/resourcedata" | grep -oE '<userTask id="(lam-ro|cho-nguoi-dan)"' | sort -u | wc -l | tr -d ' ')"
 else
   echo "ok   workflow: process checks skipped, the app is not running"
 fi

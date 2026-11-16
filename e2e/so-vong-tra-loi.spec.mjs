@@ -18,8 +18,8 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 import { expect, test } from '@playwright/test'
-import { LLM_MS, ask, basisLinks } from './lib/citizen.mjs'
-import { authFile, sendQuestion, staffApi } from './lib/stack.mjs'
+import { LLM_MS, MARRIED_BEFORE, ask, basisLinks } from './lib/citizen.mjs'
+import { SERVICE, authFile, sendQuestion, staffApi } from './lib/stack.mjs'
 
 // Design 2026-11-13-luong-moi, section 7: a citizen's question without basis goes round the Sở (Chuyên viên drafts, Lãnh đạo
 // returns it once, then approves), comes back to the citizen, and the next citizen gets the answer from the knowledge store.
@@ -178,7 +178,7 @@ test('a question goes round the Sở with four eyes and the next citizen is answ
     const answer = citizen.getByRole('region', { name: 'Câu trả lời của Sở' })
     await expect(answer.getByText('Đã được Lãnh đạo Sở duyệt')).toBeVisible()
     await expect(answer).toContainText(ADDED.trim())
-    await expect(citizen.getByRole('list', { name: 'Tiến độ câu hỏi' }).getByRole('listitem').last()).toHaveAttribute('data-state', 'done')
+    await expect(citizen.getByRole('region', { name: 'Tiến độ' }).getByRole('listitem').last()).toHaveAttribute('data-state', 'done')
   })
 
   await test.step('asked again, the assistant answers from the knowledge store and says it is the Sở\'s answer', async () => {
@@ -222,4 +222,82 @@ test('the Chuyên viên can cite a source the AI did not find', async ({ browser
   // The server rebuilt each label from the id it keeps.
   await expect(cv.getByRole('list', { name: 'Căn cứ đã trích' }).getByRole('listitem')).toHaveCount(2)
   await expect(cv.getByRole('button', { name: 'Trình Lãnh đạo Sở' })).toBeEnabled()
+})
+
+// Design 2026-11-16-lam-ro-voi-nguoi-dan, section 6.9: from the question to "Đã rõ" the Clarify stage needs no model when the
+// officer uses the rule suggestion, so this runs on a stack without the LLM. The citizen answers on the tracking page in another
+// browser context, and the choice becomes a fact of the question.
+test('the Chuyên viên clarifies a question with the citizen from the rule suggestion, and drafts once it is clear', async ({ browser }) => {
+  const question = `Tôi cần giấy xác nhận tình trạng hôn nhân thì chuẩn bị gì? (đợt thử ${stamp})`
+  const { code } = await sendQuestion(question, { reason: 'Người dân muốn hỏi cán bộ', serviceCode: SERVICE })
+  const cv = await (await browser.newContext({ storageState: authFile('cv') })).newPage()
+  const citizen = await (await browser.newContext()).newPage()
+  const compose = cv.getByRole('textbox', { name: 'Câu hỏi cho người dân' })
+  let id
+
+  await test.step('the Chuyên viên takes the new question into Làm rõ', async () => {
+    await cv.goto('/so/hang-viec')
+    await queueRow(cv, code).getByRole('button').click()
+    await cv.getByRole('region', { name: question }).getByRole('button', { name: 'Cần làm rõ với người dân' }).click()
+    await expect(cv).toHaveURL(/\/so\/hang-viec\?id=/)
+    id = new URL(cv.url()).searchParams.get('id')
+    await expect(cv.getByRole('heading', { name: 'Làm rõ với người dân', level: 1 })).toBeVisible()
+  })
+
+  const pane = cv.getByRole('region', { name: question })
+  // One row per message; the choices the Sở offered are a list inside the row.
+  const messages = (where) => where.getByRole('list', { name: 'Trao đổi với người dân' }).locator(':scope > li')
+  await test.step('"Dùng" pours the rule question into the box with its fixed choices, and "Gửi cho người dân" asks the citizen', async () => {
+    const suggestion = pane.getByRole('listitem').filter({ hasText: 'Từ quy tắc' })
+    await expect(suggestion).toContainText(MARRIED_BEFORE)
+    await suggestion.getByRole('button', { name: 'Dùng' }).click()
+    await expect(compose).toHaveValue(MARRIED_BEFORE)
+    await expect(pane.getByRole('list', { name: 'Lựa chọn từ quy tắc' }).getByRole('listitem')).toHaveText(['Chưa từng', 'Đã ly hôn', 'Vợ/chồng đã mất'])
+    await pane.getByRole('button', { name: 'Gửi cho người dân' }).click()
+    await expect(pane.getByText(/^Đang chờ người dân trả lời\./)).toBeVisible()
+    await expect(messages(pane)).toHaveCount(1)
+    await expect(messages(pane).first()).toContainText(MARRIED_BEFORE)
+    // The officer can write again at once: the focus is back in the emptied box.
+    await expect(compose).toHaveValue('')
+    await expect(compose).toBeFocused()
+  })
+
+  await test.step('the tracking page says the Sở waits for the citizen, with the three choices; the citizen taps "Đã ly hôn"', async () => {
+    await citizen.goto(`/theo-doi?ma=${code}`)
+    await expect(citizen.getByRole('heading', { name: 'Sở đang chờ bạn trả lời', level: 2 })).toBeVisible()
+    await expect(citizen.getByText(MARRIED_BEFORE).first()).toBeVisible()
+    const choices = citizen.getByRole('list', { name: 'Các lựa chọn' }).getByRole('button')
+    await expect(choices).toHaveText(['Chưa từng', 'Đã ly hôn', 'Vợ/chồng đã mất'])
+    await choices.filter({ hasText: 'Đã ly hôn' }).click()
+    const holder = citizen.getByRole('heading', { name: 'Chuyên viên Sở đang đọc câu trả lời của bạn', level: 2 })
+    await expect(holder).toBeVisible()
+    await expect(holder).toBeFocused()
+    await expect(citizen.getByRole('list', { name: 'Các lựa chọn' })).toHaveCount(0)
+  })
+
+  await test.step('the open Clarify pane shows the answer by itself and the fact it recorded', async () => {
+    // The pane reads the question again every 5 seconds while the citizen is asked.
+    await expect(pane.getByText('Người dân đã trả lời.', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(messages(pane)).toHaveCount(2)
+    await expect(messages(pane).last()).toHaveAttribute('data-from', 'dan')
+    await expect(messages(pane).last()).toContainText('Đã ly hôn')
+    await expect(pane.getByText('Dữ kiện đã ghi từ lựa chọn của người dân')).toBeVisible()
+    const detail = await staffApi('cv', `/questions/${id}`)
+    expect(detail.context.facts).toMatchObject({ 'tinh-trang-truoc': 'ly-hon' })
+  })
+
+  await test.step('the queue labels the question "Người dân đã trả lời"', async () => {
+    await cv.goto('/so/hang-viec')
+    await expect(queueRow(cv, code).getByText('Người dân đã trả lời', { exact: true })).toBeVisible()
+  })
+
+  await test.step('"Đã rõ, soạn trả lời" opens the drafting screen with the exchange', async () => {
+    await cv.goto(`/so/hang-viec?id=${id}`)
+    await pane.getByRole('button', { name: 'Đã rõ, soạn trả lời' }).click()
+    await expect(cv.getByRole('heading', { name: 'Soạn trả lời', level: 1 })).toBeVisible()
+    await expect(messages(cv)).toHaveCount(2)
+    await expect(messages(cv).first()).toContainText(MARRIED_BEFORE)
+    await expect(cv.getByRole('textbox', { name: 'Câu trả lời cho người dân' })).toBeVisible()
+    expect((await staffApi('cv', `/questions/${id}`)).status).toBe('dang-soan')
+  })
 })
