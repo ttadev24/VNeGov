@@ -189,3 +189,62 @@ test('validateRuleSet refuses a rule that requires or removes a note', () => {
   const errors = validateRuleSet(rules, { service: marriage, articles: {} })
   assert.ok(errors.includes(`Quy tắc r1: giấy tờ "${NOTE_KEY}" không có trong hồ sơ của thủ tục`), errors.join('\n'))
 })
+
+const typeNames = new Map(docTypes.map((t) => [t.code, t.name]))
+const rowOf = (c, key) => c.items.find((i) => i.key === key)
+
+test('a row takes its short name from x:shortName', () => {
+  const c = evaluateChecklist({ service: marriage, typeNames })
+  const row = rowOf(c, 'can-cuoc')
+  assert.equal(row.title, 'Căn cước của hai bên nam, nữ (bản chính)')
+  assert.equal(row.name, marriage.documentsRequired.find((d) => d.key === 'can-cuoc').name)
+})
+
+test('a row without a short name falls back to the type name, then to the full name', () => {
+  const c = evaluateChecklist({ service: marriage, typeNames })
+  assert.equal(rowOf(c, 'xac-nhan-cu-tru').title, 'Giấy xác nhận thông tin về cư trú')
+  const svc = { ...marriage, documentsRequired: [{ key: 'tu-do', name: 'Một giấy không có loại', docType: null, required: true }] }
+  assert.equal(rowOf(evaluateChecklist({ service: svc, typeNames }), 'tu-do').title, 'Một giấy không có loại')
+  assert.equal(rowOf(evaluateChecklist({ service: svc }), 'tu-do').title, 'Một giấy không có loại')
+})
+
+test('a paper added by a rule takes its title by the same order', () => {
+  const rules = { facts: [], rules: [{ id: 'r1', when: {}, basis: { article: 'a/dieu-1' }, then: [
+    { op: 'add-doc', doc: { key: 'a', name: 'Đầy đủ A', docType: 'van-ban-uy-quyen', 'x:shortName': 'Ngắn A' } },
+    { op: 'add-doc', doc: { key: 'b', name: 'Đầy đủ B', docType: 'van-ban-uy-quyen' } },
+    { op: 'add-doc', doc: { key: 'c', name: 'Đầy đủ C' } },
+  ] }] }
+  const c = evaluateChecklist({ service: marriage, ruleSet: rules, typeNames })
+  assert.deepEqual(['a', 'b', 'c'].map((k) => rowOf(c, k).title), ['Ngắn A', 'Văn bản ủy quyền', 'Đầy đủ C'])
+})
+
+test('only a typed paper other than the form can be photographed', () => {
+  const c = evaluateChecklist({ service: marriage, typeNames })
+  assert.equal(rowOf(c, 'can-cuoc').canPhoto, true)
+  assert.equal(rowOf(c, 'to-khai').canPhoto, false)
+  const chungThuc = evaluateChecklist({ service: read('services/2.000815.jsonld'), typeNames })
+  assert.equal(rowOf(chungThuc, 'ban-chinh').canPhoto, false)
+  assert.equal(rowOf(evaluateChecklist({ service: marriage }), 'can-cuoc').canPhoto, false)
+})
+
+test('a manual tick counts as have with its own source', () => {
+  const svc = read('services/2.000815.jsonld')
+  const before = evaluateChecklist({ service: svc, typeNames })
+  const c = evaluateChecklist({ service: svc, typeNames, ticked: ['ban-chinh'] })
+  assert.equal(rowOf(c, 'ban-chinh').status, 'have')
+  assert.equal(rowOf(c, 'ban-chinh').source, 'tu-danh-dau')
+  assert.equal(c.requiredDone, before.requiredDone + 1)
+})
+
+test('a confirmed photo wins over a manual tick', () => {
+  const c = evaluateChecklist({ service: marriage, typeNames, ticked: ['can-cuoc'], confirmed: [{ docType: 'can-cuoc', source: 'anh-1' }] })
+  assert.equal(rowOf(c, 'can-cuoc').status, 'have')
+  assert.equal(rowOf(c, 'can-cuoc').source, 'anh-1')
+})
+
+test('a tick for a paper the procedure does not ask for is ignored', () => {
+  const before = evaluateChecklist({ service: marriage, typeNames })
+  const c = evaluateChecklist({ service: marriage, typeNames, ticked: ['khong-co-giay-nay', 'khong-uy-quyen'] })
+  assert.deepEqual(c.items, before.items)
+  assert.equal(c.requiredDone, before.requiredDone)
+})

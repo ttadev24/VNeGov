@@ -73,7 +73,7 @@ async function compute({ gw, svc, serviceCode, wardCode, facts, confirmed, loade
   const { service, ruleSet } = loaded ?? await load({ gw, svc, serviceCode })
   const [area] = wardCode ? await gw(svc, `/data/areas?code=eq.${enc(wardCode)}&select=name`) : []
   // The link comes from the procedure's own record and is checked as a https dichvucong.gov.vn address; null when it has none.
-  const checklist = evaluateChecklist({ service, ruleSet, facts, confirmed, ward: area?.name })
+  const checklist = evaluateChecklist({ service, ruleSet, facts, confirmed, ward: area?.name, typeNames: DOC_TYPE_NAMES })
   // Field ids only, never a value: the page compares them with the values in its own tab to say "điền sẵn" or a blank form.
   const formFields = await formFieldsOf(service, layoutOf, log)
   // A paper the citizen confirmed but no row takes (no rule asked for it yet) stays visible instead of vanishing from the sheet.

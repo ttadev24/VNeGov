@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { blank, citationWarnings, discardQuestion, durationIso, durationParts, fieldIdFromLabel, focusIsFree, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, lookupSummary, shownTab, tabAfter, withCleanCode, withOptional, withoutLookupQuestion } from './workshop.js'
+import { blank, citationWarnings, discardQuestion, durationIso, durationParts, fieldIdFromLabel, focusIsFree, isUntouched, fillFromLookup, linkedCode, lookupCode, lookupFailure, lookupFor, lookupLine, lookupNext, lookupOnDay, lookupQuestion, lookupSummary, renameDocument, shownTab, tabAfter, withCleanCode, withOptional, withoutLookupQuestion } from './workshop.js'
 
 test('blank is a fresh draft each call', () => {
   const a = blank()
@@ -537,4 +537,22 @@ test('fieldIdFromLabel numbers an id that another field or the system already us
   assert.equal(fieldIdFromLabel('Kết quả'), 'ket_qua')
   assert.equal(fieldIdFromLabel('Result'), 'result_2')
   assert.equal(fieldIdFromLabel('Flow'), 'flow_2')
+})
+
+test('renaming a paper drops its short name', () => {
+  const doc = { key: 'can-cuoc', name: 'Giấy tờ tùy thân (của hai bên)', docType: 'can-cuoc', required: true, 'x:shortName': 'Căn cước của hai bên' }
+  const renamed = renameDocument(doc, 'Giấy tờ tùy thân của một bên')
+  assert.equal(renamed.name, 'Giấy tờ tùy thân của một bên')
+  assert.equal('x:shortName' in renamed, false)
+  assert.deepEqual({ ...renamed, name: doc.name, 'x:shortName': doc['x:shortName'] }, doc)
+  assert.equal(doc['x:shortName'], 'Căn cước của hai bên')
+})
+
+test('saving the same name keeps the short name', () => {
+  const doc = { key: 'can-cuoc', name: 'Giấy tờ tùy thân', required: true, 'x:shortName': 'Căn cước' }
+  assert.deepEqual(renameDocument(doc, 'Giấy tờ tùy thân'), doc)
+})
+
+test('renaming a paper that has no short name only changes the name', () => {
+  assert.deepEqual(renameDocument({ key: 'a', name: 'A', required: true }, 'B'), { key: 'a', name: 'B', required: true })
 })
