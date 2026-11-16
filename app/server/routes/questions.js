@@ -82,7 +82,9 @@ export default async function questionRoutes(app, {
     return made
   })
 
-  app.get('/public/questions/:code', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
+  // The tracking page reads every 5 seconds while open (12 a minute); 120 leaves room for several tabs or a shared address. The
+  // read changes nothing and codes cannot be guessed, so a higher limit opens nothing.
+  app.get('/public/questions/:code', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req, reply) => {
     const view = await publicView({ gw, token: await bffToken(), code: questionCode(req.params.code), env })
     if (!view) throw new HttpError(404, NOT_FOUND)
     reply.header('Cache-Control', 'no-store')

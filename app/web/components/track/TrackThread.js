@@ -27,22 +27,31 @@ import { MAX_REPLY, SendError } from './HolderCard.js'
 /**
  * The whole exchange with the Sở (DESIGN.md section 5, Exchange), always in full; the Sở's choices are not repeated here.
  * "Viết thêm cho Sở" opens a box in place while the question takes messages, except while the Sở waits for an answer: the holder
- * card holds the one box then. send(text) resolves to null once sent, or to { message, retry } when it was not.
+ * card holds the one box then. A box already open is never taken away by a refresh: if the Sở starts waiting, what was written
+ * goes to the holder card's box (onHandOver); if the question stops taking messages, the text stays, read-only, with a line
+ * saying so. send(text) resolves to null once sent, or to { message, retry } when it was not.
  */
-export default function TrackThread({ view, send, sending }) {
+export default function TrackThread({ view, send, sending, onHandOver }) {
   const [writing, setWriting] = useState(false)
   const [text, setText] = useState('')
   const [error, setError] = useState(null)
   const box = useRef(null)
   const opener = useRef(null)
-  const canWrite = view.canWrite && view.holder !== 'cho-ban'
+  const waiting = view.holder === 'cho-ban'
+  const canOpen = view.canWrite && !waiting
   useEffect(() => { if (writing) box.current?.focus() }, [writing])
-  if (!view.messages.length && !canWrite) return null
+  useEffect(() => {
+    if (!writing || !waiting) return
+    onHandOver(text.trim())
+    setText('')
+    setWriting(false)
+  }, [writing, waiting])
+  if (!view.messages.length && !canOpen && !writing && !error) return null
 
   async function submit(e) {
     e?.preventDefault()
     const body = text.trim()
-    if (!body || sending) return
+    if (!body || sending || !view.canWrite) return
     const failed = await send(body)
     setError(failed)
     if (failed) return
@@ -52,6 +61,7 @@ export default function TrackThread({ view, send, sending }) {
     requestAnimationFrame(() => opener.current?.focus())
   }
 
+  const closed = !view.canWrite
   const count = view.messages.length
   return (
     <section className="track-thread" aria-labelledby="h-thread">
@@ -66,19 +76,20 @@ export default function TrackThread({ view, send, sending }) {
           ))}
         </ul>
       )}
-      {canWrite && !writing && <button ref={opener} type="button" className="btn" onClick={() => setWriting(true)}><PencilSimple aria-hidden="true" />Viết thêm cho Sở</button>}
-      {canWrite && writing && (
+      {canOpen && !writing && <button ref={opener} type="button" className="btn" onClick={() => { setError(null); setWriting(true) }}><PencilSimple aria-hidden="true" />Viết thêm cho Sở</button>}
+      {writing && (
         <form className="track-reply" onSubmit={submit}>
           <label htmlFor="more">Viết thêm cho Sở</label>
-          <textarea id="more" ref={box} rows={3} value={text} maxLength={MAX_REPLY} aria-describedby="more-help" onChange={(e) => setText(e.target.value)} />
-          <p id="more-help" className="help-line">{REPLY_REMINDER}</p>
+          <textarea id="more" ref={box} rows={3} value={text} maxLength={MAX_REPLY} readOnly={closed} aria-describedby="more-help" onChange={(e) => setText(e.target.value)} />
+          <p id="more-help" className="help-line">{closed ? 'Câu hỏi này không còn nhận tin nữa. Điều bạn viết vẫn còn trong ô để bạn chép lại.' : REPLY_REMINDER}</p>
           <div className="track-line">
-            <button type="submit" className="btn btn-primary" disabled={sending || !text.trim()} aria-busy={sending}><ArrowUp aria-hidden="true" />Gửi</button>
+            {!closed && <button type="submit" className="btn btn-primary" disabled={sending || !text.trim()} aria-busy={sending}><ArrowUp aria-hidden="true" />Gửi</button>}
             <button type="button" className="btn btn-ghost" onClick={() => { setWriting(false); setError(null) }}>Thôi</button>
           </div>
-          <SendError error={error} kept="Điều bạn viết vẫn còn trong ô." onRetry={submit} />
         </form>
       )}
+      {/* Outside the box: a message refused because the question moved on is still said once the box is read-only or gone. */}
+      <SendError error={error} kept={writing && !closed ? 'Điều bạn viết vẫn còn trong ô.' : ''} onRetry={submit} />
     </section>
   )
 }

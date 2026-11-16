@@ -100,6 +100,10 @@ export default function TrackPage() {
   const current = useRef(null)
   const stamp = useRef(0)
   const remembered = useRef('')
+  // One answer at a time from the holder card: a second tap on a choice while the first is on its way sends nothing.
+  const answering = useRef(false)
+  const holderHeading = useRef(null)
+  const replyBox = useRef(null)
 
   function apply(next) {
     const said = trackNews(current.current, next)
@@ -226,14 +230,29 @@ export default function TrackPage() {
   }
 
   async function answer(body) {
-    const failed = await post(body)
-    setReplyError(failed && { ...failed, body })
-    if (!failed && body.text) { setText(''); setMicNote('') }
+    if (answering.current) return
+    answering.current = true
+    try {
+      const failed = await post(body)
+      setReplyError(failed && { ...failed, body })
+      if (failed) return
+      if (body.text) { setText(''); setMicNote('') }
+      // The box and the choices are gone once the answer is in: the focus goes to the sentence that now says who holds the question.
+      requestAnimationFrame(() => holderHeading.current?.focus())
+    } finally {
+      answering.current = false
+    }
   }
 
   function sendText() {
     const typed = text.trim()
-    if (typed && !sending) answer({ text: typed })
+    if (typed) answer({ text: typed })
+  }
+
+  // The Sở asked while the citizen was writing in the exchange: what they wrote moves to the holder card's box, the one box now.
+  function handOver(written) {
+    if (written) setText((had) => (had.trim() ? `${had.trim()} ${written}` : written).slice(0, MAX_REPLY))
+    requestAnimationFrame(() => replyBox.current?.focus())
   }
 
   async function mail(method, email) {
@@ -268,8 +287,8 @@ export default function TrackPage() {
   }, [large, speak, view?.code, view?.answer])
 
   const reply = {
-    text, setText, sendText, choose: (value) => { if (!sending) answer({ choice: value }) }, sending, error: replyError,
-    retry: () => replyError && answer(replyError.body), note: micNote, setNote: setMicNote,
+    text, setText, sendText, choose: (value) => answer({ choice: value }), sending, error: replyError,
+    retry: () => replyError && answer(replyError.body), note: micNote, setNote: setMicNote, headingRef: holderHeading, boxRef: replyBox,
   }
   const answered = view?.answer
 
@@ -341,9 +360,9 @@ export default function TrackPage() {
             <p>{view.question}</p>
           </div>
           <HolderCard view={view} reply={reply} />
-          {answerPanel}
           <TrackSteps view={view} />
-          <TrackThread view={view} send={(typed) => post({ text: typed })} sending={sending} />
+          {answerPanel}
+          <TrackThread view={view} send={(typed) => post({ text: typed })} sending={sending} onHandOver={handOver} />
           <TrackMail view={view} mail={mail} />
         </>
       )}

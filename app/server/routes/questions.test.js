@@ -84,6 +84,14 @@ test('sending questions is limited to 5 a minute', async () => {
   assert.equal((await send()).statusCode, 429)
 })
 
+// The tracking page reads every 5 seconds while open; two tabs or a shared address must stay under the limit.
+test('reading a question is limited to 120 a minute', async () => {
+  const { app } = await build()
+  const read = () => app.inject({ url: '/public/questions/HD-4F9K-2M0A' })
+  for (let i = 0; i < 120; i++) assert.equal((await read()).statusCode, 200, `read ${i + 1}`)
+  assert.equal((await read()).statusCode, 429)
+})
+
 test('reply on a question that no longer takes messages is a 409', async () => {
   const { app } = await build({ rows: [{ ...ROW, status: 'cho-duyet' }] })
   const res = await app.inject({ method: 'POST', url: '/public/questions/HD-4F9K-2M0A/reply', payload: { text: 'Đã ghi chú' } })

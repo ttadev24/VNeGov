@@ -36,7 +36,8 @@ export function SendError({ error, kept, onRetry }) {
  * "Who holds my question?" (DESIGN.md section 5, Holder card): one sentence, the first block of the page. While the Sở waits for
  * the citizen, the card also holds its question, one button per choice (sent as a choice, the only answer that becomes a fact)
  * and the typed box, whose "Gửi" is the page's one primary button. A closed question gives the reason and "Gửi câu hỏi mới".
- * reply is { text, setText, sendText(), choose(value), sending, error, retry(), note, setNote }, kept by the page.
+ * reply is { text, setText, sendText(), choose(value), sending, error, retry(), note, setNote, headingRef, boxRef }, kept by the
+ * page: headingRef lets it move the focus to the sentence after an answer, boxRef to the box.
  */
 export default function HolderCard({ view, reply }) {
   // The box is there whenever the Sở waits, even if its message was purged; the question and choices come with the message.
@@ -44,7 +45,7 @@ export default function HolderCard({ view, reply }) {
   const options = view.ask?.options ?? []
   return (
     <section className="card track-holder" data-tone={holderTone(view)} aria-labelledby="h-holder">
-      <h2 id="h-holder" className="track-holder__title">{holderText(view)}</h2>
+      <h2 id="h-holder" ref={reply.headingRef} tabIndex={-1} className="track-holder__title">{holderText(view)}</h2>
       {view.holder === 'da-dong' && (
         <>
           {view.closedReason && <p>Lý do: {view.closedReason}</p>}
@@ -64,7 +65,7 @@ export default function HolderCard({ view, reply }) {
           <form className="track-reply" onSubmit={(e) => { e.preventDefault(); reply.sendText() }}>
             <label htmlFor="reply">{options.length > 0 ? 'Hoặc gõ câu trả lời' : 'Câu trả lời của bạn'}</label>
             <div className="track-line">
-              <input id="reply" value={reply.text} maxLength={MAX_REPLY} autoComplete="off" aria-describedby="reply-help" onChange={(e) => reply.setText(e.target.value)} />
+              <input id="reply" ref={reply.boxRef} value={reply.text} maxLength={MAX_REPLY} autoComplete="off" aria-describedby="reply-help" onChange={(e) => reply.setText(e.target.value)} />
               <MicButton disabled={reply.sending} onStatus={reply.setNote} onText={(heard) => reply.setText(heard.slice(0, MAX_REPLY))} />
               <button type="submit" className="btn btn-primary" disabled={reply.sending || !reply.text.trim()} aria-busy={reply.sending}><ArrowUp aria-hidden="true" />Gửi</button>
             </div>
