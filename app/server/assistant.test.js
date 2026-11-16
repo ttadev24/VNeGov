@@ -1275,7 +1275,8 @@ test('a question that points at the papers is searched with their type names, ne
 
 test('with a paper riding along, questions about other subjects, other papers or how to renew still get the grounded answer', async () => {
   for (const question of ['Luật này có hiệu lực từ khi nào?', 'Nghị định 123 còn hiệu lực không?', 'Hết hạn nộp hồ sơ là khi nào?', 'Mã định danh dùng để làm gì?',
-    'Tôi cần đến phường để làm gì?', 'Thẻ căn cước hết hạn thì làm lại thế nào?', 'Giấy xác nhận tình trạng hôn nhân của tôi còn hiệu lực không?', 'Tạm trú của tôi còn hạn không?']) {
+    'Tôi cần đến phường để làm gì?', 'Thẻ căn cước hết hạn thì làm lại thế nào?', 'Giấy xác nhận tình trạng hôn nhân của tôi còn hiệu lực không?', 'Tạm trú của tôi còn hạn không?',
+    'Văn bản này có hiệu lực từ khi nào?', 'Hồ sơ như thế này còn hạn nộp không?', 'Tôi còn nợ thuế, thủ tục này còn hiệu lực không', 'Bảng này còn hiệu lực không']) {
     const d = paperDeps()
     await ask({ question, papers: [CARD] }, d)
     assert.equal(d.calls.retrieve.length, 1, question)
@@ -1295,6 +1296,12 @@ test('a paper whose term the server cannot read takes the grounded path, searche
   assert.equal(d.calls.retrieve[0], 'giấy này còn hiệu lực không Giấy xác nhận tình trạng hôn nhân đã cấp')
   assert.equal(d.calls.chat.length, 1)
   assert.equal(r.kind, 'answer')
+})
+
+test('a law question sent with a photo still gets the grounded answer', async () => {
+  const d = paperDeps()
+  await ask({ question: 'Luật này có hiệu lực từ khi nào?', papers: [CARD], withPhotos: true }, d)
+  assert.equal(d.calls.retrieve[0], 'Luật này có hiệu lực từ khi nào?')
 })
 
 test('the words sent with photos are about those photos even without "giấy này"', async () => {
