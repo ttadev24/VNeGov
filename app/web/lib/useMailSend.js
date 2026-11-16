@@ -31,8 +31,11 @@ export function useMailSend(onSend) {
   const [sentTo, setSentTo] = useState('')
   const [failure, setFailure] = useState('')
   const input = useRef(null)
+  const toggle = useRef(null)
 
   useEffect(() => { if (open) input.current?.focus() }, [open])
+  // The form closes when the mail leaves and takes the focus with it; the toggle that opened it is where the person was.
+  useEffect(() => { if (sentTo) toggle.current?.focus() }, [sentTo])
 
   async function send(event) {
     event.preventDefault()
@@ -52,5 +55,5 @@ export function useMailSend(onSend) {
     }
   }
 
-  return { open, setOpen, email, setEmail, sending, sentTo, failure, input, send }
+  return { open, setOpen, email, setEmail, sending, sentTo, failure, input, toggle, send }
 }

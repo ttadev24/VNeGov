@@ -129,7 +129,7 @@ export default function LargeChecklist({ view, name, code, serviceCode, speech, 
         {view.portalUrl && <ActionBar><PortalLink href={view.portalUrl} primary /></ActionBar>}
         <Link className="btn" href={`/hoi-dap?dinh-kem=1&thu-tuc=${enc(serviceCode)}&chup=1`}><Camera aria-hidden="true" />Chụp thêm giấy tờ</Link>
         {canEmail && (
-          <button type="button" className="btn" aria-expanded={mail.open} aria-controls="step-mail" disabled={working || mail.sending} onClick={() => mail.setOpen(!mail.open)}>
+          <button type="button" className="btn" ref={mail.toggle} aria-expanded={mail.open} aria-controls={mail.open ? 'step-mail' : undefined} disabled={working || mail.sending} onClick={() => mail.setOpen(!mail.open)}>
             <EnvelopeSimple aria-hidden="true" />Gửi phiếu vào email
           </button>
         )}

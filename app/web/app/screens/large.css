@@ -40,6 +40,8 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   .step-links { display: grid; gap: 12px; }
   .step-mail { display: grid; gap: 12px; }
   .step-links .btn { justify-content: flex-start; }
+  /* The live region has to exist before the mail result is written into it; empty, it must not add a gap row to the grid. */
+  .step-links > [role="status"]:empty { position: absolute; }
   .step-after { margin-top: 16px; }
   .step-links .officer-sent { margin: 0; }
   .large-text .help-line { font-size: 17px; }

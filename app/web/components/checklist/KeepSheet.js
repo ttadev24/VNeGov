@@ -28,7 +28,7 @@ import { useMailSend } from '../../lib/useMailSend.js'
  * sentence for the citizen; the address lives only in this form and in the sentence that says where the mail went.
  */
 export default function KeepSheet({ code, expiresAt, canEmail = false, onSend, busy = false }) {
-  const { open, setOpen, email, setEmail, sending, sentTo, failure, input, send } = useMailSend(onSend)
+  const { open, setOpen, email, setEmail, sending, sentTo, failure, input, toggle, send } = useMailSend(onSend)
   const expiry = expiryText(expiresAt)
 
   return (
@@ -44,7 +44,7 @@ export default function KeepSheet({ code, expiresAt, canEmail = false, onSend, b
       <p className="check-keep-help">Quét mã hoặc nhập mã ở trang Phiếu để mở lại trên máy khác.</p>
       <div className="check-keep-actions">
         {canEmail && (
-          <button type="button" className="btn" aria-expanded={open} aria-controls="check-mail" disabled={busy || sending} onClick={() => setOpen(!open)}>
+          <button type="button" className="btn" ref={toggle} aria-expanded={open} aria-controls={open ? 'check-mail' : undefined} disabled={busy || sending} onClick={() => setOpen(!open)}>
             <EnvelopeSimple aria-hidden="true" />Gửi vào email
           </button>
         )}
