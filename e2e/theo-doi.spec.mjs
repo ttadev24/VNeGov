@@ -24,12 +24,14 @@ import { publicApi, sendQuestion, staffApi } from './lib/stack.mjs'
 // its code, without an account, sees who holds it, answers the Sở in place and writes more to it. The Sở's side is driven through
 // the API here (so-vong-tra-loi.spec.mjs drives its screens); none of these flows needs the model.
 const stamp = Date.now().toString(36)
-const ASK = 'Bạn đã đăng ký khai sinh ở phường hay xã nào trước đây?'
-const CHOICES = ['Phường trong Thành phố', 'Nơi khác']
-// A fixed draft that passes the three checks without the model: no figure, citing a published procedure (as approvedItem does).
+const ASK = 'Bạn xin hộ chiếu lần đầu hay xin cấp lại?'
+const CHOICES = ['Lần đầu', 'Cấp lại']
+// The questions these flows send are out of scope for every procedure and carry the run's stamp, and the approved draft only says
+// the system cannot guide (as scripts/e2e.sh scenario 2 saves it): the item an approval makes answers only this run's question and
+// tells nothing the data does not hold. No figure, citing a published procedure, so it passes the three checks without the model.
 const DRAFT = {
-  title: `Nơi cấp bản sao Giấy khai sinh (kiểm thử ${stamp})`,
-  text: 'Bản sao Giấy khai sinh được cấp tại nơi đã đăng ký khai sinh trước đây. Xin mang theo giấy tờ tùy thân khi đến làm thủ tục.',
+  title: `Xin cấp hộ chiếu phổ thông (kiểm thử ${stamp})`,
+  text: 'Cấp hộ chiếu không thuộc các thủ tục do phường, xã giải quyết, nên hệ thống này chưa hướng dẫn được. Xin liên hệ cơ quan quản lý xuất nhập cảnh.',
   citations: [{ id: 'service:1.001193' }],
 }
 
@@ -78,7 +80,7 @@ test('an unknown code is told, and the form stays to try another', async ({ page
 
 test('the holder card follows the question from the Sở to the citizen and back, to the approved answer', async ({ page }) => {
   test.setTimeout(4 * 60_000)
-  const { code, id } = await newQuestion('Tôi cần xin cấp lại bản sao Giấy khai sinh thì làm thế nào?')
+  const { code, id } = await newQuestion('Xin cấp hộ chiếu phổ thông cần những giấy tờ gì?')
   const steps = page.getByRole('region', { name: 'Tiến độ' }).getByRole('listitem')
   await page.goto(`/theo-doi?ma=${code}`)
   await expect(holder(page, 'Sở đã nhận câu hỏi')).toBeVisible()
@@ -93,19 +95,19 @@ test('the holder card follows the question from the Sở to the citizen and back
     await expect(steps.filter({ hasText: 'Làm rõ' })).toHaveAttribute('aria-current', 'step')
     await expect(steps.filter({ hasText: 'Làm rõ' })).toContainText('đang chờ bạn')
     // A second message in the same wait is added to the exchange; the wait goes on.
-    await post('cv', `/questions/${id}/ask-citizen`, { text: 'Nếu nhớ, bạn cho biết thêm năm đăng ký.' })
+    await post('cv', `/questions/${id}/ask-citizen`, { text: 'Bạn cho biết thêm bạn cần hộ chiếu để làm gì.' })
     await expect(thread(page).getByRole('listitem')).toHaveCount(2)
-    await expect(thread(page).getByRole('listitem')).toContainText([ASK, 'Nếu nhớ, bạn cho biết thêm năm đăng ký.'])
+    await expect(thread(page).getByRole('listitem')).toContainText([ASK, 'Bạn cho biết thêm bạn cần hộ chiếu để làm gì.'])
     await expect(page.getByRole('button', { name: 'Viết thêm cho Sở' })).toHaveCount(0) // the holder card holds the one box now
     // The card answers the newest message of the Sở, which has no choices: only the typed box is left.
     await expect(page.getByRole('list', { name: 'Các lựa chọn' })).toHaveCount(0)
   })
 
   await test.step('a typed answer ends the wait, and the focus goes to the sentence that says who holds the question', async () => {
-    await page.getByRole('textbox', { name: 'Câu trả lời của bạn' }).fill('Tôi đăng ký ở Bình Định, năm 1990.')
+    await page.getByRole('textbox', { name: 'Câu trả lời của bạn' }).fill('Tôi xin lần đầu, năm nay đi du lịch.')
     await page.getByRole('button', { name: 'Gửi', exact: true }).click()
     await expect(holder(page, 'Chuyên viên Sở đang đọc câu trả lời của bạn')).toBeFocused()
-    await expect(thread(page).getByRole('listitem').last()).toContainText('Tôi đăng ký ở Bình Định, năm 1990.')
+    await expect(thread(page).getByRole('listitem').last()).toContainText('Tôi xin lần đầu, năm nay đi du lịch.')
     // A typed answer is a message, never a fact.
     expect((await staffApi('cv', `/questions/${id}`)).context.facts ?? {}).toEqual({})
   })
@@ -133,7 +135,7 @@ test('the holder card follows the question from the Sở to the citizen and back
 
 test('"Viết thêm cho Sở" sends a message, hands an open note over when the Sở asks, and turns read-only when messages stop', async ({ page }) => {
   test.setTimeout(4 * 60_000)
-  const { code, id } = await newQuestion('Đăng ký khai tử cho người mất ở bệnh viện cần giấy gì?')
+  const { code, id } = await newQuestion('Gia hạn hộ chiếu sắp hết hạn làm ở đâu?')
   await page.goto(`/theo-doi?ma=${code}`)
   const more = page.getByRole('textbox', { name: 'Viết thêm cho Sở' })
   const opener = page.getByRole('button', { name: 'Viết thêm cho Sở' })
@@ -141,7 +143,7 @@ test('"Viết thêm cho Sở" sends a message, hands an open note over when the 
   await test.step('a note to a question nobody holds yet goes into the exchange', async () => {
     await opener.click()
     await expect(more).toBeFocused()
-    await more.fill('Người mất là bố tôi, mất tại Bệnh viện Chợ Rẫy.')
+    await more.fill('Hộ chiếu của tôi còn hạn hai tháng.')
     await thread(page).getByRole('button', { name: 'Gửi', exact: true }).click()
     await expect(thread(page).getByRole('listitem')).toHaveCount(1)
     await expect(thread(page).getByRole('listitem')).toContainText('Bạn')
@@ -150,15 +152,15 @@ test('"Viết thêm cho Sở" sends a message, hands an open note over when the 
 
   await test.step('the Sở asks while a note is open: the note moves to the holder card\'s box', async () => {
     await opener.click()
-    await more.fill('Tôi là con trai')
+    await more.fill('Tôi ở trong nước')
     await post('cv', `/questions/${id}/classify`, { action: 'clarify' })
-    await post('cv', `/questions/${id}/ask-citizen`, { text: 'Bạn có Giấy báo tử của bệnh viện chưa?' })
+    await post('cv', `/questions/${id}/ask-citizen`, { text: 'Bạn đang ở trong nước hay ở nước ngoài?' })
     await expect(holder(page, 'Sở đang chờ bạn trả lời')).toBeVisible()
     const box = page.getByRole('textbox', { name: 'Câu trả lời của bạn' })
-    await expect(box).toHaveValue('Tôi là con trai')
+    await expect(box).toHaveValue('Tôi ở trong nước')
     await expect(box).toBeFocused()
     await expect(more).toHaveCount(0)
-    await box.fill('Tôi là con trai, đã có Giấy báo tử.')
+    await box.fill('Tôi ở trong nước, tại Thành phố.')
     await page.getByRole('button', { name: 'Gửi', exact: true }).click()
     await expect(holder(page, 'Chuyên viên Sở đang đọc câu trả lời của bạn')).toBeVisible()
   })
@@ -167,11 +169,11 @@ test('"Viết thêm cho Sở" sends a message, hands an open note over when the 
     await post('cv', `/questions/${id}/clear`)
     await expect(holder(page, /^Chuyên viên Sở đang soạn/)).toBeVisible()
     await opener.click()
-    await more.fill('Xin hỏi thêm về lệ phí')
-    await staffApi('cv', `/questions/${id}/draft`, { method: 'PUT', body: { ...DRAFT, title: `Giấy tờ đăng ký khai tử (kiểm thử ${stamp})` } })
+    await more.fill('Xin hỏi thêm về nơi nộp')
+    await staffApi('cv', `/questions/${id}/draft`, { method: 'PUT', body: DRAFT })
     await post('cv', `/questions/${id}/submit`)
     await expect(holder(page, 'Lãnh đạo Sở đang duyệt')).toBeVisible()
-    await expect(more).toHaveValue('Xin hỏi thêm về lệ phí')
+    await expect(more).toHaveValue('Xin hỏi thêm về nơi nộp')
     await expect(more).toHaveAttribute('readonly', '')
     await expect(page.getByText('Câu hỏi này không còn nhận tin nữa.', { exact: false })).toBeVisible()
     await expect(thread(page).getByRole('button', { name: 'Gửi', exact: true })).toHaveCount(0)
@@ -216,7 +218,7 @@ test('a server without SMTP shows no word about e-mail on the tracking page', as
 
 // DESIGN.md section 7, Tracking in Chữ lớn: one task per screen, the citizen called "bác", every control at least 64 px high.
 test('in Chữ lớn the holder screen asks bác, takes a tap on a choice, and its controls are at least 64 px high', async ({ page }) => {
-  const { code, id } = await newQuestion('Tôi già rồi, xin cấp lại giấy khai sinh có cần về quê không?')
+  const { code, id } = await newQuestion('Tôi già rồi, xin hộ chiếu có phải đi xa không?')
   await post('cv', `/questions/${id}/classify`, { action: 'clarify' })
   await post('cv', `/questions/${id}/ask-citizen`, { text: ASK, options: CHOICES })
   await page.goto('/?chu-lon=1')
