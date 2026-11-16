@@ -121,7 +121,7 @@ export default function LargeChecklist({ view, name, code, serviceCode, speech, 
         <section className="step-extra" aria-labelledby="step-extra-title">
           <h2 id="step-extra-title">Giấy bạn đã thêm</h2>
           <p>Phiếu chưa tính các giấy này vì thủ tục chưa cần chúng theo những gì bạn đã trả lời.</p>
-          <ul>{view.extraPapers.map((p) => <li key={p.docType}><b>{p.name}</b><span>{sourceText(p.source)}</span></li>)}</ul>
+          <ul>{view.extraPapers.map((p) => <li key={`${p.docType}:${p.source}`}><b>{p.name}</b><span>{sourceText(p.source)}</span></li>)}</ul>
         </section>
       )}
       {error && <p className="error" role="alert">{error}</p>}

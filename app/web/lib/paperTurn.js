@@ -22,7 +22,10 @@ const MAX_BYTES = 10 * 1024 * 1024
 const MAX_READINGS = 10 // the most papers /public/papers/reply and /public/ask accept
 const MAX_FIELDS = 20
 const MAX_VALUE = 200
+const MAX_NAME = 120 // a generic paper's printed title and labels, as the server caps them
+const MAX_LABEL = 80
 const MAX_MESSAGE = 500
+const GENERIC = 'giay-to-khac'
 const SERVICE_CODE = /^\d\.\d{6}$/
 
 // The reader's own refusal texts (app/server/ocr.js REFUSALS), so a file turned away here reads the same as one the server turns away.
@@ -63,11 +66,20 @@ export async function readAll(files, readOne) {
 
 const isPaper = (item) => (item?.kind === undefined || item.kind === 'paper') && typeof item?.docType === 'string' && item.docType !== ''
 
-// Only id and a trimmed, non-empty value: the label and the box are the reader's, and an empty value is a field that was not read.
-const filled = (fields) => (Array.isArray(fields) ? fields : [])
-  .filter((f) => typeof f?.id === 'string' && typeof f.value === 'string' && f.value.trim())
+// A title or label as the server takes it: one line, cut to its limit.
+const printed = (text, max) => (typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, max).trim() : '')
+
+// Only id and a trimmed, non-empty value: a catalogue label and the box are the reader's, and an empty value is a field that was
+// not read. A generic paper has no catalogue to name its fields, so it keeps the printed label, and a field without one is dropped.
+const filled = (fields, generic = false) => (Array.isArray(fields) ? fields : [])
+  .filter((f) => typeof f?.id === 'string' && typeof f.value === 'string' && f.value.trim() && (!generic || printed(f.label, MAX_LABEL)))
   .slice(0, MAX_FIELDS)
-  .map((f) => ({ id: f.id, value: f.value.trim().slice(0, MAX_VALUE), checked: f.checked === true }))
+  .map((f) => ({ id: f.id, ...(generic && { label: printed(f.label, MAX_LABEL) }), value: f.value.trim().slice(0, MAX_VALUE), checked: f.checked === true }))
+
+const isGeneric = (item) => item.docType === GENERIC
+// The printed title the server needs with a generic paper; the type's own name when the reader gave none.
+const titleOf = (item) => (isGeneric(item) ? { name: printed(item.name, MAX_NAME) || 'Giấy tờ khác' } : {})
+const unchecked = ({ checked, ...field }) => field
 
 /**
  * The body of POST /public/papers/reply. `items` are the turn's readings, each with the `source` label (anh-1...) added.
@@ -79,11 +91,11 @@ const filled = (fields) => (Array.isArray(fields) ? fields : [])
  */
 export function replyBody({ message = '', items = [], serviceCode, earlier = [] } = {}) {
   const readings = (Array.isArray(items) ? items : []).filter(isPaper).slice(0, MAX_READINGS)
-    .map((item) => ({ source: item.source, docType: item.docType, fields: filled(item.fields) }))
+    .map((item) => ({ source: item.source, docType: item.docType, ...titleOf(item), fields: filled(item.fields, isGeneric(item)) }))
   if (readings.length === 0) return null
   const seen = new Set(readings.map((r) => r.source))
   const before = (Array.isArray(earlier) ? earlier : []).filter(isPaper)
-    .map((p) => ({ source: p.source, docType: p.docType, fields: filled(p.fields).map(({ id, value }) => ({ id, value })) }))
+    .map((p) => ({ source: p.source, docType: p.docType, ...titleOf(p), fields: filled(p.fields, isGeneric(p)).map(unchecked) }))
     .filter((p) => p.fields.length > 0 && !seen.has(p.source) && seen.add(p.source))
     .slice(0, MAX_READINGS - readings.length)
   return {
@@ -100,7 +112,7 @@ export function replyBody({ message = '', items = [], serviceCode, earlier = [] 
  */
 export const askPapers = (items) => (Array.isArray(items) ? items : [])
   .filter(isPaper)
-  .map((item) => ({ docType: item.docType, fields: filled(item.fields).map(({ id, value }) => ({ id, value })) }))
+  .map((item) => ({ docType: item.docType, ...titleOf(item), fields: filled(item.fields, isGeneric(item)).map(unchecked) }))
   .filter((paper) => paper.fields.length > 0)
   .slice(0, MAX_READINGS)
 
@@ -136,13 +148,15 @@ export function corrected(item) {
 const FORM_PREFIX = 'to-khai-'
 
 /**
- * What "Xác nhận, thêm vào phiếu" keeps (paperSession.addPaper): the corrected values under the stored type, and for a declaration
- * form the code of its procedure.
+ * What "Xác nhận, thêm vào phiếu" keeps (paperSession.addPaper): the corrected values under the stored type, for a declaration
+ * form the code of its procedure, and for a generic paper its printed title and labels.
  */
 export function confirmedPaper(item) {
   const paper = corrected(item)
   const form = paper.docType.startsWith(FORM_PREFIX) ? { form: paper.docType.slice(FORM_PREFIX.length) } : {}
-  return { docType: storedType(paper.docType), ...form, source: item.source, fields: paper.fields.map(({ id, value }) => ({ id, value })) }
+  const generic = isGeneric(paper)
+  const fields = paper.fields.map(({ id, label, value }) => ({ id, ...(generic && { label }), value }))
+  return { docType: storedType(paper.docType), ...form, ...titleOf(paper), source: item.source, fields }
 }
 
 const READ_DOWN = 'Chưa đọc được ảnh lúc này vì dịch vụ đọc ảnh đang tắt.'

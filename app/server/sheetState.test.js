@@ -26,7 +26,7 @@ const f = (id, value, checked = true) => ({ id, value, checked })
 const reading = (source, docType, fields) => ({ source, docType, fields })
 const catalog = [
   { code: 'can-cuoc', name: 'Căn cước', fields: [{ id: 'holderName', label: 'Họ và tên' }] },
-  { code: 'giay-khai-sinh', name: 'Giấy khai sinh', fields: [{ id: 'holderName', label: 'Họ và tên' }, { id: 'holderBirthDate', label: 'Ngày sinh' }] },
+  { code: 'giay-khai-sinh', name: 'Giấy khai sinh', fields: [{ id: 'holderName', label: 'Họ và tên' }, { id: 'holderBirthDate', label: 'Ngày sinh', type: 'date' }] },
   {
     code: 'to-khai-1.004873',
     name: 'Tờ khai cấp Giấy xác nhận tình trạng hôn nhân',

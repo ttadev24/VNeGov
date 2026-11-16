@@ -17,16 +17,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
-import { readFileSync } from 'node:fs'
 import { HttpError } from './forms.js'
 import { newCode } from './codes.js'
 import { evaluateChecklist } from './rules.js'
 import { issueText, mergeIssues, nextStep, sheetIssues } from './sheetState.js'
 import { portalHref } from './blocks.js'
 import { formFieldIds, layoutFor } from './toKhai.js'
+import { DOC_TYPES, GENERIC } from './paperCatalog.js'
 
 const enc = encodeURIComponent
-const DOC_TYPE_NAMES = new Map(JSON.parse(readFileSync(new URL('../data/doc-types.json', import.meta.url), 'utf8')).map((t) => [t.code, t.name]))
+// A generic paper's printed title stays in the citizen's tab: the sheet stores and names only its type.
+const DOC_TYPE_NAMES = new Map([...DOC_TYPES, GENERIC].map((t) => [t.code, t.name]))
 const SOURCE = /^(anh-\d{1,2}|tai-xuong)$/
 const DOC_TYPE = /^[a-z0-9-]{1,40}$/
 const MAX_CONFIRMED = 40
@@ -171,9 +172,12 @@ export async function loadChecklist({ gw, svc, code, catalog = [], ttlDays = che
   return { code, checklist, expiresAt: expiryOf(row, ttlDays) }
 }
 
+// A paper of a catalogue type is one per type (the new photo replaces the old); generic papers are one per photo, since each is its own paper.
+const paperKey = (c) => (c.docType === GENERIC.code ? `${c.docType}|${c.source}` : c.docType)
+
 /**
  * Updates a stored sheet in place, so one sheet keeps one code. What is sent merges into what is stored: answers by id,
- * confirmed papers by type (the one sent wins), ticks by key. papers (readings with values) are used in memory to work
+ * confirmed papers by type, generic ones by photo (the one sent wins), ticks by key. papers (readings with values) are used in memory to work
  * out warnings and are never written. Returns null when the code does not exist.
  */
 export async function updateChecklist({ gw, svc, code, wardCode, facts = {}, confirmed = [], papers = [], tick = [], untick = [], seen = false, catalog = [], ttlDays = checklistTtlDays(), now = () => new Date(), layoutOf, log }) {
@@ -183,7 +187,7 @@ export async function updateChecklist({ gw, svc, code, wardCode, facts = {}, con
   const loaded = await loadOrNull({ gw, svc, serviceCode: row.service_code })
   if (!loaded) return null
   const mergedFacts = { ...(row.facts ?? {}), ...cleanFacts(facts, loaded.ruleSet) }
-  const mergedConfirmed = [...new Map([...(row.confirmed ?? []), ...sent].map((c) => [c.docType, c])).values()]
+  const mergedConfirmed = [...new Map([...(row.confirmed ?? []), ...sent].map((c) => [paperKey(c), c])).values()]
   // The cap holds for the stored list, not only for one request, or repeated updates would grow the row without end.
   if (mergedConfirmed.length > MAX_CONFIRMED) throw new HttpError(400, BAD_CONFIRMED)
   const ward = wardCode ?? row.ward_code

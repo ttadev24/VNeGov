@@ -20,13 +20,15 @@
 
 import { norm } from './paperReader.js'
 import { findAreas } from './areas.js'
-import { FORM_PREFIX } from './paperCatalog.js'
+import { FORM_PREFIX, GENERIC } from './paperCatalog.js'
 
 const MAX_VALUE = 200
 const MAX_FIELDS = 20
+// The caps paperVision.js puts on a generic paper's title and labels.
+const MAX_NAME = 120
+const MAX_LABEL = 80
 const SOURCE = /^[\w-]{1,20}$/
 const FIELD_ID = /^[\w.-]{1,64}$/
-const DATE_IDS = new Set(['holderBirthDate', 'issuedAt'])
 const MAX_CANDIDATES = 5
 const RECHECK = ' (cần kiểm lại ảnh)'
 
@@ -34,10 +36,17 @@ const lower = (s) => norm(s).toLowerCase()
 const stripMarks = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd')
 const empty = (value) => value === undefined || value === null || norm(value) === ''
 
-// One reading of a date for both the format check and the cross-check: 1-2 digit day and month, "/", "-" or "." between.
-// Returns dd/mm/yyyy for a date that exists (30/02/2020 has the right shape and is still wrong), otherwise null.
+// Administrative papers often print a date in words after the place it was signed: "Thái Bình, ngày 20 tháng 09 năm 2019".
+// "ngày" may be left out when the label already says it ("Ngày cấp: 15 tháng 06 năm 2008"). Matched on the text without
+// marks, so "ngay 20 thang 9 nam 2019" counts too; the date must end the value.
+const WORDS_DATE = /(?:^|[\s,])(?:ngay\s+)?(\d{1,2})\s+thang\s+(\d{1,2})\s+nam\s+(\d{4})$/
+
+// One reading of a date for both the format check and the cross-check: 1-2 digit day and month, "/", "-" or "." between,
+// or the words form above. Returns dd/mm/yyyy for a date that exists (30/02/2020 has the right shape and is still wrong),
+// otherwise null.
 function parseDate(value) {
-  const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(norm(value))
+  const text = norm(value)
+  const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(text) ?? WORDS_DATE.exec(stripMarks(text.toLowerCase()))
   if (!m) return null
   const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])]
   const date = new Date(Date.UTC(y, mo - 1, d))
@@ -60,8 +69,9 @@ export function fieldIssues(reading, catalog) {
   for (const f of reading.fields ?? []) {
     if (empty(f.value)) continue
     const def = labels.get(f.id) ?? { id: f.id, label: f.id }
-    if ((def.type === 'date' || DATE_IDS.has(f.id)) && !parseDate(f.value)) {
-      issue('format', def, `${def.label}: "${norm(f.value)}" không phải ngày có thật theo dạng dd/mm/yyyy.`)
+    // Dates are typed in doc-types.json and in a form's x:fields; an expiry stays text, since a card may read "Không thời hạn".
+    if (def.type === 'date' && !parseDate(f.value)) {
+      issue('format', def, `${def.label}: "${norm(f.value)}" không phải ngày có thật theo dạng dd/mm/yyyy hay "ngày … tháng … năm …".`)
     }
     if (f.id === 'id_number' && !/^\d{12}$/.test(idDigits(f.value))) {
       issue('format', def, `${def.label}: "${norm(f.value)}" chưa đủ 12 chữ số.`)
@@ -102,14 +112,23 @@ const dateKey = (value) => parseDate(value) ?? lower(value)
 /** How a sentence names the photo a paper came from: anh-2 is "ảnh 2". */
 export const sourceLabel = (source) => String(source).replace(/^anh-/, 'ảnh ')
 
-// The people a paper was issued to: one on most papers, two on a marriage certificate (no birth date there).
+// On a paper of no catalogue type the holder is the field printed "Họ và tên" or "Họ tên", and the birth date "Ngày sinh".
+const HOLDER_LABEL = /^họ (và )?tên$/u
+const BIRTH_LABEL = /^ngày sinh$/u
+
+// The people a paper was issued to: one on most papers, two on a marriage certificate, each spouse with their own birth date.
 function holders(reading) {
+  if (reading.docType === GENERIC.code) {
+    const labelled = (re) => (reading.fields ?? []).find((f) => re.test(lower(f.label ?? '')) && !empty(f.value))
+    const name = labelled(HOLDER_LABEL)
+    return name ? [{ source: reading.source, docType: reading.docType, name, birth: labelled(BIRTH_LABEL) }] : []
+  }
   const get = (id) => (reading.fields ?? []).find((f) => f.id === id && !empty(f.value))
-  const birth = get('holderBirthDate')
+  const births = { holderName: get('holderBirthDate'), husbandName: get('husbandBirthDate'), wifeName: get('wifeBirthDate') }
   const out = []
   for (const id of ['holderName', 'husbandName', 'wifeName']) {
     const name = get(id)
-    if (name) out.push({ source: reading.source, docType: reading.docType, name, birth: id === 'holderName' ? birth : undefined })
+    if (name) out.push({ source: reading.source, docType: reading.docType, name, birth: births[id] })
   }
   return out
 }
@@ -175,9 +194,17 @@ export function procedureCandidates(readings, services) {
     .map(({ s }) => ({ code: s.identifier, name: s.name }))
 }
 
+// Whitespace collapsed, so a title or label from the browser cannot pass for a line of its own in the model's user message.
+export const tidy = (text) => text.replace(/\s+/g, ' ').trim()
+const printed = (text, max) => typeof text === 'string' && tidy(text) !== '' && text.length <= max
+
 /** Whether a reading sent by the browser has the shape the checks expect: bounded, with plain ids and string values. */
 export function validReading(r) {
   if (!r || typeof r !== 'object' || typeof r.docType !== 'string' || typeof r.source !== 'string' || !SOURCE.test(r.source)) return false
   if (!Array.isArray(r.fields) || r.fields.length > MAX_FIELDS) return false
-  return r.fields.every((f) => f && typeof f.id === 'string' && FIELD_ID.test(f.id) && typeof f.value === 'string' && f.value.length <= MAX_VALUE && (f.checked === undefined || typeof f.checked === 'boolean'))
+  // A generic paper means nothing without its title and labels, which the reader gave it.
+  const generic = r.docType === GENERIC.code
+  if (generic && !printed(r.name, MAX_NAME)) return false
+  return r.fields.every((f) => f && typeof f.id === 'string' && FIELD_ID.test(f.id) && typeof f.value === 'string' && f.value.length <= MAX_VALUE && (f.checked === undefined || typeof f.checked === 'boolean')
+    && (!generic || printed(f.label, MAX_LABEL)))
 }

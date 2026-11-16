@@ -138,6 +138,14 @@ test('anthropic reading of a paper type outside the catalogue gets the unknown m
   }
 })
 
+test('anthropic reading of any other paper returns giay-to-khac with its printed title and labels', async () => {
+  const visionChat = visionSays({ kind: 'paper', docType: 'giay-to-khac', name: 'Biên lai thu phí, lệ phí', summary: 'Một biên lai.', fields: [{ label: 'Số', value: NUMBER, line: 'p1-l1' }, { label: 'Nội dung thu', value: 'Lệ phí' }] })
+  const { app } = await build({ provider: 'anthropic', visionChat })
+  const body = (await post(app, Buffer.from('png'))).json()
+  assert.deepEqual({ kind: body.kind, docType: body.docType, name: body.name, provider: body.provider }, { kind: 'paper', docType: 'giay-to-khac', name: 'Biên lai thu phí, lệ phí', provider: 'anthropic' })
+  assert.deepEqual(body.fields.map((f) => [f.id, f.label, f.checked]), [['f1', 'Số', true], ['f2', 'Nội dung thu', false]])
+})
+
 test('anthropic reading returns unreadable with its message', async () => {
   const { app } = await build({ provider: 'anthropic', fetch: ocrPages(page([])), visionChat: visionSays({ kind: 'unreadable' }) })
   const body = (await post(app, Buffer.from('png'))).json()
@@ -208,6 +216,25 @@ test('the reading never logs a value', async () => {
   assert.match(logged, /"checked":1/)
   assert.match(logged, /"provider":"anthropic"/)
   assert.ok(!logged.includes('NUMBER') && !logged.includes(NUMBER) && !logged.includes('125/2024'), 'a value reached the log')
+})
+
+test('the reading logs its kind and an unknown type, never the title or a label of a generic paper', async () => {
+  const lines = []
+  const logger = { level: 'info', stream: { write: (line) => lines.push(line) } }
+  const said = [
+    { kind: 'paper', docType: 'giay-to-khac', name: 'Hợp đồng thuê nhà Lê Văn Tám', fields: [{ label: 'Bên cho thuê Lê Văn Tám', value: NUMBER, line: 'p1-l1' }] },
+    { kind: 'paper', docType: 'hoa-don', fields: [] },
+    { kind: 'unreadable' },
+  ]
+  for (const args of said) {
+    const { app } = await build({ provider: 'anthropic', logger, visionChat: visionSays(args) })
+    assert.equal((await post(app, Buffer.from('png'))).statusCode, 200)
+    await app.close()
+  }
+  const read = lines.map((l) => JSON.parse(l)).filter((l) => l.msg === 'paper read')
+  assert.deepEqual(read.map((l) => [l.kind, l.unknown, l.docType]), [['paper', undefined, 'giay-to-khac'], ['not-paper', true, undefined], ['unreadable', undefined, undefined]])
+  const logged = lines.join('')
+  assert.ok(!logged.includes('Lê Văn Tám') && !logged.includes('Hợp đồng') && !logged.includes(NUMBER), 'a title, label or value reached the log')
 })
 
 test('OCR disabled gives 503 "Chưa bật đọc giấy tờ"', async () => {
@@ -353,6 +380,22 @@ test('reply checks the turn against the papers confirmed before, drops one of an
   for (const earlier of ['x', [{ source: 'anh-1', docType: 'can-cuoc', fields: 'x' }], [null]]) {
     assert.equal((await postReply(app, { readings: [turn], earlier })).statusCode, 400, JSON.stringify(earlier))
   }
+})
+
+const diploma = (over = {}) => ({ source: 'anh-2', docType: 'giay-to-khac', name: 'Bằng tốt nghiệp trung học phổ thông', fields: [{ id: 'f1', label: 'Họ và tên', value: 'TRẦN THỊ BÍCH PHƯỢNG', checked: true }], ...over })
+
+test('reply takes a generic paper with its title and labels, and refuses one without them or with them too long', async () => {
+  let user
+  const assistant = async (messages) => { user = messages[1].content; return replySays({ text: 'Tôi đã đọc bằng của bạn.' })() }
+  const { app } = await build({ assistant })
+  const res = await postReply(app, { readings: [diploma({ name: '  Bằng tốt nghiệp\ntrung học phổ thông ' })], earlier: [cardReading()] })
+  assert.equal(res.statusCode, 200)
+  assert.match(user, /ảnh 2, Bằng tốt nghiệp trung học phổ thông: Họ và tên: TRẦN THỊ BÍCH PHƯỢNG/)
+  for (const bad of [
+    diploma({ name: undefined }), diploma({ name: 'a'.repeat(121) }), diploma({ name: 7 }),
+    diploma({ fields: [{ id: 'f1', value: 'x' }] }), diploma({ fields: [{ id: 'f1', label: 'a'.repeat(81), value: 'x' }] }),
+  ]) assert.equal((await postReply(app, { readings: [bad] })).statusCode, 400, JSON.stringify(bad).slice(0, 90))
+  assert.equal((await postReply(app, { readings: [cardReading()], earlier: [diploma({ name: undefined })] })).statusCode, 400, 'an earlier paper is checked the same way')
 })
 
 test('reply refuses a reading with 21 fields with 400', async () => {

@@ -50,6 +50,17 @@ async function sendPhotos(page, ...files) {
 // Each frame is drawn over the picture from the box of its line; it is aria-hidden, so it is found by its class.
 const frames = (page) => page.locator('.paper-sheet .paper-box')
 
+// A frame is drawn only round a field matched to a line of the photo («Đã kiểm»), numbered as its row; a field the AI read alone
+// («AI đọc») has none. On the local path every field is matched, on the anthropic path a value split over two lines is not.
+async function framesMatchCheckedRows(page, card) {
+  const rows = card.getByRole('list', { name: 'Thông tin đọc được' }).locator('.field-confirm[data-state="checked"] .field-num')
+  const checked = (await rows.allTextContents()).map(Number).sort((a, b) => a - b)
+  expect(checked.length, 'at least one field is matched to a line of the photo').toBeGreaterThan(0)
+  await expect(frames(page)).toHaveCount(checked.length)
+  const numbers = (await frames(page).allTextContents()).map(Number).sort((a, b) => a - b)
+  expect(numbers, 'each frame carries the number of a checked row').toEqual(checked)
+}
+
 async function framesInsidePicture(page) {
   for (const sheet of await page.locator('.paper-sheet').all()) {
     const picture = await sheet.getByRole('img').boundingBox()
@@ -90,9 +101,7 @@ test('a photo of a divorce decision sent in Hỏi đáp is framed, corrected, co
 
   const fields = card.getByRole('list', { name: 'Thông tin đọc được' }).getByRole('listitem')
   await expect(fields.first()).toBeVisible()
-  const count = await fields.count()
-  await expect(frames(page)).toHaveCount(count)
-  for (let i = 0; i < count; i++) await expect(frames(page).nth(i)).toHaveText(String(i + 1))
+  await framesMatchCheckedRows(page, card)
   await framesInsidePicture(page)
 
   const read = await card.locator('.field-value').allTextContents() // the values as read, to look for them afterwards
@@ -208,7 +217,7 @@ test('a two-page PDF comes back as page previews, each with its frames', async (
   await expect(card.getByRole('img', { name: 'Trang 2 của giấy tờ' })).toBeVisible()
   const fields = card.getByRole('list', { name: 'Thông tin đọc được' }).getByRole('listitem')
   await expect(fields.first()).toBeVisible()
-  await expect(frames(page)).toHaveCount(await fields.count())
+  await framesMatchCheckedRows(page, card)
   await framesInsidePicture(page)
 })
 

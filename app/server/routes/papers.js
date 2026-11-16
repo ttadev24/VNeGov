@@ -21,8 +21,8 @@ import { HttpError } from '../forms.js'
 import { chat as agentChat, localChat as agentLocalChat, visionChat as agentVisionChat, paperProvider as agentPaperProvider } from '../agent.js'
 import { PAPER_TYPES, readPages } from '../ocr.js'
 import { readPaper } from '../paperReader.js'
-import { DOC_TYPES as docTypes, catalogOf } from '../paperCatalog.js'
-import { validReading } from '../paperChecks.js'
+import { DOC_TYPES as docTypes, GENERIC, catalogOf } from '../paperCatalog.js'
+import { tidy, validReading } from '../paperChecks.js'
 import { readWithVision } from '../paperVision.js'
 import { replyToPapers } from '../paperReply.js'
 
@@ -107,7 +107,9 @@ export default async function paperRoutes(app, { gw, bffToken, chat = agentChat,
     const services = await replyServices()
     const papers = catalogOf(services)
     if (!readings.every((r) => papers.some((t) => t.code === r.docType))) throw new HttpError(400, 'Loại giấy tờ không hợp lệ')
-    const clean = ({ source, docType, fields }) => ({ source, docType, fields: fields.map(({ id, value, checked }) => ({ id, value, checked: checked !== false })) })
+    const clean = ({ source, docType, name, fields }) => (docType === GENERIC.code
+      ? { source, docType, name: tidy(name), fields: fields.map(({ id, label, value, checked }) => ({ id, label: tidy(label), value, checked: checked !== false })) }
+      : { source, docType, fields: fields.map(({ id, value, checked }) => ({ id, value, checked: checked !== false })) })
     // The papers confirmed before come from the tab: one whose type is gone (a withdrawn form) is left out, and this turn's copy of a source wins.
     const turn = new Set(readings.map((r) => r.source))
     const before = earlier.filter((r) => papers.some((t) => t.code === r.docType) && !turn.has(r.source) && turn.add(r.source)).map(clean)
@@ -167,7 +169,8 @@ export default async function paperRoutes(app, { gw, bffToken, chat = agentChat,
       req.log.warn({ err, detail: err.detail }, 'usage event not recorded')
     }
     const fields = reading.fields?.map(publicField)
-    req.log.info({ docType: reading.docType, fields: fields?.length ?? 0, checked: fields?.filter((f) => f.checked).length ?? 0, provider, ms: Math.round(performance.now() - started) }, 'paper read')
+    // The kind and whether the type was unknown, never the title or a label: a generic paper's can name a person.
+    req.log.info({ kind: reading.kind, ...(reading.unknown && { unknown: true }), docType: reading.docType, fields: fields?.length ?? 0, checked: fields?.filter((f) => f.checked).length ?? 0, provider, ms: Math.round(performance.now() - started) }, 'paper read')
     const shown = pages.map(({ width, height, preview }) => ({ width, height, ...(preview && { preview }) }))
     if (reading.kind !== 'paper') return { kind: reading.kind, message: messageFor(reading), pages: shown, provider }
     return { kind: 'paper', docType: reading.docType, name: reading.name, ...(reading.summary && { summary: reading.summary }), fields, pages: shown, provider }

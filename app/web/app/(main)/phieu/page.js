@@ -25,7 +25,7 @@ import { Warning } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { useBusy } from '../../../lib/useBusy.js'
 import { useFoldsOpenOnPrint } from '../../../lib/useFoldsOpenOnPrint.js'
-import { addPaper, fillsForm, formBody, rememberSheet, rememberedProcedure, rememberedSheet, sheetBody } from '../../../lib/paperSession.js'
+import { addPaper, fillsForm, formBody, namedExtras, rememberSheet, rememberedProcedure, rememberedSheet, sheetBody } from '../../../lib/paperSession.js'
 import { progressText, sourceText } from '../../../lib/checklistView.js'
 import ProgressRing from '../../../components/checklist/ProgressRing.js'
 import ChecklistItems from '../../../components/checklist/ChecklistItems.js'
@@ -164,7 +164,8 @@ export default function ChecklistPage() {
     )
   }
 
-  const view = sheet.checklist
+  // The server names a generic paper only by its type; its printed title stays in this tab.
+  const view = { ...sheet.checklist, extraPapers: namedExtras(sheet.checklist.extraPapers) }
   const complete = view.requiredTotal > 0 && view.requiredDone >= view.requiredTotal
 
   if (large) {
@@ -215,7 +216,7 @@ export default function ChecklistPage() {
             <section className="check-extra" aria-labelledby="check-extra-title">
               <h2 id="check-extra-title">Giấy bạn đã thêm</h2>
               <p>Phiếu chưa tính các giấy này vì thủ tục chưa cần chúng theo những gì bạn đã trả lời.</p>
-              <ul>{view.extraPapers.map((p) => <li key={p.docType}><b>{p.name}</b><span className="check-detail">{sourceText(p.source)}</span></li>)}</ul>
+              <ul>{view.extraPapers.map((p) => <li key={`${p.docType}:${p.source}`}><b>{p.name}</b><span className="check-detail">{sourceText(p.source)}</span></li>)}</ul>
             </section>
           )}
           {view.missingFacts.length > 0 && (
