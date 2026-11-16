@@ -30,11 +30,13 @@ import {
   staffRow, lastAskedAt, loadQuestion, claim, moveAndComplete, ruleSetFor, readableFacts, OPEN, STAFF_COLUMNS, NOT_CHECKED,
   setNotifyEmail, clearNotifyEmail,
 } from '../questions.js'
-import { createMailer, dailyMax, mailBudget } from '../mail.js'
+import { createMailer, dailyMax, mailBudget, mailOn } from '../mail.js'
 import { enterClarify, askCitizen, citizenMessage, clarifyClock, durationMs } from '../clarify.js'
 import { ruleSuggestion } from '../clarifySuggest.js'
 
 const NOT_FOUND = 'Không tìm thấy câu hỏi với mã này'
+const TOO_MANY_WITH_EMAIL = 'Bạn đã gửi nhiều câu hỏi kèm email, hãy thử lại sau một giờ'
+const givesAddress = (email) => (typeof email === 'string' ? email.trim() !== '' : email !== undefined && email !== null)
 
 const questionCode = (raw) => {
   const code = normalizeCode(raw)
@@ -81,8 +83,13 @@ export default async function questionRoutes(app, {
     }
   }
 
+  // A question with an address sends a mail, so it also counts against five an hour from one IP, as setting the address on the
+  // track page does: the day's mails cannot be spent from one place. A question without an address, or without SMTP, does not count.
+  const withAddress = app.createRateLimit({ max: 5, timeWindow: '1 hour' })
+
   app.post('/public/questions', { bodyLimit: 8192, config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req) => {
     const { question, context, email } = req.body ?? {}
+    if (mailOn(env) && givesAddress(email) && (await withAddress(req)).isExceeded) throw new HttpError(429, TOO_MANY_WITH_EMAIL)
     const svc = await bffToken()
     const made = await submitQuestion({ gw, token: svc, question, context, email, now, log: req.log, env, mailer, budget })
     await countUse(req, svc, context?.serviceCode)

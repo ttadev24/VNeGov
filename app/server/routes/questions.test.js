@@ -28,7 +28,7 @@ import questionRoutes from './questions.js'
 const ROW = { id: 'q-1', code: 'HD-4F9K-2M0A', question: 'Ly hôn ở nước ngoài thì làm gì?', context: {}, status: 'dang-soan',
   due_at: '2026-11-15T02:00:00.000Z', created_at: '2026-11-13T02:00:00.000Z', answered_at: null, draft: null, knowledge_id: null, merged_into: null }
 
-async function build({ rows = [ROW], messages = [], signer, log = [], env } = {}) {
+async function build({ rows = [ROW], messages = [], signer, log = [], env, mailer } = {}) {
   const app = Fastify()
   await app.register(rateLimit, { global: false })
   app.setErrorHandler((err, _req, reply) => reply.code(err.status ?? err.statusCode ?? 500).send({ message: err instanceof HttpError ? err.message : 'loi' }))
@@ -42,7 +42,7 @@ async function build({ rows = [ROW], messages = [], signer, log = [], env } = {}
     if (path === '/data/questions' && method === 'POST') return [{ id: 'q-9', ...body }]
     return null
   }
-  await app.register(questionRoutes, { gw, bffToken: async () => 't', signer, env })
+  await app.register(questionRoutes, { gw, bffToken: async () => 't', signer, env, ...(mailer ? { mailer } : {}) })
   return { app, posts, log }
 }
 
@@ -135,4 +135,38 @@ test('the address sent with a question is dropped without SMTP and refused when 
   assert.equal(bad.statusCode, 400)
   assert.equal(bad.json().message, 'Địa chỉ email không hợp lệ.')
   assert.ok(!on.posts.some((p) => p.path === '/data/questions'))
+})
+
+const SMTP = { SMTP_HOST: 'smtp.example.test', MAIL_FROM: 'no-reply@example.test' }
+
+// A question with an address sends a mail, so one IP sends at most five such questions an hour (spec 6.6, as for setting the
+// address later): the day's mails cannot be spent from one place. The clock moves a minute between sends, past the 5 a minute.
+test('questions that give an address are limited to 5 an hour from one IP; questions without one are not counted', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-13T02:00:00Z') })
+  const { app, posts } = await build({ env: SMTP, mailer: { send: async () => {} } })
+  const send = (email) => app.inject({ method: 'POST', url: '/public/questions', payload: { question: 'Ly hôn ở nước ngoài thì làm gì?', ...(email === undefined ? {} : { email }) } })
+  const stored = () => posts.filter((p) => p.path === '/data/questions').length
+  for (const email of [undefined, '', '   ', undefined]) assert.equal((await send(email)).statusCode, 200)
+  for (let i = 1; i <= 5; i++) {
+    t.mock.timers.tick(61_000)
+    assert.equal((await send(`lan${i}@example.com`)).statusCode, 200, `question ${i} with an address`)
+  }
+  t.mock.timers.tick(61_000)
+  const before = stored()
+  const refused = await send('lan6@example.com')
+  assert.equal(refused.statusCode, 429)
+  assert.equal(refused.json().message, 'Bạn đã gửi nhiều câu hỏi kèm email, hãy thử lại sau một giờ')
+  assert.equal(stored(), before, 'nothing is stored for the refused question')
+  assert.equal((await send()).statusCode, 200, 'a question without an address still goes')
+  t.mock.timers.tick(3_600_000)
+  assert.equal((await send('lan7@example.com')).statusCode, 200, 'an hour later an address is taken again')
+})
+
+test('without SMTP the address of a question is dropped unread and does not count', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-13T02:00:00Z') })
+  const { app } = await build({ env: {} })
+  for (let i = 1; i <= 6; i++) {
+    t.mock.timers.tick(61_000)
+    assert.equal((await app.inject({ method: 'POST', url: '/public/questions', payload: { question: 'Ly hôn ở nước ngoài thì làm gì?', email: `lan${i}@example.com` } })).statusCode, 200)
+  }
 })
