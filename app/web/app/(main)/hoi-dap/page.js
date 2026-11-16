@@ -25,7 +25,7 @@ import { readChat, saveChat } from '../../../lib/intent.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeAsk from '../../../components/large/LargeAsk.js'
 import { addPaper, confirmed, rememberConversation } from '../../../lib/paperSession.js'
-import { askPapers, pickFiles, readAll, replyBody } from '../../../lib/paperTurn.js'
+import { askPapers, chatToSave, corrected, pagePapers, pickFiles, readAll, replyBody, storedType } from '../../../lib/paperTurn.js'
 import { askHistory } from '../../../lib/helpers.js'
 import { ASK_BACK_REASON, choiceView, followUp, latestAnswerId, replyView } from '../../../lib/blocks.js'
 import ReadAloud from '../../../components/ReadAloud.js'
@@ -65,13 +65,6 @@ const ASK_TOO_BIG = 'Câu hỏi kèm các giấy đã đọc quá lớn. Hãy g�
 
 const bare = (message) => !message || /^Lỗi \d+$/.test(message) // the client's fallback when the server gave no sentence
 
-// A photo turn lives in this page's memory only: its values were not confirmed (DESIGN.md, Papers in the chat) and its files
-// and object URLs do not survive a reload, so the saved chat leaves it out.
-const savable = (m) => !m.files && m.kind !== 'papers'
-
-// The declaration form of a procedure is read as to-khai-<code>, while the procedure's paper row calls it to-khai
-// (app/data/services/1.004873.jsonld): stored under that name, the confirmed form ticks its row on the sheet.
-const storedType = (docType) => (docType.startsWith('to-khai-') ? 'to-khai' : docType)
 const sourceNumber = (source) => Number(/^anh-(\d+)$/.exec(source ?? '')?.[1] ?? 0)
 
 // What a failed read shows: the reader's own sentence for a file it refused, a plain sentence for anything else, never a code.
@@ -86,23 +79,6 @@ function readFailure(e) {
 const settled = (reading) => (reading?.kind === 'paper' && Array.isArray(reading.fields)
   ? { state: 'paper', reading, values: Object.fromEntries(reading.fields.map((f) => [f.id, f.value])) }
   : { state: 'none', reading: { ...reading, message: reading?.message || READ_REFUSED } })
-
-// A paper as the citizen corrected it: a changed value is theirs, so it no longer counts as matched to a line of the photo.
-const corrected = (item) => ({
-  ...item.reading,
-  source: item.source,
-  fields: item.reading.fields.map((f) => {
-    const value = item.values?.[f.id] ?? f.value
-    return { ...f, value, checked: f.checked === true && value === f.value }
-  }),
-})
-
-// Every paper read in this page, newest first and one per type: what a follow-up question carries (types and fields, no photo).
-function pagePapers(messages) {
-  const seen = new Set()
-  return messages.filter((m) => m.kind === 'papers').flatMap((m) => m.items).filter((i) => i.state === 'paper').map(corrected).reverse()
-    .filter((p) => !seen.has(p.docType) && seen.add(p.docType))
-}
 
 export default function AskPage() {
   const large = useLargeText()
@@ -134,6 +110,7 @@ export default function AskPage() {
   const lastSource = useRef(0)
   const pageService = useRef(null) // the procedure named by ?thu-tuc=
   const services = useRef(null)
+  const [attachAsked, setAttachAsked] = useState(false) // the address asked for the picker: Chữ lớn opens its asking screen
 
   const getPlayer = () => (player.current ??= createPlayer())
 
@@ -160,7 +137,7 @@ export default function AskPage() {
   useEffect(() => { setReadMode(loadReadMode(large ? 'always' : 'voice')) }, [large])
 
   useEffect(() => {
-    saveChat(messages.filter(savable))
+    saveChat(chatToSave(messages))
     if (scrollTo.current === null) return
     document.getElementById(`m-${scrollTo.current}`)?.scrollIntoView({ block: 'nearest' })
     scrollTo.current = null
@@ -229,6 +206,7 @@ export default function AskPage() {
     url.searchParams.delete('dinh-kem')
     url.searchParams.delete('chup')
     history.replaceState(history.state, '', url)
+    setAttachAsked(true)
     // A browser may refuse to open a picker without a tap on this page; then the focused button is one Enter or tap away.
     const button = camera ? document.getElementById(CAMERA_ID) : document.getElementById(FILES_ID) ?? document.getElementById(CAMERA_ID)
     button?.focus()
@@ -297,6 +275,7 @@ export default function AskPage() {
     if (busy || (!entries.length && !out.length)) return
     getPlayer().unlock()
     getPlayer().stop()
+    heard.current = false // the words sent with the photos are spent, like a question's
     const message = text.trim()
     const serviceCode = turnService()
     const items = [
@@ -497,7 +476,7 @@ export default function AskPage() {
       <>
         {pickers}
         <LargeAsk a={{ messages, busy, input, setInput, onInput, inputRef, maxQuestion: MAX_QUESTION, micNote, setMicNote, onMicText, onMicTap, body, reply,
-          ask: (text) => ask(text), choose, typed, serviceCode: last?.result.serviceCode, camera: { id: CAMERA_ID, open: () => openPicker('camera'), note: paperInfo.note } }} />
+          ask: (text) => ask(text), choose, typed, serviceCode: last?.result.serviceCode, camera: { id: CAMERA_ID, open: () => openPicker('camera'), note: paperInfo.note, asked: attachAsked } }} />
       </>
     )
   }

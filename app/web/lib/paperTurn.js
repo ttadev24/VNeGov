@@ -95,3 +95,35 @@ export const askPapers = (items) => (Array.isArray(items) ? items : [])
   .map((item) => ({ docType: item.docType, fields: filled(item.fields).map(({ id, value }) => ({ id, value })) }))
   .filter((paper) => paper.fields.length > 0)
   .slice(0, MAX_READINGS)
+
+/**
+ * The chat as it may be saved (sessionStorage): without the turns of photos. Their values were not confirmed and their photos
+ * are object URLs that die with the page, so a reload drops them (DESIGN.md section 5, Papers in the chat).
+ */
+export const chatToSave = (messages) => messages.filter((m) => !m.files && m.kind !== 'papers')
+
+/**
+ * The type a confirmed paper is kept under. A procedure's declaration form is read as to-khai-<code>, while the procedure's
+ * paper row calls it to-khai (app/data/services/1.004873.jsonld), so under that name the confirmed form ticks its row on the sheet.
+ */
+export const storedType = (docType) => (docType.startsWith('to-khai-') ? 'to-khai' : docType)
+
+/**
+ * A paper card's reading as the citizen corrected it, with its source: a changed value is theirs, so it no longer counts as
+ * matched to a line of the photo. `item` is { source, reading, values }.
+ */
+export const corrected = (item) => ({
+  ...item.reading,
+  source: item.source,
+  fields: item.reading.fields.map((f) => {
+    const value = item.values?.[f.id] ?? f.value
+    return { ...f, value, checked: f.checked === true && value === f.value }
+  }),
+})
+
+/** Every paper read in the page's turns of photos, newest first and one per type, as corrected: what a follow-up question carries. */
+export function pagePapers(messages) {
+  const seen = new Set()
+  return messages.filter((m) => m.kind === 'papers').flatMap((m) => m.items).filter((i) => i.state === 'paper').map(corrected).reverse()
+    .filter((p) => !seen.has(p.docType) && seen.add(p.docType))
+}

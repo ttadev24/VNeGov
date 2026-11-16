@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { askPapers, pickFiles, readAll, replyBody } from './paperTurn.js'
+import { askPapers, chatToSave, corrected, pagePapers, pickFiles, readAll, replyBody, storedType } from './paperTurn.js'
 
 const MB = 1024 * 1024
 const file = (name, type, size = 1000) => ({ name, type, size })
@@ -152,4 +152,47 @@ test('askPapers is empty without papers and keeps within 10 papers of 20 fields 
   assert.equal(papers.length, 10)
   assert.equal(papers[0].fields.length, 20)
   assert.equal(papers[0].fields[0].value.length, 200)
+})
+
+test('chatToSave leaves out every message of a turn of photos, so no value read and no photo address is saved', () => {
+  const question = { id: 0, role: 'user', text: 'khai sinh' }
+  const answer = { id: 1, role: 'bot', result: { kind: 'answer', text: 'Cần tờ khai.' } }
+  const photos = { id: 2, role: 'user', text: 'kiểm giúp tôi', files: [{ key: 0, name: 'cc.png', url: 'blob:x' }] }
+  const turn = { id: 3, role: 'bot', kind: 'papers', items: [{ key: 0, state: 'paper', reading: { fields: [{ id: 'idNumber', value: '079123456789' }] } }] }
+  assert.deepEqual(chatToSave([question, answer, photos, turn]), [question, answer])
+  assert.doesNotMatch(JSON.stringify(chatToSave([question, answer, photos, turn])), /079123456789|blob:/)
+})
+
+test('storedType files a declaration form under the procedure row\'s name, other papers keep theirs', () => {
+  assert.equal(storedType('to-khai-1.004873'), 'to-khai')
+  assert.equal(storedType('can-cuoc'), 'can-cuoc')
+})
+
+const reading = (fields) => ({ kind: 'paper', docType: 'can-cuoc', name: 'Căn cước', fields, pages: [] })
+
+test('corrected takes the citizen\'s values and a changed value no longer counts as checked', () => {
+  const item = {
+    source: 'anh-2',
+    reading: reading([{ id: 'holderName', value: 'Trần Bình', checked: true, page: 1, box: [1, 2, 3, 4] }, { id: 'holderBirthDate', value: '14/03/1985', checked: true }, { id: 'issuedAt', value: '01/01/2020', checked: false }]),
+    values: { holderName: 'Trần Thị Bình', holderBirthDate: '14/03/1985' },
+  }
+  const paper = corrected(item)
+  assert.equal(paper.source, 'anh-2')
+  assert.equal(paper.docType, 'can-cuoc')
+  assert.deepEqual(paper.fields.map(({ id, value, checked }) => ({ id, value, checked })), [
+    { id: 'holderName', value: 'Trần Thị Bình', checked: false },
+    { id: 'holderBirthDate', value: '14/03/1985', checked: true },
+    { id: 'issuedAt', value: '01/01/2020', checked: false },
+  ])
+})
+
+test('pagePapers keeps the papers read in the page, newest first and one per type, without failed or unread files', () => {
+  const card = (source, docType, value, state = 'paper') => ({ source, state, reading: { ...reading([{ id: 'holderName', value }]), docType }, values: { holderName: value } })
+  const messages = [
+    { id: 1, role: 'bot', kind: 'papers', items: [card('anh-1', 'can-cuoc', 'Cũ'), card('anh-2', 'giay-khai-sinh', 'Con')] },
+    { id: 2, role: 'bot', result: { kind: 'answer' } },
+    { id: 3, role: 'bot', kind: 'papers', items: [card('anh-3', 'can-cuoc', 'Mới'), { source: 'anh-4', state: 'error', error: 'x' }, { source: 'anh-5', state: 'none', reading: { kind: 'not-paper', message: 'x' } }] },
+  ]
+  assert.deepEqual(pagePapers(messages).map((p) => [p.source, p.docType, p.fields[0].value]), [['anh-3', 'can-cuoc', 'Mới'], ['anh-2', 'giay-khai-sinh', 'Con']])
+  assert.deepEqual(pagePapers([]), [])
 })

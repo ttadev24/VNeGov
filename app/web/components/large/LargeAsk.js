@@ -71,6 +71,8 @@ export default function LargeAsk({ a }) {
   // A photo taken from the asking screen starts a turn of its own: show it, even when the person had chosen to ask again.
   const photoTurn = a.messages.at(-1)?.kind === 'papers' ? a.messages.at(-1).id : null
   useEffect(() => { if (photoTurn !== null) setComposing(false) }, [photoTurn])
+  // Arriving from "Chụp thêm giấy tờ" or "Tải giấy tờ": the asking screen holds "Chụp giấy tờ", even after an earlier answer.
+  useEffect(() => { if (a.camera.asked) setComposing(true) }, [a.camera.asked])
   const screen = askScreen({ messages: a.messages, busy: a.busy, composing })
   const m = a.messages.at(-1)
   const r = m?.result
