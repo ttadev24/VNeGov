@@ -44,7 +44,14 @@ const mail = (extra = {}) => sheetMail({ code: 'PCB-7K2Q-9M', name: 'Đăng ký 
 test('mail is off without SMTP_HOST', () => {
   assert.equal(mailOn({}), false)
   assert.equal(mailOn({ SMTP_HOST: '' }), false)
-  assert.equal(mailOn({ SMTP_HOST: 'smtp.example.test' }), true)
+  assert.equal(mailOn({ SMTP_HOST: 'smtp.example.test', MAIL_FROM: 'no-reply@example.test' }), true)
+})
+
+test('mail is off when there is a host but no sender', () => {
+  assert.equal(mailOn({ SMTP_HOST: 'smtp.example.test' }), false)
+  assert.equal(mailOn({ SMTP_HOST: 'smtp.example.test', MAIL_FROM: ' ', SMTP_USER: '' }), false)
+  assert.equal(mailOn({ SMTP_HOST: 'smtp.example.test', SMTP_USER: 'user@example.test' }), true)
+  assert.equal(mailOn({ SMTP_HOST: 'smtp.example.test', MAIL_FROM: 'VNeGov <no-reply@example.test>' }), true)
 })
 
 test('validAddress accepts one plain address and refuses lists, headers and long strings', () => {
@@ -53,6 +60,11 @@ test('validAddress accepts one plain address and refuses lists, headers and long
     assert.equal(validAddress(bad), false, JSON.stringify(bad))
   }
   assert.equal(validAddress(`${'a'.repeat(64)}@b.cc`), true)
+})
+
+test('validAddress needs a dot in the domain, with something on both sides of it', () => {
+  for (const bad of ['lan@localhost', 'lan@example', 'lan@.com', 'lan@example.', 'lan@a..com']) assert.equal(validAddress(bad), false, bad)
+  assert.equal(validAddress('lan@mail.example.com'), true)
 })
 
 test('the mail carries the sheet and its link', () => {
@@ -80,6 +92,18 @@ test('the mail has no free text and no address in its body', () => {
   assert.deepEqual(Object.keys(mail()).sort(), ['subject', 'text'])
 })
 
+test('the fee reads as the page words it: Miễn phí for zero, thousands with a dot otherwise', () => {
+  const real = { amount: 0, currency: 'VND', text: '', exemptNote: 'Miễn lệ phí đăng ký kết hôn theo quy định.' }
+  const free = mail({ checklist: { ...checklist, fee: real } }).text.split('\n')
+  assert.ok(free.includes('Lệ phí: Miễn phí'))
+  assert.ok(free.includes('Miễn lệ phí đăng ký kết hôn theo quy định.'), 'the exemption note stands on its own line')
+  assert.ok(!free.join('\n').includes('0 VND'))
+  const paid = mail({ checklist: { ...checklist, fee: { amount: 4000, currency: 'VND', text: '' } } }).text.split('\n')
+  assert.ok(paid.includes('Lệ phí: 4.000 đồng'))
+  assert.ok(mail({ checklist: { ...checklist, fee: { amount: 1500000, currency: 'VND', text: '' } } }).text.includes('Lệ phí: 1.500.000 đồng'))
+  assert.ok(!mail({ checklist: { ...checklist, fee: { amount: null, currency: 'VND', text: '' } } }).text.includes('Lệ phí'))
+})
+
 test('the mail leaves out the sections a sheet does not have', () => {
   const { text } = mail({ checklist: { ...checklist, notes: [], issues: [], fee: {}, time: {}, place: '' }, expiresAt: null })
   assert.ok(!text.includes('Lưu ý') && !text.includes('Cần xem lại') && !text.includes('Lệ phí') && !text.includes('Phiếu được giữ đến'))
@@ -98,6 +122,20 @@ test('the mailer sends to one address with the configured sender', async () => {
   assert.equal(fallback[0].from, 'user@example.test')
 })
 
+test('the transport asks for STARTTLS on every port but 25, and 465 is TLS from the start', async () => {
+  const options = []
+  const real = nodemailer.createTransport
+  nodemailer.createTransport = (o) => { options.push(o); return { sendMail: async () => {} } }
+  try {
+    for (const SMTP_PORT of ['587', '2525', '465', '25', undefined]) {
+      await createMailer({ env: { SMTP_HOST: 'h', SMTP_PORT, SMTP_USER: 'u', SMTP_PASS: 'p' } }).send({ to: ADDRESS, subject: 's', text: 't' })
+    }
+  } finally {
+    nodemailer.createTransport = real
+  }
+  assert.deepEqual(options.map((o) => [o.port, o.secure, o.requireTLS]), [[587, false, true], [2525, false, true], [465, true, true], [25, false, false], [587, false, true]])
+})
+
 test('the mailer refuses an address that is not valid before it reaches the transport', async () => {
   const quiet = { sendMail: async () => assert.fail('must not send') }
   await assert.rejects(createMailer({ env: {}, transport: quiet }).send({ to: 'a@b.c, d@e.f', subject: 's', text: 't' }))
@@ -110,6 +148,27 @@ test('the budget stops the fourth mail of a sheet in one day and starts again th
   assert.equal(budget.take('PCB-BBBB-BB'), true)
   now = new Date('2026-12-02T03:00:00Z')
   assert.equal(budget.take('PCB-AAAA-AA'), true)
+})
+
+test('a mail that failed gives its unit back, so failures do not lock the sheet or use up the day', () => {
+  const budget = mailBudget({ dailyMax: 2, perCode: 1 })
+  assert.equal(budget.take('PCB-AAAA-AA'), true)
+  budget.release('PCB-AAAA-AA')
+  assert.equal(budget.take('PCB-AAAA-AA'), true, 'the sheet can try again')
+  assert.equal(budget.take('PCB-BBBB-BB'), true)
+  assert.equal(budget.take('PCB-CCCC-CC'), false, 'the two that went out used the daily maximum')
+  budget.release('PCB-ZZZZ-ZZ')
+  assert.equal(budget.take('PCB-CCCC-CC'), false, 'releasing a unit nobody took gives nothing away')
+})
+
+test('a release after midnight does not touch the new day', () => {
+  let now = new Date('2026-12-01T16:59:00Z')
+  const budget = mailBudget({ dailyMax: 5, perCode: 1, now: () => now })
+  assert.equal(budget.take('PCB-AAAA-AA'), true)
+  now = new Date('2026-12-01T17:01:00Z')
+  budget.release('PCB-AAAA-AA')
+  assert.equal(budget.take('PCB-AAAA-AA'), true)
+  assert.equal(budget.take('PCB-AAAA-AA'), false)
 })
 
 test('the budget stops at the daily maximum', () => {
