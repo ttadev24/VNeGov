@@ -246,6 +246,16 @@ test('ask answers whether the papers still hold by itself, as a signed answer th
   assert.deepEqual(usage[0].map((row) => row.kind), ['hoi', 'tra-loi-ngay'])
 })
 
+test('ask takes the words sent with photos as about them only with withPhotos: true', async (t) => {
+  const seen = []
+  const { ask } = await start(t, { ruleBody: null, chat: async (messages) => { seen.push(messages); return answerCall } })
+  const card = { docType: 'can-cuoc', fields: [{ id: 'expiresAt', value: '14/03/2099' }] }
+  assert.match((await ask({ question: 'còn hạn không?', papers: [card], withPhotos: true })).json().text, /vẫn còn hạn/)
+  assert.equal(seen.length, 0)
+  await ask({ question: 'còn hạn không?', papers: [card], withPhotos: 'yes' })
+  assert.equal(seen.length, 1, 'any other value is dropped')
+})
+
 test('ask answers what a paper is for from the published procedures, and says so when none asks for it', async (t) => {
   const { ask } = await start(t, { ruleBody: null, services: servicesLd })
   const one = (await ask({ question: 'giấy này để làm gì', papers: [OLD_STATUS] })).json()
@@ -255,8 +265,8 @@ test('ask answers what a paper is for from the published procedures, and says so
   assert.match(none.text, /^Chưa thủ tục nào đang có trên hệ thống yêu cầu Bằng tốt nghiệp\/Văn bằng\./)
   const down = await start(t, { ruleBody: null, services: servicesLd, catalogFails: true })
   const unread = await down.ask({ question: 'giấy này để làm gì', papers: [OLD_STATUS] })
-  assert.equal(unread.statusCode, 200, 'an unreadable list answers as if no procedure asked for the paper')
-  assert.match(unread.json().text, /^Chưa thủ tục nào/)
+  assert.equal(unread.statusCode, 200)
+  assert.match(unread.json().text, /chưa đọc được danh sách thủ tục/, 'an outage is not "no procedure asks for it"')
 })
 
 test('ask refuses a generic paper without its title or labels, or with them too long', async (t) => {

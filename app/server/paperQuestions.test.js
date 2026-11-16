@@ -21,36 +21,55 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
-import { aboutPapers, asksProcedure, asksValidity, procedureAnswer, refersToPapers } from './paperQuestions.js'
+import { asksHowTo, asksProcedure, asksValidity, paperTargets, procedureAnswer } from './paperQuestions.js'
 
 const read = (path) => JSON.parse(readFileSync(new URL(`../data/${path}`, import.meta.url), 'utf8'))
 const services = readdirSync(new URL('../data/services/', import.meta.url)).filter((f) => f.endsWith('.jsonld')).map((f) => read(`services/${f}`))
 const CCCD = { name: 'Căn cước/Căn cước công dân', docType: 'can-cuoc', fields: [] }
 const DIPLOMA = { name: 'Bằng tốt nghiệp/Văn bằng', docType: 'van-bang', fields: [] }
 
-test('asksValidity hears the ways a citizen asks whether a paper still holds', () => {
-  for (const q of ['giấy tờ của tôi còn hiệu lực không', 'còn hạn không?', 'Căn cước này hết hạn chưa', 'hạn sử dụng đến bao giờ', 'thẻ này có giá trị đến khi nào', 'giấy này còn dùng được không']) assert.ok(asksValidity(q), q)
+test('asksValidity hears the ways a citizen asks whether a paper still holds, with or without marks', () => {
+  for (const q of ['giấy tờ của tôi còn hiệu lực không', 'giấy tờ của tôi còn hiệu lực ko', 'còn hạn không?', 'còn hạn k', 'còn hiệu lực hông', 'Căn cước này hết hạn chưa',
+    'hạn sử dụng đến bao giờ', 'thẻ này có giá trị đến khi nào', 'giấy này còn dùng được không', 'giấy này còn giá trị không', 'giấy này còn xài được hok',
+    'giay to cua toi con hieu luc khong', 'giay nay con han ko']) assert.ok(asksValidity(q), q)
   for (const q of ['giấy này để làm gì', 'cần giấy tờ gì', 'lệ phí bao nhiêu']) assert.ok(!asksValidity(q), q)
 })
 
 test('asksProcedure hears what a paper is for, in the citizen\'s words and in the server\'s own chips', () => {
-  for (const q of ['giấy này để làm gì', 'giấy này dùng để làm gì?', 'Giấy này dùng để làm thủ tục gì?', 'Bằng tốt nghiệp này dùng làm được thủ tục gì?', 'Giấy này dùng làm được thủ tục gì?', 'bằng này dùng làm gì?', 'nộp cho thủ tục nào', 'cần cho thủ tục nào']) assert.ok(asksProcedure(q), q)
+  for (const q of ['giấy này để làm gì', 'giấy này dùng để làm gì?', 'Giấy này dùng để làm thủ tục gì?', 'Bằng tốt nghiệp này dùng làm được thủ tục gì?',
+    'Giấy này dùng làm được thủ tục gì?', 'bằng này dùng làm gì?', 'nộp cho thủ tục nào', 'cần cho thủ tục nào', 'giay nay de lam gi']) assert.ok(asksProcedure(q), q)
   for (const q of ['Tôi phải làm gì để đăng ký kết hôn', 'còn hạn không?', 'khai sinh cần gì']) assert.ok(!asksProcedure(q), q)
 })
 
-test('refersToPapers hears "this paper" and "my paper"', () => {
-  for (const q of ['giấy này để làm gì', 'giấy tờ của tôi còn hiệu lực không', 'thẻ này còn hạn không', 'giấy đó nộp ở đâu']) assert.ok(refersToPapers(q), q)
-  assert.ok(!refersToPapers('khai sinh cần gì'))
+test('asksHowTo hears a question about renewing or replacing a paper', () => {
+  for (const q of ['Thẻ căn cước hết hạn thì làm lại thế nào?', 'Bằng lái xe của tôi hết hạn thì đổi ở đâu?', 'cách gia hạn hộ chiếu', 'hết hạn thì làm sao']) assert.ok(asksHowTo(q), q)
+  for (const q of ['giấy tờ của tôi còn hiệu lực không', 'giấy này để làm gì', 'Giấy này dùng làm được thủ tục gì?']) assert.ok(!asksHowTo(q), q)
 })
 
-test('aboutPapers keeps a question about another paper with retrieval, even with papers riding along', () => {
-  assert.ok(aboutPapers('giấy tờ của tôi còn hiệu lực không', [DIPLOMA]))
-  assert.ok(aboutPapers('còn hạn không?', [CCCD]), 'a short question with no paper named is about the papers in view')
-  assert.ok(aboutPapers('Căn cước còn hạn đến bao giờ vậy bạn?', [CCCD]), 'the paper is named')
-  assert.ok(!aboutPapers('Giấy xác nhận tình trạng hôn nhân có hiệu lực bao lâu?', [CCCD]))
-  assert.ok(!aboutPapers('Giấy xác nhận độc thân hiệu lực bao lâu?', [CCCD]), 'short, but it names another paper')
-  for (const q of ['CMND còn dùng được không?', 'Hộ khẩu còn hiệu lực không?', 'Visa còn hạn không?']) assert.ok(!aboutPapers(q, [CCCD]), q)
-  assert.ok(!aboutPapers('còn hạn không?', []))
+test('paperTargets takes a reference to the papers in view, with or without marks', () => {
+  for (const q of ['giấy tờ của tôi còn hiệu lực không', 'giấy này để làm gì', 'giấy này dùng để làm gì?', 'thẻ này còn hạn không', 'giấy đó nộp ở đâu', 'nó còn hạn không', 'giay nay con han ko']) {
+    assert.deepEqual(paperTargets(q, [CCCD, DIPLOMA]), [CCCD, DIPLOMA], q)
+  }
+  assert.deepEqual(paperTargets('còn hạn không?', [CCCD], { withPhotos: true }), [CCCD], 'the words sent with the photos are about them')
+})
+
+test('paperTargets leaves questions about other subjects and other papers to the grounded path', () => {
+  for (const q of ['Luật này có hiệu lực từ khi nào?', 'Nghị định 123 còn hiệu lực không?', 'Hết hạn nộp hồ sơ là khi nào?', 'Còn hạn đăng ký không?',
+    'Mã định danh dùng để làm gì?', 'Đăng ký tạm trú để làm gì?', 'Tôi cần đến phường để làm gì?', 'còn hạn không?', 'Tạm trú của tôi còn hạn không?',
+    'Giấy xác nhận tình trạng hôn nhân của tôi còn hiệu lực không?', 'Giấy xác nhận tình trạng hôn nhân có hiệu lực bao lâu?', 'CMND còn dùng được không?', 'Hộ khẩu còn hiệu lực không?']) {
+    assert.deepEqual(paperTargets(q, [DIPLOMA]), [], q)
+  }
+  assert.deepEqual(paperTargets('CMND còn dùng được không?', [CCCD]), [CCCD], 'an alias of a paper on the page names it')
+  assert.deepEqual(paperTargets('còn hạn không?', []), [])
+})
+
+test('paperTargets answers for the named paper only, and a generic one by its printed title', () => {
+  assert.deepEqual(paperTargets('Căn cước này còn hạn không?', [CCCD, DIPLOMA]), [CCCD])
+  assert.deepEqual(paperTargets('Bằng tốt nghiệp này dùng làm được thủ tục gì?', [CCCD, DIPLOMA]), [DIPLOMA])
+  const permit = { name: 'Giấy phép kinh doanh', docType: 'giay-to-khac', fields: [] }
+  assert.deepEqual(paperTargets('giấy phép kinh doanh còn hạn không', [CCCD, permit]), [permit])
+  const form = { name: 'Tờ khai cấp Giấy xác nhận tình trạng hôn nhân', docType: 'to-khai-1.004873', fields: [] }
+  assert.deepEqual(paperTargets('tờ khai này dùng để làm gì', [CCCD, form]), [form])
 })
 
 test('procedureAnswer names the procedures that ask for the paper, and one procedure is the answer\'s', () => {
@@ -62,9 +81,9 @@ test('procedureAnswer names the procedures that ask for the paper, and one proce
   for (const s of services.filter((x) => many.codes.includes(x.identifier))) assert.ok(many.text.includes(s.name.slice(1)), s.name)
 })
 
-test('procedureAnswer says when no procedure asks for the paper and asks where it is wanted', () => {
+test('procedureAnswer says when no procedure asks for the paper and asks where it is wanted, hiding a number in a printed title', () => {
   const none = procedureAnswer([DIPLOMA], services)
   assert.equal(none.text, 'Chưa thủ tục nào đang có trên hệ thống yêu cầu Bằng tốt nghiệp/Văn bằng. Bạn cho biết nơi đang yêu cầu giấy này để tôi tìm thủ tục phù hợp.')
   assert.deepEqual(none.codes, [])
-  assert.equal(procedureAnswer([DIPLOMA], []).codes.length, 0)
+  assert.doesNotMatch(procedureAnswer([{ name: 'Giấy số 079123456789', docType: 'giay-to-khac', fields: [] }], services).text, /079123456789/)
 })

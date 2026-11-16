@@ -1268,4 +1268,44 @@ test('a question that points at the papers is searched with their type names, ne
   const plain = paperDeps()
   await ask({ question: 'Đăng ký khai sinh cho con cần những giấy tờ gì vậy?', papers: [CARD] }, plain)
   assert.equal(plain.calls.retrieve[0], 'Đăng ký khai sinh cho con cần những giấy tờ gì vậy?')
+  const short = paperDeps()
+  await ask({ question: 'Lệ phí đăng ký kết hôn bao nhiêu?', papers: [CARD] }, short)
+  assert.equal(short.calls.retrieve[0], 'Lệ phí đăng ký kết hôn bao nhiêu?', 'a short question about something else is searched as asked')
+})
+
+test('with a paper riding along, questions about other subjects, other papers or how to renew still get the grounded answer', async () => {
+  for (const question of ['Luật này có hiệu lực từ khi nào?', 'Nghị định 123 còn hiệu lực không?', 'Hết hạn nộp hồ sơ là khi nào?', 'Mã định danh dùng để làm gì?',
+    'Tôi cần đến phường để làm gì?', 'Thẻ căn cước hết hạn thì làm lại thế nào?', 'Giấy xác nhận tình trạng hôn nhân của tôi còn hiệu lực không?', 'Tạm trú của tôi còn hạn không?']) {
+    const d = paperDeps()
+    await ask({ question, papers: [CARD] }, d)
+    assert.equal(d.calls.retrieve.length, 1, question)
+  }
+})
+
+test('a question naming one of the papers is answered for that paper only', async () => {
+  const r = await ask({ question: 'Căn cước này còn hạn không?', papers: [DIPLOMA, CARD] }, paperDeps())
+  assert.match(r.text, /^Căn cước\/Căn cước công dân: /)
+  assert.doesNotMatch(r.text, /Bằng tốt nghiệp/)
+})
+
+test('a paper whose term the server cannot read takes the grounded path, searched with its name', async () => {
+  const d = paperDeps()
+  const status = { name: 'Giấy xác nhận tình trạng hôn nhân đã cấp', docType: 'xac-nhan-hon-nhan-cu', fields: [{ id: 'holderName', label: 'Họ và tên', value: 'A' }] }
+  const r = await ask({ question: 'giấy này còn hiệu lực không', papers: [status] }, d)
+  assert.equal(d.calls.retrieve[0], 'giấy này còn hiệu lực không Giấy xác nhận tình trạng hôn nhân đã cấp')
+  assert.equal(d.calls.chat.length, 1)
+  assert.equal(r.kind, 'answer')
+})
+
+test('the words sent with photos are about those photos even without "giấy này"', async () => {
+  const r = await ask({ question: 'còn hạn không?', papers: [CARD], withPhotos: true }, paperDeps())
+  assert.match(r.text, /vẫn còn hạn/)
+  const d = paperDeps()
+  await ask({ question: 'còn hạn không?', papers: [CARD] }, d)
+  assert.equal(d.calls.retrieve[0], 'còn hạn không?', 'typed later, a bare short question is not taken as about the papers, nor searched with their names')
+})
+
+test('with the procedure list unreadable, "what is it for" says so rather than that no procedure asks for the paper', async () => {
+  const r = await ask({ question: 'giấy này để làm gì', papers: [DIPLOMA] }, { ...paperDeps(), paperServices: async () => null })
+  assert.match(r.text, /chưa đọc được danh sách thủ tục/)
 })

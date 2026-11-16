@@ -188,13 +188,14 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
     }
   }
 
-  // Published procedures as JSON-LD, read only for "what is this paper for": unreadable means no procedure is named for it.
+  // Published procedures as JSON-LD, read only for "what is this paper for"; null when unreadable, so the answer says the list
+  // could not be read rather than that no procedure asks for the paper.
   async function paperServices(svc) {
     try {
       return (await gw(svc, '/data/services?select=jsonld&status=eq.xuat-ban&order=code')).map((r) => r.jsonld)
     } catch (err) {
-      log.warn({ err }, 'procedure list unreadable; a paper is answered as asked for by no procedure')
-      return []
+      log.warn({ err }, 'procedure list unreadable; what a paper is for is not answered')
+      return null
     }
   }
 
@@ -230,6 +231,8 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
     if (prevServiceCode !== undefined && (typeof prevServiceCode !== 'string' || !SERVICE_CODE.test(prevServiceCode))) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
     if (!validFacts(facts)) throw new HttpError(400, 'Thông tin bổ sung không hợp lệ')
     if (![0, 1, 2].includes(clarifyRounds)) throw new HttpError(400, 'Số lần hỏi lại không hợp lệ')
+    // Only true means the question is the message sent with photos; anything else is dropped like replyTo.
+    const withPhotos = req.body?.withPhotos === true
     const sentPapers = req.body?.papers ?? []
     if (!Array.isArray(sentPapers) || sentPapers.length > MAX_PAPERS || !sentPapers.every(validPaper) || !sentPapers.every((p) => knownPaperType(p.docType))) throw new HttpError(400, 'Giấy tờ đã đọc không hợp lệ')
     // An assistant turn counts only with a token this server signed; a forged, altered or expired one is left out, not refused,
@@ -262,7 +265,7 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
       return withTexts(chunks, found.texts)
     }
     try {
-      const asked = await ask({ question: question.trim(), history, wardCode, serviceCode, prevServiceCode, facts, clarifyRounds, replyTo, wardReply, papers }, {
+      const asked = await ask({ question: question.trim(), history, wardCode, serviceCode, prevServiceCode, facts, clarifyRounds, replyTo, wardReply, papers, withPhotos }, {
         index,
         laws,
         chat,
