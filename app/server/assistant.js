@@ -479,14 +479,23 @@ function checkedAnswer(message, retrieved, byId) {
  * Every result carries `model`: the model whose reply the result was decided on, or null when no model ran (greeting,
  * ward questions, rule questions, the model down).
  *
- * ask({ question, history?, wardCode?, serviceCode?, prevServiceCode?, facts?, clarifyRounds?, replyTo? }, { index, laws, retrieve, chat, rulesFor?, serviceFor?, catalog? }) -> AskResult.
+ * ask({ question, history?, wardCode?, serviceCode?, prevServiceCode?, facts?, clarifyRounds?, replyTo?, papers? }, { index, laws, retrieve, chat, rulesFor?, serviceFor?, catalog? }) -> AskResult.
  * retrieve(query) -> chunks; chat(messages, tools) -> message; rulesFor(code) -> ruleSet | null; serviceFor(code) -> jsonld | null;
  * history: earlier turns [{ role: 'user' | 'assistant', content }], the assistant ones already verified by the route; prevServiceCode: the procedure of the last answer, only a hint for ranking.
+ * papers: [{ name, fields: [{ label, value }] }], the papers already read in the chat, named by the route; only context for the model.
  * catalog() -> published procedures {code, name}[], never throwing (the route logs a failed read and gives []). replyTo 'ward': the turn answers the assistant's question about the ward.
  */
 export async function ask(params, deps) {
   const result = await reply(params, deps)
   return 'model' in result ? result : { ...result, model: null }
+}
+
+// The papers the citizen sent in the chat, as context for a follow-up ("vậy tôi cần thêm giấy gì?"). They go in the user message
+// only: the system prompt is never redacted before it reaches Claude, the user turns are.
+function paperContext(papers) {
+  if (!papers.length) return ''
+  const lines = papers.flatMap((p) => [`- ${p.name}`, ...p.fields.map((f) => `  ${f.label}: ${f.value}`)])
+  return `\n\nGiấy tờ người dân đã gửi:\n${lines.join('\n')}`
 }
 
 const PLACE_LEAD = /^(ở|o|tại|tai|thuộc|thuoc|là|la)\s+/iu
@@ -523,7 +532,7 @@ function replyIn(question, reply) {
 
 const wardCitations = (ward) => [{ id: `area:${ward.code}`, uri: uri('area', ward.code), label: ward.name }]
 
-async function reply({ question, history = [], wardCode, serviceCode: knownService, prevServiceCode, facts = {}, clarifyRounds = 0, replyTo, wardReply }, deps) {
+async function reply({ question, history = [], wardCode, serviceCode: knownService, prevServiceCode, facts = {}, clarifyRounds = 0, replyTo, wardReply, papers = [] }, deps) {
   const { index, laws, retrieve, chat, rulesFor = async () => null, serviceFor = async () => null, catalog = async () => [] } = deps
   // Turns that are not questions are answered before retrieval: with the history in view the model asked a ward question back.
   if (isGreeting(question)) return greeting(question, catalog)
@@ -587,7 +596,7 @@ async function reply({ question, history = [], wardCode, serviceCode: knownServi
   // model as context inside the one user message: given as chat turns, the earlier answers (plain text) drew the model into
   // writing text instead of calling answer, and every follow-up failed the checks.
   const context = history.map((t) => `${t.role === 'assistant' ? 'Trợ lý' : 'Người dân'}: ${t.role === 'assistant' ? t.content.slice(0, MAX_TURN) : t.content}`)
-  const turns = [{ role: 'user', content: context.length ? `Hội thoại trước (chỉ là ngữ cảnh):\n${context.join('\n')}\n\nCâu hỏi cần trả lời: ${asked}` : asked }]
+  const turns = [{ role: 'user', content: (context.length ? `Hội thoại trước (chỉ là ngữ cảnh):\n${context.join('\n')}\n\nCâu hỏi cần trả lời: ${asked}` : asked) + paperContext(papers) }]
   const messages = [{ role: 'system', content: systemPrompt(retrieved, ward, known, context.length ? FOLLOW_UP_RULES : ANSWER_RULES, context.length > 0) }, ...turns]
   const answerTool = ANSWER_TOOL(retrieved.map(citationId), serviceCodes)
   const byId = new Map(retrieved.map((c) => [citationId(c), c]))

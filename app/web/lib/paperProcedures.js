@@ -24,29 +24,3 @@ const list = (docs) => (Array.isArray(docs) ? docs : [])
 export const papersOf = (docs) => list(docs).filter((d) => !isNote(d))
 /** The notes of a documentsRequired list. */
 export const notesOf = (docs) => list(docs).filter(isNote)
-const docsOf = (service) => papersOf(service?.documentsRequired)
-
-/**
- * The published procedures a paper of `docType` is asked for, from the /public/services summaries. When none asks for it (or the
- * type is unknown) every procedure comes back with matched false, so the citizen can still pick one.
- */
-export function proceduresFor(services, docType) {
-  const all = Array.isArray(services) ? services : []
-  const matched = docType ? all.filter((s) => docsOf(s).some((d) => d?.docType === docType)) : []
-  return matched.length ? { matched: true, list: matched } : { matched: false, list: all }
-}
-
-// Elderly citizens often type without diacritics: "ket hon" finds "kết hôn".
-const fold = (text) => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLocaleLowerCase('vi')
-
-/** The procedures whose name or code holds every word of the query; a blank query keeps them all. */
-export function searchProcedures(list, query) {
-  const words = fold(query).split(/\s+/).filter(Boolean)
-  return list.filter((s) => {
-    const text = fold(`${s.name} ${s.code}`)
-    return words.every((w) => text.includes(w))
-  })
-}
-
-/** The pick that survives a new search: a procedure the search hides is dropped, so the confirm button never sends the paper to a procedure the citizen cannot see. */
-export const keptChoice = (list, query, value) => (value && searchProcedures(list, query).some((s) => s.code === value) ? value : '')

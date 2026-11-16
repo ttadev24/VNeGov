@@ -22,16 +22,17 @@ const toAnthropicTool = ({ function: { name, description, parameters } }) => ({ 
 /**
  * One Messages API call for OpenAI-style messages and tools; the reply comes back in the OpenAI shape agent.js returns
  * for Ollama, with the model that answered. System messages become the system parameter. No temperature, top_p or seed:
- * Claude Haiku 5.5 refuses values other than its defaults.
+ * Claude Haiku 5.5 refuses values other than its defaults. toolChoice names a tool the model must call; content given as
+ * an array of blocks (images) goes through as it is.
  */
-export async function anthropicChat(messages, tools, { client, model }) {
+export async function anthropicChat(messages, tools, { client, model, toolChoice }) {
   const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n')
   const request = {
     model,
     max_tokens: 4096,
     ...(system ? { system } : {}),
     messages: messages.filter((m) => m.role !== 'system').map(({ role, content }) => ({ role, content })),
-    ...(tools?.length ? { tools: tools.map(toAnthropicTool), tool_choice: { type: 'auto' } } : {}),
+    ...(tools?.length ? { tools: tools.map(toAnthropicTool), tool_choice: toolChoice ? { type: 'tool', name: toolChoice } : { type: 'auto' } } : {}),
     output_config: { effort: 'low' },
   }
   const response = await client.messages.create(request)

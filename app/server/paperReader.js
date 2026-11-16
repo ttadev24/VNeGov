@@ -27,6 +27,22 @@ const VALUE_MAX = 200
 export const norm = (text) =>
   String(text).normalize('NFC').replace(/\s+/g, ' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').trim()
 
+// A letter, a mark or a digit continues a word, so does / or - between two of them, and . or , between two digits: "12" is no
+// word of "0123456789", nor "125/2024" of "125/2024/QĐST-HNGĐ", nor "000" of "1.000.000", nor "Hà" of "Hàng"; "Bến Nghé" is one
+// of "P.Bến Nghé". Unicode classes, since an ASCII \b ends a word at every Vietnamese letter.
+const WORD = '[\\p{L}\\p{M}\\p{N}]'
+const DIGIT = /^\p{N}$/u
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** Whether the line holds the value as whole words, after norm() on both: what lets a value be checked and get the line's box. */
+export function onLine(line, value) {
+  const wanted = norm(value)
+  if (wanted === '') return false
+  const before = `(?<!${WORD}|${WORD}[/-]${DIGIT.test(wanted.at(0)) ? '|\\p{N}[.,]' : ''})`
+  const after = `(?!${WORD}|[/-]${WORD}${DIGIT.test(wanted.at(-1)) ? '|[.,]\\p{N}' : ''})`
+  return new RegExp(before + escape(wanted) + after, 'u').test(norm(line))
+}
+
 /** Gives each line an id the model can cite: p<page>-l<n>, both counted from 1. */
 export const numberLines = (pages) =>
   pages.flatMap((page, p) => page.lines.map((line, i) => ({ id: `p${p + 1}-l${i + 1}`, page: p + 1, n: i + 1, text: line.text, box: line.box })))
@@ -105,7 +121,7 @@ export async function readPaper({ pages, docTypes, expected = null, chat }) {
     const line = byId.get(item?.line)
     const value = typeof item?.value === 'string' ? item.value.trim() : ''
     const wanted = norm(value)
-    if (!labels.has(item?.id) || kept.has(item.id) || !line || !wanted || value.length > VALUE_MAX || !norm(line.text).includes(wanted)) continue
+    if (!labels.has(item?.id) || kept.has(item.id) || !line || !wanted || value.length > VALUE_MAX || !onLine(line.text, value)) continue
     kept.set(item.id, { id: item.id, label: labels.get(item.id), value, lineId: line.id, page: line.page, box: line.box })
   }
   return { docType: type.code, name: type.name, fields: [...kept.values()], dropped: claimed.length - kept.size }

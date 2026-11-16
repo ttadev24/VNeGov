@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, fieldIds, fillsForm, formBody, formValues, nextSource, rememberConversation, rememberSheet, rememberedSheet, valuesFor } from './paperSession.js'
+import { GIAY_KEY, HOI_KEY, PHIEU_KEY, addPaper, checklistBody, clear, confirmed, conversationFor, earlierPapers, fieldIds, fillsForm, followUpPapers, formBody, formValues, nextSource, rememberConversation, rememberSheet, rememberedSheet, valuesFor } from './paperSession.js'
 
 const memory = () => {
   const data = new Map()
@@ -185,4 +185,40 @@ test('formBody sends only the values the form uses: nothing at all for a blank f
   assert.deepEqual(formBody(FORM_1004873, storage), { holderName: 'Trần Thị Bình', id_number: '079192000123' })
   assert.deepEqual(formBody(['can-cuoc.holderName'], storage), { 'can-cuoc.holderName': 'Trần Thị Bình' })
   assert.deepEqual(formBody(undefined, storage), {})
+})
+
+test('followUpPapers hands /public/ask the confirmed papers, a form under its own code, never the source', () => {
+  const s = memory()
+  addPaper(cccd, s)
+  addPaper({ docType: 'to-khai', form: '1.004873', source: 'anh-2', fields: [{ id: 'purpose', value: 'Kết hôn' }] }, s)
+  assert.deepEqual(followUpPapers(s), [
+    { docType: 'can-cuoc', fields: [{ id: 'holderName', value: 'Trần Thị Bình' }, { id: 'id_number', value: '079192000123' }] },
+    { docType: 'to-khai-1.004873', fields: [{ id: 'purpose', value: 'Kết hôn' }] },
+  ])
+  assert.deepEqual(confirmed(s), [{ docType: 'can-cuoc', source: 'anh-1' }, { docType: 'to-khai', source: 'anh-2' }])
+})
+
+test('followUpPapers skips a form kept without a valid code, and a code is kept only on a form', () => {
+  const s = memory()
+  addPaper({ docType: 'to-khai', source: 'anh-1', fields: [{ id: 'purpose', value: 'x' }] }, s)
+  assert.deepEqual(followUpPapers(s), [])
+  addPaper({ docType: 'to-khai', form: '../x', source: 'anh-2', fields: [{ id: 'purpose', value: 'x' }] }, s)
+  assert.deepEqual(followUpPapers(s), [])
+  addPaper({ docType: 'can-cuoc', form: '1.004873', source: 'anh-3', fields: [{ id: 'holderName', value: 'An' }] }, s)
+  assert.deepEqual(followUpPapers(s), [{ docType: 'can-cuoc', fields: [{ id: 'holderName', value: 'An' }] }])
+  assert.deepEqual(followUpPapers(memory()), [])
+})
+
+test('earlierPapers hands the paper reply the confirmed papers with their source, a form under its own code', () => {
+  const s = memory()
+  addPaper(cccd, s)
+  addPaper({ docType: 'to-khai', form: '1.004873', source: 'anh-2', fields: [{ id: 'purpose', value: 'Kết hôn' }] }, s)
+  assert.deepEqual(earlierPapers(s), [
+    { source: 'anh-1', docType: 'can-cuoc', fields: cccd.fields },
+    { source: 'anh-2', docType: 'to-khai-1.004873', fields: [{ id: 'purpose', value: 'Kết hôn' }] },
+  ])
+  assert.deepEqual(earlierPapers(memory()), [])
+  const codeless = memory()
+  addPaper({ docType: 'to-khai', source: 'anh-3', fields: [{ id: 'purpose', value: 'x' }] }, codeless)
+  assert.deepEqual(earlierPapers(codeless), [], 'a form kept without its code is left out')
 })

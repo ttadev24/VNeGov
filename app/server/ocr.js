@@ -34,11 +34,12 @@ export const BLANK = 'Không đọc được chữ trên ảnh'
 /**
  * Sends the file to the OCR service (ocr/server.py) and returns { pages: [{ width, height, lines: [{ text, box }] }] }.
  * The buffer lives only for this call. Throws HttpError: 503 when reading is switched off or the service does not answer,
- * the service's own 413/415/422 with a Vietnamese message, 422 when no page holds any text.
+ * the service's own 413/415/422 with a Vietnamese message, 422 when no page holds any text unless allowBlank is set
+ * (a vision model can still read handwriting or tell that a photo is not a paper).
  */
 const PREVIEW_PREFIX = 'data:image/jpeg;base64,'
 
-export async function readPages(buf, type, { maxPages = 2, signal, fetch: send = globalThis.fetch } = {}) {
+export async function readPages(buf, type, { maxPages = 2, signal, fetch: send = globalThis.fetch, allowBlank = false } = {}) {
   if (process.env.OCR_ENABLED === 'false') throw new HttpError(503, OFF)
   const base = (process.env.OCR_URL || 'http://ocr:8000').replace(/\/+$/, '')
   let res
@@ -57,7 +58,7 @@ export async function readPages(buf, type, { maxPages = 2, signal, fetch: send =
   if (!res.ok) throw Object.assign(new HttpError(503, OFF), { detail: `OCR HTTP ${res.status}` })
   // A parse error would quote the start of the body, which is recognized text from the citizen's paper.
   const { pages } = await res.json().catch(() => { throw Object.assign(new HttpError(503, OFF), { detail: 'OCR body is not JSON' }) })
-  if (!Array.isArray(pages) || !pages.some((page) => page.lines?.some((line) => line.text?.trim()))) throw new HttpError(422, BLANK)
+  if (!Array.isArray(pages) || (!allowBlank && !pages.some((page) => page.lines?.some((line) => line.text?.trim())))) throw new HttpError(422, BLANK)
   return {
     pages: pages.map(({ width, height, lines, preview }) => ({
       width,

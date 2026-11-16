@@ -18,9 +18,9 @@
 // For more information, visit: https://github.com/ttadev24/VNeGov
 // ============================================================================
 'use client'
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import Link from 'next/link'
-import { Camera, ListChecks, PhoneCall } from '@phosphor-icons/react'
+import { Camera, ListChecks, Lock, PhoneCall } from '@phosphor-icons/react'
 import { askScreen, opensChecklist } from '../../lib/askScreen.js'
 import { NO_ID_NUMBERS } from '../../lib/askParam.js'
 import { ASK_BACK_REASON, choiceView } from '../../lib/blocks.js'
@@ -68,6 +68,11 @@ export default function LargeAsk({ a }) {
   const [composing, setComposing] = useState(false)
   const [calling, setCalling] = useState(false)
   const questionId = useId()
+  // A photo taken from the asking screen starts a turn of its own: show it, even when the person had chosen to ask again.
+  const photoTurn = a.messages.at(-1)?.kind === 'papers' ? a.messages.at(-1).id : null
+  useEffect(() => { if (photoTurn !== null) setComposing(false) }, [photoTurn])
+  // Arriving from "Chụp thêm giấy tờ" or "Tải giấy tờ": the asking screen holds "Chụp giấy tờ", even after an earlier answer.
+  useEffect(() => { if (a.camera.asked) setComposing(true) }, [a.camera.asked])
   const screen = askScreen({ messages: a.messages, busy: a.busy, composing })
   const m = a.messages.at(-1)
   const r = m?.result
@@ -83,9 +88,10 @@ export default function LargeAsk({ a }) {
     const code = a.serviceCode
     const links = (
       <div className="step-links step-after">
-        <Link className="btn" href={code ? `/doc-giay?thu-tuc=${encodeURIComponent(code)}&chup=1` : '/doc-giay?chup=1'}><Camera aria-hidden="true" />Chụp giấy tờ</Link>
+        <button type="button" id={a.camera.id} className="btn" disabled={a.busy} onClick={a.camera.open}><Camera aria-hidden="true" />Chụp giấy tờ</button>
         <Link className="btn" href={code ? `/phieu?thu-tuc=${encodeURIComponent(code)}` : '/thu-tuc'}><ListChecks aria-hidden="true" />Lập phiếu chuẩn bị</Link>
         <button type="button" className="btn" onClick={() => setCalling(true)}><PhoneCall aria-hidden="true" />Gọi cán bộ hỗ trợ</button>
+        {a.camera.note && <p className="paper-note"><Lock aria-hidden="true" />{a.camera.note}</p>}
       </div>
     )
     return (
@@ -134,6 +140,17 @@ export default function LargeAsk({ a }) {
     const own = opensChecklist(r)
     return (
       <Step title="Câu trả lời" onBack={own ? askAgain : undefined} backLabel="Hỏi tiếp" onNext={own ? undefined : askAgain} nextLabel="Hỏi tiếp">
+        {a.reply(m)}
+      </Step>
+    )
+  }
+
+  // A turn of photos: the paper cards, each reading in turn, then the reply. The reply's "Lập phiếu chuẩn bị" is the primary
+  // when it has one; otherwise "Hỏi tiếp" is.
+  if (screen === 'papers') {
+    const own = Boolean(m.reply) && opensChecklist(m.reply)
+    return (
+      <Step title="Giấy bác vừa gửi" onBack={own ? askAgain : undefined} backLabel="Hỏi tiếp" onNext={own ? undefined : askAgain} nextLabel="Hỏi tiếp" nextDisabled={a.busy}>
         {a.reply(m)}
       </Step>
     )

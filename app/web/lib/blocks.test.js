@@ -37,8 +37,10 @@ test('checklistHref opens the sheet only when the actions offer the checklist fo
   assert.equal(checklistHref(undefined, '1.004873'), null)
 })
 
-test('actionHref upload goes to /doc-giay and read has no address', () => {
-  assert.equal(actionHref({ kind: 'upload' }), '/doc-giay')
+test('actionHref upload opens the chat with attachments and read has no address', () => {
+  assert.equal(actionHref({ kind: 'upload' }), '/hoi-dap?dinh-kem=1')
+  assert.equal(actionHref({ kind: 'upload' }, { serviceCode: '1.004873' }), '/hoi-dap?dinh-kem=1&thu-tuc=1.004873')
+  assert.equal(actionHref({ kind: 'upload' }, { serviceCode: '../x' }), '/hoi-dap?dinh-kem=1')
   assert.equal(actionHref({ kind: 'read' }), null)
 })
 

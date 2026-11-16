@@ -85,7 +85,7 @@ test('with no paper confirmed the declaration downloads blank as "Tải tờ kha
 })
 
 test('a confirmed paper with values turns the form into "Tải tờ khai điền sẵn"', async ({ page }) => {
-  // A paper as /doc-giay leaves it in this tab after "Xác nhận"; the values are made up.
+  // A paper as Hỏi đáp leaves it in this tab after "Xác nhận, thêm vào phiếu"; the values are made up.
   const giay = [{ docType: 'can-cuoc', source: 'anh-1', fields: [{ id: 'holderName', value: 'Nguyễn Văn Mẫu' }] }]
   await page.addInitScript((papers) => { if (!sessionStorage.getItem('vnegov.giay')) sessionStorage.setItem('vnegov.giay', JSON.stringify(papers)) }, giay)
   await page.goto(`/phieu?thu-tuc=${SERVICE}`)

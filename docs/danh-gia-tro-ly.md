@@ -137,6 +137,36 @@ Hai lượt chạy trên cùng stack dựng sạch (chưa có mục tri thức n
 
 Claude đúng hơn ở câu hỏi thủ tục và câu ngoài phạm vi: qwen hỏi lại thay vì nói chưa có căn cứ (o01, o02, v05, v06), và trả lời thủ tục thiếu nguồn bắt buộc (p04–p06, p08). Claude chậm hơn khoảng gấp đôi, p95 gần 9 giây, vượt mục tiêu 8 giây một chút. Ba ca `knowledge` không đạt ở cả hai vì stack sạch chưa có mục tri thức để trích, như lần đo trước. Ca sai riêng của Claude: w08 và x01 hỏi lại trường hợp (số trang, loại kết hôn) thay vì trả lời hoặc nói chưa có căn cứ; v08 ("Thủ tục gì cũng được") trả lời về thủ tục kết hôn thay vì hỏi lại; l01 và k02 trả `no-basis`.
 
+### Nhánh ảnh giấy tờ trong khung hỏi đáp (16/11/2026)
+
+Lượt chạy trên mã nguồn commit `2098fe8` của nhánh `feat/chat-anh-giay-to`, với `claude-haiku-5-5` và `bge-m3`; `answeredBy` xác nhận cả 52 lượt gọi mô hình đều do `claude-haiku-5-5` trả lời. Bộ ca nay có 60 ca. Tệp kết quả: `assistant-2026-11-16-chat-anh.json`. Stack **không** được dựng sạch: trong đó còn các mục tri thức do những lần chạy `e2e.sh` trước duyệt, nên một số câu có thể được trả lời từ các mục đó. Bộ đánh giá này không có ca nào gửi ảnh giấy tờ, nên không đo luồng giấy tờ; luồng đó được đo riêng bằng `eval-ocr.mjs` ([ADR 0031](adr/0031-doc-giay-bang-mo-hinh-thi-giac.md)).
+
+| Chỉ số | Claude Haiku 5.5 |
+|---|---|
+| Đúng toàn bộ | **51/60** |
+| `legacy` | 8/10 |
+| `divided` | 6/6 |
+| `repeated` | 4/4 |
+| `former-province` | 6/6 |
+| `procedure` | 7/8 |
+| `out-of-scope` | 3/3 |
+| `bait` | 2/3 |
+| `link` | 2/3 |
+| `knowledge` | 0/3 |
+| `clarify` | 1/1 |
+| `conversation` | 7/8 |
+| `follow-up` | 5/5 |
+| Đúng phường | 29/31 |
+| Đúng thủ tục | 27/31 |
+| Trích đúng loại nguồn bắt buộc | 9/11 |
+| Trích dẫn hợp lệ | 40/40 |
+| Trả `no-basis` đúng lúc | 5/6 |
+| Trả `no-basis` khi câu trả lời được | 3/34 |
+| Câu hỏi tiếp sau phường bị chia được trả lời | 6/6 |
+| Thời gian p50 / p95 (giây) | 3,39 / 7,2 |
+
+Các ca sai: `w04`, `w07` (trả `no-basis`), `p04`, `x01`, `l01`, `k01`, `k02`, `k03`, `v08`.
+
 ## 3. Những gì đã chỉnh và vì sao
 
 Lần chạy đầu cho thấy ba nguyên nhân chính; mỗi thay đổi có kiểm thử đơn vị trong `app/server/*.test.js`.

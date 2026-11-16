@@ -68,7 +68,7 @@ test('both parameters are removed from the address, other parameters and the has
 })
 
 test('the citizen pages, the open data pages and the law pages have the mode; the home page only carries the button', () => {
-  assert.deepEqual(LARGE_PATHS, ['/hoi-dap', '/thu-tuc', '/doc-giay', '/phieu', '/theo-doi', '/nguon', '/do-thi'])
+  assert.deepEqual(LARGE_PATHS, ['/hoi-dap', '/thu-tuc', '/phieu', '/theo-doi', '/nguon', '/do-thi'])
   for (const p of [...LARGE_PATHS, '/id/law/nd-123-2015', '/id/service/1.004873']) assert.equal(isLargePath(p), true, p)
   for (const p of ['/', '/thiet-ke', '/id', '/so/duyet']) assert.equal(isLargePath(p), false, p)
   for (const p of ['/', ...LARGE_PATHS, '/id/law/nd-123-2015']) assert.equal(bigTextPath(p), true, p)

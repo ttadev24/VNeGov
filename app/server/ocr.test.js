@@ -61,6 +61,11 @@ test('a page with no text gives 422 "Không đọc được chữ trên ảnh"',
   await assert.rejects(readPages(Buffer.from('x'), 'image/png', { fetch: answer(200, { pages: [page([]), page([{ text: '  ', box: [0, 0, 1, 1] }])] }) }), (err) => err.status === 422 && err.message === BLANK)
 })
 
+test('readPages with allowBlank returns pages without lines', async () => {
+  const result = await readPages(Buffer.from('x'), 'image/png', { allowBlank: true, fetch: answer(200, { pages: [{ width: 800, height: 1000, lines: [] }] }) })
+  assert.deepEqual(result.pages[0].lines, [])
+})
+
 test('an unreachable service gives 503 "Chưa bật đọc giấy tờ"', async () => {
   const fetch = async () => { throw new TypeError('fetch failed') }
   await assert.rejects(readPages(Buffer.from('x'), 'image/png', { fetch }), (err) => err.status === 503 && err.message === 'Chưa bật đọc giấy tờ')

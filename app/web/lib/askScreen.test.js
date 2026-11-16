@@ -67,6 +67,15 @@ test('composing always means the asking screen, even while busy or after an answ
   assert.equal(askScreen({ messages: answered, busy: true, composing: true }), 'ask')
 })
 
+test('a turn of photos is the papers screen while it is read and after, unless the person chose to ask again', () => {
+  const photos = { id: 0, role: 'user', text: '', files: [{ key: 0, name: 'can-cuoc.png', url: null }] }
+  const turn = { id: 1, role: 'bot', kind: 'papers', message: '', items: [{ key: 0, source: 'anh-1', state: 'reading' }] }
+  assert.equal(askScreen({ messages: [photos, turn], busy: true, composing: false }), 'papers')
+  assert.equal(askScreen({ messages: [photos, turn], busy: false, composing: false }), 'papers')
+  assert.equal(askScreen({ messages: [photos, turn], busy: false, composing: true }), 'ask')
+  assert.equal(askScreen({ messages: [photos, turn, user], busy: true, composing: false }), 'searching')
+})
+
 test('a reply kind nobody planned for is not a dead end: it offers the officer', () => {
   assert.equal(screen({ kind: 'something-new' }), 'ask-officer')
 })

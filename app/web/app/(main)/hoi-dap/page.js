@@ -19,11 +19,13 @@
 // ============================================================================
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import { ArrowClockwise, FilePdf } from '@phosphor-icons/react'
 import { publicApi } from '../../../lib/api.js'
 import { readChat, saveChat } from '../../../lib/intent.js'
 import { useLargeText } from '../../../components/LargeTextContext.js'
 import LargeAsk from '../../../components/large/LargeAsk.js'
-import { rememberConversation } from '../../../lib/paperSession.js'
+import { addPaper, confirmed, earlierPapers, followUpPapers, rememberConversation } from '../../../lib/paperSession.js'
+import { askPapers, chatToSave, confirmedPaper, corrected, expectedTypes, pickFiles, readAll, readFailure, replyBody, replyFailure, settled, takeSource } from '../../../lib/paperTurn.js'
 import { askHistory } from '../../../lib/helpers.js'
 import { ASK_BACK_REASON, choiceView, followUp, latestAnswerId, replyView } from '../../../lib/blocks.js'
 import ReadAloud from '../../../components/ReadAloud.js'
@@ -32,6 +34,9 @@ import AnswerCard from '../../../components/answer/AnswerCard.js'
 import NoBasisCard from '../../../components/answer/NoBasisCard.js'
 import GreetingCard from '../../../components/answer/GreetingCard.js'
 import ErrorCard from '../../../components/answer/ErrorCard.js'
+import PaperReplyCard from '../../../components/answer/PaperReplyCard.js'
+import PaperCard from '../../../components/paper/PaperCard.js'
+import Skeleton from '../../../components/ui/Skeleton.js'
 import ChoiceBlock from '../../../components/answer/blocks/ChoiceBlock.js'
 import OfficerAsk from '../../../components/answer/OfficerAsk.js'
 import AsOfControl from '../../../components/AsOfControl.js'
@@ -43,10 +48,23 @@ import { MAX_QUESTION, NO_ID_NUMBERS, readAskParam } from '../../../lib/askParam
 
 const EXAMPLES = ['Phường cũ của tôi nay là phường nào?', 'Khai sinh cho con cần giấy tờ gì?', 'Chứng thực bản sao ở đâu?']
 
+const FILE_TYPES = 'image/jpeg,image/png,image/webp,application/pdf'
+const SERVICE_CODE = /^\d\.\d{6}$/
+const FILES_ID = 'question-files' // the Composer's buttons: `${id}-files` and `${id}-camera`
+const CAMERA_ID = 'question-camera'
+const DEFAULT_MAX_FILES = 4
+// The server says whether photos go to a cloud reader, never which model reads them. The line waits for its answer; when it
+// cannot be asked, the line makes no promise that the photo stays on this server.
+const CLOUD_NOTE = 'Ảnh được gửi tới dịch vụ AI để đọc và không được lưu lại.'
+const LOCAL_NOTE = 'Ảnh chỉ dùng trong phiên này, tự xoá khi bạn rời trang, không lưu vào hệ thống.'
+const ASK_TOO_BIG = 'Câu hỏi kèm các giấy bạn đã xác nhận quá lớn để gửi. Hãy hỏi ngắn hơn, hoặc hỏi cán bộ.'
+const sourceNumber = (source) => Number(/^anh-(\d+)$/.exec(source ?? '')?.[1] ?? 0)
+
 export default function AskPage() {
   const large = useLargeText()
   const viewing = useViewDay() // the day viewed (null: today); an answer given for another day says so
-  // { id, role: 'user', text, choice? } | { id, role: 'bot', question, history, wardCode?, serviceCode?, facts?, clarifyRounds, askedByVoice, result?, error? }
+  // { id, role: 'user', text, choice?, files? } | { id, role: 'bot', question, history, wardCode?, serviceCode?, facts?, clarifyRounds, askedByVoice, result?, error? }
+  // | { id, role: 'bot', kind: 'papers', message, serviceCode?, items: [PaperCard item], replying?, reply?, replyError? }
   const [messages, setMessages] = useState(readChat)
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -62,12 +80,28 @@ export default function AskPage() {
   const inputRef = useRef(null)
   const nextId = useRef(Math.max(-1, ...messages.map((m) => m.id)) + 1)
   const scrollTo = useRef(null)
+  const [attached, setAttached] = useState([]) // { key, file, name, url } of the files that go with the next question
+  const [refused, setRefused] = useState([]) // { name, reason } of the files just turned away
+  const [paperInfo, setPaperInfo] = useState({ note: null, max: DEFAULT_MAX_FILES })
+  const fileInput = useRef(null)
+  const cameraInput = useRef(null)
+  const urls = useRef(new Set()) // the object URLs of the photos, freed when the person leaves
+  const fileKey = useRef(0)
+  const lastSource = useRef(0)
+  const pageService = useRef(null) // the procedure named by ?thu-tuc=
+  const services = useRef(null)
+  const edits = useRef(new Map()) // key -> values of each paper card as corrected so far, read when a turn's reply is asked for
+  const [attachAsked, setAttachAsked] = useState(false) // the address asked for the picker: Chữ lớn opens its asking screen
 
   const getPlayer = () => (player.current ??= createPlayer())
 
   useEffect(() => {
     mounted.current = true
     publicApi('/voice').then((v) => setSpeak(Boolean(v.speak)), () => setSpeak(false))
+    publicApi('/assistant').then(
+      (a) => setPaperInfo({ note: a.paperCloud === false ? LOCAL_NOTE : CLOUD_NOTE, max: Number.isInteger(a.paperMaxFiles) && a.paperMaxFiles > 0 ? a.paperMaxFiles : DEFAULT_MAX_FILES }),
+      () => setPaperInfo((p) => ({ ...p, note: CLOUD_NOTE })),
+    )
     const onKey = (e) => e.key === 'Escape' && player.current?.stop()
     document.addEventListener('keydown', onKey)
     return () => {
@@ -75,6 +109,8 @@ export default function AskPage() {
       document.removeEventListener('keydown', onKey)
       player.current?.close() // leaving the page silences it, cancels its requests and frees the audio context
       player.current = null
+      urls.current.forEach((u) => URL.revokeObjectURL(u))
+      urls.current.clear()
     }
   }, [])
 
@@ -82,7 +118,7 @@ export default function AskPage() {
   useEffect(() => { setReadMode(loadReadMode(large ? 'always' : 'voice')) }, [large])
 
   useEffect(() => {
-    saveChat(messages)
+    saveChat(chatToSave(messages))
     if (scrollTo.current === null) return
     document.getElementById(`m-${scrollTo.current}`)?.scrollIntoView({ block: 'nearest' })
     scrollTo.current = null
@@ -106,11 +142,14 @@ export default function AskPage() {
     setBusy(true)
     const body = { ...req, clarifyRounds: req.clarifyRounds ?? 0 }
     Object.keys(body).forEach((k) => body[k] === undefined && delete body[k])
+    // Only the papers the citizen confirmed ride along (spec 6.4, 6.6); they go in the request only, never into the saved chat.
+    const papers = askPapers(followUpPapers())
+    if (papers.length) body.papers = papers
     const bot = { id: nextId.current++, role: 'bot', ...req, clarifyRounds: req.clarifyRounds ?? 0, askedByVoice }
     try {
       bot.result = await publicApi('/ask', { method: 'POST', body })
     } catch (e) {
-      bot.error = e.message
+      bot.error = e.status === 413 && body.papers ? ASK_TOO_BIG : e.message
     }
     setBusy(false)
     // What was settled for a procedure goes to the sheet of that procedure (/phieu): option values only, never a value read from a paper.
@@ -136,6 +175,192 @@ export default function AskPage() {
     else ask(question)
   }, []) // once, on arrival
 
+  // "Tải giấy tờ" and "Chụp" elsewhere open the chat with ?dinh-kem=1 (and &chup=1, &thu-tuc=<code>). The flags leave the address
+  // once used, so a reload does not open the picker again; the procedure stays the one the photos are for.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search)
+    const code = params.get('thu-tuc')
+    if (code && SERVICE_CODE.test(code)) pageService.current = code
+    const camera = params.get('chup') === '1'
+    if (params.get('dinh-kem') !== '1' && !camera) return
+    const url = new URL(location.href)
+    url.searchParams.delete('dinh-kem')
+    url.searchParams.delete('chup')
+    history.replaceState(history.state, '', url)
+    setAttachAsked(true)
+    // A browser may refuse to open a picker without a tap on this page; then the focused button is one Enter or tap away.
+    const button = camera ? document.getElementById(CAMERA_ID) : document.getElementById(FILES_ID) ?? document.getElementById(CAMERA_ID)
+    button?.focus()
+    if (camera) cameraInput.current?.click()
+  }, []) // once, on arrival
+
+  const openPicker = (kind) => (kind === 'camera' ? cameraInput : fileInput).current?.click()
+  const keep = (url) => { urls.current.add(url); return url }
+  const entry = (file) => ({ key: fileKey.current++, file, name: file.name, url: file.type === 'application/pdf' ? null : keep(URL.createObjectURL(file)) })
+
+  function picked(event) {
+    const chosen = Array.from(event.target.files ?? [])
+    event.target.value = ''
+    if (!chosen.length) return
+    if (large) {
+      // One task per screen: in Chữ lớn a photo is sent as soon as it is taken, with the words in the box as its message.
+      const { files, refused: out } = pickFiles(chosen, { max: paperInfo.max })
+      sendPapers(files.map(entry), input, out)
+      return
+    }
+    // The limit counts the files already attached, so the reason names the real number.
+    const { files, refused: out } = pickFiles([...attached.map((a) => a.file), ...chosen], { max: paperInfo.max })
+    setAttached(files.map((f) => attached.find((a) => a.file === f) ?? entry(f)))
+    setRefused(out)
+  }
+
+  function removeFile(key) {
+    const gone = attached.find((a) => a.key === key)
+    if (gone?.url) { URL.revokeObjectURL(gone.url); urls.current.delete(gone.url) }
+    setAttached((list) => list.filter((a) => a.key !== key))
+    setRefused([])
+    inputRef.current?.focus() // the removed thumbnail took the focus with it
+  }
+
+  function nextSource() {
+    const { last, source } = takeSource(lastSource.current, confirmed())
+    lastSource.current = last
+    return source
+  }
+
+  // The kinds of paper the procedure asks for: a hint for the reader, which guesses from the photo alone without it.
+  async function loai(code) {
+    if (!code) return []
+    services.current ??= publicApi('/services').catch(() => { services.current = null; return [] })
+    return expectedTypes(await services.current, code)
+  }
+
+  // The procedure the photos are for: the one the address named, else the one the conversation is about.
+  function turnService() {
+    const last = messages.findLast((m) => m.role === 'bot' && (m.result?.serviceCode || m.reply?.serviceCode))
+    return pageService.current ?? last?.result?.serviceCode ?? last?.reply?.serviceCode
+  }
+
+  const patchTurn = (id, patch) => setMessages((list) => list.map((m) => (m.id === id ? { ...m, ...patch } : m)))
+  const patchItem = (id, key, patch) => setMessages((list) => list.map((m) => (m.id === id
+    ? { ...m, items: m.items.map((i) => (i.key === key ? { ...i, ...(typeof patch === 'function' ? patch(i) : patch) } : i)) }
+    : m)))
+
+  // A turn of photos: each file is read in turn while its card shows how it goes, then the server checks what was read and
+  // replies. The values read stay in this page; the reply gets types and fields only, never a photo.
+  async function sendPapers(entries, text, out = []) {
+    if (busy || (!entries.length && !out.length)) return
+    getPlayer().unlock()
+    getPlayer().stop()
+    heard.current = false // the words sent with the photos are spent, like a question's
+    const message = text.trim()
+    const serviceCode = turnService()
+    const items = [
+      ...entries.map((e) => ({ key: e.key, source: nextSource(), name: e.name, url: e.url, file: e.file, state: 'reading' })),
+      ...out.map((r) => ({ key: fileKey.current++, name: r.name, state: 'error', error: r.reason })),
+    ]
+    const userId = nextId.current++
+    const turnId = nextId.current++
+    scrollTo.current = userId
+    setMessages((list) => [...list,
+      { id: userId, role: 'user', text: message, files: entries.map(({ key, name, url }) => ({ key, name, url })) },
+      { id: turnId, role: 'bot', kind: 'papers', message, serviceCode, items }])
+    setInput('')
+    setAttached([])
+    setRefused([])
+    setBusy(true)
+    try {
+      await readAndReply(turnId, { items, message, serviceCode })
+    } catch (e) {
+      // A fault of this page, not of a file: the turn still ends, says so, and no card is left reading.
+      setMessages((list) => list.map((m) => (m.id === turnId
+        ? { ...m, replying: false, replyError: replyFailure(e), items: m.items.map((i) => (i.state === 'reading' ? { ...i, state: 'error', ...readFailure(e) } : i)) }
+        : m)))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function readAndReply(turnId, { items, message, serviceCode }) {
+    const kinds = await loai(serviceCode)
+    const readOne = async (item) => {
+      const n = sourceNumber(item.source)
+      const query = new URLSearchParams({ ...(serviceCode && { thuTuc: serviceCode }), ...(n <= 99 && { anh: String(n) }), ...(kinds.length && { loai: kinds.join(',') }) })
+      try {
+        const reading = await publicApi(`/papers/read?${query}`, { method: 'POST', body: item.file, headers: { 'Content-Type': item.file.type } })
+        const card = settled(reading)
+        if (card.values) edits.current.set(item.key, card.values)
+        patchItem(turnId, item.key, card)
+        return reading
+      } catch (e) {
+        const failed = readFailure(e)
+        patchItem(turnId, item.key, { state: 'error', ...failed })
+        throw new Error(failed.error)
+      }
+    }
+    const results = await readAll(items.filter((i) => i.state === 'reading'), readOne)
+    // The reply checks the papers as they are now: a card corrected while the next file was still read counts with its correction.
+    const read = results.filter((r) => r.reading).map((r) => corrected({ source: r.file.source, reading: r.reading, values: edits.current.get(r.file.key) }))
+    await replyTo(turnId, { message, items: read, serviceCode })
+  }
+
+  // The server's checks and reply for what was read. With no paper among the photos there is nothing to check: no call, and
+  // the cards' own sentences are the reply. The papers confirmed before go along, so this turn's are checked against them too.
+  async function replyTo(turnId, { message, items, serviceCode }) {
+    const body = replyBody({ message, items, serviceCode, earlier: earlierPapers() })
+    if (!body) return
+    patchTurn(turnId, { replying: true, replyError: undefined })
+    try {
+      const reply = await publicApi('/papers/reply', { method: 'POST', body })
+      patchTurn(turnId, { replying: false, reply })
+    } catch (e) {
+      patchTurn(turnId, { replying: false, replyError: replyFailure(e) })
+    }
+  }
+
+  // "Thử lại" on a failed reply asks again with the papers as they are now, without reading the photos again.
+  async function retryReply(m) {
+    if (busy) return
+    setBusy(true)
+    try {
+      await replyTo(m.id, { message: m.message, items: m.items.filter((i) => i.state === 'paper').map(corrected), serviceCode: m.serviceCode })
+    } catch (e) {
+      patchTurn(m.id, { replying: false, replyError: replyFailure(e) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // A correction on a confirmed card is kept for the sheet at once: the paper of the same type is saved again over the old values.
+  function editItem(m, item, id, value) {
+    const values = { ...item.values, [id]: value }
+    edits.current.set(item.key, values)
+    if (item.confirmed) addPaper(confirmedPaper({ ...item, values }))
+    patchItem(m.id, item.key, { values })
+  }
+
+  // Only a confirmed paper is kept for the sheet, the declaration form and the follow-up questions (sessionStorage, this tab only).
+  function confirmItem(m, item) {
+    addPaper(confirmedPaper(item))
+    patchItem(m.id, item.key, { confirmed: true })
+  }
+
+  // "Thử lại" on a failed file sends it again as a new turn; the old card gives up its button so it cannot start another.
+  function retryItem(m, item) {
+    if (busy) return
+    patchItem(m.id, item.key, { retry: false })
+    sendPapers([{ key: fileKey.current++, file: item.file, name: item.name, url: item.url }], '')
+  }
+
+  // Chữ lớn sends a photo the moment it is taken, so while a turn runs its pickers stay shut (the photo would be dropped).
+  const pickLocked = large && busy
+
+  function submit(text) {
+    if (attached.length) return sendPapers(attached, text)
+    setRefused([])
+    return ask(text)
+  }
+
   function ask(text, byVoice = heard.current) {
     const question = text.trim()
     if (!question || busy) return
@@ -145,7 +370,7 @@ export default function AskPage() {
     // A new question keeps what the last answer settled: the ward and the person's circumstances. The procedure is only a hint
     // (prevServiceCode): the new question may be about another one, so it never starts that procedure's rule questions.
     const prev = messages.findLast((m) => m.role === 'bot' && m.result)
-    const history = askHistory(messages)
+    const history = askHistory(messages.filter((m) => !(m.files && !m.text))) // a turn of photos alone has no words to recall
     setMessages((list) => [...list, { id: nextId.current++, role: 'user', text: question }])
     setInput('')
     return send({ question, history, wardCode: prev?.result.ward?.code ?? prev?.wardCode, facts: prev?.facts, prevServiceCode: prev?.result.serviceCode ?? prev?.serviceCode ?? prev?.prevServiceCode }, byVoice)
@@ -182,7 +407,38 @@ export default function AskPage() {
   const readingOf = (m) => (reading?.id === m.id ? reading : null)
   const handlers = (m) => ({ onRead: () => startReading(m), onPause: () => getPlayer().pause(), onResume: () => getPlayer().resume(), onStop: () => getPlayer().stop() })
 
+  function paperTurn(m) {
+    return (
+      <div className="paper-turn">
+        {m.items.map((item) => (
+          <PaperCard key={item.key} item={item} busy={busy} pickLocked={pickLocked} onChange={(id, v) => editItem(m, item, id, v)} onConfirm={() => confirmItem(m, item)}
+            onRetake={() => openPicker('camera')} onOther={() => openPicker('files')} onRetry={item.file && item.retry ? () => retryItem(m, item) : undefined}
+            onType={large ? undefined : () => inputRef.current?.focus()} />
+        ))}
+        {m.replying && (
+          <div aria-busy="true">
+            <Skeleton lines={2} />
+            <span className="visually-hidden" role="status">Đang kiểm các giấy</span>
+          </div>
+        )}
+        {m.reply && <PaperReplyCard reply={m.reply} latest={m.id === primaryId} onAsk={(q) => ask(q, false)} onUpload={() => openPicker('files')} disabled={busy} />}
+        {m.replyError && (
+          <article className="notice-card" data-tone="error" role="alert">
+            <p className="notice-title">Chưa trả lời được lúc này</p>
+            <p>{m.replyError}</p>
+            <p className="notice-keep">Các giấy đã đọc vẫn còn ở trên.</p>
+            <div className="blk-actions"><button type="button" className="btn" disabled={busy} onClick={() => retryReply(m)}><ArrowClockwise aria-hidden="true" />Thử lại</button></div>
+          </article>
+        )}
+      </div>
+    )
+  }
+
+  // Only the newest reply with a procedure, answer or paper reply, holds the primary "Lập phiếu chuẩn bị" (ids only grow).
+  const primaryId = Math.max(latestAnswerId(messages) ?? -1, messages.findLast((m) => m.reply)?.id ?? -1)
+
   function reply(m) {
+    if (m.kind === 'papers') return paperTurn(m)
     if (m.error) return <ErrorCard message={m.error} question={m.question} canRetry={isLatest(m)} onRetry={() => send({ question: m.question, history: m.history, wardCode: m.wardCode, serviceCode: m.serviceCode, prevServiceCode: m.prevServiceCode, facts: m.facts, clarifyRounds: m.clarifyRounds, replyTo: m.replyTo, wardReply: m.wardReply }, m.askedByVoice)} />
     const r = m.result
     const choices = choiceView(r)
@@ -196,7 +452,7 @@ export default function AskPage() {
     }
     if (r.kind === 'answer') {
       const read = speak && r.speech?.length ? { speech: r.speech, reading: readingOf(m), ...handlers(m) } : null
-      return <AnswerCard uid={m.id} result={r} question={m.question} facts={m.facts} read={read} asOfNote={asOfNote(r)} latest={m.id === latestAnswerId(messages)} />
+      return <AnswerCard uid={m.id} result={r} question={m.question} facts={m.facts} read={read} asOfNote={asOfNote(r)} latest={m.id === primaryId} />
     }
     const view = replyView(r)
     // A suggestion is a new question, not an answer to this one.
@@ -208,15 +464,37 @@ export default function AskPage() {
     return null
   }
 
+  // The person's photos as thumbnails above their message; a PDF has no picture of its own here, so it shows its name.
+  const photoBubble = (m) => (
+    <div key={m.id} id={`m-${m.id}`} className="msg me msg-photos">
+      {m.files.length > 0 && (
+        <ul className="msg-thumbs" aria-label="Ảnh đã gửi">
+          {m.files.map((f) => <li key={f.key}>{f.url ? <img src={f.url} alt={f.name} /> : <span className="msg-thumb-file"><FilePdf aria-hidden="true" />{f.name}</span>}</li>)}
+        </ul>
+      )}
+      {m.text && <p>{m.text}</p>}
+    </div>
+  )
+
   const onMicTap = () => { getPlayer().stop(); getPlayer().unlock() } // stops the reading and unlocks sound for the answer
   const onInput = (text) => { setInput(text); if (!text) heard.current = false }
   const onMicText = (text, final) => { setInput(text); if (final) { heard.current = true; inputRef.current?.focus() } }
 
+  const pickers = (
+    <>
+      <input ref={fileInput} type="file" accept={FILE_TYPES} multiple hidden onChange={picked} />
+      <input ref={cameraInput} type="file" accept={FILE_TYPES} capture="environment" hidden onChange={picked} />
+    </>
+  )
+
   if (large) {
     const last = messages.findLast((m) => m.role === 'bot' && m.result?.serviceCode)
     return (
-      <LargeAsk a={{ messages, busy, input, setInput, onInput, inputRef, maxQuestion: MAX_QUESTION, micNote, setMicNote, onMicText, onMicTap, body, reply,
-        ask: (text) => ask(text), choose, typed, serviceCode: last?.result.serviceCode }} />
+      <>
+        {pickers}
+        <LargeAsk a={{ messages, busy, input, setInput, onInput, inputRef, maxQuestion: MAX_QUESTION, micNote, setMicNote, onMicText, onMicTap, body, reply,
+          ask: (text) => ask(text), choose, typed, serviceCode: last?.result.serviceCode, camera: { id: CAMERA_ID, open: () => openPicker('camera'), note: paperInfo.note, asked: attachAsked } }} />
+      </>
     )
   }
 
@@ -228,11 +506,13 @@ export default function AskPage() {
       </div>
       <p className="ask-lead">Hỏi bằng lời của bạn, nêu tên phường hoặc xã nếu có. Câu trả lời nào cũng kèm điều luật; câu chưa có căn cứ sẽ chuyển cho cán bộ.</p>
 
+      {pickers}
       <div className="ask-chat" role="log" aria-live="polite" aria-label="Cuộc trò chuyện" aria-busy={busy}>
         {messages.map((m) => (m.role === 'user'
-          ? <p key={m.id} id={`m-${m.id}`} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
+          ? m.files ? photoBubble(m) : <p key={m.id} id={`m-${m.id}`} className="msg me" data-choice={m.choice ? '' : undefined}>{m.text}</p>
           : <div key={m.id} id={`m-${m.id}`} className="msg ai">{reply(m)}</div>))}
-        {busy && (
+        {/* A turn of photos shows its own progress on each card. */}
+        {busy && messages.at(-1)?.kind !== 'papers' && (
           <div className="msg ai" role="status">
             <div className="skeleton" style={{ '--sk-w': '70%' }} />
             <div className="skeleton" style={{ '--sk-w': '45%' }} />
@@ -250,8 +530,8 @@ export default function AskPage() {
       </div>
 
       <Composer id="question" label="Câu hỏi của bạn" value={input} busy={busy} inputRef={inputRef} placeholder="Ví dụ: Tôi ở phường Bến Nghé cũ, cần giấy xác nhận độc thân để kết hôn"
-        onChange={onInput} onSubmit={ask} onHeard={() => { heard.current = true }} onMicTap={onMicTap} help={NO_ID_NUMBERS}
-        officer />
+        onChange={onInput} onSubmit={submit} onHeard={() => { heard.current = true }} onMicTap={onMicTap} help={NO_ID_NUMBERS}
+        officer attach={{ files: attached, refused, onOpen: openPicker, onRemove: removeFile, note: paperInfo.note }} />
       {speak && (
         <label className="read-mode">
           Tự đọc:

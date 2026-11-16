@@ -29,6 +29,7 @@ import { todayVN } from '../lawTime.js'
 import { serviceText, sourceIdOf, buildGraph } from '../rag.js'
 import { citedLawSlugs } from '../knowledge.js'
 import { versionAt } from '../versions.js'
+import { DOC_TYPES as docTypes, FORM_CODES as formCodes, FORM_PREFIX, paperCatalog } from '../paperCatalog.js'
 
 const csvRows = (file) => readFileSync(new URL(`../../data/${file}`, import.meta.url), 'utf8').trim().split('\n').slice(1).map((line) => line.split(','))
 // areas-vn-names.csv leaves TP.HCM out, so another instance takes the TP.HCM names from areas-hcm.csv, under the default instance name.
@@ -53,6 +54,16 @@ const MAX_TURN = 500
 const validTurn = (t) => (t?.role === 'user' && typeof t.content === 'string' && t.content.length <= MAX_TURN)
   || (t?.role === 'assistant' && typeof t.token === 'string' && t.token.length <= MAX_TURN_TOKEN)
 const TURN_KINDS = new Set(['answer', 'clarify', 'no-basis'])
+
+// The papers read in the chat come back with a follow-up: types and fields, never a photo. The same catalogue as /public/papers/reply.
+const MAX_PAPERS = 10
+const MAX_PAPER_FIELDS = 20
+const MAX_PAPER_VALUE = 200
+const PAPER_FIELD_ID = /^[\w.-]{1,64}$/
+const validPaper = (p) => p !== null && typeof p === 'object' && typeof p.docType === 'string' && Array.isArray(p.fields) && p.fields.length <= MAX_PAPER_FIELDS
+  && p.fields.every((f) => f !== null && typeof f === 'object' && typeof f.id === 'string' && PAPER_FIELD_ID.test(f.id) && typeof f.value === 'string' && f.value.length <= MAX_PAPER_VALUE)
+// A type the catalogue could hold: a document type, or the declaration of a procedure whose form this system prints.
+const knownPaperType = (code) => docTypes.some((t) => t.code === code) || (code.startsWith(FORM_PREFIX) && formCodes.includes(code.slice(FORM_PREFIX.length)))
 
 // The text of each procedure in the chunks as of `asOf`: the chunks were cut from the running version, which may not be
 // the one in force that day. A version that cannot be read or has no text keeps the running text and is not listed, so
@@ -171,7 +182,27 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
     }
   }
 
-  return async function answerQuestion(req, { speech = true } = {}) {
+  // The papers as the model reads them: the catalogue's name and field labels in place of the codes. A field the catalogue does not
+  // list, or with nothing in it, is left out. A declaration whose procedure is no longer published is left out too: the tab kept it
+  // from before, and the question is still answered with the other papers.
+  async function namedPapers(svc, sent) {
+    const forms = [...new Set(sent.map((p) => p.docType).filter((c) => c.startsWith(FORM_PREFIX)).map((c) => c.slice(FORM_PREFIX.length)))]
+    const services = (await Promise.all(forms.map((code) => serviceFor(svc, code)))).filter(Boolean)
+    const catalogue = paperCatalog(docTypes, services, formCodes)
+    return sent.flatMap((p) => {
+      const type = catalogue.find((t) => t.code === p.docType)
+      if (!type) return []
+      const fields = p.fields.flatMap(({ id, value }) => {
+        const label = type.fields.find((f) => f.id === id)?.label
+        // Whitespace collapsed, so a value cannot pass for a line of its own in the user message.
+        const text = value.replace(/\s+/g, ' ').trim()
+        return label && text ? [{ label, value: text }] : []
+      })
+      return [{ name: type.name, fields }]
+    })
+  }
+
+  async function answerQuestion(req, { speech = true } = {}) {
     const { question, history: sent = [], wardCode, serviceCode, prevServiceCode, facts = {}, clarifyRounds = 0 } = req.body ?? {}
     if (typeof question !== 'string' || !question.trim() || question.length > 500) throw new HttpError(400, 'Hãy nhập câu hỏi (tối đa 500 ký tự)')
     if (!Array.isArray(sent) || sent.length > 6 || !sent.every(validTurn)) throw new HttpError(400, 'Lịch sử hội thoại không hợp lệ')
@@ -180,6 +211,8 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
     if (prevServiceCode !== undefined && (typeof prevServiceCode !== 'string' || !SERVICE_CODE.test(prevServiceCode))) throw new HttpError(400, 'Mã thủ tục không hợp lệ')
     if (!validFacts(facts)) throw new HttpError(400, 'Thông tin bổ sung không hợp lệ')
     if (![0, 1, 2].includes(clarifyRounds)) throw new HttpError(400, 'Số lần hỏi lại không hợp lệ')
+    const sentPapers = req.body?.papers ?? []
+    if (!Array.isArray(sentPapers) || sentPapers.length > MAX_PAPERS || !sentPapers.every(validPaper) || !sentPapers.every((p) => knownPaperType(p.docType))) throw new HttpError(400, 'Giấy tờ đã đọc không hợp lệ')
     // An assistant turn counts only with a token this server signed; a forged, altered or expired one is left out, not refused,
     // so a restart (new key) does not break the question that follows.
     const history = sent.flatMap((t) => {
@@ -197,6 +230,7 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
     // Read before anything is fetched: a bad day is refused, never answered for another day.
     const asOf = parseAsOf(req.body?.asOf, at)
     const svc = await bffToken()
+    const papers = await namedPapers(svc, sentPapers)
     const { index, laws, itemLaws, graph } = await loadKnowledge(svc)
     // Today keeps the path it always had: the running procedure is the version in force today.
     const dated = asOf !== todayVN(at)
@@ -209,7 +243,7 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
       return withTexts(chunks, found.texts)
     }
     try {
-      const asked = await ask({ question: question.trim(), history, wardCode, serviceCode, prevServiceCode, facts, clarifyRounds, replyTo, wardReply }, {
+      const asked = await ask({ question: question.trim(), history, wardCode, serviceCode, prevServiceCode, facts, clarifyRounds, replyTo, wardReply, papers }, {
         index,
         laws,
         chat,
@@ -235,9 +269,12 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
       throw err
     }
   }
+  // The paper reply labels old wards with this same cached lookup rather than reading the areas a second way.
+  answerQuestion.areaIndex = async () => (await loadKnowledge(await bffToken())).index
+  return answerQuestion
 }
 
-export default async function publicRoutes(app, { gw, bffToken, evidence, answerQuestion, catalog: { publishedServices }, status, providerInfo }) {
+export default async function publicRoutes(app, { gw, bffToken, evidence, answerQuestion, catalog: { publishedServices }, status, providerInfo, paperProvider, paperMaxFiles }) {
   // Loaded and checked once at start-up (loadEvidence), so every answer is the same object.
   app.get('/public/evidence', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => evidence)
 
@@ -259,10 +296,11 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, answer
     return status.read()
   })
 
-  // Which provider and model the assistant answers with, so the page can say when questions go to Claude.
+  // Which provider and model the assistant answers with, so the page can say when questions go to Claude, and whether paper photos
+  // go to a cloud service (a flag, never a model name) and how many files one turn takes.
   app.get('/public/assistant', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
     reply.header('Cache-Control', 'no-store')
-    return providerInfo()
+    return { ...providerInfo(), paperCloud: paperProvider() === 'anthropic', paperMaxFiles: paperMaxFiles() }
   })
 
   // Ward picker for the filing form. shortcut: cached for the process lifetime; areas change only with a seed at start-up.
@@ -291,6 +329,8 @@ export default async function publicRoutes(app, { gw, bffToken, evidence, answer
   })
 
   // Largest valid body in UTF-8 bytes (Vietnamese is up to 3 per character): history 6 turns x at most 3000 (a signed answer token)
-  // = 18000, question 500 x 3 = 1500, facts 10 x (40 + 60 x 3) = 2200, plus JSON syntax and the other fields: about 22 KB, so 24 KB.
-  app.post('/public/ask', { bodyLimit: 24576, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, (req) => answerQuestion(req))
+  // = 18000, question 500 x 3 = 1500, facts 10 x (40 + 60 x 3) = 2200, plus JSON syntax and the other fields: about 22 KB. The papers
+  // read in the chat get the rest of 32 KB: 10 papers of the 4 to 8 fields a paper has fit with values of about 100 bytes each; a body
+  // past the limit is refused whole by Fastify, never cut.
+  app.post('/public/ask', { bodyLimit: 32768, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, (req) => answerQuestion(req))
 }

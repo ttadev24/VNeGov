@@ -45,6 +45,15 @@ const anthropicModel = () => process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5'
 /** The provider and model chat answers with when nothing goes wrong. */
 export const providerInfo = () => (useAnthropic() ? { provider: 'anthropic', model: anthropicModel() } : { provider: 'ollama', model: MODEL })
 
+/** Who reads paper photos: Claude only when PAPER_PROVIDER=anthropic and a key is set (ADR 0031); read per call. */
+export const paperProvider = () => (process.env.PAPER_PROVIDER === 'anthropic' && process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'local')
+
+/** How many files one chat turn may carry; PAPER_MAX_FILES, default 4. */
+export const paperMaxFiles = () => {
+  const n = Number(process.env.PAPER_MAX_FILES)
+  return Number.isInteger(n) && n > 0 ? n : 4
+}
+
 let client = null
 let count = { day: '', calls: 0 }
 
@@ -68,6 +77,12 @@ function takeCall() {
   return true
 }
 
+// One client for chat() and visionChat(). No retries and a short bound: a failed or hung call falls back at once, well inside the MCP's 70 s wait.
+const anthropicClient = () => (client ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 20_000, maxRetries: 0 }))
+
+// The error message can quote the request, so only its class and status are logged.
+const describe = (err) => `${err?.constructor?.name ?? 'Error'}${err?.status ? ` ${err.status}` : ''}`
+
 const redacted = (messages) => messages.map((m) => (m.role === 'system' || typeof m.content !== 'string' ? m : { ...m, content: redact(m.content) }))
 
 /**
@@ -78,14 +93,29 @@ const redacted = (messages) => messages.map((m) => (m.role === 'system' || typeo
  */
 export async function chat(messages, tools, options) {
   if (!useAnthropic() || !takeCall()) return localChat(messages, tools, options)
-  // No retries and a short bound: a failed or hung call falls back to Ollama at once, well inside the MCP's 70 s wait.
-  client ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 20_000, maxRetries: 0 })
   try {
-    return await anthropicChat(redacted(messages), tools, { client, model: anthropicModel() })
+    return await anthropicChat(redacted(messages), tools, { client: anthropicClient(), model: anthropicModel() })
   } catch (err) {
-    // The error message can quote the request, so only its class and status are logged.
-    console.warn(`Anthropic call failed (${err?.constructor?.name ?? 'Error'}${err?.status ? ` ${err.status}` : ''}): this turn answers with Ollama`)
+    console.warn(`Anthropic call failed (${describe(err)}): this turn answers with Ollama`)
     return localChat(messages, tools, options)
+  }
+}
+
+/**
+ * Reads paper photos with Claude (ADR 0031): the messages carry image blocks and the model must call the tool toolName.
+ * Nothing is redacted, since redact() cannot reach into an image. The count is chat()'s. Returns null when the paper
+ * provider is local, today's calls are used up, or Claude fails or takes over 20 s; the caller then reads the text with
+ * Tesseract and localChat().
+ */
+export async function visionChat(messages, tools, { toolName }) {
+  // Without a name the call would silently leave the tool to the model.
+  if (!toolName) throw new TypeError('visionChat needs the toolName to force')
+  if (paperProvider() !== 'anthropic' || !takeCall()) return null
+  try {
+    return await anthropicChat(messages, tools, { client: anthropicClient(), model: anthropicModel(), toolChoice: toolName })
+  } catch (err) {
+    console.warn(`Anthropic paper call failed (${describe(err)}): this photo is read on this machine`)
+    return null
   }
 }
 
