@@ -29,7 +29,7 @@ import { todayVN } from '../lawTime.js'
 import { serviceText, sourceIdOf, buildGraph } from '../rag.js'
 import { citedLawSlugs } from '../knowledge.js'
 import { versionAt } from '../versions.js'
-import { DOC_TYPES as docTypes, FORM_CODES as formCodes, FORM_PREFIX, paperCatalog } from '../paperCatalog.js'
+import { DOC_TYPES as docTypes, FORM_CODES as formCodes, FORM_PREFIX, GENERIC, paperCatalog } from '../paperCatalog.js'
 
 const csvRows = (file) => readFileSync(new URL(`../../data/${file}`, import.meta.url), 'utf8').trim().split('\n').slice(1).map((line) => line.split(','))
 // areas-vn-names.csv leaves TP.HCM out, so another instance takes the TP.HCM names from areas-hcm.csv, under the default instance name.
@@ -60,10 +60,16 @@ const MAX_PAPERS = 10
 const MAX_PAPER_FIELDS = 20
 const MAX_PAPER_VALUE = 200
 const PAPER_FIELD_ID = /^[\w.-]{1,64}$/
+// A generic paper comes back with the title and labels its reading gave (paperVision.js caps them the same way).
+const MAX_PAPER_NAME = 120
+const MAX_PAPER_LABEL = 80
+const printed = (text, max) => typeof text === 'string' && text.trim() !== '' && text.length <= max
 const validPaper = (p) => p !== null && typeof p === 'object' && typeof p.docType === 'string' && Array.isArray(p.fields) && p.fields.length <= MAX_PAPER_FIELDS
-  && p.fields.every((f) => f !== null && typeof f === 'object' && typeof f.id === 'string' && PAPER_FIELD_ID.test(f.id) && typeof f.value === 'string' && f.value.length <= MAX_PAPER_VALUE)
-// A type the catalogue could hold: a document type, or the declaration of a procedure whose form this system prints.
-const knownPaperType = (code) => docTypes.some((t) => t.code === code) || (code.startsWith(FORM_PREFIX) && formCodes.includes(code.slice(FORM_PREFIX.length)))
+  && (p.docType !== GENERIC.code || printed(p.name, MAX_PAPER_NAME))
+  && p.fields.every((f) => f !== null && typeof f === 'object' && typeof f.id === 'string' && PAPER_FIELD_ID.test(f.id) && typeof f.value === 'string' && f.value.length <= MAX_PAPER_VALUE
+    && (p.docType !== GENERIC.code || printed(f.label, MAX_PAPER_LABEL)))
+// A type the catalogue could hold: a document type, the declaration of a procedure whose form this system prints, or any other paper.
+const knownPaperType = (code) => code === GENERIC.code || docTypes.some((t) => t.code === code) || (code.startsWith(FORM_PREFIX) && formCodes.includes(code.slice(FORM_PREFIX.length)))
 
 // The text of each procedure in the chunks as of `asOf`: the chunks were cut from the running version, which may not be
 // the one in force that day. A version that cannot be read or has no text keeps the running text and is not listed, so
@@ -184,21 +190,23 @@ export function createAnswerer({ gw, bffToken, chat, retrieve, signer, turnSigne
 
   // The papers as the model reads them: the catalogue's name and field labels in place of the codes. A field the catalogue does not
   // list, or with nothing in it, is left out. A declaration whose procedure is no longer published is left out too: the tab kept it
-  // from before, and the question is still answered with the other papers.
+  // from before, and the question is still answered with the other papers. A generic paper has no catalogue entry to name it, so
+  // it keeps the printed title and labels the browser sent, whitespace collapsed like the values.
   async function namedPapers(svc, sent) {
     const forms = [...new Set(sent.map((p) => p.docType).filter((c) => c.startsWith(FORM_PREFIX)).map((c) => c.slice(FORM_PREFIX.length)))]
     const services = (await Promise.all(forms.map((code) => serviceFor(svc, code)))).filter(Boolean)
     const catalogue = paperCatalog(docTypes, services, formCodes)
+    // Whitespace collapsed, so a value, title or label cannot pass for a line of its own in the user message.
+    const oneLine = (text) => text.replace(/\s+/g, ' ').trim()
     return sent.flatMap((p) => {
       const type = catalogue.find((t) => t.code === p.docType)
       if (!type) return []
-      const fields = p.fields.flatMap(({ id, value }) => {
-        const label = type.fields.find((f) => f.id === id)?.label
-        // Whitespace collapsed, so a value cannot pass for a line of its own in the user message.
-        const text = value.replace(/\s+/g, ' ').trim()
+      const fields = p.fields.flatMap((f) => {
+        const label = type.generic ? oneLine(f.label) : type.fields.find((d) => d.id === f.id)?.label
+        const text = oneLine(f.value)
         return label && text ? [{ label, value: text }] : []
       })
-      return [{ name: type.name, fields }]
+      return [{ name: type.generic ? oneLine(p.name) : type.name, fields }]
     })
   }
 
