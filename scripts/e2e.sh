@@ -134,6 +134,17 @@ check "scenario 1: the updated sheet still says until when it is kept" true "$(j
 check "scenario 1: ticking a paper the sheet does not have is refused" 400 \
   "$(curl -s -o /dev/null -w '%{http_code}' -X PATCH -H 'Content-Type: application/json' "$PUB/public/checklists/$sheet_code" -d '{"tick":["khong-co"]}')"
 
+# Values read from papers travel in `papers` for the in-memory checks only: a distinctive fake name and number must not come back from the stored sheet.
+probe_name="Zqxvk Tenriêng Probe"
+probe_number="987654321098"
+probed=$(curl -s -X POST -H 'Content-Type: application/json' "$PUB/public/checklists" -d "$(jq -nc --arg s "$SERVICE" --arg n "$probe_name" --arg i "$probe_number" \
+  '{serviceCode: $s, facts: {}, confirmed: [{docType: "can-cuoc", source: "anh-1"}], papers: [{source: "anh-1", docType: "can-cuoc", fields: [{id: "holderName", value: $n, checked: true}, {id: "id_number", value: $i, checked: true}]}]}')")
+probed_code=$(jq -r '.code // empty' <<<"$probed")
+check "scenario 1: a sheet that was sent papers with values is made" true "$([ -n "$probed_code" ] && echo true || echo false)"
+probed_stored=$(curl -s "$PUB/public/checklists/$probed_code")
+check "scenario 1: the stored sheet carries neither the name nor the number sent with the papers" 0 \
+  "$(printf '%s\n%s\n' "$probed" "$probed_stored" | grep -cF -e "$probe_name" -e "$probe_number" || true)"
+
 # The prefilled declaration is a PDF; the values go in the request and are not kept.
 values=$(jq -c '[.fields[]? | {key: .id, value: .value}] | from_entries' <<<"$paper")
 # Saved to a file first: piping into `head -c 4` closes the pipe early, and curl then fails with exit 23 under pipefail.
