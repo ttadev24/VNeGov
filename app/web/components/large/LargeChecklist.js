@@ -39,7 +39,7 @@ const enc = encodeURIComponent
  * screen with the fee, the deadline, the code and the e-mail box. It shows the same data as /phieu (`view` is the server's
  * checklist), so the two never disagree; the words come from checklistView.js and the buttons from NextStep.js.
  */
-export default function LargeChecklist({ view, name, code, serviceCode, speech, expiresAt, canEmail = false, onPrefill, prefilling, prefilled = false, onTick, onUntick, onSeen, onSend, error, busy }) {
+export default function LargeChecklist({ view, name, code, serviceCode, speech, expiresAt, canEmail = false, onPrefill, prefilling, prefilled = false, onTick, onUntick, onSeen, onSend, onLeave, error, busy }) {
   const [page, setPage] = useState(0)
   const voice = useSpeech()
   const mail = useMailSend(onSend)
@@ -70,7 +70,7 @@ export default function LargeChecklist({ view, name, code, serviceCode, speech, 
         {view.notes?.length > 0 && <ul className="step-notes" aria-label="Lưu ý">{view.notes.map((n) => <li key={n.text}>{n.text}</li>)}</ul>}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="step-links">
-          {action && <ActionBar><NextButton next={next} action={action} onPrefill={onPrefill} onTick={onTick} prefilling={prefilling} busy={working} /></ActionBar>}
+          {action && <ActionBar><NextButton next={next} action={action} onPrefill={onPrefill} onTick={onTick} onLeave={onLeave} prefilling={prefilling} busy={working} /></ActionBar>}
           {next.step === 'review' && <button type="button" className="btn" disabled={working} onClick={onSeen}>Tôi đã xem lại</button>}
           {portalUrl && next.action !== 'portal' && <PortalLink href={portalUrl} />}
         </div>
@@ -127,7 +127,7 @@ export default function LargeChecklist({ view, name, code, serviceCode, speech, 
       {error && <p className="error" role="alert">{error}</p>}
       <div className="step-links">
         {view.portalUrl && <ActionBar><PortalLink href={view.portalUrl} primary /></ActionBar>}
-        <Link className="btn" href={`/hoi-dap?dinh-kem=1&thu-tuc=${enc(serviceCode)}&chup=1`}><Camera aria-hidden="true" />Chụp thêm giấy tờ</Link>
+        <Link className="btn" href={`/hoi-dap?dinh-kem=1&thu-tuc=${enc(serviceCode)}&chup=1`} onClick={onLeave}><Camera aria-hidden="true" />Chụp thêm giấy tờ</Link>
         {canEmail && (
           <button type="button" className="btn" ref={mail.toggle} aria-expanded={mail.open} aria-controls={mail.open ? 'step-mail' : undefined} disabled={working || mail.sending} onClick={() => mail.setOpen(!mail.open)}>
             <EnvelopeSimple aria-hidden="true" />Gửi phiếu vào email

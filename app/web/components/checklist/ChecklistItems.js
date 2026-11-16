@@ -37,7 +37,7 @@ export const STATUS = {
  * the form, and tick it by hand (or take the tick back). prefilled says whether confirmed values will fill the declaration form,
  * so its row never promises a prefilled form that comes out blank; busy shuts the buttons while the sheet is being changed.
  */
-export default function ChecklistItems({ items, serviceCode, onPrefill, onTick, onUntick, prefilling = false, prefilled = false, busy = false }) {
+export default function ChecklistItems({ items, serviceCode, onPrefill, onTick, onUntick, onLeave, prefilling = false, prefilled = false, busy = false }) {
   const labels = useLawLabels()
   return (
     <ul className="check-items">
@@ -64,7 +64,7 @@ export default function ChecklistItems({ items, serviceCode, onPrefill, onTick, 
                 </button>
               )}
               {!have && item.canPhoto && (
-                <Link className="btn" href={`/hoi-dap?dinh-kem=1&thu-tuc=${encodeURIComponent(serviceCode)}`}>Chụp<span className="sr-only"> {item.title ?? item.name}</span></Link>
+                <Link className="btn" href={`/hoi-dap?dinh-kem=1&thu-tuc=${encodeURIComponent(serviceCode)}`} onClick={onLeave}>Chụp<span className="sr-only"> {item.title ?? item.name}</span></Link>
               )}
               {!have && <button type="button" className="btn" disabled={busy} onClick={() => onTick(item.key)}>Tôi có sẵn<span className="sr-only"> {item.title ?? item.name}</span></button>}
               {item.source === 'tu-danh-dau' && <button type="button" className="btn" disabled={busy} onClick={() => onUntick(item.key)}>Bỏ đánh dấu<span className="sr-only"> {item.title ?? item.name}</span></button>}

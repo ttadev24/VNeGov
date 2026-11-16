@@ -27,7 +27,7 @@ import ActionBar from '../ui/ActionBar.js'
  * draws them, with the step's own button as the one primary (in the action bar on a phone), "Tôi đã xem lại" while a warning
  * waits, and the portal as a secondary button until the last step, where it is the primary.
  */
-export default function NextStep({ next, serviceCode, portalUrl, onPrefill, onTick, onSeen, prefilling = false, prefilled = false, busy = false }) {
+export default function NextStep({ next, serviceCode, portalUrl, onPrefill, onTick, onSeen, onLeave, prefilling = false, prefilled = false, busy = false }) {
   const action = nextAction(next, { serviceCode, portalUrl, prefilled, prefilling })
   const atPortal = next.action === 'portal'
   return (
@@ -38,7 +38,7 @@ export default function NextStep({ next, serviceCode, portalUrl, onPrefill, onTi
       {next.hint && <p className="help-line">{next.hint}</p>}
       {next.step === 'submit' && !portalUrl && <p className="help-line">Hãy tra cứu thủ tục này trên Cổng Dịch vụ công.</p>}
       <div className="check-next-actions">
-        {action && <ActionBar><NextButton next={next} action={action} onPrefill={onPrefill} onTick={onTick} prefilling={prefilling} busy={busy} /></ActionBar>}
+        {action && <ActionBar><NextButton next={next} action={action} onPrefill={onPrefill} onTick={onTick} onLeave={onLeave} prefilling={prefilling} busy={busy} /></ActionBar>}
         {next.step === 'review' && <button type="button" className="btn" disabled={busy} onClick={onSeen}>Tôi đã xem lại</button>}
         {portalUrl && !atPortal && <PortalLink href={portalUrl} />}
       </div>
@@ -47,12 +47,12 @@ export default function NextStep({ next, serviceCode, portalUrl, onPrefill, onTi
 }
 
 /** The primary button of the step: the one `nextAction` describes. Chữ lớn draws the same button, so it lives here. */
-export function NextButton({ next, action, onPrefill, onTick, prefilling = false, busy = false }) {
+export function NextButton({ next, action, onPrefill, onTick, onLeave, prefilling = false, busy = false }) {
   if (action.kind === 'button') {
     return <button type="button" className="btn btn-primary" disabled={busy || prefilling} onClick={next.action === 'tick' ? () => onTick(next.key) : onPrefill}>{action.label}</button>
   }
   if (next.action === 'portal') return <PortalLink href={action.href} primary />
-  return <Link className="btn btn-primary" href={action.href}>{action.label}</Link>
+  return <Link className="btn btn-primary" href={action.href} onClick={onLeave}>{action.label}</Link>
 }
 
 export function PortalLink({ href, primary }) {

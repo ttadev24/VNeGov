@@ -183,6 +183,43 @@ test('ticking a paper by hand counts it and survives opening the code elsewhere'
   await expect(ring(page)).toHaveAccessibleName(/^Đã có 0 trên \d+ giấy bắt buộc$/)
 })
 
+test('a sheet opened by its code is only read, and acting on it makes it this tab\'s sheet', async ({ page }) => {
+  await page.goto(`/phieu?thu-tuc=${SERVICE}`)
+  await expect(page).toHaveURL(CODE)
+  const code = new URL(page.url()).searchParams.get('ma')
+
+  // A mailed link or another device: a fresh browser has made no sheet, so the code is only read.
+  const other = await page.context().browser().newContext()
+  const there = await other.newPage()
+  await there.goto(`/phieu?ma=${code}`)
+  const id = there.locator('.check-item').filter({ hasText: ID_ITEM })
+  await expect(id.getByText(STATE)).toHaveText('Chưa có')
+
+  // Acting on it (a tick) adopts it: the primary button of the sheet, which leads to Hỏi đáp and back to "?thu-tuc=", finds the same sheet.
+  await id.getByRole('button', { name: /^Tôi có sẵn/ }).click()
+  await expect(id.getByText(STATE)).toHaveText('Đã có')
+  await there.goto(`/phieu?thu-tuc=${SERVICE}`)
+  await expect(there).toHaveURL(new RegExp(`/phieu\\?ma=${code}$`))
+  await expect(there.locator('.check-item').filter({ hasText: ID_ITEM }).getByText(STATE)).toHaveText('Đã có')
+  await expect(there.getByText('Bạn tự đánh dấu')).toBeVisible()
+  await other.close()
+})
+
+test('leaving a sheet opened by its code through "Chụp" keeps it the sheet of this tab', async ({ page, browser }) => {
+  await page.goto(`/phieu?thu-tuc=${SERVICE}`)
+  await expect(page).toHaveURL(CODE)
+  const code = new URL(page.url()).searchParams.get('ma')
+  const other = await browser.newContext()
+  const there = await other.newPage()
+  await there.goto(`/phieu?ma=${code}`)
+  await expect(there.getByRole('region', { name: 'Việc tiếp theo' })).toBeVisible()
+  await there.getByRole('region', { name: 'Việc tiếp theo' }).getByRole('link', { name: /^Chụp/ }).click()
+  await expect(there).toHaveURL(/\/hoi-dap\?/)
+  await there.goto(`/phieu?thu-tuc=${SERVICE}`)
+  await expect(there).toHaveURL(new RegExp(`/phieu\\?ma=${code}$`))
+  await other.close()
+})
+
 test('the e-mail part is hidden when the server has no SMTP', async ({ page }) => {
   await page.goto(`/phieu?thu-tuc=${SERVICE}`)
   await expect(page).toHaveURL(CODE)

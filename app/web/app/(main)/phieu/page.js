@@ -83,8 +83,17 @@ export default function ChecklistPage() {
     })
   }
 
+  // Opening a code only reads it; acting on it (a tick, a photo of a paper) makes it this tab's sheet for its procedure, so the
+  // way back from Hỏi đáp ("?thu-tuc=") finds this sheet instead of starting a second one with another code.
+  const adopt = (found) => rememberSheet({ serviceCode: found.checklist.serviceCode, code: found.code })
+  const leave = () => adopt(sheet)
+
   // A change of the sheet itself: the server answers with the sheet as it is now.
-  const change = (label, body) => run(label, async () => setSheet(await patch(sheet.code, body)))
+  const change = (label, body) => run(label, async () => {
+    const changed = await patch(sheet.code, body)
+    adopt(changed)
+    setSheet(changed)
+  })
   const tick = (key) => change('Đang cập nhật phiếu…', { tick: [key] })
   const untick = (key) => change('Đang cập nhật phiếu…', { untick: [key] })
   const markSeen = () => change('Đang cập nhật phiếu…', { seen: true })
@@ -159,7 +168,7 @@ export default function ChecklistPage() {
   const complete = view.requiredTotal > 0 && view.requiredDone >= view.requiredTotal
 
   if (large) {
-    return <LargeChecklist view={view} name={name} code={sheet.code} serviceCode={serviceCode} speech={sheet.speech} expiresAt={sheet.expiresAt} canEmail={Boolean(sheet.canEmail)} onPrefill={prefill} prefilling={prefilling} prefilled={prefilled} onTick={tick} onUntick={untick} onSeen={markSeen} onSend={sendMail} error={error} busy={busy} />
+    return <LargeChecklist view={view} name={name} code={sheet.code} serviceCode={serviceCode} speech={sheet.speech} expiresAt={sheet.expiresAt} canEmail={Boolean(sheet.canEmail)} onPrefill={prefill} prefilling={prefilling} prefilled={prefilled} onTick={tick} onUntick={untick} onSeen={markSeen} onSend={sendMail} onLeave={leave} error={error} busy={busy} />
   }
 
   return (
@@ -184,7 +193,7 @@ export default function ChecklistPage() {
         </section>
       )}
 
-      <NextStep next={view.next} serviceCode={serviceCode} portalUrl={view.portalUrl} onPrefill={prefill} onTick={tick} onSeen={markSeen} prefilling={prefilling} prefilled={prefilled} busy={Boolean(busy)} />
+      <NextStep next={view.next} serviceCode={serviceCode} portalUrl={view.portalUrl} onPrefill={prefill} onTick={tick} onSeen={markSeen} onLeave={leave} prefilling={prefilling} prefilled={prefilled} busy={Boolean(busy)} />
 
       {view.issues.length > 0 && (
         <section className="check-issues" aria-labelledby="check-issues-title">
@@ -201,7 +210,7 @@ export default function ChecklistPage() {
 
       <div className="check-grid">
         <div className="check-main">
-          <ChecklistItems items={view.items} serviceCode={serviceCode} onPrefill={prefill} onTick={tick} onUntick={untick} prefilling={prefilling} prefilled={prefilled} busy={Boolean(busy)} />
+          <ChecklistItems items={view.items} serviceCode={serviceCode} onPrefill={prefill} onTick={tick} onUntick={untick} onLeave={leave} prefilling={prefilling} prefilled={prefilled} busy={Boolean(busy)} />
           {view.extraPapers?.length > 0 && (
             <section className="check-extra" aria-labelledby="check-extra-title">
               <h2 id="check-extra-title">Giấy bạn đã thêm</h2>
