@@ -22,6 +22,7 @@ import { chat as agentChat, localChat as agentLocalChat, visionChat as agentVisi
 import { PAPER_TYPES, readPages } from '../ocr.js'
 import { readPaper } from '../paperReader.js'
 import { DOC_TYPES as docTypes, FORM_CODES as formCodes, paperCatalog } from '../paperCatalog.js'
+import { validReading } from '../paperChecks.js'
 import { readWithVision } from '../paperVision.js'
 import { replyToPapers } from '../paperReply.js'
 
@@ -29,10 +30,6 @@ const SERVICE_CODE = /^[\w.-]{1,40}$/
 const REPLY_SERVICE_CODE = /^\d\.\d{6}$/
 const MAX_MESSAGE = 500
 const MAX_READINGS = 10
-const MAX_VALUE = 200
-const MAX_FIELDS = 20
-const SOURCE = /^[\w-]{1,20}$/
-const FIELD_ID = /^[\w.-]{1,64}$/
 
 export const NOT_PAPER = 'Ảnh này không phải giấy tờ, nên tôi không đọc thông tin gì trên ảnh.'
 export const UNREADABLE = 'Tôi chưa đọc được chữ trên giấy này. Bạn chụp lại thẳng, đủ sáng, không loá rồi gửi lại nhé.'
@@ -180,10 +177,4 @@ export default async function paperRoutes(app, { gw, bffToken, chat = agentChat,
 function messageFor(reading) {
   if (reading.kind === 'unreadable') return UNREADABLE
   return reading.unknown ? UNKNOWN : NOT_PAPER
-}
-
-function validReading(r) {
-  if (!r || typeof r !== 'object' || typeof r.docType !== 'string' || typeof r.source !== 'string' || !SOURCE.test(r.source)) return false
-  if (!Array.isArray(r.fields) || r.fields.length > MAX_FIELDS) return false
-  return r.fields.every((f) => f && typeof f.id === 'string' && FIELD_ID.test(f.id) && typeof f.value === 'string' && f.value.length <= MAX_VALUE && (f.checked === undefined || typeof f.checked === 'boolean'))
 }

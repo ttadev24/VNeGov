@@ -22,6 +22,10 @@ import { norm } from './paperReader.js'
 import { findAreas } from './areas.js'
 import { FORM_PREFIX } from './paperCatalog.js'
 
+const MAX_VALUE = 200
+const MAX_FIELDS = 20
+const SOURCE = /^[\w-]{1,20}$/
+const FIELD_ID = /^[\w.-]{1,64}$/
 const DATE_IDS = new Set(['holderBirthDate', 'issuedAt'])
 const MAX_CANDIDATES = 5
 const RECHECK = ' (cần kiểm lại ảnh)'
@@ -169,4 +173,11 @@ export function procedureCandidates(readings, services) {
     .sort((a, b) => b.hits - a.hits)
     .slice(0, MAX_CANDIDATES)
     .map(({ s }) => ({ code: s.identifier, name: s.name }))
+}
+
+/** Whether a reading sent by the browser has the shape the checks expect: bounded, with plain ids and string values. */
+export function validReading(r) {
+  if (!r || typeof r !== 'object' || typeof r.docType !== 'string' || typeof r.source !== 'string' || !SOURCE.test(r.source)) return false
+  if (!Array.isArray(r.fields) || r.fields.length > MAX_FIELDS) return false
+  return r.fields.every((f) => f && typeof f.id === 'string' && FIELD_ID.test(f.id) && typeof f.value === 'string' && f.value.length <= MAX_VALUE && (f.checked === undefined || typeof f.checked === 'boolean'))
 }
