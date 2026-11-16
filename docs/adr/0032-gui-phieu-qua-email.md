@@ -17,6 +17,8 @@ limitations under the License.
 
 SPDX-License-Identifier: Apache-2.0
 For more information, visit: https://github.com/ttadev24/VNeGov
+============================================================================
+-->
 # ADR 0032: Gửi phiếu chuẩn bị qua email bằng SMTP của đơn vị triển khai
 
 Trạng thái: chấp nhận. Thiết kế: [docs/design/2026-11-16-phieu-viec-can-lam-design.md](../design/2026-11-16-phieu-viec-can-lam-design.md), mục 6.6.
