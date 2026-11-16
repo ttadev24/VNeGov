@@ -183,6 +183,32 @@
     }
   },
   {
+    "file": "van-bang.png",
+    "docType": "van-bang",
+    "kind": "paper",
+    "fields": {
+      "holderName": "PHAN GIA BẢO",
+      "holderBirthDate": "11/02/2007",
+      "birthPlace": "Thành phố Giả Định",
+      "school": "Trường THPT Thử Nghiệm",
+      "graduationYear": "2025",
+      "grade": "Khá",
+      "number": "MẪU0012345",
+      "registryNumber": "1024/TNTHPT"
+    }
+  },
+  {
+    "file": "giay-to-khac-bien-lai.png",
+    "docType": "giay-to-khac",
+    "kind": "paper",
+    "fields": {
+      "Họ tên người nộp": "NGÔ THANH TÙNG",
+      "Nội dung thu": "Lệ phí cấp bản sao trích lục mẫu",
+      "Ngày thu": "12/10/2025",
+      "Số biên lai": "0000123"
+    }
+  },
+  {
     "file": "to-khai-1.004873-thieu.png",
     "docType": "to-khai-1.004873",
     "kind": "paper",
