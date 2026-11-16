@@ -112,7 +112,7 @@ function holders(reading) {
 
 /**
  * Differences between papers that name the same person. Different names mean two people and raise nothing.
- * Mismatch = { field: 'holderName' | 'holderBirthDate', a: { source, docType, value }, b, unchecked, text }
+ * Mismatch = { fieldId: 'holderName' | 'holderBirthDate', a: { source, docType, value }, b, unchecked, text }
  */
 export function crossCheck(readings) {
   const people = readings.flatMap(holders)
@@ -123,10 +123,10 @@ export function crossCheck(readings) {
       if (p.source === q.source) continue
       const same = sameHolder(p.name.value, q.name.value)
       if (same === 'different') continue
-      const add = (field, x, y, text) => {
+      const add = (fieldId, x, y, text) => {
         const unchecked = x.checked === false || y.checked === false
         const side = (v, who) => ({ source: who.source, docType: who.docType, value: norm(v.value) })
-        found.push({ field, a: side(x, p), b: side(y, q), unchecked, text: unchecked ? text + RECHECK : text })
+        found.push({ fieldId, a: side(x, p), b: side(y, q), unchecked, text: unchecked ? text + RECHECK : text })
       }
       const ref = (v, who) => `${sourceLabel(who.source)} ghi "${norm(v.value)}"`
       if (same === 'near') add('holderName', p.name, q.name, `Họ tên ghi khác nhau: ${ref(p.name, p)}, ${ref(q.name, q)}.`)

@@ -70,7 +70,7 @@ test('crossCheck flags a different birth date for the same name', () => {
     reading('anh-2', 'giay-khai-sinh', [f('holderName', 'TRẦN THỊ BÍCH PHƯỢNG'), f('holderBirthDate', '14/03/1986', false)]),
   ])
   assert.equal(out.length, 1)
-  assert.equal(out[0].field, 'holderBirthDate')
+  assert.equal(out[0].fieldId, 'holderBirthDate')
   assert.deepEqual(out[0].a, { source: 'anh-1', docType: 'can-cuoc', value: '14/03/1985' })
   assert.deepEqual(out[0].b, { source: 'anh-2', docType: 'giay-khai-sinh', value: '14/03/1986' })
   assert.equal(out[0].unchecked, true)
@@ -93,7 +93,7 @@ test('crossCheck flags Phượng against Phuong as near', () => {
     reading('anh-1', 'can-cuoc', [f('holderName', 'TRẦN THỊ BÍCH PHƯỢNG'), f('holderBirthDate', '14/03/1985')]),
     reading('anh-2', 'giay-khai-sinh', [f('holderName', 'TRẦN THỊ BÍCH PHUONG'), f('holderBirthDate', '14/03/1985')]),
   ])
-  assert.deepEqual(out.map((m) => m.field), ['holderName'])
+  assert.deepEqual(out.map((m) => m.fieldId), ['holderName'])
   assert.deepEqual([out[0].a.value, out[0].b.value], ['TRẦN THỊ BÍCH PHƯỢNG', 'TRẦN THỊ BÍCH PHUONG'])
   assert.equal(out[0].unchecked, false)
 })
@@ -110,7 +110,7 @@ test('crossCheck compares a spouse on a marriage certificate and never a paper w
     reading('anh-1', 'can-cuoc', [f('holderName', 'LÊ THỊ HOA')]),
     reading('anh-2', 'giay-chung-nhan-ket-hon', [f('husbandName', 'NGUYỄN VĂN AN'), f('wifeName', 'LÊ THỊ HOÀ')]),
   ])
-  assert.deepEqual(out.map((m) => [m.field, m.b.value]), [['holderName', 'LÊ THỊ HOÀ']])
+  assert.deepEqual(out.map((m) => [m.fieldId, m.b.value]), [['holderName', 'LÊ THỊ HOÀ']])
   assert.deepEqual(crossCheck([reading('anh-1', 'giay-chung-nhan-ket-hon', [f('husbandName', 'AN'), f('wifeName', 'AN')])]), [])
 })
 

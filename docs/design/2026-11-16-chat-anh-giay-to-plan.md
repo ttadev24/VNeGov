@@ -187,7 +187,7 @@ For more information, visit: https://github.com/ttadev24/VNeGov
   - `'same'`: `norm` rồi viết thường, hai bên giống hệt.
   - `'near'`: chỉ khác dấu, hoặc khoảng cách Levenshtein không quá 2.
   - Còn lại là `'different'`.
-- Produces `crossCheck(readings): Mismatch[]`, với `Mismatch = { field: 'holderName' | 'holderBirthDate', a: { source, docType, value }, b, unchecked, text }`.
+- Produces `crossCheck(readings): Mismatch[]`, với `Mismatch = { fieldId: 'holderName' | 'holderBirthDate', a: { source, docType, value }, b, unchecked, text }`.
   - Tên người được cấp giấy: `holderName`, hoặc `husbandName` và `wifeName` trên giấy kết hôn.
   - Hai tên `same` nhưng ngày sinh khác thì báo `holderBirthDate`.
   - Hai tên `near` thì báo `holderName`.

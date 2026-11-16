@@ -122,7 +122,7 @@ test('the server checks become issue and place blocks, and the default lead coun
   ]
   const r = await reply({ readings, chat: async () => { throw new Error('down') } })
   const issues = r.blocks.find((b) => b.type === 'paper-issues')
-  assert.deepEqual(issues.items.map((i) => i.field), ['holderBirthDate'])
+  assert.deepEqual(issues.items.map((i) => i.fieldId), ['holderBirthDate'])
   assert.match(issues.items[0].text, /cần kiểm lại ảnh/)
   assert.deepEqual(r.blocks.filter((b) => b.type === 'place'), [{ type: 'place', old: 'Phường Bến Nghé (Quận 1)', now: 'Phường Sài Gòn' }])
   assert.equal(r.text, 'Tôi đã đọc 3 giấy và thấy 1 chỗ cần xem lại.')

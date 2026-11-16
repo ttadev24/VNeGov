@@ -142,7 +142,7 @@ check "photos: the ID card has a field checked against a line" true "$(jq '[.fie
 birth=$(read_paper giay-khai-sinh-lech.png 2)
 mismatch=$(paper_reply "[$(as_reading "$id_card" 1), $(as_reading "$birth" 2)]")
 check "photos: an ID card and a birth certificate that differ in the birth date raise a warning" true \
-  "$(jq 'any(.blocks[]? | select(.type == "paper-issues") | .items[]?; (.fieldId // .field) == "holderBirthDate")' <<<"$mismatch")"
+  "$(jq 'any(.blocks[]? | select(.type == "paper-issues") | .items[]?; .fieldId == "holderBirthDate")' <<<"$mismatch")"
 residence=$(read_paper xac-nhan-cu-tru-dia-danh-cu.png 1)
 place=$(paper_reply "[$(as_reading "$residence" 1)]")
 check "photos: an old ward in a residence paper is labelled with the ward it became" true \
