@@ -1,0 +1,35 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+/**
+ * The paper types a photo can be read as: doc-types.json, plus the declaration form of each procedure whose layout is in
+ * app/data/forms/ (formCodes), since only those forms are printed by this system and so can be checked field by field.
+ * services are the procedures' JSON-LD documents.
+ */
+export function paperCatalog(docTypes, services, formCodes) {
+  const forms = services
+    .filter((s) => formCodes.includes(s.identifier))
+    .map((s) => ({
+      code: `to-khai-${s.identifier}`,
+      name: `Tờ khai ${s.name}`,
+      form: s.identifier,
+      fields: (s['x:fields'] ?? []).map((f) => ({ id: f.id, label: f.label, type: f.type, required: f.required === true })),
+    }))
+  return [...docTypes, ...forms]
+}
