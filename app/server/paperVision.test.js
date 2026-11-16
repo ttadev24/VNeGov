@@ -164,6 +164,14 @@ test('checkReading turns an unknown docType into a not-paper of unknown type', (
   assert.deepEqual(checkReading({ kind: 'paper', docType: 'hoa-don', summary: 'Hoá đơn.', fields: [] }, { lines, docTypes }), { kind: 'not-paper', unknown: true })
 })
 
+// Seen on claude-haiku-5-5 with the diploma sample: every field filled, `kind` left out although the schema requires it.
+test('checkReading takes a reading with a docType and no kind as a paper, and one with neither as no reading', () => {
+  const out = checkReading({ docType: 'can-cuoc', fields: [{ id: 'holderName', value: 'NGUYỄN VĂN BÌNH', line: 'p1-l1' }] }, { lines, docTypes })
+  assert.deepEqual([out.kind, out.docType, out.fields.length], ['paper', 'can-cuoc', 1])
+  assert.equal(checkReading({ summary: 'Không rõ.', fields: [] }, { lines, docTypes }), null)
+  assert.equal(checkReading({ kind: 'giay', docType: 'can-cuoc', fields: [] }, { lines, docTypes }), null, 'a kind outside the list is still no reading')
+})
+
 test('checkReading hides an id number in the summary', () => {
   const out = checkReading({ kind: 'paper', docType: 'can-cuoc', summary: 'Căn cước số 099900123456', fields: [] }, { lines, docTypes })
   assert.equal(out.summary.includes('099900123456'), false)

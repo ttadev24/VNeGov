@@ -83,9 +83,11 @@ function checkField(item, field, byId) {
  * deduplicated, under ids the server gives. Returns null for a kind outside KINDS, so the caller reads locally.
  */
 export function checkReading(result, { lines, docTypes }) {
-  if (!KINDS.includes(result?.kind)) return null
+  // The model sometimes leaves out `kind` while naming a paper type (seen with the wider schema): naming one is saying it is a paper.
+  const kind = result?.kind === undefined && typeof result?.docType === 'string' ? 'paper' : result?.kind
+  if (!KINDS.includes(kind)) return null
   const summary = typeof result.summary === 'string' && result.summary.trim() ? { summary: redact(result.summary.trim()) } : {}
-  if (result.kind !== 'paper') return { kind: result.kind, ...summary }
+  if (kind !== 'paper') return { kind, ...summary }
   const type = docTypes.find((t) => t.code === result.docType)
   // A paper the catalogue has no type for: the citizen is told it was not recognised, not that it is no paper.
   if (!type) return { kind: 'not-paper', unknown: true }
