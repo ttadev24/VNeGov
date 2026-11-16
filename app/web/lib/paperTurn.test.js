@@ -19,7 +19,7 @@
 // ============================================================================
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { askPapers, asksSomething, chatToSave, confirmedPaper, corrected, expectedTypes, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, storedType, takeSource } from './paperTurn.js'
+import { askPapers, asksSomething, chatToSave, confirmedPaper, corrected, expectedTypes, fitPapers, pagePapers, pickFiles, readAll, readFailure, replyBody, replyFailure, restoredCounters, settled, storedType, takeSource } from './paperTurn.js'
 import { readChat, saveChat } from './intent.js'
 
 const MB = 1024 * 1024
@@ -197,9 +197,10 @@ test('chatToSave keeps a turn of photos without the photos: names, corrected fie
   const answer = { id: 1, role: 'bot', result: { kind: 'answer', text: 'Cần tờ khai.' } }
   const [bubble, turn] = chatToSave([question, answer, ...photoTurn()]).slice(2)
   assert.deepEqual(bubble, { id: 2, role: 'user', text: 'giấy này để làm gì', files: [{ key: 0, name: 'cc.png' }, { key: 1, name: 'bang.pdf' }, { key: 2, name: 'mo.png' }] })
-  assert.equal(turn.followUp, undefined, 'a question still to ask is not asked again after a reload')
+  assert.deepEqual(turn.followUp, { question: 'giấy này để làm gì', bubble: 2 }, 'a question still to ask is asked once the page is back')
+  // The value read and the value typed both stay, so a corrected field still says "Đã sửa" after a reload.
   assert.deepEqual(turn.items[0], { key: 0, source: 'anh-1', name: 'cc.png', state: 'paper', confirmed: true,
-    reading: { kind: 'paper', docType: 'can-cuoc', name: 'Căn cước', fields: [{ id: 'holderName', label: 'Họ và tên', value: 'TRẦN BÌNH', checked: false }, { id: 'id_number', label: 'Số định danh', value: '079123456789', checked: true }] },
+    reading: { kind: 'paper', docType: 'can-cuoc', name: 'Căn cước', fields: [{ id: 'holderName', label: 'Họ và tên', value: 'TRẦN B', checked: true }, { id: 'id_number', label: 'Số định danh', value: '079123456789', checked: true }] },
     values: { holderName: 'TRẦN BÌNH', id_number: '079123456789' } })
   assert.deepEqual(turn.items[1], { key: 1, source: 'anh-2', name: 'bang.pdf', state: 'none', reading: { kind: 'not-paper', message: 'Ảnh này không phải giấy tờ.' } })
   assert.deepEqual(turn.items[2], { key: 2, source: 'anh-3', name: 'mo.png', state: 'error', error: 'Chưa đọc được ảnh này.', retry: false })
@@ -228,8 +229,14 @@ test('a turn of photos comes back from the tab\'s sessionStorage as the page lef
 test('readChat drops a saved turn of photos that is not the shape the page draws', () => {
   tabStorage()
   const [bubble, turn] = chatToSave(photoTurn())
-  saveChat([bubble, { ...turn, items: 'x' }, { ...turn, id: 4, items: [{ key: 0, state: 'paper', reading: {} }] }, { id: 5, role: 'user', text: 'a', files: 'x' }])
+  const fields = Array.from({ length: 21 }, (_, i) => ({ id: `f${i}`, label: 'x', value: 'y', checked: true }))
+  saveChat([bubble, { ...turn, items: 'x' }, { ...turn, id: 4, items: [{ key: 0, state: 'paper', reading: {} }] }, { id: 5, role: 'user', text: 'a', files: 'x' },
+    { ...turn, id: 6, reply: { text: 3 } }, { ...turn, id: 7, items: [{ key: 0, state: 'none', reading: {} }] }, { ...turn, id: 8, followUp: { question: 3 } },
+    { ...turn, id: 9, items: [{ key: 0, state: 'paper', reading: { kind: 'paper', docType: 'can-cuoc', fields } }] }, { ...turn, id: 10, items: Array.from({ length: 21 }, (_, key) => ({ key, state: 'error', error: 'x' })) }])
   assert.deepEqual(readChat(), [bubble])
+  saveChat(Array.from({ length: 250 }, (_, id) => ({ id, role: 'user', text: 'a' })))
+  assert.equal(readChat().length, 200, 'a saved chat comes back with its newest 200 messages at most')
+  assert.equal(readChat()[0].id, 50)
 })
 
 test('restoredCounters starts the next file key and photo number past those of the restored chat', () => {
@@ -250,6 +257,20 @@ test('pagePapers carries every paper read on the page as corrected, then the con
   assert.equal(kept.length, 10)
   assert.equal(kept[0].fields[0].value, 'N3', 'the oldest two are left out')
   assert.deepEqual(pagePapers([], []), [])
+})
+
+test('fitPapers keeps the newest papers that fit the body under 30 KB with the history, dropping the oldest', () => {
+  const generic = (n) => ({ docType: 'giay-to-khac', name: `Giấy tờ dài số ${n} `.padEnd(120, 'ư'), fields: Array.from({ length: 15 }, (_, i) => ({ id: `f${i}`, label: 'Nhãn rất dài '.padEnd(80, 'ơ'), value: 'Giá trị đọc được '.padEnd(200, 'ạ') })) })
+  const papers = Array.from({ length: 10 }, (_, i) => generic(i + 1))
+  const history = [1, 2, 3].flatMap(() => [{ role: 'user', content: 'Câu hỏi trước '.padEnd(500, 'ữ') }, { role: 'assistant', token: 'a'.repeat(3000) }])
+  const body = { question: 'Giấy này dùng để làm gì?'.padEnd(500, 'ể'), history, clarifyRounds: 0 }
+  const kept = fitPapers(body, papers)
+  const bytes = new TextEncoder().encode(JSON.stringify({ ...body, papers: kept })).length
+  assert.ok(bytes <= 30 * 1024, `${bytes} bytes`)
+  assert.ok(kept.length >= 1 && kept.length < 10)
+  assert.deepEqual(kept, papers.slice(-kept.length), 'the newest are kept')
+  assert.deepEqual(fitPapers({ question: 'a' }, papers.slice(0, 1)), papers.slice(0, 1))
+  assert.deepEqual(fitPapers(body, []), [])
 })
 
 test('asksSomething tells a question from a plain message', () => {

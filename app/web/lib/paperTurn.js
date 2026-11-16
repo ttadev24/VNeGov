@@ -150,19 +150,18 @@ export const asksSomething = (text) => {
 const CUT_OFF = 'Trang đã tải lại trước khi đọc xong ảnh này.'
 const REPLY_CUT_OFF = 'Trang đã tải lại trước khi kiểm xong các giấy.'
 
-// A card as it may be saved: what was read, as corrected, and nothing of the photo. Its file and object URL die with the page,
-// so a card that failed or was still reading cannot be read again.
+// A card as it may be saved: the values read and the values as corrected, so a corrected field still says "Đã sửa", and nothing
+// of the photo. Its file and object URL die with the page, so a card that failed or was still reading cannot be read again.
 function savedItem(item) {
   const base = { key: item.key, ...(item.source && { source: item.source }), name: item.name }
   if (item.state === 'paper' && Array.isArray(item.reading?.fields)) {
-    const paper = corrected(item)
-    const fields = paper.fields.map(({ id, label, value, checked }) => ({ id, label, value, checked }))
+    const fields = item.reading.fields.map(({ id, label, value, checked }) => ({ id, label, value, checked }))
     return {
       ...base,
       state: 'paper',
       ...(item.confirmed && { confirmed: true }),
-      reading: { kind: 'paper', docType: paper.docType, name: paper.name, fields },
-      values: Object.fromEntries(fields.map((f) => [f.id, f.value])),
+      reading: { kind: 'paper', docType: item.reading.docType, name: item.reading.name, fields },
+      values: Object.fromEntries(fields.map((f) => [f.id, item.values?.[f.id] ?? f.value])),
     }
   }
   if (item.state === 'none') return { ...base, state: 'none', reading: { kind: item.reading?.kind, message: item.reading?.message } }
@@ -172,23 +171,45 @@ function savedItem(item) {
 function savedMessage(m) {
   if (m.files) return { id: m.id, role: m.role, text: m.text, files: m.files.map(({ key, name }) => ({ key, name })) }
   if (m.kind !== 'papers') return m
-  const { followUp, replying, items, ...turn } = m
+  const { replying, items, ...turn } = m
   return { ...turn, items: items.map(savedItem), ...(replying && { replyError: REPLY_CUT_OFF }) }
 }
 
 /**
  * The chat as it may be saved (sessionStorage of this tab, DESIGN.md section 5, Papers in the chat): a turn of photos keeps its
- * words, the names of its files, each card as corrected and the reply, so a reload shows it again and a follow-up still carries
- * its papers. Never a file, an object URL, a frame or a page picture; the values read live in this tab until it closes.
+ * words, the names of its files, each card as read and as corrected, the reply and a question still to ask, so a reload shows it
+ * again and a follow-up still carries its papers. Never a file, an object URL, a frame or a page picture; the values read live in
+ * this tab until it closes.
  */
 export const chatToSave = (messages) => messages.map(savedMessage)
 
-const STATES = new Set(['paper', 'none', 'error'])
-const savedCard = (i) => Number.isInteger(i?.key) && STATES.has(i.state) && (i.state !== 'paper' || (Array.isArray(i.reading?.fields) && typeof i.reading.docType === 'string'))
+const MAX_CARDS = 20 // a turn's files and the ones turned away, well past PAPER_MAX_FILES
+const isText = (v) => typeof v === 'string'
+const savedField = (f) => isText(f?.id) && isText(f.value) && (f.label === undefined || isText(f.label))
+const savedPaper = (r) => isText(r?.docType) && Array.isArray(r.fields) && r.fields.length <= MAX_FIELDS && r.fields.every(savedField)
+const savedCard = (i) => Number.isInteger(i?.key) && (i.state === 'paper' ? savedPaper(i.reading) && i.values !== null && typeof i.values === 'object'
+  : i.state === 'none' ? isText(i.reading?.message) : i.state === 'error' && isText(i.error))
+const savedReply = (r) => r === undefined || (isText(r?.text) && Array.isArray(r.blocks) && (r.suggestions === undefined || Array.isArray(r.suggestions)))
+const savedFollowUp = (f) => f === undefined || (isText(f?.question) && f.question.length <= MAX_MESSAGE && Number.isInteger(f.bubble))
 
-/** Whether a saved message of a turn of photos is one the page can draw: the bubble's files and the turn's cards. */
-export const validSavedPhotos = (m) => (m.role === 'user' ? Array.isArray(m.files) && m.files.every((f) => Number.isInteger(f?.key) && typeof f.name === 'string')
-  : m.kind === 'papers' && Array.isArray(m.items) && m.items.every(savedCard))
+/**
+ * Whether a saved message of a turn of photos is one the page can draw: the bubble's files, the turn's cards, its reply and the
+ * question still to ask. An older or damaged shape is dropped rather than drawn.
+ */
+export const validSavedPhotos = (m) => (m.role === 'user'
+  ? Array.isArray(m.files) && m.files.length <= MAX_CARDS && m.files.every((f) => Number.isInteger(f?.key) && isText(f.name))
+  : m.kind === 'papers' && Array.isArray(m.items) && m.items.length <= MAX_CARDS && m.items.every(savedCard) && savedReply(m.reply) && savedFollowUp(m.followUp))
+
+// /public/ask refuses a body past 32 KB whole; the papers give way first, so the question still goes.
+const BODY_BUDGET = 30 * 1024
+const bytes = (value) => new TextEncoder().encode(JSON.stringify(value)).length
+
+/** The newest of `papers` (oldest first, as pagePapers gives them) that keep the body of /public/ask within 30 KB. */
+export function fitPapers(body, papers) {
+  let kept = Array.isArray(papers) ? papers : []
+  while (kept.length && bytes({ ...body, papers: kept }) > BODY_BUDGET) kept = kept.slice(1)
+  return kept
+}
 
 /** The next file key and the last photo number in use after a reload, so a new photo neither reuses a card's key nor its source. */
 export function restoredCounters(messages) {
