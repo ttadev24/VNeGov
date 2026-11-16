@@ -1,0 +1,97 @@
+// ============================================================================
+// VNeGov — Chính Quyền Số
+// Copyright (C) 2026  HUTECH-FOSS 2026
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+// For more information, visit: https://github.com/ttadev24/VNeGov
+// ============================================================================
+const ACCEPTED = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
+const MAX_BYTES = 10 * 1024 * 1024
+const MAX_READINGS = 10 // the most papers /public/papers/reply and /public/ask accept
+const MAX_FIELDS = 20
+const MAX_VALUE = 200
+const MAX_MESSAGE = 500
+const SERVICE_CODE = /^\d\.\d{6}$/
+
+// The reader's own refusal texts (app/server/ocr.js REFUSALS), so a file turned away here reads the same as one the server turns away.
+const NOT_ACCEPTED = 'Chỉ đọc được ảnh JPEG, PNG, WebP hoặc tệp PDF'
+const TOO_BIG = 'Tệp quá lớn, hãy chụp lại nhỏ hơn hoặc chọn tệp dưới 10 MB'
+const UNREADABLE = 'Không đọc được tệp này, hãy chụp lại rõ hơn hoặc chọn tệp khác'
+
+/**
+ * Splits what the citizen picked into files to read and files turned away, each with the reason to show.
+ * A file refused for its type or size does not count against `max`; the files beyond `max` are refused with a reason of their own.
+ */
+export function pickFiles(files, { max }) {
+  const taken = []
+  const refused = []
+  for (const file of Array.from(files ?? [])) {
+    const reason = !ACCEPTED.has(file.type) ? NOT_ACCEPTED : file.size > MAX_BYTES ? TOO_BIG : taken.length >= max ? `Mỗi lần gửi tối đa ${max} tệp` : null
+    if (reason) refused.push({ name: file.name, reason })
+    else taken.push(file)
+  }
+  return { files: taken, refused }
+}
+
+/**
+ * Reads the files one at a time (the reader answers one photo at a time). `readOne(file)` resolves to a reading or throws;
+ * a file that throws becomes { file, error } with the text to show and the next files are still read.
+ */
+export async function readAll(files, readOne) {
+  const results = []
+  for (const file of files) {
+    try {
+      results.push({ file, reading: await readOne(file) })
+    } catch (err) {
+      results.push({ file, error: err?.message || UNREADABLE })
+    }
+  }
+  return results
+}
+
+const isPaper = (item) => (item?.kind === undefined || item.kind === 'paper') && typeof item?.docType === 'string' && item.docType !== ''
+
+// Only id and a trimmed, non-empty value: the label and the box are the reader's, and an empty value is a field that was not read.
+const filled = (fields) => (Array.isArray(fields) ? fields : [])
+  .filter((f) => typeof f?.id === 'string' && typeof f.value === 'string' && f.value.trim())
+  .slice(0, MAX_FIELDS)
+  .map((f) => ({ id: f.id, value: f.value.trim().slice(0, MAX_VALUE), checked: f.checked === true }))
+
+/**
+ * The body of POST /public/papers/reply. `items` are the turn's readings, each with the `source` label (anh-1...) added.
+ * Returns null when no reading is a paper: the server answers 400 to an empty `readings`, so the caller skips the call then.
+ * A paper whose fields are all empty is kept, so the server can say nothing was read and ask for a retake.
+ * Never carries a box, the pages or the image.
+ */
+export function replyBody({ message = '', items = [], serviceCode } = {}) {
+  const readings = (Array.isArray(items) ? items : []).filter(isPaper).slice(0, MAX_READINGS)
+    .map((item) => ({ source: item.source, docType: item.docType, fields: filled(item.fields) }))
+  if (readings.length === 0) return null
+  return {
+    message: String(message ?? '').trim().slice(0, MAX_MESSAGE),
+    readings,
+    ...(SERVICE_CODE.test(serviceCode ?? '') && { serviceCode }),
+  }
+}
+
+/**
+ * The `papers` of POST /public/ask: type and filled fields of each paper read, no image. The body limit is 32 KB,
+ * so a paper with no filled field is left out. `items` may be readings of this turn or papers kept in the session.
+ */
+export const askPapers = (items) => (Array.isArray(items) ? items : [])
+  .filter(isPaper)
+  .map((item) => ({ docType: item.docType, fields: filled(item.fields).map(({ id, value }) => ({ id, value })) }))
+  .filter((paper) => paper.fields.length > 0)
+  .slice(0, MAX_READINGS)
